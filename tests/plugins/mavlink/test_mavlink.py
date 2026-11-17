@@ -889,6 +889,40 @@ def test_process_sys_status_sends_arm_command_when_prearm_check_passes():
     assert mav.conn.mav.sent[0][0] == "long"
 
 
+PREARM_OK = mav_module.mavutil.mavlink.MAV_SYS_STATUS_PREARM_CHECK
+ARMED_FLAG = mav_module.mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED
+
+
+def arm_commands(mav):
+    return [
+        m for m in mav.conn.mav.sent
+        if m[0] == "long"
+        and m[1][2] == mav_module.mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM
+        and m[1][4] == 1
+    ]
+
+
+def test_disarm_in_flight_is_not_undone():
+    # AER-5898: ArduPlane 4.7.2 SITL, forced disarm in FBWA (a mode the plugin
+    # has no name for), re-armed by the next SYS_STATUS. Arming gates the
+    # throttle, so the gateway was making the engine output live again.
+    parent = FakeParent()
+    mav = make_mav(
+        parent=parent,
+        messages=[
+            Msg("HEARTBEAT", type=1, custom_mode=5, base_mode=ARMED_FLAG),
+            Msg("SYS_STATUS", onboard_control_sensors_health=PREARM_OK),
+            Msg("HEARTBEAT", type=1, custom_mode=5, base_mode=0),
+            Msg("SYS_STATUS", onboard_control_sensors_health=PREARM_OK),
+        ],
+    )
+
+    for _ in range(4):
+        mav.process()
+
+    assert arm_commands(mav) == []
+
+
 def test_send_trims_adjusts_and_restores_saved_trims():
     parent = FakeParent()
     mav = make_mav(parent=parent)
