@@ -142,7 +142,7 @@ def make_mav(messages=None, parent=None, options=None):
     mav.parent = parent or FakeParent()
     mav.autopilot = None
     mav._apreq = "INIT"
-    mav._apstat = "TRIM"
+    mav._apstat = "DISARMED"
     mav._apmode = "INIT"
     mav._apwpv = False
     mav._apmodes = {
@@ -870,36 +870,59 @@ def test_reconnected_link_clears_old_left_by_previous_connection(
     assert item.old is False
 
 
-def test_process_sys_status_sends_arm_command_when_prearm_check_passes():
-    parent = FakeParent()
-    mav = make_mav(
-        parent=parent,
-        messages=[
-            Msg(
-                "SYS_STATUS",
-                onboard_control_sensors_health=mav_module.mavutil.mavlink.MAV_SYS_STATUS_PREARM_CHECK,
-            ),
-            Msg("SYS_STATUS", onboard_control_sensors_health=0),
-        ],
-    )
-
-    mav.process()
-    mav.process()
-
-    assert mav.conn.mav.sent[0][0] == "long"
-
-
 PREARM_OK = mav_module.mavutil.mavlink.MAV_SYS_STATUS_PREARM_CHECK
 ARMED_FLAG = mav_module.mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED
 
 
 def arm_commands(mav):
+    """Every ARM_DISARM the plugin sent. It may send none: the pilot arms."""
     return [
         m for m in mav.conn.mav.sent
         if m[0] == "long"
         and m[1][2] == mav_module.mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM
-        and m[1][4] == 1
     ]
+
+
+def test_power_up_with_prearm_checks_passing_does_not_arm():
+    # On dev the plugin armed ArduPlane by itself at every start (AER-5898).
+    parent = FakeParent()
+    mav = make_mav(
+        parent=parent,
+        messages=[
+            Msg("HEARTBEAT", type=1, custom_mode=0, base_mode=0),
+            Msg("SYS_STATUS", onboard_control_sensors_health=PREARM_OK),
+            Msg("SYS_STATUS", onboard_control_sensors_health=0),
+        ],
+    )
+
+    for _ in range(3):
+        mav.process()
+
+    assert arm_commands(mav) == []
+    assert_write(parent, "MAVSTATE", "DISARMED")
+
+
+@pytest.mark.parametrize("mode", [0, 7, 8, 15])
+def test_status_follows_the_armed_flag_both_ways(mode):
+    # In a named mode a disarm stuck on dev, but MAVSTATE kept reading ARMED.
+    parent = FakeParent()
+    mav = make_mav(
+        parent=parent,
+        messages=[
+            Msg("HEARTBEAT", type=1, custom_mode=mode, base_mode=ARMED_FLAG),
+            Msg("HEARTBEAT", type=1, custom_mode=mode, base_mode=0),
+            Msg("HEARTBEAT", type=1, custom_mode=mode, base_mode=ARMED_FLAG),
+        ],
+    )
+
+    states = []
+    for _ in range(3):
+        mav.process()
+        states.append(mav._apstat)
+
+    assert states == ["ARMED", "DISARMED", "ARMED"]
+    assert [v for k, v in parent.writes if k == "MAVSTATE"][-3:] == [
+        "ARMED", "DISARMED", "ARMED"]
 
 
 def test_disarm_in_flight_is_not_undone():
@@ -1039,7 +1062,7 @@ def test_set_mode_valid_invalid_guided_and_non_leader(monkeypatch):
     mav = make_mav(parent=parent)
     monkeypatch.setattr(mav_module.time, "sleep", lambda _seconds: None)
 
-    mav._apstat = "TRIM"
+    mav._apstat = "DISARMED"
     mav._apwpv = False
     mav.setMode("CRUISE")
     assert_write(parent, "MAVMSG", "Invalid Request")
