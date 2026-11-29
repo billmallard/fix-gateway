@@ -9,53 +9,49 @@ and read [`doc/plugin.rst`](https://github.com/billmallard/fix-gateway/blob/dev/
 
 ## The shape
 
+A plugin with one worker loop lets `PluginBase` own the thread. Override
+`loop_body()`, which the worker calls until shutdown, and `worker_setup()` if
+something has to happen once first, such as opening the port:
+
 ```python
-import threading, time
+import serial
 import fixgw.plugin as plugin
 
-class MainThread(threading.Thread):
-    def __init__(self, parent):
-        super().__init__()
-        self.getout = False
-        self.parent = parent
-        self.log = parent.log
-
-    def run(self):
-        while not self.getout:
-            time.sleep(1)
-            # ...read a device, then write to the database:
-            # self.parent.db_write("IAS", value)
-        self.parent.running = False
-
-    def stop(self):
-        self.getout = True
-
 class Plugin(plugin.PluginBase):
-    def __init__(self, name, config, config_meta):
-        super().__init__(name, config, config_meta)
-        self.thread = MainThread(self)
+    def worker_setup(self):
+        try:
+            self.port = serial.Serial(self.config["port"], 9600, timeout=0.5)
+        except serial.SerialException:
+            raise plugin.PluginFail("Could not open " + self.config["port"])
 
-    def run(self):
-        self.thread.start()          # MUST return promptly
-
-    def stop(self):
-        self.thread.stop()
-        if self.thread.is_alive():
-            self.thread.join(1.0)
-        if self.thread.is_alive():
-            raise plugin.PluginFail   # couldn't stop cleanly
+    def loop_body(self):          # one pass; keep each pass short
+        line = self.port.read_until()
+        # ...parse, then write to the database:
+        # self.db_write("IAS", value)
 ```
+
+The base starts the worker as `self.thread` in `run()`. `stop()` sets
+`self.stopping`, joins the worker and raises `plugin.PluginFail` if it outlives
+`join_timeout` (1 s). `dynon`, `gpsd` and `shadin` use this shape.
 
 Rules that matter:
 
-- **`run()` must return quickly.** The server blocks on it during startup — put
-  continuous work on a thread and start it here. (A pure callback plugin needs no
-  thread at all: register callbacks in `run()` and return.)
-- **`stop()` must stop cleanly and promptly.** Use short I/O timeouts + a flag.
-  Raise `plugin.PluginFail` if a thread won't join, so the server can exit and be
-  restarted rather than hang.
-- Set **`self.running = False`** when your work loop ends. The server checks
-  it about every four seconds and exits when no plugin is running.
+- **Each `loop_body()` pass must return promptly.** The worker checks
+  `self.stopping` between passes, so use short I/O timeouts. To pause, use
+  `self.stopping.wait(seconds)`, which wakes at shutdown.
+- **A `PluginFail` from either hook logs its message and ends the worker.** Use it
+  for a device you cannot reach. Any other exception ends the worker too, and the
+  gateway's thread hook logs its traceback under your plugin's name.
+- **`is_running()` is the worker's liveness.** When the worker ends, for any
+  reason, the status page shows `Running: False`. The server checks about every
+  four seconds and exits when no plugin is running. A plugin that fails to load
+  appears there too, with its error.
+- **A pure callback plugin needs no thread:** override `run()` to register its
+  callbacks and return, and `stop()` to remove them.
+- **Older plugins override `run()` and `stop()`** and start their own
+  `MainThread`. They still work, and `is_running()` reads their `self.thread`.
+  `tests/arch/plugin_lifecycle_baseline.yaml` lists them, and a new plugin may not
+  join that list.
 - If you override `__init__`, call `super().__init__(...)` first.
 
 ## The database API (from `PluginBase`)
