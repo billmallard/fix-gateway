@@ -43,3 +43,23 @@ Configuration
     device: 145   # CAN-FIX Device Type
     revision: 0   # Software Revision Number
     model: 0      # Model Number
+
+
+Writers
+-------
+
+Every CAN-FIX parameter frame carries the node id of its sender, and the
+plugin records each write it makes from a frame as that node's:
+``canfix:0x81`` for node 0x81.  Two nodes sending one parameter therefore
+count as two writers of its FIX key, and the gateway logs the second-writer
+warning naming both, for example::
+
+  FIX key PITCH has a second writer: canfix:0x82 now writes it, canfix:0x81 already did
+
+One node writing a key raises nothing.  A node-specific frame that a map
+accepts as a parameter update is attributed to the node that sent it.
+
+The node ids are a fact of the install, not the code, so the writer register
+(``src/fixgw/database/writers.yaml``) names the plugin, ``canfix``, and never a
+node.  The plugin does not ask nodes to identify themselves; the id is the one
+the frame carries.
