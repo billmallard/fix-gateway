@@ -13,13 +13,17 @@ import pytest
 import fixgw.plugin as plugin_base
 import fixgw.plugins.gpsd as gpsd_plugin
 
+# gpsd_plugin.time is the time module, so the fixture's patch reaches this
+# file's sleeps too; wait_for keeps the real one.
+real_sleep = time.sleep
+
 
 def wait_for(condition, timeout=3.0):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if condition():
             return True
-        time.sleep(0.01)
+        real_sleep(0.01)
     return False
 
 
@@ -39,11 +43,12 @@ class FakeItem:
 @pytest.fixture
 def plugin(monkeypatch):
     made = {}
-    real_sleep = time.sleep
     sleeps = []
 
     def sleep(seconds):
-        sleeps.append(seconds)
+        # The worker's sleeps only; a test thread's are not the plugin's.
+        if threading.current_thread() is not threading.main_thread():
+            sleeps.append(seconds)
         real_sleep(0.005)
 
     monkeypatch.setattr(gpsd_plugin.time, "sleep", sleep)
