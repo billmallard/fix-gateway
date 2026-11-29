@@ -24,6 +24,8 @@ import fixgw.database as database
 import logging
 import fixgw.quorum as quorum
 import queue
+import threading
+import weakref
 
 jobQueue = queue.Queue()
 
@@ -36,10 +38,58 @@ class PluginFail(Exception):
     pass
 
 
+# The plugins start() has run on, so the thread excepthook can name the plugin
+# whose worker died.  Without the hook the traceback reaches stderr only, with
+# no plugin name, and nothing in the log (BUS1, AER-6931).
+_started = weakref.WeakSet()
+# start() adds on the main thread while a worker's hook may be reading.
+_started_lock = threading.Lock()
+_default_excepthook = None
+
+
+def _thread_owner(thread):
+    with _started_lock:
+        started = list(_started)
+    for each in started:
+        if getattr(each, "thread", None) is thread:
+            return each
+    return None
+
+
+def _excepthook(args):
+    owner = _thread_owner(args.thread)
+    if owner is None or args.exc_type is SystemExit:
+        _default_excepthook(args)
+        return
+    owner.log.error(
+        "Plugin {0}: worker thread died: {1!r}".format(owner.name, args.exc_value),
+        exc_info=(args.exc_type, args.exc_value, args.exc_traceback),
+    )
+
+
+def _install_excepthook():
+    # Again at each start(), in case something replaced the hook since.
+    global _default_excepthook
+    if threading.excepthook is not _excepthook:
+        _default_excepthook = threading.excepthook
+        threading.excepthook = _excepthook
+
+
 # This is the base class for all plugin objects.  Every plugin should
 # inherit this class and override at least the run function.  See the
 # skel.py file in the plugins directory for a basic example.
+#
+# A plugin with one worker loop can leave run() and stop() to the base
+# instead: it overrides loop_body(), which the worker calls until shutdown,
+# and worker_setup() if it has work to do before the first pass.  The base
+# starts the worker as self.thread, and stop() sets self.stopping, joins the
+# worker and raises PluginFail if it outlives join_timeout.  A PluginFail
+# raised in either hook logs its message and ends the worker; any other
+# exception ends it through the thread excepthook.  Either way is_running()
+# turns False.  dynon, gpsd and shadin are the pattern (BUS1, AER-6931).
 class PluginBase(object):
+    join_timeout = 1.0
+
     def __init__(self, name, config, config_meta):
         self.name = name
         self.log = logging.getLogger("fixgw." + name)
@@ -50,9 +100,13 @@ class PluginBase(object):
 
         self.running = False
         self.quorum = quorum
+        self.stopping = threading.Event()
 
     def start(self):
         self.log.info("Starting")
+        _install_excepthook()
+        with _started_lock:
+            _started.add(self)
         self.run()
         self.running = True
 
@@ -66,7 +120,49 @@ class PluginBase(object):
         jobQueue.put("QUIT")
 
     def is_running(self):
-        return self.running
+        # A plugin's worker can die while the plugin is still marked running,
+        # so the worker's liveness is the answer when there is one.  44
+        # plugins name their worker self.thread.
+        if not self.running:
+            return False
+        is_alive = getattr(getattr(self, "thread", None), "is_alive", None)
+        return bool(is_alive()) if callable(is_alive) else True
+
+    def run(self):
+        # Only a plugin on the template method gets a worker.  Six rpi_*
+        # plugins call super().run() and failed to start with AttributeError
+        # before the base had a run(); they still fail to start, by name.
+        if type(self).loop_body is PluginBase.loop_body:
+            raise NotImplementedError(
+                "{0}: override run() or loop_body()".format(type(self).__module__)
+            )
+        self.thread = threading.Thread(
+            target=self._work, name="fixgw." + self.name
+        )
+        self.thread.start()
+
+    def stop(self):
+        self.stopping.set()
+        thread = getattr(self, "thread", None)
+        if thread is None or not thread.is_alive():
+            return
+        thread.join(self.join_timeout)
+        if thread.is_alive():
+            raise PluginFail
+
+    def worker_setup(self):
+        pass
+
+    def loop_body(self):
+        raise NotImplementedError
+
+    def _work(self):
+        try:
+            self.worker_setup()
+            while not self.stopping.is_set():
+                self.loop_body()
+        except PluginFail as e:
+            self.log.error(str(e))
 
     def db_read(self, key):
         return database.read(key)

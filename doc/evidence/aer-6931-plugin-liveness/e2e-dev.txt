@@ -1,0 +1,9 @@
+Connection: netfix {"Running": true, "Current Connections": 1, "Connection 0": {"Client": ["127.0.0.1", 50810], "Messages Received": 0, "Messages Sent": 0, "Subscriptions": 0}}
+Connection: dynon {"Running": true}
+--- gateway log lines naming dynon or broken, or a traceback:
+3:Exception in thread Thread-6:
+4:Traceback (most recent call last):
+12:Traceback (most recent call last):
+16:  File "/paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/bus1-dev/src/fixgw/plugins/dynon/__init__.py", line 39, in run
+31:    raise SerialException(msg.errno, "could not open port {}: {}".format(self._port, msg))
+32:serial.serialutil.SerialException: [Errno 2] could not open port /dev/ttyNOPE: [Errno 2] No such file or directory: '/dev/ttyNOPE'
