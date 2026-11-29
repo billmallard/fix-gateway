@@ -23,6 +23,7 @@ import threading
 import time
 
 import fixgw.netfix
+from fixgw.netfix import wire
 
 log = logging.getLogger(__name__)
 
@@ -210,11 +211,7 @@ class DB_Item(object):
                 self._value = y
             # Dealwith the returned state of the flags
             self.supressWrite = True
-            self.annunciate = vals[2][0]
-            self.old = vals[2][1]
-            self.bad = vals[2][2]
-            self.fail = vals[2][3]
-            self.secFail = vals[2][4]
+            self.setFlags(wire.flag_letters(vals[2], wire.SERVER_FLAGS))
             self.supressWrite = False
 
     @property
@@ -402,16 +399,21 @@ class DB_Item(object):
             except Exception as e:
                 log.error(e)
 
+    # Set the five quality flags from the letters a server sentence carried,
+    # as fixgw.netfix decodes them ("ab" is annunciate and bad).
+    def setFlags(self, letters):
+        self.annunciate = "a" in letters
+        self.old = "o" in letters
+        self.bad = "b" in letters
+        self.fail = "f" in letters
+        self.secFail = "s" in letters
+
     def updateNoWrite(self, report):
         with self.lock:
             try:
                 self.supressWrite = True
                 self.value = report[1]
-                self.annunciate = True if "a" in report[2] else False
-                self.old = True if "o" in report[2] else False
-                self.bad = True if "b" in report[2] else False
-                self.fail = True if "f" in report[2] else False
-                self.secFail = True if "s" in report[2] else False
+                self.setFlags(report[2])
             except:
                 raise
             finally:
@@ -506,11 +508,7 @@ class Database(object):
                 item = self.define_item(key, rep)
                 res = self.client.read(key)
                 item.value = res[1]
-                item.annunciate = "a" in res[2]
-                item.old = "o" in res[2]
-                item.bad = "b" in res[2]
-                item.fail = "f" in res[2]
-                item.secFail = "s" in res[2]
+                item.setFlags(res[2])
                 auxlist = item.get_aux_list()
                 for aux in auxlist:
                     val = self.client.read("{}.{}".format(key, aux))

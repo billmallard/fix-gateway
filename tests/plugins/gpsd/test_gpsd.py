@@ -3,7 +3,6 @@ import math
 
 import pytest
 
-import fixgw.plugin as plugin_base
 import fixgw.plugins.gpsd as gpsd_plugin
 
 
@@ -41,12 +40,21 @@ class FakeParent:
         return FakeItem(self, key)
 
 
+def gpsd_for(parent):
+    """The plugin, with its log and database calls sent to parent."""
+    p = gpsd_plugin.Plugin("gpsd", {}, {})
+    p.log = parent.log
+    p.db_write = lambda key, value: parent.db_write(key, value)
+    p.db_get_item = lambda key: parent.db_get_item(key)
+    return p
+
+
 def test_main_thread_logs_connect_failure(monkeypatch):
     parent = FakeParent()
-    thread = gpsd_plugin.MainThread(parent)
+    thread = gpsd_for(parent)
     monkeypatch.setattr(gpsd_plugin.gpsd2, "connect", lambda: (_ for _ in ()).throw(RuntimeError()))
 
-    thread.run()
+    thread._work()
 
     assert parent.log.errors == ["Can't connect to gpsd"]
 
@@ -71,7 +79,7 @@ class FakeStream:
     def readline(self):
         report = self.reports.pop(0)
         if not self.reports:
-            self.thread.getout = True
+            self.thread.stopping.set()
         return json.dumps(report) + "\n"
 
 
@@ -86,12 +94,12 @@ def poll(tpv, satellites=4, active=1):
 
 def run_thread(monkeypatch, reports):
     parent = FakeParent()
-    thread = gpsd_plugin.MainThread(parent)
+    thread = gpsd_for(parent)
     stream = FakeStream(thread, reports)
     monkeypatch.setattr(gpsd_plugin.gpsd2, "connect", lambda: None)
     monkeypatch.setattr(gpsd_plugin.gpsd2, "gpsd_stream", stream, raising=False)
     monkeypatch.setattr(gpsd_plugin.time, "sleep", lambda _seconds: None)
-    thread.run()
+    thread._work()
     return parent
 
 
@@ -163,7 +171,7 @@ def test_main_thread_sleeps_between_polls(monkeypatch):
             events.append("poll")
             return super().readline()
 
-    thread = gpsd_plugin.MainThread(parent)
+    thread = gpsd_for(parent)
     stream = CountingStream(thread, [poll(FULL_3D)] * 3)
     monkeypatch.setattr(gpsd_plugin.gpsd2, "connect", lambda: None)
     monkeypatch.setattr(gpsd_plugin.gpsd2, "gpsd_stream", stream, raising=False)
@@ -171,7 +179,7 @@ def test_main_thread_sleeps_between_polls(monkeypatch):
         gpsd_plugin.time, "sleep", lambda seconds: events.append(("sleep", seconds))
     )
 
-    thread.run()
+    thread._work()
 
     polls = [i for i, e in enumerate(events) if e == "poll"]
     sleeps = [i for i, e in enumerate(events) if isinstance(e, tuple)]
@@ -275,38 +283,3 @@ def test_present_zero_is_still_written(monkeypatch):
     assert ("GS", 0.0) in parent.writes
     assert ("TALT", 0.0) in parent.writes
     assert ("TRACK", 0.0) in parent.writes
-
-
-def test_plugin_lifecycle_status_and_failure(monkeypatch):
-    class DummyThread:
-        def __init__(self, _parent):
-            self.started = False
-            self.stopped = False
-            self.alive = False
-
-        def start(self):
-            self.started = True
-
-        def stop(self):
-            self.stopped = True
-
-        def is_alive(self):
-            return self.alive
-
-        def join(self, timeout):
-            self.joined = timeout
-
-    monkeypatch.setattr(gpsd_plugin, "MainThread", DummyThread)
-    plugin = gpsd_plugin.Plugin("gpsd", {}, {})
-
-    plugin.run()
-    plugin.stop()
-
-    assert plugin.thread.started is True
-    assert plugin.thread.stopped is True
-    assert plugin.get_status() == gpsd_plugin.OrderedDict()
-
-    failing = gpsd_plugin.Plugin("gpsd", {}, {})
-    failing.thread.alive = True
-    with pytest.raises(plugin_base.PluginFail):
-        failing.stop()

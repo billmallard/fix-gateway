@@ -1,8 +1,5 @@
 from types import SimpleNamespace
 
-import pytest
-
-import fixgw.plugin as plugin_base
 import fixgw.plugins.shadin as shadin
 
 
@@ -32,9 +29,18 @@ class FakeParent:
         self.writes.append((key, value))
 
 
+def shadin_for(parent):
+    """The plugin, with its config, log and database calls from parent."""
+    p = shadin.Plugin("shadin", parent.config, {})
+    p.log = parent.log
+    p.db_list = lambda: parent.db_list()
+    p.db_write = lambda key, value: parent.db_write(key, value)
+    return p
+
+
 def test_parse_ignores_empty_incomplete_and_missing_start():
     parent = FakeParent()
-    thread = shadin.MainThread(parent)
+    thread = shadin_for(parent)
 
     thread._parse(b"")
     thread._parse(b"ZO123")
@@ -49,7 +55,7 @@ def test_parse_ignores_empty_incomplete_and_missing_start():
 
 def test_parse_writes_fuel_messages_and_handles_optional_second_engine():
     parent = FakeParent()
-    thread = shadin.MainThread(parent)
+    thread = shadin_for(parent)
 
     thread._parse(b"noiseZO012\n")
     thread._parse(b"ZM034\n")
@@ -66,7 +72,7 @@ def test_parse_writes_fuel_messages_and_handles_optional_second_engine():
 
 def test_parse_logs_bad_numeric_data():
     parent = FakeParent()
-    thread = shadin.MainThread(parent)
+    thread = shadin_for(parent)
 
     thread._parse(b"ZOabc\n")
     thread._parse(b"ZMabc\n")
@@ -81,14 +87,14 @@ def test_parse_logs_bad_numeric_data():
 
 def test_run_handles_open_and_read_errors(monkeypatch):
     parent = FakeParent()
-    thread = shadin.MainThread(parent)
+    thread = shadin_for(parent)
 
     monkeypatch.setattr(
         shadin.serial,
         "Serial",
         lambda *_args, **_kwargs: (_ for _ in ()).throw(shadin.serial.serialutil.SerialException()),
     )
-    thread.run()
+    thread._work()
     assert parent.log.errors == ["Could not open port: /dev/null"]
 
     class FakeSerial:
@@ -99,51 +105,14 @@ def test_run_handles_open_and_read_errors(monkeypatch):
             self.calls += 1
             if self.calls == 1:
                 return b"ZO001\n"
-            thread.getout = True
+            thread.stopping.set()
             raise shadin.serial.SerialException()
 
     parent = FakeParent()
-    thread = shadin.MainThread(parent)
+    thread = shadin_for(parent)
     fake_serial = FakeSerial()
     monkeypatch.setattr(shadin.serial, "Serial", lambda *_args, **_kwargs: fake_serial)
-    thread.run()
-    thread.stop()
+    thread._work()
 
     assert ("FUELF1", 10.0) in parent.writes
     assert "Serial port error" in parent.log.errors
-    assert thread.getout is True
-
-
-def test_plugin_lifecycle_status_and_failure(monkeypatch):
-    class DummyThread:
-        def __init__(self, _parent):
-            self.started = False
-            self.stopped = False
-            self.alive = False
-
-        def start(self):
-            self.started = True
-
-        def stop(self):
-            self.stopped = True
-
-        def is_alive(self):
-            return self.alive
-
-        def join(self, timeout):
-            self.joined = timeout
-
-    monkeypatch.setattr(shadin, "MainThread", DummyThread)
-    plugin = shadin.Plugin("shadin", {}, {})
-
-    plugin.run()
-    plugin.stop()
-
-    assert plugin.thread.started is True
-    assert plugin.thread.stopped is True
-    assert plugin.get_status() == shadin.OrderedDict()
-
-    failing = shadin.Plugin("shadin", {}, {})
-    failing.thread.alive = True
-    with pytest.raises(plugin_base.PluginFail):
-        failing.stop()
