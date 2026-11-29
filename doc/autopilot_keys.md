@@ -113,6 +113,11 @@ command is in place when the counter lands.
   is a request, and the state it produces is `GPS`, `VOR` or `LOC`, depending
   on the navigation source. `APR` typically produces `LOC` or `GPS` lateral
   with `GS` or `GP` armed vertical.
+- The mode names, and the `APCMD` requests, are declared once in
+  `src/fixgw/autopilot_names.py`. Every source writes from there, and CI
+  checks that pyEfis's control head lights a key for each name, or declares
+  that none lights (ENUM1, AER-6953). A new name goes there first, and
+  lands once the head has a place for it.
 - Armed lists are comma-separated with no spaces, for example `GS,ALT`, the
   idiom `FPLfALT` already uses for its constraints. A display shows them in
   the order given. "" means nothing is armed.
