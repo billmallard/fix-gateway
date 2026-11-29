@@ -49,6 +49,11 @@ the panel's FPL page, and you want it in ForeFlight.
   file from *Recents*. About 8 taps. The page sends the file as soon as it is
   picked, with no separate upload button.
 
+- **A route string (RTE2).** Paste a route on the page, as cleared or as
+  ForeFlight's route line shows it, and tap *Send the route to the panel*.
+  About 3 taps after the copy. The FPL page shows *ROUTE FROM EFB*; *Review*
+  expands it there (below, "A route string").
+
 Either way, the plan arrives as **pending**. It does not replace the route
 being flown. The FPL page shows it with a note that altitudes and speeds did
 not come across, and the pilot accepts or rejects it there.
@@ -119,6 +124,33 @@ plus `FPLSEQ`, which the editor writes when the pilot accepts. So the import
 reaches the engine through that commit, after the pilot accepts it. Until
 then it is only on the bus, beside the route block.
 
+## A route string
+
+You have `KSBA FLOUT5.VTU V485 OHIGH TTE V459 LHS KPMD` in ForeFlight, or in
+a clearance. Copy it, open the panel's page, paste it in the route box and
+tap *Send the route to the panel*. The page answers "Sent to the panel: ...".
+On the FPL page a banner reads *ROUTE FROM EFB* with the text. *Review*
+expands it from the panel's own navdata, the same as a route typed on the
+FPL menu: it asks for a runway when a SID or STAR needs one, asks which place
+is meant when an ident names two, and reopens the entry with the reason when
+an ident is unknown. The plan then comes up on the Accept / Reject sheet.
+Nothing changes until Accept.
+
+Unlike a `.fpl`, the airways and procedures survive: the panel expands
+`V485` and `FLOUT5` itself, so they load as an airway segment and a
+procedure, not as loose fixes.
+
+The text goes on `FPLRTE`, and `FPLRTESEQ` is bumped after it
+(`doc/flightplan_keys.md`, "Pending route text"). The gateway parses
+nothing. It upper-cases the text, folds every run of white space (a line
+break in a pasted clearance) to one space, and refuses an empty route, a
+character outside `[A-Z0-9 ./]` (named in the answer), and a route over 200
+characters after folding. A refused route leaves the bus as it was.
+
+`POST /route` takes the form field `route`, or the text as the raw body, so
+an Apple Shortcut can post a copied route as well. The body is bounded at
+4096 bytes, and `Content-Length` is required, as for an upload.
+
 ## What crosses, and what is lost
 
 FlightPlan v1 is a waypoint table and an ordered list of route points:
@@ -178,6 +210,7 @@ refused is not offered. ForeFlight gets each slot's ident, position and type:
 | `GET /` | The page: the loaded route, the download link and the upload control |
 | `GET /plan.fpl` | The loaded plan as `.fpl`, sent as an attachment named after the route; 404 when none is loaded |
 | `POST /upload` | A `.fpl` as the raw body, or as the one file in a multipart form field `fpl`. 200 with a one-line answer, 400 with the reason, 411 with no `Content-Length`, 413 over the size limit |
+| `POST /route` | A route string, as the one form field `route` or the raw UTF-8 body. 200 with the route as sent, 400 with the reason, 411 with no `Content-Length`, 413 over 4096 bytes |
 
 Every other path is 404. Nothing is read from or written to disk: the
 download is built from the bus, and an upload goes to the bus or nowhere.
@@ -213,7 +246,7 @@ An upload is an unauthenticated network input, so:
   declaration other than version 1.0 in UTF-8.
 
 What this does **not** protect against: anything that can reach the page can
-read the loaded plan and post a pending one. That includes a web page the
+read the loaded plan and post a pending plan or route. That includes a web page the
 iPad visits, through a cross-site form post. A pending plan is never flown
 without the pilot's accept, and that is the safeguard. The plan is not a
 secret on the cockpit's own network.
@@ -230,11 +263,14 @@ secret on the cockpit's own network.
 | `max_upload_bytes` | `131072` | Largest `.fpl` accepted, at most 1048576 |
 | `download` | `true` | Serve the loaded plan |
 | `upload` | `true` | Accept uploads |
+| `route` | `true` | Accept a pasted route string (`FPLRTE`) |
 
 A database whose `database/flightplan.yaml` predates EFB4 has no `FPLIMP*`
 keys. An install that edited that file keeps the old one across updates.
 The plugin then logs the error once, turns uploads off, and still serves
 downloads. Its status shows `Upload: off: database predates EFB4`.
+A database from before RTE2 has no `FPLRTE*` keys, and the route box is
+turned off the same way: `Route: off: database predates RTE2`.
 
 ## Bench check (BACKLOG EFB4, definition of done 2)
 
