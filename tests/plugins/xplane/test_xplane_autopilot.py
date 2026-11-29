@@ -7,6 +7,7 @@ every key is read back with its real type, range and tol. The sim is a dict
 of dataref values fed through the same RREF indices the plugin subscribes.
 """
 
+import itertools
 import struct
 import time
 from pathlib import Path
@@ -16,6 +17,7 @@ import pytest
 import yaml
 
 import fixgw.plugin as plugin_base
+from fixgw import autopilot_names
 from fixgw.plugins.xplane import MainThread
 from fixgw.plugins.xplane import autopilot as ap
 
@@ -257,6 +259,59 @@ def test_fd_only_shows_its_modes(sim):
 def test_caps_follow_the_aircrafts_autopilot(sim, state, caps):
     sim.step(**state)
     assert sim.read("APCAPS") == caps
+
+
+# ---------------------------------------------------------------------------
+# Every name the adapter can write is a declared one (ENUM1, AER-6953)
+# ---------------------------------------------------------------------------
+
+# One sim state per name nav_mode_name gives: GPS, LOC, VOR.
+_NAV_SOURCES = ({"hsi_source": 2}, {"hsi_source": 0, "nav1_type": 4},
+                {"hsi_source": 1, "nav2_type": 3})
+_LATERAL_STATUS = ("backcourse_status", "nav_status", "gpss_status",
+                   "heading_status", "heading_hold_status", "track_status",
+                   "roll_status", "rate_status", "attitude_status")
+_VERTICAL_STATUS = ("glideslope_status", "vnav_status", "altitude_hold_status",
+                    "speed_status", "vvi_status", "pitch_status",
+                    "attitude_status")
+
+
+def _written(axis, statuses):
+    """Every name ``axis`` gives, active or armed, over every combination of
+    its status datarefs at 0, 1 and 2 under each NAV source."""
+    names = set()
+    for nav in _NAV_SOURCES:
+        for levels in itertools.product((0, 1, 2), repeat=len(statuses)):
+            raw = dict(nav, servos_on=1, **dict(zip(statuses, levels)))
+            active, armed = axis(raw)
+            names.add(active)
+            names.update(armed.split(","))
+    return names - {""}
+
+
+def test_every_lateral_mode_it_can_write_is_declared():
+    names = _written(ap.lateral, _LATERAL_STATUS)
+    # The walk still reaches what it was written against.
+    assert {"ROL", "HDG", "TRK", "GPS", "VOR", "LOC", "BC"} <= names
+    assert names - set(autopilot_names.LATERAL_MODES) == set(), (
+        "add these to LATERAL_MODES in fixgw/autopilot_names.py, once pyEfis's "
+        "control head lights a key for them")
+
+
+def test_every_vertical_mode_it_can_write_is_declared():
+    names = _written(ap.vertical, _VERTICAL_STATUS)
+    assert {"PIT", "ALT", "VS", "IAS", "VNAV", "GS", "GP"} <= names
+    assert names - set(autopilot_names.VERTICAL_MODES) == set(), (
+        "add these to VERTICAL_MODES in fixgw/autopilot_names.py, once pyEfis's "
+        "control head lights a key for them")
+
+
+def test_every_request_it_offers_or_presses_is_declared():
+    assert ap.REQUESTS is autopilot_names.REQUESTS
+    offered = set(ap._GENERIC) | set(ap.COMMANDS) | ap._TWO_AXIS | {"YD"}
+    for caps in ap.TYPE_CAPS.values():
+        offered |= set(caps)
+    assert offered - set(autopilot_names.REQUESTS) == set()
 
 
 # ---------------------------------------------------------------------------

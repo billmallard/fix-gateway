@@ -8,6 +8,7 @@ import pytest
 from pymavlink import mavutil
 
 import fixgw.database as fixdatabase
+from fixgw import autopilot_names
 from fixgw.plugins.mavlink import autopilot as ap
 
 mav_module = importlib.import_module("fixgw.plugins.mavlink.Mav")
@@ -135,6 +136,19 @@ def sent_modes(mav):
 ])
 def test_state_for_each_arduplane_mode(mode, expected):
     assert ap.state(mode) == expected
+
+
+def test_every_mode_name_it_can_write_is_declared():
+    """ENUM1 (AER-6953): APLAT and APVERT come from fixgw.autopilot_names
+    for every ArduPlane mode, and so does every request APCAPS lists."""
+    modes = set(mavutil.mode_mapping_apm) | set(range(64))
+    lat = {ap.state(m)[1] for m in modes} - {""}
+    vert = {ap.state(m)[2] for m in modes} - {""}
+    assert lat == {"TRK", "GPS", "ROL"} and vert == {"ALT", "PIT"}
+    assert lat - set(autopilot_names.LATERAL_MODES) == set()
+    assert vert - set(autopilot_names.VERTICAL_MODES) == set()
+    assert ap.REQUESTS is autopilot_names.REQUESTS
+    assert set(ap.CAPS) - set(autopilot_names.REQUESTS) == set()
 
 
 def test_heartbeat_publishes_every_state_key_fresh(database):
