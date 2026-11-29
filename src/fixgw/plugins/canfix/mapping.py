@@ -434,16 +434,19 @@ class Mapping(object):
         im = self.input_mapping[ix]  # This should always exist
         if im is None:
             return None
-        if par.meta:
-            for func in im:
+        # Each frame carries its sender's node id, so the write is that
+        # node's: two nodes on one key raise the second-writer warning.
+        with database.writing_as("0x{:02x}".format(par.node)):
+            if par.meta:
+                for func in im:
+                    if func is not None:
+                        func(par)
+                    # else:
+                    # log.error("Yo you gotta be kidding")
+            else:
+                func = im[par.index]
                 if func is not None:
                     func(par)
-                # else:
-                # log.error("Yo you gotta be kidding")
-        else:
-            func = im[par.index]
-            if func is not None:
-                func(par)
 
     def valid_canid(self, canid, detailed=False):
         if canid < 256:

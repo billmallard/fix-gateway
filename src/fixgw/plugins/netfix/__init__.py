@@ -31,6 +31,7 @@ import re
 import fixgw.plugin as plugin
 import fixgw.status as status
 import fixgw.netfix as netfix
+from fixgw.netfix import wire
 from fixgw.plugins.stratux import weather
 import time
 
@@ -68,16 +69,7 @@ class Connection(object):
 
     # This sends a standard Net-FIX value update message to the queue.
     def __send_value(self, id, value):
-        if type(value) is tuple:
-            a = "1" if value[1] else "0"
-            o = "1" if value[2] else "0"
-            b = "1" if value[3] else "0"
-            f = "1" if value[4] else "0"
-            s = "1" if value[5] else "0"
-            st = "{0};{1};{2}{3}{4}{5}{6}\n".format(id, value[0], a, o, b, f, s)
-        else:
-            st = "{0};{1}\n".format(id, value)
-        self.queue.put(st.encode())
+        self.queue.put(wire.server_sentence(id, value).encode())
 
     def __send_report(self, id):
         try:
@@ -193,17 +185,9 @@ class Connection(object):
             self.queue.put("@w{0}!003\n".format(a[0]).encode())
             return
 
+        # An aux read is a bare value, and its reply carries no flags.
         val = self.parent.db_read(a[0])
-        if "." in a[0]:  # This is an aux write
-            self.queue.put("@w{};{}\n".format(a[0], val).encode())
-        else:
-            flags = ""
-            flags += "1" if val[1] else "0"
-            flags += "1" if val[2] else "0"
-            flags += "1" if val[3] else "0"
-            flags += "1" if val[4] else "0"
-            flags += "1" if val[5] else "0"
-            self.queue.put("@w{};{};{}\n".format(a[0], val[0], flags).encode())
+        self.queue.put(wire.server_sentence(a[0], val, "@w").encode())
 
     def handle_request(self, d):
         if not d:  # Empty line, nothing to do
@@ -220,18 +204,7 @@ class Connection(object):
             if d[1] == "r":
                 try:
                     val = self.parent.db_read(id)
-                    if type(val) is tuple:
-                        a = "1" if val[1] else "0"
-                        o = "1" if val[2] else "0"
-                        b = "1" if val[3] else "0"
-                        f = "1" if val[4] else "0"
-                        s = "1" if val[5] else "0"
-                        st = "@r{0};{1};{2}{3}{4}{5}{6}\n".format(
-                            id, val[0], a, o, b, f, s
-                        )
-                    else:
-                        st = "@r{0};{1}\n".format(id, val)
-                    self.queue.put(st.encode())
+                    self.queue.put(wire.server_sentence(id, val, "@r").encode())
                 except KeyError:
                     self.queue.put("@r{0}!001\n".format(id).encode())
             elif d[1] == "s":
@@ -265,21 +238,20 @@ class Connection(object):
 
         else:  # If no '@' then it must be a value update
             try:
-                x = d.strip().split(";")
-                if len(x) not in (2, 3):
-                    self.log.debug(
-                        "Bad Frame {0} from {1}".format(d.strip(), self.addr[0])
-                    )
+                try:
+                    x = wire.split_data(d)
+                except ValueError as e:
+                    self.log.debug("{0} from {1}".format(e, self.addr[0]))
                     return
                 # Omitted flags are assumed 0, as the spec says: `IAS;122.4`
                 # writes with every flag clear (fix-gateway #128).
-                flags = (x[2] if len(x) > 2 else "").ljust(4, "0")
                 item = self.parent.db_get_item(x[0])
                 # A flag other than 0 or 1 leaves that flag as it is.
                 sent = tuple(
-                    c == "1" if c in "01" else bool(getattr(item, name))
-                    for c, name in zip(
-                        flags, ("annunciate", "bad", "fail", "secfail")
+                    bool(getattr(item, name)) if bit is None else bit
+                    for bit, name in zip(
+                        wire.client_flags(x[2] if len(x) > 2 else ""),
+                        ("annunciate", "bad", "fail", "secfail"),
                     )
                 )
                 # Track inputs so we do not send back to same client
@@ -351,7 +323,9 @@ class ReceiveThread(threading.Thread):
                     str(self.addr[0]), str(self.addr[1])
                 )
             )
-            buff = ""
+            reader = wire.LineReader(
+                lambda raw: self.log.debug("Bad Message from {0}".format(self.addr[0]))
+            )
             while True:
                 try:
                     data = self.conn.recv(self.bsize)
@@ -359,17 +333,9 @@ class ReceiveThread(threading.Thread):
                     break  # Major error we'll just bail
                 if not data:
                     break
-                try:
-                    dstring = data.decode("utf-8")
-                except UnicodeDecodeError:
-                    self.log.debug("Bad Message from {0}".format(self.addr[0]))
-                for d in dstring:
-                    if d == "\n":
-                        self.co.handle_request(buff)
-                        self.msg_recv += 1
-                        buff = ""
-                    else:
-                        buff += d
+                for d in reader.feed(data):
+                    self.co.handle_request(d)
+                    self.msg_recv += 1
 
             self.co.queue.put("exit")  # Signals the send thread to exit.
             self.parent.db_callback_del("*", self.co.subscription_handler, None)
@@ -434,7 +400,7 @@ class ServerThread(threading.Thread):
         )
         self.port = (
             int(parent.config["port"])
-            if ("port" in parent.config) and parent.config["host"]
+            if ("port" in parent.config) and parent.config["port"]
             else 3490
         )
         self.timeout = (

@@ -1,0 +1,60 @@
+# Net-FIX ASCII spec vectors: each one is a sentence and what it carries, as
+# doc/appendix/netfixascii.rst states it. Every implementation of the protocol
+# runs the same table: the fixgw.netfix.wire codec, the server plugin and the
+# fixgw.netfix client in this repo (tests/test_netfix_wire.py and
+# tests/plugins/netfix/test_spec_vectors.py). Nothing here is specific to
+# fix-gateway, so a client in another repo can run it as it is (NFX2,
+# AER-6932). The keys are from the shipped database.
+
+# Server to client: `ID;value;aobfs`. A data update, and the body of a `@r`
+# reply. `flags` is the set of flags that are 1. `value` is the text sent:
+# floats carry the decimal point, integers do not, booleans are True/False.
+server_to_client:
+  - {sentence: "BARO;29.92;00000", key: BARO, value: "29.92", flags: ""}
+  - {sentence: "BARO;29.92;10000", key: BARO, value: "29.92", flags: "a"}
+  - {sentence: "BARO;29.92;01000", key: BARO, value: "29.92", flags: "o"}
+  - {sentence: "BARO;29.92;00100", key: BARO, value: "29.92", flags: "b"}
+  - {sentence: "BARO;29.92;00010", key: BARO, value: "29.92", flags: "f"}
+  - {sentence: "BARO;29.92;00001", key: BARO, value: "29.92", flags: "s"}
+  - {sentence: "BARO;29.92;10101", key: BARO, value: "29.92", flags: "abs"}
+  - {sentence: "BARO;29.92;11111", key: BARO, value: "29.92", flags: "aobfs"}
+  - {sentence: "BARO;30.0;00000", key: BARO, value: "30.0", flags: ""}
+  - {sentence: "ENC1;-5;00000", key: ENC1, value: "-5", flags: ""}
+  - {sentence: "BTN1;True;00000", key: BTN1, value: "True", flags: ""}
+  - {sentence: "BTN1;False;00100", key: BTN1, value: "False", flags: "b"}
+  - {sentence: "ACID;N123AB;00000", key: ACID, value: "N123AB", flags: ""}
+  - {sentence: "ACID;café;00010", key: ACID, value: "café", flags: "f"}
+
+# Client to server: `ID;value;abfs`, with no old flag. Flags not sent are 0,
+# so `ID;value` and `ID;value;1` both write the value and clear every flag
+# that was not sent. `value` is what the server stores. `canonical` marks the
+# sentence a client sends for that value and those flags: all four flags.
+client_to_server:
+  - {sentence: "BARO;29.92;0000", key: BARO, value: 29.92, flags: "", canonical: true}
+  - {sentence: "BARO;29.92;1000", key: BARO, value: 29.92, flags: "a", canonical: true}
+  - {sentence: "BARO;29.92;0100", key: BARO, value: 29.92, flags: "b", canonical: true}
+  - {sentence: "BARO;29.92;0010", key: BARO, value: 29.92, flags: "f", canonical: true}
+  - {sentence: "BARO;29.92;0001", key: BARO, value: 29.92, flags: "s", canonical: true}
+  - {sentence: "BARO;29.92;1111", key: BARO, value: 29.92, flags: "abfs", canonical: true}
+  - {sentence: "BARO;29.92", key: BARO, value: 29.92, flags: "", canonical: false}
+  - {sentence: "BARO;29.92;1", key: BARO, value: 29.92, flags: "a", canonical: false}
+  - {sentence: "BARO;29.92;01", key: BARO, value: 29.92, flags: "b", canonical: false}
+  - {sentence: "ENC1;-5;0000", key: ENC1, value: -5, flags: "", canonical: true}
+  # Booleans: true, yes or 1, in any case, is true; anything else is false,
+  # so T and 2 are false.
+  - {sentence: "BTN1;True;0000", key: BTN1, value: true, flags: "", canonical: true}
+  - {sentence: "BTN1;true;0000", key: BTN1, value: true, flags: "", canonical: false}
+  - {sentence: "BTN1;YES;0000", key: BTN1, value: true, flags: "", canonical: false}
+  - {sentence: "BTN1;1;0000", key: BTN1, value: true, flags: "", canonical: false}
+  - {sentence: "BTN1;2;0000", key: BTN1, value: false, flags: "", canonical: false}
+  - {sentence: "BTN1;T;0000", key: BTN1, value: false, flags: "", canonical: false}
+  - {sentence: "BTN1;False;0000", key: BTN1, value: false, flags: "", canonical: false}
+  # Strings are sent as they are; a leading & is part of the string.
+  - {sentence: "ACID;N123AB;0000", key: ACID, value: "N123AB", flags: "", canonical: true}
+  - {sentence: "ACID;&N1;0000", key: ACID, value: "&N1", flags: "", canonical: true}
+  - {sentence: "ACID;café;0000", key: ACID, value: "café", flags: "", canonical: true}
+
+# Client sentences the server ignores: only an ID, or more than three fields.
+ignored:
+  - "BARO"
+  - "BARO;29.92;0000;1"
