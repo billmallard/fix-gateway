@@ -282,6 +282,19 @@ def test_a_changed_value_is_pushed_in_place(rig, database):
     assert panel.rebuilds == 1
 
 
+def test_map_range_shows_the_range_in_nm(rig, database):
+    """MAPNM1 (AER-6954): MAPRANGE is the map's range in NM, and the shipped
+    database starts it at 10, so key 10 reads "10 NM" at boot on any
+    screen.  As a rung index it read "2"."""
+    p, panel = rig()
+    assert accepted(p, panel)
+    assert tile(panel, 10)["gauge"]["t"] == "10 NM"
+    database.write("MAPRANGE", 59.6)      # a free knob zoom, as pyEfis publishes
+    assert wait_for(lambda: tile(panel, 10)["gauge"]["t"] == "60 NM")
+    database.write("MAPRANGE", 2000.0)    # the Beelink ladder's longest rung
+    assert wait_for(lambda: tile(panel, 10)["gauge"]["t"] == "2000 NM")
+
+
 def test_cdi_src_shows_the_source_by_name(rig, database):
     """TESS2 (AER-6622): key 9 showed the fixed text SRC; Bill asked for the
     source itself, named as pyEfis's NAVSRC annunciator names it."""
