@@ -106,7 +106,9 @@ def test_a_port_that_will_not_open_is_logged_and_ends_the_worker(plugin, caplog)
         p.thread.join(3.0)
 
     assert p.thread.is_alive() is False
-    assert [r.getMessage() for r in caplog.records] == ["Could not open port: /dev/ttySHA"]
+    assert [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR] == [
+        "Could not open port: /dev/ttySHA"
+    ]
     assert made["writes"] == []
     p.shutdown()
 

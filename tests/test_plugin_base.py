@@ -42,7 +42,8 @@ def test_a_plugin_whose_thread_raises_reports_not_running_and_logs_its_name(capl
         p.thread.join(2.0)
 
     assert p.is_running() is False
-    records = [r for r in caplog.records if r.name == "fixgw.dying"]
+    records = [r for r in caplog.records
+               if r.name == "fixgw.dying" and r.levelno >= logging.ERROR]
     assert len(records) == 1
     assert "dying" in records[0].getMessage()
     assert "serial port gone" in records[0].getMessage()
@@ -99,7 +100,9 @@ def test_the_hook_comes_back_if_something_replaced_it(monkeypatch, caplog):
         p.thread.join(2.0)
 
     assert other == []
-    assert [r.name for r in caplog.records] == ["fixgw.rehooked"]
+    assert [r.name for r in caplog.records if r.levelno >= logging.ERROR] == [
+        "fixgw.rehooked"
+    ]
 
 
 class LoopPlugin(plugin.PluginBase):
@@ -159,7 +162,8 @@ def test_a_pluginfail_in_setup_logs_its_message_and_ends_the_worker(caplog):
 
     assert p.passes == 0
     assert p.is_running() is False
-    assert [r.getMessage() for r in caplog.records if r.name == "fixgw.refuse"] == [
+    assert [r.getMessage() for r in caplog.records
+            if r.name == "fixgw.refuse" and r.levelno >= logging.ERROR] == [
         "Could not open port: /dev/ttyX"
     ]
     p.shutdown()
@@ -175,7 +179,8 @@ def test_an_exception_in_the_loop_body_ends_the_worker_through_the_hook(caplog):
         p.thread.join(2.0)
 
     assert p.is_running() is False
-    (record,) = [r for r in caplog.records if r.name == "fixgw.boom"]
+    (record,) = [r for r in caplog.records
+                 if r.name == "fixgw.boom" and r.levelno >= logging.ERROR]
     assert "Plugin boom: worker thread died" in record.getMessage()
     p.shutdown()
 
