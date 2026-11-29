@@ -2694,6 +2694,7 @@ LONG: {units: deg, datum: {demo: 'wgs84: the recorded route', fgfs: 'wgs84: /pos
 MAGVAR: {units: deg, sim: [demo, fgfs, xplane]}
 MAGW: {units: warninglevel, writers: [rpi_bno055]}
 MAP1: {units: inHg, writers: [canfix], sim: [demo, fgfs]}
+MAPRANGE: {units: NM, pyefis: [pyefis/instruments/map, pyefis/pyefis]}
 MAVADJ: {units: '', writers: [mavlink]}
 MAVMODE: {units: '', writers: [mavlink]}
 MAVMSG: {units: '', writers: [mavlink]}
