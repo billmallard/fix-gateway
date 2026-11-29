@@ -168,3 +168,15 @@ def test_split_character_writes_the_string_once_and_replays_nothing(server):
     assert database.read("ACID")[0] == "café"
     assert writes == ["café"]
 
+
+# audit BC4: the port was read only when `host` was set.
+def test_empty_host_listens_on_the_configured_port(database):
+    port = free_port()
+    pl = start_server('type: server\nhost: ""\nport: {}\n'.format(port))
+    try:
+        sock = connect(port)
+        sock.sendall(b"@rACID\n")
+        assert read_line(sock).startswith("@rACID;")
+        sock.close()
+    finally:
+        pl.stop()

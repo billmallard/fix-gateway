@@ -400,7 +400,7 @@ class ServerThread(threading.Thread):
         )
         self.port = (
             int(parent.config["port"])
-            if ("port" in parent.config) and parent.config["host"]
+            if ("port" in parent.config) and parent.config["port"]
             else 3490
         )
         self.timeout = (
