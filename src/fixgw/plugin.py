@@ -42,11 +42,15 @@ class PluginFail(Exception):
 # whose worker died.  Without the hook the traceback reaches stderr only, with
 # no plugin name, and nothing in the log (BUS1, AER-6931).
 _started = weakref.WeakSet()
+# start() adds on the main thread while a worker's hook may be reading.
+_started_lock = threading.Lock()
 _default_excepthook = None
 
 
 def _thread_owner(thread):
-    for each in list(_started):
+    with _started_lock:
+        started = list(_started)
+    for each in started:
         if getattr(each, "thread", None) is thread:
             return each
     return None
@@ -101,7 +105,8 @@ class PluginBase(object):
     def start(self):
         self.log.info("Starting")
         _install_excepthook()
-        _started.add(self)
+        with _started_lock:
+            _started.add(self)
         self.run()
         self.running = True
 
