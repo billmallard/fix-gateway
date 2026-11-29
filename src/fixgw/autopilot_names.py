@@ -15,7 +15,7 @@
 # The modes the source is flying, not the buttons: NAV is a request, and
 # produces GPS, VOR, LOC or BC. ROL and PIT hold the attitude the autopilot
 # was given, with no mode selected.
-LATERAL_MODES = ("ROL", "HDG", "TRK", "GPS", "VOR", "LOC", "BC", "LVL")
+LATERAL_MODES = ("ROL", "HDG", "TRK", "GPS", "VOR", "LOC", "BC", "LVL", "RNP")
 VERTICAL_MODES = ("PIT", "ALT", "VS", "IAS", "VNAV", "GS", "GP", "LVL")
 
 # The requests a head may write to APCMD, and an adapter list on APCAPS.

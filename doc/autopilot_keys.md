@@ -102,7 +102,7 @@ command is in place when the counter lands.
 | `APENG` | bool | | | false | 2000 | autopilot source | Autopilot engaged (servos coupled) |
 | `FDENG` | bool | | | false | 2000 | autopilot source | Flight director on |
 | `YDENG` | bool | | | false | 2000 | autopilot source | Yaw damper engaged |
-| `APLAT` | str | | | "" | 2000 | autopilot source | Active lateral mode: `ROL`, `HDG`, `TRK`, `GPS`, `VOR`, `LOC`, `BC`, `LVL`, or "" for none |
+| `APLAT` | str | | | "" | 2000 | autopilot source | Active lateral mode: `ROL`, `HDG`, `TRK`, `GPS`, `VOR`, `LOC`, `BC`, `LVL`, `RNP`, or "" for none |
 | `APLATARM` | str | | | "" | 2000 | autopilot source | Armed lateral modes, comma-separated, from the `APLAT` names |
 | `APVERT` | str | | | "" | 2000 | autopilot source | Active vertical mode: `PIT`, `ALT`, `VS`, `IAS`, `VNAV`, `GS`, `GP`, `LVL`, or "" for none |
 | `APVERTARM` | str | | | "" | 2000 | autopilot source | Armed vertical modes, comma-separated, from the `APVERT` names |

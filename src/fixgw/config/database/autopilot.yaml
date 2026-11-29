@@ -97,7 +97,7 @@ items:
   tol: 2000
 
 - key: APLAT
-  description: "Active lateral mode: ROL, HDG, TRK, GPS, VOR, LOC, BC, LVL or \"\" (none)"
+  description: "Active lateral mode: ROL, HDG, TRK, GPS, VOR, LOC, BC, LVL, RNP or \"\" (none)"
   type: str
   initial: ""
   tol: 2000
