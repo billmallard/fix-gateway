@@ -92,11 +92,11 @@ does. It touches only `tests/native/render_screens.cpp`, not the panel UI.
 patch -p1 -d tessera < render_rail.patch
 ninja -C build render_screens
 
-# The layouts and the rail, from a fix-gateway checkout (same sample values):
+# The layouts and the rail, from a fix-gateway checkout (MAPRANGE in NM since MAPNM1):
 PYTHONPATH=src python3 -c "
 from fixgw.plugins.tessera import protocol
 from fixgw.plugins.tessera.page import Page
-v={'BARO':29.92,'HEADBUG':275.0,'COURSE':93.0,'NAVSRC':2.0,'MAPRANGE':2}
+v={'BARO':29.92,'HEADBUG':275.0,'COURSE':93.0,'NAVSRC':2.0,'MAPRANGE':10.0}
 read=lambda k:(v[k],False,False,False,False,False)
 for n,f in (('rail_spike','page.yaml'),('rail_map','map.yaml')):
     open('$D/%s.json'%n,'w').write(protocol.layout_payload(Page.load('src/fixgw/config/tessera/'+f).buttons(read)))
