@@ -40,19 +40,55 @@ _update_thread_stop = globals().get("_update_thread_stop")
 # start, an initial value like the ini files, and the pilot's later change
 # through netfix is the real write.  The name is the plugin module, so two
 # instances of one module count as one writer.
+#
+# One plugin can carry several senders: canfix every node on the bus, netfix
+# every client.  Such a plugin wraps its writes in writing_as(sender) and they
+# count as "<plugin>:<sender>", so two senders on one key are two writers
+# (PROV6, AER-6933).  The sender applies only while that same plugin is the
+# innermost on the stack: a compute write made inside the callbacks stays
+# compute's.
 _PLUGIN_PREFIX = "fixgw.plugins."
 _NOT_WRITERS = {"state_persist"}
+_senders = threading.local()
 
 
-def _writer():
-    f = sys._getframe(1)
+def _plugin_at(f):
     while f is not None:
         name = f.f_globals.get("__name__", "")
         if name.startswith(_PLUGIN_PREFIX):
-            plugin = name[len(_PLUGIN_PREFIX) :].split(".")[0]
-            return None if plugin in _NOT_WRITERS else plugin
+            return name[len(_PLUGIN_PREFIX) :].split(".")[0]
         f = f.f_back
     return None
+
+
+def _writer():
+    plugin = _plugin_at(sys._getframe(1))
+    if plugin is None or plugin in _NOT_WRITERS:
+        return None
+    sender = getattr(_senders, "by_plugin", {}).get(plugin)
+    return plugin if sender is None else "{}:{}".format(plugin, sender)
+
+
+class writing_as(object):
+    """Attribute the calling plugin's writes in this block to sender."""
+
+    def __init__(self, sender):
+        self.sender = sender
+
+    def __enter__(self):
+        self.plugin = _plugin_at(sys._getframe(1))
+        if not hasattr(_senders, "by_plugin"):
+            _senders.by_plugin = {}
+        self.outer = _senders.by_plugin.get(self.plugin)
+        _senders.by_plugin[self.plugin] = self.sender
+        return self
+
+    def __exit__(self, *exc):
+        if self.outer is None:
+            _senders.by_plugin.pop(self.plugin, None)
+        else:
+            _senders.by_plugin[self.plugin] = self.outer
+        return False
 
 
 class UpdateThread(threading.Thread):
