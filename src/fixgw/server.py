@@ -55,18 +55,25 @@ preferences = dict()
 plugin_mods = {}
 # This holds the instantiated object of each plugin that we load
 plugins = {}
+# The error for each plugin that failed to import or construct, so status
+# shows it rather than leaving it out (BUS1, AER-6931)
+load_failures = {}
 log = None
 
 
 def load_plugin(name, module, config, config_meta):
-    plugin_mods[name] = importlib.import_module(module)
-    # remove these options from the config before it is
-    # sent to the plugin.
-    for each in ["load", "module"]:
-        del config[each]
-    # Add some global information to the config
-    config["CONFIGPATH"] = config_path
-    plugins[name] = plugin_mods[name].Plugin(name, config, config_meta)
+    try:
+        plugin_mods[name] = importlib.import_module(module)
+        # remove these options from the config before it is
+        # sent to the plugin.
+        for each in ["load", "module"]:
+            del config[each]
+        # Add some global information to the config
+        config["CONFIGPATH"] = config_path
+        plugins[name] = plugin_mods[name].Plugin(name, config, config_meta)
+    except Exception as e:
+        load_failures[name] = "{0}: {1}".format(type(e).__name__, e)
+        raise
 
 
 # This function recursively walks the given directory in the installed
@@ -367,7 +374,7 @@ def main_setup():
                         raise
 
     ss = {"Configuration File": config_file, "Configuration Path": config_path}
-    status.initialize(plugins, ss)
+    status.initialize(plugins, ss, load_failures)
 
     if not args.daemonize:
         signal.signal(signal.SIGINT, sig_int_handler)
