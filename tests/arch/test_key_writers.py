@@ -143,7 +143,7 @@ def test_the_scan_sees_the_known_writers(catalog):
     assert ("FPLFRLAT", "demo") not in seen          # an engine output: {i} is a counter
     selectors = ckw.scan_selectors(ROOT)
     assert selectors["CDI"]["by"] == "NAVSRC"
-    assert selectors["BRG1"]["sources"] == ["VOR1BRG", "VOR2BRG", "GPSBRG"]
+    assert selectors["BRG1"]["sources"] == ["VOR1BRG", "VOR2BRG", "GPSBRG", "GPSBRG", "ADF1BRG"]
 
 
 # ---- the rules, on a small tree ------------------------------------------
