@@ -31,7 +31,8 @@ Configuration
 
 **host** is the address the server listens on.  The shipped default is
 ``127.0.0.1``, so only clients on the same host can connect.  Leaving it
-empty, or setting ``0.0.0.0``, listens on every interface.
+empty, or setting ``0.0.0.0``, listens on every interface.  **port** is the
+TCP port it listens on, 3490 if it is not set.
 
 Network exposure
 ----------------
