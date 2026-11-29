@@ -22,6 +22,8 @@ import logging
 import time
 import queue
 
+from fixgw.netfix import wire
+
 log = logging.getLogger(__name__)
 
 
@@ -93,18 +95,7 @@ class ClientThread(threading.Thread):
             if len(x) != 3 and len(x) != 2:
                 log.error("Bad Data Sentence Received")
             if len(x) == 3:
-                s = ""
-                if x[2][0] == "1":
-                    s += "a"
-                if x[2][1] == "1":
-                    s += "o"
-                if x[2][2] == "1":
-                    s += "b"
-                if x[2][3] == "1":
-                    s += "f"
-                if x[2][4] == "1":
-                    s += "s"
-                x[2] = s
+                x[2] = wire.flag_letters(x[2], wire.SERVER_FLAGS)
             # self.dataqueue.put(x)
             if self.dataCallback:
                 self.dataCallback(x)
@@ -124,7 +115,9 @@ class ClientThread(threading.Thread):
                 log.debug("Connected to {0}:{1}".format(self.host, self.port))
                 self.connectedState(True)
 
-                buff = ""
+                reader = wire.LineReader(
+                    lambda raw: log.debug("Bad Message from {0}".format(self.host))
+                )
                 while True:
                     try:
                         data = self.s.recv(1024)
@@ -142,26 +135,14 @@ class ClientThread(threading.Thread):
                             self.connectedState(False)
                             break
                         else:
-                            try:
-                                dstring = data.decode("utf-8")
-                            except UnicodeDecodeError:
-                                self.log.debug(
-                                    "Bad Message from {0}".format(self.addr[0])
-                                )
-                            for d in dstring:
-                                if d == "\n":
-                                    try:
-                                        self.handle_request(buff)
-                                    except Exception as e:
-                                        # TODO: Print file and line number here.  Use traceback module
-                                        log.error(
-                                            "Error handling request {} - {}".format(
-                                                buff, e
-                                            )
-                                        )
-                                    buff = ""
-                                else:
-                                    buff += d
+                            for d in reader.feed(data):
+                                try:
+                                    self.handle_request(d)
+                                except Exception as e:
+                                    # TODO: Print file and line number here.  Use traceback module
+                                    log.error(
+                                        "Error handling request {} - {}".format(d, e)
+                                    )
             if self.getout:
                 self.connectedState(False)
                 self.s.close()
@@ -209,18 +190,7 @@ def decodeDataString(d):
     id = x[0]
     v = x[1]
     if len(x) == 3:
-        f = ""  # Quality Flags
-        if x[2][0] == "1":
-            f += "a"
-        if x[2][1] == "1":
-            f += "o"
-        if x[2][2] == "1":
-            f += "b"
-        if x[2][3] == "1":
-            f += "f"
-        if x[2][4] == "1":
-            f += "s"
-        return (id, v, f)
+        return (id, v, wire.flag_letters(x[2], wire.SERVER_FLAGS))
     else:
         return (id, v)
 
@@ -257,7 +227,7 @@ class Client:
 
     def getList(self):
         with self.lock:
-            self.cthread.send("@l{}\n".format(id).encode())
+            self.cthread.send("@l\n".encode())
             total = []
             # Need to loop over multiple responses
             done = False
@@ -292,12 +262,7 @@ class Client:
 
     def write(self, id, value, flags=""):
         with self.lock:
-            a = "1" if "a" in flags else "0"
-            b = "1" if "b" in flags else "0"
-            f = "1" if "f" in flags else "0"
-            s = "1" if "s" in flags else "0"
-            sendStr = "{0};{1};{2}{3}{4}{5}\n".format(id, value, a, b, f, s)
-            self.cthread.send(sendStr.encode())
+            self.cthread.send(wire.client_sentence(id, value, flags).encode())
 
     def subscribe(self, id):
         with self.lock:
