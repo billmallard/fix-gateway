@@ -187,6 +187,22 @@ xplane:
         enabled: true
 
     # ---------------------------------------------------------------------
+    # X-Plane as the ADF receiver (ADF1, roadmap 9.1's ADF block). Writes
+    # ADF1RB from adf1_relative_bearing_deg (fail in OFF and ANT, bad while
+    # adf1_nav_id is empty: no station heard), ADF1MODE from adf1_power
+    # (0 off, 1 antenna, 2 on, 3 tone = OFF, ANT, ADF, BFO; 4 test writes
+    # it failed), and ADF1FREQ from adf1_frequency_hz. A pilot change to
+    # ADF1FREQ on the bus is written to the sim's frequency, and held until
+    # the sim shows it. The compute plugin makes ADF1BRG from HEAD + ADF1RB.
+    # The adapter subscribes its own datarefs; do not add ADF1 rows to
+    # datarefs: or dataref_writes:.
+    #   frequency_scale: X-Plane's adf1_frequency_hz times this is kHz.
+    # ---------------------------------------------------------------------
+    adf:
+        enabled: true
+        frequency_scale: 1.0
+
+    # ---------------------------------------------------------------------
     # FIX -> X-Plane.  pyEfis/hardware writes its controls back so a hardware
     # throttle/mixture / autopilot can DRIVE the simulator. Same per-index
     # 8-slot format. Omit a slot with "_" to leave that X-Plane control

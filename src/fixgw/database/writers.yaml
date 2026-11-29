@@ -35,6 +35,9 @@
 
 ACCELW: {units: warninglevel, writers: [rpi_bno055]}
 ADF1BRG: {units: deg, writers: [compute]}
+ADF1FREQ: {units: kHz, sim: [xplane]}
+ADF1MODE: {units: '', sim: [xplane]}
+ADF1RB: {units: deg, sim: [xplane]}
 AGL: {units: ft, datum: {canfix: 'above_ground: radar altitude, CAN-FIX parameter 0x188', mavlink: 'above_home: GLOBAL_POSITION_INT.relative_alt, height above the autopilot''s home, not above ground'}, writers: [canfix, mavlink], sim: [fgfs, xplane]}
 AIRPRESS: {units: Pa, writers: [mavlink]}
 ALAT: {units: g, quality: {canfix: 'passthrough: the CAN-FIX sender''s quality and failure flags', dynon: 'none: no checksum', fgfs: none, mavlink: none, rpi_bno055: 'ACCELW: the BNO055 calibration status; the value is divided by 60, not 9.81', stratux: 'none: -sin(slip angle), a slip proxy, not an acceleration', xplane: none}, on_loss: {canfix: 'silence, fail: the sender''s fail flag is passed through', dynon: 'silence: a bad frame is dropped; a serial error can re-parse stale bytes', fgfs: 'silence: the sim stops sending; a bad sentence is dropped', mavlink: 'silence: no message, no write', rpi_bno055: 'silence: the thread dies', stratux: 'silence: no invalid-sentinel check on the AHRS fields', xplane: 'silence: the sim stops sending; -999 slots are skipped'}, rate_hz: {fgfs: 10, mavlink: 5, rpi_bno055: 60}, writers: [canfix, dynon, mavlink, rpi_bno055, stratux], sim: [fgfs, xplane]}
