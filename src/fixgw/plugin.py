@@ -64,8 +64,9 @@ def _excepthook(args):
 
 
 def _install_excepthook():
+    # Again at each start(), in case something replaced the hook since.
     global _default_excepthook
-    if _default_excepthook is None:
+    if threading.excepthook is not _excepthook:
         _default_excepthook = threading.excepthook
         threading.excepthook = _excepthook
 

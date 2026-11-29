@@ -86,6 +86,22 @@ def test_a_thread_no_plugin_owns_goes_to_the_default_hook(monkeypatch):
     assert [a.exc_type for a in seen] == [ValueError]
 
 
+def test_the_hook_comes_back_if_something_replaced_it(monkeypatch, caplog):
+    def die():
+        raise RuntimeError("after a replace")
+
+    plugin._install_excepthook()
+    other = []
+    monkeypatch.setattr(threading, "excepthook", other.append)
+    p = ThreadedPlugin("rehooked", die)
+    with caplog.at_level(logging.ERROR, logger="fixgw.rehooked"):
+        p.start()
+        p.thread.join(2.0)
+
+    assert other == []
+    assert [r.name for r in caplog.records] == ["fixgw.rehooked"]
+
+
 class LoopPlugin(plugin.PluginBase):
     """A plugin on the template method: loop body only, no lifecycle."""
 
