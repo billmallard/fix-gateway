@@ -91,7 +91,7 @@ jobs:
       uses: actions/checkout@v6
       with:
         repository: billmallard/pyEfis
-        ref: aer-6953/ap-mode-enums
+        ref: dev
         path: _pyefis
         sparse-checkout: |
           src/pyefis/__init__.py
