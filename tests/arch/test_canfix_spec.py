@@ -73,7 +73,9 @@ UNITS = {"°": "deg", "°c": "degc", "ºc": "degc", "v": "volt", "a": "amps",
 # Ids where python-canfix decodes a different parameter than the spec puts
 # there, and the map compensates with `scale` until the gateway decodes from
 # the spec's table (CFX1 step 2).  canid -> the scale the row must carry.
-LIBRARY_BEHIND = {}
+LIBRARY_BEHIND = {
+    0x546: 10,  # FTIME: the library has Strut Pressure #3 x0.01, the spec Flight Time x0.1
+}
 
 
 def spec_parameters():
