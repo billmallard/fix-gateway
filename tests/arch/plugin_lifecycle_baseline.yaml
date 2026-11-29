@@ -1,0 +1,50 @@
+# BUS1 (AER-6931): the plugins whose own stop() still joins a worker thread.
+# The PluginBase template method owns that lifecycle now (plugin.py): a
+# plugin overrides loop_body(), and worker_setup() if it needs one, and the
+# base starts, stops and joins the worker.  A plugin leaves this list when it
+# migrates; nothing joins it.  tests/arch/test_plugin_lifecycle.py holds the
+# list to the tree, so it only shrinks.  dynon, gpsd and shadin went first.
+own_lifecycle:
+  - X728/__init__.py
+  - avionicsduino/__init__.py
+  - canaerospace/__init__.py
+  - canfix/__init__.py
+  - cas.py
+  - command.py
+  - data_playback/__init__.py
+  - data_recorder/__init__.py
+  - db_persister/__init__.py
+  - demo/__init__.py
+  - dronecan/__init__.py
+  - fgfs/__init__.py
+  - flightplan/__init__.py
+  - fpl_exchange/__init__.py
+  - gdl90_out/__init__.py
+  - grand_rapids_eis/__init__.py
+  - ifly/__init__.py
+  - knobster/__init__.py
+  - mavlink/__init__.py
+  - megasquirt/__init__.py
+  - mgl/__init__.py
+  - mgl_serial/__init__.py
+  - navigator_adapter/__init__.py
+  - netfix/__init__.py
+  - onspeed/__init__.py
+  - quorum/__init__.py
+  - rais/__init__.py
+  - rpi_bmp085/__init__.py
+  - rpi_bno055/__init__.py
+  - rpi_button/__init__.py
+  - rpi_mcp3008/__init__.py
+  - rpi_rotary_encoder/__init__.py
+  - rpi_virtualwire/__init__.py
+  - rtl_433/__init__.py
+  - sdr_vor/__init__.py
+  - skel.py
+  - state_persist/__init__.py
+  - stratux/__init__.py
+  - strom_pi/__init__.py
+  - system.py
+  - tessera/__init__.py
+  - test.py
+  - xplane/__init__.py
