@@ -683,6 +683,52 @@ items:
   initial: 0.0
   tol: 2000
 
+# ADF1 (CAP-216). Roadmap 9.1's ADF block, ratified 2026-11-27. The receiver
+# measures a RELATIVE bearing, clockwise from the nose; the magnetic bearing
+# the pointer reads is computed from HEAD (FAA-H-8083-15B ch. 9: "MH + RB = MB
+# to the station"). On the sim bench X-Plane is the receiver (the xplane
+# plugin's ADF adapter, connections/xplane.yaml).
+#   - ADF1RB: one writer, the receiver. bad while no station is received, and
+#     fail in OFF and ANT, which measure no bearing. ADF receivers carry no
+#     flag for an erroneous bearing (AIM 1-1-2.d): bad is loss of signal only.
+#   - ADF1BRG: compute wrap360(HEAD + ADF1RB), with the flags of both.
+#   - ADF1FREQ: kHz, covering ICAO Annex 10's 190-1750 kHz (AIM 1-1-2.a).
+#     The pilot tunes it; the receiver echoes its active frequency.
+- key: ADF1FREQ
+  description: ADF1 frequency (kHz)
+  type: float
+  min: 190.0
+  max: 1799.5
+  units: kHz
+  initial: 190.0
+  tol: 2000
+
+- key: ADF1RB
+  description: ADF1 relative bearing to station (clockwise from the nose)
+  type: float
+  min: 0.0
+  max: 359.9
+  units: deg
+  initial: 0.0
+  tol: 2000
+
+- key: ADF1MODE
+  description: ADF1 mode (0=OFF, 1=ANT, 2=ADF, 3=BFO)
+  type: int
+  min: 0
+  max: 3
+  initial: 0
+  tol: 2000
+
+- key: ADF1BRG
+  description: ADF1 bearing to station (magnetic)
+  type: float
+  min: 0.0
+  max: 359.9
+  units: deg
+  initial: 0.0
+  tol: 2000
+
 # Per-pointer source selectors (0=VOR1, 1=VOR2, 2=GPS). A button/HMI cycles
 # these; max = the cycle modulus (3 sources) so change-value-wrap steps
 # 0 -> 1 -> 2 -> 0. Defaults give two distinct pointers out of the box:
