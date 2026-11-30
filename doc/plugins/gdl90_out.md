@@ -88,11 +88,15 @@ is not `old`, `bad` or `fail`. Validity maps through; nothing is smoothed over.
 | IAS, TAS | `IAS`, `TAS`, kt | 1 kt | 0xFFFF |
 
 The 0x0B datum is a setting, `geo_altitude_datum: ellipsoid` or `msl`, sent in
-the ID message's capability bit 0. Only `mavlink` writes `GPS_ELLIPSOID_ALT`,
-the ellipsoid height. `garmin_gnx375`, `gpsd` and `navigator_adapter` write
-their MSL height to `TALT` (GALT1/TALTSRC1). While the configured key has never
-been written and `TALT` has, the plugin sends `TALT` and sets the datum bit to
-MSL, so a GNX panel on the shipped config still sends 0x0B.
+the ID message's capability bit 0. Which modules write `GPS_ELLIPSOID_ALT` and
+`TALT`, and the datum each declares, is in the writer register
+(`doc/key_writers.md`). Print it with
+`python tools/check_provider_coverage.py --all --reader gdl90_out`, or give the
+tool an install's `preferences.yaml.custom` to see that install's writers and
+any key gdl90_out needs that nothing there writes. While the configured key has
+never been written and `TALT` has, the plugin sends `TALT` and sets the datum
+bit to MSL (GALT1/TALTSRC1), so a panel whose GPS writes only `TALT` still
+sends 0x0B.
 
 ## Traffic, and a Stratux on the same tablet
 
