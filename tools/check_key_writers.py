@@ -41,6 +41,12 @@ and, for the provider declaration (SRC4, AER-6455), the per-writer `datum`,
 keys, with `tests/arch/datum_baseline.yaml`: the keys whose writers declare
 more than one datum today.  It may only shrink.
 
+and, for the reader half (PROV1, AER-7016), a read pass over the same
+literal forms: each module the register lists under a key's `readers` must
+read the key in its code, and the `on_invalid`, `substitute` and `handoff`
+cells must hold.  A read the register does not declare is printed as a
+notice.  tools/check_provider_coverage.py joins the halves for an install.
+
 Writers count by class, as roadmap 9.1 states them (ARCHG3b, AER-6683): a
 key's pyEfis modules are the panel, one writer; and a pilot setting
 (`SETTING_KEYS`, `kind: setting` in the register) may have the panel and
@@ -139,7 +145,7 @@ PROVIDER_KEYS = (
 )
 DIRECTION_KEYS = {"HEAD", "TRACK"}
 STATISTIC_KEYS = {"GPS_ACCURACY_HORIZ", "GPS_ACCURACY_VERTICAL", "GPS_ACCURACY_SPEED"}
-COLUMNS = ("datum", "quality", "on_loss", "rate_hz", "echo")
+COLUMNS = ("datum", "quality", "on_loss", "rate_hz", "echo", "origin")
 
 # A cell is "<token>[, <token>...][: note]".
 DATUMS = {
@@ -186,6 +192,38 @@ ECHO = {
     "overwrites",    # anything short of that: it writes each value its device reports,
                      # whatever the panel set (MAOS-DESIGN 3c3970f names only the echo rule)
 }
+# Where a writer's value comes from (PROV1, ORG-020): its own sensor, or
+# another device's value passed on, which a redundant lane must not count as
+# independent.  A writer with no cell is `own`.
+ORIGIN = {"own", "relayed"}
+
+# ---- the reader half (PROV1, AER-7016) -----------------------------------
+# Per key, each fix-gateway module that reads it:
+#   readers     requires (the reader's output is withheld, or useless to the
+#               device it feeds, without the key) or optional
+#   on_invalid  what the reader sends or does when the key is old, bad,
+#               failed or never written; required of a `requires` reader
+#   substitute  what stands in when no source writes the key: a setting of
+#               the reader's (`assumed_accuracy_ft`) or another key it reads
+#               (`TALT`), and in the note, its guard
+# and per key, for an exchange between modules:
+#   handoff     echo_rule (a pilot setting, roadmap 9.1(b)) or
+#               `staging: <SEQ key>`: the block is complete when the SEQ key
+#               changes, which its writer writes last
+NEEDS = {"requires", "optional"}
+ON_INVALID = {
+    "not_available",  # sends its protocol's "not available" code for the field
+    "withholds",      # does not send the message, or produce the output, that needs it
+    "flags_output",   # produces its output with the input's old/bad/fail flags, or sets one
+    "substitute",     # uses its declared substitute (the `substitute` cell)
+    "ignores",        # carries on without it: an input left out, a request not acted on
+    "uses_value",     # uses the value whatever its flags
+    "unrecorded",     # nobody has read the reader's code for this
+}
+HANDOFF = {"echo_rule", "staging"}
+READER_COLUMNS = ("readers", "on_invalid", "substitute")
+CONNECTIONS = os.path.join("src", "fixgw", "config", "connections")
+
 # The echo that lets a setting have the panel and the device as writers.
 # A key with an `overwrites` writer is counted as any other key.
 ECHO_FOLLOWS = {"echo_rule"}
@@ -983,6 +1021,179 @@ def templated_keys(name, catalog):
     return sorted(k for k in catalog if rx.match(k))
 
 
+# ---- reads (PROV1, AER-7016) -----------------------------------------------
+# The reader half of the register: which keys a module reads, so a declared
+# reader can be held to its code.  The literal forms the write scan already
+# parses, through the read calls (READ_CALLS) and a module's own functions
+# that hand a parameter on to one: gdl90_out's `valid(key)`, `written(key)`
+# and `accuracy_ft(key)` sit on `get_item` three deep.  A read under a
+# computed name (`self.geo_key`, `"TFC%d" % n + "TGT"`) is not seen.
+class ReadVisitor(KeyVisitor):
+    """The keys a module reads: a read call, or a read wrapper, on a key."""
+
+    def __init__(self, catalog, consts, readers, tables=None, builders=None, literals=None):
+        super().__init__(catalog, consts, tables=tables, builders=builders, literals=literals)
+        self.readers = readers        # function name -> positional index of the key
+
+    def visit_Assign(self, node):
+        self.generic_visit(node)      # bindings are the write scan's business
+
+    def visit_Call(self, node):
+        fn = call_name(node)
+        idx = self.readers.get(fn, 0 if fn in READ_CALLS else None)
+        if idx is not None and len(node.args) > idx:
+            ks, how = self.keys_of(node.args[idx])
+            for k in ks:
+                self.refs.append((node.lineno, k, "%s(%s)" % (fn, how)))
+        self.generic_visit(node)
+
+
+def find_read_wrappers(tree, inherited=None):
+    """name -> positional index of the key argument, for functions that hand
+    a parameter on to a read call or to another such function, and for a
+    name bound to one (`v = self.r.valid`).  Repeated until nothing new is
+    found, so a wrapper of a wrapper of a wrapper is seen.  `inherited` are
+    the wrappers of a base class the module subclasses (`Adapter._read`)."""
+    wr = dict(inherited or {})
+    while True:
+        before = dict(wr)
+        for fn in ast.walk(tree):
+            if isinstance(fn, ast.Assign) and len(fn.targets) == 1 and \
+                    isinstance(fn.targets[0], ast.Name) and isinstance(fn.value, (ast.Name, ast.Attribute)):
+                name = fn.value.attr if isinstance(fn.value, ast.Attribute) else fn.value.id
+                if name in wr:
+                    wr.setdefault(fn.targets[0].id, wr[name])
+                continue
+            if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) or fn.name in READ_CALLS:
+                continue
+            params = [a.arg for a in fn.args.args if a.arg not in ("self", "cls")]
+            for n in ast.walk(fn):
+                if not isinstance(n, ast.Call):
+                    continue
+                name = call_name(n)
+                idx = wr.get(name, 0 if name in READ_CALLS else None)
+                if idx is not None and len(n.args) > idx and isinstance(n.args[idx], ast.Name) \
+                        and n.args[idx].id in params:
+                    wr.setdefault(fn.name, params.index(n.args[idx].id))
+        if wr == before:
+            return wr
+
+
+# Shipped YAML a module reads keys from: path prefix -> (module, the trail a
+# read sits under).  A compute function's `inputs`, a canfix map's
+# `outputs` (database to bus), X-Plane's `send` rows and `dataref_writes`
+# (FIX to the sim), the tessera page's `show`, and gdl90_out's geo altitude.
+READ_YAML = (
+    ("src/fixgw/config/connections/compute.yaml", "compute", r"(^|/)inputs$"),
+    ("src/fixgw/config/connections/xplane.yaml", "xplane", r"(^|/)(send|dataref_writes)(/|$)"),
+    ("src/fixgw/config/canfix/", "canfix", r"(^|/)outputs(/|$)"),
+    ("src/fixgw/config/tessera/", "tessera", r"(^|/)show$"),
+    ("src/fixgw/config/connections/gdl90_out.yaml", "gdl90_out", r"(^|/)geo_altitude_key$"),
+)
+
+
+def yaml_reads(path, catalog, rule):
+    """(line, key, how) for each key a READ_YAML file names under its trail:
+    a scalar, or a mapping key (`dataref_writes: {XPHSISRC: ...}`)."""
+    try:
+        root = yaml.compose(read(path))
+    except Exception:
+        return []
+    out, rx = [], re.compile(rule)
+
+    def keys(name):
+        return [name] if name in catalog else templated_keys(name, catalog)
+
+    def rec(node, trail):
+        t = "/".join(trail)
+        if isinstance(node, yaml.MappingNode):
+            for k, v in node.value:
+                name = str(getattr(k, "value", ""))
+                if rx.search(t) and t.split("/")[-1] in ("send", "dataref_writes"):
+                    for key in keys(name):
+                        out.append((k.start_mark.line + 1, key, "yaml:" + "/".join(trail[-2:] + [name])))
+                rec(v, trail + [name])
+        elif isinstance(node, yaml.SequenceNode):
+            for v in node.value:
+                rec(v, trail)
+        elif isinstance(node, yaml.ScalarNode) and rx.search(t):
+            for key in keys(node.value):
+                out.append((node.start_mark.line + 1, key, "yaml:" + "/".join(trail[-3:])))
+    if root is not None:
+        rec(root, [])
+    return out
+
+
+def base_classes(root, tree, catalog, cache):
+    """(refs, wrappers) a module takes from the fix-gateway classes it
+    subclasses: `from fixgw.autopilot import Adapter`, `class
+    Autopilot(Adapter)`.  A read in the base class is made for each module
+    that subclasses it, so it is that module's read (PROV4 moved the
+    autopilot adapters' APCMD/APCMDSEQ reads and `_read` into
+    fixgw/autopilot.py)."""
+    imported = {}
+    for n in tree.body:
+        if isinstance(n, ast.ImportFrom) and (n.module or "").startswith("fixgw"):
+            for a in n.names:
+                imported[a.asname or a.name] = (n.module, a.name)
+    refs, wrappers = [], {}
+    for cls in (n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)):
+        for b in cls.bases:
+            if not (isinstance(b, ast.Name) and b.id in imported):
+                continue
+            module, name = imported[b.id]
+            base = os.path.join(root, "src", *module.split("."))
+            path = base + ".py" if os.path.exists(base + ".py") else os.path.join(base, "__init__.py")
+            if not os.path.exists(path):
+                continue
+            if path not in cache:
+                cache[path] = ast.parse(read(path))
+            btree = cache[path]
+            for c in btree.body:
+                if isinstance(c, ast.ClassDef) and c.name == name:
+                    wr = find_read_wrappers(c)
+                    v = ReadVisitor(catalog, module_consts(btree, catalog), wr,
+                                    module_tables(btree, catalog))
+                    v.visit(c)
+                    rel = os.path.relpath(path, root).replace(os.sep, "/")
+                    refs += [(rel, line, k, "%s (%s.%s)" % (how, module, name))
+                             for line, k, how in v.refs]
+                    wrappers.update(wr)
+    return refs, wrappers
+
+
+def scan_reads(root, catalog):
+    """Proven reads in fix-gateway: dicts of key, module, file, line, how."""
+    reads = []
+    cache = {}
+    for path in walk(os.path.join(root, "src"), {".py", ".yaml", ".yml"}):
+        rel = os.path.relpath(path, root).replace(os.sep, "/")
+        if path.endswith(".py"):
+            mod = module_of("fix-gateway", rel)
+            if category("fix-gateway", mod, rel) == "tool":
+                continue
+            try:
+                tree = ast.parse(read(path))
+            except SyntaxError:
+                continue
+            inherited, base_wr = base_classes(root, tree, catalog, cache)
+            v = ReadVisitor(catalog, module_consts(tree, catalog), find_read_wrappers(tree, base_wr),
+                            module_tables(tree, catalog), find_name_builders(tree), module_literals(tree))
+            v.visit(tree)
+            found = v.refs
+            for brel, line, key, how in inherited:
+                reads.append(dict(key=key, module=mod, file=brel, line=line, how=how))
+        else:
+            rules = [(m, rx) for prefix, m, rx in READ_YAML if rel.startswith(prefix)]
+            if not rules:
+                continue
+            mod, rx = rules[0]
+            found = yaml_reads(path, catalog, rx)
+        for line, key, how in found:
+            reads.append(dict(key=key, module=mod, file=rel, line=line, how=how))
+    return reads
+
+
 # ---- scan ------------------------------------------------------------------
 def scan_writes(root, catalog, repo="fix-gateway"):
     """Proven writes: dicts of key, module, category, file, line, how.
@@ -1121,7 +1332,8 @@ def build_register(catalog, writes, selectors, old, pyefis_writes=None):
     pyefis = {k: {"pyefis": sorted(v["pyefis"])} for k, v in pyefis.items()}
     reg = {}
     unwritten = {k for k, v in old.items() if (v or {}).get("no_writer")}
-    for key in sorted(set(found) | set(pyefis) | unwritten):
+    read = {k for k, v in old.items() if (v or {}).get("readers")}
+    for key in sorted(set(found) | set(pyefis) | unwritten | read):
         if key not in catalog:
             continue
         e = {"units": catalog[key].get("units") or ""}
@@ -1142,6 +1354,9 @@ def build_register(catalog, writes, selectors, old, pyefis_writes=None):
             e["selector"] = selectors[key]
         if key in unwritten and not any(e.get(f) for f in REGISTER_LISTS):
             e["no_writer"] = old[key]["no_writer"]
+        for col in READER_COLUMNS + ("handoff",):
+            if (old.get(key) or {}).get(col) is not None:
+                e[col] = old[key][col]
         reg[key] = e
     return reg
 
@@ -1200,7 +1415,7 @@ def dump_register(reg):
         "# FIX key writer register (ARCHG1, AER-6350).  A design record: the gateway",
         "# never loads this file, and the database format does not change with it.",
         "#",
-        "# One entry per key that some module writes:",
+        "# One entry per key that some module writes or reads:",
         "#   units     the catalog's units (database.yaml)",
         "#   kind      `setting` on the pilot settings of roadmap 9.1, which the panel",
         "#             and external devices may both write (ARCHG3b); `command` on",
@@ -1217,6 +1432,8 @@ def dump_register(reg):
         "#   rate_hz   per writer, where the code or its doc states it",
         "#   echo      per external writer of a setting: echo_rule or overwrites --",
         "#             whether it keeps from fighting the panel",
+        "#   origin    per writer (PROV1, ORG-020): own, or relayed: <device> when the",
+        "#             value is another device's passed on; no cell is own",
         "#   writers   live writers in fix-gateway: plugins and compute modules",
         "#   pyefis    live writers in pyEfis (ARCHG2 checks these from pyEfis's side);",
         "#             together they are the panel, one writer",
@@ -1226,6 +1443,17 @@ def dump_register(reg):
         "#             selector is the key's only live writer",
         "#   no_writer a key declared for a writer nothing shipped provides yet, and",
         "#             why (a panel button's key that no shipped config wires up)",
+        "#",
+        "# and the reader half (PROV1, AER-7016), per fix-gateway module that reads it:",
+        "#   readers     requires or optional: whether the reader's output is",
+        "#               withheld, or useless to the device it feeds, without the key",
+        "#   on_invalid  what the reader sends or does when the key is old, bad,",
+        "#               failed or never written; every `requires` reader fills it",
+        "#   substitute  a setting of the reader's, or a key it reads, that stands in",
+        "#               when no source writes the key, and its guard",
+        "#   handoff     per key, for an exchange: echo_rule (a pilot setting) or",
+        "#               `staging: <SEQ key>`, the key its writer writes last",
+        "# tools/check_provider_coverage.py joins the two halves for an install.",
         "#",
         "# A cell is \"<token>[, <token>]: note\".  Every writer of an ARCH2 section",
         "# 3.2 source key fills quality and on_loss, and datum where it applies.",
@@ -1307,7 +1535,7 @@ def check_register(catalog, writes, selectors, register):
                     fails.append("%s: writers.yaml lists %s under `%s`, and the scan finds no "
                                  "write from it; remove it from writers.yaml" % (key, m, field))
         written = [m for f in REGISTER_LISTS for m in e.get(f) or []]
-        if not written and not e.get("no_writer"):
+        if not written and not e.get("no_writer") and not e.get("readers"):
             fails.append("%s: writers.yaml lists no writer; remove the entry, or say why it "
                          "has none in `no_writer`" % key)
         if written and e.get("no_writer"):
@@ -1425,6 +1653,146 @@ def check_settings(register):
     return fails
 
 
+def module_settings(root):
+    """module -> its shipped connection settings, from config/connections:
+    the plugin a `module: fixgw.plugins.<name>` entry loads, and its config."""
+    out = {}
+    d = os.path.join(root, CONNECTIONS)
+    if not os.path.isdir(d):
+        return out
+    for f in sorted(os.listdir(d)):
+        if not f.endswith(".yaml"):
+            continue
+        for entry in (yaml.safe_load(read(os.path.join(d, f))) or {}).values():
+            if isinstance(entry, dict) and str(entry.get("module", "")).startswith("fixgw.plugins."):
+                out.setdefault(entry["module"].split(".")[2], entry)
+    return out
+
+
+def substitute_of(cell):
+    """'assumed_accuracy_ft: note' -> 'assumed_accuracy_ft'."""
+    return parse_cell(cell)[0][0]
+
+
+def proven_reads(reads):
+    return {(r["key"], r["module"]) for r in reads}
+
+
+def check_readers(catalog, reads, register, settings):
+    """Failures in the reader half (PROV1): a reader the scan finds no read
+    from, a `readers` cell that is not requires/optional, an `on_invalid`
+    missing from a `requires` reader or outside its vocabulary, a substitute
+    that is neither a key the reader reads nor one of its settings, and a
+    `handoff` that does not hold."""
+    fails = []
+    proven = proven_reads(reads)
+    for key, e in sorted(register.items()):
+        readers = e.get("readers")
+        if readers is None:
+            for col in READER_COLUMNS[1:]:
+                if e.get(col) is not None:
+                    fails.append("%s: writers.yaml gives `%s` and lists no `readers`; remove it"
+                                 % (key, col))
+        elif not isinstance(readers, dict):
+            fails.append("%s: writers.yaml `readers` must map each reader to requires or optional"
+                         % key)
+            readers = None
+        for m, cell in sorted((readers or {}).items()):
+            where = "%s: writers.yaml `readers` for %s" % (key, m)
+            toks = parse_cell(cell)[0] if isinstance(cell, str) else [cell]
+            if len(toks) != 1 or toks[0] not in NEEDS:
+                fails.append("%s is %r; a reader is one of %s, then \": note\""
+                             % (where, cell, ", ".join(sorted(NEEDS))))
+            if (key, m) not in proven:
+                fails.append("%s: writers.yaml lists %s as a reader, and the scan finds no read of "
+                             "it in %s's code; remove the reader, or read the key under a name the "
+                             "scan sees (doc/key_writers.md)" % (key, m, m))
+            inv = e.get("on_invalid") if isinstance(e.get("on_invalid"), dict) else {}
+            if toks == ["requires"] and m not in inv:
+                fails.append("%s: %s requires it and declares no `on_invalid` in writers.yaml; say "
+                             "what it sends or does when the key is old, bad, failed or never "
+                             "written: %s" % (key, m, ", ".join(sorted(ON_INVALID))))
+        for col in READER_COLUMNS[1:]:
+            got = e.get(col)
+            if got is None or readers is None:
+                continue
+            if not isinstance(got, dict):
+                fails.append("%s: writers.yaml `%s` must map each reader to its cell" % (key, col))
+                continue
+            for m, cell in sorted(got.items()):
+                where = "%s: writers.yaml `%s` for %s" % (key, col, m)
+                if m not in readers:
+                    fails.append("%s: %s is not one of its readers" % (where, m))
+                    continue
+                if not isinstance(cell, str) or not cell.strip():
+                    fails.append("%s is %r; write \"<token>: note\"" % (where, cell))
+                    continue
+                toks = parse_cell(cell)[0]
+                if col == "on_invalid":
+                    bad = [t for t in toks if t not in ON_INVALID]
+                    if bad:
+                        fails.append("%s names %s; on_invalid is one or more of %s"
+                                     % (where, ", ".join(bad), ", ".join(sorted(ON_INVALID))))
+                    if "substitute" in toks and m not in (e.get("substitute") or {}):
+                        fails.append("%s says `substitute` and %s declares no `substitute`"
+                                     % (where, m))
+                    continue
+                sub = toks[0]
+                if sub in catalog:
+                    if (sub, m) not in proven:
+                        fails.append("%s is the key %s, which %s does not read" % (where, sub, m))
+                elif sub not in (settings.get(m) or {}):
+                    fails.append("%s is %r, neither a FIX key nor a setting in %s's shipped "
+                                 "connection config" % (where, sub, m))
+                if "substitute" not in parse_cell((e.get("on_invalid") or {}).get(m, ""))[0]:
+                    fails.append("%s: %s declares a substitute, and its `on_invalid` does not say "
+                                 "`substitute`" % (key, m))
+        fails += handoff_fails(key, e, register, catalog)
+    return fails
+
+
+def handoff_fails(key, e, register, catalog):
+    cell = e.get("handoff")
+    if cell is None:
+        return []
+    where = "%s: writers.yaml `handoff`" % key
+    if not isinstance(cell, str):
+        return ["%s is %r; write \"echo_rule: note\" or \"staging: <SEQ key>\"" % (where, cell)]
+    toks, note = parse_cell(cell)
+    if len(toks) != 1 or toks[0] not in HANDOFF:
+        return ["%s is %r; a handoff is one of %s" % (where, cell, ", ".join(sorted(HANDOFF)))]
+    if toks[0] == "echo_rule":
+        if not (e.get("kind") == "setting" and key in SETTING_KEYS):
+            return ["%s is echo_rule, which roadmap 9.1(b) gives only the pilot settings" % where]
+        return []
+    seq = note.split()[0].rstrip(",;.") if note.split() else ""
+    if seq not in catalog:
+        return ["%s names %r as its staging key, which is not a key in the database"
+                % (where, seq)]
+    shared = declared_writers(e) & declared_writers(register.get(seq) or {})
+    if seq != key and not shared:
+        return ["%s stages on %s, and no writer of %s writes %s; the block's writer writes its "
+                "SEQ key last" % (where, seq, key, seq)]
+    return []
+
+
+def reader_notices(reads, register):
+    """Reads the scan finds and the register does not declare, from a
+    module that declares a reader somewhere and does not write the key.  A
+    notice, not a failure: a read under a computed name is not seen, so the
+    declared side cannot be complete from the scan."""
+    seeded = {m for e in register.values() for m in (e.get("readers") or {})}
+    out = []
+    for key, m in sorted(proven_reads(reads)):
+        e = register.get(key) or {}
+        if m not in seeded or m in (e.get("readers") or {}):
+            continue
+        if m in set(e.get("writers") or []) | set(e.get("sim") or []):
+            continue
+        out.append("notice: %s reads %s, and writers.yaml does not list it as a reader" % (m, key))
+    return out
+
+
 def cell_fails(key, m, col, cell, register, catalog):
     where = "%s: writers.yaml `%s` for %s" % (key, col, m)
     if col == "rate_hz":
@@ -1440,6 +1808,14 @@ def cell_fails(key, m, col, cell, register, catalog):
         if len(toks) != 1 or toks[0] not in DATUMS:
             fails.append("%s is %r; a datum is one of %s, then \": note\""
                          % (where, ", ".join(toks), ", ".join(sorted(DATUMS))))
+    elif col == "origin":
+        bad = [t for t in toks if t not in ORIGIN]
+        if bad:
+            fails.append("%s names %s; origin is one or both of %s"
+                         % (where, ", ".join(bad), ", ".join(sorted(ORIGIN))))
+        elif "relayed" in toks and not _note.strip():
+            fails.append("%s says `relayed` and names no device; write \"relayed: <device> ...\""
+                         % where)
     elif col == "echo":
         if len(toks) != 1 or toks[0] not in ECHO:
             fails.append("%s is %r; echo is one of %s, then \": note\""
@@ -1579,18 +1955,25 @@ def check_concepts(root, allowed):
 
 
 # ---- driver ----------------------------------------------------------------
-def run_checks(root=ROOT, catalog=None):
+def run_checks(root=ROOT, catalog=None, notices=None):
+    """The failure groups, in order: register, baseline, concepts, columns,
+    datum baseline, settings, readers.  `notices`, a list, gets the reads
+    the register does not declare."""
     catalog = catalog if catalog is not None else load_catalog(root)
     writes = scan_writes(root, catalog)
+    reads = scan_reads(root, catalog)
     selectors = scan_selectors(root)
     register = load_yaml(root, REGISTER)
     baseline = load_yaml(root, BASELINE)
+    if notices is not None:
+        notices += reader_notices(reads, register)
     return (check_register(catalog, writes, selectors, register),
             check_baseline(register, baseline),
             check_concepts(root, load_yaml(root, CONCEPTS)),
             check_columns(catalog, register),
             check_datum_baseline(register, load_yaml(root, DATUM_BASELINE)),
-            check_settings(register))
+            check_settings(register),
+            check_readers(catalog, reads, register, module_settings(root)))
 
 
 def generate(root, pyefis_root=None):
@@ -1620,7 +2003,10 @@ def main():
     if a.generate:
         generate(a.root, a.pyefis)
         return 0
-    fails = [f for group in run_checks(a.root) for f in group]
+    notices = []
+    fails = [f for group in run_checks(a.root, notices=notices) for f in group]
+    for n in notices:
+        print(n)
     for f in fails:
         print(f)
     print("%d failure(s)" % len(fails))
