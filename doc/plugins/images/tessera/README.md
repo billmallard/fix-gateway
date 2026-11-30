@@ -108,3 +108,55 @@ python3 -c "
 from PIL import Image
 for n in ('rail_spike','rail_map'): Image.open('out/%s.ppm'%n).save(n+'.png')"
 ```
+
+## The autopilot page (TESS5, AER-7033)
+
+`ap_states.png` is the shipped `config/tessera/autopilot.yaml` in four states
+of the autopilot source, each a 1024x600 render from the same renderer and
+rail patch, put in a 2 x 2 grid (8 px white gutter):
+
+- top left `ap_before`: AP and FD on, HDG active with NAV armed, VS active
+  with ALT armed;
+- top right `ap_after`: both captures done, NAV (GPS) and ALT active;
+- bottom left `ap_caps`: a source whose APCAPS lists AP, FD, HDG, NAV, ALT,
+  VS and LVL, flying ROL and PIT: IAS, YD and APR greyed;
+- bottom right `ap_nodata`: APLAT old, so every mode key reads NO DATA.
+
+```sh
+# After steps 1 to 5 and the rail patch above, from a fix-gateway checkout:
+PYTHONPATH=src python3 -c "
+from fixgw.plugins.tessera import protocol
+from fixgw.plugins.tessera.page import Page
+page = Page.load('src/fixgw/config/tessera/autopilot.yaml')
+caps = 'AP,FD,YD,LVL,HDG,TRK,NAV,APR,IAS,VNAV,VS,ALT'
+base = dict(HEADBUG=95.0, ALTSEL=8500, VSSEL=700, IASSEL=105.0, APENG=False,
+            FDENG=False, YDENG=False, APLAT='', APLATARM='', APVERT='',
+            APVERTARM='', APALTCAP=False, APCAPS=caps, APMSG='')
+states = {
+    'ap_before': dict(APENG=True, FDENG=True, APLAT='HDG', APLATARM='GPS', APVERT='VS', APVERTARM='ALT'),
+    'ap_after': dict(APENG=True, FDENG=True, APLAT='GPS', APVERT='ALT'),
+    'ap_caps': dict(APENG=True, APLAT='ROL', APVERT='PIT', APCAPS='AP,FD,HDG,NAV,ALT,VS,LVL'),
+    'ap_nodata': dict(APENG=True, APLAT='HDG', APVERT='ALT', _old='APLAT'),
+}
+for name, st in states.items():
+    v = dict(base, **{k: x for k, x in st.items() if not k.startswith('_')})
+    old = st.get('_old')
+    read = lambda k: (v[k], False, k == old, False, False, False)
+    open('$D/%s.json' % name, 'w').write(protocol.layout_payload(page.buttons(read)))
+open('$D/rail_autopilot.json', 'w').write(
+    protocol.rail_line([('MAP', 'lc:e110'), ('AUTOPILOT', 'lc:e1de')])[len('AD_RAIL '):])"
+
+printf 'rail\t%s/rail_autopilot.json\n' $D > out/ap.txt
+for n in ap_before ap_after ap_caps ap_nodata; do
+  printf 'screen\t%s/out/%s.ppm\t%s/%s.json\tFIXGW\tAUTOPILOT\t0\n' $D $n $D $n >> out/ap.txt
+done
+./build/render_screens out/ap.txt
+python3 -c "
+from PIL import Image
+ims = [Image.open('out/%s.ppm' % n) for n in ('ap_before', 'ap_after', 'ap_caps', 'ap_nodata')]
+w, h = ims[0].size
+g = Image.new('RGB', (w * 2 + 8, h * 2 + 8), (255, 255, 255))
+for i, im in enumerate(ims):
+    g.paste(im, ((i % 2) * (w + 8), (i // 2) * (h + 8)))
+g.save('ap_states.png')"
+```
