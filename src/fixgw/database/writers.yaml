@@ -49,7 +49,7 @@
 
 ACCELW: {units: warninglevel, writers: [rpi_bno055]}
 ADF1BRG: {units: deg, writers: [compute]}
-ADF1FREQ: {units: kHz, sim: [xplane]}
+ADF1FREQ: {units: kHz, pyefis: [pyefis/instruments/map], sim: [xplane]}
 ADF1MODE: {units: '', sim: [xplane]}
 ADF1RB: {units: deg, sim: [xplane], readers: {compute: 'requires: wrap360 ADF1BRG'}, on_invalid: {compute: 'flags_output: ADF1BRG carries the input''s old, bad and fail flags'}}
 AGL: {units: ft, datum: {canfix: 'above_ground: radar altitude, CAN-FIX parameter 0x188', mavlink: 'above_home: GLOBAL_POSITION_INT.relative_alt, height above the autopilot''s home, not above ground'}, writers: [canfix, mavlink], sim: [fgfs, xplane]}
