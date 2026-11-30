@@ -104,7 +104,12 @@ def plugin(rtl_433_config, database, monkeypatch):
 
         pl = fixgw.plugins.rtl_433.Plugin("rtl_433", config, config_meta)
         pl.run()
-        time.sleep(0.1)  # Allow the plugin time to initialize
+        # Wait for the plugin's thread to record the (mock) process. It sleeps 0.1 s
+        # in start_rtl_433 before it sets the pid, so a fixed 0.1 s here was a coin
+        # toss, lost on a loaded CI runner with parallel workers (fix-gateway#352).
+        deadline = time.monotonic() + 5.0
+        while pl.status.get("rtl_433 pid") is None and time.monotonic() < deadline:
+            time.sleep(0.01)
 
         yield Objects(
             pl=pl,
