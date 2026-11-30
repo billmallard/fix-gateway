@@ -1,0 +1,11 @@
+--- a/tests/native/render_screens.cpp
++++ b/tests/native/render_screens.cpp
+@@ -102,6 +102,8 @@
+             std::ofstream out(field[1], std::ios::binary);
+             out << "P6\n1024 600\n255\n";
+             out.write(reinterpret_cast<const char*>(pixels.data()), static_cast<std::streamsize>(pixels.size()));
++        } else if (field.size() == 2 && field[0] == "rail") {  // "rail json-file": the host's AD_RAIL body (TESS3 patch)
++            if (!deck_model_rail_from_json(read_file(field[1]).c_str())) { fprintf(stderr, "rail refused: %s\n", field[1].c_str()); ++failures; }
+         } else if (field.size() == 3 && field[0] == "agents") {  // "agents out-file json-file": the agents screen
+             if (!deck_model_agents_from_json(read_file(field[2]).c_str())) { fprintf(stderr, "agents refused: %s\n", field[2].c_str()); ++failures; continue; }
+             ui_show_view(1);

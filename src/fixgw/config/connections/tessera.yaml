@@ -1,13 +1,20 @@
 # Tessera touch panel (GUITION JC1060P470C, firmware 0.9.0, protocol 4) as a
-# control head: a page of keys showing FIX values, presses written back as
+# control head: pages of keys showing FIX values, presses written back as
 # FIX keys.  A spike (TESS1): off by default.  doc/plugins/tessera.md
 tessera:
   load: TESSERA
   module: fixgw.plugins.tessera
   # The panel's USB serial port.  A udev symlink is steadier than ttyACM0.
   port: /dev/ttyACM0
-  # The page file, relative to the config directory.
-  page: tessera/page.yaml
+  # The pages, in rail order, relative to the config directory.  The first
+  # is the rail's keys button, which draws its own grid icon.  Each later page
+  # gets a rail button with `icon`, a glyph from the firmware's Lucide pack as
+  # lc:XXXX (main/ui/icon_pack_map.h; lucide-static 1.59.0 codepoints.json
+  # names them).  At most 7 pages.
+  pages:
+    - file: tessera/page.yaml
+    - file: tessera/map.yaml
+      icon: "lc:e110"  # map
   # Seconds between page pushes at most.  A push goes out only when a shown
   # value changed, and never before the panel answered the previous one.
   min_refresh: 0.1
