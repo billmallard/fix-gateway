@@ -135,6 +135,7 @@ class MainThread(threading.Thread):
             self.poller.start()
         if self.weather is not None:
             weather.register(self.weather)
+            nexrad.register(self.nexrad)
 
         while not self.getout:
             try:
@@ -153,6 +154,7 @@ class MainThread(threading.Thread):
 
         if self.weather is not None:
             weather.unregister(self.weather)
+            nexrad.unregister(self.nexrad)
         if self.poller is not None:
             self.poller.stop()
         self.s.close()
