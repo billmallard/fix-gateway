@@ -43,11 +43,12 @@ data is stale sets `bad` instead:
 ID;value;abfs
 ```
 Omitted flags are assumed `0`: `IAS;122.4` writes 122.4 with every flag clear,
-and `IAS;122.4;1` sets annunciate and clears the rest. A line with only a key,
-or with more than three fields, is ignored.
+and `IAS;122.4;1` sets annunciate and clears the rest. A flag digit other than
+`0` or `1` leaves that flag as it is. A line with only a key, or with more than
+three fields, is ignored.
 
-On a write, a **bool** is true for `true`, `yes` or `1` in any case, or any
-nonzero integer, and false for anything else, so `T` writes false. A **string**
+On a write, a **bool** is true for `true`, `yes` or `1` in any case, and false
+for anything else, so `T` and `2` write false. A **string**
 is stored exactly as sent: a leading `&` becomes part of the value.
 
 ## Commands
@@ -75,7 +76,7 @@ after the request (e.g. `@rXYZ!001`):
 | **Report** | `@q<ID>` | metadata for a key (description, type, min/max, units, tol, aux…) |
 | **Flag** | `@f<ID>;<flag>;<0\|1>` | set/clear a quality flag on a key |
 | **Status / admin** | `@xstatus`, `@xkill` | server status as JSON; shut down the whole gateway |
-| **FIS-B weather** | `@xweather;<station>` | one station's FIS-B text products as JSON, each with its state: `@xweather;<station>;<JSON>` (see `doc/plugins/netfix.rst`) |
+| **FIS-B weather** | `@xweather;<station>` | one station's FIS-B text products as JSON, each with its state: `@xweather;<station>;<JSON>`. The JSON also carries `fisb` (`last_uplink`, and `receiving`: an uplink within the last 30 s) and `area`, every stored product with no station (AIRMET, SIGMET, CWA, TFR), the same whatever station was asked for (see `doc/plugins/netfix.rst`) |
 
 **Subscribe** is the normal mode for a display: subscribe to the keys it shows,
 then react to the update stream — no polling. The subscription does not send the

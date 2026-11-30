@@ -282,6 +282,35 @@ items:
   initial: 0
   tol: 0
 
+# --- Pending route text (RTE2; fpl_exchange writes; tol: 0) ----------------
+# An ATC route string pasted on fpl_exchange's page, waiting for the pilot.
+# The text only: the display expands it from its own navdata, as a route
+# typed on the FPL page (RTE1b), and the pilot accepts the plan there. The
+# FPLIMP block above stays points only. fpl_exchange writes FPLRTE, then
+# bumps FPLRTESEQ; a route is pending while FPLRTESEQ > 0 and FPLRTEDONE
+# (the editor's) differs from it. Not persisted. See doc/flightplan_keys.md.
+- key: FPLRTE
+  description: "Pending route string from the EFB page ([A-Z0-9 ./], single spaces, <=200 chars)"
+  type: str
+  initial: ""
+  tol: 0
+
+- key: FPLRTESEQ
+  description: Pending route counter, written after FPLRTE (0 = nothing received since start)
+  type: int
+  min: 0
+  max: 2147483647
+  initial: 0
+  tol: 0
+
+- key: FPLRTEDONE
+  description: The FPLRTESEQ the editor has finished with, accepted or rejected (editor-written)
+  type: int
+  min: 0
+  max: 2147483647
+  initial: 0
+  tol: 0
+
 # --- Route segment table (RS1; editor writes, engine on restore; tol: 0) ---
 # Written with the slots, before FPLSEQ. Segment k owns slots
 # FPLSkFIRST..FPLSkLAST, and every one of those slots has FPLfSGI = k.

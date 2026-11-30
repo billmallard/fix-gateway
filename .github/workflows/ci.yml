@@ -83,6 +83,10 @@ jobs:
     # database/ahrs.yaml, which the HSI labels through tables in its module
     # (test_source_enums.py, the same way): widen a range here only once
     # pyEfis labels the new value.
+    # ENUM1 (AER-6953): and for the autopilot mode and request names in
+    # autopilot_names.py, which the control head lights a key from
+    # (test_mode_enums.py): declare a new name here only once pyEfis has a
+    # key for it, or names it as one that lights none.
     - name: Check out pyEfis's FPLMSG words and engine-value tables
       uses: actions/checkout@v6
       with:
@@ -96,14 +100,17 @@ jobs:
           src/pyefis/instruments/nav_status/__init__.py
           src/pyefis/instruments/map/layers/flight_plan.py
           src/pyefis/instruments/hsi/__init__.py
+          src/pyefis/instruments/autopilot/__init__.py
           tests/flightplan/test_refusal.py
           tests/flightplan/test_engine_enums.py
           tests/instruments/hsi/test_source_enums.py
+          tests/instruments/autopilot/test_mode_enums.py
         sparse-checkout-cone-mode: false
     - name: Every FPLMSG code and enum value the engine can write has its pyEfis entry
       env:
         FIXGW_FLIGHTPLAN_ENGINE: ${{ github.workspace }}/src/fixgw/plugins/flightplan/engine.py
         FIXGW_AHRS_DB: ${{ github.workspace }}/src/fixgw/config/database/ahrs.yaml
+        FIXGW_AUTOPILOT_NAMES: ${{ github.workspace }}/src/fixgw/autopilot_names.py
         PYTHONPATH: _pyefis/src
       # pyEfis's conftest and pyproject options are not ours; this test needs neither.
       run: >-
@@ -111,6 +118,7 @@ jobs:
         _pyefis/tests/flightplan/test_refusal.py
         _pyefis/tests/flightplan/test_engine_enums.py
         _pyefis/tests/instruments/hsi/test_source_enums.py
+        _pyefis/tests/instruments/autopilot/test_mode_enums.py
 
     - name: Test evidence record and job summary
       if: always() && steps.pytest.outcome != 'skipped'

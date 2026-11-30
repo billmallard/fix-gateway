@@ -24,3 +24,6 @@ fpl_exchange:
   # Each direction can be turned off alone.
   download: true
   upload: true
+  # A route string pasted on the page (FPLRTE), which the FPL page expands
+  # from its own navdata and offers to accept.
+  route: true

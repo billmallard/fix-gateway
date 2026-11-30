@@ -143,7 +143,7 @@ def test_the_scan_sees_the_known_writers(catalog):
     assert ("FPLFRLAT", "demo") not in seen          # an engine output: {i} is a counter
     selectors = ckw.scan_selectors(ROOT)
     assert selectors["CDI"]["by"] == "NAVSRC"
-    assert selectors["BRG1"]["sources"] == ["VOR1BRG", "VOR2BRG", "GPSBRG"]
+    assert selectors["BRG1"]["sources"] == ["VOR1BRG", "VOR2BRG", "GPSBRG", "GPSBRG", "ADF1BRG"]
 
 
 # ---- the rules, on a small tree ------------------------------------------
@@ -377,6 +377,9 @@ def test_the_register_records_the_flight_plan_writers():
     # The pyEfis editor answers a pending import (EFB4b, AER-6706); the
     # plugin only reads it.
     assert reg["FPLIMPDONE"] == {"units": "", "pyefis": ["pyefis/flightplan"]}
+    # A pasted route string (RTE2, AER-6956): the same split.
+    assert reg["FPLRTEDONE"] == {"units": "", "pyefis": ["pyefis/flightplan"]}
+    assert reg["FPLRTE"]["writers"] == reg["FPLRTESEQ"]["writers"] == ["fpl_exchange"]
 
 
 def test_a_second_live_writer_fails_even_when_declared(tmp_path):

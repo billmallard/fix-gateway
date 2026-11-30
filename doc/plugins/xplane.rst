@@ -211,3 +211,33 @@ The mechanism uses this plugin together with the :doc:`compute` plugin:
 
 See the :doc:`compute` plugin page for the ``select`` and ``remap`` function
 definitions, and ``connections/compute.yaml`` for the shipped rules.
+
+adf -- X-Plane as the ADF receiver
+==================================
+
+With ``adf: {enabled: true}`` the plugin is the receiver behind roadmap 9.1's
+ADF block (ADF1, AER-6955). It subscribes its own datarefs; do not add ADF rows
+to ``datarefs`` or ``dataref_writes``.
+
+* ``ADF1RB``, the relative bearing, from
+  ``sim/cockpit2/radios/indicators/adf1_relative_bearing_deg``, wrapped to
+  ``[0, 360)``. It is ``fail`` while the sim's ADF is OFF or in ANT, which
+  measure no bearing, and ``bad`` while
+  ``sim/cockpit2/radios/indicators/adf1_nav_id`` is empty (no station heard).
+* ``ADF1MODE`` from ``sim/cockpit2/radios/actuators/adf1_power``: 0 off, 1
+  antenna, 2 on and 3 tone read as OFF, ANT, ADF and BFO. 4 (test) has no
+  ``ADF1MODE`` value and is written ``fail``, with the bearing.
+* ``ADF1FREQ``, kHz, from ``sim/cockpit2/radios/actuators/adf1_frequency_hz``
+  times ``frequency_scale``. A pilot change on the bus is written to the same
+  dataref and held on the bus until the sim shows it, or for 2 s, so a reply
+  already in flight does not undo the tune.
+
+Nothing is written while X-Plane is silent, so the keys go old by their tol.
+The :doc:`compute` plugin makes ``ADF1BRG = wrap360(HEAD + ADF1RB)`` and routes
+it to a bearing pointer at ``BRGnSRC = 4``.
+
+::
+
+  adf:
+    enabled: true
+    frequency_scale: 1.0

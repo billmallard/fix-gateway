@@ -11,6 +11,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from fixgw import autopilot_names
+
 YAML = Path("src/fixgw/config/database/autopilot.yaml")
 DOC = Path("doc/autopilot_keys.md")
 
@@ -47,8 +49,11 @@ PILOT = {**TARGETS, **REQUESTS}
 SOURCE = {**STATE, **FD, **HEALTH}
 CONTRACT = {**PILOT, **SOURCE}
 
-APCMD_VERBS = ["AP", "FD", "YD", "LVL", "HDG", "TRK", "NAV", "APR", "IAS",
-               "VNAV", "VS", "ALT", "DISC"]
+# ENUM1 (AER-6953): the names are declared once, in fixgw.autopilot_names.
+APCMD_VERBS = list(autopilot_names.REQUESTS)
+NAMES = {"APCMD": autopilot_names.REQUESTS,
+         "APLAT": autopilot_names.LATERAL_MODES,
+         "APVERT": autopilot_names.VERTICAL_MODES}
 
 
 def yaml_items():
@@ -122,6 +127,22 @@ def test_apcmd_description_names_every_request(database):
     description = database.get_raw_item("APCMD").description
     named = re.findall(r"\b[A-Z]{2,4}\b", description.split(":", 1)[1])
     assert [v for v in named if v != "APCMDSEQ"][: len(APCMD_VERBS)] == APCMD_VERBS
+
+
+@pytest.mark.parametrize("key", sorted(NAMES))
+def test_yaml_description_names_the_declared_names(key):
+    """The descriptions list the names, in the declared order, and no other."""
+    item = next(i for i in yaml_items() if i["key"] == key)
+    named = re.findall(r"\b[A-Z]{2,4}\b", item["description"].split(":", 1)[1])
+    assert [n for n in named if n not in ("APCMDSEQ", "")] == list(NAMES[key])
+
+
+@pytest.mark.parametrize("key", sorted(NAMES))
+def test_doc_row_names_the_declared_names(key):
+    row = next(line for line in DOC.read_text().splitlines()
+               if line.startswith(f"| `{key}` |"))
+    meaning = row.split("|")[-2]
+    assert re.findall(r"`([A-Z]+)`", meaning) == list(NAMES[key])
 
 
 def doc_rows():
