@@ -1033,12 +1033,13 @@ class ReadVisitor(KeyVisitor):
         self.generic_visit(node)
 
 
-def find_read_wrappers(tree):
+def find_read_wrappers(tree, inherited=None):
     """name -> positional index of the key argument, for functions that hand
     a parameter on to a read call or to another such function, and for a
     name bound to one (`v = self.r.valid`).  Repeated until nothing new is
-    found, so a wrapper of a wrapper of a wrapper is seen."""
-    wr = {}
+    found, so a wrapper of a wrapper of a wrapper is seen.  `inherited` are
+    the wrappers of a base class the module subclasses (`Adapter._read`)."""
+    wr = dict(inherited or {})
     while True:
         before = dict(wr)
         for fn in ast.walk(tree):
@@ -1108,9 +1109,48 @@ def yaml_reads(path, catalog, rule):
     return out
 
 
+def base_classes(root, tree, catalog, cache):
+    """(refs, wrappers) a module takes from the fix-gateway classes it
+    subclasses: `from fixgw.autopilot import Adapter`, `class
+    Autopilot(Adapter)`.  A read in the base class is made for each module
+    that subclasses it, so it is that module's read (PROV4 moved the
+    autopilot adapters' APCMD/APCMDSEQ reads and `_read` into
+    fixgw/autopilot.py)."""
+    imported = {}
+    for n in tree.body:
+        if isinstance(n, ast.ImportFrom) and (n.module or "").startswith("fixgw"):
+            for a in n.names:
+                imported[a.asname or a.name] = (n.module, a.name)
+    refs, wrappers = [], {}
+    for cls in (n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)):
+        for b in cls.bases:
+            if not (isinstance(b, ast.Name) and b.id in imported):
+                continue
+            module, name = imported[b.id]
+            base = os.path.join(root, "src", *module.split("."))
+            path = base + ".py" if os.path.exists(base + ".py") else os.path.join(base, "__init__.py")
+            if not os.path.exists(path):
+                continue
+            if path not in cache:
+                cache[path] = ast.parse(read(path))
+            btree = cache[path]
+            for c in btree.body:
+                if isinstance(c, ast.ClassDef) and c.name == name:
+                    wr = find_read_wrappers(c)
+                    v = ReadVisitor(catalog, module_consts(btree, catalog), wr,
+                                    module_tables(btree, catalog))
+                    v.visit(c)
+                    rel = os.path.relpath(path, root).replace(os.sep, "/")
+                    refs += [(rel, line, k, "%s (%s.%s)" % (how, module, name))
+                             for line, k, how in v.refs]
+                    wrappers.update(wr)
+    return refs, wrappers
+
+
 def scan_reads(root, catalog):
     """Proven reads in fix-gateway: dicts of key, module, file, line, how."""
     reads = []
+    cache = {}
     for path in walk(os.path.join(root, "src"), {".py", ".yaml", ".yml"}):
         rel = os.path.relpath(path, root).replace(os.sep, "/")
         if path.endswith(".py"):
@@ -1121,10 +1161,13 @@ def scan_reads(root, catalog):
                 tree = ast.parse(read(path))
             except SyntaxError:
                 continue
-            v = ReadVisitor(catalog, module_consts(tree, catalog), find_read_wrappers(tree),
+            inherited, base_wr = base_classes(root, tree, catalog, cache)
+            v = ReadVisitor(catalog, module_consts(tree, catalog), find_read_wrappers(tree, base_wr),
                             module_tables(tree, catalog), find_name_builders(tree), module_literals(tree))
             v.visit(tree)
             found = v.refs
+            for brel, line, key, how in inherited:
+                reads.append(dict(key=key, module=mod, file=brel, line=line, how=how))
         else:
             rules = [(m, rx) for prefix, m, rx in READ_YAML if rel.startswith(prefix)]
             if not rules:

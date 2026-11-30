@@ -214,7 +214,10 @@ on a key named in any form the write scan names, and a module's own function
 that hands a parameter on to one, at any depth. gdl90_out reads through
 `accuracy_ft(key)`, which calls `valid(key)`, then `item(key)`, then
 `get_item(key)`. A name bound to such a function (`v = self.r.valid`) is one
-too. Shipped YAML reads are listed in `READ_YAML` in the scanner: compute's
+too. A class that subclasses a fix-gateway class imported by name
+(`from fixgw.autopilot import Adapter`) takes the base class's reads and read
+wrappers: the autopilot adapters read `APCMD` and `APCMDSEQ` in
+`fixgw/autopilot.py`, and those reads are xplane's and mavlink's. Shipped YAML reads are listed in `READ_YAML` in the scanner: compute's
 `inputs`, a canfix map's `outputs`, X-Plane's `send` and `dataref_writes`, the
 tessera page's `show`, and gdl90_out's `geo_altitude_key`.
 

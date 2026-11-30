@@ -932,6 +932,11 @@ def test_the_read_scan_sees_gdl90_out_through_its_wrappers(catalog):
     assert ("XPHSISRC", "xplane") in seen            # xplane.yaml dataref_writes
     assert ("MAPRANGE", "tessera") in seen           # tessera page `show`
     assert ("APCMDSEQ", "mavlink") in seen           # _read wrapper
+    # A read in a fixgw base class is each subclass's (PROV4 moved the
+    # adapters' request reads and `_read` into fixgw/autopilot.py).
+    inherited = {(r["key"], r["module"]) for r in reads if "fixgw.autopilot.Adapter" in r["how"]}
+    assert {("APCMD", "xplane"), ("APCMDSEQ", "mavlink")} <= inherited
+    assert ("ALTSEL", "xplane") in seen              # self._read, inherited from Adapter
 
 
 def test_a_declared_reader_with_no_read_in_its_code_fails(catalog, tmp_path):
