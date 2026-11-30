@@ -39,6 +39,7 @@ BAUD = 115200
 HANDSHAKE_SECONDS = 2.5  # panel_serial.py HANDSHAKE_SECONDS
 PING_INTERVAL = 1.0  # PROTOCOL.md: AD_PING every second; NO PC after 3.5 s
 CFG_ACK_SECONDS = 4.0  # PROTOCOL.md Layout: resend once after 4 s
+TIME_INTERVAL = 600.0  # tesserad.py CLOCK_INTERVAL: AD_TIME every 10 minutes
 CFG_CHUNK = 380  # characters per AD_CFG_DATA line
 LAYOUT_MAX = 8192  # main.cpp LAYOUT_MAX: bytes of one layout
 LINE_MAX = 1099  # main.cpp line[1100]: a longer line is dropped unanswered
@@ -59,6 +60,7 @@ CFG_END = "AD_CFG_END"
 RAIL = "AD_RAIL"
 VIEW = "AD_VIEW"
 CONTEXT = "AD_CONTEXT"
+TIME = "AD_TIME"
 # The keys screen: the only one of the panel's four screens this plugin uses.
 VIEW_KEYS = VIEW + " keys"
 # The profile every page shortcut names.  The panel shows it in the keys
@@ -169,6 +171,16 @@ def context_line(page_name):
 
 def feedback(button_id, ok):
     return "AD_FEEDBACK {} {}".format("ok" if ok else "alert", button_id)
+
+
+def time_line(utc):
+    """Set the panel's clock to `utc`, shown as a 24-hour clock.
+
+    main.cpp parses "YYYY-MM-DDTHH:MM:SS" and the optional " 12h" or " 24h"
+    after it.  The panel keeps no zone (time_service.c runs in UTC0), so it
+    shows whatever time the host sends: here the host's UTC, with no "Z".
+    """
+    return "{} {:%Y-%m-%dT%H:%M:%S} 24h".format(TIME, utc)
 
 
 def parse_line(line):
