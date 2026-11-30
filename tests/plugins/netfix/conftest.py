@@ -126,6 +126,21 @@ entries:
   initial: "Loaded"
 """
 
+# CIFAST: the `plugin` fixture serves on the fixed port 34901, so two xdist workers
+# running these tests at once collide (OSError 98, Address already in use). Every
+# test here that serves or dials it joins one xdist group; CI runs with
+# `--dist loadgroup`, which keeps a group on one worker. A bare `pytest` ignores it.
+_HERE = __import__("pathlib").Path(__file__).parent
+
+
+def pytest_collection_modifyitems(config, items):
+    for item in items:
+        if _HERE not in item.path.parents:
+            continue
+        if "netfix_config" in getattr(item, "fixturenames", ()) or item.path.name == "test_netfix_server.py":
+            item.add_marker(pytest.mark.xdist_group("netfix_port_34901"))
+
+
 @pytest.fixture
 def netfix_config():
     return """
