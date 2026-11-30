@@ -46,6 +46,18 @@ def test_start_rtl_called_correctly(plugin, rtl_433_config):
     )
 
 
+def wait_until(condition, timeout=2.0):
+    """Poll until the plugin's reader thread has caught up.
+
+    A fixed sleep races that thread: 10 ms was not enough on a loaded CI
+    runner (AER-7009). Returns as soon as condition() holds, so a fast
+    machine pays nothing; the caller's asserts then report what is wrong.
+    """
+    deadline = time.monotonic() + timeout
+    while not condition() and time.monotonic() < deadline:
+        time.sleep(0.005)
+
+
 def test_data_processing(plugin, database):
     """Simulate rtl_433 JSON input and verify correct fixid values are written to the database."""
     plugin.rtl_queue.put(
@@ -62,11 +74,8 @@ def test_data_processing(plugin, database):
         + "\n"
     )
 
-    # Simulate processing JSON
-    # plugin.mock_process.process_json(json_data, plugin.pl)
-    # print(f"#1: {plugin.pl.get_status()}")
-    time.sleep(0.01)
-    # print(f"#2: {plugin.pl.get_status()} pressure: {database.read('TIREP1')}")
+    # TIREB1 is the last mapping the reader writes for a message
+    wait_until(lambda: database.read("TIREB1")[0] == 1)
     # Verify database updates
     assert database.read("TIREP1")[0] == pytest.approx(150 * 0.145032632, 0.1)
     assert database.read("TIRET1")[0] == (30 - 40)  # Temperature offset applied
@@ -84,7 +93,7 @@ def test_data_processing(plugin, database):
         )
         + "\n"
     )
-    time.sleep(0.01)
+    wait_until(lambda: database.read("TIREB1")[0] == 0)
     assert database.read("TIREP1")[0] == pytest.approx(250 * 0.145032632, 0.1)
     assert database.read("TIRET1")[0] == (20 - 40)  # Temperature offset applied
     assert database.read("TIREB1")[0] == 0  # Battery voltage > 2.0 should set to 1 (OK)
@@ -105,7 +114,8 @@ def test_data_processing(plugin, database):
         + "\n"
     )
 
-    time.sleep(0.01)
+    # The reader counts the device before it rejects the protocol
+    wait_until(lambda: "204/Test/12345" in plugin.pl.get_status()["Devices Seen"])
     assert database.read("TIREP1")[0] == pytest.approx(250 * 0.145032632, 0.1)
 
     # testing a branch where json does not hav pressure_kPa
@@ -123,7 +133,7 @@ def test_data_processing(plugin, database):
         + "\n"
     )
 
-    time.sleep(0.01)
+    wait_until(lambda: plugin.pl.get_status()["Devices Seen"]["203/Test/12345"] == 3)
     assert plugin.pl.get_status()["Devices Seen"]["203/Test/12345"] == 3
 
 
