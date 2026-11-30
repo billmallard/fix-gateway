@@ -50,6 +50,8 @@ import time
 
 from pymavlink import mavutil
 
+from fixgw.autopilot_names import REQUESTS
+
 # ArduPlane custom modes (mavutil.mode_mapping_apm).
 MANUAL = 0
 CRUISE = 7
@@ -70,8 +72,6 @@ GA_MODES = {
 # The modes in which ArduPlane is not flying the airplane.
 NOT_ENGAGED = (MANUAL, INITIALISING)
 
-REQUESTS = ("AP", "FD", "YD", "LVL", "HDG", "TRK", "NAV", "APR", "IAS",
-            "VNAV", "VS", "ALT", "DISC")
 CAPS = ("AP", "NAV", "DISC")
 
 # The MAVREQ* key, and Mav's own mode name, for each mode a request can set.
