@@ -1,3 +1,4 @@
+import os
 import pytest
 import fixgw.plugins.netfix
 from collections import namedtuple
@@ -126,27 +127,23 @@ entries:
   initial: "Loaded"
 """
 
-# CIFAST: the `plugin` fixture serves on the fixed port 34901, so two xdist workers
-# running these tests at once collide (OSError 98, Address already in use). Every
-# test here that serves or dials it joins one xdist group; CI runs with
-# `--dist loadgroup`, which keeps a group on one worker. A bare `pytest` ignores it.
-_HERE = __import__("pathlib").Path(__file__).parent
+# CIFAST: CI runs these tests on parallel pytest-xdist workers, and two workers
+# serving on one fixed port collide (OSError 98, Address already in use). Each
+# worker gets its own port: 34901 for gw0 or a serial run, 35001 for gw1, and so on.
+NETFIX_PORT = 34901 + 100 * int(os.environ.get("PYTEST_XDIST_WORKER", "gw0")[2:])
 
 
-def pytest_collection_modifyitems(config, items):
-    for item in items:
-        if _HERE not in item.path.parents:
-            continue
-        if "netfix_config" in getattr(item, "fixturenames", ()) or item.path.name == "test_netfix_server.py":
-            item.add_marker(pytest.mark.xdist_group("netfix_port_34901"))
+@pytest.fixture
+def netfix_port():
+    return NETFIX_PORT
 
 
 @pytest.fixture
 def netfix_config():
-    return """
+    return f"""
 type: server
 host: 0.0.0.0
-port: 34901
+port: {NETFIX_PORT}
 buffer_size: 1024
 timeout: 1.0
 """
@@ -170,7 +167,7 @@ def plugin(netfix_config,database):
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     sock.settimeout(1.0)
-    sock.connect(("127.0.0.1", 34901))
+    sock.connect(("127.0.0.1", NETFIX_PORT))
 
     yield Objects(
         pl=pl,

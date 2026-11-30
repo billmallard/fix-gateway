@@ -11,6 +11,7 @@ This drives the real netfix server socket in the pyavtools client's wire
 format and reads what comes back to the writing connection.
 """
 
+import os
 import socket
 import time
 
@@ -20,7 +21,8 @@ import fixgw.plugins.flightplan as flightplan
 import fixgw.plugins.netfix
 from fixgw import cfg
 
-PORT = 34932
+# CIFAST: base port + 100 per pytest-xdist worker, so parallel workers never share one.
+PORT = 34932 + 100 * int(os.environ.get("PYTEST_XDIST_WORKER", "gw0")[2:])
 
 NETFIX_CONFIG = f"""
 type: server
