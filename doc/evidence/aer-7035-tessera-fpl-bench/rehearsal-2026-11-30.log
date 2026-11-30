@@ -1,0 +1,18 @@
+2026-11-30T23:03:14Z gateway: fix-gateway 17d70fcb6481c5bcc555e9b6d4cd01ae8aa6ef4e netfix 127.0.0.1:3495, xplane udp_in 49035 -> 10.110.10.167:49000, panel /dev/tessera
+2026-11-30T23:03:15Z driver: X-Plane live at 34.4770 -120.0300 GS 110 TRACK 317 MAGVAR -11.9
+2026-11-30T23:03:15Z driver: committed route seq 1 ['KSBA', 'GVO', 'NIRLE', 'ELZUS', 'PAMJI', 'CIMSO', 'ANIBY', 'RW30', '', 'HANNU', 'WINCH', 'WINCH'] LDSEQ 1 MSG ''
+2026-11-30T23:03:20Z driver: panel shows 2:GVO/2 IAF 3:NIRLE/3 4:ELZUS/4 5:PAMJI/5 8:/TO TERM 12:/LAST COMMAND 16:SUSP/SUSPEND
+2026-11-30T23:03:20Z driver: AD_PRESS 15 (APR) before: FPLCMD '' ACK 0 commands 0
+2026-11-30T23:03:20Z driver: after press 15: FPLCMD '1 DTO 2' ACK 1 MSG '' STATE 2 ACTLEG 2 WPNAME 'GVO' WPDIS 4.45 | counters {'presses': 1, 'commands': 1, 'alerts': 0, 'acks': 4} | panel shows 2:GVO/> 2 IAF TO 3:NIRLE/3 4:ELZUS/4 5:PAMJI/5 8:GVO/TO TERM 12:DONE/DTO 2 16:SUSP/SUSPEND
+2026-11-30T23:03:25Z driver: GVO sequenced: ACTLEG 2 STATE 2
+2026-11-30T23:03:28Z driver: knob 2 -> highlight 4 | panel shows 2:ELZUS/> 4 3:PAMJI/5 4:CIMSO/6 FAF 5:ANIBY/7 8:GVO/TO TERM 12:DONE/DTO 2 16:SUSP/SUSPEND
+2026-11-30T23:03:28Z driver: AD_PRESS 13 (DIRECT ELZUS) before: FPLCMD '1 DTO 2' ACK 1 commands 1
+2026-11-30T23:03:29Z driver: after press 13: FPLCMD '2 DTO 4' ACK 2 MSG '' STATE 2 ACTLEG 4 WPNAME 'ELZUS' WPDIS 20.78 | counters {'presses': 2, 'commands': 2, 'alerts': 0, 'acks': 6} | panel shows 2:ELZUS/> 4 TO 3:PAMJI/5 4:CIMSO/6 FAF 5:ANIBY/7 8:ELZUS/TO TERM 12:DONE/DTO 4 16:SUSP/SUSPEND
+2026-11-30T23:03:34Z driver: ELZUS sequenced: ACTLEG 4 STATE 2
+2026-11-30T23:03:37Z driver: AD_PRESS 16 (SUSP) before: FPLCMD '2 DTO 4' ACK 2 commands 2
+2026-11-30T23:03:38Z driver: after press 16: FPLCMD '3 SUSP' ACK 3 MSG '' STATE 3 ACTLEG 4 WPNAME 'ELZUS' WPDIS 20.78 | counters {'presses': 3, 'commands': 3, 'alerts': 0, 'acks': 7} | panel shows 2:ELZUS/> 4 TO 3:PAMJI/5 4:CIMSO/6 FAF 5:ANIBY/7 8:ELZUS/TO TERM 12:DONE/SUSP 16:RESUME/RESUME
+2026-11-30T23:03:41Z driver: AD_PRESS 16 (RESUME) before: FPLCMD '3 SUSP' ACK 3 commands 3
+2026-11-30T23:03:41Z driver: after press 16: FPLCMD '4 RESUME' ACK 4 MSG '' STATE 2 ACTLEG 4 WPNAME 'ELZUS' WPDIS 20.78 | counters {'presses': 4, 'commands': 4, 'alerts': 0, 'acks': 8} | panel shows 2:ELZUS/> 4 TO 3:PAMJI/5 4:CIMSO/6 FAF 5:ANIBY/7 8:ELZUS/TO TERM 12:DONE/RESUME 16:SUSP/SUSPEND
+2026-11-30T23:03:41Z driver: done
+2026-11-30T23:03:42Z gateway: tessera status {'Port': '/dev/tessera', 'Connected': True, 'Firmware': '1.2.12', 'Boot Id': 3874942053, 'Page': 'FPL', 'Connects': 1, 'Refused': 0, 'Pushes': 8, 'Acks': 8, 'Resends': 0, 'Invalid': 0, 'Too Big': 0, 'Presses': 4, 'Alerts': 0, 'Rails': 1, 'Rail Taps': 0, 'Pings': 28, 'Clock Sets': 1, 'Restarts': 0, 'Commands': 4, 'Refusals': 0, 'Knob Steps': 2, 'Last Error': ''}
+2026-11-30T23:03:43Z gateway: stopped

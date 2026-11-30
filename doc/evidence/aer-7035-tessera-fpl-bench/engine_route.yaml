@@ -1,0 +1,10 @@
+# The route the TESS7 bench gateway's engine is given (not flown by X-Plane):
+# KSBA, then the KSMX RNAV 30 via GVO.  Only route_slots reads it.
+name: tess7-engine-route
+cifp: {cycle: "2611", file: cifp/FAACIFP18-2611-DEMO5-KSBA-V27-KSMX-R30}
+aircraft: {tas_kt: 110, climb_fpm: 700, descent_fpm: 600, bank_max_deg: 25}
+environment: {magvar_deg: -11.9, wind: {from_deg: 0, kt: 0}}
+departure: KSBA
+start: {fix: NIRLE, before_nm: 2.0, alt_ft: 4400, heading: on_course}
+route:
+  - procedure: {airport: KSMX, approach: R30, transition: GVO, missed: false}

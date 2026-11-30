@@ -1,0 +1,21 @@
+# AER-7035 (TESS7): the flight plan page's sim-bench leg.  X-Plane flies the
+# KSMX RNAV 30 via GVO from 8 nm before GVO (the start AER-5658 flew,
+# session 709c94bc7d19).  The bench side (gateway.py) commands its own
+# engine from the Tessera panel: APR (direct to GVO) before GVO, DIRECT
+# ELZUS after GVO, then SUSP and RESUME past ELZUS.
+name: aer7035-tess7-fpl-panel
+description: >
+  KSMX RNAV 30 via GVO from 8 nm before GVO at 6,000 ft, ending after
+  CIMSO. Approach activation and a direct-to commanded from the Tessera
+  panel's flight plan page.
+departure: KSBA
+destination: KSMX
+cifp: {cycle: "2611"}
+aircraft: {tas_kt: 110, climb_fpm: 700, descent_fpm: 600, bank_max_deg: 25}
+environment:
+  magvar_deg: -11.9
+  wind: {from_deg: 0, kt: 0}
+start: {fix: GVO, before_nm: 8.0, alt_ft: 6000, heading: on_course}
+route:
+  - procedure: {airport: KSMX, approach: R30, transition: GVO, missed: false}
+end: {after_fix: CIMSO, max_s: 1500}
