@@ -298,6 +298,9 @@ class WeatherStore:
         self.reassembler = fisb.Reassembler()
         self.counts = {"uplinks": 0, "apdus": 0, "undated": 0, "cancelled": 0}
         self.undated_kinds = set()
+        # Receive time of the newest uplink, or None before the first: the
+        # netfix reply reports reception from it (AER-6962).
+        self.last_uplink = None
 
     def ingest(self, uplink, rx):
         with self.lock:
@@ -305,6 +308,7 @@ class WeatherStore:
 
     def _ingest(self, uplink, rx):
         self.counts["uplinks"] += 1
+        self.last_uplink = rx
         for apdu in uplink.apdus:
             self.counts["apdus"] += 1
             if apdu.segmented:
@@ -371,6 +375,11 @@ class WeatherStore:
             return [(p, state(p, now)) for p in self.items.values()
                     if p.station == station]
 
+    def stationless(self, now):
+        """The products stored with a blank station (AIRMET, SIGMET, CWA,
+        TFRs): [(Product, state)]."""
+        return self.by_station("", now)
+
     def kind_counts(self):
         out = {}
         with self.lock:
@@ -405,6 +414,31 @@ def _iso(t):
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
 
 
+# An uplink arrives every few seconds while a ground station is in range
+# (p99 gap 3.0 s, longest 9.9 s in the tg30 capture, AER-6962): 30 s with
+# none means FIS-B is not being received.
+RECEIVING_S = 30.0
+
+
+def _product_dict(p, s):
+    return {
+        "kind": p.kind,
+        "station": p.station,
+        "text": p.text,
+        "issued": _iso(p.issued),
+        "valid_from": _iso(p.valid_from),
+        "old_at": _iso(p.old_at),
+        "first_received": _iso(p.first_rx),
+        "last_received": _iso(p.last_rx),
+        "state": s,
+    }
+
+
+def _sorted(found):
+    found.sort(key=lambda ps: (ps[0].kind, -(ps[0].issued or 0.0), ps[0].text))
+    return [_product_dict(p, s) for p, s in found]
+
+
 def station_reply(station, now):
     """The netfix weather reply for station at now, as a dict, or None if no
     store is registered.
@@ -413,30 +447,34 @@ def station_reply(station, now):
     means nothing could have answered, and the request says so instead.
     Times are UTC, ISO 8601; state is computed at now, the gateway's clock,
     which the reply also carries.
+
+    fisb is the reception state across every store: the newest uplink's
+    receive time (null before the first) and whether one arrived within
+    RECEIVING_S.  area is every stored product with no station, which a
+    per-station match never returns; it is not filtered by location, because
+    the gateway decodes no product geometry (AER-6962).
     """
     with _stores_lock:
         stores = list(_stores)
     if not stores:
         return None
     found = []
+    area = []
+    last = None
     for store in stores:
         found.extend(store.by_station(station, now))
-    found.sort(key=lambda ps: (ps[0].kind, -(ps[0].issued or 0.0), ps[0].text))
+        area.extend(store.stationless(now))
+        with store.lock:
+            t = store.last_uplink
+        if t is not None and (last is None or t > last):
+            last = t
     return {
         "station": station,
         "now": _iso(now),
-        "products": [
-            {
-                "kind": p.kind,
-                "station": p.station,
-                "text": p.text,
-                "issued": _iso(p.issued),
-                "valid_from": _iso(p.valid_from),
-                "old_at": _iso(p.old_at),
-                "first_received": _iso(p.first_rx),
-                "last_received": _iso(p.last_rx),
-                "state": s,
-            }
-            for p, s in found
-        ],
+        "fisb": {
+            "last_uplink": _iso(last),
+            "receiving": last is not None and now - last <= RECEIVING_S,
+        },
+        "products": _sorted(found),
+        "area": _sorted(area),
     }
