@@ -226,7 +226,9 @@ to ``datarefs`` or ``dataref_writes``.
   ``sim/cockpit2/radios/indicators/adf1_nav_id`` is empty (no station heard).
 * ``ADF1MODE`` from ``sim/cockpit2/radios/actuators/adf1_power``: 0 off, 1
   antenna, 2 on and 3 tone read as OFF, ANT, ADF and BFO. 4 (test) has no
-  ``ADF1MODE`` value and is written ``fail``, with the bearing.
+  ``ADF1MODE`` value and is written ``fail``, with the bearing. A pilot's mode
+  request on the bus (the panel's ANT/ADF/BFO, ADF3) is written to the same
+  dataref and held as a tune is; the bearing follows the mode the sim is in.
 * ``ADF1FREQ``, kHz, from ``sim/cockpit2/radios/actuators/adf1_frequency_hz``
   times ``frequency_scale``. A pilot change on the bus is written to the same
   dataref and held on the bus until the sim shows it, or for 2 s, so a reply
