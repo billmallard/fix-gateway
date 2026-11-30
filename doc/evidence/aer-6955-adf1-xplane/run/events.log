@@ -1,0 +1,7 @@
+2026-11-30T07:31:58Z waiting for 96b118bae7d7
+2026-11-30T07:31:58Z health {"flying": null, "queue": [{"id": "96b118bae7d7", "requester": "AVIONICS", "issue": "AER-6955", "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\c3a6e08e-aer6955-adf1-hgt-ndb.yaml", "estimate_s": 1140.0, "blocked": null}], "in_window_now": true, "hands_off": false, "error": null}
+2026-11-30T07:32:13Z health {"flying": {"id": "96b118bae7d7", "requester": "AVIONICS", "issue": "AER-6955", "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\c3a6e08e-aer6955-adf1-hgt-ndb.yaml", "started": "2026-11-30T07:32:00+00:00"}, "queue": [], "in_window_now": true, "hands_off": false, "error": null}
+2026-11-30T07:32:13Z flying -> on-start
+2026-11-30T07:32:15Z hook: sh session.sh start rc=0 2026-11-30T07:32:15Z start: capture.py pid 2422192, fix-gateway 64cf9559ef4158de14e5931aaab97482d5f1b5aa
+2026-11-30T07:49:02Z session over -> on-end
+2026-11-30T07:49:05Z hook: sh session.sh stop rc=0 2026-11-30T07:49:05Z stop: capture.py stopped by itself | 2026-11-30T07:49:05Z capture: 2026-11-30T07:49:04Z DREF sim/cockpit2/radios/actuators/adf1_power 2.0 | 2026-11-30T07:49:05Z capture: 2026-11-30T07:49:05Z restored: xp freq None xp power None | 2026-11-30T07:49:05Z capture: 2026-11-30T07:49:05Z done

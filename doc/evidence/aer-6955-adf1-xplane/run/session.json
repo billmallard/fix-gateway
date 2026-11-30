@@ -1,0 +1,40 @@
+{
+ "id": "96b118bae7d7",
+ "requester": "AVIONICS",
+ "issue": "AER-6955",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\c3a6e08e-aer6955-adf1-hgt-ndb.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1140.0,
+ "state": "finished",
+ "submitted": "2026-11-30T07:31:56+00:00",
+ "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261130T073200Z-aer6955-adf1-hgt-ndb",
+ "result": {
+  "profile": "aer6955-adf1-hgt-ndb",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-6955",
+  "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261130T073200Z-aer6955-adf1-hgt-ndb",
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": null,
+  "events": {},
+  "sequence": [
+   {
+    "t": 55.9,
+    "plan": "primary",
+    "dest": 2,
+    "fix": "HGT"
+   },
+   {
+    "t": 490.7,
+    "plan": "primary",
+    "dest": 3,
+    "fix": "SNS"
+   }
+  ],
+  "outcome": "timeout",
+  "reason": "max_s 960.0 reached",
+  "duration_s": 1016.1
+ },
+ "blocked": null,
+ "started": "2026-11-30T07:32:00+00:00"
+}

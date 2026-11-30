@@ -1,0 +1,36 @@
+probe: 30 rows; mode ['0', '2']; bus freq ['190.0', '210.0']; xp freq ['210.0']; xp power ['2.0']; flags {'ADF1RB': ['-', 'b'], 'ADF1BRG': ['-', 'b'], 'BRG2': ['b', 'f'], 'ADF1MODE': ['-'], 'ADF1FREQ': ['-']}
+    |ADF1RB - xp rb|: n=1 median 73.02 max 73.02
+    |ADF1BRG - xp adf1_bearing_deg_mag|: n=1 median 6.76 max 6.76
+    |ADF1BRG - NASR bearing to HGT (mag)|: n=1 median 69.47 max 69.47
+    |BRG2 (BRG2SRC=4) - ADF1BRG|: n/a
+tune: 51 rows; mode ['2']; bus freq ['209.0']; xp freq ['209.0', '210.0']; xp power ['2.0']; flags {'ADF1RB': ['-', 'b'], 'ADF1BRG': ['-', 'b'], 'BRG2': ['-', 'b'], 'ADF1MODE': ['-'], 'ADF1FREQ': ['-']}
+    |ADF1RB - xp rb|: n=50 median 0.00 max 2.35
+    |ADF1BRG - xp adf1_bearing_deg_mag|: n=50 median 1.95 max 32.28
+    |ADF1BRG - NASR bearing to HGT (mag)|: n=50 median 2.41 max 85.48
+    |BRG2 (BRG2SRC=4) - ADF1BRG|: n=50 median 0.00 max 0.00
+adf: 599 rows; mode ['2']; bus freq ['209.0']; xp freq ['209.0']; xp power ['2.0']; flags {'ADF1RB': ['-'], 'ADF1BRG': ['-'], 'BRG2': ['-'], 'ADF1MODE': ['-'], 'ADF1FREQ': ['-']}
+    |ADF1RB - xp rb|: n=599 median 0.00 max 0.04
+    |ADF1BRG - xp adf1_bearing_deg_mag|: n=599 median 0.11 max 0.32
+    |ADF1BRG - NASR bearing to HGT (mag)|: n=599 median 0.23 max 0.35
+    |BRG2 (BRG2SRC=4) - ADF1BRG|: n=599 median 0.00 max 0.00
+ant: 100 rows; mode ['1']; bus freq ['209.0']; xp freq ['209.0']; xp power ['1.0']; flags {'ADF1RB': ['f'], 'ADF1BRG': ['f'], 'BRG2': ['f'], 'ADF1MODE': ['-'], 'ADF1FREQ': ['-']}
+off: 75 rows; mode ['0']; bus freq ['209.0']; xp freq ['209.0']; xp power ['0.0']; flags {'ADF1RB': ['f'], 'ADF1BRG': ['f'], 'BRG2': ['f'], 'ADF1MODE': ['-'], 'ADF1FREQ': ['-']}
+adf2: 150 rows; mode ['2']; bus freq ['209.0']; xp freq ['209.0']; xp power ['2.0']; flags {'ADF1RB': ['-', 'b'], 'ADF1BRG': ['-', 'b'], 'BRG2': ['-', 'b'], 'ADF1MODE': ['-'], 'ADF1FREQ': ['-']}
+    |ADF1RB - xp rb|: n=145 median 0.03 max 0.09
+    |ADF1BRG - xp adf1_bearing_deg_mag|: n=145 median 0.18 max 127.48
+    |ADF1BRG - NASR bearing to HGT (mag)|: n=145 median 0.33 max 77.85
+    |BRG2 (BRG2SRC=4) - ADF1BRG|: n=145 median 0.00 max 0.00
+detune: 125 rows; mode ['2']; bus freq ['400.0']; xp freq ['400.0']; xp power ['2.0']; flags {'ADF1RB': ['b'], 'ADF1BRG': ['b'], 'BRG2': ['b'], 'ADF1MODE': ['-'], 'ADF1FREQ': ['-']}
+pass: 3731 rows; mode ['2']; bus freq ['209.0']; xp freq ['', '209.0']; xp power ['', '2.0']; flags {'ADF1RB': ['-', 'b', 'o'], 'ADF1BRG': ['-', 'b', 'o'], 'BRG2': ['-', 'b', 'o'], 'ADF1MODE': ['-', 'o'], 'ADF1FREQ': ['-', 'o']}
+    |ADF1RB - xp rb|: n=3716 median 0.00 max 0.20
+    |ADF1BRG - xp adf1_bearing_deg_mag|: n=3716 median 0.13 max 53.97
+    |ADF1BRG - NASR bearing to HGT (mag)|: n=3716 median 0.33 max 87.98
+    |BRG2 (BRG2SRC=4) - ADF1BRG|: n=3716 median 0.00 max 0.00
+restore: 12 rows; mode ['2']; bus freq ['210.0']; xp freq ['']; xp power ['']; flags {'ADF1RB': ['o'], 'ADF1BRG': ['o'], 'BRG2': ['o'], 'ADF1MODE': ['o'], 'ADF1FREQ': ['-', 'o']}
+identity check (rows with ADF1BRG valid):
+    |ADF1BRG - (xp mag_psi + xp adf1_relative_bearing_deg)|: n=4511 median 0.000 p99 0.086 max 3.129
+    |(xp mag_psi + xp rel brg) - xp adf1_bearing_deg_mag|, X-Plane against itself: n=4511 median 0.092 p99 17.561 max 127.477
+    |ADF1BRG - xp adf1_bearing_deg_mag|: n=4511 median 0.122 p99 17.561 max 127.476
+    steady (10 s after each retune/power-on and the first row out, beyond 1 nm of HGT): |ADF1BRG - xp adf1_bearing_deg_mag| n=4085 median 0.113 p99 0.310 max 0.322
+    same rows, |ADF1BRG - (NASR bearing to HGT + MAGVAR)|: n=4085 median 0.308 p99 0.440 max 0.494
+distance to HGT: start 14.9 nm, closest 0.06 nm, end 18.0 nm

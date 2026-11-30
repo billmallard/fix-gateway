@@ -68,6 +68,7 @@ import struct
 import sys
 
 import fixgw.plugin as plugin
+from fixgw.plugins.xplane.adf import Adf
 from fixgw.plugins.xplane.autopilot import TARGET_KEYS, Autopilot
 
 # Plugins that write the same flight keys. Loading one of them alongside this
@@ -250,9 +251,16 @@ class MainThread(threading.Thread):
         ap_cfg = cfg.get("autopilot") or {}
         self.autopilot = None
         if ap_cfg.get("enabled", False) is True:
-            self.autopilot = Autopilot(parent, self._send_ap, ap_cfg)
+            self.autopilot = Autopilot(parent, self._send_packet, ap_cfg)
             if self.autopilot.enabled:
                 self._drop_plain_target_rows()
+
+        # X-Plane as the ADF receiver (ADF1): the bearing with its flags, the
+        # mode, and the frequency both ways.
+        adf_cfg = cfg.get("adf") or {}
+        self.adf = None
+        if adf_cfg.get("enabled", False) is True:
+            self.adf = Adf(parent, self._send_packet, adf_cfg)
 
         self.log.info(
             "xplane: listening udp:%d, dest %s:%d; recv indices=%s, send indices=%s",
@@ -355,24 +363,31 @@ class MainThread(threading.Thread):
         if self.autopilot is not None:
             for index, dref in self.autopilot.subscriptions():
                 self._send_rref(freq, index, dref)
+        if self.adf is not None:
+            for index, dref in self.adf.subscriptions():
+                self._send_rref(freq, index, dref)
 
-    def _send_ap(self, packet):
-        """The autopilot adapter's CMND and DREF packets, to X-Plane."""
+    def _send_packet(self, packet):
+        """The autopilot and ADF adapters' CMND and DREF packets, to X-Plane."""
         try:
             self.sock.sendto(packet, (self.xplane_ip, self.udp_out))
         except OSError as e:
-            self.log.warning("xplane: autopilot send failed (%s)", e)
+            self.log.warning("xplane: adapter send failed (%s)", e)
 
     def _ingest_rref(self, data):
         # "RREF," 5-byte header, then N x (int32 index, float32 value).
         payload = data[5:]
         offset = 0
         autopilot_seen = False
+        adf_seen = False
         while offset + 8 <= len(payload):
             index, value = struct.unpack_from("<If", payload, offset)
             offset += 8
             if self.autopilot is not None and self.autopilot.feed(index, value):
                 autopilot_seen = True
+                continue
+            if self.adf is not None and self.adf.feed(index, value):
+                adf_seen = True
                 continue
             entry = self.dataref_map.get(index)
             if entry is None:
@@ -395,6 +410,8 @@ class MainThread(threading.Thread):
                 self.log.warning("xplane: db_write %s failed (%s)", key, e)
         if autopilot_seen:
             self.autopilot.publish()
+        if adf_seen:
+            self.adf.publish()
 
     # ------------------------------------------------------------------
     # FIX -> X-Plane
@@ -449,7 +466,8 @@ class MainThread(threading.Thread):
     # Loop
     # ------------------------------------------------------------------
     def run(self):
-        subscribing = bool(self.dataref_map) or self.autopilot is not None
+        subscribing = (bool(self.dataref_map) or self.autopilot is not None
+                       or self.adf is not None)
         if subscribing:
             self.subscribe_datarefs(self.dataref_hz)
         # Wall clock, not loop passes: every received packet is a pass, so a
@@ -474,13 +492,16 @@ class MainThread(threading.Thread):
                 self.senddref()
             if self.autopilot is not None:
                 self.autopilot.poll()
+            if self.adf is not None:
+                self.adf.poll()
             if subscribing and time.monotonic() >= next_resub:
                 self.subscribe_datarefs(self.dataref_hz)   # survive X-Plane restart
                 next_resub = time.monotonic() + self.rref_resubscribe
 
     def stop(self):
         self.getout = True
-        if (self.dataref_map or self.autopilot is not None) and not self.sock_closed:
+        if ((self.dataref_map or self.autopilot is not None
+                or self.adf is not None) and not self.sock_closed):
             try:
                 self.subscribe_datarefs(0)   # freq 0 cancels the subscriptions
             except Exception:
