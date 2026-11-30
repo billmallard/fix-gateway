@@ -4,7 +4,8 @@
 # One entry per key that some module writes or reads:
 #   units     the catalog's units (database.yaml)
 #   kind      `setting` on the pilot settings of roadmap 9.1, which the panel
-#             and external devices may both write (ARCHG3b)
+#             and external devices may both write (ARCHG3b); `command` on
+#             its command channels, which `seq` arbitrates (AER-7036)
 #   datum     altitude, position, heading, track and accuracy keys: the datum
 #             (or, for accuracy, the statistic) each writer puts on the bus.
 #             A mapping is per writer, and where they differ the key is wrong
@@ -1642,7 +1643,7 @@ FPLALERT: {units: '', writers: [flightplan]}
 FPLAPR: {units: '', writers: [flightplan]}
 FPLAPRTYPE: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan], readers: {flightplan: optional}, handoff: 'staging: FPLSEQ, written last'}
 FPLCDI: {units: '', writers: [flightplan], readers: {compute: 'optional: select GPSCDI'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to GPSCDI'}}
-FPLCMD: {units: '', pyefis: [pyefis/flightplan, pyefis/instruments/hsi], sim: [demo]}
+FPLCMD: {units: '', kind: command, pyefis: [pyefis/flightplan, pyefis/instruments/hsi], sim: [demo]}
 FPLCMDACK: {units: '', writers: [flightplan]}
 FPLCOUNT: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan], readers: {flightplan: optional, fpl_exchange: 'optional: the loaded plan, offered to the EFB'}, handoff: 'staging: FPLSEQ, written last'}
 FPLCRS: {units: deg, writers: [flightplan], readers: {compute: 'optional: select GPSCRS'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to GPSCRS'}}

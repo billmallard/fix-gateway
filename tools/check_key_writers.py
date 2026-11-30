@@ -51,7 +51,8 @@ Writers count by class, as roadmap 9.1 states them (ARCHG3b, AER-6683): a
 key's pyEfis modules are the panel, one writer; and a pilot setting
 (`SETTING_KEYS`, `kind: setting` in the register) may have the panel and
 external devices as writers, when each device declares an `echo` that follows
-the panel.
+the panel; and a command channel (`COMMAND_KEYS`, `kind: command`) may have
+the writers granted to it, because `seq` arbitrates it (AER-7036).
 
 `--generate` rewrites the records from the scan.  It keeps what a scan cannot
 know -- the provider columns and the pyEfis writers -- from the existing register,
@@ -226,6 +227,20 @@ CONNECTIONS = os.path.join("src", "fixgw", "config", "connections")
 # The echo that lets a setting have the panel and the device as writers.
 # A key with an `overwrites` writer is counted as any other key.
 ECHO_FOLLOWS = {"echo_rule"}
+# 9.1(c): a command channel is arbitrated by `seq` rather than held to one
+# writer.  Each write is an event, so no `select` applies.  The grant is per
+# key and closed: 9.1's FPLCMD block grants the panel and says a third writer
+# needs its own ruling, and Elon granted the panel and the Tessera head on
+# APCMD and APCMDSEQ under 9.1(c) (AER-7033, 2026-11-30).  A key or a writer
+# added here is a ruling, routed through Elon, then a change a reviewer sees.
+# 9.1(c) holds per writer for APCMD, not across writers: the verb and the seq
+# are two keys (roadmap 9.1, AFC request channel block).
+COMMAND_KEYS = {
+    "APCMD": (PANEL, "tessera"),
+    "APCMDSEQ": (PANEL, "tessera"),
+    "FPLCMD": (PANEL,),
+}
+KINDS = ("setting", "command")
 
 FIX_DECLARE = ("declare it in src/fixgw/database/writers.yaml and add the roadmap "
                "9.1 block (doc/key_writers.md)")
@@ -1275,8 +1290,25 @@ def settled_setting(key, entry):
             and all(echo_of(entry, m) in ECHO_FOLLOWS for m in entry.get("writers") or []))
 
 
+def granted_command(key, entry):
+    """A command channel whose every live writer is granted: the writers
+    are allowed together, and `seq` arbitrates them."""
+    return (key in COMMAND_KEYS and entry.get("kind") == "command"
+            and counted_writers(entry) <= set(COMMAND_KEYS[key]))
+
+
 def multi_writer(key, entry):
-    return len(counted_writers(entry)) > 1 and not settled_setting(key, entry)
+    return (len(counted_writers(entry)) > 1 and not settled_setting(key, entry)
+            and not granted_command(key, entry))
+
+
+def fix_for(key):
+    """What to do about a key counted as multi-written."""
+    if key in COMMAND_KEYS:
+        return ("it is a command channel (roadmap 9.1(c)); mark it `kind: command` in "
+                "writers.yaml.  COMMAND_KEYS grants it only %s, and another writer needs "
+                "its own ruling" % ", ".join(COMMAND_KEYS[key]))
+    return FIX_SELECTOR.format(key=key)
 
 
 # ---- records ---------------------------------------------------------------
@@ -1386,7 +1418,8 @@ def dump_register(reg):
         "# One entry per key that some module writes or reads:",
         "#   units     the catalog's units (database.yaml)",
         "#   kind      `setting` on the pilot settings of roadmap 9.1, which the panel",
-        "#             and external devices may both write (ARCHG3b)",
+        "#             and external devices may both write (ARCHG3b); `command` on",
+        "#             its command channels, which `seq` arbitrates (AER-7036)",
         "#   datum     altitude, position, heading, track and accuracy keys: the datum",
         "#             (or, for accuracy, the statistic) each writer puts on the bus.",
         "#             A mapping is per writer, and where they differ the key is wrong",
@@ -1550,13 +1583,13 @@ def check_baseline(register, baseline):
             continue
         if key not in baseline:
             fails.append("%s: %d live writers (%s), and it is not on the baseline; %s"
-                         % (key, len(live), ", ".join(sorted(live)), FIX_SELECTOR.format(key=key)))
+                         % (key, len(live), ", ".join(sorted(live)), fix_for(key)))
             continue
         allowed = set(baseline[key] or [])
         if live - allowed:
             fails.append("%s: gained live writer(s) %s; the baseline allows only %s.  %s"
                          % (key, ", ".join(sorted(live - allowed)), ", ".join(sorted(allowed)),
-                            upper_first(FIX_SELECTOR.format(key=key))))
+                            upper_first(fix_for(key))))
     for key in sorted(baseline):
         e = register.get(key) or {}
         live = counted_writers(e)
@@ -1564,6 +1597,10 @@ def check_baseline(register, baseline):
         if len(live) > 1 and settled_setting(key, e):
             fails.append("%s: a pilot setting whose external writers all follow the panel "
                          "(roadmap 9.1), and still on the baseline; remove it from "
+                         "tests/arch/key_writers_baseline.yaml" % key)
+        elif len(live) > 1 and granted_command(key, e):
+            fails.append("%s: a command channel whose writers are all granted (roadmap "
+                         "9.1(c)), and still on the baseline; remove it from "
                          "tests/arch/key_writers_baseline.yaml" % key)
         elif len(live) < 2:
             fails.append("%s: now has %d live writer(s) and is still on the baseline; remove "
@@ -1575,14 +1612,28 @@ def check_baseline(register, baseline):
 
 
 def check_settings(register):
-    """Failures in the writer classes: a `kind` that is not `setting`, a
-    setting off SETTING_KEYS or a listed one not marked, an `echo` on a key
-    that is not a setting, and an external writer of a setting with no echo."""
+    """Failures in the writer classes: a `kind` that is not `setting` or
+    `command`, a setting off SETTING_KEYS or a listed one not marked, an
+    `echo` on a key that is not a setting, an external writer of a setting
+    with no echo, and a command channel off COMMAND_KEYS or with a writer it
+    does not grant."""
     fails = []
     for key, e in sorted(register.items()):
         kind = e.get("kind")
-        if kind is not None and kind != "setting":
-            fails.append("%s: writers.yaml `kind` is %r; the only kind is `setting`" % (key, kind))
+        if kind is not None and kind not in KINDS:
+            fails.append("%s: writers.yaml `kind` is %r; a kind is one of %s"
+                         % (key, kind, ", ".join(KINDS)))
+        elif kind == "command" and key not in COMMAND_KEYS:
+            fails.append("%s: writers.yaml marks it `kind: command`, and roadmap 9.1(c) "
+                         "grants only %s as command channels.  Adding one is a ruling, "
+                         "then a change to COMMAND_KEYS in tools/check_key_writers.py"
+                         % (key, ", ".join(COMMAND_KEYS)))
+        elif kind == "command":
+            for m in sorted(counted_writers(e) - set(COMMAND_KEYS[key])):
+                fails.append("%s: %s writes a command channel that grants only %s; a new "
+                             "writer needs its own ruling (roadmap 9.1(c)), then a change "
+                             "to COMMAND_KEYS in tools/check_key_writers.py"
+                             % (key, m, ", ".join(COMMAND_KEYS[key])))
         elif kind == "setting" and key not in SETTING_KEYS:
             fails.append("%s: writers.yaml marks it `kind: setting`, and roadmap 9.1 names only "
                          "%s as pilot settings.  Adding one is Bill's ruling, then a change to "
