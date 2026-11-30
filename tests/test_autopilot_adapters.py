@@ -11,10 +11,13 @@ the message and log line each refusal makes.
 """
 
 import logging
+from pathlib import Path
 from types import SimpleNamespace
 
-import fixgw.database as fixdatabase
+import yaml
+
 import fixgw.plugin as plugin_base
+from fixgw import autopilot as contract
 from fixgw.plugins.mavlink import autopilot as mav_ap
 from fixgw.plugins.xplane import autopilot as xp_ap
 
@@ -230,3 +233,30 @@ def test_mavlink_refusals_on_apmsg_and_in_the_log(database, caplog):
         assert adapter.msg == "AP refused: no heartbeat from the autopilot"
         assert caplog.messages == [
             "mavlink: autopilot: AP refused: no heartbeat from the autopilot"]
+
+
+# --------------------------------------------------------------------------
+# The contract is declared once, and each adapter declares its part of it
+# --------------------------------------------------------------------------
+def test_state_keys_are_the_source_keys_of_autopilot_yaml():
+    items = yaml.safe_load(
+        Path("src/fixgw/config/database/autopilot.yaml").read_text())["items"]
+    keys = [i["key"] for i in items]
+    assert contract.READ_KEYS == ("APCMD", "APCMDSEQ")
+    assert contract.STATE_KEYS == tuple(keys[keys.index("APENG"):])
+
+
+def test_each_adapter_provides_a_part_of_the_state_keys_in_order():
+    for adapter in (xp_ap.Autopilot, mav_ap.Autopilot):
+        assert adapter.PROVIDES == tuple(
+            k for k in contract.STATE_KEYS if k in adapter.PROVIDES)
+    assert xp_ap.Autopilot.PROVIDES == XPLANE_STATE
+    assert mav_ap.Autopilot.PROVIDES == MAVLINK_STATE
+    assert set(contract.STATE_KEYS) - set(mav_ap.Autopilot.PROVIDES) \
+        == set(mav_ap.NOT_PROVIDED)
+
+
+def test_no_adapter_restates_the_key_lists():
+    for module in (xp_ap, mav_ap):
+        assert "STATE_KEYS = (" not in Path(module.__file__).read_text()
+        assert "READ_KEYS = (" not in Path(module.__file__).read_text()
