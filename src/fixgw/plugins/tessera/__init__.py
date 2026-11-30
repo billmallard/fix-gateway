@@ -436,9 +436,14 @@ class MainThread(threading.Thread):
         else:
             # The page the panel shows is the one it last accepted, which is
             # not yet the one a rail tap just chose.
-            writes = self.pages[self.acked_page].writes(button)
             try:
+                writes = self.pages[self.acked_page].writes(
+                    button, self.parent.db_read
+                )
                 for key, value in writes:
+                    # A page file names the keys a press pulses or sets, so
+                    # the scan cannot; a mode key's request is these two.
+                    # writes: APCMD, APCMDSEQ
                     self.parent.db_write(key, value)
                 ok = bool(writes)
             except Exception as exc:

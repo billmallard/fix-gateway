@@ -49,8 +49,8 @@ AOA: {units: deg, writers: [canfix, onspeed], sim: [fgfs, xplane]}
 APALTCAP: {units: '', sim: [xplane]}
 APALTREF: {units: ft, datum: 'X-Plane''s alt_hold, the altitude the sim''s autopilot holds', sim: [xplane]}
 APCAPS: {units: '', sim: [xplane]}
-APCMD: {units: '', pyefis: [pyefis/instruments/autopilot]}
-APCMDSEQ: {units: '', pyefis: [pyefis/instruments/autopilot]}
+APCMD: {units: '', writers: [tessera], pyefis: [pyefis/instruments/autopilot]}
+APCMDSEQ: {units: '', writers: [tessera], pyefis: [pyefis/instruments/autopilot]}
 APDISC: {units: '', sim: [xplane]}
 APENG: {units: '', sim: [xplane]}
 APLAT: {units: '', sim: [xplane]}
