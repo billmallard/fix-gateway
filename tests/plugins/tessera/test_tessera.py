@@ -939,20 +939,21 @@ def test_rail_icons_are_glyphs_in_the_firmware_pack(name, ok):
     assert protocol.is_lucide(name) is ok
 
 
-def test_shipped_connection_lists_two_pages_that_load(database):
+def test_shipped_connection_lists_three_pages_that_load(database):
     with open(SHIPPED_CONNECTION) as f:
         cfg = yaml.safe_load(f)["tessera"]
     assert "page" not in cfg
     assert [e["file"] for e in cfg["pages"]] == [
         "tessera/page.yaml",
         "tessera/map.yaml",
+        "tessera/flightplan.yaml",  # TESS7, test_fplpage.py
     ]
     cfg = dict(cfg, CONFIGPATH=os.path.abspath("src/fixgw/config"))
     cfg.pop("load"), cfg.pop("module")
     p = tessera.Plugin("tessera", cfg, {})
-    assert [page.name for page in p.pages] == ["SPIKE", "MAP"]
-    assert p.icons == [None, MAP_ICON]
-    assert [page.focus for page in p.pages] == ["TSBTN136", "TSBTN139"]
+    assert [page.name for page in p.pages] == ["SPIKE", "MAP", "FPL"]
+    assert p.icons == [None, MAP_ICON, "lc:e53e"]
+    assert [page.focus for page in p.pages] == ["TSBTN136", "TSBTN139", "TSBTN140"]
     # The map page writes nothing the first page does not already write.
     assert set(p.pages[1].written_keys()) <= set(p.pages[0].written_keys())
 

@@ -1,0 +1,20 @@
+# The flight plan page of a Tessera touch panel (TESS7, doc/plugins/tessera.md).
+#
+# A fixed page: its 18 keys are the plugin's (fplpage.py), not this file's.
+# Top row, a window of six plan slots, with the knob's waypoint highlighted;
+# middle row, FROM, TO, distance, time, phase and the answer to the last
+# command; bottom row, DIRECT, ACT, APR, the suspend key, HOLD and the gear.
+# Every command goes to the flight plan engine as FPLCMD, the path the pyEfis
+# FPL page uses, and shows DONE only when FPLCMDACK answers it.  Route entry
+# stays on the pyEfis FPL page.
+#
+# `knob` is the encoder key whose steps move the highlight while this page
+# shows: ENC3 is the Knobster's inner knob (connections/knobster.yaml).
+# `focus` is pulsed as the rail opens the page.  TSBTN140 is pyEfis's
+# release-focus button: pyEfis lets go of the knob, so a turn here moves the
+# highlight and nothing on the glass.  A pyEfis without that binding keeps
+# any value it was editing for its 10 s timeout, and a turn moves both.
+kind: flightplan
+name: FPL
+focus: TSBTN140
+knob: ENC3

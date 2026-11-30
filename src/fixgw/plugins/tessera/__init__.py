@@ -16,26 +16,33 @@ The panel is a GUITION JC1060P470C running the open Tessera "Stream Deck"
 firmware.  It holds no actions: this plugin pushes a page of text keys
 built from FIX values and turns each press into the FIX writes the page file
 names.  The rail down the panel's left edge holds one button per page (TESS3,
-AER-6960).  The protocol is in protocol.py; a page in page.py; the behaviour
-in doc/plugins/tessera.md.
+AER-6960).  A page file with `kind: flightplan` is the fixed flight plan page
+(TESS7, AER-7035), which commands the plan through FPLCMD.  The protocol is in
+protocol.py; a page in page.py, the flight plan page in fplpage.py; the
+behaviour in doc/plugins/tessera.md.
 
 One thread owns the serial port.  It handshakes, sends the rail, pings every
 second, pushes the shown page when a value on it changes (waiting for each
 push's answer, with one resend), sets the panel's clock to UTC, answers presses
 and rail taps, and reconnects after an unplug, a refused or silent handshake,
-or a panel that stops answering.
+or a panel that stops answering.  FPLCMDACK answers and knob steps arrive on
+the database's callbacks, on the writer's thread, and wait in a queue for this
+thread.
 """
 
 import datetime
 import os
 import threading
 import time
-from collections import OrderedDict
+from collections import OrderedDict, deque
+
+import yaml
 
 import serial
 
 import fixgw.plugin as plugin
-from . import protocol
+from . import fplpage, protocol
+from .fplpage import FplPage
 from .page import Page, PageError
 
 # CONFIGPATH is added to every plugin's config by the server.
@@ -50,6 +57,18 @@ _KNOWN_CONFIG = {
 }
 READ_TIMEOUT = 0.05  # s; the loop's tick
 RX_MAX = 32768  # bytes buffered without a newline before the link is reset
+
+
+def load_page(path):
+    """A page file: `kind: flightplan` is the fixed flight plan page, and
+    anything else a page of keys."""
+    with open(path) as f:
+        data = yaml.safe_load(f)
+    if isinstance(data, dict) and "kind" in data:
+        if data["kind"] != "flightplan":
+            raise PageError("kind {!r}: the only kind is flightplan".format(data["kind"]))
+        return FplPage(data)
+    return Page(data)
 
 
 def _page_entries(config):
@@ -149,6 +168,9 @@ class MainThread(threading.Thread):
     ack_seconds = protocol.CFG_ACK_SECONDS
     handshake_seconds = protocol.HANDSHAKE_SECONDS
     time_interval = protocol.TIME_INTERVAL
+    # The engine answers FPLCMD inside the write (its FPLCMD callback), so
+    # this is for an engine that does not: the press flashes red after it.
+    command_seconds = 2.0
 
     def __init__(
         self,
@@ -200,8 +222,14 @@ class MainThread(threading.Thread):
                 "pings",
                 "clock_sets",
                 "restarts",
+                "commands",
+                "refusals",
+                "knob_steps",
             )
         )
+        # ("ack", value, FPLMSG) and ("knob", steps), from db callbacks.
+        self.events = deque()
+        self.last_seq = 0
         self._warned = set()
         self.reset_session()
 
@@ -281,6 +309,7 @@ class MainThread(threading.Thread):
                 self.counters["resends"] += 1
                 self.send_page(link, self.sent)
             self.identify(link, now)
+            self.drain(link, now)
             if (
                 self.dirty.is_set()
                 and self.ack_due is None
@@ -324,6 +353,9 @@ class MainThread(threading.Thread):
         self.identify_due = self.clock() + self.identify_interval
         self.identify_deadline = None
         self.identify_misses = 0
+        # (button, seq, deadline, page) of a command press whose feedback
+        # waits for FPLCMDACK.
+        self.awaiting = None
 
     def send_rail(self, link):
         """The rail, and the keys screen to the front: a panel that a PC host
@@ -436,7 +468,14 @@ class MainThread(threading.Thread):
         else:
             # The page the panel shows is the one it last accepted, which is
             # not yet the one a rail tap just chose.
-            writes = self.pages[self.acked_page].writes(button)
+            page = self.pages[self.acked_page]
+            if getattr(page, "is_command", lambda _b: False)(button):
+                if self.command(link, page, button):
+                    return  # the feedback waits for FPLCMDACK
+                self.counters["alerts"] += 1
+                link.send(protocol.feedback(button, False))
+                return
+            writes = page.writes(button)
             try:
                 for key, value in writes:
                     self.parent.db_write(key, value)
@@ -448,6 +487,85 @@ class MainThread(threading.Thread):
         if not ok:
             self.counters["alerts"] += 1
         link.send(protocol.feedback(button, ok))
+
+    def command(self, link, page, button):
+        """Send the press's FPLCMD.  True when it went, and the feedback
+        then waits for the engine's answer (drain)."""
+        if self.awaiting is not None:
+            # One command at a time: an answer must name its own press.
+            self._once("busy", "Tessera: press on key {} while a command waits".format(button))
+            return False
+        cmd = page.command(button, self.parent.db_read)
+        self.dirty.set()  # the status key says what was sent, or why not
+        if cmd is None:
+            self.counters["refusals"] += 1
+            return False
+        verb, arg = cmd
+        seq = self.next_seq()
+        text = "{} {}".format(seq, verb) if arg is None else "{} {} {}".format(seq, verb, arg)
+        page.sent(seq, verb, arg)
+        self.awaiting = (button, seq, self.clock() + self.command_seconds, page)
+        self.counters["commands"] += 1
+        try:
+            self.parent.db_write("FPLCMD", text)
+        except Exception as exc:
+            self.awaiting = None
+            page.answer(seq, False, "NOT SENT")
+            self.log.error("Tessera: {} failed: {!r}".format(text, exc))
+            return False
+        return True
+
+    def next_seq(self):
+        """One past the highest seq sent or answered on the bus: the pyEfis
+        FPL page, the map and this panel all write FPLCMD, and each takes
+        the next seq after the last one seen, so no two send the same one
+        (pyEfis fixbridge _next_seq)."""
+        seen = max(
+            fplpage.command_seq(self.parent.db_read(fplpage.CMD_KEY)[0]),
+            abs(int(self.parent.db_read(fplpage.ACK_KEY)[0] or 0)),
+        )
+        self.last_seq = max(self.last_seq, seen) + 1
+        return self.last_seq
+
+    def on_ack(self, _key, value, _udata):
+        """FPLCMDACK, on the writer's thread.  FPLMSG is written first
+        (flightplan plugin), so it is the reason for this ack."""
+        self.events.append(("ack", int(value[0]), self.parent.db_read(fplpage.MSG_KEY)[0]))
+        self.dirty.set()
+
+    def on_knob(self, _key, value, _udata):
+        steps = int(value[0])
+        if steps:
+            self.events.append(("knob", steps))
+
+    def drain(self, link, now):
+        """Answers to command presses, and knob steps for the page shown."""
+        while self.events:
+            event = self.events.popleft()
+            if event[0] == "knob":
+                self.counters["knob_steps"] += abs(event[1])
+                page = self.pages[self.current]
+                knob = getattr(page, "knob", None)
+                if knob is not None and knob(event[1], self.parent.db_read):
+                    self.dirty.set()
+                continue
+            _kind, ack, msg = event
+            if self.awaiting is not None and abs(ack) == self.awaiting[1]:
+                button, seq, _deadline, page = self.awaiting
+                self.awaiting = None
+                page.answer(seq, ack > 0, msg)
+                self.dirty.set()
+                if ack < 0:
+                    self.counters["alerts"] += 1
+                link.send(protocol.feedback(button, ack > 0))
+        if self.awaiting is not None and now >= self.awaiting[2]:
+            button, seq, _deadline, page = self.awaiting
+            self.awaiting = None
+            page.answer(seq, None, "")
+            self.dirty.set()
+            self.counters["alerts"] += 1
+            self.log.warning("Tessera: no FPLCMDACK for command {}".format(seq))
+            link.send(protocol.feedback(button, False))
 
     def rail_tap(self, index):
         """{"type":"rail","i":N}: show page N and give the knob to what it
@@ -517,7 +635,7 @@ class Plugin(plugin.PluginBase):
             if not os.path.isabs(path) and config.get("CONFIGPATH"):
                 path = os.path.join(config["CONFIGPATH"], path)
             try:
-                page = Page.load(path)
+                page = load_page(path)
                 for key in page.named_keys():
                     self.db_get_item(
                         key
@@ -540,14 +658,23 @@ class Plugin(plugin.PluginBase):
     def shown_keys(self):
         return sorted({key for page in self.pages for key in page.shown_keys()})
 
+    def _callbacks(self):
+        result = [(key, self.thread.mark_dirty) for key in self.shown_keys()]
+        fpl = [page for page in self.pages if isinstance(page, FplPage)]
+        if fpl:
+            result.append((fplpage.ACK_KEY, self.thread.on_ack))
+        for key in sorted({page.knob_key for page in fpl if page.knob_key}):
+            result.append((key, self.thread.on_knob))
+        return result
+
     def run(self):
-        for key in self.shown_keys():
-            self.db_callback_add(key, self.thread.mark_dirty)
+        for key, function in self._callbacks():
+            self.db_callback_add(key, function)
         self.thread.start()
 
     def stop(self):
-        for key in self.shown_keys():
-            self.db_callback_del(key, self.thread.mark_dirty)
+        for key, function in self._callbacks():
+            self.db_callback_del(key, function)
         self.thread.stop()
         if self.thread.is_alive():
             self.thread.join(1.0)

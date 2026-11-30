@@ -6,7 +6,8 @@ names. The rail down the panel's left edge holds one button per page, and
 opening a page can give pyEfis's knob to what the page shows. This is the TESS1
 spike (AER-5754). It ships off by default. TESS2 (AER-6622) ran it on a real
 panel on the Beelink bench; the results are under "On a real panel" below.
-TESS3 (AER-6960) added the pages and the rail.
+TESS3 (AER-6960) added the pages and the rail, and TESS7 (AER-7035) the flight
+plan page.
 
 Tessera is open "Stream Deck" firmware (MIT) for the GUITION JC1060P470C, an
 ESP32-P4 board with a 7 in, 1024x600 capacitive touch screen. The plugin was
@@ -48,6 +49,8 @@ pages:
   - file: tessera/page.yaml
   - file: tessera/map.yaml
     icon: "lc:e110"  # map
+  - file: tessera/flightplan.yaml
+    icon: "lc:e53e"  # route
 ```
 
 - **The first page is the keys button**, the grid at the top of the rail. The
@@ -184,6 +187,74 @@ draws it (`images/tessera/README.md` has the commands):
 
 ![The spike page on the panel](images/tessera/spike_page.png)
 
+## The flight plan page
+
+A page file with `kind: flightplan` is the fixed flight plan page (TESS7,
+AER-7035, `fplpage.py`). It reads the active plan and commands it only
+through `FPLCMD`, the command path the pyEfis FPL page uses
+(`database/flightplan.yaml`). Route entry stays on the pyEfis FPL page: typing
+does not belong on the head. The keys are the plugin's, so the file names only
+the page:
+
+```yaml
+kind: flightplan
+name: FPL
+focus: TSBTN140   # pyEfis's release-focus button
+knob: ENC3        # the Knobster's inner knob
+```
+
+| Field | Meaning |
+|---|---|
+| `kind` | `flightplan`. The only kind; a page file without it is a page of keys. |
+| `name` | The header name, as any page. Default `FPL`. |
+| `focus` | A bool key pulsed when the rail opens the page, as any page. |
+| `knob` | An encoder key. Each step written to it moves the highlight one slot while this page shows. Optional. |
+
+| Keys | What they show | A press |
+|---|---|---|
+| 1-6 | A window of six plan slots: the ident, and under it the slot number, its role (IAF, FAF, MAP, MAHP from `FPLfFLAGS`) and `TO` on the active slot. The highlight is cyan with `>` before the number, the TO waypoint magenta, passed slots grey. | Nothing (red flash). |
+| 7 FROM | `WPFROM` | Nothing. |
+| 8 TO | The TO waypoint: the slot `FPLACTLEG` names, or the staged `DTOID` for a direct-to off the plan. Not `WPNAME`, which an external navigator also writes. The label carries `FPLPHASE`. | Nothing. |
+| 9 NEXT | `WPNEXT`, the waypoint after TO. | Nothing. |
+| 10 DIS NM, 11 ETE | `WPDIS` and `WPETE` (`M:SS`, or `H:MM` from an hour). | Nothing. |
+| 12 | The last command: `WAIT`, `DONE`, `REFUSED` with the engine's `FPLMSG` underneath, `NO ACK`, `NOT SENT` with the reason, or `ACT?`. | Nothing. |
+| 13 DIRECT | `DIRECT TO <highlighted ident>` | `DTO <slot>` |
+| 14 ACT | `ACTIVATE LEG <ident>` | `ACT <slot>`; see below for a far leg. |
+| 15 APR | `ACTIVATE APPROACH`, grey with no approach in the plan | `DTO <first slot of the first approach segment>` |
+| 16 | `SUSPEND`, `RESUME`, `FLY THE MISSED` (suspended at the MAP, `FPLSUSPMAP`) or `EXIT HOLD` (in an `HM` hold), as the pyEfis FPL page names it | `SUSP` or `RESUME` |
+| 17 HOLD | The hold the engine offers (`FPLHOLDSLOT`), its fix and its entry (`FPLHOLDENT`); grey with none, or while it is the active leg | `ACT <hold slot>` |
+| 18 MENU | The gear | Pulses `SYSMENU`, as on every page. |
+
+- **A command shows done only on `FPLCMDACK`.** The press writes
+  `FPLCMD = "<seq> VERB [arg]"` and the panel's feedback waits for the ack of
+  that seq: green on `+seq`, red on `-seq`, with `FPLMSG` as the reason. The
+  engine answers inside the write, so the wait is normally nothing. With no
+  answer in 2 s the press flashes red and the status says `NO ACK`. One command
+  waits at a time; a press while one waits flashes red and sends nothing.
+- **The seq is shared.** The pyEfis FPL page, its map and this page all write
+  `FPLCMD`, so each takes one past the highest seq sent or answered on the bus
+  (pyEfis `fixbridge._next_seq`).
+- **A slot is a slot of the route the engine flies.** While `FPLLDSEQ` differs
+  from `FPLSEQ` (a commit in flight, or one the engine refused), the slots are
+  grey, and DIRECT, ACT, APR and HOLD send nothing (`PLAN NOT LOADED`).
+- **Activate Approach** flies direct from present position to the approach's
+  first fix, the IAF or the transition's first fix, as Garmin's Activate
+  Approach does. It does not offer vectors to final.
+- **ACT on a far leg asks first**, as the pyEfis FPL page does (FPACT1): when
+  the leg's from-fix is more than 500 NM from the aircraft, the first press
+  shows `ACT?` and the distance, and a second ACT press on the same slot within
+  5 s sends it.
+- **The highlight** follows the TO waypoint until the knob moves it, and again
+  after an accepted command or a new route. It stops at either end of the plan.
+  Knob steps while another page shows move nothing.
+- **The knob is shared with pyEfis.** The Knobster writes `ENC3`, and pyEfis
+  turns whatever value it was editing for 10 s after the last turn. The page's
+  `focus`, `TSBTN140`, is pyEfis's release-focus button: opening the page lets
+  go of pyEfis's knob, so a turn here moves only the highlight. A pyEfis without
+  that binding keeps the value it was editing, and a turn within its timeout
+  moves both. A value touched on the glass while this page shows takes the knob
+  there as well, and the highlight moves with it.
+
 ## The link
 
 | Step | What the plugin does |
@@ -262,3 +333,6 @@ replug the panel.
   out of scope.
 - The rail's look on the glass (icon size, the lit button) is the firmware's;
   the plugin chooses only the buttons and their icons.
+- The flight plan page's colours are placeholders, as the other pages' are. It
+  offers no vectors to final, no OBS and no CDI scale: those stay on the pyEfis
+  FPL page.

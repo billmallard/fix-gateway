@@ -1629,7 +1629,7 @@ FPLALERT: {units: '', writers: [flightplan]}
 FPLAPR: {units: '', writers: [flightplan]}
 FPLAPRTYPE: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan]}
 FPLCDI: {units: '', writers: [flightplan]}
-FPLCMD: {units: '', pyefis: [pyefis/flightplan, pyefis/instruments/hsi], sim: [demo]}
+FPLCMD: {units: '', writers: [tessera], pyefis: [pyefis/flightplan, pyefis/instruments/hsi], sim: [demo]}
 FPLCMDACK: {units: '', writers: [flightplan]}
 FPLCOUNT: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan]}
 FPLCRS: {units: deg, writers: [flightplan]}
