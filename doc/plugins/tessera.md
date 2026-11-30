@@ -196,7 +196,8 @@ draws it (`images/tessera/README.md` has the commands):
 | Answer | `AD_CFG_END OK n`: accepted. With no answer in 4 s the page goes once more, and a second silence resets the link. `INVALID` and `TOO_BIG 8192` are answers about the page, so the plugin logs them and stops pushing until the next connection. A page over 8,192 bytes is never sent. |
 | Press | `{"type":"deck_event","button":N}` makes the key's writes, then `AD_FEEDBACK ok N`, or `AD_FEEDBACK alert N` when nothing was written. |
 | Rail tap | `{"type":"rail","i":N}` shows page N and pulses its `focus`. |
-| Restart | A new `bootId` is logged as a restart, as a warning when the `reset` reason is a crash or brownout. The rail and the page are sent again, and presses wait until the panel accepts the page. |
+| Clock | `AD_TIME YYYY-MM-DDTHH:MM:SS 24h` on connect, after a restart and every 10 minutes, from the host's system clock in UTC. The panel has no network clock and keeps no zone, so the clock at the foot of the rail and the idle clock show the host's UTC, with no "Z". `AD_TIME INVALID` (a host clock before 2024) is logged once, and the link stays up. |
+| Restart | A new `bootId` is logged as a restart, as a warning when the `reset` reason is a crash or brownout. The rail, the page and the clock are sent again, and presses wait until the panel accepts the page. |
 | Watch | `get_info` every `identify_interval` seconds. It catches a panel that restarted behind an open port, and two unanswered asks reset the link. |
 | Unplug | A read or write error closes the port, and the plugin reopens it every `reconnect_interval` seconds. |
 
@@ -209,7 +210,7 @@ at most once in 10 minutes (`main.cpp` `layout_remember`,
 `get_status()` reports the port, whether it is connected, the firmware
 version, the boot id, the shown page, and counters: connects, refused, pushes,
 acks, resends, invalid, too big, presses, alerts, rails, rail taps, pings,
-restarts. The last error is included too.
+clock sets, restarts. The last error is included too.
 
 ## What a full page costs
 

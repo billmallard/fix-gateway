@@ -6,8 +6,11 @@ fixes (the 4 s answer wait, the 2.5 s handshake) are shortened per test
 through MainThread's class attributes; the 1 s ping is measured as shipped.
 """
 
+import datetime
 import json
+import logging
 import os
+import re
 import time
 
 import pytest
@@ -195,6 +198,84 @@ def test_pings_continue_while_a_push_waits_for_its_answer(rig, monkeypatch):
     pings = [t for t, _ in panel.lines("AD_PING")]
     first_end = panel.lines("AD_CFG_END")[0][0]
     assert sum(1 for t in pings if first_end < t < first_end + 3.0) >= 2
+
+
+# -- the clock (TESS4) ---------------------------------------------------------
+
+TIME_LINE = re.compile(r"^AD_TIME \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2} 24h$")
+
+
+def test_clock_is_set_to_utc_in_24_hour_form_on_connect(rig):
+    p, panel = rig(clock_12h=True)  # an earlier host left the panel on 12h
+    assert accepted(p, panel)
+    assert wait_for(lambda: panel.clock is not None)
+    sent = panel.lines("AD_TIME")
+    assert len(sent) == 1 and TIME_LINE.match(sent[0][1]), sent
+    # The host's UTC, with no zone marker: the panel shows what it is sent.
+    utc = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    assert abs((utc - panel.clock).total_seconds()) < 2
+    assert panel.clock_12h is False
+    assert "AD_TIME OK" in panel.answers
+    assert p.thread.counters["clock_sets"] == 1
+
+
+def test_clock_line_is_utc_even_for_an_aware_local_time():
+    local = datetime.datetime(
+        2026, 11, 30, 18, 5, 9, tzinfo=datetime.timezone(datetime.timedelta(hours=-6))
+    )
+    utc = local.astimezone(datetime.timezone.utc)
+    assert protocol.time_line(utc) == "AD_TIME 2026-12-01T00:05:09 24h"
+
+
+def test_clock_is_sent_again_every_interval(rig, monkeypatch):
+    monkeypatch.setattr(tessera.MainThread, "time_interval", 0.5)
+    p, panel = rig()
+    assert accepted(p, panel)
+    time.sleep(2.2)
+    sent = [t for t, _ in panel.lines("AD_TIME")]
+    gaps = [b - a for a, b in zip(sent, sent[1:])]
+    assert len(sent) >= 4
+    assert all(0.45 <= g <= 0.7 for g in gaps), gaps
+
+
+def test_clock_interval_ships_as_ten_minutes():
+    assert tessera.MainThread.time_interval == 600.0
+
+
+def test_clock_is_sent_again_after_a_restart_behind_an_open_port(rig):
+    p, panel = rig(config={"identify_interval": 0.3})
+    assert accepted(p, panel)
+    assert wait_for(lambda: panel.clock is not None)
+    panel.reboot(boot_id=42, replug=False)  # the restart clears the panel's clock
+    assert wait_for(lambda: p.thread.boot_id == 42)
+    assert wait_for(lambda: panel.clock is not None)
+    assert len(panel.lines("AD_TIME")) == 2
+    assert p.thread.counters["connects"] == 1
+
+
+def test_clock_is_sent_again_on_reconnect(rig):
+    p, panel = rig()
+    assert accepted(p, panel)
+    panel.reboot(boot_id=5678)
+    assert wait_for(lambda: p.thread.counters["connects"] == 2)
+    assert wait_for(lambda: panel.clock is not None)
+    assert len(panel.lines("AD_TIME")) == 2
+
+
+def test_a_refused_clock_is_logged_once_and_the_link_stays_up(rig, caplog):
+    p, panel = rig()
+    assert accepted(p, panel)
+    p.thread.utcnow = lambda: datetime.datetime(1970, 1, 1)  # an unset host clock
+    p.thread.time_due = 0.0
+    p.thread.time_interval = 0.2
+    assert wait_for(lambda: panel.answers.count("AD_TIME INVALID") >= 2)
+    assert p.thread.connected and p.thread.counters["connects"] == 1
+    refused = [
+        r
+        for r in caplog.records
+        if "refused the host's clock" in r.message and r.levelno >= logging.WARNING
+    ]
+    assert len(refused) == 1  # repeats go to debug
 
 
 # -- the page push -------------------------------------------------------------
