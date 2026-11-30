@@ -178,6 +178,13 @@ AER-6623), and the check counts them the same way:
   writer, `pyefis`, so the HSI and the autopilot panel both moving `HEADBUG` is
   one writer. The register still lists each module, so ARCHG2 can check each
   one from pyEfis's side. The baseline names the panel `pyefis`.
+- **A control head is the panel too** (proposed, TESS7, AER-7035, awaiting
+  Bill's ruling). A fix-gateway plugin that turns the pilot's own presses into
+  writes, listed in `PANEL_HEADS` in `tools/check_key_writers.py` (today
+  `tessera`), counts as `pyefis`. So the Tessera flight plan page and the pyEfis
+  FPL page both sending `FPLCMD` are one writer. The register lists the head
+  under `writers`, as the plugin it is. A head and a source plugin are still
+  two writers.
 - **A pilot setting may have the panel and external devices as writers.** The
   settings are `ALTSEL`, `VSSEL`, `IASSEL`, `HEADBUG`, `NAV1CRS`, `NAV2CRS` and
   `BARO`, marked `kind: setting` in the register. Each external writer in

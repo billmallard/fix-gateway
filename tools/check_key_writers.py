@@ -177,6 +177,13 @@ ON_LOSS = {
 # ruling, so it lives here, and a `kind: setting` on another key fails.
 SETTING_KEYS = ("ALTSEL", "VSSEL", "IASSEL", "HEADBUG", "NAV1CRS", "NAV2CRS", "BARO")
 PANEL = "pyefis"
+# Control heads: fix-gateway plugins that turn the pilot's own presses into
+# writes, as pyEfis's touchscreen does.  Each counts as the panel, so a key
+# the panel and a head both write has one writer (TESS7, AER-7035: the
+# Tessera flight plan page sends FPLCMD beside the pyEfis FPL page).
+# PROPOSED, awaiting Bill's ruling on AER-7035; extending roadmap 9.1's
+# classes is his call, as SETTING_KEYS is.
+PANEL_HEADS = {"tessera"}
 # How an external writer of a setting keeps from fighting the panel.
 ECHO = {
     "echo_rule",     # writes only when its device moved past its eps from the value it last
@@ -1046,8 +1053,11 @@ def live_writers(entry):
 
 def counted_writers(entry):
     """The live writers as roadmap 9.1 counts them: every pyEfis module of a
-    key is the panel, one writer."""
-    return set(entry.get("writers") or []) | ({PANEL} if entry.get("pyefis") else set())
+    key, and every control head (PANEL_HEADS), is the panel, one writer."""
+    writers = set(entry.get("writers") or [])
+    heads = writers & PANEL_HEADS
+    panel = {PANEL} if entry.get("pyefis") or heads else set()
+    return (writers - heads) | panel
 
 
 def echo_of(entry, m):

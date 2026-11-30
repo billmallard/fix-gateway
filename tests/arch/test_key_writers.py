@@ -452,6 +452,20 @@ def test_one_panel_with_two_widget_writers_is_one_writer():
     assert ckw.check_baseline(reg, {"VS": ["aaa", "pyefis"]}) == []
 
 
+def test_a_control_head_is_the_panel():
+    """TESS7 (AER-7035): the Tessera head writes FPLCMD beside the pyEfis FPL
+    page; a head is the pilot's panel too, so that is one writer.  A head
+    and a source plugin are still two."""
+    reg = {"FPLCMD": {"units": "", "writers": ["tessera"],
+                      "pyefis": ["pyefis/flightplan", "pyefis/instruments/hsi"]}}
+    assert ckw.counted_writers(reg["FPLCMD"]) == {"pyefis"}
+    assert ckw.check_baseline(reg, {}) == []
+    assert ckw.counted_writers({"writers": ["tessera"]}) == {"pyefis"}
+    reg = {"VS": {"units": "ft", "writers": ["aaa", "tessera"]}}
+    assert ckw.check_baseline(reg, {})[0].startswith(
+        "VS: 2 live writers (aaa, pyefis), and it is not on the baseline")
+
+
 def baro(**cols):
     e = {"units": "inHg", "kind": "setting", "writers": ["canfix", "grand_rapids_eis"],
          "pyefis": ["pyefis/instruments/altimeter"]}
