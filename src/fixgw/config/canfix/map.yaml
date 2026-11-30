@@ -91,7 +91,12 @@ inputs:
   # VOR/LOC Deviation (448) is not mapped. It is UINT degrees, so it cannot
   # carry a deviation left of course, and no scale turns it into NAV1CDI.
   - { canid: 0x1C1, index: 0, fixid: "NAV1GSI", priority: 0, scale: 1.428571 }
-  - { canid: 0x545, index: 0, fixid: "FTIME", priority: 0 }
+  # Flight Time is 1350 (0x546) in canfix-spec; 0x545 is Strut Pressure #4.
+  # python-canfix 0.3.0 decodes 0x546 by its older table, as Strut Pressure #3
+  # x0.01, so scale 10 restores the spec's x0.1 hours.  Drop the scale when
+  # the gateway decodes from the spec's table (tests/arch/test_canfix_spec.py
+  # fails then until it is dropped).
+  - { canid: 0x546, index: 0, fixid: "FTIME", priority: 0, scale: 10 }
   - { canid: 0x520, index: 0, fixid: "HOBBS1", priority: 0 }
   - { canid: 0x50E, index: 0, fixid: "VOLT", priority: 0 }
   - { canid: 0x512, index: 0, fixid: "CURRNT", priority: 0 }
