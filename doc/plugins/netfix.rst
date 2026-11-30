@@ -76,11 +76,12 @@ weather store of every ``stratux`` plugin running with ``fisb: true`` (see ``doc
 form for every product: METARs, TAFs and NOTAM-Ds name the airport by its ICAO
 identifier (``KSCK``), while PIREPs and winds aloft use three letters (``SCK``,
 or a winds-aloft site such as ``BCE``).  Ask for each form wanted.  TFRs,
-SIGMETs and AIRMETs carry no station and are not returned by this request.
+SIGMETs, AIRMETs and CWAs carry no station, so they never match one; every
+reply lists them in ``area`` instead.
 
 The reply is one line: the command, the station, and a JSON object::
 
-  @xweather;KSCK;{"station":"KSCK","now":"2026-11-18T16:05:00Z","products":[...]}
+  @xweather;KSCK;{"station":"KSCK","now":"2026-11-18T16:05:00Z","fisb":{...},"products":[...],"area":[...]}
 
 Each product in ``products`` is an object with these fields:
 
@@ -111,6 +112,32 @@ Each product in ``products`` is an object with these fields:
 Times are UTC, in ISO 8601 form (``2026-11-18T16:05:00Z``).  Products are
 sorted by kind, then newest first.  A station the store holds nothing for gets
 ``"products":[]``.
+
+*Addition, AER-6962.*  Two more fields tell a client whether FIS-B is being
+received and what area products are held:
+
+``fisb``
+  An object with two fields.  ``last_uplink`` is when the gateway last
+  received a FIS-B uplink, from any ``stratux`` plugin with ``fisb: true``, or
+  ``null`` if none has arrived since it started.  ``receiving`` is ``true``
+  when that was 30 seconds or less before ``now``, and ``false`` otherwise.
+  The gateway decides this, so a display shows "no FIS-B" from ``receiving``
+  and does not work it out itself.  Within ground-station range an uplink
+  arrives every few seconds: in the fisb-decode tg30 capture the 99th
+  percentile gap was 3.0 s and the longest 9.9 s.  The stored products keep
+  their own ages when reception stops.
+``area``
+  Every stored product with no station (AIRMET, SIGMET, CWA, NOTAM-TFR, and
+  any other product sent without one), in the same form and order as ``products``.
+  The list is the same whatever station was asked for.  It is not filtered by
+  location, because the gateway does not decode the products' geometry: it
+  holds what the receiver heard, which is what the ground stations in range
+  sent.  In the tg30 capture that was 62 AIRMETs and 4 TFRs, and the reply was
+  about 40 kB.
+
+A gateway from before this addition sends neither field.  A client treats a
+missing ``fisb`` or ``area`` as "not available", not as "not receiving" or
+"none".
 
 Why JSON: Net-FIX is a line protocol with ``;`` between fields.  A TAF spans
 several lines and a NOTAM may contain ``;``, and either would break a plain
