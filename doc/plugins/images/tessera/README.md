@@ -72,3 +72,39 @@ im = Image.open('out/spike_page.ppm'); im.save('spike_page.png')"
 Compiler flags are those of the repo's CMakeLists (C11 / C++17, `LV_CONF_INCLUDE_SIMPLE=1`,
 `LV_USE_LZ4_INTERNAL=1`, `tests/native/lv_conf.h`) plus CMake's Release `-O3 -DNDEBUG`.
 The renderer's clock is fixed at 14:32 (render_screens.cpp).
+
+## The rail (TESS3, AER-6960)
+
+`rail_spike.png` and `rail_map.png` are the two shipped pages with the rail the
+plugin sends: the keys button (the first page) and a map button (`lc:e110`).
+The firmware lights the button whose page the header names. Drawn by the same
+renderer, built as above from 5ab2486e. `build_rail`, `rail_pressed`,
+`refresh_rail` and `deck_model_rail_from_json` are unchanged at v1.2.12, the
+firmware on board 1, apart from `build_rail`'s pixel scaling (`sc()`), and the
+icon pack (`main/ui/icon_pack_map.h`) is the same file.
+
+The renderer has no manifest line for a rail, so `render_rail.patch` adds one:
+`rail <json-file>` hands the file to `deck_model_rail_from_json`, as `AD_RAIL`
+does. It touches only `tests/native/render_screens.cpp`, not the panel UI.
+
+```sh
+# After steps 1 to 5 above:
+patch -p1 -d tessera < render_rail.patch
+ninja -C build render_screens
+
+# The layouts and the rail, from a fix-gateway checkout (MAPRANGE in NM since MAPNM1):
+PYTHONPATH=src python3 -c "
+from fixgw.plugins.tessera import protocol
+from fixgw.plugins.tessera.page import Page
+v={'BARO':29.92,'HEADBUG':275.0,'COURSE':93.0,'NAVSRC':2.0,'MAPRANGE':10.0}
+read=lambda k:(v[k],False,False,False,False,False)
+for n,f in (('rail_spike','page.yaml'),('rail_map','map.yaml')):
+    open('$D/%s.json'%n,'w').write(protocol.layout_payload(Page.load('src/fixgw/config/tessera/'+f).buttons(read)))
+open('$D/rail.json','w').write(protocol.rail_line([('MAP','lc:e110')])[len('AD_RAIL '):])"
+
+printf 'rail\t%s/rail.json\nscreen\t%s/out/rail_spike.ppm\t%s/rail_spike.json\tFIXGW\tSPIKE\t0\nscreen\t%s/out/rail_map.ppm\t%s/rail_map.json\tFIXGW\tMAP\t0\n' $D $D $D $D $D > out/rail.txt
+./build/render_screens out/rail.txt
+python3 -c "
+from PIL import Image
+for n in ('rail_spike','rail_map'): Image.open('out/%s.ppm'%n).save(n+'.png')"
+```

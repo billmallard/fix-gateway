@@ -10,7 +10,8 @@
 #  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 #  GNU General Public License for more details.
 
-"""One Tessera page from a YAML file: what each key shows, what a press writes.
+"""One Tessera page from a YAML file: what each key shows, what a press writes,
+and what the knob turns while the page shows.
 
 Every key is drawn as a gauge tile with an empty ring: its centre text is the
 FIX value (or fixed text) and its label sits underneath.  A key with an `icon`
@@ -220,6 +221,23 @@ class Page:
         if not isinstance(data, dict) or not isinstance(data.get("keys"), list):
             raise PageError("a page is a mapping with a 'keys' list")
         self.name = str(data.get("name", "TESSERA"))
+        # The panel's header shows the name, and a rail button lights when
+        # its page name matches the header, so a name the firmware would
+        # shorten would leave the button dark.
+        if not self.name or len(self.name.encode("utf-8")) > protocol.CONTEXT_TEXT_MAX:
+            raise PageError(
+                "page name {!r}: 1 to {} bytes".format(
+                    self.name, protocol.CONTEXT_TEXT_MAX
+                )
+            )
+        # `focus: TSBTN139`: the bool key pulsed when the rail opens the
+        # page, the pyEfis focus button that gives the knob to what the
+        # page shows.
+        self.focus = data.get("focus")
+        if self.focus is not None and (
+            not isinstance(self.focus, str) or not self.focus
+        ):
+            raise PageError("focus names one bool key")
         self.keys = [
             Key(entry if isinstance(entry, dict) else {}) for entry in data["keys"]
         ]
@@ -237,17 +255,18 @@ class Page:
 
     def named_keys(self):
         """Every FIX key the page file names, shown or written."""
-        return sorted({key for k in self.keys for key in k.keys()})
+        return sorted({key for k in self.keys for key in k.keys()} | self._focus())
 
     def shown_keys(self):
         return sorted({k.show for k in self.keys if k.show})
 
     def written_keys(self):
-        return sorted({k.press[1] for k in self.keys if k.press})
+        return sorted({k.press[1] for k in self.keys if k.press} | self._focus())
 
     def pulsed_keys(self):
         return sorted(
             {k.press[1] for k in self.keys if k.press and k.press[0] == "pulse"}
+            | self._focus()
         )
 
     def buttons(self, read):
@@ -256,3 +275,11 @@ class Page:
     def writes(self, key_id):
         key = self.by_id.get(key_id)
         return key.writes() if key else []
+
+    def focus_writes(self):
+        """The writes a rail tap onto this page makes: a pulse, as a key's
+        `press: {pulse: KEY}` writes it."""
+        return [(self.focus, True), (self.focus, False)] if self.focus else []
+
+    def _focus(self):
+        return {self.focus} if self.focus else set()
