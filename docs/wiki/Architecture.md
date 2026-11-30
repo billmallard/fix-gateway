@@ -73,6 +73,14 @@ selector key — the way `NAVSRC` picks NAV1, NAV2 or GPS (section 4). The chose
 value lands in one canonical key with its source's quality flags.
 Deliberate selection, not accidental collision.
 
+The pilot settings (`ALTSEL`, `VSSEL`, `IASSEL`, `HEADBUG`, `NAV1CRS`,
+`NAV2CRS`, `BARO`) are the one exception: the panel and an external device may
+both write one, if the device writes only when its own dial moves and holds a
+value it was sent until the device shows it. X-Plane's autopilot adapter works
+this way ([[X-Plane]]). `src/fixgw/database/writers.yaml` marks these keys
+`kind: setting`; a device that simply overwrites the panel's value counts as a
+second writer.
+
 For redundant *gateways*, the **`quorum`** plugin elects one leader (`LEADER`)
 from the `QVOTE<n>` keys the gateways exchange. Plugins that command
 equipment, such as `mavlink` and `canfix` outputs, act only on the leader.

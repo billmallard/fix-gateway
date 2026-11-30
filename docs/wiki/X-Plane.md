@@ -33,6 +33,7 @@ both write attitude (see [[Configuration]]). The plugin refuses to start while
 | `dataref_writes` | `{}` | keys written back to datarefs |
 | `send`, `send_interval` | `{}`, `0.1` s | keys sent as Data rows (commented out in the shipped file) |
 | `autopilot` | off (`enabled: true` in the shipped file) | X-Plane as the autopilot source, below |
+| `adf` | off (`enabled: true` in the shipped file) | X-Plane as the ADF receiver, below |
 
 ## Data Output rows (`recv`)
 
@@ -69,7 +70,10 @@ with `GPSSRC` = 1, see
 2 suspended; `EXTOBSCRS`; X-Plane 12.1 or later, read only, for comparing with
 the engine), both NAV radios' deviation, glideslope,
 TO/FROM and tuned navaid type (`NAV1TYPE`/`NAV2TYPE`: 1 VOR, 2 localizer, 0
-anything else), and the VOR bearings. The OBS courses (`NAV1CRS`, `NAV2CRS`)
+anything else), the VOR bearings, and `TALT`, the MSL height, from
+`sim/flightmodel/position/elevation`. A config that maps `LAT` but nothing to
+`TALT`, such as one copied from an older release, gets that subscription added
+by the plugin, which logs that it did. The OBS courses (`NAV1CRS`, `NAV2CRS`)
 and `HEADBUG` are not read here: the autopilot block keeps them in step with
 the sim. With that block off, add them back here as plain reads, one way only.
 
@@ -120,6 +124,33 @@ keys: `APENG`, `FDENG`, `YDENG`, the lateral and vertical modes (`APLAT`,
 
 The key contract is in
 [`doc/autopilot_keys.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/autopilot_keys.md).
+
+## ADF (`adf`)
+
+```yaml
+adf:
+  enabled: true
+  frequency_scale: 1.0     # X-Plane's adf1_frequency_hz times this is kHz
+```
+
+With this block on, X-Plane is the ADF receiver. The adapter subscribes its
+own datarefs; do not add ADF rows to `datarefs:` or `dataref_writes:`.
+
+- `ADF1RB`, the relative bearing, clockwise from the nose, wrapped to 0..360.
+  It is `fail` while the sim's ADF is off or in ANT, which measure no bearing,
+  and `bad` while no station is received.
+- `ADF1MODE`: 0 OFF, 1 ANT, 2 ADF, 3 BFO. X-Plane's test position writes it
+  `fail`.
+- `ADF1FREQ`, kHz, both ways: a change on the bus is written to the sim and
+  held on the bus until the sim shows it, or for 2 s.
+- State is written only while every ADF dataref has been heard within 1 s, so
+  when X-Plane goes quiet the keys go `old`.
+- It stays off, and logs why, when the database has no `ADF1RB`, `ADF1MODE`
+  or `ADF1FREQ`.
+
+`compute` makes `ADF1BRG`, the magnetic bearing to the station, as `HEAD` +
+`ADF1RB` with the flags of both, and routes it to a bearing pointer when
+`BRG1SRC` or `BRG2SRC` is 4.
 
 ## Staleness
 

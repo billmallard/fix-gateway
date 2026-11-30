@@ -81,7 +81,7 @@ activates a leg again, and `FPLMSG` says why: `ACTIVE LEG REMOVED`,
 | Path terminators | How they are flown |
 |---|---|
 | `IF`, `TF`, `DF` | great circle from the previous point |
-| `DF` with `TURN` `L`/`R` | a standard-rate turn that way from where the leg begins, then the great circle to the fix; `FPLTURN` shows the direction during the turn. Flown when the `DF` is sequenced into, or started by `ACT` (from the aircraft, on `TRACK`) with the fix more than 90 deg off the nose away from the coded side; inside that, or with no good `TRACK`, `ACT` is refused and the active leg kept. A `DTO` or a `RESUME` off vectors flies the line, the short way |
+| `DF` with `TURN` `L`/`R` | a standard-rate turn that way from where the leg begins, then the great circle to the fix; `FPLTURN` shows the direction during the turn. Flown when the `DF` is sequenced into, or started by `ACT` (from the aircraft, on `TRACK`) with the fix on the coded side, or more than 90 deg off the nose on the other side. With the fix within 90 deg of the nose on the other side, with no good `TRACK`, or with the fix inside the turn's circle, `ACT` is refused and the active leg kept. A `DTO` or a `RESUME` off vectors flies the line, the short way |
 | `CF` | the published `CRS` into the fix |
 | `RF`, `AF` | constant-radius arc about `CTRLAT`/`CTRLON`, radius `DST`, direction `TURN` (`R` is clockwise) |
 | `CA` | the published course until `altitude_key` reaches the constraint |
@@ -106,6 +106,17 @@ points into the route and commits with `FPLSEQ` like any edit, and either way it
 writes `FPLIMPDONE` = `FPLIMPSEQ`. The pending plan is not saved across a
 restart.
 
+The same page also takes a pasted route string (`KSBA FLOUT5.VTU V485 OHIGH`,
+as cleared or as the EFB shows it), unless `route: false`. The gateway parses
+none of it: it upper-cases the text, folds white space to single spaces, and
+refuses an empty route, a character outside `A-Z`, `0-9`, space, `.` and `/`,
+or more than 200 characters. It writes the text to `FPLRTE`, then increments
+`FPLRTESEQ`. A route is pending while `FPLRTESEQ` is above 0 and differs from
+`FPLRTEDONE`. The editor expands it from its own navdata, so airways and
+procedures survive, and on Accept commits it like any edit; either way it
+writes `FPLRTEDONE` = `FPLRTESEQ`. A route string never goes on the `FPLIMP*`
+keys.
+
 ## Commands
 
 The editor drives the engine through `FPLCMD`, a string of the form
@@ -115,7 +126,7 @@ it was rejected, `-1` if it could not be parsed.
 
 | Command | Effect | Rejected with |
 |---|---|---|
-| `ACT <k>` | make the leg into slot k active; for k = 1 the leg starts at the present position | `NO PLAN`, `BAD SLOT`, `NO POSITION` |
+| `ACT <k>` | make the leg into slot k active; for k = 1 the leg starts at the present position | `NO PLAN`, `BAD SLOT`, `NO POSITION`; onto a `DF` with a coded turn, `ACT N/A TURNED`, `ACT N/A NO TRACK`, `ACT N/A TOO CLOSE` (see *Leg types*) |
 | `DTO <k>` | direct to slot k from the present position | `NO PLAN`, `BAD SLOT`, `NO POSITION` |
 | `DTO` | direct to the target staged in `DTOID`, `DTOLAT`, `DTOLON`, `DTOTYPE`. If it matches a slot (same ident, within 0.001 deg) the plan continues from there; otherwise the engine flies direct off-route and keeps the plan loaded | `NO POSITION` |
 | `DTOX` | cancel Direct-To and rejoin the plan on the leg nearest the aircraft | `NO PLAN`, `NO POSITION` |

@@ -128,3 +128,15 @@ Four coordinated edits load your plugin (same as any other — see
 Put the module under `src/fixgw/plugins/`, add a test under `tests/`, and run
 `make test`. The suite includes `tests/test_one_writer.py`, which starts the
 gateway from each shipped configuration and fails if any key has two writers.
+It also includes `tests/arch/test_key_writers.py`, which scans the source and
+fails when a module writes a key that
+[`src/fixgw/database/writers.yaml`](https://github.com/billmallard/fix-gateway/blob/dev/src/fixgw/database/writers.yaml)
+does not list it as writing. Add your plugin to the line of each key it
+writes. For a source key (`PROVIDER_KEYS` in `tools/check_key_writers.py`:
+position, GPS altitude and accuracy, `ALT`, attitude, accelerations and rate of
+turn, airspeed, `BARO`, the active waypoint and the navigation guidance), also
+declare what your plugin does with its quality flags (`quality`), what the key does when the
+device goes quiet (`on_loss`) and, for an altitude, position, heading, track
+or accuracy key, its `datum`. Write the key names as literals or module
+constants so the scan can see them. How:
+[`doc/key_writers.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/key_writers.md).
