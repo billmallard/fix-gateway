@@ -9,7 +9,7 @@
 # 7 keys.
 
 AGL: {canfix: above_ground, mavlink: above_home}
-ALT: {canfix: indicated, demo: msl, dynon: indicated, fgfs: msl, grand_rapids_eis: unrecorded, mavlink: indicated, onspeed: indicated, rpi_bmp085: indicated, stratux: pressure, xplane: msl}
+ALT: {canfix: indicated, demo: msl, dynon: indicated, fgfs: indicated, grand_rapids_eis: unrecorded, mavlink: indicated, onspeed: indicated, rpi_bmp085: indicated, stratux: pressure, xplane: indicated}
 GPS_ACCURACY_HORIZ: {demo: assumed, gpsd: unstated, mavlink: unstated}
 GPS_ACCURACY_SPEED: {gpsd: unstated, mavlink: unstated}
 GPS_ACCURACY_VERTICAL: {gpsd: unstated, mavlink: unstated}
