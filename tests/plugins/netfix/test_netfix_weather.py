@@ -194,3 +194,100 @@ def test_unknown_x_command_reply_ends_its_line(plugin):
     # The reply had no newline, so a line-reading client waited for the next
     # line: a new client asking an older gateway for weather would hang.
     assert _ask(plugin.sock, "@xbogus\n") == "@xbogus!001"
+
+
+# The reception state and the area list (AER-6962).
+
+Uplink = namedtuple("Uplink", ["apdus"])
+
+
+def _airmet(store, now, rx):
+    # AIRMET text: "<kind> <office> ddhhmm", VALID UNTIL ddhhmm; a blank
+    # DLAC location, as every AIRMET in the tg30 capture has.
+    text = ("AIRMET KSFO %s WA6T AIRMET TANGO FOR TURB VALID UNTIL %s"
+            % (_ddhhmm(now - 600), _ddhhmm(now + 3 * 3600)))
+    p = weather.twgo_product(Apdu(11, None), "", Record(text, 26, 7), rx)
+    assert p is not None and p.station == ""
+    store._put(p, text)
+    return p
+
+
+def test_reply_has_fisb_and_area_fields(plugin, store):
+    r = _reply(plugin.sock, "KSCK")
+    assert set(r) == {"station", "now", "fisb", "products", "area"}
+    assert set(r["fisb"]) == {"last_uplink", "receiving"}
+
+
+def test_before_any_uplink_fisb_is_not_receiving(plugin, store):
+    r = _reply(plugin.sock, "KSCK")
+    assert r["fisb"] == {"last_uplink": None, "receiving": False}
+    assert r["area"] == []
+
+
+@pytest.mark.parametrize("age,receiving", [(0, True), (25, True), (35, False), (600, False)])
+def test_receiving_turns_false_30_s_after_the_last_uplink(plugin, store, age, receiving):
+    rx = time.time() - age
+    store.ingest(Uplink([]), rx)
+    r = _reply(plugin.sock, "KSCK")
+    assert r["fisb"]["last_uplink"] == weather._iso(rx)
+    assert r["fisb"]["receiving"] is receiving
+
+
+def test_last_uplink_is_the_newest_across_stores(plugin, store):
+    now = time.time()
+    second = weather.WeatherStore()
+    weather.register(second)
+    try:
+        # the first-registered store holds the newer uplink, so a reply that
+        # took the last store's time instead would read "not receiving"
+        store.ingest(Uplink([]), now - 5)
+        second.ingest(Uplink([]), now - 120)
+        r = _reply(plugin.sock, "KSCK")
+        assert r["fisb"] == {"last_uplink": weather._iso(now - 5), "receiving": True}
+    finally:
+        weather.unregister(second)
+
+
+def test_stationless_products_come_back_in_area_for_any_station(plugin, store):
+    now = time.time()
+    airmet = _airmet(store, now, now)
+    _put_text(store, "METAR KSCK %sZ 13006KT 10SM CLR 08/07 A3028=" % _ddhhmm(now - 600), now)
+    for station in ("KSCK", "KXXX"):
+        r = _reply(plugin.sock, station)
+        (a,) = r["area"]
+        assert a["kind"] == "AIRMET"
+        assert a["station"] == ""
+        assert a["text"] == airmet.text
+        assert a["state"] == "current"
+        assert a["issued"] == weather._iso(airmet.issued)
+        assert a["old_at"] == weather._iso(airmet.old_at)
+        assert set(a) == {"kind", "station", "text", "issued", "valid_from", "old_at",
+                          "first_received", "last_received", "state"}
+        assert all(p["station"] == station for p in r["products"])
+    assert [p["kind"] for p in _reply(plugin.sock, "KSCK")["products"]] == ["METAR"]
+
+
+def test_tg30_capture_fills_area_and_reception(plugin, store):
+    # The real capture through the store's own decode: its AIRMETs and TFRs
+    # carry no station and reach the reply only through area.
+    import gzip
+    import os
+    path = os.path.join(os.path.dirname(__file__), "..", "stratux", "data",
+                        "fisb-decode-tg30-2020.978.gz")
+    with gzip.open(path, "rt") as f:
+        lines = [ln.strip() for ln in f if ln.startswith("+")]
+    rx = None
+    for ln in lines:
+        rx = float(ln.rsplit("t=", 1)[1].rstrip(";"))
+        msg = bytes([fisb.UPLINK, 0x12, 0x34, 0x00]) + bytes.fromhex(ln[1:].split(";")[0])
+        uplink = fisb.parse_uplink_message(msg)
+        if uplink is not None:
+            store.ingest(uplink, rx)
+    assert store.counts["uplinks"] == 963
+    r = weather.station_reply("KXXX", rx)
+    assert r["fisb"] == {"last_uplink": weather._iso(rx), "receiving": True}
+    assert weather.station_reply("KXXX", rx + 31)["fisb"]["receiving"] is False
+    kinds = {a["kind"] for a in r["area"]}
+    assert {"AIRMET", "NOTAM-TFR"} <= kinds, kinds
+    assert all(a["station"] == "" for a in r["area"])
+    assert r["products"] == []

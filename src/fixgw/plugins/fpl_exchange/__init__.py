@@ -9,7 +9,11 @@
 # pending plan on the FPLIMP* keys, which this plugin alone writes; it never
 # writes a route slot, FPLSEQ or FPLCMD. The pilot accepts the pending plan
 # on the FPL page, and the display commits it the normal way (EFB4b).
-"""fixgw.plugins.fpl_exchange: .fpl download and upload over HTTP."""
+#
+# A route string pasted on the page (RTE2, AER-6956) goes on FPLRTE as text.
+# The gateway reads no navdata, so the display expands it, as a route typed
+# on the FPL page (RTE1b); FPLIMP* stays points only (ARCH1 2.5).
+"""fixgw.plugins.fpl_exchange: .fpl download and upload, and a route string, over HTTP."""
 
 import email.parser
 import email.policy
@@ -18,6 +22,7 @@ import ipaddress
 import sys
 import threading
 import time
+import urllib.parse
 from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -35,6 +40,31 @@ UPLOAD_CEILING = 1048576
 FORM_OVERHEAD = 4096
 
 PENDING_FIELDS = ("ID", "LAT", "LON", "TYPE")
+#: The longest route FPLRTE carries, as pyEfis's route entry (ROUTE_MAX_LEN).
+ROUTE_MAX_CHARS = 200
+#: The largest /route body read: a form-encoded route, with room to spare.
+ROUTE_BODY_MAX = 4096
+#: What a route string is written in (RTE1's grammar: idents, airways,
+#: lat/lon, SID.TRANS). No ';', which ends a netfix value.
+ROUTE_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ./")
+ROUTE_KEYS = ("FPLRTE", "FPLRTESEQ", "FPLRTEDONE")
+
+
+def clean_route(text):
+    """*text* as FPLRTE carries it, or raises ValueError with the reason.
+
+    Upper case, and every run of white space one space, so a clearance
+    pasted over two lines reads as one route. Nothing is parsed: the display
+    expands the route and names what it cannot (RTE1b)."""
+    route = " ".join(text.upper().split())
+    if not route:
+        raise ValueError("NO ROUTE")
+    bad = sorted(set(route) - ROUTE_CHARS)
+    if bad:
+        raise ValueError("BAD CHARACTER %s" % " ".join(repr(c) for c in bad))
+    if len(route) > ROUTE_MAX_CHARS:
+        raise ValueError("TOO LONG (%d characters, the limit is %d)" % (len(route), ROUTE_MAX_CHARS))
+    return route
 
 
 def parse_allow(value, log):
@@ -162,6 +192,30 @@ class Exchange:
         self.log.info("fpl_exchange: " + self.last)
         return True, plan
 
+    def route_pending(self):
+        seq = int(self._value("FPLRTESEQ"))
+        return seq > 0 and int(self._value("FPLRTEDONE")) != seq
+
+    def receive_route(self, text, source):
+        """Post a pasted route string as the pending route. Returns
+        (True, route) or (False, reason); a refusal leaves the bus as it was."""
+        try:
+            route = clean_route(text)
+        except ValueError as e:
+            self.refused += 1
+            self.last = "route refused from %s: %s" % (source, e)
+            self.log.warning("fpl_exchange: refused a route from %s: %s" % (source, e))
+            return False, str(e)
+        with self._lock:
+            # The text, then the sequence: a display acts on FPLRTESEQ.
+            self.write("FPLRTE", route)
+            seq = max(int(self._value("FPLRTESEQ")), int(self._value("FPLRTEDONE"))) + 1
+            self.write("FPLRTESEQ", seq)
+        self.accepted += 1
+        self.last = "route %d from %s: %s" % (seq, source, route)
+        self.log.info("fpl_exchange: " + self.last)
+        return True, route
+
 
 PAGE = """<!DOCTYPE html>
 <html><head><meta charset="utf-8">
@@ -169,12 +223,15 @@ PAGE = """<!DOCTYPE html>
 <title>Panel flight plan</title>
 <style>body{{font-family:-apple-system,sans-serif;margin:1.2em;font-size:1.1em}}
 a.b,label.b{{display:block;padding:.9em;margin:.6em 0;border:2px solid #246;border-radius:.4em;
-text-align:center;text-decoration:none;color:#246;font-weight:600}}input{{display:none}}</style>
+text-align:center;text-decoration:none;color:#246;font-weight:600}}input{{display:none}}
+button.b{{width:100%;background:none;font-size:1em}}
+textarea{{width:100%;box-sizing:border-box;font-size:1em;font-family:monospace}}</style>
 </head><body>
 <h2>Panel flight plan</h2>
 <p>Supplemental only. A plan sent to the panel is not flown until you accept it on the FPL page.</p>
 {download}
 {upload}
+{route}
 </body></html>
 """
 
@@ -185,8 +242,17 @@ UPLOAD_FORM = """<form method="post" action="/upload" enctype="multipart/form-da
 <input type="file" name="fpl" onchange="document.getElementById('f').submit()">
 </label></form>"""
 
+# The text goes as typed; the panel expands it and asks for anything the
+# string leaves open (a runway, one of two places under one ident).
+ROUTE_FORM = """<form method="post" action="/route">
+<p>Or paste a route, as cleared or as ForeFlight shows it:</p>
+<textarea name="route" rows="3" maxlength="400" autocapitalize="characters" autocorrect="off"
+spellcheck="false" placeholder="KSBA FLOUT5.VTU V485 OHIGH KPMD"></textarea>
+<button class="b" type="submit">Send the route to the panel</button>
+</form>"""
 
-def _page(exchange, download_on, upload_on):
+
+def _page(exchange, download_on, upload_on, route_on=False):
     if download_on:
         plan, why = exchange.loaded_plan()
         if plan is None:
@@ -198,10 +264,11 @@ def _page(exchange, download_on, upload_on):
     else:
         down = ""
     up = UPLOAD_FORM if upload_on else ""
-    return PAGE.format(download=down, upload=up).encode("utf-8")
+    rte = ROUTE_FORM if route_on else ""
+    return PAGE.format(download=down, upload=up, route=rte).encode("utf-8")
 
 
-def make_handler(exchange, download_on, upload_on, max_upload_bytes):
+def make_handler(exchange, download_on, upload_on, max_upload_bytes, route_on=False):
     class Handler(BaseHTTPRequestHandler):
         server_version = "fixgw-fpl"
         sys_version = ""
@@ -227,7 +294,8 @@ def make_handler(exchange, download_on, upload_on, max_upload_bytes):
         def do_GET(self):
             path = self.path.split("?", 1)[0]
             if path == "/":
-                return self._reply(200, _page(exchange, download_on, upload_on), "text/html; charset=utf-8")
+                return self._reply(200, _page(exchange, download_on, upload_on, route_on),
+                                   "text/html; charset=utf-8")
             if path == "/plan.fpl" and download_on:
                 name, data = exchange.export()
                 if name is None:
@@ -239,7 +307,10 @@ def make_handler(exchange, download_on, upload_on, max_upload_bytes):
         do_HEAD = do_GET
 
         def do_POST(self):
-            if self.path.split("?", 1)[0] != "/upload" or not upload_on:
+            path = self.path.split("?", 1)[0]
+            if path == "/route" and route_on:
+                return self._route()
+            if path != "/upload" or not upload_on:
                 return self._reply(404, "Not found.\n")
             if self.headers.get("Transfer-Encoding"):
                 return self._reply(411, "A Content-Length is required.\n")
@@ -271,6 +342,46 @@ def make_handler(exchange, download_on, upload_on, max_upload_bytes):
                 return self._reply(413 if result == "TOO LARGE" else 400, "Not accepted: %s.\n" % result)
             text = "Sent to the panel: %s, %d waypoints. Accept it on the FPL page.\n" % (
                 result.name or "(no name)", len(result.points))
+            if form:
+                return self._reply(200, "<!DOCTYPE html><meta name=viewport content='width=device-width'>"
+                                        "<p>%s</p><p><a href='/'>Back</a></p>" % html.escape(text),
+                                   "text/html; charset=utf-8")
+            return self._reply(200, text)
+
+        def _route(self):
+            """A route string: the form field ``route``, or the raw body (an
+            Apple Shortcut posting text). Bounded as an upload is."""
+            if self.headers.get("Transfer-Encoding"):
+                return self._reply(411, "A Content-Length is required.\n")
+            try:
+                length = int(self.headers.get("Content-Length", ""))
+            except ValueError:
+                return self._reply(411, "A Content-Length is required.\n")
+            if length < 0:
+                return self._reply(400, "Bad Content-Length.\n")
+            if length > ROUTE_BODY_MAX:
+                return self._reply(413, "Too large: the limit is %d bytes.\n" % ROUTE_BODY_MAX)
+            body = self.rfile.read(length)
+            if len(body) != length:
+                return self._reply(400, "The route was cut short.\n")
+            form = self.headers.get("Content-Type", "").lower().startswith(
+                "application/x-www-form-urlencoded")
+            try:
+                if form:
+                    fields = urllib.parse.parse_qs(body.decode("ascii"), keep_blank_values=True,
+                                                   strict_parsing=True, encoding="utf-8",
+                                                   errors="strict", max_num_fields=4)
+                    if list(fields) != ["route"] or len(fields["route"]) != 1:
+                        return self._reply(400, "Send one form field 'route'.\n")
+                    text = fields["route"][0]
+                else:
+                    text = body.decode("utf-8")
+            except (UnicodeDecodeError, ValueError):
+                return self._reply(400, "Not accepted: the route is not text.\n")
+            ok, result = exchange.receive_route(text, self.client_address[0])
+            if not ok:
+                return self._reply(400, "Not accepted: %s.\n" % result)
+            text = "Sent to the panel: %s. Review it on the FPL page.\n" % result
             if form:
                 return self._reply(200, "<!DOCTYPE html><meta name=viewport content='width=device-width'>"
                                         "<p>%s</p><p><a href='/'>Back</a></p>" % html.escape(text),
@@ -338,6 +449,7 @@ class Plugin(plugin.PluginBase):
         self.max_upload_bytes = max(1, min(size, UPLOAD_CEILING))
         self.download_on = bool(config.get("download", True))
         self.upload_on = bool(config.get("upload", True))
+        self.route_on = bool(config.get("route", True))
         self.allow = parse_allow(config.get("allow"), self.log)
         self.address = (config.get("host", ""), int(config.get("port", PORT)))
         self.exchange = Exchange(self.db_read, self.db_write, self.log, self.max_upload_bytes)
@@ -348,6 +460,12 @@ class Plugin(plugin.PluginBase):
             self.log.error("fpl_exchange: the database has no %s (database/flightplan.yaml predates "
                            "EFB4); uploads are refused" % self.missing[0])
             self.upload_on = False
+        self.route_missing = [k for k in ROUTE_KEYS if k not in self.db_list()] if self.route_on else []
+        if self.route_missing:
+            # As above, for a database/flightplan.yaml from before RTE2.
+            self.log.error("fpl_exchange: the database has no %s (database/flightplan.yaml predates "
+                           "RTE2); routes are refused" % self.route_missing[0])
+            self.route_on = False
         self.server = None
         self.thread = None
 
@@ -358,7 +476,8 @@ class Plugin(plugin.PluginBase):
         return [k for k in need if k not in keys]
 
     def run(self):
-        handler = make_handler(self.exchange, self.download_on, self.upload_on, self.max_upload_bytes)
+        handler = make_handler(self.exchange, self.download_on, self.upload_on, self.max_upload_bytes,
+                               self.route_on)
         self.server = Server(self.address, handler, self.allow, self.log)
         self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.5},
                                        name="fpl_exchange", daemon=True)
@@ -379,6 +498,9 @@ class Plugin(plugin.PluginBase):
         self.status["Download"] = "on" if self.download_on else "off"
         self.status["Upload"] = "on" if self.upload_on else ("off: database predates EFB4" if self.missing else "off")
         self.status["Pending plan"] = "yes" if self.upload_on and self.exchange.pending() else "no"
+        self.status["Route"] = "on" if self.route_on else (
+            "off: database predates RTE2" if self.route_missing else "off")
+        self.status["Pending route"] = "yes" if self.route_on and self.exchange.route_pending() else "no"
         self.status["Uploads accepted"] = self.exchange.accepted
         self.status["Uploads refused"] = self.exchange.refused
         self.status["Connections dropped"] = self.server.dropped if self.server else 0

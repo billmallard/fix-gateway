@@ -2050,6 +2050,9 @@ FPLNAME: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightpla
 FPLPHASE: {units: '', writers: [flightplan]}
 FPLREMDIS: {units: nM, writers: [flightplan]}
 FPLREMETE: {units: s, writers: [flightplan]}
+FPLRTE: {units: '', writers: [fpl_exchange]}
+FPLRTEDONE: {units: '', pyefis: [pyefis/flightplan]}
+FPLRTESEQ: {units: '', writers: [fpl_exchange]}
 FPLS100ENT: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan]}
 FPLS100EXT: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan]}
 FPLS100FIRST: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan]}
@@ -2698,6 +2701,7 @@ LONG: {units: deg, datum: {demo: 'wgs84: the recorded route', fgfs: 'wgs84: /pos
 MAGVAR: {units: deg, sim: [demo, fgfs, xplane]}
 MAGW: {units: warninglevel, writers: [rpi_bno055]}
 MAP1: {units: inHg, writers: [canfix], sim: [demo, fgfs]}
+MAPRANGE: {units: NM, pyefis: [pyefis/instruments/map, pyefis/pyefis]}
 MAVADJ: {units: '', writers: [mavlink]}
 MAVMODE: {units: '', writers: [mavlink]}
 MAVMSG: {units: '', writers: [mavlink]}
