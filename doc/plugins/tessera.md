@@ -42,8 +42,9 @@ gives pyEfis's knob to the heading bug as a touch on its readout would
 (pyEfis `focus` action, AER-6630). A press on the BARO key pulses `TSBTN136`,
 pyEfis's `baro-focus` button, which does the same for the altimeter tape's baro
 box (AER-6622). The RANGE - and + keys pulse `TSBTN137` and `TSBTN138`, pyEfis's
-`map-range-down` and `map-range-up` buttons, which step `MAPRANGE` one rung of
-the map's range ladder. A press on MAP RANGE pulses `TSBTN139`, pyEfis's
+`map-range-down` and `map-range-up` buttons, which step the showing map one
+rung of its own range ladder. MAP RANGE shows `MAPRANGE`, the map's range in
+NM, as `10 NM`. A press on MAP RANGE pulses `TSBTN139`, pyEfis's
 `map-range-focus` button, which gives the knob to the map: the inner knob
 zooms smoothly, the outer ring steps the ladder, and a push snaps to the
 nearest rung. A map follows any of these only if its `range_key` names
@@ -58,7 +59,7 @@ name: SPIKE
 keys:
   - {id: 1, label: BARO, show: BARO, format: "{:.2f}", press: {pulse: TSBTN136}}
   - {id: 3, label: BARO, text: "+", press: {pulse: TSBTN12}}
-  - {id: 10, label: MAP RANGE, show: MAPRANGE}
+  - {id: 10, label: MAP RANGE, show: MAPRANGE, format: "{:.0f} NM"}
   - {id: 18, label: MENU, icon: settings, press: {pulse: SYSMENU}}
 ```
 
