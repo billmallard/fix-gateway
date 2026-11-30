@@ -157,3 +157,94 @@ Errors follow the usual form, ``!`` and a code after the request:
 A gateway from before this addition answers ``@xweather;KSCK!001`` (unknown
 server specific command).  Before the same change that reply was sent without
 its line ending, so a client should not wait on it indefinitely.
+
+FIS-B NEXRAD box request
+------------------------
+
+*Protocol addition, AER-7012.*  A client asks for the NEXRAD radar blocks the
+gateway holds in a box of latitude and longitude, in decimal degrees::
+
+  @xnexrad;37.0,-122.5,38.5,-120.0
+
+The fields are south, west, north and east.  South must be below north, both
+within -90 to 90; west and east are within -180 to 180 and differ.  A west
+greater than east is a box across the 180th meridian.  The blocks come from
+the NEXRAD mosaic of every ``stratux`` plugin running with ``fisb: true`` (see
+``doc/plugins/stratux.md``, *FIS-B NEXRAD*).
+
+The reply is one line: the command, the box exactly as it was sent, and a JSON
+object::
+
+  @xnexrad;37.0,-122.5,38.5,-120.0;{"box":[37.0,-122.5,38.5,-120.0],"now":"2026-11-30T16:05:00Z","fisb":{...},"sequence":412,"max_blocks":4000,"total":231,"truncated":false,"blocks":[...]}
+
+``box``
+  The box as the gateway read it, ``[south, west, north, east]``.
+``now``
+  The gateway's clock when it built the reply.
+``fisb``
+  The reception state, as in the weather reply: ``last_uplink``, when a
+  ``stratux`` plugin with ``fisb: true`` last received a FIS-B uplink, or
+  ``null``, and ``receiving``, ``true`` when that was 30 seconds or less
+  before ``now``.
+``sequence``
+  A number that changes whenever a block is stored, replaced by a newer image
+  or dropped as old.  A display can skip redrawing while it holds still.  It
+  is not a count, and it starts again when the gateway restarts.
+``max_blocks``
+  The most blocks one reply carries: 4,000.
+``total``
+  How many current blocks overlap the box.
+``truncated``
+  ``true`` when ``total`` is more than ``max_blocks`` and some blocks were left
+  out, ``false`` when ``blocks`` holds every one.  A display that gets
+  ``true`` must not show the picture as complete; it can ask for a smaller box.
+``blocks``
+  The blocks, nearest the centre of the box first, so a cut drops the edges.
+
+Each block is an object with these fields:
+
+``product``
+  ``63`` (regional) or ``64`` (CONUS).  The two products overlap, and a box
+  gets both.
+``block``, ``scale``
+  The FIS-B block number and scale: 0 for a regional block, 48 arcminutes of
+  longitude by 4 of latitude, and 1 for a CONUS block, five times that each
+  way.
+``north``, ``south``, ``west``, ``east``
+  The block's edges in degrees, rounded to six places.  A block is in the
+  reply when it shares some area with the box, so its edges may lie outside
+  the box.  ``east`` is past 180 only for a block across the 180th meridian.
+``observed``
+  The observation time of the image the block belongs to.
+``first_received``, ``last_received``
+  When the gateway first and last received this block of that image.
+``state``
+  Always ``current``.  A block is old 30 minutes after ``observed``, and an old
+  block is never sent, whether or not the store has purged it yet.  The age
+  rule lives in the store (``doc/plugins/stratux.md``), not in the client.
+``bins``
+  128 digits, one intensity level (0 to 7) per bin: 32 bins west to east, then
+  4 rows north to south.  The levels are in ``doc/plugins/stratux.md``; the
+  products differ at levels 0 and 1.  ``null`` for an empty block, which means
+  radar coverage and no precipitation.
+
+Times are UTC, in ISO 8601 form.  A box with nothing in it gets
+``"total":0,"truncated":false,"blocks":[]``.
+
+Why a cap: the worst-case mosaic, every CONUS and regional position from 20N to
+55N, holds 48,090 blocks (``doc/evidence/aer-5937-nexrad-pi5/``), and a block is
+about 370 bytes of reply, so one line could reach 18 MB.  4,000 blocks is about
+1.5 MB: every CONUS block (1,890) and some 2,100 regional ones, about nine
+ground stations' worth at the 226 per image one station sent in the tg30
+capture.
+
+Errors follow the usual form, with the box echoed:
+
+``@xnexrad;37.0,-122.5,38.5,-120.0!005``
+  No mosaic: no ``stratux`` plugin with ``fisb: true`` is running, so nothing
+  could answer.  This is not the same as an empty box.
+``@xnexrad;38.5,-122.5,37.0,-120.0!003``
+  The box is missing, is not four numbers, or breaks one of the rules above.
+
+A gateway from before this addition answers ``@xnexrad;...!001`` (unknown
+server specific command).
