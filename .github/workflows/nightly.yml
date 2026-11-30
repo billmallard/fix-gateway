@@ -1,17 +1,17 @@
-name: weekly
-
-# Run CI against dev once a week, so a date-dependent test (an AIRAC cycle or a
-# certificate that expires on a calendar day) goes red on a schedule rather than
-# on whichever PR happens to be open that week.
+name: nightly
+# CIFAST (Bill, 2026-11-30): run the full CI suite, with coverage, against dev every
+# night (06:17 UTC). PR runs are the fast tier and a merge to dev no longer runs CI, so
+# this is dev's test record and coverage, and what catches two green PRs that break
+# dev together. Until 2026-11-30 it ran weekly (AER-4348), for date-dependent tests
+# (an AIRAC cycle, a certificate that expires on a calendar day); it still does that.
 #
 # GitHub only fires `schedule:` from the default branch (master), and a
 # scheduled run checks out master. dev is where the work is, so this dispatches
 # dev's own ci.yml -- one definition of CI, not a copy that drifts -- and waits
 # on it, so a failure turns this workflow red too.
-
 on:
   schedule:
-    - cron: "17 9 * * 1"   # Mondays 09:17 UTC
+    - cron: "17 6 * * *"   # daily
   workflow_dispatch:
 
 permissions:

@@ -623,7 +623,7 @@ def test_subscriber_gets_old_flag_when_another_reader_sees_expiry_first(plugin, 
     assert plugin.sock.recv(1024).decode() == "IAS;120.0;01000\n"
 
 
-def test_back_to_back_connections_not_refused(plugin, database):
+def test_back_to_back_connections_not_refused(plugin, database, netfix_port):
     """One-shot clients that connect, read and close in quick succession must
     never be refused.  The listening socket used to be re-created after every
     accept(), so a connect that landed in the gap before the next bind() got
@@ -635,7 +635,7 @@ def test_back_to_back_connections_not_refused(plugin, database):
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         s.settimeout(1.0)
         try:
-            s.connect(("127.0.0.1", 34901))
+            s.connect(("127.0.0.1", netfix_port))
         except ConnectionRefusedError:
             refused += 1
             continue
@@ -647,7 +647,7 @@ def test_back_to_back_connections_not_refused(plugin, database):
     assert refused == 0
 
 
-def test_stop_releases_listening_socket(netfix_config, database):
+def test_stop_releases_listening_socket(netfix_config, database, netfix_port):
     """stop() still ends the server thread on the accept timeout and closes
     the listening socket, so the port stops accepting."""
     nc, nc_meta = cfg.from_yaml(netfix_config, metadata=True)
@@ -656,12 +656,12 @@ def test_stop_releases_listening_socket(netfix_config, database):
     time.sleep(0.1)
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     s.settimeout(1.0)
-    s.connect(("127.0.0.1", 34901))
+    s.connect(("127.0.0.1", netfix_port))
     s.close()
     pl.stop()
     assert not pl.thread.is_alive()
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     s.settimeout(1.0)
     with pytest.raises(ConnectionRefusedError):
-        s.connect(("127.0.0.1", 34901))
+        s.connect(("127.0.0.1", netfix_port))
     s.close()
