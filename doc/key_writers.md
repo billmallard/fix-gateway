@@ -207,6 +207,23 @@ declare an echo, because they never count as a writer.
 The list of settings is `SETTING_KEYS` in the tool, not the register. Adding a
 key to it is Bill's ruling, so a `kind: setting` on any other key fails.
 
+- **A command channel may have the writers granted to it** (9.1(c), AER-7036).
+  A command key carries events, not a value, and `seq` arbitrates its writers,
+  so no `select` applies. The channels are `APCMD`, `APCMDSEQ` and `FPLCMD`,
+  marked `kind: command` in the register. `COMMAND_KEYS` in the tool names each
+  one's granted writers: the panel on all three, and the Tessera head on `APCMD`
+  and `APCMDSEQ` (Elon, AER-7033). A marked channel whose writers are all
+  granted is not on the baseline. A writer outside the grant fails, because 9.1's
+  `FPLCMD` block says a third writer needs its own ruling. An unmarked channel is
+  counted as any other key.
+
+The class holds per writer for `APCMD`, not across writers. The verb and its
+seq are two keys, and the X-Plane source reads `APCMD` when `APCMDSEQ` moves
+(`plugins/xplane/autopilot.py`, `_on_seq`). Two heads that interleave can make
+it act on one head's verb twice and drop the other's. `FPLCMD` does not have
+this gap, because its seq is inside the string. Roadmap 9.1's AFC request
+channel block records the residual.
+
 ## The checks, and what to do when one fails
 
 **`ALT: newplugin writes it (src/...:42) and writers.yaml does not list newplugin`.**
@@ -295,6 +312,15 @@ stays a counted multi-writer key until the plugin is fixed.
 Only the seven settings may carry `kind: setting`. A new setting needs Bill's
 ruling, then a change to `SETTING_KEYS`, which a reviewer sees. An `echo` cell on
 a key that is not a setting fails for the same reason.
+
+**`VS: writers.yaml marks it kind: command, and roadmap 9.1(c) grants only ...`.**
+Only the listed command channels may carry `kind: command`, and only their
+granted writers may write them (`FPLCMD: aaa writes a command channel that
+grants only pyefis`). A new channel or writer is a ruling, routed through Elon,
+then a change to `COMMAND_KEYS`.
+
+**`APCMD: a command channel whose writers are all granted, and still on the baseline`.**
+Delete the entry from `tests/arch/key_writers_baseline.yaml`.
 
 **`BARO: a pilot setting whose external writers all follow the panel, and still on the baseline`.**
 Good news: every device now follows the panel. Delete the entry from
