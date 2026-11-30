@@ -60,6 +60,11 @@ def test_the_pilot_settings_are_marked_and_their_devices_declare_an_echo(checks)
     assert not setting_fails, report(setting_fails)
 
 
+def test_every_declared_reader_reads_the_key_and_declares_its_cells(checks):
+    reader_fails = checks[6]
+    assert not reader_fails, report(reader_fails)
+
+
 def test_talt_has_the_position_writers():
     """TALT, the geometric MSL height, comes from the receiver that gives the
     position, so its live writers are exactly LAT's and LONG's (Bill, card
@@ -376,9 +381,11 @@ def test_the_register_records_the_flight_plan_writers():
     assert reg["BRG1SRC"]["pyefis"] == ["pyefis/instruments/hsi"]
     # The pyEfis editor answers a pending import (EFB4b, AER-6706); the
     # plugin only reads it.
-    assert reg["FPLIMPDONE"] == {"units": "", "pyefis": ["pyefis/flightplan"]}
+    assert reg["FPLIMPDONE"] == {"units": "", "pyefis": ["pyefis/flightplan"],
+                                 "readers": {"fpl_exchange": "optional: the pilot's answer to an upload"}}
     # A pasted route string (RTE2, AER-6956): the same split.
-    assert reg["FPLRTEDONE"] == {"units": "", "pyefis": ["pyefis/flightplan"]}
+    assert reg["FPLRTEDONE"] == {"units": "", "pyefis": ["pyefis/flightplan"],
+                                 "readers": {"fpl_exchange": "optional: the pilot's answer to a route string"}}
     assert reg["FPLRTE"]["writers"] == reg["FPLRTESEQ"]["writers"] == ["fpl_exchange"]
 
 
@@ -967,3 +974,161 @@ def test_the_register_records_the_pyefis_item_helper_writes():
     base = ckw.load_yaml(ROOT, ckw.BASELINE)
     for k in ("FPLCMD", "HEADBUG", "IASSEL"):
         assert len(pyefis[k]) == 2 and k not in base, k
+
+
+# ---- the reader half (PROV1, AER-7016) -------------------------------------
+GDL90 = "src/fixgw/plugins/gdl90_out/__init__.py"
+
+
+def test_the_read_scan_sees_gdl90_out_through_its_wrappers(catalog):
+    # gdl90_out reads through FixReader: accuracy_ft(key) -> valid(key) ->
+    # item(key) -> get_item(key), three wrappers deep, and `v = self.r.valid`
+    # then `v("PALT")`; its geo altitude key is a shipped setting.
+    reads = ckw.scan_reads(ROOT, catalog)
+    got = {(r["key"], r["how"].split("(")[0]) for r in reads if r["module"] == "gdl90_out"}
+    assert ("GPS_ACCURACY_VERTICAL", "accuracy_ft") in got
+    assert ("LAT", "valid") in got
+    assert ("PALT", "v") in got
+    assert ("GPS_ELLIPSOID_ALT", "yaml:gdl90_out/geo_altitude_key") in got
+    seen = ckw.proven_reads(reads)
+    assert ("NAVSRC", "compute") in seen             # compute.yaml inputs
+    assert ("CHT16", "compute") in seen              # templated input CHT1c
+    assert ("ALTSEL", "canfix") in seen              # map.yaml outputs
+    assert ("XPHSISRC", "xplane") in seen            # xplane.yaml dataref_writes
+    assert ("MAPRANGE", "tessera") in seen           # tessera page `show`
+    assert ("APCMDSEQ", "mavlink") in seen           # _read wrapper
+    # A read in a fixgw base class is each subclass's (PROV4 moved the
+    # adapters' request reads and `_read` into fixgw/autopilot.py).
+    inherited = {(r["key"], r["module"]) for r in reads if "fixgw.autopilot.Adapter" in r["how"]}
+    assert {("APCMD", "xplane"), ("APCMDSEQ", "mavlink")} <= inherited
+    assert ("ALTSEL", "xplane") in seen              # self._read, inherited from Adapter
+
+
+def test_a_declared_reader_with_no_read_in_its_code_fails(catalog, tmp_path):
+    # The positive control: a copy of gdl90_out without its read of
+    # GPS_ACCURACY_VERTICAL fails the declared-reader check; the copy as
+    # shipped passes it.
+    reg = ckw.load_yaml(ROOT, ckw.REGISTER)
+    reg = {"GPS_ACCURACY_VERTICAL": reg["GPS_ACCURACY_VERTICAL"]}
+    settings = ckw.module_settings(ROOT)
+    with open(os.path.join(ROOT, GDL90)) as f:
+        text = f.read()
+    read = 'self.accuracy_ft("GPS_ACCURACY_VERTICAL")'
+    assert text.count(read) == 1
+    for name, body, want in (("shipped", text, []),
+                             ("mutant", text.replace(read, "None"), [
+                                 "GPS_ACCURACY_VERTICAL: writers.yaml lists gdl90_out as a reader, "
+                                 "and the scan finds no read of it in gdl90_out's code; remove the "
+                                 "reader, or read the key under a name the scan sees "
+                                 "(doc/key_writers.md)"])):
+        root = tree(tmp_path / name, {GDL90: body})
+        reads = ckw.scan_reads(root, catalog)
+        assert ckw.check_readers(catalog, reads, reg, settings) == want, name
+
+
+CAT_RD = dict(CAT, **{k: {"key": k, "units": "", "type": "int", "description": k}
+                      for k in ("FPLSEQ", "FPL1ID")})
+
+
+def reader_tree(tmp_path):
+    return tree(tmp_path, {
+        "src/fixgw/plugins/aaa/__init__.py": """
+            def run(parent):
+                parent.db_read("VS")
+                parent.db_read("HEAD")
+                parent.db_read("BARO")
+        """,
+        "src/fixgw/config/connections/aaa.yaml": """
+            aaa:
+              load: AAA
+              module: fixgw.plugins.aaa
+              stand_in_ft:
+        """})
+
+
+def readers(tmp_path, register):
+    root = reader_tree(tmp_path)
+    reads = ckw.scan_reads(root, CAT_RD)
+    return ckw.check_readers(CAT_RD, reads, register, ckw.module_settings(root))
+
+
+def test_a_complete_reader_declaration_passes(tmp_path):
+    reg = {"VS": {"units": "ft", "writers": ["bbb"], "readers": {"aaa": "requires: note"},
+                  "on_invalid": {"aaa": "not_available, substitute: note"},
+                  "substitute": {"aaa": "stand_in_ft: only while VS was never written"}},
+           "HEAD": {"units": "deg", "readers": {"aaa": "optional"},
+                    "substitute": {"aaa": "BARO: a key it reads"},
+                    "on_invalid": {"aaa": "substitute"}}}
+    assert readers(tmp_path, reg) == []
+
+
+def test_a_requires_reader_says_what_it_does_on_an_invalid_key(tmp_path):
+    reg = {"VS": {"units": "ft", "readers": {"aaa": "requires"}}}
+    fails = readers(tmp_path, reg)
+    assert len(fails) == 1 and fails[0].startswith(
+        "VS: aaa requires it and declares no `on_invalid` in writers.yaml")
+
+
+def test_a_reader_cell_outside_its_vocabulary_fails(tmp_path):
+    reg = {"VS": {"units": "ft", "readers": {"aaa": "needs", "ccc": "optional"},
+                  "on_invalid": {"aaa": "explodes, substitute", "ddd": "ignores"},
+                  "substitute": {"aaa": "no_such_setting"}}}
+    fails = readers(tmp_path, reg)
+    assert fails == [
+        "VS: writers.yaml `readers` for aaa is 'needs'; a reader is one of optional, requires, "
+        "then \": note\"",
+        "VS: writers.yaml lists ccc as a reader, and the scan finds no read of it in ccc's code; "
+        "remove the reader, or read the key under a name the scan sees (doc/key_writers.md)",
+        "VS: writers.yaml `on_invalid` for aaa names explodes; on_invalid is one or more of "
+        "flags_output, ignores, not_available, substitute, unrecorded, uses_value, withholds",
+        "VS: writers.yaml `on_invalid` for ddd: ddd is not one of its readers",
+        "VS: writers.yaml `substitute` for aaa is 'no_such_setting', neither a FIX key nor a "
+        "setting in aaa's shipped connection config",
+    ]
+
+
+def test_a_substitute_must_be_named_in_on_invalid(tmp_path):
+    reg = {"VS": {"units": "ft", "readers": {"aaa": "optional"},
+                  "substitute": {"aaa": "stand_in_ft: note"}}}
+    assert readers(tmp_path, reg) == [
+        "VS: aaa declares a substitute, and its `on_invalid` does not say `substitute`"]
+    reg["VS"]["on_invalid"] = {"aaa": "ignores"}
+    assert readers(tmp_path, reg) == [
+        "VS: aaa declares a substitute, and its `on_invalid` does not say `substitute`"]
+
+
+def test_a_handoff_must_hold():
+    reg = {"FPL1ID": {"units": "", "pyefis": ["pyefis/flightplan"], "handoff": "staging: FPLSEQ"},
+           "FPLSEQ": {"units": "", "pyefis": ["pyefis/flightplan"]},
+           "HEAD": {"units": "deg", "writers": ["aaa"], "handoff": "echo_rule"},
+           "VS": {"units": "ft", "writers": ["bbb"], "handoff": "staging: FPLSEQ"},
+           "BARO": {"units": "inHg", "kind": "setting", "handoff": "echo_rule: 9.1(b)"},
+           "ALT": {"units": "ft", "handoff": "staging: NOPE"}}
+    assert [f for k in sorted(reg) for f in ckw.handoff_fails(k, reg[k], reg, CAT_RD)] == [
+        "ALT: writers.yaml `handoff` names 'NOPE' as its staging key, which is not a key in the "
+        "database",
+        "HEAD: writers.yaml `handoff` is echo_rule, which roadmap 9.1(b) gives only the pilot "
+        "settings",
+        "VS: writers.yaml `handoff` stages on FPLSEQ, and no writer of VS writes FPLSEQ; the "
+        "block's writer writes its SEQ key last",
+    ]
+
+
+def test_an_origin_cell_is_own_or_names_the_device_it_relays():
+    reg = alt(**dict(GOOD, origin={"aaa": "own", "bbb": "relayed"}))
+    assert columns(reg) == [
+        "ALT: writers.yaml `origin` for bbb says `relayed` and names no device; write "
+        "\"relayed: <device> ...\""]
+    reg = alt(**dict(GOOD, origin={"aaa": "copied: x", "bbb": "own, relayed: the EFIS, in one build"}))
+    assert columns(reg) == ["ALT: writers.yaml `origin` for aaa names copied; origin is one or "
+                            "both of own, relayed"]
+
+
+def test_the_register_records_the_efb5_reads_and_the_relayed_airspeed():
+    reg = ckw.load_yaml(ROOT, ckw.REGISTER)
+    for k in ("GPS_ACCURACY_HORIZ", "GPS_ACCURACY_VERTICAL"):
+        assert ckw.parse_cell(reg[k]["readers"]["gdl90_out"])[0] == ["requires"]
+        assert ckw.substitute_of(reg[k]["substitute"]["gdl90_out"]) == "assumed_accuracy_ft"
+    assert ckw.substitute_of(reg["GPS_ELLIPSOID_ALT"]["substitute"]["gdl90_out"]) == "TALT"
+    assert "relayed" in ckw.parse_cell(reg["IAS"]["origin"]["onspeed"])[0]
+    assert ckw.parse_cell(reg["FPLIMP1ID"]["handoff"]) == (["staging"], "FPLIMPSEQ, written last")
