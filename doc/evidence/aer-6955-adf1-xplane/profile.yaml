@@ -1,18 +1,21 @@
 # AER-6955 (ADF1): X-Plane's ADF tuned to a real NDB, from the bus.
-# Hunter Liggett NDB (HGT, 209 kHz; NASR 2613: 35.96117 -121.18917) lies
-# about 2 nm south-east of KHGT, so the leg PRB -> KHGT passes it abeam and
-# the needle swings through the wingtip to the tail. 7,500 ft clears the
-# Santa Lucia terrain east of Junipero Serra Peak (5,862 ft). The bench hook
-# tunes and switches only the sim's ADF1; the driver keeps flying GPS.
+# The route flies to Hunter Liggett NDB itself (HGT, 209 kHz; NASR 2613:
+# 35.96117 -121.18917), so the needle swings from the nose to the tail at
+# station passage. 7,500 ft clears the Santa Lucia terrain east of Junipero
+# Serra Peak (5,862 ft). The bench hook tunes and switches only the sim's
+# ADF1; the driver keeps flying GPS.
+# The driver resolves route points from X-Plane's earth_fix.dat and
+# earth_nav.dat (VORs and NDBs), not airports: the first version named KHGT
+# and was refused (session 54316ee2f968, "KeyError: 'KHGT'").
 name: aer6955-adf1-hgt-ndb
 description: >
-  PRB, KHGT, KKIC from 15 nm before KHGT at 7,500 ft, ending once KKIC is
-  sequenced (about 31 nm).
+  PRB, HGT (NDB), SNS from 15 nm before HGT at 7,500 ft. Ends on max_s,
+  about 13 nm past HGT: SNS is 45 nm on and is not needed.
 destination: KSNS
 aircraft: {tas_kt: 110}
-start: {fix: KHGT, before_nm: 15.0, alt_ft: 7500, heading: on_course}
+start: {fix: HGT, before_nm: 15.0, alt_ft: 7500, heading: on_course}
 route:
   - waypoint: PRB
-  - waypoint: KHGT
-  - waypoint: KKIC
-end: {after_fix: KKIC, max_s: 1500}
+  - waypoint: HGT
+  - waypoint: SNS
+end: {after_fix: SNS, max_s: 960}
