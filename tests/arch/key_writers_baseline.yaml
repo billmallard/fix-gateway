@@ -6,7 +6,7 @@
 # Live writers: `writers` in src/fixgw/database/writers.yaml, and `pyefis`,
 # whose modules are the panel, one writer.  A pilot setting whose external
 # writers follow the panel (`echo`) is not here (ARCHG3b).
-# 54 keys.
+# 52 keys.
 
 AGL: [canfix, mavlink]
 ALAT: [canfix, dynon, mavlink, rpi_bno055, stratux]
@@ -14,14 +14,6 @@ ALONG: [mavlink, rpi_bno055]
 ALT: [canfix, dynon, grand_rapids_eis, mavlink, onspeed, rpi_bmp085, stratux]
 ANORM: [mavlink, rpi_bno055]
 AOA: [canfix, onspeed]
-# APCMD, APCMDSEQ: the autopilot request channel (AFC1), written by every
-# control head: pyEfis's autopilot_panel and the Tessera autopilot page
-# (TESS5, AER-7033). Roadmap 9.1's writers-by-class ruling, class (c): a
-# command channel is arbitrated by its seq rather than held to one writer.
-# The register has no command class yet, so the two keys sit here, as an
-# exception for Elon's ruling under ORG-019, not a sanctioned one.
-APCMD: [pyefis, tessera]
-APCMDSEQ: [pyefis, tessera]
 BARO: [canfix, grand_rapids_eis, pyefis]
 BAT_REMAINING: [X728, strom_pi]
 CHT11: [canfix, grand_rapids_eis]
