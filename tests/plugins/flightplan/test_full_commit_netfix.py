@@ -16,6 +16,7 @@ client's write format (``KEY;value;flags\\n``, ``fix/__init__.py``
    and every segment row -- on the FPLSEQ that lands last.
 """
 
+import os
 import socket
 import time
 
@@ -26,7 +27,8 @@ import fixgw.plugins.flightplan.engine as engine
 import fixgw.plugins.netfix
 from fixgw import cfg
 
-PORT = 34931
+# CIFAST: base port + 100 per pytest-xdist worker, so parallel workers never share one.
+PORT = 34931 + 100 * int(os.environ.get("PYTEST_XDIST_WORKER", "gw0")[2:])
 BUFFER = 1024
 
 NETFIX_CONFIG = f"""
