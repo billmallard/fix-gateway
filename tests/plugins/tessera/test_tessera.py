@@ -8,6 +8,7 @@ through MainThread's class attributes; the 1 s ping is measured as shipped.
 
 import datetime
 import json
+import logging
 import os
 import re
 import time
@@ -269,8 +270,12 @@ def test_a_refused_clock_is_logged_once_and_the_link_stays_up(rig, caplog):
     p.thread.time_interval = 0.2
     assert wait_for(lambda: panel.answers.count("AD_TIME INVALID") >= 2)
     assert p.thread.connected and p.thread.counters["connects"] == 1
-    refused = [r for r in caplog.records if "refused the host's clock" in r.message]
-    assert len(refused) == 1
+    refused = [
+        r
+        for r in caplog.records
+        if "refused the host's clock" in r.message and r.levelno >= logging.WARNING
+    ]
+    assert len(refused) == 1  # repeats go to debug
 
 
 # -- the page push -------------------------------------------------------------
