@@ -204,7 +204,7 @@ GPS_ACCURACY_VERTICAL: {..., readers: {gdl90_out: 'requires: the geo altitude''s
 
 The readers declared so far are gdl90_out, fpl_exchange, flightplan, compute (a
 function's `inputs`), xplane (`send:`, `dataref_writes:` and its autopilot
-adapter), canfix (`outputs`), tessera (`show:`) and mavlink. pyEfis is not
+adapter), canfix (`outputs`), tessera (`show:`, and the state keys its autopilot mode keys light from) and mavlink. pyEfis is not
 declared here: ARCHG2 checks pyEfis from its side.
 
 ### The read scan
