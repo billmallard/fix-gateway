@@ -5,7 +5,7 @@
 # Top row: the four targets, each above its mode key, then AP and FD.  A tap
 # on a target gives pyEfis's knob to it, as a touch on its box would; the
 # value on the panel is the bus's, whoever set it.  TSBTN132 is pyEfis's
-# heading-bug-focus button; TSBTN140 to 142 are its altsel-, vs- and
+# heading-bug-focus button; TSBTN141 to 143 are its altsel-, vs- and
 # ias-focus buttons.  pyEfis gives the knob only to a value on the showing
 # screen, so VS and IAS need the autopilot_panel on it.
 #
@@ -18,9 +18,9 @@ name: AUTOPILOT
 focus: TSBTN132
 keys:
   - {id: 1, label: HDG SEL, show: HEADBUG, format: "{:03.0f}", press: {pulse: TSBTN132}}
-  - {id: 2, label: ALT SEL, show: ALTSEL, format: "{:.0f}", press: {pulse: TSBTN140}}
-  - {id: 3, label: VS SEL, show: VSSEL, format: "{:+d}", press: {pulse: TSBTN141}}
-  - {id: 4, label: IAS SEL, show: IASSEL, format: "{:.0f}", press: {pulse: TSBTN142}}
+  - {id: 2, label: ALT SEL, show: ALTSEL, format: "{:.0f}", press: {pulse: TSBTN141}}
+  - {id: 3, label: VS SEL, show: VSSEL, format: "{:+d}", press: {pulse: TSBTN142}}
+  - {id: 4, label: IAS SEL, show: IASSEL, format: "{:.0f}", press: {pulse: TSBTN143}}
   - {id: 5, mode: AP}
   - {id: 6, mode: FD}
   - {id: 7, mode: HDG}

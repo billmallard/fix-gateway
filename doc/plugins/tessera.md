@@ -232,19 +232,23 @@ sections 3, 5.4 and 5.7):
   (brief 5.7), and the plugin refuses `mode: DISC`.
 
 A tap on a target value gives pyEfis's knob to it, as a touch on its box
-would: HDG SEL pulses `TSBTN132` (`heading-bug-focus`), ALT SEL `TSBTN140`
-(`altsel-focus`), VS SEL `TSBTN141` (`vs-target-focus`) and IAS SEL
-`TSBTN142` (`ias-target-focus`). pyEfis gives the knob only to a value on the
+would: HDG SEL pulses `TSBTN132` (`heading-bug-focus`), ALT SEL `TSBTN141`
+(`altsel-focus`), VS SEL `TSBTN142` (`vs-target-focus`) and IAS SEL
+`TSBTN143` (`ias-target-focus`). pyEfis gives the knob only to a value on the
 showing screen: the HSI or the autopilot panel takes the heading bug, the
 altimeter tape or the autopilot panel ALT SEL, and only the autopilot panel
-takes VS and IAS. TSBTN141 and 142 came with this page: the database's
+takes VS and IAS. TSBTN141 to 143 came with this page: the database's
 touchscreen buttons per node (`s` in `database/variables.yaml`) rose from 40
-to 42. A rail tap onto the page gives the knob to the heading bug.
+to 43 (TSBTN140 is pyEfis's `release-focus`, TESS7). A rail tap onto the page gives the knob to the heading bug.
 
 The Tessera plugin is a second writer of `APCMD` and `APCMDSEQ`, beside
-pyEfis. Two heads pressed within the same few milliseconds can lose one
-request, or send one twice. The lamps still show what the source did, so the
-pilot sees it and presses again (`tests/arch/key_writers_baseline.yaml`).
+pyEfis: a command channel, which roadmap 9.1's writers-by-class (c) allows
+several writers. `APCMD` and its counter are two keys, so presses on two
+heads within one write's latency can make the source act on one request
+twice and drop the other. Most requests press a toggle in X-Plane, so the
+repeat can switch the mode back off. The lamps still show what the source
+did, so the pilot sees it and presses again (Elon's ruling on AER-7033;
+AER-7036 records the gap).
 
 ## The link
 

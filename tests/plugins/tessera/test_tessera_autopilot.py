@@ -41,9 +41,9 @@ MODE_KEYS = {
 # The target keys: (key id, the value shown, the pyEfis focus button pulsed).
 TARGET_KEYS = [
     (1, "HEADBUG", "TSBTN132"),
-    (2, "ALTSEL", "TSBTN140"),
-    (3, "VSSEL", "TSBTN141"),
-    (4, "IASSEL", "TSBTN142"),
+    (2, "ALTSEL", "TSBTN141"),
+    (3, "VSSEL", "TSBTN142"),
+    (4, "IASSEL", "TSBTN143"),
 ]
 ALL_CAPS = ",".join(r for r in REQUESTS if r != "DISC")
 QUIET = {
