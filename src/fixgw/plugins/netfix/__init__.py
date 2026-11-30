@@ -32,7 +32,7 @@ import fixgw.plugin as plugin
 import fixgw.status as status
 import fixgw.netfix as netfix
 from fixgw.netfix import wire
-from fixgw.plugins.stratux import weather
+from fixgw.plugins.stratux import nexrad, weather
 import time
 
 # Track where data came from to prevent loops
@@ -119,6 +119,8 @@ class Connection(object):
             self.parent.quit()
         elif d == "weather" or d.startswith("weather;"):
             self.__weather(d[len("weather;"):])
+        elif d == "nexrad" or d.startswith("nexrad;"):
+            self.__nexrad(d[len("nexrad;"):])
         else:
             self.queue.put("@x{}!001\n".format(d).encode())
 
@@ -139,6 +141,21 @@ class Connection(object):
             return
         s = json.dumps(reply, separators=(",", ":"))
         self.queue.put("@xweather;{};{}\n".format(station, s).encode())
+
+    # The NEXRAD mosaic blocks in a box (AER-7012), JSON on one line as for
+    # weather.  The box is echoed as it was sent, in the reply and in an
+    # error, so a client matches either to its request.
+    def __nexrad(self, box):
+        parsed = nexrad.parse_box(box)
+        if parsed is None:
+            self.queue.put("@xnexrad;{}!003\n".format(box).encode())
+            return
+        reply = nexrad.box_reply(parsed, time.time())
+        if reply is None:
+            self.queue.put("@xnexrad;{}!005\n".format(box).encode())
+            return
+        s = json.dumps(reply, separators=(",", ":"))
+        self.queue.put("@xnexrad;{};{}\n".format(box, s).encode())
 
     def __flag(self, d):
         a = d.split(";")
