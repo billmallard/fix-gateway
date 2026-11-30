@@ -13,6 +13,7 @@ The plugin opens a stable symlink, so `unplug()` and `plug()` can swap the
 pty underneath it the way a USB re-enumeration swaps the device node.
 """
 
+import datetime
 import json
 import os
 import re
@@ -28,6 +29,7 @@ MAX_KEYS = 18  # deck_model.h: DECK_MAX_BUTTONS
 LABEL_MAX = 24  # deck_model.h: DECK_BUTTON_LABEL_MAX
 GAUGE_TEXT_MAX = 7  # deck_model.h: DECK_GAUGE_TEXT_MAX
 _HEX = re.compile(r"^#?[0-9A-Fa-f]{6}$")  # parse_color_hex accepts an optional '#'
+_TIME = re.compile(r"^(\d{1,4})-(\d{1,2})-(\d{1,2})T(\d{1,2}):(\d{1,2}):(\d{1,2})")
 # Fields deck_model.c same_structure ignores: they change in place.
 LIVE_FIELDS = {"label", "color", "sub", "progress"}
 RAIL_MAX = 7  # deck_model.h: DECK_RAIL_MAX
@@ -113,6 +115,18 @@ def drawn_rail(entries):
     if not any(e["k"] == "keys" for e in entries) and len(entries) < RAIL_MAX:
         entries = [{"k": "keys"}] + entries
     return entries
+def parse_time(text):
+    """main.cpp AD_TIME and time_service_set_from_host: the time, or None."""
+    match = _TIME.match(text)  # sscanf "%4d-%2d-%2dT%2d:%2d:%2d"
+    if not match:
+        return None
+    year, month, day, hour, minute, second = (int(g) for g in match.groups())
+    if year < 2024:
+        return None
+    try:
+        return datetime.datetime(year, month, day, hour, minute, second)
+    except ValueError:
+        return None
 
 
 def structure(keys):
@@ -139,6 +153,7 @@ class ScriptedPanel:
         reset="poweron",
         layout_max=LAYOUT_MAX,
         ignore_rail=False,
+        clock_12h=False,
     ):
         self.link_path = link_path
         self.boot_id = boot_id
@@ -160,6 +175,9 @@ class ScriptedPanel:
         self.layouts_accepted = 0
         self.rebuilds = 0  # accepted layouts that changed structure (a full redraw)
         self.feedback = []  # (kind, id)
+        self.clock = None  # the time last set by AD_TIME (the panel has no zone)
+        # time_service.c starts 24-hour; True is a panel an earlier host set to 12h.
+        self.clock_12h = clock_12h
         self.answers = []  # every line the panel sent
         self.rail = []  # the host's AD_RAIL entries; empty until one is accepted
         self.view = "keys"
@@ -212,6 +230,7 @@ class ScriptedPanel:
         # Rail, view and header live in RAM only (deck_model.c s_rail).
         self.rail, self.view = [], "keys"
         self.context = {"profile": "LOCAL", "page": "MAIN"}
+        self.clock = None  # a power-on restart starts the chip in 1970
         if replug:
             self.plug()
 
@@ -418,6 +437,16 @@ class ScriptedPanel:
             if ok:
                 self.context = {"profile": context["profile"], "page": context["page"]}
             self.send("AD_CONTEXT {}".format("OK" if ok else "INVALID"))
+        elif line.startswith("AD_TIME "):
+            when = parse_time(line[8:])
+            if when is not None:
+                self.clock = when
+                # The format is whatever follows the first space after the time.
+                rest = line[8:]
+                fmt = rest[rest.index(" ") :] if " " in rest else None
+                if fmt in (" 12h", " 24h"):
+                    self.clock_12h = fmt == " 12h"
+            self.send("AD_TIME {}".format("OK" if when is not None else "INVALID"))
         # AD_PING has no answer; any other line is ignored here.
 
     # -- what the tests read ---------------------------------------------
