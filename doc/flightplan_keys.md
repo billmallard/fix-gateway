@@ -325,6 +325,35 @@ it then writes `FPLIMPDONE = FPLIMPSEQ`. A newer upload replaces an older
 pending plan. Altitudes, speeds, airways and procedures do not cross: the
 format carries none of them (`doc/plugins/fpl_exchange.md`, "What crosses").
 
+## Pending route text (RTE2)
+
+An ATC route string pasted on `fpl_exchange`'s page, waiting for the pilot
+(`doc/plugins/fpl_exchange.md`, "A route string"). It is text only. The
+gateway reads no navdata, so the display expands the string from its own
+packs, exactly as a route typed on the FPL page (pyEfis RTE1b), and offers
+the result to accept. The pending import above stays points only (ARCH1 2.5):
+a route string is never flattened into `FPLIMP*`. `tol: 0`, not persisted.
+
+| Key | Type | Range | Writer | Meaning |
+|---|---|---|---|---|
+| `FPLRTE` | str | `[A-Z0-9 ./]`, single spaces, 1..200 chars | fpl_exchange | The route as pasted, upper-cased, white space folded to single spaces |
+| `FPLRTESEQ` | int | >=0, 0 = nothing received since start | fpl_exchange | Counter, written after `FPLRTE` |
+| `FPLRTEDONE` | int | >=0 | editor | The `FPLRTESEQ` the pilot has accepted or rejected |
+
+A route is pending while `FPLRTESEQ > 0` and `FPLRTEDONE` differs from it.
+The editor acts on `FPLRTESEQ` changing. It expands `FPLRTE` when the pilot
+asks to review it, asks for anything the string leaves open (a runway for a
+SID or STAR, one of two places under one ident), and offers the plan. On
+Accept it commits the plan through the route block, as any edit; on Reject
+it does not. Either way it then writes `FPLRTEDONE = FPLRTESEQ`. Pasting the
+same text again bumps the counter, so it is offered again. 200 characters
+is the FPL page's own route-entry limit. The character set is what the
+route grammar uses, and holds no `;`, which ends a netfix value.
+
+Why a key pair of its own, not `FPLIMPSEQ`: a display that predates RTE2
+acts on `FPLIMPSEQ` by reading the `FPLIMP` points, which would still hold
+the last `.fpl`, and would offer that stale plan as new.
+
 ## Direct-To staging
 
 | Key | Type | Writer | Meaning |

@@ -44,6 +44,8 @@ import queue
 import struct
 import time
 
+from fixgw.autopilot_names import REQUESTS
+
 # First RREF request index for the adapter's datarefs. The plugin's own
 # ``datarefs:`` block counts up from 1000, so the two ranges never meet.
 AP_RREF_BASE = 2000
@@ -136,9 +138,6 @@ WALK_DOWN = "sim/autopilot/heading_down"
 WALK_DONE = 0.5     # within half a step the knob can get no closer
 WALK_WAIT_S = 0.5   # a step not shown on the dial by now is sent again, from
                     # where the dial is
-
-REQUESTS = ("AP", "FD", "YD", "LVL", "HDG", "TRK", "NAV", "APR", "IAS",
-            "VNAV", "VS", "ALT", "DISC")
 
 # The X-Plane command each request presses. AP, FD, NAV, APR and DISC are
 # decided in Autopilot._command, from the sim's state.

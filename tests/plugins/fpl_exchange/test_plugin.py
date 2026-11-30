@@ -10,6 +10,7 @@ import http.client
 import logging
 import os
 import socket
+import urllib.parse
 import uuid
 
 import pytest
@@ -338,7 +339,7 @@ def test_http_each_direction_turns_off(database, served):
 def test_http_other_paths_are_404(database, served):
     _, port = served()
     for method, path in [("GET", "/etc/passwd"), ("GET", "/../config"), ("PUT", "/upload"),
-                         ("POST", "/plan.fpl"), ("GET", "/upload")]:
+                         ("POST", "/plan.fpl"), ("GET", "/upload"), ("GET", "/route"), ("PUT", "/route")]:
         assert request(port, method, path)[0] in (404, 501), path
 
 
@@ -377,3 +378,116 @@ def test_parse_allow():
     assert fx.parse_allow(["192.168.1.0/24", "x"], LOG) == []
     assert not fx.allowed([], "127.0.0.1")
     assert fx.allowed(None, "127.0.0.1")
+
+
+# --- a route string (RTE2) ----------------------------------------------------
+
+
+def test_a_route_becomes_the_pending_route_text(database):
+    ex = exchange(database)
+    assert not ex.route_pending()
+    ok, route = ex.receive_route("ksba  flout5.vtu\r\nV485 ohigh\tKPMD\n", "127.0.0.1")
+    assert ok and route == "KSBA FLOUT5.VTU V485 OHIGH KPMD"
+    assert database.read("FPLRTE")[0] == route and database.read("FPLRTESEQ")[0] == 1
+    assert ex.route_pending()
+    database.write("FPLRTEDONE", 1)   # the pilot accepted or rejected it
+    assert not ex.route_pending()
+    # The same text again is a new route to review, not a repeat.
+    ex.receive_route(route, "127.0.0.1")
+    assert database.read("FPLRTESEQ")[0] == 2 and ex.route_pending()
+
+
+def test_the_route_sequence_lands_after_the_text(database):
+    seen = []
+    database.callback_add("test", "FPLRTESEQ", lambda k, v, u: seen.append((v[0], database.read("FPLRTE")[0])), None)
+    exchange(database).receive_route("KSBA VTU KSMO", "127.0.0.1")
+    assert seen == [(1, "KSBA VTU KSMO")]
+
+
+def test_a_refused_route_leaves_the_bus_as_it_was(database):
+    ex = exchange(database)
+    ex.receive_route("KSBA VTU KSMO", "127.0.0.1")
+    before = snapshot(database, "FPL")
+    for bad, why in [("", "NO ROUTE"), (" \n\t", "NO ROUTE"), ("KSBA;FPLCMD KSMO", "BAD CHARACTER ';'"),
+                     ("KSBA VTU-KSMO", "BAD CHARACTER '-'"), ("KSBA É KSMO", "BAD CHARACTER"),
+                     ("A " * 100 + "B", "TOO LONG (201 characters, the limit is 200)")]:
+        ok, reason = ex.receive_route(bad, "127.0.0.1")
+        assert not ok and reason.startswith(why), (bad, reason)
+    assert snapshot(database, "FPL") == before
+    # Exactly the limit is taken.
+    assert ex.receive_route("A " * 99 + "BC", "127.0.0.1") == (True, "A " * 99 + "BC")
+
+
+def test_a_route_is_not_the_pending_plan(database):
+    """FPLIMP* stays points only (ARCH1 2.5): a route string writes FPLRTE
+    and its counter, and nothing of the .fpl block, the route block or
+    FPLCMD."""
+    before = {k: list(v) for k, v in database.writers().items()}
+    p = fx.Plugin("fpl_exchange", {"port": 0}, {})
+    p.exchange.receive_route("KSBA VTU KSMO", "127.0.0.1")
+    after = database.writers()
+    mine = {k for k, v in after.items() if "fpl_exchange" in v and "fpl_exchange" not in before.get(k, [])}
+    assert mine == {"FPLRTE", "FPLRTESEQ"}
+
+
+def test_a_database_without_the_route_keys_turns_routes_off(database, caplog):
+    class Old(fx.Plugin):
+        def db_list(self):
+            return [k for k in super().db_list() if not k.startswith("FPLRTE")]
+
+    with caplog.at_level(logging.ERROR):
+        p = Old("fpl_exchange", {"port": 0}, {})
+    assert not p.route_on and p.upload_on and p.download_on
+    assert "predates RTE2" in caplog.text
+    assert p.get_status()["Route"] == "off: database predates RTE2"
+
+
+def form(route):
+    return (urllib.parse.urlencode({"route": route}).encode(),
+            {"Content-Type": "application/x-www-form-urlencoded"})
+
+
+def test_http_the_page_has_the_route_box(database, served):
+    _, port = served()
+    page = request(port, "GET", "/")[2]
+    assert b'action="/route"' in page and b'<textarea name="route"' in page
+
+
+def test_http_form_route_posts_the_pending_route(database, served):
+    p, port = served()
+    # Safari sends the textarea's line break as CR LF.
+    status, h, page = request(port, "POST", "/route", *form("KSBA FLOUT5.VTU\r\nV485 OHIGH KPMD"))
+    assert status == 200 and h["Content-Type"].startswith("text/html"), page
+    assert b"Sent to the panel: KSBA FLOUT5.VTU V485 OHIGH KPMD." in page
+    assert database.read("FPLRTE")[0] == "KSBA FLOUT5.VTU V485 OHIGH KPMD"
+    assert database.read("FPLRTESEQ")[0] == 1 and database.read("FPLIMPSEQ")[0] == 0
+    assert p.get_status()["Pending route"] == "yes"
+
+
+def test_http_raw_route_posts_the_pending_route(database, served):
+    _, port = served()
+    status, _, body = request(port, "POST", "/route", b"KSBA VTU KSMO\n", {"Content-Type": "text/plain"})
+    assert status == 200 and body == b"Sent to the panel: KSBA VTU KSMO. Review it on the FPL page.\n"
+    assert database.read("FPLRTESEQ")[0] == 1
+
+
+def test_http_bad_routes_are_refused(database, served):
+    _, port = served()
+    for body, headers, code, why in [
+            (*form("KSBA;X"), 400, b"BAD CHARACTER"),
+            (*form(""), 400, b"NO ROUTE"),
+            (b"route=A&route=B", {"Content-Type": "application/x-www-form-urlencoded"}, 400, b"one form field"),
+            (b"other=KSBA", {"Content-Type": "application/x-www-form-urlencoded"}, 400, b"one form field"),
+            (b"route=%ff", {"Content-Type": "application/x-www-form-urlencoded"}, 400, b"not text"),
+            (b"\xff\xfe", {"Content-Type": "text/plain"}, 400, b"not text"),
+            (b"KSBA " * 1000, {"Content-Type": "text/plain"}, 413, b"4096 bytes")]:
+        status, _, reply = request(port, "POST", "/route", body, headers)
+        assert status == code and why in reply, (body[:40], status, reply)
+    assert database.read("FPLRTESEQ")[0] == 0
+
+
+def test_http_route_turns_off(database, served):
+    _, port = served(route=False)
+    assert b"/route" not in request(port, "GET", "/")[2]
+    assert request(port, "POST", "/route", *form("KSBA VTU KSMO"))[0] == 404
+    assert database.read("FPLRTESEQ")[0] == 0
