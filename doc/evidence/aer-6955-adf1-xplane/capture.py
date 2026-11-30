@@ -207,7 +207,7 @@ def recorder():
         g = ("", "")
         if lat is not None and lon is not None:
             g = (round(gc_bearing(lat, lon, *HGT), 2), round(gc_nm(lat, lon, *HGT), 2))
-        row = [time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()) + "%.1fZ" % (time.time() % 1),
+        row = [time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()) + ".%dZ" % int(time.time() % 1 * 10),
                phase[0]] + ["" if v is None else round(v, 4) for v in vals] + list(g)
         for k in BUS:
             v, fl = bus(k)
