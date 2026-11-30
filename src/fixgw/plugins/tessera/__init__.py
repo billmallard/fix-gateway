@@ -21,11 +21,12 @@ in doc/plugins/tessera.md.
 
 One thread owns the serial port.  It handshakes, sends the rail, pings every
 second, pushes the shown page when a value on it changes (waiting for each
-push's answer, with one resend), answers presses and rail taps, and
-reconnects after an unplug, a refused or silent handshake, or a panel that
-stops answering.
+push's answer, with one resend), sets the panel's clock to UTC, answers presses
+and rail taps, and reconnects after an unplug, a refused or silent handshake,
+or a panel that stops answering.
 """
 
+import datetime
 import os
 import threading
 import time
@@ -147,9 +148,16 @@ class MainThread(threading.Thread):
     ping_interval = protocol.PING_INTERVAL
     ack_seconds = protocol.CFG_ACK_SECONDS
     handshake_seconds = protocol.HANDSHAKE_SECONDS
+    time_interval = protocol.TIME_INTERVAL
 
     def __init__(
-        self, parent, pages, icons, opener=SerialLink.open, clock=time.monotonic
+        self,
+        parent,
+        pages,
+        icons,
+        opener=SerialLink.open,
+        clock=time.monotonic,
+        utcnow=lambda: datetime.datetime.now(datetime.timezone.utc),
     ):
         super().__init__(daemon=True)
         self.parent = parent
@@ -163,6 +171,7 @@ class MainThread(threading.Thread):
         self.current = 0
         self.opener = opener
         self.clock = clock
+        self.utcnow = utcnow
         cfg = parent.config
         self.port_path = cfg.get("port")
         self.min_refresh = float(cfg.get("min_refresh", 0.1))
@@ -189,6 +198,7 @@ class MainThread(threading.Thread):
                 "rails",
                 "rail_taps",
                 "pings",
+                "clock_sets",
                 "restarts",
             )
         )
@@ -256,6 +266,10 @@ class MainThread(threading.Thread):
                 link.send(protocol.PING)
                 self.counters["pings"] += 1
                 self.last_ping = now
+            if now >= self.time_due:
+                link.send(protocol.time_line(self.utcnow()))
+                self.counters["clock_sets"] += 1
+                self.time_due = now + self.time_interval
             if self.ack_due is not None and now >= self.ack_due:
                 if self.attempts >= 2:
                     raise LinkError("the panel did not answer the page twice")
@@ -306,6 +320,7 @@ class MainThread(threading.Thread):
         self.rejected = False
         self.last_push = float("-inf")
         self.last_ping = float("-inf")
+        self.time_due = float("-inf")  # the clock is set on connect
         self.identify_due = self.clock() + self.identify_interval
         self.identify_deadline = None
         self.identify_misses = 0
@@ -356,6 +371,10 @@ class MainThread(threading.Thread):
             if line == answer + " INVALID":
                 self.log.error("Tessera: the panel refused {}".format(answer))
                 return
+        if line == protocol.TIME + " INVALID":
+            # time_service.c refuses a year before 2024: the host clock is unset.
+            self._once("time", "Tessera: the panel refused the host's clock")
+            return
         message = protocol.parse_line(line)
         if not message:
             return
@@ -371,9 +390,11 @@ class MainThread(threading.Thread):
                 self._note_boot(message)
                 # The restarted panel shows the layout it saved, not ours:
                 # presses wait until it accepts the page again.  Its rail is
-                # its own default again too.
+                # its own default again too, and a power-on restart also
+                # clears its clock, so the time goes again.
                 self.acked = self.acked_page = None
                 self.send_rail(link)
+                self.time_due = float("-inf")
                 self.dirty.set()
 
     def cfg_answer(self, line):
