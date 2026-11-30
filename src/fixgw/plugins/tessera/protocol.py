@@ -15,7 +15,11 @@
 Source: github.com/catorendal-a11y/tessera-deck at 5ab2486e (firmware 0.9.0,
 protocol 4): docs/PROTOCOL.md, main/main.cpp, main/deck_model.c and the
 reference host's host/panel_serial.py.  Constants name the firmware symbol
-they mirror.
+they mirror.  The rail, view and context messages were read again at v1.2.12
+(f1697322), the firmware on TESS2's board 1: docs/PROTOCOL.md, main/main.cpp,
+main/deck_model.c deck_model_rail_from_json and main/ui/ui.cpp build_rail,
+rail_pressed and refresh_rail, all unchanged from 5ab2486e in what this
+plugin uses.
 """
 
 import json
@@ -35,6 +39,7 @@ BAUD = 115200
 HANDSHAKE_SECONDS = 2.5  # panel_serial.py HANDSHAKE_SECONDS
 PING_INTERVAL = 1.0  # PROTOCOL.md: AD_PING every second; NO PC after 3.5 s
 CFG_ACK_SECONDS = 4.0  # PROTOCOL.md Layout: resend once after 4 s
+TIME_INTERVAL = 600.0  # tesserad.py CLOCK_INTERVAL: AD_TIME every 10 minutes
 CFG_CHUNK = 380  # characters per AD_CFG_DATA line
 LAYOUT_MAX = 8192  # main.cpp LAYOUT_MAX: bytes of one layout
 LINE_MAX = 1099  # main.cpp line[1100]: a longer line is dropped unanswered
@@ -43,10 +48,42 @@ LABEL_MAX = 24  # deck_model.h DECK_BUTTON_LABEL_MAX
 GAUGE_TEXT_MAX = 7  # deck_model.h DECK_GAUGE_TEXT_MAX
 COLUMNS = 6  # ui.cpp build_keys: 6 x 3 tiles of 138 x 160 px
 
+RAIL_MAX = 7  # deck_model.h DECK_RAIL_MAX
+CONTEXT_TEXT_MAX = (
+    31  # deck_model.h DECK_CONTEXT_TEXT_MAX: bytes of a profile or page name
+)
+
 GET_INFO = '{"cmd":"get_info"}'
 PING = "AD_PING"
 CFG_BEGIN = "AD_CFG_BEGIN"
 CFG_END = "AD_CFG_END"
+RAIL = "AD_RAIL"
+VIEW = "AD_VIEW"
+CONTEXT = "AD_CONTEXT"
+TIME = "AD_TIME"
+# The keys screen: the only one of the panel's four screens this plugin uses.
+VIEW_KEYS = VIEW + " keys"
+# The profile every page shortcut names.  The panel shows it in the keys
+# screen's header and lights the rail button whose profile and page match
+# the header (ui.cpp refresh_rail).
+PROFILE = "FIXGW"
+
+# The Lucide glyphs the firmware carries (main/ui/icon_pack_map.h, Lucide
+# 1.59.0, the same file at 5ab2486e and v1.2.12): bit n of the mask is code
+# FIRST + n.
+# ui.cpp build_rail draws a rail icon outside the pack as the keys screen's
+# grid, so a page whose icon is not in it would look like the first page.
+LUCIDE_FIRST = 0xE038
+LUCIDE_LAST = 0xE7B1
+LUCIDE_MASK = bytes.fromhex(
+    "ffffffffffffffdfffffffcffffffff76ffffffffb3ffffffbdfffffffffffffbfffffff"
+    "fffdffffffff7f3ffffffff7ffffffffffffffffffffffffffffffffffffffffffffffff"
+    "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    "fffffffffffffffffffdffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    "ffffffffbfffffffffffffffffffffffffffffffffffff03"
+)
 
 # The panel's reset reasons that mean it crashed or lost power.
 CRASH_RESETS = {"panic", "int_wdt", "task_wdt", "wdt", "brownout"}
@@ -83,8 +120,67 @@ def layout_lines(payload):
     return lines
 
 
+def is_lucide(name):
+    """icon_pack.h deck_lucide_glyph: `lc:` and four lower-case hex digits
+    naming a glyph in the pack."""
+    if not isinstance(name, str) or len(name) != 7 or not name.startswith("lc:"):
+        return False
+    digits = name[3:]
+    if any(c not in "0123456789abcdef" for c in digits):
+        return False
+    code = int(digits, 16)
+    if not LUCIDE_FIRST <= code <= LUCIDE_LAST:
+        return False
+    offset = code - LUCIDE_FIRST
+    return bool(LUCIDE_MASK[offset // 8] >> (offset % 8) & 1)
+
+
+def rail_line(shortcuts):
+    """The AD_RAIL line for the keys button and one shortcut per further page.
+
+    `shortcuts` is (page name, icon) for every page after the first.  The
+    firmware always draws a keys button: with none in the list it inserts one
+    at index 0 (ui.cpp build_rail).  So the list names it first, rail index N
+    is page N, and the keys button is the first page.  With the keys screen
+    showing, a tap on it or a swipe right sends {"type":"rail","i":0}
+    (ui.cpp rail_pressed, swipe).
+    """
+    rail = [{"k": "keys"}]
+    for name, icon in shortcuts:
+        rail.append({"k": "page", "p": PROFILE, "g": name, "i": icon})
+    return (
+        RAIL
+        + " "
+        + json.dumps({"rail": rail}, ensure_ascii=True, separators=(",", ":"))
+    )
+
+
+def context_line(page_name):
+    """AD_CONTEXT: the header's profile and page, which light the page's
+    rail button."""
+    return (
+        CONTEXT
+        + " "
+        + json.dumps(
+            {"profile": PROFILE, "page": page_name, "canBack": False},
+            ensure_ascii=True,
+            separators=(",", ":"),
+        )
+    )
+
+
 def feedback(button_id, ok):
     return "AD_FEEDBACK {} {}".format("ok" if ok else "alert", button_id)
+
+
+def time_line(utc):
+    """Set the panel's clock to `utc`, shown as a 24-hour clock.
+
+    main.cpp parses "YYYY-MM-DDTHH:MM:SS" and the optional " 12h" or " 24h"
+    after it.  The panel keeps no zone (time_service.c runs in UTC0), so it
+    shows whatever time the host sends: here the host's UTC, with no "Z".
+    """
+    return "{} {:%Y-%m-%dT%H:%M:%S} 24h".format(TIME, utc)
 
 
 def parse_line(line):

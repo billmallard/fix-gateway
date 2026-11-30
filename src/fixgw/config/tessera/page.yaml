@@ -14,7 +14,12 @@
 #   {set: KEY, value: V}   one write of V.
 # A key with `icon` shows that symbol instead of a value (doc/plugins/tessera.md).
 # A key with no `press` answers a touch with a red flash and writes nothing.
+#
+# This is the first page: the rail's keys button (the grid at its top) opens
+# it, as does a swipe right.  `focus` is pulsed as the rail opens the page:
+# TSBTN136 is pyEfis's baro-focus button, so the knob then turns the baro.
 name: SPIKE
+focus: TSBTN136
 keys:
   # A press gives pyEfis's knob to the baro setting (baro-focus).
   - {id: 1, label: BARO, show: BARO, format: "{:.2f}", press: {pulse: TSBTN136}}
