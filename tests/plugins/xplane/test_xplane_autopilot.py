@@ -17,6 +17,7 @@ import pytest
 import yaml
 
 import fixgw.plugin as plugin_base
+from fixgw import autopilot as contract
 from fixgw import autopilot_names
 from fixgw.plugins.xplane import MainThread
 from fixgw.plugins.xplane import autopilot as ap
@@ -420,7 +421,7 @@ def test_unsupported_request_is_refused_on_apmsg(sim):
 def test_message_clears_after_its_hold(sim):
     sim.request("ROLL")
     sim.step()
-    sim.step(dt=ap.MSG_HOLD_S - 0.2)
+    sim.step(dt=contract.MSG_HOLD_S - 0.2)
     assert sim.read("APMSG") == "Unknown request ROLL"
     sim.step(dt=0.3)
     assert sim.read("APMSG") == ""
@@ -496,7 +497,7 @@ def test_keys_go_old_within_their_tol_when_the_sim_stops(sim):
     """Real time: the database ages keys on the wall clock."""
     sim.step()
     t0 = time.time()
-    keys = ap.STATE_KEYS
+    keys = ap.Autopilot.PROVIDES
     assert not any(sim.db.read(k)[2] for k in keys)
     while time.time() - t0 < 2.3:
         sim.clock.t += 0.1

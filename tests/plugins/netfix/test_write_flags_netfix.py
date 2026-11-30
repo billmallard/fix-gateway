@@ -14,6 +14,7 @@ notch wrote the second notch's value again. This drives the real netfix server
 socket, the real database and the real alerter, in the pyAvTools wire format.
 """
 
+import os
 import socket
 import time
 
@@ -24,7 +25,8 @@ import fixgw.plugins.netfix
 from fixgw import cfg
 from fixgw import database as fixdatabase
 
-PORT = 34933
+# CIFAST: base port + 100 per pytest-xdist worker, so parallel workers never share one.
+PORT = 34933 + 100 * int(os.environ.get("PYTEST_XDIST_WORKER", "gw0")[2:])
 
 NETFIX_CONFIG = f"""
 type: server
