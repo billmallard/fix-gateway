@@ -2046,6 +2046,9 @@ FPLNAME: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightpla
 FPLPHASE: {units: '', writers: [flightplan]}
 FPLREMDIS: {units: nM, writers: [flightplan]}
 FPLREMETE: {units: s, writers: [flightplan]}
+FPLRTE: {units: '', writers: [fpl_exchange]}
+FPLRTEDONE: {units: '', pyefis: [pyefis/flightplan]}
+FPLRTESEQ: {units: '', writers: [fpl_exchange]}
 FPLS100ENT: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan]}
 FPLS100EXT: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan]}
 FPLS100FIRST: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan]}
