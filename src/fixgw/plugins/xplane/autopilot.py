@@ -44,6 +44,7 @@ import queue
 import struct
 import time
 
+from fixgw.autopilot import Adapter
 from fixgw.autopilot_names import REQUESTS
 
 # First RREF request index for the adapter's datarefs. The plugin's own
@@ -179,23 +180,14 @@ TYPE_CAPS = {
     9: ("AP", "FD", "HDG", "NAV", "APR", "IAS", "VS", "ALT", "DISC"),  # FCS-65
 }
 
-# The keys this adapter writes. All must be in the database, or it stays off.
-STATE_KEYS = ("APENG", "FDENG", "YDENG", "APLAT", "APLATARM", "APVERT",
-              "APVERTARM", "APALTCAP", "APALTREF", "FDPITCH", "FDROLL",
-              "APCAPS",
-              "APMSG", "APDISC")
-READ_KEYS = ("APCMD", "APCMDSEQ")
-
 FRESH_S = 1.0       # every dataref heard within this, or nothing is published
 REFRESH_S = 0.5     # an unchanged key is rewritten this often (tol is 1-2 s)
-MSG_HOLD_S = 10.0   # how long a message stays on APMSG
 TARGET_SETTLE_S = 2.0   # a dial that has not followed a pilot target by now
                         # has refused it: the sim's value wins
 TARGET_DELAY_S = 0.5    # a target written right after a mode press waits this
                         # long, so the mode's own sync does not overwrite it
 UNANSWERED_S = 10.0     # datarefs still silent this long after the first
                         # reply are logged once by name
-MSG_MAX = 64
 
 
 def cmnd_packet(command):
@@ -294,12 +286,15 @@ def capabilities(raw):
     return [r for r in REQUESTS if r in caps]
 
 
-class Autopilot:
-    """X-Plane as the source of the autopilot keys.
+class Autopilot(Adapter):
+    """X-Plane as the source of the autopilot keys: every state key.
 
     ``parent`` is the plugin (db_read / db_write / db_callback_add / log),
     ``send(packet)`` puts one UDP packet on the wire to X-Plane, and
     ``clock`` is a monotonic clock in seconds, replaceable for tests."""
+
+    NAME = "xplane"
+    NEEDS = TARGET_KEYS
 
     def __init__(self, parent, send, config=None, clock=time.monotonic):
         config = config or {}
@@ -316,19 +311,15 @@ class Autopilot:
         self.last_written = {}      # key -> (value, clock time)
         self.prev_apeng = None
         self.disc_latched = False
-        self.msg, self.msg_until = "", 0.0
-        self.requests = queue.Queue()
         self.deferred = []          # (due, dref, value)
         self.targets = {key: {"fix": None, "pending": None, "pilot": False}
                         for key in TARGET_KEYS}
         self.walk = None            # the heading bug's walk, while one runs
         self.raw_log = None
         self.raw_logged = {}
-        self.enabled = self._keys_present()
+        self._open()
         if not self.enabled:
             return
-        self.seq = self._read("APCMDSEQ")
-        parent.db_callback_add("APCMDSEQ", self._on_seq)
         path = config.get("raw_log")
         if path:
             self.raw_log = open(path, "a", encoding="utf-8")
@@ -336,24 +327,9 @@ class Autopilot:
     # ------------------------------------------------------------------
     # Setup and database helpers
     # ------------------------------------------------------------------
-    def _keys_present(self):
-        missing = []
-        for key in STATE_KEYS + READ_KEYS + TARGET_KEYS:
-            try:
-                self.parent.db_get_item(key)
-            except KeyError:
-                missing.append(key)
-        if missing:
-            self.log.error(
-                "xplane: autopilot adapter off: the database has no %s "
-                "(add database/autopilot.yaml); %s are not kept in step with "
-                "the sim either", ", ".join(missing), ", ".join(TARGET_KEYS))
-            return False
-        return True
-
-    def _read(self, key):
-        v = self.parent.db_read(key)
-        return v[0] if isinstance(v, tuple) else v
+    def _off_note(self):
+        return "; {} are not kept in step with the sim either".format(
+            ", ".join(TARGET_KEYS))
 
     def _write(self, key, value, now):
         last = self.last_written.get(key)
@@ -361,10 +337,6 @@ class Autopilot:
             return
         self.parent.db_write(key, value)
         self.last_written[key] = (value, now)
-
-    def _say(self, text, now):
-        self.msg, self.msg_until = text[:MSG_MAX], now + MSG_HOLD_S
-        self.log.info("xplane: autopilot: %s", text)
 
     # ------------------------------------------------------------------
     # X-Plane -> FIX
@@ -541,14 +513,6 @@ class Autopilot:
     # ------------------------------------------------------------------
     # FIX -> X-Plane: requests
     # ------------------------------------------------------------------
-    def _on_seq(self, key, value, udata):
-        """APCMDSEQ callback, on the writer's thread: queue the request."""
-        seq = value[0] if isinstance(value, tuple) else value
-        if seq == self.seq:
-            return
-        self.seq = seq
-        self.requests.put(str(self._read("APCMD")).strip().upper())
-
     def poll(self):
         """Run from the plugin loop: requests, deferred writes, targets."""
         if not self.enabled:
@@ -645,11 +609,7 @@ class Autopilot:
         return [(i, dref) for i, (_n, dref) in self.refs.items()]
 
     def close(self):
-        if self.enabled:
-            try:
-                self.parent.db_callback_del("APCMDSEQ", self._on_seq)
-            except Exception:
-                pass
+        super().close()
         if self.raw_log is not None:
             self.raw_log.close()
             self.raw_log = None

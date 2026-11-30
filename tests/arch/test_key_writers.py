@@ -501,8 +501,73 @@ def test_a_key_not_on_the_settings_list_cannot_be_marked_a_setting():
 def test_a_listed_setting_must_be_marked_and_kind_has_one_value():
     assert ckw.check_settings({"BARO": {"units": "inHg", "writers": ["canfix"]}}) == [
         "BARO: a pilot setting (roadmap 9.1); mark it `kind: setting` in writers.yaml"]
-    assert ckw.check_settings(baro(kind="command", echo=None)) == [
-        "BARO: writers.yaml `kind` is 'command'; the only kind is `setting`"]
+    assert ckw.check_settings(baro(kind="value", echo=None)) == [
+        "BARO: writers.yaml `kind` is 'value'; a kind is one of setting, command"]
+
+
+# Roadmap 9.1(c): a command channel is arbitrated by `seq` rather than held to
+# one writer (AER-7036).  Elon granted the panel and the Tessera head on APCMD
+# and APCMDSEQ (AER-7033); FPLCMD's grant is the panel.
+def apcmd(**cols):
+    e = {"units": "", "kind": "command", "writers": ["tessera"],
+         "pyefis": ["pyefis/instruments/autopilot"]}
+    e.update(cols)
+    return {"APCMD": e}
+
+
+def test_a_command_channel_may_have_the_writers_granted_to_it():
+    # Before the class, the second head failed the baseline and `kind:
+    # command` was refused.
+    reg = apcmd()
+    assert ckw.check_settings(reg) == []
+    assert ckw.check_baseline(reg, {}) == []
+    assert ckw.build_baseline(reg) == {}
+    # Unmarked, the key is counted as any other, and the failure says how to mark it.
+    reg = apcmd(kind=None)
+    del reg["APCMD"]["kind"]
+    assert ckw.check_baseline(reg, {}) == [
+        "APCMD: 2 live writers (pyefis, tessera), and it is not on the baseline; it is a "
+        "command channel (roadmap 9.1(c)); mark it `kind: command` in writers.yaml.  "
+        "COMMAND_KEYS grants it only pyefis, tessera, and another writer needs its own ruling"]
+
+
+def test_a_command_channel_writer_it_does_not_grant_fails():
+    # 9.1's FPLCMD block: a third writer needs its own ruling.
+    reg = {"FPLCMD": {"units": "", "kind": "command", "writers": ["aaa"],
+                      "pyefis": ["pyefis/flightplan", "pyefis/instruments/hsi"]}}
+    assert ckw.check_settings(reg) == [
+        "FPLCMD: aaa writes a command channel that grants only pyefis; a new writer needs "
+        "its own ruling (roadmap 9.1(c)), then a change to COMMAND_KEYS in "
+        "tools/check_key_writers.py"]
+    assert ckw.check_baseline(reg, {})[0].startswith(
+        "FPLCMD: 2 live writers (aaa, pyefis), and it is not on the baseline")
+    # More panel modules are still the panel, one writer.
+    reg["FPLCMD"]["writers"] = []
+    assert ckw.check_settings(reg) == [] and ckw.check_baseline(reg, {}) == []
+
+
+def test_a_key_off_the_command_list_cannot_be_marked_a_command():
+    reg = {"VS": {"units": "ft", "kind": "command", "writers": ["aaa", "bbb"]}}
+    assert ckw.check_settings(reg) == [
+        "VS: writers.yaml marks it `kind: command`, and roadmap 9.1(c) grants only APCMD, "
+        "APCMDSEQ, FPLCMD as command channels.  Adding one is a ruling, then a change to "
+        "COMMAND_KEYS in tools/check_key_writers.py"]
+    assert ckw.check_baseline(reg, {})[0].startswith("VS: 2 live writers (aaa, bbb)")
+    # Nor is a setting a command channel.
+    assert ckw.check_settings(baro(kind="command", echo=None))[0].startswith(
+        "BARO: writers.yaml marks it `kind: command`")
+
+
+def test_a_granted_command_channel_must_come_off_the_baseline():
+    assert ckw.check_baseline(apcmd(), {"APCMD": ["pyefis", "tessera"]}) == [
+        "APCMD: a command channel whose writers are all granted (roadmap 9.1(c)), and "
+        "still on the baseline; remove it from tests/arch/key_writers_baseline.yaml"]
+
+
+def test_the_shipped_command_channels_are_marked_and_granted():
+    reg = ckw.load_yaml(ckw.ROOT, "src/fixgw/database/writers.yaml")
+    assert reg["FPLCMD"].get("kind") == "command"
+    assert ckw.granted_command("FPLCMD", reg["FPLCMD"])
 
 
 def test_an_echo_cell_outside_its_vocabulary_fails():
