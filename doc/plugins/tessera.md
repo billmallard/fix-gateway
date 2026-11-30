@@ -218,13 +218,17 @@ knob: ENC3        # the Knobster's inner knob
 | 9 NEXT | `WPNEXT`, the waypoint after TO. | Nothing. |
 | 10 DIS NM, 11 ETE | `WPDIS` and `WPETE` (`M:SS`, or `H:MM` from an hour). | Nothing. |
 | 12 | The last command: `WAIT`, `DONE`, `REFUSED` with the engine's `FPLMSG` underneath, `NO ACK`, `NOT SENT` with the reason, or `ACT?`. | Nothing. |
-| 13 DIRECT | `DIRECT TO <highlighted ident>` | `DTO <slot>` |
-| 14 ACT | `ACTIVATE LEG <ident>` | `ACT <slot>`; see below for a far leg. |
-| 15 APR | `ACTIVATE APPROACH`, grey with no approach in the plan | `DTO <first slot of the first approach segment>` |
+| 13 DIRECT | `TO <highlighted ident>` | `DTO <slot>` |
+| 14 ACT | `LEG <highlighted ident>` | `ACT <slot>`; see below for a far leg. |
+| 15 APR | `APPROACH`, grey with no approach in the plan | `DTO <first slot of the first approach segment>` |
 | 16 | `SUSPEND`, `RESUME`, `FLY THE MISSED` (suspended at the MAP, `FPLSUSPMAP`) or `EXIT HOLD` (in an `HM` hold), as the pyEfis FPL page names it | `SUSP` or `RESUME` |
-| 17 HOLD | The hold the engine offers (`FPLHOLDSLOT`), its fix and its entry (`FPLHOLDENT`); grey with none, or while it is the active leg | `ACT <hold slot>` |
+| 17 HOLD | The hold the engine offers (`FPLHOLDSLOT`): its fix, and its entry (`FPLHOLDENT`) underneath; grey with none, or while it is the active leg | `ACT <hold slot>` |
 | 18 MENU | The gear | Pulses `SYSMENU`, as on every page. |
 
+- **Labels are short.** The tile shows about 13 characters of a label and cuts
+  the rest with an ellipsis (the firmware's renderer, below), so a refusal
+  reason under the status key can be cut short; the whole `FPLMSG` is on the
+  pyEfis FPL page.
 - **A command shows done only on `FPLCMDACK`.** The press writes
   `FPLCMD = "<seq> VERB [arg]"` and the panel's feedback waits for the ack of
   that seq: green on `+seq`, red on `-seq`, with `FPLMSG` as the reason. The
@@ -247,6 +251,12 @@ knob: ENC3        # the Knobster's inner knob
 - **The highlight** follows the TO waypoint until the knob moves it, and again
   after an accepted command or a new route. It stops at either end of the plan.
   Knob steps while another page shows move nothing.
+The page with sample values, as the firmware's own renderer draws it
+(`images/tessera/README.md` has the commands): ALPHA is the TO waypoint, the
+knob has moved the highlight to CHARL, and the last command was accepted:
+
+![The flight plan page](images/tessera/fpl_page.png)
+
 - **The knob is shared with pyEfis.** The Knobster writes `ENC3`, and pyEfis
   turns whatever value it was editing for 10 s after the last turn. The page's
   `focus`, `TSBTN140`, is pyEfis's release-focus button: opening the page lets

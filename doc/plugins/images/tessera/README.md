@@ -108,3 +108,24 @@ python3 -c "
 from PIL import Image
 for n in ('rail_spike','rail_map'): Image.open('out/%s.ppm'%n).save(n+'.png')"
 ```
+
+## The flight plan page (TESS7, AER-7035)
+
+`fpl_page.png` and `fpl_refused.png` are the flight plan page in two sample
+states, with the three-page rail: the TO waypoint is ALPHA (magenta), the knob
+has moved the highlight to CHARL (cyan), and the last command was accepted
+(`DONE`), then refused by the engine (`REFUSED`, `NO POSITION`). Drawn by the
+same renderer with `render_rail.patch`, built as above from 5ab2486e.
+`fpl_layouts.py` writes the layouts from the real page code, with the sample
+values in the file.
+
+```sh
+# After steps 1 to 5 and the rail patch above, from a fix-gateway checkout:
+PYTHONPATH=src python3 doc/plugins/images/tessera/fpl_layouts.py $D
+
+printf 'rail\t%s/rail_fpl.json\nscreen\t%s/out/fpl_page.ppm\t%s/fpl_page.json\tFIXGW\tFPL\t0\nscreen\t%s/out/fpl_refused.ppm\t%s/fpl_refused.json\tFIXGW\tFPL\t0\n' $D $D $D $D $D > $D/out/fpl.txt
+$D/build/render_screens $D/out/fpl.txt
+python3 -c "
+from PIL import Image
+for n in ('fpl_page','fpl_refused'): Image.open('$D/out/%s.ppm'%n).save(n+'.png')"
+```

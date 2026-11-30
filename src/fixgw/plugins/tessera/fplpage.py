@@ -361,14 +361,12 @@ class FplPage:
         ]
         slot_ok = loaded and self.highlight is not None
         ident = _str(read, _slot(self.highlight, "ID")) if slot_ok else ""
-        tiles.append(
-            _tile(DIRECT_ID, _label("DIRECT TO", ident), "DIRECT", _on(slot_ok))
-        )
-        tiles.append(
-            _tile(ACT_ID, _label("ACTIVATE LEG", ident), "ACT", _on(slot_ok))
-        )
+        # The tile shows about 13 characters of its label (the firmware
+        # cuts the rest with an ellipsis), so a command's label is short.
+        tiles.append(_tile(DIRECT_ID, _label("TO", ident), "DIRECT", _on(slot_ok)))
+        tiles.append(_tile(ACT_ID, _label("LEG", ident), "ACT", _on(slot_ok)))
         apr = self.approach_slot(read) if loaded else None
-        tiles.append(_tile(APR_ID, "ACTIVATE APPROACH", "APR", _on(apr)))
+        tiles.append(_tile(APR_ID, "APPROACH", "APR", _on(apr)))
         _verb, text, label = self._suspend(read, act, state)
         tiles.append(_tile(SUSP_ID, label, text, VALUE_COLOR))
         hold = _int(read, "FPLHOLDSLOT") if loaded else 0
@@ -377,7 +375,7 @@ class FplPage:
         tiles.append(
             _tile(
                 HOLD_ID,
-                _label("HOLD", _str(read, "FPLHOLDENT")),
+                _str(read, "FPLHOLDENT") or "HOLD",
                 hold_text,
                 _on(hold_on),
             )

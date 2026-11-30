@@ -165,7 +165,8 @@ def test_the_knob_moves_the_highlight_and_the_window(rig, engine_on, database):
     assert wait_for(lambda: tile(panel, 4)["label"] == "> 4 IAF")
     assert tile(panel, 4)["color"] == fplpage.HIGHLIGHT_COLOR
     assert tile(panel, 2)["color"] == fplpage.ACTIVE_COLOR
-    assert tile(panel, fplpage.DIRECT_ID)["label"] == "DIRECT TO CHARL"
+    assert tile(panel, fplpage.DIRECT_ID)["label"] == "TO CHARL"
+    assert tile(panel, fplpage.ACT_ID)["label"] == "LEG CHARL"
     # It stops at the end of the plan rather than wrapping.
     database.write(KNOB, 10)
     assert wait_for(lambda: tile(panel, 6)["label"] == "> 6 MAP")
@@ -299,7 +300,7 @@ def test_hold_activates_the_hold_the_engine_offers(rig, engine_on, database):
     assert accepted(p, panel)
     assert wait_for(lambda: tile(panel, fplpage.HOLD_ID)["gauge"]["t"] == "BRAVO")
     entry = database.read("FPLHOLDENT")[0]
-    assert tile(panel, fplpage.HOLD_ID)["label"] == ("HOLD " + entry).strip()
+    assert tile(panel, fplpage.HOLD_ID)["label"] == (entry or "HOLD")
     assert press_and_answer(panel, fplpage.HOLD_ID) == ("ok", fplpage.HOLD_ID)
     assert database.read("FPLCMD")[0].split()[1:] == ["ACT", "3"]
     assert database.read("FPLACTLEG")[0] == 3
