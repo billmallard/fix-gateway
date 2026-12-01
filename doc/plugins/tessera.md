@@ -6,7 +6,8 @@ names. The rail down the panel's left edge holds one button per page, and
 opening a page can give pyEfis's knob to what the page shows. This is the TESS1
 spike (AER-5754). It ships off by default. TESS2 (AER-6622) ran it on a real
 panel on the Beelink bench; the results are under "On a real panel" below.
-TESS3 (AER-6960) added the pages and the rail.
+TESS3 (AER-6960) added the pages and the rail, and TESS5 (AER-7033) the
+autopilot page.
 
 Tessera is open "Stream Deck" firmware (MIT) for the GUITION JC1060P470C, an
 ESP32-P4 board with a 7 in, 1024x600 capacitive touch screen. The plugin was
@@ -29,7 +30,7 @@ Then set the port in `connections/tessera.yaml`:
 | Option | Default | Meaning |
 |---|---|---|
 | `port` | `/dev/ttyACM0` | The panel's USB serial port. A udev symlink is steadier. |
-| `pages` | (shipped: `page.yaml`, then `map.yaml`) | The pages in rail order, each `{file: PATH, icon: lc:XXXX}`, relative to the config directory. See "Pages and the rail". |
+| `pages` | (shipped: `page.yaml`, `map.yaml`, then `autopilot.yaml`) | The pages in rail order, each `{file: PATH, icon: lc:XXXX}`, relative to the config directory. See "Pages and the rail". |
 | `page` | `tessera/page.yaml` | One page file instead of `pages`. Give one or the other. |
 | `min_refresh` | `0.1` | Minimum seconds between page pushes. |
 | `identify_interval` | `10.0` | Seconds between the `get_info` asks that catch a restart or a hang. |
@@ -48,6 +49,8 @@ pages:
   - file: tessera/page.yaml
   - file: tessera/map.yaml
     icon: "lc:e110"  # map
+  - file: tessera/autopilot.yaml
+    icon: "lc:e1de"  # plane
 ```
 
 - **The first page is the keys button**, the grid at the top of the rail. The
@@ -140,6 +143,7 @@ keys:
 | `press` | `{pulse: KEY}` writes True then False to a bool key. `{set: KEY, value: V}` writes V once. |
 | `color` | The centre text colour as `#RRGGBB`. The panel decides whether a colour is valid. |
 | `confirm` | `true`: the press is sent only after a 600 ms hold (the panel's `cf`). |
+| `mode` | An autopilot mode key: `AP`, `FD`, `YD`, `LVL`, `HDG`, `TRK`, `NAV`, `APR`, `IAS`, `VNAV`, `VS` or `ALT`. It takes no other field but `id`. See "The autopilot page". |
 
 The plugin refuses to start if a page names a key the database lacks, or
 pulses a key (with `press` or `focus`) that is not a bool.
@@ -183,6 +187,68 @@ The shipped page with sample values, as the panel firmware's own renderer
 draws it (`images/tessera/README.md` has the commands):
 
 ![The spike page on the panel](images/tessera/spike_page.png)
+
+## The autopilot page
+
+`config/tessera/autopilot.yaml` (TESS5, AER-7033) is the mode controller of
+pyEfis's `autopilot_panel` (AFC3) on the hand-held head. Its keys are fixed by
+us, and the configurator does not edit them (TESS8). The four target values
+sit on the top row, each above its mode key, then AP and FD. The second row
+holds HDG, ALT, VS, IAS, YD and LVL, and the third NAV, APR and the menu gear.
+
+![The autopilot page in four states](images/tessera/ap_states.png)
+
+Left to right, top to bottom: HDG flying with NAV armed and VS climbing with
+ALT armed; both captured; a source that cannot fly IAS, YD or APR; and the
+source gone quiet. Drawn by the firmware's own renderer
+(`images/tessera/README.md` has the commands).
+
+Every rule of the AFC umbrella holds (`doc/autopilot_keys.md`; the brief's
+sections 3, 5.4 and 5.7):
+
+- **The head asks, the autopilot decides.** A press on a mode key writes
+  `APCMD`, then bumps `APCMDSEQ`, the same request `autopilot_panel` sends. It
+  lights nothing. A key lights only from the state the source reports, by
+  the same table as `autopilot_panel`: AP, FD and YD from `APENG`, `FDENG`
+  and `YDENG`; HDG from `APLAT`/`APLATARM`; NAV for GPS, VOR, LOC or BC
+  there; APR for GS or GP in `APVERT`/`APVERTARM`; ALT, VS and IAS from
+  `APVERT`/`APVERTARM`, and ALT also as armed while `APALTCAP` is set; LVL
+  when either axis reports LVL. ROL and PIT light no key.
+- **The look says the state in words as well as colour.** The centre shows
+  the mode, the label underneath the state. Active is a full green ring,
+  armed a full white ring, off an empty ring. LVL is blue while off, so a
+  pilot finds it without reading. The firmware changes the label, colour and
+  ring in place, so a lamp never rebuilds the grid or drops a press.
+- **`APCAPS` greys** a key whose request the source does not list (label
+  UNAVAILABLE). A press on it still writes the request: the source refuses
+  what it cannot fly and says why in `APMSG`. A lit key stays lit whatever
+  `APCAPS` says.
+- **Stale is removed, not frozen.** When any of the state and health keys
+  `autopilot_panel` reads is old, bad or failed, every mode key reads NO
+  DATA, in grey, with an empty ring.
+- **LVL is one press.** No hold, no confirmation, no focus, with or without
+  data.
+- **No key sends `DISC`.** The direct disconnect is not a panel key
+  (brief 5.7), and the plugin refuses `mode: DISC`.
+
+A tap on a target value gives pyEfis's knob to it, as a touch on its box
+would: HDG SEL pulses `TSBTN132` (`heading-bug-focus`), ALT SEL `TSBTN141`
+(`altsel-focus`), VS SEL `TSBTN142` (`vs-target-focus`) and IAS SEL
+`TSBTN143` (`ias-target-focus`). pyEfis gives the knob only to a value on the
+showing screen: the HSI or the autopilot panel takes the heading bug, the
+altimeter tape or the autopilot panel ALT SEL, and only the autopilot panel
+takes VS and IAS. TSBTN141 to 143 came with this page: the database's
+touchscreen buttons per node (`s` in `database/variables.yaml`) rose from 40
+to 43 (TSBTN140 is pyEfis's `release-focus`, TESS7). A rail tap onto the page gives the knob to the heading bug.
+
+The Tessera plugin is a second writer of `APCMD` and `APCMDSEQ`, beside
+pyEfis: a command channel, which roadmap 9.1's writers-by-class (c) allows
+several writers. `APCMD` and its counter are two keys, so presses on two
+heads within one write's latency can make the source act on one request
+twice and drop the other. Most requests press a toggle in X-Plane, so the
+repeat can switch the mode back off. The lamps still show what the source
+did, so the pilot sees it and presses again (Elon's ruling on AER-7033;
+AER-7036 records the gap).
 
 ## The link
 

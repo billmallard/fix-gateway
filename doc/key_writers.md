@@ -60,7 +60,8 @@ the key as a literal, a module constant or one of the tables above, so the
 record can name it. Unseen today, among others: `rais` (keys from the RAIS server's own
 configuration), the config-named keys of `rpi_bmp085`, `rpi_button`,
 `rpi_mcp3008` and `rpi_rotary_encoder`, and `knobster`, `megasquirt`, `mgl`,
-`rtl_433` and `tessera`.
+`rtl_433` and the keys a `tessera` page file pulses or sets (its autopilot
+requests, `APCMD` and `APCMDSEQ`, are declared at the write).
 
 Files under `tools/`, `examples/` and the tests are not writers: they write to a
 bench, not to an aircraft.
@@ -203,7 +204,7 @@ GPS_ACCURACY_VERTICAL: {..., readers: {gdl90_out: 'requires: the geo altitude''s
 
 The readers declared so far are gdl90_out, fpl_exchange, flightplan, compute (a
 function's `inputs`), xplane (`send:`, `dataref_writes:` and its autopilot
-adapter), canfix (`outputs`), tessera (`show:`) and mavlink. pyEfis is not
+adapter), canfix (`outputs`), tessera (`show:`, and the state keys its autopilot mode keys light from) and mavlink. pyEfis is not
 declared here: ARCHG2 checks pyEfis from its side.
 
 ### The read scan

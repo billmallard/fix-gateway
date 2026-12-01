@@ -9,9 +9,10 @@ Two sources write these keys. The X-Plane adapter (AFC2, "The X-Plane
 source (AFC2)" below) is the bench source. The MAVLink plugin writes them for
 an ArduPlane flight controller (AFC7, "The MAVLink (ArduPlane) source" at the
 end of this file). The `autopilot_panel` instrument (AFC3) is the first
-request writer, and the PFD annunciation and flight director bars (AFC4, AFC5)
-the first readers. Turn on one autopilot source at a time: the state keys
-have one writer.
+request writer, and the Tessera panel's autopilot page (TESS5,
+`doc/plugins/tessera.md`) the second. The PFD annunciation and flight
+director bars (AFC4, AFC5) are the first readers. Turn on one autopilot
+source at a time: the state keys have one writer.
 
 ## The rule: the head asks, the autopilot decides
 
