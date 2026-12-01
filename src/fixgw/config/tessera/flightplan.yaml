@@ -1,0 +1,19 @@
+# The flight plan page of a Tessera touch panel (TESS7, doc/plugins/tessera.md).
+#
+# Launcher keys only (Bill's ruling on AER-7051, 2026-12-01): the head reaches
+# the flight plan work and pyEfis's flight plan page does it.  Each key pulses
+# a pyEfis touchscreen button, TSBTN144 to 149, whose stock binding shows the
+# FLIGHTPLAN screen and opens that page of the flight plan instrument, which
+# then has the knob.  The head writes no FPLCMD and edits nothing itself.
+#
+# No `focus`: opening this page on the rail leaves pyEfis's screen alone, so
+# looking at the keys never takes the pilot off the PFD.
+name: FPL
+keys:
+  - {id: 1, label: FLIGHT PLAN, text: FPL, press: {pulse: TSBTN144}}      # fpl-launch-fpl
+  - {id: 2, label: DIRECT TO, text: "D->", press: {pulse: TSBTN145}}      # fpl-launch-dto
+  - {id: 3, label: PROCEDURES, text: PROC, press: {pulse: TSBTN146}}      # fpl-launch-proc
+  - {id: 4, label: CATALOG, text: CATALOG, press: {pulse: TSBTN147}}      # fpl-launch-catalog
+  - {id: 5, label: ADD WAYPOINT, text: ADD WPT, press: {pulse: TSBTN148}} # fpl-launch-entry
+  - {id: 6, label: FPL MENU, text: MENU, press: {pulse: TSBTN149}}        # fpl-launch-menu
+  - {id: 18, label: MENU, icon: settings, press: {pulse: SYSMENU}}

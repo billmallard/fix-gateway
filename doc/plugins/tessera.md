@@ -6,8 +6,8 @@ names. The rail down the panel's left edge holds one button per page, and
 opening a page can give pyEfis's knob to what the page shows. This is the TESS1
 spike (AER-5754). It ships off by default. TESS2 (AER-6622) ran it on a real
 panel on the Beelink bench; the results are under "On a real panel" below.
-TESS3 (AER-6960) added the pages and the rail, and TESS5 (AER-7033) the
-autopilot page.
+TESS3 (AER-6960) added the pages and the rail, TESS5 (AER-7033) the
+autopilot page, and TESS7 (AER-7035) the flight plan page.
 
 Tessera is open "Stream Deck" firmware (MIT) for the GUITION JC1060P470C, an
 ESP32-P4 board with a 7 in, 1024x600 capacitive touch screen. The plugin was
@@ -30,7 +30,7 @@ Then set the port in `connections/tessera.yaml`:
 | Option | Default | Meaning |
 |---|---|---|
 | `port` | `/dev/ttyACM0` | The panel's USB serial port. A udev symlink is steadier. |
-| `pages` | (shipped: `page.yaml`, `map.yaml`, then `autopilot.yaml`) | The pages in rail order, each `{file: PATH, icon: lc:XXXX}`, relative to the config directory. See "Pages and the rail". |
+| `pages` | (shipped: `page.yaml`, `map.yaml`, `autopilot.yaml`, then `flightplan.yaml`) | The pages in rail order, each `{file: PATH, icon: lc:XXXX}`, relative to the config directory. See "Pages and the rail". |
 | `page` | `tessera/page.yaml` | One page file instead of `pages`. Give one or the other. |
 | `min_refresh` | `0.1` | Minimum seconds between page pushes. |
 | `identify_interval` | `10.0` | Seconds between the `get_info` asks that catch a restart or a hang. |
@@ -51,6 +51,8 @@ pages:
     icon: "lc:e110"  # map
   - file: tessera/autopilot.yaml
     icon: "lc:e1de"  # plane
+  - file: tessera/flightplan.yaml
+    icon: "lc:e53e"  # route
 ```
 
 - **The first page is the keys button**, the grid at the top of the rail. The
@@ -249,6 +251,35 @@ twice and drop the other. Most requests press a toggle in X-Plane, so the
 repeat can switch the mode back off. The lamps still show what the source
 did, so the pilot sees it and presses again (Elon's ruling on AER-7033;
 AER-7036 records the gap).
+
+## The flight plan page
+
+`config/tessera/flightplan.yaml` (TESS7, AER-7035) reaches the flight plan
+work; pyEfis's flight plan page does it (Bill's ruling on AER-7051,
+2026-12-01). A list of waypoints does not fit a fixed grid of round keys, and
+route entry and editing stay on the glass, the surface built for them.
+
+| Key | Pulses | pyEfis opens |
+|---|---|---|
+| FPL (FLIGHT PLAN) | `TSBTN144` | the FPL page, every menu closed |
+| D-> (DIRECT TO) | `TSBTN145` | the Direct To page |
+| PROC (PROCEDURES) | `TSBTN146` | the PROC page |
+| CATALOG | `TSBTN147` | the flight plan catalog |
+| ADD WPT (ADD WAYPOINT) | `TSBTN148` | the Entry page, appending a waypoint |
+| MENU (FPL MENU) | `TSBTN149` | the FPL page's menu |
+
+Each `TSBTN` key is a pyEfis button (`buttons/fpl-launch-*.yaml`, pyEfis
+#692) whose stock binding runs `show screen: FLIGHTPLAN` and then
+`flightplan page <fpl|dto|proc|catalog|entry|menu>`. The flight plan
+instrument then takes the screen's knob, so the next turn works the page it
+opened. Key 18 is the system menu, as on every page.
+
+The head writes no `FPLCMD` and no other flight plan key, and shows no plan
+value. The page has no `focus`: opening it on the rail leaves pyEfis's
+screen alone, so looking at the keys never takes the pilot off the PFD.
+TSBTN144 to 149 came with this page: the touchscreen buttons per node (`s`)
+rose from 43 to 49. A pyEfis without #692 has no binding on these keys, and a
+press there does nothing on the glass.
 
 ## The link
 
