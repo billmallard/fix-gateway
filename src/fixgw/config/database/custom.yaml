@@ -37,6 +37,21 @@ items:
   initial: 10.0          # the map's default range
   tol: 0
 
+# MAPDCLTR is the map's declutter level (DCLTR2, CAP-217): 0 shows all, and
+# each step to 3 hides one more layer.  One level shared by the glass, a
+# Tessera head and any other head.  Writers: pyEfis's binding, and
+# state_persist's restore at start (the NAVSRC pair).  max stays 3: pyEfis's
+# binding wraps with an explicit span of 4 (hmi/functions.py), since the
+# default span, max minus min, would never reach level 3.
+- key: MAPDCLTR
+  description: "Moving map declutter level (0=all, 3=most decluttered)"
+  type: int
+  min: 0
+  max: 3
+  units: index
+  initial: 0
+  tol: 0
+
 - key: MAPORIENT
   description: "Moving map orientation (0=track up, 1=north up)"
   type: int

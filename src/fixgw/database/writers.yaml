@@ -2718,6 +2718,7 @@ MAGW: {units: warninglevel, writers: [rpi_bno055]}
 MAP1: {units: inHg, writers: [canfix], sim: [demo, fgfs]}
 MAPAIRPORTS: {units: '', pyefis: [pyefis/instruments/map]}
 MAPAIRWAYS: {units: '', pyefis: [pyefis/instruments/map]}
+MAPDCLTR: {units: index, readers: {tessera: 'optional: a key''s `show` on the page'}}
 MAPFIXES: {units: '', pyefis: [pyefis/instruments/map]}
 MAPNAVAIDS: {units: '', pyefis: [pyefis/instruments/map]}
 MAPRANGE: {units: NM, readers: {tessera: 'optional: a key''s `show` on the page'}}

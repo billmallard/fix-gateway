@@ -93,6 +93,20 @@ The map page, with the rail, as the firmware's own renderer draws it
 
 ![The map page and the rail](images/tessera/rail_map.png)
 
+The map page's DECLUTTER key, top row beside RANGE + (DCLTR2, CAP-217),
+shows `MAPDCLTR`, the map's declutter level, through `enum`: `ALL` at 0, then
+`-1`, `-2` and `-3` as each level hides more layers. A press pulses
+`TSBTN144`, the slot of pyEfis's glass `DCLTR` button (`map-declutter`), which
+steps the level 0, 1, 2, 3 and back to 0. So the head and the glass step one
+shared level the same way, and each shows what the other set. A map follows
+`MAPDCLTR` only if its `declutter_key` names it. `state_persist` saves the
+level, so it survives a restart. TSBTN144 came with this key: the database's
+touchscreen buttons per node (`s` in `database/variables.yaml`) rose from 43
+to 44. The four levels as the firmware draws them
+(`images/tessera/README.md` has the commands):
+
+![DECLUTTER at ALL, -1, -2 and -3](images/tessera/map_declutter.png)
+
 ## The page file
 
 The panel has 18 keys, 6 across and 3 down. Id 1 is top left, and id 7 starts

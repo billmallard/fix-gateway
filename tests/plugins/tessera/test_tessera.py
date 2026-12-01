@@ -551,6 +551,25 @@ def test_the_range_keys_pulse_pyefis_map_range_buttons(rig, database, key_id, pu
     assert rec.calls == [(pulsed, True), (pulsed, False)]
 
 
+def test_the_declutter_key_names_each_level_and_pulses_the_glass_slot(rig, database):
+    """DCLTR2 (CAP-217): the map page's key 4 shows MAPDCLTR as ALL, -1, -2
+    and -3, and a press pulses TSBTN144, the glass DCLTR button's slot, so
+    the head steps the level as the glass does."""
+    rec = Recorder()
+    database.callback_add("test", "TSBTN144", rec, None)
+    p, panel = rig(page=SHIPPED_MAP)
+    assert accepted(p, panel)
+    assert tile(panel, 4)["label"] == "DECLUTTER"
+    assert tile(panel, 4)["gauge"]["t"] == "ALL"     # the shipped initial 0
+    for level, text in ((1, "-1"), (2, "-2"), (3, "-3"), (0, "ALL")):
+        database.write("MAPDCLTR", level)
+        assert wait_for(lambda: tile(panel, 4)["gauge"]["t"] == text)
+    assert panel.rebuilds == 1
+    panel.press(4)
+    assert wait_for(lambda: ("ok", 4) in panel.feedback)
+    assert rec.calls == [("TSBTN144", True), ("TSBTN144", False)]
+
+
 def test_the_baro_key_pulses_pyefis_baro_focus_button(rig, database):
     """TESS2 (AER-6622): key 1 shows BARO and a press pulses TSBTN136,
     pyEfis's baro-focus button. On the bench it had no press and flashed
@@ -759,7 +778,7 @@ def test_a_rail_tap_shows_that_page(rig):
     assert accepted(p, panel) and railed(p, panel)
     assert ids(panel) == list(range(1, 13)) + [18]
     assert panel.tap_rail(1)
-    assert wait_for(lambda: ids(panel) == [1, 2, 3, 18])
+    assert wait_for(lambda: ids(panel) == [1, 2, 3, 4, 18])
     assert accepted(p, panel, 2)
     assert panel.context["page"] == "MAP" and panel.lit_rail() == 1
     assert p.get_status()["Page"] == "MAP"
@@ -774,7 +793,7 @@ def test_a_swipe_right_goes_back_to_the_first_page(rig):
     p, panel = rig(pages=TWO_PAGES)
     assert accepted(p, panel) and railed(p, panel)
     panel.tap_rail(1)
-    assert wait_for(lambda: ids(panel) == [1, 2, 3, 18])
+    assert wait_for(lambda: ids(panel) == [1, 2, 3, 4, 18])
     assert panel.swipe_right()
     assert wait_for(lambda: ids(panel) == list(range(1, 13)) + [18])
 
@@ -869,7 +888,7 @@ def test_rail_is_sent_again_after_a_restart_and_the_page_kept(rig):
     assert wait_for(lambda: p.thread.counters["rails"] == 2)
     assert p.thread.counters["connects"] == 1
     assert accepted(p, panel, 3)
-    assert ids(panel) == [1, 2, 3, 18] and panel.context["page"] == "MAP"
+    assert ids(panel) == [1, 2, 3, 4, 18] and panel.context["page"] == "MAP"
     assert panel.lit_rail() == 1
 
 
@@ -883,7 +902,7 @@ def test_rail_is_sent_again_after_a_reconnect_and_the_page_kept(rig):
     assert wait_for(lambda: len(panel.lines("AD_RAIL ")) == 2 and panel.rail)
     assert panel.drawn_rail()[1]["g"] == "MAP"
     assert accepted(p, panel, 3)
-    assert ids(panel) == [1, 2, 3, 18] and panel.context["page"] == "MAP"
+    assert ids(panel) == [1, 2, 3, 4, 18] and panel.context["page"] == "MAP"
 
 
 def test_a_rail_tap_before_the_panel_accepted_the_rail_is_ignored(rig, database):
@@ -954,8 +973,9 @@ def test_shipped_connection_lists_three_pages_that_load(database):
     assert [page.name for page in p.pages] == ["SPIKE", "MAP", "AUTOPILOT"]
     assert p.icons == [None, MAP_ICON, "lc:e1de"]
     assert [page.focus for page in p.pages] == ["TSBTN136", "TSBTN139", "TSBTN132"]
-    # The map page writes nothing the first page does not already write.
-    assert set(p.pages[1].written_keys()) <= set(p.pages[0].written_keys())
+    # The map page writes nothing the first page does not already write,
+    # bar its DECLUTTER key's pulse (DCLTR2).
+    assert set(p.pages[1].written_keys()) - set(p.pages[0].written_keys()) == {"TSBTN144"}
 
 
 def plugin_with(tmp_path, **cfg):
