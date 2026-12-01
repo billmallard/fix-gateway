@@ -27,7 +27,31 @@ about 1,000 ft per inHg, as the aircraft's altimeter does.
 
 ## Result
 
-Pending: session `a43593d1376d`, queued 2026-11-30 for the 23:00-06:00 Central window.
+Session `a43593d1376d`, flown 2026-12-01 05:21-05:38 UTC on the SR22, fix-gateway `91aae56`
+(this branch's change, before the merge of `dev`). Data in `run-a43593d1376d/`: `capture.csv`
+(5 Hz), `capture.log`, the follower's log, and the eight frames the strip is cut from.
+
+![The tape at each baro step](tape_strip.png)
+
+Top row: this branch's `ALT` on a private pyEfis. Bottom row: the bench kiosk, whose own
+gateway maps `ALT` from elevation. Each frame is 3 s after the step, except the first.
+
+| Step | `ALT` before | Peak within 3 s | Change | ft per inHg |
+|---|---|---|---|---|
+| 29.93 to 30.18 | 7,462 | 7,687 | +225 | 900 |
+| 30.18 to 29.68 | 7,453 | 7,005 | -448 | 896 |
+| 29.68 to 29.93 | 7,458 | 7,691 | +233 | 932 |
+
+- `ALT` equals X-Plane's own `altitude_ft_pilot` on all 640 rows, to within 0.4 ft.
+- The sim's baro dial followed the bus `BARO` within one 0.2 s row of each step.
+- For comparison, the standard-atmosphere altimeter equation gives about 870 ft per inHg at
+  7,450 ft and about 920 at sea level. The 1,000 ft per inHg figure is a rule of thumb.
+- After each jump, X-Plane's coupled autopilot flew back to the indicated altitude it was
+  holding: the aircraft moved about 230 ft per 0.25 inHg, and the tape returned to 7,450.
+  The bench row shows the old mapping: its tape followed the aircraft's true height through
+  the step and disagreed with the sim's altimeter by up to about 230 ft.
+- Not shown: the step was written on the bus, not turned on the pyEfis knob. The knob writes
+  the same key. The private panel lacks some keys, so its VSI and airspeed are flagged.
 
 ## Regenerate
 
@@ -40,6 +64,8 @@ systemd-run --user --unit=aer7017-follow -p RuntimeMaxSec=86400 \
     --working-directory=$PWD /usr/bin/python3 $PWD/sim_follow.py --sid <id> --dir $PWD \
     --on-start 'sh session.sh start' --on-end 'sh session.sh stop'
 ```
+
+The strip: `python3 make_strip.py run-a43593d1376d/frames tape_strip.png`.
 
 Dry run with no sim: `fake_xplane.py` answers RREF and takes DREF on 127.0.0.1:49077, with
 an altimeter that reads elevation + (baro - 29.92) x 1000 ft:
