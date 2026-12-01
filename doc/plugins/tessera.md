@@ -95,6 +95,21 @@ The map page, with the rail, as the firmware's own renderer draws it
 
 ![The map page and the rail](images/tessera/rail_map.png)
 
+The map page's DECLUTTER key, top row beside RANGE + (DCLTR2, CAP-217),
+shows `MAPDCLTR`, the map's declutter level, through `enum`: `ALL` at 0, then
+`-1`, `-2` and `-3` as each level hides more layers. A press pulses
+`TSBTN150`, the slot of pyEfis's glass `DCLTR` button (`map-declutter`), which
+steps the level 0, 1, 2, 3 and back to 0. So the head and the glass step one
+shared level the same way, and each shows what the other set. A map follows
+`MAPDCLTR` only if its `declutter_key` names it. `state_persist` saves the
+level, so it survives a restart. TSBTN150 came with this key: the database's
+touchscreen buttons per node (`s` in `database/variables.yaml`) rose to 50.
+It was slot 44 when it merged (#366), and moved to 50 because TESS7's flight
+plan launchers had taken 44 to 49 on pyEfis (#692). The four levels as the firmware draws them
+(`images/tessera/README.md` has the commands):
+
+![DECLUTTER at ALL, -1, -2 and -3](images/tessera/map_declutter.png)
+
 ## The page file
 
 The panel has 18 keys, 6 across and 3 down. Id 1 is top left, and id 7 starts
@@ -279,8 +294,8 @@ opened. Key 18 is the system menu, as on every page.
 The head writes no `FPLCMD` and no other flight plan key, and shows no plan
 value. The page has no `focus`: opening it on the rail leaves pyEfis's
 screen alone, so looking at the keys never takes the pilot off the PFD.
-TSBTN144 to 149 came with this page: the touchscreen buttons per node (`s`)
-rose from 43 to 49. A pyEfis without #692 has no binding on these keys, and a
+TSBTN144 to 149 came with this page, which with DCLTR2's slot 50 makes 50
+touchscreen buttons per node (`s`). A pyEfis without #692 has no binding on these keys, and a
 press there does nothing on the glass.
 
 ## The link
