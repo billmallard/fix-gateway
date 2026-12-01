@@ -32,7 +32,8 @@ Config schema (``connections/xplane.yaml``):
         udp_in:  49001           # local UDP port we receive on
         udp_out: 49000           # X-Plane's "port we receive on" (commands)
         send_interval: 0.1       # seconds between FIX -> X-Plane bursts
-        rref_resubscribe: 5.0    # seconds between RREF subscription re-sends
+        rref_resubscribe: 5.0    # seconds between RREF subscription and
+                                 # dataref_writes re-sends
 
         # X-Plane -> FIX. Eight slots per index. ``_`` / ``x`` / blank skip.
         recv:
@@ -113,6 +114,11 @@ TALT_DATAREF = ("sim/flightmodel/position/elevation", 3.28084)
 # X-Plane's HSI source so the native autopilot follows). Same UDP socket / dest
 # as RREF, so it needs no extra reachability beyond the proven read path.
 DREF_HEADER = b"DREF"
+
+# A gap this long in the sim's stream means it went away and came back (a
+# flight reload, a restart, a pause); the writes go out again at once rather
+# than waiting for the next re-assert.
+RECONNECT_SILENCE = 1.0
 
 # X-Plane's "no value" sentinel float (negative NaN-ish). Lifted from
 # the original plugin so existing X-Plane UI / aircraft code that
@@ -233,10 +239,15 @@ class MainThread(threading.Thread):
         self._ensure_talt()
         self.dataref_hz = int(cfg.get("dataref_hz", 10))
         # FIX -> X-Plane named-dataref writes: {fix_key: dataref}. Sent (DREF)
-        # only when the FIX value changes, so a slow setpoint like the HSI
-        # source isn't blasted at the loop rate.
+        # when the FIX value changes, so a slow setpoint like the HSI source
+        # isn't blasted at the loop rate, and re-asserted with the RREF
+        # re-subscribe and on reconnect: anything that moves the sim's copy
+        # afterwards (a flight reload, a cockpit click, a lost packet) would
+        # otherwise leave the sim and the bus disagreeing until the next
+        # change on the bus (XPW1).
         self.dref_writes = dict(cfg.get("dataref_writes", {}))
         self._dref_last = {}
+        self._last_rx = None
         # Re-send subscriptions every rref_resubscribe seconds so they survive
         # an X-Plane (re)start or a lost subscribe packet. X-Plane treats a
         # repeat subscription to the same index as a no-op. Kept unconditional
@@ -446,6 +457,10 @@ class MainThread(threading.Thread):
             except OSError as e:
                 self.log.warning("xplane: sendto failed (%s)", e)
 
+    def reassert_drefs(self):
+        """Send every dataref_writes value again on the next senddref()."""
+        self._dref_last.clear()
+
     def senddref(self):
         for key, dref in self.dref_writes.items():
             try:
@@ -475,6 +490,7 @@ class MainThread(threading.Thread):
                        or self.adf is not None)
         if subscribing:
             self.subscribe_datarefs(self.dataref_hz)
+        resending = subscribing or bool(self.dref_writes)
         # Wall clock, not loop passes: every received packet is a pass, so a
         # pass count shrinks the interval as the link gets busier.
         next_resub = time.monotonic() + self.rref_resubscribe
@@ -487,6 +503,11 @@ class MainThread(threading.Thread):
                 except OSError as e:
                     self.log.warning("xplane: recv error (%s)", e)
                     continue
+                now = time.monotonic()
+                if (self._last_rx is None
+                        or now - self._last_rx > RECONNECT_SILENCE):
+                    self.reassert_drefs()       # the sim is (back) up
+                self._last_rx = now
                 if data[:4] == HEADER:          # "DATA" — indexed rows
                     self._ingest_packet(data)
                 elif data[:4] == RREF_HEADER:   # "RREF" — subscribed datarefs
@@ -499,8 +520,10 @@ class MainThread(threading.Thread):
                 self.autopilot.poll()
             if self.adf is not None:
                 self.adf.poll()
-            if subscribing and time.monotonic() >= next_resub:
-                self.subscribe_datarefs(self.dataref_hz)   # survive X-Plane restart
+            if resending and time.monotonic() >= next_resub:
+                if subscribing:
+                    self.subscribe_datarefs(self.dataref_hz)   # survive X-Plane restart
+                self.reassert_drefs()     # sent on the next pass
                 next_resub = time.monotonic() + self.rref_resubscribe
 
     def stop(self):
