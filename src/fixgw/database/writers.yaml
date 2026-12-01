@@ -2716,6 +2716,7 @@ LONG: {units: deg, datum: {demo: 'wgs84: the recorded route', fgfs: 'wgs84: /pos
 MAGVAR: {units: deg, sim: [demo, fgfs, xplane], readers: {compute: 'requires: wrap360 GPSBRG', flightplan: 'optional: magnetic courses'}, on_invalid: {compute: 'flags_output: GPSBRG carries the input''s old, bad and fail flags'}}
 MAGW: {units: warninglevel, writers: [rpi_bno055]}
 MAP1: {units: inHg, writers: [canfix], sim: [demo, fgfs]}
+MAPDCLTR: {units: index, readers: {tessera: 'optional: a key''s `show` on the page'}}
 MAPRANGE: {units: NM, readers: {tessera: 'optional: a key''s `show` on the page'}}
 MAVADJ: {units: '', writers: [mavlink]}
 MAVMODE: {units: '', writers: [mavlink]}
