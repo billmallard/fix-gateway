@@ -1190,6 +1190,7 @@ def test_missing_aux_value_operations_log_and_raise():
 
 
 def test_value_tuple_with_secfail_and_invalid_value_logging():
+    database.log = MagicMock()
     item = database.db_item("TEST", "float")
     item.description = "Test Item"
     item.value = (2.5, True, False, True, True)
