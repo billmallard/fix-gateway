@@ -66,3 +66,36 @@ def test_a_saved_declutter_level_is_restored_at_start(database, tmp_path):
         assert json.loads(state_file.read_text())["MAPDCLTR"] == 3
     finally:
         pl.stop()
+
+
+MAP_LAYER_KEYS = ["MAPAIRPORTS", "MAPFIXES", "MAPNAVAIDS", "MAPAIRWAYS", "MAPROADS", "MAPRIVERS"]
+
+
+def test_shipped_config_restores_the_map_layer_keys_at_start(database, tmp_path):
+    # DCLTR8 (fix-gateway#362): each map layer's toggle is a shared bool key,
+    # and a layer the pilot turned off stays off after a restart.  Start from
+    # the shipped connections/state_persist.yaml, save every layer flipped from
+    # its catalog initial, and check the restore lands each saved value.
+    import fixgw.database as fixdatabase
+
+    with open("src/fixgw/config/connections/state_persist.yaml") as f:
+        shipped = yaml.safe_load(f)["state_persist"]
+    assert set(MAP_LAYER_KEYS) <= set(shipped["keys"])
+
+    initial = {k: fixdatabase.read(k)[0] for k in MAP_LAYER_KEYS}
+    assert initial == {"MAPAIRPORTS": True, "MAPFIXES": False, "MAPNAVAIDS": True,
+                       "MAPAIRWAYS": False, "MAPROADS": True, "MAPRIVERS": True}
+    saved = {k: not v for k, v in initial.items()}
+    state_file = tmp_path / "persist_state.json"
+    state_file.write_text(json.dumps(saved))
+
+    config = dict(shipped, CONFIGPATH=str(tmp_path), restore_delay=0.0)
+    pl = state_persist.Plugin("state_persist", config, {})
+    pl.thread._restore()
+
+    assert {k: fixdatabase.read(k)[0] for k in MAP_LAYER_KEYS} == saved
+
+    # A toggle after the restore is saved back for the next start.
+    fixdatabase.write("MAPFIXES", False)
+    pl.thread._flush()
+    assert json.loads(state_file.read_text())["MAPFIXES"] is False
