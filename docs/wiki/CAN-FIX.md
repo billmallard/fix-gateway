@@ -47,6 +47,11 @@ instance 1. The shipped maps carry each cylinder this way, so they follow `c`:
 
 A frame at an index past the count is ignored, as any unmapped index is.
 
+A value read from the bus is counted as written by the node that sent it, so
+two nodes sending one parameter are two writers of its key, and the gateway
+logs its second-writer warning naming both:
+`FIX key PITCH has a second writer: canfix:0x82 now writes it, canfix:0x81 already did`.
+
 **`outputs`** — database to bus. `owner: True` sends a normal parameter update,
 by default only when the value or flags change (`on_change: False` sends every
 write). Without it, the plugin sends a node-specific parameter set. A value just

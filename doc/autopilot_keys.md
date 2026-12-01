@@ -9,9 +9,10 @@ Two sources write these keys. The X-Plane adapter (AFC2, "The X-Plane
 source (AFC2)" below) is the bench source. The MAVLink plugin writes them for
 an ArduPlane flight controller (AFC7, "The MAVLink (ArduPlane) source" at the
 end of this file). The `autopilot_panel` instrument (AFC3) is the first
-request writer, and the PFD annunciation and flight director bars (AFC4, AFC5)
-the first readers. Turn on one autopilot source at a time: the state keys
-have one writer.
+request writer, and the Tessera panel's autopilot page (TESS5,
+`doc/plugins/tessera.md`) the second. The PFD annunciation and flight
+director bars (AFC4, AFC5) are the first readers. Turn on one autopilot
+source at a time: the state keys have one writer.
 
 ## The rule: the head asks, the autopilot decides
 
@@ -113,6 +114,11 @@ command is in place when the counter lands.
   is a request, and the state it produces is `GPS`, `VOR` or `LOC`, depending
   on the navigation source. `APR` typically produces `LOC` or `GPS` lateral
   with `GS` or `GP` armed vertical.
+- The mode names, and the `APCMD` requests, are declared once in
+  `src/fixgw/autopilot_names.py`. Every source writes from there, and CI
+  checks that pyEfis's control head lights a key for each name, or declares
+  that none lights (ENUM1, AER-6953). A new name goes there first, and
+  lands once the head has a place for it.
 - Armed lists are comma-separated with no spaces, for example `GS,ALT`, the
   idiom `FPLfALT` already uses for its constraints. A display shows them in
   the order given. "" means nothing is armed.

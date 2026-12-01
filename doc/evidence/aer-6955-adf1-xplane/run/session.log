@@ -1,0 +1,5 @@
+2026-11-30T07:32:15Z start: capture.py pid 2422192, fix-gateway 64cf9559ef4158de14e5931aaab97482d5f1b5aa
+2026-11-30T07:49:05Z stop: capture.py stopped by itself
+2026-11-30T07:49:05Z capture: 2026-11-30T07:49:04Z DREF sim/cockpit2/radios/actuators/adf1_power 2.0
+2026-11-30T07:49:05Z capture: 2026-11-30T07:49:05Z restored: xp freq None xp power None
+2026-11-30T07:49:05Z capture: 2026-11-30T07:49:05Z done

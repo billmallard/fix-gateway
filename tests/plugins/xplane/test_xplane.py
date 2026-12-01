@@ -450,4 +450,6 @@ def test_plugin_starts_beside_unrelated_plugins(mock_parent, fake_server):
     with patch.object(p.thread, "start") as mock_start:
         p.start()
         mock_start.assert_called_once()
-    assert p.is_running()
+    # start() went through; the worker never runs here, so is_running(),
+    # which is the worker's liveness (BUS1, AER-6931), is False.
+    assert p.running

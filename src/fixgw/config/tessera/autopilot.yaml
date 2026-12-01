@@ -1,0 +1,34 @@
+# The autopilot page of a Tessera touch panel (TESS5, doc/plugins/tessera.md):
+# the mode controller of pyEfis's autopilot_panel (AFC3) on the hand-held head.
+# The buttons are fixed by us; the configurator does not edit them (TESS8).
+#
+# Top row: the four targets, each above its mode key, then AP and FD.  A tap
+# on a target gives pyEfis's knob to it, as a touch on its box would; the
+# value on the panel is the bus's, whoever set it.  TSBTN132 is pyEfis's
+# heading-bug-focus button; TSBTN141 to 143 are its altsel-, vs- and
+# ias-focus buttons.  pyEfis gives the knob only to a value on the showing
+# screen, so VS and IAS need the autopilot_panel on it.
+#
+# A `mode` key is a request: a press writes APCMD, then bumps APCMDSEQ, and
+# the autopilot source decides.  It lights only from the state the source
+# reports, greys what APCAPS does not list, and shows NO DATA when the state
+# goes stale.  No key sends DISC: the direct disconnect is not a panel key
+# (brief section 5.7).
+name: AUTOPILOT
+focus: TSBTN132
+keys:
+  - {id: 1, label: HDG SEL, show: HEADBUG, format: "{:03.0f}", press: {pulse: TSBTN132}}
+  - {id: 2, label: ALT SEL, show: ALTSEL, format: "{:.0f}", press: {pulse: TSBTN141}}
+  - {id: 3, label: VS SEL, show: VSSEL, format: "{:+d}", press: {pulse: TSBTN142}}
+  - {id: 4, label: IAS SEL, show: IASSEL, format: "{:.0f}", press: {pulse: TSBTN143}}
+  - {id: 5, mode: AP}
+  - {id: 6, mode: FD}
+  - {id: 7, mode: HDG}
+  - {id: 8, mode: ALT}
+  - {id: 9, mode: VS}
+  - {id: 10, mode: IAS}
+  - {id: 11, mode: YD}
+  - {id: 12, mode: LVL}
+  - {id: 13, mode: NAV}
+  - {id: 14, mode: APR}
+  - {id: 18, label: MENU, icon: settings, press: {pulse: SYSMENU}}

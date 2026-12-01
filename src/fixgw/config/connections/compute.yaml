@@ -67,20 +67,30 @@ compute:
       inputs: ["GPSBRGT", "MAGVAR"]
       output: GPSBRG
       require_leader: false
+    # ADF1 bearing to the station (ADF1, roadmap 9.1): the receiver measures a
+    # relative bearing, so magnetic = HEAD + ADF1RB, wrapped [0,360). wrap360
+    # carries old/bad/fail from both inputs: a failed HEAD or an ADF in ANT
+    # or OFF (ADF1RB fail) fails the pointer, no station heard makes it bad.
+    - function: wrap360
+      inputs: ["HEAD", "ADF1RB"]
+      output: ADF1BRG
+      require_leader: false
     # Per-pointer bearing-source selectors, mirroring the NAVSRC/COURSE select.
-    # BRG#SRC (0=VOR1, 1=VOR2, 2=GPS) routes one of the three bearing sources
+    # BRG#SRC (0=VOR1, 1=VOR2, 2=GPS, 4=ADF1) routes one of the bearing sources
     # into the canonical BRG# the HSI needle reads, so one-key-one-writer holds
     # (each BRG# has exactly one writer, this select). VOR1BRG/VOR2BRG are fed by
     # the active bench source (X-Plane nav#_bearing_deg_mag, see xplane.yaml);
     # the on-aircraft CAN-FiX path (VOR radial 1228/1232 = bearing FROM, so
     # radial + 180 via a wrap360 with a 180 constant) is the follow-on and, being
     # a separate deployment, is the single writer there instead of X-Plane.
+    # Slot 3 is GPS2, reserved: no second GPS bearing exists, and it reads
+    # GPSBRG, as the select's clamp gave it before slot 4 was added.
     - function: select
-      inputs: ["BRG1SRC", "VOR1BRG", "VOR2BRG", "GPSBRG"]
+      inputs: ["BRG1SRC", "VOR1BRG", "VOR2BRG", "GPSBRG", "GPSBRG", "ADF1BRG"]
       output: BRG1
       require_leader: false
     - function: select
-      inputs: ["BRG2SRC", "VOR1BRG", "VOR2BRG", "GPSBRG"]
+      inputs: ["BRG2SRC", "VOR1BRG", "VOR2BRG", "GPSBRG", "GPSBRG", "ADF1BRG"]
       output: BRG2
       require_leader: false
     # Magnetic ground track = true ground track (TRACK) + magnetic variation

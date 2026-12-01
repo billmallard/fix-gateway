@@ -23,15 +23,18 @@ items:
 # Phase 1). The auto-generated UI-key namespace is Phase 3; these are the manual
 # stand-ins for testing. A control writes the key; the map derives the setting.
 #
-# IMPORTANT: an index_ladder key's max = the LADDER STEP COUNT (not count-1), so
-# "change value wrap" (span = max - min) reaches every index and rolls over.
+# MAPRANGE is the range in NM (MAPNM1), not a rung of a map's ladder, so it
+# means the same on every screen.  A map whose range_key names it publishes
+# its range there, a free value after a knob or pinch zoom included, and
+# lands a write from elsewhere on its nearest rung.  pyEfis's RANGE - and +
+# step the showing map's own ladder (its `step value` action).
 - key: MAPRANGE
-  description: "Moving map range (ladder index)"
-  type: int
-  min: 0
-  max: 7                 # steps in the default ladder 2,5,10,20,40,80,160
-  units: index
-  initial: 2             # index of 10 NM = the map's default range
+  description: "Moving map range"
+  type: float
+  min: 0.0
+  max: 5000.0
+  units: NM
+  initial: 10.0          # the map's default range
   tol: 0
 
 - key: MAPORIENT

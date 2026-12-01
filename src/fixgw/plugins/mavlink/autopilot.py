@@ -50,6 +50,9 @@ import time
 
 from pymavlink import mavutil
 
+from fixgw.autopilot import STATE_KEYS, Adapter
+from fixgw.autopilot_names import REQUESTS
+
 # ArduPlane custom modes (mavutil.mode_mapping_apm).
 MANUAL = 0
 CRUISE = 7
@@ -70,21 +73,16 @@ GA_MODES = {
 # The modes in which ArduPlane is not flying the airplane.
 NOT_ENGAGED = (MANUAL, INITIALISING)
 
-REQUESTS = ("AP", "FD", "YD", "LVL", "HDG", "TRK", "NAV", "APR", "IAS",
-            "VNAV", "VS", "ALT", "DISC")
 CAPS = ("AP", "NAV", "DISC")
 
 # The MAVREQ* key, and Mav's own mode name, for each mode a request can set.
 MODE_NAMES = {MANUAL: "TRIM", CRUISE: "CRUISE", GUIDED: "GUIDED"}
 
-STATE_KEYS = ("APENG", "FDENG", "YDENG", "APLAT", "APLATARM", "APVERT",
-              "APVERTARM", "APALTCAP", "APCAPS", "APMSG", "APDISC")
-READ_KEYS = ("APCMD", "APCMDSEQ")
+# ArduPlane reports no altitude it holds and has no flight director.
+NOT_PROVIDED = ("APALTREF", "FDPITCH", "FDROLL")
 
 HOLD_S = 1.5        # ArduPlane heartbeats at 1 Hz: one may be missed
 REFRESH_S = 0.5     # an unchanged key is rewritten this often (tol is 2 s)
-MSG_HOLD_S = 10.0   # how long a request's message stays on APMSG
-MSG_MAX = 64
 
 
 def mode_name(custom_mode):
@@ -103,13 +101,16 @@ def state(custom_mode):
     return True, lat, vert
 
 
-class Autopilot:
+class Autopilot(Adapter):
     """ArduPlane, through the MAVLink plugin, as the autopilot source.
 
     ``parent`` is the plugin (db_read / db_write / db_get_item /
     db_callback_add / log). ``clock`` is a monotonic clock in seconds,
     replaceable for tests. One instance lives for the plugin's lifetime, so
     a reconnect keeps the request baseline and the disconnect latch."""
+
+    NAME = "mavlink"
+    PROVIDES = tuple(k for k in STATE_KEYS if k not in NOT_PROVIDED)
 
     def __init__(self, parent, clock=time.monotonic):
         self.parent = parent
@@ -120,35 +121,7 @@ class Autopilot:
         self.last_write = None
         self.prev_engaged = None
         self.disc_latched = False
-        self.msg, self.msg_until = "", 0.0
-        self.requests = queue.Queue()
-        self.enabled = self._keys_present()
-        if not self.enabled:
-            return
-        self.seq = self._read("APCMDSEQ")
-        parent.db_callback_add("APCMDSEQ", self._on_seq)
-
-    def _keys_present(self):
-        missing = []
-        for key in STATE_KEYS + READ_KEYS:
-            try:
-                self.parent.db_get_item(key)
-            except KeyError:
-                missing.append(key)
-        if missing:
-            self.log.error(
-                "mavlink: autopilot adapter off: the database has no %s "
-                "(add database/autopilot.yaml)", ", ".join(missing))
-            return False
-        return True
-
-    def _read(self, key):
-        v = self.parent.db_read(key)
-        return v[0] if isinstance(v, tuple) else v
-
-    def _say(self, text, now):
-        self.msg, self.msg_until = text[:MSG_MAX], now + MSG_HOLD_S
-        self.log.info("mavlink: autopilot: %s", text)
+        self._open()
 
     def fresh(self, now):
         return self.heard is not None and now - self.heard <= HOLD_S
@@ -214,14 +187,6 @@ class Autopilot:
     # ------------------------------------------------------------------
     # FIX -> ArduPlane: requests
     # ------------------------------------------------------------------
-    def _on_seq(self, key, value, udata):
-        """APCMDSEQ callback, on the writer's thread: queue the request."""
-        seq = value[0] if isinstance(value, tuple) else value
-        if seq == self.seq:
-            return
-        self.seq = seq
-        self.requests.put(str(self._read("APCMD")).strip().upper())
-
     def pending(self):
         return self.enabled and not self.requests.empty()
 
@@ -307,10 +272,3 @@ class Autopilot:
                 self.parent.db_write("MAVREQ" + other, False)
         self.parent.db_write("MAVREQ" + name, True)
         self.log.info("mavlink: autopilot: %s requests %s", request, name)
-
-    def close(self):
-        if self.enabled:
-            try:
-                self.parent.db_callback_del("APCMDSEQ", self._on_seq)
-            except Exception:
-                pass

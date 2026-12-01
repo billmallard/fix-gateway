@@ -1615,10 +1615,47 @@ def _plugin(module):
         "def write_aux(item, v):\n"
         "    item.set_aux_value('Min', v)\n"
         "def annunciate(item):\n"
-        "    item.annunciate = True\n",
+        "    item.annunciate = True\n"
+        "def write_as(item, v, sender):\n"
+        "    with database.writing_as(sender):\n"
+        "        item.value = v\n",
         g,
     )
+    g["database"] = database
     return g
+
+
+def test_a_sender_is_its_own_writer_and_the_warning_names_both(database):
+    item = database.get_raw_item("PITCH")
+    canfix = _plugin("canfix")
+    with patch.object(database, "log") as log:
+        canfix["write_as"](item, 1.0, "0x81")
+        canfix["write_as"](item, 2.0, "0x81")
+        log.warning.assert_not_called()
+        canfix["write_as"](item, 3.0, "0x82")
+    log.warning.assert_called_once()
+    msg = log.warning.call_args.args[0]
+    assert "canfix:0x82" in msg and "canfix:0x81" in msg
+    assert item.writers == ["canfix:0x81", "canfix:0x82"]
+
+
+def test_a_sender_ends_with_its_block(database):
+    a, b = database.get_raw_item("PITCH"), database.get_raw_item("ROLL")
+    canfix = _plugin("canfix")
+    canfix["write_as"](a, 1.0, "0x81")
+    canfix["write"](b, 1.0)
+    assert a.writers == ["canfix:0x81"]
+    assert b.writers == ["canfix"]
+
+
+def test_compute_inside_a_senders_callback_is_still_compute(database):
+    inp, out = database.get_raw_item("PITCH"), database.get_raw_item("ROLL")
+    compute = {"__name__": "fixgw.plugins.compute", "out": out}
+    exec("def cb(key, value, udata):\n    out.value = value[0]\n", compute)
+    inp.callbacks.append(("compute", compute["cb"], None))
+    _plugin("canfix")["write_as"](inp, 3.0, "0x81")
+    assert inp.writers == ["canfix:0x81"]
+    assert out.writers == ["compute"]
 
 
 def test_second_plugin_writing_a_key_warns_once_naming_both(database):

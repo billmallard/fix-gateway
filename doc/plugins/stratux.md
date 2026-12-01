@@ -269,8 +269,9 @@ Refused, and counted in `NEXRAD refused`: blocks above 60N, whose bin layout
 the two open decoders disagree on and no capture here covers (no radar is
 drawn north of 60N, rather than radar in the wrong place), southern-hemisphere
 blocks, the reserved scale, and malformed blocks. The plugin status shows
-`NEXRAD blocks`, the count per product. Nothing reads the mosaic yet: the map
-layer comes with the display brief.
+`NEXRAD blocks`, the count per product. A client reads the mosaic with the
+netfix box request `@xnexrad` (`doc/plugins/netfix.rst`, *FIS-B NEXRAD box
+request*).
 
 A full CONUS mosaic on the Pi 5, the worst case (every CONUS and every
 regional position from 20N to 55N and 130W to 60W, 48,090 blocks), holds

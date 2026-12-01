@@ -1,0 +1,14 @@
+# The map page of a Tessera touch panel (TESS3, doc/plugins/tessera.md).
+#
+# The rail's map button opens it, and pulses `focus` as it does: TSBTN139 is
+# pyEfis's map-range-focus button, so the knob then turns the map range (the
+# inner knob zooms smoothly, the outer ring steps the ladder, a push snaps).
+# MAPRANGE is the map's range in NM (MAPNM1), and a map follows it only if
+# its range_key names it.  RANGE - and + step the showing map's ladder.
+name: MAP
+focus: TSBTN139
+keys:
+  - {id: 1, label: MAP RANGE, show: MAPRANGE, format: "{:.0f} NM", press: {pulse: TSBTN139}}  # map-range-focus
+  - {id: 2, label: RANGE, text: "-", press: {pulse: TSBTN137}}          # map-range-down
+  - {id: 3, label: RANGE, text: "+", press: {pulse: TSBTN138}}          # map-range-up
+  - {id: 18, label: MENU, icon: settings, press: {pulse: SYSMENU}}

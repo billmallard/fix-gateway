@@ -27,7 +27,7 @@ connection file; write one and wire it in as **[[Configuration]]** describes.
 ### Simulators
 | Plugin | Brings in |
 |---|---|
-| `xplane` | X-Plane 11/12 over UDP — air data, attitude, position, nav radios and the X-Plane GPS; writes the HSI source back, and is the autopilot source when its `autopilot:` block is on (as shipped). See **[[X-Plane]]** |
+| `xplane` | X-Plane 11/12 over UDP — air data, attitude, position, nav radios and the X-Plane GPS; writes the HSI source back, and is the autopilot source when its `autopilot:` block is on and the ADF receiver when its `adf:` block is on (both as shipped). See **[[X-Plane]]** |
 | `fgfs` | FlightGear generic protocol — the same keys as `xplane` |
 | `demo` | a simulated flight, looped: the default profile climbs out of KSBA, flies V27 with 30 s of no GPS fix, then the KSMX RNAV (GPS) RWY 30 approach, the missed approach and the hold, and the real flight-plan engine guides it. It also writes engine-monitor values and, with `traffic: true` (the default), a few ADS-B targets around the hold. Needs `pip install 'fixgw[sim]'`, and refuses to run beside another source of its keys |
 | `data_playback` | replays `data_recorder` files (`--playback-start-time`, or `data_playback.yaml`) |
@@ -85,8 +85,8 @@ connection file; write one and wire it in as **[[Configuration]]** describes.
 | `data_recorder` | every key (or those matching `key_prefixes`) to hourly JSON files |
 | `db_persister` | keys matching a regex to an HDF5 file — *not wired* |
 | `dimmer` | `DIM` to a backlight brightness file |
-| `gdl90_out` | EFB apps (ForeFlight and others) over Wi-Fi: GDL-90 by unicast UDP with the panel's position, ForeFlight's AHRS message (`ahrs: true`), and the `TFC` traffic block if `traffic: true`. It sends to tablets found by ForeFlight's discovery broadcast (UDP 63093) and to those listed in `clients:` (port 4000 by default). Reads keys, writes none; supplemental only; off by default. See [`doc/plugins/gdl90_out.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/gdl90_out.md) |
-| `fpl_exchange` | an EFB app, as a Garmin `.fpl` file: a small web page (port 8080) offers the loaded plan as a download and takes an upload. An upload becomes a pending plan on the `FPLIMP*` keys, which is never flown until the pilot accepts it (see [[Flight Plan Engine]]). The page has no login: set `allow:` to the Wi-Fi network. Off by default. See [`doc/plugins/fpl_exchange.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/fpl_exchange.md) |
+| `gdl90_out` | EFB apps (ForeFlight and others) over Wi-Fi: GDL-90 by unicast UDP with the panel's position, ForeFlight's AHRS message (`ahrs: true`), and the `TFC` traffic block if `traffic: true`. It sends to tablets found by ForeFlight's discovery broadcast (UDP 63093) and to those listed in `clients:` (port 4000 by default). For a sim or FMS source that writes no accuracy keys, `assumed_accuracy_ft` (unset by default) is sent as the accuracy ForeFlight needs to place ownship and show altitude; never set it with a real GPS. Reads keys, writes none; supplemental only; off by default. See [`doc/plugins/gdl90_out.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/gdl90_out.md) |
+| `fpl_exchange` | an EFB app, as a Garmin `.fpl` file: a small web page (port 8080) offers the loaded plan as a download and takes an upload or a pasted route string. An upload becomes a pending plan on the `FPLIMP*` keys, and a route string pending text on `FPLRTE`; neither is flown until the pilot accepts it (see [[Flight Plan Engine]]). The page has no login: set `allow:` to the Wi-Fi network. Off by default. See [`doc/plugins/fpl_exchange.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/fpl_exchange.md) |
 
 ## Compute & infrastructure
 | Plugin | Does |

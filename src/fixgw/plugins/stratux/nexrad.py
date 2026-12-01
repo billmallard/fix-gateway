@@ -49,6 +49,8 @@
 # southern-hemisphere blocks, and those are refused too.
 
 import calendar
+import math
+import threading
 import time
 from collections import namedtuple
 
@@ -224,17 +226,30 @@ class Mosaic:
     periodically.  A block never replaces one from a newer image, and an
     empty block replaces a block with data from an older image: the rain has
     moved on.
+
+    The plugin's thread writes the mosaic and the netfix request reads it
+    (AER-7012), so every method holds lock.  sequence counts the changes to
+    the stored blocks, so a reader can tell the picture has not moved.
     """
 
     def __init__(self, log=None, old_s=NEXRAD_OLD_S):
         self.log = log
         self.old_s = old_s
+        self.lock = threading.Lock()
         self.cells = {}
         self.counts = {"apdus": 0, "blocks": 0, "stale": 0, "undated": 0}
         self.refused = {}
         self.refused_logged = set()
+        self.last_uplink = None
+        self.sequence = 0
 
     def ingest(self, uplink, rx):
+        with self.lock:
+            self._ingest(uplink, rx)
+
+    def _ingest(self, uplink, rx):
+        if self.last_uplink is None or rx > self.last_uplink:
+            self.last_uplink = rx
         for apdu in uplink.apdus:
             if apdu.product_id not in PRODUCTS:
                 continue
@@ -273,26 +288,202 @@ class Mosaic:
             if observed == old.observed:
                 first_rx = old.first_rx
         self.counts["blocks"] += 1
+        if old is None or old.block != block or old.observed != observed:
+            self.sequence += 1
         self.cells[key] = Cell(block, observed, first_rx, rx)
 
     def purge(self, now):
-        for key, cell in list(self.cells.items()):
-            if is_old(cell.observed, now, self.old_s):
-                del self.cells[key]
+        with self.lock:
+            for key, cell in list(self.cells.items()):
+                if is_old(cell.observed, now, self.old_s):
+                    del self.cells[key]
+                    self.sequence += 1
 
     def current(self, now, product_id=None):
         """[(Cell, age_s)] for every block whose image is not old at now; age
         is seconds since the image's observation time."""
+        with self.lock:
+            cells = list(self.cells.values())
         return [
             (c, now - c.observed)
-            for c in self.cells.values()
+            for c in cells
             if (product_id is None or c.block.product_id == product_id)
             and not is_old(c.observed, now, self.old_s)
         ]
 
     def product_counts(self):
         out = {}
-        for c in self.cells.values():
+        with self.lock:
+            cells = list(self.cells.values())
+        for c in cells:
             name = PRODUCT_NAMES[c.block.product_id]
             out[name] = out.get(name, 0) + 1
         return out
+
+
+# The mosaics that answer the netfix NEXRAD request (AER-7012): one per
+# stratux plugin with fisb: true, registered while its thread runs, as the
+# weather stores are for @xweather.
+_mosaics = []
+_mosaics_lock = threading.Lock()
+
+
+def register(mosaic):
+    with _mosaics_lock:
+        if mosaic not in _mosaics:
+            _mosaics.append(mosaic)
+
+
+def unregister(mosaic):
+    with _mosaics_lock:
+        if mosaic in _mosaics:
+            _mosaics.remove(mosaic)
+
+
+# The most blocks one reply carries.  A reply is about 370 bytes a block, so
+# this is about 1.5 MB: every CONUS block (1,890) and some 2,100 regional
+# ones, nine ground stations' worth at the 226 a station sent per image in
+# tg30.  The worst-case mosaic, 48,090 blocks (doc/evidence/aer-5937-nexrad-
+# pi5/), would be 18 MB on one line.
+MAX_BLOCKS = 4000
+
+RING = 360 * 60  # arcminutes of longitude round the earth
+
+
+def parse_box(text):
+    """(south, west, north, east) in degrees from "<south>,<west>,<north>,
+    <east>", or None unless the box is four finite numbers with south below
+    north, both within +-90, and west and east within +-180 and not equal.
+    west greater than east is a box across the 180th meridian."""
+    parts = text.split(",")
+    if len(parts) != 4:
+        return None
+    try:
+        south, west, north, east = (float(p) for p in parts)
+    except ValueError:
+        return None
+    if not all(math.isfinite(v) for v in (south, west, north, east)):
+        return None
+    if not -90.0 <= south < north <= 90.0:
+        return None
+    if not (-180.0 <= west <= 180.0 and -180.0 <= east <= 180.0) or west == east:
+        return None
+    return south, west, north, east
+
+
+def _box_minutes(box):
+    """The box in arcminutes, its east past its west even across 180."""
+    south, west, north, east = (v * 60.0 for v in box)
+    if east < west:
+        east += RING
+    return south, west, north, east
+
+
+def _in_box(cells, box_m, now, old_s):
+    """The cells whose block shares some area with the box (touching edges
+    only does not count) and whose image is not old at now."""
+    south, west, north, east = box_m
+    out = []
+    for c in cells:
+        b = c.block
+        # latitude first: it rules out most of a big mosaic
+        if not (b.north - b.height < north and south < b.north):
+            continue
+        b_west = b.west
+        b_east = b_west + b.width
+        if not (
+            (b_west < east and west < b_east)
+            or (b_west - RING < east and west < b_east - RING)
+            or (b_west + RING < east and west < b_east + RING)
+        ):
+            continue
+        if is_old(c.observed, now, old_s):
+            continue
+        out.append(c)
+    return out
+
+
+def _distance(block, box_m):
+    """Squared distance, in arcminutes on a flat earth at the box's middle
+    latitude, from the box's centre to the block's."""
+    south, west, north, east = box_m
+    lat = (south + north) / 2.0
+    lon = (west + east) / 2.0
+    dy = block.north - block.height / 2.0 - lat
+    dx = (block.west + block.width / 2.0 - lon + RING / 2.0) % RING - RING / 2.0
+    dx *= math.cos(math.radians(lat / 60.0))
+    return dx * dx + dy * dy
+
+
+def _degrees(minutes):
+    return round(minutes / 60.0, 6)
+
+
+# intensity levels 0-7 to the ASCII digits the reply sends them as
+DIGITS = bytes.maketrans(bytes(range(LEVELS)), b"01234567")
+
+
+def _block_dict(cell):
+    b = cell.block
+    return {
+        "product": b.product_id,
+        "block": b.block_number,
+        "scale": b.scale,
+        "north": _degrees(b.north),
+        "south": _degrees(b.north - b.height),
+        "west": _degrees(b.west),
+        "east": _degrees(b.west + b.width),
+        "observed": weather._iso(cell.observed),
+        "first_received": weather._iso(cell.first_rx),
+        "last_received": weather._iso(cell.last_rx),
+        "state": weather.CURRENT,
+        "bins": None if b.bins is None else b.bins.translate(DIGITS).decode(),
+    }
+
+
+def box_reply(box, now, max_blocks=None):
+    """The netfix NEXRAD reply for box (south, west, north, east in degrees,
+    as parse_box returns it) at now, as a dict, or None if no mosaic is
+    registered.
+
+    blocks holds every current block that overlaps the box, both products,
+    nearest the box's centre first, up to max_blocks (MAX_BLOCKS if None).
+    total is how many there were and truncated says whether any were left
+    out, so a reader never takes a cut picture for the whole one.  An old
+    block is never in it, whether or not the purge has run: the same rule
+    current() applies.
+    """
+    with _mosaics_lock:
+        mosaics = list(_mosaics)
+    if not mosaics:
+        return None
+    if max_blocks is None:
+        max_blocks = MAX_BLOCKS
+    box_m = _box_minutes(box)
+    found = []
+    last = None
+    sequence = 0
+    for m in mosaics:
+        with m.lock:
+            cells = list(m.cells.values())
+            t = m.last_uplink
+            sequence += m.sequence
+        found.extend(_in_box(cells, box_m, now, m.old_s))
+        if t is not None and (last is None or t > last):
+            last = t
+    found.sort(key=lambda c: (_distance(c.block, box_m), c.block.product_id,
+                              c.block.scale, c.block.block_number))
+    sent = found[:max_blocks]
+    return {
+        "box": list(box),
+        "now": weather._iso(now),
+        "fisb": {
+            "last_uplink": weather._iso(last),
+            "receiving": last is not None and now - last <= weather.RECEIVING_S,
+        },
+        "sequence": sequence,
+        "max_blocks": max_blocks,
+        "total": len(found),
+        "truncated": len(found) > len(sent),
+        "blocks": [_block_dict(c) for c in sent],
+    }

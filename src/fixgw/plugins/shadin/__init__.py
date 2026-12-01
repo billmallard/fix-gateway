@@ -19,40 +19,33 @@
 #  Plugin for Shadin protocol. Currently only fuel related items are supported
 #  Fdatasystems FC-10 fuel computer was used for testing
 
-import threading
 from collections import OrderedDict
 
 import serial
 import fixgw.plugin as plugin
 
 
-class MainThread(threading.Thread):
-    def __init__(self, parent):
-        super(MainThread, self).__init__()
-        self.getout = False  # indicator for when to stop
-        self.parent = parent  # parent plugin object
-        self.log = parent.log  # simplifies logging
+class Plugin(plugin.PluginBase):
+    def __init__(self, name, config, config_meta):
+        super(Plugin, self).__init__(name, config, config_meta)
+        self.status = OrderedDict()
         self._c = None
 
-    def run(self):
+    def worker_setup(self):
         try:
             self._c = serial.Serial(
-                self.parent.config["port"],
-                self.parent.config["baud"],
+                self.config["port"],
+                self.config["baud"],
                 timeout=0.5,
             )
         except serial.serialutil.SerialException:
-            self.parent.log.error(f"Could not open port: {self.parent.config['port']}")
-            return
+            raise plugin.PluginFail(f"Could not open port: {self.config['port']}")
 
-        while not self.getout:
-            try:
-                self._parse(self._c.read_until())
-            except serial.SerialException:
-                self.parent.log.error("Serial port error")
-
-    def stop(self):
-        self.getout = True
+    def loop_body(self):
+        try:
+            self._parse(self._c.read_until())
+        except serial.SerialException:
+            self.log.error("Serial port error")
 
     def _parse(self, message):
         if not len(message):
@@ -61,7 +54,7 @@ class MainThread(threading.Thread):
         message = message.decode("ASCII")
 
         if not message.endswith("\n"):
-            self.parent.log.debug("Incomplete message received")
+            self.log.debug("Incomplete message received")
             return
 
         index = message.find("Z")
@@ -69,50 +62,33 @@ class MainThread(threading.Thread):
         if index != -1:
             message = message[index:]
         else:
-            self.parent.log.debug("Beginning of message was not found")
+            self.log.debug("Beginning of message was not found")
 
         if message.startswith("ZM"):  # Fuel flow right
-            if "FUELF2" not in self.parent.db_list():
+            if "FUELF2" not in self.db_list():
                 # Second engine not in config
                 return
 
             try:
                 fuel_flow = int(message[2:])
             except ValueError:
-                self.parent.log.error(f"Bad data received: {message}")
+                self.log.error(f"Bad data received: {message}")
                 return
-            self.parent.db_write("FUELF2", fuel_flow / 0.1)
+            self.db_write("FUELF2", fuel_flow / 0.1)
         elif message.startswith("ZO"):  # Fuel flow left
             try:
                 fuel_flow = int(message[2:])
             except ValueError:
-                self.parent.log.error(f"Bad data received: {message}")
+                self.log.error(f"Bad data received: {message}")
                 return
-            self.parent.db_write("FUELF1", fuel_flow / 0.1)
+            self.db_write("FUELF1", fuel_flow / 0.1)
         elif message.startswith("ZR"):  # Fuel remaining
             try:
                 fuel_remaining = float(message[2:])
             except ValueError:
-                self.parent.log.error(f"Bad data received: {message}")
+                self.log.error(f"Bad data received: {message}")
                 return
-            self.parent.db_write("FUELQT", fuel_remaining)
-
-
-class Plugin(plugin.PluginBase):
-    def __init__(self, name, config, config_meta):
-        super(Plugin, self).__init__(name, config, config_meta)
-        self.thread = MainThread(self)
-        self.status = OrderedDict()
-
-    def run(self):
-        self.thread.start()
-
-    def stop(self):
-        self.thread.stop()
-        if self.thread.is_alive():
-            self.thread.join(1.0)
-        if self.thread.is_alive():
-            raise plugin.PluginFail
+            self.db_write("FUELQT", fuel_remaining)
 
     def get_status(self):
         return self.status
