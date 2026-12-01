@@ -6,8 +6,11 @@ fixes (the 4 s answer wait, the 2.5 s handshake) are shortened per test
 through MainThread's class attributes; the 1 s ping is measured as shipped.
 """
 
+import datetime
 import json
+import logging
 import os
+import re
 import time
 
 import pytest
@@ -18,9 +21,12 @@ import fixgw.plugins.tessera as tessera
 from fixgw.plugins.tessera import protocol
 from fixgw.plugins.tessera.page import BAD_TEXT, Page, PageError
 
-from .panel import ScriptedPanel
+from .panel import VIEWS, ScriptedPanel
 
 SHIPPED_PAGE = "src/fixgw/config/tessera/page.yaml"
+SHIPPED_MAP = "src/fixgw/config/tessera/map.yaml"
+SHIPPED_CONNECTION = "src/fixgw/config/connections/tessera.yaml"
+MAP_ICON = "lc:e110"  # Lucide "map"
 
 
 def wait_for(condition, timeout=3.0):
@@ -48,22 +54,35 @@ def fast(monkeypatch):
 
 @pytest.fixture
 def rig(database, tmp_path, fast):
-    """make(page=..., **panel_kwargs) -> (plugin, panel); torn down after."""
+    """make(page=..., pages=[(page, icon), ...], **panel_kwargs) ->
+    (plugin, panel); torn down after.  A page is a dict or a file path."""
     made = []
 
-    def make(page=SHIPPED_PAGE, config=None, **panel_kwargs):
-        link = str(tmp_path / "ttyTESSERA")
-        panel = ScriptedPanel(link, **panel_kwargs)
+    def write(page, name="page.yaml"):
         if isinstance(page, dict):
-            path = tmp_path / "page.yaml"
+            path = tmp_path / name
             path.write_text(yaml.safe_dump(page))
             page = str(path)
+        return os.path.abspath(page)
+
+    def make(page=SHIPPED_PAGE, config=None, pages=None, **panel_kwargs):
+        link = str(tmp_path / "ttyTESSERA")
+        panel = ScriptedPanel(link, **panel_kwargs)
         cfg = {
             "port": link,
-            "page": os.path.abspath(page),
             "reconnect_interval": 0.1,
             "identify_interval": 60,
         }
+        if pages is None:
+            cfg["page"] = write(page)
+        else:
+            cfg["pages"] = [
+                dict(
+                    {"file": write(pg, "page%d.yaml" % n)},
+                    **({"icon": icon} if icon else {}),
+                )
+                for n, (pg, icon) in enumerate(pages)
+            ]
         cfg.update(config or {})
         p = tessera.Plugin("tessera", cfg, {})
         p.run()
@@ -179,6 +198,84 @@ def test_pings_continue_while_a_push_waits_for_its_answer(rig, monkeypatch):
     pings = [t for t, _ in panel.lines("AD_PING")]
     first_end = panel.lines("AD_CFG_END")[0][0]
     assert sum(1 for t in pings if first_end < t < first_end + 3.0) >= 2
+
+
+# -- the clock (TESS4) ---------------------------------------------------------
+
+TIME_LINE = re.compile(r"^AD_TIME \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2} 24h$")
+
+
+def test_clock_is_set_to_utc_in_24_hour_form_on_connect(rig):
+    p, panel = rig(clock_12h=True)  # an earlier host left the panel on 12h
+    assert accepted(p, panel)
+    assert wait_for(lambda: panel.clock is not None)
+    sent = panel.lines("AD_TIME")
+    assert len(sent) == 1 and TIME_LINE.match(sent[0][1]), sent
+    # The host's UTC, with no zone marker: the panel shows what it is sent.
+    utc = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    assert abs((utc - panel.clock).total_seconds()) < 2
+    assert panel.clock_12h is False
+    assert "AD_TIME OK" in panel.answers
+    assert p.thread.counters["clock_sets"] == 1
+
+
+def test_clock_line_is_utc_even_for_an_aware_local_time():
+    local = datetime.datetime(
+        2026, 11, 30, 18, 5, 9, tzinfo=datetime.timezone(datetime.timedelta(hours=-6))
+    )
+    utc = local.astimezone(datetime.timezone.utc)
+    assert protocol.time_line(utc) == "AD_TIME 2026-12-01T00:05:09 24h"
+
+
+def test_clock_is_sent_again_every_interval(rig, monkeypatch):
+    monkeypatch.setattr(tessera.MainThread, "time_interval", 0.5)
+    p, panel = rig()
+    assert accepted(p, panel)
+    time.sleep(2.2)
+    sent = [t for t, _ in panel.lines("AD_TIME")]
+    gaps = [b - a for a, b in zip(sent, sent[1:])]
+    assert len(sent) >= 4
+    assert all(0.45 <= g <= 0.7 for g in gaps), gaps
+
+
+def test_clock_interval_ships_as_ten_minutes():
+    assert tessera.MainThread.time_interval == 600.0
+
+
+def test_clock_is_sent_again_after_a_restart_behind_an_open_port(rig):
+    p, panel = rig(config={"identify_interval": 0.3})
+    assert accepted(p, panel)
+    assert wait_for(lambda: panel.clock is not None)
+    panel.reboot(boot_id=42, replug=False)  # the restart clears the panel's clock
+    assert wait_for(lambda: p.thread.boot_id == 42)
+    assert wait_for(lambda: panel.clock is not None)
+    assert len(panel.lines("AD_TIME")) == 2
+    assert p.thread.counters["connects"] == 1
+
+
+def test_clock_is_sent_again_on_reconnect(rig):
+    p, panel = rig()
+    assert accepted(p, panel)
+    panel.reboot(boot_id=5678)
+    assert wait_for(lambda: p.thread.counters["connects"] == 2)
+    assert wait_for(lambda: panel.clock is not None)
+    assert len(panel.lines("AD_TIME")) == 2
+
+
+def test_a_refused_clock_is_logged_once_and_the_link_stays_up(rig, caplog):
+    p, panel = rig()
+    assert accepted(p, panel)
+    p.thread.utcnow = lambda: datetime.datetime(1970, 1, 1)  # an unset host clock
+    p.thread.time_due = 0.0
+    p.thread.time_interval = 0.2
+    assert wait_for(lambda: panel.answers.count("AD_TIME INVALID") >= 2)
+    assert p.thread.connected and p.thread.counters["connects"] == 1
+    refused = [
+        r
+        for r in caplog.records
+        if "refused the host's clock" in r.message and r.levelno >= logging.WARNING
+    ]
+    assert len(refused) == 1  # repeats go to debug
 
 
 # -- the page push -------------------------------------------------------------
@@ -571,7 +668,7 @@ def test_page_path_is_relative_to_the_config_directory(database):
         {"port": "/dev/null", "CONFIGPATH": os.path.abspath("src/fixgw/config")},
         {},
     )
-    assert p.page.named_keys() == Page.load(SHIPPED_PAGE).named_keys()
+    assert p.pages[0].named_keys() == Page.load(SHIPPED_PAGE).named_keys()
 
 
 @pytest.mark.parametrize(
@@ -612,6 +709,310 @@ def test_page_path_is_relative_to_the_config_directory(database):
 def test_page_file_errors(keys):
     with pytest.raises(PageError):
         Page({"keys": keys})
+
+
+# -- the rail and several pages (TESS3, AER-6960) ------------------------------
+
+
+TWO_PAGES = [(SHIPPED_PAGE, None), (SHIPPED_MAP, MAP_ICON)]
+
+
+def ids(panel):
+    return [k["id"] for k in panel.layout]
+
+
+def railed(p, panel):
+    return wait_for(lambda: p.thread.rail_ok and panel.rail)
+
+
+def test_rail_has_a_button_per_page_and_none_of_the_pc_screens(rig):
+    """The rail is the host's: with no AD_RAIL the panel draws keys, agents,
+    mixer and status, PC-host screens that mean nothing in an aircraft."""
+    p, panel = rig(pages=TWO_PAGES)
+    assert accepted(p, panel) and railed(p, panel)
+    assert panel.rail == [
+        {"k": "keys"},
+        {"k": "page", "p": "FIXGW", "g": "MAP", "i": MAP_ICON},
+    ]
+    assert [e["k"] for e in panel.drawn_rail()] == ["keys", "page"]
+    # Sent before the page, with the keys screen brought to the front.
+    first_rail = panel.lines("AD_RAIL ")[0][0]
+    assert first_rail < panel.lines("AD_CFG_BEGIN")[0][0]
+    assert panel.lines("AD_VIEW keys") and panel.view == "keys"
+    # The header names the first page, and the rail lights its keys button.
+    assert panel.context == {"profile": "FIXGW", "page": "SPIKE"}
+    assert panel.lit_rail() == 0
+    assert p.get_status()["Page"] == "SPIKE"
+
+
+def test_one_page_still_replaces_the_default_rail(rig):
+    """The older single `page` option is a list of one: the rail is the keys
+    button alone, not the four PC screens."""
+    p, panel = rig()
+    assert accepted(p, panel) and railed(p, panel)
+    assert panel.rail == [{"k": "keys"}]
+    assert panel.drawn_rail() == [{"k": "keys"}]
+
+
+def test_a_rail_tap_shows_that_page(rig):
+    p, panel = rig(pages=TWO_PAGES)
+    assert accepted(p, panel) and railed(p, panel)
+    assert ids(panel) == list(range(1, 13)) + [18]
+    assert panel.tap_rail(1)
+    assert wait_for(lambda: ids(panel) == [1, 2, 3, 18])
+    assert accepted(p, panel, 2)
+    assert panel.context["page"] == "MAP" and panel.lit_rail() == 1
+    assert p.get_status()["Page"] == "MAP"
+    # The keys button, with the keys showing, goes back to the first page.
+    assert panel.tap_rail(0)
+    assert wait_for(lambda: ids(panel) == list(range(1, 13)) + [18])
+    assert wait_for(lambda: panel.context["page"] == "SPIKE")
+    assert panel.lit_rail() == 0
+
+
+def test_a_swipe_right_goes_back_to_the_first_page(rig):
+    p, panel = rig(pages=TWO_PAGES)
+    assert accepted(p, panel) and railed(p, panel)
+    panel.tap_rail(1)
+    assert wait_for(lambda: ids(panel) == [1, 2, 3, 18])
+    assert panel.swipe_right()
+    assert wait_for(lambda: ids(panel) == list(range(1, 13)) + [18])
+
+
+def test_a_press_runs_the_key_of_the_page_shown(rig, database):
+    """Key 2 is BARO - on the first page and RANGE - on the map page."""
+    baro, rng = Recorder(), Recorder()
+    database.callback_add("test", "TSBTN11", baro, None)
+    database.callback_add("test", "TSBTN137", rng, None)
+    p, panel = rig(pages=TWO_PAGES)
+    assert accepted(p, panel) and railed(p, panel)
+    panel.tap_rail(1)
+    assert accepted(p, panel, 2)
+    panel.press(2)
+    assert wait_for(lambda: ("ok", 2) in panel.feedback)
+    assert rng.calls == [("TSBTN137", True), ("TSBTN137", False)]
+    assert baro.calls == []
+
+
+def test_a_press_before_the_new_page_is_accepted_runs_the_page_still_shown(
+    rig, database
+):
+    """Until the panel accepts the map page it still shows the first page,
+    and a press's id names a key there.  The new page's action never runs
+    for it."""
+    baro, rng = Recorder(), Recorder()
+    database.callback_add("test", "TSBTN11", baro, None)
+    database.callback_add("test", "TSBTN137", rng, None)
+    p, panel = rig(pages=TWO_PAGES)
+    assert accepted(p, panel) and railed(p, panel)
+    panel.ignore_cfg_end = 99
+    panel.tap_rail(1)
+    assert wait_for(lambda: len(panel.lines("AD_CFG_END")) == 2)
+    assert ids(panel) == list(range(1, 13)) + [18]
+    panel.press(2)
+    assert wait_for(lambda: ("ok", 2) in panel.feedback)
+    assert baro.calls == [("TSBTN11", True), ("TSBTN11", False)]
+    assert rng.calls == []
+
+
+@pytest.mark.parametrize(
+    "index, focus", [(1, "TSBTN139"), (0, "TSBTN136")], ids=["map", "first"]
+)
+def test_a_rail_tap_gives_the_knob_to_the_page(rig, database, index, focus):
+    """The page's `focus` is pulsed as a panel key pulses it (AER-6630):
+    TSBTN139 is pyEfis's map-range-focus button, TSBTN136 its baro-focus."""
+    p, panel = rig(pages=TWO_PAGES)
+    assert accepted(p, panel) and railed(p, panel)
+    if index == 0:
+        panel.tap_rail(1)
+        assert wait_for(lambda: panel.context["page"] == "MAP")
+    rec = Recorder()
+    database.callback_add("test", focus, rec, None)
+    panel.tap_rail(index)
+    assert wait_for(lambda: rec.calls == [(focus, True), (focus, False)])
+    # A tap on the page already shown gives the knob back to it.
+    panel.tap_rail(index)
+    assert wait_for(lambda: len(rec.calls) == 4)
+
+
+def test_connecting_moves_no_knob(rig, database):
+    """Only a rail tap pulses a page's focus: the panel coming up must not
+    take the knob from whatever the pilot gave it to."""
+    rec = Recorder()
+    database.callback_add("test", "TSBTN136", rec, None)
+    p, panel = rig(pages=TWO_PAGES)
+    assert accepted(p, panel) and railed(p, panel)
+    time.sleep(0.2)
+    assert rec.calls == []
+
+
+def test_a_page_without_focus_writes_nothing_on_a_tap(rig, database):
+    page = {"name": "PLAIN", "keys": [{"id": 1, "label": "BARO", "show": "BARO"}]}
+    p, panel = rig(pages=[(SHIPPED_PAGE, None), (page, MAP_ICON)])
+    assert accepted(p, panel) and railed(p, panel)
+    before = {k: list(v) for k, v in database.writers().items()}
+    panel.tap_rail(1)
+    assert wait_for(lambda: ids(panel) == [1])
+    assert {k: list(v) for k, v in database.writers().items()} == before
+
+
+def test_rail_is_sent_again_after_a_restart_and_the_page_kept(rig):
+    """The panel keeps no rail through a restart (deck_model.c s_rail)."""
+    p, panel = rig(pages=TWO_PAGES, config={"identify_interval": 0.3})
+    assert accepted(p, panel) and railed(p, panel)
+    panel.tap_rail(1)
+    assert accepted(p, panel, 2)
+    panel.reboot(boot_id=99, replug=False)
+    assert panel.rail == []
+    assert wait_for(lambda: p.thread.boot_id == 99)
+    assert wait_for(lambda: panel.rail and len(panel.lines("AD_RAIL ")) == 2)
+    assert wait_for(lambda: p.thread.counters["rails"] == 2)
+    assert p.thread.counters["connects"] == 1
+    assert accepted(p, panel, 3)
+    assert ids(panel) == [1, 2, 3, 18] and panel.context["page"] == "MAP"
+    assert panel.lit_rail() == 1
+
+
+def test_rail_is_sent_again_after_a_reconnect_and_the_page_kept(rig):
+    p, panel = rig(pages=TWO_PAGES)
+    assert accepted(p, panel) and railed(p, panel)
+    panel.tap_rail(1)
+    assert accepted(p, panel, 2)
+    panel.reboot(boot_id=77)
+    assert wait_for(lambda: p.thread.counters["connects"] == 2)
+    assert wait_for(lambda: len(panel.lines("AD_RAIL ")) == 2 and panel.rail)
+    assert panel.drawn_rail()[1]["g"] == "MAP"
+    assert accepted(p, panel, 3)
+    assert ids(panel) == [1, 2, 3, 18] and panel.context["page"] == "MAP"
+
+
+def test_a_rail_tap_before_the_panel_accepted_the_rail_is_ignored(rig, database):
+    """Until then the panel draws its default rail, where index 0 is its own
+    keys button: no page switch and no focus."""
+    rec = Recorder()
+    database.callback_add("test", "TSBTN136", rec, None)
+    p, panel = rig(pages=TWO_PAGES, ignore_rail=True)
+    assert accepted(p, panel)
+    assert [e["k"] for e in panel.drawn_rail()] == list(VIEWS)
+    panel.tap_rail(0)
+    assert wait_for(lambda: p.thread.counters["rail_taps"] == 1)
+    time.sleep(0.1)
+    assert rec.calls == [] and p.thread.current == 0
+
+
+def test_a_rail_tap_naming_no_page_is_ignored(rig):
+    p, panel = rig(pages=TWO_PAGES)
+    assert accepted(p, panel) and railed(p, panel)
+    panel.send('{"type":"rail","i":5}')
+    assert wait_for(lambda: p.thread.counters["rail_taps"] == 1)
+    time.sleep(0.1)
+    assert p.thread.current == 0 and ids(panel) == list(range(1, 13)) + [18]
+
+
+def test_seven_pages_fill_the_rail_in_one_line():
+    pages = [("P%029d" % n, "lc:e%03x" % (0x110 + n)) for n in range(6)]
+    line = protocol.rail_line(pages)
+    assert len(line.encode()) <= protocol.LINE_MAX
+    from .panel import drawn_rail, parse_rail
+
+    rail = parse_rail(line[len("AD_RAIL ") :])
+    assert len(rail) == protocol.RAIL_MAX and drawn_rail(rail) == rail
+
+
+@pytest.mark.parametrize(
+    "name, ok",
+    [
+        ("lc:e110", True),  # map
+        ("lc:e0ff", True),  # layout-grid, the keys button's own
+        ("lc:e038", True),  # the first glyph
+        ("lc:e7b1", True),  # the last
+        ("lc:e075", False),  # inside the range, not in the pack
+        ("lc:e037", False),
+        ("lc:e7b2", False),
+        ("lc:E110", False),  # deck_lucide_glyph reads lower case only
+        ("map", False),
+        ("settings", False),
+        (None, False),
+    ],
+)
+def test_rail_icons_are_glyphs_in_the_firmware_pack(name, ok):
+    assert protocol.is_lucide(name) is ok
+
+
+def test_shipped_connection_lists_three_pages_that_load(database):
+    with open(SHIPPED_CONNECTION) as f:
+        cfg = yaml.safe_load(f)["tessera"]
+    assert "page" not in cfg
+    assert [e["file"] for e in cfg["pages"]] == [
+        "tessera/page.yaml",
+        "tessera/map.yaml",
+        "tessera/autopilot.yaml",
+    ]
+    cfg = dict(cfg, CONFIGPATH=os.path.abspath("src/fixgw/config"))
+    cfg.pop("load"), cfg.pop("module")
+    p = tessera.Plugin("tessera", cfg, {})
+    assert [page.name for page in p.pages] == ["SPIKE", "MAP", "AUTOPILOT"]
+    assert p.icons == [None, MAP_ICON, "lc:e1de"]
+    assert [page.focus for page in p.pages] == ["TSBTN136", "TSBTN139", "TSBTN132"]
+    # The map page writes nothing the first page does not already write.
+    assert set(p.pages[1].written_keys()) <= set(p.pages[0].written_keys())
+
+
+def plugin_with(tmp_path, **cfg):
+    for n, entry in enumerate(cfg.get("pages", [])):
+        if isinstance(entry.get("file"), dict):
+            path = tmp_path / ("p%d.yaml" % n)
+            path.write_text(yaml.safe_dump(entry["file"]))
+            entry["file"] = str(path)
+    return tessera.Plugin("tessera", dict({"port": "/dev/null"}, **cfg), {})
+
+
+@pytest.mark.parametrize(
+    "pages",
+    [
+        [],
+        [{"file": SHIPPED_PAGE, "icon": MAP_ICON}],
+        [{"file": SHIPPED_PAGE}, {"file": SHIPPED_MAP}],
+        [{"file": SHIPPED_PAGE}, {"file": SHIPPED_MAP, "icon": "map"}],
+        [{"file": SHIPPED_PAGE}, {"file": SHIPPED_MAP, "icon": "lc:e075"}],
+        [{"file": SHIPPED_PAGE}, {"file": SHIPPED_PAGE, "icon": MAP_ICON}],
+        [{"file": SHIPPED_PAGE}] + [{"file": SHIPPED_MAP, "icon": MAP_ICON}] * 7,
+        [{"file": SHIPPED_PAGE, "focus": "TSBTN1"}],
+        [
+            {"file": SHIPPED_PAGE},
+            {"file": {"name": "X", "focus": "HEADBUG", "keys": []}, "icon": MAP_ICON},
+        ],
+        [
+            {"file": SHIPPED_PAGE},
+            {"file": {"name": "X", "focus": "NOSUCH", "keys": []}, "icon": MAP_ICON},
+        ],
+        [
+            {"file": SHIPPED_PAGE},
+            {"file": {"name": "X" * 32, "keys": []}, "icon": MAP_ICON},
+        ],
+    ],
+    ids=[
+        "empty",
+        "icon-on-the-keys-button",
+        "missing-icon",
+        "icon-by-name",
+        "icon-not-in-pack",
+        "duplicate-name",
+        "eight-pages",
+        "unknown-field",
+        "focus-not-bool",
+        "focus-missing-key",
+        "name-too-long",
+    ],
+)
+def test_page_list_errors(database, tmp_path, pages):
+    with pytest.raises(plugin_base.PluginFail):
+        plugin_with(tmp_path, pages=[dict(e) for e in pages])
+
+
+def test_page_and_pages_together_are_refused(database, tmp_path):
+    with pytest.raises(plugin_base.PluginFail):
+        plugin_with(tmp_path, page=SHIPPED_PAGE, pages=[{"file": SHIPPED_PAGE}])
 
 
 # -- question 1: what a full page costs ----------------------------------------

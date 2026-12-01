@@ -2,9 +2,12 @@
 
 Drives a Tessera touch panel as a control head. The panel shows a page of keys
 built from FIX values, and each press becomes the FIX writes the page file
-names. This is the TESS1 spike (AER-5754). It ships off by default. TESS2
-(AER-6622) ran it on a real panel on the Beelink bench; the results are under
-"On a real panel" below.
+names. The rail down the panel's left edge holds one button per page, and
+opening a page can give pyEfis's knob to what the page shows. This is the TESS1
+spike (AER-5754). It ships off by default. TESS2 (AER-6622) ran it on a real
+panel on the Beelink bench; the results are under "On a real panel" below.
+TESS3 (AER-6960) added the pages and the rail, and TESS5 (AER-7033) the
+autopilot page.
 
 Tessera is open "Stream Deck" firmware (MIT) for the GUITION JC1060P470C, an
 ESP32-P4 board with a 7 in, 1024x600 capacitive touch screen. The plugin was
@@ -27,10 +30,68 @@ Then set the port in `connections/tessera.yaml`:
 | Option | Default | Meaning |
 |---|---|---|
 | `port` | `/dev/ttyACM0` | The panel's USB serial port. A udev symlink is steadier. |
-| `page` | `tessera/page.yaml` | The page file, relative to the config directory. |
+| `pages` | (shipped: `page.yaml`, `map.yaml`, then `autopilot.yaml`) | The pages in rail order, each `{file: PATH, icon: lc:XXXX}`, relative to the config directory. See "Pages and the rail". |
+| `page` | `tessera/page.yaml` | One page file instead of `pages`. Give one or the other. |
 | `min_refresh` | `0.1` | Minimum seconds between page pushes. |
 | `identify_interval` | `10.0` | Seconds between the `get_info` asks that catch a restart or a hang. |
 | `reconnect_interval` | `2.0` | Seconds between attempts to open the port. |
+
+## Pages and the rail
+
+Tessera draws a rail of up to 7 buttons down the panel's left edge, and the
+host chooses them (`AD_RAIL`, protocol 4). With no rail from the host, the
+panel draws its own: keys, agents, mixer and status, PC-host screens that mean
+nothing in an aircraft. The plugin sends its own rail instead, with no agents,
+mixer or status button:
+
+```yaml
+pages:
+  - file: tessera/page.yaml
+  - file: tessera/map.yaml
+    icon: "lc:e110"  # map
+  - file: tessera/autopilot.yaml
+    icon: "lc:e1de"  # plane
+```
+
+- **The first page is the keys button**, the grid at the top of the rail. The
+  firmware always draws that button: with none in the rail it adds one at the
+  top (`ui.cpp` `build_rail`). So the first page has no `icon`, and the plugin
+  refuses one. A swipe right also opens the first page, because the firmware
+  sends a swipe right as a tap on the keys button.
+- **Each later page gets a rail button** with its `icon`, in list order, so
+  there are at most 7 pages. An icon is a glyph from the firmware's own Lucide
+  pack, written `lc:` and four lower-case hex digits (`main/ui/icon_pack_map.h`,
+  Lucide 1.59.0; the firmware's `vendor/lucide/codepoints.json` names them, for
+  example `map` is `lc:e110` and `gauge` is `lc:e1bf`). The firmware draws an
+  icon outside the pack as the keys grid, so the plugin refuses it.
+- **A rail tap shows that page.** The panel sends `{"type":"rail","i":N}`, and
+  the plugin pushes page N. The panel's header names the shown page (`AD_CONTEXT`,
+  profile `FIXGW`), and the firmware lights the rail button whose page matches the
+  header. Page names are unique and at most 31 bytes, or a button would never
+  light.
+- **The knob follows the page.** A page file's `focus` names a bool key. A rail
+  tap onto the page pulses it, True then False, as a key's `press: {pulse: KEY}`
+  does. The shipped pages name pyEfis's focus buttons (pyEfis `focus` action,
+  AER-6630): the first page `TSBTN136` (`baro-focus`), the map page `TSBTN139`
+  (`map-range-focus`). So a tap on the map button gives the knob to the map
+  range. A tap on the page already shown gives the knob back to it. Connecting,
+  reconnecting and a panel restart pulse nothing, so the knob stays where the
+  pilot left it. A page with no `focus` leaves the knob alone.
+- **The chosen page outlives an unplug or a panel restart.** The panel keeps no
+  rail through a restart, so the plugin sends the rail again on every connection
+  and on every new `bootId`, before the page.
+- **A press runs a key of the page the panel shows**, which is the page it last
+  accepted. Between a rail tap and the panel's answer to the new page, the panel
+  still shows the old one, so a press there runs the old page's key, never the
+  new page's key with the same id. Before the panel has accepted any page this
+  session, a press flashes red, as before.
+- A rail tap that arrives before the panel has accepted this session's rail
+  indexes the panel's default rail, so it is ignored.
+
+The map page, with the rail, as the firmware's own renderer draws it
+(`images/tessera/README.md` has the commands):
+
+![The map page and the rail](images/tessera/rail_map.png)
 
 ## The page file
 
@@ -56,6 +117,7 @@ nothing:
 
 ```yaml
 name: SPIKE
+focus: TSBTN136
 keys:
   - {id: 1, label: BARO, show: BARO, format: "{:.2f}", press: {pulse: TSBTN136}}
   - {id: 3, label: BARO, text: "+", press: {pulse: TSBTN12}}
@@ -63,7 +125,13 @@ keys:
   - {id: 18, label: MENU, icon: settings, press: {pulse: SYSMENU}}
 ```
 
-| Field | Meaning |
+| Page field | Meaning |
+|---|---|
+| `name` | The page's name in the panel's header, 1 to 31 bytes, unique among the pages. Default `TESSERA`. |
+| `focus` | A bool key pulsed when a rail tap opens the page. Optional. |
+| `keys` | The keys, as below. |
+
+| Key field | Meaning |
 |---|---|
 | `id` | 1 to 18, once each. |
 | `label` | The text under the key, up to 24 characters. |
@@ -75,9 +143,10 @@ keys:
 | `press` | `{pulse: KEY}` writes True then False to a bool key. `{set: KEY, value: V}` writes V once. |
 | `color` | The centre text colour as `#RRGGBB`. The panel decides whether a colour is valid. |
 | `confirm` | `true`: the press is sent only after a 600 ms hold (the panel's `cf`). |
+| `mode` | An autopilot mode key: `AP`, `FD`, `YD`, `LVL`, `HDG`, `TRK`, `NAV`, `APR`, `IAS`, `VNAV`, `VS` or `ALT`. It takes no other field but `id`. See "The autopilot page". |
 
-The plugin refuses to start if the page names a key the database lacks, or
-pulses a key that is not a bool.
+The plugin refuses to start if a page names a key the database lacks, or
+pulses a key (with `press` or `focus`) that is not a bool.
 
 **A press writes only what its own key's `press` names.** A key with no
 `press`, an unknown id, a long press, or a press that arrives before the
@@ -119,17 +188,82 @@ draws it (`images/tessera/README.md` has the commands):
 
 ![The spike page on the panel](images/tessera/spike_page.png)
 
+## The autopilot page
+
+`config/tessera/autopilot.yaml` (TESS5, AER-7033) is the mode controller of
+pyEfis's `autopilot_panel` (AFC3) on the hand-held head. Its keys are fixed by
+us, and the configurator does not edit them (TESS8). The four target values
+sit on the top row, each above its mode key, then AP and FD. The second row
+holds HDG, ALT, VS, IAS, YD and LVL, and the third NAV, APR and the menu gear.
+
+![The autopilot page in four states](images/tessera/ap_states.png)
+
+Left to right, top to bottom: HDG flying with NAV armed and VS climbing with
+ALT armed; both captured; a source that cannot fly IAS, YD or APR; and the
+source gone quiet. Drawn by the firmware's own renderer
+(`images/tessera/README.md` has the commands).
+
+Every rule of the AFC umbrella holds (`doc/autopilot_keys.md`; the brief's
+sections 3, 5.4 and 5.7):
+
+- **The head asks, the autopilot decides.** A press on a mode key writes
+  `APCMD`, then bumps `APCMDSEQ`, the same request `autopilot_panel` sends. It
+  lights nothing. A key lights only from the state the source reports, by
+  the same table as `autopilot_panel`: AP, FD and YD from `APENG`, `FDENG`
+  and `YDENG`; HDG from `APLAT`/`APLATARM`; NAV for GPS, VOR, LOC or BC
+  there; APR for GS or GP in `APVERT`/`APVERTARM`; ALT, VS and IAS from
+  `APVERT`/`APVERTARM`, and ALT also as armed while `APALTCAP` is set; LVL
+  when either axis reports LVL. ROL and PIT light no key.
+- **The look says the state in words as well as colour.** The centre shows
+  the mode, the label underneath the state. Active is a full green ring,
+  armed a full white ring, off an empty ring. LVL is blue while off, so a
+  pilot finds it without reading. The firmware changes the label, colour and
+  ring in place, so a lamp never rebuilds the grid or drops a press.
+- **`APCAPS` greys** a key whose request the source does not list (label
+  UNAVAILABLE). A press on it still writes the request: the source refuses
+  what it cannot fly and says why in `APMSG`. A lit key stays lit whatever
+  `APCAPS` says.
+- **Stale is removed, not frozen.** When any of the state and health keys
+  `autopilot_panel` reads is old, bad or failed, every mode key reads NO
+  DATA, in grey, with an empty ring.
+- **LVL is one press.** No hold, no confirmation, no focus, with or without
+  data.
+- **No key sends `DISC`.** The direct disconnect is not a panel key
+  (brief 5.7), and the plugin refuses `mode: DISC`.
+
+A tap on a target value gives pyEfis's knob to it, as a touch on its box
+would: HDG SEL pulses `TSBTN132` (`heading-bug-focus`), ALT SEL `TSBTN141`
+(`altsel-focus`), VS SEL `TSBTN142` (`vs-target-focus`) and IAS SEL
+`TSBTN143` (`ias-target-focus`). pyEfis gives the knob only to a value on the
+showing screen: the HSI or the autopilot panel takes the heading bug, the
+altimeter tape or the autopilot panel ALT SEL, and only the autopilot panel
+takes VS and IAS. TSBTN141 to 143 came with this page: the database's
+touchscreen buttons per node (`s` in `database/variables.yaml`) rose from 40
+to 43 (TSBTN140 is pyEfis's `release-focus`, TESS7). A rail tap onto the page gives the knob to the heading bug.
+
+The Tessera plugin is a second writer of `APCMD` and `APCMDSEQ`, beside
+pyEfis: a command channel, which roadmap 9.1's writers-by-class (c) allows
+several writers. `APCMD` and its counter are two keys, so presses on two
+heads within one write's latency can make the source act on one request
+twice and drop the other. Most requests press a toggle in X-Plane, so the
+repeat can switch the mode back off. The lamps still show what the source
+did, so the pilot sees it and presses again (Elon's ruling on AER-7033;
+AER-7036 records the gap).
+
 ## The link
 
 | Step | What the plugin does |
 |---|---|
 | Open | Opens the port at 115200 and discards anything already waiting. |
 | Handshake | Sends `{"cmd":"get_info"}` and waits 2.5 s for the `info` answer. It accepts only the GUITION board's two ids, `tessera-p4` and `tessera-p4-v3` (the build for a v3.x ESP32-P4 chip), with protocol 4, and anything else is refused and retried. Press events that arrive before the answer belong to an earlier session and are dropped unanswered. |
+| Rail | Sends `AD_RAIL` with the keys button and one page button per later page, then `AD_VIEW keys` so the keys screen is in front. `AD_RAIL OK` arms rail taps. An `INVALID` answer to either is logged. |
 | Ping | `AD_PING` every second, including while a push waits for its answer. The panel shows NO PC after 3.5 s of silence. |
-| Push | Sends the page as `AD_CFG_BEGIN`, `AD_CFG_DATA` in 380-character chunks, and `AD_CFG_END`, but only when a shown value changed, the page differs from what the panel last accepted, and the previous push has been answered. |
+| Push | Sends `AD_CONTEXT` when the shown page changed, then the page as `AD_CFG_BEGIN`, `AD_CFG_DATA` in 380-character chunks, and `AD_CFG_END`, but only when a shown value changed, the page differs from what the panel last accepted, and the previous push has been answered. |
 | Answer | `AD_CFG_END OK n`: accepted. With no answer in 4 s the page goes once more, and a second silence resets the link. `INVALID` and `TOO_BIG 8192` are answers about the page, so the plugin logs them and stops pushing until the next connection. A page over 8,192 bytes is never sent. |
 | Press | `{"type":"deck_event","button":N}` makes the key's writes, then `AD_FEEDBACK ok N`, or `AD_FEEDBACK alert N` when nothing was written. |
-| Restart | A new `bootId` is logged as a restart, as a warning when the `reset` reason is a crash or brownout. The page is pushed again, and presses wait until the panel accepts it. |
+| Rail tap | `{"type":"rail","i":N}` shows page N and pulses its `focus`. |
+| Clock | `AD_TIME YYYY-MM-DDTHH:MM:SS 24h` on connect, after a restart and every 10 minutes, from the host's system clock in UTC. The panel has no network clock and keeps no zone, so the clock at the foot of the rail and the idle clock show the host's UTC, with no "Z". `AD_TIME INVALID` (a host clock before 2024) is logged once, and the link stays up. |
+| Restart | A new `bootId` is logged as a restart, as a warning when the `reset` reason is a crash or brownout. The rail, the page and the clock are sent again, and presses wait until the panel accepts the page. |
 | Watch | `get_info` every `identify_interval` seconds. It catches a panel that restarted behind an open port, and two unanswered asks reset the link. |
 | Unplug | A read or write error closes the port, and the plugin reopens it every `reconnect_interval` seconds. |
 
@@ -140,9 +274,9 @@ at most once in 10 minutes (`main.cpp` `layout_remember`,
 ## Status
 
 `get_status()` reports the port, whether it is connected, the firmware
-version, the boot id, and counters: connects, refused, pushes, acks, resends,
-invalid, too big, presses, alerts, pings, restarts. The last error is
-included too.
+version, the boot id, the shown page, and counters: connects, refused, pushes,
+acks, resends, invalid, too big, presses, alerts, rails, rail taps, pings,
+clock sets, restarts. The last error is included too.
 
 ## What a full page costs
 
@@ -180,7 +314,8 @@ firmware's USB loop wait of up to 20 ms.
 `tests/plugins/tessera/` runs the real plugin and real pyserial against a
 scripted panel (`panel.py`) on a pty. The panel follows the firmware's rules
 for line length, layout validation, in-place updates versus rebuilds, press
-events and answers, and each rule cites the firmware function it mirrors. The
+events and answers, the rail (`AD_RAIL`, rail taps, the lit button) and the
+header, and each rule cites the firmware function it mirrors. The
 plugin opens a symlink, and the test swaps the pty behind it to unplug and
 replug the panel.
 
@@ -188,7 +323,8 @@ replug the panel.
 
 - On the real panel, still not measured: press to glass, legibility, glove
   touch, and the USB behaviour of a panel restart or an unplug.
-- Images, the Lucide icon pack (`lc:` names), firmware update, the panel's
-  other screens, brightness, dimming and lock, and the configurator are out of
-  scope.
-- One page only. Page switching and knob focus are open questions (AER-5754).
+- Images, Lucide icons on keys (rail icons are covered), firmware update, the
+  panel's other screens, brightness, dimming and lock, and the configurator are
+  out of scope.
+- The rail's look on the glass (icon size, the lit button) is the firmware's;
+  the plugin chooses only the buttons and their icons.

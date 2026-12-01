@@ -13,7 +13,7 @@ Backlog item ARCHG1 (AER-6350). Policy: ORG-018 (maos-workspace).
 
 | File | What it holds |
 |---|---|
-| `src/fixgw/database/writers.yaml` | One line per key that some module writes: its units, the datum of an altitude or position key, its writers by kind, and its selector if it has one. For the source keys, each writer also declares its datum, quality and failure mode (below). It is a design record: the gateway never loads it, and `database/*.yaml` is still the runtime truth for a key. |
+| `src/fixgw/database/writers.yaml` | One line per key that some module writes or reads: its units, the datum of an altitude or position key, its writers by kind, and its selector if it has one. For the source keys, each writer also declares its datum, quality and failure mode (below). Each fix-gateway reader declares what it needs and does without the key (PROV1, below). It is a design record: the gateway never loads it, and `database/*.yaml` is still the runtime truth for a key. |
 | `tests/arch/key_writers_baseline.yaml` | The keys allowed more than one live writer today, each with its writers. It can only shrink. |
 | `tests/arch/datum_baseline.yaml` | The keys whose writers declare more than one datum today, each writer with its datum. It can only shrink. |
 | `tests/arch/concept_names.yaml` | The files allowed to define a class named `Waypoint`, `Point`, `Position`, `Leg`, `Plan` or `Route`. |
@@ -60,7 +60,8 @@ the key as a literal, a module constant or one of the tables above, so the
 record can name it. Unseen today, among others: `rais` (keys from the RAIS server's own
 configuration), the config-named keys of `rpi_bmp085`, `rpi_button`,
 `rpi_mcp3008` and `rpi_rotary_encoder`, and `knobster`, `megasquirt`, `mgl`,
-`rtl_433` and `tessera`.
+`rtl_433` and the keys a `tessera` page file pulses or sets (its autopilot
+requests, `APCMD` and `APCMDSEQ`, are declared at the write).
 
 Files under `tools/`, `examples/` and the tests are not writers: they write to a
 bench, not to an aircraft.
@@ -167,6 +168,105 @@ or `unstated`. The gateway does not read this file, and nothing consumes the
 columns yet: pointing the engine's integrity check and gdl90_out at them is a
 follow-on.
 
+A writer may also declare an `origin` (ORG-020): `own`, or `relayed: <device>`
+when the value is another device's passed on. No cell means `own`. A redundant
+lane needs this, because a relayed value is not independent. The first one is
+onspeed's `IAS`: in a `SPHERICAL_PROBE` firmware build it is the airspeed the
+EFIS sent to OnSpeed (`doc/plugins/onspeed.md`), so its cell is
+`own, relayed: ...`.
+
+## What reads a key (PROV1)
+
+The writer columns say what each source puts on the bus. Nothing said what an
+output needs, so nothing could say when an install fails to feed it. EFB5 and
+EFB5b found that gdl90_out needs `GPS_ACCURACY_HORIZ` and
+`GPS_ACCURACY_VERTICAL` by trial on a tablet, because the xplane provider
+writes neither. The reader half records the need, and
+`tools/check_provider_coverage.py` joins it to the writers for one install.
+
+Each fix-gateway module that reads a key declares, in the key's line:
+
+| Column | What it says | Tokens |
+|---|---|---|
+| `readers` | whether the reader's output is withheld, or useless to the device it feeds, without the key | `requires`, `optional` |
+| `on_invalid` | what the reader sends or does when the key is old, bad, failed or never written. Every `requires` reader fills it | `not_available` (its protocol's "not available" code), `withholds` (does not send the message or produce the output), `flags_output` (its output carries the flags), `substitute`, `ignores`, `uses_value` (uses the value whatever its flags), `unrecorded` |
+| `substitute` | what stands in when no source writes the key, and in the note its guard | a setting in the reader's connection config (`assumed_accuracy_ft`), or a key the reader reads (`TALT`) |
+
+and per key, for an exchange between modules:
+
+| Column | What it says |
+|---|---|
+| `handoff` | `echo_rule` on a pilot setting (roadmap 9.1(b)); or `staging: <SEQ key>`, the key the block's writer writes last, so a reader acts when it changes (`FPLSEQ`, `FPLIMPSEQ`, `APCMDSEQ`) |
+
+```yaml
+GPS_ACCURACY_VERTICAL: {..., readers: {gdl90_out: 'requires: the geo altitude''s VFOM; ...'}, on_invalid: {gdl90_out: 'not_available, substitute: VFOM 0x7FFF, ...'}, substitute: {gdl90_out: 'assumed_accuracy_ft: only while no source has ever written the key; ...'}}
+```
+
+The readers declared so far are gdl90_out, fpl_exchange, flightplan, compute (a
+function's `inputs`), xplane (`send:`, `dataref_writes:` and its autopilot
+adapter), canfix (`outputs`), tessera (`show:`, and the state keys its autopilot mode keys light from) and mavlink. pyEfis is not
+declared here: ARCHG2 checks pyEfis from its side.
+
+### The read scan
+
+The scan reads the code for reads, as it does for writes: a read call
+(`db_read`, `db_get_item`, `get_item`, `read` and the rest of `READ_CALLS`)
+on a key named in any form the write scan names, and a module's own function
+that hands a parameter on to one, at any depth. gdl90_out reads through
+`accuracy_ft(key)`, which calls `valid(key)`, then `item(key)`, then
+`get_item(key)`. A name bound to such a function (`v = self.r.valid`) is one
+too. A class that subclasses a fix-gateway class imported by name
+(`from fixgw.autopilot import Adapter`) takes the base class's reads and read
+wrappers: the autopilot adapters read `APCMD` and `APCMDSEQ` in
+`fixgw/autopilot.py`, and those reads are xplane's and mavlink's. Shipped YAML reads are listed in `READ_YAML` in the scanner: compute's
+`inputs`, a canfix map's `outputs`, X-Plane's `send` and `dataref_writes`, the
+tessera page's `show`, and gdl90_out's `geo_altitude_key`.
+
+- **A declared reader with no read in its code fails.**
+  `GPS_ACCURACY_VERTICAL: writers.yaml lists gdl90_out as a reader, and the scan finds no read of it in gdl90_out's code`.
+  The read moved, or stopped. Remove the reader, or read the key under a name
+  the scan sees.
+- **A read the register does not declare is a notice**, printed before the
+  failures, for a module that declares a reader somewhere and does not write
+  the key. It is not a failure, because a read under a computed name
+  (`self.geo_key`, a traffic slot's `"TFC%d" % n`) is not seen, so the scan
+  cannot show the declared side is complete.
+
+The other reader checks: a `requires` reader with no `on_invalid`; a token
+outside its column's list; an `on_invalid` or `substitute` cell for a module
+that is not a reader; a substitute that is neither a key the reader reads nor
+a setting in its shipped connection config; a substitute whose reader's
+`on_invalid` does not say `substitute`; `echo_rule` on a key that is not a
+pilot setting; and a `staging` key that is not in the database, or that no
+writer of the block writes.
+
+### Coverage for an install
+
+```sh
+python tools/check_provider_coverage.py ~/makerplane/fixgw/config/preferences.yaml.custom
+python tools/check_provider_coverage.py PREFERENCES --reader gdl90_out   # every key it reads
+python tools/check_provider_coverage.py --all --reader gdl90_out        # and every writer, with its datum
+```
+
+The input is a preferences file. Its `enabled:` block is laid over the shipped
+`preferences.yaml`, as the gateway lays `preferences.yaml.custom` over it. For
+each enabled reader the tool lists each `requires` key that no enabled module
+writes and no substitute covers, and exits 1 when there is one. On the EFB5
+bench set (xplane, gdl90_out, flightplan and compute) it prints both accuracy
+keys for gdl90_out.
+
+- **A writer** is an enabled module under `writers` or `sim`, since a simulator
+  stands in for the source on a bench. The panel counts when `NETFIX` is
+  enabled, because the panel reaches the bus through it. A relay never
+  originates a value.
+- **A substitute** covers the key when it is a key with an enabled writer, or a
+  setting the install sets, read from the connection file the preferences'
+  `includes:` names, in the install's directory first. The tool prints a
+  `note:` line for each one in effect. The output then carries a value its
+  source did not report, and the note says so.
+- **Not followed:** whether a compute output's own inputs are fed. compute's
+  missing inputs are listed under compute.
+
 ## Writers by class (ARCHG3b)
 
 Roadmap 9.1 counts writers by class (Bill, 2026-11-26, card 08ec3c22 on
@@ -206,6 +306,23 @@ declare an echo, because they never count as a writer.
 
 The list of settings is `SETTING_KEYS` in the tool, not the register. Adding a
 key to it is Bill's ruling, so a `kind: setting` on any other key fails.
+
+- **A command channel may have the writers granted to it** (9.1(c), AER-7036).
+  A command key carries events, not a value, and `seq` arbitrates its writers,
+  so no `select` applies. The channels are `APCMD`, `APCMDSEQ` and `FPLCMD`,
+  marked `kind: command` in the register. `COMMAND_KEYS` in the tool names each
+  one's granted writers: the panel on all three, and the Tessera head on `APCMD`
+  and `APCMDSEQ` (Elon, AER-7033). A marked channel whose writers are all
+  granted is not on the baseline. A writer outside the grant fails, because 9.1's
+  `FPLCMD` block says a third writer needs its own ruling. An unmarked channel is
+  counted as any other key.
+
+The class holds per writer for `APCMD`, not across writers. The verb and its
+seq are two keys, and the X-Plane source reads `APCMD` when `APCMDSEQ` moves
+(`plugins/xplane/autopilot.py`, `_on_seq`). Two heads that interleave can make
+it act on one head's verb twice and drop the other's. `FPLCMD` does not have
+this gap, because its seq is inside the string. Roadmap 9.1's AFC request
+channel block records the residual.
 
 ## The checks, and what to do when one fails
 
@@ -295,6 +412,15 @@ stays a counted multi-writer key until the plugin is fixed.
 Only the seven settings may carry `kind: setting`. A new setting needs Bill's
 ruling, then a change to `SETTING_KEYS`, which a reviewer sees. An `echo` cell on
 a key that is not a setting fails for the same reason.
+
+**`VS: writers.yaml marks it kind: command, and roadmap 9.1(c) grants only ...`.**
+Only the listed command channels may carry `kind: command`, and only their
+granted writers may write them (`FPLCMD: aaa writes a command channel that
+grants only pyefis`). A new channel or writer is a ruling, routed through Elon,
+then a change to `COMMAND_KEYS`.
+
+**`APCMD: a command channel whose writers are all granted, and still on the baseline`.**
+Delete the entry from `tests/arch/key_writers_baseline.yaml`.
 
 **`BARO: a pilot setting whose external writers all follow the panel, and still on the baseline`.**
 Good news: every device now follows the panel. Delete the entry from

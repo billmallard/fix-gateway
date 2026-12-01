@@ -1,3 +1,4 @@
+import os
 import pytest
 import fixgw.plugins.netfix
 from collections import namedtuple
@@ -126,12 +127,23 @@ entries:
   initial: "Loaded"
 """
 
+# CIFAST: CI runs these tests on parallel pytest-xdist workers, and two workers
+# serving on one fixed port collide (OSError 98, Address already in use). Each
+# worker gets its own port: 34901 for gw0 or a serial run, 35001 for gw1, and so on.
+NETFIX_PORT = 34901 + 100 * int(os.environ.get("PYTEST_XDIST_WORKER", "gw0")[2:])
+
+
+@pytest.fixture
+def netfix_port():
+    return NETFIX_PORT
+
+
 @pytest.fixture
 def netfix_config():
-    return """
+    return f"""
 type: server
 host: 0.0.0.0
-port: 34901
+port: {NETFIX_PORT}
 buffer_size: 1024
 timeout: 1.0
 """
@@ -155,7 +167,7 @@ def plugin(netfix_config,database):
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     sock.settimeout(1.0)
-    sock.connect(("127.0.0.1", 34901))
+    sock.connect(("127.0.0.1", NETFIX_PORT))
 
     yield Objects(
         pl=pl,
