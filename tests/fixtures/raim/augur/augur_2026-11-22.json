@@ -1,20 +1,15 @@
 {
-"source":"EUROCONTROL AUGUR REST API /api/v1/outage/ (augur.eurocontrol.int)",
-"note":"NANU 2026103 in force (PRN 21 unusable UFN). AUGUR used almanac_file 326, which it does not serve; RAIM2 runs on the CelesTrak YUMA almanac of the same GPS week.",
+"attribution":"Outage windows derived from EUROCONTROL AUGUR RAIM outage predictions (https://augur.eurocontrol.int), retrieved 2026-11-30.",
+"note":"NANU 2026103 in force (PRN 21 unusable UFN). RAIM2 runs on the CelesTrak YUMA almanac of the same GPS week; AUGUR no longer serves the one it used.",
 "window":[
 "2026-11-22T10:00:00Z",
 "2026-11-25T00:00:00Z"
 ],
-"augur_almanac_file":326,
-"augur_nanus":[
-2026103
-],
 "settings":{
-"algorithm":"FD",
-"procedure":"RNP_APCH_03",
-"hal_m":555.6,
-"selective_availability":"unaware_ON",
+"receiver":"TSO-C129 FD, SA on",
 "baro_aiding":false,
+"rnp":0.3,
+"hal_m":555.6,
 "altitude_m":0.0
 },
 "almanac":"2026_almanac.yuma.week0398.061440.txt",
@@ -26,8 +21,14 @@
 "nanu":2026103
 }
 ],
-"masks":{
+"masks_deg":{
 "10.0":[
+{
+"code":"GCAD",
+"lat":28.12417,
+"lon":-16.74278,
+"outages":[]
+},
 {
 "code":"BIGJ",
 "lat":65.99528,
@@ -585,6 +586,12 @@
 ]
 },
 {
+"code":"HELX",
+"lat":25.67083,
+"lon":32.70639,
+"outages":[]
+},
+{
 "code":"LEAO",
 "lat":38.95333,
 "lon":-3.74139,
@@ -598,6 +605,12 @@
 "2026-11-24T05:34:18Z"
 ]
 ]
+},
+{
+"code":"LEIA",
+"lat":39.45444,
+"lon":-7.22167,
+"outages":[]
 },
 {
 "code":"LERJ",
@@ -640,6 +653,12 @@
 "2026-11-24T05:26:18Z"
 ]
 ]
+},
+{
+"code":"ENDB",
+"lat":62.06888,
+"lon":9.12121,
+"outages":[]
 },
 {
 "code":"ENWE",
@@ -1102,6 +1121,18 @@
 ]
 },
 {
+"code":"ENAS",
+"lat":78.92773,
+"lon":11.8748,
+"outages":[]
+},
+{
+"code":"ENAL",
+"lat":62.56244,
+"lon":6.11964,
+"outages":[]
+},
+{
 "code":"ENSJ",
 "lat":66.01785,
 "lon":12.616,
@@ -1293,6 +1324,18 @@
 "2026-11-24T05:55:18Z"
 ]
 ]
+},
+{
+"code":"HEGN",
+"lat":27.17861,
+"lon":33.80083,
+"outages":[]
+},
+{
+"code":"LTAV",
+"lat":39.45139,
+"lon":31.365,
+"outages":[]
 },
 {
 "code":"LOAH",
