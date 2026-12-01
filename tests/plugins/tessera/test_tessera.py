@@ -553,10 +553,10 @@ def test_the_range_keys_pulse_pyefis_map_range_buttons(rig, database, key_id, pu
 
 def test_the_declutter_key_names_each_level_and_pulses_the_glass_slot(rig, database):
     """DCLTR2 (CAP-217): the map page's key 4 shows MAPDCLTR as ALL, -1, -2
-    and -3, and a press pulses TSBTN144, the glass DCLTR button's slot, so
+    and -3, and a press pulses TSBTN150, the glass DCLTR button's slot, so
     the head steps the level as the glass does."""
     rec = Recorder()
-    database.callback_add("test", "TSBTN144", rec, None)
+    database.callback_add("test", "TSBTN150", rec, None)
     p, panel = rig(page=SHIPPED_MAP)
     assert accepted(p, panel)
     assert tile(panel, 4)["label"] == "DECLUTTER"
@@ -567,7 +567,7 @@ def test_the_declutter_key_names_each_level_and_pulses_the_glass_slot(rig, datab
     assert panel.rebuilds == 1
     panel.press(4)
     assert wait_for(lambda: ("ok", 4) in panel.feedback)
-    assert rec.calls == [("TSBTN144", True), ("TSBTN144", False)]
+    assert rec.calls == [("TSBTN150", True), ("TSBTN150", False)]
 
 
 def test_the_baro_key_pulses_pyefis_baro_focus_button(rig, database):
@@ -958,7 +958,7 @@ def test_rail_icons_are_glyphs_in_the_firmware_pack(name, ok):
     assert protocol.is_lucide(name) is ok
 
 
-def test_shipped_connection_lists_three_pages_that_load(database):
+def test_shipped_connection_lists_four_pages_that_load(database):
     with open(SHIPPED_CONNECTION) as f:
         cfg = yaml.safe_load(f)["tessera"]
     assert "page" not in cfg
@@ -966,16 +966,17 @@ def test_shipped_connection_lists_three_pages_that_load(database):
         "tessera/page.yaml",
         "tessera/map.yaml",
         "tessera/autopilot.yaml",
+        "tessera/flightplan.yaml",
     ]
     cfg = dict(cfg, CONFIGPATH=os.path.abspath("src/fixgw/config"))
     cfg.pop("load"), cfg.pop("module")
     p = tessera.Plugin("tessera", cfg, {})
-    assert [page.name for page in p.pages] == ["SPIKE", "MAP", "AUTOPILOT"]
-    assert p.icons == [None, MAP_ICON, "lc:e1de"]
-    assert [page.focus for page in p.pages] == ["TSBTN136", "TSBTN139", "TSBTN132"]
+    assert [page.name for page in p.pages] == ["SPIKE", "MAP", "AUTOPILOT", "FPL"]
+    assert p.icons == [None, MAP_ICON, "lc:e1de", "lc:e53e"]
+    assert [page.focus for page in p.pages] == ["TSBTN136", "TSBTN139", "TSBTN132", None]
     # The map page writes nothing the first page does not already write,
     # bar its DECLUTTER key's pulse (DCLTR2).
-    assert set(p.pages[1].written_keys()) - set(p.pages[0].written_keys()) == {"TSBTN144"}
+    assert set(p.pages[1].written_keys()) - set(p.pages[0].written_keys()) == {"TSBTN150"}
 
 
 def plugin_with(tmp_path, **cfg):

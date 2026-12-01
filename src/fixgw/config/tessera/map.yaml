@@ -6,7 +6,7 @@
 # MAPRANGE is the map's range in NM (MAPNM1), and a map follows it only if
 # its range_key names it.  RANGE - and + step the showing map's ladder.
 # DECLUTTER shows MAPDCLTR, the map's declutter level (DCLTR2, CAP-217), and
-# a press pulses TSBTN144, the glass DCLTR button's slot, so the head and the
+# a press pulses TSBTN150, the glass DCLTR button's slot, so the head and the
 # glass step the same level the same way.  A map follows it only if its
 # declutter_key names it.
 name: MAP
@@ -16,5 +16,5 @@ keys:
   - {id: 2, label: RANGE, text: "-", press: {pulse: TSBTN137}}          # map-range-down
   - {id: 3, label: RANGE, text: "+", press: {pulse: TSBTN138}}          # map-range-up
   - {id: 4, label: DECLUTTER, show: MAPDCLTR, enum: {0: ALL, 1: "-1", 2: "-2", 3: "-3"},
-     press: {pulse: TSBTN144}}                                           # map-declutter
+     press: {pulse: TSBTN150}}                                           # map-declutter
   - {id: 18, label: MENU, icon: settings, press: {pulse: SYSMENU}}
