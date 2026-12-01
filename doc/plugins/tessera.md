@@ -259,6 +259,8 @@ work; pyEfis's flight plan page does it (Bill's ruling on AER-7051,
 2026-12-01). A list of waypoints does not fit a fixed grid of round keys, and
 route entry and editing stay on the glass, the surface built for them.
 
+![The flight plan page](images/tessera/fpl_launchers.png)
+
 | Key | Pulses | pyEfis opens |
 |---|---|---|
 | FPL (FLIGHT PLAN) | `TSBTN144` | the FPL page, every menu closed |
