@@ -121,6 +121,8 @@ class Connection(object):
             self.__weather(d[len("weather;"):])
         elif d == "nexrad" or d.startswith("nexrad;"):
             self.__nexrad(d[len("nexrad;"):])
+        elif d == "stations" or d.startswith("stations;"):
+            self.__stations(d[len("stations"):])
         else:
             self.queue.put("@x{}!001\n".format(d).encode())
 
@@ -156,6 +158,20 @@ class Connection(object):
             return
         s = json.dumps(reply, separators=(",", ":"))
         self.queue.put("@xnexrad;{};{}\n".format(box, s).encode())
+
+    # Every station with a current METAR and its flight category (WXD5,
+    # AER-7106), JSON on one line as for weather.  It takes no argument: FIS-B
+    # METARs carry no position, so there is no box to filter by.
+    def __stations(self, arg):
+        if arg:
+            self.queue.put("@xstations!003\n".encode())
+            return
+        reply = weather.station_list_reply(time.time())
+        if reply is None:
+            self.queue.put("@xstations!005\n".encode())
+            return
+        s = json.dumps(reply, separators=(",", ":"))
+        self.queue.put("@xstations;{}\n".format(s).encode())
 
     def __flag(self, d):
         a = d.split(";")
