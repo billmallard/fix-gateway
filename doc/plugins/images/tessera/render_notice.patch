@@ -1,0 +1,13 @@
+--- a/tests/native/render_screens.cpp	2026-12-01 23:09:49.646150732 +0000
++++ b/tests/native/render_screens.cpp	2026-12-01 23:09:55.985150420 +0000
+@@ -111,6 +111,10 @@
+             std::ofstream out(field[1], std::ios::binary);
+             out << "P6\n" << width << " " << height << "\n255\n";
+             out.write(reinterpret_cast<const char*>(pixels.data()), static_cast<std::streamsize>(pixels.size()));
++        } else if (field.size() == 2 && field[0] == "rail") {  // "rail json-file": the host's AD_RAIL body (TESS3 patch)
++            if (!deck_model_rail_from_json(read_file(field[1]).c_str())) { fprintf(stderr, "rail refused: %s\n", field[1].c_str()); ++failures; }
++        } else if (field.size() == 2 && field[0] == "notice") {  // "notice <level> <seconds> <text>": AD_NOTIFY's arguments (AER-7033 patch)
++            if (!deck_model_notice_from_line(field[1].c_str())) { fprintf(stderr, "notice refused: %s\n", field[1].c_str()); ++failures; }
+         } else if (field.size() == 3 && field[0] == "agents") {  // "agents out-file json-file": the agents screen
+             if (!deck_model_agents_from_json(read_file(field[2]).c_str())) { fprintf(stderr, "agents refused: %s\n", field[2].c_str()); ++failures; continue; }
+             ui_show_view(1);
