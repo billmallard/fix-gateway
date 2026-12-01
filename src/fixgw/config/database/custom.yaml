@@ -52,6 +52,47 @@ items:
   initial: true
   tol: 0
 
+# One key per map layer (DCLTR8, CAP-217): MAP plus the layer id, shared by
+# every map as MAPRANGE is, so a one-tap toggle agrees across maps and heads.
+# Each initial is the layer's default_on in pyEfis (instruments/map/layers).
+# Writers: the pyEfis map, and state_persist's restore at start (the NAVSRC
+# pair).  MAPAIRSPACE comes with CAP-204.
+- key: MAPAIRPORTS
+  description: "Moving map airports layer on/off"
+  type: bool
+  initial: true
+  tol: 0
+
+- key: MAPFIXES
+  description: "Moving map fixes layer on/off"
+  type: bool
+  initial: false
+  tol: 0
+
+- key: MAPNAVAIDS
+  description: "Moving map navaids layer on/off"
+  type: bool
+  initial: true
+  tol: 0
+
+- key: MAPAIRWAYS
+  description: "Moving map airways layer on/off"
+  type: bool
+  initial: false
+  tol: 0
+
+- key: MAPROADS
+  description: "Moving map roads layer on/off"
+  type: bool
+  initial: true
+  tol: 0
+
+- key: MAPRIVERS
+  description: "Moving map rivers layer on/off"
+  type: bool
+  initial: true
+  tol: 0
+
 - key: MAPNDMODE
   description: "Moving map ND mode (0=off, 1=expanded, 2=ctr)"
   type: int
