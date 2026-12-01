@@ -1,0 +1,5 @@
+2026-12-01T07:02:28Z waiting for 8da4881a2382
+2026-12-01T07:02:28Z health {"flying": null, "queue": [{"id": "8da4881a2382", "requester": "AVIONICS", "issue": "AER-7033", "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\1df3493f-tess5-v27-panel-ap.yaml", "estimate_s": 1380.0, "blocked": null}], "in_window_now": true, "hands_off": false, "error": null}
+2026-12-01T07:02:43Z health {"flying": {"id": "8da4881a2382", "requester": "AVIONICS", "issue": "AER-7033", "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\1df3493f-tess5-v27-panel-ap.yaml", "started": "2026-12-01T07:02:29+00:00"}, "queue": [], "in_window_now": true, "hands_off": false, "error": null}
+2026-12-01T07:02:43Z flying -> on-start
+2026-12-01T07:02:45Z hook: sh session.sh start rc=0 2026-12-01T07:02:45Z start: tess5.py pid 2580029
