@@ -69,7 +69,10 @@ xplane:
 
         # idx 20 — Lat, lon, altitude
         # slots: [lat, lon, alt_ft_msl, alt_ft_agl, _, _, _, _]
-        20: [LAT, LONG, ALT, AGL, _, _, _, _]
+        # ALT is not read here: alt_ft_msl is true altitude, whatever the
+        # altimeter setting. ALT is the indicated altitude, read under
+        # datarefs: below (PROV2).
+        20: [LAT, LONG, _, AGL, _, _, _, _]
 
     # ---------------------------------------------------------------------
     # X-Plane -> FIX via named datarefs (RREF subscriptions). Use for values
@@ -96,8 +99,13 @@ xplane:
         EXTCRS:  sim/cockpit/radios/gps_course_degtm
         EXTCDI:  [sim/cockpit/radios/gps_hdef_dot, 0.4]
         EXTTF:   sim/cockpit/radios/gps_fromto
-        # Geometric height above MSL (metres) for TALT, the SVS camera height.
-        # Row 20's MSL slot already feeds ALT on the bench (TALTSRC1, AER-6458).
+        # The pilot's altimeter: indicated altitude at the pilot-side baro
+        # setting, which the autopilot block keeps in step with BARO. So the
+        # altimeter knob moves the tape about 1,000 ft per inHg, as in the
+        # aircraft, and PALT (compute.yaml) comes out right (PROV2).
+        ALT:     sim/cockpit2/gauges/indicators/altitude_ft_pilot
+        # Geometric height above MSL (metres) for TALT, the SVS camera height
+        # (TALTSRC1, AER-6458).
         TALT:    [sim/flightmodel/position/elevation, 3.28084]
         # The FMS's sequencing state (0 normal, 1 OBS, 2 suspended; 12.0.0)
         # and its OBS course (12.1.0), read only, for comparing with the

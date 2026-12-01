@@ -40,7 +40,12 @@ Config schema (``connections/xplane.yaml``):
             4:  [_,     _,   VS,  _,    _, _, _, _]      # mach/VVI/g
             17: [PITCH, ROLL, _,  HEAD, _, _, _, _]      # pitch/roll/headings
             18: [AOA,   _,   TRACK, _,  _, _, _, _]      # AOA/sideslip/paths
-            20: [LAT,   LONG, ALT, AGL, _, _, _, _]      # position
+            20: [LAT,   LONG, _,   AGL, _, _, _, _]      # position; slot 3 is MSL
+
+        # X-Plane -> FIX by dataref name (RREF). ALT is the indicated
+        # altitude, so it comes from the altimeter, not row 20 (PROV2).
+        datarefs:
+            ALT: sim/cockpit2/gauges/indicators/altitude_ft_pilot
 
         # FIX -> X-Plane. Same format. (Optional; omit for read-only.)
         send:

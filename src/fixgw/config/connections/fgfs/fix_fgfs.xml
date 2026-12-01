@@ -137,7 +137,8 @@
     <node>/orientation/path-deg</node>
    </chunk>
 
-   <!-- Position. ALT is the aircraft's MSL altitude, as X-Plane sends it. -->
+   <!-- Position. ALT is the altimeter's indicated altitude, at the setting
+        BARO writes below, as the xplane plugin reads it (PROV2). -->
    <chunk>
     <name>LAT: Latitude (deg)</name>
     <type>double</type>
@@ -153,10 +154,10 @@
    </chunk>
 
    <chunk>
-    <name>ALT: Altitude MSL (ft)</name>
+    <name>ALT: Indicated altitude (ft)</name>
     <type>double</type>
     <format>%.0f</format>
-    <node>/position/altitude-ft</node>
+    <node>/instrumentation/altimeter/indicated-altitude-ft</node>
    </chunk>
 
    <!-- TALT: the geometric MSL height the SVS camera reads, as the xplane

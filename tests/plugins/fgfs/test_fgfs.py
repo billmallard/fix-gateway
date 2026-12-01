@@ -261,6 +261,8 @@ def test_shipped_xml_emulated_sentence_round_trips(database):
         "/position/latitude-deg": 37.5135,
         "/position/longitude-deg": -122.2493,
         "/position/altitude-ft": 2500.4,
+        # Indicated at an altimeter setting below standard: not the MSL above.
+        "/instrumentation/altimeter/indicated-altitude-ft": 2440.4,
         "/position/altitude-agl-ft": 2480.0,
         "/autopilot/settings/heading-bug-deg": 270.0,
         "/instrumentation/gps/desired-course-deg": 300.0,
@@ -307,7 +309,9 @@ def test_shipped_xml_emulated_sentence_round_trips(database):
     assert value(database, "VPATH") == pytest.approx(-3.0)
     assert value(database, "LAT") == pytest.approx(37.5135)
     assert value(database, "LONG") == pytest.approx(-122.2493)
-    assert value(database, "ALT") == pytest.approx(2500.0)
+    # ALT is the altimeter's indicated altitude, TALT the MSL height (PROV2).
+    assert value(database, "ALT") == pytest.approx(2440.0)
+    assert value(database, "TALT") == pytest.approx(2500.0)
     assert value(database, "AGL") == pytest.approx(2480.0)
     assert value(database, "HEADBUG") == pytest.approx(270.0)
     assert value(database, "EXTCRS") == pytest.approx(300.0)

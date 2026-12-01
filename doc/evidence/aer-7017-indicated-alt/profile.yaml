@@ -1,0 +1,14 @@
+# AER-7017 (PROV2): ALT is the sim's indicated altitude. En route on V27 at
+# 7,500 ft with the autopilot coupled, the harness (capture.py) moves BARO on
+# the branch's bus, the path the pyEfis baro knob uses: +0.25 inHg, -0.25,
+# then back. ALT hold follows the indicated altitude, so the aircraft drifts
+# up to about 250 ft and comes back when BARO is restored. No disconnect.
+# Same route and altitude as AFC2b's session (aer-5856-xplane-settings).
+name: prov2-indicated-alt
+destination: KSMX
+departure: KSBA
+start: {fix: HENER, before_nm: 3, alt_ft: 7500}
+route:
+  - waypoint: GVO
+  - airway: {id: V27, exit: AVOLS}
+end: {after_fix: DOYLE, max_s: 900}
