@@ -15,10 +15,19 @@ import yaml
 
 import fixgw.plugins.tessera as tessera
 from fixgw.autopilot_names import LATERAL_MODES, REQUESTS, VERTICAL_MODES
-from fixgw.plugins.tessera import autopilot
+from fixgw.autopilot import MSG_HOLD_S
+from fixgw.plugins.tessera import autopilot, protocol
 from fixgw.plugins.tessera.page import LVL_OFF_COLOR, MODE_LOOKS, Page, PageError
 
-from .test_tessera import SHIPPED_CONNECTION, accepted, rig, fast, tile, wait_for  # noqa: F401
+from .test_tessera import (  # noqa: F401
+    SHIPPED_CONNECTION,
+    SHIPPED_PAGE,
+    accepted,
+    fast,
+    rig,
+    tile,
+    wait_for,
+)
 
 SHIPPED_AP = "src/fixgw/config/tessera/autopilot.yaml"
 DATABASE_AP = "src/fixgw/config/database/autopilot.yaml"
@@ -384,3 +393,91 @@ def test_shipped_connection_puts_the_page_on_the_rail(database):
 def test_a_mode_key_takes_nothing_but_its_mode(key):
     with pytest.raises(PageError):
         Page({"keys": [key]})
+
+
+# -- the source's message in the banner (AER-7033) ------------------------------
+
+REFUSAL = "NAV refused: no signal on NAV1"
+
+
+def notices_settle(panel, n):
+    """True once the panel has shown n banners and no more come."""
+    if not wait_for(lambda: len(panel.notices) >= n):
+        return False
+    time.sleep(0.3)
+    return len(panel.notices) == n
+
+
+def test_a_refusal_shows_in_the_banner(rig, database):
+    """A refused press changes no lamp; the source's reason is the only sign,
+    so it goes in the panel's warning banner for as long as APMSG holds it."""
+    p, panel = rig(page=SHIPPED_AP, notify=True)
+    source(database)
+    assert accepted(p, panel)
+    source(database, APMSG=REFUSAL)
+    assert notices_settle(panel, 1)
+    assert panel.notices == [("warn", int(MSG_HOLD_S), REFUSAL)]
+    assert p.thread.counters["notices"] == 1
+
+
+def test_a_message_shows_once_however_often_the_source_rewrites_it(rig, database):
+    p, panel = rig(page=SHIPPED_AP, notify=True)
+    source(database, APMSG=REFUSAL)
+    assert notices_settle(panel, 1)
+    for _ in range(3):  # AFC2 rewrites every key at least once per tol
+        source(database, APMSG=REFUSAL)
+    assert notices_settle(panel, 1)
+    source(database, APMSG="")  # the hold ran out
+    assert wait_for(lambda: p.thread.noticed == "")
+    source(database, APMSG=REFUSAL)  # the same refusal, a new press
+    assert notices_settle(panel, 2)
+
+
+def test_a_stale_message_is_not_shown(rig, database):
+    """Stale is removed, not shown: an old APMSG is from a source that has
+    gone quiet."""
+    source(database, APMSG=REFUSAL)
+    database.get_raw_item("APMSG").old = True
+    p, panel = rig(page=SHIPPED_AP, notify=True)
+    assert accepted(p, panel)
+    time.sleep(0.3)
+    assert panel.notices == []
+
+
+def test_the_banner_waits_for_the_autopilot_page(rig, database):
+    """A page with no mode keys shows no autopilot message; one still held
+    when the pilot opens the autopilot page shows then."""
+    source(database)
+    p, panel = rig(pages=[(SHIPPED_PAGE, None), (SHIPPED_AP, "lc:e1de")], notify=True)
+    assert accepted(p, panel)
+    source(database, APMSG=REFUSAL)
+    time.sleep(0.3)
+    assert panel.notices == []
+    assert wait_for(lambda: p.thread.rail_ok)
+    assert panel.tap_rail(1)
+    assert notices_settle(panel, 1)
+
+
+def test_a_panel_without_banners_gets_no_notify_line(rig, database):
+    """Firmware before the banner (no "notify":1, as 0.9.0) would answer
+    INVALID; nothing is sent."""
+    p, panel = rig(page=SHIPPED_AP)
+    source(database, APMSG=REFUSAL)
+    assert accepted(p, panel)
+    time.sleep(0.3)
+    assert panel.lines("AD_NOTIFY") == []
+
+
+@pytest.mark.parametrize(
+    "level, seconds, text, line",
+    [
+        ("warn", 10.0, REFUSAL, "AD_NOTIFY warn 10 " + REFUSAL),
+        ("warn", 0, "x", "AD_NOTIFY warn 1 x"),
+        ("warn", 99, "x", "AD_NOTIFY warn 30 x"),
+        ("warn", 5, "two\nlines", "AD_NOTIFY warn 5 two lines"),
+        ("warn", 5, "y" * 150, "AD_NOTIFY warn 5 " + "y" * 100),
+    ],
+    ids=["refusal", "floor", "ceiling", "one-line", "length"],
+)
+def test_notify_line_is_one_line_the_firmware_parses(level, seconds, text, line):
+    assert protocol.notify_line(level, seconds, text) == line
