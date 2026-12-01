@@ -13,17 +13,20 @@
 """Host for a Tessera touch panel (TESS1 spike, AER-5754).
 
 The panel is a GUITION JC1060P470C running the open Tessera "Stream Deck"
-firmware.  It holds no actions: this plugin pushes one page of text keys
+firmware.  It holds no actions: this plugin pushes a page of text keys
 built from FIX values and turns each press into the FIX writes the page file
-names.  The protocol is in protocol.py; the page in page.py; the behaviour in
-doc/plugins/tessera.md.
+names.  The rail down the panel's left edge holds one button per page (TESS3,
+AER-6960).  The protocol is in protocol.py; a page in page.py; the behaviour
+in doc/plugins/tessera.md.
 
-One thread owns the serial port.  It handshakes, pings every second, pushes
-the page when a shown value changes (waiting for each push's answer, with one
-resend), answers presses, and reconnects after an unplug, a refused or
-silent handshake, or a panel that stops answering.
+One thread owns the serial port.  It handshakes, sends the rail, pings every
+second, pushes the shown page when a value on it changes (waiting for each
+push's answer, with one resend), sets the panel's clock to UTC, answers presses
+and rail taps, and reconnects after an unplug, a refused or silent handshake,
+or a panel that stops answering.
 """
 
+import datetime
 import os
 import threading
 import time
@@ -39,6 +42,7 @@ from .page import Page, PageError
 _KNOWN_CONFIG = {
     "port",
     "page",
+    "pages",
     "min_refresh",
     "identify_interval",
     "reconnect_interval",
@@ -46,6 +50,42 @@ _KNOWN_CONFIG = {
 }
 READ_TIMEOUT = 0.05  # s; the loop's tick
 RX_MAX = 32768  # bytes buffered without a newline before the link is reset
+
+
+def _page_entries(config):
+    """(path, rail icon) per page, in rail order.  `pages` lists them; the
+    older single `page` is a list of one.  The first page is the panel's own
+    keys button, so it takes no icon; every later one needs one."""
+    if "pages" in config and "page" in config:
+        raise PageError("give pages or page, not both")
+    if "pages" not in config:
+        return [(config.get("page", "tessera/page.yaml"), None)]
+    entries = config["pages"]
+    if not isinstance(entries, list) or not entries:
+        raise PageError("pages is a list of {file: ..., icon: ...}")
+    if len(entries) > protocol.RAIL_MAX:
+        raise PageError("more than {} pages".format(protocol.RAIL_MAX))
+    result = []
+    for n, entry in enumerate(entries):
+        if (
+            not isinstance(entry, dict)
+            or not set(entry) <= {"file", "icon"}
+            or not isinstance(entry.get("file"), str)
+        ):
+            raise PageError("page {}: {{file: PATH, icon: lc:XXXX}}".format(n + 1))
+        icon = entry.get("icon")
+        if n == 0 and icon is not None:
+            raise PageError(
+                "page 1 is the panel's keys button, which draws its own icon"
+            )
+        if n > 0 and not protocol.is_lucide(icon):
+            raise PageError(
+                "page {}: icon {!r} is not a glyph in the firmware's pack".format(
+                    n + 1, icon
+                )
+            )
+        result.append((entry["file"], icon))
+    return result
 
 
 class LinkError(Exception):
@@ -108,14 +148,30 @@ class MainThread(threading.Thread):
     ping_interval = protocol.PING_INTERVAL
     ack_seconds = protocol.CFG_ACK_SECONDS
     handshake_seconds = protocol.HANDSHAKE_SECONDS
+    time_interval = protocol.TIME_INTERVAL
 
-    def __init__(self, parent, page, opener=SerialLink.open, clock=time.monotonic):
+    def __init__(
+        self,
+        parent,
+        pages,
+        icons,
+        opener=SerialLink.open,
+        clock=time.monotonic,
+        utcnow=lambda: datetime.datetime.now(datetime.timezone.utc),
+    ):
         super().__init__(daemon=True)
         self.parent = parent
         self.log = parent.log
-        self.page = page
+        self.pages = pages
+        # icons[n] is the rail icon of page n; the first page is the keys
+        # button, which draws its own.
+        self.icons = icons
+        # The page the pilot chose.  It outlives a reconnect, so a replugged
+        # panel comes back on the same page.
+        self.current = 0
         self.opener = opener
         self.clock = clock
+        self.utcnow = utcnow
         cfg = parent.config
         self.port_path = cfg.get("port")
         self.min_refresh = float(cfg.get("min_refresh", 0.1))
@@ -139,7 +195,10 @@ class MainThread(threading.Thread):
                 "too_big",
                 "presses",
                 "alerts",
+                "rails",
+                "rail_taps",
                 "pings",
+                "clock_sets",
                 "restarts",
             )
         )
@@ -197,6 +256,7 @@ class MainThread(threading.Thread):
             )
         )
         self.reset_session()
+        self.send_rail(link)
         self.dirty.set()
         while not self.stopping.is_set():
             for line in link.lines():
@@ -206,6 +266,10 @@ class MainThread(threading.Thread):
                 link.send(protocol.PING)
                 self.counters["pings"] += 1
                 self.last_ping = now
+            if now >= self.time_due:
+                link.send(protocol.time_line(self.utcnow()))
+                self.counters["clock_sets"] += 1
+                self.time_due = now + self.time_interval
             if self.ack_due is not None and now >= self.ack_due:
                 if self.attempts >= 2:
                     raise LinkError("the panel did not answer the page twice")
@@ -224,10 +288,11 @@ class MainThread(threading.Thread):
                 and now - self.last_push >= self.min_refresh
             ):
                 self.dirty.clear()
+                shown = self.current
                 payload = protocol.layout_payload(
-                    self.page.buttons(self.parent.db_read)
+                    self.pages[shown].buttons(self.parent.db_read)
                 )
-                if payload != self.acked:
+                if (shown, payload) != (self.acked_page, self.acked):
                     if len(payload) > protocol.LAYOUT_MAX:
                         self.rejected = True
                         self.log.error(
@@ -236,20 +301,40 @@ class MainThread(threading.Thread):
                             )
                         )
                     else:
+                        if shown != self.context_page:
+                            link.send(protocol.context_line(self.pages[shown].name))
+                            self.context_page = shown
                         self.attempts = 0
+                        self.sent_page = shown
                         self.send_page(link, payload)
 
     def reset_session(self):
         self.acked = None  # the payload the panel accepted this session
+        self.acked_page = None  # the page index of that payload
         self.sent = None  # the payload awaiting an answer
+        self.sent_page = None
+        self.context_page = None  # the page the panel's header names
+        self.rail_ok = False  # the panel accepted this session's rail
         self.ack_due = None
         self.attempts = 0
         self.rejected = False
         self.last_push = float("-inf")
         self.last_ping = float("-inf")
+        self.time_due = float("-inf")  # the clock is set on connect
         self.identify_due = self.clock() + self.identify_interval
         self.identify_deadline = None
         self.identify_misses = 0
+
+    def send_rail(self, link):
+        """The rail, and the keys screen to the front: a panel that a PC host
+        or its own default rail left on another screen would hide our page.
+        The panel keeps neither through a restart (deck_model.c s_rail)."""
+        shortcuts = [(page.name, icon) for page, icon in zip(self.pages, self.icons)]
+        self.rail_ok = False
+        self.context_page = None
+        self.counters["rails"] += 1
+        link.send(protocol.rail_line(shortcuts[1:]))
+        link.send(protocol.VIEW_KEYS)
 
     def send_page(self, link, payload):
         for line in protocol.layout_lines(payload):
@@ -279,20 +364,37 @@ class MainThread(threading.Thread):
         if line.startswith(protocol.CFG_END + " "):
             self.cfg_answer(line)
             return
+        if line == protocol.RAIL + " OK":
+            self.rail_ok = True
+            return
+        for answer in (protocol.RAIL, protocol.VIEW, protocol.CONTEXT):
+            if line == answer + " INVALID":
+                self.log.error("Tessera: the panel refused {}".format(answer))
+                return
+        if line == protocol.TIME + " INVALID":
+            # time_service.c refuses a year before 2024: the host clock is unset.
+            self._once("time", "Tessera: the panel refused the host's clock")
+            return
         message = protocol.parse_line(line)
         if not message:
             return
         kind = message.get("type")
         if kind == "deck_event" and type(message.get("button")) is int:
             self.press(link, message["button"], message.get("hold") is True)
+        elif kind == "rail" and type(message.get("i")) is int:
+            self.rail_tap(message["i"])
         elif kind == "info":
             self.identify_deadline = None
             self.identify_misses = 0
             if message.get("bootId") != self.boot_id:
                 self._note_boot(message)
                 # The restarted panel shows the layout it saved, not ours:
-                # presses wait until it accepts the page again.
-                self.acked = None
+                # presses wait until it accepts the page again.  Its rail is
+                # its own default again too, and a power-on restart also
+                # clears its clock, so the time goes again.
+                self.acked = self.acked_page = None
+                self.send_rail(link)
+                self.time_due = float("-inf")
                 self.dirty.set()
 
     def cfg_answer(self, line):
@@ -301,7 +403,7 @@ class MainThread(threading.Thread):
         self.ack_due = None
         answer = line[len(protocol.CFG_END) + 1 :]
         if answer.startswith("OK"):
-            self.acked = self.sent
+            self.acked, self.acked_page = self.sent, self.sent_page
             self.counters["acks"] += 1
             return
         # INVALID and TOO_BIG are answers about the page, so sending it again
@@ -332,9 +434,16 @@ class MainThread(threading.Thread):
                 ),
             )
         else:
-            writes = self.page.writes(button)
+            # The page the panel shows is the one it last accepted, which is
+            # not yet the one a rail tap just chose.
             try:
+                writes = self.pages[self.acked_page].writes(
+                    button, self.parent.db_read
+                )
                 for key, value in writes:
+                    # A page file names the keys a press pulses or sets, so
+                    # the scan cannot; a mode key's request is these two.
+                    # writes: APCMD, APCMDSEQ
                     self.parent.db_write(key, value)
                 ok = bool(writes)
             except Exception as exc:
@@ -344,6 +453,34 @@ class MainThread(threading.Thread):
         if not ok:
             self.counters["alerts"] += 1
         link.send(protocol.feedback(button, ok))
+
+    def rail_tap(self, index):
+        """{"type":"rail","i":N}: show page N and give the knob to what it
+        names.  The firmware has already brought the keys screen forward."""
+        self.counters["rail_taps"] += 1
+        if not self.rail_ok:
+            # Our rail is not up yet: N indexes the panel's default rail.
+            self._once(
+                "rail-unacked",
+                "Tessera: rail tap {} before the panel accepted the rail; ignored".format(
+                    index
+                ),
+            )
+            return
+        if not 0 <= index < len(self.pages):
+            self._once(
+                "rail-unknown", "Tessera: rail tap {} names no page".format(index)
+            )
+            return
+        self.current = index
+        self.dirty.set()
+        try:
+            for key, value in self.pages[index].focus_writes():
+                self.parent.db_write(key, value)
+        except Exception as exc:
+            self.log.error(
+                "Tessera: focus for page {} failed: {!r}".format(index + 1, exc)
+            )
 
     # -- helpers -------------------------------------------------------
 
@@ -375,30 +512,46 @@ class Plugin(plugin.PluginBase):
         super().__init__(name, config, config_meta)
         for key in sorted(set(config) - _KNOWN_CONFIG):
             self.log.warning("Unknown configuration option '{}' ignored".format(key))
-        path = config.get("page", "tessera/page.yaml")
-        if not os.path.isabs(path) and config.get("CONFIGPATH"):
-            path = os.path.join(config["CONFIGPATH"], path)
         try:
-            self.page = Page.load(path)
-            for key in self.page.named_keys():
-                self.db_get_item(
-                    key
-                )  # KeyError: the page names a key the database lacks
-            for key in self.page.pulsed_keys():
-                if self.db_get_item(key).typestring != "bool":
-                    raise PageError("pulse key {} is not a bool".format(key))
-        except (OSError, PageError, KeyError) as exc:
-            self.log.error("Tessera page {}: {!r}".format(path, exc))
+            entries = _page_entries(config)
+        except PageError as exc:
+            self.log.error("Tessera pages: {}".format(exc))
             raise plugin.PluginFail from exc
-        self.thread = MainThread(self, self.page)
+        self.pages, self.icons = [], []
+        for path, icon in entries:
+            if not os.path.isabs(path) and config.get("CONFIGPATH"):
+                path = os.path.join(config["CONFIGPATH"], path)
+            try:
+                page = Page.load(path)
+                for key in page.named_keys():
+                    self.db_get_item(
+                        key
+                    )  # KeyError: the page names a key the database lacks
+                for key in page.pulsed_keys():
+                    if self.db_get_item(key).typestring != "bool":
+                        raise PageError("pulse key {} is not a bool".format(key))
+            except (OSError, PageError, KeyError) as exc:
+                self.log.error("Tessera page {}: {!r}".format(path, exc))
+                raise plugin.PluginFail from exc
+            self.pages.append(page)
+            self.icons.append(icon)
+        names = [page.name for page in self.pages]
+        if len(set(names)) != len(names):
+            # The rail lights the button whose page name the header shows.
+            self.log.error("Tessera pages: two pages share a name: {}".format(names))
+            raise plugin.PluginFail
+        self.thread = MainThread(self, self.pages, self.icons)
+
+    def shown_keys(self):
+        return sorted({key for page in self.pages for key in page.shown_keys()})
 
     def run(self):
-        for key in self.page.shown_keys():
+        for key in self.shown_keys():
             self.db_callback_add(key, self.thread.mark_dirty)
         self.thread.start()
 
     def stop(self):
-        for key in self.page.shown_keys():
+        for key in self.shown_keys():
             self.db_callback_del(key, self.thread.mark_dirty)
         self.thread.stop()
         if self.thread.is_alive():
@@ -413,6 +566,7 @@ class Plugin(plugin.PluginBase):
         status["Connected"] = t.connected
         status["Firmware"] = t.info.get("firmwareVersion")
         status["Boot Id"] = t.boot_id
+        status["Page"] = t.pages[t.current].name
         for name, value in t.counters.items():
             status[name.replace("_", " ").title()] = value
         status["Last Error"] = t.last_error

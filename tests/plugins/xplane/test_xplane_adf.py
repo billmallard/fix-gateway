@@ -1,7 +1,7 @@
 """X-Plane as the ADF receiver (ADF1, AER-6955).
 
-The adapter writes ADF1RB with the receiver's flags, ADF1MODE from the sim's
-ADF power switch, and ADF1FREQ both ways. These tests run it on the real
+The adapter writes ADF1RB with the receiver's flags, and ADF1MODE and
+ADF1FREQ both ways (a pilot's mode request and tune go to the sim, ADF3). These tests run it on the real
 database the default configuration loads, so every key is read back with its
 real type, range and tol. The sim is a dict of dataref values fed through the
 same RREF indices the plugin subscribes.
@@ -181,6 +181,74 @@ def test_a_tune_before_the_sim_is_heard_waits(sim):
     sim.reply()                             # the sim's frequency is the active one
     assert sim.bus("ADF1FREQ")[0] == 362.0
     assert sim.sent == []
+
+
+# ---------------------------------------------------------------------------
+# Mode request (ADF3): the pilot asks through the receiver
+# ---------------------------------------------------------------------------
+
+def test_a_pilot_mode_request_is_sent_to_the_sim_and_held_until_it_shows(sim):
+    sim.reply(power=2)
+    sim.db.write("ADF1MODE", 1)             # ANT
+    sim.adf.poll()
+    assert sim.drefs() == [(adf.POWER_DREF, 1.0)]
+    # A reply in flight still says ADF: the bus keeps the request, nothing
+    # is sent back, and the bearing follows the mode the sim is really in.
+    sim.reply()
+    assert sim.bus("ADF1MODE") == (1, False, False, False)
+    assert sim.bus("ADF1RB") == (30.0, False, False, False)
+    sim.reply(power=1)
+    assert sim.bus("ADF1MODE") == (1, False, False, False)
+    assert sim.bus("ADF1RB")[3] is True     # ANT measures no bearing
+    sim.reply()
+    assert len(sim.drefs()) == 1
+
+
+def test_each_requestable_mode_reaches_the_sim(sim):
+    sim.reply(power=1)
+    for mode in (2, 3, 1):                  # ADF, BFO, ANT
+        sim.db.write("ADF1MODE", mode)
+        sim.adf.poll()
+        sim.reply(power=mode)
+        assert sim.bus("ADF1MODE") == (mode, False, False, False)
+    assert sim.drefs() == [(adf.POWER_DREF, 2.0), (adf.POWER_DREF, 3.0),
+                           (adf.POWER_DREF, 1.0)]
+
+
+def test_a_mode_request_the_sim_does_not_take_is_let_go(sim):
+    sim.reply(power=2)
+    sim.db.write("ADF1MODE", 3)
+    sim.adf.poll()
+    sim.reply(dt=adf.TUNE_SETTLE_S + 0.1)   # the sim stays in ADF
+    assert sim.bus("ADF1MODE")[0] == 2
+    sim.reply()
+    assert sim.drefs() == [(adf.POWER_DREF, 3.0)]    # not sent again
+
+
+def test_the_sims_own_mode_change_reaches_the_bus_and_is_not_sent_back(sim):
+    sim.reply(power=2)
+    sim.reply(power=3)                      # switched on the sim's own panel
+    assert sim.bus("ADF1MODE")[0] == 3
+    sim.adf.poll()
+    assert sim.sent == []
+
+
+def test_a_mode_request_before_the_sim_is_heard_waits(sim):
+    sim.db.write("ADF1MODE", 3)
+    sim.adf.poll()
+    assert sim.sent == []
+    sim.reply(power=2)
+    assert sim.bus("ADF1MODE")[0] == 2
+    assert sim.sent == []
+
+
+def test_a_tune_and_a_mode_request_together_are_both_sent(sim):
+    sim.reply()
+    sim.db.write("ADF1FREQ", 415.0)
+    sim.db.write("ADF1MODE", 3)
+    sim.adf.poll()
+    assert sorted(sim.drefs()) == sorted([(adf.FREQ_DREF, 415.0),
+                                          (adf.POWER_DREF, 3.0)])
 
 
 def test_frequency_scale_converts_both_ways(database):
