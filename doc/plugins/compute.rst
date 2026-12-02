@@ -30,11 +30,11 @@ with ``t: 3`` in ``database/variables.yaml``, ``FUELQt`` is ``FUELQ1``,
     module: fixgw.plugins.compute
     functions:
       - function: max
-        inputs: ["CHT11", "CHT12", "CHT13", "CHT14"]
+        inputs: ["CHT1c"]       # CHT11 .. CHT1<c>, c from variables.yaml
         output: CHTMAX1
 
       - function: altd
-        inputs: ["PALT", "TALT", "OAT"]
+        inputs: ["PALT", "OAT"]
         output: DALT
 
 Every function also accepts an optional ``require_leader`` flag:
@@ -53,7 +53,13 @@ Function catalog
 ================
 
 ``average``
-    Arithmetic mean of all ``inputs`` written to ``output``.
+    Arithmetic mean of the ``inputs`` that have been written.  Like ``sum``,
+    ``average``, ``max`` and ``span`` leave out an input no source has
+    written yet, and once written an input's ``old`` / ``bad`` / ``fail``
+    flags carry to the output.  The shipped ``EGTAVG1``, ``EGTSPAN1``,
+    ``EGTMAX1`` and ``CHTMAX1`` take ``EGT1c`` / ``CHT1c``, engine 1's
+    cylinders up to ``c``, so a four-cylinder install on ``c: 6`` still
+    publishes.
 
 ``sum``
     Sum of the ``inputs`` that have been written.  An input no source has
@@ -62,13 +68,16 @@ Function catalog
     output.  The shipped ``FUELQT`` is ``sum`` over ``FUELQt``.
 
 ``max``
-    Largest of the ``inputs`` (e.g. hottest CHT).
+    Largest of the ``inputs`` that have been written (e.g. hottest CHT).
 
 ``min``
-    Smallest of the ``inputs``.
+    Smallest of the ``inputs``.  Unlike ``max``, it waits until every input
+    has been written: the shipped ``NAV1GSV`` is ``min`` over ``NAV1DH`` and
+    ``NAV1GSNF``, and must not publish from one of them alone.
 
 ``span``
-    Difference between the largest and smallest input (e.g. EGT spread).
+    Difference between the largest and smallest input written (e.g. EGT
+    spread).
 
 ``altp``
     Pressure altitude from ``inputs: [BARO, ALT_MSL]``::
@@ -76,10 +85,14 @@ Function catalog
         PALT = ALT_MSL + 145442.2 * (1 - (BARO / 29.92126) ** 0.190261)
 
 ``altd``
-    Density altitude from ``inputs: [PALT, ALT_MSL, OAT]`` (OAT in degrees C)::
+    Density altitude from ``inputs: [PALT, OAT]`` (OAT in degrees C)::
 
-        std_temp = 15 - 1.98 * ALT_MSL / 1000
+        std_temp = 15 - 1.98 * PALT / 1000
         DALT     = PALT + 120 * (OAT - std_temp)
+
+    ISA temperature is defined on pressure altitude, so ``PALT`` is used in
+    both terms.  An older config listing ``[PALT, TALT, OAT]`` still works:
+    the middle input is ignored and never waited on.
 
 ``xte``
     Signed cross-track error in nautical miles from
@@ -107,7 +120,12 @@ Function catalog
     selector value is rounded and clamped to pick a source, whose value (and its
     ``bad`` / ``fail`` flags) is copied to ``output``.  This is the heart of the
     nav-source selector -- one canonical key always carries the *selected*
-    source.
+    source.  A source may be a number instead of a key: a constant that is
+    always fresh and valid.  A selected source key that nothing has written
+    fails ``output``, unless the function sets ``unwritten: initial``: then
+    the key's own initial value and flags are copied.  ``NAVSUPP`` uses this,
+    because only a supplemental receiver writes its ``NAV<n>SUPP`` and a real
+    radio's slot honestly reads its initial 0.
 
 ``remap``
     Emits ``table[round(index)]`` (clamped to the table) to ``output``, where
@@ -156,3 +174,13 @@ GPS2) onto X-Plane's single GPS, for the :doc:`xplane` plugin's
 The per-source keys (``GPSCRS``, ``NAV1CRS``, ...) are populated by the
 :doc:`xplane` plugin's ``datarefs`` subscriptions; on a real aircraft they would
 come from the GPS / nav-radio source plugins instead.
+
+``NAVSRC`` allows ``0`` .. ``3`` and the bearing-pointer selectors ``BRG1SRC`` /
+``BRG2SRC`` allow ``0`` .. ``4`` (``database/ahrs.yaml``). pyEfis's HSI labels
+every value in those ranges, ``3`` as ``GPS2`` in the GPS colour (ENUM2,
+AER-6457) and bearing source ``4`` as ``ADF1`` (ADF1, AER-6955). Nothing writes
+``3`` yet; the ``NAVSRC`` selects have no fourth input for it, and the bearing
+selects give it ``GPSBRG``, as their clamp did before ``ADF1BRG`` took slot
+``4``. CI
+runs pyEfis's ``tests/instruments/hsi/test_source_enums.py`` against this
+tree's database, so a range widened here needs its pyEfis label first.

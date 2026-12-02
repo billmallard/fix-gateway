@@ -17,6 +17,7 @@ def reset_server_globals(monkeypatch):
     old_preferences = server.preferences
     old_plugin_mods = server.plugin_mods
     old_plugins = server.plugins
+    old_load_failures = server.load_failures
     old_log = server.log
     old_leader = server.quorum.leader
 
@@ -24,6 +25,7 @@ def reset_server_globals(monkeypatch):
     server.preferences = {}
     server.plugin_mods = {}
     server.plugins = {}
+    server.load_failures = {}
     server.log = MagicMock()
     server.quorum.leader = True
     monkeypatch.delenv("INVOCATION_ID", raising=False)
@@ -34,6 +36,7 @@ def reset_server_globals(monkeypatch):
     server.preferences = old_preferences
     server.plugin_mods = old_plugin_mods
     server.plugins = old_plugins
+    server.load_failures = old_load_failures
     server.log = old_log
     server.quorum.leader = old_leader
 
@@ -80,6 +83,43 @@ def test_load_plugin_removes_internal_keys_and_sets_config_path():
     )
     assert server.plugin_mods["netfix"] is module
     assert server.plugins["netfix"] is plugin_class.return_value
+
+
+def test_a_plugin_whose_import_fails_appears_in_status_with_its_error(tmp_path):
+    # BUS1 (AER-6931): a plugin that failed to load was logged and then left
+    # out of status altogether, so the status page could not show it.
+    config_file = make_config_file(tmp_path)
+    write_preferences(tmp_path)
+    config = {
+        "database file": "{CONFIG}/db.yaml",
+        "connections": {
+            "broken": {"module": "fixgw.plugins.no_such_plugin", "load": True},
+        },
+    }
+    config_meta = {"connections": {"broken": {}}}
+    args = make_args(config_file=open(config_file))
+
+    with (
+        patch.object(
+            argparse.ArgumentParser, "parse_known_args", return_value=(args, [])
+        ),
+        patch("fixgw.server.cfg.from_yaml", return_value=(config, config_meta)),
+        patch("fixgw.server.database.init"),
+        patch("fixgw.server.database.write"),
+        patch("fixgw.server.database.listkeys", return_value=[]),
+        patch("fixgw.server.signal.signal"),
+        patch("fixgw.server.logging.basicConfig"),
+    ):
+        try:
+            server.main_setup()
+        finally:
+            args.config_file.close()
+
+    d = server.status.get_dict()
+    assert d["Connection: broken"] == {
+        "Running": False,
+        "Error": "ModuleNotFoundError: No module named 'fixgw.plugins.no_such_plugin'",
+    }
 
 
 def test_sig_int_handler_queues_quit():
@@ -241,6 +281,7 @@ def test_main_setup_loads_connections_and_initialization_files(tmp_path):
     initialize.assert_called_once_with(
         server.plugins,
         {"Configuration File": str(config_file), "Configuration Path": str(tmp_path)},
+        server.load_failures,
     )
     signal_handler.assert_has_calls(
         [

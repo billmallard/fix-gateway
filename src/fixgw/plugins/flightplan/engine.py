@@ -55,6 +55,12 @@
 #  (segment_integrity_reason, the same whole-commit rejection as an
 #  unsupported leg), reports the active segment and the distance left in it,
 #  and persists the table with the route.
+#
+#  OBS2 (AER-6084; makerplane/briefs/gps_obs_mode.md) adds GPS OBS mode: a
+#  pilot course through the active waypoint (FPLCMD OBS <deg>, FPLSTATE 4).
+#  The needle measures from that course line, TO/FROM follows the geometry
+#  and nothing sequences until the pilot cancels it (OBS OFF) or activates
+#  something else: Garmin's rule, Bill's ruling on packet AER-6048.
 
 import math
 
@@ -388,6 +394,7 @@ STATE_NONE = 0
 STATE_LEG = 1
 STATE_DIRECT = 2
 STATE_SUSP = 3
+STATE_OBS = 4   # OBS2 (AER-6084): a pilot course through the TO waypoint
 
 # --- Tier-2 internal sub-leg phase (PA13; not on the wire, persisted only
 # for restart continuity) -- HM/HF/HA/PI fly the sub-legs below around the
@@ -454,6 +461,35 @@ HAL_NM_DEFAULT = {"enr": 2.0, "term": 1.0, "lnav": 0.3}
 POSITION_TIMEOUT_S = 2.0
 DTO_MATCH_TOLERANCE_DEG = 0.001
 DIRECT_TO_NEEDS_POSITION_REASON = "NO POSITION"
+# OBS2 refusals (FPLMSG). Garmin: "OBS not available" with no active waypoint
+# or no position (GNS 430W p.186), and "Cannot be set for final approach
+# course or published holding patterns" (p.198).
+OBS_NO_WPT_REASON = "OBS N/A NO WPT"
+OBS_NO_POSITION_REASON = "OBS N/A NO POSITION"
+OBS_FINAL_REASON = "OBS N/A FINAL APPROACH"
+OBS_HOLD_REASON = "OBS N/A HOLD"
+OBS_PROC_TURN_REASON = "OBS N/A PROC TURN"
+OBS_VECTORS_REASON = "OBS N/A VECTORS"
+OBS_NO_FIX_REASON = "OBS N/A NO FIX"
+# AER-6144: the installed database/flightplan.yaml caps FPLSTATE below
+# STATE_OBS (a config dir from before OBS2), so the bus would clamp OBS to
+# SUSP. Refused rather than flown under the wrong annunciation.
+OBS_DATABASE_REASON = "OBS N/A DATABASE"
+# HOLDFIX0 (AER-6165): a commit that does not keep the active leg drops the
+# activation, as every commit did before, and says why on FPLMSG (Bill,
+# 2026-11-20, packet AER-6048).
+ACTIVE_LEG_REMOVED_REASON = "ACTIVE LEG REMOVED"      # the TO fix is gone
+ACTIVE_LEG_CHANGED_REASON = "ACTIVE LEG CHANGED"      # TO fix kept, its FROM or its path is not
+ACTIVE_LEG_AMBIGUOUS_REASON = "ACTIVE LEG AMBIGUOUS"  # the leg is in the plan more than once
+# ACT on a DF with a coded turn (Bill, AER-6294): refused, pointing the pilot
+# to Direct-To, where the coded turn cannot be flown as ruled. The aircraft
+# has already turned toward the fix (it is within ACT_DF_TURNED_DEG of the
+# nose, on the side away from the coded turn), there is no good TRACK to
+# turn from, or the fix is inside the turn's circle.
+ACT_DF_TURNED_DEG = 90.0
+ACT_DF_TURNED_REASON = "ACT N/A TURNED"
+ACT_DF_NO_TRACK_REASON = "ACT N/A NO TRACK"
+ACT_DF_TOO_CLOSE_REASON = "ACT N/A TOO CLOSE"
 
 
 class Waypoint:
@@ -608,6 +644,42 @@ def _course_change_deg(course_a, course_b):
     return abs(diff)
 
 
+def _same_fix(a, b):
+    """Two slots at one fix: the ident, and the position to within the
+    tolerance a staged direct-to is matched to its slot with (Appendix C)."""
+    return (a.id == b.id and abs(a.lat - b.lat) <= DTO_MATCH_TOLERANCE_DEG
+            and abs(a.lon - b.lon) <= DTO_MATCH_TOLERANCE_DEG)
+
+
+def _leg_path_key(w):
+    """What the engine flies into the slot's fix, beyond the fix itself:
+    two slots at the same fix with the same key are the same leg
+    (HOLDFIX0). Only the fields the slot's path terminator is flown from
+    count. IF and TF are the same great circle from the slot before, so a
+    plain waypoint the editor merges into a procedure's IF stays the same
+    leg. Fly-over and MAP change how the fix is sequenced and are part of
+    the leg. Altitude, speed, a hold's or a procedure turn's leg length and
+    the other flags are read from the route every cycle, so an edit to
+    them applies to the leg as it is flown."""
+    pt = "TF" if w.pt == "IF" else w.pt
+    flags = w.flags & (FLAG_FLYOVER | FLAG_MAP)
+    if pt == "TF":
+        fields = ()
+    elif pt == "DF":
+        fields = (w.turn,)
+    elif pt in PT_ARC:
+        fields = (w.turn, w.ctrlat, w.ctrlon, w.dst)
+    elif pt in (PT_HOLD | PT_PROC_TURN):
+        fields = (w.crs, w.turn)
+    else:   # CF, CA, FA and the vector legs: a course or heading
+        fields = (w.crs,)
+    return (pt, flags) + fields
+
+
+def _same_leg(a, b):
+    return _same_fix(a, b) and _leg_path_key(a) == _leg_path_key(b)
+
+
 def _check_route(waypoints, segments):
     reason = unsupported_leg_reason(waypoints)
     if reason is None:
@@ -625,6 +697,9 @@ class Engine:
         self.turn_bank_deg = float(config.get("turn_bank_deg", TURN_BANK_DEG_DEFAULT))
         self.alert_s = float(config.get("alert_s", ALERT_S_DEFAULT))
         self.hal_nm = dict(config.get("hal_nm", HAL_NM_DEFAULT))
+        # AER-6144: False when the bus cannot carry FPLSTATE = STATE_OBS. The
+        # plugin decides it from the database's declared range.
+        self.obs_available = bool(config.get("obs_available", True))
 
         self.route = []          # list[Waypoint]
         self.route_name = ""
@@ -643,6 +718,11 @@ class Engine:
 
         self.mode = "NONE"       # NONE | LEG | DIRECT
         self.suspended = False
+        # OBS2: the pilot's OBS course, magnetic, or None out of OBS. In OBS
+        # from_point is kept on that course line, CF_VIRTUAL_FROM_NM behind
+        # the TO waypoint, so whatever reads the leg's FROM point (the map,
+        # a hold entry predicted after it, OBS OFF) sees the course flown.
+        self.obs_crs = None
         self.act_leg = 0         # 1-based slot of the TO waypoint, 0 = none
         self.from_point = None   # Point
         self.to_point = None     # Point
@@ -663,6 +743,10 @@ class Engine:
         # true desired track of the leg flown this cycle, the track a DF's
         # coded turn starts from.
         self._cycle_gs_kt = 0.0
+        # GS at the last update, whatever was active (AER-6294): ACT on a
+        # coded DF sizes its turn from it, also from NONE or vectors, where
+        # no guidance cycle records _cycle_gs_kt.
+        self._last_gs_kt = 0.0
         self._cycle_magvar_deg = 0.0
         self._cycle_dtk_true = None
 
@@ -698,30 +782,103 @@ class Engine:
     # ------------------------------------------------------------------
     def load_route(self, waypoints, name, seq, segments, aprtype="", dbcyc=""):
         """waypoints: list[Waypoint]; segments: list[Segment], the RS1
-        segment table the waypoints' sgi index into. Any FPLSEQ change is
-        treated as a new plan: the previous activation is dropped (mode ->
-        NONE) and the pilot re-activates it with ACT/DTO. See
-        doc/plugins/flightplan.md for why edit-preserving activation was
-        not attempted in this first cut.
+        segment table the waypoints' sgi index into.
+
+        An edit to the active plan keeps the active leg (HOLDFIX0,
+        AER-6165): a commit that still contains it keeps it active, moved
+        to its new slot, with everything about how far along it the
+        aircraft is -- its phase, a hold's entry and dimensions, a DF's
+        turn, a fly-by turn in progress, SUSP and OBS. The leg is still
+        there when its TO fix is, with the same FROM fix in the slot before
+        it and the same path into it (_leg_path_key). A direct-to a plan
+        fix is flown from where the aircraft was, so only its TO counts. An
+        off-route direct-to is not in the plan and is kept as it is.
+        Anything else drops the activation (mode -> NONE), as every commit
+        did before, and the pilot re-activates with ACT/DTO.
 
         aprtype/dbcyc: block-level provenance (PA3) -- FPLAPRTYPE/FPLDBCYC.
+
+        Returns the FPLMSG reason an activation was dropped for, or None.
 
         Raises RouteRejected (guardrail 1) -- leaving the previously loaded
         route and activation state completely untouched -- if any leg's
         path terminator is not in PT_SUPPORTED (PA4), or the segment table
         does not describe the slots (RS1, segment_integrity_reason)."""
         _check_route(waypoints, segments)
+        old_route = self.route
         self.route = list(waypoints)
         self.segments = list(segments)
         self.route_name = name
         self.seq = seq
         self.aprtype = aprtype
         self.dbcyc = dbcyc
-        self._reset_activation()
+        if self.mode == "NONE":
+            self._reset_activation()
+            return None
+        if not self.act_leg:
+            return None   # an off-route direct-to: the plan is not flown
+        k, reason = self._find_active_leg(old_route)
+        if k is None:
+            self._reset_activation()
+            return reason
+        self._move_active_leg(old_route, k)
+        return None
+
+    def _find_active_leg(self, old_route):
+        """(slot, None): the active leg's slot in the new route; or (None,
+        reason) when the commit does not keep it. A leg found more than
+        once is not guessed at."""
+        old_to = old_route[self.act_leg - 1]
+        old_fr = old_route[self.act_leg - 2] if self.act_leg > 1 else None
+
+        def from_kept(j):
+            # Slot 1 is flown from the aircraft (ACT 1): it has no FROM slot.
+            if old_fr is None:
+                return j == 1
+            return j > 1 and _same_fix(self.route[j - 2], old_fr)
+
+        at_fix = [j for j in range(1, self.count + 1) if _same_fix(self.route[j - 1], old_to)]
+        if not at_fix:
+            return None, ACTIVE_LEG_REMOVED_REASON
+        if self.mode == "LEG":
+            at_fix = [j for j in at_fix if from_kept(j)]
+        legs = [j for j in at_fix if _same_leg(self.route[j - 1], old_to)]
+        if self.mode == "DIRECT" and len(legs) > 1:
+            # The slot before is not part of a direct-to, but it still says
+            # which of two copies of the fix the pilot went direct to.
+            legs = [j for j in legs if from_kept(j)] or legs
+        if len(legs) > 1:
+            return None, ACTIVE_LEG_AMBIGUOUS_REASON
+        if not legs:
+            return None, ACTIVE_LEG_CHANGED_REASON
+        return legs[0], None
+
+    def _move_active_leg(self, old_route, k):
+        """Re-index the activation from its slot in old_route to slot k of
+        the new route. A fly-by turn in progress is toward the next leg, so
+        it goes when the next leg changed, and the turn is judged again
+        against the new one on the next cycle."""
+        old = self.act_leg
+        old_next = old_route[old] if old < len(old_route) else None
+        new_next = self.route[k] if k < self.count else None
+        same_next = (old_next is None and new_next is None) or (
+            old_next is not None and new_next is not None and _same_leg(old_next, new_next))
+        self.act_leg = k
+        if self._turn_arc is not None:
+            self._turn_arc = dict(self._turn_arc, leg=self._turn_arc["leg"] + k - old)
+        if self._reversal_closest is not None:
+            key, dist = self._reversal_closest
+            self._reversal_closest = ((k,) + key[1:], dist)
+        if not same_next:
+            self._reversal_closest = None
+            if self._turning:
+                self._turning = False
+                self._turn_arc = None
 
     def _reset_activation(self):
         self.mode = "NONE"
         self.suspended = False
+        self.obs_crs = None
         self.act_leg = 0
         self.from_point = None
         self.to_point = None
@@ -749,6 +906,7 @@ class Engine:
             "dbcyc": self.dbcyc,
             "mode": self.mode,
             "suspended": self.suspended,
+            "obs_crs": self.obs_crs,
             "act_leg": self.act_leg,
             "from_point": self.from_point.to_dict() if self.from_point else None,
             "to_point": self.to_point.to_dict() if self.to_point else None,
@@ -789,6 +947,9 @@ class Engine:
         self.dbcyc = d.get("dbcyc", "")
         self.mode = d.get("mode", "NONE")
         self.suspended = d.get("suspended", False)
+        # A file from before OBS2 has no OBS course: not in OBS. Nor is a
+        # file restored onto a bus that cannot carry STATE_OBS (AER-6144).
+        self.obs_crs = d.get("obs_crs") if self.obs_available else None
         self.act_leg = d.get("act_leg", 0)
         fp = d.get("from_point")
         tp = d.get("to_point")
@@ -912,26 +1073,34 @@ class Engine:
         also when the coded side is the short way.
 
         No turn is set up -- the leg is the line from `start`, the short
-        way -- with no arrival track (the leg was started by ACT, DTO or a
-        RESUME off vectors, where the engine knows no track), or with the
+        way -- with no arrival track (a DTO or a RESUME off vectors, which
+        fly the line by rule; ACT refuses instead, _act_df_refusal), or with the
         fix inside the turn's circle, where no tangent reaches it. 8260.58D
         C-3.a requires a DF's fix outside every such path, so a published
         DF does not do that."""
+        turn = self._df_turn_path(wp, start, arrival_true, gs_kt)
+        if turn is not None:
+            self._df_turn = turn
+            self._leg_phase = LEGPHASE_DF_TURN
+
+    def _df_turn_path(self, wp, start, arrival_true, gs_kt):
+        """The coded turn _df_turn_start would fly, or None where it flies
+        none. Sets nothing, so ACT can check it before it activates."""
         if arrival_true is None or not self._df_coded_turn(wp):
-            return
+            return None
         cw = wp.turn == "R"
         r = hold_turn_radius_nm(gs_kt, self.turn_rate_deg_s)
         c_lat, c_lon = geo.destination_point(start.lat, start.lon,
                                              geo.wrap360(arrival_true + (90.0 if cw else -90.0)), r)
         d = geo.distance_nm(c_lat, c_lon, wp.lat, wp.lon)
         if d <= r:
-            return
+            return None
         theta = math.degrees(math.acos(r / d))
         to_fix = geo.bearing_deg(c_lat, c_lon, wp.lat, wp.lon)
         start_radial = geo.bearing_deg(c_lat, c_lon, start.lat, start.lon)
         exit_radial = geo.wrap360(to_fix - theta if cw else to_fix + theta)
         x_lat, x_lon = geo.destination_point(c_lat, c_lon, exit_radial, r)
-        self._df_turn = {
+        return {
             "lat": c_lat,
             "lon": c_lon,
             "r_nm": r,
@@ -940,7 +1109,6 @@ class Engine:
             "exit_lat": x_lat,
             "exit_lon": x_lon,
         }
-        self._leg_phase = LEGPHASE_DF_TURN
 
     def _df_turn_geometry(self, ac_lat, ac_lon):
         """Anchor, atd (arc length left to the tangent point), xtk and true
@@ -1135,7 +1303,8 @@ class Engine:
     # ------------------------------------------------------------------
     def handle_command(self, cmd_str, position, dto_staged=None):
         """position: (lat, lon, ok) -- current aircraft position and whether
-        it is fresh/good. dto_staged: (id, lat, lon, type) for a bare "DTO"
+        it is fresh/good -- or (lat, lon, ok, track_true), with the true
+        ground track or None if it is not good (AER-6294). dto_staged: (id, lat, lon, type) for a bare "DTO"
         (the editor's staged direct-to keys), or None.
 
         Returns (ack_value, msg) to write to FPLCMDACK/FPLMSG. ack_value is
@@ -1179,6 +1348,8 @@ class Engine:
             self._cmd_resume(position)
         elif verb == "SCALE":
             self._cmd_scale(arg)
+        elif verb == "OBS":
+            self._cmd_obs(arg, position)
         else:
             raise _Reject("PARSE")
 
@@ -1205,6 +1376,7 @@ class Engine:
         self._map_suspended = False
         self._approach_suppressed = False
         self.suspended = False
+        self.obs_crs = None   # OBS2: any ACT/DTO/DTOX leaves OBS
         if was_none:
             self._integrity_msg_posted = False
         self._prev_atd = None
@@ -1216,17 +1388,56 @@ class Engine:
         self._clear_leg_phase()
 
     def _cmd_act(self, arg, position):
+        """ACT <slot>: fly that slot's leg. A DF has no FROM fix (IPH
+        FAA-H-8083-16B p.6-7: "an unspecified track starting from an
+        undefined position"), so ACT on one starts it from the aircraft, not
+        from the slot before it -- after a CA that slot is only a stand-in
+        for where the climb ends. ACT on a DF means the leg before it is
+        done, so a coded turn is flown from the aircraft's track, as if the
+        leg had sequenced (Bill, AER-6294). DTO and a RESUME off vectors are
+        a fresh "proceed direct" and fly the line, the short way.
+
+        Where the coded turn cannot be flown as ruled, ACT is refused
+        (_act_df_refusal) before anything changes, so the leg already active
+        keeps its guidance: never a line in its place."""
         k = self._slot_arg(arg)
-        if k == 1:
+        wp = self.route[k - 1]
+        if k == 1 or wp.pt == "DF":
             lat, lon = self._require_position(position)
             from_pt = Point(lat, lon)
         else:
             from_pt = Point.from_waypoint(self.route[k - 2])
+        if self._df_coded_turn(wp):
+            reason = self._act_df_refusal(wp, from_pt, _position_track(position))
+            if reason is not None:
+                raise _Reject(reason)
         self._begin_activation()
         self.mode = "LEG"
         self.act_leg = k
         self.from_point = from_pt
-        self.to_point = Point.from_waypoint(self.route[k - 1])
+        self.to_point = Point.from_waypoint(wp)
+        if wp.pt == "DF":
+            self._df_turn_start(wp, from_pt, _position_track(position), self._last_gs_kt)
+
+    def _act_df_refusal(self, wp, start, track_true):
+        """The FPLMSG reason ACT cannot fly this coded DF's turn from
+        `start` on track_true, or None (Bill, AER-6294). The coded turn is
+        flown when the fix is more than ACT_DF_TURNED_DEG off the nose on
+        the side away from it; inside that the aircraft has already turned
+        toward the fix, and the coded turn would be most of a circle. A fix
+        on the coded side is the short way, and is flown. With no good
+        TRACK, or the fix inside the turn's circle, there is no coded turn
+        to fly either; each points the pilot to Direct-To."""
+        if track_true is None:
+            return ACT_DF_NO_TRACK_REASON
+        # + is right of the nose
+        off = (geo.bearing_deg(start.lat, start.lon, wp.lat, wp.lon) - track_true + 180.0) % 360.0 - 180.0
+        away = off < 0.0 if wp.turn == "R" else off > 0.0
+        if away and abs(off) <= ACT_DF_TURNED_DEG:
+            return ACT_DF_TURNED_REASON
+        if self._df_turn_path(wp, start, track_true, self._last_gs_kt) is None:
+            return ACT_DF_TOO_CLOSE_REASON
+        return None
 
     def _cmd_dto(self, arg, position, dto_staged):
         if arg is not None:
@@ -1263,8 +1474,8 @@ class Engine:
         # segment table alone. Slots k..LAST are still that one segment, so
         # FPLACTSEG keeps reporting it and FPLSEGREM counts from the
         # aircraft to k and on to the exit. The table is the editor's to
-        # write (one key, one writer), and an editor re-commit would drop
-        # this activation anyway (load_route).
+        # write (one key, one writer). An editor re-commit that keeps the
+        # fix keeps this direct-to (load_route).
         ac_lat, ac_lon = self._require_position(position)
         faf_idx, map_idx = self._faf_map_idx()
         self._begin_activation()
@@ -1322,6 +1533,8 @@ class Engine:
     def _cmd_susp(self):
         if self.mode == "NONE":
             raise _Reject("NO PLAN")
+        if self.obs_crs is not None:
+            raise _Reject("IN OBS")   # OBS already holds the waypoint; OBS OFF leaves it
         self.suspended = True
         # SUSP keeps the TO waypoint, so it keeps that waypoint's leg too:
         # a SUSP in a fly-by turn takes the desired track back from the
@@ -1330,6 +1543,8 @@ class Engine:
         self._turn_arc = None
 
     def _cmd_resume(self, position):
+        if self.obs_crs is not None:
+            raise _Reject("IN OBS")
         if self._map_suspended:
             faf_idx, map_idx = self._faf_map_idx()
             self._missed = True
@@ -1361,8 +1576,15 @@ class Engine:
             # hold is actively flown (live CDI, not blanked like a vector
             # SUSP), so there is nothing to resume into except the plan's
             # normal suspended flag if the pilot had also frozen it.
-            self._hold_exit_requested = True
             self.suspended = False
+            if self.act_leg >= self.count:
+                # A hold coded as the last slot has nothing to exit to:
+                # the pattern goes on (can_exit=False), so say why rather
+                # than ack an exit that will never come (HOLDFIX4). A
+                # later commit that adds a leg after it arms as normal.
+                self._cmd_msg = "NO NEXT LEG"
+                return
+            self._hold_exit_requested = True
             self._cmd_msg = "HOLD EXIT ARMED"
             return
         if self.mode == "NONE":
@@ -1372,8 +1594,16 @@ class Engine:
     def _resume_from_vectors(self, position):
         """RESUME off a vector leg (PA4, guardrail 4): the box never
         invented a heading while suspended, so there is no track to
-        rejoin -- sequence onto the next leg direct from wherever the
-        aircraft actually is now, exactly like a DTO. With no next leg to
+        rejoin -- sequence onto the next leg, FROM the aircraft's present
+        position. What that means depends on the next leg (fix-gateway
+        #174): a TF or DF is the line from where the aircraft is now, like
+        a DTO, and a DF's coded turn is not flown (no arrival track,
+        _df_turn_start). A CF ignores the FROM point and is flown on its
+        coded course (_leg_from_anchor), so RESUME is an intercept of that
+        course -- what a pilot cleared to "intercept the course to FLOUT"
+        flies. WPFROM reads empty either way: a vector leg ends at an
+        altitude, an intercept or a manual termination, not at a fix to
+        name. With no next leg to
         join, stay suspended (there is nothing safe to fly toward) and
         just post the reason -- unlike the MAP case, there is no extended
         final-approach course to keep flying here."""
@@ -1388,6 +1618,108 @@ class Engine:
         self.from_point = Point(ac_lat, ac_lon)
         self.to_point = Point.from_waypoint(self.route[next_idx - 1])
         self._cmd_msg = f"RESUME NAV -> {self.route[next_idx - 1].id}"
+
+    def _cmd_obs(self, arg, position):
+        """FPLCMD OBS <deg> (OBS2): enter OBS on the TO waypoint with this
+        magnetic course, or change the course while in OBS. FPLCMD OBS OFF:
+        leave it.
+
+        Refused with no active waypoint or no position, and on legs where
+        the box flies a path of its own that a pilot course would replace:
+        the final approach course (FAF to MAP, and a MAP however it is
+        reached, the auto-suspend included), coded holds and procedure
+        turns, vector legs, and an altitude-terminated leg with no fix to
+        hold (a CA, or an FA past its fix). SUSP is the tool there, as on
+        the GTN and GNX, which show SUSP for "leg types that do not support
+        OBS" (GTN p.3-102).
+
+        Entering OBS drops a fly-by turn in progress and a DF's coded turn,
+        as SUSP does, and takes over from a pilot SUSP."""
+        if arg is not None and arg.upper() == "OFF":
+            self._cmd_obs_off(position)
+            return
+        crs = self._obs_course_arg(arg)
+        if not self.obs_available:
+            raise _Reject(OBS_DATABASE_REASON)
+        if self.mode == "NONE" or self.to_point is None:
+            raise _Reject(OBS_NO_WPT_REASON)
+        if position is None or not position[2]:
+            raise _Reject(OBS_NO_POSITION_REASON)
+        reason = self._obs_refusal()
+        if reason is not None:
+            raise _Reject(reason)
+        self.obs_crs = crs
+        self.suspended = False
+        self._turning = False
+        self._turn_arc = None
+        self._clear_leg_phase()
+        self._prev_atd = None
+        self.from_point = self._obs_anchor(self._cycle_magvar_deg)
+        self._cmd_msg = f"OBS {crs:g}"
+
+    @staticmethod
+    def _obs_course_arg(arg):
+        try:
+            crs = float(arg)
+        except (TypeError, ValueError):
+            raise _Reject("PARSE")
+        if not 0.0 <= crs <= 360.0:   # also refuses nan; inf is out of range
+            raise _Reject("PARSE")
+        return crs % 360.0
+
+    def _obs_refusal(self):
+        """The FPLMSG reason OBS cannot be entered on the active leg, or
+        None. An off-route Direct-To's target is a plain fix."""
+        if not self.act_leg:
+            return None
+        wp = self.route[self.act_leg - 1]
+        if wp.pt in PT_VECTOR:
+            return OBS_VECTORS_REASON
+        faf_idx, map_idx = self._faf_map_idx()
+        if wp.flags & FLAG_MAP or (faf_idx is not None and faf_idx < self.act_leg <= map_idx):
+            return OBS_FINAL_REASON
+        if wp.pt in PT_HOLD:
+            return OBS_HOLD_REASON
+        if wp.pt in PT_PROC_TURN:
+            return OBS_PROC_TURN_REASON
+        if wp.pt == "CA" or (wp.pt == "FA" and self._leg_phase == LEGPHASE_FA_COURSE):
+            return OBS_NO_FIX_REASON
+        return None
+
+    def _obs_anchor(self, magvar_deg):
+        """A point on the OBS course line, CF_VIRTUAL_FROM_NM behind the TO
+        waypoint: the course is magnetic, made true with MAGVAR as a CF's
+        coded course is (_leg_from_anchor)."""
+        to = self.to_point
+        true_course = geo.wrap360(self.obs_crs - magvar_deg)
+        return Point(*geo.destination_point(to.lat, to.lon, geo.wrap360(true_course + 180.0), CF_VIRTUAL_FROM_NM))
+
+    def _cmd_obs_off(self, position):
+        """Leave OBS. Sequencing is enabled again, and "the unit will
+        automatically select the next waypoint in the flight plan once the
+        aircraft has crossed the present active-to waypoint" (GNS 430W
+        p.198). So past the fix (FROM) it sequences to the next leg now, as
+        RESUME does past a fix. Short of it (TO) the TO waypoint stays, and
+        the leg into it keeps the OBS course (G1000 p.62: it resumes
+        "following the course set in OBS Mode"): the FROM point stays on
+        that line and the slot's own leg decides what it means, as after
+        RESUME off vectors -- a TF or DF flies the OBS line, a CF its coded
+        course. The last waypoint and an off-route Direct-To have nothing
+        to sequence to and stay on the fix."""
+        if self.obs_crs is None:
+            raise _Reject("NOT IN OBS")
+        self.obs_crs = None
+        self._prev_atd = None
+        to = self.to_point
+        fr = self.from_point   # the OBS line's anchor, as of the last cycle
+        past = (position is not None and position[2]
+                and geo.along_track_distance_to_waypoint_nm(fr.lat, fr.lon, to.lat, to.lon,
+                                                            position[0], position[1]) < 0.0)
+        if past and not self._is_final(self.act_leg):
+            self._sequence(to)
+            self._cmd_msg, self._pending_msg = self._pending_msg, None
+        else:
+            self._cmd_msg = "OBS OFF"
 
     def _cmd_scale(self, arg):
         mapping = {"0.3": 0.3, "1.0": 1.0, "2.0": 2.0}
@@ -1423,6 +1755,8 @@ class Engine:
         optional "msg" key (only present when there is a new FPLMSG to post).
         """
         self._pending_msg = None
+        if gs_kt is not None:
+            self._last_gs_kt = gs_kt
 
         if position_ok:
             self._last_good_time = now if position_time is None else position_time
@@ -1431,13 +1765,13 @@ class Engine:
             ac_lat, ac_lon = self._last_lat, self._last_lon
 
         stale = self._last_good_time is None or (now - self._last_good_time) > POSITION_TIMEOUT_S
-        if stale:
-            return self._fail_outputs()
-
-        if fix_type_ok is False:
-            return self._fail_outputs()
+        if stale or fix_type_ok is False:
+            out = self._fail_outputs()
+            self._add_hold_entry(out, magvar_deg)
+            return out
 
         out = self._compute_guidance(ac_lat, ac_lon, gs_kt, magvar_deg, alt_ft)
+        self._add_hold_entry(out, magvar_deg)
         self._compute_phase_and_integrity(out, ac_lat, ac_lon, accuracy_nm)
         if out.pop("vectors", False):
             out["phase"] = "VECTORS"  # PA4 guardrail 4 -- wins over ENR/TERM/LNAV
@@ -1449,6 +1783,15 @@ class Engine:
         if self._pending_msg is not None:
             out["msg"] = self._pending_msg
         return out
+
+    def _add_hold_entry(self, out, magvar_deg):
+        """The next hold's entry (HOLDENT1), after this cycle's sequencing:
+        a hold reached this cycle reads committed at once. Kept through
+        failed guidance like FPLACTSEG -- it is the plan's, and a committed
+        entry is the one being flown -- with the last good position for a
+        prediction that needs one."""
+        position = None if self._last_lat is None else (self._last_lat, self._last_lon)
+        out["hold_slot"], out["hold_ent"], out["hold_commit"] = self._hold_entry_outputs(position, magvar_deg)
 
     def _fail_outputs(self):
         out = {
@@ -1487,6 +1830,8 @@ class Engine:
         return out
 
     def _display_state(self):
+        if self.obs_crs is not None:
+            return STATE_OBS
         if self.suspended:
             return STATE_SUSP
         return {"NONE": STATE_NONE, "LEG": STATE_LEG, "DIRECT": STATE_DIRECT}[self.mode]
@@ -1659,7 +2004,7 @@ class Engine:
                 continue
             to = Point.from_waypoint(to_wp)
             if slot == self.act_leg:
-                if self.suspended or self._turning:
+                if self.suspended or self._turning or self.obs_crs is not None:
                     continue
                 anchor = self._leg_from_anchor(to_wp, self.from_point, self.to_point, magvar_deg)
                 to = self.to_point
@@ -1710,13 +2055,17 @@ class Engine:
         anchor = self._leg_from_anchor(next_wp, to, next_to, magvar_deg)
         return self._line_geometry(anchor, next_to, ac_lat, ac_lon)
 
-    def _sequence(self, reached_to):
-        prev_from = self.from_point
+    def _active_leg_arrival_from(self):
+        """The point the active leg arrives at its fix from: the FROM point,
+        or, for a DF that opened with its coded turn (AER-4541), the turn's
+        end -- a hold at its fix is entered from that track, not from the
+        line from where the DF began."""
         if self._df_turn is not None:
-            # A DF that opened with its coded turn arrived along the line
-            # from the turn's end (AER-4541): a hold at its fix is entered
-            # from that track, not from the line from where the DF began.
-            prev_from = Point(self._df_turn["exit_lat"], self._df_turn["exit_lon"])
+            return Point(self._df_turn["exit_lat"], self._df_turn["exit_lon"])
+        return self.from_point
+
+    def _sequence(self, reached_to):
+        prev_from = self._active_leg_arrival_from()
         self.from_point = reached_to
         self.act_leg += 1
         new_to = Point.from_waypoint(self.route[self.act_leg - 1])
@@ -1761,6 +2110,71 @@ class Engine:
             self._hold_entry = hold_entry(inbound_true, to_wp.turn, arrival_true)
         self._ensure_hold_dims(self._cycle_gs_kt)
         self._leg_phase = LEGPHASE_TURN_OUT if self._hold_entry == HOLD_ENTRY_DIRECT else LEGPHASE_ENTRY
+
+    def _hold_entry_outputs(self, position, magvar_deg):
+        """FPLHOLDSLOT/FPLHOLDENT/FPLHOLDCOMMIT (HOLDENT1): the next hold in
+        the plan -- the active slot or the first one after it, the first in
+        the plan when none is active -- and its entry. Once the hold has
+        been reached it is the entry being flown (committed). Before that
+        it is the entry _start_pattern will pick, from the same point and
+        with the same hold_entry call, so on the planned track the two
+        cannot differ. Where that point is not known until the aircraft
+        gets there (_planned_arrival_from), the line from the aircraft to
+        the fix stands in. position is (lat, lon) or None.
+
+        Returns (slot, entry, committed): (0, "", False) with no hold, and
+        an entry of "" when there is nothing to predict it from."""
+        start = self.act_leg if self.act_leg else 1
+        h = next((i for i in range(start, self.count + 1) if self.route[i - 1].pt in PT_HOLD), None)
+        if h is None:
+            return 0, "", False
+        if h == self.act_leg and self._hold_entry is not None:
+            return h, self._hold_entry, True
+        hold = self.route[h - 1]
+        fr, fix = self._planned_arrival_from(h)
+        live = fr is None
+        if live:
+            if position is None:
+                return h, "", False
+            fr = Point(*position)
+        arrival_true = self._arrival_track_true(fr, fix)
+        if arrival_true is None:
+            # A planned FROM at the fix is _start_pattern's "arrival
+            # unknown", a direct entry. The aircraft over the fix with no
+            # planned FROM gives nothing to predict from.
+            return h, "" if live else HOLD_ENTRY_DIRECT, False
+        inbound_true = geo.wrap360(hold.crs - magvar_deg)
+        return h, hold_entry(inbound_true, hold.turn, arrival_true), False
+
+    def _planned_arrival_from(self, h):
+        """(from, fix): the two points the arrival track at hold slot h will
+        be taken between when the fix is reached. from is None where it
+        depends on where the aircraft will be.
+
+        Mirrors the two places a hold starts. A hold coded at the fix the
+        slot before it ends at (TF X then HM X) starts in _sequence, at
+        that slot's fix, from the point its leg arrives from
+        (_active_leg_arrival_from). Any other hold flies its own leg to the
+        fix and starts in _advance_hold_or_pt, from that leg's FROM point.
+        A leg not yet active starts at the fix of the slot before it, as
+        _sequence sets it, except after a CA/FA or vector leg, which ends
+        wherever the aircraft is, and at slot 1, which ACT starts from the
+        aircraft. A DF with its coded turn arrives from the turn's end,
+        fixed only when the DF starts, from the GS then."""
+        hold_fix = Point.from_waypoint(self.route[h - 1])
+        if h == self.act_leg:
+            return self.from_point, self.to_point
+        k = h - 1   # the slot before the hold
+        if k < 1 or self.route[k - 1].pt in (PT_ALT_TERM | PT_VECTOR):
+            return None, hold_fix
+        prev = Point.from_waypoint(self.route[k - 1])
+        if geo.distance_nm(prev.lat, prev.lon, hold_fix.lat, hold_fix.lon) >= COINCIDENT_FIX_NM:
+            return prev, hold_fix
+        if k == self.act_leg:
+            return self._active_leg_arrival_from(), prev
+        if k < 2 or self.route[k - 2].pt in (PT_ALT_TERM | PT_VECTOR) or self._df_coded_turn(self.route[k - 1]):
+            return None, prev
+        return Point.from_waypoint(self.route[k - 2]), prev
 
     def _ensure_hold_dims(self, gs_kt):
         if self._hold_r_nm is None:
@@ -1889,7 +2303,14 @@ class Engine:
         self._cycle_gs_kt, self._cycle_magvar_deg = gs_kt, magvar_deg
         if to_wp.pt in PT_HOLD and self._leg_phase in LEGPHASES_PATTERN:
             self._ensure_hold_dims(gs_kt)   # restored mid-hold from a pre-#45 state file
-        anchor, atd, xtk, dtk_true = self._leg_geometry(to_wp, fr, to, ac_lat, ac_lon, magvar_deg)
+        obs = self.obs_crs is not None
+        if obs:
+            # OBS2: the course line through the TO waypoint, whatever the
+            # slot's leg type. from_point follows it (MAGVAR moves slowly).
+            anchor = fr = self.from_point = self._obs_anchor(magvar_deg)
+            atd, xtk, dtk_true = self._line_geometry(anchor, to, ac_lat, ac_lon)
+        else:
+            anchor, atd, xtk, dtk_true = self._leg_geometry(to_wp, fr, to, ac_lat, ac_lon, magvar_deg)
         if self._leg_phase == LEGPHASE_DF_TURN and atd <= 0.0:
             # Past the tangent point: the DF is now the line from it.
             self._leg_phase = None
@@ -1904,7 +2325,11 @@ class Engine:
         # altitude -- never on distance, since neither has a real endpoint
         # to be "reached". Checked every cycle regardless of atd/d_ta.
         alt_terminated = to_wp.pt == "CA" or (to_wp.pt == "FA" and self._leg_phase == LEGPHASE_FA_COURSE)
-        if df_turning:
+        if obs:
+            # OBS: no sequencing, no MAP auto-suspend, no hold or PT phase
+            # (none can be active), no waypoint alert. TO/FROM follows atd.
+            pass
+        elif df_turning:
             # In a DF's coded turn the fix is still ahead of the turn's end,
             # and nothing sequences or alerts until the turn is flown.
             pass
@@ -1983,7 +2408,7 @@ class Engine:
 
         tf = TF_TO if atd >= 0.0 else TF_FROM
         wp_dis = geo.distance_nm(ac_lat, ac_lon, to.lat, to.lon)
-        if to_wp.pt in PT_ARC:
+        if to_wp.pt in PT_ARC and not obs:
             wp_dis = abs(atd)  # arc length remaining, not the fix's straight-line chord distance
         wp_ete_bad = gs_kt < 30.0
         wp_ete = int(round(wp_dis / gs_kt * 3600.0)) if gs_kt > 0 else 0
@@ -2003,7 +2428,9 @@ class Engine:
         result = {
             "state": self._display_state(),
             "act_leg": self.act_leg,
-            "crs": geo.wrap360(dtk_true + magvar_deg),
+            # In OBS the course pointer is the pilot's course as set, not the
+            # great circle's track at the aircraft's abeam point.
+            "crs": self.obs_crs if obs else geo.wrap360(dtk_true + magvar_deg),
             "xtk": xtk,
             "cdi": None,  # filled in after CDISCALE is known
             "tf": tf,
@@ -2104,7 +2531,10 @@ class Engine:
             armed = dist_to_map <= self.terminal_nm and before_or_at_faf
 
             active = False
-            if not self._approach_suppressed and self.act_leg and faf_idx <= self.act_leg <= map_idx:
+            # OBS2: normal mode is required for the final approach course
+            # (GNS 430W p.198), so an OBS course to the FAF stays armed.
+            if (not self._approach_suppressed and self.obs_crs is None and self.act_leg
+                    and faf_idx <= self.act_leg <= map_idx):
                 if self.act_leg == faf_idx:
                     dist_to_faf = geo.distance_nm(
                         ac_lat, ac_lon, self.route[faf_idx - 1].lat, self.route[faf_idx - 1].lon
@@ -2173,3 +2603,11 @@ class _Reject(Exception):
     def __init__(self, reason):
         super().__init__(reason)
         self.reason = reason
+
+
+def _position_track(position):
+    """The true ground track a command's position carries (AER-6294), or
+    None: a 3-tuple (no track), a track that is not good, or no position."""
+    if position is None or len(position) < 4 or not position[2]:
+        return None
+    return position[3]

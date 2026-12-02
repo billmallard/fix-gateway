@@ -169,7 +169,7 @@ items:
   tol: 0
 
 - key: FPLfTURN
-  description: 'Flight plan slot %f turn direction, "L" or "R" ("" = none). Required for RF/AF (which way around the center) and HM/HF/HA/PI (which side of the inbound course the pattern is flown) -- never defaulted (guardrail 1). Optional on a DF (AER-4541): "L"/"R" is the way the turn onto it is flown, "" or "E" (ARINC either) the short way, anything else rejects the route (BADTURN)'
+  description: 'Flight plan slot %f turn direction, "L" or "R" ("" = none). Required for RF/AF (which way around the center) and HM/HF/HA/PI (which side of the inbound course the pattern is flown) -- never defaulted (guardrail 1). Optional on a DF (AER-4541): "L"/"R" is the way the turn onto it is flown when sequenced into or ACTed (ACT is refused with the fix within 90 deg of the nose away from the turn, and the turn is not flown after a DTO or a RESUME off vectors, AER-6294), "" or "E" (ARINC either) the short way, anything else rejects the route (BADTURN)'
   type: str
   initial: ""
   tol: 0
@@ -209,6 +209,102 @@ items:
 
 - key: FPLLDSEQ
   description: FPLSEQ of the route the engine has loaded (engine-written, PA8). It differs from FPLSEQ after a rejected commit (0 = none loaded)
+  type: int
+  min: 0
+  max: 2147483647
+  initial: 0
+  tol: 0
+
+# --- Pending import (EFB4; fpl_exchange writes; tol: 0) ---------------------
+# A plan received from an EFB as a Garmin .fpl, waiting for the pilot. Never
+# flown and never a route slot: the editor shows it, and Accept commits it
+# through the route block above, as any edit. fpl_exchange writes every
+# slot, then FPLIMPCOUNT and FPLIMPNAME, and bumps FPLIMPSEQ last. A plan is
+# pending while FPLIMPSEQ > 0 and FPLIMPDONE (the editor's) differs from it.
+# Not persisted: a gateway restart drops it. See doc/plugins/fpl_exchange.md.
+- key: FPLIMPfID
+  description: "Pending imported plan, point %f ident (Garmin identifier, up to 12 letters and digits)"
+  type: str
+  initial: ""
+  tol: 0
+
+- key: FPLIMPfLAT
+  description: Pending imported plan, point %f latitude
+  type: float
+  min: -90.0
+  max: 90.0
+  initial: 0.0
+  tol: 0
+
+- key: FPLIMPfLON
+  description: Pending imported plan, point %f longitude
+  type: float
+  min: -180.0
+  max: 180.0
+  initial: 0.0
+  tol: 0
+
+- key: FPLIMPfTYPE
+  description: "Pending imported plan, point %f type (as FPLfTYPE: 1 airport, 2 VOR, 3 NDB, 4 fix, 5 user)"
+  type: int
+  min: 0
+  max: 6
+  initial: 0
+  tol: 0
+
+- key: FPLIMPCOUNT
+  description: Pending imported plan, points in use
+  type: int
+  min: 0
+  max: 100
+  initial: 0
+  tol: 0
+
+- key: FPLIMPNAME
+  description: "Pending imported plan, route name from the file (<=25 chars)"
+  type: str
+  initial: ""
+  tol: 0
+
+- key: FPLIMPSEQ
+  description: Pending import counter, written last after every point, FPLIMPCOUNT and FPLIMPNAME (0 = nothing received since start)
+  type: int
+  min: 0
+  max: 2147483647
+  initial: 0
+  tol: 0
+
+- key: FPLIMPDONE
+  description: The FPLIMPSEQ the editor has finished with, accepted or rejected (editor-written)
+  type: int
+  min: 0
+  max: 2147483647
+  initial: 0
+  tol: 0
+
+# --- Pending route text (RTE2; fpl_exchange writes; tol: 0) ----------------
+# An ATC route string pasted on fpl_exchange's page, waiting for the pilot.
+# The text only: the display expands it from its own navdata, as a route
+# typed on the FPL page (RTE1b), and the pilot accepts the plan there. The
+# FPLIMP block above stays points only. fpl_exchange writes FPLRTE, then
+# bumps FPLRTESEQ; a route is pending while FPLRTESEQ > 0 and FPLRTEDONE
+# (the editor's) differs from it. Not persisted. See doc/flightplan_keys.md.
+- key: FPLRTE
+  description: "Pending route string from the EFB page ([A-Z0-9 ./], single spaces, <=200 chars)"
+  type: str
+  initial: ""
+  tol: 0
+
+- key: FPLRTESEQ
+  description: Pending route counter, written after FPLRTE (0 = nothing received since start)
+  type: int
+  min: 0
+  max: 2147483647
+  initial: 0
+  tol: 0
+
+- key: FPLRTEDONE
+  description: The FPLRTESEQ the editor has finished with, accepted or rejected (editor-written)
   type: int
   min: 0
   max: 2147483647
@@ -324,7 +420,7 @@ items:
 
 # --- Command channel (editor writes FPLCMD; engine answers) ----------------
 - key: FPLCMD
-  description: 'Flight plan command "<seq> VERB [arg]" (ACT/DTO/DTOX/SUSP/RESUME/SCALE -- PROC/PROCX/AWY reserved for procedure/airway loading, PA3, not yet dispatched by this engine)'
+  description: 'Flight plan command "<seq> VERB [arg]" (ACT/DTO/DTOX/SUSP/RESUME/SCALE/OBS -- OBS <deg> enters GPS OBS mode or changes its course, OBS OFF leaves it (OBS2) -- PROC/PROCX/AWY reserved for procedure/airway loading, PA3, not yet dispatched by this engine)'
   type: str
   initial: ""
   tol: 0
@@ -338,17 +434,17 @@ items:
   tol: 0
 
 - key: FPLMSG
-  description: "Flight plan last message / rejection reason (<=64 chars). PA4: a route with an unsupported path terminator posts \"UNSUPP <PT> <ident>\" and rejects the whole route (guardrail 1) -- RESUME off a vector leg posts \"RESUME NAV -> <ident>\" or \"NO NEXT LEG\". PA13: a recognized Tier-2 leg with incomplete data (no turn direction, no arc center/radius, no altitude constraint) rejects the whole route the same way, posting \"BADTURN\"/\"BADRADIUS\"/\"BADCENTER\"/\"BADALT\"/\"BADLEGLEN <PT> <ident>\" -- and RESUME on a flying HM hold posts \"HOLD EXIT ARMED\". RS1: a segment table that does not describe the slots rejects the whole commit the same way, posting SEGCNT/SEGSGI/SEGNONCONTIG/SEGORDER/SEGKIND/SEGRANGE/SEGENT/SEGEXT/SEGLEN/SEGID with the segment (S<p>) or slot it names"
+  description: "Flight plan last message / rejection reason (<=64 chars). PA4: a route with an unsupported path terminator posts \"UNSUPP <PT> <ident>\" and rejects the whole route (guardrail 1) -- RESUME off a vector leg posts \"RESUME NAV -> <ident>\" or \"NO NEXT LEG\". PA13: a recognized Tier-2 leg with incomplete data (no turn direction, no arc center/radius, no altitude constraint) rejects the whole route the same way, posting \"BADTURN\"/\"BADRADIUS\"/\"BADCENTER\"/\"BADALT\"/\"BADLEGLEN <PT> <ident>\" -- and RESUME on a flying HM hold posts \"HOLD EXIT ARMED\", or \"NO NEXT LEG\" when the hold is the last slot. OBS2: OBS posts \"OBS <deg>\", \"OBS OFF\" or the \"SEQ\" it made, and a refusal \"OBS N/A NO WPT/NO POSITION/FINAL APPROACH/HOLD/PROC TURN/VECTORS/NO FIX\", \"NOT IN OBS\", or \"IN OBS\" for SUSP/RESUME in OBS. RS1: a segment table that does not describe the slots rejects the whole commit the same way, posting SEGCNT/SEGSGI/SEGNONCONTIG/SEGORDER/SEGKIND/SEGRANGE/SEGENT/SEGEXT/SEGLEN/SEGID with the segment (S<p>) or slot it names"
   type: str
   initial: ""
   tol: 0
 
 # --- Engine outputs (engine writes; tol: 5000) ------------------------------
 - key: FPLSTATE
-  description: "Flight plan state (0 NONE, 1 LEG, 2 DIRECT, 3 SUSP)"
+  description: "Flight plan state (0 NONE, 1 LEG, 2 DIRECT, 3 SUSP, 4 OBS). OBS (OBS2): a pilot course through the TO waypoint, FPLCRS the course, no sequencing. Absent 4 on an older gateway"
   type: int
   min: 0
-  max: 3
+  max: 4
   initial: 0
   tol: 5000
 
@@ -526,6 +622,26 @@ items:
   initial: ""
   tol: 5000
 
+- key: FPLHOLDSLOT
+  description: "Slot of the hold FPLHOLDENT describes (HOLDENT1): the active hold or the next one in the plan, the first in the plan when none is active. 0 = no hold. Engine-written, one writer"
+  type: int
+  min: 0
+  max: 100
+  initial: 0
+  tol: 5000
+
+- key: FPLHOLDENT
+  description: 'Entry for the hold at FPLHOLDSLOT (HOLDENT1, AIM 5-3-8): "DIRECT", "TEARDROP" or "PARALLEL", or "" with no hold or nothing to predict it from. Predicted from the planned track into the fix until the fix is reached, then the entry being flown (FPLHOLDCOMMIT). Engine-written, one writer. Absent on an older gateway: show no entry'
+  type: str
+  initial: ""
+  tol: 5000
+
+- key: FPLHOLDCOMMIT
+  description: "FPLHOLDENT is the entry being flown (HOLDENT1): true from reaching the hold fix until the hold is left, false while it is a prediction"
+  type: bool
+  initial: false
+  tol: 5000
+
 # --- GPS guidance source selection ------------------------------------------
 # 0 = internal plan (FPLCRS/FPLCDI/FPLTF/FPLXTK, no glidepath), 1 = external
 # navigator (EXTCRS/EXTCDI/EXTTF/EXTXTK, EXTGSI/EXTGSV). Persisted by
@@ -561,6 +677,26 @@ items:
   min: 0
   max: 2
   initial: 0
+  tol: 5000
+
+# The navigator's sequencing state and OBS course (OBS2, AER-6084), so a bench
+# flight can compare them with FPLSTATE and FPLCRS. Read from X-Plane 12's
+# gps_sequencing and gps_obs_degm; no compute selects them.
+- key: EXTSEQ
+  description: "External navigator sequencing (0 normal, 1 OBS, 2 suspended)"
+  type: int
+  min: 0
+  max: 2
+  initial: 0
+  tol: 5000
+
+- key: EXTOBSCRS
+  description: External navigator OBS course (magnetic)
+  type: float
+  min: 0.0
+  max: 359.9
+  units: deg
+  initial: 0.0
   tol: 5000
 
 # The navigator's own cross-track, so XTRACK follows GPSSRC like the needle

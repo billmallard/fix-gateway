@@ -37,6 +37,10 @@ from fixgw.geo import (
     _normalize_angle_rad,
 )
 
+# The altimeter-setting formula lives in fixgw.airdata (CERT13h, AER-6082) so
+# the onspeed plugin's ALT uses the same one.  BARO_PLAUSIBLE is re-exported.
+from fixgw.airdata import BARO_PLAUSIBLE, baro_offset_ft  # noqa: F401
+
 
 # The functions below cache each input's tuple from its last callback and OR
 # the cached flags on every recompute.  Old is the one flag that changes with
@@ -78,11 +82,6 @@ def _publish(o, value, old, bad, fail, secfail):
 # value (the schema initial, 29.92, until set) is what every consumer shows,
 # so it is read from the database when it has not been written. ALT is never
 # read that way: its schema initial is not an altitude.
-
-# Altimeter settings no sea-level pressure on record falls outside (the
-# extremes are about 25.69 and 32.03 inHg). Anything beyond is a bad input,
-# not weather.
-BARO_PLAUSIBLE = (25.0, 33.0)
 
 
 def altPressure(inputs, output, require_leader):
@@ -132,7 +131,7 @@ def altPressure(inputs, output, require_leader):
         if flag_fail or not flag_old:
             pa = 0.0
             if not flag_fail:
-                pa = vals[alt][0] + (145442.2 * (1 - (setting / 29.92126) ** 0.190261))
+                pa = vals[alt][0] + baro_offset_ft(setting)
             _publish(o, pa, flag_old, flag_bad, flag_fail, flag_secfail)
         else:
             # Old, not failed: flags only.  set() would stamp the value and
@@ -151,11 +150,15 @@ def altPressure(inputs, output, require_leader):
 # Density altitude
 # Standard Temperature = 15 – 1.98 * (A in ft) /1000
 # Density Altitude = Pressure Altitude + (120 * (OAT deg C - Standard Temperature))
-# inputs PALT ALTMSL OAT
+# inputs PALT OAT
+# ISA temperature is defined on pressure altitude, so A is PALT, the first
+# input, in both terms.  OAT is the last input.  Installed configs copied from
+# before DALT1 (AER-6594) list PALT, TALT, OAT: a middle input is ignored and
+# never waited on, so a panel with no TALT writer still gets DALT.
 def altDensity(inputs, output, require_leader):
-    vals = {}
-    for each in inputs:
-        vals[each] = None
+    palt = inputs[0]
+    oat = inputs[-1]
+    vals = {palt: None, oat: None}
 
     def func(key, value, parent):
         if not quorum.leader and require_leader:
@@ -169,6 +172,8 @@ def altDensity(inputs, output, require_leader):
                 if o.get_aux_value(x[1]) != value:
                     o.set_aux_value(x[1], value)
             return
+        if key not in vals:
+            return  # An ignored middle input
         vals[key] = value
         _refresh_old(vals, parent)
         flag_old = False
@@ -187,17 +192,18 @@ def altDensity(inputs, output, require_leader):
                 flag_fail = True
             if vals[each][5]:
                 flag_secfail = True
-        palt = list(vals)[0]
-        talt = list(vals)[1]
-        oat = list(vals)[2]
-        st = 15 - (1.98 * (vals[talt][0]) / 1000)
+        st = 15 - (1.98 * (vals[palt][0]) / 1000)
         da = vals[palt][0] + (120 * (vals[oat][0] - st))
         _publish(o, da, flag_old, flag_bad, flag_fail, flag_secfail)
 
     return func
 
 
-# Determines the average of the inputs and writes that to output
+# Determines the average of the inputs and writes that to output.  Like sum,
+# average, max and span leave out an input no source has written: the shipped
+# config names every cylinder up to the database's cylinder count, and a
+# four-cylinder install on c: 6 would otherwise never publish (AER-6244).
+# min still waits for every input: NAV1GSV is a min that must wait for both.
 def averageFunction(inputs, output, require_leader):
     vals = {}
     for each in inputs:
@@ -215,18 +221,22 @@ def averageFunction(inputs, output, require_leader):
                 if o.get_aux_value(x[1]) != value:
                     o.set_aux_value(x[1], value)
             return
+        if vals[key] is None and not parent.db_get_item(key).written:
+            return  # The expiry of a key nobody has written
 
         vals[key] = value
         _refresh_old(vals, parent)
         arrsum = 0
+        count = 0
         flag_old = False
         flag_bad = False
         flag_fail = False
         flag_secfail = False
         for each in vals:
             if vals[each] is None:
-                return  # We don't have one of each yet
+                continue  # Not written yet
             arrsum += vals[each][0]
+            count += 1
             if vals[each][2]:
                 flag_old = True
             if vals[each][3]:
@@ -235,7 +245,7 @@ def averageFunction(inputs, output, require_leader):
                 flag_fail = True
             if vals[each][5]:
                 flag_secfail = True
-        _publish(o, arrsum / len(vals), flag_old, flag_bad, flag_fail, flag_secfail)
+        _publish(o, arrsum / count, flag_old, flag_bad, flag_fail, flag_secfail)
 
     return func
 
@@ -343,6 +353,8 @@ def maxFunction(inputs, output, require_leader):
                 if o.get_aux_value(x[1]) != value:
                     o.set_aux_value(x[1], value)
             return
+        if vals[key] is None and not parent.db_get_item(key).written:
+            return  # The expiry of a key nobody has written
         vals[key] = value
         _refresh_old(vals, parent)
         flag_old = False
@@ -352,7 +364,7 @@ def maxFunction(inputs, output, require_leader):
         vmax = None
         for each in vals:
             if vals[each] is None:
-                return  # We don't have one of each yet
+                continue  # Not written yet
             if vmax is not None:
                 if vals[each][0] > vmax:
                     vmax = vals[each][0]
@@ -429,6 +441,8 @@ def spanFunction(inputs, output, require_leader):
             return  # Only the leader can do calculations
         if type(value) != tuple:
             return  # This might be a meta data update
+        if vals[key] is None and not parent.db_get_item(key).written:
+            return  # The expiry of a key nobody has written
         vals[key] = value
         _refresh_old(vals, parent)
         flag_old = False
@@ -439,7 +453,7 @@ def spanFunction(inputs, output, require_leader):
         vmax = None
         for each in vals:
             if vals[each] is None:
-                return  # We don't have one of each yet
+                continue  # Not written yet
             if vmin is not None:
                 if vals[each][0] < vmin:
                     vmin = vals[each][0]
@@ -829,7 +843,7 @@ def bearingFunction(inputs, output, require_leader):
     return func
 
 
-def selectFunction(inputs, output, require_leader):
+def selectFunction(inputs, output, require_leader, unwritten=None):
     # inputs[0] is the selector key; inputs[1:] are the source options. The
     # selector's (rounded, clamped) value picks which source is copied to the
     # output, so ONE canonical key (e.g. CDI / COURSE) always carries the
@@ -838,6 +852,13 @@ def selectFunction(inputs, output, require_leader):
     # A source option may be a number instead of a key: a constant that is
     # always fresh and valid (e.g. CDIV's GPS slot is 1.0 because no GPS
     # lateral-validity signal exists to route there).
+    # unwritten="initial": a source key no plugin has written reads as its
+    # database value and flags (its initial value) instead of failing the
+    # output. For a flag whose initial value is the honest answer when no
+    # source claims it: NAVSUPP, where only a supplemental receiver writes
+    # its slot and a real radio's slot stays 0 (SDRVOR3, AER-6245).
+    if unwritten not in (None, "initial"):
+        raise ValueError(f"select: unwritten must be 'initial', not {unwritten!r}")
     vals = {}
     for each in inputs:
         vals[each] = None
@@ -859,6 +880,8 @@ def selectFunction(inputs, output, require_leader):
             src = vals[option]
         else:
             src = (float(option), False, False, False, False, False)
+        if src is None and unwritten == "initial":
+            src = parent.db_read(option)
         if src is None:
             # The selected source has never published a value. Do NOT leave the
             # previously selected source's value showing as if it were valid --
@@ -881,6 +904,10 @@ def remapFunction(inputs, output, table, require_leader):
     # table[round(index)] (clamped). Translates one selector scheme into
     # another -- e.g. collapsing NAVSRC's optional dual GPS (GPS1=2, GPS2=3) onto
     # X-Plane's single HSI_source_select GPS (2) via table [0, 1, 2, 2].
+    # The output carries the index's old, bad, fail and secfail flags, so a
+    # failed glideslope flag (NAV1GSF -> NAV1GSNF) reads failed, not as a
+    # valid glideslope stamped fresh by the callback that carried the failure
+    # (CMP1, AER-6834).  Like every other function, a failed output reads 0.0.
     def func(key, value, parent):
         if not quorum.leader and require_leader:
             return
@@ -888,7 +915,7 @@ def remapFunction(inputs, output, table, require_leader):
             return
         i = max(0, min(len(table) - 1, int(round(value[0]))))
         o = parent.db_get_item(output)
-        o.value = float(table[i])
+        _publish(o, float(table[i]), value[2], value[3], value[4], value[5])
 
     return func
 
@@ -1069,13 +1096,10 @@ def windComponents(inputs, output, require_leader):
 # keys: with t: 3 in variables.yaml, FUELQt is FUELQ1, FUELQ2, FUELQ3.  So a
 # function over every tank follows the tank count (AER-5391).
 def _expand_inputs(inputs):
-    variables = getattr(database, "variables", {})
     expanded = []
     for each in inputs:
-        ch = database.check_for_variables({"key": each}) if isinstance(each, str) else None
-        if ch in variables:
-            entry = {"key": each, "description": ""}
-            expanded.extend(e["key"] for e in database.expand_entry(entry, ch, variables[ch]))
+        if isinstance(each, str):
+            expanded.extend(database.expand_key(each))
         else:
             expanded.append(each)
     return expanded
@@ -1130,6 +1154,13 @@ class Plugin(plugin.PluginBase):
                         function["output"],
                         function["value"],
                         req_lead,
+                    )
+                elif fname == "select":
+                    f = aggregate_functions[fname](
+                        function["inputs"],
+                        function["output"],
+                        req_lead,
+                        function.get("unwritten"),
                     )
                 elif fname == "remap":
                     f = aggregate_functions[fname](

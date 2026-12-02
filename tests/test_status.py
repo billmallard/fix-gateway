@@ -201,3 +201,18 @@ def test_dict2string_non_dict_values():
     data = {"Key": "Value", "Number": 42, "Nested": {"SubKey": "SubValue"}}
     expected = "Key: Value\n" "Number: 42\n" "Nested\n" "   SubKey: SubValue\n"
     assert dict2string(data) == expected
+
+
+def test_a_plugin_that_failed_to_load_appears_with_its_error(mock_database, mock_plugins, mock_fixgw):
+    # BUS1 (AER-6931): a plugin whose import failed was missing from status.
+    failures = {"dynon": "ModuleNotFoundError: No module named 'serial'"}
+    status = Status(mock_plugins, {}, failures)
+
+    with patch("fixgw.status.get_system_status", return_value={}):
+        d = status.get_dict()
+
+    assert d["Connection: plugin1"]["Running"] is True
+    assert d["Connection: dynon"] == {
+        "Running": False,
+        "Error": "ModuleNotFoundError: No module named 'serial'",
+    }

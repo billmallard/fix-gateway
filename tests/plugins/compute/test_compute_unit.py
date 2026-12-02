@@ -212,6 +212,42 @@ def test_alt_density_waits_for_inputs_and_computes_value():
     assert parent.db_get_item("DALT").value == pytest.approx(2437.6)
 
 
+# ISA temperature is defined on pressure altitude, so a TALT 1,000 ft above
+# PALT must not move DALT: 5,000 + 120 * (20 - 5.1) = 6,788 ft.  Reading the
+# standard temperature from TALT gave about 7,026 (DALT1, AER-6594).
+def test_alt_density_takes_standard_temperature_from_palt():
+    parent = FakeParent()
+    func = compute.altDensity(["PALT", "TALT", "OAT"], "DALT", require_leader=False)
+
+    func("PALT", value_tuple(5000.0), parent)
+    func("TALT", value_tuple(6000.0), parent)
+    func("OAT", value_tuple(20.0), parent)
+
+    assert parent.db_get_item("DALT").value == pytest.approx(6788.0)
+
+
+# A panel with pressure and OAT but no GPS has no TALT writer.  An installed
+# config that still lists TALT publishes DALT anyway, and TALT's flags do not
+# reach it.  The shipped two-input form does the same.
+def test_alt_density_publishes_without_talt():
+    for inputs in (["PALT", "TALT", "OAT"], ["PALT", "OAT"]):
+        parent = FakeParent()
+        func = compute.altDensity(inputs, "DALT", require_leader=False)
+
+        func("PALT", value_tuple(5000.0), parent)
+        func("OAT", value_tuple(20.0), parent)
+
+        output = parent.db_get_item("DALT")
+        assert output.value == pytest.approx(6788.0)
+        assert output.bad is False
+
+        if "TALT" in inputs:
+            func("TALT", value_tuple(6000.0, bad=True, fail=True), parent)
+            assert output.value == pytest.approx(6788.0)
+            assert output.bad is False
+            assert output.fail is False
+
+
 @pytest.mark.parametrize(
     "factory,args",
     [
@@ -400,6 +436,47 @@ def test_select_invalidates_output_when_selected_source_absent():
     assert course.value == 123.0 and course.fail is False
 
 
+def test_select_unwritten_initial_reads_the_unclaimed_slot_as_its_initial():
+    # SDRVOR3 (AER-6245): only a supplemental receiver writes its NAV<n>SUPP,
+    # so a real radio's slot is never written. Switching from the SDR slot
+    # (NAVSUPP 1) to that slot must read the slot's initial 0, not fail
+    # NAVSUPP with the SDR's 1 still in it.
+    parent = FakeParent()
+    func = compute.selectFunction(
+        ["NAVSRC", "NAV1SUPP", "NAV2SUPP", 0.0], "NAVSUPP",
+        require_leader=False, unwritten="initial")
+
+    func("NAV2SUPP", value_tuple(1.0), parent)
+    func("NAVSRC", value_tuple(1.0), parent)          # NAV2, the SDR
+    supp = parent.db_get_item("NAVSUPP")
+    assert supp.value == 1.0 and supp.fail is False
+
+    func("NAVSRC", value_tuple(0.0), parent)          # NAV1, never written
+    assert supp.value == 0.0 and supp.fail is False
+
+    func("NAVSRC", value_tuple(2.0), parent)          # GPS, the constant
+    assert supp.value == 0.0 and supp.fail is False
+
+
+def test_select_without_unwritten_still_fails_on_the_unclaimed_slot():
+    # The default is unchanged: the same sequence fails the output and leaves
+    # the previous value, which is why NAVSUPP opts in.
+    parent = FakeParent()
+    func = compute.selectFunction(
+        ["NAVSRC", "NAV1SUPP", "NAV2SUPP", 0.0], "NAVSUPP", require_leader=False)
+
+    func("NAV2SUPP", value_tuple(1.0), parent)
+    func("NAVSRC", value_tuple(1.0), parent)
+    func("NAVSRC", value_tuple(0.0), parent)
+    supp = parent.db_get_item("NAVSUPP")
+    assert supp.fail is True and supp.value == 1.0
+
+
+def test_select_refuses_an_unknown_unwritten_mode():
+    with pytest.raises(ValueError):
+        compute.selectFunction(["NAVSRC", "A"], "B", False, unwritten="zero")
+
+
 def test_select_propagates_quality_flags():
     parent = FakeParent()
     func = compute.selectFunction(
@@ -481,17 +558,16 @@ def test_glideslope_valid_drops_when_the_localizer_is_lost():
 
 def test_alt_density_flag_paths_and_aux_metadata():
     parent = FakeParent()
-    func = compute.altDensity(["PALT", "ALTMSL", "OAT"], "DALT", require_leader=False)
+    func = compute.altDensity(["PALT", "OAT"], "DALT", require_leader=False)
 
     func("PALT.Min", 10, parent)
     assert parent.db_get_item("DALT").aux["Min"] == 10
     func("PALT.Min", 10, parent)
-    func("ALTMSL.Min", 20, parent)
+    func("OAT.Min", 20, parent)
     assert parent.db_get_item("DALT").aux["Min"] == 10
 
     func("PALT", value_tuple(1000, old=True), parent)
-    func("ALTMSL", value_tuple(1000, bad=True), parent)
-    func("OAT", value_tuple(25, fail=True, secfail=True), parent)
+    func("OAT", value_tuple(25, bad=True, fail=True, secfail=True), parent)
 
     output = parent.db_get_item("DALT")
     assert output.value == 0.0

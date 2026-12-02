@@ -1,5 +1,6 @@
 """Live mode: a profile flown into a running gateway over netfix (SYN2)."""
 
+import os
 import json
 import threading
 import time
@@ -15,7 +16,8 @@ from fixgw.sim import generator, live
 
 ROOT = Path(__file__).resolve().parents[2]
 PROFILE = ROOT / "src" / "fixgw" / "sim" / "profiles" / "fp8-ksmx-rnav30-missed.yaml"
-PORT = 34932
+# CIFAST: base port + 100 per pytest-xdist worker, so parallel workers never share one.
+PORT = 34932 + 100 * int(os.environ.get("PYTEST_XDIST_WORKER", "gw0")[2:])
 
 
 @pytest.fixture(scope="module")

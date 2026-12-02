@@ -73,9 +73,29 @@ selector key — the way `NAVSRC` picks NAV1, NAV2 or GPS (section 4). The chose
 value lands in one canonical key with its source's quality flags.
 Deliberate selection, not accidental collision.
 
+The pilot settings (`ALTSEL`, `VSSEL`, `IASSEL`, `HEADBUG`, `NAV1CRS`,
+`NAV2CRS`, `BARO`) are the one exception: the panel and an external device may
+both write one, if the device writes only when its own dial moves and holds a
+value it was sent until the device shows it. X-Plane's autopilot adapter works
+this way ([[X-Plane]]). `src/fixgw/database/writers.yaml` marks these keys
+`kind: setting`; a device that simply overwrites the panel's value counts as a
+second writer.
+
 For redundant *gateways*, the **`quorum`** plugin elects one leader (`LEADER`)
 from the `QVOTE<n>` keys the gateways exchange. Plugins that command
 equipment, such as `mavlink` and `canfix` outputs, act only on the leader.
+
+**Two lanes.** `config/two_lane_1.yaml` and `two_lane_2.yaml` are two display
+units, each with its own gateway and its own attitude and air-data source, on
+one CAN-FIX bus. They use `canfix/two_lane_map.yaml`, which takes no primary
+flight value (`PITCH`, `ROLL`, `IAS`, `ALT`, `TAS`, `VS`, `ALAT`, `ROT`,
+`AOA`) from the bus. The CAN-FIX input map has no filter on the sending node,
+so with the default map a lane that put its own attitude on the bus would
+become a second writer of the other lane's `PITCH`. No lane transmits those
+values under their parameter ids either. `tests/integration/test_two_lanes.py`
+runs both lanes. Known limits, pinned there: if the bus is cut, both lanes see
+no peer and both lead; the vote is the node id, not the lane's health; and
+nothing tells the pilot that a lane is lost.
 
 ## 4. The compute plugin — first-class derived data
 
@@ -85,7 +105,7 @@ taking input keys and writing an output key, re-running whenever an input
 changes. Examples in use:
 
 - `altp` / `altd` — pressure altitude `PALT` from `BARO` and `ALT`, then
-  density altitude `DALT` from `PALT`, `TALT` and `OAT`;
+  density altitude `DALT` from `PALT` and `OAT`;
 - `wrap360` for magnetic ground track (`TRACKM = TRACK + MAGVAR`);
 - `select` — an **EFIS nav-source selector**: `COURSE`/`CDI`/`GSI` = the source
   chosen by `NAVSRC` (0 = NAV1, 1 = NAV2, 2 = GPS), so the display and autopilot

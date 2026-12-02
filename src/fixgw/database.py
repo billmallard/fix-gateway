@@ -22,6 +22,7 @@ import copy
 from fixgw import cfg
 
 __database = {}
+variables = {}
 _update_thread = globals().get("_update_thread")
 _update_thread_stop = globals().get("_update_thread_stop")
 
@@ -39,19 +40,55 @@ _update_thread_stop = globals().get("_update_thread_stop")
 # start, an initial value like the ini files, and the pilot's later change
 # through netfix is the real write.  The name is the plugin module, so two
 # instances of one module count as one writer.
+#
+# One plugin can carry several senders: canfix every node on the bus, netfix
+# every client.  Such a plugin wraps its writes in writing_as(sender) and they
+# count as "<plugin>:<sender>", so two senders on one key are two writers
+# (PROV6, AER-6933).  The sender applies only while that same plugin is the
+# innermost on the stack: a compute write made inside the callbacks stays
+# compute's.
 _PLUGIN_PREFIX = "fixgw.plugins."
 _NOT_WRITERS = {"state_persist"}
+_senders = threading.local()
 
 
-def _writer():
-    f = sys._getframe(1)
+def _plugin_at(f):
     while f is not None:
         name = f.f_globals.get("__name__", "")
         if name.startswith(_PLUGIN_PREFIX):
-            plugin = name[len(_PLUGIN_PREFIX) :].split(".")[0]
-            return None if plugin in _NOT_WRITERS else plugin
+            return name[len(_PLUGIN_PREFIX) :].split(".")[0]
         f = f.f_back
     return None
+
+
+def _writer():
+    plugin = _plugin_at(sys._getframe(1))
+    if plugin is None or plugin in _NOT_WRITERS:
+        return None
+    sender = getattr(_senders, "by_plugin", {}).get(plugin)
+    return plugin if sender is None else "{}:{}".format(plugin, sender)
+
+
+class writing_as(object):
+    """Attribute the calling plugin's writes in this block to sender."""
+
+    def __init__(self, sender):
+        self.sender = sender
+
+    def __enter__(self):
+        self.plugin = _plugin_at(sys._getframe(1))
+        if not hasattr(_senders, "by_plugin"):
+            _senders.by_plugin = {}
+        self.outer = _senders.by_plugin.get(self.plugin)
+        _senders.by_plugin[self.plugin] = self.sender
+        return self
+
+    def __exit__(self, *exc):
+        if self.outer is None:
+            _senders.by_plugin.pop(self.plugin, None)
+        else:
+            _senders.by_plugin[self.plugin] = self.outer
+        return False
 
 
 class UpdateThread(threading.Thread):
@@ -424,6 +461,33 @@ def expand_entry(entry, var, count):
         else:
             line.append(newentry)
     return line
+
+
+# The keys a name stands for, expanded as the database expands its own keys:
+# with c: 6 in variables.yaml, CHTec is CHT11 .. CHT16 and CHTec.highAlarm is
+# CHT11.highAlarm .. CHT16.highAlarm.  A name with no variable, or one this
+# database does not set, is returned as it is.
+def expand_key(key):
+    name, dot, aux = key.partition(".")
+    ch = check_for_variables({"key": name})
+    if ch not in variables:
+        return [key]
+    entries = expand_entry({"key": name, "description": ""}, ch, variables[ch])
+    return [e["key"] + dot + aux for e in entries]
+
+
+# Set initial values from an initialization file: KEY = value, or
+# KEY.aux = value, one per line, # for a comment.  A key may be named with a
+# database variable, so one line sets a limit on every cylinder there is.
+def load_init_file(filename):
+    with open(filename, "r") as f:
+        for line in f.readlines():
+            l = line.strip()
+            if l and l[0] != "#":
+                x = l.split("=")
+                if len(x) >= 2:
+                    for key in expand_key(x[0].strip()):
+                        write(key, x[1].strip())
 
 
 def add_item(entry):

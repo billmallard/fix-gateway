@@ -28,8 +28,10 @@ __status = None
 
 
 class Status:
-    def __init__(self, plugins, config_status):
+    def __init__(self, plugins, config_status, load_failures=None):
         self.plugins = plugins
+        # name -> error, for each plugin that failed to load
+        self.load_failures = load_failures if load_failures is not None else {}
         self.db_item_count = len(database.listkeys())
         self.config_status = config_status
 
@@ -50,6 +52,10 @@ class Status:
                 result["Connection: " + name] = d
             except Exception as e:
                 result["Connection: " + name] = {"Error": str(e)}
+        for name in self.load_failures:
+            result["Connection: " + name] = OrderedDict(
+                {"Running": False, "Error": self.load_failures[name]}
+            )
         return result
 
 
@@ -72,10 +78,10 @@ def get_object():
     return __status
 
 
-def initialize(p, ss):
+def initialize(p, ss, load_failures=None):
     global __status
     global log
-    __status = Status(p, ss)
+    __status = Status(p, ss, load_failures)
     log = logging.getLogger(__name__)
     if psutil is None:
         log.info("psutil package not found.  No system stats will be available.")
