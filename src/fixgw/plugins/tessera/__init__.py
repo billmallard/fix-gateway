@@ -35,7 +35,8 @@ from collections import OrderedDict
 import serial
 
 import fixgw.plugin as plugin
-from . import protocol
+from fixgw.autopilot import MSG_HOLD_S
+from . import autopilot, protocol
 from .page import Page, PageError
 
 # CONFIGPATH is added to every plugin's config by the server.
@@ -199,6 +200,7 @@ class MainThread(threading.Thread):
                 "rail_taps",
                 "pings",
                 "clock_sets",
+                "notices",
                 "restarts",
             )
         )
@@ -281,6 +283,7 @@ class MainThread(threading.Thread):
                 self.counters["resends"] += 1
                 self.send_page(link, self.sent)
             self.identify(link, now)
+            self.notice(link)
             if (
                 self.dirty.is_set()
                 and self.ack_due is None
@@ -324,6 +327,8 @@ class MainThread(threading.Thread):
         self.identify_due = self.clock() + self.identify_interval
         self.identify_deadline = None
         self.identify_misses = 0
+        # The APMSG text the banner last showed this session; "" for none.
+        self.noticed = ""
 
     def send_rail(self, link):
         """The rail, and the keys screen to the front: a panel that a PC host
@@ -358,6 +363,29 @@ class MainThread(threading.Thread):
             self.identify_due = now + self.identify_interval
             self.identify_deadline = now + self.handshake_seconds
 
+    def notice(self, link):
+        """The autopilot's message for the pilot (APMSG), such as why it
+        refused a request, in the panel's warning banner (AER-7033).  A
+        refused press changes no lamp, so without it the key looks dead.
+
+        Shown while a page with mode keys is the one chosen, once per new
+        message, for as long as the source holds a message on APMSG.  A
+        message that arrives on another page shows when the pilot comes
+        back to the autopilot page while it is still there.  An old, bad or
+        failed APMSG is no message: stale state is removed, not shown."""
+        if not self.info.get("notify") or not self.pages[self.current].modes:
+            return
+        value, _annunciate, old, bad, fail = self.parent.db_read(autopilot.MSG_KEY)[:5]
+        text = value.strip() if isinstance(value, str) else ""
+        if old or bad or fail:
+            text = ""
+        if text == self.noticed:
+            return
+        self.noticed = text
+        if text:
+            link.send(protocol.notify_line("warn", MSG_HOLD_S, text))
+            self.counters["notices"] += 1
+
     # -- lines from the panel -------------------------------------------
 
     def handle(self, link, line):
@@ -366,6 +394,9 @@ class MainThread(threading.Thread):
             return
         if line == protocol.RAIL + " OK":
             self.rail_ok = True
+            return
+        if line == protocol.NOTIFY + " INVALID":
+            self._once("notify", "Tessera: the panel refused a message banner")
             return
         for answer in (protocol.RAIL, protocol.VIEW, protocol.CONTEXT):
             if line == answer + " INVALID":

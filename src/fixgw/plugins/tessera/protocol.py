@@ -61,6 +61,14 @@ RAIL = "AD_RAIL"
 VIEW = "AD_VIEW"
 CONTEXT = "AD_CONTEXT"
 TIME = "AD_TIME"
+NOTIFY = "AD_NOTIFY"
+# AD_NOTIFY (protocol 4, v1.2.12): a banner over whatever screen is open, for
+# 1 to 30 seconds, its text cut to two lines (deck_model.c
+# deck_model_notice_from_line, deck_model.h DECK_NOTICE_SECONDS_MAX; the
+# reference host sends at most 100 characters).  Only a panel whose get_info
+# says "notify":1 draws it.
+NOTICE_SECONDS_MAX = 30
+NOTICE_TEXT_MAX = 100
 # The keys screen: the only one of the panel's four screens this plugin uses.
 VIEW_KEYS = VIEW + " keys"
 # The profile every page shortcut names.  The panel shows it in the keys
@@ -167,6 +175,14 @@ def context_line(page_name):
             separators=(",", ":"),
         )
     )
+
+
+def notify_line(level, seconds, text):
+    """AD_NOTIFY: `text` in a banner of `level` (info, ok, warn or error) for
+    `seconds`, on one line, as the firmware parses it."""
+    text = " ".join(str(text).split())[:NOTICE_TEXT_MAX]
+    seconds = max(1, min(NOTICE_SECONDS_MAX, int(seconds)))
+    return "{} {} {} {}".format(NOTIFY, level, seconds, text)
 
 
 def feedback(button_id, ok):
