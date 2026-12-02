@@ -374,8 +374,8 @@ def test_shipped_connection_puts_the_page_on_the_rail(database):
     cfg = dict(cfg, CONFIGPATH=os.path.abspath("src/fixgw/config"))
     cfg.pop("load"), cfg.pop("module")
     p = tessera.Plugin("tessera", cfg, {})
-    assert p.pages[-1].name == "AUTOPILOT"
-    assert p.icons[-1] == "lc:e1de"  # Lucide "plane"
+    assert p.pages[2].name == "AUTOPILOT"
+    assert p.icons[2] == "lc:e1de"  # Lucide "plane"
 
 
 @pytest.mark.parametrize(

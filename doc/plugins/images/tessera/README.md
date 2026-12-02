@@ -161,6 +161,28 @@ for i, im in enumerate(ims):
 g.save('ap_states.png')"
 ```
 
+## The flight plan page (TESS7, AER-7035)
+
+`fpl_launchers.png` is the shipped `tessera/flightplan.yaml` with the four-page
+rail, the FPL button lit. Drawn by the same renderer build as above, from a
+fix-gateway checkout (the plugin imports `serial`, so pyserial must be on the
+path):
+
+```sh
+D=$PWD/tess1-render
+PYTHONPATH=src python3 -c "
+from fixgw.plugins.tessera import protocol
+from fixgw.plugins.tessera.page import Page
+p = Page.load('src/fixgw/config/tessera/flightplan.yaml')
+open('$D/fpl_launchers.json', 'w').write(protocol.layout_payload(p.buttons(lambda k: (0, False, False, False, False, False))))
+open('$D/rail_fpl.json', 'w').write(protocol.rail_line([('MAP', 'lc:e110'), ('AUTOPILOT', 'lc:e1de'), ('FPL', 'lc:e53e')])[len('AD_RAIL '):])"
+
+printf 'rail\t%s/rail_fpl.json\nscreen\t%s/out/fpl_launchers.ppm\t%s/fpl_launchers.json\tFIXGW\tFPL\t0\n' $D $D $D > out/fpl.txt
+./build/render_screens out/fpl.txt
+python3 -c "
+from PIL import Image
+Image.open('out/fpl_launchers.ppm').save('fpl_launchers.png')"
+
 ## The map page's DECLUTTER key (DCLTR2, AER-7109)
 
 `map_declutter.png` is the shipped `config/tessera/map.yaml` with `MAPDCLTR`

@@ -248,3 +248,86 @@ Errors follow the usual form, with the box echoed:
 
 A gateway from before this addition answers ``@xnexrad;...!001`` (unknown
 server specific command).
+
+FIS-B station list with flight category
+---------------------------------------
+
+*Protocol addition, AER-7106 (WXD5).*  A client asks for every station with a
+current METAR and the flight category the gateway computed from it::
+
+  @xstations
+
+The command takes no argument.  A FIS-B METAR names its station and carries no
+position, and the gateway reads no navigation data, so there is no box to
+filter by.  The display places each category on the airport it already draws,
+matched by identifier (Bill, 2026-12-01).  The reports come from the weather
+store of every ``stratux`` plugin running with ``fisb: true``, the same store
+as the weather request.
+
+The reply is one line: the command and a JSON object::
+
+  @xstations;{"now":"2026-12-01T16:05:00Z","fisb":{...},"stations":[...]}
+
+``now``
+  The gateway's clock when it built the reply.
+``fisb``
+  The reception state, as in the weather reply: ``last_uplink`` and
+  ``receiving``.
+``stations``
+  One object per station whose newest METAR or SPECI is ``current``, sorted by
+  station.  A station whose report is old, or that has no METAR, is not
+  listed: no current METAR, no category.
+
+Each station is an object with these fields:
+
+``station``
+  The identifier as the METAR carries it (ICAO form, ``KSCK``).
+``category``
+  ``LIFR``, ``IFR``, ``MVFR`` or ``VFR``, per AIM 7-1-7 a, or ``null`` when
+  the report does not carry enough to decide it.  A display shows ``null`` as
+  no category, never as VFR.
+``kind``
+  ``METAR`` or ``SPECI``: the newest report for the station, across every
+  store.
+``issued``
+  The report's observation time.
+``old_at``
+  When the report becomes old (75 minutes after ``issued``), after which the
+  station leaves the list unless a newer report arrives.
+
+The category is the worse of the ceiling's and the visibility's, by the AIM's
+definitions:
+
+======== ================================ ==============================
+Category Ceiling                          Visibility
+======== ================================ ==============================
+LIFR     below 500 ft                     below 1 SM
+IFR      500 to below 1,000 ft            1 to below 3 SM
+MVFR     1,000 to 3,000 ft inclusive      3 to 5 SM inclusive
+VFR      above 3,000 ft, or no ceiling    above 5 SM
+======== ================================ ==============================
+
+The ceiling is the lowest broken, overcast or vertical-visibility layer (14 CFR
+1.1); few and scattered layers are no ceiling.  The visibility is the
+prevailing visibility in statute miles (``M1/4SM`` is below 1/4, ``P6SM``
+above 6); a four-digit metric visibility is converted.  Remarks and trend
+groups are not read.  A report with no visibility group or no sky condition,
+or a broken or overcast layer with no height, gets ``null``, unless the
+element that can be read is already LIFR, which the other could only confirm.
+The code is ``src/fixgw/plugins/stratux/category.py``.
+
+In the fisb-decode tg30 capture, read at its last uplink, the reply listed 552
+stations in about 64 kB: 300 VFR, 205 MVFR, 29 IFR, 8 LIFR, and 10 with
+``null``, all automated reports missing an element: nine with no sky
+condition (two of them with no visibility either), and one with no visibility.
+
+Errors follow the usual form:
+
+``@xstations!005``
+  No store: no ``stratux`` plugin with ``fisb: true`` is running, so nothing
+  could answer.  This is not the same as an empty list.
+``@xstations!003``
+  The request carried an argument.
+
+A gateway from before this addition answers ``@xstations!001`` (unknown server
+specific command).

@@ -18,7 +18,7 @@ import time
 import zlib
 from collections import namedtuple
 
-from fixgw.plugins.stratux import fisb
+from fixgw.plugins.stratux import category, fisb
 
 MIN = 60.0
 
@@ -477,4 +477,52 @@ def station_reply(station, now):
         },
         "products": _sorted(found),
         "area": _sorted(area),
+    }
+
+
+def station_list_reply(now):
+    """The netfix station-list reply at now (WXD5, AER-7106), as a dict, or
+    None if no store is registered.
+
+    stations holds every station with a current METAR or SPECI, newest
+    report per station across the stores, with its flight category per AIM
+    7-1-7 a (category.py), or null when the report does not carry enough to
+    decide it.  A station whose report is old or future is not listed: no
+    current METAR, no category.  The reply carries no position: FIS-B text
+    names the station only, and the display places the mark on the airport
+    it already draws, by ident (Bill, 2026-12-01, on AER-7106).
+    """
+    with _stores_lock:
+        stores = list(_stores)
+    if not stores:
+        return None
+    newest = {}
+    last = None
+    for store in stores:
+        for p, s in store.products(now):
+            if p.kind not in ("METAR", "SPECI") or s != CURRENT:
+                continue
+            held = newest.get(p.station)
+            if held is None or p.issued > held.issued:
+                newest[p.station] = p
+        with store.lock:
+            t = store.last_uplink
+        if t is not None and (last is None or t > last):
+            last = t
+    return {
+        "now": _iso(now),
+        "fisb": {
+            "last_uplink": _iso(last),
+            "receiving": last is not None and now - last <= RECEIVING_S,
+        },
+        "stations": [
+            {
+                "station": p.station,
+                "category": category.flight_category(p.text),
+                "kind": p.kind,
+                "issued": _iso(p.issued),
+                "old_at": _iso(p.old_at),
+            }
+            for _, p in sorted(newest.items())
+        ],
     }

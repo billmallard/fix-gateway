@@ -17,6 +17,8 @@ tessera:
       icon: "lc:e110"  # map
     - file: tessera/autopilot.yaml
       icon: "lc:e1de"  # plane
+    - file: tessera/flightplan.yaml
+      icon: "lc:e53e"  # route
   # Seconds between page pushes at most.  A push goes out only when a shown
   # value changed, and never before the panel answered the previous one.
   min_refresh: 0.1
