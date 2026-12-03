@@ -133,4 +133,21 @@ items:
   type: str
   initial: ""
 
+# The pilot's requests to the radio for its standby side (TESS6, AER-7228).
+# Like COMACTFREQSETd, these ask; the radio decides, and COMSTDFREQd and
+# COMACTFREQd stay the radio's own report.  The radio acts on every write,
+# so the same frequency asked for twice is tuned twice.
+- key: COMSTDFREQSETd
+  description: Sets the standby frequency of the radio, in kHz (122800 is 122.800 MHz), 0 is ignored
+  type: int
+  initial: 0
+  min: 0
+  max: 300000
+
+# Written True then False, as a button: each True asks for one swap.
+- key: COMSWAPd
+  description: Swaps the active and standby frequencies (flip-flop) when written True
+  type: bool
+  initial: False
+
 
