@@ -76,7 +76,7 @@ after the request (e.g. `@rXYZ!001`):
 | **Report** | `@q<ID>` | metadata for a key (description, type, min/max, units, tol, aux…) |
 | **Flag** | `@f<ID>;<flag>;<0\|1>` | set/clear a quality flag on a key |
 | **Status / admin** | `@xstatus`, `@xkill` | server status as JSON; shut down the whole gateway |
-| **FIS-B weather** | `@xweather;<station>` | one station's FIS-B text products as JSON, each with its state: `@xweather;<station>;<JSON>`. The JSON also carries `fisb` (`last_uplink`, and `receiving`: an uplink within the last 30 s) and `area`, every stored product with no station (AIRMET, SIGMET, CWA, TFR), the same whatever station was asked for (see `doc/plugins/netfix.rst`) |
+| **FIS-B weather** | `@xweather;<station>` | one station's FIS-B text products as JSON, each with its state: `@xweather;<station>;<JSON>`. The JSON also carries `fisb` (`last_uplink`, and `receiving`: an uplink within the last 30 s) and `area`, every stored product with no station (AIRMET, SIGMET, CWA, TFR), the same whatever station was asked for. Every weather, station-list and NEXRAD reply also carries `source`, `"fisb"` or `"internet"` (the `wx_online` plugin), and for an internet source `internet` (`last_fetch`, `fetching`) with `fisb` null (see `doc/plugins/netfix.rst`) |
 
 **Subscribe** is the normal mode for a display: subscribe to the keys it shows,
 then react to the update stream — no polling. The subscription does not send the
