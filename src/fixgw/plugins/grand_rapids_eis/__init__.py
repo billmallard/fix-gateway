@@ -24,6 +24,9 @@ from collections import OrderedDict
 import fixgw.plugin as plugin
 import serial
 
+# The EIS's baro field is whole counts, so any change in it is a move.
+BARO_EPS = 0.5
+
 
 class MainThread(threading.Thread):
     def __init__(self, parent):
@@ -38,6 +41,7 @@ class MainThread(threading.Thread):
         else:
             print("EIS model: " + str(self.model))
         self.ser = serial.Serial(serial_port, 9600, timeout=1)
+        self.baro_agreed = None  # the EIS baro last written to BARO
 
     def run(self):
         while not self.getout:
@@ -86,7 +90,7 @@ class MainThread(threading.Thread):
                 self.parent.db_write("OILP1", oilp)
                 self.parent.db_write("OILT1", oilt)
                 self.parent.db_write("FUELQ1", fuel_qty)
-                self.parent.db_write("BARO", baro)
+                self.write_baro(baro)
                 self.parent.db_write("OAT", oat)
                 self.parent.db_write("ALT", altitude)
                 self.parent.db_write("H2OT1", coolant)
@@ -159,12 +163,24 @@ class MainThread(threading.Thread):
                 self.parent.db_write("OILP1", oilp)
                 self.parent.db_write("OILT1", oilt)
                 self.parent.db_write("FUELQ1", fuel_qty)
-                self.parent.db_write("BARO", baro)
+                self.write_baro(baro)
                 self.parent.db_write("OAT", oat)
                 self.parent.db_write("ALT", altitude)
                 self.parent.db_write("H2OT1", coolant)
 
         self.running = False
+
+    def write_baro(self, baro):
+        """The EIS's baro is written only when its knob moved (roadmap 9.1(b)).
+
+        The plugin sends nothing to the EIS, so a setting made on the panel
+        would last only until the next frame.  BARO keeps it until the EIS's
+        own field moves past BARO_EPS from the value last written.
+        """
+        if self.baro_agreed is not None and abs(baro - self.baro_agreed) < BARO_EPS:
+            return
+        self.parent.db_write("BARO", baro)
+        self.baro_agreed = baro
 
     def stop(self):
         self.getout = True
