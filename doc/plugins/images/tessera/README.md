@@ -220,3 +220,55 @@ for i, im in enumerate(ims):
 g.save('map_declutter.png')
 Image.open('out/rail_map.ppm').save('rail_map.png')"
 ```
+
+## The refusal banner (AER-7033)
+
+`ap_refusal.png` is the shipped `config/tessera/autopilot.yaml` with AP and
+FD on, HDG and ALT flying. On the left, nothing else is showing. On the
+right, the banner the plugin sends after the source refuses a NAV press with
+"NAV refused: no signal on NAV1" on `APMSG`. The banner arrived after 0.9.0,
+so this render is from firmware v1.2.12 (f1697322), the firmware on board 1.
+The LVGL and cJSON versions are the same, and steps 1 to 5 above are run with
+that commit.
+
+The renderer has no manifest line for a banner, so `render_notice.patch`
+adds two, against v1.2.12: `rail <json-file>`, as `render_rail.patch` does
+for 5ab2486e, and `notice <level> <seconds> <text>`, which hands its
+arguments to `deck_model_notice_from_line`, as `AD_NOTIFY` does. The patch
+touches only `tests/native/render_screens.cpp`, not the panel UI. The next
+`screen` line draws the banner (`ui.cpp` `update_notice`).
+
+```sh
+# Steps 1 to 5 above with f1697322 in place of 5ab2486e, then:
+patch -p1 -d tessera < render_notice.patch
+ninja -C build render_screens
+
+# The layout, the rail and the banner line, from a fix-gateway checkout:
+PYTHONPATH=src python3 -c "
+from fixgw.plugins.tessera import protocol
+from fixgw.plugins.tessera.page import Page
+page = Page.load('src/fixgw/config/tessera/autopilot.yaml')
+caps = 'AP,FD,YD,LVL,HDG,TRK,NAV,APR,IAS,VNAV,VS,ALT'
+v = dict(HEADBUG=95.0, ALTSEL=8500, VSSEL=700, IASSEL=105.0, APENG=True,
+         FDENG=True, YDENG=False, APLAT='HDG', APLATARM='', APVERT='ALT',
+         APVERTARM='', APALTCAP=False, APCAPS=caps, APMSG='NAV refused: no signal on NAV1')
+read = lambda k: (v[k], False, False, False, False, False)
+open('$D/ap_refused.json', 'w').write(protocol.layout_payload(page.buttons(read)))
+open('$D/rail_autopilot.json', 'w').write(
+    protocol.rail_line([('MAP', 'lc:e110'), ('AUTOPILOT', 'lc:e1de')])[len('AD_RAIL '):])
+print(protocol.notify_line('warn', 10, v['APMSG'])[len('AD_NOTIFY '):])" > $D/notice.txt
+
+printf 'rail\t%s/rail_autopilot.json\n' $D > out/n.txt
+printf 'screen\t%s/out/ap_quiet.ppm\t%s/ap_refused.json\tFIXGW\tAUTOPILOT\t0\n' $D $D >> out/n.txt
+printf 'notice\t%s\n' "$(cat $D/notice.txt)" >> out/n.txt
+printf 'screen\t%s/out/ap_refused.ppm\t%s/ap_refused.json\tFIXGW\tAUTOPILOT\t0\n' $D $D >> out/n.txt
+./build/render_screens out/n.txt
+python3 -c "
+from PIL import Image
+ims = [Image.open('out/ap_quiet.ppm'), Image.open('out/ap_refused.ppm')]
+w, h = ims[0].size
+g = Image.new('RGB', (w * 2 + 8, h), (255, 255, 255))
+for i, im in enumerate(ims):
+    g.paste(im, (i * (w + 8), 0))
+g.save('ap_refusal.png')"
+```
