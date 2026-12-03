@@ -18,6 +18,7 @@ import unittest
 
 # import string
 # import io
+import os
 import subprocess
 import sys
 import threading
@@ -44,6 +45,10 @@ class TestProcess(unittest.TestCase):
             ],
             stderr=subprocess.PIPE,
             text=True,
+            # main_setup() exits 0 at once when INVOCATION_ID says systemd
+            # started it without "auto start"; a CI runner under systemd
+            # sets it, and then nothing here would be tested.
+            env={k: v for k, v in os.environ.items() if k != "INVOCATION_ID"},
         )
         log = []
 
@@ -58,15 +63,18 @@ class TestProcess(unittest.TestCase):
         # handler kills the process with -15 instead of a clean exit.
         try:
             wait_until(
-                lambda: any("Attempting to start plugin" in line for line in log),
+                lambda: p.poll() is not None
+                or any("Attempting to start plugin" in line for line in log),
                 timeout=30,
                 message="the gateway to start its plugins",
             )
+            early_exit = p.poll()
         finally:
             p.terminate()
             x = p.wait()
             reader.join(5)
             p.stderr.close()
+        self.assertIsNone(early_exit, "the gateway exited before starting its plugins:\n" + "".join(log))
         self.assertEqual(x, 0, "".join(log))
 
     def tearDown(self):
