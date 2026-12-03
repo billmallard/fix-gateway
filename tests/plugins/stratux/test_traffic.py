@@ -28,6 +28,7 @@ from fixgw.plugins.stratux.traffic import (
     parse_ownship_address,
     resolve_ownship_address,
 )
+from tests.waiting import wait_until
 
 # G§2.2.4: a valid Heartbeat, FCS 0x8BB3.
 HEARTBEAT_FRAMED = bytes.fromhex("7E0081 41DBD00802B38B7E".replace(" ", ""))
@@ -164,10 +165,8 @@ class Gateway:
     def sync(self):
         self.seq = self.seq % 1000 + 1
         self.send_raw(gdl90.encode(ahrs(self.seq)))
-        deadline = time.time() + 5
-        while self.db.read("PITCH")[0] != pytest.approx(self.seq / 10.0):
-            assert time.time() < deadline, "plugin did not process the sync marker"
-            time.sleep(0.002)
+        wait_until(lambda: self.db.read("PITCH")[0] == pytest.approx(self.seq / 10.0),
+                   message="the plugin processing the sync marker")
 
     def settle(self):
         # The loop dispatches a datagram, then ticks.  The second marker is
@@ -483,10 +482,7 @@ def test_t3_lifecycle(database, gw, clock):
     gw.send(HEARTBEAT, report(addr=0xB))
     assert gw.occupied() == {0xA: 1, 0xB: 2}
     clock.t = a_seen + 10.6
-    deadline = time.time() + 3
-    while gw.val("TFC1TGT") != -1:
-        assert time.time() < deadline, "no eviction without input"
-        time.sleep(0.01)
+    wait_until(lambda: gw.val("TFC1TGT") == -1, message="eviction without input")
     assert gw.occupied() == {0xB: 2}
 
     # Reuse: C takes the lowest empty slot, through -1.
@@ -507,7 +503,7 @@ def test_t4_slot_keys_go_old_before_eviction(database):
         g.send(HEARTBEAT, report(addr=0x77))
         assert g.occupied() == {0x77: 1}
         assert not any(g.flags(k)["old"] for k in slot_keys(1))
-        time.sleep(3.2)
+        time.sleep(3.2)  # Behaviour under test: the slot keys' 3 s TOL must lapse.
         assert all(g.flags(k)["old"] for k in slot_keys(1))
         assert g.val("TFC1TGT") == 0x77  # still there: eviction is at 10 s
     finally:
@@ -724,13 +720,13 @@ def test_t8_netfix_line_order(database, clock):
     gw = Gateway(database, clock)
     sock = None
     try:
-        deadline = time.time() + 5
-        while sock is None:
+        def connect():
             try:
-                sock = socket.create_connection(("127.0.0.1", port), timeout=2.0)
+                return socket.create_connection(("127.0.0.1", port), timeout=2.0)
             except ConnectionRefusedError:
-                assert time.time() < deadline
-                time.sleep(0.05)
+                return None
+
+        sock = wait_until(connect, message="netfix accepting on port {}".format(port))
         keys = slot_keys(1)
         sock.sendall("".join("@s{}\n".format(k) for k in keys).encode())
         buf = b""

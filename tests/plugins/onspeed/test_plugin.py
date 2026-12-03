@@ -16,6 +16,7 @@ import fixgw.database as database
 import fixgw.plugin as plugin_base
 import fixgw.plugins.onspeed as onspeed
 from fixgw.plugins.onspeed.sentence import encode
+from tests.waiting import wait_until
 
 from .test_sentence import V1, V1_RAW, V2, V4, V5
 
@@ -338,13 +339,13 @@ def test_staleness_comes_from_the_database_tol(db, monkeypatch):
 def test_run_then_stop_joins_within_one_second(db, monkeypatch):
     class SlowPort(FakePort):
         def read(self, n):
-            time.sleep(onspeed.READ_TIMEOUT)
+            time.sleep(onspeed.READ_TIMEOUT)  # the fake port's read timeout, not a wait
             return b""
 
     monkeypatch.setattr(onspeed.serial, "Serial", lambda *a, **k: SlowPort())
     p = _plugin()
     p.run()
-    time.sleep(0.1)
+    wait_until(lambda: p.thread.port_open)  # the thread is in its read loop
     start = time.monotonic()
     p.stop()
     assert time.monotonic() - start < 1.0

@@ -12,15 +12,7 @@ import pytest
 
 import fixgw.plugin as plugin_base
 import fixgw.plugins.shadin as shadin
-
-
-def wait_for(condition, timeout=3.0):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if condition():
-            return True
-        time.sleep(0.01)
-    return False
+from tests.waiting import wait_until
 
 
 class FakeSerial:
@@ -36,7 +28,7 @@ class FakeSerial:
             if isinstance(line, Exception):
                 raise line
             return line
-        time.sleep(0.005)
+        time.sleep(0.005)  # the fake port's idle read, not a wait
         return b""
 
 
@@ -75,7 +67,7 @@ def test_fuel_messages_reach_the_database_and_shutdown_is_clean(plugin):
     p = make([b"ZO012\n", b"ZM034\n", b"ZR12.5\n"])
 
     p.start()
-    assert wait_for(lambda: ("FUELQT", 12.5) in made["writes"])
+    wait_until(lambda: ("FUELQT", 12.5) in made["writes"])
     p.shutdown()
 
     assert made["args"] == ("/dev/ttySHA", 9600, 0.5)
@@ -90,7 +82,7 @@ def test_a_serial_error_is_logged_and_the_plugin_reads_on(plugin, caplog):
 
     with caplog.at_level(logging.ERROR, logger="fixgw.shadin"):
         p.start()
-        assert wait_for(lambda: ("FUELF1", 20.0) in made["writes"])
+        wait_until(lambda: ("FUELF1", 20.0) in made["writes"])
         p.shutdown()
 
     assert "Serial port error" in [r.getMessage() for r in caplog.records]

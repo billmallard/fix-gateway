@@ -13,15 +13,7 @@ import pytest
 import fixgw.plugin as plugin_base
 import fixgw.plugins.dynon as dynon
 from tests.plugins.dynon.test_dynon import _build_msg
-
-
-def wait_for(condition, timeout=3.0):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if condition():
-            return True
-        time.sleep(0.01)
-    return False
+from tests.waiting import wait_until
 
 
 class FakeSerial:
@@ -40,7 +32,7 @@ class FakeSerial:
             if isinstance(chunk, Exception):
                 raise chunk
             return chunk
-        time.sleep(0.005)
+        time.sleep(0.005)  # the fake port's idle read, not a wait
         return b""
 
 
@@ -79,7 +71,7 @@ def test_frames_split_across_reads_reach_the_database_and_shutdown_is_clean(plug
     p = make([frame[:20], frame[20:]])
 
     p.start()
-    assert wait_for(lambda: ("YAW", 90) in made["writes"])
+    wait_until(lambda: ("YAW", 90) in made["writes"])
     p.shutdown()
 
     assert made["args"] == ("/dev/ttyDYN", 115200, 0.5)
@@ -97,7 +89,7 @@ def test_a_serial_error_is_logged_and_the_plugin_reads_on(plugin, caplog):
 
     with caplog.at_level(logging.ERROR, logger="fixgw.dynon"):
         p.start()
-        assert wait_for(lambda: ("PITCH", 2.0) in made["writes"])
+        wait_until(lambda: ("PITCH", 2.0) in made["writes"])
         p.shutdown()
 
     assert "Serial port error" in [r.getMessage() for r in caplog.records]
