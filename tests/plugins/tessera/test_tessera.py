@@ -967,13 +967,19 @@ def test_shipped_connection_lists_four_pages_that_load(database):
         "tessera/map.yaml",
         "tessera/autopilot.yaml",
         "tessera/flightplan.yaml",
+        "tessera/com1.yaml",
+        "tessera/com2.yaml",
     ]
     cfg = dict(cfg, CONFIGPATH=os.path.abspath("src/fixgw/config"))
     cfg.pop("load"), cfg.pop("module")
     p = tessera.Plugin("tessera", cfg, {})
-    assert [page.name for page in p.pages] == ["SPIKE", "MAP", "AUTOPILOT", "FPL"]
-    assert p.icons == [None, MAP_ICON, "lc:e1de", "lc:e53e"]
-    assert [page.focus for page in p.pages] == ["TSBTN136", "TSBTN139", "TSBTN132", None]
+    assert [page.name for page in p.pages] == [
+        "SPIKE", "MAP", "AUTOPILOT", "FPL", "COM1", "COM2"
+    ]
+    assert p.icons == [None, MAP_ICON, "lc:e1de", "lc:e53e", "lc:e142", "lc:e1fb"]
+    assert [page.focus for page in p.pages] == [
+        "TSBTN136", "TSBTN139", "TSBTN132", None, "TSBTN151", "TSBTN152"
+    ]
     # The map page writes nothing the first page does not already write,
     # bar its DECLUTTER key's pulse (DCLTR2).
     assert set(p.pages[1].written_keys()) - set(p.pages[0].written_keys()) == {"TSBTN150"}
