@@ -6,8 +6,6 @@ plan's FPLXTK and the external navigator's EXTXTK, so it always comes from the
 same source as the needle (GPSCDI).
 """
 
-import time
-
 import pytest
 
 from fixgw import cfg
@@ -27,8 +25,7 @@ def plugin(database):
     with open(COMPUTE_YAML) as f:
         cc, meta = cfg.from_yaml(f.read(), metadata=True)
     pl = fixgw.plugins.compute.Plugin("compute", cc["compute"], meta)
-    pl.start()
-    time.sleep(0.1)
+    pl.start()  # run() adds every callback before start() returns
     yield database
     pl.shutdown()
 

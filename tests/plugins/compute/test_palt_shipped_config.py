@@ -5,8 +5,6 @@ shipped database: PALT is indicated altitude read back to 29.92, it has one
 writer, and it goes live without anyone touching BARO.
 """
 
-import time
-
 import pytest
 
 from fixgw import cfg
@@ -26,8 +24,7 @@ def plugin(database):
     with open(COMPUTE_YAML) as f:
         cc, meta = cfg.from_yaml(f.read(), metadata=True)
     pl = fixgw.plugins.compute.Plugin("compute", cc["compute"], meta)
-    pl.start()
-    time.sleep(0.1)
+    pl.start()  # run() adds every callback before start() returns
     yield database
     pl.shutdown()
 

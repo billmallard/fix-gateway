@@ -16,7 +16,6 @@
 
 import unittest
 import io
-import time
 import yaml
 import fixgw.database as database
 from fixgw import cfg
@@ -275,8 +274,7 @@ class TestComputePlugin(unittest.TestCase):
         import fixgw.plugins.compute
 
         self.pl = fixgw.plugins.compute.Plugin("compute", cc, cc_meta)
-        self.pl.start()
-        time.sleep(0.1)  # Give plugin a chance to get started
+        self.pl.start()  # run() adds every callback before start() returns
 
     def tearDown(self):
         self.pl.shutdown()

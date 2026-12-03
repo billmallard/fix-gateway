@@ -20,10 +20,11 @@ import unittest
 # import io
 import subprocess
 import sys
+import threading
 
 # import fixgw
 # import fixgw.server
-import time
+from tests.waiting import wait_until
 
 
 class TestProcess(unittest.TestCase):
@@ -40,12 +41,33 @@ class TestProcess(unittest.TestCase):
                 "--debug",
                 "--config-file",
                 "tests/config/minimal.yaml",
-            ]
+            ],
+            stderr=subprocess.PIPE,
+            text=True,
         )
-        time.sleep(0.3)
-        p.terminate()
-        x = p.wait()
-        self.assertEqual(x, 0)
+        log = []
+
+        def drain():
+            for line in p.stderr:
+                log.append(line)
+
+        reader = threading.Thread(target=drain, daemon=True)
+        reader.start()
+        # main_setup() installs the SIGTERM handler, then run() logs this
+        # (--debug) before it starts the plugins.  A SIGTERM before the
+        # handler kills the process with -15 instead of a clean exit.
+        try:
+            wait_until(
+                lambda: any("Attempting to start plugin" in line for line in log),
+                timeout=30,
+                message="the gateway to start its plugins",
+            )
+        finally:
+            p.terminate()
+            x = p.wait()
+            reader.join(5)
+            p.stderr.close()
+        self.assertEqual(x, 0, "".join(log))
 
     def tearDown(self):
         pass

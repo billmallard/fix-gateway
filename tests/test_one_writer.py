@@ -18,7 +18,7 @@ seconds = float(sys.argv[2])
 sys.argv = ["fixGw.py", "--config-file", sys.argv[1]]
 args = server.main_setup()
 def stop():
-    time.sleep(seconds)
+    time.sleep(seconds)  # Behaviour under test: the window in which no key may get a second writer.
     print("WRITERS " + json.dumps(database.writers()), flush=True)
     plugin.jobQueue.put("QUIT")
 threading.Thread(target=stop, daemon=True).start()

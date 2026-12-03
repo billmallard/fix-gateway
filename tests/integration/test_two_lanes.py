@@ -26,6 +26,8 @@ import tty
 import pytest
 import yaml
 
+from tests.waiting import wait_until
+
 CONFIG = os.path.abspath("src/fixgw/config")
 DEFAULT_MAP = os.path.join(CONFIG, "canfix", "map.yaml")
 TWO_LANE_MAP = os.path.join(CONFIG, "canfix", "two_lane_map.yaml")
@@ -40,6 +42,10 @@ TAKEOVER_LIMIT = 1.5
 # The quorum plugin holds LEADER true for its first 4 s, then votes every
 # 0.3 s.  Generous, for a slow CI runner.
 STARTUP_LIMIT = 30.0
+
+# How often a wait asks a gateway over netfix: each poll is a request the
+# gateway under test must answer, so do not hammer it.
+POLL = 0.05
 
 pytestmark = pytest.mark.skipif(
     not sys.platform.startswith("linux"), reason="needs Linux ptys"
@@ -129,15 +135,19 @@ class Hub:
 
 class NetFix:
     def __init__(self, port):
-        deadline = time.monotonic() + STARTUP_LIMIT
-        while True:
+        def connected():
             try:
                 self.sock = socket.create_connection(("127.0.0.1", port), timeout=2)
-                break
             except OSError:
-                if time.monotonic() > deadline:
-                    raise
-                time.sleep(0.2)
+                return False
+            return True
+
+        wait_until(
+            connected,
+            STARTUP_LIMIT,
+            0.2,
+            f"netfix on port {port} to accept a connection",
+        )
         self.buf = b""
 
     def write(self, key, value):
@@ -241,9 +251,10 @@ def lanes(tmp_path):
         started.append(one)
         two = Lane(2, tmp_path, hub, mapfile, lane2_outputs)
         started.append(two)
-        wait_for(
+        wait_until(
             lambda: one.leader() and not two.leader(),
             STARTUP_LIMIT,
+            POLL,
             "lane 1 never led with lane 2 following: the lanes do not see each other",
         )
         return hub, one, two
@@ -252,15 +263,6 @@ def lanes(tmp_path):
     for lane in started:
         lane.stop()
     hub.close()
-
-
-def wait_for(predicate, limit, message):
-    deadline = time.monotonic() + limit
-    while time.monotonic() < deadline:
-        if predicate():
-            return
-        time.sleep(0.05)
-    raise AssertionError(message)
 
 
 class Feeder:
@@ -277,7 +279,7 @@ class Feeder:
         while not self._stop:
             self.value = round((self.value + 0.7) % 40.0, 1)
             self.fix.write("PITCH", self.value)
-            time.sleep(0.1)
+            time.sleep(0.1)  # The fake source's 10 Hz rate.
 
     def stop(self):
         self._stop = True
@@ -291,16 +293,17 @@ def watch_takeover(survivor, kill, after=3.0):
     from 1 s before the kill to `after` seconds past the takeover."""
     feeder = Feeder(survivor)
     try:
-        wait_for(
+        wait_until(
             lambda: not survivor.fix.read("PITCH")[1],
             5,
+            POLL,
             "the feeder never reached PITCH",
         )
         samples = []
         end = time.monotonic() + 1.0
         while time.monotonic() < end:
             samples.append(survivor.fix.read("PITCH"))
-            time.sleep(0.05)
+            time.sleep(0.05)  # Behaviour under test: PITCH sampled at 20 Hz for 1 s before the kill.
         t_kill = time.monotonic()
         kill()
         took = None
@@ -310,7 +313,7 @@ def watch_takeover(survivor, kill, after=3.0):
             if took is None and survivor.leader():
                 took = time.monotonic() - t_kill
                 end = time.monotonic() + after
-            time.sleep(0.05)
+            time.sleep(0.05)  # Behaviour under test: 20 Hz samples time the takeover and PITCH.
         return took, samples
     finally:
         feeder.stop()
@@ -377,15 +380,15 @@ def test_partition_today_makes_two_leaders(lanes):
     hub, one, two = lanes()
     hub.link = False
     t_cut = time.monotonic()
-    wait_for(two.leader, 10, "lane 2 never led after the cut")
+    wait_until(two.leader, 10, POLL, "lane 2 never led after the cut")
     print(f"lane 2 led {time.monotonic() - t_cut:.2f} s after the cut")
     end = time.monotonic() + 3.0
     while time.monotonic() < end:
         assert one.leader() and two.leader(), "a lane gave up the lead while cut"
-        time.sleep(0.1)
+        time.sleep(0.1)  # Behaviour under test: both lanes keep the lead for 3 s while cut.
     # The link was the only cause: rejoin it and lane 2 follows again.
     hub.link = True
-    wait_for(lambda: not two.leader(), 10, "lane 2 kept the lead after the rejoin")
+    wait_until(lambda: not two.leader(), 10, POLL, "lane 2 kept the lead after the rejoin")
     assert one.leader()
 
 
@@ -423,7 +426,7 @@ def test_cross_lane_attitude_is_not_ingested(lanes, mapfile):
         two.fix.write("PITCH", 30.0 + (i % 10) * 0.5)
         i += 1
         seen.append(float(one.fix.read("PITCH")[0]))
-        time.sleep(0.1)
+        time.sleep(0.1)  # Behaviour under test: lane 1 never takes lane 2's PITCH over 3 s.
     sent = [
         f
         for f in hub.frames

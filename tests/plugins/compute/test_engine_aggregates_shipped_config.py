@@ -48,8 +48,7 @@ def shipped(database):
     database.load_init_file(DEFAULT_INI)
     cc, meta = _compute_config()
     pl = compute.Plugin("compute", cc["compute"], meta)
-    pl.start()
-    time.sleep(0.1)
+    pl.start()  # run() adds every callback before start() returns
     yield database
     pl.shutdown()
 
