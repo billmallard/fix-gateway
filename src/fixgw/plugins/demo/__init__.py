@@ -208,7 +208,7 @@ class MainThread(threading.Thread):
         if key in SOURCE_KEYS or key == PAGE_KEY:
             database.get_raw_item(key).set(value, bad=False)
         else:
-            database.write(key, value)
+            database.plugin_write(key, value)
         # The model has one altitude, MSL, so the SVS camera's TALT is the
         # same number (TALTSRC1, AER-6458).
         if key == "ALT":
