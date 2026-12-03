@@ -1,5 +1,5 @@
 # DEMO2 (AER-5461): the demo is a source built on fixgw.sim.  These tests fly
-# the shipped profile on the real database, with the stream's clock
+# a short profile (conftest.py) on the real database, with the stream's clock
 # fast-forwarded, and check what it writes, what it refuses, and when it stops.
 
 import re
@@ -17,7 +17,7 @@ pytest.importorskip("geographiclib")
 from fixgw.sim import generator  # noqa: E402
 
 PROFILE = demo.Plugin._profile_path(demo.DEFAULT_PROFILE)
-# the flown profile and the db fixture are in conftest.py
+# the flights and the db fixtures are in conftest.py
 
 
 def as_plugin(name, key, value):
@@ -122,7 +122,7 @@ def _compute_outputs():
     return {f["output"] for f in functions if "output" in f}
 
 
-def test_demo_writes_only_source_keys_and_the_editors_route_keys(db, monkeypatch):
+def test_demo_writes_only_source_keys_and_the_editors_route_keys(approach_db, monkeypatch):
     annunciated = []
     real = database.db_item.annunciate.fset
 
@@ -228,11 +228,11 @@ def test_refuses_at_start_when_another_plugin_writes_a_source_key(db):
     assert demo_keys() == set()
 
 
-def test_refuses_after_watching_when_a_source_starts_writing(db, flown, monkeypatch):
+def test_refuses_after_watching_when_a_source_starts_writing(db, short, monkeypatch):
     # xplane comes up after demo's start check and writes during the watch
     def gen(*a, **k):
         as_plugin("xplane", "PITCH", 2.0)
-        return flown
+        return short
 
     monkeypatch.setattr(generator, "generate", gen)
     p = make()
@@ -243,7 +243,7 @@ def test_refuses_after_watching_when_a_source_starts_writing(db, flown, monkeypa
     assert demo_keys() == set()
 
 
-def test_refuses_when_something_unattributed_moves_lat_long(db, flown, monkeypatch):
+def test_refuses_when_something_unattributed_moves_lat_long(db, short, monkeypatch):
     # a netfix client is attributed to netfix; a write from outside any
     # plugin is not, and the live check is what sees it
     def gen(*a, **k):
@@ -251,7 +251,7 @@ def test_refuses_when_something_unattributed_moves_lat_long(db, flown, monkeypat
         t = threading.Thread(target=database.write, args=("LAT", 34.9))
         t.start()
         t.join()
-        return flown
+        return short
 
     monkeypatch.setattr(generator, "generate", gen)
     p = make()
@@ -314,7 +314,7 @@ def test_stop_ends_the_thread(db):
 # Traffic (DEMO7) in the rewritten loop
 # ---------------------------------------------------------------------------
 
-def test_traffic_orbits_the_hold_fix_at_hold_altitude(db):
+def test_traffic_orbits_the_hold_fix_at_hold_altitude(approach_db):
     p = make()
     loops(p, 2)
     p.run()
@@ -423,7 +423,7 @@ def test_demolive_stays_live_through_the_restart_hold(db):
     assert all(b - a < 1.5 for a, b in zip(in_hold, in_hold[1:]))
 
 
-def test_it_writes_the_scheduled_page_at_its_route_time_each_loop(db):
+def test_it_writes_the_scheduled_page_at_its_route_time_each_loop(approach_db):
     pages = []
     fast = FastClock()
     p = make({"pages": [{"at": 120, "page": "FPL"}, {"at": 0, "page": "PFD"},
