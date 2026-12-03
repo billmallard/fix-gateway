@@ -168,7 +168,7 @@ class PluginBase(object):
         return database.read(key)
 
     def db_write(self, key, value):
-        database.write(key, value)
+        database.plugin_write(key, value)
 
     def db_list(self):
         return database.listkeys()
