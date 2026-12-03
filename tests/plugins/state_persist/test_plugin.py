@@ -1,11 +1,11 @@
 """Tests for fixgw.plugins.state_persist configuration handling."""
 
 import json
-import time
 
 import yaml
 
 import fixgw.plugins.state_persist as state_persist
+from tests.waiting import wait_until
 
 
 def test_state_file_config_placeholder_resolves_under_the_config_directory(database, tmp_path, monkeypatch):
@@ -54,15 +54,11 @@ def test_a_saved_declutter_level_is_restored_at_start(database, tmp_path):
     )
     pl.run()
     try:
-        deadline = time.monotonic() + 3.0
-        while database.read("MAPDCLTR")[0] != 2 and time.monotonic() < deadline:
-            time.sleep(0.01)
+        wait_until(lambda: database.read("MAPDCLTR")[0] == 2, timeout=3.0)
         assert database.read("MAPDCLTR")[0] == 2
         # And a level set after the restore is saved back.
         database.write("MAPDCLTR", 3)
-        deadline = time.monotonic() + 3.0
-        while json.loads(state_file.read_text()).get("MAPDCLTR") != 3 and time.monotonic() < deadline:
-            time.sleep(0.05)
+        wait_until(lambda: json.loads(state_file.read_text()).get("MAPDCLTR") == 3, timeout=3.0)
         assert json.loads(state_file.read_text())["MAPDCLTR"] == 3
     finally:
         pl.stop()

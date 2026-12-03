@@ -2,7 +2,7 @@
 
 The real gateway runs from a copy of the shipped config, with the plugin's
 port moved to a free one, and probes that port from inside the process once
-the plugins have started. Off by default: the connection is refused and the
+fpl_exchange has started (at once when it is not loaded at all). Off by default: the connection is refused and the
 pending block is never written. Turned on in preferences.yaml.custom, as a
 user would: the page answers and an upload reaches FPLIMPSEQ.
 """
@@ -19,22 +19,29 @@ import yaml
 DATA = os.path.join(os.path.dirname(__file__), "data")
 
 DRIVER = """
-import http.client, json, sys, threading, time
+import http.client, json, sys, threading
 import fixgw.server as server, fixgw.plugin as plugin, fixgw.database as database
+from tests.waiting import wait_until
 port = int(sys.argv[2])
 body = open(sys.argv[3], "rb").read()
 sys.argv = ["fixGw.py", "--config-file", sys.argv[1]]
 args = server.main_setup()
 def probe():
-    time.sleep(4)
     result = {}
+    # main_setup() has loaded every plugin. A loaded fpl_exchange listens once
+    # its start() has returned (run() binds the port); one not loaded never will.
+    pl = server.plugins.get("fpl_exchange")
+    try:
+        wait_until(lambda: pl is None or pl.running, timeout=30)
+    except AssertionError as e:
+        result["not started"] = str(e)
     try:
         c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
         c.request("POST", "/upload", body=body)
         result["status"] = c.getresponse().status
     except OSError as e:
         result["error"] = type(e).__name__
-    time.sleep(0.5)
+    # The upload handler writes FPLIMPSEQ before it sends the reply.
     result["FPLIMPSEQ"] = database.read("FPLIMPSEQ")[0]
     result["writers"] = sorted(k for k, v in database.writers().items() if "fpl_exchange" in v)
     print("PROBE " + json.dumps(result), flush=True)
