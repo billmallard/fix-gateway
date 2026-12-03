@@ -1,0 +1,38 @@
+== before 2026-12-03T22:14:46Z
+fix-gateway 070d8be dev
+pyEfis a5459874 dev
+active fixgw config md5 4a43f49375fe
+== private fixgw pid 2957218, waiting for the first fetches
+   ready after 4s
+wx_online from /home/pyefis/bench-scratch/aer7252/fgw/src/fixgw/plugins/wx_online/__init__.py
+== netfix replies
+@xweather;KMEM source=internet fisb=None internet={'last_fetch': '2026-12-03T22:14:47Z', 'fetching': True}
+   METAR    current 2026-12-03T21:54:00Z  METAR KMEM 032154Z 14014G21KT 4SM RA BR FEW009 BKN037 OVC055 13/12 A3006 RMK AO2 LTG DSNT 
+   TAF      current 2026-12-03T21:15:00Z  TAF KMEM 032115Z 0321/0424 14009KT 3SM SHRA SCT008 OVC050 PROB30 0322/0324 2SM TSRA BKN008
+   area: 5 products
+@xweather;KDFW source=internet fisb=None internet={'last_fetch': '2026-12-03T22:14:47Z', 'fetching': True}
+   METAR    current 2026-12-03T21:53:00Z  METAR KDFW 032153Z 14008KT 10SM FEW010 FEW060 SCT120 BKN160 BKN250 19/16 A2980 RMK AO2 SLP
+   TAF      current 2026-12-03T20:51:00Z  TAF KDFW 032051Z 0321/0424 20007KT P6SM SCT045 BKN090 FM040000 23007KT P6SM FEW250
+   area: 5 products
+@xweather;KORD source=internet fisb=None internet={'last_fetch': '2026-12-03T22:14:47Z', 'fetching': True}
+   METAR    current 2026-12-03T21:51:00Z  METAR KORD 032151Z 15004KT 10SM BKN250 14/10 A3003 RMK AO2 SLP170 T01440100
+   TAF      current 2026-12-03T20:55:00Z  TAF KORD 032055Z 0321/0424 16007KT P6SM FEW040 OVC200 FM041000 12013KT 5SM -RA BR SCT008 O
+   area: 5 products
+@xweather;MEM source=internet fisb=None internet={'last_fetch': '2026-12-03T22:14:47Z', 'fetching': True}
+   PIREP    current 2026-12-03T22:02:00Z  MEM UA /OV MEM120015/TM 2202/FL110/TP B712/TB MOD TURB/RM DURC
+   PIREP    current 2026-12-03T21:43:00Z  MEM UA /OV MEM180005/TM 2143/FL035/TP B77L/WX -RA/RM SMOOTH RIDE DURC
+   area: 5 products
+@xstations source=internet stations=3096 sample=[{'station': 'KDFW', 'category': 'VFR', 'kind': 'METAR', 'issued': '2026-12-03T21:53:00Z', 'old_at': '2026-12-03T23:08:00Z'}, {'station': 'KMEM', 'category': 'MVFR', 'kind': 'METAR', 'issued': '2026-12-03T21:54:00Z', 'old_at': '2026-12-03T23:09:00Z'}, {'station': 'KORD', 'category': 'VFR', 'kind': 'METAR', 'issued': '2026-12-03T21:51:00Z', 'old_at': '2026-12-03T23:06:00Z'}]
+@xnexrad;30,-100,40,-85 source=internet internet={'last_fetch': '2026-12-03T22:14:47Z', 'fetching': True} total=1635 drawn=1519 observed=['2026-12-03T22:15:00Z'] max_level=7
+== pyEfis renders
+weather client: no FIX client to take the gateway from ('ClientThread' object has no attribute 'host'), using 127.0.0.1:3490
+../radar_80nm.png ok ['RADAR 032215Z', 'Echoes may be older than shown']
+weather client: no FIX client to take the gateway from ('ClientThread' object has no attribute 'host'), using 127.0.0.1:3490
+../radar_20nm.png ok ['RADAR 032215Z', 'Echoes may be older than shown']
+wrote ../live_KMEM_800x480.png status ok 
+== private fixgw: wx_online lines
+private gateway stopped
+== after 2026-12-03T22:14:55Z
+fix-gateway 070d8be dev
+pyEfis a5459874 dev
+active fixgw config md5 4a43f49375fe
