@@ -1,0 +1,21 @@
+name: tess5-v27-panel-ap
+description: >
+  AER-7033 (TESS5): V27 from 3 nm before HENER at 7,000 ft. The driver only
+  engages; the Tessera autopilot page then flies HDG to NAV and VS to ALT.
+
+departure: KSBA
+destination: KSMX
+
+cifp:
+  cycle: "2611"
+  file: cifp/FAACIFP18-2611-V27-GVO-AVOLS
+
+aircraft: {tas_kt: 110}
+
+start: {fix: HENER, before_nm: 3.0, alt_ft: 7000, heading: on_course}
+
+route:
+  - waypoint: GVO
+  - airway: {id: V27, exit: AVOLS}
+
+end: {after_fix: DOYLE, max_s: 1200}

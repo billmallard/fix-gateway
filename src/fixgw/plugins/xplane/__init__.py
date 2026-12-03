@@ -32,7 +32,8 @@ Config schema (``connections/xplane.yaml``):
         udp_in:  49001           # local UDP port we receive on
         udp_out: 49000           # X-Plane's "port we receive on" (commands)
         send_interval: 0.1       # seconds between FIX -> X-Plane bursts
-        rref_resubscribe: 5.0    # seconds between RREF subscription re-sends
+        rref_resubscribe: 5.0    # seconds between RREF subscription and
+                                 # dataref_writes re-sends
 
         # X-Plane -> FIX. Eight slots per index. ``_`` / ``x`` / blank skip.
         recv:
@@ -40,11 +41,21 @@ Config schema (``connections/xplane.yaml``):
             4:  [_,     _,   VS,  _,    _, _, _, _]      # mach/VVI/g
             17: [PITCH, ROLL, _,  HEAD, _, _, _, _]      # pitch/roll/headings
             18: [AOA,   _,   TRACK, _,  _, _, _, _]      # AOA/sideslip/paths
-            20: [LAT,   LONG, ALT, AGL, _, _, _, _]      # position
+            20: [LAT,   LONG, _,   AGL, _, _, _, _]      # position; slot 3 is MSL
+
+        # X-Plane -> FIX by dataref name (RREF). ALT is the indicated
+        # altitude, so it comes from the altimeter, not row 20 (PROV2).
+        datarefs:
+            ALT: sim/cockpit2/gauges/indicators/altitude_ft_pilot
 
         # FIX -> X-Plane. Same format. (Optional; omit for read-only.)
         send:
             25: [THR1, _, _, _, _, _, _, _]              # throttle command
+
+        # Optional: X-Plane as the autopilot source (AFC2). See
+        # fixgw.plugins.xplane.autopilot and doc/autopilot_keys.md.
+        autopilot:
+            enabled: true
 
 Legacy ``idxN: KEY1,KEY2,...`` entries at the top level are still
 honoured and treated as ``send`` mappings (matching the old plugin's
@@ -63,6 +74,8 @@ import struct
 import sys
 
 import fixgw.plugin as plugin
+from fixgw.plugins.xplane.adf import Adf
+from fixgw.plugins.xplane.autopilot import TARGET_KEYS, Autopilot
 
 # Plugins that write the same flight keys. Loading one of them alongside this
 # plugin gives each key two writers, and the last write silently wins.
@@ -89,12 +102,23 @@ RREF_BASE = 1000               # first request index (X-Plane echoes it back)
 # the value from looking like data, it does not say the signal is invalid.
 FLT32_MIN_NORMAL = 1.1754943508222875e-38
 
+# TALT, the SVS camera height, is written by every position source
+# (TALTSRC1, AER-6458). Installs keep the xplane.yaml they copied, and one
+# from before that change maps LAT but not TALT, so the plugin subscribes the
+# sim's elevation for it rather than leave the SVS unavailable.
+TALT_DATAREF = ("sim/flightmodel/position/elevation", 3.28084)
+
 # DREF: write a named dataref back to X-Plane. Packet is "DREF" + null + a
 # 4-byte float value + the 500-byte null-padded dataref path (509 bytes total).
 # Lets a FIX key drive a sim control (e.g. the EFIS nav-source selector setting
 # X-Plane's HSI source so the native autopilot follows). Same UDP socket / dest
 # as RREF, so it needs no extra reachability beyond the proven read path.
 DREF_HEADER = b"DREF"
+
+# A gap this long in the sim's stream means it went away and came back (a
+# flight reload, a restart, a pause); the writes go out again at once rather
+# than waiting for the next re-assert.
+RECONNECT_SILENCE = 1.0
 
 # X-Plane's "no value" sentinel float (negative NaN-ish). Lifted from
 # the original plugin so existing X-Plane UI / aircraft code that
@@ -212,12 +236,18 @@ class MainThread(threading.Thread):
 
         # Named-dataref (RREF) subscriptions: {rref_index: (key, dataref, scale)}.
         self.dataref_map = _build_dataref_map(cfg.get("datarefs", {}))
+        self._ensure_talt()
         self.dataref_hz = int(cfg.get("dataref_hz", 10))
         # FIX -> X-Plane named-dataref writes: {fix_key: dataref}. Sent (DREF)
-        # only when the FIX value changes, so a slow setpoint like the HSI
-        # source isn't blasted at the loop rate.
+        # when the FIX value changes, so a slow setpoint like the HSI source
+        # isn't blasted at the loop rate, and re-asserted with the RREF
+        # re-subscribe and on reconnect: anything that moves the sim's copy
+        # afterwards (a flight reload, a cockpit click, a lost packet) would
+        # otherwise leave the sim and the bus disagreeing until the next
+        # change on the bus (XPW1).
         self.dref_writes = dict(cfg.get("dataref_writes", {}))
         self._dref_last = {}
+        self._last_rx = None
         # Re-send subscriptions every rref_resubscribe seconds so they survive
         # an X-Plane (re)start or a lost subscribe packet. X-Plane treats a
         # repeat subscription to the same index as a no-op. Kept unconditional
@@ -232,10 +262,56 @@ class MainThread(threading.Thread):
         # Plugin.stop() calls thread.close() after the join.
         self.sock_closed = False
 
+        # X-Plane as the autopilot source (AFC2): requests to sim commands,
+        # state and flight director back from its own RREF subscriptions.
+        ap_cfg = cfg.get("autopilot") or {}
+        self.autopilot = None
+        if ap_cfg.get("enabled", False) is True:
+            self.autopilot = Autopilot(parent, self._send_packet, ap_cfg)
+            if self.autopilot.enabled:
+                self._drop_plain_target_rows()
+
+        # X-Plane as the ADF receiver (ADF1): the bearing with its flags, the
+        # mode, and the frequency both ways.
+        adf_cfg = cfg.get("adf") or {}
+        self.adf = None
+        if adf_cfg.get("enabled", False) is True:
+            self.adf = Adf(parent, self._send_packet, adf_cfg)
+
         self.log.info(
             "xplane: listening udp:%d, dest %s:%d; recv indices=%s, send indices=%s",
             self.udp_in, self.xplane_ip, self.udp_out,
             sorted(self.recv_map.keys()), sorted(self.send_map.keys()))
+
+    def _ensure_talt(self):
+        """Subscribe the sim's elevation for TALT when the config maps LAT
+        but nothing to TALT, so position and its height arrive together."""
+        mapped = {key for key, _dref, _scale in self.dataref_map.values()}
+        for slots in self.recv_map.values():
+            mapped.update(key for key in slots if key)
+        if "LAT" not in mapped or "TALT" in mapped:
+            return
+        index = max(self.dataref_map, default=RREF_BASE - 1) + 1
+        self.dataref_map[index] = ("TALT",) + TALT_DATAREF
+        self.log.info(
+            "xplane: config maps LAT but not TALT; subscribing %s for TALT",
+            TALT_DATAREF[0])
+
+    def _drop_plain_target_rows(self):
+        """The adapter keeps its targets in step both ways. A plain read of
+        one would copy a reply in flight over the pilot's change, and a plain
+        write would send it back to the sim, so a target has one path."""
+        for index, (key, dref, _scale) in list(self.dataref_map.items()):
+            if key in TARGET_KEYS:
+                del self.dataref_map[index]
+                self.log.warning(
+                    "xplane: datarefs: %s (%s) ignored: the autopilot adapter "
+                    "keeps %s in step with the sim", key, dref, key)
+        for key in [k for k in self.dref_writes if k in TARGET_KEYS]:
+            del self.dref_writes[key]
+            self.log.warning(
+                "xplane: dataref_writes: %s ignored: the autopilot adapter "
+                "keeps %s in step with the sim", key, key)
 
     # ------------------------------------------------------------------
     # X-Plane -> FIX
@@ -300,14 +376,35 @@ class MainThread(threading.Thread):
     def subscribe_datarefs(self, freq):
         for index, (_key, dref, _scale) in self.dataref_map.items():
             self._send_rref(freq, index, dref)
+        if self.autopilot is not None:
+            for index, dref in self.autopilot.subscriptions():
+                self._send_rref(freq, index, dref)
+        if self.adf is not None:
+            for index, dref in self.adf.subscriptions():
+                self._send_rref(freq, index, dref)
+
+    def _send_packet(self, packet):
+        """The autopilot and ADF adapters' CMND and DREF packets, to X-Plane."""
+        try:
+            self.sock.sendto(packet, (self.xplane_ip, self.udp_out))
+        except OSError as e:
+            self.log.warning("xplane: adapter send failed (%s)", e)
 
     def _ingest_rref(self, data):
         # "RREF," 5-byte header, then N x (int32 index, float32 value).
         payload = data[5:]
         offset = 0
+        autopilot_seen = False
+        adf_seen = False
         while offset + 8 <= len(payload):
             index, value = struct.unpack_from("<If", payload, offset)
             offset += 8
+            if self.autopilot is not None and self.autopilot.feed(index, value):
+                autopilot_seen = True
+                continue
+            if self.adf is not None and self.adf.feed(index, value):
+                adf_seen = True
+                continue
             entry = self.dataref_map.get(index)
             if entry is None:
                 continue
@@ -327,6 +424,10 @@ class MainThread(threading.Thread):
                 self.parent.db_write(key, float(value) * scale)
             except Exception as e:
                 self.log.warning("xplane: db_write %s failed (%s)", key, e)
+        if autopilot_seen:
+            self.autopilot.publish()
+        if adf_seen:
+            self.adf.publish()
 
     # ------------------------------------------------------------------
     # FIX -> X-Plane
@@ -356,6 +457,10 @@ class MainThread(threading.Thread):
             except OSError as e:
                 self.log.warning("xplane: sendto failed (%s)", e)
 
+    def reassert_drefs(self):
+        """Send every dataref_writes value again on the next senddref()."""
+        self._dref_last.clear()
+
     def senddref(self):
         for key, dref in self.dref_writes.items():
             try:
@@ -381,8 +486,11 @@ class MainThread(threading.Thread):
     # Loop
     # ------------------------------------------------------------------
     def run(self):
-        if self.dataref_map:
+        subscribing = (bool(self.dataref_map) or self.autopilot is not None
+                       or self.adf is not None)
+        if subscribing:
             self.subscribe_datarefs(self.dataref_hz)
+        resending = subscribing or bool(self.dref_writes)
         # Wall clock, not loop passes: every received packet is a pass, so a
         # pass count shrinks the interval as the link gets busier.
         next_resub = time.monotonic() + self.rref_resubscribe
@@ -395,6 +503,11 @@ class MainThread(threading.Thread):
                 except OSError as e:
                     self.log.warning("xplane: recv error (%s)", e)
                     continue
+                now = time.monotonic()
+                if (self._last_rx is None
+                        or now - self._last_rx > RECONNECT_SILENCE):
+                    self.reassert_drefs()       # the sim is (back) up
+                self._last_rx = now
                 if data[:4] == HEADER:          # "DATA" — indexed rows
                     self._ingest_packet(data)
                 elif data[:4] == RREF_HEADER:   # "RREF" — subscribed datarefs
@@ -403,13 +516,20 @@ class MainThread(threading.Thread):
                 self.senddata()
             if self.dref_writes:
                 self.senddref()
-            if self.dataref_map and time.monotonic() >= next_resub:
-                self.subscribe_datarefs(self.dataref_hz)   # survive X-Plane restart
+            if self.autopilot is not None:
+                self.autopilot.poll()
+            if self.adf is not None:
+                self.adf.poll()
+            if resending and time.monotonic() >= next_resub:
+                if subscribing:
+                    self.subscribe_datarefs(self.dataref_hz)   # survive X-Plane restart
+                self.reassert_drefs()     # sent on the next pass
                 next_resub = time.monotonic() + self.rref_resubscribe
 
     def stop(self):
         self.getout = True
-        if self.dataref_map and not self.sock_closed:
+        if ((self.dataref_map or self.autopilot is not None
+                or self.adf is not None) and not self.sock_closed):
             try:
                 self.subscribe_datarefs(0)   # freq 0 cancels the subscriptions
             except Exception:
@@ -420,6 +540,8 @@ class MainThread(threading.Thread):
             pass
 
     def close(self):
+        if self.autopilot is not None:
+            self.autopilot.close()
         if not self.sock_closed:
             self.sock.close()
             self.sock_closed = True

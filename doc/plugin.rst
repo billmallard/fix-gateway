@@ -21,7 +21,16 @@ skeleton file that will give you a start on writing your own plugin.
 The basic idea is that you need to create a module that contains a class named
 ``Plugin``.  That class should extend the ``plugin.PluginBase`` class.
 
-At a minimum implement two methods ``run()`` and ``stop()``.  The ``run()``
+A plugin with one worker loop can let ``PluginBase`` own the thread.  Override
+``loop_body()``, which the worker calls until shutdown, and ``worker_setup()``
+if something has to happen once before the first pass.  The base starts the
+worker as ``self.thread`` in ``run()``, and its ``stop()`` sets
+``self.stopping``, joins the worker and raises ``plugin.PluginFail`` if the
+worker outlives ``join_timeout``.  A ``PluginFail`` raised in either hook logs
+its message and ends the worker.  The dynon, gpsd and shadin plugins use this
+shape.  ``skel.py`` below shows the older shape, which still works.
+
+Otherwise, implement at least the two methods ``run()`` and ``stop()``.  The ``run()``
 method will be called by FGW to start your plugin.  Likewise, ``stop()`` will be
 called to tell your plugin to shutdown cleanly.
 
@@ -37,11 +46,14 @@ be done in another thread and that thread started  from ``run()``.  The rest of
 the system will wait for your ``run()`` method to exit so if it takes a long
 time it will slow the start of the rest of the system.
 
-At anytime during the execution of your plugin it stops running, set the
-property ``self.running = False``.  This  is a status point that is
-automatically generated for you plugin so the user can see if  you are actually
-running or not.  If the ``run()`` method raises an exception the flag will never
-be set to ``True`` by FGW.
+The status subsystem shows whether each plugin is running.  ``is_running()``
+is ``True`` from ``start()`` to shutdown while the plugin's worker, if it names
+one ``self.thread``, is alive.  When that thread ends, for any reason, the
+plugin shows ``Running: False``, and an exception that ended it is logged
+under the plugin's name.  A plugin with no worker thread can set
+``self.running = False`` when it stops working.  If the ``run()`` method raises
+an exception the flag will never be set to ``True`` by FGW.  A plugin that
+fails to import or construct shows ``Running: False`` with its error.
 
 The ``stop()`` method should also return fairly quickly.  A common way of
 getting out of threads that are blocked on I/O is to set a timeout for the I/O

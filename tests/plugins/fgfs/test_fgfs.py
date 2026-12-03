@@ -208,10 +208,26 @@ def xplane_written_keys():
     return keys
 
 
+# Keys the xplane plugin writes that FlightGear has no numeric property for.
+# EXTSEQ (OBS2): FlightGear's GPS names its mode only as a string ("leg",
+# "obs", "dto"; src/Instrumentation/gps.cxx) and has no suspended state, and
+# the generic protocol sends numbers. A constant would claim "normal" while
+# FlightGear is in OBS, so the key is left unwritten instead.
+NOT_FROM_FLIGHTGEAR = {"EXTSEQ"}
+
+
 def test_shipped_xml_writes_every_key_the_xplane_plugin_writes():
     out, _ = fgfs.parse_protocol_file(SHIPPED_XML)
-    missing = xplane_written_keys() - set(out.keys)
+    missing = xplane_written_keys() - set(out.keys) - NOT_FROM_FLIGHTGEAR
     assert not missing, "xplane writes keys fgfs does not: {}".format(sorted(missing))
+
+
+def test_the_flightgear_exceptions_are_still_exceptions():
+    # Each one is an xplane key fgfs still does not write: once fgfs maps it,
+    # or xplane stops writing it, it leaves the list.
+    out, _ = fgfs.parse_protocol_file(SHIPPED_XML)
+    assert NOT_FROM_FLIGHTGEAR <= xplane_written_keys()
+    assert not NOT_FROM_FLIGHTGEAR & set(out.keys)
 
 
 def test_shipped_xml_keys_are_all_in_the_database(database):
@@ -245,6 +261,8 @@ def test_shipped_xml_emulated_sentence_round_trips(database):
         "/position/latitude-deg": 37.5135,
         "/position/longitude-deg": -122.2493,
         "/position/altitude-ft": 2500.4,
+        # Indicated at an altimeter setting below standard: not the MSL above.
+        "/instrumentation/altimeter/indicated-altitude-ft": 2440.4,
         "/position/altitude-agl-ft": 2480.0,
         "/autopilot/settings/heading-bug-deg": 270.0,
         "/instrumentation/gps/desired-course-deg": 300.0,
@@ -291,7 +309,9 @@ def test_shipped_xml_emulated_sentence_round_trips(database):
     assert value(database, "VPATH") == pytest.approx(-3.0)
     assert value(database, "LAT") == pytest.approx(37.5135)
     assert value(database, "LONG") == pytest.approx(-122.2493)
-    assert value(database, "ALT") == pytest.approx(2500.0)
+    # ALT is the altimeter's indicated altitude, TALT the MSL height (PROV2).
+    assert value(database, "ALT") == pytest.approx(2440.0)
+    assert value(database, "TALT") == pytest.approx(2500.0)
     assert value(database, "AGL") == pytest.approx(2480.0)
     assert value(database, "HEADBUG") == pytest.approx(270.0)
     assert value(database, "EXTCRS") == pytest.approx(300.0)

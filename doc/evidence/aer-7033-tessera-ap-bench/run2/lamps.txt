@@ -1,0 +1,29 @@
+    0.0  lamp  HDG:no_data NAV:no_data VS:no_data ALT:no_data   (APLAT= APLATARM= APVERT= APVERTARM=)
+   40.2  lamp  HDG:off NAV:off VS:off ALT:off   (APLAT= APLATARM= APVERT= APVERTARM=)
+   48.6  lamp  HDG:active NAV:off VS:off ALT:off   (APLAT=HDG APLATARM= APVERT=PIT APVERTARM=)
+   49.1  lamp  HDG:active NAV:off VS:off ALT:active   (APLAT=HDG APLATARM= APVERT=ALT APVERTARM=)
+   49.2  lamp  HDG:off NAV:active VS:off ALT:active   (APLAT=GPS APLATARM= APVERT=ALT APVERTARM=)
+   80.0  step  write {'key': 'HEADBUG', 'value': '72', 'reply': '@wHEADBUG;72.0;00000'}
+   95.0  step  press {'mode': 'HDG', 'key_id': 7}
+   95.1  lamp  HDG:active NAV:off VS:off ALT:active   (APLAT=HDG APLATARM= APVERT=ALT APVERTARM=)
+   95.2  step  A1 HDG {'ok': True}
+   95.2  step  write {'key': 'NAVSRC', 'value': 0, 'reply': '@wNAVSRC;0.0;00000'}
+   99.2  step  press {'mode': 'NAV', 'key_id': 13}
+  105.2  step  A2 NAV, HSI on NAV1 {'seq_moved': True, 'apcmd': 'NAV', 'apmsg_seen': ['NAV refused: no signal on NAV1'], 'lat': 'HDG', 'latarm': ''}
+  105.2  step  write {'key': 'NAVSRC', 'value': 2, 'reply': '@wNAVSRC;2.0;00000'}
+  109.2  step  write {'key': 'HEADBUG', 'value': '102', 'reply': '@wHEADBUG;102.0;00000'}
+  179.2  step  write {'key': 'HEADBUG', 'value': '42', 'reply': '@wHEADBUG;42.0;00000'}
+  199.8  step  press {'mode': 'NAV', 'key_id': 13}
+  199.9  lamp  HDG:off NAV:active VS:off ALT:active   (APLAT=GPS APLATARM= APVERT=ALT APVERTARM=)
+  200.0  step  B1 NAV pressed {'seq_moved': True, 'armed_or_active': True, 'lat': 'GPS', 'latarm': '', 'apmsg': ''}
+  200.0  step  B2 NAV capture {'captured': True}
+  220.0  step  write {'key': 'ALTSEL', 'value': 7400, 'reply': '@wALTSEL;7400;00000'}
+  220.0  step  write {'key': 'VSSEL', 'value': 500, 'reply': '@wVSSEL;500;00000'}
+  224.0  step  C0 targets {'altsel': '7400', 'vssel': '500'}
+  224.0  step  press {'mode': 'VS', 'key_id': 9}
+  224.1  lamp  HDG:off NAV:active VS:active ALT:off   (APLAT=GPS APLATARM= APVERT=VS APVERTARM=)
+  224.1  lamp  HDG:off NAV:active VS:active ALT:armed   (APLAT=GPS APLATARM= APVERT=VS APVERTARM=ALT)
+  224.2  step  C1 VS pressed {'seq_moved': True, 'vs_active': True, 'vert': 'VS', 'vertarm': 'ALT', 'apmsg': ''}
+  232.2  step  C2 climbing {'vs': '461.990966796875', 'vssel': '500', 'vertarm': 'ALT'}
+  271.8  lamp  HDG:off NAV:active VS:off ALT:active   (APLAT=GPS APLATARM= APVERT=ALT APVERTARM=ALT)
+  271.9  step  C3 ALT capture {'captured': True, 'alt': '7325.301917890625', 'target': 7400}

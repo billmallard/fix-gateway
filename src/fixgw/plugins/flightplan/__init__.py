@@ -57,13 +57,31 @@ import threading
 import time
 
 import fixgw.plugin as plugin
-from fixgw.plugins.flightplan.engine import Engine, RouteRejected, Segment, Waypoint
+from fixgw.plugins.flightplan.engine import STATE_OBS, Engine, RouteRejected, Segment, Waypoint
 
 GPS_ACCURACY_FT_PER_NM = 6076.12
 
 #: FPLfTA rewrites that only follow the groundspeed are paced to this
 #: (TURN3): each one makes the map rebuild the route's paths.
 TA_INTERVAL_S = 1.0
+
+
+def _state_range_gap(parent):
+    """The installed FPLSTATE range, as text, when it cannot carry every
+    state the engine publishes; None when it can (AER-6144).
+
+    database/flightplan.yaml is config: an install whose copy was edited
+    keeps it across upgrades (the new one lands beside it as ``.dist``), and
+    the database clamps an out-of-range write without a flag. A pre-OBS2
+    file (``max: 3``) therefore turned STATE_OBS into SUSP on the bus."""
+    try:
+        item = parent.db_get_item("FPLSTATE")
+    except KeyError:
+        return None   # no FPLSTATE at all: nothing is clamped
+    lo, hi = item.min, item.max
+    if (lo is None or lo <= 0) and (hi is None or hi >= STATE_OBS):
+        return None
+    return f"min {lo}, max {hi}"
 
 
 def _quality_ok(value_tuple):
@@ -79,6 +97,16 @@ class MainThread(threading.Thread):
         self.log = parent.log
         cfg = parent.config
 
+        self.state_range_gap = _state_range_gap(parent)
+        if self.state_range_gap is not None:
+            self.log.error(
+                f"flightplan: the database declares FPLSTATE {self.state_range_gap}, "
+                f"which cannot carry OBS (FPLSTATE {STATE_OBS}): OBS is refused "
+                f"(FPLMSG 'OBS N/A DATABASE'). The installed database/flightplan.yaml "
+                f"predates OBS2; replace it with the flightplan.yaml.dist beside it "
+                f"or merge its FPLSTATE entry"
+            )
+
         self.engine = Engine(
             {
                 "terminal_nm": cfg.get("terminal_nm", 30.0),
@@ -87,6 +115,7 @@ class MainThread(threading.Thread):
                 "turn_bank_deg": cfg.get("turn_bank_deg", 15.0),
                 "alert_s": cfg.get("alert_s", 10.0),
                 "hal_nm": cfg.get("hal_nm", {"enr": 2.0, "term": 1.0, "lnav": 0.3}),
+                "obs_available": self.state_range_gap is None,
             }
         )
 
@@ -116,6 +145,7 @@ class MainThread(threading.Thread):
         self._ta_time = 0.0
         self._ta_missing = False
         self._turn_missing = False
+        self._hold_entry_missing = False
         self._last_update_time = 0.0
         self._restoring = False
         self._last_persisted = None
@@ -214,7 +244,7 @@ class MainThread(threading.Thread):
                 )
             )
         try:
-            self.engine.load_route(
+            dropped = self.engine.load_route(
                 waypoints, name, seq, segments,
                 aprtype=self._read("FPLAPRTYPE"),
                 dbcyc=self._read("FPLDBCYC"),
@@ -231,6 +261,15 @@ class MainThread(threading.Thread):
         # it keeps the previous value, so a display can tell the slots on the
         # bus (the refused route) from the route actually loaded.
         self.parent.db_write("FPLLDSEQ", seq)
+        # HOLDFIX0: why the commit dropped the active leg. After FPLLDSEQ,
+        # never before it: an FPLMSG that lands while a commit is still
+        # unanswered is that commit's refusal to the pyEfis FPL page (G61).
+        if dropped:
+            self.parent.db_write("FPLMSG", dropped)
+        # The outputs now, not on the next position write: a kept leg has
+        # moved slot, and FPLACTLEG must not name the old slot in the new
+        # route.
+        self._run_update_cycle()
 
     def _republish_route(self):
         for i, wp in enumerate(self.engine.route, start=1):
@@ -293,7 +332,18 @@ class MainThread(threading.Thread):
         lat_t = self._read_tuple("LAT")
         lon_t = self._read_tuple("LONG")
         ok = self._position_seen and _quality_ok(lat_t) and _quality_ok(lon_t)
-        return (lat_t[0], lon_t[0], ok)
+        return (lat_t[0], lon_t[0], ok, self._read_track())
+
+    def _read_track(self):
+        """TRACK, the true ground track every position source writes, or
+        None when it is old, bad, failed or not in the database. ACT on a DF
+        flies its coded turn from it (AER-6294); without it ACT onto a coded
+        DF is refused (ACT N/A NO TRACK)."""
+        try:
+            trk_t = self._read_tuple("TRACK")
+        except KeyError:
+            return None
+        return trk_t[0] if _quality_ok(trk_t) else None
 
     # ------------------------------------------------------------------
     # Guidance cycle
@@ -413,6 +463,23 @@ class MainThread(threading.Thread):
             self.log.warning("flightplan: no FPLTURN in the database, so a DF's coded turn is not "
                              "annunciated (database/flightplan.yaml predates AER-4541)")
 
+    def _write_hold_entry(self, out):
+        """FPLHOLDSLOT/FPLHOLDENT/FPLHOLDCOMMIT (HOLDENT1): the next hold
+        and its entry, predicted or committed. A database without the keys
+        (a config edited before HOLDENT1) turns the output off with one log
+        line, as FPLTURN does: the hold is flown the same either way, and a
+        display then shows no entry."""
+        if self._hold_entry_missing:
+            return
+        try:
+            self._setval("FPLHOLDSLOT", out["hold_slot"])
+            self._setval("FPLHOLDENT", out["hold_ent"])
+            self._setval("FPLHOLDCOMMIT", out["hold_commit"])
+        except KeyError:
+            self._hold_entry_missing = True
+            self.log.warning("flightplan: no FPLHOLDSLOT/FPLHOLDENT/FPLHOLDCOMMIT in the database, so hold "
+                             "entries are not published (database/flightplan.yaml predates HOLDENT1)")
+
     def _write_outputs(self, out):
         fail = out.get("fail", False)
         bad = out.get("bad", False)
@@ -449,6 +516,7 @@ class MainThread(threading.Thread):
         self._setval("FPLSEGREM", out["seg_rem"], fail=fail, bad=bad)
         self._setval("FPLALERT", out["alert"])
         self._write_turn(out["turn"])
+        self._write_hold_entry(out)
         if out.get("msg"):
             self.parent.db_write("FPLMSG", out["msg"])
 
@@ -558,4 +626,8 @@ class Plugin(plugin.PluginBase):
             "Route": self.thread.engine.route_name,
             "State": self.thread.engine.mode,
             "ActiveLeg": self.thread.engine.act_leg,
+            "Database": (
+                "OK" if self.thread.state_range_gap is None
+                else f"FPLSTATE {self.thread.state_range_gap}: OBS unavailable"
+            ),
         }

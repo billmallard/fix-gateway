@@ -123,6 +123,8 @@ items:
   initial: 0.0
   tol: 2000
 
+# Writer: the pilot, through the baro knob; with X-Plane on, its autopilot
+# adapter keeps it in step with the sim's pilot-side altimeter, both ways.
 - key: BARO
   description: Altimeter Setting
   type: float
@@ -168,8 +170,8 @@ items:
   initial: 0.0
   tol: 2000
 
-# Writer: the pilot, through pyEfis (HDG knob, buttons); X-Plane streams it
-# from the sim's autopilot panel when that connection is on.
+# Writer: the pilot, through pyEfis (HDG knob, buttons); with X-Plane on, its
+# autopilot adapter keeps it in step with the sim's heading dial, both ways.
 # tol 0 (CERT2a, AER-5270): it is written on change, so a tol would flag a good
 # setting old seconds after every edit (docs/primary_flight_key_tol.md).
 - key: HEADBUG
@@ -300,8 +302,8 @@ items:
   initial: 0.0
   tol: 2000
 
-# Writer: the pilot, through the HSI's CRS knob; X-Plane streams it from the
-# sim's OBS when that connection is on.
+# Writer: the pilot, through the HSI's CRS knob; with X-Plane on, its
+# autopilot adapter keeps it in step with the sim's OBS, both ways.
 # tol 0 (CERT2a, AER-5270): it is written on change, so a tol would flag a good
 # setting old seconds after every edit (docs/primary_flight_key_tol.md).
 - key: NAV1CRS
@@ -565,6 +567,63 @@ items:
   initial: 0.0
   tol: 2000
 
+# Supplemental nav source per slot (1 = the receiver writing this slot is
+# supplemental, not a certified nav radio). The source plugin knows what it
+# is and says so; the display never infers it from a frequency or a plugin
+# config. Writer: the sdr_vor plugin, on its own slot only (SDRVOR3,
+# AER-6245). No other source writes it, so a real radio's slot reads the
+# initial 0. The compute NAVSRC select routes the selected slot into NAVSUPP
+# (GPS slot constant 0), which the HSI reads to mark the source. tol 0: a
+# property of the receiver, not a measurement, so it never goes old. Design
+# record: MAOS-DESIGN roadmap section 9.1 "Supplemental nav source".
+- key: NAV1SUPP
+  description: NAV1 source is supplemental, not certified (1=supplemental)
+  type: float
+  min: 0.0
+  max: 1.0
+  initial: 0.0
+  tol: 0
+
+- key: NAV2SUPP
+  description: NAV2 source is supplemental, not certified (1=supplemental)
+  type: float
+  min: 0.0
+  max: 1.0
+  initial: 0.0
+  tol: 0
+
+- key: NAVSUPP
+  description: Selected nav source is supplemental, not certified (1=supplemental)
+  type: float
+  min: 0.0
+  max: 1.0
+  initial: 0.0
+  tol: 0
+
+# Active frequency each NAV radio is tuned to, MHz (108.00-117.95; 0 = none).
+# The bus-side counterpart of CAN-FiX 1220 "VOR/ILS Frequency", index 0
+# (current). Writer: the pilot. Reader: a NAV source that tunes itself from
+# the bus, first the sdr_vor plugin (SDRVOR1, AER-6141), which releases its
+# SDR when the value is 0 or not a VOR/localizer channel. tol 0 (CERT2a): a
+# setting written on change. Design note: docs/sdr_vor.md.
+- key: NAV1FREQ
+  description: NAV1 active frequency (MHz, 0=none)
+  type: float
+  min: 0.0
+  max: 117.95
+  units: MHz
+  initial: 0.0
+  tol: 0
+
+- key: NAV2FREQ
+  description: NAV2 active frequency (MHz, 0=none)
+  type: float
+  min: 0.0
+  max: 117.95
+  units: MHz
+  initial: 0.0
+  tol: 0
+
 # Writer: compute's remap of NAVSRC, on change. tol 0 as NAVSRC (CERT2a).
 - key: XPHSISRC
   description: X-Plane HSI source index (0=NAV1, 1=NAV2, 2=GPS) = NAVSRC (identity map)
@@ -624,25 +683,71 @@ items:
   initial: 0.0
   tol: 2000
 
-# Per-pointer source selectors (0=VOR1, 1=VOR2, 2=GPS). A button/HMI cycles
-# these; max = the cycle modulus (3 sources) so change-value-wrap steps
-# 0 -> 1 -> 2 -> 0. Defaults give two distinct pointers out of the box:
-# pointer 1 = GPS, pointer 2 = VOR1. Writer: the pilot (HSI tap).
+# ADF1 (CAP-216). Roadmap 9.1's ADF block, ratified 2026-11-27. The receiver
+# measures a RELATIVE bearing, clockwise from the nose; the magnetic bearing
+# the pointer reads is computed from HEAD (FAA-H-8083-15B ch. 9: "MH + RB = MB
+# to the station"). On the sim bench X-Plane is the receiver (the xplane
+# plugin's ADF adapter, connections/xplane.yaml).
+#   - ADF1RB: one writer, the receiver. bad while no station is received, and
+#     fail in OFF and ANT, which measure no bearing. ADF receivers carry no
+#     flag for an erroneous bearing (AIM 1-1-2.d): bad is loss of signal only.
+#   - ADF1BRG: compute wrap360(HEAD + ADF1RB), with the flags of both.
+#   - ADF1FREQ: kHz, covering ICAO Annex 10's 190-1750 kHz (AIM 1-1-2.a).
+#     The pilot tunes it; the receiver echoes its active frequency.
+- key: ADF1FREQ
+  description: ADF1 frequency (kHz)
+  type: float
+  min: 190.0
+  max: 1799.5
+  units: kHz
+  initial: 190.0
+  tol: 2000
+
+- key: ADF1RB
+  description: ADF1 relative bearing to station (clockwise from the nose)
+  type: float
+  min: 0.0
+  max: 359.9
+  units: deg
+  initial: 0.0
+  tol: 2000
+
+- key: ADF1MODE
+  description: ADF1 mode (0=OFF, 1=ANT, 2=ADF, 3=BFO)
+  type: int
+  min: 0
+  max: 3
+  initial: 0
+  tol: 2000
+
+- key: ADF1BRG
+  description: ADF1 bearing to station (magnetic)
+  type: float
+  min: 0.0
+  max: 359.9
+  units: deg
+  initial: 0.0
+  tol: 2000
+
+# Per-pointer source selectors (0=VOR1, 1=VOR2, 2=GPS, 3=GPS2 reserved,
+# 4=ADF1). Defaults give two distinct pointers out of the box: pointer 1 =
+# GPS, pointer 2 = VOR1. Writer: the HSI, which holds each pointer on its
+# installation's source (HSIBRG4; ADF by the bearing#_source option, ADF2).
 # tol 0 (CERT2a, AER-5270): it is written on change, so a tol would flag a good
 # setting old seconds after every edit (docs/primary_flight_key_tol.md).
 - key: BRG1SRC
-  description: Bearing pointer 1 source (0=VOR1, 1=VOR2, 2=GPS)
+  description: Bearing pointer 1 source (0=VOR1, 1=VOR2, 2=GPS, 4=ADF1)
   type: float
   min: 0.0
-  max: 3.0
+  max: 4.0
   initial: 2.0
   tol: 0
 
 - key: BRG2SRC
-  description: Bearing pointer 2 source (0=VOR1, 1=VOR2, 2=GPS)
+  description: Bearing pointer 2 source (0=VOR1, 1=VOR2, 2=GPS, 4=ADF1)
   type: float
   min: 0.0
-  max: 3.0
+  max: 4.0
   initial: 0.0
   tol: 0
 
@@ -850,6 +955,14 @@ items:
   initial: 0
   tol: 2000
 
+# What GPS_ACCURACY_HORIZ means (SRC4, AER-6455; roadmap 9.1 block proposed in
+# fix-gateway's SRC4 PR): the receiver's 95 % horizontal position accuracy, in
+# feet -- the figure AC 20-138D calls HFOM (appendix 4, A4-9), and the EPU that
+# GDL-90's NACp is graded on.  It is not a protection level: integrity is HPL
+# against the alert limit (AC 20-138D appendix 1), and no key carries HPL.
+# Today's writers do not all meet this: gpsd's eph (or the radius of epx and
+# epy) has a certainty gpsd calls unknown, mavlink's h_acc names no statistic,
+# and demo writes a constant (src/fixgw/database/writers.yaml).
 - key: GPS_ACCURACY_HORIZ
   description: Accuracy of GPS Horizontal
   type: float

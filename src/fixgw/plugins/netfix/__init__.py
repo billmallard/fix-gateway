@@ -27,13 +27,20 @@ from collections import OrderedDict
 from collections import defaultdict
 from collections import deque
 import json
+import re
 import fixgw.plugin as plugin
 import fixgw.status as status
 import fixgw.netfix as netfix
+from fixgw.netfix import wire
+from fixgw.plugins.stratux import nexrad, weather
 import time
 
 # Track where data came from to prevent loops
 client_block = defaultdict(set)
+
+# The station a weather request may name: an identifier as FIS-B text carries
+# it (KSCK, SCK, PHNL).  It is echoed in the reply, so nothing else is let in.
+WEATHER_STATION_RE = re.compile(r"^[0-9A-Z]{2,5}$")
 
 
 # This holds the data and functions that are needed by both connection threads.
@@ -62,16 +69,7 @@ class Connection(object):
 
     # This sends a standard Net-FIX value update message to the queue.
     def __send_value(self, id, value):
-        if type(value) is tuple:
-            a = "1" if value[1] else "0"
-            o = "1" if value[2] else "0"
-            b = "1" if value[3] else "0"
-            f = "1" if value[4] else "0"
-            s = "1" if value[5] else "0"
-            st = "{0};{1};{2}{3}{4}{5}{6}\n".format(id, value[0], a, o, b, f, s)
-        else:
-            st = "{0};{1}\n".format(id, value)
-        self.queue.put(st.encode())
+        self.queue.put(wire.server_sentence(id, value).encode())
 
     def __send_report(self, id):
         try:
@@ -119,8 +117,61 @@ class Connection(object):
         elif d == "kill":
             self.queue.put("@xkill\n".encode())
             self.parent.quit()
+        elif d == "weather" or d.startswith("weather;"):
+            self.__weather(d[len("weather;"):])
+        elif d == "nexrad" or d.startswith("nexrad;"):
+            self.__nexrad(d[len("nexrad;"):])
+        elif d == "stations" or d.startswith("stations;"):
+            self.__stations(d[len("stations"):])
         else:
-            self.queue.put("@x{}!001".format(d).encode())
+            self.queue.put("@x{}!001\n".format(d).encode())
+
+    # FIS-B text weather for one station (AER-5936).  The reply is JSON on one
+    # line: json.dumps escapes the line breaks in a TAF or a TFR, and a ';' in
+    # the text is inside the JSON, after the last field separator, so the
+    # line protocol carries both unchanged (AER-5626 was a ';' in a value).
+    def __weather(self, station):
+        station = station.strip().upper()
+        if not WEATHER_STATION_RE.match(station):
+            self.queue.put("@xweather;{}!003\n".format(station).encode())
+            return
+        reply = weather.station_reply(station, time.time())
+        if reply is None:
+            # No stratux plugin with fisb: true is running: say so, rather
+            # than answer an empty list that reads as "no weather here".
+            self.queue.put("@xweather;{}!005\n".format(station).encode())
+            return
+        s = json.dumps(reply, separators=(",", ":"))
+        self.queue.put("@xweather;{};{}\n".format(station, s).encode())
+
+    # The NEXRAD mosaic blocks in a box (AER-7012), JSON on one line as for
+    # weather.  The box is echoed as it was sent, in the reply and in an
+    # error, so a client matches either to its request.
+    def __nexrad(self, box):
+        parsed = nexrad.parse_box(box)
+        if parsed is None:
+            self.queue.put("@xnexrad;{}!003\n".format(box).encode())
+            return
+        reply = nexrad.box_reply(parsed, time.time())
+        if reply is None:
+            self.queue.put("@xnexrad;{}!005\n".format(box).encode())
+            return
+        s = json.dumps(reply, separators=(",", ":"))
+        self.queue.put("@xnexrad;{};{}\n".format(box, s).encode())
+
+    # Every station with a current METAR and its flight category (WXD5,
+    # AER-7106), JSON on one line as for weather.  It takes no argument: FIS-B
+    # METARs carry no position, so there is no box to filter by.
+    def __stations(self, arg):
+        if arg:
+            self.queue.put("@xstations!003\n".encode())
+            return
+        reply = weather.station_list_reply(time.time())
+        if reply is None:
+            self.queue.put("@xstations!005\n".encode())
+            return
+        s = json.dumps(reply, separators=(",", ":"))
+        self.queue.put("@xstations;{}\n".format(s).encode())
 
     def __flag(self, d):
         a = d.split(";")
@@ -167,17 +218,9 @@ class Connection(object):
             self.queue.put("@w{0}!003\n".format(a[0]).encode())
             return
 
+        # An aux read is a bare value, and its reply carries no flags.
         val = self.parent.db_read(a[0])
-        if "." in a[0]:  # This is an aux write
-            self.queue.put("@w{};{}\n".format(a[0], val).encode())
-        else:
-            flags = ""
-            flags += "1" if val[1] else "0"
-            flags += "1" if val[2] else "0"
-            flags += "1" if val[3] else "0"
-            flags += "1" if val[4] else "0"
-            flags += "1" if val[5] else "0"
-            self.queue.put("@w{};{};{}\n".format(a[0], val[0], flags).encode())
+        self.queue.put(wire.server_sentence(a[0], val, "@w").encode())
 
     def handle_request(self, d):
         if not d:  # Empty line, nothing to do
@@ -194,18 +237,7 @@ class Connection(object):
             if d[1] == "r":
                 try:
                     val = self.parent.db_read(id)
-                    if type(val) is tuple:
-                        a = "1" if val[1] else "0"
-                        o = "1" if val[2] else "0"
-                        b = "1" if val[3] else "0"
-                        f = "1" if val[4] else "0"
-                        s = "1" if val[5] else "0"
-                        st = "@r{0};{1};{2}{3}{4}{5}{6}\n".format(
-                            id, val[0], a, o, b, f, s
-                        )
-                    else:
-                        st = "@r{0};{1}\n".format(id, val)
-                    self.queue.put(st.encode())
+                    self.queue.put(wire.server_sentence(id, val, "@r").encode())
                 except KeyError:
                     self.queue.put("@r{0}!001\n".format(id).encode())
             elif d[1] == "s":
@@ -239,50 +271,49 @@ class Connection(object):
 
         else:  # If no '@' then it must be a value update
             try:
-                x = d.strip().split(";")
-                if len(x) not in (2, 3):
-                    self.log.debug(
-                        "Bad Frame {0} from {1}".format(d.strip(), self.addr[0])
-                    )
+                try:
+                    x = wire.split_data(d)
+                except ValueError as e:
+                    self.log.debug("{0} from {1}".format(e, self.addr[0]))
                     return
                 # Omitted flags are assumed 0, as the spec says: `IAS;122.4`
                 # writes with every flag clear (fix-gateway #128).
-                flags = (x[2] if len(x) > 2 else "").ljust(4, "0")
                 item = self.parent.db_get_item(x[0])
-                a = flags[0]
-                b = flags[1]
-                f = flags[2]
-                s = flags[3]
-                if a and a == "1":
-                    # self.output_inhibit = True
-                    item.annunciate = True
-                elif a and a == "0":
-                    # self.output_inhibit = True
-                    item.annunciate = False
-                if b and b == "1":
-                    # self.output_inhibit = True
-                    item.bad = True
-                elif b and b == "0":
-                    # self.output_inhibit = True
-                    item.bad = False
-                if f and f == "1":
-                    # self.output_inhibit = True
-                    item.fail = True
-                elif f and f == "0":
-                    # self.output_inhibit = True
-                    item.fail = False
-                if s and s == "1":
-                    # self.output_inhibit = True
-                    item.secfail = True
-                elif s and s == "0":
-                    # self.output_inhibit = True
-                    item.secfail = False
+                # A flag other than 0 or 1 leaves that flag as it is.
+                sent = tuple(
+                    bool(getattr(item, name)) if bit is None else bit
+                    for bit, name in zip(
+                        wire.client_flags(x[2] if len(x) > 2 else ""),
+                        ("annunciate", "bad", "fail", "secfail"),
+                    )
+                )
                 # Track inputs so we do not send back to same client
                 client_block[self.addr[0]].add(x[0])
-                self._write_inhibited(x[0], x[1])
+                # The value and its flags are one update, inside the echo
+                # inhibit (AER-6386). Set one flag at a time, before the
+                # value, and each change fires the callbacks outside the
+                # inhibit: a plugin that reacts to the flag (the altitude
+                # alerter on ALTSEL) gets the key published back to this
+                # client with its PREVIOUS value, and the client takes that
+                # as its copy, so its next step repeats this one.
+                self._write_inhibited(x[0], (x[1],) + sent)
+                self._send_changed_flags(x[0], sent)
             except Exception as e:
                 # We pretty much ignore this stuff for now
                 self.log.debug("Problem with input {0}: {1}".format(d.strip(), e))
+
+    def _send_changed_flags(self, key, sent):
+        """The write left *key*'s flags other than this client sent them: a
+        plugin changed one inside the write (a new ALTSEL disarms the
+        altitude alerter), and the inhibit kept that from this client. Send
+        the key as it now is, once, so the client does not keep a flag the
+        gateway has already changed. A client that is not subscribed to the
+        key gets nothing, as before."""
+        if key not in self.subscriptions:
+            return
+        now = self.parent.db_read(key)
+        if (now[1], now[3], now[4], now[5]) != sent:
+            self.__send_value(key, now)
 
     def _write_inhibited(self, key, value):
         """Write *key* for this client without echoing it back. Database
@@ -325,7 +356,9 @@ class ReceiveThread(threading.Thread):
                     str(self.addr[0]), str(self.addr[1])
                 )
             )
-            buff = ""
+            reader = wire.LineReader(
+                lambda raw: self.log.debug("Bad Message from {0}".format(self.addr[0]))
+            )
             while True:
                 try:
                     data = self.conn.recv(self.bsize)
@@ -333,17 +366,9 @@ class ReceiveThread(threading.Thread):
                     break  # Major error we'll just bail
                 if not data:
                     break
-                try:
-                    dstring = data.decode("utf-8")
-                except UnicodeDecodeError:
-                    self.log.debug("Bad Message from {0}".format(self.addr[0]))
-                for d in dstring:
-                    if d == "\n":
-                        self.co.handle_request(buff)
-                        self.msg_recv += 1
-                        buff = ""
-                    else:
-                        buff += d
+                for d in reader.feed(data):
+                    self.co.handle_request(d)
+                    self.msg_recv += 1
 
             self.co.queue.put("exit")  # Signals the send thread to exit.
             self.parent.db_callback_del("*", self.co.subscription_handler, None)
@@ -408,7 +433,7 @@ class ServerThread(threading.Thread):
         )
         self.port = (
             int(parent.config["port"])
-            if ("port" in parent.config) and parent.config["host"]
+            if ("port" in parent.config) and parent.config["port"]
             else 3490
         )
         self.timeout = (

@@ -108,7 +108,13 @@ listed in full, with types/ranges/writers, in `doc/flightplan_keys.md`
   one — the same great circle the engine has always flown. A `DF` with a
   coded turn direction first turns that way on a standard-rate circle, then
   flies the tangent to its fix, annunciated on `FPLTURN` (AER-4541,
-  `doc/flightplan_keys.md`). `CF` and (PA13)
+  `doc/flightplan_keys.md`). `ACT` on a `DF` starts it from the aircraft
+  and flies its coded turn from `TRACK`, the true ground track, read when
+  the command arrives, when the fix is more than 90 deg off the nose away
+  from the coded side. Within that, or with no good `TRACK`, `ACT` is
+  refused (`ACT N/A TURNED` / `ACT N/A NO TRACK` / `ACT N/A TOO CLOSE`)
+  and the active leg is kept. `DTO` and a `RESUME` off vectors fly the
+  line, the short way (AER-6294). `CF` and (PA13)
   `CA` fly the leg's published `FPLfCRS` (magnetic, converted with the
   current `MAGVAR`) instead of a bearing derived from the previous slot: a
   synthetic FROM point 50 nm behind the fix, on the reciprocal of that
@@ -131,9 +137,15 @@ listed in full, with types/ranges/writers, in `doc/flightplan_keys.md`
   SUSP` and `FPLPHASE = "VECTORS"`, with `FPLCRS`/`FPLXTK`/`FPLCDI`/`WPDIS`/
   `WPETE`/`FPLREMDIS`/`FPLREMETE` all reading 0 — the box invents no
   heading, and no distance to one either (guardrail 4). `RESUME` off a
-  vector leg activates the next slot direct from the aircraft's actual
-  position (like a `DTO`, not a resumed track), or posts `"NO NEXT LEG"`
-  and stays suspended if there is nothing after it.
+  vector leg activates the next slot from the aircraft's actual position,
+  not a resumed track, or posts `"NO NEXT LEG"` and stays suspended if
+  there is nothing after it. A `TF` or `DF` next leg is then the line from
+  the aircraft to its fix, like a `DTO`, with no `DF` coded turn even
+  with `TRACK` known: the `RESUME` is a fresh "proceed direct" (AER-6294). A `CF`
+  next leg is flown on its coded course, so `RESUME` is an intercept of
+  that course and the needle shows how far off it the aircraft is
+  (fix-gateway #174). `WPFROM` reads empty in both cases: the vector leg
+  ended at no fix.
 - **Arcs (PA13)**: `RF`/`AF` fly a real constant-radius circle around
   `FPLfCTRLAT`/`FPLfCTRLON` at radius `FPLfDST`, direction `FPLfTURN` — not
   a straight-line approximation. `FPLXTK` is distance-from-center minus
@@ -181,7 +193,23 @@ listed in full, with types/ranges/writers, in `doc/flightplan_keys.md`
   indefinitely until `RESUME` posts `"HOLD EXIT ARMED"`, then exits at the
   next fix passage. A hold/PT coded as the very last slot, with nothing to
   sequence onto, keeps flying the pattern rather than freezing on arrival —
-  the same "no next leg" backstop a vector leg has.
+  the same "no next leg" backstop a vector leg has. `RESUME` on a last-slot
+  `HM` posts `"NO NEXT LEG"` and arms nothing (HOLDFIX4).
+- **The hold entry on the bus (HOLDENT1)**: `FPLHOLDSLOT` names the next
+  hold (the active slot or the first hold after it), `FPLHOLDENT` its entry
+  and `FPLHOLDCOMMIT` whether that entry is being flown. Before the fix the
+  entry is a prediction: the same `hold_entry` call the engine makes on
+  reaching the fix, on the same arrival track, which is the great circle of
+  the leg into the fix from where that leg starts. So flown on the planned
+  track, prediction and commit cannot differ. A missed-approach hold
+  (`TF X` then `HM X`) is predicted from the `TF`'s start as soon as the
+  plan is loaded. Where the leg's start is fixed only in flight (after a
+  `CA`/`FA` or vector leg, at slot 1, or before a coded `DF` turn has
+  begun), the line from the aircraft to the fix stands in until it is
+  fixed. A re-route or a direct-to that moves the leg's start moves the
+  prediction. On reaching the fix `FPLHOLDCOMMIT` turns true with the entry
+  committed, and the state file restores it. These keys are read-only
+  outputs: how the entry is flown is unchanged.
 - **Altitude-terminated legs (PA13)**: `CA` (no fix, course held from
   activation) and `FA` (flies to its fix like `DF`, then continues on
   `FPLfCRS` past it) both end only when a live altitude input crosses
@@ -241,15 +269,63 @@ listed in full, with types/ranges/writers, in `doc/flightplan_keys.md`
   table: the remaining slots are still that airway segment, so `FPLACTSEG`
   keeps naming it and `FPLSEGREM` counts from the aircraft to the fix and
   on to the exit. The table belongs to the editor. The engine never
-  rewrites it in flight, and an editor re-commit would drop the activation
-  anyway (any `FPLSEQ` change is a new plan).
+  rewrites it in flight.
+- **An edit to the active plan keeps the active leg** (HOLDFIX0, AER-6165):
+  a commit that still contains the active leg keeps it active at its new
+  slot, so inserting a waypoint, an airway, an approach or a hold while
+  flying does not lose guidance. The leg is still there when the commit has
+  its TO fix (ident, and position within 0.001 deg), the same FROM fix in
+  the slot before it, and the same path into it: the path terminator (`IF`
+  and `TF` count as one, so a plain waypoint the editor merges into a
+  procedure's `IF` stays the same leg), the course, turn direction and arc
+  that terminator is flown from, and the fly-over and MAP flags. Altitude,
+  speed, a hold's leg length and the other flags are read from the route
+  every cycle, so an edit to them applies to the leg being flown. Everything
+  about how far along the leg the aircraft is goes with it: a hold's phase,
+  entry, turn radius and armed exit, a DF's turn, a fly-by turn in progress
+  (dropped if the leg after it changed, and judged again against the new
+  one), `SUSP` and OBS. A direct-to a plan fix is flown from where the
+  aircraft was, so only its TO fix and path count; an off-route direct-to
+  is not in the plan and no commit touches it. Slot 1 is flown from the
+  aircraft, so a commit that puts a fix before it changes the leg. A commit
+  that removes or changes the active leg drops the activation, as every
+  commit did before this, and `FPLMSG` says why: `ACTIVE LEG REMOVED` (the
+  TO fix is gone), `ACTIVE LEG CHANGED` (the TO fix is there, but not after
+  the same FROM fix or not on the same path) or `ACTIVE LEG AMBIGUOUS` (the
+  leg is in the plan more than once). Bill's ruling, 2026-11-20, packet
+  AER-6048. The message follows `FPLLDSEQ`, never precedes it: the pyEfis
+  FPL page reads an `FPLMSG` that lands while a commit is unanswered as that
+  commit's refusal. The engine outputs are written in the same callback, so
+  `FPLACTLEG` never names the old slot in the new route. A rejected commit
+  still leaves the route and the activation untouched (guardrail 1).
 - **Commands** (`FPLCMD`): `ACT <k>`, `DTO` / `DTO <k>`, `DTOX`, `SUSP`,
-  `RESUME`, `SCALE <0.3|1.0|2.0|AUTO>`. See Appendix C of the brief for the
-  full grammar. Ack on `FPLCMDACK` (`seq` success, `-seq` rejection),
-  reason on `FPLMSG` (`NO PLAN`, `BAD SLOT`, `NO POSITION`, `PARSE`, or —
-  off a vector leg, PA4 — `"RESUME NAV -> <ident>"` / `"NO NEXT LEG"`, or —
-  on a flying `HM` hold, PA13 — `"HOLD EXIT ARMED"`).
+  `RESUME`, `SCALE <0.3|1.0|2.0|AUTO>`, `OBS <deg>` / `OBS OFF` (OBS2). See
+  Appendix C of the brief for the full grammar. Ack on `FPLCMDACK` (`seq`
+  success, `-seq` rejection), reason on `FPLMSG` (`NO PLAN`, `BAD SLOT`,
+  `NO POSITION`, `PARSE`, or — off a vector leg, PA4 —
+  `"RESUME NAV -> <ident>"` / `"NO NEXT LEG"`, or — on a flying `HM` hold,
+  PA13 — `"HOLD EXIT ARMED"`, or `"NO NEXT LEG"` when the hold is the
+  last slot, or the OBS messages below).
   Unknown verbs are rejected, never ignored.
+- **GPS OBS mode** (OBS2, AER-6084; `makerplane/briefs/gps_obs_mode.md`):
+  `OBS <deg>` sets a pilot course, magnetic, through the TO waypoint, for a
+  clearance like "intercept the 270 course inbound to TONIE", or a hold
+  flown by hand at a fix no procedure codes. `FPLSTATE = 4`, `FPLCRS` is
+  the course as set, `FPLXTK`/`FPLCDI` measure from the course line, TO/FROM
+  follows the geometry, and nothing sequences. Another `OBS <deg>` changes
+  the course. It ends only on `OBS OFF`, `ACT`, `DTO`, `DTOX` or a commit that
+  drops the active leg
+  (Garmin's rule, Bill 2026-11-20), and survives a restart. `OBS OFF` past
+  the fix sequences to the next leg; short of it the leg into the fix keeps
+  the OBS course for a `TF` or `DF` (a `CF` returns to its coded course) and
+  sequences there as usual. Refused (`OBS N/A ...`) with no active waypoint
+  or position, on the final approach course or any MAP, on coded holds and
+  procedure turns, vector legs, and a `CA` or an `FA` past its fix, and
+  everywhere when the installed `database/flightplan.yaml` predates OBS2
+  (`OBS N/A DATABASE`, logged at startup, AER-6144). The
+  approach does not go active in OBS. The full rules and messages are in
+  `doc/flightplan_keys.md`, command channel; the guidance-table row is in
+  `makerplane/briefs/flight_plan_plan.md` section 3.3.1.
 - **CDI scaling / flight phase (DO-229, full)**:
   - `ENR` (2.0 nm) beyond 30 nm of both the departure and destination
     (only counted when that slot is typed `airport`); `TERM` (1.0 nm)

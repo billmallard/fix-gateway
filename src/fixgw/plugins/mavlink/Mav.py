@@ -18,6 +18,8 @@
 from pymavlink import mavutil
 from pymavlink.mavextra import rate_of_turn as rot
 
+from fixgw import airdata
+
 from os import stat
 import math
 import time
@@ -48,13 +50,22 @@ class Mav:
             "accel": True,
             "pressure": True,
         },
+        autopilot=None,
     ):
         # Currently all that is supported is serial so conn_type is not yet used
         self.parent = parent
+        # The autopilot state keys (AFC7), or None. Owned by the plugin
+        # thread, so a reconnect keeps its request baseline and latch.
+        self.autopilot = autopilot
 
+        # _apmode is the mode the autopilot's own HEARTBEAT reports, and
+        # _apreq the last mode this plugin asked for. They differ while a
+        # request is in flight, and after a mode change the plugin did not
+        # make (the pilot's transmitter, a failsafe): the plugin must never
+        # undo or re-command such a change (AFC7a, AER-5897).
         self._apreq = "INIT"  # Requested mode
         self._apstat = "INIT"  # Current status
-        self._apmode = "INIT"
+        self._apmode = "INIT"  # Reported mode
         self._apwpv = False  # valid waypoint or not
 
         self._apmodes = dict()  # List of customs modes we use with TRIM being default
@@ -129,8 +140,10 @@ class Mav:
 
         self.request_ids()
         self.no_msg_count = 0
-        # Init data
-        self.init()
+        # No data key is written here. A connect-time 0 read as a valid
+        # wings-level, 0 ft attitude until the first real message; the values
+        # from before a reconnect age old on their tol instead (SRC3,
+        # AER-6542). Without ahrs another source owns them anyway (AER-6068).
 
     def request_ids(self):
         for msg_id in self.ids:
@@ -179,6 +192,8 @@ class Mav:
 
     def process(self):
         self.checkLink()
+        if self.autopilot:
+            self.autopilot.refresh()
         # Process recenived messages
         msg = self.conn.recv_match(timeout=0.1, blocking=True)
         if not msg:
@@ -229,7 +244,8 @@ class Mav:
         elif msg_type == "ATTITUDE":
             if self._ahrs:
                 self.parent.db_write("ROLL", round(math.degrees(msg.roll), 2))
-                roll = self.avg("ROLL", msg.roll, 2)
+                # rate_of_turn takes m/s and degrees; msg.roll is radians.
+                roll = self.avg("ROLL", math.degrees(msg.roll), 2)
                 rtas = self.get_avg("RTAS", 2)
                 self.parent.db_write("ROT", rot(rtas, roll))
                 self.parent.db_write("PITCH", round(math.degrees(msg.pitch), 2))
@@ -268,6 +284,11 @@ class Mav:
                 self.parent.db_write(
                     "GPS_ACCURACY_SPEED", round(msg.vel_acc * 0.0019438445, 2)
                 )  # int32 mm/s to knots Docs just sa "mm" I assumed/sec
+                # The key is a 95 % radius (AER-6461), but h_acc is written
+                # unscaled, in unit only. MAVLink names no statistic, and
+                # ArduPilot names two (one-sigma where it sends, RMS where it
+                # stores) while passing u-blox hAcc through as is. A factor
+                # would be a guess; writers.yaml declares it unstated (ACC2).
                 self.parent.db_write(
                     "GPS_ACCURACY_HORIZ", round(msg.h_acc / 304.8, 2)
                 )  # uint32 mm to ft
@@ -277,28 +298,30 @@ class Mav:
 
         elif msg_type == "GLOBAL_POSITION_INT":
             if self._ahrs:
-                head = self.avg("HEAD", msg.hdg / 100, 2)
+                head = self.avg_angle("HEAD", msg.hdg / 100, 2)
                 self.parent.db_write("HEAD", head)  # uint16_t cdeg
                 self.parent.db_write(
                     "AGL", round(msg.relative_alt / 304.8, 2)
-                )  # int32_t mm to ft
-                # Seems like MSD is TALT and ALT should be indicated, not sure hoe to get both:
-                self.parent.db_write(
-                    "ALT", round(msg.alt / 304.8, 2)
-                )  # int32_t mm to ft
-                self.parent.db_write(
-                    "TALT", round(msg.alt / 304.8, 2)
                 )  # int32_t mm to ft
             if self._gps:
                 self.parent.db_write("LAT", msg.lat / 10000000.0)  # int32_t degE7 10**7
                 self.parent.db_write(
                     "LONG", msg.lon / 10000000.0
                 )  # int32_t degE7 10**7
+                # alt is the autopilot's GPS/EKF height above MSL: TALT.
+                # ALT is indicated altitude, from SCALED_PRESSURE and BARO
+                # below, never this (AER-6351). TALT comes from the same
+                # receiver as LAT/LONG, so it is written under the same
+                # switch (TALTSRC1, AER-6458).
+                self.parent.db_write(
+                    "TALT", round(msg.alt / 304.8, 2)
+                )  # int32_t mm to ft
         elif msg_type == "SCALED_PRESSURE":
             if self._pressure:
-                self.parent.db_write(
-                    "AIRPRESS", round((msg.press_abs * 100) + self._pascal_offset, 4)
-                )  # float hPa to Pa
+                static = (msg.press_abs * 100) + self._pascal_offset
+                self.parent.db_write("AIRPRESS", round(static, 4))  # float hPa to Pa
+                if self._ahrs:
+                    self.writeIndicated(static)
                 self.parent.db_write(
                     "DIFFAIRPRESS", round(msg.press_diff * 100, 4)
                 )  # float hPa to Pa
@@ -314,6 +337,8 @@ class Mav:
             if msg.type == 1:
                 self._link_ok = True
                 self._last_heartbeat = time.monotonic()
+                if self.autopilot:
+                    self.autopilot.heartbeat(msg.custom_mode)
                 # custom_mode has current flight mode
                 # 0 = manual, 8 = autotune, 10 = auto, 7 = cruise https://ardupilot.org/plane/docs/parameters.html#fltmod
 
@@ -348,23 +373,20 @@ class Mav:
                 # Or having this set could be useful from MAVMODE old
                 if msg.custom_mode == self._apmodes["TRIM"]:
                     # TRIM mode allows manual control of servos
-                    self.sendMode("TRIM", "Trim Mode")
-                    self.checkInit("TRIM")
+                    self.reportMode("TRIM", "Trim Mode")
 
                 elif msg.custom_mode == self._apmodes["CRUISE"]:
                     # CRUISE mode is like heading hold
                     # Using the TRIM inputs you could change
                     # course or altitude
-                    self.sendMode("CRUISE", "Heading Hold")
-                    self.checkInit("CRUISE")
+                    self.reportMode("CRUISE", "Heading Hold")
 
                 elif msg.custom_mode == self._apmodes["AUTOTUNE"]:
                     # AUTOTUNE helps to train the auto pilot
                     # You have to make full trim deflections on all axis
                     # numerous times for it to learn how best
                     # to control your aircraft
-                    self.sendMode("AUTOTUNE", "Auto Tune")
-                    self.checkInit("AUTOTUNE")
+                    self.reportMode("AUTOTUNE", "Auto Tune")
 
                 elif msg.custom_mode == self._apmodes["GUIDED"]:
                     # Will navigate to a pont defined by fix keys:
@@ -373,13 +395,13 @@ class Mav:
                     # Altitude is set to your current altitude MSL
                     # Trims can be used to change altitude
                     # Maybe we can add other methods in the future.
-                    self.sendMode(
+                    self.reportMode(
                         "GUIDED", f"Nav to: {self.parent.db_read('WPNAME')[0]}"
                     )
-                    self.checkInit("GUIDED")
 
                 else:
                     self.parent.db_write("MAVMODE", "UNKNOWN")
+                    self._apmode = "UNKNOWN"
                     self.setStat("ERROR", "Unknown Condition")
                     # TODO Likely need to do more here
                     # But we should never end up here in the first place
@@ -430,21 +452,47 @@ class Mav:
         # unhealthy GPS signal is one such state
         # Not sure what all we need to check for
 
-    def init(self):
-        self.parent.db_write("ROLL", 0)
-        self.parent.db_write("PITCH", 0)
-        self.parent.db_write("HEAD", 0)
-        self.parent.db_write("AGL", 0)
-        self.parent.db_write("ALT", 0)
-        self.parent.db_write("VS", 0)
+    def writeIndicated(self, static):
+        """ALT, indicated altitude: the pressure altitude of the static
+        pressure in Pa, read against the altimeter setting, as an altimeter
+        shows it (and compute's PALT gives the pressure altitude back).
 
-    def checkInit(self, mode):
+        BARO is a setting with no tol; its current value is the schema
+        initial, 29.92, until someone sets it. ALT is bad while BARO is bad,
+        failed or implausible, or when the value is outside ALT's range (the
+        database would clamp it to a plausible-looking limit).
+        """
+        setting, _ann, _old, bad, fail, _sec = self.parent.db_read("BARO")
+        # A negative pressure (a bad calibration offset) would make the
+        # power complex: take it as 0 Pa, out of range and so bad.
+        alt = airdata.pressure_altitude_ft(max(static, 0.0)) - airdata.baro_offset_ft(
+            setting
+        )
+        item = self.parent.db_get_item("ALT")
+        bad = bool(bad or fail or not airdata.baro_plausible(setting))
+        if (item.min is not None and alt < item.min) or (
+            item.max is not None and alt > item.max
+        ):
+            bad = True
+        item.set(round(alt, 2), bad=bad)
+
+    def mslAltitude(self):
+        """TALT in ft, the MSL altitude a DO_REPOSITION holds, or None when it
+        is not a usable reading (never written, old, bad or failed)."""
+        item = self.parent.db_get_item("TALT")
+        value, _ann, old, bad, fail, _sec = item.value
+        if not item.written or old or bad or fail:
+            return None
+        return value
+
+    def reportMode(self, mode, msg):
+        """The mode a HEARTBEAT reports: the only writer of MAVMODE and
+        _apmode, so neither shows a mode the autopilot has not taken."""
         if self._apmode == "INIT":
-            self._apmode = mode
+            # The first report is the request baseline: a MAVREQ* key left
+            # set for this mode is not a new request.
             self._apreq = mode
-            self.parent.db_write("MAVMODE", mode)
-
-    def sendMode(self, mode, msg):
+        self._apmode = mode
         self.parent.db_write("MAVMODE", mode)
         self.writeMsg(msg)
 
@@ -529,19 +577,25 @@ class Mav:
 
     def checkMode(self):
         self.checkWaypoint()
+        if self.autopilot:
+            # APCMD requests become MAVREQ* keys, which the loop below sends.
+            self.autopilot.poll(self)
         if not self.parent.quorum.leader:
             logger.debug("Nothing else to check because leader = true")
             return
 
         new_mode = "INIT"
-        logger.debug(f"Current mode is {self._apmode}")
+        logger.debug(f"Current mode is {self._apmode}, requested {self._apreq}")
         for f in self._apmodes:
             requested = self.parent.db_read(f"MAVREQ{f}")[0]
             logger.debug(f"Processing {f}: MAVREQ{f}: {requested}")
-            if requested and f != self._apmode:
-                # Requested and not the current active mode
+            # Compared with the last request, not the reported mode: a
+            # MAVREQ* key stays set, and after the transmitter leaves the
+            # requested mode it would otherwise be sent again.
+            if requested and f != self._apreq:
+                # Requested and not the last requested mode
                 # so this is what we want.
-                # If it is the current mode, another one might be requested
+                # If it is the last request, another one might be requested
                 logger.debug(f"Mode {f} was requested True")
                 new_mode = f
                 break
@@ -553,7 +607,7 @@ class Mav:
                     self.parent.db_write(f"MAVREQ{f}", False)
                     logger.debug(f"MAVREQ{f} set to False")
             # Check if a mode change has been requested
-            if self._apmode != new_mode and new_mode != "INIT":
+            if self._apreq != new_mode and new_mode != "INIT":
                 # Set the mode
                 self.setMode(new_mode)
 
@@ -570,8 +624,14 @@ class Mav:
             )
         ):
             # The WPLAT/LON are old or not set
-            # IF we are in GUIDED mode we want to drop to CRUISE mode
-            if self._apreq == "GUIDED" and self.parent.quorum.leader:
+            # IF we are in GUIDED mode we want to drop to CRUISE mode,
+            # only if the autopilot still reports the GUIDED we asked for:
+            # after the pilot took it out, CRUISE would re-engage it.
+            if (
+                self._apreq == "GUIDED"
+                and self._apmode == "GUIDED"
+                and self.parent.quorum.leader
+            ):
                 # drop to CRUISE mode ( Heading Hold )
                 # order matters:
                 self.parent.db_write("MAVREQGUIDED", False)
@@ -588,16 +648,21 @@ class Mav:
             self._apwpv = True
             if self.parent.quorum.leader:
                 self.parent.db_write("MAVWPVALID", True)
-            # Did the waypoint change?
+            # Did the waypoint change? Follow it only in a GUIDED we asked for
+            # and the autopilot still reports, and without the mode-change
+            # flag, so ArduPlane takes it only if it is still in GUIDED when
+            # the command arrives (the transmitter may have switched since
+            # its last heartbeat).
             if (
                 self._waypoint
                 != f"{self.parent.db_read('WPLON')[0]}{self.parent.db_read('WPLAT')[0]}{self.parent.db_read('WPNAME')[0]}"
+                and self._apreq == "GUIDED"
                 and self._apmode == "GUIDED"
             ):
                 if self.parent.quorum.leader:
-                    self.setMode("GUIDED")
+                    self.setMode("GUIDED", change_mode=False)
 
-    def setMode(self, mode):
+    def setMode(self, mode, change_mode=True):
         logger.debug(f"Trying to set mode {mode}")
         # Can we set that mode?
         if self._apstat in ["TRIM", "ARMED"] and mode in self._apmodes:
@@ -615,6 +680,13 @@ class Mav:
             if not self.parent.quorum.leader:
                 return
             if mode == "GUIDED":
+                # MAV_FRAME_GLOBAL altitude is MSL, so the reposition holds
+                # TALT. ALT is indicated and differs by the BARO correction.
+                # With no usable TALT, send nothing rather than 0 m MSL.
+                msl = self.mslAltitude()
+                if msl is None:
+                    self.parent.db_write("MAVMSG", "No MSL Altitude")
+                    return
                 # Request is for guided mode so we need to set the mode differently
                 self._waypoint = f"{self.parent.db_read('WPLON')[0]}{self.parent.db_read('WPLAT')[0]}{self.parent.db_read('WPNAME')[0]}"
                 message = self.conn.mav.command_int_encode(
@@ -625,13 +697,14 @@ class Mav:
                     0,  # not used
                     0,  # not used
                     0,  # default speed
-                    1,  # goto location now
+                    # MAV_DO_REPOSITION_FLAGS_CHANGE_MODE: switch to GUIDED.
+                    # Without it a reposition only moves an active GUIDED.
+                    1 if change_mode else 0,
                     0,  # radius
                     0,  # loiter direction
                     int(self.parent.db_read("WPLAT")[0] * 10**7),  # int32_t degE7
                     int(self.parent.db_read("WPLON")[0] * 10**7),
-                    self.parent.db_read("ALT")[0]
-                    * 0.3048,  # altitude ALT is in ft, mavlink uses meters
+                    msl * 0.3048,  # TALT is in ft, mavlink uses meters
                 )
             else:
                 message = self.conn.mav.command_long_encode(
@@ -649,11 +722,8 @@ class Mav:
                 )
             # Send the command
             self.conn.mav.send(message)
+            # MAVMODE and _apmode follow when the heartbeat reports the mode.
             self._apreq = mode
-
-            # Set APREQ to in case the mode change was made internally
-            self.parent.db_write("MAVMODE", mode)
-            self._apmode = mode
         else:
             # TODO Likely need more logic here
             pass
@@ -663,6 +733,16 @@ class Mav:
         if len(self._data[item]) > self._max_average:
             self._data[item].pop(0)
         return round(statistics.mean(self._data[item]), decimals)
+
+    def avg_angle(self, item, value, decimals):
+        # The mean on the circle, so 359 and 1 average to 0, not 180.
+        self._data[item].append(value)
+        if len(self._data[item]) > self._max_average:
+            self._data[item].pop(0)
+        s = sum(math.sin(math.radians(a)) for a in self._data[item])
+        c = sum(math.cos(math.radians(a)) for a in self._data[item])
+        # Modulo after rounding too: 359.999 rounds to 360.0, which is 0.
+        return round(math.degrees(math.atan2(s, c)) % 360, decimals) % 360
 
     def get_avg(self, item, decimals):
         if len(self._data[item]) > 0:

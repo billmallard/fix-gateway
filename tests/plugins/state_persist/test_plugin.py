@@ -1,6 +1,9 @@
 """Tests for fixgw.plugins.state_persist configuration handling."""
 
 import json
+import time
+
+import yaml
 
 import fixgw.plugins.state_persist as state_persist
 
@@ -32,3 +35,67 @@ def test_state_file_config_placeholder_resolves_under_the_config_directory(datab
     pl.thread._flush()
     assert json.loads(state_file.read_text()) == {"NAVSRC": 1}
     assert not (tmp_path / "{CONFIG}").exists()
+
+
+def test_a_saved_declutter_level_is_restored_at_start(database, tmp_path):
+    # DCLTR2 (CAP-217): the shipped connection lists MAPDCLTR, so the map's
+    # declutter level the pilot left survives a restart on every head.
+    with open("src/fixgw/config/connections/state_persist.yaml") as f:
+        keys = yaml.safe_load(f)["state_persist"]["keys"]
+    assert "MAPDCLTR" in keys
+    state_file = tmp_path / "persist_state.json"
+    state_file.write_text(json.dumps({"MAPDCLTR": 2}))
+    assert database.read("MAPDCLTR")[0] == 0  # the database's initial level
+
+    pl = state_persist.Plugin(
+        "state_persist",
+        {"state_file": str(state_file), "keys": keys, "restore_delay": 0.0},
+        {},
+    )
+    pl.run()
+    try:
+        deadline = time.monotonic() + 3.0
+        while database.read("MAPDCLTR")[0] != 2 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert database.read("MAPDCLTR")[0] == 2
+        # And a level set after the restore is saved back.
+        database.write("MAPDCLTR", 3)
+        deadline = time.monotonic() + 3.0
+        while json.loads(state_file.read_text()).get("MAPDCLTR") != 3 and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert json.loads(state_file.read_text())["MAPDCLTR"] == 3
+    finally:
+        pl.stop()
+
+
+MAP_LAYER_KEYS = ["MAPAIRPORTS", "MAPFIXES", "MAPNAVAIDS", "MAPAIRWAYS", "MAPROADS", "MAPRIVERS"]
+
+
+def test_shipped_config_restores_the_map_layer_keys_at_start(database, tmp_path):
+    # DCLTR8 (fix-gateway#362): each map layer's toggle is a shared bool key,
+    # and a layer the pilot turned off stays off after a restart.  Start from
+    # the shipped connections/state_persist.yaml, save every layer flipped from
+    # its catalog initial, and check the restore lands each saved value.
+    import fixgw.database as fixdatabase
+
+    with open("src/fixgw/config/connections/state_persist.yaml") as f:
+        shipped = yaml.safe_load(f)["state_persist"]
+    assert set(MAP_LAYER_KEYS) <= set(shipped["keys"])
+
+    initial = {k: fixdatabase.read(k)[0] for k in MAP_LAYER_KEYS}
+    assert initial == {"MAPAIRPORTS": True, "MAPFIXES": False, "MAPNAVAIDS": True,
+                       "MAPAIRWAYS": False, "MAPROADS": True, "MAPRIVERS": True}
+    saved = {k: not v for k, v in initial.items()}
+    state_file = tmp_path / "persist_state.json"
+    state_file.write_text(json.dumps(saved))
+
+    config = dict(shipped, CONFIGPATH=str(tmp_path), restore_delay=0.0)
+    pl = state_persist.Plugin("state_persist", config, {})
+    pl.thread._restore()
+
+    assert {k: fixdatabase.read(k)[0] for k in MAP_LAYER_KEYS} == saved
+
+    # A toggle after the restore is saved back for the next start.
+    fixdatabase.write("MAPFIXES", False)
+    pl.thread._flush()
+    assert json.loads(state_file.read_text())["MAPFIXES"] is False

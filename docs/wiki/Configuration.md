@@ -20,8 +20,8 @@ keys exist** (and their aircraft-specific values). Getting-started walkthrough:
 
 `{CONFIG}` in a path setting expands to the config directory, so paths stay
 portable. The server expands it in `database file` and `initialization files`;
-some plugins expand it in their own path settings (`canfix`, `canaerospace` and
-`dronecan` in `mapfile`, `data_recorder` in `filepath`, `state_persist` and
+some plugins expand it in their own path settings (`canfix`, `canaerospace`,
+`dronecan` and `avionicsduino` in `mapfile`, `data_recorder` in `filepath`, `state_persist` and
 `flightplan` in `state_file`).
 
 ## Turning a plugin on or off
@@ -98,6 +98,11 @@ OILP1.lowAlarm = 25
 # a plain initial value
 NAVSRC   = 2
 ```
+
+A key may be named with a database variable from `database/variables.yaml`,
+so one line sets every key it stands for: with `c: 6`, `CHTec.highAlarm = 230`
+sets `CHT11` to `CHT16`. To give one of them its own value, name it on a later
+line (`CHT13.highAlarm = 220`).
 
 Comments go on their own line, starting with `#`. Anything after the `=` is
 the value, so a trailing comment becomes part of it, and a bad aux value stops

@@ -1,0 +1,14 @@
+# The canfix-spec commit that canfix.json beside this file is a copy of
+# (CFX1, AER-6930).  canfix-spec is the CAN-FIX contract, so
+# tests/arch/test_canfix_spec.py checks the shipped CAN-FIX maps against this
+# copy, not against the table inside python-canfix.
+#
+# Line 1: the commit on billmallard/canfix-spec `master`.
+# Line 2: the git blob id of src/canfix.json at that commit.  The test checks
+#         the copy still hashes to it, so the copy is never edited by hand.
+#
+# To bump it: copy src/canfix.json from the new commit over canfix.json,
+# replace both lines below, and open a one-line PR.  The test then checks
+# every map row against the new table.
+0ffb793663a78691b9b013673ff0d132f6708616
+771f2ea6604ea4d86d797bb02a2b73a76cd5c27d

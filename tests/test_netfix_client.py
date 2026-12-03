@@ -256,14 +256,27 @@ def test_client_thread_run_logs_receive_failure_and_reconnects(monkeypatch, capl
     assert second_socket.closed
 
 
-def test_client_thread_run_bad_utf8_uses_legacy_error_path(monkeypatch):
-    fake_socket = ScriptedSocket([b"\xff\n"])
+def test_client_thread_run_drops_a_sentence_that_is_not_utf8(monkeypatch, caplog):
+    # It used to name self.log and self.addr, which the thread does not have,
+    # so one bad byte ended the thread with no reconnect (audit 7.2 CS3).
+    fake_socket = ScriptedSocket([b"\xff\nALT;1200\n", b""])
     thread = netfix.ClientThread("example.test", 3490)
+    data = []
+    thread.dataCallback = data.append
 
+    caplog.set_level(logging.DEBUG, logger="fixgw.netfix")
     monkeypatch.setattr(netfix.socket, "socket", lambda *_args: fake_socket)
 
-    with pytest.raises(AttributeError, match="'ClientThread' object has no attribute 'log'"):
+    def stop_after_disconnect(_seconds):
+        raise DoneRunning()
+
+    monkeypatch.setattr(netfix.time, "sleep", stop_after_disconnect)
+
+    with pytest.raises(DoneRunning):
         thread.run()
+
+    assert data == [["ALT", "1200"]]
+    assert "Bad Message from example.test" in caplog.text
 
 
 def test_client_thread_run_logs_handle_request_errors(monkeypatch, caplog):
@@ -392,7 +405,7 @@ def test_client_sends_protocol_commands_and_decodes_responses():
     client.stop()
 
     assert client.cthread.sent == [
-        b"@l<built-in function id>\n",
+        b"@l\n",
         b"@qALT\n",
         b"@rALT\n",
         b"ALT;1300;1101\n",

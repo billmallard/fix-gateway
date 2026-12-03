@@ -56,6 +56,7 @@ not one string:
 | `FPL<n>FLAGS` | int | bits: 1 fly-over, 2 IAF, 4 FAF, 8 MAP, 16 MAHP, 32 from a coded procedure |
 | `FPL<n>CTRLAT`, `FPL<n>CTRLON` | float | arc centre (RF, AF) |
 | `FPL<n>TURN` | str | `L`, `R` or `""`: arc, hold or PI turn direction |
+| `FPL<n>TA` | float | written by the engine, not the editor: the fly-by turn distance `d` at this fix, nm (see *Fly-by turns*), so a map can draw the arc; 0 where there is no arc |
 
 `FPLCOUNT` is the number of slots in use and `FPLNAME` the plan's name. A
 segment table (`FPLSEGCNT`, then `FPLS<n>KIND`, `ID`, `ENT`, `EXT`, `FIRST`,
@@ -65,15 +66,22 @@ segment table (`FPLSEGCNT`, then `FPLS<n>KIND`, `ID`, `ENT`, `EXT`, `FIRST`,
 every slot, then increments `FPLSEQ` to commit. The engine checks the whole
 route; if it is valid, it loads it and echoes the number in `FPLLDSEQ`. If not,
 it keeps the plan it had and writes the reason to `FPLMSG`, for example
-`UNSUPP PI KAUS` or `BADRADIUS RF FIX12`. Loading a new route clears any
-active leg.
+`UNSUPP PI KAUS` or `BADRADIUS RF FIX12`.
+
+**An edit keeps the active leg.** If the new route still has the leg being
+flown (the same TO fix, after the same FROM fix, on the same path), it stays
+active at its new slot, mid-hold included. Inserting a waypoint, an airway,
+an approach or a hold ahead of the aircraft does not lose guidance. If the
+edit removes or changes that leg, nothing is active until the pilot
+activates a leg again, and `FPLMSG` says why: `ACTIVE LEG REMOVED`,
+`ACTIVE LEG CHANGED` or `ACTIVE LEG AMBIGUOUS`.
 
 ### Leg types
 
 | Path terminators | How they are flown |
 |---|---|
 | `IF`, `TF`, `DF` | great circle from the previous point |
-| `DF` with `TURN` `L`/`R` | a standard-rate turn that way from where the leg begins, then the great circle to the fix; `FPLTURN` shows the direction during the turn |
+| `DF` with `TURN` `L`/`R` | a standard-rate turn that way from where the leg begins, then the great circle to the fix; `FPLTURN` shows the direction during the turn. Flown when the `DF` is sequenced into, or started by `ACT` (from the aircraft, on `TRACK`) with the fix on the coded side, or more than 90 deg off the nose on the other side. With the fix within 90 deg of the nose on the other side, with no good `TRACK`, or with the fix inside the turn's circle, `ACT` is refused and the active leg kept. A `DTO` or a `RESUME` off vectors flies the line, the short way |
 | `CF` | the published `CRS` into the fix |
 | `RF`, `AF` | constant-radius arc about `CTRLAT`/`CTRLON`, radius `DST`, direction `TURN` (`R` is clockwise) |
 | `CA` | the published course until `altitude_key` reaches the constraint |
@@ -86,6 +94,29 @@ Any other path terminator rejects the route. An arc needs a turn direction, a
 radius above zero and a centre; a hold or PI needs a direction and a leg length;
 CA, FA and HA need a readable altitude.
 
+### A plan from an EFB
+
+The `fpl_exchange` plugin (off by default, see [[Plugins]]) takes a Garmin
+`.fpl` uploaded from a tablet and posts it as a **pending plan**. It is never
+flown and never touches the route slots. It writes up to 100 points
+(`FPLIMP<n>ID`, `LAT`, `LON`, `TYPE`), then `FPLIMPCOUNT` and `FPLIMPNAME`,
+and increments `FPLIMPSEQ` last. A plan is pending while `FPLIMPSEQ` is above 0
+and differs from `FPLIMPDONE`. The editor shows it; on Accept it writes the
+points into the route and commits with `FPLSEQ` like any edit, and either way it
+writes `FPLIMPDONE` = `FPLIMPSEQ`. The pending plan is not saved across a
+restart.
+
+The same page also takes a pasted route string (`KSBA FLOUT5.VTU V485 OHIGH`,
+as cleared or as the EFB shows it), unless `route: false`. The gateway parses
+none of it: it upper-cases the text, folds white space to single spaces, and
+refuses an empty route, a character outside `A-Z`, `0-9`, space, `.` and `/`,
+or more than 200 characters. It writes the text to `FPLRTE`, then increments
+`FPLRTESEQ`. A route is pending while `FPLRTESEQ` is above 0 and differs from
+`FPLRTEDONE`. The editor expands it from its own navdata, so airways and
+procedures survive, and on Accept commits it like any edit; either way it
+writes `FPLRTEDONE` = `FPLRTESEQ`. A route string never goes on the `FPLIMP*`
+keys.
+
 ## Commands
 
 The editor drives the engine through `FPLCMD`, a string of the form
@@ -95,13 +126,19 @@ it was rejected, `-1` if it could not be parsed.
 
 | Command | Effect | Rejected with |
 |---|---|---|
-| `ACT <k>` | make the leg into slot k active; for k = 1 the leg starts at the present position | `NO PLAN`, `BAD SLOT`, `NO POSITION` |
+| `ACT <k>` | make the leg into slot k active; for k = 1 the leg starts at the present position | `NO PLAN`, `BAD SLOT`, `NO POSITION`; onto a `DF` with a coded turn, `ACT N/A TURNED`, `ACT N/A NO TRACK`, `ACT N/A TOO CLOSE` (see *Leg types*) |
 | `DTO <k>` | direct to slot k from the present position | `NO PLAN`, `BAD SLOT`, `NO POSITION` |
 | `DTO` | direct to the target staged in `DTOID`, `DTOLAT`, `DTOLON`, `DTOTYPE`. If it matches a slot (same ident, within 0.001 deg) the plan continues from there; otherwise the engine flies direct off-route and keeps the plan loaded | `NO POSITION` |
 | `DTOX` | cancel Direct-To and rejoin the plan on the leg nearest the aircraft | `NO PLAN`, `NO POSITION` |
 | `SUSP` | stop sequencing and hold the current TO waypoint; cancels a turn in progress | `NO PLAN` |
-| `RESUME` | in order: start the missed approach after the MAP; leave a vector leg direct to the next slot; arm the exit from an `HM` hold; otherwise stop suspending | `NO PLAN` |
+| `RESUME` | in order: start the missed approach after the MAP; leave a vector leg for the next slot, from the present position (a `TF` or `DF` is flown direct to its fix, a `CF` is intercepted on its coded course; with no next slot it stays suspended and says `NO NEXT LEG`); arm the exit from an `HM` hold (an `HM` in the last slot arms nothing, says `NO NEXT LEG` and keeps holding); otherwise stop suspending | `NO PLAN`; `NO POSITION` off a vector leg |
 | `SCALE 0.3`, `1.0`, `2.0`, `AUTO` | set a manual ceiling on the CDI scale, or clear it | `PARSE` |
+| `OBS <deg>` | GPS OBS mode: fly this magnetic course to or from the TO waypoint, with no sequencing; again to change the course | `OBS N/A NO WPT`, `NO POSITION`, `FINAL APPROACH`, `HOLD`, `PROC TURN`, `VECTORS`, `NO FIX`, `DATABASE` (an installed `database/flightplan.yaml` from before OBS2); `PARSE` |
+| `OBS OFF` | leave OBS: past the fix, go on to the next leg; short of it, keep the OBS course into the fix and sequence there | `NOT IN OBS` |
+
+In OBS the engine keeps the TO waypoint after passing it, and the TO/FROM flag
+works like a VOR's. OBS ends only when the pilot cancels it, or on `ACT`,
+`DTO`, `DTOX` or an edit that drops the active leg. `SUSP` and `RESUME` are refused in OBS (`IN OBS`).
 
 ## Sequencing
 
@@ -115,7 +152,9 @@ the aircraft passes the MAP the engine suspends (`FPLSTATE` = 3,
 the last slot keeps circling.
 
 Hold entries follow AIM 5-3-8: teardrop, parallel or direct by the arrival
-track, with a 60-second entry leg. Hold turns use `turn_rate_deg_s`, but never
+track, with a 60-second entry leg. The entry is on the bus before the fix:
+`FPLHOLDENT` predicts it from the planned track into the fix, and
+`FPLHOLDCOMMIT` turns true when the fix is reached. Hold turns use `turn_rate_deg_s`, but never
 more than 25 degrees of bank, so the radius grows at higher ground speed.
 
 ## Fly-by turns
@@ -131,7 +170,11 @@ on the next leg instead of overshooting it.
 
 There is no anticipation, and the engine sequences abeam the fix instead, when
 the waypoint is flagged fly-over, the turn is more than 120 degrees, there is no
-next leg, or either leg is an arc, CA/FA, hold or PI.
+next leg, or either leg is an arc, CA/FA, hold or PI. Where the only reason is a
+turn of more than 120 degrees, an aircraft that turns back short of the fix never gets abeam it, so
+the leg also ends once the distance to the fix has opened 0.05 nm past its
+closest approach, if that closest approach was within `d` for the full course
+change.
 
 `FPLALERT` goes true before each waypoint: within the turn distance plus
 `alert_s` seconds of flight (at least 1 nm).
@@ -174,7 +217,7 @@ plugin does not write it.
 
 | Key | Meaning |
 |---|---|
-| `FPLSTATE` | 0..3: no plan active, on a leg, direct-to, suspended |
+| `FPLSTATE` | 0..4: no plan active, on a leg, direct-to, suspended, OBS |
 | `FPLACTLEG`, `FPLACTSEG` | active slot and segment |
 | `FPLPHASE`, `FPLAPR`, `FPLINTEG`, `CDISCALE` | phase, approach state, integrity, CDI scale |
 | `FPLCRS` | desired track, degrees magnetic |
@@ -186,6 +229,7 @@ plugin does not write it.
 | `FPLREMDIS`, `FPLREMETE`, `FPLSEGREM` | distance and time to the end of the plan, distance to the end of the segment |
 | `FPLALERT` | waypoint alert |
 | `FPLTURN` | `L`/`R` while flying the coded turn that opens a `DF` |
+| `FPLHOLDSLOT`, `FPLHOLDENT`, `FPLHOLDCOMMIT` | the next hold's slot and its entry (`DIRECT`/`TEARDROP`/`PARALLEL`), predicted before the fix, committed (true) once flown |
 | `FPLMSG`, `FPLCMDACK`, `FPLLDSEQ` | messages, command acknowledgement, loaded route number |
 
 ## Internal plan or external navigator

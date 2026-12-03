@@ -3,8 +3,12 @@ import threading
 import time
 from collections import OrderedDict
 import fixgw.plugin as plugin
-from fixgw.plugins.stratux import gdl90
+from fixgw.plugins.stratux import fisb, gdl90, nexrad
+from fixgw.plugins.stratux.ownship import OwnshipWriter
+from fixgw.plugins.stratux.status import StatusPoller
 from fixgw.plugins.stratux.traffic import TrafficWriter, resolve_ownship_address
+from fixgw.plugins.stratux import weather
+from fixgw.plugins.stratux.weather import WeatherStore
 import socket
 import struct
 import math
@@ -15,6 +19,9 @@ RECV_TIMEOUT = 0.25
 
 # How often the count of datagrams dropped by the source filter is logged.
 DROP_REPORT_S = 60.0
+
+# How often aged-out FIS-B products are purged and the counts refreshed.
+FISB_TICK_S = 1.0
 
 
 def parse_source(value, log):
@@ -36,6 +43,8 @@ def parse_source(value, log):
 
 
 class MainThread(threading.Thread):
+    poller = None
+
     def __init__(self, parent):
         super(MainThread, self).__init__()
         print("running stratux plugin")
@@ -55,6 +64,19 @@ class MainThread(threading.Thread):
         self.dropped_reported = 0
         self.drop_senders = set()
         self.drop_report_at = time.monotonic() + DROP_REPORT_S
+
+        # The receiver's own position, integrity and geometric altitude, in
+        # the STX block (database/stratux.yaml).  An older edited database
+        # has no STX block: say so once and write none of it.
+        self.ownship = None
+        if config.get("ownship", True):
+            try:
+                self.ownship = OwnshipWriter(parent.db_get_item)
+            except KeyError as e:
+                self.log.error(
+                    "ownship: true but the database has no %s "
+                    "(database/stratux.yaml); not writing ownship keys" % e
+                )
 
         self.traffic = None
         if config.get("traffic", True):
@@ -82,7 +104,38 @@ class MainThread(threading.Thread):
                     ownship_address=address,
                 )
 
+        # Receiver health from its JSON status feed, polled only from the
+        # source address (GDL4).
+        if config.get("status", True) and self.source:
+            try:
+                self.poller = StatusPoller(
+                    parent.db_get_item, self.log, self.source, parent.status
+                )
+            except KeyError:
+                self.log.error(
+                    "status: true but the database has no STX block "
+                    "(database/stratux.yaml); not polling receiver status"
+                )
+        elif config.get("status", True):
+            self.log.info("status: no source address, receiver status not polled")
+
+        # FIS-B text weather from the 0x07 Uplink message, held in a store
+        # rather than FIX keys (AER-5651), and the NEXRAD mosaic (AER-5937).
+        # The receive time is this host's UTC clock: the message carries none.
+        self.weather = None
+        self.nexrad = None
+        self.wall_clock = time.time
+        self.fisb_tick_at = 0.0
+        if config.get("fisb", False):
+            self.weather = WeatherStore(self.log)
+            self.nexrad = nexrad.Mosaic(self.log)
+
     def run(self):
+        if self.poller is not None:
+            self.poller.start()
+        if self.weather is not None:
+            weather.register(self.weather)
+            nexrad.register(self.nexrad)
 
         while not self.getout:
             try:
@@ -97,7 +150,13 @@ class MainThread(threading.Thread):
                 self.dispatch(msg)
             if self.traffic is not None:
                 self.traffic.tick()
+            self.fisb_tick()
 
+        if self.weather is not None:
+            weather.unregister(self.weather)
+            nexrad.unregister(self.nexrad)
+        if self.poller is not None:
+            self.poller.stop()
         self.s.close()
         self.running = False
 
@@ -113,6 +172,34 @@ class MainThread(threading.Thread):
                 % (adr[0], self.source or "invalid")
             )
         return False
+
+    def fisb_tick(self):
+        if self.weather is None:
+            return
+        tick = time.monotonic()
+        if tick < self.fisb_tick_at:
+            return
+        self.fisb_tick_at = tick + FISB_TICK_S
+        now = self.wall_clock()
+        self.weather.purge(now)
+        kinds = self.weather.kind_counts()
+        states = [s for _p, s in self.weather.products(now)]
+        self.parent.status["FIS-B uplinks"] = self.weather.counts["uplinks"]
+        self.parent.status["FIS-B products"] = sum(kinds.values())
+        self.parent.status["FIS-B current"] = states.count(weather.CURRENT)
+        self.parent.status["FIS-B by kind"] = ", ".join(
+            "%s %d" % kv for kv in sorted(kinds.items())
+        )
+        self.nexrad.purge(now)
+        blocks = self.nexrad.product_counts()
+        self.parent.status["NEXRAD blocks"] = ", ".join(
+            "%s %d" % (name, blocks.get(name, 0))
+            for name in (nexrad.PRODUCT_NAMES[p] for p in nexrad.PRODUCTS)
+        )
+        if self.nexrad.refused:
+            self.parent.status["NEXRAD refused"] = ", ".join(
+                "%s %d" % kv for kv in sorted(self.nexrad.refused.items())
+            )
 
     def report_drops(self):
         now = time.monotonic()
@@ -161,12 +248,22 @@ class MainThread(threading.Thread):
             # GS goes stale instead of reading 4095 kt
             if gnd_speed != 0xFFF:
                 self.parent.db_write("GS", gnd_speed)
+        elif msg[0] == fisb.UPLINK and self.weather is not None:
+            uplink = fisb.parse_uplink_message(msg)
+            if uplink is not None:
+                rx = self.wall_clock()
+                self.weather.ingest(uplink, rx)
+                self.nexrad.ingest(uplink, rx)
 
+        if self.ownship is not None:
+            self.ownship.handle(msg)
         if self.traffic is not None:
             self.traffic.handle(msg)
 
     def stop(self):
         self.getout = True
+        if self.poller is not None:
+            self.poller.stop()
 
 
 class Plugin(plugin.PluginBase):

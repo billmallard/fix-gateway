@@ -1,4 +1,4 @@
-# Flight plan FIX keys (FP1, PA3, PA4, PA13, RS1, TURN3)
+# Flight plan FIX keys (FP1, PA3, PA4, PA13, RS1, TURN3, HOLDENT1, OBS2, EFB4)
 
 Spec: [fix-gateway#22](https://github.com/billmallard/fix-gateway/issues/22)
 (FP1), [fix-gateway#27](https://github.com/billmallard/fix-gateway/issues/27)
@@ -17,9 +17,13 @@ out of PA4 -- arcs, altitude-terminated legs, holds and procedure turns.
 RS1 adds the segment table: which slots are "V27 from GVO to AVOLS", which
 are the departure, and so on, so no display has to guess.
 
-One key, one writer, with a single documented exception: after a gateway
-restart the engine (FP2) republishes the route block and bumps `FPLSEQ`
-itself, mirroring `state_persist` restoring `NAVSRC`.
+One key, one writer, with two documented exceptions. First, after a gateway
+restart the engine (FP2) republishes the route block and writes `FPLSEQ`
+itself, mirroring `state_persist` restoring `NAVSRC`. It republishes the seq
+stored with the route, not a new one, so `FPLSEQ` and `FPLLDSEQ` come back
+at the values they held before the restart. Second, `FPLCMD` has two pyEfis
+writers, the flight plan editor and the HSI, arbitrated by `seq` (Bill, card
+`bc9865d2` on AER-6518, 2026-11-25; see "Command channel").
 
 ## Route block
 
@@ -103,6 +107,13 @@ engine refused, and a display draws none of it (procedures brief guardrail
 1 on the map, pyEfis #239). A display that finds no `FPLLDSEQ` (an older
 gateway) treats the slots as loaded, as before the key existed.
 
+**An accepted commit keeps the active leg if it still has it** (HOLDFIX0,
+AER-6165): the same TO fix, after the same FROM fix, on the same path. The
+leg moves to its new slot with its phase and hold state, and `FPLACTLEG`
+follows in the same callback. A commit without it drops the activation and
+posts `ACTIVE LEG REMOVED`, `ACTIVE LEG CHANGED` or `ACTIVE LEG AMBIGUOUS` to
+`FPLMSG`, after `FPLLDSEQ`. The rules are in `doc/plugins/flightplan.md`.
+
 The rare fields a real procedure database carries (`theta`/`rho`/`rnp`/
 recommended navaid) are **not** on the wire -- resolved to geometry at load
 time by the editor, which has the procedures database open (PA5), rather
@@ -152,10 +163,32 @@ direction, and nothing sequences. The fix before such a `DF` gets no fly-by
 turn (`FPLfTA` 0): it sequences abeam, and the `DF`'s turn starts there.
 The turn starts where the engine knows the arrival track: sequencing into the
 `DF` from the leg before it, and `RESUME` at the MAP into a missed approach
-that opens with one. A `DF` started by `ACT`, `DTO` or a `RESUME` off a
-vector leg flies the line, the short way, because the engine has no track
-for it. So does a `DF` whose fix lies inside the turn's circle, where no
-tangent reaches it; 8260.58D C-3.a requires a published DF's fix outside it.
+that opens with one. `ACT` on a `DF` means the leg before it is done, so it
+flies the coded turn too, from the aircraft's position and `TRACK` (the true
+ground track) when the command arrives. `ACT` on any `DF` starts it from the
+aircraft, never from the slot before it: a `DF` has no FROM fix (FAA-H-8083-16B
+p.6-7, "an unspecified track starting from an undefined position"), and after a
+`CA` that slot is only a stand-in for where the climb ends. `ACT` flies the
+coded turn only when the fix is more than 90 deg off the nose, on the side away
+from the coded turn; on the coded side the coded turn is the short way, and is
+flown too. Within 90 deg on the away side the aircraft has already turned
+toward the fix, and the coded turn would be most of a circle (355 deg with the
+fix 5 deg off the nose), so `ACT` is refused with `ACT N/A TURNED`, pointing
+the pilot to `DTO`. It is refused the same way with `TRACK` old, bad or absent
+(`ACT N/A NO TRACK`), and with the fix inside the turn's circle
+(`ACT N/A TOO CLOSE`). A refused `ACT` changes nothing: the leg already active
+keeps its guidance, so a coupled autopilot keeps flying it (Bill, AER-6294).
+The 90 deg comes from no source; it is his ruling. An `ACT` onto a `DF` with
+no turn coded flies the line from the aircraft. The turn's radius comes from
+the `GS` of the last update, also when nothing was active.
+
+A `DTO` to a `DF` and a `RESUME` off a vector leg fly the line, the short way,
+even with `TRACK` known. Each is a fresh "proceed direct": the line from
+present position, as every pilot's guide describes a direct-to, and on vectors
+ATC owns the turn. No public source settles which way an off-sequence `DF`
+turns; this split is Bill's ruling (AER-6294). A `DF` whose fix lies inside
+the turn's circle, where no tangent reaches it, also flies the line; 8260.58D
+C-3.a requires a published DF's fix outside it.
 
 ## Route segment table (RS1)
 
@@ -268,6 +301,59 @@ table in RS1, where each one sits on the segment it names.
 | `FPLAPRTYPE` | str | editor | Loaded approach type (ILS/LOC/RNAV/VOR/NDB/GPS...) |
 | `FPLDBCYC` | str | editor | Nav database AIRAC cycle the loaded procedure(s) came from, e.g. `"2609"` -- PA9 annunciates when it has expired (guardrail 3: annunciate, never refuse the load) |
 
+## Pending import (EFB4)
+
+A plan received from an EFB as a Garmin `.fpl` (`fpl_exchange`,
+`doc/plugins/fpl_exchange.md`), waiting for the pilot. It is never flown and
+is never a route slot: the editor shows it, and Accept commits it through
+the route block above, as any edit. `tol: 0`, not persisted.
+
+| Key | Type | Range | Writer | Meaning |
+|---|---|---|---|---|
+| `FPLIMP1..100 ID` | str | `[A-Z0-9]`, 1..12 chars | fpl_exchange | Point ident (a Garmin identifier, which may be longer than `FPLfID`'s 6) |
+| `FPLIMP1..100 LAT` / `LON` | float | +-90 / +-180 deg | fpl_exchange | Point position |
+| `FPLIMP1..100 TYPE` | int | 1 airport, 2 VOR, 3 NDB, 4 fix, 5 user (as `FPLfTYPE`) | fpl_exchange | Point type |
+| `FPLIMPCOUNT` | int | 0..100 | fpl_exchange | Points in use |
+| `FPLIMPNAME` | str | `[A-Z0-9 /]`, <=25 chars | fpl_exchange | Route name from the file |
+| `FPLIMPSEQ` | int | >=0, 0 = nothing received since start | fpl_exchange | Counter, written last after every point, `FPLIMPCOUNT` and `FPLIMPNAME` |
+| `FPLIMPDONE` | int | >=0 | editor | The `FPLIMPSEQ` the pilot has accepted or rejected |
+
+A plan is pending while `FPLIMPSEQ > 0` and `FPLIMPDONE` differs from it. The
+editor acts on `FPLIMPSEQ` changing; on Accept it writes the points into the
+route block (TF legs, one segment) and commits with `FPLSEQ`, and either way
+it then writes `FPLIMPDONE = FPLIMPSEQ`. A newer upload replaces an older
+pending plan. Altitudes, speeds, airways and procedures do not cross: the
+format carries none of them (`doc/plugins/fpl_exchange.md`, "What crosses").
+
+## Pending route text (RTE2)
+
+An ATC route string pasted on `fpl_exchange`'s page, waiting for the pilot
+(`doc/plugins/fpl_exchange.md`, "A route string"). It is text only. The
+gateway reads no navdata, so the display expands the string from its own
+packs, exactly as a route typed on the FPL page (pyEfis RTE1b), and offers
+the result to accept. The pending import above stays points only (ARCH1 2.5):
+a route string is never flattened into `FPLIMP*`. `tol: 0`, not persisted.
+
+| Key | Type | Range | Writer | Meaning |
+|---|---|---|---|---|
+| `FPLRTE` | str | `[A-Z0-9 ./]`, single spaces, 1..200 chars | fpl_exchange | The route as pasted, upper-cased, white space folded to single spaces |
+| `FPLRTESEQ` | int | >=0, 0 = nothing received since start | fpl_exchange | Counter, written after `FPLRTE` |
+| `FPLRTEDONE` | int | >=0 | editor | The `FPLRTESEQ` the pilot has accepted or rejected |
+
+A route is pending while `FPLRTESEQ > 0` and `FPLRTEDONE` differs from it.
+The editor acts on `FPLRTESEQ` changing. It expands `FPLRTE` when the pilot
+asks to review it, asks for anything the string leaves open (a runway for a
+SID or STAR, one of two places under one ident), and offers the plan. On
+Accept it commits the plan through the route block, as any edit; on Reject
+it does not. Either way it then writes `FPLRTEDONE = FPLRTESEQ`. Pasting the
+same text again bumps the counter, so it is offered again. 200 characters
+is the FPL page's own route-entry limit. The character set is what the
+route grammar uses, and holds no `;`, which ends a netfix value.
+
+Why a key pair of its own, not `FPLIMPSEQ`: a display that predates RTE2
+acts on `FPLIMPSEQ` by reading the `FPLIMP` points, which would still hold
+the last `.fpl`, and would offer that stale plan as new.
+
 ## Direct-To staging
 
 | Key | Type | Writer | Meaning |
@@ -278,12 +364,28 @@ table in RS1, where each one sits on the segment it names.
 
 ## Command channel
 
-`FPLCMD` grammar: `"<seq> VERB [arg]"` (Appendix C). `seq` is a positive,
-strictly-increasing integer per editor session -- a repeated identical
-command is still a new event, and it gives the editor an ack to wait on.
+`FPLCMD` grammar: `"<seq> VERB [arg]"` (Appendix C). `seq` is a positive
+integer, and every writer takes it from the bus: one past the highest seq in
+the last `FPLCMD` or `FPLCMDACK`. A repeated identical command is still a new
+event, and the seq gives its writer an ack to match.
+
+**Two writers (Bill, card `bc9865d2` on AER-6518, 2026-11-25).** `FPLCMD` is
+a command channel, not a value: each write is an event and there is no source
+for a `select` to choose. pyEfis has two writers, the flight plan editor
+(`FixBridge.command`) and the HSI (`_send_fpl_command`, which sends `OBS`
+from the CRS knob). Both use the bus rule above and match their ack by seq.
+Within one pyEfis process, where reads and writes are serialised, that keeps
+`seq` strictly increasing across both writers. Two displays on one gateway
+are not covered: each reads and then writes, so both can send the same seq.
+A third writer, or a second display commanding the same gateway, needs its
+own ruling. The writer check counts pyEfis's modules as one writer, the
+panel (roadmap 9.1, ARCHG3b), so `tests/arch/test_key_writers.py` fails when a
+fix-gateway module writes `FPLCMD`. It cannot see a third pyEfis writer, nor a
+second display, which runs the same modules.
+The engine does not check seq order; it acks whatever seq it is sent.
 Verbs: `ACT <slot>`, `DTO` (no arg: use the staged `DTO*` keys; with a slot
 arg, direct-to that plan waypoint), `DTOX`, `SUSP`, `RESUME`,
-`SCALE <0.3|1.0|2.0|AUTO>`. PA3 reserves `PROC`, `PROCX` and `AWY` for
+`SCALE <0.3|1.0|2.0|AUTO>`, `OBS <deg>`, `OBS OFF` (OBS2). PA3 reserves `PROC`, `PROCX` and `AWY` for
 procedure/airway loading (section 3.2) -- this engine does not dispatch them
 yet; unknown verbs are rejected (`PARSE`), never ignored.
 
@@ -303,29 +405,68 @@ passage", not "un-suspend" -- the hold is actively flown, with live
 course/cross-track guidance the whole time (`FPLSTATE` stays `LEG`, not
 `SUSP`), so there is nothing to resume into. It posts `"HOLD EXIT ARMED"`
 and the aircraft completes the current circuit before sequencing onward.
+An `HM` coded as the plan's last slot has nothing to sequence onto: there
+`RESUME` posts `"NO NEXT LEG"`, as off a vector leg, arms no exit, and the
+hold goes on. A later commit that adds a leg after the hold lets `RESUME` arm
+as normal (HOLDFIX4).
 `HF` and `PI` never need this -- they exit automatically after one
 circuit/turn; `HA` exits automatically once the coded altitude is reached.
 
+**`OBS <deg>` (OBS2, AER-6084)** enters GPS OBS mode on the TO waypoint
+with this magnetic course (0..360, decimals allowed, 360 read as 0), or
+changes the course while in OBS. It posts `"OBS <deg>"`. In OBS
+(`FPLSTATE = 4`) `FPLCRS` is the course as set, `FPLXTK`/`FPLCDI` measure
+from the course line through the TO waypoint, `FPLTF` is TO short of the
+line at right angles through the fix and FROM past it, and nothing
+sequences: the waypoint is kept past the fix. `WPFROM` reads empty, and
+`FPLFRLAT`/`FPLFRLON` are a point on the course line 50 nm behind the fix,
+as for a `CF`. The approach does not go active in OBS (normal mode is
+required for the final approach course, GNS 430W p.198), so an OBS course
+to the FAF stays armed at `TERM` scaling. OBS lasts until `OBS OFF` or any
+`ACT`/`DTO`/`DTOX`, or a commit that drops the active leg (HOLDFIX0); it survives a restart. Garmin's
+rule (Bill, 2026-11-20, packet AER-6048): Avidyne's automatic exit at the
+fix is not built.
+
+It is refused with the reason on `FPLMSG`: `OBS N/A NO WPT` with nothing
+active, `OBS N/A NO POSITION`, `OBS N/A FINAL APPROACH` on a leg after the
+FAF up to the MAP or on any MAP (the auto-suspend included), `OBS N/A HOLD`
+on an `HM`/`HF`/`HA`, `OBS N/A PROC TURN` on a `PI`, `OBS N/A VECTORS` on a
+vector leg, and `OBS N/A NO FIX` on a `CA` or an `FA` past its fix. A bad
+course is `PARSE`. `SUSP` and `RESUME` are refused in OBS with `IN OBS`.
+`OBS N/A DATABASE` (AER-6144) refuses it on every leg when the installed
+`database/flightplan.yaml` declares an `FPLSTATE` range that cannot carry 4,
+as a file from before OBS2 (`max: 3`) does: the database would clamp 4 to 3
+and the display would show SUSP. The engine logs the mismatch at startup,
+reports it in its status, and does not restore a saved OBS course onto it.
+
+**`OBS OFF`** leaves OBS (`NOT IN OBS` when not in it). Past the fix
+(FROM) it sequences to the next leg at once and posts the `SEQ` trace. Short
+of the fix (TO) it keeps the TO waypoint and posts `"OBS OFF"`: the FROM
+point stays on the OBS course line, so a `TF` or `DF` flies that course
+into the fix and sequences there as usual, while a `CF` returns to its coded
+course. At the last waypoint or an off-route Direct-To there is nothing to
+sequence to, and the box stays on the fix.
+
 | Key | Type | Writer | Meaning |
 |---|---|---|---|
-| `FPLCMD` | str | editor | The command string |
+| `FPLCMD` | str | editor, HSI (seq-arbitrated, card `bc9865d2`) | The command string |
 | `FPLCMDACK` | int | engine | `= seq` on success, `-seq` on rejection |
-| `FPLMSG` | str | engine | Last message / rejection reason. Commands: `NO PLAN`, `BAD SLOT`, `NO POSITION`, `PARSE`, a sequence trace like `SEQ GVO -> RZS` (or, PA13, `SEQ ALT -> <ident>` when a `CA`/`FA` leg terminates on altitude with no fix of its own), or (PA4, off a vector leg) `RESUME NAV -> <ident>` / `NO NEXT LEG`, or (PA13, on a flying `HM` hold) `HOLD EXIT ARMED`. Route loads (PA4/PA13, guardrail 1): `"UNSUPP <PT> <ident>"` for an unrecognized terminator, or `"BADTURN <PT> <ident>"` / `"BADRADIUS <PT> <ident>"` / `"BADCENTER <PT> <ident>"` / `"BADALT <PT> <ident>"` / `"BADLEGLEN <PT> <ident>"` for a recognized Tier-2 type missing the fields its geometry needs, or (RS1) one of the `SEG...` reasons in the segment table section -- either way the whole route is rejected, not just that leg |
+| `FPLMSG` | str | engine | Last message / rejection reason. Commands: `NO PLAN`, `BAD SLOT`, `NO POSITION`, `PARSE`, a sequence trace like `SEQ GVO -> RZS` (or, PA13, `SEQ ALT -> <ident>` when a `CA`/`FA` leg terminates on altitude with no fix of its own), or (PA4, off a vector leg) `RESUME NAV -> <ident>` / `NO NEXT LEG`, or (PA13, on a flying `HM` hold) `HOLD EXIT ARMED`, or `NO NEXT LEG` when that hold is the last slot, or (OBS2) `OBS <deg>` / `OBS OFF` / `NOT IN OBS` / `IN OBS` and the `OBS N/A ...` refusals above, or (AER-6294) `ACT N/A TURNED` / `ACT N/A NO TRACK` / `ACT N/A TOO CLOSE` for an `ACT` onto a coded `DF` whose turn cannot be flown as ruled (the `DF` section). An accepted commit that drops the active leg (HOLDFIX0): `ACTIVE LEG REMOVED` / `ACTIVE LEG CHANGED` / `ACTIVE LEG AMBIGUOUS`, written after `FPLLDSEQ`. Route loads (PA4/PA13, guardrail 1): `"UNSUPP <PT> <ident>"` for an unrecognized terminator, or `"BADTURN <PT> <ident>"` / `"BADRADIUS <PT> <ident>"` / `"BADCENTER <PT> <ident>"` / `"BADALT <PT> <ident>"` / `"BADLEGLEN <PT> <ident>"` for a recognized Tier-2 type missing the fields its geometry needs, or (RS1) one of the `SEG...` reasons in the segment table section -- either way the whole route is rejected, not just that leg. A new code needs plain words in pyEfis (`pyefis/flightplan/refusal.py`) first: CI runs pyEfis's `test_refusal.py` against this engine and fails on a code with none (AER-6212) |
 
 ## Engine outputs (FP2 writes; `tol: 5000`)
 
 | Key | Type | Range | Meaning |
 |---|---|---|---|
-| `FPLSTATE` | int | 0 NONE, 1 LEG, 2 DIRECT, 3 SUSP | Engine state |
+| `FPLSTATE` | int | 0 NONE, 1 LEG, 2 DIRECT, 3 SUSP, 4 OBS | Engine state. 4 (OBS2): GPS OBS mode, a pilot course through the TO waypoint (command channel above). An older gateway never writes 4. A new value needs its pyEfis display entry first: CI runs pyEfis's `test_engine_enums.py` against this engine (AER-6293) |
 | `FPLSUSPMAP` | int | 0/1 | Suspended at the MAP (G49): 1 only while `FPLSTATE = 3` is the MAP auto-suspend, where `FPLCMD RESUME` flies the missed approach (`FPLAPR` -> 3). 0 for any other state, including a pilot `SUSP` past the MAP (held from before the MAP, or after a missed with no MAHP leg), where RESUME only un-suspends. A display shows "Fly the missed" on 1 and "Resume" otherwise; with the key absent (older gateway) it shows "Resume" |
 | `FPLACTLEG` | int | 0..100 | Slot of the TO waypoint, 0 = none |
 | `FPLPHASE` | str | `ENR` / `TERM` / `LNAV` / `LOI` / `VECTORS` / `HOLD` / `PTURN` / `0.30 NM` / `1.00 NM` / `""` | Flight-phase annunciation. `VECTORS` (PA4, guardrail 4) wins over everything else while the active leg is `VA`/`VM`/`FM`/`VI` -- `FPLSTATE` is also forced to `SUSP` and `FPLCRS`/`FPLXTK`/`FPLCDI`/`WPDIS`/`WPETE`/`FPLREMDIS`/`FPLREMETE` all read 0 (the box invents no heading, and no distance to one either). `HOLD` (PA13) shows while flying a published `HM`/`HF`/`HA` circuit, `PTURN` while flying a `PI` procedure turn -- both keep live course/cross-track guidance, unlike `VECTORS` |
-| `FPLAPR` | int | 0 none, 1 armed, 2 active, 3 missed | Approach state |
+| `FPLAPR` | int | 0 none, 1 armed, 2 active, 3 missed | Approach state. A new value needs its pyEfis display entry first: CI runs pyEfis's `test_engine_enums.py` against this engine (AER-6293) |
 | `FPLINTEG` | bool | | Integrity gate satisfied for the current phase |
 | `CDISCALE` | float | 0.3..2.0 nm | Full-scale deflection (ramps 1.0 -> 0.3 nm over the 2 nm before the FAF) |
 | `FPLCRS` | float | 0..359.9 deg magnetic | Desired track (DTK) |
 | `FPLXTK` | float | +-100 nm, positive = right of track | Cross-track error, same sign convention as `XTRACK`. In a fly-by turn, from turn start to the end of the turn's arc, it is measured from that arc (AER-4715) |
-| `FPLCDI` | float | -1..+1 | `-FPLXTK / CDISCALE`, clamped -- the sign convention `garmin_gnx375/__init__.py:167-169` uses, so the HSI needle behaves identically for the internal plan and an external navigator |
+| `FPLCDI` | float | -1..+1 | `-FPLXTK / CDISCALE`, clamped -- the sign convention `fixgw.nmea_fix.cdi_from_cross_track` uses for `EXTCDI`, so the HSI needle behaves identically for the internal plan and an external navigator |
 | `FPLTF` | int | 0/1/2 | TO/FROM |
 | `FPLFRLAT` / `FPLFRLON` | float | deg | FROM point of the active leg (previous waypoint, or the direct-to activation point). Flagged `fail` whenever there is no FROM point (NULLWP1): no plan active, and during failed guidance, where the engine blanks it to 0.0 |
 | `WPFROM` / `WPNEXT` | str | <=6 chars | FROM and NEXT waypoint idents |
@@ -336,6 +477,9 @@ circuit/turn; `HA` exits automatically once the coded altitude is reached.
 | `FPLSEGREM` | float | 0..9999.9 nm | Distance remaining in the active segment (RS1): to the TO fix, then along the plan to the segment's `LAST` slot. 0 with no active segment, on a vector leg, and during failed guidance (flagged `fail`/`bad` with the other distance outputs) |
 | `FPLALERT` | bool | | Waypoint sequencing alert (10 s or 1 nm before turn start, whichever is longer; at a fly-by fix the waypoint itself sequences later, at the turn bisector) |
 | `FPLTURN` | str | `"L"` / `"R"` / `""` | Commanded turn direction (AER-4541): the coded direction while the engine flies the turn that opens a `DF`, `""` otherwise and during failed guidance. One writer, the engine. A display annunciates it and never derives it from `FPLfTURN` and the track; with the key absent (older gateway, or a database edited before AER-4541, which the engine logs once) it shows nothing |
+| `FPLHOLDSLOT` | int | 0..100 | Slot of the hold `FPLHOLDENT` describes (HOLDENT1): the active slot if it is a hold, else the first hold after it, or the first hold in the plan when none is active (plan loaded but not activated, or an off-route direct-to). 0 = no hold. One writer, the engine |
+| `FPLHOLDENT` | str | `"DIRECT"` / `"TEARDROP"` / `"PARALLEL"` / `""` | AIM 5-3-8 entry for the hold at `FPLHOLDSLOT` (HOLDENT1). From the fix on (`FPLHOLDCOMMIT` true) it is the entry the engine is flying. Before the fix it is predicted with the same `hold_entry` call, from the same arrival track the engine will take on reaching the fix: the great circle into the fix of the leg that reaches it (for `TF X` then `HM X`, the `TF`'s leg, from the slot before it; for a hold with its own leg, from the slot before the hold; from a direct-to's activation point). Where that leg's start is not known until the aircraft is there (after a `CA`/`FA` or vector leg, at slot 1, or a `DF` whose coded turn is not yet flown), the line from the aircraft to the fix stands in until it is. `""` with no hold, or with the aircraft over the fix and no planned leg to predict from. Kept through failed guidance, like `FPLACTSEG`. One writer, the engine. A display shows it and never derives an entry from the plan and the track; with the key absent (older gateway, or a database edited before HOLDENT1, which the engine logs once) it shows no entry. A new value needs its pyEfis display entry first: CI runs pyEfis's `test_engine_enums.py` against this engine (AER-6293) |
+| `FPLHOLDCOMMIT` | bool | | `FPLHOLDENT` is the entry being flown (HOLDENT1): true from reaching the hold fix until the hold is left (or the plan reloads, or a new activation starts the leg again), false while it is a prediction. A restart mid-hold restores it with the entry from the state file |
 
 `WPLAT`/`WPLON`/`WPNAME` (`database/mavlink.yaml`) are pre-existing keys; the
 engine becomes their writer when the `flightplan` plugin is enabled (FP2).
@@ -369,6 +513,8 @@ selects into `COURSE`/`CDI`/`TOFROM` for the HSI:
 | `EXTCDI` | float | -1..+1 | external navigator plugin | External navigator course deviation |
 | `EXTTF` | int | 0/1/2 | external navigator plugin | External navigator TO/FROM |
 | `EXTXTK` | float | +-100 nm, positive = right of track | external navigator plugin | External navigator cross-track error |
+| `EXTSEQ` | int | 0 normal, 1 OBS, 2 suspended | external navigator plugin | External navigator sequencing state (OBS2). Not selected into anything: it is for comparing with `FPLSTATE` (1 with 4, 2 with 3) |
+| `EXTOBSCRS` | float | 0..359.9 deg magnetic | external navigator plugin | External navigator OBS course (OBS2), for comparing with `FPLCRS` in OBS |
 | `GPSCRS` / `GPSCDI` / `GPSTF` | (existing) | | compute `select` on `GPSSRC` | `{FPLCRS,EXTCRS}`, `{FPLCDI,EXTCDI}`, `{FPLTF,EXTTF}` |
 | `XTRACK` | (existing) | | compute `select` on `GPSSRC` | `{FPLXTK,EXTXTK}` |
 | `EXTGSI` | float | -1..+1, positive = below the glidepath | external navigator plugin | External navigator vertical deviation |
@@ -381,7 +527,11 @@ On the bench, `xplane.yaml`'s nav RREF rows now write `EXTCRS`/`EXTCDI`
 navigator. `garmin_gnx375` and `navigator_adapter` write `EXTCRS` (APB
 field 8, the leg's desired track, magnetic), `EXTXTK` (RMB cross-track),
 `EXTCDI` (`-EXTXTK / cdi_full_scale_nm`) and `EXTTF` (APB perpendicular
-passed) too (AER-4473). Before that they wrote `COURSE`, `CDI` and `XTRACK` directly,
+passed) too (AER-4473). `xplane.yaml` writes `EXTSEQ` and `EXTOBSCRS` from
+X-Plane 12's `gps_sequencing` and `gps_obs_degm` (OBS2). FlightGear's
+`fix_fgfs.xml` writes `EXTOBSCRS` from `/instrumentation/gps/selected-course-deg`
+but not `EXTSEQ`: its GPS names its mode only as a string, which the generic
+protocol cannot carry. NMEA carries no OBS state. Before that they wrote `COURSE`, `CDI` and `XTRACK` directly,
 racing compute's `NAVSRC` selects and `xte` for the same keys, and their
 `COURSE` was the bearing from the aircraft to the waypoint, not the desired
 track.
@@ -461,6 +611,8 @@ The specific points a merge with upstream would have to reconcile:
   for something else.
 - The route block and segment table: `FPLf*` (15 fields, `FPLfTA` the
   engine's), `FPLS1..100` (6 fields), `FPLSEGCNT`, `FPLCOUNT`, `FPLNAME`, `FPLSEQ`, `FPLLDSEQ`.
+- The pending-import block (EFB4): `FPLIMPf*` (4 fields), `FPLIMPCOUNT`,
+  `FPLIMPNAME`, `FPLIMPSEQ`, `FPLIMPDONE`.
 - PA3 and RS1 were both breaking changes inside the fork (Bill lifted the
   compatibility constraint, procedures brief section 3.2 and route
   segments brief section 3). There is no upstream version to stay
