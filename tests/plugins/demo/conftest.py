@@ -15,7 +15,11 @@
 #
 # The shipped route, about 67 minutes, is ``flown``: test_engine.py checks
 # the engine model on every phase of it, without the database.
+#
+# Each test still gets a fresh database, built from database.yaml; only the
+# parse of the YAML, a couple of seconds a test, is done once.
 
+import copy
 import dataclasses
 import os
 
@@ -23,9 +27,12 @@ import pytest
 
 import fixgw.database as database
 import fixgw.plugins.demo as demo
+from fixgw import cfg
 
 SHORT_PROFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "profiles", "demo-short.yaml")
 SHORT_S = 180.0
+DATABASE_YAML = "src/fixgw/config/database.yaml"
+_parsed = {}
 
 
 @pytest.fixture(scope="session")
@@ -52,7 +59,11 @@ def short(approach):
 def _db(run, monkeypatch):
     from fixgw.sim import generator
 
-    database.init("src/fixgw/config/database.yaml")
+    if DATABASE_YAML not in _parsed:
+        _parsed[DATABASE_YAML] = cfg.from_yaml(DATABASE_YAML)
+    with monkeypatch.context() as m:
+        m.setattr(cfg, "from_yaml", lambda f: copy.deepcopy(_parsed[f]))
+        database.init(DATABASE_YAML)
     database._stop_update_thread()
     monkeypatch.setattr(generator, "generate", lambda *a, **k: run)
 
