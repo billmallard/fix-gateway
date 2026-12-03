@@ -243,3 +243,38 @@ it to a bearing pointer at ``BRGnSRC = 4``.
   adf:
     enabled: true
     frequency_scale: 1.0
+
+com -- X-Plane as the COM radios
+================================
+
+With ``com: {enabled: true}`` the plugin is the radio behind
+``database/com_radio.yaml`` for COM1 and COM2 (TESS6, AER-7228). It subscribes
+its own datarefs; do not add COM rows to ``datarefs`` or ``dataref_writes``.
+
+* ``COMACTFREQd`` and ``COMSTDFREQd``, MHz, from
+  ``sim/cockpit2/radios/actuators/com#_frequency_hz_833`` and
+  ``com#_standby_frequency_hz_833`` (kHz, times ``frequency_scale``). A value
+  outside 118.000 to 137.000 is written ``fail``, not clamped.
+* ``COMACTNAMEd`` and ``COMSTDNAMEd`` are written empty: X-Plane names no
+  frequency, and the database's initial "Emergency" would otherwise stay on
+  every frequency.
+
+The pilot's requests go to the sim, each as it is written (a database
+callback), so the same frequency asked for twice is sent twice:
+
+* ``COMACTFREQSETd`` and ``COMSTDFREQSETd`` (kHz, 0 ignored) are written to
+  the active and standby dataref.
+* ``COMSWAPd`` written True sends ``sim/radios/com#_standy_flip`` (X-Plane's
+  spelling).
+
+The bus shows the frequencies the sim reports, never the request, so a
+request the sim refuses never shows. X-Plane has no COM transmit, receive,
+volume, squelch or signal level, so ``COMACTTXd``, ``COMACTRXd`` and the rest
+are not written and stay old. Nothing is written while X-Plane is silent.
+
+::
+
+  com:
+    enabled: true
+    radios: [1, 2]
+    frequency_scale: 1.0

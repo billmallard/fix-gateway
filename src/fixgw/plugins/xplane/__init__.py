@@ -76,6 +76,7 @@ import sys
 import fixgw.plugin as plugin
 from fixgw.plugins.xplane.adf import Adf
 from fixgw.plugins.xplane.autopilot import TARGET_KEYS, Autopilot
+from fixgw.plugins.xplane.com import Com
 
 # Plugins that write the same flight keys. Loading one of them alongside this
 # plugin gives each key two writers, and the last write silently wins.
@@ -278,6 +279,15 @@ class MainThread(threading.Thread):
         if adf_cfg.get("enabled", False) is True:
             self.adf = Adf(parent, self._send_packet, adf_cfg)
 
+        # X-Plane as the COM radios (TESS6): both frequencies to the bus, and
+        # the pilot's tune and swap requests to the sim.
+        com_cfg = cfg.get("com") or {}
+        self.com = None
+        if com_cfg.get("enabled", False) is True:
+            self.com = Com(parent, self._send_packet, com_cfg)
+            if not self.com.enabled:
+                self.com = None
+
         self.log.info(
             "xplane: listening udp:%d, dest %s:%d; recv indices=%s, send indices=%s",
             self.udp_in, self.xplane_ip, self.udp_out,
@@ -382,9 +392,13 @@ class MainThread(threading.Thread):
         if self.adf is not None:
             for index, dref in self.adf.subscriptions():
                 self._send_rref(freq, index, dref)
+        if self.com is not None:
+            for index, dref in self.com.subscriptions():
+                self._send_rref(freq, index, dref)
 
     def _send_packet(self, packet):
-        """The autopilot and ADF adapters' CMND and DREF packets, to X-Plane."""
+        """The autopilot, ADF and COM adapters' CMND and DREF packets, to
+        X-Plane."""
         try:
             self.sock.sendto(packet, (self.xplane_ip, self.udp_out))
         except OSError as e:
@@ -396,6 +410,7 @@ class MainThread(threading.Thread):
         offset = 0
         autopilot_seen = False
         adf_seen = False
+        com_seen = False
         while offset + 8 <= len(payload):
             index, value = struct.unpack_from("<If", payload, offset)
             offset += 8
@@ -404,6 +419,9 @@ class MainThread(threading.Thread):
                 continue
             if self.adf is not None and self.adf.feed(index, value):
                 adf_seen = True
+                continue
+            if self.com is not None and self.com.feed(index, value):
+                com_seen = True
                 continue
             entry = self.dataref_map.get(index)
             if entry is None:
@@ -428,6 +446,8 @@ class MainThread(threading.Thread):
             self.autopilot.publish()
         if adf_seen:
             self.adf.publish()
+        if com_seen:
+            self.com.publish()
 
     # ------------------------------------------------------------------
     # FIX -> X-Plane
@@ -487,7 +507,7 @@ class MainThread(threading.Thread):
     # ------------------------------------------------------------------
     def run(self):
         subscribing = (bool(self.dataref_map) or self.autopilot is not None
-                       or self.adf is not None)
+                       or self.adf is not None or self.com is not None)
         if subscribing:
             self.subscribe_datarefs(self.dataref_hz)
         resending = subscribing or bool(self.dref_writes)
@@ -520,6 +540,8 @@ class MainThread(threading.Thread):
                 self.autopilot.poll()
             if self.adf is not None:
                 self.adf.poll()
+            if self.com is not None:
+                self.com.poll()
             if resending and time.monotonic() >= next_resub:
                 if subscribing:
                     self.subscribe_datarefs(self.dataref_hz)   # survive X-Plane restart
@@ -529,7 +551,8 @@ class MainThread(threading.Thread):
     def stop(self):
         self.getout = True
         if ((self.dataref_map or self.autopilot is not None
-                or self.adf is not None) and not self.sock_closed):
+                or self.adf is not None or self.com is not None)
+                and not self.sock_closed):
             try:
                 self.subscribe_datarefs(0)   # freq 0 cancels the subscriptions
             except Exception:
@@ -542,6 +565,8 @@ class MainThread(threading.Thread):
     def close(self):
         if self.autopilot is not None:
             self.autopilot.close()
+        if self.com is not None:
+            self.com.close()
         if not self.sock_closed:
             self.sock.close()
             self.sock_closed = True

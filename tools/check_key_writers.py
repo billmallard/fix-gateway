@@ -91,8 +91,9 @@ WRITE_CALLS = {"db_write", "write", "set_value", "setValue"}
 # which sends the item's value to the gateway (a local `.value =` alone does
 # not reach the bus in pyEfis).
 ITEM_WRITES = {"set", "output_value"}
+# A callback on a key is a read of every write to it (xplane's COM requests).
 READ_CALLS = {"db_read", "read", "db_get_item", "get_item", "get_raw_item",
-              "getItem", "db_get_value", "get_value"}
+              "getItem", "db_get_value", "get_value", "db_callback_add"}
 # Objects made for one key whose `.item` is that key's item: pyEfis's
 # `bugs.BugBinding("BANKBUG", self)`.
 BINDINGS = {"BugBinding"}
