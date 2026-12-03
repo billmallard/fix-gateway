@@ -69,3 +69,21 @@ def approach_db(approach, monkeypatch):
     _db(approach, monkeypatch)
     yield
     database._stop_update_thread()
+ lambda f: copy.deepcopy(_parsed[f]))
+        database.init(DATABASE_YAML)
+    database._stop_update_thread()
+    monkeypatch.setattr(generator, "generate", lambda *a, **k: run)
+
+
+@pytest.fixture
+def db(short, monkeypatch):
+    _db(short, monkeypatch)
+    yield
+    database._stop_update_thread()
+
+
+@pytest.fixture
+def approach_db(approach, monkeypatch):
+    _db(approach, monkeypatch)
+    yield
+    database._stop_update_thread()
