@@ -398,7 +398,12 @@ def test_tol_subscription(plugin):
     res = plugin.sock.recv(1024).decode()
     assert res == "@wROLL;0.5;00000\n"
 
+    # Behaviour under test: the 200 ms TOL lapses.  The database marks the key
+    # old on its next 1 s update tick, so the update can come up to 1.2 s after
+    # the write: longer than the fixture's 1.0 s socket timeout.
+    plugin.sock.settimeout(3.0)
     res = plugin.sock.recv(1024).decode()
+    plugin.sock.settimeout(1.0)
     assert res == "ROLL;0.5;01000\n"
 
     elapsed = time.time() - start
