@@ -14,7 +14,6 @@
 #  along with this program; if not, write to the Free Software
 #  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 
-import time
 import yaml
 import random
 import re
@@ -25,6 +24,7 @@ from fixgw import cfg
 import pytest
 import fixgw.plugins.canfix
 import fixgw.quorum as quorum
+from tests.waiting import wait_until
 
 from unittest.mock import MagicMock, patch
 import logging
@@ -47,17 +47,24 @@ def test_missing_mapfile(bad_mapfile_config_data):
         bad_pl.start()
 
 
+def _read_value(database, fixid):
+    x = database.read(fixid)
+    if "." in fixid:
+        return x
+    return x[0]
+
+
 def test_parameter_writes(plugin,ptests_data,database):
-    for param in ptests_data:
+    for n, param in enumerate(ptests_data, start=1):
         msg = can.Message(is_extended_id=False, arbitration_id=param[1])
         msg.data = string2data(param[2])
         plugin.bus.send(msg)
-        time.sleep(0.03)
-        x = database.read(param[0])
-        if "." in param[0]:
-            val = x
-        else:
-            val = x[0]
+        wait_until(
+            lambda: plugin.pl.recvcount == n
+            and abs(_read_value(database, param[0]) - param[3]) <= param[4],
+            message=f"frame {n} received and {param[0]} == {param[3]}",
+        )
+        val = _read_value(database, param[0])
         assert abs(val - param[3]) <= param[4]
 
     status = plugin.pl.get_status()
@@ -104,7 +111,6 @@ def test_all_frame_ids(plugin):
     # Need to only use known ids accroding to canfix library
     # Check against venv/lib/python3.10/site-packages/canfix/protocol.py parameters[pid]
     import canfix.protocol
-    time.sleep(0.5)
     count = 0
     for id in range(2048):
         if id in canfix.protocol.parameters:
@@ -115,10 +121,17 @@ def test_all_frame_ids(plugin):
                 msg.dlc = dsize
                 plugin.bus.send(msg)
                 count += 1
-    time.sleep(0.5)
-    # This test randomly fails
-    # The receiving thread might not have processed and count the last frame
-    # or maybe the plugin was not ready when the first message was sent
+
+    def counts_landed():
+        status = plugin.pl.get_status()
+        return (
+            count - 1 <= status["Received Frames"] < count + 1
+            and 3293 <= status["Ignored Frames"] <= 3294
+            and 14 <= status["Invalid Frames"] <= 15
+        )
+
+    # The receiving thread works through the burst; wait until its counts land.
+    wait_until(counts_landed, message="frame counts in the asserted ranges")
     status = plugin.pl.get_status()
     assert status["Received Frames"] >= (count -1) and status["Received Frames"] < ( count + 1)
     assert status["Ignored Frames"] >= 3293 and status["Ignored Frames"] <= 3294
@@ -135,13 +148,14 @@ def test_all_frame_ids(plugin):
 
 
 def test_ignore_quorum_messages_when_diabled(plugin,database,qtests_data):
-    for param in qtests_data:
+    for n, param in enumerate(qtests_data, start=1):
         p = canfix.NodeStatus()
         p.sendNode = param[1]
         p.parameter = 0x09
         p.value = param[2]
         plugin.bus.send(p.msg)
-        time.sleep(0.03)
+        # The frame has been handled once the plugin has counted it ignored.
+        wait_until(lambda: plugin.pl.recvcount == n and plugin.pl.recvignorecount == n)
         x = database.read(param[0])
         # Nothing should change since we are not accepting the messages
         assert x[0] == 0
@@ -155,19 +169,23 @@ def test_ignore_quorum_messages_when_diabled(plugin,database,qtests_data):
 
 
 def test_accept_quorum_mssages_when_enabled(plugin,database,qtests_data):
+    # quorum.enabled is read per frame by the plugin thread: nothing to wait for.
     quorum.enabled = True
-    time.sleep(0.5)
     p = canfix.NodeStatus()
     # keep track of the frames we should ignore
     ignoreframes = 0
-    for param in qtests_data:
+    for n, param in enumerate(qtests_data, start=1):
         if param[1] == quorum.nodeid:
             ignoreframes += 1
         p.sendNode = param[1]
         p.parameter = 0x09
         p.value = param[2]
         plugin.bus.send(p.msg)
-        time.sleep(0.03)
+        # Handled: our own vote is counted ignored, another node's lands in the db.
+        if param[2] == 1:
+            wait_until(lambda: plugin.pl.recvcount == n and plugin.pl.recvignorecount == ignoreframes)
+        else:
+            wait_until(lambda: plugin.pl.recvcount == n and database.read(param[0])[0] == param[2])
         x = database.read(param[0])
         if param[2] == 1:
             assert x[0] == 0
@@ -183,9 +201,9 @@ def test_accept_quorum_mssages_when_enabled(plugin,database,qtests_data):
 def test_send_outputs_that_require_leader(plugin,database,caplog):
     # Test that outputs with leader_required = True
     # only send when lader is True
+    # The quorum flags are read when the output callback fires: nothing to wait for.
     quorum.enabled = True
     quorum.leader = True
-    time.sleep(0.5)
     with caplog.at_level(logging.DEBUG):
         database.write("WPNAME", "TEST1")
         msg = plugin.bus.recv(0.3)
@@ -214,16 +232,16 @@ def test_reject_invalid_quorum_mssages_when_enabled(plugin, database, caplog):
     p.sendNode = 5
     p.value = 101
     plugin.bus.send(p.msg)
-    time.sleep(0.03)
     invalidframes += 1
     sentframes += 1
+    wait_until(lambda: plugin.pl.recvinvalidcount == invalidframes)
     assert database.read("QVOTE5")[0] == 0
     # Test invalid value 0
     p.value = 0
     plugin.bus.send(p.msg)
-    time.sleep(0.03)
     invalidframes += 1
     sentframes += 1
+    wait_until(lambda: plugin.pl.recvinvalidcount == invalidframes)
     assert database.read("QVOTE5")[0] == 0
 
     # Test DB not configured for 6 nodes
@@ -233,7 +251,8 @@ def test_reject_invalid_quorum_mssages_when_enabled(plugin, database, caplog):
     sentframes += 1
     with caplog.at_level(logging.WARNING):
         plugin.bus.send(p.msg)
-        time.sleep(0.03)
+        # The plugin counts the frame invalid before it logs the warning.
+        wait_until(lambda: "Received a vote for QVOTE6" in caplog.text)
         assert "Received a vote for QVOTE6 but this fixid does not exist" in caplog.text
     status = plugin.pl.get_status()
     assert status["Received Frames"] == sentframes
@@ -280,7 +299,7 @@ def shipped_map_plugin(config_data, database):
     pl = fixgw.plugins.canfix.Plugin("canfix", cc, cc_meta)
     pl.start()
     bus = can.Bus(cc["channel"], interface=cc["interface"])
-    time.sleep(0.1)
+    wait_until(pl.is_running)
     yield pl, bus
     pl.stop()
     bus.shutdown()

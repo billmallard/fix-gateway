@@ -30,6 +30,7 @@ import fixgw.plugins.canaerospace
 from fixgw import cfg
 from fixgw.plugins.canaerospace import protocol
 from fixgw.tools import canas_sim
+from tests.waiting import wait_until
 
 CONFIG_DATA = """
 load: yes
@@ -51,7 +52,9 @@ def plugin(database):
     pl = fixgw.plugins.canaerospace.Plugin("canaerospace", cc, cc_meta)
     pl.start()
     can_bus = can.Bus(cc["channel"], interface=cc["interface"])
-    time.sleep(0.1)  # Give the plugin thread a chance to get started
+    # start() opens the plugin's bus before it starts the reader thread, so a
+    # frame sent from here on is queued for it; the thread being up is the signal.
+    wait_until(pl.is_running)
     yield Objects(bus=can_bus, pl=pl)
     pl.stop()
     can_bus.shutdown()
@@ -77,24 +80,15 @@ def frame(node, dtype, code, values):
     return protocol.build(m)[1]
 
 
-def wait_for(pred, timeout=2.0):
-    start = time.time()
-    while time.time() - start < timeout:
-        if pred():
-            return True
-        time.sleep(0.01)
-    return pred()
-
-
 def test_parameter_writes_and_status(plugin, database):
     send(plugin.bus, 200, frame(16, protocol.USHORT, 1, [2650]))
-    assert wait_for(lambda: database.read("TACH1")[0] == 2650)
+    wait_until(lambda: database.read("TACH1")[0] == 2650)
     # 310 kPa -> ~44.96 psi via the kpa2psi converter
     send(plugin.bus, 201, frame(16, protocol.FLOAT, 2, [310.0]))
-    assert wait_for(lambda: database.read("OILP1")[0] == pytest.approx(44.96, abs=0.01))
+    wait_until(lambda: database.read("OILP1")[0] == pytest.approx(44.96, abs=0.01))
     # One UCHAR4 frame feeds two EGT cylinders
     send(plugin.bus, 205, frame(16, protocol.UCHAR4, 3, [78, 80, 0, 0]))
-    assert wait_for(lambda: database.read("EGT11")[0] == pytest.approx(780.0))
+    wait_until(lambda: database.read("EGT11")[0] == pytest.approx(780.0))
     assert database.read("EGT12")[0] == pytest.approx(800.0)
 
     status = plugin.pl.get_status()
@@ -124,7 +118,8 @@ def test_ignored_invalid_unsupported_nodata(plugin, database):
     # Mapped id, NODATA -> counted, nothing written
     send(plugin.bus, 200, frame(16, protocol.NODATA, 4, []))
 
-    assert wait_for(lambda: plugin.pl.recvcount == 6)
+    # The NODATA frame is the last one; its count means all six are handled.
+    wait_until(lambda: plugin.pl.recvcount == 6 and plugin.pl.nodatacount == 1)
     status = plugin.pl.get_status()
     assert status["Ignored Frames"] == 3
     assert status["Invalid Frames"] == 1
@@ -138,13 +133,14 @@ def test_emergency_event_latches_annunciator(plugin, database):
     assert database.read("BTN1")[0] is False
     # EED canid 16, any payload (match_code null)
     send(plugin.bus, 16, frame(9, protocol.ULONG, 1, [1]))
-    assert wait_for(lambda: database.read("BTN1")[0] is True)
+    wait_until(lambda: database.read("BTN1")[0] is True)
     # EED canid 17 fires only on its match_code (0x12345678)
     send(plugin.bus, 17, frame(9, protocol.ULONG, 2, [0x11111111]))
-    time.sleep(0.1)
+    wait_until(lambda: plugin.pl.emergencyeventcount == 2)
+    time.sleep(0.03)  # Behaviour under test: BTN2 must NOT latch; nothing to wait for.
     assert database.read("BTN2")[0] is False
     send(plugin.bus, 17, frame(9, protocol.ULONG, 3, [0x12345678]))
-    assert wait_for(lambda: database.read("BTN2")[0] is True)
+    wait_until(lambda: database.read("BTN2")[0] is True)
     status = plugin.pl.get_status()
     assert status["Emergency Events"] == 3
 
@@ -154,7 +150,7 @@ def test_sequence_gap_telltale(plugin, database):
     send(plugin.bus, 200, frame(16, protocol.USHORT, 8, [1100]))
     send(plugin.bus, 200, frame(16, protocol.USHORT, 12, [1200]))  # gap
     send(plugin.bus, 200, frame(16, protocol.USHORT, 13, [1300]))
-    assert wait_for(lambda: database.read("TACH1")[0] == 1300)
+    wait_until(lambda: database.read("TACH1")[0] == 1300)
     status = plugin.pl.get_status()
     assert status["Sequence Gaps"] == 1
     # The gap never gated decoding
@@ -164,13 +160,14 @@ def test_sequence_gap_telltale(plugin, database):
 def test_node_failover_over_the_bus(plugin, database):
     # OILT1 (canid 202) prefers node 16 over node 17; node_timeout 0.5s
     send(plugin.bus, 202, frame(16, protocol.FLOAT, 1, [333.15]))  # 60 C
-    assert wait_for(lambda: database.read("OILT1")[0] == pytest.approx(60.0, abs=0.01))
+    wait_until(lambda: database.read("OILT1")[0] == pytest.approx(60.0, abs=0.01))
     send(plugin.bus, 202, frame(17, protocol.FLOAT, 1, [343.15]))  # blocked
-    time.sleep(0.1)
+    # The lane filter counts the blocked frame ignored.
+    wait_until(lambda: plugin.pl.get_status()["Ignored Frames"] == 1)
     assert database.read("OILT1")[0] == pytest.approx(60.0, abs=0.01)
-    time.sleep(0.6)  # let node 16 go stale
+    time.sleep(0.6)  # Behaviour under test: node 16 must go stale (node_timeout 0.5 s).
     send(plugin.bus, 202, frame(17, protocol.FLOAT, 2, [343.15]))  # 70 C
-    assert wait_for(lambda: database.read("OILT1")[0] == pytest.approx(70.0, abs=0.01))
+    wait_until(lambda: database.read("OILT1")[0] == pytest.approx(70.0, abs=0.01))
 
 
 def test_fuzz_soak_never_kills_the_thread(plugin, database):
@@ -179,7 +176,7 @@ def test_fuzz_soak_never_kills_the_thread(plugin, database):
     for _ in range(500):
         canid, data = canas_sim.fuzz_message(rng)
         send(plugin.bus, canid, data)
-    assert wait_for(lambda: plugin.pl.recvcount >= 500, timeout=5.0)
+    wait_until(lambda: plugin.pl.recvcount >= 500)
     assert plugin.pl.thread.is_alive()
     # Status must remain coherent (all counters accounted, no exception)
     status = plugin.pl.get_status()

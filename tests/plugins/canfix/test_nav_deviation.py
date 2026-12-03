@@ -7,14 +7,13 @@ converts it. 448 (VOR/LOC Deviation) is UINT degrees: it cannot carry a left
 deviation, so no scale makes it a needle and the shipped map leaves it out.
 """
 
-import time
-
 import can
 import canfix
 import pytest
 
 import fixgw.plugins.canfix
 from fixgw import cfg
+from tests.waiting import wait_until
 
 
 def _frame(name, value, index=0):
@@ -24,11 +23,6 @@ def _frame(name, value, index=0):
     p.index = index
     p.value = value
     return p.msg
-
-
-def _send(bus, msg):
-    bus.send(msg)
-    time.sleep(0.03)
 
 
 @pytest.fixture
@@ -42,7 +36,7 @@ def shipped(config_data, database):
     pl = fixgw.plugins.canfix.Plugin("canfix", cc, cc_meta)
     pl.start()
     bus = can.Bus(cc["channel"], interface=cc["interface"])
-    time.sleep(0.1)
+    wait_until(pl.is_running)
     yield pl, bus
     pl.stop()
     bus.shutdown()
@@ -60,7 +54,11 @@ def shipped(config_data, database):
 )
 def test_glideslope_degrees_scale_onto_the_needle(shipped, database, degrees, needle):
     pl, bus = shipped
-    _send(bus, _frame("Glideslope Deviation", degrees))
+    item = database.get_raw_item("NAV1GSI")
+    stamp = item.timestamp
+    bus.send(_frame("Glideslope Deviation", degrees))
+    # A write restamps the key (0.0 may already be its value).
+    wait_until(lambda: item.timestamp != stamp)
     assert database.read("NAV1GSI")[0] == pytest.approx(needle, abs=0.002)
     assert pl.get_status()["Invalid Frames"] == 0
 
@@ -68,7 +66,9 @@ def test_glideslope_degrees_scale_onto_the_needle(shipped, database, degrees, ne
 def test_vor_loc_deviation_does_not_reach_the_needle(shipped, database):
     pl, bus = shipped
     database.write("NAV1CDI", 0.25)
-    _send(bus, _frame("VOR/LOC Deviation", 2.0))
+    bus.send(_frame("VOR/LOC Deviation", 2.0))
+    # 448 is unmapped: the frame is handled once the plugin counts it ignored.
+    wait_until(lambda: pl.get_status()["Ignored Frames"] == 1)
     assert database.read("NAV1CDI")[0] == 0.25
 
 
@@ -106,10 +106,12 @@ def test_scale_multiplies_the_decoded_value(config_data, tmp_path, database):
     pl = _plugin(config_data, tmp_path, MAP)
     pl.start()
     bus = can.Bus("tcan0", interface="virtual")
-    time.sleep(0.1)
+    wait_until(pl.is_running)
     try:
-        _send(bus, _frame("Glideslope Deviation", 0.25))
-        _send(bus, _frame("Pitch Angle", 12.5))
+        bus.send(_frame("Glideslope Deviation", 0.25))
+        bus.send(_frame("Pitch Angle", 12.5))
+        wait_until(lambda: database.read("NAV1GSI")[0] == pytest.approx(0.5)
+                   and database.read("PITCH")[0] == pytest.approx(12.5))
         assert database.read("NAV1GSI")[0] == pytest.approx(0.5)
         assert database.read("PITCH")[0] == pytest.approx(12.5)   # no scale: unchanged
     finally:

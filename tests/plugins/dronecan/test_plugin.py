@@ -35,6 +35,7 @@ import fixgw.plugins.dronecan as dc_plugin
 from fixgw import cfg
 from fixgw.plugins.dronecan import mapping as dc_mapping
 from fixgw.tools import dronecan_sim as sim
+from tests.waiting import wait_until
 
 _channels = itertools.count()
 
@@ -62,7 +63,7 @@ def start_plugin(cc, cc_meta):
     pl = dc_plugin.Plugin("dronecan", cc, cc_meta)
     pl.start()
     bus = can.Bus(cc["channel"], interface="virtual")
-    assert wait_for(lambda: pl.thread.node is not None)
+    wait_until(lambda: pl.thread.node is not None)
     return Objects(bus=bus, pl=pl, transfer_ids={})
 
 
@@ -72,15 +73,6 @@ def plugin(database):
     yield obj
     obj.pl.stop()
     obj.bus.shutdown()
-
-
-def wait_for(pred, timeout=3.0):
-    start = time.time()
-    while time.time() - start < timeout:
-        if pred():
-            return True
-        time.sleep(0.01)
-    return pred()
 
 
 def send(obj, node, message, **fields):
@@ -101,8 +93,8 @@ def test_sim_demo_cycle_end_to_end(plugin, database):
         plugin.bus.send(
             can.Message(arbitration_id=canid, data=data, is_extended_id=True)
         )
-    assert wait_for(lambda: database.read("OAT")[0] != 0.0)
-    assert wait_for(lambda: database.read("MAGY")[0] == pytest.approx(-0.22, abs=1e-3))
+    wait_until(lambda: database.read("OAT")[0] != 0.0)
+    wait_until(lambda: database.read("MAGY")[0] == pytest.approx(-0.22, abs=1e-3))
     assert database.read("MAGX")[0] == pytest.approx(0.0, abs=1e-3)
     assert database.read("MAGZ")[0] == pytest.approx(0.42, abs=1e-3)
     assert database.read("VOLT")[0] == pytest.approx(13.9, abs=0.01)
@@ -129,7 +121,7 @@ def test_multi_frame_transfer_and_source_filter(plugin, database):
     assert len(sim.frames(sim.build("uavcan.equipment.gnss.Fix2", fix), 50, {})) > 1
     send(plugin, 51, "uavcan.equipment.gnss.Fix2", **fix)  # not the mapped node
     send(plugin, 50, "uavcan.equipment.gnss.Fix2", **fix)
-    assert wait_for(lambda: database.read("LAT")[0] == pytest.approx(lat, abs=1e-8))
+    wait_until(lambda: database.read("LAT")[0] == pytest.approx(lat, abs=1e-8))
     assert database.read("LONG")[0] == pytest.approx(lon, abs=1e-8)
     status = plugin.pl.get_status()
     assert status["Filtered"] == 1
@@ -138,25 +130,25 @@ def test_multi_frame_transfer_and_source_filter(plugin, database):
 
 def test_node_status_tracked_and_health_flags_data(plugin, database):
     send_status(plugin, 42, health=dc_mapping.HEALTH_OK, uptime=5)
-    assert wait_for(lambda: 42 in plugin.pl.nodes)
+    wait_until(lambda: 42 in plugin.pl.nodes)
     status = plugin.pl.get_status()
     assert status["Nodes"][42]["health"] == "OK"
     assert status["Nodes"][42]["uptime_s"] == 5
 
     send(plugin, 42, MAG, sensor_id=0, magnetic_field_ga=[0.1, 0.2, 0.3])
-    assert wait_for(lambda: database.read("MAGX")[0] == pytest.approx(0.1, abs=1e-3))
+    wait_until(lambda: database.read("MAGX")[0] == pytest.approx(0.1, abs=1e-3))
     assert database.get_raw_item("MAGX").bad is False
 
     send_status(plugin, 42, health=dc_mapping.HEALTH_ERROR, uptime=6)
-    assert wait_for(lambda: plugin.pl.nodes[42]["health"] == dc_mapping.HEALTH_ERROR)
+    wait_until(lambda: plugin.pl.nodes[42]["health"] == dc_mapping.HEALTH_ERROR)
     send(plugin, 42, MAG, sensor_id=0, magnetic_field_ga=[0.15, 0.2, 0.3])
-    assert wait_for(lambda: database.get_raw_item("MAGX").bad is True)
+    wait_until(lambda: database.get_raw_item("MAGX").bad is True)
     assert database.read("MAGX")[0] == pytest.approx(0.15, abs=1e-3)
 
     send_status(plugin, 42, health=dc_mapping.HEALTH_OK, uptime=7)
-    assert wait_for(lambda: plugin.pl.nodes[42]["health"] == dc_mapping.HEALTH_OK)
+    wait_until(lambda: plugin.pl.nodes[42]["health"] == dc_mapping.HEALTH_OK)
     send(plugin, 42, MAG, sensor_id=0, magnetic_field_ga=[0.12, 0.2, 0.3])
-    assert wait_for(lambda: database.get_raw_item("MAGX").bad is False)
+    wait_until(lambda: database.get_raw_item("MAGX").bad is False)
 
 
 def test_nan_marks_fail_over_the_bus(plugin, database):
@@ -166,14 +158,14 @@ def test_nan_marks_fail_over_the_bus(plugin, database):
         "uavcan.equipment.air_data.StaticTemperature",
         static_temperature=293.15,
     )
-    assert wait_for(lambda: database.read("OAT")[0] == pytest.approx(20.0, abs=0.15))
+    wait_until(lambda: database.read("OAT")[0] == pytest.approx(20.0, abs=0.15))
     send(
         plugin,
         43,
         "uavcan.equipment.air_data.StaticTemperature",
         static_temperature=float("nan"),
     )
-    assert wait_for(lambda: database.get_raw_item("OAT").fail is True)
+    wait_until(lambda: database.get_raw_item("OAT").fail is True)
     assert database.read("OAT")[0] == pytest.approx(20.0, abs=0.15)
     assert plugin.pl.get_status()["Non-finite Values"] == 1
 
@@ -199,7 +191,7 @@ def test_foreign_and_unknown_traffic_is_counted_not_fatal(plugin, database):
     for cid, data in corrupted + frames[1:]:
         plugin.bus.send(can.Message(arbitration_id=cid, data=data, is_extended_id=True))
 
-    assert wait_for(lambda: plugin.pl.get_status()["Transfer Errors"] == 2)
+    wait_until(lambda: plugin.pl.get_status()["Transfer Errors"] == 2)
     status = plugin.pl.get_status()
     assert status["Foreign Frames"] == 1
     assert status["Values Written"] == 0
@@ -207,7 +199,7 @@ def test_foreign_and_unknown_traffic_is_counted_not_fatal(plugin, database):
     assert plugin.pl.thread.is_alive()
     # and the bridge still decodes afterwards
     send(plugin, 42, MAG, sensor_id=0, magnetic_field_ga=[0.3, 0.0, 0.4])
-    assert wait_for(lambda: database.read("MAGX")[0] == pytest.approx(0.3, abs=1e-3))
+    wait_until(lambda: database.read("MAGX")[0] == pytest.approx(0.3, abs=1e-3))
 
 
 def test_fuzz_soak_never_kills_the_thread(plugin, database):
@@ -217,7 +209,7 @@ def test_fuzz_soak_never_kills_the_thread(plugin, database):
         plugin.bus.send(
             can.Message(arbitration_id=canid, data=data, is_extended_id=extended)
         )
-    assert wait_for(
+    wait_until(
         lambda: plugin.pl.get_status()["Frames Received"] >= 500, timeout=10.0
     )
     assert plugin.pl.thread.is_alive()
@@ -226,7 +218,7 @@ def test_fuzz_soak_never_kills_the_thread(plugin, database):
     assert status["Foreign Frames"] > 0
     # a good transfer still gets through after the storm
     send(plugin, 42, MAG, sensor_id=0, magnetic_field_ga=[-0.25, 0.1, 0.4])
-    assert wait_for(lambda: database.read("MAGX")[0] == pytest.approx(-0.25, abs=1e-3))
+    wait_until(lambda: database.read("MAGX")[0] == pytest.approx(-0.25, abs=1e-3))
 
 
 def test_anonymous_plugin_transmits_nothing(plugin, database):
@@ -234,7 +226,9 @@ def test_anonymous_plugin_transmits_nothing(plugin, database):
     try:
         send(plugin, 42, MAG, sensor_id=0, magnetic_field_ga=[0.1, 0.1, 0.1])
         send_status(plugin, 42)
-        time.sleep(1.5)  # longer than the library's NodeStatus period
+        # Behaviour under test: nothing from the plugin for longer than the
+        # library's NodeStatus period.
+        time.sleep(1.5)
         seen = []
         while True:
             msg = listener.recv(0.1)
@@ -251,7 +245,7 @@ def test_node_id_publishes_only_nodestatus(database):
     obj = start_plugin(*make_config("node_id: 100"))
     listener = can.Bus(obj.pl.channel, interface="virtual")
     try:
-        time.sleep(1.6)
+        time.sleep(1.6)  # Behaviour under test: a NodeStatus period, then only NodeStatus seen.
         seen = []
         while True:
             msg = listener.recv(0.1)
@@ -321,7 +315,7 @@ def test_repeated_driver_errors_reopen_the_node(database, monkeypatch):
     pl.start()
     try:
         # REOPEN_AFTER failed spins (1 s apart), close, 1 s back-off, reopen
-        assert wait_for(lambda: len(nodes) >= 2, timeout=8.0)
+        wait_until(lambda: len(nodes) >= 2, timeout=8.0)
         assert pl.reopen_count >= 1
         assert nodes[0].closed is True
         assert nodes[0].spins == dc_plugin.REOPEN_AFTER
@@ -343,7 +337,7 @@ def test_open_failure_is_retried(database, monkeypatch):
     pl = dc_plugin.Plugin("dronecan", cc, meta)
     pl.start()
     try:
-        assert wait_for(lambda: len(calls) >= 2, timeout=4.0)
+        wait_until(lambda: len(calls) >= 2, timeout=4.0)
         assert pl.open_errors >= 2
         assert pl.thread.is_alive()
     finally:
@@ -560,7 +554,7 @@ def test_sim_main_drives_the_plugin(plugin, database, monkeypatch, capsys):
     )
     sim.main()
     assert "sent" in capsys.readouterr().out
-    assert wait_for(lambda: database.read("VOLT")[0] == pytest.approx(13.9, abs=0.01))
+    wait_until(lambda: database.read("VOLT")[0] == pytest.approx(13.9, abs=0.01))
     status = plugin.pl.get_status()
     assert status["Nodes"][sim.MAG_NODE]["health"] == "ERROR"
     assert status["Nodes"][sim.POWER_NODE]["health"] == "ERROR"
