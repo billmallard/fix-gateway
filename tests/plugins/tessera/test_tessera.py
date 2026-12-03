@@ -552,8 +552,8 @@ def test_the_range_keys_pulse_pyefis_map_range_buttons(rig, database, key_id, pu
 
 
 def test_the_declutter_key_names_each_level_and_pulses_the_glass_slot(rig, database):
-    """DCLTR2 (CAP-217): the map page's key 4 shows MAPDCLTR as ALL, -1, -2
-    and -3, and a press pulses TSBTN150, the glass DCLTR button's slot, so
+    """DCLTR2 (CAP-217): the map page's key 4 shows MAPDCLTR as ALL, -1, -2,
+    -3 and -4 (DCLTR3 split fixes and airways), and a press pulses TSBTN150, the glass DCLTR button's slot, so
     the head steps the level as the glass does."""
     rec = Recorder()
     database.callback_add("test", "TSBTN150", rec, None)
@@ -561,7 +561,7 @@ def test_the_declutter_key_names_each_level_and_pulses_the_glass_slot(rig, datab
     assert accepted(p, panel)
     assert tile(panel, 4)["label"] == "DECLUTTER"
     assert tile(panel, 4)["gauge"]["t"] == "ALL"     # the shipped initial 0
-    for level, text in ((1, "-1"), (2, "-2"), (3, "-3"), (0, "ALL")):
+    for level, text in ((1, "-1"), (2, "-2"), (3, "-3"), (4, "-4"), (0, "ALL")):
         database.write("MAPDCLTR", level)
         assert wait_for(lambda: tile(panel, 4)["gauge"]["t"] == text)
     assert panel.rebuilds == 1
