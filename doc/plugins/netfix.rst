@@ -139,6 +139,29 @@ A gateway from before this addition sends neither field.  A client treats a
 missing ``fisb`` or ``area`` as "not available", not as "not receiving" or
 "none".
 
+*Addition, WXNET1.*  The products may come from the internet instead of a
+FIS-B receiver: the ``wx_online`` plugin fills the same store from the
+aviationweather.gov cache files (see ``doc/plugins/wx_online.md``).  One
+weather source runs per installation.  Two more fields say which, and the
+weather, station-list and NEXRAD replies all carry them:
+
+``source``
+  ``"fisb"`` when the store is a ``stratux`` plugin's, ``"internet"`` when it
+  is the ``wx_online`` plugin's.  A display names the source from this.
+``internet``
+  The internet source's reception, in place of ``fisb``: ``last_fetch`` is
+  when its fetches last all succeeded, or ``null`` before the first, and
+  ``fetching`` is ``true`` while that is within two fetch periods and a
+  minute of ``now`` (11 minutes with the shipped periods).  ``null`` when the
+  source is FIS-B.
+
+With ``"source":"internet"``, ``fisb`` is ``null``: an internet source never
+claims FIS-B reception, and a client reads the ``null`` as "not available",
+never as "not receiving".  The products keep their own ages either way, so
+when the fetches stop they go old and drop out by the same rules.  A gateway
+from before this addition sends neither field; a client takes a missing
+``source`` as ``"fisb"``.
+
 Why JSON: Net-FIX is a line protocol with ``;`` between fields.  A TAF spans
 several lines and a NOTAM may contain ``;``, and either would break a plain
 ``;``-separated value.  The JSON encoder escapes every line break, so the reply
@@ -149,8 +172,8 @@ separator.
 Errors follow the usual form, ``!`` and a code after the request:
 
 ``@xweather;KSCK!005``
-  No store: no ``stratux`` plugin with ``fisb: true`` is running, so nothing
-  could answer.  This is not the same as an empty list.
+  No store: no ``stratux`` plugin with ``fisb: true`` and no ``wx_online``
+  plugin is running, so nothing could answer.  This is not the same as an empty list.
 ``@xweather;KS-CK!003``
   The station is missing or is not two to five letters or digits.
 
@@ -186,6 +209,11 @@ object::
   ``stratux`` plugin with ``fisb: true`` last received a FIS-B uplink, or
   ``null``, and ``receiving``, ``true`` when that was 30 seconds or less
   before ``now``.
+``source``, ``internet``
+  Where the blocks came from and the internet source's reception, as in the
+  weather reply (WXNET1).  The ``wx_online`` plugin cuts the radar mosaic it
+  fetches into the same blocks, products and levels as FIS-B's, stamped with
+  the image's time.
 ``sequence``
   A number that changes whenever a block is stored, replaced by a newer image
   or dropped as old.  A display can skip redrawing while it holds still.  It
@@ -241,8 +269,9 @@ capture.
 Errors follow the usual form, with the box echoed:
 
 ``@xnexrad;37.0,-122.5,38.5,-120.0!005``
-  No mosaic: no ``stratux`` plugin with ``fisb: true`` is running, so nothing
-  could answer.  This is not the same as an empty box.
+  No mosaic: no ``stratux`` plugin with ``fisb: true`` and no ``wx_online``
+  plugin with ``radar: true`` is running, so nothing could answer.  This is
+  not the same as an empty box.
 ``@xnexrad;38.5,-122.5,37.0,-120.0!003``
   The box is missing, is not four numbers, or breaks one of the rules above.
 
@@ -273,6 +302,9 @@ The reply is one line: the command and a JSON object::
 ``fisb``
   The reception state, as in the weather reply: ``last_uplink`` and
   ``receiving``.
+``source``, ``internet``
+  Where the reports came from and the internet source's reception, as in the
+  weather reply (WXNET1).
 ``stations``
   One object per station whose newest METAR or SPECI is ``current``, sorted by
   station.  A station whose report is old, or that has no METAR, is not
@@ -324,8 +356,8 @@ condition (two of them with no visibility either), and one with no visibility.
 Errors follow the usual form:
 
 ``@xstations!005``
-  No store: no ``stratux`` plugin with ``fisb: true`` is running, so nothing
-  could answer.  This is not the same as an empty list.
+  No store: no ``stratux`` plugin with ``fisb: true`` and no ``wx_online``
+  plugin is running, so nothing could answer.  This is not the same as an empty list.
 ``@xstations!003``
   The request carried an argument.
 

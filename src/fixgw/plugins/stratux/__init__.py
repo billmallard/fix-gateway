@@ -134,8 +134,20 @@ class MainThread(threading.Thread):
         if self.poller is not None:
             self.poller.start()
         if self.weather is not None:
-            weather.register(self.weather)
-            nexrad.register(self.nexrad)
+            held = weather.register(self.weather)
+            if held is not None:
+                # One weather source per installation (WXNET1): FIS-B stays
+                # off, and the rest of the plugin runs.
+                self.log.error(
+                    "fisb: true, but a %r weather source is already running; "
+                    "not decoding FIS-B (one weather source per installation: "
+                    "turn the other off)" % held
+                )
+                self.parent.status["FIS-B"] = "off: %s weather source running" % held
+                self.weather = None
+                self.nexrad = None
+            else:
+                nexrad.register(self.nexrad)
 
         while not self.getout:
             try:

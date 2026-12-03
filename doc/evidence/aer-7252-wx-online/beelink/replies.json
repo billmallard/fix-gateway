@@ -1,0 +1,427 @@
+{
+ "xweather;KMEM": {
+  "station": "KMEM",
+  "now": "2026-12-03T22:14:50Z",
+  "source": "internet",
+  "fisb": null,
+  "internet": {
+   "last_fetch": "2026-12-03T22:14:47Z",
+   "fetching": true
+  },
+  "products": [
+   {
+    "kind": "METAR",
+    "station": "KMEM",
+    "text": "METAR KMEM 032154Z 14014G21KT 4SM RA BR FEW009 BKN037 OVC055 13/12 A3006 RMK AO2 LTG DSNT S SLP178 P0016 T01330122 $",
+    "issued": "2026-12-03T21:54:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-03T23:09:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   },
+   {
+    "kind": "TAF",
+    "station": "KMEM",
+    "text": "TAF KMEM 032115Z 0321/0424 14009KT 3SM SHRA SCT008 OVC050 PROB30 0322/0324 2SM TSRA BKN008CB OVC040 FM040200 14014G22KT 6SM -SHRA BKN012 OVC035 WS020/18040KT FM040400 17017G24KT 4SM -TSRA OVC010CB WS020/19050KT TEMPO 0405/0409 23020G28KT 2SM TSRA OVC007CB FM041100 20011KT P6SM -SHRA BKN007 WS020/22040KT FM041600 21011G18KT P6SM FEW010 BKN025 FM042100 21010KT P6SM BKN040",
+    "issued": "2026-12-03T21:15:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-05T00:00:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   }
+  ],
+  "area": [
+   {
+    "kind": "SIGMET",
+    "station": "",
+    "text": "WSUS32 KKCI 032155\nMKCC WST 032155\nCONVECTIVE SIGMET 37C\nVALID UNTIL 2255Z\nTN KY IL MS LA MO AR TX\nFROM 50SW STL-50E FAM-60ENE DYR-20W LCH-40WNW IAH-50SW STL\nAREA SEV EMBD TS MOV FROM 21045KT. TOPS ABV FL450.\nTORNADOES...HAIL TO 1 IN...WIND GUSTS TO 60KT POSS.",
+    "issued": "2026-12-03T21:55:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-03T22:55:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   },
+   {
+    "kind": "SIGMET",
+    "station": "",
+    "text": "WSUS32 KKCI 032155\nMKCC WST 032155\nCONVECTIVE SIGMET 38C\nVALID UNTIL 2255Z\nTN AL MS LA AR AND MS LA CSTL WTRS\nFROM 60ENE DYR-20WNW BNA-60NNE SJI-30SE LEV-20W LCH-60ENE DYR\nAREA TS MOV FROM 21040KT. TOPS TO FL450.",
+    "issued": "2026-12-03T21:55:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-03T22:55:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   },
+   {
+    "kind": "SIGMET",
+    "station": "",
+    "text": "WSUS32 KKCI 032155\nMKCC WST 032155\nCONVECTIVE SIGMET 39C\nVALID UNTIL 2255Z\nMO AR TX OK KS\nFROM COU-50SW STL-40WNW IAH-20S ACT-30WNW BUM-COU\nAREA EMBD TS MOV FROM 22040KT. TOPS TO FL350.",
+    "issued": "2026-12-03T21:55:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-03T22:55:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   },
+   {
+    "kind": "SIGMET",
+    "station": "",
+    "text": "WSUS32 KKCI 032155\nMKCC WST 032155\nCONVECTIVE SIGMET 40C\nVALID UNTIL 2255Z\nLA TX AND CSTL WTRS\nFROM 40WNW IAH-20W LCH-60SSW LCH-100SSE PSX-20SW PSX-40WNW IAH\nAREA TS MOV FROM 19030KT. TOPS ABV FL450.",
+    "issued": "2026-12-03T21:55:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-03T22:55:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   },
+   {
+    "kind": "SIGMET",
+    "station": "",
+    "text": "WSUS33 KKCI 032155\nMKCW WST 032155\nCONVECTIVE SIGMET 5W\nVALID UNTIL 2255Z\nCA AND CSTL WTRS\nFROM 60SSW OED-20NE ENI-30WNW ENI-50N FOT-60SSW OED\nAREA TS MOV FROM 28020KT. TOPS TO FL250.",
+    "issued": "2026-12-03T21:55:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-03T22:55:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   }
+  ]
+ },
+ "xweather;KDFW": {
+  "station": "KDFW",
+  "now": "2026-12-03T22:14:50Z",
+  "source": "internet",
+  "fisb": null,
+  "internet": {
+   "last_fetch": "2026-12-03T22:14:47Z",
+   "fetching": true
+  },
+  "products": [
+   {
+    "kind": "METAR",
+    "station": "KDFW",
+    "text": "METAR KDFW 032153Z 14008KT 10SM FEW010 FEW060 SCT120 BKN160 BKN250 19/16 A2980 RMK AO2 SLP084 T01890156",
+    "issued": "2026-12-03T21:53:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-03T23:08:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   },
+   {
+    "kind": "TAF",
+    "station": "KDFW",
+    "text": "TAF KDFW 032051Z 0321/0424 20007KT P6SM SCT045 BKN090 FM040000 23007KT P6SM FEW250",
+    "issued": "2026-12-03T20:51:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-05T00:00:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   }
+  ],
+  "area": [
+   {
+    "kind": "SIGMET",
+    "station": "",
+    "text": "WSUS32 KKCI 032155\nMKCC WST 032155\nCONVECTIVE SIGMET 37C\nVALID UNTIL 2255Z\nTN KY IL MS LA MO AR TX\nFROM 50SW STL-50E FAM-60ENE DYR-20W LCH-40WNW IAH-50SW STL\nAREA SEV EMBD TS MOV FROM 21045KT. TOPS ABV FL450.\nTORNADOES...HAIL TO 1 IN...WIND GUSTS TO 60KT POSS.",
+    "issued": "2026-12-03T21:55:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-03T22:55:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   },
+   {
+    "kind": "SIGMET",
+    "station": "",
+    "text": "WSUS32 KKCI 032155\nMKCC WST 032155\nCONVECTIVE SIGMET 38C\nVALID UNTIL 2255Z\nTN AL MS LA AR AND MS LA CSTL WTRS\nFROM 60ENE DYR-20WNW BNA-60NNE SJI-30SE LEV-20W LCH-60ENE DYR\nAREA TS MOV FROM 21040KT. TOPS TO FL450.",
+    "issued": "2026-12-03T21:55:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-03T22:55:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   },
+   {
+    "kind": "SIGMET",
+    "station": "",
+    "text": "WSUS32 KKCI 032155\nMKCC WST 032155\nCONVECTIVE SIGMET 39C\nVALID UNTIL 2255Z\nMO AR TX OK KS\nFROM COU-50SW STL-40WNW IAH-20S ACT-30WNW BUM-COU\nAREA EMBD TS MOV FROM 22040KT. TOPS TO FL350.",
+    "issued": "2026-12-03T21:55:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-03T22:55:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   },
+   {
+    "kind": "SIGMET",
+    "station": "",
+    "text": "WSUS32 KKCI 032155\nMKCC WST 032155\nCONVECTIVE SIGMET 40C\nVALID UNTIL 2255Z\nLA TX AND CSTL WTRS\nFROM 40WNW IAH-20W LCH-60SSW LCH-100SSE PSX-20SW PSX-40WNW IAH\nAREA TS MOV FROM 19030KT. TOPS ABV FL450.",
+    "issued": "2026-12-03T21:55:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-03T22:55:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   },
+   {
+    "kind": "SIGMET",
+    "station": "",
+    "text": "WSUS33 KKCI 032155\nMKCW WST 032155\nCONVECTIVE SIGMET 5W\nVALID UNTIL 2255Z\nCA AND CSTL WTRS\nFROM 60SSW OED-20NE ENI-30WNW ENI-50N FOT-60SSW OED\nAREA TS MOV FROM 28020KT. TOPS TO FL250.",
+    "issued": "2026-12-03T21:55:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-03T22:55:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   }
+  ]
+ },
+ "xweather;KORD": {
+  "station": "KORD",
+  "now": "2026-12-03T22:14:50Z",
+  "source": "internet",
+  "fisb": null,
+  "internet": {
+   "last_fetch": "2026-12-03T22:14:47Z",
+   "fetching": true
+  },
+  "products": [
+   {
+    "kind": "METAR",
+    "station": "KORD",
+    "text": "METAR KORD 032151Z 15004KT 10SM BKN250 14/10 A3003 RMK AO2 SLP170 T01440100",
+    "issued": "2026-12-03T21:51:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-03T23:06:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   },
+   {
+    "kind": "TAF",
+    "station": "KORD",
+    "text": "TAF KORD 032055Z 0321/0424 16007KT P6SM FEW040 OVC200 FM041000 12013KT 5SM -RA BR SCT008 OVC015 TEMPO 0410/0414 2SM RA BR OVC008 FM041400 16011KT 4SM -SHRADZ BR SCT004 OVC007 PROB30 0414/0419 2SM -RADZ BR BKN004 FM041900 21012G18KT P6SM VCSH OVC010",
+    "issued": "2026-12-03T20:55:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-05T00:00:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   }
+  ],
+  "area": [
+   {
+    "kind": "SIGMET",
+    "station": "",
+    "text": "WSUS32 KKCI 032155\nMKCC WST 032155\nCONVECTIVE SIGMET 37C\nVALID UNTIL 2255Z\nTN KY IL MS LA MO AR TX\nFROM 50SW STL-50E FAM-60ENE DYR-20W LCH-40WNW IAH-50SW STL\nAREA SEV EMBD TS MOV FROM 21045KT. TOPS ABV FL450.\nTORNADOES...HAIL TO 1 IN...WIND GUSTS TO 60KT POSS.",
+    "issued": "2026-12-03T21:55:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-03T22:55:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   },
+   {
+    "kind": "SIGMET",
+    "station": "",
+    "text": "WSUS32 KKCI 032155\nMKCC WST 032155\nCONVECTIVE SIGMET 38C\nVALID UNTIL 2255Z\nTN AL MS LA AR AND MS LA CSTL WTRS\nFROM 60ENE DYR-20WNW BNA-60NNE SJI-30SE LEV-20W LCH-60ENE DYR\nAREA TS MOV FROM 21040KT. TOPS TO FL450.",
+    "issued": "2026-12-03T21:55:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-03T22:55:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   },
+   {
+    "kind": "SIGMET",
+    "station": "",
+    "text": "WSUS32 KKCI 032155\nMKCC WST 032155\nCONVECTIVE SIGMET 39C\nVALID UNTIL 2255Z\nMO AR TX OK KS\nFROM COU-50SW STL-40WNW IAH-20S ACT-30WNW BUM-COU\nAREA EMBD TS MOV FROM 22040KT. TOPS TO FL350.",
+    "issued": "2026-12-03T21:55:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-03T22:55:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   },
+   {
+    "kind": "SIGMET",
+    "station": "",
+    "text": "WSUS32 KKCI 032155\nMKCC WST 032155\nCONVECTIVE SIGMET 40C\nVALID UNTIL 2255Z\nLA TX AND CSTL WTRS\nFROM 40WNW IAH-20W LCH-60SSW LCH-100SSE PSX-20SW PSX-40WNW IAH\nAREA TS MOV FROM 19030KT. TOPS ABV FL450.",
+    "issued": "2026-12-03T21:55:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-03T22:55:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   },
+   {
+    "kind": "SIGMET",
+    "station": "",
+    "text": "WSUS33 KKCI 032155\nMKCW WST 032155\nCONVECTIVE SIGMET 5W\nVALID UNTIL 2255Z\nCA AND CSTL WTRS\nFROM 60SSW OED-20NE ENI-30WNW ENI-50N FOT-60SSW OED\nAREA TS MOV FROM 28020KT. TOPS TO FL250.",
+    "issued": "2026-12-03T21:55:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-03T22:55:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   }
+  ]
+ },
+ "xweather;MEM": {
+  "station": "MEM",
+  "now": "2026-12-03T22:14:50Z",
+  "source": "internet",
+  "fisb": null,
+  "internet": {
+   "last_fetch": "2026-12-03T22:14:47Z",
+   "fetching": true
+  },
+  "products": [
+   {
+    "kind": "PIREP",
+    "station": "MEM",
+    "text": "MEM UA /OV MEM120015/TM 2202/FL110/TP B712/TB MOD TURB/RM DURC",
+    "issued": "2026-12-03T22:02:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-03T23:32:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   },
+   {
+    "kind": "PIREP",
+    "station": "MEM",
+    "text": "MEM UA /OV MEM180005/TM 2143/FL035/TP B77L/WX -RA/RM SMOOTH RIDE DURC",
+    "issued": "2026-12-03T21:43:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-03T23:13:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   }
+  ],
+  "area": [
+   {
+    "kind": "SIGMET",
+    "station": "",
+    "text": "WSUS32 KKCI 032155\nMKCC WST 032155\nCONVECTIVE SIGMET 37C\nVALID UNTIL 2255Z\nTN KY IL MS LA MO AR TX\nFROM 50SW STL-50E FAM-60ENE DYR-20W LCH-40WNW IAH-50SW STL\nAREA SEV EMBD TS MOV FROM 21045KT. TOPS ABV FL450.\nTORNADOES...HAIL TO 1 IN...WIND GUSTS TO 60KT POSS.",
+    "issued": "2026-12-03T21:55:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-03T22:55:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   },
+   {
+    "kind": "SIGMET",
+    "station": "",
+    "text": "WSUS32 KKCI 032155\nMKCC WST 032155\nCONVECTIVE SIGMET 38C\nVALID UNTIL 2255Z\nTN AL MS LA AR AND MS LA CSTL WTRS\nFROM 60ENE DYR-20WNW BNA-60NNE SJI-30SE LEV-20W LCH-60ENE DYR\nAREA TS MOV FROM 21040KT. TOPS TO FL450.",
+    "issued": "2026-12-03T21:55:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-03T22:55:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   },
+   {
+    "kind": "SIGMET",
+    "station": "",
+    "text": "WSUS32 KKCI 032155\nMKCC WST 032155\nCONVECTIVE SIGMET 39C\nVALID UNTIL 2255Z\nMO AR TX OK KS\nFROM COU-50SW STL-40WNW IAH-20S ACT-30WNW BUM-COU\nAREA EMBD TS MOV FROM 22040KT. TOPS TO FL350.",
+    "issued": "2026-12-03T21:55:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-03T22:55:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   },
+   {
+    "kind": "SIGMET",
+    "station": "",
+    "text": "WSUS32 KKCI 032155\nMKCC WST 032155\nCONVECTIVE SIGMET 40C\nVALID UNTIL 2255Z\nLA TX AND CSTL WTRS\nFROM 40WNW IAH-20W LCH-60SSW LCH-100SSE PSX-20SW PSX-40WNW IAH\nAREA TS MOV FROM 19030KT. TOPS ABV FL450.",
+    "issued": "2026-12-03T21:55:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-03T22:55:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   },
+   {
+    "kind": "SIGMET",
+    "station": "",
+    "text": "WSUS33 KKCI 032155\nMKCW WST 032155\nCONVECTIVE SIGMET 5W\nVALID UNTIL 2255Z\nCA AND CSTL WTRS\nFROM 60SSW OED-20NE ENI-30WNW ENI-50N FOT-60SSW OED\nAREA TS MOV FROM 28020KT. TOPS TO FL250.",
+    "issued": "2026-12-03T21:55:00Z",
+    "valid_from": null,
+    "old_at": "2026-12-03T22:55:00Z",
+    "first_received": "2026-12-03T22:14:47Z",
+    "last_received": "2026-12-03T22:14:47Z",
+    "state": "current"
+   }
+  ]
+ },
+ "xstations": {
+  "now": "2026-12-03T22:14:50Z",
+  "source": "internet",
+  "fisb": null,
+  "internet": {
+   "last_fetch": "2026-12-03T22:14:47Z",
+   "fetching": true
+  },
+  "count": 3096,
+  "sample": [
+   {
+    "station": "KDFW",
+    "category": "VFR",
+    "kind": "METAR",
+    "issued": "2026-12-03T21:53:00Z",
+    "old_at": "2026-12-03T23:08:00Z"
+   },
+   {
+    "station": "KMEM",
+    "category": "MVFR",
+    "kind": "METAR",
+    "issued": "2026-12-03T21:54:00Z",
+    "old_at": "2026-12-03T23:09:00Z"
+   },
+   {
+    "station": "KORD",
+    "category": "VFR",
+    "kind": "METAR",
+    "issued": "2026-12-03T21:51:00Z",
+    "old_at": "2026-12-03T23:06:00Z"
+   }
+  ]
+ },
+ "xnexrad": {
+  "box": [
+   30.0,
+   -100.0,
+   40.0,
+   -85.0
+  ],
+  "now": "2026-12-03T22:14:50Z",
+  "source": "internet",
+  "fisb": null,
+  "internet": {
+   "last_fetch": "2026-12-03T22:14:47Z",
+   "fetching": true
+  },
+  "sequence": 1,
+  "max_blocks": 4000,
+  "total": 1635,
+  "truncated": false,
+  "drawn_blocks": 1519,
+  "observed": [
+   "2026-12-03T22:15:00Z"
+  ],
+  "products": [
+   63,
+   64
+  ],
+  "max_level": "7"
+ }
+}
