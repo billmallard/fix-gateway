@@ -1,0 +1,37 @@
+# CIFAST3 (AER-7223): the demo tests' short route. The end of the shipped
+# demo route (demo5-ksba-v27-ksmx-rnav30-missed.yaml), from 1.5 nm before
+# ANIBY: the KSMX RNAV (GPS) RWY 30 final, the missed approach climbing to
+# WINCH at 4,000 ft, and 30 s in the WINCH hold. About 700 s, against the
+# shipped route's 67 minutes, and it still has every power phase, the CHT
+# event in the missed climb, and the hold the traffic orbits. It lives under
+# tests/ so the profile gate (tests/sim/profile_gate.py) does not fly it.
+# Format: src/fixgw/sim/PROFILE_FORMAT.md
+name: demo-short
+description: >
+  KSMX RNAV (GPS) RWY 30 from 1.5 nm before ANIBY, missed approach to WINCH,
+  30 s in the WINCH hold.
+
+cifp:
+  cycle: "2611"
+  file: ../../../../src/fixgw/sim/profiles/cifp/FAACIFP18-2611-KSMX-R30
+
+aircraft: {tas_kt: 110, climb_fpm: 700, descent_fpm: 600, bank_max_deg: 25}
+
+environment:
+  magvar_deg: -11.9
+  wind: {from_deg: 0, kt: 0}
+
+start: {fix: ANIBY, before_nm: 1.5, alt_ft: 1780, heading: on_course}
+
+route:
+  - procedure: {airport: KSMX, approach: R30, transition: GVO, missed: true}
+
+pilot:
+  missed_after_map_s: 5
+
+events:
+  - id: hold
+    at: {hold_at: WINCH}
+    do: {hold_min: 0.5}
+
+end: {after_event: hold, max_s: 1800}

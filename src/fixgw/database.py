@@ -19,10 +19,15 @@ import sys
 import threading
 import time
 import copy
+import re
 from fixgw import cfg
 
 __database = {}
 variables = {}
+# The per-cylinder key names (CHTec, EGTec) and the cylinder slots a plugin
+# wrote that this database does not have, each said once (CYL3).
+_cylinder_templates = []
+_dropped_slots = set()
 _update_thread = globals().get("_update_thread")
 _update_thread_stop = globals().get("_update_thread_stop")
 
@@ -527,6 +532,8 @@ def init(f):
     _stop_update_thread()
     __database = {}
     variables = {}
+    _cylinder_templates.clear()
+    _dropped_slots.clear()
     log = logging.getLogger("database")
     log.info("Initializing Database")
 
@@ -538,6 +545,8 @@ def init(f):
             variables[key] = int(value)
     for entry in db["entries"]:
         ch = check_for_variables(entry)
+        if "c" in entry["key"]:
+            _cylinder_templates.append(entry["key"])
         if ch:
             try:
                 entries = expand_entry(entry, ch, variables[ch])
@@ -560,6 +569,52 @@ def write(key, value):
     else:
         entry = __database[key]
         entry.value = value
+
+
+# A cylinder slot past the configured count: CHT15 with c: 4.  Every other
+# variable in the name must be inside its own count, so CHT25 with e: 1 is
+# not one: that is a wrong key, not a smaller engine.
+def _beyond_cylinders(name):
+    if "c" not in variables:
+        return False
+    for template in _cylinder_templates:
+        pattern, order = "", []
+        for ch in template:
+            if ch.islower():
+                pattern += "([1-9][0-9]*?)" if ch != "c" else "([1-9][0-9]*)"
+                order.append(ch)
+            else:
+                pattern += re.escape(ch)
+        m = re.fullmatch(pattern, name)
+        if m is None or any(v not in variables for v in order):
+            continue
+        n = dict(zip(order, (int(g) for g in m.groups())))
+        if n["c"] > variables["c"] and all(
+            n[v] <= variables[v] for v in order if v != "c"
+        ):
+            return True
+    return False
+
+
+# A plugin's write.  An engine monitor reports the cylinders it has wires
+# for, six on a GRT EIS, and a 4-cylinder aircraft sets c: 4, so a write to a
+# cylinder slot past c is dropped and logged once per key (CYL3).  Anything
+# else missing still raises, and so does write() itself: load_init_file
+# refuses an init file that names a key the database lacks, and config-pull's
+# dry run relies on that.
+def plugin_write(key, value):
+    try:
+        write(key, value)
+    except KeyError:
+        name = key.partition(".")[0]
+        if name in __database or not _beyond_cylinders(name):
+            raise
+        if name not in _dropped_slots:
+            _dropped_slots.add(name)
+            log.warning(
+                "{} is past the configured cylinder count (c: {}); writes to "
+                "it are dropped".format(name, variables["c"])
+            )
 
 
 def read(key):
