@@ -37,6 +37,8 @@ from fixgw.autopilot_names import REQUESTS
 
 CMD_KEY = "APCMD"
 SEQ_KEY = "APCMDSEQ"
+# The source's message for the pilot, shown in the panel's banner.
+MSG_KEY = "APMSG"
 # APCMDSEQ's max in database/autopilot.yaml: the counter wraps to 0 past it,
 # as pyEfis's send_request does.
 SEQ_MAX = 2147483647

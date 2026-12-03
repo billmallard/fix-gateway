@@ -129,6 +129,18 @@ def parse_time(text):
         return None
 
 
+def parse_notice(text):
+    """deck_model.c deck_model_notice_from_line (v1.2.12): "<level> <seconds>
+    <text>", a level of info, ok, warn or error, 1 to 30 seconds and some
+    text.  (level, seconds, text), or None for INVALID."""
+    parts = text.split(" ", 2)
+    if len(parts) != 3 or parts[0] not in ("info", "ok", "warn", "error"):
+        return None
+    if not parts[1].isdigit() or not 1 <= int(parts[1]) <= 30 or not parts[2]:
+        return None
+    return parts[0], int(parts[1]), parts[2]
+
+
 def structure(keys):
     """What same_structure compares: everything but the live fields."""
     shaped = []
@@ -154,6 +166,7 @@ class ScriptedPanel:
         layout_max=LAYOUT_MAX,
         ignore_rail=False,
         clock_12h=False,
+        notify=False,
     ):
         self.link_path = link_path
         self.boot_id = boot_id
@@ -162,6 +175,9 @@ class ScriptedPanel:
         self.protocol = protocol
         self.reset = reset
         self.layout_max = layout_max
+        # get_info's "notify":1, firmware 1.2.12's AD_NOTIFY banner; 0.9.0
+        # sends no such field.
+        self.notify = notify
         # Script knobs
         self.silent = False  # answer nothing at all (a hung panel, or another device)
         self.ignore_cfg_end = 0  # swallow this many AD_CFG_END lines unanswered
@@ -175,6 +191,7 @@ class ScriptedPanel:
         self.layouts_accepted = 0
         self.rebuilds = 0  # accepted layouts that changed structure (a full redraw)
         self.feedback = []  # (kind, id)
+        self.notices = []  # (level, seconds, text) of every banner shown
         self.clock = None  # the time last set by AD_TIME (the panel has no zone)
         # time_service.c starts 24-hour; True is a panel an earlier host set to 12h.
         self.clock_12h = clock_12h
@@ -375,6 +392,7 @@ class ScriptedPanel:
                         "reset": self.reset,
                         "ota": 1,
                         "layoutSaved": 0,
+                        **({"notify": 1} if self.notify else {}),
                     },
                     separators=(",", ":"),
                 )
@@ -447,6 +465,11 @@ class ScriptedPanel:
                 if fmt in (" 12h", " 24h"):
                     self.clock_12h = fmt == " 12h"
             self.send("AD_TIME {}".format("OK" if when is not None else "INVALID"))
+        elif line.startswith("AD_NOTIFY "):
+            notice = parse_notice(line[10:])
+            if notice is not None and self.notify:
+                self.notices.append(notice)
+            self.send("AD_NOTIFY {}".format("OK" if notice is not None else "INVALID"))
         # AD_PING has no answer; any other line is ignored here.
 
     # -- what the tests read ---------------------------------------------

@@ -335,6 +335,9 @@ class Page:
         if len(set(ids)) != len(ids):
             raise PageError("duplicate key ids")
         self.by_id = {k.id: k for k in self.keys}
+        # A page with mode keys also shows the autopilot's message (APMSG)
+        # in the panel's banner: the plugin's MainThread.notice.
+        self.modes = any(k.mode for k in self.keys)
 
     @classmethod
     def load(cls, path):
