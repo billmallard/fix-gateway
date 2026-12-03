@@ -255,15 +255,21 @@ its own datarefs; do not add COM rows to ``datarefs`` or ``dataref_writes``.
   ``sim/cockpit2/radios/actuators/com#_frequency_hz_833`` and
   ``com#_standby_frequency_hz_833`` (kHz, times ``frequency_scale``). A value
   outside 118.000 to 137.000 is written ``fail``, not clamped.
-* ``COMACTNAMEd`` and ``COMSTDNAMEd`` are written empty: X-Plane names no
-  frequency, and the database's initial "Emergency" would otherwise stay on
-  every frequency.
+* ``COMACTNAMEd`` and ``COMSTDNAMEd``: X-Plane names no frequency, so the
+  adapter keeps the name a tune gave it. ``COMACTNAMESETd`` written within
+  1 s of ``COMACTFREQSETd`` (either order, as pyEfis's frequency lists write
+  them) names that active tune. The name moves to standby on a swap and shows
+  only while the sim reports that frequency on that side. Any other frequency
+  (the knob, X-Plane's own panel) has an empty name, so the database's initial
+  "Emergency" never sits beside a frequency it does not name.
 
 The pilot's requests go to the sim, each as it is written (a database
 callback), so the same frequency asked for twice is sent twice:
 
 * ``COMACTFREQSETd`` and ``COMSTDFREQSETd`` (kHz, 0 ignored) are written to
-  the active and standby dataref.
+  the active and standby dataref. A request outside 118000-137000 kHz is
+  refused with a warning, not sent: the int key stores a list entry of
+  ``122.900`` as ``122``.
 * ``COMSWAPd`` written True sends ``sim/radios/com#_standy_flip`` (X-Plane's
   spelling).
 

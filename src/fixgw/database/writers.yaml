@@ -114,6 +114,8 @@ COMACTFREQSET1: {units: '', readers: {xplane: 'optional: the pilot''s request, s
 COMACTFREQSET2: {units: '', readers: {xplane: 'optional: the pilot''s request, sent to the sim (com.py)'}}
 COMACTNAME1: {units: '', sim: [xplane], readers: {tessera: 'optional: a key''s `show` on the page'}}
 COMACTNAME2: {units: '', sim: [xplane], readers: {tessera: 'optional: a key''s `show` on the page'}}
+COMACTNAMESET1: {units: '', readers: {xplane: 'optional: names the active tune it arrives with (com.py)'}}
+COMACTNAMESET2: {units: '', readers: {xplane: 'optional: names the active tune it arrives with (com.py)'}}
 COMACTRX1: {units: '', readers: {tessera: 'optional: a key''s `show` on the page'}}
 COMACTRX2: {units: '', readers: {tessera: 'optional: a key''s `show` on the page'}}
 COMACTTX1: {units: '', readers: {tessera: 'optional: a key''s `show` on the page'}}

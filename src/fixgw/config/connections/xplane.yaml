@@ -214,10 +214,12 @@ xplane:
     # ---------------------------------------------------------------------
     # X-Plane as the COM radios (TESS6, database/com_radio.yaml). Writes
     # COMACTFREQd and COMSTDFREQd from com#_frequency_hz_833 and
-    # com#_standby_frequency_hz_833, and COMACTNAMEd and COMSTDNAMEd empty
-    # (X-Plane names no frequency). The pilot's requests go to the sim:
-    # COMACTFREQSETd and COMSTDFREQSETd (kHz) tune a side, COMSWAPd swaps
-    # them (sim/radios/com#_standy_flip). The bus shows a change when the sim
+    # com#_standby_frequency_hz_833. The pilot's requests go to the sim:
+    # COMACTFREQSETd and COMSTDFREQSETd (kHz, 118000-137000, others refused)
+    # tune a side, COMSWAPd swaps them (sim/radios/com#_standy_flip).
+    # COMACTNAMESETd names an active tune; the name follows its frequency
+    # through a swap, and an unnamed frequency's name key is written empty
+    # (X-Plane names nothing). The bus shows a change when the sim
     # reports it. X-Plane has no COM transmit, receive or volume state, so
     # those keys are not written. Do not add COM rows to datarefs: or
     # dataref_writes:.

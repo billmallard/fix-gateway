@@ -15,13 +15,24 @@
 The keys are ``database/com_radio.yaml``'s, the contract the MGL V16 keys
 started.  On the sim bench X-Plane is the radio, so this adapter is the one
 writer of ``COMACTFREQd`` and ``COMSTDFREQd`` for each radio it keeps, and
-of their names, which X-Plane does not have, so they are written empty.
+of their names, ``COMACTNAMEd`` and ``COMSTDNAMEd``.
 
 The pilot asks; the radio decides.  The panel never writes the frequencies:
 
 - ``COMACTFREQSETd`` and ``COMSTDFREQSETd`` (kHz, 0 ignored) tune the active
   and the standby side.  Each is written to the sim's frequency.
 - ``COMSWAPd`` written True swaps them, with X-Plane's flip-flop command.
+- ``COMACTNAMESETd`` names an active tune, as the contract says: written
+  with ``COMACTFREQSETd`` (within ``NAME_PAIR_S``, either order, as
+  pyEfis's frequency lists write the two), it becomes ``COMACTNAMEd``.
+
+X-Plane names nothing, so the adapter keeps each name with its frequency:
+the name moves to standby on a swap, and shows only while the sim reports
+that frequency on that side.  A frequency tuned any other way (the knob,
+X-Plane's own panel) has no name, and its name key is written empty.
+
+A request outside 118.000-137.000 MHz is refused and logged, not sent: an
+int key stores a list entry of 122.900 as 122, and the sim would take it.
 
 A request is taken from the write itself (a database callback), not from a
 change of value, so the same frequency asked for twice is tuned twice and
@@ -59,14 +70,19 @@ REQUESTS = (
     ("COMACTFREQSET1", 1, "act"),
     ("COMSTDFREQSET1", 1, "std"),
     ("COMSWAP1", 1, "swap"),
+    ("COMACTNAMESET1", 1, "name"),
     ("COMACTFREQSET2", 2, "act"),
     ("COMSTDFREQSET2", 2, "std"),
     ("COMSWAP2", 2, "swap"),
+    ("COMACTNAMESET2", 2, "name"),
 )
 
 FRESH_S = 1.0       # both datarefs heard within this, or nothing is published
 MHZ_MIN = 118.0     # COMACTFREQd's and COMSTDFREQd's range, MHz
 MHZ_MAX = 137.0
+KHZ_MIN = 118000    # the band a request must fall in, kHz
+KHZ_MAX = 137000
+NAME_PAIR_S = 1.0   # a name written this close to an active tune names it
 
 
 class Radio:
@@ -84,11 +100,17 @@ class Radio:
         self.drefs = {"act": ACT_DREF.format(n), "std": STD_DREF.format(n)}
         self.raw = {}
         self.heard = {}
+        # Per side, [kHz, name]: the name a tune gave that frequency.
+        self.names = {"act": [None, ""], "std": [None, ""]}
+        # The last active tune sent, (kHz, clock), and the last name
+        # written, (name, clock), which pair within NAME_PAIR_S.
+        self.last_tune = None
+        self.last_name = None
 
     def keys(self):
         return (self.act_key, self.std_key, self.act_name_key,
                 self.std_name_key, self.act_set_key, self.std_set_key,
-                self.swap_key)
+                self.swap_key, f"COMACTNAMESET{self.n}")
 
 
 class Com:
@@ -149,6 +171,8 @@ class Com:
             if kind == "swap":
                 if value is True:
                     self.requests.append((radio, kind, None))
+            elif kind == "name":
+                self.requests.append((radio, kind, str(value or "")))
             elif value:
                 self.requests.append((radio, kind, int(value)))
         return callback
@@ -206,20 +230,46 @@ class Com:
                     self.parent.db_get_item(key).set(
                         MHZ_MIN, old=False, bad=False, fail=True,
                         secfail=False)
-                # X-Plane names no frequency.
-                if self.parent.db_read(name_key)[0] != "":
+                # The name a tune gave this frequency, or none.
+                khz, label = radio.names[name]
+                text = label if khz == int(round(radio.raw[name] * self.scale)) else ""
+                if self.parent.db_read(name_key)[0] != text:
                     # writes: COMACTNAME1, COMACTNAME2, COMSTDNAME1, COMSTDNAME2
-                    self._set(name_key, "")
+                    self._set(name_key, text)
 
     def poll(self):
         """Run from the plugin loop: send the pilot's requests to the sim,
         oldest first."""
         while self.requests:
             radio, kind, value = self.requests.popleft()
+            now = self.clock()
             if kind == "swap":
                 self.send(cmnd_packet(SWAP_CMND.format(radio.n)))
+                # The names go with their frequencies.
+                radio.names["act"], radio.names["std"] = (
+                    radio.names["std"], radio.names["act"])
                 self.log.info("xplane: COM%d swap requested", radio.n)
                 continue
+            if kind == "name":
+                radio.last_name = (value, now)
+                tune = radio.last_tune
+                if tune is not None and now - tune[1] <= NAME_PAIR_S:
+                    radio.names["act"] = [tune[0], value]
+                continue
+            if not KHZ_MIN <= value <= KHZ_MAX:
+                self.log.warning(
+                    "xplane: COM%d %s request %d kHz refused: outside "
+                    "%d-%d kHz", radio.n,
+                    "active" if kind == "act" else "standby", value,
+                    KHZ_MIN, KHZ_MAX)
+                continue
+            if kind == "act":
+                radio.last_tune = (value, now)
+                name = radio.last_name
+                paired = name is not None and now - name[1] <= NAME_PAIR_S
+                radio.names["act"] = [value, name[0] if paired else ""]
+            else:
+                radio.names["std"] = [value, ""]
             dref = radio.drefs[kind]
             self.send(struct.pack("<4sxf500s", b"DREF", value / self.scale,
                                   dref.encode("ascii")))

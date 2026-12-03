@@ -117,13 +117,91 @@ def test_the_sims_frequencies_are_the_radios_report(sim):
     assert sim.sent == []  # nothing was asked
 
 
-def test_names_are_written_empty(sim):
+def test_an_unnamed_frequency_has_an_empty_name(sim):
     # The database's initial name is "Emergency"; X-Plane names nothing, and
     # a name left from another frequency would be wrong.
     assert sim.bus("COMACTNAME1")[0] == "Emergency"
     sim.reply()
     for key in ("COMACTNAME1", "COMSTDNAME1", "COMACTNAME2", "COMSTDNAME2"):
         assert sim.bus(key)[0] == "", key
+
+
+def tune_named(sim, khz, name, name_first=False):
+    """A pyEfis frequency list entry: COMACTFREQSET1, then COMACTNAMESET1."""
+    writes = [("COMACTFREQSET1", khz), ("COMACTNAMESET1", name)]
+    for key, value in (writes[::-1] if name_first else writes):
+        sim.db.write(key, value)
+    sim.com.poll()
+
+
+def test_an_active_tune_takes_its_name_when_the_sim_shows_it(sim):
+    sim.reply()
+    tune_named(sim, 134750, "Akron-Canton Tower")
+    sim.reply()  # the sim has not followed yet: no name on 121.500
+    assert sim.bus("COMACTNAME1")[0] == ""
+    sim.reply(com1_act=134750.0)
+    assert sim.bus("COMACTFREQ1")[0] == 134.75
+    assert sim.bus("COMACTNAME1")[0] == "Akron-Canton Tower"
+
+
+def test_the_name_may_be_written_before_the_frequency(sim):
+    sim.reply()
+    tune_named(sim, 134750, "Akron-Canton Tower", name_first=True)
+    sim.reply(com1_act=134750.0)
+    assert sim.bus("COMACTNAME1")[0] == "Akron-Canton Tower"
+
+
+def test_a_name_written_long_before_does_not_name_a_tune(sim):
+    sim.reply()
+    sim.db.write("COMACTNAMESET1", "Old Name")
+    sim.com.poll()
+    sim.clock.t += com.NAME_PAIR_S + 0.5
+    sim.db.write("COMACTFREQSET1", 134750)
+    sim.com.poll()
+    sim.reply(com1_act=134750.0)
+    assert sim.bus("COMACTNAME1")[0] == ""
+
+
+def test_the_name_moves_with_its_frequency_on_a_swap(sim):
+    sim.reply()
+    tune_named(sim, 134750, "Akron-Canton Tower")
+    sim.reply(com1_act=134750.0)
+    sim.db.write("COMSWAP1", True)
+    sim.db.write("COMSWAP1", False)
+    sim.com.poll()
+    sim.reply(com1_act=122800.0, com1_std=134750.0)  # the sim swapped
+    assert sim.bus("COMSTDNAME1")[0] == "Akron-Canton Tower"
+    assert sim.bus("COMACTNAME1")[0] == ""
+
+
+def test_a_name_goes_when_its_frequency_is_retuned_another_way(sim):
+    sim.reply()
+    tune_named(sim, 134750, "Akron-Canton Tower")
+    sim.reply(com1_act=134750.0)
+    sim.reply(com1_act=127850.0)  # X-Plane's own knob
+    assert sim.bus("COMACTNAME1")[0] == ""
+    sim.reply(com1_act=134750.0)  # back again: still that tune's name
+    assert sim.bus("COMACTNAME1")[0] == "Akron-Canton Tower"
+
+
+def test_a_request_outside_the_band_is_refused(sim):
+    # pyEfis's ohio.yaml has 12050, and 122.900 stored as 122 in the int key.
+    for key, value in (("COMACTFREQSET1", 12050), ("COMACTFREQSET1", 122),
+                       ("COMSTDFREQSET1", 117975), ("COMSTDFREQSET1", 137025)):
+        sim.db.write(key, value)
+    sim.com.poll()
+    assert sim.sent == []
+    for key, value in (("COMACTFREQSET1", 118000), ("COMSTDFREQSET1", 137000)):
+        sim.db.write(key, value)
+    sim.com.poll()
+    assert [p[2] for p in sim.packets()] == [118000.0, 137000.0]
+
+
+def test_a_refused_tune_does_not_take_the_name(sim):
+    sim.reply()
+    tune_named(sim, 12050, "Bad Entry")
+    sim.reply()
+    assert sim.bus("COMACTNAME1")[0] == ""
 
 
 def test_a_frequency_follows_the_sim(sim):
