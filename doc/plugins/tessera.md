@@ -97,16 +97,17 @@ The map page, with the rail, as the firmware's own renderer draws it
 
 The map page's DECLUTTER key, top row beside RANGE + (DCLTR2, CAP-217),
 shows `MAPDCLTR`, the map's declutter level, through `enum`: `ALL` at 0, then
-`-1`, `-2` and `-3` as each level hides more layers. A press pulses
+`-1`, `-2`, `-3` and `-4` as each level hides more layers. A press pulses
 `TSBTN150`, the slot of pyEfis's glass `DCLTR` button (`map-declutter`), which
-steps the level 0, 1, 2, 3 and back to 0. So the head and the glass step one
+steps the level 0, 1, 2, 3, 4 and back to 0. So the head and the glass step one
 shared level the same way, and each shows what the other set. A map follows
 `MAPDCLTR` only if its `declutter_key` names it. `state_persist` saves the
 level, so it survives a restart. TSBTN150 came with this key: the database's
 touchscreen buttons per node (`s` in `database/variables.yaml`) rose to 50.
 It was slot 44 when it merged (#366), and moved to 50 because TESS7's flight
-plan launchers had taken 44 to 49 on pyEfis (#692). The four levels as the firmware draws them
-(`images/tessera/README.md` has the commands):
+plan launchers had taken 44 to 49 on pyEfis (#692). Levels 0 to 3 as the firmware draws them
+(`images/tessera/README.md` has the commands; `-4`, added when pyEfis DCLTR3 split
+fixes from airways, is not in this render):
 
 ![DECLUTTER at ALL, -1, -2 and -3](images/tessera/map_declutter.png)
 

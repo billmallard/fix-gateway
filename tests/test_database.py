@@ -1475,11 +1475,11 @@ def test_no_description_contains_the_netfix_delimiter(database):
 
 
 def test_declutter_key_and_its_touchscreen_slot_exist(database):
-    # DCLTR2 (CAP-217): MAPDCLTR is the map's declutter level, 0 to 3, and
+    # DCLTR2 (CAP-217): MAPDCLTR is the map's declutter level, 0 to 4, and
     # slot 50 on every node is the glass DCLTR button the Tessera map page's
-    # DECLUTTER key pulses (44 to 49 are TESS7's flight plan launchers).  max stays 3: pyEfis wraps it with a span of 4.
+    # DECLUTTER key pulses (44 to 49 are TESS7's flight plan launchers).  max stays 4 (pyEfis DCLTR3): pyEfis wraps it with a span of 5.
     item = database.get_raw_item("MAPDCLTR")
-    assert (item.dtype, item.min, item.max, item.value[0]) == (int, 0, 3, 0)
+    assert (item.dtype, item.min, item.max, item.value[0]) == (int, 0, 4, 0)
     for node in range(1, 6):
         assert database.get_raw_item(f"TSBTN{node}50").dtype is bool
     with pytest.raises(KeyError):

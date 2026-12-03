@@ -38,16 +38,17 @@ items:
   tol: 0
 
 # MAPDCLTR is the map's declutter level (DCLTR2, CAP-217): 0 shows all, and
-# each step to 3 hides one more layer.  One level shared by the glass, a
-# Tessera head and any other head.  Writers: pyEfis's binding, and
-# state_persist's restore at start (the NAVSRC pair).  max stays 3: pyEfis's
-# binding wraps with an explicit span of 4 (hmi/functions.py), since the
-# default span, max minus min, would never reach level 3.
+# each step to 4 hides one more layer (fixes and airways are separate
+# steps, pyEfis DCLTR3).  One level shared by the glass, a Tessera head and
+# any other head.  Writers: pyEfis's binding, and state_persist's restore at
+# start (the NAVSRC pair).  max stays 4: pyEfis's binding wraps with an
+# explicit span of 5 (hmi/functions.py), since the default span, max minus
+# min, would never reach level 4.
 - key: MAPDCLTR
-  description: "Moving map declutter level (0=all, 3=most decluttered)"
+  description: "Moving map declutter level (0=all, 4=most decluttered)"
   type: int
   min: 0
-  max: 3
+  max: 4
   units: index
   initial: 0
   tol: 0
