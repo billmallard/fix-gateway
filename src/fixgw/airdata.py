@@ -42,3 +42,10 @@ def pressure_altitude_ft(pascals):
     when BARO equals it, and compute's PALT gives this value back.
     """
     return baro_offset_ft(pascals / PA_PER_INHG)
+
+
+def static_pressure_pa(palt_ft):
+    """The static pressure, Pa, at an ISA pressure altitude in ft: the
+    inverse of pressure_altitude_ft.  For simulators that must put a
+    pressure on the wire for a given altitude."""
+    return PA_PER_INHG * 29.92126 * (1 - palt_ft / 145442.2) ** (1 / 0.190261)
