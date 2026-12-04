@@ -1,0 +1,36 @@
+wx_online:
+  load: WX_ONLINE
+  module: fixgw.plugins.wx_online
+  # Weather from the internet into the gateway's weather stores: METAR,
+  # SPECI, TAF, PIREP, AIRMET and SIGMET text from the aviationweather.gov
+  # cache files, and the NWS radar mosaic from the Iowa Environmental
+  # Mesonet, cut into the blocks FIS-B NEXRAD sends.  netfix's @xweather,
+  # @xstations and @xnexrad answer them with "source":"internet".  Needs
+  # the gateway on a network that reaches the internet; it does not prove
+  # the 978 MHz FIS-B path.  Supplemental, like FIS-B.  Ships off: turn it
+  # on with WX_ONLINE: true under enabled: in preferences.yaml.custom.
+  # Sources, rates and limits: doc/plugins/wx_online.md.
+  #
+  # One weather source per installation: while a stratux plugin with
+  # fisb: true is running, this plugin logs why and stays idle, and the
+  # other way round.
+  #
+  # Text products and radar can each be turned off alone.
+  text: true
+  radar: true
+  # Station products (METAR, TAF, PIREP) kept only inside this box,
+  # "south,west,north,east" in degrees; "" keeps every station in the feed
+  # (about 5,000 METARs worldwide).  The default is the United States and
+  # its neighbours, about 3,100 METAR stations.  AIRMETs and SIGMETs are
+  # the US ones, whatever the box.
+  box: "18,-180,72,-60"
+  # Seconds between fetches, per feed.  The cache files are rebuilt every
+  # minute and the radar image every 5 minutes; a value below that is
+  # raised to it.
+  metar_s: 300
+  taf_s: 600
+  pirep_s: 300
+  advisory_s: 300
+  radar_s: 300
+  # Seconds a request may wait on the network before it counts as failed.
+  timeout_s: 10

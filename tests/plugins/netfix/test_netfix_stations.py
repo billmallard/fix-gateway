@@ -83,7 +83,8 @@ def test_reply_fields(plugin, store):
     now = time.time()
     p = _put_text(store, _metar("KSCK", "10SM CLR"), now)
     r = _reply(plugin.sock)
-    assert set(r) == {"now", "fisb", "stations"}
+    assert set(r) == {"now", "source", "fisb", "internet", "stations"}
+    assert r["source"] == "fisb" and r["internet"] is None
     assert set(r["fisb"]) == {"last_uplink", "receiving"}
     (s,) = r["stations"]
     assert s == {
