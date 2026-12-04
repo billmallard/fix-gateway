@@ -91,6 +91,9 @@ if isinstance(truth, truths.XPlaneTruth):
     print("X-Plane truth:", {k: round(v, 2) for k, v in truth.sample(0).items()})
 
 procs = {}
+# A session's end hook stops a run with SIGTERM: leave through the finally
+# below, so the gateways, hub and recorder are stopped too.
+signal.signal(signal.SIGTERM, lambda *a: sys.exit("stopped by SIGTERM"))
 
 
 def spawn(name, argv, env=None):
@@ -100,16 +103,25 @@ def spawn(name, argv, env=None):
     return procs[name]
 
 
-def stop_all():
-    for name in ("recorder", "gw1", "gw2", "hub"):
+def stop(*names):
+    for name in names:
         p = procs.get(name)
         if p and p.poll() is None:
             p.send_signal(signal.SIGTERM)
-    for p in procs.values():
-        try:
-            p.wait(5)
-        except subprocess.TimeoutExpired:
-            p.kill()
+    for name in names:
+        p = procs.get(name)
+        if p:
+            try:
+                p.wait(5)
+            except subprocess.TimeoutExpired:
+                p.kill()
+
+
+def stop_all():
+    # The gateways before their bus and their sensors, so neither shows up
+    # in their logs as a fault at the end of the run.
+    stop("recorder", "gw1", "gw2")
+    stop("hub")
 
 
 # The run clock: t = 0 after the settle time, when the scenario starts.
@@ -186,10 +198,10 @@ try:
             print(f"warning: X-Plane silent for {truth.age():.1f} s", flush=True)
         time.sleep(0.5)  # the run's own length
 finally:
+    stop_all()
     for em in ems.values():
         em.close()
     truth.stop()
-    stop_all()
     truth_log.close()
 
 # Judge, on the run clock.
