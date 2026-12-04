@@ -18,7 +18,9 @@ import fixgw.plugin as plugin_base
 import fixgw.plugins.tessera as tessera
 from fixgw.plugins.tessera.page import BAD_TEXT, OLD_COLOR, Page, PageError, command_line
 
-from .test_tessera import Recorder, accepted, fast, rig, tile, wait_for  # noqa: F401
+from tests.waiting import wait_until
+
+from .test_tessera import Recorder, accepted, fast, rig, tile  # noqa: F401
 
 PAGES = {1: "src/fixgw/config/tessera/com1.yaml",
          2: "src/fixgw/config/tessera/com2.yaml"}
@@ -107,15 +109,15 @@ def test_flip_flop_asks_and_the_page_follows_the_radio(rig, database):
     p, panel = rig(page=PAGES[1])
     assert accepted(p, panel)
     assert panel.press(FLIP_FLOP)
-    assert wait_for(lambda: ("ok", FLIP_FLOP) in panel.feedback)
+    wait_until(lambda: ("ok", FLIP_FLOP) in panel.feedback)
     # The press is a command, "<seq> SWAP", and no frequency is written.
     assert rec.calls == [("COMCMD1", "1 SWAP")]
     assert tile(panel, 1)["gauge"]["t"] == "121.500"
     assert tile(panel, 4)["gauge"]["t"] == "118.005"
     # The radio swaps and reports it; the page follows.
     report(database, 1, COMACTFREQ1=118.005, COMSTDFREQ1=121.5)
-    assert wait_for(lambda: tile(panel, 1)["gauge"]["t"] == "118.005")
-    assert wait_for(lambda: tile(panel, 4)["gauge"]["t"] == "121.500")
+    wait_until(lambda: tile(panel, 1)["gauge"]["t"] == "118.005")
+    wait_until(lambda: tile(panel, 4)["gauge"]["t"] == "121.500")
 
 
 def test_a_refused_swap_changes_nothing(rig, database):
@@ -123,7 +125,7 @@ def test_a_refused_swap_changes_nothing(rig, database):
     p, panel = rig(page=PAGES[1])
     assert accepted(p, panel)
     assert panel.press(FLIP_FLOP)
-    assert wait_for(lambda: ("ok", FLIP_FLOP) in panel.feedback)
+    wait_until(lambda: ("ok", FLIP_FLOP) in panel.feedback)
     report(database, 1)  # the radio reports the same frequencies again
     assert tile(panel, 1)["gauge"]["t"] == "121.500"
     assert tile(panel, 4)["gauge"]["t"] == "118.005"
@@ -137,7 +139,7 @@ def test_a_tap_on_standby_gives_the_knob_to_it(rig, database):
     p, panel = rig(page=PAGES[2])
     assert accepted(p, panel)
     assert panel.press(STANDBY)
-    assert wait_for(lambda: ("ok", STANDBY) in panel.feedback)
+    wait_until(lambda: ("ok", STANDBY) in panel.feedback)
     assert rec.calls == [("TSBTN152", True), ("TSBTN152", False)]
 
 
@@ -151,7 +153,7 @@ def test_the_knobs_tune_shows_when_the_radio_reports_it(rig, database):
     time.sleep(0.3)
     assert tile(panel, 4)["gauge"]["t"] == "118.005"
     report(database, 1, COMSTDFREQ1=127.85)
-    assert wait_for(lambda: tile(panel, 4)["gauge"]["t"] == "127.850")
+    wait_until(lambda: tile(panel, 4)["gauge"]["t"] == "127.850")
 
 
 def test_a_silent_radio_goes_amber_then_dashes(rig, database):
@@ -159,10 +161,10 @@ def test_a_silent_radio_goes_amber_then_dashes(rig, database):
     p, panel = rig(page=PAGES[1])
     assert accepted(p, panel)
     database.get_raw_item("COMACTFREQ1").set(121.5, old=True)
-    assert wait_for(lambda: tile(panel, 1)["color"] == OLD_COLOR)
+    wait_until(lambda: tile(panel, 1)["color"] == OLD_COLOR)
     assert tile(panel, 1)["gauge"]["t"] == "121.500"  # still shown, in amber
     database.get_raw_item("COMACTFREQ1").set(121.5, fail=True)
-    assert wait_for(lambda: tile(panel, 1)["gauge"]["t"] == BAD_TEXT)
+    wait_until(lambda: tile(panel, 1)["gauge"]["t"] == BAD_TEXT)
 
 
 
@@ -176,11 +178,11 @@ def test_each_press_takes_the_next_seq_from_the_bus(rig, database):
     p, panel = rig(page=PAGES[1])
     assert accepted(p, panel)
     assert panel.press(FLIP_FLOP)
-    assert wait_for(lambda: len(rec.calls) == 1)
+    wait_until(lambda: len(rec.calls) == 1)
     # Another writer on the channel (pyEfis, later) moves the seq on.
     database.write("COMCMD1", "41 SWAP")
     assert panel.press(FLIP_FLOP)
-    assert wait_for(lambda: len(rec.calls) == 3)
+    wait_until(lambda: len(rec.calls) == 3)
     assert [v for _k, v in rec.calls] == ["1 SWAP", "41 SWAP", "42 SWAP"]
 
 
