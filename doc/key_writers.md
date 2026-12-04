@@ -293,15 +293,19 @@ A setting whose external writers all declare `echo_rule` is allowed its
 writers, and it is not on the baseline. A setting with an `overwrites` writer is
 counted as any other key. 9.1(b) names only the echo rule (MAOS-DESIGN
 `3c3970f`), so a device that holds the setting itself is `overwrites` too.
-`BARO` is on the baseline for this reason, with both of its devices:
+`BARO` is on the baseline for this reason, because of `canfix`:
 
-- `grand_rapids_eis` writes the EIS's own baro field on every frame and never
-  takes the panel's, so a setting made on the panel lasts until the next frame.
 - `canfix` sends the panel's value to the CAN-FIX node as a node-specific
   `ParameterSet` and writes back every broadcast the node sends. It does not
   resend what it just received, but nothing holds the panel's value until the
   node shows it, so a broadcast sent before the node applied the set puts the
-  old value back on the bus. Simulators do not
+  old value back on the bus.
+
+`grand_rapids_eis` follows the echo rule (ARCHG3c). It sends nothing to the
+EIS, so it writes the EIS's baro field only when the field moved from the value
+it last wrote, and a setting made on the panel holds until the EIS's knob
+moves. `BARO` keeps its baseline entry, with both devices, until `canfix`
+follows the rule too. Simulators do not
 declare an echo, because they never count as a writer.
 
 The list of settings is `SETTING_KEYS` in the tool, not the register. Adding a

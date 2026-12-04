@@ -235,6 +235,13 @@ Each product comes back with the state the gateway works out at that moment;
 pyEfis never works out an age itself. AIRMET, SIGMET and TFR geometry are not
 decoded.
 
+One weather source per installation (WXNET1): the `wx_online` plugin fills the
+same stores from the internet (`doc/plugins/wx_online.md`). While it is
+running, a stratux plugin with `fisb: true` logs an error, shows `FIS-B: off`
+in its status and decodes no FIS-B; traffic, AHRS and the rest still run. The
+other way round, `wx_online` stays idle. Replies from this plugin's stores
+carry `"source":"fisb"`.
+
 ## FIS-B NEXRAD
 
 With `fisb: true` the plugin also decodes the radar products, 63 (regional)

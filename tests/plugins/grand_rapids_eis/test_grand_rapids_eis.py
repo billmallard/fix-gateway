@@ -34,7 +34,7 @@ def put(frame, offset, value, size=2):
     frame[offset : offset + size] = int(value).to_bytes(size, "big")
 
 
-def frame_2004(oat=90):
+def frame_2004(oat=90, baro=2992):
     frame = bytearray(48)
     put(frame, 0, 2500)
     put(frame, 2, 212)
@@ -49,11 +49,11 @@ def frame_2004(oat=90):
     frame[25] = 55
     put(frame, 30, 123)
     put(frame, 32, 42)
-    put(frame, 39, 2992)
+    put(frame, 39, baro)
     return bytes(frame)
 
 
-def frame_4000(oat=200):
+def frame_4000(oat=200, baro=3001):
     frame = bytearray(73)
     put(frame, 0, 2400)
     for offset in range(2, 14, 2):
@@ -68,7 +68,7 @@ def frame_4000(oat=200):
     put(frame, 53, 194)
     put(frame, 55, 321)
     put(frame, 57, 24)
-    put(frame, 64, 3001)
+    put(frame, 64, baro)
     return bytes(frame)
 
 
@@ -144,6 +144,31 @@ def test_main_thread_2004_negative_oat_and_4000_bad_frame_normal_oat(monkeypatch
     thread.run()
     assert "bad frame" in capsys.readouterr().out
     assert ("OAT", 32) in parent.writes
+
+
+@pytest.mark.parametrize("model, frame", [(2004, frame_2004), (4000, frame_4000)])
+def test_baro_set_on_the_panel_holds_until_the_eis_knob_moves(monkeypatch, model, frame):
+    # The plugin sends nothing to the EIS: a panel setting must outlast an
+    # unchanged EIS frame, and the EIS's knob still wins when it moves
+    # (roadmap 9.1(b), ARCHG3c).
+    frames = [frame(baro=2992), frame(baro=2992), frame(baro=2995)]
+    monkeypatch.setattr(eis.serial, "Serial", lambda *_args, **_kwargs: FakeSerial(frames))
+    parent = FakeParent(model)
+    thread = eis.MainThread(parent)
+    db, seen = {}, []
+
+    def db_write(key, value):
+        db[key] = value
+        if key == "H2OT1":
+            seen.append(db["BARO"])
+            if len(seen) == 1:
+                db["BARO"] = 3010  # the pilot sets the panel's altimeter
+            thread.getout = len(seen) == 3
+
+    parent.db_write = db_write
+    thread.run()
+
+    assert seen == [2992, 3010, 2995]
 
 
 def test_plugin_lifecycle_status_and_failure(monkeypatch):

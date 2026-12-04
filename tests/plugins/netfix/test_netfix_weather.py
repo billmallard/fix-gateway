@@ -214,7 +214,8 @@ def _airmet(store, now, rx):
 
 def test_reply_has_fisb_and_area_fields(plugin, store):
     r = _reply(plugin.sock, "KSCK")
-    assert set(r) == {"station", "now", "fisb", "products", "area"}
+    assert set(r) == {"station", "now", "source", "fisb", "internet", "products", "area"}
+    assert r["source"] == "fisb" and r["internet"] is None
     assert set(r["fisb"]) == {"last_uplink", "receiving"}
 
 
