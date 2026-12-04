@@ -290,3 +290,88 @@ are not written and stay old. Nothing is written while X-Plane is silent.
     enabled: true
     radios: [1, 2]
     frequency_scale: 1.0
+
+crossfill -- the flight plan to X-Plane's navigator
+===================================================
+
+With ``crossfill: {enabled: true}`` the plugin sends the plan the engine has
+loaded to X-Plane's own navigator, so the sim's G1000 (or GNS 530, or FMS)
+holds the route the glass flies (FPLX4, AER-7315; design: AeroCommons brief
+FPLX1, ``makerplane/briefs/xplane_fpl_sync.md`` sections 3, 4, 5 and 8). It
+sends only: an edit made in the sim is logged and reported, never brought back
+(that is FPLX6).
+
+**The in-sim plugin.** The flight plan can only be read and written from inside
+X-Plane, so this needs `xplane-fpl-bridge
+<https://github.com/billmallard/xplane-fpl-bridge>`_ installed in
+``X-Plane 12/Resources/plugins/`` (X-Plane 12.1 or later; its ``docs/INSTALL.md``).
+It listens on TCP port 49820, on 127.0.0.1 unless its ``config.txt`` says
+``bind = <LAN address>``. Where fix-gateway runs on another machine, set that
+address and open inbound TCP 49820 on the X-Plane machine from the gateway's
+machine only: the link has no authentication, so anything that can reach the
+port can load a plan into the sim.
+
+**What is sent, and when.** Each new ``FPLLDSEQ``: the commit the engine
+accepted. A commit the engine refuses leaves ``FPLLDSEQ`` where it was and is
+never sent. Also on connect, and when ``XFILL`` goes from 0 to 1, unless
+X-Plane already holds the plan. A plan is compared by content (each entry's
+ident, type and airway, in order), never as text, because X-Plane rewrites the
+text it saves; so a plan the sim already holds is not sent again.
+
+* The departure and destination airports (``ADEP`` and ``ADES``), always both:
+  the first and last fix of the plan's waypoint and airway segments must be
+  airports, or nothing is sent (``XP NO DEPARTURE AIRPORT``,
+  ``XP NO DESTINATION AIRPORT``). X-Plane given no ``ADES`` writes the origin as
+  the destination and drops the route.
+* Waypoints, and user and map points as lat/lon entries. X-Plane keeps 5
+  characters of a user waypoint's ident, so a longer one is cut to 5.
+* Airways, fix by fix, with the airway in the via column. X-Plane is never
+  asked to expand one.
+* Not yet: SIDs, STARs and approaches (FPLX7). They are left out, the state
+  reads partial, and the message names the first part left out
+  (``XP NO SID``, ``XP NO STAR``, ``XP NO APPROACH``). Altitude and speed
+  constraints are never sent.
+* At most 100 entries; a longer plan is refused (``XP TOO LONG 102``).
+
+**The check.** The in-sim plugin saves X-Plane's plan, loads ours, waits for the
+navigator to settle (4 s) and reads every entry back. The plan stays only if
+every entry is there, in order, with the type we sent and within 0.5 nm of our
+position (1 nm for an airport). Otherwise the plugin is told to roll back, and
+X-Plane keeps the plan it had. X-Plane does not refuse a fix its database
+lacks: it loads it as a lat/lon point with our ident and position, which the
+type check catches.
+
+=========================  ======================================================
+``XFMSG``                  Meaning
+=========================  ======================================================
+``XP SENT 6``              The first plan sent after connect or switch-on (6 entries)
+``XP NO FIX BLOSS``        X-Plane lacks BLOSS (it came back as a lat/lon point), or
+                           lost it; rolled back
+``XP MOVED GVO 0.6NM``     X-Plane's GVO is 0.6 nm from ours; rolled back
+``XP EXTRA ELZUS``         X-Plane added ELZUS; rolled back
+``XP TYPE GVO``            GVO came back as another kind of fix; rolled back
+``XP APPROACH DIFFERS``    X-Plane kept an approach we did not send; rolled back
+``XP NO READBACK``         No read-back within the settle time and 5 s; rolled back
+``XP EDITED IN SIM``       The plan was changed in the sim; it stays until the next send
+``XP OWN PLAN``            Our engine has no plan loaded and X-Plane has one
+``XP NO FMS``              This X-Plane has no flight plan API (before 12.1)
+=========================  ======================================================
+
+``XFSTAT`` is 0 no link, 1 in step, 2 syncing, 3 partial, 4 differ. It is
+rewritten on each heartbeat from the in-sim plugin (one a second) with a
+``tol`` of 3 s, so it goes old when X-Plane stops, and reads 0, flagged old,
+once the gateway gives the link up (3 s without a message; it reconnects every
+2 s). ``XFILL`` (0 off, 1 send) is the pilot's switch; it starts at 1, and
+``state_persist`` keeps it across a restart. The adapter is the only writer of
+``XFSTAT`` and ``XFMSG``.
+
+Each send logs the alignment of our points to X-Plane's entries (brief 5.4) for
+the active-leg work to come (FPLX5); nothing uses it yet.
+
+::
+
+  crossfill:
+    enabled: true
+    host: 192.168.1.20   # the X-Plane machine; default ipaddress
+    port: 49820
+    device: 0            # 0 pilot side, 1 copilot side
