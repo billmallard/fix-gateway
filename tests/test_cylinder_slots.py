@@ -8,7 +8,6 @@
 import importlib
 import logging
 import shutil
-import time
 
 import pytest
 
@@ -16,6 +15,7 @@ import fixgw.database as database
 import fixgw.plugin as plugin
 import fixgw.plugins.grand_rapids_eis as eis
 from tests.plugins.grand_rapids_eis.test_grand_rapids_eis import FakeSerial, frame_4000
+from tests.waiting import wait_until
 
 
 @pytest.fixture
@@ -28,9 +28,7 @@ def four_cylinders(tmp_path):
     variables.write_text(text.replace("  c: 6 ", "  c: 4 ", 1))
     importlib.reload(database)
     database.init(str(config / "database.yaml"))
-    deadline = time.time() + 5
-    while "ZZLOADER" not in database.listkeys() and time.time() < deadline:
-        time.sleep(0.01)
+    wait_until(lambda: "ZZLOADER" in database.listkeys())
     yield config
     database._stop_update_thread()
 

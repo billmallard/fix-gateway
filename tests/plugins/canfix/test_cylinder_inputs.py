@@ -12,7 +12,6 @@ import gc
 import importlib
 import re
 import shutil
-import time
 
 import can
 import can.interfaces.virtual as virtual
@@ -24,6 +23,7 @@ import fixgw.plugins.canfix
 import fixgw.plugins.compute as compute
 from fixgw import cfg
 from fixgw.plugins.canfix import mapping
+from tests.waiting import wait_until
 
 MAP_YAML = "src/fixgw/config/canfix/map.yaml"
 TWO_LANE_MAP_YAML = "src/fixgw/config/canfix/two_lane_map.yaml"
@@ -55,7 +55,8 @@ def _frame(canid, index, value):
     return p.msg
 
 
-def _send(config_data, mapfile, frames):
+def _send(config_data, mapfile, frames, landed=lambda: True):
+    # landed: the writes the frames must make, waited for with every frame received.
     cc, cc_meta = cfg.from_yaml(
         config_data.replace("tests/config/canfix/map.yaml", str(mapfile)),
         metadata=True,
@@ -63,12 +64,12 @@ def _send(config_data, mapfile, frames):
     pl = fixgw.plugins.canfix.Plugin("canfix", cc, cc_meta)
     pl.start()
     bus = can.Bus(cc["channel"], interface=cc["interface"])
-    time.sleep(0.1)
+    wait_until(pl.is_running)
     try:
         for canid, index, value in frames:
             bus.send(_frame(canid, index, value))
-            time.sleep(0.01)
-        time.sleep(0.1)
+        wait_until(lambda: pl.recvcount == len(frames) and landed(),
+                   message=f"{len(frames)} frames received and their writes landed")
     finally:
         pl.stop()
         bus.shutdown()
@@ -88,7 +89,9 @@ def test_cylinder_5_on_six_cylinders_sets_cht15_and_raises_chtmax1(
     try:
         high_alarm = db.get_raw_item("CHTMAX1").get_aux_value("highAlarm")
         frames = [(0x500, i, 180.0) for i in range(4)] + [(0x500, 4, 240.0)]
-        _send(config_data, mapfile, frames)
+        _send(config_data, mapfile, frames,
+              lambda: db.read("CHT15")[0] == pytest.approx(240.0)
+              and db.read("CHTMAX1")[0] == pytest.approx(240.0))
         assert db.read("CHT15")[0] == pytest.approx(240.0)
         assert db.read("CHT14")[0] == pytest.approx(180.0)
         assert db.read("CHTMAX1")[0] == pytest.approx(240.0)
@@ -109,7 +112,8 @@ def test_two_engines_of_24_cylinders_map_each_index_to_its_own_key(
             value = 100.0 + 25 * n + i
             frames.append((canid, i, value))
             expect[f"{prefix}{i + 1}"] = value
-    _send(config_data, MAP_YAML, frames)
+    _send(config_data, MAP_YAML, frames,
+          lambda: {k: db.read(k)[0] for k in expect} == pytest.approx(expect))
     assert len(expect) == 96
     assert {k: db.read(k)[0] for k in expect} == pytest.approx(expect)
     assert db.read("CHT224")[0] == pytest.approx(expect["CHT224"])
@@ -120,7 +124,10 @@ def test_an_index_past_c_is_ignored_not_an_error(config_data, tmp_path):
     # Index 5 is the last cylinder; 6 and up are past c.
     frames = [(0x500, 6, 250.0), (0x500, 255, 251.0), (0x502, 6, 700.0)]
     frames += [(0x500, 5, 190.0), (0x502, 5, 650.0)]
-    pl = _send(config_data, MAP_YAML, frames)
+    # The frames past c write nothing; the two after them land last.
+    pl = _send(config_data, MAP_YAML, frames,
+               lambda: db.read("CHT16")[0] == pytest.approx(190.0)
+               and db.read("EGT16")[0] == pytest.approx(650.0))
     assert db.read("CHT16")[0] == pytest.approx(190.0)
     assert db.read("EGT16")[0] == pytest.approx(650.0)
     for n in range(1, 6):
@@ -193,7 +200,8 @@ def test_a_stopped_plugin_costs_the_next_one_no_frame(
         db = _db(tmp_path, 1, 6)
         monkeypatch.setattr(virtual, "deepcopy", collect_then_copy)
         frames = [(0x500, i, 180.0 + i) for i in range(6)]
-        pl = _send(config_data, MAP_YAML, frames)
+        pl = _send(config_data, MAP_YAML, frames,
+                   lambda: db.read("CHT16")[0] == pytest.approx(185.0))
     finally:
         gc.enable()
     assert pl.get_status()["Received Frames"] == 6

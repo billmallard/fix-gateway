@@ -4,7 +4,6 @@ import importlib.util
 import io
 import os
 import pty
-import time
 import tty
 
 import pytest
@@ -12,6 +11,7 @@ import pytest
 import fixgw.database as database
 import fixgw.plugins.onspeed as onspeed
 from fixgw.plugins.onspeed.sentence import parse
+from tests.waiting import wait_until
 
 _spec = importlib.util.spec_from_file_location("onspeed_sim", "tools/onspeed_sim.py")
 sim = importlib.util.module_from_spec(_spec)
@@ -74,16 +74,11 @@ def test_plugin_reads_the_simulator_through_a_real_pty():
     p = onspeed.Plugin("onspeed", {"port": os.ttyname(slave)}, {})
     p.run()
     try:
-        deadline = time.monotonic() + 5
-        while not p.thread.port_open and time.monotonic() < deadline:
-            time.sleep(0.01)
-        assert p.thread.port_open
+        wait_until(lambda: p.thread.port_open)
         lines = list(sim.sentences(int(sim.TAXI_S * sim.RATE_HZ) + 40))
         for line in lines:
             os.write(master, line)
-        deadline = time.monotonic() + 5
-        while p.thread.counters["lines"] < len(lines) - 1 and time.monotonic() < deadline:
-            time.sleep(0.02)
+        wait_until(lambda: p.thread.counters["lines"] >= len(lines) - 1)
     finally:
         p.stop()
         os.close(master)

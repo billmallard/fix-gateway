@@ -18,6 +18,7 @@ from fixgw.autopilot_names import LATERAL_MODES, REQUESTS, VERTICAL_MODES
 from fixgw.autopilot import MSG_HOLD_S
 from fixgw.plugins.tessera import autopilot, protocol
 from fixgw.plugins.tessera.page import LVL_OFF_COLOR, MODE_LOOKS, Page, PageError
+from tests.waiting import wait_until
 
 from .test_tessera import (  # noqa: F401
     SHIPPED_CONNECTION,
@@ -26,7 +27,6 @@ from .test_tessera import (  # noqa: F401
     fast,
     rig,
     tile,
-    wait_for,
 )
 
 SHIPPED_AP = "src/fixgw/config/tessera/autopilot.yaml"
@@ -114,7 +114,7 @@ def test_each_mode_key_writes_its_request_then_bumps_the_counter(rig, database):
     p, panel = ap_rig(rig, database)
     for n, (key_id, mode) in enumerate(MODE_KEYS.items(), start=1):
         assert panel.press(key_id)
-        assert wait_for(lambda: ("ok", key_id) in panel.feedback)
+        wait_until(lambda: ("ok", key_id) in panel.feedback)
         assert rec.calls[-2:] == [("APCMD", mode), ("APCMDSEQ", n)]
     assert len(rec.calls) == 2 * len(MODE_KEYS)
 
@@ -125,9 +125,9 @@ def test_two_presses_of_one_key_are_two_requests(rig, database):
     database.write("APCMDSEQ", 41)  # another head's earlier requests
     rec.calls.clear()
     panel.press(7)
-    assert wait_for(lambda: len(rec.calls) == 1)
+    wait_until(lambda: len(rec.calls) == 1)
     panel.press(7)
-    assert wait_for(lambda: len(rec.calls) == 2)
+    wait_until(lambda: len(rec.calls) == 2)
     assert rec.calls == [("APCMDSEQ", 42), ("APCMDSEQ", 43)]
 
 
@@ -150,16 +150,16 @@ def test_a_press_lights_nothing(rig, database):
     p, panel = ap_rig(rig, database)
     pushes = p.thread.counters["pushes"]
     panel.press(7)
-    assert wait_for(lambda: ("ok", 7) in panel.feedback)
+    wait_until(lambda: ("ok", 7) in panel.feedback)
     # The press wrote APCMD and APCMDSEQ, which no key shows: nothing is
     # pushed, and HDG is still off.  (Three refresh periods for a push that
     # should not come.)
-    time.sleep(3 * p.thread.min_refresh)
+    time.sleep(3 * p.thread.min_refresh)  # Behaviour under test: no push may come.
     assert p.thread.counters["pushes"] == pushes
     assert tile(panel, 7)["label"] == "OFF"
     # The source enters HDG: now it lights.
     database.write("APLAT", "HDG")
-    assert wait_for(lambda: tile(panel, 7)["label"] == "ACTIVE")
+    wait_until(lambda: tile(panel, 7)["label"] == "ACTIVE")
 
 
 def test_the_page_writes_no_state_key(database):
@@ -219,9 +219,12 @@ def test_each_lamp_follows_its_reported_key(rig, database):
     for state, want in LAMPS:
         assert want != marker
         source(database, APENG=True, FDENG=True, YDENG=True)
-        assert wait_for(lambda: lit(panel) == marker)
+        wait_until(lambda: lit(panel) == marker)
         source(database, **state)
-        assert wait_for(lambda: lit(panel) == want), (state, lit(panel), want)
+        wait_until(
+            lambda: lit(panel) == want,
+            message="row {} to light {}".format(state, want),
+        )
     # Lamps change label, colour and ring only: the grid was built once, so a
     # press waiting for its feedback is never dropped by a lamp.
     assert panel.rebuilds == 1
@@ -250,10 +253,10 @@ def test_apcaps_greys_what_the_source_cannot_fly_and_a_press_still_asks(
     }
     # Greyed is a look: the source refuses what it cannot fly, and says why.
     panel.press(11)
-    assert wait_for(lambda: ("APCMD", "YD") in rec.calls)
+    wait_until(lambda: ("APCMD", "YD") in rec.calls)
     # A lit key stays lit whatever APCAPS says: the source is flying it.
     database.write("APVERT", "IAS")
-    assert wait_for(lambda: tile(panel, 10)["label"] == "ACTIVE")
+    wait_until(lambda: tile(panel, 10)["label"] == "ACTIVE")
 
 
 def test_stale_state_is_removed_not_frozen(rig, database):
@@ -264,17 +267,19 @@ def test_stale_state_is_removed_not_frozen(rig, database):
     for key in autopilot.STATE_KEYS:
         for flag in ("old", "bad", "fail"):
             setattr(database.get_raw_item(key), flag, True)
-            assert wait_for(
-                lambda: set(looks(panel).values()) == {"NO DATA"}
-            ), (key, flag)
+            wait_until(
+                lambda: set(looks(panel).values()) == {"NO DATA"},
+                message="every mode key to read NO DATA with {} {}".format(key, flag),
+            )
             assert all(tile(panel, i)["gauge"]["p"] == 0 for i in MODE_KEYS)
             setattr(database.get_raw_item(key), flag, False)
             # The source's next write: the reading is whole again.
             source(database, APENG=True, APLAT="HDG", APVERT="ALT")
-            assert wait_for(
+            wait_until(
                 lambda: lit(panel)
-                == {"AP": "ACTIVE", "HDG": "ACTIVE", "ALT": "ACTIVE"}
-            ), (key, flag)
+                == {"AP": "ACTIVE", "HDG": "ACTIVE", "ALT": "ACTIVE"},
+                message="AP, HDG and ALT to light again after {} {}".format(key, flag),
+            )
 
 
 def test_a_source_that_goes_quiet_is_removed_by_its_tol(rig, database):
@@ -283,7 +288,7 @@ def test_a_source_that_goes_quiet_is_removed_by_its_tol(rig, database):
     p, panel = ap_rig(rig, database, APENG=True)
     assert tile(panel, 5)["label"] == "ACTIVE"
     database.get_raw_item("APLATARM").expire()
-    assert wait_for(lambda: tile(panel, 5)["label"] == "NO DATA")
+    wait_until(lambda: tile(panel, 5)["label"] == "NO DATA")
 
 
 def test_lvl_is_one_press(rig, database):
@@ -295,7 +300,7 @@ def test_lvl_is_one_press(rig, database):
     p, panel = ap_rig(rig, database)
     database.get_raw_item("APLAT").old = True  # even with no autopilot data
     panel.press(12)
-    assert wait_for(lambda: rec.calls == [("APCMD", "LVL")])
+    wait_until(lambda: rec.calls == [("APCMD", "LVL")])
     assert "cf" not in tile(panel, 12)
 
 
@@ -334,7 +339,7 @@ def test_a_tap_on_a_target_gives_pyefis_knob_to_it(rig, database, key_id, shown,
     rec = Ordered(database, [focus])
     p, panel = ap_rig(rig, database)
     panel.press(key_id)
-    assert wait_for(lambda: ("ok", key_id) in panel.feedback)
+    wait_until(lambda: ("ok", key_id) in panel.feedback)
     assert rec.calls == [(focus, True), (focus, False)]
 
 
@@ -343,7 +348,7 @@ def test_the_targets_show_the_bus_values(rig, database):
     for key, value in (("HEADBUG", 95.0), ("ALTSEL", 8500), ("VSSEL", -700), ("IASSEL", 105.0)):
         database.write(key, value)
     want = {1: "095", 2: "8500", 3: "-700", 4: "105"}
-    assert wait_for(lambda: {i: tile(panel, i)["gauge"]["t"] for i in want} == want)
+    wait_until(lambda: {i: tile(panel, i)["gauge"]["t"] for i in want} == want)
 
 
 def test_focus_buttons_are_bool_keys_in_the_database(database):
@@ -401,10 +406,13 @@ REFUSAL = "NAV refused: no signal on NAV1"
 
 
 def notices_settle(panel, n):
-    """True once the panel has shown n banners and no more come."""
-    if not wait_for(lambda: len(panel.notices) >= n):
-        return False
-    time.sleep(0.3)
+    """True once the panel has shown n banners and no more come.  Raises
+    AssertionError if fewer than n ever come."""
+    wait_until(
+        lambda: len(panel.notices) >= n,
+        message="the panel to show {} banner(s)".format(n),
+    )
+    time.sleep(0.3)  # Behaviour under test: no further banner may come.
     return len(panel.notices) == n
 
 
@@ -428,7 +436,7 @@ def test_a_message_shows_once_however_often_the_source_rewrites_it(rig, database
         source(database, APMSG=REFUSAL)
     assert notices_settle(panel, 1)
     source(database, APMSG="")  # the hold ran out
-    assert wait_for(lambda: p.thread.noticed == "")
+    wait_until(lambda: p.thread.noticed == "")
     source(database, APMSG=REFUSAL)  # the same refusal, a new press
     assert notices_settle(panel, 2)
 
@@ -440,7 +448,7 @@ def test_a_stale_message_is_not_shown(rig, database):
     database.get_raw_item("APMSG").old = True
     p, panel = rig(page=SHIPPED_AP, notify=True)
     assert accepted(p, panel)
-    time.sleep(0.3)
+    time.sleep(0.3)  # Behaviour under test: the stale message must not be shown.
     assert panel.notices == []
 
 
@@ -451,9 +459,9 @@ def test_the_banner_waits_for_the_autopilot_page(rig, database):
     p, panel = rig(pages=[(SHIPPED_PAGE, None), (SHIPPED_AP, "lc:e1de")], notify=True)
     assert accepted(p, panel)
     source(database, APMSG=REFUSAL)
-    time.sleep(0.3)
+    time.sleep(0.3)  # Behaviour under test: no banner off the autopilot page.
     assert panel.notices == []
-    assert wait_for(lambda: p.thread.rail_ok)
+    wait_until(lambda: p.thread.rail_ok)
     assert panel.tap_rail(1)
     assert notices_settle(panel, 1)
 
@@ -464,7 +472,7 @@ def test_a_panel_without_banners_gets_no_notify_line(rig, database):
     p, panel = rig(page=SHIPPED_AP)
     source(database, APMSG=REFUSAL)
     assert accepted(p, panel)
-    time.sleep(0.3)
+    time.sleep(0.3)  # Behaviour under test: no AD_NOTIFY line may be sent.
     assert panel.lines("AD_NOTIFY") == []
 
 

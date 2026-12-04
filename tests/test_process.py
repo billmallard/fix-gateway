@@ -18,12 +18,14 @@ import unittest
 
 # import string
 # import io
+import os
 import subprocess
 import sys
+import threading
 
 # import fixgw
 # import fixgw.server
-import time
+from tests.waiting import wait_until
 
 
 class TestProcess(unittest.TestCase):
@@ -40,12 +42,40 @@ class TestProcess(unittest.TestCase):
                 "--debug",
                 "--config-file",
                 "tests/config/minimal.yaml",
-            ]
+            ],
+            stderr=subprocess.PIPE,
+            text=True,
+            # main_setup() exits 0 at once when INVOCATION_ID says systemd
+            # started it without "auto start"; a CI runner under systemd
+            # sets it, and then nothing here would be tested.
+            env={k: v for k, v in os.environ.items() if k != "INVOCATION_ID"},
         )
-        time.sleep(0.3)
-        p.terminate()
-        x = p.wait()
-        self.assertEqual(x, 0)
+        log = []
+
+        def drain():
+            for line in p.stderr:
+                log.append(line)
+
+        reader = threading.Thread(target=drain, daemon=True)
+        reader.start()
+        # main_setup() installs the SIGTERM handler, then run() logs this
+        # (--debug) before it starts the plugins.  A SIGTERM before the
+        # handler kills the process with -15 instead of a clean exit.
+        try:
+            wait_until(
+                lambda: p.poll() is not None
+                or any("Attempting to start plugin" in line for line in log),
+                timeout=30,
+                message="the gateway to start its plugins",
+            )
+            early_exit = p.poll()
+        finally:
+            p.terminate()
+            x = p.wait()
+            reader.join(5)
+            p.stderr.close()
+        self.assertIsNone(early_exit, "the gateway exited before starting its plugins:\n" + "".join(log))
+        self.assertEqual(x, 0, "".join(log))
 
     def tearDown(self):
         pass

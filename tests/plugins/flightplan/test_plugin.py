@@ -20,6 +20,7 @@ import fixgw.geo as geo
 import fixgw.plugin as plugin_base
 import fixgw.plugins.flightplan as flightplan
 import fixgw.plugins.flightplan.engine as engine
+from tests.waiting import wait_until
 
 from .routes import load
 
@@ -465,14 +466,12 @@ def test_position_feed_during_restore_delay_does_not_overwrite_the_persisted_pla
         while time.time() < deadline:
             database.write("LAT", 34.45)
             database.write("LONG", -119.9)
-            time.sleep(0.2)
+            time.sleep(0.2)  # Simulated 5 Hz feed: the pacing is the scenario, not a wait.
         assert pl.thread._position_seen  # the callbacks really ran
         assert pl.thread.engine.count == 0  # still inside the window
         assert json.loads(state_file.read_text()) == snapshot
 
-        deadline = time.time() + 3.0
-        while pl.thread.engine.count == 0 and time.time() < deadline:
-            time.sleep(0.05)
+        wait_until(lambda: pl.thread.engine.count != 0, timeout=3.0)
     finally:
         pl.stop()
 
@@ -492,7 +491,9 @@ def test_stop_inside_restore_delay_does_not_overwrite_the_persisted_plan(databas
 
     pl = flightplan.Plugin("flightplan", make_config(tmp_path, restore_delay=5.0), {})
     pl.run()
-    time.sleep(0.1)
+    # The thread is in its restore_delay wait; stopping before or inside that
+    # wait takes the same path (getout set, _restore() never runs).
+    wait_until(pl.thread.is_alive)
     pl.stop()
 
     assert pl.thread.engine.count == 0
@@ -576,7 +577,7 @@ def test_lifecycle_start_stop_real_thread(database, tmp_path):
     pl = flightplan.Plugin("flightplan", make_config(tmp_path, restore_delay=0.05), {})
     pl.run()
     assert pl.thread.is_alive()
-    time.sleep(0.15)  # let it pass the restore point at least once
+    wait_until(lambda: pl.thread._restore_done)  # let it pass the restore point at least once
     pl.stop()
     assert not pl.thread.is_alive()
     assert pl.get_status()["Route"] == ""

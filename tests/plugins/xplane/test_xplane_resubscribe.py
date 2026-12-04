@@ -19,6 +19,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from fixgw.plugins.xplane import MainThread
+from tests.waiting import wait_until
 
 DATAREF = "sim/cockpit/autopilot/heading_mag"
 
@@ -96,23 +97,16 @@ def gateway():
     t.close()
 
 
-def _wait_for(writes, value, timeout):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if ("HEADBUG", pytest.approx(value)) in writes:
-            return True
-        time.sleep(0.02)
-    return False
-
-
 def test_xplane_started_after_gateway_streams(gateway):
     t, xp_port, writes = gateway
-    time.sleep(0.5)                  # gateway's first subscription goes nowhere
+    # Behaviour under test: the gateway's first subscription (and a re-send
+    # at 0.3 s) goes nowhere while X-Plane is not running.
+    time.sleep(0.5)
     assert writes == []
     xp = FakeXPlane(xp_port, 270.0)
     try:
-        assert _wait_for(writes, 270.0, 2.0), \
-            "no RREF data from an X-Plane started after the gateway"
+        wait_until(lambda: ("HEADBUG", pytest.approx(270.0)) in writes,
+                   message="RREF data from an X-Plane started after the gateway")
     finally:
         xp.stop()
 
@@ -121,14 +115,16 @@ def test_xplane_restart_under_running_gateway_streams_again(gateway):
     t, xp_port, writes = gateway
     xp = FakeXPlane(xp_port, 90.0)
     try:
-        assert _wait_for(writes, 90.0, 2.0)
+        wait_until(lambda: ("HEADBUG", pytest.approx(90.0)) in writes)
     finally:
         xp.stop()
-    time.sleep(0.5)                  # X-Plane down; its subscriptions are gone
+    # Behaviour under test: X-Plane stays down across a re-send; its
+    # subscriptions are gone.
+    time.sleep(0.5)
     xp = FakeXPlane(xp_port, 180.0)  # fresh sim, empty subscription table
     try:
-        assert _wait_for(writes, 180.0, 2.0), \
-            "no RREF data after X-Plane restarted under a running gateway"
+        wait_until(lambda: ("HEADBUG", pytest.approx(180.0)) in writes,
+                   message="RREF data after X-Plane restarted under a running gateway")
     finally:
         xp.stop()
 
@@ -139,9 +135,9 @@ def test_resubscribe_cadence_is_wall_clock_under_traffic(gateway):
     t, xp_port, writes = gateway
     xp = FakeXPlane(xp_port, 45.0)   # streams ~50 packets/s while subscribed
     try:
-        assert _wait_for(writes, 45.0, 2.0)
+        wait_until(lambda: ("HEADBUG", pytest.approx(45.0)) in writes)
         before = xp.requests
-        time.sleep(1.5)
+        time.sleep(1.5)  # Behaviour under test: the re-send cadence over 1.5 s.
         resent = xp.requests - before
     finally:
         xp.stop()

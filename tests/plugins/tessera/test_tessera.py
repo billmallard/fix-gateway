@@ -21,6 +21,8 @@ import fixgw.plugins.tessera as tessera
 from fixgw.plugins.tessera import protocol
 from fixgw.plugins.tessera.page import BAD_TEXT, Page, PageError
 
+from tests.waiting import wait_until
+
 from .panel import VIEWS, ScriptedPanel
 
 SHIPPED_PAGE = "src/fixgw/config/tessera/page.yaml"
@@ -28,14 +30,6 @@ SHIPPED_MAP = "src/fixgw/config/tessera/map.yaml"
 SHIPPED_CONNECTION = "src/fixgw/config/connections/tessera.yaml"
 MAP_ICON = "lc:e110"  # Lucide "map"
 
-
-def wait_for(condition, timeout=3.0):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if condition():
-            return True
-        time.sleep(0.01)
-    return condition()
 
 
 class Recorder:
@@ -96,7 +90,7 @@ def rig(database, tmp_path, fast):
 
 
 def accepted(p, panel, n=1):
-    return wait_for(
+    return wait_until(
         lambda: panel.layouts_accepted >= n and p.thread.counters["acks"] >= n
     )
 
@@ -140,7 +134,7 @@ def test_handshake_accepts_the_v3_chip_build(rig):
 )
 def test_handshake_refuses_other_devices_and_retries(rig, kwargs):
     p, panel = rig(**kwargs)
-    assert wait_for(lambda: p.thread.counters["refused"] >= 2)
+    wait_until(lambda: p.thread.counters["refused"] >= 2)
     assert not p.thread.connected
     assert panel.lines("AD_CFG") == [] and panel.lines("AD_PING") == []
     assert len(panel.lines('{"cmd":"get_info"}')) >= 2
@@ -153,7 +147,7 @@ def test_silent_device_is_not_a_panel(rig):
     # The first handshake may already have finished; force a fresh one.
     panel.unplug()
     panel.plug()
-    assert wait_for(p2_errors)
+    wait_until(p2_errors)
     assert not p.thread.connected
 
 
@@ -167,9 +161,9 @@ def test_early_press_from_an_earlier_session_is_dropped(rig, database):
     # A press sent before the handshake answer belongs to the old session:
     # it is never answered and writes nothing.
     panel.press_before_info = 3
-    assert wait_for(lambda: p.thread.counters["connects"] == 2)
+    wait_until(lambda: p.thread.counters["connects"] == 2)
     assert accepted(p, panel, 2)
-    time.sleep(0.2)
+    time.sleep(0.2)  # Behaviour under test: the old press must stay unanswered.
     assert panel.press_before_info is None  # it was sent
     assert panel.feedback == [] and rec.calls == []
     assert p.thread.counters["presses"] == 0
@@ -181,7 +175,7 @@ def test_early_press_from_an_earlier_session_is_dropped(rig, database):
 def test_ping_every_second(rig):
     p, panel = rig()
     assert accepted(p, panel)
-    time.sleep(4.2)
+    time.sleep(4.2)  # Behaviour under test: the 1 s ping period, over four pings.
     pings = [t for t, _ in panel.lines("AD_PING")]
     gaps = [b - a for a, b in zip(pings, pings[1:])]
     assert len(pings) >= 4
@@ -190,10 +184,9 @@ def test_ping_every_second(rig):
 
 def test_pings_continue_while_a_push_waits_for_its_answer(rig, monkeypatch):
     monkeypatch.setattr(tessera.MainThread, "ack_seconds", 3.0)
-    p, panel = rig()
-    panel.ignore_cfg_end = 1
-    assert wait_for(
-        lambda: p.thread.counters["acks"] == 1, 5
+    p, panel = rig(ignore_cfg_end=1)
+    wait_until(
+        lambda: p.thread.counters["acks"] == 1, timeout=5
     )  # answered after the resend at 3 s
     pings = [t for t, _ in panel.lines("AD_PING")]
     first_end = panel.lines("AD_CFG_END")[0][0]
@@ -208,7 +201,7 @@ TIME_LINE = re.compile(r"^AD_TIME \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2} 24h$")
 def test_clock_is_set_to_utc_in_24_hour_form_on_connect(rig):
     p, panel = rig(clock_12h=True)  # an earlier host left the panel on 12h
     assert accepted(p, panel)
-    assert wait_for(lambda: panel.clock is not None)
+    wait_until(lambda: panel.clock is not None)
     sent = panel.lines("AD_TIME")
     assert len(sent) == 1 and TIME_LINE.match(sent[0][1]), sent
     # The host's UTC, with no zone marker: the panel shows what it is sent.
@@ -231,7 +224,7 @@ def test_clock_is_sent_again_every_interval(rig, monkeypatch):
     monkeypatch.setattr(tessera.MainThread, "time_interval", 0.5)
     p, panel = rig()
     assert accepted(p, panel)
-    time.sleep(2.2)
+    time.sleep(2.2)  # Behaviour under test: the 0.5 s clock interval, over four sends.
     sent = [t for t, _ in panel.lines("AD_TIME")]
     gaps = [b - a for a, b in zip(sent, sent[1:])]
     assert len(sent) >= 4
@@ -245,10 +238,10 @@ def test_clock_interval_ships_as_ten_minutes():
 def test_clock_is_sent_again_after_a_restart_behind_an_open_port(rig):
     p, panel = rig(config={"identify_interval": 0.3})
     assert accepted(p, panel)
-    assert wait_for(lambda: panel.clock is not None)
+    wait_until(lambda: panel.clock is not None)
     panel.reboot(boot_id=42, replug=False)  # the restart clears the panel's clock
-    assert wait_for(lambda: p.thread.boot_id == 42)
-    assert wait_for(lambda: panel.clock is not None)
+    wait_until(lambda: p.thread.boot_id == 42)
+    wait_until(lambda: panel.clock is not None)
     assert len(panel.lines("AD_TIME")) == 2
     assert p.thread.counters["connects"] == 1
 
@@ -257,8 +250,8 @@ def test_clock_is_sent_again_on_reconnect(rig):
     p, panel = rig()
     assert accepted(p, panel)
     panel.reboot(boot_id=5678)
-    assert wait_for(lambda: p.thread.counters["connects"] == 2)
-    assert wait_for(lambda: panel.clock is not None)
+    wait_until(lambda: p.thread.counters["connects"] == 2)
+    wait_until(lambda: panel.clock is not None)
     assert len(panel.lines("AD_TIME")) == 2
 
 
@@ -268,7 +261,7 @@ def test_a_refused_clock_is_logged_once_and_the_link_stays_up(rig, caplog):
     p.thread.utcnow = lambda: datetime.datetime(1970, 1, 1)  # an unset host clock
     p.thread.time_due = 0.0
     p.thread.time_interval = 0.2
-    assert wait_for(lambda: panel.answers.count("AD_TIME INVALID") >= 2)
+    wait_until(lambda: panel.answers.count("AD_TIME INVALID") >= 2)
     assert p.thread.connected and p.thread.counters["connects"] == 1
     refused = [
         r
@@ -310,8 +303,7 @@ def test_page_goes_in_380_character_chunks(rig):
 
 
 def test_unanswered_page_is_sent_once_more_after_the_wait(rig):
-    p, panel = rig()
-    panel.ignore_cfg_end = 1
+    p, panel = rig(ignore_cfg_end=1)
     assert accepted(p, panel)
     ends = [t for t, _ in panel.lines("AD_CFG_END")]
     assert len(ends) == 2
@@ -321,10 +313,9 @@ def test_unanswered_page_is_sent_once_more_after_the_wait(rig):
 
 
 def test_page_unanswered_twice_resets_the_link(rig):
-    p, panel = rig()
-    panel.ignore_cfg_end = 2
-    assert wait_for(
-        lambda: p.thread.counters["connects"] >= 2 and p.thread.counters["acks"] >= 1, 5
+    p, panel = rig(ignore_cfg_end=2)
+    wait_until(
+        lambda: p.thread.counters["connects"] >= 2 and p.thread.counters["acks"] >= 1, timeout=5
     )
     assert "did not answer the page twice" in p.thread.last_error
     assert p.thread.counters["resends"] == 1
@@ -338,17 +329,17 @@ def test_invalid_answer_stops_pushes_and_presses(rig, database):
         ]
     }
     p, panel = rig(page=page)
-    assert wait_for(lambda: p.thread.counters["invalid"] == 1)
+    wait_until(lambda: p.thread.counters["invalid"] == 1)
     assert panel.answers[-1] == "AD_CFG_END INVALID"
     database.write("BARO", 30.10)
-    time.sleep(0.4)
+    time.sleep(0.4)  # Behaviour under test: no push may follow an INVALID answer.
     assert len(panel.lines("AD_CFG_END")) == 1  # the same answer would come back
     assert p.thread.counters["resends"] == 0
 
 
 def test_too_big_answer_is_reported(rig):
     p, panel = rig(page=long_page(), layout_max=1000)
-    assert wait_for(lambda: p.thread.counters["too_big"] == 1)
+    wait_until(lambda: p.thread.counters["too_big"] == 1)
     assert panel.answers[-1] == "AD_CFG_END TOO_BIG 1000"
     assert p.thread.rejected and p.thread.counters["resends"] == 0
 
@@ -356,7 +347,7 @@ def test_too_big_answer_is_reported(rig):
 def test_a_page_over_8192_bytes_is_never_sent(rig, monkeypatch):
     monkeypatch.setattr(protocol, "LAYOUT_MAX", 500)
     p, panel = rig(page=long_page())
-    assert wait_for(lambda: p.thread.rejected)
+    wait_until(lambda: p.thread.rejected)
     assert panel.lines("AD_CFG") == []
 
 
@@ -371,9 +362,9 @@ def test_a_changed_value_is_pushed_in_place(rig, database):
     p, panel = rig()
     assert accepted(p, panel)
     database.write("BARO", 30.12)
-    assert wait_for(lambda: tile(panel, 1)["gauge"]["t"] == "30.12")
+    wait_until(lambda: tile(panel, 1)["gauge"]["t"] == "30.12")
     database.write("HEADBUG", 7.0)
-    assert wait_for(lambda: tile(panel, 4)["gauge"]["t"] == "007")
+    wait_until(lambda: tile(panel, 4)["gauge"]["t"] == "007")
     # Only label, colour and gauge text changed: the panel never rebuilt the
     # grid, so a press waiting for feedback would have survived.
     assert panel.rebuilds == 1
@@ -387,9 +378,9 @@ def test_map_range_shows_the_range_in_nm(rig, database):
     assert accepted(p, panel)
     assert tile(panel, 10)["gauge"]["t"] == "10 NM"
     database.write("MAPRANGE", 59.6)      # a free knob zoom, as pyEfis publishes
-    assert wait_for(lambda: tile(panel, 10)["gauge"]["t"] == "60 NM")
+    wait_until(lambda: tile(panel, 10)["gauge"]["t"] == "60 NM")
     database.write("MAPRANGE", 2000.0)    # the Beelink ladder's longest rung
-    assert wait_for(lambda: tile(panel, 10)["gauge"]["t"] == "2000 NM")
+    wait_until(lambda: tile(panel, 10)["gauge"]["t"] == "2000 NM")
 
 
 def test_cdi_src_shows_the_source_by_name(rig, database):
@@ -399,7 +390,7 @@ def test_cdi_src_shows_the_source_by_name(rig, database):
     assert accepted(p, panel)
     for value, name in ((0.0, "VLOC1"), (1.0, "VLOC2"), (2.0, "GPS")):
         database.write("NAVSRC", value)
-        assert wait_for(lambda: tile(panel, 9)["gauge"]["t"] == name)
+        wait_until(lambda: tile(panel, 9)["gauge"]["t"] == name)
     assert panel.rebuilds == 1
 
 
@@ -429,7 +420,7 @@ def test_bad_value_shows_dashes_without_a_rebuild(rig, database):
     p, panel = rig()
     assert accepted(p, panel)
     database.get_raw_item("BARO").bad = True
-    assert wait_for(lambda: tile(panel, 1)["gauge"]["t"] == BAD_TEXT)
+    wait_until(lambda: tile(panel, 1)["gauge"]["t"] == BAD_TEXT)
     assert tile(panel, 1)["color"] == "#FF3030"
     assert panel.rebuilds == 1
 
@@ -439,7 +430,7 @@ def test_an_unchanged_value_is_not_pushed_again(rig, database):
     assert accepted(p, panel)
     for _ in range(5):
         database.write("BARO", 29.92)
-    time.sleep(0.4)
+    time.sleep(0.4)  # Behaviour under test: an unchanged value must not be pushed.
     assert len(panel.lines("AD_CFG_BEGIN")) == 1
 
 
@@ -452,7 +443,7 @@ def test_press_writes_its_fix_key_and_answers_ok(rig, database):
     p, panel = rig()
     assert accepted(p, panel)
     assert panel.press(3)
-    assert wait_for(lambda: panel.feedback == [("ok", 3)])
+    wait_until(lambda: panel.feedback == [("ok", 3)])
     assert rec.calls == [("TSBTN12", True), ("TSBTN12", False)]
 
 
@@ -461,7 +452,7 @@ def test_press_on_a_key_without_an_action_flashes_red(rig, database):
     assert accepted(p, panel)
     before = database.writers()
     assert panel.press(8)                  # CRS: shown, no press
-    assert wait_for(lambda: panel.feedback == [("alert", 8)])
+    wait_until(lambda: panel.feedback == [("alert", 8)])
     assert database.writers() == before
 
 
@@ -471,7 +462,7 @@ def test_long_press_writes_nothing(rig, database):
     p, panel = rig()
     assert accepted(p, panel)
     panel.press(3, hold=True)
-    assert wait_for(lambda: panel.feedback == [("alert", 3)])
+    wait_until(lambda: panel.feedback == [("alert", 3)])
     assert rec.calls == []
 
 
@@ -480,12 +471,11 @@ def test_press_before_the_panel_accepted_the_page_writes_nothing(rig, database):
     press on it must not run the host page's action for that id."""
     rec = Recorder()
     database.callback_add("test", "TSBTN12", rec, None)
-    p, panel = rig()
-    panel.ignore_cfg_end = 99
+    p, panel = rig(ignore_cfg_end=99)
     panel.layout = [{"id": 3, "label": "SAVED"}]
-    assert wait_for(lambda: p.thread.connected)
+    wait_until(lambda: p.thread.connected)
     panel.press(3)
-    assert wait_for(lambda: panel.feedback == [("alert", 3)])
+    wait_until(lambda: panel.feedback == [("alert", 3)])
     assert rec.calls == []
 
 
@@ -509,7 +499,7 @@ def test_a_press_writes_no_key_the_page_file_does_not_name(rig, database):
                     }
                 )
             )
-    assert wait_for(lambda: len(panel.feedback) == protocol.MAX_KEYS)
+    wait_until(lambda: len(panel.feedback) == protocol.MAX_KEYS)
     written = {
         k
         for k, v in database.writers().items()
@@ -530,7 +520,7 @@ def test_the_hdg_bug_key_pulses_pyefis_heading_bug_focus_button(rig, database):
     p, panel = rig()
     assert accepted(p, panel)
     panel.press(4)
-    assert wait_for(lambda: ("ok", 4) in panel.feedback)
+    wait_until(lambda: ("ok", 4) in panel.feedback)
     assert rec.calls == [("TSBTN132", True), ("TSBTN132", False)]
 
 
@@ -547,7 +537,7 @@ def test_the_range_keys_pulse_pyefis_map_range_buttons(rig, database, key_id, pu
     p, panel = rig()
     assert accepted(p, panel)
     panel.press(key_id)
-    assert wait_for(lambda: ("ok", key_id) in panel.feedback)
+    wait_until(lambda: ("ok", key_id) in panel.feedback)
     assert rec.calls == [(pulsed, True), (pulsed, False)]
 
 
@@ -563,10 +553,10 @@ def test_the_declutter_key_names_each_level_and_pulses_the_glass_slot(rig, datab
     assert tile(panel, 4)["gauge"]["t"] == "ALL"     # the shipped initial 0
     for level, text in ((1, "-1"), (2, "-2"), (3, "-3"), (4, "-4"), (0, "ALL")):
         database.write("MAPDCLTR", level)
-        assert wait_for(lambda: tile(panel, 4)["gauge"]["t"] == text)
+        wait_until(lambda: tile(panel, 4)["gauge"]["t"] == text)
     assert panel.rebuilds == 1
     panel.press(4)
-    assert wait_for(lambda: ("ok", 4) in panel.feedback)
+    wait_until(lambda: ("ok", 4) in panel.feedback)
     assert rec.calls == [("TSBTN150", True), ("TSBTN150", False)]
 
 
@@ -579,7 +569,7 @@ def test_the_baro_key_pulses_pyefis_baro_focus_button(rig, database):
     p, panel = rig()
     assert accepted(p, panel)
     panel.press(1)
-    assert wait_for(lambda: ("ok", 1) in panel.feedback)
+    wait_until(lambda: ("ok", 1) in panel.feedback)
     assert rec.calls == [("TSBTN136", True), ("TSBTN136", False)]
 
 
@@ -596,7 +586,7 @@ def test_the_menu_key_is_a_gear_that_pulses_pyefis_sysmenu(rig, database):
     # The firmware draws the icon only on a key with no gauge (ui.cpp build_keys).
     assert "gauge" not in gear
     panel.press(18)
-    assert wait_for(lambda: ("ok", 18) in panel.feedback)
+    wait_until(lambda: ("ok", 18) in panel.feedback)
     assert rec.calls == [("SYSMENU", True), ("SYSMENU", False)]
 
 
@@ -609,13 +599,13 @@ def test_reconnects_after_an_unplug_and_pushes_the_page_again(rig, database):
     p, panel = rig()
     assert accepted(p, panel)
     panel.unplug()
-    assert wait_for(lambda: not p.thread.connected)
-    time.sleep(0.3)  # unplugged for a few reconnect attempts
+    wait_until(lambda: not p.thread.connected)
+    time.sleep(0.3)  # Behaviour under test: unplugged for a few reconnect attempts.
     panel.plug()
-    assert wait_for(lambda: p.thread.counters["connects"] == 2)
+    wait_until(lambda: p.thread.counters["connects"] == 2)
     assert accepted(p, panel, 2)
     panel.press(5)
-    assert wait_for(lambda: ("ok", 5) in panel.feedback)
+    wait_until(lambda: ("ok", 5) in panel.feedback)
     assert rec.calls == [("TSBTN129", True), ("TSBTN129", False)]
 
 
@@ -623,7 +613,7 @@ def test_a_new_boot_id_on_reconnect_is_a_panel_restart(rig):
     p, panel = rig()
     assert accepted(p, panel)
     panel.reboot(boot_id=5678, reset="panic")
-    assert wait_for(lambda: p.thread.boot_id == 5678)
+    wait_until(lambda: p.thread.boot_id == 5678)
     assert p.thread.counters["restarts"] == 1
     assert accepted(p, panel, 2)
 
@@ -632,7 +622,7 @@ def test_a_restart_behind_an_open_port_is_caught_by_get_info(rig):
     p, panel = rig(config={"identify_interval": 0.3})
     assert accepted(p, panel)
     panel.reboot(boot_id=42, replug=False)
-    assert wait_for(lambda: p.thread.boot_id == 42)
+    wait_until(lambda: p.thread.boot_id == 42)
     assert p.thread.counters["restarts"] == 1
     assert p.thread.counters["connects"] == 1
     assert accepted(p, panel, 2)  # the page went again: the panel had reverted
@@ -642,10 +632,10 @@ def test_a_panel_that_stops_answering_is_reconnected(rig):
     p, panel = rig(config={"identify_interval": 0.3})
     assert accepted(p, panel)
     panel.silent = True
-    assert wait_for(lambda: "stopped answering" in p.thread.last_error, 4)
+    wait_until(lambda: "stopped answering" in p.thread.last_error, timeout=4)
     panel.silent = False
-    assert wait_for(
-        lambda: p.thread.counters["connects"] >= 2 and p.thread.connected, 4
+    wait_until(
+        lambda: p.thread.counters["connects"] >= 2 and p.thread.connected, timeout=4
     )
 
 
@@ -741,7 +731,7 @@ def ids(panel):
 
 
 def railed(p, panel):
-    return wait_for(lambda: p.thread.rail_ok and panel.rail)
+    return wait_until(lambda: p.thread.rail_ok and panel.rail)
 
 
 def test_rail_has_a_button_per_page_and_none_of_the_pc_screens(rig):
@@ -778,14 +768,14 @@ def test_a_rail_tap_shows_that_page(rig):
     assert accepted(p, panel) and railed(p, panel)
     assert ids(panel) == list(range(1, 13)) + [18]
     assert panel.tap_rail(1)
-    assert wait_for(lambda: ids(panel) == [1, 2, 3, 4, 18])
+    wait_until(lambda: ids(panel) == [1, 2, 3, 4, 18])
     assert accepted(p, panel, 2)
     assert panel.context["page"] == "MAP" and panel.lit_rail() == 1
     assert p.get_status()["Page"] == "MAP"
     # The keys button, with the keys showing, goes back to the first page.
     assert panel.tap_rail(0)
-    assert wait_for(lambda: ids(panel) == list(range(1, 13)) + [18])
-    assert wait_for(lambda: panel.context["page"] == "SPIKE")
+    wait_until(lambda: ids(panel) == list(range(1, 13)) + [18])
+    wait_until(lambda: panel.context["page"] == "SPIKE")
     assert panel.lit_rail() == 0
 
 
@@ -793,9 +783,9 @@ def test_a_swipe_right_goes_back_to_the_first_page(rig):
     p, panel = rig(pages=TWO_PAGES)
     assert accepted(p, panel) and railed(p, panel)
     panel.tap_rail(1)
-    assert wait_for(lambda: ids(panel) == [1, 2, 3, 4, 18])
+    wait_until(lambda: ids(panel) == [1, 2, 3, 4, 18])
     assert panel.swipe_right()
-    assert wait_for(lambda: ids(panel) == list(range(1, 13)) + [18])
+    wait_until(lambda: ids(panel) == list(range(1, 13)) + [18])
 
 
 def test_a_press_runs_the_key_of_the_page_shown(rig, database):
@@ -808,7 +798,7 @@ def test_a_press_runs_the_key_of_the_page_shown(rig, database):
     panel.tap_rail(1)
     assert accepted(p, panel, 2)
     panel.press(2)
-    assert wait_for(lambda: ("ok", 2) in panel.feedback)
+    wait_until(lambda: ("ok", 2) in panel.feedback)
     assert rng.calls == [("TSBTN137", True), ("TSBTN137", False)]
     assert baro.calls == []
 
@@ -826,10 +816,10 @@ def test_a_press_before_the_new_page_is_accepted_runs_the_page_still_shown(
     assert accepted(p, panel) and railed(p, panel)
     panel.ignore_cfg_end = 99
     panel.tap_rail(1)
-    assert wait_for(lambda: len(panel.lines("AD_CFG_END")) == 2)
+    wait_until(lambda: len(panel.lines("AD_CFG_END")) == 2)
     assert ids(panel) == list(range(1, 13)) + [18]
     panel.press(2)
-    assert wait_for(lambda: ("ok", 2) in panel.feedback)
+    wait_until(lambda: ("ok", 2) in panel.feedback)
     assert baro.calls == [("TSBTN11", True), ("TSBTN11", False)]
     assert rng.calls == []
 
@@ -844,14 +834,14 @@ def test_a_rail_tap_gives_the_knob_to_the_page(rig, database, index, focus):
     assert accepted(p, panel) and railed(p, panel)
     if index == 0:
         panel.tap_rail(1)
-        assert wait_for(lambda: panel.context["page"] == "MAP")
+        wait_until(lambda: panel.context["page"] == "MAP")
     rec = Recorder()
     database.callback_add("test", focus, rec, None)
     panel.tap_rail(index)
-    assert wait_for(lambda: rec.calls == [(focus, True), (focus, False)])
+    wait_until(lambda: rec.calls == [(focus, True), (focus, False)])
     # A tap on the page already shown gives the knob back to it.
     panel.tap_rail(index)
-    assert wait_for(lambda: len(rec.calls) == 4)
+    wait_until(lambda: len(rec.calls) == 4)
 
 
 def test_connecting_moves_no_knob(rig, database):
@@ -861,7 +851,7 @@ def test_connecting_moves_no_knob(rig, database):
     database.callback_add("test", "TSBTN136", rec, None)
     p, panel = rig(pages=TWO_PAGES)
     assert accepted(p, panel) and railed(p, panel)
-    time.sleep(0.2)
+    time.sleep(0.2)  # Behaviour under test: no focus pulse may follow the connect.
     assert rec.calls == []
 
 
@@ -871,7 +861,7 @@ def test_a_page_without_focus_writes_nothing_on_a_tap(rig, database):
     assert accepted(p, panel) and railed(p, panel)
     before = {k: list(v) for k, v in database.writers().items()}
     panel.tap_rail(1)
-    assert wait_for(lambda: ids(panel) == [1])
+    wait_until(lambda: ids(panel) == [1])
     assert {k: list(v) for k, v in database.writers().items()} == before
 
 
@@ -883,9 +873,9 @@ def test_rail_is_sent_again_after_a_restart_and_the_page_kept(rig):
     assert accepted(p, panel, 2)
     panel.reboot(boot_id=99, replug=False)
     assert panel.rail == []
-    assert wait_for(lambda: p.thread.boot_id == 99)
-    assert wait_for(lambda: panel.rail and len(panel.lines("AD_RAIL ")) == 2)
-    assert wait_for(lambda: p.thread.counters["rails"] == 2)
+    wait_until(lambda: p.thread.boot_id == 99)
+    wait_until(lambda: panel.rail and len(panel.lines("AD_RAIL ")) == 2)
+    wait_until(lambda: p.thread.counters["rails"] == 2)
     assert p.thread.counters["connects"] == 1
     assert accepted(p, panel, 3)
     assert ids(panel) == [1, 2, 3, 4, 18] and panel.context["page"] == "MAP"
@@ -898,8 +888,8 @@ def test_rail_is_sent_again_after_a_reconnect_and_the_page_kept(rig):
     panel.tap_rail(1)
     assert accepted(p, panel, 2)
     panel.reboot(boot_id=77)
-    assert wait_for(lambda: p.thread.counters["connects"] == 2)
-    assert wait_for(lambda: len(panel.lines("AD_RAIL ")) == 2 and panel.rail)
+    wait_until(lambda: p.thread.counters["connects"] == 2)
+    wait_until(lambda: len(panel.lines("AD_RAIL ")) == 2 and panel.rail)
     assert panel.drawn_rail()[1]["g"] == "MAP"
     assert accepted(p, panel, 3)
     assert ids(panel) == [1, 2, 3, 4, 18] and panel.context["page"] == "MAP"
@@ -914,8 +904,8 @@ def test_a_rail_tap_before_the_panel_accepted_the_rail_is_ignored(rig, database)
     assert accepted(p, panel)
     assert [e["k"] for e in panel.drawn_rail()] == list(VIEWS)
     panel.tap_rail(0)
-    assert wait_for(lambda: p.thread.counters["rail_taps"] == 1)
-    time.sleep(0.1)
+    wait_until(lambda: p.thread.counters["rail_taps"] == 1)
+    time.sleep(0.1)  # Behaviour under test: the tap must switch no page and pulse no focus.
     assert rec.calls == [] and p.thread.current == 0
 
 
@@ -923,8 +913,8 @@ def test_a_rail_tap_naming_no_page_is_ignored(rig):
     p, panel = rig(pages=TWO_PAGES)
     assert accepted(p, panel) and railed(p, panel)
     panel.send('{"type":"rail","i":5}')
-    assert wait_for(lambda: p.thread.counters["rail_taps"] == 1)
-    time.sleep(0.1)
+    wait_until(lambda: p.thread.counters["rail_taps"] == 1)
+    time.sleep(0.1)  # Behaviour under test: the tap must switch no page.
     assert p.thread.current == 0 and ids(panel) == list(range(1, 13)) + [18]
 
 

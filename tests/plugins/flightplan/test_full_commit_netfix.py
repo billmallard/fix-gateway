@@ -18,7 +18,6 @@ client's write format (``KEY;value;flags\\n``, ``fix/__init__.py``
 
 import os
 import socket
-import time
 
 import pytest
 
@@ -26,6 +25,7 @@ import fixgw.plugins.flightplan as flightplan
 import fixgw.plugins.flightplan.engine as engine
 import fixgw.plugins.netfix
 from fixgw import cfg
+from tests.waiting import wait_until
 
 # CIFAST: base port + 100 per pytest-xdist worker, so parallel workers never share one.
 PORT = 34931 + 100 * int(os.environ.get("PYTEST_XDIST_WORKER", "gw0")[2:])
@@ -79,6 +79,13 @@ def worst_case_commit(seq):
     return lines, slots, segments
 
 
+def _connect(port):
+    try:
+        return socket.create_connection(("127.0.0.1", port), timeout=2.0)
+    except ConnectionRefusedError:
+        return None
+
+
 @pytest.fixture
 def netfix_and_engine(database, tmp_path):
     nc, nc_meta = cfg.from_yaml(NETFIX_CONFIG, metadata=True)
@@ -89,8 +96,7 @@ def netfix_and_engine(database, tmp_path):
         {"CONFIGPATH": str(tmp_path), "state_file": str(tmp_path / "s.json"), "restore_delay": 0.0},
         {},
     )
-    time.sleep(0.1)
-    sock = socket.create_connection(("127.0.0.1", PORT), timeout=2.0)
+    sock = wait_until(lambda: _connect(PORT), message="netfix listening on port {}".format(PORT))
     yield sock, fp
     sock.close()
     nf.stop()
@@ -115,9 +121,10 @@ def test_full_commit_fits_netfix_frames_and_loads_whole(netfix_and_engine, datab
     assert len(f"FPLS100ID;{'Z' * 24};0000\n") < BUFFER // 8
 
     sock.sendall(payload)
-    deadline = time.time() + 10.0
-    while fp.thread.engine.seq != 4242 and time.time() < deadline:
-        time.sleep(0.05)
+    try:
+        wait_until(lambda: fp.thread.engine.seq == 4242, timeout=10.0)
+    except AssertionError:
+        pass  # the assert below names FPLMSG, which says why
 
     e = fp.thread.engine
     assert e.seq == 4242, f"commit not loaded; FPLMSG={database.read('FPLMSG')[0]!r}"

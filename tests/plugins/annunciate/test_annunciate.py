@@ -545,7 +545,7 @@ class TestDeviationItem(unittest.TestCase):
         database.write("ALT", 5500)
         self.assertTrue(self.flag())
         database.get_raw_item("ALT").tol = 100         # age ALT out for real
-        time.sleep(0.2)
+        time.sleep(0.2)  # Behaviour under test: the 0.1 s TOL must lapse.
         database.update()
         self.assertFalse(self.flag())
         database.write("ALT", 5500)                    # a fresh reading re-alerts

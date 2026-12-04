@@ -6,6 +6,7 @@ from fixgw import cfg
 import canfix
 import re
 import fixgw.plugins.canfix
+from tests.waiting import wait_until
 
 
 def button_data(data_type, data_code, index, button_bits, canid, nodeid, ns):
@@ -32,12 +33,12 @@ def test_switch_inputs(plugin,database):
     # Set TSBTN112 True
     msg.data = bytearray(b"\x91\x00\x00\x01\x00\x00\x00\x00")
     plugin.bus.send(msg)
-    time.sleep(0.03)
+    wait_until(lambda: plugin.pl.recvcount == 1 and database.read("TSBTN112")[0] is True)
     assert database.read("TSBTN112")[0] is True
     # Set TSBTN112 False and TBTN212 True
     msg.data = bytearray(b"\x91\x00\x00\x02\x00\x00\x00\x00")
     plugin.bus.send(msg)
-    time.sleep(0.03)
+    wait_until(lambda: plugin.pl.recvcount == 2 and database.read("TSBTN212")[0] is True)
     assert database.read("TSBTN112")[0] is False
     assert database.read("TSBTN212")[0] is True
     assert database.read("TSBTN124")[0] is False
@@ -45,25 +46,27 @@ def test_switch_inputs(plugin,database):
     # All other buttons are False
     msg.data = bytearray(b"\x91\x00\x00\x00\x01\x00\x00\x00")
     plugin.bus.send(msg)
-    time.sleep(0.03)
+    wait_until(lambda: plugin.pl.recvcount == 3 and database.read("TSBTN124")[0] is True)
     # TSBTN124 wss toggeled False to True
     assert database.read("TSBTN124")[0] is True
     # Set all buttons False
     msg.data = bytearray(b"\x91\x00\x00\x00\x00\x00\x00\x00")
     plugin.bus.send(msg)
-    time.sleep(0.03)
+    wait_until(lambda: plugin.pl.recvcount == 4)
+    time.sleep(0.03)  # Behaviour under test: the toggle must NOT change; nothing to wait for.
     # Sending false on a toggle button does not change its state
     assert database.read("TSBTN124")[0] is True
     # Set TSBTN124 to True
     msg.data = bytearray(b"\x91\x00\x00\x00\x01\x00\x00\x00")
     plugin.bus.send(msg)
-    time.sleep(0.03)
+    wait_until(lambda: plugin.pl.recvcount == 5 and database.read("TSBTN124")[0] is False)
     # Button toggled from True to False
     assert database.read("TSBTN124")[0] is False
     # Set all buttons False
     msg.data = bytearray(b"\x91\x00\x00\x00\x00\x00\x00\x00")
     plugin.bus.send(msg)
-    time.sleep(0.03)
+    wait_until(lambda: plugin.pl.recvcount == 6)
+    time.sleep(0.03)  # Behaviour under test: the toggle must NOT change; nothing to wait for.
     # Sending false for toggle does not change state
     assert database.read("TSBTN124")[0] is False
     status = plugin.pl.get_status()
@@ -89,7 +92,8 @@ def test_nodespecific_switch_inputs(plugin,database):
     # Set the message data
     msg.data = button_data("BYTE[5]", code, index, button_bits, canid, nodeid, True)
     plugin.bus.send(msg)
-    time.sleep(0.03)
+    # MAVWPVALID is the last switch the frame writes.
+    wait_until(lambda: database.read("MAVWPVALID")[0] is True)
     assert database.read("MAVADJ")[0] is True
     assert database.read("MAVWPVALID")[0] is True
     assert database.read("MAVREQADJ")[0] is False
@@ -101,7 +105,7 @@ def test_nodespecific_switch_inputs(plugin,database):
     # Set the message data
     msg.data = button_data("BYTE[5]", code, index, button_bits, canid, nodeid, True)
     plugin.bus.send(msg)
-    time.sleep(0.03)
+    wait_until(lambda: plugin.pl.recvcount == 2 and database.read("MAVWPVALID")[0] is False)
     assert database.read("MAVADJ")[0] is False
     assert database.read("MAVWPVALID")[0] is False
     assert database.read("MAVREQADJ")[0] is False
@@ -130,12 +134,12 @@ def test_nodespecific_switch_input_that_we_do_not_want(plugin):
         mock_parse = MagicMock()
         msg.data = button_data("BYTE[5]", code, index, button_bits, canid, nodeid, True)
         plugin.bus.send(msg)
-        time.sleep(0.03)
+        wait_until(lambda: plugin.pl.get_status()["Ignored Frames"] == 1)
         # send invalid message to test exception branch
         mock_parse = MagicMock()
         msg.data = button_data("BYTE[5]", code, 9, button_bits, canid, nodeid, True)
         plugin.bus.send(msg)
-        time.sleep(0.03)
+        wait_until(lambda: plugin.pl.get_status()["Invalid Frames"] == 1)
     # Since we do not need either of these messages they are never parsed
     mock_parse.assert_not_called()
     status = plugin.pl.get_status()
@@ -158,7 +162,8 @@ def test_bad_parse(plugin,database):
         # Incomplete message sent
         msg.data = bytearray(b"\x00\x00\x00\x00")
         plugin.bus.send(msg)
-        time.sleep(0.3)
+        # The short frame is handled once the plugin counts it invalid.
+        wait_until(lambda: plugin.pl.get_status()["Invalid Frames"] == 1)
     except Exception as e:
         pytest.fail(f"An unexpected exception occurred: {e}")
     # Data should not change if bad data is sent
@@ -382,7 +387,6 @@ def test_mapfile_inputs_fixid_invalid_but_allowed(bad_mapfile_config_data,databa
         pl = fixgw.plugins.canfix.Plugin("canfix", cc, cc_meta)
         pl.start()
         pl.stop()
-        #time.sleep(0.03)
 
     # Verify no exception
     except Exception as e:
@@ -423,7 +427,7 @@ def test_mapfile_ignore_fixid_missing_is_missing(bad_mapfile_config_data,databas
         )
         pl = fixgw.plugins.canfix.Plugin("canfix", cc, cc_meta)
         pl.start()
-        time.sleep(0.1)
+        wait_until(pl.is_running)
         pl.stop()
     # Verify no exception
     except Exception as e:

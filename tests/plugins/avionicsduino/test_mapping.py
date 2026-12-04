@@ -351,7 +351,7 @@ def test_a_quiet_node_goes_old_within_its_tol_and_recovers(database):
     database.update()
     assert not roll.old
     assert not database.read("ROLL")[2]
-    time.sleep((roll.tol + 100) / 1000.0)
+    time.sleep((roll.tol + 100) / 1000.0)  # Behaviour under test: ROLL's tol must lapse.
     database.update()
     assert roll.old
     assert database.read("ROLL")[2]  # (value, annunciate, old, bad, fail, ...)
@@ -371,7 +371,7 @@ def test_a_quiet_node_takes_only_its_own_keys_old(database):
     # The remote module keeps sending at 10 Hz; the AHRS has gone quiet.
     while time.time() < deadline:
         feed(m, 28, f32(90.0))
-        time.sleep(0.1)
+        time.sleep(0.1)  # the remote module's 10 Hz pacing, until ROLL's tol lapses
     database.update()
     assert roll.old
     assert not head.old
