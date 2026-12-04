@@ -57,6 +57,13 @@ Config schema (``connections/xplane.yaml``):
         autopilot:
             enabled: true
 
+        # Optional: send the loaded flight plan to X-Plane's navigator through
+        # the in-sim xplane-fpl-bridge plugin (FPLX4). See
+        # fixgw.plugins.xplane.crossfill.
+        crossfill:
+            enabled: true
+            host: 127.0.0.1      # default: ipaddress
+
 Legacy ``idxN: KEY1,KEY2,...`` entries at the top level are still
 honoured and treated as ``send`` mappings (matching the old plugin's
 behaviour).
@@ -77,6 +84,7 @@ import fixgw.plugin as plugin
 from fixgw.plugins.xplane.adf import Adf
 from fixgw.plugins.xplane.autopilot import TARGET_KEYS, Autopilot
 from fixgw.plugins.xplane.com import Com
+from fixgw.plugins.xplane.crossfill import Crossfill
 
 # Plugins that write the same flight keys. Loading one of them alongside this
 # plugin gives each key two writers, and the last write silently wins.
@@ -287,6 +295,15 @@ class MainThread(threading.Thread):
             self.com = Com(parent, self._send_packet, com_cfg)
             if not self.com.enabled:
                 self.com = None
+
+        # The loaded flight plan to X-Plane's navigator (FPLX4), over the
+        # in-sim plugin's TCP channel, on a thread of its own.
+        xf_cfg = cfg.get("crossfill") or {}
+        self.crossfill = None
+        if xf_cfg.get("enabled", False) is True:
+            self.crossfill = Crossfill(parent, xf_cfg, host=self.xplane_ip)
+            if not self.crossfill.enabled:
+                self.crossfill = None
 
         self.log.info(
             "xplane: listening udp:%d, dest %s:%d; recv indices=%s, send indices=%s",
@@ -506,6 +523,8 @@ class MainThread(threading.Thread):
     # Loop
     # ------------------------------------------------------------------
     def run(self):
+        if self.crossfill is not None:
+            self.crossfill.start()
         subscribing = (bool(self.dataref_map) or self.autopilot is not None
                        or self.adf is not None or self.com is not None)
         if subscribing:
@@ -550,6 +569,8 @@ class MainThread(threading.Thread):
 
     def stop(self):
         self.getout = True
+        if self.crossfill is not None:
+            self.crossfill.stop()
         if ((self.dataref_map or self.autopilot is not None
                 or self.adf is not None or self.com is not None)
                 and not self.sock_closed):
@@ -567,6 +588,8 @@ class MainThread(threading.Thread):
             self.autopilot.close()
         if self.com is not None:
             self.com.close()
+        if self.crossfill is not None:
+            self.crossfill.close()
         if not self.sock_closed:
             self.sock.close()
             self.sock_closed = True
