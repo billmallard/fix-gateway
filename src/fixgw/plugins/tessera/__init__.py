@@ -473,8 +473,9 @@ class MainThread(threading.Thread):
                 )
                 for key, value in writes:
                     # A page file names the keys a press pulses or sets, so
-                    # the scan cannot; a mode key's request is these two.
-                    # writes: APCMD, APCMDSEQ
+                    # the scan cannot; a mode key's request is the first two,
+                    # the COM pages' FLIP-FLOP command the last two.
+                    # writes: APCMD, APCMDSEQ, COMCMD1, COMCMD2
                     self.parent.db_write(key, value)
                 ok = bool(writes)
             except Exception as exc:
@@ -561,6 +562,9 @@ class Plugin(plugin.PluginBase):
                 for key in page.pulsed_keys():
                     if self.db_get_item(key).typestring != "bool":
                         raise PageError("pulse key {} is not a bool".format(key))
+                for key in page.command_keys():
+                    if self.db_get_item(key).typestring != "str":
+                        raise PageError("command key {} is not a str".format(key))
             except (OSError, PageError, KeyError) as exc:
                 self.log.error("Tessera page {}: {!r}".format(path, exc))
                 raise plugin.PluginFail from exc

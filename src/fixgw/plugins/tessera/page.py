@@ -24,6 +24,9 @@ tile's shape.
 
 A key with a `mode` is an autopilot mode key (TESS5): its press is a request
 and its look is the state the autopilot reports (autopilot.py).
+
+A `press: {command: KEY, verb: VERB}` writes one command to a command
+channel encoded as FPLCMD is, "<seq> VERB" (TESS6: a COM radio's COMCMDd).
 """
 
 import yaml
@@ -90,6 +93,10 @@ ICONS = frozenset(
         "edit",
     }
 )
+
+# A command channel's seq is an int (FPLCMD's ack is int32); past the top
+# it starts again at 1.
+COMMAND_SEQ_MAX = 2147483647
 
 VALUE_COLOR = "#FFFFFF"
 OLD_COLOR = "#FFB000"  # a stale value: still shown, in amber
@@ -230,6 +237,8 @@ class Key:
             # A button press as pyEfis and the Knobster write it: True then
             # False, so a pyEfis button bound to the key acts once.
             return [(key, True), (key, False)]
+        if kind == "command":
+            return [(key, command_line(read, key, value))]
         return [(key, value)]
 
 
@@ -290,6 +299,17 @@ def _icon(key_id, entry):
     return icon
 
 
+def command_line(read, key, verb):
+    """The command a press writes to channel `key`: "<seq> VERB", seq one
+    past the seq of the command on the bus now (none or unreadable: 1)."""
+    value = read(key)[0]
+    try:
+        seq = abs(int(str(value or "").split()[0]))
+    except (ValueError, IndexError):
+        seq = 0
+    return "{} {}".format(seq + 1 if seq < COMMAND_SEQ_MAX else 1, verb)
+
+
 def _press(key_id, press):
     if press is None:
         return None
@@ -299,8 +319,18 @@ def _press(key_id, press):
         return ("pulse", press["pulse"], None)
     if set(press) == {"set", "value"} and isinstance(press["set"], str):
         return ("set", press["set"], press["value"])
+    if (
+        set(press) == {"command", "verb"}
+        and isinstance(press["command"], str)
+        and isinstance(press["verb"], str)
+        and press["verb"].strip()
+        and press["verb"] == press["verb"].strip().upper()
+        and " " not in press["verb"]
+    ):
+        return ("command", press["command"], press["verb"])
     raise PageError(
-        "key {}: press is {{pulse: KEY}} or {{set: KEY, value: V}}".format(key_id)
+        "key {}: press is {{pulse: KEY}}, {{set: KEY, value: V}} or "
+        "{{command: KEY, verb: VERB}}".format(key_id)
     )
 
 
@@ -354,6 +384,12 @@ class Page:
     def written_keys(self):
         return sorted(
             {key for k in self.keys for key in k.written_keys()} | self._focus()
+        )
+
+    def command_keys(self):
+        """The command channels a press writes "<seq> VERB" to."""
+        return sorted(
+            {k.press[1] for k in self.keys if k.press and k.press[0] == "command"}
         )
 
     def pulsed_keys(self):

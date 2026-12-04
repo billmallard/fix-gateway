@@ -212,6 +212,26 @@ xplane:
         frequency_scale: 1.0
 
     # ---------------------------------------------------------------------
+    # X-Plane as the COM radios (TESS6, database/com_radio.yaml). Writes
+    # COMACTFREQd and COMSTDFREQd from com#_frequency_hz_833 and
+    # com#_standby_frequency_hz_833. The pilot's requests go to the sim:
+    # COMACTFREQSETd and COMSTDFREQSETd (kHz, 118000-137000, others refused)
+    # tune a side; COMCMDd = "<seq> SWAP" swaps them
+    # (sim/radios/com#_standy_flip), and another verb is refused.
+    # COMACTNAMESETd names an active tune; the name follows its frequency
+    # through a swap, and an unnamed frequency's name key is written empty
+    # (X-Plane names nothing). The bus shows a change when the sim
+    # reports it. X-Plane has no COM transmit, receive or volume state, so
+    # those keys are not written. Do not add COM rows to datarefs: or
+    # dataref_writes:.
+    #   radios: the COM radios kept, [1, 2] by default.
+    #   frequency_scale: the sim's frequency datarefs times this is kHz.
+    # ---------------------------------------------------------------------
+    com:
+        enabled: true
+        frequency_scale: 1.0
+
+    # ---------------------------------------------------------------------
     # FIX -> X-Plane.  pyEfis/hardware writes its controls back so a hardware
     # throttle/mixture / autopilot can DRIVE the simulator. Same per-index
     # 8-slot format. Omit a slot with "_" to leave that X-Plane control

@@ -30,7 +30,7 @@ Then set the port in `connections/tessera.yaml`:
 | Option | Default | Meaning |
 |---|---|---|
 | `port` | `/dev/ttyACM0` | The panel's USB serial port. A udev symlink is steadier. |
-| `pages` | (shipped: `page.yaml`, `map.yaml`, `autopilot.yaml`, then `flightplan.yaml`) | The pages in rail order, each `{file: PATH, icon: lc:XXXX}`, relative to the config directory. See "Pages and the rail". |
+| `pages` | (shipped: `page.yaml`, `map.yaml`, `autopilot.yaml`, `flightplan.yaml`, then `com1.yaml` and `com2.yaml`) | The pages in rail order, each `{file: PATH, icon: lc:XXXX}`, relative to the config directory. See "Pages and the rail". |
 | `page` | `tessera/page.yaml` | One page file instead of `pages`. Give one or the other. |
 | `min_refresh` | `0.1` | Minimum seconds between page pushes. |
 | `identify_interval` | `10.0` | Seconds between the `get_info` asks that catch a restart or a hang. |
@@ -158,7 +158,7 @@ keys:
 | `enum` | Text for each whole-number value of `show`, as `{0: VLOC1, 1: VLOC2, 2: GPS, 3: GPS2}` names NAVSRC. A value is looked up by its nearest whole number; one with no name is shown through `format`. |
 | `text` | Fixed centre text instead of `show`. |
 | `icon` | A symbol instead of a value, with no `show` or `text`. One of the names the firmware draws (`ui.cpp` `fallback_icon`): `settings` (a gear), `ok`, `close`, `home`, `folder`, `download`, `refresh`, `play`, `pause`, `stop`, `plus`, `minus`, `loop`, `list`, `upload`, `bolt`, `bell`, `wifi`, `trash`, `edit`. The firmware draws any other name as a tick, so the plugin refuses it. |
-| `press` | `{pulse: KEY}` writes True then False to a bool key. `{set: KEY, value: V}` writes V once. |
+| `press` | `{pulse: KEY}` writes True then False to a bool key. `{set: KEY, value: V}` writes V once. `{command: KEY, verb: VERB}` writes `"<seq> VERB"` to a str command channel, seq one past the seq on the bus (TESS6's `COMCMDd`). |
 | `color` | The centre text colour as `#RRGGBB`. The panel decides whether a colour is valid. |
 | `confirm` | `true`: the press is sent only after a 600 ms hold (the panel's `cf`). |
 | `mode` | An autopilot mode key: `AP`, `FD`, `YD`, `LVL`, `HDG`, `TRK`, `NAV`, `APR`, `IAS`, `VNAV`, `VS` or `ALT`. It takes no other field but `id`. See "The autopilot page". |
@@ -316,6 +316,44 @@ screen alone, so looking at the keys never takes the pilot off the PFD.
 TSBTN144 to 149 came with this page, which with DCLTR2's slot 50 makes 50
 touchscreen buttons per node (`s`). A pyEfis without #692 has no binding on these keys, and a
 press there does nothing on the glass.
+
+## The COM pages
+
+`config/tessera/com1.yaml` and `com2.yaml` (TESS6, AER-7228) are a fixed page
+per COM radio of `database/com_radio.yaml`. Every value is the radio's own
+report; a press only asks the radio, as on the autopilot page.
+
+| Key | Shows | A press |
+|---|---|---|
+| ACTIVE | `COMACTFREQd`, MHz | nothing |
+| ACTIVE NAME | `COMACTNAMEd` | nothing |
+| FLIP-FLOP | the loop icon | writes `"<seq> SWAP"` to `COMCMDd`: the radio swaps active and standby |
+| STANDBY | `COMSTDFREQd`, MHz | pulses `TSBTN15d`: pyEfis's knob takes the standby frequency |
+| STANDBY NAME | `COMSTDNAMEd` | nothing |
+| TX, RX, STANDBY RX | `COMACTTXd`, `COMACTRXd`, `COMSTDRXd` as TX, RX or `--` | nothing |
+| VOLUME, SQUELCH | `COMRXVOLd`, `COMSQUELCHd` | nothing |
+
+The page never writes a frequency. After FLIP-FLOP the two frequencies change
+when the radio reports the swap; if it refuses, nothing changes. The knob's
+tune goes to the radio as `COMSTDFREQSETd`, and shows when the radio reports
+it. `COMSTDFREQSETd` and `COMCMDd` were added to the contract for these pages;
+`COMACTFREQSETd` was already in it. `COMCMDd` is the radio's command channel
+(Bill's ruling on AER-7243), encoded as `FPLCMD` is: a swap is an action the
+radio performs, not a value on the bus. The press takes seq one past the seq
+of the command on the bus, so another writer on the channel never repeats a
+seq. A radio plugin maps `SWAP` to its radio's own swap where the protocol has
+one, and otherwise exchanges standby and active itself; the page never swaps
+with two set writes. There is no `COMCMDACKd`: the swap's result is the
+radio's report itself. The rail also pulses `TSBTN15d` (`focus`),
+so opening the page gives the knob to the standby frequency. pyEfis gives the
+knob only to a value on the showing screen, so the standby frequency must be
+on it. TSBTN151 and 152 came with these pages: 52 touchscreen buttons per
+node (`s`).
+
+On the sim bench X-Plane is the radio (`xplane.rst`, "com"). It has no
+transmit, receive or volume state, so those keys are never written and show
+their initial value in amber (old). `COMSQUELCHd` is pyEfis's squelch setting
+(tol 0), so it never goes old. A real radio's plugin writes them.
 
 ## The link
 

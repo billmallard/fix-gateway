@@ -1482,8 +1482,12 @@ def test_declutter_key_and_its_touchscreen_slot_exist(database):
     assert (item.dtype, item.min, item.max, item.value[0]) == (int, 0, 4, 0)
     for node in range(1, 6):
         assert database.get_raw_item(f"TSBTN{node}50").dtype is bool
+    # TESS6 (AER-7228): 51 and 52 are the COM pages' standby-focus buttons,
+    # and 52 is the top slot.
+    for slot in (51, 52):
+        assert database.get_raw_item(f"TSBTN1{slot}").dtype is bool
     with pytest.raises(KeyError):
-        database.get_raw_item("TSBTN151")
+        database.get_raw_item("TSBTN153")
 
 
 @pytest.mark.parametrize("key", ["LAT", "LONG"])
