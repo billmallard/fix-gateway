@@ -738,3 +738,33 @@ items:
   max: 1.0
   initial: 0.0
   tol: 5000
+
+# --- X-Plane crossfill (FPLX4, AER-7315) ------------------------------------
+# The loaded plan sent to X-Plane's navigator through the in-sim plugin
+# xplane-fpl-bridge, read back and checked, or rolled back whole. Brief FPLX1
+# (makerplane/briefs/xplane_fpl_sync.md) sections 7 and 8. The xplane plugin's
+# crossfill adapter writes XFSTAT and XFMSG and nothing else writes them; the
+# pilot writes XFILL, and state_persist restores it at boot. A crossfill
+# message is not an engine message, so it has its own key: FPLMSG keeps one
+# writer, and an engine refusal the pilot has not read is never overwritten.
+- key: XFILL
+  description: "X-Plane crossfill switch: 0 off, 1 send the loaded plan to X-Plane (2, both ways, is FPLX6)"
+  type: int
+  min: 0
+  max: 1
+  initial: 1
+  tol: 0
+
+- key: XFSTAT
+  description: "X-Plane crossfill state: 0 no link, 1 in step, 2 syncing, 3 partial (a part of our plan did not cross, XFMSG names it), 4 differ (X-Plane does not hold our plan, XFMSG says why). Refreshed on the plugin's heartbeat, so it goes old when the link stops"
+  type: int
+  min: 0
+  max: 4
+  initial: 0
+  tol: 3000
+
+- key: XFMSG
+  description: "X-Plane crossfill message (<=32 chars), e.g. \"XP SENT 6\", \"XP NO APPROACH\", \"XP NO FIX BLOSS\", \"XP MOVED ELZUS 0.8NM\", or empty when there is nothing to say"
+  type: str
+  initial: ""
+  tol: 0
