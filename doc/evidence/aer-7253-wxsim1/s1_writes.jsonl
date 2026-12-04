@@ -1,0 +1,4 @@
+{"t": "2026-12-04T05:00:17Z", "event": "start", "port": 34689, "n_datarefs": 498}
+{"t": "2026-12-04T05:01:20Z", "event": "first reply"}
+{"t": "2026-12-04T05:10:21Z", "event": "custom weather written", "aircraft_elev_m": 2118.768310546875, "aircraft_temp_c": 1.2325963973999023, "writes": [["sim/weather/region/update_immediately", 1], ["sim/weather/region/visibility_reported_sm", 3.0], ["sim/weather/region/cloud_coverage_percent[0]", 1.0], ["sim/weather/region/cloud_type[0]", 1.0], ["sim/weather/region/cloud_base_msl_m[0]", 918.768310546875], ["sim/weather/region/cloud_tops_msl_m[0]", 1418.768310546875]]}
+{"t": "2026-12-04T05:21:55Z", "event": "end", "replied": 498}
