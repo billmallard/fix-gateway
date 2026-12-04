@@ -254,11 +254,65 @@ def test_standby_set_tunes_the_sims_standby(sim):
 
 def test_the_same_frequency_asked_twice_is_sent_twice(sim):
     # Turned away and back to the same channel, or asked again after the sim
-    # refused: each write is a request.
-    sim.db.write("COMSTDFREQSET1", 127850)
-    sim.db.write("COMSTDFREQSET1", 127850)
-    sim.com.poll()
+    # refused: each write is a request, though the two land in two passes.
+    for _ in range(2):
+        sim.db.write("COMSTDFREQSET1", 127850)
+        sim.com.poll()
     assert len(sim.packets()) == 2
+
+
+STD1 = "sim/cockpit2/radios/actuators/com1_standby_frequency_hz_833"
+STD2 = "sim/cockpit2/radios/actuators/com2_standby_frequency_hz_833"
+FLIP1 = ("CMND", "sim/radios/com1_standy_flip")
+
+
+def test_a_fast_spin_sends_only_the_last_frequency(sim):
+    # 40 detents between two passes of the plugin loop: the sim gets the one
+    # the knob stopped on, not a backlog it would replay for seconds.
+    for n in range(40):
+        sim.db.write("COMSTDFREQSET1", 122800 + 25 * (n + 1))
+    sim.com.poll()
+    assert sim.packets() == [("DREF", STD1, 123800.0)]
+
+
+def test_tunes_are_never_merged_across_a_swap(sim):
+    # Tune A (twice), swap, tune B: the newest tune before the swap, then the
+    # swap, then B.  Merging A into B would swap the wrong frequency active.
+    sim.db.write("COMSTDFREQSET1", 119000)
+    sim.db.write("COMSTDFREQSET1", 119100)
+    sim.db.write("COMCMD1", "1 SWAP")
+    sim.db.write("COMSTDFREQSET1", 120000)
+    sim.db.write("COMSTDFREQSET1", 120500)
+    sim.com.poll()
+    assert sim.packets() == [
+        ("DREF", STD1, 119100.0),
+        FLIP1,
+        ("DREF", STD1, 120500.0),
+    ]
+
+
+def test_coalescing_is_per_radio(sim):
+    # COM2's swap does not split COM1's tunes, and COM1's tune does not
+    # supersede COM2's.
+    sim.db.write("COMSTDFREQSET1", 119000)
+    sim.db.write("COMSTDFREQSET2", 121000)
+    sim.db.write("COMCMD2", "1 SWAP")
+    sim.db.write("COMSTDFREQSET1", 119500)
+    sim.com.poll()
+    assert sim.packets() == [
+        ("DREF", STD2, 121000.0),
+        ("CMND", "sim/radios/com2_standy_flip"),
+        ("DREF", STD1, 119500.0),
+    ]
+
+
+def test_every_swap_is_sent(sim):
+    for seq in range(1, 4):
+        sim.db.write("COMSTDFREQSET1", 119000 + seq)
+        sim.db.write("COMCMD1", "%d SWAP" % seq)
+    sim.com.poll()
+    assert [p for p in sim.packets() if p[0] == "CMND"] == [FLIP1] * 3
+    assert len(sim.packets()) == 6
 
 
 def test_zero_is_ignored(sim):

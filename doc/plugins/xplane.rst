@@ -270,6 +270,10 @@ callback), so the same frequency asked for twice is sent twice:
   the active and standby dataref. A request outside 118000-137000 kHz is
   refused with a warning, not sent: the int key stores a list entry of
   ``122.900`` as ``122``.
+* A knob spun fast writes a standby tune per detent. Of the standby tunes
+  queued for a radio between two of its commands, only the newest is sent, so
+  the sim never replays a backlog. Tunes are never merged across a ``SWAP``:
+  tune A, ``SWAP``, tune B sends the newest A, the swap, then B.
 * ``COMCMDd`` is the radio's command channel, ``"<seq> VERB [arg]"`` as
   ``FPLCMD`` is. ``SWAP`` sends ``sim/radios/com#_standy_flip`` (X-Plane's
   spelling), once per write, so two SWAP commands are two swaps. Any other

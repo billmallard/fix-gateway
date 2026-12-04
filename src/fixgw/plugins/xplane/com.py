@@ -88,6 +88,27 @@ KHZ_MAX = 137000
 NAME_PAIR_S = 1.0   # a name written this close to an active tune names it
 
 
+def _coalesce(pending):
+    """`pending` with each standby tune dropped when a newer standby tune for
+    the same radio follows it before that radio's next command."""
+    out = []
+    for i, (radio, kind, value) in enumerate(pending):
+        if kind == "std":
+            superseded = False
+            for later_radio, later_kind, _v in pending[i + 1:]:
+                if later_radio is not radio:
+                    continue
+                if later_kind == "cmd":
+                    break
+                if later_kind == "std":
+                    superseded = True
+                    break
+            if superseded:
+                continue
+        out.append((radio, kind, value))
+    return out
+
+
 def _verb(line):
     """The verb of a ``"<seq> VERB [arg]"`` command, or None when the line
     does not parse (no seq, or no verb)."""
@@ -255,9 +276,17 @@ class Com:
 
     def poll(self):
         """Run from the plugin loop: send the pilot's requests to the sim,
-        oldest first."""
+        oldest first.  A knob spun fast writes a standby tune per detent, so
+        of the standby tunes queued for a radio between two of its commands
+        only the newest is sent: the sim never replays a backlog of
+        frequencies the pilot has already turned past.  Tunes are never
+        merged across a SWAP, which moves the standby frequency to active:
+        tune A, SWAP, tune B sends the newest tune before the SWAP, the SWAP,
+        then B."""
+        pending = []
         while self.requests:
-            radio, kind, value = self.requests.popleft()
+            pending.append(self.requests.popleft())
+        for radio, kind, value in _coalesce(pending):
             now = self.clock()
             if kind == "cmd":
                 verb = _verb(value)
