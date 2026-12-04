@@ -1,7 +1,7 @@
 """The Tessera COM pages against the scripted panel (TESS6, AER-7228).
 
 One page per COM radio (database/com_radio.yaml).  Every value is the
-radio's report; a press only asks: FLIP-FLOP pulses COMSWAPd, and STANDBY
+radio's report; a press only asks: FLIP-FLOP writes "<seq> SWAP" to COMCMDd, and STANDBY
 pulses pyEfis's standby-focus button, which gives the knob to the standby
 frequency.  The page never writes a frequency.  The plugin runs on its own
 thread with the real database and real pyserial, talking to panel.py over a
@@ -12,7 +12,11 @@ import time
 
 import pytest
 
-from fixgw.plugins.tessera.page import BAD_TEXT, OLD_COLOR, Page
+import yaml
+
+import fixgw.plugin as plugin_base
+import fixgw.plugins.tessera as tessera
+from fixgw.plugins.tessera.page import BAD_TEXT, OLD_COLOR, Page, PageError, command_line
 
 from .test_tessera import Recorder, accepted, fast, rig, tile, wait_for  # noqa: F401
 
@@ -63,7 +67,7 @@ def test_shipped_page_has_exactly_the_keys_we_specify(database, n):
     assert shown == [(i, label, key.format(n)) for i, label, key, _t in SHOWN]
     presses = {k.id: k.press for k in page.keys if k.press}
     assert presses == {
-        FLIP_FLOP: ("pulse", "COMSWAP{}".format(n), None),
+        FLIP_FLOP: ("command", "COMCMD{}".format(n), "SWAP"),
         STANDBY: ("pulse", "TSBTN15{}".format(n), None),
         18: ("pulse", "SYSMENU", None),
     }
@@ -81,7 +85,7 @@ def test_the_page_never_writes_a_frequency(n):
     the swap request, the focus button and the menu, nothing else."""
     page = Page.load(PAGES[n])
     assert page.written_keys() == sorted(
-        ["COMSWAP{}".format(n), "TSBTN15{}".format(n), "SYSMENU"]
+        ["COMCMD{}".format(n), "TSBTN15{}".format(n), "SYSMENU"]
     )
     assert not set(page.written_keys()) & set(page.shown_keys())
 
@@ -98,14 +102,14 @@ def test_every_key_shows_the_radios_report(rig, database):
 def test_flip_flop_asks_and_the_page_follows_the_radio(rig, database):
     report(database, 1)
     rec = Recorder()
-    for key in ("COMSWAP1", "COMACTFREQ1", "COMSTDFREQ1"):
+    for key in ("COMCMD1", "COMACTFREQ1", "COMSTDFREQ1"):
         database.callback_add("test", key, rec, None)
     p, panel = rig(page=PAGES[1])
     assert accepted(p, panel)
     assert panel.press(FLIP_FLOP)
     assert wait_for(lambda: ("ok", FLIP_FLOP) in panel.feedback)
-    # The press is a request: True then False, and no frequency written.
-    assert rec.calls == [("COMSWAP1", True), ("COMSWAP1", False)]
+    # The press is a command, "<seq> SWAP", and no frequency is written.
+    assert rec.calls == [("COMCMD1", "1 SWAP")]
     assert tile(panel, 1)["gauge"]["t"] == "121.500"
     assert tile(panel, 4)["gauge"]["t"] == "118.005"
     # The radio swaps and reports it; the page follows.
@@ -160,3 +164,68 @@ def test_a_silent_radio_goes_amber_then_dashes(rig, database):
     database.get_raw_item("COMACTFREQ1").set(121.5, fail=True)
     assert wait_for(lambda: tile(panel, 1)["gauge"]["t"] == BAD_TEXT)
 
+
+
+# -- the FLIP-FLOP command (Bill's ruling on AER-7243: COMCMDd, as FPLCMD) ----
+
+
+def test_each_press_takes_the_next_seq_from_the_bus(rig, database):
+    report(database, 1)
+    rec = Recorder()
+    database.callback_add("test", "COMCMD1", rec, None)
+    p, panel = rig(page=PAGES[1])
+    assert accepted(p, panel)
+    assert panel.press(FLIP_FLOP)
+    assert wait_for(lambda: len(rec.calls) == 1)
+    # Another writer on the channel (pyEfis, later) moves the seq on.
+    database.write("COMCMD1", "41 SWAP")
+    assert panel.press(FLIP_FLOP)
+    assert wait_for(lambda: len(rec.calls) == 3)
+    assert [v for _k, v in rec.calls] == ["1 SWAP", "41 SWAP", "42 SWAP"]
+
+
+def _reads(value):
+    return lambda key: (value, False, False, False, False, False)
+
+
+@pytest.mark.parametrize(
+    "on_bus, written",
+    [
+        ("", "1 SWAP"),            # nothing written yet
+        ("9 SWAP", "10 SWAP"),
+        ("-3 SWAP", "4 SWAP"),     # FPLCMDACK's rejection sign, if one ever lands here
+        ("garbage", "1 SWAP"),
+        (None, "1 SWAP"),
+        ("2147483647 SWAP", "1 SWAP"),  # past the top of an int32 seq
+    ],
+)
+def test_command_line_seq(on_bus, written):
+    assert command_line(_reads(on_bus), "COMCMD1", "SWAP") == written
+
+
+@pytest.mark.parametrize(
+    "press",
+    [
+        {"command": "COMCMD1"},
+        {"command": "COMCMD1", "verb": ""},
+        {"command": "COMCMD1", "verb": "swap"},
+        {"command": "COMCMD1", "verb": "SWAP NOW"},
+        {"command": "COMCMD1", "verb": 3},
+        {"command": "COMCMD1", "verb": "SWAP", "value": 1},
+    ],
+)
+def test_a_malformed_command_press_is_refused(press):
+    with pytest.raises(PageError):
+        Page({"keys": [{"id": 1, "label": "X", "press": press}]})
+
+
+def test_plugin_refuses_a_command_on_a_non_str_key(database, tmp_path):
+    path = tmp_path / "page.yaml"
+    path.write_text(
+        yaml.safe_dump(
+            {"keys": [{"id": 1, "label": "X",
+                       "press": {"command": "COMSTDFREQSET1", "verb": "SWAP"}}]}
+        )
+    )
+    with pytest.raises(plugin_base.PluginFail):
+        tessera.Plugin("tessera", {"port": "/dev/null", "page": str(path)}, {})

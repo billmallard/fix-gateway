@@ -1,7 +1,7 @@
 """X-Plane as the COM radios (TESS6, AER-7228).
 
 The adapter writes each radio's active and standby frequency from the sim,
-and sends the pilot's requests (COMACTFREQSETd, COMSTDFREQSETd, COMSWAPd) to
+and sends the pilot's requests (COMACTFREQSETd, COMSTDFREQSETd, COMCMDd) to
 the sim.  These tests run it on the real database the default configuration
 loads, so every key is read back with its real type, range and tol.  The sim
 is a dict of dataref values fed through the same RREF indices the adapter
@@ -166,8 +166,7 @@ def test_the_name_moves_with_its_frequency_on_a_swap(sim):
     sim.reply()
     tune_named(sim, 134750, "Akron-Canton Tower")
     sim.reply(com1_act=134750.0)
-    sim.db.write("COMSWAP1", True)
-    sim.db.write("COMSWAP1", False)
+    sim.db.write("COMCMD1", "1 SWAP")
     sim.com.poll()
     sim.reply(com1_act=122800.0, com1_std=134750.0)  # the sim swapped
     assert sim.bus("COMSTDNAME1")[0] == "Akron-Canton Tower"
@@ -278,25 +277,40 @@ def test_active_set_tunes_the_sims_active(sim):
     ]
 
 
-def test_a_swap_pulse_is_one_flip_flop_command(sim):
-    sim.db.write("COMSWAP1", True)
-    sim.db.write("COMSWAP1", False)
+def test_a_swap_command_is_one_flip_flop_command(sim):
+    sim.db.write("COMCMD1", "7 SWAP")
     sim.com.poll()
     assert sim.packets() == [("CMND", "sim/radios/com1_standy_flip")]
 
 
 def test_two_quick_swaps_are_two_commands(sim):
-    for _ in range(2):
-        sim.db.write("COMSWAP2", True)
-        sim.db.write("COMSWAP2", False)
+    for seq in (1, 2):
+        sim.db.write("COMCMD2", "%d SWAP" % seq)
     sim.com.poll()
     assert sim.packets() == [("CMND", "sim/radios/com2_standy_flip")] * 2
 
 
+def test_the_verb_is_read_in_any_case(sim):
+    sim.db.write("COMCMD1", "3 swap")
+    sim.com.poll()
+    assert sim.packets() == [("CMND", "sim/radios/com1_standy_flip")]
+
+
+def test_an_unknown_or_malformed_command_is_refused_and_logged(sim, caplog):
+    for line in ("4 ACTIVE 121500", "SWAP", "x SWAP", "5", ""):
+        sim.db.write("COMCMD1", line)
+    with caplog.at_level("WARNING"):
+        sim.com.poll()
+    assert sim.sent == []
+    refused = [r for r in caplog.records
+               if r.levelname == "WARNING" and "refused" in r.getMessage()]
+    # The empty line is no command at all; the other four are refused.
+    assert len(refused) == 4
+
+
 def test_requests_go_in_the_order_written(sim):
     sim.db.write("COMSTDFREQSET1", 119100)
-    sim.db.write("COMSWAP1", True)
-    sim.db.write("COMSWAP1", False)
+    sim.db.write("COMCMD1", "1 SWAP")
     sim.com.poll()
     kinds = [p[0] for p in sim.packets()]
     assert kinds == ["DREF", "CMND"]
@@ -318,7 +332,7 @@ def test_radios_option_keeps_one_radio(database):
     s = Sim(database, {"radios": [1]})
     try:
         assert {r.n for r in s.com.radios} == {1}
-        s.db.write("COMSWAP2", True)
+        s.db.write("COMCMD2", "1 SWAP")
         s.com.poll()
         assert s.sent == []
     finally:
@@ -327,7 +341,7 @@ def test_radios_option_keeps_one_radio(database):
 
 def test_close_removes_the_request_callbacks(sim):
     sim.com.close()
-    sim.db.write("COMSWAP1", True)
+    sim.db.write("COMCMD1", "1 SWAP")
     sim.com.poll()
     assert sim.sent == []
 

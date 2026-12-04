@@ -270,8 +270,10 @@ callback), so the same frequency asked for twice is sent twice:
   the active and standby dataref. A request outside 118000-137000 kHz is
   refused with a warning, not sent: the int key stores a list entry of
   ``122.900`` as ``122``.
-* ``COMSWAPd`` written True sends ``sim/radios/com#_standy_flip`` (X-Plane's
-  spelling).
+* ``COMCMDd`` is the radio's command channel, ``"<seq> VERB [arg]"`` as
+  ``FPLCMD`` is. ``SWAP`` sends ``sim/radios/com#_standy_flip`` (X-Plane's
+  spelling), once per write, so two SWAP commands are two swaps. Any other
+  verb, or a line with no seq or no verb, is refused with a warning.
 
 The bus shows the frequencies the sim reports, never the request, so a
 request the sim refuses never shows. X-Plane has no COM transmit, receive,

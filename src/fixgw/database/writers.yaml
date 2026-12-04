@@ -120,6 +120,8 @@ COMACTRX1: {units: '', readers: {tessera: 'optional: a key''s `show` on the page
 COMACTRX2: {units: '', readers: {tessera: 'optional: a key''s `show` on the page'}}
 COMACTTX1: {units: '', readers: {tessera: 'optional: a key''s `show` on the page'}}
 COMACTTX2: {units: '', readers: {tessera: 'optional: a key''s `show` on the page'}}
+COMCMD1: {units: '', kind: command, writers: [tessera], readers: {xplane: 'optional: the pilot''s command; SWAP is sent to the sim (com.py)'}}
+COMCMD2: {units: '', kind: command, writers: [tessera], readers: {xplane: 'optional: the pilot''s command; SWAP is sent to the sim (com.py)'}}
 COMRXVOL1: {units: '', readers: {tessera: 'optional: a key''s `show` on the page'}}
 COMRXVOL2: {units: '', readers: {tessera: 'optional: a key''s `show` on the page'}}
 COMSQUELCH1: {units: '', readers: {tessera: 'optional: a key''s `show` on the page'}}
@@ -132,8 +134,6 @@ COMSTDNAME1: {units: '', sim: [xplane], readers: {tessera: 'optional: a key''s `
 COMSTDNAME2: {units: '', sim: [xplane], readers: {tessera: 'optional: a key''s `show` on the page'}}
 COMSTDRX1: {units: '', readers: {tessera: 'optional: a key''s `show` on the page'}}
 COMSTDRX2: {units: '', readers: {tessera: 'optional: a key''s `show` on the page'}}
-COMSWAP1: {units: '', readers: {xplane: 'optional: the pilot''s request, sent to the sim (com.py)'}}
-COMSWAP2: {units: '', readers: {xplane: 'optional: the pilot''s request, sent to the sim (com.py)'}}
 COURSE: {units: deg, quality: {compute: 'passthrough: the chosen source''s flags'}, on_loss: {compute: 'follows: a failed or never-written source fails the output'}, writers: [compute], selector: {module: compute, by: NAVSRC, sources: [NAV1CRS, NAV2CRS, GPSCRS]}, readers: {tessera: 'optional: a key''s `show` on the page'}}
 CURRNT: {units: amps, writers: [canfix], sim: [demo]}
 DALT: {units: ft, datum: 'density altitude: altd from PALT and OAT', writers: [compute]}

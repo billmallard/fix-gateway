@@ -12,6 +12,9 @@
 #                          bindings run them on any screen (pyEfis #591);
 #                          an older pyEfis acts only while the button shows.
 #   {set: KEY, value: V}   one write of V.
+#   {command: KEY, verb: VERB}
+#                          one "<seq> VERB" to a str command channel, seq one
+#                          past the one on the bus (TESS6's COMCMDd).
 # A key with `icon` shows that symbol instead of a value (doc/plugins/tessera.md).
 # A key with no `press` answers a touch with a red flash and writes nothing.
 #

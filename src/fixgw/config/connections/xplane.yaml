@@ -216,7 +216,8 @@ xplane:
     # COMACTFREQd and COMSTDFREQd from com#_frequency_hz_833 and
     # com#_standby_frequency_hz_833. The pilot's requests go to the sim:
     # COMACTFREQSETd and COMSTDFREQSETd (kHz, 118000-137000, others refused)
-    # tune a side, COMSWAPd swaps them (sim/radios/com#_standy_flip).
+    # tune a side; COMCMDd = "<seq> SWAP" swaps them
+    # (sim/radios/com#_standy_flip), and another verb is refused.
     # COMACTNAMESETd names an active tune; the name follows its frequency
     # through a swap, and an unnamed frequency's name key is written empty
     # (X-Plane names nothing). The bus shows a change when the sim

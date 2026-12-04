@@ -21,7 +21,10 @@ The pilot asks; the radio decides.  The panel never writes the frequencies:
 
 - ``COMACTFREQSETd`` and ``COMSTDFREQSETd`` (kHz, 0 ignored) tune the active
   and the standby side.  Each is written to the sim's frequency.
-- ``COMSWAPd`` written True swaps them, with X-Plane's flip-flop command.
+- ``COMCMDd`` is the radio's command channel, ``"<seq> VERB [arg]"`` as
+  ``FPLCMD`` is.  ``SWAP`` exchanges active and standby, with X-Plane's own
+  flip-flop command.  Any other verb, or a line that does not parse, is
+  refused and logged.
 - ``COMACTNAMESETd`` names an active tune, as the contract says: written
   with ``COMACTFREQSETd`` (within ``NAME_PAIR_S``, either order, as
   pyEfis's frequency lists write the two), it becomes ``COMACTNAMEd``.
@@ -36,7 +39,7 @@ int key stores a list entry of 122.900 as 122, and the sim would take it.
 
 A request is taken from the write itself (a database callback), not from a
 change of value, so the same frequency asked for twice is tuned twice and
-two quick swaps are two swaps.  The callback only queues it: the requests
+two SWAP commands are two swaps.  The callback only queues it: the requests
 go to the sim from the plugin's loop.  The bus shows the new frequency when
 the sim reports it, so a request the sim refuses never shows.
 
@@ -69,11 +72,11 @@ SWAP_CMND = "sim/radios/com{}_standy_flip"
 REQUESTS = (
     ("COMACTFREQSET1", 1, "act"),
     ("COMSTDFREQSET1", 1, "std"),
-    ("COMSWAP1", 1, "swap"),
+    ("COMCMD1", 1, "cmd"),
     ("COMACTNAMESET1", 1, "name"),
     ("COMACTFREQSET2", 2, "act"),
     ("COMSTDFREQSET2", 2, "std"),
-    ("COMSWAP2", 2, "swap"),
+    ("COMCMD2", 2, "cmd"),
     ("COMACTNAMESET2", 2, "name"),
 )
 
@@ -83,6 +86,19 @@ MHZ_MAX = 137.0
 KHZ_MIN = 118000    # the band a request must fall in, kHz
 KHZ_MAX = 137000
 NAME_PAIR_S = 1.0   # a name written this close to an active tune names it
+
+
+def _verb(line):
+    """The verb of a ``"<seq> VERB [arg]"`` command, or None when the line
+    does not parse (no seq, or no verb)."""
+    parts = line.split()
+    if len(parts) < 2:
+        return None
+    try:
+        int(parts[0])
+    except ValueError:
+        return None
+    return parts[1].upper()
 
 
 class Radio:
@@ -96,7 +112,7 @@ class Radio:
         self.std_name_key = f"COMSTDNAME{n}"
         self.act_set_key = f"COMACTFREQSET{n}"
         self.std_set_key = f"COMSTDFREQSET{n}"
-        self.swap_key = f"COMSWAP{n}"
+        self.cmd_key = f"COMCMD{n}"
         self.drefs = {"act": ACT_DREF.format(n), "std": STD_DREF.format(n)}
         self.raw = {}
         self.heard = {}
@@ -110,7 +126,7 @@ class Radio:
     def keys(self):
         return (self.act_key, self.std_key, self.act_name_key,
                 self.std_name_key, self.act_set_key, self.std_set_key,
-                self.swap_key, f"COMACTNAMESET{self.n}")
+                self.cmd_key, f"COMACTNAMESET{self.n}")
 
 
 class Com:
@@ -168,9 +184,9 @@ class Com:
     def _request_callback(self, radio, kind):
         def callback(_key, value, _udata):
             value = value[0] if isinstance(value, tuple) else value
-            if kind == "swap":
-                if value is True:
-                    self.requests.append((radio, kind, None))
+            if kind == "cmd":
+                if value:
+                    self.requests.append((radio, kind, str(value)))
             elif kind == "name":
                 self.requests.append((radio, kind, str(value or "")))
             elif value:
@@ -243,7 +259,13 @@ class Com:
         while self.requests:
             radio, kind, value = self.requests.popleft()
             now = self.clock()
-            if kind == "swap":
+            if kind == "cmd":
+                verb = _verb(value)
+                if verb != "SWAP":
+                    self.log.warning(
+                        "xplane: COM%d command %r refused: SWAP is the only "
+                        "command", radio.n, value)
+                    continue
                 self.send(cmnd_packet(SWAP_CMND.format(radio.n)))
                 # The names go with their frequencies.
                 radio.names["act"], radio.names["std"] = (

@@ -240,6 +240,12 @@ COMMAND_KEYS = {
     "APCMD": (PANEL, "tessera"),
     "APCMDSEQ": (PANEL, "tessera"),
     "FPLCMD": (PANEL,),
+    # One per COM radio (Bill's ruling on AER-7243, 2026-12-03; TESS6): the
+    # Tessera COM page's FLIP-FLOP writes "<seq> SWAP".
+    "COMCMD1": (PANEL, "tessera"),
+    "COMCMD2": (PANEL, "tessera"),
+    "COMCMD3": (PANEL, "tessera"),
+    "COMCMD4": (PANEL, "tessera"),
 }
 KINDS = ("setting", "command")
 

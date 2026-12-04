@@ -133,8 +133,8 @@ items:
   type: str
   initial: ""
 
-# The pilot's requests to the radio for its standby side (TESS6, AER-7228).
-# Like COMACTFREQSETd, these ask; the radio decides, and COMSTDFREQd and
+# The pilot's request to tune the radio's standby side (TESS6, AER-7228).
+# Like COMACTFREQSETd it asks; the radio decides, and COMSTDFREQd and
 # COMACTFREQd stay the radio's own report.  The radio acts on every write,
 # so the same frequency asked for twice is tuned twice.
 - key: COMSTDFREQSETd
@@ -144,10 +144,18 @@ items:
   min: 0
   max: 300000
 
-# Written True then False, as a button: each True asks for one swap.
-- key: COMSWAPd
-  description: Swaps the active and standby frequencies (flip-flop) when written True
-  type: bool
-  initial: False
+# A command channel to the radio (Bill's ruling on AER-7243, 2026-12-03),
+# encoded as FPLCMD is: "<seq> VERB [arg]".  A writer takes seq one past the
+# seq of the last COMCMDd on the bus.  SWAP (the flip-flop) is the only verb
+# so far.  A radio plugin maps SWAP to its radio's own swap command where the
+# protocol has one; where it does not, the plugin exchanges standby and
+# active itself, in order.  The panel never swaps with two set writes.  The
+# radio acts on every write and refuses, and logs, a verb it does not know.
+# There is no COMCMDACKd: a swap's result is the radio's report itself.
+- key: COMCMDd
+  description: 'Radio command "<seq> VERB [arg]" (SWAP: exchange active and standby)'
+  type: str
+  initial: ""
+  tol: 0
 
 
