@@ -739,6 +739,33 @@ def test_a_new_waypoint_class_fails(tmp_path):
                                "concept_names.yaml allows it only in src/fixgw/plugins/aaa/model.py")
 
 
+def test_a_class_named_for_a_concept_by_its_suffix_fails(tmp_path):
+    # CONCEPT1 (AER-7294): `StagedPoint` passed an exact-name check.  A name
+    # that ends with a guarded one falls under it, unless it is listed itself.
+    root = tree(tmp_path, {"src/fixgw/plugins/aaa/model.py": "class FooPoint:\n    pass\n"
+                                                             "class RefLeg:\n    pass\n"
+                                                             "class Pointer:\n    pass\n",
+                           "src/fixgw/plugins/bbb/model.py": "import typing\n"
+                                                             "FlightPlan = typing.NamedTuple('FlightPlan', [])\n"})
+    allowed = {"Point": [], "Leg": [], "Plan": [], "RefLeg": ["src/fixgw/plugins/aaa/model.py"]}
+    fails = ckw.check_concepts(root, allowed)
+    assert len(fails) == 2
+    assert fails[0].startswith("class FlightPlan: defined in src/fixgw/plugins/bbb/model.py; the "
+                               "name ends with Plan, a route concept, and concept_names.yaml does "
+                               "not list FlightPlan.")
+    assert fails[1].startswith("class FooPoint: defined in src/fixgw/plugins/aaa/model.py; the "
+                               "name ends with Point")
+    # Listed under its own name, it is allowed where listed and nowhere else.
+    allowed["FooPoint"] = ["src/fixgw/plugins/aaa/model.py"]
+    allowed["FlightPlan"] = ["src/fixgw/plugins/bbb/model.py"]
+    assert ckw.check_concepts(root, allowed) == []
+    allowed["FooPoint"] = ["src/fixgw/plugins/ccc/model.py"]
+    fails = ckw.check_concepts(root, allowed)
+    assert fails[0].startswith("class FooPoint: defined in src/fixgw/plugins/aaa/model.py, and "
+                               "concept_names.yaml allows it only in src/fixgw/plugins/ccc/model.py")
+    assert fails[1].startswith("class FooPoint: concept_names.yaml lists src/fixgw/plugins/ccc/")
+
+
 def test_generate_reproduces_the_committed_records(catalog, tmp_path):
     # The committed register and baseline are exactly what the scan states,
     # with the datum and pyEfis entries carried over.
