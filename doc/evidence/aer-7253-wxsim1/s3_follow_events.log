@@ -1,0 +1,7 @@
+2026-12-04T06:14:03Z waiting for 276251c8268d
+2026-12-04T06:14:03Z health {"flying": null, "queue": [{"id": "276251c8268d", "requester": "AVIONICS", "issue": "AER-7253", "profile": "<xplane-bench>/runs\\inline_profiles\\c9d4884a-wxsim1-v27-real-weather.yaml", "estimate_s": 1080.0, "blocked": null}], "in_window_now": true, "hands_off": false, "error": null}
+2026-12-04T06:14:18Z health {"flying": {"id": "276251c8268d", "requester": "AVIONICS", "issue": "AER-7253", "profile": "<xplane-bench>/runs\\inline_profiles\\c9d4884a-wxsim1-v27-real-weather.yaml", "started": "2026-12-04T06:14:05+00:00"}, "queue": [], "in_window_now": true, "hands_off": false, "error": null}
+2026-12-04T06:14:18Z flying -> on-start
+2026-12-04T06:14:20Z hook: sh session.sh start rc=0 2026-12-04T06:14:20Z start: wxprobe.py pid 3003327
+2026-12-04T06:30:32Z session over -> on-end
+2026-12-04T06:30:34Z hook: sh session.sh stop rc=0 2026-12-04T06:30:34Z stop: done; rref lines 184

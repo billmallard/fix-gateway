@@ -1,0 +1,23 @@
+name: wxsim1-v27-weather-presets
+description: >
+  AER-7253 (WXSIM1): V27 from 3 nm before HENER at 7,000 ft, flown by the
+  driver. A read-only probe on the Beelink logs X-Plane's weather datarefs over
+  RREF; it switches the weather preset to IFR, then convective, then asks for real weather over DREF,
+  to see what the datarefs and the RADR feed show for each.
+
+departure: KSBA
+destination: KSMX
+
+cifp:
+  cycle: "2611"
+  file: cifp/FAACIFP18-2611-V27-GVO-AVOLS
+
+aircraft: {tas_kt: 110}
+
+start: {fix: HENER, before_nm: 3.0, alt_ft: 7000, heading: on_course}
+
+route:
+  - waypoint: GVO
+  - airway: {id: V27, exit: AVOLS}
+
+end: {after_fix: DOYLE, max_s: 1200}
