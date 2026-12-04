@@ -1,0 +1,25 @@
+# OnSpeed lane misleads in altitude.  Lane 2 is an OnSpeed box whose
+# pressure altitude arrives 10 s late from t = 0 (the CERT13h2 lag), flagged
+# good; lane 1 is an ArduPilot flight controller fed truth.  A 10 s lag is
+# only visible while the altitude changes: the synthetic profile climbs and
+# descends 200 ft over 90 s; an X-Plane cruise may hold altitude and hide it.
+name: onspeed_alt_lag
+duration: 90
+rate: 10
+settle: 15
+truth: {source: synthetic, profile: gentle}
+lanes:
+  1: {protocol: mavlink}
+  2: {protocol: onspeed}
+faults:
+  - {lane: 2, type: latency, channel: palt, delay: 10, start: 0}
+criteria:
+  - {type: valid, lane: 1, key: ALT, window: [2, 88]}
+  - {type: valid, lane: 2, key: ALT, window: [2, 88]}
+  # ALT is indicated at BARO 29.92, 1.2 ft from ISA's pressure altitude, and
+  # the profile climbs at up to 14 ft/s, so 0.3 s of path timing is 4 ft.
+  - {type: track, lane: 1, key: ALT, channel: palt, window: [2, 88], tol: 10, lag: 0.3}
+  - {type: track, lane: 2, key: ALT, channel: palt, window: [12, 88], tol: 10, lag: 10.2}
+  # And lane 2 is not the current altitude: the lag shows.  Holds only when
+  # the altitude moves more than 30 ft in 10 s somewhere in the window.
+  - {type: departs, lane: 2, key: ALT, channel: palt, window: [12, 88], min: 30, lag: 0.3}
