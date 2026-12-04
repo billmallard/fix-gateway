@@ -4,11 +4,11 @@
 import pytest
 import canfix
 from collections import namedtuple
-import time
 import yaml
 import fixgw.plugins.canfix
 import can
 from fixgw import cfg
+from tests.waiting import wait_until
 
 # canfix needs updated to support quorum so we will monkey patch it for now
 # Pull to fix canfix: https://github.com/birkelbach/python-canfix/pull/13
@@ -156,7 +156,10 @@ def plugin(config_data,database):
     pl = fixgw.plugins.canfix.Plugin("canfix", cc, cc_meta)
     pl.start()
     can_bus = can.Bus(cc["channel"], interface=cc["interface"])
-    time.sleep(0.1)  # Give plugin a chance to get started
+    # start() opens the plugin's bus before it starts the reader thread, so
+    # a frame sent from here on is queued for it; the thread being up is the
+    # readiness signal.
+    wait_until(pl.is_running)
 
     yield Objects(
         bus=can_bus,

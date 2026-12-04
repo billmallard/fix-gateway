@@ -20,6 +20,7 @@ import pytest
 import fixgw.plugins.flightplan as flightplan
 import fixgw.plugins.netfix
 from fixgw import cfg
+from tests.waiting import wait_until
 
 # CIFAST: base port + 100 per pytest-xdist worker, so parallel workers never share one.
 PORT = 34932 + 100 * int(os.environ.get("PYTEST_XDIST_WORKER", "gw0")[2:])
@@ -33,6 +34,13 @@ timeout: 1.0
 """
 
 
+def _connect(port):
+    try:
+        return socket.create_connection(("127.0.0.1", port), timeout=0.2)
+    except ConnectionRefusedError:
+        return None
+
+
 @pytest.fixture
 def client(database, tmp_path):
     nc, nc_meta = cfg.from_yaml(NETFIX_CONFIG, metadata=True)
@@ -43,8 +51,7 @@ def client(database, tmp_path):
         {"CONFIGPATH": str(tmp_path), "state_file": str(tmp_path / "s.json"), "restore_delay": 0.0},
         {},
     )
-    time.sleep(0.1)
-    sock = socket.create_connection(("127.0.0.1", PORT), timeout=0.2)
+    sock = wait_until(lambda: _connect(PORT), message="netfix listening on port {}".format(PORT))
     yield sock
     sock.close()
     nf.stop()

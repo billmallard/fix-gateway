@@ -7,7 +7,6 @@ import shutil
 import stat
 import subprocess
 import sys
-import time
 
 import numpy as np
 import pytest
@@ -15,6 +14,7 @@ import pytest
 import fixgw.plugins.sdr_vor as sdr_vor
 from fixgw.plugins.sdr_vor import dsp
 from tests.plugins.sdr_vor import siggen
+from tests.waiting import wait_until
 
 VOR_MHZ = 113.90
 LOC_MHZ = 110.30
@@ -301,10 +301,7 @@ def test_thread_runs_and_stops_cleanly(database, fake_rtl_sdr):
     p = make(database, rtl_sdr=script)
     tune(database, VOR_MHZ)
     p.run()
-    deadline = time.time() + 30
-    while time.time() < deadline and not p.status["Valid"]:
-        time.sleep(0.1)
-    assert p.status["Valid"]
+    wait_until(lambda: p.status["Valid"], timeout=30)
     proc = p.source.process
     p.stop()
     assert proc.poll() is not None
@@ -317,14 +314,30 @@ def test_thread_runs_and_stops_cleanly(database, fake_rtl_sdr):
 DRIVER = """
 import json, sys, threading, time
 import fixgw.server as server, fixgw.plugin as plugin, fixgw.database as database
+from tests.waiting import wait_until
+ready, sweep_want = json.loads(sys.argv[2])
 sys.argv = ["fixGw.py", "--config-file", sys.argv[1]]
 args = server.main_setup()
+def settle(condition, timeout):
+    # On a timeout, go on: the test's asserts on STATE and SWEEP say what is wrong.
+    try:
+        wait_until(condition, timeout=timeout)
+    except AssertionError:
+        pass
+def fresh(item, value):
+    return item[0] == value and not any(item[2:5])
 def drive():
-    time.sleep(3)
+    # server.run starts every plugin, compute's callbacks included, in turn.
+    settle(lambda: server.plugins
+           and all(p.is_running() for p in server.plugins.values()), 10)
     database.write("NAV2CRS", 303.0)
     database.write("NAVSRC", 1)
     database.write("NAV2FREQ", 113.9)
-    time.sleep(6)
+    if ready:
+        settle(lambda: all(database.read(k)[0] == v for k, v in ready.items()), 20)
+    else:
+        # Behaviour under test: nothing may validate (or write) in this window.
+        time.sleep(6)
     out = {k: list(database.read(k)) for k in
            ["NAV2DH", "NAV2CDIV", "CDIV", "VOR2BRG", "NAV2TF", "TOFROM",
             "NAV2TYPE", "NAVTYPE", "NAV2GSV", "GSV", "NAV1SUPP", "NAV2SUPP",
@@ -332,9 +345,12 @@ def drive():
     print("STATE " + json.dumps(out), flush=True)
     # NAVSUPP follows NAVSRC (SDRVOR3): NAV1, GPS, back to NAV2.
     sweep = []
-    for src in (0, 2, 1):
+    for src, want in zip((0, 2, 1), sweep_want or (None,) * 3):
         database.write("NAVSRC", src)
-        time.sleep(0.3)
+        if want is None:
+            time.sleep(0.3)  # Behaviour under test: NAVSUPP must hold its value.
+        else:
+            settle(lambda: fresh(database.read("NAVSUPP"), want), 5)
         sweep.append([src, list(database.read("NAVSUPP"))])
     print("SWEEP " + json.dumps(sweep), flush=True)
     print("WRITERS " + json.dumps(database.writers()), flush=True)
@@ -344,7 +360,15 @@ server.run(args)
 """
 
 
-def run_gateway(tmp_path, iq, sdr=True):
+# What the driver waits for after tuning a valid VOR: the needle up and compute's
+# outputs following it.
+VOR_READY = {"NAV2DH": 1.0, "NAV2CDIV": 1.0, "CDIV": 1.0, "TOFROM": 1.0, "NAVTYPE": 1.0, "NAVSUPP": 1.0}
+
+
+def run_gateway(tmp_path, iq, sdr=True, ready=None, sweep=None):
+    """ready: {key: value} the driver waits for before STATE (None: a fixed
+    6 s window, for a test that nothing validates); sweep: NAVSUPP's value
+    at NAVSRC 0, 2, 1 to wait for (None: a fixed 0.3 s each)."""
     config = tmp_path / "config"
     shutil.copytree("src/fixgw/config", config)
     replay = capture(tmp_path, "replay.cu8", iq)
@@ -355,10 +379,12 @@ def run_gateway(tmp_path, iq, sdr=True):
     conn.write_text(conn.read_text() + f"  replay: {replay}\n")
     env = dict(os.environ)
     env["PYTHONPATH"] = os.pathsep.join(
-        [os.path.abspath("src")] + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else [])
+        # The repo root too: the driver imports tests.waiting.
+        [os.path.abspath("src"), os.path.abspath(".")]
+        + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else [])
     )
     r = subprocess.run(
-        [sys.executable, "-c", DRIVER, str(config / "default.yaml")],
+        [sys.executable, "-c", DRIVER, str(config / "default.yaml"), json.dumps([ready, sweep])],
         capture_output=True,
         text=True,
         timeout=60,
@@ -374,7 +400,7 @@ def run_gateway(tmp_path, iq, sdr=True):
 
 
 def test_gateway_valid_vor_reaches_the_hsi_keys(tmp_path):
-    state, writers, _ = run_gateway(tmp_path, siggen.vor(123.0, 30.0, seconds=4.0))
+    state, writers, _ = run_gateway(tmp_path, siggen.vor(123.0, 30.0, seconds=4.0), ready=VOR_READY)
     assert state["NAV2DH"][0] == 1.0
     assert state["NAV2CDIV"][0] == 1.0 and state["CDIV"][0] == 1.0
     assert abs(dsp.wrap180(state["VOR2BRG"][0] - 303.0)) < 2.0
@@ -402,7 +428,9 @@ def test_gateway_navsupp_follows_navsrc_with_one_writer(tmp_path):
     # SDRVOR3 (AER-6245): sdr_vor on NAV2 marks NAV2 supplemental; NAVSUPP
     # carries it only while NAV2 is selected. NAV1, which nothing claims,
     # reads 0 and not failed, after NAV2's 1 was showing.
-    state, writers, sweep = run_gateway(tmp_path, siggen.vor(123.0, 30.0, seconds=4.0))
+    state, writers, sweep = run_gateway(
+        tmp_path, siggen.vor(123.0, 30.0, seconds=4.0), ready=VOR_READY, sweep=(0.0, 0.0, 1.0)
+    )
     assert fresh(state["NAV2SUPP"], 1.0)
     assert fresh(state["NAVSUPP"], 1.0)  # NAVSRC = 1 (NAV2) in the driver
     assert fresh(state["NAV1SUPP"], 0.0)

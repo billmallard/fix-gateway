@@ -167,6 +167,7 @@ class ScriptedPanel:
         ignore_rail=False,
         clock_12h=False,
         notify=False,
+        ignore_cfg_end=0,
     ):
         self.link_path = link_path
         self.boot_id = boot_id
@@ -180,7 +181,10 @@ class ScriptedPanel:
         self.notify = notify
         # Script knobs
         self.silent = False  # answer nothing at all (a hung panel, or another device)
-        self.ignore_cfg_end = 0  # swallow this many AD_CFG_END lines unanswered
+        # Swallow this many AD_CFG_END lines unanswered.  Set it here, not on
+        # the panel after rig(): the plugin is already running by then, and a
+        # loaded host can answer the first page before the attribute lands.
+        self.ignore_cfg_end = ignore_cfg_end
         self.ignore_rail = ignore_rail  # swallow AD_RAIL lines unanswered
         self.press_before_info = (
             None  # a key id pressed just before the next info answer

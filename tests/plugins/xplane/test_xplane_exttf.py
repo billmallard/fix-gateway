@@ -11,7 +11,6 @@ route it into GPSTF.
 """
 
 import struct
-import time
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -37,8 +36,7 @@ def gateway():
     compute = shipped("compute.yaml")["compute"]
     cc, cc_meta = cfg.from_yaml(yaml.safe_dump(compute), metadata=True)
     pl = fixgw.plugins.compute.Plugin("compute", cc, cc_meta)
-    pl.start()
-    time.sleep(0.1)
+    pl.start()  # compute registers its callbacks in start(); nothing to wait for
 
     parent = MagicMock()
     parent.config = {"datarefs": shipped("xplane.yaml")["xplane"]["datarefs"]}

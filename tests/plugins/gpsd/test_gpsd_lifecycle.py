@@ -12,19 +12,11 @@ import pytest
 
 import fixgw.plugin as plugin_base
 import fixgw.plugins.gpsd as gpsd_plugin
+from tests.waiting import wait_until
 
 # gpsd_plugin.time is the time module, so the fixture's patch reaches this
-# file's sleeps too; wait_for keeps the real one.
+# file's sleeps too; the fake keeps the real one (wait_until binds its own).
 real_sleep = time.sleep
-
-
-def wait_for(condition, timeout=3.0):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if condition():
-            return True
-        real_sleep(0.01)
-    return False
 
 
 class Response:
@@ -49,7 +41,7 @@ def plugin(monkeypatch):
         # The worker's sleeps only; a test thread's are not the plugin's.
         if threading.current_thread() is not threading.main_thread():
             sleeps.append(seconds)
-        real_sleep(0.005)
+        real_sleep(0.005)  # the worker's pacing, shortened; not a wait
 
     monkeypatch.setattr(gpsd_plugin.time, "sleep", sleep)
     made["sleeps"] = sleeps
@@ -98,7 +90,7 @@ def test_a_3d_fix_reaches_the_database_and_shutdown_is_clean(plugin):
     p = make([(Response(3), FIX_3D)])
 
     p.start()
-    assert wait_for(lambda: any(w[0] == "GPS_ACCURACY_SPEED" for w in made["writes"]))
+    wait_until(lambda: any(w[0] == "GPS_ACCURACY_SPEED" for w in made["writes"]))
     p.shutdown()
 
     writes = made["writes"]
@@ -116,7 +108,7 @@ def test_a_gpsd_warning_is_logged_backs_off_and_polls_on(plugin, caplog):
 
     with caplog.at_level(logging.WARNING, logger="fixgw.gpsd"):
         p.start()
-        assert wait_for(lambda: ("LAT", 1.0) in made["writes"])
+        wait_until(lambda: ("LAT", 1.0) in made["writes"])
         p.shutdown()
 
     assert "gpsd warning: no data" in [r.getMessage() for r in caplog.records]

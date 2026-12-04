@@ -883,7 +883,7 @@ class TestDatabase(unittest.TestCase):
         self.assertEqual(rval, ("PITCH", (10.2, True, False, False, True, False)))
         i.bad = True
         self.assertEqual(rval, ("PITCH", (10.2, True, False, True, True, False)))
-        time.sleep(0.250)
+        time.sleep(0.250)  # Behaviour under test: PITCH's 200 ms TOL must lapse.
         database.update()  # force the update
         self.assertEqual(rval, ("PITCH", (10.2, True, True, True, True, False)))
 
@@ -894,10 +894,10 @@ class TestDatabase(unittest.TestCase):
         database.write("PITCH", -11.4)
         x = database.read("PITCH")
         self.assertEqual(x, (-11.4, False, False, False, False, False))
-        time.sleep(0.15)
+        time.sleep(0.15)  # Behaviour under test: still inside the 200 ms TOL.
         x = database.read("PITCH")
         self.assertEqual(x, (-11.4, False, False, False, False, False))
-        time.sleep(0.05)
+        time.sleep(0.05)  # Behaviour under test: now past the 200 ms TOL.
         x = database.read("PITCH")
         self.assertEqual(x, (-11.4, False, True, False, False, False))
         database.write("PITCH", -11.4)
@@ -1520,7 +1520,7 @@ def test_age_out_fires_callback_when_value_read_before_update(database):
     cb = MagicMock()
     item.callbacks.append(("cb", cb, None))
 
-    time.sleep(0.2)
+    time.sleep(0.2)  # Behaviour under test: the 100 ms TOL must lapse.
     assert item.value[2] is True  # a reader sees the expiry first
     database.update()
 
@@ -1537,7 +1537,7 @@ def test_age_out_fires_callback_when_nothing_reads_first(database):
     cb = MagicMock()
     item.callbacks.append(("cb", cb, None))
 
-    time.sleep(0.2)
+    time.sleep(0.2)  # Behaviour under test: the 100 ms TOL must lapse.
     database.update()
     database.update()  # a second tick must not repeat the notification
 
@@ -1552,12 +1552,12 @@ def test_fresh_write_after_age_out_clears_old_and_next_age_out_notifies(database
     cb = MagicMock()
     item.callbacks.append(("cb", cb, None))
 
-    time.sleep(0.2)
+    time.sleep(0.2)  # Behaviour under test: the 100 ms TOL must lapse.
     item.value  # noqa: B018 -- the read is the point
     database.update()
     item.value = 2.0
     assert cb.call_args.args[1][2] is False
-    time.sleep(0.2)
+    time.sleep(0.2)  # Behaviour under test: the 100 ms TOL must lapse.
     item.value  # noqa: B018
     database.update()
 

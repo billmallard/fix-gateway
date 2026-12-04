@@ -24,13 +24,31 @@ import pytest
 
 import fixgw.plugins.netfix
 from fixgw import cfg
+from tests.waiting import wait_until
 
+
+def _counts(pl):
+    """(Messages Received, Messages Sent) on the first connection, or None.
+
+    The receive thread counts a frame after handling it and the send thread
+    counts a reply after sending it, so a reply can reach the client before
+    either count moves."""
+    conn = pl.get_status().get("Connection 0")
+    if conn is None:
+        return None
+    return conn["Messages Received"], conn["Messages Sent"]
+
+
+def _received(pl):
+    """Frames the receive thread has handled on the first connection, or None."""
+    counts = _counts(pl)
+    return counts and counts[0]
 
 
 def test_value_write(plugin,database):
     plugin.sock.sendall("@wALT;2500\n".encode())
     res = plugin.sock.recv(1024).decode()
-    time.sleep(0.01)
+    wait_until(lambda: _counts(plugin.pl) == (1, 1))
     assert res == "@wALT;2500.0;00000\n"
     x = database.read("ALT")
     assert x == (2500.0, False, False, False, False, False)
@@ -46,9 +64,9 @@ def test_subscription(plugin,database):
     res = plugin.sock.recv(1024).decode()
     assert res == "@sALT\n"
     database.write("ALT", 3000)
-    time.sleep(0.01)
     res = plugin.sock.recv(1024).decode()
     assert res == "ALT;3000.0;00000\n"
+    wait_until(lambda: _counts(plugin.pl) == (1, 2))
     status = plugin.pl.get_status()
     assert status['Current Connections'] == 1
     assert status['Connection 0']['Client'][0] == '127.0.0.1'
@@ -104,27 +122,27 @@ def test_unsubscribe(plugin,database):
 
 def test_normal_write(plugin,database):
     plugin.sock.sendall("IAS;121.2;0000\n".encode())
-    time.sleep(0.1)
+    wait_until(lambda: database.read("IAS")[0] == 121.2)
     x = database.read("IAS")
     assert x == (121.2, False, False, False, False, False)
 
     plugin.sock.sendall("IAS;121.3;1000\n".encode())
-    time.sleep(0.1)
+    wait_until(lambda: database.read("IAS")[0] == 121.3)
     x = database.read("IAS")
     assert x == (121.3, True, False, False, False, False)
 
     plugin.sock.sendall("IAS;121.4;0100\n".encode())
-    time.sleep(0.1)
+    wait_until(lambda: database.read("IAS")[0] == 121.4)
     x = database.read("IAS")
     assert x == (121.4, False, False, True, False, False)
 
     plugin.sock.sendall("IAS;121.5;0010\n".encode())
-    time.sleep(0.1)
+    wait_until(lambda: database.read("IAS")[0] == 121.5)
     x = database.read("IAS")
     assert x == (121.5, False, False, False, True, False)
 
     plugin.sock.sendall("IAS;121.6;0001\n".encode())
-    time.sleep(0.1)
+    wait_until(lambda: database.read("IAS")[0] == 121.6)
     x = database.read("IAS")
     assert x == (121.6, False, False, False, False, True)
 
@@ -144,7 +162,7 @@ def test_short_sentence_writes_with_flags_cleared(plugin, database, sentence):
     (fix-gateway #128)."""
     _set_client_flags(database, "IAS")
     plugin.sock.sendall(sentence.encode())
-    time.sleep(0.1)
+    wait_until(lambda: database.read("IAS")[0] == 122.4)
     assert database.read("IAS") == (122.4, False, False, False, False, False)
 
 
@@ -159,7 +177,7 @@ def test_short_sentence_writes_with_flags_cleared(plugin, database, sentence):
 def test_partial_flags_default_the_rest_to_zero(plugin, database, flags, expected):
     _set_client_flags(database, "IAS")
     plugin.sock.sendall("IAS;122.5;{}\n".format(flags).encode())
-    time.sleep(0.1)
+    wait_until(lambda: database.read("IAS")[0] == 122.5)
     a, b, f, s = expected
     assert database.read("IAS") == (122.5, a, False, b, f, s)
 
@@ -167,10 +185,12 @@ def test_partial_flags_default_the_rest_to_zero(plugin, database, flags, expecte
 def test_bool_wire_format_is_python_true_false(plugin, database):
     """Booleans go out as True/False; on the way in, true/yes/1 in any case
     is true and anything else is false -- including the old spec's T."""
-    for sent, stored in [("True", True), ("False", False), ("yes", True),
-                         ("1", True), ("0", False), ("T", False)]:
+    for i, (sent, stored) in enumerate([("True", True), ("False", False), ("yes", True),
+                                        ("1", True), ("0", False), ("T", False)]):
         plugin.sock.sendall("BTN1;{};0000\n".format(sent).encode())
-        time.sleep(0.1)
+        # Two frames per pass (this write and the @r below): wait until the
+        # receive thread has handled this one; the value may not change.
+        wait_until(lambda: _received(plugin.pl) == 2 * i + 1)
         assert database.read("BTN1")[0] is stored, sent
         plugin.sock.sendall("@rBTN1\n".encode())
         res = plugin.sock.recv(1024).decode()
@@ -181,10 +201,10 @@ def test_string_wire_format_has_no_prefix(plugin, database):
     """A string is sent bare. Nothing adds or strips a leading '&', so one a
     client sends is stored as part of the value."""
     plugin.sock.sendall("ACID;N123AB;0000\n".encode())
-    time.sleep(0.1)
+    wait_until(lambda: _received(plugin.pl) == 1)
     assert database.read("ACID")[0] == "N123AB"
     plugin.sock.sendall("ACID;&N123AB;0000\n".encode())
-    time.sleep(0.1)
+    wait_until(lambda: _received(plugin.pl) == 2)
     assert database.read("ACID")[0] == "&N123AB"
     plugin.sock.sendall("@rACID\n".encode())
     res = plugin.sock.recv(1024).decode()
@@ -378,7 +398,12 @@ def test_tol_subscription(plugin):
     res = plugin.sock.recv(1024).decode()
     assert res == "@wROLL;0.5;00000\n"
 
+    # Behaviour under test: the 200 ms TOL lapses.  The database marks the key
+    # old on its next 1 s update tick, so the update can come up to 1.2 s after
+    # the write: longer than the fixture's 1.0 s socket timeout.
+    plugin.sock.settimeout(3.0)
     res = plugin.sock.recv(1024).decode()
+    plugin.sock.settimeout(1.0)
     assert res == "ROLL;0.5;01000\n"
 
     elapsed = time.time() - start
@@ -593,14 +618,16 @@ def test_send_invalid_value_update(plugin, database, caplog):
     valid write with its flags omitted, fix-gateway #128.)"""
     with caplog.at_level(logging.DEBUG):
         plugin.sock.sendall("IAS\n".encode())
-        time.sleep(0.1)
+        # The frame has been handled (and nothing written) once it is counted.
+        wait_until(lambda: _received(plugin.pl) == 1)
         assert 'Bad Frame IAS from 127.0.0.1' in caplog.text
         assert database.read("IAS")[0] == 0.0
 
 def test_send_invalid_value_update2(plugin, database, caplog):
     with caplog.at_level(logging.DEBUG):
         plugin.sock.sendall("IAS;10;10;10;10;10\n".encode())
-        time.sleep(0.1)
+        # The frame has been handled (and nothing written) once it is counted.
+        wait_until(lambda: _received(plugin.pl) == 1)
         assert 'Bad Frame IAS;10;10;10;10;10 from 127.0.0.1' in caplog.text
         assert database.read("IAS")[0] == 0.0
 
@@ -616,7 +643,7 @@ def test_subscriber_gets_old_flag_when_another_reader_sees_expiry_first(plugin, 
     database.write("IAS", 120.0)
     assert plugin.sock.recv(1024).decode() == "IAS;120.0;00000\n"
 
-    time.sleep(0.2)
+    time.sleep(0.2)  # Behaviour under test: the 100 ms TOL must lapse.
     assert database.read("IAS")[2] is True  # the other reader
     database.update()
 
@@ -647,16 +674,13 @@ def test_back_to_back_connections_not_refused(plugin, database, netfix_port):
     assert refused == 0
 
 
-def test_stop_releases_listening_socket(netfix_config, database, netfix_port):
+def test_stop_releases_listening_socket(netfix_config, database, netfix_port, netfix_connect):
     """stop() still ends the server thread on the accept timeout and closes
     the listening socket, so the port stops accepting."""
     nc, nc_meta = cfg.from_yaml(netfix_config, metadata=True)
     pl = fixgw.plugins.netfix.Plugin("netfix", nc, nc_meta)
     pl.start()
-    time.sleep(0.1)
-    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    s.settimeout(1.0)
-    s.connect(("127.0.0.1", netfix_port))
+    s = netfix_connect(netfix_port)
     s.close()
     pl.stop()
     assert not pl.thread.is_alive()

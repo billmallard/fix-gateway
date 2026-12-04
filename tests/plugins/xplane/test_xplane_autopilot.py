@@ -502,7 +502,7 @@ def test_keys_go_old_within_their_tol_when_the_sim_stops(sim):
     while time.time() - t0 < 2.3:
         sim.clock.t += 0.1
         sim.ap.poll()                       # the loop keeps running, no data
-        time.sleep(0.1)
+        time.sleep(0.1)  # Behaviour under test: 2.3 s of polling with no data, past every TOL.
     for key in keys:
         item = sim.db.get_raw_item(key)
         assert sim.db.read(key)[2] is True, key
@@ -511,7 +511,7 @@ def test_keys_go_old_within_their_tol_when_the_sim_stops(sim):
 
 def test_fd_goes_old_first(sim):
     sim.step()
-    time.sleep(1.2)
+    time.sleep(1.2)  # Behaviour under test: past the FD keys' 1 s TOL, inside APLAT's 2 s.
     assert sim.db.read("FDPITCH")[2] is True
     assert sim.db.read("FDROLL")[2] is True
     assert sim.db.read("APLAT")[2] is False

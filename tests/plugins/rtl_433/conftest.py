@@ -10,6 +10,8 @@ import select
 import queue
 import threading
 
+from tests.waiting import wait_until
+
 
 @pytest.fixture
 def rtl_433_config():
@@ -93,7 +95,7 @@ def plugin(rtl_433_config, database, monkeypatch):
         # Mock process termination
         def fake_terminate():
             if fail_event.is_set():
-                time.sleep(3)  # Simulate hanging for 3 seconds
+                time.sleep(3)  # Simulate hanging for 3 seconds (the fake's own behaviour)
             # Simulate process terminating
             mock_process.poll.side_effect = lambda: 1  # Now it returns 1 (exited)
 
@@ -104,19 +106,21 @@ def plugin(rtl_433_config, database, monkeypatch):
 
         pl = fixgw.plugins.rtl_433.Plugin("rtl_433", config, config_meta)
         pl.run()
-        # Wait for the plugin's thread to record the (mock) process. It sleeps 0.1 s
-        # in start_rtl_433 before it sets the pid, so a fixed 0.1 s here was a coin
-        # toss, lost on a loaded CI runner with parallel workers (fix-gateway#352).
-        deadline = time.monotonic() + 5.0
-        while pl.status.get("rtl_433 pid") is None and time.monotonic() < deadline:
-            time.sleep(0.01)
+        try:
+            # Wait for the plugin's thread to record the (mock) process. It sleeps 0.1 s
+            # in start_rtl_433 before it sets the pid, so a fixed 0.1 s here was a coin
+            # toss, lost on a loaded CI runner with parallel workers (fix-gateway#352).
+            wait_until(
+                lambda: pl.status.get("rtl_433 pid") is not None,
+                message="the plugin's thread to record the rtl_433 pid",
+            )
 
-        yield Objects(
-            pl=pl,
-            config=config,
-            rtl_queue=rtl_queue,
-            mock_popen=mock_popen,
-            fail_event=fail_event,
-        )
-
-        pl.stop()
+            yield Objects(
+                pl=pl,
+                config=config,
+                rtl_queue=rtl_queue,
+                mock_popen=mock_popen,
+                fail_event=fail_event,
+            )
+        finally:
+            pl.stop()
