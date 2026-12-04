@@ -263,7 +263,9 @@ class Crossfill:
 
     ``parent`` is the xplane plugin (db_read, db_get_item, db_callback_add,
     log).  ``config`` is the ``crossfill:`` block: ``host`` (default the
-    plugin's ``ipaddress``), ``port`` and ``device``.  ``clock`` is monotonic
+    plugin's ``ipaddress``), ``port``, ``device``, and ``raw_log``, a path to
+    append every line to and from the plugin to, as the plugin's own bench
+    logs do (``{"t", "dir", "line"}``).  ``clock`` is monotonic
     seconds and ``connect(address, timeout)`` returns a socket; both are
     replaceable for tests.
 
@@ -293,6 +295,10 @@ class Crossfill:
         self._reset_link()
         self.status = None
         self.message = None
+        self.raw_log = None
+        path = config.get("raw_log")
+        if self.enabled and path:
+            self.raw_log = open(path, "a", encoding="utf-8")
         if self.enabled:
             for key in ("FPLLDSEQ", "XFILL"):
                 cb = self._flag_callback(key)
@@ -357,9 +363,17 @@ class Crossfill:
                 self.log.info("xplane: crossfill: %s", message)
 
     # --- the link -------------------------------------------------------------
+    def _raw(self, direction, line):
+        if self.raw_log is not None:
+            self.raw_log.write(json.dumps({"t": round(time.time(), 3), "dir": direction,
+                                           "line": line}) + "\n")
+            self.raw_log.flush()
+
     def send(self, obj):
         """One request to the plugin.  Replaced in tests."""
-        line = (json.dumps(obj) + "\n").encode("utf-8")
+        text = json.dumps(obj)
+        self._raw("out", text)
+        line = (text + "\n").encode("utf-8")
         try:
             self.sock.sendall(line)
         except (OSError, AttributeError) as e:
@@ -406,7 +420,9 @@ class Crossfill:
             if not line:
                 continue
             try:
-                msg = json.loads(line.decode("utf-8"))
+                text = line.decode("utf-8")
+                self._raw("in", text)
+                msg = json.loads(text)
             except (UnicodeDecodeError, ValueError):
                 self.log.warning("xplane: crossfill: bad line from the plugin: %r", line[:200])
                 continue
@@ -680,3 +696,6 @@ class Crossfill:
             except Exception:
                 pass
         self.callbacks = []
+        if self.raw_log is not None:
+            self.raw_log.close()
+            self.raw_log = None

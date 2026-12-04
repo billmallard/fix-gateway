@@ -737,12 +737,14 @@ def wait_for(cond, timeout=5.0):
     return cond()
 
 
-def test_over_a_socket_send_then_lose_the_link(database, monkeypatch):
+def test_over_a_socket_send_then_lose_the_link(database, monkeypatch, tmp_path):
     monkeypatch.setattr(crossfill, "LINK_LOST_S", 0.6)
     sim = Sim()
     server = PluginServer(sim)
     parent = plugin_base.PluginBase("xplane", {}, {})
-    xf = crossfill.Crossfill(parent, {"host": "127.0.0.1", "port": server.port})
+    raw = tmp_path / "raw.jsonl"
+    xf = crossfill.Crossfill(parent, {"host": "127.0.0.1", "port": server.port,
+                                      "raw_log": str(raw)})
     try:
         xf.start()
         assert wait_for(lambda: xf.xp_plan is not None)
@@ -755,6 +757,11 @@ def test_over_a_socket_send_then_lose_the_link(database, monkeypatch):
         server.close()
         assert wait_for(lambda: database.read("XFSTAT")[0] == crossfill.NO_LINK)
         assert database.read("XFSTAT")[2] is True
+        # The raw log holds both directions, in the plugin's bench-log format.
+        rows = [json.loads(line) for line in raw.read_text().splitlines()]
+        assert {r["dir"] for r in rows} == {"in", "out"}
+        assert json.loads(rows[0]["line"])["type"] == "hello"
+        assert any(json.loads(r["line"]).get("op") == "push" for r in rows if r["dir"] == "out")
     finally:
         xf.stop()
         xf.close()

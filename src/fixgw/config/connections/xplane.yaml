@@ -243,6 +243,8 @@ xplane:
     #           listens on 127.0.0.1 unless its config.txt binds a LAN address.
     #   port:   the in-sim plugin's port (default 49820)
     #   device: 0 the pilot-side navigator (default), 1 the copilot side
+    #   raw_log: <path>   optional: append every line to and from the in-sim
+    #                     plugin as JSON lines (the playback fixture format)
     # ---------------------------------------------------------------------
     crossfill:
         enabled: false
