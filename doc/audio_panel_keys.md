@@ -18,7 +18,8 @@ Bill's rulings of 2026-12-04 are the frame, and this brief does not reopen them:
    reports the failover state.
 
 Where this brief chooses something those rulings leave open, the choice is in
-section 10, "Decisions for Bill", with a recommendation.
+section 10, "Decisions for Bill". Bill accepted all seven as recommended on
+2026-12-04.
 
 ## 1. Answers in brief
 
@@ -564,7 +565,8 @@ cannot push there, so the text is here for whoever lands it.
 
 ## 10. Decisions for Bill
 
-Each with the recommendation first. They are posted as one card on AER-7292.
+Bill accepted all seven as recommended on 2026-12-04 (the card on AER-7292),
+so each recommendation below is the ruling.
 
 - **D1. The alert floor and range.** Recommend: per station; the floor is 10 dB
   above the at-ear noise at takeoff power, measured at installation; the range
