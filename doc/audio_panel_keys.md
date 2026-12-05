@@ -545,6 +545,29 @@ first audio code; until then they are proposals.
   read-back of the routing for `AUDACK`; per-station gains in dB; squelch steps
   of 3 dB; D4 and D5.
 
+### AUD1 as built (AER-7360)
+
+AUD1 follows sections 2 to 7 with these differences, each a detail the brief
+left open or got wrong:
+
+- **The `audio` plugin refuses to start** with `h` outside 1 to 8, not the
+  whole gateway (2.1): a typo in the station count should not take the flight
+  displays' data down with it. The refusal is a critical log line.
+- **`AUDPATH` has `tol: 2000`** and is written at 1 Hz (4.2 gave it no tol),
+  so a stopped `audio` plugin turns the annunciated key old instead of leaving
+  SIM or DIGITAL standing.
+- **A template carries one initial for every station.** Where 4.1's initials
+  differ between crew and passengers (`AUDhMIC`, `AUDhMKR`, `AUDhALRT`), the
+  database carries the passengers', and `audio` writes each station's own
+  default at start (6.1).
+- **The X-Plane adapter writes `AUDACK` 0** while the sim departs from a block
+  it had confirmed (7.2), so `AUDPATH` reads NOT APPLIED until the adapter's
+  resend lands. Before the first read-back of a block, `AUDACK` simply stays
+  behind.
+- **Two `AUDCMD` writes within microseconds can lose the first.** The
+  database hands a callback the key's value at callback time, not the
+  write's. Every command channel shares this; it is the database's to fix.
+
 ### Proposed roadmap 9.1 design-record block
 
 For MAOS-DESIGN `docs/AVIONICS_STACK_ROADMAP.md` section 9.1; this repository
