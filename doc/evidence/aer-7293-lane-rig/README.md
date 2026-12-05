@@ -31,8 +31,18 @@ anything starts.
   `<name>/summary.md` is the judge's verdict; each `<name>.png` is the run plotted (top: the
   judged key on both lanes and truth; bottom: lane 2 minus lane 1 against the scripted
   deviation; faults shaded; lane 2 samples flagged bad or old drawn hollow).
-- `xplane/`: the same three scenarios with truth from X-Plane (read-only RREF), in a sim
-  bench session. See the section below once it has flown.
+- `xplane/`: the same three scenario files, unchanged, with truth from X-Plane (read-only
+  RREF on the Beelink's UDP 49073), 2026-12-05 05:17 to 05:23 UTC, sim bench session
+  `29715695ca88` (profile `fp8-ksmx-rnav30-missed`, outcome `complete`), commit `9a5f164`,
+  run by `bench/session.sh` under `sim_follow.py`. All three pass:
+
+  | Scenario | Judge, X-Plane truth | What X-Plane was doing |
+  |---|---|---|
+  | `mavlink_roll_drift` | lane 2 - lane 1 +6.004 deg against +6.000; lane 1 within 0.084 deg of truth | wings level on course: roll -0.7 to +0.1 deg, so the roll tracking check is weak here (the synthetic run banks +-15 deg) |
+  | `onspeed_alt_lag` | lane 2 tracks truth 10 s late within 4.3 ft; up to 104 ft from current altitude | descending 2,201 to 1,307 ft at about 600 ft/min: a steady 100 ft lag |
+  | `dronecan_ias_bias_health` | +8.003 kt against +8; IAS bad for all 140 samples of 61-75 s, valid again by 78 s | IAS 89 to 101 kt |
+
+  The synthetic and X-Plane runs used the same scenario files, so the same criteria.
 
 A rehearsal in the agent sandbox, before the bench runs, failed `onspeed_alt_lag` on its
 own criteria: lane 1's ALT was 6.5 ft from truth against a 5 ft tolerance. That was the
