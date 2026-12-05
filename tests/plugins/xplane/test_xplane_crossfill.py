@@ -1,0 +1,768 @@
+"""X-Plane flight plan crossfill, send only (FPLX4, AER-7315).
+
+The adapter sends the plan the engine loaded to the in-sim plugin
+xplane-fpl-bridge, checks the read-back, and keeps or rolls back the whole
+plan.  These tests run it on the real database the default configuration
+loads, against a stand-in for the plugin:
+
+- ``data/fplx3_g1000_plugin.jsonl`` is the plugin's own log from the FPLX3
+  G1000 bench check (X-Plane 12.4.4, 2026-12-01), copied unchanged from
+  ``billmallard/xplane-fpl-bridge`` ``bench/2026-12-01-fplx3-g1000.jsonl`` at
+  ``0c1462e``.  Every line it received is fed through the adapter's reader, and
+  its hello, connect plan, read-back, rollback and pilot edit drive the tests
+  that need X-Plane's exact wording.
+- ``Sim`` loads a pushed .fms text the way FPLX2 measured X-Plane doing it
+  (brief section 4.7): each entry read back with X-Plane's own position for
+  its ident, a fix its cycle lacks as a lat/lon entry (type 2048) with our
+  ident and position, and the saved text rewritten (cycle, altitudes,
+  spacing).  The positions are FAA NASR's, which is what X-Plane read back.
+
+Section 8.2 of the brief lists the cases: positive, a missing fix, a refused
+commit, echo, the link, and a moved entry, an extra entry and a plan too long.
+"""
+
+import json
+import socket
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+import fixgw.plugin as plugin_base
+from fixgw.plugins.fpl_exchange import fpl
+from fixgw.plugins.xplane import crossfill
+
+DATA = Path(__file__).parent / "data"
+LOG = DATA / "fplx3_g1000_plugin.jsonl"
+
+# Our slot types (FPLfTYPE) and X-Plane's .fms types to its XPLMNavType.
+FIX_TYPE = {"AIRPORT": 1, "VOR": 2, "NDB": 3, "INT": 4, "USER WAYPOINT": 5}
+NAV_OF_FMS = {1: 1, 2: 2, 3: 4, 11: 512, 28: 2048}
+
+# Positions (FAA NASR, as X-Plane read them back in FPLX2 and FPLX3).
+PLACES = {
+    "KSBA": ("AIRPORT", 34.426193, -119.841499, 13),
+    "RZS": ("VOR", 34.509533, -119.770988, 0),
+    "GVO": ("VOR", 34.531319, -120.091087, 0),
+    "KSMX": ("AIRPORT", 34.899933, -120.458076, 261),
+    "BLOSS": ("INT", 34.307884, -119.724716, 0),
+    "NIRLE": ("INT", 34.624317, -120.206848, 0),
+    "ELZUS": ("INT", 34.721237, -120.327835, 0),
+    "RW30": ("USER WAYPOINT", 34.892620, -120.445618, 311),
+    "FLOUT": ("INT", 34.416770, -119.912990, 0),
+}
+# The route of FPLX2's test plan t1, en route: KSBA, RZS, V12 to GVO, KSMX.
+ROUTE = [(0, "", ["KSBA"]), (1, "V12", ["RZS", "GVO"]), (0, "", ["KSMX"])]
+ROUTE_TEXT = (
+    "I\n1100 Version\nADEP KSBA\nADES KSMX\nNUMENR 4\n"
+    "1 KSBA ADEP 0.000000 34.426193 -119.841499\n"
+    "3 RZS DRCT 0.000000 34.509533 -119.770988\n"
+    "3 GVO V12 0.000000 34.531319 -120.091087\n"
+    "1 KSMX ADES 0.000000 34.899933 -120.458076\n")
+# As the adapter sends it: with the cycle X-Plane reported, since the bus
+# carries none here.
+SENT_TEXT = ROUTE_TEXT.replace("1100 Version\n", "1100 Version\nCYCLE 2611\n")
+
+
+def log_lines(direction="in"):
+    return [json.loads(json.loads(line)["line"]) for line in LOG.read_text().splitlines()
+            if json.loads(line)["dir"] == direction]
+
+
+def from_log(kind, reason=None):
+    for msg in log_lines():
+        if msg.get("type") == kind and (reason is None or msg.get("reason") == reason):
+            return msg
+    raise LookupError(kind)
+
+
+HELLO = from_log("hello")
+
+
+class Clock:
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self):
+        return self.t
+
+
+def commit(database, segments, seq, loaded=True, places=PLACES):
+    """Write a route as the editor does (slots, segment table, count, then
+    FPLSEQ last) and, when ``loaded``, FPLLDSEQ as the engine does."""
+    slot = 0
+    for s, (kind, ident, fixes) in enumerate(segments, start=1):
+        first = slot + 1
+        for name in fixes:
+            slot += 1
+            typ, lat, lon, _alt = places[name]
+            database.write("FPL%dID" % slot, name)
+            database.write("FPL%dTYPE" % slot, FIX_TYPE[typ])
+            database.write("FPL%dLAT" % slot, lat)
+            database.write("FPL%dLON" % slot, lon)
+            database.write("FPL%dSGI" % slot, s)
+        database.write("FPLS%dKIND" % s, kind)
+        database.write("FPLS%dID" % s, ident)
+        database.write("FPLS%dFIRST" % s, first)
+        database.write("FPLS%dLAST" % s, slot)
+        database.write("FPLS%dENT" % s, fixes[0])
+        database.write("FPLS%dEXT" % s, fixes[-1])
+    database.write("FPLSEGCNT", len(segments))
+    database.write("FPLCOUNT", slot)
+    database.write("FPLSEQ", seq)
+    if loaded:
+        database.write("FPLLDSEQ", seq)
+
+
+class Sim:
+    """X-Plane and the in-sim plugin, as FPLX2 measured them: what a pushed
+    .fms text reads back as, and a rollback to the plan before."""
+
+    def __init__(self, places=PLACES):
+        self.places = places
+        self.missing = set()    # idents X-Plane's cycle lacks
+        self.moved = {}         # ident -> degrees of latitude moved
+        self.extra = {}         # ident -> an entry X-Plane adds after it
+        self.entries = []       # the plan it holds
+        self.saved = None       # the rollback copy
+        self.gen = 1
+
+    def load(self, text):
+        entries = []
+        lines = text.splitlines()
+        start = next(i for i, line in enumerate(lines) if line.startswith("NUMENR")) + 1
+        for line in lines[start:]:
+            fms, ident, via, _alt, lat, lon = line.split()
+            lat, lon = float(lat), float(lon)
+            typ = NAV_OF_FMS[int(fms)]
+            alt = 0
+            if ident in self.missing:
+                typ = 2048
+            elif ident in self.places:
+                _t, lat, lon, alt = self.places[ident]
+            lat += self.moved.get(ident, 0.0)
+            entries.append({"type": typ, "id": ident, "via": via, "alt": alt,
+                            "lat": round(lat, 6), "lon": round(lon, 6)})
+            if ident in self.extra:
+                e = dict(self.extra[ident])
+                e.setdefault("via", "DRCT")
+                entries.append(e)
+        return entries
+
+    def body(self, kind, gen, reason=None):
+        lines = ["I", "1100 Version", "CYCLE 2611 "]
+        if self.entries:
+            lines += ["ADEP %s " % self.entries[0]["id"], "ADES %s " % self.entries[-1]["id"]]
+        lines.append("NUMENR %d " % len(self.entries))
+        fms_of = {v: k for k, v in NAV_OF_FMS.items()}
+        for e in self.entries:
+            lines.append("%d %s %s %d.000000 %.6f %.6f " % (
+                fms_of.get(e["type"], 11), e["id"][:5] if e["type"] == 2048 else e["id"],
+                e["via"], e["alt"], e["lat"], e["lon"]))
+        msg = {"type": kind, "gen": gen, "device": 0, "plan": "\n".join(lines) + "\n",
+               "entries": {"primary": [{k: v for k, v in e.items() if k != "via"}
+                                       for e in self.entries], "approach": []},
+               "dest": {"primary": 1 if self.entries else 0, "approach": 0}}
+        if reason:
+            msg["reason"] = reason
+        return msg
+
+    def answer(self, req):
+        """The plugin's replies to one request, in order."""
+        op = req["op"]
+        if op == "push":
+            self.saved = list(self.entries)
+            self.entries = self.load(req["plan"])
+            self.gen = max(self.gen, req["gen"])
+            return [{"type": "ack", "op": "push", "gen": req["gen"]},
+                    self.body("pushed", req["gen"])]
+        if op == "rollback":
+            self.entries = self.saved
+            return [{"type": "ack", "op": "rollback", "gen": req.get("gen")},
+                    self.body("rolled_back", req.get("gen"))]
+        if op == "hello":
+            return [HELLO]
+        raise AssertionError("unexpected request %r" % req)
+
+
+class Bridge:
+    """The adapter on a link that is up, its clock, and the requests it sent."""
+
+    def __init__(self, database, sim=None, config=None):
+        self.db = database
+        self.clock = Clock()
+        self.sent = []
+        self.sim = sim or Sim()
+        self.parent = plugin_base.PluginBase("xplane", {}, {})
+        self.xf = crossfill.Crossfill(self.parent, config or {}, clock=self.clock)
+        assert self.xf.enabled
+        self.xf.send = self.sent.append
+        self.answered = 0
+
+    def connect(self, plan=None):
+        """The link comes up: hello, then the plan X-Plane holds."""
+        self.xf._reset_link()
+        self.xf.link = True
+        self.xf.last_rx = self.clock()
+        self.xf.handle(HELLO)
+        self.xf.handle(plan or self.sim.body("plan", self.sim.gen, reason="connect"))
+        self.run()
+
+    def run(self, dt=0.1, passes=5):
+        """Let the adapter work, and the sim answer each request."""
+        for _ in range(passes):
+            self.clock.t += dt
+            self.xf.tick()
+            while self.answered < len(self.sent):
+                req = self.sent[self.answered]
+                self.answered += 1
+                for msg in self.sim.answer(req):
+                    self.xf.handle(msg)
+
+    def heartbeat(self, seconds):
+        for n in range(int(seconds)):
+            self.clock.t += 1.0
+            self.xf.handle({"type": "hb", "seq": n})
+            self.run(dt=0.0, passes=1)
+
+    def ops(self):
+        return [r["op"] for r in self.sent]
+
+    def bus(self, key):
+        r = self.db.read(key)
+        return (r[0], r[2])
+
+
+# --------------------------------------------------------------------------
+# What is sent
+# --------------------------------------------------------------------------
+def test_the_plan_text_is_x_planes_1100_format(database):
+    commit(database, ROUTE, seq=3)
+    plan, why = fpl.loaded_plan(database.read)
+    assert why is None
+    entries, left_out = crossfill.expected_entries(plan)
+    assert left_out == ""
+    assert crossfill.fms_text(entries) == ROUTE_TEXT
+    # The airway's entry fix is reached direct; the fixes after it on the airway.
+    assert [(e["id"], e["via"], e["type"]) for e in entries] == [
+        ("KSBA", "ADEP", 1), ("RZS", "DRCT", 4), ("GVO", "V12", 4), ("KSMX", "ADES", 1)]
+    assert crossfill.fms_text(entries, "2611").splitlines()[2] == "CYCLE 2611"
+
+
+def test_procedures_are_left_out_and_named(database):
+    route = ROUTE + [(4, "R30.GVO", ["GVO", "NIRLE", "ELZUS", "RW30"])]
+    commit(database, route, seq=3)
+    entries, left_out = crossfill.expected_entries(fpl.loaded_plan(database.read)[0])
+    assert [e["id"] for e in entries] == ["KSBA", "RZS", "GVO", "KSMX"]
+    assert left_out == "XP NO APPROACH"
+    commit(database, [(0, "", ["KSBA"]), (2, "FLOUT5.RZS", ["FLOUT", "RZS"])] + ROUTE[1:], seq=4)
+    entries, left_out = crossfill.expected_entries(fpl.loaded_plan(database.read)[0])
+    assert left_out == "XP NO SID"
+    assert [e["id"] for e in entries] == ["KSBA", "RZS", "GVO", "KSMX"]
+
+
+def test_user_waypoint_idents_are_cut_to_five(database):
+    places = dict(PLACES, BENCH1=("USER WAYPOINT", 34.7, -120.3, 0))
+    commit(database, [(0, "", ["KSBA"]), (0, "", ["BENCH1"]), (0, "", ["KSMX"])], seq=3,
+           places=places)
+    entries, _ = crossfill.expected_entries(fpl.loaded_plan(database.read)[0])
+    assert entries[1] == {"id": "BENCH", "type": 2048, "fms": 28, "via": "DRCT",
+                          "lat": 34.7, "lon": -120.3}
+
+
+def test_a_plan_without_both_airports_is_refused(database):
+    commit(database, [(0, "", ["RZS"]), (0, "", ["GVO"]), (0, "", ["KSMX"])], seq=3)
+    with pytest.raises(crossfill.Refused, match="XP NO DEPARTURE AIRPORT"):
+        crossfill.expected_entries(fpl.loaded_plan(database.read)[0])
+    commit(database, [(0, "", ["KSBA"]), (0, "", ["RZS"]), (0, "", ["GVO"])], seq=4)
+    with pytest.raises(crossfill.Refused, match="XP NO DESTINATION AIRPORT"):
+        crossfill.expected_entries(fpl.loaded_plan(database.read)[0])
+
+
+# --------------------------------------------------------------------------
+# Brief 8.2, case 1: positive
+# --------------------------------------------------------------------------
+def test_positive_a_commit_is_sent_and_read_back(database):
+    b = Bridge(database)
+    b.connect()
+    # X-Plane holds only KSBA (the FPLX3 log's connect plan); our engine has
+    # nothing loaded, so nothing is sent.
+    assert b.ops() == []
+    commit(database, ROUTE, seq=3)
+    b.run()
+    assert b.ops() == ["push"]
+    assert b.sent[0]["plan"] == SENT_TEXT
+    assert b.sent[0]["gen"] == 2
+    assert [e["id"] for e in b.sim.entries] == ["KSBA", "RZS", "GVO", "KSMX"]
+    assert b.bus("XFSTAT") == (crossfill.IN_STEP, False)
+    # The first send after connect is annunciated.
+    assert b.bus("XFMSG") == ("XP SENT 4", False)
+    # The next one is quiet.
+    commit(database, [(0, "", ["KSBA"]), (0, "", ["GVO"]), (0, "", ["KSMX"])], seq=4)
+    b.run()
+    assert b.ops() == ["push", "push"]
+    assert b.sent[1]["gen"] == 3
+    assert b.bus("XFSTAT") == (crossfill.IN_STEP, False)
+    assert b.bus("XFMSG") == ("", False)
+
+
+def test_positive_with_an_approach_reads_partial(database):
+    b = Bridge(database)
+    b.connect()
+    commit(database, ROUTE + [(4, "R30.GVO", ["GVO", "NIRLE", "ELZUS", "RW30"])], seq=3)
+    b.run()
+    assert b.sent[0]["plan"] == SENT_TEXT
+    assert b.bus("XFSTAT") == (crossfill.PARTIAL, False)
+    assert b.bus("XFMSG") == ("XP SENT 4, NO APPROACH", False)
+    commit(database, ROUTE + [(4, "R30.GVO", ["GVO", "NIRLE", "RW30"])], seq=4)
+    b.run()
+    # In step already, so not sent again, and still partial.
+    assert b.ops() == ["push"]
+    assert b.bus("XFMSG") == ("XP NO APPROACH", False)
+
+
+# --------------------------------------------------------------------------
+# Brief 8.2, case 2: a fix X-Plane's cycle lacks
+# --------------------------------------------------------------------------
+def test_a_fix_x_plane_lacks_rolls_back(database):
+    b = Bridge(database)
+    b.connect()
+    commit(database, ROUTE, seq=3)
+    b.run()
+    before = list(b.sim.entries)
+    b.sim.missing.add("BLOSS")
+    commit(database, [(0, "", ["KSBA"]), (0, "", ["BLOSS"]), (0, "", ["GVO"]), (0, "", ["KSMX"])],
+           seq=4)
+    b.run()
+    assert b.ops() == ["push", "push", "rollback"]
+    assert b.sent[2]["gen"] == b.sent[1]["gen"]
+    # X-Plane's plan is the one before the commit.
+    assert b.sim.entries == before
+    assert b.bus("XFSTAT") == (crossfill.DIFFER, False)
+    assert b.bus("XFMSG") == ("XP NO FIX BLOSS", False)
+    # Our engine still has the new plan loaded: the bridge never touches it.
+    assert database.read("FPLLDSEQ")[0] == 4
+
+
+def test_the_fplx2_read_back_of_bloss_is_a_missing_fix(database):
+    """FPLX2 t8, as X-Plane really answered: BLOSS loaded as a lat/lon entry
+    (2048) with our ident and position, so ident and distance both pass."""
+    commit(database, [(0, "", ["KSBA"]), (0, "", ["BLOSS"]), (0, "", ["GVO"]), (0, "", ["KSMX"])],
+           seq=4)
+    entries, _ = crossfill.expected_entries(fpl.loaded_plan(database.read)[0])
+    readback = {"entries": {"primary": [
+        {"type": 1, "id": "KSBA", "alt": 13, "lat": 34.426193, "lon": -119.841499},
+        {"type": 2048, "id": "BLOSS", "alt": 0, "lat": 34.307884, "lon": -119.724716},
+        {"type": 4, "id": "GVO", "alt": 0, "lat": 34.531319, "lon": -120.091087},
+        {"type": 1, "id": "KSMX", "alt": 261, "lat": 34.899933, "lon": -120.458076}],
+        "approach": []}}
+    assert crossfill.check(entries, readback) == "XP NO FIX BLOSS"
+    readback["entries"]["primary"][1]["type"] = 512
+    assert crossfill.check(entries, readback) == ""
+
+
+# --------------------------------------------------------------------------
+# Brief 8.2, case 3: a refused commit never travels
+# --------------------------------------------------------------------------
+def test_a_refused_commit_is_not_sent(database):
+    b = Bridge(database)
+    b.connect()
+    commit(database, ROUTE, seq=3)
+    b.run()
+    assert b.bus("XFMSG") == ("XP SENT 4", False)
+    commit(database, ROUTE, seq=4)   # FPLMSG says the commit was fine; quiet again
+    b.run()
+    msg = b.bus("XFMSG")
+    # The engine refuses seq 5: the slots change, FPLLDSEQ stays at 4.
+    commit(database, [(0, "", ["KSBA"]), (0, "", ["BLOSS"]), (0, "", ["KSMX"])], seq=5,
+           loaded=False)
+    b.run()
+    assert b.ops() == ["push"]
+    assert b.bus("XFMSG") == msg
+    assert b.bus("XFSTAT") == (crossfill.IN_STEP, False)
+    # Nor on a reconnect, when the slots still hold the refused route.
+    b.connect()
+    assert b.ops() == ["push"]
+
+
+# --------------------------------------------------------------------------
+# Brief 8.2, case 4: echo
+# --------------------------------------------------------------------------
+def test_no_echo_after_a_push(database):
+    b = Bridge(database)
+    b.connect()
+    commit(database, ROUTE, seq=3)
+    b.run()
+    gen = b.sim.gen
+    # Five minutes of heartbeats, with X-Plane's plan as X-Plane re-saved it.
+    b.heartbeat(300)
+    assert b.ops() == ["push"]
+    assert b.bus("XFSTAT") == (crossfill.IN_STEP, False)
+    # The same route committed again is the same content: not sent.
+    commit(database, ROUTE, seq=4)
+    b.run()
+    assert b.ops() == ["push"]
+    assert b.sim.gen == gen
+    # X-Plane's re-save rewrites cycle, altitudes and spacing; the content is equal.
+    pushed = b.sim.body("plan", gen, reason="request")
+    assert pushed["plan"] != ROUTE_TEXT
+    assert crossfill.canonical_xp(pushed) == crossfill.canonical_ours(b.xf.sent[0], pushed)
+
+
+def test_an_edit_in_the_sim_is_logged_not_answered(database):
+    b = Bridge(database)
+    b.connect()
+    commit(database, ROUTE, seq=3)
+    b.run()
+    # An off-route Direct-To in the G1000 appends the fix after ADES (FPLX2 4.7 item 4).
+    b.sim.entries.append({"type": 512, "id": "BLOSS", "via": "DRCT", "alt": 0,
+                          "lat": 34.307884, "lon": -119.724716})
+    b.xf.handle(b.sim.body("plan", 5, reason="edit"))
+    b.run()
+    assert b.ops() == ["push"]
+    assert b.bus("XFSTAT") == (crossfill.DIFFER, False)
+    assert b.bus("XFMSG") == ("XP EDITED IN SIM", False)
+    # The next commit overwrites the edit, with a generation past X-Plane's.
+    commit(database, ROUTE, seq=4)
+    b.run()
+    assert b.ops() == ["push", "push"]
+    assert b.sent[1]["gen"] == 6
+    assert b.bus("XFSTAT") == (crossfill.IN_STEP, False)
+
+
+# --------------------------------------------------------------------------
+# Brief 8.2, case 5: the link
+# --------------------------------------------------------------------------
+def test_link_lost_goes_old_and_reconnect_sends(database):
+    b = Bridge(database)
+    b.connect()
+    commit(database, ROUTE, seq=3)
+    b.run()
+    b.heartbeat(2)
+    assert b.bus("XFSTAT") == (crossfill.IN_STEP, False)
+    # X-Plane stops: no line for LINK_LOST_S.
+    b.clock.t += crossfill.LINK_LOST_S + 0.5
+    b.xf.tick()
+    assert not b.xf.link
+    assert b.bus("XFSTAT") == (crossfill.NO_LINK, True)
+    # X-Plane restarts with an empty plan; the reconnect sends ours, annunciated.
+    b.sim = Sim()
+    b.connect(b.sim.body("plan", 0, reason="connect"))
+    assert b.ops() == ["push", "push"]
+    assert b.bus("XFSTAT") == (crossfill.IN_STEP, False)
+    assert b.bus("XFMSG") == ("XP SENT 4", False)
+
+
+def test_reconnect_to_a_sim_that_kept_the_plan_sends_nothing(database):
+    b = Bridge(database)
+    b.connect()
+    commit(database, ROUTE, seq=3)
+    b.run()
+    b.connect(b.sim.body("plan", b.sim.gen, reason="connect"))
+    assert b.ops() == ["push"]
+    assert b.bus("XFSTAT") == (crossfill.IN_STEP, False)
+
+
+def test_xstat_goes_old_by_its_tol_without_heartbeats(database):
+    b = Bridge(database)
+    b.connect()
+    item = database.get_raw_item("XFSTAT")
+    assert item.tol == 3000
+    item.timestamp -= 3.5
+    assert database.read("XFSTAT")[2] is True
+
+
+# --------------------------------------------------------------------------
+# The fixture tests the brief adds
+# --------------------------------------------------------------------------
+def test_an_entry_moved_0_6_nm_rolls_back(database):
+    b = Bridge(database)
+    b.sim.moved["GVO"] = 0.6 / 60.0
+    b.connect()
+    commit(database, ROUTE, seq=3)
+    b.run()
+    assert b.ops() == ["push", "rollback"]
+    assert b.bus("XFSTAT") == (crossfill.DIFFER, False)
+    assert b.bus("XFMSG") == ("XP MOVED GVO 0.6NM", False)
+    # Under the limit it stays.
+    b.sim.moved["GVO"] = 0.4 / 60.0
+    commit(database, ROUTE, seq=4)
+    b.run()
+    assert b.ops() == ["push", "rollback", "push"]
+    assert b.bus("XFSTAT") == (crossfill.IN_STEP, False)
+
+
+def test_an_airport_has_one_nm(database):
+    b = Bridge(database)
+    b.sim.moved["KSMX"] = 0.9 / 60.0
+    b.connect()
+    commit(database, ROUTE, seq=3)
+    b.run()
+    assert b.ops() == ["push"]
+    b.sim.moved["KSMX"] = 1.1 / 60.0
+    commit(database, [(0, "", ["KSBA"]), (0, "", ["GVO"]), (0, "", ["KSMX"])], seq=4)
+    b.run()
+    assert b.ops() == ["push", "push", "rollback"]
+    assert b.bus("XFMSG") == ("XP MOVED KSMX 1.1NM", False)
+
+
+def test_an_extra_entry_rolls_back(database):
+    """AER-809: X-Plane put a transition's fix in the route."""
+    b = Bridge(database)
+    b.sim.extra["GVO"] = {"type": 512, "id": "ELZUS", "alt": 0,
+                          "lat": 34.721237, "lon": -120.327835}
+    b.connect()
+    commit(database, ROUTE, seq=3)
+    b.run()
+    assert b.ops() == ["push", "rollback"]
+    assert b.bus("XFMSG") == ("XP EXTRA ELZUS", False)
+    # And one after the destination, where a G1000 Direct-To puts it.
+    b.sim.extra = {"KSMX": {"type": 4, "id": "RZS", "alt": 0,
+                            "lat": 34.509533, "lon": -119.770988}}
+    commit(database, ROUTE, seq=4)
+    b.run()
+    assert b.ops() == ["push", "rollback", "push", "rollback"]
+    assert b.bus("XFMSG") == ("XP EXTRA RZS", False)
+
+
+def test_a_plan_of_100_en_route_entries_is_refused(database):
+    places = dict(PLACES)
+    fixes = []
+    for n in range(98):
+        name = "WP%03d" % n
+        places[name] = ("INT", 34.0 + n * 0.01, -120.0, 0)
+        fixes.append((0, "", [name]))
+    commit(database, [(0, "", ["KSBA"])] + fixes + [(0, "", ["KSMX"])], seq=3, places=places)
+    entries, _ = crossfill.expected_entries(fpl.loaded_plan(database.read)[0])
+    assert len(entries) == 100      # the largest plan X-Plane takes: sent
+    # 100 en-route entries and the two airports: one route block cannot carry
+    # it, so the plan is built by hand.
+    points = ([fpl.Point("KSBA", "AIRPORT", 34.426193, -119.841499)]
+              + [fpl.Point("WP%03d" % n, "INT", 34.0 + n * 0.01, -120.0) for n in range(100)]
+              + [fpl.Point("KSMX", "AIRPORT", 34.899933, -120.458076)])
+    with pytest.raises(crossfill.Refused, match="XP TOO LONG 102"):
+        crossfill.expected_entries(fpl.Plan(points=points))
+
+
+def test_a_too_long_plan_is_not_sent(database, monkeypatch):
+    monkeypatch.setattr(crossfill, "MAX_ENTRIES", 3)
+    b = Bridge(database)
+    b.connect()
+    commit(database, ROUTE, seq=3)
+    b.run()
+    assert b.ops() == []
+    assert b.bus("XFSTAT") == (crossfill.DIFFER, False)
+    assert b.bus("XFMSG") == ("XP TOO LONG 4", False)
+
+
+def test_an_approach_left_in_x_plane_rolls_back(database):
+    """We send no approach, so an approach plan in the read-back is X-Plane's
+    own, and the plans are not the same."""
+    commit(database, ROUTE, seq=3)
+    entries, _ = crossfill.expected_entries(fpl.loaded_plan(database.read)[0])
+    sim = Sim()
+    sim.entries = sim.load(ROUTE_TEXT)
+    msg = sim.body("pushed", 2)
+    assert crossfill.check(entries, msg) == ""
+    msg["entries"]["approach"] = from_log("pushed")["entries"]["approach"]
+    assert crossfill.check(entries, msg) == "XP APPROACH DIFFERS"
+
+
+# --------------------------------------------------------------------------
+# The plugin's other answers
+# --------------------------------------------------------------------------
+def test_no_read_back_rolls_back(database):
+    b = Bridge(database)
+    b.connect()
+    b.sim.answer = lambda req: [{"type": "ack", "op": req["op"], "gen": req.get("gen")}]
+    commit(database, ROUTE, seq=3)
+    b.run()
+    assert b.ops() == ["push"]
+    assert b.bus("XFSTAT") == (crossfill.SYNCING, False)
+    b.clock.t += 4.0 + crossfill.READBACK_GRACE_S
+    b.xf.handle({"type": "hb", "seq": 1})
+    b.xf.tick()
+    assert b.ops() == ["push", "rollback"]
+    assert b.bus("XFMSG") == ("XP NO READBACK", False)
+
+
+def test_busy_is_retried(database):
+    b = Bridge(database)
+    b.connect()
+    real = b.sim.answer
+    calls = []
+
+    def busy_once(req):
+        calls.append(req["op"])
+        if len(calls) == 1:
+            return [{"type": "error", "op": "push", "gen": req["gen"], "code": "busy",
+                     "msg": "a push or rollback is still settling"}]
+        return real(req)
+    b.sim.answer = busy_once
+    commit(database, ROUTE, seq=3)
+    b.run()
+    assert b.ops() == ["push"]
+    b.run(dt=crossfill.BUSY_RETRY_S / 2, passes=3)
+    assert b.ops() == ["push", "push"]
+    assert b.bus("XFSTAT") == (crossfill.IN_STEP, False)
+
+
+def test_an_x_plane_without_the_api_is_annunciated(database):
+    b = Bridge(database)
+    b.xf.link = True
+    b.xf.last_rx = b.clock()
+    b.xf.handle(dict(HELLO, api=False))
+    b.xf.handle(b.sim.body("plan", 1, reason="connect"))
+    commit(database, ROUTE, seq=3)
+    b.run()
+    assert b.ops() == []
+    assert b.bus("XFSTAT") == (crossfill.DIFFER, False)
+    assert b.bus("XFMSG") == ("XP NO FMS", False)
+
+
+def test_xfill_off_sends_nothing_and_on_sends_annunciated(database):
+    b = Bridge(database)
+    b.connect()
+    commit(database, ROUTE, seq=3)
+    b.run()
+    database.write("XFILL", 0)
+    assert b.xf.xfill() == 0
+    database.write("XFILL", 1)
+    b.run()
+    # Switched on again with X-Plane already holding the plan: nothing to send.
+    assert b.ops() == ["push"]
+    b.sim.entries = b.sim.entries[:1]
+    b.xf.handle(b.sim.body("plan", 9, reason="request"))
+    database.write("XFILL", 0)
+    database.write("XFILL", 1)
+    b.run()
+    assert b.ops() == ["push", "push"]
+    assert b.bus("XFMSG") == ("XP SENT 4", False)
+
+
+def test_every_line_the_fplx3_bench_received_is_read(database):
+    """The plugin's real messages go through the adapter's line reader."""
+    b = Bridge(database)
+    b.xf.link = True
+    b.xf.last_rx = b.clock()
+    raw = b"".join((json.dumps(m) + "\n").encode() for m in log_lines("in"))
+    # Split across reads at an awkward place, as TCP may.
+    b.xf.feed(raw[:37])
+    b.xf.feed(raw[37:])
+    assert b.xf.hello["plugin"] == "0.1.0"
+    assert b.xf.gen_seen == 4
+    assert b.xf.xp_plan["reason"] == "edit"
+
+
+def test_the_alignment_table(database):
+    commit(database, ROUTE + [(4, "R30.GVO", ["GVO", "NIRLE", "RW30"])], seq=3)
+    plan = fpl.loaded_plan(database.read)[0]
+    msg = from_log("pushed")
+    table = crossfill.align(plan, msg)
+    assert table[0] == ("KSBA", ("primary", 0))
+    assert table[1] == ("RZS", None)
+    assert ("NIRLE", ("approach", 1)) in table
+
+
+# --------------------------------------------------------------------------
+# Over a real socket
+# --------------------------------------------------------------------------
+class PluginServer:
+    """The in-sim plugin on a loopback TCP port: hello and the connect plan
+    from the FPLX3 log, a heartbeat, and the Sim's answers to requests."""
+
+    def __init__(self, sim):
+        self.sim = sim
+        self.srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.srv.bind(("127.0.0.1", 0))
+        self.srv.listen(1)
+        self.port = self.srv.getsockname()[1]
+        self.received = []
+        self.stop = threading.Event()
+        self.thread = threading.Thread(target=self.serve, daemon=True)
+        self.thread.start()
+
+    def serve(self):
+        self.srv.settimeout(0.2)
+        while not self.stop.is_set():
+            try:
+                conn, _ = self.srv.accept()
+            except socket.timeout:
+                continue
+            with conn:
+                self.talk(conn)
+
+    def talk(self, conn):
+        def say(msg):
+            conn.sendall((json.dumps(msg) + "\n").encode())
+        say(HELLO)
+        say(from_log("plan", "connect"))
+        conn.settimeout(0.1)
+        buf = b""
+        seq = 0
+        last_hb = time.monotonic()
+        while not self.stop.is_set():
+            if time.monotonic() - last_hb > 0.2:
+                seq += 1
+                say({"type": "hb", "seq": seq})
+                last_hb = time.monotonic()
+            try:
+                data = conn.recv(65536)
+            except socket.timeout:
+                continue
+            if not data:
+                return
+            buf += data
+            while b"\n" in buf:
+                line, buf = buf.split(b"\n", 1)
+                req = json.loads(line)
+                self.received.append(req)
+                for msg in self.sim.answer(req):
+                    say(msg)
+
+    def close(self):
+        self.stop.set()
+        self.thread.join(2.0)
+        self.srv.close()
+
+
+def wait_for(cond, timeout=5.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if cond():
+            return True
+        time.sleep(0.02)
+    return cond()
+
+
+def test_over_a_socket_send_then_lose_the_link(database, monkeypatch, tmp_path):
+    monkeypatch.setattr(crossfill, "LINK_LOST_S", 0.6)
+    sim = Sim()
+    server = PluginServer(sim)
+    parent = plugin_base.PluginBase("xplane", {}, {})
+    raw = tmp_path / "raw.jsonl"
+    xf = crossfill.Crossfill(parent, {"host": "127.0.0.1", "port": server.port,
+                                      "raw_log": str(raw)})
+    try:
+        xf.start()
+        assert wait_for(lambda: xf.xp_plan is not None)
+        commit(database, ROUTE, seq=3)
+        assert wait_for(lambda: database.read("XFSTAT")[0] == crossfill.IN_STEP)
+        assert [r["op"] for r in server.received] == ["push"]
+        assert server.received[0]["plan"] == SENT_TEXT
+        assert database.read("XFMSG")[0] == "XP SENT 4"
+        assert database.read("XFSTAT")[2] is False
+        server.close()
+        assert wait_for(lambda: database.read("XFSTAT")[0] == crossfill.NO_LINK)
+        assert database.read("XFSTAT")[2] is True
+        # The raw log holds both directions, in the plugin's bench-log format.
+        rows = [json.loads(line) for line in raw.read_text().splitlines()]
+        assert {r["dir"] for r in rows} == {"in", "out"}
+        assert json.loads(rows[0]["line"])["type"] == "hello"
+        assert any(json.loads(r["line"]).get("op") == "push" for r in rows if r["dir"] == "out")
+    finally:
+        xf.stop()
+        xf.close()
+        server.close()

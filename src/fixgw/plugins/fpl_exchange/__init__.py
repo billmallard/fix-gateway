@@ -117,35 +117,8 @@ class Exchange:
 
     # --- out ---------------------------------------------------------------
     def loaded_plan(self):
-        """The plan the engine has loaded, as an fpl.Plan, or (None, reason).
-
-        Only an accepted commit is offered: when FPLLDSEQ differs from FPLSEQ
-        the slots hold a route the engine refused (flightplan_keys.md)."""
-        count = int(self._value("FPLCOUNT"))
-        seq = int(self._value("FPLSEQ"))
-        if count == 0 or seq == 0:
-            return None, "No flight plan is loaded."
-        if int(self._value("FPLLDSEQ")) != seq:
-            return None, "The flight plan on the bus was refused by the engine."
-        points = []
-        for i in range(1, count + 1):
-            ident = fpl.clean_ident(self._value("FPL%dID" % i))
-            if not ident:
-                continue   # a leg with no fix of its own (CA, VA, ...)
-            p = fpl.Point(
-                ident=ident,
-                type=fpl.FIX_TO_TYPE.get(int(self._value("FPL%dTYPE" % i)), "USER WAYPOINT"),
-                lat=float(self._value("FPL%dLAT" % i)),
-                lon=float(self._value("FPL%dLON" % i)),
-            )
-            last = points[-1] if points else None
-            if last and fpl.same_place(last, p):
-                continue   # a hold at the fix, or one fix from two sources
-            points.append(p)
-        if not points:
-            return None, "The loaded flight plan has no fixes."
-        name = self._value("FPLNAME") or "%s %s" % (points[0].ident, points[-1].ident)
-        return fpl.Plan(name=name, points=points), None
+        """The plan the engine has loaded, as an fpl.Plan, or (None, reason)."""
+        return fpl.loaded_plan(self.read)
 
     def export(self):
         """(filename, bytes) for the loaded plan, or (None, reason)."""

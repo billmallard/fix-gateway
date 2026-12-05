@@ -1,0 +1,78 @@
+# 6216 datarefs in the list; newest version_min 12.4.4
+# name	type	access	units	status	version_min	version_max	description
+sim/cockpit/radios/marker_audio_working	int	MUTABLE		CURRENT	6.60.0		Suppresses Marker Audio
+sim/cockpit/switches/marker_panel_out	int	MUTABLE		CURRENT	6.60.0		Settings for the marker beacon audio panel
+sim/cockpit/switches/audio_panel_out	int	ACCESSOR		CURRENT	6.60.0		Settings for the com radio transmit selector. 6=com1, 7=com2. 0 is never a valid value; this is the switch position, not the status of the radio.
+sim/cockpit/switches/PTT_ATC_or_intercom	int	MUTABLE	enum	CURRENT	12.4.4		Mic key state: -1 = keying ATC, 0 = nobody talking, 1 = keying the intercom.
+sim/operation/prefs/has_headset_on	int	MUTABLE	boolean	CURRENT	6.60.0	8.11.0	Muffle sound as if a headset is on
+sim/operation/sound/master_volume_ratio	float	ACCESSOR	0-1	CURRENT	11.0.0		Master Volume
+sim/operation/sound/exterior_volume_ratio	float	ACCESSOR	0-1	CURRENT	11.0.0		Volume level for external sound effects (like engine and prop), ratio from 0 (silent) to 1 (max loudness)
+sim/operation/sound/interior_volume_ratio	float	ACCESSOR	0-1	CURRENT	11.0.0		Volume level for internal sound effects (like warnings and cautions), ratio from 0 (silent) to 1 (max loudness)
+sim/operation/sound/pilot_volume_ratio	float	ACCESSOR	0-1	CURRENT	12.0.0		Volume level for the pilot talking (on missions), ratio from 0 (silent) to 1 (max loudness)
+sim/operation/sound/copilot_volume_ratio	float	ACCESSOR	0-1	CURRENT	11.0.0		Volume level for the copilot talking (on missions), ratio from 0 (silent) to 1 (max loudness)
+sim/operation/sound/radio_volume_ratio	float	ACCESSOR	0-1	CURRENT	10.30.0		Volume level for the com radios, ratio from 0 (silent) to 1 (max loudness)
+sim/operation/sound/radio_copilot_audio_panel_volume_ratio	float	ACCESSOR	0-1	CURRENT	12.0.0		Volume level for the com radios through the copilot audio panel, ratio from 0 (silent) to 1 (max loudness)
+sim/operation/sound/enviro_volume_ratio	float	ACCESSOR	0-1	CURRENT	11.0.0		Volume level for environmental sound effects (thunder, rain, wind), ratio from 0 (silent) to 1 (max loudness)
+sim/operation/sound/ui_volume_ratio	float	ACCESSOR	0-1	CURRENT	11.0.0		Volume level for UI sound effects (clicks), ratio from 0 (silent) to 1 (max loudness)
+sim/operation/sound/engine_volume_ratio	float	ACCESSOR	0-1	CURRENT	10.30.0		Volume level for engine sound effects, ratio from 0 (silent) to 1 (max loudness)
+sim/operation/sound/prop_volume_ratio	float	ACCESSOR	0-1	CURRENT	10.30.0		Volume level for propeller sound effects, ratio from 0 (silent) to 1 (max loudness)
+sim/operation/sound/ground_volume_ratio	float	ACCESSOR	0-1	CURRENT	10.30.0		Volume level for ground contact effects, ratio from 0 (silent) to 1 (max loudness)
+sim/operation/sound/weather_volume_ratio	float	ACCESSOR	0-1	CURRENT	10.30.0		Volume level for weather sound effects, ratio from 0 (silent) to 1 (max loudness)
+sim/operation/sound/warning_volume_ratio	float	ACCESSOR	0-1	CURRENT	10.30.0		Volume level for warning systems, ratio from 0 (silent) to 1 (max loudness)
+sim/operation/sound/fan_volume_ratio	float	ACCESSOR	0-1	CURRENT	10.30.0		Volume level for the avionics fan, ratio from 0 (silent) to 1 (max loudness)
+sim/operation/sound/radios_are_copilot	int	READONLY	boolean	CURRENT	12.0.0		Whether the headset is plugged into the pilot's or copilot's audio jack.
+sim/cockpit2/radios/actuators/audio_com_selection	int	ACCESSOR	enum	CURRENT	9.0.0		6=com1,7=com2
+sim/cockpit2/radios/actuators/audio_nav_selection	int	ACCESSOR	enum	CURRENT	9.0.0		0=nav1,1=nav2,2=adf1,3=adf2,9=none
+sim/cockpit2/radios/actuators/audio_com_selection_man	int	MUTABLE	enum	CURRENT	11.35.0		6=com1,7=com2 - this is for old audio panels that do not automatically select the listener as well
+sim/cockpit2/radios/actuators/audio_selection_com_auto	int	MUTABLE	boolean	CURRENT	11.35.0		is com automatically selected for listening (selects the same as the transmit selector)
+sim/cockpit2/radios/actuators/audio_selection_com1	int	MUTABLE	boolean	CURRENT	9.40.0		is com1 selected for listening
+sim/cockpit2/radios/actuators/audio_selection_com2	int	MUTABLE	boolean	CURRENT	9.40.0		is com2 selected for listening
+sim/cockpit2/radios/actuators/audio_selection_nav1	int	MUTABLE	boolean	CURRENT	9.40.0		is nav1 selected for listening
+sim/cockpit2/radios/actuators/audio_selection_nav2	int	MUTABLE	boolean	CURRENT	9.40.0		is nav2 selected for listening
+sim/cockpit2/radios/actuators/audio_selection_adf1	int	MUTABLE	boolean	CURRENT	9.40.0		is adf1 selected for listening
+sim/cockpit2/radios/actuators/audio_selection_adf2	int	MUTABLE	boolean	CURRENT	9.40.0		is adf2 selected for listening
+sim/cockpit2/radios/actuators/audio_dme_enabled	int	MUTABLE	boolean	CURRENT	9.0.0		Is DME audio enabled?  This only listens to the dedicated DME receiver
+sim/cockpit2/radios/actuators/audio_selection_dme1	int	MUTABLE	boolean	CURRENT	11.35.0		Is DME portion on NAV1 selected for listening
+sim/cockpit2/radios/actuators/audio_selection_dme2	int	MUTABLE	boolean	CURRENT	11.35.0		Is DME portion on NAV2 selected for listening
+sim/cockpit2/radios/actuators/audio_marker_enabled	int	MUTABLE	boolean	CURRENT	9.0.0		Is audio for the marker beacons enabled?
+sim/cockpit2/radios/actuators/audio_selection_nav3	int	MUTABLE	boolean	CURRENT	12.0.0		is nav3 selected for listening
+sim/cockpit2/radios/actuators/audio_selection_nav4	int	MUTABLE	boolean	CURRENT	12.0.0		is nav4 selected for listening
+sim/cockpit2/radios/actuators/audio_volume_com1	float	MUTABLE	[0..1]	CURRENT	10.50.0		Audio level (0 is off, 1 is max) for com1 audio
+sim/cockpit2/radios/actuators/audio_volume_com2	float	MUTABLE	[0..1]	CURRENT	10.50.0		Audio level (0 is off, 1 is max) for com2 audio
+sim/cockpit2/radios/actuators/audio_volume_nav1	float	MUTABLE	[0..1]	CURRENT	10.50.0		Audio level (0 is off, 1 is max) for nav1 audio
+sim/cockpit2/radios/actuators/audio_volume_nav2	float	MUTABLE	[0..1]	CURRENT	10.50.0		Audio level (0 is off, 1 is max) for nav2 audio
+sim/cockpit2/radios/actuators/audio_volume_adf1	float	MUTABLE	[0..1]	CURRENT	10.50.0		Audio level (0 is off, 1 is max) for adf1 audio
+sim/cockpit2/radios/actuators/audio_volume_adf2	float	MUTABLE	[0..1]	CURRENT	10.50.0		Audio level (0 is off, 1 is max) for adf2 audio
+sim/cockpit2/radios/actuators/audio_volume_dme	float	MUTABLE	[0..1]	CURRENT	10.50.0		Audio level (0 is off, 1 is max) for dme audio on standalone DME receiver
+sim/cockpit2/radios/actuators/audio_volume_dme1	float	MUTABLE	[0..1]	CURRENT	11.35.0		Audio level (0 is off, 1 is max) for dme audio on NAV1 receiver
+sim/cockpit2/radios/actuators/audio_volume_dme2	float	MUTABLE	[0..1]	CURRENT	11.35.0		Audio level (0 is off, 1 is max) for dme audio on NAV2 receiver
+sim/cockpit2/radios/actuators/audio_volume_mark	float	MUTABLE	[0..1]	CURRENT	10.50.0		Audio level (0 is off, 1 is max) for marker beacon audio
+sim/cockpit2/radios/actuators/audio_volume_nav3	float	MUTABLE	[0..1]	CURRENT	12.0.0		Audio level (0 is off, 1 is max) for nav3 audio
+sim/cockpit2/radios/actuators/audio_volume_nav4	float	MUTABLE	[0..1]	CURRENT	12.0.0		Audio level (0 is off, 1 is max) for nav4 audio
+sim/cockpit2/radios/actuators/audio_com_selection_man_copilot	int	MUTABLE	enum	CURRENT	12.0.0		Copilot audio panel: 6=com1,7=com2 - this is for old audio panels that do not automatically select the listener as well
+sim/cockpit2/radios/actuators/audio_selection_com_auto_copilot	int	MUTABLE	boolean	CURRENT	12.0.0		Copilot audio panel: is com automatically selected for listening (selects the same as the transmit selector)
+sim/cockpit2/radios/actuators/audio_selection_com1_copilot	int	MUTABLE	boolean	CURRENT	12.0.0		Copilot audio panel: is com1 selected for listening
+sim/cockpit2/radios/actuators/audio_selection_com2_copilot	int	MUTABLE	boolean	CURRENT	12.0.0		Copilot audio panel: is com2 selected for listening
+sim/cockpit2/radios/actuators/audio_selection_nav1_copilot	int	MUTABLE	boolean	CURRENT	12.0.0		Copilot audio panel: is nav1 selected for listening
+sim/cockpit2/radios/actuators/audio_selection_nav2_copilot	int	MUTABLE	boolean	CURRENT	12.0.0		Copilot audio panel: is nav2 selected for listening
+sim/cockpit2/radios/actuators/audio_selection_adf1_copilot	int	MUTABLE	boolean	CURRENT	12.0.0		Copilot audio panel: is adf1 selected for listening
+sim/cockpit2/radios/actuators/audio_selection_adf2_copilot	int	MUTABLE	boolean	CURRENT	12.0.0		Copilot audio panel: is adf2 selected for listening
+sim/cockpit2/radios/actuators/audio_dme_enabled_copilot	int	MUTABLE	boolean	CURRENT	12.0.0		Copilot audio panel: Is DME audio enabled?  This only listens to the dedicated DME receiver
+sim/cockpit2/radios/actuators/audio_selection_dme1_copilot	int	MUTABLE	boolean	CURRENT	12.0.0		Copilot audio panel: Is DME portion on NAV1 selected for listening
+sim/cockpit2/radios/actuators/audio_selection_dme2_copilot	int	MUTABLE	boolean	CURRENT	12.0.0		Copilot audio panel: Is DME portion on NAV2 selected for listening
+sim/cockpit2/radios/actuators/audio_marker_enabled_copilot	int	MUTABLE	boolean	CURRENT	12.0.0		Copilot audio panel: Is audio for the marker beacons enabled?
+sim/cockpit2/radios/actuators/audio_selection_nav3_copilot	int	MUTABLE	boolean	CURRENT	12.0.0		Copilot audio panel: is nav3 selected for listening
+sim/cockpit2/radios/actuators/audio_selection_nav4_copilot	int	MUTABLE	boolean	CURRENT	12.0.0		Copilot audio panel: is nav4 selected for listening
+sim/cockpit2/radios/actuators/audio_volume_com1_copilot	float	MUTABLE	[0..1]	CURRENT	12.0.0		Copilot audio panel: Audio level (0 is off, 1 is max) for com1 audio
+sim/cockpit2/radios/actuators/audio_volume_com2_copilot	float	MUTABLE	[0..1]	CURRENT	12.0.0		Copilot audio panel: Audio level (0 is off, 1 is max) for com2 audio
+sim/cockpit2/radios/actuators/audio_volume_nav1_copilot	float	MUTABLE	[0..1]	CURRENT	12.0.0		Copilot audio panel: Audio level (0 is off, 1 is max) for nav1 audio
+sim/cockpit2/radios/actuators/audio_volume_nav2_copilot	float	MUTABLE	[0..1]	CURRENT	12.0.0		Copilot audio panel: Audio level (0 is off, 1 is max) for nav2 audio
+sim/cockpit2/radios/actuators/audio_volume_adf1_copilot	float	MUTABLE	[0..1]	CURRENT	12.0.0		Copilot audio panel: Audio level (0 is off, 1 is max) for adf1 audio
+sim/cockpit2/radios/actuators/audio_volume_adf2_copilot	float	MUTABLE	[0..1]	CURRENT	12.0.0		Copilot audio panel: Audio level (0 is off, 1 is max) for adf2 audio
+sim/cockpit2/radios/actuators/audio_volume_dme_copilot	float	MUTABLE	[0..1]	CURRENT	12.0.0		Copilot audio panel: Audio level (0 is off, 1 is max) for dme audio on standalone DME receiver
+sim/cockpit2/radios/actuators/audio_volume_dme1_copilot	float	MUTABLE	[0..1]	CURRENT	12.0.0		Copilot audio panel: Audio level (0 is off, 1 is max) for dme audio on NAV1 receiver
+sim/cockpit2/radios/actuators/audio_volume_dme2_copilot	float	MUTABLE	[0..1]	CURRENT	12.0.0		Copilot audio panel: Audio level (0 is off, 1 is max) for dme audio on NAV2 receiver
+sim/cockpit2/radios/actuators/audio_volume_mark_copilot	float	MUTABLE	[0..1]	CURRENT	12.0.0		Copilot audio panel: Audio level (0 is off, 1 is max) for marker beacon audio
+sim/cockpit2/radios/actuators/audio_volume_nav3_copilot	float	MUTABLE	[0..1]	CURRENT	12.0.0		Copilot audio panel: Audio level (0 is off, 1 is max) for nav3 audio
+sim/cockpit2/radios/actuators/audio_volume_nav4_copilot	float	MUTABLE	[0..1]	CURRENT	12.0.0		Copilot audio panel: Audio level (0 is off, 1 is max) for nav4 audio
+sim/cockpit2/radios/actuators/marker_sens	int	ACCESSOR	enum	CURRENT	11.30.0		0 = Hi Sens, 1 = Low sens

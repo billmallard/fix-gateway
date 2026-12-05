@@ -593,6 +593,25 @@ the engine's "3 or more" gate means the same thing for each. `gpsd` and
 GGA quality plus GSA mode (or the GGA satellite count when no GSA is sent)
 through `fixgw.nmea_fix.gps_fix_type`. A WAAS fix reads 4.
 
+## X-Plane crossfill (FPLX4)
+
+The loaded plan sent to X-Plane's navigator by the `xplane` plugin's crossfill
+adapter, through the in-sim plugin `xplane-fpl-bridge`
+(`doc/plugins/xplane.rst`, "crossfill"; brief FPLX1,
+`makerplane/briefs/xplane_fpl_sync.md` sections 7 and 8). It reads the loaded
+plan through `fpl.loaded_plan` (the reader `fpl_exchange` uses, so the same
+`FPLLDSEQ == FPLSEQ` rule applies) and sends each new `FPLLDSEQ`.
+
+| Key | Type | Range | Writer | Meaning |
+|---|---|---|---|---|
+| `XFILL` | int | 0 off, 1 send; initial 1; persisted by `state_persist` | pilot | The crossfill switch. 2 (both ways) is FPLX6's |
+| `XFSTAT` | int | 0 no link, 1 in step, 2 syncing, 3 partial, 4 differ; `tol: 3000` | xplane | Rewritten on every heartbeat from the in-sim plugin, so it goes old when X-Plane stops; 0 flagged old once the link is given up |
+| `XFMSG` | str | <=32 chars, `""` = nothing to say | xplane | The last crossfill message: `XP SENT 6`, `XP NO APPROACH`, `XP NO FIX BLOSS`, ... |
+
+A crossfill message has its own key rather than `FPLMSG`: `FPLMSG` has one
+writer, the engine, and a crossfill message must never overwrite an engine
+refusal the pilot has not read.
+
 ## Divergence from upstream
 
 This fork leads the flight-plan contract (ORG-011, Bill, 2026-10-24:
@@ -613,6 +632,7 @@ The specific points a merge with upstream would have to reconcile:
   engine's), `FPLS1..100` (6 fields), `FPLSEGCNT`, `FPLCOUNT`, `FPLNAME`, `FPLSEQ`, `FPLLDSEQ`.
 - The pending-import block (EFB4): `FPLIMPf*` (4 fields), `FPLIMPCOUNT`,
   `FPLIMPNAME`, `FPLIMPSEQ`, `FPLIMPDONE`.
+- The X-Plane crossfill keys (FPLX4): `XFILL`, `XFSTAT`, `XFMSG`.
 - PA3 and RS1 were both breaking changes inside the fork (Bill lifted the
   compatibility constraint, procedures brief section 3.2 and route
   segments brief section 3). There is no upstream version to stay

@@ -1923,9 +1923,20 @@ def check_datum_baseline(register, base):
 TYPE_FACTORIES = {"namedtuple", "NamedTuple", "TypedDict", "make_dataclass"}
 
 
+def concept_of(name, names):
+    """The guarded name `name` falls under: itself if listed, else the longest
+    listed name it ends with (CONCEPT1, AER-7294: `StagedPoint` is a Point),
+    else None."""
+    if name in names:
+        return name
+    ends = [n for n in names if name.endswith(n)]
+    return max(ends, key=len) if ends else None
+
+
 def concept_definitions(root, names):
     """name -> sorted files defining a class (or a namedtuple/TypedDict) of
-    that name, in src/ and tools/."""
+    that name, in src/ and tools/, for each name that is listed or ends with
+    a listed name."""
     out = defaultdict(set)
     for top in ("src", "tools"):
         for path in walk(os.path.join(root, top), {".py"}):
@@ -1935,12 +1946,12 @@ def concept_definitions(root, names):
             except SyntaxError:
                 continue
             for n in ast.walk(tree):
-                if isinstance(n, ast.ClassDef) and n.name in names:
+                if isinstance(n, ast.ClassDef) and concept_of(n.name, names):
                     out[n.name].add(rel)
                 elif isinstance(n, ast.Assign) and isinstance(n.value, ast.Call) and \
                         call_name(n.value) in TYPE_FACTORIES:
                     for t in n.targets:
-                        if isinstance(t, ast.Name) and t.id in names:
+                        if isinstance(t, ast.Name) and concept_of(t.id, names):
                             out[t.id].add(rel)
     return {k: sorted(v) for k, v in out.items()}
 
@@ -1948,13 +1959,21 @@ def concept_definitions(root, names):
 def check_concepts(root, allowed):
     fails = []
     found = concept_definitions(root, set(allowed))
-    for name in sorted(allowed):
-        have, ok = set(found.get(name, [])), set(allowed[name] or [])
+    for name in sorted(set(allowed) | set(found)):
+        have, ok = set(found.get(name, [])), set(allowed.get(name) or [])
+        concept = concept_of(name, allowed)
         for f in sorted(have - ok):
-            fails.append("class %s: defined in %s, and concept_names.yaml allows it only in %s.  "
-                         "Use the existing %s, or name the new shape for what it is; adding "
-                         "the file to tests/arch/concept_names.yaml is an architecture "
-                         "change (ORG-018) for review" % (name, f, ", ".join(sorted(ok)) or "no file", name))
+            if concept == name:
+                fails.append("class %s: defined in %s, and concept_names.yaml allows it only in %s.  "
+                             "Use the existing %s, or name the new shape for what it is; adding "
+                             "the file to tests/arch/concept_names.yaml is an architecture "
+                             "change (ORG-018) for review" % (name, f, ", ".join(sorted(ok)) or "no file", name))
+            else:
+                fails.append("class %s: defined in %s; the name ends with %s, a route concept, "
+                             "and concept_names.yaml does not list %s.  Use the existing %s, or "
+                             "name the new shape for what it is; listing %s in "
+                             "tests/arch/concept_names.yaml is an architecture change (ORG-018) "
+                             "for review" % (name, f, concept, name, concept, name))
         for f in sorted(ok - have):
             fails.append("class %s: concept_names.yaml lists %s, which no longer defines it; "
                          "remove the file from the list" % (name, f))
