@@ -128,3 +128,27 @@ def test_the_server_passes_the_custom_variables(tmp_path, reset_server_globals):
 def test_with_no_custom_variables_the_server_passes_none(tmp_path, reset_server_globals):
     call = database_init_call(tmp_path, "{}\n")
     assert call.kwargs["overrides"] is None
+
+
+
+def test_an_empty_preferences_file_is_no_overrides(reset_server_globals, monkeypatch):
+    monkeypatch.setattr(server.plugin, "preferences", {})     # main_setup sets it to None
+    # tests/config/minimal.yaml has an empty preferences.yaml, which loads as
+    # None; the gateway must still start (test_process.py runs it for real).
+    args = argparse.Namespace(
+        debug=False, verbose=False, daemonize=True,
+        config_file=open("tests/config/minimal.yaml"), log_config=None,
+        playback_start_time=None,
+    )
+    with (
+        patch.object(argparse.ArgumentParser, "parse_known_args", return_value=(args, [])),
+        patch("fixgw.server.database.init") as init,
+        patch("fixgw.server.database.write"),
+        patch("fixgw.server.load_plugin"),
+        patch("fixgw.server.status.initialize"),
+        patch("fixgw.server.logging.getLogger", return_value=MagicMock()),
+        patch("fixgw.server.logging.config.dictConfig"),
+    ):
+        server.main_setup()
+    assert server.preferences is None
+    assert init.call_args.kwargs["overrides"] is None
