@@ -179,8 +179,24 @@ jobs:
           --run-url "$RUN_URL" --out reports/verification.json
         python tools/verification_report.py summary reports/verification.json >> "$GITHUB_STEP_SUMMARY"
 
-    - name: Keep the test results
+    # TV15: pyEfis's evidence page renders dev's record and fails on first person or a
+    # board id anywhere on it (its `check-text`). Same rule, here where the text is
+    # written: every test name, docstring summary, xfail reason and failure message the
+    # record publishes, and every test's docstring under tests/ (a PR skips the slow
+    # tier). Each fault names the file, the test and the word.
+    - name: No first person or board id in the test text the evidence page publishes
+      id: publictext
       if: always() && steps.pytest.outcome != 'skipped'
+      run: python tools/check_evidence_text.py reports/verification.json --tests tests
+
+    # A dev run whose text fails keeps no record: pyEfis fetches dev's latest finished
+    # run whatever its result, and with no record its page shows fix-gateway as not
+    # yet published instead of failing. Elsewhere the record is kept (the master
+    # release attaches it, and a PR's reviewer may want it).
+    - name: Keep the test results
+      if: >-
+        always() && steps.pytest.outcome != 'skipped'
+        && !(github.ref_name == 'dev' && steps.publictext.outcome == 'failure')
       uses: actions/upload-artifact@v6
       with:
         name: test-results
