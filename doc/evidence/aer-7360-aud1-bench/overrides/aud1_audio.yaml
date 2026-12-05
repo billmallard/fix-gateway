@@ -1,0 +1,5 @@
+audio:
+  load: AUDIO
+  module: fixgw.plugins.audio
+  mixer: xplane
+  state_file: "{CONFIG}/audio_state.json"
