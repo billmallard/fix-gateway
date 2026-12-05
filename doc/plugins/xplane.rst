@@ -353,6 +353,7 @@ type check catches.
 ``XP APPROACH DIFFERS``    X-Plane kept an approach we did not send; rolled back
 ``XP NO READBACK``         No read-back within the settle time and 5 s; rolled back
 ``XP EDITED IN SIM``       The plan was changed in the sim; it stays until the next send
+``XP NO LINK``             Crossfill is on and the in-sim plugin cannot be reached (X-Plane not running)
 ``XP OWN PLAN``            Our engine has no plan loaded and X-Plane has one
 ``XP NO FMS``              This X-Plane has no flight plan API (before 12.1)
 =========================  ======================================================
@@ -361,7 +362,9 @@ type check catches.
 rewritten on each heartbeat from the in-sim plugin (one a second) with a
 ``tol`` of 3 s, so it goes old when X-Plane stops, and reads 0, flagged old,
 once the gateway gives the link up (3 s without a message; it reconnects every
-2 s). ``XFILL`` (0 off, 1 send) is the pilot's switch; it starts at 1, and
+2 s). ``XFMSG`` then reads ``XP NO LINK``. That message is how a display tells a
+lost link from an install with crossfill off, where nothing writes ``XFSTAT`` and
+it also reads 0 and old. ``XFILL`` (0 off, 1 send) is the pilot's switch; it starts at 1, and
 ``state_persist`` keeps it across a restart. The adapter is the only writer of
 ``XFSTAT`` and ``XFMSG``.
 

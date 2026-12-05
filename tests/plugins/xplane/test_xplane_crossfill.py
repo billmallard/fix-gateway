@@ -446,6 +446,7 @@ def test_link_lost_goes_old_and_reconnect_sends(database):
     b.xf.tick()
     assert not b.xf.link
     assert b.bus("XFSTAT") == (crossfill.NO_LINK, True)
+    assert b.bus("XFMSG") == ("XP NO LINK", False)
     # X-Plane restarts with an empty plan; the reconnect sends ours, annunciated.
     b.sim = Sim()
     b.connect(b.sim.body("plan", 0, reason="connect"))
@@ -757,6 +758,7 @@ def test_over_a_socket_send_then_lose_the_link(database, monkeypatch, tmp_path):
         server.close()
         assert wait_for(lambda: database.read("XFSTAT")[0] == crossfill.NO_LINK)
         assert database.read("XFSTAT")[2] is True
+        assert database.read("XFMSG")[0] == "XP NO LINK"
         # The raw log holds both directions, in the plugin's bench-log format.
         rows = [json.loads(line) for line in raw.read_text().splitlines()]
         assert {r["dir"] for r in rows} == {"in", "out"}
@@ -766,3 +768,21 @@ def test_over_a_socket_send_then_lose_the_link(database, monkeypatch, tmp_path):
         xf.stop()
         xf.close()
         server.close()
+
+
+def test_no_plugin_at_all_says_no_link(database):
+    """Crossfill on, X-Plane not running: XFMSG says so, which an install with
+    crossfill off (XFSTAT never written, so also 0 and old) never shows."""
+    parent = plugin_base.PluginBase("xplane", {}, {})
+
+    def refuse(address, timeout):
+        raise ConnectionRefusedError(111, "refused")
+    xf = crossfill.Crossfill(parent, {"host": "127.0.0.1"}, connect=refuse)
+    try:
+        xf.start()
+        assert wait_for(lambda: database.read("XFMSG")[0] == "XP NO LINK")
+        assert database.read("XFSTAT")[0] == crossfill.NO_LINK
+        assert database.read("XFSTAT")[2] is True
+    finally:
+        xf.stop()
+        xf.close()

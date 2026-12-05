@@ -78,6 +78,11 @@ USER_IDENT_MAX = 5
 # legacy limit); a longer plan is refused here rather than cut there.
 MAX_ENTRIES = 100
 
+# XFMSG while crossfill is on and the in-sim plugin cannot be reached. An
+# install with crossfill off never writes XFSTAT, which then also reads 0
+# and old, so a display tells "lost" from "not in use" by this message.
+NO_LINK_MSG = "XP NO LINK"
+
 # The first procedure part left out, by segment kind (FPLSfKIND).
 LEFT_OUT = {2: "SID", 3: "STAR", 4: "APPROACH", 5: "APPROACH"}
 
@@ -398,7 +403,7 @@ class Crossfill:
         return True
 
     def drop(self, why):
-        """Close the link; XFSTAT reads no link, flagged old."""
+        """Close the link; XFSTAT reads no link, flagged old, and XFMSG says so."""
         if self.sock is not None:
             try:
                 self.sock.close()
@@ -409,7 +414,7 @@ class Crossfill:
             self.log.warning("xplane: crossfill: link to %s:%d lost (%s)",
                              self.host, self.port, why)
         self._reset_link()
-        self._publish(NO_LINK, lost=True)
+        self._publish(NO_LINK, NO_LINK_MSG, lost=True)
 
     def feed(self, data):
         """Bytes from the socket; each complete line goes to ``handle``."""
@@ -653,8 +658,8 @@ class Crossfill:
                     time.sleep(0.2)
                     continue
                 if not self.open():
-                    if self.status != NO_LINK:
-                        self._publish(NO_LINK, lost=True)
+                    if self.status != NO_LINK or self.message != NO_LINK_MSG:
+                        self._publish(NO_LINK, NO_LINK_MSG, lost=True)
                     next_try = self.clock() + RECONNECT_S
                     continue
             try:

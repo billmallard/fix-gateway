@@ -764,7 +764,7 @@ items:
   tol: 3000
 
 - key: XFMSG
-  description: "X-Plane crossfill message (<=32 chars), e.g. \"XP SENT 6\", \"XP NO APPROACH\", \"XP NO FIX BLOSS\", \"XP MOVED ELZUS 0.8NM\", or empty when there is nothing to say"
+  description: "X-Plane crossfill message (<=32 chars), e.g. \"XP SENT 6\", \"XP NO APPROACH\", \"XP NO FIX BLOSS\", \"XP MOVED ELZUS 0.8NM\", \"XP NO LINK\" (crossfill on, the in-sim plugin out of reach), or empty when there is nothing to say"
   type: str
   initial: ""
   tol: 0
