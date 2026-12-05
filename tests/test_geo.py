@@ -27,7 +27,6 @@ KJFK = (40.63990, -73.77870)
     ],
 )
 def test_bearing_and_distance_reference_fixtures(p1, p2, expected_dist, expected_brg):
-    """We check distance and bearing against the reference fixtures."""
     dist = geo.distance_nm(*p1, *p2)
     brg = geo.bearing_deg(*p1, *p2)
     assert dist == pytest.approx(expected_dist, abs=1e-3)
