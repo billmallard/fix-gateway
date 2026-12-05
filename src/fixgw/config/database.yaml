@@ -11,6 +11,8 @@ entries:
 - include: database/generic.yaml
 - include: database/ahrs.yaml
 - include: database/com_radio.yaml
+# The audio panel (AUD1): per-station listen, mic select and levels.
+- include: database/audio_panel.yaml
 - include: database/engine.yaml
 - include: database/trims.yaml
 - include: database/mavlink.yaml
