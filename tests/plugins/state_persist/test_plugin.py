@@ -95,3 +95,35 @@ def test_shipped_config_restores_the_map_layer_keys_at_start(database, tmp_path)
     fixdatabase.write("MAPFIXES", False)
     pl.thread._flush()
     assert json.loads(state_file.read_text())["MAPFIXES"] is False
+
+
+MAP_CONTROL_INITIAL = {"MAPSTYLE": 0, "MAPRADAR": False, "MAPMETAR": False, "MAPTRAFFIC": True}
+
+
+def test_shipped_config_restores_the_map_style_and_weather_keys_at_start(database, tmp_path):
+    # MAPCTL1 (fix-gateway#413): the map style and the radar, METAR and
+    # traffic toggles survive a restart as the DCLTR8 layer keys do.  Save
+    # each one changed from its catalog initial, restore from the shipped
+    # config, and check a later change is saved back.
+    import fixgw.database as fixdatabase
+
+    with open("src/fixgw/config/connections/state_persist.yaml") as f:
+        shipped = yaml.safe_load(f)["state_persist"]
+    assert set(MAP_CONTROL_INITIAL) <= set(shipped["keys"])
+
+    assert {k: fixdatabase.read(k)[0] for k in MAP_CONTROL_INITIAL} == MAP_CONTROL_INITIAL
+    saved = {"MAPSTYLE": 1, "MAPRADAR": True, "MAPMETAR": True, "MAPTRAFFIC": False}
+    state_file = tmp_path / "persist_state.json"
+    state_file.write_text(json.dumps(saved))
+
+    config = dict(shipped, CONFIGPATH=str(tmp_path), restore_delay=0.0)
+    pl = state_persist.Plugin("state_persist", config, {})
+    pl.thread._restore()
+
+    assert {k: fixdatabase.read(k)[0] for k in MAP_CONTROL_INITIAL} == saved
+
+    fixdatabase.write("MAPSTYLE", 0)
+    fixdatabase.write("MAPTRAFFIC", True)
+    pl.thread._flush()
+    on_disk = json.loads(state_file.read_text())
+    assert (on_disk["MAPSTYLE"], on_disk["MAPTRAFFIC"]) == (0, True)

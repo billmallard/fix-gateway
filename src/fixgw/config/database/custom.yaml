@@ -109,6 +109,38 @@ items:
   initial: true
   tol: 0
 
+# The map's style and its three weather and traffic layers (MAPCTL1,
+# CAP-217): shared by every map and head as the layer keys above are, with
+# the same writers, so the Tessera map page can carry a one-tap button for
+# each.  MAPSTYLE is an index into pyEfis's map_layers.MAP_STYLES; each
+# initial is pyEfis's default: standard style, radar and METAR off, traffic on.
+- key: MAPSTYLE
+  description: "Moving map style (0=standard, 1=nav only)"
+  type: int
+  min: 0
+  max: 1                 # two styles (pyEfis map_layers.MAP_STYLES)
+  units: index
+  initial: 0
+  tol: 0
+
+- key: MAPRADAR
+  description: "Moving map FIS-B NEXRAD radar layer on/off"
+  type: bool
+  initial: false
+  tol: 0
+
+- key: MAPMETAR
+  description: "Moving map METAR flight category layer on/off"
+  type: bool
+  initial: false
+  tol: 0
+
+- key: MAPTRAFFIC
+  description: "Moving map ADS-B traffic layer on/off"
+  type: bool
+  initial: true
+  tol: 0
+
 - key: MAPNDMODE
   description: "Moving map ND mode (0=off, 1=expanded, 2=ctr)"
   type: int
