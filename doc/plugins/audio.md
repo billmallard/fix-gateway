@@ -1,0 +1,112 @@
+# Audio plugin (the audio panel's state)
+
+`fixgw.plugins.audio` owns the audio panel's state: per headset station, the
+mic select, what the station hears from the radios, its intercom group, its
+volume and its alert level, and for the aircraft the intercom mode and
+squelch. The design is the AUD0 brief, `doc/audio_panel_keys.md`; this is
+AUD1 (fix-gateway#392, AER-7360). The keys are in
+`database/audio_panel.yaml`, and the number of stations is `h` in
+`database/variables.yaml` (1 to 8, 4 shipped). Station 1 is the pilot,
+station 2 the copilot, the rest passengers.
+
+The pilot asks; this plugin decides. It is the one writer of every state key.
+The mixer (the ICOM1 hardware, not built yet, or X-Plane on the sim bench)
+reads the state and writes only `AUDMIXER` and `AUDACK`.
+
+## Requests
+
+Every pilot request is one write of `AUDCMD`, `"<seq> VERB args"`, as
+`FPLCMD` and `COMCMDd` are. A writer takes `seq` one past the seq on the bus.
+The plugin acts on every write (a database callback), so two writes with the
+same text are two requests. The callback only queues the line; the plugin's
+thread applies the queue in arrival order.
+
+| Verb | Args | Example | Effect |
+|---|---|---|---|
+| `MODE` | `ALL`, `CREW` or `ISO` | `17 MODE CREW` | Sets `AUDMODE` and its preset: every station's isolation off and radio listen to the mode's pattern |
+| `MIC` | station, `0`-`2` | `18 MIC 2 2` | Copilot's mic to COM2; turns on `AUD2COM2` and `AUD2RX` |
+| `RX` | station, `ON` or `OFF` | `19 RX 4 OFF` | Station 4 stops hearing the radios |
+| `LISTEN` | station, source, `ON` or `OFF` | `20 LISTEN 1 NAV1 ON` | Source is `COM1`, `COM2`, `NAV1`, `NAV2`, `ADF1`, `MKR` or `ALRT` |
+| `ISO` | station, `ON` or `OFF` | `21 ISO 3 ON` | Station 3 leaves the intercom |
+| `VOL` | station, dB | `22 VOL 1 -12` | -40 to 0 |
+| `VOLSTEP` | station, signed dB | `23 VOLSTEP 1 +2` | Held at the range's end |
+| `ALRTV` | station, dB | `24 ALRTV 2 6` | 0 to 20 dB above the installed alert floor |
+| `ALRTSTEP` | station, signed dB | `25 ALRTSTEP 2 -2` | Held at 0 (the floor) and 20 |
+| `SQL` | step `0`-`10` | `26 SQL 4` | Intercom squelch |
+| `SQLSTEP` | signed steps | `27 SQLSTEP +1` | Held at 0 and 10 |
+
+Every switch verb names an absolute target. There is no toggle, so two heads
+pressing the same lamp at once both send `ON` and the lamp ends on. Verbs and
+arguments are not case sensitive. With two Tessera heads, both write the same
+channel and neither is tied to a station: every verb names its station.
+
+A request is refused, logged once per cause, and changes nothing when the
+line does not parse, the verb is unknown, an argument is bad, the station is
+above `h`, a level is outside its key's range (the database's min and max,
+so a custom.ini change holds), or it would break one of these:
+
+| # | Invariant |
+|---|---|
+| I1 | The pilot always hears the radios: `RX 1 OFF` is refused |
+| I2 | The crew always hear the alerts: `LISTEN 1 ALRT OFF` and `LISTEN 2 ALRT OFF` are refused |
+| I3 | A passenger has no mic select: `MIC 3 1` is refused |
+| I5 | Every level within its key's range |
+
+After a change the changed state keys are written, then `AUDSEQ`, one up,
+then the state file is saved. A request that changes nothing moves nothing.
+There is no acknowledgement key: the result is the state itself.
+
+## Start and restart
+
+Power-up and a gateway restart are one path. The plugin reads its state file
+(`{CONFIG}/audio_state.json` by default), restores it through I1 to I3 and
+I5, raises a crew station's volume below -20 dB to -20 dB (I4), gives a
+station with no saved state the first-boot defaults, and drops a saved
+station above `h`. It then writes every state key, and `AUDSEQ`, one more
+than the saved value (and than the bus's, when only the plugin restarted).
+Each place the restored state differs from the file is logged. An unreadable
+file is logged and the defaults apply.
+
+First boot: mode ALL, squelch 3; the crew on COM1 with COM1 and the marker
+heard and the alerts on; passengers with COM1 heard, alerts off and no mic;
+every volume -12 dB and every alert level 10 dB.
+
+## AUDPATH
+
+`AUDPATH` is the one audio key a display annunciates. The plugin writes it at
+1 Hz, with `tol: 2000`, so it goes old if the plugin stops.
+
+| `AUDPATH` | When |
+|---|---|
+| 0 NONE | `mixer: none` |
+| 1 DIGITAL | `AUDMIXER` 1, fresh, and `AUDACK` caught up with `AUDSEQ` within 2 s of a change |
+| 2 ANALOG | `AUDMIXER` 2, fresh: the failover relays have dropped |
+| 3 SIM | `AUDMIXER` 3, fresh, and in step as for 1 |
+| 4 UNKNOWN | A mixer is configured and `AUDMIXER` is old, flagged or never written |
+| 5 NOT APPLIED | `AUDACK` behind `AUDSEQ` for more than 2 s |
+
+## Configuration
+
+```yaml
+audio:
+  load: AUDIO
+  module: fixgw.plugins.audio
+  mixer: none                 # none, icom1 or xplane
+  # state_file: "{CONFIG}/audio_state.json"
+```
+
+It ships off (`AUDIO: false`). On the sim bench, set `mixer: xplane` and turn
+on the `xplane` plugin's `audio:` block (`xplane.rst`). The plugin refuses to
+start, with a critical log line, when `mixer` is not one of the three, when
+`h` is missing or outside 1 to 8, or when the database lacks its keys.
+
+## Not covered
+
+- Two writes of `AUDCMD` landing within microseconds of each other: the
+  database hands a callback the key's value as it is when the callback runs,
+  not as the write left it, so the first of the two can be lost (about 1 in
+  4000 writes when two threads write in a tight loop). This is the
+  database's, and every command channel has it. A real press from each of two
+  heads would have to land in the same few microseconds.
+- The mixer itself (ICOM1), the Tessera Audio page (AUD2) and the
+  configurator's intercom section (AUD3).

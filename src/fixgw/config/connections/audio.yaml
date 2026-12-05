@@ -1,0 +1,14 @@
+# The audio panel's state (AUD1, doc/audio_panel_keys.md). The audio plugin
+# applies the pilot's AUDCMD requests in arrival order and is the one writer
+# of the audio state keys (database/audio_panel.yaml). It persists the state
+# in its own file and restores it at start, through the panel's invariants.
+# The number of headset stations is h in database/variables.yaml (1 to 8).
+#   mixer: what mixes the audio, as AUDPATH reports it:
+#          none   (no audio hardware: the state still works, AUDPATH 0)
+#          icom1  (the digital audio panel, not built yet)
+#          xplane (the sim bench: also turn on xplane.yaml's audio: block)
+audio:
+  load: AUDIO
+  module: fixgw.plugins.audio
+  mixer: none
+  # state_file: "{CONFIG}/audio_state.json"   # optional; default shown

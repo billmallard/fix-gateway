@@ -72,6 +72,65 @@ APLATARM: {units: '', sim: [xplane], readers: {tessera: 'optional: an autopilot 
 APMSG: {units: '', sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
 APVERT: {units: '', sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
 APVERTARM: {units: '', sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
+AUD1ADF1: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD1ALRT: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD1ALRTV: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD1COM1: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD1COM2: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD1GRP: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD1ISO: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD1MIC: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD1MKR: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD1NAV1: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD1NAV2: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD1RX: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD1VOL: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD2ADF1: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD2ALRT: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD2ALRTV: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD2COM1: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD2COM2: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD2GRP: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD2ISO: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD2MIC: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD2MKR: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD2NAV1: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD2NAV2: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD2RX: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD2VOL: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD3ADF1: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD3ALRT: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD3ALRTV: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD3COM1: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD3COM2: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD3GRP: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD3ISO: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD3MIC: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD3MKR: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD3NAV1: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD3NAV2: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD3RX: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD3VOL: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD4ADF1: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD4ALRT: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD4ALRTV: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD4COM1: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD4COM2: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD4GRP: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD4ISO: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD4MIC: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD4MKR: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD4NAV1: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD4NAV2: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD4RX: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD4VOL: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUDACK: {units: '', readers: {audio: 'optional: behind AUDSEQ for more than 2 s makes AUDPATH 5 NOT APPLIED'}}
+AUDCMD: {units: '', kind: command, readers: {audio: 'optional: the pilot''s request, applied in arrival order (audio/panel.py)'}}
+AUDMIXER: {units: '', readers: {audio: 'optional: with mixer: icom1 or xplane, old, flagged or never written makes AUDPATH 4 UNKNOWN'}}
+AUDMODE: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUDPATH: {units: '', writers: [audio]}
+AUDSEQ: {units: '', writers: [audio]}
+AUDSQL: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 BANKBUG: {units: deg, pyefis: [pyefis/instruments/ai]}
 BARO: {units: inHg, kind: setting, quality: {canfix: 'passthrough: the CAN-FIX sender''s quality and failure flags', grand_rapids_eis: 'none: the checksum is read and never checked', pyefis/instruments/altimeter: none, xplane: none}, on_loss: {canfix: 'silence, fail: the sender''s fail flag is passed through', grand_rapids_eis: 'silence: a bad frame writes nothing', pyefis/instruments/altimeter: 'on_change: the pilot''s setting; BARO has no tol', xplane: 'on_change: the sim''s baro knob, copied to BARO when the pilot did not just set it'}, echo: {canfix: 'overwrites: writes every broadcast the CAN-FIX node sends. The panel''s BARO is sent to the node as a node-specific ParameterSet (config/canfix/map.yaml outputs, owner False), and a value just received is not resent (canfix/mapping.py output exclude), but nothing holds the panel''s value until the node shows it', grand_rapids_eis: 'echo_rule: writes the EIS''s baro field only when it moved from the value last written (BARO_EPS), so a panel setting holds until the EIS''s knob moves; nothing is sent to the EIS'}, writers: [canfix, grand_rapids_eis], pyefis: [pyefis/instruments/altimeter], sim: [xplane], readers: {compute: 'requires: altp PALT', mavlink: 'requires: ALT, indicated, is pressure altitude less baro_offset_ft(BARO)', xplane: 'optional: written to the sim''s dial (autopilot.py)', canfix: 'optional: map.yaml outputs, sent to the bus', tessera: 'optional: a key''s `show` on the page'}, on_invalid: {compute: 'flags_output: PALT carries the input''s old, bad and fail flags', mavlink: 'flags_output: ALT is written bad on a bad or implausible BARO (MAVALT1)'}, handoff: 'echo_rule: a device writes only past its eps, and holds the panel''s value until it shows it (roadmap 9.1(b))'}
 BAT_CHARGING: {units: '', writers: [strom_pi]}

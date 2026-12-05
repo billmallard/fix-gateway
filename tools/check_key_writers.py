@@ -108,7 +108,7 @@ SIM = {"xplane", "fgfs", "demo", "data_playback", "test", "sim", "flown_baseline
 RELAY = {"netfix", "command", "state_persist", "db_persister", "data_recorder",
          "client", "server", "database", "plugins", "tools"}
 COMPUTE = {"compute", "quorum", "cas", "annunciate", "flightplan", "system",
-           "dimmer", "gdl90_out"}
+           "dimmer", "gdl90_out", "audio"}
 # Categories whose writers count toward "more than one live writer".  A
 # simulator or a relay (netfix carrying a client's write) stands in for, or
 # passes on, a live writer; it is declared, but it is not a second source.
@@ -246,6 +246,11 @@ COMMAND_KEYS = {
     "COMCMD2": (PANEL, "tessera"),
     "COMCMD3": (PANEL, "tessera"),
     "COMCMD4": (PANEL, "tessera"),
+    # The audio panel's one request channel (AUD0, doc/audio_panel_keys.md
+    # section 3; AUD1): every verb an absolute target or a signed step, so
+    # two heads writing at once agree.  A ruling for Elon (ORG-019), routed
+    # in AUD1's PR.
+    "AUDCMD": (PANEL, "tessera"),
 }
 KINDS = ("setting", "command")
 

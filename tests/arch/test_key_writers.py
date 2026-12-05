@@ -557,8 +557,8 @@ def test_a_key_off_the_command_list_cannot_be_marked_a_command():
     reg = {"VS": {"units": "ft", "kind": "command", "writers": ["aaa", "bbb"]}}
     assert ckw.check_settings(reg) == [
         "VS: writers.yaml marks it `kind: command`, and roadmap 9.1(c) grants only APCMD, "
-        "APCMDSEQ, FPLCMD, COMCMD1, COMCMD2, COMCMD3, COMCMD4 as command channels.  Adding "
-        "one is a ruling, then a change to COMMAND_KEYS in tools/check_key_writers.py"]
+        "APCMDSEQ, FPLCMD, COMCMD1, COMCMD2, COMCMD3, COMCMD4, AUDCMD as command channels.  "
+        "Adding one is a ruling, then a change to COMMAND_KEYS in tools/check_key_writers.py"]
     assert ckw.check_baseline(reg, {})[0].startswith("VS: 2 live writers (aaa, bbb)")
     # Nor is a setting a command channel.
     assert ckw.check_settings(baro(kind="command", echo=None))[0].startswith(
@@ -579,6 +579,9 @@ def test_the_shipped_command_channels_are_marked_and_granted():
     for key in ("COMCMD1", "COMCMD2"):
         assert reg[key].get("kind") == "command"
         assert ckw.granted_command(key, reg[key])
+    # AUD1: the audio panel's one request channel.
+    assert reg["AUDCMD"].get("kind") == "command"
+    assert ckw.granted_command("AUDCMD", reg["AUDCMD"])
 
 
 def test_an_echo_cell_outside_its_vocabulary_fails():
