@@ -87,7 +87,7 @@ import sys
 
 import fixgw.plugin as plugin
 from fixgw.plugins.xplane.adf import Adf
-from fixgw.plugins.xplane.audio import Audio
+from fixgw.plugins.xplane.audio import Audio, audio_enabled
 from fixgw.plugins.xplane.autopilot import TARGET_KEYS, Autopilot
 from fixgw.plugins.xplane.com import Com
 from fixgw.plugins.xplane.crossfill import Crossfill
@@ -304,9 +304,11 @@ class MainThread(threading.Thread):
 
         # X-Plane as the audio panel's mixer (AUD1): the audio plugin's state
         # for stations 1 and 2 to the sim's audio panels, read back for AUDACK.
+        # With no enabled: of its own, it follows a top-level audio_mixer:
+        # xplane in preferences.yaml.custom, where config-pull writes it.
         audio_cfg = cfg.get("audio") or {}
         self.audio = None
-        if audio_cfg.get("enabled", False) is True:
+        if audio_enabled(audio_cfg, plugin.preferences):
             self.audio = Audio(parent, self._send_packet, audio_cfg)
             if not self.audio.enabled:
                 self.audio = None

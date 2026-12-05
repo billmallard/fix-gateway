@@ -6,9 +6,11 @@
 #   mixer: what mixes the audio, as AUDPATH reports it:
 #          none   (no audio hardware: the state still works, AUDPATH 0)
 #          icom1  (the digital audio panel, not built yet)
-#          xplane (the sim bench: also turn on xplane.yaml's audio: block)
+#          xplane (the sim bench; xplane.yaml's audio: block follows it)
+#          Blank: a top-level audio_mixer: in preferences.yaml.custom, where
+#          the configurator's config-pull writes it; with neither, none.
 audio:
   load: AUDIO
   module: fixgw.plugins.audio
-  mixer: none
+  mixer: ""
   # state_file: "{CONFIG}/audio_state.json"   # optional; default shown

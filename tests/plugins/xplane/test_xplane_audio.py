@@ -260,8 +260,24 @@ def test_the_adapter_is_off_without_its_keys(database, monkeypatch):
 def test_shipped_config_ships_it_off_with_the_audio_plugin():
     xp = yaml.safe_load(Path("src/fixgw/config/connections/xplane.yaml").read_text())
     au = yaml.safe_load(Path("src/fixgw/config/connections/audio.yaml").read_text())
-    assert xp["xplane"]["audio"]["enabled"] is False
-    assert au["audio"]["mixer"] == "none"
+    # Off as shipped: no enabled of its own, and no audio_mixer preference.
+    assert (xp["xplane"]["audio"] or {}).get("enabled") is None
+    assert audio.audio_enabled(xp["xplane"]["audio"], {}) is False
+    assert au["audio"]["mixer"] == ""
+    assert audio_plugin.resolve_mixer(au["audio"], {}) == ("none", "default")
+
+
+@pytest.mark.parametrize("config,prefs,want", [
+    ({}, {}, False),
+    (None, {"audio_mixer": "xplane"}, True),            # config-pull's one line
+    ({}, {"audio_mixer": " XPlane "}, True),
+    ({}, {"audio_mixer": "icom1"}, False),
+    ({"enabled": False}, {"audio_mixer": "xplane"}, False),   # the block wins
+    ({"enabled": True}, {"audio_mixer": "none"}, True),
+    ({"enabled": "yes"}, {}, False),                    # only true is true
+])
+def test_the_adapter_follows_audio_mixer_unless_it_says_otherwise(config, prefs, want):
+    assert audio.audio_enabled(config, prefs) is want
 
 
 # ---- with the audio plugin: the bench's round trip, in-process -------------

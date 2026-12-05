@@ -42,8 +42,13 @@ Configuration (``connections/audio.yaml``)::
     audio:
       load: AUDIO
       module: fixgw.plugins.audio
-      mixer: none                 # none, icom1 or xplane
+      mixer: ""                   # none, icom1 or xplane; blank: audio_mixer
       # state_file: "{CONFIG}/audio_state.json"   # optional; default shown
+
+A blank or absent ``mixer`` is read from a top-level ``audio_mixer:`` in
+``preferences.yaml.custom`` (the ``ownship_address`` pattern), so the
+configurator's config-pull sets it without editing this file; with neither,
+it is ``none``.
 
 The station count is the database variable ``h`` (``variables.yaml``), 1 to
 8; the plugin refuses to start outside that, or when the database lacks the
@@ -76,6 +81,17 @@ STATION_KEYS = ("MIC", "RX", "COM1", "COM2", "NAV1", "NAV2", "ADF1", "MKR",
 LEVEL_KEYS = (("VOL", "AUD1VOL"), ("ALRTV", "AUD1ALRTV"), ("SQL", "AUDSQL"))
 
 
+def resolve_mixer(config, preferences):
+    """(mixer, where it came from): the connection's own ``mixer``, else a
+    top-level ``audio_mixer`` in the preferences, else ``none``."""
+    value, source = config.get("mixer"), "connection"
+    if value is None or str(value).strip() == "":
+        value, source = (preferences or {}).get("audio_mixer"), "preferences"
+    if value is None or str(value).strip() == "":
+        value, source = "none", "default"
+    return str(value).strip().lower(), source
+
+
 def audio_path(mixer, report, ack, seq, lag_s):
     """AUDPATH from the configured ``mixer``, the mixer's ``report``
     (value, flagged, written), ``AUDACK``, ``AUDSEQ`` and how long ``AUDACK``
@@ -99,7 +115,7 @@ class Plugin(plugin.PluginBase):
     def __init__(self, name, config, config_meta, clock=time.monotonic):
         super().__init__(name, config, config_meta)
         self.clock = clock
-        self.mixer = str(config.get("mixer", "none")).lower()
+        self.mixer, self.mixer_source = resolve_mixer(config, plugin.preferences)
         config_dir = config.get("CONFIGPATH", ".")
         default_path = os.path.join(config_dir, "audio_state.json")
         # "{CONFIG}" expands to the config directory, as for state_persist.
@@ -178,8 +194,8 @@ class Plugin(plugin.PluginBase):
         self.panel.seq = max(self.panel.seq, self._read("AUDSEQ") or 0) + 1
         self._publish(full=True)
         self._save()
-        self.log.info("audio: %d stations, mixer %s, AUDSEQ %d", self.panel.h,
-                      self.mixer, self.panel.seq)
+        self.log.info("audio: %d stations, mixer %s (%s), AUDSEQ %d", self.panel.h,
+                      self.mixer, self.mixer_source, self.panel.seq)
 
     def _save(self):
         tmp = self.state_file + ".tmp"

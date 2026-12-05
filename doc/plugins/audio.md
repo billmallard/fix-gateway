@@ -91,12 +91,24 @@ every volume -12 dB and every alert level 10 dB.
 audio:
   load: AUDIO
   module: fixgw.plugins.audio
-  mixer: none                 # none, icom1 or xplane
+  mixer: ""                   # none, icom1 or xplane
   # state_file: "{CONFIG}/audio_state.json"
 ```
 
-It ships off (`AUDIO: false`). On the sim bench, set `mixer: xplane` and turn
-on the `xplane` plugin's `audio:` block (`xplane.rst`). The plugin refuses to
+It ships off (`AUDIO: false`). A blank `mixer` is read from a top-level
+`audio_mixer:` in `preferences.yaml.custom`, the `ownship_address` pattern;
+with neither it is `none`. So the configurator's config-pull turns the panel
+on with two lines in that file, and edits no shipped file:
+
+```yaml
+enabled:
+  AUDIO: true
+audio_mixer: xplane           # or icom1, or none
+```
+
+With `audio_mixer: xplane`, the `xplane` plugin's `audio:` block turns on by
+itself unless it sets `enabled:` (`xplane.rst`). The connection's own
+`mixer`, and the block's own `enabled`, win over the preference. The plugin refuses to
 start, with a critical log line, when `mixer` is not one of the three, when
 `h` is missing or outside 1 to 8, or when the database lacks its keys.
 

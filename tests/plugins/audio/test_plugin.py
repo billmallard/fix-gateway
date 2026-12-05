@@ -372,3 +372,34 @@ def test_audpath_follows_the_mixer_on_the_bus(database, tmp_path):
     p.update_path()
     assert bus(database, "AUDPATH") == audio.PATH_UNKNOWN
     p.db_callback_del("AUDCMD", p._on_request)
+
+
+# ---- where the mixer comes from (config-pull, AUD3) ------------------------
+
+@pytest.mark.parametrize("config,prefs,want", [
+    ({"mixer": "icom1"}, {"audio_mixer": "xplane"}, ("icom1", "connection")),
+    ({"mixer": ""}, {"audio_mixer": "xplane"}, ("xplane", "preferences")),
+    ({}, {"audio_mixer": " ICOM1 "}, ("icom1", "preferences")),
+    ({"mixer": None}, {}, ("none", "default")),
+    ({"mixer": ""}, {"audio_mixer": ""}, ("none", "default")),
+])
+def test_a_blank_mixer_is_read_from_the_preferences(config, prefs, want):
+    assert audio.resolve_mixer(config, prefs) == want
+
+
+def test_the_preference_reaches_audpath(database, tmp_path, monkeypatch):
+    monkeypatch.setattr(audio.plugin, "preferences", {"audio_mixer": "xplane"})
+    p = make(tmp_path, mixer="")
+    p.start()
+    try:
+        assert p.mixer == "xplane"
+        wait_until(lambda: p.path is not None)
+        assert bus(database, "AUDPATH") == audio.PATH_UNKNOWN    # no mixer has answered
+    finally:
+        p.shutdown()
+
+
+def test_a_bad_preference_is_refused_like_a_bad_mixer(database, tmp_path, monkeypatch):
+    monkeypatch.setattr(audio.plugin, "preferences", {"audio_mixer": "speaker"})
+    with pytest.raises(audio.plugin.PluginFail, match="speaker"):
+        make(tmp_path, mixer="").start()

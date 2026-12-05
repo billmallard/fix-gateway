@@ -294,8 +294,9 @@ are not written and stay old. Nothing is written while X-Plane is silent.
 audio -- X-Plane as the audio panel's mixer
 ===========================================
 
-With ``audio: {enabled: true}`` the plugin stands in for the audio panel's
-mixer on the sim bench (AUD1, AER-7360), beside the ``audio`` plugin with
+With ``audio: {enabled: true}``, or with no ``enabled`` and a top-level
+``audio_mixer: xplane`` in ``preferences.yaml.custom``, the plugin stands in
+for the audio panel's mixer on the sim bench (AUD1, AER-7360), beside the ``audio`` plugin with
 ``mixer: xplane`` (see ``audio.md``). The ``audio`` plugin owns the state; the
 mixer has no controls of its own, so this is a sink with a read-back, not the
 echo rule (brief ``doc/audio_panel_keys.md``, section 7.2). It subscribes its

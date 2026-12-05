@@ -86,6 +86,15 @@ SETTLE_S = 1.0          # a dataref heard off the block this long is sent again,
 MIXER_PERIOD_S = 0.5    # AUDMIXER is written this often while X-Plane answers
 
 
+def audio_enabled(config, preferences):
+    """Whether the adapter runs: the block's own ``enabled``, or, with none,
+    a top-level ``audio_mixer: xplane`` in the preferences (config-pull's)."""
+    on = (config or {}).get("enabled")
+    if on is None:
+        return str((preferences or {}).get("audio_mixer") or "").strip().lower() == "xplane"
+    return on is True
+
+
 class Audio:
     """``parent`` is the plugin (db_read / db_get_item / db_write / log),
     ``send(packet)`` puts one UDP packet on the wire to X-Plane, and

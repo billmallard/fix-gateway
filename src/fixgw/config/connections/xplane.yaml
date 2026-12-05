@@ -244,11 +244,13 @@ xplane:
     # answers. Nothing is sent until the audio plugin has written AUDSEQ.
     # Stations 3 to 8, the intercom, the levels and the alerts are gateway
     # state only. Do not add these datarefs to datarefs: or dataref_writes:.
+    #   enabled:  true or false. Left out, it is on when preferences.yaml.custom
+    #             has audio_mixer: xplane (the configurator writes that line).
     #   stations: the X-Plane panels driven, [1, 2] by default (the
     #             copilot's needs X-Plane 12).
     # ---------------------------------------------------------------------
     audio:
-        enabled: false
+        # enabled: true
 
     # ---------------------------------------------------------------------
     # The loaded flight plan to X-Plane's navigator (FPLX4). Needs the in-sim
