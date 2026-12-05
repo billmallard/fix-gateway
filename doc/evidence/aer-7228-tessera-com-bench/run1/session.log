@@ -1,0 +1,3 @@
+2026-12-05T05:00:46Z start: rail cut to COM1, RADIO binding in, fixgw and pyEfis restarted
+2026-12-05T05:00:48Z start: tess6.py pid 3143591
+2026-12-05T05:16:44Z stop: rail and bindings restored, fixgw and pyEfis restarted; last step: 7 PASS, 0 FAIL; {"t": 1796446901.035, "step": "error", "error": "TypeError(\"check() got multiple values for argument 'name'\")", "bus": {"COMACTFREQ1": "122.9", "COMSTDFREQ1":
