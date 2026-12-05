@@ -257,7 +257,9 @@ def main_setup():
     # Open database definition file and send to database initialization
     dbfile = config["database file"].format(CONFIG=config_path)
     try:
-        database.init(dbfile)
+        # variables: in preferences.yaml.custom overrides variables.yaml, so
+        # the configurator sets a count without editing a shipped file.
+        database.init(dbfile, overrides=preferences.get("variables"))
     except Exception as e:
         log.error("Database failure, Exiting:" + str(e))
         raise

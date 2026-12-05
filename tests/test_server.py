@@ -264,7 +264,7 @@ def test_main_setup_loads_connections_and_initialization_files(tmp_path):
     from_yaml.assert_called_once_with(
         str(config_file), preferences=server.preferences, metadata=True
     )
-    database_init.assert_called_once_with(f"{tmp_path}/db.yaml")
+    database_init.assert_called_once_with(f"{tmp_path}/db.yaml", overrides=None)
     database_write.assert_has_calls(
         [
             call("GATEWAY_VERSION", server.__version__),
