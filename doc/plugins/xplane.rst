@@ -311,9 +311,10 @@ own datarefs; do not add them to ``datarefs`` or ``dataref_writes``.
 * The same datarefs are read back. When all of them, heard after the block
   was sent, hold it, ``AUDACK`` is written that ``AUDSEQ``. ``AUDACK`` never
   comes from what was sent.
-* A switch clicked in the sim's cockpit is sent back after 1 s and logged
-  once; ``AUDACK`` is written 0 until X-Plane holds the block again, so
-  ``AUDPATH`` reads NOT APPLIED.
+* A switch clicked in the sim's cockpit writes ``AUDACK`` 0 at once, and is
+  sent back once it has stayed off the block for 1 s (logged once).
+  ``AUDACK`` takes the ``AUDSEQ`` again when X-Plane holds the block; a
+  departure longer than 2 s reads NOT APPLIED on ``AUDPATH``.
 * ``AUDMIXER`` is written 3 (SIM) every 0.5 s while X-Plane answers.
 
 Nothing is sent or written until the ``audio`` plugin has written ``AUDSEQ``.

@@ -34,7 +34,8 @@ one writer of every audio state key: ``AUDhMIC`` ... ``AUDhALRTV``,
 - ``AUDPATH`` combines the configured mixer with its report, written at
   1 Hz: 0 NONE (``mixer: none``), 1 DIGITAL, 2 ANALOG, 3 SIM, 4 UNKNOWN (a
   mixer is configured and ``AUDMIXER`` is old, flagged or never written), 5
-  NOT APPLIED (``AUDACK`` behind ``AUDSEQ`` for more than 2 s).
+  NOT APPLIED (``AUDACK`` behind ``AUDSEQ`` for more than 2 s, timed from
+  when it was first seen behind).
 
 Configuration (``connections/audio.yaml``)::
 
@@ -77,8 +78,8 @@ LEVEL_KEYS = (("VOL", "AUD1VOL"), ("ALRTV", "AUD1ALRTV"), ("SQL", "AUDSQL"))
 
 def audio_path(mixer, report, ack, seq, lag_s):
     """AUDPATH from the configured ``mixer``, the mixer's ``report``
-    (value, flagged, written), ``AUDACK``, ``AUDSEQ`` and how long ``AUDSEQ``
-    has been ahead of ``AUDACK``."""
+    (value, flagged, written), ``AUDACK``, ``AUDSEQ`` and how long ``AUDACK``
+    has been behind ``AUDSEQ``."""
     if mixer == "none":
         return PATH_NONE
     value, flagged, written = report
@@ -109,7 +110,7 @@ class Plugin(plugin.PluginBase):
         self.written = {}           # key -> the value this plugin last wrote
         self.refused = set()        # causes already logged
         self.last_request = None    # (timestamp, value) of the last AUDCMD taken
-        self.seq_moved = self.clock()
+        self.behind_since = None    # clock time AUDACK was first seen off AUDSEQ
         self.path = None
         self.path_written = None
 
@@ -211,7 +212,6 @@ class Plugin(plugin.PluginBase):
         self._put("AUDMODE", p.mode, full)
         self._put("AUDSQL", p.sql, full)
         self.db_write("AUDSEQ", p.seq)
-        self.seq_moved = self.clock()
 
     def _on_request(self, _key, value, _udata):
         """AUDCMD's callback, on the writer's thread: queue the line.  A
@@ -251,7 +251,14 @@ class Plugin(plugin.PluginBase):
         report = item.value
         flagged = report[2] or report[3] or report[4]
         ack = self._read("AUDACK")
-        lag = now - self.seq_moved
+        # Behind since it was first seen behind: a change the mixer takes
+        # within ACK_WINDOW_S, or a departure it undoes as fast, is not
+        # annunciated.
+        if ack == self.panel.seq:
+            self.behind_since = None
+        elif self.behind_since is None:
+            self.behind_since = now
+        lag = 0.0 if self.behind_since is None else now - self.behind_since
         path = audio_path(self.mixer, (report[0], flagged, item.written), ack,
                           self.panel.seq, lag)
         if (path != self.path or self.path_written is None

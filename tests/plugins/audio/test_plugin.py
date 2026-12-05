@@ -7,6 +7,7 @@ or the Tessera plugin writes them; the results are read off the bus."""
 import json
 import logging
 import threading
+import time
 
 import pytest
 
@@ -235,8 +236,18 @@ def test_two_heads_writing_at_once_leave_a_consistent_panel(database, started):
         t.start()
     for t in heads:
         t.join()
-    wait_until(lambda: started.requests.empty() and len(changes) >= 38)
+    # Drained and quiet.  Normally all 40 requests; the database can lose a
+    # write that lands within microseconds of another (doc/plugins/audio.md),
+    # so the count is not asserted, only that AUDSEQ counts what applied.
+    quiet = {"n": -1, "since": time.monotonic()}
+
+    def settled():
+        if len(changes) != quiet["n"]:
+            quiet["n"], quiet["since"] = len(changes), time.monotonic()
+        return started.requests.empty() and time.monotonic() - quiet["since"] > 0.5
+    wait_until(settled)
     started.handle = real
+    assert len(changes) >= 39
     assert started.panel.broken() == []
     assert bus(database, "AUDSEQ") == 1 + sum(changes)
     assert bus(database, "AUD1NAV1") is False and bus(database, "AUD3ISO") is False
@@ -324,13 +335,33 @@ def test_audpath_follows_the_mixer_on_the_bus(database, tmp_path):
     database.write("AUDACK", 1)
     p.update_path()
     assert bus(database, "AUDPATH") == audio.PATH_SIM
+    clock.t += 30.0                                               # a long quiet spell
     p.handle("2 LISTEN 1 NAV1 ON")                                # AUDSEQ 2, AUDACK 1
+    p.update_path()
     clock.t += 1.0
     p.update_path()
-    assert bus(database, "AUDPATH") == audio.PATH_SIM             # inside 2 s
+    assert bus(database, "AUDPATH") == audio.PATH_SIM             # behind, inside 2 s
     clock.t += 1.5
     p.update_path()
     assert bus(database, "AUDPATH") == audio.PATH_NOT_APPLIED
+    database.write("AUDACK", 2)
+    p.update_path()
+    assert bus(database, "AUDPATH") == audio.PATH_SIM
+    # The mixer departs from a block it confirmed long after the change: the
+    # 2 s run from when AUDACK fell behind, not from when AUDSEQ moved.
+    clock.t += 30.0
+    database.write("AUDACK", 0)
+    p.update_path()
+    assert bus(database, "AUDPATH") == audio.PATH_SIM
+    clock.t += 1.2
+    database.write("AUDACK", 2)                                   # undone within 2 s
+    p.update_path()
+    assert bus(database, "AUDPATH") == audio.PATH_SIM
+    database.write("AUDACK", 0)
+    p.update_path()
+    clock.t += 2.1
+    p.update_path()
+    assert bus(database, "AUDPATH") == audio.PATH_NOT_APPLIED     # held off: annunciated
     database.write("AUDACK", 2)
     p.update_path()
     assert bus(database, "AUDPATH") == audio.PATH_SIM

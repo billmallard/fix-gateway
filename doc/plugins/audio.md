@@ -83,7 +83,7 @@ every volume -12 dB and every alert level 10 dB.
 | 2 ANALOG | `AUDMIXER` 2, fresh: the failover relays have dropped |
 | 3 SIM | `AUDMIXER` 3, fresh, and in step as for 1 |
 | 4 UNKNOWN | A mixer is configured and `AUDMIXER` is old, flagged or never written |
-| 5 NOT APPLIED | `AUDACK` behind `AUDSEQ` for more than 2 s |
+| 5 NOT APPLIED | `AUDACK` behind `AUDSEQ` for more than 2 s, timed from when it was first seen behind: a change the mixer takes, or a departure it undoes, inside 2 s is not annunciated |
 
 ## Configuration
 

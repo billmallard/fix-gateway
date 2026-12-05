@@ -560,10 +560,15 @@ left open or got wrong:
   differ between crew and passengers (`AUDhMIC`, `AUDhMKR`, `AUDhALRT`), the
   database carries the passengers', and `audio` writes each station's own
   default at start (6.1).
-- **The X-Plane adapter writes `AUDACK` 0** while the sim departs from a block
-  it had confirmed (7.2), so `AUDPATH` reads NOT APPLIED until the adapter's
-  resend lands. Before the first read-back of a block, `AUDACK` simply stays
-  behind.
+- **The X-Plane adapter writes `AUDACK` 0** as soon as the sim is heard off a
+  block it had confirmed (7.2), and sends the dataref again once it has been
+  off for the settle time (1 s). Before the first read-back of a block,
+  `AUDACK` simply stays behind.
+- **NOT APPLIED's 2 s run from when `AUDACK` fell behind**, not from when
+  `AUDSEQ` moved (4.2). Timed from `AUDSEQ`, a departure long after a change
+  would annunciate at once, and one just after a change not at all. So a
+  click in the sim undone inside 2 s is not annunciated; one held longer is
+  (the bench run, case H2).
 - **Two `AUDCMD` writes within microseconds can lose the first.** The
   database hands a callback the key's value at callback time, not the
   write's. Every command channel shares this; it is the database's to fix.

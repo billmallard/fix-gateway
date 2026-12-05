@@ -28,11 +28,11 @@ own.  So this is a sink with a read-back, not the echo rule:
   one of them, heard after the block was sent, matches the block, the
   adapter writes that ``AUDSEQ`` to ``AUDACK``.  It never writes ``AUDACK``
   from what it sent.
-- **A click in the sim's cockpit is undone.**  A dataref that differs from
-  the block for longer than ``SETTLE_S`` is sent again, and logged once.
-  ``AUDACK`` is written 0 meanwhile (or stays behind, before the first
-  read-back), so ``AUDPATH`` reads NOT APPLIED; the read-back writes
-  ``AUDSEQ`` to it again once X-Plane holds the block.
+- **A click in the sim's cockpit is undone.**  A dataref heard off a block
+  X-Plane had confirmed writes ``AUDACK`` 0 at once, so ``AUDPATH`` reads NOT
+  APPLIED.  One that stays off for ``SETTLE_S`` is sent again, and logged
+  once.  The read-back writes ``AUDSEQ`` to ``AUDACK`` again once X-Plane
+  holds the block.
 - ``AUDMIXER`` is written 3 (SIM) while X-Plane answers.
 
 Stations 3 to 8, isolation, the intercom, the levels and the alerts are
@@ -82,7 +82,7 @@ MIC_VALUES = {1: 6, 2: 7}       # AUDhMIC onto X-Plane's com selection
 SEND_ORDER = {"AUTO": 0, "MIC": 1}  # the rest after these
 
 FRESH_S = 1.0           # a dataref heard within this is X-Plane answering
-SETTLE_S = 1.0          # a dataref still off the block this long after a send is sent again
+SETTLE_S = 1.0          # a dataref heard off the block this long is sent again, no more often
 MIXER_PERIOD_S = 0.5    # AUDMIXER is written this often while X-Plane answers
 
 
@@ -118,6 +118,7 @@ class Audio:
         self.target = {}        # index -> the value the block holds
         self.sent = {}          # index -> clock time it was last sent
         self.block_sent = None  # clock time the block was sent
+        self.off_since = {}     # index -> clock time X-Plane was first heard off the block
         self.differs_logged = set()
         self.mixer_written = None
         self.acked = None       # the AUDSEQ last written to AUDACK
@@ -192,6 +193,7 @@ class Audio:
             self.seq = seq
             self.target = self.block()
             self.block_sent = now
+            self.off_since.clear()
             self.differs_logged.clear()
             # The com-auto switches first, then the mic selects, then the
             # listens: a com selection turns its listen on in X-Plane, and
@@ -199,14 +201,10 @@ class Audio:
             for index in sorted(self.target, key=lambda i: (SEND_ORDER.get(self.refs[i][1], 2), i)):
                 self._send(index, self.target[index])
             return
-        for index, value in self.target.items():
-            if self._matches(index) or now - self.sent.get(index, now) < SETTLE_S:
+        for index, since in list(self.off_since.items()):
+            if now - since < SETTLE_S or now - self.sent[index] < SETTLE_S:
                 continue
-            if self.acked == self.seq:
-                # X-Plane no longer holds the block it confirmed: the
-                # read-back says so until it does again.
-                self.parent.db_write("AUDACK", 0)
-                self.acked = 0
+            value = self.target[index]
             s, field = self.refs[index]
             if index not in self.differs_logged:
                 self.differs_logged.add(index)
@@ -217,10 +215,24 @@ class Audio:
 
     def publish(self):
         """After an RREF packet: AUDMIXER while X-Plane answers, and AUDACK
-        once X-Plane reports the whole block, heard after it was sent."""
+        once X-Plane reports the whole block, heard after it was sent.  A
+        dataref heard off a block X-Plane had confirmed writes AUDACK 0 at
+        once; poll() sends it again once it has stayed off for SETTLE_S."""
         if self.seq is None:
             return
         now = self.clock()
+        for index in self.target:
+            if index not in self.heard or self.heard[index] <= self.block_sent:
+                continue
+            if self._matches(index):
+                self.off_since.pop(index, None)
+            else:
+                self.off_since.setdefault(index, self.heard[index])
+        if self.off_since and self.acked == self.seq:
+            # X-Plane no longer holds the block it confirmed: the read-back
+            # says so until it does again.
+            self.parent.db_write("AUDACK", 0)
+            self.acked = 0
         if not self.answering(now):
             return
         if self.mixer_written is None or now - self.mixer_written >= MIXER_PERIOD_S:

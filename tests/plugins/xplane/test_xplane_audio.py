@@ -197,21 +197,40 @@ def test_a_click_in_the_sim_is_undone_and_logged_once(sim, caplog):
     sim.step()
     assert sim.bus("AUDACK") == 1
     sim.xp[PILOT["COM2"]] = 1         # the bench user clicks COM2 in the cockpit
+    sim.clock.t += 0.1
     sim.answer()
+    assert sim.bus("AUDACK") == 0     # at once: X-Plane left the confirmed block
     with caplog.at_level("WARNING"):
-        sim.step(dt=0.5)              # inside SETTLE_S: not yet
-        assert sim.xp[PILOT["COM2"]] == 1 and sim.bus("AUDACK") == 1
-        sim.clock.t += 0.6
-        sim.audio.poll()              # past SETTLE_S: sent again
+        sim.clock.t += 0.5
+        sim.audio.poll()              # inside SETTLE_S: not yet sent again
+        assert sim.packets() == []
+        sim.answer()
+        sim.clock.t += 0.5
+        sim.audio.poll()              # off for SETTLE_S: sent again
         resent = sim.packets()
+        sim.clock.t += 0.3
+        sim.audio.poll()              # not again within SETTLE_S of that send
+        assert sim.packets() == []
     assert resent == [(PILOT["COM2"], 0)]
-    assert sim.bus("AUDACK") == 0     # the read-back no longer holds
     sim.xp[PILOT["COM2"]] = 0
     sim.clock.t += 0.1
     sim.answer()
     assert sim.bus("AUDACK") == 1
     warnings = [r for r in caplog.records if "X-Plane holds" in r.getMessage()]
     assert len(warnings) == 1
+
+
+def test_a_lost_dref_is_sent_again(sim):
+    # Before any read-back: a DREF of the block lost on the way.
+    audio_state(sim.db, seq=2, AUD1NAV1=True)
+    sim.audio.poll()
+    sim.packets()                     # all lost
+    for _ in range(12):
+        sim.clock.t += 0.1
+        sim.answer()
+        sim.audio.poll()
+    assert (PILOT["NAV1"], 1) in sim.packets()
+    assert not sim.db.get_raw_item("AUDACK").written
 
 
 def test_audmixer_only_while_xplane_answers(sim):
