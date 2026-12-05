@@ -1,0 +1,13 @@
+{"t": 0.7, "msg": "route", "fixes": ["RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS"], "start_at": "RZS"}
+{"t": 29.6, "msg": "X-Plane flying after 29 s"}
+{"t": 51.8, "msg": "up to speed", "unpause_s": 18.1, "speed_s": 4.1}
+{"t": 56.5, "msg": "fms loaded (en route)", "primary": ["KSBA", "RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS", "KSMX"]}
+{"t": 59.1, "msg": "autopilot coupled to GPS", "ias": 108, "alt_ft": 6876}
+{"t": 60.1, "msg": "sequence", "plan": "primary", "dest": 1, "fix": "RZS"}
+{"t": 82.5, "msg": "sequence", "plan": "primary", "dest": 0, "fix": "KSMX"}
+{"t": 86.5, "msg": "sequence", "plan": "primary", "dest": 1, "fix": "RZS"}
+{"t": 160.7, "msg": "sequence", "plan": "primary", "dest": 2, "fix": "GVO"}
+{"t": 170.9, "msg": "sequence", "plan": "primary", "dest": 0, "fix": "KSMX"}
+{"t": 175.9, "msg": "sequence", "plan": "primary", "dest": 2, "fix": "GVO"}
+{"t": 255.9, "msg": "session end", "outcome": "aborted", "reason": "flying away from GVO for 60 s while coupled"}
+{"t": 260.3, "msg": "preferences restored from snapshot"}

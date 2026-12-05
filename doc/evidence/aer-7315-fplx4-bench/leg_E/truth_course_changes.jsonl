@@ -1,0 +1,9 @@
+{"t": 40.98, "gps_id": "RZS", "dest": 1, "gps_crs_mag": 23.185, "gps_xtk_nm": 0.3526, "trk": 40.36, "lat": 34.4594468, "lon": -119.822075, "hmode": 0}
+{"t": 65.17, "gps_id": "KSBA", "dest": 0, "gps_crs_mag": 200.013, "gps_xtk_nm": -0.0, "trk": 46.88, "lat": 34.4684242, "lon": -119.8098569, "hmode": 2}
+{"t": 68.49, "gps_id": "KSBA", "dest": 0, "gps_crs_mag": 200.511, "gps_xtk_nm": -0.0, "trk": 48.63, "lat": 34.469583, "lon": -119.8083538, "hmode": 2}
+{"t": 69.32, "gps_id": "RZS", "dest": 1, "gps_crs_mag": 23.192, "gps_xtk_nm": 0.1373, "trk": 50.62, "lat": 34.4698634, "lon": -119.8079562, "hmode": 2}
+{"t": 120.73, "gps_id": "RZS", "dest": 1, "gps_crs_mag": 263.038, "gps_xtk_nm": -0.0182, "trk": 35.2, "lat": 34.4919176, "lon": -119.785962, "hmode": 2}
+{"t": 144.44, "gps_id": "GVO", "dest": 2, "gps_crs_mag": 263.094, "gps_xtk_nm": 0.3531, "trk": 331.31, "lat": 34.5045642, "lon": -119.7841526, "hmode": 2}
+{"t": 154.77, "gps_id": "KSBA", "dest": 0, "gps_crs_mag": 195.954, "gps_xtk_nm": -0.0, "trk": 300.44, "lat": 34.508725, "lon": -119.7890657, "hmode": 2}
+{"t": 156.23, "gps_id": "KSBA", "dest": 0, "gps_crs_mag": 195.438, "gps_xtk_nm": -0.0, "trk": 296.21, "lat": 34.5091238, "lon": -119.7899601, "hmode": 2}
+{"t": 158.72, "gps_id": "GVO", "dest": 2, "gps_crs_mag": 131.446, "gps_xtk_nm": -13.0863, "trk": 288.94, "lat": 34.5096775, "lon": -119.7915703, "hmode": 2}
