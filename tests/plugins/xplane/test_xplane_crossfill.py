@@ -127,6 +127,7 @@ class Sim:
         self.entries = []       # the plan it holds
         self.saved = None       # the rollback copy
         self.gen = 1
+        self.dest = 0           # the active entry; a load resets it to 0
 
     def load(self, text):
         entries = []
@@ -163,7 +164,7 @@ class Sim:
         msg = {"type": kind, "gen": gen, "device": 0, "plan": "\n".join(lines) + "\n",
                "entries": {"primary": [{k: v for k, v in e.items() if k != "via"}
                                        for e in self.entries], "approach": []},
-               "dest": {"primary": 1 if self.entries else 0, "approach": 0}}
+               "dest": {"primary": self.dest, "approach": 0}}
         if reason:
             msg["reason"] = reason
         return msg
@@ -174,6 +175,7 @@ class Sim:
         if op == "push":
             self.saved = list(self.entries)
             self.entries = self.load(req["plan"])
+            self.dest = 0       # X-Plane, on any load (FPLX4 bench, 2026-12-05)
             self.gen = max(self.gen, req["gen"])
             return [{"type": "ack", "op": "push", "gen": req["gen"]},
                     self.body("pushed", req["gen"])]
@@ -181,6 +183,10 @@ class Sim:
             self.entries = self.saved
             return [{"type": "ack", "op": "rollback", "gen": req.get("gen")},
                     self.body("rolled_back", req.get("gen"))]
+        if op == "set_dest":
+            assert req["plan"] == "primary" and 0 < req["index"] < len(self.entries)
+            self.dest = req["index"]
+            return [{"type": "ack", "op": "set_dest"}]
         if op == "hello":
             return [HELLO]
         raise AssertionError("unexpected request %r" % req)
@@ -766,3 +772,78 @@ def test_over_a_socket_send_then_lose_the_link(database, monkeypatch, tmp_path):
         xf.stop()
         xf.close()
         server.close()
+
+
+# --------------------------------------------------------------------------
+# The active leg across a send (FPLX4 bench, 2026-12-05)
+# --------------------------------------------------------------------------
+def fly_toward(b, index):
+    """X-Plane's navigator flies toward entry ``index``, as the plugin says."""
+    b.sim.dest = index
+    b.xf.handle({"type": "active", "dest": [index, 0, 0, 0],
+                 "count": [len(b.sim.entries), 0, 0, 0]})
+
+
+def test_a_send_in_flight_keeps_x_planes_leg(database):
+    """A load puts X-Plane on entry 0, the departure airport; an autopilot in
+    NAV turned back toward it on the bench. The bridge puts it back."""
+    b = Bridge(database)
+    b.connect()
+    commit(database, ROUTE, seq=3)
+    b.run()
+    fly_toward(b, 2)                      # RZS -> GVO
+    commit(database, ROUTE[:2] + [(0, "", ["NIRLE"]), (0, "", ["KSMX"])], seq=4)
+    b.run()
+    assert b.ops() == ["push", "push", "set_dest"]
+    assert b.sent[2]["index"] == 2
+    assert [e["id"] for e in b.sim.entries][1:3] == ["RZS", "GVO"]
+    assert b.sim.dest == 2
+    assert b.bus("XFMSG") == ("", False)
+
+
+def test_the_same_to_fix_when_the_leg_into_it_changed(database):
+    b = Bridge(database)
+    b.connect()
+    commit(database, ROUTE, seq=3)
+    b.run()
+    fly_toward(b, 2)                      # RZS -> GVO
+    commit(database, [(0, "", ["KSBA"]), (0, "", ["BLOSS"]), (0, "", ["GVO"]), (0, "", ["KSMX"])],
+           seq=4)
+    b.run()
+    assert b.ops()[-1] == "set_dest"
+    assert b.sim.entries[b.sent[-1]["index"]]["id"] == "GVO"
+
+
+def test_a_leg_the_new_plan_lacks_is_annunciated(database):
+    b = Bridge(database)
+    b.connect()
+    commit(database, ROUTE, seq=3)
+    b.run()
+    fly_toward(b, 2)                      # toward GVO, which the new plan drops
+    commit(database, [(0, "", ["KSBA"]), (0, "", ["RZS"]), (0, "", ["KSMX"])], seq=4)
+    b.run()
+    assert b.ops() == ["push", "push"]
+    assert b.bus("XFSTAT") == (crossfill.IN_STEP, False)
+    assert b.bus("XFMSG") == ("XP LEG RESET", False)
+
+
+def test_on_the_ground_nothing_is_moved(database):
+    b = Bridge(database)
+    b.connect()
+    commit(database, ROUTE, seq=3)
+    b.run()
+    commit(database, ROUTE[:2] + [(0, "", ["NIRLE"]), (0, "", ["KSMX"])], seq=4)
+    b.run()
+    assert b.ops() == ["push", "push"]
+
+
+def test_leg_to_keep():
+    e = lambda *ids: [{"id": i} for i in ids]
+    before = e("KSBA", "RZS", "GVO", "KSMX")
+    assert crossfill.leg_to_keep(before, 2, e("KSBA", "RZS", "GVO", "NIRLE", "KSMX")) == 2
+    # The pair wins over an earlier TO fix with another FROM.
+    assert crossfill.leg_to_keep(before, 2, e("KSBA", "GVO", "RZS", "GVO", "KSMX")) == 3
+    assert crossfill.leg_to_keep(before, 2, e("KSBA", "BLOSS", "GVO", "KSMX")) == 2
+    assert crossfill.leg_to_keep(before, 2, e("KSBA", "RZS", "KSMX")) is None
+    assert crossfill.leg_to_keep(before, 0, e("KSBA", "RZS", "KSMX")) is None
+    assert crossfill.leg_to_keep(before, None, before) is None

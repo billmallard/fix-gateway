@@ -39,6 +39,11 @@ back.  Nothing is half-sent.
 - **Echoes** (brief 3.3): a plan is compared by content, as (ident, type,
   airway) in order, never by text.  A new ``FPLLDSEQ`` whose content X-Plane
   already holds is not sent again.
+- **The active leg** is kept: loading a plan puts X-Plane on entry 0, the
+  departure airport, which turned an autopilot in NAV back toward it on the
+  bench, so after a good send X-Plane is put back on the leg it was flying
+  (``set_dest``).  A leg the new plan lacks is named, ``XP LEG RESET``.
+  Choosing the leg from our engine's is FPLX5's.
 - **X-Plane's own edits** are logged, and the state reads DIFFER, but nothing is
   done about them: this slice only sends (FPLX6 brings the way back).
 
@@ -237,6 +242,27 @@ def check(expected, message):
     return ""
 
 
+def leg_to_keep(before, dest, after):
+    """The index in ``after`` (a pushed plan's primary entries) of the leg
+    X-Plane was flying in ``before`` toward entry ``dest``, or None.
+
+    Loading a plan sets X-Plane's active entry to 0, the departure airport, so
+    a send in flight would turn an autopilot in NAV back toward it (FPLX4
+    bench, 2026-12-05). The same FROM -> TO pair is the same leg; failing
+    that, the first entry with the same TO fix."""
+    if dest is None or dest <= 0 or dest >= len(before):
+        return None
+    to_id = before[dest].get("id")
+    from_id = before[dest - 1].get("id")
+    for j in range(1, len(after)):
+        if after[j].get("id") == to_id and after[j - 1].get("id") == from_id:
+            return j
+    for j in range(1, len(after)):
+        if after[j].get("id") == to_id:
+            return j
+    return None
+
+
 def align(plan, message):
     """Brief 5.4's table, logged only in this slice: each of our points to the
     X-Plane (plan, index) holding it, by ident in order, or None."""
@@ -336,6 +362,7 @@ class Crossfill:
         self.retry_at = 0.0
         self.last_rx = 0.0
         self.sent = None         # what the last good push expected back
+        self.xp_dest = None      # X-Plane's active entry in its primary plan
 
     # --- the bus ------------------------------------------------------------
     def _read(self, key):
@@ -447,7 +474,12 @@ class Crossfill:
             self._rolled_back(msg)
         elif kind == "error":
             self._error(msg)
-        elif kind in ("ack", "active"):
+        elif kind == "active":
+            dest = msg.get("dest")
+            if isinstance(dest, list) and len(dest) > self.device:
+                self.xp_dest = int(dest[self.device])
+            self.log.debug("xplane: crossfill: %s", msg)
+        elif kind == "ack":
             self.log.debug("xplane: crossfill: %s", msg)
         else:
             self.log.debug("xplane: crossfill: unknown message %r", kind)
@@ -465,8 +497,14 @@ class Crossfill:
         else:
             self._publish(SYNCING if self.status in (None, NO_LINK) else None)
 
+    def _note_dest(self, msg):
+        dest = (msg.get("dest") or {}).get("primary")
+        if isinstance(dest, int):
+            self.xp_dest = dest
+
     def _plan(self, msg):
         self.xp_plan = msg
+        self._note_dest(msg)
         if msg.get("reason") == "connect":
             self.want_sync = True
             return
@@ -489,6 +527,7 @@ class Crossfill:
             return
         before = self.xp_plan
         self.xp_plan = msg
+        self._note_dest(msg)
         failure = check(p["entries"], msg)
         if not failure:
             self.pending = None
@@ -497,8 +536,9 @@ class Crossfill:
                           p["gen"], len(p["entries"]),
                           " ".join("%s=%s" % (i, "%s%d" % w if w else "-")
                                    for i, w in align(p["plan"], msg)))
+            leg_reset = self._keep_leg(p, msg)
             self._publish(PARTIAL if p["left_out"] else IN_STEP,
-                          self._sent_message(len(p["entries"]), p["left_out"]))
+                          self._sent_message(len(p["entries"]), p["left_out"], leg_reset))
             self.first_sync = False
             return
         self.log.warning("xplane: crossfill: gen %d read back wrong (%s); rolling back",
@@ -535,14 +575,38 @@ class Crossfill:
             return
         self._publish(DIFFER, "XP REFUSED %s" % str(msg.get("code", "")).upper())
 
-    def _sent_message(self, count, left_out):
+    def _keep_leg(self, p, msg):
+        """Put X-Plane back on the leg it was flying before the send. True when
+        that leg is not in the new plan, so X-Plane flies from entry 0."""
+        before, dest = p.get("keep") or ([], None)
+        if dest is None or dest <= 0:
+            return False
+        after = (msg.get("entries") or {}).get("primary") or []
+        j = leg_to_keep(before, dest, after)
+        if j is None:
+            self.log.warning("xplane: crossfill: X-Plane's leg to %s is not in the new plan; "
+                             "it flies from entry 0", before[dest].get("id") if dest < len(before) else "?")
+            return True
+        req = {"op": "set_dest", "plan": "primary", "index": j}
+        if self.device:
+            req["device"] = self.device
+        self.send(req)
+        self.xp_dest = j
+        self.log.info("xplane: crossfill: X-Plane kept on its leg %s -> %s (entry %d)",
+                      after[j - 1].get("id"), after[j].get("id"), j)
+        return False
+
+    def _sent_message(self, count, left_out, leg_reset=False):
         """XFMSG after a good send: the first after connect or switch-on is
-        never quiet (brief 3.2); the first part left out is always named."""
+        never quiet (brief 3.2); the first part left out is always named, and
+        so is an active leg the new plan does not have."""
         parts = []
         if self.first_sync:
             parts.append("XP SENT %d" % count)
         if left_out:
             parts.append(left_out[3:] if parts else left_out)
+        if leg_reset:
+            parts.append("LEG RESET" if parts else "XP LEG RESET")
         return ", ".join(parts)
 
     def _settle_s(self):
@@ -583,8 +647,9 @@ class Crossfill:
             cycle = text_cycle((self.xp_plan or {}).get("plan"))
         gen = self.gen_seen + 1
         self.gen_seen = gen
+        primary = ((self.xp_plan or {}).get("entries") or {}).get("primary") or []
         self.pending = {"op": "push", "gen": gen, "entries": entries, "left_out": left_out,
-                        "plan": plan,
+                        "plan": plan, "keep": (primary, self.xp_dest),
                         "deadline": self.clock() + self._settle_s() + READBACK_GRACE_S}
         self.log.info("xplane: crossfill: sending gen %d: %s", gen,
                       " ".join("%s(%s)" % (e["id"], e["via"]) for e in entries))

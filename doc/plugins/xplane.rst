@@ -353,6 +353,7 @@ type check catches.
 ``XP APPROACH DIFFERS``    X-Plane kept an approach we did not send; rolled back
 ``XP NO READBACK``         No read-back within the settle time and 5 s; rolled back
 ``XP EDITED IN SIM``       The plan was changed in the sim; it stays until the next send
+``XP LEG RESET``           The fix X-Plane was flying to is not in the new plan; it flies from entry 0
 ``XP OWN PLAN``            Our engine has no plan loaded and X-Plane has one
 ``XP NO FMS``              This X-Plane has no flight plan API (before 12.1)
 =========================  ======================================================
@@ -364,6 +365,14 @@ once the gateway gives the link up (3 s without a message; it reconnects every
 2 s). ``XFILL`` (0 off, 1 send) is the pilot's switch; it starts at 1, and
 ``state_persist`` keeps it across a restart. The adapter is the only writer of
 ``XFSTAT`` and ``XFMSG``.
+
+**The active leg.** X-Plane puts its navigator on entry 0, the departure
+airport, whenever a plan is loaded. In flight, an autopilot in NAV then turns
+back toward it (bench, 2026-12-05). So after a good send the plugin puts X-Plane
+back on the leg it was flying: the same FROM and TO fixes, or else the same TO
+fix. If the new plan does not have that fix, X-Plane stays on entry 0 and
+``XFMSG`` says ``XP LEG RESET``. Following our engine's active leg instead is
+FPLX5's.
 
 Each send logs the alignment of our points to X-Plane's entries (brief 5.4) for
 the active-leg work to come (FPLX5); nothing uses it yet.
