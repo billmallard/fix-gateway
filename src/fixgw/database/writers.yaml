@@ -120,16 +120,16 @@ COMACTRX1: {units: '', readers: {tessera: 'optional: a key''s `show` on the page
 COMACTRX2: {units: '', readers: {tessera: 'optional: a key''s `show` on the page'}}
 COMACTTX1: {units: '', readers: {tessera: 'optional: a key''s `show` on the page'}}
 COMACTTX2: {units: '', readers: {tessera: 'optional: a key''s `show` on the page'}}
-COMCMD1: {units: '', kind: command, writers: [tessera], readers: {xplane: 'optional: the pilot''s command; SWAP is sent to the sim (com.py)'}}
-COMCMD2: {units: '', kind: command, writers: [tessera], readers: {xplane: 'optional: the pilot''s command; SWAP is sent to the sim (com.py)'}}
+COMCMD1: {units: '', kind: command, writers: [tessera], pyefis: [pyefis/instruments/radio], readers: {xplane: 'optional: the pilot''s command; SWAP is sent to the sim (com.py)'}}
+COMCMD2: {units: '', kind: command, writers: [tessera], pyefis: [pyefis/instruments/radio], readers: {xplane: 'optional: the pilot''s command; SWAP is sent to the sim (com.py)'}}
 COMRXVOL1: {units: '', readers: {tessera: 'optional: a key''s `show` on the page'}}
 COMRXVOL2: {units: '', readers: {tessera: 'optional: a key''s `show` on the page'}}
 COMSQUELCH1: {units: '', readers: {tessera: 'optional: a key''s `show` on the page'}}
 COMSQUELCH2: {units: '', readers: {tessera: 'optional: a key''s `show` on the page'}}
 COMSTDFREQ1: {units: '', sim: [xplane], readers: {tessera: 'optional: a key''s `show` on the page'}}
 COMSTDFREQ2: {units: '', sim: [xplane], readers: {tessera: 'optional: a key''s `show` on the page'}}
-COMSTDFREQSET1: {units: '', readers: {xplane: 'optional: the pilot''s request, sent to the sim (com.py)'}}
-COMSTDFREQSET2: {units: '', readers: {xplane: 'optional: the pilot''s request, sent to the sim (com.py)'}}
+COMSTDFREQSET1: {units: '', pyefis: [pyefis/instruments/radio], readers: {xplane: 'optional: the pilot''s request, sent to the sim (com.py)'}}
+COMSTDFREQSET2: {units: '', pyefis: [pyefis/instruments/radio], readers: {xplane: 'optional: the pilot''s request, sent to the sim (com.py)'}}
 COMSTDNAME1: {units: '', sim: [xplane], readers: {tessera: 'optional: a key''s `show` on the page'}}
 COMSTDNAME2: {units: '', sim: [xplane], readers: {tessera: 'optional: a key''s `show` on the page'}}
 COMSTDRX1: {units: '', readers: {tessera: 'optional: a key''s `show` on the page'}}
