@@ -1,0 +1,10 @@
+{"t": 1.2, "msg": "route", "fixes": ["GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS"], "start_at": "HENER"}
+{"t": 31.1, "msg": "X-Plane flying after 30 s"}
+{"t": 59.3, "msg": "up to speed", "unpause_s": 23.9, "speed_s": 4.1}
+{"t": 63.9, "msg": "fms loaded (en route)", "primary": ["KSBA", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS", "KSMX"]}
+{"t": 66.6, "msg": "autopilot coupled to GPS", "ias": 108, "alt_ft": 6871}
+{"t": 67.6, "msg": "sequence", "plan": "primary", "dest": 5, "fix": "HENER"}
+{"t": 151.0, "msg": "sequence", "plan": "primary", "dest": 6, "fix": "VTU"}
+{"t": 604.0, "msg": "sequence", "plan": "primary", "dest": 7, "fix": "EXERT"}
+{"t": 967.4, "msg": "session end", "outcome": "timeout", "reason": "max_s 900.0 reached"}
+{"t": 971.9, "msg": "preferences restored from snapshot"}
