@@ -368,11 +368,13 @@ once the gateway gives the link up (3 s without a message; it reconnects every
 
 **The active leg.** X-Plane puts its navigator on entry 0, the departure
 airport, whenever a plan is loaded. In flight, an autopilot in NAV then turns
-back toward it (bench, 2026-12-05). So after a good send the plugin puts X-Plane
-back on the leg it was flying: the same FROM and TO fixes, or else the same TO
-fix. If the new plan does not have that fix, X-Plane stays on entry 0 and
-``XFMSG`` says ``XP LEG RESET``. Following our engine's active leg instead is
-FPLX5's.
+back toward it (bench, 2026-12-05). So after a good send the plugin sends
+X-Plane direct to the fix it was flying to (the entry after the same FROM fix,
+or else the first with that ident). It does not use the in-sim plugin's
+``set_dest``: on the G1000 that activates the leg starting at the entry it
+names, one leg on. If the new plan does not have the fix, X-Plane stays on
+entry 0 and ``XFMSG`` says ``XP LEG RESET``. Following our engine's active leg
+instead is FPLX5's.
 
 Each send logs the alignment of our points to X-Plane's entries (brief 5.4) for
 the active-leg work to come (FPLX5); nothing uses it yet.

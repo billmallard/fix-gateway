@@ -183,10 +183,10 @@ class Sim:
             self.entries = self.saved
             return [{"type": "ack", "op": "rollback", "gen": req.get("gen")},
                     self.body("rolled_back", req.get("gen"))]
-        if op == "set_dest":
+        if op == "direct_to":
             assert req["plan"] == "primary" and 0 < req["index"] < len(self.entries)
             self.dest = req["index"]
-            return [{"type": "ack", "op": "set_dest"}]
+            return [{"type": "ack", "op": "direct_to"}]
         if op == "hello":
             return [HELLO]
         raise AssertionError("unexpected request %r" % req)
@@ -794,7 +794,7 @@ def test_a_send_in_flight_keeps_x_planes_leg(database):
     fly_toward(b, 2)                      # RZS -> GVO
     commit(database, ROUTE[:2] + [(0, "", ["NIRLE"]), (0, "", ["KSMX"])], seq=4)
     b.run()
-    assert b.ops() == ["push", "push", "set_dest"]
+    assert b.ops() == ["push", "push", "direct_to"]
     assert b.sent[2]["index"] == 2
     assert [e["id"] for e in b.sim.entries][1:3] == ["RZS", "GVO"]
     assert b.sim.dest == 2
@@ -810,7 +810,7 @@ def test_the_same_to_fix_when_the_leg_into_it_changed(database):
     commit(database, [(0, "", ["KSBA"]), (0, "", ["BLOSS"]), (0, "", ["GVO"]), (0, "", ["KSMX"])],
            seq=4)
     b.run()
-    assert b.ops()[-1] == "set_dest"
+    assert b.ops()[-1] == "direct_to"
     assert b.sim.entries[b.sent[-1]["index"]]["id"] == "GVO"
 
 

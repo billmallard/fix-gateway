@@ -41,8 +41,11 @@ back.  Nothing is half-sent.
   already holds is not sent again.
 - **The active leg** is kept: loading a plan puts X-Plane on entry 0, the
   departure airport, which turned an autopilot in NAV back toward it on the
-  bench, so after a good send X-Plane is put back on the leg it was flying
-  (``set_dest``).  A leg the new plan lacks is named, ``XP LEG RESET``.
+  bench, so after a good send X-Plane is sent direct to the fix it was
+  flying to (``direct_to``).  ``set_dest`` is not used: on the G1000 it
+  activates the leg *from* the entry it names, one leg on (bench session
+  dd9800da9e40, 2026-12-05).  A fix the new plan lacks is named,
+  ``XP LEG RESET``.
   Choosing the leg from our engine's is FPLX5's.
 - **X-Plane's own edits** are logged, and the state reads DIFFER, but nothing is
   done about them: this slice only sends (FPLX6 brings the way back).
@@ -243,13 +246,13 @@ def check(expected, message):
 
 
 def leg_to_keep(before, dest, after):
-    """The index in ``after`` (a pushed plan's primary entries) of the leg
-    X-Plane was flying in ``before`` toward entry ``dest``, or None.
+    """The index in ``after`` (a pushed plan's primary entries) of the fix
+    X-Plane was flying to in ``before`` (entry ``dest``), or None.
 
     Loading a plan sets X-Plane's active entry to 0, the departure airport, so
     a send in flight would turn an autopilot in NAV back toward it (FPLX4
-    bench, 2026-12-05). The same FROM -> TO pair is the same leg; failing
-    that, the first entry with the same TO fix."""
+    bench, 2026-12-05). The same FROM -> TO pair picks the right one of two
+    entries with the TO fix's ident; failing that, the first such entry."""
     if dest is None or dest <= 0 or dest >= len(before):
         return None
     to_id = before[dest].get("id")
@@ -576,8 +579,12 @@ class Crossfill:
         self._publish(DIFFER, "XP REFUSED %s" % str(msg.get("code", "")).upper())
 
     def _keep_leg(self, p, msg):
-        """Put X-Plane back on the leg it was flying before the send. True when
-        that leg is not in the new plan, so X-Plane flies from entry 0."""
+        """Send X-Plane direct to the fix it was flying to before the send. True
+        when that fix is not in the new plan, so X-Plane flies from entry 0.
+
+        Direct-to, not set_dest: on the G1000, set_dest(j) reports entry j
+        active but flies the leg j -> j+1 (bench, 2026-12-05). Direct-to the
+        TO fix is the path the sim bench's driver already relies on."""
         before, dest = p.get("keep") or ([], None)
         if dest is None or dest <= 0:
             return False
@@ -587,13 +594,13 @@ class Crossfill:
             self.log.warning("xplane: crossfill: X-Plane's leg to %s is not in the new plan; "
                              "it flies from entry 0", before[dest].get("id") if dest < len(before) else "?")
             return True
-        req = {"op": "set_dest", "plan": "primary", "index": j}
+        req = {"op": "direct_to", "plan": "primary", "index": j}
         if self.device:
             req["device"] = self.device
         self.send(req)
         self.xp_dest = j
-        self.log.info("xplane: crossfill: X-Plane kept on its leg %s -> %s (entry %d)",
-                      after[j - 1].get("id"), after[j].get("id"), j)
+        self.log.info("xplane: crossfill: X-Plane sent direct to %s again (entry %d)",
+                      after[j].get("id"), j)
         return False
 
     def _sent_message(self, count, left_out, leg_reset=False):
