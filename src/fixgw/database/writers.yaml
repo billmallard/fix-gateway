@@ -2746,10 +2746,14 @@ MAPAIRPORTS: {units: '', pyefis: [pyefis/instruments/map]}
 MAPAIRWAYS: {units: '', pyefis: [pyefis/instruments/map]}
 MAPDCLTR: {units: index, readers: {tessera: 'optional: a key''s `show` on the page'}}
 MAPFIXES: {units: '', pyefis: [pyefis/instruments/map]}
+MAPMETAR: {units: '', pyefis: [pyefis/instruments/map]}
 MAPNAVAIDS: {units: '', pyefis: [pyefis/instruments/map]}
+MAPRADAR: {units: '', pyefis: [pyefis/instruments/map]}
 MAPRANGE: {units: NM, readers: {tessera: 'optional: a key''s `show` on the page'}}
 MAPRIVERS: {units: '', pyefis: [pyefis/instruments/map]}
 MAPROADS: {units: '', pyefis: [pyefis/instruments/map]}
+MAPSTYLE: {units: index, pyefis: [pyefis/instruments/map]}
+MAPTRAFFIC: {units: '', pyefis: [pyefis/instruments/map]}
 MAVADJ: {units: '', writers: [mavlink]}
 MAVMODE: {units: '', writers: [mavlink]}
 MAVMSG: {units: '', writers: [mavlink]}

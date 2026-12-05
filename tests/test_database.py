@@ -1490,6 +1490,19 @@ def test_declutter_key_and_its_touchscreen_slot_exist(database):
         database.get_raw_item("TSBTN153")
 
 
+def test_map_style_radar_metar_and_traffic_keys_exist(database):
+    # MAPCTL1 (fix-gateway#413): the map's style and its radar, METAR and
+    # traffic layers are shared keys beside the DCLTR8 layer keys.  Each
+    # initial is pyEfis's default: MAP_STYLES[0] "standard", nexrad and
+    # flight_category off, traffic on.
+    style = database.get_raw_item("MAPSTYLE")
+    assert (style.dtype, style.min, style.max, style.value[0]) == (int, 0, 1, 0)
+    layers = {k: database.get_raw_item(k) for k in ("MAPRADAR", "MAPMETAR", "MAPTRAFFIC")}
+    assert {k: i.dtype for k, i in layers.items()} == dict.fromkeys(layers, bool)
+    assert {k: i.value[0] for k, i in layers.items()} == {
+        "MAPRADAR": False, "MAPMETAR": False, "MAPTRAFFIC": True}
+
+
 @pytest.mark.parametrize("key", ["LAT", "LONG"])
 def test_shipped_position_keys_go_old_two_seconds_after_the_last_write(database, monkeypatch, key):
     # AER-4217: a dead GPS link reads as old on every consumer (pyEfis's map
