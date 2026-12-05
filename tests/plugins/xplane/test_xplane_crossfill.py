@@ -558,7 +558,7 @@ def test_a_too_long_plan_is_not_sent(database, monkeypatch):
 
 
 def test_an_approach_left_in_x_plane_rolls_back(database):
-    """We send no approach, so an approach plan in the read-back is X-Plane's
+    """The bridge sends no approach, so an approach plan in the read-back is X-Plane's
     own, and the plans are not the same."""
     commit(database, ROUTE, seq=3)
     entries, _ = crossfill.expected_entries(fpl.loaded_plan(database.read)[0])
