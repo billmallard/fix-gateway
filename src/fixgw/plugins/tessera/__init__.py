@@ -49,6 +49,14 @@ _KNOWN_CONFIG = {
     "reconnect_interval",
     "CONFIGPATH",
 }
+# Page files renamed off Windows-reserved device names (TESS6e, AER-7392).  An
+# installed connections/tessera.yaml the user edited keeps the old name, and
+# the seeding never deletes the old file, so it would load a stale copy.  The
+# old name loads the new file with a warning.  Drop after one release.
+_RENAMED_PAGES = {
+    "tessera/com1.yaml": "tessera/com_1.yaml",
+    "tessera/com2.yaml": "tessera/com_2.yaml",
+}
 READ_TIMEOUT = 0.05  # s; the loop's tick
 RX_MAX = 32768  # bytes buffered without a newline before the link is reset
 
@@ -549,8 +557,15 @@ class Plugin(plugin.PluginBase):
         except PageError as exc:
             self.log.error("Tessera pages: {}".format(exc))
             raise plugin.PluginFail from exc
-        self.pages, self.icons = [], []
+        self.pages, self.icons, loaded = [], [], []
         for path, icon in entries:
+            if path in _RENAMED_PAGES:
+                self.log.warning(
+                    "Tessera page {} is now {}; loading that.  Rename it in "
+                    "connections/tessera.yaml: the old name goes in a later "
+                    "release".format(path, _RENAMED_PAGES[path])
+                )
+                path = _RENAMED_PAGES[path]
             if not os.path.isabs(path) and config.get("CONFIGPATH"):
                 path = os.path.join(config["CONFIGPATH"], path)
             try:
@@ -570,6 +585,8 @@ class Plugin(plugin.PluginBase):
                 raise plugin.PluginFail from exc
             self.pages.append(page)
             self.icons.append(icon)
+            loaded.append("{} ({})".format(page.name, path))
+        self.log.info("Tessera pages: {}".format(", ".join(loaded)))
         names = [page.name for page in self.pages]
         if len(set(names)) != len(names):
             # The rail lights the button whose page name the header shows.

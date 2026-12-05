@@ -21,7 +21,7 @@ p = sys.argv[1]
 s = open(p).read()
 head, rest = s.split('  pages:\n', 1)
 tail = rest[rest.index('  # Seconds between page pushes'):]
-open(p, 'w').write(head + '  pages:\n    - file: tessera/com1.yaml  # TESS6 session only (AER-7228)\n' + tail)
+open(p, 'w').write(head + '  pages:\n    - file: tessera/com_1.yaml  # TESS6 session only (AER-7228)\n' + tail)
 EOF
         grep -q TSBTN{id}35 '$B' || cat >> '$B' <<'EOF'
   # BENCH ONLY (AER-7228 TESS6 sim session): shows the RADIO screen so the

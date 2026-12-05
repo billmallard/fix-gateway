@@ -957,8 +957,8 @@ def test_shipped_connection_lists_four_pages_that_load(database):
         "tessera/map.yaml",
         "tessera/autopilot.yaml",
         "tessera/flightplan.yaml",
-        "tessera/com1.yaml",
-        "tessera/com2.yaml",
+        "tessera/com_1.yaml",
+        "tessera/com_2.yaml",
     ]
     cfg = dict(cfg, CONFIGPATH=os.path.abspath("src/fixgw/config"))
     cfg.pop("load"), cfg.pop("module")
@@ -973,6 +973,34 @@ def test_shipped_connection_lists_four_pages_that_load(database):
     # The map page writes nothing the first page does not already write,
     # bar its DECLUTTER key's pulse (DCLTR2).
     assert set(p.pages[1].written_keys()) - set(p.pages[0].written_keys()) == {"TSBTN150"}
+
+
+def test_a_com_page_under_its_old_windows_reserved_name_loads_the_new_file(
+    database, caplog
+):
+    # TESS6e: an installed connections/tessera.yaml the user edited still names
+    # com1.yaml, and the seeding left the old copy beside it.
+    cfg = {
+        "port": "/dev/null",
+        "pages": [
+            {"file": "tessera/page.yaml"},
+            {"file": "tessera/com1.yaml", "icon": "lc:e142"},
+            {"file": "tessera/com2.yaml", "icon": "lc:e1fb"},
+        ],
+        "CONFIGPATH": os.path.abspath("src/fixgw/config"),
+    }
+    with caplog.at_level(logging.INFO):
+        p = tessera.Plugin("tessera", cfg, {})
+    assert [page.name for page in p.pages] == ["SPIKE", "COM1", "COM2"]
+    warned = [
+        r.getMessage() for r in caplog.records
+        if r.levelno == logging.WARNING and " is now " in r.getMessage()
+    ]
+    assert len(warned) == 2
+    assert "tessera/com1.yaml is now tessera/com_1.yaml" in warned[0]
+    pages = [r.getMessage() for r in caplog.records if "Tessera pages:" in r.getMessage()]
+    assert len(pages) == 1
+    assert "COM1 (" + os.path.abspath("src/fixgw/config/tessera/com_1.yaml") + ")" in pages[0]
 
 
 def plugin_with(tmp_path, **cfg):
