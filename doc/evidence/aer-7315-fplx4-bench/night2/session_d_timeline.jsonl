@@ -1,0 +1,7 @@
+{"t": 0.7, "msg": "route", "fixes": ["RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS"], "start_at": "RZS"}
+{"t": 33.8, "msg": "X-Plane flying after 33 s"}
+{"t": 54.1, "msg": "up to speed", "unpause_s": 16.3, "speed_s": 4.0}
+{"t": 58.8, "msg": "fms loaded (en route)", "primary": ["KSBA", "RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS", "KSMX"]}
+{"t": 91.0, "msg": "exception", "traceback": "Traceback (most recent call last):\n  File \"D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\driver\\xpbench\\session.py\", line 577, in run\n    self.engage()\n    ~~~~~~~~~~~^^\n  File \"D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\driver\\xpbench\\session.py\", line 349, in engage\n    raise XPlaneError(f\"autopilot did not couple: servos={st['servos']} hmode={st['hmode']}\")\nxpbench.xplane.XPlaneError: autopilot did not couple: servos=1.0 hmode=1.0\n"}
+{"t": 91.6, "msg": "session end", "outcome": "error", "reason": "XPlaneError: autopilot did not couple: servos=1.0 hmode=1.0"}
+{"t": 95.9, "msg": "preferences restored from snapshot"}

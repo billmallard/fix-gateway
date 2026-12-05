@@ -1,0 +1,7 @@
+{"t": 0.7, "msg": "route", "fixes": ["RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS"], "start_at": "RZS"}
+{"t": 30.4, "msg": "X-Plane flying after 30 s"}
+{"t": 54.2, "msg": "up to speed", "unpause_s": 19.5, "speed_s": 4.0}
+{"t": 58.8, "msg": "fms loaded (en route)", "primary": []}
+{"t": 58.8, "msg": "exception", "traceback": "Traceback (most recent call last):\n  File \"D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\driver\\xpbench\\session.py\", line 576, in run\n    self.setup()\n    ~~~~~~~~~~^^\n  File \"D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\driver\\xpbench\\session.py\", line 307, in setup\n    raise XPlaneError(f\"X-Plane's primary plan {primary} differs from the route {want}\")\nxpbench.xplane.XPlaneError: X-Plane's primary plan [] differs from the route ['KSBA', 'RZS', 'GVO', 'GOLET', 'KWANG', 'DEANO', 'HENER', 'VTU', 'EXERT', 'DOYLE', 'PAROL', 'SXC', 'AVOLS', 'KSMX']\n"}
+{"t": 58.9, "msg": "session end", "outcome": "error", "reason": "XPlaneError: X-Plane's primary plan [] differs from the route ['KSBA', 'RZS', 'GVO', 'GOLET', 'KWANG', 'DEANO', 'HENER', 'VTU', 'EXERT', 'DOYLE', 'PAROL', 'SXC', 'AVOLS', 'KSMX']"}
+{"t": 63.2, "msg": "preferences restored from snapshot"}

@@ -1,0 +1,23 @@
+2026-12-05T07:32:51.890Z armed night 2: C 78702fdf71f6 D 810d9e291ab7 deadline 2026-12-05T11:50:00Z
+2026-12-05T07:33:02.099Z C flying
+2026-12-05T07:34:27.240Z published R1U KSBA RZS GVO GOLET KWANG DEANO HENER VTU EXERT DOYLE PAROL SXC AVOLS XFT1 KSMX FPLSEQ 75 -> 76
+2026-12-05T07:34:56.576Z setup: crossfill on, fixgw and pyEfis restarted, rc 0 
+2026-12-05T07:34:57.078Z setup: XFSTAT ('1', '00000') XFILL 1
+2026-12-05T07:34:57.081Z CHECK 5c-reconnect-sends PASS {"xfmsg": "XP SENT 15", "xfstat": ["1", "00000"], "connect_plan": [["KSBA", 1], ["RZS", 4], ["GVO", 4], ["GOLET", 512], ["KWANG", 512], ["DEANO", 512], ["HENER", 512], ["VTU", 4], ["EXERT", 512], ["DOYLE", 512], ["PAROL", 512], ["SXC", 4], ["AVOLS", 512], ["KSMX", 1]], "readback": [["KSBA", 1], ["RZS", 4], ["GVO", 4], ["GOLET", 512], ["KWANG", 512], ["DEANO", 512], ["HENER", 512], ["VTU", 4], ["EXERT", 512], ["DOYLE", 512], ["PAROL", 512], ["SXC", 4], ["AVOLS", 512], ["XFT1", 2048], ["KSMX", 1]]}
+2026-12-05T07:34:57.145Z published R2 KSBA RZS GVO GOLET KWANG DEANO HENER VTU EXERT DOYLE PAROL SXC AVOLS XFT1 BLOSS KSMX FPLSEQ 76 -> 77
+2026-12-05T07:35:06.170Z CHECK 2-missing-fix PASS {"xfstat": ["4", "00000"], "xfmsg": "XP NO FIX BLOSS", "pushed_readback": [["KSBA", 1], ["RZS", 4], ["GVO", 4], ["GOLET", 512], ["KWANG", 512], ["DEANO", 512], ["HENER", 512], ["VTU", 4], ["EXERT", 512], ["DOYLE", 512], ["PAROL", 512], ["SXC", 4], ["AVOLS", 512], ["XFT1", 2048], ["BLOSS", 2048], ["KSMX", 1]], "before": [["KSBA", 1], ["RZS", 4], ["GVO", 4], ["GOLET", 512], ["KWANG", 512], ["DEANO", 512], ["HENER", 512], ["VTU", 4], ["EXERT", 512], ["DOYLE", 512], ["PAROL", 512], ["SXC", 4], ["AVOLS", 512], ["XFT1", 2048], ["KSMX", 1]], "rolled_back": [["KSBA", 1], ["RZS", 4], ["GVO", 4], ["GOLE
+2026-12-05T07:35:06.204Z published R1U KSBA RZS GVO GOLET KWANG DEANO HENER VTU EXERT DOYLE PAROL SXC AVOLS XFT1 KSMX FPLSEQ 77 -> 78
+2026-12-05T07:35:06.457Z B: back in step True ('1', '00000') ''
+2026-12-05T07:35:06.488Z published R3 KSBA RZS GVO GOLET KWANG DEANO HENER VTU EXERT DOYLE PAROL SXC AVOLS XFT1 KSMX FPLSEQ 78 -> 79
+2026-12-05T07:35:16.494Z CHECK 3-refused-commit PASS {"fplseq": "79", "fplldseq": "78", "fplmsg": "UNSUPP FC XFT1", "requests": [], "xfmsg": "", "xfmsg_before": "", "xfstat": ["1", "00000"]}
+2026-12-05T07:35:16.521Z published R1 KSBA RZS GVO GOLET KWANG DEANO HENER VTU EXERT DOYLE PAROL SXC AVOLS KSMX FPLSEQ 79 -> 80
+2026-12-05T07:35:16.521Z C: R1 loaded for D True ('1', '00000') ''
+2026-12-05T07:47:58.395Z C ended
+2026-12-05T07:47:58.408Z CHECK 5a-link-lost PASS {"seconds_after_session_end": 0.0, "last_plugin_line": 1796456871.856, "xfstat": ["0", "01000"]}
+2026-12-05T07:48:08.613Z D flying
+2026-12-05T07:48:57.844Z CHECK 5b-reconnect-after-restart PASS {"xfmsg": "XP SENT 14", "xfstat": ["1", "00000"], "airborne": true, "hello_at": 1796456933.515, "connect_plan": [], "readback": [["KSBA", 1], ["RZS", 4], ["GVO", 4], ["GOLET", 512], ["KWANG", 512], ["DEANO", 512], ["HENER", 512], ["VTU", 4], ["EXERT", 512], ["DOYLE", 512], ["PAROL", 512], ["SXC", 4], ["AVOLS", 512], ["KSMX", 1]], "requests": ["push"]}
+2026-12-05T07:49:38.843Z D ended
+2026-12-05T07:50:02.897Z cleanup: xplane.yaml restored
+2026-12-05T07:50:02.898Z cleanup: flightplan_state.json restored
+2026-12-05T07:50:02.898Z cleanup: persist_state.json restored
+2026-12-05T07:50:03.402Z cleanup: rc 0  FPLCOUNT 9 FPLNAME VXV-PENCE XFSTAT ('0', '01000')

@@ -365,6 +365,15 @@ once the gateway gives the link up (3 s without a message; it reconnects every
 ``state_persist`` keeps it across a restart. The adapter is the only writer of
 ``XFSTAT`` and ``XFMSG``.
 
+**A send in flight restarts X-Plane's navigator at the departure airport.**
+X-Plane puts its navigator on entry 0 whenever a plan is loaded. With the
+autopilot in NAV it then turns back toward the departure airport, and goes on
+along the route once it has sequenced that airport again: a detour of minutes
+(bench, 2026-12-05). Setting X-Plane's active leg from ours is FPLX5's. Until
+then, after a change in flight, put X-Plane's navigator back on the right leg in
+the sim (Activate Leg or Direct-To on the G1000). The bench evidence is in
+``doc/evidence/aer-7315-fplx4-bench/``.
+
 Each send logs the alignment of our points to X-Plane's entries (brief 5.4) for
 the active-leg work to come (FPLX5); nothing uses it yet.
 

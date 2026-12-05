@@ -1,0 +1,24 @@
+name: fplx4-crossfill
+description: >
+  AER-7315 (FPLX4): KSBA RZS GVO V27, SR22 G1000, from 4 nm before RZS at
+  7,000 ft to GVO. The gateway on the Beelink sends its loaded plan to X-Plane's
+  G1000 through xplane-fpl-bridge; xf_night.py there commits the test routes.
+  Flown twice back to back, so X-Plane restarts between the two.
+
+departure: KSBA
+destination: KSMX
+
+cifp:
+  cycle: "2611"
+  file: cifp/FAACIFP18-2611-V27-GVO-AVOLS
+
+aircraft: {tas_kt: 110}
+
+start: {fix: RZS, before_nm: 4.0, alt_ft: 7000, heading: on_course}
+
+route:
+  - waypoint: RZS
+  - waypoint: GVO
+  - airway: {id: V27, exit: AVOLS}
+
+end: {after_fix: GVO, max_s: 1200}
