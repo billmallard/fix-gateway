@@ -1,0 +1,92 @@
+[
+ {
+  "criterion": {
+   "type": "valid",
+   "lane": 1,
+   "key": "IAS",
+   "window": [
+    2,
+    88
+   ]
+  },
+  "pass": true,
+  "detail": "860 samples, 0 flagged, max gap 105 ms (tol 2000)"
+ },
+ {
+  "criterion": {
+   "type": "valid",
+   "lane": 2,
+   "key": "IAS",
+   "window": [
+    2,
+    59
+   ]
+  },
+  "pass": true,
+  "detail": "570 samples, 0 flagged, max gap 102 ms (tol 2000)"
+ },
+ {
+  "criterion": {
+   "type": "difference",
+   "key": "IAS",
+   "lanes": [
+    2,
+    1
+   ],
+   "at": [
+    5,
+    18
+   ],
+   "expect": 0,
+   "tol": 0.5
+  },
+  "pass": true,
+  "detail": "mean -0.001 over 130 pairs, expected +0.000 (tol 0.5)"
+ },
+ {
+  "criterion": {
+   "type": "difference",
+   "key": "IAS",
+   "lanes": [
+    2,
+    1
+   ],
+   "at": [
+    30,
+    48
+   ],
+   "expect": "scripted",
+   "channel": "ias",
+   "tol": 0.5
+  },
+  "pass": true,
+  "detail": "mean +8.002 over 180 pairs, expected +8.000 (tol 0.5)"
+ },
+ {
+  "criterion": {
+   "type": "flagged",
+   "lane": 2,
+   "key": "IAS",
+   "flag": "bad",
+   "window": [
+    61,
+    75
+   ]
+  },
+  "pass": true,
+  "detail": "140 of 140 samples bad, first at 61.03 s"
+ },
+ {
+  "criterion": {
+   "type": "valid",
+   "lane": 2,
+   "key": "IAS",
+   "window": [
+    78,
+    88
+   ]
+  },
+  "pass": true,
+  "detail": "100 samples, 0 flagged, max gap 101 ms (tol 2000)"
+ }
+]

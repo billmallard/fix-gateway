@@ -12,7 +12,10 @@ the arrival time of each line is that key's timestamp.  Writes:
 A lane whose gateway is dead or stopped reads as empty until it answers
 again; one thread per lane, so a stopped lane 1 never holds up lane 2.
 
-    python3 recorder.py RUN_DIR PORT_LANE1 PORT_LANE2
+    python3 recorder.py RUN_DIR PORT_LANE1 PORT_LANE2 [KEY,KEY,...]
+
+The optional key list replaces PITCH, ROLL, IAS, ALT (LEADER is always
+recorded): the AER-7293 lane rig records whatever its scenario judges.
 """
 import os
 import signal
@@ -22,7 +25,8 @@ import threading
 import time
 
 run, ports = sys.argv[1], {1: int(sys.argv[2]), 2: int(sys.argv[3])}
-KEYS = ["PITCH", "ROLL", "IAS", "ALT", "LEADER"]
+KEYS = sys.argv[4].split(",") if len(sys.argv) > 4 else ["PITCH", "ROLL", "IAS", "ALT"]
+KEYS = [k for k in KEYS if k != "LEADER"] + ["LEADER"]
 last = {(lane, k): None for lane in ports for k in KEYS}  # (wall, value, flags)
 lock = threading.Lock()
 events = open(os.path.join(run, "events.csv"), "a")

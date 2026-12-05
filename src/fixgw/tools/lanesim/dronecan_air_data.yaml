@@ -1,0 +1,27 @@
+# DroneCAN -> FIX map for a lane-rig lane fed air data by lanesim.
+#
+# Rig-only: the gateway's shipped dronecan/map.yaml stays magnetometer-only.
+# Reading air data there is its own backlog row, because these keys have
+# other writers in a normal install (one key, one writer).
+#
+# There is no ALT here: StaticPressure is in Pa, and the map has no
+# pressure-to-altitude converter.  AIRPRESS carries it instead.
+ignore_fixid_missing: false
+
+inputs:
+  - message: uavcan.equipment.air_data.IndicatedAirspeed
+    fields:
+      - { path: indicated_airspeed, fixid: IAS, converter: mps2knots }
+  - message: uavcan.equipment.air_data.TrueAirspeed
+    fields:
+      - { path: true_airspeed, fixid: TAS, converter: mps2knots }
+  - message: uavcan.equipment.air_data.StaticPressure
+    fields:
+      - { path: static_pressure, fixid: AIRPRESS }
+  - message: uavcan.equipment.air_data.StaticTemperature
+    fields:
+      - { path: static_temperature, fixid: OAT, converter: k2c }
+  - message: uavcan.equipment.air_data.AngleOfAttack
+    where: { sensor_id: 0 }
+    fields:
+      - { path: aoa, fixid: AOA, scale: 57.29577951308232 }

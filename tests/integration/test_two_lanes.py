@@ -185,7 +185,7 @@ DRIVER = (
 
 
 class Lane:
-    def __init__(self, n, tmp_path, hub, mapfile, extra_outputs=()):
+    def __init__(self, n, tmp_path, hub, mapfile, extra_outputs=(), connections=None):
         self.n = n
         cfg = load_yaml(os.path.join(CONFIG, f"two_lane_{n}.yaml"))
         d = tmp_path / f"lane{n}"
@@ -211,6 +211,8 @@ class Lane:
         conns["canfix"]["interface"] = "serial"
         conns["canfix"]["channel"] = hub.paths[n - 1]
         conns["canfix"]["mapfile"] = mapfile
+        # The lane's own sources (test_lane_rig.py feeds them).
+        conns.update(connections or {})
         self.canfix_node = conns["canfix"]["node"]
         path = d / "lane.yaml"
         with open(path, "w") as f:
