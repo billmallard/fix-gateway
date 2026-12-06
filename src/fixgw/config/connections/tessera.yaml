@@ -19,9 +19,9 @@ tessera:
       icon: "lc:e1de"  # plane
     - file: tessera/flightplan.yaml
       icon: "lc:e53e"  # route
-    - file: tessera/com1.yaml
+    - file: tessera/com_1.yaml
       icon: "lc:e142"  # radio
-    - file: tessera/com2.yaml
+    - file: tessera/com_2.yaml
       icon: "lc:e1fb"  # radio-receiver
   # Seconds between page pushes at most.  A push goes out only when a shown
   # value changed, and never before the panel answered the previous one.

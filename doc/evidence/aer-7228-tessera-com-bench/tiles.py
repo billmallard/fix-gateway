@@ -10,7 +10,7 @@ fgw, run = sys.argv[1], sys.argv[2]
 sys.path.insert(0, os.path.join(fgw, "src"))
 from fixgw.plugins.tessera.page import Page  # noqa: E402
 
-page = Page.load(os.path.join(fgw, "src/fixgw/config/tessera/com1.yaml"))
+page = Page.load(os.path.join(fgw, "src/fixgw/config/tessera/com_1.yaml"))
 rows = [json.loads(l) for l in open(os.path.join(run, "bus.jsonl"))]
 steps = [json.loads(l) for l in open(os.path.join(run, "steps.jsonl"))]
 TYPES = {"COMACTFREQ1": float, "COMSTDFREQ1": float, "COMACTTX1": bool,

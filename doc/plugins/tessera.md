@@ -30,7 +30,7 @@ Then set the port in `connections/tessera.yaml`:
 | Option | Default | Meaning |
 |---|---|---|
 | `port` | `/dev/ttyACM0` | The panel's USB serial port. A udev symlink is steadier. |
-| `pages` | (shipped: `page.yaml`, `map.yaml`, `autopilot.yaml`, `flightplan.yaml`, then `com1.yaml` and `com2.yaml`) | The pages in rail order, each `{file: PATH, icon: lc:XXXX}`, relative to the config directory. See "Pages and the rail". |
+| `pages` | (shipped: `page.yaml`, `map.yaml`, `autopilot.yaml`, `flightplan.yaml`, then `com_1.yaml` and `com_2.yaml`) | The pages in rail order, each `{file: PATH, icon: lc:XXXX}`, relative to the config directory. See "Pages and the rail". |
 | `page` | `tessera/page.yaml` | One page file instead of `pages`. Give one or the other. |
 | `min_refresh` | `0.1` | Minimum seconds between page pushes. |
 | `identify_interval` | `10.0` | Seconds between the `get_info` asks that catch a restart or a hang. |
@@ -319,9 +319,16 @@ press there does nothing on the glass.
 
 ## The COM pages
 
-`config/tessera/com1.yaml` and `com2.yaml` (TESS6, AER-7228) are a fixed page
+`config/tessera/com_1.yaml` and `com_2.yaml` (TESS6, AER-7228) are a fixed page
 per COM radio of `database/com_radio.yaml`. Every value is the radio's own
 report; a press only asks the radio, as on the autopilot page.
+
+They shipped as `com1.yaml` and `com2.yaml`, names Windows reserves for its
+serial ports, which broke every Windows checkout (TESS6e, AER-7392). An
+installed `connections/tessera.yaml` that still names `tessera/com1.yaml` or
+`tessera/com2.yaml` loads the new file and logs a warning to rename it; the
+old names stop working in a later release. An unedited installed copy is
+replaced with the shipped one at start-up and needs nothing.
 
 | Key | Shows | A press |
 |---|---|---|
