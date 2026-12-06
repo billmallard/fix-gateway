@@ -295,10 +295,14 @@ def main():
     case("E2_com2_off", 10, "LISTEN 1 COM2 OFF", {"AUD1COM2": False}, L("OFF", " COM 2 "),
          X({"audio_selection_com2": 0}))
     case("F_radios_fixed", 11, None, {"AUD1RX": True}, L("ALWAYS ON", "RADIOS"))
-    case("G_alerts_fixed", 17, None, {"AUD1ALRT": True}, L("ALWAYS ON", "ALERTS"))
-    case("H_mode_crew", 2, "MODE CREW", {"AUDMODE": 2, "AUD3RX": False}, L("ON", " CREW "))
+    case("G_alerts_fixed", 4, None, {"AUD1ALRT": True}, L("ALWAYS ON", "ALERTS"))
+    # MODE steps ISO, CREW, ALL from the mode it shows: ALL, then ISO.
+    case("H_mode_iso", 2, "MODE ISO", {"AUDMODE": 1, "AUD2RX": False}, L("MODE", "ISO"),
+         X({"audio_selection_com1_copilot": 0}))
+    case("H2_mode_crew", 2, "MODE CREW", {"AUDMODE": 2, "AUD2RX": True, "AUD3RX": False},
+         L("MODE", " CREW "), X({"audio_selection_com1_copilot": 1}))
     # The copilot's seat.
-    case("I_seat2", 4, None, None, L("COPILOT", "SEAT 2"), local=seat_next)
+    case("I_seat2", 1, None, None, L("COPILOT", "SEAT 2"), local=seat_next)
     case("J_rx2_off", 11, "RX 2 OFF", {"AUD2RX": False}, L("OFF", "RADIOS"),
          X({"audio_selection_com1_copilot": 0}))
     case("K_rx2_on", 11, "RX 2 ON", {"AUD2RX": True}, L("ON", "RADIOS"),
@@ -308,14 +312,14 @@ def main():
     case("K3_adf2_off", 15, "LISTEN 2 ADF1 OFF", {"AUD2ADF1": False}, L("OFF", "ADF"),
          X({"audio_selection_adf1_copilot": 0}))
     # A passenger's seat.
-    case("L_seat3", 4, None, None, L("PASSENGER", "SEAT 3"), local=seat_next)
+    case("L_seat3", 1, None, None, L("PASSENGER", "SEAT 3"), local=seat_next)
     case("M_mic_crew_only", 7, None, {"AUD3MIC": 0}, L("CREW ONLY", " MIC 1 "))
-    case("N_alerts3_on", 17, "LISTEN 3 ALRT ON", {"AUD3ALRT": True}, L("ON", "ALERTS"))
-    case("O_ics3_off", 12, "ISO 3 ON", {"AUD3ISO": True, "AUD3GRP": 0}, L("OFF", "ICS"))
-    case("P_ics3_on", 12, "ISO 3 OFF", {"AUD3ISO": False}, L("ON", "ICS"))
-    case("Q_alerts3_off", 17, "LISTEN 3 ALRT OFF", {"AUD3ALRT": False}, L("OFF", "ALERTS"))
-    case("R_seat4", 4, None, None, L("PASSENGER", "SEAT 4"), local=seat_next)
-    case("S_seat1", 4, None, None, L("PILOT", "SEAT 1"), local=seat_next)
+    case("N_alerts3_on", 4, "LISTEN 3 ALRT ON", {"AUD3ALRT": True}, L("ON", "ALERTS"))
+    case("O_ics3_off", 3, "ISO 3 ON", {"AUD3ISO": True, "AUD3GRP": 0}, L("OFF", "ICS"))
+    case("P_ics3_on", 3, "ISO 3 OFF", {"AUD3ISO": False}, L("ON", "ICS"))
+    case("Q_alerts3_off", 4, "LISTEN 3 ALRT OFF", {"AUD3ALRT": False}, L("OFF", "ALERTS"))
+    case("R_seat4", 1, None, None, L("PASSENGER", "SEAT 4"), local=seat_next)
+    case("S_seat1", 1, None, None, L("PILOT", "SEAT 1"), local=seat_next)
     # LEVELS at the pilot's seat.
     case("T_levels", 6, None, None, None, local=view_to("LEVELS"))
     v0, a0, q0 = b("AUD1VOL"), b("AUD1ALRTV"), b("AUDSQL")
@@ -326,7 +330,7 @@ def main():
     case("Y_sql_up", 15, "SQLSTEP +1", {"AUDSQL": min(10, q0 + 1)})
     case("Z_sql_down", 14, "SQLSTEP -1", {"AUDSQL": q0 if q0 < 10 else 9})
     case("ZA_listen", 6, None, None, None, local=view_to("LISTEN"))
-    case("ZB_mode_all", 3, "MODE ALL", {"AUDMODE": 3, "AUD3RX": True}, L("ON", "ALL"))
+    case("ZB_mode_all", 2, "MODE ALL", {"AUDMODE": 3, "AUD3RX": True}, L("MODE", "ALL"))
     n, total = len([r for r in results if r[1] == "PASS"]), len(results)
     step("done", "PASS" if n == total else "FAIL", passed=n, cases=total)
     open(os.path.join(D, "DONE"), "w").write("%d/%d\n" % (n, total))
