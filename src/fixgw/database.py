@@ -524,8 +524,23 @@ def add_item(entry):
     return newitem
 
 
-# Main database initialization function
-def init(f):
+# A variable override: a whole number, 0 or more, or None when it is not one.
+def _variable_value(value):
+    if isinstance(value, bool):
+        return None
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return None
+    return n if n >= 0 and str(n) == str(value).strip() else None
+
+
+# Main database initialization function.  `overrides` replaces
+# variables.yaml's counts by name, so an installation can set a count (headset
+# stations, cylinders) from preferences.yaml.custom without editing a shipped
+# file: an edited shipped file is never updated again (server
+# create_config_dir keeps only unedited copies current).
+def init(f, overrides=None):
     global log
     global __database
     global variables
@@ -543,6 +558,22 @@ def init(f):
     if "variables" in db:
         for key, value in db["variables"].items():
             variables[key] = int(value)
+    if overrides is not None and not isinstance(overrides, dict):
+        log.error("variables in preferences are not a mapping of name: count; ignored")
+        overrides = None
+    for key, value in (overrides or {}).items():
+        n = _variable_value(value)
+        if n is None:
+            log.error("variables: {} = {!r} in preferences is not a whole number of 0 "
+                      "or more; variables.yaml's {} stands".format(key, value, variables.get(key)))
+            continue
+        if key not in variables:
+            log.warning("variables: {} = {} from preferences, which variables.yaml "
+                        "does not set".format(key, n))
+        elif variables[key] != n:
+            log.info("variables: {} = {} from preferences (variables.yaml: {})".format(
+                key, n, variables[key]))
+        variables[key] = n
     for entry in db["entries"]:
         ch = check_for_variables(entry)
         if "c" in entry["key"]:
