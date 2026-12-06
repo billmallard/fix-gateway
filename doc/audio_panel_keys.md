@@ -600,6 +600,13 @@ YAML:
 - **A press acts on what the panel shows**, not on the bus at the time of the
   press: the plugin keeps each pushed page's lamps and station, so two heads
   that both show a key dark both send ON.
+- **One MODE key, not three** (Bill, after using the page on the bench,
+  2026-12-06). It shows `AUDMODE` and steps ISO, CREW, ALL and round: a press
+  sends the `MODE` verb for the mode after the one it shows, so ISO is one
+  press from ALL, and two heads that both show ALL both ask ISO. Pressing the
+  mode shown no longer re-applies its preset in one press; that is three
+  presses round. SEAT is key 1, and ICS and ALERTS sit on the top row in both
+  views.
 
 ### Proposed roadmap 9.1 design-record block
 
