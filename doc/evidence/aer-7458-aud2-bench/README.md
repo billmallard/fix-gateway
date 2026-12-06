@@ -1,6 +1,30 @@
 # AUD2 on the bench Tessera: the AUDIO page pressed on the real panel (AER-7458)
 
+## Run B: the page after Bill's layout notes (no sim)
+
+2026-12-06 22:58 to 22:59 UTC, the Beelink, its own fixgw on this branch at
+`97c8d5c` (`runB/FGW_SHA`), the same panel and the same no-mixer setup as run A.
+This is the page as it ships now: SEAT on key 1, one MODE key on key 2, ICS and
+ALERTS on keys 3 and 4. Result: **33 of 33 cases pass**, 32 presses and the start check (`runB/steps.jsonl`,
+`runB/aud2.out`).
+
+The steps are run A's, on the new key ids, with the three mode presses moved to
+the MODE key. They step it ALL, ISO, CREW and, at the end, ALL again:
+
+| Seat | MODE shown | `AUDCMD` the press wrote | Bus after | MODE then shows |
+|---|---|---|---|---|
+| 1 | ALL | `10 MODE ISO` | `AUDMODE` 1, `AUD2RX` false (the ISO preset) | ISO |
+| 1 | ISO | `11 MODE CREW` | `AUDMODE` 2, `AUD2RX` true, `AUD3RX` false | CREW |
+| 1 | CREW | `26 MODE ALL` | `AUDMODE` 3, `AUD3RX` true | ALL |
+
+Every other case matches run A on its new key, every write came 2 to 4 ms after
+its `AD_PRESS`, and the fixed keys (RADIOS at seat 1, ALERTS at seat 1, MIC 1 at
+seat 3) wrote nothing.
+
 ## Run A: the panel, the gateway and the lamps (no sim)
+
+The page before Bill's layout notes: ISO, CREW and ALL on keys 1 to 3, SEAT on
+key 4, ICS on 12 and ALERTS on 17. The run below used those ids.
 
 2026-12-06 16:31 to 16:32 UTC, the Beelink. Its own fixgw ran this branch at
 `5072228` (`runA/FGW_SHA`), staged with `bench-deploy.sh --ref
@@ -44,10 +68,12 @@ keys button because the run cut the rail to the AUDIO page (below).
 Sim-bench session `bcb249a587b8`, queued 2026-12-06 16:33 UTC for the
 23:00-06:00 Central window, second behind AER-7434. `sim_follow.py` runs on
 the Beelink and calls `sh session.sh start sim` when it flies. The same
-`aud2.py` then runs with the audio plugin on `mixer: xplane` and the bench
+`aud2.py`, the run B steps (re-copied to the Beelink at 22:58 UTC with the
+bench restaged on `97c8d5c`), then runs with the audio plugin on `mixer: xplane` and the bench
 `xplane` plugin's `audio:` adapter on. It judges the cases at seats 1 and 2
 on X-Plane's own audio datarefs too, read over RREF on its own socket
-(`truth.jsonl`). The results land in `run1/`.
+(`truth.jsonl`). That includes the MODE key: ISO and CREW are checked on
+the copilot's COM1 listen in X-Plane. The results land in `run1/`.
 
 ## How it was run
 
