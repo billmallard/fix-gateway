@@ -1,0 +1,70 @@
+Cases (seconds after aud1.py started; X-Plane and AUDACK latencies from the request)
+  PASS  + 34.76  X-Plane answering, first block acked, AUDPATH 3 (SIM)  {}
+  PASS  + 35.78  A copilot mic to COM2  {"request": "MIC 2 2", "xplane_s": 0.02, "ack_s": 0.02, "audseq": "2", "audack": "2", "audpath": "3"}
+  PASS  + 36.00  B pilot mic to COM2  {"request": "MIC 1 2", "xplane_s": 0.222, "ack_s": 0.222, "audseq": "3", "audack": "3", "audpath": "3"}
+  PASS  + 36.21  C pilot listens to NAV1  {"request": "LISTEN 1 NAV1 ON", "xplane_s": 0.202, "ack_s": 0.202, "audseq": "4", "audack": "4", "audpath": "3"}
+  PASS  + 36.31  D pilot stops NAV1  {"request": "LISTEN 1 NAV1 OFF", "xplane_s": 0.101, "ack_s": 0.101, "audseq": "5", "audack": "5", "audpath": "3"}
+  PASS  + 36.43  E copilot radios off  {"request": "RX 2 OFF", "xplane_s": 0.121, "ack_s": 0.121, "audseq": "6", "audack": "6", "audpath": "3"}
+  PASS  + 36.63  F copilot radios back, receivers remembered  {"request": "RX 2 ON", "xplane_s": 0.202, "ack_s": 0.202, "audseq": "7", "audack": "7", "audpath": "3"}
+  PASS  + 36.73  G copilot hears ADF1  {"request": "LISTEN 2 ADF1 ON", "xplane_s": 0.101, "ack_s": 0.101, "audseq": "8", "audack": "8", "audpath": "3"}
+  PASS  + 38.01  H a click in the sim is undone  {"audseq": "8", "audack": "8", "audpath_seen": ["3"], "audack_seen": ["0", "8"], "restored_s": 1.275}
+  PASS  + 42.74  H2 the sim held off the block: NOT APPLIED, then SIM  {"audseq": "8", "audack": "8", "audpath_seen": ["3", "3", "5", "3", "3", "3"]}
+  PASS  + 44.74  I refused: the pilot always hears the radios  {"request": "RX 1 OFF", "audseq": "8"}
+  PASS  + 44.96  J pilot mic back to COM1  {"request": "MIC 1 1", "xplane_s": 0.222, "ack_s": 0.222, "audseq": "9", "audack": "9", "audpath": "3"}
+  PASS  + 45.17  K copilot mic back to COM1  {"request": "MIC 2 1", "xplane_s": 0.202, "ack_s": 0.202, "audseq": "10", "audack": "10", "audpath": "3"}
+
+X-Plane's audio datarefs, every change (truth.jsonl)
+  + 34.13  audio_selection_com_auto             0
+  + 34.13  audio_com_selection                  6
+  + 34.13  audio_selection_com1                 1
+  + 34.13  audio_selection_com2                 0
+  + 34.13  audio_selection_nav1                 0
+  + 34.13  audio_selection_nav2                 0
+  + 34.13  audio_selection_adf1                 0
+  + 34.13  audio_marker_enabled                 1
+  + 34.13  audio_selection_com_auto_copilot     0
+  + 34.13  audio_com_selection_man_copilot      6
+  + 34.13  audio_selection_com1_copilot         1
+  + 34.13  audio_selection_com2_copilot         0
+  + 34.13  audio_selection_nav1_copilot         0
+  + 34.13  audio_selection_nav2_copilot         0
+  + 34.13  audio_selection_adf1_copilot         0
+  + 34.13  audio_marker_enabled_copilot         1
+  + 35.78  audio_com_selection_man_copilot      7
+  + 35.78  audio_selection_com2_copilot         1
+  + 35.99  audio_com_selection                  7
+  + 35.99  audio_selection_com2                 1
+  + 36.20  audio_selection_nav1                 1
+  + 36.31  audio_selection_nav1                 0
+  + 36.41  audio_selection_com1_copilot         0
+  + 36.41  audio_selection_com2_copilot         0
+  + 36.41  audio_marker_enabled_copilot         0
+  + 36.62  audio_selection_com1_copilot         1
+  + 36.62  audio_selection_com2_copilot         1
+  + 36.62  audio_marker_enabled_copilot         1
+  + 36.73  audio_selection_adf1_copilot         1
+  + 36.83  audio_selection_com1                 0
+  + 37.99  audio_selection_com1                 1
+  + 38.10  audio_selection_com1                 0
+  + 40.23  audio_selection_com1                 1
+  + 40.45  audio_selection_com1                 0
+  + 41.53  audio_selection_com1                 1
+  + 41.64  audio_selection_com1                 0
+  + 42.74  audio_selection_com1                 1
+  + 44.95  audio_com_selection                  6
+  + 45.16  audio_com_selection_man_copilot      6
+
+AUDSEQ and AUDACK on the bus: each AUDSEQ, and when AUDACK first equalled it
+  AUDSEQ   1 at +  0.00   AUDACK at + 34.74 (+34.739 s)
+  AUDSEQ   2 at + 35.76   AUDACK at + 35.78 (+0.018 s)
+  AUDSEQ   3 at + 35.78   AUDACK at + 35.99 (+0.206 s)
+  AUDSEQ   4 at + 36.00   AUDACK at + 36.20 (+0.197 s)
+  AUDSEQ   5 at + 36.21   AUDACK at + 36.31 (+0.100 s)
+  AUDSEQ   6 at + 36.31   AUDACK at + 36.41 (+0.104 s)
+  AUDSEQ   7 at + 36.43   AUDACK at + 36.62 (+0.192 s)
+  AUDSEQ   8 at + 36.63   AUDACK at + 36.73 (+0.096 s)
+  AUDSEQ   9 at + 44.74   AUDACK at + 44.95 (+0.207 s)
+  AUDSEQ  10 at + 44.97   AUDACK at + 45.16 (+0.196 s)
+
+AUDACK values written: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 8, 0, 8, 0, 8, 0, 8, 9, 10]
+AUDPATH changes: ['+0.00 4', '+34.74 3', '+40.14 5', '+40.24 3']

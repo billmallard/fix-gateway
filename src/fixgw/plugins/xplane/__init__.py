@@ -57,6 +57,11 @@ Config schema (``connections/xplane.yaml``):
         autopilot:
             enabled: true
 
+        # Optional: X-Plane as the audio panel's mixer (AUD1), with the audio
+        # plugin's mixer: xplane. See fixgw.plugins.xplane.audio.
+        audio:
+            enabled: true
+
         # Optional: send the loaded flight plan to X-Plane's navigator through
         # the in-sim xplane-fpl-bridge plugin (FPLX4). See
         # fixgw.plugins.xplane.crossfill.
@@ -82,6 +87,7 @@ import sys
 
 import fixgw.plugin as plugin
 from fixgw.plugins.xplane.adf import Adf
+from fixgw.plugins.xplane.audio import Audio, audio_enabled
 from fixgw.plugins.xplane.autopilot import TARGET_KEYS, Autopilot
 from fixgw.plugins.xplane.com import Com
 from fixgw.plugins.xplane.crossfill import Crossfill
@@ -296,6 +302,17 @@ class MainThread(threading.Thread):
             if not self.com.enabled:
                 self.com = None
 
+        # X-Plane as the audio panel's mixer (AUD1): the audio plugin's state
+        # for stations 1 and 2 to the sim's audio panels, read back for AUDACK.
+        # With no enabled: of its own, it follows a top-level audio_mixer:
+        # xplane in preferences.yaml.custom, where config-pull writes it.
+        audio_cfg = cfg.get("audio") or {}
+        self.audio = None
+        if audio_enabled(audio_cfg, plugin.preferences):
+            self.audio = Audio(parent, self._send_packet, audio_cfg)
+            if not self.audio.enabled:
+                self.audio = None
+
         # The loaded flight plan to X-Plane's navigator (FPLX4), over the
         # in-sim plugin's TCP channel, on a thread of its own.
         xf_cfg = cfg.get("crossfill") or {}
@@ -412,10 +429,13 @@ class MainThread(threading.Thread):
         if self.com is not None:
             for index, dref in self.com.subscriptions():
                 self._send_rref(freq, index, dref)
+        if self.audio is not None:
+            for index, dref in self.audio.subscriptions():
+                self._send_rref(freq, index, dref)
 
     def _send_packet(self, packet):
-        """The autopilot, ADF and COM adapters' CMND and DREF packets, to
-        X-Plane."""
+        """The autopilot, ADF, COM and audio adapters' CMND and DREF packets,
+        to X-Plane."""
         try:
             self.sock.sendto(packet, (self.xplane_ip, self.udp_out))
         except OSError as e:
@@ -428,6 +448,7 @@ class MainThread(threading.Thread):
         autopilot_seen = False
         adf_seen = False
         com_seen = False
+        audio_seen = False
         while offset + 8 <= len(payload):
             index, value = struct.unpack_from("<If", payload, offset)
             offset += 8
@@ -439,6 +460,9 @@ class MainThread(threading.Thread):
                 continue
             if self.com is not None and self.com.feed(index, value):
                 com_seen = True
+                continue
+            if self.audio is not None and self.audio.feed(index, value):
+                audio_seen = True
                 continue
             entry = self.dataref_map.get(index)
             if entry is None:
@@ -465,6 +489,8 @@ class MainThread(threading.Thread):
             self.adf.publish()
         if com_seen:
             self.com.publish()
+        if audio_seen:
+            self.audio.publish()
 
     # ------------------------------------------------------------------
     # FIX -> X-Plane
@@ -526,7 +552,8 @@ class MainThread(threading.Thread):
         if self.crossfill is not None:
             self.crossfill.start()
         subscribing = (bool(self.dataref_map) or self.autopilot is not None
-                       or self.adf is not None or self.com is not None)
+                       or self.adf is not None or self.com is not None
+                       or self.audio is not None)
         if subscribing:
             self.subscribe_datarefs(self.dataref_hz)
         resending = subscribing or bool(self.dref_writes)
@@ -561,6 +588,8 @@ class MainThread(threading.Thread):
                 self.adf.poll()
             if self.com is not None:
                 self.com.poll()
+            if self.audio is not None:
+                self.audio.poll()
             if resending and time.monotonic() >= next_resub:
                 if subscribing:
                     self.subscribe_datarefs(self.dataref_hz)   # survive X-Plane restart
@@ -572,7 +601,8 @@ class MainThread(threading.Thread):
         if self.crossfill is not None:
             self.crossfill.stop()
         if ((self.dataref_map or self.autopilot is not None
-                or self.adf is not None or self.com is not None)
+                or self.adf is not None or self.com is not None
+                or self.audio is not None)
                 and not self.sock_closed):
             try:
                 self.subscribe_datarefs(0)   # freq 0 cancels the subscriptions

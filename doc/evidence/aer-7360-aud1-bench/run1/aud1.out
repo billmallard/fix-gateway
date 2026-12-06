@@ -1,0 +1,32 @@
+1796534231.853  start {'xplane': '10.110.10.167', 'gateway': ('127.0.0.1', 3491)}
+1796534233.408  bus logger reconnecting {'error': "OSError('cannot read from timed out object')"}
+1796534235.419  bus logger reconnecting {'error': "OSError('cannot read from timed out object')"}
+1796534237.431  bus logger reconnecting {'error': "OSError('cannot read from timed out object')"}
+1796534239.442  bus logger reconnecting {'error': "OSError('cannot read from timed out object')"}
+1796534241.452  bus logger reconnecting {'error': "OSError('cannot read from timed out object')"}
+1796534243.462  bus logger reconnecting {'error': "OSError('cannot read from timed out object')"}
+1796534245.473  bus logger reconnecting {'error': "OSError('cannot read from timed out object')"}
+1796534247.493  bus logger reconnecting {'error': "OSError('cannot read from timed out object')"}
+1796534249.505  bus logger reconnecting {'error': "OSError('cannot read from timed out object')"}
+1796534251.513  bus logger reconnecting {'error': "OSError('cannot read from timed out object')"}
+1796534253.524  bus logger reconnecting {'error': "OSError('cannot read from timed out object')"}
+1796534255.534  bus logger reconnecting {'error': "OSError('cannot read from timed out object')"}
+1796534257.546  bus logger reconnecting {'error': "OSError('cannot read from timed out object')"}
+1796534259.559  bus logger reconnecting {'error': "OSError('cannot read from timed out object')"}
+1796534261.57  bus logger reconnecting {'error': "OSError('cannot read from timed out object')"}
+1796534263.58  bus logger reconnecting {'error': "OSError('cannot read from timed out object')"}
+1796534265.592  bus logger reconnecting {'error': "OSError('cannot read from timed out object')"}
+1796534266.613 PASS X-Plane answering, first block acked, AUDPATH 3 (SIM) {}
+1796534267.634 PASS A copilot mic to COM2 {'request': 'MIC 2 2', 'expect': {'audio_com_selection_man_copilot': 7, 'audio_selection_com2_copilot': 1}, 'xplane_s': 0.02, 'ack_s': 0.02, 'seq_before': '1', 'audseq': '2', 'audack': '2', 'audpath': '3'}
+1796534267.856 PASS B pilot mic to COM2 {'request': 'MIC 1 2', 'expect': {'audio_com_selection': 7, 'audio_selection_com2': 1}, 'xplane_s': 0.222, 'ack_s': 0.222, 'seq_before': '2', 'audseq': '3', 'audack': '3', 'audpath': '3'}
+1796534268.059 PASS C pilot listens to NAV1 {'request': 'LISTEN 1 NAV1 ON', 'expect': {'audio_selection_nav1': 1}, 'xplane_s': 0.202, 'ack_s': 0.202, 'seq_before': '3', 'audseq': '4', 'audack': '4', 'audpath': '3'}
+1796534268.16 PASS D pilot stops NAV1 {'request': 'LISTEN 1 NAV1 OFF', 'expect': {'audio_selection_nav1': 0}, 'xplane_s': 0.101, 'ack_s': 0.101, 'seq_before': '4', 'audseq': '5', 'audack': '5', 'audpath': '3'}
+1796534268.281 PASS E copilot radios off {'request': 'RX 2 OFF', 'expect': {'audio_selection_com1_copilot': 0, 'audio_selection_com2_copilot': 0, 'audio_marker_enabled_copilot': 0}, 'xplane_s': 0.121, 'ack_s': 0.121, 'seq_before': '5', 'audseq': '6', 'audack': '6', 'audpath': '3'}
+1796534268.483 PASS F copilot radios back, receivers remembered {'request': 'RX 2 ON', 'expect': {'audio_selection_com1_copilot': 1, 'audio_selection_com2_copilot': 1, 'audio_marker_enabled_copilot': 1}, 'xplane_s': 0.202, 'ack_s': 0.202, 'seq_before': '6', 'audseq': '7', 'audack': '7', 'audpath': '3'}
+1796534268.584 PASS G copilot hears ADF1 {'request': 'LISTEN 2 ADF1 ON', 'expect': {'audio_selection_adf1_copilot': 1}, 'xplane_s': 0.101, 'ack_s': 0.101, 'seq_before': '7', 'audseq': '8', 'audack': '8', 'audpath': '3'}
+1796534269.859 PASS H a click in the sim is undone {'clicked': 'audio_selection_com1=0', 'seen_flipped': True, 'restored_s': 1.275, 'audack_seen': ['0', '8'], 'audpath_seen': ['3'], 'audseq': '8', 'seq_before': '8', 'audack': '8'}
+1796534274.594 PASS H2 the sim held off the block: NOT APPLIED, then SIM {'held_s': 4.0, 'audpath_seen': ['3', '3', '5', '3', '3', '3'], 'audack': '8', 'audseq': '8'}
+1796534276.594 PASS I refused: the pilot always hears the radios {'request': 'RX 1 OFF', 'audseq': '8', 'seq_before': '8'}
+1796534276.817 PASS J pilot mic back to COM1 {'request': 'MIC 1 1', 'expect': {'audio_com_selection': 6}, 'xplane_s': 0.222, 'ack_s': 0.222, 'seq_before': '8', 'audseq': '9', 'audack': '9', 'audpath': '3'}
+1796534277.019 PASS K copilot mic back to COM1 {'request': 'MIC 2 1', 'expect': {'audio_com_selection_man_copilot': 6}, 'xplane_s': 0.202, 'ack_s': 0.202, 'seq_before': '9', 'audseq': '10', 'audack': '10', 'audpath': '3'}
+1796534277.019  done {}

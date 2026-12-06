@@ -291,6 +291,44 @@ are not written and stay old. Nothing is written while X-Plane is silent.
     radios: [1, 2]
     frequency_scale: 1.0
 
+audio -- X-Plane as the audio panel's mixer
+===========================================
+
+With ``audio: {enabled: true}``, or with no ``enabled`` and a top-level
+``audio_mixer: xplane`` in ``preferences.yaml.custom``, the plugin stands in
+for the audio panel's mixer on the sim bench (AUD1, AER-7360), beside the ``audio`` plugin with
+``mixer: xplane`` (see ``audio.md``). The ``audio`` plugin owns the state; the
+mixer has no controls of its own, so this is a sink with a read-back, not the
+echo rule (brief ``doc/audio_panel_keys.md``, section 7.2). It subscribes its
+own datarefs; do not add them to ``datarefs`` or ``dataref_writes``.
+
+* When ``AUDSEQ`` moves, stations 1 and 2's state goes to X-Plane's pilot and
+  copilot audio panels: ``AUDhMIC`` to ``audio_com_selection`` (6 COM1, 7
+  COM2) and ``audio_com_selection_man_copilot``, and for each receiver
+  ``AUDhRX and AUDh<source>`` to ``audio_selection_com1`` ... ``_adf1`` and
+  ``audio_marker_enabled`` (with ``_copilot`` for station 2). A mic select of
+  0 is not sent: X-Plane has no "none". ``audio_selection_com_auto`` (and the
+  copilot's) is held at 0, so X-Plane changes no listen switch on its own.
+* The same datarefs are read back. When all of them, heard after the block
+  was sent, hold it, ``AUDACK`` is written that ``AUDSEQ``. ``AUDACK`` never
+  comes from what was sent.
+* A switch clicked in the sim's cockpit writes ``AUDACK`` 0 at once, and is
+  sent back once it has stayed off the block for 1 s (logged once).
+  ``AUDACK`` takes the ``AUDSEQ`` again when X-Plane holds the block; a
+  departure longer than 2 s reads NOT APPLIED on ``AUDPATH``.
+* ``AUDMIXER`` is written 3 (SIM) every 0.5 s while X-Plane answers.
+
+Nothing is sent or written until the ``audio`` plugin has written ``AUDSEQ``.
+Stations 3 to 8, the intercom, isolation, the levels and the alerts are
+gateway state only: X-Plane models none of them. The copilot's datarefs are
+X-Plane 12 and later.
+
+::
+
+  audio:
+    enabled: true
+    stations: [1, 2]
+
 crossfill -- the flight plan to X-Plane's navigator
 ===================================================
 

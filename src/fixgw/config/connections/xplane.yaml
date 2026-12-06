@@ -232,6 +232,27 @@ xplane:
         frequency_scale: 1.0
 
     # ---------------------------------------------------------------------
+    # X-Plane as the audio panel's mixer (AUD1, database/audio_panel.yaml).
+    # Goes with the audio plugin's mixer: xplane (connections/audio.yaml).
+    # When AUDSEQ moves, stations 1 and 2's mic select and receiver listens
+    # (AUDhRX and AUDh<source>) are sent to the pilot's and the copilot's
+    # audio panels (audio_com_selection, audio_com_selection_man_copilot,
+    # audio_selection_* and audio_marker_enabled, with the _copilot ones);
+    # audio_selection_com_auto is held at 0. The same datarefs are read back,
+    # and AUDACK is written when they hold the block; a switch clicked in the
+    # sim is sent back after a second. AUDMIXER is written 3 while X-Plane
+    # answers. Nothing is sent until the audio plugin has written AUDSEQ.
+    # Stations 3 to 8, the intercom, the levels and the alerts are gateway
+    # state only. Do not add these datarefs to datarefs: or dataref_writes:.
+    #   enabled:  true or false. Left out, it is on when preferences.yaml.custom
+    #             has audio_mixer: xplane (the configurator writes that line).
+    #   stations: the X-Plane panels driven, [1, 2] by default (the
+    #             copilot's needs X-Plane 12).
+    # ---------------------------------------------------------------------
+    audio:
+        # enabled: true
+
+    # ---------------------------------------------------------------------
     # The loaded flight plan to X-Plane's navigator (FPLX4). Needs the in-sim
     # plugin xplane-fpl-bridge (https://github.com/billmallard/xplane-fpl-bridge,
     # X-Plane 12.1 or later, the default G1000, GNS 530 or FMS). Each plan the

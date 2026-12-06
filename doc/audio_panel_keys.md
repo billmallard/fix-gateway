@@ -249,6 +249,14 @@ Rules:
   explicitly in every verb, so a press on either head means the same thing.
   Two `tessera` plugin instances (one per port) can take the same `seq`; that
   costs nothing, because `audio` applies every write and the verbs are absolute.
+- **A writer never replays a write** (Elon's condition on the `AUDCMD` grant,
+  AER-7380, 2026-12-05). The seq is checked to be a number and not otherwise
+  used, so it dedupes nothing: every write is a request. An absolute verb
+  survives a replay; a `*STEP` verb does not, and steps twice with nothing on
+  the bus to catch it. So no writer retransmits or replays an `AUDCMD` write,
+  on reconnect, on retry or on a startup sync. A writer that needs
+  at-least-once delivery sends the absolute form (`VOL`, `ALRTV`, `SQL`), never
+  a step. This binds AUD2 and every later writer.
 - **Refusals.** An unknown verb, a bad argument, a station above `h`, or a
   request against I1 to I3 is refused and logged once per cause, and changes no
   key. A refused press therefore changes no lamp, so the pilot sees it did
@@ -544,6 +552,34 @@ first audio code; until then they are proposals.
   procedure (5.2); a sense contact on the failover relays for `AUDMIXER`; a
   read-back of the routing for `AUDACK`; per-station gains in dB; squelch steps
   of 3 dB; D4 and D5.
+
+### AUD1 as built (AER-7360)
+
+AUD1 follows sections 2 to 7 with these differences, each a detail the brief
+left open or got wrong:
+
+- **The `audio` plugin refuses to start** with `h` outside 1 to 8, not the
+  whole gateway (2.1): a typo in the station count should not take the flight
+  displays' data down with it. The refusal is a critical log line.
+- **`AUDPATH` has `tol: 2000`** and is written at 1 Hz (4.2 gave it no tol),
+  so a stopped `audio` plugin turns the annunciated key old instead of leaving
+  SIM or DIGITAL standing.
+- **A template carries one initial for every station.** Where 4.1's initials
+  differ between crew and passengers (`AUDhMIC`, `AUDhMKR`, `AUDhALRT`), the
+  database carries the passengers', and `audio` writes each station's own
+  default at start (6.1).
+- **The X-Plane adapter writes `AUDACK` 0** as soon as the sim is heard off a
+  block it had confirmed (7.2), and sends the dataref again once it has been
+  off for the settle time (1 s). Before the first read-back of a block,
+  `AUDACK` simply stays behind.
+- **NOT APPLIED's 2 s run from when `AUDACK` fell behind**, not from when
+  `AUDSEQ` moved (4.2). Timed from `AUDSEQ`, a departure long after a change
+  would annunciate at once, and one just after a change not at all. So a
+  click in the sim undone inside 2 s is not annunciated; one held longer is
+  (the bench run, case H2).
+- **Two `AUDCMD` writes within microseconds can lose the first.** The
+  database hands a callback the key's value at callback time, not the
+  write's. Every command channel shares this; it is the database's to fix.
 
 ### Proposed roadmap 9.1 design-record block
 
