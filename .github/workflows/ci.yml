@@ -83,6 +83,9 @@ jobs:
         # CERT7: the environment the tests ran in, so a promotion's lock file can be
         # checked against it.
         mkdir -p reports && pip freeze > reports/tested-env.txt
+    # TESS6e (AER-7392): tessera/com1.yaml made every Windows checkout of dev fail.
+    - name: No tracked path is a Windows reserved device name
+      run: python tools/check_windows_names.py
     - name: Lint with flake8
       run: |
         # stop the build if there are Python syntax errors or undefined names
@@ -385,6 +388,21 @@ jobs:
         pip install -e .[sim]
     - name: Fly every profile and evaluate its checks
       run: python -m tests.sim.profile_gate --github --summary "$GITHUB_STEP_SUMMARY"
+
+  windows-checkout:
+    # TESS6e (AER-7392): the tree must check out on Windows. The build job's name
+    # check catches reserved device names; this catches anything else Windows
+    # refuses (a `:` in a name, a path too long).
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Every tracked file is on disk
+        shell: bash
+        run: |
+          git status --short | head -20
+          test -z "$(git status --porcelain)"
+          echo "$(git ls-files | wc -l) tracked files checked out on Windows"
 
   trailers:
     # FLOW9 (Bill, 2026-11-21, AER-6206): every agent commit in a PR carries

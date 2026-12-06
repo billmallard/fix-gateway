@@ -22,8 +22,8 @@ from tests.waiting import wait_until
 
 from .test_tessera import Recorder, accepted, fast, rig, tile  # noqa: F401
 
-PAGES = {1: "src/fixgw/config/tessera/com1.yaml",
-         2: "src/fixgw/config/tessera/com2.yaml"}
+PAGES = {1: "src/fixgw/config/tessera/com_1.yaml",
+         2: "src/fixgw/config/tessera/com_2.yaml"}
 
 # The shipped page, key by key: (key id, label, the key shown, its text for
 # the value FRESH gives it).  Pinned by hand, so a reshuffle shows up here.
