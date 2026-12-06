@@ -249,6 +249,14 @@ Rules:
   explicitly in every verb, so a press on either head means the same thing.
   Two `tessera` plugin instances (one per port) can take the same `seq`; that
   costs nothing, because `audio` applies every write and the verbs are absolute.
+- **A writer never replays a write** (Elon's condition on the `AUDCMD` grant,
+  AER-7380, 2026-12-05). The seq is checked to be a number and not otherwise
+  used, so it dedupes nothing: every write is a request. An absolute verb
+  survives a replay; a `*STEP` verb does not, and steps twice with nothing on
+  the bus to catch it. So no writer retransmits or replays an `AUDCMD` write,
+  on reconnect, on retry or on a startup sync. A writer that needs
+  at-least-once delivery sends the absolute form (`VOL`, `ALRTV`, `SQL`), never
+  a step. This binds AUD2 and every later writer.
 - **Refusals.** An unknown verb, a bad argument, a station above `h`, or a
   request against I1 to I3 is refused and logged once per cause, and changes no
   key. A refused press therefore changes no lamp, so the pilot sees it did

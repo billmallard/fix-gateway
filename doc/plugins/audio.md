@@ -40,6 +40,12 @@ pressing the same lamp at once both send `ON` and the lamp ends on. Verbs and
 arguments are not case sensitive. With two Tessera heads, both write the same
 channel and neither is tied to a station: every verb names its station.
 
+The seq is checked to be a number and dedupes nothing. **A writer never
+retransmits or replays an `AUDCMD` write** (on reconnect, retry or a startup
+sync): a replayed `VOLSTEP`, `ALRTSTEP` or `SQLSTEP` steps twice. A writer that
+needs at-least-once delivery sends the absolute `VOL`, `ALRTV` or `SQL`. This is
+the condition on the command-channel grant (Elon, AER-7380).
+
 A request is refused, logged once per cause, and changes nothing when the
 line does not parse, the verb is unknown, an argument is bad, the station is
 above `h`, a level is outside its key's range (the database's min and max,
