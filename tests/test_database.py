@@ -1482,12 +1482,21 @@ def test_declutter_key_and_its_touchscreen_slot_exist(database):
     assert (item.dtype, item.min, item.max, item.value[0]) == (int, 0, 4, 0)
     for node in range(1, 6):
         assert database.get_raw_item(f"TSBTN{node}50").dtype is bool
-    # TESS6 (AER-7228): 51 and 52 are the COM pages' standby-focus buttons,
-    # and 52 is the top slot.
+    # TESS6 (AER-7228): 51 and 52 are the COM pages' standby-focus buttons.
     for slot in (51, 52):
         assert database.get_raw_item(f"TSBTN1{slot}").dtype is bool
+
+
+def test_map_toggle_slots_exist_on_every_node(database):
+    # MAPCTL2 (pyEfis#755): 53 to 61 are pyEfis's map toggle buttons
+    # (AIRPORTS, WAYPOINTS, NAVAIDS, AIRWAYS, ROADS, RIVERS, STYLE, RADAR,
+    # METAR), a head pulses them, and 62 is reserved for TRAFFIC (MAPCTL3).
+    # 62 is the top slot.
+    for node in range(1, 6):
+        for slot in range(53, 63):
+            assert database.get_raw_item(f"TSBTN{node}{slot}").dtype is bool
     with pytest.raises(KeyError):
-        database.get_raw_item("TSBTN153")
+        database.get_raw_item("TSBTN163")
 
 
 def test_map_style_radar_metar_and_traffic_keys_exist(database):
