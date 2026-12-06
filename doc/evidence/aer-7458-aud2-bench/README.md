@@ -21,6 +21,12 @@ Every other case matches run A on its new key, every write came 2 to 4 ms after
 its `AD_PRESS`, and the fixed keys (RADIOS at seat 1, ALERTS at seat 1, MIC 1 at
 seat 3) wrote nothing.
 
+![After H (MODE ISO), H2 (MODE CREW), O (passenger off the intercom), ZB (MODE ALL)](runB/bench_steps.png)
+
+Left to right, top to bottom: after case H, H2, O and ZB, drawn by the
+firmware's own renderer from `runB/layouts/`, with a rail of the keys button
+alone, as for run A.
+
 ## Run A: the panel, the gateway and the lamps (no sim)
 
 The page before Bill's layout notes: ISO, CREW and ALL on keys 1 to 3, SEAT on

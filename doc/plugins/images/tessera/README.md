@@ -278,7 +278,11 @@ g.save('ap_refusal.png')"
 `audio_listen.png` and `audio_path.png` are the shipped `config/tessera/audio.yaml`
 with the seven-page rail, the AUDIO button lit, each a 2 x 2 grid of 1024x600
 renders (8 px white gutter) from the same renderer and rail patch, built as
-above from 5ab2486e. The states are the audio plugin's keys at first boot
+above from 5ab2486e. The 2026-12-06 redraw (one MODE key, SEAT first) used the
+same source built with the Beelink's gcc, `cmake` and `ninja` from pip, in
+place of zig. That build draws the old page's `audio_pilot` layout
+pixel-identical to the old sheet's top-left tile (PIL `ImageChops.difference`,
+no bounding box). The states are the audio plugin's keys at first boot
 (`doc/audio_panel_keys.md` 6.1), changed as `audio_layouts.py` names them:
 
 - `audio_listen.png`: top left `audio_pilot`, the pilot's seat (path SIM); top
