@@ -399,7 +399,7 @@ plugin has stopped and `AUDPATH` is old: every lamp greyed, NO DATA.
 | 5 | AUDIO PATH: NONE, DIGITAL, ANALOG, SIM, UNKNOWN, PENDING | ANALOG, UNKNOWN and PENDING (`AUDPATH` 2, 4, 5) are amber, and so is NO DATA when `AUDPATH` is old | nothing |
 | 6 | LEVELS / LISTEN | | nothing: the other view |
 | 7, 9 | MIC 1, MIC 2 | `AUDsMIC` is 1, 2 | `MIC s 1` or `MIC s 2` when dark, `MIC s 0` when lit (intercom only). Grey, CREW ONLY, at a passenger's seat (I3) |
-| 8, 10, 13-16 | COM1, COM2, NAV1, NAV2, ADF, MKR | `AUDsCOM1` ... `AUDsMKR` | `LISTEN s <source> ON` when dark, `OFF` when lit |
+| 8, 10, 13-16 | COM 1, COM 2, NAV 1, NAV 2, ADF, MKR | `AUDsCOM1` ... `AUDsMKR` | `LISTEN s <source> ON` when dark, `OFF` when lit |
 | 11 | RADIOS | `AUDsRX` | `RX s ON` / `OFF`. ALWAYS ON at the pilot's seat, with no press (I1) |
 | 12 | ICS | `AUDsISO` false: the seat is on the intercom | `ISO s ON` when lit (the seat leaves the intercom), `ISO s OFF` when dark |
 | 17 | ALERTS | `AUDsALRT` | `LISTEN s ALRT ON` / `OFF`. ALWAYS ON at the crew's seats, with no press (I2) |
@@ -439,7 +439,10 @@ What the page keeps to, from the brief:
 - **Short centres.** A lit ring draws over a centre wider than its inside,
   about 88 px: `TX COM1` drew as `X COM1`. So a lamp key's text is at most 6
   characters (`RADIOS` fits), the plugin refuses a longer one, and the mic keys
-  read MIC 1 and MIC 2. For the same reason AUDIO PATH's cautions are amber text
+  read MIC 1 and MIC 2. Four wide capitals overrun it too, because the firmware
+  draws 4 characters at its largest size and 5 one size down: the plugin sends
+  a lamp centre of 4 or 5 characters with a space each side (` CREW `,
+  ` COM 1 `), which the firmware draws at its smallest size, still centred. For the same reason AUDIO PATH's cautions are amber text
   with no ring. ICS shows the positive state, the seat on the intercom, because
   ISOLATE is 7 characters.
 - **No knob focus.** The page has no `focus`, so opening it leaves pyEfis's knob

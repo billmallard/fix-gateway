@@ -592,7 +592,9 @@ YAML:
 - **Lamp centres are at most 6 characters.** A lit ring draws over a wider
   centre. The mic keys read MIC 1 and MIC 2, and the isolation key reads ICS,
   lit while the station is on the intercom (`AUDhISO` false), so a press on a
-  lit ICS asks `ISO h ON`.
+  lit ICS asks `ISO h ON`. The receivers read COM 1, NAV 1 and so on, and a centre of 4 or 5
+  characters (CREW, COM 1) is padded, so the firmware draws it at its
+  smallest size.
 - **NOT APPLIED reads PENDING** on the page (7 characters fit an unlit key, 11
   do not); the cautions are amber text on an empty ring for the same reason.
 - **A press acts on what the panel shows**, not on the bus at the time of the
