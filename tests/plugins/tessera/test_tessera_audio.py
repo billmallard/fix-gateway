@@ -36,21 +36,21 @@ GREEN, WHITE = "#00FF00", "#FFFFFF"
 # None: the key writes nothing at station 1.  Pinned by hand.
 COMMON = {
     1: ("ISO", "MODE ISO"),
-    2: ("CREW", "MODE CREW"),
+    2: (" CREW ", "MODE CREW"),
     3: ("ALL", "MODE ALL"),
     4: ("SEAT 1", None),
     5: ("NONE", None),
 }
 LISTEN = {
     6: ("LEVELS", None),
-    7: ("MIC 1", "MIC 1 0"),
-    8: ("COM1", "LISTEN 1 COM1 OFF"),
-    9: ("MIC 2", "MIC 1 2"),
-    10: ("COM2", "LISTEN 1 COM2 ON"),
+    7: (" MIC 1 ", "MIC 1 0"),
+    8: (" COM 1 ", "LISTEN 1 COM1 OFF"),
+    9: (" MIC 2 ", "MIC 1 2"),
+    10: (" COM 2 ", "LISTEN 1 COM2 ON"),
     11: ("RADIOS", None),  # I1: the pilot always hears the radios
     12: ("ICS", "ISO 1 ON"),
-    13: ("NAV1", "LISTEN 1 NAV1 ON"),
-    14: ("NAV2", "LISTEN 1 NAV2 ON"),
+    13: (" NAV 1 ", "LISTEN 1 NAV1 ON"),
+    14: (" NAV 2 ", "LISTEN 1 NAV2 ON"),
     15: ("ADF", "LISTEN 1 ADF1 ON"),
     16: ("MKR", "LISTEN 1 MKR OFF"),
     17: ("ALERTS", None),  # I2: the crew always hear the alerts
@@ -595,3 +595,15 @@ def test_ics_is_lit_while_the_seat_is_on_the_intercom(rig, database, gateway):
     press(p, panel, ICS)
     assert verbs(rec) == ["ISO 1 ON", "ISO 1 OFF"]
     assert settled(p, panel, lambda pn: look(pn, ICS)[0] == "ON")
+
+
+def test_a_four_or_five_character_lamp_centre_is_padded_to_fit_the_lit_ring():
+    """The firmware draws 4 characters at 28 px and 5 at 24, wider than a lit
+    ring's inside; 6 or more draw at 20 px (ui.cpp gauge_font, the AUD2 render)."""
+    page = Page({"keys": [
+        {"id": 1, "text": "CREW", "press": {"command": "C", "verb": "A", "from": "K"}},
+        {"id": 2, "text": "ALL", "press": {"command": "C", "verb": "A", "from": "K"}},
+        {"id": 3, "text": "MIC 1", "press": {"command": "C", "verb": "A", "from": "K"}},
+    ]})
+    tiles = page.buttons(lambda key: (True, False, False, False, False, False))
+    assert [t["gauge"]["t"] for t in tiles] == [" CREW ", "ALL", " MIC 1 "]

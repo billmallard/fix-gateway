@@ -132,9 +132,13 @@ LAMP_LOOKS = {
     LAMP_NO_DATA: ("NO DATA", "#6E7681", 0),
 }
 GREY = "#6E7681"
-# A lit ring draws over a centre wider than its inside, about 88 px
-# (ui.cpp gauge_font): 7 characters overrun it ("TX COM1" drew as "X COM1"),
-# 6 fit ("RADIOS").
+# A lit ring draws over a centre wider than its inside, about 88 px.  The
+# firmware sizes the centre by its length (ui.cpp gauge_font: up to 4
+# characters 28 px, 5 at 24, more at 20).  7 characters overrun the ring
+# ("TX COM1" drew as "X COM1"), 6 fit ("RADIOS"), and 4 or 5 wide capitals
+# at 28 or 24 px overrun it too ("CREW", "COM 1"), so a lamp centre of 4 or
+# 5 characters is sent with a space each side, which the firmware draws at
+# 20 px, still centred.
 LAMP_TEXT_MAX = 6
 # A `caution` value is drawn amber.  Its ring stays empty: a lit ring draws
 # over a centre of 6 or more characters (ANALOG, UNKNOWN), see LAMP_TEXT_MAX.
@@ -188,6 +192,12 @@ class Shown:
         self.state = state
         self.lamps = lamps
         self.healthy = healthy
+
+
+def _lamp_centre(text):
+    """A lamp key's centre as sent: 4 or 5 characters padded with a space
+    each side, so the firmware draws them at 20 px (LAMP_TEXT_MAX)."""
+    return " {} ".format(text) if len(text) in (4, 5) else text
 
 
 def substitute(name, station):
@@ -442,7 +452,7 @@ class Key:
             "id": self.id,
             "label": label,
             "color": color,
-            "gauge": {"p": ring, "t": substitute(self.text, station)},
+            "gauge": {"p": ring, "t": _lamp_centre(substitute(self.text, station))},
         }
         if self.confirm:
             tile["cf"] = 1

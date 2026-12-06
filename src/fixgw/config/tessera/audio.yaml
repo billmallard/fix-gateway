@@ -39,19 +39,19 @@ keys:
   # -- LISTEN: the station's mic, radios, intercom and alerts ---------------
   - {id: 7, view: LISTEN, text: MIC 1, only: {stations: [1, 2], label: CREW ONLY},
      press: {command: AUDCMD, turn_on: "MIC {s} 1", turn_off: "MIC {s} 0", from: "AUD{s}MIC", value: 1}}
-  - {id: 8, view: LISTEN, text: COM1,
+  - {id: 8, view: LISTEN, text: COM 1,
      press: {command: AUDCMD, turn_on: "LISTEN {s} COM1 ON", turn_off: "LISTEN {s} COM1 OFF", from: "AUD{s}COM1"}}
   - {id: 9, view: LISTEN, text: MIC 2, only: {stations: [1, 2], label: CREW ONLY},
      press: {command: AUDCMD, turn_on: "MIC {s} 2", turn_off: "MIC {s} 0", from: "AUD{s}MIC", value: 2}}
-  - {id: 10, view: LISTEN, text: COM2,
+  - {id: 10, view: LISTEN, text: COM 2,
      press: {command: AUDCMD, turn_on: "LISTEN {s} COM2 ON", turn_off: "LISTEN {s} COM2 OFF", from: "AUD{s}COM2"}}
   - {id: 11, view: LISTEN, text: RADIOS, fixed: {stations: [1], label: ALWAYS ON},
      press: {command: AUDCMD, turn_on: "RX {s} ON", turn_off: "RX {s} OFF", from: "AUD{s}RX"}}
   - {id: 12, view: LISTEN, text: ICS,
      press: {command: AUDCMD, turn_on: "ISO {s} OFF", turn_off: "ISO {s} ON", from: "AUD{s}ISO", value: 0}}
-  - {id: 13, view: LISTEN, text: NAV1,
+  - {id: 13, view: LISTEN, text: NAV 1,
      press: {command: AUDCMD, turn_on: "LISTEN {s} NAV1 ON", turn_off: "LISTEN {s} NAV1 OFF", from: "AUD{s}NAV1"}}
-  - {id: 14, view: LISTEN, text: NAV2,
+  - {id: 14, view: LISTEN, text: NAV 2,
      press: {command: AUDCMD, turn_on: "LISTEN {s} NAV2 ON", turn_off: "LISTEN {s} NAV2 OFF", from: "AUD{s}NAV2"}}
   - {id: 15, view: LISTEN, text: ADF,
      press: {command: AUDCMD, turn_on: "LISTEN {s} ADF1 ON", turn_off: "LISTEN {s} ADF1 OFF", from: "AUD{s}ADF1"}}
