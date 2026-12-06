@@ -1,0 +1,80 @@
+# AUD2 on the bench Tessera: the AUDIO page pressed on the real panel (AER-7458)
+
+## Run A: the panel, the gateway and the lamps (no sim)
+
+2026-12-06 16:31 to 16:32 UTC, the Beelink. Its own fixgw ran this branch at
+`5072228` (`runA/FGW_SHA`), staged with `bench-deploy.sh --ref
+fix-gateway=aer-7458/aud2-audio-rail`. The audio plugin ran with no mixer
+(`AUDPATH` 0 NONE). The panel was the bench's GUITION board on Tessera 1.2.12.
+Result: **31 of 31 cases pass** (`runA/steps.jsonl`, `runA/aud2.out`).
+
+| Seat, view | Key pressed | `AUDCMD` the press wrote | Bus after | Lamp |
+|---|---|---|---|---|
+| 1, LISTEN | NAV 1, twice | `1 LISTEN 1 NAV1 ON`, then `2 LISTEN 1 NAV1 OFF` | `AUD1NAV1` true, then false | ON, then OFF |
+| 1 | MIC 2, twice; MIC 1 | `MIC 1 2`, `MIC 1 0`, `MIC 1 1` | `AUD1MIC` 2 (and `AUD1COM2` on), 0, 1 | MIC 2 ON, OFF; MIC 1 ON |
+| 1 | COM 2 | `LISTEN 1 COM2 OFF` | `AUD1COM2` false | OFF |
+| 1 | RADIOS, ALERTS | **nothing** (I1, I2) | unchanged | ALWAYS ON |
+| 1 | CREW | `MODE CREW` | `AUDMODE` 2, `AUD3RX` false | ON |
+| 2 (SEAT, wrote nothing) | RADIOS, twice | `RX 2 OFF`, `RX 2 ON` | `AUD2RX` false, true | OFF, ON |
+| 2 | ADF, twice | `LISTEN 2 ADF1 ON`, `OFF` | `AUD2ADF1` | ON, OFF |
+| 3 | MIC 1 | **nothing** (I3) | `AUD3MIC` 0 | CREW ONLY |
+| 3 | ALERTS, ICS, ICS, ALERTS | `LISTEN 3 ALRT ON`, `ISO 3 ON`, `ISO 3 OFF`, `LISTEN 3 ALRT OFF` | `AUD3ALRT`, `AUD3ISO` (`AUD3GRP` 0 while off the intercom) | as the bus |
+| 4, then 1 | SEAT | nothing | | SEAT 4 PASSENGER, SEAT 1 PILOT |
+| 1, LEVELS | VOLUME -, +; ALERT LEVEL +, -; SQUELCH +, - | `VOLSTEP 1 -2`, `+2`, `ALRTSTEP 1 +2`, `-2`, `SQLSTEP +1`, `-1` | `AUD1VOL` -14, -12; `AUD1ALRTV` 12, 10; `AUDSQL` 4, 3 | the values |
+| 1, LISTEN | ALL | `MODE ALL` | `AUDMODE` 3 | ON |
+
+Every press that should write wrote exactly one `AUDCMD` line, 1 to 4 ms after
+the `AD_PRESS`, and every press that should not write wrote none in 1.5 s.
+
+**What this proves on the hardware.** The verb is chosen by the plugin from
+the page the panel last accepted. So `RX 2 OFF` after the SEAT press shows the
+panel had taken the seat-2 page. And `ON` against a dark lamp, `OFF` against a
+lit one, shows the plugin picked the verb from the lamp it had drawn. The
+lamp column is the shipped page drawn by the branch's own `Page` code from the
+bench bus at that moment (`runA/layouts/<case>.json`). The four below are
+drawn by the firmware's own renderer from those layouts:
+
+![After C (MIC 2 on), J (copilot radios off), O (passenger off the intercom), U (volume -2)](runA/bench_steps.png)
+
+Left to right, top to bottom: after case C, J, O and U. The rail shows only the
+keys button because the run cut the rail to the AUDIO page (below).
+
+## Run 1: through to X-Plane (queued)
+
+Sim-bench session `bcb249a587b8`, queued 2026-12-06 16:33 UTC for the
+23:00-06:00 Central window, second behind AER-7434. `sim_follow.py` runs on
+the Beelink and calls `sh session.sh start sim` when it flies. The same
+`aud2.py` then runs with the audio plugin on `mixer: xplane` and the bench
+`xplane` plugin's `audio:` adapter on. It judges the cases at seats 1 and 2
+on X-Plane's own audio datarefs too, read over RREF on its own socket
+(`truth.jsonl`). The results land in `run1/`.
+
+## How it was run
+
+- `session.sh start [sim]`, under the bench lock: back up the live
+  `connections/tessera.yaml`, `connections/audio.yaml`, `audio_state.json`
+  (and `connections/xplane.yaml`). Cut the rail to the AUDIO page alone, so
+  the panel opens on it: no script can tap the rail. Remove
+  `audio_state.json`, so the audio plugin starts from first boot. With `sim`,
+  also set `mixer: xplane` and add `audio: {enabled: true}` to the xplane
+  plugin. Restart fixgw, then start `aud2.py` detached.
+- `aud2.py <dir> [<x-plane host>]` presses each key with the firmware's own
+  `AD_PRESS <id>`, written to `/dev/tessera` from a second writer: the queue a
+  touch goes into (`aer-6622-tessera-bench/README.md`). It logs the bus over
+  netfix (port 3490) to `bus.jsonl`, and each case to `steps.jsonl`.
+- `session.sh stop`: remove each file and copy the backup back, `cmp` it,
+  restart fixgw.
+- `bench_steps.png`: the steps in `doc/plugins/images/tessera/README.md`
+  ("The audio page"), with `runA/layouts/{C_mic2,J_rx2_off,O_ics3_off,U_vol_down}.json`
+  and a rail of the keys button alone.
+
+## Not covered
+
+- **The glass itself.** The panel has no screenshot. The lamps are the page
+  drawn from the logged bus by the same code the plugin runs, not a photograph.
+- **A finger and the rail tap.** `AD_PRESS` skips the touch scan, and the rail
+  was cut to one page. The six-page rail with AUDIO is the bench's live rail
+  outside these runs.
+- **Two heads.** One panel is on the bench.
+- **Audio.** Nothing was listened to. Stations 3 and 4, the intercom, the levels
+  and the alerts are gateway state only; X-Plane models none of them.
