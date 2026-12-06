@@ -162,7 +162,7 @@ keys:
 | `enum` | Text for each whole-number value of `show`, as `{0: VLOC1, 1: VLOC2, 2: GPS, 3: GPS2}` names NAVSRC. A value is looked up by its nearest whole number; one with no name is shown through `format`. |
 | `text` | Fixed centre text instead of `show`. |
 | `icon` | A symbol instead of a value, with no `show` or `text`. One of the names the firmware draws (`ui.cpp` `fallback_icon`): `settings` (a gear), `ok`, `close`, `home`, `folder`, `download`, `refresh`, `play`, `pause`, `stop`, `plus`, `minus`, `loop`, `list`, `upload`, `bolt`, `bell`, `wifi`, `trash`, `edit`. The firmware draws any other name as a tick, so the plugin refuses it. |
-| `press` | `{pulse: KEY}` writes True then False to a bool key. `{set: KEY, value: V}` writes V once. `{command: KEY, verb: VERB}` writes `"<seq> VERB"` to a str command channel, seq one past the seq on the bus (TESS6's `COMCMDd`). A verb is words of capitals, digits and signs, one space apart, as `MODE CREW` or `VOLSTEP {s} -2`. `{command: KEY, turn_on: VERB, turn_off: VERB, from: STATE}` is a switch: it writes `turn_on` while the key shows STATE off and `turn_off` while it shows it on (AUD2). `{view: VIEW}` shows another view of the page and writes nothing. |
+| `press` | `{pulse: KEY}` writes True then False to a bool key. `{set: KEY, value: V}` writes V once. `{command: KEY, verb: VERB}` writes `"<seq> VERB"` to a str command channel, seq one past the seq on the bus (TESS6's `COMCMDd`). A verb is words of capitals, digits and signs, one space apart, as `MODE CREW` or `VOLSTEP {s} -2`. `{command: KEY, turn_on: VERB, turn_off: VERB, from: STATE}` is a switch: it writes `turn_on` while the key shows STATE off and `turn_off` while it shows it on (AUD2). `{command: KEY, step: {VALUE: VERB, ...}, from: STATE}` is a step key: it shows STATE by its `enum` name under its `label`, and writes the verb for the value it shows, so `step: {1: MODE CREW, 2: MODE ALL, 3: MODE ISO}` cycles; a value with no step reads NO DATA and writes nothing (AUD2). `{view: VIEW}` shows another view of the page and writes nothing. |
 | `from`, `value` (in `press`) | Make the key a lamp key: it lights while STATE is true, or equals `value`. Its centre is `text`; its label is its state, so it takes no `label`, `show`, `icon` or `color`. |
 | `view` | The view the key belongs to. |
 | `station` | A station key, as `{1: PILOT, 2: COPILOT, other: PASSENGER}`: its centre is `text` with `{s}` as the station shown, its label the station's name, and a press shows the next station, after the last the first. It writes nothing. |
@@ -381,6 +381,11 @@ configurator does not edit them (TESS8).
 
 ![The audio page: the listen view at the pilot's seat, the copilot's and a passenger's, and the levels view](images/tessera/audio_listen.png)
 
+The top row is the same in both views: SEAT first, because every station key
+acts on the seat it shows, then the aircraft's MODE, the seat's ICS and ALERTS,
+the audio path and the view switch. The listen view's radios fill the two rows
+below, with keys 12 and 17 empty.
+
 Left to right, top to bottom: the pilot's seat at first boot (mode ALL, mic on
 COM1); the copilot's seat after `MODE ISO`, off the radios as the usual panels do
 (brief D3); a passenger's seat, with no mic select, off the radios and the
@@ -394,15 +399,15 @@ plugin has stopped and `AUDPATH` is old: every lamp greyed, NO DATA.
 
 | Key | Centre | Lit when | A press writes to `AUDCMD` |
 |---|---|---|---|
-| 1, 2, 3 | ISO, CREW, ALL | `AUDMODE` is 1, 2, 3 | `MODE ISO`, `MODE CREW`, `MODE ALL`, lit or not: a mode press is a preset (brief D2), so pressing the lit mode again applies it again |
-| 4 | SEAT *s* | | nothing: the next station, 1 to `h` and round |
+| 1 | SEAT *s* | | nothing: the next station, 1 to `h` and round |
+| 2 | MODE: ISO, CREW or ALL, as `AUDMODE` is 1, 2, 3 | | the mode after the one shown, ISO, CREW, ALL and round: `MODE CREW` from ISO, `MODE ALL` from CREW, `MODE ISO` from ALL. A mode press is a preset (brief D2), so landing on a mode applies it again |
+| 3 | ICS | `AUDsISO` false: the seat is on the intercom | `ISO s ON` when lit (the seat leaves the intercom), `ISO s OFF` when dark |
+| 4 | ALERTS | `AUDsALRT` | `LISTEN s ALRT ON` / `OFF`. ALWAYS ON at the crew's seats, with no press (I2) |
 | 5 | AUDIO PATH: NONE, DIGITAL, ANALOG, SIM, UNKNOWN, PENDING | ANALOG, UNKNOWN and PENDING (`AUDPATH` 2, 4, 5) are amber, and so is NO DATA when `AUDPATH` is old | nothing |
 | 6 | LEVELS / LISTEN | | nothing: the other view |
 | 7, 9 | MIC 1, MIC 2 | `AUDsMIC` is 1, 2 | `MIC s 1` or `MIC s 2` when dark, `MIC s 0` when lit (intercom only). Grey, CREW ONLY, at a passenger's seat (I3) |
 | 8, 10, 13-16 | COM 1, COM 2, NAV 1, NAV 2, ADF, MKR | `AUDsCOM1` ... `AUDsMKR` | `LISTEN s <source> ON` when dark, `OFF` when lit |
 | 11 | RADIOS | `AUDsRX` | `RX s ON` / `OFF`. ALWAYS ON at the pilot's seat, with no press (I1) |
-| 12 | ICS | `AUDsISO` false: the seat is on the intercom | `ISO s ON` when lit (the seat leaves the intercom), `ISO s OFF` when dark |
-| 17 | ALERTS | `AUDsALRT` | `LISTEN s ALRT ON` / `OFF`. ALWAYS ON at the crew's seats, with no press (I2) |
 | 7, 10, 13 (levels) | VOLUME, ALERT LEVEL, SQUELCH | | nothing: `AUDsVOL` in dB, `AUDsALRTV` in dB above the alert floor, `AUDSQL` |
 | 8, 9, 11, 12, 14, 15 (levels) | - and + | | `VOLSTEP s -2` / `+2`, `ALRTSTEP s -2` / `+2`, `SQLSTEP -1` / `+1` |
 | 18 | the gear | | pulses `SYSMENU`, as on every page |
@@ -420,6 +425,13 @@ What the page keeps to, from the brief:
   heads that both show a key dark both send ON, and the key ends on, where a
   toggle would end off. A press between a seat change and the panel's answer
   acts on the seat still shown.
+- **One MODE key, stepped from the mode shown.** ISO, CREW and ALL exclude one
+  another, so one key shows `AUDMODE` and a press asks for the mode after the one
+  it shows, never the one after the last press. ISO is one press from ALL, the
+  usual way into it. Two heads that both show ALL both ask ISO, and the aircraft
+  ends in ISO. A refused request changes nothing. The cost: re-applying the
+  mode shown, to undo per-seat changes, is three presses round, and the presets
+  between apply on the way (each is absolute, so the last one is what stays).
 - **Both heads control the whole aircraft** (Bill's ruling 4). The seat and the
   view are each head's own choice, kept by the plugin across an unplug and never
   written; every verb names its station. A rail tap opens the listen view and
@@ -441,7 +453,7 @@ What the page keeps to, from the brief:
   characters (`RADIOS` fits), the plugin refuses a longer one, and the mic keys
   read MIC 1 and MIC 2. Four wide capitals overrun it too, because the firmware
   draws 4 characters at its largest size and 5 one size down: the plugin sends
-  a lamp centre of 4 or 5 characters with a space each side (` CREW `,
+  a lamp or step centre of 4 or 5 characters with a space each side (` CREW `,
   ` COM 1 `), which the firmware draws at its smallest size, still centred. For the same reason AUDIO PATH's cautions are amber text
   with no ring. ICS shows the positive state, the seat on the intercom, because
   ISOLATE is 7 characters.

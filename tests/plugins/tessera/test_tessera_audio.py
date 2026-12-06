@@ -35,10 +35,10 @@ GREEN, WHITE = "#00FF00", "#FFFFFF"
 # (doc/audio_panel_keys.md section 6.1: ALL, mics on COM1, COM1 and MKR on).
 # None: the key writes nothing at station 1.  Pinned by hand.
 COMMON = {
-    1: ("ISO", "MODE ISO"),
-    2: (" CREW ", "MODE CREW"),
-    3: ("ALL", "MODE ALL"),
-    4: ("SEAT 1", None),
+    1: ("SEAT 1", None),
+    2: ("ALL", "MODE ISO"),  # MODE steps ISO, CREW, ALL, ISO
+    3: ("ICS", "ISO 1 ON"),
+    4: ("ALERTS", None),  # I2: the crew always hear the alerts
     5: ("NONE", None),
 }
 LISTEN = {
@@ -48,12 +48,10 @@ LISTEN = {
     9: (" MIC 2 ", "MIC 1 2"),
     10: (" COM 2 ", "LISTEN 1 COM2 ON"),
     11: ("RADIOS", None),  # I1: the pilot always hears the radios
-    12: ("ICS", "ISO 1 ON"),
     13: (" NAV 1 ", "LISTEN 1 NAV1 ON"),
     14: (" NAV 2 ", "LISTEN 1 NAV2 ON"),
     15: ("ADF", "LISTEN 1 ADF1 ON"),
     16: ("MKR", "LISTEN 1 MKR OFF"),
-    17: ("ALERTS", None),  # I2: the crew always hear the alerts
 }
 LEVELS = {
     6: ("LISTEN", None),
@@ -67,8 +65,8 @@ LEVELS = {
     14: ("-", "SQLSTEP -1"),
     15: ("+", "SQLSTEP +1"),
 }
-SEAT, PATH, VIEW = 4, 5, 6
-TX_COM1, COM1, TX_COM2, RADIOS, ICS, ALERTS = 7, 8, 9, 11, 12, 17
+SEAT, MODE, ICS, ALERTS, PATH, VIEW = 1, 2, 3, 4, 5, 6
+TX_COM1, COM1, TX_COM2, RADIOS = 7, 8, 9, 11
 VOL_DOWN = 8
 
 
@@ -236,6 +234,21 @@ def test_the_full_page_fits_one_layout():
         ([{"id": 1, "label": "X", "caution": [2]}], {}),
         ([{"id": 1, "label": "X"}], {"views": ["A", "A"]}),
         ([{"id": 1, "label": "X"}], {"stations": "K"}),
+        ([{"id": 1, "label": "M", "press": {"command": "C", "from": "K", "step": {1: "A"}}}], {}),
+        ([{"id": 1, "label": "M", "enum": {1: "A", 2: "B"},
+           "press": {"command": "C", "from": "K", "step": {1: "B"}}}], {}),
+        ([{"id": 1, "label": "M", "enum": {1: "A"},
+           "press": {"command": "C", "from": "K", "value": 1, "step": {1: "B"}}}], {}),
+        ([{"id": 1, "label": "M", "enum": {1: "A"},
+           "press": {"command": "C", "from": "K", "step": {1: "b"}}}], {}),
+        ([{"id": 1, "label": "M", "enum": {1: "A"},
+           "press": {"command": "C", "step": {1: "B"}}}], {}),
+        ([{"id": 1, "label": "MODES X", "enum": {1: "A"},
+           "press": {"command": "C", "from": "K", "step": {1: "B"}}}], {}),
+        ([{"id": 1, "label": "M", "enum": {1: "ISOLATE"},
+           "press": {"command": "C", "from": "K", "step": {1: "B"}}}], {}),
+        ([{"id": 1, "label": "M", "text": "X", "enum": {1: "A"},
+           "press": {"command": "C", "from": "K", "step": {1: "B"}}}], {}),
     ],
     ids=[
         "bare-on-off",
@@ -257,6 +270,14 @@ def test_the_full_page_fits_one_layout():
         "caution-without-show",
         "views-repeat",
         "stations-without-s",
+        "step-without-enum",
+        "step-enum-names-other-values",
+        "step-with-value",
+        "step-verb-not-a-verb",
+        "step-without-from",
+        "step-label-too-long",
+        "step-name-too-long",
+        "step-with-text",
     ],
 )
 def test_page_file_errors(keys, extra):
@@ -305,8 +326,7 @@ def test_the_first_boot_page(rig, database, gateway):
     assert {i: t for i, t in centre(panel).items() if i != 18} == {
         i: text for i, (text, _v) in {**COMMON, **LISTEN}.items()
     }
-    assert look(panel, 3) == ("ON", GREEN, 100)  # ALL
-    assert look(panel, 1) == ("OFF", WHITE, 0)  # ISO
+    assert look(panel, MODE) == ("MODE", WHITE, 0)  # ALL, by name
     assert look(panel, TX_COM1) == ("ON", GREEN, 100)
     assert look(panel, TX_COM2) == ("OFF", WHITE, 0)
     assert look(panel, RADIOS) == ("ALWAYS ON", GREEN, 100)
@@ -329,24 +349,42 @@ def test_a_dark_key_asks_on_and_lights_when_the_gateway_applies_it(rig, database
     assert panel.rebuilds == 1
 
 
+def test_mode_steps_iso_crew_all_from_the_mode_it_shows(rig, database, gateway):
+    """One MODE key: a press asks for the mode after the one AUDMODE shows,
+    ISO, CREW, ALL and round, so ISO is one press from ALL."""
+    rec = requests(database)
+    p, panel = rig(page=AUDIO)
+    assert settled(p, panel, lambda pn: centre(pn)[MODE] == "ALL")
+    for shown, verb in (("ISO", "MODE ISO"), (" CREW ", "MODE CREW"), ("ALL", "MODE ALL")):
+        press(p, panel, MODE)
+        assert verbs(rec)[-1] == verb
+        assert settled(p, panel, lambda pn: centre(pn)[MODE] == shown)
+        assert database.read("AUDMODE")[0] == {"ISO": 1, " CREW ": 2, "ALL": 3}[shown]
+    assert verbs(rec) == ["MODE ISO", "MODE CREW", "MODE ALL"]
+    # A mode change is an in-place update: one rebuild, the first page.
+    assert panel.rebuilds == 1
+
+
 def test_a_mode_press_is_a_preset_and_the_lamps_show_it(rig, database, gateway):
     rec = requests(database)
     p, panel = rig(page=AUDIO)
-    assert settled(p, panel, lambda pn: look(pn, 3)[0] == "ON")
-    press(p, panel, 1)  # ISO
+    assert settled(p, panel, lambda pn: centre(pn)[MODE] == "ALL")
+    press(p, panel, MODE)  # ALL to ISO
     assert verbs(rec) == ["MODE ISO"]
-    assert settled(p, panel, lambda pn: look(pn, 1)[0] == "ON" and look(pn, 3)[0] == "OFF")
+    assert settled(p, panel, lambda pn: centre(pn)[MODE] == "ISO")
     # ISO leaves the copilot off the radios (brief D3): station 2's lamp shows it.
     press(p, panel, SEAT)
     assert settled(p, panel, lambda pn: centre(pn)[SEAT] == "SEAT 2")
     assert look(panel, RADIOS) == ("OFF", WHITE, 0)
     assert tile(panel, SEAT)["label"] == "COPILOT"
-    # Pressing a lit mode again applies its preset again.
+    # Round to ISO again (CREW, ALL, ISO) applies its preset again.
     press(p, panel, RADIOS)
     assert settled(p, panel, lambda pn: look(pn, RADIOS)[0] == "ON")
-    press(p, panel, 1)
-    assert verbs(rec) == ["MODE ISO", "RX 2 ON", "MODE ISO"]
-    assert settled(p, panel, lambda pn: look(pn, RADIOS)[0] == "OFF")
+    for shown in (" CREW ", "ALL", "ISO"):
+        press(p, panel, MODE)
+        assert settled(p, panel, lambda pn: centre(pn)[MODE] == shown)
+    assert verbs(rec) == ["MODE ISO", "RX 2 ON", "MODE CREW", "MODE ALL", "MODE ISO"]
+    assert look(panel, RADIOS)[0] == "OFF"
 
 
 def test_selecting_a_mic_follows_the_gateway(rig, database, gateway):
@@ -481,6 +519,33 @@ def test_a_press_sends_the_target_from_the_lamp_shown_not_the_bus():
     assert writes == [("AUDCMD", "2 LISTEN 1 NAV1 ON")]
 
 
+def test_a_mode_press_asks_for_the_mode_after_the_one_shown_not_the_bus():
+    """Two heads both show ALL and both press MODE: both ask ISO, and the
+    aircraft ends in ISO, where a step from the bus would have gone on to
+    CREW."""
+    page = Page.load(AUDIO)
+    page.set_station_count(4)
+    values = first_boot()
+    read = lambda key: (values[key], False, False, False, False, False)  # noqa: E731
+    state = page.initial_state()
+    _tiles, shown = page.render(read, state)  # ALL on both heads
+    values["AUDMODE"] = 1  # head 1's MODE ISO applied
+    values["AUDCMD"] = "1 MODE ISO"
+    writes = page.press(MODE, read, shown, state)[0]  # head 2, still showing ALL
+    assert writes == [("AUDCMD", "2 MODE ISO")]
+
+
+@pytest.mark.parametrize("value", [0, 4, None])
+def test_a_mode_the_page_does_not_name_reads_no_data_and_takes_no_press(value):
+    page = Page.load(AUDIO)
+    page.set_station_count(4)
+    values = dict(first_boot(), AUDMODE=value)
+    read = lambda key: (values[key], False, False, False, False, False)  # noqa: E731
+    tiles, shown = page.render(read)
+    assert tiles[MODE - 1]["label"] == "NO DATA" and tiles[MODE - 1]["color"] == GREY
+    assert page.press(MODE, read, shown, page.initial_state())[0] == []
+
+
 def test_a_press_before_the_new_seat_is_accepted_acts_on_the_seat_shown(
     rig, database, gateway
 ):
@@ -530,14 +595,15 @@ def test_a_stopped_audio_plugin_greys_every_lamp_and_refuses_presses(rig, databa
         if key not in ("AUDCMD", "AUDPATH"):
             database.write(key, value)
     p, panel = rig(page=AUDIO)
-    assert settled(p, panel, lambda pn: look(pn, 3)[0] == "ON")
+    assert settled(p, panel, lambda pn: centre(pn)[MODE] == "ALL")
     path.old = True
-    assert settled(p, panel, lambda pn: look(pn, 3) == ("NO DATA", GREY, 0))
-    for key_id in (1, 2, 3, TX_COM1, COM1, ICS, 13, 16):
+    assert settled(p, panel, lambda pn: look(pn, MODE) == ("NO DATA", GREY, 0))
+    assert centre(panel)[MODE] == " MODE "
+    for key_id in (ICS, ALERTS, TX_COM1, COM1, 13, 16):
         assert look(panel, key_id) == ("NO DATA", GREY, 0), key_id
     assert tile(panel, PATH)["gauge"] == {"p": 0, "t": "NO DATA"}
     assert tile(panel, PATH)["color"] == CAUTION_COLOR
-    for key_id in (2, COM1, 13):
+    for key_id in (MODE, COM1, 13):
         press(p, panel, key_id, "alert")
     # The seat and view keys still work: they write nothing.
     press(p, panel, VIEW)
@@ -577,7 +643,7 @@ def test_the_audio_page_writes_no_key_but_audcmd(rig, database, gateway):
         press(p, panel, VIEW)
         settled(p, panel, lambda pn: centre(pn)[VIEW] != view)
     assert set(written) == {"AUDCMD"}
-    assert presses == 4 * (15 + 13)  # both views, every station
+    assert presses == 4 * (13 + 13)  # both views, every station
     # One write per press at most: a refused or fixed key writes none.
     assert len(written) < presses
 

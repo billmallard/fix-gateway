@@ -31,7 +31,10 @@ channel encoded as FPLCMD is, "<seq> VERB" (TESS6: a COM radio's COMCMDd).
 A press with `from` is a lamp key (AUD2, the audio page): it lights from
 the bus, and `{command: KEY, turn_on: VERB, turn_off: VERB, from: STATE}`
 sends the verb that sets the state the key does not show, an absolute target, never
-a toggle, so two heads pressing at once agree.  A page with `stations`
+a toggle, so two heads pressing at once agree.  `{command: KEY, step:
+{VALUE: VERB, ...}, from: STATE}` is a step key: it shows STATE's value by
+its `enum` name and sends the verb for the value it shows, the next in a
+cycle, never the next after the last press.  A page with `stations`
 shows one station at a time, and `{s}` in a key name or verb is that
 station; a page with `views` shows the keys of one view at a time.  Both
 are the head's own choice, kept by the plugin, and never written.
@@ -63,6 +66,8 @@ _KEY_FIELDS = {
 }
 # A lamp key's look comes from its state, so it takes no label, value or icon.
 _LAMP_FIELDS = {"id", "text", "press", "confirm", "view", "only", "fixed"}
+# A step key's look is its label and the value it shows, named by enum.
+_STEP_FIELDS = {"id", "label", "enum", "press", "view"}
 # A station key's look is the station's number and name.
 _STATION_FIELDS = {"id", "text", "station", "view"}
 
@@ -221,6 +226,7 @@ class Key:
         if self.view is not None and (not isinstance(self.view, str) or not self.view):
             raise PageError("key {}: view names one view".format(self.id))
         self.lamp = self.station_names = self.only = self.fixed = None
+        self.step = None
         self.caution = None
         self.mode = _mode(self.id, entry)
         if self.mode:
@@ -237,6 +243,9 @@ class Key:
             self._station_key(entry)
             return
         self.press = _press(self.id, entry.get("press"))
+        if self.press and self.press[0] == "step":
+            self._step_key(entry)
+            return
         if isinstance(entry.get("press"), dict) and "from" in entry["press"]:
             self._lamp_key(entry)
             return
@@ -290,6 +299,33 @@ class Key:
         self.only = _stations(self.id, entry, "only")
         self.fixed = _stations(self.id, entry, "fixed")
 
+    def _step_key(self, entry):
+        """A press with `step`: the key shows the value of `from` by its
+        `enum` name, under its label, and a press sends that value's verb."""
+        extra = set(entry) - _STEP_FIELDS
+        if extra:
+            raise PageError(
+                "key {}: a step key takes no {}".format(self.id, sorted(extra))
+            )
+        self.label = entry.get("label")
+        if not isinstance(self.label, str) or not 0 < len(self.label) <= LAMP_TEXT_MAX:
+            raise PageError(
+                "key {}: a step key needs a label of 1 to {} characters".format(
+                    self.id, LAMP_TEXT_MAX
+                )
+            )
+        self.show = entry["press"]["from"]
+        self.enum = _enum(self.id, dict(entry, show=self.show))
+        self.step = self.press[2]
+        if self.enum is None or set(self.enum) != set(self.step) or not all(
+            0 < len(t) <= LAMP_TEXT_MAX for t in self.enum.values()
+        ):
+            raise PageError(
+                "key {}: a step key's enum names each value it steps from, in 1 "
+                "to {} characters".format(self.id, LAMP_TEXT_MAX)
+            )
+        self.text = ""
+
     def _station_key(self, entry):
         """`station: {1: PILOT, 2: COPILOT, other: PASSENGER}`: the key shows
         the station the page shows, and a press moves to the next one."""
@@ -329,6 +365,8 @@ class Key:
         if self.press:
             names.append(self.press[1])
             value = self.press[2]
+            if isinstance(value, dict):
+                value = tuple(value.values())
             names.extend(value if isinstance(value, tuple) else [value])
         return any(isinstance(n, str) and STATION in n for n in names)
 
@@ -370,10 +408,26 @@ class Key:
         except (ValueError, TypeError, OverflowError):
             return LAMP_NO_DATA
 
+    def stepped(self, read, station, healthy=True):
+        """The value a step key shows, or None when it is not known or has
+        no step."""
+        if not healthy:
+            return None
+        value, _annunciate, old, bad, fail = read(substitute(self.show, station))[:5]
+        if old or bad or fail:
+            return None
+        try:
+            value = int(round(float(value)))
+        except (ValueError, TypeError, OverflowError):
+            return None
+        return value if value in self.step else None
+
     def pressable(self, read, station, healthy=True):
         """The lamp state a press acts on, or None where a press cannot act:
         the station is outside `only`, inside `fixed`, or the state is not
-        known."""
+        known.  A step key's is the value it shows."""
+        if self.step:
+            return self.stepped(read, station, healthy)
         if self.only and station not in self.only[0]:
             return None
         if self.fixed and station in self.fixed[0]:
@@ -401,6 +455,8 @@ class Key:
             }
         if self.lamp:
             return self._lamp_tile(read, station, healthy)
+        if self.step:
+            return self._step_tile(read, station, healthy)
         if self.icon:
             return {
                 "id": self.id,
@@ -458,6 +514,21 @@ class Key:
             tile["cf"] = 1
         return tile
 
+    def _step_tile(self, read, station, healthy):
+        # Known: the value by name, its label the key's.  Not known: the
+        # label in the centre and NO DATA under it, as a lamp key.
+        value = self.stepped(read, station, healthy)
+        if value is None:
+            label, color, text = LAMP_LOOKS[LAMP_NO_DATA][0], GREY, self.label
+        else:
+            label, color, text = self.label, VALUE_COLOR, self.enum[value]
+        return {
+            "id": self.id,
+            "label": label,
+            "color": color,
+            "gauge": {"p": 0, "t": _lamp_centre(text)},
+        }
+
     def _mode_tile(self, reading):
         state = autopilot.lamp(self.mode, reading)
         label, color, ring = MODE_LOOKS[state]
@@ -495,7 +566,7 @@ class Key:
             return []
         kind, key, value = self.press
         key = substitute(key, station)
-        if self.lamp and shown is None:
+        if (self.lamp or self.step) and shown is None:
             return []
         if kind == "pulse":
             # A button press as pyEfis and the Knobster write it: True then
@@ -504,6 +575,10 @@ class Key:
         if kind == "switch":
             # The state the key does not show: a lit key asks off.
             value = value[1] if shown == LAMP_ON else value[0]
+            kind = "command"
+        if kind == "step":
+            # The verb for the value the key shows.
+            value = value[shown]
             kind = "command"
         if kind == "command":
             return [(key, command_line(read, key, substitute(value, station)))]
@@ -659,10 +734,22 @@ def _press(key_id, press):
                 press["command"],
                 (press["turn_on"], press["turn_off"]),
             )
+        if (
+            rest == {"command", "step"}
+            and "from" in press
+            and "value" not in press
+            and isinstance(press["step"], dict)
+            and press["step"]
+            and all(
+                type(v) is int and _verb(verb) for v, verb in press["step"].items()
+            )
+        ):
+            return ("step", press["command"], dict(press["step"]))
     raise PageError(
         "key {}: press is {{pulse: KEY}}, {{set: KEY, value: V}}, "
         "{{command: KEY, verb: VERB}} with an optional from, "
-        "{{command: KEY, turn_on: VERB, turn_off: VERB, from: KEY}} or "
+        "{{command: KEY, turn_on: VERB, turn_off: VERB, from: KEY}}, "
+        "{{command: KEY, step: {{VALUE: VERB, ...}}, from: KEY}} or "
         "{{view: VIEW}}".format(key_id)
     )
 
@@ -794,7 +881,7 @@ class Page:
             {
                 substitute(k.press[1], s)
                 for k in self.keys
-                if k.press and k.press[0] in ("command", "switch")
+                if k.press and k.press[0] in ("command", "switch", "step")
                 for s in self._stations()
             }
         )
@@ -823,7 +910,9 @@ class Page:
         keys = self._by_view[state.view].values()
         tiles = [k.tile(read, reading, state, healthy) for k in keys]
         lamps = {
-            k.id: k.pressable(read, state.station, healthy) for k in keys if k.lamp
+            k.id: k.pressable(read, state.station, healthy)
+            for k in keys
+            if k.lamp or k.step
         }
         return tiles, Shown(state, lamps, healthy)
 
@@ -846,7 +935,7 @@ class Page:
         if (
             not shown.healthy
             and key.press
-            and key.press[0] in ("command", "switch")
+            and key.press[0] in ("command", "switch", "step")
         ):
             return [], False
         return key.writes(read, shown.state.station, shown.lamps.get(key_id)), False
