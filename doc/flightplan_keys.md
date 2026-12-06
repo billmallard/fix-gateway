@@ -463,6 +463,7 @@ sequence to, and the box stays on the fix.
 | `FPLPHASE` | str | `ENR` / `TERM` / `LNAV` / `LOI` / `VECTORS` / `HOLD` / `PTURN` / `0.30 NM` / `1.00 NM` / `""` | Flight-phase annunciation. `VECTORS` (PA4, guardrail 4) wins over everything else while the active leg is `VA`/`VM`/`FM`/`VI` -- `FPLSTATE` is also forced to `SUSP` and `FPLCRS`/`FPLXTK`/`FPLCDI`/`WPDIS`/`WPETE`/`FPLREMDIS`/`FPLREMETE` all read 0 (the box invents no heading, and no distance to one either). `HOLD` (PA13) shows while flying a published `HM`/`HF`/`HA` circuit, `PTURN` while flying a `PI` procedure turn -- both keep live course/cross-track guidance, unlike `VECTORS` |
 | `FPLAPR` | int | 0 none, 1 armed, 2 active, 3 missed | Approach state. A new value needs its pyEfis display entry first: CI runs pyEfis's `test_engine_enums.py` against this engine (AER-6293) |
 | `FPLINTEG` | bool | | Integrity gate satisfied for the current phase |
+| `FPLINTMON` | bool | | Integrity monitored: the gate reads a protection level (`GPS_PROTECTION_HORIZ`). False while there is none and the gate runs on the accuracy stand-in or on nothing; it restricts nothing (HPL1) |
 | `CDISCALE` | float | 0.3..2.0 nm | Full-scale deflection (ramps 1.0 -> 0.3 nm over the 2 nm before the FAF) |
 | `FPLCRS` | float | 0..359.9 deg magnetic | Desired track (DTK) |
 | `FPLXTK` | float | +-100 nm, positive = right of track | Cross-track error, same sign convention as `XTRACK`. In a fly-by turn, from turn start to the end of the turn's arc, it is measured from that arc (AER-4715) |
@@ -558,18 +559,38 @@ glidepath, so with them `GSV` stays 0.
 ## Integrity key for FP2
 
 `FPLINTEG`'s gate (brief section 3.3) reads `GPS_FIX_TYPE` (below a 3-D fix
--> guidance `fail`) and a horizontal-accuracy/protection key (above the
-phase's horizontal alert limit -> `FPLINTEG = false`). The default
-`integrity_key` for FP2's `connections/flightplan.yaml` is
-**`GPS_ACCURACY_HORIZ`** (`database/ahrs.yaml`, units **feet** -- FP2 must
-convert to nm to compare against the nm-denominated HAL table
-`{enr: 2.0, term: 1.0, lnav: 0.3}`). Its `max` is 100,000 ft (about
-16.5 nm), above every HAL, so a degraded HPL/HFOM -- or one past the max,
-which clamps to it -- still raises LOI. It was 200 ft (0.033 nm) until
-fix-gateway#52, which clamped every value below every HAL.
+-> guidance `fail`) and a horizontal bound (above the phase's horizontal
+alert limit -> `FPLINTEG = false`), in **feet**, converted to nm against the
+HAL table `{enr: 2.0, term: 1.0, lnav: 0.3}`.
 
-Plugins confirmed to write it: `mavlink` (`Mav.py`, mm -> ft) and `gpsd`
-(`__init__.py`, m -> ft). **Not written by `xplane`** -- the bench's X-Plane
+**Since HPL1 (fix-gateway#317) the bound is a protection level.** Integrity
+is a protection level against the alert limit (AC 20-138D Change 2,
+appendix 1, PDF p. 169-170, and appendix 2, PDF p. 174), not an accuracy
+figure. `integrity_key` defaults to **`GPS_PROTECTION_HORIZ`** (HPL,
+`database/ahrs.yaml`), and `stand_in_key` to **`GPS_ACCURACY_HORIZ`** (HFOM):
+
+| `GPS_PROTECTION_HORIZ` | Bound | `FPLINTMON` |
+|---|---|---|
+| written, live and valid | the HPL | true |
+| written, then flagged `bad` or `fail` (the receiver has no protection level) | none: `LOI` | true |
+| written, then gone `old` (the writer stopped) | none: `LOI` | true |
+| never written this process | `GPS_ACCURACY_HORIZ` if live, else none | false |
+
+`FPLINTMON` false is the standing "integrity unmonitored" annunciation: it
+changes no other output (annunciate, never restrict). No writer on `dev` has a
+protection level yet, so every source runs on the stand-in today. An installed
+`connections/flightplan.yaml` from before HPL1 names `GPS_ACCURACY_HORIZ` as
+`integrity_key`; the plugin reads an accuracy key there as the stand-in and
+logs a warning, because config seeding never replaces that file. An installed
+database without the new keys turns them off the same way.
+
+Both keys' `max` is 100,000 ft (about 16.5 nm), above every HAL, so a
+degraded figure -- or one past the max, which clamps to it -- still raises
+LOI. The accuracy key's max was 200 ft (0.033 nm) until fix-gateway#52,
+which clamped every value below every HAL.
+
+Plugins confirmed to write the stand-in: `mavlink` (`Mav.py`, mm -> ft) and
+`gpsd` (`__init__.py`, m -> ft). **Not written by `xplane`** -- the bench's X-Plane
 FMS publishes neither `GPS_ACCURACY_HORIZ` nor `GPS_FIX_TYPE`, so on the
 bench `FPLINTEG` stays `true` and `FPLMSG` reads `NO INTEGRITY DATA` once per
 plan activation, per the brief's "no-accuracy source" rule -- this is

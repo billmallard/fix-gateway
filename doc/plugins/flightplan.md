@@ -352,7 +352,7 @@ listed in full, with types/ranges/writers, in `doc/flightplan_keys.md`
     shows regardless of a manual selection.
   - **Integrity gate**: `GPS_FIX_TYPE` below a 3-D fix fails all guidance
     outputs outright. The configured `integrity_key` (default
-    `GPS_ACCURACY_HORIZ`, feet — converted to nm) above the phase's HAL
+    `GPS_PROTECTION_HORIZ`, the HPL, feet — converted to nm; HPL1) above the phase's HAL
     (`hal_nm`) sets `FPLINTEG=false`, flags the guidance outputs `bad`,
     `FPLPHASE=LOI`, and reverts an active approach to armed/TERM. A source
     that never actively publishes either key (detected via the FIX
@@ -369,6 +369,12 @@ listed in full, with types/ranges/writers, in `doc/flightplan_keys.md`
     elsewhere in the stack. A `GPS_FIX_TYPE` that *was* written this
     process and then goes `old` is not "no data": the receiver or its
     link stopped, and the gate fails the guidance outputs (AER-4217).
+  - **Protection level (HPL1)**: a written `GPS_PROTECTION_HORIZ` that is
+    flagged `bad`/`fail`, or goes `old`, raises `LOI`. One never written
+    means no integrity monitor: the gate uses `stand_in_key` (default
+    `GPS_ACCURACY_HORIZ`) under the rules above and writes
+    `FPLINTMON=false`, the standing "integrity unmonitored" annunciation,
+    which restricts nothing. `doc/flightplan_keys.md` "Integrity key for FP2".
 - **Cycle**: on `LAT`/`LONG` change, rate-limited to `rate_hz` (default
   5 Hz); a 1 Hz timer handles staleness. All guidance outputs fail once
   the position is more than 2 s older than its last `LAT`/`LONG` write,

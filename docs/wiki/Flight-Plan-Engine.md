@@ -209,9 +209,12 @@ Guidance fails, and its outputs are flagged `fail`, when:
 
 When the `integrity_key` value exceeds the phase's `hal_nm`, `FPLINTEG` goes
 false, the guidance is flagged `bad`, and an active approach drops back to
-armed at 1.0 nm. When the key is missing, stale or turned off, `FPLINTEG` stays
-true and `FPLMSG` reads `NO INTEGRITY DATA` once per activation. The X-Plane
-plugin does not write it.
+armed at 1.0 nm. The key is `GPS_PROTECTION_HORIZ`, the receiver's horizontal
+protection level; a written one that is flagged or stops also raises `LOI`.
+With no protection level, `FPLINTMON` reads false (integrity unmonitored) and
+the gate uses the accuracy stand-in, `GPS_ACCURACY_HORIZ`. When that is
+missing, stale or turned off too, `FPLINTEG` stays true and `FPLMSG` reads
+`NO INTEGRITY DATA` once per activation. The X-Plane plugin writes neither.
 
 ## Outputs
 

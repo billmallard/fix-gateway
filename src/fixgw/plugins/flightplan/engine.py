@@ -1734,13 +1734,17 @@ class Engine:
     # Per-cycle guidance update
     # ------------------------------------------------------------------
     def update(self, ac_lat, ac_lon, gs_kt, magvar_deg, position_ok, fix_type_ok, accuracy_nm, now, alt_ft=None,
-               position_time=None):
+               position_time=None, integrity_monitored=False):
         """Recompute all engine outputs for one position/timer cycle.
 
         fix_type_ok: True/False/None (None = the fix-type key is not
         actively publishing -- skip that gate, matching the bench's X-Plane
         FMS which writes neither GPS_FIX_TYPE nor GPS_ACCURACY_HORIZ).
-        accuracy_nm: horizontal accuracy in nm, or None if not published.
+        accuracy_nm: the integrity gate's horizontal bound in nm, or None
+        if there is none: a protection level, or the accuracy stand-in.
+        integrity_monitored: True when accuracy_nm is a protection level
+        (HPL1); False when it is the stand-in or None, which the engine
+        publishes as integrity unmonitored (FPLINTMON) and never restricts.
         alt_ft: current indicated altitude in feet, or None if not
         published (PA13) -- the termination input for CA/FA and HA holds;
         None never terminates one (guardrail 1's "never invent" extended to
@@ -1768,6 +1772,7 @@ class Engine:
         if stale or fix_type_ok is False:
             out = self._fail_outputs()
             self._add_hold_entry(out, magvar_deg)
+            out["integmon"] = integrity_monitored is True
             return out
 
         out = self._compute_guidance(ac_lat, ac_lon, gs_kt, magvar_deg, alt_ft)
@@ -1780,6 +1785,7 @@ class Engine:
         elif out.pop("pturn", False):
             out["phase"] = "PTURN"    # PA13 -- flying a PI procedure turn
         out["susp_map"] = self._suspended_at_map()
+        out["integmon"] = integrity_monitored is True
         if self._pending_msg is not None:
             out["msg"] = self._pending_msg
         return out
@@ -2574,13 +2580,14 @@ class Engine:
                     apr = APR_ARMED
                     scale = 1.0
         else:
-            if self.mode != "NONE" and not self._integrity_msg_posted:
+            # Don't clobber a "SEQ X -> Y" sequencing message from this same
+            # cycle -- both share FPLMSG, but a sequence event took priority
+            # since it just happened this instant.  The integrity message
+            # then waits for the next cycle: it was marked posted first and
+            # so never posted at all (pyEfis FHA NAV-9, HPL1).
+            if self.mode != "NONE" and not self._integrity_msg_posted and self._pending_msg is None:
                 self._integrity_msg_posted = True
-                # Don't clobber a "SEQ X -> Y" sequencing message from this
-                # same cycle -- both share FPLMSG, but a sequence event took
-                # priority since it just happened this instant.
-                if self._pending_msg is None:
-                    self._pending_msg = "NO INTEGRITY DATA"
+                self._pending_msg = "NO INTEGRITY DATA"
 
         effective_scale = scale
         if self.scale_manual is not None:
