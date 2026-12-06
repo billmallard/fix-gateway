@@ -7,7 +7,8 @@ opening a page can give pyEfis's knob to what the page shows. This is the TESS1
 spike (AER-5754). It ships off by default. TESS2 (AER-6622) ran it on a real
 panel on the Beelink bench; the results are under "On a real panel" below.
 TESS3 (AER-6960) added the pages and the rail, TESS5 (AER-7033) the
-autopilot page, and TESS7 (AER-7035) the flight plan page.
+autopilot page, TESS7 (AER-7035) the flight plan page, and AUD2 (AER-7458)
+the audio page.
 
 Tessera is open "Stream Deck" firmware (MIT) for the GUITION JC1060P470C, an
 ESP32-P4 board with a 7 in, 1024x600 capacitive touch screen. The plugin was
@@ -30,7 +31,7 @@ Then set the port in `connections/tessera.yaml`:
 | Option | Default | Meaning |
 |---|---|---|
 | `port` | `/dev/ttyACM0` | The panel's USB serial port. A udev symlink is steadier. |
-| `pages` | (shipped: `page.yaml`, `map.yaml`, `autopilot.yaml`, `flightplan.yaml`, then `com_1.yaml` and `com_2.yaml`) | The pages in rail order, each `{file: PATH, icon: lc:XXXX}`, relative to the config directory. See "Pages and the rail". |
+| `pages` | (shipped: `page.yaml`, `map.yaml`, `autopilot.yaml`, `flightplan.yaml`, `com_1.yaml`, `com_2.yaml` and `audio.yaml`, which fill the rail) | The pages in rail order, each `{file: PATH, icon: lc:XXXX}`, relative to the config directory. See "Pages and the rail". |
 | `page` | `tessera/page.yaml` | One page file instead of `pages`. Give one or the other. |
 | `min_refresh` | `0.1` | Minimum seconds between page pushes. |
 | `identify_interval` | `10.0` | Seconds between the `get_info` asks that catch a restart or a hang. |
@@ -147,6 +148,9 @@ keys:
 |---|---|
 | `name` | The page's name in the panel's header, 1 to 31 bytes, unique among the pages. Default `TESSERA`. |
 | `focus` | A bool key pulsed when a rail tap opens the page. Optional. |
+| `views` | Names of the page's views, as `[LISTEN, LEVELS]`. A key with `view` shows only in that view, a key without one in every view. A rail tap opens the first. Optional. |
+| `stations` | A key with `{s}` in its name, as `AUD{s}RX`. The page then shows one station at a time, and the stations are 1 to the last number for which that key exists in the database (the audio panel's `h`). Optional. |
+| `health` | A key whose old, bad or failed value means the page's state is not being kept, as `AUDPATH`. Then every lamp key reads NO DATA, every value is drawn as old, and a `command` press writes nothing. Optional. |
 | `keys` | The keys, as below. |
 
 | Key field | Meaning |
@@ -158,7 +162,13 @@ keys:
 | `enum` | Text for each whole-number value of `show`, as `{0: VLOC1, 1: VLOC2, 2: GPS, 3: GPS2}` names NAVSRC. A value is looked up by its nearest whole number; one with no name is shown through `format`. |
 | `text` | Fixed centre text instead of `show`. |
 | `icon` | A symbol instead of a value, with no `show` or `text`. One of the names the firmware draws (`ui.cpp` `fallback_icon`): `settings` (a gear), `ok`, `close`, `home`, `folder`, `download`, `refresh`, `play`, `pause`, `stop`, `plus`, `minus`, `loop`, `list`, `upload`, `bolt`, `bell`, `wifi`, `trash`, `edit`. The firmware draws any other name as a tick, so the plugin refuses it. |
-| `press` | `{pulse: KEY}` writes True then False to a bool key. `{set: KEY, value: V}` writes V once. `{command: KEY, verb: VERB}` writes `"<seq> VERB"` to a str command channel, seq one past the seq on the bus (TESS6's `COMCMDd`). |
+| `press` | `{pulse: KEY}` writes True then False to a bool key. `{set: KEY, value: V}` writes V once. `{command: KEY, verb: VERB}` writes `"<seq> VERB"` to a str command channel, seq one past the seq on the bus (TESS6's `COMCMDd`). A verb is words of capitals, digits and signs, one space apart, as `MODE CREW` or `VOLSTEP {s} -2`. `{command: KEY, turn_on: VERB, turn_off: VERB, from: STATE}` is a switch: it writes `turn_on` while the key shows STATE off and `turn_off` while it shows it on (AUD2). `{view: VIEW}` shows another view of the page and writes nothing. |
+| `from`, `value` (in `press`) | Make the key a lamp key: it lights while STATE is true, or equals `value`. Its centre is `text`; its label is its state, so it takes no `label`, `show`, `icon` or `color`. |
+| `view` | The view the key belongs to. |
+| `station` | A station key, as `{1: PILOT, 2: COPILOT, other: PASSENGER}`: its centre is `text` with `{s}` as the station shown, its label the station's name, and a press shows the next station, after the last the first. It writes nothing. |
+| `only` | On a lamp key, `{stations: [1, 2], label: CREW ONLY}`: at any other station the key is grey with that label, and a press writes nothing. |
+| `fixed` | On a lamp key, `{stations: [1], label: ALWAYS ON}`: at those stations the state cannot change. The key shows it, with that label when on, and a press writes nothing. |
+| `caution` | Whole-number values of `show` that are a caution, as `[2, 4, 5]`: drawn amber. Old, bad or failed shows `NO DATA` in amber too, so the key never shows a stale value. |
 | `color` | The centre text colour as `#RRGGBB`. The panel decides whether a colour is valid. |
 | `confirm` | `true`: the press is sent only after a 600 ms hold (the panel's `cf`). |
 | `mode` | An autopilot mode key: `AP`, `FD`, `YD`, `LVL`, `HDG`, `TRK`, `NAV`, `APR`, `IAS`, `VNAV`, `VS` or `ALT`. It takes no other field but `id`. See "The autopilot page". |
@@ -361,6 +371,86 @@ On the sim bench X-Plane is the radio (`xplane.rst`, "com"). It has no
 transmit, receive or volume state, so those keys are never written and show
 their initial value in amber (old). `COMSQUELCHd` is pyEfis's squelch setting
 (tol 0), so it never goes old. A real radio's plugin writes them.
+
+## The audio page
+
+`config/tessera/audio.yaml` (AUD2, AER-7458) is the audio panel of
+`doc/audio_panel_keys.md` (AUD0) on the hand-held head, the seventh page of the
+shipped rail (Lucide `headphones`, `lc:e0f1`). Its keys are fixed by us, and the
+configurator does not edit them (TESS8).
+
+![The audio page: the listen view at the pilot's seat, the copilot's and a passenger's, and the levels view](images/tessera/audio_listen.png)
+
+Left to right, top to bottom: the pilot's seat at first boot (mode ALL, mic on
+COM1); the copilot's seat after `MODE ISO`, off the radios as the usual panels do
+(brief D3); a passenger's seat, with no mic select, off the radios and the
+intercom and hearing the alerts; and the levels view. Drawn by the firmware's
+own renderer (`images/tessera/README.md` has the commands).
+
+![The audio path: ANALOG, UNKNOWN, PENDING, and the audio plugin stopped](images/tessera/audio_path.png)
+
+The audio path's cautions, `AUDPATH` 2, 4 and 5, and the page when the audio
+plugin has stopped and `AUDPATH` is old: every lamp greyed, NO DATA.
+
+| Key | Centre | Lit when | A press writes to `AUDCMD` |
+|---|---|---|---|
+| 1, 2, 3 | ISO, CREW, ALL | `AUDMODE` is 1, 2, 3 | `MODE ISO`, `MODE CREW`, `MODE ALL`, lit or not: a mode press is a preset (brief D2), so pressing the lit mode again applies it again |
+| 4 | SEAT *s* | | nothing: the next station, 1 to `h` and round |
+| 5 | AUDIO PATH: NONE, DIGITAL, ANALOG, SIM, UNKNOWN, PENDING | ANALOG, UNKNOWN and PENDING (`AUDPATH` 2, 4, 5) are amber, and so is NO DATA when `AUDPATH` is old | nothing |
+| 6 | LEVELS / LISTEN | | nothing: the other view |
+| 7, 9 | MIC 1, MIC 2 | `AUDsMIC` is 1, 2 | `MIC s 1` or `MIC s 2` when dark, `MIC s 0` when lit (intercom only). Grey, CREW ONLY, at a passenger's seat (I3) |
+| 8, 10, 13-16 | COM 1, COM 2, NAV 1, NAV 2, ADF, MKR | `AUDsCOM1` ... `AUDsMKR` | `LISTEN s <source> ON` when dark, `OFF` when lit |
+| 11 | RADIOS | `AUDsRX` | `RX s ON` / `OFF`. ALWAYS ON at the pilot's seat, with no press (I1) |
+| 12 | ICS | `AUDsISO` false: the seat is on the intercom | `ISO s ON` when lit (the seat leaves the intercom), `ISO s OFF` when dark |
+| 17 | ALERTS | `AUDsALRT` | `LISTEN s ALRT ON` / `OFF`. ALWAYS ON at the crew's seats, with no press (I2) |
+| 7, 10, 13 (levels) | VOLUME, ALERT LEVEL, SQUELCH | | nothing: `AUDsVOL` in dB, `AUDsALRTV` in dB above the alert floor, `AUDSQL` |
+| 8, 9, 11, 12, 14, 15 (levels) | - and + | | `VOLSTEP s -2` / `+2`, `ALRTSTEP s -2` / `+2`, `SQLSTEP -1` / `+1` |
+| 18 | the gear | | pulses `SYSMENU`, as on every page |
+
+What the page keeps to, from the brief:
+
+- **The head asks, the audio plugin decides.** A press writes one `AUDCMD`
+  request and no other key. A lamp lights only from the state key the audio
+  plugin writes, never from the press, so a refused request changes no lamp.
+  The lamp's label says its state in words (ON, OFF, ALWAYS ON, CREW ONLY, NO
+  DATA), as on the autopilot page, so a key reads without its colour.
+- **Absolute targets, from the state shown.** A switch sends the state it does
+  not show. The plugin keeps what each pushed page showed, and a press acts on
+  the page the panel last accepted: its view, its station and its lamps. So two
+  heads that both show a key dark both send ON, and the key ends on, where a
+  toggle would end off. A press between a seat change and the panel's answer
+  acts on the seat still shown.
+- **Both heads control the whole aircraft** (Bill's ruling 4). The seat and the
+  view are each head's own choice, kept by the plugin across an unplug and never
+  written; every verb names its station. A rail tap opens the listen view and
+  keeps the seat.
+- **No step is sent twice.** A press writes once, and the plugin never resends
+  a request (the condition on the `AUDCMD` grant, brief section 3). A page that
+  goes unanswered is resent; the request is not.
+- **Stale is removed.** `AUDPATH` is written once a second with a 2 s tol, so
+  when the audio plugin stops it goes old. Then every lamp reads NO DATA, the
+  levels are drawn as old, AUDIO PATH shows NO DATA in amber, and a press on a
+  lamp, mode or level key writes nothing and flashes red. The seat and view keys
+  still work.
+- **The audio path is annunciated on the page.** ANALOG (the failover relays
+  have dropped), UNKNOWN (a mixer is configured and silent) and PENDING (the
+  mixer has not confirmed the routing for 2 s, the brief's NOT APPLIED) are amber.
+  NONE, DIGITAL and SIM are white.
+- **Short centres.** A lit ring draws over a centre wider than its inside,
+  about 88 px: `TX COM1` drew as `X COM1`. So a lamp key's text is at most 6
+  characters (`RADIOS` fits), the plugin refuses a longer one, and the mic keys
+  read MIC 1 and MIC 2. Four wide capitals overrun it too, because the firmware
+  draws 4 characters at its largest size and 5 one size down: the plugin sends
+  a lamp centre of 4 or 5 characters with a space each side (` CREW `,
+  ` COM 1 `), which the firmware draws at its smallest size, still centred. For the same reason AUDIO PATH's cautions are amber text
+  with no ring. ICS shows the positive state, the seat on the intercom, because
+  ISOLATE is 7 characters.
+- **No knob focus.** The page has no `focus`, so opening it leaves pyEfis's knob
+  alone (TESS8 D9).
+
+A switch's verbs are `turn_on` and `turn_off`, not the brief's `on` and `off`:
+YAML 1.1 reads a bare `on:` or `off:` key as true or false, and the plugin
+refuses a press that has one, saying so.
 
 ## The link
 

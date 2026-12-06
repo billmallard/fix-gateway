@@ -581,6 +581,26 @@ left open or got wrong:
   database hands a callback the key's value at callback time, not the
   write's. Every command channel shares this; it is the database's to fix.
 
+### AUD2 as built (AER-7458)
+
+AUD2 follows section 9 with these differences, each forced by the panel or by
+YAML:
+
+- **The switch form is `turn_on` and `turn_off`**, not `on` and `off`: YAML 1.1
+  reads a bare `on:` or `off:` key as true or false. The plugin refuses a press
+  that has one, and says why.
+- **Lamp centres are at most 6 characters.** A lit ring draws over a wider
+  centre. The mic keys read MIC 1 and MIC 2, and the isolation key reads ICS,
+  lit while the station is on the intercom (`AUDhISO` false), so a press on a
+  lit ICS asks `ISO h ON`. The receivers read COM 1, NAV 1 and so on, and a centre of 4 or 5
+  characters (CREW, COM 1) is padded, so the firmware draws it at its
+  smallest size.
+- **NOT APPLIED reads PENDING** on the page (7 characters fit an unlit key, 11
+  do not); the cautions are amber text on an empty ring for the same reason.
+- **A press acts on what the panel shows**, not on the bus at the time of the
+  press: the plugin keeps each pushed page's lamps and station, so two heads
+  that both show a key dark both send ON.
+
 ### Proposed roadmap 9.1 design-record block
 
 For MAOS-DESIGN `docs/AVIONICS_STACK_ROADMAP.md` section 9.1; this repository
