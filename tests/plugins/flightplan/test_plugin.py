@@ -977,3 +977,121 @@ def test_act_on_a_coded_df_turns_from_the_track_on_the_bus(database, tmp_path):
     database.write("FPLCMD", "3 ACT 3")
     assert database.read("FPLCMDACK")[0] == 3, database.read("FPLMSG")[0]
     assert database.read("FPLTURN")[0] == "L"
+
+
+# ---------------------------------------------------------------------------
+# The integrity gate reads a protection level (HPL1, fix-gateway#317)
+# ---------------------------------------------------------------------------
+
+
+def _hpl1_config(tmp_path):
+    # The shipped gate: no integrity_key override, so the plugin's own
+    # defaults (GPS_PROTECTION_HORIZ, with GPS_ACCURACY_HORIZ the stand-in).
+    config = make_config(tmp_path)
+    del config["integrity_key"]
+    return config
+
+
+def _on_lnav_final(database, tmp_path, config=None):
+    pl = flightplan.Plugin("flightplan", config or _hpl1_config(tmp_path), {})
+    route, cmd, lon, hal_nm = _phase_case("LNAV")
+    database.write("GPS_FIX_TYPE", 3)
+    write_route(database, route, seq=1)
+    database.write("LAT", 0.0)
+    database.write("LONG", lon)
+    database.write("GS", 120.0)
+    database.write("MAGVAR", 0.0)
+    database.write("FPLCMD", cmd)
+    return pl, hal_nm
+
+
+def _gate(database, pl):
+    pl.thread._run_update_cycle()
+    return database.read("FPLINTEG")[0], database.read("FPLPHASE")[0], database.read("FPLINTMON")[0]
+
+
+def test_hfom_inside_hal_with_hpl_outside_raises_loi(database, tmp_path):
+    # The definition of done's first test.  HFOM normally reads below HPL:
+    # an accuracy of 0.6 HAL with a protection level of 1.5 HAL is a fix
+    # the receiver cannot bound inside the alert limit.  Gated on the
+    # accuracy, as before HPL1, this read LNAV and FPLINTEG true.
+    pl, hal_nm = _on_lnav_final(database, tmp_path)
+    database.write("GPS_ACCURACY_HORIZ", 0.6 * hal_nm * FT_PER_NM)
+    database.write("GPS_PROTECTION_HORIZ", 1.5 * hal_nm * FT_PER_NM)
+
+    assert _gate(database, pl) == (False, "LOI", True)
+    assert database.read("FPLAPR")[0] == engine.APR_ARMED
+
+    # The same protection level inside the HAL flies LNAV, monitored.
+    database.write("GPS_PROTECTION_HORIZ", 0.9 * hal_nm * FT_PER_NM)
+    assert _gate(database, pl) == (True, "LNAV", True)
+
+
+def test_no_hpl_writer_annunciates_integrity_unmonitored_and_never_restricts(database, tmp_path):
+    # The definition of done's second test.  Nothing writes
+    # GPS_PROTECTION_HORIZ (every writer on dev today): FPLINTMON reads false
+    # for as long as that lasts, and the guidance is not restricted for it.
+    pl, hal_nm = _on_lnav_final(database, tmp_path)
+    database.write("FPLINTMON", True)  # so false is written, not the initial value
+    database.write("GPS_ACCURACY_HORIZ", 0.6 * hal_nm * FT_PER_NM)
+    assert _gate(database, pl) == (True, "LNAV", False)
+    assert database.read("FPLAPR")[0] == engine.APR_ACTIVE
+    for _ in range(3):
+        assert _gate(database, pl)[2] is False  # standing, not a one-shot message
+
+    # The accuracy stand-in still raises LOI on its own figure, as before.
+    database.write("GPS_ACCURACY_HORIZ", 1.1 * hal_nm * FT_PER_NM)
+    assert _gate(database, pl) == (False, "LOI", False)
+
+
+def test_no_hpl_and_no_accuracy_is_unmonitored_and_unrestricted(database, tmp_path):
+    # The bench's X-Plane source writes neither key.
+    pl, _hal = _on_lnav_final(database, tmp_path)
+    database.write("FPLINTMON", True)
+    assert _gate(database, pl) == (True, "LNAV", False)
+
+
+@pytest.mark.parametrize("flag", ["fail", "bad"])
+def test_hpl_flagged_by_its_writer_raises_loi(database, tmp_path, flag):
+    # A writer flags the key while its receiver reports no protection level
+    # (fault detection unavailable).  That is lost integrity, not "no
+    # monitor": LOI, even with a good accuracy figure beside it.
+    pl, hal_nm = _on_lnav_final(database, tmp_path)
+    database.write("GPS_ACCURACY_HORIZ", 0.1 * hal_nm * FT_PER_NM)
+    database.write("GPS_PROTECTION_HORIZ", 0.5 * hal_nm * FT_PER_NM)
+    assert _gate(database, pl) == (True, "LNAV", True)
+
+    item = database.get_raw_item("GPS_PROTECTION_HORIZ")
+    item.value = (0.5 * hal_nm * FT_PER_NM, False, flag == "bad", flag == "fail")
+    assert _gate(database, pl) == (False, "LOI", True)
+
+
+def test_hpl_writer_that_goes_silent_raises_loi(database, tmp_path, monkeypatch):
+    # As for GPS_FIX_TYPE (AER-4217): a protection level that was being
+    # written and went old is a dead monitor, so LOI; it does not drop back
+    # to the accuracy stand-in.
+    clock = _Clock(time.time())
+    monkeypatch.setattr(time, "time", clock)
+    pl, hal_nm = _on_lnav_final(database, tmp_path)
+    database.write("GPS_PROTECTION_HORIZ", 0.5 * hal_nm * FT_PER_NM)
+    assert _gate(database, pl) == (True, "LNAV", True)
+
+    tol_s = database.get_raw_item("GPS_PROTECTION_HORIZ").tol / 1000.0
+    clock.t += tol_s + 0.5
+    for key, value in (("GPS_FIX_TYPE", 3), ("LAT", 0.0), ("LONG", _phase_case("LNAV")[2]),
+                       ("GPS_ACCURACY_HORIZ", 0.1 * hal_nm * FT_PER_NM)):
+        database.write(key, value)
+    assert database.read("GPS_PROTECTION_HORIZ")[2] is True  # old
+    assert _gate(database, pl) == (False, "LOI", True)
+
+
+def test_a_pre_hpl1_config_naming_the_accuracy_key_runs_it_as_the_stand_in(database, tmp_path):
+    # Config seeding never replaces an installed connections/flightplan.yaml,
+    # and every one from before HPL1 says integrity_key: GPS_ACCURACY_HORIZ.
+    # Taken at its word, an accuracy figure would read as monitored.
+    pl, hal_nm = _on_lnav_final(database, tmp_path, make_config(tmp_path))
+    assert (pl.thread.integrity_key, pl.thread.stand_in_key) == (None, "GPS_ACCURACY_HORIZ")
+    database.write("GPS_ACCURACY_HORIZ", 0.6 * hal_nm * FT_PER_NM)
+    assert _gate(database, pl) == (True, "LNAV", False)
+    database.write("GPS_ACCURACY_HORIZ", 1.1 * hal_nm * FT_PER_NM)
+    assert _gate(database, pl) == (False, "LOI", False)

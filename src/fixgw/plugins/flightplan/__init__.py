@@ -46,7 +46,8 @@ Config (``connections/flightplan.yaml``)::
       terminal_nm: 30
       approach_ramp_nm: 2.0
       alert_s: 10
-      integrity_key: GPS_ACCURACY_HORIZ
+      integrity_key: GPS_PROTECTION_HORIZ   # HPL1: a protection level
+      stand_in_key: GPS_ACCURACY_HORIZ     # with none, unmonitored; "" disables
       hal_nm: {enr: 2.0, term: 1.0, lnav: 0.3}
       altitude_key: ALT        # PA13: CA/FA/HA termination input; "" disables it
 """
@@ -60,6 +61,12 @@ import fixgw.plugin as plugin
 from fixgw.plugins.flightplan.engine import STATE_OBS, Engine, RouteRejected, Segment, Waypoint
 
 GPS_ACCURACY_FT_PER_NM = 6076.12
+
+#: Accuracy keys (HFOM and kin): never a protection level, so never the
+#: gate's integrity_key.  An install's connections/flightplan.yaml from
+#: before HPL1 names GPS_ACCURACY_HORIZ there, and config seeding never
+#: replaces it, so the name is read as the stand-in it always was (HPL1).
+ACCURACY_KEYS = ("GPS_ACCURACY_HORIZ", "GPS_ACCURACY_VERTICAL")
 
 #: FPLfTA rewrites that only follow the groundspeed are paced to this
 #: (TURN3): each one makes the map rebuild the route's paths.
@@ -126,7 +133,26 @@ class MainThread(threading.Thread):
         self.restore_delay = float(cfg.get("restore_delay", 2.0))
         self.rate_hz = float(cfg.get("rate_hz", 5.0))
         self.min_interval = 1.0 / self.rate_hz if self.rate_hz > 0 else 0.0
-        self.integrity_key = cfg.get("integrity_key", "GPS_ACCURACY_HORIZ") or None
+        # HPL1: the gate reads a protection level.  With none written, it
+        # falls back to the accuracy stand-in and publishes FPLINTMON false
+        # (integrity unmonitored), never a restriction.
+        self.integrity_key = cfg.get("integrity_key", "GPS_PROTECTION_HORIZ") or None
+        self.stand_in_key = cfg.get("stand_in_key", "GPS_ACCURACY_HORIZ") or None
+        if self.integrity_key in ACCURACY_KEYS:
+            self.log.warning(
+                f"flightplan: integrity_key {self.integrity_key} is an accuracy figure, not a "
+                f"protection level; it is used as the stand-in, with integrity annunciated as "
+                f"unmonitored (FPLINTMON false). Set integrity_key: GPS_PROTECTION_HORIZ and "
+                f"stand_in_key: {self.integrity_key} in connections/flightplan.yaml"
+            )
+            self.stand_in_key, self.integrity_key = self.integrity_key, None
+        self.integrity_key = self._known_key(self.integrity_key, "integrity_key")
+        self.stand_in_key = self._known_key(self.stand_in_key, "stand_in_key")
+        # As GPS_FIX_TYPE below: a protection level that has never been
+        # written means the installation has no integrity monitor; one that
+        # was written and went old means the monitor's link died (LOI).
+        self._protection_seen = False
+        self._intmon_out = self._known_key("FPLINTMON", "FPLINTMON output")
         # PA13: the termination input for CA/FA and HA holds. "ALT" (Indicated
         # Altitude, database/ahrs.yaml, ft) is published by mavlink/gpsd and by
         # the bench's X-Plane source -- unlike integrity_key, this has a real
@@ -177,6 +203,8 @@ class MainThread(threading.Thread):
         self.parent.db_callback_add("LAT", self._on_position)
         self.parent.db_callback_add("LONG", self._on_position)
         self.parent.db_callback_add("GPS_FIX_TYPE", self._on_fix_type)
+        if self.integrity_key:
+            self.parent.db_callback_add(self.integrity_key, self._on_protection)
 
     # ------------------------------------------------------------------
     # DB helpers
@@ -370,6 +398,25 @@ class MainThread(threading.Thread):
             return
         self._fix_type_seen = True
 
+    def _on_protection(self, key, value, udata=None):
+        # Only a write makes a protection-level source, as for the fix type.
+        if isinstance(value, tuple) and len(value) > 2 and value[2]:
+            return
+        self._protection_seen = True
+
+    def _known_key(self, key, what):
+        # A database from before HPL1 (an edited install copy) lacks the new
+        # keys: run as if nothing writes them, and say so once.
+        if not key:
+            return None
+        try:
+            self.parent.db_get_item(key)
+        except KeyError:
+            self.log.warning(f"flightplan: no {key} in the database, so {what} is off. "
+                             f"The installed database predates HPL1; merge the .dist beside it")
+            return None
+        return key
+
     def _position_time(self):
         # When the position was produced: the older of the two halves.
         return min(self.parent.db_get_item("LAT").timestamp, self.parent.db_get_item("LONG").timestamp)
@@ -383,17 +430,29 @@ class MainThread(threading.Thread):
         else:
             fix_type_ok = (fix_t[0] >= 3) and not fix_t[4]
 
+        # HPL1: (bound in nm or None, monitored).  A protection level, once
+        # its writer has written: live and valid, it is the bound; flagged
+        # bad or failed (the receiver has none to give) or gone old (the
+        # writer died), the bound is infinite and the gate raises LOI.
+        # Never written: integrity is unmonitored, and the accuracy
+        # stand-in is the bound if it is live, else there is none.
+        if self.integrity_key and self._protection_seen:
+            pl_t = self._read_tuple(self.integrity_key)
+            if not _quality_ok(pl_t):
+                return fix_type_ok, float("inf"), True
+            return fix_type_ok, pl_t[0] / GPS_ACCURACY_FT_PER_NM, True
+
         accuracy_nm = None
-        if self.integrity_key:
-            acc_t = self._read_tuple(self.integrity_key)
+        if self.stand_in_key:
+            acc_t = self._read_tuple(self.stand_in_key)
             if not acc_t[2]:
                 accuracy_nm = acc_t[0] / GPS_ACCURACY_FT_PER_NM
-        return fix_type_ok, accuracy_nm
+        return fix_type_ok, accuracy_nm, False
 
     def _read_altitude(self):
         # PA13: None (never terminates a CA/FA/HA leg) when the configured
         # source is disabled or hasn't actively published yet -- the same
-        # "no data" treatment _read_integrity already gives GPS_ACCURACY_HORIZ.
+        # "no data" treatment _read_integrity already gives the accuracy stand-in.
         if not self.altitude_key:
             return None
         alt_t = self._read_tuple(self.altitude_key)
@@ -406,11 +465,11 @@ class MainThread(threading.Thread):
         position_ok = self._position_seen and _quality_ok(lat_t) and _quality_ok(lon_t)
         gs = self._read("GS")
         magvar = self._read("MAGVAR")
-        fix_type_ok, accuracy_nm = self._read_integrity()
+        fix_type_ok, accuracy_nm, monitored = self._read_integrity()
         alt_ft = self._read_altitude()
 
         out = self.engine.update(lat_t[0], lon_t[0], gs, magvar, position_ok, fix_type_ok, accuracy_nm, now, alt_ft,
-                                 position_time=self._position_time())
+                                 position_time=self._position_time(), integrity_monitored=monitored)
         self._write_outputs(out)
         self._write_turn_ta(self.engine.turn_anticipations(gs, magvar), out["act_leg"], now)
         self._maybe_persist()
@@ -496,6 +555,8 @@ class MainThread(threading.Thread):
         self._setval("FPLPHASE", out["phase"])
         self._setval("FPLAPR", out["apr"])
         self._setval("FPLINTEG", out["integ"])
+        if self._intmon_out:
+            self._setval("FPLINTMON", out["integmon"])
         self._setval("CDISCALE", out["cdiscale"])
         self._setval("FPLCRS", out["crs"], fail=fail, bad=bad)
         self._setval("FPLXTK", out["xtk"], fail=fail, bad=bad)

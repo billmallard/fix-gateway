@@ -484,6 +484,17 @@ items:
   initial: true
   tol: 5000
 
+# HPL1: true while FPLINTEG's gate reads a protection level
+# (GPS_PROTECTION_HORIZ, live and written by a receiver).  false while it has
+# none and integrity is unmonitored: the gate falls back to the accuracy
+# stand-in, or to nothing.  Annunciate, never restrict: false changes no other
+# output.
+- key: FPLINTMON
+  description: "Integrity monitored: FPLINTEG's gate reads a protection level (false: no protection level, integrity unmonitored)"
+  type: bool
+  initial: false
+  tol: 5000
+
 - key: CDISCALE
   description: CDI full-scale deflection (ramps 1.0 -> 0.3 nm before the FAF)
   type: float

@@ -984,6 +984,36 @@ items:
   initial: 0
   tol: 2000
 
+# The GNSS integrity family (HPL1, AER-7459; roadmap 9.1 block proposed in
+# fix-gateway's HPL1 PR).  A protection level is the receiver's own integrity
+# bound on its position error, computed by its SBAS or fault-detection monitor
+# (HPL_SBAS/VPL_SBAS, or HPL_FD/HUL without SBAS), and compared with the alert
+# limit (AC 20-138D appendix 1).  It is not GPS_ACCURACY_HORIZ, the 95 %
+# accuracy (HFOM), which normally reads well below it.  Validity is the flags:
+# a writer sets fail while its receiver reports no protection level (fault
+# detection unavailable), and the key goes old when the writer stops.  Only a
+# DO-229-class monitor writes these keys; no writer on dev has one.  initial is
+# the max, so a reader that ignores the flags sees the worst figure (STXRC).
+- key: GPS_PROTECTION_HORIZ
+  description: "GNSS horizontal protection level (HPL), from the receiver's integrity monitor"
+  type: float
+  units: ft
+  min: 0
+  # As GPS_ACCURACY_HORIZ: above every flightplan HAL, so a saturated HPL
+  # still raises LOI (fix-gateway#52).
+  max: 100000
+  initial: 100000
+  tol: 2000
+
+- key: GPS_PROTECTION_VERT
+  description: "GNSS vertical protection level (VPL), from the receiver's integrity monitor"
+  type: float
+  units: ft
+  min: 0
+  max: 100000
+  initial: 100000
+  tol: 2000
+
 - key: GPS_FIX_TYPE
   description: "0-1: no fix, 2: 2D fix, 3: 3D fix. 4: 3D with DGPS. 5: 3D with RTK"
   type: int
