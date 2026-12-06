@@ -403,3 +403,19 @@ def test_a_bad_preference_is_refused_like_a_bad_mixer(database, tmp_path, monkey
     monkeypatch.setattr(audio.plugin, "preferences", {"audio_mixer": "speaker"})
     with pytest.raises(audio.plugin.PluginFail, match="speaker"):
         make(tmp_path, mixer="").start()
+
+
+def test_a_station_count_from_preferences_reaches_the_plugin(database, tmp_path):
+    # AUD3's route: config-pull writes `variables: {h: 2}` in
+    # preferences.yaml.custom and the server passes it to database.init
+    # (fix-gateway#408); the keys and the panel follow it.
+    database.init("src/fixgw/config/database.yaml", overrides={"h": 2})
+    assert "AUD2MIC" in database.listkeys() and "AUD3MIC" not in database.listkeys()
+    p = make(tmp_path)
+    p.start()
+    try:
+        assert p.panel.h == 2
+        assert request(database, p, "1 RX 3 OFF") == 0      # station 3 does not exist
+        assert request(database, p, "2 RX 2 OFF") == 1
+    finally:
+        p.shutdown()
