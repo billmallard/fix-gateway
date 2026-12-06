@@ -34,3 +34,22 @@ key that holds anything else was restored or set by the pilot.
 key marked persisted above at start (`config/connections/state_persist.yaml`),
 as it restores `NAVSRC`; the writer register counts it as a relay, not a
 second owner (`doc/key_writers.md`).
+
+**Buttons (MAPCTL2).** pyEfis ships one button per map toggle, each on its own
+touchscreen slot, so a head presses it by pulsing `TSBTN<node><slot>` and
+pyEfis stays the one writer of the key. `s` in
+`config/database/variables.yaml` is 62 so every node has the slots.
+
+| Slot | pyEfis button | Key |
+| --- | --- | --- |
+| 50 | DCLTR (`map-declutter`) | `MAPDCLTR` |
+| 53 | AIRPORTS (`map-airports`) | `MAPAIRPORTS` |
+| 54 | WAYPOINTS (`map-waypoints`) | `MAPFIXES` |
+| 55 | NAVAIDS (`map-navaids`) | `MAPNAVAIDS` |
+| 56 | AIRWAYS (`map-airways`) | `MAPAIRWAYS` |
+| 57 | ROADS (`map-roads`) | `MAPROADS` |
+| 58 | RIVERS (`map-rivers`) | `MAPRIVERS` |
+| 59 | STYLE (`map-style`, cycles STD and NAV) | `MAPSTYLE` |
+| 60 | RADAR (`map-radar`) | `MAPRADAR` |
+| 61 | METAR (`map-metar`) | `MAPMETAR` |
+| 62 | reserved for TRAFFIC (MAPCTL3) | `MAPTRAFFIC` |
