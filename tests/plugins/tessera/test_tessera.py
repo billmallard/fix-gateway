@@ -948,7 +948,7 @@ def test_rail_icons_are_glyphs_in_the_firmware_pack(name, ok):
     assert protocol.is_lucide(name) is ok
 
 
-def test_shipped_connection_lists_four_pages_that_load(database):
+def test_shipped_connection_lists_seven_pages_that_load(database):
     with open(SHIPPED_CONNECTION) as f:
         cfg = yaml.safe_load(f)["tessera"]
     assert "page" not in cfg
@@ -959,17 +959,22 @@ def test_shipped_connection_lists_four_pages_that_load(database):
         "tessera/flightplan.yaml",
         "tessera/com_1.yaml",
         "tessera/com_2.yaml",
+        "tessera/audio.yaml",
     ]
     cfg = dict(cfg, CONFIGPATH=os.path.abspath("src/fixgw/config"))
     cfg.pop("load"), cfg.pop("module")
     p = tessera.Plugin("tessera", cfg, {})
     assert [page.name for page in p.pages] == [
-        "SPIKE", "MAP", "AUTOPILOT", "FPL", "COM1", "COM2"
+        "SPIKE", "MAP", "AUTOPILOT", "FPL", "COM1", "COM2", "AUDIO"
     ]
-    assert p.icons == [None, MAP_ICON, "lc:e1de", "lc:e53e", "lc:e142", "lc:e1fb"]
+    assert p.icons == [
+        None, MAP_ICON, "lc:e1de", "lc:e53e", "lc:e142", "lc:e1fb", "lc:e0f1"
+    ]
     assert [page.focus for page in p.pages] == [
-        "TSBTN136", "TSBTN139", "TSBTN132", None, "TSBTN151", "TSBTN152"
+        "TSBTN136", "TSBTN139", "TSBTN132", None, "TSBTN151", "TSBTN152", None
     ]
+    # The audio page fills the rail.
+    assert len(p.pages) == protocol.RAIL_MAX
     # The map page writes nothing the first page does not already write,
     # bar its DECLUTTER key's pulse (DCLTR2).
     assert set(p.pages[1].written_keys()) - set(p.pages[0].written_keys()) == {"TSBTN150"}
