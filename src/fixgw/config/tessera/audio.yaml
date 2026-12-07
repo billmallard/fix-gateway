@@ -22,8 +22,9 @@
 # CREW, and does nothing.  MIC 1 and MIC 2 are the station's mic select.
 # ISO is lit while the seat is isolated (AUDsISO): its mic off the intercom
 # and the intercom out of its headset, its radios unchanged.  MODE shows the
-# aircraft's mode as its centre under the caption MODE; the seat's ISO is a
-# lamp, its ring lit and its caption ON or OFF.  The pilot's RADIOS and the crew's
+# aircraft's mode as its centre, in blue (the autopilot page's LVL blue),
+# under the caption MODE; the seat's ISO is a lamp, white or lit green, its
+# caption ON or OFF.  The pilot's RADIOS and the crew's
 # ALERTS cannot be turned off (invariants I1 and I2), so they show ALWAYS ON
 # with no press; a passenger has no mic select.  When AUDPATH goes old (the
 # audio plugin stopped), every lamp reads NO DATA and a press writes
@@ -36,7 +37,7 @@ views: [LISTEN, LEVELS]
 keys:
   # -- every view: the seat, the aircraft, the seat's isolation and alerts --
   - {id: 1, text: "SEAT {s}", station: {1: PILOT, 2: COPILOT, other: PASSENGER}}
-  - {id: 2, label: MODE, enum: {1: ISO, 2: CREW, 3: ALL},
+  - {id: 2, label: MODE, enum: {1: ISO, 2: CREW, 3: ALL}, color: "#4D8DFF",
      fixed: {stations: [3, 4, 5, 6, 7, 8], label: SET BY CREW},
      press: {command: AUDCMD, from: AUDMODE, step: {1: MODE CREW, 2: MODE ALL, 3: MODE ISO}}}
   - {id: 3, text: ISO,

@@ -457,9 +457,11 @@ What the page keeps to, from the brief:
   ` COM 1 `), which the firmware draws at its smallest size, still centred. For the same reason AUDIO PATH's cautions are amber text
   with no ring. The seat's isolation key reads ISO, lit while the seat is
   isolated, as on the usual panels (Bill, 2026-12-07); ISOLATE is 7 characters.
-  It stays distinct from MODE's ISO: MODE has no ring, its caption is always
-  MODE (or SET BY CREW), and the mode is its centre, where the seat's ISO is a
-  lamp whose ring lights and whose caption is ON or OFF.
+  It stays distinct from MODE's ISO: MODE's centre is blue (`#4D8DFF`, the
+  autopilot page's LVL blue) with no ring, and its caption is always MODE (or
+  SET BY CREW), where the seat's ISO is a white or lit-green lamp captioned ON
+  or OFF. Without the colour, a dark ISO lamp beside MODE at ISO differed only
+  by its caption.
 - **No knob focus.** The page has no `focus`, so opening it leaves pyEfis's knob
   alone (TESS8 D9).
 

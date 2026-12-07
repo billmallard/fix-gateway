@@ -67,7 +67,7 @@ _KEY_FIELDS = {
 # A lamp key's look comes from its state, so it takes no label, value or icon.
 _LAMP_FIELDS = {"id", "text", "press", "confirm", "view", "only", "fixed"}
 # A step key's look is its label and the value it shows, named by enum.
-_STEP_FIELDS = {"id", "label", "enum", "press", "view", "fixed"}
+_STEP_FIELDS = {"id", "label", "enum", "press", "view", "fixed", "color"}
 # A station key's look is the station's number and name.
 _STATION_FIELDS = {"id", "text", "station", "view"}
 
@@ -525,7 +525,7 @@ class Key:
         if value is None:
             label, color, text = LAMP_LOOKS[LAMP_NO_DATA][0], GREY, self.label
         else:
-            label, color, text = self.label, VALUE_COLOR, self.enum[value]
+            label, color, text = self.label, self.color, self.enum[value]
             if self.fixed and station in self.fixed[0]:
                 label = self.fixed[1]
         return {

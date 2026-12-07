@@ -29,6 +29,7 @@ from .test_tessera import SHIPPED_PAGE, Recorder, accepted, fast, rig, tile  # n
 AUDIO = "src/fixgw/config/tessera/audio.yaml"
 AUDIO_ICON = "lc:e0f1"  # Lucide "headphones"
 GREEN, WHITE = "#00FF00", "#FFFFFF"
+MODE_BLUE = "#4D8DFF"  # MODE's centre, apart from the seat's ISO lamp
 
 # The shipped page, view by view: key id -> the centre text, and the request
 # a press writes at station 1 from the state the first boot gives it
@@ -326,7 +327,7 @@ def test_the_first_boot_page(rig, database, gateway):
     assert {i: t for i, t in centre(panel).items() if i != 18} == {
         i: text for i, (text, _v) in {**COMMON, **LISTEN}.items()
     }
-    assert look(panel, MODE) == ("MODE", WHITE, 0)  # ALL, by name
+    assert look(panel, MODE) == ("MODE", MODE_BLUE, 0)  # ALL, by name
     assert look(panel, TX_COM1) == ("ON", GREEN, 100)
     assert look(panel, TX_COM2) == ("OFF", WHITE, 0)
     assert look(panel, RADIOS) == ("ALWAYS ON", GREEN, 100)
@@ -664,7 +665,7 @@ def test_iso_is_lit_while_the_seat_is_isolated(rig, database, gateway):
     assert verbs(rec) == ["ISO 1 ON", "ISO 1 OFF"]
     assert settled(p, panel, lambda pn: look(pn, ISO) == ("OFF", WHITE, 0))
     # The aircraft's mode stays MODE's: its caption, its centre, no ring.
-    assert look(panel, MODE) == ("MODE", WHITE, 0) and centre(panel)[MODE] == "ALL"
+    assert look(panel, MODE) == ("MODE", MODE_BLUE, 0) and centre(panel)[MODE] == "ALL"
 
 
 def test_mode_takes_no_press_at_a_passengers_seat(rig, database, gateway):
@@ -675,11 +676,11 @@ def test_mode_takes_no_press_at_a_passengers_seat(rig, database, gateway):
     assert accepted(p, panel)
     press(p, panel, SEAT)
     assert settled(p, panel, lambda pn: centre(pn)[SEAT] == "SEAT 2")
-    assert look(panel, MODE) == ("MODE", WHITE, 0)
+    assert look(panel, MODE) == ("MODE", MODE_BLUE, 0)
     for seat in ("SEAT 3", "SEAT 4"):
         press(p, panel, SEAT)
         assert settled(p, panel, lambda pn: centre(pn)[SEAT] == seat)
-        assert look(panel, MODE) == ("SET BY CREW", WHITE, 0)
+        assert look(panel, MODE) == ("SET BY CREW", MODE_BLUE, 0)
         assert centre(panel)[MODE] == "ALL"
         press(p, panel, MODE, "alert")
     assert rec.calls == []
