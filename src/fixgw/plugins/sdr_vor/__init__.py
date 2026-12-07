@@ -5,8 +5,21 @@ only. Never presented as a certified, approach or IFR source; marked
 supplemental wherever it is shown (NAV<n>SUPP). No glideslope.
 
 The plugin is one NAV radio slot (``nav_slot``, NAV2 by default so it never
-shares keys with a real NAV1 radio). It tunes to the frequency the pilot sets
-in ``NAV<n>FREQ``, decodes the station, and writes the slot's existing keys:
+shares keys with a real NAV1 radio). It is that slot's radio in the NAV radio
+contract (NAVR1, doc/nav_radio_keys.md): the pilot asks, the radio reports.
+
+    NAV<n>FREQSET     the pilot's active tune, kHz (113900). 0 asks for no
+                      frequency, and releases the SDR.
+    NAV<n>STDFREQSET  the pilot's standby tune, kHz. 0 clears the standby.
+    NAVCMD<n>         "<seq> SWAP" exchanges active and standby.
+
+A request that is not a 50 kHz channel in 108000-117950 kHz, or a verb other
+than SWAP, is refused and logged. Each request is taken from the write itself
+(a database callback), and acted on at the next pass of the thread. It reports
+what it is tuned to, and decodes the station into the slot's existing keys:
+
+    NAV<n>FREQ  the active frequency, MHz; 0 while none is selected.
+    NAV<n>STDFREQ  the standby frequency, MHz; 0 while none is set.
 
     NAV<n>DH    1 when the decoder vouches for the signal, else 0. Compute
                 copies it into NAV<n>CDIV, so the HSI hides the needle.
@@ -19,7 +32,9 @@ in ``NAV<n>FREQ``, decodes the station, and writes the slot's existing keys:
                 selects it into NAVSUPP, and the HSI marks the source.
     VOR<n>BRG   bearing TO the station, magnetic; failed unless a valid VOR.
 
-It reads NAV<n>FREQ and NAV<n>CRS, and writes neither.
+It reads NAV<n>CRS and does not write it. It does not decode the Morse
+ident, so it never writes NAV<n>ID: that key carries only a decoded ident
+(AIM 1-1-3.c), and stays old on this slot.
 
 The radio is ``rtl_sdr`` run as a subprocess, writing raw 8-bit IQ to its
 stdout; nothing is linked. With no frequency selected (0, or not a VOR or
@@ -29,6 +44,7 @@ radio, for tests and for checking recorded signals. Design note:
 docs/sdr_vor.md.
 """
 
+import collections
 import math
 import os
 import select
@@ -46,6 +62,30 @@ SUPPLEMENTAL = (
 
 # Seconds between decodes. Each decode covers the last DecoderConfig.window_s.
 HOP_S = 0.5
+
+# The pilot's requests, one row per key: (key, slot, kind). Spelled out, not
+# built, so the writer register's scan sees the plugin take them.
+REQUESTS = (
+    ("NAV1FREQSET", 1, "act"),
+    ("NAV1STDFREQSET", 1, "std"),
+    ("NAVCMD1", 1, "cmd"),
+    ("NAV2FREQSET", 2, "act"),
+    ("NAV2STDFREQSET", 2, "std"),
+    ("NAVCMD2", 2, "cmd"),
+)
+
+
+def command_verb(line):
+    """The verb of a ``"<seq> VERB [arg]"`` command, or None when the line
+    does not parse (no seq, or no verb)."""
+    parts = line.split()
+    if len(parts) < 2:
+        return None
+    try:
+        int(parts[0])
+    except ValueError:
+        return None
+    return parts[1].upper()
 
 
 def rtl_sdr_path(configured):
@@ -168,6 +208,7 @@ class Plugin(plugin.PluginBase):
         n = str(slot)
         self.keys = {
             "freq": f"NAV{n}FREQ",
+            "std": f"NAV{n}STDFREQ",
             "crs": f"NAV{n}CRS",
             "dh": f"NAV{n}DH",
             "cdi": f"NAV{n}CDI",
@@ -203,15 +244,65 @@ class Plugin(plugin.PluginBase):
         self.status["rtl_sdr starts"] = 0
         self.status["Decodes"] = 0
         self.thread = MainThread(self)
+        # The radio's own state: what it is tuned to, and its standby, MHz.
+        self.active_mhz = None
+        self.standby_mhz = None
+        # (kind, value) requests from the bus, in the order written. The
+        # callbacks run on the writer's thread; the deque is the handoff.
+        self.requests = collections.deque()
+        self.callbacks = []
+        for key, request_slot, kind in REQUESTS:
+            if request_slot == slot:
+                cb = self._request_callback(kind)
+                self.db_callback_add(key, cb)
+                self.callbacks.append((key, cb))
+
+    # -- requests ------------------------------------------------------------
+
+    def _request_callback(self, kind):
+        def callback(_key, value, _udata):
+            value = value[0] if isinstance(value, tuple) else value
+            if kind == "cmd":
+                if value:
+                    self.requests.append((kind, str(value)))
+            else:
+                self.requests.append((kind, int(value)))
+
+        return callback
+
+    def take_requests(self):
+        """Act on the pilot's requests, oldest first."""
+        while self.requests:
+            kind, value = self.requests.popleft()
+            side = "active" if kind == "act" else "standby"
+            if kind == "cmd":
+                if command_verb(value) != "SWAP":
+                    self.log.warning(
+                        f"NAV{self.slot} command {value!r} refused: SWAP is the only command"
+                    )
+                    continue
+                self.active_mhz, self.standby_mhz = self.standby_mhz, self.active_mhz
+                self.log.info(f"NAV{self.slot} swap")
+                continue
+            if value == 0:
+                mhz = None
+            elif dsp.navaid_kind(value / 1000.0):
+                mhz = value / 1000.0
+            else:
+                self.log.warning(
+                    f"NAV{self.slot} {side} request {value} kHz refused: not a "
+                    "50 kHz channel in 108000-117950 kHz"
+                )
+                continue
+            if kind == "act":
+                self.active_mhz = mhz
+            else:
+                self.standby_mhz = mhz
 
     # -- tuning --------------------------------------------------------------
 
     def selected_mhz(self):
-        value = self.db_read(self.keys["freq"])
-        freq, fail = value[0], value[4]
-        if fail or not freq:
-            return None
-        return freq if dsp.navaid_kind(freq) else None
+        return self.active_mhz
 
     def retune(self, mhz):
         self.release()
@@ -244,6 +335,7 @@ class Plugin(plugin.PluginBase):
     # -- one pass of the thread ----------------------------------------------
 
     def step(self):
+        self.take_requests()
         mhz = self.selected_mhz()
         if mhz != self.tuned_mhz:
             self.retune(mhz)
@@ -314,7 +406,19 @@ class Plugin(plugin.PluginBase):
         else:
             self.publish_invalid()
             return
+        self.publish_tuning()
         self.last_publish = time.monotonic()
+
+    def publish_tuning(self):
+        """The radio's report: its active and standby frequency, 0 for none."""
+        # writes: NAV1FREQ, NAV2FREQ
+        self.db_get_item(self.keys["freq"]).set(
+            self.active_mhz or 0.0, old=False, bad=False, fail=False
+        )
+        # writes: NAV1STDFREQ, NAV2STDFREQ
+        self.db_get_item(self.keys["std"]).set(
+            self.standby_mhz or 0.0, old=False, bad=False, fail=False
+        )
 
     def publish_invalid(self):
         """Tuned but not vouched for, or not tuned: no needle, no bearing."""
@@ -325,6 +429,7 @@ class Plugin(plugin.PluginBase):
         self._set("type", self.kind or 0)
         self._set("gsf", 1.0)
         self._set("supp", 1.0)
+        self.publish_tuning()
         self.last_publish = time.monotonic()
 
     def publish_none(self):
@@ -341,6 +446,12 @@ class Plugin(plugin.PluginBase):
         self.thread.stop()
         if self.thread.is_alive():
             self.thread.join(3.0)
+        for key, cb in self.callbacks:
+            try:
+                self.db_callback_del(key, cb)
+            except Exception:
+                pass
+        self.callbacks = []
         if self.thread.is_alive():
             raise plugin.PluginFail
 
