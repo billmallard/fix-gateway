@@ -1491,7 +1491,7 @@ def test_declutter_key_and_its_touchscreen_slot_exist(database):
 def test_map_toggle_slots_exist_on_every_node(database):
     # MAPCTL2 (pyEfis#755): 53 to 61 are pyEfis's map toggle buttons
     # (AIRPORTS, WAYPOINTS, NAVAIDS, AIRWAYS, ROADS, RIVERS, STYLE, RADAR,
-    # METAR), a head pulses them, and 62 is reserved for TRAFFIC (MAPCTL3).
+    # METAR), a head pulses them, and 62 is TRAFFIC (MAPCTL3).
     # 62 is the top slot.
     for node in range(1, 6):
         for slot in range(53, 63):

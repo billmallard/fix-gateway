@@ -2813,7 +2813,7 @@ MAPRANGE: {units: NM, readers: {tessera: 'optional: a key''s `show` on the page'
 MAPRIVERS: {units: '', pyefis: [pyefis/instruments/map]}
 MAPROADS: {units: '', pyefis: [pyefis/instruments/map]}
 MAPSTYLE: {units: index, no_writer: 'written only through pyEfis panel config (the STYLE button''s data binding) and a live binding''s start-up seed, which the register does not see, as CASACKBTN''s config-named button is; state_persist restores it'}
-MAPTRAFFIC: {units: '', no_writer: 'the pyEfis map writes it once MAPCTL3 adds the pilot''s traffic toggle; state_persist restores it'}
+MAPTRAFFIC: {units: '', pyefis: [pyefis/instruments/map]}
 MAVADJ: {units: '', writers: [mavlink]}
 MAVMODE: {units: '', writers: [mavlink]}
 MAVMSG: {units: '', writers: [mavlink]}
