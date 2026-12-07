@@ -711,8 +711,6 @@ def _press(key_id, press):
             "key {}: a switch's verbs are turn_on: and turn_off: (YAML reads "
             "a bare on: or off: as true or false)".format(key_id)
         )
-    if set(press) == {"pulse"} and isinstance(press["pulse"], str):
-        return ("pulse", press["pulse"], None)
     if set(press) == {"set", "value"} and isinstance(press["set"], str):
         return ("set", press["set"], press["value"])
     if set(press) == {"view"} and isinstance(press["view"], str) and press["view"]:
@@ -726,6 +724,10 @@ def _press(key_id, press):
         and (press.get("value") is None or type(press["value"]) is int)
     )
     rest = set(press) - lamp
+    # `{pulse: TSBTN153, from: MAPAIRPORTS}` (TESS9): a lamp whose press
+    # pulses the pyEfis button that toggles the key it lights from.
+    if lamp_ok and rest == {"pulse"} and isinstance(press["pulse"], str):
+        return ("pulse", press["pulse"], None)
     if lamp_ok and isinstance(press.get("command"), str):
         if rest == {"command", "verb"} and _verb(press["verb"]):
             return ("command", press["command"], press["verb"])
@@ -752,8 +754,8 @@ def _press(key_id, press):
         ):
             return ("step", press["command"], dict(press["step"]))
     raise PageError(
-        "key {}: press is {{pulse: KEY}}, {{set: KEY, value: V}}, "
-        "{{command: KEY, verb: VERB}} with an optional from, "
+        "key {}: press is {{set: KEY, value: V}}, "
+        "{{pulse: KEY}} or {{command: KEY, verb: VERB}} with an optional from, "
         "{{command: KEY, turn_on: VERB, turn_off: VERB, from: KEY}}, "
         "{{command: KEY, step: {{VALUE: VERB, ...}}, from: KEY}} or "
         "{{view: VIEW}}".format(key_id)
