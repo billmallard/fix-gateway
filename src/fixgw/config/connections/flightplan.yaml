@@ -17,12 +17,16 @@ flightplan:
   terminal_nm: 30           # ENR/TERM threshold, distance from dep/dest
   approach_ramp_nm: 2.0     # LNAV ramp starts this far before the FAF
   alert_s: 10               # FPLALERT lead time (or 1 nm, whichever is longer)
-  # The accuracy/protection key FPLINTEG gates on above the phase's HAL
-  # (database/ahrs.yaml, feet -- converted to nm here). Confirmed writers:
-  # mavlink, gpsd. Not written by xplane -- on the bench FPLINTEG stays true
-  # and FPLMSG reads "NO INTEGRITY DATA" once per plan activation, which is
-  # expected (doc/flightplan_keys.md "Integrity key for FP2").
-  integrity_key: GPS_ACCURACY_HORIZ
+  # HPL1: FPLINTEG gates on a protection level above the phase's HAL
+  # (database/ahrs.yaml, feet -- converted to nm here). No writer on dev has
+  # one yet, so FPLINTMON reads false (integrity unmonitored) and the gate
+  # falls back to the accuracy stand-in, written by mavlink and gpsd. Not
+  # written by xplane -- on the bench FPLINTEG stays true and FPLMSG reads
+  # "NO INTEGRITY DATA" once per plan activation, which is expected
+  # (doc/flightplan_keys.md "Integrity key for FP2").  An accuracy key named
+  # as integrity_key is read as the stand-in, with a warning.
+  integrity_key: GPS_PROTECTION_HORIZ
+  stand_in_key: GPS_ACCURACY_HORIZ
   hal_nm:
     enr: 2.0
     term: 1.0

@@ -1362,6 +1362,7 @@ def test_flight_plan_keys_exist_with_specified_types_and_ranges(database):
         "FPLPHASE": ("str", None, None),
         "FPLAPR": ("int", 0, 3),
         "FPLINTEG": ("bool", None, None),
+        "FPLINTMON": ("bool", None, None),
         "CDISCALE": ("float", 0.3, 2.0),
         "FPLCRS": ("float", 0.0, 359.9),
         "FPLXTK": ("float", -100.0, 100.0),

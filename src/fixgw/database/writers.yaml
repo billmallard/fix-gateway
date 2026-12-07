@@ -2143,6 +2143,7 @@ FPLIMPDONE: {units: '', pyefis: [pyefis/flightplan], readers: {fpl_exchange: 'op
 FPLIMPNAME: {units: '', writers: [fpl_exchange], handoff: 'staging: FPLIMPSEQ, written last'}
 FPLIMPSEQ: {units: '', writers: [fpl_exchange]}
 FPLINTEG: {units: '', writers: [flightplan]}
+FPLINTMON: {units: '', writers: [flightplan]}
 FPLLDSEQ: {units: '', writers: [flightplan], readers: {fpl_exchange: 'optional: the loaded plan, offered to the EFB', xplane: 'optional: a new value sends the loaded plan to X-Plane (crossfill.py)'}}
 FPLMSG: {units: '', writers: [flightplan]}
 FPLNAME: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan], readers: {flightplan: optional, fpl_exchange: 'optional: the loaded plan, offered to the EFB'}, handoff: 'staging: FPLSEQ, written last'}
