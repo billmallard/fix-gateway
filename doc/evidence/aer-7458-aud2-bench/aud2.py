@@ -315,8 +315,10 @@ def main():
     case("L_seat3", 1, None, None, L("PASSENGER", "SEAT 3"), local=seat_next)
     case("M_mic_crew_only", 7, None, {"AUD3MIC": 0}, L("CREW ONLY", " MIC 1 "))
     case("N_alerts3_on", 4, "LISTEN 3 ALRT ON", {"AUD3ALRT": True}, L("ON", "ALERTS"))
-    case("O_ics3_off", 3, "ISO 3 ON", {"AUD3ISO": True, "AUD3GRP": 0}, L("OFF", "ICS"))
-    case("P_ics3_on", 3, "ISO 3 OFF", {"AUD3ISO": False}, L("ON", "ICS"))
+    case("O_iso3_on", 3, "ISO 3 ON", {"AUD3ISO": True, "AUD3GRP": 0}, L("ON", "ISO"))
+    case("P_iso3_off", 3, "ISO 3 OFF", {"AUD3ISO": False}, L("OFF", "ISO"))
+    # MODE is the crew's: at a passenger's seat it shows the mode and does nothing.
+    case("P2_mode_set_by_crew", 2, None, {"AUDMODE": 2}, L("SET BY CREW", " CREW "))
     case("Q_alerts3_off", 4, "LISTEN 3 ALRT OFF", {"AUD3ALRT": False}, L("OFF", "ALERTS"))
     case("R_seat4", 1, None, None, L("PASSENGER", "SEAT 4"), local=seat_next)
     case("S_seat1", 1, None, None, L("PILOT", "SEAT 1"), local=seat_next)
