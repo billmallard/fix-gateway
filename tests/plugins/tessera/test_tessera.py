@@ -541,23 +541,127 @@ def test_the_range_keys_pulse_pyefis_map_range_buttons(rig, database, key_id, pu
     assert rec.calls == [(pulsed, True), (pulsed, False)]
 
 
-def test_the_declutter_key_names_each_level_and_pulses_the_glass_slot(rig, database):
-    """DCLTR2 (CAP-217): the map page's key 4 shows MAPDCLTR as ALL, -1, -2,
-    -3 and -4 (DCLTR3 split fixes and airways), and a press pulses TSBTN150, the glass DCLTR button's slot, so
-    the head steps the level as the glass does."""
+# The shipped map page (TESS9): id -> (name, shown key, pulsed key, lamp).
+# The name is a plain key's label or a lamp's centre.  Every press pulses a
+# pyEfis map button's slot (MAPCTL2, doc/map_keys.md), and every key shows
+# the map key the button writes, never the press.
+MAP_KEYS = {
+    1: ("MAP RANGE", "MAPRANGE", "TSBTN139", False),
+    2: ("RANGE", None, "TSBTN137", False),
+    3: ("RANGE", None, "TSBTN138", False),
+    4: ("STYLE", "MAPSTYLE", "TSBTN159", False),
+    5: ("RADAR", "MAPRADAR", "TSBTN160", True),
+    6: ("METAR", "MAPMETAR", "TSBTN161", True),
+    7: ("APT", "MAPAIRPORTS", "TSBTN153", True),
+    8: ("WPT", "MAPFIXES", "TSBTN154", True),
+    9: ("NAVAID", "MAPNAVAIDS", "TSBTN155", True),
+    10: ("AWY", "MAPAIRWAYS", "TSBTN156", True),
+    11: ("ROADS", "MAPROADS", "TSBTN157", True),
+    12: ("RIVERS", "MAPRIVERS", "TSBTN158", True),
+    18: ("MENU", None, "SYSMENU", False),
+}
+MAP_LAMPS = [k for k, v in MAP_KEYS.items() if v[3]]
+MAP_IDS = sorted(MAP_KEYS)
+
+
+def test_the_map_page_has_a_key_per_layer_and_no_declutter():
+    """TESS9 (AER-7530): the shipped map page's keys, what each shows and
+    what each press pulses.  DECLUTTER left the head: no key shows MAPDCLTR
+    or pulses TSBTN150, the glass DCLTR button's slot."""
+    page = Page.load(SHIPPED_MAP)
+    assert page.name == "MAP" and page.focus == "TSBTN139"
+    got = {
+        k.id: (
+            k.text if k.lamp else k.label,
+            k.lamp[0] if k.lamp else k.show,
+            k.press[1],
+            bool(k.lamp),
+        )
+        for k in page.keys
+    }
+    assert got == MAP_KEYS
+    assert all(k.press[0] == "pulse" for k in page.keys)
+    assert all(k.lamp[1] is None for k in page.keys if k.lamp)  # lit while true
+    assert "MAPDCLTR" not in page.named_keys()
+    assert "TSBTN150" not in page.named_keys()
+
+
+def test_each_map_key_pulses_its_pyefis_button(rig, database):
+    """TESS9: a press pulses the key's pyEfis button slot, True then False,
+    and nothing else.  One rig for every key: the database fixture reloads
+    the whole database per test."""
     rec = Recorder()
-    database.callback_add("test", "TSBTN150", rec, None)
+    for _name, _shown, pulsed, _lamp in MAP_KEYS.values():
+        database.callback_add("test", pulsed, rec, None)
     p, panel = rig(page=SHIPPED_MAP)
     assert accepted(p, panel)
-    assert tile(panel, 4)["label"] == "DECLUTTER"
-    assert tile(panel, 4)["gauge"]["t"] == "ALL"     # the shipped initial 0
-    for level, text in ((1, "-1"), (2, "-2"), (3, "-3"), (4, "-4"), (0, "ALL")):
-        database.write("MAPDCLTR", level)
-        wait_until(lambda: tile(panel, 4)["gauge"]["t"] == text)
+    for key_id, (_name, _shown, pulsed, _lamp) in MAP_KEYS.items():
+        del rec.calls[:]
+        panel.press(key_id)
+        wait_until(lambda: ("ok", key_id) in panel.feedback)
+        assert rec.calls == [(pulsed, True), (pulsed, False)], key_id
+
+
+def test_a_layer_lamp_follows_its_key_not_the_press(rig, database):
+    """TESS9: a layer key is lit, a full green ring over ON, while its layer
+    key is true, and dark, an empty ring over OFF, while it is false.  The
+    lamp changes in place, and a press alone changes nothing: pyEfis's
+    button writes the layer key, and no pyEfis runs here."""
+
+    def look(key_id, on):
+        text = MAP_KEYS[key_id][0]
+        return {
+            "id": key_id,
+            "label": "ON" if on else "OFF",
+            "color": "#00FF00" if on else "#FFFFFF",
+            "gauge": {
+                "p": 100 if on else 0,
+                "t": " %s " % text if len(text) in (4, 5) else text,
+            },
+        }
+
+    for key_id in MAP_LAMPS:
+        database.write(MAP_KEYS[key_id][1], False)
+    p, panel = rig(page=SHIPPED_MAP)
+    assert accepted(p, panel)
+    for key_id in MAP_LAMPS:
+        shown = MAP_KEYS[key_id][1]
+        assert tile(panel, key_id) == look(key_id, False)
+        database.write(shown, True)
+        wait_until(lambda: tile(panel, key_id) == look(key_id, True))
+        panel.press(key_id)
+        wait_until(lambda: ("ok", key_id) in panel.feedback)
+        assert tile(panel, key_id) == look(key_id, True)
+        database.write(shown, False)
+        wait_until(lambda: tile(panel, key_id) == look(key_id, False))
     assert panel.rebuilds == 1
-    panel.press(4)
-    wait_until(lambda: ("ok", 4) in panel.feedback)
-    assert rec.calls == [("TSBTN150", True), ("TSBTN150", False)]
+
+
+def test_the_style_key_names_the_map_style(rig, database):
+    """TESS9: key 4 shows MAPSTYLE as STD (0, standard) or NAV (1, nav
+    only), pyEfis's map-style button's own words, and is never lit."""
+    database.write("MAPSTYLE", 0)
+    p, panel = rig(page=SHIPPED_MAP)
+    assert accepted(p, panel)
+    assert tile(panel, 4)["label"] == "STYLE"
+    assert tile(panel, 4)["gauge"] == {"p": 0, "t": "STD"}
+    database.write("MAPSTYLE", 1)
+    wait_until(lambda: tile(panel, 4)["gauge"] == {"p": 0, "t": "NAV"})
+    assert panel.rebuilds == 1
+
+
+@pytest.mark.parametrize(
+    "press",
+    [
+        {"pulse": "MAPROADS", "from": ""},
+        {"pulse": "MAPROADS", "from": "MAPROADS", "value": "1"},
+        {"pulse": "MAPROADS", "from": "MAPROADS", "verb": "X"},
+    ],
+    ids=["empty-from", "value-not-int", "pulse-and-verb"],
+)
+def test_a_pulse_lamp_is_refused_when_malformed(press):
+    with pytest.raises(PageError):
+        Page({"keys": [{"id": 1, "text": "ROADS", "press": press}]})
 
 
 def test_the_baro_key_pulses_pyefis_baro_focus_button(rig, database):
@@ -768,7 +872,7 @@ def test_a_rail_tap_shows_that_page(rig):
     assert accepted(p, panel) and railed(p, panel)
     assert ids(panel) == list(range(1, 13)) + [18]
     assert panel.tap_rail(1)
-    wait_until(lambda: ids(panel) == [1, 2, 3, 4, 18])
+    wait_until(lambda: ids(panel) == MAP_IDS)
     assert accepted(p, panel, 2)
     assert panel.context["page"] == "MAP" and panel.lit_rail() == 1
     assert p.get_status()["Page"] == "MAP"
@@ -783,7 +887,7 @@ def test_a_swipe_right_goes_back_to_the_first_page(rig):
     p, panel = rig(pages=TWO_PAGES)
     assert accepted(p, panel) and railed(p, panel)
     panel.tap_rail(1)
-    wait_until(lambda: ids(panel) == [1, 2, 3, 4, 18])
+    wait_until(lambda: ids(panel) == MAP_IDS)
     assert panel.swipe_right()
     wait_until(lambda: ids(panel) == list(range(1, 13)) + [18])
 
@@ -878,7 +982,7 @@ def test_rail_is_sent_again_after_a_restart_and_the_page_kept(rig):
     wait_until(lambda: p.thread.counters["rails"] == 2)
     assert p.thread.counters["connects"] == 1
     assert accepted(p, panel, 3)
-    assert ids(panel) == [1, 2, 3, 4, 18] and panel.context["page"] == "MAP"
+    assert ids(panel) == MAP_IDS and panel.context["page"] == "MAP"
     assert panel.lit_rail() == 1
 
 
@@ -892,7 +996,7 @@ def test_rail_is_sent_again_after_a_reconnect_and_the_page_kept(rig):
     wait_until(lambda: len(panel.lines("AD_RAIL ")) == 2 and panel.rail)
     assert panel.drawn_rail()[1]["g"] == "MAP"
     assert accepted(p, panel, 3)
-    assert ids(panel) == [1, 2, 3, 4, 18] and panel.context["page"] == "MAP"
+    assert ids(panel) == MAP_IDS and panel.context["page"] == "MAP"
 
 
 def test_a_rail_tap_before_the_panel_accepted_the_rail_is_ignored(rig, database):
@@ -975,9 +1079,11 @@ def test_shipped_connection_lists_seven_pages_that_load(database):
     ]
     # The audio page fills the rail.
     assert len(p.pages) == protocol.RAIL_MAX
-    # The map page writes nothing the first page does not already write,
-    # bar its DECLUTTER key's pulse (DCLTR2).
-    assert set(p.pages[1].written_keys()) - set(p.pages[0].written_keys()) == {"TSBTN150"}
+    # The map page writes nothing the first page does not already write, bar
+    # its map toggle buttons' pulses (TESS9).
+    assert set(p.pages[1].written_keys()) - set(p.pages[0].written_keys()) == {
+        "TSBTN%d" % n for n in range(153, 162)
+    }
 
 
 def test_a_com_page_under_its_old_windows_reserved_name_loads_the_new_file(
