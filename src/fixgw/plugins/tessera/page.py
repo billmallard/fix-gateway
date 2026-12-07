@@ -67,7 +67,7 @@ _KEY_FIELDS = {
 # A lamp key's look comes from its state, so it takes no label, value or icon.
 _LAMP_FIELDS = {"id", "text", "press", "confirm", "view", "only", "fixed"}
 # A step key's look is its label and the value it shows, named by enum.
-_STEP_FIELDS = {"id", "label", "enum", "press", "view"}
+_STEP_FIELDS = {"id", "label", "enum", "press", "view", "fixed"}
 # A station key's look is the station's number and name.
 _STATION_FIELDS = {"id", "text", "station", "view"}
 
@@ -325,6 +325,10 @@ class Key:
                 "to {} characters".format(self.id, LAMP_TEXT_MAX)
             )
         self.text = ""
+        # `fixed`: the stations where the key shows the value under the
+        # fixed label and takes no press (the audio page's MODE away from
+        # the crew's seats).
+        self.fixed = _stations(self.id, entry, "fixed")
 
     def _station_key(self, entry):
         """`station: {1: PILOT, 2: COPILOT, other: PASSENGER}`: the key shows
@@ -426,11 +430,11 @@ class Key:
         """The lamp state a press acts on, or None where a press cannot act:
         the station is outside `only`, inside `fixed`, or the state is not
         known.  A step key's is the value it shows."""
+        if self.fixed and station in self.fixed[0]:
+            return None
         if self.step:
             return self.stepped(read, station, healthy)
         if self.only and station not in self.only[0]:
-            return None
-        if self.fixed and station in self.fixed[0]:
             return None
         state = self.lamp_state(read, station, healthy)
         return None if state == LAMP_NO_DATA else state
@@ -522,6 +526,8 @@ class Key:
             label, color, text = LAMP_LOOKS[LAMP_NO_DATA][0], GREY, self.label
         else:
             label, color, text = self.label, VALUE_COLOR, self.enum[value]
+            if self.fixed and station in self.fixed[0]:
+                label = self.fixed[1]
         return {
             "id": self.id,
             "label": label,

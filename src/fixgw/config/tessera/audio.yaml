@@ -14,12 +14,16 @@
 # every station key acts on the seat it shows, steps through them, 1 to h
 # (variables.yaml); it is the head's own choice and writes nothing.  The top
 # row is the same in both views: the seat, the aircraft's mode, the seat's
-# intercom and alerts, the audio path, and the view switch.  MODE shows
+# isolation and alerts, the audio path, and the view switch.  MODE shows
 # AUDMODE and steps ISO, CREW, ALL, ISO: a press asks for the mode after the
 # one it shows, so from ALL one press is ISO, and two heads pressing at once
-# ask for the same mode.  MIC 1 and MIC 2 are the station's mic select; ICS
-# is lit while the station is on the intercom, so it lights from AUDsISO
-# false and a press on it asks ISO ON.  The pilot's RADIOS and the crew's
+# ask for the same mode.  MODE is for the whole aircraft, so it takes a press
+# only at the crew's seats; at a passenger's seat it shows the mode, SET BY
+# CREW, and does nothing.  MIC 1 and MIC 2 are the station's mic select.
+# ISO is lit while the seat is isolated (AUDsISO): its mic off the intercom
+# and the intercom out of its headset, its radios unchanged.  MODE shows the
+# aircraft's mode as its centre under the caption MODE; the seat's ISO is a
+# lamp, its ring lit and its caption ON or OFF.  The pilot's RADIOS and the crew's
 # ALERTS cannot be turned off (invariants I1 and I2), so they show ALWAYS ON
 # with no press; a passenger has no mic select.  When AUDPATH goes old (the
 # audio plugin stopped), every lamp reads NO DATA and a press writes
@@ -30,12 +34,13 @@ stations: AUD{s}RX
 health: AUDPATH
 views: [LISTEN, LEVELS]
 keys:
-  # -- every view: the seat, the aircraft, the seat's intercom and alerts ---
+  # -- every view: the seat, the aircraft, the seat's isolation and alerts --
   - {id: 1, text: "SEAT {s}", station: {1: PILOT, 2: COPILOT, other: PASSENGER}}
   - {id: 2, label: MODE, enum: {1: ISO, 2: CREW, 3: ALL},
+     fixed: {stations: [3, 4, 5, 6, 7, 8], label: SET BY CREW},
      press: {command: AUDCMD, from: AUDMODE, step: {1: MODE CREW, 2: MODE ALL, 3: MODE ISO}}}
-  - {id: 3, text: ICS,
-     press: {command: AUDCMD, turn_on: "ISO {s} OFF", turn_off: "ISO {s} ON", from: "AUD{s}ISO", value: 0}}
+  - {id: 3, text: ISO,
+     press: {command: AUDCMD, turn_on: "ISO {s} ON", turn_off: "ISO {s} OFF", from: "AUD{s}ISO"}}
   - {id: 4, text: ALERTS, fixed: {stations: [1, 2], label: ALWAYS ON},
      press: {command: AUDCMD, turn_on: "LISTEN {s} ALRT ON", turn_off: "LISTEN {s} ALRT OFF", from: "AUD{s}ALRT"}}
   - {id: 5, label: AUDIO PATH, show: AUDPATH, caution: [2, 4, 5],

@@ -167,7 +167,7 @@ keys:
 | `view` | The view the key belongs to. |
 | `station` | A station key, as `{1: PILOT, 2: COPILOT, other: PASSENGER}`: its centre is `text` with `{s}` as the station shown, its label the station's name, and a press shows the next station, after the last the first. It writes nothing. |
 | `only` | On a lamp key, `{stations: [1, 2], label: CREW ONLY}`: at any other station the key is grey with that label, and a press writes nothing. |
-| `fixed` | On a lamp key, `{stations: [1], label: ALWAYS ON}`: at those stations the state cannot change. The key shows it, with that label when on, and a press writes nothing. |
+| `fixed` | On a lamp key, `{stations: [1], label: ALWAYS ON}`: at those stations the state cannot change. The key shows it, with that label when on, and a press writes nothing. On a step key, the same: at those stations it shows the value under that label and takes no press (MODE's `SET BY CREW`). |
 | `caution` | Whole-number values of `show` that are a caution, as `[2, 4, 5]`: drawn amber. Old, bad or failed shows `NO DATA` in amber too, so the key never shows a stale value. |
 | `color` | The centre text colour as `#RRGGBB`. The panel decides whether a colour is valid. |
 | `confirm` | `true`: the press is sent only after a 600 ms hold (the panel's `cf`). |
@@ -382,14 +382,14 @@ configurator does not edit them (TESS8).
 ![The audio page: the listen view at the pilot's seat, the copilot's and a passenger's, and the levels view](images/tessera/audio_listen.png)
 
 The top row is the same in both views: SEAT first, because every station key
-acts on the seat it shows, then the aircraft's MODE, the seat's ICS and ALERTS,
+acts on the seat it shows, then the aircraft's MODE, the seat's ISO and ALERTS,
 the audio path and the view switch. The listen view's radios fill the two rows
 below, with keys 12 and 17 empty.
 
 Left to right, top to bottom: the pilot's seat at first boot (mode ALL, mic on
 COM1); the copilot's seat after `MODE ISO`, off the radios as the usual panels do
-(brief D3); a passenger's seat, with no mic select, off the radios and the
-intercom and hearing the alerts; and the levels view. Drawn by the firmware's
+(brief D3); a passenger's seat, with no mic select, isolated (ISO lit), off the
+radios, hearing the alerts, and MODE shown SET BY CREW; and the levels view. Drawn by the firmware's
 own renderer (`images/tessera/README.md` has the commands).
 
 ![The audio path: ANALOG, UNKNOWN, PENDING, and the audio plugin stopped](images/tessera/audio_path.png)
@@ -400,8 +400,8 @@ plugin has stopped and `AUDPATH` is old: every lamp greyed, NO DATA.
 | Key | Centre | Lit when | A press writes to `AUDCMD` |
 |---|---|---|---|
 | 1 | SEAT *s* | | nothing: the next station, 1 to `h` and round |
-| 2 | MODE: ISO, CREW or ALL, as `AUDMODE` is 1, 2, 3 | | the mode after the one shown, ISO, CREW, ALL and round: `MODE CREW` from ISO, `MODE ALL` from CREW, `MODE ISO` from ALL. A mode press is a preset (brief D2), so landing on a mode applies it again |
-| 3 | ICS | `AUDsISO` false: the seat is on the intercom | `ISO s ON` when lit (the seat leaves the intercom), `ISO s OFF` when dark |
+| 2 | MODE: ISO, CREW or ALL, as `AUDMODE` is 1, 2, 3 | | the mode after the one shown, ISO, CREW, ALL and round: `MODE CREW` from ISO, `MODE ALL` from CREW, `MODE ISO` from ALL. A mode press is a preset (brief D2), so landing on a mode applies it again. Only at seats 1 and 2: at a passenger's seat MODE shows the mode, captioned SET BY CREW, and takes no press (Bill, 2026-12-07) |
+| 3 | ISO | `AUDsISO`: the seat is isolated, its mic off the intercom and the intercom out of its headset, its radios unchanged | `ISO s ON` when dark, `ISO s OFF` when lit |
 | 4 | ALERTS | `AUDsALRT` | `LISTEN s ALRT ON` / `OFF`. ALWAYS ON at the crew's seats, with no press (I2) |
 | 5 | AUDIO PATH: NONE, DIGITAL, ANALOG, SIM, UNKNOWN, PENDING | ANALOG, UNKNOWN and PENDING (`AUDPATH` 2, 4, 5) are amber, and so is NO DATA when `AUDPATH` is old | nothing |
 | 6 | LEVELS / LISTEN | | nothing: the other view |
@@ -455,8 +455,11 @@ What the page keeps to, from the brief:
   draws 4 characters at its largest size and 5 one size down: the plugin sends
   a lamp or step centre of 4 or 5 characters with a space each side (` CREW `,
   ` COM 1 `), which the firmware draws at its smallest size, still centred. For the same reason AUDIO PATH's cautions are amber text
-  with no ring. ICS shows the positive state, the seat on the intercom, because
-  ISOLATE is 7 characters.
+  with no ring. The seat's isolation key reads ISO, lit while the seat is
+  isolated, as on the usual panels (Bill, 2026-12-07); ISOLATE is 7 characters.
+  It stays distinct from MODE's ISO: MODE has no ring, its caption is always
+  MODE (or SET BY CREW), and the mode is its centre, where the seat's ISO is a
+  lamp whose ring lights and whose caption is ON or OFF.
 - **No knob focus.** The page has no `focus`, so opening it leaves pyEfis's knob
   alone (TESS8 D9).
 

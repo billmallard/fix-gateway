@@ -37,7 +37,7 @@ GREEN, WHITE = "#00FF00", "#FFFFFF"
 COMMON = {
     1: ("SEAT 1", None),
     2: ("ALL", "MODE ISO"),  # MODE steps ISO, CREW, ALL, ISO
-    3: ("ICS", "ISO 1 ON"),
+    3: ("ISO", "ISO 1 ON"),  # the seat's isolation, dark at first boot
     4: ("ALERTS", None),  # I2: the crew always hear the alerts
     5: ("NONE", None),
 }
@@ -65,7 +65,7 @@ LEVELS = {
     14: ("-", "SQLSTEP -1"),
     15: ("+", "SQLSTEP +1"),
 }
-SEAT, MODE, ICS, ALERTS, PATH, VIEW = 1, 2, 3, 4, 5, 6
+SEAT, MODE, ISO, ALERTS, PATH, VIEW = 1, 2, 3, 4, 5, 6
 TX_COM1, COM1, TX_COM2, RADIOS = 7, 8, 9, 11
 VOL_DOWN = 8
 
@@ -599,7 +599,7 @@ def test_a_stopped_audio_plugin_greys_every_lamp_and_refuses_presses(rig, databa
     path.old = True
     assert settled(p, panel, lambda pn: look(pn, MODE) == ("NO DATA", GREY, 0))
     assert centre(panel)[MODE] == " MODE "
-    for key_id in (ICS, ALERTS, TX_COM1, COM1, 13, 16):
+    for key_id in (ISO, ALERTS, TX_COM1, COM1, 13, 16):
         assert look(panel, key_id) == ("NO DATA", GREY, 0), key_id
     assert tile(panel, PATH)["gauge"] == {"p": 0, "t": "NO DATA"}
     assert tile(panel, PATH)["color"] == CAUTION_COLOR
@@ -650,17 +650,56 @@ def test_the_audio_page_writes_no_key_but_audcmd(rig, database, gateway):
 
 
 
-def test_ics_is_lit_while_the_seat_is_on_the_intercom(rig, database, gateway):
+def test_iso_is_lit_while_the_seat_is_isolated(rig, database, gateway):
+    """Bill, 2026-12-07: the seat's key reads ISO and lights while the seat is
+    isolated (AUDsISO true), as the usual panels do."""
     rec = requests(database)
     p, panel = rig(page=AUDIO)
-    assert settled(p, panel, lambda pn: look(pn, ICS) == ("ON", GREEN, 100))
-    press(p, panel, ICS)
+    assert settled(p, panel, lambda pn: look(pn, ISO) == ("OFF", WHITE, 0))
+    press(p, panel, ISO)
     assert verbs(rec) == ["ISO 1 ON"]
-    assert settled(p, panel, lambda pn: look(pn, ICS) == ("OFF", WHITE, 0))
+    assert settled(p, panel, lambda pn: look(pn, ISO) == ("ON", GREEN, 100))
     assert database.read("AUD1ISO")[0] is True and database.read("AUD1GRP")[0] == 0
-    press(p, panel, ICS)
+    press(p, panel, ISO)
     assert verbs(rec) == ["ISO 1 ON", "ISO 1 OFF"]
-    assert settled(p, panel, lambda pn: look(pn, ICS)[0] == "ON")
+    assert settled(p, panel, lambda pn: look(pn, ISO) == ("OFF", WHITE, 0))
+    # The aircraft's mode stays MODE's: its caption, its centre, no ring.
+    assert look(panel, MODE) == ("MODE", WHITE, 0) and centre(panel)[MODE] == "ALL"
+
+
+def test_mode_takes_no_press_at_a_passengers_seat(rig, database, gateway):
+    """Bill, 2026-12-07: MODE acts on the whole aircraft, so only the crew's
+    seats press it.  A passenger's view still shows the mode."""
+    rec = requests(database)
+    p, panel = rig(page=AUDIO)
+    assert accepted(p, panel)
+    press(p, panel, SEAT)
+    assert settled(p, panel, lambda pn: centre(pn)[SEAT] == "SEAT 2")
+    assert look(panel, MODE) == ("MODE", WHITE, 0)
+    for seat in ("SEAT 3", "SEAT 4"):
+        press(p, panel, SEAT)
+        assert settled(p, panel, lambda pn: centre(pn)[SEAT] == seat)
+        assert look(panel, MODE) == ("SET BY CREW", WHITE, 0)
+        assert centre(panel)[MODE] == "ALL"
+        press(p, panel, MODE, "alert")
+    assert rec.calls == []
+    press(p, panel, SEAT)  # round to the pilot: MODE takes a press again
+    assert settled(p, panel, lambda pn: centre(pn)[SEAT] == "SEAT 1")
+    press(p, panel, MODE)
+    assert verbs(rec) == ["MODE ISO"]
+
+
+@pytest.mark.parametrize("station", range(3, 9))
+def test_mode_is_set_by_crew_at_every_passenger_seat(station):
+    page = Page.load(AUDIO)
+    page.set_station_count(8)
+    values = first_boot(8)
+    read = lambda key: (values[key], False, False, False, False, False)  # noqa: E731
+    state = page.initial_state()
+    state.station = station
+    tiles, shown = page.render(read, state)
+    assert tiles[MODE - 1]["label"] == "SET BY CREW"
+    assert page.press(MODE, read, shown, state)[0] == []
 
 
 def test_a_four_or_five_character_lamp_centre_is_padded_to_fit_the_lit_ring():
