@@ -1,0 +1,34 @@
+# The COM page of a Tessera touch panel (TESS6, TESS6f, doc/plugins/tessera.md):
+# both radios of database/com_radio.yaml on the hand-held head, one row each.
+# The buttons are fixed by us; the configurator does not edit them (TESS8).
+# One page for both radios keeps the rail inside its 7 pages ("Rail budget").
+#
+# Every value is the radio's own report: the frequencies, volume and squelch.
+# A press only asks the radio: FLIP-FLOP writes "<seq> SWAP" to COMCMDd, the
+# radio's command channel, and the radio swaps its frequencies; the keys
+# change when it reports the swap.  A tap on COMd STANDBY gives pyEfis's knob
+# to that standby frequency, outer ring MHz, inner knob kHz, and the knob
+# writes COMSTDFREQSETd.  TSBTN151 and TSBTN152 are pyEfis's com1- and
+# com2-standby-focus buttons, and pyEfis gives the knob only to a value on the
+# showing screen, so the standby frequency must be on it.  The rail gives the
+# knob to COM1 standby.
+#
+# The names and the transmit and receive lamps are not on the head (Bill,
+# 2026-12-06); they stay on the bus and on pyEfis's com_radio.
+#
+# A key the radio does not report stays old, in amber (X-Plane has no COM
+# volume).  Squelch is pyEfis's setting, never old.
+name: COM
+focus: TSBTN151
+keys:
+  - {id: 1, label: COM1 ACTIVE, show: COMACTFREQ1, format: "{:.3f}"}
+  - {id: 2, label: FLIP-FLOP, icon: loop, press: {command: COMCMD1, verb: SWAP}}
+  - {id: 3, label: COM1 STANDBY, show: COMSTDFREQ1, format: "{:.3f}", press: {pulse: TSBTN151}}
+  - {id: 4, label: VOLUME, show: COMRXVOL1, format: "{:.0f}"}
+  - {id: 5, label: SQUELCH, show: COMSQUELCH1, format: "{:.0f}"}
+  - {id: 7, label: COM2 ACTIVE, show: COMACTFREQ2, format: "{:.3f}"}
+  - {id: 8, label: FLIP-FLOP, icon: loop, press: {command: COMCMD2, verb: SWAP}}
+  - {id: 9, label: COM2 STANDBY, show: COMSTDFREQ2, format: "{:.3f}", press: {pulse: TSBTN152}}
+  - {id: 10, label: VOLUME, show: COMRXVOL2, format: "{:.0f}"}
+  - {id: 11, label: SQUELCH, show: COMSQUELCH2, format: "{:.0f}"}
+  - {id: 18, label: MENU, icon: settings, press: {pulse: SYSMENU}}

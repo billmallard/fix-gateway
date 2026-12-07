@@ -49,13 +49,17 @@ _KNOWN_CONFIG = {
     "reconnect_interval",
     "CONFIGPATH",
 }
-# Page files renamed off Windows-reserved device names (TESS6e, AER-7392).  An
-# installed connections/tessera.yaml the user edited keeps the old name, and
-# the seeding never deletes the old file, so it would load a stale copy.  The
-# old name loads the new file with a warning.  Drop after one release.
-_RENAMED_PAGES = {
-    "tessera/com1.yaml": "tessera/com_1.yaml",
-    "tessera/com2.yaml": "tessera/com_2.yaml",
+# Page files no longer shipped: one COM page took over from the page per radio
+# (TESS6f, AER-7528), which had been renamed off Windows-reserved device names
+# (TESS6e, AER-7392).  An installed connections/tessera.yaml the user edited
+# keeps the old names, and the seeding never deletes the old files, so they
+# still load, with a warning that they are no longer kept current.  Two rail
+# slots for one COM page is also what leaves no room for AUDIO and NAV.
+_RETIRED_PAGES = {
+    "tessera/com1.yaml": "tessera/com.yaml",
+    "tessera/com2.yaml": "tessera/com.yaml",
+    "tessera/com_1.yaml": "tessera/com.yaml",
+    "tessera/com_2.yaml": "tessera/com.yaml",
 }
 READ_TIMEOUT = 0.05  # s; the loop's tick
 RX_MAX = 32768  # bytes buffered without a newline before the link is reset
@@ -482,7 +486,7 @@ class MainThread(threading.Thread):
                 for key, value in writes:
                     # A page file names the keys a press pulses or sets, so
                     # the scan cannot; a mode key's request is the first two,
-                    # the COM pages' FLIP-FLOP command the last two.
+                    # the COM page's FLIP-FLOP commands the last two.
                     # writes: APCMD, APCMDSEQ, COMCMD1, COMCMD2
                     self.parent.db_write(key, value)
                 ok = bool(writes)
@@ -559,13 +563,13 @@ class Plugin(plugin.PluginBase):
             raise plugin.PluginFail from exc
         self.pages, self.icons, loaded = [], [], []
         for path, icon in entries:
-            if path in _RENAMED_PAGES:
+            if path in _RETIRED_PAGES:
                 self.log.warning(
-                    "Tessera page {} is now {}; loading that.  Rename it in "
-                    "connections/tessera.yaml: the old name goes in a later "
-                    "release".format(path, _RENAMED_PAGES[path])
+                    "Tessera page {} is no longer shipped or kept current; "
+                    "loading the installed copy.  {} shows both radios on one "
+                    "rail slot: list it in connections/tessera.yaml in place "
+                    "of the old COM pages".format(path, _RETIRED_PAGES[path])
                 )
-                path = _RENAMED_PAGES[path]
             if not os.path.isabs(path) and config.get("CONFIGPATH"):
                 path = os.path.join(config["CONFIGPATH"], path)
             try:

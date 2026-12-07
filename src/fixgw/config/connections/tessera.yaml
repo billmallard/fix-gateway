@@ -10,7 +10,7 @@ tessera:
   # is the rail's keys button, which draws its own grid icon.  Each later page
   # gets a rail button with `icon`, a glyph from the firmware's Lucide pack as
   # lc:XXXX (main/ui/icon_pack_map.h; lucide-static 1.59.0 codepoints.json
-  # names them).  At most 7 pages.
+  # names them).  At most 7 pages: see "Rail budget" in the doc.
   pages:
     - file: tessera/page.yaml
     - file: tessera/map.yaml
@@ -19,10 +19,8 @@ tessera:
       icon: "lc:e1de"  # plane
     - file: tessera/flightplan.yaml
       icon: "lc:e53e"  # route
-    - file: tessera/com_1.yaml
+    - file: tessera/com.yaml
       icon: "lc:e142"  # radio
-    - file: tessera/com_2.yaml
-      icon: "lc:e1fb"  # radio-receiver
   # Seconds between page pushes at most.  A push goes out only when a shown
   # value changed, and never before the panel answered the previous one.
   min_refresh: 0.1

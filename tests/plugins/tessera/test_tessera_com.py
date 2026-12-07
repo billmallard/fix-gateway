@@ -1,11 +1,12 @@
-"""The Tessera COM pages against the scripted panel (TESS6, AER-7228).
+"""The Tessera COM page against the scripted panel (TESS6, AER-7228; TESS6f,
+AER-7528).
 
-One page per COM radio (database/com_radio.yaml).  Every value is the
-radio's report; a press only asks: FLIP-FLOP writes "<seq> SWAP" to COMCMDd, and STANDBY
-pulses pyEfis's standby-focus button, which gives the knob to the standby
-frequency.  The page never writes a frequency.  The plugin runs on its own
-thread with the real database and real pyserial, talking to panel.py over a
-pty.
+One page for both COM radios (database/com_radio.yaml), a row each.  Every
+value is the radio's report; a press only asks: FLIP-FLOP writes "<seq> SWAP"
+to COMCMDd, and COMd STANDBY pulses pyEfis's standby-focus button, which
+gives the knob to that standby frequency.  The page never writes a
+frequency.  The plugin runs on its own thread with the real database and
+real pyserial, talking to panel.py over a pty.
 """
 
 import time
@@ -22,150 +23,210 @@ from tests.waiting import wait_until
 
 from .test_tessera import Recorder, accepted, fast, rig, tile  # noqa: F401
 
-PAGES = {1: "src/fixgw/config/tessera/com_1.yaml",
-         2: "src/fixgw/config/tessera/com_2.yaml"}
+PAGE = "src/fixgw/config/tessera/com.yaml"
 
-# The shipped page, key by key: (key id, label, the key shown, its text for
-# the value FRESH gives it).  Pinned by hand, so a reshuffle shows up here.
+# The shipped page, key by key, for radio 1 in row 1 (keys 1 to 6); radio 2 is
+# the same six keys down, in row 2 (keys 7 to 12): (key id in row 1, label,
+# the key shown, its text for the value FRESH gives it).  Pinned by hand, so a
+# reshuffle shows up here.  Key 6 of each row is spare.
 SHOWN = [
-    (1, "ACTIVE", "COMACTFREQ{}", "121.500"),
-    (2, "ACTIVE NAME", "COMACTNAME{}", "TOWER"),
-    (4, "STANDBY", "COMSTDFREQ{}", "118.005"),
-    (5, "STANDBY NAME", "COMSTDNAME{}", "ATIS"),
-    (7, "TX", "COMACTTX{}", "TX"),
-    (8, "RX", "COMACTRX{}", "--"),
-    (9, "STANDBY RX", "COMSTDRX{}", "RX"),
-    (10, "VOLUME", "COMRXVOL{}", "7"),
-    (11, "SQUELCH", "COMSQUELCH{}", "3"),
+    (1, "COM{} ACTIVE", "COMACTFREQ{}", "121.500"),
+    (3, "COM{} STANDBY", "COMSTDFREQ{}", "118.005"),
+    (4, "VOLUME", "COMRXVOL{}", "7"),
+    (5, "SQUELCH", "COMSQUELCH{}", "3"),
 ]
 FRESH = {
     "COMACTFREQ{}": 121.5,
-    "COMACTNAME{}": "TOWER",
     "COMSTDFREQ{}": 118.005,
-    "COMSTDNAME{}": "ATIS",
-    "COMACTTX{}": True,
-    "COMACTRX{}": False,
-    "COMSTDRX{}": True,
     "COMRXVOL{}": 7.0,
     "COMSQUELCH{}": 3.0,
 }
-FLIP_FLOP = 3
-STANDBY = 4
+ROW = 6  # keys per row
+
+
+def key(n, row1_id):
+    """Radio n's key: row1_id in row 1, the same place in row 2 for radio 2."""
+    return row1_id + (n - 1) * ROW
+
+
+def active(n):
+    return key(n, 1)
+
+
+def flip_flop(n):
+    return key(n, 2)
+
+
+def standby(n):
+    return key(n, 3)
 
 
 def report(database, n, **changes):
     """The radio's report: every shown key written fresh."""
     values = {k.format(n): v for k, v in FRESH.items()}
     values.update(changes)
-    for key, value in values.items():
-        database.get_raw_item(key).set(value, old=False, bad=False, fail=False)
+    for name, value in values.items():
+        database.get_raw_item(name).set(value, old=False, bad=False, fail=False)
 
 
-@pytest.mark.parametrize("n", [1, 2])
-def test_shipped_page_has_exactly_the_keys_we_specify(database, n):
-    page = Page.load(PAGES[n])
-    assert page.name == "COM{}".format(n)
+def test_shipped_page_has_exactly_the_keys_we_specify(database):
+    page = Page.load(PAGE)
+    assert page.name == "COM"
     shown = [(k.id, k.label, k.show) for k in page.keys if k.show]
-    assert shown == [(i, label, key.format(n)) for i, label, key, _t in SHOWN]
+    assert shown == [
+        (key(n, i), label.format(n), name.format(n))
+        for n in (1, 2)
+        for i, label, name, _t in SHOWN
+    ]
     presses = {k.id: k.press for k in page.keys if k.press}
     assert presses == {
-        FLIP_FLOP: ("command", "COMCMD{}".format(n), "SWAP"),
-        STANDBY: ("pulse", "TSBTN15{}".format(n), None),
+        flip_flop(1): ("command", "COMCMD1", "SWAP"),
+        standby(1): ("pulse", "TSBTN151", None),
+        flip_flop(2): ("command", "COMCMD2", "SWAP"),
+        standby(2): ("pulse", "TSBTN152", None),
         18: ("pulse", "SYSMENU", None),
     }
-    # The rail gives the knob to the standby frequency, as a tap on it does.
-    assert page.focus == "TSBTN15{}".format(n)
-    for key in page.named_keys():
-        database.get_raw_item(key)
-    for key in page.pulsed_keys():
-        assert database.get_raw_item(key).typestring == "bool"
+    # Row 3 is spare bar MENU, and the last key of each radio's row.
+    assert sorted(k.id for k in page.keys) == [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 18]
+    # The rail gives the knob to COM1 standby; a tap on COM2 STANDBY moves it.
+    assert page.focus == "TSBTN151"
+    for name in page.named_keys():
+        database.get_raw_item(name)
+    for name in page.pulsed_keys():
+        assert database.get_raw_item(name).typestring == "bool"
 
 
-@pytest.mark.parametrize("n", [1, 2])
-def test_the_page_never_writes_a_frequency(n):
+def test_the_names_and_lamps_are_not_on_the_head():
+    """Bill, 2026-12-06: the names and the TX and RX lamps make room for both
+    radios on one page.  They stay on the bus and on pyEfis's com_radio."""
+    shown = set(Page.load(PAGE).shown_keys())
+    for n in (1, 2):
+        for name in ("COMACTNAME", "COMSTDNAME", "COMACTTX", "COMACTRX", "COMSTDRX"):
+            assert name + str(n) not in shown
+
+
+def test_the_page_never_writes_a_frequency():
     """The radio's report is the only source of the values; the page writes
-    the swap request, the focus button and the menu, nothing else."""
-    page = Page.load(PAGES[n])
+    the swap requests, the focus buttons and the menu, nothing else."""
+    page = Page.load(PAGE)
     assert page.written_keys() == sorted(
-        ["COMCMD{}".format(n), "TSBTN15{}".format(n), "SYSMENU"]
+        ["COMCMD1", "COMCMD2", "TSBTN151", "TSBTN152", "SYSMENU"]
     )
     assert not set(page.written_keys()) & set(page.shown_keys())
 
 
 def test_every_key_shows_the_radios_report(rig, database):
     report(database, 1)
-    p, panel = rig(page=PAGES[1])
+    report(database, 2, COMACTFREQ2=124.1, COMSTDFREQ2=119.25)
+    p, panel = rig(page=PAGE)
     assert accepted(p, panel)
-    for key_id, label, _key, text in SHOWN:
-        t = tile(panel, key_id)
-        assert (t["label"], t["gauge"]["t"]) == (label, text), key_id
+    texts = {2: {"121.500": "124.100", "118.005": "119.250"}}
+    for n in (1, 2):
+        for i, label, _name, text in SHOWN:
+            t = tile(panel, key(n, i))
+            text = texts.get(n, {}).get(text, text)
+            assert (t["label"], t["gauge"]["t"]) == (label.format(n), text), (n, i)
 
 
-def test_flip_flop_asks_and_the_page_follows_the_radio(rig, database):
+@pytest.mark.parametrize("n", [1, 2])
+def test_flip_flop_asks_and_the_page_follows_the_radio(rig, database, n):
     report(database, 1)
+    report(database, 2)
     rec = Recorder()
-    for key in ("COMCMD1", "COMACTFREQ1", "COMSTDFREQ1"):
-        database.callback_add("test", key, rec, None)
-    p, panel = rig(page=PAGES[1])
+    for name in ("COMCMD1", "COMCMD2", "COMACTFREQ{}".format(n), "COMSTDFREQ{}".format(n)):
+        database.callback_add("test", name, rec, None)
+    p, panel = rig(page=PAGE)
     assert accepted(p, panel)
-    assert panel.press(FLIP_FLOP)
-    wait_until(lambda: ("ok", FLIP_FLOP) in panel.feedback)
-    # The press is a command, "<seq> SWAP", and no frequency is written.
-    assert rec.calls == [("COMCMD1", "1 SWAP")]
-    assert tile(panel, 1)["gauge"]["t"] == "121.500"
-    assert tile(panel, 4)["gauge"]["t"] == "118.005"
-    # The radio swaps and reports it; the page follows.
-    report(database, 1, COMACTFREQ1=118.005, COMSTDFREQ1=121.5)
-    wait_until(lambda: tile(panel, 1)["gauge"]["t"] == "118.005")
-    wait_until(lambda: tile(panel, 4)["gauge"]["t"] == "121.500")
+    assert panel.press(flip_flop(n))
+    wait_until(lambda: ("ok", flip_flop(n)) in panel.feedback)
+    # The press is a command to its own radio, "<seq> SWAP", and no frequency
+    # is written.
+    assert rec.calls == [("COMCMD{}".format(n), "1 SWAP")]
+    assert tile(panel, active(n))["gauge"]["t"] == "121.500"
+    assert tile(panel, standby(n))["gauge"]["t"] == "118.005"
+    # The radio swaps and reports it; its row follows, and the other row
+    # stays as its radio reports.
+    report(database, n, **{"COMACTFREQ{}".format(n): 118.005, "COMSTDFREQ{}".format(n): 121.5})
+    wait_until(lambda: tile(panel, active(n))["gauge"]["t"] == "118.005")
+    wait_until(lambda: tile(panel, standby(n))["gauge"]["t"] == "121.500")
+    other = 3 - n
+    assert tile(panel, active(other))["gauge"]["t"] == "121.500"
+    assert tile(panel, standby(other))["gauge"]["t"] == "118.005"
 
 
 def test_a_refused_swap_changes_nothing(rig, database):
     report(database, 1)
-    p, panel = rig(page=PAGES[1])
+    report(database, 2)
+    p, panel = rig(page=PAGE)
     assert accepted(p, panel)
-    assert panel.press(FLIP_FLOP)
-    wait_until(lambda: ("ok", FLIP_FLOP) in panel.feedback)
+    assert panel.press(flip_flop(1))
+    wait_until(lambda: ("ok", flip_flop(1)) in panel.feedback)
     report(database, 1)  # the radio reports the same frequencies again
-    assert tile(panel, 1)["gauge"]["t"] == "121.500"
-    assert tile(panel, 4)["gauge"]["t"] == "118.005"
+    assert tile(panel, active(1))["gauge"]["t"] == "121.500"
+    assert tile(panel, standby(1))["gauge"]["t"] == "118.005"
 
 
-def test_a_tap_on_standby_gives_the_knob_to_it(rig, database):
+@pytest.mark.parametrize("n", [1, 2])
+def test_a_tap_on_standby_gives_the_knob_to_it(rig, database, n):
+    report(database, 1)
     report(database, 2)
     rec = Recorder()
-    for key in ("TSBTN152", "COMSTDFREQ2", "COMSTDFREQSET2"):
-        database.callback_add("test", key, rec, None)
-    p, panel = rig(page=PAGES[2])
+    for name in ("TSBTN151", "TSBTN152", "COMSTDFREQ{}".format(n), "COMSTDFREQSET{}".format(n)):
+        database.callback_add("test", name, rec, None)
+    p, panel = rig(page=PAGE)
     assert accepted(p, panel)
-    assert panel.press(STANDBY)
-    wait_until(lambda: ("ok", STANDBY) in panel.feedback)
-    assert rec.calls == [("TSBTN152", True), ("TSBTN152", False)]
+    assert panel.press(standby(n))
+    wait_until(lambda: ("ok", standby(n)) in panel.feedback)
+    focus = "TSBTN15{}".format(n)
+    assert rec.calls == [(focus, True), (focus, False)]
 
 
-def test_the_knobs_tune_shows_when_the_radio_reports_it(rig, database):
+def test_a_rail_tap_gives_the_knob_to_com1_standby(rig, database):
+    report(database, 1)
+    report(database, 2)
+    p, panel = rig(pages=[("src/fixgw/config/tessera/page.yaml", None), (PAGE, "lc:e142")])
+    assert accepted(p, panel) and wait_until(lambda: p.thread.rail_ok and panel.rail)
+    rec = Recorder()
+    for name in ("TSBTN151", "TSBTN152"):
+        database.callback_add("test", name, rec, None)
+    panel.tap_rail(1)
+    wait_until(lambda: panel.context["page"] == "COM")
+    wait_until(lambda: rec.calls == [("TSBTN151", True), ("TSBTN151", False)])
+    # COM2 STANDBY moves the knob to radio 2.
+    assert panel.press(standby(2))
+    wait_until(lambda: len(rec.calls) == 4)
+    assert rec.calls[2:] == [("TSBTN152", True), ("TSBTN152", False)]
+
+
+@pytest.mark.parametrize("n", [1, 2])
+def test_the_knobs_tune_shows_when_the_radio_reports_it(rig, database, n):
     """pyEfis's knob writes COMSTDFREQSETd; the page shows COMSTDFREQd, so
-    a tune shows only once the radio has taken it."""
+    a tune shows only once the radio has taken it, and only in its row."""
     report(database, 1)
-    p, panel = rig(page=PAGES[1])
+    report(database, 2)
+    p, panel = rig(page=PAGE)
     assert accepted(p, panel)
-    database.write("COMSTDFREQSET1", 127850)
-    time.sleep(0.3)
-    assert tile(panel, 4)["gauge"]["t"] == "118.005"
-    report(database, 1, COMSTDFREQ1=127.85)
-    wait_until(lambda: tile(panel, 4)["gauge"]["t"] == "127.850")
+    database.write("COMSTDFREQSET{}".format(n), 127850)
+    time.sleep(0.3)  # Behaviour under test: the request alone must show nothing.
+    assert tile(panel, standby(n))["gauge"]["t"] == "118.005"
+    report(database, n, **{"COMSTDFREQ{}".format(n): 127.85})
+    wait_until(lambda: tile(panel, standby(n))["gauge"]["t"] == "127.850")
+    assert tile(panel, standby(3 - n))["gauge"]["t"] == "118.005"
 
 
-def test_a_silent_radio_goes_amber_then_dashes(rig, database):
+@pytest.mark.parametrize("n", [1, 2])
+def test_a_silent_radio_goes_amber_then_dashes(rig, database, n):
     report(database, 1)
-    p, panel = rig(page=PAGES[1])
+    report(database, 2)
+    p, panel = rig(page=PAGE)
     assert accepted(p, panel)
-    database.get_raw_item("COMACTFREQ1").set(121.5, old=True)
-    wait_until(lambda: tile(panel, 1)["color"] == OLD_COLOR)
-    assert tile(panel, 1)["gauge"]["t"] == "121.500"  # still shown, in amber
-    database.get_raw_item("COMACTFREQ1").set(121.5, fail=True)
-    wait_until(lambda: tile(panel, 1)["gauge"]["t"] == BAD_TEXT)
-
+    name = "COMACTFREQ{}".format(n)
+    database.get_raw_item(name).set(121.5, old=True)
+    wait_until(lambda: tile(panel, active(n))["color"] == OLD_COLOR)
+    assert tile(panel, active(n))["gauge"]["t"] == "121.500"  # still shown, in amber
+    assert tile(panel, active(3 - n))["color"] != OLD_COLOR
+    database.get_raw_item(name).set(121.5, fail=True)
+    wait_until(lambda: tile(panel, active(n))["gauge"]["t"] == BAD_TEXT)
 
 
 # -- the FLIP-FLOP command (Bill's ruling on AER-7243: COMCMDd, as FPLCMD) ----
@@ -175,13 +236,13 @@ def test_each_press_takes_the_next_seq_from_the_bus(rig, database):
     report(database, 1)
     rec = Recorder()
     database.callback_add("test", "COMCMD1", rec, None)
-    p, panel = rig(page=PAGES[1])
+    p, panel = rig(page=PAGE)
     assert accepted(p, panel)
-    assert panel.press(FLIP_FLOP)
+    assert panel.press(flip_flop(1))
     wait_until(lambda: len(rec.calls) == 1)
     # Another writer on the channel (pyEfis, later) moves the seq on.
     database.write("COMCMD1", "41 SWAP")
-    assert panel.press(FLIP_FLOP)
+    assert panel.press(flip_flop(1))
     wait_until(lambda: len(rec.calls) == 3)
     assert [v for _k, v in rec.calls] == ["1 SWAP", "41 SWAP", "42 SWAP"]
 
