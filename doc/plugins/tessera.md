@@ -7,7 +7,8 @@ opening a page can give pyEfis's knob to what the page shows. This is the TESS1
 spike (AER-5754). It ships off by default. TESS2 (AER-6622) ran it on a real
 panel on the Beelink bench; the results are under "On a real panel" below.
 TESS3 (AER-6960) added the pages and the rail, TESS5 (AER-7033) the
-autopilot page, and TESS7 (AER-7035) the flight plan page.
+autopilot page, TESS7 (AER-7035) the flight plan page, and TESS6 (AER-7228) the
+COM page, one page for both radios since TESS6f (AER-7528).
 
 Tessera is open "Stream Deck" firmware (MIT) for the GUITION JC1060P470C, an
 ESP32-P4 board with a 7 in, 1024x600 capacitive touch screen. The plugin was
@@ -30,7 +31,7 @@ Then set the port in `connections/tessera.yaml`:
 | Option | Default | Meaning |
 |---|---|---|
 | `port` | `/dev/ttyACM0` | The panel's USB serial port. A udev symlink is steadier. |
-| `pages` | (shipped: `page.yaml`, `map.yaml`, `autopilot.yaml`, `flightplan.yaml`, then `com_1.yaml` and `com_2.yaml`) | The pages in rail order, each `{file: PATH, icon: lc:XXXX}`, relative to the config directory. See "Pages and the rail". |
+| `pages` | (shipped: `page.yaml`, `map.yaml`, `autopilot.yaml`, `flightplan.yaml`, then `com.yaml`) | The pages in rail order, each `{file: PATH, icon: lc:XXXX}`, relative to the config directory. See "Pages and the rail". |
 | `page` | `tessera/page.yaml` | One page file instead of `pages`. Give one or the other. |
 | `min_refresh` | `0.1` | Minimum seconds between page pushes. |
 | `identify_interval` | `10.0` | Seconds between the `get_info` asks that catch a restart or a hang. |
@@ -89,6 +90,16 @@ pages:
   session, a press flashes red, as before.
 - A rail tap that arrives before the panel has accepted this session's rail
   indexes the panel's default rail, so it is ignored.
+
+**Rail budget.** The rail has 7 slots (`protocol.RAIL_MAX`, the firmware's
+`DECK_RAIL_MAX`), and a connection that lists more pages fails at start-up.
+The shipped rail uses 5: the keys page, MAP, AUTOPILOT, FLIGHT PLAN and COM.
+The two left are planned for AUDIO (AUD2) and NAV (NAVR2), which fills it. The
+firmware stays unchanged (Bill, 2026-11-26), so the rail does not grow: a new
+page combines with a page already on the rail, as COM1 and COM2 became one COM
+page (TESS6f), or replaces one. A test fails if the shipped
+`connections/tessera.yaml` lists more than 7 pages, or ships a page file it does
+not list.
 
 The map page, with the rail, as the firmware's own renderer draws it
 (`images/tessera/README.md` has the commands):
@@ -317,33 +328,43 @@ TSBTN144 to 149 came with this page, which with DCLTR2's slot 50 makes 50
 touchscreen buttons per node (`s`). A pyEfis without #692 has no binding on these keys, and a
 press there does nothing on the glass.
 
-## The COM pages
+## The COM page
 
-`config/tessera/com_1.yaml` and `com_2.yaml` (TESS6, AER-7228) are a fixed page
-per COM radio of `database/com_radio.yaml`. Every value is the radio's own
-report; a press only asks the radio, as on the autopilot page.
+`config/tessera/com.yaml` (TESS6, AER-7228) is a fixed page for both COM radios
+of `database/com_radio.yaml`, a row each: COM1 in keys 1 to 6, COM2 in keys 7
+to 12. Every value is the radio's own report; a press only asks the radio, as
+on the autopilot page. The third row is empty bar MENU at 18.
 
-They shipped as `com1.yaml` and `com2.yaml`, names Windows reserves for its
-serial ports, which broke every Windows checkout (TESS6e, AER-7392). An
-installed `connections/tessera.yaml` that still names `tessera/com1.yaml` or
-`tessera/com2.yaml` loads the new file and logs a warning to rename it; the
-old names stop working in a later release. An unedited installed copy is
-replaced with the shipped one at start-up and needs nothing.
-
-| Key | Shows | A press |
+| Key (COM1, COM2) | Shows | A press |
 |---|---|---|
-| ACTIVE | `COMACTFREQd`, MHz | nothing |
-| ACTIVE NAME | `COMACTNAMEd` | nothing |
-| FLIP-FLOP | the loop icon | writes `"<seq> SWAP"` to `COMCMDd`: the radio swaps active and standby |
-| STANDBY | `COMSTDFREQd`, MHz | pulses `TSBTN15d`: pyEfis's knob takes the standby frequency |
-| STANDBY NAME | `COMSTDNAMEd` | nothing |
-| TX, RX, STANDBY RX | `COMACTTXd`, `COMACTRXd`, `COMSTDRXd` as TX, RX or `--` | nothing |
-| VOLUME, SQUELCH | `COMRXVOLd`, `COMSQUELCHd` | nothing |
+| 1, 7: COMd ACTIVE | `COMACTFREQd`, MHz | nothing |
+| 2, 8: FLIP-FLOP | the loop icon | writes `"<seq> SWAP"` to `COMCMDd`: the radio swaps active and standby |
+| 3, 9: COMd STANDBY | `COMSTDFREQd`, MHz | pulses `TSBTN15d`: pyEfis's knob takes that standby frequency |
+| 4, 10: VOLUME | `COMRXVOLd` | nothing |
+| 5, 11: SQUELCH | `COMSQUELCHd` | nothing |
+| 6, 12 | spare | |
+
+The page and the five-page rail, as the firmware's own renderer draws it
+(`images/tessera/README.md` has the commands):
+
+![The COM page and the rail](images/tessera/com_page.png)
+
+It shipped as a page per radio, `com_1.yaml` and `com_2.yaml`, each with the
+frequency names and the TX, RX and standby RX lamps too. TESS6f (AER-7528) put
+both radios on one page, to keep the rail inside its 7 slots (see "Rail
+budget"), and dropped the two names and the three lamps from the head (Bill,
+2026-12-06). They stay on the bus and on pyEfis's `com_radio` instrument. An
+installed `connections/tessera.yaml` that the user edited still lists the old
+pages, and the seeding never deletes their installed copies, so they still
+load, with a warning to list `tessera/com.yaml` instead. The same goes for
+`com1.yaml` and `com2.yaml`, the names before TESS6e (AER-7392), which Windows
+reserves for its serial ports. An unedited installed copy is replaced with the
+shipped one at start-up and needs nothing.
 
 The page never writes a frequency. After FLIP-FLOP the two frequencies change
 when the radio reports the swap; if it refuses, nothing changes. The knob's
 tune goes to the radio as `COMSTDFREQSETd`, and shows when the radio reports
-it. `COMSTDFREQSETd` and `COMCMDd` were added to the contract for these pages;
+it. `COMSTDFREQSETd` and `COMCMDd` were added to the contract for this page;
 `COMACTFREQSETd` was already in it. `COMCMDd` is the radio's command channel
 (Bill's ruling on AER-7243), encoded as `FPLCMD` is: a swap is an action the
 radio performs, not a value on the bus. The press takes seq one past the seq
@@ -351,16 +372,16 @@ of the command on the bus, so another writer on the channel never repeats a
 seq. A radio plugin maps `SWAP` to its radio's own swap where the protocol has
 one, and otherwise exchanges standby and active itself; the page never swaps
 with two set writes. There is no `COMCMDACKd`: the swap's result is the
-radio's report itself. The rail also pulses `TSBTN15d` (`focus`),
-so opening the page gives the knob to the standby frequency. pyEfis gives the
-knob only to a value on the showing screen, so the standby frequency must be
-on it. TSBTN151 and 152 came with these pages: 52 touchscreen buttons per
-node (`s`).
+radio's report itself. The rail pulses `TSBTN151` (`focus`), so opening the
+page gives the knob to COM1 standby, and a tap on COM2 STANDBY moves it to
+COM2's. pyEfis gives the knob only to a value on the showing screen, so the
+standby frequency must be on it. TSBTN151 and 152 came with the COM pages: 52
+touchscreen buttons per node (`s`).
 
 On the sim bench X-Plane is the radio (`xplane.rst`, "com"). It has no
-transmit, receive or volume state, so those keys are never written and show
-their initial value in amber (old). `COMSQUELCHd` is pyEfis's squelch setting
-(tol 0), so it never goes old. A real radio's plugin writes them.
+volume, so VOLUME is never written and shows its initial value in amber (old).
+A real radio's plugin writes it. `COMSQUELCHd` is pyEfis's squelch setting
+(tol 0), so it never goes old.
 
 ## The link
 
