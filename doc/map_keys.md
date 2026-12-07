@@ -28,13 +28,13 @@ Each layer key's initial is that layer's `default_on` in pyEfis
 (`instruments/map/layers`), and `MAPSTYLE`'s is pyEfis's default style. So a
 key that holds anything else was restored or set by the pilot.
 
-**Writers.** The layer keys, `MAPRADAR` and `MAPMETAR` are written by the
-pyEfis map (`pyefis/instruments/map` in `database/writers.yaml`): its layer
-panel and its RADAR key publish there. `MAPSTYLE`, like `MAPDCLTR`, is written
+**Writers.** The layer keys, `MAPTRAFFIC`, `MAPRADAR` and `MAPMETAR` are
+written by the pyEfis map (`pyefis/instruments/map` in
+`database/writers.yaml`): its layer panel, where traffic is a toggle since
+MAPCTL3, and its RADAR key publish there. `MAPSTYLE`, like `MAPDCLTR`, is written
 only through pyEfis's panel config (the STYLE button's data binding) and a live
 binding's start-up seed, which the register does not see (`doc/key_writers.md`),
-so it lists no pyEfis module. `MAPTRAFFIC` gets its map writer with MAPCTL3,
-which adds the pilot's traffic toggle. `state_persist` writes back the last value of every
+so it lists no pyEfis module. `state_persist` writes back the last value of every
 key marked persisted above at start (`config/connections/state_persist.yaml`),
 as it restores `NAVSRC`; the writer register counts it as a relay, not a
 second owner (`doc/key_writers.md`).
@@ -56,4 +56,4 @@ pyEfis stays the one writer of the key. `s` in
 | 59 | STYLE (`map-style`, cycles STD and NAV) | `MAPSTYLE` |
 | 60 | RADAR (`map-radar`) | `MAPRADAR` |
 | 61 | METAR (`map-metar`) | `MAPMETAR` |
-| 62 | reserved for TRAFFIC (MAPCTL3) | `MAPTRAFFIC` |
+| 62 | TRAFFIC (`map-traffic`, MAPCTL3) | `MAPTRAFFIC` |

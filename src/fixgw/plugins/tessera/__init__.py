@@ -182,6 +182,9 @@ class MainThread(threading.Thread):
         # The page the pilot chose.  It outlives a reconnect, so a replugged
         # panel comes back on the same page.
         self.current = 0
+        # Each page's view and station as the pilot chose them (page.State),
+        # kept the same way.  The head's own: never written to the bus.
+        self.states = [page.initial_state() for page in pages]
         self.opener = opener
         self.clock = clock
         self.utcnow = utcnow
@@ -304,10 +307,16 @@ class MainThread(threading.Thread):
             ):
                 self.dirty.clear()
                 shown = self.current
-                payload = protocol.layout_payload(
-                    self.pages[shown].buttons(self.parent.db_read)
+                tiles, drawn = self.pages[shown].render(
+                    self.parent.db_read, self.states[shown]
                 )
-                if (shown, payload) != (self.acked_page, self.acked):
+                payload = protocol.layout_payload(tiles)
+                acked_state = self.acked_shown.state if self.acked_shown else None
+                if (shown, drawn.state, payload) != (
+                    self.acked_page,
+                    acked_state,
+                    self.acked,
+                ):
                     if len(payload) > protocol.LAYOUT_MAX:
                         self.rejected = True
                         self.log.error(
@@ -321,6 +330,7 @@ class MainThread(threading.Thread):
                             self.context_page = shown
                         self.attempts = 0
                         self.sent_page = shown
+                        self.sent_shown = drawn
                         self.send_page(link, payload)
 
     def reset_session(self):
@@ -328,6 +338,10 @@ class MainThread(threading.Thread):
         self.acked_page = None  # the page index of that payload
         self.sent = None  # the payload awaiting an answer
         self.sent_page = None
+        # What the sent and the accepted payloads showed (page.Shown): the
+        # view, the station and each lamp as drawn, which a press acts on.
+        self.sent_shown = None
+        self.acked_shown = None
         self.context_page = None  # the page the panel's header names
         self.rail_ok = False  # the panel accepted this session's rail
         self.ack_due = None
@@ -435,7 +449,7 @@ class MainThread(threading.Thread):
                 # presses wait until it accepts the page again.  Its rail is
                 # its own default again too, and a power-on restart also
                 # clears its clock, so the time goes again.
-                self.acked = self.acked_page = None
+                self.acked = self.acked_page = self.acked_shown = None
                 self.send_rail(link)
                 self.time_due = float("-inf")
                 self.dirty.set()
@@ -447,6 +461,7 @@ class MainThread(threading.Thread):
         answer = line[len(protocol.CFG_END) + 1 :]
         if answer.startswith("OK"):
             self.acked, self.acked_page = self.sent, self.sent_page
+            self.acked_shown = self.sent_shown
             self.counters["acks"] += 1
             return
         # INVALID and TOO_BIG are answers about the page, so sending it again
@@ -478,18 +493,25 @@ class MainThread(threading.Thread):
             )
         else:
             # The page the panel shows is the one it last accepted, which is
-            # not yet the one a rail tap just chose.
+            # not yet the one a rail tap just chose; and a press acts on that
+            # page's view, station and lamps as the panel shows them.
             try:
-                writes = self.pages[self.acked_page].writes(
-                    button, self.parent.db_read
+                writes, changed = self.pages[self.acked_page].press(
+                    button,
+                    self.parent.db_read,
+                    self.acked_shown,
+                    self.states[self.acked_page],
                 )
                 for key, value in writes:
                     # A page file names the keys a press pulses or sets, so
                     # the scan cannot; a mode key's request is the first two,
-                    # the COM page's FLIP-FLOP commands the last two.
-                    # writes: APCMD, APCMDSEQ, COMCMD1, COMCMD2
+                    # the COM page's FLIP-FLOP commands the next two, the
+                    # audio page's requests the last.
+                    # writes: APCMD, APCMDSEQ, COMCMD1, COMCMD2, AUDCMD
                     self.parent.db_write(key, value)
-                ok = bool(writes)
+                if changed:
+                    self.dirty.set()
+                ok = bool(writes) or changed
             except Exception as exc:
                 self.log.error(
                     "Tessera: press on key {} failed: {!r}".format(button, exc)
@@ -517,6 +539,8 @@ class MainThread(threading.Thread):
             )
             return
         self.current = index
+        # A tap opens the page on its first view; the station stays.
+        self.states[index].view = self.pages[index].initial_state().view
         self.dirty.set()
         try:
             for key, value in self.pages[index].focus_writes():
@@ -574,6 +598,8 @@ class Plugin(plugin.PluginBase):
                 path = os.path.join(config["CONFIGPATH"], path)
             try:
                 page = Page.load(path)
+                if page.stations:
+                    page.set_station_count(self._station_count(page))
                 for key in page.named_keys():
                     self.db_get_item(
                         key
@@ -597,6 +623,24 @@ class Plugin(plugin.PluginBase):
             self.log.error("Tessera pages: two pages share a name: {}".format(names))
             raise plugin.PluginFail
         self.thread = MainThread(self, self.pages, self.icons)
+
+    def _station_count(self, page):
+        """How many stations the page can show: its `stations` key exists
+        for 1 to that many (the audio panel's h, variables.yaml)."""
+        count = 0
+        while True:
+            try:
+                self.db_get_item(page.stations.replace("{s}", str(count + 1)))
+            except KeyError:
+                break
+            count += 1
+        if not count:
+            raise PageError(
+                "stations: the database has no {}".format(
+                    page.stations.replace("{s}", "1")
+                )
+            )
+        return count
 
     def shown_keys(self):
         return sorted({key for page in self.pages for key in page.shown_keys()})

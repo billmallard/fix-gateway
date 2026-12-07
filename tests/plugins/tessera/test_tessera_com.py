@@ -272,7 +272,9 @@ def test_command_line_seq(on_bus, written):
         {"command": "COMCMD1"},
         {"command": "COMCMD1", "verb": ""},
         {"command": "COMCMD1", "verb": "swap"},
-        {"command": "COMCMD1", "verb": "SWAP NOW"},
+        {"command": "COMCMD1", "verb": "SWAP  NOW"},  # words one space apart
+        {"command": "COMCMD1", "verb": " SWAP"},
+        {"command": "COMCMD1", "verb": "SWAP {S}"},
         {"command": "COMCMD1", "verb": 3},
         {"command": "COMCMD1", "verb": "SWAP", "value": 1},
     ],

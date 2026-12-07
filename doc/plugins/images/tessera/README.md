@@ -273,10 +273,52 @@ for i, im in enumerate(ims):
 g.save('ap_refusal.png')"
 ```
 
+## The audio page (AUD2, AER-7458)
+
+`audio_listen.png` and `audio_path.png` are the shipped `config/tessera/audio.yaml`
+with the seven-page rail of the time (COM1 and COM2 before TESS6f), the AUDIO button lit, each a 2 x 2 grid of 1024x600
+renders (8 px white gutter) from the same renderer and rail patch, built as
+above from 5ab2486e. The 2026-12-06 redraw (one MODE key, SEAT first) used the
+same source built with the Beelink's gcc, `cmake` and `ninja` from pip, in
+place of zig. That build draws the old page's `audio_pilot` layout
+pixel-identical to the old sheet's top-left tile (PIL `ImageChops.difference`,
+no bounding box). The states are the audio plugin's keys at first boot
+(`doc/audio_panel_keys.md` 6.1), changed as `audio_layouts.py` names them:
+
+- `audio_listen.png`: top left `audio_pilot`, the pilot's seat (path SIM); top
+  right `audio_copilot_iso`, the copilot's seat after `MODE ISO`; bottom left
+  `audio_passenger`, seat 3 off the radios and the intercom, hearing the alerts;
+  bottom right `audio_levels`, the levels view at seat 1.
+- `audio_path.png`: `AUDPATH` 2 ANALOG, 4 UNKNOWN, 5 PENDING (with NAV1 on), and
+  `AUDPATH` old (the audio plugin stopped), which greys every lamp.
+
+```sh
+# After steps 1 to 5 and the rail patch above, from a fix-gateway checkout:
+mkdir -p $D/aud2
+PYTHONPATH=src python3 doc/plugins/images/tessera/audio_layouts.py $D/aud2
+cd $D
+printf 'rail\t%s/aud2/rail_audio.json\n' $D > out/aud2.txt
+for n in audio_pilot audio_copilot_iso audio_passenger audio_levels \
+         audio_analog audio_unknown audio_pending audio_nodata; do
+  printf 'screen\t%s/out/%s.ppm\t%s/aud2/%s.json\tFIXGW\tAUDIO\t0\n' $D $n $D $n >> out/aud2.txt
+done
+./build/render_screens out/aud2.txt
+python3 -c "
+from PIL import Image
+def sheet(names, out):
+    ims = [Image.open('out/%s.ppm' % n) for n in names]
+    w, h = ims[0].size
+    g = Image.new('RGB', (w * 2 + 8, h * 2 + 8), (255, 255, 255))
+    for i, im in enumerate(ims):
+        g.paste(im, ((i % 2) * (w + 8), (i // 2) * (h + 8)))
+    g.save(out)
+sheet(['audio_pilot', 'audio_copilot_iso', 'audio_passenger', 'audio_levels'], 'aud2/audio_listen.png')
+sheet(['audio_analog', 'audio_unknown', 'audio_pending', 'audio_nodata'], 'aud2/audio_path.png')"
+
 ## The COM page (TESS6f, AER-7528)
 
 `com_page.png` is the shipped `config/tessera/com.yaml`, both radios on one
-page, with the five-page rail and the COM button lit. Drawn by the same
+page, with the six-page rail and the COM button lit. Drawn by the same
 renderer and rail patch, built from 5ab2486e with gcc on the Beelink (steps 1
 and 2 above, then cmake with no compiler flags).
 
@@ -291,7 +333,8 @@ v = dict(COMACTFREQ1=121.5, COMSTDFREQ1=118.005, COMRXVOL1=7, COMSQUELCH1=3,
 read = lambda k: (v[k], False, False, False, False, False)
 open('$D/com_page.json', 'w').write(protocol.layout_payload(page.buttons(read)))
 open('$D/rail_com.json', 'w').write(protocol.rail_line(
-    [('MAP', 'lc:e110'), ('AUTOPILOT', 'lc:e1de'), ('FPL', 'lc:e53e'), ('COM', 'lc:e142')]
+    [('MAP', 'lc:e110'), ('AUTOPILOT', 'lc:e1de'), ('FPL', 'lc:e53e'), ('COM', 'lc:e142'),
+     ('AUDIO', 'lc:e0f1')]
 )[len('AD_RAIL '):])"
 
 printf 'rail\t%s/rail_com.json\nscreen\t%s/out/com_page.ppm\t%s/com_page.json\tFIXGW\tCOM\t0\n' $D $D $D > out/com.txt

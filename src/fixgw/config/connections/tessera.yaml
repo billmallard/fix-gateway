@@ -21,6 +21,8 @@ tessera:
       icon: "lc:e53e"  # route
     - file: tessera/com.yaml
       icon: "lc:e142"  # radio
+    - file: tessera/audio.yaml
+      icon: "lc:e0f1"  # headphones
   # Seconds between page pushes at most.  A push goes out only when a shown
   # value changed, and never before the panel answered the previous one.
   min_refresh: 0.1

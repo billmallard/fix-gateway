@@ -581,6 +581,36 @@ left open or got wrong:
   database hands a callback the key's value at callback time, not the
   write's. Every command channel shares this; it is the database's to fix.
 
+### AUD2 as built (AER-7458)
+
+AUD2 follows section 9 with these differences, each forced by the panel or by
+YAML:
+
+- **The switch form is `turn_on` and `turn_off`**, not `on` and `off`: YAML 1.1
+  reads a bare `on:` or `off:` key as true or false. The plugin refuses a press
+  that has one, and says why.
+- **Lamp centres are at most 6 characters.** A lit ring draws over a wider
+  centre. The mic keys read MIC 1 and MIC 2, and the isolation key reads ISO,
+  lit while the station is isolated (`AUDhISO` true), so a press on a dark ISO
+  asks `ISO h ON` and on a lit one `ISO h OFF`. (It read ICS, lit while on the
+  intercom, until Bill's 2026-12-07 ruling: ICS read as intercom on/off.) The receivers read COM 1, NAV 1 and so on, and a centre of 4 or 5
+  characters (CREW, COM 1) is padded, so the firmware draws it at its
+  smallest size.
+- **NOT APPLIED reads PENDING** on the page (7 characters fit an unlit key, 11
+  do not); the cautions are amber text on an empty ring for the same reason.
+- **A press acts on what the panel shows**, not on the bus at the time of the
+  press: the plugin keeps each pushed page's lamps and station, so two heads
+  that both show a key dark both send ON.
+- **One MODE key, not three** (Bill, after using the page on the bench,
+  2026-12-06). It shows `AUDMODE` and steps ISO, CREW, ALL and round: a press
+  sends the `MODE` verb for the mode after the one it shows, so ISO is one
+  press from ALL, and two heads that both show ALL both ask ISO. Pressing the
+  mode shown no longer re-applies its preset in one press; that is three
+  presses round. SEAT is key 1, and ISO and ALERTS sit on the top row in both
+  views. MODE takes a press only at seats 1 and 2 (Bill, 2026-12-07): it acts
+  on the whole aircraft, so at a passenger's seat it shows the mode, SET BY
+  CREW, and does nothing.
+
 ### Proposed roadmap 9.1 design-record block
 
 For MAOS-DESIGN `docs/AVIONICS_STACK_ROADMAP.md` section 9.1; this repository
