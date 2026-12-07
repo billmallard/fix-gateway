@@ -2143,6 +2143,7 @@ FPLIMPDONE: {units: '', pyefis: [pyefis/flightplan], readers: {fpl_exchange: 'op
 FPLIMPNAME: {units: '', writers: [fpl_exchange], handoff: 'staging: FPLIMPSEQ, written last'}
 FPLIMPSEQ: {units: '', writers: [fpl_exchange]}
 FPLINTEG: {units: '', writers: [flightplan]}
+FPLINTMON: {units: '', writers: [flightplan]}
 FPLLDSEQ: {units: '', writers: [flightplan], readers: {fpl_exchange: 'optional: the loaded plan, offered to the EFB', xplane: 'optional: a new value sends the loaded plan to X-Plane (crossfill.py)'}}
 FPLMSG: {units: '', writers: [flightplan]}
 FPLNAME: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan], readers: {flightplan: optional, fpl_exchange: 'optional: the loaded plan, offered to the EFB'}, handoff: 'staging: FPLSEQ, written last'}
@@ -2811,8 +2812,8 @@ MAPRADAR: {units: '', pyefis: [pyefis/instruments/map]}
 MAPRANGE: {units: NM, readers: {tessera: 'optional: a key''s `show` on the page'}}
 MAPRIVERS: {units: '', pyefis: [pyefis/instruments/map]}
 MAPROADS: {units: '', pyefis: [pyefis/instruments/map]}
-MAPSTYLE: {units: index, pyefis: [pyefis/instruments/map]}
-MAPTRAFFIC: {units: '', pyefis: [pyefis/instruments/map]}
+MAPSTYLE: {units: index, no_writer: 'written only through pyEfis panel config (the STYLE button''s data binding) and a live binding''s start-up seed, which the register does not see, as CASACKBTN''s config-named button is; state_persist restores it'}
+MAPTRAFFIC: {units: '', no_writer: 'the pyEfis map writes it once MAPCTL3 adds the pilot''s traffic toggle; state_persist restores it'}
 MAVADJ: {units: '', writers: [mavlink]}
 MAVMODE: {units: '', writers: [mavlink]}
 MAVMSG: {units: '', writers: [mavlink]}

@@ -89,12 +89,30 @@ variables:
   t: 3   # fuel tanks
   n: 5   # CAN nodes
   # ...plus a (analogs), b (buttons), g, r (encoders), s (touchscreen
-  # buttons), d (radios), w (wheels), f (flight-plan slots), k (traffic slots)
+  # buttons), d (radios), w (wheels), f (flight-plan slots), k (traffic
+  # slots), h (audio panel headset stations, 1 to 8)
 ```
 
 …and the database templates keys accordingly — `EGT11`…`EGT16`, `CHT11`,
 `FUELQ1`…`FUELQ3`, per-node touchscreen-button keys, and so on. Set the counts
 to match the airplane and the right keys exist.
+
+To set a count without editing the shipped `variables.yaml`, add a top-level
+`variables:` to `preferences.yaml.custom`:
+
+```yaml
+variables:
+  c: 4      # a four-cylinder engine
+  h: 2      # two headset stations
+```
+
+Each entry replaces the file's count of the same name. A value that is not a
+whole number of 0 or more is logged and ignored, and the file's count stands.
+An edited `variables.yaml` also works, but stops receiving updates.
+
+A source that reports more cylinders than `c` (a six-cylinder engine monitor
+on a four-cylinder engine) is accepted: its writes to cylinder keys past `c`
+are dropped, with one log warning per key.
 
 ## Customizing — without forking the files
 
@@ -120,9 +138,12 @@ See **[[Configuration]]** for how these files are wired together.
 | Navigation | `LAT`, `LONG`, `ALT`, `IAS`, `TAS`, `GS`, `HEAD`, `TRACK`, `XTRACK` |
 | AHRS | `PITCH`, `ROLL`, `YAW`, `ALAT`, `ALONG`, `ANORM` |
 | Engine (per engine/cyl) | `TACH1`, `MAP1`, `EGT1x`, `CHT1x`, `OILP1`, `OILT1`, `FUELF1` |
-| Radios / nav | `COMACTFREQ1`, `NAV1FREQ`, `NAV1CRS`, `NAV1CDI`, `NAVSRC`, `COURSE`, `CDI`, `GSI` |
+| Radios / nav | `COMACTFREQ1`, `COMCMD1`, `NAV1FREQ`, `NAV1CRS`, `NAV1CDI`, `NAVSRC`, `COURSE`, `CDI`, `GSI` |
 | Autopilot / flight director | `APENG`, `FDENG`, `APLAT`, `APVERT`, `FDPITCH`, `FDROLL`, `VSSEL`, `IASSEL` |
 | Flight plan | `FPL1ID`…`FPL100ID`, `FPLCMD`, `FPLCRS`, `FPLCDI`, `WPNAME` — see [[Flight Plan Engine]] |
+| GNSS integrity | `GPS_FIX_TYPE`, `GPS_ACCURACY_HORIZ`, `GPS_PROTECTION_HORIZ`, `GPS_PROTECTION_VERT` (protection levels, ft, from a receiver's integrity monitor) |
+| Audio panel | `AUDCMD`, `AUDhMIC`, `AUDhCOM1`, `AUDhVOL`, `AUDMODE`, `AUDSEQ`, `AUDPATH` — see [`doc/audio_panel_keys.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/audio_panel_keys.md) |
+| Moving map | `MAPRANGE`, `MAPDCLTR`, `MAPORIENT`, `MAPAIRPORTS`, `MAPSTYLE`, `MAPRADAR`, `MAPMETAR`, `MAPTRAFFIC` — see [`doc/map_keys.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/map_keys.md) |
 | Controls / trims | `CTLPTCH`, `CTLROLL`, `TRIMP`, `TRIMR`, `TRIMY` |
 
 The full namespace is in the `database/` includes and

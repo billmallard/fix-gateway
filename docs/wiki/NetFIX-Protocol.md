@@ -62,9 +62,9 @@ after the request (e.g. `@rXYZ!001`):
 |---|---|
 | `001` | key not found, or unknown `@x` subcommand |
 | `002` | already subscribed, or unknown flag letter |
-| `003` | bad flag value, missing or bad value on `@w`, or bad station on `@xweather` |
+| `003` | bad flag value, missing or bad value on `@w`, bad station on `@xweather`, bad box on `@xnexrad`, or an argument on `@xstations` |
 | `004` | unknown command |
-| `005` | `@xweather`: no FIS-B weather store is running |
+| `005` | `@xweather`, `@xnexrad`, `@xstations`: no weather source is running (no `stratux` with `fisb: true`, no `wx_online`) |
 
 | Command | Form | Purpose |
 |---|---|---|
@@ -77,6 +77,8 @@ after the request (e.g. `@rXYZ!001`):
 | **Flag** | `@f<ID>;<flag>;<0\|1>` | set/clear a quality flag on a key |
 | **Status / admin** | `@xstatus`, `@xkill` | server status as JSON; shut down the whole gateway |
 | **FIS-B weather** | `@xweather;<station>` | one station's FIS-B text products as JSON, each with its state: `@xweather;<station>;<JSON>`. The JSON also carries `fisb` (`last_uplink`, and `receiving`: an uplink within the last 30 s) and `area`, every stored product with no station (AIRMET, SIGMET, CWA, TFR), the same whatever station was asked for. Every weather, station-list and NEXRAD reply also carries `source`, `"fisb"` or `"internet"` (the `wx_online` plugin), and for an internet source `internet` (`last_fetch`, `fetching`) with `fisb` null (see `doc/plugins/netfix.rst`) |
+| **NEXRAD** | `@xnexrad;<south>,<west>,<north>,<east>` | the current NEXRAD radar blocks that overlap a box in decimal degrees, as JSON: `@xnexrad;<box>;<JSON>`, the box echoed as sent. South is below north; west greater than east crosses the 180th meridian. At most 4,000 blocks, nearest the centre first; `truncated` is true when some were left out. `sequence` changes whenever the mosaic does |
+| **Station list** | `@xstations` | every station with a current METAR or SPECI and its flight category (`LIFR`, `IFR`, `MVFR`, `VFR`, or null when the report cannot decide it), as JSON: `@xstations;<JSON>`. Takes no argument |
 
 **Subscribe** is the normal mode for a display: subscribe to the keys it shows,
 then react to the update stream — no polling. The subscription does not send the

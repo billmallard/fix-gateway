@@ -28,9 +28,32 @@ Each layer key's initial is that layer's `default_on` in pyEfis
 (`instruments/map/layers`), and `MAPSTYLE`'s is pyEfis's default style. So a
 key that holds anything else was restored or set by the pilot.
 
-**Writers.** The layer keys and `MAPSTYLE`, `MAPRADAR`, `MAPMETAR` and
-`MAPTRAFFIC` are written by the pyEfis map (`pyefis/instruments/map` in
-`database/writers.yaml`). `state_persist` writes back the last value of every
+**Writers.** The layer keys, `MAPRADAR` and `MAPMETAR` are written by the
+pyEfis map (`pyefis/instruments/map` in `database/writers.yaml`): its layer
+panel and its RADAR key publish there. `MAPSTYLE`, like `MAPDCLTR`, is written
+only through pyEfis's panel config (the STYLE button's data binding) and a live
+binding's start-up seed, which the register does not see (`doc/key_writers.md`),
+so it lists no pyEfis module. `MAPTRAFFIC` gets its map writer with MAPCTL3,
+which adds the pilot's traffic toggle. `state_persist` writes back the last value of every
 key marked persisted above at start (`config/connections/state_persist.yaml`),
 as it restores `NAVSRC`; the writer register counts it as a relay, not a
 second owner (`doc/key_writers.md`).
+
+**Buttons (MAPCTL2).** pyEfis ships one button per map toggle, each on its own
+touchscreen slot, so a head presses it by pulsing `TSBTN<node><slot>` and
+pyEfis stays the one writer of the key. `s` in
+`config/database/variables.yaml` is 62 so every node has the slots.
+
+| Slot | pyEfis button | Key |
+| --- | --- | --- |
+| 50 | DCLTR (`map-declutter`) | `MAPDCLTR` |
+| 53 | AIRPORTS (`map-airports`) | `MAPAIRPORTS` |
+| 54 | WAYPOINTS (`map-waypoints`) | `MAPFIXES` |
+| 55 | NAVAIDS (`map-navaids`) | `MAPNAVAIDS` |
+| 56 | AIRWAYS (`map-airways`) | `MAPAIRWAYS` |
+| 57 | ROADS (`map-roads`) | `MAPROADS` |
+| 58 | RIVERS (`map-rivers`) | `MAPRIVERS` |
+| 59 | STYLE (`map-style`, cycles STD and NAV) | `MAPSTYLE` |
+| 60 | RADAR (`map-radar`) | `MAPRADAR` |
+| 61 | METAR (`map-metar`) | `MAPMETAR` |
+| 62 | reserved for TRAFFIC (MAPCTL3) | `MAPTRAFFIC` |

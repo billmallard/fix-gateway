@@ -27,7 +27,7 @@ connection file; write one and wire it in as **[[Configuration]]** describes.
 ### Simulators
 | Plugin | Brings in |
 |---|---|
-| `xplane` | X-Plane 11/12 over UDP — air data, attitude, position, nav radios and the X-Plane GPS; writes the HSI source back, and is the autopilot source when its `autopilot:` block is on and the ADF receiver when its `adf:` block is on (both as shipped). See **[[X-Plane]]** |
+| `xplane` | X-Plane 11/12 over UDP — air data, attitude, position, nav radios and the X-Plane GPS; writes the HSI source back, and is the autopilot source when its `autopilot:` block is on, the ADF receiver when its `adf:` block is on and the COM radios when its `com:` block is on (all three as shipped). Its `audio:` block makes it the audio panel's mixer on the bench, and its `crossfill:` block sends the loaded flight plan to X-Plane's navigator (both off as shipped). See **[[X-Plane]]** |
 | `fgfs` | FlightGear generic protocol — the same keys as `xplane` |
 | `demo` | a simulated flight, looped: the default profile climbs out of KSBA, flies V27 with 30 s of no GPS fix, then the KSMX RNAV (GPS) RWY 30 approach, the missed approach and the hold, and the real flight-plan engine guides it. It also writes engine-monitor values and, with `traffic: true` (the default), a few ADS-B targets around the hold. Needs `pip install 'fixgw[sim]'`, and refuses to run beside another source of its keys |
 | `data_playback` | replays `data_recorder` files (`--playback-start-time`, or `data_playback.yaml`) |
@@ -36,10 +36,11 @@ connection file; write one and wire it in as **[[Configuration]]** describes.
 | Plugin | Brings in |
 |---|---|
 | `gpsd` | position, track, ground speed, GPS altitude, fix type and accuracy from a `gpsd` daemon |
-| `stratux` | GDL90 from a Stratux: ADS-B traffic (`TFC*`), AHRS and ground speed. The receiver's own position, integrity and GPS altitude go to its `STX*` keys, never `LAT`/`LONG`, and receiver health and GPS quality come from its `/getStatus` page. AHRS over Wi-Fi drives the attitude display: set `source:` to the receiver's address (the health poll needs it too). Traffic matching `ownship_address` (in the connection file, or top-level in `preferences.yaml.custom`) is not shown. With `fisb: true` (off by default; the receiver needs UAT enabled) it also decodes FIS-B text weather and NEXRAD into the plugin, not into FIX keys; a NetFIX client asks for one station's text weather with `@xweather` ([[NetFIX Protocol]]). See [`doc/plugins/stratux.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/stratux.md) |
+| `stratux` | GDL90 from a Stratux: ADS-B traffic (`TFC*`), AHRS and ground speed. The receiver's own position, integrity and GPS altitude go to its `STX*` keys, never `LAT`/`LONG`, and receiver health and GPS quality come from its `/getStatus` page. AHRS over Wi-Fi drives the attitude display: set `source:` to the receiver's address (the health poll needs it too). Traffic matching `ownship_address` (in the connection file, or top-level in `preferences.yaml.custom`) is not shown. With `fisb: true` (off by default; the receiver needs UAT enabled) it also decodes FIS-B text weather and NEXRAD into the plugin, not into FIX keys; a NetFIX client asks for one station's text weather with `@xweather`, the radar blocks in a box with `@xnexrad`, and the stations with their flight category with `@xstations` ([[NetFIX Protocol]]). See [`doc/plugins/stratux.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/stratux.md) |
 | `navigator_adapter` | an external navigator's RS-232 NMEA: position and `EXT*` guidance, see **[[Navigator Adapter]]** |
 | `garmin_gnx375` | an alias for `navigator_adapter` with the `garmin_nmea` adapter, kept for existing installs; a new install enables `navigator_adapter` |
 | `ifly` | next waypoint (`WPNAME`, `WPLAT`, `WPLON`) from the iFly EFB over UDP; experimental |
+| `wx_online` | weather from the internet: METAR, SPECI, TAF, PIREP, AIRMET and SIGMET text from the aviationweather.gov cache files, and the NWS radar mosaic from the Iowa Environmental Mesonet cut into FIS-B NEXRAD blocks, into the same stores the `stratux` plugin fills from FIS-B. No FIX keys; NetFIX `@xweather`, `@xstations` and `@xnexrad` answer them with `"source":"internet"` ([[NetFIX Protocol]]). Needs internet access; does not prove the 978 MHz path. One weather source per installation: it stays idle while `stratux` has `fisb: true`. Off by default. See [`doc/plugins/wx_online.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/wx_online.md) |
 
 ### Buses & autopilots
 | Plugin | Brings in |
@@ -57,7 +58,7 @@ connection file; write one and wire it in as **[[Configuration]]** describes.
 |---|---|
 | `dynon` | Dynon D10/D100 serial stream |
 | `mgl_serial` | MGL Avionics serial |
-| `grand_rapids_eis` | Grand Rapids Technologies EIS |
+| `grand_rapids_eis` | Grand Rapids Technologies EIS. It writes `BARO` only when the EIS's own baro setting changes, so a setting made on the panel holds until the EIS knob moves |
 | `shadin` | Shadin fuel protocol: `FUELF1`, `FUELF2`, `FUELQT` |
 | `onspeed` | OnSpeed Gen2 AOA: `AOA` and `AOA.Warn`. Options `attitude` (`PITCH`, `ROLL`), `airspeed` (`IAS`) and `altitude` (`ALT`, corrected to `BARO`) add air data for an installation where OnSpeed is the source; all off by default. See [`doc/plugins/onspeed.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/onspeed.md) |
 
@@ -73,7 +74,7 @@ connection file; write one and wire it in as **[[Configuration]]** describes.
 | `rtl_433` | sensors decoded by `rtl_433` on an RTL-SDR; shipped for tire pressure |
 | `sdr_vor` | a VOR or localizer decoded from an RTL-SDR (`rtl_sdr`) into one NAV slot, NAV2 by default: needle, TO/FROM, type and bearing, tuned from `NAV2FREQ`. **Supplemental, not a certified nav receiver, day VFR situational awareness**; never presented as a certified, approach or IFR source, and marked supplemental on the HSI (`NAVSUPP`); no glideslope. See [`docs/sdr_vor.md`](https://github.com/billmallard/fix-gateway/blob/dev/docs/sdr_vor.md) |
 | `knobster` | Sim Innovations Knobster USB encoder |
-| `tessera` | a Tessera touch panel over USB serial as a control head: its keys show FIX values, and a press writes the FIX keys its page file names; experimental, see [`doc/plugins/tessera.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/tessera.md) |
+| `tessera` | a Tessera touch panel over USB serial as a control head: its keys show FIX values, and a press writes the FIX keys its page file names. `pages:` lists up to 7 page files, each with a rail button down the panel's left edge; the shipped set is a keys page, the moving map, the autopilot, the flight plan, COM1 and COM2. The plugin also sets the panel's clock to UTC. Off by default; experimental, see [`doc/plugins/tessera.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/tessera.md) |
 | `rais` | a RAIS sensor pipeline |
 | `X728` / `strom_pi` | Pi UPS boards: power-fail and battery keys, and shutdown after a delay |
 
@@ -87,7 +88,6 @@ connection file; write one and wire it in as **[[Configuration]]** describes.
 | `dimmer` | `DIM` to a backlight brightness file |
 | `gdl90_out` | EFB apps (ForeFlight and others) over Wi-Fi: GDL-90 by unicast UDP with the panel's position, ForeFlight's AHRS message (`ahrs: true`), and the `TFC` traffic block if `traffic: true`. It sends to tablets found by ForeFlight's discovery broadcast (UDP 63093) and to those listed in `clients:` (port 4000 by default). For a sim or FMS source that writes no accuracy keys, `assumed_accuracy_ft` (unset by default) is sent as the accuracy ForeFlight needs to place ownship and show altitude; never set it with a real GPS. Reads keys, writes none; supplemental only; off by default. See [`doc/plugins/gdl90_out.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/gdl90_out.md) |
 | `fpl_exchange` | an EFB app, as a Garmin `.fpl` file: a small web page (port 8080) offers the loaded plan as a download and takes an upload or a pasted route string. An upload becomes a pending plan on the `FPLIMP*` keys, and a route string pending text on `FPLRTE`; neither is flown until the pilot accepts it (see [[Flight Plan Engine]]). The page has no login: set `allow:` to the Wi-Fi network. Off by default. See [`doc/plugins/fpl_exchange.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/fpl_exchange.md) |
-| `wx_online` | the internet: METAR, SPECI, TAF, PIREP, AIRMET and SIGMET text from the aviationweather.gov cache files, and the NWS radar mosaic from the Iowa Environmental Mesonet cut into FIS-B NEXRAD blocks, into the same stores the `stratux` plugin fills from FIS-B. No FIX keys; NetFIX `@xweather`, `@xstations` and `@xnexrad` answer them with `"source":"internet"` ([[NetFIX Protocol]]). Needs internet access; does not prove the 978 MHz path. One weather source per installation: it stays idle while `stratux` has `fisb: true`. Off by default. See [`doc/plugins/wx_online.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/wx_online.md) |
 
 ## Compute & infrastructure
 | Plugin | Does |
@@ -97,8 +97,9 @@ connection file; write one and wire it in as **[[Configuration]]** describes.
 | `quorum` | leader election between redundant gateways |
 | `annunciate` | sets a key's `annunciate` flag when it crosses its alarm limits (`lowAlarm`/`highAlarm` by default). A key may be named with a database variable (`CHTec` is every cylinder of every engine). In the shipped config the low CHT and EGT alarms wait `TACH1.warmup` seconds (30) after engine start; high alarms do not wait |
 | `cas` | **crew alerting**: watches the keys its catalogue names and publishes the sorted warning, caution and advisory list (`CASMSG1`..`CASMSG12`, `CASCNT`, `CASTOP`, `CASSEQ`) and `NAVFAIL`. A display acknowledges by writing the `CASSEQ` it shows to `CASACK`, and a panel button can write `CASACKBTN`; on by default, see [`doc/plugins/cas.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/cas.md) |
+| `audio` | **the audio panel's state**: per headset station (`h` in `database/variables.yaml`, 1 to 8, 4 shipped) the mic select, radio listens, intercom isolation, volume and alert level, and for the aircraft the intercom mode and squelch (`AUD*` keys). A head asks with one command channel, `AUDCMD` = `"<seq> VERB args"` (`MODE`, `MIC`, `RX`, `LISTEN`, `ISO`, `VOL`, `VOLSTEP`, `ALRTV`, `ALRTSTEP`, `SQL`, `SQLSTEP`); the plugin applies each request in order, refuses one that would leave the pilot without the radios or the crew without alerts, then bumps `AUDSEQ`. The state is saved to `state_file` (`{CONFIG}/audio_state.json`) and restored at start. `mixer:` is `none`, `icom1` or `xplane`; blank reads a top-level `audio_mixer:` in `preferences.yaml.custom`, else `none`. `AUDPATH` reports the audio path for a display. Off by default (`AUDIO: false`). See [`doc/plugins/audio.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/audio.md) |
 | `command` | an interactive console on the gateway's terminal (read, write, list, subscribe, flag) |
-| `state_persist` | persists pilot **selections** (`NAVSRC`, `GPSSRC`) across restarts |
+| `state_persist` | persists pilot **selections** across restarts: in the shipped config `NAVSRC`, `GPSSRC`, the moving-map declutter level, layer, style, radar, METAR and traffic keys (`MAPDCLTR`, `MAPAIRPORTS` and the like), and the X-Plane crossfill switch `XFILL` |
 | `system` | the clock: `TIMEZ*` and `TIMEL` keys, once a second |
 
 ## Templates
@@ -112,5 +113,8 @@ or clear it to unload it (**[[Configuration]]**). And before enabling two
 **sources**, confirm they don't write the same keys — two writers on one key
 fight (last-writer-wins).
 [`src/fixgw/database/writers.yaml`](https://github.com/billmallard/fix-gateway/blob/dev/src/fixgw/database/writers.yaml)
-lists, for each key, the plugins that write it. It is a record only: the
-gateway does not load it.
+lists, for each key, the plugins that write it, and for some plugins the keys
+they need. It is a record only: the gateway does not load it. From a
+repository checkout, `python tools/check_provider_coverage.py
+preferences.yaml.custom` lists each key an enabled plugin needs that no enabled
+plugin writes, and exits 1 if there is one.

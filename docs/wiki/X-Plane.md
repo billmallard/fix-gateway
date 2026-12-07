@@ -29,11 +29,14 @@ both write attitude (see [[Configuration]]). The plugin refuses to start while
 | `recv` | `{}` | Data Output rows to keys |
 | `datarefs` | `{}` | named datarefs to keys |
 | `dataref_hz` | `10` | dataref update rate requested |
-| `rref_resubscribe` | `5.0` s | how often the dataref requests are resent, so they survive an X-Plane restart |
+| `rref_resubscribe` | `5.0` s | how often the dataref requests and the `dataref_writes` values are resent, so they survive an X-Plane restart |
 | `dataref_writes` | `{}` | keys written back to datarefs |
 | `send`, `send_interval` | `{}`, `0.1` s | keys sent as Data rows (commented out in the shipped file) |
 | `autopilot` | off (`enabled: true` in the shipped file) | X-Plane as the autopilot source, below |
 | `adf` | off (`enabled: true` in the shipped file) | X-Plane as the ADF receiver, below |
+| `com` | off (`enabled: true` in the shipped file) | X-Plane as the COM radios, below |
+| `audio` | off unless `preferences.yaml.custom` has `audio_mixer: xplane` | X-Plane as the audio panel's mixer, below |
+| `crossfill` | off (`enabled: false` in the shipped file) | the loaded flight plan sent to X-Plane's navigator, below |
 
 ## Data Output rows (`recv`)
 
@@ -44,10 +47,12 @@ file, laid out for X-Plane 12:
 recv:
   3:  [IAS, _, TAS, GS, _, _, _, _]
   17: [PITCH, ROLL, _, _, HEAD, MAGVAR, _, _]
-  20: [LAT, LONG, ALT, AGL, _, _, _, _]
+  20: [LAT, LONG, _, AGL, _, _, _, _]
 ```
 
 It also maps rows 4 (`VS`, `ALAT`), 16 (`ROT`) and 18 (`AOA`, `TRACK`, `VPATH`).
+Row 20's MSL slot is not mapped: it is true altitude, whatever the altimeter
+setting. `ALT` comes from a named dataref instead, below.
 Values of -999 (X-Plane's "no data") are dropped.
 
 ## Named datarefs (`datarefs`)
@@ -70,7 +75,10 @@ with `GPSSRC` = 1, see
 2 suspended; `EXTOBSCRS`; X-Plane 12.1 or later, read only, for comparing with
 the engine), both NAV radios' deviation, glideslope,
 TO/FROM and tuned navaid type (`NAV1TYPE`/`NAV2TYPE`: 1 VOR, 2 localizer, 0
-anything else), the VOR bearings, and `TALT`, the MSL height, from
+anything else), the VOR bearings, `ALT`, the indicated altitude, from
+`sim/cockpit2/gauges/indicators/altitude_ft_pilot` (at the pilot-side baro
+setting, which the autopilot block keeps in step with `BARO`, so the altimeter
+setting moves the tape), and `TALT`, the MSL height, from
 `sim/flightmodel/position/elevation`. A config that maps `LAT` but nothing to
 `TALT`, such as one copied from an older release, gets that subscription added
 by the plugin, which logs that it did. The OBS courses (`NAV1CRS`, `NAV2CRS`)
@@ -84,7 +92,9 @@ dataref_writes:
   XPHSISRC: sim/cockpit2/radios/actuators/HSI_source_select_pilot
 ```
 
-A write is sent only when the key changes. In the shipped entry `XPHSISRC` is
+A write is sent when the key changes, again every `rref_resubscribe` seconds,
+and at once when X-Plane is heard again after more than 1 s of silence (a
+flight reload or a restart), so the sim cannot drift from the bus. In the shipped entry `XPHSISRC` is
 `NAVSRC` (through `compute`), so X-Plane's pilot HSI source follows the source
 selected on the panel, and the sim's own autopilot tracks it.
 
@@ -139,8 +149,9 @@ own datarefs; do not add ADF rows to `datarefs:` or `dataref_writes:`.
 - `ADF1RB`, the relative bearing, clockwise from the nose, wrapped to 0..360.
   It is `fail` while the sim's ADF is off or in ANT, which measure no bearing,
   and `bad` while no station is received.
-- `ADF1MODE`: 0 OFF, 1 ANT, 2 ADF, 3 BFO. X-Plane's test position writes it
-  `fail`.
+- `ADF1MODE`: 0 OFF, 1 ANT, 2 ADF, 3 BFO, both ways. X-Plane's test position
+  writes it `fail`. A mode written on the bus is sent to the sim's ADF power
+  switch and held as a tune is; the bearing follows the mode the sim is in.
 - `ADF1FREQ`, kHz, both ways: a change on the bus is written to the sim and
   held on the bus until the sim shows it, or for 2 s.
 - State is written only while every ADF dataref has been heard within 1 s, so
@@ -151,6 +162,105 @@ own datarefs; do not add ADF rows to `datarefs:` or `dataref_writes:`.
 `compute` makes `ADF1BRG`, the magnetic bearing to the station, as `HEAD` +
 `ADF1RB` with the flags of both, and routes it to a bearing pointer when
 `BRG1SRC` or `BRG2SRC` is 4.
+
+## COM radios (`com`)
+
+```yaml
+com:
+  enabled: true
+  radios: [1, 2]           # the default
+  frequency_scale: 1.0     # the sim's frequency datarefs times this is kHz
+```
+
+With this block on, X-Plane is the COM1 and COM2 radio behind
+`database/com_radio.yaml`. The adapter subscribes its own datarefs; do not add
+COM rows to `datarefs:` or `dataref_writes:`.
+
+- `COMACTFREQd` and `COMSTDFREQd`, MHz, from the sim's 8.33 kHz active and
+  standby frequencies. A value outside 118.000 to 137.000 is written `fail`.
+- The panel asks; the sim decides. `COMACTFREQSETd` and `COMSTDFREQSETd`
+  (kHz, 0 ignored) tune the active and standby side. A request outside
+  118000 to 137000 kHz is refused with a warning. Each write is a request, so
+  the same frequency asked for twice is sent twice. Of several standby tunes
+  queued between two commands, only the newest is sent.
+- `COMCMDd` is the radio's command channel, `"<seq> VERB"` as `FPLCMD` is.
+  `SWAP` presses X-Plane's flip-flop, once per write. Any other verb is
+  refused with a warning.
+- `COMACTNAMEd` and `COMSTDNAMEd`: X-Plane names no frequency, so a name comes
+  from `COMACTNAMESETd` written within 1 s of `COMACTFREQSETd`. The name moves
+  to standby on a swap and shows only while the sim reports that frequency on
+  that side; any other frequency has an empty name.
+- The bus shows what the sim reports, never the request. X-Plane has no COM
+  transmit, receive, volume or squelch, so those keys are not written and go
+  `old`.
+
+## Audio panel mixer (`audio`)
+
+```yaml
+audio:
+  enabled: true
+  stations: [1, 2]         # the default; station 2 needs X-Plane 12
+```
+
+With this block on, X-Plane stands in for the audio panel's mixer on the sim
+bench, beside the `audio` plugin with `mixer: xplane` ([[Plugins]]). Left
+without `enabled:`, the block is on when `preferences.yaml.custom` has a
+top-level `audio_mixer: xplane`. The adapter subscribes its own datarefs; do
+not add them to `datarefs:` or `dataref_writes:`.
+
+- When `AUDSEQ` changes, stations 1 and 2's mic select (`AUDhMIC`, COM1 or
+  COM2; 0 is not sent) and receiver listens (`AUDhRX` with `AUDhCOM1` to
+  `AUDhADF1` and `AUDhMKR`) go to X-Plane's pilot and copilot audio panels.
+  X-Plane's automatic COM listen is held off.
+- The same datarefs are read back. When they all hold the block, `AUDACK` is
+  written that `AUDSEQ`.
+- A switch clicked in the sim writes `AUDACK` 0 at once, and is put back after
+  1 s off the block.
+- `AUDMIXER` is written 3 (SIM) while X-Plane answers.
+
+Nothing is sent until the `audio` plugin has written `AUDSEQ`. Stations 3 and
+up, the intercom, isolation, the levels and the alert tones are gateway state
+only: X-Plane models none of them.
+
+## Flight plan crossfill (`crossfill`)
+
+```yaml
+crossfill:
+  enabled: true
+  host: 192.168.1.20       # the X-Plane machine; default ipaddress
+  port: 49820              # the default
+  device: 0                # 0 pilot-side navigator (default), 1 copilot side
+  # raw_log: <path>        # every line to and from the in-sim plugin, as JSON lines
+```
+
+With this block on, the plan the [[Flight Plan Engine]] has loaded is sent to
+X-Plane's own navigator (the G1000, GNS 530 or FMS), read back and checked.
+It needs the in-sim plugin
+[xplane-fpl-bridge](https://github.com/billmallard/xplane-fpl-bridge) in
+X-Plane 12.1 or later. That plugin listens on TCP 49820, on `127.0.0.1` unless
+its `config.txt` sets `bind = <LAN address>`; the link has no authentication,
+so open the port to the gateway's machine only. The link is one way: an edit
+made in the sim is reported, never brought back.
+
+- A plan is sent on each new `FPLLDSEQ` (a commit the engine accepted), on
+  connect, and when `XFILL` goes from 0 to 1, unless X-Plane already holds it.
+- The first and last fix must be airports. Waypoints, user points and airways
+  (fix by fix) are sent; SIDs, STARs, approaches and altitude or speed
+  constraints are not. At most 100 entries.
+- After loading, every entry is read back. Unless all are there, in order,
+  with the type sent and within 0.5 nm (1 nm for an airport), the in-sim
+  plugin rolls back and X-Plane keeps the plan it had.
+- `XFILL` (0 off, 1 send; initial 1) is the pilot's switch, and
+  `state_persist` keeps it across a restart.
+- `XFSTAT`: 0 no link, 1 in step, 2 syncing, 3 partial, 4 differ. It has a
+  `tol` of 3 s, so it goes `old` when the link stops.
+- `XFMSG` says what happened, for example `XP SENT 6`, `XP NO APPROACH`,
+  `XP NO FIX BLOSS`, `XP MOVED GVO 0.6NM`, `XP EDITED IN SIM`, or `XP NO LINK`
+  while crossfill is on and the in-sim plugin cannot be reached.
+
+A plan sent in flight puts X-Plane's navigator back on its first entry, so a
+sim autopilot in NAV turns toward the departure airport. After a change in
+flight, put X-Plane's navigator back on the right leg in the sim.
 
 ## Staleness
 
