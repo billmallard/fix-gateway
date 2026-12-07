@@ -33,7 +33,8 @@ Plugin reference:
 | `terminal_nm` | `30` | ENR/TERM boundary: distance from the departure or destination airport, and the approach arming distance to the MAP |
 | `approach_ramp_nm` | `2.0` | the CDI scale ramps from 1.0 to 0.3 nm over this distance before the FAF |
 | `alert_s` | `10` | waypoint alert lead time (or 1 nm, whichever is longer) |
-| `integrity_key` | `GPS_ACCURACY_HORIZ` | horizontal accuracy key, in feet, checked against the HAL; `""` turns the check off |
+| `integrity_key` | `GPS_PROTECTION_HORIZ` | horizontal protection level key, in feet, checked against the HAL; `""` turns it off. An accuracy key named here is read as `stand_in_key` instead, with a warning |
+| `stand_in_key` | `GPS_ACCURACY_HORIZ` | horizontal accuracy key, in feet, checked against the HAL while no protection level has been written; `""` turns it off |
 | `hal_nm` | `{enr: 2.0, term: 1.0, lnav: 0.3}` | horizontal alert limit per phase |
 | `altitude_key` | `ALT` | altitude, in feet, that ends CA, FA and HA legs; `""` means those legs never end |
 
@@ -208,9 +209,10 @@ Guidance fails, and its outputs are flagged `fail`, when:
   written. A source that never writes it is not checked.
 
 When the `integrity_key` value exceeds the phase's `hal_nm`, `FPLINTEG` goes
-false, the guidance is flagged `bad`, and an active approach drops back to
-armed at 1.0 nm. The key is `GPS_PROTECTION_HORIZ`, the receiver's horizontal
-protection level; a written one that is flagged or stops also raises `LOI`.
+false, `FPLPHASE` reads `LOI`, the guidance is flagged `bad`, and an active
+approach drops back to armed at 1.0 nm. The key is `GPS_PROTECTION_HORIZ`, the
+receiver's horizontal protection level; a written one that is flagged or stops
+also fails the gate.
 With no protection level, `FPLINTMON` reads false (integrity unmonitored) and
 the gate uses the accuracy stand-in, `GPS_ACCURACY_HORIZ`. When that is
 missing, stale or turned off too, `FPLINTEG` stays true and `FPLMSG` reads
@@ -222,7 +224,7 @@ missing, stale or turned off too, `FPLINTEG` stays true and `FPLMSG` reads
 |---|---|
 | `FPLSTATE` | 0..4: no plan active, on a leg, direct-to, suspended, OBS |
 | `FPLACTLEG`, `FPLACTSEG` | active slot and segment |
-| `FPLPHASE`, `FPLAPR`, `FPLINTEG`, `CDISCALE` | phase, approach state, integrity, CDI scale |
+| `FPLPHASE`, `FPLAPR`, `FPLINTEG`, `FPLINTMON`, `CDISCALE` | phase, approach state, integrity, integrity monitored (a protection level is read), CDI scale |
 | `FPLCRS` | desired track, degrees magnetic |
 | `FPLXTK` | cross-track, nm, positive right |
 | `FPLCDI` | CDI deflection, -1..+1 |

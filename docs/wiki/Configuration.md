@@ -15,14 +15,14 @@ keys exist** (and their aircraft-specific values). Getting-started walkthrough:
 | `connections/<plugin>.yaml` | one plugin's settings | yes, per plugin |
 | `database.yaml` | the key namespace (a set of includes) | **no** — use `database/custom.yaml` |
 | `database/custom.yaml` | your added/overridden keys | yes |
-| `database/variables.yaml` | engine/cylinder/tank/node counts | yes |
+| `database/variables.yaml` | engine/cylinder/tank/node counts | prefer a `variables:` block in `preferences.yaml.custom` ([[The FIX Database]]) |
 | `init_data/*.ini` | initial + aircraft-specific values (V-speeds, bands) | yes (`custom.ini`) |
 
 `{CONFIG}` in a path setting expands to the config directory, so paths stay
 portable. The server expands it in `database file` and `initialization files`;
 some plugins expand it in their own path settings (`canfix`, `canaerospace`,
-`dronecan` and `avionicsduino` in `mapfile`, `data_recorder` in `filepath`, `state_persist` and
-`flightplan` in `state_file`).
+`dronecan` and `avionicsduino` in `mapfile`, `data_recorder` in `filepath`, `state_persist`,
+`flightplan` and `audio` in `state_file`).
 
 ## Turning a plugin on or off
 
@@ -138,6 +138,7 @@ state_persist:
   keys:              # keys whose last value should persist
     - NAVSRC
     - GPSSRC
+    - MAPDCLTR         # ...and the other moving-map keys, then XFILL
   # state_file: "{CONFIG}/persist_state.json"   # optional; default shown
   # restore_delay: 2.0                           # seconds after start
 ```
