@@ -12,8 +12,9 @@
 # alike.  A key shows the map key, never the press: STYLE names MAPSTYLE as
 # STD or NAV, and each layer key is a lamp (`from`, AUD2), lit while its
 # layer is on, so it follows the glass's own layer panel.  A lamp's centre
-# names the layer in at most 6 characters (a lit ring covers more) and its
-# label says ON or OFF, as the autopilot and audio pages' lamps do.
+# names the layer in what fits inside a lit ring as the firmware's renderer
+# draws it (NAVAID ran into the ring, NAVS does not), and its label says ON
+# or OFF, as the autopilot and audio pages' lamps do.
 # DECLUTTER is on the glass only (TESS9); a level set there still shows on
 # the map's DCLTR chip.  Ids 13 and 14 are kept for TRAFFIC (MAPCTL3) and
 # AIRSPACE (AIRSP5).
@@ -28,7 +29,7 @@ keys:
   - {id: 6, text: METAR, press: {pulse: TSBTN161, from: MAPMETAR}}      # map-metar
   - {id: 7, text: APT, press: {pulse: TSBTN153, from: MAPAIRPORTS}}     # map-airports
   - {id: 8, text: WPT, press: {pulse: TSBTN154, from: MAPFIXES}}        # map-waypoints
-  - {id: 9, text: NAVAID, press: {pulse: TSBTN155, from: MAPNAVAIDS}}   # map-navaids
+  - {id: 9, text: NAVS, press: {pulse: TSBTN155, from: MAPNAVAIDS}}   # map-navaids
   - {id: 10, text: AWY, press: {pulse: TSBTN156, from: MAPAIRWAYS}}     # map-airways
   - {id: 11, text: ROADS, press: {pulse: TSBTN157, from: MAPROADS}}     # map-roads
   - {id: 12, text: RIVERS, press: {pulse: TSBTN158, from: MAPRIVERS}}   # map-rivers

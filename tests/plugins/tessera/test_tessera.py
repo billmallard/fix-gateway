@@ -554,7 +554,7 @@ MAP_KEYS = {
     6: ("METAR", "MAPMETAR", "TSBTN161", True),
     7: ("APT", "MAPAIRPORTS", "TSBTN153", True),
     8: ("WPT", "MAPFIXES", "TSBTN154", True),
-    9: ("NAVAID", "MAPNAVAIDS", "TSBTN155", True),
+    9: ("NAVS", "MAPNAVAIDS", "TSBTN155", True),
     10: ("AWY", "MAPAIRWAYS", "TSBTN156", True),
     11: ("ROADS", "MAPROADS", "TSBTN157", True),
     12: ("RIVERS", "MAPRIVERS", "TSBTN158", True),
