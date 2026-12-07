@@ -69,17 +69,35 @@ drawn by the firmware's own renderer from those layouts:
 Left to right, top to bottom: after case C, J, O and U. The rail shows only the
 keys button because the run cut the rail to the AUDIO page (below).
 
-## Run 1: through to X-Plane (queued)
+## Run 1: through to X-Plane
 
-Sim-bench session `bcb249a587b8`, queued 2026-12-06 16:33 UTC for the
-23:00-06:00 Central window, second behind AER-7434. `sim_follow.py` runs on
-the Beelink and calls `sh session.sh start sim` when it flies. The same
-`aud2.py`, the run B steps (re-copied to the Beelink at 22:58 UTC with the
-bench restaged on `97c8d5c`), then runs with the audio plugin on `mixer: xplane` and the bench
-`xplane` plugin's `audio:` adapter on. It judges the cases at seats 1 and 2
-on X-Plane's own audio datarefs too, read over RREF on its own socket
-(`truth.jsonl`). That includes the MODE key: ISO and CREW are checked on
-the copilot's COM1 listen in X-Plane. The results land in `run1/`.
+Sim-bench session `bcb249a587b8`, flown 2026-12-07 05:15:52 to 05:32:22 UTC in
+the 23:00-06:00 Central window, after AER-7434. `sim_follow.py` on the Beelink
+called `sh session.sh start sim` and `stop` (`run1/follow_events.txt`). The
+bench fixgw was on this branch at `97c8d5c` (`run1/FGW_SHA`), with the audio
+plugin on `mixer: xplane` and the xplane plugin's `audio:` adapter on.
+`AUDPATH` read 3 (SIM) before the first press. The steps are run B's.
+
+Result: **33 of 33 cases pass**, 32 presses and the start check
+(`run1/steps.jsonl`, `run1/aud2.out`). Each write landed 1 to 7 ms after its
+`AD_PRESS`. X-Plane's own audio datarefs, read over RREF on the script's own
+socket (`run1/truth.jsonl`), changed after the press in all 11 cases that
+check them, 0.04 to 0.14 s after it:
+
+| Case | `AUDCMD` | X-Plane dataref after the press |
+|---|---|---|
+| A, B | `LISTEN 1 NAV1 ON`, `OFF` | `audio_selection_nav1` 1, 0 |
+| C | `MIC 1 2` | `audio_com_selection` 7, `audio_selection_com2` 1 |
+| E | `MIC 1 1` | `audio_com_selection` 6 |
+| E2 | `LISTEN 1 COM2 OFF` | `audio_selection_com2` 0 |
+| H (MODE from ALL) | `MODE ISO` | `audio_selection_com1_copilot` 0 |
+| H2 (MODE from ISO) | `MODE CREW` | `audio_selection_com1_copilot` 1 |
+| J, K | `RX 2 OFF`, `RX 2 ON` | `audio_selection_com1_copilot` 0, 1 |
+| K2, K3 | `LISTEN 2 ADF1 ON`, `OFF` | `audio_selection_adf1_copilot` 1, 0 |
+
+The other cases are judged on the gateway state and the lamp, as in run B:
+stations 3 and 4, the intercom, the levels and the alerts have no X-Plane
+dataref.
 
 ## How it was run
 
