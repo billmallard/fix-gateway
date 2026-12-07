@@ -69,6 +69,32 @@ drawn by the firmware's own renderer from those layouts:
 Left to right, top to bottom: after case C, J, O and U. The rail shows only the
 keys button because the run cut the rail to the AUDIO page (below).
 
+## Run C: the seat's ISO key and MODE at a passenger's seat (no sim)
+
+Bill's 2026-12-07 ruling. Key 3 reads ISO, lit while the seat is isolated.
+MODE takes a press only at seats 1 and 2, and its centre is blue. Run
+2026-12-07 14:34 UTC on the Beelink, fixgw on this branch at `604f420`
+(`runC/FGW_SHA`), the same panel and the same no-mixer setup as run B.
+Result: **34 of 34 cases pass**, 33 presses and the start check
+(`runC/steps.jsonl`, `runC/aud2.out`).
+
+The steps are run B's with key 3's lamps inverted, plus one new case:
+
+| Seat | Key pressed | `AUDCMD` the press wrote | Bus after | Key then shows |
+|---|---|---|---|---|
+| 3 | ISO (dark) | `ISO 3 ON` | `AUD3ISO` true, `AUD3GRP` 0 | ISO, ON (lit) |
+| 3 | ISO (lit) | `ISO 3 OFF` | `AUD3ISO` false | ISO, OFF |
+| 3 | MODE (showing CREW) | **nothing** | `AUDMODE` still 2 | CREW, SET BY CREW |
+
+MODE at seat 1 still stepped ALL to ISO, ISO to CREW and CREW to ALL. No verb
+changed, so run 1's X-Plane results stand for every press.
+
+![After MODE ISO, seat 3 ISO on, MODE at seat 3, MODE ALL](runC/bench_steps.png)
+
+Left to right, top to bottom: after case H, O, P2 and ZB, drawn by the
+firmware's own renderer from `runC/layouts/`, with a rail of the keys button
+alone.
+
 ## Run 1: through to X-Plane
 
 Sim-bench session `bcb249a587b8`, flown 2026-12-07 05:15:52 to 05:32:22 UTC in
