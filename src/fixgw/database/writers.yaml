@@ -127,7 +127,7 @@ AUD4VOL: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUDACK: {units: '', sim: [xplane], readers: {audio: 'optional: behind AUDSEQ for more than 2 s makes AUDPATH 5 NOT APPLIED'}}
 AUDCMD: {units: '', kind: command, writers: [tessera], readers: {audio: 'optional: the pilot''s request, applied in arrival order (audio/panel.py)'}}
 AUDMIXER: {units: '', sim: [xplane], readers: {audio: 'optional: with mixer: icom1 or xplane, old, flagged or never written makes AUDPATH 4 UNKNOWN'}}
-AUDMODE: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUDMODE: {units: '', writers: [audio], readers: {tessera: 'optional: the audio page''s MODE step key''s `from`; old, bad or failed shows NO DATA'}, handoff: 'staging: AUDSEQ, written last'}
 AUDPATH: {units: '', writers: [audio], readers: {tessera: 'optional: the audio page''s AUDIO PATH key and its health; old, bad or failed greys every lamp'}}
 AUDSEQ: {units: '', writers: [audio], readers: {xplane: 'optional: the block is sent to the sim when it moves (xplane/audio.py)'}}
 AUDSQL: {units: '', writers: [audio], readers: {tessera: 'optional: a key''s `show` on the page'}, handoff: 'staging: AUDSEQ, written last'}

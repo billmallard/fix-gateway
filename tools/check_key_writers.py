@@ -1094,12 +1094,13 @@ def find_read_wrappers(tree, inherited=None):
 # Shipped YAML a module reads keys from: path prefix -> (module, the trail a
 # read sits under).  A compute function's `inputs`, a canfix map's
 # `outputs` (database to bus), X-Plane's `send` rows and `dataref_writes`
-# (FIX to the sim), the tessera page's `show`, and gdl90_out's geo altitude.
+# (FIX to the sim), the tessera page's `show` and a lamp's `press: {from:}`
+# (AUD2, TESS9), and gdl90_out's geo altitude.
 READ_YAML = (
     ("src/fixgw/config/connections/compute.yaml", "compute", r"(^|/)inputs$"),
     ("src/fixgw/config/connections/xplane.yaml", "xplane", r"(^|/)(send|dataref_writes)(/|$)"),
     ("src/fixgw/config/canfix/", "canfix", r"(^|/)outputs(/|$)"),
-    ("src/fixgw/config/tessera/", "tessera", r"(^|/)show$"),
+    ("src/fixgw/config/tessera/", "tessera", r"(^|/)(show|press/from)$"),
     ("src/fixgw/config/connections/gdl90_out.yaml", "gdl90_out", r"(^|/)geo_altitude_key$"),
 )
 
