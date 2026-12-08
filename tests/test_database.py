@@ -1513,6 +1513,14 @@ def test_map_style_radar_metar_and_traffic_keys_exist(database):
         "MAPRADAR": False, "MAPMETAR": False, "MAPTRAFFIC": True}
 
 
+def test_map_airspace_layer_key_exists(database):
+    # AIRSP4 (pyEfis#757, CAP-204): the airspace layer's toggle is a shared
+    # bool key like the DCLTR8 layer keys, MAP plus the pyEfis layer id.  Its
+    # initial is the layer's default_on in pyEfis: on.
+    item = database.get_raw_item("MAPAIRSPACE")
+    assert (item.dtype, item.value[0]) == (bool, True)
+
+
 @pytest.mark.parametrize("key", ["LAT", "LONG"])
 def test_shipped_position_keys_go_old_two_seconds_after_the_last_write(database, monkeypatch, key):
     # AER-4217: a dead GPS link reads as old on every consumer (pyEfis's map

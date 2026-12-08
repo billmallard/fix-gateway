@@ -14,6 +14,7 @@ follows a key only if its screen binds it (pyEfis `range_key`,
 | `MAPNDMODE` | int | 0 | ND mode: 0 off, 1 expanded, 2 ctr | no |
 | `MAPTERRAIN` | bool | true | Terrain layer | no |
 | `MAPAIRPORTS` | bool | true | Airports layer (DCLTR8) | yes |
+| `MAPAIRSPACE` | bool | true | Airspace layer: Class B, C, D and special-use outlines (AIRSP4) | yes |
 | `MAPFIXES` | bool | false | Fixes layer (DCLTR8) | yes |
 | `MAPNAVAIDS` | bool | true | Navaids layer (DCLTR8) | yes |
 | `MAPAIRWAYS` | bool | false | Airways layer (DCLTR8) | yes |
