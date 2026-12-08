@@ -2803,7 +2803,7 @@ MAGVAR: {units: deg, sim: [demo, fgfs, xplane], readers: {compute: 'requires: wr
 MAGW: {units: warninglevel, writers: [rpi_bno055]}
 MAP1: {units: inHg, writers: [canfix], sim: [demo, fgfs]}
 MAPAIRPORTS: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
-MAPAIRSPACE: {units: '', pyefis: [pyefis/instruments/map]}
+MAPAIRSPACE: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from` (ARSPC, AIRSP5); old, bad or failed shows NO DATA'}}
 MAPAIRWAYS: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
 MAPDCLTR: {units: index, no_writer: 'written only through pyEfis panel config (the DCLTR button''s data binding) and a live binding''s start-up seed, which the register does not see, as MAPSTYLE is; state_persist restores it'}
 MAPFIXES: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}

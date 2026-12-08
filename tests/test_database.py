@@ -1491,13 +1491,13 @@ def test_declutter_key_and_its_touchscreen_slot_exist(database):
 def test_map_toggle_slots_exist_on_every_node(database):
     # MAPCTL2 (pyEfis#755): 53 to 61 are pyEfis's map toggle buttons
     # (AIRPORTS, WAYPOINTS, NAVAIDS, AIRWAYS, ROADS, RIVERS, STYLE, RADAR,
-    # METAR), a head pulses them, and 62 is TRAFFIC (MAPCTL3).
-    # 62 is the top slot.
+    # METAR), a head pulses them, 62 is TRAFFIC (MAPCTL3) and 63 is
+    # AIRSPACE (AIRSP5).  63 is the top slot.
     for node in range(1, 6):
-        for slot in range(53, 63):
+        for slot in range(53, 64):
             assert database.get_raw_item(f"TSBTN{node}{slot}").dtype is bool
     with pytest.raises(KeyError):
-        database.get_raw_item("TSBTN163")
+        database.get_raw_item("TSBTN164")
 
 
 def test_map_style_radar_metar_and_traffic_keys_exist(database):
