@@ -27,7 +27,20 @@ and its look is the state the autopilot reports (autopilot.py).
 
 A `press: {command: KEY, verb: VERB}` writes one command to a command
 channel encoded as FPLCMD is, "<seq> VERB" (TESS6: a COM radio's COMCMDd).
+
+A press with `from` is a lamp key (AUD2, the audio page): it lights from
+the bus, and `{command: KEY, turn_on: VERB, turn_off: VERB, from: STATE}`
+sends the verb that sets the state the key does not show, an absolute target, never
+a toggle, so two heads pressing at once agree.  `{command: KEY, step:
+{VALUE: VERB, ...}, from: STATE}` is a step key: it shows STATE's value by
+its `enum` name and sends the verb for the value it shows, the next in a
+cycle, never the next after the last press.  A page with `stations`
+shows one station at a time, and `{s}` in a key name or verb is that
+station; a page with `views` shows the keys of one view at a time.  Both
+are the head's own choice, kept by the plugin, and never written.
 """
+
+import re
 
 import yaml
 
@@ -45,7 +58,18 @@ _KEY_FIELDS = {
     "confirm",
     "icon",
     "mode",
+    "view",
+    "station",
+    "only",
+    "fixed",
+    "caution",
 }
+# A lamp key's look comes from its state, so it takes no label, value or icon.
+_LAMP_FIELDS = {"id", "text", "press", "confirm", "view", "only", "fixed"}
+# A step key's look is its label and the value it shows, named by enum.
+_STEP_FIELDS = {"id", "label", "enum", "press", "view", "fixed", "color"}
+# A station key's look is the station's number and name.
+_STATION_FIELDS = {"id", "text", "station", "view"}
 
 # A mode key's look, per autopilot.lamp state: (label, centre colour, ring
 # percent).  The firmware draws the ring's fill in the centre colour, and
@@ -103,9 +127,87 @@ OLD_COLOR = "#FFB000"  # a stale value: still shown, in amber
 BAD_COLOR = "#FF3030"  # bad or failed: dashes, in red
 BAD_TEXT = "----"
 
+# A lamp key's look, per state: (label, centre colour, ring percent), as
+# MODE_LOOKS: the centre names the function, the label says its state in
+# words.  ON is the autopilot page's active green.
+LAMP_ON, LAMP_OFF, LAMP_NO_DATA = "ON", "OFF", "NO DATA"
+LAMP_LOOKS = {
+    LAMP_ON: ("ON", "#00FF00", 100),
+    LAMP_OFF: ("OFF", "#FFFFFF", 0),
+    LAMP_NO_DATA: ("NO DATA", "#6E7681", 0),
+}
+GREY = "#6E7681"
+# A lit ring draws over a centre wider than its inside, about 88 px.  The
+# firmware sizes the centre by its length (ui.cpp gauge_font: up to 4
+# characters 28 px, 5 at 24, more at 20).  7 characters overrun the ring
+# ("TX COM1" drew as "X COM1"), 6 fit ("RADIOS"), and 4 or 5 wide capitals
+# at 28 or 24 px overrun it too ("CREW", "COM 1"), so a lamp centre of 4 or
+# 5 characters is sent with a space each side, which the firmware draws at
+# 20 px, still centred.
+LAMP_TEXT_MAX = 6
+# A `caution` value is drawn amber.  Its ring stays empty: a lit ring draws
+# over a centre of 6 or more characters (ANALOG, UNKNOWN), see LAMP_TEXT_MAX.
+# A caution key never shows a stale value in amber, because one with no good
+# value is a caution too: its centre says NO DATA.
+CAUTION_COLOR = OLD_COLOR
+CAUTION_NO_DATA = "NO DATA"
+
+# A verb is words of capitals, digits and signs, one space apart; `{s}`
+# stands for the station a station page shows.
+_VERB = re.compile(r"^(?:[A-Z0-9+-]+|\{s\})(?: (?:[A-Z0-9+-]+|\{s\}))*$")
+STATION = "{s}"
+
 
 class PageError(ValueError):
     """The page file is not a page this plugin can show."""
+
+
+class State:
+    """What one head shows of a page: its view and its station.  The head's
+    own choice, kept by the plugin and never written to the bus."""
+
+    __slots__ = ("view", "station")
+
+    def __init__(self, view=None, station=1):
+        self.view = view
+        self.station = station
+
+    def copy(self):
+        return State(self.view, self.station)
+
+    def __eq__(self, other):
+        return isinstance(other, State) and (self.view, self.station) == (
+            other.view,
+            other.station,
+        )
+
+    def __repr__(self):
+        return "State(view={!r}, station={!r})".format(self.view, self.station)
+
+
+class Shown:
+    """What a pushed page showed: the state it was drawn for, each lamp
+    key's state as drawn (None where a press cannot act), and whether the
+    page's health key was good.  A press acts on what the panel shows, not
+    on what the bus says now."""
+
+    __slots__ = ("state", "lamps", "healthy")
+
+    def __init__(self, state, lamps, healthy):
+        self.state = state
+        self.lamps = lamps
+        self.healthy = healthy
+
+
+def _lamp_centre(text):
+    """A lamp key's centre as sent: 4 or 5 characters padded with a space
+    each side, so the firmware draws them at 20 px (LAMP_TEXT_MAX)."""
+    return " {} ".format(text) if len(text) in (4, 5) else text
+
+
+def substitute(name, station):
+    """`name` with the station a station page shows in place of `{s}`."""
+    return name.replace(STATION, str(station)) if isinstance(name, str) else name
 
 
 class Key:
@@ -120,11 +222,40 @@ class Key:
             raise PageError(
                 "key id {!r}: must be 1 to {}".format(self.id, protocol.MAX_KEYS)
             )
+        self.view = entry.get("view")
+        if self.view is not None and (not isinstance(self.view, str) or not self.view):
+            raise PageError("key {}: view names one view".format(self.id))
+        self.lamp = self.station_names = self.only = self.fixed = None
+        self.step = None
+        self.caution = None
         self.mode = _mode(self.id, entry)
         if self.mode:
             self.label, self.show, self.press, self.icon = self.mode, None, None, None
             self.enum, self.confirm = None, False
             return
+        self.confirm = bool(entry.get("confirm", False))
+        self.show = entry.get("show")
+        self.format = entry.get("format", "{}")
+        self.enum = None
+        self.icon = None
+        self.color = entry.get("color", VALUE_COLOR)
+        if "station" in entry:
+            self._station_key(entry)
+            return
+        self.press = _press(self.id, entry.get("press"))
+        if self.press and self.press[0] == "step":
+            self._step_key(entry)
+            return
+        if isinstance(entry.get("press"), dict) and "from" in entry["press"]:
+            self._lamp_key(entry)
+            return
+        for field in ("only", "fixed"):
+            if field in entry:
+                raise PageError(
+                    "key {}: {} is for a lamp key (a press with from)".format(
+                        self.id, field
+                    )
+                )
         self.label = entry.get("label")
         if not isinstance(self.label, str) or not self.label:
             raise PageError("key {}: needs a label".format(self.id))
@@ -132,47 +263,204 @@ class Key:
             raise PageError(
                 "key {}: label over {} characters".format(self.id, protocol.LABEL_MAX)
             )
-        self.show = entry.get("show")
-        self.format = entry.get("format", "{}")
         self.text = str(entry.get("text", ""))
         if self.show is not None and "text" in entry:
             raise PageError("key {}: show and text are exclusive".format(self.id))
         self.enum = _enum(self.id, entry)
         self.icon = _icon(self.id, entry)
-        self.color = entry.get("color", VALUE_COLOR)
+        self.caution = _caution(self.id, entry)
         # Passed to the panel as given: the panel, not this plugin, is the
         # judge of a colour (an INVALID answer is handled like any other).
-        self.confirm = bool(entry.get("confirm", False))
-        self.press = _press(self.id, entry.get("press"))
 
-    def keys(self):
-        """Every FIX key this page key names."""
+    def _lamp_key(self, entry):
+        """A press with `from`: the key lights from the bus.  Its centre is
+        `text`, what it switches; its label is the state, in words."""
+        extra = set(entry) - _LAMP_FIELDS
+        if extra:
+            raise PageError(
+                "key {}: a lamp key takes no {}: its look is its state".format(
+                    self.id, sorted(extra)
+                )
+            )
+        self.text = entry.get("text")
+        if (
+            not isinstance(self.text, str)
+            or not self.text
+            or len(substitute(self.text, 8)) > LAMP_TEXT_MAX
+        ):
+            raise PageError(
+                "key {}: a lamp key needs a text of 1 to {} characters".format(
+                    self.id, LAMP_TEXT_MAX
+                )
+            )
+        press = entry["press"]
+        self.lamp = (press["from"], press.get("value"))
+        self.label = self.text
+        self.only = _stations(self.id, entry, "only")
+        self.fixed = _stations(self.id, entry, "fixed")
+
+    def _step_key(self, entry):
+        """A press with `step`: the key shows the value of `from` by its
+        `enum` name, under its label, and a press sends that value's verb."""
+        extra = set(entry) - _STEP_FIELDS
+        if extra:
+            raise PageError(
+                "key {}: a step key takes no {}".format(self.id, sorted(extra))
+            )
+        self.label = entry.get("label")
+        if not isinstance(self.label, str) or not 0 < len(self.label) <= LAMP_TEXT_MAX:
+            raise PageError(
+                "key {}: a step key needs a label of 1 to {} characters".format(
+                    self.id, LAMP_TEXT_MAX
+                )
+            )
+        self.show = entry["press"]["from"]
+        self.enum = _enum(self.id, dict(entry, show=self.show))
+        self.step = self.press[2]
+        if self.enum is None or set(self.enum) != set(self.step) or not all(
+            0 < len(t) <= LAMP_TEXT_MAX for t in self.enum.values()
+        ):
+            raise PageError(
+                "key {}: a step key's enum names each value it steps from, in 1 "
+                "to {} characters".format(self.id, LAMP_TEXT_MAX)
+            )
+        self.text = ""
+        # `fixed`: the stations where the key shows the value under the
+        # fixed label and takes no press (the audio page's MODE away from
+        # the crew's seats).
+        self.fixed = _stations(self.id, entry, "fixed")
+
+    def _station_key(self, entry):
+        """`station: {1: PILOT, 2: COPILOT, other: PASSENGER}`: the key shows
+        the station the page shows, and a press moves to the next one."""
+        extra = set(entry) - _STATION_FIELDS
+        if extra:
+            raise PageError(
+                "key {}: a station key takes no {}".format(self.id, sorted(extra))
+            )
+        names = entry["station"]
+        if (
+            not isinstance(names, dict)
+            or not isinstance(names.get("other"), str)
+            or not all(
+                (type(n) is int or n == "other")
+                and isinstance(t, str)
+                and 0 < len(t) <= protocol.LABEL_MAX
+                for n, t in names.items()
+            )
+        ):
+            raise PageError(
+                "key {}: station maps station numbers, and other, to names".format(
+                    self.id
+                )
+            )
+        self.station_names = dict(names)
+        self.text = str(entry.get("text", STATION))
+        self.label = names["other"]
+        self.press = None
+
+    def uses_station(self):
+        """Whether the key shows or writes something per station."""
+        if self.station_names or self.only or self.fixed:
+            return True
+        names = [self.show, getattr(self, "text", None)]
+        if self.lamp:
+            names.append(self.lamp[0])
+        if self.press:
+            names.append(self.press[1])
+            value = self.press[2]
+            if isinstance(value, dict):
+                value = tuple(value.values())
+            names.extend(value if isinstance(value, tuple) else [value])
+        return any(isinstance(n, str) and STATION in n for n in names)
+
+    def keys(self, stations=(1,)):
+        """Every FIX key this page key names, at each of `stations`."""
         if self.mode:
             return list(autopilot.STATE_KEYS) + [
                 autopilot.CMD_KEY,
                 autopilot.SEQ_KEY,
             ]
-        named = [self.show] if self.show else []
-        if self.press:
-            named.append(self.press[1])
-        return named
+        return sorted(set(self.shown_keys(stations)) | set(self.written_keys(stations)))
 
-    def shown_keys(self):
+    def shown_keys(self, stations=(1,)):
         """The FIX keys whose change redraws this key."""
         if self.mode:
             return list(autopilot.STATE_KEYS)
-        return [self.show] if self.show else []
+        named = [k for k in (self.show, self.lamp and self.lamp[0]) if k]
+        return sorted({substitute(k, s) for k in named for s in stations})
 
-    def written_keys(self):
+    def written_keys(self, stations=(1,)):
         if self.mode:
             return [autopilot.CMD_KEY, autopilot.SEQ_KEY]
-        return [self.press[1]] if self.press else []
+        if not self.press or self.press[1] is None:
+            return []
+        return sorted({substitute(self.press[1], s) for s in stations})
 
-    def tile(self, read, reading=None):
+    def lamp_state(self, read, station, healthy=True):
+        """ON, OFF or NO DATA: the lamp key's state on the bus at `station`."""
+        if not healthy:
+            return LAMP_NO_DATA
+        key, lit = self.lamp
+        value, _annunciate, old, bad, fail = read(substitute(key, station))[:5]
+        if old or bad or fail:
+            return LAMP_NO_DATA
+        if lit is None:
+            return LAMP_ON if value else LAMP_OFF
+        try:
+            return LAMP_ON if int(round(float(value))) == lit else LAMP_OFF
+        except (ValueError, TypeError, OverflowError):
+            return LAMP_NO_DATA
+
+    def stepped(self, read, station, healthy=True):
+        """The value a step key shows, or None when it is not known or has
+        no step."""
+        if not healthy:
+            return None
+        value, _annunciate, old, bad, fail = read(substitute(self.show, station))[:5]
+        if old or bad or fail:
+            return None
+        try:
+            value = int(round(float(value)))
+        except (ValueError, TypeError, OverflowError):
+            return None
+        return value if value in self.step else None
+
+    def pressable(self, read, station, healthy=True):
+        """The lamp state a press acts on, or None where a press cannot act:
+        the station is outside `only`, inside `fixed`, or the state is not
+        known.  A step key's is the value it shows."""
+        if self.fixed and station in self.fixed[0]:
+            return None
+        if self.step:
+            return self.stepped(read, station, healthy)
+        if self.only and station not in self.only[0]:
+            return None
+        state = self.lamp_state(read, station, healthy)
+        return None if state == LAMP_NO_DATA else state
+
+    def tile(self, read, reading=None, state=None, healthy=True):
         """The key's layout entry, the shown value read through `read`.  A
-        mode key reads `reading`, the page's one autopilot.Reading."""
+        mode key reads `reading`, the page's one autopilot.Reading.  `state`
+        is the head's view and station; `healthy` is False when the page's
+        health key is not good."""
+        station = state.station if state else 1
         if self.mode:
             return self._mode_tile(reading or autopilot.Reading(read))
+        if self.station_names:
+            return {
+                "id": self.id,
+                "label": self.station_names.get(station, self.station_names["other"]),
+                "color": VALUE_COLOR,
+                "gauge": {
+                    "p": 0,
+                    "t": substitute(self.text, station)[: protocol.GAUGE_TEXT_MAX],
+                },
+            }
+        if self.lamp:
+            return self._lamp_tile(read, station, healthy)
+        if self.step:
+            return self._step_tile(read, station, healthy)
         if self.icon:
             return {
                 "id": self.id,
@@ -180,24 +468,72 @@ class Key:
                 "color": self.color,
                 "icon": self.icon,
             }
-        text, color = self.text, self.color
+        text, color, ring = substitute(self.text, station), self.color, 0
         if self.show:
-            value, _annunciate, old, bad, fail = read(self.show)[:5]
-            if bad or fail:
+            value, _annunciate, old, bad, fail = read(substitute(self.show, station))[:5]
+            if self.caution is not None:
+                text, color, ring = self._caution_look(value, old or bad or fail)
+            elif bad or fail:
                 text, color = BAD_TEXT, BAD_COLOR
             else:
                 text = self._text(value)
-                if old:
+                if old or not healthy:
                     color = OLD_COLOR
         tile = {
             "id": self.id,
             "label": self.label,
             "color": color,
-            "gauge": {"p": 0, "t": text[: protocol.GAUGE_TEXT_MAX]},
+            "gauge": {"p": ring, "t": text[: protocol.GAUGE_TEXT_MAX]},
         }
         if self.confirm:
             tile["cf"] = 1
         return tile
+
+    def _caution_look(self, value, unknown):
+        if unknown:
+            return CAUTION_NO_DATA, CAUTION_COLOR, 0
+        try:
+            caution = int(round(float(value))) in self.caution
+        except (ValueError, TypeError, OverflowError):
+            return CAUTION_NO_DATA, CAUTION_COLOR, 0
+        if caution:
+            return self._text(value), CAUTION_COLOR, 0
+        return self._text(value), self.color, 0
+
+    def _lamp_tile(self, read, station, healthy):
+        if self.only and station not in self.only[0]:
+            label, color, ring = self.only[1], GREY, 0
+        else:
+            state = self.lamp_state(read, station, healthy)
+            label, color, ring = LAMP_LOOKS[state]
+            if state == LAMP_ON and self.fixed and station in self.fixed[0]:
+                label = self.fixed[1]
+        tile = {
+            "id": self.id,
+            "label": label,
+            "color": color,
+            "gauge": {"p": ring, "t": _lamp_centre(substitute(self.text, station))},
+        }
+        if self.confirm:
+            tile["cf"] = 1
+        return tile
+
+    def _step_tile(self, read, station, healthy):
+        # Known: the value by name, its label the key's.  Not known: the
+        # label in the centre and NO DATA under it, as a lamp key.
+        value = self.stepped(read, station, healthy)
+        if value is None:
+            label, color, text = LAMP_LOOKS[LAMP_NO_DATA][0], GREY, self.label
+        else:
+            label, color, text = self.label, self.color, self.enum[value]
+            if self.fixed and station in self.fixed[0]:
+                label = self.fixed[1]
+        return {
+            "id": self.id,
+            "label": label,
+            "color": color,
+            "gauge": {"p": 0, "t": _lamp_centre(text)},
+        }
 
     def _mode_tile(self, reading):
         state = autopilot.lamp(self.mode, reading)
@@ -225,20 +561,33 @@ class Key:
         except (ValueError, TypeError):
             return str(value)
 
-    def writes(self, read):
+    def writes(self, read, station=1, shown=None):
         """The (key, value) writes one press makes, in order.  `read` reads
-        the database, for the request counter a mode key bumps."""
+        the database, for the request counter a mode key bumps.  `shown` is
+        a lamp key's state as the panel shows it (Key.pressable), which picks
+        the verb; None is no press."""
         if self.mode:
             return autopilot.request_writes(self.mode, read)
-        if not self.press:
+        if not self.press or self.press[0] == "view":
             return []
         kind, key, value = self.press
+        key = substitute(key, station)
+        if (self.lamp or self.step) and shown is None:
+            return []
         if kind == "pulse":
             # A button press as pyEfis and the Knobster write it: True then
             # False, so a pyEfis button bound to the key acts once.
             return [(key, True), (key, False)]
+        if kind == "switch":
+            # The state the key does not show: a lit key asks off.
+            value = value[1] if shown == LAMP_ON else value[0]
+            kind = "command"
+        if kind == "step":
+            # The verb for the value the key shows.
+            value = value[shown]
+            kind = "command"
         if kind == "command":
-            return [(key, command_line(read, key, value))]
+            return [(key, command_line(read, key, substitute(value, station)))]
         return [(key, value)]
 
 
@@ -310,27 +659,104 @@ def command_line(read, key, verb):
     return "{} {}".format(seq + 1 if seq < COMMAND_SEQ_MAX else 1, verb)
 
 
+def _caution(key_id, entry):
+    """`caution: [2, 4, 5]`: the whole-number values of `show` that are a
+    caution, drawn amber (the audio page's AUDPATH)."""
+    caution = entry.get("caution")
+    if caution is None:
+        return None
+    if entry.get("show") is None:
+        raise PageError("key {}: caution needs show".format(key_id))
+    if not isinstance(caution, list) or not all(type(v) is int for v in caution):
+        raise PageError("key {}: caution lists whole numbers".format(key_id))
+    return frozenset(caution)
+
+
+def _stations(key_id, entry, field):
+    """`only: {stations: [1, 2], label: CREW ONLY}`: the stations where a
+    lamp key applies (elsewhere it is greyed, with the label, and a press does
+    nothing).  `fixed: {stations: [1], label: ALWAYS ON}`: the stations where
+    its state cannot change (it shows the state, with the label when on, and
+    a press does nothing)."""
+    value = entry.get(field)
+    if value is None:
+        return None
+    if (
+        not isinstance(value, dict)
+        or set(value) != {"stations", "label"}
+        or not isinstance(value["stations"], list)
+        or not value["stations"]
+        or not all(type(s) is int and s >= 1 for s in value["stations"])
+        or not isinstance(value["label"], str)
+        or not 0 < len(value["label"]) <= protocol.LABEL_MAX
+    ):
+        raise PageError(
+            "key {}: {} is {{stations: [N, ...], label: TEXT}}".format(key_id, field)
+        )
+    return (frozenset(value["stations"]), value["label"])
+
+
+def _verb(value):
+    return isinstance(value, str) and bool(_VERB.match(value))
+
+
 def _press(key_id, press):
     if press is None:
         return None
     if not isinstance(press, dict):
         raise PageError("key {}: press must be a mapping".format(key_id))
+    if True in press or False in press:
+        # YAML 1.1 reads a bare on: or off: key as true or false.
+        raise PageError(
+            "key {}: a switch's verbs are turn_on: and turn_off: (YAML reads "
+            "a bare on: or off: as true or false)".format(key_id)
+        )
     if set(press) == {"pulse"} and isinstance(press["pulse"], str):
         return ("pulse", press["pulse"], None)
     if set(press) == {"set", "value"} and isinstance(press["set"], str):
         return ("set", press["set"], press["value"])
-    if (
-        set(press) == {"command", "verb"}
-        and isinstance(press["command"], str)
-        and isinstance(press["verb"], str)
-        and press["verb"].strip()
-        and press["verb"] == press["verb"].strip().upper()
-        and " " not in press["verb"]
-    ):
-        return ("command", press["command"], press["verb"])
+    if set(press) == {"view"} and isinstance(press["view"], str) and press["view"]:
+        return ("view", None, press["view"])
+    # `from` (and `value`) make the key a lamp: it lights while the key
+    # `from` names is true, or equals `value`.
+    lamp = set(press) & {"from", "value"}
+    lamp_ok = not lamp or (
+        isinstance(press.get("from"), str)
+        and bool(press["from"])
+        and (press.get("value") is None or type(press["value"]) is int)
+    )
+    rest = set(press) - lamp
+    if lamp_ok and isinstance(press.get("command"), str):
+        if rest == {"command", "verb"} and _verb(press["verb"]):
+            return ("command", press["command"], press["verb"])
+        if (
+            rest == {"command", "turn_on", "turn_off"}
+            and "from" in press
+            and _verb(press["turn_on"])
+            and _verb(press["turn_off"])
+        ):
+            return (
+                "switch",
+                press["command"],
+                (press["turn_on"], press["turn_off"]),
+            )
+        if (
+            rest == {"command", "step"}
+            and "from" in press
+            and "value" not in press
+            and isinstance(press["step"], dict)
+            and press["step"]
+            and all(
+                type(v) is int and _verb(verb) for v, verb in press["step"].items()
+            )
+        ):
+            return ("step", press["command"], dict(press["step"]))
     raise PageError(
-        "key {}: press is {{pulse: KEY}}, {{set: KEY, value: V}} or "
-        "{{command: KEY, verb: VERB}}".format(key_id)
+        "key {}: press is {{pulse: KEY}}, {{set: KEY, value: V}}, "
+        "{{command: KEY, verb: VERB}} with an optional from, "
+        "{{command: KEY, turn_on: VERB, turn_off: VERB, from: KEY}}, "
+        "{{command: KEY, step: {{VALUE: VERB, ...}}, from: KEY}} or "
+        "{{view: VIEW}}".format(key_id)
     )
 
 
@@ -356,15 +782,64 @@ class Page:
             not isinstance(self.focus, str) or not self.focus
         ):
             raise PageError("focus names one bool key")
+        # `views: [LISTEN, LEVELS]`: a key with `view` shows only in its
+        # view, a key without one in every view.  The first is shown first.
+        self.views = data.get("views")
+        if self.views is not None and (
+            not isinstance(self.views, list)
+            or not self.views
+            or not all(isinstance(v, str) and v for v in self.views)
+            or len(set(self.views)) != len(self.views)
+        ):
+            raise PageError("views is a list of distinct names")
+        # `stations: AUD{s}RX`: the page shows one station at a time, and the
+        # stations are 1 to the last s for which that key exists
+        # (set_station_count).  `{s}` in a key's names is that station.
+        self.stations = data.get("stations")
+        if self.stations is not None and (
+            not isinstance(self.stations, str) or STATION not in self.stations
+        ):
+            raise PageError("stations names a key with {s} in it")
+        self.station_count = 1
+        # `health: AUDPATH`: a key whose old, bad or failed value means the
+        # page's state is not being kept.  Then every lamp reads NO DATA,
+        # every value is shown as old, and a command press writes nothing.
+        self.health = data.get("health")
+        if self.health is not None and (
+            not isinstance(self.health, str) or not self.health
+        ):
+            raise PageError("health names one key")
         self.keys = [
             Key(entry if isinstance(entry, dict) else {}) for entry in data["keys"]
         ]
-        if len(self.keys) > protocol.MAX_KEYS:
+        if len(self.keys) > protocol.MAX_KEYS * len(self.views or [None]):
             raise PageError("more than {} keys".format(protocol.MAX_KEYS))
-        ids = [k.id for k in self.keys]
-        if len(set(ids)) != len(ids):
-            raise PageError("duplicate key ids")
-        self.by_id = {k.id: k for k in self.keys}
+        self._by_view = {}
+        for view in self.views or [None]:
+            shown = [k for k in self.keys if k.view in (None, view)]
+            ids = [k.id for k in shown]
+            if len(set(ids)) != len(ids):
+                raise PageError(
+                    "duplicate key ids{}".format(
+                        " in view {}".format(view) if view else ""
+                    )
+                )
+            self._by_view[view] = {k.id: k for k in shown}
+        for k in self.keys:
+            if k.view is not None and k.view not in (self.views or []):
+                raise PageError("key {}: view {!r} is not in views".format(k.id, k.view))
+            if k.press and k.press[0] == "view" and k.press[2] not in (self.views or []):
+                raise PageError(
+                    "key {}: press shows view {!r}, not in views".format(
+                        k.id, k.press[2]
+                    )
+                )
+            if k.uses_station() and self.stations is None:
+                raise PageError(
+                    "key {}: {{s}}, station, only and fixed need the page's "
+                    "stations".format(k.id)
+                )
+        self.by_id = self._by_view[(self.views or [None])[0]]
         # A page with mode keys also shows the autopilot's message (APMSG)
         # in the panel's banner: the plugin's MainThread.notice.
         self.modes = any(k.mode for k in self.keys)
@@ -374,22 +849,47 @@ class Page:
         with open(path) as f:
             return cls(yaml.safe_load(f))
 
+    def set_station_count(self, count):
+        """The stations the page can show are 1 to `count`."""
+        self.station_count = max(1, int(count))
+
+    def _stations(self):
+        return range(1, self.station_count + 1)
+
+    def initial_state(self):
+        return State((self.views or [None])[0], 1)
+
     def named_keys(self):
         """Every FIX key the page file names, shown or written."""
-        return sorted({key for k in self.keys for key in k.keys()} | self._focus())
+        stations = self._stations()
+        named = {key for k in self.keys for key in k.keys(stations)}
+        if self.health:
+            named.add(self.health)
+        return sorted(named | self._focus())
 
     def shown_keys(self):
-        return sorted({key for k in self.keys for key in k.shown_keys()})
+        stations = self._stations()
+        shown = {key for k in self.keys for key in k.shown_keys(stations)}
+        if self.health:
+            shown.add(self.health)
+        return sorted(shown)
 
     def written_keys(self):
+        stations = self._stations()
         return sorted(
-            {key for k in self.keys for key in k.written_keys()} | self._focus()
+            {key for k in self.keys for key in k.written_keys(stations)}
+            | self._focus()
         )
 
     def command_keys(self):
         """The command channels a press writes "<seq> VERB" to."""
         return sorted(
-            {k.press[1] for k in self.keys if k.press and k.press[0] == "command"}
+            {
+                substitute(k.press[1], s)
+                for k in self.keys
+                if k.press and k.press[0] in ("command", "switch", "step")
+                for s in self._stations()
+            }
         )
 
     def pulsed_keys(self):
@@ -398,17 +898,59 @@ class Page:
             | self._focus()
         )
 
-    def buttons(self, read):
+    def healthy(self, read):
+        if not self.health:
+            return True
+        return not any(read(self.health)[2:5])
+
+    def render(self, read, state=None):
+        """(tiles, Shown): the page as `state` shows it, and what it shows."""
+        state = (state or self.initial_state()).copy()
+        state.station = min(max(1, state.station), self.station_count)
         # One reading of the autopilot keys for every mode key, so two keys
         # never show two different moments of the source.
         reading = (
             autopilot.Reading(read) if any(k.mode for k in self.keys) else None
         )
-        return [k.tile(read, reading) for k in self.keys]
+        healthy = self.healthy(read)
+        keys = self._by_view[state.view].values()
+        tiles = [k.tile(read, reading, state, healthy) for k in keys]
+        lamps = {
+            k.id: k.pressable(read, state.station, healthy)
+            for k in keys
+            if k.lamp or k.step
+        }
+        return tiles, Shown(state, lamps, healthy)
+
+    def buttons(self, read, state=None):
+        return self.render(read, state)[0]
+
+    def press(self, key_id, read, shown, state):
+        """(writes, changed) for a press on key `key_id` of the page as
+        `shown` (a Shown from render) drew it.  A station or view key
+        changes `state`, the head's own, and writes nothing."""
+        key = self._by_view[shown.state.view].get(key_id)
+        if key is None:
+            return [], False
+        if key.station_names:
+            state.station = state.station % self.station_count + 1
+            return [], True
+        if key.press and key.press[0] == "view":
+            state.view = key.press[2]
+            return [], True
+        if (
+            not shown.healthy
+            and key.press
+            and key.press[0] in ("command", "switch", "step")
+        ):
+            return [], False
+        return key.writes(read, shown.state.station, shown.lamps.get(key_id)), False
 
     def writes(self, key_id, read):
-        key = self.by_id.get(key_id)
-        return key.writes(read) if key else []
+        """The writes a press on key `key_id` makes, on the page as first
+        shown with the bus as `read` reads it now."""
+        state = self.initial_state()
+        return self.press(key_id, read, self.render(read, state)[1], state)[0]
 
     def focus_writes(self):
         """The writes a rail tap onto this page makes: a pulse, as a key's
