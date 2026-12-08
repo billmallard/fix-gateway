@@ -27,7 +27,12 @@ NAV radio, and marks it as supplemental from `NAVSUPP` (below).
 | `NAV2GSF` | yes | always 1: no glideslope, so compute keeps `NAV2GSV` 0 |
 | `NAV2SUPP` | yes | always 1, tuned or not: the slot's source is supplemental. New key, see below |
 | `VOR2BRG` | yes | bearing TO the station, magnetic (radial + 180). Failed unless a valid VOR |
-| `NAV2FREQ` | read | the active frequency, MHz. New key, see below |
+| `NAV2FREQ` | yes | the active frequency it is tuned to, MHz; 0 when none (NAVR1) |
+| `NAV2STDFREQ` | yes | its standby frequency, MHz; 0 when none (NAVR1) |
+| `NAV2FREQSET` | read | the pilot's active tune, kHz; 0 releases the SDR (NAVR1) |
+| `NAV2STDFREQSET` | read | the pilot's standby tune, kHz; 0 clears it (NAVR1) |
+| `NAVCMD2` | read | `"<seq> SWAP"` exchanges active and standby (NAVR1) |
+| `NAV2ID` | no | it does not decode the Morse ident, and the key carries only a decoded one |
 | `NAV2CRS` | read | the OBS course, pilot-set as before |
 | `NAV2CDIV` | no | compute writes it from `NAV2DH` |
 
@@ -47,6 +52,15 @@ tol 0 because it is a setting written on change. The pilot is the writer.
 pyEfis has no tuning page yet, so for now the frequency is set with `fixgwc`
 (`w NAV2FREQ 113.9`). A tuning control is a separate item. The roadmap 9.1
 design-record block is on AER-6141 for a session to land.
+
+**Superseded by NAVR1 (AER-7529).** The NAV radios now have the COM radios'
+contract (`doc/nav_radio_keys.md`): the radio reports, the pilot asks. The
+SDR is a receiver, so it is a radio in that contract. It takes its tunes from
+`NAV2FREQSET` and `NAV2STDFREQSET` (kHz, so `w NAV2FREQSET 113900`) and the
+swap from `NAVCMD2`, and it writes `NAV2FREQ` and `NAV2STDFREQ` as its report,
+tol 2000, on every pass of its thread. A write to `NAV2FREQ` no longer tunes
+it, and is overwritten by the next report. `NAV2FREQSET` 0 still releases the
+dongle.
 
 ### Marking the source supplemental
 

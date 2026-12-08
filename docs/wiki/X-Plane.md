@@ -194,6 +194,35 @@ COM rows to `datarefs:` or `dataref_writes:`.
   transmit, receive, volume or squelch, so those keys are not written and go
   `old`.
 
+## NAV radios (`nav`)
+
+```yaml
+nav:
+  enabled: true
+  radios: [1, 2]           # the default
+  frequency_scale: 10.0    # the sim's frequency datarefs (10 Hz units) times this is kHz
+```
+
+With this block on, X-Plane is the NAV1 and NAV2 radio behind the NAV radio
+keys (`doc/nav_radio_keys.md`, NAVR1). The adapter subscribes its own
+datarefs; do not add NAV frequency rows to `datarefs:` or `dataref_writes:`,
+and do not keep a radio that the `sdr_vor` plugin also writes.
+
+- `NAVnFREQ` and `NAVnSTDFREQ`, MHz, from the sim's active and standby
+  frequencies. A value outside 108.00 to 117.95 is written `fail`.
+- `NAVnID`: the station the sim's receiver hears, from `navn_nav_id`. Empty
+  and `bad` while there is none.
+- The panel asks; the sim decides. `NAVnFREQSET` and `NAVnSTDFREQSET` (kHz)
+  tune the active and standby side. A request that is not a 50 kHz channel in
+  108000 to 117950 kHz is refused with a warning. Each write is a request, and
+  of several standby tunes queued between two commands only the newest is
+  sent.
+- `NAVCMDn` = `"<seq> SWAP"` presses X-Plane's flip-flop, once per write. Any
+  other verb is refused with a warning.
+- The bus shows what the sim reports. A side with a request on its way keeps
+  its value until the sim shows it, or for 2 s, and a swap moves both sides
+  at once. A tune made in the sim shows at once.
+
 ## Audio panel mixer (`audio`)
 
 ```yaml

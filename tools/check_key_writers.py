@@ -251,6 +251,13 @@ COMMAND_KEYS = {
     # two heads writing at once agree.  A ruling for Elon (ORG-019), routed
     # in AUD1's PR.
     "AUDCMD": (PANEL, "tessera"),
+    # One per NAV radio (NAVR1, AER-7529; Bill's NAVR1 item, 2026-12-06: the
+    # shape the COM contract proved, a `kind: command` key for SWAP). No head
+    # writes it yet; the Tessera NAV page (NAVR2) and the glass radio (NAVR3)
+    # are the grants, as for COMCMDd.  A ruling for Elon (ORG-019), routed in
+    # NAVR1's PR.
+    "NAVCMD1": (PANEL, "tessera"),
+    "NAVCMD2": (PANEL, "tessera"),
 }
 KINDS = ("setting", "command")
 
@@ -1094,12 +1101,13 @@ def find_read_wrappers(tree, inherited=None):
 # Shipped YAML a module reads keys from: path prefix -> (module, the trail a
 # read sits under).  A compute function's `inputs`, a canfix map's
 # `outputs` (database to bus), X-Plane's `send` rows and `dataref_writes`
-# (FIX to the sim), the tessera page's `show`, and gdl90_out's geo altitude.
+# (FIX to the sim), the tessera page's `show` and a lamp's `press: {from:}`
+# (AUD2, TESS9), and gdl90_out's geo altitude.
 READ_YAML = (
     ("src/fixgw/config/connections/compute.yaml", "compute", r"(^|/)inputs$"),
     ("src/fixgw/config/connections/xplane.yaml", "xplane", r"(^|/)(send|dataref_writes)(/|$)"),
     ("src/fixgw/config/canfix/", "canfix", r"(^|/)outputs(/|$)"),
-    ("src/fixgw/config/tessera/", "tessera", r"(^|/)show$"),
+    ("src/fixgw/config/tessera/", "tessera", r"(^|/)(show|press/from)$"),
     ("src/fixgw/config/connections/gdl90_out.yaml", "gdl90_out", r"(^|/)geo_altitude_key$"),
 )
 

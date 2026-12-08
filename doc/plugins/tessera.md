@@ -107,21 +107,42 @@ The map page, with the rail, as the firmware's own renderer draws it
 
 ![The map page and the rail](images/tessera/rail_map.png)
 
-The map page's DECLUTTER key, top row beside RANGE + (DCLTR2, CAP-217),
-shows `MAPDCLTR`, the map's declutter level, through `enum`: `ALL` at 0, then
-`-1`, `-2`, `-3` and `-4` as each level hides more layers. A press pulses
-`TSBTN150`, the slot of pyEfis's glass `DCLTR` button (`map-declutter`), which
-steps the level 0, 1, 2, 3, 4 and back to 0. So the head and the glass step one
-shared level the same way, and each shows what the other set. A map follows
-`MAPDCLTR` only if its `declutter_key` names it. `state_persist` saves the
-level, so it survives a restart. TSBTN150 came with this key: the database's
-touchscreen buttons per node (`s` in `database/variables.yaml`) rose to 50.
-It was slot 44 when it merged (#366), and moved to 50 because TESS7's flight
-plan launchers had taken 44 to 49 on pyEfis (#692). Levels 0 to 3 as the firmware draws them
-(`images/tessera/README.md` has the commands; `-4`, added when pyEfis DCLTR3 split
-fixes from airways, is not in this render):
+The map page (TESS9, CAP-1104) has a key per map layer, the map style, and
+RADAR and METAR, in place of the DECLUTTER key it had:
 
-![DECLUTTER at ALL, -1, -2 and -3](images/tessera/map_declutter.png)
+| Row | Keys |
+|---|---|
+| 1 | MAP RANGE (1), RANGE - (2), RANGE + (3), STYLE (4), RADAR (5), METAR (6) |
+| 2 | APT (7), WPT (8), NAVS (9), AWY (10), ROADS (11), RIVERS (12) |
+| 3 | 13 and 14 kept for TRAFFIC (MAPCTL3) and AIRSPACE (AIRSP5), 15 to 17 free, MENU (18) |
+
+- **A press pulses pyEfis's own button** for that toggle (MAPCTL2,
+  `doc/map_keys.md`): STYLE `TSBTN159`, RADAR 160, METAR 161, and the six
+  layers 153 to 158 in the order above. pyEfis stays the one writer of each
+  key, and a press on the head does what a tap on the glass button does.
+- **A key shows the key, never the press.** Each layer key, RADAR and METAR
+  is a lamp on its key (`press: {pulse: TSBTN153, from: MAPAIRPORTS}`): lit,
+  a full green ring over ON, while the layer is on, and an empty ring over OFF
+  while it is off. It changes when pyEfis writes the key, so it follows the
+  glass's own layer panel, whoever pressed. STYLE shows `MAPSTYLE` as STD or
+  NAV, the glass STYLE button's words.
+- **The centre names the layer in what fits inside a lit ring.** The firmware
+  draws a lit ring over a wide centre: `NAVAID` ran into it, so the navaids key
+  reads NAVS; airports, waypoints and airways read APT, WPT and AWY.
+- **DECLUTTER is on the glass only.** pyEfis's DCLTR button (`TSBTN150`) still
+  steps `MAPDCLTR`, and the map's chip shows the level (MAP-DCL-003). The head's
+  lamps show the pilot's layer toggles, not what a declutter level hides: the
+  glass panel dims a layer that is on but hidden, and the head cannot tell that
+  without the screen's own `declutter_levels`, so it does not guess.
+- **Two heads pressing at once toggle twice.** A pulse is a toggle, not a
+  target, unlike the audio page's switches. The lamp shows the result, so a
+  pilot sees it and presses again.
+
+Left, each layer at its default: standard style, radar and METAR off. Right,
+nav style with radar, METAR, waypoints and airways on and roads and rivers
+off. Drawn by the firmware's own renderer (`images/tessera/README.md`):
+
+![The map page at its defaults and with weather on](images/tessera/map_layers.png)
 
 ## The page file
 
@@ -174,7 +195,7 @@ keys:
 | `text` | Fixed centre text instead of `show`. |
 | `icon` | A symbol instead of a value, with no `show` or `text`. One of the names the firmware draws (`ui.cpp` `fallback_icon`): `settings` (a gear), `ok`, `close`, `home`, `folder`, `download`, `refresh`, `play`, `pause`, `stop`, `plus`, `minus`, `loop`, `list`, `upload`, `bolt`, `bell`, `wifi`, `trash`, `edit`. The firmware draws any other name as a tick, so the plugin refuses it. |
 | `press` | `{pulse: KEY}` writes True then False to a bool key. `{set: KEY, value: V}` writes V once. `{command: KEY, verb: VERB}` writes `"<seq> VERB"` to a str command channel, seq one past the seq on the bus (TESS6's `COMCMDd`). A verb is words of capitals, digits and signs, one space apart, as `MODE CREW` or `VOLSTEP {s} -2`. `{command: KEY, turn_on: VERB, turn_off: VERB, from: STATE}` is a switch: it writes `turn_on` while the key shows STATE off and `turn_off` while it shows it on (AUD2). `{command: KEY, step: {VALUE: VERB, ...}, from: STATE}` is a step key: it shows STATE by its `enum` name under its `label`, and writes the verb for the value it shows, so `step: {1: MODE CREW, 2: MODE ALL, 3: MODE ISO}` cycles; a value with no step reads NO DATA and writes nothing (AUD2). `{view: VIEW}` shows another view of the page and writes nothing. |
-| `from`, `value` (in `press`) | Make the key a lamp key: it lights while STATE is true, or equals `value`. Its centre is `text`; its label is its state, so it takes no `label`, `show`, `icon` or `color`. |
+| `from`, `value` (in `press`) | Make the key a lamp key: it lights while STATE is true, or equals `value`. Its centre is `text`; its label is its state, so it takes no `label`, `show`, `icon` or `color`. With `pulse` in place of a command, `{pulse: KEY, from: STATE}`, a press pulses KEY, the pyEfis button that changes STATE (TESS9). |
 | `view` | The view the key belongs to. |
 | `station` | A station key, as `{1: PILOT, 2: COPILOT, other: PASSENGER}`: its centre is `text` with `{s}` as the station shown, its label the station's name, and a press shows the next station, after the last the first. It writes nothing. |
 | `only` | On a lamp key, `{stations: [1, 2], label: CREW ONLY}`: at any other station the key is grey with that label, and a press writes nothing. |
