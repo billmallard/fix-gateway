@@ -18,6 +18,7 @@ state_persist:
     - GPSSRC
     - MAPDCLTR
     - MAPAIRPORTS
+    - MAPAIRSPACE
     - MAPFIXES
     - MAPNAVAIDS
     - MAPAIRWAYS

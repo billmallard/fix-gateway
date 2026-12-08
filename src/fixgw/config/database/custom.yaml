@@ -72,9 +72,16 @@ items:
 # every map as MAPRANGE is, so a one-tap toggle agrees across maps and heads.
 # Each initial is the layer's default_on in pyEfis (instruments/map/layers).
 # Writers: the pyEfis map, and state_persist's restore at start (the NAVSRC
-# pair).  MAPAIRSPACE comes with CAP-204.
+# pair).  MAPAIRSPACE (AIRSP4, CAP-204) is the airspace layer, second in
+# pyEfis's layer panel as it is here.
 - key: MAPAIRPORTS
   description: "Moving map airports layer on/off"
+  type: bool
+  initial: true
+  tol: 0
+
+- key: MAPAIRSPACE
+  description: "Moving map airspace layer on/off"
   type: bool
   initial: true
   tol: 0
