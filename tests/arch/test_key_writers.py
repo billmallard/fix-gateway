@@ -557,7 +557,7 @@ def test_a_key_off_the_command_list_cannot_be_marked_a_command():
     reg = {"VS": {"units": "ft", "kind": "command", "writers": ["aaa", "bbb"]}}
     assert ckw.check_settings(reg) == [
         "VS: writers.yaml marks it `kind: command`, and roadmap 9.1(c) grants only APCMD, "
-        "APCMDSEQ, FPLCMD, COMCMD1, COMCMD2, COMCMD3, COMCMD4, AUDCMD as command channels.  "
+        "APCMDSEQ, FPLCMD, COMCMD1, COMCMD2, COMCMD3, COMCMD4, AUDCMD, NAVCMD1, NAVCMD2 as command channels.  "
         "Adding one is a ruling, then a change to COMMAND_KEYS in tools/check_key_writers.py"]
     assert ckw.check_baseline(reg, {})[0].startswith("VS: 2 live writers (aaa, bbb)")
     # Nor is a setting a command channel.

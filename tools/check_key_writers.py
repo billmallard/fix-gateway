@@ -251,6 +251,13 @@ COMMAND_KEYS = {
     # two heads writing at once agree.  A ruling for Elon (ORG-019), routed
     # in AUD1's PR.
     "AUDCMD": (PANEL, "tessera"),
+    # One per NAV radio (NAVR1, AER-7529; Bill's NAVR1 item, 2026-12-06: the
+    # shape the COM contract proved, a `kind: command` key for SWAP). No head
+    # writes it yet; the Tessera NAV page (NAVR2) and the glass radio (NAVR3)
+    # are the grants, as for COMCMDd.  A ruling for Elon (ORG-019), routed in
+    # NAVR1's PR.
+    "NAVCMD1": (PANEL, "tessera"),
+    "NAVCMD2": (PANEL, "tessera"),
 }
 KINDS = ("setting", "command")
 

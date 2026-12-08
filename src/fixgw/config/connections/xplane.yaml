@@ -232,6 +232,27 @@ xplane:
         frequency_scale: 1.0
 
     # ---------------------------------------------------------------------
+    # X-Plane as the NAV radios (NAVR1, doc/nav_radio_keys.md). Writes
+    # NAVnFREQ and NAVnSTDFREQ (MHz) from nav#_frequency_hz and
+    # nav#_standby_frequency_hz, and NAVnID from nav#_nav_id: the station
+    # received, empty and bad while there is none. The pilot's requests go to
+    # the sim: NAVnFREQSET and NAVnSTDFREQSET (kHz, 50 kHz channels in
+    # 108000-117950, others refused) tune a side; NAVCMDn = "<seq> SWAP" swaps
+    # them (sim/radios/nav#_standy_flip), and another verb is refused. The bus
+    # shows a change when the sim reports it; a side with a request on its
+    # way keeps its value for up to 2 s, until the sim shows it. Do not add
+    # NAV frequency rows to datarefs: or dataref_writes:, and do not keep a
+    # radio here that the sdr_vor plugin also writes.
+    #   radios: the NAV radios kept, [1, 2] by default.
+    #   frequency_scale: the sim's frequency datarefs times this is kHz
+    #                    (10: X-Plane counts them in 10 Hz).
+    # ---------------------------------------------------------------------
+    nav:
+        enabled: true
+        radios: [1, 2]
+        frequency_scale: 10.0
+
+    # ---------------------------------------------------------------------
     # X-Plane as the audio panel's mixer (AUD1, database/audio_panel.yaml).
     # Goes with the audio plugin's mixer: xplane (connections/audio.yaml).
     # When AUDSEQ moves, stations 1 and 2's mic select and receiver listens

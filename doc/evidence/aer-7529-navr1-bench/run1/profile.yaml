@@ -1,0 +1,24 @@
+name: navr1-v27-nav-radio
+description: >
+  AER-7529 (NAVR1): V27 from 3 nm before HENER at 7,000 ft, near Gaviota
+  VORTAC (GVO, 113.80). The driver only engages the autopilot (GPS source);
+  the hook (navr1.py) tunes and swaps X-Plane's NAV1 through a private
+  gateway running the NAV adapter, about 3 minutes once X-Plane reports, and
+  restores NAV1's frequencies at the end.
+
+departure: KSBA
+destination: KSMX
+
+cifp:
+  cycle: "2611"
+  file: cifp/FAACIFP18-2611-V27-GVO-AVOLS
+
+aircraft: {tas_kt: 110}
+
+start: {fix: HENER, before_nm: 3.0, alt_ft: 7000, heading: on_course}
+
+route:
+  - waypoint: GVO
+  - airway: {id: V27, exit: AVOLS}
+
+end: {after_fix: DOYLE, max_s: 900}

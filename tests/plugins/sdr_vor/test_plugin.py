@@ -60,7 +60,8 @@ def drive(p, decodes):
 
 
 def tune(database, mhz, slot=2):
-    database.write(f"NAV{slot}FREQ", mhz)
+    """The pilot's active tune, as a panel writes it: kHz on the request key."""
+    database.write(f"NAV{slot}FREQSET", int(round(mhz * 1000)))
 
 
 # -- the slot's keys ------------------------------------------------------------
@@ -288,6 +289,110 @@ def test_tunes_rtl_sdr_below_the_station_and_releases_it(database, fake_rtl_sdr)
     assert_flagged(database, 0.0)
 
 
+# -- the NAV radio contract (NAVR1, AER-7529) ----------------------------------
+
+
+def report(database, slot=2):
+    """The radio's report: (active MHz, standby MHz), each with its flags."""
+    return tuple(
+        (round(r[0], 2), r[2], r[3], r[4])
+        for r in (database.read(f"NAV{slot}FREQ"), database.read(f"NAV{slot}STDFREQ"))
+    )
+
+
+def test_the_request_key_tunes_and_the_report_echoes_it(database, fake_rtl_sdr):
+    script, log = fake_rtl_sdr
+    p = make(database, rtl_sdr=script)
+    p.step()
+    assert report(database) == ((0.0, False, False, False), (0.0, False, False, False))
+    tune(database, VOR_MHZ)
+    p.step()
+    assert p.source is not None
+    assert log.read_text().split()[3] == str(int(VOR_MHZ * 1e6 - 60000))
+    assert report(database) == ((113.9, False, False, False), (0.0, False, False, False))
+
+
+def test_the_report_key_is_not_a_tuning_input(database, fake_rtl_sdr):
+    # The pilot asks through NAV2FREQSET; NAV2FREQ is the radio's report. A
+    # write to the report (the pre-NAVR1 way to tune) neither tunes the radio
+    # nor survives its next report.
+    script, log = fake_rtl_sdr
+    p = make(database, rtl_sdr=script)
+    database.write("NAV2FREQ", VOR_MHZ)
+    for _ in range(3):
+        p.step()
+    assert p.source is None and not log.exists()
+    assert report(database)[0][0] == 0.0
+
+
+def test_standby_and_swap(database, fake_rtl_sdr):
+    script, log = fake_rtl_sdr
+    p = make(database, rtl_sdr=script)
+    database.write("NAV2STDFREQSET", 113900)
+    p.step()
+    assert p.source is None  # a standby frequency is not received
+    assert report(database) == ((0.0, False, False, False), (113.9, False, False, False))
+    database.write("NAVCMD2", "1 SWAP")
+    p.step()
+    assert p.source is not None and p.tuned_mhz == VOR_MHZ
+    assert report(database) == ((113.9, False, False, False), (0.0, False, False, False))
+    # A localizer to standby, and back: each SWAP is one swap.
+    database.write("NAV2STDFREQSET", 110300)
+    database.write("NAVCMD2", "2 SWAP")
+    p.step()
+    assert p.tuned_mhz == LOC_MHZ and p.kind == dsp.LOC
+    assert report(database)[0][0] == 110.3 and report(database)[1][0] == 113.9
+    database.write("NAVCMD2", "3 SWAP")
+    database.write("NAVCMD2", "4 SWAP")
+    p.step()
+    assert p.tuned_mhz == LOC_MHZ  # two swaps: back where it was
+    assert log.read_text().count("\n") == 2  # and the SDR was started twice, not four times
+
+
+def test_requests_it_cannot_take_are_refused_and_logged(database, fake_rtl_sdr, caplog):
+    script, log = fake_rtl_sdr
+    p = make(database, rtl_sdr=script)
+    tune(database, VOR_MHZ)
+    database.write("NAV2STDFREQSET", 112000)
+    p.step()
+    with caplog.at_level(logging.WARNING):
+        for key, value in (
+            ("NAV2FREQSET", 108030),  # not a 50 kHz channel
+            ("NAV2FREQSET", 107000),  # below the band
+            ("NAV2STDFREQSET", 118000),  # above it
+            ("NAVCMD2", "5 FLIP"),  # an unknown verb
+            ("NAVCMD2", "SWAP"),  # no seq
+        ):
+            database.write(key, value)
+        p.step()
+    assert p.tuned_mhz == VOR_MHZ
+    assert report(database)[0][0] == 113.9 and report(database)[1][0] == 112.0
+    refused = [r for r in caplog.records if r.levelno == logging.WARNING and "refused" in r.getMessage()]
+    assert len(refused) == 5, [r.getMessage() for r in refused]
+
+
+def test_another_slots_requests_are_not_taken(database, fake_rtl_sdr):
+    script, log = fake_rtl_sdr
+    p = make(database, rtl_sdr=script)  # NAV2
+    tune(database, VOR_MHZ, slot=1)
+    database.write("NAVCMD1", "1 SWAP")
+    for _ in range(2):
+        p.step()
+    assert p.source is None and not log.exists()
+    assert not database.get_raw_item("NAV1FREQ").written
+
+
+def test_it_never_writes_an_ident(database, tmp_path):
+    # It does not decode the Morse ident, and NAV2ID carries only a decoded
+    # one (AIM 1-1-3.c): even with a good VOR, the key is never written.
+    path = capture(tmp_path, "vor.cu8", siggen.vor(123.0, 30.0, seconds=3.0))
+    p = make(database, replay=path)
+    tune(database, VOR_MHZ)
+    drive(p, 4)
+    assert read(database, "NAV2DH")[0] == 1.0
+    assert not database.get_raw_item("NAV2ID").written
+
+
 def test_missing_rtl_sdr_is_flagged_not_fatal(database, tmp_path):
     p = make(database, rtl_sdr=str(tmp_path / "no_such_rtl_sdr"))
     tune(database, VOR_MHZ)
@@ -332,7 +437,7 @@ def drive():
            and all(p.is_running() for p in server.plugins.values()), 10)
     database.write("NAV2CRS", 303.0)
     database.write("NAVSRC", 1)
-    database.write("NAV2FREQ", 113.9)
+    database.write("NAV2FREQSET", 113900)
     if ready:
         settle(lambda: all(database.read(k)[0] == v for k, v in ready.items()), 20)
     else:

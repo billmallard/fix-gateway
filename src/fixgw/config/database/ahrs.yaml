@@ -600,12 +600,15 @@ items:
   initial: 0.0
   tol: 0
 
-# Active frequency each NAV radio is tuned to, MHz (108.00-117.95; 0 = none).
-# The bus-side counterpart of CAN-FiX 1220 "VOR/ILS Frequency", index 0
-# (current). Writer: the pilot. Reader: a NAV source that tunes itself from
-# the bus, first the sdr_vor plugin (SDRVOR1, AER-6141), which releases its
-# SDR when the value is 0 or not a VOR/localizer channel. tol 0 (CERT2a): a
-# setting written on change. Design note: docs/sdr_vor.md.
+# The NAV radios (NAVR1, AER-7529): the shape database/com_radio.yaml proved
+# for COM. The radio reports; the pilot asks. Design note: doc/nav_radio_keys.md.
+#
+# NAV#FREQ and NAV#STDFREQ are the radio's report of its active and standby
+# frequency, MHz (108.00-117.95, 50 kHz channels; 0 = none). One writer, the
+# receiver: X-Plane's nav adapter on the sim bench, or the sdr_vor plugin on
+# its slot. NAV#FREQ is the bus-side counterpart of CAN-FiX 1220 "VOR/ILS
+# Frequency", index 0 (current). tol 2000: the receiver streams them, and
+# they go old when it stops.
 - key: NAV1FREQ
   description: NAV1 active frequency (MHz, 0=none)
   type: float
@@ -613,7 +616,7 @@ items:
   max: 117.95
   units: MHz
   initial: 0.0
-  tol: 0
+  tol: 2000
 
 - key: NAV2FREQ
   description: NAV2 active frequency (MHz, 0=none)
@@ -622,7 +625,102 @@ items:
   max: 117.95
   units: MHz
   initial: 0.0
+  tol: 2000
+
+- key: NAV1STDFREQ
+  description: NAV1 standby frequency (MHz, 0=none)
+  type: float
+  min: 0.0
+  max: 117.95
+  units: MHz
+  initial: 0.0
+  tol: 2000
+
+- key: NAV2STDFREQ
+  description: NAV2 standby frequency (MHz, 0=none)
+  type: float
+  min: 0.0
+  max: 117.95
+  units: MHz
+  initial: 0.0
+  tol: 2000
+
+# The pilot's requests to tune the active and the standby side, in kHz
+# (113900 is 113.90 MHz), as COMACTFREQSETd is: an int, so a list entry of
+# 113.90 is never stored as 113. The radio acts on every write, so the same
+# frequency asked for twice is tuned twice, and the radio refuses, and logs,
+# a request that is not a 50 kHz channel in 108000-117950. 0 asks for no
+# frequency: a receiver that can stop (sdr_vor) does, one that cannot
+# (X-Plane) refuses it. max is wide on purpose: a clamp would turn a wrong
+# request into a real channel. Writers: the panel and the control heads.
+# tol 0 (CERT2a): a request is written on change.
+- key: NAV1FREQSET
+  description: Tunes NAV1's active frequency, in kHz (113900 is 113.90 MHz)
+  type: int
+  min: 0
+  max: 300000
+  initial: 0
   tol: 0
+
+- key: NAV2FREQSET
+  description: Tunes NAV2's active frequency, in kHz (113900 is 113.90 MHz)
+  type: int
+  min: 0
+  max: 300000
+  initial: 0
+  tol: 0
+
+- key: NAV1STDFREQSET
+  description: Tunes NAV1's standby frequency, in kHz (113900 is 113.90 MHz)
+  type: int
+  min: 0
+  max: 300000
+  initial: 0
+  tol: 0
+
+- key: NAV2STDFREQSET
+  description: Tunes NAV2's standby frequency, in kHz (113900 is 113.90 MHz)
+  type: int
+  min: 0
+  max: 300000
+  initial: 0
+  tol: 0
+
+# The radio's command channel, encoded as COMCMDd and FPLCMD are:
+# "<seq> VERB [arg]". A writer takes seq one past the seq of the last
+# NAVCMD# on the bus. SWAP (the flip-flop) is the only verb. The radio acts
+# on every write and refuses, and logs, a verb it does not know. There is no
+# acknowledgement key: a swap's result is the radio's report itself.
+- key: NAVCMD1
+  description: 'NAV1 command "<seq> VERB [arg]" (SWAP: exchange active and standby)'
+  type: str
+  initial: ""
+  tol: 0
+
+- key: NAVCMD2
+  description: 'NAV2 command "<seq> VERB [arg]" (SWAP: exchange active and standby)'
+  type: str
+  initial: ""
+  tol: 0
+
+# The station ident the receiver DECODES from the signal on its active
+# frequency, and nothing else: bad, and empty, while no station is received.
+# A receiver that does not decode the Morse ident (sdr_vor) never writes it,
+# so it stays old. AIM 1-1-3.c (2026-07-09 edition): decoding equipment makes
+# the aural ident unnecessary, equipment showing the expected ident from a
+# database does not. An ident looked up from the tuned frequency is the
+# display's, marked as a lookup, never this key (roadmap 9.1, ADF block (c)).
+- key: NAV1ID
+  description: NAV1 decoded station ident (empty and bad while no station)
+  type: str
+  initial: ""
+  tol: 2000
+
+- key: NAV2ID
+  description: NAV2 decoded station ident (empty and bad while no station)
+  type: str
+  initial: ""
+  tol: 2000
 
 # Writer: compute's remap of NAVSRC, on change. tol 0 as NAVSRC (CERT2a).
 - key: XPHSISRC

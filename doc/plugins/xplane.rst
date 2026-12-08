@@ -291,6 +291,50 @@ are not written and stay old. Nothing is written while X-Plane is silent.
     radios: [1, 2]
     frequency_scale: 1.0
 
+nav -- X-Plane as the NAV radios
+================================
+
+With ``nav: {enabled: true}`` the plugin is the radio behind the NAV radio
+keys for NAV1 and NAV2 (NAVR1, AER-7529; ``doc/nav_radio_keys.md``). It
+subscribes its own datarefs; do not add NAV frequency rows to ``datarefs`` or
+``dataref_writes``, and do not keep a radio here that the ``sdr_vor`` plugin
+writes (``radios: [1]`` leaves NAV2 to it).
+
+* ``NAVnFREQ`` and ``NAVnSTDFREQ``, MHz, from
+  ``sim/cockpit2/radios/actuators/nav#_frequency_hz`` and
+  ``nav#_standby_frequency_hz`` (10 Hz units, times ``frequency_scale`` for
+  kHz). A value outside 108.00 to 117.95 is written ``fail``, not clamped.
+* ``NAVnID`` from ``sim/cockpit2/radios/indicators/nav#_nav_id``, the first
+  four bytes: the station the sim's receiver hears. While it is empty the key
+  is written empty and ``bad``.
+
+The pilot's requests go to the sim, each as it is written (a database
+callback):
+
+* ``NAVnFREQSET`` and ``NAVnSTDFREQSET`` (kHz) are written to the active and
+  standby dataref. A request that is not a 50 kHz channel in 108000-117950 kHz
+  is refused with a warning, not sent; X-Plane cannot tune no frequency, so 0
+  is refused too. Of the standby tunes queued between two commands, only the
+  newest is sent, as for COM.
+* ``NAVCMDn`` = ``"<seq> SWAP"`` sends ``sim/radios/nav#_standy_flip``
+  (X-Plane's spelling), once per write. Any other verb, or a line with no seq,
+  is refused with a warning.
+
+The bus shows what the sim reports, never the request. A request is pending
+until the sim shows it, or for 2 s; while it is pending, that side keeps the
+value it showed last (still written, so still fresh), so the bus never shows
+a frequency the knob has already left. A swap holds both sides until both have
+moved, so the bus never shows it half done. A request not shown by then is
+logged and let go. A tune made in the sim, with nothing pending, shows at once.
+Nothing is written while X-Plane is silent.
+
+::
+
+  nav:
+    enabled: true
+    radios: [1, 2]
+    frequency_scale: 10.0
+
 audio -- X-Plane as the audio panel's mixer
 ===========================================
 
