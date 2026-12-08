@@ -192,6 +192,9 @@ def test_a_rail_tap_gives_the_knob_to_com1_standby(rig, database):
     panel.tap_rail(1)
     wait_until(lambda: panel.context["page"] == "COM")
     wait_until(lambda: rec.calls == [("TSBTN151", True), ("TSBTN151", False)])
+    # A press runs a key of the page the panel last accepted, so wait for the
+    # panel's answer to the COM page before pressing its key.
+    wait_until(lambda: p.thread.acked_page == 1)
     # COM2 STANDBY moves the knob to radio 2.
     assert panel.press(standby(2))
     wait_until(lambda: len(rec.calls) == 4)
