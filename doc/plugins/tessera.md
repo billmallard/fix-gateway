@@ -103,11 +103,11 @@ RADAR and METAR, in place of the DECLUTTER key it had:
 |---|---|
 | 1 | MAP RANGE (1), RANGE - (2), RANGE + (3), STYLE (4), RADAR (5), METAR (6) |
 | 2 | APT (7), WPT (8), NAVS (9), AWY (10), ROADS (11), RIVERS (12) |
-| 3 | 13 and 14 kept for TRAFFIC (MAPCTL3) and AIRSPACE (AIRSP5), 15 to 17 free, MENU (18) |
+| 3 | TFC (13, traffic, MAPCTL3), 14 kept for AIRSPACE (AIRSP5), 15 to 17 free, MENU (18) |
 
 - **A press pulses pyEfis's own button** for that toggle (MAPCTL2,
-  `doc/map_keys.md`): STYLE `TSBTN159`, RADAR 160, METAR 161, and the six
-  layers 153 to 158 in the order above. pyEfis stays the one writer of each
+  `doc/map_keys.md`): STYLE `TSBTN159`, RADAR 160, METAR 161, the six
+  layers 153 to 158 in the order above, and TFC 162. pyEfis stays the one writer of each
   key, and a press on the head does what a tap on the glass button does.
 - **A key shows the key, never the press.** Each layer key, RADAR and METAR
   is a lamp on its key (`press: {pulse: TSBTN153, from: MAPAIRPORTS}`): lit,
@@ -117,7 +117,12 @@ RADAR and METAR, in place of the DECLUTTER key it had:
   NAV, the glass STYLE button's words.
 - **The centre names the layer in what fits inside a lit ring.** The firmware
   draws a lit ring over a wide centre: `NAVAID` ran into it, so the navaids key
-  reads NAVS; airports, waypoints and airways read APT, WPT and AWY.
+  reads NAVS; airports, waypoints and airways read APT, WPT and AWY, and
+  traffic reads TFC, the word the map's own chip uses (`TFC OFF`).
+- **Traffic off is not alerts off.** With TFC off, pyEfis's map still draws a
+  target in alert and `TFC FAIL`, and its chip says `TFC OFF` (pyEfis
+  MAP-DCL-006, MAP-DCL-007). Declutter never hides traffic; only this toggle
+  does.
 - **DECLUTTER is on the glass only.** pyEfis's DCLTR button (`TSBTN150`) still
   steps `MAPDCLTR`, and the map's chip shows the level (MAP-DCL-003). The head's
   lamps show the pilot's layer toggles, not what a declutter level hides: the
@@ -128,7 +133,7 @@ RADAR and METAR, in place of the DECLUTTER key it had:
   pilot sees it and presses again.
 
 Left, each layer at its default: standard style, radar and METAR off. Right,
-nav style with radar, METAR, waypoints and airways on and roads and rivers
+nav style with radar, METAR, waypoints and airways on, and roads, rivers and traffic
 off. Drawn by the firmware's own renderer (`images/tessera/README.md`):
 
 ![The map page at its defaults and with weather on](images/tessera/map_layers.png)
