@@ -2814,7 +2814,7 @@ MAPRANGE: {units: NM, readers: {tessera: 'optional: a key''s `show` on the page'
 MAPRIVERS: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
 MAPROADS: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
 MAPSTYLE: {units: index, no_writer: 'written only through pyEfis panel config (the STYLE button''s data binding) and a live binding''s start-up seed, which the register does not see, as CASACKBTN''s config-named button is; state_persist restores it', readers: {tessera: 'optional: a key''s `show` on the page'}}
-MAPTRAFFIC: {units: '', pyefis: [pyefis/instruments/map]}
+MAPTRAFFIC: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from` (TFC, MAPCTL3); old, bad or failed shows NO DATA'}}
 MAVADJ: {units: '', writers: [mavlink]}
 MAVMODE: {units: '', writers: [mavlink]}
 MAVMSG: {units: '', writers: [mavlink]}
