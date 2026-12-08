@@ -183,42 +183,35 @@ python3 -c "
 from PIL import Image
 Image.open('out/fpl_launchers.ppm').save('fpl_launchers.png')"
 
-## The map page's DECLUTTER key (DCLTR2, AER-7109)
+## The map page (TESS9, AER-7530)
 
-`map_declutter.png` is the shipped `config/tessera/map.yaml` with `MAPDCLTR`
-at 0, 1, 2 and 3 (left to right, top to bottom: `ALL`, `-1`, `-2`, `-3`),
-each a 1024x600 render from the same renderer and rail patch, built as above
-from 5ab2486e, in a 2 x 2 grid (8 px white gutter). `rail_map.png` is
-redrawn from `map_dcltr0.json` with the three-page rail TESS5 shipped.
+`map_layers.png` is the shipped `config/tessera/map.yaml` side by side (8 px
+white gutter): left, every layer at its default; right, nav style with radar,
+METAR, waypoints and airways on and roads and rivers off. `rail_map.png` is
+the left one alone, with the rail the shipped connection sends. Both were
+drawn by the renderer built as above from 5ab2486e with the rail patch, on the
+Beelink bench with gcc in place of zig (the output is pixel-identical).
+`map_layouts.py` writes the layouts and the rail (`rail_pages.json`); `rail_map.json` is `map_layers_default.json`. The DECLUTTER renders this replaced
+(`map_declutter.png`, `map_dcltr*.json`) were removed with the key.
 
 ```sh
 # After steps 1 to 5 and the rail patch above, from a fix-gateway checkout:
-PYTHONPATH=src python3 -c "
-from fixgw.plugins.tessera import protocol
-from fixgw.plugins.tessera.page import Page
-page = Page.load('src/fixgw/config/tessera/map.yaml')
-for level in range(4):
-    v = {'MAPRANGE': 10.0, 'MAPDCLTR': level}
-    read = lambda k: (v[k], False, False, False, False, False)
-    open('$D/map_dcltr%d.json' % level, 'w').write(protocol.layout_payload(page.buttons(read)))
-open('$D/rail_autopilot.json', 'w').write(
-    protocol.rail_line([('MAP', 'lc:e110'), ('AUTOPILOT', 'lc:e1de')])[len('AD_RAIL '):])"
-cp $D/map_dcltr0.json $D/rail_map.json
+PYTHONPATH=src python3 doc/plugins/images/tessera/map_layouts.py $D
 
-printf 'rail\t%s/rail_autopilot.json\n' $D > out/m.txt
-for n in map_dcltr0 map_dcltr1 map_dcltr2 map_dcltr3 rail_map; do
+printf 'rail\t%s/rail_pages.json\n' $D > out/m.txt
+for n in map_layers_default map_layers_wx; do
   printf 'screen\t%s/out/%s.ppm\t%s/%s.json\tFIXGW\tMAP\t0\n' $D $n $D $n >> out/m.txt
 done
 ./build/render_screens out/m.txt
 python3 -c "
 from PIL import Image
-ims = [Image.open('out/map_dcltr%d.ppm' % i) for i in range(4)]
+ims = [Image.open('out/%s.ppm' % n) for n in ('map_layers_default', 'map_layers_wx')]
 w, h = ims[0].size
-g = Image.new('RGB', (w * 2 + 8, h * 2 + 8), (255, 255, 255))
+g = Image.new('RGB', (w * 2 + 8, h), (255, 255, 255))
 for i, im in enumerate(ims):
-    g.paste(im, ((i % 2) * (w + 8), (i // 2) * (h + 8)))
-g.save('map_declutter.png')
-Image.open('out/rail_map.ppm').save('rail_map.png')"
+    g.paste(im, (i * (w + 8), 0))
+g.save('map_layers.png')
+ims[0].save('rail_map.png')"
 ```
 
 ## The refusal banner (AER-7033)

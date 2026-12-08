@@ -127,7 +127,7 @@ AUD4VOL: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUDACK: {units: '', sim: [xplane], readers: {audio: 'optional: behind AUDSEQ for more than 2 s makes AUDPATH 5 NOT APPLIED'}}
 AUDCMD: {units: '', kind: command, writers: [tessera], readers: {audio: 'optional: the pilot''s request, applied in arrival order (audio/panel.py)'}}
 AUDMIXER: {units: '', sim: [xplane], readers: {audio: 'optional: with mixer: icom1 or xplane, old, flagged or never written makes AUDPATH 4 UNKNOWN'}}
-AUDMODE: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUDMODE: {units: '', writers: [audio], readers: {tessera: 'optional: the audio page''s MODE step key''s `from`; old, bad or failed shows NO DATA'}, handoff: 'staging: AUDSEQ, written last'}
 AUDPATH: {units: '', writers: [audio], readers: {tessera: 'optional: the audio page''s AUDIO PATH key and its health; old, bad or failed greys every lamp'}}
 AUDSEQ: {units: '', writers: [audio], readers: {xplane: 'optional: the block is sent to the sim when it moves (xplane/audio.py)'}}
 AUDSQL: {units: '', writers: [audio], readers: {tessera: 'optional: a key''s `show` on the page'}, handoff: 'staging: AUDSEQ, written last'}
@@ -2802,17 +2802,17 @@ LONG: {units: deg, datum: {demo: 'wgs84: the recorded route', fgfs: 'wgs84: /pos
 MAGVAR: {units: deg, sim: [demo, fgfs, xplane], readers: {compute: 'requires: wrap360 GPSBRG', flightplan: 'optional: magnetic courses'}, on_invalid: {compute: 'flags_output: GPSBRG carries the input''s old, bad and fail flags'}}
 MAGW: {units: warninglevel, writers: [rpi_bno055]}
 MAP1: {units: inHg, writers: [canfix], sim: [demo, fgfs]}
-MAPAIRPORTS: {units: '', pyefis: [pyefis/instruments/map]}
-MAPAIRWAYS: {units: '', pyefis: [pyefis/instruments/map]}
-MAPDCLTR: {units: index, readers: {tessera: 'optional: a key''s `show` on the page'}}
-MAPFIXES: {units: '', pyefis: [pyefis/instruments/map]}
-MAPMETAR: {units: '', pyefis: [pyefis/instruments/map]}
-MAPNAVAIDS: {units: '', pyefis: [pyefis/instruments/map]}
-MAPRADAR: {units: '', pyefis: [pyefis/instruments/map]}
+MAPAIRPORTS: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
+MAPAIRWAYS: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
+MAPDCLTR: {units: index, no_writer: 'written only through pyEfis panel config (the DCLTR button''s data binding) and a live binding''s start-up seed, which the register does not see, as MAPSTYLE is; state_persist restores it'}
+MAPFIXES: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
+MAPMETAR: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
+MAPNAVAIDS: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
+MAPRADAR: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
 MAPRANGE: {units: NM, readers: {tessera: 'optional: a key''s `show` on the page'}}
-MAPRIVERS: {units: '', pyefis: [pyefis/instruments/map]}
-MAPROADS: {units: '', pyefis: [pyefis/instruments/map]}
-MAPSTYLE: {units: index, no_writer: 'written only through pyEfis panel config (the STYLE button''s data binding) and a live binding''s start-up seed, which the register does not see, as CASACKBTN''s config-named button is; state_persist restores it'}
+MAPRIVERS: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
+MAPROADS: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
+MAPSTYLE: {units: index, no_writer: 'written only through pyEfis panel config (the STYLE button''s data binding) and a live binding''s start-up seed, which the register does not see, as CASACKBTN''s config-named button is; state_persist restores it', readers: {tessera: 'optional: a key''s `show` on the page'}}
 MAPTRAFFIC: {units: '', pyefis: [pyefis/instruments/map]}
 MAVADJ: {units: '', writers: [mavlink]}
 MAVMODE: {units: '', writers: [mavlink]}
