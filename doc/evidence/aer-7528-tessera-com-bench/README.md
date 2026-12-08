@@ -1,7 +1,41 @@
 # TESS6f on X-Plane: the one COM page, both radios (AER-7528)
 
-Results go here after the sim-bench session (`7fa19e3bbae1`, queued for the
-2026-12-08 23:00-06:00 Central window).
+## Run 1: COM1 passes; COM2's knob went to COM1 (pyEfis, not the page)
+
+Sim-bench session `7fa19e3bbae1`, flown 2026-12-08 05:16:51 to 05:33:06 UTC.
+The Beelink's fixgw ran this branch at `790dea2` (`run1/FGW_SHA`), with X-Plane 12
+as both COM radios. Result: **7 of 11 cases pass** (`run1/steps.jsonl`). X-Plane's
+own values below come from its COM datarefs over RREF (`run1/truth.jsonl`).
+
+| Case | Input | X-Plane reported | |
+|---|---|---|---|
+| 00 | panel status | `Page: COM`, connected; both rows show X-Plane's frequencies | pass |
+| A1 | COM1 STANDBY (`AD_PRESS 3`) | `TSBTN151` pulsed | pass |
+| B11, B12 | knob inner, then outer, 1 detent | COM1 standby 128.150 -> 128.175 -> 129.175 | pass |
+| D1 | FLIP-FLOP (`AD_PRESS 2`) | `COMCMD1 = 1 SWAP`; COM1 active 129.175, standby 121.150 | pass |
+| S1 | COM1 standby set in X-Plane by DREF | 119.800 on the bus and on the page 0.05 s later | pass |
+| A2 | COM2 STANDBY (`AD_PRESS 9`) | `TSBTN152` pulsed | pass |
+| B21, B22 | knob inner, then outer, 1 detent | **COM1** standby 119.800 -> 119.825 -> 120.825; COM2 unchanged | fail |
+| D2 | FLIP-FLOP (`AD_PRESS 8`) | `COMCMD2 = 1 SWAP`; COM2 active 121.800, standby 125.825 | fail, only on the COM1 check |
+| S2 | COM2 standby set in X-Plane by DREF | 119.800 on the bus and on the page 0.1 s later | fail, only on the COM1 check |
+
+D2 and S2 did what they test. They fail on the check that the other radio did
+not move, because B21 and B22 had already moved COM1.
+
+**Why the knob stayed on COM1.** The page pulsed `TSBTN152`, and pyEfis's
+`focus COMSTDFREQ2` found no editable COM2 standby on any screen
+(`run1/pyefis_focus.txt`: every screen, RADIO included, is listed as not
+taking it). Stock pyEfis's RADIO screen ships its COM2 block (`include,RADIO_COMBINED`,
+`radio_id: 2`) with `disabled: true`, as an example. The PFD's Radio tab has a COM2
+`com_radio`, but pyEfis gives the knob only to a value it is showing, and no key
+selects that tab. So on the stock screens, COM2 STANDBY gives the knob to COM2 only
+when the pilot has the PFD's Radio tab open.
+
+**Run 2** enables the RADIO screen's COM2 block for the session only
+(`enable_com2.py`; `session.sh stop` restores the file). A check on the bench
+at 14:19 UTC confirmed it: with the block enabled, the RADIO screen took both
+`COMSTDFREQ1` and `COMSTDFREQ2` focus. Run 2 is session `8de9c6aed287`, queued
+for the night of 2026-12-08.
 
 ## How it is run
 

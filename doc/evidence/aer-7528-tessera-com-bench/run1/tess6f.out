@@ -1,0 +1,18 @@
+1796707098.63 start  {'fgw': '790dea2b6843520d443c763feb88faaee747b21e'}
+1796707099.631 X-Plane reports both radios; settling 20 s  {}
+1796707122.154 00 panel on the COM page PASS {'page': 'COM', 'connected': True, 'tiles': {1: '121.150', 2: None, 3: '128.150', 4: '0', 5: '0', 7: '125.825', 8: None, 9: '121.800', 10: '0', 11: '0', 18: None}}
+1796707122.37 press  {'key': 'COM1 STANDBY', 'key_id': 3}
+1796707122.921 A1 standby focus PASS {'pulsed': 'TSBTN151'}
+1796707124.737 B11 inner detent PASS {'before': 128150, 'got': 128175, 'xplane': 128175, 'tile': '128.175', 'other': (125825, 121800)}
+1796707127.152 B12 outer detent PASS {'want': 129175, 'got': 129175, 'xplane': 129175, 'tile': '129.175', 'other': (125825, 121800)}
+1796707128.867 press  {'key': 'FLIP-FLOP 1', 'key_id': 2}
+1796707129.519 D1 flip-flop PASS {'before': {'act': 121150, 'std': 129175}, 'after': {'act': 129175, 'std': 121150}, 'xplane_act': 129175, 'command': '1 SWAP', 'tiles': {'act': '129.175', 'std': '121.150'}, 'other': (125825, 121800)}
+1796707131.784 S1 sim tune follows PASS {'want': 119800, 'got': 119800, 'seconds': 0.05, 'xplane': 121150, 'tile': '119.800', 'other': (125825, 121800)}
+1796707133.499 press  {'key': 'COM2 STANDBY', 'key_id': 9}
+1796707134.051 A2 standby focus PASS {'pulsed': 'TSBTN152'}
+1796707138.776 B21 inner detent FAIL {'before': 121800, 'got': 121800, 'xplane': 121800, 'tile': '121.800', 'other': (129175, 119825)}
+1796707144.0 B22 outer detent FAIL {'want': 122800, 'got': 121800, 'xplane': 121800, 'tile': '121.800', 'other': (129175, 120825)}
+1796707145.714 press  {'key': 'FLIP-FLOP 2', 'key_id': 8}
+1796707146.315 D2 flip-flop FAIL {'before': {'act': 125825, 'std': 121800}, 'after': {'act': 121800, 'std': 125825}, 'xplane_act': 121800, 'command': '1 SWAP', 'tiles': {'act': '121.800', 'std': '125.825'}, 'other': (129175, 120825)}
+1796707148.631 S2 sim tune follows FAIL {'want': 119800, 'got': 119800, 'seconds': 0.1, 'xplane': 119800, 'tile': '119.800', 'other': (129175, 120825)}
+1796707150.345 done  {'passed': 7, 'failed': 4}

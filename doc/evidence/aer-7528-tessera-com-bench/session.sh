@@ -4,14 +4,18 @@
 #        touched and the run records NOT_STAGED).  Under the bench lock, back
 #        up the live connections/tessera.yaml and pyEfis's bindings, cut the
 #        rail to the COM page alone (no script can tap the rail), add a
-#        bench-only pyEfis binding TSBTN135 -> show screen RADIO, restart fixgw
-#        and pyEfis, then run tess6f.py detached.
-# stop:  STOP marker, end tess6f.py, restore both files from the backup (cmp),
+#        bench-only pyEfis binding TSBTN135 -> show screen RADIO, and (run 2)
+#        enable the RADIO screen's COM2 block, which stock pyEfis ships
+#        disabled: without it no showing screen has an editable COM2 standby,
+#        so TSBTN152 gives the knob nowhere (run 1).  Restart fixgw and pyEfis,
+#        then run tess6f.py detached.
+# stop:  STOP marker, end tess6f.py, restore the three files from the backup (cmp),
 #        restart fixgw and pyEfis, then bench-deploy.sh --restore=fix-gateway.
 D=$(cd "$(dirname "$0")" && pwd)
 PY=${PY:-$HOME/pyefis-venv/bin/python}
 C=$HOME/makerplane/fixgw/config
 P=$HOME/makerplane/pyefis/config/databindings/default.yaml
+R=$HOME/makerplane/pyefis/config/screens/radio.yaml
 SRC=$HOME/src/fix-gateway
 BRANCH=aer-7528/tess6f-one-com-page
 XP=$(sed -n 's/^ *ipaddress: *\([0-9.]*\).*/\1/p' "$C/connections/xplane.yaml" | head -1)
@@ -53,6 +57,8 @@ start)
         set -e
         cp -p "'"$C"'/connections/tessera.yaml" "'"$D"'/backup/tessera.yaml"
         cp -p "'"$P"'" "'"$D"'/backup/default.yaml"
+        cp -p "'"$R"'" "'"$D"'/backup/radio.yaml"
+        "'"$PY"'" "'"$D"'/enable_com2.py" "'"$R"'"
         if [ ! -e "'"$C"'/tessera/com.yaml" ]; then
             cp "'"$SRC"'/src/fixgw/config/tessera/com.yaml" "'"$C"'/tessera/com.yaml"
             touch -d @350039106.789 "'"$C"'/tessera/com.yaml"
@@ -82,7 +88,7 @@ EOF
     args: RADIO
 EOF
     '
-    say "start: rail cut to COM, RADIO binding in"
+    say "start: rail cut to COM, RADIO binding in, RADIO screen COM2 block enabled"
     restart start
     setsid sh -c "echo \$\$ > '$D/tess6f.pid'; exec env FGW_SRC='$SRC/src' '$PY' '$D/tess6f.py' '$D' '$XP'" > "$D/tess6f.out" 2>&1 < /dev/null &
     sleep 1
@@ -99,6 +105,8 @@ stop)
         cmp "'"$D"'/backup/tessera.yaml" "'"$C"'/connections/tessera.yaml" || echo "RESTORE MISMATCH tessera.yaml"
         rm -f "'"$P"'"; cp -p "'"$D"'/backup/default.yaml" "'"$P"'"
         cmp "'"$D"'/backup/default.yaml" "'"$P"'" || echo "RESTORE MISMATCH default.yaml"
+        rm -f "'"$R"'"; cp -p "'"$D"'/backup/radio.yaml" "'"$R"'"
+        cmp "'"$D"'/backup/radio.yaml" "'"$R"'" || echo "RESTORE MISMATCH radio.yaml"
     ' | tee -a "$D/session.log"
     say "stop: files restored"
     sh "$D/bench-deploy.sh" --restore=fix-gateway --owner AVIONICS --issue AER-7528 > "$D/restore.out" 2>&1
