@@ -80,8 +80,15 @@ connections:
       - function: sum
         inputs: ["FUELQ1", "FUELQ2"]
         output: FUELQT
+      # Magnetic ground track, as in connections/compute.yaml: TRACK is true,
+      # and the wind triangle below pairs it with HEAD, which is magnetic.
+      - function: wrap360
+        inputs: ["TRACK", "MAGVAR"]
+        output: TRACKM
+      # Every angle in, magnetic: TRACKM, not TRACK. A true track here reads
+      # as a phantom wind of about 2 x TAS x sin(MAGVAR/2) (fix-gateway#423).
       - function: wind_triangle
-        inputs: ["GS", "TRACK", "TAS", "HEAD"]
+        inputs: ["GS", "TRACKM", "TAS", "HEAD"]
         output: ["WINDSPD", "WINDDIR"]
       - function: wind_components
         inputs: ["WINDSPD", "WINDDIR", "HEAD"]
