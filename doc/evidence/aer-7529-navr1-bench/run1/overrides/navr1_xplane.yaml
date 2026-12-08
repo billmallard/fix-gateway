@@ -1,0 +1,28 @@
+# The NAV adapter alone (NAVR1): no DATA rows, no datarefs, no dataref writes,
+# and every other adapter off.  It writes nothing to X-Plane but NAV1's and
+# NAV2's frequency datarefs and the flip-flop command, and only on a request.
+# udp_in 49011, apart from the bench gateway's 49001.  XP_HOST is replaced by
+# session.sh with the bench's own X-Plane address.
+xplane:
+  load: XPLANE
+  module: fixgw.plugins.xplane
+  ipaddress: XP_HOST
+  udp_in: 49011
+  udp_out: 49000
+  send_interval: 0.1
+  rref_resubscribe: 5.0
+  dataref_hz: 10
+  autopilot:
+    enabled: false
+  adf:
+    enabled: false
+  com:
+    enabled: false
+  audio:
+    enabled: false
+  crossfill:
+    enabled: false
+  nav:
+    enabled: true
+    radios: [1, 2]
+    frequency_scale: 10.0

@@ -1,0 +1,25 @@
+INFO:20261208-05:00:14:fixgw - Starting FIX Gateway
+INFO:20261208-05:00:14:fixgw - Configuration Found at /home/pyefis/bench-scratch/aer7529/run1/config/default.yaml
+INFO:20261208-05:00:14:fixgw - Setting Initial Values - /home/pyefis/bench-scratch/aer7529/run1/config/init_data/default.ini
+INFO:20261208-05:00:14:fixgw - Setting Initial Values - /home/pyefis/bench-scratch/aer7529/run1/config/init_data/tires.ini
+INFO:20261208-05:00:14:fixgw - Setting Initial Values - /home/pyefis/bench-scratch/aer7529/run1/config/init_data/custom.ini
+INFO:20261208-05:00:14:fixgw.netfix - Initializing
+INFO:20261208-05:00:14:fixgw.xplane - Initializing
+INFO:20261208-05:00:14:fixgw.xplane - xplane: listening udp:49011, dest 10.110.10.167:49000; recv indices=[], send indices=[]
+INFO:20261208-05:00:14:fixgw.netfix - Starting
+INFO:20261208-05:00:14:fixgw.xplane - Starting
+INFO:20261208-05:00:18:fixgw.netfix - Client connection from 127.0.0.1 port 50458
+INFO:20261208-05:01:24:fixgw.netfix - Client connection from 127.0.0.1 port 57510
+INFO:20261208-05:01:24:fixgw.xplane - xplane: NAV1 standby tuned to 113800 kHz
+INFO:20261208-05:01:24:fixgw.xplane - xplane: NAV1 swap requested
+INFO:20261208-05:01:30:fixgw.xplane - xplane: NAV1 active tuned to 117950 kHz
+WARNING:20261208-05:01:30:fixgw.xplane - xplane: NAV1 standby request 108030 kHz refused: not a 50 kHz channel in 108000-117950 kHz
+INFO:20261208-05:01:32:fixgw.xplane - xplane: NAV1 active tuned to 108700 kHz
+INFO:20261208-05:01:32:fixgw.xplane - xplane: NAV1 standby tuned to 112350 kHz
+INFO:20261208-05:01:34:fixgw.netfix - Disconnected by 127.0.0.1 port 57510
+INFO:20261208-05:01:34:fixgw.netfix - Disconnected by 127.0.0.1 port 50458
+INFO:20261208-05:16:49:fixgw.netfix - Stopping
+WARNING:20261208-05:16:49:fixgw.xplane - xplane: recv error ([Errno 9] Bad file descriptor)
+INFO:20261208-05:16:49:fixgw.xplane - Stopping
+INFO:20261208-05:16:49:fixgw - FIX Gateway Exiting Normally
+None
