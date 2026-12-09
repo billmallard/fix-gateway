@@ -970,14 +970,23 @@ items:
   initial: 0.0
   tol: 2000
 
+# PITCHSET is the AHRS pitch offset: rpi_bno055 adds it to the sensor's pitch
+# before it writes PITCH. It is an installation value, set rarely and held
+# (Bill, 2026-12-06, PSET1, fix-gateway#316): no knob writes it, state_persist
+# restores it at boot, and the pilot sets it from the pyEfis system menu
+# (PSET2, pyEfis#761). Until PSET2 lands, only `initial` sets it.
+# min/max +/-10 deg is Bill's bound; the database clamps a write to it, and
+# rpi_bno055 clamps what it applies to the same bound.
+# tol 0: it is written on change, so a tol would flag a good setting old
+# moments after every edit (the NAVSRC precedent, CERT2a).
 - key: PITCHSET
   description: Pitch angle setting
   type: float
-  min: -180.0
-  max: 180.0
+  min: -10.0
+  max: 10.0
   units: deg
   initial: 0.0
-  tol: 300
+  tol: 0
 
 - key: YAW
   description: Yaw Angle
