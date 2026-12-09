@@ -1,5 +1,44 @@
 # TESS6f on X-Plane: the one COM page, both radios (AER-7528)
 
+## Run 2: both radios pass, 11 of 11
+
+Sim-bench session `8de9c6aed287`, flown 2026-12-09 05:00:12 to 05:16:45 UTC.
+The Beelink's fixgw ran this branch at `c763622` (`run2/FGW_SHA`), with dev's
+TESS9 merged in and X-Plane 12 as both COM radios. The RADIO screen's COM2
+block was enabled for the session only (see run 1). Result: **11 of 11 cases
+pass** (`run2/steps.jsonl`). Every value below is X-Plane's own COM dataref
+over RREF (`run2/truth.jsonl`), and in every case the other radio did not move.
+
+| Case | Input | X-Plane reported |
+|---|---|---|
+| 00 | panel status | `Page: COM`, connected |
+| A1 | COM1 STANDBY (`AD_PRESS 3`) | `TSBTN151` pulsed; pyEfis's RADIO screen took `COMSTDFREQ1` |
+| B11, B12 | knob inner, then outer, 1 detent | COM1 standby 128.150 -> 128.175 -> 129.175 |
+| D1 | FLIP-FLOP (`AD_PRESS 2`) | `COMCMD1 = 1 SWAP`; COM1 active 129.175, standby 121.150 |
+| S1 | COM1 standby set in X-Plane by DREF | 119.800, on the page 0.05 s later |
+| A2 | COM2 STANDBY (`AD_PRESS 9`) | `TSBTN152` pulsed; the RADIO screen took `COMSTDFREQ2` |
+| B21, B22 | knob inner, then outer, 1 detent | COM2 standby 121.800 -> 121.825 -> 122.825 |
+| D2 | FLIP-FLOP (`AD_PRESS 8`) | `COMCMD2 = 1 SWAP`; COM2 active 122.825, standby 125.825 |
+| S2 | COM2 standby set in X-Plane by DREF | 119.800, on the page 0.05 s later |
+
+`run2/pyefis_focus.txt` lists no `no value on screen RADIO` line for either
+key, so the RADIO screen took both focus pulses.
+
+![After B12, D1, B22 and S2](run2/bench_steps.png)
+
+Left to right, top to bottom: the page after B12 (COM1 tuned), D1 (COM1
+swapped), B22 (COM2 tuned) and S2 (COM2 tuned in the sim). Each is the shipped
+`com.yaml` drawn by the branch's `Page` code from the bus at that moment
+(`run2/layouts/`), then by the firmware's own renderer, with the shipped
+six-page rail and COM lit. VOLUME and SQUELCH are amber only because
+`tess6f.py` did not log those two keys, so the drawing read them as no data;
+X-Plane has no COM volume in any case. The panel has no screenshot of its own.
+
+`run2/frames/B22.png` is pyEfis after B22: the knob's cyan focus box is on
+COM2 standby (122.8...) in the COM2 block at the top left. That block covers
+the top of the RADIO screen, because the stock layout puts it there; it was
+enabled for this run only.
+
 ## Run 1: COM1 passes; COM2's knob went to COM1 (pyEfis, not the page)
 
 Sim-bench session `7fa19e3bbae1`, flown 2026-12-08 05:16:51 to 05:33:06 UTC.

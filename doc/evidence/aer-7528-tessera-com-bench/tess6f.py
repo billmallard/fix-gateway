@@ -39,7 +39,7 @@ ROW = 6                               # keys per row: radio 2 is radio 1's key +
 FLIP_FLOP, STANDBY = 2, 3             # radio 1's key ids
 A = "sim/cockpit2/radios/actuators/"
 DREFS = [A + "com%d_%s_hz_833" % (n, d) for n in (1, 2) for d in ("frequency", "standby_frequency")]
-KEYS = ["COM%s%d" % (k, n) for n in (1, 2) for k in (
+KEYS = ["COM%s%d" % (k, n) for n in (1, 2) for k in ("RXVOL", "SQUELCH",
     "ACTFREQ", "STDFREQ", "STDFREQSET", "CMD")] + ["TSBTN151", "TSBTN152", "ENC3", "ENC4"]
 DRY = bool(os.environ.get("DRY"))
 
