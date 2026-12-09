@@ -961,9 +961,13 @@ def wrap360Function(inputs, output, require_leader):
 def windTriangle(inputs, output, require_leader):
     """Computes wind speed and direction from GPS wind triangle.
 
-    inputs order: [GS, TRACK, TAS, HEAD]
+    inputs order: [GS, TRACKM, TAS, HEAD]
     output: [windspd_key, winddir_key]
-    All angles in degrees magnetic.  Speeds in knots.
+    Both angles must be in the same frame, degrees magnetic: the ground track
+    is TRACKM (magnetic), never TRACK (true), because HEAD is magnetic.  A true
+    track reads as a phantom wind of about 2 x TAS x sin(MAGVAR / 2), about
+    21 kt at 120 kt with 10 deg of variation (fix-gateway#423).  Speeds in
+    knots.
     Writes windspd_key (knots) and winddir_key (degrees, FROM direction).
     """
     vals = {}

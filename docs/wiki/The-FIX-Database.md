@@ -143,7 +143,7 @@ See **[[Configuration]]** for how these files are wired together.
 | Flight plan | `FPL1ID`…`FPL100ID`, `FPLCMD`, `FPLCRS`, `FPLCDI`, `WPNAME` — see [[Flight Plan Engine]] |
 | GNSS integrity | `GPS_FIX_TYPE`, `GPS_ACCURACY_HORIZ`, `GPS_PROTECTION_HORIZ`, `GPS_PROTECTION_VERT` (protection levels, ft, from a receiver's integrity monitor) |
 | Audio panel | `AUDCMD`, `AUDhMIC`, `AUDhCOM1`, `AUDhVOL`, `AUDMODE`, `AUDSEQ`, `AUDPATH` — see [`doc/audio_panel_keys.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/audio_panel_keys.md) |
-| Moving map | `MAPRANGE`, `MAPDCLTR`, `MAPORIENT`, `MAPAIRPORTS`, `MAPSTYLE`, `MAPRADAR`, `MAPMETAR`, `MAPTRAFFIC` — see [`doc/map_keys.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/map_keys.md) |
+| Moving map | `MAPRANGE`, `MAPDCLTR`, `MAPORIENT`, `MAPAIRPORTS`, `MAPAIRSPACE`, `MAPSTYLE`, `MAPRADAR`, `MAPMETAR`, `MAPTRAFFIC` — see [`doc/map_keys.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/map_keys.md) |
 | Controls / trims | `CTLPTCH`, `CTLROLL`, `TRIMP`, `TRIMR`, `TRIMY` |
 
 The full namespace is in the `database/` includes and

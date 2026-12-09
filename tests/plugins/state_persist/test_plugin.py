@@ -64,7 +64,7 @@ def test_a_saved_declutter_level_is_restored_at_start(database, tmp_path):
         pl.stop()
 
 
-MAP_LAYER_KEYS = ["MAPAIRPORTS", "MAPFIXES", "MAPNAVAIDS", "MAPAIRWAYS", "MAPROADS", "MAPRIVERS"]
+MAP_LAYER_KEYS = ["MAPAIRPORTS", "MAPAIRSPACE", "MAPFIXES", "MAPNAVAIDS", "MAPAIRWAYS", "MAPROADS", "MAPRIVERS"]
 
 
 def test_shipped_config_restores_the_map_layer_keys_at_start(database, tmp_path):
@@ -79,7 +79,7 @@ def test_shipped_config_restores_the_map_layer_keys_at_start(database, tmp_path)
     assert set(MAP_LAYER_KEYS) <= set(shipped["keys"])
 
     initial = {k: fixdatabase.read(k)[0] for k in MAP_LAYER_KEYS}
-    assert initial == {"MAPAIRPORTS": True, "MAPFIXES": False, "MAPNAVAIDS": True,
+    assert initial == {"MAPAIRPORTS": True, "MAPAIRSPACE": True, "MAPFIXES": False, "MAPNAVAIDS": True,
                        "MAPAIRWAYS": False, "MAPROADS": True, "MAPRIVERS": True}
     saved = {k: not v for k, v in initial.items()}
     state_file = tmp_path / "persist_state.json"

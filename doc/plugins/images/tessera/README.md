@@ -187,7 +187,7 @@ Image.open('out/fpl_launchers.ppm').save('fpl_launchers.png')"
 
 `map_layers.png` is the shipped `config/tessera/map.yaml` side by side (8 px
 white gutter): left, every layer at its default; right, nav style with radar,
-METAR, waypoints and airways on and roads and rivers off. `rail_map.png` is
+METAR, waypoints and airways on, and roads, rivers, traffic and airspace off. `rail_map.png` is
 the left one alone, with the rail the shipped connection sends. Both were
 drawn by the renderer built as above from 5ab2486e with the rail patch, on the
 Beelink bench with gcc in place of zig (the output is pixel-identical).

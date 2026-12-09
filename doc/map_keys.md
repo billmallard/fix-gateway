@@ -14,6 +14,7 @@ follows a key only if its screen binds it (pyEfis `range_key`,
 | `MAPNDMODE` | int | 0 | ND mode: 0 off, 1 expanded, 2 ctr | no |
 | `MAPTERRAIN` | bool | true | Terrain layer | no |
 | `MAPAIRPORTS` | bool | true | Airports layer (DCLTR8) | yes |
+| `MAPAIRSPACE` | bool | true | Airspace layer: Class B, C, D and special-use outlines (AIRSP4) | yes |
 | `MAPFIXES` | bool | false | Fixes layer (DCLTR8) | yes |
 | `MAPNAVAIDS` | bool | true | Navaids layer (DCLTR8) | yes |
 | `MAPAIRWAYS` | bool | false | Airways layer (DCLTR8) | yes |
@@ -42,7 +43,7 @@ second owner (`doc/key_writers.md`).
 **Buttons (MAPCTL2).** pyEfis ships one button per map toggle, each on its own
 touchscreen slot, so a head presses it by pulsing `TSBTN<node><slot>` and
 pyEfis stays the one writer of the key. `s` in
-`config/database/variables.yaml` is 62 so every node has the slots.
+`config/database/variables.yaml` is 63 so every node has the slots.
 
 | Slot | pyEfis button | Key |
 | --- | --- | --- |
@@ -57,3 +58,4 @@ pyEfis stays the one writer of the key. `s` in
 | 60 | RADAR (`map-radar`) | `MAPRADAR` |
 | 61 | METAR (`map-metar`) | `MAPMETAR` |
 | 62 | TRAFFIC (`map-traffic`, MAPCTL3) | `MAPTRAFFIC` |
+| 63 | AIRSPACE (`map-airspace`, AIRSP5) | `MAPAIRSPACE` |

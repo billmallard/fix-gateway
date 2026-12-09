@@ -7,7 +7,7 @@
 # its range_key names it.  RANGE - and + step the showing map's ladder.
 #
 # Every other key is one of pyEfis's map toggle buttons (MAPCTL2,
-# doc/map_keys.md): a press pulses the button's slot, TSBTN153 to 161, so
+# doc/map_keys.md): a press pulses the button's slot, TSBTN153 to 163, so
 # pyEfis stays the one writer of the key and the head and the glass toggle
 # alike.  A key shows the map key, never the press: STYLE names MAPSTYLE as
 # STD or NAV, and each layer key is a lamp (`from`, AUD2), lit while its
@@ -16,8 +16,10 @@
 # draws it (NAVAID ran into the ring, NAVS does not), and its label says ON
 # or OFF, as the autopilot and audio pages' lamps do.
 # DECLUTTER is on the glass only (TESS9); a level set there still shows on
-# the map's DCLTR chip.  Ids 13 and 14 are kept for TRAFFIC (MAPCTL3) and
-# AIRSPACE (AIRSP5).
+# the map's DCLTR chip.  TRAFFIC (13, MAPCTL3) reads TFC, the map's own
+# word (TFC OFF on its chip); with it off the map still draws an alerted
+# target.  AIRSPACE (14, AIRSP5) reads ARSPC: AIRSPC ran into the ring as
+# NAVAID did.
 name: MAP
 focus: TSBTN139
 keys:
@@ -33,4 +35,6 @@ keys:
   - {id: 10, text: AWY, press: {pulse: TSBTN156, from: MAPAIRWAYS}}     # map-airways
   - {id: 11, text: ROADS, press: {pulse: TSBTN157, from: MAPROADS}}     # map-roads
   - {id: 12, text: RIVERS, press: {pulse: TSBTN158, from: MAPRIVERS}}   # map-rivers
+  - {id: 13, text: TFC, press: {pulse: TSBTN162, from: MAPTRAFFIC}}     # map-traffic
+  - {id: 14, text: ARSPC, press: {pulse: TSBTN163, from: MAPAIRSPACE}}  # map-airspace
   - {id: 18, label: MENU, icon: settings, press: {pulse: SYSMENU}}

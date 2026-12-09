@@ -558,6 +558,8 @@ MAP_KEYS = {
     10: ("AWY", "MAPAIRWAYS", "TSBTN156", True),
     11: ("ROADS", "MAPROADS", "TSBTN157", True),
     12: ("RIVERS", "MAPRIVERS", "TSBTN158", True),
+    13: ("TFC", "MAPTRAFFIC", "TSBTN162", True),  # MAPCTL3
+    14: ("ARSPC", "MAPAIRSPACE", "TSBTN163", True),  # AIRSP5
     18: ("MENU", None, "SYSMENU", False),
 }
 MAP_LAMPS = [k for k, v in MAP_KEYS.items() if v[3]]
@@ -1077,9 +1079,10 @@ def test_shipped_connection_lists_six_pages_that_load(database):
     # One slot left, planned for NAV (NAVR2); see the rail budget test.
     assert len(p.pages) == protocol.RAIL_MAX - 1
     # The map page writes nothing the first page does not already write, bar
-    # its map toggle buttons' pulses (TESS9).
+    # its map toggle buttons' pulses (TESS9; TFC on 162, MAPCTL3; ARSPC on
+    # 163, AIRSP5).
     assert set(p.pages[1].written_keys()) - set(p.pages[0].written_keys()) == {
-        "TSBTN%d" % n for n in range(153, 162)
+        "TSBTN%d" % n for n in range(153, 164)
     }
 
 

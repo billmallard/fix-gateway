@@ -17,12 +17,14 @@ page = Page.load("src/fixgw/config/tessera/map.yaml")
 # Each layer key's initial, pyEfis's default (doc/map_keys.md).
 base = dict(MAPRANGE=10.0, MAPSTYLE=0, MAPRADAR=False, MAPMETAR=False,
             MAPAIRPORTS=True, MAPFIXES=False, MAPNAVAIDS=True,
-            MAPAIRWAYS=False, MAPROADS=True, MAPRIVERS=True)
+            MAPAIRWAYS=False, MAPROADS=True, MAPRIVERS=True, MAPTRAFFIC=True,
+            MAPAIRSPACE=True)
 states = {
     "map_layers_default": {},
     "map_layers_wx": dict(MAPSTYLE=1, MAPRADAR=True, MAPMETAR=True,
                           MAPFIXES=True, MAPAIRWAYS=True, MAPROADS=False,
-                          MAPRIVERS=False),
+                          MAPRIVERS=False, MAPTRAFFIC=False,
+                          MAPAIRSPACE=False),
 }
 for name, state in states.items():
     v = dict(base, **state)
