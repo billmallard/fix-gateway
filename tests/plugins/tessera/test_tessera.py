@@ -1054,7 +1054,7 @@ def test_rail_icons_are_glyphs_in_the_firmware_pack(name, ok):
     assert protocol.is_lucide(name) is ok
 
 
-def test_shipped_connection_lists_seven_pages_that_load(database):
+def test_shipped_connection_lists_six_pages_that_load(database):
     with open(SHIPPED_CONNECTION) as f:
         cfg = yaml.safe_load(f)["tessera"]
     assert "page" not in cfg
@@ -1063,24 +1063,21 @@ def test_shipped_connection_lists_seven_pages_that_load(database):
         "tessera/map.yaml",
         "tessera/autopilot.yaml",
         "tessera/flightplan.yaml",
-        "tessera/com_1.yaml",
-        "tessera/com_2.yaml",
+        "tessera/com.yaml",
         "tessera/audio.yaml",
     ]
     cfg = dict(cfg, CONFIGPATH=os.path.abspath("src/fixgw/config"))
     cfg.pop("load"), cfg.pop("module")
     p = tessera.Plugin("tessera", cfg, {})
     assert [page.name for page in p.pages] == [
-        "SPIKE", "MAP", "AUTOPILOT", "FPL", "COM1", "COM2", "AUDIO"
+        "SPIKE", "MAP", "AUTOPILOT", "FPL", "COM", "AUDIO"
     ]
-    assert p.icons == [
-        None, MAP_ICON, "lc:e1de", "lc:e53e", "lc:e142", "lc:e1fb", "lc:e0f1"
-    ]
+    assert p.icons == [None, MAP_ICON, "lc:e1de", "lc:e53e", "lc:e142", "lc:e0f1"]
     assert [page.focus for page in p.pages] == [
-        "TSBTN136", "TSBTN139", "TSBTN132", None, "TSBTN151", "TSBTN152", None
+        "TSBTN136", "TSBTN139", "TSBTN132", None, "TSBTN151", None
     ]
-    # The audio page fills the rail.
-    assert len(p.pages) == protocol.RAIL_MAX
+    # One slot left, planned for NAV (NAVR2); see the rail budget test.
+    assert len(p.pages) == protocol.RAIL_MAX - 1
     # The map page writes nothing the first page does not already write, bar
     # its map toggle buttons' pulses (TESS9; TFC on 162, MAPCTL3; ARSPC on
     # 163, AIRSP5).
@@ -1089,32 +1086,65 @@ def test_shipped_connection_lists_seven_pages_that_load(database):
     }
 
 
-def test_a_com_page_under_its_old_windows_reserved_name_loads_the_new_file(
-    database, caplog
+def test_shipped_connection_fits_the_rail():
+    """The rail budget (TESS6f): the firmware draws at most RAIL_MAX pages and
+    stays unchanged, so a new page combines with one already on the rail or
+    replaces it.  Every shipped page file is on the rail: one left off is a
+    page nobody sees, or a slot someone forgot to give back."""
+    with open(SHIPPED_CONNECTION) as f:
+        files = [e["file"] for e in yaml.safe_load(f)["tessera"]["pages"]]
+    assert len(files) <= protocol.RAIL_MAX
+    assert len(set(files)) == len(files)
+    shipped = sorted(
+        "tessera/" + name
+        for name in os.listdir("src/fixgw/config/tessera")
+        if name.endswith(".yaml")
+    )
+    assert sorted(files) == shipped
+
+
+def test_a_retired_com_page_still_loads_its_installed_copy(
+    database, caplog, tmp_path
 ):
-    # TESS6e: an installed connections/tessera.yaml the user edited still names
-    # com1.yaml, and the seeding left the old copy beside it.
+    # TESS6f: an installed connections/tessera.yaml the user edited still names
+    # the page per radio, and the seeding left those copies in place.  They
+    # load as they are, with a warning naming com.yaml.
+    (tmp_path / "tessera").mkdir()
+    with open(SHIPPED_PAGE) as f:
+        (tmp_path / "tessera" / "page.yaml").write_text(f.read())
+    for n, name in ((1, "com1.yaml"), (2, "com_2.yaml")):
+        (tmp_path / "tessera" / name).write_text(
+            yaml.safe_dump(
+                {
+                    "name": "COM{}".format(n),
+                    "keys": [
+                        {"id": 1, "label": "ACTIVE", "show": "COMACTFREQ{}".format(n)}
+                    ],
+                }
+            )
+        )
     cfg = {
         "port": "/dev/null",
         "pages": [
             {"file": "tessera/page.yaml"},
             {"file": "tessera/com1.yaml", "icon": "lc:e142"},
-            {"file": "tessera/com2.yaml", "icon": "lc:e1fb"},
+            {"file": "tessera/com_2.yaml", "icon": "lc:e1fb"},
         ],
-        "CONFIGPATH": os.path.abspath("src/fixgw/config"),
+        "CONFIGPATH": str(tmp_path),
     }
     with caplog.at_level(logging.INFO):
         p = tessera.Plugin("tessera", cfg, {})
     assert [page.name for page in p.pages] == ["SPIKE", "COM1", "COM2"]
     warned = [
         r.getMessage() for r in caplog.records
-        if r.levelno == logging.WARNING and " is now " in r.getMessage()
+        if r.levelno == logging.WARNING and "no longer shipped" in r.getMessage()
     ]
     assert len(warned) == 2
-    assert "tessera/com1.yaml is now tessera/com_1.yaml" in warned[0]
+    assert warned[0].startswith("Tessera page tessera/com1.yaml is no longer shipped")
+    assert "tessera/com.yaml shows both radios" in warned[1]
     pages = [r.getMessage() for r in caplog.records if "Tessera pages:" in r.getMessage()]
     assert len(pages) == 1
-    assert "COM1 (" + os.path.abspath("src/fixgw/config/tessera/com_1.yaml") + ")" in pages[0]
+    assert "COM2 (" + str(tmp_path / "tessera" / "com_2.yaml") + ")" in pages[0]
 
 
 def plugin_with(tmp_path, **cfg):

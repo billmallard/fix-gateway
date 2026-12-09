@@ -269,7 +269,7 @@ g.save('ap_refusal.png')"
 ## The audio page (AUD2, AER-7458)
 
 `audio_listen.png` and `audio_path.png` are the shipped `config/tessera/audio.yaml`
-with the seven-page rail, the AUDIO button lit, each a 2 x 2 grid of 1024x600
+with the seven-page rail of the time (COM1 and COM2 before TESS6f), the AUDIO button lit, each a 2 x 2 grid of 1024x600
 renders (8 px white gutter) from the same renderer and rail patch, built as
 above from 5ab2486e. The 2026-12-06 redraw (one MODE key, SEAT first) used the
 same source built with the Beelink's gcc, `cmake` and `ninja` from pip, in
@@ -307,4 +307,32 @@ def sheet(names, out):
     g.save(out)
 sheet(['audio_pilot', 'audio_copilot_iso', 'audio_passenger', 'audio_levels'], 'aud2/audio_listen.png')
 sheet(['audio_analog', 'audio_unknown', 'audio_pending', 'audio_nodata'], 'aud2/audio_path.png')"
+
+## The COM page (TESS6f, AER-7528)
+
+`com_page.png` is the shipped `config/tessera/com.yaml`, both radios on one
+page, with the six-page rail and the COM button lit. Drawn by the same
+renderer and rail patch, built from 5ab2486e with gcc on the Beelink (steps 1
+and 2 above, then cmake with no compiler flags).
+
+```sh
+# After steps 1 to 5 and the rail patch above, from a fix-gateway checkout:
+PYTHONPATH=src python3 -c "
+from fixgw.plugins.tessera import protocol
+from fixgw.plugins.tessera.page import Page
+page = Page.load('src/fixgw/config/tessera/com.yaml')
+v = dict(COMACTFREQ1=121.5, COMSTDFREQ1=118.005, COMRXVOL1=7, COMSQUELCH1=3,
+         COMACTFREQ2=124.1, COMSTDFREQ2=119.25, COMRXVOL2=7, COMSQUELCH2=3)
+read = lambda k: (v[k], False, False, False, False, False)
+open('$D/com_page.json', 'w').write(protocol.layout_payload(page.buttons(read)))
+open('$D/rail_com.json', 'w').write(protocol.rail_line(
+    [('MAP', 'lc:e110'), ('AUTOPILOT', 'lc:e1de'), ('FPL', 'lc:e53e'), ('COM', 'lc:e142'),
+     ('AUDIO', 'lc:e0f1')]
+)[len('AD_RAIL '):])"
+
+printf 'rail\t%s/rail_com.json\nscreen\t%s/out/com_page.ppm\t%s/com_page.json\tFIXGW\tCOM\t0\n' $D $D $D > out/com.txt
+./build/render_screens out/com.txt
+python3 -c "
+from PIL import Image
+Image.open('out/com_page.ppm').save('com_page.png')"
 ```

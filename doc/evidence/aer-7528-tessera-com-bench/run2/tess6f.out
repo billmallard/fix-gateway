@@ -1,0 +1,18 @@
+1796792497.728 start  {'fgw': 'c76362219befd5d2d39e703174ae6c1b2cffdfd8'}
+1796792498.728 X-Plane reports both radios; settling 20 s  {}
+1796792521.253 00 panel on the COM page PASS {'page': 'COM', 'connected': True, 'tiles': {1: '121.150', 2: None, 3: '128.150', 4: '0', 5: '0', 7: '125.825', 8: None, 9: '121.800', 10: '0', 11: '0', 18: None}}
+1796792521.468 press  {'key': 'COM1 STANDBY', 'key_id': 3}
+1796792522.019 A1 standby focus PASS {'pulsed': 'TSBTN151'}
+1796792523.834 B11 inner detent PASS {'before': 128150, 'got': 128175, 'xplane': 128175, 'tile': '128.175', 'other': (125825, 121800)}
+1796792526.2 B12 outer detent PASS {'want': 129175, 'got': 129175, 'xplane': 129175, 'tile': '129.175', 'other': (125825, 121800)}
+1796792527.915 press  {'key': 'FLIP-FLOP 1', 'key_id': 2}
+1796792528.516 D1 flip-flop PASS {'before': {'act': 121150, 'std': 129175}, 'after': {'act': 129175, 'std': 121150}, 'xplane_act': 129175, 'command': '1 SWAP', 'tiles': {'act': '129.175', 'std': '121.150'}, 'other': (125825, 121800)}
+1796792530.781 S1 sim tune follows PASS {'want': 119800, 'got': 119800, 'seconds': 0.05, 'xplane': 119800, 'tile': '119.800', 'other': (125825, 121800)}
+1796792532.496 press  {'key': 'COM2 STANDBY', 'key_id': 9}
+1796792533.047 A2 standby focus PASS {'pulsed': 'TSBTN152'}
+1796792534.862 B21 inner detent PASS {'before': 121800, 'got': 121825, 'xplane': 121825, 'tile': '121.825', 'other': (129175, 119800)}
+1796792537.228 B22 outer detent PASS {'want': 122825, 'got': 122825, 'xplane': 122825, 'tile': '122.825', 'other': (129175, 119800)}
+1796792538.942 press  {'key': 'FLIP-FLOP 2', 'key_id': 8}
+1796792539.543 D2 flip-flop PASS {'before': {'act': 125825, 'std': 122825}, 'after': {'act': 122825, 'std': 125825}, 'xplane_act': 122825, 'command': '1 SWAP', 'tiles': {'act': '122.825', 'std': '125.825'}, 'other': (129175, 119800)}
+1796792541.81 S2 sim tune follows PASS {'want': 119800, 'got': 119800, 'seconds': 0.05, 'xplane': 125825, 'tile': '119.800', 'other': (129175, 119800)}
+1796792543.525 done  {'passed': 11, 'failed': 0}

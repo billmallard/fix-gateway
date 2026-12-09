@@ -38,6 +38,7 @@ def test_a_reserved_part_is_a_hit(path):
     "path",
     [
         "src/fixgw/config/tessera/com_1.yaml",
+        "src/fixgw/config/tessera/com.yaml",
         "com10.yaml",
         "console.py",
         "nullwp.py",

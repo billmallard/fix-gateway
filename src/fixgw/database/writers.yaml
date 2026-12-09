@@ -171,14 +171,14 @@ COMACTFREQ1: {units: '', sim: [xplane], readers: {tessera: 'optional: a key''s `
 COMACTFREQ2: {units: '', sim: [xplane], readers: {tessera: 'optional: a key''s `show` on the page'}}
 COMACTFREQSET1: {units: '', readers: {xplane: 'optional: the pilot''s request, sent to the sim (com.py)'}}
 COMACTFREQSET2: {units: '', readers: {xplane: 'optional: the pilot''s request, sent to the sim (com.py)'}}
-COMACTNAME1: {units: '', sim: [xplane], readers: {tessera: 'optional: a key''s `show` on the page'}}
-COMACTNAME2: {units: '', sim: [xplane], readers: {tessera: 'optional: a key''s `show` on the page'}}
+COMACTNAME1: {units: '', sim: [xplane]}
+COMACTNAME2: {units: '', sim: [xplane]}
 COMACTNAMESET1: {units: '', readers: {xplane: 'optional: names the active tune it arrives with (com.py)'}}
 COMACTNAMESET2: {units: '', readers: {xplane: 'optional: names the active tune it arrives with (com.py)'}}
-COMACTRX1: {units: '', readers: {tessera: 'optional: a key''s `show` on the page'}}
-COMACTRX2: {units: '', readers: {tessera: 'optional: a key''s `show` on the page'}}
-COMACTTX1: {units: '', readers: {tessera: 'optional: a key''s `show` on the page'}}
-COMACTTX2: {units: '', readers: {tessera: 'optional: a key''s `show` on the page'}}
+COMACTRX1: {units: '', no_writer: 'a real COM radio''s lamp: no shipped radio plugin reports it (X-Plane has none); pyEfis''s com_radio shows it'}
+COMACTRX2: {units: '', no_writer: 'a real COM radio''s lamp: no shipped radio plugin reports it (X-Plane has none); pyEfis''s com_radio shows it'}
+COMACTTX1: {units: '', no_writer: 'a real COM radio''s lamp: no shipped radio plugin reports it (X-Plane has none); pyEfis''s com_radio shows it'}
+COMACTTX2: {units: '', no_writer: 'a real COM radio''s lamp: no shipped radio plugin reports it (X-Plane has none); pyEfis''s com_radio shows it'}
 COMCMD1: {units: '', kind: command, writers: [tessera], pyefis: [pyefis/instruments/radio], readers: {xplane: 'optional: the pilot''s command; SWAP is sent to the sim (com.py)'}}
 COMCMD2: {units: '', kind: command, writers: [tessera], pyefis: [pyefis/instruments/radio], readers: {xplane: 'optional: the pilot''s command; SWAP is sent to the sim (com.py)'}}
 COMRXVOL1: {units: '', readers: {tessera: 'optional: a key''s `show` on the page'}}
@@ -189,10 +189,10 @@ COMSTDFREQ1: {units: '', sim: [xplane], readers: {tessera: 'optional: a key''s `
 COMSTDFREQ2: {units: '', sim: [xplane], readers: {tessera: 'optional: a key''s `show` on the page'}}
 COMSTDFREQSET1: {units: '', pyefis: [pyefis/instruments/radio], readers: {xplane: 'optional: the pilot''s request, sent to the sim (com.py)'}}
 COMSTDFREQSET2: {units: '', pyefis: [pyefis/instruments/radio], readers: {xplane: 'optional: the pilot''s request, sent to the sim (com.py)'}}
-COMSTDNAME1: {units: '', sim: [xplane], readers: {tessera: 'optional: a key''s `show` on the page'}}
-COMSTDNAME2: {units: '', sim: [xplane], readers: {tessera: 'optional: a key''s `show` on the page'}}
-COMSTDRX1: {units: '', readers: {tessera: 'optional: a key''s `show` on the page'}}
-COMSTDRX2: {units: '', readers: {tessera: 'optional: a key''s `show` on the page'}}
+COMSTDNAME1: {units: '', sim: [xplane]}
+COMSTDNAME2: {units: '', sim: [xplane]}
+COMSTDRX1: {units: '', no_writer: 'a real COM radio''s lamp: no shipped radio plugin reports it (X-Plane has none); pyEfis''s com_radio shows it'}
+COMSTDRX2: {units: '', no_writer: 'a real COM radio''s lamp: no shipped radio plugin reports it (X-Plane has none); pyEfis''s com_radio shows it'}
 COURSE: {units: deg, quality: {compute: 'passthrough: the chosen source''s flags'}, on_loss: {compute: 'follows: a failed or never-written source fails the output'}, writers: [compute], selector: {module: compute, by: NAVSRC, sources: [NAV1CRS, NAV2CRS, GPSCRS]}, readers: {tessera: 'optional: a key''s `show` on the page'}}
 CURRNT: {units: amps, writers: [canfix], sim: [demo]}
 DALT: {units: ft, datum: 'density altitude: altd from PALT and OAT', writers: [compute]}
