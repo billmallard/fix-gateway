@@ -1,0 +1,406 @@
+# Fuel computer: fuel used, remaining and endurance from the flow on the bus (design brief)
+
+Status: **PROPOSED**. Backlog item FUELC1 (fix-gateway#431, board AER-7675),
+capability CAP-304. Written 2026-12-09. This document contains no code, adds
+no key to `database/*.yaml`, and chooses no alert, threshold or colour.
+The key block in section 1 is a proposal for Architecture and Bill to ratify.
+The build rows in section 10 wait on that ratification.
+
+Sources read on 2026-12-09: fix-gateway `dev` 282266f, makerplane-data
+`docs/fuel_provider_model.md` (FUEL1, accepted 2026-11-09), MAOS-DESIGN
+`docs/AVIONICS_STACK_ROADMAP.md` section 9, canfix-spec (fork) `master`
+1df7a8e, and the FAA corpus in maos-workspace `reference/faa_text/`.
+
+## What the pilot gets
+
+Here is a two-hour leg with 48 usable gallons. The engine burns about 9.5 gal/hr. Before
+engine start the pilot presses FULL. One hour out, the panel reads:
+
+| Readout | Value | Key |
+|---|---|---|
+| Fuel used | 9.6 gal | `FUELUSED` |
+| Fuel remaining (by flow) | 38.4 gal | `FUELREM` |
+| Endurance at this flow | 4 h 02 min | `ENDUR` |
+| Remaining minus tank gauges | -1.1 gal | `FUELDIFF` |
+| Range at this flow and groundspeed (stage 2) | 517 nm at 128 kt | `FUELRNG` |
+| Fuel at destination (stage 2) | 28.9 gal | `FUELDEST` |
+
+The tank gauges (`FUELQn`, `FUELQT`) stay on the panel exactly as they are
+today. The computer adds to them. It never replaces them and it never
+corrects them.
+
+A standalone JPI FS-450 shows the same set of numbers. It costs $549 with
+its transducer (Aircraft Spruce 10-00134, read 2026-12-07). Our builder has
+already installed the transducer for the EMS, so here the feature is
+software only.
+
+## What exists today
+
+| Piece | Where | State |
+|---|---|---|
+| Fuel flow per engine | `FUELFe`, gal/hr, `database/engine.yaml:73`; `e: 1` in `variables.yaml:4` | Written by `canfix` (`canfix/map.yaml:78-79`, ids 0x21A/0x21B), `shadin`, `megasquirt`, and the `demo` and `fgfs` sims. |
+| Tank quantity | `FUELQt`, gal, `database/misc.yaml:49`; `t: 3` | Reads usable fuel. `FUELQn.Max` = capacity - unusable (FUEL1 D2). |
+| Tank total | `FUELQT`, `misc.yaml:59` | A compute `sum` over `FUELQt` (`connections/compute.yaml`), which is a sum across tanks and does not integrate over time (`plugins/compute.py:288`). |
+| A second `FUELQT` writer | `plugins/shadin/__init__.py:85-91` | The Shadin plugin writes an FC-10 fuel computer's integrated "fuel remaining" (`ZR`) into `FUELQT`. That is a different quantity from the tank-sensor sum. It is carried as a baseline exception: `tests/arch/key_writers_baseline.yaml:33`, `FUELQT: [compute, shadin]`. |
+| Time integration of flow | nowhere | No function in `compute.py` integrates over time. No key holds fuel used, remaining by flow, endurance, range or % power (CAP-304, `makerplane/briefs/capability_unknowns_2026q3.md`). |
+| CAN-FIX | `canfix.json` (fork) | It has Fuel Flow (538, count 2) and Fuel Quantity (550, count 4), and no parameter for fuel used or remaining. The keys proposed here live only in the gateway. |
+| Persistence precedents | `plugins/flightplan/__init__.py:130,589-648`; `plugins/state_persist/__init__.py` | Each writes its own JSON file atomically (a temp file, then `os.replace`) and restores it at boot. |
+| Command-channel precedent | `FPLCMD` / `FPLCMDACK`, `database/flightplan.yaml:422-433`; `doc/flightplan_keys.md`, "Command channel" | `"<seq> VERB [arg]"`, acknowledged with `seq` on success or `-seq` on refusal. |
+
+## 1. Proposed keys (a roadmap section 9.1 block)
+
+The block below is written to be pasted into MAOS-DESIGN
+`docs/AVIONICS_STACK_ROADMAP.md` section 9.1 once it is ratified. No key in it
+exists yet, and this item mints none of them.
+
+---
+
+**Fuel computer (flow totalizer)**: *proposed* 2026-12-09 (FUELC1, AER-7675,
+fix-gateway `doc/fuel_computer.md`; CAP-304). It integrates the fuel flow
+already on the bus into fuel used, and subtracts that from a fuel load the
+pilot sets. All of its outputs come from one fix-gateway plugin, `fuel`. The
+tank-sensor keys (`FUELQn`, `FUELQT`) are unchanged. All quantities are
+**usable** gallons, the FUEL1 D2 convention.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `FUELFT` | Total fuel flow, `float`, gal/hr, `0.0-200.0`, `tol` 2000 | `fuel` plugin: the sum of `FUELF1..FUELF<e>`. It **fails** while any engine's flow has never been written. That is unlike `FUELQT`'s `sum` (section 4). |
+| `FUELUSED` | Fuel used since the last fuel load, `float`, gal, `0.0-999.9` | `fuel` plugin: the time integral of `FUELFT`. Valid from power-up, counting from 0 until the first load. |
+| `FUELREM` | Usable fuel remaining by flow, `float`, gal, `0.0-999.9` | `fuel` plugin: the fuel load minus `FUELUSED`. `fail` until a load is set. `bad` while the status (below) carries RESTORED or GAP. |
+| `ENDUR` | Time to burn `FUELREM` at the current `FUELFT`, `int`, s, `0-86400` | `fuel` plugin: `FUELREM / FUELFT * 3600`. It inherits `FUELREM`'s flags, and is `bad` while `FUELFT` is 0. |
+| `FUELDIFF` | `FUELREM - FUELQT`, `float`, gal, signed, `-999.9-999.9` | `fuel` plugin. `fail` while either input is failed or unwritten. Never acted on by the gateway (section 5). |
+| `FUELSTAT` | Status bitfield, `int`: `0x01` SET (a load has been entered), `0x02` RESTORED (carried across a gateway restart and not yet confirmed), `0x04` GAP (flow was missing for longer than its `tol`, so `FUELUSED` undercounts) | `fuel` plugin. It is cleared only by a pilot command (section 3). |
+| `FUELCMD` | Command, `str`, `"<seq> VERB [arg]"`, `tol` 0 | The panel (pyEfis, which counts as one writer). The verbs are in section 3. If a second head ever writes it, `seq` arbitrates it as a class (c) channel, like `FPLCMD`. |
+| `FUELCMDACK` | `int`, `seq` on success, `-seq` on refusal | `fuel` plugin |
+| `FUELMSG` | Last refusal reason or note, `str`, 32 characters at most | `fuel` plugin |
+
+Stage 2 (section 6). These keys are ratified with this block and built after
+it:
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `FPLDESTDIS` / `FPLDESTETE` | Distance (nm, `float`) and time (s, `int`) along the plan to the **destination**, which is the last slot before a missed-approach segment, or the last slot when there is none | The flight plan engine. Same flags as `FPLREMDIS` / `FPLREMETE`, including `bad` below 30 kt GS. |
+| `FUELRNG` | Range at the current flow and groundspeed, `float`, nm | `fuel` plugin: `ENDUR / 3600 * GS`. It inherits the flags of `FUELREM`, `FUELFT` and `GS`. |
+| `FUELDEST` | Fuel remaining at the destination, `float`, gal, signed | `fuel` plugin: `FUELREM - FUELFT * FPLDESTETE / 3600`. `fail` with no active plan. It inherits the flags of every input. |
+
+**Proposed frozen decisions:** (a) Every fuel computer key has exactly one
+writer, the `fuel` plugin. The display reads them and never re-derives them
+(section 9, governing rule). (b) Quantities are usable gallons, in line with
+`FUELQn` (FUEL1 D2). Other units and mass are display conversions. (c) The
+integrator never writes a tank key, and nothing in the gateway changes
+`FUELREM` from the tank sensors. Only a pilot command can do that (`TANKS`).
+(d) An external fuel computer, such as a Shadin FC-10, is a rival source for
+`FUELREM`. An installation runs either it or the `fuel` plugin, never both,
+until a `select` is added for it. Its integrated remaining never again lands
+in `FUELQT`. (e) No alert, threshold, reserve figure or colour belongs to
+this block.
+
+---
+
+**Recommendation:** ratify the keys as named. **Reason:** each one is a fact
+the panel would otherwise have to compute itself: endurance, the
+disagreement with the tanks, fuel at the destination. The governing rule puts
+each of those on the bus with one writer. A status bitfield rather than
+several booleans keeps RESTORED and GAP together, because they can both be
+true at once.
+
+## 2. Where the integrator lives, and how it survives a restart
+
+**Recommendation: its own plugin, `fixgw.plugins.fuel`, rather than a
+`compute` function.** Reasons:
+
+- **A compute function holds no state between callbacks and has no clock.**
+  An integrator needs an accumulator, a time base, and a way to notice that
+  the flow has *stopped arriving*. Without a tick of its own, a source that
+  goes quiet leaves its last value standing. The next write would then be
+  integrated across the whole silence.
+- **It needs a persisted state file, a command channel and an ack**, as the
+  flight plan engine does. The flight plan plugin is the precedent: it owns
+  `flightplan_state.json`, writes it atomically and restores it itself
+  (`plugins/flightplan/__init__.py:589-648`).
+- **`state_persist` does not fit.** It restores values with a plain
+  `db_write` two seconds after boot (`state_persist/__init__.py:105-118`).
+  By then the integrator would already be counting from 0. The restore
+  would also lose the "carried, not yet confirmed" state that the pilot
+  needs to see.
+
+**Integration.** The plugin samples `FUELFT` on its own monotonic clock,
+trapezoid by trapezoid. A step is integrated only when both of its ends are
+fresh, meaning not `old`, `bad` or `fail`, and the time between them is
+within the flow key's `tol` (2000 ms). Any longer gap is **not bridged**:
+the plugin sets `FUELSTAT` GAP and logs the gap's length. A bridged gap
+would be an invented burn.
+
+**Persistence.** The state is `{used, load, status, wall_time, last_flow}`
+in `{CONFIG}/fuel_state.json`. It is written atomically every 10 s while
+`FUELFT > 0`, on every accepted command, and at shutdown. A power cut
+therefore loses at most 10 s of burn: 0.03 gal at 10 gal/hr. The figure of
+10 s is a write-rate choice, not a safety threshold, and the build row can
+tune it.
+
+**On restore**, the plugin publishes the stored `FUELUSED` and `FUELREM`,
+and sets `FUELSTAT` RESTORED, so `FUELREM` goes `bad` until the pilot
+confirms it. The pilot confirms with `SAME`, or by entering a new load. If
+the first flow sample after boot shows the engine running, the plugin also
+sets GAP, because fuel burned while the gateway was down is unknown.
+
+**It does not estimate the outage burn from the wall clock.** A Pi without a
+battery-backed RTC has no reliable clock across a power cut. That is exactly
+the case in which an estimate would matter, and it would be wrong in an
+unknown direction. The gateway cannot tell a restart in flight from the next
+morning's power-up, so it always asks. One press after an in-flight restart
+is the price of never carrying yesterday's number forward unseen.
+
+**Redundant nodes.** Every node integrates. Only the quorum leader
+publishes, with the same `require_leader` semantics as `compute`. A leader
+handover then publishes the new leader's own accumulator, which saw the same
+bus. The build row tests a handover.
+
+## 3. Setting the starting quantity
+
+**Recommendation: the pilot sets it. The tank sensors are a command the
+pilot can choose, never a default.** FAA-H-8083-25C, p. 7-26 (PDF p. 186):
+"Do not depend solely on the accuracy of the fuel quantity gauges. Always
+visually check the fuel level in each tank during the preflight inspection."
+Of all the readings involved, the pilot's dipstick or the fuel receipt is the
+most reliable at engine start.
+
+The verbs, on `FUELCMD`:
+
+| Verb | Sets the load to | Refused when |
+|---|---|---|
+| `FULL` | The sum of `FUELQn.Max`, n = 1..t (usable capacity, FUEL1 D2) | Any tank's `Max` aux is unset |
+| `TABS` | The `tabs_gal` value in the plugin's config | `tabs_gal` is not configured |
+| `SET <gal>` | `<gal>` | `<gal>` is below 0 or above `FULL` |
+| `ADD <gal>` | Current `FUELREM` + `<gal>` (a partial fill) | No load is set, or the result is above `FULL` |
+| `TANKS` | `FUELQT` now | `FUELQT` is old, bad, failed or unwritten |
+| `SAME` | Unchanged. It clears RESTORED (and GAP) | No load is set |
+
+Every verb except `SAME` starts a new fuel load. It sets SET, clears
+RESTORED and GAP, and resets `FUELUSED` to 0. Before the reset, the outgoing
+`FUELUSED` is written to the calibration log (section 4).
+
+**Tabs, and why it is not in the tank model.** FUEL1's profile carries
+capacity and unusable fuel per tank, and no tab level. This brief does not
+reopen that model. `tabs_gal` is a single number in the plugin's config. A
+per-tank tab field in the profile is a candidate for a FUEL1 follow-on, if
+builders ask for one.
+
+**Before a load is set**, `FUELREM`, `ENDUR`, `FUELDIFF`, `FUELRNG` and
+`FUELDEST` are `fail`. pyEfis already draws `fail` as its failed-sensor
+state, with `xxx` as the value text, and FUEL1 D3 took that look for an
+unbound tank gauge. This brief chooses no new look. `FUELUSED` is valid from
+power-up, because "used since the gateway started" is true without a load.
+How the panel prompts for a load at start-up is the pyEfis row's design, and
+how it looks is Bill's call.
+
+## 4. Several engines, and transducer calibration
+
+**Summing.** `FUELFT` is the sum of `FUELF1..FUELF<e>`, computed inside the
+`fuel` plugin, and it fails while any engine's flow has never been written.
+**The stock `sum` is the wrong tool here.** It leaves out an input that was
+never written (`compute.py:288-299`). That is right for `FUELQT`, where a
+missing tank makes the total read *low*. For flow, a twin whose engine-2
+transducer is unmapped would integrate half the burn and read `FUELREM`
+*high*, which is the unsafe direction. A written engine's `old`, `bad` and
+`fail` flags pass to `FUELFT`, as `sum`'s do. An engine shut down in flight
+reads 0 gal/hr and is summed as 0.
+
+Integrating the total once, rather than each engine separately, gives the
+same fuel used with one gap rule. **Fuel used per engine is a named
+follow-on** (FUELC-ENG, below). It only becomes useful once the tank-to-engine
+feed graph reaches the device, and FUEL1 section 4 keeps that graph
+undelivered until something reads it.
+
+**K-factor and calibration. Recommendation: correct the flow at its source,
+never in the integrator.** The K-factor (pulses per gallon) is applied where
+the pulses are counted, in the EMS or the CAN node. `FUELFe` reaches the
+gateway already in gal/hr. A correction applied only in the integrator would
+make the fuel-flow gauge and fuel used disagree with each other, and the
+pilot would have no way to tell which one is right. Once the flow is
+corrected at its source, the gauge, fuel used and endurance all move
+together.
+
+What the gateway contributes is the measurement. At every fuel load the
+plugin appends `{time, FUELUSED, the new load, verb}` to
+`{CONFIG}/fuel_log.jsonl`. After a fill to a known level, the pilot or
+builder compares the gallons pumped with `FUELUSED` since the last fill to
+that same level. The ratio is the K-factor correction to enter in the EMS or
+node. The calibration row (FUELC7) adds a report of that ratio over the last
+N fills, and the procedure in the docs. Where a source cannot be calibrated
+(a sealed EMS), a per-source `flow_scale` belongs in *that source plugin's*
+config, which keeps the flow key and its gauge consistent. A return-line
+injection system that needs two transducers is the source's affair too: the
+gateway sees the net flow.
+
+## 5. When the integrated remaining disagrees with the tanks
+
+**Recommendation: publish the difference, act on it never, and leave the
+question of when it matters to the instrument-verification process.**
+
+- `FUELDIFF = FUELREM - FUELQT` is a key, so no display has to compute it.
+- **The gateway never moves `FUELREM` toward the tanks** (frozen decision
+  (c)). The only path from the sensors into the integrator is the pilot's
+  `TANKS` command, which the pilot chooses and sees.
+- **Why neither number is treated as the truth:** the integrator drifts with
+  K-factor error and misses whatever burned during a GAP. Tank senders read
+  differently in pitch, in turbulence and during transfers, and many
+  aircraft placard them for level flight only (FAA-H-8083-25C, Figure 7-31,
+  p. 7-26). The AFH also warns that "fuel gauges can be inaccurate"
+  (FAA-H-8083-3C, PDF p. 200). Both disagree with the truth in normal
+  operation, so a silent correction would hide one error inside the other.
+- **The tank gauges stay required.** 14 CFR 91.205(b)(9) requires a "Fuel
+  gauge indicating the quantity of fuel in each tank" (2025 edition, vol. 2,
+  PDF p. 739). The fuel computer is supplemental. No row removes or replaces
+  a `FUELQn` gauge.
+
+How large a `FUELDIFF` deserves the pilot's attention, and whether and how
+it is annunciated, are alert and threshold questions. They go to the named
+follow-on FUELC-ALRT.
+
+## 6. Range and fuel at destination (stage 2)
+
+**Recommendation: build it after the integrator, and on a new
+flight-plan-engine key rather than on `FPLREMETE`.**
+
+- **`FPLREMETE` runs to the end of the plan, missed approach included.** The
+  engine sums every slot from the active leg to `self.count`
+  (`plugins/flightplan/engine.py:2422-2428`), and a loaded approach brings
+  its missed-approach segment with it (segment kind 5,
+  `database/flightplan.yaml:323`). Fuel at the destination computed from
+  `FPLREMETE` would therefore charge the missed approach to every arrival.
+  Trimming that inside the fuel plugin would be a second copy of the engine's
+  segment logic, which the governing rule forbids. The engine should publish
+  `FPLDESTDIS` / `FPLDESTETE` itself (FUELC5).
+- **`FUELRNG` uses `GS`**, so it is the range at the current wind and flow.
+  That is the number the FS-450 shows. A still-air range from `TAS` is a
+  different fact. It can be added later if a builder asks.
+- **Flags carry through.** The engine marks `FPLREMETE` `bad` below 30 kt GS
+  (`engine.py:2419`, `flightplan/__init__.py:575`), and `FPLDESTETE` takes the
+  same rule. With no active plan, or in `VECTORS` (where the engine zeroes its
+  distances, `doc/flightplan_keys.md`, `FPLPHASE`), `FUELDEST` is `fail`, not
+  a number computed from a zero.
+- **Reserves are planning rules and are not computed here.** 14 CFR 91.151(a)
+  says that "No person may begin a flight" under VFR without fuel to the
+  first point of intended landing plus 30 minutes by day or 45 minutes at
+  night (2025 edition, vol. 2, PDF p. 723). 91.167(a) requires the
+  destination, then the alternate when one is required, plus 45 minutes, for
+  IFR (PDF p. 726). `FUELDEST` is an in-flight aid for checking that plan.
+  Any reserve figure compared with it, and anything shown when it falls
+  below one, is a threshold. That goes to FUELC-ALRT.
+
+## 7. % power: left out, as a named follow-on
+
+**PWR1, % power.** It is not part of this item, because it needs an engine
+model and the bus does not carry one. Percent power is read from the engine
+maker's power charts, which give power from MAP, RPM and density altitude
+(or OAT), and every engine model has its own chart. A shortcut from fuel
+flow (a constant BSFC) holds only lean of peak. The work is a per-engine
+data table, its provenance, and its own validation against the charts. It
+reuses `MAPe`, `RPMe` and `DALT`, adds a `PWRe` key with a design-record
+block of its own, and is at least M.
+
+## 8. Alerts and thresholds: none proposed
+
+This brief proposes no low-fuel, low-endurance, reserve or disagreement
+alert, and no threshold or colour. They are all routed to one named
+follow-on:
+
+**FUELC-ALRT.** A run of `makerplane/processes/instrument_verification.md`
+for the fuel computer readouts. Stage 0 scopes the widgets, and stage 1
+grounds them in the FAA corpus. It decides, with Bill: whether to annunciate
+low fuel or low endurance and at what level, a reserve setting (91.151 /
+91.167), whether to annunciate `FUELDIFF`, and how RESTORED and GAP look. AC
+23.1311-1C governs the presentation: section 18, annunciation (PDF p. 45);
+section 22, colour (PDF p. 47); and section 9.4, digital readouts (PDF p.
+28). Section 9.4 calls digital readouts "most valuable when integrated with an
+analog display", and says they should not replace analog formats "where
+trend or rate-of-change information is important for safety". That supports
+keeping the tank bars beside the new numbers.
+
+## 9. FAA material this brief touches, and what was searched
+
+| Source (edition) | Where | Used for |
+|---|---|---|
+| 14 CFR 91.151 (1-1-25 edition) | vol. 2, PDF p. 723 | VFR reserve: a pre-flight planning rule (section 6) |
+| 14 CFR 91.167 (1-1-25 edition) | vol. 2, PDF p. 726 | IFR reserve and alternate (section 6) |
+| 14 CFR 91.205(b)(9) (1-1-25 edition) | vol. 2, PDF p. 739 | Tank gauges stay required; the computer is supplemental (section 5) |
+| 14 CFR 23.1337(b)(1) (pre-Amendment 64) | via FUEL1 D2 | The usable-fuel convention for `FUELQn`, reused (section 1) |
+| AC 23.1311-1C (11/17/2011) | sections 9.4, 18, 22; PDF pp. 28, 45, 47 | Presentation, routed to FUELC-ALRT (section 8) |
+| FAA-H-8083-25C | p. 7-26 (PDF p. 186) | Do not rely solely on the tank gauges (sections 3, 5) |
+| FAA-H-8083-3C (AFH, 2021) | PDF p. 200 | "Fuel gauges can be inaccurate" (section 5) |
+
+The corpus has no criterion for a fuel totalizer. A search of every file in
+`reference/faa_text/` (the AIM of 2026-07-09; ACs 00-6B, 20-115D, 20-138D
+Chg 2, 20-175, 20-27G, 23.1309-1E, 23.1311-1C, 25-11B, 90-105A and 90-89C;
+14 CFR vols. 1 and 2, 2025; FAA-H-8083-2A, -3C, -15B, -16B and -25C; Orders
+7130.3A and 8260.3G; the Chart User's Guide; the MOSAIC final rule) for
+"totaliz", "fuel computer" and "fuel flow indicat" found only turbine
+fuel-flow gauges (AFH chapter 15), a fuel-flow line in an example MEL
+(FAA-H-8083-16B, PDF p. 275) and Part 38 test-flight instrumentation.
+Nothing in the corpus sets a requirement on the design in this brief.
+
+This brief makes no certification claim and implies none. The fuel computer
+is supplemental information on an experimental installation.
+
+## 10. The build, as rows
+
+Each row is one repo and one PR. They are listed in dependency order, and
+none starts before Bill and Architecture ratify the section 1 block.
+
+| Row | Size | Repo | What | Depends on |
+|---|---|---|---|---|
+| FUELC2 | S | fix-gateway | Mint the section 1 keys (stage 1 and the stage 2 `FUEL*`) in a new `database/fuel.yaml` in the stock include. Add `writers.yaml` rows, with `fuel` as the writer and pyEfis as the `FUELCMD` writer. Add `doc/fuel_keys.md`. A test that the keys load and the writer check passes. | Ratification |
+| FUELC3 | M | fix-gateway | The `fuel` plugin: `FUELFT`, the integrator with the gap rule, the state file and restore, the verbs and ack, `FUELDIFF`, `FUELSTAT`, and the calibration log, off by default in the stock config. The tests: twin with engine 2 unwritten fails `FUELFT`; a 5 s flow silence sets GAP and adds nothing; a restart restores RESTORED with `FUELREM` bad; `FULL` is refused with a `Max` unset; `TANKS` is refused on an old `FUELQT`; a leader handover. Sim-bench evidence: `FUELUSED` against X-Plane's own fuel burned over one session. | FUELC2 |
+| FUELC4 | M | pyEfis | Fuel computer readouts on an EMS page, bound by key, and a fuel-load control writing `FUELCMD` (FULL, TABS, SET, ADD, TANKS, SAME) with the ack and `FUELMSG` shown. It reads the keys only and reconstructs nothing. The look on the glass is Bill's call. | FUELC3 |
+| FUELC5 | S | fix-gateway | Flight plan engine: `FPLDESTDIS` / `FPLDESTETE` to the last slot before a missed segment. A test, failing on `dev`, that a plan with a loaded missed approach reads less than `FPLREMDIS`. | FUELC2 |
+| FUELC6 | S | fix-gateway | `FUELRNG` and `FUELDEST` in the `fuel` plugin (stage 2), with flag propagation, and `fail` with no plan and in `VECTORS`. | FUELC3, FUELC5 |
+| FUELC7 | S | fix-gateway | Calibration report from `fuel_log.jsonl` (the ratio of fills to `FUELUSED`), plus the K-factor procedure in the docs. | FUELC3 |
+| FUELC8 | S | fix-gateway | Shadin: write the FC-10's `ZR` remaining to `FUELREM`, not `FUELQT`. Drop `FUELQT: [compute, shadin]` from the writer baseline. Document that `shadin` and `fuel` are not enabled together. | FUELC2 |
+
+Architecture lines:
+
+- FUELC2. `Architecture:` extends the engine and tank keys (`FUELFe`,
+  `FUELQt`) with one writer per key. `FUELCMD` reuses the `FPLCMD` command
+  grammar and its class (c) `seq` rule. It adds no bus format.
+- FUELC3. `Architecture:` a source-style gateway plugin that owns its state
+  file, on the flight plan plugin's model (atomic JSON, restore at boot,
+  command and ack). It reads `FUELFe`, `FUELQn.Max` and `FUELQT`, and writes
+  only `FUEL*` and `ENDUR`.
+- FUELC4. `Architecture:` reads engine state from the bus under section 9's
+  governing rule. It uses the existing numeric widget and the `FUELCMD`
+  channel, and adds no display-side computation.
+- FUELC5. `Architecture:` extends the flight plan engine's distance and time
+  outputs, using the segment kinds the engine already holds (RS1). It adds
+  no consumer-side segment logic.
+- FUELC6. `Architecture:` extends the FUELC3 plugin, reading `GS` and
+  `FPLDESTETE`. It adds no new writer.
+- FUELC7. `Architecture:` reads FUELC3's log and touches no key.
+- FUELC8. `Architecture:` removes one multi-writer baseline exception
+  (`FUELQT`) by moving an external fuel computer's output onto the key that
+  carries its meaning.
+
+Named follow-ons, not drafted here:
+
+- **FUELC-ALRT.** The `instrument_verification.md` run of section 8.
+- **PWR1.** % power from an engine model (section 7).
+- **FUELC-ENG.** Fuel used per engine, once the feed graph reaches the device
+  (section 4).
+
+## 11. Decisions for Bill
+
+- **D1: ratify the section 1 keys and frozen decisions.** I recommend
+  ratifying them as written, because every number the panel shows then has
+  one writer and the display computes nothing.
+- **D2: the pilot sets the fuel load, and the tank sensors are one command
+  (`TANKS`), not the default.** I recommend this, because the FAA handbook
+  says not to rely on the gauges alone, and a dip or a receipt is better at
+  engine start.
+- **D3: after every gateway restart, `FUELREM` reads `bad` until the pilot
+  confirms it with `SAME`.** The alternative is to estimate the outage from
+  the clock. I recommend asking, because the gateway cannot tell an in-flight
+  restart from the next day's power-up, and the Pi has no reliable clock
+  across a power cut.
+- **D4: correct the K-factor at the flow source, not in the integrator.** I
+  recommend this, because the flow gauge and fuel used then never disagree
+  with each other.
