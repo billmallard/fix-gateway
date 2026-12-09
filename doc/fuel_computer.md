@@ -15,7 +15,9 @@ command grant and the shared state-file helper. A second pass (fix-gateway
 #449) replaced section 2's command replay with a relay of the leader's
 state, because netfix coalesces. It also had FUELC2 mint each row with
 `no_writer` until the row that adds its writer, and split the Shadin readout
-into its own row (FUELC9).
+into its own row (FUELC9). A third pass dropped the relay cells from the
+register, because forwarding between nodes is install config, and added the
+leader's 1 s tick.
 
 Sources read on 2026-12-09: fix-gateway `dev` 282266f, makerplane-data
 `docs/fuel_provider_model.md` (FUEL1, accepted 2026-11-09), MAOS-DESIGN
@@ -183,10 +185,16 @@ leader's state:
   and `FUELMSG`. A panel connected to a follower reaches the leader through
   netfix. A command lost to coalescing gets no ack, and the panel shows that
   through its ack match (FUELC4).
-- **The leader's state is relayed, not re-derived.** `FUELUSED`, `FUELREM`
-  and `FUELSTAT` carry a `relay: [netfix]` cell (a relay, not a second
-  writer). Each follower keeps the last relayed values, the time they
-  arrived, and its own accumulator reading at that moment.
+- **The leader's state is relayed, not re-derived.** Node-to-node
+  forwarding is install config, the netfix `outputs` list. FUELC3 ships those
+  lines in its install documentation: `FUELUSED`, `FUELREM` and `FUELSTAT`,
+  plus `FUELCMD` and `FUELCMDACK` for a panel on a follower. The register
+  needs nothing, because a follower's copy relays the leader's one writer.
+  The leader writes these three keys on its own 1 s tick, not only when they
+  change, so a stopped engine does not age the copy. Each follower keeps the
+  last relayed values, when each arrived, and its own accumulator reading at
+  that moment. The copy's age is that of the oldest of the three arrivals,
+  because netfix sends each key on its own.
 - **On becoming leader**, a node resumes from that state. Its load is the
   relayed `FUELREM` plus the relayed `FUELUSED`. Its `FUELUSED` is the
   relayed value plus its own burn since the values arrived. Its `FUELSTAT`
@@ -403,7 +411,7 @@ none starts before Bill and Architecture ratify the section 1 block.
 | Row | Size | Repo | What | Depends on |
 |---|---|---|---|---|
 | FUELC2 | S | fix-gateway | Mint the section 1 keys (stage 1 and the stage 2 `FUEL*`) in a new `database/fuel.yaml` in the stock include. Add `writers.yaml` rows, each with `no_writer` naming the row that adds its writer (FUELC3 for the stage 1 `fuel` keys, FUELC6 for `FUELRNG` and `FUELDEST`, FUELC4 for the panel's `FUELCMD`, FUELC8 for `FUELREMX`), plus the `FUELCMD` grant and reader cell. Add `doc/fuel_keys.md`. A test that the keys load and the writer check passes. | Ratification |
-| FUELC3 | M | fix-gateway | One shared atomic state-file helper (temp file, then `os.replace`), used by the plugin. The `fuel` plugin: `FUELFT`, the integrator with the gap rule, the state file and restore, the leader-state relay and takeover (section 2), the verbs and ack, `FUELDIFF`, `FUELSTAT`, and the calibration log, off by default in the stock config. The tests: twin with engine 2 unwritten fails `FUELFT`; a 5 s flow silence sets GAP and adds nothing; a restart restores RESTORED with `FUELREM` bad; `FULL` is refused with a `Max` unset; `TANKS` is refused on an old `FUELQT`; the two handover tests of section 2. It adds the `fuel` writer and the relay cells to the register and removes their `no_writer`. Sim-bench evidence: `FUELUSED` against X-Plane's own fuel burned over one session. | FUELC2 |
+| FUELC3 | M | fix-gateway | One shared atomic state-file helper (temp file, then `os.replace`), used by the plugin. The `fuel` plugin: `FUELFT`, the integrator with the gap rule, the state file and restore, the leader-state relay and takeover (section 2), the verbs and ack, `FUELDIFF`, `FUELSTAT`, and the calibration log, off by default in the stock config. The tests: twin with engine 2 unwritten fails `FUELFT`; a 5 s flow silence sets GAP and adds nothing; a restart restores RESTORED with `FUELREM` bad; `FULL` is refused with a `Max` unset; `TANKS` is refused on an old `FUELQT`; the two handover tests of section 2. It adds the `fuel` writer to the register and removes their `no_writer`. Sim-bench evidence: `FUELUSED` against X-Plane's own fuel burned over one session. | FUELC2 |
 | FUELC4 | M | pyEfis | Fuel computer readouts on an EMS page, bound by key, and a fuel-load control writing `FUELCMD` (FULL, TABS, SET, ADD, TANKS, SAME) with the ack and `FUELMSG` shown. It reads the keys only and reconstructs nothing. The look on the glass is Bill's call. The fix-gateway register's `FUELCMD` row drops `no_writer` when this lands. | FUELC3 |
 | FUELC5 | S | fix-gateway | Flight plan engine: `FPLDESTDIS` / `FPLDESTETE` to the last slot before a missed segment. A test, failing on `dev`, that a plan with a loaded missed approach reads less than `FPLREMDIS`. | FUELC2 |
 | FUELC6 | S | fix-gateway | `FUELRNG` and `FUELDEST` in the `fuel` plugin (stage 2), with flag propagation, and `fail` with no plan and in `VECTORS`. It removes their `no_writer`. | FUELC3, FUELC5 |
