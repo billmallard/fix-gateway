@@ -8,7 +8,7 @@ rotary_encoder:
   btnpin: 4
   pina: 26
   pinb: 19
-  stcount: 0
-  rkey: PITCHSET
-  incr: 1
+  # A turn with the push released writes nothing. The pitch offset PITCHSET
+  # is an installation value, not a knob reading (PSET1, fix-gateway#316).
+  rkey: null
 

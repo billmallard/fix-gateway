@@ -9,7 +9,8 @@
 # map's per-layer toggles, so a layer the pilot turned off stays off after a
 # reboot. MAPSTYLE, MAPRADAR, MAPMETAR and MAPTRAFFIC (MAPCTL1) are the map's
 # style and its weather and traffic toggles, kept the same way. XFILL (FPLX4)
-# is the X-Plane crossfill switch.
+# is the X-Plane crossfill switch. PITCHSET (PSET1) is the AHRS pitch offset,
+# an installation value that must hold across a restart.
 state_persist:
   load: STATE_PERSIST
   module: fixgw.plugins.state_persist
@@ -29,5 +30,6 @@ state_persist:
     - MAPMETAR
     - MAPTRAFFIC
     - XFILL
+    - PITCHSET
   # state_file: "{CONFIG}/persist_state.json"   # optional; default shown
   # restore_delay: 2.0                           # seconds before restoring
