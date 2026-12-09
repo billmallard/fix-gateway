@@ -38,10 +38,11 @@ class MainThread(threading.Thread):
         self.getout = False  # indicator for when to stop
         self.parent = parent  # parent plugin object
         self.log = parent.log  # simplifies logging
+        # An absent rkey still defaults to ENC1. `rkey: null` (or empty) means a
+        # turn with the button released writes nothing: the baro knob sets BARO
+        # only (PSET1, fix-gateway#316).
         self.key = (
-            parent.config["rkey"]
-            if ("rkey" in parent.config) and parent.config["rkey"]
-            else "ENC1"
+            (parent.config["rkey"] or None) if "rkey" in parent.config else "ENC1"
         )
         # YAML gives `btn: True` as a bool; older configs may quote it.
         btn = parent.config.get("btn", False)
@@ -108,7 +109,7 @@ class MainThread(threading.Thread):
                     else:
                         self.btnstcounter -= self.btnincr
                     self.parent.db_write(self.btnkey, self.btnstcounter)
-            else:
+            elif self.key:
                 if clkState != self.clkLastState:
                     if dtState != clkState:
                         self.counter += self.incr
