@@ -27,6 +27,10 @@ from Adafruit_BNO055 import BNO055
 from collections import OrderedDict
 import fixgw.plugin as plugin
 
+# Bill's bound on the pitch offset (PSET1): the same as PITCHSET's min and max
+# in database/ahrs.yaml, applied here too so a wider custom key cannot pass it.
+PITCHSET_LIMIT = 10.0
+
 
 class MainThread(threading.Thread):
     def __init__(self, parent):
@@ -39,6 +43,7 @@ class MainThread(threading.Thread):
         self.log = parent.log  # simplifies logging
         self.count = 0
         self.sleep_time = 0.005  # 3 x .005 give +/-60Hz refresh rate
+        self.pitchset_usable = True
         self.bno = BNO055.BNO055(serial_port="/dev/ttyAMA0", rst=18)
         if not self.bno.begin():
             self.parent.db_write(
@@ -71,11 +76,7 @@ class MainThread(threading.Thread):
                 heading = heading - 180
             else:
                 heading = heading + 180
-            try:
-                pitchset = self.parent.db_read("PITCHSET")
-                pitch = pitch + int(pitchset[0])
-            except:
-                pass
+            pitch = pitch + self.pitch_offset()
             self.parent.db_write("HEAD", heading)
             self.parent.db_write("ROLL", roll)
             self.parent.db_write("PITCH", pitch)
@@ -96,6 +97,25 @@ class MainThread(threading.Thread):
             self.parent.db_write("ACCELW", accel)
             self.parent.db_write("MAGW", mag)
         self.running = False
+
+    def pitch_offset(self):
+        """The installation pitch offset PITCHSET, in whole degrees, or 0.
+
+        An offset whose flags are old, bad or failed is not applied, and a
+        value past +/-PITCHSET_LIMIT is clamped to it (PSET1, fix-gateway#316).
+        PITCHSET has tol 0, so a held setting never reads old on its own."""
+        try:
+            value, _annun, old, bad, fail, _secfail = self.parent.db_read("PITCHSET")
+        except Exception:
+            return 0
+        usable = not (old or bad or fail)
+        if usable != self.pitchset_usable:
+            self.pitchset_usable = usable
+            if not usable:
+                self.log.warning("PITCHSET is old, bad or failed; pitch offset not applied")
+        if not usable:
+            return 0
+        return int(max(-PITCHSET_LIMIT, min(PITCHSET_LIMIT, value)))
 
     def stop(self):
         self.getout = True
