@@ -65,7 +65,11 @@ Function catalog
     Sum of the ``inputs`` that have been written.  An input no source has
     written yet is left out, so the sum publishes from the first one; once
     written, an input's ``old`` / ``bad`` / ``fail`` flags carry to the
-    output.  The shipped ``FUELQT`` is ``sum`` over ``FUELQt``.
+    output.  The shipped ``FUELQT`` is ``sum`` over ``FUELQt``.  It adds
+    tanks together and does not integrate fuel flow over time.  The proposed fuel
+    computer (fuel used, remaining, endurance) is designed in
+    ``doc/fuel_computer.md``, as a plugin of its own rather than a compute
+    function.
 
 ``max``
     Largest of the ``inputs`` that have been written (e.g. hottest CHT).
