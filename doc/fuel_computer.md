@@ -6,6 +6,13 @@ no key to `database/*.yaml`, and chooses no alert, threshold or colour.
 The key block in section 1 is a proposal for Architecture and Bill to ratify.
 The build rows in section 10 wait on that ratification.
 
+Revised 2026-12-09 (AER-7686) for Architecture's verdict on AER-7685
+(`Architecture: changes`, five items). An external fuel computer now writes a
+key of its own, `FUELREMX`, so `FUELREM` keeps one writer (sections 1 and 10).
+FUELC8 gains a release order. Section 2 now says how every redundant node
+receives the fuel load. The FUELC2 and FUELC3 `Architecture:` lines name the
+command grant and the shared state-file helper.
+
 Sources read on 2026-12-09: fix-gateway `dev` 282266f, makerplane-data
 `docs/fuel_provider_model.md` (FUEL1, accepted 2026-11-09), MAOS-DESIGN
 `docs/AVIONICS_STACK_ROADMAP.md` section 9, canfix-spec (fork) `master`
@@ -73,6 +80,7 @@ tank-sensor keys (`FUELQn`, `FUELQT`) are unchanged. All quantities are
 | `FUELCMD` | Command, `str`, `"<seq> VERB [arg]"`, `tol` 0 | The panel (pyEfis, which counts as one writer). The verbs are in section 3. If a second head ever writes it, `seq` arbitrates it as a class (c) channel, like `FPLCMD`. |
 | `FUELCMDACK` | `int`, `seq` on success, `-seq` on refusal | `fuel` plugin |
 | `FUELMSG` | Last refusal reason or note, `str`, 32 characters at most | `fuel` plugin |
+| `FUELREMX` | Usable fuel remaining reported by an **external** fuel computer, such as a Shadin FC-10's `ZR`, `float`, gal, `0.0-999.9` | That computer's source plugin (`shadin`), one writer. The `fuel` plugin does not read it. |
 
 Stage 2 (section 6). These keys are ratified with this block and built after
 it:
@@ -83,16 +91,18 @@ it:
 | `FUELRNG` | Range at the current flow and groundspeed, `float`, nm | `fuel` plugin: `ENDUR / 3600 * GS`. It inherits the flags of `FUELREM`, `FUELFT` and `GS`. |
 | `FUELDEST` | Fuel remaining at the destination, `float`, gal, signed | `fuel` plugin: `FUELREM - FUELFT * FPLDESTETE / 3600`. `fail` with no active plan. It inherits the flags of every input. |
 
-**Proposed frozen decisions:** (a) Every fuel computer key has exactly one
-writer, the `fuel` plugin. The display reads them and never re-derives them
-(section 9, governing rule). (b) Quantities are usable gallons, in line with
+**Proposed frozen decisions:** (a) Every key in this block has exactly one
+writer. That writer is the `fuel` plugin, except for `FUELCMD` (the panel)
+and `FUELREMX` (the external fuel computer's source plugin). The display
+reads them and never re-derives them (section 9, governing rule). (b) Quantities are usable gallons, in line with
 `FUELQn` (FUEL1 D2). Other units and mass are display conversions. (c) The
 integrator never writes a tank key, and nothing in the gateway changes
 `FUELREM` from the tank sensors. Only a pilot command can do that (`TANKS`).
-(d) An external fuel computer, such as a Shadin FC-10, is a rival source for
-`FUELREM`. An installation runs either it or the `fuel` plugin, never both,
-until a `select` is added for it. Its integrated remaining never again lands
-in `FUELQT`. (e) No alert, threshold, reserve figure or colour belongs to
+(d) An external fuel computer, such as a Shadin FC-10, publishes its
+integrated remaining on `FUELREMX`, never on `FUELREM` and never again on
+`FUELQT`. `FUELREM` stays the `fuel` plugin's alone. If an installation ever
+needs one remaining figure chosen from both, a `select` joins them under
+9.1 "Writers by class" (a). That `select` is its own block, not this one. (e) No alert, threshold, reserve figure or colour belongs to
 this block.
 
 ---
@@ -152,9 +162,31 @@ morning's power-up, so it always asks. One press after an in-flight restart
 is the price of never carrying yesterday's number forward unseen.
 
 **Redundant nodes.** Every node integrates. Only the quorum leader
-publishes, with the same `require_leader` semantics as `compute`. A leader
-handover then publishes the new leader's own accumulator, which saw the same
-bus. The build row tests a handover.
+publishes, with the same `require_leader` semantics as `compute`. The flow
+arrives over CAN, so every node's accumulator saw the same burn, and a
+handover is safe for `FUELUSED`.
+
+**The load is different.** `FUELCMD` is a gateway-only key. It reaches
+another node only by netfix, and the quorum plugin shares nothing but
+`QVOTEn` (`plugins/quorum/__init__.py:14-17`). A follower that missed a
+`FULL`, or an `ADD` after one, would publish a stale load after a handover.
+Two rules close that:
+
+- **The command reaches every node.** A redundant install forwards
+  `FUELCMD` and `FUELCMDACK` to every node over netfix. FUELC3 ships the
+  netfix lines in its install documentation. Every node applies every
+  command. Only the leader writes `FUELCMDACK` and `FUELMSG`.
+- **A node that is not in step publishes `fail`, not its own load.** Each
+  node keeps the `seq` of the last command it applied. When a node becomes
+  leader, it publishes `FUELREM`, `ENDUR`, `FUELDIFF`, `FUELRNG` and
+  `FUELDEST` as `fail` if it has applied no load command since its own boot
+  (a restored load is RESTORED as usual), or if the last positive
+  `FUELCMDACK` it saw is a `seq` it did not apply. `FUELMSG` says why. The
+  next load command clears it.
+
+The FUELC3 handover test sends the command to the leader only, then forces
+a handover, and checks that the new leader publishes `fail` rather than its
+older load.
 
 ## 3. Setting the starting quantity
 
@@ -351,22 +383,30 @@ none starts before Bill and Architecture ratify the section 1 block.
 | Row | Size | Repo | What | Depends on |
 |---|---|---|---|---|
 | FUELC2 | S | fix-gateway | Mint the section 1 keys (stage 1 and the stage 2 `FUEL*`) in a new `database/fuel.yaml` in the stock include. Add `writers.yaml` rows, with `fuel` as the writer and pyEfis as the `FUELCMD` writer. Add `doc/fuel_keys.md`. A test that the keys load and the writer check passes. | Ratification |
-| FUELC3 | M | fix-gateway | The `fuel` plugin: `FUELFT`, the integrator with the gap rule, the state file and restore, the verbs and ack, `FUELDIFF`, `FUELSTAT`, and the calibration log, off by default in the stock config. The tests: twin with engine 2 unwritten fails `FUELFT`; a 5 s flow silence sets GAP and adds nothing; a restart restores RESTORED with `FUELREM` bad; `FULL` is refused with a `Max` unset; `TANKS` is refused on an old `FUELQT`; a leader handover. Sim-bench evidence: `FUELUSED` against X-Plane's own fuel burned over one session. | FUELC2 |
-| FUELC4 | M | pyEfis | Fuel computer readouts on an EMS page, bound by key, and a fuel-load control writing `FUELCMD` (FULL, TABS, SET, ADD, TANKS, SAME) with the ack and `FUELMSG` shown. It reads the keys only and reconstructs nothing. The look on the glass is Bill's call. | FUELC3 |
+| FUELC3 | M | fix-gateway | One shared atomic state-file helper (temp file, then `os.replace`), used by the plugin. The `fuel` plugin: `FUELFT`, the integrator with the gap rule, the state file and restore, the verbs and ack, `FUELDIFF`, `FUELSTAT`, and the calibration log, off by default in the stock config. The tests: twin with engine 2 unwritten fails `FUELFT`; a 5 s flow silence sets GAP and adds nothing; a restart restores RESTORED with `FUELREM` bad; `FULL` is refused with a `Max` unset; `TANKS` is refused on an old `FUELQT`; a leader handover with the command sent to the leader only publishes `fail` (section 2). Sim-bench evidence: `FUELUSED` against X-Plane's own fuel burned over one session. | FUELC2 |
+| FUELC4 | M | pyEfis | Fuel computer readouts on an EMS page, bound by key, including a readout of `FUELREMX` for a Shadin install, and a fuel-load control writing `FUELCMD` (FULL, TABS, SET, ADD, TANKS, SAME) with the ack and `FUELMSG` shown. It reads the keys only and reconstructs nothing. The look on the glass is Bill's call. | FUELC3 |
 | FUELC5 | S | fix-gateway | Flight plan engine: `FPLDESTDIS` / `FPLDESTETE` to the last slot before a missed segment. A test, failing on `dev`, that a plan with a loaded missed approach reads less than `FPLREMDIS`. | FUELC2 |
 | FUELC6 | S | fix-gateway | `FUELRNG` and `FUELDEST` in the `fuel` plugin (stage 2), with flag propagation, and `fail` with no plan and in `VECTORS`. | FUELC3, FUELC5 |
 | FUELC7 | S | fix-gateway | Calibration report from `fuel_log.jsonl` (the ratio of fills to `FUELUSED`), plus the K-factor procedure in the docs. | FUELC3 |
-| FUELC8 | S | fix-gateway | Shadin: write the FC-10's `ZR` remaining to `FUELREM`, not `FUELQT`. Drop `FUELQT: [compute, shadin]` from the writer baseline. Document that `shadin` and `fuel` are not enabled together. | FUELC2 |
+| FUELC8 | S | fix-gateway | Shadin: write the FC-10's `ZR` remaining to `FUELREMX`, not `FUELQT`. Drop `FUELQT: [compute, shadin]` from the writer baseline. **Release order:** a pyEfis release carrying FUELC4's `FUELREMX` reader reaches a tier before this row does. On a Shadin install with no tank senders written, the `FUELQT` gauge goes from the FC-10's figure to `xxx` (`compute.py:306-307`), and before FUELC4 no panel reads `FUELREMX`. | FUELC2, FUELC4 |
 
 Architecture lines:
 
 - FUELC2. `Architecture:` extends the engine and tank keys (`FUELFe`,
   `FUELQt`) with one writer per key. `FUELCMD` reuses the `FPLCMD` command
-  grammar and its class (c) `seq` rule. It adds no bus format.
+  grammar and its class (c) `seq` rule. It adds no bus format. The grant the
+  checker enforces: `FUELCMD: (PANEL,)` in `COMMAND_KEYS`
+  (`tools/check_key_writers.py`), `kind: command` on its `writers.yaml` row
+  as for `FPLCMD` (`writers.yaml:1731`), and a `readers: {fuel: requires}`
+  cell. The grant is closed, as for `FPLCMD`: a Tessera fuel page needs its
+  own ruling. `FUELREMX` gets a row with `writers: [shadin]`.
 - FUELC3. `Architecture:` a source-style gateway plugin that owns its state
-  file, on the flight plan plugin's model (atomic JSON, restore at boot,
-  command and ack). It reads `FUELFe`, `FUELQn.Max` and `FUELQT`, and writes
-  only `FUEL*` and `ENDUR`.
+  file, on the flight plan plugin's model (restore at boot, command and ack).
+  It adds one shared atomic state-file helper and uses it, rather than a
+  fourth hand-rolled copy of the pattern in `state_persist`, `flightplan`
+  and `audio`. Moving those three onto the helper is Architecture's register
+  row, not this one. It reads `FUELFe`, `FUELQn.Max`, `FUELQT` and
+  `FUELCMDACK`, and writes only `FUEL*` (not `FUELREMX`) and `ENDUR`.
 - FUELC4. `Architecture:` reads engine state from the bus under section 9's
   governing rule. It uses the existing numeric widget and the `FUELCMD`
   channel, and adds no display-side computation.
@@ -377,8 +417,9 @@ Architecture lines:
   `FPLDESTETE`. It adds no new writer.
 - FUELC7. `Architecture:` reads FUELC3's log and touches no key.
 - FUELC8. `Architecture:` removes one multi-writer baseline exception
-  (`FUELQT`) by moving an external fuel computer's output onto the key that
-  carries its meaning.
+  (`FUELQT`) by moving an external fuel computer's output onto a key of its
+  own, `FUELREMX`. `FUELREM` keeps one writer, and no exception is added.
+  Its pyEfis reader (FUELC4) ships first.
 
 Named follow-ons, not drafted here:
 
@@ -391,7 +432,9 @@ Named follow-ons, not drafted here:
 
 - **D1: ratify the section 1 keys and frozen decisions.** I recommend
   ratifying them as written, because every number the panel shows then has
-  one writer and the display computes nothing.
+  one writer and the display computes nothing. This includes `FUELREMX`: a
+  Shadin FC-10's remaining gets its own readout instead of sitting in the
+  tank total.
 - **D2: the pilot sets the fuel load, and the tank sensors are one command
   (`TANKS`), not the default.** I recommend this, because the FAA handbook
   says not to rely on the gauges alone, and a dip or a receipt is better at
