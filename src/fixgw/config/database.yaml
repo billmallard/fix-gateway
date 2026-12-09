@@ -26,6 +26,9 @@ entries:
 # Autopilot and flight director contract keys (AFC1). Before custom.yaml for
 # the same reason.
 - include: database/autopilot.yaml
+# Moving-map setting keys (MAPRANGE, MAPDCLTR, the layer keys). They lived in
+# custom.yaml until AER-7665; before it, so an older copy there still wins.
+- include: database/map.yaml
 #################################################
 # If you want to modify or add new items place do so in the file
 # database/custom.yaml

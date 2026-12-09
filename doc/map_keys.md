@@ -2,9 +2,15 @@
 
 The keys a button, a knob or a Tessera head uses to drive the moving map. Each
 is one key shared by every map and every head, so a change made on one shows
-on the others. They are defined in `config/database/custom.yaml`. A map
-follows a key only if its screen binds it (pyEfis `range_key`,
-`declutter_key`, `layer_keys` and so on).
+on the others. They are defined in `config/database/map.yaml`, a shipped
+database file, so an update delivers a new one like any other key. Until
+AER-7665 they lived in `custom.yaml`, the user's file, which an update never
+replaces once edited: an install with an edited copy never got the later
+keys, and `state_persist` stopped at start for want of `MAPAIRSPACE`. An
+older `custom.yaml` that still defines one of them is harmless, since it is
+included after `map.yaml` and its definition wins. A map follows a key only
+if its screen binds it (pyEfis `range_key`, `declutter_key`, `layer_keys`
+and so on).
 
 | Key | Type | Initial | What it is | Persisted |
 | --- | --- | --- | --- | --- |
