@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
 
 import pytest
+import yaml
 
 import fixgw.server as server
 
@@ -1035,46 +1036,83 @@ def test_hand_added_altsel_in_custom_yaml_still_loads_and_wins(tmp_path):
     assert database.read("GCUSEL")[0] == "NONE"
 
 
-# G11d (AER-5388): MAPNDMODE ships in custom.yaml beside MAPORIENT, so a map
-# button can step the ND mode. Its max is the mode count, so pyEfis's
-# "change value wrap" (span = max - min) cycles off -> expanded -> ctr -> off.
-# An install whose custom.yaml is still the stock (stamped) file receives it on
-# update; one whose custom.yaml was edited gets it only in custom.yaml.dist.
-def _install_with_custom_before_g11d(tmp_path, edited):
+# AER-7665: the moving-map setting keys ship in database/map.yaml, not the
+# user's custom.yaml. Reproduce the Pi 5 bench of AER-7661 -- an unedited
+# database.yaml with no map include, no map.yaml, and a user-edited
+# custom.yaml from before the layer keys, with MAPRANGE still the old int
+# rung -- then run the real update against the packaged config and load it.
+_OLD_BENCH_CUSTOM = (
+    "items:\n"
+    "- key: MAPRANGE\n  type: int\n  min: 0\n  max: 7\n  initial: 2\n"
+    "- key: MAPORIENT\n  type: int\n  min: 0\n  max: 2\n  initial: 0\n"
+    "- key: MAPTERRAIN\n  type: bool\n  initial: true\n"
+)
+
+
+def _pre_map_yaml_install(tmp_path, custom_text):
     import fixgw.database as database
 
     root = tmp_path / "makerplane" / "fixgw"
     server.create_config_dir(str(root))
-    custom = root / "config" / "database" / "custom.yaml"
-    old = custom.read_text()
-    start = old.index("- key: MAPNDMODE")
-    custom.write_text(old[:start].rstrip() + "\n")
-    if edited:
-        server.os.utime(custom, (1700000000.0, 1700000000.0))
-    else:
-        server.os.utime(custom, (350039106.789, 350039106.789))
-    dbyaml = root / "config" / "database.yaml"
+    config = root / "config"
+    (config / "database" / "map.yaml").unlink()
+    dbyaml = config / "database.yaml"
+    old = dbyaml.read_text()
+    assert "- include: database/map.yaml\n" in old
+    dbyaml.write_text(old.replace("- include: database/map.yaml\n", ""))
+    server.os.utime(dbyaml, (350039106.789, 350039106.789))
+    custom = config / "database" / "custom.yaml"
+    custom.write_text(custom_text)
+    server.os.utime(custom, (1700000000.0, 1700000000.0))     # edited by hand
+
     database.init(str(dbyaml))
     before = database.listkeys()
 
     server.create_config_dir(str(root))
     database.init(str(dbyaml))
-    return before, database, custom
+    return before, database, root
 
 
-def test_update_delivers_mapndmode_to_a_stock_custom_yaml(tmp_path):
-    before, database, _ = _install_with_custom_before_g11d(tmp_path, edited=False)
-    assert "MAPNDMODE" not in before and "MAPORIENT" in before
+def test_update_delivers_map_keys_past_an_edited_custom_yaml(tmp_path):
+    before, database, _ = _pre_map_yaml_install(tmp_path, _OLD_BENCH_CUSTOM)
+    assert "MAPAIRSPACE" not in before and "MAPNDMODE" not in before
 
+    for key in ("MAPDCLTR", "MAPAIRSPACE", "MAPSTYLE", "MAPTRAFFIC"):
+        assert key in database.listkeys(), key
     item = database.get_raw_item("MAPNDMODE")
     assert item.dtype is int
     assert (item.min, item.max, item.units) == (0, 3, "index")
     assert item.tol == 0                       # a pilot setting, written on change
     assert database.read("MAPNDMODE")[0] == 0  # off
+    assert database.read("MAPAIRSPACE")[0] is True
 
 
-def test_edited_custom_yaml_gets_mapndmode_only_in_dist(tmp_path):
-    before, database, custom = _install_with_custom_before_g11d(tmp_path, edited=True)
+def test_older_map_key_in_custom_yaml_still_loads_and_wins(tmp_path):
+    _, database, _ = _pre_map_yaml_install(tmp_path, _OLD_BENCH_CUSTOM)
 
-    assert "MAPNDMODE" not in database.listkeys()
-    assert "- key: MAPNDMODE" in (custom.parent / "custom.yaml.dist").read_text()
+    item = database.get_raw_item("MAPRANGE")
+    assert item.dtype is int and item.max == 7  # the user's definition stands
+    assert database.read("MAPRANGE")[0] == 2
+
+
+def test_state_persist_keys_load_after_update_with_an_edited_custom_yaml(tmp_path):
+    # The AER-7661 failure: state_persist names every key it restores, so one
+    # missing key stops the plugin. After the update every one is defined.
+    _, database, root = _pre_map_yaml_install(tmp_path, _OLD_BENCH_CUSTOM)
+    conf = yaml.safe_load(
+        (root / "config" / "connections" / "state_persist.yaml").read_text()
+    )
+    missing = [k for k in conf["state_persist"]["keys"] if k not in database.listkeys()]
+    assert missing == []
+
+
+def test_stock_custom_yaml_defines_only_the_example(tmp_path):
+    # custom.yaml is the user's file. A stock key defined there reaches only
+    # installs that never edited it, so the shipped copy carries the example
+    # and nothing else.
+    root = tmp_path / "makerplane" / "fixgw"
+    server.create_config_dir(str(root))
+    items = yaml.safe_load(
+        (root / "config" / "database" / "custom.yaml").read_text()
+    )["items"]
+    assert [i["key"] for i in items] == ["EXAMPLE"]
