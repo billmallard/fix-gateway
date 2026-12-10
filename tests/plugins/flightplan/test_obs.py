@@ -528,7 +528,8 @@ def test_obs_survives_a_gateway_restart(database, tmp_path):
     saved = json.loads((tmp_path / "flightplan_state.json").read_text())
     assert saved["obs_crs"] == 270.0
     # The gateway goes down: the first plugin hears nothing more.
-    for key, fn in (("FPLSEQ", pl.thread._on_fplseq), ("FPLCMD", pl.thread._on_fplcmd),
+    pl.thread.channel.close()
+    for key, fn in (("FPLSEQ", pl.thread._on_fplseq),
                     ("LAT", pl.thread._on_position), ("LONG", pl.thread._on_position),
                     ("GPS_FIX_TYPE", pl.thread._on_fix_type)):
         pl.db_callback_del(key, fn)

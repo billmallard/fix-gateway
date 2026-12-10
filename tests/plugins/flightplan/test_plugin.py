@@ -258,6 +258,20 @@ def test_command_channel_act_writes_ack_and_engine_state(database, tmp_path):
     assert pl.thread.engine.mode == "LEG"
 
 
+def test_a_flag_change_on_fplcmd_does_not_run_the_command_again(database, tmp_path):
+    # Net-FIX's flag sentence fires FPLCMD's callbacks with the last line;
+    # the command runs once and FPLCMDACK is written once (CMDREPLAY1, AER-7728).
+    pl = flightplan.Plugin("flightplan", make_config(tmp_path), {})
+    write_route(database, [engine.Waypoint("A", 0.0, 0.0), engine.Waypoint("B", 0.0, 1.0)], seq=1)
+    acks = []
+    pl.db_callback_add("FPLCMDACK", lambda _k, value, _u: acks.append(value[0]))
+    database.write("FPLCMD", "1 ACT 2")
+    item = database.get_raw_item("FPLCMD")
+    item.bad = True
+    item.bad = False
+    assert acks == [1]
+
+
 def test_command_channel_rejects_bad_slot_with_reason(database, tmp_path):
     pl = flightplan.Plugin("flightplan", make_config(tmp_path), {})
     write_route(database, [engine.Waypoint("A", 0.0, 0.0)], seq=1)

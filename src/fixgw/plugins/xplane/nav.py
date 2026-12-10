@@ -60,6 +60,7 @@ import time
 
 from fixgw.plugins.xplane.autopilot import cmnd_packet
 from fixgw.plugins.xplane.com import _coalesce, _verb
+from fixgw.request_channel import RequestChannel
 
 # First RREF request index.  The plugin's ``datarefs:`` count up from 1000,
 # the autopilot adapter's from 2000, the ADF's from 3000, the COM radios'
@@ -166,13 +167,11 @@ class Nav:
         # (radio, kind, value) requests from the bus, in the order written.
         # The callbacks run on the writer's thread; the deque is the handoff.
         self.requests = collections.deque()
-        self.callbacks = []
+        self.channel = RequestChannel(parent)
         kept = {radio.n: radio for radio in self.radios}
         for key, n, kind in REQUESTS:
             if n in kept:
-                cb = self._request_callback(kept[n], kind)
-                parent.db_callback_add(key, cb)
-                self.callbacks.append((key, cb))
+                self.channel.listen(key, self._on_request(kept[n], kind))
 
     @property
     def enabled(self):
@@ -192,23 +191,17 @@ class Nav:
             return False
         return True
 
-    def _request_callback(self, radio, kind):
-        def callback(_key, value, _udata):
-            value = value[0] if isinstance(value, tuple) else value
+    def _on_request(self, radio, kind):
+        def queue(value):
             if kind == "cmd":
                 if value:
                     self.requests.append((radio, kind, str(value)))
             else:
                 self.requests.append((radio, kind, int(value)))
-        return callback
+        return queue
 
     def close(self):
-        for key, cb in self.callbacks:
-            try:
-                self.parent.db_callback_del(key, cb)
-            except Exception:
-                pass
-        self.callbacks = []
+        self.channel.close()
 
     def subscriptions(self):
         """(index, dataref) pairs to subscribe over RREF."""

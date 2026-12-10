@@ -337,6 +337,32 @@ def test_a_swap_command_is_one_flip_flop_command(sim):
     assert sim.packets() == [("CMND", "sim/radios/com1_standy_flip")]
 
 
+def test_a_flag_change_does_not_send_the_swap_again(sim):
+    # Net-FIX's flag sentence sets bad on and off on the item; the database
+    # fires the callbacks for each, with the same "1 SWAP".  SWAP is a
+    # toggle, so a replay unswaps the radio (CMDREPLAY1, AER-7728).
+    sim.db.write("COMCMD1", "1 SWAP")
+    item = sim.db.get_raw_item("COMCMD1")
+    item.bad = True
+    item.bad = False
+    sim.com.poll()
+    assert sim.packets() == [("CMND", "sim/radios/com1_standy_flip")]
+
+
+def test_a_flag_change_does_not_send_the_tune_again(sim):
+    # A replayed standby tune after a swap would put the requested frequency
+    # back on standby, over the one the swap moved there.
+    sim.reply()
+    sim.db.write("COMSTDFREQSET1", 119100)
+    sim.db.write("COMCMD1", "1 SWAP")
+    sim.com.poll()
+    item = sim.db.get_raw_item("COMSTDFREQSET1")
+    item.bad = True
+    item.bad = False
+    sim.com.poll()
+    assert [p[0] for p in sim.packets()] == ["DREF", "CMND"]
+
+
 def test_two_quick_swaps_are_two_commands(sim):
     for seq in (1, 2):
         sim.db.write("COMCMD2", "%d SWAP" % seq)

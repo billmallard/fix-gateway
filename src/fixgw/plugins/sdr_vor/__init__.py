@@ -54,6 +54,7 @@ import time
 from collections import OrderedDict
 
 import fixgw.plugin as plugin
+from fixgw.request_channel import RequestChannel
 from fixgw.plugins.sdr_vor import dsp
 
 SUPPLEMENTAL = (
@@ -250,25 +251,22 @@ class Plugin(plugin.PluginBase):
         # (kind, value) requests from the bus, in the order written. The
         # callbacks run on the writer's thread; the deque is the handoff.
         self.requests = collections.deque()
-        self.callbacks = []
+        self.channel = RequestChannel(self)
         for key, request_slot, kind in REQUESTS:
             if request_slot == slot:
-                cb = self._request_callback(kind)
-                self.db_callback_add(key, cb)
-                self.callbacks.append((key, cb))
+                self.channel.listen(key, self._on_request(kind))
 
     # -- requests ------------------------------------------------------------
 
-    def _request_callback(self, kind):
-        def callback(_key, value, _udata):
-            value = value[0] if isinstance(value, tuple) else value
+    def _on_request(self, kind):
+        def queue(value):
             if kind == "cmd":
                 if value:
                     self.requests.append((kind, str(value)))
             else:
                 self.requests.append((kind, int(value)))
 
-        return callback
+        return queue
 
     def take_requests(self):
         """Act on the pilot's requests, oldest first."""
@@ -446,12 +444,7 @@ class Plugin(plugin.PluginBase):
         self.thread.stop()
         if self.thread.is_alive():
             self.thread.join(3.0)
-        for key, cb in self.callbacks:
-            try:
-                self.db_callback_del(key, cb)
-            except Exception:
-                pass
-        self.callbacks = []
+        self.channel.close()
         if self.thread.is_alive():
             raise plugin.PluginFail
 

@@ -59,6 +59,7 @@ import time
 
 import fixgw.plugin as plugin
 from fixgw.plugins.flightplan.engine import STATE_OBS, Engine, RouteRejected, Segment, Waypoint
+from fixgw.request_channel import RequestChannel
 
 GPS_ACCURACY_FT_PER_NM = 6076.12
 
@@ -199,7 +200,9 @@ class MainThread(threading.Thread):
         self._fix_type_seen = False
 
         self.parent.db_callback_add("FPLSEQ", self._on_fplseq)
-        self.parent.db_callback_add("FPLCMD", self._on_fplcmd)
+        # A flag change on FPLCMD is not a second command (CMDREPLAY1).
+        self.channel = RequestChannel(self.parent)
+        self.channel.listen("FPLCMD", self._on_fplcmd)
         self.parent.db_callback_add("LAT", self._on_position)
         self.parent.db_callback_add("LONG", self._on_position)
         self.parent.db_callback_add("GPS_FIX_TYPE", self._on_fix_type)
@@ -334,10 +337,7 @@ class MainThread(threading.Thread):
     # ------------------------------------------------------------------
     # Commands
     # ------------------------------------------------------------------
-    def _on_fplcmd(self, key, value, udata=None):
-        if not isinstance(value, tuple):
-            return
-        cmd_str = value[0]
+    def _on_fplcmd(self, cmd_str):
         if not cmd_str:
             return
         position = self._position_tuple()
