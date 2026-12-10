@@ -2827,14 +2827,14 @@ NAV1CDI: {units: '', sim: [fgfs, xplane], readers: {compute: 'optional: select C
 NAV1CDIV: {units: '', writers: [compute]}
 NAV1CRS: {units: deg, kind: setting, pyefis: [pyefis/instruments/hsi], sim: [fgfs, xplane], readers: {compute: 'optional: select COURSE', xplane: 'optional: written to the sim''s dial (autopilot.py)'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to COURSE'}, handoff: 'echo_rule: a device writes only past its eps, and holds the panel''s value until it shows it (roadmap 9.1(b))'}
 NAV1DH: {units: '', sim: [fgfs, xplane], readers: {compute: 'requires: min NAV1GSV'}, on_invalid: {compute: 'flags_output: NAV1GSV carries the input''s old, bad and fail flags'}}
-NAV1FREQ: {units: MHz, writers: [sdr_vor], sim: [xplane]}
+NAV1FREQ: {units: MHz, writers: [sdr_vor], sim: [xplane], readers: {tessera: 'optional: a key''s `show` on the page'}}
 NAV1FREQSET: {units: '', readers: {sdr_vor: 'optional: the pilot''s active tune, taken on its own slot (nav_slot)', xplane: 'optional: the pilot''s request, sent to the sim (nav.py)'}}
 NAV1GSF: {units: '', sim: [fgfs, xplane], readers: {compute: 'requires: remap NAV1GSNF'}, on_invalid: {compute: 'flags_output: NAV1GSNF carries the input''s old, bad and fail flags'}}
 NAV1GSI: {units: '', writers: [canfix], sim: [fgfs, xplane], readers: {compute: 'optional: select GSI'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to GSI'}}
 NAV1GSNF: {units: '', writers: [compute]}
 NAV1GSV: {units: '', writers: [compute]}
-NAV1ID: {units: '', sim: [xplane]}
-NAV1STDFREQ: {units: MHz, writers: [sdr_vor], sim: [xplane]}
+NAV1ID: {units: '', sim: [xplane], readers: {tessera: 'optional: a key''s `show` on the page; empty and bad is no station, shown blank'}}
+NAV1STDFREQ: {units: MHz, writers: [sdr_vor], sim: [xplane], readers: {tessera: 'optional: a key''s `show` on the page'}}
 NAV1STDFREQSET: {units: '', pyefis: [pyefis/instruments/radio], readers: {sdr_vor: 'optional: the pilot''s standby tune, taken on its own slot (nav_slot)', xplane: 'optional: the pilot''s request, sent to the sim (nav.py)'}}
 NAV1SUPP: {units: '', readers: {compute: 'optional: select NAVSUPP'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to NAVSUPP'}}
 NAV1TF: {units: '', sim: [fgfs, xplane], readers: {compute: 'optional: select TOFROM'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to TOFROM'}}
@@ -2843,20 +2843,20 @@ NAV2CDI: {units: '', sim: [fgfs, xplane], readers: {compute: 'optional: select C
 NAV2CDIV: {units: '', writers: [compute]}
 NAV2CRS: {units: deg, kind: setting, pyefis: [pyefis/instruments/hsi], sim: [fgfs, xplane], readers: {compute: 'optional: select COURSE', xplane: 'optional: written to the sim''s dial (autopilot.py)'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to COURSE'}, handoff: 'echo_rule: a device writes only past its eps, and holds the panel''s value until it shows it (roadmap 9.1(b))'}
 NAV2DH: {units: '', sim: [fgfs, xplane], readers: {compute: 'requires: min NAV2GSV'}, on_invalid: {compute: 'flags_output: NAV2GSV carries the input''s old, bad and fail flags'}}
-NAV2FREQ: {units: MHz, writers: [sdr_vor], sim: [xplane]}
+NAV2FREQ: {units: MHz, writers: [sdr_vor], sim: [xplane], readers: {tessera: 'optional: a key''s `show` on the page'}}
 NAV2FREQSET: {units: '', readers: {sdr_vor: 'optional: the pilot''s active tune, taken on its own slot (nav_slot)', xplane: 'optional: the pilot''s request, sent to the sim (nav.py)'}}
 NAV2GSF: {units: '', sim: [fgfs, xplane], readers: {compute: 'requires: remap NAV2GSNF'}, on_invalid: {compute: 'flags_output: NAV2GSNF carries the input''s old, bad and fail flags'}}
 NAV2GSI: {units: '', sim: [fgfs, xplane], readers: {compute: 'optional: select GSI'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to GSI'}}
 NAV2GSNF: {units: '', writers: [compute]}
 NAV2GSV: {units: '', writers: [compute]}
-NAV2ID: {units: '', sim: [xplane]}
-NAV2STDFREQ: {units: MHz, writers: [sdr_vor], sim: [xplane]}
+NAV2ID: {units: '', sim: [xplane], readers: {tessera: 'optional: a key''s `show` on the page; empty and bad is no station, shown blank'}}
+NAV2STDFREQ: {units: MHz, writers: [sdr_vor], sim: [xplane], readers: {tessera: 'optional: a key''s `show` on the page'}}
 NAV2STDFREQSET: {units: '', pyefis: [pyefis/instruments/radio], readers: {sdr_vor: 'optional: the pilot''s standby tune, taken on its own slot (nav_slot)', xplane: 'optional: the pilot''s request, sent to the sim (nav.py)'}}
 NAV2SUPP: {units: '', readers: {compute: 'optional: select NAVSUPP'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to NAVSUPP'}}
 NAV2TF: {units: '', sim: [fgfs, xplane], readers: {compute: 'optional: select TOFROM'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to TOFROM'}}
 NAV2TYPE: {units: '', sim: [fgfs, xplane], readers: {compute: 'optional: select NAVTYPE'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to NAVTYPE'}}
-NAVCMD1: {units: '', kind: command, pyefis: [pyefis/instruments/radio], readers: {sdr_vor: 'optional: the pilot''s command; SWAP exchanges its own active and standby', xplane: 'optional: the pilot''s command; SWAP is sent to the sim (nav.py)'}}
-NAVCMD2: {units: '', kind: command, pyefis: [pyefis/instruments/radio], readers: {sdr_vor: 'optional: the pilot''s command; SWAP exchanges its own active and standby', xplane: 'optional: the pilot''s command; SWAP is sent to the sim (nav.py)'}}
+NAVCMD1: {units: '', kind: command, writers: [tessera], pyefis: [pyefis/instruments/radio], readers: {sdr_vor: 'optional: the pilot''s command; SWAP exchanges its own active and standby', xplane: 'optional: the pilot''s command; SWAP is sent to the sim (nav.py)'}}
+NAVCMD2: {units: '', kind: command, writers: [tessera], pyefis: [pyefis/instruments/radio], readers: {sdr_vor: 'optional: the pilot''s command; SWAP exchanges its own active and standby', xplane: 'optional: the pilot''s command; SWAP is sent to the sim (nav.py)'}}
 NAVFAIL: {units: '', writers: [cas]}
 NAVSRC: {units: '', pyefis: [pyefis/instruments/hsi], readers: {compute: 'requires: remap XPHSISRC', tessera: 'optional: a key''s `show` on the page'}, on_invalid: {compute: 'flags_output: XPHSISRC carries the input''s old, bad and fail flags'}}
 NAVSUPP: {units: '', writers: [compute], selector: {module: compute, by: NAVSRC, sources: [NAV1SUPP, NAV2SUPP, 0.0]}}

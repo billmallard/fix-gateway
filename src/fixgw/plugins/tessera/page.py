@@ -28,6 +28,9 @@ and its look is the state the autopilot reports (autopilot.py).
 A `press: {command: KEY, verb: VERB}` writes one command to a command
 channel encoded as FPLCMD is, "<seq> VERB" (TESS6: a COM radio's COMCMDd).
 
+A key with `blank_if_empty` shows an empty, bad value blank, never as dashes:
+the source reporting nothing, as NAVnID while no station is received (NAVR2).
+
 A press with `from` is a lamp key (AUD2, the audio page): it lights from
 the bus, and `{command: KEY, turn_on: VERB, turn_off: VERB, from: STATE}`
 sends the verb that sets the state the key does not show, an absolute target, never
@@ -63,6 +66,7 @@ _KEY_FIELDS = {
     "only",
     "fixed",
     "caution",
+    "blank_if_empty",
 }
 # A lamp key's look comes from its state, so it takes no label, value or icon.
 _LAMP_FIELDS = {"id", "text", "press", "confirm", "view", "only", "fixed"}
@@ -228,6 +232,7 @@ class Key:
         self.lamp = self.station_names = self.only = self.fixed = None
         self.step = None
         self.caution = None
+        self.blank_if_empty = False
         self.mode = _mode(self.id, entry)
         if self.mode:
             self.label, self.show, self.press, self.icon = self.mode, None, None, None
@@ -269,6 +274,7 @@ class Key:
         self.enum = _enum(self.id, entry)
         self.icon = _icon(self.id, entry)
         self.caution = _caution(self.id, entry)
+        self.blank_if_empty = _blank_if_empty(self.id, entry)
         # Passed to the panel as given: the panel, not this plugin, is the
         # judge of a colour (an INVALID answer is handled like any other).
 
@@ -473,6 +479,12 @@ class Key:
             value, _annunciate, old, bad, fail = read(substitute(self.show, station))[:5]
             if self.caution is not None:
                 text, color, ring = self._caution_look(value, old or bad or fail)
+            elif self.blank_if_empty and value == "" and not fail:
+                # The source reports nothing (NAVnID while no station is
+                # received), which is not a failure: a blank centre.
+                text = ""
+                if old or not healthy:
+                    color = OLD_COLOR
             elif bad or fail:
                 text, color = BAD_TEXT, BAD_COLOR
             else:
@@ -670,6 +682,18 @@ def _caution(key_id, entry):
     if not isinstance(caution, list) or not all(type(v) is int for v in caution):
         raise PageError("key {}: caution lists whole numbers".format(key_id))
     return frozenset(caution)
+
+
+def _blank_if_empty(key_id, entry):
+    """`blank_if_empty: true`: the shown key's empty value is the source
+    reporting nothing, written bad (NAVnID while no station is received), so
+    the key is blank, never dashes.  A failed value is still dashes."""
+    blank = entry.get("blank_if_empty", False)
+    if type(blank) is not bool:
+        raise PageError("key {}: blank_if_empty is true or false".format(key_id))
+    if blank and entry.get("show") is None:
+        raise PageError("key {}: blank_if_empty needs show".format(key_id))
+    return blank
 
 
 def _stations(key_id, entry, field):
