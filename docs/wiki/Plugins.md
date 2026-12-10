@@ -83,7 +83,7 @@ connection file; write one and wire it in as **[[Configuration]]** describes.
 |---|---|
 | `netfix` | **the network** — pyEfis, moving maps, control heads, debug clients, over the [[NetFIX Protocol]] (TCP :3490). Loopback only by default; a client on another host needs `host:` set (see the plugin doc) |
 | `canfix` | out to CAN-FIX bus nodes (same plugin, both directions) |
-| `data_recorder` | every key (or those matching `key_prefixes`) to hourly JSON files |
+| `data_recorder` | every key (or those matching `key_prefixes`) to JSON-lines segments: a new one at each gateway start, each hour and past `segment_bytes`, under a disk cap (`max_bytes`, `min_free`) that prunes the oldest closed segment first, flushed every `flush_seconds`. Optional raw CAN-FIX frame capture beside each segment (`can_frames`, off by default). Off by default. Layout: `src/fixgw/plugins/data_recorder/segments.py` |
 | `db_persister` | keys matching a regex to an HDF5 file — *not wired* |
 | `dimmer` | `DIM` to a backlight brightness file |
 | `gdl90_out` | EFB apps (ForeFlight and others) over Wi-Fi: GDL-90 by unicast UDP with the panel's position, ForeFlight's AHRS message (`ahrs: true`), and the `TFC` traffic block if `traffic: true`. It sends to tablets found by ForeFlight's discovery broadcast (UDP 63093) and to those listed in `clients:` (port 4000 by default). For a sim or FMS source that writes no accuracy keys, `assumed_accuracy_ft` (unset by default) is sent as the accuracy ForeFlight needs to place ownship and show altitude; never set it with a real GPS. Reads keys, writes none; supplemental only; off by default. See [`doc/plugins/gdl90_out.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/gdl90_out.md) |
