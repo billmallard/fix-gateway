@@ -127,6 +127,11 @@ def _start_update_thread():
     _update_thread.start()
 
 
+# Stands in for "the item's value" in db_item._call_each; an aux value may
+# itself be None.
+_ITEM_VALUE = object()
+
+
 class db_item(object):
     def __init__(self, key, dtype="float"):
         types = {"float": float, "int": int, "bool": bool, "str": str}
@@ -202,8 +207,7 @@ class db_item(object):
             else:
                 log.error("Bad Value for aux {0} {1}".format(name, value))
                 raise
-        for func in self.callbacks:
-            func[1]("{0}.{1}".format(self.key, name), self.aux[name], func[2])
+        self._call_each("{0}.{1}".format(self.key, name), self.aux[name])
 
     def get_aux_value(self, name):
         try:
@@ -213,13 +217,24 @@ class db_item(object):
             raise
 
     def send_callbacks(self):
-        for func in self.callbacks:
-            log.debug("Calling Callback for {0}".format(self.key))
+        self._call_each(self.key, _ITEM_VALUE)
+
+    # Call every callback with (fixid, value, udata); _ITEM_VALUE means the
+    # item's value, read per call.  The list is copied under the lock, so a
+    # callback_add or callback_del on another thread -- a Net-FIX client
+    # disconnecting -- cannot shift it under the loop and skip a callback.
+    # A raising callback is logged and the next one still runs; nothing
+    # raises into the writer (BRF34).  Never called with the lock held.
+    def _call_each(self, fixid, value):
+        with self.lock:
+            callbacks = list(self.callbacks)
+        for name, function, udata in callbacks:
+            log.debug("Calling Callback for {0}".format(fixid))
             try:
-                func[1](self.key, self.value, func[2])
+                function(fixid, self.value if value is _ITEM_VALUE else value, udata)
             except Exception as e:
                 log.error(
-                    f"Callback name: {func[0]}, fixid: {self.key}, udata: {func[1]} function: {func[2]} exception: {e}"
+                    f"Callback name: {name}, fixid: {fixid}, udata: {udata} function: {function} exception: {e}"
                 )
 
     # return the age of the item in milliseconds
@@ -674,22 +689,27 @@ def listkeys():
 # the items value is set.
 def callback_add(name, key, function, udata):
     item = __database[key]
-    item.callbacks.append((name, function, udata))
+    with item.lock:
+        item.callbacks.append((name, function, udata))
     log.debug("Adding callback function for %s on key %s" % (name, key))
 
 
 def callback_del(name, key, function, udata):
     if key == "*":
         for each in __database:
+            item = __database[each]
             try:
-                __database[each].callbacks.remove((name, function, udata))
+                with item.lock:
+                    item.callbacks.remove((name, function, udata))
                 log.debug("Deleting callback function for %s on key %s" % (name, each))
             except ValueError:
                 pass
     else:
         log.debug("Deleting callback function for %s on key %s" % (name, key))
+        item = __database[key]
         try:
-            __database[key].callbacks.remove((name, function, udata))
+            with item.lock:
+                item.callbacks.remove((name, function, udata))
         except ValueError:
             log.debug("Callback not deleted because it was not found in the list")
 
