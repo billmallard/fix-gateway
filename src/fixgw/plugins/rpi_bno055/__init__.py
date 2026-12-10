@@ -99,11 +99,14 @@ class MainThread(threading.Thread):
         self.running = False
 
     def pitch_offset(self):
-        """The installation pitch offset PITCHSET, in whole degrees, or 0.
+        """The installation pitch offset PITCHSET, in degrees, or 0.
 
         An offset whose flags are old, bad or failed is not applied, and a
         value past +/-PITCHSET_LIMIT is clamped to it (PSET1, fix-gateway#316).
-        PITCHSET has tol 0, so a held setting never reads old on its own."""
+        PITCHSET has tol 0, so a held setting never reads old on its own.
+        The pilot sets it in 0.1 deg steps from the pyEfis system menu (PSET2,
+        pyEfis#761), and the whole value is applied: a truncation to whole
+        degrees would apply 2 deg for a confirmed 2.7."""
         try:
             value, _annun, old, bad, fail, _secfail = self.parent.db_read("PITCHSET")
         except Exception:
@@ -115,7 +118,7 @@ class MainThread(threading.Thread):
                 self.log.warning("PITCHSET is old, bad or failed; pitch offset not applied")
         if not usable:
             return 0
-        return int(max(-PITCHSET_LIMIT, min(PITCHSET_LIMIT, value)))
+        return max(-PITCHSET_LIMIT, min(PITCHSET_LIMIT, float(value)))
 
     def stop(self):
         self.getout = True
