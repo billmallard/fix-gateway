@@ -180,7 +180,8 @@ class Reader:
 
 STYLE = """body{font-family:-apple-system,sans-serif;margin:1em;font-size:1.05em}
 table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.25em .4em;
-border-bottom:1px solid #ccc;vertical-align:top}th{background:#eee}
+border-bottom:1px solid #ccc;vertical-align:top;overflow-wrap:break-word}
+.w{white-space:nowrap}.p{overflow-wrap:anywhere}th{background:#eee}
 .k{font-family:monospace}.f{font-weight:700;color:#a00}small{color:#555}
 input[type=search]{font-size:1em;width:60%}nav a{margin-right:1em}"""
 
@@ -197,6 +198,24 @@ def _doc(title, body, links):
 
 def _e(v):
     return html.escape(str(v))
+
+
+#: The longest description shown in the key table; the whole one is the
+#: cell's tooltip and is in the JSON.
+DESCRIPTION_SHOWN = 60
+
+
+def _shown(v):
+    """A value as the key table shows it: a float to six decimals at most
+    (a latitude keeps its places, a computed altitude loses its noise)."""
+    if isinstance(v, float) and math.isfinite(v):
+        return ("%.6f" % v).rstrip("0").rstrip(".") if v != int(v) else "%.1f" % v
+    return v
+
+
+def _short(text):
+    text = str(text)
+    return text if len(text) <= DESCRIPTION_SHOWN else text[:DESCRIPTION_SHOWN - 3].rstrip() + "..."
 
 
 def _status_html(s, p):
@@ -218,7 +237,7 @@ def _status_html(s, p):
     for k, v in s["gateway"].items():
         if isinstance(v, dict):
             v = ", ".join("%s: %s" % (a, b) for a, b in v.items())
-        out.append("<tr><td>%s</td><td>%s</td></tr>" % (_e(k), _e(v)))
+        out.append('<tr><td>%s</td><td class="p">%s</td></tr>' % (_e(k), _e(v)))
     out.append("</table>")
     return "\n".join(out)
 
@@ -263,9 +282,9 @@ def _keys_html(k):
     for r in k["keys"]:
         flags = " ".join(f.upper() for f in FLAGS if r[f])
         out.append('<tr><td class="k" title="%s">%s<br><small>%s</small></td><td>%s %s</td>'
-                   '<td class="f">%s</td><td>%s</td></tr>' % (
-                       _e(r["description"]), _e(r["key"]), _e(r["description"]), _e(r["value"]), _e(r["units"]),
-                       flags, _e(", ".join(r["writers"]) or "-")))
+                   '<td class="f">%s</td><td class="w">%s</td></tr>' % (
+                       _e(r["description"]), _e(r["key"]), _e(_short(r["description"])), _e(_shown(r["value"])),
+                       _e(r["units"]), flags, _e(", ".join(r["writers"]) or "-")))
     out.append("</table>")
     return "\n".join(out)
 
