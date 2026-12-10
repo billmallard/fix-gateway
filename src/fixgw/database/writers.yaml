@@ -2835,7 +2835,7 @@ NAV1GSNF: {units: '', writers: [compute]}
 NAV1GSV: {units: '', writers: [compute]}
 NAV1ID: {units: '', sim: [xplane]}
 NAV1STDFREQ: {units: MHz, writers: [sdr_vor], sim: [xplane]}
-NAV1STDFREQSET: {units: '', pyefis: [pyefis/instruments/radio], readers: {sdr_vor: 'optional: the pilot''s standby tune, taken on its own slot (nav_slot)', xplane: 'optional: the pilot''s request, sent to the sim (nav.py)'}}
+NAV1STDFREQSET: {units: '', no_writer: 'pyEfis nav_radio (NAVR3, pyEfis#771) writes it once that lands; declared off until then so the pyEfis pin check sees no phantom writer (PSET2)', readers: {sdr_vor: 'optional: the pilot''s standby tune, taken on its own slot (nav_slot)', xplane: 'optional: the pilot''s request, sent to the sim (nav.py)'}}
 NAV1SUPP: {units: '', readers: {compute: 'optional: select NAVSUPP'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to NAVSUPP'}}
 NAV1TF: {units: '', sim: [fgfs, xplane], readers: {compute: 'optional: select TOFROM'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to TOFROM'}}
 NAV1TYPE: {units: '', sim: [fgfs, xplane], readers: {compute: 'optional: select NAVTYPE'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to NAVTYPE'}}
@@ -2851,12 +2851,12 @@ NAV2GSNF: {units: '', writers: [compute]}
 NAV2GSV: {units: '', writers: [compute]}
 NAV2ID: {units: '', sim: [xplane]}
 NAV2STDFREQ: {units: MHz, writers: [sdr_vor], sim: [xplane]}
-NAV2STDFREQSET: {units: '', pyefis: [pyefis/instruments/radio], readers: {sdr_vor: 'optional: the pilot''s standby tune, taken on its own slot (nav_slot)', xplane: 'optional: the pilot''s request, sent to the sim (nav.py)'}}
+NAV2STDFREQSET: {units: '', no_writer: 'pyEfis nav_radio (NAVR3, pyEfis#771) writes it once that lands; declared off until then so the pyEfis pin check sees no phantom writer (PSET2)', readers: {sdr_vor: 'optional: the pilot''s standby tune, taken on its own slot (nav_slot)', xplane: 'optional: the pilot''s request, sent to the sim (nav.py)'}}
 NAV2SUPP: {units: '', readers: {compute: 'optional: select NAVSUPP'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to NAVSUPP'}}
 NAV2TF: {units: '', sim: [fgfs, xplane], readers: {compute: 'optional: select TOFROM'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to TOFROM'}}
 NAV2TYPE: {units: '', sim: [fgfs, xplane], readers: {compute: 'optional: select NAVTYPE'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to NAVTYPE'}}
-NAVCMD1: {units: '', kind: command, pyefis: [pyefis/instruments/radio], readers: {sdr_vor: 'optional: the pilot''s command; SWAP exchanges its own active and standby', xplane: 'optional: the pilot''s command; SWAP is sent to the sim (nav.py)'}}
-NAVCMD2: {units: '', kind: command, pyefis: [pyefis/instruments/radio], readers: {sdr_vor: 'optional: the pilot''s command; SWAP exchanges its own active and standby', xplane: 'optional: the pilot''s command; SWAP is sent to the sim (nav.py)'}}
+NAVCMD1: {units: '', kind: command, no_writer: 'pyEfis nav_radio (NAVR3, pyEfis#771) writes it once that lands; declared off until then so the pyEfis pin check sees no phantom writer (PSET2)', readers: {sdr_vor: 'optional: the pilot''s command; SWAP exchanges its own active and standby', xplane: 'optional: the pilot''s command; SWAP is sent to the sim (nav.py)'}}
+NAVCMD2: {units: '', kind: command, no_writer: 'pyEfis nav_radio (NAVR3, pyEfis#771) writes it once that lands; declared off until then so the pyEfis pin check sees no phantom writer (PSET2)', readers: {sdr_vor: 'optional: the pilot''s command; SWAP exchanges its own active and standby', xplane: 'optional: the pilot''s command; SWAP is sent to the sim (nav.py)'}}
 NAVFAIL: {units: '', writers: [cas]}
 NAVSRC: {units: '', pyefis: [pyefis/instruments/hsi], readers: {compute: 'requires: remap XPHSISRC', tessera: 'optional: a key''s `show` on the page'}, on_invalid: {compute: 'flags_output: XPHSISRC carries the input''s old, bad and fail flags'}}
 NAVSUPP: {units: '', writers: [compute], selector: {module: compute, by: NAVSRC, sources: [NAV1SUPP, NAV2SUPP, 0.0]}}
