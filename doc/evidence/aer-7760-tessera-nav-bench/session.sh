@@ -3,10 +3,11 @@
 #        nav-standby-focus buttons) and this fix-gateway branch with
 #        bench-deploy.sh --ref (it refuses, exit 8, if another agent's
 #        staging claim is live: then nothing more is touched and the run
-#        records NOT_STAGED).  fixgw's restart on staging loads the shipped
-#        seven-page rail: record that it loads (RAIL.txt).  Then, under the
-#        bench lock, back up the live connections/tessera.yaml, xplane.yaml,
-#        pyEfis's RADIO screen and bindings; cut the rail to the NAV page
+#        records NOT_STAGED).  Under the bench lock, back up the live
+#        connections/tessera.yaml, xplane.yaml, pyEfis's RADIO screen and
+#        bindings; put the branch's shipped seven-page rail in the live
+#        connection (the bench keeps its port line), restart fixgw and record
+#        that it loads (RAIL.txt); then cut the rail to the NAV page
 #        alone (no script can tap the rail); make sure X-Plane's NAV adapter
 #        is on; put two nav_radio instruments on the RADIO screen; add a
 #        bench-only pyEfis binding TSBTN135 -> show screen RADIO.  Restart
@@ -84,19 +85,9 @@ start)
     git -C "$EFIS" rev-parse HEAD > "$D/PYEFIS_SHA"
     touch "$D/STAGED"
     say "start: staged fix-gateway $BRANCH at $(cat "$D/FGW_SHA"), pyEfis $STACK at $(cat "$D/PYEFIS_SHA")"
-    # The shipped rail, as staging's fixgw restart loaded it: seven pages.
-    sleep 10
-    {
-        echo "# connections/tessera.yaml pages, as loaded after staging"
-        sed -n '/^  pages:/,/^  [a-z_]*:/p' "$C/connections/tessera.yaml" | grep 'file:'
-        echo "# database/variables.yaml"
-        grep '^  s:' "$C/database/variables.yaml" | cut -c1-12
-        echo "# @xstatus Connection: tessera"
-        xstatus | "$PY" -c 'import json,sys; print(json.dumps(json.loads(sys.stdin.read() or "{}").get("Connection: tessera"), indent=1))'
-        echo "# fixgw journal since staging, tessera lines"
-        journalctl -u fixgw.service --since "-3min" --no-pager 2>/dev/null | grep -i 'tessera' | tail -20
-    } > "$D/RAIL.txt" 2>&1
-    say "start: rail as staged: $(grep -c 'file:' "$D/RAIL.txt") pages, $(grep -c '"Connected": true' "$D/RAIL.txt") connected"
+    # Back up the live files first: everything below edits them, and stop
+    # puts these copies back (with their mtimes, so fixgw's updater still
+    # sees an unedited file as unedited).
     mkdir -p "$D/backup"
     flock -w 900 /tmp/pyefis-bench.lock sh -c '
         set -e
@@ -109,23 +100,34 @@ start)
             touch -d @350039106.789 "'"$C"'/tessera/nav.yaml"
             echo "seeded tessera/nav.yaml" >> "'"$D"'/session.log"
         fi
+        cmp "'"$SRC"'/src/fixgw/config/tessera/nav.yaml" "'"$C"'/tessera/nav.yaml"
+        # The shipped rail: the live file (the bench keeps its own port line)
+        # with the branch-s seven pages.
+        "'"$PY"'" "'"$D"'/pages.py" "'"$C"'/connections/tessera.yaml" shipped "'"$SRC"'/src/fixgw/config/connections/tessera.yaml"
+        rm -f "'"$C"'/connections/tessera.yaml"
+        mv "'"$C"'/connections/tessera.yaml.new" "'"$C"'/connections/tessera.yaml"
+        sudo -n systemctl restart fixgw.service 2>/dev/null || systemctl restart fixgw.service
+    '
+    sleep 15
+    {
+        echo "# connections/tessera.yaml pages, live"
+        sed -n '/^  pages:/,/^  [a-z_]*:/p' "$C/connections/tessera.yaml" | grep '^    - file:'
+        echo "# database/variables.yaml"
+        grep '^  s:' "$C/database/variables.yaml" | cut -c1-12
+        echo "# @xstatus Connection: tessera"
+        xstatus | "$PY" -c 'import json,sys; print(json.dumps(json.loads(sys.stdin.read() or "{}").get("Connection: tessera"), indent=1))'
+        echo "# fixgw journal since this restart, tessera and error lines"
+        journalctl -u fixgw.service --since "-20s" --no-pager 2>/dev/null | grep -i 'tessera\|error\|fail' | tail -20
+    } > "$D/RAIL.txt" 2>&1
+    say "start: shipped rail: $(grep -c '^    - file:' "$D/RAIL.txt") pages, $(grep -c '"Connected": true' "$D/RAIL.txt") connected, $(grep -c '"Rails": [1-9]' "$D/RAIL.txt") rail sent"
+    flock -w 900 /tmp/pyefis-bench.lock sh -c '
+        set -e
         if ! grep -q "^    nav:" "'"$X"'"; then
             "'"$PY"'" "'"$D"'/add_nav_block.py" "'"$D"'/backup/xplane.yaml" "'"$X"'.new"
             rm -f "'"$X"'"; mv "'"$X"'.new" "'"$X"'"
             echo "added the nav: block to xplane.yaml" >> "'"$D"'/session.log"
         fi
-        "'"$PY"'" - "'"$C"'/connections/tessera.yaml" <<EOF
-import sys, yaml
-p = sys.argv[1]
-lines = open(p).read().split("\n")
-i = next(n for n, l in enumerate(lines) if l.startswith("  pages:"))
-j = i + 1
-while j < len(lines) and (lines[j].startswith("    ") or not lines[j].strip()):
-    j += 1
-lines[i + 1:j] = ["    - file: tessera/nav.yaml  # AER-7760 bench run: the NAV page alone"]
-open(p + ".new", "w").write("\n".join(lines))
-yaml.safe_load(open(p + ".new"))
-EOF
+        "'"$PY"'" "'"$D"'/pages.py" "'"$C"'/connections/tessera.yaml" nav
         rm -f "'"$C"'/connections/tessera.yaml"
         mv "'"$C"'/connections/tessera.yaml.new" "'"$C"'/connections/tessera.yaml"
         rm -f "'"$R"'"; cp "'"$D"'/radio.yaml" "'"$R"'"
