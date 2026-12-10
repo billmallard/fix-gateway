@@ -116,10 +116,18 @@ def test_disconnect_churn_never_skips_a_callback(database):
     netfix does -- while this thread fires PITCH's callbacks.  A yields the
     GIL, as a callback doing I/O does, so disconnects land mid-loop.  Every
     pass must reach both standing callbacks.
+
+    The overlap is gated, not left to the scheduler: the disconnecting
+    thread starts only when the first pass reaches A, and A holds that pass
+    until the first handler ahead of it is gone.  So the first pass always
+    has a disconnect land mid-loop, and the loop always runs (AER-7774: on a
+    fast runner the thread finished before the first pass, passes == 0).
     """
     item = database.get_raw_item("PITCH")
     item.tol = 0  # no expiry firing the callbacks from the update thread
     counts = {"A": 0, "B": 0}
+    in_pass = threading.Event()
+    first_gone = threading.Event()
 
     def subscriber():
         return lambda key, value, udata: None
@@ -130,6 +138,9 @@ def test_disconnect_churn_never_skips_a_callback(database):
 
     def a(key, value, udata):
         counts["A"] += 1
+        if not in_pass.is_set():
+            in_pass.set()
+            assert first_gone.wait(10)
         time.sleep(0)
 
     def b(key, value, udata):
@@ -139,15 +150,19 @@ def test_disconnect_churn_never_skips_a_callback(database):
     database.callback_add("b", "PITCH", b, None)
 
     def disconnect_all():
+        assert in_pass.wait(10)
         for h in handlers:
             database.callback_del("netfix", "*", h, None)
+            first_gone.set()
 
     t = threading.Thread(target=disconnect_all, daemon=True)
     t.start()
     passes = 0
-    while t.is_alive():
+    while True:
         item.send_callbacks()
         passes += 1
+        if not t.is_alive():
+            break
     t.join()
 
     assert [c[0] for c in item.callbacks] == ["a", "b"]
