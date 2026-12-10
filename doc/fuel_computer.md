@@ -23,8 +23,9 @@ Revised 2026-12-10 (AER-7686) for Bill's ruling on D2: D1, D3 and D4 stand,
 and D2 changes. Modelled on the JPI EDM-830, a fuel load forgotten at start
 can now be applied in flight **as of engine start**, so the burn since
 start is kept rather than discarded (the `@START` modifier, section 3). The
-plugin tracks the engine run from `TACHe` (section 2). `ADD` no longer
-resets `FUELUSED`.
+plugin tracks the engine run from fresh `TACHe` readings only (section 2).
+`ADD` no longer resets `FUELUSED`, and its bound is on what is in the
+tanks. `FUELCMD` refuses any token a verb does not consume.
 
 Sources read on 2026-12-09: fix-gateway `dev` 282266f, makerplane-data
 `docs/fuel_provider_model.md` (FUEL1, accepted 2026-11-09), MAOS-DESIGN
@@ -182,9 +183,21 @@ not a safety threshold: it only has to sit between cranking and idle.
   and restarting that engine does not begin a new one. "As of engine start"
   on a twin therefore means the first start of the run, and `R` holds both
   engines' burn.
-- **No tach.** On an install where `TACHe` is never written, the plugin has
-  no run. `@START` is refused, and `FUELMSG` says so. It is not inferred
-  from the flow.
+- **Only fresh tach readings count.** `TACHe` reads 0 with `old` or `fail`
+  set when it has never been written or has failed (`initial: 0`, `tol`
+  2000, `config/database/engine.yaml:176-183`). An engine counts as stopped
+  only on a fresh reading below `start_rpm`, meaning not `old`, `bad` or
+  `fail`, which is the integrator's rule for the flow. A non-fresh `TACHe`
+  neither begins nor ends a run, and the run state holds. So a tach failing
+  in flight cannot end the run and reset `R`. A tach that stays failed
+  across a shutdown holds the run open, so `R` spans flights and a later
+  `@START` reads low or is refused (`BURN > LOAD`). That is the safe
+  direction.
+- **No tach, or the run undecided.** `@START` is refused while the run state
+  is undecided: on an install where `TACHe` is never written, before the
+  first fresh `TACHe` after boot, and while any configured engine's `TACHe`
+  is not fresh when the command arrives. `FUELMSG` says which. The run is
+  never inferred from the flow.
 
 **Persistence.** The state is `{used, load, status, run_burn, run_gap,
 running, wall_time, last_flow}`
@@ -199,7 +212,7 @@ and sets `FUELSTAT` RESTORED, so `FUELREM` goes `bad` until the pilot
 confirms it. The pilot confirms with `SAME`, or by entering a new load. If
 the first flow sample after boot shows the engine running, the plugin also
 sets GAP, because fuel burned while the gateway was down is unknown.
-The first fresh `TACHe` sample after boot decides the run. If an engine is
+The first fresh `TACHe` reading after boot decides the run. If an engine is
 running, `R` is restored and the run gap is set, for the same reason. If
 every engine is stopped, the previous run has ended, so `R` and the run gap
 reset to 0.
@@ -277,7 +290,7 @@ The verbs, on `FUELCMD`:
 | `FULL` | The sum of `FUELQn.Max`, n = 1..t (usable capacity, FUEL1 D2) | Any tank's `Max` aux is unset |
 | `TABS` | The `tabs_gal` value in the plugin's config | `tabs_gal` is not configured |
 | `SET <gal>` | `<gal>` | `<gal>` is below 0 or above `FULL` |
-| `ADD <gal>` | The current load + `<gal>` (a partial fill), with `FUELUSED` unchanged | No load is set, RESTORED is set, `@START` is given, or the result is above `FULL` |
+| `ADD <gal>` | The current load + `<gal>` (a partial fill), with `FUELUSED` unchanged | No load is set, RESTORED is set, `@START` is given, or `FUELREM` + `<gal>` is above `FULL` (the bound is on what is in the tanks, not on the load) |
 | `TANKS` | `FUELQT` now | `FUELQT` is old, bad, failed or unwritten, or `@START` is given |
 | `SAME` | Unchanged. It clears RESTORED (and GAP) | No load is set |
 
@@ -311,6 +324,15 @@ would reset `FUELUSED` to 0, discard that hour's burn, and read high. A
   load fell inside this run), the entry is marked unusable for calibration.
 - Pressed with every engine stopped, `R` holds only the burn since the last
   run ended, so `@START` and a plain load agree to within the priming.
+
+**Parsing.** `FUELCMD` is refused, with `FUELMSG` `PARSE`, on any token the
+verb does not consume, and on a modifier the verb does not take. So
+`"14 FULL 30"` and `"14 SAME @START"` are refused, never applied without
+the extra token. The `FPLCMD` parser is not the template here. It keeps the
+first three tokens and drops the rest (`plugins/flightplan/engine.py:1326-1336`),
+and copied, it would turn `"14 SET 30 @START"` into a plain `SET 30` with a
+positive ack, which reads high. The same rule keeps a future modifier safe:
+a gateway that does not know it refuses the command.
 
 What the panel offers is FUELC4's design, and Bill's call. I recommend
 that while an engine runs, the load control offers the `@START` form by
@@ -488,7 +510,7 @@ none starts before Bill and Architecture ratify the section 1 block.
 | Row | Size | Repo | What | Depends on |
 |---|---|---|---|---|
 | FUELC2 | S | fix-gateway | Mint the section 1 keys (stage 1 and the stage 2 `FUEL*`) in a new `database/fuel.yaml` in the stock include. Add `writers.yaml` rows, each with `no_writer` naming the row that adds its writer (FUELC3 for the stage 1 `fuel` keys, FUELC6 for `FUELRNG` and `FUELDEST`, FUELC4 for the panel's `FUELCMD`, FUELC8 for `FUELREMX`), plus the `FUELCMD` grant and reader cell. Add `doc/fuel_keys.md`. A test that the keys load and the writer check passes. | Ratification |
-| FUELC3 | M | fix-gateway | One shared atomic state-file helper (temp file, then `os.replace`), used by the plugin. The `fuel` plugin: `FUELFT`, the integrator with the gap rule, the state file and restore, the leader-state relay and takeover (section 2), the verbs and ack, `FUELDIFF`, `FUELSTAT`, and the calibration log, off by default in the stock config. The tests: twin with engine 2 unwritten fails `FUELFT`; a 5 s flow silence sets GAP and adds nothing; a restart restores RESTORED with `FUELREM` bad; `FULL` is refused with a `Max` unset; `TANKS` is refused on an old `FUELQT`; the two handover tests of section 2; `FULL @START` an hour into a run reads `FULL` minus the run's burn; a gap inside the run stays set after `@START`; idle flow at 0 in a descent does not end the run; a twin with one engine shut down stays in one run; `@START` is refused with `TACHe` unwritten and on a fresh boot with the engine stopped it equals a plain load. It adds `fuel` as the writer of the stage 1 keys in the register and removes their `no_writer`. Sim-bench evidence: `FUELUSED` against X-Plane's own fuel burned over one session. | FUELC2 |
+| FUELC3 | M | fix-gateway | One shared atomic state-file helper (temp file, then `os.replace`), used by the plugin. The `fuel` plugin: `FUELFT`, the integrator with the gap rule, the state file and restore, the leader-state relay and takeover (section 2), the verbs and ack, `FUELDIFF`, `FUELSTAT`, and the calibration log, off by default in the stock config. The tests: twin with engine 2 unwritten fails `FUELFT`; a 5 s flow silence sets GAP and adds nothing; a restart restores RESTORED with `FUELREM` bad; `FULL` is refused with a `Max` unset; `TANKS` is refused on an old `FUELQT`; the two handover tests of section 2; `FULL @START` an hour into a run reads `FULL` minus the run's burn; a gap inside the run stays set after `@START`; idle flow at 0 in a descent does not end the run; a twin with one engine shut down stays in one run; `@START` is refused with `TACHe` unwritten or not fresh; `TACHe` `fail` for 15 s mid-run does not end the run; after burning 20 of a 50 gal `FULL`, `ADD 15` is accepted and `FUELREM` reads 45; `FUELCMD` with a token the verb does not consume, and with `@START` on `TANKS`, `ADD` or `SAME`, is refused `PARSE`. It adds `fuel` as the writer of the stage 1 keys in the register and removes their `no_writer`. Sim-bench evidence: `FUELUSED` against X-Plane's own fuel burned over one session. | FUELC2 |
 | FUELC4 | M | pyEfis | Fuel computer readouts on an EMS page, bound by key, and a fuel-load control writing `FUELCMD` (FULL, TABS, SET, ADD, TANKS, SAME) and the `@START` modifier, with the ack and `FUELMSG` shown. It reads the keys only and reconstructs nothing. The look on the glass is Bill's call. The fix-gateway register's `FUELCMD` row drops `no_writer` when this lands. | FUELC3 |
 | FUELC5 | S | fix-gateway | Flight plan engine: `FPLDESTDIS` / `FPLDESTETE` to the last slot before a missed segment. A test, failing on `dev`, that a plan with a loaded missed approach reads less than `FPLREMDIS`. | FUELC2 |
 | FUELC6 | S | fix-gateway | `FUELRNG` and `FUELDEST` in the `fuel` plugin (stage 2), with flag propagation, and `fail` with no plan and in `VECTORS`. It removes their `no_writer`. | FUELC3, FUELC5 |
