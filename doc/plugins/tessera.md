@@ -438,6 +438,12 @@ radio.
 | 4, 10: IDENT | `NAVnID`, the ident the receiver decodes | nothing |
 | 5, 6, 11, 12 | spare | |
 
+The page and the seven-page rail, as the firmware's own renderer draws it
+(`images/tessera/README.md` has the commands). Left, both radios receiving a
+station; right, NAV2 on a channel with no station, its IDENT blank:
+
+![The NAV page and the rail](images/tessera/nav_page.png)
+
 - **The page writes only `NAVCMDn` and the focus pulses.** It never writes a
   frequency: the knob's tune goes to the radio as `NAVnSTDFREQSET`, from
   pyEfis, and shows when the radio reports it. A tune made in the sim or on

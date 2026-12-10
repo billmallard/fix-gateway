@@ -336,3 +336,38 @@ python3 -c "
 from PIL import Image
 Image.open('out/com_page.ppm').save('com_page.png')"
 ```
+
+## The NAV page (NAVR2, AER-7760)
+
+`nav_page.png` is the shipped `config/tessera/nav.yaml` with the seven-page
+rail and the NAV button lit, two 1024x600 renders side by side (8 px white
+gutter): left, both radios receiving a station (sample values); right, NAV2
+on a channel with no station, `NAV2ID` empty and bad, so IDENT is blank. Drawn
+by the same renderer and rail patch, built with gcc on the Beelink.
+
+```sh
+# After steps 1 to 5 and the rail patch above, from a fix-gateway checkout:
+PYTHONPATH=src python3 -c "
+from fixgw.plugins.tessera import protocol
+from fixgw.plugins.tessera.page import Page
+page = Page.load('src/fixgw/config/tessera/nav.yaml')
+def layout(v, bad=()):
+    read = lambda k: (v[k], False, False, k in bad, False, False)
+    return protocol.layout_payload(page.buttons(read))
+v = dict(NAV1FREQ=113.8, NAV1STDFREQ=114.9, NAV1ID='GVO', NAV2FREQ=110.3, NAV2STDFREQ=108.0, NAV2ID='IGVO')
+open('$D/nav_page.json', 'w').write(layout(v))
+v.update(NAV2FREQ=108.05, NAV2ID='')
+open('$D/nav_no_station.json', 'w').write(layout(v, bad=('NAV2ID',)))
+open('$D/rail_nav.json', 'w').write(protocol.rail_line(
+    [('MAP', 'lc:e110'), ('AUTOPILOT', 'lc:e1de'), ('FPL', 'lc:e53e'), ('COM', 'lc:e142'),
+     ('NAV', 'lc:e09b'), ('AUDIO', 'lc:e0f1')]
+)[len('AD_RAIL '):])"
+
+printf 'rail\t%s/rail_nav.json\nscreen\t%s/out/nav_page.ppm\t%s/nav_page.json\tFIXGW\tNAV\t0\nscreen\t%s/out/nav_no_station.ppm\t%s/nav_no_station.json\tFIXGW\tNAV\t0\n' $D $D $D $D $D > out/nav.txt
+./build/render_screens out/nav.txt
+python3 -c "
+from PIL import Image
+a = Image.open('out/nav_page.ppm'); b = Image.open('out/nav_no_station.ppm')
+g = Image.new('RGB', (a.width * 2 + 8, a.height), 'white')
+g.paste(a, (0, 0)); g.paste(b, (a.width + 8, 0)); g.save('nav_page.png')"
+```
