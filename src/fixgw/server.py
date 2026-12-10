@@ -32,6 +32,7 @@ import fixgw.database as database
 import fixgw.status as status
 import fixgw.plugin as plugin
 import fixgw.quorum as quorum
+from fixgw.plugins.data_recorder import segments
 from os import environ
 from fixgw import cfg
 import shutil
@@ -288,41 +289,16 @@ def main_setup():
         # We are in playback mode, if logs for the time provided exist we will play them back
         for each in config["connections"]:
             if config["connections"][each]["module"] == "fixgw.plugins.data_recorder":
-                # Find the data recorder config
-                path = os.path.join(
-                    config["connections"][each]["filepath"].format(CONFIG=config_path),
-                    args.playback_start_time.strftime("%Y"),
-                    args.playback_start_time.strftime("%m"),
-                    args.playback_start_time.strftime("%d"),
+                # The segment open at that time and the rest of its gateway
+                # run; the layout is defined in data_recorder.segments
+                recorder = dict(config["connections"][each])
+                recorder["CONFIGPATH"] = config_path
+                file_list = segments.playback_files(
+                    segments.root(recorder), args.playback_start_time
                 )
-                filepath = os.path.join(
-                    path, args.playback_start_time.strftime("%Y-%m-%d.%H.json")
-                )
-                print(filepath)
-                file_list = [filepath]
-                if not os.path.isfile(filepath):
+                print(file_list)
+                if not file_list:
                     raise Exception("No logs found for the date and time provided")
-                # TODO Check the next hour, if file exists add it to the array.
-                # Build the array until you have found 24 hours OR a hour file is missing
-                more_files = True
-                next_hour = args.playback_start_time + datetime.timedelta(hours=1)
-                while more_files:
-                    more_path = os.path.join(
-                        config["connections"][each]["filepath"].format(
-                            CONFIG=config_path
-                        ),
-                        next_hour.strftime("%Y"),
-                        next_hour.strftime("%m"),
-                        next_hour.strftime("%d"),
-                    )
-                    more_file = os.path.join(
-                        more_path, next_hour.strftime("%Y-%m-%d.%H.json")
-                    )
-                    if os.path.isfile(more_file):
-                        file_list.append(more_file)
-                        next_hour += datetime.timedelta(hours=1)
-                    else:
-                        more_files = False
                 module = "fixgw.plugins.data_playback"
                 try:
                     load_plugin(
