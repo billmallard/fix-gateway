@@ -1127,6 +1127,7 @@ def test_plugin_run_registers_special_functions_and_unknown_function():
         ]
     }
     pl.db_callback_add = MagicMock()
+    pl.db_callback_del = MagicMock()
     pl.log = MagicMock()
 
     pl.run()
@@ -1137,6 +1138,7 @@ def test_plugin_run_registers_special_functions_and_unknown_function():
     assert pl.db_callback_add.call_args_list[2].args[0] == "A"
     pl.log.warning.assert_called_once_with("Unknown function - mystery")
     pl.stop()
+    assert pl.db_callback_del.call_args_list == pl.db_callback_add.call_args_list
 
 
 # ---------------------------------------------------------------------------
@@ -1418,6 +1420,7 @@ def test_plugin_run_registers_wind_functions_on_generic_path():
         ]
     }
     pl.db_callback_add = MagicMock()
+    pl.db_callback_del = MagicMock()
     pl.log = MagicMock()
 
     pl.run()
@@ -1426,3 +1429,4 @@ def test_plugin_run_registers_wind_functions_on_generic_path():
     assert registered == ["GS", "TRACK", "TAS", "HEAD", "WINDSPD", "WINDDIR", "HEAD"]
     pl.log.warning.assert_not_called()
     pl.stop()
+    assert pl.db_callback_del.call_args_list == pl.db_callback_add.call_args_list
