@@ -88,8 +88,9 @@ received, stands in for the decode.
 `database/writers.yaml` lists X-Plane under `sim` and `sdr_vor` under
 `writers` for the reports, and both as readers of the requests. `NAVCMD1` and
 `NAVCMD2` are `kind: command`, with the panel and the Tessera head granted in
-`COMMAND_KEYS` (`tools/check_key_writers.py`), as `COMCMDn` is. No head writes
-them yet: the Tessera NAV page is NAVR2 and the glass radio NAVR3.
+`COMMAND_KEYS` (`tools/check_key_writers.py`), as `COMCMDn` is. The Tessera
+NAV page (NAVR2, `doc/plugins/tessera.md`) writes them, and reads `NAVnFREQ`,
+`NAVnSTDFREQ` and `NAVnID`; the glass radio is NAVR3.
 
 ## Out of scope
 

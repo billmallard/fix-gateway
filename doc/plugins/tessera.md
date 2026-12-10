@@ -8,8 +8,8 @@ spike (AER-5754). It ships off by default. TESS2 (AER-6622) ran it on a real
 panel on the Beelink bench; the results are under "On a real panel" below.
 TESS3 (AER-6960) added the pages and the rail, TESS5 (AER-7033) the
 autopilot page, TESS7 (AER-7035) the flight plan page, TESS6 (AER-7228) the
-COM page, one page for both radios since TESS6f (AER-7528), and AUD2
-(AER-7458) the audio page.
+COM page, one page for both radios since TESS6f (AER-7528), AUD2
+(AER-7458) the audio page, and NAVR2 (AER-7760) the NAV page.
 
 Tessera is open "Stream Deck" firmware (MIT) for the GUITION JC1060P470C, an
 ESP32-P4 board with a 7 in, 1024x600 capacitive touch screen. The plugin was
@@ -32,7 +32,7 @@ Then set the port in `connections/tessera.yaml`:
 | Option | Default | Meaning |
 |---|---|---|
 | `port` | `/dev/ttyACM0` | The panel's USB serial port. A udev symlink is steadier. |
-| `pages` | (shipped: `page.yaml`, `map.yaml`, `autopilot.yaml`, `flightplan.yaml`, `com.yaml` and `audio.yaml`) | The pages in rail order, each `{file: PATH, icon: lc:XXXX}`, relative to the config directory. See "Pages and the rail". |
+| `pages` | (shipped: `page.yaml`, `map.yaml`, `autopilot.yaml`, `flightplan.yaml`, `com.yaml`, `nav.yaml` and `audio.yaml`) | The pages in rail order, each `{file: PATH, icon: lc:XXXX}`, relative to the config directory. See "Pages and the rail". |
 | `page` | `tessera/page.yaml` | One page file instead of `pages`. Give one or the other. |
 | `min_refresh` | `0.1` | Minimum seconds between page pushes. |
 | `identify_interval` | `10.0` | Seconds between the `get_info` asks that catch a restart or a hang. |
@@ -94,8 +94,8 @@ pages:
 
 **Rail budget.** The rail has 7 slots (`protocol.RAIL_MAX`, the firmware's
 `DECK_RAIL_MAX`), and a connection that lists more pages fails at start-up.
-The shipped rail uses 6: the keys page, MAP, AUTOPILOT, FLIGHT PLAN, COM and
-AUDIO. The one left is planned for NAV (NAVR2), which fills it. The
+The shipped rail uses all 7: the keys page, MAP, AUTOPILOT, FLIGHT PLAN, COM,
+NAV (NAVR2) and AUDIO. The
 firmware stays unchanged (Bill, 2026-11-26), so the rail does not grow: a new
 page combines with a page already on the rail, as COM1 and COM2 became one COM
 page (TESS6f), or replaces one. A test fails if the shipped
@@ -421,10 +421,53 @@ volume, so VOLUME is never written and shows its initial value in amber (old).
 A real radio's plugin writes it. `COMSQUELCHd` is pyEfis's squelch setting
 (tol 0), so it never goes old.
 
+## The NAV page
+
+`config/tessera/nav.yaml` (NAVR2, AER-7760) is a fixed page for both NAV
+radios of `doc/nav_radio_keys.md` (NAVR1), laid out as the COM page: NAV1 in
+keys 1 to 6, NAV2 in keys 7 to 12, the third row empty bar MENU at 18. It is
+the sixth page of the shipped rail, between COM and AUDIO (Lucide `compass`,
+`lc:e09b`). Every value is the radio's own report; a press only asks the
+radio.
+
+| Key (NAV1, NAV2) | Shows | A press |
+|---|---|---|
+| 1, 7: NAVn ACTIVE | `NAVnFREQ`, MHz | nothing |
+| 2, 8: FLIP-FLOP | the loop icon | writes `"<seq> SWAP"` to `NAVCMDn`: the radio swaps active and standby |
+| 3, 9: NAVn STANDBY | `NAVnSTDFREQ`, MHz | pulses `TSBTN164` (NAV1) or `TSBTN165` (NAV2): pyEfis's knob takes that standby frequency, outer ring MHz, inner knob 50 kHz |
+| 4, 10: IDENT | `NAVnID`, the ident the receiver decodes | nothing |
+| 5, 6, 11, 12 | spare | |
+
+- **The page writes only `NAVCMDn` and the focus pulses.** It never writes a
+  frequency: the knob's tune goes to the radio as `NAVnSTDFREQSET`, from
+  pyEfis, and shows when the radio reports it. A tune made in the sim or on
+  the glass shows the same way. FLIP-FLOP takes seq one past the seq of the
+  command on the bus, as on the COM page, so the head and pyEfis's
+  `nav_radio` share the channel.
+- **The knob.** The rail pulses `TSBTN164` (`focus`), so opening the page
+  gives the knob to NAV1 standby, and a tap on NAV2 STANDBY moves it to
+  NAV2's. These are pyEfis's `nav1-standby-focus` and `nav2-standby-focus`
+  buttons (`focus: NAV1STDFREQ`, `NAV2STDFREQ`). pyEfis gives the knob only to
+  a value on the showing screen, so a `nav_radio` for that radio must be on
+  it. TSBTN164 and 165 came with this page: 65 touchscreen buttons per node
+  (`s`). A pyEfis without the buttons has no binding on these keys, and a
+  press there does nothing on the glass.
+- **IDENT is blank while no station is received.** The receiver writes
+  `NAVnID` empty and bad then (NAVR1), and that is not a failure, so the key
+  is blank rather than red dashes, as pyEfis's `nav_radio` blanks its ident.
+  The key's `blank_if_empty: true` does this; a failed ident, or a bad one
+  that is not empty, is still dashes. A receiver that does not decode the
+  ident (the SDR VOR) never writes it, so IDENT stays blank in amber.
+- **Out:** course and OBS (the HSI owns them) and ident audio (the audio
+  page's NAV 1 and NAV 2 keys).
+
+On the sim bench X-Plane is the receiver (`xplane.rst`, "nav"), and its
+`navn_nav_id` stands in for the decode.
+
 ## The audio page
 
 `config/tessera/audio.yaml` (AUD2, AER-7458) is the audio panel of
-`doc/audio_panel_keys.md` (AUD0) on the hand-held head, the sixth page of the
+`doc/audio_panel_keys.md` (AUD0) on the hand-held head, the seventh page of the
 shipped rail (Lucide `headphones`, `lc:e0f1`). Its keys are fixed by us, and the
 configurator does not edit them (TESS8).
 
