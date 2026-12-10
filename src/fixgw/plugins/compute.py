@@ -1114,6 +1114,7 @@ class Plugin(plugin.PluginBase):
     #     super(Plugin, self).__init__(name, config)
 
     def run(self):
+        self._callbacks = []  # (key, function) for each callback added
         # This directory of functions are functions that aggregate a list
         # of inputs and produce a single output.
         aggregate_functions = {
@@ -1180,12 +1181,17 @@ class Plugin(plugin.PluginBase):
                 for each in function["inputs"]:
                     if isinstance(each, str):
                         self.db_callback_add(each, f, self)
+                        self._callbacks.append((each, f))
 
             else:
                 self.log.warning("Unknown function - {}".format(function["function"]))
 
+    # Remove every callback run() added, so a stopped compute no longer
+    # writes its outputs (BRF34).
     def stop(self):
-        pass
+        for key, f in getattr(self, "_callbacks", []):
+            self.db_callback_del(key, f, self)
+        self._callbacks = []
 
     # def get_status(self):
     #     """ The get_status method should return a dict or OrderedDict that
@@ -1195,4 +1201,3 @@ class Plugin(plugin.PluginBase):
 
 # TODO: Add a check for Warns and alarms and annunciate appropriatly
 # TODO: Add tests for this plugin
-# TODO: write stop function to remove all the callbacks
