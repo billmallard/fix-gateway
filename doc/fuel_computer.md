@@ -1,10 +1,13 @@
 # Fuel computer: fuel used, remaining and endurance from the flow on the bus (design brief)
 
-Status: **PROPOSED**. Backlog item FUELC1 (fix-gateway#431, board AER-7675),
-capability CAP-304. Written 2026-12-09. This document contains no code, adds
-no key to `database/*.yaml`, and chooses no alert, threshold or colour.
-The key block in section 1 is a proposal for Architecture and Bill to ratify.
-The build rows in section 10 wait on that ratification.
+Status: **RATIFIED** 2026-12-10. Backlog item FUELC1 (fix-gateway#431, board
+AER-7675), capability CAP-304. Written 2026-12-09. This document contains no
+code, adds no key to `database/*.yaml`, and chooses no alert, threshold or
+colour. Architecture passed it (AER-7685 to AER-7721), and Bill ratified D1
+to D4 on AER-7686: D1, D3 and D4 as written, and D2 as revised for the load
+applied as of engine start (card `confirmation:fuelc1:ratify:2`, accepted
+2026-12-10). The section 1 block still has to land in roadmap section 9.1
+before FUELC2 mints a key.
 
 Revised 2026-12-09 (AER-7686) for Architecture's verdicts on AER-7685
 (`Architecture: changes`, five items). An external fuel computer now writes a
@@ -563,6 +566,9 @@ Named follow-ons, not drafted here:
   (section 4).
 
 ## 11. Decisions for Bill
+
+Bill ruled on all four on 2026-12-10 (AER-7686): D1, D3 and D4 as written
+below, and D2 as revised.
 
 - **D1: ratify the section 1 keys and frozen decisions.** I recommend
   ratifying them as written, because every number the panel shows then has
