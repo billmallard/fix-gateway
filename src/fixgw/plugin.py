@@ -129,9 +129,9 @@ class PluginBase(object):
         return bool(is_alive()) if callable(is_alive) else True
 
     def run(self):
-        # Only a plugin on the template method gets a worker.  Six rpi_*
-        # plugins call super().run() and failed to start with AttributeError
-        # before the base had a run(); they still fail to start, by name.
+        # Only a plugin on the template method gets a worker.  A plugin
+        # that overrides run() starts its own thread and does not call this
+        # one: the rpi_* plugins did, and so never started (RPIRUN1, PSET2).
         if type(self).loop_body is PluginBase.loop_body:
             raise NotImplementedError(
                 "{0}: override run() or loop_body()".format(type(self).__module__)
