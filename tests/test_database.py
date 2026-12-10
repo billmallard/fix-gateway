@@ -1492,12 +1492,20 @@ def test_map_toggle_slots_exist_on_every_node(database):
     # MAPCTL2 (pyEfis#755): 53 to 61 are pyEfis's map toggle buttons
     # (AIRPORTS, WAYPOINTS, NAVAIDS, AIRWAYS, ROADS, RIVERS, STYLE, RADAR,
     # METAR), a head pulses them, 62 is TRAFFIC (MAPCTL3) and 63 is
-    # AIRSPACE (AIRSP5).  63 is the top slot.
+    # AIRSPACE (AIRSP5).
     for node in range(1, 6):
         for slot in range(53, 64):
             assert database.get_raw_item(f"TSBTN{node}{slot}").dtype is bool
+
+
+def test_nav_standby_focus_slots_are_the_top_two(database):
+    # NAVR2: 64 and 65 are pyEfis's nav1- and nav2-standby-focus buttons,
+    # which the Tessera NAV page pulses.  65 is the top slot.
+    for node in range(1, 6):
+        for slot in (64, 65):
+            assert database.get_raw_item(f"TSBTN{node}{slot}").dtype is bool
     with pytest.raises(KeyError):
-        database.get_raw_item("TSBTN164")
+        database.get_raw_item("TSBTN166")
 
 
 def test_map_style_radar_metar_and_traffic_keys_exist(database):
