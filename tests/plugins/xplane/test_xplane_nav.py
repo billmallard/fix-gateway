@@ -266,6 +266,17 @@ def test_a_fast_knob_sends_only_the_newest_standby_tune(sim):
 # -- SWAP -----------------------------------------------------------------------
 
 
+def test_a_flag_change_does_not_send_the_swap_again(sim):
+    # The same on NAV, with old (CMDREPLAY1, AER-7728).
+    sim.reply()
+    sim.db.write("NAVCMD1", "1 SWAP")
+    item = sim.db.get_raw_item("NAVCMD1")
+    item.old = True
+    item.old = False
+    sim.nav.poll()
+    assert sim.packets() == [("CMND", "sim/radios/nav1_standy_flip")]
+
+
 def test_swap_sends_the_flip_flop_and_the_bus_shows_the_sims_swap(sim):
     sim.reply()
     sim.ask("NAVCMD1", "7 SWAP")

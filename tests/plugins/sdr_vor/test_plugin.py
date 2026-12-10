@@ -349,6 +349,24 @@ def test_standby_and_swap(database, fake_rtl_sdr):
     assert log.read_text().count("\n") == 2  # and the SDR was started twice, not four times
 
 
+def test_a_flag_change_does_not_swap_again(database, fake_rtl_sdr, caplog):
+    # One SWAP, then bad on and off: one swap, not three (CMDREPLAY1,
+    # AER-7728).  Three swaps end where one does, so count them.
+    script, _log = fake_rtl_sdr
+    p = make(database, rtl_sdr=script)
+    database.write("NAV2STDFREQSET", 113900)
+    database.write("NAVCMD2", "1 SWAP")
+    item = database.get_raw_item("NAVCMD2")
+    item.bad = True
+    item.bad = False
+    with caplog.at_level("INFO"):
+        p.step()
+    swaps = [r for r in caplog.records
+             if r.levelname == "INFO" and r.getMessage() == "NAV2 swap"]
+    assert len(swaps) == 1
+    assert report(database)[0][0] == 113.9
+
+
 def test_requests_it_cannot_take_are_refused_and_logged(database, fake_rtl_sdr, caplog):
     script, log = fake_rtl_sdr
     p = make(database, rtl_sdr=script)
