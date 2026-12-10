@@ -1,0 +1,101 @@
+{
+ "api": 1,
+ "version": "2.3.0",
+ "gateway": {
+  "Configuration File": "/tmp/aircraft-page.gPkaIz/config/default.yaml",
+  "Configuration Path": "/tmp/aircraft-page.gPkaIz/config",
+  "Database Statistics": {
+   "Item Count": 3934
+  }
+ },
+ "plugins": [
+  {
+   "name": "netfix",
+   "running": true,
+   "status": {
+    "Current Connections": 0
+   }
+  },
+  {
+   "name": "system",
+   "running": true,
+   "status": {}
+  },
+  {
+   "name": "annunciate",
+   "running": true,
+   "status": {
+    "Item Count": 23
+   }
+  },
+  {
+   "name": "compute",
+   "running": true,
+   "status": {}
+  },
+  {
+   "name": "state_persist",
+   "running": true,
+   "status": {}
+  },
+  {
+   "name": "flightplan",
+   "running": true,
+   "status": {
+    "Route": "KSBA DEANO V27 KSMX R30 GVO",
+    "State": "LEG",
+    "ActiveLeg": 3,
+    "Database": "OK"
+   }
+  },
+  {
+   "name": "demo",
+   "running": true,
+   "status": {
+    "State": "flying",
+    "Profile": "demo5-ksba-v27-ksmx-rnav30-missed",
+    "Route s": 4008.2,
+    "CHT event": "hot 20 s, enrich 83 s, recovered 118 s",
+    "Loops": 0
+   }
+  },
+  {
+   "name": "cas",
+   "running": true,
+   "status": {
+    "Entries": 4,
+    "Refused": "none",
+    "Active": 1,
+    "Sequence": 29693415,
+    "Evaluation errors": 0,
+    "Callback errors": 0
+   }
+  },
+  {
+   "name": "fpl_exchange",
+   "running": true,
+   "status": {
+    "Listening": "127.0.0.1:18080",
+    "Download": "on",
+    "Upload": "on",
+    "Pending plan": "no",
+    "Route": "on",
+    "Pending route": "no",
+    "Uploads accepted": 0,
+    "Uploads refused": 0,
+    "Connections dropped": 0,
+    "Last": "none"
+   }
+  },
+  {
+   "name": "aircraft_page",
+   "running": true,
+   "status": {
+    "Listening": "127.0.0.1:18000",
+    "Pack status file": "found",
+    "Connections dropped": 0
+   }
+  }
+ ],
+ "load_failures": []
+}
