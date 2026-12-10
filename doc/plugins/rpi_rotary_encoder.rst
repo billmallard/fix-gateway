@@ -27,6 +27,10 @@ Configuration
     btnpin: 4
     pina: 26
     pinb: 19
-    stcount: 0
-    rkey: PITCHSET
-    incr: 1
+    rkey: null
+
+``rkey`` is the key a turn writes with the button released, starting at
+``stcount`` and stepping by ``incr``. Left out, it is ``ENC1``. Set to ``null``,
+a released turn writes nothing, as the shipped baro knob does: it sets ``BARO``
+only. ``PITCHSET``, the AHRS pitch offset, is an installation value and is not
+on the knob (PSET1, fix-gateway#316).
