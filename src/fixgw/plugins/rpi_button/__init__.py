@@ -50,7 +50,7 @@ class MainThread(threading.Thread):
         self.rdelay = (
             parent.config["rdelay"]
             if ("rdelay" in parent.config) and parent.config["rdelay"]
-            else "0"
+            else 0
         )
         GPIO.setmode(GPIO.BCM)
         GPIO.setup(self.btnpin, GPIO.IN, pull_up_down=GPIO.PUD_UP)
