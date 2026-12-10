@@ -124,6 +124,19 @@ def test_a_held_offset_does_not_go_old(bno, database):
     assert run_once(bno, database) == 5
 
 
+def test_the_plugin_starts_and_stops(bno, database, monkeypatch):
+    # The base's run() refuses a plugin that is not on its loop_body()
+    # template; this plugin called it first, so it never started.
+    monkeypatch.setattr(FakeBNO, "read_euler", lambda self: LEVEL)
+    plugin = bno.Plugin("bno055", {}, {})
+    plugin.start()
+    try:
+        assert plugin.is_running()
+    finally:
+        plugin.shutdown()
+    assert not plugin.thread.is_alive()
+
+
 def test_state_persist_holds_pitchset_across_a_restart():
     with open(STATE_PERSIST_YAML) as f:
         keys = yaml.safe_load(f)["state_persist"]["keys"]
