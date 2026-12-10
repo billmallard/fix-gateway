@@ -2,6 +2,7 @@ import argparse
 import datetime
 import queue
 import runpy
+import os
 import sys
 from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
@@ -528,6 +529,12 @@ def test_main_setup_skips_quorum_disable_when_connection_has_no_module_or_disabl
     assert server.quorum.leader is True
 
 
+def _touch(paths):
+    for path in paths:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, "w").close()
+
+
 def test_main_setup_playback_mode_loads_existing_hour_files(tmp_path):
     config_file = make_config_file(tmp_path)
     write_preferences(tmp_path)
@@ -547,6 +554,7 @@ def test_main_setup_playback_mode_loads_existing_hour_files(tmp_path):
         str(tmp_path / "logs" / "2026" / "04" / "24" / "2026-04-24.11.json"),
         str(tmp_path / "logs" / "2026" / "04" / "24" / "2026-04-24.12.json"),
     }
+    _touch(existing)
 
     with (
         patch.object(
@@ -559,7 +567,6 @@ def test_main_setup_playback_mode_loads_existing_hour_files(tmp_path):
         patch("fixgw.server.logging.getLogger", return_value=MagicMock()),
         patch("fixgw.server.signal.signal"),
         patch("fixgw.server.load_plugin") as load_plugin,
-        patch("fixgw.server.os.path.isfile", side_effect=lambda path: path in existing),
     ):
         try:
             server.main_setup()
@@ -585,6 +592,48 @@ def test_main_setup_playback_mode_loads_existing_hour_files(tmp_path):
     assert playback_call.args[2]["start_time"] == start_time
 
 
+def test_main_setup_playback_mode_loads_the_rest_of_the_gateway_run(tmp_path):
+    config_file = make_config_file(tmp_path)
+    write_preferences(tmp_path)
+    start_time = datetime.datetime(2026, 4, 24, 11, 30, 0)
+    args = make_args(config_file=open(config_file), playback_start_time=start_time)
+    config = {
+        "database file": "{CONFIG}/db.yaml",
+        "connections": {
+            "recorder": {
+                "module": "fixgw.plugins.data_recorder",
+                "filepath": "{CONFIG}/logs",
+            }
+        },
+    }
+    day = tmp_path / "logs" / "2026" / "04" / "24"
+    run = [
+        str(day / "2026-04-24.11-10-00.000.json"),
+        str(day / "2026-04-24.12-00-00.001.json"),
+    ]
+    # Before the start time, and the next gateway start: neither replays
+    _touch(run + [str(day / "2026-04-24.09-00-00.000.json"), str(day / "2026-04-24.13-05-00.000.json")])
+
+    with (
+        patch.object(
+            argparse.ArgumentParser, "parse_known_args", return_value=(args, [])
+        ),
+        patch("fixgw.server.cfg.from_yaml", return_value=(config, {"connections": {}})),
+        patch("fixgw.server.database.init"),
+        patch("fixgw.server.database.write"),
+        patch("fixgw.server.status.initialize"),
+        patch("fixgw.server.logging.getLogger", return_value=MagicMock()),
+        patch("fixgw.server.signal.signal"),
+        patch("fixgw.server.load_plugin") as load_plugin,
+    ):
+        try:
+            server.main_setup()
+        finally:
+            args.config_file.close()
+
+    assert load_plugin.call_args_list[1].args[2]["files"] == run
+
+
 def test_main_setup_playback_mode_logs_plugin_load_error_without_raising_when_not_debug(
     tmp_path,
 ):
@@ -602,7 +651,7 @@ def test_main_setup_playback_mode_logs_plugin_load_error_without_raising_when_no
             },
         },
     }
-    existing = {str(tmp_path / "logs" / "2026" / "04" / "24" / "2026-04-24.11.json")}
+    _touch([str(tmp_path / "logs" / "2026" / "04" / "24" / "2026-04-24.11.json")])
 
     with (
         patch.object(
@@ -614,7 +663,6 @@ def test_main_setup_playback_mode_logs_plugin_load_error_without_raising_when_no
         patch("fixgw.server.status.initialize") as initialize,
         patch("fixgw.server.logging.getLogger", return_value=MagicMock()),
         patch("fixgw.server.signal.signal"),
-        patch("fixgw.server.os.path.isfile", side_effect=lambda path: path in existing),
         patch("fixgw.server.load_plugin", side_effect=RuntimeError("playback fail")),
         patch("fixgw.server.logging.critical") as critical,
     ):
@@ -643,7 +691,7 @@ def test_main_setup_playback_mode_reraises_plugin_load_error_in_debug(tmp_path):
             }
         },
     }
-    existing = {str(tmp_path / "logs" / "2026" / "04" / "24" / "2026-04-24.11.json")}
+    _touch([str(tmp_path / "logs" / "2026" / "04" / "24" / "2026-04-24.11.json")])
 
     with (
         patch.object(
@@ -654,7 +702,6 @@ def test_main_setup_playback_mode_reraises_plugin_load_error_in_debug(tmp_path):
         patch("fixgw.server.database.write"),
         patch("fixgw.server.status.initialize"),
         patch("fixgw.server.logging.getLogger", return_value=MagicMock()),
-        patch("fixgw.server.os.path.isfile", side_effect=lambda path: path in existing),
         patch("fixgw.server.load_plugin", side_effect=RuntimeError("playback fail")),
     ):
         with pytest.raises(RuntimeError, match="playback fail"):
@@ -690,7 +737,6 @@ def test_main_setup_playback_mode_raises_when_no_logs_exist(tmp_path):
         patch("fixgw.server.database.write"),
         patch("fixgw.server.status.initialize"),
         patch("fixgw.server.logging.getLogger", return_value=MagicMock()),
-        patch("fixgw.server.os.path.isfile", return_value=False),
     ):
         with pytest.raises(Exception, match="No logs found for the date and time provided"):
             try:
