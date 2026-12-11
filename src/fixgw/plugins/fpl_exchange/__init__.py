@@ -18,15 +18,15 @@
 import email.parser
 import email.policy
 import html
-import ipaddress
-import sys
 import threading
 import time
 import urllib.parse
 from collections import OrderedDict
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 
 import fixgw.plugin as plugin
+from fixgw import lanserver
+from fixgw.lanserver import allowed, parse_allow  # noqa: F401  (this plugin's API before WEB1)
 from fixgw.plugins.fpl_exchange import fpl
 
 PORT = 8080
@@ -65,35 +65,6 @@ def clean_route(text):
     if len(route) > ROUTE_MAX_CHARS:
         raise ValueError("TOO LONG (%d characters, the limit is %d)" % (len(route), ROUTE_MAX_CHARS))
     return route
-
-
-def parse_allow(value, log):
-    """The networks a client may connect from, or None for any.
-
-    An entry that does not parse must not open the filter: the result then
-    matches nobody, and the error is logged (the stratux plugin's ``source``
-    rule, as in gdl90_out's ``discovery_allow``)."""
-    if value is None or value == "" or value == []:
-        return None
-    entries = value if isinstance(value, list) else [value]
-    nets = []
-    for entry in entries:
-        try:
-            nets.append(ipaddress.IPv4Network(str(entry).strip(), strict=False))
-        except ValueError:
-            log.error("allow: %r is not an IPv4 network; refusing every client" % (entry,))
-            return []
-    return nets
-
-
-def allowed(nets, address):
-    if nets is None:
-        return True
-    try:
-        addr = ipaddress.IPv4Address(address)
-    except ValueError:
-        return False
-    return any(addr in n for n in nets)
 
 
 class Exchange:
@@ -205,6 +176,7 @@ textarea{{width:100%;box-sizing:border-box;font-size:1em;font-family:monospace}}
 {download}
 {upload}
 {route}
+{links}
 </body></html>
 """
 
@@ -225,7 +197,7 @@ spellcheck="false" placeholder="KSBA FLOUT5.VTU V485 OHIGH KPMD"></textarea>
 </form>"""
 
 
-def _page(exchange, download_on, upload_on, route_on=False):
+def _page(exchange, download_on, upload_on, route_on=False, links=()):
     if download_on:
         plan, why = exchange.loaded_plan()
         if plan is None:
@@ -238,7 +210,10 @@ def _page(exchange, download_on, upload_on, route_on=False):
         down = ""
     up = UPLOAD_FORM if upload_on else ""
     rte = ROUTE_FORM if route_on else ""
-    return PAGE.format(download=down, upload=up, route=rte).encode("utf-8")
+    # The aircraft page, when it is on (WEB1); nothing when it is not.
+    more = "".join('<p><a href="%s">%s</a></p>' % (html.escape(url), html.escape(title))
+                   for title, url in links)
+    return PAGE.format(download=down, upload=up, route=rte, links=more).encode("utf-8")
 
 
 def make_handler(exchange, download_on, upload_on, max_upload_bytes, route_on=False):
@@ -267,7 +242,8 @@ def make_handler(exchange, download_on, upload_on, max_upload_bytes, route_on=Fa
         def do_GET(self):
             path = self.path.split("?", 1)[0]
             if path == "/":
-                return self._reply(200, _page(exchange, download_on, upload_on, route_on),
+                links = lanserver.links("fpl_exchange", self.connection.getsockname()[0])
+                return self._reply(200, _page(exchange, download_on, upload_on, route_on, links),
                                    "text/html; charset=utf-8")
             if path == "/plan.fpl" and download_on:
                 name, data = exchange.export()
@@ -378,42 +354,6 @@ def _form_file(ctype, body):
     return data if isinstance(data, bytes) else None
 
 
-class Server(ThreadingHTTPServer):
-    daemon_threads = True
-    allow_reuse_address = True
-
-    def __init__(self, address, handler, allow, log):
-        self.allow = allow
-        self.log = log
-        self.slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
-        self.dropped = 0
-        super().__init__(address, handler)
-
-    def verify_request(self, request, client_address):
-        if not allowed(self.allow, client_address[0]):
-            self.dropped += 1
-            return False
-        if not self.slots.acquire(blocking=False):
-            self.dropped += 1
-            return False
-        return True
-
-    def handle_error(self, request, client_address):
-        # socketserver prints a traceback to stderr; a client that hangs up
-        # mid-reply is routine on Wi-Fi.
-        e = sys.exc_info()[1]
-        if isinstance(e, (BrokenPipeError, ConnectionResetError, TimeoutError)):
-            self.log.debug("fpl_exchange: %s: %s" % (client_address[0], e))
-        else:
-            self.log.warning("fpl_exchange: request from %s failed: %r" % (client_address[0], e))
-
-    def process_request_thread(self, request, client_address):
-        try:
-            super().process_request_thread(request, client_address)
-        finally:
-            self.slots.release()
-
-
 class Plugin(plugin.PluginBase):
     def __init__(self, name, config, config_meta):
         super().__init__(name, config, config_meta)
@@ -451,13 +391,16 @@ class Plugin(plugin.PluginBase):
     def run(self):
         handler = make_handler(self.exchange, self.download_on, self.upload_on, self.max_upload_bytes,
                                self.route_on)
-        self.server = Server(self.address, handler, self.allow, self.log)
+        self.server = lanserver.Server(self.address, handler, self.allow, self.log, "fpl_exchange",
+                                       MAX_CONNECTIONS)
+        lanserver.register("fpl_exchange", "Flight plan to and from an EFB", self.server)
         self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.5},
                                        name="fpl_exchange", daemon=True)
         self.thread.start()
         self.started = time.time()
 
     def stop(self):
+        lanserver.unregister("fpl_exchange")
         if self.server is not None:
             self.server.shutdown()
             self.server.server_close()

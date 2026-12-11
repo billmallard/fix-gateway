@@ -83,6 +83,7 @@ connections:
   - CAS_CONFIG
   - GDL90_OUT_CONFIG
   - FPL_EXCHANGE_CONFIG
+  - AIRCRAFT_PAGE_CONFIG
   - WX_ONLINE_CONFIG
   - AUDIO_CONFIG
 # Logging configuration - See Python logging.config module documenation

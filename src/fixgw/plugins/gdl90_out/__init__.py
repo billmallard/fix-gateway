@@ -17,6 +17,7 @@ from collections import OrderedDict
 
 import fixgw
 import fixgw.plugin as plugin
+from fixgw import lanserver
 from fixgw.plugins.gdl90_out import messages
 from fixgw.plugins.stratux import gdl90
 from fixgw.plugins.stratux.traffic import resolve_ownship_address
@@ -42,23 +43,10 @@ def parse_allow(value, log):
     """The networks a discovered client may be on, or None for any.
 
     An entry that does not parse must not open the filter: the result then
-    matches nobody, and the error is logged (the stratux plugin's `source`
-    rule).
+    matches nobody, and the error is logged (lanserver.parse_allow, shared
+    with the pages on the aircraft's network).
     """
-    if value is None or value == "" or value == []:
-        return None
-    entries = value if isinstance(value, list) else [value]
-    nets = []
-    for entry in entries:
-        try:
-            nets.append(ipaddress.IPv4Network(str(entry).strip(), strict=False))
-        except ValueError:
-            log.error(
-                "discovery_allow: %r is not an IPv4 network; accepting no "
-                "discovered client" % (entry,)
-            )
-            return []
-    return nets
+    return lanserver.parse_allow(value, log, "discovery_allow", "accepting no discovered client")
 
 
 def parse_client(entry):

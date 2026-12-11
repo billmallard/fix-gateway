@@ -215,6 +215,10 @@ refused is not offered. ForeFlight gets each slot's ident, position and type:
 Every other path is 404. Nothing is read from or written to disk: the
 download is built from the bus, and an upload goes to the bus or nowhere.
 
+When the read-only aircraft page (`aircraft_page`, WEB1) is on, the page at
+`/` ends with a link to it, and that page links back here. The allow-list
+and the capped server are shared with it, in `fixgw/lanserver.py`.
+
 ## Network input (CERT14, CERT15)
 
 An upload is an unauthenticated network input, so:

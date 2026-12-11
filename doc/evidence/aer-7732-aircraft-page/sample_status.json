@@ -1,0 +1,21 @@
+{
+  "ok": true,
+  "generated": "2026-12-03T06:00:00Z",
+  "worst": "white",
+  "any_attention": false,
+  "rollback_refused": false,
+  "unverified": [],
+  "packs": [
+    {"id": "faa-nasr-conus", "name": "FAA NASR (CONUS)", "kind": "navdata", "status": "current",
+     "severity": "none", "cycle": "2612", "expires": "2027-01-21", "days": 42, "effective": "2026-12-24",
+     "next_cycle": null, "next_effective": null, "next_staged": false, "notice": "",
+     "detail": "current cycle"},
+    {"id": "obstacles-conus", "name": "Obstacles (CONUS)", "kind": "obstacles", "status": "update available",
+     "severity": "white", "cycle": "2611", "expires": "2026-12-24", "days": 14, "effective": "2026-11-26",
+     "next_cycle": "2612", "next_effective": "2026-12-24", "next_staged": true, "notice": "",
+     "detail": "2612 staged, effective 2026-12-24"}
+  ],
+  "advisories": {"enabled": true, "sequence": 3, "generated": "2026-12-01T00:00:00Z",
+                 "checked": "2026-12-02T09:15:03Z", "error": null, "active": []},
+  "panel_change": {"pending": false}
+}
