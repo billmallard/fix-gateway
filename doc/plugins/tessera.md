@@ -276,7 +276,8 @@ sections 3, 5.4 and 5.7):
 - **The head asks, the autopilot decides.** A press on a mode key writes
   `APCMD`, then bumps `APCMDSEQ`, the same request `autopilot_panel` sends. It
   lights nothing. A key lights only from the state the source reports, by
-  the same table as `autopilot_panel`: AP, FD and YD from `APENG`, `FDENG`
+  the table declared in `src/fixgw/autopilot_names.py` (`lamp_state`, BRF45),
+  which `autopilot_panel` is checked against: AP, FD and YD from `APENG`, `FDENG`
   and `YDENG`; HDG from `APLAT`/`APLATARM`; NAV for GPS, VOR, LOC or BC
   there; APR for GS or GP in `APVERT`/`APVERTARM`; ALT, VS and IAS from
   `APVERT`/`APVERTARM`, and ALT also as armed while `APALTCAP` is set; LVL
