@@ -409,11 +409,9 @@ class Plugin(plugin.PluginBase):
 
     def publish_tuning(self):
         """The radio's report: its active and standby frequency, 0 for none."""
-        # writes: NAV1FREQ, NAV2FREQ
         self.db_get_item(self.keys["freq"]).set(
             self.active_mhz or 0.0, old=False, bad=False, fail=False
         )
-        # writes: NAV1STDFREQ, NAV2STDFREQ
         self.db_get_item(self.keys["std"]).set(
             self.standby_mhz or 0.0, old=False, bad=False, fail=False
         )
