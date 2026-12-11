@@ -387,7 +387,22 @@ jobs:
         python -m pip install --upgrade pip
         pip install -e .[sim]
     - name: Fly every profile and evaluate its checks
-      run: python -m tests.sim.profile_gate --github --summary "$GITHUB_STEP_SUMMARY"
+      # BRF31: --record writes reports/sim_flights.json, which pyEfis's test-evidence
+      # page renders (it fetches the sim-results artifact of the latest dev run).
+      env:
+        REF: ${{ github.head_ref || github.ref_name }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        python -m tests.sim.profile_gate --github --summary "$GITHUB_STEP_SUMMARY" \
+          --record reports/sim_flights.json --ref "$REF" --run-url "$RUN_URL"
+    - name: Keep the simulated-flight record
+      # A red gate still publishes its record: the page shows the failing check.
+      if: always() && hashFiles('reports/sim_flights.json') != ''
+      uses: actions/upload-artifact@v6
+      with:
+        name: sim-results
+        path: reports/sim_flights.json
+        retention-days: 90
 
   windows-checkout:
     # TESS6e (AER-7392): the tree must check out on Windows. The build job's name
