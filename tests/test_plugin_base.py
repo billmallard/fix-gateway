@@ -190,7 +190,7 @@ def test_stop_before_start_is_harmless():
 
 
 def test_a_plugin_with_no_loop_body_does_not_get_a_worker():
-    # The rpi_* plugins call super().run() and then start their own thread.
+    # A plugin that overrides run() must not call this one (RPIRUN1).
     p = plugin.PluginBase("rpi", {}, {})
     with pytest.raises(NotImplementedError):
         p.run()

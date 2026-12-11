@@ -581,7 +581,9 @@ def test_main_setup_playback_mode_loads_existing_hour_files(tmp_path):
             "module": "fixgw.plugins.netfix",
             "load": True,
             "type": "server",
-            "host": "0.0.0.0",
+            # No netfix connection configured: loopback, never every
+            # interface (CERT14, BRF78)
+            "host": "127.0.0.1",
             "port": "3490",
             "buffer_size": 1024,
         },
@@ -590,6 +592,98 @@ def test_main_setup_playback_mode_loads_existing_hour_files(tmp_path):
     assert playback_call.args[0:2] == ("data_playback", "fixgw.plugins.data_playback")
     assert playback_call.args[2]["files"] == sorted(existing)
     assert playback_call.args[2]["start_time"] == start_time
+
+
+def _playback_netfix_config(tmp_path, connections):
+    config_file = make_config_file(tmp_path)
+    write_preferences(tmp_path)
+    start_time = datetime.datetime(2026, 4, 24, 11, 0, 0)
+    args = make_args(config_file=open(config_file), playback_start_time=start_time)
+    config = {
+        "database file": "{CONFIG}/db.yaml",
+        "connections": dict(
+            connections,
+            recorder={
+                "module": "fixgw.plugins.data_recorder",
+                "filepath": "{CONFIG}/logs",
+            },
+        ),
+    }
+    _touch([str(tmp_path / "logs" / "2026" / "04" / "24" / "2026-04-24.11.json")])
+
+    with (
+        patch.object(
+            argparse.ArgumentParser, "parse_known_args", return_value=(args, [])
+        ),
+        patch("fixgw.server.cfg.from_yaml", return_value=(config, {"connections": {}})),
+        patch("fixgw.server.database.init"),
+        patch("fixgw.server.database.write"),
+        patch("fixgw.server.status.initialize"),
+        patch("fixgw.server.logging.getLogger", return_value=MagicMock()),
+        patch("fixgw.server.signal.signal"),
+        patch("fixgw.server.load_plugin") as load_plugin,
+    ):
+        try:
+            server.main_setup()
+        finally:
+            args.config_file.close()
+
+    name, module, netfix_config, _ = load_plugin.call_args_list[0].args
+    assert (name, module) == ("netfix", "fixgw.plugins.netfix")
+    return netfix_config
+
+
+def test_main_setup_playback_netfix_binds_the_configured_host(tmp_path):
+    # Playback serves netfix where the normal run would, not on every
+    # interface (BRF78, the playback twin of CERT14)
+    netfix_config = _playback_netfix_config(
+        tmp_path,
+        {
+            "netfix": {
+                "load": "NETFIX",
+                "module": "fixgw.plugins.netfix",
+                "type": "server",
+                "host": "192.168.50.7",
+                "port": 3490,
+            }
+        },
+    )
+    assert netfix_config["host"] == "192.168.50.7"
+
+
+def test_main_setup_playback_netfix_binds_loopback_from_the_shipped_connection(
+    tmp_path,
+):
+    shipped = os.path.join(
+        os.path.dirname(__file__), "..", "src", "fixgw", "config", "connections", "netfix.yaml"
+    )
+    with open(shipped) as f:
+        connections = yaml.safe_load(f)
+    netfix_config = _playback_netfix_config(tmp_path, connections)
+    assert netfix_config["host"] == "127.0.0.1"
+
+
+@pytest.mark.parametrize(
+    "connections",
+    [
+        {},
+        # An empty host makes the netfix plugin bind every interface
+        {"netfix": {"module": "fixgw.plugins.netfix", "type": "server", "host": ""}},
+        {"netfix": {"module": "fixgw.plugins.netfix", "type": "server"}},
+        # A client connection's host is the far end, not an address to bind
+        {"netfix": {"module": "fixgw.plugins.netfix", "type": "client", "host": "10.0.0.2"}},
+    ],
+)
+def test_playback_netfix_host_defaults_to_loopback(connections):
+    assert server.playback_netfix_host(connections) == "127.0.0.1"
+
+
+def test_playback_netfix_host_takes_a_both_connection_host():
+    connections = {
+        "other": {"module": "custom.other"},
+        "netfix": {"module": "fixgw.plugins.netfix", "type": "both", "host": "10.0.0.9"},
+    }
+    assert server.playback_netfix_host(connections) == "10.0.0.9"
 
 
 def test_main_setup_playback_mode_loads_the_rest_of_the_gateway_run(tmp_path):

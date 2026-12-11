@@ -1,0 +1,22 @@
+aircraft_page:
+  load: AIRCRAFT_PAGE
+  module: fixgw.plugins.aircraft_page
+  # The aircraft's own web page, read-only: the gateway's status, every FIX
+  # key with its value, flags and writer, and the data packs' currency, on a
+  # phone or laptop browser on the aircraft's Wi-Fi, and the same as JSON
+  # for scripts.  Nothing on it changes the aircraft.  Ships off: turn it on
+  # with AIRCRAFT_PAGE: true under enabled: in preferences.yaml.custom.
+  # The page and its read API: doc/plugins/aircraft_page.md.
+  #
+  # Where to listen.  "" is every interface; set the Wi-Fi interface's
+  # address to keep it off a wired network.
+  host: ""
+  port: 8000
+  # Networks a client may connect from, e.g. ["192.168.10.0/24"].  The page
+  # has no login: anything that reaches it can read every key.  Empty
+  # accepts any IPv4 client; an entry that does not parse accepts nobody.
+  allow: []
+  # makerplane-data's pack status file (pyefis-data status --json --out).
+  # On a hub with separate displays it is not on this box, and the page
+  # says the pack currency is unknown.
+  pack_status: ~/.makerplane/pyefis/status.json

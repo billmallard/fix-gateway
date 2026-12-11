@@ -82,6 +82,15 @@ def test_a_valid_offset_is_applied(bno, database):
     assert run_once(bno, database) == 5
 
 
+def test_a_fractional_offset_is_applied_whole(bno, database):
+    # The pyEfis system menu sets the offset in 0.1 deg steps (PSET2): the
+    # confirmed value is what moves PITCH, not its whole-degree part.
+    database.write("PITCHSET", 2.7)
+    assert run_once(bno, database) == pytest.approx(2.7)
+    database.write("PITCHSET", -0.4)
+    assert run_once(bno, database) == pytest.approx(-0.4)
+
+
 def test_pitchset_write_past_the_bound_is_clamped_to_ten(database):
     database.write("PITCHSET", 45.0)
     assert database.read("PITCHSET")[0] == 10.0
@@ -113,6 +122,19 @@ def test_a_held_offset_does_not_go_old(bno, database):
     item.timestamp = time.time() - 3600
     assert database.read("PITCHSET")[2] is False
     assert run_once(bno, database) == 5
+
+
+def test_the_plugin_starts_and_stops(bno, database, monkeypatch):
+    # The base's run() refuses a plugin that is not on its loop_body()
+    # template; this plugin called it first, so it never started.
+    monkeypatch.setattr(FakeBNO, "read_euler", lambda self: LEVEL)
+    plugin = bno.Plugin("bno055", {}, {})
+    plugin.start()
+    try:
+        assert plugin.is_running()
+    finally:
+        plugin.shutdown()
+    assert not plugin.thread.is_alive()
 
 
 def test_state_persist_holds_pitchset_across_a_restart():

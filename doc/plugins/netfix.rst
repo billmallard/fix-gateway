@@ -61,6 +61,11 @@ hotspot or a simulator bench.  On a network it does not need, any host that
 can reach port 3490 can write data to the displays.  This applies to every
 plugin that listens on the network, not only Net-FIX.
 
+**Playback** (``--playback-start-time``) starts its own Net-FIX server on
+port 3490.  It listens on the ``host:`` of the configured Net-FIX server, so
+it is exposed exactly as a normal run is, and on ``127.0.0.1`` if none is
+configured or its ``host:`` is empty.
+
 FIS-B weather request
 ---------------------
 

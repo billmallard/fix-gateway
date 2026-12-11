@@ -1,0 +1,2 @@
+POST / -> 405
+POST /api/keys -> 405

@@ -53,6 +53,7 @@ includes:
   CAS_CONFIG: connections/cas.yaml
   GDL90_OUT_CONFIG: connections/gdl90_out.yaml
   FPL_EXCHANGE_CONFIG: connections/fpl_exchange.yaml
+  AIRCRAFT_PAGE_CONFIG: connections/aircraft_page.yaml
   WX_ONLINE_CONFIG: connections/wx_online.yaml
   AUDIO_CONFIG: connections/audio.yaml
 # This section is used to turn things on or off
@@ -104,6 +105,7 @@ enabled:
   CAS: true
   GDL90_OUT: false
   FPL_EXCHANGE: false
+  AIRCRAFT_PAGE: false
   AUDIO: false
 
 # Our own 24-bit ICAO address, hex, QUOTED (e.g. "A1B2C3"), for the stratux
