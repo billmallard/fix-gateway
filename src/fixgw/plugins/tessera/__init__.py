@@ -505,9 +505,9 @@ class MainThread(threading.Thread):
                 for key, value in writes:
                     # A page file names the keys a press pulses or sets, so
                     # the scan cannot; a mode key's request is the first two,
-                    # the COM page's FLIP-FLOP commands the next two, the
-                    # audio page's requests the last.
-                    # writes: APCMD, APCMDSEQ, COMCMD1, COMCMD2, AUDCMD
+                    # the COM and NAV pages' FLIP-FLOP commands the next
+                    # four, the audio page's requests the last.
+                    # writes: APCMD, APCMDSEQ, COMCMD1, COMCMD2, NAVCMD1, NAVCMD2, AUDCMD
                     self.parent.db_write(key, value)
                 if changed:
                     self.dirty.set()

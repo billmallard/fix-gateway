@@ -1,0 +1,7 @@
+2026-12-11T05:01:42Z start: staged fix-gateway aer-7760/navr2-nav-page at 3858e9c99531bb8e9b1a43ffec5d5490ce3f0b7d, pyEfis aer-7760/bench-nav-stack at 57f45dc7ef05697a701838b2c30fd49e40789a86
+2026-12-11T05:01:58Z start: shipped rail: 7 pages, 1 connected, 1 rail sent
+2026-12-11T05:01:58Z start: rail cut to NAV, nav block 1, RADIO screen with two nav_radio, RADIO binding in
+2026-12-11T05:02:34Z start: fixgw active, pyefis active
+2026-12-11T05:02:35Z start: navr2.py pid 4083973, X-Plane 10.110.10.167
+2026-12-11T05:16:46Z stop: files restored
+2026-12-11T05:18:19Z stop: restore fix-gateway rc=0 (dev 55452b2), pyEfis rc=0 (dev f7f6defa), fixgw active, pyefis active; 14 PASS, 0 FAIL
