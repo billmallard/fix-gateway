@@ -274,11 +274,12 @@ xplane:
         # enabled: true
 
     # ---------------------------------------------------------------------
-    # The loaded flight plan to X-Plane's navigator (FPLX4). Needs the in-sim
+    # The loaded flight plan to X-Plane's navigator (FPLX4, FPLX7). Needs the in-sim
     # plugin xplane-fpl-bridge (https://github.com/billmallard/xplane-fpl-bridge,
     # X-Plane 12.1 or later, the default G1000, GNS 530 or FMS). Each plan the
     # engine accepts is sent, read back and checked, or rolled back whole;
-    # procedures and altitude constraints do not cross yet. XFSTAT and XFMSG
+    # SIDs, STARs and approaches go by coded ident, altitude constraints
+    # do not cross. XFSTAT and XFMSG
     # say how it went, and XFILL (0 off, 1 send) is the pilot's switch. See
     # doc/plugins/xplane.rst, "Flight plan crossfill".
     #   host:   the X-Plane machine (default ipaddress). The in-sim plugin
