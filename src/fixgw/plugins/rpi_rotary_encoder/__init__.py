@@ -141,7 +141,9 @@ class Plugin(plugin.PluginBase):
         block when calling this function.  If the plugin is simply a collection
         of callback functions, those can be setup here and no thread will be
         necessary"""
-        super(Plugin, self).run()
+        # Not super().run(): the base's run() starts a worker only for a
+        # plugin on its loop_body() template, and refuses any other, so
+        # calling it stopped this plugin from starting at all (RPIRUN1).
         self.thread.start()
 
     def stop(self):
