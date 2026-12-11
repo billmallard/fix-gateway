@@ -22,3 +22,6 @@ aircraft_page:
   # On a hub with separate displays it is not on this box, and the page
   # says the pack currency is unknown.
   pack_status: ~/.makerplane/pyefis/status.json
+  # The aircraft's ident (N-number) for each flight's G3X CSV: written in
+  # its header and its file name.  Optional.
+  aircraft_ident: ""

@@ -22,6 +22,11 @@
 # request path onto the recorder's directory, so no path can name a file
 # outside it; the listing leaves out anything that is not a regular file
 # inside that directory, a symlink included.
+#
+# BRF55 (AER-7863, fix-gateway#472) adds each flight, one gateway run, as a
+# Garmin G3X Touch CSV, converted as it downloads by
+# fixgw.plugins.data_recorder.g3x.  It is found the same way, by name in a
+# fresh listing.
 """fixgw.plugins.aircraft_page: the gateway's status, keys, pack currency, recordings and recent log, read-only,
 over HTTP."""
 
@@ -42,7 +47,7 @@ import fixgw.plugin as plugin
 import fixgw.status as status
 import fixgw.plugins.data_recorder as data_recorder
 from fixgw import lanserver, logring
-from fixgw.plugins.data_recorder import segments
+from fixgw.plugins.data_recorder import g3x, segments
 
 NAME = "aircraft_page"
 TITLE = "Aircraft status"
@@ -128,8 +133,9 @@ class Reader:
 
     def __init__(self, pack_path, get_status=status.get_dict, get_failures=None,
                  writers=database.writers, listkeys=database.listkeys, item=database.get_raw_item,
-                 recorder=_running_recorder, ring=logring.get):
+                 recorder=_running_recorder, ring=logring.get, ident=""):
         self.pack_path = pack_path
+        self.ident = ident
         self.recorder = recorder
         self.ring = ring
         self.get_status = get_status
@@ -225,10 +231,18 @@ class Reader:
         return out
 
     def _files(self, root):
-        """(row, {name: path}) for every recording under *root*, newest
-        first.  Only what this lists can be downloaded."""
+        """(rows, {name: path}, {name: run}) for every recording under
+        *root*, newest first, and each flight's G3X CSV by its name.  Only
+        what this lists can be downloaded."""
         real_root = os.path.realpath(root)
-        rows, paths = [], OrderedDict()
+        rows, paths, flights = [], OrderedDict(), OrderedDict()
+        # A flight is a gateway run; its CSV hangs off the run's first
+        # segment and covers every segment of the run that is listed.
+        starts = {}
+        for run in segments.runs(root):
+            run = [s for s in run if _regular_inside(s.path, real_root)]
+            if run:
+                starts[run[0].path] = run
         for seg in reversed(segments.list_segments(root)):
             if not _regular_inside(seg.path, real_root):
                 continue
@@ -240,8 +254,13 @@ class Reader:
             name = os.path.basename(seg.path)
             row = OrderedDict([("name", name), ("date", seg.opened.strftime("%Y-%m-%d")),
                                ("opened", seg.opened.strftime("%H:%M:%S")), ("index", seg.index),
-                               ("bytes", size), ("frames", None)])
+                               ("bytes", size), ("frames", None), ("g3x", None)])
             paths[name] = seg.path
+            run = starts.get(seg.path)
+            if run is not None:
+                csv_name = name[:-len(".json")] + ".csv"
+                row["g3x"] = OrderedDict([("name", csv_name), ("segments", len(run))])
+                flights[csv_name] = run
             if _regular_inside(seg.frames_path, real_root):
                 fname = os.path.basename(seg.frames_path)
                 try:
@@ -250,7 +269,7 @@ class Reader:
                 except OSError:
                     pass
             rows.append(row)
-        return rows, paths
+        return rows, paths, flights
 
     def recordings(self):
         """The data recorder's files, newest first, or state "off" or
@@ -263,7 +282,7 @@ class Reader:
             return out
         out["directory"] = rec["root"]
         try:
-            rows, _ = self._files(rec["root"])
+            rows = self._files(rec["root"])[0]
         except OSError as e:
             rows = []
             out["reason"] = "the recordings directory cannot be read (%s)" % type(e).__name__
@@ -289,6 +308,17 @@ class Reader:
             return None
         try:
             return self._files(rec["root"])[1].get(name)
+        except OSError:
+            return None
+
+    def flight(self, name):
+        """The run a listed flight CSV *name* covers, oldest segment first,
+        or None.  Looked up in a fresh listing, as :meth:`recording_path`."""
+        rec = self.recorder()
+        if rec is None:
+            return None
+        try:
+            return self._files(rec["root"])[2].get(name)
         except OSError:
             return None
 
@@ -456,11 +486,19 @@ def _recordings_html(r):
             frames = '<br><small><a href="/recordings/%s">CAN frames</a> %s</small>' % (
                 urllib.parse.quote(f["frames"]["name"]), _size(f["frames"]["bytes"]))
         note = " <small>(being written)</small>" if f["recording"] else ""
+        if f["g3x"]:
+            n = f["g3x"]["segments"]
+            frames += '<br><small><a href="/flights/%s">Flight as G3X CSV</a> (%s)</small>' % (
+                _e(urllib.parse.quote(f["g3x"]["name"])),
+                "this recording" if n == 1 else "this and the next %d recordings" % (n - 1))
         out.append('<tr><td class="w">%s<br>%s</td><td class="p"><a href="/recordings/%s">%s</a>%s%s</td>'
                    '<td class="w">%s</td></tr>'
                    % (_e(f["date"]), _e(f["opened"]), _e(q), _e(f["name"]), note, frames, _size(f["bytes"])))
     out.append("</table>")
-    out.append("<p><small>A recording being written downloads what is on disk now.</small></p>")
+    out.append("<p><small>A recording being written downloads what is on disk now. A flight is one "
+               "gateway run, from start to shutdown; its G3X CSV is in the Garmin G3X Touch data log format, "
+               "for FlySto, Savvy and other tools that read G3X logs: one row a second, blank where the "
+               "gateway had no value.</small></p>")
     return "\n".join(out)
 
 
@@ -491,10 +529,32 @@ API_INDEX = OrderedDict([
         ("/api/status", "version, every plugin with its running state and status, load failures"),
         ("/api/keys", "keys a plugin has written, or every key with all=1; q= filters by name"),
         ("/api/packs", "data pack currency from makerplane-data's status file, or state unknown"),
-        ("/api/recordings", "the data recorder's files, newest first; each downloads from /recordings/<name>"),
+        ("/api/recordings", "the data recorder's files, newest first; each downloads from /recordings/<name>, "
+                            "and a flight's first file names its G3X CSV, from /flights/<name>"),
         ("/api/log", "the gateway's recent log records, oldest first; level= and logger= filter"),
     ])),
 ])
+
+
+class _Chunked:
+    """A text stream over a binary one, written CHUNK bytes at a time."""
+
+    def __init__(self, raw):
+        self.raw = raw
+        self.parts = []
+        self.size = 0
+
+    def write(self, text):
+        b = text.encode("utf-8")
+        self.parts.append(b)
+        self.size += len(b)
+        if self.size >= CHUNK:
+            self.flush()
+
+    def flush(self):
+        if self.parts:
+            self.raw.write(b"".join(self.parts))
+            self.parts, self.size = [], 0
 
 
 def make_handler(reader, log):
@@ -548,6 +608,26 @@ def make_handler(reader, log):
                     self.wfile.write(chunk)
                     left -= len(chunk)
 
+        def _flight(self, run):
+            # Made as it is sent: a long flight's CSV is megabytes.  No
+            # Content-Length, so HTTP/1.0 ends it by closing.
+            self.send_response(200)
+            self.send_header("Content-Type", "text/csv; charset=utf-8")
+            self.send_header("Content-Disposition",
+                             'attachment; filename="%s"' % g3x.file_name(run, reader.ident))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            if self.command == "HEAD":
+                return
+            out = _Chunked(self.wfile)
+            try:
+                g3x.export(run, out, reader.ident)
+            except OSError as e:
+                # Pruned by the recorder mid-export, or the client left
+                log.info("%s: flight CSV ended early (%s)" % (NAME, type(e).__name__))
+                return
+            out.flush()
+
         def _log_query(self, query):
             try:
                 q = urllib.parse.parse_qs(query, max_num_fields=8)
@@ -594,6 +674,12 @@ def make_handler(reader, log):
                 if found is None:
                     return self._reply(404, "Not found.\n")
                 return self._file(found, os.path.basename(found))
+            if path.startswith("/flights/"):
+                name = urllib.parse.unquote(path[len("/flights/"):])
+                run = reader.flight(name)
+                if run is None:
+                    return self._reply(404, "Not found.\n")
+                return self._flight(run)
             if path == "/api/recordings":
                 return self._json(reader.recordings())
             if path == "/log":
@@ -626,7 +712,8 @@ class Plugin(plugin.PluginBase):
         self.status = OrderedDict()
         self.allow = lanserver.parse_allow(config.get("allow"), self.log)
         self.address = (config.get("host", ""), int(config.get("port", PORT)))
-        self.reader = Reader(os.path.expanduser(str(config.get("pack_status") or PACK_STATUS)))
+        self.reader = Reader(os.path.expanduser(str(config.get("pack_status") or PACK_STATUS)),
+                             ident=str(config.get("aircraft_ident") or ""))
         self.server = None
 
     def run(self):
