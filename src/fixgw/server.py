@@ -35,6 +35,7 @@ import fixgw.quorum as quorum
 from fixgw.plugins.data_recorder import segments
 from os import environ
 from fixgw import cfg
+from fixgw import logring
 import shutil
 import hashlib
 
@@ -242,6 +243,8 @@ def main_setup():
         logging.config.dictConfig(config["logging"])
     else:
         logging.basicConfig()
+    # The aircraft page's "Recent log" view; added before anything else logs
+    logring.install(config.get("recent log records", logring.DEFAULT_RECORDS))
 
     log = logging.getLogger("fixgw")
     if args.verbose:
