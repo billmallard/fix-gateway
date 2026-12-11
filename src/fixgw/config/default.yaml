@@ -86,6 +86,11 @@ connections:
   - AIRCRAFT_PAGE_CONFIG
   - WX_ONLINE_CONFIG
   - AUDIO_CONFIG
+# The last log records the gateway keeps in memory for the aircraft page's
+# Recent log view (connections/aircraft_page.yaml). It keeps what the logging
+# levels below let through, and a copy only: stderr is unchanged. 0 turns it
+# off.
+recent log records: 2000
 # Logging configuration - See Python logging.config module documenation
 # This is logging for system messages, not system data
 # If you want a Flight Data Recorder, see the file connections/data_recorder.yaml
