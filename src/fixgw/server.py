@@ -77,6 +77,20 @@ def load_plugin(name, module, config, config_meta):
         raise
 
 
+# The address playback's netfix server binds: the host of the configured
+# netfix server, else loopback.  netfix has no authentication, so playback
+# must not open it on every interface when normal runs do not (CERT14).
+def playback_netfix_host(connections):
+    for conn in connections.values():
+        if (
+            conn.get("module") == "fixgw.plugins.netfix"
+            and conn.get("type") in ("server", "both")
+            and conn.get("host")
+        ):
+            return conn["host"]
+    return "127.0.0.1"
+
+
 # This function recursively walks the given directory in the installed
 # package and creates a mirror of it in basedir.
 def create_config_dir(basedir):
@@ -308,7 +322,7 @@ def main_setup():
                             "module": "fixgw.plugins.netfix",
                             "load": True,
                             "type": "server",
-                            "host": "0.0.0.0",
+                            "host": playback_netfix_host(config["connections"]),
                             "port": "3490",
                             "buffer_size": 1024,
                         },
