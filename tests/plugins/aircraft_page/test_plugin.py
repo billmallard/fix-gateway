@@ -20,8 +20,10 @@ import fixgw.plugins.fpl_exchange as fx
 LOG = logging.getLogger("test.aircraft_page")
 GETS = ["/", "/status", "/keys", "/keys?q=alt", "/keys?all=1", "/keys?all=1&q=FPLIMP1", "/keys?node=engine%3A1",
         "/keys?node=nowhere", "/api", "/api/status", "/api/keys", "/api/keys?q=alt&all=1", "/api/keys?node=tank%3A1",
-        "/api/packs", "/api/graph"]
-ROUTES = ["/", "/status", "/keys", "/api", "/api/status", "/api/keys", "/api/packs", "/api/graph", "/nowhere"]
+        "/api/packs", "/api/graph", "/recordings", "/api/recordings", "/log", "/log?level=ERROR&logger=fixgw",
+        "/log.txt", "/api/log"]
+ROUTES = ["/", "/status", "/keys", "/api", "/api/status", "/api/keys", "/api/packs", "/api/graph", "/recordings",
+          "/recordings/2026-12-11.10-00-00.000.json", "/api/recordings", "/log", "/log.txt", "/api/log", "/nowhere"]
 
 PACK_DOC = {
     "ok": True,

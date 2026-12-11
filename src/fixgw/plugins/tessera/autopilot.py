@@ -29,11 +29,13 @@ the same key for the same state:
 - **The direct disconnect stays off the panel** (brief 5.7): no key sends
   DISC.
 
-pyEfis's `instruments/autopilot/__init__.py` `reported_state` is the
-original of `lamp`; the tests hold the two to the same table.
+Which state lights which key is declared once, in fixgw.autopilot_names
+(`lamp_state`, BRF45); pyEfis's `instruments/autopilot/__init__.py`
+`reported_state` is checked against it from both repos' CI.
 """
 
-from fixgw.autopilot_names import REQUESTS
+# ACTIVE, ARMED and OFF are the page's lamp states too (page.MODE_LOOKS).
+from fixgw.autopilot_names import ACTIVE, ARMED, OFF, REQUESTS, lamp_state  # noqa: F401
 
 CMD_KEY = "APCMD"
 SEQ_KEY = "APCMDSEQ"
@@ -61,20 +63,6 @@ STATE_KEYS = (
 # Every request but DISC: the disconnect is not a key on a touch panel.
 MODES = tuple(r for r in REQUESTS if r != "DISC")
 
-# The lateral modes a NAV request produces, and the vertical approach
-# guidance an APR request produces (autopilot_panel NAV_LATERAL and
-# APPROACH_VERTICAL).
-NAV_LATERAL = ("GPS", "VOR", "LOC", "BC")
-APPROACH_VERTICAL = ("GS", "GP")
-# Reported modes that light no key: the autopilot holding the attitude it was
-# given, with no mode selected.  Every other name in LATERAL_MODES and
-# VERTICAL_MODES lights a key; a test holds this.
-NO_KEY_LATERAL = ("ROL",)
-NO_KEY_VERTICAL = ("PIT",)
-
-OFF = "off"
-ARMED = "armed"
-ACTIVE = "active"
 UNAVAILABLE = "unavailable"
 NO_DATA = "no_data"
 
@@ -101,49 +89,24 @@ class Reading:
             if old or bad or fail:
                 self.fresh = False
             values[key] = value
-        self.ap = bool(values["APENG"])
-        self.fd = bool(values["FDENG"])
-        self.yd = bool(values["YDENG"])
-        self.lat = _name(values["APLAT"])
-        self.latarm = _names(values["APLATARM"])
-        self.vert = _name(values["APVERT"])
-        self.vertarm = _names(values["APVERTARM"])
-        self.altcap = bool(values["APALTCAP"])
+        # The reported state, in the shape lamp_state takes.
+        self.state = {
+            "APENG": bool(values["APENG"]),
+            "FDENG": bool(values["FDENG"]),
+            "YDENG": bool(values["YDENG"]),
+            "APLAT": _name(values["APLAT"]),
+            "APLATARM": _names(values["APLATARM"]),
+            "APVERT": _name(values["APVERT"]),
+            "APVERTARM": _names(values["APVERTARM"]),
+            "APALTCAP": bool(values["APALTCAP"]),
+        }
         self.caps = _names(values["APCAPS"])
 
 
 def reported(mode, r):
-    """OFF, ARMED or ACTIVE for `mode` from the reported state `r` alone.  A
-    press has no input here: that is the point."""
-    if mode == "AP":
-        return ACTIVE if r.ap else OFF
-    if mode == "FD":
-        return ACTIVE if r.fd else OFF
-    if mode == "YD":
-        return ACTIVE if r.yd else OFF
-    if mode == "LVL":
-        return ACTIVE if "LVL" in (r.lat, r.vert) else OFF
-    if mode in ("HDG", "TRK"):
-        return _axis(r.lat, r.latarm, (mode,))
-    if mode == "NAV":
-        return _axis(r.lat, r.latarm, NAV_LATERAL)
-    if mode == "APR":
-        return _axis(r.vert, r.vertarm, APPROACH_VERTICAL)
-    if mode == "ALT":
-        state = _axis(r.vert, r.vertarm, ("ALT",))
-        # Capturing the selected altitude: ALT is on its way.
-        return ARMED if state == OFF and r.altcap else state
-    if mode in ("VS", "IAS", "VNAV"):
-        return _axis(r.vert, r.vertarm, (mode,))
-    return OFF
-
-
-def _axis(active, armed, names):
-    if active in names:
-        return ACTIVE
-    if any(n in names for n in armed):
-        return ARMED
-    return OFF
+    """OFF, ARMED or ACTIVE for `mode` from the reported state `r` alone, by
+    the declared table.  A press has no input here: that is the point."""
+    return lamp_state(mode, r.state)
 
 
 def lamp(mode, r):

@@ -54,6 +54,7 @@ import time
 from collections import OrderedDict
 
 import fixgw.plugin as plugin
+from fixgw import command_line
 from fixgw.request_channel import RequestChannel
 from fixgw.plugins.sdr_vor import dsp
 
@@ -75,18 +76,8 @@ REQUESTS = (
     ("NAVCMD2", 2, "cmd"),
 )
 
-
-def command_verb(line):
-    """The verb of a ``"<seq> VERB [arg]"`` command, or None when the line
-    does not parse (no seq, or no verb)."""
-    parts = line.split()
-    if len(parts) < 2:
-        return None
-    try:
-        int(parts[0])
-    except ValueError:
-        return None
-    return parts[1].upper()
+# The NAVCMDn verbs.
+VERBS = ("SWAP",)
 
 
 def rtl_sdr_path(configured):
@@ -274,7 +265,7 @@ class Plugin(plugin.PluginBase):
             kind, value = self.requests.popleft()
             side = "active" if kind == "act" else "standby"
             if kind == "cmd":
-                if command_verb(value) != "SWAP":
+                if command_line.verb(value) not in VERBS:
                     self.log.warning(
                         f"NAV{self.slot} command {value!r} refused: SWAP is the only command"
                     )

@@ -54,6 +54,7 @@ import collections
 import struct
 import time
 
+from fixgw import command_line
 from fixgw.plugins.xplane.autopilot import cmnd_packet
 from fixgw.request_channel import RequestChannel
 
@@ -62,6 +63,8 @@ from fixgw.request_channel import RequestChannel
 COM_RREF_BASE = 4000
 # X-Plane has two COM radios.
 RADIOS = (1, 2)
+# The COMCMDd verbs.
+VERBS = ("SWAP",)
 # Each radio's frequency datarefs, in kHz with 8.33 kHz spacing (122800).
 ACT_DREF = "sim/cockpit2/radios/actuators/com{}_frequency_hz_833"
 STD_DREF = "sim/cockpit2/radios/actuators/com{}_standby_frequency_hz_833"
@@ -108,19 +111,6 @@ def _coalesce(pending):
                 continue
         out.append((radio, kind, value))
     return out
-
-
-def _verb(line):
-    """The verb of a ``"<seq> VERB [arg]"`` command, or None when the line
-    does not parse (no seq, or no verb)."""
-    parts = line.split()
-    if len(parts) < 2:
-        return None
-    try:
-        int(parts[0])
-    except ValueError:
-        return None
-    return parts[1].upper()
 
 
 class Radio:
@@ -282,8 +272,7 @@ class Com:
         for radio, kind, value in _coalesce(pending):
             now = self.clock()
             if kind == "cmd":
-                verb = _verb(value)
-                if verb != "SWAP":
+                if command_line.verb(value) not in VERBS:
                     self.log.warning(
                         "xplane: COM%d command %r refused: SWAP is the only "
                         "command", radio.n, value)

@@ -15,6 +15,12 @@ is talking without a shell:
 - **Data packs:** each pack's cycle, status and expiry, and the advisories
   that apply, from makerplane-data's status file when it is on this box;
   "unknown" when it is not.
+- **Recordings** (WEB2, fix-gateway#443): the data recorder's files, newest
+  first, with the date and time each opened and its size, each a download,
+  byte for byte the file on disk. The CAN frame file beside a recording, when
+  frame capture is on, downloads too.
+- **Log** (WEB2): the gateway's last log records, filterable by level and
+  logger, and downloadable as text.
 
 Everything is also JSON, the page's read API (below), for scripts and for the
 pages built on it (WEB2's logs and flight data).
@@ -92,6 +98,10 @@ on.
 | `/` | The diagram |
 | `/status` | Status, the data packs, and the gateway's details (configuration file, CPU and memory, key count) |
 | `/keys` | The keys a plugin has written. `q=` filters by name or description (any case, 64 characters at most); `all=1` lists every key, written or not; `node=` lists one diagram node's keys, written or not |
+| `/recordings` | The data recorder's files, newest first, each linked to its download; or why there are none |
+| `/recordings/<name>` | One listed file, as a download (`application/octet-stream`, `Content-Disposition: attachment`) |
+| `/log` | The recent log, newest first. `level=` shows that level and above (`DEBUG` to `CRITICAL`, or a number); `logger=` shows that logger and the loggers below it, so `fixgw.netfix` covers `fixgw.netfix.client` but not `fixgw.netfixer` |
+| `/log.txt` | The same records as text, oldest first, in the gateway's stderr format, as a download. The same `level=` and `logger=` |
 
 ## The read API
 
@@ -105,6 +115,8 @@ reader must ignore fields it does not know.
 | `GET /api/status` | `version`; `gateway`, the non-plugin entries of the gateway's status; `plugins`, `[{"name", "running", "writes_as", "status": {...}}]` with each plugin's own `get_status()` lines, and `writes_as` the module name its writes carry in `writers` (`flight_gear_simulator` writes as `fgfs`); `load_failures`, `[{"name", "error"}]` |
 | `GET /api/keys` | `filter`, `every`, `count`, `total` and `keys`, `[{"key", "description", "value", "units", "old", "bad", "fail", "secfail", "annunciate", "writers": [...]}]` in key order. The same `q=`, `all=1` and `node=` as `/keys`; with `node=`, also `node`, `{"id", "label"}`, the label null for an id not on the diagram. A non-finite value is sent as its text (`"nan"`), so the reply stays JSON |
 | `GET /api/graph` | The diagram. `nodes`, `[{"id", "kind", "label", "keys": [...], ...}]`, where `kind` is `gateway`, `plugin` (with `state`: `running`, `stopped` or `failed`, `writes_as`, and `error` when failed), `bus`, `canfix_node`, `engine` or `tank` (both with `values`, `[{"key", "name", "present", "written", "value", "units", "flags"}]`; a tank also has `role`). `edges`, `[{"from", "to", "kind"}]`, where `kind` is `runs` (gateway to plugin), `bus` (plugin to bus), `member` (bus to node), `writes` (the plugin or node that wrote a tank's or engine's key) or `feeds` (from the profile only). `fuel`, `{"delivered", "note"}`; `notes`, what the profile names that is not drawn; `profile`, `{"file", "read", "reason"}` |
+| `GET /api/recordings` | `state` (`"on"`, `"stopped"` when the recorder loaded but is not running, `"empty"`, or `"off"` when the gateway loaded no recorder), `reason` when there are no files, `directory`, `recording` (the name of the file being written, or null), `count`, `bytes` (all files, frame files included), and `files`, `[{"name", "date", "opened", "index", "bytes", "recording", "frames": {"name", "bytes"} or null}]`, newest first. `index` is the segment's index in its gateway run, null for an hourly file from before segments |
+| `GET /api/log` | `state` (`"on"`, or `"off"` when `recent log records` is 0), `capacity`, `held`, `level`, `logger`, `count`, and `records`, `[{"time", "level", "logger", "message"}]`, oldest first. The same `level=` and `logger=` as `/log` |
 | `GET /api/packs` | `state` (`"known"` or `"unknown"`), `reason` when unknown, `file`, `written` (the file's time, UTC), `generated` and `worst` from the file, `packs`, `[{"id", "name", "kind", "status", "severity", "cycle", "effective", "expires", "days", "next_cycle", "next_effective", "detail"}]`, and `advisories`, `{"enabled", "checked", "error", "active": [{"id", "severity", "title", "applies", "action"}]}` or null |
 
 `writers` is the runtime registry: a key's writers are the plugins that have
@@ -121,6 +133,37 @@ pack list, or records a failed check. Fields it does not know are ignored. On
 a hub whose displays are separate boxes the file is on the displays, not
 here, and the page says so; a hub-wide pack view is a later question.
 
+### Recordings
+
+The page lists what the `data_recorder` plugin this gateway loaded has
+written, through the recorder's own definition of its layout
+(`data_recorder/segments.py`), so a change to how the recorder names its files
+changes both at once. With the recorder off the page says so; files an
+earlier run left are not looked for, because the page knows the directory
+only from the running recorder's config. A recording still being written
+downloads what is on disk at the moment of the request, up to the recorder's
+last flush (`flush_seconds`).
+
+The page never deletes, renames or accepts a file.
+
+Nothing outside the recorder's directory can be read. A download is found by
+its name in the listing made for that request; the request path is never
+joined onto the directory. The listing leaves out anything that is not a
+regular file inside the directory: a symlink, to a file or to a directory, is
+not listed, and the file is opened without following a link. Tests cover
+`..`, encoded `..`, absolute paths, and both kinds of symlink out.
+
+### Recent log
+
+The gateway logs to stderr (journald on a Pi). It also keeps a copy of its
+last records in memory, `recent log records:` in `default.yaml` (2000 by
+default, 0 for none), from the moment logging is configured at start-up, so
+the start-up records are there. It keeps what the logging levels in
+`default.yaml` let through, `WARNING` and above as shipped; set a lower level
+there to see more. A logging call never waits on the copy: it takes no lock,
+and once full the oldest record is dropped. A message longer than 8192
+characters, traceback included, is cut.
+
 ## Network
 
 - **Off by default** (`AIRCRAFT_PAGE: false`). A test runs the real gateway
@@ -136,7 +179,8 @@ The allow-list and the capped server are `fixgw/lanserver.py`, shared with
 `fpl_exchange` and with `gdl90_out`'s discovery filter.
 
 What this does **not** protect against: anything that can reach the page can
-read every key, the plugin list and the configuration path. There is no
+read every key, the plugin list, the configuration path, the flight
+recordings and the gateway's log. There is no
 login. Keep it on the aircraft's own network, with `allow:` set to it; it is
 never meant to be reachable from the internet.
 

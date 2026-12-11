@@ -44,6 +44,18 @@ def probe():
             result[path] = get(page_port, path)[0]
         result["page links fpl"] = "http://127.0.0.1:%d/" % fpl_port in get(page_port, "/")[1]
         result["fpl links page"] = "http://127.0.0.1:%d/" % page_port in get(fpl_port, "/")[1]
+        for path in ("/recordings", "/log", "/log.txt", "/api/log"):
+            result[path] = get(page_port, path)[0]
+        result["recordings"] = json.loads(get(page_port, "/api/recordings")[1])
+        result["log"] = json.loads(get(page_port, "/api/log")[1])
+        if result["recordings"]["files"]:
+            f = result["recordings"]["files"][0]
+            c = http.client.HTTPConnection("127.0.0.1", page_port, timeout=5)
+            c.request("GET", "/recordings/" + f["name"])
+            got = c.getresponse().read()
+            path = server.plugins["data_recorder"].thread.store.open.path
+            with open(path, "rb") as disk:
+                result["download is the file so far"] = disk.read().startswith(got)
     except OSError as e:
         result["error"] = type(e).__name__
     result["page writers"] = sorted(k for k, v in database.writers().items()
@@ -95,7 +107,7 @@ def test_shipped_off_serves_nothing(tmp_path):
 
 
 def test_turned_on_it_shows_the_gateway_and_writes_nothing(tmp_path):
-    r = run(tmp_path, "enabled:\n  AIRCRAFT_PAGE: true\n  FPL_EXCHANGE: true\n")
+    r = run(tmp_path, "enabled:\n  AIRCRAFT_PAGE: true\n  FPL_EXCHANGE: true\n  DATA_RECORDER: true\n")
     assert "error" not in r and "not started" not in r, r
     plugins = {p["name"]: p["running"] for p in r["status"]["plugins"]}
     assert plugins["aircraft_page"] is True and plugins["fpl_exchange"] is True
@@ -104,3 +116,11 @@ def test_turned_on_it_shows_the_gateway_and_writes_nothing(tmp_path):
                                            "/api/keys?all=1", "/api/packs", "/api/graph"))
     assert r["page links fpl"] and r["fpl links page"]
     assert r["page writers"] == []
+    # WEB2: the recorder's open segment is listed and downloads, and the
+    # recent log ring was installed at start-up with the shipped size.
+    assert all(r[path] == 200 for path in ("/recordings", "/log", "/log.txt", "/api/log"))
+    rec = r["recordings"]
+    assert rec["state"] == "on" and rec["directory"] == str(tmp_path / "config" / ".." / "fdr")
+    assert rec["count"] == 1 and rec["files"][0]["recording"] and rec["files"][0]["index"] == 0
+    assert r["download is the file so far"] is True
+    assert r["log"]["state"] == "on" and r["log"]["capacity"] == 2000
