@@ -24,8 +24,8 @@ No X-Plane and no hardware are involved.
 | `hacc_probe.py` | ACC2 (AER-6593): no plugin. Reads ArduPlane's GPS and SIM_GPS parameters, logs every `GPS_RAW_INT` for 40 s on the ground, then sets `SIM_GPS1_ACC` to 2.0 m and logs 20 s more, to see where `h_acc` comes from. |
 | `hacc_probe_4.7.2.txt` | Its output: `h_acc` is a constant 300 mm, `SIM_GPS1_ACC` (0.3 m) in mm, and follows the parameter to 2000 mm. |
 | `disarm.py` | The gateway never arms ArduPlane (AFC7b, AER-5898). P: the pre-arm checks pass with the plugin up, and ArduPlane must stay disarmed until the transmitter arms it. F: in flight in FBWA the transmitter forces a disarm, and ArduPlane must stay disarmed. |
-| `disarm_4.7.2.log` | `disarm.py` on the fixed plugin: P and F stay disarmed, and `MAVSTATE` reads `DISARMED`. |
-| `disarm_4.7.2_dev.log` | The same on the plugin before AFC7b: the plugin armed ArduPlane in P and re-armed it in F. |
+| `disarm_4.7.2.log` | `disarm.py` on the fixed plugin: P and F stay disarmed. `MAVSTATE` reads `DISARMED` in P and `ERROR` in F (FBWA is a mode the plugin has no name for). |
+| `disarm_4.7.2_dev.log` | The same on the plugin before AFC7b: the plugin armed ArduPlane 1 s after the pre-arm checks passed in P, and re-armed it 1 s after the disarm in F. |
 
 ## Regenerate
 

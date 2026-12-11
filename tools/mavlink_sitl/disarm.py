@@ -12,7 +12,8 @@ transmitter link, which the plugin does not share:
      must stay disarmed for 10 s, and MAVSTATE read DISARMED. The
      transmitter then arms it, and MAVSTATE must read ARMED.
   F. in flight in FBWA, the transmitter forces a disarm. ArduPlane must stay
-     disarmed for 10 s, and MAVSTATE read DISARMED.
+     disarmed for 10 s. MAVSTATE reads ERROR there, as for any mode the
+     plugin has no name for.
 
 AFC7 end to end: ArduPlane SITL, the real mavlink plugin in the real fixgw
 server, a netfix client as the control head, a second MAVLink link as the
@@ -165,8 +166,15 @@ srv = subprocess.Popen(
     env=env, cwd=OUT, stdout=open(OUT + "/server.log", "w"),
     stderr=subprocess.STDOUT, start_new_session=True)
 procs.append(srv)
-time.sleep(4)
-c = socket.create_connection(("127.0.0.1", nf))
+# The server can take well over 4 s to load the database on a busy host.
+for _ in range(120):
+    try:
+        c = socket.create_connection(("127.0.0.1", nf))
+        break
+    except ConnectionRefusedError:
+        time.sleep(0.5)
+else:
+    sys.exit("netfix never came up; see server.log")
 c.settimeout(3)
 buf = [b""]
 
