@@ -6,6 +6,8 @@ A new profile in ``src/fixgw/sim/profiles/`` or recording in
 job with no other change. See ``profile_gate.py``.
 """
 
+import json
+
 import pytest
 
 from fixgw.sim import checks
@@ -133,3 +135,41 @@ def test_annotations_point_at_the_check_in_the_profile(tmp_path):
     assert profile_gate.github_errors(run) == [
         "::error file=src/fixgw/sim/profiles/x.yaml,line=43,title=Simulated flight x::"
         "x: C vs D (+-1) FAILED on 1 of 2 rows; first at t=1.5s C=3 D=1; max error 2.0000 at t=1.5s"]
+
+
+@pytest.mark.parametrize("label, expected", [
+    ("FPLCRS vs EXTCRS (+-2.0 deg)", ("FPLCRS vs EXTCRS", "+-2.0 deg")),
+    ("XTK vs REFXTK (+-0.05 + 2.0%), runs < 2 s tolerated", ("XTK vs REFXTK", "+-0.05 + 2.0%, runs < 2 s tolerated")),
+    ("WPNAME vs REFWPT (equal)", ("WPNAME vs REFWPT", "equal")),
+    ("sequence PAMJI CIMSO on WPNAME", ("sequence PAMJI CIMSO on WPNAME", "exact order")),
+])
+def test_a_label_splits_into_the_check_and_its_tolerance(label, expected):
+    assert profile_gate.split_label(label) == expected
+
+
+def test_record_carries_each_flight_check_tolerance_and_result(tmp_path):
+    # BRF31: the JSON the test-evidence page renders, written by the CI job's --record.
+    fp8 = profile_gate.PROFILES_DIR / "fp8-ksmx-rnav30-missed.yaml"
+    out = tmp_path / "r" / "sim.json"
+    assert profile_gate.main([str(fp8), "--record", str(out), "--repo", "billmallard/fix-gateway",
+                              "--sha", "abc", "--ref", "dev",
+                              "--run-url", "https://github.com/billmallard/fix-gateway/actions/runs/1"]) == 0
+    rec = json.loads(out.read_text())
+    assert (rec["schema"], rec["name"], rec["sha"], rec["ref"]) == ("sim-flights/1", "fix-gateway", "abc", "dev")
+    assert rec["run_url"].endswith("/actions/runs/1")
+    assert (rec["passed"], rec["total"]) == (1, 1)
+    (flight,) = rec["flights"]
+    assert (flight["name"], flight["verdict"], flight["file"]) == (
+        "fp8-ksmx-rnav30-missed", "PASS", "src/fixgw/sim/profiles/fp8-ksmx-rnav30-missed.yaml")
+    assert flight["checks"] and all(c["result"] == "pass" for c in flight["checks"])
+    assert {"check", "tolerance", "result"} <= set(flight["checks"][0])
+    assert any(c["tolerance"] for c in flight["checks"])
+
+
+def test_a_failing_check_is_recorded_with_its_first_failure():
+    r = _result(label="C vs D (+-1)", compared=2, failed=1, max_err=2.0, t_max=1.5, detail="t=1.5s C=3 D=1")
+    run = profile_gate.ProfileRun("x", profile_gate.PROFILES_DIR / "x.yaml", [{}], [r], [1], 2, 2.0, 0.1)
+    (flight,) = profile_gate.record([run], {"x": "known"})["flights"]
+    assert (flight["verdict"], flight["open_finding"]) == ("XFAIL", "known")
+    assert flight["checks"] == [{"check": "C vs D", "tolerance": "+-1", "result": "fail", "compared": 2,
+                                 "failed": 1, "max_err": 2.0, "t_max": 1.5, "detail": "t=1.5s C=3 D=1"}]

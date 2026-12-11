@@ -182,8 +182,9 @@ def test_no_key_sends_disc():
 # -- lamps follow the source ---------------------------------------------------
 
 # (the source's state, the keys lit and how).  The lamp-to-reported-key half
-# of the done-when: each row names the key that lights the lamp.  The same
-# table as pyEfis's autopilot_panel reported_state.
+# of the done-when: each row names the key that lights the lamp.  Worked
+# examples through the plugin; the rule itself is the table in
+# fixgw/autopilot_names.py (BRF45), which pyEfis's head is checked against.
 LAMPS = [
     ({}, {}),
     ({"APENG": True}, {"AP": "ACTIVE"}),
@@ -304,6 +305,12 @@ def test_lvl_is_one_press(rig, database):
     assert "cf" not in tile(panel, 12)
 
 
+# Reported modes that light no key: the autopilot holding the attitude it was
+# given, with no mode selected.  pyEfis's head declares the same.
+NO_KEY_LATERAL = ("ROL",)
+NO_KEY_VERTICAL = ("PIT",)
+
+
 def test_every_reported_mode_lights_a_key_or_is_declared_keyless():
     """A name added to fixgw/autopilot_names.py must light a key here, or be
     declared as lighting none, as pyEfis's test_mode_enums holds the display."""
@@ -314,8 +321,8 @@ def test_every_reported_mode_lights_a_key_or_is_declared_keyless():
         return autopilot.Reading(lambda k: (values[k], False, False, False, False))
 
     for axis, active, armed, keyless in (
-        (LATERAL_MODES, "APLAT", "APLATARM", autopilot.NO_KEY_LATERAL),
-        (VERTICAL_MODES, "APVERT", "APVERTARM", autopilot.NO_KEY_VERTICAL),
+        (LATERAL_MODES, "APLAT", "APLATARM", NO_KEY_LATERAL),
+        (VERTICAL_MODES, "APVERT", "APVERTARM", NO_KEY_VERTICAL),
     ):
         for name in axis:
             lights = [m for m in autopilot.MODES if autopilot.lamp(m, reading(**{active: name})) == "active"]
