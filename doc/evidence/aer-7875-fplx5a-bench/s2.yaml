@@ -1,0 +1,23 @@
+name: fplx5a-s2
+description: >
+  AER-7875 (FPLX5a): KSBA RZS GVO V27 AVOLS KSMX, SR22 G1000. entry 2 (GVO) established mid-leg, then entry 3 (GOLET).
+  xf5a.py on the Beelink pushes the plan into the G1000 in flight through
+  xplane-fpl-bridge and tries call sequences that should put it back on its leg.
+
+departure: KSBA
+destination: KSMX
+
+cifp:
+  cycle: "2611"
+  file: cifp/FAACIFP18-2611-V27-GVO-AVOLS
+
+aircraft: {tas_kt: 110}
+
+start: {fix: GVO, before_nm: 13.0, alt_ft: 7000, heading: on_course}
+
+route:
+  - waypoint: RZS
+  - waypoint: GVO
+  - airway: {id: V27, exit: AVOLS}
+
+end: {after_fix: GOLET, max_s: 1800}
