@@ -1,0 +1,27 @@
+# BENCH ONLY (AER-7760 NAVR2 sim session; the AER-7591 NAVR3 screen): two nav_radio instruments on
+# the RADIO screen. session.sh stop puts the original radio.yaml back.
+RADIO:
+  include:
+  - HMI_ENCODER_BUTTONS
+  module: pyefis.screens.screenbuilder
+  title: Radio Screen
+  layout:
+    rows: 110
+    columns: 200
+  instruments:
+    - type: nav_radio
+      row: 4
+      column: 10
+      span:
+        rows: 48
+        columns: 90
+      options:
+        radio_id: 1
+    - type: nav_radio
+      row: 58
+      column: 10
+      span:
+        rows: 48
+        columns: 90
+      options:
+        radio_id: 2

@@ -1,0 +1,38 @@
+# connections/tessera.yaml pages, live
+    - file: tessera/page.yaml
+    - file: tessera/map.yaml
+    - file: tessera/autopilot.yaml
+    - file: tessera/flightplan.yaml
+    - file: tessera/com.yaml
+    - file: tessera/nav.yaml
+    - file: tessera/audio.yaml
+# database/variables.yaml
+  s: 65 # To
+# @xstatus Connection: tessera
+{
+ "Running": true,
+ "Port": "/dev/tessera",
+ "Connected": true,
+ "Firmware": "1.2.12",
+ "Boot Id": 16053107,
+ "Page": "SPIKE",
+ "Connects": 1,
+ "Refused": 0,
+ "Pushes": 2,
+ "Acks": 2,
+ "Resends": 0,
+ "Invalid": 0,
+ "Too Big": 0,
+ "Presses": 0,
+ "Alerts": 0,
+ "Rails": 1,
+ "Rail Taps": 0,
+ "Pings": 15,
+ "Clock Sets": 1,
+ "Notices": 0,
+ "Restarts": 0,
+ "Last Error": ""
+}
+# fixgw journal since this restart, tessera and error lines
+Dec 11 05:01:43 beelinkpyefis fixgw[4083461]: WARNING:20261211-05:01:43:fixgw.xplane - xplane: recv error ([Errno 9] Bad file descriptor)
+Dec 11 05:01:43 beelinkpyefis fixgw[4083461]: Replacing file: /home/pyefis/makerplane/fixgw/config/connections/tessera.yaml

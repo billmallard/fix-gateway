@@ -9,7 +9,7 @@ variables:
   r: 5  # Encoders
   t: 3  # Fuel Tanks
   n: 5  # Nodes
-  s: 63 # Touchscreen buttons (TESS5: 41 to 43 for the Tessera autopilot page's ALT SEL, VS and IAS focus; TESS7: 44 to 49 for its flight plan launcher keys; DCLTR2: 50 for the map page's DECLUTTER; TESS6: 51 and 52 for the COM1 and COM2 pages' standby focus; MAPCTL2: 53 to 61 for pyEfis's map toggle buttons, AIRPORTS to METAR; MAPCTL3: 62 for TRAFFIC; AIRSP5: 63 for AIRSPACE)
+  s: 65 # Touchscreen buttons (TESS5: 41 to 43 for the Tessera autopilot page's ALT SEL, VS and IAS focus; TESS7: 44 to 49 for its flight plan launcher keys; DCLTR2: 50 for the map page's DECLUTTER; TESS6: 51 and 52 for the COM1 and COM2 pages' standby focus; MAPCTL2: 53 to 61 for pyEfis's map toggle buttons, AIRPORTS to METAR; MAPCTL3: 62 for TRAFFIC; AIRSP5: 63 for AIRSPACE; NAVR2: 64 and 65 for the NAV page's NAV1 and NAV2 standby focus)
   d: 4  # MGL V16 Radios
   w: 3  # Wheels
   f: 100 # Flight plan route slots AND segment-table rows (PA3: raised from 50, matches the GNX's 100-waypoint limit; RS1 indexes FPLSf* on it too)
