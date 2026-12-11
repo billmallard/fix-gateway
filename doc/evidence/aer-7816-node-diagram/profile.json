@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "meta": {
+    "engines": 2,
+    "cylinders": 4,
+    "tanks": 3,
+    "fuel": {
+      "schema": 2,
+      "tanks": [
+        {"id": "tk_l", "label": "L MAIN", "role": "main", "slot": 1,
+         "feeds": [{"to": "engine", "n": 1}], "capacity": 25.0, "unusable": 1.0},
+        {"id": "tk_r", "label": "R MAIN", "role": "main", "slot": 2,
+         "feeds": [{"to": "engine", "n": 2}], "capacity": 25.0, "unusable": 1.0},
+        {"id": "tk_c", "label": "CENTER", "role": "transfer", "slot": 3,
+         "feeds": [{"to": "tank", "id": "tk_l"}, {"to": "tank", "id": "tk_r"}], "capacity": 12.0, "unusable": 0.5}
+      ]
+    }
+  }
+}
