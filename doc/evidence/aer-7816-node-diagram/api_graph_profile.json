@@ -1,0 +1,535 @@
+{
+ "api": 1,
+ "nodes": [
+  {
+   "id": "gateway",
+   "kind": "gateway",
+   "label": "fix-gateway 2.3.0",
+   "keys": []
+  },
+  {
+   "id": "plugin:netfix",
+   "kind": "plugin",
+   "label": "netfix",
+   "state": "running",
+   "writes_as": "netfix",
+   "keys": []
+  },
+  {
+   "id": "plugin:canfix",
+   "kind": "plugin",
+   "label": "canfix",
+   "state": "running",
+   "writes_as": "canfix",
+   "keys": [
+    "CHT11",
+    "CHT12",
+    "CHT13",
+    "CHT14",
+    "CHT21",
+    "CHT22",
+    "CHT23",
+    "CHT24",
+    "FUELQ1",
+    "FUELQ2",
+    "FUELQ3",
+    "TACH1",
+    "TACH2"
+   ]
+  },
+  {
+   "id": "plugin:system",
+   "kind": "plugin",
+   "label": "system",
+   "state": "running",
+   "writes_as": "system",
+   "keys": [
+    "TIMEL",
+    "TIMEZ",
+    "TIMEZH",
+    "TIMEZM",
+    "TIMEZS"
+   ]
+  },
+  {
+   "id": "plugin:annunciate",
+   "kind": "plugin",
+   "label": "annunciate",
+   "state": "running",
+   "writes_as": "annunciate",
+   "keys": []
+  },
+  {
+   "id": "plugin:compute",
+   "kind": "plugin",
+   "label": "compute",
+   "state": "running",
+   "writes_as": "compute",
+   "keys": [
+    "ADF1BRG",
+    "CHTMAX1",
+    "DALT",
+    "EXTGSV",
+    "FUELQT",
+    "GPSBRGT",
+    "NAV1CDIV",
+    "NAV1GSNF",
+    "NAV1GSV",
+    "NAV2CDIV",
+    "NAV2GSNF",
+    "NAV2GSV",
+    "PALT"
+   ]
+  },
+  {
+   "id": "plugin:state_persist",
+   "kind": "plugin",
+   "label": "state_persist",
+   "state": "running",
+   "writes_as": "state_persist",
+   "keys": []
+  },
+  {
+   "id": "plugin:flightplan",
+   "kind": "plugin",
+   "label": "flightplan",
+   "state": "running",
+   "writes_as": "flightplan",
+   "keys": [
+    "CDISCALE",
+    "FPLACTLEG",
+    "FPLACTSEG",
+    "FPLALERT",
+    "FPLAPR",
+    "FPLCDI",
+    "FPLCRS",
+    "FPLFRLAT",
+    "FPLFRLON",
+    "FPLHOLDCOMMIT",
+    "FPLHOLDENT",
+    "FPLHOLDSLOT",
+    "FPLINTEG",
+    "FPLINTMON",
+    "FPLPHASE",
+    "FPLREMDIS",
+    "FPLREMETE",
+    "FPLSEGREM",
+    "FPLSTATE",
+    "FPLSUSPMAP",
+    "FPLTF",
+    "FPLTURN",
+    "FPLXTK",
+    "WPDIS",
+    "WPETE",
+    "WPFROM",
+    "WPLAT",
+    "WPLON",
+    "WPNAME",
+    "WPNEXT"
+   ]
+  },
+  {
+   "id": "plugin:cas",
+   "kind": "plugin",
+   "label": "cas",
+   "state": "running",
+   "writes_as": "cas",
+   "keys": [
+    "CASCNT",
+    "CASMSG1",
+    "CASMSG10",
+    "CASMSG11",
+    "CASMSG12",
+    "CASMSG2",
+    "CASMSG3",
+    "CASMSG4",
+    "CASMSG5",
+    "CASMSG6",
+    "CASMSG7",
+    "CASMSG8",
+    "CASMSG9",
+    "CASSEQ",
+    "CASTOP",
+    "NAVFAIL"
+   ]
+  },
+  {
+   "id": "plugin:aircraft_page",
+   "kind": "plugin",
+   "label": "aircraft_page",
+   "state": "running",
+   "writes_as": "aircraft_page",
+   "keys": []
+  },
+  {
+   "id": "plugin:bmp085",
+   "kind": "plugin",
+   "label": "bmp085",
+   "state": "failed",
+   "writes_as": null,
+   "error": "ModuleNotFoundError: No module named 'Adafruit_BMP'",
+   "keys": []
+  },
+  {
+   "id": "bus:canfix",
+   "kind": "bus",
+   "label": "CAN-FIX bus",
+   "keys": [
+    "CHT11",
+    "CHT12",
+    "CHT13",
+    "CHT14",
+    "CHT21",
+    "CHT22",
+    "CHT23",
+    "CHT24",
+    "FUELQ1",
+    "FUELQ2",
+    "FUELQ3",
+    "TACH1",
+    "TACH2"
+   ]
+  },
+  {
+   "id": "canfix:0x31",
+   "kind": "canfix_node",
+   "label": "Node 0x31",
+   "keys": [
+    "CHT11",
+    "CHT12",
+    "CHT13",
+    "CHT14",
+    "TACH1"
+   ]
+  },
+  {
+   "id": "canfix:0x32",
+   "kind": "canfix_node",
+   "label": "Node 0x32",
+   "keys": [
+    "CHT21",
+    "CHT22",
+    "CHT23",
+    "CHT24",
+    "TACH2"
+   ]
+  },
+  {
+   "id": "canfix:0x40",
+   "kind": "canfix_node",
+   "label": "Node 0x40",
+   "keys": [
+    "FUELQ1",
+    "FUELQ2",
+    "FUELQ3"
+   ]
+  },
+  {
+   "id": "engine:1",
+   "kind": "engine",
+   "label": "Engine 1",
+   "keys": [
+    "TACH1",
+    "CHT11",
+    "CHT12",
+    "CHT13",
+    "CHT14"
+   ],
+   "values": [
+    {
+     "key": "TACH1",
+     "name": "RPM",
+     "present": true,
+     "written": true,
+     "value": 2430,
+     "units": "RPM",
+     "flags": []
+    },
+    {
+     "key": "CHT11",
+     "name": "CHT 1",
+     "present": true,
+     "written": true,
+     "value": 345.0,
+     "units": "degC",
+     "flags": []
+    },
+    {
+     "key": "CHT12",
+     "name": "CHT 2",
+     "present": true,
+     "written": true,
+     "value": 352.0,
+     "units": "degC",
+     "flags": []
+    },
+    {
+     "key": "CHT13",
+     "name": "CHT 3",
+     "present": true,
+     "written": true,
+     "value": 359.0,
+     "units": "degC",
+     "flags": []
+    },
+    {
+     "key": "CHT14",
+     "name": "CHT 4",
+     "present": true,
+     "written": true,
+     "value": 366.0,
+     "units": "degC",
+     "flags": []
+    }
+   ]
+  },
+  {
+   "id": "engine:2",
+   "kind": "engine",
+   "label": "Engine 2",
+   "keys": [
+    "TACH2",
+    "CHT21",
+    "CHT22",
+    "CHT23",
+    "CHT24"
+   ],
+   "values": [
+    {
+     "key": "TACH2",
+     "name": "RPM",
+     "present": true,
+     "written": true,
+     "value": 2400,
+     "units": "RPM",
+     "flags": []
+    },
+    {
+     "key": "CHT21",
+     "name": "CHT 1",
+     "present": true,
+     "written": true,
+     "value": 348.0,
+     "units": "degC",
+     "flags": []
+    },
+    {
+     "key": "CHT22",
+     "name": "CHT 2",
+     "present": true,
+     "written": true,
+     "value": 355.0,
+     "units": "degC",
+     "flags": []
+    },
+    {
+     "key": "CHT23",
+     "name": "CHT 3",
+     "present": true,
+     "written": true,
+     "value": 362.0,
+     "units": "degC",
+     "flags": []
+    },
+    {
+     "key": "CHT24",
+     "name": "CHT 4",
+     "present": true,
+     "written": true,
+     "value": 369.0,
+     "units": "degC",
+     "flags": []
+    }
+   ]
+  },
+  {
+   "id": "tank:1",
+   "kind": "tank",
+   "label": "L MAIN",
+   "role": "main",
+   "keys": [
+    "FUELQ1"
+   ],
+   "values": [
+    {
+     "key": "FUELQ1",
+     "name": "Quantity",
+     "present": true,
+     "written": true,
+     "value": 18.400000000000002,
+     "units": "gal",
+     "flags": []
+    }
+   ]
+  },
+  {
+   "id": "tank:2",
+   "kind": "tank",
+   "label": "R MAIN",
+   "role": "main",
+   "keys": [
+    "FUELQ2"
+   ],
+   "values": [
+    {
+     "key": "FUELQ2",
+     "name": "Quantity",
+     "present": true,
+     "written": true,
+     "value": 17.900000000000002,
+     "units": "gal",
+     "flags": []
+    }
+   ]
+  },
+  {
+   "id": "tank:3",
+   "kind": "tank",
+   "label": "CENTER",
+   "role": "transfer",
+   "keys": [
+    "FUELQ3"
+   ],
+   "values": [
+    {
+     "key": "FUELQ3",
+     "name": "Quantity",
+     "present": true,
+     "written": true,
+     "value": 6.0,
+     "units": "gal",
+     "flags": [
+      "bad"
+     ]
+    }
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "from": "gateway",
+   "to": "plugin:netfix",
+   "kind": "runs"
+  },
+  {
+   "from": "gateway",
+   "to": "plugin:canfix",
+   "kind": "runs"
+  },
+  {
+   "from": "gateway",
+   "to": "plugin:system",
+   "kind": "runs"
+  },
+  {
+   "from": "gateway",
+   "to": "plugin:annunciate",
+   "kind": "runs"
+  },
+  {
+   "from": "gateway",
+   "to": "plugin:compute",
+   "kind": "runs"
+  },
+  {
+   "from": "gateway",
+   "to": "plugin:state_persist",
+   "kind": "runs"
+  },
+  {
+   "from": "gateway",
+   "to": "plugin:flightplan",
+   "kind": "runs"
+  },
+  {
+   "from": "gateway",
+   "to": "plugin:cas",
+   "kind": "runs"
+  },
+  {
+   "from": "gateway",
+   "to": "plugin:aircraft_page",
+   "kind": "runs"
+  },
+  {
+   "from": "gateway",
+   "to": "plugin:bmp085",
+   "kind": "runs"
+  },
+  {
+   "from": "plugin:canfix",
+   "to": "bus:canfix",
+   "kind": "bus"
+  },
+  {
+   "from": "bus:canfix",
+   "to": "canfix:0x31",
+   "kind": "member"
+  },
+  {
+   "from": "bus:canfix",
+   "to": "canfix:0x32",
+   "kind": "member"
+  },
+  {
+   "from": "bus:canfix",
+   "to": "canfix:0x40",
+   "kind": "member"
+  },
+  {
+   "from": "canfix:0x31",
+   "to": "engine:1",
+   "kind": "writes"
+  },
+  {
+   "from": "canfix:0x32",
+   "to": "engine:2",
+   "kind": "writes"
+  },
+  {
+   "from": "canfix:0x40",
+   "to": "tank:1",
+   "kind": "writes"
+  },
+  {
+   "from": "canfix:0x40",
+   "to": "tank:2",
+   "kind": "writes"
+  },
+  {
+   "from": "canfix:0x40",
+   "to": "tank:3",
+   "kind": "writes"
+  },
+  {
+   "from": "tank:1",
+   "to": "engine:1",
+   "kind": "feeds"
+  },
+  {
+   "from": "tank:2",
+   "to": "engine:2",
+   "kind": "feeds"
+  },
+  {
+   "from": "tank:3",
+   "to": "tank:1",
+   "kind": "feeds"
+  },
+  {
+   "from": "tank:3",
+   "to": "tank:2",
+   "kind": "feeds"
+  }
+ ],
+ "fuel": {
+  "delivered": true,
+  "note": null
+ },
+ "notes": [],
+ "profile": {
+  "file": "/tmp/node-diagram.TvHLnj/aircraft_profile.json",
+  "read": true,
+  "reason": null
+ }
+}
