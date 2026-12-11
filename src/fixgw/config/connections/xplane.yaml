@@ -47,9 +47,9 @@ xplane:
         # slots: [Mach, _, VVI_fpm, Gnormal, Gaxial, Gside, _, _]
         4:  [_, _, VS, _, _, ALAT, _, _]
 
-        # idx 16 — Angular velocities
-        # slots: [Qrad_sec, Prad_sec, Rrad_sec, ...]   (pitch/roll/yaw rates)
-        16: [_, _, ROT, _, _, _, _, _]
+        # idx 16 — Angular velocities: not read. Its slots are labelled
+        # rad/s and a row has no scale, so ROT comes from the datarefs
+        # block below, in deg/s (BRF43).
 
         # idx 17 — Pitch, roll, headings (X-Plane 12 layout verified by capture)
         # slots: [Pitch, Roll, Hdg_true, _, Hdg_mag, MagVar, _, Track]
@@ -107,6 +107,10 @@ xplane:
         # Geometric height above MSL (metres) for TALT, the SVS camera height
         # (TALTSRC1, AER-6458).
         TALT:    [sim/flightmodel/position/elevation, 3.28084]
+        # Turn rate in deg/s for the turn coordinator: the body yaw rate,
+        # which DataRefs.txt gives in deg/sec (Rrad is the rad/s twin).
+        # It replaces Data Output row 16, written unscaled (BRF43).
+        ROT:     sim/flightmodel/position/R
         # The FMS's sequencing state (0 normal, 1 OBS, 2 suspended; 12.0.0)
         # and its OBS course (12.1.0), read only, for comparing with the
         # engine's FPLSTATE and FPLCRS on a bench flight (OBS2, AER-6084).

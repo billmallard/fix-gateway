@@ -50,9 +50,11 @@ recv:
   20: [LAT, LONG, _, AGL, _, _, _, _]
 ```
 
-It also maps rows 4 (`VS`, `ALAT`), 16 (`ROT`) and 18 (`AOA`, `TRACK`, `VPATH`).
+It also maps rows 4 (`VS`, `ALAT`) and 18 (`AOA`, `TRACK`, `VPATH`).
 Row 20's MSL slot is not mapped: it is true altitude, whatever the altimeter
-setting. `ALT` comes from a named dataref instead, below.
+setting. `ALT` comes from a named dataref instead, below. So does `ROT`, from
+`sim/flightmodel/position/R` in deg/s: row 16's rates are labelled rad/s, and a
+row has no scale.
 Values of -999 (X-Plane's "no data") are dropped.
 
 ## Named datarefs (`datarefs`)
