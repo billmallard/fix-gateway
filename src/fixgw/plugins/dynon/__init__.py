@@ -67,8 +67,10 @@ class Plugin(plugin.PluginBase):
         roll = int(message[12:17]) / 10.0
         self.db_write("ROLL", roll)
 
-        yaw = int(message[17:20])
-        self.db_write("YAW", yaw)
+        # The 0-359 heading field. It went into YAW, a -180..180 key, which
+        # clamped every heading past 180, and HEAD was never written (BRF43).
+        heading = int(message[17:20])
+        self.db_write("HEAD", heading)
 
         # 1/10 m/s to knots
         speed = round(int(message[20:24]) * 0.194384)
