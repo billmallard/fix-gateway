@@ -6,8 +6,9 @@ Three steps, one record. ``collect`` reads the JUnit XML pytest wrote plus the t
 sources (and, optionally, the spec documents that define requirement IDs) and writes
 ``verification.json``. ``summary`` renders that JSON as Markdown for
 ``$GITHUB_STEP_SUMMARY``. ``page`` renders one or more of those JSON files (pyEfis and
-fix-gateway) as a self-contained static HTML page for Cloudflare Pages. JSON is the
-record; everything else is rendered from it.
+fix-gateway) as a self-contained static HTML page for Cloudflare Pages, with
+fix-gateway's simulated-flight record (``--sim``, written by its ``profile_gate
+--record``) when there is one. JSON is the record; everything else is rendered from it.
 
 Standard library only, so the page job does not need to install the application.
 
@@ -25,7 +26,7 @@ Usage (CI):
         --docs docs --repo billmallard/pyEfis --sha "$GITHUB_SHA" --ref dev \
         --run-url "$RUN_URL" --out reports/verification.json
     python tools/verification_report.py summary reports/verification.json >> "$GITHUB_STEP_SUMMARY"
-    python tools/verification_report.py page reports/verification.json fgw.json --out site
+    python tools/verification_report.py page reports/verification.json fgw.json --sim sim.json --out site
     python tools/verification_report.py check-text docs/safety/*.md site/*.html
 """
 
@@ -40,6 +41,8 @@ import sys
 import xml.etree.ElementTree as ET
 
 SCHEMA = "test-evidence/1"
+# fix-gateway's simulated-flight record, tests/sim/profile_gate.py ``record()`` there.
+SIM_SCHEMA = "sim-flights/1"
 
 # A requirement or test-case ID: EFIS-TAS-001, AI-BANK-001, HSI-TC-101.
 RID = re.compile(r"\b[A-Z]{2,6}(?:-[A-Z]{2,7})?-[A-Z]{2,7}-\d{3}\b")
@@ -523,7 +526,77 @@ def _nav(pages):
     return "<nav>" + "".join(f'<a href="{_e(href)}">{_e(title)}</a>' for href, title in links) + "</nav>"
 
 
-def render_page(records, missing=(), safety=None):
+# A flight's verdict from fix-gateway's gate, in the page's words.
+SIM_VERDICT_WORDS = {
+    "PASS": "pass",
+    "FAIL": "fail",
+    "XFAIL": "expected fail (open finding)",
+    "XPASS": "unexpected pass (open finding to close)",
+}
+
+
+def _sim_verdict_class(verdict):
+    return {"PASS": "r-pass", "XFAIL": "r-dev"}.get(verdict, "r-fail")
+
+
+def render_sim(sim):
+    """The Simulator runs section: each flight fix-gateway's gate flew, its last result and
+    the CI run, then every check with its tolerance. The empty state only with no record."""
+    h = ["<h2 id=sim>Simulator runs</h2>"]
+    if not sim:
+        h.append("<div class=empty><p><b>No simulator results are published yet.</b> The "
+                 "simulated-flight gate in fix-gateway's CI has not published a record on the "
+                 "branch this page tracks.</p></div>")
+        return h
+    sha = sim.get("sha", "")
+    repo = sim.get("repo", "")
+    commit = (f'<a href="https://github.com/{_e(repo)}/commit/{_e(sha)}"><code>{_e(sha[:10])}</code></a>'
+              if sha and repo else "unknown commit")
+    run_url = sim.get("run_url", "")
+    run = f'<a href="{_e(run_url)}">CI run</a>' if run_url else ""
+    flights = sim.get("flights", [])
+    h.append("<p>Each scripted flight profile, and each recorded X-Plane flight, is flown headless "
+             "through the fix-gateway navigation engine in CI, and its checks compare the engine's "
+             "output with a reference navigator inside a stated tolerance. A flight listed as an "
+             "open finding is a known gap: it is expected to fail until the gap is closed.</p>")
+    h.append(f'<p class=muted><b>{_e(sim.get("name") or repo)}</b>, branch <code>{_e(sim.get("ref", ""))}'
+             f"</code>, commit {commit}{' &middot; ' + run if run else ''}, flown "
+             f'{_e(sim.get("generated_utc", ""))}. {sim.get("passed", 0)} of {len(flights)} flights '
+             "pass the gate.</p>")
+    h.append("<table><tr><th>Profile</th><th>Last result</th><th>Checks</th><th>Run</th></tr>")
+    for f in flights:
+        checks = f.get("checks", [])
+        n_ok = sum(1 for c in checks if c.get("result") == "pass")
+        v = f.get("verdict", "")
+        link = f'<a href="{_e(run_url)}">CI run</a>' if run_url else "-"
+        h.append(f'<tr><td><a href="#sim-{_e(_slug(f.get("name", "")))}"><code>{_e(f.get("name"))}'
+                 f"</code></a></td><td class={_sim_verdict_class(v)}>{_e(SIM_VERDICT_WORDS.get(v, v))}</td>"
+                 f"<td>{n_ok} of {len(checks)} pass</td><td>{link}</td></tr>")
+    h.append("</table>")
+    for f in flights:
+        src = (f'<a href="https://github.com/{_e(repo)}/blob/{_e(sha)}/{_e(f.get("file", ""))}">'
+               f'<code>{_e(f.get("file", ""))}</code></a>' if sha and repo else f'<code>{_e(f.get("file", ""))}</code>')
+        v = f.get("verdict", "")
+        h.append(f'<details id="sim-{_e(_slug(f.get("name", "")))}"><summary><code>{_e(f.get("name"))}</code> '
+                 f"&middot; {_e(SIM_VERDICT_WORDS.get(v, v))}</summary>")
+        h.append(f"<p class=muted>{src}: {_e(str(f.get('rows', '')))} rows, "
+                 f"{_e(str(f.get('duration_s', '')))} s of flight.</p>")
+        if f.get("open_finding"):
+            h.append(f"<p>Open finding: {_e(f['open_finding'])}</p>")
+        h.append("<table><tr><th>Check</th><th>Tolerance</th><th>Result</th><th>Rows compared</th>"
+                 "<th>Rows outside</th><th>Largest error</th><th>First failure</th></tr>")
+        for c in f.get("checks", []):
+            res = c.get("result", "")
+            me = "" if c.get("max_err") is None else f"{c['max_err']:.4f}"
+            h.append(f"<tr><td><code>{_e(c.get('check'))}</code></td><td>{_e(c.get('tolerance'))}</td>"
+                     f"<td class={'r-pass' if res == 'pass' else 'r-fail'}>{_e(res)}</td>"
+                     f"<td>{_e(str(c.get('compared', '')))}</td><td>{_e(str(c.get('failed', '')))}</td>"
+                     f"<td>{_e(me)}</td><td>{_e(c.get('detail'))}</td></tr>")
+        h.append("</table></details>")
+    return h
+
+
+def render_page(records, missing=(), safety=None, sim=None):
     gen = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     safety = safety or {"pages": [], "hazards_by_id": {}}
     hazards_by_id = safety["hazards_by_id"]
@@ -609,9 +682,7 @@ def render_page(records, missing=(), safety=None):
              "exist yet. Until it does, this page has nothing to show here, and an empty table "
              "means exactly that: no reports, not no problems.</p></div>" + QUOTE_MARKER)
 
-    h.append("<h2 id=sim>Simulator runs</h2>")
-    h.append("<div class=empty><p><b>No simulator results are published yet.</b> Results from the "
-             "scripted simulator tier will join this page once that tier runs as a CI gate.</p></div>")
+    h += render_sim(sim)
 
     # Every test, collapsed.
     h.append("<h2 id=tests>Every test</h2>")
@@ -638,6 +709,7 @@ def render_page(records, missing=(), safety=None):
 
     h.append('<p class=muted style="margin-top:40px">Source records: '
              + ", ".join(f'<a href="{_e(r["name"])}.json">{_e(r["name"])}.json</a>' for r in records)
+             + (f', <a href="{SIM_FILE}">{SIM_FILE}</a>' if sim else "")
              + ". Generator: <code>tools/verification_report.py</code> in billmallard/pyEfis.</p>")
     h.append("</main></body></html>")
     return "\n".join(h)
@@ -884,6 +956,44 @@ def safety_site(safety_dir, records):
     return files, {"pages": pages, "hazards_by_id": hazards_by_id}
 
 
+SIM_FILE = "fix-gateway-sim.json"
+
+
+def public_sim(sim):
+    """fix-gateway's simulated-flight record as the site publishes it: every string from the
+    run sanitized and stripped of board ids, the run link kept only on an allowed host."""
+    def clean(text):
+        return strip_board_ids(sanitize(text if isinstance(text, str) else ""))
+    for key in ("repo", "name", "ref", "sha", "generated_utc"):
+        sim[key] = clean(sim.get(key))
+    if not _url_ok(sim.get("run_url") or ""):
+        sim["run_url"] = ""
+    for f in sim.get("flights", []):
+        for key in ("name", "file", "via", "verdict", "open_finding"):
+            f[key] = clean(f.get(key))
+        for c in f.get("checks", []):
+            for key in ("check", "tolerance", "result", "detail"):
+                c[key] = clean(c.get(key))
+    return sim
+
+
+def load_sim(path):
+    """The simulated-flight record at ``path``, for the page; None when there is none, or
+    when it is not a record this generator reads (the page shows the empty state)."""
+    p = pathlib.Path(path) if path else None
+    if not (p and p.is_file()):
+        return None
+    try:
+        sim = json.loads(p.read_text(encoding="utf-8"))
+    except ValueError:
+        sys.stderr.write(f"ignoring {p.name}: not JSON\n")
+        return None
+    if not isinstance(sim, dict) or sim.get("schema") != SIM_SCHEMA:
+        sys.stderr.write(f"ignoring {p.name}: schema is not {SIM_SCHEMA}\n")
+        return None
+    return public_sim(sim)
+
+
 def page(args):
     records = []
     for p in args.records:
@@ -902,9 +1012,12 @@ def page(args):
             return 2
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    files = {"index.html": render_page(records, missing, safety), **safety_files}
+    sim = load_sim(args.sim)
+    files = {"index.html": render_page(records, missing, safety, sim), **safety_files}
     for r in records:
         files[f"{r['name']}.json"] = json.dumps(r, indent=1, sort_keys=True)
+    if sim:
+        files[SIM_FILE] = json.dumps(sim, indent=1, sort_keys=True)
     for name, text in files.items():
         leaks = find_leaks(text)
         if leaks:
@@ -951,6 +1064,9 @@ def main(argv=None):
     p.add_argument("--expect", nargs="*", help="record names to show as missing if absent")
     p.add_argument("--safety", default=None,
                    help="docs/safety directory: render the hazard assessment and tool inventory too")
+    p.add_argument("--sim", default=None,
+                   help="fix-gateway's simulated-flight record (profile_gate --record); the page "
+                        "shows the empty state when the file is absent")
     p.add_argument("--out", required=True)
     t = sub.add_parser("check-text", help="fail on first person or board ids in public .md/.html files")
     t.add_argument("files", nargs="+")
