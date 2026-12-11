@@ -69,7 +69,6 @@
     "ADF1BRG",
     "CHTMAX1",
     "DALT",
-    "EXTGSV",
     "FUELQT",
     "GPSBRGT",
     "NAV1CDIV",
@@ -241,7 +240,7 @@
      "name": "RPM",
      "present": true,
      "written": true,
-     "value": 2400,
+     "value": 2390,
      "units": "RPM",
      "flags": []
     },
@@ -250,7 +249,7 @@
      "name": "CHT 1",
      "present": true,
      "written": true,
-     "value": 342.0,
+     "value": 341.0,
      "units": "degC",
      "flags": []
     },
@@ -259,7 +258,7 @@
      "name": "CHT 2",
      "present": true,
      "written": true,
-     "value": 349.0,
+     "value": 348.0,
      "units": "degC",
      "flags": []
     },
@@ -268,7 +267,7 @@
      "name": "CHT 3",
      "present": true,
      "written": true,
-     "value": 356.0,
+     "value": 355.0,
      "units": "degC",
      "flags": []
     },
@@ -277,7 +276,7 @@
      "name": "CHT 4",
      "present": true,
      "written": true,
-     "value": 363.0,
+     "value": 362.0,
      "units": "degC",
      "flags": []
     }
@@ -300,7 +299,7 @@
      "name": "RPM",
      "present": true,
      "written": true,
-     "value": 2370,
+     "value": 2360,
      "units": "RPM",
      "flags": []
     },
@@ -309,7 +308,7 @@
      "name": "CHT 1",
      "present": true,
      "written": true,
-     "value": 345.0,
+     "value": 344.0,
      "units": "degC",
      "flags": []
     },
@@ -318,7 +317,7 @@
      "name": "CHT 2",
      "present": true,
      "written": true,
-     "value": 352.0,
+     "value": 351.0,
      "units": "degC",
      "flags": []
     },
@@ -327,7 +326,7 @@
      "name": "CHT 3",
      "present": true,
      "written": true,
-     "value": 359.0,
+     "value": 358.0,
      "units": "degC",
      "flags": []
     },
@@ -336,7 +335,7 @@
      "name": "CHT 4",
      "present": true,
      "written": true,
-     "value": 366.0,
+     "value": 365.0,
      "units": "degC",
      "flags": []
     }
@@ -508,7 +507,7 @@
  },
  "notes": [],
  "profile": {
-  "file": "/tmp/node-diagram.TvHLnj/aircraft_profile.json",
+  "file": "/tmp/node-diagram.hfaa3v/aircraft_profile.json",
   "read": false,
   "reason": "no aircraft profile on this box"
  }
