@@ -6,7 +6,7 @@
 # Live writers: `writers` in src/fixgw/database/writers.yaml, and `pyefis`,
 # whose modules are the panel, one writer.  A pilot setting whose external
 # writers follow the panel (`echo`) is not here (ARCHG3b).
-# 52 keys.
+# 51 keys.
 
 AGL: [canfix, mavlink]
 ALAT: [canfix, dynon, mavlink, rpi_bno055, stratux]
@@ -37,7 +37,7 @@ GPS_ACCURACY_VERTICAL: [gpsd, mavlink]
 GPS_FIX_TYPE: [gpsd, mavlink, navigator_adapter]
 GPS_SATS_VISIBLE: [gpsd, mavlink]
 GS: [gpsd, mavlink, navigator_adapter, stratux]
-HEAD: [canfix, mavlink, rpi_bno055, stratux]
+HEAD: [canfix, dynon, mavlink, rpi_bno055, stratux]
 HOBBS1: [canfix, grand_rapids_eis]
 IAS: [canfix, mavlink, onspeed, rpi_virtualwire]
 LAT: [gpsd, mavlink, navigator_adapter]
@@ -68,4 +68,3 @@ VS: [canfix, dynon, mavlink, stratux]
 WPLAT: [flightplan, ifly, navigator_adapter]
 WPLON: [flightplan, ifly, navigator_adapter]
 WPNAME: [flightplan, ifly, navigator_adapter]
-YAW: [dynon, mavlink]
