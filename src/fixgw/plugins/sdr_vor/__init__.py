@@ -49,6 +49,7 @@ import math
 import os
 import select
 import subprocess
+import sys
 import threading
 import time
 from collections import OrderedDict
@@ -436,7 +437,43 @@ class Plugin(plugin.PluginBase):
 
     # -- plugin interface ----------------------------------------------------
 
+    def written_keys(self):
+        """The slot's keys this plugin writes (it only reads NAV<n>CRS)."""
+        return {key for name, key in self.keys.items() if name != "crs"}
+
+    def shared_writers(self):
+        """{plugin name: [keys]} for each other loaded plugin that writes one
+        of this slot's keys. A plugin says what it writes by written_keys()."""
+        server = sys.modules.get("fixgw.server")
+        loaded = getattr(server, "plugins", None) or {}
+        mine = self.written_keys()
+        shared = {}
+        for name, p in loaded.items():
+            written = getattr(p, "written_keys", None)
+            if p is self or written is None:
+                continue
+            keys = sorted(mine & set(written()))
+            if keys:
+                shared[name] = keys
+        return shared
+
     def run(self):
+        # One key, one writer. The supplemental receiver is the side that
+        # yields: refusing X-Plane instead would take attitude, air data and
+        # position off the bus for a day VFR aid.
+        shared = self.shared_writers()
+        if shared:
+            writers = "; ".join(
+                f"{name} ({', '.join(keys)})" for name, keys in sorted(shared.items())
+            )
+            msg = (
+                f"sdr_vor: not starting: NAV{self.slot} is also written by "
+                f"{writers}. Give the slot one writer: move nav_slot, or drop "
+                "the slot from the other source."
+            )
+            self.log.critical(msg)
+            self.channel.close()
+            raise plugin.PluginFail(msg)
         self.log.info(f"sdr_vor on NAV{self.slot}: {SUPPLEMENTAL}")
         self.thread.start()
 
