@@ -31,6 +31,9 @@ import fixgw.plugin as plugin
 # in database/ahrs.yaml, applied here too so a wider custom key cannot pass it.
 PITCHSET_LIMIT = 10.0
 
+# m/s^2 per g, standard gravity.
+STANDARD_GRAVITY = 9.80665
+
 
 class MainThread(threading.Thread):
     def __init__(self, parent):
@@ -81,10 +84,12 @@ class MainThread(threading.Thread):
             self.parent.db_write("ROLL", roll)
             self.parent.db_write("PITCH", pitch)
             time.sleep(self.sleep_time)
+            # read_accelerometer returns m/s^2; ALAT, ANORM and ALONG are in
+            # g. The old divisor of 60 read 1 g as 0.16 g (BRF43).
             x, y, z = self.bno.read_accelerometer()
-            x = -x / 60
-            y = -y / 60
-            z = -z / 60
+            x = -x / STANDARD_GRAVITY
+            y = -y / STANDARD_GRAVITY
+            z = -z / STANDARD_GRAVITY
             self.parent.db_write("ALAT", x)
             self.parent.db_write("ANORM", y)
             self.parent.db_write("ALONG", z)
