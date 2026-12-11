@@ -1,5 +1,6 @@
 import logging
 import re
+import threading
 
 import pytest
 
@@ -144,6 +145,37 @@ def test_a_record_reaching_two_handlers_is_counted_once(logger):
         assert len(second.records) == 10
     finally:
         lg.removeHandler(second)
+
+
+def test_an_argument_that_logs_when_formatted_does_not_deadlock(logger):
+    # The filter formats the first dropped record of an interval for the
+    # summary.  If that formatting logs through the same filter while the
+    # filter holds its lock, the thread waits on itself for ever (AER-7852).
+    lg, handler = logger
+    clock = Clock()
+    filt = RateLimitFilter(rate=10, interval=1.0, clock=clock)
+    handler.addFilter(filt)
+
+    class LogsWhenFormatted:
+        def __str__(self):
+            lg.info("formatting a log argument")
+            return "noisy"
+
+    def run():
+        for _ in range(11):
+            lg.warning("value %s", LogsWhenFormatted())
+        clock.now += 1.0
+        filt.tick()
+
+    worker = threading.Thread(target=run, daemon=True)
+    worker.start()
+    worker.join(timeout=5)
+    assert not worker.is_alive(), "logging deadlocked on the filter's lock"
+    # The argument's own log call is a call site too, and may get a summary.
+    (summary,) = [s for s in suppressed(handler.records)
+                  if s.levelno == logging.WARNING]
+    assert summary_count(summary) == 1
+    assert summary.getMessage().endswith("of: value noisy")
 
 
 def test_install_covers_records_from_child_loggers():
