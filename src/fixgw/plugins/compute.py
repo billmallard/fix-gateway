@@ -1001,6 +1001,11 @@ def magvarFunction(inputs, output, require_leader, altitude=None, stand_aside_fo
             return  # Only the leader can do calculations
         if state["aside"]:
             return
+        # A position nobody wrote is not a position: the expiry of an
+        # unwritten LAT fires this callback too, and a MAGVAR at 0N 0E
+        # written then would stop a demo that has not yet started.
+        if not parent.db_get_item(key).written:
+            return
         o = parent.db_get_item(output)
         sims = [w for w in parent.db_get_item(inputs[0]).writers
                 if w.split(":")[0] in stand_aside_for]

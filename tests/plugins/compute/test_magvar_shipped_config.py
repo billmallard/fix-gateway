@@ -110,6 +110,19 @@ def test_an_old_or_failed_position_gives_an_old_or_failed_magvar(plugin):
     assert fail is True and value == 0.0
 
 
+def test_an_unwritten_position_expiring_writes_nothing(plugin):
+    # At boot LAT/LONG expire unwritten, and their callbacks fire. A demo
+    # watching for 3 s before its first write would see compute's MAGVAR and
+    # refuse to start (tests/test_one_writer.py).
+    db = plugin
+    for key in ("LAT", "LONG"):
+        item = db.get_raw_item(key)
+        item.timestamp -= item.tol / 1000.0 + 1.0
+    db.update()
+    assert db.get_raw_item("LAT").old is True
+    assert db.get_raw_item("MAGVAR").writers == []
+
+
 def test_the_altitude_moves_it_by_hundredths(plugin):
     db = plugin
     db.write("LAT", KSBA[0])
