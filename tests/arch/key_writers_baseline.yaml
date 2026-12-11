@@ -6,7 +6,7 @@
 # Live writers: `writers` in src/fixgw/database/writers.yaml, and `pyefis`,
 # whose modules are the panel, one writer.  A pilot setting whose external
 # writers follow the panel (`echo`) is not here (ARCHG3b).
-# 52 keys.
+# 53 keys.
 
 AGL: [canfix, mavlink]
 ALAT: [canfix, dynon, mavlink, rpi_bno055, stratux]
@@ -29,6 +29,10 @@ EGT14: [canfix, grand_rapids_eis]
 EGT15: [canfix, grand_rapids_eis]
 EGT16: [canfix, grand_rapids_eis]
 FUELF1: [canfix, shadin]
+# FUELF2: not a new writer (BRF37, fix-gateway#454).  canfix and shadin
+# wrote it before; the scan saw neither until it read the database with two
+# engines (CATALOG_VARS).  It holds the shape FUELF1 has, and leaves with it.
+FUELF2: [canfix, shadin]
 FUELQ1: [canfix, grand_rapids_eis]
 FUELQT: [compute, shadin]
 GPS_ACCURACY_HORIZ: [gpsd, mavlink]
