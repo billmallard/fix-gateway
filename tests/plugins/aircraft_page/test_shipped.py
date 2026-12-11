@@ -39,7 +39,8 @@ def probe():
             result["not started"] = str(e)
     try:
         result["status"] = json.loads(get(page_port, "/api/status")[1])
-        for path in ("/", "/keys", "/keys?all=1", "/api", "/api/keys?all=1", "/api/packs"):
+        for path in ("/", "/status", "/keys", "/keys?all=1", "/keys?node=engine%3A1", "/api", "/api/keys?all=1",
+                     "/api/packs", "/api/graph"):
             result[path] = get(page_port, path)[0]
         result["page links fpl"] = "http://127.0.0.1:%d/" % fpl_port in get(page_port, "/")[1]
         result["fpl links page"] = "http://127.0.0.1:%d/" % page_port in get(fpl_port, "/")[1]
@@ -98,6 +99,8 @@ def test_turned_on_it_shows_the_gateway_and_writes_nothing(tmp_path):
     assert "error" not in r and "not started" not in r, r
     plugins = {p["name"]: p["running"] for p in r["status"]["plugins"]}
     assert plugins["aircraft_page"] is True and plugins["fpl_exchange"] is True
-    assert all(r[path] == 200 for path in ("/", "/keys", "/keys?all=1", "/api", "/api/keys?all=1", "/api/packs"))
+    assert {p["name"]: p["writes_as"] for p in r["status"]["plugins"]}["fpl_exchange"] == "fpl_exchange"
+    assert all(r[path] == 200 for path in ("/", "/status", "/keys", "/keys?all=1", "/keys?node=engine%3A1", "/api",
+                                           "/api/keys?all=1", "/api/packs", "/api/graph"))
     assert r["page links fpl"] and r["fpl links page"]
     assert r["page writers"] == []
