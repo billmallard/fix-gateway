@@ -1,0 +1,15 @@
+{"t": 1796965354.731, "dref": "nav1_frequency_hz", "v": 10870.0}
+{"t": 1796965354.731, "dref": "nav1_standby_frequency_hz", "v": 11335.0}
+{"t": 1796965354.731, "dref": "nav2_frequency_hz", "v": 11175.0}
+{"t": 1796965354.731, "dref": "nav2_standby_frequency_hz", "v": 11175.0}
+{"t": 1796965380.203, "dref": "nav1_standby_frequency_hz", "v": 11340.0}
+{"t": 1796965382.455, "dref": "nav1_standby_frequency_hz", "v": 11440.0}
+{"t": 1796965384.713, "dref": "nav1_frequency_hz", "v": 11440.0}
+{"t": 1796965384.713, "dref": "nav1_standby_frequency_hz", "v": 10870.0}
+{"t": 1796965386.988, "dref": "nav1_frequency_hz", "v": 11380.0}
+{"t": 1796965391.861, "dref": "nav2_standby_frequency_hz", "v": 11180.0}
+{"t": 1796965394.114, "dref": "nav2_standby_frequency_hz", "v": 11280.0}
+{"t": 1796965396.381, "dref": "nav2_frequency_hz", "v": 11280.0}
+{"t": 1796965396.381, "dref": "nav2_standby_frequency_hz", "v": 11175.0}
+{"t": 1796965398.672, "dref": "nav2_frequency_hz", "v": 11490.0}
+{"t": 1796965401.506, "dref": "nav1_frequency_hz", "v": 10805.0}

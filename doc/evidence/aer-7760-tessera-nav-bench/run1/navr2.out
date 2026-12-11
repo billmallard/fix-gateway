@@ -1,0 +1,24 @@
+1796965354.71 start  {'fgw': '3858e9c99531bb8e9b1a43ffec5d5490ce3f0b7d'}
+1796965355.711 X-Plane reports both radios; settling 20 s  {}
+1796965378.234 00 panel on the NAV page PASS {'page': 'NAV', 'connected': True, 'tiles': {1: ('108.70', '#FFFFFF'), 2: (None, '#FFFFFF'), 3: ('113.35', '#FFFFFF'), 4: ('', '#FFFFFF'), 7: ('111.75', '#FFFFFF'), 8: (None, '#FFFFFF'), 9: ('111.75', '#FFFFFF'), 10: ('', '#FFFFFF'), 18: (None, '#FFFFFF')}}
+1796965378.4 press  {'key': 'NAV1 STANDBY', 'key_id': 3}
+1796965378.95 A1 standby focus PASS {'pulsed': 'TSBTN164'}
+1796965380.718 B11 inner detent PASS {'before': 113350, 'want': 113400, 'got': 113400, 'xplane': 113400, 'tile': '113.40', 'other': (111750, 111750)}
+1796965382.985 B12 outer detent PASS {'before': 113400, 'want': 114400, 'got': 114400, 'xplane': 114400, 'tile': '114.40', 'other': (111750, 111750)}
+1796965384.651 press  {'key': 'FLIP-FLOP 1', 'key_id': 2}
+1796965385.254 D1 flip-flop PASS {'before': {'act': 108700, 'std': 114400}, 'after': {'act': 114400, 'std': 108700}, 'xplane_act': 114400, 'command': '1 SWAP', 'tiles': {'act': '114.40', 'std': '108.70'}, 'other': (111750, 111750)}
+1796965386.92 sim dref  {'dataref': 'sim/cockpit2/radios/actuators/nav1_frequency_hz', 'value': 11380}
+1796965387.471 S1 sim tune follows PASS {'want': 113800, 'got': 113800, 'seconds': 0.05, 'xplane': 114400, 'tile': '113.80', 'other': (111750, 111750)}
+1796965388.337 I1 ident PASS {'want': 'GVO', 'got': ('GVO', False), 'seconds': 0.201, 'tile': ('GVO', '#FFFFFF')}
+1796965390.002 press  {'key': 'NAV2 STANDBY', 'key_id': 9}
+1796965390.554 A2 standby focus PASS {'pulsed': 'TSBTN165'}
+1796965392.372 B21 inner detent PASS {'before': 111750, 'want': 111800, 'got': 111800, 'xplane': 111800, 'tile': '111.80', 'other': (113800, 108700)}
+1796965394.639 B22 outer detent PASS {'before': 111800, 'want': 112800, 'got': 112800, 'xplane': 112800, 'tile': '112.80', 'other': (113800, 108700)}
+1796965396.304 press  {'key': 'FLIP-FLOP 2', 'key_id': 8}
+1796965396.906 D2 flip-flop PASS {'before': {'act': 111750, 'std': 112800}, 'after': {'act': 112800, 'std': 111750}, 'xplane_act': 112800, 'command': '1 SWAP', 'tiles': {'act': '112.80', 'std': '111.75'}, 'other': (113800, 108700)}
+1796965398.571 sim dref  {'dataref': 'sim/cockpit2/radios/actuators/nav2_frequency_hz', 'value': 11490}
+1796965399.122 S2 sim tune follows PASS {'want': 114900, 'got': 114900, 'seconds': 0.05, 'xplane': 112800, 'tile': '114.90', 'other': (113800, 108700)}
+1796965399.788 I2 ident PASS {'want': 'RZS', 'got': ('RZS', False), 'seconds': 0.0, 'tile': ('RZS', '#FFFFFF')}
+1796965401.454 sim dref  {'dataref': 'sim/cockpit2/radios/actuators/nav1_frequency_hz', 'value': 10805}
+1796965402.459 N1 no station, ident blank PASS {'freq': 108050, 'ident': ('', True), 'tile': ('', '#FFFFFF')}
+1796965402.624 done  {'passed': 14, 'failed': 0, 'inconclusive': 0}

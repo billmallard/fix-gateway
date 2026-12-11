@@ -1,10 +1,53 @@
 # NAVR2 on X-Plane: the one NAV page, both radios (AER-7760)
 
-## Sim run: queued
+## Run 1: both radios pass, 14 of 14
 
-Sim-bench session `3e9315eca07e`, queued 2026-12-10 22:18 UTC for the window
-that opens 23:00 America/Chicago (05:00 UTC, 2026-12-11). The follower is armed
-on the Beelink in `~/bench-scratch/aer7760-run1`. Results go here.
+Sim-bench session `3e9315eca07e`, flown 2026-12-11 05:01:42 to 05:18:19 UTC.
+The Beelink ran fix-gateway at `3858e9c` (`run1/FGW_SHA`) and pyEfis's bench
+stack at `57f45dc7` (`run1/PYEFIS_SHA`: pyEfis#771's `nav_radio` with #825's
+focus buttons), with X-Plane 12 as both NAV receivers. Result: **14 of 14
+cases pass, 0 fail, 0 inconclusive** (`run1/steps.jsonl`). X-Plane's own NAV
+datarefs over RREF are in `run1/truth.jsonl`, and in every case the other
+radio did not move.
+
+| Case | Input | Result |
+|---|---|---|
+| rail | the shipped connection, before the cut | 7 pages live, `Connected: true`, rail sent (`run1/RAIL.txt`) |
+| 00 | panel status | `Page: NAV`, connected |
+| A1 | NAV1 STANDBY (`AD_PRESS 3`) | `TSBTN164` pulsed; pyEfis's RADIO screen took `NAV1STDFREQ` |
+| B11, B12 | knob inner, then outer, 1 detent | NAV1 standby 113.35 -> 113.40 -> 114.40, X-Plane the same |
+| D1 | FLIP-FLOP (`AD_PRESS 2`) | `NAVCMD1 = 1 SWAP`; NAV1 active 114.40, standby 108.70 |
+| S1 | NAV1 active set in X-Plane by DREF | 113.80 on the bus and the page 0.05 s later |
+| I1 | the ident | `NAV1ID = GVO`, fresh, 0.2 s after; IDENT shows GVO |
+| A2 | NAV2 STANDBY (`AD_PRESS 9`) | `TSBTN165` pulsed; the RADIO screen took `NAV2STDFREQ` |
+| B21, B22 | knob inner, then outer, 1 detent | NAV2 standby 111.75 -> 111.80 -> 112.80, X-Plane the same |
+| D2 | FLIP-FLOP (`AD_PRESS 8`) | `NAVCMD2 = 1 SWAP`; NAV2 active 112.80, standby 111.75 |
+| S2 | NAV2 active set in X-Plane by DREF | 114.90 on the bus and the page 0.05 s later |
+| I2 | the ident | `NAV2ID = RZS`, fresh; IDENT shows RZS |
+| N1 | NAV1 active set in X-Plane to 108.05, no station on the route | `NAV1ID` empty and bad; IDENT blank, white, no dashes |
+
+The `xplane` field in S1 and S2 still shows the old active because it was
+read 0.05 s after the DREF, before X-Plane's next RREF reply. `truth.jsonl`
+has X-Plane's own `nav1_frequency_hz` at 11380 and `nav2_frequency_hz` at
+11490 within a second of each DREF. `run1/pyefis_focus.txt` lists screens
+that refused each focus (PFD, PFD_AI_ONLY, EMS, EMS2, FLIGHTPLAN), never
+RADIO.
+
+![The page at B12, D1, I1, B22, I2 and N1](run1/bench_steps.png)
+
+Left to right, top to bottom: B12 (NAV1 tuned), D1 (NAV1 swapped), I1 (NAV1
+tuned in the sim to GVO, its ident shown), B22 (NAV2 tuned), I2 (NAV2 tuned in
+the sim to RZS), N1 (NAV1 on 108.05, no station, IDENT blank). Each is the
+page as the branch's `Page` code drew it from the bus at that moment
+(`run1/layouts/`), rendered by the firmware's own renderer, at half scale.
+On the bench the rail was cut to NAV alone, because no script can tap the
+rail; the drawing shows the shipped seven-page rail. The panel has no
+screenshot of its own.
+
+![pyEfis at B12 and B22](run1/glass_focus.png)
+
+pyEfis's RADIO screen at B12 and B22, at half scale: the knob's cyan focus
+box is on NAV1 standby (114.40), then on NAV2 standby (112.80).
 
 ## Dry runs, 2026-12-10 (no X-Plane)
 
