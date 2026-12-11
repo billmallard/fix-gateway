@@ -32,6 +32,7 @@ import fixgw.database as database
 import fixgw.status as status
 import fixgw.plugin as plugin
 import fixgw.quorum as quorum
+from fixgw import logfilter
 from fixgw.plugins.data_recorder import segments
 from os import environ
 from fixgw import cfg
@@ -61,6 +62,8 @@ plugins = {}
 # shows it rather than leaving it out (BUS1, AER-6931)
 load_failures = {}
 log = None
+# The rate limit on repeated log records (BRF54), or None when turned off
+log_limit = None
 
 
 def load_plugin(name, module, config, config_meta):
@@ -158,6 +161,7 @@ def merge_dict(dest, override):
 def main_setup():
     global config_path
     global log
+    global log_limit
     global preferences
     parser = argparse.ArgumentParser(description="FIX Gateway")
     parser.add_argument("--debug", "-d", action="store_true", help="Run in debug mode")
@@ -243,8 +247,16 @@ def main_setup():
         logging.config.dictConfig(config["logging"])
     else:
         logging.basicConfig()
-    # The aircraft page's "Recent log" view; added before anything else logs
+    # The aircraft page's "Recent log" view; added before the rate limit so
+    # the ring gets the same filter as stderr and a hot loop cannot flush it
     logring.install(config.get("recent log records", logring.DEFAULT_RECORDS))
+    # A warning from a hot loop must not fill the disk: at most `per interval`
+    # records per call site per `interval` seconds, the rest counted in one
+    # summary line.  `per interval: 0` turns it off.
+    limit = config.get("log rate limit") or {}
+    log_limit = logfilter.install(
+        limit.get("per interval", 10), limit.get("interval", 1.0)
+    )
 
     log = logging.getLogger("fixgw")
     if args.verbose:
@@ -434,6 +446,8 @@ def run(args):
             break
         except queue.Empty:
             pass
+        if log_limit:
+            log_limit.tick()
         iteration += 1
         # Every four times through the loop we do some stuff
         if iteration % 4 == 0:
@@ -455,6 +469,8 @@ def run(args):
             log.warning("Plugin {0} did not shutdown properly".format(each))
             cleanstop = False
 
+    if log_limit:
+        log_limit.flush()
     if cleanstop == True:
         log.info("FIX Gateway Exiting Normally")
     else:

@@ -119,6 +119,13 @@ command is in place when the counter lands.
   checks that pyEfis's control head lights a key for each name, or declares
   that none lights (ENUM1, AER-6953). A new name goes there first, and
   lands once the head has a place for it.
+- Which reported state lights which head key is declared once too, in the
+  same file (`LATERAL_LAMPS`, `VERTICAL_LAMPS`, `ENGAGED_BY`, `ARMED_BY`,
+  `NEVER_ARMED` and `lamp_state`, BRF45). The Tessera autopilot page lights
+  from it. pyEfis's control head keeps its own `reported_state`, and the
+  same pyEfis test runs the two side by side on every declared name, in this
+  repo's CI and in pyEfis's: a lamp rule changed on one side goes red until
+  the other agrees.
 - Armed lists are comma-separated with no spaces, for example `GS,ALT`, the
   idiom `FPLfALT` already uses for its constraints. A display shows them in
   the order given. "" means nothing is armed.
@@ -332,9 +339,9 @@ mode. Only the quorum leader acts on a request.
 
 | Request | `MAVREQ*` written | Refused (nothing sent, reason on `APMSG`) when |
 |---|---|---|
-| `AP` | `MAVREQCRUISE`, or `MAVREQTRIM` when engaged | the plugin's status is not `ARMED` (it arms by itself once the pre-arm checks pass) |
+| `AP` | `MAVREQCRUISE`, or `MAVREQTRIM` when engaged | the plugin's status is not `ARMED` (the pilot arms ArduPlane; the plugin never does) |
 | `NAV` | `MAVREQGUIDED`, or `MAVREQCRUISE` when in GUIDED | the autopilot is not engaged; there is no valid waypoint (`MAVWPVALID`) |
-| `DISC` | `MAVREQTRIM` when engaged; when `APDISC` is set, it only acknowledges | the plugin's status is not `ARMED` |
+| `DISC` | `MAVREQTRIM` when engaged; when `APDISC` is set, it only acknowledges | the plugin's status is `ERROR` (disarmed is fine: the surfaces stay live) |
 | any other | nothing | always: "HDG is not available on this autopilot" |
 
 Every request is also refused when no fixed-wing heartbeat has arrived for
@@ -367,7 +374,15 @@ heartbeat:
   caused it: the head, the transmitter's mode switch or a failsafe.
 - `MAVMODE` is written only from the heartbeat: a mode request shows there
   when ArduPlane reports the new mode, not when the plugin sends it (AFC7a).
-  `MAVSTATE`, `MAVMSG` and the buttons that read them are unchanged.
+  `MAVMSG` and the buttons that read `MAVMODE` are unchanged.
+- **The plugin never arms or disarms ArduPlane** (AFC7b, Bill's ruling). In
+  ArduPlane arming gates the throttle, and the pilot owns it: an arm switch,
+  rudder arming, or `ARMING_REQUIRE` 0 where ArduPlane drives only servos.
+  `MAVSTATE` follows the heartbeat's armed flag: `ARMED` or `DISARMED`, and
+  `ERROR` with no link or in a mode the plugin has no name for. Before
+  AFC7b the plugin armed whenever the pre-arm checks passed and its status
+  was not `ARMED`: at start, after a link loss, and after a disarm in FBWA
+  (`tools/mavlink_sitl/disarm.py`).
 - **A mode change the plugin did not make is never undone.** When the
   transmitter or a failsafe takes ArduPlane out of the GUIDED the plugin
   engaged, a new waypoint is not sent and a cleared flight plan does not

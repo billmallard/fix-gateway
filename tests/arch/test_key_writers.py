@@ -338,7 +338,9 @@ def test_relay_sites_names_the_restore_republish(catalog):
     (rel, fn), = ckw.RELAY_SITES
     src = ckw.read(os.path.join(ROOT, rel))
     assert "def %s(self):" % fn in src
-    assert "if self._restoring:\n            return\n        self._load_route_from_db()" in src
+    # The guard sits under the restore lock (BRF46).
+    assert ("with self._restore_lock:\n            if self._restoring:\n                return\n"
+            "            self._load_route_from_db()") in src
     w = [x for x in ckw.scan_writes(ROOT, catalog) if x["module"] == "flightplan"]
     relayed = {x["key"] for x in w if x["category"] == "relay"}
     assert {x["file"] for x in w if x["category"] == "relay"} == {rel}

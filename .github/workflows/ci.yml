@@ -137,7 +137,9 @@ jobs:
     # ENUM1 (AER-6953): and for the autopilot mode and request names in
     # autopilot_names.py, which the control head lights a key from
     # (test_mode_enums.py): declare a new name here only once pyEfis has a
-    # key for it, or names it as one that lights none.
+    # key for it, or names it as one that lights none. BRF45 (AER-7831): the
+    # same test runs the lamp table there (lamp_state) beside the head's
+    # reported_state, so a lamp rule changed here waits for the head.
     - name: Check out pyEfis's FPLMSG words and engine-value tables
       uses: actions/checkout@v6
       with:
@@ -387,7 +389,22 @@ jobs:
         python -m pip install --upgrade pip
         pip install -e .[sim]
     - name: Fly every profile and evaluate its checks
-      run: python -m tests.sim.profile_gate --github --summary "$GITHUB_STEP_SUMMARY"
+      # BRF31: --record writes reports/sim_flights.json, which pyEfis's test-evidence
+      # page renders (it fetches the sim-results artifact of the latest dev run).
+      env:
+        REF: ${{ github.head_ref || github.ref_name }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        python -m tests.sim.profile_gate --github --summary "$GITHUB_STEP_SUMMARY" \
+          --record reports/sim_flights.json --ref "$REF" --run-url "$RUN_URL"
+    - name: Keep the simulated-flight record
+      # A red gate still publishes its record: the page shows the failing check.
+      if: always() && hashFiles('reports/sim_flights.json') != ''
+      uses: actions/upload-artifact@v6
+      with:
+        name: sim-results
+        path: reports/sim_flights.json
+        retention-days: 90
 
   windows-checkout:
     # TESS6e (AER-7392): the tree must check out on Windows. The build job's name

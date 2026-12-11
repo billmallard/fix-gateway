@@ -23,6 +23,9 @@ No X-Plane and no hardware are involved.
 | `baro_session.py` | MAVALT1 (AER-6351): turns `BARO` over netfix at four settings on the ground and three in cruise and logs `ALT`, `TALT`, `PALT`, `AIRPRESS`, then engages GUIDED and reads the `DO_REPOSITION` altitude back from the plugin's tlog. Environment hooks point a display at it and grab the screen; the runs are in `doc/evidence/aer-6351-mavlink-alt`. |
 | `hacc_probe.py` | ACC2 (AER-6593): no plugin. Reads ArduPlane's GPS and SIM_GPS parameters, logs every `GPS_RAW_INT` for 40 s on the ground, then sets `SIM_GPS1_ACC` to 2.0 m and logs 20 s more, to see where `h_acc` comes from. |
 | `hacc_probe_4.7.2.txt` | Its output: `h_acc` is a constant 300 mm, `SIM_GPS1_ACC` (0.3 m) in mm, and follows the parameter to 2000 mm. |
+| `disarm.py` | The gateway never arms ArduPlane (AFC7b, AER-5898). P: the pre-arm checks pass with the plugin up, and ArduPlane must stay disarmed until the transmitter arms it. F: in flight in FBWA the transmitter forces a disarm, and ArduPlane must stay disarmed. |
+| `disarm_4.7.2.log` | `disarm.py` on the fixed plugin: P and F stay disarmed. `MAVSTATE` reads `DISARMED` in P and `ERROR` in F (FBWA is a mode the plugin has no name for). |
+| `disarm_4.7.2_dev.log` | The same on the plugin before AFC7b: the plugin armed ArduPlane 1 s after the pre-arm checks passed in P, and re-armed it 1 s after the disarm in F. |
 
 ## Regenerate
 
@@ -39,20 +42,22 @@ PYTHONPATH=deps python3 reengage.py ../.. re
 PYTHONPATH=deps python3 trace.py re
 PYTHONPATH=deps python3 baro_session.py ../.. baro
 PYTHONPATH=deps python3 hacc_probe.py hacc > hacc_probe_4.7.2.txt
+PYTHONPATH=deps python3 disarm.py ../.. da
 # <from>: 1 s before "A start" in re/session.log; <to>: the "case A:" line
 PYTHONPATH=deps python3 cut_fixture.py re/fc.tlog ../../tests/plugins/mavlink/data/arduplane_4.7.2_reengage.tlog <from> <to>
 ```
 
 The recording used `firmware-version.txt` `4.7.2-FIRMWARE_VERSION_TYPE_OFFICIAL`
 (ArduPilot commit fb773567). The binary, the params, `deps/` and `out/` are not
-committed. SITL instances 7 (TCP 5830/5832), 8 (5840) and 9 (5850, `hacc_probe.py`) are used, so two
-sessions can run on one host. A run takes about two minutes, most of it the
+committed. SITL instances 7 (TCP 5830/5832), 8 (5840), 9 (5850, `hacc_probe.py`) and
+10 (5860/5862, `disarm.py`) are used, so two sessions can run on one host. A run takes about two minutes, most of it the
 takeoff climb.
 
 ## The sequence
 
-1. Wait for the plugin's link and for it to arm ArduPlane (it arms by itself
-   once the pre-arm checks pass).
+1. Wait for the plugin's link, then arm ArduPlane from the transmitter. The
+   plugin never arms it (AFC7b, AER-5898). `session_4.7.2.log` was recorded
+   before that, when the plugin armed by itself once the pre-arm checks passed.
 2. Head: `HDG` (not available), `NAV` (refused, autopilot not engaged).
 3. Transmitter: TAKEOFF, climb to 250 m. Head: `AP` (refused: the plugin's
    status is ERROR in a mode it has no name for).
