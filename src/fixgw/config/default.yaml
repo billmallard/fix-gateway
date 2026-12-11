@@ -94,6 +94,12 @@ log rate limit:
   per interval: 10
   interval: 1.0
 
+# The last log records the gateway keeps in memory for the aircraft page's
+# Recent log view (connections/aircraft_page.yaml). It keeps what the logging
+# levels below and the rate limit above let through, and a copy only: stderr
+# is unchanged. 0 turns it off.
+recent log records: 2000
+
 # Logging configuration - See Python logging.config module documenation
 # This is logging for system messages, not system data
 # If you want a Flight Data Recorder, see the file connections/data_recorder.yaml

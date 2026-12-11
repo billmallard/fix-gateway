@@ -36,6 +36,7 @@ from fixgw import logfilter
 from fixgw.plugins.data_recorder import segments
 from os import environ
 from fixgw import cfg
+from fixgw import logring
 import shutil
 import hashlib
 
@@ -246,6 +247,9 @@ def main_setup():
         logging.config.dictConfig(config["logging"])
     else:
         logging.basicConfig()
+    # The aircraft page's "Recent log" view; added before the rate limit so
+    # the ring gets the same filter as stderr and a hot loop cannot flush it
+    logring.install(config.get("recent log records", logring.DEFAULT_RECORDS))
     # A warning from a hot loop must not fill the disk: at most `per interval`
     # records per call site per `interval` seconds, the rest counted in one
     # summary line.  `per interval: 0` turns it off.
