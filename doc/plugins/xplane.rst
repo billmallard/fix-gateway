@@ -297,8 +297,9 @@ nav -- X-Plane as the NAV radios
 With ``nav: {enabled: true}`` the plugin is the radio behind the NAV radio
 keys for NAV1 and NAV2 (NAVR1, AER-7529; ``doc/nav_radio_keys.md``). It
 subscribes its own datarefs; do not add NAV frequency rows to ``datarefs`` or
-``dataref_writes``, and do not keep a radio here that the ``sdr_vor`` plugin
-writes (``radios: [1]`` leaves NAV2 to it).
+``dataref_writes``. The ``sdr_vor`` plugin refuses to start when this plugin
+writes any key of its slot, and names them: leaving NAV2 to it takes
+``radios: [1]`` and no NAV2 or VOR2 rows in ``datarefs``.
 
 * ``NAVnFREQ`` and ``NAVnSTDFREQ``, MHz, from
   ``sim/cockpit2/radios/actuators/nav#_frequency_hz`` and
