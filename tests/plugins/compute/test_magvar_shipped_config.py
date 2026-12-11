@@ -1,0 +1,181 @@
+"""MAGVAR from position, end to end (BRF49, fix-gateway#466).
+
+The real gpsd plugin, fed gpsd's own JSON, writes a position and a true track
+into the real shipped database, with the real compute plugin running the
+shipped compute.yaml.  With no simulator, MAGVAR is the World Magnetic
+Model's value there, written by compute and fresh, and TRACKM is TRACK made
+magnetic by it.  On a tree without the magvar function MAGVAR is never
+written, and TRACKM is never computed.
+
+A simulator supplies its own MAGVAR, so the function stands aside for one:
+the register's one-writer rule, kept at run time.
+"""
+
+import json
+
+import pytest
+
+import fixgw.plugins.gpsd as gpsd_plugin
+from fixgw import cfg, magmodel
+
+COMPUTE_YAML = "src/fixgw/config/connections/compute.yaml"
+KSBA = (34.42621, -119.84037)
+NOAA_KSBA = 11.71162  # deg east, NOAA's calculator for 2026-12-11 (tests/test_magmodel.py)
+DEC_11 = 2026.9425  # 2026-12-11 as a decimal year
+
+
+@pytest.fixture
+def plugin(database, monkeypatch):
+    import fixgw.plugins.compute
+
+    monkeypatch.setattr(magmodel, "decimal_year", lambda _t: DEC_11)
+    with open(COMPUTE_YAML) as f:
+        cc, meta = cfg.from_yaml(f.read(), metadata=True)
+    pl = fixgw.plugins.compute.Plugin("compute", cc["compute"], meta)
+    pl.start()  # run() adds every callback before start() returns
+    yield database
+    pl.shutdown()
+
+
+def _gpsd(monkeypatch, *tpvs):
+    """Run the real gpsd plugin over these TPV reports, then stop."""
+    p = gpsd_plugin.Plugin("gpsd", {}, {})
+    reports = [{"class": "POLL", "active": 1, "tpv": [dict(t, **{"class": "TPV"})],
+                "sky": [{"class": "SKY", "satellites": [{"used": True}] * 8}]} for t in tpvs]
+
+    class Stream:
+        def write(self, text):
+            pass
+
+        def flush(self):
+            pass
+
+        def readline(self):
+            r = reports.pop(0)
+            if not reports:
+                p.stopping.set()
+            return json.dumps(r) + "\n"
+
+    monkeypatch.setattr(gpsd_plugin.gpsd2, "connect", lambda: None)
+    monkeypatch.setattr(gpsd_plugin.gpsd2, "gpsd_stream", Stream(), raising=False)
+    monkeypatch.setattr(gpsd_plugin.time, "sleep", lambda _s: None)
+    p._work()
+
+
+def _fix(lat, lon, track):
+    return {"mode": 3, "lat": lat, "lon": lon, "track": track, "speed": 60.0,
+            "altMSL": 10.0, "epx": 3.0, "epy": 3.0, "epv": 5.0, "eps": 1.0}
+
+
+def _write_as(module, key, value):
+    """Write `key` as plugin `module` would: the registry names the writer by
+    the innermost fixgw.plugins module on the stack."""
+    import fixgw.database as database
+
+    code = compile("database.write(key, value)", "<{}>".format(module), "exec")
+    exec(code, {"__name__": "fixgw.plugins." + module, "database": database,
+                "key": key, "value": value})
+
+
+def test_gpsd_alone_gives_a_fresh_model_magvar_and_a_magnetic_track(plugin, monkeypatch):
+    db = plugin
+    _gpsd(monkeypatch, _fix(*KSBA, 300.0))
+    value, _, old, bad, fail, _ = db.read("MAGVAR")
+    assert db.get_raw_item("MAGVAR").writers == ["compute"]
+    assert db.get_raw_item("LAT").writers == ["gpsd"]
+    assert (old, bad, fail) == (False, False, False)
+    assert value == pytest.approx(-NOAA_KSBA, abs=0.01)  # 11.7 E is MAGVAR -11.7
+    # TRACKM = TRACK + MAGVAR: true 300 is magnetic 288.3 at Santa Barbara.
+    trackm, _, old, bad, fail, _ = db.read("TRACKM")
+    assert trackm == pytest.approx(300.0 - NOAA_KSBA, abs=0.01)
+    assert trackm != pytest.approx(db.read("TRACK")[0], abs=1.0)
+    assert (old, bad, fail) == (False, False, False)
+
+
+def test_magvar_follows_the_position(plugin, monkeypatch):
+    db = plugin
+    _gpsd(monkeypatch, _fix(*KSBA, 300.0), _fix(42.36454, -71.00518, 300.0))
+    assert db.read("MAGVAR")[0] == pytest.approx(13.936, abs=0.01)  # KBOS, 13.9 W
+
+
+def test_an_old_or_failed_position_gives_an_old_or_failed_magvar(plugin):
+    db = plugin
+    db.write("LAT", KSBA[0])
+    db.write("LONG", KSBA[1])
+    assert db.read("MAGVAR")[2:5] == (False, False, False)
+    db.get_raw_item("LAT").old = True
+    assert db.read("MAGVAR")[2] is True
+    db.get_raw_item("LONG").fail = True
+    value, _, _, _, fail, _ = db.read("MAGVAR")
+    assert fail is True and value == 0.0
+
+
+def test_the_altitude_moves_it_by_hundredths(plugin):
+    db = plugin
+    db.write("LAT", KSBA[0])
+    db.write("LONG", KSBA[1])
+    low = db.read("MAGVAR")[0]
+    db.write("TALT", 33000.0)
+    db.write("LAT", KSBA[0])
+    high = db.read("MAGVAR")[0]
+    assert high != low and abs(high - low) < 0.05
+
+
+def test_bad_where_the_model_does_not_hold(plugin, monkeypatch):
+    db = plugin
+    # The WMM's blackout zone: H 1580 nT, under 2000.
+    db.write("LAT", 89.0)
+    db.write("LONG", -121.0)
+    assert db.read("MAGVAR")[3] is True
+    # 31 deg west of true at 72N 60W, past MAGVAR's +-30: the database would clamp it.
+    db.write("LAT", 72.0)
+    db.write("LONG", -60.0)
+    assert db.read("MAGVAR")[0] == 30.0 and db.read("MAGVAR")[3] is True
+    # Good again at Santa Barbara...
+    db.write("LAT", KSBA[0])
+    db.write("LONG", KSBA[1])
+    assert db.read("MAGVAR")[3] is False
+    # ...and bad there with a clock outside the model's 2025-2030.
+    monkeypatch.setattr(magmodel, "decimal_year", lambda _t: 1970.0)
+    db.write("LAT", KSBA[0])
+    assert db.read("MAGVAR")[3] is True
+
+
+def test_stands_aside_for_a_simulators_position(plugin):
+    db = plugin
+    for sim in ("xplane", "demo", "fgfs"):
+        db.get_raw_item("LAT").writers.clear()
+        _write_as(sim, "LAT", KSBA[0])
+        _write_as(sim, "LONG", KSBA[1])
+        assert db.get_raw_item("MAGVAR").writers == [], sim
+
+
+def test_stands_aside_for_any_other_magvar_writer(plugin):
+    # A replay through netfix writes MAGVAR before the position (the sim
+    # generator's row order), and the model then never writes it.
+    db = plugin
+    _write_as("netfix", "MAGVAR", -5.0)
+    db.write("LAT", KSBA[0])
+    db.write("LONG", KSBA[1])
+    assert db.get_raw_item("MAGVAR").writers == ["netfix"]
+    assert db.read("MAGVAR")[0] == -5.0
+
+
+def test_stands_aside_for_good_once_another_writer_shows(plugin):
+    db = plugin
+    db.write("LAT", KSBA[0])
+    db.write("LONG", KSBA[1])
+    _write_as("netfix", "MAGVAR", -5.0)
+    db.write("LAT", KSBA[0])
+    db.write("LONG", KSBA[1])
+    assert db.read("MAGVAR")[0] == -5.0
+    assert db.get_raw_item("MAGVAR").writers == ["compute", "netfix"]
+
+
+def test_the_shipped_function():
+    with open(COMPUTE_YAML) as f:
+        functions = cfg.from_yaml(f.read())["compute"]["functions"]
+    assert [f for f in functions if f["output"] == "MAGVAR"] == [
+        {"function": "magvar", "inputs": ["LAT", "LONG"], "output": "MAGVAR",
+         "altitude": "TALT", "require_leader": False}
+    ]

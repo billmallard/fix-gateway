@@ -61,6 +61,17 @@ compute:
       inputs: ["LAT", "LONG", "WPLAT", "WPLON"]
       output: GPSBRGT
       require_leader: false
+    # MAGVAR from position (BRF49, fix-gateway#466): the World Magnetic Model
+    # (WMM2025, valid 2025.0-2030.0, fixgw/magmodel) at LAT/LONG, TALT and
+    # today's date, positive west. A GPS gives true track and true bearings;
+    # this is what turns them magnetic below. A simulator writes its own
+    # MAGVAR, so the function stands aside when one supplies the position
+    # (demo, fgfs, xplane) or anything else writes MAGVAR: never two writers.
+    - function: magvar
+      inputs: ["LAT", "LONG"]
+      output: MAGVAR
+      altitude: TALT
+      require_leader: false
     # Make the GPS bearing magnetic for the magnetic compass rose, exactly like
     # TRACK -> TRACKM: GPSBRG (mag) = GPSBRGT (true) + MAGVAR, wrapped [0,360).
     - function: wrap360

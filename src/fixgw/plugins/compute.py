@@ -958,6 +958,103 @@ def wrap360Function(inputs, output, require_leader):
     return func
 
 
+# The position writers that supply their own MAGVAR: the simulators.
+MAGVAR_SIMS = ("demo", "fgfs", "xplane")
+
+
+def magvarFunction(inputs, output, require_leader, altitude=None, stand_aside_for=MAGVAR_SIMS):
+    """Magnetic variation at the aircraft from the World Magnetic Model
+    (BRF49, fix-gateway#466), so an install whose position comes from a GPS
+    has a MAGVAR writer.  MAGVAR is positive west: MAGVAR = -declination.
+
+    inputs: [LAT, LONG].  altitude: an optional key, ft MSL (TALT), used while
+    it is fresh and good, else sea level; it moves the value by hundredths of
+    a degree.  The date is the system clock's.
+
+    One writer of MAGVAR, never two.  A simulator writes its own, so the
+    function stands aside, for the rest of the run, the first time it sees a
+    position written by one of `stand_aside_for`, or MAGVAR written by any
+    other module.  Standing aside is logged once.
+
+    Quality: LAT/LONG's old, bad and fail flags pass through, so an old
+    position gives an old MAGVAR.  Bad as well when the date is outside the
+    model's validity (a dead clock, or a model past its five years), in the
+    WMM's blackout zone near the magnetic poles, or when the variation is
+    beyond MAGVAR's range (+-30) and the database would clamp it.
+    """
+    import time
+
+    import fixgw.magmodel as magmodel
+
+    vals = {}
+    for each in inputs:
+        vals[each] = None
+    state = {"aside": False, "key": None, "value": None, "h": None}
+
+    def _others(item):
+        return [w for w in item.writers if w.split(":")[0] != "compute"]
+
+    def func(key, value, parent):
+        if type(value) != tuple:
+            return  # This might be a meta data update
+        if not quorum.leader and require_leader:
+            return  # Only the leader can do calculations
+        if state["aside"]:
+            return
+        o = parent.db_get_item(output)
+        sims = [w for w in parent.db_get_item(inputs[0]).writers
+                if w.split(":")[0] in stand_aside_for]
+        if sims or _others(o):
+            state["aside"] = True
+            parent.log.info("magvar: {} comes from {}; the magnetic model stands aside".format(
+                output, ", ".join(_others(o) or sims)))
+            return
+        vals[key] = value
+        _refresh_old(vals, parent)
+        flag_old = False
+        flag_bad = False
+        flag_fail = False
+        flag_secfail = False
+        for each in vals:
+            if vals[each] is None:
+                return  # We don't have one of each yet
+            if vals[each][2]:
+                flag_old = True
+            if vals[each][3]:
+                flag_bad = True
+            if vals[each][4]:
+                flag_fail = True
+            if vals[each][5]:
+                flag_secfail = True
+        if flag_fail:
+            _publish(o, 0.0, flag_old, flag_bad, True, flag_secfail)
+            return
+
+        alt_km = 0.0
+        if altitude is not None:
+            a = parent.db_get_item(altitude)
+            av = a.value
+            if a.written and not (av[2] or av[3] or av[4]):
+                alt_km = av[0] * magmodel.FT_TO_KM
+        model = magmodel.model()
+        year = magmodel.decimal_year(time.time())
+        lat = vals[inputs[0]][0]
+        lon = vals[inputs[1]][0]
+        # About 0.6 nm, a kilometre of height and 3.7 days:
+        # the model is ~1.4 ms a call, and moves far less than that between.
+        ckey = (round(lat, 2), round(lon, 2), round(alt_km), round(year, 2))
+        if ckey != state["key"]:
+            d, h = model.field(lat, lon, alt_km, year)
+            state.update(key=ckey, value=-d, h=h)
+        magvar = state["value"]
+        if (not model.valid(year) or state["h"] < magmodel.BLACKOUT_NT
+                or abs(magvar) > 30.0):
+            flag_bad = True
+        _publish(o, magvar, flag_old, flag_bad, False, flag_secfail)
+
+    return func
+
+
 def windTriangle(inputs, output, require_leader):
     """Computes wind speed and direction from GPS wind triangle.
 
@@ -1133,6 +1230,7 @@ class Plugin(plugin.PluginBase):
             "select": selectFunction,
             "remap": remapFunction,
             "wrap360": wrap360Function,
+            "magvar": magvarFunction,
             "wind_triangle": windTriangle,
             "wind_components": windComponents,
         }
@@ -1166,6 +1264,14 @@ class Plugin(plugin.PluginBase):
                         function["output"],
                         req_lead,
                         function.get("unwritten"),
+                    )
+                elif fname == "magvar":
+                    f = aggregate_functions[fname](
+                        function["inputs"],
+                        function["output"],
+                        req_lead,
+                        function.get("altitude"),
+                        tuple(function.get("stand_aside_for", MAGVAR_SIMS)),
                     )
                 elif fname == "remap":
                     f = aggregate_functions[fname](
