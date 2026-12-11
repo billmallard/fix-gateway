@@ -118,4 +118,7 @@ lists, for each key, the plugins that write it, and for some plugins the keys
 they need. It is a record only: the gateway does not load it. From a
 repository checkout, `python tools/check_provider_coverage.py
 preferences.yaml.custom` lists each key an enabled plugin needs that no enabled
-plugin writes, and exits 1 if there is one.
+plugin writes, and exits 1 if there is one. It also warns, and exits 1, when a
+setting stands in for a key beside a live position source: for example
+`gdl90_out`'s `assumed_accuracy_ft` with a GPS navigator enabled, since the
+setting is for sim sources and never for a real GPS.
