@@ -119,6 +119,13 @@ command is in place when the counter lands.
   checks that pyEfis's control head lights a key for each name, or declares
   that none lights (ENUM1, AER-6953). A new name goes there first, and
   lands once the head has a place for it.
+- Which reported state lights which head key is declared once too, in the
+  same file (`LATERAL_LAMPS`, `VERTICAL_LAMPS`, `ENGAGED_BY`, `ARMED_BY`,
+  `NEVER_ARMED` and `lamp_state`, BRF45). The Tessera autopilot page lights
+  from it. pyEfis's control head keeps its own `reported_state`, and the
+  same pyEfis test runs the two side by side on every declared name, in this
+  repo's CI and in pyEfis's: a lamp rule changed on one side goes red until
+  the other agrees.
 - Armed lists are comma-separated with no spaces, for example `GS,ALT`, the
   idiom `FPLfALT` already uses for its constraints. A display shows them in
   the order given. "" means nothing is armed.
