@@ -399,7 +399,8 @@ accepted. A commit the engine refuses leaves ``FPLLDSEQ`` where it was and is
 never sent. Also on connect, and when ``XFILL`` goes from 0 to 1, unless
 X-Plane already holds the plan. A plan is compared by content (each entry's
 ident, type and airway, in order), never as text, because X-Plane rewrites the
-text it saves; so a plan the sim already holds is not sent again.
+text it saves; so a plan the sim already holds is not sent again. Only on the
+ground: see "Not in flight" below.
 
 * The departure and destination airports (``ADEP`` and ``ADES``), always both:
   the first and last fix of the plan's waypoint and airway segments must be
@@ -439,6 +440,8 @@ type check catches.
 ``XP NO LINK``             Crossfill is on and the in-sim plugin cannot be reached (X-Plane not running)
 ``XP OWN PLAN``            Our engine has no plan loaded and X-Plane has one
 ``XP NO FMS``              This X-Plane has no flight plan API (before 12.1)
+``XP HELD IN FLIGHT``      Not sent: ``IAS`` is at or above ``IAS.Vgnd``; it goes on the ground
+``XP HELD NO IAS``         Not sent: ``IAS`` is old, bad or failed, or ``IAS.Vgnd`` is unset
 =========================  ======================================================
 
 ``XFSTAT`` is 0 no link, 1 in step, 2 syncing, 3 partial, 4 differ. It is
@@ -451,14 +454,20 @@ it also reads 0 and old. ``XFILL`` (0 off, 1 send) is the pilot's switch; it sta
 ``state_persist`` keeps it across a restart. The adapter is the only writer of
 ``XFSTAT`` and ``XFMSG``.
 
-**A send in flight restarts X-Plane's navigator at the departure airport.**
-X-Plane puts its navigator on entry 0 whenever a plan is loaded. With the
-autopilot in NAV it then turns back toward the departure airport, and goes on
-along the route once it has sequenced that airport again: a detour of minutes
-(bench, 2026-12-05). Setting X-Plane's active leg from ours is FPLX5's. Until
-then, after a change in flight, put X-Plane's navigator back on the right leg in
-the sim (Activate Leg or Direct-To on the G1000). The bench evidence is in
-``doc/evidence/aer-7315-fplx4-bench/``.
+**Not in flight.** X-Plane puts its navigator on entry 0, the departure
+airport, whenever a plan is loaded, and with the autopilot in NAV it turns back
+toward it (bench, 2026-12-05, ``doc/evidence/aer-7315-fplx4-bench/``). No call
+the in-sim plugin has puts it back on its leg reliably. Toward GVO on the bench
+route, ``direct_to``, ``set_dest``, a walk up the plan, delays, repeats and the
+plugin's own rollback all left the G1000 on GVO but flying the course of the leg
+after it, 10 to 17 nm off, in 17 of 17 tries; toward RZS 2 of 5 did the same,
+and toward SXC and AVOLS none (FPLX5a, 2026-12-12,
+``doc/evidence/aer-7875-fplx5a-bench/``). So the plan goes to X-Plane only on
+the ground, when ``IAS`` is fresh and below ``IAS.Vgnd`` (``init_data``, 40 kt
+by default), the test the annunciator's ``on_ground`` condition uses. In flight
+the send waits, ``XFSTAT`` reads differ and ``XFMSG`` ``XP HELD IN FLIGHT``;
+with no usable airspeed it waits too (``XP HELD NO IAS``). The latest plan goes
+once the aircraft is on the ground. A plan X-Plane already holds is never held.
 
 Each send logs the alignment of our points to X-Plane's entries (brief 5.4) for
 the active-leg work to come (FPLX5); nothing uses it yet.
