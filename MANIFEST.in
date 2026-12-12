@@ -3,3 +3,4 @@ recursive-include src/fixgw/sim/profiles *
 include src/fixgw/sim/PROFILE_FORMAT.md
 include src/fixgw/sim/gateway-replay.yaml
 include src/fixgw/tools/lanesim/dronecan_air_data.yaml
+include src/fixgw/magmodel/WMM2025.COF
