@@ -1,0 +1,8 @@
+{"j": 2, "fix": "GVO", "trial": "A_dto", "recovery": false, "live": "FAIL", "c0": 263.05, "dto": 263.15, "dest": [2], "ident": ["GVO"], "crs": 131.45, "xtk": -10.31, "truth": "FAIL"}
+{"j": 2, "fix": "GVO", "trial": "B_dest", "recovery": false, "live": "FAIL", "c0": 263.05, "dto": null, "dest": [2], "ident": ["GVO"], "crs": 131.45, "xtk": -9.86, "truth": "FAIL"}
+{"j": 2, "fix": "GVO", "trial": "C_walk", "recovery": false, "live": "FAIL", "c0": 263.05, "dto": null, "dest": [2], "ident": ["GVO"], "crs": 131.45, "xtk": -10.41, "truth": "FAIL"}
+{"j": 2, "fix": "GVO", "trial": "E_dto_ack", "recovery": false, "live": "FAIL", "c0": 263.05, "dto": 270.09, "dest": [2], "ident": ["GVO"], "crs": 131.45, "xtk": -11.26, "truth": "FAIL"}
+{"j": 2, "fix": "GVO", "trial": "D_dto_late", "recovery": false, "live": "FAIL", "c0": 263.05, "dto": 271.19, "dest": [2], "ident": ["GVO"], "crs": 131.45, "xtk": -12.07, "truth": "FAIL"}
+{"j": 2, "fix": "GVO", "trial": "F_dest_dto", "recovery": false, "live": "FAIL", "c0": 263.05, "dto": 272.49, "dest": [2], "ident": ["GVO"], "crs": 131.45, "xtk": -12.82, "truth": "FAIL"}
+{"j": 2, "fix": "GVO", "trial": "G_dto_twice", "recovery": false, "live": "FAIL", "c0": 263.05, "dto": 273.22, "dest": [2], "ident": ["GVO"], "crs": 131.45, "xtk": -13.61, "truth": "FAIL"}
+{"j": 2, "fix": "GVO", "trial": "RB_plugin", "recovery": false, "live": "FAIL", "c0": 263.05, "dto": null, "dest": [2], "ident": ["GVO"], "crs": 131.45, "xtk": -14.32, "truth": "FAIL"}
