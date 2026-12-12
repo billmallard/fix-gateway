@@ -32,6 +32,7 @@ import fixgw.database as database
 import fixgw.status as status
 import fixgw.plugin as plugin
 import fixgw.quorum as quorum
+from fixgw import build
 from fixgw import logfilter
 from fixgw.plugins.data_recorder import segments
 from os import environ
@@ -156,6 +157,18 @@ def merge_dict(dest, override):
             merge_dict(dest[k], override[k])
         else:
             dest[k] = override[k]
+
+
+def publish_identity():
+    """GATEWAY_VERSION, and the build beside it (BRF15) for pyEfis's About
+    screen and startup log. A database file from before GATEWAY_BUILD lacks
+    the key; that never stops the gateway."""
+    database.write("GATEWAY_VERSION", __version__)
+    try:
+        database.write("GATEWAY_BUILD", build.gateway_build())
+    except KeyError:
+        logging.getLogger("fixgw").info(
+            "GATEWAY_BUILD not in the database; build not published")
 
 
 def main_setup():
@@ -295,7 +308,7 @@ def main_setup():
         log.error("Database failure, Exiting:" + str(e))
         raise
 
-    database.write("GATEWAY_VERSION", __version__)
+    publish_identity()
     if "initialization files" in config and config["initialization files"]:
         ifiles = config["initialization files"]
         for fn in ifiles:

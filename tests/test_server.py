@@ -309,6 +309,7 @@ def test_main_setup_loads_connections_and_initialization_files(tmp_path):
         patch("fixgw.server.cfg.from_yaml", return_value=(config, config_meta)) as from_yaml,
         patch("fixgw.server.database.init") as database_init,
         patch("fixgw.server.database.write") as database_write,
+        patch("fixgw.server.build.gateway_build", return_value="baseline-2026-12-03"),
         patch("fixgw.server.load_plugin") as load_plugin,
         patch("fixgw.server.status.initialize") as initialize,
         patch("fixgw.server.signal.signal") as signal_handler,
@@ -330,6 +331,7 @@ def test_main_setup_loads_connections_and_initialization_files(tmp_path):
     database_write.assert_has_calls(
         [
             call("GATEWAY_VERSION", server.__version__),
+            call("GATEWAY_BUILD", "baseline-2026-12-03"),
             call("FIRST", "1"),
             call("SECOND", "2"),
         ]
