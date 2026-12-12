@@ -1,11 +1,13 @@
 aircraft_page:
   load: AIRCRAFT_PAGE
   module: fixgw.plugins.aircraft_page
-  # The aircraft's own web page, read-only: the gateway's status, every FIX
+  # The aircraft's own web page, read-only: a diagram of the plugins, the
+  # CAN-FIX nodes, the engines and the tanks, the gateway's status, every FIX
   # key with its value, flags and writer, the data packs' currency, the
   # data recorder's files to download and the gateway's recent log (its size
   # is "recent log records" in default.yaml), on a phone or laptop browser on
-  # the aircraft's Wi-Fi, and the same as JSON for scripts.  Nothing on it changes the aircraft.  Ships off: turn it on
+  # the aircraft's Wi-Fi, and the same as JSON for scripts.  Nothing on it
+  # changes the aircraft.  Ships off: turn it on
   # with AIRCRAFT_PAGE: true under enabled: in preferences.yaml.custom.
   # The page and its read API: doc/plugins/aircraft_page.md.
   #
@@ -22,3 +24,7 @@ aircraft_page:
   # On a hub with separate displays it is not on this box, and the page
   # says the pack currency is unknown.
   pack_status: ~/.makerplane/pyefis/status.json
+  # The aircraft profile config-pull delivers (makerplane-data WEB5), read
+  # for the tanks' labels, roles and feed paths.  Without it the diagram
+  # draws no feed paths and says so.
+  profile: ~/makerplane/pyefis/config/aircraft_profile.json
