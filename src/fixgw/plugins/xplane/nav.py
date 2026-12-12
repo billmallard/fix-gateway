@@ -59,6 +59,7 @@ import struct
 import time
 
 from fixgw import command_line
+from fixgw.plugins.xplane.adapter import XplaneAdapter
 from fixgw.plugins.xplane.autopilot import cmnd_packet
 from fixgw.plugins.xplane.com import _coalesce
 from fixgw.request_channel import RequestChannel
@@ -144,7 +145,7 @@ class Radio:
         return "".join(chars)
 
 
-class Nav:
+class Nav(XplaneAdapter):
     """``parent`` is the plugin (db_read / db_get_item / db_callback_add /
     log), ``send(packet)`` puts one UDP packet on the wire to X-Plane, and
     ``clock`` is a monotonic clock in seconds, replaceable for tests.
@@ -205,6 +206,12 @@ class Nav:
 
     def close(self):
         self.channel.close()
+
+    def written_keys(self):
+        """Each kept radio's frequencies and ident: the NAV slot keys the
+        sdr_vor plugin checks it does not share."""
+        return {key for radio in self.radios
+                for key in (radio.act_key, radio.std_key, radio.id_key)}
 
     def subscriptions(self):
         """(index, dataref) pairs to subscribe over RREF."""

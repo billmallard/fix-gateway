@@ -46,6 +46,7 @@ import struct
 import time
 
 import fixgw.database as database
+from fixgw.plugins.xplane.adapter import XplaneAdapter
 
 # First RREF request index: the plugin's datarefs count from 1000, the
 # autopilot's from 2000, the ADF's from 3000 and the COM radios' from 4000.
@@ -95,7 +96,7 @@ def audio_enabled(config, preferences):
     return on is True
 
 
-class Audio:
+class Audio(XplaneAdapter):
     """``parent`` is the plugin (db_read / db_get_item / db_write / log),
     ``send(packet)`` puts one UDP packet on the wire to X-Plane, and
     ``clock`` is a monotonic clock in seconds, replaceable for tests.
