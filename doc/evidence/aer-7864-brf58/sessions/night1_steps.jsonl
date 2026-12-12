@@ -1,0 +1,3 @@
+{"t": 1797051845.185, "step": "live", "result": "PASS", "seq": 0.0, "obs_crs": 348.441, "crs": 348.441, "hdef": -0.0, "fromto": 0.0, "dest": -1.0, "hmode": 0.0, "hsi_src": 2.0, "dme": 0.0, "xtk": -0.0, "vtu_nm": 17.351}
+{"t": 1797052256.086, "step": "arm", "result": "PASS", "seq": 0.0, "obs_crs": 134.231, "crs": 134.231, "hdef": -0.008, "fromto": 1.0, "dest": 6043.0, "hmode": 2.0, "hsi_src": 2.0, "dme": 4.826, "xtk": -0.007, "vtu_nm": 4.829}
+{"t": 1797052271.123, "step": "obs_on", "result": "FAIL", "cmd": "sim/GPS/g430n1_obs", "seq": 0.0, "obs_crs": 134.236, "crs": 134.236, "hdef": -0.008, "fromto": 1.0, "dest": 6043.0, "hmode": 2.0, "hsi_src": 2.0, "dme": 4.31, "xtk": -0.007, "vtu_nm": 4.312}

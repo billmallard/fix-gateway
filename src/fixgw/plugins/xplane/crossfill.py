@@ -39,6 +39,16 @@ back.  Nothing is half-sent.
 - **Echoes** (brief 3.3): a plan is compared by content, as (ident, type,
   airway) in order, never by text.  A new ``FPLLDSEQ`` whose content X-Plane
   already holds is not sent again.
+- **Only on the ground** (FPLX5a, AER-7875): loading a plan puts X-Plane's
+  navigator on entry 0, and no call puts it back reliably.  On the sim bench
+  (2026-12-12) every way of re-selecting the leg toward GVO -- ``direct_to``,
+  ``set_dest``, a walk up the plan, delays and repeats, the plugin's own
+  rollback -- left the G1000 on GVO but flying the course of the leg after
+  it, 10 to 17 nm off, and 2 of 5 tries toward RZS did the same
+  (``doc/evidence/aer-7875-fplx5a-bench/``).  So a plan goes to X-Plane only
+  while ``IAS`` is below ``IAS.Vgnd``, the annunciator's own on-ground test.
+  In flight it is held (``XP HELD IN FLIGHT``), and with no usable airspeed
+  too (``XP HELD NO IAS``); it goes once the aircraft is on the ground.
 - **X-Plane's own edits** are logged, and the state reads DIFFER, but nothing is
   done about them: this slice only sends (FPLX6 brings the way back).
 
@@ -82,6 +92,11 @@ MAX_ENTRIES = 100
 # install with crossfill off never writes XFSTAT, which then also reads 0
 # and old, so a display tells "lost" from "not in use" by this message.
 NO_LINK_MSG = "XP NO LINK"
+
+# XFMSG for a plan held back because loading it in flight would put X-Plane's
+# navigator on entry 0 (FPLX5a): in flight, or no airspeed to tell.
+HELD_IN_FLIGHT = "XP HELD IN FLIGHT"
+HELD_NO_IAS = "XP HELD NO IAS"
 
 # The first procedure part left out, by segment kind (FPLSfKIND).
 LEFT_OUT = {2: "SID", 3: "STAR", 4: "APPROACH", 5: "APPROACH"}
@@ -341,6 +356,7 @@ class Crossfill:
         self.retry_at = 0.0
         self.last_rx = 0.0
         self.sent = None         # what the last good push expected back
+        self.held = False        # a send waits for the ground (FPLX5a)
 
     # --- the bus ------------------------------------------------------------
     def _read(self, key):
@@ -351,6 +367,21 @@ class Crossfill:
             return int(self._read("XFILL")[0])
         except (KeyError, TypeError, ValueError):
             return 0
+
+    def on_ground(self):
+        """True on the ground, False in flight, None when the airspeed cannot
+        tell: ``IAS`` below ``IAS.Vgnd``, as the annunciator's ``on_ground``
+        condition reads it.  An old, bad or failed ``IAS``, or no ``Vgnd``,
+        is None."""
+        try:
+            item = self.parent.db_get_item("IAS")
+            vgnd = item.get_aux_value("Vgnd")
+        except (KeyError, AttributeError):
+            return None
+        ias, _annunciate, old, bad, fail, _secfail = item.value
+        if vgnd is None or ias is None or old or bad or fail:
+            return None
+        return float(ias) < float(vgnd)
 
     def _publish(self, status=None, message=None, lost=False):
         """Write XFSTAT (refreshed every call, so it goes old when the link
@@ -558,6 +589,7 @@ class Crossfill:
     def sync(self):
         """Send the loaded plan if X-Plane does not hold it already."""
         self.want_sync = False
+        self.held = False
         hello = self.hello or {}
         if hello.get("proto") != PROTO or not hello.get("api"):
             return
@@ -582,6 +614,15 @@ class Crossfill:
             self.sent = (entries, left_out)
             self._publish(PARTIAL if left_out else IN_STEP, left_out)
             self.first_sync = False
+            return
+        ground = self.on_ground()
+        if ground is not True:
+            # A load in flight puts X-Plane on entry 0, and nothing puts it
+            # back on its leg reliably (FPLX5a): wait for the ground.
+            self.held = True
+            self.log.info("xplane: crossfill: plan held: %s",
+                          "in flight" if ground is False else "no airspeed")
+            self._publish(DIFFER, HELD_IN_FLIGHT if ground is False else HELD_NO_IAS)
             return
         cycle = str(self._read("FPLDBCYC")[0] or "") if "FPLDBCYC" in self.parent.db_list() else ""
         if not (cycle.isdigit() and len(cycle) == 4):
@@ -628,6 +669,13 @@ class Crossfill:
                 self.log.error("xplane: crossfill: no answer to the rollback of gen %d", p["gen"])
                 self._publish(DIFFER, p["failure"])
             return
+        if self.held and self.pending is None:
+            ground = self.on_ground()
+            if ground:
+                self.want_sync = True
+            else:
+                # still held; the message follows the airspeed's reason
+                self._publish(None, HELD_IN_FLIGHT if ground is False else HELD_NO_IAS)
         if self.want_sync and self.pending is None and self.hello is not None \
                 and self.xp_plan is not None and now >= self.retry_at:
             self.sync()

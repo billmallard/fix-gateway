@@ -1,0 +1,42 @@
+{"t": 1.1, "msg": "route", "fixes": ["RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS"], "start_at": "SXC"}
+{"t": 34.6, "msg": "X-Plane flying after 33 s"}
+{"t": 56.1, "msg": "up to speed", "unpause_s": 15.5, "speed_s": 4.2}
+{"t": 60.7, "msg": "fms loaded (en route)", "primary": ["KSBA", "RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS", "KSMX"]}
+{"t": 63.3, "msg": "autopilot coupled to GPS", "ias": 108, "alt_ft": 6873}
+{"t": 64.4, "msg": "sequence", "plan": "primary", "dest": 11, "fix": "SXC"}
+{"t": 77.6, "msg": "sequence", "plan": "primary", "dest": 0, "fix": "KSMX"}
+{"t": 81.6, "msg": "sequence", "plan": "primary", "dest": 11, "fix": "SXC"}
+{"t": 99.9, "msg": "sequence", "plan": "primary", "dest": 0, "fix": "KSMX"}
+{"t": 104.0, "msg": "sequence", "plan": "primary", "dest": 11, "fix": "SXC"}
+{"t": 122.3, "msg": "sequence", "plan": "primary", "dest": 0, "fix": "KSMX"}
+{"t": 126.4, "msg": "sequence", "plan": "primary", "dest": 11, "fix": "SXC"}
+{"t": 144.7, "msg": "sequence", "plan": "primary", "dest": 0, "fix": "KSMX"}
+{"t": 152.8, "msg": "sequence", "plan": "primary", "dest": 11, "fix": "SXC"}
+{"t": 171.1, "msg": "sequence", "plan": "primary", "dest": 0, "fix": "KSMX"}
+{"t": 179.2, "msg": "sequence", "plan": "primary", "dest": 11, "fix": "SXC"}
+{"t": 196.5, "msg": "sequence", "plan": "primary", "dest": 0, "fix": "KSMX"}
+{"t": 201.6, "msg": "sequence", "plan": "primary", "dest": 11, "fix": "SXC"}
+{"t": 218.8, "msg": "sequence", "plan": "primary", "dest": 0, "fix": "KSMX"}
+{"t": 222.9, "msg": "sequence", "plan": "primary", "dest": 11, "fix": "SXC"}
+{"t": 297.1, "msg": "sequence", "plan": "primary", "dest": 12, "fix": "AVOLS"}
+{"t": 302.2, "msg": "sequence", "plan": "primary", "dest": 0, "fix": "KSMX"}
+{"t": 306.3, "msg": "sequence", "plan": "primary", "dest": 12, "fix": "AVOLS"}
+{"t": 324.6, "msg": "sequence", "plan": "primary", "dest": 0, "fix": "KSMX"}
+{"t": 328.6, "msg": "sequence", "plan": "primary", "dest": 12, "fix": "AVOLS"}
+{"t": 346.8, "msg": "sequence", "plan": "primary", "dest": 0, "fix": "KSMX"}
+{"t": 350.9, "msg": "sequence", "plan": "primary", "dest": 12, "fix": "AVOLS"}
+{"t": 369.2, "msg": "sequence", "plan": "primary", "dest": 0, "fix": "KSMX"}
+{"t": 377.2, "msg": "sequence", "plan": "primary", "dest": 12, "fix": "AVOLS"}
+{"t": 395.5, "msg": "sequence", "plan": "primary", "dest": 0, "fix": "KSMX"}
+{"t": 403.6, "msg": "sequence", "plan": "primary", "dest": 12, "fix": "AVOLS"}
+{"t": 421.9, "msg": "sequence", "plan": "primary", "dest": 0, "fix": "KSMX"}
+{"t": 426.0, "msg": "sequence", "plan": "primary", "dest": 12, "fix": "AVOLS"}
+{"t": 443.2, "msg": "sequence", "plan": "primary", "dest": 0, "fix": "KSMX"}
+{"t": 447.3, "msg": "sequence", "plan": "primary", "dest": 12, "fix": "AVOLS"}
+{"t": 465.6, "msg": "sequence", "plan": "primary", "dest": 0, "fix": "KSMX"}
+{"t": 469.7, "msg": "sequence", "plan": "primary", "dest": 12, "fix": "AVOLS"}
+{"t": 487.9, "msg": "sequence", "plan": "primary", "dest": 0, "fix": "KSMX"}
+{"t": 496.1, "msg": "sequence", "plan": "primary", "dest": 12, "fix": "AVOLS"}
+{"t": 546.8, "msg": "sequence", "plan": "primary", "dest": 13, "fix": "KSMX"}
+{"t": 547.4, "msg": "session end", "outcome": "complete", "reason": null}
+{"t": 552.4, "msg": "preferences restored from snapshot"}
