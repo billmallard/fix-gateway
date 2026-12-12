@@ -689,3 +689,66 @@ def test_stop_releases_listening_socket(netfix_config, database, netfix_port, ne
     with pytest.raises(ConnectionRefusedError):
         s.connect(("127.0.0.1", netfix_port))
     s.close()
+
+
+def test_client_that_never_reads_is_dropped(netfix_port, database, caplog):
+    """A client that subscribes and then never reads: its send queue stays
+    at send_queue_size, the writer is never held up, and the server drops
+    the client with a warning and counts it in status (BRF35). Before, the
+    queue was unbounded and grew at the bus rate until the client left."""
+    nc, nc_meta = cfg.from_yaml(
+        f"""
+type: server
+host: 127.0.0.1
+port: {netfix_port}
+timeout: 0.2
+send_queue_size: 50
+""",
+        metadata=True,
+    )
+    pl = fixgw.plugins.netfix.Plugin("netfix", nc, nc_meta)
+    pl.start()
+    s = None
+    try:
+        def _connect():
+            c = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            # A small window, so the kernel buffers fill and the queue backs up.
+            c.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+            try:
+                c.connect(("127.0.0.1", netfix_port))
+            except ConnectionRefusedError:
+                c.close()
+                return None
+            return c
+
+        s = wait_until(_connect)
+        s.sendall("@sTIMEZ\n".encode())
+        wait_until(lambda: (_counts(pl) or (0, 0))[0] == 1)
+        co = pl.thread.threads[0][0].co
+
+        peak = 0
+        with caplog.at_level(logging.WARNING, logger="fixgw.netfix"):
+            start = time.monotonic()
+            # About 20 MB of updates, well past the socket buffers.
+            for i in range(10000):
+                database.write("TIMEZ", "{:05d}".format(i) + "x" * 2000)
+                peak = max(peak, co.queue.qsize())
+            elapsed = time.monotonic() - start
+
+            wait_until(lambda: pl.get_status()["Clients Dropped"] == 1)
+            wait_until(lambda: pl.get_status()["Current Connections"] == 0)
+
+        assert peak <= 50
+        # Unblocked writes; a writer held on a full queue never finishes.
+        assert elapsed < 30
+        dropped = [
+            r for r in caplog.records
+            if r.levelno == logging.WARNING and "Dropping client" in r.getMessage()
+        ]
+        assert len(dropped) == 1
+        assert "send queue is full (50 messages)" in dropped[0].getMessage()
+    finally:
+        if s is not None:
+            s.close()
+        pl.stop()
+    assert not pl.thread.is_alive()
