@@ -21,10 +21,15 @@ is enabled; its own missing inputs are listed under compute.
 
 A substitute covers a key when it is a key with an enabled writer, or a
 setting the install sets.  It is a note, never silence: the output then
-carries a value its source did not report, and the tool says so.
+carries a value its source did not report, and the tool says so.  A setting
+standing in while a live (non-sim) writer writes the position, LAT and LONG,
+is a warning instead, and exits 1 as a gap does: the setting then speaks for
+a real receiver that never reported it (BRF42).  A navigator's position is
+its own GPS receiver's fix, so navigator_adapter counts as live.
 
 Usage:
-    python tools/check_provider_coverage.py PREFERENCES       # gaps; exit 1 if any
+    python tools/check_provider_coverage.py PREFERENCES       # gaps and warnings;
+                                                              # exit 1 if any
     python tools/check_provider_coverage.py PREFERENCES --reader gdl90_out
     python tools/check_provider_coverage.py --all --reader gdl90_out
                                      # every key gdl90_out reads, and every
@@ -47,6 +52,8 @@ import check_key_writers as ckw  # noqa: E402
 ROOT = ckw.ROOT
 SHIPPED = os.path.join("src", "fixgw", "config")
 PANEL_LINK = "NETFIX"
+# The keys a live receiver writes; a setting never stands in beside one.
+POSITION = ("LAT", "LONG")
 
 
 def merge(base, over):
@@ -117,7 +124,9 @@ def setting_set(cfg, name):
 def coverage(register, catalog, on, settings, reader=None):
     """[(reader, key, row)] for every enabled reader's key, `row` a dict:
     need, writers (enabled), elsewhere (all writers), substitute, covered_by
-    ('writer', 'substitute' or None), note."""
+    ('writer', 'substitute' or None), note, and live_position: the enabled
+    live writers of the position when a setting is the substitute."""
+    live = sorted(set().union(*(set((register.get(k) or {}).get("writers") or []) for k in POSITION)) & on)
     rows = []
     for key, e in sorted(register.items()):
         for m, cell in sorted((e.get("readers") or {}).items()):
@@ -126,17 +135,18 @@ def coverage(register, catalog, on, settings, reader=None):
             need, note = ckw.parse_cell(cell)
             here = sorted(writers_of(e) & on)
             sub_cell = (e.get("substitute") or {}).get(m)
-            sub, sub_note, sub_ok = None, "", False
+            sub, sub_note, sub_ok, setting = None, "", False, False
             if sub_cell:
                 sub, sub_note = ckw.substitute_of(sub_cell), ckw.parse_cell(sub_cell)[1]
                 if sub in catalog:
                     sub_ok = bool(writers_of(register.get(sub) or {}) & on)
                 else:
-                    sub_ok = setting_set(settings.get(m), sub)
+                    sub_ok = setting = setting_set(settings.get(m), sub)
             covered = "writer" if here else ("substitute" if sub_ok else None)
             rows.append((m, key, dict(need=need[0], note=note, writers=here,
                                       elsewhere=sorted(writers_of(e)), substitute=sub,
-                                      substitute_note=sub_note, covered_by=covered)))
+                                      substitute_note=sub_note, covered_by=covered,
+                                      live_position=live if covered == "substitute" and setting else [])))
     return rows
 
 
@@ -147,6 +157,11 @@ def gaps(rows):
         if r["need"] == "requires" and r["covered_by"] is None:
             out.setdefault(m, []).append(key)
     return out
+
+
+def warnings(rows):
+    """[(reader, key)] where a setting stands in beside a live position writer."""
+    return [(m, key) for m, key, r in rows if r["live_position"]]
 
 
 def datum_of(register, key, m):
@@ -169,7 +184,11 @@ def report(rows, register, show_all=False):
             sub = ("; its substitute %s does not cover it here" % r["substitute"]) if r["substitute"] else ""
             lines.append("  %-24s written by: %s%s" % (key, elsewhere, sub))
     for m, key, r in rows:
-        if r["covered_by"] == "substitute":
+        if r["live_position"]:
+            lines.append("warning: %s %s has no enabled writer; the setting %s stands in, but %s writes "
+                         "a live position, so the setting speaks for a real receiver (%s)"
+                         % (m, key, r["substitute"], ", ".join(r["live_position"]), r["substitute_note"]))
+        elif r["covered_by"] == "substitute":
             lines.append("note: %s %s has no enabled writer; %s stands in (%s)"
                          % (m, key, r["substitute"], r["substitute_note"]))
     if show_all:
@@ -207,7 +226,7 @@ def main():
     settings = {m: cfg for m, (_load, cfg) in conns.items()}
     rows = coverage(register, catalog, on, settings, a.reader)
     print(report(rows, register, show_all=bool(a.reader)))
-    return 1 if gaps(rows) else 0
+    return 1 if gaps(rows) or warnings(rows) else 0
 
 
 if __name__ == "__main__":
