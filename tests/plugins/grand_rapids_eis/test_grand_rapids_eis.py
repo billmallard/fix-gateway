@@ -147,6 +147,23 @@ def test_main_thread_2004_negative_oat_and_4000_bad_frame_normal_oat(monkeypatch
 
 
 @pytest.mark.parametrize("model, frame", [(2004, frame_2004), (4000, frame_4000)])
+def test_baro_field_is_hundredths_of_an_inhg(monkeypatch, model, frame):
+    # BARO is in inHg; the EIS sends 29.92 as 2992 (EISBARO1).
+    monkeypatch.setattr(eis.serial, "Serial", lambda *_args, **_kwargs: FakeSerial([frame(baro=2992)]))
+    parent = FakeParent(model)
+    thread = eis.MainThread(parent)
+
+    def db_write(key, value):
+        parent.writes.append((key, value))
+        thread.getout = key == "H2OT1"
+
+    parent.db_write = db_write
+    thread.run()
+
+    assert [value for key, value in parent.writes if key == "BARO"] == [29.92]
+
+
+@pytest.mark.parametrize("model, frame", [(2004, frame_2004), (4000, frame_4000)])
 def test_baro_set_on_the_panel_holds_until_the_eis_knob_moves(monkeypatch, model, frame):
     # The plugin sends nothing to the EIS: a panel setting must outlast an
     # unchanged EIS frame, and the EIS's knob still wins when it moves
@@ -162,13 +179,13 @@ def test_baro_set_on_the_panel_holds_until_the_eis_knob_moves(monkeypatch, model
         if key == "H2OT1":
             seen.append(db["BARO"])
             if len(seen) == 1:
-                db["BARO"] = 3010  # the pilot sets the panel's altimeter
+                db["BARO"] = 30.10  # the pilot sets the panel's altimeter
             thread.getout = len(seen) == 3
 
     parent.db_write = db_write
     thread.run()
 
-    assert seen == [2992, 3010, 2995]
+    assert seen == [29.92, 30.10, 29.95]
 
 
 def test_plugin_lifecycle_status_and_failure(monkeypatch):
