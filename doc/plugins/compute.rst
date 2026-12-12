@@ -138,9 +138,18 @@ Function catalog
     every one of the pack's check values (NCEI's test values, at least 10,
     to 0.006 deg).  A model whose epoch has not begun waits for it.
 
+    ``model_output`` (the shipped config names ``MAGMODEL``) is written with
+    the model and its source, ``WMM2025 BUILTIN`` or ``WMM2025v2 PACK``, when
+    a model is chosen, so a display can show it (pyEfis About).  It is
+    emptied when the function stands aside for a simulator, and never
+    written in a session that starts on one.
+
     A model past its validity is a caution, not a lockout: ``MAGVAR`` stays
     good (a bad ``MAGVAR`` takes the SVS off the display), one warning is
-    logged, and status says ``MAGVAR model expired``.  A date before the
+    logged, status says ``MAGVAR model expired``, and ``MAGMODEL``'s
+    annunciate flag is set, which raises the CAS caution ``MAG MODEL OLD``
+    (``MAGOLD`` in ``cas.yaml``).  The flag clears when a newer model takes
+    over.  A date before the
     model's epoch, a clock that was never set, is still ``bad``.
 
     The pack is one JSON document, ``mp-magmodel/1``::
