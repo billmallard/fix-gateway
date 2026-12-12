@@ -67,6 +67,8 @@ compute:
     # this is what turns them magnetic below. A simulator writes its own
     # MAGVAR, so the function stands aside when one supplies the position
     # (demo, fgfs, xplane) or anything else writes MAGVAR: never two writers.
+    # A newer model from a makerplane-data magmodel pack overrides the built-in
+    # one (MAGVAR2); set `pack:` to a path to read one somewhere else.
     - function: magvar
       inputs: ["LAT", "LONG"]
       output: MAGVAR
