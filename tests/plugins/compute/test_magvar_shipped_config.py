@@ -17,6 +17,7 @@ import pytest
 
 import fixgw.plugins.gpsd as gpsd_plugin
 from fixgw import cfg, magmodel
+from tests.magmodel_packs import make_pack, variant_cof
 
 COMPUTE_YAML = "src/fixgw/config/connections/compute.yaml"
 KSBA = (34.42621, -119.84037)
@@ -25,16 +26,24 @@ DEC_11 = 2026.9425  # 2026-12-11 as a decimal year
 
 
 @pytest.fixture
-def plugin(database, monkeypatch):
+def compute(database, monkeypatch):
+    """The shipped compute plugin, started; packs are looked for only where
+    a test puts one (MAGVAR2), never in the machine's own data root."""
     import fixgw.plugins.compute
 
     monkeypatch.setattr(magmodel, "decimal_year", lambda _t: DEC_11)
+    monkeypatch.setattr(fixgw.plugins.compute, "MAGMODEL_PACKS", ())
     with open(COMPUTE_YAML) as f:
         cc, meta = cfg.from_yaml(f.read(), metadata=True)
     pl = fixgw.plugins.compute.Plugin("compute", cc["compute"], meta)
     pl.start()  # run() adds every callback before start() returns
-    yield database
+    yield pl
     pl.shutdown()
+
+
+@pytest.fixture
+def plugin(compute, database):
+    yield database
 
 
 def _gpsd(monkeypatch, *tpvs):
@@ -192,3 +201,88 @@ def test_the_shipped_function():
         {"function": "magvar", "inputs": ["LAT", "LONG"], "output": "MAGVAR",
          "altitude": "TALT", "require_leader": False}
     ]
+
+
+# MAGVAR2 (AER-7889): a newer model from a data pack overrides the built-in.
+
+KSBA_V2 = 10.715  # deg east at KSBA from tests/magmodel_packs.variant_cof()
+
+
+@pytest.fixture
+def pack_at(compute, monkeypatch, tmp_path):
+    """Where the updater would install a pack, looked at on every position."""
+    import fixgw.plugins.compute
+
+    path = tmp_path / "magmodel" / "current" / "magmodel.json"
+    path.parent.mkdir(parents=True)
+    monkeypatch.setattr(fixgw.plugins.compute, "MAGMODEL_PACKS", (str(path),))
+    monkeypatch.setattr(fixgw.plugins.compute, "MAGMODEL_CHECK_S", 0.0)
+    return path
+
+
+def _ksba(db):
+    db.write("LAT", KSBA[0])
+    db.write("LONG", KSBA[1])
+    return db.read("MAGVAR")
+
+
+def _magvar_logs(caplog):
+    return [r.getMessage() for r in caplog.records if r.getMessage().startswith("magvar:")]
+
+
+def test_no_pack_is_the_built_in_model_and_says_so(compute, database, pack_at, caplog):
+    caplog.set_level("INFO")
+    assert _ksba(database)[0] == pytest.approx(-NOAA_KSBA, abs=0.01)
+    status = compute.get_status()
+    assert (status["MAGVAR model"], status["MAGVAR model source"]) == ("WMM2025", "built-in")
+    assert status["MAGVAR model expired"] is False
+    _ksba(database)
+    assert _magvar_logs(caplog) == ["magvar: using WMM2025 (built-in, valid to 2030.0)"]
+
+
+def test_a_newer_pack_supplies_magvar_and_says_so(compute, database, pack_at):
+    make_pack(pack_at, cof=variant_cof())
+    value, _, old, bad, fail, _ = _ksba(database)
+    assert value == pytest.approx(-KSBA_V2, abs=0.01)
+    assert (old, bad, fail) == (False, False, False)
+    assert database.get_raw_item("MAGVAR").writers == ["compute"]
+    status = compute.get_status()
+    assert (status["MAGVAR model"], status["MAGVAR model source"]) == ("WMM2025v2", "pack")
+    assert status["MAGVAR model pack"] == str(pack_at)
+
+
+def test_a_pack_installed_while_running_takes_over(compute, database, pack_at):
+    assert _ksba(database)[0] == pytest.approx(-NOAA_KSBA, abs=0.01)
+    make_pack(pack_at, cof=variant_cof())
+    assert _ksba(database)[0] == pytest.approx(-KSBA_V2, abs=0.01)
+    pack_at.unlink()  # and removed again: back to the built-in
+    assert _ksba(database)[0] == pytest.approx(-NOAA_KSBA, abs=0.01)
+    assert compute.get_status()["MAGVAR model source"] == "built-in"
+
+
+def test_a_corrupted_pack_falls_back_with_one_log_line(compute, database, pack_at, caplog):
+    make_pack(pack_at, cof=variant_cof())
+    pack_at.write_bytes(pack_at.read_bytes()[:3000])
+    caplog.set_level("INFO")
+    for _ in range(5):
+        value, _, _, bad, _, _ = _ksba(database)
+        assert value == pytest.approx(-NOAA_KSBA, abs=0.01) and bad is False
+    logs = _magvar_logs(caplog)
+    assert len(logs) == 1, logs
+    assert logs[0].startswith("magvar: using WMM2025 (built-in, valid to 2030.0); pack ")
+    assert "refused (unreadable" in logs[0]
+    assert compute.get_status()["MAGVAR model source"] == "built-in"
+
+
+def test_a_model_past_its_dates_is_a_caution_not_a_lockout(compute, database, pack_at,
+                                                          monkeypatch, caplog):
+    # A bad MAGVAR takes the SVS off the display; an old model is a fraction
+    # of a degree a year out, so it keeps MAGVAR good and says so instead.
+    monkeypatch.setattr(magmodel, "decimal_year", lambda _t: 2031.5)
+    caplog.set_level("INFO")
+    for _ in range(3):
+        value, _, old, bad, fail, _ = _ksba(database)
+        assert (old, bad, fail) == (False, False, False)
+    assert compute.get_status()["MAGVAR model expired"] is True
+    assert [m for m in _magvar_logs(caplog) if "expired" in m] == [
+        "magvar: WMM2025 expired at 2030.0; MAGVAR still uses it"]
