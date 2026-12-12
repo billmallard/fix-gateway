@@ -1,0 +1,8 @@
+netfix:
+  load: NETFIX
+  module: fixgw.plugins.netfix
+  type: server
+  host: 127.0.0.1
+  port: 3493
+  buffer_size: 1024
+  timeout: 1.0
