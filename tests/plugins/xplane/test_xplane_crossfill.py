@@ -698,6 +698,11 @@ def test_without_a_usable_airspeed_the_plan_is_held(database):
         assert b.ops() == []
         assert b.bus("XFMSG") == ("XP HELD NO IAS", False)
         assert b.bus("XFSTAT") == (crossfill.DIFFER, False)
+    # Airspeed back, but flying: still held, and the message says why.
+    airspeed(database, 110.0)
+    b.run()
+    assert b.ops() == []
+    assert b.bus("XFMSG") == ("XP HELD IN FLIGHT", False)
     bad = database.get_raw_item("IAS")
     airspeed(database, 0.0)
     bad.bad = True

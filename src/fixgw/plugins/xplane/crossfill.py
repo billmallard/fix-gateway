@@ -669,8 +669,13 @@ class Crossfill:
                 self.log.error("xplane: crossfill: no answer to the rollback of gen %d", p["gen"])
                 self._publish(DIFFER, p["failure"])
             return
-        if self.held and self.pending is None and self.on_ground():
-            self.want_sync = True
+        if self.held and self.pending is None:
+            ground = self.on_ground()
+            if ground:
+                self.want_sync = True
+            else:
+                # still held; the message follows the airspeed's reason
+                self._publish(None, HELD_IN_FLIGHT if ground is False else HELD_NO_IAS)
         if self.want_sync and self.pending is None and self.hello is not None \
                 and self.xp_plan is not None and now >= self.retry_at:
             self.sync()
