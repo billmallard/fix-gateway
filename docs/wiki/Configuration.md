@@ -168,3 +168,22 @@ suits a per-aircraft config directory.
 
 Under systemd the server exits at once unless `default.yaml` has
 `auto start: true` (the shipped value).
+
+### Log size
+
+A warning logged from a hot loop is the usual way a disk fills. The server
+passes at most `per interval` repeats of one log line (same logger, level, file
+and line) every `interval` seconds and replaces the rest with one line, for
+example `suppressed 990 repeats (over 10 in 1 s) of: ...`. The defaults are in
+`default.yaml`; an install without the setting uses them too:
+
+```yaml
+log rate limit:
+  per interval: 10   # 0 turns the limit off
+  interval: 1.0
+```
+
+Under systemd, also cap the journal itself: copy
+`extras/extras/journald-aerocommons.conf` to
+`/etc/systemd/journald.conf.d/50-aerocommons.conf` and restart
+`systemd-journald`. It sets `SystemMaxUse=200M` and `RuntimeMaxUse=50M`.

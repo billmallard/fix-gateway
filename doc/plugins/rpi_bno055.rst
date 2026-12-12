@@ -46,6 +46,9 @@ Temperature (1Hz)
 
 But this plugins automatique put absolute orientation and acceleration data to database at +/-60Hz
 
+The acceleration vector is written to ``ALAT``, ``ANORM`` and ``ALONG`` in g:
+the sensor's m/s^2 divided by standard gravity, 9.80665.
+
 
 Configuration
 -------------------

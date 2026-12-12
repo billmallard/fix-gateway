@@ -514,6 +514,82 @@ def test_stop_inside_restore_delay_does_not_overwrite_the_persisted_plan(databas
     assert json.loads(state_file.read_text()) == snapshot
 
 
+def test_commit_inside_restore_delay_wins_over_the_state_file(database, tmp_path):
+    # BRF46 (fix-gateway#463): a route committed 1 s after start, with a
+    # different plan in the state file. Before the fix the restore at 2 s
+    # replaced the engine's plan and republished the old route block over
+    # the committed slots, with no message.
+    state_file = tmp_path / "flightplan_state.json"
+    _persist_active_plan(state_file)
+
+    pl = flightplan.Plugin("flightplan", make_config(tmp_path, restore_delay=2.0), {})
+    pl.run()
+    try:
+        time.sleep(1.0)  # The commit lands 1 s into the 2 s window: the timing is the scenario.
+        assert not pl.thread._restore_done
+        write_route(database, [engine.Waypoint("KSBA", 34.42621, -119.84037),
+                               engine.Waypoint("KOXR", 34.20081, -119.20716)], name="NEWPLAN", seq=30)
+        assert pl.thread.engine.route_name == "NEWPLAN"
+
+        wait_until(lambda: pl.thread._restore_done, timeout=3.0)
+    finally:
+        pl.stop()
+
+    assert pl.thread.engine.route_name == "NEWPLAN"
+    assert pl.thread.engine.seq == 30
+    assert [w.id for w in pl.thread.engine.route] == ["KSBA", "KOXR"]
+    assert database.read("FPLNAME")[0] == "NEWPLAN"
+    assert database.read("FPLCOUNT")[0] == 2
+    assert database.read("FPL2ID")[0] == "KOXR"
+    assert database.read("FPLSEQ")[0] == 30
+    assert database.read("FPLLDSEQ")[0] == 30
+    # The state file now holds the commit, so a restart does not bring the old plan back.
+    persisted = json.loads(state_file.read_text())
+    assert persisted["name"] == "NEWPLAN" and persisted["seq"] == 30
+
+
+def test_direct_to_inside_restore_delay_wins_over_the_state_file(database, tmp_path):
+    # An accepted command is newer intent too: a no-plan Direct-To flown
+    # inside the window is not replaced by the file's plan.
+    state_file = tmp_path / "flightplan_state.json"
+    _persist_active_plan(state_file)
+
+    pl = flightplan.Plugin("flightplan", make_config(tmp_path, restore_delay=5.0), {})
+    database.write("LAT", 0.0)
+    database.write("LONG", 0.0)
+    database.write("DTOID", "XYZ")
+    database.write("DTOLAT", 1.0)
+    database.write("DTOLON", 0.0)
+    database.write("DTOTYPE", engine.TYPE_FIX)
+    database.write("FPLCMD", "1 DTO")
+    assert database.read("FPLCMDACK")[0] == 1
+
+    pl.thread._restore()  # what run() calls when restore_delay ends
+
+    assert pl.thread.engine.mode == "DIRECT"
+    assert pl.thread.engine.count == 0
+    assert database.read("FPLCOUNT")[0] == 0
+    assert json.loads(state_file.read_text())["mode"] == "DIRECT"
+
+
+def test_rejected_commit_inside_restore_delay_does_not_stop_the_restore(database, tmp_path):
+    # Only an accepted commit is newer intent. A refused one leaves the
+    # engine empty, so the state file's plan is still the one to fly.
+    state_file = tmp_path / "flightplan_state.json"
+    snapshot = _persist_active_plan(state_file)
+
+    pl = flightplan.Plugin("flightplan", make_config(tmp_path, restore_delay=5.0), {})
+    write_route(database, [engine.Waypoint("A", 0.0, 0.0), engine.Waypoint("ARC", 0.0, 1.0, pt="FC")], seq=30)
+    assert database.read("FPLLDSEQ")[0] == 0  # refused
+
+    pl.thread._restore()
+
+    assert pl.thread.engine.route_name == "INFLIGHT"
+    assert pl.thread.engine.act_leg == 2
+    assert database.read("FPLSEQ")[0] == 9
+    assert json.loads(state_file.read_text()) == snapshot
+
+
 def test_persistence_flush_writes_atomically_on_change(database, tmp_path):
     pl = flightplan.Plugin("flightplan", make_config(tmp_path), {})
     pl.thread._restore()  # no state file: nothing to restore, persistence opens

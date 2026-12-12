@@ -8,13 +8,16 @@ the expected values.
 the "Simulated flights" job, so a failing check fails the PR as a separate
 check with one annotation per failing line::
 
-    python -m tests.sim.profile_gate [FLIGHT ...] [--github] [--summary FILE]
+    python -m tests.sim.profile_gate [FLIGHT ...] [--github] [--summary FILE] [--record FILE]
 
 With no arguments it flies every ``*.yaml`` in ``src/fixgw/sim/profiles/``
 and every recording in ``tests/sim/fixtures/``.
 Each failing check is one line naming the profile, the keys and tolerance,
 the time of the first failure and the values there, and the largest error
-and when it happened. It lives in tests/ for the same reason
+and when it happened. ``--record`` also writes the run as JSON (BRF31): each
+flight, its checks with their tolerances and results, and the CI run, which
+pyEfis's ``tools/verification_report.py page`` renders on the public
+test-evidence page. It lives in tests/ for the same reason
 ``engine_replay`` does: it is the part of the tier that runs the engine.
 
 A profile that takes a GPS input away (a ``gps_*`` event) is flown through
@@ -31,7 +34,9 @@ lists; their owner (QA, for the qa1 profiles) edits them.
 
 import argparse
 import ast
+import datetime
 import json
+import os
 import sys
 import time
 from dataclasses import dataclass
@@ -213,12 +218,56 @@ def summary_markdown(runs, open_=None):
     return "\n".join(out)
 
 
+RECORD_SCHEMA = "sim-flights/1"
+
+
+def split_label(label):
+    """(check, tolerance) from a check's label: "FPLCRS vs REFCRS (+-0.5 deg),
+    runs < 2 s tolerated" -> ("FPLCRS vs REFCRS", "+-0.5 deg, runs < 2 s
+    tolerated"). A sequence check is matched exactly, fix for fix."""
+    check, sep, rest = label.partition(" (")
+    if not sep:
+        return check, "exact order" if check.startswith("sequence") else ""
+    return check, rest.replace(")", "", 1)
+
+
+def _round(v, n=4):
+    return None if v is None else round(float(v), n)
+
+
+def record(runs, open_=None, repo="", sha="", ref="", run_url=""):
+    """The run as the JSON record the test-evidence page reads: one entry per
+    flight, its verdict, and one per check with the tolerance and result."""
+    open_ = open_ or {}
+    flights = []
+    for run in runs:
+        rows = []
+        for r in run.results:
+            check, tol = split_label(r.label)
+            rows.append({"check": check, "tolerance": tol, "result": "pass" if r.passed else "fail",
+                         "compared": r.compared, "failed": r.failed, "max_err": _round(r.max_err),
+                         "t_max": _round(r.t_max, 1), "detail": "" if r.passed else r.detail})
+        flights.append({"name": run.name, "file": str(_rel(run.path)), "via": run.via,
+                        "verdict": verdict(run, open_), "open_finding": open_.get(run.path.stem, ""),
+                        "rows": run.rows, "duration_s": round(run.duration_s, 1), "checks": rows})
+    return {"schema": RECORD_SCHEMA, "repo": repo, "name": repo.split("/")[-1] if repo else "",
+            "ref": ref, "sha": sha, "run_url": run_url,
+            "generated_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "passed": sum(f["verdict"] in ("PASS", "XFAIL") for f in flights),
+            "total": len(flights), "flights": flights}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="python -m tests.sim.profile_gate")
     ap.add_argument("profiles", nargs="*",
                     help="profile or recording files (default: every committed profile and recording)")
     ap.add_argument("--github", action="store_true", help="also print GitHub error annotations")
     ap.add_argument("--summary", help="append a markdown report to this file (e.g. $GITHUB_STEP_SUMMARY)")
+    ap.add_argument("--record", help="write the run as a JSON record (the test-evidence page's source)")
+    ap.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""), help="for --record")
+    ap.add_argument("--sha", default=os.environ.get("GITHUB_SHA", ""), help="for --record")
+    ap.add_argument("--ref", default="", help="for --record")
+    ap.add_argument("--run-url", default="", help="for --record")
     a = ap.parse_args(argv)
     paths = [Path(p).resolve() for p in a.profiles] or committed_profiles() + committed_recordings()
     if not paths:
@@ -256,6 +305,10 @@ def main(argv=None):
     if a.summary:
         with open(a.summary, "a") as f:
             f.write(summary_markdown(runs, open_) + "\n")
+    if a.record:
+        out = Path(a.record)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(record(runs, open_, a.repo, a.sha, a.ref, a.run_url), indent=1))
     return 0 if ok else 1
 
 

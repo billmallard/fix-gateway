@@ -146,6 +146,12 @@ def test_the_scan_sees_the_known_writers(catalog):
     assert ("FPLS1KIND", "demo") in seen
     assert ("FPLCMD", "demo") in seen                # generator row["FPLCMD"]
     assert ("FPLFRLAT", "demo") not in seen          # an engine output: {i} is a counter
+    # The writes the scan missed until BRF37 (fix-gateway#454).
+    assert ("APENG", "mavlink") in seen              # w = self.parent.db_write; w("APENG")
+    assert ("NAV1SUPP", "sdr_vor") in seen           # self.keys["supp"], f"NAV{n}SUPP"
+    assert ("NAV2FREQ", "sdr_vor") in seen           # db_get_item(self.keys["freq"]).set()
+    assert ("FUELF2", "shadin") in seen              # the second engine's keys
+    assert ("DEMOLIVE", "demo") in seen              # get_raw_item(LIVE_KEY).set()
     selectors = ckw.scan_selectors(ROOT)
     assert selectors["CDI"]["by"] == "NAVSRC"
     assert selectors["BRG1"]["sources"] == ["VOR1BRG", "VOR2BRG", "GPSBRG", "GPSBRG", "ADF1BRG"]
@@ -196,6 +202,62 @@ def test_a_wrapper_and_a_module_constant_are_writes(tmp_path):
     root = tree(tmp_path, {"src/fixgw/plugins/aaa/__init__.py": plugin("VS", wrapper=True)})
     assert [(w["key"], w["module"], w["how"]) for w in ckw.scan_writes(root, CAT)] == \
         [("VS", "aaa", "_put(constant)")]
+
+
+def test_a_write_through_a_name_bound_to_the_write_is_a_write(tmp_path):
+    # mavlink's autopilot wrote APENG through `w = self.parent.db_write`, and
+    # the scan, which matched write calls by name, did not see it (BRF37).
+    root = tree(tmp_path, {"src/fixgw/plugins/aaa/__init__.py": """
+        class Ap:
+            def publish(self):
+                w = self.parent.db_write
+                w("VS", 1)
+            def _put(self, key, v):
+                self.parent.db_write(key, v)
+            def other(self):
+                put = self._put
+                put("HEAD", 2)
+    """})
+    assert sorted((w["key"], w["line"], w["how"]) for w in ckw.scan_writes(root, CAT)) == \
+        [("HEAD", 10, "put(literal)"), ("VS", 5, "w(literal)")]
+    fails = rules(root, {}, {})
+    assert [f.split(";")[0] for f in fails] == [
+        "HEAD: aaa writes it (src/fixgw/plugins/aaa/__init__.py:10) and writers.yaml does not "
+        "list aaa under `writers`",
+        "VS: aaa writes it (src/fixgw/plugins/aaa/__init__.py:5) and writers.yaml does not "
+        "list aaa under `writers`"]
+
+
+def test_a_key_name_built_into_a_dict_is_a_write(tmp_path):
+    # sdr_vor builds its slot's names once, `self.keys = {"cdi":
+    # f"NAV{n}CDI"}`, and writes `self.keys[word]` directly or through a
+    # wrapper; the scan saw none of them, so NAV1SUPP had readers and no
+    # writer (BRF37).  A word the map does not hold names no key.
+    root = tree(tmp_path, {"src/fixgw/plugins/aaa/__init__.py": """
+        class Slot:
+            def __init__(self, n):
+                self.keys = {"cdi": f"NAV{n}CDI", "head": "HEAD", "src": "NAVSRC"}
+            def _set(self, word, v):
+                self.db_get_item(self.keys[word]).set(v)
+            def publish(self):
+                self._set("cdi", 0.5)
+                self.db_get_item(self.keys["head"]).set(90)
+                self._set("nothing", 1)
+                self.db_read(self.keys["src"])
+    """})
+    assert sorted((w["key"], w["line"], w["how"]) for w in ckw.scan_writes(root, CAT)) == [
+        ("HEAD", 9, "db_get_item(self.keys['head'] literal).set()"),
+        ("NAV1CDI", 8, "_set(self.keys['cdi'] f-string NAV{}CDI)")]
+    fails = rules(root, {}, {})
+    assert [f.split(" (")[0] for f in fails] == ["HEAD: aaa writes it", "NAV1CDI: aaa writes it"]
+
+
+def test_the_scan_reads_the_database_with_two_engines(catalog):
+    # shadin writes FUELF2 when the database has it; with one engine
+    # configured it was outside the catalog, and the scan skipped the write.
+    assert ckw.CATALOG_VARS == {"e": 2}
+    assert {"FUELF1", "FUELF2", "CHT21", "CHT26"} <= set(catalog)
+    assert "FUELF3" not in catalog
 
 
 def test_a_key_table_is_read_as_the_plugin_s_writes(tmp_path):
@@ -338,7 +400,9 @@ def test_relay_sites_names_the_restore_republish(catalog):
     (rel, fn), = ckw.RELAY_SITES
     src = ckw.read(os.path.join(ROOT, rel))
     assert "def %s(self):" % fn in src
-    assert "if self._restoring:\n            return\n        self._load_route_from_db()" in src
+    # The guard sits under the restore lock (BRF46).
+    assert ("with self._restore_lock:\n            if self._restoring:\n                return\n"
+            "            self._load_route_from_db()") in src
     w = [x for x in ckw.scan_writes(ROOT, catalog) if x["module"] == "flightplan"]
     relayed = {x["key"] for x in w if x["category"] == "relay"}
     assert {x["file"] for x in w if x["category"] == "relay"} == {rel}
