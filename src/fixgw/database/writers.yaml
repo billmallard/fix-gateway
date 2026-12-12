@@ -2784,6 +2784,7 @@ FUELQ1: {units: gal, writers: [canfix, grand_rapids_eis], sim: [demo, fgfs], rea
 FUELQ2: {units: gal, writers: [canfix], sim: [demo, fgfs], readers: {compute: 'optional: sum FUELQT'}, on_invalid: {compute: 'ignores, flags_output: FUELQT leaves out an input never written; a written input''s flags pass to it'}}
 FUELQ3: {units: gal, writers: [canfix], readers: {compute: 'optional: sum FUELQT'}, on_invalid: {compute: 'ignores, flags_output: FUELQT leaves out an input never written; a written input''s flags pass to it'}}
 FUELQT: {units: gal, writers: [compute, shadin]}
+GATEWAY_BUILD: {units: '', writers: [fixgw]}
 GATEWAY_VERSION: {units: '', writers: [fixgw]}
 GPSBRG: {units: deg, writers: [compute]}
 GPSBRGT: {units: deg, writers: [compute]}
