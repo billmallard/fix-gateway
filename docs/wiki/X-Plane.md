@@ -208,7 +208,9 @@ nav:
 With this block on, X-Plane is the NAV1 and NAV2 radio behind the NAV radio
 keys (`doc/nav_radio_keys.md`, NAVR1). The adapter subscribes its own
 datarefs; do not add NAV frequency rows to `datarefs:` or `dataref_writes:`,
-and do not keep a radio that the `sdr_vor` plugin also writes.
+The `sdr_vor` plugin refuses to start when X-Plane writes any key of its
+slot, and names them: leaving NAV2 to it takes `radios: [1]` and no NAV2 or
+VOR2 rows in `datarefs:`.
 
 - `NAVnFREQ` and `NAVnSTDFREQ`, MHz, from the sim's active and standby
   frequencies. A value outside 108.00 to 117.95 is written `fail`.
