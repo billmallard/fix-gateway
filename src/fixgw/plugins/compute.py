@@ -1001,7 +1001,7 @@ def _pack_stamp(path):
 
 
 def magvarFunction(inputs, output, require_leader, altitude=None, stand_aside_for=MAGVAR_SIMS,
-                   pack=None, status=None):
+                   pack=None, status=None, model_output=None):
     """Magnetic variation at the aircraft from the World Magnetic Model
     (BRF49, fix-gateway#466), so an install whose position comes from a GPS
     has a MAGVAR writer.  MAGVAR is positive west: MAGVAR = -declination.
@@ -1021,7 +1021,11 @@ def magvarFunction(inputs, output, require_leader, altitude=None, stand_aside_fo
     changes, looked for every MAGMODEL_CHECK_S; each choice logs one line.
     A pack that is missing, damaged or not newer leaves the built-in model in
     use (fixgw.magmodel.select).  `status`, a dict, is kept up to date with
-    the model in use for the plugin's get_status().
+    the model in use for the plugin's get_status().  `model_output` (the
+    shipped config names MAGMODEL) is written with the model and its source,
+    "WMM2025 BUILTIN" or "WMM2025v2 PACK", so a display can show it; its
+    annunciate flag is the expired caution.  It is emptied when the function
+    stands aside for a simulator.
 
     Quality: LAT/LONG's old, bad and fail flags pass through, so an old
     position gives an old MAGVAR.  Bad as well when the date is before the
@@ -1044,6 +1048,24 @@ def magvarFunction(inputs, output, require_leader, altitude=None, stand_aside_fo
     if status is None:
         status = {}
 
+    def _model_item(parent):
+        if model_output is None:
+            return None
+        try:
+            return parent.db_get_item(model_output)
+        except KeyError:
+            if not state.get("no_model_key"):
+                state["no_model_key"] = True
+                parent.log.warning("magvar: no {} key in this database; the model in use "
+                                   "is in the log and status only".format(model_output))
+            return None
+
+    def _publish_model(parent, text, expired):
+        m = _model_item(parent)
+        if m is not None:
+            m.set(text, old=False, bad=False, fail=False)  # writes: MAGMODEL
+            m.annunciate = expired
+
     def _choose(year, now, parent):
         """Pick the model when nothing is picked yet or the pack changed."""
         if state["checked"] is not None and now - state["checked"] < MAGMODEL_CHECK_S:
@@ -1061,6 +1083,8 @@ def magvarFunction(inputs, output, require_leader, altitude=None, stand_aside_fo
             line += "; pack {} {}".format(path, note)
         if chosen is not state["model"]:
             state.update(model=chosen, key=None, expired=False)
+            _publish_model(parent, "{} {}".format(
+                chosen.label(), "BUILTIN" if chosen.source == "built-in" else "PACK"), False)
         if note is None:
             parent.log.info(line)
         else:
@@ -1089,6 +1113,8 @@ def magvarFunction(inputs, output, require_leader, altitude=None, stand_aside_fo
                 if w.split(":")[0] in stand_aside_for]
         if sims or _others(o):
             state["aside"] = True
+            if state["model"] is not None:
+                _publish_model(parent, "", False)  # MAGVAR is no longer the model's
             parent.log.info("magvar: {} comes from {}; the magnetic model stands aside".format(
                 output, ", ".join(_others(o) or sims)))
             return
@@ -1141,6 +1167,9 @@ def magvarFunction(inputs, output, require_leader, altitude=None, stand_aside_fo
             if expired:
                 parent.log.warning("magvar: {} expired at {}; MAGVAR still uses it".format(
                     model.label(), model.valid_until))
+            m = _model_item(parent)
+            if m is not None:
+                m.annunciate = expired
         status["MAGVAR model expired"] = expired
         _publish(o, magvar, flag_old, flag_bad, False, flag_secfail)
 
@@ -1367,6 +1396,7 @@ class Plugin(plugin.PluginBase):
                         tuple(function.get("stand_aside_for", MAGVAR_SIMS)),
                         function.get("pack"),
                         self.status,
+                        function.get("model_output"),
                     )
                 elif fname == "remap":
                     f = aggregate_functions[fname](

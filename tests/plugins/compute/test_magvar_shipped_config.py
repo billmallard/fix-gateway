@@ -199,7 +199,7 @@ def test_the_shipped_function():
         functions = cfg.from_yaml(f.read())["compute"]["functions"]
     assert [f for f in functions if f["output"] == "MAGVAR"] == [
         {"function": "magvar", "inputs": ["LAT", "LONG"], "output": "MAGVAR",
-         "altitude": "TALT", "require_leader": False}
+         "altitude": "TALT", "model_output": "MAGMODEL", "require_leader": False}
     ]
 
 
@@ -238,6 +238,8 @@ def test_no_pack_is_the_built_in_model_and_says_so(compute, database, pack_at, c
     assert status["MAGVAR model expired"] is False
     _ksba(database)
     assert _magvar_logs(caplog) == ["magvar: using WMM2025 (built-in, valid to 2030.0)"]
+    item = database.get_raw_item("MAGMODEL")
+    assert (item.value[0], item.writers, item.annunciate) == ("WMM2025 BUILTIN", ["compute"], False)
 
 
 def test_a_newer_pack_supplies_magvar_and_says_so(compute, database, pack_at):
@@ -249,14 +251,17 @@ def test_a_newer_pack_supplies_magvar_and_says_so(compute, database, pack_at):
     status = compute.get_status()
     assert (status["MAGVAR model"], status["MAGVAR model source"]) == ("WMM2025v2", "pack")
     assert status["MAGVAR model pack"] == str(pack_at)
+    assert database.read("MAGMODEL")[0] == "WMM2025v2 PACK"
 
 
 def test_a_pack_installed_while_running_takes_over(compute, database, pack_at):
     assert _ksba(database)[0] == pytest.approx(-NOAA_KSBA, abs=0.01)
     make_pack(pack_at, cof=variant_cof())
     assert _ksba(database)[0] == pytest.approx(-KSBA_V2, abs=0.01)
+    assert database.read("MAGMODEL")[0] == "WMM2025v2 PACK"
     pack_at.unlink()  # and removed again: back to the built-in
     assert _ksba(database)[0] == pytest.approx(-NOAA_KSBA, abs=0.01)
+    assert database.read("MAGMODEL")[0] == "WMM2025 BUILTIN"
     assert compute.get_status()["MAGVAR model source"] == "built-in"
 
 
@@ -284,5 +289,38 @@ def test_a_model_past_its_dates_is_a_caution_not_a_lockout(compute, database, pa
         value, _, old, bad, fail, _ = _ksba(database)
         assert (old, bad, fail) == (False, False, False)
     assert compute.get_status()["MAGVAR model expired"] is True
+    item = database.get_raw_item("MAGMODEL")
+    assert item.annunciate is True and item.value[3] is False  # a caution, not bad
     assert [m for m in _magvar_logs(caplog) if "expired" in m] == [
         "magvar: WMM2025 expired at 2030.0; MAGVAR still uses it"]
+
+
+def test_magmodel_annunciates_only_while_the_model_is_past_its_dates(compute, database, pack_at,
+                                                                     monkeypatch):
+    _ksba(database)
+    assert database.get_raw_item("MAGMODEL").annunciate is False
+    monkeypatch.setattr(magmodel, "decimal_year", lambda _t: 2030.5)
+    _ksba(database)
+    assert database.get_raw_item("MAGMODEL").annunciate is True
+    # A newer model arrives by pack: the caution clears with the switch.
+    from tests.magmodel_packs import make_pack, variant_cof
+    make_pack(pack_at, cof=variant_cof(name="WMM-2030", epoch="2030.0"))
+    _ksba(database)
+    item = database.get_raw_item("MAGMODEL")
+    assert (item.value[0], item.annunciate) == ("WMM2030 PACK", False)
+
+
+def test_magmodel_is_emptied_when_a_simulator_takes_over(compute, database, pack_at):
+    _ksba(database)
+    assert database.read("MAGMODEL")[0] == "WMM2025 BUILTIN"
+    _write_as("xplane", "MAGVAR", -5.0)
+    _ksba(database)
+    assert database.read("MAGMODEL")[0] == ""
+    assert database.get_raw_item("MAGMODEL").writers == ["compute"]
+
+
+def test_magmodel_never_written_in_a_sim_session(plugin):
+    db = plugin
+    _write_as("xplane", "LAT", KSBA[0])
+    _write_as("xplane", "LONG", KSBA[1])
+    assert db.get_raw_item("MAGMODEL").writers == []

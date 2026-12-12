@@ -206,6 +206,16 @@ items:
   initial: 0.0
   tol: 60000
 
+# The magnetic model behind MAGVAR and where it came from (MAGVAR2): "<name>
+# BUILTIN" or "<name> PACK", e.g. "WMM2025v2 PACK". Written by compute's magvar
+# function when it chooses a model; empty while a simulator supplies MAGVAR.
+# The annunciate flag is set while the date is past the model's validity: a
+# caution (CAS MAG MODEL OLD), never a lockout, and MAGVAR stays good.
+- key: MAGMODEL
+  description: Magnetic model behind MAGVAR and its source (BUILTIN or PACK)
+  type: str
+  tol: 0
+
 - key: VPATH
   description: Vertical Flight Path Angle (negative = descending). Authoritative
     when source can compute it from instantaneous velocity components (e.g. a sim
