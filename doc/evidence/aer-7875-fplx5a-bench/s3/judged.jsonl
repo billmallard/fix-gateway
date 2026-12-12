@@ -1,0 +1,16 @@
+{"j": 11, "fix": "SXC", "trial": "A_dto", "recovery": false, "live": "PASS", "c0": 133.85, "dto": 133.68, "dest": [11], "ident": ["SXC"], "crs": 133.67, "xtk": -0.04, "truth": "PASS"}
+{"j": 11, "fix": "SXC", "trial": "A_dto", "recovery": false, "live": "PASS", "c0": 133.85, "dto": 133.3, "dest": [11], "ident": ["SXC"], "crs": 133.29, "xtk": -0.05, "truth": "PASS"}
+{"j": 11, "fix": "SXC", "trial": "A_dto+R1U", "recovery": false, "live": "PASS", "c0": 133.85, "dto": 132.78, "dest": [11], "ident": ["SXC"], "crs": 132.77, "xtk": -0.05, "truth": "PASS"}
+{"j": 11, "fix": "SXC", "trial": "RB_plugin", "recovery": false, "live": "PASS", "c0": 133.85, "dto": null, "dest": [11], "ident": ["SXC"], "crs": 133.89, "xtk": -0.28, "truth": "PASS"}
+{"j": 11, "fix": "SXC", "trial": "RB_A_dto", "recovery": false, "live": "PASS", "c0": 133.85, "dto": 130.8, "dest": [11], "ident": ["SXC"], "crs": 131.34, "xtk": 0.09, "truth": "PASS"}
+{"j": 11, "fix": "SXC", "trial": "B_dest", "recovery": false, "live": "PASS", "c0": 133.85, "dto": null, "dest": [11], "ident": ["SXC"], "crs": 133.91, "xtk": -0.11, "truth": "PASS"}
+{"j": 11, "fix": "SXC", "trial": "B_dest", "recovery": false, "live": "PASS", "c0": 133.85, "dto": null, "dest": [11], "ident": ["SXC"], "crs": 133.91, "xtk": -0.11, "truth": "PASS"}
+{"j": 12, "fix": "AVOLS", "trial": "A_dto", "recovery": false, "live": "PASS", "c0": 87.66, "dto": 87.85, "dest": [12], "ident": ["AVOLS"], "crs": 87.86, "xtk": 0.04, "truth": "PASS"}
+{"j": 12, "fix": "AVOLS", "trial": "A_dto", "recovery": false, "live": "PASS", "c0": 87.66, "dto": 88.13, "dest": [12], "ident": ["AVOLS"], "crs": 88.15, "xtk": 0.05, "truth": "PASS"}
+{"j": 12, "fix": "AVOLS", "trial": "A_dto+R1U", "recovery": false, "live": "PASS", "c0": 87.66, "dto": 88.53, "dest": [12], "ident": ["AVOLS"], "crs": 88.55, "xtk": 0.05, "truth": "PASS"}
+{"j": 12, "fix": "AVOLS", "trial": "RB_plugin", "recovery": false, "live": "PASS", "c0": 87.66, "dto": null, "dest": [12], "ident": ["AVOLS"], "crs": 87.7, "xtk": 0.27, "truth": "PASS"}
+{"j": 12, "fix": "AVOLS", "trial": "RB_A_dto", "recovery": false, "live": "PASS", "c0": 87.66, "dto": 90.25, "dest": [12], "ident": ["AVOLS"], "crs": 90.32, "xtk": 0.06, "truth": "PASS"}
+{"j": 12, "fix": "AVOLS", "trial": "B_dest", "recovery": false, "live": "PASS", "c0": 87.66, "dto": null, "dest": [12], "ident": ["AVOLS"], "crs": 87.73, "xtk": 0.3, "truth": "PASS"}
+{"j": 12, "fix": "AVOLS", "trial": "B_dest", "recovery": false, "live": "PASS", "c0": 87.66, "dto": null, "dest": [12], "ident": ["AVOLS"], "crs": 87.74, "xtk": 0.21, "truth": "PASS"}
+{"j": 12, "fix": "AVOLS", "trial": "B_dest+R1U", "recovery": false, "live": "PASS", "c0": 87.66, "dto": null, "dest": [12], "ident": ["AVOLS"], "crs": 87.75, "xtk": 0.18, "truth": "PASS"}
+{"j": 12, "fix": "AVOLS", "trial": "RB_plugin", "recovery": false, "live": "PASS", "c0": 87.66, "dto": null, "dest": [12], "ident": ["AVOLS"], "crs": 87.76, "xtk": 0.25, "truth": "PASS"}

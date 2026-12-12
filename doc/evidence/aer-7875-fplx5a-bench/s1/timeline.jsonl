@@ -1,0 +1,32 @@
+{"t": 0.7, "msg": "route", "fixes": ["RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS"], "start_at": "RZS"}
+{"t": 30.7, "msg": "X-Plane flying after 30 s"}
+{"t": 51.7, "msg": "up to speed", "unpause_s": 14.5, "speed_s": 4.1}
+{"t": 56.3, "msg": "fms loaded (en route)", "primary": ["KSBA", "RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS", "KSMX"]}
+{"t": 59.0, "msg": "autopilot coupled to GPS", "ias": 108, "alt_ft": 6871}
+{"t": 60.0, "msg": "sequence", "plan": "primary", "dest": 1, "fix": "RZS"}
+{"t": 73.3, "msg": "sequence", "plan": "primary", "dest": 0, "fix": "KSMX"}
+{"t": 77.3, "msg": "sequence", "plan": "primary", "dest": 1, "fix": "RZS"}
+{"t": 117.9, "msg": "sequence", "plan": "primary", "dest": 0, "fix": "KSMX"}
+{"t": 122.0, "msg": "sequence", "plan": "primary", "dest": 1, "fix": "RZS"}
+{"t": 227.7, "msg": "sequence", "plan": "primary", "dest": 2, "fix": "GVO"}
+{"t": 232.7, "msg": "sequence", "plan": "primary", "dest": 0, "fix": "KSMX"}
+{"t": 236.7, "msg": "sequence", "plan": "primary", "dest": 2, "fix": "GVO"}
+{"t": 254.9, "msg": "sequence", "plan": "primary", "dest": 0, "fix": "KSMX"}
+{"t": 259.0, "msg": "sequence", "plan": "primary", "dest": 2, "fix": "GVO"}
+{"t": 277.3, "msg": "sequence", "plan": "primary", "dest": 0, "fix": "KSMX"}
+{"t": 281.3, "msg": "sequence", "plan": "primary", "dest": 1, "fix": "RZS"}
+{"t": 282.3, "msg": "sequence", "plan": "primary", "dest": 2, "fix": "GVO"}
+{"t": 299.6, "msg": "sequence", "plan": "primary", "dest": 1, "fix": "RZS"}
+{"t": 300.6, "msg": "sequence", "plan": "primary", "dest": 2, "fix": "GVO"}
+{"t": 321.9, "msg": "sequence", "plan": "primary", "dest": 1, "fix": "RZS"}
+{"t": 331.1, "msg": "sequence", "plan": "primary", "dest": 2, "fix": "GVO"}
+{"t": 349.4, "msg": "sequence", "plan": "primary", "dest": 1, "fix": "RZS"}
+{"t": 353.5, "msg": "sequence", "plan": "primary", "dest": 2, "fix": "GVO"}
+{"t": 372.8, "msg": "sequence", "plan": "primary", "dest": 1, "fix": "RZS"}
+{"t": 376.9, "msg": "sequence", "plan": "primary", "dest": 2, "fix": "GVO"}
+{"t": 396.2, "msg": "sequence", "plan": "primary", "dest": 1, "fix": "RZS"}
+{"t": 404.3, "msg": "sequence", "plan": "primary", "dest": 2, "fix": "GVO"}
+{"t": 422.7, "msg": "sequence", "plan": "primary", "dest": 1, "fix": "RZS"}
+{"t": 426.7, "msg": "sequence", "plan": "primary", "dest": 2, "fix": "GVO"}
+{"t": 477.9, "msg": "session end", "outcome": "aborted", "reason": "flying away from GVO for 60 s while coupled"}
+{"t": 482.7, "msg": "preferences restored from snapshot"}

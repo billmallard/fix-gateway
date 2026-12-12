@@ -19,6 +19,9 @@ loads, against a stand-in for the plugin:
 
 Section 8.2 of the brief lists the cases: positive, a missing fix, a refused
 commit, echo, the link, and a moved entry, an extra entry and a plan too long.
+FPLX5a (AER-7875) adds the hold: a plan goes to X-Plane only on the ground
+(``IAS`` below ``IAS.Vgnd``), since a load in flight puts its navigator on
+entry 0 and no call puts it back reliably.  Every other test is on the ground.
 """
 
 import json
@@ -78,6 +81,19 @@ def from_log(kind, reason=None):
 
 
 HELLO = from_log("hello")
+
+
+def airspeed(database, ias=0.0, vgnd=40.0, old=False):
+    """IAS and its Vgnd as the gateway has them (init_data/default.ini sets
+    Vgnd 40).  ``tol`` 0, so a slow test never sees it expire."""
+    item = database.get_raw_item("IAS")
+    item.tol = 0
+    if vgnd is None:
+        item.aux["Vgnd"] = None     # as the database starts, before init_data
+    else:
+        item.set_aux_value("Vgnd", vgnd)
+    database.write("IAS", ias)
+    item.old = old
 
 
 class Clock:
@@ -191,6 +207,7 @@ class Bridge:
 
     def __init__(self, database, sim=None, config=None):
         self.db = database
+        airspeed(database)
         self.clock = Clock()
         self.sent = []
         self.sim = sim or Sim()
@@ -642,6 +659,101 @@ def test_xfill_off_sends_nothing_and_on_sends_annunciated(database):
     assert b.bus("XFMSG") == ("XP SENT 4", False)
 
 
+# --------------------------------------------------------------------------
+# FPLX5a: only on the ground
+# --------------------------------------------------------------------------
+def test_in_flight_a_commit_is_held_until_the_ground(database):
+    b = Bridge(database)
+    b.connect()
+    airspeed(database, 110.0)
+    commit(database, ROUTE, seq=3)
+    b.run()
+    # Not sent: a load would put X-Plane on entry 0, the departure airport.
+    assert b.ops() == []
+    assert b.bus("XFSTAT") == (crossfill.DIFFER, False)
+    assert b.bus("XFMSG") == ("XP HELD IN FLIGHT", False)
+    # A second commit in flight is held as well; only the latest goes.
+    commit(database, [(0, "", ["KSBA"]), (0, "", ["GVO"]), (0, "", ["KSMX"])], seq=4)
+    b.run()
+    assert b.ops() == []
+    # At Vgnd it is still flying (IAS below Vgnd is the ground).
+    airspeed(database, 40.0)
+    b.run()
+    assert b.ops() == []
+    airspeed(database, 39.0)
+    b.run()
+    assert b.ops() == ["push"]
+    assert [e["id"] for e in b.sim.entries] == ["KSBA", "GVO", "KSMX"]
+    assert b.bus("XFSTAT") == (crossfill.IN_STEP, False)
+    assert b.bus("XFMSG") == ("XP SENT 3", False)
+
+
+def test_without_a_usable_airspeed_the_plan_is_held(database):
+    b = Bridge(database)
+    b.connect()
+    for ias, vgnd, old in ((0.0, 40.0, True), (0.0, None, False)):
+        airspeed(database, ias, vgnd, old)
+        commit(database, ROUTE, seq=3)
+        b.run()
+        assert b.ops() == []
+        assert b.bus("XFMSG") == ("XP HELD NO IAS", False)
+        assert b.bus("XFSTAT") == (crossfill.DIFFER, False)
+    # Airspeed back, but flying: still held, and the message says why.
+    airspeed(database, 110.0)
+    b.run()
+    assert b.ops() == []
+    assert b.bus("XFMSG") == ("XP HELD IN FLIGHT", False)
+    bad = database.get_raw_item("IAS")
+    airspeed(database, 0.0)
+    bad.bad = True
+    commit(database, ROUTE, seq=4)
+    b.run()
+    assert b.ops() == []
+    bad.bad = False
+    b.run()
+    assert b.ops() == ["push"]
+    assert b.bus("XFMSG") == ("XP SENT 4", False)
+
+
+def test_a_reconnect_in_flight_is_held(database):
+    """X-Plane restarted in flight with another plan: the reconnect send of
+    FPLX4 waits for the ground too."""
+    b = Bridge(database)
+    b.connect()
+    commit(database, ROUTE, seq=3)
+    b.run()
+    assert b.ops() == ["push"]
+    airspeed(database, 110.0)
+    b.sim = Sim()
+    b.connect(b.sim.body("plan", 0, reason="connect"))
+    assert b.ops() == ["push"]
+    assert b.bus("XFMSG") == ("XP HELD IN FLIGHT", False)
+    # Switching crossfill off and on in flight does not send either.
+    database.write("XFILL", 0)
+    database.write("XFILL", 1)
+    b.run()
+    assert b.ops() == ["push"]
+    airspeed(database, 0.0)
+    b.run()
+    assert b.ops() == ["push", "push"]
+    assert b.bus("XFMSG") == ("XP SENT 4", False)
+
+
+def test_in_flight_a_plan_x_plane_holds_already_is_in_step(database):
+    b = Bridge(database)
+    b.connect()
+    commit(database, ROUTE, seq=3)
+    b.run()
+    airspeed(database, 110.0)
+    # The same route committed again in flight: an echo, nothing to hold.
+    commit(database, ROUTE, seq=4)
+    b.run()
+    assert b.ops() == ["push"]
+    assert b.bus("XFSTAT") == (crossfill.IN_STEP, False)
+    assert b.bus("XFMSG") == ("", False)
+    assert not b.xf.held
+
+
 def test_every_line_the_fplx3_bench_received_is_read(database):
     """The plugin's real messages go through the adapter's line reader."""
     b = Bridge(database)
@@ -742,6 +854,7 @@ def test_over_a_socket_send_then_lose_the_link(database, monkeypatch, tmp_path):
     monkeypatch.setattr(crossfill, "LINK_LOST_S", 0.6)
     sim = Sim()
     server = PluginServer(sim)
+    airspeed(database)
     parent = plugin_base.PluginBase("xplane", {}, {})
     raw = tmp_path / "raw.jsonl"
     xf = crossfill.Crossfill(parent, {"host": "127.0.0.1", "port": server.port,
