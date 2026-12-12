@@ -1,0 +1,23 @@
+{
+ "api": 1,
+ "state": "on",
+ "capacity": 2000,
+ "held": 31,
+ "level": "",
+ "logger": "fixgw.aircraft_page",
+ "count": 2,
+ "records": [
+  {
+   "time": "2026-12-11T16:18:45.981",
+   "level": "INFO",
+   "logger": "fixgw.aircraft_page",
+   "message": "Initializing"
+  },
+  {
+   "time": "2026-12-11T16:18:46.360",
+   "level": "INFO",
+   "logger": "fixgw.aircraft_page",
+   "message": "Starting"
+  }
+ ]
+}
