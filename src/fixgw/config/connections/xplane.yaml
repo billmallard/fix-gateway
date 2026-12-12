@@ -47,9 +47,9 @@ xplane:
         # slots: [Mach, _, VVI_fpm, Gnormal, Gaxial, Gside, _, _]
         4:  [_, _, VS, _, _, ALAT, _, _]
 
-        # idx 16 — Angular velocities
-        # slots: [Qrad_sec, Prad_sec, Rrad_sec, ...]   (pitch/roll/yaw rates)
-        16: [_, _, ROT, _, _, _, _, _]
+        # idx 16 — Angular velocities: not read. Its slots are labelled
+        # rad/s and a row has no scale, so ROT comes from the datarefs
+        # block below, in deg/s (BRF43).
 
         # idx 17 — Pitch, roll, headings (X-Plane 12 layout verified by capture)
         # slots: [Pitch, Roll, Hdg_true, _, Hdg_mag, MagVar, _, Track]
@@ -107,6 +107,10 @@ xplane:
         # Geometric height above MSL (metres) for TALT, the SVS camera height
         # (TALTSRC1, AER-6458).
         TALT:    [sim/flightmodel/position/elevation, 3.28084]
+        # Turn rate in deg/s for the turn coordinator: the body yaw rate,
+        # which DataRefs.txt gives in deg/sec (Rrad is the rad/s twin).
+        # It replaces Data Output row 16, written unscaled (BRF43).
+        ROT:     sim/flightmodel/position/R
         # The FMS's sequencing state (0 normal, 1 OBS, 2 suspended; 12.0.0)
         # and its OBS course (12.1.0), read only, for comparing with the
         # engine's FPLSTATE and FPLCRS on a bench flight (OBS2, AER-6084).
@@ -241,8 +245,9 @@ xplane:
     # them (sim/radios/nav#_standy_flip), and another verb is refused. The bus
     # shows a change when the sim reports it; a side with a request on its
     # way keeps its value for up to 2 s, until the sim shows it. Do not add
-    # NAV frequency rows to datarefs: or dataref_writes:, and do not keep a
-    # radio here that the sdr_vor plugin also writes.
+    # NAV frequency rows to datarefs: or dataref_writes:. The sdr_vor plugin
+    # refuses to start when this plugin writes any key of its slot: leaving
+    # NAV2 to it takes radios: [1] and no NAV2/VOR2 rows in datarefs:.
     #   radios: the NAV radios kept, [1, 2] by default.
     #   frequency_scale: the sim's frequency datarefs times this is kHz
     #                    (10: X-Plane counts them in 10 Hz).

@@ -88,7 +88,7 @@ connection file; write one and wire it in as **[[Configuration]]** describes.
 | `dimmer` | `DIM` to a backlight brightness file |
 | `gdl90_out` | EFB apps (ForeFlight and others) over Wi-Fi: GDL-90 by unicast UDP with the panel's position, ForeFlight's AHRS message (`ahrs: true`), and the `TFC` traffic block if `traffic: true`. It sends to tablets found by ForeFlight's discovery broadcast (UDP 63093) and to those listed in `clients:` (port 4000 by default). For a sim or FMS source that writes no accuracy keys, `assumed_accuracy_ft` (unset by default) is sent as the accuracy ForeFlight needs to place ownship and show altitude; never set it with a real GPS. Reads keys, writes none; supplemental only; off by default. See [`doc/plugins/gdl90_out.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/gdl90_out.md) |
 | `fpl_exchange` | an EFB app, as a Garmin `.fpl` file: a small web page (port 8080) offers the loaded plan as a download and takes an upload or a pasted route string. An upload becomes a pending plan on the `FPLIMP*` keys, and a route string pending text on `FPLRTE`; neither is flown until the pilot accepts it (see [[Flight Plan Engine]]). The page has no login: set `allow:` to the Wi-Fi network. Off by default. See [`doc/plugins/fpl_exchange.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/fpl_exchange.md) |
-| `aircraft_page` | **a phone or laptop browser** on the aircraft's Wi-Fi: a read-only web page (port 8000) with the gateway's version, every plugin running or not and those that failed to load, every key with its value, flags and writer, and the data packs' currency from makerplane-data's status file. Each page is also JSON, the page's read API. It writes no key, and refuses every method but `GET` and `HEAD`. No login: set `allow:` to the Wi-Fi network. Off by default. See [`doc/plugins/aircraft_page.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/aircraft_page.md) |
+| `aircraft_page` | **a phone or laptop browser** on the aircraft's Wi-Fi: a read-only web page (port 8000) whose home page is a diagram of the plugins, the CAN-FIX nodes, the engines and the tanks with their live values, and feed paths when the aircraft profile is delivered, with the gateway's version, every plugin running or not and those that failed to load, every key with its value, flags and writer, the data packs' currency from makerplane-data's status file, the data recorder's files as downloads, and the gateway's recent log. Each page is also JSON, the page's read API. It writes no key, and refuses every method but `GET` and `HEAD`. No login: set `allow:` to the Wi-Fi network. Off by default. See [`doc/plugins/aircraft_page.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/aircraft_page.md) |
 
 ## Compute & infrastructure
 | Plugin | Does |
@@ -118,4 +118,7 @@ lists, for each key, the plugins that write it, and for some plugins the keys
 they need. It is a record only: the gateway does not load it. From a
 repository checkout, `python tools/check_provider_coverage.py
 preferences.yaml.custom` lists each key an enabled plugin needs that no enabled
-plugin writes, and exits 1 if there is one.
+plugin writes, and exits 1 if there is one. It also warns, and exits 1, when a
+setting stands in for a key beside a live position source: for example
+`gdl90_out`'s `assumed_accuracy_ft` with a GPS navigator enabled, since the
+setting is for sim sources and never for a real GPS.

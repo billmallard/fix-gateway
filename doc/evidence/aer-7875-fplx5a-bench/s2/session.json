@@ -1,0 +1,124 @@
+{
+ "id": "94f14909129d",
+ "requester": "AVIONICS",
+ "issue": "AER-7875",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\933b1307-fplx5a-s2.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1980.0,
+ "state": "finished",
+ "submitted": "2026-12-11T22:11:10+00:00",
+ "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261212T053002Z-fplx5a-s2",
+ "result": {
+  "profile": "fplx5a-s2",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-7875",
+  "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261212T053002Z-fplx5a-s2",
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [
+   {
+    "t": 62.1,
+    "plan": "primary",
+    "dest": 2,
+    "fix": "GVO"
+   },
+   {
+    "t": 75.3,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 79.4,
+    "plan": "primary",
+    "dest": 2,
+    "fix": "GVO"
+   },
+   {
+    "t": 97.7,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 101.7,
+    "plan": "primary",
+    "dest": 2,
+    "fix": "GVO"
+   },
+   {
+    "t": 120.0,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 124.1,
+    "plan": "primary",
+    "dest": 1,
+    "fix": "RZS"
+   },
+   {
+    "t": 125.1,
+    "plan": "primary",
+    "dest": 2,
+    "fix": "GVO"
+   },
+   {
+    "t": 164.7,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 173.8,
+    "plan": "primary",
+    "dest": 2,
+    "fix": "GVO"
+   },
+   {
+    "t": 192.2,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 196.2,
+    "plan": "primary",
+    "dest": 2,
+    "fix": "GVO"
+   },
+   {
+    "t": 215.5,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 219.6,
+    "plan": "primary",
+    "dest": 2,
+    "fix": "GVO"
+   },
+   {
+    "t": 239.9,
+    "plan": "primary",
+    "dest": 1,
+    "fix": "RZS"
+   },
+   {
+    "t": 248.0,
+    "plan": "primary",
+    "dest": 2,
+    "fix": "GVO"
+   }
+  ],
+  "outcome": "aborted",
+  "reason": "flying away from GVO for 60 s while coupled",
+  "duration_s": 299.5
+ },
+ "blocked": null,
+ "started": "2026-12-12T05:30:02+00:00"
+}

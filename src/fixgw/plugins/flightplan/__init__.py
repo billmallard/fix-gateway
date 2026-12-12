@@ -39,7 +39,7 @@ Config (``connections/flightplan.yaml``)::
       load: FLIGHTPLAN
       module: fixgw.plugins.flightplan
       state_file: "{CONFIG}/flightplan_state.json"   # optional; default shown
-      restore_delay: 2.0
+      restore_delay: 2.0       # a commit or command inside it wins (BRF46)
       rate_hz: 5
       turn_bank_deg: 15.0      # fly-by turns (TURN1)
       turn_rate_deg_s: 3.0     # hold turns
@@ -197,6 +197,15 @@ class MainThread(threading.Thread):
         # the engine is still empty -- persisting then replaced the plan on
         # disk before it was read (fix-gateway#50).
         self._restore_done = False
+        # BRF46: a route commit or command the engine accepted before
+        # _restore() ran is the pilot's newer intent; the restore stands down
+        # rather than replace it, and its republish would also have written
+        # the old plan back over the committed slots on the bus. The lock
+        # makes the check and the restore one step against a commit landing
+        # on the writer's thread in between; re-entrant because the
+        # republish fires this thread's own FPLSEQ callback.
+        self._bus_intent_before_restore = False
+        self._restore_lock = threading.RLock()
         # LAT/LONG default to 0.0 and are not flagged "old" until their tol
         # elapses -- the same grace window _read_integrity relies on for
         # GPS_FIX_TYPE/GPS_ACCURACY_HORIZ. For a position input that is
@@ -246,9 +255,10 @@ class MainThread(threading.Thread):
     def _on_fplseq(self, key, value, udata=None):
         if not isinstance(value, tuple):
             return
-        if self._restoring:
-            return
-        self._load_route_from_db()
+        with self._restore_lock:
+            if self._restoring:
+                return
+            self._load_route_from_db()
 
     def _load_route_from_db(self):
         count = int(self._read("FPLCOUNT"))
@@ -309,6 +319,8 @@ class MainThread(threading.Thread):
         # it keeps the previous value, so a display can tell the slots on the
         # bus (the refused route) from the route actually loaded.
         self.parent.db_write("FPLLDSEQ", seq)
+        if not self._restore_done:
+            self._bus_intent_before_restore = True
         # HOLDFIX0: why the commit dropped the active leg. After FPLLDSEQ,
         # never before it: an FPLMSG that lands while a commit is still
         # unanswered is that commit's refusal to the pyEfis FPL page (G61).
@@ -360,9 +372,12 @@ class MainThread(threading.Thread):
     def _on_fplcmd(self, cmd_str):
         if not cmd_str:
             return
-        position = self._position_tuple()
-        dto = self._read_dto_staging()
-        ack, msg = self.engine.handle_command(cmd_str, position, dto)
+        with self._restore_lock:
+            position = self._position_tuple()
+            dto = self._read_dto_staging()
+            ack, msg = self.engine.handle_command(cmd_str, position, dto)
+            if ack > 0 and not self._restore_done:
+                self._bus_intent_before_restore = True
         # FPLMSG first: a consumer acts on the FPLCMDACK change (Appendix C)
         # and reads the reason then, so it must already be on the bus.
         if msg:
@@ -620,11 +635,24 @@ class MainThread(threading.Thread):
         # between the file read and restore_from_dict() would write the empty
         # engine and leave _last_persisted matching it.
         try:
-            self._restore_from_file()
+            with self._restore_lock:
+                superseded = self._restore_from_file()
         finally:
             self._restore_done = True
+        if superseded:
+            # The file still holds the old plan: replace it now, not on the
+            # next 1 Hz tick, so a restart straight after does not bring it back.
+            self._maybe_persist()
 
     def _restore_from_file(self):
+        """True when a commit or command from the bus got in first and the
+        file was left unread."""
+        if self._bus_intent_before_restore:
+            self.log.info(
+                f"flightplan: not restoring {self.state_file}: a route commit or command was "
+                f"accepted during restore_delay ({self.restore_delay:g} s); flying that instead"
+            )
+            return True
         data = self._load_persisted()
         if data is None:
             return

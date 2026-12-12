@@ -58,8 +58,9 @@ import collections
 import struct
 import time
 
+from fixgw import command_line
 from fixgw.plugins.xplane.autopilot import cmnd_packet
-from fixgw.plugins.xplane.com import _coalesce, _verb
+from fixgw.plugins.xplane.com import _coalesce
 from fixgw.request_channel import RequestChannel
 
 # First RREF request index.  The plugin's ``datarefs:`` count up from 1000,
@@ -68,6 +69,8 @@ from fixgw.request_channel import RequestChannel
 NAV_RREF_BASE = 6000
 # X-Plane has two NAV radios.
 RADIOS = (1, 2)
+# The NAVCMDn verbs.
+VERBS = ("SWAP",)
 # Each radio's frequency datarefs, in 10 Hz units (11030 is 110.30 MHz).
 ACT_DREF = "sim/cockpit2/radios/actuators/nav{}_frequency_hz"
 STD_DREF = "sim/cockpit2/radios/actuators/nav{}_standby_frequency_hz"
@@ -331,8 +334,7 @@ class Nav:
                           _side(kind), value)
 
     def _command(self, radio, line, now):
-        verb = _verb(line)
-        if verb != "SWAP":
+        if command_line.verb(line) not in VERBS:
             self.log.warning(
                 "xplane: NAV%d command %r refused: SWAP is the only command",
                 radio.n, line)

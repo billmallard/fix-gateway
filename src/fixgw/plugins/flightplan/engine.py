@@ -64,7 +64,10 @@
 
 import math
 
-from fixgw import geo
+from fixgw import command_line, geo
+
+# The FPLCMD verbs, one Engine._dispatch branch each.
+VERBS = ("ACT", "DTO", "DTOX", "SUSP", "RESUME", "SCALE", "OBS")
 
 # --- FPLfTYPE -------------------------------------------------------------
 TYPE_UNKNOWN = 0
@@ -1335,16 +1338,11 @@ class Engine:
 
     @staticmethod
     def _parse(cmd_str):
-        parts = (cmd_str or "").split()
-        if len(parts) < 2:
-            return None, None, None
         try:
-            seq = int(parts[0])
-        except ValueError:
+            seq, verb, args = command_line.parse(cmd_str)
+        except command_line.Refused:
             return None, None, None
-        verb = parts[1].upper()
-        arg = parts[2] if len(parts) > 2 else None
-        return seq, verb, arg
+        return seq, verb, (args[0] if args else None)
 
     def _dispatch(self, verb, arg, position, dto_staged):
         if verb == "ACT":

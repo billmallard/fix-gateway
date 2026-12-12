@@ -263,3 +263,6 @@ The engine saves the plan and its state (active leg, Direct-To, suspend,
 manual scale, approach, hold and turn state) to `state_file` whenever they
 change, and restores them `restore_delay` seconds after start. A saved plan that
 no longer passes the route checks is not loaded; the reason goes to `FPLMSG`.
+A route commit or command the engine accepts before then is newer than the
+saved plan: the saved plan is not restored and the file is rewritten with what
+is flying. A refused commit does not count, and the saved plan is restored.
