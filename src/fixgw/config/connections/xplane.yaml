@@ -245,8 +245,9 @@ xplane:
     # them (sim/radios/nav#_standy_flip), and another verb is refused. The bus
     # shows a change when the sim reports it; a side with a request on its
     # way keeps its value for up to 2 s, until the sim shows it. Do not add
-    # NAV frequency rows to datarefs: or dataref_writes:, and do not keep a
-    # radio here that the sdr_vor plugin also writes.
+    # NAV frequency rows to datarefs: or dataref_writes:. The sdr_vor plugin
+    # refuses to start when this plugin writes any key of its slot: leaving
+    # NAV2 to it takes radios: [1] and no NAV2/VOR2 rows in datarefs:.
     #   radios: the NAV radios kept, [1, 2] by default.
     #   frequency_scale: the sim's frequency datarefs times this is kHz
     #                    (10: X-Plane counts them in 10 Hz).

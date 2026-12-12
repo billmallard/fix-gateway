@@ -16,6 +16,11 @@
 # it wrote nothing.  The flight-plan exchange stays in fpl_exchange; the two
 # pages link to each other through fixgw.lanserver.
 #
+# The home page is the node diagram (WEB1b, AER-7816, fix-gateway#445): the
+# plugins, the CAN-FIX nodes, the engines and the tanks, built by graph.py
+# from the same reads and drawn by diagram.py.  The status page moved to
+# /status.
+#
 # WEB2 (AER-7815, fix-gateway#443) adds the data recorder's files, each a
 # download, and the gateway's recent log from fixgw.logring.  A download is
 # found by name in the listing made for that request, never by joining the
@@ -27,8 +32,8 @@
 # Garmin G3X Touch CSV, converted as it downloads by
 # fixgw.plugins.data_recorder.g3x.  It is found the same way, by name in a
 # fresh listing.
-"""fixgw.plugins.aircraft_page: the gateway's status, keys, pack currency, recordings and recent log, read-only,
-over HTTP."""
+"""fixgw.plugins.aircraft_page: the node diagram, the gateway's status, keys, pack currency, recordings and
+recent log, read-only, over HTTP."""
 
 import datetime
 import html
@@ -47,6 +52,8 @@ import fixgw.plugin as plugin
 import fixgw.status as status
 import fixgw.plugins.data_recorder as data_recorder
 from fixgw import lanserver, logring
+from fixgw.plugins.aircraft_page import diagram
+from fixgw.plugins.aircraft_page import graph as nodegraph
 from fixgw.plugins.data_recorder import g3x, segments
 
 NAME = "aircraft_page"
@@ -63,6 +70,13 @@ API_VERSION = 1
 PACK_STATUS = "~/.makerplane/pyefis/status.json"
 #: The largest status file read; a real one is a few kilobytes.
 PACK_STATUS_MAX = 1048576
+#: Where makerplane-data's config-pull writes the aircraft profile (WEB5,
+#: makerplane-data docs/panel_config_format.md): beside pyEfis's config.
+PROFILE = "~/makerplane/pyefis/config/aircraft_profile.json"
+#: The largest profile read.
+PROFILE_MAX = 1048576
+#: Seconds between reloads of the diagram page.
+REFRESH_S = 5
 #: The longest name filter honoured.
 FILTER_MAX = 64
 PACK_FIELDS = ("id", "name", "kind", "status", "severity", "cycle", "effective", "expires", "days",
@@ -133,13 +147,17 @@ class Reader:
 
     def __init__(self, pack_path, get_status=status.get_dict, get_failures=None,
                  writers=database.writers, listkeys=database.listkeys, item=database.get_raw_item,
+                 get_modules=None, variables=lambda: database.variables, profile_path=None,
                  recorder=_running_recorder, ring=logring.get, ident=""):
         self.pack_path = pack_path
+        self.profile_path = profile_path
         self.ident = ident
         self.recorder = recorder
         self.ring = ring
         self.get_status = get_status
         self.get_failures = get_failures or (lambda: getattr(status.get_object(), "load_failures", {}) or {})
+        self.get_modules = get_modules or _modules
+        self.variables = variables
         self.get_writers = writers
         self.listkeys = listkeys
         self.item = item
@@ -147,6 +165,7 @@ class Reader:
     def status(self):
         raw = self.get_status()
         failures = self.get_failures()
+        modules = self.get_modules()
         gateway = OrderedDict()
         plugins = []
         failed = []
@@ -160,19 +179,30 @@ class Reader:
             if name in failures:
                 failed.append(OrderedDict([("name", name), ("error", str(failures[name]))]))
             else:
-                plugins.append(OrderedDict([("name", name), ("running", running), ("status", _plain(d))]))
+                plugins.append(OrderedDict([("name", name), ("running", running), ("writes_as", modules.get(name)),
+                                            ("status", _plain(d))]))
         gateway.pop("Version", None)
         return OrderedDict([("api", API_VERSION), ("version", fixgw.__version__), ("gateway", gateway),
                             ("plugins", plugins), ("load_failures", failed)])
 
-    def keys(self, name="", every=False):
+    def keys(self, name="", every=False, node=None):
         """Rows for the keys whose name or description holds *name*
-        (any case): those a plugin has written, or every key."""
+        (any case): those a plugin has written, or every key.  With *node*,
+        a node of the diagram, only that node's keys, written or not."""
         writers = self.get_writers()
         needle = name.upper()
         rows = []
+        only = None
+        label = None
+        if node:
+            found = [n for n in self.graph(writers)["nodes"] if n["id"] == node]
+            only = set(found[0]["keys"]) if found else set()
+            label = found[0]["label"] if found else None
+            every = True
         for key in sorted(self.listkeys()):
             if not every and key not in writers:
+                continue
+            if only is not None and key not in only:
                 continue
             item = self.item(key)
             if needle and needle not in key.upper() and needle not in str(item.description).upper():
@@ -184,8 +214,46 @@ class Reader:
                 ("secfail", bool(secfail)), ("annunciate", bool(annunciate)),
                 ("writers", list(writers.get(key, []))),
             ]))
-        return OrderedDict([("api", API_VERSION), ("filter", name), ("every", every), ("count", len(rows)),
-                            ("total", len(self.listkeys())), ("keys", rows)])
+        out = OrderedDict([("api", API_VERSION), ("filter", name), ("every", every), ("count", len(rows)),
+                           ("total", len(self.listkeys())), ("keys", rows)])
+        if node:
+            out["node"] = OrderedDict([("id", node), ("label", label)])
+        return out
+
+    def profile(self):
+        """The delivered aircraft profile, or None and the reason."""
+        if not self.profile_path:
+            return None, "no aircraft profile path is configured"
+        try:
+            if os.stat(self.profile_path).st_size > PROFILE_MAX:
+                return None, "the aircraft profile is larger than %d bytes" % PROFILE_MAX
+            with open(self.profile_path, "rb") as f:
+                return json.loads(f.read(PROFILE_MAX).decode("utf-8")), None
+        except FileNotFoundError:
+            return None, "no aircraft profile on this box"
+        except (OSError, UnicodeDecodeError, ValueError, RecursionError) as e:
+            return None, "the aircraft profile cannot be read (%s)" % type(e).__name__
+
+    def graph(self, writers=None):
+        """The node diagram's document (graph.py), from this reader's
+        sources, read now."""
+        writers = self.get_writers() if writers is None else writers
+        v = self.variables()
+        counts = {"engines": v.get("e", 0), "cylinders": v.get("c", 0), "tanks": v.get("t", 0)}
+        have = set(self.listkeys())
+        values = {}
+        for key in nodegraph.instrument_keys(counts):
+            if key not in have:
+                continue
+            item = self.item(key)
+            value, _, old, bad, fail, secfail = item.value
+            values[key] = {"value": _plain(value), "units": item.units, "old": bool(old), "bad": bool(bad),
+                           "fail": bool(fail), "secfail": bool(secfail)}
+        profile, reason = self.profile()
+        doc = nodegraph.build(self.status(), writers, counts, values, profile, reason)
+        doc["profile"] = OrderedDict([("file", self.profile_path), ("read", profile is not None),
+                                      ("reason", reason)])
+        return doc
 
     def packs(self):
         """The pack currency from the status file, or state "unknown" with
@@ -344,6 +412,22 @@ class Reader:
         return out
 
 
+def _modules():
+    return _modules_of(getattr(status.get_object(), "plugins", {}) or {})
+
+
+def _modules_of(plugins):
+    """{plugin name: the module its writes are attributed to}, for each
+    loaded plugin.  A connection's name need not be its module's
+    (flight_gear_simulator is fgfs)."""
+    out = {}
+    for name, p in plugins.items():
+        module = type(p).__module__
+        if module.startswith("fixgw.plugins."):
+            out[name] = module[len("fixgw.plugins."):].split(".")[0]
+    return out
+
+
 # --- HTML ----------------------------------------------------------------------
 
 STYLE = """body{font-family:-apple-system,sans-serif;margin:1em;font-size:1.05em}
@@ -353,19 +437,21 @@ border-bottom:1px solid #ccc;vertical-align:top;overflow-wrap:break-word}
 .k{font-family:monospace}.f{font-weight:700;color:#a00}small{color:#555}
 input[type=search]{font-size:1em;width:60%}nav a{margin-right:1em}
 .m{font-family:monospace;white-space:pre-wrap;overflow-wrap:anywhere}
-.r{border-bottom:1px solid #ccc;padding:.3em 0}"""
+.r{border-bottom:1px solid #ccc;padding:.3em 0}
+svg{max-width:44em;display:block}svg a:hover rect{stroke-width:2.5}"""
 
 
-def _doc(title, body, links):
+def _doc(title, body, links, refresh=None):
     # Spaces between the links, so the bar wraps at a phone's width.
-    nav = ('<a href="/">Status</a> <a href="/keys">Keys</a> <a href="/recordings">Recordings</a> '
-           '<a href="/log">Log</a> <a href="/api">JSON</a>') + "".join(
+    nav = ('<a href="/">Diagram</a> <a href="/status">Status</a> <a href="/keys">Keys</a> '
+           '<a href="/recordings">Recordings</a> <a href="/log">Log</a> <a href="/api">JSON</a>') + "".join(
         ' <a href="%s">%s</a>' % (html.escape(url), html.escape(t)) for t, url in links)
+    meta = '<meta http-equiv="refresh" content="%d">\n' % refresh if refresh else ""
     return ("<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\">\n"
-            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n%s"
             "<title>%s</title><style>%s</style></head><body>\n<nav>%s</nav>\n<h2>%s</h2>\n%s\n"
             "<p><small>Read-only. Nothing on this page changes the aircraft.</small></p>\n</body></html>\n"
-            % (html.escape(title), STYLE, nav, html.escape(title), body)).encode("utf-8")
+            % (meta, html.escape(title), STYLE, nav, html.escape(title), body)).encode("utf-8")
 
 
 def _e(v):
@@ -438,8 +524,23 @@ def _packs_html(p):
     return "\n".join(out)
 
 
+def _diagram_html(g):
+    return "\n".join([
+        "<p><small>Green: running. Red: stopped, or failed to load (dashed). A red value carries a quality "
+        "flag. Tap a box for its keys. Redrawn every %d s.</small></p>" % REFRESH_S,
+        diagram.render(g),
+        '<p><small>The same graph as JSON: <a href="/api/graph">/api/graph</a>.</small></p>',
+    ])
+
+
 def _keys_html(k):
     every = k["every"]
+    if k.get("node"):
+        n = k["node"]
+        return "\n".join([
+            "<p>%d keys of %s. <a href=\"/\">Back to the diagram</a></p>" % (
+                k["count"], _e(n["label"] or "a node no longer on the diagram (%s)" % n["id"])),
+            _key_table(k)])
     out = ['<form method="get" action="/keys"><input type="search" name="q" value="%s" placeholder="Key or description">'
            '%s <button type="submit">Filter</button></form>' % (
                _e(k["filter"]), '<input type="hidden" name="all" value="1">' if every else "")]
@@ -450,6 +551,12 @@ def _keys_html(k):
     else:
         out.append('<p>%d keys a plugin has written. <a href="/keys?all=1&amp;q=%s">Every key (%d)</a></p>' % (
             k["count"], q, k["total"]))
+    out.append(_key_table(k))
+    return "\n".join(out)
+
+
+def _key_table(k):
+    out = []
     out.append("<table><tr><th>Key</th><th>Value</th><th>Flags</th><th>Writer</th></tr>")
     for r in k["keys"]:
         flags = " ".join(f.upper() for f in FLAGS if r[f])
@@ -529,6 +636,7 @@ API_INDEX = OrderedDict([
         ("/api/status", "version, every plugin with its running state and status, load failures"),
         ("/api/keys", "keys a plugin has written, or every key with all=1; q= filters by name"),
         ("/api/packs", "data pack currency from makerplane-data's status file, or state unknown"),
+        ("/api/graph", "the node diagram: plugins, CAN-FIX nodes, engines and tanks as nodes and edges"),
         ("/api/recordings", "the data recorder's files, newest first; each downloads from /recordings/<name>, "
                             "and a flight's first file names its G3X CSV, from /flights/<name>"),
         ("/api/log", "the gateway's recent log records, oldest first; level= and logger= filter"),
@@ -646,12 +754,16 @@ def make_handler(reader, log):
                 q = {}
             name = (q.get("q") or [""])[0].strip()[:FILTER_MAX]
             every = (q.get("all") or ["0"])[0] not in ("", "0")
-            return name, every
+            node = (q.get("node") or [""])[0].strip()[:FILTER_MAX]
+            return name, every, node
 
         def do_GET(self):
             path, _, query = self.path.partition("?")
             links = lanserver.links(NAME, self.connection.getsockname()[0])
             if path == "/":
+                return self._reply(200, _doc("Aircraft", _diagram_html(reader.graph()), links, REFRESH_S),
+                                   "text/html; charset=utf-8")
+            if path == "/status":
                 return self._reply(200, _doc(TITLE, _status_html(reader.status(), reader.packs()), links),
                                    "text/html; charset=utf-8")
             if path == "/keys":
@@ -665,6 +777,8 @@ def make_handler(reader, log):
                 return self._json(reader.keys(*self._query(query)))
             if path == "/api/packs":
                 return self._json(reader.packs())
+            if path == "/api/graph":
+                return self._json(reader.graph())
             if path == "/recordings":
                 return self._reply(200, _doc("Recordings", _recordings_html(reader.recordings()), links),
                                    "text/html; charset=utf-8")
@@ -713,6 +827,7 @@ class Plugin(plugin.PluginBase):
         self.allow = lanserver.parse_allow(config.get("allow"), self.log)
         self.address = (config.get("host", ""), int(config.get("port", PORT)))
         self.reader = Reader(os.path.expanduser(str(config.get("pack_status") or PACK_STATUS)),
+                             profile_path=os.path.expanduser(str(config.get("profile") or PROFILE)),
                              ident=str(config.get("aircraft_ident") or ""))
         self.server = None
 
@@ -744,5 +859,6 @@ class Plugin(plugin.PluginBase):
         self.status["Listening"] = "%s:%d" % (self.address[0] or "*", self.server.server_address[1]) \
             if self.server else "no"
         self.status["Pack status file"] = "found" if os.path.exists(self.reader.pack_path) else "not on this box"
+        self.status["Aircraft profile"] = "found" if os.path.exists(self.reader.profile_path) else "not on this box"
         self.status["Connections dropped"] = self.server.dropped if self.server else 0
         return self.status

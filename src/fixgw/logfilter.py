@@ -25,6 +25,10 @@
 #   WARNING:...:fixgw.plugin - suppressed 990 repeats (over 10 in 1 s) of: bad frame 0x41
 #
 # so a flood costs at most rate + 1 lines per interval per call site.  The
+# filter keeps the first dropped record and formats it only when the summary
+# goes out, outside its lock: formatting runs a log argument's __str__, which
+# may itself log through this filter (AER-7852).  An argument that changes
+# between the drop and the summary is shown as it is at the summary.  The
 # summary goes out with the next record through the filter, or at the next
 # tick(): fix-gateway's main loop calls it every second, and pyEfis, which has
 # no such loop, relies on the next record.  flush() writes what is still
@@ -45,14 +49,14 @@ _DECISION_ATTR = "_ratelimit_pass"
 
 
 class _Site:
-    __slots__ = ("start", "count", "suppressed", "level", "msg", "name")
+    __slots__ = ("start", "count", "suppressed", "level", "record", "name")
 
     def __init__(self, start, record):
         self.start = start
         self.count = 0
         self.suppressed = 0
         self.level = record.levelno
-        self.msg = ""
+        self.record = None
         self.name = record.name
 
 
@@ -88,10 +92,7 @@ class RateLimitFilter(logging.Filter):
             if not ok:
                 if not site.suppressed:
                     # The first dropped message stands for the rest.
-                    try:
-                        site.msg = record.getMessage()
-                    except Exception:
-                        site.msg = str(record.msg)
+                    site.record = record
                 site.suppressed += 1
             # Other call sites may have stopped mid-flood: report them too, at
             # most once an interval so a busy log does not scan every record.
@@ -134,13 +135,18 @@ class RateLimitFilter(logging.Filter):
     def _roll(self, site, now, due):
         # Close the site's interval: queue its summary and start a new one.
         if site.suppressed:
-            due.append((site.name, site.level, site.msg, site.suppressed))
+            due.append((site.name, site.level, site.record, site.suppressed))
+        site.record = None
         site.start = now
         site.count = 0
         site.suppressed = 0
 
     def _emit(self, due):
-        for name, level, msg, suppressed in due:
+        for name, level, record, suppressed in due:
+            try:
+                msg = record.getMessage()
+            except Exception:
+                msg = str(record.msg)
             logger = logging.getLogger(name)
             rec = logger.makeRecord(
                 name, level, "(ratelimit)", 0,
