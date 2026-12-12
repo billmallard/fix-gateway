@@ -18,9 +18,17 @@
 #
 #  Sign: declination is positive EAST, the model's convention.  The FIX key
 #  MAGVAR is positive WEST (MAG = TRUE + MAGVAR), so MAGVAR = -declination.
+#
+#  A data pack can deliver a newer model (MAGVAR2, AER-7889): the `magmodel`
+#  pack kind, an `mp-magmodel/1` JSON document holding a .COF verbatim.
+#  load_pack() checks it and select() picks it over the shipped model only
+#  when it is newer; anything wrong with it leaves the shipped model in use.
 
+import hashlib
+import json
 import math
 import os
+import re
 
 MODEL_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "WMM2025.COF")
 
@@ -43,15 +51,23 @@ FT_TO_KM = 0.0003048
 
 
 class Model(object):
-    """One coefficient file.  `epoch` and `name` come from its header."""
+    """One coefficient file.  `epoch` and `name` come from its header.
 
-    def __init__(self, path=MODEL_FILE):
-        with open(path) as f:
-            lines = f.read().splitlines()
+    `text` is the file's contents, for a model that is not on disk (a pack).
+    `source` says where it came from: "built-in" or "pack"."""
+
+    def __init__(self, path=MODEL_FILE, text=None, source="built-in"):
+        if text is None:
+            with open(path) as f:
+                text = f.read()
+        lines = text.splitlines()
         head = lines[0].split()
         self.epoch = float(head[0])
         self.name = head[1]
+        self.version = version_key(self.name)
         self.valid_until = self.epoch + VALID_YEARS
+        self.source = source
+        self.path = path
         self.nmax = 0
         rows = []
         for line in lines[1:]:
@@ -61,6 +77,12 @@ class Model(object):
             n, m = int(parts[0]), int(parts[1])
             rows.append((n, m) + tuple(float(p) for p in parts[2:]))
             self.nmax = max(self.nmax, n)
+        # Every (n, m) for 1 <= n <= nmax, once: a truncated file is not a
+        # smaller model, it is a broken one.
+        if sorted((r[0], r[1]) for r in rows) != [
+            (n, m) for n in range(1, self.nmax + 1) for m in range(n + 1)
+        ]:
+            raise ValueError("coefficients missing or repeated")
         size = self.nmax + 1
         self._g = [[0.0] * size for _ in range(size)]
         self._h = [[0.0] * size for _ in range(size)]
@@ -81,6 +103,11 @@ class Model(object):
 
     def valid(self, year):
         return self.epoch <= year < self.valid_until
+
+    def label(self):
+        """The model's name as NCEI writes it, without the hyphen of the
+        .COF header: WMM2025, WMM2025v2."""
+        return self.name.replace("-", "")
 
     def field(self, lat, lon, alt_km, year):
         """(declination deg east, horizontal intensity H nT) at geodetic
@@ -145,6 +172,100 @@ class Model(object):
         d = phic - phi
         x = x_s * math.cos(d) - z_s * math.sin(d)
         return math.degrees(math.atan2(y, x)), math.hypot(x, y)
+
+
+_VERSION = re.compile(r"^WMM-?(\d{4})(?:v(\d+))?$")
+
+
+def version_key(name):
+    """A sortable version for a WMM name: WMM-2025 or WMM2025 is (2025, 1),
+    WMM2025v2 (an out-of-cycle release, like WMM2015v2 in 2019) is (2025, 2).
+    Anything else raises ValueError."""
+    m = _VERSION.match(name)
+    if m is None:
+        raise ValueError("not a WMM model name: {!r}".format(name))
+    return (int(m.group(1)), int(m.group(2) or 1))
+
+
+PACK_SCHEMA = "mp-magmodel/1"
+
+# A pack's own check values must agree with its model to NCEI's printed
+# precision (declination to 0.01 deg), and there must be enough of them to
+# mean something.
+CHECK_TOLERANCE = 0.006
+MIN_CHECKS = 10
+
+
+class PackError(ValueError):
+    """A magmodel pack that is not used, and why."""
+
+
+def load_pack(path):
+    """The model in an `mp-magmodel/1` pack, or PackError.
+
+    The device's updater installs a pack only after its manifest signature
+    and sha256 check, so a file here has passed both.  This checks what can
+    still go wrong after that: a file damaged or edited on disk, or a pack
+    whose contents disagree with themselves.  The .COF's sha256 must match,
+    its header must name the pack's version and epoch, and the model must
+    reproduce every one of the pack's check values (NCEI's test values)."""
+    try:
+        with open(path, "rb") as f:
+            raw = f.read()
+        doc = json.loads(raw.decode("utf-8"))
+    except (OSError, ValueError) as e:
+        raise PackError("unreadable: {}".format(e))
+    if not isinstance(doc, dict) or doc.get("schema") != PACK_SCHEMA:
+        raise PackError("schema is not {}".format(PACK_SCHEMA))
+    try:
+        cof = doc["cof"]
+        if hashlib.sha256(cof.encode("utf-8")).hexdigest() != doc["cof_sha256"]:
+            raise PackError("cof_sha256 does not match the coefficients")
+        try:
+            model = Model(path=path, text=cof, source="pack")
+        except (ValueError, IndexError) as e:
+            raise PackError("coefficients do not parse: {}".format(e))
+        if version_key(doc["version"]) != model.version:
+            raise PackError("version {} but the coefficients are {}".format(doc["version"], model.name))
+        if float(doc["epoch"]) != model.epoch:
+            raise PackError("epoch {} but the coefficients say {}".format(doc["epoch"], model.epoch))
+        until = float(doc["valid_until"])
+        if not model.epoch < until <= model.epoch + 2 * VALID_YEARS:
+            raise PackError("valid_until {} is not after the epoch".format(until))
+        model.valid_until = until
+        checks = doc["checks"]
+        if len(checks) < MIN_CHECKS:
+            raise PackError("{} check values, fewer than {}".format(len(checks), MIN_CHECKS))
+        for c in checks:
+            d, _h = model.field(float(c["lat"]), float(c["lon"]), float(c["alt_km"]), float(c["year"]))
+            if abs(d - float(c["decl"])) > CHECK_TOLERANCE:
+                raise PackError("check value at {}, {} is {:.2f}, the model gives {:.3f}".format(
+                    c["lat"], c["lon"], float(c["decl"]), d))
+    except PackError:
+        raise
+    except (KeyError, TypeError, ValueError) as e:
+        raise PackError("malformed: {!r}".format(e))
+    return model
+
+
+def select(builtin, pack_path, year):
+    """(model, note): the model to use, and a one-line reason when a pack was
+    there and is not the one used (None otherwise).
+
+    The pack's model wins only when it loads, is newer than `builtin` (a later
+    epoch, or an out-of-cycle release of the same one), and its epoch has
+    begun.  Anything else keeps `builtin`: a bad pack never costs MAGVAR."""
+    if not pack_path or not os.path.exists(pack_path):
+        return builtin, None
+    try:
+        pack = load_pack(pack_path)
+    except PackError as e:
+        return builtin, "refused ({})".format(e)
+    if pack.version <= builtin.version:
+        return builtin, "{} is not newer than the built-in {}".format(pack.label(), builtin.label())
+    if year < pack.epoch:
+        return builtin, "{} starts at {}".format(pack.label(), pack.epoch)
+    return pack, None
 
 
 _model = None

@@ -117,7 +117,7 @@ def test_shipped_catalogue_loads_without_refusals(database):
     p = make(database)
     assert p.refused == []
     assert [m.entry.id for m in p.messages] == ["CASTEST", "APLINK", "HDGFAIL",
-                                                 "NAVFAIL"]
+                                                 "NAVFAIL", "MAGOLD"]
 
 
 def test_cas_test_is_an_advisory_held_until_acknowledged(database):
@@ -279,6 +279,29 @@ def test_hdg_fail_is_a_caution_on_heading_invalid(database):
         fresh(database, "HEAD", 90.0)
         step(p)
         assert "HDGFAIL" not in ids(database)
+
+
+def test_mag_model_old_is_a_caution_on_magmodels_annunciate_flag(database):
+    """Compute's magvar sets MAGMODEL's annunciate flag while the magnetic
+    model is past its validity (MAGVAR2)."""
+    p = make(database)
+    fresh(database, "MAGMODEL", "WMM2025 BUILTIN")
+    past_test(p, database)
+    assert "MAGOLD" not in ids(database)
+    database.get_raw_item("MAGMODEL").annunciate = True
+    step(p)
+    assert (2, False, "MAGOLD", "MAG MODEL OLD") in lines(database)
+    database.get_raw_item("MAGMODEL").annunciate = False
+    step(p)
+    assert "MAGOLD" not in ids(database)
+
+
+def test_mag_model_old_never_on_an_install_that_never_wrote_magmodel(database):
+    """A sim session, or a gateway without a position: no model, no line."""
+    p = make(database)
+    past_test(p, database)
+    step(p, 60.0)
+    assert "MAGOLD" not in ids(database)
 
 
 def test_hdg_fail_waits_30_s_for_a_heading_at_power_up(database):
