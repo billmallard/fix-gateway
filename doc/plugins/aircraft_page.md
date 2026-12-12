@@ -19,6 +19,10 @@ is talking without a shell:
   first, with the date and time each opened and its size, each a download,
   byte for byte the file on disk. The CAN frame file beside a recording, when
   frame capture is on, downloads too.
+- **Flights as G3X CSV** (BRF55, fix-gateway#472): each flight, one gateway
+  run, in the Garmin G3X Touch data log format, which FlySto and Savvy read
+  from a G3X. The
+  link sits on the flight's first recording.
 - **Log** (WEB2): the gateway's last log records, filterable by level and
   logger, and downloadable as text.
 
@@ -100,6 +104,7 @@ on.
 | `/keys` | The keys a plugin has written. `q=` filters by name or description (any case, 64 characters at most); `all=1` lists every key, written or not; `node=` lists one diagram node's keys, written or not |
 | `/recordings` | The data recorder's files, newest first, each linked to its download; or why there are none |
 | `/recordings/<name>` | One listed file, as a download (`application/octet-stream`, `Content-Disposition: attachment`) |
+| `/flights/<name>` | One flight as a G3X CSV download (`text/csv`), `<name>` as `g3x.name` in the recordings JSON |
 | `/log` | The recent log, newest first. `level=` shows that level and above (`DEBUG` to `CRITICAL`, or a number); `logger=` shows that logger and the loggers below it, so `fixgw.netfix` covers `fixgw.netfix.client` but not `fixgw.netfixer` |
 | `/log.txt` | The same records as text, oldest first, in the gateway's stderr format, as a download. The same `level=` and `logger=` |
 
@@ -115,7 +120,7 @@ reader must ignore fields it does not know.
 | `GET /api/status` | `version`; `gateway`, the non-plugin entries of the gateway's status; `plugins`, `[{"name", "running", "writes_as", "status": {...}}]` with each plugin's own `get_status()` lines, and `writes_as` the module name its writes carry in `writers` (`flight_gear_simulator` writes as `fgfs`); `load_failures`, `[{"name", "error"}]` |
 | `GET /api/keys` | `filter`, `every`, `count`, `total` and `keys`, `[{"key", "description", "value", "units", "old", "bad", "fail", "secfail", "annunciate", "writers": [...]}]` in key order. The same `q=`, `all=1` and `node=` as `/keys`; with `node=`, also `node`, `{"id", "label"}`, the label null for an id not on the diagram. A non-finite value is sent as its text (`"nan"`), so the reply stays JSON |
 | `GET /api/graph` | The diagram. `nodes`, `[{"id", "kind", "label", "keys": [...], ...}]`, where `kind` is `gateway`, `plugin` (with `state`: `running`, `stopped` or `failed`, `writes_as`, and `error` when failed), `bus`, `canfix_node`, `engine` or `tank` (both with `values`, `[{"key", "name", "present", "written", "value", "units", "flags"}]`; a tank also has `role`). `edges`, `[{"from", "to", "kind"}]`, where `kind` is `runs` (gateway to plugin), `bus` (plugin to bus), `member` (bus to node), `writes` (the plugin or node that wrote a tank's or engine's key) or `feeds` (from the profile only). `fuel`, `{"delivered", "note"}`; `notes`, what the profile names that is not drawn; `profile`, `{"file", "read", "reason"}` |
-| `GET /api/recordings` | `state` (`"on"`, `"stopped"` when the recorder loaded but is not running, `"empty"`, or `"off"` when the gateway loaded no recorder), `reason` when there are no files, `directory`, `recording` (the name of the file being written, or null), `count`, `bytes` (all files, frame files included), and `files`, `[{"name", "date", "opened", "index", "bytes", "recording", "frames": {"name", "bytes"} or null}]`, newest first. `index` is the segment's index in its gateway run, null for an hourly file from before segments |
+| `GET /api/recordings` | `state` (`"on"`, `"stopped"` when the recorder loaded but is not running, `"empty"`, or `"off"` when the gateway loaded no recorder), `reason` when there are no files, `directory`, `recording` (the name of the file being written, or null), `count`, `bytes` (all files, frame files included), and `files`, `[{"name", "date", "opened", "index", "bytes", "recording", "frames": {"name", "bytes"} or null, "g3x": {"name", "segments"} or null}]`, newest first. `g3x` is set on a flight's first recording: the name its CSV downloads by from `/flights/<name>` and how many recordings the flight spans. `index` is the segment's index in its gateway run, null for an hourly file from before segments |
 | `GET /api/log` | `state` (`"on"`, or `"off"` when `recent log records` is 0), `capacity`, `held`, `level`, `logger`, `count`, and `records`, `[{"time", "level", "logger", "message"}]`, oldest first. The same `level=` and `logger=` as `/log` |
 | `GET /api/packs` | `state` (`"known"` or `"unknown"`), `reason` when unknown, `file`, `written` (the file's time, UTC), `generated` and `worst` from the file, `packs`, `[{"id", "name", "kind", "status", "severity", "cycle", "effective", "expires", "days", "next_cycle", "next_effective", "detail"}]`, and `advisories`, `{"enabled", "checked", "error", "active": [{"id", "severity", "title", "applies", "action"}]}` or null |
 
@@ -152,6 +157,39 @@ joined onto the directory. The listing leaves out anything that is not a
 regular file inside the directory: a symlink, to a file or to a directory, is
 not listed, and the file is opened without following a link. Tests cover
 `..`, encoded `..`, absolute paths, and both kinds of symlink out.
+
+### Flights as G3X CSV
+
+A flight is one gateway run, from start to shutdown, as a G3X writes one log
+per power-up: the run's segments in order, as `segments.runs()` groups them.
+Its CSV is made as it downloads, by `fixgw.plugins.data_recorder.g3x`, which
+is also a command for a recordings directory copied off the box:
+
+    python3 -m fixgw.plugins.data_recorder.g3x --list ~/.makerplane/fixgw/fdr
+    python3 -m fixgw.plugins.data_recorder.g3x <any recording of the flight> --ident N123AB
+
+The file follows a published G3X Touch log (log content version 1.02): the
+`#airframe_info` line, a row of display names with units, a row of short
+column keys, then one row a second in local time with the UTC time and
+offset beside it. The first 71 columns are the G3X Touch's fixed block, by
+its names and in its order; then engine 1 (`E1 OilT`, `E1 OilP`, `E1 RPM`,
+`E1 MAP`, `E1 FFlow`, `E1 CHT1`-`6`, `E1 EGT1`-`6`), fuel quantity
+(`FQty1`-`3`), `Volts1` and `Amps1`. Temperatures are in degrees F, as a
+US-unit G3X logs them. The column-to-key table and the reference header are
+in `g3x.py` and `tests/fixtures/g3x/`. The UTC offset is this box's time zone
+at the recorded time (`--utc-offset` overrides it on the command line).
+
+A cell is blank, never zero, when the gateway had no value: the key is not
+recorded, nothing wrote it during the run, or it was old, bad or failed at
+that second. A key that is only in a recording's opening snapshot does not
+count as written, since the snapshot holds every key at its initial value
+whether or not a source exists. So a setting written before the recorder
+started and never changed exports blank. Columns the gateway has no key for
+(GPS altitude, the nav and autopilot block, transponder) are always blank.
+
+An importer that requires a value in every row will refuse a flight with no
+engine data: the open-source g3xtools reads `E1 OilP` as a whole number in
+every row.
 
 ### Recent log
 

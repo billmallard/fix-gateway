@@ -28,3 +28,6 @@ aircraft_page:
   # for the tanks' labels, roles and feed paths.  Without it the diagram
   # draws no feed paths and says so.
   profile: ~/makerplane/pyefis/config/aircraft_profile.json
+  # The aircraft's ident (N-number) for each flight's G3X CSV: written in
+  # its header and its file name.  Optional.
+  aircraft_ident: ""
