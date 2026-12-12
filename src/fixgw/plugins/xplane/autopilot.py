@@ -46,6 +46,7 @@ import time
 
 from fixgw.autopilot import Adapter
 from fixgw.autopilot_names import REQUESTS
+from fixgw.plugins.xplane.adapter import XplaneAdapter
 
 # First RREF request index for the adapter's datarefs. The plugin's own
 # ``datarefs:`` block counts up from 1000, so the two ranges never meet.
@@ -286,7 +287,7 @@ def capabilities(raw):
     return [r for r in REQUESTS if r in caps]
 
 
-class Autopilot(Adapter):
+class Autopilot(Adapter, XplaneAdapter):
     """X-Plane as the source of the autopilot keys: every state key.
 
     ``parent`` is the plugin (db_read / db_write / db_callback_add / log),
@@ -601,6 +602,11 @@ class Autopilot(Adapter):
         dref = next(t[2] for t in TARGETS if t[0] == key)
         self.deferred.append((now + TARGET_DELAY_S, dref, value))
         self.targets[key]["pending"] = (value, now + TARGET_DELAY_S)
+
+    def claimed_keys(self):
+        """The targets, kept in step both ways, so a plain dataref row for one
+        is dropped."""
+        return TARGET_KEYS
 
     def subscriptions(self):
         """(index, dataref) pairs to subscribe over RREF."""
