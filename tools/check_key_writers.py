@@ -1057,7 +1057,7 @@ def row_stream_writes(root, catalog):
 # (doc/flightplan_keys.md).  Its route-block writes are a relay, like
 # state_persist's; any other key it writes (FPLLDSEQ) stays the module's own.
 ROUTE_BLOCK = re.compile(r"FPL(?:\d+(?:ID|LAT|LON|TYPE|PT|CRS|DST|ALT|SPD|SGI|FLAGS|CTRLAT"
-                         r"|CTRLON|TURN)|S\d+(?:KIND|ID|ENT|EXT|FIRST|LAST)"
+                         r"|CTRLON|TURN)|S\d+(?:KIND|ID|ENT|EXT|FIRST|LAST|PID|TRN|RWY)"
                          r"|COUNT|NAME|SEGCNT|APRTYPE|DBCYC|SEQ)")
 RELAY_SITES = {("src/fixgw/plugins/flightplan/__init__.py", "_republish_route"): ROUTE_BLOCK}
 

@@ -65,6 +65,9 @@ def write_route(database, waypoints, name="TEST", seq=1, segments=None, **proven
         database.write(f"FPLS{k}EXT", seg.ext)
         database.write(f"FPLS{k}FIRST", seg.first)
         database.write(f"FPLS{k}LAST", seg.last)
+        database.write(f"FPLS{k}PID", seg.pid)
+        database.write(f"FPLS{k}TRN", seg.trn)
+        database.write(f"FPLS{k}RWY", seg.rwy)
     database.write("FPLSEGCNT", len(segments))
     database.write("FPLCOUNT", len(waypoints))
     database.write("FPLNAME", name)
@@ -731,6 +734,52 @@ def test_segment_table_committed_on_the_bus_loads_and_drives_actseg_segrem(datab
     assert database.read("FPLACTSEG")[0] == 2  # V1
     one_deg_nm = 60.04
     assert database.read("FPLSEGREM")[0] == pytest.approx(0.25 * one_deg_nm + 0.5 * one_deg_nm, rel=1e-3)
+
+
+def test_coded_procedure_idents_ride_the_commit_the_state_file_and_the_restore(database, tmp_path):
+    """FPLX7: FPLSfPID/TRN/RWY are the editor's. The engine keeps them with
+    the route and gives them back after a restart, as it does the rest of
+    the segment table."""
+    state_file = tmp_path / "flightplan_state.json"
+    pl = flightplan.Plugin("flightplan", make_config(tmp_path, state_file=str(state_file)), {})
+    assert pl.thread.proc_idents
+    route = [
+        engine.Waypoint("KSBA", 34.43, -119.84, sgi=1),
+        engine.Waypoint("GVO", 34.53, -120.09, sgi=2),
+        engine.Waypoint("NIRLE", 34.62, -120.21, sgi=2),
+        engine.Waypoint("RW29", 34.89, -120.45, sgi=2),
+    ]
+    segments = [
+        engine.Segment(engine.SEGKIND_WAYPOINT, "", "KSBA", "KSBA", 1, 1),
+        engine.Segment(engine.SEGKIND_APPROACH, "VORDME29.GVO", "GVO", "RW29", 2, 4,
+                       pid="S29", trn="GVO", rwy="RW29"),
+    ]
+    write_route(database, route, seq=7, segments=segments)
+    seg = pl.thread.engine.segments[1]
+    assert (seg.pid, seg.trn, seg.rwy) == ("S29", "GVO", "RW29")
+    saved = pl.thread.engine.to_persisted_dict()
+    assert saved["segments"][1]["pid"] == "S29"
+    state_file.write_text(json.dumps(saved))
+    for field in ("PID", "TRN", "RWY"):
+        database.write(f"FPLS2{field}", "")
+
+    pl2 = flightplan.Plugin("flightplan", make_config(tmp_path, state_file=str(state_file)), {})
+    pl2.thread._restore()
+    assert [database.read(f"FPLS2{f}")[0] for f in ("PID", "TRN", "RWY")] == ["S29", "GVO", "RW29"]
+    # A waypoint row carries none.
+    assert database.read("FPLS1PID")[0] == ""
+
+
+def test_a_state_file_from_before_fplx7_restores_with_no_procedure_idents(database, tmp_path):
+    e = engine.Engine()
+    load(e, [engine.Waypoint("A", 1.0, 2.0), engine.Waypoint("B", 3.0, 4.0)], "OLD", 5)
+    old = e.to_persisted_dict()
+    for seg in old["segments"]:
+        for field in ("pid", "trn", "rwy"):
+            del seg[field]
+    restored = engine.Engine()
+    restored.restore_from_dict(old)
+    assert [(s.pid, s.trn, s.rwy) for s in restored.segments] == [("", "", "")] * 2
 
 
 def test_bad_segment_table_on_the_bus_rejects_the_commit_with_its_reason(database, tmp_path):

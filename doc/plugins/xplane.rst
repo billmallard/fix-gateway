@@ -397,8 +397,8 @@ port can load a plan into the sim.
 **What is sent, and when.** Each new ``FPLLDSEQ``: the commit the engine
 accepted. A commit the engine refuses leaves ``FPLLDSEQ`` where it was and is
 never sent. Also on connect, and when ``XFILL`` goes from 0 to 1, unless
-X-Plane already holds the plan. A plan is compared by content (each entry's
-ident, type and airway, in order), never as text, because X-Plane rewrites the
+X-Plane already holds the plan. A plan is compared by content (the check
+below, and each entry's airway), never as text, because X-Plane rewrites the
 text it saves; so a plan the sim already holds is not sent again. Only on the
 ground: see "Not in flight" below.
 
@@ -411,10 +411,15 @@ ground: see "Not in flight" below.
   characters of a user waypoint's ident, so a longer one is cut to 5.
 * Airways, fix by fix, with the airway in the via column. X-Plane is never
   asked to expand one.
-* Not yet: SIDs, STARs and approaches (FPLX7). They are left out, the state
-  reads partial, and the message names the first part left out
-  (``XP NO SID``, ``XP NO STAR``, ``XP NO APPROACH``). Altitude and speed
-  constraints are never sent.
+* SIDs, STARs and approaches by their coded idents (FPLX7): ``SID``,
+  ``SIDTRANS`` and ``DEPRWY``, ``STAR`` and ``STARTRANS``, ``APP``, ``APPTRANS``
+  and ``DESRWY``, from the segment table's ``FPLSfPID``/``TRN``/``RWY``
+  (``doc/flightplan_keys.md``). X-Plane builds their legs from its own
+  navdata. A procedure row without a ``PID`` (written by a pyEfis from before
+  FPLX7, or a procedure the pilot has cut) is left out, the state reads
+  partial, and the message names the first part left out (``XP NO SID``,
+  ``XP NO STAR``, ``XP NO APPROACH``). Altitude and speed constraints are
+  never sent.
 * At most 100 entries; a longer plan is refused (``XP TOO LONG 102``).
 
 **The check.** The in-sim plugin saves X-Plane's plan, loads ours, waits for the
@@ -424,6 +429,15 @@ position (1 nm for an airport). Otherwise the plugin is told to roll back, and
 X-Plane keeps the plan it had. X-Plane does not refuse a fix its database
 lacks: it loads it as a lat/lon point with our ident and position, which the
 type check catches.
+
+A procedure's legs are checked leg for leg against our slots, by ident and
+position: a SID's and a STAR's in X-Plane's primary plan around the en-route
+entries, an approach's and its missed approach's in the approach plan.
+X-Plane's entries for legs with no fix (``(413)``, ``(INTC)``, ``VECTOR``), the
+runway it puts at the head of a SID, and a fix it lists twice (a SID's exit
+fix that is also the first en-route entry, a hold fix) are expected. X-Plane
+gives no error for a procedure its navdata lacks; it loads the plan without
+it, and the check names it.
 
 =========================  ======================================================
 ``XFMSG``                  Meaning
@@ -435,6 +449,10 @@ type check catches.
 ``XP EXTRA ELZUS``         X-Plane added ELZUS; rolled back
 ``XP TYPE GVO``            GVO came back as another kind of fix; rolled back
 ``XP APPROACH DIFFERS``    X-Plane kept an approach we did not send; rolled back
+``XP NO APP S29``          X-Plane built none of the S29 approach (its navdata lacks
+                           it); rolled back. Also ``XP NO SID ...``, ``XP NO STAR ...``
+``XP APP R30 DIFFERS``     X-Plane built the R30 approach with other legs than ours;
+                           rolled back
 ``XP NO READBACK``         No read-back within the settle time and 5 s; rolled back
 ``XP EDITED IN SIM``       The plan was changed in the sim; it stays until the next send
 ``XP NO LINK``             Crossfill is on and the in-sim plugin cannot be reached (X-Plane not running)

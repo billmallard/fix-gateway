@@ -82,6 +82,30 @@ def from_log(kind, reason=None):
 
 HELLO = from_log("hello")
 
+# FPLX2 block a (X-Plane 12.4.4, SR22 G1000, cycle 2611): the two plans with
+# procedures as the bridge sent them and X-Plane read them back, copied
+# unchanged from maos-workspace makerplane/briefs/fplx2_evidence/
+# a_ground_sr22.jsonl at 44b4dfb.  t1 is SID FLOUT5.RZS from RW25, V12 and
+# the RNAV 30 from GVO at KSMX; t2 is the STAR PITBL2.PORPS and the ILS 07
+# from GVO at KSBA.
+FPLX2 = [json.loads(line) for line in (DATA / "fplx2_procedures.jsonl").read_text().splitlines()]
+T1_SENT, T1_READ, T2_SENT, T2_READ = (json.loads(d["line"]) for d in FPLX2)
+# The legs X-Plane built for each procedure, as read back.
+XP_PROCEDURES = {
+    ("SID", "FLOUT5"): T1_READ["entries"]["primary"][1:7],
+    ("APP", "R30"): T1_READ["entries"]["approach"],
+    ("STAR", "PITBL2"): T2_READ["entries"]["primary"][1:9],
+    ("APP", "I07"): T2_READ["entries"]["approach"],
+}
+# Our slots at X-Plane's positions for the same fixes: the two navdata
+# sources agree to the sixth decimal here.
+TYPE_OF_NAV = {1: "AIRPORT", 4: "VOR", 512: "INT", 2048: "USER WAYPOINT"}
+PROC_PLACES = dict(PLACES)
+for _legs in XP_PROCEDURES.values():
+    for _e in _legs:
+        if _e["type"] in TYPE_OF_NAV:
+            PROC_PLACES[_e["id"]] = (TYPE_OF_NAV[_e["type"]], _e["lat"], _e["lon"], 0)
+
 
 def airspeed(database, ias=0.0, vgnd=40.0, old=False):
     """IAS and its Vgnd as the gateway has them (init_data/default.ini sets
@@ -108,11 +132,12 @@ def commit(database, segments, seq, loaded=True, places=PLACES):
     """Write a route as the editor does (slots, segment table, count, then
     FPLSEQ last) and, when ``loaded``, FPLLDSEQ as the engine does."""
     slot = 0
-    for s, (kind, ident, fixes) in enumerate(segments, start=1):
+    for s, (kind, ident, fixes, *proc) in enumerate(segments, start=1):
         first = slot + 1
         for name in fixes:
             slot += 1
-            typ, lat, lon, _alt = places[name]
+            # "" is a leg with no fix of its own (a CA or VA).
+            typ, lat, lon, _alt = places[name] if name else ("USER WAYPOINT", 0.0, 0.0, 0)
             database.write("FPL%dID" % slot, name)
             database.write("FPL%dTYPE" % slot, FIX_TYPE[typ])
             database.write("FPL%dLAT" % slot, lat)
@@ -124,6 +149,11 @@ def commit(database, segments, seq, loaded=True, places=PLACES):
         database.write("FPLS%dLAST" % s, slot)
         database.write("FPLS%dENT" % s, fixes[0])
         database.write("FPLS%dEXT" % s, fixes[-1])
+        # FPLX7: a procedure row's coded ident, transition and runway.
+        pid, trn, rwy = proc[0] if proc else ("", "", "")
+        database.write("FPLS%dPID" % s, pid)
+        database.write("FPLS%dTRN" % s, trn)
+        database.write("FPLS%dRWY" % s, rwy)
     database.write("FPLSEGCNT", len(segments))
     database.write("FPLCOUNT", slot)
     database.write("FPLSEQ", seq)
@@ -141,14 +171,37 @@ class Sim:
         self.moved = {}         # ident -> degrees of latitude moved
         self.extra = {}         # ident -> an entry X-Plane adds after it
         self.entries = []       # the plan it holds
+        self.approach = []      # its approach plan
+        self.header = []        # the procedure lines of its saved text
         self.saved = None       # the rollback copy
         self.gen = 1
+        # (part, coded ident) -> the legs X-Plane builds, as measured.
+        self.procedures = dict(XP_PROCEDURES)
 
     def load(self, text):
-        entries = []
+        """The primary plan for a pushed text; sets the approach plan and
+        header as X-Plane does: SID legs after the departure, STAR legs
+        before the destination, the approach in its own plan, and a
+        procedure its cycle lacks dropped without a word."""
         lines = text.splitlines()
         start = next(i for i, line in enumerate(lines) if line.startswith("NUMENR")) + 1
-        for line in lines[start:]:
+        head = [line.split(None, 1) for line in lines[:start - 1] if " " in line]
+        names = dict(head)
+        procs = {part: [dict(e, proc=True) for e in self.procedures.get((part, names[part]), [])]
+                 for part in ("SID", "STAR", "APP") if part in names}
+        # The saved text names only the procedures it loaded.
+        part_of = {"DEPRWY": "SID", "SID": "SID", "SIDTRANS": "SID", "STAR": "STAR",
+                   "STARTRANS": "STAR", "APP": "APP", "APPTRANS": "APP", "DESRWY": "APP"}
+        self.header = ["%s %s" % (k, v) for k, v in head
+                       if k in part_of and (procs.get(part_of[k]) or k == "DESRWY" and
+                                            (procs.get("APP") or procs.get("STAR")))]
+        self.approach = procs.get("APP", [])
+        entries = self._load_enroute(lines[start:])
+        return entries[:1] + procs.get("SID", []) + entries[1:-1] + procs.get("STAR", []) + entries[-1:]
+
+    def _load_enroute(self, lines):
+        entries = []
+        for line in lines:
             fms, ident, via, _alt, lat, lon = line.split()
             lat, lon = float(lat), float(lon)
             typ = NAV_OF_FMS[int(fms)]
@@ -168,17 +221,21 @@ class Sim:
 
     def body(self, kind, gen, reason=None):
         lines = ["I", "1100 Version", "CYCLE 2611 "]
+        enroute = [e for e in self.entries if not e.get("proc")]
         if self.entries:
             lines += ["ADEP %s " % self.entries[0]["id"], "ADES %s " % self.entries[-1]["id"]]
-        lines.append("NUMENR %d " % len(self.entries))
+            lines += ["%s " % h for h in self.header]
+        lines.append("NUMENR %d " % len(enroute))
         fms_of = {v: k for k, v in NAV_OF_FMS.items()}
-        for e in self.entries:
+        for e in enroute:
             lines.append("%d %s %s %d.000000 %.6f %.6f " % (
                 fms_of.get(e["type"], 11), e["id"][:5] if e["type"] == 2048 else e["id"],
                 e["via"], e["alt"], e["lat"], e["lon"]))
         msg = {"type": kind, "gen": gen, "device": 0, "plan": "\n".join(lines) + "\n",
-               "entries": {"primary": [{k: v for k, v in e.items() if k != "via"}
-                                       for e in self.entries], "approach": []},
+               "entries": {"primary": [{k: v for k, v in e.items() if k not in ("via", "proc")}
+                                       for e in self.entries],
+                           "approach": [{k: v for k, v in e.items() if k not in ("via", "proc")}
+                                        for e in self.approach]},
                "dest": {"primary": 1 if self.entries else 0, "approach": 0}}
         if reason:
             msg["reason"] = reason
@@ -188,13 +245,13 @@ class Sim:
         """The plugin's replies to one request, in order."""
         op = req["op"]
         if op == "push":
-            self.saved = list(self.entries)
+            self.saved = (list(self.entries), list(self.approach), list(self.header))
             self.entries = self.load(req["plan"])
             self.gen = max(self.gen, req["gen"])
             return [{"type": "ack", "op": "push", "gen": req["gen"]},
                     self.body("pushed", req["gen"])]
         if op == "rollback":
-            self.entries = self.saved
+            self.entries, self.approach, self.header = self.saved
             return [{"type": "ack", "op": "rollback", "gen": req.get("gen")},
                     self.body("rolled_back", req.get("gen"))]
         if op == "hello":
@@ -258,23 +315,26 @@ def test_the_plan_text_is_x_planes_1100_format(database):
     commit(database, ROUTE, seq=3)
     plan, why = fpl.loaded_plan(database.read)
     assert why is None
-    entries, left_out = crossfill.expected_entries(plan)
+    exp = crossfill.expected_plan(plan)
+    entries, left_out = exp.entries, exp.left_out
     assert left_out == ""
-    assert crossfill.fms_text(entries) == ROUTE_TEXT
+    assert crossfill.fms_text(exp) == ROUTE_TEXT
     # The airway's entry fix is reached direct; the fixes after it on the airway.
     assert [(e["id"], e["via"], e["type"]) for e in entries] == [
         ("KSBA", "ADEP", 1), ("RZS", "DRCT", 4), ("GVO", "V12", 4), ("KSMX", "ADES", 1)]
-    assert crossfill.fms_text(entries, "2611").splitlines()[2] == "CYCLE 2611"
+    assert crossfill.fms_text(exp, "2611").splitlines()[2] == "CYCLE 2611"
 
 
 def test_procedures_are_left_out_and_named(database):
     route = ROUTE + [(4, "R30.GVO", ["GVO", "NIRLE", "ELZUS", "RW30"])]
     commit(database, route, seq=3)
-    entries, left_out = crossfill.expected_entries(fpl.loaded_plan(database.read)[0])
+    exp = crossfill.expected_plan(fpl.loaded_plan(database.read)[0])
+    entries, left_out = exp.entries, exp.left_out
     assert [e["id"] for e in entries] == ["KSBA", "RZS", "GVO", "KSMX"]
     assert left_out == "XP NO APPROACH"
     commit(database, [(0, "", ["KSBA"]), (2, "FLOUT5.RZS", ["FLOUT", "RZS"])] + ROUTE[1:], seq=4)
-    entries, left_out = crossfill.expected_entries(fpl.loaded_plan(database.read)[0])
+    exp = crossfill.expected_plan(fpl.loaded_plan(database.read)[0])
+    entries, left_out = exp.entries, exp.left_out
     assert left_out == "XP NO SID"
     assert [e["id"] for e in entries] == ["KSBA", "RZS", "GVO", "KSMX"]
 
@@ -283,7 +343,8 @@ def test_user_waypoint_idents_are_cut_to_five(database):
     places = dict(PLACES, BENCH1=("USER WAYPOINT", 34.7, -120.3, 0))
     commit(database, [(0, "", ["KSBA"]), (0, "", ["BENCH1"]), (0, "", ["KSMX"])], seq=3,
            places=places)
-    entries, _ = crossfill.expected_entries(fpl.loaded_plan(database.read)[0])
+    exp = crossfill.expected_plan(fpl.loaded_plan(database.read)[0])
+    entries = exp.entries
     assert entries[1] == {"id": "BENCH", "type": 2048, "fms": 28, "via": "DRCT",
                           "lat": 34.7, "lon": -120.3}
 
@@ -291,10 +352,10 @@ def test_user_waypoint_idents_are_cut_to_five(database):
 def test_a_plan_without_both_airports_is_refused(database):
     commit(database, [(0, "", ["RZS"]), (0, "", ["GVO"]), (0, "", ["KSMX"])], seq=3)
     with pytest.raises(crossfill.Refused, match="XP NO DEPARTURE AIRPORT"):
-        crossfill.expected_entries(fpl.loaded_plan(database.read)[0])
+        crossfill.expected_plan(fpl.loaded_plan(database.read)[0])
     commit(database, [(0, "", ["KSBA"]), (0, "", ["RZS"]), (0, "", ["GVO"])], seq=4)
     with pytest.raises(crossfill.Refused, match="XP NO DESTINATION AIRPORT"):
-        crossfill.expected_entries(fpl.loaded_plan(database.read)[0])
+        crossfill.expected_plan(fpl.loaded_plan(database.read)[0])
 
 
 # --------------------------------------------------------------------------
@@ -367,16 +428,17 @@ def test_the_fplx2_read_back_of_bloss_is_a_missing_fix(database):
     (2048) with our ident and position, so ident and distance both pass."""
     commit(database, [(0, "", ["KSBA"]), (0, "", ["BLOSS"]), (0, "", ["GVO"]), (0, "", ["KSMX"])],
            seq=4)
-    entries, _ = crossfill.expected_entries(fpl.loaded_plan(database.read)[0])
+    exp = crossfill.expected_plan(fpl.loaded_plan(database.read)[0])
+    entries = exp.entries
     readback = {"entries": {"primary": [
         {"type": 1, "id": "KSBA", "alt": 13, "lat": 34.426193, "lon": -119.841499},
         {"type": 2048, "id": "BLOSS", "alt": 0, "lat": 34.307884, "lon": -119.724716},
         {"type": 4, "id": "GVO", "alt": 0, "lat": 34.531319, "lon": -120.091087},
         {"type": 1, "id": "KSMX", "alt": 261, "lat": 34.899933, "lon": -120.458076}],
         "approach": []}}
-    assert crossfill.check(entries, readback) == "XP NO FIX BLOSS"
+    assert crossfill.check(exp, readback) == "XP NO FIX BLOSS"
     readback["entries"]["primary"][1]["type"] = 512
-    assert crossfill.check(entries, readback) == ""
+    assert crossfill.check(exp, readback) == ""
 
 
 # --------------------------------------------------------------------------
@@ -424,7 +486,7 @@ def test_no_echo_after_a_push(database):
     # X-Plane's re-save rewrites cycle, altitudes and spacing; the content is equal.
     pushed = b.sim.body("plan", gen, reason="request")
     assert pushed["plan"] != ROUTE_TEXT
-    assert crossfill.canonical_xp(pushed) == crossfill.canonical_ours(b.xf.sent[0], pushed)
+    assert crossfill.holds(b.xf.sent, pushed)
 
 
 def test_an_edit_in_the_sim_is_logged_not_answered(database):
@@ -552,7 +614,8 @@ def test_a_plan_of_100_en_route_entries_is_refused(database):
         places[name] = ("INT", 34.0 + n * 0.01, -120.0, 0)
         fixes.append((0, "", [name]))
     commit(database, [(0, "", ["KSBA"])] + fixes + [(0, "", ["KSMX"])], seq=3, places=places)
-    entries, _ = crossfill.expected_entries(fpl.loaded_plan(database.read)[0])
+    exp = crossfill.expected_plan(fpl.loaded_plan(database.read)[0])
+    entries = exp.entries
     assert len(entries) == 100      # the largest plan X-Plane takes: sent
     # 100 en-route entries and the two airports: one route block cannot carry
     # it, so the plan is built by hand.
@@ -560,7 +623,7 @@ def test_a_plan_of_100_en_route_entries_is_refused(database):
               + [fpl.Point("WP%03d" % n, "INT", 34.0 + n * 0.01, -120.0) for n in range(100)]
               + [fpl.Point("KSMX", "AIRPORT", 34.899933, -120.458076)])
     with pytest.raises(crossfill.Refused, match="XP TOO LONG 102"):
-        crossfill.expected_entries(fpl.Plan(points=points))
+        crossfill.expected_plan(fpl.Plan(points=points))
 
 
 def test_a_too_long_plan_is_not_sent(database, monkeypatch):
@@ -578,13 +641,171 @@ def test_an_approach_left_in_x_plane_rolls_back(database):
     """The gateway sends no approach, so an approach plan in the read-back is
     X-Plane's own, and the plans are not the same."""
     commit(database, ROUTE, seq=3)
-    entries, _ = crossfill.expected_entries(fpl.loaded_plan(database.read)[0])
+    exp = crossfill.expected_plan(fpl.loaded_plan(database.read)[0])
+    entries = exp.entries
     sim = Sim()
     sim.entries = sim.load(ROUTE_TEXT)
     msg = sim.body("pushed", 2)
-    assert crossfill.check(entries, msg) == ""
+    assert crossfill.check(exp, msg) == ""
     msg["entries"]["approach"] = from_log("pushed")["entries"]["approach"]
-    assert crossfill.check(entries, msg) == "XP APPROACH DIFFERS"
+    assert crossfill.check(exp, msg) == "XP APPROACH DIFFERS"
+
+
+# --------------------------------------------------------------------------
+# FPLX7: procedures by coded ident
+# --------------------------------------------------------------------------
+# FPLX2's t1 as the pyEfis editor writes it: the SID's legs (a CA and a CF
+# with no fix of their own, as our pack codes them; X-Plane reads them back
+# as "(413)" and "(INTC)"), the airway from the SID's exit fix, and the
+# approach and missed (a hold at WINCH, so WINCH twice).
+SID_FLOUT5 = (2, "FLOUT5.RW25.RZS", ["", "", "FLOUT", "RZS4", "RZS"], ("FLOUT5", "RZS", "RW25"))
+APP_R30 = (4, "RNAV30.GVO", ["GVO", "NIRLE", "ELZUS", "PAMJI", "CIMSO", "ANIBY", "RW30"],
+           ("R30", "GVO", "RW30"))
+MISSED_R30 = (5, "RNAV30", ["HANNU", "WINCH", "WINCH"], ("R30", "GVO", "RW30"))
+T1 = [(0, "", ["KSBA"]), SID_FLOUT5, (1, "V12", ["RZS", "GVO"]), APP_R30, MISSED_R30,
+      (0, "", ["KSMX"])]
+# FPLX2's t2: the STAR from PORPS (its last leg a vector, no fix) and the
+# ILS 07 from GVO with its missed.
+T2 = [(0, "", ["KSMX"]),
+      (3, "PITBL2.PORPS", ["PORPS", "HMBOY", "PITBL", "TELLA", "STBBZ", "HHOME", "LCLRK", ""],
+       ("PITBL2", "PORPS", "")),
+      (4, "ILS07.GVO", ["GVO", "YONNI", "HABUT", "GOYED", "NAPPS", "RW07"], ("I07", "GVO", "RW07")),
+      (5, "ILS07", ["GOLET", "GOLET"], ("I07", "GVO", "RW07")),
+      (0, "", ["KSBA"])]
+
+
+def header(text):
+    """The lines of a .fms text from ADEP to NUMENR."""
+    lines = [line.strip() for line in text.splitlines()]
+    return lines[next(i for i, x in enumerate(lines) if x.startswith("ADEP")):
+                 next(i for i, x in enumerate(lines) if x.startswith("NUMENR")) + 1]
+
+
+def test_procedures_are_sent_by_coded_ident_as_fplx2_loaded_them(database):
+    """The header is the one X-Plane loaded in FPLX2, line for line: the
+    coded idents come from FPLSfPID/TRN/RWY, not the display name."""
+    commit(database, T1, seq=3, places=PROC_PLACES)
+    exp = crossfill.expected_plan(fpl.loaded_plan(database.read)[0])
+    assert exp.left_out == ""
+    assert header(crossfill.fms_text(exp, "2611")) == header(T1_SENT["plan"])
+    # The en-route part is unchanged: the SID's exit fix is the airway's entry.
+    assert [(e["id"], e["via"]) for e in exp.entries] == [
+        ("KSBA", "ADEP"), ("RZS", "DRCT"), ("GVO", "V12"), ("KSMX", "ADES")]
+    commit(database, T2, seq=4, places=PROC_PLACES)
+    exp = crossfill.expected_plan(fpl.loaded_plan(database.read)[0])
+    assert header(crossfill.fms_text(exp, "2611")) == header(T2_SENT["plan"])
+
+
+def test_fplx2s_own_read_backs_pass_the_check(database):
+    """X-Plane's real answers to t1 and t2 match our slots leg for leg: its
+    "(413)"/"VECTOR" entries for legs with no fix, the runway it adds to a
+    SID, the SID's exit fix twice and the hold fix twice are all expected."""
+    commit(database, T1, seq=3, places=PROC_PLACES)
+    exp = crossfill.expected_plan(fpl.loaded_plan(database.read)[0])
+    assert crossfill.check(exp, T1_READ) == ""
+    assert crossfill.holds(exp, T1_READ)
+    commit(database, T2, seq=4, places=PROC_PLACES)
+    exp = crossfill.expected_plan(fpl.loaded_plan(database.read)[0])
+    assert crossfill.check(exp, T2_READ) == ""
+    # And t1's answer is not t2's plan.
+    assert crossfill.check(exp, T1_READ) != ""
+
+
+def test_a_vor_dme_approach_goes_by_its_coded_prefix(database):
+    """D and S approaches both display as VORDME (pyEfis proc_load); the
+    push sends the coded ident from FPLSfPID, never one rebuilt from it."""
+    for coded in ("S29", "D29"):
+        app = (4, "VORDME29.GVO", ["GVO", "NIRLE"], (coded, "GVO", "RW29"))
+        commit(database, ROUTE + [app], seq=3, places=PROC_PLACES)
+        exp = crossfill.expected_plan(fpl.loaded_plan(database.read)[0])
+        text = crossfill.fms_text(exp)
+        assert "APP %s\n" % coded in text
+        assert "DESRWY RW29\n" in text
+
+
+def test_a_procedure_without_its_coded_ident_is_left_out(database):
+    """An editor from before FPLX7 writes no PID: that procedure stays out,
+    and is named, while one with its PID goes."""
+    app_no_pid = APP_R30[:3]
+    commit(database, [T1[0], SID_FLOUT5, T1[2], app_no_pid, T1[5]], seq=3, places=PROC_PLACES)
+    exp = crossfill.expected_plan(fpl.loaded_plan(database.read)[0])
+    assert exp.left_out == "XP NO APPROACH"
+    assert [kv[0] for kv in exp.header()] == ["DEPRWY", "SID", "SIDTRANS"]
+
+
+def test_positive_procedures_cross_and_read_in_step(database):
+    b = Bridge(database)
+    b.connect()
+    commit(database, T1, seq=3, places=PROC_PLACES)
+    b.run()
+    assert b.ops() == ["push"]
+    assert "APP R30" in b.sent[0]["plan"]
+    assert b.sim.approach and b.sim.approach[0]["id"] == "GVO"
+    assert b.bus("XFSTAT") == (crossfill.IN_STEP, False)
+    assert b.bus("XFMSG") == ("XP SENT 4", False)
+    # Echo: the same plan committed again is not sent again, and the sim's
+    # re-save is still ours.
+    commit(database, T1, seq=4, places=PROC_PLACES)
+    b.run()
+    assert b.ops() == ["push"]
+    b.xf.handle(b.sim.body("plan", b.sim.gen, reason="edit"))
+    assert b.bus("XFSTAT") == (crossfill.IN_STEP, False)
+
+
+def test_a_procedure_x_planes_cycle_lacks_rolls_back_by_name(database):
+    b = Bridge(database)
+    b.connect()
+    commit(database, ROUTE, seq=3, places=PROC_PLACES)
+    b.run()
+    before = (list(b.sim.entries), list(b.sim.approach))
+    # X-Plane's cycle has no S29 at KSMX: the plan loads without it.
+    app = (4, "VORDME29.GVO", ["GVO", "NIRLE", "ELZUS"], ("S29", "GVO", "RW29"))
+    commit(database, ROUTE + [app], seq=4, places=PROC_PLACES)
+    b.run()
+    assert b.ops() == ["push", "push", "rollback"]
+    assert (b.sim.entries, b.sim.approach) == before
+    assert b.bus("XFSTAT") == (crossfill.DIFFER, False)
+    assert b.bus("XFMSG") == ("XP NO APP S29", False)
+    # The same for a SID.
+    del b.sim.procedures[("SID", "FLOUT5")]
+    commit(database, T1, seq=5, places=PROC_PLACES)
+    b.run()
+    assert b.ops()[-2:] == ["push", "rollback"]
+    assert b.bus("XFMSG") == ("XP NO SID FLOUT5", False)
+
+
+def test_a_procedure_x_plane_builds_differently_rolls_back(database):
+    b = Bridge(database)
+    b.connect()
+    legs = [dict(e) for e in XP_PROCEDURES[("APP", "R30")]]
+    del legs[3]     # PAMJI missing from X-Plane's coding of the approach
+    b.sim.procedures[("APP", "R30")] = legs
+    commit(database, T1, seq=3, places=PROC_PLACES)
+    b.run()
+    assert b.ops() == ["push", "rollback"]
+    assert b.bus("XFMSG") == ("XP APP R30 DIFFERS", False)
+    # A STAR leg 0.6 nm from ours.
+    b = Bridge(database)
+    b.connect()
+    legs = [dict(e) for e in XP_PROCEDURES[("STAR", "PITBL2")]]
+    legs[2]["lat"] += 0.01
+    b.sim.procedures[("STAR", "PITBL2")] = legs
+    commit(database, T2, seq=4, places=PROC_PLACES)
+    b.run()
+    # (The new link first finds t1 not in the sim, and sends it.)
+    assert b.ops()[-2:] == ["push", "rollback"]
+    assert b.bus("XFMSG") == ("XP MOVED PITBL 0.6NM", False)
+
+
+def test_an_approach_removed_in_the_sim_reads_differ(database):
+    b = Bridge(database)
+    b.connect()
+    commit(database, T1, seq=3, places=PROC_PLACES)
+    b.run()
+    b.sim.approach = []
+    b.xf.handle(b.sim.body("plan", b.sim.gen + 1, reason="edit"))
+    assert b.bus("XFSTAT") == (crossfill.DIFFER, False)
+    assert b.bus("XFMSG") == ("XP EDITED IN SIM", False)
 
 
 # --------------------------------------------------------------------------

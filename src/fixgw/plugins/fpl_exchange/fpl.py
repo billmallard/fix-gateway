@@ -97,6 +97,12 @@ class Point:
     # Read from the bus only (loaded_plan); a .fpl carries neither.
     kind: int = 0      # FPLSfKIND of the slot's segment: 0 waypoint, 1 airway, 2-5 procedures
     via: str = ""      # the airway the leg into this point follows, "" for direct
+    seg: int = 0       # FPLfSGI, the slot's row in the segment table
+    # The segment's FPLSfPID/TRN/RWY (FPLX7): a procedure's coded ident,
+    # transition and runway, "" when not a procedure or not known.
+    pid: str = ""
+    trn: str = ""
+    rwy: str = ""
 
     @property
     def fix_type(self):
@@ -505,6 +511,20 @@ def _segment(read, sgi):
         return 0, "", 0
 
 
+def _procedure(read, sgi):
+    """``{pid, trn, rwy}`` of segment ``sgi`` (FPLX7), each "" when the
+    database has no such field (a flightplan.yaml from before FPLX7)."""
+    out = {}
+    for field in ("PID", "TRN", "RWY"):
+        try:
+            # As coded, not clean_ident: a circling approach's ident can
+            # carry a hyphen, and X-Plane matches it as written.
+            out[field.lower()] = str(read("FPLS%d%s" % (sgi, field))[0] or "").strip().upper()
+        except KeyError:
+            out[field.lower()] = ""
+    return out
+
+
 def loaded_plan(read):
     """The plan the engine has loaded, as a Plan, or (None, reason).
 
@@ -529,6 +549,7 @@ def loaded_plan(read):
         except KeyError:
             sgi = 0
         kind, seg_id, first = _segment(read, sgi) if sgi > 0 else (0, "", 0)
+        proc = _procedure(read, sgi) if kind > 1 else {}
         p = Point(
             ident=ident,
             type=FIX_TO_TYPE.get(int(read("FPL%dTYPE" % i)[0]), "USER WAYPOINT"),
@@ -537,6 +558,8 @@ def loaded_plan(read):
             kind=kind,
             # An airway's entry fix is reached by whatever came before it.
             via=seg_id if kind == 1 and i != first else "",
+            seg=sgi,
+            **proc,
         )
         last = points[-1] if points else None
         if last and same_place(last, p):
