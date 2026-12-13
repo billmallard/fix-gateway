@@ -6,16 +6,16 @@ plan.  These tests run it on the real database the default configuration
 loads, against a stand-in for the plugin:
 
 - ``data/fplx3_g1000_plugin.jsonl`` is the plugin's own log from the FPLX3
-  G1000 bench check (X-Plane 12.4.4, 2026-12-01), copied unchanged from
-  ``billmallard/xplane-fpl-bridge`` ``bench/2026-12-01-fplx3-g1000.jsonl`` at
-  ``0c1462e``.  Every line it received is fed through the adapter's reader, and
-  its hello, connect plan, read-back, rollback and pilot edit drive the tests
-  that need X-Plane's exact wording.
+  G1000 bench check (X-Plane 12.4.4, 2026-12-01), with X-Plane's licensed
+  nav data (XPB-021) replaced by the FAA CIFP's, cycle 2611; the method is in
+  ``data/README.md``.  Every line it received is fed through the adapter's
+  reader, and its hello, connect plan, read-back, rollback and pilot edit
+  drive the tests that need X-Plane's exact wording.
 - ``Sim`` loads a pushed .fms text the way FPLX2 measured X-Plane doing it
   (brief section 4.7): each entry read back with X-Plane's own position for
   its ident, a fix its cycle lacks as a lat/lon entry (type 2048) with our
   ident and position, and the saved text rewritten (cycle, altitudes,
-  spacing).  The positions are FAA NASR's, which is what X-Plane read back.
+  spacing).  The positions here are the FAA CIFP's, cycle 2611.
 
 Section 8.2 of the brief lists the cases: positive, a missing fix, a refused
 commit, echo, the link, and a moved entry, an extra entry and a plan too long.
@@ -43,26 +43,26 @@ LOG = DATA / "fplx3_g1000_plugin.jsonl"
 FIX_TYPE = {"AIRPORT": 1, "VOR": 2, "NDB": 3, "INT": 4, "USER WAYPOINT": 5}
 NAV_OF_FMS = {1: 1, 2: 2, 3: 4, 11: 512, 28: 2048}
 
-# Positions (FAA NASR, as X-Plane read them back in FPLX2 and FPLX3).
+# Positions, and airport and runway threshold elevations: FAA CIFP 2611.
 PLACES = {
-    "KSBA": ("AIRPORT", 34.426193, -119.841499, 13),
-    "RZS": ("VOR", 34.509533, -119.770988, 0),
-    "GVO": ("VOR", 34.531319, -120.091087, 0),
-    "KSMX": ("AIRPORT", 34.899933, -120.458076, 261),
-    "BLOSS": ("INT", 34.307884, -119.724716, 0),
-    "NIRLE": ("INT", 34.624317, -120.206848, 0),
-    "ELZUS": ("INT", 34.721237, -120.327835, 0),
-    "RW30": ("USER WAYPOINT", 34.892620, -120.445618, 311),
-    "FLOUT": ("INT", 34.416770, -119.912990, 0),
+    "KSBA": ("AIRPORT", 34.426192, -119.841492, 14),
+    "RZS": ("VOR", 34.509533, -119.770989, 0),
+    "GVO": ("VOR", 34.531319, -120.091089, 0),
+    "KSMX": ("AIRPORT", 34.899944, -120.458083, 261),
+    "BLOSS": ("INT", 34.307886, -119.724717, 0),
+    "NIRLE": ("INT", 34.624317, -120.206844, 0),
+    "ELZUS": ("INT", 34.721236, -120.327839, 0),
+    "RW30": ("USER WAYPOINT", 34.892619, -120.445619, 261),
+    "FLOUT": ("INT", 34.257589, -119.953203, 0),
 }
 # The route of FPLX2's test plan t1, en route: KSBA, RZS, V12 to GVO, KSMX.
 ROUTE = [(0, "", ["KSBA"]), (1, "V12", ["RZS", "GVO"]), (0, "", ["KSMX"])]
 ROUTE_TEXT = (
     "I\n1100 Version\nADEP KSBA\nADES KSMX\nNUMENR 4\n"
-    "1 KSBA ADEP 0.000000 34.426193 -119.841499\n"
-    "3 RZS DRCT 0.000000 34.509533 -119.770988\n"
-    "3 GVO V12 0.000000 34.531319 -120.091087\n"
-    "1 KSMX ADES 0.000000 34.899933 -120.458076\n")
+    "1 KSBA ADEP 0.000000 34.426192 -119.841492\n"
+    "3 RZS DRCT 0.000000 34.509533 -119.770989\n"
+    "3 GVO V12 0.000000 34.531319 -120.091089\n"
+    "1 KSMX ADES 0.000000 34.899944 -120.458083\n")
 # As the adapter sends it: with the cycle X-Plane reported, since the bus
 # carries none here.
 SENT_TEXT = ROUTE_TEXT.replace("1100 Version\n", "1100 Version\nCYCLE 2611\n")
@@ -433,17 +433,18 @@ def test_a_fix_x_plane_lacks_rolls_back(database):
 
 
 def test_the_fplx2_read_back_of_bloss_is_a_missing_fix(database):
-    """FPLX2 t8, as X-Plane really answered: BLOSS loaded as a lat/lon entry
-    (2048) with our ident and position, so ident and distance both pass."""
+    """FPLX2 t8, as X-Plane really answered, at the FAA CIFP's positions:
+    BLOSS loaded as a lat/lon entry (2048) with our ident and position, so
+    ident and distance both pass."""
     commit(database, [(0, "", ["KSBA"]), (0, "", ["BLOSS"]), (0, "", ["GVO"]), (0, "", ["KSMX"])],
            seq=4)
     exp = crossfill.expected_plan(fpl.loaded_plan(database.read)[0])
     entries = exp.entries
     readback = {"entries": {"primary": [
-        {"type": 1, "id": "KSBA", "alt": 13, "lat": 34.426193, "lon": -119.841499},
-        {"type": 2048, "id": "BLOSS", "alt": 0, "lat": 34.307884, "lon": -119.724716},
-        {"type": 4, "id": "GVO", "alt": 0, "lat": 34.531319, "lon": -120.091087},
-        {"type": 1, "id": "KSMX", "alt": 261, "lat": 34.899933, "lon": -120.458076}],
+        {"type": 1, "id": "KSBA", "alt": 14, "lat": 34.426192, "lon": -119.841492},
+        {"type": 2048, "id": "BLOSS", "alt": 0, "lat": 34.307886, "lon": -119.724717},
+        {"type": 4, "id": "GVO", "alt": 0, "lat": 34.531319, "lon": -120.091089},
+        {"type": 1, "id": "KSMX", "alt": 261, "lat": 34.899944, "lon": -120.458083}],
         "approach": []}}
     assert crossfill.check(exp, readback) == "XP NO FIX BLOSS"
     readback["entries"]["primary"][1]["type"] = 512
@@ -505,7 +506,7 @@ def test_an_edit_in_the_sim_is_logged_not_answered(database):
     b.run()
     # An off-route Direct-To in the G1000 appends the fix after ADES (FPLX2 4.7 item 4).
     b.sim.entries.append({"type": 512, "id": "BLOSS", "via": "DRCT", "alt": 0,
-                          "lat": 34.307884, "lon": -119.724716})
+                          "lat": 34.307886, "lon": -119.724717})
     b.xf.handle(b.sim.body("plan", 5, reason="edit"))
     b.run()
     assert b.ops() == ["push"]
@@ -600,7 +601,7 @@ def test_an_extra_entry_rolls_back(database):
     """AER-809: X-Plane put a transition's fix in the route."""
     b = Bridge(database)
     b.sim.extra["GVO"] = {"type": 512, "id": "ELZUS", "alt": 0,
-                          "lat": 34.721237, "lon": -120.327835}
+                          "lat": 34.721236, "lon": -120.327839}
     b.connect()
     commit(database, ROUTE, seq=3)
     b.run()
@@ -608,7 +609,7 @@ def test_an_extra_entry_rolls_back(database):
     assert b.bus("XFMSG") == ("XP EXTRA ELZUS", False)
     # And one after the destination, where a G1000 Direct-To puts it.
     b.sim.extra = {"KSMX": {"type": 4, "id": "RZS", "alt": 0,
-                            "lat": 34.509533, "lon": -119.770988}}
+                            "lat": 34.509533, "lon": -119.770989}}
     commit(database, ROUTE, seq=4)
     b.run()
     assert b.ops() == ["push", "rollback", "push", "rollback"]
@@ -628,9 +629,9 @@ def test_a_plan_of_100_en_route_entries_is_refused(database):
     assert len(entries) == 100      # the largest plan X-Plane takes: sent
     # 100 en-route entries and the two airports: one route block cannot carry
     # it, so the plan is built by hand.
-    points = ([fpl.Point("KSBA", "AIRPORT", 34.426193, -119.841499)]
+    points = ([fpl.Point("KSBA", "AIRPORT", 34.426192, -119.841492)]
               + [fpl.Point("WP%03d" % n, "INT", 34.0 + n * 0.01, -120.0) for n in range(100)]
-              + [fpl.Point("KSMX", "AIRPORT", 34.899933, -120.458076)])
+              + [fpl.Point("KSMX", "AIRPORT", 34.899944, -120.458083)])
     with pytest.raises(crossfill.Refused, match="XP TOO LONG 102"):
         crossfill.expected_plan(fpl.Plan(points=points))
 
