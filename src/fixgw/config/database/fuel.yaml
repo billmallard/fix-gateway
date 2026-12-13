@@ -1,0 +1,132 @@
+# Fuel computer (flow totalizer) FIX key contract (FUELC2, AER-8023;
+# doc/fuel_computer.md, FUELC1, ratified by Bill on AER-7686, 2026-12-10;
+# MAOS-DESIGN docs/AVIONICS_STACK_ROADMAP.md section 9.1, "Fuel computer
+# (flow totalizer)"; CAP-304).
+#
+# The fuel plugin (FUELC3) integrates the flow already on the bus (FUELFe)
+# into fuel used, and subtracts that from a fuel load the pilot sets over
+# FUELCMD. The tank-sensor keys (FUELQt, FUELQT, misc.yaml) are unchanged:
+# the computer adds to the tank gauges and never corrects them. All
+# quantities are usable gallons (FUEL1 D2).
+#
+# One writer per key (frozen decision (a)): the fuel plugin, except FUELCMD
+# (the panel, arbitrated by seq as FPLCMD is) and FUELREMX (an external fuel
+# computer's source plugin, such as shadin). No writer exists yet; each
+# key's writers.yaml row names the row that adds it. No alert, threshold,
+# reserve or colour belongs here (frozen decision (e)), so no key carries a
+# lowWarn or lowAlarm aux.
+#
+# tol: the fuel plugin writes its outputs on a 1 s tick even when nothing
+# changed (brief section 2), so they carry 2 s, as the engine keys do, and
+# go old when the plugin stops. FUELCMD, FUELCMDACK and FUELMSG are events
+# and carry 0, as FPLCMD, FPLCMDACK and FPLMSG do.
+#
+# Included before custom.yaml, like gcu.yaml, so a user definition there
+# still wins. See doc/fuel_keys.md for every key's meaning.
+
+items:
+
+# --- Stage 1: the fuel plugin (FUELC3) --------------------------------------
+- key: FUELFT
+  description: Total fuel flow, the sum of FUELF1..FUELFe. Fails while any engine's flow has never been written
+  type: float
+  min: 0.0
+  max: 200.0
+  units: gal/hr
+  initial: 0.0
+  tol: 2000
+
+- key: FUELUSED
+  description: Fuel used since the last fuel load, or, for a load applied @START, since the engine run began
+  type: float
+  min: 0.0
+  max: 999.9
+  units: gal
+  initial: 0.0
+  tol: 2000
+
+- key: FUELREM
+  description: Usable fuel remaining by flow, the fuel load minus FUELUSED. Fail until a load is set, bad while FUELSTAT carries RESTORED or GAP
+  type: float
+  min: 0.0
+  max: 999.9
+  units: gal
+  initial: 0.0
+  tol: 2000
+
+- key: ENDUR
+  description: Endurance, the time to burn FUELREM at the current FUELFT. Bad while FUELFT is 0
+  type: int
+  min: 0
+  max: 86400
+  units: s
+  initial: 0
+  tol: 2000
+
+- key: FUELDIFF
+  description: FUELREM - FUELQT, fuel remaining by flow minus the tank gauges. Never acted on by the gateway
+  type: float
+  min: -999.9
+  max: 999.9
+  units: gal
+  initial: 0.0
+  tol: 2000
+
+- key: FUELSTAT
+  description: "Fuel computer status bitfield (0x01 SET = a load has been entered / 0x02 RESTORED = carried across a gateway restart and not yet confirmed / 0x04 GAP = flow was missing for longer than its tol, so FUELUSED undercounts). Cleared only by a pilot command"
+  type: int
+  min: 0
+  max: 7
+  initial: 0
+  tol: 2000
+
+- key: FUELCMD
+  description: 'Fuel computer command "<seq> VERB [arg] [@START]" (FULL, TABS, SET <gal>, ADD <gal>, TANKS, SAME). @START, on FULL, TABS and SET, applies the load as of engine start'
+  type: str
+  initial: ""
+  tol: 0
+
+- key: FUELCMDACK
+  description: Fuel computer command ack (= seq on success, -seq on refusal)
+  type: int
+  min: -2147483648
+  max: 2147483647
+  initial: 0
+  tol: 0
+
+- key: FUELMSG
+  description: Fuel computer last refusal reason or note (<=32 chars)
+  type: str
+  initial: ""
+  tol: 0
+
+# --- An external fuel computer (FUELC8) --------------------------------------
+- key: FUELREMX
+  description: Usable fuel remaining reported by an external fuel computer, such as a Shadin FC-10's ZR. The fuel plugin does not read it
+  type: float
+  min: 0.0
+  max: 999.9
+  units: gal
+  initial: 0.0
+  tol: 2000
+
+# --- Stage 2: the fuel plugin (FUELC6) ---------------------------------------
+# FPLDESTDIS and FPLDESTETE, the flight plan engine's half of stage 2, are
+# FUELC5's and go in flightplan.yaml with it.
+- key: FUELRNG
+  description: Range at the current flow and groundspeed, ENDUR / 3600 * GS. Inherits the flags of FUELREM, FUELFT and GS
+  type: float
+  min: 0.0
+  max: 9999.9
+  units: nM
+  initial: 0.0
+  tol: 2000
+
+- key: FUELDEST
+  description: Fuel remaining at the destination, FUELREM - FUELFT * FPLDESTETE / 3600. Fail with no active plan, and inherits the flags of every input
+  type: float
+  min: -999.9
+  max: 999.9
+  units: gal
+  initial: 0.0
+  tol: 2000

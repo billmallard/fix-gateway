@@ -224,6 +224,7 @@ EGT26: {units: degC, writers: [canfix]}
 EGTAVG1: {units: degC, writers: [compute]}
 EGTMAX1: {units: degC, writers: [compute]}
 EGTSPAN1: {units: degC, writers: [compute]}
+ENDUR: {units: s, no_writer: 'FUELC3 (fix-gateway#479): the fuel plugin writes it; FUELC2 mints the key ahead of its writer (doc/fuel_computer.md section 10)'}
 EXTCDI: {units: '', quality: {fgfs: none, navigator_adapter: 'bad: when the record''s `integrity` is not valid (SRC6); garmin_nmea never sets it', xplane: none}, on_loss: {fgfs: 'silence: the sim stops sending; a bad sentence is dropped', navigator_adapter: silence, xplane: 'silence: the sim stops sending'}, rate_hz: {fgfs: 10, xplane: 10}, writers: [navigator_adapter], sim: [fgfs, xplane], readers: {compute: 'optional: select GPSCDI'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to GPSCDI'}}
 EXTCRS: {units: deg, quality: {fgfs: none, navigator_adapter: 'bad: when the record''s `integrity` is not valid (SRC6); garmin_nmea never sets it', xplane: none}, on_loss: {fgfs: 'silence: the sim stops sending; a bad sentence is dropped', navigator_adapter: silence, xplane: 'silence: the sim stops sending'}, rate_hz: {fgfs: 10, xplane: 10}, writers: [navigator_adapter], sim: [fgfs, xplane], readers: {compute: 'optional: select GPSCRS'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to GPSCRS'}}
 EXTGSF: {units: '', sim: [fgfs, xplane], readers: {compute: 'requires: remap EXTGSV'}, on_invalid: {compute: 'flags_output: EXTGSV carries the input''s old, bad and fail flags'}}
@@ -3076,14 +3077,25 @@ FPLTF: {units: '', writers: [flightplan], readers: {compute: 'optional: select G
 FPLTURN: {units: '', writers: [flightplan]}
 FPLXTK: {units: nM, writers: [flightplan], readers: {compute: 'optional: select XTRACK'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to XTRACK'}}
 FTIME: {units: '', writers: [canfix]}
+FUELCMD: {units: '', kind: command, no_writer: 'FUELC4 (pyEfis#814): the panel''s fuel-load control (pyEfis) writes it; FUELC2 mints the key and its grant ahead of its writer (doc/fuel_computer.md section 10)'}
+FUELCMDACK: {units: '', no_writer: 'FUELC3 (fix-gateway#479): the fuel plugin writes it; FUELC2 mints the key ahead of its writer (doc/fuel_computer.md section 10)'}
+FUELDEST: {units: gal, no_writer: 'FUELC6 (fix-gateway#481): the fuel plugin''s stage 2 writes it; FUELC2 mints the key ahead of its writer (doc/fuel_computer.md section 10)'}
+FUELDIFF: {units: gal, no_writer: 'FUELC3 (fix-gateway#479): the fuel plugin writes it; FUELC2 mints the key ahead of its writer (doc/fuel_computer.md section 10)'}
 FUELF1: {units: gal/hr, writers: [canfix, shadin], sim: [demo, fgfs]}
 FUELF2: {units: gal/hr, writers: [canfix, shadin]}
+FUELFT: {units: gal/hr, no_writer: 'FUELC3 (fix-gateway#479): the fuel plugin writes it; FUELC2 mints the key ahead of its writer (doc/fuel_computer.md section 10)'}
+FUELMSG: {units: '', no_writer: 'FUELC3 (fix-gateway#479): the fuel plugin writes it; FUELC2 mints the key ahead of its writer (doc/fuel_computer.md section 10)'}
 FUELP1: {units: psi, writers: [canfix], sim: [demo]}
 FUELP2: {units: psi, writers: [canfix]}
 FUELQ1: {units: gal, writers: [canfix, grand_rapids_eis], sim: [demo, fgfs], readers: {compute: 'optional: sum FUELQT'}, on_invalid: {compute: 'ignores, flags_output: FUELQT leaves out an input never written; a written input''s flags pass to it'}}
 FUELQ2: {units: gal, writers: [canfix], sim: [demo, fgfs], readers: {compute: 'optional: sum FUELQT'}, on_invalid: {compute: 'ignores, flags_output: FUELQT leaves out an input never written; a written input''s flags pass to it'}}
 FUELQ3: {units: gal, writers: [canfix], readers: {compute: 'optional: sum FUELQT'}, on_invalid: {compute: 'ignores, flags_output: FUELQT leaves out an input never written; a written input''s flags pass to it'}}
 FUELQT: {units: gal, writers: [compute, shadin]}
+FUELREM: {units: gal, no_writer: 'FUELC3 (fix-gateway#479): the fuel plugin writes it; FUELC2 mints the key ahead of its writer (doc/fuel_computer.md section 10)'}
+FUELREMX: {units: gal, no_writer: 'FUELC8 (fix-gateway#483): the shadin plugin writes an FC-10''s ZR here instead of FUELQT; FUELC2 mints the key ahead of its writer (doc/fuel_computer.md section 10)'}
+FUELRNG: {units: nM, no_writer: 'FUELC6 (fix-gateway#481): the fuel plugin''s stage 2 writes it; FUELC2 mints the key ahead of its writer (doc/fuel_computer.md section 10)'}
+FUELSTAT: {units: '', no_writer: 'FUELC3 (fix-gateway#479): the fuel plugin writes it; FUELC2 mints the key ahead of its writer (doc/fuel_computer.md section 10)'}
+FUELUSED: {units: gal, no_writer: 'FUELC3 (fix-gateway#479): the fuel plugin writes it; FUELC2 mints the key ahead of its writer (doc/fuel_computer.md section 10)'}
 GATEWAY_BUILD: {units: '', writers: [fixgw]}
 GATEWAY_VERSION: {units: '', writers: [fixgw]}
 GPSBRG: {units: deg, writers: [compute]}
