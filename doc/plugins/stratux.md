@@ -33,6 +33,17 @@ and a frame whose FCS does not match is discarded.
 | `ownship_address` | `""` | our 24-bit ICAO address as a **quoted** hex string, e.g. `"A1B2C3"`. Set by the configurator from the aircraft registration |
 | `fisb` | `false` | decode FIS-B text weather and NEXRAD from `0x07` Uplink messages. The receiver must have UAT (978 MHz) enabled. See *FIS-B text weather* and *FIS-B NEXRAD* |
 
+## Invalid AHRS fields
+
+Stratux sends a field it cannot fill as its invalid value: `0x7FFF` in the
+signed fields and `0xFFFF` in the pressure altitude field
+(`makeAHRSGDL90Report` in Stratux's `main/gps.go`). Every attitude field is
+invalid without a GPS fix, and altitude and vertical speed are invalid
+without a baro reading in the last 15 s. The plugin does not write an
+invalid field, so its key goes stale on its `tol` instead of showing a roll
+of 3276.7 degrees. `ALT` is the pressure altitude field less 5000 ft, not
+corrected to `BARO`.
+
 ## AHRS is a network input to the attitude display
 
 The `0x4C` AHRS message writes `PITCH`, `ROLL` and `HEAD`, the attitude and
