@@ -836,7 +836,7 @@ items:
   tol: 0
 
 - key: XFfVIA
-  description: "X-Plane's plan, en-route entry %f airway it is reached by (\"V27\"), or empty when direct; the departure and destination airports have none"
+  description: "X-Plane's plan, en-route entry %f airway it is reached by (\"V27\"), or empty when direct (the departure and destination airports have none)"
   type: str
   initial: ""
   tol: 0
@@ -944,8 +944,7 @@ items:
   tol: 0
 
 - key: XFAMSG
-  description: "Why the importer refused X-Plane's plan (editor-written, <=32 chars), e.g. \"XP FIX ABCDE NOT IN 2611\", \"XP EDIT LOST\"; empty on a commit"
+  description: "Why the importer refused X-Plane's plan (editor-written, <=32 chars), e.g. \"XP FIX ABCDE NOT IN 2611\", \"XP EDIT LOST\", or empty on a commit"
   type: str
   initial: ""
   tol: 0
-: 0
