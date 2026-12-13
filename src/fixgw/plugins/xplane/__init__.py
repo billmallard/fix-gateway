@@ -77,6 +77,8 @@ One key, one writer: this plugin refuses to start when the ``demo`` plugin
 is also loaded, because both write attitude, air data and position and
 fix-gateway has no arbitration between them. (``fgfs`` refuses to start
 beside this plugin, so that pair is already covered from the other side.)
+The ``sdr_vor`` plugin refuses to start when this plugin writes any of its
+NAV slot's keys (``written_keys``), so that pair is covered from that side.
 """
 import threading
 import time
@@ -350,6 +352,18 @@ class MainThread(threading.Thread):
         self.log.info(
             "xplane: config maps LAT but not TALT; subscribing %s for TALT",
             TALT_DATAREF[0])
+
+    def written_keys(self):
+        """The keys written from the data rows, the datarefs and the NAV
+        radios: every path a NAV slot key can arrive by. Not the COM, ADF,
+        autopilot or audio adapters' own keys."""
+        keys = {key for key, _dref, _scale in self.dataref_map.values()}
+        for slots in self.recv_map.values():
+            keys.update(key for key in slots if key)
+        if self.nav is not None:
+            for radio in self.nav.radios:
+                keys.update((radio.act_key, radio.std_key, radio.id_key))
+        return keys
 
     def _drop_plain_target_rows(self):
         """The adapter keeps its targets in step both ways. A plain read of
@@ -660,6 +674,11 @@ class Plugin(plugin.PluginBase):
         return sorted(
             name for name, p in loaded.items()
             if p is not self and type(p).__module__ in CONFLICTING_MODULES)
+
+    def written_keys(self):
+        """Keys this plugin writes that another source may share; the
+        sdr_vor plugin checks its NAV slot against them at start."""
+        return self.thread.written_keys()
 
     def run(self):
         conflicts = self.conflicting_plugins()

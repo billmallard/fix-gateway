@@ -10,6 +10,7 @@ import http.client
 import json
 import logging
 import socket
+import types
 
 import pytest
 
@@ -17,9 +18,12 @@ import fixgw.plugins.aircraft_page as ap
 import fixgw.plugins.fpl_exchange as fx
 
 LOG = logging.getLogger("test.aircraft_page")
-GETS = ["/", "/keys", "/keys?q=alt", "/keys?all=1", "/keys?all=1&q=FPLIMP1", "/api", "/api/status",
-        "/api/keys", "/api/keys?q=alt&all=1", "/api/packs"]
-ROUTES = ["/", "/keys", "/api", "/api/status", "/api/keys", "/api/packs", "/nowhere"]
+GETS = ["/", "/status", "/keys", "/keys?q=alt", "/keys?all=1", "/keys?all=1&q=FPLIMP1", "/keys?node=engine%3A1",
+        "/keys?node=nowhere", "/api", "/api/status", "/api/keys", "/api/keys?q=alt&all=1", "/api/keys?node=tank%3A1",
+        "/api/packs", "/api/graph", "/recordings", "/api/recordings", "/log", "/log?level=ERROR&logger=fixgw",
+        "/log.txt", "/api/log"]
+ROUTES = ["/", "/status", "/keys", "/api", "/api/status", "/api/keys", "/api/packs", "/api/graph", "/recordings",
+          "/recordings/2026-12-11.10-00-00.000.json", "/api/recordings", "/log", "/log.txt", "/api/log", "/nowhere"]
 
 PACK_DOC = {
     "ok": True,
@@ -46,6 +50,7 @@ def served(database, tmp_path):
         config.setdefault("port", 0)
         if module is ap:
             config.setdefault("pack_status", str(tmp_path / "no-such" / "status.json"))
+            config.setdefault("profile", str(tmp_path / "no-such" / "aircraft_profile.json"))
         p = module.Plugin(name, config, {})
         p.run()
         plugins.append(p)
@@ -126,7 +131,7 @@ def test_the_read_only_check_would_see_a_write(database, served, monkeypatch):
 
 def test_a_missing_status_file_renders_unknown(database, served):
     _, port = served()
-    status, headers, body = request(port, "GET", "/")
+    status, headers, body = request(port, "GET", "/status")
     assert status == 200 and headers["Content-Type"].startswith("text/html")
     assert b"Pack currency: unknown (no status file on this box)." in body
     doc = get_json(port, "/api/packs")
@@ -169,8 +174,8 @@ def test_status_lists_every_plugin_and_the_load_failures():
            "Connection: gpsd": {"Running": False, "Error": "ImportError: No module named 'gps'"}}
     s = ap.Reader("x", get_status=lambda: raw,
                   get_failures=lambda: {"gpsd": "ImportError: No module named 'gps'"}).status()
-    assert s["plugins"] == [{"name": "demo", "running": True, "status": {"Points": 5}},
-                            {"name": "xplane", "running": False, "status": {}}]
+    assert s["plugins"] == [{"name": "demo", "running": True, "writes_as": None, "status": {"Points": 5}},
+                            {"name": "xplane", "running": False, "writes_as": None, "status": {}}]
     assert s["load_failures"] == [{"name": "gpsd", "error": "ImportError: No module named 'gps'"}]
     assert "Version" not in s["gateway"] and s["gateway"]["Configuration File"] == "default.yaml"
     page = ap._status_html(s, ap.Reader("missing").packs())
@@ -208,7 +213,7 @@ def test_the_page_needs_no_internet(database, served, tmp_path):
     pack = tmp_path / "status.json"
     pack.write_text(json.dumps(PACK_DOC))
     _, port = served(pack_status=str(pack))
-    for path in ("/", "/keys", "/keys?all=1"):
+    for path in ("/", "/status", "/keys", "/keys?all=1", "/keys?node=engine%3A1"):
         body = request(port, "GET", path)[2].lower()
         for needle in (b"<script", b"src=", b"<link", b"@import", b"url(", b"https:"):
             assert needle not in body, (path, needle)
@@ -271,3 +276,65 @@ def test_the_worker_serves_until_shutdown(database, tmp_path):
     assert not p.is_running()
     with pytest.raises(OSError):
         request(port, "GET", "/api")
+
+
+# --- the node diagram (WEB1b, AER-7816) -----------------------------------------------
+
+
+def test_status_names_the_module_each_plugin_writes_as():
+    class Fgfs:
+        pass
+
+    Fgfs.__module__ = "fixgw.plugins.fgfs"
+    raw = {"Connection: flight_gear_simulator": {"Running": True}}
+    s = ap.Reader("x", get_status=lambda: raw, get_failures=dict,
+                  get_modules=lambda: ap._modules_of({"flight_gear_simulator": Fgfs()})).status()
+    assert s["plugins"][0]["writes_as"] == "fgfs"
+
+
+def test_the_home_page_is_the_diagram_from_the_live_database(database, served):
+    # Two CAN-FIX nodes write engine and tank keys.  A write is attributed to
+    # the innermost fixgw.plugins module on the stack, so a function in a
+    # module named under canfix writes as the canfix plugin does.
+    can = types.ModuleType("fixgw.plugins.canfix.test_stub")
+    exec("def w(db, node, key, value):\n with db.writing_as(node):\n  db.write(key, value)\n", can.__dict__)
+    can.w(database, "0x31", "TACH1", 2400)
+    can.w(database, "0x40", "FUELQ1", 18.5)
+    database.get_raw_item("FUELQ1").bad = True
+    _, port = served()
+    g = get_json(port, "/api/graph")
+    ids = [n["id"] for n in g["nodes"]]
+    assert "canfix:0x31" in ids and "canfix:0x40" in ids and "bus:canfix" in ids
+    assert {"from": "canfix:0x40", "to": "tank:1", "kind": "writes"} in g["edges"]
+    tank = next(n for n in g["nodes"] if n["id"] == "tank:1")
+    assert tank["values"][0]["value"] == 18.5 and tank["values"][0]["flags"] == ["bad"]
+    assert g["fuel"]["delivered"] is False and "no aircraft profile on this box" in g["fuel"]["note"]
+    assert g["profile"]["read"] is False
+    status, headers, body = request(port, "GET", "/")
+    assert status == 200 and headers["Content-Type"].startswith("text/html")
+    assert b"<svg" in body and b"Node 0x40" in body and b"Feed paths not delivered" in body
+    assert b'<meta http-equiv="refresh" content="5">' in body
+    # Tapping a node opens its keys in the key table.
+    assert b'href="/keys?node=tank%3A1"' in body
+    doc = get_json(port, "/api/keys?node=engine%3A1")
+    assert [r["key"] for r in doc["keys"]][:2] == ["CHT11", "CHT12"] and "TACH1" in [r["key"] for r in doc["keys"]]
+    assert doc["node"] == {"id": "engine:1", "label": "Engine 1"}
+    page = request(port, "GET", "/keys?node=canfix%3A0x40")[2]
+    assert b"1 keys of Node 0x40" in page and b"FUELQ1" in page and b"TACH1" not in page
+    assert get_json(port, "/api/keys?node=nowhere")["count"] == 0
+
+
+def test_a_delivered_profile_draws_the_feed_paths(database, served, tmp_path):
+    profile = tmp_path / "aircraft_profile.json"
+    profile.write_text(json.dumps({"schema_version": 1, "meta": {"fuel": {"schema": 2, "tanks": [
+        {"id": "a", "label": "LEFT", "role": "main", "slot": 1, "feeds": [{"to": "engine", "n": 1}]},
+        {"id": "b", "label": "RIGHT", "role": "main", "slot": 2, "feeds": [{"to": "engine", "n": 1}]}]}}}))
+    _, port = served(profile=str(profile))
+    g = get_json(port, "/api/graph")
+    assert {(e["from"], e["to"]) for e in g["edges"] if e["kind"] == "feeds"} == {
+        ("tank:1", "engine:1"), ("tank:2", "engine:1")}
+    assert g["fuel"] == {"delivered": True, "note": None} and g["profile"]["read"] is True
+    assert b"LEFT" in request(port, "GET", "/")[2]
+    profile.write_text("{not json")
+    g = get_json(port, "/api/graph")
+    assert g["fuel"]["note"] == "Feed paths not delivered: the aircraft profile cannot be read (JSONDecodeError)."

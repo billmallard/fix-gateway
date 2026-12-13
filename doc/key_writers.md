@@ -77,6 +77,22 @@ Two shapes reach a key without naming it at the write (OUT1, AER-6521):
   `enumerate`), where the table is a list of key literals, a comprehension
   over `"CASMSG{}".format(n)` or an f-string, or a `+` of such tables.
 
+Three more were unseen until BRF37 (fix-gateway#454):
+
+- a name bound to a write or a wrapper (`w = self.parent.db_write`, then
+  `w("APENG", e)`, as the mavlink autopilot adapter writes);
+- a dict from a literal word to a key name, bound anywhere in the module
+  (`self.keys = {"supp": f"NAV{n}SUPP"}`, sdr_vor). `self.keys["supp"]`
+  resolves as the f-string would, at a write, at `get_item(...)`, and through a
+  wrapper that indexes the dict with its parameter (`_set(word, v)`:
+  `get_item(self.keys[word]).set(v)`);
+- `.set()` on an item fetched on the same line (`get_item("KEY").set(v)`).
+
+The catalog the scan matches against is the shipped database read with two
+engines (`CATALOG_VARS` in the scanner). With one engine, as `variables.yaml`
+ships, the second engine's keys do not exist, and a plugin that writes one
+(shadin's `FUELF2`) went unseen.
+
 Four more shapes are pyEfis's (ARCHG2b, AER-6541):
 
 - a function that hands its key to an item from such a getter

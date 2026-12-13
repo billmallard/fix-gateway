@@ -1,0 +1,40 @@
+# AER-7864 (BRF58) private gateway: the xplane plugin reading datarefs only,
+# over RREF.  No DATA rows (X-Plane sends those to the bench gateway alone),
+# no send, no dataref writes, every adapter off: nothing here writes to the
+# sim.  udp_in 49013, apart from the bench gateway's 49001, AUD1's 49011 and
+# FPLX7's 49012.  XP_HOST is replaced by session.sh with the bench's X-Plane.
+# The EXT* rows are copied from connections/xplane.yaml on dev; position,
+# speed and variation come over RREF because the DATA rows do not.
+xplane:
+  load: XPLANE
+  module: fixgw.plugins.xplane
+  ipaddress: XP_HOST
+  udp_in: 49013
+  udp_out: 49000
+  send_interval: 0.1
+  rref_resubscribe: 5.0
+  dataref_hz: 10
+  datarefs:
+    LAT:       sim/flightmodel/position/latitude
+    LONG:      sim/flightmodel/position/longitude
+    GS:        [sim/flightmodel/position/groundspeed, 1.94384]
+    TRACK:     sim/flightmodel/position/hpath
+    MAGVAR:    sim/flightmodel/position/magnetic_variation
+    ALT:       sim/cockpit2/gauges/indicators/altitude_ft_pilot
+    EXTCRS:    sim/cockpit/radios/gps_course_degtm
+    EXTCDI:    [sim/cockpit/radios/gps_hdef_dot, 0.4]
+    EXTTF:     sim/cockpit/radios/gps_fromto
+    EXTSEQ:    sim/cockpit/radios/gps_sequencing
+    EXTOBSCRS: sim/cockpit/radios/gps_obs_degm
+  autopilot:
+    enabled: false
+  adf:
+    enabled: false
+  com:
+    enabled: false
+  nav:
+    enabled: false
+  audio:
+    enabled: false
+  crossfill:
+    enabled: false

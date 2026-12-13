@@ -1,0 +1,7 @@
+open segment 2026-12-11.16-18-46.000.json: downloaded 489401 bytes, on disk now 489401, download is a prefix: True
+hourly file 2026-12-10.09.json: byte-identical (cmp)
+GET /recordings/../config/default.yaml -> 404
+GET /recordings/%2e%2e%2fconfig%2fdefault.yaml -> 404
+GET /recordings/<WORK>/config/default.yaml -> 404
+GET /recordings/2026/12/10/2026-12-10.09.json -> 404
+POST /recordings/2026-12-11.16-18-46.000.json -> 405

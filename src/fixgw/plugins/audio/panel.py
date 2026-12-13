@@ -31,6 +31,8 @@ section numbers below are its.
 """
 import copy
 
+from fixgw.command_line import Refused, parse
+
 MAX_STATIONS = 8
 CREW = (1, 2)
 PILOT = 1
@@ -43,6 +45,10 @@ LISTEN_SOURCES = RECEIVERS + ("ALRT",)
 ISO, CREW_MODE, ALL = 1, 2, 3
 MODES = {"ISO": ISO, "CREW": CREW_MODE, "ALL": ALL}
 GROUP_NONE, GROUP_A, GROUP_B = 0, 1, 2
+
+# The AUDCMD verbs (section 3), one Panel._v_<VERB> each.
+VERBS = ("MODE", "MIC", "RX", "LISTEN", "ISO", "VOL", "VOLSTEP", "ALRTV",
+         "ALRTSTEP", "SQL", "SQLSTEP")
 
 # The level keys' ranges, as the database ships them (4.1, 4.2).  The plugin
 # passes the database's own min and max in, so a custom.ini change holds.
@@ -82,16 +88,6 @@ def preset(mode, s):
     if mode == CREW_MODE:
         return (GROUP_A, True) if s in CREW else (GROUP_B, False)
     return (GROUP_A, True) if s == PILOT else (GROUP_B, False)
-
-
-class Refused(Exception):
-    """A request refused: ``cause`` is what the plugin logs once, ``text``
-    the line it logs."""
-
-    def __init__(self, cause, text):
-        super().__init__(text)
-        self.cause = cause
-        self.text = text
 
 
 def _int(arg, what, cause):
@@ -153,14 +149,10 @@ class Panel:
         """Apply one ``AUDCMD`` line.  Returns True when the state changed,
         False for a request that changes nothing; raises Refused for a
         request refused, and the state is then as it was."""
-        parts = str(line).split()
-        if len(parts) < 2:
-            raise Refused(("parse", "short"), "%r is not \"<seq> VERB args\"" % (line,))
-        _int(parts[0], "seq", ("parse", "seq"))
-        verb, args = parts[1].upper(), parts[2:]
-        handler = getattr(self, "_v_" + verb, None)
-        if handler is None:
-            raise Refused(("verb", verb), "unknown verb %r" % parts[1])
+        _seq, verb, args = parse(line)
+        if verb not in VERBS:
+            raise Refused(("verb", verb), "unknown verb %r" % str(line).split()[1])
+        handler = getattr(self, "_v_" + verb)
         before = (self.mode, self.sql, copy.deepcopy(self.stations))
         try:
             handler(verb, args)

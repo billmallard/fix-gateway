@@ -141,3 +141,17 @@ def test_state_persist_holds_pitchset_across_a_restart():
     with open(STATE_PERSIST_YAML) as f:
         keys = yaml.safe_load(f)["state_persist"]["keys"]
     assert "PITCHSET" in keys
+
+
+def test_acceleration_is_written_in_g(bno, database, monkeypatch):
+    # read_accelerometer returns m/s^2 (Adafruit_BNO055/BNO055.py), and ALAT,
+    # ANORM and ALONG are in g. Dividing by 60 read 1 g as about 0.16 g, so
+    # the slip ball barely moved (BRF43, fix-gateway#460). The plugin negates
+    # each axis for the board's mounting.
+    g = 9.80665
+    monkeypatch.setattr(FakeBNO, "read_accelerometer",
+                        lambda self: (-0.5 * g, -1.0 * g, -0.25 * g))
+    run_once(bno, database)
+    assert database.read("ALAT")[0] == pytest.approx(0.5)
+    assert database.read("ANORM")[0] == pytest.approx(1.0)
+    assert database.read("ALONG")[0] == pytest.approx(0.25)

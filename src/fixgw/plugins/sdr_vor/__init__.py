@@ -49,11 +49,13 @@ import math
 import os
 import select
 import subprocess
+import sys
 import threading
 import time
 from collections import OrderedDict
 
 import fixgw.plugin as plugin
+from fixgw import command_line
 from fixgw.request_channel import RequestChannel
 from fixgw.plugins.sdr_vor import dsp
 
@@ -75,18 +77,8 @@ REQUESTS = (
     ("NAVCMD2", 2, "cmd"),
 )
 
-
-def command_verb(line):
-    """The verb of a ``"<seq> VERB [arg]"`` command, or None when the line
-    does not parse (no seq, or no verb)."""
-    parts = line.split()
-    if len(parts) < 2:
-        return None
-    try:
-        int(parts[0])
-    except ValueError:
-        return None
-    return parts[1].upper()
+# The NAVCMDn verbs.
+VERBS = ("SWAP",)
 
 
 def rtl_sdr_path(configured):
@@ -274,7 +266,7 @@ class Plugin(plugin.PluginBase):
             kind, value = self.requests.popleft()
             side = "active" if kind == "act" else "standby"
             if kind == "cmd":
-                if command_verb(value) != "SWAP":
+                if command_line.verb(value) not in VERBS:
                     self.log.warning(
                         f"NAV{self.slot} command {value!r} refused: SWAP is the only command"
                     )
@@ -409,11 +401,9 @@ class Plugin(plugin.PluginBase):
 
     def publish_tuning(self):
         """The radio's report: its active and standby frequency, 0 for none."""
-        # writes: NAV1FREQ, NAV2FREQ
         self.db_get_item(self.keys["freq"]).set(
             self.active_mhz or 0.0, old=False, bad=False, fail=False
         )
-        # writes: NAV1STDFREQ, NAV2STDFREQ
         self.db_get_item(self.keys["std"]).set(
             self.standby_mhz or 0.0, old=False, bad=False, fail=False
         )
@@ -436,7 +426,43 @@ class Plugin(plugin.PluginBase):
 
     # -- plugin interface ----------------------------------------------------
 
+    def written_keys(self):
+        """The slot's keys this plugin writes (it only reads NAV<n>CRS)."""
+        return {key for name, key in self.keys.items() if name != "crs"}
+
+    def shared_writers(self):
+        """{plugin name: [keys]} for each other loaded plugin that writes one
+        of this slot's keys. A plugin says what it writes by written_keys()."""
+        server = sys.modules.get("fixgw.server")
+        loaded = getattr(server, "plugins", None) or {}
+        mine = self.written_keys()
+        shared = {}
+        for name, p in loaded.items():
+            written = getattr(p, "written_keys", None)
+            if p is self or written is None:
+                continue
+            keys = sorted(mine & set(written()))
+            if keys:
+                shared[name] = keys
+        return shared
+
     def run(self):
+        # One key, one writer. The supplemental receiver is the side that
+        # yields: refusing X-Plane instead would take attitude, air data and
+        # position off the bus for a day VFR aid.
+        shared = self.shared_writers()
+        if shared:
+            writers = "; ".join(
+                f"{name} ({', '.join(keys)})" for name, keys in sorted(shared.items())
+            )
+            msg = (
+                f"sdr_vor: not starting: NAV{self.slot} is also written by "
+                f"{writers}. Give the slot one writer: move nav_slot, or drop "
+                "the slot from the other source."
+            )
+            self.log.critical(msg)
+            self.channel.close()
+            raise plugin.PluginFail(msg)
         self.log.info(f"sdr_vor on NAV{self.slot}: {SUPPLEMENTAL}")
         self.thread.start()
 

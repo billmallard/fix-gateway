@@ -43,6 +43,16 @@ The tests check `NAV2CDIV` and `CDIV` through the real gateway, and they check
 that every key in the table has one writer. Enable it only when nothing else
 writes the slot. X-Plane writes NAV2, and so would a CAN-FiX NAV2 radio.
 
+The plugin checks this at start (BRF41, fix-gateway#458). A loaded plugin that
+says what it writes (`written_keys()`, today the `xplane` plugin) and writes
+any of the slot's keys stops it: it logs one critical line naming the plugin
+and the shared keys, and does not start. The receiver is the side that yields,
+because refusing X-Plane would take attitude, air data and position off the
+bus for a day VFR aid. On the shipped X-Plane configuration, `nav: radios: [1]`
+is not enough: its `datarefs:` also write `NAV2CDI`, `NAV2DH`, `NAV2TF`,
+`NAV2TYPE`, `NAV2GSF` and `VOR2BRG`. A CAN-FiX NAV radio does not declare its
+keys, so that pair is still guarded only by this page.
+
 ### The one gap: the active frequency
 
 No key held a NAV radio's frequency. CAN-FiX has one: 1220 "VOR/ILS

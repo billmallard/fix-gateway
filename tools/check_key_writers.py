@@ -28,9 +28,12 @@ bus-to-database writes; a compute function's `output` is its write).  For
 pyEfis (ARCHG2b): a wrapper over such a getter, a function that returns a key
 name built from its parameters, a loop over a module-level tuple of rows, a
 `BugBinding("KEY")`'s `.item`, and a `# writes: KEY` comment on a write whose
-item comes from elsewhere.  Static only: nothing under `plugins/` is imported.  The key catalog comes from the
-real database loader, so templated keys (`CHTec` -> `CHT11`) expand as the
-running gateway expands them.
+item comes from elsewhere.  And (BRF37) a name bound to a write (`w =
+self.parent.db_write`), a dict from a word to a key name (`self.keys["supp"]`
+for `f"NAV{n}SUPP"`), and `get_item(KEY).set()`.  Static only: nothing under
+`plugins/` is imported.  The key catalog comes from the real database loader,
+so templated keys (`CHTec` -> `CHT11`) expand as the running gateway expands
+them, with two engines (CATALOG_VARS).
 
 Usage:
     python tools/check_key_writers.py                 # check; exit 1 on a failure
@@ -325,13 +328,20 @@ def category(repo, module, rel=""):
 
 
 # ---- catalog ---------------------------------------------------------------
+# variables.yaml counts the scan widens: the shipped config has one engine,
+# and a plugin that writes the second engine's keys (shadin's FUELF2) wrote
+# keys outside the catalog, so the scan never saw them (BRF37).
+CATALOG_VARS = {"e": 2}
+
+
 def load_catalog(root):
     """key -> {"key", "description", "type", "units"}, from the real database
     loader (tools/dump_fix_keys.py), run in a child process so the caller's
-    fixgw.database is left alone."""
+    fixgw.database is left alone, with the counts of CATALOG_VARS."""
     with tempfile.TemporaryDirectory() as d:
         out = os.path.join(d, "fix_keys.json")
-        subprocess.run([sys.executable, os.path.join(root, "tools", "dump_fix_keys.py"), "-o", out],
+        var = [a for k, n in sorted(CATALOG_VARS.items()) for a in ("--var", "%s=%d" % (k, n))]
+        subprocess.run([sys.executable, os.path.join(root, "tools", "dump_fix_keys.py"), "-o", out] + var,
                        cwd=root, check=True, stdout=subprocess.DEVNULL)
         with open(out) as f:
             return {k["key"]: k for k in json.load(f)["keys"]}
@@ -364,7 +374,7 @@ def template_match(parts, catalog):
 # ---- python writes ---------------------------------------------------------
 class KeyVisitor(ast.NodeVisitor):
     def __init__(self, catalog, consts, wrappers=None, tables=None, getters=None,
-                 builders=None, literals=None, declared=None):
+                 builders=None, literals=None, declared=None, keymaps=None, via=None):
         self.wrappers = wrappers or {}
         self.cat = catalog
         self.consts = consts          # module-level NAME = "KEY"
@@ -373,6 +383,8 @@ class KeyVisitor(ast.NodeVisitor):
         self.builders = builders or {}  # functions returning a key name: params, expr
         self.literals = literals or {}  # module-level NAME = (literal rows)
         self.declared = declared or {}  # line -> keys of its `# writes:` comment
+        self.keymaps = keymaps or {}  # dotted name -> {"word": key name expr}
+        self.via = via or {}          # wrapper -> the key map its key argument indexes
         self.declared_used = {}       # line -> "declared" or "named" (the scan knew it)
         self.subst = [{}]             # a name function's parameters -> the call's arguments
         self.refs = []                # (line, key, how)
@@ -391,6 +403,8 @@ class KeyVisitor(ast.NodeVisitor):
             ks = [k for k in self.loop_values(node) if k in self.cat]
             if ks:
                 return ks, "loop over %s" % (self.loop_values(node, "/table") or "literals")
+        if isinstance(node, ast.Subscript) and dotted(node.value) in self.keymaps:
+            return self.keymap_keys(dotted(node.value), node.slice)
         if isinstance(node, ast.Call) and call_name(node) in self.builders:
             params, expr = self.builders[call_name(node)]
             sub = dict(zip(params, node.args))
@@ -407,6 +421,15 @@ class KeyVisitor(ast.NodeVisitor):
             if ks:
                 return ks, "%s %s" % (how, "".join(p if isinstance(p, str) else p[1] for p in parts))
         return [], ""
+
+    def keymap_keys(self, name, word):
+        """The keys `name[word]` can be, for a key map and a literal word."""
+        expr = self.keymaps.get(name, {}).get(word.value) \
+            if isinstance(word, ast.Constant) and isinstance(word.value, str) else None
+        if expr is None:
+            return [], ""
+        ks, how = self.keys_of(expr)
+        return ks, ("%s[%r] %s" % (name, word.value, how)) if ks else ""
 
     def loop_values(self, node, suffix=""):
         for scope in reversed(self.loops):
@@ -578,14 +601,23 @@ class KeyVisitor(ast.NodeVisitor):
         fn = call_name(node)
         idx = self.wrappers.get(fn, 0)
         if (fn in WRITE_CALLS or fn in self.wrappers) and len(node.args) > idx:
-            ks, how = self.keys_of(node.args[idx])
+            ks, how = self.keymap_keys(self.via[fn], node.args[idx]) if fn in self.via \
+                else self.keys_of(node.args[idx])
             if ks:
                 for k in ks:
                     self.item_write(node.lineno, [k], "%s(%s)" % (fn, how))
             else:
                 self.item_write(node.lineno, [], "%s()" % fn)
         elif fn in ITEM_WRITES and isinstance(node.func, ast.Attribute):
-            self.item_write(node.lineno, self.lookup_item(node.func.value), "item.%s()" % fn)
+            item = node.func.value
+            # get_item(KEY).set(v): the item is fetched on the line it is written
+            idx = (0 if call_name(item) in READ_CALLS else self.getters.get(call_name(item))) \
+                if isinstance(item, ast.Call) else None
+            if idx is not None and len(item.args) > idx:
+                ks, how = self.keys_of(item.args[idx])
+                self.item_write(node.lineno, ks, "%s(%s).%s()" % (call_name(item), how, fn))
+            else:
+                self.item_write(node.lineno, self.lookup_item(item), "item.%s()" % fn)
         self.generic_visit(node)
 
 
@@ -599,16 +631,39 @@ def merge_literals(parts):
     return out
 
 
-def find_wrappers(tree, getters=None):
+def find_wrappers(tree, getters=None, keymaps=None, via=None):
     """name -> positional index of the key argument, for module functions that
     hand a parameter to a write (`_setval(key, v)` -> db_write(key, v),
     `_set(key, v)` -> items[key].set(v), or `item = self._get(key)` from a
-    getter, then `item.value = v` / `item.output_value()`).  Two passes, so a
+    getter, then `item.value = v` / `item.output_value()`), and for a name
+    bound to a write (`w = self.parent.db_write`, BRF37).  A parameter may
+    reach the write as an index into a key map (`db_get_item(self.keys[key])`,
+    sdr_vor): `via`, when given, gets name -> the map.  Two passes, so a
     wrapper of a wrapper is found too."""
     getters = getters or {}
+    keymaps = keymaps or {}
+    via = {} if via is None else via
     wr = {}
+
+    def param(node):
+        """`key` -> ('key', None); `self.keys[key]` on a key map -> ('key', 'self.keys')."""
+        if isinstance(node, ast.Name):
+            return node.id, None
+        if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Name) and \
+                dotted(node.value) in keymaps:
+            return node.slice.id, dotted(node.value)
+        return None, None
+
     for _ in range(2):
         for fn in ast.walk(tree):
+            if isinstance(fn, ast.Assign) and len(fn.targets) == 1 and \
+                    isinstance(fn.targets[0], ast.Name) and isinstance(fn.value, (ast.Name, ast.Attribute)):
+                name = fn.value.attr if isinstance(fn.value, ast.Attribute) else fn.value.id
+                if name in WRITE_CALLS or name in wr:
+                    wr.setdefault(fn.targets[0].id, wr.get(name, 0))
+                    if name in via:
+                        via.setdefault(fn.targets[0].id, via[name])
+                continue
             if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
             params = [a.arg for a in fn.args.args if a.arg not in ("self", "cls")]
@@ -618,26 +673,53 @@ def find_wrappers(tree, getters=None):
                         isinstance(n.targets[0], ast.Name):
                     k = subscript_name(n.value) or getter_arg(n.value, getters)
                     if k in params:
-                        alias[n.targets[0].id] = k
+                        alias[n.targets[0].id] = (k, None)
+                    elif isinstance(n.value, ast.Call) and call_name(n.value) in READ_CALLS \
+                            and n.value.args:
+                        k, m = param(n.value.args[0])
+                        if m and k in params:
+                            alias[n.targets[0].id] = (k, m)
             for n in ast.walk(fn):
-                key = None
+                key, m = None, None
                 if isinstance(n, ast.Call):
                     name = call_name(n)
                     idx = wr.get(name, 0) if (name in WRITE_CALLS or name in wr) else None
-                    if idx is not None and len(n.args) > idx and isinstance(n.args[idx], ast.Name):
-                        key = n.args[idx].id
+                    if idx is not None and len(n.args) > idx:
+                        key, m = param(n.args[idx])
                     if name in ITEM_WRITES and isinstance(n.func, ast.Attribute):
                         v = n.func.value
-                        key = subscript_name(v) or (alias.get(v.id) if isinstance(v, ast.Name) else None)
+                        key, m = (subscript_name(v), None) if subscript_name(v) else \
+                            alias.get(v.id, (None, None)) if isinstance(v, ast.Name) else \
+                            param(v.args[0]) if isinstance(v, ast.Call) and \
+                            call_name(v) in READ_CALLS and v.args else (None, None)
                 elif isinstance(n, ast.Assign):
                     for t in n.targets:
-                        if isinstance(t, ast.Attribute) and t.attr == "value":
+                        if isinstance(t, ast.Attribute) and t.attr == "value" and key is None:
                             v = t.value
-                            key = key or subscript_name(v) or \
-                                (alias.get(v.id) if isinstance(v, ast.Name) else None)
+                            key, m = (subscript_name(v), None) if subscript_name(v) else \
+                                alias.get(v.id, (None, None)) if isinstance(v, ast.Name) else (None, None)
                 if key in params and fn.name not in WRITE_CALLS:
                     wr[fn.name] = params.index(key)
+                    if m:
+                        via[fn.name] = m
     return wr
+
+
+def module_keymaps(tree):
+    """NAME -> {"word": expr}, for dicts from a literal word to a key name,
+    bound anywhere in the module (`self.keys = {"supp": f"NAV{n}SUPP"}`,
+    sdr_vor), so `self.keys["supp"]` resolves as the f-string would (BRF37).
+    The name is dotted (`self.keys`), as the code indexes it."""
+    out = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Dict) and node.value.keys and \
+                all(isinstance(k, ast.Constant) and isinstance(k.value, str) for k in node.value.keys):
+            for t in node.targets:
+                name = dotted(t)
+                if name:
+                    out.setdefault(name, {}).update(
+                        (k.value, v) for k, v in zip(node.value.keys, node.value.values))
+    return out
 
 
 def getter_arg(node, getters):
@@ -1100,12 +1182,13 @@ def find_read_wrappers(tree, inherited=None):
 
 
 # Shipped YAML a module reads keys from: path prefix -> (module, the trail a
-# read sits under).  A compute function's `inputs`, a canfix map's
+# read sits under).  A compute function's `inputs` (and magvar's
+# `altitude`, BRF49), a canfix map's
 # `outputs` (database to bus), X-Plane's `send` rows and `dataref_writes`
 # (FIX to the sim), the tessera page's `show` and a lamp's `press: {from:}`
 # (AUD2, TESS9), and gdl90_out's geo altitude.
 READ_YAML = (
-    ("src/fixgw/config/connections/compute.yaml", "compute", r"(^|/)inputs$"),
+    ("src/fixgw/config/connections/compute.yaml", "compute", r"(^|/)(inputs|altitude)$"),
     ("src/fixgw/config/connections/xplane.yaml", "xplane", r"(^|/)(send|dataref_writes)(/|$)"),
     ("src/fixgw/config/canfix/", "canfix", r"(^|/)outputs(/|$)"),
     ("src/fixgw/config/tessera/", "tessera", r"(^|/)(show|press/from)$"),
@@ -1235,9 +1318,11 @@ def scan_writes(root, catalog, repo="fix-gateway"):
                 continue
             getters = find_getters(tree)
             comments = writes_comments(text) if "writes:" in text else {}
-            v = KeyVisitor(catalog, module_consts(tree, catalog), find_wrappers(tree, getters),
+            keymaps, via = module_keymaps(tree), {}
+            v = KeyVisitor(catalog, module_consts(tree, catalog), find_wrappers(tree, getters, keymaps, via),
                            module_tables(tree, catalog), getters, find_name_builders(tree),
-                           module_literals(tree), {ln: ks for ln, (_, ks) in comments.items()})
+                           module_literals(tree), {ln: ks for ln, (_, ks) in comments.items()},
+                           keymaps, via)
             v.visit(tree)
             check_writes_comments(rel, comments, v.declared_used, catalog)
             found = v.refs + (table_writes(tree, catalog) if repo == "fix-gateway" else [])

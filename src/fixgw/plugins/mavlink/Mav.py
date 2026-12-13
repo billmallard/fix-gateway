@@ -343,10 +343,15 @@ class Mav:
                 # 0 = manual, 8 = autotune, 10 = auto, 7 = cruise https://ardupilot.org/plane/docs/parameters.html#fltmod
 
                 logger.debug(f"custom_mode: {msg.custom_mode}")  # What mode we are in
+                # The status follows the heartbeat's armed flag both ways. The
+                # plugin never arms or disarms: in ArduPlane arming gates the
+                # throttle, and the pilot owns it (Bill's ruling, AFC7b,
+                # AER-5898). Disarmed, only TRIM may be requested.
                 if msg.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED != 0:
                     logger.debug("MAV_MODE_FLAG_SAFETY_ARMED")
-                    # This status means we are ARMED and can use more than just TRIM mode
                     self.setStat("ARMED")
+                else:
+                    self.setStat("DISARMED")
                 if (
                     msg.base_mode & mavutil.mavlink.MAV_MODE_FLAG_MANUAL_INPUT_ENABLED
                     != 0
@@ -406,37 +411,6 @@ class Mav:
                     # TODO Likely need to do more here
                     # But we should never end up here in the first place
 
-        elif msg_type == "SYS_STATUS":
-            # Can we arm?
-            if (
-                msg.onboard_control_sensors_health
-                & mavutil.mavlink.MAV_SYS_STATUS_PREARM_CHECK
-                != 0
-            ):
-                # Arming checks pass, we can arm now
-
-                # If not armed, arm
-                if not self._apstat == "ARMED":
-                    message = self.conn.mav.command_long_encode(
-                        self.conn.target_system,
-                        self.conn.target_component,
-                        mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM,
-                        0,  # Confirmation
-                        1,  # param1: 1 = arm 0 = disarm
-                        100,  # param2:
-                        0,  # param3 not used
-                        0,  # param4 not used
-                        0,  # param5 not used
-                        0,  # param5 not used
-                        0,  # param6 not used
-                    )
-                    # Send the command
-                    self.conn.mav.send(message)
-                    # TODO Can we ack that the cmd was applied?
-
-            else:
-                pass
-                # TODO Maybe we can set some status to indicate we cannot arm?
         elif msg_type == "SERVO_OUTPUT_RAW":
             # logger.debug(f"SERVO_OUTPUT_RAW:{dir(msg)}")
             # logger.debug(f"roll:servo1_raw:{msg.servo1_raw}:{(msg.servo1_raw - 1500) * 2.5}")
@@ -665,7 +639,7 @@ class Mav:
     def setMode(self, mode, change_mode=True):
         logger.debug(f"Trying to set mode {mode}")
         # Can we set that mode?
-        if self._apstat in ["TRIM", "ARMED"] and mode in self._apmodes:
+        if self._apstat in ["DISARMED", "ARMED"] and mode in self._apmodes:
             if mode not in ["TRIM"] and (
                 (mode == "GUIDED" and not self._apwpv) or (self._apstat != "ARMED")
             ):

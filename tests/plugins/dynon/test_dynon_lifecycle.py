@@ -71,7 +71,7 @@ def test_frames_split_across_reads_reach_the_database_and_shutdown_is_clean(plug
     p = make([frame[:20], frame[20:]])
 
     p.start()
-    wait_until(lambda: ("YAW", 90) in made["writes"])
+    wait_until(lambda: ("HEAD", 90) in made["writes"])
     p.shutdown()
 
     assert made["args"] == ("/dev/ttyDYN", 115200, 0.5)
