@@ -1,4 +1,5 @@
-"""The audio page's layouts for the firmware renderer (AUD2, AER-7458).
+"""The audio page's layouts for the firmware renderer (AUD2, AER-7458; AUD0d,
+AER-8024, without the RADIOS key).
 
 Writes one layout JSON per state, and the seven-page rail, into the directory
 given, from the shipped config/tessera/audio.yaml and the plugin's own Page
@@ -26,7 +27,6 @@ def first_boot():
         v.update(
             {
                 "AUD%dMIC" % s: 1 if crew else 0,
-                "AUD%dRX" % s: True,
                 "AUD%dCOM1" % s: True,
                 "AUD%dCOM2" % s: False,
                 "AUD%dNAV1" % s: False,
@@ -42,11 +42,25 @@ def first_boot():
     return v
 
 
+RECEIVERS = ("COM1", "COM2", "NAV1", "NAV2", "ADF1", "MKR")
+
+
+def radios_off(v, mode, stations):
+    # A mode press's preset (AUD0d): radios off is every receiver off.
+    v["AUDMODE"] = mode
+    for s in stations:
+        for r in RECEIVERS:
+            v["AUD%d%s" % (s, r)] = False
+
+
 def iso(v):
-    # MODE ISO's preset: the copilot and the passengers off the radios (D3).
-    v["AUDMODE"] = 1
-    for s in range(2, H + 1):
-        v["AUD%dRX" % s] = False
+    # MODE ISO: the copilot and the passengers off the radios (D3).
+    radios_off(v, 1, range(2, H + 1))
+
+
+def crew(v):
+    # MODE CREW: the passengers off the radios.
+    radios_off(v, 2, range(3, H + 1))
 
 
 # name: (view, station, changes to the first-boot state, keys read old)
@@ -56,7 +70,7 @@ STATES = {
     "audio_passenger": (
         "LISTEN",
         3,
-        {"AUDPATH": 3, "AUD3RX": False, "AUD3ALRT": True, "AUD3ISO": True},
+        {"AUDPATH": 3, "_crew": True, "AUD3ALRT": True, "AUD3ISO": True},
         (),
     ),
     "audio_levels": ("LEVELS", 1, {"AUDPATH": 3, "AUD1VOL": -18, "AUD1ALRTV": 6}, ()),
@@ -70,8 +84,8 @@ RAIL = [
     ("MAP", "lc:e110"),
     ("AUTOPILOT", "lc:e1de"),
     ("FPL", "lc:e53e"),
-    ("COM1", "lc:e142"),
-    ("COM2", "lc:e1fb"),
+    ("COM", "lc:e142"),
+    ("NAV", "lc:e09b"),
     ("AUDIO", "lc:e0f1"),
 ]
 
@@ -83,6 +97,8 @@ def main(out):
         v = first_boot()
         if changes.get("_iso"):
             iso(v)
+        if changes.get("_crew"):
+            crew(v)
         v.update({k: x for k, x in changes.items() if not k.startswith("_")})
 
         def read(key, v=v, old=old):
