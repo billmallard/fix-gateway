@@ -36,3 +36,13 @@ flightplan:
   # termination entirely (those legs never end -- the same "no data, never
   # invent" treatment as an unset integrity_key).
   altitude_key: ALT
+  # RAIM3: RAIM (fault-detection) prediction from makerplane-data's gnss pack
+  # (doc/flightplan_keys.md, "RAIM prediction"). Advisory only. With no pack
+  # (none is published yet), RAIMAUTO and RAIMPRED read 4, no data.
+  raim:
+    pack: ""                # default <data root>/gnss/current/gnss.json
+    window_min: 15
+    max_age_days: 90
+    plan_speed_kt: 120
+    mask_deg: 5.0
+    baro: false
