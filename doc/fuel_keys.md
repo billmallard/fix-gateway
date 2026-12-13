@@ -55,9 +55,9 @@ Ratified with stage 1 and built after it (brief section 6).
 | `FUELDEST` | float | gal | -999.9 to 999.9 | 0.0 | 2000 | fuel plugin (FUELC6) | Fuel remaining at the destination: `FUELREM - FUELFT * FPLDESTETE / 3600`. `fail` with no active plan. It inherits the flags of every input. |
 
 `FPLDESTDIS` and `FPLDESTETE`, the flight plan engine's distance and time to
-the destination, are in the same ratified block. They are FUELC5's
-(fix-gateway#480) and land in `database/flightplan.yaml` with the engine code
-that writes them.
+the destination, are in the same ratified block. FUELC5 (fix-gateway#480) put them in
+`database/flightplan.yaml` with the engine code that writes them; their row is
+in `doc/flightplan_keys.md`.
 
 ## Choices this row made
 
