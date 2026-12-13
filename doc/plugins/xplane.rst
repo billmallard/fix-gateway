@@ -380,9 +380,10 @@ crossfill -- the flight plan to X-Plane's navigator
 With ``crossfill: {enabled: true}`` the plugin sends the plan the engine has
 loaded to X-Plane's own navigator, so the sim's G1000 (or GNS 530, or FMS)
 holds the route the glass flies (FPLX4, AER-7315; design: AeroCommons brief
-FPLX1, ``makerplane/briefs/xplane_fpl_sync.md`` sections 3, 4, 5 and 8). It
-sends only: an edit made in the sim is logged and reported, never brought back
-(that is FPLX6).
+FPLX1, ``makerplane/briefs/xplane_fpl_sync.md`` sections 3, 4, 5 and 8). With
+``XFILL`` 1 it sends only: an edit made in the sim is logged and reported. With
+``XFILL`` 2 an edit made in the sim is brought back too: see "The way back"
+below (FPLX6).
 
 **The in-sim plugin.** The flight plan can only be read and written from inside
 X-Plane, so this needs `xplane-fpl-bridge
@@ -462,6 +463,13 @@ it, and the check names it.
 ``XP NO FMS``              This X-Plane has no flight plan API (before 12.1)
 ``XP HELD IN FLIGHT``      Not sent: ``IAS`` is at or above ``IAS.Vgnd``; it goes on the ground
 ``XP HELD NO IAS``         Not sent: ``IAS`` is old, bad or failed, or ``IAS.Vgnd`` is unset
+``XP TAKEN 4``             The first sync took X-Plane's plan (4 entries) into ours (``XFILL`` 2)
+``XP FIX X NOT IN 2611``   The importer refused X-Plane's plan, and says why; ours is unchanged
+``XP EDIT LOST``           An edit in the sim met a commit on the glass; the glass plan won
+``XP NOT TAKEN``           No display answered X-Plane's plan in 15 s (none is the importer)
+``XP EDIT REFUSED``        The importer committed X-Plane's plan and the engine refused it
+                           (``FPLMSG`` says why)
+``XP NO ROUTE IN SAVE``    X-Plane's saved text lists no en-route entries (the 737 FMS); not taken
 =========================  ======================================================
 
 ``XFSTAT`` is 0 no link, 1 in step, 2 syncing, 3 partial, 4 differ. It is
@@ -470,7 +478,7 @@ rewritten on each heartbeat from the in-sim plugin (one a second) with a
 once the gateway gives the link up (3 s without a message; it reconnects every
 2 s). ``XFMSG`` then reads ``XP NO LINK``. That message is how a display tells a
 lost link from an install with crossfill off, where nothing writes ``XFSTAT`` and
-it also reads 0 and old. ``XFILL`` (0 off, 1 send) is the pilot's switch; it starts at 1, and
+it also reads 0 and old. ``XFILL`` (0 off, 1 send, 2 both ways) is the pilot's switch; it starts at 1, and
 ``state_persist`` keeps it across a restart. The adapter is the only writer of
 ``XFSTAT`` and ``XFMSG``.
 
@@ -491,6 +499,28 @@ once the aircraft is on the ground. A plan X-Plane already holds is never held.
 
 Each send logs the alignment of our points to X-Plane's entries (brief 5.4) for
 the active-leg work to come (FPLX5); nothing uses it yet.
+
+**The way back (XFILL 2).** An edit made on X-Plane's navigator, reported by the
+in-sim plugin within a second, is put on the ``XFPL`` block
+(``doc/flightplan_keys.md``, "X-Plane's plan, for the importer"): each en-route
+entry from X-Plane's saved text, with its airway and X-Plane's position, and the
+procedures by coded ident, ``XFSEQ`` last. The pyEfis display configured as the
+importer rebuilds the plan from its own navdata and commits it as any edit, so
+the engine loads it and every display shows it; or it refuses the whole plan,
+by name, and ours stays as it was. Taking X-Plane's plan loads nothing into
+X-Plane, so it works in flight too. Nothing is sent back for a plan the importer
+took: the two hold the same content, and each side builds the procedures' legs
+from its own navdata.
+
+* **The glass wins a collision.** An edit in the sim that arrives while a commit
+  on the glass has not reached X-Plane yet is lost, and so is one the importer
+  finds behind a newer commit (``XFBASE``). X-Plane is sent the glass plan, held
+  until the ground in flight, and ``XFMSG`` reads ``XP EDIT LOST`` until another
+  plan is sent.
+* **At start-up** (connect, or ``XFILL`` going on), a plan our engine has loaded
+  is sent; with none, X-Plane's is taken (``XP TAKEN 4``).
+* An off-route direct-to on the G1000 appends the fix after the destination; it
+  is not a change of route and is not taken.
 
 ::
 
