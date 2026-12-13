@@ -808,3 +808,59 @@ items:
   type: str
   initial: ""
   tol: 0
+
+# --- RAIM prediction (RAIM3, AER-8027) --------------------------------------
+# Fault-detection availability predicted from the makerplane-data gnss pack
+# (NAVCEN almanac and NANUs, RAIM1) by the RAIM2 library, at a waypoint and
+# time on request (FPLCMD RAIM <ident> <utc>) and along the plan
+# automatically. Brief makerplane/briefs/flight_plan_plan.md section 3.3.2;
+# the roadmap 9.1 block is proposed in fix-gateway's RAIM3 PR. The flightplan
+# engine is the one writer of every key here. A prediction advises: it never
+# changes FPLAPR or FPLINTEG, and the live gate (FPLINTEG, FPLINTMON) is the
+# only integrity that restricts. Fault detection only: it says nothing about
+# LPV or LNAV/VNAV, which are WAAS NOTAM questions. tol 0: each key holds its
+# last answer until the next one.
+- key: RAIMPRED
+  description: "Requested RAIM prediction (FPLCMD RAIM): 0 none, 1 computing, 2 available, 3 unavailable, 4 no data (no gnss pack, or its almanac past the age limit). Fault detection only, advisory"
+  type: int
+  min: 0
+  max: 4
+  initial: 0
+  tol: 0
+
+- key: RAIMPREDID
+  description: "Waypoint the requested RAIM prediction is for"
+  type: str
+  initial: ""
+  tol: 0
+
+- key: RAIMPREDT
+  description: "UTC time, Unix seconds, the requested RAIM prediction is centred on (the request's time, else the waypoint's ETA); the window is +-15 min by default"
+  type: int
+  min: 0
+  max: 2147483647
+  initial: 0
+  tol: 0
+
+- key: RAIMPREDOUT
+  description: "First outage window in the requested RAIM prediction, hh:mmZ-hh:mmZ, or \"\" when there is none"
+  type: str
+  initial: ""
+  tol: 0
+
+- key: RAIMAUTO
+  description: "Automatic RAIM prediction for the plan, run on activation, route commit and approach arm: the worst of the destination ETA window, the FAF ETA window at 0.3 nm and any en-route loss over 5 min. Values as RAIMPRED; 0 with no plan. An unavailable result also posts an advisory on FPLMSG"
+  type: int
+  min: 0
+  max: 4
+  initial: 0
+  tol: 0
+
+- key: RAIMDATAAGE
+  description: "Days since the time of applicability of the almanac RAIM prediction uses; failed when there is no usable gnss pack"
+  type: int
+  units: days
+  min: 0
+  max: 3650
+  initial: 0
+  tol: 0
