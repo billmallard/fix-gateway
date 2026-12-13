@@ -49,3 +49,16 @@ def static_pressure_pa(palt_ft):
     inverse of pressure_altitude_ft.  For simulators that must put a
     pressure on the wire for a given altitude."""
     return PA_PER_INHG * 29.92126 * (1 - palt_ft / 145442.2) ** (1 / 0.190261)
+
+
+def isa_density_ratio(palt_ft):
+    """Air density over sea-level standard at an ISA pressure altitude in
+    ft, at the standard temperature for that altitude (troposphere)."""
+    return (1 - palt_ft / 145442.2) ** (1 / 0.190261 - 1)
+
+
+def true_airspeed(eas, palt_ft):
+    """True airspeed of an equivalent airspeed at an ISA pressure altitude,
+    at standard temperature, in eas's units.  Each 10 degC off standard
+    moves the true value about 1.7%."""
+    return eas / isa_density_ratio(palt_ft) ** 0.5

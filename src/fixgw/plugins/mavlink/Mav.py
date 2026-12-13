@@ -37,6 +37,11 @@ LINK_TIMEOUT = 3.0
 
 
 class Mav:
+    # The pressure altitude, ft, TAS is computed at, and whether it came
+    # from the static pressure (it then wins over the GPS height).
+    _tas_palt_ft = None
+    _tas_palt_from_pressure = False
+
     def __init__(
         self,
         parent,
@@ -221,14 +226,23 @@ class Mav:
                 else:
                     self.parent.db_write("GS", 0)
             if self._ahrs:
-                # The AI in pyefis requires TAS
-                # I think we could calculate it but for now we will just use IAS in its place
+                # The AI in pyefis requires TAS.  msg.airspeed is indicated;
+                # TAS is that speed at the ISA density of the pressure
+                # altitude (BRF44).  Before any altitude is known TAS is not
+                # written.
                 spd = self.avg("TAS", msg.airspeed * 1.9438445, 2)
-                tas = self.avg("RTAS", msg.airspeed, 2)  # noqa: F841
-                if self._min_airspeed < spd:
-                    self.parent.db_write("TAS", spd)  # m/s to knots
-                else:
-                    self.parent.db_write("TAS", 0)
+                # RTAS, m/s, feeds ROT, which is g tan(bank) / TAS.
+                rtas = msg.airspeed
+                if self._tas_palt_ft is not None:
+                    rtas = airdata.true_airspeed(rtas, self._tas_palt_ft)
+                self.avg("RTAS", rtas, 2)
+                if self._tas_palt_ft is not None:
+                    if self._min_airspeed < spd:
+                        self.parent.db_write(
+                            "TAS", round(airdata.true_airspeed(spd, self._tas_palt_ft), 2)
+                        )
+                    else:
+                        self.parent.db_write("TAS", 0)
                 self.parent.db_write(
                     "VS", round(msg.climb * 196.85039)
                 )  # m/s to ft/min
@@ -316,9 +330,14 @@ class Mav:
                 self.parent.db_write(
                     "TALT", round(msg.alt / 304.8, 2)
                 )  # int32_t mm to ft
+            if not self._tas_palt_from_pressure:
+                # Stands in for pressure altitude in TAS when the pressure
+                # stream is off: off by the day's pressure, about 1% of TAS.
+                self._set_tas_palt(msg.alt / 304.8, False)
         elif msg_type == "SCALED_PRESSURE":
             if self._pressure:
                 static = (msg.press_abs * 100) + self._pascal_offset
+                self._set_tas_palt(airdata.pressure_altitude_ft(max(static, 0.0)), True)
                 self.parent.db_write("AIRPRESS", round(static, 4))  # float hPa to Pa
                 if self._ahrs:
                     self.writeIndicated(static)
@@ -425,6 +444,13 @@ class Mav:
         # TODO We need to drop out of AP mode, alert pilot if system is in a bad state
         # unhealthy GPS signal is one such state
         # Not sure what all we need to check for
+
+    def _set_tas_palt(self, palt_ft, from_pressure):
+        """The pressure altitude TAS is computed at.  One beyond ALT's
+        range (a bad pressure offset) is not used."""
+        if -2000 <= palt_ft <= 60000:
+            self._tas_palt_ft = palt_ft
+            self._tas_palt_from_pressure = from_pressure
 
     def writeIndicated(self, static):
         """ALT, indicated altitude: the pressure altitude of the static
