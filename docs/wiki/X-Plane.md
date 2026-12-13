@@ -242,8 +242,8 @@ top-level `audio_mixer: xplane`. The adapter subscribes its own datarefs; do
 not add them to `datarefs:` or `dataref_writes:`.
 
 - When `AUDSEQ` changes, stations 1 and 2's mic select (`AUDhMIC`, COM1 or
-  COM2; 0 is not sent) and receiver listens (`AUDhRX` with `AUDhCOM1` to
-  `AUDhADF1` and `AUDhMKR`) go to X-Plane's pilot and copilot audio panels.
+  COM2; 0 is not sent) and receiver listens (`AUDhCOM1` to `AUDhADF1` and
+  `AUDhMKR`) go to X-Plane's pilot and copilot audio panels.
   X-Plane's automatic COM listen is held off.
 - The same datarefs are read back. When they all hold the block, `AUDACK` is
   written that `AUDSEQ`.

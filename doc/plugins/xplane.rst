@@ -350,7 +350,7 @@ own datarefs; do not add them to ``datarefs`` or ``dataref_writes``.
 * When ``AUDSEQ`` moves, stations 1 and 2's state goes to X-Plane's pilot and
   copilot audio panels: ``AUDhMIC`` to ``audio_com_selection`` (6 COM1, 7
   COM2) and ``audio_com_selection_man_copilot``, and for each receiver
-  ``AUDhRX and AUDh<source>`` to ``audio_selection_com1`` ... ``_adf1`` and
+  ``AUDh<source>`` (AUD0d) to ``audio_selection_com1`` ... ``_adf1`` and
   ``audio_marker_enabled`` (with ``_copilot`` for station 2). A mic select of
   0 is not sent: X-Plane has no "none". ``audio_selection_com_auto`` (and the
   copilot's) is held at 0, so X-Plane changes no listen switch on its own.
