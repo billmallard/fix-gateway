@@ -255,12 +255,6 @@ class TestStratuxAhrs(unittest.TestCase):
         self._dispatch(_build_ahrs(heading_10=900))
         self.assertAlmostEqual(_db("HEAD"), 90.0, places=3)
 
-    def test_altitude(self):
-        # alt_offset = round(1500 + 5000.5) = 6500 or 6501; decoded as 6500 - 5000.5 = 1499.5
-        alt_stored = round(1500 + 5000.5)
-        self._dispatch(_build_ahrs(alt_offset=alt_stored))
-        self.assertAlmostEqual(_db("ALT"), alt_stored - 5000.5, places=1)
-
     def test_vertical_speed(self):
         self._dispatch(_build_ahrs(vs=500))
         self.assertEqual(_db("VS"), 500)
@@ -274,6 +268,44 @@ class TestStratuxAhrs(unittest.TestCase):
         # slipskid = 30° → ALAT = -sin(30°) = -0.5
         self._dispatch(_build_ahrs(slipskid_10=300))
         self.assertAlmostEqual(_db("ALAT"), -0.5, places=3)
+
+    # Stratux sends 0x7FFF in a signed field and 0xFFFF in the altitude
+    # field when the value is invalid: every attitude field without a GPS
+    # fix, altitude and VS without a baro reading in the last 15 s
+    # (makeAHRSGDL90Report, stratux main/gps.go).  An invalid field is not
+    # written, so the key ages old instead of reading roll 3276.7.
+    def test_invalid_fields_are_not_written(self):
+        self._dispatch(_build_ahrs(roll_10=-300, pitch_10=50, heading_10=900,
+                                   slipskid_10=300, alt_offset=6500, vs=500))
+        self._dispatch(_frame(struct.pack(">B3x9H", 0x4C, *([0x7FFF] * 7), 0xFFFF, 0x7FFF)))
+        self.assertAlmostEqual(_db("ROLL"), -30.0, places=3)
+        self.assertAlmostEqual(_db("PITCH"), 5.0, places=3)
+        self.assertAlmostEqual(_db("HEAD"), 90.0, places=3)
+        self.assertAlmostEqual(_db("ALAT"), -0.5, places=3)
+        self.assertEqual(_db("ALT"), 1500)
+        self.assertEqual(_db("VS"), 500)
+
+    def test_one_invalid_field_leaves_the_others(self):
+        self._dispatch(_build_ahrs(roll_10=-300, vs=500))
+        self._dispatch(_build_ahrs(roll_10=0x7FFF, pitch_10=-20, vs=-200))
+        self.assertAlmostEqual(_db("ROLL"), -30.0, places=3)
+        self.assertAlmostEqual(_db("PITCH"), -2.0, places=3)
+        self.assertEqual(_db("VS"), -200)
+
+    def test_altitude_is_unsigned_above_27767_ft(self):
+        # The field is uint16 pressure altitude + 5000; FL300 is 35000.
+        self._dispatch(_frame(struct.pack(">B3x7hHh", 0x4C, 0, 0, 0, 0, 0, 10, 0x7FFF, 35000, 0)))
+        self.assertEqual(_db("ALT"), 30000)
+
+    def test_altitude_offset_is_5000_ft(self):
+        # Stratux packs uint16(alt + 5000.5), a truncation: 1500 ft is 6500.
+        self._dispatch(_build_ahrs(alt_offset=6500))
+        self.assertEqual(_db("ALT"), 1500)
+
+    def test_short_message_writes_nothing(self):
+        self._dispatch(_build_ahrs(roll_10=-300))
+        self.thread.dispatch(bytes([0x4C, 0x45, 0x01, 0x01, 0x00, 0x00]))
+        self.assertAlmostEqual(_db("ROLL"), -30.0, places=3)
 
 
 # ── Ownship (0x0A) dispatch tests ────────────────────────────────────────────
@@ -384,7 +416,7 @@ def test_run_decodes_ahrs_ownship_and_skips_invalid_frames(monkeypatch):
     assert _db("ROLL") == 10.0
     assert _db("PITCH") == -5.0
     assert _db("HEAD") == 123.4
-    assert _db("ALT") == 999.5
+    assert _db("ALT") == 1000
     assert _db("VS") == -123
     assert _db("GS") == 321
     assert _db("IAS") == 0
