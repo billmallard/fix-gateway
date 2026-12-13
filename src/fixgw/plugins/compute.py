@@ -41,7 +41,7 @@ from fixgw.geo import (
 # The altimeter-setting formula lives in fixgw.airdata (CERT13h, AER-6082) so
 # the onspeed plugin's ALT uses the same one.  BARO_PLAUSIBLE is re-exported.
 from fixgw.airdata import BARO_PLAUSIBLE, baro_offset_ft  # noqa: F401
-from fixgw.data_root import data_root
+from fixgw.data_root import pack_path, pack_stamp
 
 
 # The functions below cache each input's tuple from its last callback and OR
@@ -973,26 +973,6 @@ MAGMODEL_PACK = os.path.join("magmodel", "current", "magmodel.json")
 MAGMODEL_CHECK_S = 60.0
 
 
-def _pack_path(pack):
-    """The pack file to read: `pack` if configured, else the one under the
-    updater's data root.  The file may not exist; then there is no pack."""
-    if pack:
-        return os.path.expanduser(pack)
-    return os.path.join(data_root(), MAGMODEL_PACK)
-
-
-def _pack_stamp(path):
-    """What changes when the updater installs a new pack: the file `current`
-    resolves to, and its mtime and size."""
-    if path is None:
-        return None
-    try:
-        st = os.stat(path)
-    except OSError:
-        return None
-    return (os.path.realpath(path), st.st_mtime_ns, st.st_size)
-
-
 def magvarFunction(inputs, output, require_leader, altitude=None, stand_aside_for=MAGVAR_SIMS,
                    pack=None, status=None, model_output=None):
     """Magnetic variation at the aircraft from the World Magnetic Model
@@ -1064,8 +1044,8 @@ def magvarFunction(inputs, output, require_leader, altitude=None, stand_aside_fo
         if state["checked"] is not None and now - state["checked"] < MAGMODEL_CHECK_S:
             return
         state["checked"] = now
-        path = _pack_path(pack)
-        stamp = _pack_stamp(path)
+        path = pack_path(MAGMODEL_PACK, pack)
+        stamp = pack_stamp(path)
         if state["model"] is not None and stamp == state["stamp"]:
             return
         state["stamp"] = stamp

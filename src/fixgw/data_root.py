@@ -7,7 +7,9 @@
 #  from the config it keeps: `root:` in data.yaml, ~/makerplane-data when the
 #  file or the key is missing, so a moved root moves every pack with it
 #  (AER-7919). Readers: compute's magvar (magmodel, MAGVAR2) and flightplan's
-#  RAIM prediction (gnss, RAIM3).
+#  RAIM prediction (gnss, RAIM3). A reader finds its file with pack_path and
+#  notices a new one with pack_stamp, so every pack kind is found and
+#  re-read by the same rule.
 
 import os
 
@@ -30,3 +32,24 @@ def data_root():
     except Exception:
         pass
     return os.path.expanduser(root)
+
+
+def pack_path(relpath, override=None):
+    """The pack file to read: `override` if configured, else `relpath`
+    (`<kind>/current/<file>`) under the updater's data root.  The file may
+    not exist; then there is no pack."""
+    if override:
+        return os.path.expanduser(override)
+    return os.path.join(data_root(), relpath)
+
+
+def pack_stamp(path):
+    """What changes when the updater installs a new pack: the file `current`
+    resolves to, and its mtime and size.  None when there is no file."""
+    if path is None:
+        return None
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return (os.path.realpath(path), st.st_mtime_ns, st.st_size)

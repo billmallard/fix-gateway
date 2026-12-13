@@ -74,7 +74,7 @@ import time
 
 import fixgw.plugin as plugin
 from fixgw import command_line, geo
-from fixgw.data_root import data_root
+from fixgw.data_root import pack_path, pack_stamp
 from fixgw.plugins.flightplan import raim_predict
 from fixgw.plugins.flightplan.engine import (
     ACTIVATING_VERBS, APR_ARMED, APR_NONE, PROC_FIELDS, SEGKIND_AIRWAY, SEGKIND_WAYPOINT, STATE_OBS, Engine,
@@ -729,21 +729,12 @@ class MainThread(threading.Thread):
     # ------------------------------------------------------------------
     # RAIM prediction (RAIM3)
     # ------------------------------------------------------------------
-    def _raim_pack_path(self):
-        if self._raim_pack_cfg:
-            return os.path.expanduser(self._raim_pack_cfg)
-        return os.path.join(data_root(), GNSS_PACK)
-
     def _raim_load_pack(self):
         """The pack, re-read when the file `current` resolves to changes.
         None, with the reason, when there is none or it does not read: a
         pack that is only partly readable is no pack."""
-        path = self._raim_pack_path()
-        try:
-            st = os.stat(path)
-            stamp = (os.path.realpath(path), st.st_mtime_ns, st.st_size)
-        except OSError:
-            stamp = None
+        path = pack_path(GNSS_PACK, self._raim_pack_cfg)
+        stamp = pack_stamp(path)
         if stamp == self._raim_pack_stamp:
             return self._raim_pack
         self._raim_pack_stamp = stamp
