@@ -169,6 +169,11 @@ Function catalog
                       <model>_TestValues.txt
         license, sources[], pack_meta   as for any pack
 
+    makerplane-data's builder (``packtools/magmodel.py``) writes this format.
+    CI builds a pack with that builder from makerplane-data's ``dev`` and loads
+    it here (``tests/test_magmodel_crossrepo.py``), so a change to the format
+    on one side only fails the build.
+
 ``aoa``
     Angle-of-attack estimator.  ``inputs`` are
     ``[PITCH, IAS, ANORM, VS, HEAD, <tuning ...>]`` followed by nine tuning
