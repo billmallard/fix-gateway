@@ -10,6 +10,10 @@
 # number of headset stations (variables.yaml, 1 to 8).  Station 1 is the
 # pilot and station 2 the copilot; 3 to h are passengers.
 #
+# What station s hears from a receiver is that receiver's key alone,
+# AUDsCOM1 to AUDsMKR.  AUD0d (AER-8024) retired AUDhRX, a master radio
+# listen over them that let a lit lamp mean nothing in the headset.
+#
 # The pilot asks through one command channel, AUDCMD; the audio plugin
 # (fixgw.plugins.audio) applies the requests in arrival order and is the one
 # writer of every other key here except AUDMIXER and AUDACK, which are the
@@ -29,11 +33,6 @@ items:
   initial: 0
   min: 0
   max: 2
-
-- key: AUDhRX
-  description: Audio station %h hears the radios (gates the receiver listens)
-  type: bool
-  initial: True
 
 - key: AUDhCOM1
   description: Audio station %h listens to COM1
@@ -106,7 +105,7 @@ items:
 # two writes are two requests even with the same text.  A refused request
 # changes no key.  There is no AUDCMDACK: the result is the state keys.
 - key: AUDCMD
-  description: 'Audio panel command "<seq> VERB args" (MODE, MIC, RX, LISTEN, ISO, VOL, VOLSTEP, ALRTV, ALRTSTEP, SQL, SQLSTEP)'
+  description: 'Audio panel command "<seq> VERB args" (MODE, MIC, LISTEN, ISO, VOL, VOLSTEP, ALRTV, ALRTSTEP, SQL, SQLSTEP)'
   type: str
   initial: ""
   tol: 0

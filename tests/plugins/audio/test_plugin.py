@@ -115,13 +115,13 @@ def test_a_request_writes_its_state_then_audseq(database, started):
                                                        bus(database, "AUD2COM2"))), None)
     assert request(database, started, "18 MIC 2 2") == 1
     assert seen == [(2, 2, True)]
-    assert bus(database, "AUD2RX") is True
+    assert "AUD2RX" not in database.listkeys()          # retired by AUD0d
 
 
 def test_each_verb_reaches_the_bus(database, started):
     for line, key, value in [
         ("1 MODE CREW", "AUDMODE", 2),
-        ("2 RX 4 ON", "AUD4RX", True),
+        ("2 LISTEN 4 COM1 ON", "AUD4COM1", True),
         ("3 LISTEN 1 NAV1 ON", "AUD1NAV1", True),
         ("4 ISO 3 ON", "AUD3GRP", 0),
         ("5 VOL 1 -20", "AUD1VOL", -20),
@@ -147,20 +147,23 @@ def test_the_state_file_follows_every_change(database, started, tmp_path):
 def test_a_refused_request_changes_nothing_and_is_logged_once(database, started, caplog):
     before = {k: database.read(k)[0] for k in database.listkeys() if k.startswith("AUD") and k != "AUDCMD"}
     with caplog.at_level(logging.DEBUG, logger="fixgw.audio"):
-        for line in ("1 RX 1 OFF", "2 RX 1 OFF", "3 LISTEN 2 ALRT OFF", "4 MIC 3 1",
-                     "5 VOL 1 -41", "6 FLIP 1", "7 RX 9 ON"):
+        for line in ("1 LISTEN 1 COM1 OFF", "2 LISTEN 1 COM1 OFF", "3 LISTEN 2 ALRT OFF",
+                     "4 MIC 3 1", "5 VOL 1 -41", "6 FLIP 1", "7 LISTEN 9 COM1 ON"):
             assert request(database, started, line) == 0, line
     after = {k: database.read(k)[0] for k in database.listkeys() if k.startswith("AUD") and k != "AUDCMD"}
     assert after == before
     warnings = [r.getMessage() for r in caplog.records
                 if r.levelno == logging.WARNING and r.name == "fixgw.audio"]
-    assert len(warnings) == 6                           # RX 1 OFF once, not twice
+    assert len(warnings) == 6                           # the I1 refusal once, not twice
     assert sum("I1" in w for w in warnings) == 1
 
 
 def test_a_request_that_changes_nothing_moves_nothing(database, started):
-    assert request(database, started, "1 MODE ALL") == 0
-    assert bus(database, "AUDSEQ") == 1
+    # At first boot COM2 is off, and ALL's preset turns it on (AUD0d), so
+    # the first ALL is a change and the second is not.
+    assert request(database, started, "1 MODE ALL") == 1
+    assert request(database, started, "2 MODE ALL") == 0
+    assert bus(database, "AUDSEQ") == 2
 
 
 def test_the_same_text_twice_is_two_requests(database, started):
@@ -415,7 +418,7 @@ def test_a_station_count_from_preferences_reaches_the_plugin(database, tmp_path)
     p.start()
     try:
         assert p.panel.h == 2
-        assert request(database, p, "1 RX 3 OFF") == 0      # station 3 does not exist
-        assert request(database, p, "2 RX 2 OFF") == 1
+        assert request(database, p, "1 LISTEN 3 COM1 OFF") == 0     # station 3 does not exist
+        assert request(database, p, "2 LISTEN 2 COM1 OFF") == 1
     finally:
         p.shutdown()
