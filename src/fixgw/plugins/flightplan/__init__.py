@@ -809,11 +809,16 @@ class MainThread(threading.Thread):
                 when = now
         job = dict(request, utc=int(round(when)),
                    phase=raim_predict.requested_hal_phase(self.engine, request["slot"]))
-        self._setval("RAIMPRED", raim_predict.RAIM_COMPUTING)
-        self._setval("RAIMPREDID", job["ident"])
-        self._setval("RAIMPREDT", job["utc"])
-        self._setval("RAIMPREDOUT", "")
+        # One hold of the lock for the four keys and the handoff, and
+        # _raim_answer_request holds it across its check and its writes: an
+        # answer to an older request either lands before these, or sees this
+        # job waiting and steps aside. Nothing here subscribes to these keys,
+        # so the writes cannot re-enter the lock.
         with self._raim_lock:
+            self._setval("RAIMPRED", raim_predict.RAIM_COMPUTING)
+            self._setval("RAIMPREDID", job["ident"])
+            self._setval("RAIMPREDT", job["utc"])
+            self._setval("RAIMPREDOUT", "")
             self._raim_req_job = job
         self._raim_wake.set()
 
@@ -853,8 +858,8 @@ class MainThread(threading.Thread):
         with self._raim_lock:
             if self._raim_req_job is not None:
                 return  # a newer request is waiting: this answer is not its
-        self._setval("RAIMPREDOUT", r.first_outage)
-        self._setval("RAIMPRED", r.status)
+            self._setval("RAIMPREDOUT", r.first_outage)
+            self._setval("RAIMPRED", r.status)
 
     def _raim_answer_auto(self, job, pack):
         r = raim_predict.predict_auto(pack, job["plan"], job["now"], job["gs"], self.raim_settings)

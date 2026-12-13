@@ -312,6 +312,42 @@ def test_raim_with_no_plan_is_refused(database, tmp_path):
     assert _cmd(database, pl, "3 RAIM") == (-3, engine.RAIM_NO_WPT_REASON)
 
 
+def test_a_new_request_is_never_shown_an_older_answer(database, tmp_path):
+    # Architecture's review of #544: request B arrives while the worker is
+    # writing A's answer. B's computing state and ident must not be
+    # followed by A's answer. Here B is sent from another thread at A's
+    # first answer write and given half a second; without the lock across
+    # both sides it finishes in that time and A's RAIMPRED lands over it.
+    import threading
+
+    pl = _plugin(database, tmp_path)
+    write_route(database, ROUTE, seq=1)
+    assert _cmd(database, pl, "4 RAIM KSMX")[0] == 4  # warm: the pack is read
+    database.write("FPLCMD", "5 RAIM KSMX")  # A, queued and not yet run
+    real = pl.thread._setval
+    sent = []
+
+    def setval(key, value, **kw):
+        if key == "RAIMPREDOUT" and not sent:
+            t = threading.Thread(target=database.write, args=("FPLCMD", "6 RAIM GVO"))
+            sent.append(t)
+            t.start()
+            t.join(0.5)
+        return real(key, value, **kw)
+
+    job, pl.thread._raim_req_job = pl.thread._raim_req_job, None  # taken, as the drain does
+    pl.thread._setval = setval
+    pl.thread._raim_answer_request(job, pl.thread._raim_load_pack())
+    sent[0].join(5.0)
+    assert not sent[0].is_alive()
+    assert database.read("FPLCMDACK")[0] == 6
+    assert database.read("RAIMPREDID")[0] == "GVO"
+    assert database.read("RAIMPRED")[0] == rp.RAIM_COMPUTING  # B's, not A's answer
+    pl.thread._setval = real
+    pl.thread._raim_drain()
+    assert database.read("RAIMPRED")[0] == rp.RAIM_AVAILABLE
+
+
 def test_raim_reads_computing_until_the_answer(database, tmp_path):
     pl = _plugin(database, tmp_path)
     write_route(database, ROUTE, seq=1)
