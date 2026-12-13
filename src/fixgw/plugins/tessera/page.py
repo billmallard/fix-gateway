@@ -818,7 +818,7 @@ class Page:
             or len(set(self.views)) != len(self.views)
         ):
             raise PageError("views is a list of distinct names")
-        # `stations: AUD{s}RX`: the page shows one station at a time, and the
+        # `stations: AUD{s}MIC`: the page shows one station at a time, and the
         # stations are 1 to the last s for which that key exists
         # (set_station_count).  `{s}` in a key's names is that station.
         self.stations = data.get("stations")
