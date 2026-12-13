@@ -85,6 +85,9 @@ SEGKIND_MISSED = 5
 SEGKINDS = frozenset(range(SEGKIND_WAYPOINT, SEGKIND_MISSED + 1))
 
 SEG_ID_MAX = 24      # FPLSfID length limit
+# A procedure row's coded ident, transition and runway (FPLX7): the segment
+# table fields FPLSfPID/TRN/RWY, optional in the database.
+PROC_FIELDS = ("PID", "TRN", "RWY")
 
 # --- FPLfFLAGS ---------------------------------------------------------
 FLAG_FLYOVER = 0x01
@@ -549,22 +552,29 @@ class Segment:
     """A route segment (RS1): one row of the FPLS1..100 table. kind is
     SEGKIND_*, id the airway or procedure ident ("" for a waypoint), ent/ext the
     entry and exit fix idents, first/last the 1-based slot range. The legs
-    themselves stay in the slot block; this says where they came from."""
+    themselves stay in the slot block; this says where they came from.
+    pid/trn/rwy are a procedure's coded ident, transition and runway
+    (FPLX7): carried, persisted and republished, never checked or flown."""
 
-    __slots__ = ("kind", "id", "ent", "ext", "first", "last")
+    __slots__ = ("kind", "id", "ent", "ext", "first", "last", "pid", "trn", "rwy")
 
-    def __init__(self, kind=SEGKIND_WAYPOINT, id="", ent="", ext="", first=0, last=0):
+    def __init__(self, kind=SEGKIND_WAYPOINT, id="", ent="", ext="", first=0, last=0,
+                 pid="", trn="", rwy=""):
         self.kind = kind
         self.id = id
         self.ent = ent
         self.ext = ext
         self.first = first
         self.last = last
+        self.pid = pid
+        self.trn = trn
+        self.rwy = rwy
 
     def to_dict(self):
         return {
             "kind": self.kind, "id": self.id, "ent": self.ent, "ext": self.ext,
             "first": self.first, "last": self.last,
+            "pid": self.pid, "trn": self.trn, "rwy": self.rwy,
         }
 
     @classmethod
@@ -572,6 +582,7 @@ class Segment:
         return cls(
             d.get("kind", SEGKIND_WAYPOINT), d.get("id", ""), d.get("ent", ""), d.get("ext", ""),
             d.get("first", 0), d.get("last", 0),
+            d.get("pid", ""), d.get("trn", ""), d.get("rwy", ""),
         )
 
 
