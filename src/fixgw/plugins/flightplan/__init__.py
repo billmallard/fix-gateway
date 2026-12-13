@@ -171,8 +171,9 @@ class MainThread(threading.Thread):
         self._protection_seen = False
         self._intmon_out = self._known_key("FPLINTMON", "FPLINTMON output")
         # PA13: the termination input for CA/FA and HA holds. "ALT" (Indicated
-        # Altitude, database/ahrs.yaml, ft) is published by mavlink/gpsd and by
-        # the bench's X-Plane source -- unlike integrity_key, this has a real
+        # Altitude, database/ahrs.yaml, ft) is published by mavlink and by
+        # the bench's X-Plane source (gpsd writes TALT, never ALT; see the
+        # register's ALT row for every writer) -- unlike integrity_key, this has a real
         # bench source, so it defaults on rather than off.
         self.altitude_key = cfg.get("altitude_key", "ALT") or None
 
