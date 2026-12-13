@@ -21,7 +21,8 @@ own.  So this is a sink with a read-back, not the echo rule:
   state and sends it to X-Plane's pilot and copilot audio panels: the mic
   select (``audio_com_selection``, 6 COM1, 7 COM2; the copilot's
   ``audio_com_selection_man_copilot``) and each receiver's listen switch,
-  with the effective value ``AUDhRX and AUDh<source>``.  A mic select of 0
+  with the value of ``AUDh<source>`` (AUD0d retired the ``AUDhRX`` layer
+  over them, so the key is what the seat hears).  A mic select of 0
   is not sent: X-Plane has no "none".  ``audio_selection_com_auto`` (and the
   copilot's) is held at 0, so X-Plane changes no listen switch on its own.
 - **The read-back.**  The same datarefs come back over RREF.  When every
@@ -135,7 +136,7 @@ class Audio(XplaneAdapter):
 
     def _keys_present(self):
         keys = ["AUDSEQ", "AUDACK", "AUDMIXER"]
-        keys += ["AUD%d%s" % (s, f) for s in self.stations for f in ("MIC", "RX") + RECEIVERS]
+        keys += ["AUD%d%s" % (s, f) for s in self.stations for f in ("MIC",) + RECEIVERS]
         missing = []
         for key in keys:
             try:
@@ -178,9 +179,8 @@ class Audio(XplaneAdapter):
             mic = MIC_VALUES.get(self._read(f"AUD{s}MIC"))
             if mic is not None:      # 0, none, is not sent
                 state[(s, "MIC")] = mic
-            rx = bool(self._read(f"AUD{s}RX"))
             for name in RECEIVERS:
-                state[(s, name)] = int(rx and bool(self._read(f"AUD{s}{name}")))
+                state[(s, name)] = int(bool(self._read(f"AUD{s}{name}")))
         return {index: state[ref] for index, ref in self.refs.items() if ref in state}
 
     def _send(self, index, value):
