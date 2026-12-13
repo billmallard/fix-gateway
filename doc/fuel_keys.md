@@ -13,22 +13,24 @@ tank gauges (`FUELQt`, `FUELQT`) and never replaces or corrects them. All
 quantities are **usable** gallons, as `FUELQt` is (FUEL1 D2). Other units and
 mass are display conversions.
 
-## No writer yet
+## Writers
 
-This row mints the keys and writes no code. Every key is in
-`src/fixgw/database/writers.yaml` with `no_writer` naming the row that adds
-its writer, and that row removes the `no_writer` when it lands:
+FUELC2 minted the keys with `no_writer` in `src/fixgw/database/writers.yaml`,
+naming the row that adds each writer. FUELC3 (fix-gateway#479) added the
+`fuel` plugin (`doc/plugins/fuel.md`) as the writer of its stage 1 keys and
+removed their `no_writer`. The rest still name their row:
 
-| Row | Issue | Adds the writer of |
-|---|---|---|
-| FUELC3 | fix-gateway#479 | The `fuel` plugin: every stage 1 key except `FUELCMD` and `FUELREMX` |
-| FUELC4 | pyEfis#814 | `FUELCMD`, from the panel's fuel-load control |
-| FUELC6 | fix-gateway#481 | `FUELRNG` and `FUELDEST`, the `fuel` plugin's stage 2 |
-| FUELC8 | fix-gateway#483 | `FUELREMX`, from the `shadin` plugin |
+| Row | Issue | Adds the writer of | State |
+|---|---|---|---|
+| FUELC3 | fix-gateway#479 | The `fuel` plugin: every stage 1 key except `FUELCMD` and `FUELREMX` | Landed |
+| FUELC4 | pyEfis#814 | `FUELCMD`, from the panel's fuel-load control | `no_writer` |
+| FUELC6 | fix-gateway#481 | `FUELRNG` and `FUELDEST`, the `fuel` plugin's stage 2 | `no_writer` |
+| FUELC8 | fix-gateway#483 | `FUELREMX`, from the `shadin` plugin | `no_writer` |
 
-Until then every key reads its initial value, and each key with a `tol` goes
+A key with no writer reads its initial value, and a key with a `tol` goes
 `old` at it. A panel bound to one shows it as stale, never as a number the
-gateway computed.
+gateway computed. The `fuel` plugin ships off (`FUEL: false`), so on a stock
+install its keys read the same way until it is turned on.
 
 ## Stage 1
 
@@ -97,9 +99,9 @@ as for `FPLCMD`: another writer, such as a Tessera fuel page, needs its own
 ruling and then a change to `COMMAND_KEYS`.
 
 **The reader cell.** The `fuel` plugin's `readers: {fuel: requires}` cell on
-`FUELCMD`, with its `on_invalid`, lands with FUELC3. The writer check fails a
-reader the scan finds no read from, so the cell cannot precede the plugin's
-code, any more than a writer can.
+`FUELCMD`, with its `on_invalid`, landed with FUELC3, the plugin that reads
+it. The writer check fails a reader the scan finds no read from, so the cell
+could not precede the plugin's code, any more than a writer could.
 
 ## Frozen decisions
 
