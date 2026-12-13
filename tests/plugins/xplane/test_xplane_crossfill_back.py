@@ -393,3 +393,14 @@ def test_without_the_block_both_ways_sends_only(database, monkeypatch):
     b.run()
     assert database.read("XFSEQ")[0] == 0
     assert b.bus("XFMSG") == ("XP EDITED IN SIM", False)
+
+
+def test_no_key_description_has_a_semicolon(database):
+    """netfix's key report (``@q``) joins a key's description, type, range,
+    units and tol with ';', and a client splits it there: a ';' in a
+    description shifts every field after it.  An FPLX6 description had one,
+    and pyEfis's FIX client then failed on the type of XFfVIA and XFAMSG,
+    which hid the whole block (bench rehearsal, 2026-12-13).  The whole
+    catalog, since any key can break the same way."""
+    bad = [key for key in database.listkeys() if ";" in database.get_raw_item(key).description]
+    assert bad == []
