@@ -73,6 +73,25 @@ desired course to be steady and match the leg's course computed from the plan (w
 The first method that passed on a leg was repeated, then run with R1U and through a
 rollback, before the rest were tried. A leg's trials stopped 2 nm before its fix.
 
+## X-Plane's nav data in `raw.jsonl` (rebuilt 2026-12-13, AER-7986)
+
+X-Plane's nav data on the bench is licensed (XPNavData, cycle 2611) and may not be
+reproduced (`src/fixgw/sim/XPLANE_BEHAVIORS.md`, XPB-021). The plugin's read-backs in
+`s1/`, `s2/` and `s3/` carried its fix positions and elevations, so those logs were rebuilt with
+`tests/plugins/xplane/data/fplx3_faa_rebuild.py` (method in the README beside it):
+every line, message, entry type, ident and order is X-Plane's, and every position and
+elevation it read back is the FAA's, from the FAA CIFP (`FAACIFP18`, cycle 2611, public
+domain). Lines the gateway sent are unchanged.
+
+Against the recording, positions moved by at most 1.1e-5 deg (under 0.001 nm) and
+KSBA's elevation from 13 to 14 ft. No finding here rests on those values: the checks
+read entry types, idents, order, active entries and the courses in X-Plane's truth log.
+
+`live.jsonl` and `truth.jsonl` are the aircraft's state (position, course, bearing,
+distance), not nav data records, and are as recorded. `glass/raw.jsonl` is the stand-in
+plugin's, which only echoes what the gateway sent.
+
+
 ## Judged from X-Plane's truth log
 
 `judge.py <dir>` re-judges every trial from the session's `truth.jsonl` (X-Plane's own
