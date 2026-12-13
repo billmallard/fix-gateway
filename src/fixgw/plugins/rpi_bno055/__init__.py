@@ -21,6 +21,7 @@
 #  plugin where the main Plugin class creates a thread and starts the thread
 #  when the plugin's run() function is called.
 
+import math
 import threading
 import time
 from Adafruit_BNO055 import BNO055
@@ -108,6 +109,9 @@ class MainThread(threading.Thread):
 
         An offset whose flags are old, bad or failed is not applied, and a
         value past +/-PITCHSET_LIMIT is clamped to it (PSET1, fix-gateway#316).
+        Neither is a value that is not a finite number: a NaN passes the
+        database's clamp with clean flags, and min(PITCHSET_LIMIT, nan) is
+        PITCHSET_LIMIT, so it applied the full bound (AER-8000).
         PITCHSET has tol 0, so a held setting never reads old on its own.
         The pilot sets it in 0.1 deg steps from the pyEfis system menu (PSET2,
         pyEfis#761), and the whole value is applied: a truncation to whole
@@ -116,14 +120,20 @@ class MainThread(threading.Thread):
             value, _annun, old, bad, fail, _secfail = self.parent.db_read("PITCHSET")
         except Exception:
             return 0
-        usable = not (old or bad or fail)
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            value = math.nan
+        usable = not (old or bad or fail) and math.isfinite(value)
         if usable != self.pitchset_usable:
             self.pitchset_usable = usable
             if not usable:
-                self.log.warning("PITCHSET is old, bad or failed; pitch offset not applied")
+                self.log.warning(
+                    "PITCHSET is old, bad, failed or not a number; pitch offset not applied"
+                )
         if not usable:
             return 0
-        return max(-PITCHSET_LIMIT, min(PITCHSET_LIMIT, float(value)))
+        return max(-PITCHSET_LIMIT, min(PITCHSET_LIMIT, value))
 
     def stop(self):
         self.getout = True

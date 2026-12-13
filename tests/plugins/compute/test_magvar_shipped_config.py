@@ -26,13 +26,21 @@ DEC_11 = 2026.9425  # 2026-12-11 as a decimal year
 
 
 @pytest.fixture
-def compute(database, monkeypatch):
-    """The shipped compute plugin, started; packs are looked for only where
-    a test puts one (MAGVAR2), never in the machine's own data root."""
+def home(monkeypatch, tmp_path):
+    """A home of its own, so packs are looked for only where a test puts one
+    (MAGVAR2), never in the machine's own data root or updater config."""
+    path = tmp_path / "home"
+    path.mkdir()
+    monkeypatch.setenv("HOME", str(path))
+    return path
+
+
+@pytest.fixture
+def compute(database, monkeypatch, home):
+    """The shipped compute plugin, started."""
     import fixgw.plugins.compute
 
     monkeypatch.setattr(magmodel, "decimal_year", lambda _t: DEC_11)
-    monkeypatch.setattr(fixgw.plugins.compute, "MAGMODEL_PACKS", ())
     with open(COMPUTE_YAML) as f:
         cc, meta = cfg.from_yaml(f.read(), metadata=True)
     pl = fixgw.plugins.compute.Plugin("compute", cc["compute"], meta)
@@ -208,16 +216,34 @@ def test_the_shipped_function():
 KSBA_V2 = 10.715  # deg east at KSBA from tests/magmodel_packs.variant_cof()
 
 
+def _updater_root(home, root):
+    """Record `root` as the data root in the updater's own config, the file
+    makerplane-data's pyefis_data.config reads and its pack picker writes."""
+    cfg_file = home / ".makerplane" / "pyefis" / "data.yaml"
+    cfg_file.parent.mkdir(parents=True, exist_ok=True)
+    cfg_file.write_text("# MakerPlane navigation-data updater config.\nroot: {}\n".format(root))
+
+
+def _pack_under(root):
+    path = root / "magmodel" / "current" / "magmodel.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 @pytest.fixture
-def pack_at(compute, monkeypatch, tmp_path):
-    """Where the updater would install a pack, looked at on every position."""
+def looked_at_often(compute, monkeypatch):
     import fixgw.plugins.compute
 
-    path = tmp_path / "magmodel" / "current" / "magmodel.json"
-    path.parent.mkdir(parents=True)
-    monkeypatch.setattr(fixgw.plugins.compute, "MAGMODEL_PACKS", (str(path),))
     monkeypatch.setattr(fixgw.plugins.compute, "MAGMODEL_CHECK_S", 0.0)
-    return path
+
+
+@pytest.fixture
+def pack_at(looked_at_often, home):
+    """Where the updater would install a pack, under the root its config
+    names, looked at on every position."""
+    root = home.parent / "data"
+    _updater_root(home, root)
+    return _pack_under(root)
 
 
 def _ksba(db):
@@ -252,6 +278,58 @@ def test_a_newer_pack_supplies_magvar_and_says_so(compute, database, pack_at):
     assert (status["MAGVAR model"], status["MAGVAR model source"]) == ("WMM2025v2", "pack")
     assert status["MAGVAR model pack"] == str(pack_at)
     assert database.read("MAGMODEL")[0] == "WMM2025v2 PACK"
+
+
+# AER-7919: the data root is the updater's, read from its config, not a copy.
+
+def test_a_root_moved_in_the_updaters_config_is_followed(compute, database, home, looked_at_often):
+    # A data disk: the pack picker moved the root to the M.2 and wrote it to
+    # data.yaml.  The pack is found there, not left behind on the built-in.
+    root = home.parent / "m2" / "makerplane-data"
+    _updater_root(home, root)
+    pack = _pack_under(root)
+    make_pack(pack, cof=variant_cof())
+    assert _ksba(database)[0] == pytest.approx(-KSBA_V2, abs=0.01)
+    status = compute.get_status()
+    assert (status["MAGVAR model source"], status["MAGVAR model pack"]) == ("pack", str(pack))
+
+
+def test_the_updaters_root_wins_over_the_default(compute, database, home, looked_at_often):
+    # A pack left at the default root is not the updater's once its config
+    # names another root: the updater no longer maintains it.
+    make_pack(_pack_under(home / "makerplane-data"), cof=variant_cof())
+    _updater_root(home, home.parent / "elsewhere")
+    assert _ksba(database)[0] == pytest.approx(-NOAA_KSBA, abs=0.01)
+    status = compute.get_status()
+    assert status["MAGVAR model source"] == "built-in"
+    assert status["MAGVAR model pack"] == "none at {}".format(
+        home.parent / "elsewhere" / "magmodel" / "current" / "magmodel.json")
+
+
+def test_with_no_updater_config_the_root_is_the_updaters_default(compute, database, home,
+                                                                 looked_at_often):
+    make_pack(_pack_under(home / "makerplane-data"), cof=variant_cof())
+    assert _ksba(database)[0] == pytest.approx(-KSBA_V2, abs=0.01)
+
+
+@pytest.mark.parametrize("text", ["root: [1, 2]\n", "root: {unclosed\n", "- a list\n", ""])
+def test_an_updater_config_without_a_usable_root_gives_the_default(compute, database, home,
+                                                                   looked_at_often, text):
+    # As the updater itself reads it: never raises, a bad value is the default.
+    make_pack(_pack_under(home / "makerplane-data"), cof=variant_cof())
+    cfg_file = home / ".makerplane" / "pyefis" / "data.yaml"
+    cfg_file.parent.mkdir(parents=True)
+    cfg_file.write_text(text)
+    assert _ksba(database)[0] == pytest.approx(-KSBA_V2, abs=0.01)
+
+
+def test_a_root_moved_while_running_takes_over(compute, database, home, looked_at_often):
+    old_root, new_root = home.parent / "sd", home.parent / "m2"
+    _updater_root(home, old_root)
+    make_pack(_pack_under(new_root), cof=variant_cof())
+    assert _ksba(database)[0] == pytest.approx(-NOAA_KSBA, abs=0.01)
+    _updater_root(home, new_root)
+    assert _ksba(database)[0] == pytest.approx(-KSBA_V2, abs=0.01)
 
 
 def test_a_pack_installed_while_running_takes_over(compute, database, pack_at):

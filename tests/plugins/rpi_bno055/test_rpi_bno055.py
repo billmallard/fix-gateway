@@ -4,6 +4,7 @@ The plugin runs against the shipped database. Adafruit_BNO055 is stubbed in
 sys.modules, as the rotary-encoder test stubs RPi.GPIO.
 """
 
+import json
 import os
 import sys
 import time
@@ -112,6 +113,20 @@ def test_an_offset_past_the_bound_never_moves_pitch_past_it(bno, database):
 def test_an_offset_flagged_invalid_is_not_applied(bno, database, flag):
     database.write("PITCHSET", 5.0)
     setattr(database.get_raw_item("PITCHSET"), flag, True)
+    assert run_once(bno, database) == 0
+
+
+@pytest.mark.parametrize("text", ["nan", "-nan"])
+def test_an_offset_that_is_not_a_number_is_not_applied(bno, database, text):
+    # A NaN passes the database's min/max clamp (every comparison with it is
+    # false) and is stored with clean flags; min(10.0, nan) is 10.0, so the
+    # plugin applied the full bound (AER-8000). netfix hands "@wPITCHSET;nan"
+    # to plugin_write as text, and state_persist restores a saved NaN from
+    # JSON at every boot.
+    database.write("PITCHSET", 5.0)
+    database.plugin_write("PITCHSET", text)
+    assert run_once(bno, database) == 0
+    database.write("PITCHSET", json.loads(json.dumps(float(text))))
     assert run_once(bno, database) == 0
 
 

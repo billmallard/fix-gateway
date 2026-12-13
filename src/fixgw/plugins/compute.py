@@ -964,28 +964,41 @@ MAGVAR_SIMS = ("demo", "fgfs", "xplane")
 
 
 # Where the device's updater installs a magmodel pack (MAGVAR2, AER-7889):
-# <data root>/magmodel/current/magmodel.json.  The root is the updater's
-# (makerplane-data pyefis_data.config), ~/makerplane-data by default and
-# /data/makerplane-data on an install with a data disk.
-MAGMODEL_PACKS = (
-    "~/makerplane-data/magmodel/current/magmodel.json",
-    "/data/makerplane-data/magmodel/current/magmodel.json",
-)
+# <data root>/magmodel/current/magmodel.json.  The data root is the
+# updater's, read from the config it keeps (makerplane-data
+# pyefis_data.config: `root:` in data.yaml, ~/makerplane-data when the file or
+# the key is missing), so a moved root moves the pack with it (AER-7919).
+DATA_CONFIG = "~/.makerplane/pyefis/data.yaml"
+DATA_ROOT_DEFAULT = "~/makerplane-data"
+MAGMODEL_PACK = os.path.join("magmodel", "current", "magmodel.json")
 # How often to look for a new pack, seconds: the updater flips `current` at
-# most a few times a day, and a look is one stat().
+# most a few times a day, and a look is one stat() and one small read.
 MAGMODEL_CHECK_S = 60.0
 
 
+def _data_root():
+    """The updater's data root, read as the updater reads it: `root:` from
+    its data.yaml when that is a string, else the default.  An unreadable
+    file gives the default, as it does for the updater."""
+    import yaml
+
+    root = DATA_ROOT_DEFAULT
+    try:
+        with open(os.path.expanduser(DATA_CONFIG), encoding="utf-8") as f:
+            data = yaml.safe_load(f) or {}
+        if isinstance(data, dict) and isinstance(data.get("root"), str):
+            root = data["root"]
+    except Exception:
+        pass
+    return os.path.expanduser(root)
+
+
 def _pack_path(pack):
-    """The pack file to read: `pack` if configured, else the first default
-    that exists, else None."""
+    """The pack file to read: `pack` if configured, else the one under the
+    updater's data root.  The file may not exist; then there is no pack."""
     if pack:
         return os.path.expanduser(pack)
-    for each in MAGMODEL_PACKS:
-        path = os.path.expanduser(each)
-        if os.path.exists(path):
-            return path
-    return None
+    return os.path.join(_data_root(), MAGMODEL_PACK)
 
 
 def _pack_stamp(path):
@@ -1016,7 +1029,7 @@ def magvarFunction(inputs, output, require_leader, altitude=None, stand_aside_fo
     other module.  Standing aside is logged once.
 
     The model (MAGVAR2, AER-7889): the built-in one, or a newer one from a
-    magmodel data pack (`pack`, else the updater's default install paths).
+    magmodel data pack (`pack`, else the one under the updater's data root).
     It is chosen at the first position and again whenever the pack file
     changes, looked for every MAGMODEL_CHECK_S; each choice logs one line.
     A pack that is missing, damaged or not newer leaves the built-in model in
@@ -1091,7 +1104,8 @@ def magvarFunction(inputs, output, require_leader, altitude=None, stand_aside_fo
             parent.log.warning(line)
         status.update({"MAGVAR model": chosen.label(), "MAGVAR model source": chosen.source,
                        "MAGVAR model valid until": chosen.valid_until,
-                       "MAGVAR model pack": path or "none", "MAGVAR model note": note or ""})
+                       "MAGVAR model pack": path if stamp else "none at {}".format(path),
+                       "MAGVAR model note": note or ""})
 
     def _others(item):
         return [w for w in item.writers if w.split(":")[0] != "compute"]
