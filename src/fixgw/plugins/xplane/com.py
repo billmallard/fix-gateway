@@ -55,6 +55,7 @@ import struct
 import time
 
 from fixgw import command_line
+from fixgw.plugins.xplane.adapter import XplaneAdapter
 from fixgw.plugins.xplane.autopilot import cmnd_packet
 from fixgw.request_channel import RequestChannel
 
@@ -141,7 +142,7 @@ class Radio:
                 self.cmd_key, f"COMACTNAMESET{self.n}")
 
 
-class Com:
+class Com(XplaneAdapter):
     """``parent`` is the plugin (db_read / db_get_item / db_callback_add /
     log), ``send(packet)`` puts one UDP packet on the wire to X-Plane, and
     ``clock`` is a monotonic clock in seconds, replaceable for tests.

@@ -24,8 +24,11 @@ from collections import OrderedDict
 import fixgw.plugin as plugin
 import serial
 
-# The EIS's baro field is whole counts, so any change in it is a move.
-BARO_EPS = 0.5
+# The EIS's baro field is the altimeter setting in hundredths of an inHg
+# (29.92 is sent as 2992).  It moves in whole counts, so a change of half a
+# count is a move.
+BARO_COUNTS_PER_INHG = 100
+BARO_EPS = 0.5 / BARO_COUNTS_PER_INHG
 
 
 class MainThread(threading.Thread):
@@ -76,7 +79,7 @@ class MainThread(threading.Thread):
                 minutes = s[35]
                 seconds = s[36]
                 endurance = int.from_bytes(s[37:39], "big")  # guess
-                baro = int.from_bytes(s[39:41], "big")
+                baro = int.from_bytes(s[39:41], "big") / BARO_COUNTS_PER_INHG
                 tach2 = int.from_bytes(s[41:44], "big")  # guess
                 checksum = s[44]
 
@@ -140,7 +143,7 @@ class MainThread(threading.Thread):
                 minutes = s[60]  # noqa: F841
                 seconds = s[61]  # noqa: F841
                 endurance = int.from_bytes(s[62:64], "big")  # noqa: F841
-                baro = int.from_bytes(s[64:66], "big")
+                baro = int.from_bytes(s[64:66], "big") / BARO_COUNTS_PER_INHG
                 tach2 = int.from_bytes(s[66:68], "big")  # noqa: F841
                 # 68 spare
                 checksum = s[69]  # noqa: F841

@@ -67,10 +67,15 @@ compute:
     # this is what turns them magnetic below. A simulator writes its own
     # MAGVAR, so the function stands aside when one supplies the position
     # (demo, fgfs, xplane) or anything else writes MAGVAR: never two writers.
+    # A newer model from a makerplane-data magmodel pack overrides the built-in
+    # one (MAGVAR2); set `pack:` to a path to read one somewhere else.
+    # MAGMODEL says which model is in use ("WMM2025 BUILTIN", "WMM2025v2 PACK"),
+    # its annunciate flag set past the model's dates (CAS MAG MODEL OLD).
     - function: magvar
       inputs: ["LAT", "LONG"]
       output: MAGVAR
       altitude: TALT
+      model_output: MAGMODEL
       require_leader: false
     # Make the GPS bearing magnetic for the magnetic compass rose, exactly like
     # TRACK -> TRACKM: GPSBRG (mag) = GPSBRGT (true) + MAGVAR, wrapped [0,360).
