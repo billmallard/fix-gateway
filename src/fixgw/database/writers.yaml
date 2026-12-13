@@ -3195,7 +3195,7 @@ NAVFAIL: {units: '', writers: [cas]}
 NAVSRC: {units: '', pyefis: [pyefis/instruments/hsi], readers: {compute: 'requires: remap XPHSISRC', tessera: 'optional: a key''s `show` on the page'}, on_invalid: {compute: 'flags_output: XPHSISRC carries the input''s old, bad and fail flags'}}
 NAVSUPP: {units: '', writers: [compute], selector: {module: compute, by: NAVSRC, sources: [NAV1SUPP, NAV2SUPP, 0.0]}}
 NAVTYPE: {units: '', writers: [compute], selector: {module: compute, by: NAVSRC, sources: [NAV1TYPE, NAV2TYPE, 0.0]}}
-OAT: {units: degC, writers: [canfix, grand_rapids_eis, rpi_virtualwire], sim: [demo, fgfs], readers: {compute: 'requires: altd DALT'}, on_invalid: {compute: 'flags_output: DALT carries the input''s old, bad and fail flags'}}
+OAT: {units: degC, quality: {canfix: 'passthrough: the CAN-FIX sender''s quality and failure flags; read from Static Air Temperature (0x407), not Total Air Temperature (0x406) (BRF44)'}, writers: [canfix, grand_rapids_eis, rpi_virtualwire], sim: [demo, fgfs], readers: {compute: 'requires: altd DALT'}, on_invalid: {compute: 'flags_output: DALT carries the input''s old, bad and fail flags'}}
 OATW: {units: warninglevel, writers: [rpi_virtualwire]}
 OILP1: {units: psi, writers: [canfix, grand_rapids_eis], sim: [demo, fgfs]}
 OILP2: {units: psi, writers: [canfix]}
