@@ -58,7 +58,10 @@ import threading
 import time
 
 import fixgw.plugin as plugin
-from fixgw.plugins.flightplan.engine import STATE_OBS, Engine, RouteRejected, Segment, Waypoint
+from fixgw.plugins.flightplan.engine import (
+    PROC_FIELDS, SEGKIND_AIRWAY, SEGKIND_WAYPOINT, STATE_OBS, Engine, RouteRejected, Segment,
+    Waypoint,
+)
 from fixgw.request_channel import RequestChannel
 
 GPS_ACCURACY_FT_PER_NM = 6076.12
@@ -92,6 +95,18 @@ def _state_range_gap(parent):
     return f"min {lo}, max {hi}"
 
 
+def _has_proc_idents(parent):
+    """Whether the database has the segment table's coded procedure fields
+    (FPLSfPID/TRN/RWY, FPLX7). An install whose database/flightplan.yaml
+    predates them carries them as empty: nothing is read or written."""
+    try:
+        for field in PROC_FIELDS:
+            parent.db_get_item(f"FPLS1{field}")
+        return True
+    except KeyError:
+        return False
+
+
 def _quality_ok(value_tuple):
     # (value, annunciate, old, bad, fail, secfail)
     return not (value_tuple[2] or value_tuple[3] or value_tuple[4])
@@ -106,6 +121,7 @@ class MainThread(threading.Thread):
         cfg = parent.config
 
         self.state_range_gap = _state_range_gap(parent)
+        self.proc_idents = _has_proc_idents(parent)
         if self.state_range_gap is not None:
             self.log.error(
                 f"flightplan: the database declares FPLSTATE {self.state_range_gap}, "
@@ -274,14 +290,21 @@ class MainThread(threading.Thread):
         # exists; the engine checks the table against the slots.
         segments = []
         for k in range(1, int(self._read("FPLSEGCNT")) + 1):
+            kind = int(self._read(f"FPLS{k}KIND"))
+            # FPLX7: only a procedure row carries a coded ident.  A waypoint
+            # or airway row takes none, whatever an earlier commit left on
+            # the bus (an editor from before FPLX7 writes six fields a row).
+            coded = self.proc_idents and kind not in (SEGKIND_WAYPOINT, SEGKIND_AIRWAY)
             segments.append(
                 Segment(
-                    kind=int(self._read(f"FPLS{k}KIND")),
+                    kind=kind,
                     id=self._read(f"FPLS{k}ID"),
                     ent=self._read(f"FPLS{k}ENT"),
                     ext=self._read(f"FPLS{k}EXT"),
                     first=int(self._read(f"FPLS{k}FIRST")),
                     last=int(self._read(f"FPLS{k}LAST")),
+                    **({f.lower(): self._read(f"FPLS{k}{f}") or "" for f in PROC_FIELDS}
+                       if coded else {}),
                 )
             )
         try:
@@ -339,6 +362,9 @@ class MainThread(threading.Thread):
             self.parent.db_write(f"FPLS{k}EXT", seg.ext)
             self.parent.db_write(f"FPLS{k}FIRST", seg.first)
             self.parent.db_write(f"FPLS{k}LAST", seg.last)
+            if self.proc_idents:
+                for f in PROC_FIELDS:
+                    self.parent.db_write(f"FPLS{k}{f}", getattr(seg, f.lower()))
         self.parent.db_write("FPLSEGCNT", len(self.engine.segments))
         self.parent.db_write("FPLAPRTYPE", self.engine.aprtype)
         self.parent.db_write("FPLDBCYC", self.engine.dbcyc)

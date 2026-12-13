@@ -381,7 +381,8 @@ def test_restore_migrates_a_pre_rs1_state_file_to_one_waypoint_row_per_slot():
     assert e.route_name == "OLD" and e.act_leg == 2
     assert [w.sgi for w in e.route] == [1, 2, 3]
     assert [s.to_dict() for s in e.segments] == [
-        {"kind": WPT, "id": "", "ent": ident, "ext": ident, "first": i, "last": i}
+        {"kind": WPT, "id": "", "ent": ident, "ext": ident, "first": i, "last": i,
+         "pid": "", "trn": "", "rwy": ""}
         for i, ident in enumerate(["KSBA", "GVO", "KSMX"], start=1)
     ]
     assert "segments" in e.to_persisted_dict()

@@ -147,8 +147,12 @@ def procedure_slots(cifp, airport, approach, transition, magvar_deg, ca_point_nm
         first, last = idx[0], idx[-1]
         rwy = approach[1:] if approach[0] == "R" else approach
         ident = f"RNAV{rwy}.{transition}" if kind == SEGKIND_APPROACH else f"RNAV{rwy}"
+        # FPLX7: the coded ident, transition and runway, on the approach row
+        # and its missed, as the pyEfis editor writes them ("R30", "GVO",
+        # "RW30"; a suffixed "R28-Z" flies to "RW28").
         segments.append({"KIND": kind, "ID": ident, "ENT": slots[first - 1]["ID"],
-                         "EXT": slots[last - 1]["ID"], "FIRST": first, "LAST": last})
+                         "EXT": slots[last - 1]["ID"], "FIRST": first, "LAST": last,
+                         "PID": approach, "TRN": transition or "", "RWY": "RW" + rwy.split("-")[0]})
         for i in idx:
             slots[i - 1]["SGI"] = len(segments)
     return slots, segments
@@ -233,8 +237,10 @@ def route_block_writes(slots, segments, name, aprtype, cycle, seq):
                       "FLAGS", "CTRLAT", "CTRLON", "TURN"):
             writes.append((f"FPL{i}{field}", slot[field]))
     for k, seg in enumerate(segments, start=1):
-        for field in ("KIND", "ID", "ENT", "EXT", "FIRST", "LAST"):
-            writes.append((f"FPLS{k}{field}", seg[field]))
+        # PID/TRN/RWY on every row, "" where the row has none, so a row never
+        # keeps the codes an earlier commit left on the bus (FPLX7).
+        for field in ("KIND", "ID", "ENT", "EXT", "FIRST", "LAST", "PID", "TRN", "RWY"):
+            writes.append((f"FPLS{k}{field}", seg.get(field, "")))
     writes += [("FPLSEGCNT", len(segments)), ("FPLCOUNT", len(slots)), ("FPLNAME", name),
                ("FPLAPRTYPE", aprtype), ("FPLDBCYC", cycle), ("FPLSEQ", seq)]
     return writes
