@@ -48,6 +48,16 @@ Where:
 <LF> line-feed character (0x0a)
 <+/-> sign indicator (0x2b["+"] or 0x2d["-"]) <ETX> end-transmit character (0x03)
 
+Fuel flow units
+---------------
+The plugin reads the "Z" format. ``ZO`` (left, or single, engine) and ``ZM``
+(right engine) are four digits of fuel flow in tenths of a gallon per hour,
+so ``ZO0125`` is 12.5 gal/hr: Garmin, GNS 480 (CNX80) Installation Manual,
+560-0982-01 Rev L, Table B-4, p. B-6, which conforms to the Shadin "Z"
+format. In that table ``ZR`` is a checksum, not fuel remaining. The plugin
+still writes ``ZR`` to FUELQT as fuel remaining, as it was written against
+the FC-10; that reading is not checked against a source.
+
 FUELQT ownership
 ----------------
 This plugin writes FUELQT (fuel remaining). The shipped ``compute.yaml`` also

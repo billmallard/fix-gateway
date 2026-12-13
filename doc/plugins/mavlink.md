@@ -18,6 +18,13 @@ the keys in [`doc/autopilot_keys.md`](../autopilot_keys.md).
 | `pascal_offset` | `2800` | Pa added to the static pressure, a calibration for a sensor that reads the change well but the absolute value poorly |
 | `autopilot` | `true` | the autopilot state keys, and `APCMD` requests |
 
+`TAS` is `VFR_HUD`'s airspeed, which ArduPilot reports as indicated, at the
+ISA density of the pressure altitude: from `SCALED_PRESSURE` when `pressure`
+is on, else the GPS height above MSL. It assumes standard temperature, and
+each 10 degC off standard moves the true value about 1.7%. It is not written
+until one of those altitudes has arrived. `ROT` is computed from the same
+TAS.
+
 With `ahrs` off the plugin owns no attitude or altitude key, so another source
 can (AER-6068).
 

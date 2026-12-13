@@ -18,6 +18,10 @@
 
 #  Plugin for Shadin protocol. Currently only fuel related items are supported
 #  Fdatasystems FC-10 fuel computer was used for testing
+#
+#  Fuel flow (ZO, ZM) is four digits in tenths of a gallon per hour: the
+#  Shadin "Z" format as Garmin's GNS 480 Installation Manual (560-0982-01
+#  Rev L, Table B-4, p. B-6) tables it.
 
 from collections import OrderedDict
 
@@ -74,14 +78,14 @@ class Plugin(plugin.PluginBase):
             except ValueError:
                 self.log.error(f"Bad data received: {message}")
                 return
-            self.db_write("FUELF2", fuel_flow / 0.1)
+            self.db_write("FUELF2", fuel_flow / 10)
         elif message.startswith("ZO"):  # Fuel flow left
             try:
                 fuel_flow = int(message[2:])
             except ValueError:
                 self.log.error(f"Bad data received: {message}")
                 return
-            self.db_write("FUELF1", fuel_flow / 0.1)
+            self.db_write("FUELF1", fuel_flow / 10)
         elif message.startswith("ZR"):  # Fuel remaining
             try:
                 fuel_remaining = float(message[2:])

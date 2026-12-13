@@ -103,6 +103,13 @@ class MainThread(threading.Thread):
                 if len(s) != 73:
                     print("bad frame")
                     continue
+                # The low byte of the sum of the 69 data bytes, spare
+                # included, complemented (GRT forum t=430; it holds on
+                # EngineMonitor's 4000 frame).  The 2004 frame's rule is not
+                # published, so that frame is not checked.
+                if ~sum(s[0:69]) & 0xFF != s[69]:
+                    print("bad checksum")
+                    continue
 
                 tach1 = int.from_bytes(s[0:2], "big")
                 cht1 = int((int.from_bytes(s[2:4], "big") - 32) * 5.0 / 9)
@@ -145,8 +152,7 @@ class MainThread(threading.Thread):
                 endurance = int.from_bytes(s[62:64], "big")  # noqa: F841
                 baro = int.from_bytes(s[64:66], "big") / BARO_COUNTS_PER_INHG
                 tach2 = int.from_bytes(s[66:68], "big")  # noqa: F841
-                # 68 spare
-                checksum = s[69]  # noqa: F841
+                # 68 spare, 69 checksum (checked above)
 
                 self.parent.db_write("TACH1", tach1)
                 self.parent.db_write("CHT11", cht1)
