@@ -835,7 +835,7 @@ items:
   tol: 0
 
 - key: RAIMPREDT
-  description: "UTC time, Unix seconds, the requested RAIM prediction is centred on (the request's time, else the waypoint's ETA); the window is +-15 min by default"
+  description: "UTC time, Unix seconds, the requested RAIM prediction is centred on (the request's time, else the waypoint's ETA). The window is +-15 min by default"
   type: int
   min: 0
   max: 2147483647
@@ -849,7 +849,7 @@ items:
   tol: 0
 
 - key: RAIMAUTO
-  description: "Automatic RAIM prediction for the plan, run on activation, route commit and approach arm: the worst of the destination ETA window, the FAF ETA window at 0.3 nm and any en-route loss over 5 min. Values as RAIMPRED; 0 with no plan. An unavailable result also posts an advisory on FPLMSG"
+  description: "Automatic RAIM prediction for the plan, run on activation, route commit and approach arm: the worst of the destination ETA window, the FAF ETA window at 0.3 nm and any en-route loss over 5 min. Values as RAIMPRED. 0 with no plan. An unavailable result also posts an advisory on FPLMSG"
   type: int
   min: 0
   max: 4
@@ -857,7 +857,7 @@ items:
   tol: 0
 
 - key: RAIMDATAAGE
-  description: "Days since the time of applicability of the almanac RAIM prediction uses; failed when there is no usable gnss pack"
+  description: "Days since the time of applicability of the almanac RAIM prediction uses. Failed when there is no usable gnss pack"
   type: int
   units: days
   min: 0
