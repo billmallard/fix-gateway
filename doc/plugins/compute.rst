@@ -122,13 +122,17 @@ Function catalog
     **A newer model from a data pack** (MAGVAR2).  The built-in model is the
     fallback.  A makerplane-data ``magmodel`` pack replaces it when the pack's
     model is newer: a later epoch, or an out-of-cycle release of the same one
-    (``WMM2025v2`` beats ``WMM2025``).  The file is ``pack`` if set, else the
-    first that exists of ``~/makerplane-data/magmodel/current/magmodel.json``
-    and ``/data/makerplane-data/magmodel/current/magmodel.json``.  It is
-    looked at every 60 s, so a pack the updater installs takes over without
-    a restart.  Each choice logs one line naming the model and where it came
-    from, and the plugin's status carries ``MAGVAR model``, ``MAGVAR model
-    source`` (``built-in`` or ``pack``), its validity and the pack path.
+    (``WMM2025v2`` beats ``WMM2025``).  The file is ``pack`` if set, else
+    ``<data root>/magmodel/current/magmodel.json``, where the data root is the
+    makerplane-data updater's: ``root:`` in ``~/.makerplane/pyefis/data.yaml``
+    (in the home of the user the gateway runs as), or ``~/makerplane-data``
+    when that file or key is missing, exactly as the updater reads it.  A
+    root moved in the updater's config moves the pack with it.  It is looked
+    at every 60 s, so a pack the updater installs, or a root it moves, takes
+    over without a restart.  Each choice logs one line naming the model and
+    where it came from, and the plugin's status carries ``MAGVAR model``,
+    ``MAGVAR model source`` (``built-in`` or ``pack``), its validity and the
+    pack path (``none at <path>`` when there is no file there).
 
     The updater installs a pack only after its signature and sha256 check.
     The function checks what can still go wrong after that, and keeps the
