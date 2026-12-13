@@ -697,9 +697,9 @@ def test_procedures_are_sent_by_coded_ident_as_fplx2_loaded_them(database):
 
 
 def test_fplx2s_own_read_backs_pass_the_check(database):
-    """X-Plane's real answers to t1 and t2 match our slots leg for leg: its
-    "(413)"/"VECTOR" entries for legs with no fix, the runway it adds to a
-    SID, the SID's exit fix twice and the hold fix twice are all expected."""
+    """X-Plane's real answers to t1 and t2 match the plan's slots leg for leg:
+    its "(413)"/"VECTOR" entries for legs with no fix, the runway it adds to
+    a SID, the SID's exit fix twice and the hold fix twice are all expected."""
     commit(database, T1, seq=3, places=PROC_PLACES)
     exp = crossfill.expected_plan(fpl.loaded_plan(database.read)[0])
     assert crossfill.check(exp, T1_READ) == ""
