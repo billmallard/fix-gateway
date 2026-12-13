@@ -59,7 +59,8 @@ import time
 
 import fixgw.plugin as plugin
 from fixgw.plugins.flightplan.engine import (
-    PROC_FIELDS, STATE_OBS, Engine, RouteRejected, Segment, Waypoint,
+    PROC_FIELDS, SEGKIND_AIRWAY, SEGKIND_WAYPOINT, STATE_OBS, Engine, RouteRejected, Segment,
+    Waypoint,
 )
 from fixgw.request_channel import RequestChannel
 
@@ -289,16 +290,21 @@ class MainThread(threading.Thread):
         # exists; the engine checks the table against the slots.
         segments = []
         for k in range(1, int(self._read("FPLSEGCNT")) + 1):
+            kind = int(self._read(f"FPLS{k}KIND"))
+            # FPLX7: only a procedure row carries a coded ident.  A waypoint
+            # or airway row takes none, whatever an earlier commit left on
+            # the bus (an editor from before FPLX7 writes six fields a row).
+            coded = self.proc_idents and kind not in (SEGKIND_WAYPOINT, SEGKIND_AIRWAY)
             segments.append(
                 Segment(
-                    kind=int(self._read(f"FPLS{k}KIND")),
+                    kind=kind,
                     id=self._read(f"FPLS{k}ID"),
                     ent=self._read(f"FPLS{k}ENT"),
                     ext=self._read(f"FPLS{k}EXT"),
                     first=int(self._read(f"FPLS{k}FIRST")),
                     last=int(self._read(f"FPLS{k}LAST")),
                     **({f.lower(): self._read(f"FPLS{k}{f}") or "" for f in PROC_FIELDS}
-                       if self.proc_idents else {}),
+                       if coded else {}),
                 )
             )
         try:

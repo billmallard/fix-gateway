@@ -770,6 +770,20 @@ def test_coded_procedure_idents_ride_the_commit_the_state_file_and_the_restore(d
     assert database.read("FPLS1PID")[0] == ""
 
 
+def test_a_waypoint_or_airway_row_takes_no_coded_ident_from_the_bus(database, tmp_path):
+    """FPLX7: an editor from before FPLX7 writes six fields a row, so a
+    waypoint or airway row can sit on codes an earlier commit left.  The
+    engine takes none on those rows (a procedure row keeps the bus's: see
+    the test above)."""
+    pl = flightplan.Plugin("flightplan", make_config(tmp_path), {})
+    route, segments = _airway_route()
+    for seg in segments:
+        seg.pid, seg.trn, seg.rwy = "R30", "GVO", "RW30"
+    write_route(database, route, seq=7, segments=segments)
+    assert [s.id for s in pl.thread.engine.segments] == ["", "V1", ""]
+    assert [(s.pid, s.trn, s.rwy) for s in pl.thread.engine.segments] == [("", "", "")] * 3
+
+
 def test_a_state_file_from_before_fplx7_restores_with_no_procedure_idents(database, tmp_path):
     e = engine.Engine()
     load(e, [engine.Waypoint("A", 1.0, 2.0), engine.Waypoint("B", 3.0, 4.0)], "OLD", 5)
