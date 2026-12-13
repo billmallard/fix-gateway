@@ -361,6 +361,32 @@ items:
   initial: 0
   tol: 0
 
+# --- Coded procedure idents (FPLX7; optional) --------------------------------
+# FPLSfID is a display name and cannot be turned back into the coded ident
+# another navigator needs: approach prefixes D and S both read VORDME, and
+# the name is cut at 24 characters. On a departure, arrival, approach or
+# missed row the editor also writes the procedure as the navdata codes it.
+# A missed row repeats its approach's three. Empty on a waypoint or airway
+# row, and on a procedure row from an editor that predates them, which a
+# reader treats as "not known", never as a guess from FPLSfID.
+- key: FPLSfPID
+  description: 'Flight plan segment %f coded procedure ident, as the navdata codes it: "R30", "S29", "FLOUT5", "PITBL2". Empty when not a procedure or not known'
+  type: str
+  initial: ""
+  tol: 0
+
+- key: FPLSfTRN
+  description: 'Flight plan segment %f coded en-route transition ident ("GVO", "RZS"). Empty for none, vectors, or not known'
+  type: str
+  initial: ""
+  tol: 0
+
+- key: FPLSfRWY
+  description: 'Flight plan segment %f runway, "RW30", "RW07L": the departure runway of a SID, the runway transition of a STAR, the runway of a straight-in approach. Empty for none (a circling approach) or not known'
+  type: str
+  initial: ""
+  tol: 0
+
 - key: FPLSEGCNT
   description: "Flight plan segments in use (0 for an empty route, else 1..FPLCOUNT)"
   type: int

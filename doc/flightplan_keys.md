@@ -209,7 +209,24 @@ reader sees the same segments.
 | `FPLS1..100 ENT` | str | equals `FPLfID` of slot `FIRST` | 0 | editor (engine on restore) | Entry fix ident |
 | `FPLS1..100 EXT` | str | equals `FPLfID` of slot `LAST` | 0 | editor (engine on restore) | Exit fix ident |
 | `FPLS1..100 FIRST` / `LAST` | int | 1..100, `FIRST <= LAST`; `FIRST == LAST` for a waypoint row | 0 | editor (engine on restore) | First and last slot of the segment. Redundant with `FPLfSGI`, so a reader never scans 100 slots, and checked against it |
+| `FPLS1..100 PID` | str | `""` unless a procedure row | 0 | editor (engine on restore) | Coded procedure ident (FPLX7): `R30`, `S29`, `FLOUT5` |
+| `FPLS1..100 TRN` | str | `""` for none or vectors | 0 | editor (engine on restore) | Coded en-route transition ident (FPLX7): `GVO` |
+| `FPLS1..100 RWY` | str | `""` for none | 0 | editor (engine on restore) | Runway (FPLX7): a SID's departure runway, a STAR's runway transition, a straight-in approach's runway, `RW30` |
 | `FPLSEGCNT` | int | 0 for an empty route, else 1..`FPLCOUNT` | 0 | editor (engine on restore) | Segments in use |
+
+**Coded procedure idents (FPLX7).** `ID` is a display name, and it cannot
+always be turned back into the ident the navdata codes. Approach prefixes
+`D` and `S` both read `VORDME`, and names are cut at 24 characters. So on a
+departure, arrival, approach or missed row the editor also writes `PID`,
+`TRN` and `RWY`, as the navdata codes them. A missed row repeats its
+approach's three. They are empty on a waypoint or airway row. They are also
+empty on a procedure row written by an editor from before FPLX7, and a
+reader then treats the procedure as not known: it never guesses the code
+back from `ID`. The engine checks none of them. It keeps them with the route,
+persists them, and republishes them on restore. A database from before FPLX7
+has no such keys, and every reader and writer of them treats that as all
+three empty. The X-Plane crossfill (below) is their reader: it sends
+procedures by these codes, and leaves out a procedure row without a `PID`.
 
 **Kind 0 is "waypoint", not Direct-To.** It is one waypoint the pilot
 entered, flown as a straight leg from the slot before it, exactly as every
@@ -288,7 +305,11 @@ table. The Pi 5 is expected to be a few times slower; it hasn't been
 measured. FPL keys are not mapped to CAN-FIX, so CAN identifier space is
 not a constraint. `tests/plugins/flightplan/test_full_commit_netfix.py`
 sends exactly that commit through a real netfix server and checks that the
-engine loads all of it.
+engine loads all of it. FPLX7's `PID`/`TRN`/`RWY` add at most 300 lines and
+6.4 KB to that commit (100 rows, at ARINC 424's 6-character procedure and
+5-character transition and runway idents), and no line longer than an `ID`
+line. Only procedure rows carry them in practice, and a route holds at most
+four.
 
 ## Loaded-procedure provenance (block level)
 
@@ -650,7 +671,7 @@ The specific points a merge with upstream would have to reconcile:
   indexes both the slots and the segment table. Upstream could define `f`
   for something else.
 - The route block and segment table: `FPLf*` (15 fields, `FPLfTA` the
-  engine's), `FPLS1..100` (6 fields), `FPLSEGCNT`, `FPLCOUNT`, `FPLNAME`, `FPLSEQ`, `FPLLDSEQ`.
+  engine's), `FPLS1..100` (9 fields, `PID`/`TRN`/`RWY` from FPLX7), `FPLSEGCNT`, `FPLCOUNT`, `FPLNAME`, `FPLSEQ`, `FPLLDSEQ`.
 - The pending-import block (EFB4): `FPLIMPf*` (4 fields), `FPLIMPCOUNT`,
   `FPLIMPNAME`, `FPLIMPSEQ`, `FPLIMPDONE`.
 - The X-Plane crossfill keys (FPLX4): `XFILL`, `XFSTAT`, `XFMSG`.
