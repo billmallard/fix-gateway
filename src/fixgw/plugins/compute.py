@@ -41,6 +41,7 @@ from fixgw.geo import (
 # The altimeter-setting formula lives in fixgw.airdata (CERT13h, AER-6082) so
 # the onspeed plugin's ALT uses the same one.  BARO_PLAUSIBLE is re-exported.
 from fixgw.airdata import BARO_PLAUSIBLE, baro_offset_ft  # noqa: F401
+from fixgw.data_root import data_root
 
 
 # The functions below cache each input's tuple from its last callback and OR
@@ -964,33 +965,12 @@ MAGVAR_SIMS = ("demo", "fgfs", "xplane")
 
 
 # Where the device's updater installs a magmodel pack (MAGVAR2, AER-7889):
-# <data root>/magmodel/current/magmodel.json.  The data root is the
-# updater's, read from the config it keeps (makerplane-data
-# pyefis_data.config: `root:` in data.yaml, ~/makerplane-data when the file or
-# the key is missing), so a moved root moves the pack with it (AER-7919).
-DATA_CONFIG = "~/.makerplane/pyefis/data.yaml"
-DATA_ROOT_DEFAULT = "~/makerplane-data"
+# <data root>/magmodel/current/magmodel.json, the root as fixgw.data_root
+# reads it.
 MAGMODEL_PACK = os.path.join("magmodel", "current", "magmodel.json")
 # How often to look for a new pack, seconds: the updater flips `current` at
 # most a few times a day, and a look is one stat() and one small read.
 MAGMODEL_CHECK_S = 60.0
-
-
-def _data_root():
-    """The updater's data root, read as the updater reads it: `root:` from
-    its data.yaml when that is a string, else the default.  An unreadable
-    file gives the default, as it does for the updater."""
-    import yaml
-
-    root = DATA_ROOT_DEFAULT
-    try:
-        with open(os.path.expanduser(DATA_CONFIG), encoding="utf-8") as f:
-            data = yaml.safe_load(f) or {}
-        if isinstance(data, dict) and isinstance(data.get("root"), str):
-            root = data["root"]
-    except Exception:
-        pass
-    return os.path.expanduser(root)
 
 
 def _pack_path(pack):
@@ -998,7 +978,7 @@ def _pack_path(pack):
     updater's data root.  The file may not exist; then there is no pack."""
     if pack:
         return os.path.expanduser(pack)
-    return os.path.join(_data_root(), MAGMODEL_PACK)
+    return os.path.join(data_root(), MAGMODEL_PACK)
 
 
 def _pack_stamp(path):
