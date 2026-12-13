@@ -9,10 +9,11 @@
 # `fixgwc` then `w NAV2FREQSET 113900`; NAV2STDFREQSET sets the standby and
 # `w NAVCMD2 "1 SWAP"` swaps them. It reports NAV2FREQ and NAV2STDFREQ, in MHz.
 # NAV2FREQSET 0 releases the dongle. Needs
-# rtl_sdr from the rtl-sdr package (osmocom librtlsdr). Do not enable it beside
-# another writer of the same slot's keys (X-Plane or a CAN-FiX NAV radio on
-# NAV2; keep X-Plane's nav: radios to [1]): one key, one writer. Design note:
-# docs/sdr_vor.md.
+# rtl_sdr from the rtl-sdr package (osmocom librtlsdr). One key, one writer:
+# it refuses to start, and logs the shared keys, when the xplane plugin writes
+# any key of its slot (on X-Plane's shipped config it does: nav: radios [1, 2]
+# and the NAV2 datarefs). A CAN-FiX NAV radio on the slot is not checked; do
+# not enable both. Design note: docs/sdr_vor.md.
 sdr_vor:
   load: SDR_VOR
   module: fixgw.plugins.sdr_vor

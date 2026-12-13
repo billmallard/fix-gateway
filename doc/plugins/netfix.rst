@@ -34,6 +34,16 @@ Configuration
 empty, or setting ``0.0.0.0``, listens on every interface.  **port** is the
 TCP port it listens on, 3490 if it is not set.
 
+**send_queue_size** is how many messages the server holds for one client
+that is not reading, 10000 if it is not set.  Each client's messages wait in
+its own queue until the client reads them.  A client that stops reading (a
+hung display) fills its queue, and the server then drops it: it logs a
+warning naming the client, closes the connection in order, and counts the
+client under ``Clients Dropped`` in the plugin status.  The writers that
+publish to the client never wait for it.  A pyEfis that is dropped sees a
+normal disconnect: it marks every value failed, reconnects after two
+seconds and subscribes again.
+
 Network exposure
 ----------------
 

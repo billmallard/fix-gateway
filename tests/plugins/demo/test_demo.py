@@ -154,7 +154,9 @@ def test_demo_writes_only_source_keys_and_the_editors_route_keys(approach_db, mo
     assert not {k for k in written if k.startswith("REF")}
     outputs = _compute_outputs()
     assert {"COURSE", "CDI", "GSI"} <= outputs
-    assert written & outputs == set()
+    # MAGVAR is the one both write: compute's magvar model stands aside when
+    # a sim supplies the position (BRF49), so the key keeps one writer
+    assert written & outputs == {"MAGVAR"}
     assert annunciated == []
     # the engine's outputs are not the editor's: the contract check above has teeth
     assert not any(rx.match(k) for rx in editor for k in ("FPLCRS", "FPLXTK", "FPLCDI", "WPNAME", "FPLCMDACK"))

@@ -1,0 +1,6 @@
+2026-12-12T09:19:50Z setup: crossfill on at 127.0.0.1:49824, stand-in pid 89782, fixgw and pyEfis restarted
+2026-12-12T09:19:53Z published KSBA RZS GVO KSMX, FPLLDSEQ ('83', '00000') -> ('84', '00000')
+2026-12-12T09:20:06Z STEP 0 IAS None: PASS {"XFSTAT": ["4", "00000"], "XFMSG": ["XP HELD NO IAS", "00000"], "XFILL": ["1", "00000"], "IAS": ["0.0", "01000"], "FPLCOUNT": ["4", "00000"], "FPLLDSEQ": ["84", "00000"]}
+2026-12-12T09:20:17Z STEP 1 IAS 110.0: PASS {"XFSTAT": ["4", "00000"], "XFMSG": ["XP HELD IN FLIGHT", "00000"], "XFILL": ["1", "00000"], "IAS": ["110.0", "00000"], "FPLCOUNT": ["4", "00000"], "FPLLDSEQ": ["84", "00000"]}
+2026-12-12T09:20:29Z STEP 2 IAS 20.0: PASS {"XFSTAT": ["1", "00000"], "XFMSG": ["XP SENT 4", "00000"], "XFILL": ["1", "00000"], "IAS": ["20.0", "00000"], "FPLCOUNT": ["4", "00000"], "FPLLDSEQ": ["84", "00000"]}
+2026-12-12T09:20:54Z restore: xplane.yaml, flightplan_state.json, persist_state.json back (cmp [True, True, True]), stand-in stopped, fixgw and pyEfis restarted

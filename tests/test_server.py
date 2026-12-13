@@ -21,6 +21,7 @@ def reset_server_globals(monkeypatch):
     old_plugins = server.plugins
     old_load_failures = server.load_failures
     old_log = server.log
+    old_log_limit = server.log_limit
     old_leader = server.quorum.leader
 
     server.config_path = None
@@ -29,8 +30,11 @@ def reset_server_globals(monkeypatch):
     server.plugins = {}
     server.load_failures = {}
     server.log = MagicMock()
+    server.log_limit = None
     server.quorum.leader = True
     monkeypatch.delenv("INVOCATION_ID", raising=False)
+    # Keep the rate limit off the test process's own log handlers.
+    monkeypatch.setattr(server.logfilter, "install", MagicMock(return_value=None))
 
     yield
 
@@ -40,6 +44,7 @@ def reset_server_globals(monkeypatch):
     server.plugins = old_plugins
     server.load_failures = old_load_failures
     server.log = old_log
+    server.log_limit = old_log_limit
     server.quorum.leader = old_leader
 
 
@@ -122,6 +127,61 @@ def test_a_plugin_whose_import_fails_appears_in_status_with_its_error(tmp_path):
         "Running": False,
         "Error": "ModuleNotFoundError: No module named 'fixgw.plugins.no_such_plugin'",
     }
+
+
+def run_main_setup(tmp_path, config):
+    config_file = make_config_file(tmp_path)
+    write_preferences(tmp_path)
+    config = {"database file": "{CONFIG}/db.yaml", "connections": {}, **config}
+    args = make_args(config_file=open(config_file))
+    with (
+        patch.object(
+            argparse.ArgumentParser, "parse_known_args", return_value=(args, [])
+        ),
+        patch("fixgw.server.cfg.from_yaml", return_value=(config, {})),
+        patch("fixgw.server.database.init"),
+        patch("fixgw.server.database.write"),
+        patch("fixgw.server.database.listkeys", return_value=[]),
+        patch("fixgw.server.signal.signal"),
+        patch("fixgw.server.logging.basicConfig"),
+    ):
+        try:
+            server.main_setup()
+        finally:
+            args.config_file.close()
+
+
+def test_main_setup_rate_limits_the_log_by_default(tmp_path):
+    # BRF54: a warning from a hot loop must not fill the disk, on an install
+    # whose edited default.yaml predates the setting too.
+    run_main_setup(tmp_path, {})
+    server.logfilter.install.assert_called_once_with(10, 1.0)
+    assert server.log_limit is server.logfilter.install.return_value
+
+
+def test_main_setup_takes_the_log_rate_limit_from_the_config(tmp_path):
+    run_main_setup(
+        tmp_path, {"log rate limit": {"per interval": 0, "interval": 5.0}}
+    )
+    server.logfilter.install.assert_called_once_with(0, 5.0)
+
+
+def test_shipped_config_sets_the_default_log_rate_limit():
+    path = os.path.join(os.path.dirname(server.__file__), "config", "default.yaml")
+    with open(path) as f:
+        shipped = yaml.safe_load(f)
+    assert shipped["log rate limit"] == {"per interval": 10, "interval": 1.0}
+
+
+def test_run_ticks_the_log_rate_limit_and_flushes_it_at_exit():
+    server.plugins = {}
+    server.log_limit = MagicMock()
+    with patch.object(
+        server.plugin.jobQueue, "get", side_effect=[queue.Empty(), "x", "QUIT"]
+    ):
+        server.run(make_args())
+    assert server.log_limit.tick.call_count == 2
+    server.log_limit.flush.assert_called_once_with()
 
 
 def test_sig_int_handler_queues_quit():
@@ -249,6 +309,7 @@ def test_main_setup_loads_connections_and_initialization_files(tmp_path):
         patch("fixgw.server.cfg.from_yaml", return_value=(config, config_meta)) as from_yaml,
         patch("fixgw.server.database.init") as database_init,
         patch("fixgw.server.database.write") as database_write,
+        patch("fixgw.server.build.gateway_build", return_value="baseline-2026-12-03"),
         patch("fixgw.server.load_plugin") as load_plugin,
         patch("fixgw.server.status.initialize") as initialize,
         patch("fixgw.server.signal.signal") as signal_handler,
@@ -270,6 +331,7 @@ def test_main_setup_loads_connections_and_initialization_files(tmp_path):
     database_write.assert_has_calls(
         [
             call("GATEWAY_VERSION", server.__version__),
+            call("GATEWAY_BUILD", "baseline-2026-12-03"),
             call("FIRST", "1"),
             call("SECOND", "2"),
         ]

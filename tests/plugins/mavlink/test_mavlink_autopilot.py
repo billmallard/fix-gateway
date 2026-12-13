@@ -302,6 +302,26 @@ def test_not_armed_is_said_not_dropped(database):
     assert mav.conn.sent == []
 
 
+def test_disarmed_refuses_ap_and_says_why(database):
+    # The plugin never arms (AER-5898): the pilot arms, and the head says so.
+    adapter, mav, _p, _c = make(database, apstat="DISARMED")
+    adapter.heartbeat(0)
+    press(database, "AP")
+    mav.checkMode()
+    assert read("APMSG")[0] == "AP refused: autopilot not armed"
+    assert mav.conn.sent == []
+
+
+def test_disarmed_still_disconnects(database):
+    # Disarmed, the surfaces stay live, so DISC must still reach MANUAL.
+    adapter, mav, _p, _c = make(database, apstat="DISARMED")
+    adapter.heartbeat(7)
+    mav._apmode = mav._apreq = "CRUISE"
+    press(database, "DISC")
+    mav.checkMode()
+    assert sent_modes(mav) == [0]
+
+
 def test_a_transmitter_mode_change_does_not_hide_the_next_request(database):
     # Mav remembers the mode it last set (CRUISE). The pilot's transmitter
     # then went MANUAL. AP must still send CRUISE, which checkMode skips

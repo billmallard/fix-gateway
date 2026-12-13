@@ -251,7 +251,7 @@ class Autopilot(Adapter):
         """Write the MAVREQ* key for ``target``, for Mav.checkMode to send."""
         # Mav.setMode's own conditions, checked first so a refusal is said
         # rather than dropped (setMode only writes "Invalid Request").
-        if mav._apstat not in ("TRIM", "ARMED"):
+        if mav._apstat not in ("DISARMED", "ARMED"):
             self._say("{} refused: autopilot status {}".format(
                 request, mav._apstat), now)
             return

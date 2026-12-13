@@ -15,13 +15,28 @@
 # stack, so this plugin's name never appearing in writers() is the test that
 # it wrote nothing.  The flight-plan exchange stays in fpl_exchange; the two
 # pages link to each other through fixgw.lanserver.
-"""fixgw.plugins.aircraft_page: the gateway's status, keys and pack currency, read-only, over HTTP."""
+#
+# The home page is the node diagram (WEB1b, AER-7816, fix-gateway#445): the
+# plugins, the CAN-FIX nodes, the engines and the tanks, built by graph.py
+# from the same reads and drawn by diagram.py.  The status page moved to
+# /status.
+#
+# WEB2 (AER-7815, fix-gateway#443) adds the data recorder's files, each a
+# download, and the gateway's recent log from fixgw.logring.  A download is
+# found by name in the listing made for that request, never by joining the
+# request path onto the recorder's directory, so no path can name a file
+# outside it; the listing leaves out anything that is not a regular file
+# inside that directory, a symlink included.
+"""fixgw.plugins.aircraft_page: the node diagram, the gateway's status, keys, pack currency, recordings and
+recent log, read-only, over HTTP."""
 
 import datetime
 import html
 import json
+import logging
 import math
 import os
+import stat
 import urllib.parse
 from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler
@@ -30,7 +45,11 @@ import fixgw
 import fixgw.database as database
 import fixgw.plugin as plugin
 import fixgw.status as status
-from fixgw import lanserver
+import fixgw.plugins.data_recorder as data_recorder
+from fixgw import lanserver, logring
+from fixgw.plugins.aircraft_page import diagram
+from fixgw.plugins.aircraft_page import graph as nodegraph
+from fixgw.plugins.data_recorder import segments
 
 NAME = "aircraft_page"
 TITLE = "Aircraft status"
@@ -46,12 +65,22 @@ API_VERSION = 1
 PACK_STATUS = "~/.makerplane/pyefis/status.json"
 #: The largest status file read; a real one is a few kilobytes.
 PACK_STATUS_MAX = 1048576
+#: Where makerplane-data's config-pull writes the aircraft profile (WEB5,
+#: makerplane-data docs/panel_config_format.md): beside pyEfis's config.
+PROFILE = "~/makerplane/pyefis/config/aircraft_profile.json"
+#: The largest profile read.
+PROFILE_MAX = 1048576
+#: Seconds between reloads of the diagram page.
+REFRESH_S = 5
 #: The longest name filter honoured.
 FILTER_MAX = 64
 PACK_FIELDS = ("id", "name", "kind", "status", "severity", "cycle", "effective", "expires", "days",
                "next_cycle", "next_effective", "detail")
 ADVISORY_FIELDS = ("id", "severity", "title", "applies", "action")
 FLAGS = ("old", "bad", "fail", "secfail")
+#: Bytes read and sent at a time when serving a recording.
+CHUNK = 65536
+LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 
 
 def _plain(v):
@@ -68,6 +97,37 @@ def _plain(v):
     return str(v)
 
 
+def _running_recorder():
+    """The data recorder this gateway loaded, as {"root", "running",
+    "open"}, or None when it loaded none."""
+    st = status.get_object()
+    for p in (list(st.plugins.values()) if st is not None else []):
+        if isinstance(p, data_recorder.Plugin):
+            store = p.thread.store
+            return {"root": segments.root(p.config), "running": p.is_running(),
+                    "open": store.open.path if store is not None and store.open is not None else None}
+    return None
+
+
+def _regular_inside(path, real_root):
+    """Whether *path* is a regular file, not a symlink, inside *real_root*."""
+    try:
+        if not stat.S_ISREG(os.lstat(path).st_mode):
+            return False
+    except OSError:
+        return False
+    real = os.path.realpath(path)
+    return os.path.commonpath([real, real_root]) == real_root
+
+
+def _level(text):
+    """A level name or number as a number; anything else is every level."""
+    text = text.strip().upper()
+    if text.isdigit():
+        return int(text)
+    return logging.getLevelName(text) if text in LEVELS else logging.NOTSET
+
+
 def _field(doc, name):
     """A scalar field of an untrusted document, or None."""
     v = doc.get(name) if isinstance(doc, dict) else None
@@ -81,10 +141,17 @@ class Reader:
     passes the gateway's own."""
 
     def __init__(self, pack_path, get_status=status.get_dict, get_failures=None,
-                 writers=database.writers, listkeys=database.listkeys, item=database.get_raw_item):
+                 writers=database.writers, listkeys=database.listkeys, item=database.get_raw_item,
+                 get_modules=None, variables=lambda: database.variables, profile_path=None,
+                 recorder=_running_recorder, ring=logring.get):
         self.pack_path = pack_path
+        self.profile_path = profile_path
+        self.recorder = recorder
+        self.ring = ring
         self.get_status = get_status
         self.get_failures = get_failures or (lambda: getattr(status.get_object(), "load_failures", {}) or {})
+        self.get_modules = get_modules or _modules
+        self.variables = variables
         self.get_writers = writers
         self.listkeys = listkeys
         self.item = item
@@ -92,6 +159,7 @@ class Reader:
     def status(self):
         raw = self.get_status()
         failures = self.get_failures()
+        modules = self.get_modules()
         gateway = OrderedDict()
         plugins = []
         failed = []
@@ -105,19 +173,30 @@ class Reader:
             if name in failures:
                 failed.append(OrderedDict([("name", name), ("error", str(failures[name]))]))
             else:
-                plugins.append(OrderedDict([("name", name), ("running", running), ("status", _plain(d))]))
+                plugins.append(OrderedDict([("name", name), ("running", running), ("writes_as", modules.get(name)),
+                                            ("status", _plain(d))]))
         gateway.pop("Version", None)
         return OrderedDict([("api", API_VERSION), ("version", fixgw.__version__), ("gateway", gateway),
                             ("plugins", plugins), ("load_failures", failed)])
 
-    def keys(self, name="", every=False):
+    def keys(self, name="", every=False, node=None):
         """Rows for the keys whose name or description holds *name*
-        (any case): those a plugin has written, or every key."""
+        (any case): those a plugin has written, or every key.  With *node*,
+        a node of the diagram, only that node's keys, written or not."""
         writers = self.get_writers()
         needle = name.upper()
         rows = []
+        only = None
+        label = None
+        if node:
+            found = [n for n in self.graph(writers)["nodes"] if n["id"] == node]
+            only = set(found[0]["keys"]) if found else set()
+            label = found[0]["label"] if found else None
+            every = True
         for key in sorted(self.listkeys()):
             if not every and key not in writers:
+                continue
+            if only is not None and key not in only:
                 continue
             item = self.item(key)
             if needle and needle not in key.upper() and needle not in str(item.description).upper():
@@ -129,8 +208,46 @@ class Reader:
                 ("secfail", bool(secfail)), ("annunciate", bool(annunciate)),
                 ("writers", list(writers.get(key, []))),
             ]))
-        return OrderedDict([("api", API_VERSION), ("filter", name), ("every", every), ("count", len(rows)),
-                            ("total", len(self.listkeys())), ("keys", rows)])
+        out = OrderedDict([("api", API_VERSION), ("filter", name), ("every", every), ("count", len(rows)),
+                           ("total", len(self.listkeys())), ("keys", rows)])
+        if node:
+            out["node"] = OrderedDict([("id", node), ("label", label)])
+        return out
+
+    def profile(self):
+        """The delivered aircraft profile, or None and the reason."""
+        if not self.profile_path:
+            return None, "no aircraft profile path is configured"
+        try:
+            if os.stat(self.profile_path).st_size > PROFILE_MAX:
+                return None, "the aircraft profile is larger than %d bytes" % PROFILE_MAX
+            with open(self.profile_path, "rb") as f:
+                return json.loads(f.read(PROFILE_MAX).decode("utf-8")), None
+        except FileNotFoundError:
+            return None, "no aircraft profile on this box"
+        except (OSError, UnicodeDecodeError, ValueError, RecursionError) as e:
+            return None, "the aircraft profile cannot be read (%s)" % type(e).__name__
+
+    def graph(self, writers=None):
+        """The node diagram's document (graph.py), from this reader's
+        sources, read now."""
+        writers = self.get_writers() if writers is None else writers
+        v = self.variables()
+        counts = {"engines": v.get("e", 0), "cylinders": v.get("c", 0), "tanks": v.get("t", 0)}
+        have = set(self.listkeys())
+        values = {}
+        for key in nodegraph.instrument_keys(counts):
+            if key not in have:
+                continue
+            item = self.item(key)
+            value, _, old, bad, fail, secfail = item.value
+            values[key] = {"value": _plain(value), "units": item.units, "old": bool(old), "bad": bool(bad),
+                           "fail": bool(fail), "secfail": bool(secfail)}
+        profile, reason = self.profile()
+        doc = nodegraph.build(self.status(), writers, counts, values, profile, reason)
+        doc["profile"] = OrderedDict([("file", self.profile_path), ("read", profile is not None),
+                                      ("reason", reason)])
+        return doc
 
     def packs(self):
         """The pack currency from the status file, or state "unknown" with
@@ -175,6 +292,111 @@ class Reader:
             ])
         return out
 
+    def _files(self, root):
+        """(row, {name: path}) for every recording under *root*, newest
+        first.  Only what this lists can be downloaded."""
+        real_root = os.path.realpath(root)
+        rows, paths = [], OrderedDict()
+        for seg in reversed(segments.list_segments(root)):
+            if not _regular_inside(seg.path, real_root):
+                continue
+            try:
+                size = os.path.getsize(seg.path)
+            except OSError:
+                # Pruned by the recorder since the walk.
+                continue
+            name = os.path.basename(seg.path)
+            row = OrderedDict([("name", name), ("date", seg.opened.strftime("%Y-%m-%d")),
+                               ("opened", seg.opened.strftime("%H:%M:%S")), ("index", seg.index),
+                               ("bytes", size), ("frames", None)])
+            paths[name] = seg.path
+            if _regular_inside(seg.frames_path, real_root):
+                fname = os.path.basename(seg.frames_path)
+                try:
+                    row["frames"] = OrderedDict([("name", fname), ("bytes", os.path.getsize(seg.frames_path))])
+                    paths[fname] = seg.frames_path
+                except OSError:
+                    pass
+            rows.append(row)
+        return rows, paths
+
+    def recordings(self):
+        """The data recorder's files, newest first, or state "off" or
+        "empty" with the reason."""
+        out = OrderedDict([("api", API_VERSION), ("state", "off"), ("reason", None), ("directory", None),
+                           ("recording", None), ("count", 0), ("bytes", 0), ("files", [])])
+        rec = self.recorder()
+        if rec is None:
+            out["reason"] = "the data recorder is off on this gateway"
+            return out
+        out["directory"] = rec["root"]
+        try:
+            rows, _ = self._files(rec["root"])
+        except OSError as e:
+            rows = []
+            out["reason"] = "the recordings directory cannot be read (%s)" % type(e).__name__
+        open_name = os.path.basename(rec["open"]) if rec["open"] and rec["running"] else None
+        for r in rows:
+            r["recording"] = r["name"] == open_name
+        out["recording"] = open_name if any(r["recording"] for r in rows) else None
+        out["files"] = rows
+        out["count"] = len(rows)
+        out["bytes"] = sum(r["bytes"] + (r["frames"]["bytes"] if r["frames"] else 0) for r in rows)
+        if rows:
+            out["state"] = "on" if rec["running"] else "stopped"
+        else:
+            out["state"] = "empty"
+            out["reason"] = out["reason"] or "no recordings yet"
+        return out
+
+    def recording_path(self, name):
+        """The file a listed recording *name* is, or None.  *name* is looked
+        up in a fresh listing and never joined onto a path."""
+        rec = self.recorder()
+        if rec is None:
+            return None
+        try:
+            return self._files(rec["root"])[1].get(name)
+        except OSError:
+            return None
+
+    def log_records(self, level="", logger=""):
+        """The ring's records at *level* or above from *logger* (and the
+        loggers below it), oldest first, as logring.Record."""
+        ring = self.ring()
+        return [] if ring is None else ring.records(_level(level), logger)
+
+    def log(self, level="", logger=""):
+        """The recent log, filtered as :meth:`log_records`."""
+        ring = self.ring()
+        out = OrderedDict([("api", API_VERSION), ("state", "off"), ("capacity", 0), ("held", 0),
+                           ("level", level), ("logger", logger), ("count", 0), ("records", [])])
+        if ring is None:
+            return out
+        held = ring.records()
+        rows = self.log_records(level, logger)
+        out.update([("state", "on"), ("capacity", ring.capacity), ("held", len(held)), ("count", len(rows))])
+        out["records"] = [OrderedDict([
+            ("time", datetime.datetime.fromtimestamp(r.created).isoformat(timespec="milliseconds")),
+            ("level", r.levelname), ("logger", r.logger), ("message", r.message)]) for r in rows]
+        return out
+
+
+def _modules():
+    return _modules_of(getattr(status.get_object(), "plugins", {}) or {})
+
+
+def _modules_of(plugins):
+    """{plugin name: the module its writes are attributed to}, for each
+    loaded plugin.  A connection's name need not be its module's
+    (flight_gear_simulator is fgfs)."""
+    out = {}
+    for name, p in plugins.items():
+        module = type(p).__module__
+        if module.startswith("fixgw.plugins."):
+            out[name] = module[len("fixgw.plugins."):].split(".")[0]
+    return out
+
 
 # --- HTML ----------------------------------------------------------------------
 
@@ -183,17 +405,23 @@ table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.25em .4
 border-bottom:1px solid #ccc;vertical-align:top;overflow-wrap:break-word}
 .w{white-space:nowrap}.p{overflow-wrap:anywhere}th{background:#eee}
 .k{font-family:monospace}.f{font-weight:700;color:#a00}small{color:#555}
-input[type=search]{font-size:1em;width:60%}nav a{margin-right:1em}"""
+input[type=search]{font-size:1em;width:60%}nav a{margin-right:1em}
+.m{font-family:monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.r{border-bottom:1px solid #ccc;padding:.3em 0}
+svg{max-width:44em;display:block}svg a:hover rect{stroke-width:2.5}"""
 
 
-def _doc(title, body, links):
-    nav = '<a href="/">Status</a><a href="/keys">Keys</a><a href="/api">JSON</a>' + "".join(
-        '<a href="%s">%s</a>' % (html.escape(url), html.escape(t)) for t, url in links)
+def _doc(title, body, links, refresh=None):
+    # Spaces between the links, so the bar wraps at a phone's width.
+    nav = ('<a href="/">Diagram</a> <a href="/status">Status</a> <a href="/keys">Keys</a> '
+           '<a href="/recordings">Recordings</a> <a href="/log">Log</a> <a href="/api">JSON</a>') + "".join(
+        ' <a href="%s">%s</a>' % (html.escape(url), html.escape(t)) for t, url in links)
+    meta = '<meta http-equiv="refresh" content="%d">\n' % refresh if refresh else ""
     return ("<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\">\n"
-            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n%s"
             "<title>%s</title><style>%s</style></head><body>\n<nav>%s</nav>\n<h2>%s</h2>\n%s\n"
             "<p><small>Read-only. Nothing on this page changes the aircraft.</small></p>\n</body></html>\n"
-            % (html.escape(title), STYLE, nav, html.escape(title), body)).encode("utf-8")
+            % (meta, html.escape(title), STYLE, nav, html.escape(title), body)).encode("utf-8")
 
 
 def _e(v):
@@ -266,8 +494,23 @@ def _packs_html(p):
     return "\n".join(out)
 
 
+def _diagram_html(g):
+    return "\n".join([
+        "<p><small>Green: running. Red: stopped, or failed to load (dashed). A red value carries a quality "
+        "flag. Tap a box for its keys. Redrawn every %d s.</small></p>" % REFRESH_S,
+        diagram.render(g),
+        '<p><small>The same graph as JSON: <a href="/api/graph">/api/graph</a>.</small></p>',
+    ])
+
+
 def _keys_html(k):
     every = k["every"]
+    if k.get("node"):
+        n = k["node"]
+        return "\n".join([
+            "<p>%d keys of %s. <a href=\"/\">Back to the diagram</a></p>" % (
+                k["count"], _e(n["label"] or "a node no longer on the diagram (%s)" % n["id"])),
+            _key_table(k)])
     out = ['<form method="get" action="/keys"><input type="search" name="q" value="%s" placeholder="Key or description">'
            '%s <button type="submit">Filter</button></form>' % (
                _e(k["filter"]), '<input type="hidden" name="all" value="1">' if every else "")]
@@ -278,6 +521,12 @@ def _keys_html(k):
     else:
         out.append('<p>%d keys a plugin has written. <a href="/keys?all=1&amp;q=%s">Every key (%d)</a></p>' % (
             k["count"], q, k["total"]))
+    out.append(_key_table(k))
+    return "\n".join(out)
+
+
+def _key_table(k):
+    out = []
     out.append("<table><tr><th>Key</th><th>Value</th><th>Flags</th><th>Writer</th></tr>")
     for r in k["keys"]:
         flags = " ".join(f.upper() for f in FLAGS if r[f])
@@ -289,12 +538,69 @@ def _keys_html(k):
     return "\n".join(out)
 
 
+def _size(n):
+    for unit in ("bytes", "KB", "MB", "GB"):
+        if n < 1000 or unit == "GB":
+            return ("%d %s" if unit == "bytes" else "%.1f %s") % (n, unit)
+        n /= 1000.0
+
+
+def _recordings_html(r):
+    out = []
+    if r["state"] == "off":
+        return "<p>No recordings: %s.</p>" % _e(r["reason"])
+    out.append("<p><small>In %s.</small></p>" % _e(r["directory"]))
+    if r["state"] == "empty":
+        out.append("<p>No recordings: %s.</p>" % _e(r["reason"]))
+        return "\n".join(out)
+    out.append("<p>%d recordings, %s.%s</p>" % (
+        r["count"], _size(r["bytes"]), "" if r["state"] == "on" else " The recorder is not running."))
+    out.append("<table><tr><th>Opened</th><th>Recording</th><th>Size</th></tr>")
+    for f in r["files"]:
+        q = urllib.parse.quote(f["name"])
+        frames = ""
+        if f["frames"]:
+            frames = '<br><small><a href="/recordings/%s">CAN frames</a> %s</small>' % (
+                urllib.parse.quote(f["frames"]["name"]), _size(f["frames"]["bytes"]))
+        note = " <small>(being written)</small>" if f["recording"] else ""
+        out.append('<tr><td class="w">%s<br>%s</td><td class="p"><a href="/recordings/%s">%s</a>%s%s</td>'
+                   '<td class="w">%s</td></tr>'
+                   % (_e(f["date"]), _e(f["opened"]), _e(q), _e(f["name"]), note, frames, _size(f["bytes"])))
+    out.append("</table>")
+    out.append("<p><small>A recording being written downloads what is on disk now.</small></p>")
+    return "\n".join(out)
+
+
+def _log_html(lg):
+    if lg["state"] != "on":
+        return "<p>The recent log is off (recent log records: 0 in the gateway's config).</p>"
+    q = urllib.parse.urlencode([("level", lg["level"]), ("logger", lg["logger"])])
+    options = "".join('<option value="%s"%s>%s</option>' % (
+        lv, " selected" if lv == lg["level"].upper() else "", lv or "any") for lv in ("",) + LEVELS)
+    out = ['<form method="get" action="/log">Level at least <select name="level">%s</select> '
+           '<input type="search" name="logger" value="%s" placeholder="Logger, e.g. fixgw.netfix"> '
+           '<button type="submit">Filter</button></form>' % (options, _e(lg["logger"])),
+           '<p>%d of the %d records held (the last %d are kept), newest first. '
+           '<a href="/log.txt?%s">Download as text</a></p>' % (lg["count"], lg["held"], lg["capacity"], _e(q))]
+    # A record a block, not a table row: a message is often wider than a
+    # phone.
+    for r in reversed(lg["records"]):
+        out.append('<div class="r"><small>%s <span%s>%s</span> <span class="k">%s</span></small>'
+                   '<div class="m">%s</div></div>' % (
+                       _e(r["time"].replace("T", " ")), ' class="f"' if r["level"] in ("ERROR", "CRITICAL") else "",
+                       _e(r["level"]), _e(r["logger"]), _e(r["message"])))
+    return "\n".join(out)
+
+
 API_INDEX = OrderedDict([
     ("api", API_VERSION),
     ("routes", OrderedDict([
         ("/api/status", "version, every plugin with its running state and status, load failures"),
         ("/api/keys", "keys a plugin has written, or every key with all=1; q= filters by name"),
         ("/api/packs", "data pack currency from makerplane-data's status file, or state unknown"),
+        ("/api/graph", "the node diagram: plugins, CAN-FIX nodes, engines and tanks as nodes and edges"),
+        ("/api/recordings", "the data recorder's files, newest first; each downloads from /recordings/<name>"),
+        ("/api/log", "the gateway's recent log records, oldest first; level= and logger= filter"),
     ])),
 ])
 
@@ -322,6 +628,42 @@ def make_handler(reader, log):
             if self.command != "HEAD":
                 self.wfile.write(body)
 
+        def _file(self, path, name):
+            # O_NOFOLLOW: a file swapped for a symlink since the listing is
+            # refused.  The size is fixed at open, so a recording still being
+            # written sends what was on disk then.
+            try:
+                fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+            except OSError:
+                return self._reply(404, "Not found.\n")
+            with os.fdopen(fd, "rb") as f:
+                st = os.fstat(f.fileno())
+                if not stat.S_ISREG(st.st_mode):
+                    return self._reply(404, "Not found.\n")
+                left = st.st_size
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Length", str(left))
+                self.send_header("Content-Disposition", 'attachment; filename="%s"' % name)
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                if self.command == "HEAD":
+                    return
+                while left > 0:
+                    chunk = f.read(min(CHUNK, left))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+
+        def _log_query(self, query):
+            try:
+                q = urllib.parse.parse_qs(query, max_num_fields=8)
+            except ValueError:
+                q = {}
+            return ((q.get("level") or [""])[0].strip()[:FILTER_MAX],
+                    (q.get("logger") or [""])[0].strip()[:FILTER_MAX])
+
         def _json(self, doc):
             return self._reply(200, json.dumps(doc, indent=1) + "\n", "application/json")
 
@@ -332,12 +674,16 @@ def make_handler(reader, log):
                 q = {}
             name = (q.get("q") or [""])[0].strip()[:FILTER_MAX]
             every = (q.get("all") or ["0"])[0] not in ("", "0")
-            return name, every
+            node = (q.get("node") or [""])[0].strip()[:FILTER_MAX]
+            return name, every, node
 
         def do_GET(self):
             path, _, query = self.path.partition("?")
             links = lanserver.links(NAME, self.connection.getsockname()[0])
             if path == "/":
+                return self._reply(200, _doc("Aircraft", _diagram_html(reader.graph()), links, REFRESH_S),
+                                   "text/html; charset=utf-8")
+            if path == "/status":
                 return self._reply(200, _doc(TITLE, _status_html(reader.status(), reader.packs()), links),
                                    "text/html; charset=utf-8")
             if path == "/keys":
@@ -351,6 +697,28 @@ def make_handler(reader, log):
                 return self._json(reader.keys(*self._query(query)))
             if path == "/api/packs":
                 return self._json(reader.packs())
+            if path == "/api/graph":
+                return self._json(reader.graph())
+            if path == "/recordings":
+                return self._reply(200, _doc("Recordings", _recordings_html(reader.recordings()), links),
+                                   "text/html; charset=utf-8")
+            if path.startswith("/recordings/"):
+                name = urllib.parse.unquote(path[len("/recordings/"):])
+                found = reader.recording_path(name)
+                if found is None:
+                    return self._reply(404, "Not found.\n")
+                return self._file(found, os.path.basename(found))
+            if path == "/api/recordings":
+                return self._json(reader.recordings())
+            if path == "/log":
+                return self._reply(200, _doc("Recent log", _log_html(reader.log(*self._log_query(query))), links),
+                                   "text/html; charset=utf-8")
+            if path == "/log.txt":
+                rows = reader.log_records(*self._log_query(query))
+                return self._reply(200, "".join(logring.format_record(r) + "\n" for r in rows),
+                                   extra=[("Content-Disposition", 'attachment; filename="fixgw-recent.log"')])
+            if path == "/api/log":
+                return self._json(reader.log(*self._log_query(query)))
             return self._reply(404, "Not found.\n")
 
         do_HEAD = do_GET
@@ -372,7 +740,8 @@ class Plugin(plugin.PluginBase):
         self.status = OrderedDict()
         self.allow = lanserver.parse_allow(config.get("allow"), self.log)
         self.address = (config.get("host", ""), int(config.get("port", PORT)))
-        self.reader = Reader(os.path.expanduser(str(config.get("pack_status") or PACK_STATUS)))
+        self.reader = Reader(os.path.expanduser(str(config.get("pack_status") or PACK_STATUS)),
+                             profile_path=os.path.expanduser(str(config.get("profile") or PROFILE)))
         self.server = None
 
     def run(self):
@@ -403,5 +772,6 @@ class Plugin(plugin.PluginBase):
         self.status["Listening"] = "%s:%d" % (self.address[0] or "*", self.server.server_address[1]) \
             if self.server else "no"
         self.status["Pack status file"] = "found" if os.path.exists(self.reader.pack_path) else "not on this box"
+        self.status["Aircraft profile"] = "found" if os.path.exists(self.reader.profile_path) else "not on this box"
         self.status["Connections dropped"] = self.server.dropped if self.server else 0
         return self.status

@@ -1,4 +1,6 @@
 from collections import deque
+import socket
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -11,12 +13,16 @@ class FakeLog:
     def __init__(self):
         self.debug_messages = []
         self.info_messages = []
+        self.warning_messages = []
 
     def debug(self, message):
         self.debug_messages.append(message)
 
     def info(self, message):
         self.info_messages.append(message)
+
+    def warning(self, message):
+        self.warning_messages.append(message)
 
 
 class FakeItem:
@@ -525,3 +531,71 @@ def test_plugin_lifecycle_for_client_server_both_and_invalid_types(monkeypatch):
         failing.stop()
 
     assert ("start", "FakeThread") in events
+
+
+def test_full_send_queue_drops_client_and_never_blocks_the_writer():
+    """A client that stops reading fills its send queue. The writer thread
+    that publishes to it must not wait on the queue, the queue must stay at
+    its bound, and the client is dropped once, with a warning (BRF35)."""
+    parent = FakeParent()
+    parent.config["send_queue_size"] = 5
+    drops = []
+    connection = netfix_plugin.Connection(
+        parent, FakeSocket(), ("10.0.0.1", 12345), lambda: drops.append(1)
+    )
+
+    # Nothing takes from the queue: the send thread is not running.
+    writer = threading.Thread(
+        target=lambda: [
+            connection.subscription_handler("ALT", float(i), None)
+            for i in range(1000)
+        ]
+    )
+    writer.start()
+    writer.join(5.0)
+
+    assert not writer.is_alive()
+    assert connection.queue.qsize() <= 5
+    assert connection.dropped is True
+    assert drops == [1]
+    warnings = parent.log.warning_messages
+    assert len(warnings) == 1
+    assert "Dropping client 10.0.0.1 port 12345" in warnings[0]
+    assert connection.conn.shutdown_calls == [socket.SHUT_RDWR]
+
+
+def test_send_thread_exits_when_the_exit_sentinel_does_not_fit():
+    """The receive thread's exit signal must not block on a full queue
+    either; the send thread stops after the next message instead."""
+    parent = FakeParent()
+    parent.config["send_queue_size"] = 2
+    connection = make_connection(parent)
+    connection.send(b"one")
+    connection.send(b"two")
+
+    connection.signal_exit()  # returns at once, the queue is full
+    thread = netfix_plugin.SendThread(connection)
+    thread.run()
+
+    assert connection.conn.sent == []
+    assert thread.running is False
+    assert connection.conn.closed is True
+
+
+def test_send_thread_exits_when_the_socket_send_fails():
+    """A send thread blocked in sendall() when its client is dropped gets an
+    error from the shut-down socket, and exits instead of dying with it."""
+    connection = make_connection()
+
+    def fail_sendall(_data):
+        raise BrokenPipeError("shut down")
+
+    connection.conn.sendall = fail_sendall
+    connection.send(b"one")
+    connection.send(b"two")
+    thread = netfix_plugin.SendThread(connection)
+    thread.run()
+
+    assert thread.msg_sent == 0
+    assert thread.running is False
+    assert connection.conn.closed is True

@@ -103,6 +103,22 @@ Function catalog
     ``inputs: [ac_lat, ac_lon, wp_lat, wp_lon, desired_course]`` (course in
     degrees true).  Positive = right of the desired course.
 
+``magvar``
+    Magnetic variation at ``inputs: [LAT, LONG]`` from the World Magnetic
+    Model, positive west (``MAGVAR = -declination``).  The model is WMM2025
+    (``fixgw/magmodel/WMM2025.COF``, valid 2025.0 to 2030.0); the date is
+    the system clock's.  An optional ``altitude`` key (ft MSL, the shipped
+    config uses ``TALT``) is used while it is fresh and good, else sea
+    level; it moves the value by hundredths of a degree.  The position's
+    ``old`` / ``bad`` / ``fail`` flags carry to the output, and it is also
+    ``bad`` outside the model's dates, in the WMM's blackout zone near the
+    magnetic poles (H under 2000 nT), and beyond ``MAGVAR``'s +-30 range.
+
+    A simulator writes its own ``MAGVAR``, so the function stands aside for
+    the rest of the run once a position comes from one of ``stand_aside_for``
+    (default ``[demo, fgfs, xplane]``) or any other module writes the
+    output.  The key keeps one writer either way.
+
 ``aoa``
     Angle-of-attack estimator.  ``inputs`` are
     ``[PITCH, IAS, ANORM, VS, HEAD, <tuning ...>]`` followed by nine tuning

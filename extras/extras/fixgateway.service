@@ -20,6 +20,10 @@
 # Simple way to ensure it always stays running
 # Not tested but should work with automatic login too
 #
+# Cap the journal too: install journald-aerocommons.conf from this directory
+# (SystemMaxUse= and RuntimeMaxUse=; instructions in that file).  journald's
+# limits are system-wide and cannot be set in this unit.
+#
 [Unit]
 Description=fixgateway
 PartOf=graphical-session.target

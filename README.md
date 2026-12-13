@@ -40,14 +40,14 @@ The central database maps named keys to typed, bounded, toleranced values. Key d
 
 | Domain | Example Keys |
 |---|---|
-| Navigation | `LAT`, `LONG`, `ALT`, `IAS`, `TAS`, `GS`, `HEAD`, `TRACK`, `XTE` |
+| Navigation | `LAT`, `LONG`, `ALT`, `IAS`, `TAS`, `GS`, `HEAD`, `TRACK`, `CDI` |
 | AHRS | `PITCH`, `ROLL`, `YAW`, `ALAT`, `ALONG`, `ANORM` |
-| Engine | `RPM1`, `MAP1`, `EGT11`–`EGT16`, `CHT11`–`CHT16`, `OILP1`, `OILT1`, `FFLOW1` |
+| Engine | `TACH1`, `MAP1`, `EGT11`–`EGT16`, `CHT11`–`CHT16`, `OILP1`, `OILT1`, `FUELF1` |
 | Control surfaces | `CTLPTCH`, `CTLROLL`, `CTLYAW`, `CTLFLAP`, `CTLATP`, `CTLCOLL` |
-| Electrical | `VOLT1`, `CURR1`, `ALT1` |
-| COM/NAV radios | `COM1ACT`, `COM1SBY`, `NAV1ACT`, `NAV1SBY` |
-| Trims | `PITCHTRIM`, `ROLLTRIM`, `YAWTRIM` |
-| Autopilot | `APENG`, `APALT`, `APHDG`, `APSPD` |
+| Electrical | `VOLT`, `CURRNT` |
+| COM/NAV radios | `COMACTFREQ1`, `COMSTDFREQ1`, `NAV1FREQ`, `NAV1STDFREQ` |
+| Trims | `TRIMP`, `TRIMR`, `TRIMY` |
+| Autopilot | `APENG`, `APLAT`, `APVERT`, `ALTSEL`, `HEADBUG`, `IASSEL`, `VSSEL` |
 
 Each key has defined type, min/max bounds, units, and a **tolerance (stale data) timer** — if a key is not updated within its tol window it is marked stale, which pyEfis can display as a failure flag.
 
