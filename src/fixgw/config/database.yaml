@@ -29,6 +29,9 @@ entries:
 # Moving-map setting keys (MAPRANGE, MAPDCLTR, the layer keys). They lived in
 # custom.yaml until AER-7665; before it, so an older copy there still wins.
 - include: database/map.yaml
+# Fuel computer keys (FUELC2): fuel used, remaining, endurance and the
+# FUELCMD channel. Before custom.yaml for the same reason.
+- include: database/fuel.yaml
 #################################################
 # If you want to modify or add new items place do so in the file
 # database/custom.yaml

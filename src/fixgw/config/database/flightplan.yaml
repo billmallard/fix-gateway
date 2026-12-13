@@ -788,10 +788,10 @@ items:
 # message is not an engine message, so it has its own key: FPLMSG keeps one
 # writer, and an engine refusal the pilot has not read is never overwritten.
 - key: XFILL
-  description: "X-Plane crossfill switch: 0 off, 1 send the loaded plan to X-Plane (2, both ways, is FPLX6)"
+  description: "X-Plane crossfill switch: 0 off, 1 send the loaded plan to X-Plane, 2 both ways (an edit in X-Plane is also taken into our plan, FPLX6)"
   type: int
   min: 0
-  max: 1
+  max: 2
   initial: 1
   tol: 0
 
@@ -805,6 +805,146 @@ items:
 
 - key: XFMSG
   description: "X-Plane crossfill message (<=32 chars), e.g. \"XP SENT 6\", \"XP NO APPROACH\", \"XP NO FIX BLOSS\", \"XP MOVED ELZUS 0.8NM\", \"XP NO LINK\" (crossfill on, the in-sim plugin out of reach), or empty when there is nothing to say"
+  type: str
+  initial: ""
+  tol: 0
+
+# --- X-Plane's plan, for the importer (FPLX6, AER-8025) ----------------------
+# With XFILL 2, an edit made in X-Plane's navigator crosses back. The xplane
+# plugin's crossfill adapter writes X-Plane's plan here, as X-Plane's saved
+# .fms text has it: the en-route entries from the departure airport to the
+# destination (an off-route direct-to the G1000 appends after the destination
+# is left out), and the procedures by coded ident. Every entry, then the
+# header, XFCOUNT and XFBASE, and XFSEQ last (the FPLSEQ idiom). One pyEfis
+# display, the one configured as the importer, rebuilds the plan from its own
+# navdata and commits it as an ordinary edit, or refuses the whole of it; it
+# answers on XFACK, after XFAMSG. The adapter writes no other display's keys,
+# and the editor writes only XFACK and XFAMSG. Brief FPLX1 sections 3.2, 5.5
+# and 7. Not persisted.
+- key: XFfID
+  description: X-Plane's plan, en-route entry %f ident (a user waypoint keeps its whole ident)
+  type: str
+  initial: ""
+  tol: 0
+
+- key: XFfTYPE
+  description: "X-Plane's plan, en-route entry %f type, as FPLfTYPE: 1 airport, 2 VOR, 3 NDB, 4 fix, 5 user waypoint (a lat/lon entry)"
+  type: int
+  min: 0
+  max: 6
+  initial: 0
+  tol: 0
+
+- key: XFfVIA
+  description: "X-Plane's plan, en-route entry %f airway it is reached by (\"V27\"), or empty when direct (the departure and destination airports have none)"
+  type: str
+  initial: ""
+  tol: 0
+
+- key: XFfLAT
+  description: X-Plane's plan, en-route entry %f latitude, X-Plane's own (it settles an ident with two places)
+  type: float
+  min: -90.0
+  max: 90.0
+  initial: 0.0
+  tol: 0
+
+- key: XFfLON
+  description: X-Plane's plan, en-route entry %f longitude, X-Plane's own
+  type: float
+  min: -180.0
+  max: 180.0
+  initial: 0.0
+  tol: 0
+
+- key: XFDEPRWY
+  description: X-Plane's plan, departure runway (DEPRWY, "RW25"), or empty
+  type: str
+  initial: ""
+  tol: 0
+
+- key: XFSID
+  description: X-Plane's plan, SID by coded ident (SID, "FLOUT5"), or empty
+  type: str
+  initial: ""
+  tol: 0
+
+- key: XFSIDTR
+  description: X-Plane's plan, the SID's transition (SIDTRANS, "RZS"), or empty
+  type: str
+  initial: ""
+  tol: 0
+
+- key: XFSTAR
+  description: X-Plane's plan, STAR by coded ident (STAR, "PITBL2"), or empty
+  type: str
+  initial: ""
+  tol: 0
+
+- key: XFSTARTR
+  description: X-Plane's plan, the STAR's transition (STARTRANS, "PORPS"), or empty
+  type: str
+  initial: ""
+  tol: 0
+
+- key: XFDESRWY
+  description: X-Plane's plan, destination runway (DESRWY, "RW30"), or empty
+  type: str
+  initial: ""
+  tol: 0
+
+- key: XFAPP
+  description: X-Plane's plan, approach by coded ident (APP, "R30"), or empty
+  type: str
+  initial: ""
+  tol: 0
+
+- key: XFAPPTR
+  description: X-Plane's plan, the approach's transition (APPTRANS, "GVO"), or empty
+  type: str
+  initial: ""
+  tol: 0
+
+- key: XFCYC
+  description: X-Plane's navdata cycle (the saved text's CYCLE, "2611"), or empty
+  type: str
+  initial: ""
+  tol: 0
+
+- key: XFCOUNT
+  description: X-Plane's plan, number of en-route entries (XFfID...), the airports included
+  type: int
+  min: 0
+  max: 100
+  initial: 0
+  tol: 0
+
+- key: XFBASE
+  description: The FPLSEQ on the bus when X-Plane's edit was seen. The importer refuses the plan (XP EDIT LOST) if FPLSEQ has moved since, so a commit on the glass is never overwritten by an X-Plane edit made at the same time (the glass wins)
+  type: int
+  min: 0
+  max: 2147483647
+  initial: 0
+  tol: 0
+
+- key: XFSEQ
+  description: X-Plane's plan counter, written last after every entry, the header, XFCOUNT and XFBASE (0 = none since start)
+  type: int
+  min: 0
+  max: 2147483647
+  initial: 0
+  tol: 0
+
+- key: XFACK
+  description: "The importer's answer (editor-written, after XFAMSG): XFSEQ when the plan is committed, -XFSEQ when it is refused, XFAMSG saying why (the FPLCMDACK idiom)"
+  type: int
+  min: -2147483648
+  max: 2147483647
+  initial: 0
+  tol: 0
+
+- key: XFAMSG
+  description: "Why the importer refused X-Plane's plan (editor-written, <=32 chars), e.g. \"XP FIX ABCDE NOT IN 2611\", \"XP EDIT LOST\", or empty on a commit"
   type: str
   initial: ""
   tol: 0
