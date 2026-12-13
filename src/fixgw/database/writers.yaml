@@ -3081,8 +3081,8 @@ FUELCMD: {units: '', kind: command, no_writer: 'FUELC4 (pyEfis#814): the panel''
 FUELCMDACK: {units: '', no_writer: 'FUELC3 (fix-gateway#479): the fuel plugin writes it; FUELC2 mints the key ahead of its writer (doc/fuel_computer.md section 10)'}
 FUELDEST: {units: gal, no_writer: 'FUELC6 (fix-gateway#481): the fuel plugin''s stage 2 writes it; FUELC2 mints the key ahead of its writer (doc/fuel_computer.md section 10)'}
 FUELDIFF: {units: gal, no_writer: 'FUELC3 (fix-gateway#479): the fuel plugin writes it; FUELC2 mints the key ahead of its writer (doc/fuel_computer.md section 10)'}
-FUELF1: {units: gal/hr, writers: [canfix, shadin], sim: [demo, fgfs]}
-FUELF2: {units: gal/hr, writers: [canfix, shadin]}
+FUELF1: {units: gal/hr, quality: {shadin: 'none: ZO, four digits in tenths of gal/hr (Shadin Z format, Garmin GNS 480 IM 560-0982-01 Rev L Table B-4); the Z checksum is not checked'}, writers: [canfix, shadin], sim: [demo, fgfs]}
+FUELF2: {units: gal/hr, quality: {shadin: 'none: ZM, four digits in tenths of gal/hr (Shadin Z format, Garmin GNS 480 IM 560-0982-01 Rev L Table B-4); the Z checksum is not checked'}, writers: [canfix, shadin]}
 FUELFT: {units: gal/hr, no_writer: 'FUELC3 (fix-gateway#479): the fuel plugin writes it; FUELC2 mints the key ahead of its writer (doc/fuel_computer.md section 10)'}
 FUELMSG: {units: '', no_writer: 'FUELC3 (fix-gateway#479): the fuel plugin writes it; FUELC2 mints the key ahead of its writer (doc/fuel_computer.md section 10)'}
 FUELP1: {units: psi, writers: [canfix], sim: [demo]}

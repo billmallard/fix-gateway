@@ -64,29 +64,29 @@ def plugin(monkeypatch):
 
 def test_fuel_messages_reach_the_database_and_shutdown_is_clean(plugin):
     make, made = plugin
-    p = make([b"ZO012\n", b"ZM034\n", b"ZR12.5\n"])
+    p = make([b"ZO0120\n", b"ZM0340\n", b"ZR12.5\n"])
 
     p.start()
     wait_until(lambda: ("FUELQT", 12.5) in made["writes"])
     p.shutdown()
 
     assert made["args"] == ("/dev/ttySHA", 9600, 0.5)
-    assert made["writes"] == [("FUELF1", 120.0), ("FUELF2", 340.0), ("FUELQT", 12.5)]
+    assert made["writes"] == [("FUELF1", 12.0), ("FUELF2", 34.0), ("FUELQT", 12.5)]
     assert p.thread.is_alive() is False
     assert p.get_status() == shadin.OrderedDict()
 
 
 def test_a_serial_error_is_logged_and_the_plugin_reads_on(plugin, caplog):
     make, made = plugin
-    p = make([b"ZO001\n", shadin.serial.SerialException(), b"ZO002\n"])
+    p = make([b"ZO0010\n", shadin.serial.SerialException(), b"ZO0020\n"])
 
     with caplog.at_level(logging.ERROR, logger="fixgw.shadin"):
         p.start()
-        wait_until(lambda: ("FUELF1", 20.0) in made["writes"])
+        wait_until(lambda: ("FUELF1", 2.0) in made["writes"])
         p.shutdown()
 
     assert "Serial port error" in [r.getMessage() for r in caplog.records]
-    assert made["writes"] == [("FUELF1", 10.0), ("FUELF1", 20.0)]
+    assert made["writes"] == [("FUELF1", 1.0), ("FUELF1", 2.0)]
 
 
 def test_a_port_that_will_not_open_is_logged_and_ends_the_worker(plugin, caplog):
