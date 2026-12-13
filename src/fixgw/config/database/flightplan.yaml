@@ -366,9 +366,12 @@ items:
 # another navigator needs: approach prefixes D and S both read VORDME, and
 # the name is cut at 24 characters. On a departure, arrival, approach or
 # missed row the editor also writes the procedure as the navdata codes it.
-# A missed row repeats its approach's three. Empty on a waypoint or airway
-# row, and on a procedure row from an editor that predates them, which a
-# reader treats as "not known", never as a guess from FPLSfID.
+# A missed row repeats its approach's three. Empty means "not known", never a
+# guess from FPLSfID. The engine reads them on procedure rows only, so a
+# waypoint or airway row has none. An editor from before FPLX7 does not write
+# them: its procedure rows keep whatever is on the bus, empty after a start or
+# an earlier commit's codes. The X-Plane crossfill checks every procedure leg,
+# so a stale code rolls the plan back by name; it never loads the wrong one.
 - key: FPLSfPID
   description: 'Flight plan segment %f coded procedure ident, as the navdata codes it: "R30", "S29", "FLOUT5", "PITBL2". Empty when not a procedure or not known'
   type: str

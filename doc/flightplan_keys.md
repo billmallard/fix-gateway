@@ -219,14 +219,23 @@ always be turned back into the ident the navdata codes. Approach prefixes
 `D` and `S` both read `VORDME`, and names are cut at 24 characters. So on a
 departure, arrival, approach or missed row the editor also writes `PID`,
 `TRN` and `RWY`, as the navdata codes them. A missed row repeats its
-approach's three. They are empty on a waypoint or airway row. They are also
-empty on a procedure row written by an editor from before FPLX7, and a
-reader then treats the procedure as not known: it never guesses the code
-back from `ID`. The engine checks none of them. It keeps them with the route,
-persists them, and republishes them on restore. A database from before FPLX7
-has no such keys, and every reader and writer of them treats that as all
-three empty. The X-Plane crossfill (below) is their reader: it sends
-procedures by these codes, and leaves out a procedure row without a `PID`.
+approach's three. Empty means not known: a reader never guesses the code
+back from `ID`. The engine reads them on procedure rows only, so a waypoint
+or airway row has none, whatever is on the bus. It checks none of them. It
+keeps them with the route, persists them, and republishes them on restore.
+A database from before FPLX7 has no such keys, and every reader and writer
+of them treats that as all three empty. The X-Plane crossfill (below) is
+their reader: it sends procedures by these codes, and leaves out a procedure
+row without a `PID`.
+
+An editor from before FPLX7 writes six fields a row and leaves these three
+alone. Its procedure rows then carry whatever is on the bus: empty after a
+start, or the codes of an earlier commit (a downgraded pyEfis, or two heads
+on different versions). The crossfill bounds that: it reads the codes on
+procedure rows only, and its leg-for-leg check rolls back a procedure whose
+legs are not the plan's (`XP NO APP R30`, `XP APP R30 DIFFERS`), so a wrong
+procedure never reaches the sim. Release fix-gateway first, then the pyEfis
+that writes them.
 
 **Kind 0 is "waypoint", not Direct-To.** It is one waypoint the pilot
 entered, flown as a straight leg from the slot before it, exactly as every

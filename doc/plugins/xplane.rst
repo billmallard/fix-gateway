@@ -415,11 +415,13 @@ ground: see "Not in flight" below.
   ``SIDTRANS`` and ``DEPRWY``, ``STAR`` and ``STARTRANS``, ``APP``, ``APPTRANS``
   and ``DESRWY``, from the segment table's ``FPLSfPID``/``TRN``/``RWY``
   (``doc/flightplan_keys.md``). X-Plane builds their legs from its own
-  navdata. A procedure row without a ``PID`` (written by a pyEfis from before
-  FPLX7, or a procedure the pilot has cut) is left out, the state reads
-  partial, and the message names the first part left out (``XP NO SID``,
-  ``XP NO STAR``, ``XP NO APPROACH``). Altitude and speed constraints are
-  never sent.
+  navdata. A procedure row without a ``PID`` (a procedure the pilot has cut,
+  or one a pyEfis from before FPLX7 wrote on an empty bus) is left out, the
+  state reads partial, and the message names the first part left out
+  (``XP NO SID``, ``XP NO STAR``, ``XP NO APPROACH``). Such a pyEfis can also
+  leave an earlier commit's codes on a procedure row; the leg check below
+  then rolls the plan back by name. Altitude and speed constraints are never
+  sent.
 * At most 100 entries; a longer plan is refused (``XP TOO LONG 102``).
 
 **The check.** The in-sim plugin saves X-Plane's plan, loads ours, waits for the
