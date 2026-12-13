@@ -172,6 +172,27 @@ jobs:
         _pyefis/tests/flightplan/test_engine_enums.py
         _pyefis/tests/instruments/hsi/test_source_enums.py
         _pyefis/tests/instruments/autopilot/test_mode_enums.py
+    # MAGVAR2b (AER-7919): the magmodel pack, mp-magmodel/1, is written by
+    # makerplane-data's builder (packtools/magmodel.py) and read by fixgw.magmodel.
+    # This builds it with makerplane-data's own code, from the NCEI zip that repo
+    # records, and loads it here, so a format change one side makes and the other
+    # does not fails here. The main pytest step skips the module (no checkout).
+    - name: Check out makerplane-data's magmodel builder and its WMM2025 fixture
+      uses: actions/checkout@v6
+      with:
+        repository: billmallard/makerplane-data
+        ref: dev
+        path: _makerplane_data
+        sparse-checkout: |
+          packtools/__init__.py
+          packtools/magmodel.py
+          packtools/packmeta.py
+          tests/fixtures/magmodel/
+        sparse-checkout-cone-mode: false
+    - name: The magmodel pack makerplane-data builds loads here (mp-magmodel/1)
+      env:
+        MAKERPLANE_DATA_DIR: ${{ github.workspace }}/_makerplane_data
+      run: pytest -p no:cacheprovider -o addopts="-ra" tests/test_magmodel_crossrepo.py
 
     - name: Test evidence record and job summary
       if: always() && steps.pytest.outcome != 'skipped'
