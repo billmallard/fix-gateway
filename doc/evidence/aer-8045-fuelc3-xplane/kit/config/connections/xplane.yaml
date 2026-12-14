@@ -1,0 +1,17 @@
+# AER-8045: X-Plane's engine and fuel only, read over RREF. Nothing is sent
+# to the sim but the subscriptions.
+xplane:
+    load: XPLANE
+    module: fixgw.plugins.xplane
+    ipaddress: 10.110.10.167
+    udp_in:  49031
+    udp_out: 49000
+    send_interval: 0.1
+    datarefs:
+        # kg/s -> gal/hr at X-Plane's avgas 6.0 lb/gal (2.72155 kg/gal). The
+        # comparison is a ratio, so the density cancels.
+        FUELF1: ["sim/cockpit2/engine/indicators/fuel_flow_kg_sec[0]", 1322.775]
+        TACH1:  "sim/cockpit2/engine/indicators/engine_speed_rpm[0]"
+        # Fuel on board, kg -> gal: FUELQT (compute sum) is X-Plane's own figure.
+        FUELQ1: [sim/flightmodel/weight/m_fuel_total, 0.367437]
+    dataref_hz: 10
