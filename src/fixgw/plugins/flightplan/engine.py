@@ -1032,11 +1032,15 @@ class Engine:
         missed-approach segment still ahead of the active TO slot, or the
         plan's last slot when there is none. A loaded approach brings its
         missed with it, and fuel at the destination must not be charged
-        for flying it. Once the missed is the active segment the
-        destination is behind, and the plan's end (the MAHP) is what is
-        left, so the key then reads the same as FPLREMDIS."""
+        for flying it. None while the TO slot is inside a missed segment:
+        the destination is behind, and the keys read `fail` until the plan
+        points at one again (Bill, AER-8050)."""
         for seg in self.segments:
-            if seg.kind == SEGKIND_MISSED and seg.first > self.act_leg:
+            if seg.kind != SEGKIND_MISSED:
+                continue
+            if seg.first <= self.act_leg <= seg.last:
+                return None
+            if seg.first > self.act_leg:
                 return seg.first - 1
         return self.count
 
@@ -2454,8 +2458,13 @@ class Engine:
 
         rem_dis = self._along_plan_nm(wp_dis, self.count)
         rem_ete = int(round(rem_dis / gs_kt * 3600.0)) if gs_kt > 0 else 0
-        dest_dis = self._along_plan_nm(wp_dis, self._destination_slot())
-        dest_ete = int(round(dest_dis / gs_kt * 3600.0)) if gs_kt > 0 else 0
+        dest_slot = self._destination_slot()
+        if dest_slot is None:
+            # Flying the missed: the destination is behind (Bill, AER-8050).
+            dest_dis, dest_ete = 0.0, 0
+        else:
+            dest_dis = self._along_plan_nm(wp_dis, dest_slot)
+            dest_ete = int(round(dest_dis / gs_kt * 3600.0)) if gs_kt > 0 else 0
 
         wp_next = ""
         if self.act_leg and self.act_leg < self.count:
@@ -2484,6 +2493,7 @@ class Engine:
             "rem_ete": rem_ete,
             "dest_dis": dest_dis,
             "dest_ete": dest_ete,
+            "dest_fail": dest_slot is None,
             "act_seg": self._segment_index(self.act_leg),
             "seg_rem": self._segment_remaining_nm(wp_dis),
             "alert": alert,

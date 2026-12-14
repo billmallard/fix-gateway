@@ -634,7 +634,7 @@ items:
   tol: 5000
 
 - key: FPLDESTDIS
-  description: "Flight plan distance to the destination (FUELC5) -- to the last slot before a loaded missed-approach segment, or to the end of the plan when there is none. Reads as FPLREMDIS once the missed is being flown"
+  description: "Flight plan distance to the destination (FUELC5) -- to the last slot before a loaded missed-approach segment, or to the end of the plan when there is none. Fail while the missed is being flown"
   type: float
   min: 0.0
   max: 9999.9

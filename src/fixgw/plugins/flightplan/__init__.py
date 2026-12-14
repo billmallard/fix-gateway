@@ -584,11 +584,13 @@ class MainThread(threading.Thread):
     def _write_dest(self, out, fail, bad):
         """FPLDESTDIS/FPLDESTETE (FUELC5): distance and time to the
         destination, the last slot before a loaded missed approach. Same
-        flags as FPLREMDIS/FPLREMETE. A database without the keys (a config
+        flags as FPLREMDIS/FPLREMETE, plus `fail` while the missed is
+        flown (the destination is behind, AER-8050). A database without the keys (a config
         edited before FUELC5) turns the output off with one log line, as
         FPLTURN does: guidance does not depend on them."""
         if self._dest_missing:
             return
+        fail = fail or out.get("dest_fail", False)
         try:
             self._setval("FPLDESTDIS", out["dest_dis"], fail=fail, bad=bad)
             self._setval("FPLDESTETE", out["dest_ete"], fail=fail, bad=bad or out.get("wp_ete_bad", False))

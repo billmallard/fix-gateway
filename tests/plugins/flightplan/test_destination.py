@@ -99,15 +99,32 @@ def test_flying_to_the_map_the_destination_is_the_map():
     assert out["dest_dis"] == pytest.approx(3.0, abs=0.05)
 
 
-def test_flying_the_missed_the_destination_is_behind_and_reads_the_plans_end():
-    # Once the missed is the active segment, the MAHP is what is left.
+def test_flying_the_missed_the_destination_is_behind_and_fails():
+    # Bill, AER-8050: while the TO slot is inside the missed, the
+    # destination is behind the aircraft, so the keys fail rather than
+    # copy FPLREMDIS to the MAHP.
     e = engine.Engine()
     route, segments = approach_route()
     load(e, route, "APR", 1, segments)
-    e.handle_command(f"1 ACT {MAP_SLOT + 1}", (0.0, 0.0, True))  # MAP -> MA1
+    for slot in (MAP_SLOT + 1, MAP_SLOT + 2):  # MAP -> MA1, MA1 -> MAHP
+        e.handle_command(f"1 ACT {slot}", (0.0, 0.0, True))
+        out = _fly(e, 5.0 * (slot - 1) - 2.0)
+        assert out["dest_fail"] is True, slot
+        assert out["dest_dis"] == 0.0 and out["dest_ete"] == 0
+        assert out["fail"] is False and out["rem_dis"] > 0.0  # guidance itself is good
 
-    out = _fly(e, 32.0)
-    assert out["dest_dis"] == out["rem_dis"] == pytest.approx(8.0, abs=0.05)
+
+def test_the_destination_comes_back_when_the_plan_points_at_one_again():
+    e = engine.Engine()
+    route, segments = approach_route()
+    load(e, route, "APR", 1, segments)
+    e.handle_command(f"1 ACT {MAP_SLOT + 1}", (0.0, 0.0, True))
+    assert _fly(e, 32.0)["dest_fail"] is True
+
+    e.handle_command("1 ACT 5", (0.0, 0.0, True))  # re-fly the approach from the IAF
+    out = _fly(e, 18.0, now=1001.0)
+    assert out["dest_fail"] is False
+    assert out["dest_dis"] == pytest.approx(12.0, abs=0.05)  # 2 nm to IAF, then IAF .. MAP
 
 
 def test_no_plan_and_vectors_read_zero_with_rem():
@@ -173,3 +190,20 @@ def test_fpldestete_is_bad_below_30kt_as_fplremete_is(database, tmp_path):
     assert database.get_raw_item("FPLREMETE").bad is True
     assert database.get_raw_item("FPLDESTETE").bad is True
     assert database.get_raw_item("FPLDESTDIS").bad is False
+
+
+def test_fpldestdis_and_fpldestete_fail_on_the_bus_while_the_missed_is_flown(database, tmp_path):
+    pl = _on_the_bus(database, tmp_path, 120.0)
+    database.write("LONG", nm_to_deg_lon(32.0))
+    database.write("FPLCMD", f"2 ACT {MAP_SLOT + 1}")
+    pl.thread._run_update_cycle()
+    for key in ("FPLDESTDIS", "FPLDESTETE"):
+        assert database.get_raw_item(key).fail is True, key
+    assert database.get_raw_item("FPLREMDIS").fail is False
+
+    database.write("LONG", nm_to_deg_lon(18.0))
+    database.write("FPLCMD", "3 ACT 5")
+    pl.thread._run_update_cycle()
+    for key in ("FPLDESTDIS", "FPLDESTETE"):
+        assert database.get_raw_item(key).fail is False, key
+    assert database.read("FPLDESTDIS")[0] == pytest.approx(12.0, abs=0.05)
