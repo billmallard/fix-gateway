@@ -232,6 +232,7 @@ missing, stale or turned off too, `FPLINTEG` stays true and `FPLMSG` reads
 | `WPNAME`, `WPLAT`, `WPLON`, `WPFROM`, `WPNEXT` | TO, FROM and next waypoints |
 | `WPDIS`, `WPETE` | distance (nm) and time (s) to the TO waypoint; `WPETE` is bad below 30 kt |
 | `FPLREMDIS`, `FPLREMETE`, `FPLSEGREM` | distance and time to the end of the plan, distance to the end of the segment |
+| `FPLDESTDIS`, `FPLDESTETE` | distance and time to the destination: the end of the plan, less a loaded missed approach |
 | `FPLALERT` | waypoint alert |
 | `FPLTURN` | `L`/`R` while flying the coded turn that opens a `DF` |
 | `FPLHOLDSLOT`, `FPLHOLDENT`, `FPLHOLDCOMMIT` | the next hold's slot and its entry (`DIRECT`/`TEARDROP`/`PARALLEL`), predicted before the fix, committed (true) once flown |

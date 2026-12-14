@@ -1013,12 +1013,36 @@ class Engine:
         k = self._segment_index(self.act_leg)
         if k == 0:
             return 0.0
+        return self._along_plan_nm(wp_dis, self.segments[k - 1].last)
+
+    def _along_plan_nm(self, wp_dis, last):
+        """Distance to the active TO fix plus the legs from it to slot
+        `last`. With no TO slot (an off-route direct-to) it is the
+        distance to the fix alone."""
         rem = wp_dis
-        for i in range(self.act_leg, self.segments[k - 1].last):
-            rem += geo.distance_nm(
-                self.route[i - 1].lat, self.route[i - 1].lon, self.route[i].lat, self.route[i].lon
-            )
+        if self.act_leg > 0:
+            for i in range(self.act_leg, last):
+                rem += geo.distance_nm(
+                    self.route[i - 1].lat, self.route[i - 1].lon, self.route[i].lat, self.route[i].lon
+                )
         return rem
+
+    def _destination_slot(self):
+        """FPLDESTDIS's end (FUELC5): the last slot before the first
+        missed-approach segment still ahead of the active TO slot, or the
+        plan's last slot when there is none. A loaded approach brings its
+        missed with it, and fuel at the destination must not be charged
+        for flying it. None while the TO slot is inside a missed segment:
+        the destination is behind, and the keys read `fail` until the plan
+        points at one again (Bill, AER-8050)."""
+        for seg in self.segments:
+            if seg.kind != SEGKIND_MISSED:
+                continue
+            if seg.first <= self.act_leg <= seg.last:
+                return None
+            if seg.first > self.act_leg:
+                return seg.first - 1
+        return self.count
 
     def _faf_map_idx(self):
         faf_idx = map_idx = None
@@ -1832,6 +1856,8 @@ class Engine:
             "wp_ete": 0,
             "rem_dis": 0.0,
             "rem_ete": 0,
+            "dest_dis": 0.0,
+            "dest_ete": 0,
             "act_seg": self._segment_index(self.act_leg),
             "seg_rem": 0.0,
             "alert": False,
@@ -2287,6 +2313,8 @@ class Engine:
                 "wp_ete": 0,
                 "rem_dis": 0.0,
                 "rem_ete": 0,
+                "dest_dis": 0.0,
+                "dest_ete": 0,
                 "act_seg": 0,
                 "seg_rem": 0.0,
                 "alert": False,
@@ -2428,13 +2456,15 @@ class Engine:
         wp_ete_bad = gs_kt < 30.0
         wp_ete = int(round(wp_dis / gs_kt * 3600.0)) if gs_kt > 0 else 0
 
-        rem_dis = wp_dis
-        if self.act_leg > 0:
-            for i in range(self.act_leg, self.count):
-                rem_dis += geo.distance_nm(
-                    self.route[i - 1].lat, self.route[i - 1].lon, self.route[i].lat, self.route[i].lon
-                )
+        rem_dis = self._along_plan_nm(wp_dis, self.count)
         rem_ete = int(round(rem_dis / gs_kt * 3600.0)) if gs_kt > 0 else 0
+        dest_slot = self._destination_slot()
+        if dest_slot is None:
+            # Flying the missed: the destination is behind (Bill, AER-8050).
+            dest_dis, dest_ete = 0.0, 0
+        else:
+            dest_dis = self._along_plan_nm(wp_dis, dest_slot)
+            dest_ete = int(round(dest_dis / gs_kt * 3600.0)) if gs_kt > 0 else 0
 
         wp_next = ""
         if self.act_leg and self.act_leg < self.count:
@@ -2461,6 +2491,9 @@ class Engine:
             "wp_ete_bad": wp_ete_bad,
             "rem_dis": rem_dis,
             "rem_ete": rem_ete,
+            "dest_dis": dest_dis,
+            "dest_ete": dest_ete,
+            "dest_fail": dest_slot is None,
             "act_seg": self._segment_index(self.act_leg),
             "seg_rem": self._segment_remaining_nm(wp_dis),
             "alert": alert,
@@ -2503,6 +2536,8 @@ class Engine:
             "wp_ete": 0,
             "rem_dis": 0.0,
             "rem_ete": 0,
+            "dest_dis": 0.0,
+            "dest_ete": 0,
             "act_seg": self._segment_index(self.act_leg),
             "seg_rem": 0.0,
             "alert": False,

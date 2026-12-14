@@ -190,6 +190,7 @@ class MainThread(threading.Thread):
         self._ta_missing = False
         self._turn_missing = False
         self._hold_entry_missing = False
+        self._dest_missing = False
         self._last_update_time = 0.0
         self._restoring = False
         self._last_persisted = None
@@ -581,6 +582,24 @@ class MainThread(threading.Thread):
             self.log.warning("flightplan: no FPLHOLDSLOT/FPLHOLDENT/FPLHOLDCOMMIT in the database, so hold "
                              "entries are not published (database/flightplan.yaml predates HOLDENT1)")
 
+    def _write_dest(self, out, fail, bad):
+        """FPLDESTDIS/FPLDESTETE (FUELC5): distance and time to the
+        destination, the last slot before a loaded missed approach. Same
+        flags as FPLREMDIS/FPLREMETE, plus `fail` while the missed is
+        flown (the destination is behind, AER-8050). A database without the keys (a config
+        edited before FUELC5) turns the output off with one log line, as
+        FPLTURN does: guidance does not depend on them."""
+        if self._dest_missing:
+            return
+        fail = fail or out.get("dest_fail", False)
+        try:
+            self._setval("FPLDESTDIS", out["dest_dis"], fail=fail, bad=bad)
+            self._setval("FPLDESTETE", out["dest_ete"], fail=fail, bad=bad or out.get("wp_ete_bad", False))
+        except KeyError:
+            self._dest_missing = True
+            self.log.warning("flightplan: no FPLDESTDIS/FPLDESTETE in the database, so the distance to the "
+                             "destination is not published (database/flightplan.yaml predates FUELC5)")
+
     def _write_outputs(self, out):
         fail = out.get("fail", False)
         bad = out.get("bad", False)
@@ -615,6 +634,7 @@ class MainThread(threading.Thread):
         self._setval("WPETE", out["wp_ete"], fail=fail, bad=bad or wp_ete_bad)
         self._setval("FPLREMDIS", out["rem_dis"], fail=fail, bad=bad)
         self._setval("FPLREMETE", out["rem_ete"], fail=fail, bad=bad or wp_ete_bad)
+        self._write_dest(out, fail, bad)
         self._setval("FPLACTSEG", out["act_seg"])
         self._setval("FPLSEGREM", out["seg_rem"], fail=fail, bad=bad)
         self._setval("FPLALERT", out["alert"])

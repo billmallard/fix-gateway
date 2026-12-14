@@ -135,7 +135,7 @@ listed in full, with types/ranges/writers, in `doc/flightplan_keys.md`
   A vector leg (`VA`/`VM`/`FM`/`VI`) is accepted at load but never flown:
   reaching one (by `ACT`/`DTO` or mid-flight sequencing) forces `FPLSTATE =
   SUSP` and `FPLPHASE = "VECTORS"`, with `FPLCRS`/`FPLXTK`/`FPLCDI`/`WPDIS`/
-  `WPETE`/`FPLREMDIS`/`FPLREMETE` all reading 0 — the box invents no
+  `WPETE`/`FPLREMDIS`/`FPLREMETE`/`FPLDESTDIS`/`FPLDESTETE` all reading 0 — the box invents no
   heading, and no distance to one either (guardrail 4). `RESUME` off a
   vector leg activates the next slot from the aircraft's actual position,
   not a resumed track, or posts `"NO NEXT LEG"` and stays suspended if

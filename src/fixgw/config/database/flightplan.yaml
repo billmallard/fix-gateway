@@ -633,6 +633,24 @@ items:
   initial: 0
   tol: 5000
 
+- key: FPLDESTDIS
+  description: "Flight plan distance to the destination (FUELC5) -- to the last slot before a loaded missed-approach segment, or to the end of the plan when there is none. Fail while the missed is being flown"
+  type: float
+  min: 0.0
+  max: 9999.9
+  units: nM
+  initial: 0.0
+  tol: 5000
+
+- key: FPLDESTETE
+  description: "Flight plan time to the destination (FUELC5), FPLDESTDIS at the current groundspeed (bad when GS < 30 kt)"
+  type: int
+  min: 0
+  max: 86400
+  units: s
+  initial: 0
+  tol: 5000
+
 - key: FPLACTSEG
   description: "Flight plan active segment (RS1) -- FPLfSGI of the active TO slot FPLACTLEG, 0 = none (no plan active, or an off-route direct-to)"
   type: int
