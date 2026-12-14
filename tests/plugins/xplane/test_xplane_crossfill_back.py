@@ -98,7 +98,7 @@ def test_xp_route_takes_the_saved_texts_en_route_lines_and_procedures():
 
 def test_xp_route_leaves_out_an_off_route_direct_to():
     # FPLX2 4.7 item 4: the G1000 appends the fix after the destination.
-    msg = dict(T1_READ, plan=T1_READ["plan"] + "3 RZS DRCT 0.000000 34.509533 -119.770988\n")
+    msg = dict(T1_READ, plan=T1_READ["plan"] + "3 RZS DRCT 0.000000 34.509533 -119.770989\n")
     route = crossfill.xfpl_block(msg)
     assert [e["id"] for e in route.entries] == ["KSBA", "RZS", "GVO", "KSMX"]
     assert route.dropped == ["RZS"]
@@ -106,20 +106,20 @@ def test_xp_route_leaves_out_an_off_route_direct_to():
 
 def test_xp_route_keeps_a_user_waypoints_whole_ident():
     text = ("I\n1100 Version\nCYCLE 2611\nADEP KSBA\nADES KSMX\nNUMENR 3\n"
-            "1 KSBA ADEP 13.000000 34.426193 -119.841499\n"
+            "1 KSBA ADEP 14.000000 34.426192 -119.841492\n"
             "28 BENCH DRCT 0.000000 34.700000 -120.300000\n"
-            "1 KSMX ADES 261.000000 34.899933 -120.458076\n")
+            "1 KSMX ADES 261.000000 34.899944 -120.458083\n")
     msg = {"plan": text, "entries": {"primary": [
-        {"type": 1, "id": "KSBA", "lat": 34.426193, "lon": -119.841499},
+        {"type": 1, "id": "KSBA", "lat": 34.426192, "lon": -119.841492},
         {"type": 2048, "id": "BENCH1", "lat": 34.7, "lon": -120.3},
-        {"type": 1, "id": "KSMX", "lat": 34.899933, "lon": -120.458076}], "approach": []}}
+        {"type": 1, "id": "KSMX", "lat": 34.899944, "lon": -120.458083}], "approach": []}}
     route = crossfill.xfpl_block(msg)
     assert route.entries[1] == {"id": "BENCH1", "type": 5, "via": "", "lat": 34.7, "lon": -120.3}
 
 
 def test_xp_route_drops_a_runway_with_no_procedure():
     text = ("I\n1100 Version\nADEP KSBA\nDEPRWY RW25\nADES KSMX\nAPPTRANS GVO\nNUMENR 2\n"
-            "1 KSBA ADEP 0.0 34.426193 -119.841499\n1 KSMX ADES 0.0 34.899933 -120.458076\n")
+            "1 KSBA ADEP 0.0 34.426192 -119.841492\n1 KSMX ADES 0.0 34.899944 -120.458083\n")
     route = crossfill.xfpl_block({"plan": text, "entries": {"primary": [], "approach": []}})
     assert route.header == {}
 
