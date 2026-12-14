@@ -24,17 +24,26 @@ SR22, 2026-12-01), recorded against XPNavData 2611 and rebuilt by
   FAA leg altitude (the KSMX RNAV 12 missed approach's CA to 800 ft), so the
   name and altitude are kept. It is never compared, and takes the position of
   the entry before it.
+- A lat/lon entry that is not a runway (type 2048: XFT1, or BLOSS, which
+  X-Plane's data lacks): X-Plane made it from the point the gateway sent, so
+  it holds the gateway's coordinates and is kept. The script refuses one more
+  than 1e-5 deg from every point the gateway sent under that ident.
 - The plan text X-Plane re-saved (`"plan"`) gets the same position and
   elevation on each of its lines, in X-Plane's format (`%.6f`, trailing space).
+  A departure re-saved in flight holds the aircraft's altitude there, not the
+  airport's elevation, and keeps it.
 - Lines the gateway sent (`"dir": "out"`) are the gateway's own, from its FAA
   data, and are unchanged.
 
 The script refuses to run unless it writes the original back byte for byte
-with its own formatting, and unless every ident has an FAA record. To rebuild:
+with its own formatting, unless every ident has an FAA record, and unless
+every line of the plan text has an entry to take its position from. To rebuild:
 
     python3 fplx3_faa_rebuild.py ORIGINAL.jsonl FAACIFP18 > fplx3_g1000_plugin.jsonl
 
-The original log is not in this repository. The FAA file is in the CIFP
+The original log is not in this repository. The same script rebuilt the
+FPLX4 and FPLX5a bench logs in `doc/evidence/` and xplane-fpl-bridge's
+`bench/` logs (AER-7986); it still rebuilds this fixture byte for byte. The FAA file is in the CIFP
 download from https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/cifp/.
 
 What changed against the recording: positions by at most 1.1e-5 deg (under

@@ -692,7 +692,11 @@ def test_get_status_reports_route_state_and_active_leg(database, tmp_path):
     database.write("FPLCMD", "1 ACT 2")
 
     status = pl.get_status()
-    assert status == {"Route": "R1", "State": "LEG", "ActiveLeg": 2, "Database": "OK"}
+    assert status == {"Route": "R1", "State": "LEG", "ActiveLeg": 2, "RAIM": "not run", "Database": "OK"}
+    # RAIM3: the last automatic prediction, once the worker has run it.
+    pl.thread._raim_pack_cfg = str(tmp_path / "no-pack.json")
+    pl.thread._raim_drain()
+    assert pl.get_status()["RAIM"] == "no data: NO PACK"
 
 
 # ---------------------------------------------------------------------------

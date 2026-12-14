@@ -160,14 +160,18 @@ def test_mavlink_encoding_decodes_to_truth(database):
         assert flags(database, key) == (False, False, False), key
 
 
-def test_mavlink_tas_is_the_plugins_ias_not_truth(database):
-    # The plugin writes TAS from VFR_HUD.airspeed (its comment: "use IAS in
-    # its place"), so a lane fed by MAVLink never shows truth TAS.  Pinned so
-    # a scenario author does not judge TAS against truth on this protocol.
+def test_mavlink_tas_is_ias_at_the_isa_density_of_the_pressure_altitude(database):
+    # The plugin computes TAS from VFR_HUD.airspeed (IAS) at the ISA density
+    # of SCALED_PRESSURE's pressure altitude, at standard temperature
+    # (BRF44).  It is not truth TAS: the truth's TAS and OAT are not a
+    # standard day, and MAVLink carries no OAT.  Pinned so a scenario author
+    # does not judge TAS against truth on this protocol.
     lane = MavLane()
     for _t, _v in run(emulator("mavlink", steady()), lane, ticks(0, 2)):
         pass
-    assert value(database, "TAS") == pytest.approx(104.6, abs=0.01)
+    tas = airdata.true_airspeed(TRUTH["ias"], TRUTH["palt"])
+    assert value(database, "TAS") == pytest.approx(tas, abs=0.05)
+    assert tas != pytest.approx(TRUTH["tas"], abs=1.0)
 
 
 def test_mavlink_attitude_follows_a_moving_profile_each_cycle(database):

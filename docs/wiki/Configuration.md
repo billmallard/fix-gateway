@@ -138,7 +138,7 @@ state_persist:
   keys:              # keys whose last value should persist
     - NAVSRC
     - GPSSRC
-    - MAPDCLTR         # ...and the other moving-map keys, then XFILL
+    - MAPDCLTR         # ...and the other moving-map keys, then XFILL and PITCHSET
   # state_file: "{CONFIG}/persist_state.json"   # optional; default shown
   # restore_delay: 2.0                           # seconds after start
 ```
@@ -187,3 +187,7 @@ Under systemd, also cap the journal itself: copy
 `extras/extras/journald-aerocommons.conf` to
 `/etc/systemd/journald.conf.d/50-aerocommons.conf` and restart
 `systemd-journald`. It sets `SystemMaxUse=200M` and `RuntimeMaxUse=50M`.
+
+`recent log records` in `default.yaml` (2000) is how many log records the
+gateway also keeps in memory, for the `aircraft_page` plugin's log view
+([[Plugins]]). `0` turns it off.

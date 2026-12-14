@@ -1,0 +1,822 @@
+{
+ "almanac": {
+  "format": "yuma",
+  "origin": "navcen",
+  "satellites": [
+   {
+    "af0": 0.0001173019409,
+    "af1": -7.275957614e-12,
+    "e": 0.002304553986,
+    "health": 0,
+    "i0": 0.9555885381,
+    "m0": -2.128276254,
+    "omega0": -1.751797821,
+    "omega_dot": -7.977475151e-09,
+    "prn": 1,
+    "sqrt_a": 5153.681152,
+    "toa_s": 61440.0,
+    "w": 0.147390986
+   },
+   {
+    "af0": 0.0002202987671,
+    "af1": 7.275957614e-12,
+    "e": 0.01739549637,
+    "health": 0,
+    "i0": 0.9602504016,
+    "m0": -0.8738469863,
+    "omega0": -1.913252669,
+    "omega_dot": -7.817468486e-09,
+    "prn": 2,
+    "sqrt_a": 5153.635254,
+    "toa_s": 61440.0,
+    "w": -0.66620531
+   },
+   {
+    "af0": 0.0001354217529,
+    "af1": -1.818989404e-11,
+    "e": 0.006820678711,
+    "health": 0,
+    "i0": 0.9964187924,
+    "m0": 1.927117668,
+    "omega0": -0.754203226,
+    "omega_dot": -7.817468486e-09,
+    "prn": 3,
+    "sqrt_a": 5153.655273,
+    "toa_s": 61440.0,
+    "w": 1.291554898
+   },
+   {
+    "af0": 6.38961792e-05,
+    "af1": 0.0,
+    "e": 0.004112243652,
+    "health": 0,
+    "i0": 0.9740262681,
+    "m0": -1.287772377,
+    "omega0": 0.3112479226,
+    "omega_dot": -7.851755629e-09,
+    "prn": 4,
+    "sqrt_a": 5153.596191,
+    "toa_s": 61440.0,
+    "w": -2.885439209
+   },
+   {
+    "af0": -0.0002384185791,
+    "af1": 0.0,
+    "e": 0.005106449127,
+    "health": 0,
+    "i0": 0.9826189574,
+    "m0": -0.7150852178,
+    "omega0": -0.817560827,
+    "omega_dot": -7.954617056e-09,
+    "prn": 5,
+    "sqrt_a": 5153.556152,
+    "toa_s": 61440.0,
+    "w": 1.508573482
+   },
+   {
+    "af0": -0.0004320144653,
+    "af1": 1.455191523e-11,
+    "e": 0.004064559937,
+    "health": 0,
+    "i0": 0.9842248435,
+    "m0": -3.052077235,
+    "omega0": -1.793667706,
+    "omega_dot": -7.668890869e-09,
+    "prn": 6,
+    "sqrt_a": 5153.76123,
+    "toa_s": 61440.0,
+    "w": -0.558380242
+   },
+   {
+    "af0": -0.000244140625,
+    "af1": -3.637978807e-12,
+    "e": 0.02109766006,
+    "health": 0,
+    "i0": 0.951106438,
+    "m0": 2.427561299,
+    "omega0": 1.31729589,
+    "omega_dot": -7.828897534e-09,
+    "prn": 7,
+    "sqrt_a": 5153.685547,
+    "toa_s": 61440.0,
+    "w": -1.936641757
+   },
+   {
+    "af0": 0.0002717971802,
+    "af1": -1.091393642e-11,
+    "e": 0.01237010956,
+    "health": 0,
+    "i0": 0.94044647,
+    "m0": -1.094363091,
+    "omega0": -2.924858695,
+    "omega_dot": -8.137481816e-09,
+    "prn": 8,
+    "sqrt_a": 5153.526855,
+    "toa_s": 61440.0,
+    "w": 0.571325077
+   },
+   {
+    "af0": 0.0006084442139,
+    "af1": -1.091393642e-11,
+    "e": 0.003800392151,
+    "health": 0,
+    "i0": 0.9684476114,
+    "m0": -0.4744640777,
+    "omega0": 0.2452185885,
+    "omega_dot": -7.943188009e-09,
+    "prn": 9,
+    "sqrt_a": 5153.581543,
+    "toa_s": 61440.0,
+    "w": 2.10638894
+   },
+   {
+    "af0": -0.0004720687866,
+    "af1": 1.091393642e-11,
+    "e": 0.01178407669,
+    "health": 0,
+    "i0": 0.9958974786,
+    "m0": 1.039764835,
+    "omega0": -0.7567225347,
+    "omega_dot": -7.817468486e-09,
+    "prn": 10,
+    "sqrt_a": 5153.608887,
+    "toa_s": 61440.0,
+    "w": -2.235514094
+   },
+   {
+    "af0": -0.00013256073,
+    "af1": 1.091393642e-11,
+    "e": 0.002766132355,
+    "health": 0,
+    "i0": 0.9611432264,
+    "m0": -1.868860479,
+    "omega0": -1.780888403,
+    "omega_dot": -7.897471819e-09,
+    "prn": 11,
+    "sqrt_a": 5153.664062,
+    "toa_s": 61440.0,
+    "w": -2.233234845
+   },
+   {
+    "af0": -0.0005950927734,
+    "af1": 0.0,
+    "e": 0.009036064148,
+    "health": 0,
+    "i0": 0.9583329256,
+    "m0": 1.886491895,
+    "omega0": 2.437131077,
+    "omega_dot": -7.943188009e-09,
+    "prn": 12,
+    "sqrt_a": 5153.716309,
+    "toa_s": 61440.0,
+    "w": 1.591317439
+   },
+   {
+    "af0": 0.0004739761353,
+    "af1": 3.637978807e-12,
+    "e": 0.0025806427,
+    "health": 0,
+    "i0": 0.9588662236,
+    "m0": 1.633566326,
+    "omega0": 2.328906036,
+    "omega_dot": -7.920329914e-09,
+    "prn": 13,
+    "sqrt_a": 5153.695312,
+    "toa_s": 61440.0,
+    "w": 1.770293974
+   },
+   {
+    "af0": 0.0007448196411,
+    "af1": 0.0,
+    "e": 0.007696151733,
+    "health": 0,
+    "i0": 0.9416149319,
+    "m0": 1.628595494,
+    "omega0": 2.378173559,
+    "omega_dot": -8.114623721e-09,
+    "prn": 14,
+    "sqrt_a": 5153.599121,
+    "toa_s": 61440.0,
+    "w": -2.670447457
+   },
+   {
+    "af0": 0.0004634857178,
+    "af1": 3.637978807e-12,
+    "e": 0.01694536209,
+    "health": 0,
+    "i0": 0.946738188,
+    "m0": -2.096943498,
+    "omega0": 0.09476263689,
+    "omega_dot": -8.183198006e-09,
+    "prn": 15,
+    "sqrt_a": 5153.539551,
+    "toa_s": 61440.0,
+    "w": 1.583143449
+   },
+   {
+    "af0": 0.0003757476807,
+    "af1": 7.275957614e-12,
+    "e": 0.01560163498,
+    "health": 0,
+    "i0": 0.9573562113,
+    "m0": -0.05045358685,
+    "omega0": 2.453684662,
+    "omega_dot": -7.954617056e-09,
+    "prn": 16,
+    "sqrt_a": 5153.713867,
+    "toa_s": 61440.0,
+    "w": 0.962153497
+   },
+   {
+    "af0": -0.0002212524414,
+    "af1": 0.0,
+    "e": 0.0125617981,
+    "health": 0,
+    "i0": 0.9559360806,
+    "m0": -1.119402257,
+    "omega0": -2.816122827,
+    "omega_dot": -7.920329914e-09,
+    "prn": 17,
+    "sqrt_a": 5153.697754,
+    "toa_s": 61440.0,
+    "w": -1.040284651
+   },
+   {
+    "af0": -0.0001993179321,
+    "af1": 7.275957614e-12,
+    "e": 0.006639957428,
+    "health": 0,
+    "i0": 0.9692086097,
+    "m0": -3.030754303,
+    "omega0": -1.802574982,
+    "omega_dot": -7.828897534e-09,
+    "prn": 18,
+    "sqrt_a": 5153.692383,
+    "toa_s": 61440.0,
+    "w": -2.794619008
+   },
+   {
+    "af0": 0.0007038116455,
+    "af1": 0.0,
+    "e": 0.01193666458,
+    "health": 0,
+    "i0": 0.9550192874,
+    "m0": 0.587712007,
+    "omega0": -2.772493507,
+    "omega_dot": -7.943188009e-09,
+    "prn": 19,
+    "sqrt_a": 5153.558105,
+    "toa_s": 61440.0,
+    "w": 3.089578121
+   },
+   {
+    "af0": 0.0003280639648,
+    "af1": 3.637978807e-12,
+    "e": 0.001961231232,
+    "health": 0,
+    "i0": 0.9637917401,
+    "m0": 1.433523397,
+    "omega0": 0.2494404062,
+    "omega_dot": -7.988904198e-09,
+    "prn": 20,
+    "sqrt_a": 5153.598145,
+    "toa_s": 61440.0,
+    "w": -1.566692104
+   },
+   {
+    "af0": 0.0002927780151,
+    "af1": -1.091393642e-11,
+    "e": 0.001092910767,
+    "health": 0,
+    "i0": 0.965811082,
+    "m0": 1.583044579,
+    "omega0": -0.7561068452,
+    "omega_dot": -8.137481816e-09,
+    "prn": 21,
+    "sqrt_a": 5153.621094,
+    "toa_s": 61440.0,
+    "w": -0.330180751
+   },
+   {
+    "af0": 0.0001373291016,
+    "af1": 7.275957614e-12,
+    "e": 0.01120567322,
+    "health": 0,
+    "i0": 0.9568528739,
+    "m0": -0.4988639596,
+    "omega0": 2.45709717,
+    "omega_dot": -7.931758961e-09,
+    "prn": 22,
+    "sqrt_a": 5153.648926,
+    "toa_s": 61440.0,
+    "w": -0.939710039
+   },
+   {
+    "af0": 0.00071144104,
+    "af1": 3.637978807e-12,
+    "e": 0.006966590881,
+    "health": 0,
+    "i0": 0.9907382698,
+    "m0": 2.010316277,
+    "omega0": -0.7901326812,
+    "omega_dot": -7.863184676e-09,
+    "prn": 23,
+    "sqrt_a": 5153.563477,
+    "toa_s": 61440.0,
+    "w": -2.672191162
+   },
+   {
+    "af0": 0.0003118515015,
+    "af1": 1.455191523e-11,
+    "e": 0.01910543442,
+    "health": 0,
+    "i0": 0.9354011113,
+    "m0": -2.869661228,
+    "omega0": 1.203861831,
+    "omega_dot": -8.000333246e-09,
+    "prn": 24,
+    "sqrt_a": 5153.663574,
+    "toa_s": 61440.0,
+    "w": 1.206785981
+   },
+   {
+    "af0": 0.0003643035889,
+    "af1": -3.637978807e-12,
+    "e": 0.01201438904,
+    "health": 0,
+    "i0": 0.9467082275,
+    "m0": 1.881586602,
+    "omega0": 2.340256595,
+    "omega_dot": -8.046049436e-09,
+    "prn": 25,
+    "sqrt_a": 5153.692383,
+    "toa_s": 61440.0,
+    "w": 0.998174706
+   },
+   {
+    "af0": -0.0003929138184,
+    "af1": 0.0,
+    "e": 0.01186800003,
+    "health": 0,
+    "i0": 0.9274196175,
+    "m0": 0.8132397649,
+    "omega0": 2.260619173,
+    "omega_dot": -8.240343243e-09,
+    "prn": 26,
+    "sqrt_a": 5153.579102,
+    "toa_s": 61440.0,
+    "w": 0.765767254
+   },
+   {
+    "af0": 0.0,
+    "af1": 0.0,
+    "e": 0.01479387283,
+    "health": 0,
+    "i0": 0.9495424967,
+    "m0": -0.8932891442,
+    "omega0": -2.890523142,
+    "omega_dot": -8.057478483e-09,
+    "prn": 27,
+    "sqrt_a": 5153.620117,
+    "toa_s": 61440.0,
+    "w": 0.909962572
+   },
+   {
+    "af0": -0.0003452301025,
+    "af1": 1.091393642e-11,
+    "e": 0.0004959106445,
+    "health": 0,
+    "i0": 0.9619821221,
+    "m0": 2.894850945,
+    "omega0": 1.294594397,
+    "omega_dot": -7.726036106e-09,
+    "prn": 28,
+    "sqrt_a": 5153.661621,
+    "toa_s": 61440.0,
+    "w": -0.018343354
+   },
+   {
+    "af0": -0.0001964569092,
+    "af1": 7.275957614e-12,
+    "e": 0.003607749939,
+    "health": 0,
+    "i0": 0.9586564997,
+    "m0": -1.189718573,
+    "omega0": -2.798654321,
+    "omega_dot": -7.897471819e-09,
+    "prn": 29,
+    "sqrt_a": 5153.573242,
+    "toa_s": 61440.0,
+    "w": 2.890916749
+   },
+   {
+    "af0": 0.0004377365112,
+    "af1": 1.091393642e-11,
+    "e": 0.008246421814,
+    "health": 0,
+    "i0": 0.9364617152,
+    "m0": 2.241202482,
+    "omega0": 1.304267539,
+    "omega_dot": -7.977475151e-09,
+    "prn": 30,
+    "sqrt_a": 5153.555176,
+    "toa_s": 61440.0,
+    "w": -2.251835111
+   },
+   {
+    "af0": -0.0001001358032,
+    "af1": 3.637978807e-12,
+    "e": 0.01118469238,
+    "health": 0,
+    "i0": 0.9547496424,
+    "m0": 1.366697861,
+    "omega0": 1.342675857,
+    "omega_dot": -7.794610391e-09,
+    "prn": 31,
+    "sqrt_a": 5153.630859,
+    "toa_s": 61440.0,
+    "w": 1.048587846
+   },
+   {
+    "af0": 0.0003814697266,
+    "af1": 1.455191523e-11,
+    "e": 0.009863853455,
+    "health": 0,
+    "i0": 0.9713358096,
+    "m0": -0.3230366549,
+    "omega0": 0.2631155303,
+    "omega_dot": -7.908900866e-09,
+    "prn": 32,
+    "sqrt_a": 5153.584473,
+    "toa_s": 61440.0,
+    "w": -1.962746769
+   }
+  ],
+  "sources": [
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "1caa6f192506c4f3cb73262ba02013c13db66b0f9bcf2072b02a55418e9f2c5e",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/almanac/current_yuma.alm"
+   }
+  ],
+  "toa_gps": "2026-11-29T17:04:00Z",
+  "toa_s": 61440.0,
+  "week": 2447,
+  "week_mod1024": 399
+ },
+ "attribution": "GPS almanac and NANUs: U.S. Coast Guard Navigation Center (NAVCEN)",
+ "generated": "2026-11-27T16:00:00Z",
+ "license": "LicenseRef-US-Government-Work",
+ "license_url": "https://www.usa.gov/government-copyright",
+ "nanu": {
+  "considered": [
+   2025002,
+   2025054,
+   2025066,
+   2025073,
+   2025087,
+   2026017,
+   2026031,
+   2026033,
+   2026036,
+   2026043,
+   2026044,
+   2026047,
+   2026049,
+   2026054,
+   2026056,
+   2026063,
+   2026064,
+   2026066,
+   2026072,
+   2026074,
+   2026075,
+   2026080,
+   2026084,
+   2026085,
+   2026088,
+   2026089,
+   2026090,
+   2026091,
+   2026092,
+   2026093,
+   2026094,
+   2026095,
+   2026096,
+   2026097,
+   2026098,
+   2026099,
+   2026100,
+   2026101,
+   2026102,
+   2026103,
+   2026104,
+   2026105
+  ],
+  "general": [],
+  "latest": 2026105,
+  "latest_dtg": "2026-11-25T16:57:00Z",
+  "lookback_days": 45,
+  "outages": [
+   {
+    "nanu": 2026089,
+    "prn": 31,
+    "ref": 2026086,
+    "start": "2026-10-13T18:13:00Z",
+    "stop": "2026-10-13T21:06:00Z",
+    "svn": 52,
+    "type": "FCSTSUMM"
+   },
+   {
+    "nanu": 2026090,
+    "prn": 17,
+    "ref": 2026087,
+    "start": "2026-10-15T17:18:00Z",
+    "stop": "2026-10-15T19:40:00Z",
+    "svn": 53,
+    "type": "FCSTSUMM"
+   },
+   {
+    "nanu": 2026096,
+    "prn": 8,
+    "ref": 2026093,
+    "start": "2026-10-23T02:45:00Z",
+    "stop": "2026-10-23T07:09:00Z",
+    "svn": 72,
+    "type": "FCSTSUMM"
+   },
+   {
+    "nanu": 2026098,
+    "prn": 15,
+    "ref": 2026094,
+    "start": "2026-10-27T16:17:00Z",
+    "stop": "2026-10-27T19:20:00Z",
+    "svn": 55,
+    "type": "FCSTSUMM"
+   },
+   {
+    "nanu": 2026099,
+    "prn": 12,
+    "ref": 2026095,
+    "start": "2026-10-29T16:19:00Z",
+    "stop": "2026-10-29T19:43:00Z",
+    "svn": 58,
+    "type": "FCSTSUMM"
+   },
+   {
+    "nanu": 2026100,
+    "prn": 18,
+    "ref": 2026097,
+    "start": "2026-10-29T21:31:00Z",
+    "stop": "2026-10-30T03:04:00Z",
+    "svn": 75,
+    "type": "FCSTSUMM"
+   },
+   {
+    "nanu": 2026102,
+    "prn": 12,
+    "ref": 2026101,
+    "start": "2026-11-10T20:57:00Z",
+    "stop": "2026-11-11T03:33:00Z",
+    "svn": 58,
+    "type": "FCSTSUMM"
+   },
+   {
+    "nanu": 2026104,
+    "prn": 21,
+    "ref": 2026103,
+    "start": "2026-11-22T09:37:00Z",
+    "stop": "2026-11-22T13:04:00Z",
+    "svn": 81,
+    "type": "UNUSABLE"
+   },
+   {
+    "nanu": 2026105,
+    "prn": 6,
+    "ref": null,
+    "start": "2026-12-03T16:00:00Z",
+    "stop": "2026-12-04T04:00:00Z",
+    "svn": 67,
+    "type": "FCSTDV"
+   }
+  ],
+  "sources": [
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "48270344c7c9e67aa3277d94c5f367d10e9414bace2b7380141fbef2d94dfc04",
+    "url": "https://navcen.uscg.gov/gps-constellation"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "828ea7b68764a9bd4f112da67b4c7c6010fea1580cc0286eb69a414320da098b",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2025/2025002.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "522e854d9f2165efa07aa92a119181f27745edd9d9a4ebf39b349d0d40660849",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2025/2025054.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "7dc4fbcb22ade4e7e5a970443f73fb2122aa624113f05f95097d78f0d4297107",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2025/2025066.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "00195bd64db027e674a47c1c45291c1a0c53ba80e2445e6daf5cbece819f5d3d",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2025/2025073.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "0ebebf1b9b45657db7ab7f19994236cf4a8d95201b2abe34a57e58b788d038de",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2025/2025087.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "8f4b472fa2cfc801c8b8c7bd3e6fa223df1872813f72e56c5f4c3c9f319af835",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026017.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "8ba783d3906f269b6a568c827b90c0a6a9ecc54d050701876130513d2499c85c",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026031.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "7ca07ff07ffd8fdd31a2f4bacb32559ac5db611eb167839a6194ae7c095ffad2",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026033.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "9bffa841b126c383d8f4f65c4001bd0410376426a22c72568b9646bcac92803b",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026036.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "d1f11844c1f7d0586b784e5dd1e6617f830e5f4c3f1fcd510b74db848cfb3f41",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026043.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "061f72ae3fbb90e4148337f98fa398fb22e965312e46c03180827a67eff90eda",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026044.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "ff92152a7641ebd7f996ae6ffa361bf49ad4afdc3d2d8224b2adebad80d9fabc",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026047.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "fd0b4f47c48f4c373bc3a13b810dd8f405daba791a9e9561ebb0e02bccdd451d",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026049.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "cbaca3ba008484afc84f478fdcd0c9c1376254a50a67f419261932b5633a8dbd",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026054.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "c0e60d1423281743e5875bfacb05e7498b6db22c3f7b09d1e43968a2fa99a896",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026056.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "530338fbf4a620fbba64f4d17c84dacb767ab60e53021770168a9f7fdcd8861e",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026063.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "29f2b0b7b34c4cee5ba880a212232dbe64561ac9db3029493a4b2632b10d0162",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026064.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "4832295222ded518c2e650a1dc12d6cb3b201c863831776c5bf1658732f888ff",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026066.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "d96850153458899a605c91b9145eea7cff14b13dff0aa78aad31892eafc4dd19",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026072.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "111449cac7f71ac524a9b95b64a87c177f69fdcd76a0e0cb2b9f03a006d6081f",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026074.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "3fd9809780c2cb02a24e7455c63b9540a01e5738d6a89e3f4e748ef6f1b4e6e3",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026075.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "aeb2c333c501cb95bd132dbbb7d3ee14aa6c351e2a6af4ce283df9eedd6b32d4",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026080.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "4bb2799e1eafb3ead50862be9975b6d72dfdcbcca6c75b43f59e386b3db886e5",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026084.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "7e3f12be878327ff1445e8340cacc56a5c2ba6df3ea1fb0a768c9a86373491ff",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026085.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "f8737bcb9691a65999769413149d90f56b7eab975c9942e24eaee3d83ddc3347",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026088.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "c4d2d40a14f78c37ed516a5a83f010cee60c3ab3cd0e9ca551de5206db3bdc05",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026089.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "1f07195cf995fa59a8f37dfced7f266f9c67e6418d3b5b2aa2cdeb126ed85505",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026090.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "3e564b43466d7ed9bf1debac5d8cd1cd216dd03967e01af72984795b946f7d4b",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026091.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "159088b79bf93e723ef3eb8b21fcc6fc778a07834a77d6f95fdf2addb67afe3c",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026092.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "5ed7c894ad09a13c1779dd79ec42292da5358bd5ab4bea5fb5ed3992eb5a19c7",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026093.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "78b9b61239ffe48802ed9af781f96d47e270eb474eefe57d7a636b54de529361",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026094.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "f6d1db0ffca88e821b8a3da06ef706510ebf198ea173b2568d1dff0940212322",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026095.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "760498c6b622a2190926de3dbe9d144786eabb6c5f622e590a899c6038821c2c",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026096.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "1ee0c81a06ab557b12b7e4e4a43383db907e4e131f66368f0bb9cfa8d9c48a97",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026097.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "e4fa72d1f4a979432c8d9570e23eb3f985527ec1ba1f4cd8121272c9f03f3644",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026098.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "442c38146a0170c1d020a4dc279d1a666001318599bb828fc829da954903bc00",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026099.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "3b35b2d734542561758a57ef1b0615fa6910f6255b2e127b8a422ed6a6c11b09",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026100.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "aaa4a2b8381efbe497670e615d1bcc290a09cab9af9f48829e01da895ff43b53",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026101.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "f3aeb77ea20d963008b8a23b060440e88a40a921172cf5f9bd6f6de4ac5be034",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026102.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "cb757a893073dc2396bdbd84a6c6d9975a88e0772dd81dfc4f23690281d65a6a",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026103.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "7c64320125f949a55be5587ae22a977a690f321205140fe1cb5fade1291ee031",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/2026/2026104.nnu"
+   },
+   {
+    "retrieved": "2026-11-27T16:00:00Z",
+    "sha256": "1f53b810d2099dae2618611dc27439aef759ca02f3b8b9d37051c4ae2d2a9f4f",
+    "url": "https://navcen.uscg.gov/sites/default/files/gps/nanu/current_nanu.nnu"
+   }
+  ]
+ },
+ "schema": "mp-gnss/1"
+}

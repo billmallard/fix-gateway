@@ -1,0 +1,3 @@
+2026-12-14T08:32:08Z start: private gateway pid 368425, X-Plane 10.110.10.167, case collide
+2026-12-14T08:32:09Z start: xf6_glass.py pid 368446
+2026-12-14T08:35:57Z stop: XFMSG seen: "XFMSG": "XP EDIT LOST, HELD IN FLIGHT" "XFMSG": "XP HELD IN FLIGHT" "XFMSG": "XP NO LINK" 

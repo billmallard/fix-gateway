@@ -57,17 +57,31 @@ def test_parse_writes_fuel_messages_and_handles_optional_second_engine():
     parent = FakeParent()
     thread = shadin_for(parent)
 
-    thread._parse(b"noiseZO012\n")
-    thread._parse(b"ZM034\n")
+    thread._parse(b"noiseZO0131\r\n")
+    thread._parse(b"ZM0123\r\n")
     thread._parse(b"ZR12.5\n")
     parent.keys.remove("FUELF2")
-    thread._parse(b"ZM099\n")
+    thread._parse(b"ZM0099\n")
 
     assert parent.writes == [
-        ("FUELF1", 120.0),
-        ("FUELF2", 340.0),
+        ("FUELF1", 13.1),
+        ("FUELF2", 12.3),
         ("FUELQT", 12.5),
     ]
+
+
+def test_fuel_flow_is_tenths_of_a_gallon_per_hour():
+    # Shadin "Z" format: ZO and ZM are dddd, "Fuel Flow in tenths of
+    # gallons/hour" (Garmin GNS 480 Installation Manual 560-0982-01 Rev L,
+    # Table B-4, p. B-6).  9.9 gal/hr and 99.9 gal/hr, inside FUELF1's
+    # 0-100 range; the old x10 read them 99 and 999 (clamped to 100).
+    parent = FakeParent()
+    thread = shadin_for(parent)
+
+    thread._parse(b"ZO0099\r\n")
+    thread._parse(b"ZM0999\r\n")
+
+    assert parent.writes == [("FUELF1", 9.9), ("FUELF2", 99.9)]
 
 
 def test_parse_logs_bad_numeric_data():
@@ -104,7 +118,7 @@ def test_run_handles_open_and_read_errors(monkeypatch):
         def read_until(self):
             self.calls += 1
             if self.calls == 1:
-                return b"ZO001\n"
+                return b"ZO0010\n"
             thread.stopping.set()
             raise shadin.serial.SerialException()
 
@@ -114,5 +128,5 @@ def test_run_handles_open_and_read_errors(monkeypatch):
     monkeypatch.setattr(shadin.serial, "Serial", lambda *_args, **_kwargs: fake_serial)
     thread._work()
 
-    assert ("FUELF1", 10.0) in parent.writes
+    assert ("FUELF1", 1.0) in parent.writes
     assert "Serial port error" in parent.log.errors

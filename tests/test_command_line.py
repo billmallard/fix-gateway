@@ -99,7 +99,7 @@ def test_the_xplane_and_sdr_vor_channels_use_the_shared_grammar():
 # that does not parse is acked -1.
 NO_FIX = (0.0, 0.0, False)
 FPL_ARG = {"ACT": "1", "DTO": "", "DTOX": "", "SUSP": "", "RESUME": "",
-           "SCALE": "AUTO", "OBS": "90"}
+           "SCALE": "AUTO", "OBS": "90", "RAIM": ""}
 
 
 def test_fplcmd_arg_table_names_every_verb():

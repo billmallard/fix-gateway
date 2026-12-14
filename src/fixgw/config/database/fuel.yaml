@@ -112,7 +112,7 @@ items:
 
 # --- Stage 2: the fuel plugin (FUELC6) ---------------------------------------
 # FPLDESTDIS and FPLDESTETE, the flight plan engine's half of stage 2, are
-# FUELC5's and go in flightplan.yaml with it.
+# in flightplan.yaml (FUELC5).
 - key: FUELRNG
   description: Range at the current flow and groundspeed, ENDUR / 3600 * GS. Inherits the flags of FUELREM, FUELFT and GS
   type: float
