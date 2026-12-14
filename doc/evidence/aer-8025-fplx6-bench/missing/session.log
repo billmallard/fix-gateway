@@ -1,0 +1,4 @@
+removed 1
+2026-12-14T06:26:36Z start: private gateway pid 355627, X-Plane 10.110.10.167, case missing
+2026-12-14T06:26:37Z start: xf6_glass.py pid 355648
+2026-12-14T06:30:04Z stop: XFMSG seen: "XFMSG": "" "XFMSG": "XP FIX RZS NOT IN 2612" "XFMSG": "XP NO LINK" 

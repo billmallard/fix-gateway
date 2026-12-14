@@ -1,0 +1,19 @@
+name: fplx6-take
+description: >
+  AER-8025 (FPLX6), case take: KSBA RZS GVO V27 AVOLS KSMX, SR22 G1000, from
+  6 nm before RZS at 7,000 ft. The driver only flies. Its own plan load, about
+  55 s in, is the X-Plane-side edit. A private gateway on the Beelink (netfix
+  3492) takes it in through the pyEfis FPL page, offscreen. Nothing is sent to
+  X-Plane in the air (FPLX5a). About 4 minutes.
+departure: KSBA
+destination: KSMX
+cifp:
+  cycle: "2611"
+  file: cifp/FAACIFP18-2611-V27-GVO-AVOLS
+aircraft: {tas_kt: 110}
+start: {fix: RZS, before_nm: 6.0, alt_ft: 7000, heading: on_course}
+route:
+  - waypoint: RZS
+  - waypoint: GVO
+  - airway: {id: V27, exit: AVOLS}
+end: {after_fix: RZS, max_s: 480}
