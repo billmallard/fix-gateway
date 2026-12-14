@@ -1,0 +1,6 @@
+2026-12-14T08:32:00Z waiting for f6a695a9a753
+2026-12-14T08:32:00Z health {"flying": {"id": "f6a695a9a753", "requester": "AVIONICS", "issue": "AER-8025", "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\536cd6ce-fplx6-collide-2.yaml", "started": "2026-12-14T08:31:57+00:00", "phase": null}, "queue": [], "in_window_now": true, "hands_off": false, "error": null}
+2026-12-14T08:32:00Z flying -> on-start
+2026-12-14T08:32:09Z hook: sh session.sh start collide rc=0 2026-12-14T08:32:08Z start: private gateway pid 368425, X-Plane 10.110.10.167, case collide | 2026-12-14T08:32:09Z start: xf6_glass.py pid 368446
+2026-12-14T08:35:53Z session over -> on-end
+2026-12-14T08:35:57Z hook: sh session.sh stop rc=0 2026-12-14T08:35:57Z stop: XFMSG seen: "XFMSG": "XP EDIT LOST, HELD IN FLIGHT" "XFMSG": "XP HELD IN FLIGHT" "XFMSG": "XP NO LINK"

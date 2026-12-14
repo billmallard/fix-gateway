@@ -1,0 +1,28 @@
+# AER-8025 (FPLX6): the crossfill adapter, and IAS read over RREF so the
+# FPLX5a hold sees the aircraft in flight.  No DATA rows, no dataref writes,
+# every other adapter off.  udp_in 49013, apart from the bench gateway's 49001
+# and the other private gateways' 49011/49012.  XP_HOST and RAW_LOG are
+# replaced by session.sh.
+xplane:
+  load: XPLANE
+  module: fixgw.plugins.xplane
+  ipaddress: XP_HOST
+  udp_in: 49013
+  udp_out: 49000
+  send_interval: 0.1
+  rref_resubscribe: 5.0
+  dataref_hz: 5
+  datarefs:
+    IAS: sim/flightmodel/position/indicated_airspeed
+  autopilot:
+    enabled: false
+  adf:
+    enabled: false
+  com:
+    enabled: false
+  audio:
+    enabled: false
+  crossfill:
+    enabled: true
+    host: XP_HOST
+    raw_log: RAW_LOG
