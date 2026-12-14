@@ -1,0 +1,24 @@
+name: fplx5-n1
+description: >
+  AER-8026 (FPLX5): KSBA RZS GVO V27 AVOLS KSMX, SR22 G1000. entry 1 (RZS) from 5.5 nm out, then entry 2 (GVO) after RZS sequences naturally.
+  xf5.py on the Beelink makes set_dest and direct_to calls through
+  xplane-fpl-bridge on the plan the driver loaded, with no plan load, and
+  judges each from X-Plane's desired course.
+
+departure: KSBA
+destination: KSMX
+
+cifp:
+  cycle: "2611"
+  file: cifp/FAACIFP18-2611-V27-GVO-AVOLS
+
+aircraft: {tas_kt: 110}
+
+start: {fix: RZS, before_nm: 5.5, alt_ft: 7000, heading: on_course}
+
+route:
+  - waypoint: RZS
+  - waypoint: GVO
+  - airway: {id: V27, exit: AVOLS}
+
+end: {after_fix: GOLET, max_s: 1500}

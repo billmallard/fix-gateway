@@ -1,0 +1,11 @@
+    40.9 primary  1 approach  0 ident GOLET  crs  175.7  course on it -
+   176.7 primary  2 approach  0 ident KSMX   crs  310.5  course on it 23.1 s before
+   177.6 primary  2 approach  0 ident GVO    crs  312.4  course on it 0.0 s before
+   738.7 primary  2 approach  1 ident NIRLE  crs  302.6  course on it 6.7 s before
+   978.7 primary  2 approach  2 ident ELZUS  crs  302.5  course on it 120.0 s before
+  1241.6 primary  2 approach  3 ident PAMJI  crs  318.8  course on it 7.7 s before
+  1360.0 primary  2 approach  4 ident CIMSO  crs  318.7  course on it 119.9 s before
+  1445.2 primary  2 approach  5 ident ANIBY  crs  318.7  course on it 120.0 s before
+  1480.8 primary  2 approach  6 ident RW30   crs  318.7  course on it 120.0 s before
+  1621.5 primary  2 approach  7 ident HANNU  crs  318.7  course on it 120.0 s before
+  1805.0 primary  2 approach  8 ident WINCH  crs  296.5  course on it 8.7 s before

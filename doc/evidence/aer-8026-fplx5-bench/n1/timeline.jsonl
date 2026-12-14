@@ -1,0 +1,25 @@
+{"t": 0.7, "msg": "route", "fixes": ["RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS"], "start_at": "RZS"}
+{"t": 49.0, "msg": "X-Plane flying after 48 s"}
+{"t": 84.2, "msg": "up to speed", "unpause_s": 22.8, "speed_s": 4.3}
+{"t": 88.8, "msg": "fms loaded (en route)", "primary": ["KSBA", "RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS", "KSMX"]}
+{"t": 91.6, "msg": "autopilot coupled to GPS", "ias": 108, "alt_ft": 6874}
+{"t": 92.6, "msg": "sequence", "plan": "primary", "dest": 1, "fix": "RZS"}
+{"t": 123.1, "msg": "sequence", "plan": "primary", "dest": 2, "fix": "GVO"}
+{"t": 140.3, "msg": "sequence", "plan": "primary", "dest": 1, "fix": "RZS"}
+{"t": 156.6, "msg": "sequence", "plan": "primary", "dest": 2, "fix": "GVO"}
+{"t": 173.8, "msg": "sequence", "plan": "primary", "dest": 1, "fix": "RZS"}
+{"t": 208.3, "msg": "sequence", "plan": "primary", "dest": 2, "fix": "GVO"}
+{"t": 224.6, "msg": "sequence", "plan": "primary", "dest": 1, "fix": "RZS"}
+{"t": 289.6, "msg": "sequence", "plan": "primary", "dest": 2, "fix": "GVO"}
+{"t": 312.0, "msg": "sequence", "plan": "primary", "dest": 3, "fix": "GOLET"}
+{"t": 329.2, "msg": "sequence", "plan": "primary", "dest": 2, "fix": "GVO"}
+{"t": 345.4, "msg": "sequence", "plan": "primary", "dest": 3, "fix": "GOLET"}
+{"t": 362.7, "msg": "sequence", "plan": "primary", "dest": 2, "fix": "GVO"}
+{"t": 396.1, "msg": "sequence", "plan": "primary", "dest": 3, "fix": "GOLET"}
+{"t": 413.4, "msg": "sequence", "plan": "primary", "dest": 2, "fix": "GVO"}
+{"t": 430.7, "msg": "sequence", "plan": "primary", "dest": 3, "fix": "GOLET"}
+{"t": 448.0, "msg": "sequence", "plan": "primary", "dest": 2, "fix": "GVO"}
+{"t": 465.2, "msg": "sequence", "plan": "primary", "dest": 3, "fix": "GOLET"}
+{"t": 481.5, "msg": "sequence", "plan": "primary", "dest": 2, "fix": "GVO"}
+{"t": 532.9, "msg": "session end", "outcome": "aborted", "reason": "flying away from GVO for 60 s while coupled"}
+{"t": 537.9, "msg": "preferences restored from snapshot"}
