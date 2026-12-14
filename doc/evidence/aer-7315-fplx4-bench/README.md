@@ -38,6 +38,21 @@ sh sim-session.sh submit profile.yaml AER-7315        # twice, back to back
 sh sim-session.sh fetch <sid> <dir>                   # session.json, timeline, truth
 ```
 
+## X-Plane's nav data in `raw.jsonl` (rebuilt 2026-12-13, AER-7986)
+
+X-Plane's nav data on the bench is licensed (XPNavData, cycle 2611) and may not be
+reproduced (`src/fixgw/sim/XPLANE_BEHAVIORS.md`, XPB-021). The plugin's read-backs in
+`night1/`, `night2/`, `leg_E/` and `leg_F/` carried its fix positions and elevations, so those logs were rebuilt with
+`tests/plugins/xplane/data/fplx3_faa_rebuild.py` (method in the README beside it):
+every line, message, entry type, ident and order is X-Plane's, and every position and
+elevation it read back is the FAA's, from the FAA CIFP (`FAACIFP18`, cycle 2611, public
+domain). Lines the gateway sent are unchanged.
+
+Against the recording, positions moved by at most 1.1e-5 deg (under 0.001 nm) and
+KSBA's elevation from 13 to 14 ft. No finding here rests on those values: the checks
+read entry types, idents, order, active entries and the courses in X-Plane's truth log.
+
+
 ## The five checks
 
 | Check | Session | Result | What shows it |

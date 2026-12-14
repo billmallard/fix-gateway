@@ -53,9 +53,8 @@ PARAMETERS = [
     (r"HOBBS(\d)", "Total Engine Time", "engine"),
     (r"VOLT", "Electrical Bus Voltage", None),
     (r"CURRNT", "Electrical Bus Current", None),
-    # dev reads OAT from Total Air Temperature, not Static Air Temperature
-    # (1031).  Recorded as found; CFX1 does not move it.
-    (r"OAT", "Total Air Temperature", None),
+    # OAT is static: Total Air Temperature (1030) has no key (BRF44).
+    (r"OAT", "Static Air Temperature", None),
     (r"ALAT", "Lateral Acceleration", None),
     (r"AOA", "Angle of Attack", None),
     (r"AGL", "Radar Altitude", None),

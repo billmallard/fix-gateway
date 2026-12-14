@@ -14,8 +14,9 @@ real ``fixgw.database``, with the wall clock both of them read
   limited as the plugin limits it);
 - once a second of stream time, one guidance cycle with no write -- the
   plugin thread's own 1 s tick;
-- after each row, the guidance outputs and their flags are read back from
-  the database.
+- after each row, any RAIM prediction the row started is run (the plugin
+  runs them on a worker thread; RAIM3), and the guidance outputs and their
+  flags are read back from the database.
 
 What it still does not have that a gateway has: real threads and real
 time, so no jitter between a write and the cycle it triggers. The live
@@ -39,7 +40,8 @@ PLUGIN_CONFIG = {"restore_delay": 0.0, "rate_hz": 5, "turn_rate_deg_s": 3.0, "te
                  "hal_nm": {"enr": 2.0, "term": 1.0, "lnav": 0.3}, "altitude_key": "ALT"}
 
 OUT_KEYS = ("FPLSTATE", "FPLACTLEG", "FPLPHASE", "FPLAPR", "CDISCALE", "FPLCRS", "FPLXTK", "FPLCDI",
-            "FPLTF", "WPFROM", "WPNEXT", "WPNAME", "WPDIS", "FPLACTSEG", "FPLMSG", "FPLCMDACK")
+            "FPLTF", "WPFROM", "WPNEXT", "WPNAME", "WPDIS", "FPLACTSEG", "FPLMSG", "FPLCMDACK",
+            "FPLINTEG", "RAIMAUTO")
 TICK_S = 1.0     # the plugin thread's sleep between timer cycles
 
 
@@ -71,16 +73,18 @@ def _fresh_database():
     return fixdatabase
 
 
-def replay(rows, t0=None):
+def replay(rows, t0=None, config=None):
     """Rows of the generated run, each extended with the plugin's outputs as
     they stood after that row, flagged keys as
-    ``[value, annunciate, old, bad, fail, secfail]``."""
+    ``[value, annunciate, old, bad, fail, secfail]``. ``config`` adds to
+    the plugin's (RAIM3's ``raim: {pack: ...}``)."""
     import fixgw.plugins.flightplan as flightplan
 
     out_rows = []
     with tempfile.TemporaryDirectory() as tmp, _clock(t0 if t0 is not None else time.time()) as clock:
         db = _fresh_database()
-        config = dict(PLUGIN_CONFIG, CONFIGPATH=tmp, state_file=str(Path(tmp) / "flightplan_state.json"))
+        config = dict(PLUGIN_CONFIG, CONFIGPATH=tmp, state_file=str(Path(tmp) / "flightplan_state.json"),
+                      **(config or {}))
         pl = flightplan.Plugin("flightplan", config, {})
         start = clock.t
         next_tick = start + TICK_S
@@ -96,6 +100,7 @@ def replay(rows, t0=None):
                 except KeyError:
                     continue          # REF* and other keys the gateway database does not carry
                 item.value = (value, 0, 0, 0, 0, 0)
+            pl.thread._raim_drain()
             ext = dict(row)
             for key in OUT_KEYS:
                 value, _, _, bad, fail, _ = db.get_raw_item(key).value

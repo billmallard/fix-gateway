@@ -69,7 +69,24 @@ def frame_4000(oat=200, baro=3001):
     put(frame, 55, 321)
     put(frame, 57, 24)
     put(frame, 64, baro)
+    frame[69] = checksum_4000(frame)
     return bytes(frame)
+
+
+def checksum_4000(frame):
+    """The 4000/6000 checksum: the low byte of the sum of the 69 data bytes
+    (the spare included), complemented."""
+    return ~sum(frame[0:69]) & 0xFF
+
+
+# EngineMonitor's 4000 test frame (eric-vickery/EngineMonitor
+# EngineMonitor/EngineData.swift at 3449ec04), with its checksum 0x62 and
+# the fe ff fe terminator the plugin reads up to.
+ENGINEMONITOR_4000 = bytes.fromhex(
+    "09d3017301900184018b004e004f053405ab0566055e004e005c0006000000000000"
+    "008e007256ce007100c94a0009000c000f00f0003b010f000000181c000000000000"
+    "6c62fefffe"
+)
 
 
 def test_main_thread_parses_2004_frames_and_bad_length(monkeypatch, capsys):
@@ -144,6 +161,50 @@ def test_main_thread_2004_negative_oat_and_4000_bad_frame_normal_oat(monkeypatch
     thread.run()
     assert "bad frame" in capsys.readouterr().out
     assert ("OAT", 32) in parent.writes
+
+
+def run_4000(monkeypatch, frames, model=4000):
+    """Feed frames to a 4000/6000 thread; the writes, and what it printed."""
+    frames = list(frames)
+    monkeypatch.setattr(eis.serial, "Serial", lambda *_args, **_kwargs: FakeSerial(frames))
+    parent = FakeParent(model)
+    thread = eis.MainThread(parent)
+
+    def read_until(_terminator, size=0):
+        frame = frames.pop(0)
+        thread.getout = not frames
+        return frame
+
+    thread.ser.read_until = read_until
+    thread.run()
+    return parent.writes
+
+
+@pytest.mark.parametrize("model", [4000, 6000])
+def test_a_frame_with_a_wrong_checksum_writes_nothing(monkeypatch, capsys, model):
+    # A corrupted byte (here CHT1, 212 F becoming 1236 F) must not reach the
+    # bus: the 4000/6000 frame carries a checksum (GRT forum t=430).
+    bad = bytearray(frame_4000())
+    bad[2] ^= 0x04
+    writes = run_4000(monkeypatch, [bytes(bad)], model)
+
+    assert writes == []
+    assert "bad checksum" in capsys.readouterr().out
+
+
+def test_a_frame_with_a_good_checksum_is_written(monkeypatch):
+    writes = run_4000(monkeypatch, [frame_4000()])
+    assert ("CHT11", 100) in writes
+
+
+def test_the_checksum_rule_holds_on_a_published_frame(monkeypatch):
+    # EngineMonitor's frame was written by a third party against a real EIS
+    # 4000, so it checks the rule, not just this file's helper.
+    assert len(ENGINEMONITOR_4000) == 73
+    assert checksum_4000(ENGINEMONITOR_4000) == ENGINEMONITOR_4000[69] == 0x62
+    writes = run_4000(monkeypatch, [ENGINEMONITOR_4000])
+    assert ("TACH1", 0x09D3) in writes
+    assert ("VOLT", 14.2) in writes
 
 
 @pytest.mark.parametrize("model, frame", [(2004, frame_2004), (4000, frame_4000)])

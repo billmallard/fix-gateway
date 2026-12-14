@@ -262,6 +262,10 @@ COMMAND_KEYS = {
     # NAVR1's PR.
     "NAVCMD1": (PANEL, "tessera"),
     "NAVCMD2": (PANEL, "tessera"),
+    # The fuel computer's command channel (FUELC2; roadmap 9.1 "Fuel
+    # computer", D1 ratified by Bill on AER-7686, 2026-12-10).  Closed, as
+    # for FPLCMD: a Tessera fuel page needs its own ruling.
+    "FUELCMD": (PANEL,),
 }
 KINDS = ("setting", "command")
 

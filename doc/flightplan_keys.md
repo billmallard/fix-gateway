@@ -1,4 +1,4 @@
-# Flight plan FIX keys (FP1, PA3, PA4, PA13, RS1, TURN3, HOLDENT1, OBS2, EFB4)
+# Flight plan FIX keys (FP1, PA3, PA4, PA13, RS1, TURN3, HOLDENT1, OBS2, EFB4, FPLX4, FPLX6, RAIM3)
 
 Spec: [fix-gateway#22](https://github.com/billmallard/fix-gateway/issues/22)
 (FP1), [fix-gateway#27](https://github.com/billmallard/fix-gateway/issues/27)
@@ -415,7 +415,8 @@ second display, which runs the same modules.
 The engine does not check seq order; it acks whatever seq it is sent.
 Verbs: `ACT <slot>`, `DTO` (no arg: use the staged `DTO*` keys; with a slot
 arg, direct-to that plan waypoint), `DTOX`, `SUSP`, `RESUME`,
-`SCALE <0.3|1.0|2.0|AUTO>`, `OBS <deg>`, `OBS OFF` (OBS2). PA3 reserves `PROC`, `PROCX` and `AWY` for
+`SCALE <0.3|1.0|2.0|AUTO>`, `OBS <deg>`, `OBS OFF` (OBS2), `RAIM [<ident> [<utc>]]`
+(RAIM3, the RAIM prediction section below). PA3 reserves `PROC`, `PROCX` and `AWY` for
 procedure/airway loading (section 3.2) -- this engine does not dispatch them
 yet; unknown verbs are rejected (`PARSE`), never ignored.
 
@@ -481,7 +482,7 @@ sequence to, and the box stays on the fix.
 |---|---|---|---|
 | `FPLCMD` | str | editor, HSI (seq-arbitrated, card `bc9865d2`) | The command string |
 | `FPLCMDACK` | int | engine | `= seq` on success, `-seq` on rejection |
-| `FPLMSG` | str | engine | Last message / rejection reason. Commands: `NO PLAN`, `BAD SLOT`, `NO POSITION`, `PARSE`, a sequence trace like `SEQ GVO -> RZS` (or, PA13, `SEQ ALT -> <ident>` when a `CA`/`FA` leg terminates on altitude with no fix of its own), or (PA4, off a vector leg) `RESUME NAV -> <ident>` / `NO NEXT LEG`, or (PA13, on a flying `HM` hold) `HOLD EXIT ARMED`, or `NO NEXT LEG` when that hold is the last slot, or (OBS2) `OBS <deg>` / `OBS OFF` / `NOT IN OBS` / `IN OBS` and the `OBS N/A ...` refusals above, or (AER-6294) `ACT N/A TURNED` / `ACT N/A NO TRACK` / `ACT N/A TOO CLOSE` for an `ACT` onto a coded `DF` whose turn cannot be flown as ruled (the `DF` section). An accepted commit that drops the active leg (HOLDFIX0): `ACTIVE LEG REMOVED` / `ACTIVE LEG CHANGED` / `ACTIVE LEG AMBIGUOUS`, written after `FPLLDSEQ`. Route loads (PA4/PA13, guardrail 1): `"UNSUPP <PT> <ident>"` for an unrecognized terminator, or `"BADTURN <PT> <ident>"` / `"BADRADIUS <PT> <ident>"` / `"BADCENTER <PT> <ident>"` / `"BADALT <PT> <ident>"` / `"BADLEGLEN <PT> <ident>"` for a recognized Tier-2 type missing the fields its geometry needs, or (RS1) one of the `SEG...` reasons in the segment table section -- either way the whole route is rejected, not just that leg. A new code needs plain words in pyEfis (`pyefis/flightplan/refusal.py`) first: CI runs pyEfis's `test_refusal.py` against this engine and fails on a code with none (AER-6212) |
+| `FPLMSG` | str | engine | Last message / rejection reason. Commands: `NO PLAN`, `BAD SLOT`, `NO POSITION`, `PARSE`, a sequence trace like `SEQ GVO -> RZS` (or, PA13, `SEQ ALT -> <ident>` when a `CA`/`FA` leg terminates on altitude with no fix of its own), or (PA4, off a vector leg) `RESUME NAV -> <ident>` / `NO NEXT LEG`, or (PA13, on a flying `HM` hold) `HOLD EXIT ARMED`, or `NO NEXT LEG` when that hold is the last slot, or (OBS2) `OBS <deg>` / `OBS OFF` / `NOT IN OBS` / `IN OBS` and the `OBS N/A ...` refusals above, or (AER-6294) `ACT N/A TURNED` / `ACT N/A NO TRACK` / `ACT N/A TOO CLOSE` for an `ACT` onto a coded `DF` whose turn cannot be flown as ruled (the `DF` section), or (RAIM3) `RAIM N/A NO WPT` / `RAIM N/A BAD TIME` / `RAIM N/A DATABASE`, and the automatic prediction's advisories `RAIM NOT AVAILABLE AT FAF ETA` / `... AT DEST ETA` / `... EN ROUTE >5 MIN` (the RAIM prediction section). An accepted commit that drops the active leg (HOLDFIX0): `ACTIVE LEG REMOVED` / `ACTIVE LEG CHANGED` / `ACTIVE LEG AMBIGUOUS`, written after `FPLLDSEQ`. Route loads (PA4/PA13, guardrail 1): `"UNSUPP <PT> <ident>"` for an unrecognized terminator, or `"BADTURN <PT> <ident>"` / `"BADRADIUS <PT> <ident>"` / `"BADCENTER <PT> <ident>"` / `"BADALT <PT> <ident>"` / `"BADLEGLEN <PT> <ident>"` for a recognized Tier-2 type missing the fields its geometry needs, or (RS1) one of the `SEG...` reasons in the segment table section -- either way the whole route is rejected, not just that leg. A new code needs plain words in pyEfis (`pyefis/flightplan/refusal.py`) first: CI runs pyEfis's `test_refusal.py` against this engine and fails on a code with none (AER-6212) |
 
 ## Engine outputs (FP2 writes; `tol: 5000`)
 
@@ -504,6 +505,7 @@ sequence to, and the box stays on the fix.
 | `WPDIS` | float | nm | Distance to the TO waypoint |
 | `WPETE` | int | s, `bad` when GS < 30 kt | Time to the TO waypoint |
 | `FPLREMDIS` / `FPLREMETE` | float / int | nm / s | Remaining distance/time to the end of the plan |
+| `FPLDESTDIS` / `FPLDESTETE` | float / int | nm / s | Distance/time to the destination (FUELC5): to the last slot before the first missed-approach segment (`FPLSkKIND` 5) still ahead of the TO slot, or to the end of the plan when there is none. While the TO slot is inside a missed segment the destination is behind, and both keys read 0 flagged `fail` (Bill, AER-8050); they are valid again once the plan points at a destination (the approach re-activated, or a new destination). Otherwise the same flags as `FPLREMDIS` / `FPLREMETE`, `FPLDESTETE` `bad` when GS < 30 kt, and 0 on a vector leg and during failed guidance. One writer, the engine; with the keys absent (a database edited before FUELC5, which the engine logs once) they are not written |
 | `FPLACTSEG` | int | 0..100 | Active segment (RS1): `FPLfSGI` of the active TO slot `FPLACTLEG`. 0 with no plan active or on an off-route direct-to. Kept during failed guidance (it is identification, like `FPLACTLEG`). A `DTO` to a fix inside an airway keeps the airway: the engine never rewrites the table, and the remaining slots are still that segment |
 | `FPLSEGREM` | float | 0..9999.9 nm | Distance remaining in the active segment (RS1): to the TO fix, then along the plan to the segment's `LAST` slot. 0 with no active segment, on a vector leg, and during failed guidance (flagged `fail`/`bad` with the other distance outputs) |
 | `FPLALERT` | bool | | Waypoint sequencing alert (10 s or 1 nm before turn start, whichever is longer; at a fly-by fix the waypoint itself sequences later, at the turn bisector) |
@@ -644,6 +646,85 @@ the engine's "3 or more" gate means the same thing for each. `gpsd` and
 GGA quality plus GSA mode (or the GGA satellite count when no GSA is sent)
 through `fixgw.nmea_fix.gps_fix_type`. A WAAS fix reads 4.
 
+## RAIM prediction (RAIM3)
+
+Fault-detection (RAIM) availability, predicted from the almanac and NANUs in
+makerplane-data's `gnss` pack (RAIM1, `mp-gnss/1`) by the `fixgw.raim` library
+(RAIM2). Brief `makerplane/briefs/flight_plan_plan.md` section 3.3.2. The
+engine is the one writer of every key below, and no key here is read by the
+gate: **a prediction advises, it never changes `FPLAPR` or `FPLINTEG`**. Only
+the live gate (`FPLINTEG`, `FPLINTMON`, the integrity section above) restricts.
+The prediction covers fault detection only, for TSO-C129-style receivers; LPV
+and LNAV/VNAV availability are WAAS NOTAM questions it does not answer. Until
+pyEfis FHA open item O12 closes, the display presents every result as advisory
+(Bill's ruling on AER-6756, 2026-12-01).
+
+**Requested: `FPLCMD "<seq> RAIM [<ident> [<utc>]]"`.** With no ident, the
+plan's destination: an off-route direct-to's fix, else an airport coded after
+the MAP, else the MAP, else the last slot. An ident is looked up in the plan
+(the first slot of that name from the active leg on), then in the direct-to
+staging keys, so an editor can stage any waypoint with its position. With no
+time, the waypoint's ETA along the plan (or straight from the aircraft, off
+the plan). A time is whole Unix seconds or `YYYY-MM-DDTHH:MM[:SS]Z`. The check
+is the window `window_min` either side of that time, at the LNAV HAL (0.3 nm)
+for the plan's FAF or MAP and at the terminal HAL (1.0 nm) anywhere else (AC
+90-105A 9.3.2(4), "Terminal or approach RAIM ... at the ETA over each airport
+checked"). The ack comes at once with `RAIMPRED` = 1 (computing); the answer
+follows when the worker thread has it.
+
+**Automatic: on activation (`ACT`, `DTO`, `DTOX`, a restored active plan), on
+every accepted route commit, and when an approach arms** (from no approach;
+not when LOI drops an active one back). It checks:
+
+| Where | When | HAL |
+|---|---|---|
+| the destination | its ETA +- `window_min` | terminal, 1.0 nm |
+| the FAF, when an approach is loaded | its ETA +- `window_min` | LNAV, 0.3 nm |
+| along the remaining plan, every 60 s | from now to the destination ETA | the phase flown there: 2.0 en route, 1.0 within `terminal_nm` of the departure or destination, 0.3 from FAF to MAP |
+
+Along the plan, only a continuous loss **longer than 5 minutes** counts (AC
+90-100A 10.a(5); AC 90-105A 9.3.5). The path is the straight lines between
+the remaining fixes, through the MAP (the missed approach is not part of the
+trip) and on to an airport coded after it. The ETAs use the groundspeed when
+it is at least 30 kt and `plan_speed_kt` otherwise (on the ground), from now.
+In the synthetic demo5 flight the FAF ETA planned over the departure
+runway, 51 minutes before the flown crossing, was 189 s early
+(`tests/sim/test_raim3_flight.py`).
+
+An unavailable result posts one advisory on `FPLMSG`, naming the first place
+the pilot reaches: `RAIM NOT AVAILABLE EN ROUTE >5 MIN` for a loss that is over
+before the FAF and destination windows open, else `RAIM NOT AVAILABLE AT FAF
+ETA`, else `RAIM NOT AVAILABLE AT DEST ETA`, else the en-route one. It is
+posted once per route commit and message, and again when the approach arms.
+It is not posted when the event that started the prediction wrote its own
+`FPLMSG` (a dropped active leg, a `SEQ`): `RAIMAUTO` still answers, and an
+unread engine message is never overwritten.
+
+**No data is unknown, never available.** With no pack, a pack that does not
+read, or an almanac more than `max_age_days` past its time of applicability
+at the last time checked, the answer is 4 (no data). It never falls back to an
+assumed constellation. `RAIMDATAAGE` says which: failed with no usable pack,
+the age when it is stale.
+
+| Key | Type | Range | Meaning |
+|---|---|---|---|
+| `RAIMPRED` | int | 0..4 | The requested prediction: 0 none, 1 computing, 2 available, 3 unavailable, 4 no data |
+| `RAIMPREDID` | str | | The waypoint it is for |
+| `RAIMPREDT` | int | Unix s | The time it is centred on: the request's, else the ETA |
+| `RAIMPREDOUT` | str | `hh:mmZ-hh:mmZ` | The first outage window in it, `""` if none |
+| `RAIMAUTO` | int | 0..4 | The automatic prediction, values as `RAIMPRED`; 0 with no plan |
+| `RAIMDATAAGE` | int | days | Days since the almanac's time of applicability, never negative (NAVCEN's is usually a day or two ahead); `fail` with no usable pack. Recomputed every minute |
+
+All `tol: 0`: each holds its last answer until the next one. An installed
+database without them turns RAIM off with one log line, and `FPLCMD RAIM` is
+refused with `RAIM N/A DATABASE`.
+
+The pack is `<data root>/gnss/current/gnss.json` (`fixgw.data_root`: `root:`
+in the updater's `~/.makerplane/pyefis/data.yaml`, else `~/makerplane-data`),
+or the plugin's `raim: pack:`. It is re-read when the file `current` resolves
+to changes. The library defaults apply: the DO-208 baseline (sigma 33.3 m,
+Pfa 1/15000, Pmd 1e-3), a 5 deg mask, no baro aiding unless `raim: baro:`.
+
 ## X-Plane crossfill (FPLX4)
 
 The loaded plan sent to X-Plane's navigator by the `xplane` plugin's crossfill
@@ -655,13 +736,64 @@ plan through `fpl.loaded_plan` (the reader `fpl_exchange` uses, so the same
 
 | Key | Type | Range | Writer | Meaning |
 |---|---|---|---|---|
-| `XFILL` | int | 0 off, 1 send; initial 1; persisted by `state_persist` | pilot | The crossfill switch. 2 (both ways) is FPLX6's |
+| `XFILL` | int | 0 off, 1 send, 2 both ways; initial 1; persisted by `state_persist` | pilot | The crossfill switch. 2 also takes an edit made in X-Plane into our plan (FPLX6, below) |
 | `XFSTAT` | int | 0 no link, 1 in step, 2 syncing, 3 partial, 4 differ; `tol: 3000` | xplane | Rewritten on every heartbeat from the in-sim plugin, so it goes old when X-Plane stops; 0 flagged old once the link is given up |
 | `XFMSG` | str | <=32 chars, `""` = nothing to say | xplane | The last crossfill message: `XP SENT 6`, `XP NO APPROACH`, `XP NO FIX BLOSS`, ... |
 
 A crossfill message has its own key rather than `FPLMSG`: `FPLMSG` has one
 writer, the engine, and a crossfill message must never overwrite an engine
 refusal the pilot has not read.
+
+### X-Plane's plan, for the importer (FPLX6)
+
+With `XFILL` 2, an edit made in X-Plane's navigator crosses back (brief
+sections 3.2, 5.5 and 7). The adapter puts X-Plane's plan on the `XFPL`
+block, and one pyEfis display, the one configured as the importer, rebuilds
+it from its own navdata and commits it through the route block as an ordinary
+edit. The route block keeps its one writer, the editor, and the engine sees a
+normal commit. The importer answers on `XFACK`.
+
+| Key | Type | Writer | Meaning |
+|---|---|---|---|
+| `XFfID` | str | xplane | En-route entry *f*: its ident (a user waypoint's whole ident, from X-Plane's entry list; its saved text keeps 5 characters) |
+| `XFfTYPE` | int | xplane | Its type, as `FPLfTYPE`: 1 airport, 2 VOR, 3 NDB, 4 fix, 5 user waypoint (an .fms lat/lon entry) |
+| `XFfVIA` | str | xplane | The airway it is reached by (`V27`), `""` for direct; the airports have none |
+| `XFfLAT`, `XFfLON` | float | xplane | X-Plane's position for it; the importer settles an ident with two places by it |
+| `XFDEPRWY`, `XFSID`, `XFSIDTR` | str | xplane | The departure's runway, SID by coded ident, and its transition (`.fms` `DEPRWY`, `SID`, `SIDTRANS`) |
+| `XFDESRWY`, `XFSTAR`, `XFSTARTR`, `XFAPP`, `XFAPPTR` | str | xplane | The destination's runway, STAR and its transition, approach and its transition, all by coded ident |
+| `XFCYC` | str | xplane | X-Plane's navdata cycle, `""` when its text has none |
+| `XFCOUNT` | int | xplane | Entries in the block, the two airports included |
+| `XFBASE` | int | xplane | `FPLSEQ` when X-Plane's edit was seen |
+| `XFSEQ` | int | xplane | Written last, after every entry, the header, `XFCOUNT` and `XFBASE`; 0 = none since start |
+| `XFACK` | int | editor | `XFSEQ` once the importer has committed the plan, `-XFSEQ` when it refuses it (the `FPLCMDACK` idiom). Written after `XFAMSG` |
+| `XFAMSG` | str | editor | Why the importer refused (`XP FIX ABCDE NOT IN 2611`), `""` on a commit |
+
+- **What the block holds.** X-Plane's saved `.fms` text names the procedures
+  and each entry's airway, and its en-route lines are the plan's own entries;
+  a SID's, a STAR's and an approach's legs are not among them (brief 4.7). A
+  line after the destination is an off-route direct-to the G1000 appends there,
+  not a change of route, and is left out. A text with no en-route lines for a
+  plan that has entries (the default 737 FMS saves none) is not offered:
+  `XP NO ROUTE IN SAVE`. Not persisted.
+- **Not an echo.** An edit is offered only when its content differs from the
+  plan we sent: the procedures by name and each en-route entry's ident, type
+  and airway (brief 3.3). Positions and procedure legs are each side's own.
+- **The whole plan, or none of it.** The importer refuses on any ident it
+  cannot find within 0.5 nm of X-Plane's position (1 nm for an airport), any
+  airway it does not have between those fixes, and any procedure it cannot
+  build by its coded ident. Our plan is unchanged, `XFMSG` repeats the
+  importer's reason, and `XFSTAT` reads differ.
+- **The glass wins** (brief 3.2). An X-Plane edit that arrives while a commit
+  on the glass has not yet reached X-Plane is never offered. One the importer
+  finds with `FPLSEQ` past `XFBASE` is refused as `XP EDIT LOST`. Either way
+  X-Plane is sent the glass plan (on the ground, FPLX5a), and `XFMSG` keeps
+  `XP EDIT LOST` until another plan is sent.
+- **At start-up**, on connect or when `XFILL` goes on: a plan our engine has
+  loaded is sent; with none, and `XFILL` 2, X-Plane's is offered. The first is
+  said either way (`XP SENT 4`, `XP TAKEN 4`).
+- **No answer in 15 s** reads `XP NOT TAKEN`: no display is importing. A
+  commit the engine then refuses reads `XP EDIT REFUSED`, with the engine's
+  reason on `FPLMSG`.
 
 ## Divergence from upstream
 
@@ -683,7 +815,11 @@ The specific points a merge with upstream would have to reconcile:
   engine's), `FPLS1..100` (9 fields, `PID`/`TRN`/`RWY` from FPLX7), `FPLSEGCNT`, `FPLCOUNT`, `FPLNAME`, `FPLSEQ`, `FPLLDSEQ`.
 - The pending-import block (EFB4): `FPLIMPf*` (4 fields), `FPLIMPCOUNT`,
   `FPLIMPNAME`, `FPLIMPSEQ`, `FPLIMPDONE`.
-- The X-Plane crossfill keys (FPLX4): `XFILL`, `XFSTAT`, `XFMSG`.
+- The X-Plane crossfill keys (FPLX4): `XFILL`, `XFSTAT`, `XFMSG`; and
+  (FPLX6) the `XFPL` block, `XFf*` (5 fields), its header keys,
+  `XFCOUNT`, `XFBASE`, `XFSEQ`, and the importer's `XFACK` and `XFAMSG`.
+- The RAIM prediction keys (RAIM3): `RAIMPRED`, `RAIMPREDID`, `RAIMPREDT`,
+  `RAIMPREDOUT`, `RAIMAUTO`, `RAIMDATAAGE`, and the `FPLCMD` verb `RAIM`.
 - PA3 and RS1 were both breaking changes inside the fork (Bill lifted the
   compatibility constraint, procedures brief section 3.2 and route
   segments brief section 3). There is no upstream version to stay

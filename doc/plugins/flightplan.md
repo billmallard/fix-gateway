@@ -90,7 +90,22 @@ flightplan:
     enr: 2.0
     term: 1.0
     lnav: 0.3
+  raim:                     # RAIM3: prediction from makerplane-data's gnss pack
+    pack: ""                # default <data root>/gnss/current/gnss.json
+    window_min: 15          # +- the ETA: destination, FAF, FPLCMD RAIM
+    max_age_days: 90        # an older almanac is NO DATA
+    plan_speed_kt: 120      # for ETAs below 30 kt of groundspeed
+    mask_deg: 5.0
+    baro: false
 ```
+
+RAIM prediction (RAIM3) runs on its own thread, started with the plugin's:
+a route is a few hundred predictions. What it checks and the keys it answers
+on are in `doc/flightplan_keys.md`, "RAIM prediction (RAIM3)". The
+`window_min` default of 15 minutes is a design choice: the FAA texts give
++-1 hour around the ETA hour (AIM 1-1-17b.5(g)(2), briefer service) and
+"within 5 minutes of the plan time" (AC 90-105A 9.3.3, the SAPT); 15 minutes
+is the manufacturers' figure (brief 3.3.2).
 
 Enabled by default (`FLIGHTPLAN: true` in `preferences.yaml`). Keys are
 listed in full, with types/ranges/writers, in `doc/flightplan_keys.md`
@@ -135,7 +150,7 @@ listed in full, with types/ranges/writers, in `doc/flightplan_keys.md`
   A vector leg (`VA`/`VM`/`FM`/`VI`) is accepted at load but never flown:
   reaching one (by `ACT`/`DTO` or mid-flight sequencing) forces `FPLSTATE =
   SUSP` and `FPLPHASE = "VECTORS"`, with `FPLCRS`/`FPLXTK`/`FPLCDI`/`WPDIS`/
-  `WPETE`/`FPLREMDIS`/`FPLREMETE` all reading 0 — the box invents no
+  `WPETE`/`FPLREMDIS`/`FPLREMETE`/`FPLDESTDIS`/`FPLDESTETE` all reading 0 — the box invents no
   heading, and no distance to one either (guardrail 4). `RESUME` off a
   vector leg activates the next slot from the aircraft's actual position,
   not a resumed track, or posts `"NO NEXT LEG"` and stays suspended if
