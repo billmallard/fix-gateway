@@ -1,4 +1,4 @@
-# Flight plan FIX keys (FP1, PA3, PA4, PA13, RS1, TURN3, HOLDENT1, OBS2, EFB4)
+# Flight plan FIX keys (FP1, PA3, PA4, PA13, RS1, TURN3, HOLDENT1, OBS2, EFB4, FPLX4, FPLX6)
 
 Spec: [fix-gateway#22](https://github.com/billmallard/fix-gateway/issues/22)
 (FP1), [fix-gateway#27](https://github.com/billmallard/fix-gateway/issues/27)
@@ -655,13 +655,64 @@ plan through `fpl.loaded_plan` (the reader `fpl_exchange` uses, so the same
 
 | Key | Type | Range | Writer | Meaning |
 |---|---|---|---|---|
-| `XFILL` | int | 0 off, 1 send; initial 1; persisted by `state_persist` | pilot | The crossfill switch. 2 (both ways) is FPLX6's |
+| `XFILL` | int | 0 off, 1 send, 2 both ways; initial 1; persisted by `state_persist` | pilot | The crossfill switch. 2 also takes an edit made in X-Plane into our plan (FPLX6, below) |
 | `XFSTAT` | int | 0 no link, 1 in step, 2 syncing, 3 partial, 4 differ; `tol: 3000` | xplane | Rewritten on every heartbeat from the in-sim plugin, so it goes old when X-Plane stops; 0 flagged old once the link is given up |
 | `XFMSG` | str | <=32 chars, `""` = nothing to say | xplane | The last crossfill message: `XP SENT 6`, `XP NO APPROACH`, `XP NO FIX BLOSS`, ... |
 
 A crossfill message has its own key rather than `FPLMSG`: `FPLMSG` has one
 writer, the engine, and a crossfill message must never overwrite an engine
 refusal the pilot has not read.
+
+### X-Plane's plan, for the importer (FPLX6)
+
+With `XFILL` 2, an edit made in X-Plane's navigator crosses back (brief
+sections 3.2, 5.5 and 7). The adapter puts X-Plane's plan on the `XFPL`
+block, and one pyEfis display, the one configured as the importer, rebuilds
+it from its own navdata and commits it through the route block as an ordinary
+edit. The route block keeps its one writer, the editor, and the engine sees a
+normal commit. The importer answers on `XFACK`.
+
+| Key | Type | Writer | Meaning |
+|---|---|---|---|
+| `XFfID` | str | xplane | En-route entry *f*: its ident (a user waypoint's whole ident, from X-Plane's entry list; its saved text keeps 5 characters) |
+| `XFfTYPE` | int | xplane | Its type, as `FPLfTYPE`: 1 airport, 2 VOR, 3 NDB, 4 fix, 5 user waypoint (an .fms lat/lon entry) |
+| `XFfVIA` | str | xplane | The airway it is reached by (`V27`), `""` for direct; the airports have none |
+| `XFfLAT`, `XFfLON` | float | xplane | X-Plane's position for it; the importer settles an ident with two places by it |
+| `XFDEPRWY`, `XFSID`, `XFSIDTR` | str | xplane | The departure's runway, SID by coded ident, and its transition (`.fms` `DEPRWY`, `SID`, `SIDTRANS`) |
+| `XFDESRWY`, `XFSTAR`, `XFSTARTR`, `XFAPP`, `XFAPPTR` | str | xplane | The destination's runway, STAR and its transition, approach and its transition, all by coded ident |
+| `XFCYC` | str | xplane | X-Plane's navdata cycle, `""` when its text has none |
+| `XFCOUNT` | int | xplane | Entries in the block, the two airports included |
+| `XFBASE` | int | xplane | `FPLSEQ` when X-Plane's edit was seen |
+| `XFSEQ` | int | xplane | Written last, after every entry, the header, `XFCOUNT` and `XFBASE`; 0 = none since start |
+| `XFACK` | int | editor | `XFSEQ` once the importer has committed the plan, `-XFSEQ` when it refuses it (the `FPLCMDACK` idiom). Written after `XFAMSG` |
+| `XFAMSG` | str | editor | Why the importer refused (`XP FIX ABCDE NOT IN 2611`), `""` on a commit |
+
+- **What the block holds.** X-Plane's saved `.fms` text names the procedures
+  and each entry's airway, and its en-route lines are the plan's own entries;
+  a SID's, a STAR's and an approach's legs are not among them (brief 4.7). A
+  line after the destination is an off-route direct-to the G1000 appends there,
+  not a change of route, and is left out. A text with no en-route lines for a
+  plan that has entries (the default 737 FMS saves none) is not offered:
+  `XP NO ROUTE IN SAVE`. Not persisted.
+- **Not an echo.** An edit is offered only when its content differs from the
+  plan we sent: the procedures by name and each en-route entry's ident, type
+  and airway (brief 3.3). Positions and procedure legs are each side's own.
+- **The whole plan, or none of it.** The importer refuses on any ident it
+  cannot find within 0.5 nm of X-Plane's position (1 nm for an airport), any
+  airway it does not have between those fixes, and any procedure it cannot
+  build by its coded ident. Our plan is unchanged, `XFMSG` repeats the
+  importer's reason, and `XFSTAT` reads differ.
+- **The glass wins** (brief 3.2). An X-Plane edit that arrives while a commit
+  on the glass has not yet reached X-Plane is never offered. One the importer
+  finds with `FPLSEQ` past `XFBASE` is refused as `XP EDIT LOST`. Either way
+  X-Plane is sent the glass plan (on the ground, FPLX5a), and `XFMSG` keeps
+  `XP EDIT LOST` until another plan is sent.
+- **At start-up**, on connect or when `XFILL` goes on: a plan our engine has
+  loaded is sent; with none, and `XFILL` 2, X-Plane's is offered. The first is
+  said either way (`XP SENT 4`, `XP TAKEN 4`).
+- **No answer in 15 s** reads `XP NOT TAKEN`: no display is importing. A
+  commit the engine then refuses reads `XP EDIT REFUSED`, with the engine's
+  reason on `FPLMSG`.
 
 ## Divergence from upstream
 
@@ -683,7 +734,9 @@ The specific points a merge with upstream would have to reconcile:
   engine's), `FPLS1..100` (9 fields, `PID`/`TRN`/`RWY` from FPLX7), `FPLSEGCNT`, `FPLCOUNT`, `FPLNAME`, `FPLSEQ`, `FPLLDSEQ`.
 - The pending-import block (EFB4): `FPLIMPf*` (4 fields), `FPLIMPCOUNT`,
   `FPLIMPNAME`, `FPLIMPSEQ`, `FPLIMPDONE`.
-- The X-Plane crossfill keys (FPLX4): `XFILL`, `XFSTAT`, `XFMSG`.
+- The X-Plane crossfill keys (FPLX4): `XFILL`, `XFSTAT`, `XFMSG`; and
+  (FPLX6) the `XFPL` block, `XFf*` (5 fields), its header keys,
+  `XFCOUNT`, `XFBASE`, `XFSEQ`, and the importer's `XFACK` and `XFAMSG`.
 - PA3 and RS1 were both breaking changes inside the fork (Bill lifted the
   compatibility constraint, procedures brief section 3.2 and route
   segments brief section 3). There is no upstream version to stay

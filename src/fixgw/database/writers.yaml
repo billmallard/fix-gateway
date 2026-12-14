@@ -54,9 +54,9 @@ ADF1MODE: {units: '', sim: [xplane]}
 ADF1RB: {units: deg, sim: [xplane], readers: {compute: 'requires: wrap360 ADF1BRG'}, on_invalid: {compute: 'flags_output: ADF1BRG carries the input''s old, bad and fail flags'}}
 AGL: {units: ft, datum: {canfix: 'above_ground: radar altitude, CAN-FIX parameter 0x188', mavlink: 'above_home: GLOBAL_POSITION_INT.relative_alt, height above the autopilot''s home, not above ground'}, writers: [canfix, mavlink], sim: [fgfs, xplane]}
 AIRPRESS: {units: Pa, writers: [mavlink]}
-ALAT: {units: g, quality: {canfix: 'passthrough: the CAN-FIX sender''s quality and failure flags', dynon: 'none: no checksum', fgfs: none, mavlink: none, rpi_bno055: 'ACCELW: the BNO055 calibration status', stratux: 'none: -sin(slip angle), a slip proxy, not an acceleration', xplane: none}, on_loss: {canfix: 'silence, fail: the sender''s fail flag is passed through', dynon: 'silence: a bad frame is dropped; a serial error can re-parse stale bytes', fgfs: 'silence: the sim stops sending; a bad sentence is dropped', mavlink: 'silence: no message, no write', rpi_bno055: 'silence: the thread dies', stratux: 'silence: no invalid-sentinel check on the AHRS fields', xplane: 'silence: the sim stops sending; -999 slots are skipped'}, rate_hz: {fgfs: 10, mavlink: 5, rpi_bno055: 60}, writers: [canfix, dynon, mavlink, rpi_bno055, stratux], sim: [fgfs, xplane]}
+ALAT: {units: g, quality: {canfix: 'passthrough: the CAN-FIX sender''s quality and failure flags', dynon: 'none: no checksum', fgfs: none, mavlink: none, rpi_bno055: 'ACCELW: the BNO055 calibration status', stratux: 'none: -sin(slip angle), a slip proxy, not an acceleration', xplane: none}, on_loss: {canfix: 'silence, fail: the sender''s fail flag is passed through', dynon: 'silence: a bad frame is dropped; a serial error can re-parse stale bytes', fgfs: 'silence: the sim stops sending; a bad sentence is dropped', mavlink: 'silence: no message, no write', rpi_bno055: 'silence: the thread dies', stratux: 'silence: a field Stratux sends as invalid (0x7FFF) is not written', xplane: 'silence: the sim stops sending; -999 slots are skipped'}, rate_hz: {fgfs: 10, mavlink: 5, rpi_bno055: 60}, writers: [canfix, dynon, mavlink, rpi_bno055, stratux], sim: [fgfs, xplane]}
 ALONG: {units: g, writers: [mavlink, rpi_bno055]}
-ALT: {units: ft, datum: {canfix: 'indicated: CAN-FIX parameter 0x184, Indicated Altitude', demo: 'msl: the model''s one altitude, not barometric', dynon: 'indicated: the serial altitude field when status bit 0 is 0 (no longer copied to TALT, TALTSRC1); not checked against Dynon''s spec', fgfs: 'indicated: /instrumentation/altimeter/indicated-altitude-ft, at the setting BARO writes to the sim (fix_fgfs.xml, PROV2)', grand_rapids_eis: 'unrecorded: a raw frame field, written unscaled; the protocol is not read', mavlink: 'indicated: SCALED_PRESSURE static pressure, ISA pressure altitude less baro_offset_ft(BARO) (MAVALT1)', onspeed: 'indicated: the sentence''s ISA pressure altitude less baro_offset_ft(BARO)', rpi_bmp085: 'indicated: sensor altitude at 29.92 plus (BARO - 29.92) * 1000 ft, a rule of thumb', stratux: 'pressure: the AHRS altitude field less 5000.5 (Stratux documents pressure altitude), not corrected to BARO', xplane: 'indicated: the altitude_ft_pilot dataref, at the pilot-side baro setting the autopilot block keeps in step with BARO (PROV2)'}, quality: {canfix: 'passthrough: the CAN-FIX sender''s quality and failure flags', demo: none, dynon: 'none: no checksum', fgfs: none, grand_rapids_eis: 'none: the checksum is read and never checked', mavlink: 'bad: on a bad or implausible BARO, or outside ALT''s range', onspeed: 'bad, fail: bad on a bad BARO or out of range', rpi_bmp085: none, stratux: none, xplane: none}, on_loss: {canfix: 'silence, fail: the sender''s fail flag is passed through', demo: 'silence: stops itself on a second writer', dynon: 'silence: a bad frame is dropped; a serial error can re-parse stale bytes', fgfs: 'silence: the sim stops sending; a bad sentence is dropped', grand_rapids_eis: 'silence: a bad frame writes nothing', mavlink: 'silence: never written without pressure', onspeed: 'fail: on port loss', rpi_bmp085: 'silence: the thread dies', stratux: 'silence: no invalid-sentinel check on the AHRS fields', xplane: 'silence: the sim stops sending; -999 slots are skipped'}, rate_hz: {demo: 5, fgfs: 10, mavlink: 5, onspeed: 10, rpi_bmp085: 10}, writers: [canfix, dynon, grand_rapids_eis, mavlink, onspeed, rpi_bmp085, stratux], sim: [demo, fgfs, xplane], readers: {compute: 'requires: altp PALT'}, on_invalid: {compute: 'flags_output: PALT carries the input''s old, bad and fail flags'}}
+ALT: {units: ft, datum: {canfix: 'indicated: CAN-FIX parameter 0x184, Indicated Altitude', demo: 'msl: the model''s one altitude, not barometric', dynon: 'indicated: the serial altitude field when status bit 0 is 0 (no longer copied to TALT, TALTSRC1); not checked against Dynon''s spec', fgfs: 'indicated: /instrumentation/altimeter/indicated-altitude-ft, at the setting BARO writes to the sim (fix_fgfs.xml, PROV2)', grand_rapids_eis: 'indicated: the frame''s altitude field as ft, at the EIS''s own altimeter setting, not corrected to BARO; GRT publishes no field unit, its manual (Rev P 7.13) shows the altitude in ft', mavlink: 'indicated: SCALED_PRESSURE static pressure, ISA pressure altitude less baro_offset_ft(BARO) (MAVALT1)', onspeed: 'indicated: the sentence''s ISA pressure altitude less baro_offset_ft(BARO)', rpi_bmp085: 'indicated: sensor altitude at 29.92 plus (BARO - 29.92) * 1000 ft, a rule of thumb', stratux: 'pressure: the AHRS altitude field, unsigned, less 5000 (Stratux makeAHRSGDL90Report, main/gps.go), not corrected to BARO', xplane: 'indicated: the altitude_ft_pilot dataref, at the pilot-side baro setting the autopilot block keeps in step with BARO (PROV2)'}, quality: {canfix: 'passthrough: the CAN-FIX sender''s quality and failure flags', demo: none, dynon: 'none: no checksum', fgfs: none, grand_rapids_eis: 'none: a 4000/6000 frame failing its checksum writes nothing; the 2004 frame''s rule is not published and is not checked', mavlink: 'bad: on a bad or implausible BARO, or outside ALT''s range', onspeed: 'bad, fail: bad on a bad BARO or out of range', rpi_bmp085: none, stratux: none, xplane: none}, on_loss: {canfix: 'silence, fail: the sender''s fail flag is passed through', demo: 'silence: stops itself on a second writer', dynon: 'silence: a bad frame is dropped; a serial error can re-parse stale bytes', fgfs: 'silence: the sim stops sending; a bad sentence is dropped', grand_rapids_eis: 'silence: a bad frame writes nothing', mavlink: 'silence: never written without pressure', onspeed: 'fail: on port loss', rpi_bmp085: 'silence: the thread dies', stratux: 'silence: a field Stratux sends as invalid (0xFFFF) is not written', xplane: 'silence: the sim stops sending; -999 slots are skipped'}, rate_hz: {demo: 5, fgfs: 10, mavlink: 5, onspeed: 10, rpi_bmp085: 10}, writers: [canfix, dynon, grand_rapids_eis, mavlink, onspeed, rpi_bmp085, stratux], sim: [demo, fgfs, xplane], readers: {compute: 'requires: altp PALT'}, on_invalid: {compute: 'flags_output: PALT carries the input''s old, bad and fail flags'}}
 ALTSEL: {units: ft, kind: setting, pyefis: [pyefis/instruments/altimeter], sim: [xplane], readers: {tessera: 'optional: a key''s `show` on the page', xplane: 'optional: written to the sim''s dial (autopilot.py)', canfix: 'optional: map.yaml outputs, sent to the bus'}, handoff: 'echo_rule: a device writes only past its eps, and holds the panel''s value until it shows it (roadmap 9.1(b))'}
 ANORM: {units: g, quality: {mavlink: none, rpi_bno055: 'ACCELW: the BNO055 calibration status'}, on_loss: {mavlink: 'silence: no message, no write', rpi_bno055: 'silence: the thread dies'}, rate_hz: {mavlink: 5, rpi_bno055: 60}, writers: [mavlink, rpi_bno055]}
 AOA: {units: deg, writers: [canfix, onspeed], sim: [fgfs, xplane]}
@@ -132,7 +132,7 @@ AUDPATH: {units: '', writers: [audio], readers: {tessera: 'optional: the audio p
 AUDSEQ: {units: '', writers: [audio], readers: {xplane: 'optional: the block is sent to the sim when it moves (xplane/audio.py)'}}
 AUDSQL: {units: '', writers: [audio], readers: {tessera: 'optional: a key''s `show` on the page'}, handoff: 'staging: AUDSEQ, written last'}
 BANKBUG: {units: deg, pyefis: [pyefis/instruments/ai]}
-BARO: {units: inHg, kind: setting, quality: {canfix: 'passthrough: the CAN-FIX sender''s quality and failure flags', grand_rapids_eis: 'none: the checksum is read and never checked', pyefis/instruments/altimeter: none, xplane: none}, on_loss: {canfix: 'silence, fail: the sender''s fail flag is passed through', grand_rapids_eis: 'silence: a bad frame writes nothing', pyefis/instruments/altimeter: 'on_change: the pilot''s setting; BARO has no tol', xplane: 'on_change: the sim''s baro knob, copied to BARO when the pilot did not just set it'}, echo: {canfix: 'overwrites: writes every broadcast the CAN-FIX node sends. The panel''s BARO is sent to the node as a node-specific ParameterSet (config/canfix/map.yaml outputs, owner False), and a value just received is not resent (canfix/mapping.py output exclude), but nothing holds the panel''s value until the node shows it', grand_rapids_eis: 'echo_rule: writes the EIS''s baro field only when it moved from the value last written (BARO_EPS), so a panel setting holds until the EIS''s knob moves; nothing is sent to the EIS'}, writers: [canfix, grand_rapids_eis], pyefis: [pyefis/instruments/altimeter], sim: [xplane], readers: {compute: 'requires: altp PALT', mavlink: 'requires: ALT, indicated, is pressure altitude less baro_offset_ft(BARO)', xplane: 'optional: written to the sim''s dial (autopilot.py)', canfix: 'optional: map.yaml outputs, sent to the bus', tessera: 'optional: a key''s `show` on the page'}, on_invalid: {compute: 'flags_output: PALT carries the input''s old, bad and fail flags', mavlink: 'flags_output: ALT is written bad on a bad or implausible BARO (MAVALT1)'}, handoff: 'echo_rule: a device writes only past its eps, and holds the panel''s value until it shows it (roadmap 9.1(b))'}
+BARO: {units: inHg, kind: setting, quality: {canfix: 'passthrough: the CAN-FIX sender''s quality and failure flags', grand_rapids_eis: 'none: a 4000/6000 frame failing its checksum writes nothing; the 2004 frame''s rule is not published and is not checked', pyefis/instruments/altimeter: none, xplane: none}, on_loss: {canfix: 'silence, fail: the sender''s fail flag is passed through', grand_rapids_eis: 'silence: a bad frame writes nothing', pyefis/instruments/altimeter: 'on_change: the pilot''s setting; BARO has no tol', xplane: 'on_change: the sim''s baro knob, copied to BARO when the pilot did not just set it'}, echo: {canfix: 'overwrites: writes every broadcast the CAN-FIX node sends. The panel''s BARO is sent to the node as a node-specific ParameterSet (config/canfix/map.yaml outputs, owner False), and a value just received is not resent (canfix/mapping.py output exclude), but nothing holds the panel''s value until the node shows it', grand_rapids_eis: 'echo_rule: writes the EIS''s baro field only when it moved from the value last written (BARO_EPS), so a panel setting holds until the EIS''s knob moves; nothing is sent to the EIS'}, writers: [canfix, grand_rapids_eis], pyefis: [pyefis/instruments/altimeter], sim: [xplane], readers: {compute: 'requires: altp PALT', mavlink: 'requires: ALT, indicated, is pressure altitude less baro_offset_ft(BARO)', xplane: 'optional: written to the sim''s dial (autopilot.py)', canfix: 'optional: map.yaml outputs, sent to the bus', tessera: 'optional: a key''s `show` on the page'}, on_invalid: {compute: 'flags_output: PALT carries the input''s old, bad and fail flags', mavlink: 'flags_output: ALT is written bad on a bad or implausible BARO (MAVALT1)'}, handoff: 'echo_rule: a device writes only past its eps, and holds the panel''s value until it shows it (roadmap 9.1(b))'}
 BAT_CHARGING: {units: '', writers: [strom_pi]}
 BAT_REMAINING: {units: '', writers: [X728, strom_pi]}
 BAT_VOLTAGE: {units: '', writers: [X728]}
@@ -3081,8 +3081,8 @@ FUELCMD: {units: '', kind: command, no_writer: 'FUELC4 (pyEfis#814): the panel''
 FUELCMDACK: {units: '', no_writer: 'FUELC3 (fix-gateway#479): the fuel plugin writes it; FUELC2 mints the key ahead of its writer (doc/fuel_computer.md section 10)'}
 FUELDEST: {units: gal, no_writer: 'FUELC6 (fix-gateway#481): the fuel plugin''s stage 2 writes it; FUELC2 mints the key ahead of its writer (doc/fuel_computer.md section 10)'}
 FUELDIFF: {units: gal, no_writer: 'FUELC3 (fix-gateway#479): the fuel plugin writes it; FUELC2 mints the key ahead of its writer (doc/fuel_computer.md section 10)'}
-FUELF1: {units: gal/hr, writers: [canfix, shadin], sim: [demo, fgfs]}
-FUELF2: {units: gal/hr, writers: [canfix, shadin]}
+FUELF1: {units: gal/hr, quality: {shadin: 'none: ZO, four digits in tenths of gal/hr (Shadin Z format, Garmin GNS 480 IM 560-0982-01 Rev L Table B-4); the Z checksum is not checked'}, writers: [canfix, shadin], sim: [demo, fgfs]}
+FUELF2: {units: gal/hr, quality: {shadin: 'none: ZM, four digits in tenths of gal/hr (Shadin Z format, Garmin GNS 480 IM 560-0982-01 Rev L Table B-4); the Z checksum is not checked'}, writers: [canfix, shadin]}
 FUELFT: {units: gal/hr, no_writer: 'FUELC3 (fix-gateway#479): the fuel plugin writes it; FUELC2 mints the key ahead of its writer (doc/fuel_computer.md section 10)'}
 FUELMSG: {units: '', no_writer: 'FUELC3 (fix-gateway#479): the fuel plugin writes it; FUELC2 mints the key ahead of its writer (doc/fuel_computer.md section 10)'}
 FUELP1: {units: psi, writers: [canfix], sim: [demo]}
@@ -3118,7 +3118,7 @@ GSI: {units: '', writers: [compute], selector: {module: compute, by: NAVSRC, sou
 GSV: {units: '', writers: [compute], selector: {module: compute, by: NAVSRC, sources: [NAV1GSV, NAV2GSV, GPSGSV]}}
 GYROW: {units: warninglevel, writers: [rpi_bno055]}
 H2OT1: {units: degC, writers: [grand_rapids_eis]}
-HEAD: {units: deg, datum: {canfix: 'magnetic: CAN-FIX parameter 0x185, Heading, "Magnetic Heading"', demo: 'unrecorded: the recorded route''s heading; its reference is not read', dynon: 'magnetic: the D10/D100 serial heading field, 0-359 (BRF43); not checked against Dynon''s spec', fgfs: 'magnetic: /orientation/heading-magnetic-deg', mavlink: 'true: GLOBAL_POSITION_INT hdg, ArduPilot''s EKF yaw, which is referenced to true north; the catalog says magnetic.  Not checked on SITL', rpi_bno055: 'magnetic: the BNO055 fused heading, from its magnetometer', stratux: 'unrecorded: the AHRS heading field; its reference is not read', xplane: 'magnetic: data output row 17, Hdg_mag'}, quality: {canfix: 'passthrough: the CAN-FIX sender''s quality and failure flags', demo: none, dynon: 'none: no checksum', fgfs: none, mavlink: none, rpi_bno055: 'ORISYSW: the BNO055 calibration status', stratux: none, xplane: none}, on_loss: {canfix: 'silence, fail: the sender''s fail flag is passed through', demo: 'silence: stops itself on a second writer', dynon: 'silence: a bad frame is dropped; a serial error can re-parse stale bytes', fgfs: 'silence: the sim stops sending; a bad sentence is dropped', mavlink: 'silence, writes_zero: init() writes a valid 0 on every connect with ahrs on, until the first real message (SRC3)', rpi_bno055: 'silence: the thread dies', stratux: 'silence: no invalid-sentinel check on the AHRS fields', xplane: 'silence: the sim stops sending; -999 slots are skipped'}, rate_hz: {demo: 5, fgfs: 10, mavlink: 5, rpi_bno055: 60}, writers: [canfix, dynon, mavlink, rpi_bno055, stratux], sim: [demo, fgfs, xplane], readers: {gdl90_out: 'optional: ForeFlight AHRS (0x65/1)', compute: 'requires: wrap360 ADF1BRG'}, on_invalid: {gdl90_out: 'not_available: the AHRS field''s invalid code', compute: 'flags_output: ADF1BRG carries the input''s old, bad and fail flags'}}
+HEAD: {units: deg, datum: {canfix: 'magnetic: CAN-FIX parameter 0x185, Heading, "Magnetic Heading"', demo: 'unrecorded: the recorded route''s heading; its reference is not read', dynon: 'magnetic: the D10/D100 serial heading field, 0-359 (BRF43); not checked against Dynon''s spec', fgfs: 'magnetic: /orientation/heading-magnetic-deg', mavlink: 'true: GLOBAL_POSITION_INT hdg, ArduPilot''s EKF yaw, which is referenced to true north; the catalog says magnetic.  Not checked on SITL', rpi_bno055: 'magnetic: the BNO055 fused heading, from its magnetometer', stratux: 'unrecorded: the AHRS heading field; its reference is not read', xplane: 'magnetic: data output row 17, Hdg_mag'}, quality: {canfix: 'passthrough: the CAN-FIX sender''s quality and failure flags', demo: none, dynon: 'none: no checksum', fgfs: none, mavlink: none, rpi_bno055: 'ORISYSW: the BNO055 calibration status', stratux: none, xplane: none}, on_loss: {canfix: 'silence, fail: the sender''s fail flag is passed through', demo: 'silence: stops itself on a second writer', dynon: 'silence: a bad frame is dropped; a serial error can re-parse stale bytes', fgfs: 'silence: the sim stops sending; a bad sentence is dropped', mavlink: 'silence, writes_zero: init() writes a valid 0 on every connect with ahrs on, until the first real message (SRC3)', rpi_bno055: 'silence: the thread dies', stratux: 'silence: a field Stratux sends as invalid (0x7FFF) is not written', xplane: 'silence: the sim stops sending; -999 slots are skipped'}, rate_hz: {demo: 5, fgfs: 10, mavlink: 5, rpi_bno055: 60}, writers: [canfix, dynon, mavlink, rpi_bno055, stratux], sim: [demo, fgfs, xplane], readers: {gdl90_out: 'optional: ForeFlight AHRS (0x65/1)', compute: 'requires: wrap360 ADF1BRG'}, on_invalid: {gdl90_out: 'not_available: the AHRS field''s invalid code', compute: 'flags_output: ADF1BRG carries the input''s old, bad and fail flags'}}
 HEADBUG: {units: deg, kind: setting, pyefis: [pyefis/instruments/autopilot, pyefis/instruments/hsi], sim: [fgfs, xplane], readers: {xplane: 'optional: written to the sim''s dial (autopilot.py)', tessera: 'optional: a key''s `show` on the page'}, handoff: 'echo_rule: a device writes only past its eps, and holds the panel''s value until it shows it (roadmap 9.1(b))'}
 HIDEBUTTON: {units: '', pyefis: [pyefis/instruments/button]}
 HOBBS1: {units: Hours, writers: [canfix, grand_rapids_eis]}
@@ -3195,7 +3195,7 @@ NAVFAIL: {units: '', writers: [cas]}
 NAVSRC: {units: '', pyefis: [pyefis/instruments/hsi], readers: {compute: 'requires: remap XPHSISRC', tessera: 'optional: a key''s `show` on the page'}, on_invalid: {compute: 'flags_output: XPHSISRC carries the input''s old, bad and fail flags'}}
 NAVSUPP: {units: '', writers: [compute], selector: {module: compute, by: NAVSRC, sources: [NAV1SUPP, NAV2SUPP, 0.0]}}
 NAVTYPE: {units: '', writers: [compute], selector: {module: compute, by: NAVSRC, sources: [NAV1TYPE, NAV2TYPE, 0.0]}}
-OAT: {units: degC, writers: [canfix, grand_rapids_eis, rpi_virtualwire], sim: [demo, fgfs], readers: {compute: 'requires: altd DALT'}, on_invalid: {compute: 'flags_output: DALT carries the input''s old, bad and fail flags'}}
+OAT: {units: degC, quality: {canfix: 'passthrough: the CAN-FIX sender''s quality and failure flags; read from Static Air Temperature (0x407), not Total Air Temperature (0x406) (BRF44)'}, writers: [canfix, grand_rapids_eis, rpi_virtualwire], sim: [demo, fgfs], readers: {compute: 'requires: altd DALT'}, on_invalid: {compute: 'flags_output: DALT carries the input''s old, bad and fail flags'}}
 OATW: {units: warninglevel, writers: [rpi_virtualwire]}
 OILP1: {units: psi, writers: [canfix, grand_rapids_eis], sim: [demo, fgfs]}
 OILP2: {units: psi, writers: [canfix]}
@@ -3203,7 +3203,7 @@ OILT1: {units: degC, writers: [canfix, grand_rapids_eis], sim: [demo, fgfs]}
 OILT2: {units: degC, writers: [canfix]}
 ORISYSW: {units: warninglevel, writers: [rpi_bno055]}
 PALT: {units: ft, datum: {compute: 'pressure: altp from ALT and BARO', dynon: 'pressure: the serial altitude field when status bit 0 is 1'}, writers: [compute, dynon], readers: {gdl90_out: 'optional: the ownship report''s pressure altitude'}, on_invalid: {gdl90_out: 'not_available: altitude 0xFFF'}}
-PITCH: {units: deg, quality: {canfix: 'passthrough: the CAN-FIX sender''s quality and failure flags', demo: none, dynon: 'none: no checksum', fgfs: none, mavlink: none, onspeed: 'bad: outside the key''s range; fail on port loss', rpi_bno055: 'ORISYSW: the BNO055 calibration status', stratux: none, xplane: none}, on_loss: {canfix: 'silence, fail: the sender''s fail flag is passed through', demo: 'silence: stops itself on a second writer', dynon: 'silence: a bad frame is dropped; a serial error can re-parse stale bytes', fgfs: 'silence: the sim stops sending; a bad sentence is dropped', mavlink: 'silence, writes_zero: init() writes a valid 0 on every connect with ahrs on, until the first real message (SRC3)', onspeed: 'fail: on port loss', rpi_bno055: 'silence: the thread dies', stratux: 'silence: no invalid-sentinel check on the AHRS fields', xplane: 'silence: the sim stops sending; -999 slots are skipped'}, rate_hz: {demo: 5, fgfs: 10, mavlink: 10, onspeed: 10, rpi_bno055: 60}, writers: [canfix, dynon, mavlink, onspeed, rpi_bno055, stratux], sim: [demo, fgfs, xplane], readers: {gdl90_out: 'optional: ForeFlight AHRS (0x65/1)'}, on_invalid: {gdl90_out: 'not_available: the AHRS field''s invalid code'}}
+PITCH: {units: deg, quality: {canfix: 'passthrough: the CAN-FIX sender''s quality and failure flags', demo: none, dynon: 'none: no checksum', fgfs: none, mavlink: none, onspeed: 'bad: outside the key''s range; fail on port loss', rpi_bno055: 'ORISYSW: the BNO055 calibration status', stratux: none, xplane: none}, on_loss: {canfix: 'silence, fail: the sender''s fail flag is passed through', demo: 'silence: stops itself on a second writer', dynon: 'silence: a bad frame is dropped; a serial error can re-parse stale bytes', fgfs: 'silence: the sim stops sending; a bad sentence is dropped', mavlink: 'silence, writes_zero: init() writes a valid 0 on every connect with ahrs on, until the first real message (SRC3)', onspeed: 'fail: on port loss', rpi_bno055: 'silence: the thread dies', stratux: 'silence: a field Stratux sends as invalid (0x7FFF) is not written', xplane: 'silence: the sim stops sending; -999 slots are skipped'}, rate_hz: {demo: 5, fgfs: 10, mavlink: 10, onspeed: 10, rpi_bno055: 60}, writers: [canfix, dynon, mavlink, onspeed, rpi_bno055, stratux], sim: [demo, fgfs, xplane], readers: {gdl90_out: 'optional: ForeFlight AHRS (0x65/1)'}, on_invalid: {gdl90_out: 'not_available: the AHRS field''s invalid code'}}
 PITCHSET: {units: deg, pyefis: [pyefis/pyefis], readers: {rpi_bno055: 'optional: added to the BNO055 pitch, clamped to +/-10 deg (PSET1)'}, on_invalid: {rpi_bno055: 'ignores: old, bad or failed, the offset is not applied'}}
 POWER_FAIL: {units: '', writers: [X728, strom_pi]}
 PROP1: {units: RPM, writers: [canfix]}
@@ -3214,12 +3214,12 @@ QVOTE2: {units: '', writers: [canfix]}
 QVOTE3: {units: '', writers: [canfix]}
 QVOTE4: {units: '', writers: [canfix]}
 QVOTE5: {units: '', writers: [canfix]}
-ROLL: {units: deg, quality: {canfix: 'passthrough: the CAN-FIX sender''s quality and failure flags', demo: none, dynon: 'none: no checksum', fgfs: none, mavlink: none, onspeed: 'bad: outside the key''s range; fail on port loss', rpi_bno055: 'ORISYSW: the BNO055 calibration status', stratux: none, xplane: none}, on_loss: {canfix: 'silence, fail: the sender''s fail flag is passed through', demo: 'silence: stops itself on a second writer', dynon: 'silence: a bad frame is dropped; a serial error can re-parse stale bytes', fgfs: 'silence: the sim stops sending; a bad sentence is dropped', mavlink: 'silence, writes_zero: init() writes a valid 0 on every connect with ahrs on, until the first real message (SRC3)', onspeed: 'fail: on port loss', rpi_bno055: 'silence: the thread dies', stratux: 'silence: no invalid-sentinel check on the AHRS fields', xplane: 'silence: the sim stops sending; -999 slots are skipped'}, rate_hz: {demo: 5, fgfs: 10, mavlink: 10, onspeed: 10, rpi_bno055: 60}, writers: [canfix, dynon, mavlink, onspeed, rpi_bno055, stratux], sim: [demo, fgfs, xplane], readers: {gdl90_out: 'optional: ForeFlight AHRS (0x65/1)'}, on_invalid: {gdl90_out: 'not_available: the AHRS field''s invalid code'}}
-ROT: {units: Deg/sec, quality: {canfix: 'passthrough: the CAN-FIX sender''s quality and failure flags', dynon: 'none: no checksum', fgfs: none, mavlink: 'none: derived from averaged roll and airspeed (SRC1)', xplane: 'none: sim/flightmodel/position/R, deg/s, the body yaw rate (BRF43)'}, on_loss: {canfix: 'silence, fail: the sender''s fail flag is passed through', dynon: 'silence: a bad frame is dropped; a serial error can re-parse stale bytes', fgfs: 'silence: the sim stops sending; a bad sentence is dropped', mavlink: 'silence: no message, no write', xplane: 'silence: the sim stops sending; -999 slots are skipped'}, rate_hz: {fgfs: 10, mavlink: 10, xplane: 10}, writers: [canfix, dynon, mavlink], sim: [fgfs, xplane]}
+ROLL: {units: deg, quality: {canfix: 'passthrough: the CAN-FIX sender''s quality and failure flags', demo: none, dynon: 'none: no checksum', fgfs: none, mavlink: none, onspeed: 'bad: outside the key''s range; fail on port loss', rpi_bno055: 'ORISYSW: the BNO055 calibration status', stratux: none, xplane: none}, on_loss: {canfix: 'silence, fail: the sender''s fail flag is passed through', demo: 'silence: stops itself on a second writer', dynon: 'silence: a bad frame is dropped; a serial error can re-parse stale bytes', fgfs: 'silence: the sim stops sending; a bad sentence is dropped', mavlink: 'silence, writes_zero: init() writes a valid 0 on every connect with ahrs on, until the first real message (SRC3)', onspeed: 'fail: on port loss', rpi_bno055: 'silence: the thread dies', stratux: 'silence: a field Stratux sends as invalid (0x7FFF) is not written', xplane: 'silence: the sim stops sending; -999 slots are skipped'}, rate_hz: {demo: 5, fgfs: 10, mavlink: 10, onspeed: 10, rpi_bno055: 60}, writers: [canfix, dynon, mavlink, onspeed, rpi_bno055, stratux], sim: [demo, fgfs, xplane], readers: {gdl90_out: 'optional: ForeFlight AHRS (0x65/1)'}, on_invalid: {gdl90_out: 'not_available: the AHRS field''s invalid code'}}
+ROT: {units: Deg/sec, quality: {canfix: 'passthrough: the CAN-FIX sender''s quality and failure flags', dynon: 'none: no checksum', fgfs: none, mavlink: 'none: derived from averaged roll and TAS (SRC1, BRF44)', xplane: 'none: sim/flightmodel/position/R, deg/s, the body yaw rate (BRF43)'}, on_loss: {canfix: 'silence, fail: the sender''s fail flag is passed through', dynon: 'silence: a bad frame is dropped; a serial error can re-parse stale bytes', fgfs: 'silence: the sim stops sending; a bad sentence is dropped', mavlink: 'silence: no message, no write', xplane: 'silence: the sim stops sending; -999 slots are skipped'}, rate_hz: {fgfs: 10, mavlink: 10, xplane: 10}, writers: [canfix, dynon, mavlink], sim: [fgfs, xplane]}
 TACH1: {units: RPM, writers: [canfix, grand_rapids_eis], sim: [demo, fgfs]}
 TACH2: {units: RPM, writers: [canfix]}
 TALT: {units: ft, datum: {demo: 'msl: the model''s one altitude, the same number as its ALT (TALTSRC1)', fgfs: 'msl: /position/altitude-ft (fix_fgfs.xml, TALTSRC1)', gpsd: 'msl: gpsd TPV altMSL, or alt from a gpsd older than 3.20, which was MSL (GALT1/TALTSRC1)', mavlink: 'msl: GLOBAL_POSITION_INT.alt', navigator_adapter: 'msl: NormalizedNavMessage position alt_ft_msl (GALT1/TALTSRC1)', xplane: 'msl: sim/flightmodel/position/elevation (TALTSRC1)'}, quality: {demo: 'bad: in the restart hold, with LAT/LONG', fgfs: none, gpsd: 'bad, GPS_FIX_TYPE, GPS_ACCURACY_VERTICAL: bad in a 2-D fix', mavlink: 'GPS_FIX_TYPE, GPS_ACCURACY_VERTICAL', navigator_adapter: 'bad, GPS_FIX_TYPE: bad below a 3-D fix when the navigator sends a fix type, and when the record''s `integrity` is not valid (SRC6); garmin_nmea never sets it', xplane: none}, on_loss: {demo: 'silence: stops itself on a second writer; bad in the restart hold', fgfs: 'silence: the sim stops sending; a bad sentence is dropped', gpsd: 'silence: below a 2-D fix, or without altMSL and alt, nothing', mavlink: 'silence: no message, no write; written only with the gps switch on, like LAT/LONG', navigator_adapter: silence, xplane: 'silence: the sim stops sending'}, rate_hz: {gpsd: 5, mavlink: 5}, writers: [gpsd, mavlink, navigator_adapter], sim: [demo, fgfs, xplane], readers: {gdl90_out: 'optional: the geo altitude''s fallback (GALT1/TALTSRC1)', compute: 'optional: magvar MAGVAR''s height; sea level while TALT is old, bad or failed'}, on_invalid: {gdl90_out: 'withholds: no 0x0B while it is the geo altitude''s source'}}
-TAS: {units: knots, quality: {canfix: 'passthrough: the CAN-FIX sender''s quality and failure flags', demo: none, dynon: 'none: no checksum', fgfs: none, mavlink: 'none: VFR_HUD airspeed, which is IAS, not TAS', xplane: none}, on_loss: {canfix: 'silence, fail: the sender''s fail flag is passed through', demo: 'silence: stops itself on a second writer', dynon: 'silence: a bad frame is dropped; a serial error can re-parse stale bytes', fgfs: 'silence: the sim stops sending; a bad sentence is dropped', mavlink: 'silence: no message, no write', xplane: 'silence: the sim stops sending; -999 slots are skipped'}, rate_hz: {demo: 5, fgfs: 10, mavlink: 5}, writers: [canfix, dynon, mavlink], sim: [demo, fgfs, xplane], readers: {gdl90_out: 'optional: ForeFlight AHRS (0x65/1)'}, on_invalid: {gdl90_out: 'not_available: the AHRS field''s invalid code'}}
+TAS: {units: knots, quality: {canfix: 'passthrough: the CAN-FIX sender''s quality and failure flags', demo: none, dynon: 'none: no checksum', fgfs: none, mavlink: 'none: VFR_HUD airspeed at the ISA density of the pressure altitude (SCALED_PRESSURE, else the GPS MSL height), at standard temperature (BRF44)', xplane: none}, on_loss: {canfix: 'silence, fail: the sender''s fail flag is passed through', demo: 'silence: stops itself on a second writer', dynon: 'silence: a bad frame is dropped; a serial error can re-parse stale bytes', fgfs: 'silence: the sim stops sending; a bad sentence is dropped', mavlink: 'silence: no message, no write; not written before an altitude is known', xplane: 'silence: the sim stops sending; -999 slots are skipped'}, rate_hz: {demo: 5, fgfs: 10, mavlink: 5}, writers: [canfix, dynon, mavlink], sim: [demo, fgfs, xplane], readers: {gdl90_out: 'optional: ForeFlight AHRS (0x65/1)'}, on_invalid: {gdl90_out: 'not_available: the AHRS field''s invalid code'}}
 TOFROM: {units: '', writers: [compute], selector: {module: compute, by: NAVSRC, sources: [NAV1TF, NAV2TF, GPSTF]}}
 TRACK: {units: deg, datum: {demo: 'unrecorded: the recorded route''s track; its reference is not read', fgfs: 'true: /orientation/track-deg, "Ground track, true"', gpsd: 'true: gpsd TPV track', mavlink: 'true: GPS_RAW_INT cog', navigator_adapter: 'true: ground_track_deg_true', xplane: 'true: data output row 18, hpath, X-Plane''s flight path heading'}, quality: {demo: none, fgfs: none, gpsd: 'GPS_FIX_TYPE, GPS_ACCURACY_SPEED', mavlink: 'GPS_FIX_TYPE, GPS_ACCURACY_SPEED', navigator_adapter: 'bad, GPS_FIX_TYPE: bad when the record''s `integrity` is not valid (SRC6); garmin_nmea never sets it; GPS_FIX_TYPE when the navigator sends one', xplane: none}, on_loss: {demo: 'silence: stops itself on a second writer', fgfs: 'silence: the sim stops sending; a bad sentence is dropped', gpsd: 'silence: a field gpsd leaves out writes nothing (SRC2); below a 2-D fix no position', mavlink: 'silence: below 3 kt or with cog unknown, nothing', navigator_adapter: silence, xplane: 'silence: the sim stops sending; -999 slots are skipped'}, rate_hz: {demo: 5, fgfs: 10, gpsd: 5, mavlink: 5}, writers: [gpsd, mavlink, navigator_adapter], sim: [demo, fgfs, xplane], readers: {gdl90_out: optional, compute: 'requires: wrap360 TRACKM', flightplan: 'optional: a coded DF''s turn (AER-6294)'}, on_invalid: {gdl90_out: 'not_available: track type "not valid"', compute: 'flags_output: TRACKM carries the input''s old, bad and fail flags', flightplan: 'ignores: ACT onto a coded DF is refused, ACT N/A NO TRACK'}}
 TRACKM: {units: deg, writers: [compute], sim: [fgfs]}
@@ -3240,8 +3240,522 @@ WPLAT: {units: '', datum: {flightplan: 'wgs84: geodetic degrees from the engine'
 WPLON: {units: '', datum: {flightplan: 'wgs84: geodetic degrees from the engine''s nav data', ifly: 'wgs84: geodetic degrees as iFly sends its waypoint', navigator_adapter: 'wgs84: geodetic degrees as the external navigator sends its waypoint'}, quality: {flightplan: none, ifly: 'none: RMB status not checked', navigator_adapter: none}, on_loss: {flightplan: 'on_change: the engine''s active waypoint', ifly: 'silence: goes old by its 50 s tol', navigator_adapter: silence}, writers: [flightplan, ifly, navigator_adapter], readers: {compute: 'requires: bearing GPSBRGT', mavlink: 'optional: the active waypoint, sent to the autopilot'}, on_invalid: {compute: 'flags_output: GPSBRGT carries the input''s old, bad and fail flags'}}
 WPNAME: {units: '', quality: {flightplan: none, ifly: 'none: RMB status not checked', navigator_adapter: none}, on_loss: {flightplan: 'on_change: the engine''s active waypoint', ifly: 'silence: goes old by its 50 s tol', navigator_adapter: silence}, writers: [flightplan, ifly, navigator_adapter], readers: {mavlink: 'optional: the active waypoint, sent to the autopilot'}}
 WPNEXT: {units: '', writers: [flightplan]}
-XFILL: {units: '', no_writer: 'the pilot''s crossfill switch: no shipped panel control writes it yet; state_persist restores it', readers: {xplane: 'optional: 0 stops the crossfill (crossfill.py); never written, its initial 1 sends'}}
+XF100ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF100LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF100LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF100TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF100VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF10ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF10LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF10LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF10TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF10VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF11ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF11LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF11LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF11TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF11VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF12ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF12LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF12LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF12TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF12VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF13ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF13LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF13LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF13TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF13VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF14ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF14LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF14LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF14TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF14VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF15ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF15LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF15LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF15TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF15VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF16ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF16LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF16LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF16TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF16VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF17ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF17LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF17LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF17TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF17VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF18ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF18LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF18LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF18TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF18VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF19ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF19LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF19LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF19TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF19VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF1ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF1LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF1LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF1TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF1VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF20ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF20LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF20LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF20TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF20VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF21ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF21LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF21LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF21TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF21VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF22ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF22LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF22LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF22TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF22VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF23ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF23LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF23LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF23TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF23VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF24ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF24LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF24LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF24TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF24VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF25ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF25LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF25LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF25TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF25VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF26ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF26LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF26LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF26TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF26VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF27ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF27LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF27LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF27TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF27VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF28ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF28LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF28LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF28TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF28VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF29ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF29LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF29LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF29TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF29VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF2ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF2LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF2LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF2TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF2VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF30ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF30LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF30LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF30TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF30VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF31ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF31LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF31LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF31TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF31VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF32ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF32LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF32LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF32TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF32VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF33ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF33LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF33LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF33TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF33VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF34ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF34LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF34LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF34TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF34VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF35ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF35LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF35LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF35TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF35VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF36ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF36LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF36LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF36TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF36VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF37ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF37LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF37LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF37TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF37VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF38ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF38LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF38LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF38TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF38VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF39ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF39LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF39LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF39TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF39VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF3ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF3LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF3LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF3TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF3VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF40ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF40LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF40LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF40TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF40VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF41ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF41LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF41LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF41TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF41VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF42ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF42LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF42LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF42TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF42VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF43ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF43LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF43LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF43TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF43VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF44ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF44LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF44LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF44TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF44VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF45ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF45LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF45LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF45TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF45VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF46ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF46LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF46LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF46TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF46VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF47ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF47LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF47LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF47TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF47VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF48ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF48LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF48LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF48TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF48VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF49ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF49LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF49LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF49TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF49VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF4ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF4LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF4LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF4TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF4VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF50ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF50LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF50LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF50TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF50VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF51ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF51LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF51LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF51TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF51VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF52ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF52LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF52LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF52TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF52VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF53ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF53LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF53LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF53TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF53VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF54ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF54LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF54LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF54TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF54VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF55ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF55LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF55LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF55TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF55VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF56ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF56LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF56LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF56TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF56VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF57ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF57LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF57LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF57TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF57VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF58ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF58LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF58LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF58TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF58VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF59ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF59LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF59LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF59TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF59VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF5ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF5LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF5LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF5TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF5VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF60ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF60LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF60LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF60TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF60VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF61ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF61LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF61LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF61TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF61VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF62ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF62LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF62LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF62TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF62VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF63ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF63LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF63LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF63TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF63VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF64ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF64LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF64LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF64TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF64VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF65ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF65LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF65LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF65TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF65VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF66ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF66LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF66LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF66TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF66VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF67ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF67LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF67LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF67TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF67VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF68ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF68LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF68LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF68TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF68VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF69ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF69LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF69LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF69TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF69VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF6ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF6LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF6LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF6TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF6VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF70ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF70LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF70LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF70TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF70VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF71ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF71LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF71LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF71TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF71VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF72ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF72LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF72LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF72TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF72VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF73ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF73LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF73LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF73TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF73VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF74ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF74LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF74LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF74TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF74VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF75ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF75LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF75LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF75TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF75VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF76ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF76LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF76LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF76TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF76VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF77ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF77LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF77LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF77TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF77VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF78ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF78LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF78LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF78TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF78VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF79ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF79LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF79LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF79TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF79VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF7ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF7LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF7LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF7TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF7VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF80ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF80LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF80LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF80TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF80VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF81ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF81LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF81LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF81TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF81VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF82ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF82LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF82LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF82TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF82VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF83ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF83LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF83LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF83TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF83VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF84ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF84LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF84LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF84TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF84VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF85ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF85LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF85LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF85TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF85VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF86ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF86LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF86LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF86TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF86VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF87ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF87LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF87LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF87TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF87VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF88ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF88LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF88LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF88TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF88VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF89ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF89LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF89LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF89TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF89VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF8ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF8LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF8LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF8TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF8VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF90ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF90LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF90LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF90TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF90VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF91ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF91LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF91LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF91TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF91VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF92ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF92LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF92LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF92TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF92VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF93ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF93LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF93LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF93TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF93VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF94ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF94LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF94LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF94TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF94VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF95ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF95LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF95LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF95TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF95VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF96ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF96LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF96LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF96TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF96VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF97ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF97LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF97LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF97TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF97VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF98ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF98LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF98LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF98TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF98VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF99ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF99LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF99LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF99TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF99VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF9ID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF9LAT: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF9LON: {units: '', datum: {xplane: 'wgs84: X-Plane''s position of the entry, from its saved .fms text (crossfill.py xfpl_block)'}, sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF9TYPE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XF9VIA: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XFACK: {units: '', pyefis: [pyefis/flightplan], readers: {xplane: 'optional: the importer''s answer to XFSEQ; without one in 15 s, XP NOT TAKEN (crossfill.py)'}}
+XFAMSG: {units: '', pyefis: [pyefis/flightplan], readers: {xplane: 'optional: why the importer refused, shown on XFMSG (crossfill.py)'}, handoff: 'staging: XFACK, written last'}
+XFAPP: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XFAPPTR: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XFBASE: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XFCOUNT: {units: '', sim: [xplane], readers: {xplane: 'optional: the entries its last plan left, blanked by the next (crossfill.py)'}, handoff: 'staging: XFSEQ, written last'}
+XFCYC: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XFDEPRWY: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XFDESRWY: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XFILL: {units: '', no_writer: 'the pilot''s crossfill switch: no shipped panel control writes it yet; state_persist restores it', readers: {xplane: 'optional: 0 stops the crossfill (crossfill.py); never written, its initial 1 sends; 2 also takes an edit in X-Plane back (FPLX6)'}}
 XFMSG: {units: '', sim: [xplane], readers: {xplane: 'optional: present, or the crossfill is off (crossfill.py)'}}
+XFSEQ: {units: '', sim: [xplane], readers: {xplane: 'optional: the next XFSEQ is one past it and XFACK (crossfill.py)'}}
+XFSID: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XFSIDTR: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XFSTAR: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
+XFSTARTR: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
 XFSTAT: {units: '', sim: [xplane], readers: {xplane: 'optional: present, or the crossfill is off (crossfill.py)'}}
 XPHSISRC: {units: '', writers: [compute], readers: {xplane: 'optional: dataref_writes, the sim''s HSI source'}}
 XTRACK: {units: nM, writers: [compute], selector: {module: compute, by: GPSSRC, sources: [FPLXTK, EXTXTK]}}
