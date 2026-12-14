@@ -142,6 +142,16 @@ items:
   initial: true
   tol: 0
 
+# The engine-out glide ring layer (GLIDE2, doc/glide_keys.md; roadmap 9.1
+# "Engine-out glide reach"), a layer toggle like the others.  Its writer and
+# its pyEfis layer are GLIDE5's; until that layer sets a default_on, the
+# initial is off, so nothing new appears on any map from this key alone.
+- key: MAPGLIDE
+  description: "Moving map engine-out glide ring layer on/off"
+  type: bool
+  initial: false
+  tol: 0
+
 - key: MAPNDMODE
   description: "Moving map ND mode (0=off, 1=expanded, 2=ctr)"
   type: int

@@ -32,6 +32,9 @@ entries:
 # Fuel computer keys (FUELC2): fuel used, remaining, endurance and the
 # FUELCMD channel. Before custom.yaml for the same reason.
 - include: database/fuel.yaml
+# Engine-out glide reach keys (GLIDE2): the ring, the reachable airports
+# and GLDSTAT. Before custom.yaml for the same reason.
+- include: database/glide.yaml
 #################################################
 # If you want to modify or add new items place do so in the file
 # database/custom.yaml

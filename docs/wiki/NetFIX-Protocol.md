@@ -95,7 +95,7 @@ $ nc localhost 3490
 ALT;5500.0;00000   → then one line on every write…
 ALT;5501.0;00000
 @qIAS              ← ask for airspeed's metadata
-@qIAS;Indicated Airspeed;float;0.0;1000.0;knots;2000;Min,Max,V1,V2,Vne,Vfe,Vmc,Va,Vno,Vs,Vs0,Vx,Vy,Vgnd
+@qIAS;Indicated Airspeed;float;0.0;1000.0;knots;2000;Min,Max,V1,V2,Vne,Vfe,Vmc,Va,Vno,Vs,Vs0,Vx,Vy,Vg,Vgnd
 ```
 
 ## From code

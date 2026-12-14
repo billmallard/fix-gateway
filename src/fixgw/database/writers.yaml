@@ -3100,6 +3100,69 @@ FUELSTAT: {units: '', no_writer: 'FUELC3 (fix-gateway#479): the fuel plugin writ
 FUELUSED: {units: gal, no_writer: 'FUELC3 (fix-gateway#479): the fuel plugin writes it; FUELC2 mints the key ahead of its writer (doc/fuel_computer.md section 10)'}
 GATEWAY_BUILD: {units: '', writers: [fixgw]}
 GATEWAY_VERSION: {units: '', writers: [fixgw]}
+GLDAPT1: {units: '', no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDAPT2: {units: '', no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDAPT3: {units: '', no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDAPT4: {units: '', no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDAPT5: {units: '', no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDAPTARR1: {units: ft, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDAPTARR2: {units: ft, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDAPTARR3: {units: ft, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDAPTARR4: {units: ft, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDAPTARR5: {units: ft, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDAPTBRG1: {units: deg, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDAPTBRG2: {units: deg, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDAPTBRG3: {units: deg, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDAPTBRG4: {units: deg, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDAPTBRG5: {units: deg, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDAPTCNT: {units: '', no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDAPTDIS1: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDAPTDIS2: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDAPTDIS3: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDAPTDIS4: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDAPTDIS5: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDAPTRWY1: {units: ft, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDAPTRWY2: {units: ft, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDAPTRWY3: {units: ft, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDAPTRWY4: {units: ft, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDAPTRWY5: {units: ft, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG1: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG10: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG11: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG12: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG13: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG14: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG15: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG16: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG17: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG18: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG19: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG2: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG20: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG21: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG22: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG23: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG24: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG25: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG26: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG27: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG28: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG29: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG3: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG30: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG31: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG32: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG33: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG34: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG35: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG36: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG4: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG5: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG6: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG7: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG8: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDRNG9: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+GLDSTAT: {units: '', no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
 GPSBRG: {units: deg, writers: [compute]}
 GPSBRGT: {units: deg, writers: [compute]}
 GPSCDI: {units: '', quality: {compute: 'passthrough: the chosen source''s flags'}, on_loss: {compute: 'follows: a failed or never-written source fails the output'}, writers: [compute], selector: {module: compute, by: GPSSRC, sources: [FPLCDI, EXTCDI]}}
@@ -3140,6 +3203,7 @@ MAPAIRSPACE: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'o
 MAPAIRWAYS: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
 MAPDCLTR: {units: index, no_writer: 'written only through pyEfis panel config (the DCLTR button''s data binding) and a live binding''s start-up seed, which the register does not see, as MAPSTYLE is; state_persist restores it'}
 MAPFIXES: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
+MAPGLIDE: {units: '', no_writer: 'GLIDE5 (the pyEfis glide ring map layer, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
 MAPMETAR: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
 MAPNAVAIDS: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
 MAPNDMODE: {units: index, no_writer: 'written only through pyEfis panel config (the ND mode button of the map-controls-test screen, on the key the map''s nd_mode_key option names), which the register does not see, as MAPDCLTR is; nothing in the gateway writes or restores it (BRF37)'}
