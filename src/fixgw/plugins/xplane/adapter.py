@@ -64,11 +64,20 @@ class XplaneAdapter:
 
 class OwnThread(XplaneAdapter):
     """An adapter with a transport and a thread of its own (the crossfill's
-    TCP link): the loop only starts, stops and closes it."""
+    TCP link): the loop starts, stops and closes it, and hands it the RREF
+    values it asks for (``rref_subscriptions``, ``rref_feed``), if any."""
 
     def __init__(self, inner):
         self.inner = inner
         self.enabled = inner.enabled
+
+    def subscriptions(self):
+        sub = getattr(self.inner, "rref_subscriptions", None)
+        return sub() if sub else []
+
+    def feed(self, index, value):
+        feed = getattr(self.inner, "rref_feed", None)
+        return feed(index, value) if feed else False
 
     def start(self):
         self.inner.start()

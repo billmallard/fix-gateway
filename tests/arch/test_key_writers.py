@@ -439,7 +439,8 @@ def test_the_register_records_the_flight_plan_writers():
     assert reg["FPLLDSEQ"]["writers"] == ["flightplan"]
     # The HSI sends its own FPLCMD (OBS, through _fix_item; OUT1 found it).
     assert reg["FPLCMD"]["pyefis"] == ["pyefis/flightplan", "pyefis/instruments/hsi"]
-    assert reg["FPLCMD"]["sim"] == ["demo"]
+    # X-Plane's crossfill moves our engine to X-Plane's leg with GPSSRC 1 (FPLX5).
+    assert reg["FPLCMD"]["sim"] == ["demo", "xplane"]
     for k in ("DTOID", "DTOLAT", "DTOLON", "DTOTYPE"):
         assert reg[k]["pyefis"] == ["pyefis/flightplan"], k
     assert reg["BRG1SRC"]["pyefis"] == ["pyefis/instruments/hsi"]
