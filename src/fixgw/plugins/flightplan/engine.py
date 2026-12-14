@@ -62,12 +62,18 @@
 #  and nothing sequences until the pilot cancels it (OBS OFF) or activates
 #  something else: Garmin's rule, Bill's ruling on packet AER-6048.
 
+import calendar
 import math
+import time
 
 from fixgw import command_line, geo
 
 # The FPLCMD verbs, one Engine._dispatch branch each.
-VERBS = ("ACT", "DTO", "DTOX", "SUSP", "RESUME", "SCALE", "OBS")
+VERBS = ("ACT", "DTO", "DTOX", "SUSP", "RESUME", "SCALE", "OBS", "RAIM")
+
+# The verbs that activate the plan, or a direct-to: each starts an automatic
+# RAIM prediction (RAIM3). RAIM itself changes nothing the engine flies.
+ACTIVATING_VERBS = ("ACT", "DTO", "DTOX")
 
 # --- FPLfTYPE -------------------------------------------------------------
 TYPE_UNKNOWN = 0
@@ -481,6 +487,11 @@ OBS_NO_FIX_REASON = "OBS N/A NO FIX"
 # STATE_OBS (a config dir from before OBS2), so the bus would clamp OBS to
 # SUSP. Refused rather than flown under the wrong annunciation.
 OBS_DATABASE_REASON = "OBS N/A DATABASE"
+
+# RAIM3 (AER-8027): FPLCMD RAIM refusals.
+RAIM_NO_WPT_REASON = "RAIM N/A NO WPT"     # no destination, or an ident not in the plan nor staged
+RAIM_BAD_TIME_REASON = "RAIM N/A BAD TIME"  # not epoch seconds nor YYYY-MM-DDTHH:MM[:SS]Z
+RAIM_DATABASE_REASON = "RAIM N/A DATABASE"  # the installed database has no RAIM keys
 # HOLDFIX0 (AER-6165): a commit that does not keep the active leg drops the
 # activation, as every commit did before, and says why on FPLMSG (Bill,
 # 2026-11-20, packet AER-6048).
@@ -714,6 +725,11 @@ class Engine:
         # AER-6144: False when the bus cannot carry FPLSTATE = STATE_OBS. The
         # plugin decides it from the database's declared range.
         self.obs_available = bool(config.get("obs_available", True))
+        # RAIM3: False when the database has no RAIM keys to answer on.
+        self.raim_available = bool(config.get("raim_available", True))
+        # The last accepted FPLCMD RAIM, for the plugin to run: a dict
+        # (ident, lat, lon, slot, utc), or None. Set by handle_command only.
+        self.raim_request = None
 
         self.route = []          # list[Waypoint]
         self.route_name = ""
@@ -1354,6 +1370,7 @@ class Engine:
             return -1, "PARSE"
 
         self._cmd_msg = None
+        self.raim_request = None
         try:
             self._dispatch(verb, arg, position, dto_staged)
         except _Reject as r:
@@ -1366,10 +1383,13 @@ class Engine:
             seq, verb, args = command_line.parse(cmd_str)
         except command_line.Refused:
             return None, None, None
-        return seq, verb, (args[0] if args else None)
+        return seq, verb, args
 
-    def _dispatch(self, verb, arg, position, dto_staged):
-        if verb == "ACT":
+    def _dispatch(self, verb, args, position, dto_staged):
+        arg = args[0] if args else None
+        if verb == "RAIM":
+            self._cmd_raim(args, position, dto_staged)
+        elif verb == "ACT":
             self._cmd_act(arg, position)
         elif verb == "DTO":
             self._cmd_dto(arg, position, dto_staged)
@@ -1753,6 +1773,63 @@ class Engine:
             self._cmd_msg, self._pending_msg = self._pending_msg, None
         else:
             self._cmd_msg = "OBS OFF"
+
+    def _cmd_raim(self, args, position, dto_staged):
+        """RAIM [<ident> [<utc>]] (RAIM3): ask for a RAIM prediction at a
+        waypoint and time. With no ident, the plan's destination; with no
+        time, the waypoint's ETA along the plan. The ident is looked up in
+        the plan, then in the direct-to staging keys (the editor stages any
+        waypoint there with its position). The prediction itself runs in
+        the plugin, off this thread, and answers on RAIMPRED; this only
+        checks the request and leaves it in raim_request. Nothing the engine
+        flies changes."""
+        if not self.raim_available:
+            raise _Reject(RAIM_DATABASE_REASON)
+        utc = None
+        if len(args) > 1:
+            utc = _parse_utc(args[1])
+            if utc is None:
+                raise _Reject(RAIM_BAD_TIME_REASON)
+        if not args:
+            dest = self._raim_destination()
+            if dest is None:
+                raise _Reject(RAIM_NO_WPT_REASON)
+            ident, lat, lon, slot = dest
+        else:
+            ident = args[0].upper()
+            slot = self._raim_slot(ident)
+            if slot is not None:
+                wp = self.route[slot - 1]
+                lat, lon = wp.lat, wp.lon
+            elif dto_staged and dto_staged[0] and dto_staged[0].upper() == ident:
+                lat, lon = dto_staged[1], dto_staged[2]
+            else:
+                raise _Reject(RAIM_NO_WPT_REASON)
+        self.raim_request = {"ident": ident, "lat": lat, "lon": lon, "slot": slot, "utc": utc}
+
+    def _raim_slot(self, ident):
+        """The slot named ident: the first from the active leg on, else the
+        first anywhere."""
+        named = [k for k, w in enumerate(self.route, start=1) if w.id.upper() == ident]
+        start = self.act_leg if self.mode != "NONE" and self.act_leg else 1
+        ahead = [k for k in named if k >= start]
+        return (ahead or named or [None])[0]
+
+    def _raim_destination(self):
+        """(ident, lat, lon, slot) of where the plan ends: an off-route
+        direct-to's fix; else an airport coded after the MAP, the MAP, or
+        the last slot. None with no plan."""
+        if self.mode == "DIRECT" and not self.act_leg and self.to_point is not None:
+            return self.to_point.id, self.to_point.lat, self.to_point.lon, None
+        if not self.route:
+            return None
+        _faf, map_idx = self._faf_map_idx()
+        k = map_idx or self.count
+        if map_idx:
+            later = [j for j in range(map_idx + 1, self.count + 1) if self.route[j - 1].type == TYPE_AIRPORT]
+            k = later[-1] if later else k
+        wp = self.route[k - 1]
+        return wp.id, wp.lat, wp.lon, k
 
     def _cmd_scale(self, arg):
         mapping = {"0.3": 0.3, "1.0": 1.0, "2.0": 2.0}
@@ -2654,6 +2731,19 @@ class _Reject(Exception):
     def __init__(self, reason):
         super().__init__(reason)
         self.reason = reason
+
+
+def _parse_utc(text):
+    """Unix seconds from a FPLCMD RAIM time: whole epoch seconds, or
+    YYYY-MM-DDTHH:MM[:SS]Z. None when it is neither."""
+    if text.isdigit():
+        return int(text)
+    for fmt in ("%Y-%m-%dT%H:%MZ", "%Y-%m-%dT%H:%M:%SZ"):
+        try:
+            return calendar.timegm(time.strptime(text.upper(), fmt))
+        except ValueError:
+            continue
+    return None
 
 
 def _position_track(position):
