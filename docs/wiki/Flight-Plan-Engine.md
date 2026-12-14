@@ -62,7 +62,9 @@ not one string:
 
 `FPLCOUNT` is the number of slots in use and `FPLNAME` the plan's name. A
 segment table (`FPLSEGCNT`, then `FPLS<n>KIND`, `ID`, `ENT`, `EXT`, `FIRST`,
-`LAST`) groups slots into airways and procedures.
+`LAST`) groups slots into airways and procedures. A procedure row also
+carries its coded ident, transition and runway (`PID`, `TRN`, `RWY`); the
+engine keeps and republishes them, and does not fly them.
 
 **The engine reads the route only when `FPLSEQ` changes.** An editor writes
 every slot, then increments `FPLSEQ` to commit. The engine checks the whole
@@ -249,7 +251,7 @@ the answer is "no data", never "available". Details:
 | `WPNAME`, `WPLAT`, `WPLON`, `WPFROM`, `WPNEXT` | TO, FROM and next waypoints |
 | `WPDIS`, `WPETE` | distance (nm) and time (s) to the TO waypoint; `WPETE` is bad below 30 kt |
 | `FPLREMDIS`, `FPLREMETE`, `FPLSEGREM` | distance and time to the end of the plan, distance to the end of the segment |
-| `FPLDESTDIS`, `FPLDESTETE` | distance and time to the destination: the end of the plan, less a loaded missed approach |
+| `FPLDESTDIS`, `FPLDESTETE` | distance and time to the destination: the end of the plan, less a loaded missed approach; failed while the missed approach is flown |
 | `FPLALERT` | waypoint alert |
 | `FPLTURN` | `L`/`R` while flying the coded turn that opens a `DF` |
 | `FPLHOLDSLOT`, `FPLHOLDENT`, `FPLHOLDCOMMIT` | the next hold's slot and its entry (`DIRECT`/`TEARDROP`/`PARALLEL`), predicted before the fix, committed (true) once flown |
