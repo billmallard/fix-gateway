@@ -470,6 +470,13 @@ it, and the check names it.
 ``XP EDIT REFUSED``        The importer committed X-Plane's plan and the engine refused it
                            (``FPLMSG`` says why)
 ``XP NO ROUTE IN SAVE``    X-Plane's saved text lists no en-route entries (the 737 FMS); not taken
+``XP LEG DIFFERS``         ``GPSSRC`` 0: X-Plane has flown another leg than ours for 20 s;
+                           nothing is written (partial)
+``XP LEG SET GVO``         ``GPSSRC`` 1: our engine was moved to X-Plane's leg, toward GVO
+``XP LEG REFUSED``         ``GPSSRC`` 1: our engine refused that, or did not answer in 5 s
+                           (partial); not asked again until X-Plane's leg changes
+``XP LEG OFF PLAN``        X-Plane has flown a leg none of our slots names for 20 s: a leg
+                           with no fix, or an off-route direct-to (partial)
 =========================  ======================================================
 
 ``XFSTAT`` is 0 no link, 1 in step, 2 syncing, 3 partial, 4 differ. It is
@@ -495,10 +502,36 @@ the ground, when ``IAS`` is fresh and below ``IAS.Vgnd`` (``init_data``, 40 kt
 by default), the test the annunciator's ``on_ground`` condition uses. In flight
 the send waits, ``XFSTAT`` reads differ and ``XFMSG`` ``XP HELD IN FLIGHT``;
 with no usable airspeed it waits too (``XP HELD NO IAS``). The latest plan goes
-once the aircraft is on the ground. A plan X-Plane already holds is never held.
+once the aircraft is on the ground. A plan X-Plane already holds is never held,
+and a held plan that X-Plane then gets another way (loaded in the sim) reads in
+step at the next edit the in-sim plugin reports.
 
-Each send logs the alignment of our points to X-Plane's entries (brief 5.4) for
-the active-leg work to come (FPLX5); nothing uses it yet.
+**The active leg** (FPLX5, AER-8026; brief section 6). X-Plane's leg is read,
+never set: on a plan X-Plane already held, with no load, 5 of 29 ``set_dest``
+and ``direct_to`` calls flew the leg asked for. The same call passed in one
+session and failed in another, and after a direct-to every later ``set_dest``
+kept the direct-to course (2026-12-14, ``doc/evidence/aer-8026-fplx5-bench/``).
+So only our engine follows, and only when ``GPSSRC`` puts X-Plane on the HSI:
+
+* X-Plane's leg is the entry the in-sim plugin reports active, taken to our
+  slot through the alignment of our points to X-Plane's entries (brief 5.4).
+  X-Plane flies its approach plan when its GPS ident (``gps_nav_id``, read over
+  RREF) is the approach plan's active entry and not the primary's: on the bench
+  the primary plan stayed on the destination airport through the approach.
+  X-Plane flying to that airport before its approach is active is not
+  followed: our engine holds the approach before the airport, and would skip it.
+* ``GPSSRC`` 1: a difference that lasts ``follow_window_s`` (20 s) is a sequence
+  one navigator made first, and the adapter writes ``FPLCMD ACT``. X-Plane turns
+  7 to 24 s before it reports its next entry, and our engine sequences about
+  6 s after X-Plane (XPB-001), so shorter differences pass without a write. A
+  jump to another entry, or to the other plan, is a pilot action on X-Plane and
+  is followed 2 s later: ``DTO`` when X-Plane's course (``EXTCRS``) is the
+  bearing from present position, ``ACT`` otherwise. X-Plane past the MAP while
+  our engine is suspended there (``FPLSUSPMAP``) is ``FPLCMD RESUME``, at once.
+  A pilot SUSP or OBS on our engine is never overridden.
+* ``GPSSRC`` 0: nothing makes X-Plane follow. A difference that lasts the
+  window reads ``XP LEG DIFFERS``; our engine with no leg active is not compared.
+* Only while the plans are equal (``XFSTAT`` in step or partial).
 
 **The way back (XFILL 2).** An edit made on X-Plane's navigator, reported by the
 in-sim plugin within a second, is put on the ``XFPL`` block
@@ -529,3 +562,4 @@ from its own navdata.
     host: 192.168.1.20   # the X-Plane machine; default ipaddress
     port: 49820
     device: 0            # 0 pilot side, 1 copilot side
+    follow_window_s: 20  # the active leg: how long a difference waits (FPLX5)
