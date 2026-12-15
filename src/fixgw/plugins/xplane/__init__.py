@@ -224,7 +224,12 @@ def _build_dataref_map(spec):
     ``scale`` may instead be a ``{code: value}`` dict, for an enumerated
     dataref whose X-Plane codes are not the FIX key's: the rounded raw value
     is looked up and an unlisted code writes 0 (e.g. X-Plane's nav_type
-    3=VOR, 4=ILS, 5=LOC onto NAV1TYPE's 1=VOR, 2=LOC)."""
+    3=VOR, 4=ILS, 5=LOC onto NAV1TYPE's 1=VOR, 2=LOC).
+
+    ``[dataref, scale, offset]`` writes ``value * scale + offset``, for a unit
+    with a different zero (degF to degC is ``[dref, 0.555556, -17.7778]``).
+    The scale slot then holds the pair ``(scale, offset)``; the one- and
+    two-element forms keep a bare float."""
     out = {}
     if not isinstance(spec, dict):
         return out
@@ -237,6 +242,8 @@ def _build_dataref_map(spec):
             dref = str(raw_val[0]).strip()
             if len(raw_val) > 1 and isinstance(raw_val[1], dict):
                 scale = {int(k): float(v) for k, v in raw_val[1].items()}
+            elif len(raw_val) > 2:
+                scale = (float(raw_val[1]), float(raw_val[2]))
             else:
                 scale = float(raw_val[1]) if len(raw_val) > 1 else 1.0
         else:
@@ -472,13 +479,16 @@ class MainThread(threading.Thread):
                 except Exception as e:
                     self.log.warning("xplane: db_write %s failed (%s)", key, e)
                 continue
+            add = 0.0
+            if isinstance(scale, tuple):
+                scale, add = scale
             # Flush before scaling: a subnormal (or -0.0) times a negative
             # scale would otherwise land as -0.0 or a signed ~1e-45.
             if abs(value) < FLT32_MIN_NORMAL:
                 value = 0.0
                 scale = 1.0
             try:
-                self.parent.db_write(key, float(value) * scale)
+                self.parent.db_write(key, float(value) * scale + add)
             except Exception as e:
                 self.log.warning("xplane: db_write %s failed (%s)", key, e)
         for adapter, took in zip(adapters, seen):
