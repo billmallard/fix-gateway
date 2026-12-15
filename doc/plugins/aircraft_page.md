@@ -191,6 +191,13 @@ An importer that requires a value in every row will refuse a flight with no
 engine data: the open-source g3xtools reads `E1 OilP` as a whole number in
 every row.
 
+Savvy imported a 70-second demo flight from this export on 2026-12-15, but
+only after first rejecting it with no error given and being told to accept
+it. The likely cause is the short duration; a header that names
+`product="fix-gateway"` rather than a Garmin model, or a flight with no
+engine start or takeoff, are not ruled out. Expect Savvy to ask for
+confirmation on a very short flight. FlySto has not been tried.
+
 ### Recent log
 
 The gateway logs to stderr (journald on a Pi). It also keeps a copy of its
