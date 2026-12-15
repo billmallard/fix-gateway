@@ -182,6 +182,20 @@ but nothing to ``TALT``, as a config copied before TALTSRC1 does, the plugin
 subscribes ``sim/flightmodel/position/elevation`` for it, in feet, and logs
 that it did.
 
+A key has one path.  When a key is mapped both by a ``recv`` slot and under
+``datarefs``, the plugin keeps the dataref, ignores the slot, and logs a
+warning naming both (XPDUP1, fix-gateway#553).  With both left in, the two
+streams take turns writing the key at about 20 Hz each, and a slot need not
+carry the same quantity as the dataref.  On 2026-12-14 this made the attitude
+indicator flicker: Data Output row 17's pitch and roll are X-Plane's
+``true_theta`` and ``true_phi``, against the local vertical, while
+``sim/flightmodel/position/theta`` and ``phi`` are in the sim's flat frame,
+a few tenths of a degree away.  To read attitude by dataref, use the ``true_``
+pair.
+
+Matched by capture in X-Plane 12: row 4 is ``[Mach, _, VVI, ?, g_nrml,
+-g_axil, g_side, _]``, so ``ALAT`` is slot 6.
+
 dataref_writes -- DREF writes (FIX to X-Plane)
 ----------------------------------------------
 

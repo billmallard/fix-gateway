@@ -79,6 +79,8 @@ fix-gateway has no arbitration between them. (``fgfs`` refuses to start
 beside this plugin, so that pair is already covered from the other side.)
 The ``sdr_vor`` plugin refuses to start when this plugin writes any of its
 NAV slot's keys (``written_keys``), so that pair is covered from that side.
+Inside the plugin, a key mapped both by a ``recv`` slot and under
+``datarefs`` keeps the dataref; the slot is ignored, with a warning.
 """
 import threading
 import time
@@ -289,6 +291,7 @@ class MainThread(threading.Thread):
 
         # Named-dataref (RREF) subscriptions: {rref_index: (key, dataref, scale)}.
         self.dataref_map = _build_dataref_map(cfg.get("datarefs", {}))
+        self._drop_doubled_slots()
         self._ensure_talt()
         self.dataref_hz = int(cfg.get("dataref_hz", 10))
         # FIX -> X-Plane named-dataref writes: {fix_key: dataref}. Sent (DREF)
@@ -332,6 +335,28 @@ class MainThread(threading.Thread):
             "xplane: listening udp:%d, dest %s:%d; recv indices=%s, send indices=%s",
             self.udp_in, self.xplane_ip, self.udp_out,
             sorted(self.recv_map.keys()), sorted(self.send_map.keys()))
+
+    def _drop_doubled_slots(self):
+        """A key mapped by a data row slot and by a dataref has one path: the
+        dataref (XPDUP1, fix-gateway#553). Both streams arrive at about 20 Hz
+        and take turns writing the key, and a slot need not carry the
+        dataref's quantity: row 17's pitch is true_theta, against the local
+        vertical, where theta is in the sim's flat frame, up to a few tenths
+        of a degree away. Alternating the two made the ADI flicker."""
+        drefs = {key: dref for key, dref, _scale in self.dataref_map.values()}
+        dropped = []
+        for index, slots in self.recv_map.items():
+            for slot_i, key in enumerate(slots):
+                if key in drefs:
+                    slots[slot_i] = None
+                    dropped.append("{} (row {} slot {}; datarefs: {})".format(
+                        key, index, slot_i, drefs[key]))
+        if dropped:
+            # One line: the log's repeat filter folds a burst of warnings
+            # into "suppressed N repeats" of the last, losing the names.
+            self.log.warning(
+                "xplane: recv: slots ignored, their keys are read by dataref: "
+                "%s", ", ".join(dropped))
 
     def _ensure_talt(self):
         """Subscribe the sim's elevation for TALT when the config maps LAT

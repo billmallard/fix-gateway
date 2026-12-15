@@ -37,6 +37,10 @@ xplane:
     #
     # Indices below cover the data SVS, AI, HSI, airspeed and altimeter
     # widgets in pyEfis need to behave naturally with X-Plane in the loop.
+    #
+    # One path per key: a key also mapped under datarefs: below is read
+    # there only, and its slot here is ignored with a warning (XPDUP1). The
+    # rows below map only keys no dataref here supplies.
     # ---------------------------------------------------------------------
     recv:
         # idx 3 — Speeds
@@ -44,8 +48,11 @@ xplane:
         3:  [IAS, _, TAS, GS, _, _, _, _]
 
         # idx 4 — Mach, VVI, g-loads
-        # slots: [Mach, _, VVI_fpm, Gnormal, Gaxial, Gside, _, _]
-        4:  [_, _, VS, _, _, ALAT, _, _]
+        # slots: [Mach, _, VVI_fpm, ?, Gnormal, Gaxial, Gside, _]
+        # Matched by capture against the forces datarefs (X-Plane 12, XPDUP1):
+        # slot 4 is g_nrml, slot 5 is g_axil with its sign flipped, slot 6 is
+        # g_side. ALAT is slot 6; slot 5 reads about sin(pitch) in a climb.
+        4:  [_, _, VS, _, _, _, ALAT, _]
 
         # idx 16 — Angular velocities: not read. Its slots are labelled
         # rad/s and a row has no scale, so ROT comes from the datarefs
@@ -57,6 +64,11 @@ xplane:
         # MAGVAR = magnetic variation (slot 5) — used by the AI widget to
         #          derive true heading for SVS geographic projection
         #          (TRUE = HEAD - MAGVAR; positive MAGVAR = west variation).
+        # Pitch and Roll are true_theta and true_phi, against the local
+        # vertical. The theta and phi datarefs are in the sim's flat frame
+        # and differ by up to a few tenths of a degree (XPDUP1). Reading
+        # attitude by dataref instead, use the true_ pair, and drop the slots:
+        # a key under datarefs: is not also read from its row.
         17: [PITCH, ROLL, _, _, HEAD, MAGVAR, _, _]
 
         # idx 18 — AOA, sideslip, paths
