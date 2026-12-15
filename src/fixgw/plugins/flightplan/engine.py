@@ -62,9 +62,18 @@
 #  and nothing sequences until the pilot cancels it (OBS OFF) or activates
 #  something else: Garmin's rule, Bill's ruling on packet AER-6048.
 
+import calendar
 import math
+import time
 
-from fixgw import geo
+from fixgw import command_line, geo
+
+# The FPLCMD verbs, one Engine._dispatch branch each.
+VERBS = ("ACT", "DTO", "DTOX", "SUSP", "RESUME", "SCALE", "OBS", "RAIM")
+
+# The verbs that activate the plan, or a direct-to: each starts an automatic
+# RAIM prediction (RAIM3). RAIM itself changes nothing the engine flies.
+ACTIVATING_VERBS = ("ACT", "DTO", "DTOX")
 
 # --- FPLfTYPE -------------------------------------------------------------
 TYPE_UNKNOWN = 0
@@ -85,6 +94,9 @@ SEGKIND_MISSED = 5
 SEGKINDS = frozenset(range(SEGKIND_WAYPOINT, SEGKIND_MISSED + 1))
 
 SEG_ID_MAX = 24      # FPLSfID length limit
+# A procedure row's coded ident, transition and runway (FPLX7): the segment
+# table fields FPLSfPID/TRN/RWY, optional in the database.
+PROC_FIELDS = ("PID", "TRN", "RWY")
 
 # --- FPLfFLAGS ---------------------------------------------------------
 FLAG_FLYOVER = 0x01
@@ -475,6 +487,11 @@ OBS_NO_FIX_REASON = "OBS N/A NO FIX"
 # STATE_OBS (a config dir from before OBS2), so the bus would clamp OBS to
 # SUSP. Refused rather than flown under the wrong annunciation.
 OBS_DATABASE_REASON = "OBS N/A DATABASE"
+
+# RAIM3 (AER-8027): FPLCMD RAIM refusals.
+RAIM_NO_WPT_REASON = "RAIM N/A NO WPT"     # no destination, or an ident not in the plan nor staged
+RAIM_BAD_TIME_REASON = "RAIM N/A BAD TIME"  # not epoch seconds nor YYYY-MM-DDTHH:MM[:SS]Z
+RAIM_DATABASE_REASON = "RAIM N/A DATABASE"  # the installed database has no RAIM keys
 # HOLDFIX0 (AER-6165): a commit that does not keep the active leg drops the
 # activation, as every commit did before, and says why on FPLMSG (Bill,
 # 2026-11-20, packet AER-6048).
@@ -549,22 +566,29 @@ class Segment:
     """A route segment (RS1): one row of the FPLS1..100 table. kind is
     SEGKIND_*, id the airway or procedure ident ("" for a waypoint), ent/ext the
     entry and exit fix idents, first/last the 1-based slot range. The legs
-    themselves stay in the slot block; this says where they came from."""
+    themselves stay in the slot block; this says where they came from.
+    pid/trn/rwy are a procedure's coded ident, transition and runway
+    (FPLX7): carried, persisted and republished, never checked or flown."""
 
-    __slots__ = ("kind", "id", "ent", "ext", "first", "last")
+    __slots__ = ("kind", "id", "ent", "ext", "first", "last", "pid", "trn", "rwy")
 
-    def __init__(self, kind=SEGKIND_WAYPOINT, id="", ent="", ext="", first=0, last=0):
+    def __init__(self, kind=SEGKIND_WAYPOINT, id="", ent="", ext="", first=0, last=0,
+                 pid="", trn="", rwy=""):
         self.kind = kind
         self.id = id
         self.ent = ent
         self.ext = ext
         self.first = first
         self.last = last
+        self.pid = pid
+        self.trn = trn
+        self.rwy = rwy
 
     def to_dict(self):
         return {
             "kind": self.kind, "id": self.id, "ent": self.ent, "ext": self.ext,
             "first": self.first, "last": self.last,
+            "pid": self.pid, "trn": self.trn, "rwy": self.rwy,
         }
 
     @classmethod
@@ -572,6 +596,7 @@ class Segment:
         return cls(
             d.get("kind", SEGKIND_WAYPOINT), d.get("id", ""), d.get("ent", ""), d.get("ext", ""),
             d.get("first", 0), d.get("last", 0),
+            d.get("pid", ""), d.get("trn", ""), d.get("rwy", ""),
         )
 
 
@@ -700,6 +725,11 @@ class Engine:
         # AER-6144: False when the bus cannot carry FPLSTATE = STATE_OBS. The
         # plugin decides it from the database's declared range.
         self.obs_available = bool(config.get("obs_available", True))
+        # RAIM3: False when the database has no RAIM keys to answer on.
+        self.raim_available = bool(config.get("raim_available", True))
+        # The last accepted FPLCMD RAIM, for the plugin to run: a dict
+        # (ident, lat, lon, slot, utc), or None. Set by handle_command only.
+        self.raim_request = None
 
         self.route = []          # list[Waypoint]
         self.route_name = ""
@@ -999,12 +1029,36 @@ class Engine:
         k = self._segment_index(self.act_leg)
         if k == 0:
             return 0.0
+        return self._along_plan_nm(wp_dis, self.segments[k - 1].last)
+
+    def _along_plan_nm(self, wp_dis, last):
+        """Distance to the active TO fix plus the legs from it to slot
+        `last`. With no TO slot (an off-route direct-to) it is the
+        distance to the fix alone."""
         rem = wp_dis
-        for i in range(self.act_leg, self.segments[k - 1].last):
-            rem += geo.distance_nm(
-                self.route[i - 1].lat, self.route[i - 1].lon, self.route[i].lat, self.route[i].lon
-            )
+        if self.act_leg > 0:
+            for i in range(self.act_leg, last):
+                rem += geo.distance_nm(
+                    self.route[i - 1].lat, self.route[i - 1].lon, self.route[i].lat, self.route[i].lon
+                )
         return rem
+
+    def _destination_slot(self):
+        """FPLDESTDIS's end (FUELC5): the last slot before the first
+        missed-approach segment still ahead of the active TO slot, or the
+        plan's last slot when there is none. A loaded approach brings its
+        missed with it, and fuel at the destination must not be charged
+        for flying it. None while the TO slot is inside a missed segment:
+        the destination is behind, and the keys read `fail` until the plan
+        points at one again (Bill, AER-8050)."""
+        for seg in self.segments:
+            if seg.kind != SEGKIND_MISSED:
+                continue
+            if seg.first <= self.act_leg <= seg.last:
+                return None
+            if seg.first > self.act_leg:
+                return seg.first - 1
+        return self.count
 
     def _faf_map_idx(self):
         faf_idx = map_idx = None
@@ -1316,6 +1370,7 @@ class Engine:
             return -1, "PARSE"
 
         self._cmd_msg = None
+        self.raim_request = None
         try:
             self._dispatch(verb, arg, position, dto_staged)
         except _Reject as r:
@@ -1324,19 +1379,17 @@ class Engine:
 
     @staticmethod
     def _parse(cmd_str):
-        parts = (cmd_str or "").split()
-        if len(parts) < 2:
-            return None, None, None
         try:
-            seq = int(parts[0])
-        except ValueError:
+            seq, verb, args = command_line.parse(cmd_str)
+        except command_line.Refused:
             return None, None, None
-        verb = parts[1].upper()
-        arg = parts[2] if len(parts) > 2 else None
-        return seq, verb, arg
+        return seq, verb, args
 
-    def _dispatch(self, verb, arg, position, dto_staged):
-        if verb == "ACT":
+    def _dispatch(self, verb, args, position, dto_staged):
+        arg = args[0] if args else None
+        if verb == "RAIM":
+            self._cmd_raim(args, position, dto_staged)
+        elif verb == "ACT":
             self._cmd_act(arg, position)
         elif verb == "DTO":
             self._cmd_dto(arg, position, dto_staged)
@@ -1721,6 +1774,63 @@ class Engine:
         else:
             self._cmd_msg = "OBS OFF"
 
+    def _cmd_raim(self, args, position, dto_staged):
+        """RAIM [<ident> [<utc>]] (RAIM3): ask for a RAIM prediction at a
+        waypoint and time. With no ident, the plan's destination; with no
+        time, the waypoint's ETA along the plan. The ident is looked up in
+        the plan, then in the direct-to staging keys (the editor stages any
+        waypoint there with its position). The prediction itself runs in
+        the plugin, off this thread, and answers on RAIMPRED; this only
+        checks the request and leaves it in raim_request. Nothing the engine
+        flies changes."""
+        if not self.raim_available:
+            raise _Reject(RAIM_DATABASE_REASON)
+        utc = None
+        if len(args) > 1:
+            utc = _parse_utc(args[1])
+            if utc is None:
+                raise _Reject(RAIM_BAD_TIME_REASON)
+        if not args:
+            dest = self._raim_destination()
+            if dest is None:
+                raise _Reject(RAIM_NO_WPT_REASON)
+            ident, lat, lon, slot = dest
+        else:
+            ident = args[0].upper()
+            slot = self._raim_slot(ident)
+            if slot is not None:
+                wp = self.route[slot - 1]
+                lat, lon = wp.lat, wp.lon
+            elif dto_staged and dto_staged[0] and dto_staged[0].upper() == ident:
+                lat, lon = dto_staged[1], dto_staged[2]
+            else:
+                raise _Reject(RAIM_NO_WPT_REASON)
+        self.raim_request = {"ident": ident, "lat": lat, "lon": lon, "slot": slot, "utc": utc}
+
+    def _raim_slot(self, ident):
+        """The slot named ident: the first from the active leg on, else the
+        first anywhere."""
+        named = [k for k, w in enumerate(self.route, start=1) if w.id.upper() == ident]
+        start = self.act_leg if self.mode != "NONE" and self.act_leg else 1
+        ahead = [k for k in named if k >= start]
+        return (ahead or named or [None])[0]
+
+    def _raim_destination(self):
+        """(ident, lat, lon, slot) of where the plan ends: an off-route
+        direct-to's fix; else an airport coded after the MAP, the MAP, or
+        the last slot. None with no plan."""
+        if self.mode == "DIRECT" and not self.act_leg and self.to_point is not None:
+            return self.to_point.id, self.to_point.lat, self.to_point.lon, None
+        if not self.route:
+            return None
+        _faf, map_idx = self._faf_map_idx()
+        k = map_idx or self.count
+        if map_idx:
+            later = [j for j in range(map_idx + 1, self.count + 1) if self.route[j - 1].type == TYPE_AIRPORT]
+            k = later[-1] if later else k
+        wp = self.route[k - 1]
+        return wp.id, wp.lat, wp.lon, k
+
     def _cmd_scale(self, arg):
         mapping = {"0.3": 0.3, "1.0": 1.0, "2.0": 2.0}
         if arg == "AUTO":
@@ -1734,13 +1844,17 @@ class Engine:
     # Per-cycle guidance update
     # ------------------------------------------------------------------
     def update(self, ac_lat, ac_lon, gs_kt, magvar_deg, position_ok, fix_type_ok, accuracy_nm, now, alt_ft=None,
-               position_time=None):
+               position_time=None, integrity_monitored=False):
         """Recompute all engine outputs for one position/timer cycle.
 
         fix_type_ok: True/False/None (None = the fix-type key is not
         actively publishing -- skip that gate, matching the bench's X-Plane
         FMS which writes neither GPS_FIX_TYPE nor GPS_ACCURACY_HORIZ).
-        accuracy_nm: horizontal accuracy in nm, or None if not published.
+        accuracy_nm: the integrity gate's horizontal bound in nm, or None
+        if there is none: a protection level, or the accuracy stand-in.
+        integrity_monitored: True when accuracy_nm is a protection level
+        (HPL1); False when it is the stand-in or None, which the engine
+        publishes as integrity unmonitored (FPLINTMON) and never restricts.
         alt_ft: current indicated altitude in feet, or None if not
         published (PA13) -- the termination input for CA/FA and HA holds;
         None never terminates one (guardrail 1's "never invent" extended to
@@ -1768,6 +1882,7 @@ class Engine:
         if stale or fix_type_ok is False:
             out = self._fail_outputs()
             self._add_hold_entry(out, magvar_deg)
+            out["integmon"] = integrity_monitored is True
             return out
 
         out = self._compute_guidance(ac_lat, ac_lon, gs_kt, magvar_deg, alt_ft)
@@ -1780,6 +1895,7 @@ class Engine:
         elif out.pop("pturn", False):
             out["phase"] = "PTURN"    # PA13 -- flying a PI procedure turn
         out["susp_map"] = self._suspended_at_map()
+        out["integmon"] = integrity_monitored is True
         if self._pending_msg is not None:
             out["msg"] = self._pending_msg
         return out
@@ -1817,6 +1933,8 @@ class Engine:
             "wp_ete": 0,
             "rem_dis": 0.0,
             "rem_ete": 0,
+            "dest_dis": 0.0,
+            "dest_ete": 0,
             "act_seg": self._segment_index(self.act_leg),
             "seg_rem": 0.0,
             "alert": False,
@@ -2272,6 +2390,8 @@ class Engine:
                 "wp_ete": 0,
                 "rem_dis": 0.0,
                 "rem_ete": 0,
+                "dest_dis": 0.0,
+                "dest_ete": 0,
                 "act_seg": 0,
                 "seg_rem": 0.0,
                 "alert": False,
@@ -2413,13 +2533,15 @@ class Engine:
         wp_ete_bad = gs_kt < 30.0
         wp_ete = int(round(wp_dis / gs_kt * 3600.0)) if gs_kt > 0 else 0
 
-        rem_dis = wp_dis
-        if self.act_leg > 0:
-            for i in range(self.act_leg, self.count):
-                rem_dis += geo.distance_nm(
-                    self.route[i - 1].lat, self.route[i - 1].lon, self.route[i].lat, self.route[i].lon
-                )
+        rem_dis = self._along_plan_nm(wp_dis, self.count)
         rem_ete = int(round(rem_dis / gs_kt * 3600.0)) if gs_kt > 0 else 0
+        dest_slot = self._destination_slot()
+        if dest_slot is None:
+            # Flying the missed: the destination is behind (Bill, AER-8050).
+            dest_dis, dest_ete = 0.0, 0
+        else:
+            dest_dis = self._along_plan_nm(wp_dis, dest_slot)
+            dest_ete = int(round(dest_dis / gs_kt * 3600.0)) if gs_kt > 0 else 0
 
         wp_next = ""
         if self.act_leg and self.act_leg < self.count:
@@ -2446,6 +2568,9 @@ class Engine:
             "wp_ete_bad": wp_ete_bad,
             "rem_dis": rem_dis,
             "rem_ete": rem_ete,
+            "dest_dis": dest_dis,
+            "dest_ete": dest_ete,
+            "dest_fail": dest_slot is None,
             "act_seg": self._segment_index(self.act_leg),
             "seg_rem": self._segment_remaining_nm(wp_dis),
             "alert": alert,
@@ -2488,6 +2613,8 @@ class Engine:
             "wp_ete": 0,
             "rem_dis": 0.0,
             "rem_ete": 0,
+            "dest_dis": 0.0,
+            "dest_ete": 0,
             "act_seg": self._segment_index(self.act_leg),
             "seg_rem": 0.0,
             "alert": False,
@@ -2574,13 +2701,14 @@ class Engine:
                     apr = APR_ARMED
                     scale = 1.0
         else:
-            if self.mode != "NONE" and not self._integrity_msg_posted:
+            # Don't clobber a "SEQ X -> Y" sequencing message from this same
+            # cycle -- both share FPLMSG, but a sequence event took priority
+            # since it just happened this instant.  The integrity message
+            # then waits for the next cycle: it was marked posted first and
+            # so never posted at all (pyEfis FHA NAV-9, HPL1).
+            if self.mode != "NONE" and not self._integrity_msg_posted and self._pending_msg is None:
                 self._integrity_msg_posted = True
-                # Don't clobber a "SEQ X -> Y" sequencing message from this
-                # same cycle -- both share FPLMSG, but a sequence event took
-                # priority since it just happened this instant.
-                if self._pending_msg is None:
-                    self._pending_msg = "NO INTEGRITY DATA"
+                self._pending_msg = "NO INTEGRITY DATA"
 
         effective_scale = scale
         if self.scale_manual is not None:
@@ -2603,6 +2731,19 @@ class _Reject(Exception):
     def __init__(self, reason):
         super().__init__(reason)
         self.reason = reason
+
+
+def _parse_utc(text):
+    """Unix seconds from a FPLCMD RAIM time: whole epoch seconds, or
+    YYYY-MM-DDTHH:MM[:SS]Z. None when it is neither."""
+    if text.isdigit():
+        return int(text)
+    for fmt in ("%Y-%m-%dT%H:%MZ", "%Y-%m-%dT%H:%M:%SZ"):
+        try:
+            return calendar.timegm(time.strptime(text.upper(), fmt))
+        except ValueError:
+            continue
+    return None
 
 
 def _position_track(position):

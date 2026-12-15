@@ -1,0 +1,83 @@
+# The audio page of a Tessera touch panel (AUD2, doc/plugins/tessera.md):
+# the audio panel of doc/audio_panel_keys.md (AUD0) on the hand-held head.
+# The buttons are fixed by us; the configurator does not edit them (TESS8).
+#
+# The head asks, the audio plugin decides.  Every press writes one request
+# to AUDCMD, "<seq> VERB args", and no other key.  Every lamp lights from
+# the state the audio plugin keeps, never from the press, so a refused
+# request changes no lamp.  A switch sends the state it does not show, ON
+# for a dark key and OFF for a lit one, so two heads pressing the same key
+# at once agree (brief section 3).  Both heads control the whole aircraft
+# (Bill's ruling 4): each verb names its station.
+#
+# The page shows one station at a time.  SEAT, first on the page because
+# every station key acts on the seat it shows, steps through them, 1 to h
+# (variables.yaml); it is the head's own choice and writes nothing.  The top
+# row is the same in both views: the seat, the aircraft's mode, the seat's
+# isolation and alerts, the audio path, and the view switch.  MODE shows
+# AUDMODE and steps ISO, CREW, ALL, ISO: a press asks for the mode after the
+# one it shows, so from ALL one press is ISO, and two heads pressing at once
+# ask for the same mode.  MODE is for the whole aircraft, so it takes a press
+# only at the crew's seats; at a passenger's seat it shows the mode, SET BY
+# CREW, and does nothing.  MIC 1 and MIC 2 are the station's mic select.
+# ISO is lit while the seat is isolated (AUDsISO): its mic off the intercom
+# and the intercom out of its headset, its radios unchanged.  MODE shows the
+# aircraft's mode as its centre, in blue (the autopilot page's LVL blue),
+# under the caption MODE; the seat's ISO is a lamp, white or lit green, its
+# caption ON or OFF.  The pilot's RADIOS and the crew's
+# ALERTS cannot be turned off (invariants I1 and I2), so they show ALWAYS ON
+# with no press; a passenger has no mic select.  When AUDPATH goes old (the
+# audio plugin stopped), every lamp reads NO DATA and a press writes
+# nothing.  No key steps a level twice: a step is never resent (the
+# condition on the AUDCMD grant).
+name: AUDIO
+stations: AUD{s}RX
+health: AUDPATH
+views: [LISTEN, LEVELS]
+keys:
+  # -- every view: the seat, the aircraft, the seat's isolation and alerts --
+  - {id: 1, text: "SEAT {s}", station: {1: PILOT, 2: COPILOT, other: PASSENGER}}
+  - {id: 2, label: MODE, enum: {1: ISO, 2: CREW, 3: ALL}, color: "#4D8DFF",
+     fixed: {stations: [3, 4, 5, 6, 7, 8], label: SET BY CREW},
+     press: {command: AUDCMD, from: AUDMODE, step: {1: MODE CREW, 2: MODE ALL, 3: MODE ISO}}}
+  - {id: 3, text: ISO,
+     press: {command: AUDCMD, turn_on: "ISO {s} ON", turn_off: "ISO {s} OFF", from: "AUD{s}ISO"}}
+  - {id: 4, text: ALERTS, fixed: {stations: [1, 2], label: ALWAYS ON},
+     press: {command: AUDCMD, turn_on: "LISTEN {s} ALRT ON", turn_off: "LISTEN {s} ALRT OFF", from: "AUD{s}ALRT"}}
+  - {id: 5, label: AUDIO PATH, show: AUDPATH, caution: [2, 4, 5],
+     enum: {0: NONE, 1: DIGITAL, 2: ANALOG, 3: SIM, 4: UNKNOWN, 5: PENDING}}
+  - {id: 6, view: LISTEN, label: SHOW, text: LEVELS, press: {view: LEVELS}}
+  - {id: 6, view: LEVELS, label: SHOW, text: LISTEN, press: {view: LISTEN}}
+
+  # -- LISTEN: the station's mic and radios ---------------------------------
+  - {id: 7, view: LISTEN, text: MIC 1, only: {stations: [1, 2], label: CREW ONLY},
+     press: {command: AUDCMD, turn_on: "MIC {s} 1", turn_off: "MIC {s} 0", from: "AUD{s}MIC", value: 1}}
+  - {id: 8, view: LISTEN, text: COM 1,
+     press: {command: AUDCMD, turn_on: "LISTEN {s} COM1 ON", turn_off: "LISTEN {s} COM1 OFF", from: "AUD{s}COM1"}}
+  - {id: 9, view: LISTEN, text: MIC 2, only: {stations: [1, 2], label: CREW ONLY},
+     press: {command: AUDCMD, turn_on: "MIC {s} 2", turn_off: "MIC {s} 0", from: "AUD{s}MIC", value: 2}}
+  - {id: 10, view: LISTEN, text: COM 2,
+     press: {command: AUDCMD, turn_on: "LISTEN {s} COM2 ON", turn_off: "LISTEN {s} COM2 OFF", from: "AUD{s}COM2"}}
+  - {id: 11, view: LISTEN, text: RADIOS, fixed: {stations: [1], label: ALWAYS ON},
+     press: {command: AUDCMD, turn_on: "RX {s} ON", turn_off: "RX {s} OFF", from: "AUD{s}RX"}}
+  - {id: 13, view: LISTEN, text: NAV 1,
+     press: {command: AUDCMD, turn_on: "LISTEN {s} NAV1 ON", turn_off: "LISTEN {s} NAV1 OFF", from: "AUD{s}NAV1"}}
+  - {id: 14, view: LISTEN, text: NAV 2,
+     press: {command: AUDCMD, turn_on: "LISTEN {s} NAV2 ON", turn_off: "LISTEN {s} NAV2 OFF", from: "AUD{s}NAV2"}}
+  - {id: 15, view: LISTEN, text: ADF,
+     press: {command: AUDCMD, turn_on: "LISTEN {s} ADF1 ON", turn_off: "LISTEN {s} ADF1 OFF", from: "AUD{s}ADF1"}}
+  - {id: 16, view: LISTEN, text: MKR,
+     press: {command: AUDCMD, turn_on: "LISTEN {s} MKR ON", turn_off: "LISTEN {s} MKR OFF", from: "AUD{s}MKR"}}
+
+  # -- LEVELS: the station's volume and alert level, the aircraft's squelch --
+  - {id: 7, view: LEVELS, label: VOLUME, show: "AUD{s}VOL", format: "{:d} dB"}
+  - {id: 8, view: LEVELS, label: VOLUME, text: "-", press: {command: AUDCMD, verb: "VOLSTEP {s} -2"}}
+  - {id: 9, view: LEVELS, label: VOLUME, text: "+", press: {command: AUDCMD, verb: "VOLSTEP {s} +2"}}
+  - {id: 10, view: LEVELS, label: ALERT LEVEL, show: "AUD{s}ALRTV", format: "{:+d} dB"}
+  - {id: 11, view: LEVELS, label: ALERT LEVEL, text: "-", press: {command: AUDCMD, verb: "ALRTSTEP {s} -2"}}
+  - {id: 12, view: LEVELS, label: ALERT LEVEL, text: "+", press: {command: AUDCMD, verb: "ALRTSTEP {s} +2"}}
+  - {id: 13, view: LEVELS, label: SQUELCH, show: AUDSQL, format: "{:d}"}
+  - {id: 14, view: LEVELS, label: SQUELCH, text: "-", press: {command: AUDCMD, verb: SQLSTEP -1}}
+  - {id: 15, view: LEVELS, label: SQUELCH, text: "+", press: {command: AUDCMD, verb: SQLSTEP +1}}
+
+  - {id: 18, label: MENU, icon: settings, press: {pulse: SYSMENU}}

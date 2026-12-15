@@ -7,7 +7,9 @@ opening a page can give pyEfis's knob to what the page shows. This is the TESS1
 spike (AER-5754). It ships off by default. TESS2 (AER-6622) ran it on a real
 panel on the Beelink bench; the results are under "On a real panel" below.
 TESS3 (AER-6960) added the pages and the rail, TESS5 (AER-7033) the
-autopilot page, and TESS7 (AER-7035) the flight plan page.
+autopilot page, TESS7 (AER-7035) the flight plan page, TESS6 (AER-7228) the
+COM page, one page for both radios since TESS6f (AER-7528), AUD2
+(AER-7458) the audio page, and NAVR2 (AER-7760) the NAV page.
 
 Tessera is open "Stream Deck" firmware (MIT) for the GUITION JC1060P470C, an
 ESP32-P4 board with a 7 in, 1024x600 capacitive touch screen. The plugin was
@@ -30,7 +32,7 @@ Then set the port in `connections/tessera.yaml`:
 | Option | Default | Meaning |
 |---|---|---|
 | `port` | `/dev/ttyACM0` | The panel's USB serial port. A udev symlink is steadier. |
-| `pages` | (shipped: `page.yaml`, `map.yaml`, `autopilot.yaml`, then `flightplan.yaml`) | The pages in rail order, each `{file: PATH, icon: lc:XXXX}`, relative to the config directory. See "Pages and the rail". |
+| `pages` | (shipped: `page.yaml`, `map.yaml`, `autopilot.yaml`, `flightplan.yaml`, `com.yaml`, `nav.yaml` and `audio.yaml`) | The pages in rail order, each `{file: PATH, icon: lc:XXXX}`, relative to the config directory. See "Pages and the rail". |
 | `page` | `tessera/page.yaml` | One page file instead of `pages`. Give one or the other. |
 | `min_refresh` | `0.1` | Minimum seconds between page pushes. |
 | `identify_interval` | `10.0` | Seconds between the `get_info` asks that catch a restart or a hang. |
@@ -90,25 +92,64 @@ pages:
 - A rail tap that arrives before the panel has accepted this session's rail
   indexes the panel's default rail, so it is ignored.
 
+**Rail budget.** The rail has 7 slots (`protocol.RAIL_MAX`, the firmware's
+`DECK_RAIL_MAX`), and a connection that lists more pages fails at start-up.
+The shipped rail uses all 7: the keys page, MAP, AUTOPILOT, FLIGHT PLAN, COM,
+NAV (NAVR2) and AUDIO. The
+firmware stays unchanged (Bill, 2026-11-26), so the rail does not grow: a new
+page combines with a page already on the rail, as COM1 and COM2 became one COM
+page (TESS6f), or replaces one. A test fails if the shipped
+`connections/tessera.yaml` lists more than 7 pages, or ships a page file it does
+not list.
+
 The map page, with the rail, as the firmware's own renderer draws it
 (`images/tessera/README.md` has the commands):
 
 ![The map page and the rail](images/tessera/rail_map.png)
 
-The map page's DECLUTTER key, top row beside RANGE + (DCLTR2, CAP-217),
-shows `MAPDCLTR`, the map's declutter level, through `enum`: `ALL` at 0, then
-`-1`, `-2` and `-3` as each level hides more layers. A press pulses
-`TSBTN150`, the slot of pyEfis's glass `DCLTR` button (`map-declutter`), which
-steps the level 0, 1, 2, 3 and back to 0. So the head and the glass step one
-shared level the same way, and each shows what the other set. A map follows
-`MAPDCLTR` only if its `declutter_key` names it. `state_persist` saves the
-level, so it survives a restart. TSBTN150 came with this key: the database's
-touchscreen buttons per node (`s` in `database/variables.yaml`) rose to 50.
-It was slot 44 when it merged (#366), and moved to 50 because TESS7's flight
-plan launchers had taken 44 to 49 on pyEfis (#692). The four levels as the firmware draws them
-(`images/tessera/README.md` has the commands):
+The map page (TESS9, CAP-1104) has a key per map layer, the map style, and
+RADAR and METAR, in place of the DECLUTTER key it had:
 
-![DECLUTTER at ALL, -1, -2 and -3](images/tessera/map_declutter.png)
+| Row | Keys |
+|---|---|
+| 1 | MAP RANGE (1), RANGE - (2), RANGE + (3), STYLE (4), RADAR (5), METAR (6) |
+| 2 | APT (7), WPT (8), NAVS (9), AWY (10), ROADS (11), RIVERS (12) |
+| 3 | TFC (13, traffic, MAPCTL3), ARSPC (14, airspace, AIRSP5), 15 to 17 free, MENU (18) |
+
+- **A press pulses pyEfis's own button** for that toggle (MAPCTL2,
+  `doc/map_keys.md`): STYLE `TSBTN159`, RADAR 160, METAR 161, the six
+  layers 153 to 158 in the order above, TFC 162 and ARSPC 163. pyEfis stays the one writer of each
+  key, and a press on the head does what a tap on the glass button does.
+- **A key shows the key, never the press.** Each layer key, RADAR and METAR
+  is a lamp on its key (`press: {pulse: TSBTN153, from: MAPAIRPORTS}`): lit,
+  a full green ring over ON, while the layer is on, and an empty ring over OFF
+  while it is off. It changes when pyEfis writes the key, so it follows the
+  glass's own layer panel, whoever pressed. STYLE shows `MAPSTYLE` as STD or
+  NAV, the glass STYLE button's words.
+- **The centre names the layer in what fits inside a lit ring.** The firmware
+  draws a lit ring over a wide centre: `NAVAID` ran into it, so the navaids key
+  reads NAVS; airports, waypoints and airways read APT, WPT and AWY,
+  traffic reads TFC, the word the map's own chip uses (`TFC OFF`), and
+  airspace reads ARSPC (`AIRSPC` touched the ring as `NAVAID` did; a lamp's
+  centre is at most six characters).
+- **Traffic off is not alerts off.** With TFC off, pyEfis's map still draws a
+  target in alert and `TFC FAIL`, and its chip says `TFC OFF` (pyEfis
+  MAP-DCL-006, MAP-DCL-007). Declutter never hides traffic; only this toggle
+  does.
+- **DECLUTTER is on the glass only.** pyEfis's DCLTR button (`TSBTN150`) still
+  steps `MAPDCLTR`, and the map's chip shows the level (MAP-DCL-003). The head's
+  lamps show the pilot's layer toggles, not what a declutter level hides: the
+  glass panel dims a layer that is on but hidden, and the head cannot tell that
+  without the screen's own `declutter_levels`, so it does not guess.
+- **Two heads pressing at once toggle twice.** A pulse is a toggle, not a
+  target, unlike the audio page's switches. The lamp shows the result, so a
+  pilot sees it and presses again.
+
+Left, each layer at its default: standard style, radar and METAR off. Right,
+nav style with radar, METAR, waypoints and airways on, and roads, rivers,
+traffic and airspace off. Drawn by the firmware's own renderer (`images/tessera/README.md`):
+
+![The map page at its defaults and with weather on](images/tessera/map_layers.png)
 
 ## The page file
 
@@ -146,6 +187,9 @@ keys:
 |---|---|
 | `name` | The page's name in the panel's header, 1 to 31 bytes, unique among the pages. Default `TESSERA`. |
 | `focus` | A bool key pulsed when a rail tap opens the page. Optional. |
+| `views` | Names of the page's views, as `[LISTEN, LEVELS]`. A key with `view` shows only in that view, a key without one in every view. A rail tap opens the first. Optional. |
+| `stations` | A key with `{s}` in its name, as `AUD{s}RX`. The page then shows one station at a time, and the stations are 1 to the last number for which that key exists in the database (the audio panel's `h`). Optional. |
+| `health` | A key whose old, bad or failed value means the page's state is not being kept, as `AUDPATH`. Then every lamp key reads NO DATA, every value is drawn as old, and a `command` press writes nothing. Optional. |
 | `keys` | The keys, as below. |
 
 | Key field | Meaning |
@@ -157,7 +201,13 @@ keys:
 | `enum` | Text for each whole-number value of `show`, as `{0: VLOC1, 1: VLOC2, 2: GPS, 3: GPS2}` names NAVSRC. A value is looked up by its nearest whole number; one with no name is shown through `format`. |
 | `text` | Fixed centre text instead of `show`. |
 | `icon` | A symbol instead of a value, with no `show` or `text`. One of the names the firmware draws (`ui.cpp` `fallback_icon`): `settings` (a gear), `ok`, `close`, `home`, `folder`, `download`, `refresh`, `play`, `pause`, `stop`, `plus`, `minus`, `loop`, `list`, `upload`, `bolt`, `bell`, `wifi`, `trash`, `edit`. The firmware draws any other name as a tick, so the plugin refuses it. |
-| `press` | `{pulse: KEY}` writes True then False to a bool key. `{set: KEY, value: V}` writes V once. |
+| `press` | `{pulse: KEY}` writes True then False to a bool key. `{set: KEY, value: V}` writes V once. `{command: KEY, verb: VERB}` writes `"<seq> VERB"` to a str command channel, seq one past the seq on the bus (TESS6's `COMCMDd`). A verb is words of capitals, digits and signs, one space apart, as `MODE CREW` or `VOLSTEP {s} -2`. `{command: KEY, turn_on: VERB, turn_off: VERB, from: STATE}` is a switch: it writes `turn_on` while the key shows STATE off and `turn_off` while it shows it on (AUD2). `{command: KEY, step: {VALUE: VERB, ...}, from: STATE}` is a step key: it shows STATE by its `enum` name under its `label`, and writes the verb for the value it shows, so `step: {1: MODE CREW, 2: MODE ALL, 3: MODE ISO}` cycles; a value with no step reads NO DATA and writes nothing (AUD2). `{view: VIEW}` shows another view of the page and writes nothing. |
+| `from`, `value` (in `press`) | Make the key a lamp key: it lights while STATE is true, or equals `value`. Its centre is `text`; its label is its state, so it takes no `label`, `show`, `icon` or `color`. With `pulse` in place of a command, `{pulse: KEY, from: STATE}`, a press pulses KEY, the pyEfis button that changes STATE (TESS9). |
+| `view` | The view the key belongs to. |
+| `station` | A station key, as `{1: PILOT, 2: COPILOT, other: PASSENGER}`: its centre is `text` with `{s}` as the station shown, its label the station's name, and a press shows the next station, after the last the first. It writes nothing. |
+| `only` | On a lamp key, `{stations: [1, 2], label: CREW ONLY}`: at any other station the key is grey with that label, and a press writes nothing. |
+| `fixed` | On a lamp key, `{stations: [1], label: ALWAYS ON}`: at those stations the state cannot change. The key shows it, with that label when on, and a press writes nothing. On a step key, the same: at those stations it shows the value under that label and takes no press (MODE's `SET BY CREW`). |
+| `caution` | Whole-number values of `show` that are a caution, as `[2, 4, 5]`: drawn amber. Old, bad or failed shows `NO DATA` in amber too, so the key never shows a stale value. |
 | `color` | The centre text colour as `#RRGGBB`. The panel decides whether a colour is valid. |
 | `confirm` | `true`: the press is sent only after a 600 ms hold (the panel's `cf`). |
 | `mode` | An autopilot mode key: `AP`, `FD`, `YD`, `LVL`, `HDG`, `TRK`, `NAV`, `APR`, `IAS`, `VNAV`, `VS` or `ALT`. It takes no other field but `id`. See "The autopilot page". |
@@ -226,7 +276,8 @@ sections 3, 5.4 and 5.7):
 - **The head asks, the autopilot decides.** A press on a mode key writes
   `APCMD`, then bumps `APCMDSEQ`, the same request `autopilot_panel` sends. It
   lights nothing. A key lights only from the state the source reports, by
-  the same table as `autopilot_panel`: AP, FD and YD from `APENG`, `FDENG`
+  the table declared in `src/fixgw/autopilot_names.py` (`lamp_state`, BRF45),
+  which `autopilot_panel` is checked against: AP, FD and YD from `APENG`, `FDENG`
   and `YDENG`; HDG from `APLAT`/`APLATARM`; NAV for GPS, VOR, LOC or BC
   there; APR for GS or GP in `APVERT`/`APVERTARM`; ALT, VS and IAS from
   `APVERT`/`APVERTARM`, and ALT also as armed while `APALTCAP` is set; LVL
@@ -315,6 +366,207 @@ screen alone, so looking at the keys never takes the pilot off the PFD.
 TSBTN144 to 149 came with this page, which with DCLTR2's slot 50 makes 50
 touchscreen buttons per node (`s`). A pyEfis without #692 has no binding on these keys, and a
 press there does nothing on the glass.
+
+## The COM page
+
+`config/tessera/com.yaml` (TESS6, AER-7228) is a fixed page for both COM radios
+of `database/com_radio.yaml`, a row each: COM1 in keys 1 to 6, COM2 in keys 7
+to 12. Every value is the radio's own report; a press only asks the radio, as
+on the autopilot page. The third row is empty bar MENU at 18.
+
+| Key (COM1, COM2) | Shows | A press |
+|---|---|---|
+| 1, 7: COMd ACTIVE | `COMACTFREQd`, MHz | nothing |
+| 2, 8: FLIP-FLOP | the loop icon | writes `"<seq> SWAP"` to `COMCMDd`: the radio swaps active and standby |
+| 3, 9: COMd STANDBY | `COMSTDFREQd`, MHz | pulses `TSBTN15d`: pyEfis's knob takes that standby frequency |
+| 4, 10: VOLUME | `COMRXVOLd` | nothing |
+| 5, 11: SQUELCH | `COMSQUELCHd` | nothing |
+| 6, 12 | spare | |
+
+The page and the six-page rail, as the firmware's own renderer draws it
+(`images/tessera/README.md` has the commands):
+
+![The COM page and the rail](images/tessera/com_page.png)
+
+It shipped as a page per radio, `com_1.yaml` and `com_2.yaml`, each with the
+frequency names and the TX, RX and standby RX lamps too. TESS6f (AER-7528) put
+both radios on one page, to keep the rail inside its 7 slots (see "Rail
+budget"), and dropped the two names and the three lamps from the head (Bill,
+2026-12-06). They stay on the bus and on pyEfis's `com_radio` instrument. An
+installed `connections/tessera.yaml` that the user edited still lists the old
+pages, and the seeding never deletes their installed copies, so they still
+load, with a warning to list `tessera/com.yaml` instead. The same goes for
+`com1.yaml` and `com2.yaml`, the names before TESS6e (AER-7392), which Windows
+reserves for its serial ports. An unedited installed copy is replaced with the
+shipped one at start-up and needs nothing.
+
+The page never writes a frequency. After FLIP-FLOP the two frequencies change
+when the radio reports the swap; if it refuses, nothing changes. The knob's
+tune goes to the radio as `COMSTDFREQSETd`, and shows when the radio reports
+it. `COMSTDFREQSETd` and `COMCMDd` were added to the contract for this page;
+`COMACTFREQSETd` was already in it. `COMCMDd` is the radio's command channel
+(Bill's ruling on AER-7243), encoded as `FPLCMD` is: a swap is an action the
+radio performs, not a value on the bus. The press takes seq one past the seq
+of the command on the bus, so another writer on the channel never repeats a
+seq. A radio plugin maps `SWAP` to its radio's own swap where the protocol has
+one, and otherwise exchanges standby and active itself; the page never swaps
+with two set writes. There is no `COMCMDACKd`: the swap's result is the
+radio's report itself. The rail pulses `TSBTN151` (`focus`), so opening the
+page gives the knob to COM1 standby, and a tap on COM2 STANDBY moves it to
+COM2's. pyEfis gives the knob only to a value on the showing screen, so the
+standby frequency must be on it. TSBTN151 and 152 came with the COM pages: 52
+touchscreen buttons per node (`s`).
+
+On the sim bench X-Plane is the radio (`xplane.rst`, "com"). It has no
+volume, so VOLUME is never written and shows its initial value in amber (old).
+A real radio's plugin writes it. `COMSQUELCHd` is pyEfis's squelch setting
+(tol 0), so it never goes old.
+
+## The NAV page
+
+`config/tessera/nav.yaml` (NAVR2, AER-7760) is a fixed page for both NAV
+radios of `doc/nav_radio_keys.md` (NAVR1), laid out as the COM page: NAV1 in
+keys 1 to 6, NAV2 in keys 7 to 12, the third row empty bar MENU at 18. It is
+the sixth page of the shipped rail, between COM and AUDIO (Lucide `compass`,
+`lc:e09b`). Every value is the radio's own report; a press only asks the
+radio.
+
+| Key (NAV1, NAV2) | Shows | A press |
+|---|---|---|
+| 1, 7: NAVn ACTIVE | `NAVnFREQ`, MHz | nothing |
+| 2, 8: FLIP-FLOP | the loop icon | writes `"<seq> SWAP"` to `NAVCMDn`: the radio swaps active and standby |
+| 3, 9: NAVn STANDBY | `NAVnSTDFREQ`, MHz | pulses `TSBTN164` (NAV1) or `TSBTN165` (NAV2): pyEfis's knob takes that standby frequency, outer ring MHz, inner knob 50 kHz |
+| 4, 10: IDENT | `NAVnID`, the ident the receiver decodes | nothing |
+| 5, 6, 11, 12 | spare | |
+
+The page and the seven-page rail, as the firmware's own renderer draws it
+(`images/tessera/README.md` has the commands). Left, both radios receiving a
+station; right, NAV2 on a channel with no station, its IDENT blank:
+
+![The NAV page and the rail](images/tessera/nav_page.png)
+
+- **The page writes only `NAVCMDn` and the focus pulses.** It never writes a
+  frequency: the knob's tune goes to the radio as `NAVnSTDFREQSET`, from
+  pyEfis, and shows when the radio reports it. A tune made in the sim or on
+  the glass shows the same way. FLIP-FLOP takes seq one past the seq of the
+  command on the bus, as on the COM page, so the head and pyEfis's
+  `nav_radio` share the channel.
+- **The knob.** The rail pulses `TSBTN164` (`focus`), so opening the page
+  gives the knob to NAV1 standby, and a tap on NAV2 STANDBY moves it to
+  NAV2's. These are pyEfis's `nav1-standby-focus` and `nav2-standby-focus`
+  buttons (`focus: NAV1STDFREQ`, `NAV2STDFREQ`). pyEfis gives the knob only to
+  a value on the showing screen, so a `nav_radio` for that radio must be on
+  it. TSBTN164 and 165 came with this page: 65 touchscreen buttons per node
+  (`s`). A pyEfis without the buttons has no binding on these keys, and a
+  press there does nothing on the glass.
+- **IDENT is blank while no station is received.** The receiver writes
+  `NAVnID` empty and bad then (NAVR1), and that is not a failure, so the key
+  is blank rather than red dashes, as pyEfis's `nav_radio` blanks its ident.
+  The key's `blank_if_empty: true` does this; a failed ident, or a bad one
+  that is not empty, is still dashes. A receiver that does not decode the
+  ident (the SDR VOR) never writes it, so IDENT stays blank in amber.
+- **Out:** course and OBS (the HSI owns them) and ident audio (the audio
+  page's NAV 1 and NAV 2 keys).
+
+On the sim bench X-Plane is the receiver (`xplane.rst`, "nav"), and its
+`navn_nav_id` stands in for the decode.
+
+## The audio page
+
+`config/tessera/audio.yaml` (AUD2, AER-7458) is the audio panel of
+`doc/audio_panel_keys.md` (AUD0) on the hand-held head, the seventh page of the
+shipped rail (Lucide `headphones`, `lc:e0f1`). Its keys are fixed by us, and the
+configurator does not edit them (TESS8).
+
+![The audio page: the listen view at the pilot's seat, the copilot's and a passenger's, and the levels view](images/tessera/audio_listen.png)
+
+The top row is the same in both views: SEAT first, because every station key
+acts on the seat it shows, then the aircraft's MODE, the seat's ISO and ALERTS,
+the audio path and the view switch. The listen view's radios fill the two rows
+below, with keys 12 and 17 empty.
+
+Left to right, top to bottom: the pilot's seat at first boot (mode ALL, mic on
+COM1); the copilot's seat after `MODE ISO`, off the radios as the usual panels do
+(brief D3); a passenger's seat, with no mic select, isolated (ISO lit), off the
+radios, hearing the alerts, and MODE shown SET BY CREW; and the levels view. Drawn by the firmware's
+own renderer (`images/tessera/README.md` has the commands).
+
+![The audio path: ANALOG, UNKNOWN, PENDING, and the audio plugin stopped](images/tessera/audio_path.png)
+
+The audio path's cautions, `AUDPATH` 2, 4 and 5, and the page when the audio
+plugin has stopped and `AUDPATH` is old: every lamp greyed, NO DATA.
+
+| Key | Centre | Lit when | A press writes to `AUDCMD` |
+|---|---|---|---|
+| 1 | SEAT *s* | | nothing: the next station, 1 to `h` and round |
+| 2 | MODE: ISO, CREW or ALL, as `AUDMODE` is 1, 2, 3 | | the mode after the one shown, ISO, CREW, ALL and round: `MODE CREW` from ISO, `MODE ALL` from CREW, `MODE ISO` from ALL. A mode press is a preset (brief D2), so landing on a mode applies it again. Only at seats 1 and 2: at a passenger's seat MODE shows the mode, captioned SET BY CREW, and takes no press (Bill, 2026-12-07) |
+| 3 | ISO | `AUDsISO`: the seat is isolated, its mic off the intercom and the intercom out of its headset, its radios unchanged | `ISO s ON` when dark, `ISO s OFF` when lit |
+| 4 | ALERTS | `AUDsALRT` | `LISTEN s ALRT ON` / `OFF`. ALWAYS ON at the crew's seats, with no press (I2) |
+| 5 | AUDIO PATH: NONE, DIGITAL, ANALOG, SIM, UNKNOWN, PENDING | ANALOG, UNKNOWN and PENDING (`AUDPATH` 2, 4, 5) are amber, and so is NO DATA when `AUDPATH` is old | nothing |
+| 6 | LEVELS / LISTEN | | nothing: the other view |
+| 7, 9 | MIC 1, MIC 2 | `AUDsMIC` is 1, 2 | `MIC s 1` or `MIC s 2` when dark, `MIC s 0` when lit (intercom only). Grey, CREW ONLY, at a passenger's seat (I3) |
+| 8, 10, 13-16 | COM 1, COM 2, NAV 1, NAV 2, ADF, MKR | `AUDsCOM1` ... `AUDsMKR` | `LISTEN s <source> ON` when dark, `OFF` when lit |
+| 11 | RADIOS | `AUDsRX` | `RX s ON` / `OFF`. ALWAYS ON at the pilot's seat, with no press (I1) |
+| 7, 10, 13 (levels) | VOLUME, ALERT LEVEL, SQUELCH | | nothing: `AUDsVOL` in dB, `AUDsALRTV` in dB above the alert floor, `AUDSQL` |
+| 8, 9, 11, 12, 14, 15 (levels) | - and + | | `VOLSTEP s -2` / `+2`, `ALRTSTEP s -2` / `+2`, `SQLSTEP -1` / `+1` |
+| 18 | the gear | | pulses `SYSMENU`, as on every page |
+
+What the page keeps to, from the brief:
+
+- **The head asks, the audio plugin decides.** A press writes one `AUDCMD`
+  request and no other key. A lamp lights only from the state key the audio
+  plugin writes, never from the press, so a refused request changes no lamp.
+  The lamp's label says its state in words (ON, OFF, ALWAYS ON, CREW ONLY, NO
+  DATA), as on the autopilot page, so a key reads without its colour.
+- **Absolute targets, from the state shown.** A switch sends the state it does
+  not show. The plugin keeps what each pushed page showed, and a press acts on
+  the page the panel last accepted: its view, its station and its lamps. So two
+  heads that both show a key dark both send ON, and the key ends on, where a
+  toggle would end off. A press between a seat change and the panel's answer
+  acts on the seat still shown.
+- **One MODE key, stepped from the mode shown.** ISO, CREW and ALL exclude one
+  another, so one key shows `AUDMODE` and a press asks for the mode after the one
+  it shows, never the one after the last press. ISO is one press from ALL, the
+  usual way into it. Two heads that both show ALL both ask ISO, and the aircraft
+  ends in ISO. A refused request changes nothing. The cost: re-applying the
+  mode shown, to undo per-seat changes, is three presses round, and the presets
+  between apply on the way (each is absolute, so the last one is what stays).
+- **Both heads control the whole aircraft** (Bill's ruling 4). The seat and the
+  view are each head's own choice, kept by the plugin across an unplug and never
+  written; every verb names its station. A rail tap opens the listen view and
+  keeps the seat.
+- **No step is sent twice.** A press writes once, and the plugin never resends
+  a request (the condition on the `AUDCMD` grant, brief section 3). A page that
+  goes unanswered is resent; the request is not.
+- **Stale is removed.** `AUDPATH` is written once a second with a 2 s tol, so
+  when the audio plugin stops it goes old. Then every lamp reads NO DATA, the
+  levels are drawn as old, AUDIO PATH shows NO DATA in amber, and a press on a
+  lamp, mode or level key writes nothing and flashes red. The seat and view keys
+  still work.
+- **The audio path is annunciated on the page.** ANALOG (the failover relays
+  have dropped), UNKNOWN (a mixer is configured and silent) and PENDING (the
+  mixer has not confirmed the routing for 2 s, the brief's NOT APPLIED) are amber.
+  NONE, DIGITAL and SIM are white.
+- **Short centres.** A lit ring draws over a centre wider than its inside,
+  about 88 px: `TX COM1` drew as `X COM1`. So a lamp key's text is at most 6
+  characters (`RADIOS` fits), the plugin refuses a longer one, and the mic keys
+  read MIC 1 and MIC 2. Four wide capitals overrun it too, because the firmware
+  draws 4 characters at its largest size and 5 one size down: the plugin sends
+  a lamp or step centre of 4 or 5 characters with a space each side (` CREW `,
+  ` COM 1 `), which the firmware draws at its smallest size, still centred. For the same reason AUDIO PATH's cautions are amber text
+  with no ring. The seat's isolation key reads ISO, lit while the seat is
+  isolated, as on the usual panels (Bill, 2026-12-07); ISOLATE is 7 characters.
+  It stays distinct from MODE's ISO: MODE's centre is blue (`#4D8DFF`, the
+  autopilot page's LVL blue) with no ring, and its caption is always MODE (or
+  SET BY CREW), where the seat's ISO is a white or lit-green lamp captioned ON
+  or OFF. Without the colour, a dark ISO lamp beside MODE at ISO differed only
+  by its caption.
+- **No knob focus.** The page has no `focus`, so opening it leaves pyEfis's knob
+  alone (TESS8 D9).
+
+A switch's verbs are `turn_on` and `turn_off`, not the brief's `on` and `off`:
+YAML 1.1 reads a bare `on:` or `off:` key as true or false, and the plugin
+refuses a press that has one, saying so.
 
 ## The link
 

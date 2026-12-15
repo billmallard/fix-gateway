@@ -1,0 +1,18 @@
+# AER-7360 (AUD1) sim-bench session: a private gateway beside the bench's own.
+# Only netfix (port 3491), the xplane plugin (audio adapter alone) and the
+# audio plugin run.  It writes nothing to X-Plane but the audio datarefs.
+includes:
+  NETFIX_CONFIG: connections/aud1_netfix.yaml
+  XPLANE_CONFIG: connections/aud1_xplane.yaml
+  AUDIO_CONFIG: connections/aud1_audio.yaml
+enabled:
+  NETFIX: true
+  XPLANE: true
+  AUDIO: true
+  SYSTEM: false
+  ANNUNCIATE: false
+  COMPUTE: false
+  DEMO: false
+  FLIGHTPLAN: false
+  STATE_PERSIST: false
+  CAS: false

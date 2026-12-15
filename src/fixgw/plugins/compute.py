@@ -26,6 +26,7 @@ import fixgw.database as database
 from fixgw.database import read
 import fixgw.quorum as quorum
 import math
+import os
 
 # Great-circle geodesy helpers live in fixgw.geo (FP2, fix-gateway#23) so the
 # flightplan engine plugin can share the exact same implementation. Imported
@@ -40,6 +41,7 @@ from fixgw.geo import (
 # The altimeter-setting formula lives in fixgw.airdata (CERT13h, AER-6082) so
 # the onspeed plugin's ALT uses the same one.  BARO_PLAUSIBLE is re-exported.
 from fixgw.airdata import BARO_PLAUSIBLE, baro_offset_ft  # noqa: F401
+from fixgw.data_root import pack_path, pack_stamp
 
 
 # The functions below cache each input's tuple from its last callback and OR
@@ -958,12 +960,206 @@ def wrap360Function(inputs, output, require_leader):
     return func
 
 
+# The position writers that supply their own MAGVAR: the simulators.
+MAGVAR_SIMS = ("demo", "fgfs", "xplane")
+
+
+# Where the device's updater installs a magmodel pack (MAGVAR2, AER-7889):
+# <data root>/magmodel/current/magmodel.json, the root as fixgw.data_root
+# reads it.
+MAGMODEL_PACK = os.path.join("magmodel", "current", "magmodel.json")
+# How often to look for a new pack, seconds: the updater flips `current` at
+# most a few times a day, and a look is one stat() and one small read.
+MAGMODEL_CHECK_S = 60.0
+
+
+def magvarFunction(inputs, output, require_leader, altitude=None, stand_aside_for=MAGVAR_SIMS,
+                   pack=None, status=None, model_output=None):
+    """Magnetic variation at the aircraft from the World Magnetic Model
+    (BRF49, fix-gateway#466), so an install whose position comes from a GPS
+    has a MAGVAR writer.  MAGVAR is positive west: MAGVAR = -declination.
+
+    inputs: [LAT, LONG].  altitude: an optional key, ft MSL (TALT), used while
+    it is fresh and good, else sea level; it moves the value by hundredths of
+    a degree.  The date is the system clock's.
+
+    One writer of MAGVAR, never two.  A simulator writes its own, so the
+    function stands aside, for the rest of the run, the first time it sees a
+    position written by one of `stand_aside_for`, or MAGVAR written by any
+    other module.  Standing aside is logged once.
+
+    The model (MAGVAR2, AER-7889): the built-in one, or a newer one from a
+    magmodel data pack (`pack`, else the one under the updater's data root).
+    It is chosen at the first position and again whenever the pack file
+    changes, looked for every MAGMODEL_CHECK_S; each choice logs one line.
+    A pack that is missing, damaged or not newer leaves the built-in model in
+    use (fixgw.magmodel.select).  `status`, a dict, is kept up to date with
+    the model in use for the plugin's get_status().  `model_output` (the
+    shipped config names MAGMODEL) is written with the model and its source,
+    "WMM2025 BUILTIN" or "WMM2025v2 PACK", so a display can show it; its
+    annunciate flag is the expired caution.  It is emptied when the function
+    stands aside for a simulator.
+
+    Quality: LAT/LONG's old, bad and fail flags pass through, so an old
+    position gives an old MAGVAR.  Bad as well when the date is before the
+    model's epoch (a clock that was never set), in the WMM's blackout zone
+    near the magnetic poles, or when the variation is beyond MAGVAR's range
+    (+-30) and the database would clamp it.  A model past its validity is a
+    caution, never a lockout: MAGVAR stays good, a warning is logged once,
+    and status says expired.  Its error grows by a fraction of a degree a
+    year, while a bad MAGVAR takes the SVS off the display.
+    """
+    import time
+
+    import fixgw.magmodel as magmodel
+
+    vals = {}
+    for each in inputs:
+        vals[each] = None
+    state = {"aside": False, "key": None, "value": None, "h": None,
+             "model": None, "stamp": None, "checked": None, "expired": False}
+    if status is None:
+        status = {}
+
+    def _model_item(parent):
+        if model_output is None:
+            return None
+        try:
+            return parent.db_get_item(model_output)
+        except KeyError:
+            if not state.get("no_model_key"):
+                state["no_model_key"] = True
+                parent.log.warning("magvar: no {} key in this database; the model in use "
+                                   "is in the log and status only".format(model_output))
+            return None
+
+    def _publish_model(parent, text, expired):
+        m = _model_item(parent)
+        if m is not None:
+            m.set(text, old=False, bad=False, fail=False)  # writes: MAGMODEL
+            m.annunciate = expired
+
+    def _choose(year, now, parent):
+        """Pick the model when nothing is picked yet or the pack changed."""
+        if state["checked"] is not None and now - state["checked"] < MAGMODEL_CHECK_S:
+            return
+        state["checked"] = now
+        path = pack_path(MAGMODEL_PACK, pack)
+        stamp = pack_stamp(path)
+        if state["model"] is not None and stamp == state["stamp"]:
+            return
+        state["stamp"] = stamp
+        chosen, note = magmodel.select(magmodel.model(), path, year)
+        where = "built-in" if chosen.source == "built-in" else "pack {}".format(path)
+        line = "magvar: using {} ({}, valid to {})".format(chosen.label(), where, chosen.valid_until)
+        if note:
+            line += "; pack {} {}".format(path, note)
+        if chosen is not state["model"]:
+            state.update(model=chosen, key=None, expired=False)
+            _publish_model(parent, "{} {}".format(
+                chosen.label(), "BUILTIN" if chosen.source == "built-in" else "PACK"), False)
+        if note is None:
+            parent.log.info(line)
+        else:
+            parent.log.warning(line)
+        status.update({"MAGVAR model": chosen.label(), "MAGVAR model source": chosen.source,
+                       "MAGVAR model valid until": chosen.valid_until,
+                       "MAGVAR model pack": path if stamp else "none at {}".format(path),
+                       "MAGVAR model note": note or ""})
+
+    def _others(item):
+        return [w for w in item.writers if w.split(":")[0] != "compute"]
+
+    def func(key, value, parent):
+        if type(value) != tuple:
+            return  # This might be a meta data update
+        if not quorum.leader and require_leader:
+            return  # Only the leader can do calculations
+        if state["aside"]:
+            return
+        # A position nobody wrote is not a position: the expiry of an
+        # unwritten LAT fires this callback too, and a MAGVAR at 0N 0E
+        # written then would stop a demo that has not yet started.
+        if not parent.db_get_item(key).written:
+            return
+        o = parent.db_get_item(output)
+        sims = [w for w in parent.db_get_item(inputs[0]).writers
+                if w.split(":")[0] in stand_aside_for]
+        if sims or _others(o):
+            state["aside"] = True
+            if state["model"] is not None:
+                _publish_model(parent, "", False)  # MAGVAR is no longer the model's
+            parent.log.info("magvar: {} comes from {}; the magnetic model stands aside".format(
+                output, ", ".join(_others(o) or sims)))
+            return
+        vals[key] = value
+        _refresh_old(vals, parent)
+        flag_old = False
+        flag_bad = False
+        flag_fail = False
+        flag_secfail = False
+        for each in vals:
+            if vals[each] is None:
+                return  # We don't have one of each yet
+            if vals[each][2]:
+                flag_old = True
+            if vals[each][3]:
+                flag_bad = True
+            if vals[each][4]:
+                flag_fail = True
+            if vals[each][5]:
+                flag_secfail = True
+        if flag_fail:
+            _publish(o, 0.0, flag_old, flag_bad, True, flag_secfail)
+            return
+
+        alt_km = 0.0
+        if altitude is not None:
+            a = parent.db_get_item(altitude)
+            av = a.value
+            if a.written and not (av[2] or av[3] or av[4]):
+                alt_km = av[0] * magmodel.FT_TO_KM
+        now = time.time()
+        year = magmodel.decimal_year(now)
+        _choose(year, now, parent)
+        model = state["model"]
+        lat = vals[inputs[0]][0]
+        lon = vals[inputs[1]][0]
+        # About 0.6 nm, a kilometre of height and 3.7 days:
+        # the model is ~1.4 ms a call, and moves far less than that between.
+        ckey = (round(lat, 2), round(lon, 2), round(alt_km), round(year, 2))
+        if ckey != state["key"]:
+            d, h = model.field(lat, lon, alt_km, year)
+            state.update(key=ckey, value=-d, h=h)
+        magvar = state["value"]
+        if (year < model.epoch or state["h"] < magmodel.BLACKOUT_NT
+                or abs(magvar) > 30.0):
+            flag_bad = True
+        expired = year >= model.valid_until
+        if expired != state["expired"]:
+            state["expired"] = expired
+            if expired:
+                parent.log.warning("magvar: {} expired at {}; MAGVAR still uses it".format(
+                    model.label(), model.valid_until))
+            m = _model_item(parent)
+            if m is not None:
+                m.annunciate = expired
+        status["MAGVAR model expired"] = expired
+        _publish(o, magvar, flag_old, flag_bad, False, flag_secfail)
+
+    return func
+
+
 def windTriangle(inputs, output, require_leader):
     """Computes wind speed and direction from GPS wind triangle.
 
-    inputs order: [GS, TRACK, TAS, HEAD]
+    inputs order: [GS, TRACKM, TAS, HEAD]
     output: [windspd_key, winddir_key]
-    All angles in degrees magnetic.  Speeds in knots.
+    Both angles must be in the same frame, degrees magnetic: the ground track
+    is TRACKM (magnetic), never TRACK (true), because HEAD is magnetic.  A true
+    track reads as a phantom wind of about 2 x TAS x sin(MAGVAR / 2), about
+    21 kt at 120 kt with 10 deg of variation (fix-gateway#423).  Speeds in
+    knots.
     Writes windspd_key (knots) and winddir_key (degrees, FROM direction).
     """
     vals = {}
@@ -1110,6 +1306,8 @@ class Plugin(plugin.PluginBase):
     #     super(Plugin, self).__init__(name, config)
 
     def run(self):
+        self._callbacks = []  # (key, function) for each callback added
+        self.status = {}  # filled by functions that report (magvar's model)
         # This directory of functions are functions that aggregate a list
         # of inputs and produce a single output.
         aggregate_functions = {
@@ -1128,6 +1326,7 @@ class Plugin(plugin.PluginBase):
             "select": selectFunction,
             "remap": remapFunction,
             "wrap360": wrap360Function,
+            "magvar": magvarFunction,
             "wind_triangle": windTriangle,
             "wind_components": windComponents,
         }
@@ -1162,6 +1361,17 @@ class Plugin(plugin.PluginBase):
                         req_lead,
                         function.get("unwritten"),
                     )
+                elif fname == "magvar":
+                    f = aggregate_functions[fname](
+                        function["inputs"],
+                        function["output"],
+                        req_lead,
+                        function.get("altitude"),
+                        tuple(function.get("stand_aside_for", MAGVAR_SIMS)),
+                        function.get("pack"),
+                        self.status,
+                        function.get("model_output"),
+                    )
                 elif fname == "remap":
                     f = aggregate_functions[fname](
                         function["inputs"],
@@ -1176,19 +1386,23 @@ class Plugin(plugin.PluginBase):
                 for each in function["inputs"]:
                     if isinstance(each, str):
                         self.db_callback_add(each, f, self)
+                        self._callbacks.append((each, f))
 
             else:
                 self.log.warning("Unknown function - {}".format(function["function"]))
 
+    # Remove every callback run() added, so a stopped compute no longer
+    # writes its outputs (BRF34).
     def stop(self):
-        pass
+        for key, f in getattr(self, "_callbacks", []):
+            self.db_callback_del(key, f, self)
+        self._callbacks = []
 
-    # def get_status(self):
-    #     """ The get_status method should return a dict or OrderedDict that
-    #     is basically a key/value pair of statistics"""
-    #     return OrderedDict({"Count":self.thread.count})
+    def get_status(self):
+        """The model behind MAGVAR and where it came from (MAGVAR2), once a
+        magvar function has chosen one."""
+        return dict(getattr(self, "status", {}))
 
 
 # TODO: Add a check for Warns and alarms and annunciate appropriatly
 # TODO: Add tests for this plugin
-# TODO: write stop function to remove all the callbacks

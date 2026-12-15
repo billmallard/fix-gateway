@@ -1,0 +1,8 @@
+start frequencies                  ACTIVE 118.850  STANDBY 125.950  ACTIVE NAME ''
+PASS B1 inner detent               ACTIVE 118.850  STANDBY 125.975  ACTIVE NAME ''
+PASS B2 outer detent               ACTIVE 118.850  STANDBY 126.975  ACTIVE NAME ''
+PASS C fast spin                   ACTIVE 118.850  STANDBY 126.725  ACTIVE NAME ''
+PASS D flip-flop from the panel    ACTIVE 126.725  STANDBY 118.850  ACTIVE NAME ''
+PASS E knob push swaps             ACTIVE 118.850  STANDBY 126.725  ACTIVE NAME ''
+PASS F two flip-flops              ACTIVE 118.850  STANDBY 126.725  ACTIVE NAME ''
+PASS G out-of-band refused         ACTIVE 118.850  STANDBY 126.725  ACTIVE NAME ''

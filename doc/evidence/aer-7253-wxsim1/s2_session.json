@@ -1,0 +1,41 @@
+{
+ "id": "3c5f33993789",
+ "requester": "AVIONICS",
+ "issue": "AER-7253",
+ "profile": "<xplane-bench>/runs\\inline_profiles\\a8589e8f-wxsim1-v27-weather-presets.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1380.0,
+ "state": "finished",
+ "submitted": "2026-12-04T06:04:13+00:00",
+ "run_dir": "<xplane-bench>\\runs\\20261204T060414Z-wxsim1-v27-weather-presets",
+ "result": {
+  "profile": "wxsim1-v27-weather-presets",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-7253",
+  "run_dir": "<xplane-bench>\\runs\\20261204T060414Z-wxsim1-v27-weather-presets",
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [
+   {
+    "t": 65.0,
+    "plan": "primary",
+    "dest": 5,
+    "fix": "HENER"
+   },
+   {
+    "t": 147.2,
+    "plan": "primary",
+    "dest": 6,
+    "fix": "VTU"
+   }
+  ],
+  "outcome": "error",
+  "reason": "TimeoutError: timed out",
+  "traceback": "Traceback (most recent call last):\n  File \"<xplane-bench>\\driver\\xpbench\\session.py\", line 579, in run\n    ended = self.fly_enroute() if self.start_route_idx is not None else None\n            ~~~~~~~~~~~~~~~~^^\n  File \"<xplane-bench>\\driver\\xpbench\\session.py\", line 371, in fly_enroute\n    st = xp.state()\n  File \"<xplane-bench>\\driver\\xpbench\\xplane.py\", line 103, in state\n    return dict(zip(STATE, self.get(\"xpbench/state\")))\n                           ~~~~~~~~^^^^^^^^^^^^^^^^^\n  File \"<xplane-bench>\\driver\\xpbench\\xplane.py\", line 86, in get\n    return self.call(\"GET\", f\"/datarefs/{self._id(name)}/value\")[\"data\"]\n           ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<xplane-bench>\\driver\\xpbench\\xplane.py\", line 64, in call\n    with urllib.request.urlopen(req, timeout=timeout or self.timeout) as r:\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Program Files\\WindowsApps\\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\\Lib\\urllib\\request.py\", line 189, in urlopen\n    return opener.open(url, data, timeout)\n           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Program Files\\WindowsApps\\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\\Lib\\urllib\\request.py\", line 489, in open\n    response = self._open(req, data)\n  File \"C:\\Program Files\\WindowsApps\\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\\Lib\\urllib\\request.py\", line 506, in _open\n    result = self._call_chain(self.handle_open, protocol, protocol +\n                              '_open', req)\n  File \"C:\\Program Files\\WindowsApps\\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\\Lib\\urllib\\request.py\", line 466, in _call_chain\n    result = func(*args)\n  File \"C:\\Program Files\\WindowsApps\\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\\Lib\\urllib\\request.py\", line 1348, in http_open\n    return self.do_open(http.client.HTTPConnection, req)\n           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Program Files\\WindowsApps\\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\\Lib\\urllib\\request.py\", line 1323, in do_open\n    r = h.getresponse()\n  File \"C:\\Program Files\\WindowsApps\\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\\Lib\\http\\client.py\", line 1459, in getresponse\n    response.begin()\n    ~~~~~~~~~~~~~~^^\n  File \"C:\\Program Files\\WindowsApps\\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\\Lib\\http\\client.py\", line 336, in begin\n    version, status, reason = self._read_status()\n                              ~~~~~~~~~~~~~~~~~^^\n  File \"C:\\Program Files\\WindowsApps\\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\\Lib\\http\\client.py\", line 297, in _read_status\n    line = str(self.fp.readline(_MAXLINE + 1), \"iso-8859-1\")\n               ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^\n  File \"C:\\Program Files\\WindowsApps\\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\\Lib\\socket.py\", line 723, in readinto\n    return self._sock.recv_into(b)\n           ~~~~~~~~~~~~~~~~~~~~^^^\nTimeoutError: timed out\n",
+  "duration_s": 485.5
+ },
+ "blocked": null,
+ "started": "2026-12-04T06:04:14+00:00"
+}

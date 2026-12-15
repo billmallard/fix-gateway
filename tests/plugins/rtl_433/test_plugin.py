@@ -2,9 +2,10 @@ import pytest
 import fixgw.plugins.rtl_433
 from collections import namedtuple
 import yaml
-import time
 import json
 import logging
+
+from tests.waiting import wait_until
 
 
 def test_plugin_startup(plugin):
@@ -46,18 +47,6 @@ def test_start_rtl_called_correctly(plugin, rtl_433_config):
     )
 
 
-def wait_until(condition, timeout=2.0):
-    """Poll until the plugin's reader thread has caught up.
-
-    A fixed sleep races that thread: 10 ms was not enough on a loaded CI
-    runner (AER-7009). Returns as soon as condition() holds, so a fast
-    machine pays nothing; the caller's asserts then report what is wrong.
-    """
-    deadline = time.monotonic() + timeout
-    while not condition() and time.monotonic() < deadline:
-        time.sleep(0.005)
-
-
 def test_data_processing(plugin, database):
     """Simulate rtl_433 JSON input and verify correct fixid values are written to the database."""
     plugin.rtl_queue.put(
@@ -75,7 +64,10 @@ def test_data_processing(plugin, database):
     )
 
     # TIREB1 is the last mapping the reader writes for a message
-    wait_until(lambda: database.read("TIREB1")[0] == 1)
+    wait_until(
+        lambda: database.read("TIREB1")[0] == 1,
+        message="the reader to write the first message (TIREB1 = 1, battery OK)",
+    )
     # Verify database updates
     assert database.read("TIREP1")[0] == pytest.approx(150 * 0.145032632, 0.1)
     assert database.read("TIRET1")[0] == (30 - 40)  # Temperature offset applied
@@ -93,7 +85,10 @@ def test_data_processing(plugin, database):
         )
         + "\n"
     )
-    wait_until(lambda: database.read("TIREB1")[0] == 0)
+    wait_until(
+        lambda: database.read("TIREB1")[0] == 0,
+        message="the reader to write the second message (TIREB1 = 0, battery low)",
+    )
     assert database.read("TIREP1")[0] == pytest.approx(250 * 0.145032632, 0.1)
     assert database.read("TIRET1")[0] == (20 - 40)  # Temperature offset applied
     assert database.read("TIREB1")[0] == 0  # Battery voltage > 2.0 should set to 1 (OK)
@@ -115,7 +110,10 @@ def test_data_processing(plugin, database):
     )
 
     # The reader counts the device before it rejects the protocol
-    wait_until(lambda: "204/Test/12345" in plugin.pl.get_status()["Devices Seen"])
+    wait_until(
+        lambda: "204/Test/12345" in plugin.pl.get_status()["Devices Seen"],
+        message="the reader to count the protocol-204 device",
+    )
     assert database.read("TIREP1")[0] == pytest.approx(250 * 0.145032632, 0.1)
 
     # testing a branch where json does not hav pressure_kPa
@@ -133,15 +131,20 @@ def test_data_processing(plugin, database):
         + "\n"
     )
 
-    wait_until(lambda: plugin.pl.get_status()["Devices Seen"]["203/Test/12345"] == 3)
+    wait_until(
+        lambda: plugin.pl.get_status()["Devices Seen"]["203/Test/12345"] == 3,
+        message="the reader to count the third 203/Test/12345 message",
+    )
     assert plugin.pl.get_status()["Devices Seen"]["203/Test/12345"] == 3
 
 
 def test_plugin_shutdown(plugin):
     """Ensure that rtl_433 is properly terminated on shutdown."""
     plugin.pl.stop()
-    time.sleep(0.1)  # Give time for shutdown
-    assert plugin.pl.status["rtl_433 pid"] is None, "rtl_433 process did not terminate"
+    wait_until(
+        lambda: plugin.pl.status["rtl_433 pid"] is None,
+        message="rtl_433 process to terminate (pid cleared)",
+    )
 
 
 def test_plugin_shutdown_failure(plugin):
@@ -149,7 +152,6 @@ def test_plugin_shutdown_failure(plugin):
     plugin.fail_event.set()
     with pytest.raises(Exception) as excinfo:
         plugin.pl.stop()
-        time.sleep(4)
 
 
 def test_restart_rtl_433_after_failure(plugin, database, caplog):
@@ -171,11 +173,17 @@ def test_restart_rtl_433_after_failure(plugin, database, caplog):
             )
             + "\n"
         )
-        time.sleep(1)
-        assert "rtl_433 exited unexpectedly. Restarting..." in caplog.text
+        wait_until(
+            lambda: "rtl_433 exited unexpectedly. Restarting..." in caplog.text,
+            message="the plugin to log that rtl_433 exited and restart it",
+        )
 
     plugin.fail_event.clear()
-    time.sleep(1)
+    # The restarted rtl_433 hands the reader the message queued above.
+    wait_until(
+        lambda: database.read("TIREP1")[0] != psi,
+        message="the restarted rtl_433's message to land in TIREP1",
+    )
 
     # Send extra message for a sensor we do not care about
     # To cover a branch
@@ -185,5 +193,8 @@ def test_restart_rtl_433_after_failure(plugin, database, caplog):
         )
         + "\n"
     )
-    time.sleep(0.001)
+    wait_until(
+        lambda: "None/unknown/88888888" in plugin.pl.get_status()["Devices Seen"],
+        message="the reader to count the unmapped sensor's message",
+    )
     assert psi != database.read("TIREP1")[0]

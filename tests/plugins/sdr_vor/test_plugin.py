@@ -7,7 +7,6 @@ import shutil
 import stat
 import subprocess
 import sys
-import time
 
 import numpy as np
 import pytest
@@ -15,6 +14,7 @@ import pytest
 import fixgw.plugins.sdr_vor as sdr_vor
 from fixgw.plugins.sdr_vor import dsp
 from tests.plugins.sdr_vor import siggen
+from tests.waiting import wait_until
 
 VOR_MHZ = 113.90
 LOC_MHZ = 110.30
@@ -60,7 +60,8 @@ def drive(p, decodes):
 
 
 def tune(database, mhz, slot=2):
-    database.write(f"NAV{slot}FREQ", mhz)
+    """The pilot's active tune, as a panel writes it: kHz on the request key."""
+    database.write(f"NAV{slot}FREQSET", int(round(mhz * 1000)))
 
 
 # -- the slot's keys ------------------------------------------------------------
@@ -288,6 +289,128 @@ def test_tunes_rtl_sdr_below_the_station_and_releases_it(database, fake_rtl_sdr)
     assert_flagged(database, 0.0)
 
 
+# -- the NAV radio contract (NAVR1, AER-7529) ----------------------------------
+
+
+def report(database, slot=2):
+    """The radio's report: (active MHz, standby MHz), each with its flags."""
+    return tuple(
+        (round(r[0], 2), r[2], r[3], r[4])
+        for r in (database.read(f"NAV{slot}FREQ"), database.read(f"NAV{slot}STDFREQ"))
+    )
+
+
+def test_the_request_key_tunes_and_the_report_echoes_it(database, fake_rtl_sdr):
+    script, log = fake_rtl_sdr
+    p = make(database, rtl_sdr=script)
+    p.step()
+    assert report(database) == ((0.0, False, False, False), (0.0, False, False, False))
+    tune(database, VOR_MHZ)
+    p.step()
+    assert p.source is not None
+    assert log.read_text().split()[3] == str(int(VOR_MHZ * 1e6 - 60000))
+    assert report(database) == ((113.9, False, False, False), (0.0, False, False, False))
+
+
+def test_the_report_key_is_not_a_tuning_input(database, fake_rtl_sdr):
+    # The pilot asks through NAV2FREQSET; NAV2FREQ is the radio's report. A
+    # write to the report (the pre-NAVR1 way to tune) neither tunes the radio
+    # nor survives its next report.
+    script, log = fake_rtl_sdr
+    p = make(database, rtl_sdr=script)
+    database.write("NAV2FREQ", VOR_MHZ)
+    for _ in range(3):
+        p.step()
+    assert p.source is None and not log.exists()
+    assert report(database)[0][0] == 0.0
+
+
+def test_standby_and_swap(database, fake_rtl_sdr):
+    script, log = fake_rtl_sdr
+    p = make(database, rtl_sdr=script)
+    database.write("NAV2STDFREQSET", 113900)
+    p.step()
+    assert p.source is None  # a standby frequency is not received
+    assert report(database) == ((0.0, False, False, False), (113.9, False, False, False))
+    database.write("NAVCMD2", "1 SWAP")
+    p.step()
+    assert p.source is not None and p.tuned_mhz == VOR_MHZ
+    assert report(database) == ((113.9, False, False, False), (0.0, False, False, False))
+    # A localizer to standby, and back: each SWAP is one swap.
+    database.write("NAV2STDFREQSET", 110300)
+    database.write("NAVCMD2", "2 SWAP")
+    p.step()
+    assert p.tuned_mhz == LOC_MHZ and p.kind == dsp.LOC
+    assert report(database)[0][0] == 110.3 and report(database)[1][0] == 113.9
+    database.write("NAVCMD2", "3 SWAP")
+    database.write("NAVCMD2", "4 SWAP")
+    p.step()
+    assert p.tuned_mhz == LOC_MHZ  # two swaps: back where it was
+    assert log.read_text().count("\n") == 2  # and the SDR was started twice, not four times
+
+
+def test_a_flag_change_does_not_swap_again(database, fake_rtl_sdr, caplog):
+    # One SWAP, then bad on and off: one swap, not three (CMDREPLAY1,
+    # AER-7728).  Three swaps end where one does, so count them.
+    script, _log = fake_rtl_sdr
+    p = make(database, rtl_sdr=script)
+    database.write("NAV2STDFREQSET", 113900)
+    database.write("NAVCMD2", "1 SWAP")
+    item = database.get_raw_item("NAVCMD2")
+    item.bad = True
+    item.bad = False
+    with caplog.at_level("INFO"):
+        p.step()
+    swaps = [r for r in caplog.records
+             if r.levelname == "INFO" and r.getMessage() == "NAV2 swap"]
+    assert len(swaps) == 1
+    assert report(database)[0][0] == 113.9
+
+
+def test_requests_it_cannot_take_are_refused_and_logged(database, fake_rtl_sdr, caplog):
+    script, log = fake_rtl_sdr
+    p = make(database, rtl_sdr=script)
+    tune(database, VOR_MHZ)
+    database.write("NAV2STDFREQSET", 112000)
+    p.step()
+    with caplog.at_level(logging.WARNING):
+        for key, value in (
+            ("NAV2FREQSET", 108030),  # not a 50 kHz channel
+            ("NAV2FREQSET", 107000),  # below the band
+            ("NAV2STDFREQSET", 118000),  # above it
+            ("NAVCMD2", "5 FLIP"),  # an unknown verb
+            ("NAVCMD2", "SWAP"),  # no seq
+        ):
+            database.write(key, value)
+        p.step()
+    assert p.tuned_mhz == VOR_MHZ
+    assert report(database)[0][0] == 113.9 and report(database)[1][0] == 112.0
+    refused = [r for r in caplog.records if r.levelno == logging.WARNING and "refused" in r.getMessage()]
+    assert len(refused) == 5, [r.getMessage() for r in refused]
+
+
+def test_another_slots_requests_are_not_taken(database, fake_rtl_sdr):
+    script, log = fake_rtl_sdr
+    p = make(database, rtl_sdr=script)  # NAV2
+    tune(database, VOR_MHZ, slot=1)
+    database.write("NAVCMD1", "1 SWAP")
+    for _ in range(2):
+        p.step()
+    assert p.source is None and not log.exists()
+    assert not database.get_raw_item("NAV1FREQ").written
+
+
+def test_it_never_writes_an_ident(database, tmp_path):
+    # It does not decode the Morse ident, and NAV2ID carries only a decoded
+    # one (AIM 1-1-3.c): even with a good VOR, the key is never written.
+    path = capture(tmp_path, "vor.cu8", siggen.vor(123.0, 30.0, seconds=3.0))
+    p = make(database, replay=path)
+    tune(database, VOR_MHZ)
+    drive(p, 4)
+    assert read(database, "NAV2DH")[0] == 1.0
+    assert not database.get_raw_item("NAV2ID").written
+
+
 def test_missing_rtl_sdr_is_flagged_not_fatal(database, tmp_path):
     p = make(database, rtl_sdr=str(tmp_path / "no_such_rtl_sdr"))
     tune(database, VOR_MHZ)
@@ -301,10 +424,7 @@ def test_thread_runs_and_stops_cleanly(database, fake_rtl_sdr):
     p = make(database, rtl_sdr=script)
     tune(database, VOR_MHZ)
     p.run()
-    deadline = time.time() + 30
-    while time.time() < deadline and not p.status["Valid"]:
-        time.sleep(0.1)
-    assert p.status["Valid"]
+    wait_until(lambda: p.status["Valid"], timeout=30)
     proc = p.source.process
     p.stop()
     assert proc.poll() is not None
@@ -317,14 +437,30 @@ def test_thread_runs_and_stops_cleanly(database, fake_rtl_sdr):
 DRIVER = """
 import json, sys, threading, time
 import fixgw.server as server, fixgw.plugin as plugin, fixgw.database as database
+from tests.waiting import wait_until
+ready, sweep_want = json.loads(sys.argv[2])
 sys.argv = ["fixGw.py", "--config-file", sys.argv[1]]
 args = server.main_setup()
+def settle(condition, timeout):
+    # On a timeout, go on: the test's asserts on STATE and SWEEP say what is wrong.
+    try:
+        wait_until(condition, timeout=timeout)
+    except AssertionError:
+        pass
+def fresh(item, value):
+    return item[0] == value and not any(item[2:5])
 def drive():
-    time.sleep(3)
+    # server.run starts every plugin, compute's callbacks included, in turn.
+    settle(lambda: server.plugins
+           and all(p.is_running() for p in server.plugins.values()), 10)
     database.write("NAV2CRS", 303.0)
     database.write("NAVSRC", 1)
-    database.write("NAV2FREQ", 113.9)
-    time.sleep(6)
+    database.write("NAV2FREQSET", 113900)
+    if ready:
+        settle(lambda: all(database.read(k)[0] == v for k, v in ready.items()), 20)
+    else:
+        # Behaviour under test: nothing may validate (or write) in this window.
+        time.sleep(6)
     out = {k: list(database.read(k)) for k in
            ["NAV2DH", "NAV2CDIV", "CDIV", "VOR2BRG", "NAV2TF", "TOFROM",
             "NAV2TYPE", "NAVTYPE", "NAV2GSV", "GSV", "NAV1SUPP", "NAV2SUPP",
@@ -332,9 +468,12 @@ def drive():
     print("STATE " + json.dumps(out), flush=True)
     # NAVSUPP follows NAVSRC (SDRVOR3): NAV1, GPS, back to NAV2.
     sweep = []
-    for src in (0, 2, 1):
+    for src, want in zip((0, 2, 1), sweep_want or (None,) * 3):
         database.write("NAVSRC", src)
-        time.sleep(0.3)
+        if want is None:
+            time.sleep(0.3)  # Behaviour under test: NAVSUPP must hold its value.
+        else:
+            settle(lambda: fresh(database.read("NAVSUPP"), want), 5)
         sweep.append([src, list(database.read("NAVSUPP"))])
     print("SWEEP " + json.dumps(sweep), flush=True)
     print("WRITERS " + json.dumps(database.writers()), flush=True)
@@ -344,7 +483,15 @@ server.run(args)
 """
 
 
-def run_gateway(tmp_path, iq, sdr=True):
+# What the driver waits for after tuning a valid VOR: the needle up and compute's
+# outputs following it.
+VOR_READY = {"NAV2DH": 1.0, "NAV2CDIV": 1.0, "CDIV": 1.0, "TOFROM": 1.0, "NAVTYPE": 1.0, "NAVSUPP": 1.0}
+
+
+def run_gateway(tmp_path, iq, sdr=True, ready=None, sweep=None):
+    """ready: {key: value} the driver waits for before STATE (None: a fixed
+    6 s window, for a test that nothing validates); sweep: NAVSUPP's value
+    at NAVSRC 0, 2, 1 to wait for (None: a fixed 0.3 s each)."""
     config = tmp_path / "config"
     shutil.copytree("src/fixgw/config", config)
     replay = capture(tmp_path, "replay.cu8", iq)
@@ -355,10 +502,12 @@ def run_gateway(tmp_path, iq, sdr=True):
     conn.write_text(conn.read_text() + f"  replay: {replay}\n")
     env = dict(os.environ)
     env["PYTHONPATH"] = os.pathsep.join(
-        [os.path.abspath("src")] + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else [])
+        # The repo root too: the driver imports tests.waiting.
+        [os.path.abspath("src"), os.path.abspath(".")]
+        + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else [])
     )
     r = subprocess.run(
-        [sys.executable, "-c", DRIVER, str(config / "default.yaml")],
+        [sys.executable, "-c", DRIVER, str(config / "default.yaml"), json.dumps([ready, sweep])],
         capture_output=True,
         text=True,
         timeout=60,
@@ -374,7 +523,7 @@ def run_gateway(tmp_path, iq, sdr=True):
 
 
 def test_gateway_valid_vor_reaches_the_hsi_keys(tmp_path):
-    state, writers, _ = run_gateway(tmp_path, siggen.vor(123.0, 30.0, seconds=4.0))
+    state, writers, _ = run_gateway(tmp_path, siggen.vor(123.0, 30.0, seconds=4.0), ready=VOR_READY)
     assert state["NAV2DH"][0] == 1.0
     assert state["NAV2CDIV"][0] == 1.0 and state["CDIV"][0] == 1.0
     assert abs(dsp.wrap180(state["VOR2BRG"][0] - 303.0)) < 2.0
@@ -402,7 +551,9 @@ def test_gateway_navsupp_follows_navsrc_with_one_writer(tmp_path):
     # SDRVOR3 (AER-6245): sdr_vor on NAV2 marks NAV2 supplemental; NAVSUPP
     # carries it only while NAV2 is selected. NAV1, which nothing claims,
     # reads 0 and not failed, after NAV2's 1 was showing.
-    state, writers, sweep = run_gateway(tmp_path, siggen.vor(123.0, 30.0, seconds=4.0))
+    state, writers, sweep = run_gateway(
+        tmp_path, siggen.vor(123.0, 30.0, seconds=4.0), ready=VOR_READY, sweep=(0.0, 0.0, 1.0)
+    )
     assert fresh(state["NAV2SUPP"], 1.0)
     assert fresh(state["NAVSUPP"], 1.0)  # NAVSRC = 1 (NAV2) in the driver
     assert fresh(state["NAV1SUPP"], 0.0)

@@ -144,8 +144,7 @@ def compute(database):
     with open(COMPUTE_YAML) as f:
         cc, meta = cfg.from_yaml(f.read(), metadata=True)
     pl = fixgw.plugins.compute.Plugin("compute", cc["compute"], meta)
-    pl.start()
-    time.sleep(0.1)
+    pl.start()  # run() adds every callback before start() returns
     yield database
     pl.shutdown()
 

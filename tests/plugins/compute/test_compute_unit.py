@@ -1127,6 +1127,7 @@ def test_plugin_run_registers_special_functions_and_unknown_function():
         ]
     }
     pl.db_callback_add = MagicMock()
+    pl.db_callback_del = MagicMock()
     pl.log = MagicMock()
 
     pl.run()
@@ -1137,6 +1138,7 @@ def test_plugin_run_registers_special_functions_and_unknown_function():
     assert pl.db_callback_add.call_args_list[2].args[0] == "A"
     pl.log.warning.assert_called_once_with("Unknown function - mystery")
     pl.stop()
+    assert pl.db_callback_del.call_args_list == pl.db_callback_add.call_args_list
 
 
 # ---------------------------------------------------------------------------
@@ -1250,6 +1252,28 @@ def test_wind_triangle_failed_input_zeroes_and_fails_both_outputs():
         out = parent.db_get_item(key)
         assert out.value == 0.0
         assert out.fail is True
+
+
+def test_wind_triangle_calm_air_needs_the_magnetic_track():
+    # fix-gateway#423: calm air, TAS = GS = 120 kt, HEAD 090 magnetic, and
+    # 10 deg of variation, so the true track (TRACK) reads 100 and the
+    # magnetic track (TRACKM) reads 090.  Wired to TRACKM the triangle closes;
+    # wired to TRACK it reports a phantom wind of 2 x 120 x sin(5 deg) = 20.9 kt.
+    wired = {}
+    for track_key, track in (("TRACKM", 90.0), ("TRACK", 100.0)):
+        parent = FakeParent()
+        func = compute.windTriangle(
+            ["GS", track_key, "TAS", "HEAD"], ["WINDSPD", "WINDDIR"],
+            require_leader=False)
+        func("GS", value_tuple(120.0), parent)
+        func(track_key, value_tuple(track), parent)
+        func("TAS", value_tuple(120.0), parent)
+        func("HEAD", value_tuple(90.0), parent)
+        wired[track_key] = parent.db_get_item("WINDSPD").value
+
+    assert wired["TRACKM"] < 1.0
+    assert wired["TRACK"] == pytest.approx(2 * 120.0 * math.sin(math.radians(5.0)))
+    assert wired["TRACK"] == pytest.approx(21.0, abs=0.5)
 
 
 # ---------------------------------------------------------------------------
@@ -1396,6 +1420,7 @@ def test_plugin_run_registers_wind_functions_on_generic_path():
         ]
     }
     pl.db_callback_add = MagicMock()
+    pl.db_callback_del = MagicMock()
     pl.log = MagicMock()
 
     pl.run()
@@ -1404,3 +1429,4 @@ def test_plugin_run_registers_wind_functions_on_generic_path():
     assert registered == ["GS", "TRACK", "TAS", "HEAD", "WINDSPD", "WINDDIR", "HEAD"]
     pl.log.warning.assert_not_called()
     pl.stop()
+    assert pl.db_callback_del.call_args_list == pl.db_callback_add.call_args_list

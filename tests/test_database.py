@@ -883,7 +883,7 @@ class TestDatabase(unittest.TestCase):
         self.assertEqual(rval, ("PITCH", (10.2, True, False, False, True, False)))
         i.bad = True
         self.assertEqual(rval, ("PITCH", (10.2, True, False, True, True, False)))
-        time.sleep(0.250)
+        time.sleep(0.250)  # Behaviour under test: PITCH's 200 ms TOL must lapse.
         database.update()  # force the update
         self.assertEqual(rval, ("PITCH", (10.2, True, True, True, True, False)))
 
@@ -894,10 +894,10 @@ class TestDatabase(unittest.TestCase):
         database.write("PITCH", -11.4)
         x = database.read("PITCH")
         self.assertEqual(x, (-11.4, False, False, False, False, False))
-        time.sleep(0.15)
+        time.sleep(0.15)  # Behaviour under test: still inside the 200 ms TOL.
         x = database.read("PITCH")
         self.assertEqual(x, (-11.4, False, False, False, False, False))
-        time.sleep(0.05)
+        time.sleep(0.05)  # Behaviour under test: now past the 200 ms TOL.
         x = database.read("PITCH")
         self.assertEqual(x, (-11.4, False, True, False, False, False))
         database.write("PITCH", -11.4)
@@ -1362,6 +1362,7 @@ def test_flight_plan_keys_exist_with_specified_types_and_ranges(database):
         "FPLPHASE": ("str", None, None),
         "FPLAPR": ("int", 0, 3),
         "FPLINTEG": ("bool", None, None),
+        "FPLINTMON": ("bool", None, None),
         "CDISCALE": ("float", 0.3, 2.0),
         "FPLCRS": ("float", 0.0, 359.9),
         "FPLXTK": ("float", -100.0, 100.0),
@@ -1475,15 +1476,57 @@ def test_no_description_contains_the_netfix_delimiter(database):
 
 
 def test_declutter_key_and_its_touchscreen_slot_exist(database):
-    # DCLTR2 (CAP-217): MAPDCLTR is the map's declutter level, 0 to 3, and
+    # DCLTR2 (CAP-217): MAPDCLTR is the map's declutter level, 0 to 4, and
     # slot 50 on every node is the glass DCLTR button the Tessera map page's
-    # DECLUTTER key pulses (44 to 49 are TESS7's flight plan launchers).  max stays 3: pyEfis wraps it with a span of 4.
+    # DECLUTTER key pulses (44 to 49 are TESS7's flight plan launchers).  max stays 4 (pyEfis DCLTR3): pyEfis wraps it with a span of 5.
     item = database.get_raw_item("MAPDCLTR")
-    assert (item.dtype, item.min, item.max, item.value[0]) == (int, 0, 3, 0)
+    assert (item.dtype, item.min, item.max, item.value[0]) == (int, 0, 4, 0)
     for node in range(1, 6):
         assert database.get_raw_item(f"TSBTN{node}50").dtype is bool
+    # TESS6 (AER-7228): 51 and 52 are the COM pages' standby-focus buttons.
+    for slot in (51, 52):
+        assert database.get_raw_item(f"TSBTN1{slot}").dtype is bool
+
+
+def test_map_toggle_slots_exist_on_every_node(database):
+    # MAPCTL2 (pyEfis#755): 53 to 61 are pyEfis's map toggle buttons
+    # (AIRPORTS, WAYPOINTS, NAVAIDS, AIRWAYS, ROADS, RIVERS, STYLE, RADAR,
+    # METAR), a head pulses them, 62 is TRAFFIC (MAPCTL3) and 63 is
+    # AIRSPACE (AIRSP5).
+    for node in range(1, 6):
+        for slot in range(53, 64):
+            assert database.get_raw_item(f"TSBTN{node}{slot}").dtype is bool
+
+
+def test_nav_standby_focus_slots_are_the_top_two(database):
+    # NAVR2: 64 and 65 are pyEfis's nav1- and nav2-standby-focus buttons,
+    # which the Tessera NAV page pulses.  65 is the top slot.
+    for node in range(1, 6):
+        for slot in (64, 65):
+            assert database.get_raw_item(f"TSBTN{node}{slot}").dtype is bool
     with pytest.raises(KeyError):
-        database.get_raw_item("TSBTN151")
+        database.get_raw_item("TSBTN166")
+
+
+def test_map_style_radar_metar_and_traffic_keys_exist(database):
+    # MAPCTL1 (fix-gateway#413): the map's style and its radar, METAR and
+    # traffic layers are shared keys beside the DCLTR8 layer keys.  Each
+    # initial is pyEfis's default: MAP_STYLES[0] "standard", nexrad and
+    # flight_category off, traffic on.
+    style = database.get_raw_item("MAPSTYLE")
+    assert (style.dtype, style.min, style.max, style.value[0]) == (int, 0, 1, 0)
+    layers = {k: database.get_raw_item(k) for k in ("MAPRADAR", "MAPMETAR", "MAPTRAFFIC")}
+    assert {k: i.dtype for k, i in layers.items()} == dict.fromkeys(layers, bool)
+    assert {k: i.value[0] for k, i in layers.items()} == {
+        "MAPRADAR": False, "MAPMETAR": False, "MAPTRAFFIC": True}
+
+
+def test_map_airspace_layer_key_exists(database):
+    # AIRSP4 (pyEfis#757, CAP-204): the airspace layer's toggle is a shared
+    # bool key like the DCLTR8 layer keys, MAP plus the pyEfis layer id.  Its
+    # initial is the layer's default_on in pyEfis: on.
+    item = database.get_raw_item("MAPAIRSPACE")
+    assert (item.dtype, item.value[0]) == (bool, True)
 
 
 @pytest.mark.parametrize("key", ["LAT", "LONG"])
@@ -1516,7 +1559,7 @@ def test_age_out_fires_callback_when_value_read_before_update(database):
     cb = MagicMock()
     item.callbacks.append(("cb", cb, None))
 
-    time.sleep(0.2)
+    time.sleep(0.2)  # Behaviour under test: the 100 ms TOL must lapse.
     assert item.value[2] is True  # a reader sees the expiry first
     database.update()
 
@@ -1533,7 +1576,7 @@ def test_age_out_fires_callback_when_nothing_reads_first(database):
     cb = MagicMock()
     item.callbacks.append(("cb", cb, None))
 
-    time.sleep(0.2)
+    time.sleep(0.2)  # Behaviour under test: the 100 ms TOL must lapse.
     database.update()
     database.update()  # a second tick must not repeat the notification
 
@@ -1548,12 +1591,12 @@ def test_fresh_write_after_age_out_clears_old_and_next_age_out_notifies(database
     cb = MagicMock()
     item.callbacks.append(("cb", cb, None))
 
-    time.sleep(0.2)
+    time.sleep(0.2)  # Behaviour under test: the 100 ms TOL must lapse.
     item.value  # noqa: B018 -- the read is the point
     database.update()
     item.value = 2.0
     assert cb.call_args.args[1][2] is False
-    time.sleep(0.2)
+    time.sleep(0.2)  # Behaviour under test: the 100 ms TOL must lapse.
     item.value  # noqa: B018
     database.update()
 

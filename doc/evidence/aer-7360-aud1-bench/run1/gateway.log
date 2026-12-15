@@ -1,0 +1,64 @@
+INFO:20261206-05:17:06:fixgw - Starting FIX Gateway
+INFO:20261206-05:17:06:fixgw - Configuration Found at /home/pyefis/bench-scratch/aer-7360/run1/config/default.yaml
+INFO:20261206-05:17:07:fixgw - Setting Initial Values - /home/pyefis/bench-scratch/aer-7360/run1/config/init_data/default.ini
+INFO:20261206-05:17:07:fixgw - Setting Initial Values - /home/pyefis/bench-scratch/aer-7360/run1/config/init_data/tires.ini
+INFO:20261206-05:17:07:fixgw - Setting Initial Values - /home/pyefis/bench-scratch/aer-7360/run1/config/init_data/custom.ini
+INFO:20261206-05:17:07:fixgw.netfix - Initializing
+INFO:20261206-05:17:07:fixgw.xplane - Initializing
+INFO:20261206-05:17:07:fixgw.xplane - xplane: listening udp:49011, dest 10.110.10.167:49000; recv indices=[], send indices=[]
+INFO:20261206-05:17:07:fixgw.audio - Initializing
+INFO:20261206-05:17:07:fixgw.netfix - Starting
+INFO:20261206-05:17:07:fixgw.xplane - Starting
+INFO:20261206-05:17:07:fixgw.audio - Starting
+INFO:20261206-05:17:07:fixgw.audio - audio: no /home/pyefis/bench-scratch/aer-7360/run1/config/audio_state.json: first-boot defaults
+INFO:20261206-05:17:07:fixgw.audio - audio: 4 stations, mixer xplane, AUDSEQ 1
+INFO:20261206-05:17:11:fixgw.netfix - Client connection from 127.0.0.1 port 47950
+INFO:20261206-05:17:14:fixgw.netfix - Client connection from 127.0.0.1 port 47962
+INFO:20261206-05:17:14:fixgw.netfix - Disconnected by 127.0.0.1 port 47950
+INFO:20261206-05:17:16:fixgw.netfix - Client connection from 127.0.0.1 port 47964
+INFO:20261206-05:17:16:fixgw.netfix - Disconnected by 127.0.0.1 port 47962
+INFO:20261206-05:17:18:fixgw.netfix - Disconnected by 127.0.0.1 port 47964
+INFO:20261206-05:17:18:fixgw.netfix - Client connection from 127.0.0.1 port 35230
+INFO:20261206-05:17:20:fixgw.netfix - Client connection from 127.0.0.1 port 35236
+INFO:20261206-05:17:20:fixgw.netfix - Disconnected by 127.0.0.1 port 35230
+INFO:20261206-05:17:22:fixgw.netfix - Client connection from 127.0.0.1 port 35238
+INFO:20261206-05:17:22:fixgw.netfix - Disconnected by 127.0.0.1 port 35236
+INFO:20261206-05:17:24:fixgw.netfix - Client connection from 127.0.0.1 port 35240
+INFO:20261206-05:17:24:fixgw.netfix - Disconnected by 127.0.0.1 port 35238
+INFO:20261206-05:17:26:fixgw.netfix - Client connection from 127.0.0.1 port 35256
+INFO:20261206-05:17:26:fixgw.netfix - Disconnected by 127.0.0.1 port 35240
+INFO:20261206-05:17:28:fixgw.netfix - Client connection from 127.0.0.1 port 37286
+INFO:20261206-05:17:28:fixgw.netfix - Disconnected by 127.0.0.1 port 35256
+INFO:20261206-05:17:30:fixgw.netfix - Client connection from 127.0.0.1 port 37302
+INFO:20261206-05:17:30:fixgw.netfix - Disconnected by 127.0.0.1 port 37286
+INFO:20261206-05:17:32:fixgw.netfix - Client connection from 127.0.0.1 port 37308
+INFO:20261206-05:17:32:fixgw.netfix - Disconnected by 127.0.0.1 port 37302
+INFO:20261206-05:17:34:fixgw.netfix - Disconnected by 127.0.0.1 port 37308
+INFO:20261206-05:17:34:fixgw.netfix - Client connection from 127.0.0.1 port 37318
+INFO:20261206-05:17:36:fixgw.netfix - Client connection from 127.0.0.1 port 37324
+INFO:20261206-05:17:36:fixgw.netfix - Disconnected by 127.0.0.1 port 37318
+INFO:20261206-05:17:38:fixgw.netfix - Client connection from 127.0.0.1 port 35978
+INFO:20261206-05:17:38:fixgw.netfix - Disconnected by 127.0.0.1 port 37324
+INFO:20261206-05:17:40:fixgw.netfix - Client connection from 127.0.0.1 port 35982
+INFO:20261206-05:17:40:fixgw.netfix - Disconnected by 127.0.0.1 port 35978
+INFO:20261206-05:17:42:fixgw.netfix - Disconnected by 127.0.0.1 port 35982
+INFO:20261206-05:17:42:fixgw.netfix - Client connection from 127.0.0.1 port 35994
+INFO:20261206-05:17:44:fixgw.netfix - Client connection from 127.0.0.1 port 36000
+INFO:20261206-05:17:44:fixgw.netfix - Disconnected by 127.0.0.1 port 35994
+INFO:20261206-05:17:45:fixgw.audio - audio: AUDPATH 4 -> 3
+INFO:20261206-05:17:46:fixgw.netfix - Disconnected by 127.0.0.1 port 36000
+INFO:20261206-05:17:46:fixgw.netfix - Client connection from 127.0.0.1 port 36006
+INFO:20261206-05:17:47:fixgw.netfix - Client connection from 127.0.0.1 port 46088
+WARNING:20261206-05:17:49:fixgw.xplane - xplane: audio station 1 COM1: X-Plane holds 0.0, the panel 1; sent again
+INFO:20261206-05:17:51:fixgw.audio - audio: AUDPATH 3 -> 5
+INFO:20261206-05:17:52:fixgw.audio - audio: AUDPATH 5 -> 3
+WARNING:20261206-05:17:54:fixgw.audio - audio: refused '8 RX 1 OFF': the pilot always hears the radios (I1)
+INFO:20261206-05:17:59:fixgw.netfix - Disconnected by 127.0.0.1 port 36006
+INFO:20261206-05:17:59:fixgw.netfix - Disconnected by 127.0.0.1 port 46088
+INFO:20261206-05:32:58:fixgw.audio - audio: AUDPATH 3 -> 4
+INFO:20261206-05:33:19:fixgw.netfix - Stopping
+WARNING:20261206-05:33:19:fixgw.xplane - xplane: recv error ([Errno 9] Bad file descriptor)
+INFO:20261206-05:33:19:fixgw.xplane - Stopping
+INFO:20261206-05:33:19:fixgw.audio - Stopping
+INFO:20261206-05:33:19:fixgw - FIX Gateway Exiting Normally
+None

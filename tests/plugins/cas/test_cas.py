@@ -28,6 +28,7 @@ import yaml
 
 import fixgw.plugin as plugin_base
 from fixgw.plugins import cas
+from tests.waiting import wait_until
 
 SHIPPED = "src/fixgw/config/connections/cas.yaml"
 
@@ -60,12 +61,14 @@ def full_restart(database):
     """A gateway process restart: every key back to its initial value, as
     the server does, while a display keeps what it last read."""
     database.init("src/fixgw/config/database.yaml")
-    while True:
+
+    def loaded():
         try:
-            database.get_raw_item("ZZLOADER")
-            return
+            return database.get_raw_item("ZZLOADER")
         except KeyError:
-            time.sleep(0.01)
+            return None
+
+    wait_until(loaded, message="ZZLOADER in the reloaded database")
 
 
 def acked(database, ident):
@@ -114,7 +117,7 @@ def test_shipped_catalogue_loads_without_refusals(database):
     p = make(database)
     assert p.refused == []
     assert [m.entry.id for m in p.messages] == ["CASTEST", "APLINK", "HDGFAIL",
-                                                 "NAVFAIL"]
+                                                 "NAVFAIL", "MAGOLD"]
 
 
 def test_cas_test_is_an_advisory_held_until_acknowledged(database):
@@ -276,6 +279,29 @@ def test_hdg_fail_is_a_caution_on_heading_invalid(database):
         fresh(database, "HEAD", 90.0)
         step(p)
         assert "HDGFAIL" not in ids(database)
+
+
+def test_mag_model_old_is_a_caution_on_magmodels_annunciate_flag(database):
+    """Compute's magvar sets MAGMODEL's annunciate flag while the magnetic
+    model is past its validity (MAGVAR2)."""
+    p = make(database)
+    fresh(database, "MAGMODEL", "WMM2025 BUILTIN")
+    past_test(p, database)
+    assert "MAGOLD" not in ids(database)
+    database.get_raw_item("MAGMODEL").annunciate = True
+    step(p)
+    assert (2, False, "MAGOLD", "MAG MODEL OLD") in lines(database)
+    database.get_raw_item("MAGMODEL").annunciate = False
+    step(p)
+    assert "MAGOLD" not in ids(database)
+
+
+def test_mag_model_old_never_on_an_install_that_never_wrote_magmodel(database):
+    """A sim session, or a gateway without a position: no model, no line."""
+    p = make(database)
+    past_test(p, database)
+    step(p, 60.0)
+    assert "MAGOLD" not in ids(database)
 
 
 def test_hdg_fail_waits_30_s_for_a_heading_at_power_up(database):
@@ -868,7 +894,7 @@ def _write_rate(database, key, seconds=1.0, hz=200):
             item.set(float(count % 360), old=False, bad=True, fail=False)
         longest = max(longest, time.monotonic() - t0)
         count += 1
-        time.sleep(1.0 / hz)
+        time.sleep(1.0 / hz)  # Behaviour under test: the writer's rate.
     return count, longest
 
 
@@ -884,7 +910,7 @@ def test_slow_failing_evaluation_does_not_slow_a_watched_writer(database,
 
     def broken(now, polled=True):
         calls.append(now)
-        time.sleep(0.5)
+        time.sleep(0.5)  # The fake slow evaluation, not a wait.
         raise RuntimeError("injected")
 
     p = cas.Plugin("cas", shipped_config(), None)
@@ -947,7 +973,9 @@ def test_a_failing_evaluation_does_not_grow_the_queue(database, monkeypatch):
         item = database.get_raw_item("HEAD")
         for n in range(300):
             item.set(90.0, old=False, bad=bool(n % 2), fail=False)
-            time.sleep(0.01)
+            time.sleep(0.01)  # Behaviour under test: a 100 Hz flapping input.
+        # Behaviour under test: the queue stays short over 0.5 s of failing
+        # cycles; waiting for it to drain would pass with the bug too.
         time.sleep(0.5)
         depth = p.events.qsize()
     finally:
@@ -970,9 +998,7 @@ def test_thread_publishes_cas_test_on_the_real_loop(database):
     p = cas.Plugin("cas", shipped_config(), None)
     p.run()
     try:
-        deadline = time.monotonic() + 2
-        while time.monotonic() < deadline and not database.read("CASMSG1")[0]:
-            time.sleep(0.05)
+        wait_until(lambda: database.read("CASMSG1")[0])
         assert database.read("CASMSG1")[0] == "1|0|CASTEST|CAS TEST|"
         assert database.read("CASCNT")[0] >= 1
     finally:

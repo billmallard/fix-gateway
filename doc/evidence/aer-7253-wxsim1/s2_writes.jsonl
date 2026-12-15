@@ -1,0 +1,5 @@
+{"t": "2026-12-04T06:04:31Z", "event": "start", "port": 57173, "n_datarefs": 498}
+{"t": "2026-12-04T06:05:10Z", "event": "first reply"}
+{"t": "2026-12-04T06:07:11Z", "event": "step", "at": 120, "writes": [["sim/weather/region/update_immediately", 1], ["sim/weather/region/weather_preset", 6]]}
+{"t": "2026-12-04T06:12:11Z", "event": "step", "at": 420, "writes": [["sim/weather/region/update_immediately", 1], ["sim/weather/region/weather_preset", 7]]}
+{"t": "2026-12-04T06:12:41Z", "event": "end", "replied": 498}

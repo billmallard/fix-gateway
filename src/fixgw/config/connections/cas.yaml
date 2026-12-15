@@ -82,3 +82,13 @@ cas:
     level: caution
     text: NAV FAIL
     when: {nav_lost: true}
+
+  # The magnetic model behind MAGVAR is past its validity (MAGVAR2): a newer
+  # model is due by data pack or gateway update. A caution, never a lockout:
+  # MAGVAR stays good, since an expired model is a fraction of a degree a year
+  # out. MAGMODEL's annunciate flag, set by compute's magvar function.
+  - id: MAGOLD
+    level: caution
+    text: MAG MODEL OLD
+    detail: MAGNETIC VARIATION OUT OF DATE
+    when: {annunciate: MAGMODEL}

@@ -2256,3 +2256,43 @@ def test_desired_track_is_continuous_through_the_to_waypoint():
         lat, lon = geo.destination_point(to.lat, to.lon, crs, d)
         dtk = geo.desired_track_true(fr.lat, fr.lon, to.lat, to.lon, lat, lon)
         assert angle_diff(dtk, crs) < 0.1, d
+
+
+def test_no_integrity_data_waits_out_a_sequencing_message_instead_of_vanishing():
+    # pyEfis FHA NAV-9: the engine marked NO INTEGRITY DATA posted before it
+    # checked FPLMSG was free, so a SEQ message in the same cycle swallowed
+    # it for the whole activation.  It now posts on the next free cycle.
+    e = engine.Engine()
+    route = [wp("A", 0.0, 0.0), wp("B", 0.0, nm_to_deg_lon(5))]
+    load(e, route, "T", 1)
+    e.handle_command("1 ACT 2", (0.0, 0.0, True))
+    e._pending_msg = None
+    e._integrity_msg_posted = False
+
+    real = e._compute_phase_and_integrity
+
+    def with_seq(out, *args):
+        e._pending_msg = "SEQ A -> B"
+        return real(out, *args)
+
+    e._compute_phase_and_integrity = with_seq
+    out = e.update(0.0, nm_to_deg_lon(1), 120.0, 0.0, True, None, None, 1000.0)
+    assert out.get("msg") == "SEQ A -> B"
+
+    e._compute_phase_and_integrity = real
+    out = e.update(0.0, nm_to_deg_lon(2), 120.0, 0.0, True, None, None, 1001.0)
+    assert out.get("msg") == "NO INTEGRITY DATA"
+
+
+@pytest.mark.parametrize("monitored", [True, False])
+def test_integmon_reports_whether_the_bound_is_a_protection_level(monitored):
+    e = engine.Engine()
+    route = [wp("A", 0.0, 0.0), wp("B", 0.0, nm_to_deg_lon(5))]
+    load(e, route, "T", 1)
+    e.handle_command("1 ACT 2", (0.0, 0.0, True))
+    out = e.update(0.0, nm_to_deg_lon(1), 120.0, 0.0, True, True, 0.1, 1000.0, integrity_monitored=monitored)
+    assert out["integmon"] is monitored
+    # Failed guidance (fix type lost) still reports it: the monitor's state
+    # is not the position's.
+    out = e.update(0.0, nm_to_deg_lon(1), 120.0, 0.0, True, False, 0.1, 1001.0, integrity_monitored=monitored)
+    assert out["integmon"] is monitored

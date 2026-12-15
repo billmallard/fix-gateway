@@ -14,6 +14,7 @@ import yaml
 
 import fixgw.plugins.netfix
 from fixgw import cfg
+from tests.waiting import wait_until
 
 VECTORS_FILE = os.path.join(
     os.path.dirname(__file__), "..", "..", "fixtures", "netfix_spec_vectors.yaml"
@@ -40,15 +41,13 @@ def start_server(config):
 
 
 def connect(port):
-    deadline = time.time() + 5
-    while True:
+    def _connect():
         try:
-            sock = socket.create_connection(("127.0.0.1", port), timeout=1.0)
-            break
+            return socket.create_connection(("127.0.0.1", port), timeout=1.0)
         except OSError:
-            if time.time() > deadline:
-                raise
-            time.sleep(0.05)
+            return None
+
+    sock = wait_until(_connect, message="netfix server listening on port {}".format(port))
     sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     return sock
 
@@ -85,13 +84,6 @@ def set_item(database, key, value, flags):
     item = database.get_raw_item(key)
     for letter, name in FLAG_NAMES.items():
         setattr(item, name, letter in flags)
-
-
-def wait_for(condition):
-    deadline = time.time() + 2
-    while not condition():
-        assert time.time() < deadline, "timed out"
-        time.sleep(0.01)
 
 
 def test_server_sends_the_spec_sentences(server):
@@ -152,7 +144,7 @@ def test_split_character_writes_the_string_once_and_replays_nothing(server):
     sock, database = server
     # No sync here: the read before the split one has to be this sentence.
     sock.sendall(b"BARO;29.00\n")
-    wait_for(lambda: database.read("BARO")[0] == 29.00)
+    wait_until(lambda: database.read("BARO")[0] == 29.00)
     database.write("BARO", 30.12)  # another writer
 
     writes = []
@@ -160,6 +152,8 @@ def test_split_character_writes_the_string_once_and_replays_nothing(server):
     raw = "ACID;café;0000\n".encode()
     cut = raw.index(b"\xc3") + 1
     sock.sendall(raw[:cut])
+    # Behaviour under test: the split must reach the server in two recv()s.
+    # Nothing observable says the first recv() has returned, so give it time.
     time.sleep(0.2)  # its own recv()
     sock.sendall(raw[cut:])
     sync(sock)

@@ -11,7 +11,9 @@ import pytest
 
 from fixgw.plugins.tessera.page import Page
 
-from .test_tessera import accepted, rig, fast, tile, wait_for  # noqa: F401
+from tests.waiting import wait_until
+
+from .test_tessera import accepted, rig, fast, tile  # noqa: F401
 
 SHIPPED_FPL = "src/fixgw/config/tessera/flightplan.yaml"
 
@@ -50,7 +52,7 @@ def test_each_launcher_key_pulses_its_pyefis_button(
     assert accepted(p, panel)
     assert tile(panel, key_id)["label"] == label
     assert panel.press(key_id)
-    assert wait_for(lambda: ("ok", key_id) in panel.feedback)
+    wait_until(lambda: ("ok", key_id) in panel.feedback)
     # True then False, as a button would; no other launcher, and no command.
     assert rec.calls == [(button, True), (button, False)]
 

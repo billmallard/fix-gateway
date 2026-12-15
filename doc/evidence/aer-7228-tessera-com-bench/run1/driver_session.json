@@ -1,0 +1,46 @@
+{
+ "id": "715de52c1187",
+ "requester": "AVIONICS",
+ "issue": "AER-7228",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\f099a5a9-tess6-v27-com-radio.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1080.0,
+ "state": "finished",
+ "submitted": "2026-12-04T15:32:37+00:00",
+ "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261205T050002Z-tess6-v27-com-radio",
+ "result": {
+  "profile": "tess6-v27-com-radio",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-7228",
+  "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261205T050002Z-tess6-v27-com-radio",
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [
+   {
+    "t": 67.6,
+    "plan": "primary",
+    "dest": 5,
+    "fix": "HENER"
+   },
+   {
+    "t": 151.0,
+    "plan": "primary",
+    "dest": 6,
+    "fix": "VTU"
+   },
+   {
+    "t": 604.0,
+    "plan": "primary",
+    "dest": 7,
+    "fix": "EXERT"
+   }
+  ],
+  "outcome": "timeout",
+  "reason": "max_s 900.0 reached",
+  "duration_s": 967.4
+ },
+ "blocked": null,
+ "started": "2026-12-05T05:00:02+00:00"
+}

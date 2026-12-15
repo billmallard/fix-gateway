@@ -21,11 +21,19 @@
 #  plugin where the main Plugin class creates a thread and starts the thread
 #  when the plugin's run() function is called.
 
+import math
 import threading
 import time
 from Adafruit_BNO055 import BNO055
 from collections import OrderedDict
 import fixgw.plugin as plugin
+
+# Bill's bound on the pitch offset (PSET1): the same as PITCHSET's min and max
+# in database/ahrs.yaml, applied here too so a wider custom key cannot pass it.
+PITCHSET_LIMIT = 10.0
+
+# m/s^2 per g, standard gravity.
+STANDARD_GRAVITY = 9.80665
 
 
 class MainThread(threading.Thread):
@@ -39,6 +47,7 @@ class MainThread(threading.Thread):
         self.log = parent.log  # simplifies logging
         self.count = 0
         self.sleep_time = 0.005  # 3 x .005 give +/-60Hz refresh rate
+        self.pitchset_usable = True
         self.bno = BNO055.BNO055(serial_port="/dev/ttyAMA0", rst=18)
         if not self.bno.begin():
             self.parent.db_write(
@@ -71,19 +80,17 @@ class MainThread(threading.Thread):
                 heading = heading - 180
             else:
                 heading = heading + 180
-            try:
-                pitchset = self.parent.db_read("PITCHSET")
-                pitch = pitch + int(pitchset[0])
-            except:
-                pass
+            pitch = pitch + self.pitch_offset()
             self.parent.db_write("HEAD", heading)
             self.parent.db_write("ROLL", roll)
             self.parent.db_write("PITCH", pitch)
             time.sleep(self.sleep_time)
+            # read_accelerometer returns m/s^2; ALAT, ANORM and ALONG are in
+            # g. The old divisor of 60 read 1 g as 0.16 g (BRF43).
             x, y, z = self.bno.read_accelerometer()
-            x = -x / 60
-            y = -y / 60
-            z = -z / 60
+            x = -x / STANDARD_GRAVITY
+            y = -y / STANDARD_GRAVITY
+            z = -z / STANDARD_GRAVITY
             self.parent.db_write("ALAT", x)
             self.parent.db_write("ANORM", y)
             self.parent.db_write("ALONG", z)
@@ -96,6 +103,37 @@ class MainThread(threading.Thread):
             self.parent.db_write("ACCELW", accel)
             self.parent.db_write("MAGW", mag)
         self.running = False
+
+    def pitch_offset(self):
+        """The installation pitch offset PITCHSET, in degrees, or 0.
+
+        An offset whose flags are old, bad or failed is not applied, and a
+        value past +/-PITCHSET_LIMIT is clamped to it (PSET1, fix-gateway#316).
+        Neither is a value that is not a finite number: a NaN passes the
+        database's clamp with clean flags, and min(PITCHSET_LIMIT, nan) is
+        PITCHSET_LIMIT, so it applied the full bound (AER-8000).
+        PITCHSET has tol 0, so a held setting never reads old on its own.
+        The pilot sets it in 0.1 deg steps from the pyEfis system menu (PSET2,
+        pyEfis#761), and the whole value is applied: a truncation to whole
+        degrees would apply 2 deg for a confirmed 2.7."""
+        try:
+            value, _annun, old, bad, fail, _secfail = self.parent.db_read("PITCHSET")
+        except Exception:
+            return 0
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            value = math.nan
+        usable = not (old or bad or fail) and math.isfinite(value)
+        if usable != self.pitchset_usable:
+            self.pitchset_usable = usable
+            if not usable:
+                self.log.warning(
+                    "PITCHSET is old, bad, failed or not a number; pitch offset not applied"
+                )
+        if not usable:
+            return 0
+        return max(-PITCHSET_LIMIT, min(PITCHSET_LIMIT, value))
 
     def stop(self):
         self.getout = True
@@ -118,7 +156,9 @@ class Plugin(plugin.PluginBase):
         block when calling this function.  If the plugin is simply a collection
         of callback functions, those can be setup here and no thread will be
         necessary"""
-        super(Plugin, self).run()
+        # Not super().run(): the base's run() starts a worker only for a
+        # plugin on its loop_body() template, and refuses any other, so
+        # calling it stopped this plugin from starting at all (PSET2).
         self.thread.start()
 
     def stop(self):

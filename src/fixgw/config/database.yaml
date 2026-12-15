@@ -11,6 +11,8 @@ entries:
 - include: database/generic.yaml
 - include: database/ahrs.yaml
 - include: database/com_radio.yaml
+# The audio panel (AUD1): per-station listen, mic select and levels.
+- include: database/audio_panel.yaml
 - include: database/engine.yaml
 - include: database/trims.yaml
 - include: database/mavlink.yaml
@@ -24,6 +26,15 @@ entries:
 # Autopilot and flight director contract keys (AFC1). Before custom.yaml for
 # the same reason.
 - include: database/autopilot.yaml
+# Moving-map setting keys (MAPRANGE, MAPDCLTR, the layer keys). They lived in
+# custom.yaml until AER-7665; before it, so an older copy there still wins.
+- include: database/map.yaml
+# Fuel computer keys (FUELC2): fuel used, remaining, endurance and the
+# FUELCMD channel. Before custom.yaml for the same reason.
+- include: database/fuel.yaml
+# Engine-out glide reach keys (GLIDE2): the ring, the reachable airports
+# and GLDSTAT. Before custom.yaml for the same reason.
+- include: database/glide.yaml
 #################################################
 # If you want to modify or add new items place do so in the file
 # database/custom.yaml

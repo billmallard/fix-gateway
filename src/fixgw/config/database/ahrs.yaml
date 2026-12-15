@@ -40,7 +40,9 @@ items:
   # Vgnd: below this IAS the aircraft may be on the ground; the engine
   # alarms' stopped-engine bypass needs IAS below it (annunciate.yaml).
   # Not a published V-speed: set it below the slowest airborne IAS.
-  aux: [Min,Max,V1,V2,Vne,Vfe,Vmc,Va,Vno,Vs,Vs0,Vx,Vy,Vgnd]
+  # Vg: best-glide IAS, init data from the aircraft profile (GLIDE2,
+  # doc/glide_keys.md); no shipped default, and unset means no glide ring.
+  aux: [Min,Max,V1,V2,Vne,Vfe,Vmc,Va,Vno,Vs,Vs0,Vx,Vy,Vg,Vgnd]
 
 - key: IASW
   description: Indicated Airspeed Warning
@@ -205,6 +207,16 @@ items:
   units: deg
   initial: 0.0
   tol: 60000
+
+# The magnetic model behind MAGVAR and where it came from (MAGVAR2): "<name>
+# BUILTIN" or "<name> PACK", e.g. "WMM2025v2 PACK". Written by compute's magvar
+# function when it chooses a model; empty while a simulator supplies MAGVAR.
+# The annunciate flag is set while the date is past the model's validity: a
+# caution (CAS MAG MODEL OLD), never a lockout, and MAGVAR stays good.
+- key: MAGMODEL
+  description: Magnetic model behind MAGVAR and its source (BUILTIN or PACK)
+  type: str
+  tol: 0
 
 - key: VPATH
   description: Vertical Flight Path Angle (negative = descending). Authoritative
@@ -600,12 +612,15 @@ items:
   initial: 0.0
   tol: 0
 
-# Active frequency each NAV radio is tuned to, MHz (108.00-117.95; 0 = none).
-# The bus-side counterpart of CAN-FiX 1220 "VOR/ILS Frequency", index 0
-# (current). Writer: the pilot. Reader: a NAV source that tunes itself from
-# the bus, first the sdr_vor plugin (SDRVOR1, AER-6141), which releases its
-# SDR when the value is 0 or not a VOR/localizer channel. tol 0 (CERT2a): a
-# setting written on change. Design note: docs/sdr_vor.md.
+# The NAV radios (NAVR1, AER-7529): the shape database/com_radio.yaml proved
+# for COM. The radio reports; the pilot asks. Design note: doc/nav_radio_keys.md.
+#
+# NAV#FREQ and NAV#STDFREQ are the radio's report of its active and standby
+# frequency, MHz (108.00-117.95, 50 kHz channels; 0 = none). One writer, the
+# receiver: X-Plane's nav adapter on the sim bench, or the sdr_vor plugin on
+# its slot. NAV#FREQ is the bus-side counterpart of CAN-FiX 1220 "VOR/ILS
+# Frequency", index 0 (current). tol 2000: the receiver streams them, and
+# they go old when it stops.
 - key: NAV1FREQ
   description: NAV1 active frequency (MHz, 0=none)
   type: float
@@ -613,7 +628,7 @@ items:
   max: 117.95
   units: MHz
   initial: 0.0
-  tol: 0
+  tol: 2000
 
 - key: NAV2FREQ
   description: NAV2 active frequency (MHz, 0=none)
@@ -622,7 +637,102 @@ items:
   max: 117.95
   units: MHz
   initial: 0.0
+  tol: 2000
+
+- key: NAV1STDFREQ
+  description: NAV1 standby frequency (MHz, 0=none)
+  type: float
+  min: 0.0
+  max: 117.95
+  units: MHz
+  initial: 0.0
+  tol: 2000
+
+- key: NAV2STDFREQ
+  description: NAV2 standby frequency (MHz, 0=none)
+  type: float
+  min: 0.0
+  max: 117.95
+  units: MHz
+  initial: 0.0
+  tol: 2000
+
+# The pilot's requests to tune the active and the standby side, in kHz
+# (113900 is 113.90 MHz), as COMACTFREQSETd is: an int, so a list entry of
+# 113.90 is never stored as 113. The radio acts on every write, so the same
+# frequency asked for twice is tuned twice, and the radio refuses, and logs,
+# a request that is not a 50 kHz channel in 108000-117950. 0 asks for no
+# frequency: a receiver that can stop (sdr_vor) does, one that cannot
+# (X-Plane) refuses it. max is wide on purpose: a clamp would turn a wrong
+# request into a real channel. Writers: the panel and the control heads.
+# tol 0 (CERT2a): a request is written on change.
+- key: NAV1FREQSET
+  description: Tunes NAV1's active frequency, in kHz (113900 is 113.90 MHz)
+  type: int
+  min: 0
+  max: 300000
+  initial: 0
   tol: 0
+
+- key: NAV2FREQSET
+  description: Tunes NAV2's active frequency, in kHz (113900 is 113.90 MHz)
+  type: int
+  min: 0
+  max: 300000
+  initial: 0
+  tol: 0
+
+- key: NAV1STDFREQSET
+  description: Tunes NAV1's standby frequency, in kHz (113900 is 113.90 MHz)
+  type: int
+  min: 0
+  max: 300000
+  initial: 0
+  tol: 0
+
+- key: NAV2STDFREQSET
+  description: Tunes NAV2's standby frequency, in kHz (113900 is 113.90 MHz)
+  type: int
+  min: 0
+  max: 300000
+  initial: 0
+  tol: 0
+
+# The radio's command channel, encoded as COMCMDd and FPLCMD are:
+# "<seq> VERB [arg]". A writer takes seq one past the seq of the last
+# NAVCMD# on the bus. SWAP (the flip-flop) is the only verb. The radio acts
+# on every write and refuses, and logs, a verb it does not know. There is no
+# acknowledgement key: a swap's result is the radio's report itself.
+- key: NAVCMD1
+  description: 'NAV1 command "<seq> VERB [arg]" (SWAP: exchange active and standby)'
+  type: str
+  initial: ""
+  tol: 0
+
+- key: NAVCMD2
+  description: 'NAV2 command "<seq> VERB [arg]" (SWAP: exchange active and standby)'
+  type: str
+  initial: ""
+  tol: 0
+
+# The station ident the receiver DECODES from the signal on its active
+# frequency, and nothing else: bad, and empty, while no station is received.
+# A receiver that does not decode the Morse ident (sdr_vor) never writes it,
+# so it stays old. AIM 1-1-3.c (2026-07-09 edition): decoding equipment makes
+# the aural ident unnecessary, equipment showing the expected ident from a
+# database does not. An ident looked up from the tuned frequency is the
+# display's, marked as a lookup, never this key (roadmap 9.1, ADF block (c)).
+- key: NAV1ID
+  description: NAV1 decoded station ident (empty and bad while no station)
+  type: str
+  initial: ""
+  tol: 2000
+
+- key: NAV2ID
+  description: NAV2 decoded station ident (empty and bad while no station)
+  type: str
+  initial: ""
+  tol: 2000
 
 # Writer: compute's remap of NAVSRC, on change. tol 0 as NAVSRC (CERT2a).
 - key: XPHSISRC
@@ -872,14 +982,23 @@ items:
   initial: 0.0
   tol: 2000
 
+# PITCHSET is the AHRS pitch offset: rpi_bno055 adds it to the sensor's pitch
+# before it writes PITCH. It is an installation value, set rarely and held
+# (Bill, 2026-12-06, PSET1, fix-gateway#316): no knob writes it, state_persist
+# restores it at boot, and the pilot sets it from the pyEfis system menu
+# (PSET2, pyEfis#761), in 0.1 deg steps, confirmed and read back.
+# min/max +/-10 deg is Bill's bound; the database clamps a write to it, and
+# rpi_bno055 clamps what it applies to the same bound.
+# tol 0: it is written on change, so a tol would flag a good setting old
+# moments after every edit (the NAVSRC precedent, CERT2a).
 - key: PITCHSET
   description: Pitch angle setting
   type: float
-  min: -180.0
-  max: 180.0
+  min: -10.0
+  max: 10.0
   units: deg
   initial: 0.0
-  tol: 300
+  tol: 0
 
 - key: YAW
   description: Yaw Angle
@@ -982,6 +1101,36 @@ items:
   min: 0
   max: 200
   initial: 0
+  tol: 2000
+
+# The GNSS integrity family (HPL1, AER-7459; roadmap 9.1 block proposed in
+# fix-gateway's HPL1 PR).  A protection level is the receiver's own integrity
+# bound on its position error, computed by its SBAS or fault-detection monitor
+# (HPL_SBAS/VPL_SBAS, or HPL_FD/HUL without SBAS), and compared with the alert
+# limit (AC 20-138D appendix 1).  It is not GPS_ACCURACY_HORIZ, the 95 %
+# accuracy (HFOM), which normally reads well below it.  Validity is the flags:
+# a writer sets fail while its receiver reports no protection level (fault
+# detection unavailable), and the key goes old when the writer stops.  Only a
+# DO-229-class monitor writes these keys; no writer on dev has one.  initial is
+# the max, so a reader that ignores the flags sees the worst figure (STXRC).
+- key: GPS_PROTECTION_HORIZ
+  description: "GNSS horizontal protection level (HPL), from the receiver's integrity monitor"
+  type: float
+  units: ft
+  min: 0
+  # As GPS_ACCURACY_HORIZ: above every flightplan HAL, so a saturated HPL
+  # still raises LOI (fix-gateway#52).
+  max: 100000
+  initial: 100000
+  tol: 2000
+
+- key: GPS_PROTECTION_VERT
+  description: "GNSS vertical protection level (VPL), from the receiver's integrity monitor"
+  type: float
+  units: ft
+  min: 0
+  max: 100000
+  initial: 100000
   tol: 2000
 
 - key: GPS_FIX_TYPE

@@ -1,0 +1,3 @@
+[[120, [["sim/weather/region/update_immediately", 1], ["sim/weather/region/weather_preset", 6]]],
+ [420, [["sim/weather/region/update_immediately", 1], ["sim/weather/region/weather_preset", 7]]],
+ [780, [["sim/weather/region/rwx_time_source", 0], ["sim/weather/region/change_mode", 7]]]]

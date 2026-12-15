@@ -258,3 +258,35 @@ Replayed by `tests/sim/test_pa14_xplane_replay.py`. Session `c`'s bench bus
 log is not used: two other agents' followers restarted fixgw on the bench
 six times during it (AER-1613 thread, 2026-11-15 10:35Z). The truth trace
 comes from the driver and is unaffected.
+
+## `brf58_obs_xplane_2026-12-12.csv.gz`, `brf58_obs_off_xplane_2026-12-12.csv.gz`
+
+BRF58 (AER-7864, fix-gateway#475): X-Plane's G1000 in OBS through VTU.
+X-Plane 12, SR22, XPNavData 2611 (XPB-021), on the pilotless sim bench. Two
+sessions on 2026-12-12 flew V27 from 3 nm before HENER through VTU:
+`36d6643c5de4` at 06:34Z and `cfcaf30dd0d4` at 06:46Z. Both ended `aborted`
+on the driver's flying-away guard after X-Plane failed to sequence (XPB-028).
+
+A hook on the Beelink took the pilot's steps:
+- About 5.8 nm before VTU it pressed the G1000's OBS softkey (XPB-026).
+- It stepped the OBS course from 256 (XPB-027) to 144; the leg is 134.
+- It crossed VTU on the FROM side, then pressed OBS again: 25 s after FROM
+  in the first session, 3 s after it in the second.
+
+Unlike the traces above, these are not the driver's `truth`. They are the bus
+of a private gateway beside the bench's own: `dev` 079e6fa8's `xplane` plugin
+with the `EXT*` rows of `connections/xplane.yaml`, and position, speed and
+variation over RREF, logged over netfix at 5 Hz.
+
+Columns: `t` (s from the first row), `lat`, `lon`, `gs_kt`, `trk` (true),
+`magvar` (X-Plane's, positive west, as FIX `MAGVAR`), `alt_ft`, `ext_crs`,
+`ext_cdi`, `ext_tf`, `ext_seq`, `ext_obscrs`. No row in either trace has a
+flag set.
+
+The hook, the profile, the full bus logs and the commands that cut these
+traces are in `doc/evidence/aer-7864-brf58/` (its README). There is no
+recording `.yaml`: the gate's X-Plane checks have no OBS pilot step.
+
+Replayed by `tests/sim/test_brf58_obs_xplane_replay.py`. It loads the route
+from `v27_route_block.json` and sends `ACT 7`, then the pilot's `OBS`
+commands, taken from `EXTSEQ` and `EXTOBSCRS`.

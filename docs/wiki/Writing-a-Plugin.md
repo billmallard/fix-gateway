@@ -50,6 +50,8 @@ Rules that matter:
   callbacks and return, and `stop()` to remove them.
 - **Older plugins override `run()` and `stop()`** and start their own
   `MainThread`. They still work, and `is_running()` reads their `self.thread`.
+  Such a `run()` must not call `super().run()`: the base raises
+  `NotImplementedError` for a plugin that does not define `loop_body()`.
   `tests/arch/plugin_lifecycle_baseline.yaml` lists them, and a new plugin may not
   join that list.
 - If you override `__init__`, call `super().__init__(...)` first.

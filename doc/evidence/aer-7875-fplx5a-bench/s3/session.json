@@ -1,0 +1,238 @@
+{
+ "id": "1c5a8e442c21",
+ "requester": "AVIONICS",
+ "issue": "AER-7875",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\a799910e-fplx5a-s3.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1380.0,
+ "state": "finished",
+ "submitted": "2026-12-11T22:11:11+00:00",
+ "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261212T053512Z-fplx5a-s3",
+ "result": {
+  "profile": "fplx5a-s3",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-7875",
+  "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261212T053512Z-fplx5a-s3",
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [
+   {
+    "t": 64.4,
+    "plan": "primary",
+    "dest": 11,
+    "fix": "SXC"
+   },
+   {
+    "t": 77.6,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 81.6,
+    "plan": "primary",
+    "dest": 11,
+    "fix": "SXC"
+   },
+   {
+    "t": 99.9,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 104.0,
+    "plan": "primary",
+    "dest": 11,
+    "fix": "SXC"
+   },
+   {
+    "t": 122.3,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 126.4,
+    "plan": "primary",
+    "dest": 11,
+    "fix": "SXC"
+   },
+   {
+    "t": 144.7,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 152.8,
+    "plan": "primary",
+    "dest": 11,
+    "fix": "SXC"
+   },
+   {
+    "t": 171.1,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 179.2,
+    "plan": "primary",
+    "dest": 11,
+    "fix": "SXC"
+   },
+   {
+    "t": 196.5,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 201.6,
+    "plan": "primary",
+    "dest": 11,
+    "fix": "SXC"
+   },
+   {
+    "t": 218.8,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 222.9,
+    "plan": "primary",
+    "dest": 11,
+    "fix": "SXC"
+   },
+   {
+    "t": 297.1,
+    "plan": "primary",
+    "dest": 12,
+    "fix": "AVOLS"
+   },
+   {
+    "t": 302.2,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 306.3,
+    "plan": "primary",
+    "dest": 12,
+    "fix": "AVOLS"
+   },
+   {
+    "t": 324.6,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 328.6,
+    "plan": "primary",
+    "dest": 12,
+    "fix": "AVOLS"
+   },
+   {
+    "t": 346.8,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 350.9,
+    "plan": "primary",
+    "dest": 12,
+    "fix": "AVOLS"
+   },
+   {
+    "t": 369.2,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 377.2,
+    "plan": "primary",
+    "dest": 12,
+    "fix": "AVOLS"
+   },
+   {
+    "t": 395.5,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 403.6,
+    "plan": "primary",
+    "dest": 12,
+    "fix": "AVOLS"
+   },
+   {
+    "t": 421.9,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 426.0,
+    "plan": "primary",
+    "dest": 12,
+    "fix": "AVOLS"
+   },
+   {
+    "t": 443.2,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 447.3,
+    "plan": "primary",
+    "dest": 12,
+    "fix": "AVOLS"
+   },
+   {
+    "t": 465.6,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 469.7,
+    "plan": "primary",
+    "dest": 12,
+    "fix": "AVOLS"
+   },
+   {
+    "t": 487.9,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 496.1,
+    "plan": "primary",
+    "dest": 12,
+    "fix": "AVOLS"
+   },
+   {
+    "t": 546.8,
+    "plan": "primary",
+    "dest": 13,
+    "fix": "KSMX"
+   }
+  ],
+  "outcome": "complete",
+  "reason": null,
+  "duration_s": 547.4
+ },
+ "blocked": null,
+ "started": "2026-12-12T05:35:12+00:00"
+}

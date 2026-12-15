@@ -1,0 +1,16 @@
+1796446846.607 start {}
+1796446862.612 X-Plane reports COM1; settling 20 s {}
+1796446882.617 panel status {'page': 'COM1', 'connected': True}
+1796446884.853 start frequencies {'act': 118850, 'std': 125950}
+1796446884.853 press {'key': 'STANDBY', 'key_id': 4}
+1796446886.004 PASS B1 inner detent {'ok': True, 'want': 125975, 'got': 125975}
+1796446887.819 PASS B2 outer detent {'ok': True, 'want': 126975, 'got': 126975}
+1796446889.988 PASS C fast spin {'ok': True, 'base': 126975, 'want': 126725, 'got': 126725, 'spin_s': 0.304, 'requests': 4, 'last_request': '126725'}
+1796446891.703 press {'key': 'FLIP-FLOP', 'key_id': 3}
+1796446891.805 PASS D flip-flop from the panel {'ok': True, 'before': {'act': 118850, 'std': 126725}, 'after': {'act': 126725, 'std': 118850}, 'command': '1 SWAP'}
+1796446893.64 PASS E knob push swaps {'ok': True, 'before': {'act': 126725, 'std': 118850}, 'after': {'act': 118850, 'std': 126725}, 'command': '2 SWAP'}
+1796446895.354 press {'key': 'FLIP-FLOP', 'key_id': 3}
+1796446895.505 press {'key': 'FLIP-FLOP', 'key_id': 3}
+1796446898.505 PASS F two flip-flops {'ok': True, 'act': 118850, 'std': 126725, 'command': '4 SWAP'}
+1796446900.72 PASS G out-of-band refused {'ok': True, 'std': 126725}
+1796446901.035 error {'error': 'TypeError("check() got multiple values for argument \'name\'")'}

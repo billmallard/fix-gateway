@@ -145,6 +145,57 @@ def test_doc_row_names_the_declared_names(key):
     assert re.findall(r"`([A-Z]+)`", meaning) == list(NAMES[key])
 
 
+# BRF45 (AER-7831): which reported state lights which head key is one table,
+# in fixgw.autopilot_names beside the names. Tessera lights from it, and
+# pyEfis's test_mode_enums.py runs its lamp_state beside the control head's
+# reported_state, reading the file as source.
+def test_the_lamp_table_names_only_declared_names():
+    an = autopilot_names
+    assert set(an.LATERAL_LAMPS) | set(an.VERTICAL_LAMPS) | set(an.ENGAGED_BY) == (
+        set(an.REQUESTS) - {"DISC"}), "every key but DISC lights from the table"
+    for lamps, modes in ((an.LATERAL_LAMPS, an.LATERAL_MODES),
+                         (an.VERTICAL_LAMPS, an.VERTICAL_MODES)):
+        for key, names in lamps.items():
+            assert set(names) <= set(modes), key
+    for key, flag in {**an.ENGAGED_BY, **an.ARMED_BY}.items():
+        assert STATE[flag][0] == "bool", key
+    assert set(an.NEVER_ARMED) | set(an.ARMED_BY) <= set(an.REQUESTS)
+
+
+def test_the_lamp_table_reads_as_source():
+    """pyEfis runs the file with no fixgw installed: it imports nothing, and
+    each table is a literal."""
+    import ast
+
+    tree = ast.parse(Path(autopilot_names.__file__).read_text())
+    assert not [n for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))]
+    tables = {n.targets[0].id: n.value for n in tree.body if isinstance(n, ast.Assign)}
+    for name in ("ENGAGED_BY", "LATERAL_LAMPS", "VERTICAL_LAMPS", "NEVER_ARMED", "ARMED_BY"):
+        assert ast.literal_eval(tables[name]) == getattr(autopilot_names, name)
+
+
+def test_lamp_state_by_the_table():
+    """The rule's edges: active beats armed, LVL is never armed, a capture
+    arms ALT, and a name in the wrong axis lights nothing."""
+    def state(**kw):
+        s = {"APENG": False, "FDENG": False, "YDENG": False, "APALTCAP": False,
+             "APLAT": "", "APLATARM": (), "APVERT": "", "APVERTARM": ()}
+        s.update(kw)
+        return s
+
+    lamp = autopilot_names.lamp_state
+    assert lamp("AP", state(APENG=True)) == "active"
+    assert lamp("NAV", state(APLAT="LOC")) == "active"
+    assert lamp("NAV", state(APLAT="HDG", APLATARM=("GPS",))) == "armed"
+    assert lamp("NAV", state(APVERT="GPS")) == "off"
+    assert lamp("APR", state(APVERTARM=("ALT", "GS"))) == "armed"
+    assert lamp("ALT", state(APALTCAP=True)) == "armed"
+    assert lamp("ALT", state(APVERT="ALT", APALTCAP=True)) == "active"
+    assert lamp("LVL", state(APVERT="LVL")) == "active"
+    assert lamp("LVL", state(APLATARM=("LVL",))) == "off"
+    assert lamp("DISC", state(APENG=True)) == "off"
+
+
 def doc_rows():
     rows = {}
     for line in DOC.read_text().splitlines():

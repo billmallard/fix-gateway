@@ -46,6 +46,10 @@ CURRENT = "current"
 FUTURE = "future"
 OLD = "old"
 
+# A store's source, the replies' "source" field (WXNET1).
+SOURCE_FISB = "fisb"
+SOURCE_INTERNET = "internet"
+
 # One stored product.  Times are UTC epoch seconds.  issued is the product's
 # own time (observation, issue, report, or forecast valid time); old_at and
 # valid_from may be None.
@@ -174,6 +178,45 @@ def _key_hash(text):
     return "%08x" % zlib.crc32(text.encode("latin-1", "replace"))
 
 
+def metar_product(kind, station, text, issued, rx, product_id=None):
+    """A METAR or SPECI (kind) observed at issued: old METAR_OLD_S after
+    it, gone at METAR_PURGE_S.  The stratux and wx_online plugins both build
+    their reports here, so one age rule covers every source."""
+    return Product(
+        ("METAR", station), kind, station, text, product_id, issued, None,
+        issued + METAR_OLD_S, issued + METAR_PURGE_S, None, rx, rx,
+    )
+
+
+def taf_product(kind, station, text, issued, valid_to, rx, product_id=None):
+    """A TAF issued at issued: old at the end of its valid period, valid_to,
+    and kept marked old FORECAST_PURGE_S after it."""
+    return Product(
+        ("TAF", station), kind, station, text, product_id, issued, None,
+        valid_to, valid_to + FORECAST_PURGE_S, None, rx, rx,
+    )
+
+
+def pirep_product(station, text, issued, rx, product_id=None):
+    """A PIREP reported at issued, near station: old PIREP_OLD_S after it,
+    gone at PIREP_PURGE_S.  A station keeps every report it has."""
+    return Product(
+        ("PIREP", station, issued, _key_hash(text)), "PIREP", station, text,
+        product_id, issued, None, issued + PIREP_OLD_S, issued + PIREP_PURGE_S,
+        None, rx, rx,
+    )
+
+
+def advisory_product(key, kind, text, issued, valid_to, rx, product_id=None):
+    """An AIRMET, SIGMET or CWA, stored with no station: old at valid_to,
+    gone FORECAST_PURGE_S after it or TWGO_RETAIN_S after it was last
+    received, whichever comes first, as twgo_product stores one."""
+    return Product(
+        key, kind, "", text, product_id, issued, None, valid_to,
+        valid_to + FORECAST_PURGE_S, TWGO_RETAIN_S, rx, rx,
+    )
+
+
 def text_product(text, apdu, rx):
     """A Product from one product-413 report, or None if it cannot be dated."""
     text = fisb.clean_text(text)
@@ -183,11 +226,7 @@ def text_product(text, apdu, rx):
         issued = _ddhhmm(m.group(3), rx)
         if issued is None:
             return None
-        station = m.group(2)
-        return Product(
-            ("METAR", station), m.group(1), station, text, pid, issued, None,
-            issued + METAR_OLD_S, issued + METAR_PURGE_S, None, rx, rx,
-        )
+        return metar_product(m.group(1), m.group(2), text, issued, rx, pid)
     m = TAF_RE.match(text)
     if m:
         start = _ddhh(m.group(4), rx)
@@ -201,22 +240,13 @@ def text_product(text, apdu, rx):
         issued = _ddhhmm(m.group(3), rx) if m.group(3) else start
         if issued is None:
             return None
-        station = m.group(2)
-        return Product(
-            ("TAF", station), m.group(1), station, text, pid, issued, None,
-            end, end + FORECAST_PURGE_S, None, rx, rx,
-        )
+        return taf_product(m.group(1), m.group(2), text, issued, end, rx, pid)
     m = PIREP_RE.match(text)
     if m:
         issued = _ddhhmm(m.group(2), rx)
         if issued is None:
             return None
-        station = m.group(3)
-        return Product(
-            ("PIREP", station, issued, _key_hash(text)), "PIREP", station, text,
-            pid, issued, None, issued + PIREP_OLD_S, issued + PIREP_PURGE_S,
-            None, rx, rx,
-        )
+        return pirep_product(m.group(3), text, issued, rx, pid)
     m = WINDS_RE.match(text)
     if m:
         valid = _ddhhmm(m.group(2), rx)
@@ -289,8 +319,12 @@ class WeatherStore:
     what has aged out and must be called periodically.
     """
 
-    def __init__(self, log=None):
+    def __init__(self, log=None, source=SOURCE_FISB, fresh_s=None):
         self.log = log
+        # Where the products come from, named in every reply (WXNET1):
+        # SOURCE_FISB, the stratux plugin's uplinks, or SOURCE_INTERNET, the
+        # wx_online plugin's fetches.
+        self.source = source
         # The stratux thread writes the store and a netfix connection thread
         # reads it (station_reply), so every access holds the lock.
         self.lock = threading.Lock()
@@ -301,6 +335,18 @@ class WeatherStore:
         # Receive time of the newest uplink, or None before the first: the
         # netfix reply reports reception from it (AER-6962).
         self.last_uplink = None
+        # An internet store's reception instead: when its fetches last all
+        # succeeded, or None before, and how long after that it still counts
+        # as fetching.
+        self.last_fetch = None
+        self.fresh_s = fresh_s
+
+    def put(self, products):
+        """Store products another source built (wx_online), by the same
+        rule as an uplink's: never a newer report replaced by an older one."""
+        with self.lock:
+            for product in products:
+                self._put(product, product.text)
 
     def ingest(self, uplink, rx):
         with self.lock:
@@ -389,17 +435,32 @@ class WeatherStore:
 
 
 # The stores that answer the netfix weather request (AER-5936): one per
-# stratux plugin with fisb: true, registered while its thread runs.  The
-# request reads them here rather than through FIX keys, by Bill's ruling of
-# 2026-11-16 (pyEfis asks the gateway per station).
+# stratux plugin with fisb: true, or the wx_online plugin's (WXNET1),
+# registered while its thread runs.  The request reads them here rather than
+# through FIX keys, by Bill's ruling of 2026-11-16 (pyEfis asks the gateway
+# per station).
 _stores = []
 _stores_lock = threading.Lock()
 
 
 def register(store):
+    """Add store to the stores the requests read.  None if it was added (or
+    already was); else the source already registered, and store is not
+    added.
+
+    One weather source per installation, as for traffic (WXNET1): while a
+    store from one source is registered, a store from another is refused,
+    whichever plugin started first.  The refused plugin says so and leaves
+    its weather off.  A plugin that registers a NEXRAD mosaic registers its
+    store here first, and the mosaic only once this accepted it.
+    """
     with _stores_lock:
+        for held in _stores:
+            if held.source != store.source:
+                return held.source
         if store not in _stores:
             _stores.append(store)
+    return None
 
 
 def unregister(store):
@@ -418,6 +479,50 @@ def _iso(t):
 # (p99 gap 3.0 s, longest 9.9 s in the tg30 capture, AER-6962): 30 s with
 # none means FIS-B is not being received.
 RECEIVING_S = 30.0
+
+
+def reception(sources, now):
+    """The reply fields that say where its data came from and whether that
+    source is live, at now, from the stores or mosaics that answered.
+
+    source names the source: "fisb" or "internet", or both joined by "+" if
+    one source per installation was ever not held.  fisb is the FIS-B
+    reception state, from the stores with source "fisb": the newest
+    uplink's receive time (null before the first) and whether one arrived
+    within RECEIVING_S.  internet is an internet store's instead: when its
+    fetches last all succeeded (null before) and whether that was within
+    its fresh_s.  A field whose source is not present is null, so an
+    internet store never claims FIS-B reception, nor a FIS-B one a fetch
+    (WXNET1).
+    """
+    names = sorted({x.source for x in sources})
+    fisb_last = net_last = None
+    net_fresh = False
+    has_fisb = has_net = False
+    for x in sources:
+        with x.lock:
+            if x.source == SOURCE_FISB:
+                has_fisb = True
+                t = x.last_uplink
+                if t is not None and (fisb_last is None or t > fisb_last):
+                    fisb_last = t
+            else:
+                has_net = True
+                t = x.last_fetch
+                if t is not None and (net_last is None or t > net_last):
+                    net_last = t
+                    net_fresh = x.fresh_s is not None and now - t <= x.fresh_s
+    return {
+        "source": "+".join(names),
+        "fisb": {
+            "last_uplink": _iso(fisb_last),
+            "receiving": fisb_last is not None and now - fisb_last <= RECEIVING_S,
+        } if has_fisb else None,
+        "internet": {
+            "last_fetch": _iso(net_last),
+            "fetching": net_last is not None and net_fresh,
+        } if has_net else None,
+    }
 
 
 def _product_dict(p, s):
@@ -448,9 +553,8 @@ def station_reply(station, now):
     Times are UTC, ISO 8601; state is computed at now, the gateway's clock,
     which the reply also carries.
 
-    fisb is the reception state across every store: the newest uplink's
-    receive time (null before the first) and whether one arrived within
-    RECEIVING_S.  area is every stored product with no station, which a
+    source, fisb and internet say where the products came from and whether
+    that source is live (reception()).  area is every stored product with no station, which a
     per-station match never returns; it is not filtered by location, because
     the gateway decodes no product geometry (AER-6962).
     """
@@ -460,24 +564,14 @@ def station_reply(station, now):
         return None
     found = []
     area = []
-    last = None
     for store in stores:
         found.extend(store.by_station(station, now))
         area.extend(store.stationless(now))
-        with store.lock:
-            t = store.last_uplink
-        if t is not None and (last is None or t > last):
-            last = t
-    return {
-        "station": station,
-        "now": _iso(now),
-        "fisb": {
-            "last_uplink": _iso(last),
-            "receiving": last is not None and now - last <= RECEIVING_S,
-        },
-        "products": _sorted(found),
-        "area": _sorted(area),
-    }
+    reply = {"station": station, "now": _iso(now)}
+    reply.update(reception(stores, now))
+    reply["products"] = _sorted(found)
+    reply["area"] = _sorted(area)
+    return reply
 
 
 def station_list_reply(now):
@@ -497,7 +591,6 @@ def station_list_reply(now):
     if not stores:
         return None
     newest = {}
-    last = None
     for store in stores:
         for p, s in store.products(now):
             if p.kind not in ("METAR", "SPECI") or s != CURRENT:
@@ -505,24 +598,16 @@ def station_list_reply(now):
             held = newest.get(p.station)
             if held is None or p.issued > held.issued:
                 newest[p.station] = p
-        with store.lock:
-            t = store.last_uplink
-        if t is not None and (last is None or t > last):
-            last = t
-    return {
-        "now": _iso(now),
-        "fisb": {
-            "last_uplink": _iso(last),
-            "receiving": last is not None and now - last <= RECEIVING_S,
-        },
-        "stations": [
-            {
-                "station": p.station,
-                "category": category.flight_category(p.text),
-                "kind": p.kind,
-                "issued": _iso(p.issued),
-                "old_at": _iso(p.old_at),
-            }
-            for _, p in sorted(newest.items())
-        ],
-    }
+    reply = {"now": _iso(now)}
+    reply.update(reception(stores, now))
+    reply["stations"] = [
+        {
+            "station": p.station,
+            "category": category.flight_category(p.text),
+            "kind": p.kind,
+            "issued": _iso(p.issued),
+            "old_at": _iso(p.old_at),
+        }
+        for _, p in sorted(newest.items())
+    ]
+    return reply

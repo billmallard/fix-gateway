@@ -33,9 +33,11 @@ Plugin reference:
 | `terminal_nm` | `30` | ENR/TERM boundary: distance from the departure or destination airport, and the approach arming distance to the MAP |
 | `approach_ramp_nm` | `2.0` | the CDI scale ramps from 1.0 to 0.3 nm over this distance before the FAF |
 | `alert_s` | `10` | waypoint alert lead time (or 1 nm, whichever is longer) |
-| `integrity_key` | `GPS_ACCURACY_HORIZ` | horizontal accuracy key, in feet, checked against the HAL; `""` turns the check off |
+| `integrity_key` | `GPS_PROTECTION_HORIZ` | horizontal protection level key, in feet, checked against the HAL; `""` turns it off. An accuracy key named here is read as `stand_in_key` instead, with a warning |
+| `stand_in_key` | `GPS_ACCURACY_HORIZ` | horizontal accuracy key, in feet, checked against the HAL while no protection level has been written; `""` turns it off |
 | `hal_nm` | `{enr: 2.0, term: 1.0, lnav: 0.3}` | horizontal alert limit per phase |
 | `altitude_key` | `ALT` | altitude, in feet, that ends CA, FA and HA legs; `""` means those legs never end |
+| `raim` | see below | RAIM prediction: `pack` (default the updater's `<data root>/gnss/current/gnss.json`), `window_min` (`15`, either side of the ETA), `max_age_days` (`90`), `plan_speed_kt` (`120`, used below 30 kt of groundspeed), `mask_deg` (`5.0`), `baro` (`false`) |
 
 ## The route
 
@@ -60,7 +62,9 @@ not one string:
 
 `FPLCOUNT` is the number of slots in use and `FPLNAME` the plan's name. A
 segment table (`FPLSEGCNT`, then `FPLS<n>KIND`, `ID`, `ENT`, `EXT`, `FIRST`,
-`LAST`) groups slots into airways and procedures.
+`LAST`) groups slots into airways and procedures. A procedure row also
+carries its coded ident, transition and runway (`PID`, `TRN`, `RWY`); the
+engine keeps and republishes them, and does not fly them.
 
 **The engine reads the route only when `FPLSEQ` changes.** An editor writes
 every slot, then increments `FPLSEQ` to commit. The engine checks the whole
@@ -135,6 +139,7 @@ it was rejected, `-1` if it could not be parsed.
 | `SCALE 0.3`, `1.0`, `2.0`, `AUTO` | set a manual ceiling on the CDI scale, or clear it | `PARSE` |
 | `OBS <deg>` | GPS OBS mode: fly this magnetic course to or from the TO waypoint, with no sequencing; again to change the course | `OBS N/A NO WPT`, `NO POSITION`, `FINAL APPROACH`, `HOLD`, `PROC TURN`, `VECTORS`, `NO FIX`, `DATABASE` (an installed `database/flightplan.yaml` from before OBS2); `PARSE` |
 | `OBS OFF` | leave OBS: past the fix, go on to the next leg; short of it, keep the OBS course into the fix and sequence there | `NOT IN OBS` |
+| `RAIM [<ident> [<utc>]]` | predict RAIM (fault detection) at a waypoint, by default the plan's destination at its ETA; the answer is in `RAIMPRED` (see *RAIM prediction*). Changes nothing flown | `RAIM N/A NO WPT`, `BAD TIME`, `DATABASE` (an installed `database/flightplan.yaml` from before RAIM3) |
 
 In OBS the engine keeps the TO waypoint after passing it, and the TO/FROM flag
 works like a VOR's. OBS ends only when the pilot cancels it, or on `ACT`,
@@ -208,10 +213,29 @@ Guidance fails, and its outputs are flagged `fail`, when:
   written. A source that never writes it is not checked.
 
 When the `integrity_key` value exceeds the phase's `hal_nm`, `FPLINTEG` goes
-false, the guidance is flagged `bad`, and an active approach drops back to
-armed at 1.0 nm. When the key is missing, stale or turned off, `FPLINTEG` stays
-true and `FPLMSG` reads `NO INTEGRITY DATA` once per activation. The X-Plane
-plugin does not write it.
+false, `FPLPHASE` reads `LOI`, the guidance is flagged `bad`, and an active
+approach drops back to armed at 1.0 nm. The key is `GPS_PROTECTION_HORIZ`, the
+receiver's horizontal protection level; a written one that is flagged or stops
+also fails the gate.
+With no protection level, `FPLINTMON` reads false (integrity unmonitored) and
+the gate uses the accuracy stand-in, `GPS_ACCURACY_HORIZ`. When that is
+missing, stale or turned off too, `FPLINTEG` stays true and `FPLMSG` reads
+`NO INTEGRITY DATA` once per activation. The X-Plane plugin writes neither.
+
+## RAIM prediction
+
+The engine predicts whether GPS fault detection (RAIM) will be available,
+from the almanac and the satellite outage notices (NANUs) in the `gnss` data
+pack. It predicts automatically when a plan is activated, whenever the route
+is changed, and when an approach arms: at the destination around its ETA, at
+the FAF around its ETA when an approach is loaded, and along the route, where
+only a loss of more than 5 minutes counts. If it predicts a loss, `RAIMAUTO`
+reads 3 and `FPLMSG` says where: `RAIM NOT AVAILABLE AT FAF ETA`,
+`... AT DEST ETA` or `... EN ROUTE >5 MIN`. A prediction is advice only. It
+never stops an approach arming or going active; only the live integrity
+check does that. Without a pack, or with an almanac more than 90 days old,
+the answer is "no data", never "available". Details:
+`doc/flightplan_keys.md`, "RAIM prediction (RAIM3)".
 
 ## Outputs
 
@@ -219,7 +243,7 @@ plugin does not write it.
 |---|---|
 | `FPLSTATE` | 0..4: no plan active, on a leg, direct-to, suspended, OBS |
 | `FPLACTLEG`, `FPLACTSEG` | active slot and segment |
-| `FPLPHASE`, `FPLAPR`, `FPLINTEG`, `CDISCALE` | phase, approach state, integrity, CDI scale |
+| `FPLPHASE`, `FPLAPR`, `FPLINTEG`, `FPLINTMON`, `CDISCALE` | phase, approach state, integrity, integrity monitored (a protection level is read), CDI scale |
 | `FPLCRS` | desired track, degrees magnetic |
 | `FPLXTK` | cross-track, nm, positive right |
 | `FPLCDI` | CDI deflection, -1..+1 |
@@ -227,10 +251,13 @@ plugin does not write it.
 | `WPNAME`, `WPLAT`, `WPLON`, `WPFROM`, `WPNEXT` | TO, FROM and next waypoints |
 | `WPDIS`, `WPETE` | distance (nm) and time (s) to the TO waypoint; `WPETE` is bad below 30 kt |
 | `FPLREMDIS`, `FPLREMETE`, `FPLSEGREM` | distance and time to the end of the plan, distance to the end of the segment |
+| `FPLDESTDIS`, `FPLDESTETE` | distance and time to the destination: the end of the plan, less a loaded missed approach; failed while the missed approach is flown |
 | `FPLALERT` | waypoint alert |
 | `FPLTURN` | `L`/`R` while flying the coded turn that opens a `DF` |
 | `FPLHOLDSLOT`, `FPLHOLDENT`, `FPLHOLDCOMMIT` | the next hold's slot and its entry (`DIRECT`/`TEARDROP`/`PARALLEL`), predicted before the fix, committed (true) once flown |
 | `FPLMSG`, `FPLCMDACK`, `FPLLDSEQ` | messages, command acknowledgement, loaded route number |
+| `RAIMPRED`, `RAIMPREDID`, `RAIMPREDT`, `RAIMPREDOUT` | the requested RAIM prediction (0 none, 1 computing, 2 available, 3 unavailable, 4 no data), its waypoint and time, and its first outage |
+| `RAIMAUTO`, `RAIMDATAAGE` | the automatic RAIM prediction for the plan, and the age of the almanac it uses in days (failed with no pack) |
 
 ## Internal plan or external navigator
 
@@ -258,3 +285,6 @@ The engine saves the plan and its state (active leg, Direct-To, suspend,
 manual scale, approach, hold and turn state) to `state_file` whenever they
 change, and restores them `restore_delay` seconds after start. A saved plan that
 no longer passes the route checks is not loaded; the reason goes to `FPLMSG`.
+A route commit or command the engine accepts before then is newer than the
+saved plan: the saved plan is not restored and the file is rewritten with what
+is flying. A refused commit does not count, and the saved plan is restored.

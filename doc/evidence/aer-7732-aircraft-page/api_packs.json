@@ -1,0 +1,45 @@
+{
+ "api": 1,
+ "state": "known",
+ "reason": null,
+ "file": "doc/evidence/aer-7732-aircraft-page/sample_status.json",
+ "written": "2026-12-10T16:06:10Z",
+ "generated": "2026-12-03T06:00:00Z",
+ "worst": "white",
+ "packs": [
+  {
+   "id": "faa-nasr-conus",
+   "name": "FAA NASR (CONUS)",
+   "kind": "navdata",
+   "status": "current",
+   "severity": "none",
+   "cycle": "2612",
+   "effective": "2026-12-24",
+   "expires": "2027-01-21",
+   "days": 42,
+   "next_cycle": null,
+   "next_effective": null,
+   "detail": "current cycle"
+  },
+  {
+   "id": "obstacles-conus",
+   "name": "Obstacles (CONUS)",
+   "kind": "obstacles",
+   "status": "update available",
+   "severity": "white",
+   "cycle": "2611",
+   "effective": "2026-11-26",
+   "expires": "2026-12-24",
+   "days": 14,
+   "next_cycle": "2612",
+   "next_effective": "2026-12-24",
+   "detail": "2612 staged, effective 2026-12-24"
+  }
+ ],
+ "advisories": {
+  "enabled": true,
+  "checked": "2026-12-02T09:15:03Z",
+  "error": null,
+  "active": []
+ }
+}

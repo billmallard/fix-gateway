@@ -7,12 +7,12 @@
 # `host:` explicitly (doc/plugins/netfix.rst).
 import os
 import socket
-import time
 
 import pytest
 
 import fixgw.plugins.netfix
 from fixgw import cfg
+from tests.waiting import wait_until
 
 SHIPPED = os.path.join(
     os.path.dirname(__file__), "..", "..", "..", "src", "fixgw", "config", "connections", "netfix.yaml"
@@ -63,16 +63,19 @@ def shipped_plugin(database):
     conf, meta = shipped_netfix(port)
     pl = fixgw.plugins.netfix.Plugin("netfix", conf, meta)
     pl.start()
-    deadline = time.monotonic() + 3.0
-    while True:
+
+    def accepts():
         try:
             socket.create_connection(("127.0.0.1", port), timeout=0.5).close()
-            break
         except OSError:
-            if time.monotonic() > deadline:
-                pl.stop()
-                pytest.fail("shipped netfix never accepted on loopback")
-            time.sleep(0.05)
+            return False
+        return True
+
+    try:
+        wait_until(accepts, timeout=3.0, message="shipped netfix never accepted on loopback")
+    except AssertionError:
+        pl.stop()
+        raise
     yield port
     pl.stop()
 

@@ -49,7 +49,13 @@ class MainThread(threading.Thread):
                 file_time = None
                 with open(path) as f:
                     for line in f:
-                        j = json.loads(line)
+                        try:
+                            j = json.loads(line)
+                        except json.JSONDecodeError:
+                            # A power cut can leave the last line of the
+                            # segment that was open half written
+                            self.log.warning(f"Skipping a partial line in {path}")
+                            continue
                         if j.get("frequency", False):
                             freq = int(j["frequency"])
                             file_time = datetime.datetime.fromisoformat(

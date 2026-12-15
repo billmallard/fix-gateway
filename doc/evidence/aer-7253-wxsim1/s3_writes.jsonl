@@ -1,0 +1,4 @@
+{"t": "2026-12-04T06:14:18Z", "event": "start", "port": 56415, "n_datarefs": 498}
+{"t": "2026-12-04T06:15:06Z", "event": "first reply"}
+{"t": "2026-12-04T06:16:36Z", "event": "step", "at": 90, "writes": [["sim/weather/region/rwx_time_source", 0], ["sim/weather/region/change_mode", 7]]}
+{"t": "2026-12-04T06:30:33Z", "event": "end", "replied": 498}

@@ -13,8 +13,6 @@ update, and a failed output reads 0.0.
 """
 
 import io
-import time
-
 import pytest
 
 import fixgw.database as fixdatabase
@@ -138,8 +136,7 @@ def shipped(database):
     with open(COMPUTE_YAML) as f:
         cc, meta = cfg.from_yaml(f.read(), metadata=True)
     pl = compute.Plugin("compute", cc["compute"], meta)
-    pl.start()
-    time.sleep(0.1)
+    pl.start()  # run() adds every callback before start() returns
     # A receiver on the localizer and glideslope, both flags out of view.
     database.write("NAV1DH", 1.0)
     database.write("NAV1GSF", (0.0, False, False, False))

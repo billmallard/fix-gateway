@@ -1,0 +1,164 @@
+# Avoid editing this file
+# Future updates may include changes to this file but once you edit
+# this file it will no longer be auto-updated and you will not
+# benefit from the improvements without manual intervention
+
+# If you want to edit min/max/initial/tol/etc
+# Do that in the file custom.ini
+
+# The audio panel (AUD0, doc/audio_panel_keys.md; AUD1, AER-7360).  h is the
+# number of headset stations (variables.yaml, 1 to 8).  Station 1 is the
+# pilot and station 2 the copilot; 3 to h are passengers.
+#
+# The pilot asks through one command channel, AUDCMD; the audio plugin
+# (fixgw.plugins.audio) applies the requests in arrival order and is the one
+# writer of every other key here except AUDMIXER and AUDACK, which are the
+# mixer provider's (ICOM1, or the xplane plugin's audio: adapter on the sim
+# bench).  The state keys are written on change, so they carry no tol.
+#
+# A template carries one initial for every station.  Where the brief's
+# initial differs between the crew and the passengers (AUDhMIC, AUDhMKR,
+# AUDhALRT), the template carries the passengers' and the audio plugin
+# writes every station's own default at start (brief section 6.1).
+
+items:
+# ---- per station --------------------------------------------------------
+- key: AUDhMIC
+  description: Audio station %h mic select (0 none, 1 COM1, 2 COM2)
+  type: int
+  initial: 0
+  min: 0
+  max: 2
+
+- key: AUDhRX
+  description: Audio station %h hears the radios (gates the receiver listens)
+  type: bool
+  initial: True
+
+- key: AUDhCOM1
+  description: Audio station %h listens to COM1
+  type: bool
+  initial: True
+
+- key: AUDhCOM2
+  description: Audio station %h listens to COM2
+  type: bool
+  initial: False
+
+- key: AUDhNAV1
+  description: Audio station %h listens to NAV1
+  type: bool
+  initial: False
+
+- key: AUDhNAV2
+  description: Audio station %h listens to NAV2
+  type: bool
+  initial: False
+
+- key: AUDhADF1
+  description: Audio station %h listens to ADF1
+  type: bool
+  initial: False
+
+- key: AUDhMKR
+  description: Audio station %h listens to the marker beacon
+  type: bool
+  initial: False
+
+- key: AUDhALRT
+  description: Audio station %h hears the alert tones (always on at stations 1 and 2)
+  type: bool
+  initial: False
+
+- key: AUDhISO
+  description: Audio station %h is off the intercom
+  type: bool
+  initial: False
+
+- key: AUDhGRP
+  description: Audio station %h intercom group (0 none, 1 A, 2 B), from AUDMODE and AUDhISO
+  type: int
+  initial: 1
+  min: 0
+  max: 2
+
+- key: AUDhVOL
+  description: Audio station %h headset volume
+  type: int
+  units: dB
+  initial: -12
+  min: -40
+  max: 0
+
+- key: AUDhALRTV
+  description: Audio station %h alert level above the installed alert floor
+  type: int
+  units: dB
+  initial: 10
+  min: 0
+  max: 20
+
+# ---- for the aircraft ---------------------------------------------------
+# The command channel, encoded as FPLCMD and COMCMDd are: "<seq> VERB args".
+# A writer takes seq one past the seq of the last AUDCMD on the bus.  Every
+# switch verb names an absolute target (ON or OFF), never a toggle, so two
+# heads pressing at once agree.  The audio plugin acts on every write, so
+# two writes are two requests even with the same text.  A refused request
+# changes no key.  There is no AUDCMDACK: the result is the state keys.
+- key: AUDCMD
+  description: 'Audio panel command "<seq> VERB args" (MODE, MIC, RX, LISTEN, ISO, VOL, VOLSTEP, ALRTV, ALRTSTEP, SQL, SQLSTEP)'
+  type: str
+  initial: ""
+  tol: 0
+
+- key: AUDMODE
+  description: Audio panel intercom mode (1 ISO, 2 CREW, 3 ALL), the last mode pressed
+  type: int
+  initial: 3
+  min: 1
+  max: 3
+
+- key: AUDSQL
+  description: Intercom squelch step (0 is an open mic, each step raises the VOX threshold 3 dB)
+  type: int
+  initial: 3
+  min: 0
+  max: 10
+
+# The audio plugin writes it last after a change, one up per change; the
+# mixer applies the block when it moves.  Persisted, never counts down.
+- key: AUDSEQ
+  description: Audio panel state change counter
+  type: int
+  initial: 0
+  min: 0
+  max: 2147483647
+
+# The mixer's report: 1 DIGITAL, 2 ANALOG (the failover relays have
+# dropped), 3 SIM.  Written at 1 Hz; 0 is never written.
+- key: AUDMIXER
+  description: Audio mixer path report (1 DIGITAL, 2 ANALOG, 3 SIM)
+  type: int
+  initial: 0
+  min: 0
+  max: 3
+  tol: 2000
+
+# The AUDSEQ the mixer last applied and read back from its own routing.  A
+# provider that cannot read its routing back leaves it unwritten.
+- key: AUDACK
+  description: The AUDSEQ the audio mixer last applied and read back
+  type: int
+  initial: 0
+  min: 0
+  max: 2147483647
+
+# The one audio key a display annunciates.  The audio plugin writes it at
+# 1 Hz, so it goes old if the plugin stops (the brief gives it no tol).
+- key: AUDPATH
+  description: Audio path (0 NONE, 1 DIGITAL, 2 ANALOG, 3 SIM, 4 UNKNOWN, 5 NOT APPLIED)
+  type: int
+  initial: 0
+  min: 0
+  max: 5
+  tol: 2000

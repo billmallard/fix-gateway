@@ -2,11 +2,13 @@ import argparse
 import datetime
 import queue
 import runpy
+import os
 import sys
 from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
 
 import pytest
+import yaml
 
 import fixgw.server as server
 
@@ -19,6 +21,7 @@ def reset_server_globals(monkeypatch):
     old_plugins = server.plugins
     old_load_failures = server.load_failures
     old_log = server.log
+    old_log_limit = server.log_limit
     old_leader = server.quorum.leader
 
     server.config_path = None
@@ -27,8 +30,11 @@ def reset_server_globals(monkeypatch):
     server.plugins = {}
     server.load_failures = {}
     server.log = MagicMock()
+    server.log_limit = None
     server.quorum.leader = True
     monkeypatch.delenv("INVOCATION_ID", raising=False)
+    # Keep the rate limit off the test process's own log handlers.
+    monkeypatch.setattr(server.logfilter, "install", MagicMock(return_value=None))
 
     yield
 
@@ -38,6 +44,7 @@ def reset_server_globals(monkeypatch):
     server.plugins = old_plugins
     server.load_failures = old_load_failures
     server.log = old_log
+    server.log_limit = old_log_limit
     server.quorum.leader = old_leader
 
 
@@ -120,6 +127,61 @@ def test_a_plugin_whose_import_fails_appears_in_status_with_its_error(tmp_path):
         "Running": False,
         "Error": "ModuleNotFoundError: No module named 'fixgw.plugins.no_such_plugin'",
     }
+
+
+def run_main_setup(tmp_path, config):
+    config_file = make_config_file(tmp_path)
+    write_preferences(tmp_path)
+    config = {"database file": "{CONFIG}/db.yaml", "connections": {}, **config}
+    args = make_args(config_file=open(config_file))
+    with (
+        patch.object(
+            argparse.ArgumentParser, "parse_known_args", return_value=(args, [])
+        ),
+        patch("fixgw.server.cfg.from_yaml", return_value=(config, {})),
+        patch("fixgw.server.database.init"),
+        patch("fixgw.server.database.write"),
+        patch("fixgw.server.database.listkeys", return_value=[]),
+        patch("fixgw.server.signal.signal"),
+        patch("fixgw.server.logging.basicConfig"),
+    ):
+        try:
+            server.main_setup()
+        finally:
+            args.config_file.close()
+
+
+def test_main_setup_rate_limits_the_log_by_default(tmp_path):
+    # BRF54: a warning from a hot loop must not fill the disk, on an install
+    # whose edited default.yaml predates the setting too.
+    run_main_setup(tmp_path, {})
+    server.logfilter.install.assert_called_once_with(10, 1.0)
+    assert server.log_limit is server.logfilter.install.return_value
+
+
+def test_main_setup_takes_the_log_rate_limit_from_the_config(tmp_path):
+    run_main_setup(
+        tmp_path, {"log rate limit": {"per interval": 0, "interval": 5.0}}
+    )
+    server.logfilter.install.assert_called_once_with(0, 5.0)
+
+
+def test_shipped_config_sets_the_default_log_rate_limit():
+    path = os.path.join(os.path.dirname(server.__file__), "config", "default.yaml")
+    with open(path) as f:
+        shipped = yaml.safe_load(f)
+    assert shipped["log rate limit"] == {"per interval": 10, "interval": 1.0}
+
+
+def test_run_ticks_the_log_rate_limit_and_flushes_it_at_exit():
+    server.plugins = {}
+    server.log_limit = MagicMock()
+    with patch.object(
+        server.plugin.jobQueue, "get", side_effect=[queue.Empty(), "x", "QUIT"]
+    ):
+        server.run(make_args())
+    assert server.log_limit.tick.call_count == 2
+    server.log_limit.flush.assert_called_once_with()
 
 
 def test_sig_int_handler_queues_quit():
@@ -247,6 +309,7 @@ def test_main_setup_loads_connections_and_initialization_files(tmp_path):
         patch("fixgw.server.cfg.from_yaml", return_value=(config, config_meta)) as from_yaml,
         patch("fixgw.server.database.init") as database_init,
         patch("fixgw.server.database.write") as database_write,
+        patch("fixgw.server.build.gateway_build", return_value="baseline-2026-12-03"),
         patch("fixgw.server.load_plugin") as load_plugin,
         patch("fixgw.server.status.initialize") as initialize,
         patch("fixgw.server.signal.signal") as signal_handler,
@@ -264,10 +327,11 @@ def test_main_setup_loads_connections_and_initialization_files(tmp_path):
     from_yaml.assert_called_once_with(
         str(config_file), preferences=server.preferences, metadata=True
     )
-    database_init.assert_called_once_with(f"{tmp_path}/db.yaml")
+    database_init.assert_called_once_with(f"{tmp_path}/db.yaml", overrides=None)
     database_write.assert_has_calls(
         [
             call("GATEWAY_VERSION", server.__version__),
+            call("GATEWAY_BUILD", "baseline-2026-12-03"),
             call("FIRST", "1"),
             call("SECOND", "2"),
         ]
@@ -527,6 +591,12 @@ def test_main_setup_skips_quorum_disable_when_connection_has_no_module_or_disabl
     assert server.quorum.leader is True
 
 
+def _touch(paths):
+    for path in paths:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, "w").close()
+
+
 def test_main_setup_playback_mode_loads_existing_hour_files(tmp_path):
     config_file = make_config_file(tmp_path)
     write_preferences(tmp_path)
@@ -546,6 +616,7 @@ def test_main_setup_playback_mode_loads_existing_hour_files(tmp_path):
         str(tmp_path / "logs" / "2026" / "04" / "24" / "2026-04-24.11.json"),
         str(tmp_path / "logs" / "2026" / "04" / "24" / "2026-04-24.12.json"),
     }
+    _touch(existing)
 
     with (
         patch.object(
@@ -558,7 +629,6 @@ def test_main_setup_playback_mode_loads_existing_hour_files(tmp_path):
         patch("fixgw.server.logging.getLogger", return_value=MagicMock()),
         patch("fixgw.server.signal.signal"),
         patch("fixgw.server.load_plugin") as load_plugin,
-        patch("fixgw.server.os.path.isfile", side_effect=lambda path: path in existing),
     ):
         try:
             server.main_setup()
@@ -573,7 +643,9 @@ def test_main_setup_playback_mode_loads_existing_hour_files(tmp_path):
             "module": "fixgw.plugins.netfix",
             "load": True,
             "type": "server",
-            "host": "0.0.0.0",
+            # No netfix connection configured: loopback, never every
+            # interface (CERT14, BRF78)
+            "host": "127.0.0.1",
             "port": "3490",
             "buffer_size": 1024,
         },
@@ -582,6 +654,140 @@ def test_main_setup_playback_mode_loads_existing_hour_files(tmp_path):
     assert playback_call.args[0:2] == ("data_playback", "fixgw.plugins.data_playback")
     assert playback_call.args[2]["files"] == sorted(existing)
     assert playback_call.args[2]["start_time"] == start_time
+
+
+def _playback_netfix_config(tmp_path, connections):
+    config_file = make_config_file(tmp_path)
+    write_preferences(tmp_path)
+    start_time = datetime.datetime(2026, 4, 24, 11, 0, 0)
+    args = make_args(config_file=open(config_file), playback_start_time=start_time)
+    config = {
+        "database file": "{CONFIG}/db.yaml",
+        "connections": dict(
+            connections,
+            recorder={
+                "module": "fixgw.plugins.data_recorder",
+                "filepath": "{CONFIG}/logs",
+            },
+        ),
+    }
+    _touch([str(tmp_path / "logs" / "2026" / "04" / "24" / "2026-04-24.11.json")])
+
+    with (
+        patch.object(
+            argparse.ArgumentParser, "parse_known_args", return_value=(args, [])
+        ),
+        patch("fixgw.server.cfg.from_yaml", return_value=(config, {"connections": {}})),
+        patch("fixgw.server.database.init"),
+        patch("fixgw.server.database.write"),
+        patch("fixgw.server.status.initialize"),
+        patch("fixgw.server.logging.getLogger", return_value=MagicMock()),
+        patch("fixgw.server.signal.signal"),
+        patch("fixgw.server.load_plugin") as load_plugin,
+    ):
+        try:
+            server.main_setup()
+        finally:
+            args.config_file.close()
+
+    name, module, netfix_config, _ = load_plugin.call_args_list[0].args
+    assert (name, module) == ("netfix", "fixgw.plugins.netfix")
+    return netfix_config
+
+
+def test_main_setup_playback_netfix_binds_the_configured_host(tmp_path):
+    # Playback serves netfix where the normal run would, not on every
+    # interface (BRF78, the playback twin of CERT14)
+    netfix_config = _playback_netfix_config(
+        tmp_path,
+        {
+            "netfix": {
+                "load": "NETFIX",
+                "module": "fixgw.plugins.netfix",
+                "type": "server",
+                "host": "192.168.50.7",
+                "port": 3490,
+            }
+        },
+    )
+    assert netfix_config["host"] == "192.168.50.7"
+
+
+def test_main_setup_playback_netfix_binds_loopback_from_the_shipped_connection(
+    tmp_path,
+):
+    shipped = os.path.join(
+        os.path.dirname(__file__), "..", "src", "fixgw", "config", "connections", "netfix.yaml"
+    )
+    with open(shipped) as f:
+        connections = yaml.safe_load(f)
+    netfix_config = _playback_netfix_config(tmp_path, connections)
+    assert netfix_config["host"] == "127.0.0.1"
+
+
+@pytest.mark.parametrize(
+    "connections",
+    [
+        {},
+        # An empty host makes the netfix plugin bind every interface
+        {"netfix": {"module": "fixgw.plugins.netfix", "type": "server", "host": ""}},
+        {"netfix": {"module": "fixgw.plugins.netfix", "type": "server"}},
+        # A client connection's host is the far end, not an address to bind
+        {"netfix": {"module": "fixgw.plugins.netfix", "type": "client", "host": "10.0.0.2"}},
+    ],
+)
+def test_playback_netfix_host_defaults_to_loopback(connections):
+    assert server.playback_netfix_host(connections) == "127.0.0.1"
+
+
+def test_playback_netfix_host_takes_a_both_connection_host():
+    connections = {
+        "other": {"module": "custom.other"},
+        "netfix": {"module": "fixgw.plugins.netfix", "type": "both", "host": "10.0.0.9"},
+    }
+    assert server.playback_netfix_host(connections) == "10.0.0.9"
+
+
+def test_main_setup_playback_mode_loads_the_rest_of_the_gateway_run(tmp_path):
+    config_file = make_config_file(tmp_path)
+    write_preferences(tmp_path)
+    start_time = datetime.datetime(2026, 4, 24, 11, 30, 0)
+    args = make_args(config_file=open(config_file), playback_start_time=start_time)
+    config = {
+        "database file": "{CONFIG}/db.yaml",
+        "connections": {
+            "recorder": {
+                "module": "fixgw.plugins.data_recorder",
+                "filepath": "{CONFIG}/logs",
+            }
+        },
+    }
+    day = tmp_path / "logs" / "2026" / "04" / "24"
+    run = [
+        str(day / "2026-04-24.11-10-00.000.json"),
+        str(day / "2026-04-24.12-00-00.001.json"),
+    ]
+    # Before the start time, and the next gateway start: neither replays
+    _touch(run + [str(day / "2026-04-24.09-00-00.000.json"), str(day / "2026-04-24.13-05-00.000.json")])
+
+    with (
+        patch.object(
+            argparse.ArgumentParser, "parse_known_args", return_value=(args, [])
+        ),
+        patch("fixgw.server.cfg.from_yaml", return_value=(config, {"connections": {}})),
+        patch("fixgw.server.database.init"),
+        patch("fixgw.server.database.write"),
+        patch("fixgw.server.status.initialize"),
+        patch("fixgw.server.logging.getLogger", return_value=MagicMock()),
+        patch("fixgw.server.signal.signal"),
+        patch("fixgw.server.load_plugin") as load_plugin,
+    ):
+        try:
+            server.main_setup()
+        finally:
+            args.config_file.close()
+
+    assert load_plugin.call_args_list[1].args[2]["files"] == run
 
 
 def test_main_setup_playback_mode_logs_plugin_load_error_without_raising_when_not_debug(
@@ -601,7 +807,7 @@ def test_main_setup_playback_mode_logs_plugin_load_error_without_raising_when_no
             },
         },
     }
-    existing = {str(tmp_path / "logs" / "2026" / "04" / "24" / "2026-04-24.11.json")}
+    _touch([str(tmp_path / "logs" / "2026" / "04" / "24" / "2026-04-24.11.json")])
 
     with (
         patch.object(
@@ -613,7 +819,6 @@ def test_main_setup_playback_mode_logs_plugin_load_error_without_raising_when_no
         patch("fixgw.server.status.initialize") as initialize,
         patch("fixgw.server.logging.getLogger", return_value=MagicMock()),
         patch("fixgw.server.signal.signal"),
-        patch("fixgw.server.os.path.isfile", side_effect=lambda path: path in existing),
         patch("fixgw.server.load_plugin", side_effect=RuntimeError("playback fail")),
         patch("fixgw.server.logging.critical") as critical,
     ):
@@ -642,7 +847,7 @@ def test_main_setup_playback_mode_reraises_plugin_load_error_in_debug(tmp_path):
             }
         },
     }
-    existing = {str(tmp_path / "logs" / "2026" / "04" / "24" / "2026-04-24.11.json")}
+    _touch([str(tmp_path / "logs" / "2026" / "04" / "24" / "2026-04-24.11.json")])
 
     with (
         patch.object(
@@ -653,7 +858,6 @@ def test_main_setup_playback_mode_reraises_plugin_load_error_in_debug(tmp_path):
         patch("fixgw.server.database.write"),
         patch("fixgw.server.status.initialize"),
         patch("fixgw.server.logging.getLogger", return_value=MagicMock()),
-        patch("fixgw.server.os.path.isfile", side_effect=lambda path: path in existing),
         patch("fixgw.server.load_plugin", side_effect=RuntimeError("playback fail")),
     ):
         with pytest.raises(RuntimeError, match="playback fail"):
@@ -689,7 +893,6 @@ def test_main_setup_playback_mode_raises_when_no_logs_exist(tmp_path):
         patch("fixgw.server.database.write"),
         patch("fixgw.server.status.initialize"),
         patch("fixgw.server.logging.getLogger", return_value=MagicMock()),
-        patch("fixgw.server.os.path.isfile", return_value=False),
     ):
         with pytest.raises(Exception, match="No logs found for the date and time provided"):
             try:
@@ -1035,46 +1238,83 @@ def test_hand_added_altsel_in_custom_yaml_still_loads_and_wins(tmp_path):
     assert database.read("GCUSEL")[0] == "NONE"
 
 
-# G11d (AER-5388): MAPNDMODE ships in custom.yaml beside MAPORIENT, so a map
-# button can step the ND mode. Its max is the mode count, so pyEfis's
-# "change value wrap" (span = max - min) cycles off -> expanded -> ctr -> off.
-# An install whose custom.yaml is still the stock (stamped) file receives it on
-# update; one whose custom.yaml was edited gets it only in custom.yaml.dist.
-def _install_with_custom_before_g11d(tmp_path, edited):
+# AER-7665: the moving-map setting keys ship in database/map.yaml, not the
+# user's custom.yaml. Reproduce the Pi 5 bench of AER-7661 -- an unedited
+# database.yaml with no map include, no map.yaml, and a user-edited
+# custom.yaml from before the layer keys, with MAPRANGE still the old int
+# rung -- then run the real update against the packaged config and load it.
+_OLD_BENCH_CUSTOM = (
+    "items:\n"
+    "- key: MAPRANGE\n  type: int\n  min: 0\n  max: 7\n  initial: 2\n"
+    "- key: MAPORIENT\n  type: int\n  min: 0\n  max: 2\n  initial: 0\n"
+    "- key: MAPTERRAIN\n  type: bool\n  initial: true\n"
+)
+
+
+def _pre_map_yaml_install(tmp_path, custom_text):
     import fixgw.database as database
 
     root = tmp_path / "makerplane" / "fixgw"
     server.create_config_dir(str(root))
-    custom = root / "config" / "database" / "custom.yaml"
-    old = custom.read_text()
-    start = old.index("- key: MAPNDMODE")
-    custom.write_text(old[:start].rstrip() + "\n")
-    if edited:
-        server.os.utime(custom, (1700000000.0, 1700000000.0))
-    else:
-        server.os.utime(custom, (350039106.789, 350039106.789))
-    dbyaml = root / "config" / "database.yaml"
+    config = root / "config"
+    (config / "database" / "map.yaml").unlink()
+    dbyaml = config / "database.yaml"
+    old = dbyaml.read_text()
+    assert "- include: database/map.yaml\n" in old
+    dbyaml.write_text(old.replace("- include: database/map.yaml\n", ""))
+    server.os.utime(dbyaml, (350039106.789, 350039106.789))
+    custom = config / "database" / "custom.yaml"
+    custom.write_text(custom_text)
+    server.os.utime(custom, (1700000000.0, 1700000000.0))     # edited by hand
+
     database.init(str(dbyaml))
     before = database.listkeys()
 
     server.create_config_dir(str(root))
     database.init(str(dbyaml))
-    return before, database, custom
+    return before, database, root
 
 
-def test_update_delivers_mapndmode_to_a_stock_custom_yaml(tmp_path):
-    before, database, _ = _install_with_custom_before_g11d(tmp_path, edited=False)
-    assert "MAPNDMODE" not in before and "MAPORIENT" in before
+def test_update_delivers_map_keys_past_an_edited_custom_yaml(tmp_path):
+    before, database, _ = _pre_map_yaml_install(tmp_path, _OLD_BENCH_CUSTOM)
+    assert "MAPAIRSPACE" not in before and "MAPNDMODE" not in before
 
+    for key in ("MAPDCLTR", "MAPAIRSPACE", "MAPSTYLE", "MAPTRAFFIC"):
+        assert key in database.listkeys(), key
     item = database.get_raw_item("MAPNDMODE")
     assert item.dtype is int
     assert (item.min, item.max, item.units) == (0, 3, "index")
     assert item.tol == 0                       # a pilot setting, written on change
     assert database.read("MAPNDMODE")[0] == 0  # off
+    assert database.read("MAPAIRSPACE")[0] is True
 
 
-def test_edited_custom_yaml_gets_mapndmode_only_in_dist(tmp_path):
-    before, database, custom = _install_with_custom_before_g11d(tmp_path, edited=True)
+def test_older_map_key_in_custom_yaml_still_loads_and_wins(tmp_path):
+    _, database, _ = _pre_map_yaml_install(tmp_path, _OLD_BENCH_CUSTOM)
 
-    assert "MAPNDMODE" not in database.listkeys()
-    assert "- key: MAPNDMODE" in (custom.parent / "custom.yaml.dist").read_text()
+    item = database.get_raw_item("MAPRANGE")
+    assert item.dtype is int and item.max == 7  # the user's definition stands
+    assert database.read("MAPRANGE")[0] == 2
+
+
+def test_state_persist_keys_load_after_update_with_an_edited_custom_yaml(tmp_path):
+    # The AER-7661 failure: state_persist names every key it restores, so one
+    # missing key stops the plugin. After the update every one is defined.
+    _, database, root = _pre_map_yaml_install(tmp_path, _OLD_BENCH_CUSTOM)
+    conf = yaml.safe_load(
+        (root / "config" / "connections" / "state_persist.yaml").read_text()
+    )
+    missing = [k for k in conf["state_persist"]["keys"] if k not in database.listkeys()]
+    assert missing == []
+
+
+def test_stock_custom_yaml_defines_only_the_example(tmp_path):
+    # custom.yaml is the user's file. A stock key defined there reaches only
+    # installs that never edited it, so the shipped copy carries the example
+    # and nothing else.
+    root = tmp_path / "makerplane" / "fixgw"
+    server.create_config_dir(str(root))
+    items = yaml.safe_load(
+        (root / "config" / "database" / "custom.yaml").read_text()
+    )["items"]
+    assert [i["key"] for i in items] == ["EXAMPLE"]

@@ -2,7 +2,8 @@
 # its fuel flow, and runs one cylinder hot in the climb.  The hot cylinder's
 # alarm must be annunciate's, from the configured limits, never a demo write:
 # the last test flies a loop through the real annunciate plugin on the
-# shipped annunciate.yaml and default.ini.
+# shipped annunciate.yaml and default.ini.  The model is checked on the
+# shipped route; the loops fly the short ones in conftest.py.
 
 import sys
 
@@ -162,7 +163,7 @@ def test_the_event_follows_the_configured_limits(flown):
 # In the plugin, through the real annunciate
 # ---------------------------------------------------------------------------
 
-def test_the_hot_cylinder_is_annunciated_by_the_annunciate_plugin(db, monkeypatch):
+def test_the_hot_cylinder_is_annunciated_by_the_annunciate_plugin(approach_db, monkeypatch):
     from fixgw.plugins import annunciate
 
     database.load_init_file(DEFAULT_INI)  # the server's loader

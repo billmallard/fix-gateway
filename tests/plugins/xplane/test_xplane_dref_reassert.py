@@ -21,6 +21,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from fixgw.plugins.xplane import MainThread
+from tests.waiting import wait_until
 
 HSI = "sim/cockpit2/radios/actuators/HSI_source_select_pilot"
 HEADING = "sim/cockpit/autopilot/heading_mag"
@@ -120,15 +121,6 @@ def _stop(t):
     t.close()
 
 
-def _wait(pred, timeout):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if pred():
-            return True
-        time.sleep(0.02)
-    return False
-
-
 @pytest.fixture
 def xplane():
     xp = FakeXPlane(_free_udp_port())
@@ -141,10 +133,10 @@ def test_sim_side_change_is_undone_within_one_interval(xplane):
     the bus value goes back out within one re-subscribe interval."""
     t, _parent = _gateway(xplane.sock.getsockname()[1], rref_resubscribe=0.3)
     try:
-        assert _wait(lambda: xplane.get(HSI) == GPS, 1.0)
+        wait_until(lambda: xplane.get(HSI) == GPS)
         xplane.set(HSI, NAV1)
-        assert _wait(lambda: xplane.get(HSI) == GPS, 0.3 + 0.3), \
-            "the sim's HSI source stayed on NAV1 with the bus on GPS"
+        wait_until(lambda: xplane.get(HSI) == GPS, timeout=0.3 + 0.3,
+                   message="the sim's HSI source back on GPS from NAV1 within one interval")
     finally:
         _stop(t)
 
@@ -152,9 +144,9 @@ def test_sim_side_change_is_undone_within_one_interval(xplane):
 def test_unchanged_value_is_resent_every_interval(xplane):
     t, _parent = _gateway(xplane.sock.getsockname()[1], rref_resubscribe=0.3)
     try:
-        assert _wait(lambda: xplane.get(HSI) == GPS, 1.0)
+        wait_until(lambda: xplane.get(HSI) == GPS)
         start = time.monotonic()
-        time.sleep(1.5)
+        time.sleep(1.5)  # Behaviour under test: the re-send cadence over 1.5 s.
         sent = xplane.writes_since(start)
     finally:
         _stop(t)
@@ -172,15 +164,18 @@ def test_value_is_resent_when_the_sim_comes_back(xplane):
         xplane.sock.getsockname()[1], rref_resubscribe=60.0,
         datarefs={"HEADBUG": HEADING})
     try:
-        assert _wait(lambda: xplane.get(HSI) == GPS, 1.0)
-        assert _wait(lambda: xplane.subs, 1.0)
-        time.sleep(0.3)                  # the stream is flowing
+        wait_until(lambda: xplane.get(HSI) == GPS)
+        wait_until(lambda: xplane.subs)
+        wait_until(lambda: t._last_rx is not None,
+                   message="the gateway receiving the RREF stream")
         xplane.paused = True
-        time.sleep(1.5)                  # longer than RECONNECT_SILENCE
+        # Behaviour under test: silent for longer than RECONNECT_SILENCE.
+        time.sleep(1.5)
         xplane.set(HSI, NAV1)            # the reloaded flight's default
         assert xplane.get(HSI) == NAV1
         xplane.paused = False
-        assert _wait(lambda: xplane.get(HSI) == GPS, 1.0), \
-            "the HSI source was not re-sent when the sim came back"
+        # 1 s, well before the next re-assert a minute away.
+        wait_until(lambda: xplane.get(HSI) == GPS, timeout=1.0,
+                   message="the HSI source re-sent when the sim came back")
     finally:
         _stop(t)

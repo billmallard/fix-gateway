@@ -17,6 +17,7 @@ import pytest
 import fixgw.database as fixdatabase
 import fixgw.plugins.canfix
 from fixgw import cfg
+from tests.waiting import wait_until
 
 MAP_YAML = "src/fixgw/config/canfix/map.yaml"
 TANK5_ROW = '# - { canid: 0x226, index: 1, fixid: "FUELQ5", priority: 0 }'
@@ -52,16 +53,24 @@ def _start(config_data, mapfile):
     pl = fixgw.plugins.canfix.Plugin("canfix", cc, cc_meta)
     pl.start()
     bus = can.Bus(cc["channel"], interface=cc["interface"])
-    time.sleep(0.1)
+    wait_until(pl.is_running)
     return pl, bus
 
 
-def _run(config_data, mapfile, db, sends):
+def _run(config_data, mapfile, db, sends, landed):
+    # landed: the {fixid: value} writes the frames must make, waited for.
     pl, bus = _start(config_data, mapfile)
     try:
         for tank, value in sends:
             bus.send(_tank_frame(tank, value))
-            time.sleep(0.03)
+        wait_until(
+            lambda: pl.recvcount == len(sends)
+            and all(db.read(k)[0] == pytest.approx(v) for k, v in landed.items()),
+            message=f"{len(sends)} frames received and {landed} written",
+        )
+        # Behaviour under test: a frame on an unmapped index writes nothing, so
+        # there is no event to wait for; give the last frame received time to finish.
+        time.sleep(0.03)
         return {f"FUELQ{t}": db.read(f"FUELQ{t}")[0] for t in range(1, 6)}
     finally:
         pl.stop()
@@ -70,7 +79,8 @@ def _run(config_data, mapfile, db, sends):
 
 def test_shipped_map_routes_tanks_1_to_4_and_not_index_1(config_data, five_tank_db):
     sends = [(1, 11.0), (2, 12.0), (3, 13.0), (4, 14.0), (5, 15.0)]
-    values = _run(config_data, MAP_YAML, five_tank_db, sends)
+    landed = {"FUELQ1": 11.0, "FUELQ2": 12.0, "FUELQ3": 13.0, "FUELQ4": 14.0}
+    values = _run(config_data, MAP_YAML, five_tank_db, sends, landed)
     assert values["FUELQ1"] == pytest.approx(11.0)
     assert values["FUELQ2"] == pytest.approx(12.0)
     assert values["FUELQ3"] == pytest.approx(13.0)
@@ -86,6 +96,7 @@ def test_uncommented_tank5_example_routes_index_1(config_data, five_tank_db, tmp
     assert text.count(TANK5_ROW) == 1
     mapfile = tmp_path / "map_tank5.yaml"
     mapfile.write_text(text.replace(TANK5_ROW, TANK5_ROW[2:]))
-    values = _run(config_data, mapfile, five_tank_db, [(1, 21.0), (5, 25.0)])
+    values = _run(config_data, mapfile, five_tank_db, [(1, 21.0), (5, 25.0)],
+                  {"FUELQ1": 21.0, "FUELQ5": 25.0})
     assert values["FUELQ1"] == pytest.approx(21.0)
     assert values["FUELQ5"] == pytest.approx(25.0)

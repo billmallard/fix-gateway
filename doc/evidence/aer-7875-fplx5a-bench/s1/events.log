@@ -1,0 +1,34 @@
+2026-12-11T22:11:23Z waiting for d06553e9875f
+2026-12-11T22:11:23Z health {"flying": null, "queue": [{"id": "5400274b5f1a", "requester": "AVIONICS", "issue": "AER-7812", "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\78fde038-fplx7-procedures.yaml", "estimate_s": 1380.0, "blocked": "outside the flying window 23:00-06:00 America/Chicago"}, {"id": "a84ddb040b40", "requester": "AVIONICS", "issue": "AER-7864", "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\0c1307ab-brf58-obs-vtu.yaml", "estimate_s": 1680.0, "blocked": null}, {"id": "d06553e9875f", "requester": "AVIONICS", "issue": "AER-7875", "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\54f78b01-fplx5a-s1.yaml", "estimate_s": 1680.0, "blocked": null}, {"id": "94f14909129d", "requester": "AVIONICS", "issue": "AER-7875", "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\9
+2026-12-12T05:00:08Z health {"flying": {"id": "5400274b5f1a", "requester": "AVIONICS", "issue": "AER-7812", "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\78fde038-fplx7-procedures.yaml", "started": "2026-12-12T05:00:03+00:00"}, "queue": [{"id": "a84ddb040b40", "requester": "AVIONICS", "issue": "AER-7864", "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\0c1307ab-brf58-obs-vtu.yaml", "estimate_s": 1680.0, "blocked": null}, {"id": "d06553e9875f", "requester": "AVIONICS", "issue": "AER-7875", "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\54f78b01-fplx5a-s1.yaml", "estimate_s": 1680.0, "blocked": null}, {"id": "94f14909129d", "requester": "AVIONICS", "issue": "AER-7875", "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\933b1307-fplx5a-s2.yaml", "estimate_s": 1980.0, "blocked"
+2026-12-12T05:03:11Z health {"flying": {"id": "a84ddb040b40", "requester": "AVIONICS", "issue": "AER-7864", "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\0c1307ab-brf58-obs-vtu.yaml", "started": "2026-12-12T05:03:05+00:00"}, "queue": [{"id": "d06553e9875f", "requester": "AVIONICS", "issue": "AER-7875", "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\54f78b01-fplx5a-s1.yaml", "estimate_s": 1680.0, "blocked": null}, {"id": "94f14909129d", "requester": "AVIONICS", "issue": "AER-7875", "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\933b1307-fplx5a-s2.yaml", "estimate_s": 1980.0, "blocked": null}, {"id": "1c5a8e442c21", "requester": "AVIONICS", "issue": "AER-7875", "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\a799910e-fplx5a-s3.yaml", "estimate_s": 1380.0, "blocked": null}
+2026-12-12T05:21:59Z health {"flying": {"id": "d06553e9875f", "requester": "AVIONICS", "issue": "AER-7875", "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\54f78b01-fplx5a-s1.yaml", "started": "2026-12-12T05:21:54+00:00"}, "queue": [{"id": "94f14909129d", "requester": "AVIONICS", "issue": "AER-7875", "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\933b1307-fplx5a-s2.yaml", "estimate_s": 1980.0, "blocked": null}, {"id": "1c5a8e442c21", "requester": "AVIONICS", "issue": "AER-7875", "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\a799910e-fplx5a-s3.yaml", "estimate_s": 1380.0, "blocked": null}], "in_window_now": true, "hands_off": false, "error": null}
+2026-12-12T05:21:59Z flying -> on-start
+2026-12-12T05:21:59.790Z start xp 10.110.10.167 plugin 49820 rref 49075
+2026-12-12T05:22:00Z hook: sh session.sh start rc=0 2026-12-12T05:22:00Z start: xf5a.py pid 51595 args: --repro 2
+2026-12-12T05:22:44.823Z plugin: connected
+2026-12-12T05:23:04.498Z X-Plane entry 1 RZS crs 23.2
+2026-12-12T05:23:09.302Z magvar sign -1.0 var -11.71 leg 1 true 34.4 crs 23.2
+2026-12-12T05:23:09.303Z CASE entry 1 RZS C0 23.18 leg_mag 22.74 nm 4.9 
+2026-12-12T05:23:28.490Z TRIAL 1 RZS A_dto FAIL crs 263.04 c0 23.2 dto 26.53 dest [1] ident ['RZS']
+2026-12-12T05:23:50.602Z TRIAL 1 RZS B_dest PASS crs 23.19 c0 23.2 dto None dest [1] ident ['RZS']
+2026-12-12T05:24:12.732Z TRIAL 1 RZS B_dest FAIL crs 263.04 c0 23.2 dto None dest [1] ident ['RZS']
+2026-12-12T05:24:34.835Z TRIAL 1 RZS B_dest+R1U PASS crs 23.2 c0 23.2 dto None dest [1] ident ['RZS']
+2026-12-12T05:25:01.079Z TRIAL 1 RZS RB_plugin PASS crs 23.2 c0 23.2 dto None dest [1] ident ['RZS']
+2026-12-12T05:25:04.079Z case 1 too close to RZS -- trials left: ['RB_B_dest', 'E_dto_ack', 'D_dto_late', 'F_dest_dto', 'G_dto_twice']
+2026-12-12T05:25:43.708Z X-Plane entry 2 GVO crs 263.1
+2026-12-12T05:25:48.512Z CASE entry 2 GVO C0 263.09 leg_mag 263.11 nm 15.1 
+2026-12-12T05:26:07.703Z TRIAL 2 GVO A_dto FAIL crs 131.45 c0 263.1 dto 263.79 dest [2] ident ['GVO']
+2026-12-12T05:26:29.786Z TRIAL 2 GVO B_dest FAIL crs 131.45 c0 263.1 dto None dest [2] ident ['GVO']
+2026-12-12T05:26:52.868Z TRIAL 2 GVO C_walk FAIL crs 131.45 c0 263.1 dto None dest [2] ident ['GVO']
+2026-12-12T05:27:15.044Z TRIAL 2 GVO E_dto_ack FAIL crs 131.45 c0 263.1 dto 268.91 dest [2] ident ['GVO']
+2026-12-12T05:27:42.166Z TRIAL 2 GVO D_dto_late FAIL crs 131.45 c0 263.1 dto 269.91 dest [2] ident ['GVO']
+2026-12-12T05:28:05.357Z TRIAL 2 GVO F_dest_dto FAIL crs 131.45 c0 263.1 dto 269.85 dest [2] ident ['GVO']
+2026-12-12T05:28:29.517Z TRIAL 2 GVO G_dto_twice FAIL crs 131.45 c0 263.1 dto 270.15 dest [2] ident ['GVO']
+2026-12-12T05:28:55.722Z TRIAL 2 GVO RB_plugin FAIL crs 131.45 c0 263.1 dto None dest [2] ident ['GVO']
+2026-12-12T05:28:58.722Z case 2 ends off its leg; recovering with B_dest
+2026-12-12T05:29:17.815Z RECOVERY 2 FAIL crs 131.45
+2026-12-12T05:29:55.943Z plugin: link lost
+2026-12-12T05:30:07Z session over -> on-end
+2026-12-12T05:30:07.266Z stop
+2026-12-12T05:30:37Z hook: sh session.sh stop rc=0 2026-12-12T05:30:37Z stop: xf5a.py killed | 2026-12-12T05:30:37Z stop: 3 PASS, 11 FAIL

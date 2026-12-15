@@ -142,7 +142,7 @@ def make_mav(messages=None, parent=None, options=None):
     mav.parent = parent or FakeParent()
     mav.autopilot = None
     mav._apreq = "INIT"
-    mav._apstat = "TRIM"
+    mav._apstat = "DISARMED"
     mav._apmode = "INIT"
     mav._apwpv = False
     mav._apmodes = {
@@ -277,11 +277,13 @@ def test_process_vfr_hud_writes_speed_and_vertical_speed_paths():
     mav = make_mav(
         parent=parent,
         messages=[
+            Msg("SCALED_PRESSURE", press_abs=1013.25, press_diff=0.0),
             Msg("VFR_HUD", airspeed=20.0, groundspeed=4.0, climb=1.25),
             Msg("VFR_HUD", airspeed=1.0, groundspeed=1.0, climb=0.0),
         ],
     )
 
+    mav.process()
     mav.process()
     mav.process()
 
@@ -293,8 +295,12 @@ def test_process_vfr_hud_writes_speed_and_vertical_speed_paths():
     low_parent = FakeParent()
     low_mav = make_mav(
         parent=low_parent,
-        messages=[Msg("VFR_HUD", airspeed=1.0, groundspeed=1.0, climb=0.0)],
+        messages=[
+            Msg("SCALED_PRESSURE", press_abs=1013.25, press_diff=0.0),
+            Msg("VFR_HUD", airspeed=1.0, groundspeed=1.0, climb=0.0),
+        ],
     )
+    low_mav.process()
     low_mav.process()
 
     assert_write(low_parent, "IAS", 0)
@@ -361,6 +367,104 @@ def test_process_sensor_attitude_gps_position_pressure_and_servo_messages(monkey
     assert mav._outputYaw == 10
 
 
+# BRF44 (fix-gateway#461): VFR_HUD's airspeed is the autopilot's indicated
+# (equivalent) airspeed.  TAS is that speed at the ISA density of the
+# pressure altitude: ISA tables give a density ratio of 0.7860 at 8000 ft,
+# so 100 kt indicated is 112.8 kt true there.  It was written as TAS
+# unchanged, 11% low at 8000 ft.
+SIGMA_8000 = 0.7860
+
+
+def _kt_to_ms(kt):
+    return kt / 1.9438445
+
+
+def _static_hpa(palt_ft):
+    return mav_module.airdata.static_pressure_pa(palt_ft) / 100.0
+
+
+def _tas_writes(parent):
+    return [v for k, v in parent.writes if k == "TAS"]
+
+
+def test_tas_is_true_airspeed_at_the_static_pressure():
+    parent = FakeParent()
+    mav = make_mav(
+        parent=parent,
+        messages=[
+            Msg("SCALED_PRESSURE", press_abs=_static_hpa(8000), press_diff=0.0),
+            Msg("VFR_HUD", airspeed=_kt_to_ms(100), groundspeed=0.0, climb=0.0),
+        ],
+    )
+    mav.process()
+    mav.process()
+
+    assert _tas_writes(parent) == [pytest.approx(100 / math.sqrt(SIGMA_8000), abs=0.05)]
+    assert_write(parent, "IAS", 100.0)
+
+
+def test_tas_equals_ias_at_sea_level_standard():
+    parent = FakeParent()
+    mav = make_mav(
+        parent=parent,
+        messages=[
+            Msg("SCALED_PRESSURE", press_abs=1013.25, press_diff=0.0),
+            Msg("VFR_HUD", airspeed=_kt_to_ms(100), groundspeed=0.0, climb=0.0),
+        ],
+    )
+    mav.process()
+    mav.process()
+
+    assert _tas_writes(parent) == [pytest.approx(100.0, abs=0.01)]
+
+
+def test_tas_without_a_pressure_uses_the_gps_altitude():
+    # With the pressure stream off, the MSL height stands in for pressure
+    # altitude: off by the day's pressure, a few hundred ft, about 1% of TAS.
+    parent = FakeParent()
+    mav = make_mav(
+        parent=parent,
+        options={"airspeed": True, "ahrs": True},
+        messages=[
+            Msg("GLOBAL_POSITION_INT", hdg=0, relative_alt=0, alt=8000 * 304.8, lat=0, lon=0),
+            Msg("VFR_HUD", airspeed=_kt_to_ms(100), groundspeed=0.0, climb=0.0),
+        ],
+    )
+    mav.process()
+    mav.process()
+
+    assert _tas_writes(parent) == [pytest.approx(100 / math.sqrt(SIGMA_8000), abs=0.05)]
+
+
+def test_tas_prefers_the_static_pressure_to_the_gps_altitude():
+    parent = FakeParent()
+    parent.values["BARO"] = (29.92126, False, False, False, False, False)
+    mav = make_mav(
+        parent=parent,
+        messages=[
+            Msg("SCALED_PRESSURE", press_abs=1013.25, press_diff=0.0),
+            Msg("GLOBAL_POSITION_INT", hdg=0, relative_alt=0, alt=8000 * 304.8, lat=0, lon=0),
+            Msg("VFR_HUD", airspeed=_kt_to_ms(100), groundspeed=0.0, climb=0.0),
+        ],
+    )
+    for _ in range(3):
+        mav.process()
+
+    assert _tas_writes(parent) == [pytest.approx(100.0, abs=0.01)]
+
+
+def test_tas_is_not_written_before_an_altitude_is_known():
+    parent = FakeParent()
+    mav = make_mav(
+        parent=parent,
+        messages=[Msg("VFR_HUD", airspeed=_kt_to_ms(100), groundspeed=0.0, climb=0.0)],
+    )
+    mav.process()
+
+    assert _tas_writes(parent) == []
+    assert_write(parent, "IAS", 100.0)
+
+
 def test_rot_is_the_turn_rate_for_the_bank_in_degrees():
     # pymavlink 2.4.42 rate_of_turn(speed, bank) takes m/s and degrees. Fed
     # the roll in radians it read about 57x low (SRC1, AER-6405). At 30 deg
@@ -382,6 +486,27 @@ def test_rot_is_the_turn_rate_for_the_bank_in_degrees():
     assert len(rots) == 5
     for value in rots:
         assert value == pytest.approx(expected, rel=0.01)
+
+
+def test_rot_uses_true_airspeed():
+    # The coordinated rate is g tan(bank) / TAS; at 8000 ft, 100 kt
+    # indicated is 112.8 kt true, so IAS read the rate 13% high (BRF44).
+    parent = FakeParent()
+    tas_ms = _kt_to_ms(100 / math.sqrt(SIGMA_8000))
+    bank = math.radians(30)
+    mav = make_mav(
+        parent=parent,
+        messages=[
+            Msg("SCALED_PRESSURE", press_abs=_static_hpa(8000), press_diff=0.0),
+            Msg("VFR_HUD", airspeed=_kt_to_ms(100), groundspeed=0.0, climb=0.0),
+            Msg("ATTITUDE", roll=bank, pitch=0.0, yaw=0.0),
+        ],
+    )
+    for _ in range(3):
+        mav.process()
+
+    rots = [v for k, v in parent.writes if k == "ROT"]
+    assert rots == [pytest.approx(math.degrees(9.80665 * math.tan(bank) / tas_ms), rel=0.002)]
 
 
 def test_head_averages_across_north_not_to_the_reciprocal():
@@ -870,23 +995,80 @@ def test_reconnected_link_clears_old_left_by_previous_connection(
     assert item.old is False
 
 
-def test_process_sys_status_sends_arm_command_when_prearm_check_passes():
+PREARM_OK = mav_module.mavutil.mavlink.MAV_SYS_STATUS_PREARM_CHECK
+ARMED_FLAG = mav_module.mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED
+
+
+def arm_commands(mav):
+    """Every ARM_DISARM the plugin sent. It may send none: the pilot arms."""
+    return [
+        m for m in mav.conn.mav.sent
+        if m[0] == "long"
+        and m[1][2] == mav_module.mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM
+    ]
+
+
+def test_power_up_with_prearm_checks_passing_does_not_arm():
+    # On dev the plugin armed ArduPlane by itself at every start (AER-5898).
     parent = FakeParent()
     mav = make_mav(
         parent=parent,
         messages=[
-            Msg(
-                "SYS_STATUS",
-                onboard_control_sensors_health=mav_module.mavutil.mavlink.MAV_SYS_STATUS_PREARM_CHECK,
-            ),
+            Msg("HEARTBEAT", type=1, custom_mode=0, base_mode=0),
+            Msg("SYS_STATUS", onboard_control_sensors_health=PREARM_OK),
             Msg("SYS_STATUS", onboard_control_sensors_health=0),
         ],
     )
 
-    mav.process()
-    mav.process()
+    for _ in range(3):
+        mav.process()
 
-    assert mav.conn.mav.sent[0][0] == "long"
+    assert arm_commands(mav) == []
+    assert_write(parent, "MAVSTATE", "DISARMED")
+
+
+@pytest.mark.parametrize("mode", [0, 7, 8, 15])
+def test_status_follows_the_armed_flag_both_ways(mode):
+    # In a named mode a disarm stuck on dev, but MAVSTATE kept reading ARMED.
+    parent = FakeParent()
+    mav = make_mav(
+        parent=parent,
+        messages=[
+            Msg("HEARTBEAT", type=1, custom_mode=mode, base_mode=ARMED_FLAG),
+            Msg("HEARTBEAT", type=1, custom_mode=mode, base_mode=0),
+            Msg("HEARTBEAT", type=1, custom_mode=mode, base_mode=ARMED_FLAG),
+        ],
+    )
+
+    states = []
+    for _ in range(3):
+        mav.process()
+        states.append(mav._apstat)
+
+    assert states == ["ARMED", "DISARMED", "ARMED"]
+    assert [v for k, v in parent.writes if k == "MAVSTATE"][-3:] == [
+        "ARMED", "DISARMED", "ARMED"]
+
+
+def test_disarm_in_flight_is_not_undone():
+    # AER-5898: ArduPlane 4.7.2 SITL, forced disarm in FBWA (a mode the plugin
+    # has no name for), re-armed by the next SYS_STATUS. Arming gates the
+    # throttle, so the gateway was making the engine output live again.
+    parent = FakeParent()
+    mav = make_mav(
+        parent=parent,
+        messages=[
+            Msg("HEARTBEAT", type=1, custom_mode=5, base_mode=ARMED_FLAG),
+            Msg("SYS_STATUS", onboard_control_sensors_health=PREARM_OK),
+            Msg("HEARTBEAT", type=1, custom_mode=5, base_mode=0),
+            Msg("SYS_STATUS", onboard_control_sensors_health=PREARM_OK),
+        ],
+    )
+
+    for _ in range(4):
+        mav.process()
+
+    assert arm_commands(mav) == []
 
 
 def test_send_trims_adjusts_and_restores_saved_trims():
@@ -1005,7 +1187,7 @@ def test_set_mode_valid_invalid_guided_and_non_leader(monkeypatch):
     mav = make_mav(parent=parent)
     monkeypatch.setattr(mav_module.time, "sleep", lambda _seconds: None)
 
-    mav._apstat = "TRIM"
+    mav._apstat = "DISARMED"
     mav._apwpv = False
     mav.setMode("CRUISE")
     assert_write(parent, "MAVMSG", "Invalid Request")

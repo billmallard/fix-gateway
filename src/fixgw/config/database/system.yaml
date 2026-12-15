@@ -84,6 +84,11 @@ items:
   type: str
   tol: 0
 
+- key: GATEWAY_BUILD
+  description: Build of the gateway (baseline tag or commit, empty when unknown)
+  type: str
+  tol: 0
+
 - key: PYEFIS_VERSION
   description: Version of pyefis
   type: str

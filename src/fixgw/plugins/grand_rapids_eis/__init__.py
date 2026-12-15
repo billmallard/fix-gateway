@@ -24,6 +24,12 @@ from collections import OrderedDict
 import fixgw.plugin as plugin
 import serial
 
+# The EIS's baro field is the altimeter setting in hundredths of an inHg
+# (29.92 is sent as 2992).  It moves in whole counts, so a change of half a
+# count is a move.
+BARO_COUNTS_PER_INHG = 100
+BARO_EPS = 0.5 / BARO_COUNTS_PER_INHG
+
 
 class MainThread(threading.Thread):
     def __init__(self, parent):
@@ -38,6 +44,7 @@ class MainThread(threading.Thread):
         else:
             print("EIS model: " + str(self.model))
         self.ser = serial.Serial(serial_port, 9600, timeout=1)
+        self.baro_agreed = None  # the EIS baro last written to BARO
 
     def run(self):
         while not self.getout:
@@ -72,7 +79,7 @@ class MainThread(threading.Thread):
                 minutes = s[35]
                 seconds = s[36]
                 endurance = int.from_bytes(s[37:39], "big")  # guess
-                baro = int.from_bytes(s[39:41], "big")
+                baro = int.from_bytes(s[39:41], "big") / BARO_COUNTS_PER_INHG
                 tach2 = int.from_bytes(s[41:44], "big")  # guess
                 checksum = s[44]
 
@@ -86,7 +93,7 @@ class MainThread(threading.Thread):
                 self.parent.db_write("OILP1", oilp)
                 self.parent.db_write("OILT1", oilt)
                 self.parent.db_write("FUELQ1", fuel_qty)
-                self.parent.db_write("BARO", baro)
+                self.write_baro(baro)
                 self.parent.db_write("OAT", oat)
                 self.parent.db_write("ALT", altitude)
                 self.parent.db_write("H2OT1", coolant)
@@ -95,6 +102,13 @@ class MainThread(threading.Thread):
                 s = self.ser.read_until(bytes.fromhex("fefffe"), size=150)
                 if len(s) != 73:
                     print("bad frame")
+                    continue
+                # The low byte of the sum of the 69 data bytes, spare
+                # included, complemented (GRT forum t=430; it holds on
+                # EngineMonitor's 4000 frame).  The 2004 frame's rule is not
+                # published, so that frame is not checked.
+                if ~sum(s[0:69]) & 0xFF != s[69]:
+                    print("bad checksum")
                     continue
 
                 tach1 = int.from_bytes(s[0:2], "big")
@@ -136,10 +150,9 @@ class MainThread(threading.Thread):
                 minutes = s[60]  # noqa: F841
                 seconds = s[61]  # noqa: F841
                 endurance = int.from_bytes(s[62:64], "big")  # noqa: F841
-                baro = int.from_bytes(s[64:66], "big")
+                baro = int.from_bytes(s[64:66], "big") / BARO_COUNTS_PER_INHG
                 tach2 = int.from_bytes(s[66:68], "big")  # noqa: F841
-                # 68 spare
-                checksum = s[69]  # noqa: F841
+                # 68 spare, 69 checksum (checked above)
 
                 self.parent.db_write("TACH1", tach1)
                 self.parent.db_write("CHT11", cht1)
@@ -159,12 +172,24 @@ class MainThread(threading.Thread):
                 self.parent.db_write("OILP1", oilp)
                 self.parent.db_write("OILT1", oilt)
                 self.parent.db_write("FUELQ1", fuel_qty)
-                self.parent.db_write("BARO", baro)
+                self.write_baro(baro)
                 self.parent.db_write("OAT", oat)
                 self.parent.db_write("ALT", altitude)
                 self.parent.db_write("H2OT1", coolant)
 
         self.running = False
+
+    def write_baro(self, baro):
+        """The EIS's baro is written only when its knob moved (roadmap 9.1(b)).
+
+        The plugin sends nothing to the EIS, so a setting made on the panel
+        would last only until the next frame.  BARO keeps it until the EIS's
+        own field moves past BARO_EPS from the value last written.
+        """
+        if self.baro_agreed is not None and abs(baro - self.baro_agreed) < BARO_EPS:
+            return
+        self.parent.db_write("BARO", baro)
+        self.baro_agreed = baro
 
     def stop(self):
         self.getout = True
