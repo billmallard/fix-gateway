@@ -148,6 +148,13 @@ but nothing to ``TALT``, as a config copied before TALTSRC1 does, the plugin
 subscribes ``sim/flightmodel/position/elevation`` for it, in feet, and logs
 that it did.
 
+A key has one path.  When a key is mapped both by a ``recv`` slot and under
+``datarefs``, the plugin keeps the dataref, ignores the slot, and logs a
+warning naming both (XPDUP1, fix-gateway#553).  With both left in, the two
+streams take turns writing the key, each with its own rate and sample time,
+and a moving value steps back and forth between them: on 2026-12-14 this made
+the attitude indicator bounce.
+
 dataref_writes -- DREF writes (FIX to X-Plane)
 ----------------------------------------------
 
