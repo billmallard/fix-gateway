@@ -745,6 +745,99 @@ def test_a_panel_that_stops_answering_is_reconnected(rig):
     )
 
 
+def test_a_replugged_panel_that_ignores_the_first_handshakes_is_recovered(
+    rig, database
+):
+    # TESSRC1 (AER-8134): the panel reset on USB and the plugin never got a
+    # handshake again.  Here the replugged panel leaves three get_info
+    # unanswered, then answers; the plugin keeps asking and comes back.
+    rec = Recorder()
+    database.callback_add("test", "TSBTN129", rec, None)
+    p, panel = rig()
+    assert accepted(p, panel)
+    panel.unplug()
+    panel.ignore_get_info = 3
+    panel.reboot(boot_id=99, replug=False)
+    panel.plug()
+    wait_until(lambda: p.thread.counters["connects"] == 2 and p.thread.connected)
+    assert p.thread.counters["failed_handshakes"] == 3
+    assert p.get_status()["Failed Handshakes"] == 3
+    assert p.thread.counters["refused"] == 0
+    assert p.thread.counters["restarts"] == 1
+    assert accepted(p, panel, 2)
+    panel.press(5)
+    wait_until(lambda: ("ok", 5) in panel.feedback)
+    assert rec.calls == [("TSBTN129", True), ("TSBTN129", False)]
+
+
+def test_get_info_is_asked_again_within_one_handshake(rig, monkeypatch):
+    # panel_serial.py: a request sent while the panel boots is lost, so ask
+    # again every second rather than wait out the handshake on one.
+    monkeypatch.setattr(tessera.MainThread, "ask_again_seconds", 0.1)
+    p, panel = rig(ignore_get_info=2)
+    assert accepted(p, panel)
+    assert p.thread.counters["failed_handshakes"] == 0
+    assert len(panel.lines('{"cmd":"get_info"}')) == 3
+
+
+def test_a_silent_handshake_reports_what_the_port_printed(rig):
+    p, panel = rig()
+    assert accepted(p, panel)
+    panel.silent = True
+    panel.unplug()
+    panel.plug()
+
+    def printed():
+        # Sent again each poll: a line ahead of the handshake is discarded.
+        panel.send("ESP-ROM:esp32p4-eco2-20240710")
+        return "it printed: ESP-ROM" in p.thread.last_error
+
+    wait_until(printed)
+    assert "did not identify" in p.thread.last_error
+
+
+def test_a_panel_that_stays_away_is_logged_again_while_it_is_down(
+    rig, monkeypatch, caplog
+):
+    monkeypatch.setattr(tessera.MainThread, "down_log_interval", 0.3)
+    p, panel = rig()
+    assert accepted(p, panel)
+    panel.silent = True
+    panel.unplug()
+    panel.plug()
+    wait_until(
+        lambda: sum("not connected for" in r.getMessage() for r in caplog.records)
+        >= 2
+    )
+    assert not p.thread.connected
+    silent = [r for r in caplog.records if "did not identify" in r.getMessage()]
+    assert [r.levelno for r in silent][:1] == [logging.WARNING]
+    assert p.thread.counters["failed_handshakes"] >= 2
+
+
+def test_the_port_is_opened_with_a_write_timeout(monkeypatch):
+    # A write the panel never takes must fail the session, not hold the
+    # thread: pyserial blocks forever without write_timeout.
+    opened = {}
+
+    def fake_serial(path, **kwargs):
+        opened.update(kwargs, path=path)
+        return object()
+
+    monkeypatch.setattr(tessera.serial, "Serial", fake_serial)
+    tessera.SerialLink.open("/dev/tessera")
+    assert opened["write_timeout"] == protocol.WRITE_TIMEOUT > 0
+
+
+def test_a_write_timeout_is_a_link_error():
+    class StuckPort:
+        def write(self, raw):
+            raise tessera.serial.SerialTimeoutException("Write timeout")
+
+    with pytest.raises(tessera.LinkError, match="write failed"):
+        tessera.SerialLink(StuckPort()).send(protocol.GET_INFO)
+
+
 # -- the page file -------------------------------------------------------------
 
 

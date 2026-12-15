@@ -1,5 +1,5 @@
-"""The audio panel's model (AUD1, AER-7360): every verb, every refusal, the
-invariants, the mode presets and the restore.  The model is the AUD0 brief,
+"""The audio panel's model (AUD1, AER-7360; AUD0d, AER-8024): every verb,
+every refusal, the invariants, the mode presets and the restore.  The model is the AUD0 brief,
 doc/audio_panel_keys.md; the section numbers are its.  No database here:
 test_plugin.py runs the same model through the gateway."""
 
@@ -8,8 +8,15 @@ import copy
 import pytest
 
 from fixgw.plugins.audio.panel import (
-    ALL, CREW_MODE, GROUP_A, GROUP_B, GROUP_NONE, ISO, Panel, Refused,
+    ALL, CREW_MODE, GROUP_A, GROUP_B, GROUP_NONE, ISO, RECEIVERS, Panel, Refused,
 )
+
+# The receivers a mode press gives a seat with the radios on (2.4): COM1 and
+# COM2, and the marker at the crew's seats as at first boot.  Radios off is
+# every receiver off.
+CREW_ON = {"COM1": True, "COM2": True, "NAV1": False, "NAV2": False, "ADF1": False, "MKR": True}
+CABIN_ON = dict(CREW_ON, MKR=False)
+OFF = {r: False for r in RECEIVERS}
 
 
 @pytest.fixture
@@ -38,14 +45,15 @@ def test_first_boot_is_the_brief_table(panel):
     assert panel.mode == ALL and panel.sql == 3
     for s in (1, 2):
         st = panel.stations[s]
-        assert (st["MIC"], st["RX"], st["COM1"], st["MKR"], st["ALRT"]) == (1, True, True, True, True)
+        assert (st["MIC"], st["COM1"], st["MKR"], st["ALRT"]) == (1, True, True, True)
         assert (st["COM2"], st["NAV1"], st["NAV2"], st["ADF1"], st["ISO"]) == (False,) * 5
         assert (st["VOL"], st["ALRTV"]) == (-12, 10)
     for s in (3, 4):
         st = panel.stations[s]
-        assert (st["MIC"], st["RX"], st["COM1"], st["MKR"], st["ALRT"]) == (0, True, True, False, False)
+        assert (st["MIC"], st["COM1"], st["MKR"], st["ALRT"]) == (0, True, False, False)
         assert (st["VOL"], st["ALRTV"]) == (-12, 10)
     assert [panel.group(s) for s in (1, 2, 3, 4)] == [GROUP_A] * 4
+    assert "RX" not in panel.stations[1]        # retired by AUD0d
 
 
 @pytest.mark.parametrize("h", [0, 9])
@@ -63,57 +71,84 @@ def test_one_station_is_a_pilot_and_no_copilot():
 
 # ---- MODE: a preset (2.4, D2, D3) -----------------------------------------
 
-@pytest.mark.parametrize("mode,groups,rx", [
-    ("ALL", [GROUP_A] * 4, [True] * 4),
-    ("CREW", [GROUP_A, GROUP_A, GROUP_B, GROUP_B], [True, True, False, False]),
-    ("ISO", [GROUP_A, GROUP_B, GROUP_B, GROUP_B], [True, False, False, False]),
+def receivers(p, s):
+    return {r: p.stations[s][r] for r in RECEIVERS}
+
+
+@pytest.mark.parametrize("mode,groups,heard", [
+    ("ALL", [GROUP_A] * 4, [CREW_ON, CREW_ON, CABIN_ON, CABIN_ON]),
+    ("CREW", [GROUP_A, GROUP_A, GROUP_B, GROUP_B], [CREW_ON, CREW_ON, OFF, OFF]),
+    ("ISO", [GROUP_A, GROUP_B, GROUP_B, GROUP_B], [CREW_ON, OFF, OFF, OFF]),
 ])
-def test_a_mode_press_sets_every_stations_group_and_radio_listen(panel, mode, groups, rx):
+def test_a_mode_press_sets_every_stations_group_and_receivers(panel, mode, groups, heard):
     # A different state first, so the preset has something to undo.
-    for line in ("1 ISO 1 ON", "2 ISO 3 ON", "3 RX 4 OFF", "4 RX 2 OFF",
-                 "5 MODE " + ("ALL" if mode != "ALL" else "CREW")):
+    for line in ("1 ISO 1 ON", "2 ISO 3 ON", "3 LISTEN 4 COM1 OFF", "4 LISTEN 2 NAV2 ON",
+                 "5 LISTEN 1 ADF1 ON", "6 LISTEN 3 MKR ON", "7 LISTEN 1 MKR OFF",
+                 "8 MODE " + ("ALL" if mode != "ALL" else "CREW")):
         panel.apply(line)
-    panel.apply("6 ISO 2 ON")
-    panel.apply("7 MODE " + mode)
+    panel.apply("9 ISO 2 ON")
+    panel.apply("10 MODE " + mode)
     assert panel.mode == {"ALL": ALL, "CREW": CREW_MODE, "ISO": ISO}[mode]
     assert [panel.group(s) for s in (1, 2, 3, 4)] == groups
-    assert [panel.stations[s]["RX"] for s in (1, 2, 3, 4)] == rx
+    assert [receivers(panel, s) for s in (1, 2, 3, 4)] == heard
     assert not any(panel.stations[s]["ISO"] for s in (1, 2, 3, 4))
 
 
-def test_a_mode_press_changes_nothing_but_isolation_and_radio_listen(panel):
+def test_a_mode_press_changes_nothing_but_isolation_and_receivers(panel):
     for line in ("1 MIC 2 2", "2 LISTEN 1 NAV1 ON", "3 LISTEN 3 ALRT ON",
                  "4 VOL 3 -30", "5 ALRTV 1 4", "6 SQL 7"):
         panel.apply(line)
-    keep = {s: {k: v for k, v in st.items() if k not in ("RX", "ISO")}
+    moved = set(RECEIVERS) | {"ISO"}
+    keep = {s: {k: v for k, v in st.items() if k not in moved}
             for s, st in panel.stations.items()}
     for mode in ("ISO", "CREW", "ALL"):
         panel.apply("9 MODE " + mode)
-        assert {s: {k: v for k, v in st.items() if k not in ("RX", "ISO")}
+        assert {s: {k: v for k, v in st.items() if k not in moved}
                 for s, st in panel.stations.items()} == keep
         assert panel.sql == 7
 
 
 def test_per_station_presses_refine_the_mode_until_the_next_press(panel):
     panel.apply("1 MODE CREW")
-    panel.apply("2 RX 3 ON")         # one passenger hears the radios
-    panel.apply("3 ISO 4 ON")        # one passenger off the intercom
-    assert panel.mode == CREW_MODE   # still names the last mode pressed
-    assert panel.stations[3]["RX"] is True and panel.group(4) == GROUP_NONE
-    panel.apply("4 MODE CREW")       # the same mode again: back to the pattern
-    assert panel.stations[3]["RX"] is False and panel.group(4) == GROUP_B
+    panel.apply("2 LISTEN 3 COM1 ON")   # one passenger hears COM1
+    panel.apply("3 ISO 4 ON")           # one passenger off the intercom
+    assert panel.mode == CREW_MODE      # still names the last mode pressed
+    assert panel.effective(3, "COM1") is True and panel.group(4) == GROUP_NONE
+    panel.apply("4 MODE CREW")          # the same mode again: back to the pattern
+    assert panel.effective(3, "COM1") is False and panel.group(4) == GROUP_B
+
+
+def test_a_passengers_picks_do_not_survive_all_crew_all(panel):
+    # The cost Bill accepted (AUD0d): CREW turns the cabin's receivers off,
+    # and ALL brings back the default set, not the seat's own picks.
+    panel.apply("1 LISTEN 3 NAV1 ON")
+    panel.apply("2 LISTEN 3 COM1 OFF")
+    panel.apply("3 MODE CREW")
+    assert receivers(panel, 3) == OFF
+    panel.apply("4 MODE ALL")
+    assert receivers(panel, 3) == CABIN_ON
+
+
+def test_every_lamp_is_what_the_seat_hears(panel):
+    # The trap AUD0d removed: no layer over the receivers, so a lit receiver
+    # is heard and a dark one is not, at every seat, after any press.
+    for line in ("1 MODE CREW", "2 LISTEN 3 COM2 ON", "3 MODE ISO", "4 LISTEN 2 NAV1 ON"):
+        panel.apply(line)
+        for s in (1, 2, 3, 4):
+            for r in RECEIVERS:
+                assert panel.effective(s, r) is panel.stations[s][r]
 
 
 def test_iso_leaves_the_copilot_a_way_back_to_the_radios(panel):
     # D3: in ISO the copilot loses the radios; selecting a COM for the mic,
-    # or their RX, brings them back.
+    # or a receiver's own key, brings it back.
     panel.apply("1 MODE ISO")
-    assert panel.stations[2]["RX"] is False
+    assert receivers(panel, 2) == OFF
     panel.apply("2 MIC 2 2")
-    assert panel.stations[2]["RX"] is True and panel.stations[2]["COM2"] is True
+    assert panel.effective(2, "COM2") is True
     panel.apply("3 MODE ISO")
-    panel.apply("4 RX 2 ON")
-    assert panel.stations[2]["RX"] is True
+    panel.apply("4 LISTEN 2 COM1 ON")
+    assert panel.effective(2, "COM1") is True
 
 
 def test_mode_refuses_an_unknown_mode(panel):
@@ -123,12 +158,13 @@ def test_mode_refuses_an_unknown_mode(panel):
 
 # ---- MIC (2.3, I3) --------------------------------------------------------
 
-def test_mic_select_turns_on_its_com_and_the_radios(panel):
-    panel.apply("1 MODE ISO")                    # copilot RX off
+def test_mic_select_turns_on_its_com(panel):
+    panel.apply("1 MODE ISO")                    # copilot's receivers off
     assert panel.apply("18 MIC 2 2") is True
     st = panel.stations[2]
-    assert (st["MIC"], st["COM2"], st["RX"]) == (2, True, True)
-    # Turning that COM's listen off afterwards is allowed and stays off.
+    assert (st["MIC"], st["COM2"]) == (2, True)
+    # At the copilot's seat, turning that COM's listen off afterwards is
+    # allowed and stays off (I1 binds the pilot only).
     panel.apply("19 LISTEN 2 COM2 OFF")
     assert panel.stations[2]["COM2"] is False and panel.stations[2]["MIC"] == 2
 
@@ -156,33 +192,54 @@ def test_mic_refuses_a_bad_select(panel, line):
     refused(panel, line)
 
 
-# ---- RX and LISTEN (2.5, 2.6, I1, I2) --------------------------------------
+# ---- LISTEN (2.5, 2.6, I1, I2) ----------------------------------------------
 
-def test_rx_off_and_on_at_a_passenger(panel):
-    assert panel.apply("19 RX 4 OFF") is True
-    assert panel.stations[4]["RX"] is False
-    assert panel.apply("20 RX 4 ON") is True
+def test_rx_is_retired(panel):
+    # AUD0d: the RX verb is gone, so an old head's RADIOS press is an
+    # unknown verb, refused, and changes nothing.
+    refused(panel, "19 RX 4 OFF", "RX")
+    refused(panel, "19 RX 1 ON", "RX")
 
 
-def test_the_pilot_always_hears_the_radios(panel):
-    r = refused(panel, "1 RX 1 OFF", "I1")
+@pytest.mark.parametrize("mic,kept,free", [(1, "COM1", "COM2"), (2, "COM2", "COM1")])
+def test_the_pilot_cannot_turn_off_the_com_their_mic_selects(panel, mic, kept, free):
+    panel.apply("1 MIC 1 %d" % mic)
+    panel.apply("2 LISTEN 1 %s ON" % free)
+    r = refused(panel, "3 LISTEN 1 %s OFF" % kept, "I1")
     assert "I1" in r.text
-    # Any single receiver may still go off, as on any panel.
+    # The other COM, and every other receiver, may still go off.
+    assert panel.apply("4 LISTEN 1 %s OFF" % free) is True
+    assert panel.apply("5 LISTEN 1 MKR OFF") is True
+    assert panel.effective(1, kept) is True
+
+
+def test_a_pilot_on_intercom_only_may_turn_both_coms_off(panel):
+    panel.apply("1 MIC 1 0")
     assert panel.apply("2 LISTEN 1 COM1 OFF") is True
+    assert panel.apply("3 LISTEN 1 COM2 OFF") is False      # already off
+    assert panel.broken() == []
 
 
-def test_the_copilot_may_turn_the_radios_off(panel):
-    assert panel.apply("1 RX 2 OFF") is True
+def test_the_pilots_mic_select_turns_its_com_back_on(panel):
+    panel.apply("1 LISTEN 1 COM2 OFF")
+    panel.apply("2 MIC 1 2")
+    assert panel.effective(1, "COM2") is True and panel.broken() == []
 
 
-def test_rx_gates_the_receivers_and_remembers_them(panel):
-    panel.apply("1 LISTEN 3 NAV1 ON")
-    assert panel.effective(3, "NAV1") is True
-    panel.apply("2 RX 3 OFF")
-    assert panel.effective(3, "NAV1") is False and panel.effective(3, "COM1") is False
-    assert panel.stations[3]["NAV1"] is True     # the choice is kept
-    panel.apply("3 RX 3 ON")
-    assert panel.effective(3, "NAV1") is True and panel.effective(3, "COM1") is True
+@pytest.mark.parametrize("mode", ["ALL", "CREW", "ISO"])
+@pytest.mark.parametrize("mic", [0, 1, 2])
+def test_every_mode_press_keeps_i1(panel, mode, mic):
+    panel.apply("1 MIC 1 %d" % mic)
+    panel.apply("2 MODE " + mode)
+    assert panel.broken() == []
+    if mic:
+        assert panel.effective(1, "COM%d" % mic) is True
+
+
+def test_the_copilot_may_turn_every_receiver_off(panel):
+    for n, r in enumerate(RECEIVERS):
+        panel.apply("%d LISTEN 2 %s OFF" % (n + 1, r))
+    assert receivers(panel, 2) == OFF
 
 
 @pytest.mark.parametrize("source", ["COM1", "COM2", "NAV1", "NAV2", "ADF1", "MKR"])
@@ -201,8 +258,8 @@ def test_the_crew_always_hear_the_alerts(panel):
 
 
 @pytest.mark.parametrize("line", ["1 LISTEN 3 COM3 ON", "1 LISTEN 3 COM1 TOGGLE",
-                                  "1 LISTEN 3 COM1", "1 RX 3 MAYBE"])
-def test_listen_and_rx_refuse_bad_arguments(panel, line):
+                                  "1 LISTEN 3 COM1", "1 LISTEN 3 COM1 MAYBE"])
+def test_listen_refuses_bad_arguments(panel, line):
     refused(panel, line)
 
 
@@ -218,7 +275,7 @@ def test_iso_takes_a_station_off_the_intercom_and_back(panel):
     panel.apply("1 MODE CREW")
     panel.apply("21 ISO 3 ON")
     assert panel.group(3) == GROUP_NONE
-    assert panel.stations[3]["RX"] is False     # its radio listen unchanged
+    assert receivers(panel, 3) == OFF           # its receivers unchanged
     panel.apply("22 ISO 3 OFF")
     assert panel.group(3) == GROUP_B
 
@@ -282,9 +339,10 @@ def test_a_database_range_bounds_the_requests():
     ("x MODE ALL", "seq"),
     ("17", "short"),
     ("17 TOGGLE 3 COM1", "TOGGLE"),
-    ("17 RX 5 ON", "station"),         # h is 4
-    ("17 RX 0 ON", "station"),
-    ("17 RX one ON", "station"),
+    ("17 LISTEN 5 COM1 ON", "station"),   # h is 4
+    ("17 LISTEN 0 COM1 ON", "station"),
+    ("17 LISTEN one COM1 ON", "station"),
+    ("17 RX 4 OFF", "RX"),                # retired by AUD0d
     ("17 VOL 1", "args"),
     ("17 VOL 1 -10 -12", "args"),
 ])
@@ -300,7 +358,7 @@ def test_verbs_and_arguments_are_not_case_sensitive(panel):
 def test_the_net_under_the_verbs_refuses_a_broken_invariant(panel, monkeypatch):
     # A verb that forgot its own check is still refused by the invariant net.
     def sloppy(verb, args):
-        panel.stations[1]["RX"] = False
+        panel.stations[1]["COM1"] = False       # the pilot's mic is on COM1
     monkeypatch.setattr(panel, "_v_ISO", sloppy)
     refused(panel, "1 ISO 1 ON", "I1")
 
@@ -335,7 +393,7 @@ def test_a_crew_volume_comes_back_at_least_minus_20(panel):
 
 def test_a_tampered_file_is_restored_through_the_invariants(panel):
     saved = panel.saved()
-    saved["stations"]["1"]["RX"] = False
+    saved["stations"]["1"]["COM1"] = False      # the pilot's mic is on COM1
     saved["stations"]["2"]["ALRT"] = False
     saved["stations"]["3"]["MIC"] = 2
     saved["stations"]["4"]["VOL"] = -90
@@ -343,7 +401,7 @@ def test_a_tampered_file_is_restored_through_the_invariants(panel):
     saved["sql"] = 15
     q = Panel(4)
     notes = q.restore(saved)
-    assert q.stations[1]["RX"] is True and q.stations[2]["ALRT"] is True
+    assert q.stations[1]["COM1"] is True and q.stations[2]["ALRT"] is True
     assert q.stations[3]["MIC"] == 0
     assert (q.stations[4]["VOL"], q.stations[4]["ALRTV"], q.sql) == (-40, 20, 10)
     assert q.broken() == []
@@ -385,3 +443,18 @@ def test_a_file_that_is_not_a_state_is_the_first_boot(panel):
     q = Panel(4)
     q.restore(["not", "a", "state"])
     assert q.stations == panel.stations
+
+
+def test_a_file_from_before_aud0d_loads_and_its_rx_is_ignored(panel):
+    # AUD0d: a saved state that still holds RX loads without error.  RX on
+    # changes nothing; RX off is noted, because the seat now hears its lit
+    # receivers.
+    saved = panel.saved()
+    for s in (1, 2, 3, 4):
+        saved["stations"][str(s)]["RX"] = s != 3
+    saved["stations"]["3"]["NAV1"] = True
+    q = Panel(4)
+    notes = q.restore(saved)
+    assert notes == ["station 3 radio listen off is retired: its receivers now apply"]
+    assert "RX" not in q.stations[3] and q.effective(3, "NAV1") is True
+    assert "RX" not in q.saved()["stations"]["3"]

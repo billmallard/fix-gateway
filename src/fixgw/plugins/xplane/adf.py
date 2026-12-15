@@ -42,6 +42,8 @@ running sim are checked on the bench (see the PR).
 import struct
 import time
 
+from fixgw.plugins.xplane.adapter import XplaneAdapter
+
 # First RREF request index. The plugin's ``datarefs:`` count up from 1000 and
 # the autopilot adapter's from 2000, so the ranges never meet.
 ADF_RREF_BASE = 3000
@@ -69,7 +71,7 @@ TUNE_SETTLE_S = 2.0     # a tune the sim has not shown by now is let go
 TUNE_EPS = 0.25         # kHz: half the 0.5 kHz step
 
 
-class Adf:
+class Adf(XplaneAdapter):
     """``parent`` is the plugin (db_read / db_get_item / log), ``send(packet)``
     puts one UDP packet on the wire to X-Plane, and ``clock`` is a monotonic
     clock in seconds, replaceable for tests.

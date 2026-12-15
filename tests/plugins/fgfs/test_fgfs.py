@@ -214,7 +214,12 @@ def xplane_written_keys():
 # "obs", "dto"; src/Instrumentation/gps.cxx) and has no suspended state, and
 # the generic protocol sends numbers. A constant would claim "normal" while
 # FlightGear is in OBS, so the key is left unwritten instead.
-NOT_FROM_FLIGHTGEAR = {"EXTSEQ"}
+# CHT12-16, EGT12-16 and FUELP1 (XPENG1): JSBSim's piston engine models one
+# cylinder head and one exhaust per engine (cht-degF, egt-degF) and has no
+# fuel pressure (FGPiston.cpp, the properties it ties in bind()). Copying
+# cylinder 1 into the others would show a spread of zero that no engine has.
+NOT_FROM_FLIGHTGEAR = {"EXTSEQ", "FUELP1"} \
+    | {f"CHT1{n}" for n in range(2, 7)} | {f"EGT1{n}" for n in range(2, 7)}
 
 
 def test_shipped_xml_writes_every_key_the_xplane_plugin_writes():

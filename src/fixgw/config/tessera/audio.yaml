@@ -24,14 +24,16 @@
 # and the intercom out of its headset, its radios unchanged.  MODE shows the
 # aircraft's mode as its centre, in blue (the autopilot page's LVL blue),
 # under the caption MODE; the seat's ISO is a lamp, white or lit green, its
-# caption ON or OFF.  The pilot's RADIOS and the crew's
-# ALERTS cannot be turned off (invariants I1 and I2), so they show ALWAYS ON
-# with no press; a passenger has no mic select.  When AUDPATH goes old (the
+# caption ON or OFF.  The receiver lamps are what the seat hears: there is
+# no RADIOS key over them (AUD0d, AER-8024), and key 11 is free.  The crew's
+# ALERTS cannot be turned off (invariant I2), so they show ALWAYS ON with no
+# press; a passenger has no mic select.  The pilot's press on the COM their
+# mic selects is refused (I1) and changes no lamp.  When AUDPATH goes old (the
 # audio plugin stopped), every lamp reads NO DATA and a press writes
 # nothing.  No key steps a level twice: a step is never resent (the
 # condition on the AUDCMD grant).
 name: AUDIO
-stations: AUD{s}RX
+stations: AUD{s}MIC
 health: AUDPATH
 views: [LISTEN, LEVELS]
 keys:
@@ -58,8 +60,6 @@ keys:
      press: {command: AUDCMD, turn_on: "MIC {s} 2", turn_off: "MIC {s} 0", from: "AUD{s}MIC", value: 2}}
   - {id: 10, view: LISTEN, text: COM 2,
      press: {command: AUDCMD, turn_on: "LISTEN {s} COM2 ON", turn_off: "LISTEN {s} COM2 OFF", from: "AUD{s}COM2"}}
-  - {id: 11, view: LISTEN, text: RADIOS, fixed: {stations: [1], label: ALWAYS ON},
-     press: {command: AUDCMD, turn_on: "RX {s} ON", turn_off: "RX {s} OFF", from: "AUD{s}RX"}}
   - {id: 13, view: LISTEN, text: NAV 1,
      press: {command: AUDCMD, turn_on: "LISTEN {s} NAV1 ON", turn_off: "LISTEN {s} NAV1 OFF", from: "AUD{s}NAV1"}}
   - {id: 14, view: LISTEN, text: NAV 2,

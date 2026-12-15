@@ -107,6 +107,10 @@ changes. Examples in use:
 - `altp` / `altd` — pressure altitude `PALT` from `BARO` and `ALT`, then
   density altitude `DALT` from `PALT` and `OAT`;
 - `wrap360` for magnetic ground track (`TRACKM = TRACK + MAGVAR`);
+- `magvar` — `MAGVAR`, positive west, from the World Magnetic Model at
+  `LAT`/`LONG`, with `MAGMODEL` naming the model in use. It stands aside when
+  a simulator supplies the position or another plugin writes `MAGVAR`. A newer
+  model from a makerplane-data `magmodel` pack replaces the built-in one;
 - `select` — an **EFIS nav-source selector**: `COURSE`/`CDI`/`GSI` = the source
   chosen by `NAVSRC` (0 = NAV1, 1 = NAV2, 2 = GPS), so the display and autopilot
   read one canonical key regardless of which radio is active. A second `select`

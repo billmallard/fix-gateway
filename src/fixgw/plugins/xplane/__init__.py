@@ -79,6 +79,8 @@ fix-gateway has no arbitration between them. (``fgfs`` refuses to start
 beside this plugin, so that pair is already covered from the other side.)
 The ``sdr_vor`` plugin refuses to start when this plugin writes any of its
 NAV slot's keys (``written_keys``), so that pair is covered from that side.
+Inside the plugin, a key mapped both by a ``recv`` slot and under
+``datarefs`` keeps the dataref; the slot is ignored, with a warning.
 """
 import threading
 import time
@@ -88,9 +90,10 @@ import struct
 import sys
 
 import fixgw.plugin as plugin
+from fixgw.plugins.xplane.adapter import Entry, OwnThread, udp
 from fixgw.plugins.xplane.adf import Adf
 from fixgw.plugins.xplane.audio import Audio, audio_enabled
-from fixgw.plugins.xplane.autopilot import TARGET_KEYS, Autopilot
+from fixgw.plugins.xplane.autopilot import Autopilot
 from fixgw.plugins.xplane.com import Com
 from fixgw.plugins.xplane.crossfill import Crossfill
 from fixgw.plugins.xplane.nav import Nav
@@ -98,6 +101,33 @@ from fixgw.plugins.xplane.nav import Nav
 # Plugins that write the same flight keys. Loading one of them alongside this
 # plugin gives each key two writers, and the last write silently wins.
 CONFLICTING_MODULES = ("fixgw.plugins.demo",)
+
+# The adapters, in the order the loop feeds, publishes, polls and closes them
+# (fixgw.plugins.xplane.adapter). Each is off unless its config block asks.
+ADAPTERS = [
+    # X-Plane as the autopilot source (AFC2): requests to sim commands, state
+    # and flight director back from its own RREF subscriptions.
+    Entry("autopilot", udp(Autopilot)),
+    # X-Plane as the ADF receiver (ADF1): the bearing with its flags, the
+    # mode, and the frequency both ways.
+    Entry("adf", udp(Adf)),
+    # X-Plane as the COM radios (TESS6): both frequencies to the bus, and the
+    # pilot's tune and swap requests to the sim.
+    Entry("com", udp(Com)),
+    # X-Plane as the NAV radios (NAVR1): both frequencies and the received
+    # ident to the bus, and the pilot's tune and swap requests to the sim.
+    Entry("nav", udp(Nav)),
+    # X-Plane as the audio panel's mixer (AUD1): the audio plugin's state for
+    # stations 1 and 2 to the sim's audio panels, read back for AUDACK. With
+    # no enabled: of its own, it follows a top-level audio_mixer: xplane in
+    # preferences.yaml.custom, where config-pull writes it.
+    Entry("audio", udp(Audio),
+          wanted=lambda block: audio_enabled(block, plugin.preferences)),
+    # The loaded flight plan to X-Plane's navigator (FPLX4), over the in-sim
+    # plugin's TCP channel, on a thread of its own.
+    Entry("crossfill", lambda thread, block: OwnThread(
+        Crossfill(thread.parent, block, host=thread.xplane_ip))),
+]
 
 
 # X-Plane packet framing.
@@ -196,7 +226,12 @@ def _build_dataref_map(spec):
     ``scale`` may instead be a ``{code: value}`` dict, for an enumerated
     dataref whose X-Plane codes are not the FIX key's: the rounded raw value
     is looked up and an unlisted code writes 0 (e.g. X-Plane's nav_type
-    3=VOR, 4=ILS, 5=LOC onto NAV1TYPE's 1=VOR, 2=LOC)."""
+    3=VOR, 4=ILS, 5=LOC onto NAV1TYPE's 1=VOR, 2=LOC).
+
+    ``[dataref, scale, offset]`` writes ``value * scale + offset``, for a unit
+    with a different zero (degF to degC is ``[dref, 0.555556, -17.7778]``).
+    The scale slot then holds the pair ``(scale, offset)``; the one- and
+    two-element forms keep a bare float."""
     out = {}
     if not isinstance(spec, dict):
         return out
@@ -209,6 +244,8 @@ def _build_dataref_map(spec):
             dref = str(raw_val[0]).strip()
             if len(raw_val) > 1 and isinstance(raw_val[1], dict):
                 scale = {int(k): float(v) for k, v in raw_val[1].items()}
+            elif len(raw_val) > 2:
+                scale = (float(raw_val[1]), float(raw_val[2]))
             else:
                 scale = float(raw_val[1]) if len(raw_val) > 1 else 1.0
         else:
@@ -254,6 +291,7 @@ class MainThread(threading.Thread):
 
         # Named-dataref (RREF) subscriptions: {rref_index: (key, dataref, scale)}.
         self.dataref_map = _build_dataref_map(cfg.get("datarefs", {}))
+        self._drop_doubled_slots()
         self._ensure_talt()
         self.dataref_hz = int(cfg.get("dataref_hz", 10))
         # FIX -> X-Plane named-dataref writes: {fix_key: dataref}. Sent (DREF)
@@ -280,64 +318,45 @@ class MainThread(threading.Thread):
         # Plugin.stop() calls thread.close() after the join.
         self.sock_closed = False
 
-        # X-Plane as the autopilot source (AFC2): requests to sim commands,
-        # state and flight director back from its own RREF subscriptions.
-        ap_cfg = cfg.get("autopilot") or {}
-        self.autopilot = None
-        if ap_cfg.get("enabled", False) is True:
-            self.autopilot = Autopilot(parent, self._send_packet, ap_cfg)
-            if self.autopilot.enabled:
-                self._drop_plain_target_rows()
-
-        # X-Plane as the ADF receiver (ADF1): the bearing with its flags, the
-        # mode, and the frequency both ways.
-        adf_cfg = cfg.get("adf") or {}
-        self.adf = None
-        if adf_cfg.get("enabled", False) is True:
-            self.adf = Adf(parent, self._send_packet, adf_cfg)
-
-        # X-Plane as the COM radios (TESS6): both frequencies to the bus, and
-        # the pilot's tune and swap requests to the sim.
-        com_cfg = cfg.get("com") or {}
-        self.com = None
-        if com_cfg.get("enabled", False) is True:
-            self.com = Com(parent, self._send_packet, com_cfg)
-            if not self.com.enabled:
-                self.com = None
-
-        # X-Plane as the NAV radios (NAVR1): both frequencies and the received
-        # ident to the bus, and the pilot's tune and swap requests to the sim.
-        nav_cfg = cfg.get("nav") or {}
-        self.nav = None
-        if nav_cfg.get("enabled", False) is True:
-            self.nav = Nav(parent, self._send_packet, nav_cfg)
-            if not self.nav.enabled:
-                self.nav = None
-
-        # X-Plane as the audio panel's mixer (AUD1): the audio plugin's state
-        # for stations 1 and 2 to the sim's audio panels, read back for AUDACK.
-        # With no enabled: of its own, it follows a top-level audio_mixer:
-        # xplane in preferences.yaml.custom, where config-pull writes it.
-        audio_cfg = cfg.get("audio") or {}
-        self.audio = None
-        if audio_enabled(audio_cfg, plugin.preferences):
-            self.audio = Audio(parent, self._send_packet, audio_cfg)
-            if not self.audio.enabled:
-                self.audio = None
-
-        # The loaded flight plan to X-Plane's navigator (FPLX4), over the
-        # in-sim plugin's TCP channel, on a thread of its own.
-        xf_cfg = cfg.get("crossfill") or {}
-        self.crossfill = None
-        if xf_cfg.get("enabled", False) is True:
-            self.crossfill = Crossfill(parent, xf_cfg, host=self.xplane_ip)
-            if not self.crossfill.enabled:
-                self.crossfill = None
+        # The enabled adapters, by config block name, in ADAPTERS order. Each
+        # is also the attribute of that name (self.nav), None while off.
+        self.adapters = {}
+        for entry in ADAPTERS:
+            if hasattr(self, entry.name):
+                raise ValueError(
+                    "xplane: adapter name {!r} is taken".format(entry.name))
+            adapter = entry.build(self, cfg)
+            setattr(self, entry.name, adapter)
+            if adapter is not None:
+                self.adapters[entry.name] = adapter
+                self._drop_claimed_rows(entry.name, adapter.claimed_keys())
 
         self.log.info(
             "xplane: listening udp:%d, dest %s:%d; recv indices=%s, send indices=%s",
             self.udp_in, self.xplane_ip, self.udp_out,
             sorted(self.recv_map.keys()), sorted(self.send_map.keys()))
+
+    def _drop_doubled_slots(self):
+        """A key mapped by a data row slot and by a dataref has one path: the
+        dataref (XPDUP1, fix-gateway#553). Both streams arrive at about 20 Hz
+        and take turns writing the key, and a slot need not carry the
+        dataref's quantity: row 17's pitch is true_theta, against the local
+        vertical, where theta is in the sim's flat frame, up to a few tenths
+        of a degree away. Alternating the two made the ADI flicker."""
+        drefs = {key: dref for key, dref, _scale in self.dataref_map.values()}
+        dropped = []
+        for index, slots in self.recv_map.items():
+            for slot_i, key in enumerate(slots):
+                if key in drefs:
+                    slots[slot_i] = None
+                    dropped.append("{} (row {} slot {}; datarefs: {})".format(
+                        key, index, slot_i, drefs[key]))
+        if dropped:
+            # One line: the log's repeat filter folds a burst of warnings
+            # into "suppressed N repeats" of the last, losing the names.
+            self.log.warning(
+                "xplane: recv: slots ignored, their keys are read by dataref: "
+                "%s", ", ".join(dropped))
 
     def _ensure_talt(self):
         """Subscribe the sim's elevation for TALT when the config maps LAT
@@ -354,32 +373,32 @@ class MainThread(threading.Thread):
             TALT_DATAREF[0])
 
     def written_keys(self):
-        """The keys written from the data rows, the datarefs and the NAV
-        radios: every path a NAV slot key can arrive by. Not the COM, ADF,
-        autopilot or audio adapters' own keys."""
+        """The keys written from the data rows, the datarefs and the adapters
+        that write keys another source may share (the NAV radios): every path
+        a NAV slot key can arrive by."""
         keys = {key for key, _dref, _scale in self.dataref_map.values()}
         for slots in self.recv_map.values():
             keys.update(key for key in slots if key)
-        if self.nav is not None:
-            for radio in self.nav.radios:
-                keys.update((radio.act_key, radio.std_key, radio.id_key))
+        for adapter in self.adapters.values():
+            keys.update(adapter.written_keys())
         return keys
 
-    def _drop_plain_target_rows(self):
-        """The adapter keeps its targets in step both ways. A plain read of
-        one would copy a reply in flight over the pilot's change, and a plain
-        write would send it back to the sim, so a target has one path."""
+    def _drop_claimed_rows(self, name, claimed):
+        """The adapter keeps these keys in step both ways (the autopilot's
+        targets). A plain read of one would copy a reply in flight over the
+        pilot's change, and a plain write would send it back to the sim, so
+        a claimed key has one path."""
         for index, (key, dref, _scale) in list(self.dataref_map.items()):
-            if key in TARGET_KEYS:
+            if key in claimed:
                 del self.dataref_map[index]
                 self.log.warning(
-                    "xplane: datarefs: %s (%s) ignored: the autopilot adapter "
-                    "keeps %s in step with the sim", key, dref, key)
-        for key in [k for k in self.dref_writes if k in TARGET_KEYS]:
+                    "xplane: datarefs: %s (%s) ignored: the %s adapter "
+                    "keeps %s in step with the sim", key, dref, name, key)
+        for key in [k for k in self.dref_writes if k in claimed]:
             del self.dref_writes[key]
             self.log.warning(
-                "xplane: dataref_writes: %s ignored: the autopilot adapter "
-                "keeps %s in step with the sim", key, key)
+                "xplane: dataref_writes: %s ignored: the %s adapter "
+                "keeps %s in step with the sim", key, name, key)
 
     # ------------------------------------------------------------------
     # X-Plane -> FIX
@@ -441,28 +460,21 @@ class MainThread(threading.Thread):
         except OSError as e:
             self.log.warning("xplane: RREF subscribe send failed (%s)", e)
 
+    def subscriptions(self):
+        """Every (index, dataref) pair to subscribe: the datarefs, then each
+        adapter's."""
+        subs = [(index, dref)
+                for index, (_key, dref, _scale) in self.dataref_map.items()]
+        for adapter in self.adapters.values():
+            subs.extend(adapter.subscriptions())
+        return subs
+
     def subscribe_datarefs(self, freq):
-        for index, (_key, dref, _scale) in self.dataref_map.items():
+        for index, dref in self.subscriptions():
             self._send_rref(freq, index, dref)
-        if self.autopilot is not None:
-            for index, dref in self.autopilot.subscriptions():
-                self._send_rref(freq, index, dref)
-        if self.adf is not None:
-            for index, dref in self.adf.subscriptions():
-                self._send_rref(freq, index, dref)
-        if self.com is not None:
-            for index, dref in self.com.subscriptions():
-                self._send_rref(freq, index, dref)
-        if self.nav is not None:
-            for index, dref in self.nav.subscriptions():
-                self._send_rref(freq, index, dref)
-        if self.audio is not None:
-            for index, dref in self.audio.subscriptions():
-                self._send_rref(freq, index, dref)
 
     def _send_packet(self, packet):
-        """The autopilot, ADF, COM, NAV and audio adapters' CMND and DREF packets,
-        to X-Plane."""
+        """The UDP adapters' CMND and DREF packets, to X-Plane."""
         try:
             self.sock.sendto(packet, (self.xplane_ip, self.udp_out))
         except OSError as e:
@@ -472,28 +484,15 @@ class MainThread(threading.Thread):
         # "RREF," 5-byte header, then N x (int32 index, float32 value).
         payload = data[5:]
         offset = 0
-        autopilot_seen = False
-        adf_seen = False
-        com_seen = False
-        nav_seen = False
-        audio_seen = False
+        adapters = list(self.adapters.values())
+        seen = [False] * len(adapters)
         while offset + 8 <= len(payload):
             index, value = struct.unpack_from("<If", payload, offset)
             offset += 8
-            if self.autopilot is not None and self.autopilot.feed(index, value):
-                autopilot_seen = True
-                continue
-            if self.adf is not None and self.adf.feed(index, value):
-                adf_seen = True
-                continue
-            if self.com is not None and self.com.feed(index, value):
-                com_seen = True
-                continue
-            if self.nav is not None and self.nav.feed(index, value):
-                nav_seen = True
-                continue
-            if self.audio is not None and self.audio.feed(index, value):
-                audio_seen = True
+            taken = next((i for i, adapter in enumerate(adapters)
+                          if adapter.feed(index, value)), None)
+            if taken is not None:
+                seen[taken] = True
                 continue
             entry = self.dataref_map.get(index)
             if entry is None:
@@ -505,25 +504,21 @@ class MainThread(threading.Thread):
                 except Exception as e:
                     self.log.warning("xplane: db_write %s failed (%s)", key, e)
                 continue
+            add = 0.0
+            if isinstance(scale, tuple):
+                scale, add = scale
             # Flush before scaling: a subnormal (or -0.0) times a negative
             # scale would otherwise land as -0.0 or a signed ~1e-45.
             if abs(value) < FLT32_MIN_NORMAL:
                 value = 0.0
                 scale = 1.0
             try:
-                self.parent.db_write(key, float(value) * scale)
+                self.parent.db_write(key, float(value) * scale + add)
             except Exception as e:
                 self.log.warning("xplane: db_write %s failed (%s)", key, e)
-        if autopilot_seen:
-            self.autopilot.publish()
-        if adf_seen:
-            self.adf.publish()
-        if com_seen:
-            self.com.publish()
-        if nav_seen:
-            self.nav.publish()
-        if audio_seen:
-            self.audio.publish()
+        for adapter, took in zip(adapters, seen):
+            if took:
+                adapter.publish()
 
     # ------------------------------------------------------------------
     # FIX -> X-Plane
@@ -582,11 +577,9 @@ class MainThread(threading.Thread):
     # Loop
     # ------------------------------------------------------------------
     def run(self):
-        if self.crossfill is not None:
-            self.crossfill.start()
-        subscribing = (bool(self.dataref_map) or self.autopilot is not None
-                       or self.adf is not None or self.com is not None
-                       or self.nav is not None or self.audio is not None)
+        for adapter in self.adapters.values():
+            adapter.start()
+        subscribing = bool(self.subscriptions())
         if subscribing:
             self.subscribe_datarefs(self.dataref_hz)
         resending = subscribing or bool(self.dref_writes)
@@ -615,16 +608,8 @@ class MainThread(threading.Thread):
                 self.senddata()
             if self.dref_writes:
                 self.senddref()
-            if self.autopilot is not None:
-                self.autopilot.poll()
-            if self.adf is not None:
-                self.adf.poll()
-            if self.com is not None:
-                self.com.poll()
-            if self.nav is not None:
-                self.nav.poll()
-            if self.audio is not None:
-                self.audio.poll()
+            for adapter in self.adapters.values():
+                adapter.poll()
             if resending and time.monotonic() >= next_resub:
                 if subscribing:
                     self.subscribe_datarefs(self.dataref_hz)   # survive X-Plane restart
@@ -633,12 +618,9 @@ class MainThread(threading.Thread):
 
     def stop(self):
         self.getout = True
-        if self.crossfill is not None:
-            self.crossfill.stop()
-        if ((self.dataref_map or self.autopilot is not None
-                or self.adf is not None or self.com is not None
-                or self.nav is not None or self.audio is not None)
-                and not self.sock_closed):
+        for adapter in self.adapters.values():
+            adapter.stop()
+        if self.subscriptions() and not self.sock_closed:
             try:
                 self.subscribe_datarefs(0)   # freq 0 cancels the subscriptions
             except Exception:
@@ -649,14 +631,8 @@ class MainThread(threading.Thread):
             pass
 
     def close(self):
-        if self.autopilot is not None:
-            self.autopilot.close()
-        if self.com is not None:
-            self.com.close()
-        if self.nav is not None:
-            self.nav.close()
-        if self.crossfill is not None:
-            self.crossfill.close()
+        for adapter in self.adapters.values():
+            adapter.close()
         if not self.sock_closed:
             self.sock.close()
             self.sock_closed = True

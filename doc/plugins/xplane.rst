@@ -118,10 +118,13 @@ datarefs -- RREF subscriptions (X-Plane to FIX)
 For values the indexed rows do not carry -- notably the nav-radio OBS course and
 lateral/vertical deflection the HSI needs -- subscribe to X-Plane datarefs by
 name.  FIX-Gateway issues an ``RREF`` request for each, so X-Plane needs no
-extra Data Output checkboxes.  Three forms are accepted:
+extra Data Output checkboxes.  Four forms are accepted:
 
 * ``FIX_KEY: dataref`` -- written to the key as-is.
 * ``FIX_KEY: [dataref, scale]`` -- written multiplied by ``scale``.
+* ``FIX_KEY: [dataref, scale, offset]`` -- written as ``value * scale +
+  offset``, for a unit with a different zero.  degF to degC is
+  ``[dataref, 0.555556, -17.7778]``.
 * ``FIX_KEY: [dataref, {code: value, ...}]`` -- for an enumerated dataref whose
   X-Plane codes are not the FIX key's.  The raw value is rounded and looked up;
   a code not listed writes ``0``.
@@ -142,11 +145,56 @@ An array element is named with its index, ``dataref[n]``.  Quote it inside a
     # X-Plane navaid codes 3=VOR, 4=ILS, 5=LOC onto NAV1TYPE's 1=VOR, 2=LOC.
     NAV1TYPE: ["sim/cockpit/radios/nav_type[0]", {3: 1, 4: 2, 5: 2}]
 
+**Engine and fuel gauges.**  The shipped ``xplane.yaml`` maps engine 1 and
+tanks 1 and 2 (XPENG1).  Multi-engine aircraft and further tanks are not
+mapped.
+
+* ``TACH1``: ``sim/cockpit2/engine/indicators/engine_speed_rpm[0]``
+* ``MAP1``: ``sim/cockpit2/engine/indicators/MPR_in_hg[0]``
+* ``OILP1``: ``sim/cockpit2/engine/indicators/oil_pressure_psi[0]``
+* ``OILT1``: ``[sim/cockpit2/engine/indicators/oil_temperature_deg_C[0],
+  0.555556, -17.7778]`` (degF to degC; see below)
+* ``CHT11`` to ``CHT16``: ``sim/flightmodel2/engines/CHT_CYL_cel[0]`` to ``[5]``
+* ``EGT11`` to ``EGT16``: ``sim/flightmodel2/engines/EGT_CYL_cel[0]`` to ``[5]``
+* ``FUELF1``: ``[sim/cockpit2/engine/indicators/fuel_flow_kg_sec[0], 1322.78]``
+* ``FUELP1``: ``sim/cockpit2/engine/indicators/fuel_pressure_psi[0]``
+* ``FUELQ1``, ``FUELQ2``: ``[sim/cockpit2/fuel/fuel_quantity[0], 0.367437]``
+  and ``[1]``
+
+The units rule: the FIX keys are degC, psi, inHg, gal and gal/hr, whatever the
+aircraft's gauges show.
+
+* CHT and EGT come from the ``flightmodel2`` ``*_CYL_cel`` datarefs, which are
+  always degC.  The ``cockpit2`` ``*_CYL_deg_cel`` datarefs follow the
+  aircraft's ``_CHT_is_C`` and ``_EGT_is_C`` and read degF on some aircraft.
+* Oil temperature has no always-Celsius dataref.  ``oil_temperature_deg_C`` is
+  in the unit the aircraft's ``.acf`` sets with ``_oilT_is_C``.  The shipped row
+  converts degF to degC with the offset form, for the SR22, which sets
+  ``_oilT_is_C 0``.  For an aircraft that sets ``_oilT_is_C 1``, map the plain
+  dataref instead.  The plugin does not read ``_oilT_is_C``.
+* X-Plane gives fuel in kg.  At 6.0 lb per US gallon of avgas a gallon is
+  2.72155 kg, so quantity scales by 0.367437 and flow (kg/s to gal/hr) by
+  1322.78.
+
 ``TALT``, the geometric MSL height the SVS camera reads, is written by every
 position source.  When the config maps ``LAT`` (in ``recv`` or ``datarefs``)
 but nothing to ``TALT``, as a config copied before TALTSRC1 does, the plugin
 subscribes ``sim/flightmodel/position/elevation`` for it, in feet, and logs
 that it did.
+
+A key has one path.  When a key is mapped both by a ``recv`` slot and under
+``datarefs``, the plugin keeps the dataref, ignores the slot, and logs a
+warning naming both (XPDUP1, fix-gateway#553).  With both left in, the two
+streams take turns writing the key at about 20 Hz each, and a slot need not
+carry the same quantity as the dataref.  On 2026-12-14 this made the attitude
+indicator flicker: Data Output row 17's pitch and roll are X-Plane's
+``true_theta`` and ``true_phi``, against the local vertical, while
+``sim/flightmodel/position/theta`` and ``phi`` are in the sim's flat frame,
+a few tenths of a degree away.  To read attitude by dataref, use the ``true_``
+pair.
+
+Matched by capture in X-Plane 12: row 4 is ``[Mach, _, VVI, ?, g_nrml,
+-g_axil, g_side, _]``, so ``ALAT`` is slot 6.
 
 dataref_writes -- DREF writes (FIX to X-Plane)
 ----------------------------------------------
@@ -350,7 +398,7 @@ own datarefs; do not add them to ``datarefs`` or ``dataref_writes``.
 * When ``AUDSEQ`` moves, stations 1 and 2's state goes to X-Plane's pilot and
   copilot audio panels: ``AUDhMIC`` to ``audio_com_selection`` (6 COM1, 7
   COM2) and ``audio_com_selection_man_copilot``, and for each receiver
-  ``AUDhRX and AUDh<source>`` to ``audio_selection_com1`` ... ``_adf1`` and
+  ``AUDh<source>`` (AUD0d) to ``audio_selection_com1`` ... ``_adf1`` and
   ``audio_marker_enabled`` (with ``_copilot`` for station 2). A mic select of
   0 is not sent: X-Plane has no "none". ``audio_selection_com_auto`` (and the
   copilot's) is held at 0, so X-Plane changes no listen switch on its own.
@@ -380,9 +428,10 @@ crossfill -- the flight plan to X-Plane's navigator
 With ``crossfill: {enabled: true}`` the plugin sends the plan the engine has
 loaded to X-Plane's own navigator, so the sim's G1000 (or GNS 530, or FMS)
 holds the route the glass flies (FPLX4, AER-7315; design: AeroCommons brief
-FPLX1, ``makerplane/briefs/xplane_fpl_sync.md`` sections 3, 4, 5 and 8). It
-sends only: an edit made in the sim is logged and reported, never brought back
-(that is FPLX6).
+FPLX1, ``makerplane/briefs/xplane_fpl_sync.md`` sections 3, 4, 5 and 8). With
+``XFILL`` 1 it sends only: an edit made in the sim is logged and reported. With
+``XFILL`` 2 an edit made in the sim is brought back too: see "The way back"
+below (FPLX6).
 
 **The in-sim plugin.** The flight plan can only be read and written from inside
 X-Plane, so this needs `xplane-fpl-bridge
@@ -397,9 +446,10 @@ port can load a plan into the sim.
 **What is sent, and when.** Each new ``FPLLDSEQ``: the commit the engine
 accepted. A commit the engine refuses leaves ``FPLLDSEQ`` where it was and is
 never sent. Also on connect, and when ``XFILL`` goes from 0 to 1, unless
-X-Plane already holds the plan. A plan is compared by content (each entry's
-ident, type and airway, in order), never as text, because X-Plane rewrites the
-text it saves; so a plan the sim already holds is not sent again.
+X-Plane already holds the plan. A plan is compared by content (the check
+below, and each entry's airway), never as text, because X-Plane rewrites the
+text it saves; so a plan the sim already holds is not sent again. Only on the
+ground: see "Not in flight" below.
 
 * The departure and destination airports (``ADEP`` and ``ADES``), always both:
   the first and last fix of the plan's waypoint and airway segments must be
@@ -410,10 +460,17 @@ text it saves; so a plan the sim already holds is not sent again.
   characters of a user waypoint's ident, so a longer one is cut to 5.
 * Airways, fix by fix, with the airway in the via column. X-Plane is never
   asked to expand one.
-* Not yet: SIDs, STARs and approaches (FPLX7). They are left out, the state
-  reads partial, and the message names the first part left out
-  (``XP NO SID``, ``XP NO STAR``, ``XP NO APPROACH``). Altitude and speed
-  constraints are never sent.
+* SIDs, STARs and approaches by their coded idents (FPLX7): ``SID``,
+  ``SIDTRANS`` and ``DEPRWY``, ``STAR`` and ``STARTRANS``, ``APP``, ``APPTRANS``
+  and ``DESRWY``, from the segment table's ``FPLSfPID``/``TRN``/``RWY``
+  (``doc/flightplan_keys.md``). X-Plane builds their legs from its own
+  navdata. A procedure row without a ``PID`` (a procedure the pilot has cut,
+  or one a pyEfis from before FPLX7 wrote on an empty bus) is left out, the
+  state reads partial, and the message names the first part left out
+  (``XP NO SID``, ``XP NO STAR``, ``XP NO APPROACH``). Such a pyEfis can also
+  leave an earlier commit's codes on a procedure row; the leg check below
+  then rolls the plan back by name. Altitude and speed constraints are never
+  sent.
 * At most 100 entries; a longer plan is refused (``XP TOO LONG 102``).
 
 **The check.** The in-sim plugin saves X-Plane's plan, loads ours, waits for the
@@ -423,6 +480,15 @@ position (1 nm for an airport). Otherwise the plugin is told to roll back, and
 X-Plane keeps the plan it had. X-Plane does not refuse a fix its database
 lacks: it loads it as a lat/lon point with our ident and position, which the
 type check catches.
+
+A procedure's legs are checked leg for leg against our slots, by ident and
+position: a SID's and a STAR's in X-Plane's primary plan around the en-route
+entries, an approach's and its missed approach's in the approach plan.
+X-Plane's entries for legs with no fix (``(413)``, ``(INTC)``, ``VECTOR``), the
+runway it puts at the head of a SID, and a fix it lists twice (a SID's exit
+fix that is also the first en-route entry, a hold fix) are expected. X-Plane
+gives no error for a procedure its navdata lacks; it loads the plan without
+it, and the check names it.
 
 =========================  ======================================================
 ``XFMSG``                  Meaning
@@ -434,11 +500,24 @@ type check catches.
 ``XP EXTRA ELZUS``         X-Plane added ELZUS; rolled back
 ``XP TYPE GVO``            GVO came back as another kind of fix; rolled back
 ``XP APPROACH DIFFERS``    X-Plane kept an approach we did not send; rolled back
+``XP NO APP S29``          X-Plane built none of the S29 approach (its navdata lacks
+                           it); rolled back. Also ``XP NO SID ...``, ``XP NO STAR ...``
+``XP APP R30 DIFFERS``     X-Plane built the R30 approach with other legs than ours;
+                           rolled back
 ``XP NO READBACK``         No read-back within the settle time and 5 s; rolled back
 ``XP EDITED IN SIM``       The plan was changed in the sim; it stays until the next send
 ``XP NO LINK``             Crossfill is on and the in-sim plugin cannot be reached (X-Plane not running)
 ``XP OWN PLAN``            Our engine has no plan loaded and X-Plane has one
 ``XP NO FMS``              This X-Plane has no flight plan API (before 12.1)
+``XP HELD IN FLIGHT``      Not sent: ``IAS`` is at or above ``IAS.Vgnd``; it goes on the ground
+``XP HELD NO IAS``         Not sent: ``IAS`` is old, bad or failed, or ``IAS.Vgnd`` is unset
+``XP TAKEN 4``             The first sync took X-Plane's plan (4 entries) into ours (``XFILL`` 2)
+``XP FIX X NOT IN 2611``   The importer refused X-Plane's plan, and says why; ours is unchanged
+``XP EDIT LOST``           An edit in the sim met a commit on the glass; the glass plan won
+``XP NOT TAKEN``           No display answered X-Plane's plan in 15 s (none is the importer)
+``XP EDIT REFUSED``        The importer committed X-Plane's plan and the engine refused it
+                           (``FPLMSG`` says why)
+``XP NO ROUTE IN SAVE``    X-Plane's saved text lists no en-route entries (the 737 FMS); not taken
 =========================  ======================================================
 
 ``XFSTAT`` is 0 no link, 1 in step, 2 syncing, 3 partial, 4 differ. It is
@@ -447,21 +526,49 @@ rewritten on each heartbeat from the in-sim plugin (one a second) with a
 once the gateway gives the link up (3 s without a message; it reconnects every
 2 s). ``XFMSG`` then reads ``XP NO LINK``. That message is how a display tells a
 lost link from an install with crossfill off, where nothing writes ``XFSTAT`` and
-it also reads 0 and old. ``XFILL`` (0 off, 1 send) is the pilot's switch; it starts at 1, and
+it also reads 0 and old. ``XFILL`` (0 off, 1 send, 2 both ways) is the pilot's switch; it starts at 1, and
 ``state_persist`` keeps it across a restart. The adapter is the only writer of
 ``XFSTAT`` and ``XFMSG``.
 
-**A send in flight restarts X-Plane's navigator at the departure airport.**
-X-Plane puts its navigator on entry 0 whenever a plan is loaded. With the
-autopilot in NAV it then turns back toward the departure airport, and goes on
-along the route once it has sequenced that airport again: a detour of minutes
-(bench, 2026-12-05). Setting X-Plane's active leg from ours is FPLX5's. Until
-then, after a change in flight, put X-Plane's navigator back on the right leg in
-the sim (Activate Leg or Direct-To on the G1000). The bench evidence is in
-``doc/evidence/aer-7315-fplx4-bench/``.
+**Not in flight.** X-Plane puts its navigator on entry 0, the departure
+airport, whenever a plan is loaded, and with the autopilot in NAV it turns back
+toward it (bench, 2026-12-05, ``doc/evidence/aer-7315-fplx4-bench/``). No call
+the in-sim plugin has puts it back on its leg reliably. Toward GVO on the bench
+route, ``direct_to``, ``set_dest``, a walk up the plan, delays, repeats and the
+plugin's own rollback all left the G1000 on GVO but flying the course of the leg
+after it, 10 to 17 nm off, in 17 of 17 tries; toward RZS 2 of 5 did the same,
+and toward SXC and AVOLS none (FPLX5a, 2026-12-12,
+``doc/evidence/aer-7875-fplx5a-bench/``). So the plan goes to X-Plane only on
+the ground, when ``IAS`` is fresh and below ``IAS.Vgnd`` (``init_data``, 40 kt
+by default), the test the annunciator's ``on_ground`` condition uses. In flight
+the send waits, ``XFSTAT`` reads differ and ``XFMSG`` ``XP HELD IN FLIGHT``;
+with no usable airspeed it waits too (``XP HELD NO IAS``). The latest plan goes
+once the aircraft is on the ground. A plan X-Plane already holds is never held.
 
 Each send logs the alignment of our points to X-Plane's entries (brief 5.4) for
 the active-leg work to come (FPLX5); nothing uses it yet.
+
+**The way back (XFILL 2).** An edit made on X-Plane's navigator, reported by the
+in-sim plugin within a second, is put on the ``XFPL`` block
+(``doc/flightplan_keys.md``, "X-Plane's plan, for the importer"): each en-route
+entry from X-Plane's saved text, with its airway and X-Plane's position, and the
+procedures by coded ident, ``XFSEQ`` last. The pyEfis display configured as the
+importer rebuilds the plan from its own navdata and commits it as any edit, so
+the engine loads it and every display shows it; or it refuses the whole plan,
+by name, and ours stays as it was. Taking X-Plane's plan loads nothing into
+X-Plane, so it works in flight too. Nothing is sent back for a plan the importer
+took: the two hold the same content, and each side builds the procedures' legs
+from its own navdata.
+
+* **The glass wins a collision.** An edit in the sim that arrives while a commit
+  on the glass has not reached X-Plane yet is lost, and so is one the importer
+  finds behind a newer commit (``XFBASE``). X-Plane is sent the glass plan, held
+  until the ground in flight, and ``XFMSG`` reads ``XP EDIT LOST`` until another
+  plan is sent.
+* **At start-up** (connect, or ``XFILL`` going on), a plan our engine has loaded
+  is sent; with none, X-Plane's is taken (``XP TAKEN 4``).
+* An off-route direct-to on the G1000 appends the fix after the destination; it
+  is not a change of route and is not taken.
 
 ::
 

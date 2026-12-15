@@ -23,7 +23,9 @@ section numbers below are its.
   The seq is checked to be a number and not otherwise used: every write is a
   request, and two heads may take the same seq.
 - ``MODE`` is a preset (2.4, D2): it sets every station's isolation off and
-  its radio listen to the mode's pattern, and nothing else.
+  its six receiver listens to the mode's pattern, and nothing else.  What a
+  station hears from a receiver is that receiver's key alone (2.5; AUD0d,
+  AER-8024, retired the ``AUDhRX`` layer over them).
 - A request that breaks I1 to I3 (2.7), or a level outside its key's range
   (I5), is refused and changes nothing.
 - A restore (6.1) applies I1 to I5 and raises a crew volume below -20 dB to
@@ -47,7 +49,7 @@ MODES = {"ISO": ISO, "CREW": CREW_MODE, "ALL": ALL}
 GROUP_NONE, GROUP_A, GROUP_B = 0, 1, 2
 
 # The AUDCMD verbs (section 3), one Panel._v_<VERB> each.
-VERBS = ("MODE", "MIC", "RX", "LISTEN", "ISO", "VOL", "VOLSTEP", "ALRTV",
+VERBS = ("MODE", "MIC", "LISTEN", "ISO", "VOL", "VOLSTEP", "ALRTV",
          "ALRTSTEP", "SQL", "SQLSTEP")
 
 # The level keys' ranges, as the database ships them (4.1, 4.2).  The plugin
@@ -56,10 +58,9 @@ RANGES = {"VOL": (-40, 0), "ALRTV": (0, 20), "SQL": (0, 10)}
 CREW_VOL_FLOOR = -20    # I4: a crew station's volume at restore, at least
 
 # A station's state, by key suffix (AUDhMIC ... AUDhALRTV), in key order.
-STATION_FIELDS = ("MIC", "RX", "COM1", "COM2", "NAV1", "NAV2", "ADF1", "MKR",
+STATION_FIELDS = ("MIC", "COM1", "COM2", "NAV1", "NAV2", "ADF1", "MKR",
                   "ALRT", "ISO", "VOL", "ALRTV")
-BOOL_FIELDS = ("RX", "COM1", "COM2", "NAV1", "NAV2", "ADF1", "MKR", "ALRT",
-               "ISO")
+BOOL_FIELDS = ("COM1", "COM2", "NAV1", "NAV2", "ADF1", "MKR", "ALRT", "ISO")
 
 
 def default_station(s):
@@ -67,7 +68,6 @@ def default_station(s):
     crew = s in CREW
     return {
         "MIC": 1 if crew else 0,
-        "RX": True,
         "COM1": True,
         "COM2": False,
         "NAV1": False,
@@ -82,12 +82,29 @@ def default_station(s):
 
 
 def preset(mode, s):
-    """(intercom group, radio listen) of station ``s`` under ``mode`` (2.4)."""
+    """(intercom group, radios on) of station ``s`` under ``mode`` (2.4)."""
     if mode == ALL:
         return GROUP_A, True
     if mode == CREW_MODE:
         return (GROUP_A, True) if s in CREW else (GROUP_B, False)
     return (GROUP_A, True) if s == PILOT else (GROUP_B, False)
+
+
+def preset_receivers(mode, s):
+    """The six receiver listens a ``mode`` press gives station ``s`` (2.4).
+    Radios on is the default set: COM1 and COM2 on, the rest as at first
+    boot (6.1).  Radios off is every receiver off."""
+    if not preset(mode, s)[1]:
+        return {r: False for r in RECEIVERS}
+    first = default_station(s)
+    out = {r: first[r] for r in RECEIVERS}
+    out["COM1"] = out["COM2"] = True
+    return out
+
+
+def _mic_com(st):
+    """The receiver a station's mic select keys, "COM1" or "COM2", or None."""
+    return "COM%d" % st["MIC"] if st["MIC"] in (1, 2) else None
 
 
 def _int(arg, what, cause):
@@ -140,9 +157,9 @@ class Panel:
         return out
 
     def effective(self, s, source):
-        """What station ``s`` hears from receiver ``source`` (2.5)."""
-        st = self.stations[s]
-        return bool(st["RX"] and st[source])
+        """What station ``s`` hears from receiver ``source`` (2.5): the
+        receiver's key alone."""
+        return bool(self.stations[s][source])
 
     # ---- requests ---------------------------------------------------------
     def apply(self, line):
@@ -192,7 +209,7 @@ class Panel:
         self.mode = mode
         for s, st in self.stations.items():
             st["ISO"] = False
-            st["RX"] = preset(mode, s)[1]
+            st.update(preset_receivers(mode, s))
 
     def _v_MIC(self, verb, args):
         self._args(verb, args, 2)
@@ -207,15 +224,6 @@ class Panel:
         if com:
             # The COM the mic now keys is heard at the station (2.3).
             st["COM%d" % com] = True
-            st["RX"] = True
-
-    def _v_RX(self, verb, args):
-        self._args(verb, args, 2)
-        s = self._station(verb, args[0])
-        on = _switch(args[1], verb)
-        if s == PILOT and not on:
-            raise Refused((verb, "I1"), "the pilot always hears the radios (I1)")
-        self.stations[s]["RX"] = on
 
     def _v_LISTEN(self, verb, args):
         self._args(verb, args, 3)
@@ -227,6 +235,8 @@ class Panel:
         on = _switch(args[2], verb)
         if source == "ALRT" and s in CREW and not on:
             raise Refused((verb, "I2"), "the crew always hear the alerts (I2)")
+        if s == PILOT and not on and source == _mic_com(self.stations[s]):
+            raise Refused((verb, "I1"), "the pilot always hears the COM their mic selects (I1)")
         self.stations[s][source] = on
 
     def _v_ISO(self, verb, args):
@@ -271,7 +281,8 @@ class Panel:
     def broken(self):
         """The invariants the state breaks now, by name."""
         out = []
-        if not self.stations[PILOT]["RX"]:
+        pilot = self.stations[PILOT]
+        if _mic_com(pilot) and not pilot[_mic_com(pilot)]:
             out.append("I1")
         if any(not self.stations[s]["ALRT"] for s in CREW if s <= self.h):
             out.append("I2")
@@ -331,6 +342,10 @@ class Panel:
                     notes.append("station %d has no saved state: defaults" % s)
                 self.stations[s] = st
                 continue
+            if got.get("RX") is False:
+                # AUD0d retired the radio listen over the receivers: the
+                # receivers now say what the seat hears, alone.
+                notes.append("station %d radio listen off is retired: its receivers now apply" % s)
             for name in BOOL_FIELDS:
                 v = got.get(name)
                 if isinstance(v, bool):
@@ -348,9 +363,10 @@ class Panel:
                                                "station %d alert level" % s, notes)
             self.stations[s] = st
         # The invariants, every restore.
-        if not self.stations[PILOT]["RX"]:
-            self.stations[PILOT]["RX"] = True
-            notes.append("station 1 radio listen on (I1)")
+        pilot = self.stations[PILOT]
+        if _mic_com(pilot) and not pilot[_mic_com(pilot)]:
+            pilot[_mic_com(pilot)] = True
+            notes.append("station 1 listen %s on: the pilot's mic selects it (I1)" % _mic_com(pilot))
         for s in CREW:
             if s <= self.h:
                 st = self.stations[s]

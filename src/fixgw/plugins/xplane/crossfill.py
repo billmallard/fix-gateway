@@ -10,7 +10,7 @@
 #  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 #  GNU General Public License for more details.
 
-"""X-Plane flight plan crossfill, send only (FPLX4, AER-7315).
+"""X-Plane flight plan crossfill, send only (FPLX4, AER-7315; procedures FPLX7, AER-7812).
 
 The design is AeroCommons brief FPLX1 (``makerplane/briefs/xplane_fpl_sync.md``),
 sections 3.3, 4.4, 4.7, 5 and 8.  The plan our engine has loaded goes to
@@ -27,23 +27,59 @@ back.  Nothing is half-sent.
 - **What crosses:** the departure and destination airports (``ADEP``/``ADES``,
   always both: without ``ADES`` X-Plane writes the origin as the destination
   and drops the route, brief 4.7 item 5), waypoints and user waypoints, and
-  airways fix by fix with the airway in the via column.  Procedures do not
-  cross until FPLX7: they are left out, and the state reads PARTIAL with the
-  first part left out named (``XP NO APPROACH``).  Altitude and speed
+  airways fix by fix with the airway in the via column.  Altitude and speed
   constraints are left out entirely (brief 5.2).
+- **Procedures** (FPLX7, brief 5.3) go by coded ident in the .fms header
+  (``SID``/``SIDTRANS``/``DEPRWY``, ``STAR``/``STARTRANS``, ``APP``/``APPTRANS``,
+  ``DESRWY``), read from the segment table's ``FPLSfPID``/``TRN``/``RWY``, never
+  guessed back from the display name ``FPLSfID``.  X-Plane builds their legs
+  from its own navdata: a SID's and a STAR's into the primary plan, an
+  approach's and its missed into the approach plan (brief 4.7 item 2).  A
+  procedure row with no ``PID`` (an editor from before FPLX7) is left out,
+  and the state reads PARTIAL with the first part left out named
+  (``XP NO APPROACH``).
 - **The read-back check** (brief 5.5, as corrected by 4.7 item 8): the idents
   in order, each type kept (X-Plane turns a fix its cycle lacks into a lat/lon
   entry, type 2048, with our ident and position, so that is ``XP NO FIX``), and
   each position within 0.5 nm (1 nm for an airport).  Read from the plugin's
-  entry list, never from the saved text, which X-Plane rewrites.
-- **Echoes** (brief 3.3): a plan is compared by content, as (ident, type,
-  airway) in order, never by text.  A new ``FPLLDSEQ`` whose content X-Plane
+  entry list, never from the saved text, which X-Plane rewrites.  A
+  procedure's legs are checked leg for leg against our slots, by ident and
+  position (``check``); one X-Plane cannot build is ``XP NO APP R30``, one it
+  builds differently ``XP APP R30 DIFFERS``, and either rolls the whole plan
+  back.
+- **Echoes** (brief 3.3): a plan is compared by content, the same check plus
+  the airway column, never by text.  A new ``FPLLDSEQ`` whose content X-Plane
   already holds is not sent again.
-- **X-Plane's own edits** are logged, and the state reads DIFFER, but nothing is
-  done about them: this slice only sends (FPLX6 brings the way back).
+- **Only on the ground** (FPLX5a, AER-7875): loading a plan puts X-Plane's
+  navigator on entry 0, and no call puts it back reliably.  On the sim bench
+  (2026-12-12) every way of re-selecting the leg toward GVO -- ``direct_to``,
+  ``set_dest``, a walk up the plan, delays and repeats, the plugin's own
+  rollback -- left the G1000 on GVO but flying the course of the leg after
+  it, 10 to 17 nm off, and 2 of 5 tries toward RZS did the same
+  (``doc/evidence/aer-7875-fplx5a-bench/``).  So a plan goes to X-Plane only
+  while ``IAS`` is below ``IAS.Vgnd``, the annunciator's own on-ground test.
+  In flight it is held (``XP HELD IN FLIGHT``), and with no usable airspeed
+  too (``XP HELD NO IAS``); it goes once the aircraft is on the ground.
+- **X-Plane's own edits** (FPLX6, AER-8025, brief 3.2, 5.5 and 7).  With
+  ``XFILL`` 1 they are logged, and the state reads DIFFER, but nothing is done
+  about them.  With ``XFILL`` 2 an edit crosses back: the adapter puts
+  X-Plane's plan on the ``XFPL`` block (``xfpl_block``: the saved text's
+  en-route lines and procedure names, ``XFSEQ`` last), and the one pyEfis
+  display configured as the importer rebuilds it from its own navdata and
+  commits it as an ordinary edit, or refuses the whole of it by name.  It
+  answers on ``XFACK``, after ``XFAMSG``.  The adapter never writes the route
+  block, so the editor stays its one writer.
+- **The glass wins a collision** (brief 3.2): an edit in X-Plane that arrives
+  while a commit on the glass has not reached X-Plane yet, or that the
+  importer finds behind a newer commit (``XFBASE``), is lost and said to be
+  lost (``XP EDIT LOST``), and X-Plane is sent the glass plan.
+- **At start-up** (on connect, or when ``XFILL`` goes on) a plan our engine
+  has loaded is sent; with none, and ``XFILL`` 2, X-Plane's plan is taken.
+  Either is annunciated (``XP SENT 4``, ``XP TAKEN 4``).
 
-The adapter is the one writer of ``XFSTAT`` and ``XFMSG``.  ``XFILL`` is the
-pilot's switch (0 off, 1 send).  The adapter only reads it.
+The adapter is the one writer of ``XFSTAT``, ``XFMSG`` and the ``XFPL``
+block.  ``XFILL`` is the pilot's switch (0 off, 1 send, 2 both ways).  The
+adapter only reads it, and ``XFACK`` and ``XFAMSG``, the importer's.
 """
 
 import collections
@@ -83,8 +119,18 @@ MAX_ENTRIES = 100
 # and old, so a display tells "lost" from "not in use" by this message.
 NO_LINK_MSG = "XP NO LINK"
 
+# XFMSG for a plan held back because loading it in flight would put X-Plane's
+# navigator on entry 0 (FPLX5a): in flight, or no airspeed to tell.
+HELD_IN_FLIGHT = "XP HELD IN FLIGHT"
+HELD_NO_IAS = "XP HELD NO IAS"
+
 # The first procedure part left out, by segment kind (FPLSfKIND).
 LEFT_OUT = {2: "SID", 3: "STAR", 4: "APPROACH", 5: "APPROACH"}
+# A procedure segment kind's .fms part; the missed goes with its approach.
+PART = {2: "SID", 3: "STAR", 4: "APP", 5: "APP"}
+# XPLMNavType of an entry X-Plane makes for a leg with no fix ("(413)",
+# "(INTC)", "VECTOR"; brief 4.7 item 2).  Never compared.
+NAV_UNKNOWN = 0
 
 LINK_LOST_S = 3.0       # the plugin sends a heartbeat a second
 RECONNECT_S = 2.0
@@ -95,6 +141,41 @@ SETTLE_MS = 4000        # until hello says otherwise
 
 # The keys the adapter needs, all in database/flightplan.yaml.
 KEYS = ("XFILL", "XFSTAT", "XFMSG", "FPLLDSEQ", "FPLSEQ", "FPLCOUNT")
+
+# --- the way back (FPLX6) ---------------------------------------------------
+# The .fms header lines that name a procedure's parts, and the XFPL key each
+# goes on (brief section 7), in the order X-Plane writes them.
+XF_HEADER = (("DEPRWY", "XFDEPRWY"), ("SID", "XFSID"), ("SIDTRANS", "XFSIDTR"),
+             ("DESRWY", "XFDESRWY"), ("STAR", "XFSTAR"), ("STARTRANS", "XFSTARTR"),
+             ("APP", "XFAPP"), ("APPTRANS", "XFAPPTR"))
+# A header line that means nothing without its procedure, which X-Plane
+# may still write (a runway picked with no SID), and the line it needs.
+XF_NEEDS = {"DEPRWY": ("SID",), "SIDTRANS": ("SID",), "STARTRANS": ("STAR",),
+            "APPTRANS": ("APP",), "DESRWY": ("STAR", "APP")}
+# Each en-route entry's fields on the XFPL block, and what a blank one holds.
+XF_FIELDS = (("ID", ""), ("TYPE", 0), ("VIA", ""), ("LAT", 0.0), ("LON", 0.0))
+# A .fms entry type to our slot type (FPLfTYPE: 1 airport, 2 VOR, 3 NDB,
+# 4 fix, 5 user waypoint).
+FPL_TYPE = {1: 1, 3: 2, 2: 3, 11: 4, 28: 5}
+FPL_USER = 5
+# The .fms via column's words that do not name an airway.
+NOT_AIRWAY = ("ADEP", "ADES", "DRCT")
+# How near a lat/lon entry of X-Plane's must be to a saved-text line to be
+# the same point: the text rounds to six decimals.
+SAME_POINT_DEG = 1e-4
+# The XFPL block, XFACK and XFAMSG; a database without them has no way back.
+BACK_KEYS = ("XFSEQ", "XFBASE", "XFCOUNT", "XFCYC", "XFACK", "XFAMSG",
+             "XF1ID", "XF100LON") + tuple(key for _name, key in XF_HEADER)
+
+# The importer's answer, a display's, should come within a second or two; a
+# first import may load its navdata.  Past this, no display is importing.
+IMPORT_TIMEOUT_S = 15.0
+# After the importer commits, the engine loads or refuses the plan within
+# its own cycle.
+IMPORT_LOAD_S = 5.0
+EDIT_LOST = "XP EDIT LOST"
+NOT_TAKEN = "XP NOT TAKEN"
+EDIT_REFUSED = "XP EDIT REFUSED"
 
 
 class Refused(Exception):
@@ -107,27 +188,120 @@ def _ident(point):
     return point.ident
 
 
-def expected_entries(plan):
-    """What X-Plane should read back for ``plan``: ``(entries, left_out)``.
+class Procedure:
+    """One procedure as sent: its .fms part (SID, STAR, APP), coded ident,
+    transition and runway, and the legs we expect X-Plane to build for it
+    (our points, in order)."""
 
-    ``entries`` are dicts in the plugin's entry shape (``id``, ``type`` as
-    XPLMNavType, ``lat``, ``lon``) plus ``fms`` (the .fms type) and ``via``.
-    ``left_out`` is the message for the first procedure part not sent, or "".
+    def __init__(self, part, pid, trn, rwy):
+        self.part, self.pid, self.trn, self.rwy = part, pid, trn, rwy
+        self.points = []
+
+    @property
+    def name(self):
+        return "%s %s" % (self.part, self.pid)
+
+
+class Expected:
+    """What we send and what X-Plane should read back for one plan.
+
+    ``entries`` are the en-route entries of the .fms text: dicts in the
+    plugin's entry shape (``id``, ``type`` as XPLMNavType, ``lat``, ``lon``)
+    plus ``fms`` (the .fms type) and ``via``.  ``procedures`` are the
+    procedures sent by name.  ``left_out`` is the message for the first
+    procedure part not sent, or ""."""
+
+    def __init__(self, entries, procedures, left_out):
+        self.entries = entries
+        self.procedures = procedures
+        self.left_out = left_out
+
+    def proc(self, part):
+        return next((p for p in self.procedures if p.part == part), None)
+
+    def header(self):
+        """The .fms header lines after ADEP and ADES, in the order X-Plane
+        12's parser names them (xplane-bench ``fmsplan.py``)."""
+        sid, star, app = self.proc("SID"), self.proc("STAR"), self.proc("APP")
+        lines = []
+        if sid:
+            if sid.rwy:
+                lines.append(("DEPRWY", sid.rwy))
+            lines.append(("SID", sid.pid))
+            if sid.trn:
+                lines.append(("SIDTRANS", sid.trn))
+        desrwy = (app.rwy if app and app.rwy else "") or (star.rwy if star else "")
+        if desrwy:
+            lines.append(("DESRWY", desrwy))
+        if star:
+            lines.append(("STAR", star.pid))
+            if star.trn:
+                lines.append(("STARTRANS", star.trn))
+        if app:
+            lines.append(("APP", app.pid))
+            if app.trn:
+                lines.append(("APPTRANS", app.trn))
+        return lines
+
+    def primary(self):
+        """X-Plane's primary plan as we expect it read back: the departure
+        airport, the SID's legs, the en-route entries, the STAR's legs and
+        the destination.  Each is ``(entry, procedure or None)``."""
+        sid, star = self.proc("SID"), self.proc("STAR")
+        rows = [(self.entries[0], None)]
+        rows += [(_leg(p), sid) for p in (sid.points if sid else ())]
+        rows += [(e, None) for e in self.entries[1:-1]]
+        rows += [(_leg(p), star) for p in (star.points if star else ())]
+        rows.append((self.entries[-1], None))
+        return _collapse(rows)
+
+    def approach(self):
+        app = self.proc("APP")
+        return _collapse([(_leg(p), app) for p in (app.points if app else ())])
+
+
+def _leg(point):
+    return {"id": point.ident, "type": None, "lat": point.lat, "lon": point.lon}
+
+
+def _collapse(rows):
+    """Consecutive rows with one ident made one.  X-Plane keeps both where
+    a SID ends at the first en-route fix (``RZS RZS``) and at a hold
+    (``WINCH WINCH``); our slots hold either once (brief 4.7 item 2)."""
+    out = []
+    for row in rows:
+        if out and out[-1][0]["id"] == row[0]["id"]:
+            continue
+        out.append(row)
+    return out
+
+
+def expected_plan(plan):
+    """What X-Plane should hold for ``plan``, as an ``Expected``.
+
     Raises Refused for a plan X-Plane cannot be given whole."""
     left_out = ""
     route = []
+    procs = {}
     for p in plan.points:
-        if p.kind in LEFT_OUT:
-            if not left_out:
-                left_out = "XP NO " + LEFT_OUT[p.kind]
+        if p.kind in PART:
+            part = PART[p.kind]
+            if part not in procs:
+                # An approach is named by its approach row; its missed row
+                # repeats the same three fields.
+                procs[part] = Procedure(part, p.pid, p.trn, p.rwy) if p.pid else None
+            proc = procs[part]
+            if proc is None:
+                if not left_out:
+                    left_out = "XP NO " + LEFT_OUT[p.kind]
+                continue
+            proc.points.append(p)
             continue
         route.append(p)
     if not route or route[0].type != "AIRPORT":
         raise Refused("XP NO DEPARTURE AIRPORT")
     if len(route) < 2 or route[-1].type != "AIRPORT":
         raise Refused("XP NO DESTINATION AIRPORT")
-    if len(route) > MAX_ENTRIES:
-        raise Refused("XP TOO LONG %d" % len(route))
     entries = []
     for i, p in enumerate(route):
         if i == 0:
@@ -139,16 +313,23 @@ def expected_entries(plan):
         entries.append({"id": _ident(p), "type": NAV_TYPE[p.type],
                         "fms": FMS_TYPE[p.type], "via": via,
                         "lat": p.lat, "lon": p.lon})
-    return entries, left_out
+    expected = Expected(entries, [p for p in procs.values() if p], left_out)
+    if len(expected.primary()) > MAX_ENTRIES:
+        raise Refused("XP TOO LONG %d" % len(expected.primary()))
+    return expected
 
 
-def fms_text(entries, cycle=""):
-    """The X-Plane 1100 .fms text that loads ``entries``."""
+def fms_text(expected, cycle=""):
+    """The X-Plane 1100 .fms text that loads ``expected``."""
+    entries = expected.entries
     lines = ["I", "1100 Version"]
     if cycle:
         lines.append("CYCLE %s" % cycle)
-    lines += ["ADEP %s" % entries[0]["id"], "ADES %s" % entries[-1]["id"],
-              "NUMENR %d" % len(entries)]
+    lines.append("ADEP %s" % entries[0]["id"])
+    lines += ["%s %s" % kv for kv in expected.header() if kv[0] in ("DEPRWY", "SID", "SIDTRANS")]
+    lines.append("ADES %s" % entries[-1]["id"])
+    lines += ["%s %s" % kv for kv in expected.header() if kv[0] not in ("DEPRWY", "SID", "SIDTRANS")]
+    lines.append("NUMENR %d" % len(entries))
     for e in entries:
         lines.append("%d %s %s 0.000000 %.6f %.6f" % (
             e["fms"], e["id"], e["via"], e["lat"], e["lon"]))
@@ -180,65 +361,127 @@ def _text_vias(text):
     return vias
 
 
-def canonical(entries, approach=(), vias=None):
-    """A plan's content for the echo test (brief 3.3): (ident, type, via) in
-    order, and the approach plan's idents.  ``vias`` overrides each entry's
-    ``via``; None where the text did not carry them (the 737 FMS saves no
-    en-route lines, brief 4.7 item 1), which compares on (ident, type)."""
-    if vias is None:
-        rows = tuple((e["id"], int(e["type"])) for e in entries)
-    else:
-        rows = tuple((e["id"], int(e["type"]), v) for e, v in zip(entries, vias))
-    return rows, tuple(e["id"] for e in approach)
-
-
 def canonical_xp(message):
-    """The canonical form of a plugin plan message (plan, pushed or
-    rolled_back), as comparable with ``canonical_ours``."""
+    """A plugin plan message's content (plan, pushed or rolled_back): the
+    (ident, type) of each entry of both plans, and the saved text's airway
+    column.  Compares one X-Plane plan with another (a rollback with the
+    plan before it)."""
     entries = message.get("entries") or {}
-    primary = entries.get("primary") or []
+    return (tuple((e.get("id"), int(e.get("type", 0))) for e in entries.get("primary") or []),
+            tuple((e.get("id"), int(e.get("type", 0))) for e in entries.get("approach") or []),
+            tuple(_text_vias(message.get("plan"))))
+
+
+def holds(expected, message):
+    """Whether X-Plane holds ``expected`` (brief 3.3's echo test): the
+    read-back check passes and the saved text has our airway column.  The
+    737 FMS saves no en-route lines (brief 4.7 item 1); there the column is
+    not compared."""
+    if check(expected, message):
+        return False
     vias = _text_vias(message.get("plan"))
-    return canonical(primary, entries.get("approach") or [],
-                     vias if len(vias) == len(primary) else None)
+    if len(vias) != len(expected.entries):
+        return True
+    return vias == [e["via"] for e in expected.entries]
 
 
-def canonical_ours(entries, xp_message=None):
-    """Our expected entries in canonical form.  Compared on (ident, type) only
-    when X-Plane's text did not carry the via column."""
-    with_via = True
-    if xp_message is not None:
-        primary = (xp_message.get("entries") or {}).get("primary") or []
-        with_via = len(_text_vias(xp_message.get("plan"))) == len(primary)
-    return canonical(entries, (), [e["via"] for e in entries] if with_via else None)
+def _readback(got, keep=()):
+    """X-Plane's entries as comparable with ours: no entry for a leg with no
+    fix, a runway X-Plane adds to a procedure (a SID's ``RW25``) only where
+    we have it too (idents in ``keep``), and consecutive repeats once."""
+    rows = []
+    for e in got:
+        ident = e.get("id")
+        if int(e.get("type", 0)) == NAV_UNKNOWN:
+            continue
+        if int(e.get("type", 0)) == NAV_LATLON and str(ident).startswith("RW") \
+                and ident not in keep:
+            continue
+        rows.append(e)
+    return [e for e, _ in _collapse([(e, None) for e in rows])]
+
+
+def _moved(want, have, tol):
+    nm = geo.distance_nm(want["lat"], want["lon"],
+                         float(have.get("lat", 0.0)), float(have.get("lon", 0.0)))
+    return "XP MOVED %s %.1fNM" % (want["id"], nm) if nm > tol else ""
+
+
+def _proc_failure(proc, others, got):
+    """``XP NO APP R30`` when X-Plane built none of the procedure's own legs
+    (its cycle lacks it), else ``XP APP R30 DIFFERS``.  ``others`` are the
+    idents the procedure shares with the rest of the plan (a junction)."""
+    mine = {p.ident for p in proc.points} - set(others)
+    if not mine & {e.get("id") for e in got}:
+        return "XP NO %s" % proc.name
+    return "XP %s DIFFERS" % proc.name
 
 
 def check(expected, message):
     """The first failure of a read-back against ``expected``, or "" when X-Plane
-    holds the plan we sent (brief 5.5)."""
+    holds the plan we sent (brief 5.5).
+
+    An en-route entry keeps its ident, type and position.  A procedure leg
+    keeps its ident and position; its type is X-Plane's (a runway reads back
+    as a lat/lon entry)."""
     entries = message.get("entries") or {}
-    got = entries.get("primary") or []
-    for i, want in enumerate(expected):
+    want = expected.primary()
+    enroute_ids = [e["id"] for e in expected.entries]
+    keep = {w["id"] for w, _ in want} | {w["id"] for w, _ in expected.approach()}
+    got_primary = entries.get("primary") or []
+    got = _readback(got_primary, keep)
+    for i, (w, proc) in enumerate(want):
         if i >= len(got):
-            return "XP NO FIX %s" % want["id"]
+            if proc is not None:
+                return _proc_failure(proc, enroute_ids, got_primary)
+            return "XP NO FIX %s" % w["id"]
         have = got[i]
-        if have.get("id") != want["id"]:
+        if have.get("id") != w["id"]:
+            if proc is not None:
+                return _proc_failure(proc, enroute_ids, got_primary)
             later = [e.get("id") for e in got[i + 1:]]
-            if want["id"] in later:
+            if w["id"] in later:
                 return "XP EXTRA %s" % have.get("id")
-            return "XP NO FIX %s" % want["id"]
-        if int(have.get("type", 0)) != want["type"]:
+            return "XP NO FIX %s" % w["id"]
+        if proc is None and int(have.get("type", 0)) != w["type"]:
             if int(have.get("type", 0)) == NAV_LATLON:
-                return "XP NO FIX %s" % want["id"]
-            return "XP TYPE %s" % want["id"]
-        nm = geo.distance_nm(want["lat"], want["lon"],
-                             float(have.get("lat", 0.0)), float(have.get("lon", 0.0)))
-        tol = AIRPORT_TOL_NM if want["type"] == NAV_TYPE["AIRPORT"] else FIX_TOL_NM
-        if nm > tol:
-            return "XP MOVED %s %.1fNM" % (want["id"], nm)
-    if len(got) > len(expected):
-        return "XP EXTRA %s" % got[len(expected)].get("id")
-    if entries.get("approach"):
-        return "XP APPROACH DIFFERS"
+                return "XP NO FIX %s" % w["id"]
+            return "XP TYPE %s" % w["id"]
+        if (proc is None and w["type"] == NAV_TYPE["AIRPORT"]) or str(w["id"]).startswith("RW"):
+            tol = AIRPORT_TOL_NM
+        else:
+            tol = FIX_TOL_NM
+        moved = _moved(w, have, tol)
+        if moved:
+            return moved
+    if len(got) > len(want):
+        return "XP EXTRA %s" % got[len(want)].get("id")
+    return _check_approach(expected, entries.get("approach") or [], keep,
+                           [w["id"] for w, _ in want])
+
+
+def _check_approach(expected, got_approach, keep, primary_ids):
+    app = expected.proc("APP")
+    if app is None:
+        return "XP APPROACH DIFFERS" if got_approach else ""
+    want = expected.approach()
+    got = _readback(got_approach, keep)
+    # X-Plane's approach plan opens at the fix the approach starts from
+    # (brief 4.7 item A).  Where that fix is also the last fix before the
+    # destination (an airway or a STAR ending there), our slots hold it
+    # once, on the earlier segment.
+    if got and want and got[0].get("id") != want[0][0]["id"] \
+            and len(primary_ids) > 1 and got[0].get("id") == primary_ids[-2]:
+        got = got[1:]
+    if not got:
+        return "XP NO %s" % app.name
+    if [e.get("id") for e in got] != [w["id"] for w, _ in want]:
+        return _proc_failure(app, primary_ids, got_approach)
+    for w, have in zip((w for w, _ in want), got):
+        tol = AIRPORT_TOL_NM if str(w["id"]).startswith("RW") else FIX_TOL_NM
+        moved = _moved(w, have, tol)
+        if moved:
+            return moved
     return ""
 
 
@@ -261,6 +504,107 @@ def align(plan, message):
                 break
         out.append((p.ident, where))
     return out
+
+
+def route_canonical(header, rows):
+    """Brief 3.3's content form of a plan, to compare one side's with the
+    other's: the procedure names, and each en-route entry's (ident, type,
+    airway), a user waypoint's ident cut as X-Plane's saved text cuts it.
+    Positions and altitudes belong to the navdata and are left out."""
+    head = tuple((name, str(header.get(name) or "")) for name, _key in XF_HEADER)
+    body = tuple((ident[:USER_IDENT_MAX] if typ == FPL_USER else ident, typ, via)
+                 for ident, typ, via in rows)
+    return head, body
+
+
+def expected_canonical(expected):
+    """``route_canonical`` of a plan we send (an ``Expected``)."""
+    rows = [(e["id"], FPL_TYPE[e["fms"]], "" if e["via"] in NOT_AIRWAY else e["via"])
+            for e in expected.entries]
+    return route_canonical(dict(expected.header()), rows)
+
+
+class XfplBlock:
+    """X-Plane's plan as the XFPL block carries it.  ``entries`` are dicts
+    (``id``, ``type`` as FPLfTYPE, ``via``, "" for direct, ``lat``, ``lon``)
+    from the departure to the destination; ``header`` maps the .fms header
+    names (``SID``, ``APP``, ...) to their values; ``cycle`` is X-Plane's;
+    ``dropped`` are the idents X-Plane listed after the destination."""
+
+    def __init__(self, entries, header, cycle, dropped):
+        self.entries = entries
+        self.header = header
+        self.cycle = cycle
+        self.dropped = dropped
+
+    def canonical(self):
+        return route_canonical(self.header,
+                               [(e["id"], e["type"], e["via"]) for e in self.entries])
+
+
+def _whole_ident(ident, lat, lon, primary):
+    """A user waypoint's ident as X-Plane's entry list has it: its saved
+    text keeps only five characters (brief 4.7 item 6)."""
+    for e in primary:
+        if int(e.get("type", 0)) == NAV_LATLON and str(e.get("id", "")).startswith(ident) \
+                and abs(float(e.get("lat", 0.0)) - lat) < SAME_POINT_DEG \
+                and abs(float(e.get("lon", 0.0)) - lon) < SAME_POINT_DEG:
+            return str(e["id"])
+    return ident
+
+
+def xfpl_block(message):
+    """X-Plane's plan in a plugin plan message, as an ``XfplBlock``.
+
+    Built from the saved text, which is the only place that names the
+    procedures and each entry's airway: its en-route lines are the plan's own
+    entries, and a SID's, a STAR's and an approach's legs are not among them
+    (brief 4.7 items 1 and 2).  A line after the destination is an off-route
+    direct-to, which the G1000 appends there (item 4), and is left out.
+    Raises Refused when the text has no en-route lines but the plan has
+    entries (the 737 FMS saves none, item 1), or a line of a type we have no
+    slot for."""
+    text = message.get("plan") or ""
+    primary = (message.get("entries") or {}).get("primary") or []
+    names = {name for name, _key in XF_HEADER}
+    header, cycle, lines, numenr = {}, "", [], False
+    for raw in text.splitlines():
+        parts = raw.split()
+        if not parts:
+            continue
+        if not numenr:
+            if parts[0] == "NUMENR":
+                numenr = True
+            elif len(parts) >= 2 and parts[0] == "CYCLE":
+                cycle = parts[1]
+            elif len(parts) >= 2 and parts[0] in names:
+                header[parts[0]] = parts[1].upper()
+            continue
+        if len(parts) >= 6 and parts[0].isdigit():
+            lines.append(parts)
+    header = {k: v for k, v in header.items()
+              if any(header.get(n) for n in XF_NEEDS.get(k, (k,)))}
+    if not lines and primary:
+        raise Refused("XP NO ROUTE IN SAVE")
+    entries, dropped = [], []
+    for parts in lines:
+        if entries and entries[-1]["end"]:
+            dropped.append(parts[1].upper())
+            continue
+        fms, ident, via = int(parts[0]), parts[1].upper(), parts[2].upper()
+        if fms not in FPL_TYPE:
+            raise Refused("XP %s TYPE %d" % (ident, fms))
+        lat, lon = float(parts[4]), float(parts[5])
+        if FPL_TYPE[fms] == FPL_USER:
+            ident = _whole_ident(ident, lat, lon, primary)
+        entries.append({"id": ident, "type": FPL_TYPE[fms],
+                        "via": "" if via in NOT_AIRWAY else via,
+                        "lat": lat, "lon": lon, "end": via == "ADES"})
+    if len(entries) > MAX_ENTRIES:
+        raise Refused("XP TOO LONG %d" % len(entries))
+    for e in entries:
+        del e["end"]
+    return XfplBlock(entries, header, cycle, dropped)
 
 
 class Crossfill:
@@ -290,6 +634,8 @@ class Crossfill:
         self.port = int(config.get("port", PORT))
         self.device = int(config.get("device", 0))
         self.enabled = self._keys_present()
+        # The way back (FPLX6) needs the XFPL block, XFACK and XFAMSG.
+        self.back = self.enabled and self._back_keys_present()
         self.sock = None
         self.rx = b""
         self.lock = threading.Lock()
@@ -305,7 +651,7 @@ class Crossfill:
         if self.enabled and path:
             self.raw_log = open(path, "a", encoding="utf-8")
         if self.enabled:
-            for key in ("FPLLDSEQ", "XFILL"):
+            for key in ("FPLLDSEQ", "XFILL") + (("XFACK",) if self.back else ()):
                 cb = self._flag_callback(key)
                 parent.db_callback_add(key, cb)
                 self.callbacks.append((key, cb))
@@ -325,6 +671,16 @@ class Crossfill:
             return False
         return True
 
+    def _back_keys_present(self):
+        listed = set(self.parent.db_list())
+        missing = [key for key in BACK_KEYS if key not in listed]
+        if missing:
+            self.log.warning(
+                "xplane: crossfill: no way back (XFILL 2 sends only): the database "
+                "has no %s (database/flightplan.yaml predates FPLX6)", ", ".join(missing))
+            return False
+        return True
+
     def _flag_callback(self, key):
         def callback(_key, _value, _udata):
             self.flags.append(key)
@@ -340,7 +696,12 @@ class Crossfill:
         self.first_sync = True   # the next send is annunciated (brief 3.2)
         self.retry_at = 0.0
         self.last_rx = 0.0
-        self.sent = None         # what the last good push expected back
+        self.sent = None         # the Expected of the last good push
+        self.held = False        # a send waits for the ground (FPLX5a)
+        self.take = None         # X-Plane's plan on the XFPL block, unanswered
+        self.taken = None        # the last one the importer committed
+        self.note = ""           # XP EDIT LOST, kept on the message ...
+        self.note_for = None     # ... until a plan other than this one is sent
 
     # --- the bus ------------------------------------------------------------
     def _read(self, key):
@@ -351,6 +712,25 @@ class Crossfill:
             return int(self._read("XFILL")[0])
         except (KeyError, TypeError, ValueError):
             return 0
+
+    def both_ways(self):
+        """XFILL 2, on a database that has the XFPL block."""
+        return self.back and self.xfill() == 2
+
+    def on_ground(self):
+        """True on the ground, False in flight, None when the airspeed cannot
+        tell: ``IAS`` below ``IAS.Vgnd``, as the annunciator's ``on_ground``
+        condition reads it.  An old, bad or failed ``IAS``, or no ``Vgnd``,
+        is None."""
+        try:
+            item = self.parent.db_get_item("IAS")
+            vgnd = item.get_aux_value("Vgnd")
+        except (KeyError, AttributeError):
+            return None
+        ias, _annunciate, old, bad, fail, _secfail = item.value
+        if vgnd is None or ias is None or old or bad or fail:
+            return None
+        return float(ias) < float(vgnd)
 
     def _publish(self, status=None, message=None, lost=False):
         """Write XFSTAT (refreshed every call, so it goes old when the link
@@ -480,11 +860,116 @@ class Crossfill:
         ids = " ".join(e.get("id", "?") for e in (msg.get("entries") or {}).get("primary") or [])
         self.log.info("xplane: crossfill: X-Plane plan edited in the sim, gen %s: %s",
                       msg.get("gen"), ids)
+        if self.both_ways():
+            self._edited(msg)
+            return
         if self.pending is None and self.sent is not None:
-            entries, left_out = self.sent
-            if canonical_ours(entries, msg) != canonical_xp(msg):
+            if not holds(self.sent, msg):
                 # Send only: the edit stays in X-Plane until the next send.
                 self._publish(DIFFER, "XP EDITED IN SIM")
+
+    # --- the way back (FPLX6) -------------------------------------------------
+    def _edited(self, msg):
+        """An edit in X-Plane, with XFILL 2: offered to the importer, unless
+        it is our own plan back or it collides with a commit on the glass."""
+        settled = self.pending is None
+        if settled and self.sent is not None and holds(self.sent, msg):
+            return
+        try:
+            route = xfpl_block(msg)
+        except Refused as e:
+            self._publish(DIFFER, str(e))
+            return
+        if route.dropped:
+            # An off-route direct-to: the G1000 lists the fix after the
+            # destination (brief 4.7 item 4).  Not a change of route.
+            self.log.info("xplane: crossfill: after the destination, not taken: %s",
+                          " ".join(route.dropped))
+        canon = route.canonical()
+        if settled and self.sent is not None and canon == expected_canonical(self.sent):
+            return
+        if not settled or self.held or self.want_sync or "FPLLDSEQ" in self.flags:
+            # The glass committed a plan X-Plane has not taken yet.
+            self._lost()
+            return
+        self._offer(route)
+
+    def _lost(self):
+        """The glass wins a collision (brief 3.2): X-Plane's edit is lost,
+        said to be lost, and X-Plane is sent the glass plan."""
+        self.log.warning("xplane: crossfill: an edit in X-Plane met a commit on the "
+                         "glass; the glass plan wins")
+        self.note, self.note_for = EDIT_LOST, None
+        self.want_sync = True
+        self._publish(DIFFER, EDIT_LOST)
+
+    def _offer(self, route):
+        """X-Plane's plan on the XFPL block for the importer: every entry,
+        the header, XFCOUNT and XFBASE, then XFSEQ last."""
+        read, write = self._read, self.parent.db_write
+        seq = max(int(read("XFSEQ")[0] or 0), abs(int(read("XFACK")[0] or 0))) + 1
+        old = int(read("XFCOUNT")[0] or 0)
+        for n in range(1, max(len(route.entries), old) + 1):
+            e = route.entries[n - 1] if n <= len(route.entries) else \
+                {name.lower(): blank for name, blank in XF_FIELDS}
+            write("XF%dID" % n, e["id"])
+            write("XF%dTYPE" % n, e["type"])
+            write("XF%dVIA" % n, e["via"])
+            write("XF%dLAT" % n, e["lat"])
+            write("XF%dLON" % n, e["lon"])
+        for name, key in XF_HEADER:
+            write(key, route.header.get(name, ""))
+        write("XFCYC", route.cycle)
+        write("XFCOUNT", len(route.entries))
+        write("XFBASE", int(read("FPLSEQ")[0] or 0))
+        write("XFSEQ", seq)
+        self.take = {"seq": seq, "canon": route.canonical(), "count": len(route.entries),
+                     "deadline": self.clock() + IMPORT_TIMEOUT_S}
+        self.log.info("xplane: crossfill: X-Plane's plan offered to the importer as XFSEQ %d: "
+                      "%s%s", seq, " ".join("%s(%s)" % (e["id"], e["via"] or "DRCT")
+                                            for e in route.entries),
+                      "".join(" %s=%s" % kv for kv in sorted(route.header.items())))
+        self._publish(SYNCING)
+
+    def _answered(self):
+        """The importer's XFACK: XFSEQ when it committed X-Plane's plan,
+        -XFSEQ when it refused it, XFAMSG saying why."""
+        t = self.take
+        if t is None:
+            return
+        try:
+            ack = int(self._read("XFACK")[0])
+        except (KeyError, TypeError, ValueError):
+            return
+        if ack == t["seq"]:
+            self.take = None
+            self.note, self.note_for = "", None
+            self.taken = {"canon": t["canon"], "count": t["count"],
+                          "fplseq": int(self._read("FPLSEQ")[0] or 0),
+                          "check_at": self.clock() + IMPORT_LOAD_S}
+            self.log.info("xplane: crossfill: XFSEQ %d committed by the importer as FPLSEQ %d",
+                          t["seq"], self.taken["fplseq"])
+        elif ack == -t["seq"]:
+            self.take = None
+            reason = str(self._read("XFAMSG")[0] or "").strip() or EDIT_REFUSED
+            self.log.warning("xplane: crossfill: XFSEQ %d refused by the importer: %s",
+                             t["seq"], reason)
+            if reason == EDIT_LOST:
+                self._lost()
+            else:
+                self._publish(DIFFER, reason)
+
+    def _taken_in_step(self, expected):
+        """Whether X-Plane holds, unchanged, the plan the importer took, and
+        ``expected`` (what the engine loaded) is that plan: in step with
+        nothing to send, though the procedures' legs are each side's own."""
+        if self.taken is None or self.xp_plan is None:
+            return False
+        try:
+            xp = xfpl_block(self.xp_plan).canonical()
+        except Refused:
+            return False
+        return xp == self.taken["canon"] == expected_canonical(expected)
 
     def _pushed(self, msg):
         p = self.pending
@@ -494,16 +979,19 @@ class Crossfill:
             return
         before = self.xp_plan
         self.xp_plan = msg
-        failure = check(p["entries"], msg)
+        expected = p["expected"]
+        failure = check(expected, msg)
         if not failure:
             self.pending = None
-            self.sent = (p["entries"], p["left_out"])
+            self.sent = expected
+            if self.note:
+                self.note_for = expected_canonical(expected)
             self.log.info("xplane: crossfill: gen %d in X-Plane, %d entries; align %s",
-                          p["gen"], len(p["entries"]),
+                          p["gen"], len(expected.entries),
                           " ".join("%s=%s" % (i, "%s%d" % w if w else "-")
                                    for i, w in align(p["plan"], msg)))
-            self._publish(PARTIAL if p["left_out"] else IN_STEP,
-                          self._sent_message(len(p["entries"]), p["left_out"]))
+            self._publish(PARTIAL if expected.left_out else IN_STEP,
+                          self._sent_message(len(expected.entries), expected.left_out))
             self.first_sync = False
             return
         self.log.warning("xplane: crossfill: gen %d read back wrong (%s); rolling back",
@@ -543,12 +1031,14 @@ class Crossfill:
     def _sent_message(self, count, left_out):
         """XFMSG after a good send: the first after connect or switch-on is
         never quiet (brief 3.2); the first part left out is always named."""
-        parts = []
-        if self.first_sync:
-            parts.append("XP SENT %d" % count)
-        if left_out:
-            parts.append(left_out[3:] if parts else left_out)
-        return ", ".join(parts)
+        return self._join("XP SENT %d" % count if self.first_sync else "", left_out)
+
+    def _join(self, *parts):
+        """One XFMSG from several messages, ``XP EDIT LOST`` first while it
+        stands: ``XP EDIT LOST, SENT 4, NO APPROACH``."""
+        parts = [p for p in (self.note,) + parts if p]
+        return ", ".join(p if i == 0 else p[3:] if p.startswith("XP ") else p
+                         for i, p in enumerate(parts))
 
     def _settle_s(self):
         hello = self.hello or {}
@@ -558,6 +1048,7 @@ class Crossfill:
     def sync(self):
         """Send the loaded plan if X-Plane does not hold it already."""
         self.want_sync = False
+        self.held = False
         hello = self.hello or {}
         if hello.get("proto") != PROTO or not hello.get("api"):
             return
@@ -565,39 +1056,74 @@ class Crossfill:
         if plan is None:
             xp_empty = not ((self.xp_plan or {}).get("entries") or {}).get("primary")
             self.log.info("xplane: crossfill: nothing to send: %s", why)
-            if why.startswith("No flight plan"):
+            if why.startswith("No flight plan") and not xp_empty and self.both_ways():
+                # The start-up rule (brief 3.2): with no plan of ours, X-Plane's.
+                self._take_at_start()
+            elif why.startswith("No flight plan"):
                 self._publish(IN_STEP if xp_empty else DIFFER, "" if xp_empty else "XP OWN PLAN")
             elif self.status in (None, NO_LINK, SYNCING):
                 self._publish(DIFFER, "")
             return
         try:
-            entries, left_out = expected_entries(plan)
+            expected = expected_plan(plan)
         except Refused as e:
             self._publish(DIFFER, str(e))
             return
-        if self.xp_plan is not None and \
-                canonical_ours(entries, self.xp_plan) == canonical_xp(self.xp_plan):
+        if self.note and self.note_for is not None and expected_canonical(expected) != self.note_for:
+            self.note, self.note_for = "", None
+        if self._taken_in_step(expected):
+            # The plan the importer took from X-Plane, now loaded: nothing to
+            # send back.
+            self.sent = expected
+            self._publish(PARTIAL if expected.left_out else IN_STEP, self._join(
+                "XP TAKEN %d" % self.taken["count"] if self.first_sync else "", expected.left_out))
+            self.taken = None
+            self.first_sync = False
+            return
+        if self.xp_plan is not None and holds(expected, self.xp_plan):
             # Already there: an echo, a recommit of the same route, or a
             # reconnect to a sim that kept it.
-            self.sent = (entries, left_out)
-            self._publish(PARTIAL if left_out else IN_STEP, left_out)
+            self.sent = expected
+            if self.note:
+                self.note_for = expected_canonical(expected)
+            self._publish(PARTIAL if expected.left_out else IN_STEP, self._join(expected.left_out))
             self.first_sync = False
+            return
+        ground = self.on_ground()
+        if ground is not True:
+            # A load in flight puts X-Plane on entry 0, and nothing puts it
+            # back on its leg reliably (FPLX5a): wait for the ground.
+            self.held = True
+            self.log.info("xplane: crossfill: plan held: %s",
+                          "in flight" if ground is False else "no airspeed")
+            self._publish(DIFFER, self._join(HELD_IN_FLIGHT if ground is False else HELD_NO_IAS))
             return
         cycle = str(self._read("FPLDBCYC")[0] or "") if "FPLDBCYC" in self.parent.db_list() else ""
         if not (cycle.isdigit() and len(cycle) == 4):
             cycle = text_cycle((self.xp_plan or {}).get("plan"))
         gen = self.gen_seen + 1
         self.gen_seen = gen
-        self.pending = {"op": "push", "gen": gen, "entries": entries, "left_out": left_out,
-                        "plan": plan,
+        self.pending = {"op": "push", "gen": gen, "expected": expected, "plan": plan,
                         "deadline": self.clock() + self._settle_s() + READBACK_GRACE_S}
-        self.log.info("xplane: crossfill: sending gen %d: %s", gen,
-                      " ".join("%s(%s)" % (e["id"], e["via"]) for e in entries))
+        self.log.info("xplane: crossfill: sending gen %d: %s%s", gen,
+                      " ".join("%s(%s)" % (e["id"], e["via"]) for e in expected.entries),
+                      "".join(" %s=%s" % kv for kv in expected.header()))
         self._publish(SYNCING)
-        req = {"op": "push", "gen": gen, "plan": fms_text(entries, cycle)}
+        req = {"op": "push", "gen": gen, "plan": fms_text(expected, cycle)}
         if self.device:
             req["device"] = self.device
         self.send(req)
+
+    def _take_at_start(self):
+        try:
+            route = xfpl_block(self.xp_plan)
+        except Refused as e:
+            self._publish(DIFFER, str(e))
+            return
+        if route.entries:
+            self._offer(route)
+        else:
+            self._publish(IN_STEP, "")
 
     def tick(self):
         """Timers and flagged work.  Run often from the link thread."""
@@ -606,9 +1132,11 @@ class Crossfill:
             key = self.flags.popleft()
             if key == "FPLLDSEQ":
                 self.want_sync = True
-            elif key == "XFILL" and self.xfill() == 1:
+            elif key == "XFILL" and self.xfill() in (1, 2):
                 self.first_sync = True
                 self.want_sync = True
+            elif key == "XFACK":
+                self._answered()
         if not self.link:
             return
         if now - self.last_rx > LINK_LOST_S:
@@ -628,8 +1156,30 @@ class Crossfill:
                 self.log.error("xplane: crossfill: no answer to the rollback of gen %d", p["gen"])
                 self._publish(DIFFER, p["failure"])
             return
-        if self.want_sync and self.pending is None and self.hello is not None \
-                and self.xp_plan is not None and now >= self.retry_at:
+        if self.held and self.pending is None:
+            ground = self.on_ground()
+            if ground:
+                self.want_sync = True
+            else:
+                # still held; the message follows the airspeed's reason
+                self._publish(None, self._join(HELD_IN_FLIGHT if ground is False else HELD_NO_IAS))
+        t = self.take
+        if t is not None and now > t["deadline"]:
+            # No display answered: none is configured as the importer.
+            self.take = None
+            self.log.warning("xplane: crossfill: no answer to XFSEQ %d from an importer", t["seq"])
+            self._publish(DIFFER, NOT_TAKEN)
+        tk = self.taken
+        if tk is not None and tk["check_at"] is not None and now >= tk["check_at"]:
+            tk["check_at"] = None
+            seq, loaded = int(self._read("FPLSEQ")[0] or 0), int(self._read("FPLLDSEQ")[0] or 0)
+            if seq == tk["fplseq"] and loaded != seq:
+                # The engine refused the commit (FPLMSG says why): our plan
+                # is the one before, and X-Plane keeps its edit.
+                self.taken = None
+                self._publish(DIFFER, EDIT_REFUSED)
+        if self.want_sync and self.pending is None and self.take is None \
+                and self.hello is not None and self.xp_plan is not None and now >= self.retry_at:
             self.sync()
 
     # --- the thread ---------------------------------------------------------------

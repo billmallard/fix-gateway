@@ -188,7 +188,7 @@ keys:
 | `name` | The page's name in the panel's header, 1 to 31 bytes, unique among the pages. Default `TESSERA`. |
 | `focus` | A bool key pulsed when a rail tap opens the page. Optional. |
 | `views` | Names of the page's views, as `[LISTEN, LEVELS]`. A key with `view` shows only in that view, a key without one in every view. A rail tap opens the first. Optional. |
-| `stations` | A key with `{s}` in its name, as `AUD{s}RX`. The page then shows one station at a time, and the stations are 1 to the last number for which that key exists in the database (the audio panel's `h`). Optional. |
+| `stations` | A key with `{s}` in its name, as `AUD{s}MIC`. The page then shows one station at a time, and the stations are 1 to the last number for which that key exists in the database (the audio panel's `h`). Optional. |
 | `health` | A key whose old, bad or failed value means the page's state is not being kept, as `AUDPATH`. Then every lamp key reads NO DATA, every value is drawn as old, and a `command` press writes nothing. Optional. |
 | `keys` | The keys, as below. |
 
@@ -483,12 +483,16 @@ configurator does not edit them (TESS8).
 The top row is the same in both views: SEAT first, because every station key
 acts on the seat it shows, then the aircraft's MODE, the seat's ISO and ALERTS,
 the audio path and the view switch. The listen view's radios fill the two rows
-below, with keys 12 and 17 empty.
+below, with keys 11, 12 and 17 empty. Every receiver lamp is what the seat
+hears: there is no RADIOS key over them. AUD0d (fix-gateway#428, AER-8024)
+retired it, because a seat could show COM 2 lit with RADIOS off and hear
+nothing, and MODE CREW left the cabin's receivers lit while turning RADIOS off.
+Key 11 is free.
 
 Left to right, top to bottom: the pilot's seat at first boot (mode ALL, mic on
-COM1); the copilot's seat after `MODE ISO`, off the radios as the usual panels do
-(brief D3); a passenger's seat, with no mic select, isolated (ISO lit), off the
-radios, hearing the alerts, and MODE shown SET BY CREW; and the levels view. Drawn by the firmware's
+COM1); the copilot's seat after `MODE ISO`, every receiver dark, off the radios as
+the usual panels do (brief D3); a passenger's seat after `MODE CREW`, with no mic
+select, isolated (ISO lit), every receiver dark, hearing the alerts, and MODE shown SET BY CREW; and the levels view. Drawn by the firmware's
 own renderer (`images/tessera/README.md` has the commands).
 
 ![The audio path: ANALOG, UNKNOWN, PENDING, and the audio plugin stopped](images/tessera/audio_path.png)
@@ -505,8 +509,7 @@ plugin has stopped and `AUDPATH` is old: every lamp greyed, NO DATA.
 | 5 | AUDIO PATH: NONE, DIGITAL, ANALOG, SIM, UNKNOWN, PENDING | ANALOG, UNKNOWN and PENDING (`AUDPATH` 2, 4, 5) are amber, and so is NO DATA when `AUDPATH` is old | nothing |
 | 6 | LEVELS / LISTEN | | nothing: the other view |
 | 7, 9 | MIC 1, MIC 2 | `AUDsMIC` is 1, 2 | `MIC s 1` or `MIC s 2` when dark, `MIC s 0` when lit (intercom only). Grey, CREW ONLY, at a passenger's seat (I3) |
-| 8, 10, 13-16 | COM 1, COM 2, NAV 1, NAV 2, ADF, MKR | `AUDsCOM1` ... `AUDsMKR` | `LISTEN s <source> ON` when dark, `OFF` when lit |
-| 11 | RADIOS | `AUDsRX` | `RX s ON` / `OFF`. ALWAYS ON at the pilot's seat, with no press (I1) |
+| 8, 10, 13-16 | COM 1, COM 2, NAV 1, NAV 2, ADF, MKR | `AUDsCOM1` ... `AUDsMKR` | `LISTEN s <source> ON` when dark, `OFF` when lit. At the pilot's seat, the COM the mic selects cannot be turned off (I1): the press is sent, refused, and the lamp stays lit |
 | 7, 10, 13 (levels) | VOLUME, ALERT LEVEL, SQUELCH | | nothing: `AUDsVOL` in dB, `AUDsALRTV` in dB above the alert floor, `AUDSQL` |
 | 8, 9, 11, 12, 14, 15 (levels) | - and + | | `VOLSTEP s -2` / `+2`, `ALRTSTEP s -2` / `+2`, `SQLSTEP -1` / `+1` |
 | 18 | the gear | | pulses `SYSMENU`, as on every page |
@@ -549,7 +552,7 @@ What the page keeps to, from the brief:
   NONE, DIGITAL and SIM are white.
 - **Short centres.** A lit ring draws over a centre wider than its inside,
   about 88 px: `TX COM1` drew as `X COM1`. So a lamp key's text is at most 6
-  characters (`RADIOS` fits), the plugin refuses a longer one, and the mic keys
+  characters (`ALERTS` fits), the plugin refuses a longer one, and the mic keys
   read MIC 1 and MIC 2. Four wide capitals overrun it too, because the firmware
   draws 4 characters at its largest size and 5 one size down: the plugin sends
   a lamp or step centre of 4 or 5 characters with a space each side (` CREW `,
@@ -573,7 +576,7 @@ refuses a press that has one, saying so.
 | Step | What the plugin does |
 |---|---|
 | Open | Opens the port at 115200 and discards anything already waiting. |
-| Handshake | Sends `{"cmd":"get_info"}` and waits 2.5 s for the `info` answer. It accepts only the GUITION board's two ids, `tessera-p4` and `tessera-p4-v3` (the build for a v3.x ESP32-P4 chip), with protocol 4, and anything else is refused and retried. Press events that arrive before the answer belong to an earlier session and are dropped unanswered. |
+| Handshake | Sends `{"cmd":"get_info"}`, again every second, and waits 2.5 s for the `info` answer: a panel that has just booted or re-enumerated on USB can lose a request, as Tessera's own host notes. A port that never answers is reported with the last lines it printed. It accepts only the GUITION board's two ids, `tessera-p4` and `tessera-p4-v3` (the build for a v3.x ESP32-P4 chip), with protocol 4, and anything else is refused and retried. Press events that arrive before the answer belong to an earlier session and are dropped unanswered. |
 | Rail | Sends `AD_RAIL` with the keys button and one page button per later page, then `AD_VIEW keys` so the keys screen is in front. `AD_RAIL OK` arms rail taps. An `INVALID` answer to either is logged. |
 | Ping | `AD_PING` every second, including while a push waits for its answer. The panel shows NO PC after 3.5 s of silence. |
 | Push | Sends `AD_CONTEXT` when the shown page changed, then the page as `AD_CFG_BEGIN`, `AD_CFG_DATA` in 380-character chunks, and `AD_CFG_END`, but only when a shown value changed, the page differs from what the panel last accepted, and the previous push has been answered. |
@@ -584,7 +587,7 @@ refuses a press that has one, saying so.
 | Clock | `AD_TIME YYYY-MM-DDTHH:MM:SS 24h` on connect, after a restart and every 10 minutes, from the host's system clock in UTC. The panel has no network clock and keeps no zone, so the clock at the foot of the rail and the idle clock show the host's UTC, with no "Z". `AD_TIME INVALID` (a host clock before 2024) is logged once, and the link stays up. |
 | Restart | A new `bootId` is logged as a restart, as a warning when the `reset` reason is a crash or brownout. The rail, the page and the clock are sent again, and presses wait until the panel accepts the page. |
 | Watch | `get_info` every `identify_interval` seconds. It catches a panel that restarted behind an open port, and two unanswered asks reset the link. |
-| Unplug | A read or write error closes the port, and the plugin reopens it every `reconnect_interval` seconds. |
+| Unplug | A read or write error closes the port, and the plugin reopens it every `reconnect_interval` seconds. A write the panel does not take within 2 s is an error too, so a stuck link cannot hold the plugin. Each error is logged once, and a warning repeats every minute while the panel is away, with the time it has been down and the failed handshakes. |
 
 The panel writes its layout to flash only when the key structure changes, and
 at most once in 10 minutes (`main.cpp` `layout_remember`,
@@ -593,7 +596,8 @@ at most once in 10 minutes (`main.cpp` `layout_remember`,
 ## Status
 
 `get_status()` reports the port, whether it is connected, the firmware
-version, the boot id, the shown page, and counters: connects, refused, pushes,
+version, the boot id, the shown page, and counters: connects, refused, failed handshakes (opened the
+port but got no supported panel: silent or refused), pushes,
 acks, resends, invalid, too big, presses, alerts, rails, rail taps, pings,
 clock sets, notices, restarts. The last error is included too.
 

@@ -103,6 +103,77 @@ Function catalog
     ``inputs: [ac_lat, ac_lon, wp_lat, wp_lon, desired_course]`` (course in
     degrees true).  Positive = right of the desired course.
 
+``magvar``
+    Magnetic variation at ``inputs: [LAT, LONG]`` from the World Magnetic
+    Model, positive west (``MAGVAR = -declination``).  The model is WMM2025
+    (``fixgw/magmodel/WMM2025.COF``, valid 2025.0 to 2030.0); the date is
+    the system clock's.  An optional ``altitude`` key (ft MSL, the shipped
+    config uses ``TALT``) is used while it is fresh and good, else sea
+    level; it moves the value by hundredths of a degree.  The position's
+    ``old`` / ``bad`` / ``fail`` flags carry to the output, and it is also
+    ``bad`` outside the model's dates, in the WMM's blackout zone near the
+    magnetic poles (H under 2000 nT), and beyond ``MAGVAR``'s +-30 range.
+
+    A simulator writes its own ``MAGVAR``, so the function stands aside for
+    the rest of the run once a position comes from one of ``stand_aside_for``
+    (default ``[demo, fgfs, xplane]``) or any other module writes the
+    output.  The key keeps one writer either way.
+
+    **A newer model from a data pack** (MAGVAR2).  The built-in model is the
+    fallback.  A makerplane-data ``magmodel`` pack replaces it when the pack's
+    model is newer: a later epoch, or an out-of-cycle release of the same one
+    (``WMM2025v2`` beats ``WMM2025``).  The file is ``pack`` if set, else
+    ``<data root>/magmodel/current/magmodel.json``, where the data root is the
+    makerplane-data updater's: ``root:`` in ``~/.makerplane/pyefis/data.yaml``
+    (in the home of the user the gateway runs as), or ``~/makerplane-data``
+    when that file or key is missing, exactly as the updater reads it.  A
+    root moved in the updater's config moves the pack with it.  It is looked
+    at every 60 s, so a pack the updater installs, or a root it moves, takes
+    over without a restart.  Each choice logs one line naming the model and
+    where it came from, and the plugin's status carries ``MAGVAR model``,
+    ``MAGVAR model source`` (``built-in`` or ``pack``), its validity and the
+    pack path (``none at <path>`` when there is no file there).
+
+    The updater installs a pack only after its signature and sha256 check.
+    The function checks what can still go wrong after that, and keeps the
+    built-in model, with one logged line, when the file does not parse, its
+    coefficients do not match their sha256 or are incomplete, its header
+    disagrees with its version or epoch, or the model does not reproduce
+    every one of the pack's check values (NCEI's test values, at least 10,
+    to 0.006 deg).  A model whose epoch has not begun waits for it.
+
+    ``model_output`` (the shipped config names ``MAGMODEL``) is written with
+    the model and its source, ``WMM2025 BUILTIN`` or ``WMM2025v2 PACK``, when
+    a model is chosen, so a display can show it (pyEfis About).  It is
+    emptied when the function stands aside for a simulator, and never
+    written in a session that starts on one.
+
+    A model past its validity is a caution, not a lockout: ``MAGVAR`` stays
+    good (a bad ``MAGVAR`` takes the SVS off the display), one warning is
+    logged, status says ``MAGVAR model expired``, and ``MAGMODEL``'s
+    annunciate flag is set, which raises the CAS caution ``MAG MODEL OLD``
+    (``MAGOLD`` in ``cas.yaml``).  The flag clears when a newer model takes
+    over.  A date before the
+    model's epoch, a clock that was never set, is still ``bad``.
+
+    The pack is one JSON document, ``mp-magmodel/1``::
+
+        schema        "mp-magmodel/1"
+        model         "WMM"
+        version       "WMM2025v2"     NCEI's name; must match the .COF header
+        epoch         2025.0          must match the .COF header
+        valid_until   2030.0          decimal year
+        cof           the .COF file, verbatim
+        cof_sha256    hex sha256 of cof (UTF-8)
+        checks[]      year, alt_km, lat, lon, decl (deg east), from NCEI's
+                      <model>_TestValues.txt
+        license, sources[], pack_meta   as for any pack
+
+    makerplane-data's builder (``packtools/magmodel.py``) writes this format.
+    CI builds a pack with that builder from makerplane-data's ``dev`` and loads
+    it here (``tests/test_magmodel_crossrepo.py``), so a change to the format
+    on one side only fails the build.
+
 ``aoa``
     Angle-of-attack estimator.  ``inputs`` are
     ``[PITCH, IAS, ANORM, VS, HEAD, <tuning ...>]`` followed by nine tuning

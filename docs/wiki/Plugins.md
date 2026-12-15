@@ -27,7 +27,7 @@ connection file; write one and wire it in as **[[Configuration]]** describes.
 ### Simulators
 | Plugin | Brings in |
 |---|---|
-| `xplane` | X-Plane 11/12 over UDP — air data, attitude, position, nav radios and the X-Plane GPS; writes the HSI source back, and is the autopilot source when its `autopilot:` block is on, the ADF receiver when its `adf:` block is on and the COM radios when its `com:` block is on (all three as shipped). Its `audio:` block makes it the audio panel's mixer on the bench, and its `crossfill:` block sends the loaded flight plan to X-Plane's navigator (both off as shipped). See **[[X-Plane]]** |
+| `xplane` | X-Plane 11/12 over UDP — air data, attitude, position, nav radios and the X-Plane GPS; writes the HSI source back, and is the autopilot source when its `autopilot:` block is on, the ADF receiver when its `adf:` block is on, the COM radios when its `com:` block is on and the NAV radios when its `nav:` block is on (all four as shipped). Its `audio:` block makes it the audio panel's mixer on the bench, and its `crossfill:` block sends the loaded flight plan to X-Plane's navigator, and with `XFILL` 2 brings an edit made there back (both off as shipped). See **[[X-Plane]]** |
 | `fgfs` | FlightGear generic protocol — the same keys as `xplane` |
 | `demo` | a simulated flight, looped: the default profile climbs out of KSBA, flies V27 with 30 s of no GPS fix, then the KSMX RNAV (GPS) RWY 30 approach, the missed approach and the hold, and the real flight-plan engine guides it. It also writes engine-monitor values and, with `traffic: true` (the default), a few ADS-B targets around the hold. Needs `pip install 'fixgw[sim]'`, and refuses to run beside another source of its keys |
 | `data_playback` | replays `data_recorder` files (`--playback-start-time`, or `data_playback.yaml`) |
@@ -49,7 +49,7 @@ connection file; write one and wire it in as **[[Configuration]]** describes.
 | `canaerospace` | CANaerospace engine data (Rotax 912iS / 915iS ECU), listen-only, see **[[CANaerospace Input]]** |
 | `dronecan` | DroneCAN v0 sensors; listen-only unless given a node id |
 | `avionicsduino` | an AvionicsDuino CAN bus (AHRS, wingtip magnetometer, RDAM air data), listen-only, on its own adapter |
-| `mavlink` | an ArduPilot / Pixhawk link, mainly as a GPS, AHRS and air-data source. `ALT` is indicated altitude from the static pressure and `BARO`; the autopilot's MSL height goes to `TALT`. With `autopilot: true` (shipped) it is also the autopilot source: it writes the autopilot state keys from the ArduPlane heartbeat and turns `APCMD` requests into mode changes (`AP`, `NAV` and `DISC` only). See [`doc/plugins/mavlink.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/mavlink.md) |
+| `mavlink` | an ArduPilot / Pixhawk link, mainly as a GPS, AHRS and air-data source. `ALT` is indicated altitude from the static pressure and `BARO`; the autopilot's MSL height goes to `TALT`. With `autopilot: true` (shipped) it is also the autopilot source: it writes the autopilot state keys from the ArduPlane heartbeat and turns `APCMD` requests into mode changes (`AP`, `NAV` and `DISC` only). It never arms or disarms ArduPlane; the pilot does. See [`doc/plugins/mavlink.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/mavlink.md) |
 | `megasquirt` | MegaSquirt ECU over CAN: `TACH1`, `FUELF1`, `H2OT1`, `MAP1`, `THR1` |
 | `mgl` | MGL RDAC over CAN |
 
@@ -65,16 +65,16 @@ connection file; write one and wire it in as **[[Configuration]]** describes.
 ### Raspberry Pi & panel hardware
 | Plugin | Brings in |
 |---|---|
-| `rpi_bno055` | IMU attitude (BNO055) |
+| `rpi_bno055` | IMU attitude (BNO055). It adds `PITCHSET`, the installation pitch offset, to the pitch, clamped to +/-10 deg; an old, bad or failed offset is not applied |
 | `rpi_bmp085` | barometric pressure and altitude (BMP085) |
 | `rpi_mcp3008` | 8-channel SPI ADC, to `VKEY1`…`VKEY8` |
 | `rpi_rotary_encoder` | one GPIO encoder writing a counter key, with an optional button-held second key |
 | `rpi_button` | GPIO buttons |
 | `rpi_virtualwire` | VirtualWire radio receiver for `IAS` / `OAT` |
 | `rtl_433` | sensors decoded by `rtl_433` on an RTL-SDR; shipped for tire pressure |
-| `sdr_vor` | a VOR or localizer decoded from an RTL-SDR (`rtl_sdr`) into one NAV slot, NAV2 by default: needle, TO/FROM, type and bearing, tuned through `NAV2FREQSET`, `NAV2STDFREQSET` and `NAVCMD2`, and reporting `NAV2FREQ` (the NAV radio contract, `doc/nav_radio_keys.md`). **Supplemental, not a certified nav receiver, day VFR situational awareness**; never presented as a certified, approach or IFR source, and marked supplemental on the HSI (`NAVSUPP`); no glideslope. See [`docs/sdr_vor.md`](https://github.com/billmallard/fix-gateway/blob/dev/docs/sdr_vor.md) |
+| `sdr_vor` | a VOR or localizer decoded from an RTL-SDR (`rtl_sdr`) into one NAV slot, NAV2 by default: needle, TO/FROM, type and bearing, tuned through `NAV2FREQSET`, `NAV2STDFREQSET` and `NAVCMD2`, and reporting `NAV2FREQ` (the NAV radio contract, `doc/nav_radio_keys.md`). **Supplemental, not a certified nav receiver, day VFR situational awareness**; never presented as a certified, approach or IFR source, and marked supplemental on the HSI (`NAVSUPP`); no glideslope. It refuses to start while the `xplane` plugin writes any key of its slot (`nav_slot`). See [`docs/sdr_vor.md`](https://github.com/billmallard/fix-gateway/blob/dev/docs/sdr_vor.md) |
 | `knobster` | Sim Innovations Knobster USB encoder |
-| `tessera` | a Tessera touch panel over USB serial as a control head: its keys show FIX values, and a press writes the FIX keys its page file names. `pages:` lists up to 7 page files, each with a rail button down the panel's left edge; the shipped set is a keys page, the moving map, the autopilot, the flight plan, COM1 and COM2. The plugin also sets the panel's clock to UTC. Off by default; experimental, see [`doc/plugins/tessera.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/tessera.md) |
+| `tessera` | a Tessera touch panel over USB serial as a control head: its keys show FIX values, and a press writes the FIX keys its page file names. `pages:` lists up to 7 page files, each with a rail button down the panel's left edge; the shipped set is a keys page, the moving map, the autopilot, the flight plan, the COM radios, the NAV radios and the audio panel. The plugin also sets the panel's clock to UTC. Off by default; experimental, see [`doc/plugins/tessera.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/tessera.md) |
 | `rais` | a RAIS sensor pipeline |
 | `X728` / `strom_pi` | Pi UPS boards: power-fail and battery keys, and shutdown after a delay |
 
@@ -93,14 +93,14 @@ connection file; write one and wire it in as **[[Configuration]]** describes.
 ## Compute & infrastructure
 | Plugin | Does |
 |---|---|
-| `compute` | **derives keys** — pressure and density altitude, `wrap360` track, the `NAVSRC` and `GPSSRC` source selects, and more (see [[Architecture]] → *The compute plugin*) |
+| `compute` | **derives keys** — pressure and density altitude, `MAGVAR` from the World Magnetic Model when no other plugin writes it, `wrap360` track, the `NAVSRC` and `GPSSRC` source selects, and more (see [[Architecture]] → *The compute plugin*) |
 | `flightplan` | the GPS navigator: flies a route and writes guidance — see **[[Flight Plan Engine]]** |
 | `quorum` | leader election between redundant gateways |
 | `annunciate` | sets a key's `annunciate` flag when it crosses its alarm limits (`lowAlarm`/`highAlarm` by default). A key may be named with a database variable (`CHTec` is every cylinder of every engine). In the shipped config the low CHT and EGT alarms wait `TACH1.warmup` seconds (30) after engine start; high alarms do not wait |
 | `cas` | **crew alerting**: watches the keys its catalogue names and publishes the sorted warning, caution and advisory list (`CASMSG1`..`CASMSG12`, `CASCNT`, `CASTOP`, `CASSEQ`) and `NAVFAIL`. A display acknowledges by writing the `CASSEQ` it shows to `CASACK`, and a panel button can write `CASACKBTN`; on by default, see [`doc/plugins/cas.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/cas.md) |
-| `audio` | **the audio panel's state**: per headset station (`h` in `database/variables.yaml`, 1 to 8, 4 shipped) the mic select, radio listens, intercom isolation, volume and alert level, and for the aircraft the intercom mode and squelch (`AUD*` keys). A head asks with one command channel, `AUDCMD` = `"<seq> VERB args"` (`MODE`, `MIC`, `RX`, `LISTEN`, `ISO`, `VOL`, `VOLSTEP`, `ALRTV`, `ALRTSTEP`, `SQL`, `SQLSTEP`); the plugin applies each request in order, refuses one that would leave the pilot without the radios or the crew without alerts, then bumps `AUDSEQ`. The state is saved to `state_file` (`{CONFIG}/audio_state.json`) and restored at start. `mixer:` is `none`, `icom1` or `xplane`; blank reads a top-level `audio_mixer:` in `preferences.yaml.custom`, else `none`. `AUDPATH` reports the audio path for a display. Off by default (`AUDIO: false`). See [`doc/plugins/audio.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/audio.md) |
+| `audio` | **the audio panel's state**: per headset station (`h` in `database/variables.yaml`, 1 to 8, 4 shipped) the mic select, radio listens, intercom isolation, volume and alert level, and for the aircraft the intercom mode and squelch (`AUD*` keys). A head asks with one command channel, `AUDCMD` = `"<seq> VERB args"` (`MODE`, `MIC`, `LISTEN`, `ISO`, `VOL`, `VOLSTEP`, `ALRTV`, `ALRTSTEP`, `SQL`, `SQLSTEP`); the plugin applies each request in order, refuses one that would leave the pilot without the COM their mic selects or the crew without alerts, then bumps `AUDSEQ`. The state is saved to `state_file` (`{CONFIG}/audio_state.json`) and restored at start. `mixer:` is `none`, `icom1` or `xplane`; blank reads a top-level `audio_mixer:` in `preferences.yaml.custom`, else `none`. `AUDPATH` reports the audio path for a display. Off by default (`AUDIO: false`). See [`doc/plugins/audio.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/plugins/audio.md) |
 | `command` | an interactive console on the gateway's terminal (read, write, list, subscribe, flag) |
-| `state_persist` | persists pilot **selections** across restarts: in the shipped config `NAVSRC`, `GPSSRC`, the moving-map declutter level, layer, style, radar, METAR and traffic keys (`MAPDCLTR`, `MAPAIRPORTS` and the like), and the X-Plane crossfill switch `XFILL` |
+| `state_persist` | persists pilot **selections** across restarts: in the shipped config `NAVSRC`, `GPSSRC`, the moving-map declutter level, layer, style, radar, METAR and traffic keys (`MAPDCLTR`, `MAPAIRPORTS` and the like), the X-Plane crossfill switch `XFILL`, and the AHRS pitch offset `PITCHSET` |
 | `system` | the clock: `TIMEZ*` and `TIMEL` keys, once a second |
 
 ## Templates
@@ -118,4 +118,7 @@ lists, for each key, the plugins that write it, and for some plugins the keys
 they need. It is a record only: the gateway does not load it. From a
 repository checkout, `python tools/check_provider_coverage.py
 preferences.yaml.custom` lists each key an enabled plugin needs that no enabled
-plugin writes, and exits 1 if there is one.
+plugin writes, and exits 1 if there is one. It also warns, and exits 1, when a
+setting stands in for a key beside a live position source: for example
+`gdl90_out`'s `assumed_accuracy_ft` with a GPS navigator enabled, since the
+setting is for sim sources and never for a real GPS.

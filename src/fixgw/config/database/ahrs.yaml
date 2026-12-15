@@ -40,7 +40,9 @@ items:
   # Vgnd: below this IAS the aircraft may be on the ground; the engine
   # alarms' stopped-engine bypass needs IAS below it (annunciate.yaml).
   # Not a published V-speed: set it below the slowest airborne IAS.
-  aux: [Min,Max,V1,V2,Vne,Vfe,Vmc,Va,Vno,Vs,Vs0,Vx,Vy,Vgnd]
+  # Vg: best-glide IAS, init data from the aircraft profile (GLIDE2,
+  # doc/glide_keys.md); no shipped default, and unset means no glide ring.
+  aux: [Min,Max,V1,V2,Vne,Vfe,Vmc,Va,Vno,Vs,Vs0,Vx,Vy,Vg,Vgnd]
 
 - key: IASW
   description: Indicated Airspeed Warning
@@ -205,6 +207,16 @@ items:
   units: deg
   initial: 0.0
   tol: 60000
+
+# The magnetic model behind MAGVAR and where it came from (MAGVAR2): "<name>
+# BUILTIN" or "<name> PACK", e.g. "WMM2025v2 PACK". Written by compute's magvar
+# function when it chooses a model; empty while a simulator supplies MAGVAR.
+# The annunciate flag is set while the date is past the model's validity: a
+# caution (CAS MAG MODEL OLD), never a lockout, and MAGVAR stays good.
+- key: MAGMODEL
+  description: Magnetic model behind MAGVAR and its source (BUILTIN or PACK)
+  type: str
+  tol: 0
 
 - key: VPATH
   description: Vertical Flight Path Angle (negative = descending). Authoritative

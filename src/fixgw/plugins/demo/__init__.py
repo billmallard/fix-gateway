@@ -13,7 +13,8 @@ FPL contract (slots, segments, ``FPLSEQ`` last, then ``FPLCMD``). The real
 flight-plan engine, compute and annunciate do everything else: the scripted
 hot cylinder is a CHT value, and its alarm is annunciate's, from the
 configured limits. It never writes a compute
-or engine output, an annunciate flag, or the generator's ``REF*`` reference
+or engine output (but ``MAGVAR``, whose magnetic model in compute stands
+aside for a sim), an annunciate flag, or the generator's ``REF*`` reference
 keys: the reference navigator is a CI tool and not part of the demo.
 
 One writer per key, both ways round:

@@ -20,7 +20,7 @@ Items are declared in YAML. A representative one:
   units: knots
   initial: 0.0               # value at startup
   tol: 2000                  # tolerance / time-to-live, milliseconds
-  aux: [Min,Max,V1,V2,Vne,Vfe,Vmc,Va,Vno,Vs,Vs0,Vx,Vy,Vgnd]
+  aux: [Min,Max,V1,V2,Vne,Vfe,Vmc,Va,Vno,Vs,Vs0,Vx,Vy,Vg,Vgnd]
 ```
 
 | Field | Meaning |

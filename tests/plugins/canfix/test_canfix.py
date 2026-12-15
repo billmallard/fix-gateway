@@ -336,3 +336,23 @@ def test_shipped_map_sends_the_altsel_annunciate_flag(shipped_map_plugin, databa
     p = _next_frame(bus, 0x1CD)
     assert p.value == 5000
     assert p.annunciate is True
+
+
+# BRF44 (fix-gateway#461): OAT is static air temperature, so the shipped map
+# reads it from CAN-FIX 1031 (0x407, Static Air Temperature).  Total Air
+# Temperature (1030, 0x406) includes the ram rise, V^2/2cp (1.3 degC at
+# 100 kt TAS, 5.3 degC at 200 kt), and has no key; it no longer moves OAT.
+def test_shipped_map_reads_oat_from_static_air_temperature(shipped_map_plugin, database):
+    pl, bus = shipped_map_plugin
+
+    sat = can.Message(is_extended_id=False, arbitration_id=0x407)
+    sat.data = string2data("FF000024FA")  # -15.00 degC
+    bus.send(sat)
+    wait_until(lambda: pl.recvcount == 1 and database.read("OAT")[0] == -15.0,
+               message="Static Air Temperature received as OAT")
+
+    tat = can.Message(is_extended_id=False, arbitration_id=0x406)
+    tat.data = string2data("FF00006608")  # 21.50 degC
+    bus.send(tat)
+    wait_until(lambda: pl.recvcount == 2, message="Total Air Temperature received")
+    assert database.read("OAT")[0] == -15.0

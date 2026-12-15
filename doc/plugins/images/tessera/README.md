@@ -275,12 +275,15 @@ above from 5ab2486e. The 2026-12-06 redraw (one MODE key, SEAT first) used the
 same source built with the Beelink's gcc, `cmake` and `ninja` from pip, in
 place of zig. That build draws the old page's `audio_pilot` layout
 pixel-identical to the old sheet's top-left tile (PIL `ImageChops.difference`,
-no bounding box). The states are the audio plugin's keys at first boot
+no bounding box). The 2026-12-13 redraw (AUD0d, AER-8024: no RADIOS key, the
+current seven-page rail with COM and NAV) used that same Beelink build,
+`~/bench-scratch/aer-7458/render`. The states are the audio plugin's keys at first boot
 (`doc/audio_panel_keys.md` 6.1), changed as `audio_layouts.py` names them:
 
 - `audio_listen.png`: top left `audio_pilot`, the pilot's seat (path SIM); top
   right `audio_copilot_iso`, the copilot's seat after `MODE ISO`; bottom left
-  `audio_passenger`, seat 3 off the radios and the intercom, hearing the alerts;
+  `audio_passenger`, seat 3 after `MODE CREW` (every receiver off) and off the
+  intercom, hearing the alerts;
   bottom right `audio_levels`, the levels view at seat 1.
 - `audio_path.png`: `AUDPATH` 2 ANALOG, 4 UNKNOWN, 5 PENDING (with NAV1 on), and
   `AUDPATH` old (the audio plugin stopped), which greys every lamp.
