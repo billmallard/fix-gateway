@@ -561,6 +561,7 @@ MAP_KEYS = {
     13: ("TFC", "MAPTRAFFIC", "TSBTN162", True),  # MAPCTL3
     14: ("ARSPC", "MAPAIRSPACE", "TSBTN163", True),  # AIRSP5
     15: ("ORIENT", "MAPORIENT", "TSBTN166", False),  # MAPORIENT1
+    16: ("ND", "MAPNDMODE", "TSBTN167", False),  # TESSND1
     18: ("MENU", None, "SYSMENU", False),
 }
 MAP_LAMPS = [k for k, v in MAP_KEYS.items() if v[3]]
@@ -670,6 +671,38 @@ def test_the_orient_key_names_the_map_orientation(rig, database):
     database.write("MAPORIENT", 0)
     wait_until(lambda: tile(panel, 15)["gauge"] == {"p": 0, "t": "TRK UP"})
     assert panel.rebuilds == 1
+
+
+def test_the_nd_key_names_the_nd_mode(rig, database):
+    """TESSND1: key 16 shows MAPNDMODE as OFF (0), ARC (1, expanded) or CTR
+    (2), is never lit, and changes in place when pyEfis's map-ND button
+    writes the key.  A press alone changes nothing: no pyEfis runs here, and
+    the press is pyEfis's to step."""
+    database.write("MAPNDMODE", 0)
+    p, panel = rig(page=SHIPPED_MAP)
+    assert accepted(p, panel)
+    assert tile(panel, 16)["label"] == "ND"
+    assert tile(panel, 16)["gauge"] == {"p": 0, "t": "OFF"}
+    panel.press(16)
+    wait_until(lambda: ("ok", 16) in panel.feedback)
+    assert tile(panel, 16)["gauge"] == {"p": 0, "t": "OFF"}
+    for mode, word in ((1, "ARC"), (2, "CTR"), (0, "OFF")):
+        database.write("MAPNDMODE", mode)
+        wait_until(lambda: tile(panel, 16)["gauge"] == {"p": 0, "t": word})
+    assert panel.rebuilds == 1
+
+
+def test_the_nd_key_shows_the_mode_set_whatever_the_orientation(rig, database):
+    """TESSND1 with MAPORIENT2: north up draws an ARC setting as the CTR rose,
+    but MAPNDMODE keeps the mode set, and so does the key."""
+    database.write("MAPNDMODE", 1)
+    database.write("MAPORIENT", 0)
+    p, panel = rig(page=SHIPPED_MAP)
+    assert accepted(p, panel)
+    assert tile(panel, 16)["gauge"] == {"p": 0, "t": "ARC"}
+    database.write("MAPORIENT", 1)
+    wait_until(lambda: tile(panel, 15)["gauge"] == {"p": 0, "t": "N UP"})
+    assert tile(panel, 16)["gauge"] == {"p": 0, "t": "ARC"}
 
 
 @pytest.mark.parametrize(
@@ -1194,9 +1227,9 @@ def test_shipped_connection_lists_seven_pages_that_load(database):
     assert len(p.pages) == protocol.RAIL_MAX
     # The map page writes nothing the first page does not already write, bar
     # its map toggle buttons' pulses (TESS9; TFC on 162, MAPCTL3; ARSPC on
-    # 163, AIRSP5; ORIENT on 166, MAPORIENT1).
+    # 163, AIRSP5; ORIENT on 166, MAPORIENT1; ND on 167, TESSND1).
     assert set(p.pages[1].written_keys()) - set(p.pages[0].written_keys()) == {
-        "TSBTN%d" % n for n in list(range(153, 164)) + [166]
+        "TSBTN%d" % n for n in list(range(153, 164)) + [166, 167]
     }
 
 
