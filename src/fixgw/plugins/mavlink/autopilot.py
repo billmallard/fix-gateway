@@ -44,6 +44,18 @@ Three rules keep the annunciation honest:
   nothing is written and the keys go old by their own tol.
 - **Never replay a request.** ``APCMDSEQ`` is read as a baseline at start;
   only a later change is a request.
+
+The disconnect alert (APDISC1, AER-8181): ``APDISC`` latches on any change
+from an engaged mode to MANUAL, and ``APDISCSRC`` says whose it was. It is
+``PILOT`` when the change follows the pilot's disconnect switch going active,
+read from ``RC_CHANNELS`` on the channel ``disc_switch_channel`` names, or a
+MANUAL this adapter requested for ``AP`` or ``DISC``; the alert then clears
+itself after ``pilot_disc_s``. Any other change (the transmitter's mode
+switch, a failsafe) is ``AUTO``, and holds until the switch is pressed again
+with the autopilot disengaged, or ``DISC`` acknowledges it. With no switch
+channel set, only the adapter's own requests are ``PILOT``. ArduPlane, not
+this adapter, acts on the switch itself: the direct disconnect never passes
+through fix-gateway (doc/autopilot_keys.md).
 """
 import queue
 import time
@@ -81,6 +93,11 @@ MODE_NAMES = {MANUAL: "TRIM", CRUISE: "CRUISE", GUIDED: "GUIDED"}
 # ArduPlane reports no altitude it holds and has no flight director.
 NOT_PROVIDED = ("APALTREF", "FDPITCH", "FDROLL")
 
+RC_UNUSED = (0, 65535)  # RC_CHANNELS' "no value" for a channel
+DISC_SWITCH_PWM = 1700  # the switch is active at or above this, in us
+DISC_SWITCH_HZ = 10     # RC_CHANNELS is asked for this often, so a quick
+                        # press of a momentary switch is seen
+
 HOLD_S = 1.5        # ArduPlane heartbeats at 1 Hz: one may be missed
 REFRESH_S = 0.5     # an unchanged key is rewritten this often (tol is 2 s)
 
@@ -107,12 +124,17 @@ class Autopilot(Adapter):
     ``parent`` is the plugin (db_read / db_write / db_get_item /
     db_callback_add / log). ``clock`` is a monotonic clock in seconds,
     replaceable for tests. One instance lives for the plugin's lifetime, so
-    a reconnect keeps the request baseline and the disconnect latch."""
+    a reconnect keeps the request baseline and the disconnect latch.
+
+    ``config`` is the plugin's options: ``disc_switch_channel`` (1-18, the
+    RC channel of the pilot's disconnect switch; unset, no switch is read),
+    ``disc_switch_pwm`` and ``pilot_disc_s``."""
 
     NAME = "mavlink"
     PROVIDES = tuple(k for k in STATE_KEYS if k not in NOT_PROVIDED)
 
-    def __init__(self, parent, clock=time.monotonic):
+    def __init__(self, parent, config=None, clock=time.monotonic):
+        config = config or {}
         self.parent = parent
         self.log = parent.log
         self.clock = clock
@@ -120,7 +142,15 @@ class Autopilot(Adapter):
         self.heard = None           # clock time of the last heartbeat
         self.last_write = None
         self.prev_engaged = None
-        self.disc_latched = False
+        self.pilot_disc_s = float(config.get("pilot_disc_s", self.pilot_disc_s))
+        self.disc_channel = config.get("disc_switch_channel")
+        if self.disc_channel is not None and self.disc_channel not in range(1, 19):
+            self.log.error("mavlink: disc_switch_channel %r is not an RC channel"
+                           " (1-18): no disconnect switch is read",
+                           self.disc_channel)
+            self.disc_channel = None
+        self.disc_pwm = int(config.get("disc_switch_pwm", DISC_SWITCH_PWM))
+        self.switch_on = None       # the switch's last reading; None unknown
         self._open()
 
     def fresh(self, now):
@@ -143,10 +173,31 @@ class Autopilot(Adapter):
         self.heard = now
         eng = engaged(custom_mode)
         if self.prev_engaged and not eng:
-            self.disc_latched = True
-            self.log.info("mavlink: autopilot disconnected (%s)",
-                          mode_name(custom_mode))
+            self.log.info("mavlink: autopilot disconnected (%s), %s",
+                          mode_name(custom_mode), self._disengaged(now))
         self.prev_engaged = eng
+        self._publish(now)
+
+    def rc_channels(self, msg):
+        """Take one RC_CHANNELS: a press of the disconnect switch is its
+        reading going from inactive to active. The first reading, and one
+        after the channel reported no value, is a baseline, never a press."""
+        if not self.enabled or self.disc_channel is None:
+            return
+        pwm = getattr(msg, "chan{}_raw".format(self.disc_channel), None)
+        if pwm is None or pwm in RC_UNUSED:
+            self.switch_on = None
+            return
+        on = pwm >= self.disc_pwm
+        was, self.switch_on = self.switch_on, on
+        if not on or was is not False:
+            return
+        now = self.clock()
+        if not self.fresh(now):
+            self.log.info("mavlink: autopilot: disconnect switch pressed with"
+                          " no heartbeat from the autopilot")
+            return
+        self._switch_press(engaged(self.mode), now)
         self._publish(now)
 
     def refresh(self):
@@ -161,6 +212,7 @@ class Autopilot(Adapter):
         self._publish(now)
 
     def _publish(self, now):
+        self._disc_expire(now)
         apeng, lat, vert = state(self.mode)
         if self.msg and now >= self.msg_until:
             self.msg = ""
@@ -182,6 +234,7 @@ class Autopilot(Adapter):
         w("APCAPS", ",".join(CAPS))
         w("APMSG", msg)
         w("APDISC", self.disc_latched)
+        w("APDISCSRC", self.disc_src)
         self.last_write = now
 
     # ------------------------------------------------------------------
@@ -229,13 +282,14 @@ class Autopilot(Adapter):
         eng = engaged(self.mode)
         if request == "DISC":
             if self.disc_latched:
-                self.disc_latched = False
-                self.log.info("mavlink: autopilot disconnect acknowledged")
-            elif eng:
-                self._request(MANUAL, request, mav, now)
+                self._acknowledge("acknowledged")
+            elif eng and self._request(MANUAL, request, mav, now):
+                self._pilot_disconnect(now)
             return
         if request == "AP":
-            self._request(MANUAL if eng else CRUISE, request, mav, now)
+            if self._request(MANUAL if eng else CRUISE, request, mav, now) \
+                    and eng:
+                self._pilot_disconnect(now)
             return
         # NAV
         if self.mode == GUIDED:
@@ -248,16 +302,17 @@ class Autopilot(Adapter):
             self._request(GUIDED, request, mav, now)
 
     def _request(self, target, request, mav, now):
-        """Write the MAVREQ* key for ``target``, for Mav.checkMode to send."""
+        """Write the MAVREQ* key for ``target``, for Mav.checkMode to send.
+        Returns True when it was written."""
         # Mav.setMode's own conditions, checked first so a refusal is said
         # rather than dropped (setMode only writes "Invalid Request").
         if mav._apstat not in ("DISARMED", "ARMED"):
             self._say("{} refused: autopilot status {}".format(
                 request, mav._apstat), now)
-            return
+            return False
         if target != MANUAL and mav._apstat != "ARMED":
             self._say("{} refused: autopilot not armed".format(request), now)
-            return
+            return False
         name = MODE_NAMES[target]
         # checkMode sends only a mode it did not last request: after a mode
         # change from the transmitter, a request for the mode the plugin
@@ -265,10 +320,11 @@ class Autopilot(Adapter):
         # what the autopilot reports.
         reported = MODE_NAMES.get(self.mode, mode_name(self.mode))
         if reported == name:
-            return
+            return False
         mav._apreq = reported
         for other in mav._apmodes:
             if other != name and self._read("MAVREQ" + other):
                 self.parent.db_write("MAVREQ" + other, False)
         self.parent.db_write("MAVREQ" + name, True)
         self.log.info("mavlink: autopilot: %s requests %s", request, name)
+        return True
