@@ -1,5 +1,5 @@
 """The audio page's layouts for the firmware renderer (AUD2, AER-7458; AUD0d,
-AER-8024, without the RADIOS key).
+AER-8024, without the RADIOS key; AUD0e, AER-8182, the AUX input).
 
 Writes one layout JSON per state, and the seven-page rail, into the directory
 given, from the shipped config/tessera/audio.yaml and the plugin's own Page
@@ -37,6 +37,8 @@ def first_boot():
                 "AUD%dISO" % s: False,
                 "AUD%dVOL" % s: -12,
                 "AUD%dALRTV" % s: 10,
+                "AUD%dAUX" % s: False,
+                "AUD%dAUXV" % s: -12,
             }
         )
     return v
@@ -70,10 +72,18 @@ STATES = {
     "audio_passenger": (
         "LISTEN",
         3,
-        {"AUDPATH": 3, "_crew": True, "AUD3ALRT": True, "AUD3ISO": True},
+        {"AUDPATH": 3, "_crew": True, "AUD3ALRT": True, "AUD3ISO": True, "AUD3AUX": True},
         (),
     ),
-    "audio_levels": ("LEVELS", 1, {"AUDPATH": 3, "AUD1VOL": -18, "AUD1ALRTV": 6}, ()),
+    "audio_levels": (
+        "LEVELS",
+        1,
+        {"AUDPATH": 3, "AUD1VOL": -18, "AUD1ALRTV": 6, "AUD1AUXV": -20},
+        (),
+    ),
+    # The AUX input (AUD0e): the pilot's seat hearing it, in both views.
+    "audio_aux_listen": ("LISTEN", 1, {"AUDPATH": 3, "AUD1AUX": True, "AUD1AUXV": -20}, ()),
+    "audio_aux_levels": ("LEVELS", 1, {"AUDPATH": 3, "AUD1AUX": True, "AUD1AUXV": -20}, ()),
     "audio_analog": ("LISTEN", 1, {"AUDPATH": 2}, ()),
     "audio_unknown": ("LISTEN", 1, {"AUDPATH": 4}, ()),
     "audio_pending": ("LISTEN", 1, {"AUDPATH": 5, "AUD1NAV1": True}, ()),
