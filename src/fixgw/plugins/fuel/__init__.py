@@ -9,10 +9,11 @@ how to run it is doc/plugins/fuel.md.  The rules live in
 feeds it what the bus says and writes what it returns.
 
 It reads FUELF1..FUELFe, TACH1..TACHe, FUELQ1..FUELQt's Max aux, FUELQT,
-FUELCMD, the QVOTEn votes, and on a follower the leader's relayed FUELUSED,
+FUELCMD, the QVOTEn votes, GS, the flight plan engine's FPLDESTETE,
+FPLSTATE and FPLPHASE, and on a follower the leader's relayed FUELUSED,
 FUELREM and FUELSTAT.  It writes FUELFT, FUELUSED, FUELREM, ENDUR, FUELDIFF,
-FUELSTAT, FUELCMDACK and FUELMSG, and only on the quorum leader.  It never
-writes a tank key or FUELREMX.
+FUELSTAT, FUELRNG, FUELDEST (stage 2, FUELC6), FUELCMDACK and FUELMSG, and
+only on the quorum leader.  It never writes a tank key or FUELREMX.
 
 Config (``connections/fuel.yaml``)::
 
@@ -310,9 +311,30 @@ class Plugin(plugin.PluginBase):
         q = self.db_read("FUELQT")
         tanks = (q[0], q[2], q[3], q[4], self.db_get_item("FUELQT").written)
         with self.lock:
-            out = self.computer.outputs(self._flow(), tanks)
+            out = self.computer.outputs(self._flow(), tanks, self._gs(), self._dest())
         for key, (value, old, bad, fail) in out.items():
-            self.db_get_item(key).set(value, old=old, bad=bad, fail=fail)  # writes: FUELFT, FUELUSED, FUELREM, ENDUR, FUELDIFF, FUELSTAT
+            self.db_get_item(key).set(value, old=old, bad=bad, fail=fail)  # writes: FUELFT, FUELUSED, FUELREM, ENDUR, FUELDIFF, FUELSTAT, FUELRNG, FUELDEST
+
+    def _gs(self):
+        """GS for FUELRNG, or None with no GS in the database."""
+        try:
+            v = self.db_read("GS")
+            return (v[0], v[2], v[3], v[4], self.db_get_item("GS").written)
+        except KeyError:
+            return None
+
+    def _dest(self):
+        """FPLDESTETE for FUELDEST, and whether a plan is active and not in
+        VECTORS (section 6): there the engine writes 0, which is not a time
+        to the destination.  None with no FPLDESTETE in the database (one
+        edited before FUELC5)."""
+        try:
+            v = self.db_read("FPLDESTETE")
+            written = self.db_get_item("FPLDESTETE").written
+            plan = self.db_read("FPLSTATE")[0] != 0 and self.db_read("FPLPHASE")[0] != "VECTORS"
+        except KeyError:
+            return None
+        return (v[0], v[2], v[3], v[4], written, plan)
 
     # ---- persistence ----------------------------------------------------
     def _restore(self):

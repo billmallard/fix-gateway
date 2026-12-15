@@ -2,10 +2,12 @@
 
 `fixgw.plugins.fuel` integrates the fuel flow already on the bus into fuel
 used, and subtracts that from a fuel load the pilot sets. It also publishes
-remaining fuel, endurance and the difference from the tank gauges. The design is
+remaining fuel, endurance and the difference from the tank gauges, and in
+stage 2 the range and the fuel at the destination. The design is
 the FUELC1 brief, `doc/fuel_computer.md`, ratified by Bill on AER-7686
 (2026-12-10). The keys are FUELC2's (`database/fuel.yaml`,
-`doc/fuel_keys.md`). This is FUELC3 (fix-gateway#479, AER-8045).
+`doc/fuel_keys.md`). This is FUELC3 (fix-gateway#479, AER-8045), with stage
+2 from FUELC6 (fix-gateway#481, AER-8131).
 
 The tank gauges (`FUELQt`, `FUELQT`) are unchanged. The plugin never writes a
 tank key, never moves `FUELREM` toward the tanks, and does not read or write
@@ -42,6 +44,8 @@ again after every accepted command:
 | `ENDUR` | `FUELREM / FUELFT` x 3600, s, at most 86400 | `FUELREM`'s and `FUELFT`'s flags; `bad` while `FUELFT` is 0 |
 | `FUELDIFF` | `FUELREM - FUELQT` | `fail` when either is failed or `FUELQT` was never written; otherwise both inputs' flags |
 | `FUELSTAT` | `0x01` SET, `0x02` RESTORED, `0x04` GAP | None |
+| `FUELRNG` | `ENDUR` / 3600 x `GS`, nm, at most 9999.9 (FUELC6) | `ENDUR`'s flags (so `FUELREM`'s and `FUELFT`'s, and `bad` while `FUELFT` is 0) and `GS`'s; `fail` while `GS` was never written |
+| `FUELDEST` | `FUELREM` - `FUELFT` x `FPLDESTETE` / 3600, gal, signed (FUELC6) | `FUELREM`'s, `FUELFT`'s and `FPLDESTETE`'s flags; `fail` while `FPLDESTETE` was never written, with no active plan (`FPLSTATE` 0) and in `VECTORS` (`FPLPHASE`) |
 | `FUELCMDACK`, `FUELMSG` | The answer to each `FUELCMD` (below) | |
 
 `FUELFT` is also written on every flow sample, so the flow gauge follows
@@ -259,6 +263,12 @@ The brief leaves these open. Each is a one-line change:
   `FUELREM`'s range (999.9 gal) rather than refused. `FULL` is still refused.
 - **`ENDUR` takes `FUELFT`'s flags as well as `FUELREM`'s.** An endurance
   is only as good as the flow it divides by.
+- **`FUELRNG` is `bad` while the flow is 0**, as `ENDUR` is: the range is
+  then unbounded, and 0 is not it.
+- **No plan and `VECTORS` are read from `FPLSTATE` and `FPLPHASE`**, the
+  engine's own state keys: in both the engine writes `FPLDESTETE` 0 and
+  unflagged, and `FUELDEST` reads `fail` rather than `FUELREM`. `FUELRNG` and
+  `FUELDEST` read 0 whenever they are `fail`.
 - **`ADD` is logged** in the calibration log with its verb, so the report can
   use or skip it.
 - **RESTORED is set on every restore**, with or without a load. With no

@@ -4,7 +4,7 @@
 # fixture loads the shipped database.yaml, so every test here reads the keys
 # as the default configuration defines them. Each key's writers.yaml row
 # names its writer, or, in `no_writer`, the row that adds it (FUELC3 added
-# the fuel plugin).
+# the fuel plugin, FUELC6 its stage 2).
 # doc/fuel_keys.md is the contract in prose; a test keeps its table and the
 # yaml in step.
 import os
@@ -92,8 +92,9 @@ def test_the_tank_and_flow_keys_are_used_not_redefined(database):
 
 
 # FUELC3 (fix-gateway#479) added the fuel plugin as the writer of its stage 1
-# keys; every other key still names the row that adds its writer.
-LANDED = {"FUELC3": "fuel"}
+# keys, and FUELC6 (fix-gateway#481) of FUELRNG and FUELDEST; every other key
+# still names the row that adds its writer.
+LANDED = {"FUELC3": "fuel", "FUELC6": "fuel"}
 
 
 def test_every_key_is_registered_with_its_writer_or_the_row_that_adds_it():
