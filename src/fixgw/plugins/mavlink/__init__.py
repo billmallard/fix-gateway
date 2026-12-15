@@ -56,7 +56,7 @@ class MainThread(threading.Thread):
         # off; it stays off by itself if the database has no autopilot.yaml.
         self.autopilot = None
         if self.options.get("autopilot", True):
-            self.autopilot = Autopilot(self.parent)
+            self.autopilot = Autopilot(self.parent, self.options)
 
         while not self.getout:
             time.sleep(0.1)
