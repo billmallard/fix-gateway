@@ -118,10 +118,13 @@ datarefs -- RREF subscriptions (X-Plane to FIX)
 For values the indexed rows do not carry -- notably the nav-radio OBS course and
 lateral/vertical deflection the HSI needs -- subscribe to X-Plane datarefs by
 name.  FIX-Gateway issues an ``RREF`` request for each, so X-Plane needs no
-extra Data Output checkboxes.  Three forms are accepted:
+extra Data Output checkboxes.  Four forms are accepted:
 
 * ``FIX_KEY: dataref`` -- written to the key as-is.
 * ``FIX_KEY: [dataref, scale]`` -- written multiplied by ``scale``.
+* ``FIX_KEY: [dataref, scale, offset]`` -- written as ``value * scale +
+  offset``, for a unit with a different zero.  degF to degC is
+  ``[dataref, 0.555556, -17.7778]``.
 * ``FIX_KEY: [dataref, {code: value, ...}]`` -- for an enumerated dataref whose
   X-Plane codes are not the FIX key's.  The raw value is rounded and looked up;
   a code not listed writes ``0``.
@@ -147,6 +150,39 @@ position source.  When the config maps ``LAT`` (in ``recv`` or ``datarefs``)
 but nothing to ``TALT``, as a config copied before TALTSRC1 does, the plugin
 subscribes ``sim/flightmodel/position/elevation`` for it, in feet, and logs
 that it did.
+
+Engine and fuel gauges
+~~~~~~~~~~~~~~~~~~~~~~
+
+The shipped ``xplane.yaml`` maps engine 1 and tanks 1 and 2 (XPENG1).  Multi-engine
+aircraft and further tanks are not mapped.
+
+* ``TACH1``: ``sim/cockpit2/engine/indicators/engine_speed_rpm[0]``
+* ``MAP1``: ``sim/cockpit2/engine/indicators/MPR_in_hg[0]``
+* ``OILP1``: ``sim/cockpit2/engine/indicators/oil_pressure_psi[0]``
+* ``OILT1``: ``[sim/cockpit2/engine/indicators/oil_temperature_deg_C[0],
+  0.555556, -17.7778]`` (degF to degC; see below)
+* ``CHT11`` to ``CHT16``: ``sim/flightmodel2/engines/CHT_CYL_cel[0]`` to ``[5]``
+* ``EGT11`` to ``EGT16``: ``sim/flightmodel2/engines/EGT_CYL_cel[0]`` to ``[5]``
+* ``FUELF1``: ``[sim/cockpit2/engine/indicators/fuel_flow_kg_sec[0], 1322.78]``
+* ``FUELP1``: ``sim/cockpit2/engine/indicators/fuel_pressure_psi[0]``
+* ``FUELQ1``, ``FUELQ2``: ``[sim/cockpit2/fuel/fuel_quantity[0], 0.367437]``
+  and ``[1]``
+
+The units rule: the FIX keys are degC, psi, inHg, gal and gal/hr, whatever the
+aircraft's gauges show.
+
+* CHT and EGT come from the ``flightmodel2`` ``*_CYL_cel`` datarefs, which are
+  always degC.  The ``cockpit2`` ``*_CYL_deg_cel`` datarefs follow the
+  aircraft's ``_CHT_is_C`` and ``_EGT_is_C`` and read degF on some aircraft.
+* Oil temperature has no always-Celsius dataref.  ``oil_temperature_deg_C`` is
+  in the unit the aircraft's ``.acf`` sets with ``_oilT_is_C``.  The shipped row
+  converts degF to degC with the offset form, for the SR22, which sets
+  ``_oilT_is_C 0``.  For an aircraft that sets ``_oilT_is_C 1``, map the plain
+  dataref instead.  The plugin does not read ``_oilT_is_C``.
+* X-Plane gives fuel in kg.  At 6.0 lb per US gallon of avgas a gallon is
+  2.72155 kg, so quantity scales by 0.367437 and flow (kg/s to gal/hr) by
+  1322.78.
 
 dataref_writes -- DREF writes (FIX to X-Plane)
 ----------------------------------------------
