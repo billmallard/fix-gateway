@@ -164,6 +164,7 @@ def test_cruise_state(sim):
     assert sim.read("APCAPS") == "AP,FD,LVL,HDG,NAV,APR,IAS,VNAV,VS,ALT,DISC"
     assert sim.read("APMSG") == ""
     assert sim.read("APDISC") is False
+    assert sim.read("APDISCSRC") == ""
 
 
 def test_held_altitude_is_the_sims_hold_not_the_preselect(sim):
@@ -470,6 +471,7 @@ def test_request_with_no_data_from_the_sim_is_refused(sim):
 def test_disconnect_latches_until_acknowledged(sim):
     sim.step(servos_on=0)
     assert sim.read("APENG") is False and sim.read("APDISC") is True
+    assert sim.read("APDISCSRC") == "AUTO"
     sim.step(dt=5.0)
     assert sim.read("APDISC") is True
     sim.request("AP")                       # re-engaging does not acknowledge
@@ -480,6 +482,169 @@ def test_disconnect_latches_until_acknowledged(sim):
     sim.step()
     assert sim.read("APDISC") is False
     assert sim.commands() == ["sim/autopilot/servos_on"]   # DISC sent nothing
+
+
+# APDISC1 (AER-8181): the disconnect's cause. BTN30 stands in for the
+# stick's disconnect switch, as on the bench.
+SWITCH = {"disc_switch": "BTN30"}
+
+
+def flip(s, key="BTN30"):
+    """A press and release of the stand-in switch."""
+    s.db.write(key, True)
+    s.db.write(key, False)
+
+
+def alert(s):
+    return s.read("APDISC"), s.read("APDISCSRC")
+
+
+def run_for(s, seconds, dt=0.25, **changes):
+    """Replies every ``dt`` for ``seconds``."""
+    for _ in range(int(round(seconds / dt))):
+        s.step(dt=dt, **changes)
+
+
+@pytest.mark.parametrize("verb", ["AP", "DISC"])
+def test_head_disconnect_is_pilot_and_clears_itself(database, verb):
+    s = Sim(database, config=SWITCH)
+    s.step()
+    s.request(verb)
+    s.step()
+    assert s.commands() == ["sim/autopilot/servos_off_any"]
+    s.step(dt=0.2, servos_on=0)          # X-Plane answers
+    assert alert(s) == (True, "PILOT")
+    run_for(s, 4.75)
+    assert alert(s) == (True, "PILOT")   # 4.75 s after the disengage
+    s.step(dt=0.3)                       # just past 5 s
+    assert alert(s) == (False, "")
+    assert s.commands() == ["sim/autopilot/servos_off_any"]
+
+
+def test_disc_clears_a_pilot_alert_early(database):
+    s = Sim(database)
+    s.step()
+    s.request("AP")
+    s.step()
+    s.step(servos_on=0)
+    s.step(dt=1.0)
+    assert alert(s) == (True, "PILOT")
+    s.request("DISC")
+    s.step()
+    assert alert(s) == (False, "")
+    assert s.commands() == ["sim/autopilot/servos_off_any"]
+
+
+def test_automatic_disconnect_holds_until_the_switch_is_pressed_again(database):
+    s = Sim(database, config=SWITCH)
+    s.step()
+    s.step(servos_on=0)                  # the sim's autopilot failed
+    assert alert(s) == (True, "AUTO")
+    run_for(s, 30.0, dt=1.0)
+    assert alert(s) == (True, "AUTO")
+    flip(s)                              # the second press, disengaged
+    s.step()
+    assert alert(s) == (False, "")
+    assert s.commands() == []            # an acknowledgement, not a command
+
+
+def test_automatic_disconnect_holds_until_disc(database):
+    s = Sim(database, config=SWITCH)
+    s.step()
+    s.step(servos_on=0)
+    run_for(s, 30.0, dt=1.0)
+    assert alert(s) == (True, "AUTO")
+    s.request("DISC")
+    s.step()
+    assert alert(s) == (False, "")
+    assert s.commands() == []
+
+
+def test_switch_while_engaged_disconnects_as_the_pilots(database):
+    s = Sim(database, config=SWITCH)
+    s.step()
+    flip(s)
+    s.step()
+    assert alert(s) == (False, "")       # nothing latched, nothing cleared
+    assert s.commands() == ["sim/autopilot/servos_off_any"]
+    s.step(servos_on=0)
+    assert alert(s) == (True, "PILOT")
+    run_for(s, 5.0)
+    assert alert(s) == (False, "")
+
+
+def test_with_no_switch_every_other_disconnect_is_auto(database):
+    s = Sim(database)
+    s.step()
+    assert s.ap.disc_switch is None
+    flip(s)                              # BTN30 is not the switch here
+    s.step()
+    assert s.commands() == []
+    s.step(servos_on=0)
+    assert alert(s) == (True, "AUTO")
+    flip(s)
+    run_for(s, 10.0, dt=1.0)
+    assert alert(s) == (True, "AUTO")
+
+
+def test_a_switch_press_never_acknowledges_while_engaged(database):
+    s = Sim(database, config=SWITCH)
+    s.step()
+    s.step(servos_on=0)
+    assert alert(s) == (True, "AUTO")
+    s.step(servos_on=1)                  # re-engaged, the alert still up
+    flip(s)
+    s.step()
+    assert alert(s) == (True, "AUTO")    # a disconnect, not an ack
+    s.step(servos_on=0)
+    # The pilot's disconnect does not hide the AUTO alert not yet seen to.
+    assert alert(s) == (True, "AUTO")
+    run_for(s, 10.0, dt=1.0)
+    assert alert(s) == (True, "AUTO")
+
+
+def test_a_late_disengage_is_not_the_pilots(database):
+    s = Sim(database)
+    s.step()
+    s.request("AP")
+    s.step()                             # X-Plane does not disengage...
+    run_for(s, 2.5)
+    s.step(servos_on=0)                  # ...until later, on its own
+    assert alert(s) == (True, "AUTO")
+
+
+def test_a_switch_held_at_start_is_not_a_press(database):
+    database.write("BTN30", True)
+    s = Sim(database, config=SWITCH)
+    s.step()
+    assert s.commands() == []
+    database.write("BTN30", True)        # still held: no edge
+    s.step()
+    assert s.commands() == []
+    database.write("BTN30", False)
+    s.step()
+    assert s.commands() == []
+
+
+def test_pilot_disc_s_is_an_option(database):
+    s = Sim(database, config=dict(SWITCH, pilot_disc_s=2))
+    s.step()
+    flip(s)
+    s.step()
+    s.step(dt=0.1, servos_on=0)
+    assert alert(s) == (True, "PILOT")
+    run_for(s, 1.9, dt=0.1)
+    assert alert(s) == (True, "PILOT")
+    s.step(dt=0.1)
+    assert alert(s) == (False, "")
+
+
+def test_a_switch_key_not_in_the_database_is_said(database, caplog):
+    with caplog.at_level("ERROR"):
+        s = Sim(database, config={"disc_switch": "NOSUCHKEY"})
+    assert s.ap.enabled is True and s.ap.disc_switch is None
+    assert ("xplane: autopilot: disc_switch NOSUCHKEY is not in the database:"
+            " no disconnect switch is read") in caplog.messages
 
 
 def test_no_alert_when_the_autopilot_was_never_on(database):
