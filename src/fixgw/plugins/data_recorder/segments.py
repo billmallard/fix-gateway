@@ -140,6 +140,21 @@ def playback_files(root_dir, start_time):
     return files
 
 
+def runs(root_dir):
+    """Every gateway run under root_dir, oldest first, each a list of its
+    segments in order.  A run starts at a segment the one before does not
+    continue: index 000, or an hourly file with no file the hour before.
+    The G3X export (BRF55) treats a run as one flight, as a G3X makes one
+    log per power-up."""
+    out = []
+    for seg in list_segments(root_dir):
+        if out and _continues(out[-1][-1], seg):
+            out[-1].append(seg)
+        else:
+            out.append([seg])
+    return out
+
+
 def size_of(seg):
     """Bytes a segment holds on disk, its frame file included."""
     total = 0
