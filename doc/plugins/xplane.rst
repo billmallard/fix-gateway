@@ -159,6 +159,9 @@ indicator flicker: Data Output row 17's pitch and roll are X-Plane's
 a few tenths of a degree away.  To read attitude by dataref, use the ``true_``
 pair.
 
+Matched by capture in X-Plane 12: row 4 is ``[Mach, _, VVI, ?, g_nrml,
+-g_axil, g_side, _]``, so ``ALAT`` is slot 6.
+
 dataref_writes -- DREF writes (FIX to X-Plane)
 ----------------------------------------------
 

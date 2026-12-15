@@ -5,13 +5,21 @@ time. The bench's xplane.yaml mapped PITCH, ROLL, HEAD, IAS and ten more keys
 both by DATA row slot and by RREF dataref, the two streams took turns writing
 each key, and the attitude indicator bounced. The plugin now keeps the
 dataref and drops the slot at load (fix-gateway#553).
+
+The same capture showed the shipped config reading ALAT from the axial load.
 """
 
 import logging
 import struct
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import pytest
+import yaml
+
 from fixgw.plugins.xplane import HEADER, MainThread
+
+CONFIG = Path(__file__).resolve().parents[3] / "src/fixgw/config"
 
 
 def plugin(config):
@@ -94,3 +102,26 @@ def test_a_config_with_no_overlap_keeps_every_slot(caplog):
     assert xp.recv_map[17] == ["PITCH", "ROLL", None, None, "HEAD", "MAGVAR", None, None]
     assert not [r for r in caplog.records if "slots ignored" in r.getMessage()]
 
+
+# Row 4 as X-Plane 12 sent it in the 2026-12-14 configuration's climb
+# (bench capture, session 247d44e1c83d): Mach, -, VVI, ?, g_nrml, -g_axil,
+# g_side, -. A probe subscribed to the forces datarefs matched slot 6 to
+# g_side within 0.0004 g over 1184 packets; slot 5 is the axial load.
+ROW4_CLIMB = (0.1716, -999.0, 747.2943, -143.1976, 0.9601, 0.0911, 0.0010, -999.0)
+
+
+def test_the_shipped_config_reads_alat_from_the_side_load_slot():
+    with open(CONFIG / "connections" / "xplane.yaml") as f:
+        cfg = yaml.safe_load(f)["xplane"]
+    xp = plugin({"recv": cfg["recv"], "datarefs": cfg["datarefs"]})
+    xp._ingest_packet(data_packet(4, *ROW4_CLIMB))
+    assert writes(xp, "ALAT") == [pytest.approx(0.0010)]
+    assert writes(xp, "VS") == [pytest.approx(747.2943)]
+
+
+def test_the_shipped_config_reads_no_key_two_ways():
+    with open(CONFIG / "connections" / "xplane.yaml") as f:
+        cfg = yaml.safe_load(f)["xplane"]
+    drefs = {str(k).upper() for k in cfg["datarefs"]}
+    slots = {k for row in cfg["recv"].values() for k in row if k not in ("_", None)}
+    assert slots & drefs == set()
