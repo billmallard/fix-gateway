@@ -331,17 +331,25 @@ class MainThread(threading.Thread):
 
     def _drop_doubled_slots(self):
         """A key mapped by a data row slot and by a dataref has one path: the
-        dataref (XPDUP1, fix-gateway#553). The two streams arrive at their own
-        rates and sample times, so each write of the slower one steps the
-        value back to an older sample, and a moving pitch bounced the ADI."""
+        dataref (XPDUP1, fix-gateway#553). Both streams arrive at about 20 Hz
+        and take turns writing the key, and a slot need not carry the
+        dataref's quantity: row 17's pitch is true_theta, against the local
+        vertical, where theta is in the sim's flat frame, up to a few tenths
+        of a degree away. Alternating the two made the ADI flicker."""
         drefs = {key: dref for key, dref, _scale in self.dataref_map.values()}
+        dropped = []
         for index, slots in self.recv_map.items():
             for slot_i, key in enumerate(slots):
                 if key in drefs:
                     slots[slot_i] = None
-                    self.log.warning(
-                        "xplane: recv: %s (row %d slot %d) ignored: datarefs: "
-                        "maps %s to %s", key, index, slot_i, key, drefs[key])
+                    dropped.append("{} (row {} slot {}; datarefs: {})".format(
+                        key, index, slot_i, drefs[key]))
+        if dropped:
+            # One line: the log's repeat filter folds a burst of warnings
+            # into "suppressed N repeats" of the last, losing the names.
+            self.log.warning(
+                "xplane: recv: slots ignored, their keys are read by dataref: "
+                "%s", ", ".join(dropped))
 
     def _ensure_talt(self):
         """Subscribe the sim's elevation for TALT when the config maps LAT

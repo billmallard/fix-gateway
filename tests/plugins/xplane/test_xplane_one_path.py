@@ -75,15 +75,15 @@ def test_a_slot_no_dataref_maps_still_writes():
     assert writes(xp, "VPATH") == []
 
 
-def test_each_dropped_slot_is_logged_once_naming_both(caplog):
+def test_the_dropped_slots_are_named_in_one_warning(caplog):
     with caplog.at_level(logging.WARNING, logger="test.xplane"):
         plugin(BENCH)
-    dropped = [r.getMessage() for r in caplog.records
-               if r.levelno == logging.WARNING and "ignored: datarefs" in r.getMessage()]
-    assert len(dropped) == 6
-    [pitch] = [m for m in dropped if m.startswith("xplane: recv: PITCH ")]
-    assert "row 17 slot 0" in pitch
-    assert "sim/flightmodel/position/theta" in pitch
+    [line] = [r.getMessage() for r in caplog.records
+              if r.levelno == logging.WARNING and "slots ignored" in r.getMessage()]
+    assert "PITCH (row 17 slot 0; datarefs: sim/flightmodel/position/theta)" in line
+    for key in ("ROLL", "HEAD", "MAGVAR", "TRACK", "VPATH"):
+        assert key + " (row " in line
+    assert "AOA" not in line
 
 
 def test_a_config_with_no_overlap_keeps_every_slot(caplog):
@@ -92,4 +92,5 @@ def test_a_config_with_no_overlap_keeps_every_slot(caplog):
     with caplog.at_level(logging.WARNING, logger="test.xplane"):
         xp = plugin(cfg)
     assert xp.recv_map[17] == ["PITCH", "ROLL", None, None, "HEAD", "MAGVAR", None, None]
-    assert not [r for r in caplog.records if "ignored: datarefs" in r.getMessage()]
+    assert not [r for r in caplog.records if "slots ignored" in r.getMessage()]
+
