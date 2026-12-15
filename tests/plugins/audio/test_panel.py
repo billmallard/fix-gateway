@@ -1,4 +1,5 @@
-"""The audio panel's model (AUD1, AER-7360; AUD0d, AER-8024): every verb,
+"""The audio panel's model (AUD1, AER-7360; AUD0d, AER-8024; AUD0e,
+AER-8182): every verb,
 every refusal, the invariants, the mode presets and the restore.  The model is the AUD0 brief,
 doc/audio_panel_keys.md; the section numbers are its.  No database here:
 test_plugin.py runs the same model through the gateway."""
@@ -8,7 +9,7 @@ import copy
 import pytest
 
 from fixgw.plugins.audio.panel import (
-    ALL, CREW_MODE, GROUP_A, GROUP_B, GROUP_NONE, ISO, RECEIVERS, Panel, Refused,
+    ALL, CREW_MODE, GROUP_A, GROUP_B, GROUP_NONE, ISO, RECEIVERS, Panel, Refused, aux_level,
 )
 
 # The receivers a mode press gives a seat with the radios on (2.4): COM1 and
@@ -458,3 +459,146 @@ def test_a_file_from_before_aud0d_loads_and_its_rx_is_ignored(panel):
     assert notes == ["station 3 radio listen off is retired: its receivers now apply"]
     assert "RX" not in q.stations[3] and q.effective(3, "NAV1") is True
     assert "RX" not in q.saved()["stations"]["3"]
+
+
+# ---- the AUX input (2.8, AUD0e) --------------------------------------------
+
+def test_aux_is_off_at_every_seat_at_first_boot(panel):
+    assert [(panel.stations[s]["AUX"], panel.stations[s]["AUXV"]) for s in (1, 2, 3, 4)] == [
+        (False, -12)] * 4
+
+
+def test_aux_is_a_switch_per_seat(panel):
+    assert panel.apply("30 AUX 3 ON") is True
+    assert [panel.stations[s]["AUX"] for s in (1, 2, 3, 4)] == [False, False, True, False]
+    assert panel.apply("31 AUX 3 ON") is False          # absolute: the same press agrees
+    assert panel.apply("32 aux 3 off") is True and panel.stations[3]["AUX"] is False
+    # The crew may turn it on and off too: no invariant holds AUX.
+    assert panel.apply("33 AUX 1 ON") is True
+    assert panel.apply("34 AUX 1 OFF") is True
+
+
+@pytest.mark.parametrize("line,cause", [
+    ("1 AUX 5 ON", "station"),
+    ("1 AUX 1", "args"),
+    ("1 AUX 1 LOUD", "switch"),
+    ("1 AUXV 1 1", "range"),
+    ("1 AUXV 1 -41", "range"),
+    ("1 AUXV 1 quiet", "level"),
+    ("1 AUXSTEP 1", "args"),
+])
+def test_aux_refuses_bad_arguments(panel, line, cause):
+    refused(panel, line, cause)
+
+
+def test_aux_level_absolute_and_steps_hold_at_the_ends(panel):
+    assert panel.apply("35 AUXV 2 -20") is True and panel.stations[2]["AUXV"] == -20
+    panel.apply("36 AUXSTEP 2 +2")
+    assert panel.stations[2]["AUXV"] == -18
+    panel.apply("37 AUXSTEP 2 +40")
+    assert panel.stations[2]["AUXV"] == 0
+    assert panel.apply("38 AUXSTEP 2 +2") is False      # held at 0
+    panel.apply("39 AUXSTEP 2 -99")
+    assert panel.stations[2]["AUXV"] == -40
+    # Only that seat's level moved.
+    assert [panel.stations[s]["AUXV"] for s in (1, 3, 4)] == [-12] * 3
+
+
+def test_a_mode_press_leaves_aux_alone(panel):
+    panel.apply("40 AUX 3 ON")
+    panel.apply("41 AUXV 3 -6")
+    for mode in ("CREW", "ISO", "ALL"):
+        panel.apply("42 MODE %s" % mode)
+        assert (panel.stations[3]["AUX"], panel.stations[3]["AUXV"]) == (True, -6), mode
+
+
+def test_isolation_leaves_aux_alone(panel):
+    panel.apply("43 AUX 3 ON")
+    panel.apply("44 ISO 3 ON")
+    assert panel.stations[3]["AUX"] is True
+
+
+def test_a_database_range_bounds_the_aux_level():
+    p = Panel(2, {"AUXV": (-30, -6)})
+    refused(p, "1 AUXV 1 -3", "range")
+    p.apply("1 AUXSTEP 1 +40")
+    assert p.stations[1]["AUXV"] == -6
+
+
+# aux_level: the duck rule the mixer applies.  listens are the receivers the
+# seat hears, traffic the COMs carrying audio now.
+@pytest.mark.parametrize("listens,traffic,want", [
+    ((), (), -12),                                  # nothing on: AUX at its level
+    (("COM1",), (), -12),                           # a quiet COM ducks nothing
+    (("COM1",), ("COM1",), -24),                    # traffic on a COM the seat hears
+    (("COM1", "COM2"), ("COM2",), -24),
+    (("COM1", "COM2"), ("COM1", "COM2"), -24),      # two COMs duck once, not twice
+    (("COM1",), ("COM2",), -12),                    # traffic on a COM the seat does not hear
+    ((), ("COM1", "COM2"), -12),
+    (("NAV1", "ADF1", "MKR"), ("NAV1", "ADF1", "MKR"), -12),  # only a COM ducks
+    (("COM1",), ("INTERCOM",), -12),                # intercom speech does not (Bill, 2026-12-13)
+])
+def test_aux_ducks_only_under_traffic_on_a_com_the_seat_hears(listens, traffic, want):
+    assert aux_level(True, -12, listens, traffic, 12) == want
+
+
+def test_aux_off_is_not_heard_with_or_without_traffic():
+    assert aux_level(False, -12, ("COM1",), (), 12) is None
+    assert aux_level(False, -12, ("COM1",), ("COM1",), 12) is None
+
+
+@pytest.mark.parametrize("duck", [10, 12, 15])
+def test_the_duck_is_partial_never_a_mute(duck):
+    # At the bottom of its range, ducked by the deepest setting, AUX is still
+    # a level, not silence.
+    assert aux_level(True, -40, ("COM1",), ("COM1",), duck) == -40 - duck
+    assert aux_level(True, 0, ("COM1",), ("COM1",), duck) == -duck
+
+
+def test_the_duck_follows_the_seats_own_listens(panel):
+    """A seat's duck follows its own lamps: the pilot on COM1 ducks under COM1
+    traffic, the passenger who turned COM1 off does not."""
+    panel.apply("50 AUX 1 ON")
+    panel.apply("51 AUX 3 ON")
+    panel.apply("52 LISTEN 3 COM1 OFF")
+
+    def at(s, traffic):
+        st = panel.stations[s]
+        listens = [r for r in RECEIVERS if panel.effective(s, r)]
+        return aux_level(st["AUX"], st["AUXV"], listens, traffic, 12)
+
+    assert (at(1, ("COM1",)), at(3, ("COM1",))) == (-24, -12)
+    assert (at(1, ()), at(3, ())) == (-12, -12)
+    assert at(2, ("COM1",)) is None                     # station 2 has AUX off
+
+
+def test_aux_is_saved_and_comes_back(panel):
+    panel.apply("60 AUX 2 ON")
+    panel.apply("61 AUXV 2 -30")
+    q = Panel(4)
+    assert q.restore(panel.saved()) == []
+    assert (q.stations[2]["AUX"], q.stations[2]["AUXV"]) == (True, -30)
+
+
+def test_a_file_from_before_aud0e_loads_with_aux_off(panel):
+    saved = panel.saved()
+    for st in saved["stations"].values():
+        del st["AUX"], st["AUXV"]
+    saved["stations"]["3"]["NAV1"] = True
+    q = Panel(4)
+    notes = q.restore(saved)
+    assert notes == ["station %d has no AUX setting: AUX off" % s for s in (1, 2, 3, 4)]
+    assert [(q.stations[s]["AUX"], q.stations[s]["AUXV"]) for s in (1, 2, 3, 4)] == [
+        (False, -12)] * 4
+    assert q.stations[3]["NAV1"] is True                # the rest of the file holds
+
+
+def test_a_bad_aux_in_the_file_falls_back_to_its_default(panel):
+    saved = panel.saved()
+    saved["stations"]["2"]["AUX"] = "yes"
+    saved["stations"]["2"]["AUXV"] = 7
+    q = Panel(4)
+    notes = q.restore(saved)
+    assert "station 2 AUX 'yes' is not true or false: default" in notes
+    assert "station 2 AUX level 7 is outside -40 to 0: 0 (I5)" in notes
+    assert (q.stations[2]["AUX"], q.stations[2]["AUXV"]) == (False, 0)
