@@ -35,6 +35,7 @@ both write attitude (see [[Configuration]]). The plugin refuses to start while
 | `autopilot` | off (`enabled: true` in the shipped file) | X-Plane as the autopilot source, below |
 | `adf` | off (`enabled: true` in the shipped file) | X-Plane as the ADF receiver, below |
 | `com` | off (`enabled: true` in the shipped file) | X-Plane as the COM radios, below |
+| `nav` | off (`enabled: true` in the shipped file) | X-Plane as the NAV radios, below |
 | `audio` | off unless `preferences.yaml.custom` has `audio_mixer: xplane` | X-Plane as the audio panel's mixer, below |
 | `crossfill` | off (`enabled: false` in the shipped file) | the loaded flight plan sent to X-Plane's navigator, below |
 
@@ -207,7 +208,7 @@ nav:
 
 With this block on, X-Plane is the NAV1 and NAV2 radio behind the NAV radio
 keys (`doc/nav_radio_keys.md`, NAVR1). The adapter subscribes its own
-datarefs; do not add NAV frequency rows to `datarefs:` or `dataref_writes:`,
+datarefs; do not add NAV frequency rows to `datarefs:` or `dataref_writes:`.
 The `sdr_vor` plugin refuses to start when X-Plane writes any key of its
 slot, and names them: leaving NAV2 to it takes `radios: [1]` and no NAV2 or
 VOR2 rows in `datarefs:`.
@@ -273,32 +274,45 @@ crossfill:
 
 With this block on, the plan the [[Flight Plan Engine]] has loaded is sent to
 X-Plane's own navigator (the G1000, GNS 530 or FMS), read back and checked.
+With `XFILL` 2, an edit made in X-Plane's navigator is also brought back.
 It needs the in-sim plugin
 [xplane-fpl-bridge](https://github.com/billmallard/xplane-fpl-bridge) in
 X-Plane 12.1 or later. That plugin listens on TCP 49820, on `127.0.0.1` unless
 its `config.txt` sets `bind = <LAN address>`; the link has no authentication,
-so open the port to the gateway's machine only. The link is one way: an edit
-made in the sim is reported, never brought back.
+so open the port to the gateway's machine only.
 
 - A plan is sent on each new `FPLLDSEQ` (a commit the engine accepted), on
-  connect, and when `XFILL` goes from 0 to 1, unless X-Plane already holds it.
+  connect, and when `XFILL` is turned on, unless X-Plane already holds it.
+- A plan is sent only on the ground, while `IAS` is below `IAS.Vgnd`. In
+  flight it is held (`XP HELD IN FLIGHT`), and so it is while `IAS` is old,
+  bad or failed or `IAS.Vgnd` is unset (`XP HELD NO IAS`). It goes once the
+  aircraft is on the ground. Loading a plan puts X-Plane's navigator on its
+  first entry, and nothing puts it back on its leg reliably.
 - The first and last fix must be airports. Waypoints, user points and airways
-  (fix by fix) are sent; SIDs, STARs, approaches and altitude or speed
-  constraints are not. At most 100 entries.
+  (fix by fix) are sent. SIDs, STARs and approaches go by their coded idents,
+  from the segment table's `PID`, `TRN` and `RWY` fields, and X-Plane builds
+  their legs from its own navdata. A procedure row with no `PID` is left out,
+  and `XFMSG` names it (`XP NO SID`, `XP NO STAR`, `XP NO APPROACH`).
+  Altitude and speed constraints are not sent. At most 100 entries.
 - After loading, every entry is read back. Unless all are there, in order,
-  with the type sent and within 0.5 nm (1 nm for an airport), the in-sim
-  plugin rolls back and X-Plane keeps the plan it had.
-- `XFILL` (0 off, 1 send; initial 1) is the pilot's switch, and
+  with the type sent and within 0.5 nm (1 nm for an airport), and each
+  procedure's legs match the slots, the in-sim plugin rolls back and X-Plane
+  keeps the plan it had.
+- `XFILL` (0 off, 1 send, 2 both ways; initial 1) is the pilot's switch, and
   `state_persist` keeps it across a restart.
+- With `XFILL` 2, an edit made in X-Plane is put on the `XF*` keys
+  (`doc/flightplan_keys.md`). The pyEfis display configured as the importer
+  rebuilds it from its own navdata and commits it as an ordinary edit, or
+  refuses the whole plan and says why. With no answer in 15 s, `XFMSG` reads
+  `XP NOT TAKEN`. If an edit in the sim meets a commit on the panel, the panel
+  wins: `XP EDIT LOST`, and X-Plane is sent the panel's plan. At start, with
+  no plan loaded, X-Plane's plan is taken (`XP TAKEN 4`).
 - `XFSTAT`: 0 no link, 1 in step, 2 syncing, 3 partial, 4 differ. It has a
   `tol` of 3 s, so it goes `old` when the link stops.
 - `XFMSG` says what happened, for example `XP SENT 6`, `XP NO APPROACH`,
-  `XP NO FIX BLOSS`, `XP MOVED GVO 0.6NM`, `XP EDITED IN SIM`, or `XP NO LINK`
-  while crossfill is on and the in-sim plugin cannot be reached.
-
-A plan sent in flight puts X-Plane's navigator back on its first entry, so a
-sim autopilot in NAV turns toward the departure airport. After a change in
-flight, put X-Plane's navigator back on the right leg in the sim.
+  `XP NO FIX BLOSS`, `XP MOVED GVO 0.6NM`, `XP EDITED IN SIM`,
+  `XP HELD IN FLIGHT`, or `XP NO LINK` while crossfill is on and the in-sim
+  plugin cannot be reached.
 
 ## Staleness
 

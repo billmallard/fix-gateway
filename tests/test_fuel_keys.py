@@ -2,8 +2,9 @@
 # database/fuel.yaml, from doc/fuel_computer.md section 1 as ratified in
 # MAOS-DESIGN roadmap section 9.1 (Bill, AER-7686, 2026-12-10). The `database`
 # fixture loads the shipped database.yaml, so every test here reads the keys
-# as the default configuration defines them. No writer exists yet: each
-# key's writers.yaml row says, in `no_writer`, which row adds it.
+# as the default configuration defines them. Each key's writers.yaml row
+# names its writer, or, in `no_writer`, the row that adds it (FUELC3 added
+# the fuel plugin, FUELC6 its stage 2).
 # doc/fuel_keys.md is the contract in prose; a test keeps its table and the
 # yaml in step.
 import os
@@ -90,11 +91,21 @@ def test_the_tank_and_flow_keys_are_used_not_redefined(database):
     assert database.get_raw_item("FUELF1").units == "gal/hr"
 
 
-def test_every_key_is_registered_with_the_row_that_adds_its_writer():
+# FUELC3 (fix-gateway#479) added the fuel plugin as the writer of its stage 1
+# keys, and FUELC6 (fix-gateway#481) of FUELRNG and FUELDEST; every other key
+# still names the row that adds its writer.
+LANDED = {"FUELC3": "fuel", "FUELC6": "fuel"}
+
+
+def test_every_key_is_registered_with_its_writer_or_the_row_that_adds_it():
     reg = yaml.safe_load(REGISTER.read_text())
     for key, spec in CONTRACT.items():
         e = reg[key]
         assert e["units"] == spec[3], key
+        if spec[6] in LANDED:
+            assert e["writers"] == [LANDED[spec[6]]], key
+            assert "no_writer" not in e, key
+            continue
         assert not any(e.get(f) for f in ckw.REGISTER_LISTS), key
         assert e["no_writer"].startswith(spec[6] + " "), key
 

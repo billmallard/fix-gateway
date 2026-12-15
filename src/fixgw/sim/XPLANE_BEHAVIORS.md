@@ -52,6 +52,7 @@ Unless an entry says otherwise:
 - **Sessions:**
   - `cbbeafe57646`: the FP8 session 2 recording, 2026-10-29 05:32Z, SR22, pilotless sim bench. The trace and the bench bus log are committed in `tests/sim/fixtures/` (README there).
   - AER-809 session 1: 2026-10-28, flown by Bill at the sim. No session id. The aircraft is not recorded.
+  - `81efd51bce43`: the BRF60 override session, 2026-12-15 05:00Z, SR22, XPNavData 2611, V27 from 3 nm before HENER through VTU (AER-8096, fix-gateway#477). A probe on the Beelink read X-Plane over its own RREF socket and wrote the overrides; the probe, the profile, the steps and the truth are in `doc/evidence/aer-8096-brf60/`.
   - `a84ddb040b40`, `36d6643c5de4`, `cfcaf30dd0d4`: the BRF58 OBS sessions, 2026-12-12 05:03Z, 06:34Z and 06:46Z, SR22, XPNavData 2611 (XPB-021), V27 from 3 nm before HENER through VTU (AER-7864, fix-gateway#475). The bus of a private gateway on the Beelink beside the bench's own, from the second and third, is committed in `tests/sim/fixtures/` (README there); the hook and profile are in `doc/evidence/aer-7864-brf58/`.
 
 ## Index
@@ -86,6 +87,8 @@ Unless an entry says otherwise:
 | [XPB-026](#xpb-026) | The G1000 has no OBS command: OBS is PFD softkey 5 | `interface` |
 | [XPB-027](#xpb-027) | Entering OBS, the G1000's OBS course is the NAV1 course, not the leg's | `unknown` |
 | [XPB-028](#xpb-028) | OBS cancelled past the fix: X-Plane stays FROM it and does not sequence | `unknown` |
+| [XPB-029](#xpb-029) | The autopilot in NAV on GPS flies overridden GPS course and deviation, NAV steering heading, or flight director roll | `interface` |
+| [XPB-030](#xpb-030) | While `override_gps` is set, X-Plane's own GPS distance and cross-track stop updating | `interface` |
 
 ---
 
@@ -554,6 +557,34 @@ Unless an entry says otherwise:
 - **Reference:** the GNS 430W quote above. The G1000 resumes "following the course set in OBS Mode" (p.62), which the engine applies short of the fix. Both are second-hand, from `makerplane/briefs/gps_obs_mode.md`.
 - **Discriminating test:** watch longer after OBS off past the fix. The driver's guard allows about 60 s from the crossing, so that needs the guard relaxed for one session (an xplane-bench change). Separately, cancel OBS short of the fix and see whether X-Plane then sequences at VTU as it normally does.
 - **Relied on by:** `test_past_vtu_obs_off_sequences_the_engine_but_not_xplane` in `tests/sim/test_brf58_obs_xplane_replay.py`, which pins both sides.
+
+### XPB-029
+
+**Coupled in NAV with the HSI on GPS, X-Plane's autopilot flies guidance written from outside the sim: an overridden GPS course and deviation, an overridden NAV steering heading, or an overridden flight director roll.**
+
+- **Class:** `interface` (2026-12-15, BRF60, AER-8096).
+- **Setup:** session `81efd51bce43` (above). The SR22 was on the HENER-VTU leg, 10 to 15 nm from VTU. Each 20 s step set one flag over UDP DREF, and rewrote the guidance it unlocks at 10 Hz. Truth came from the probe's own RREF socket.
+- **Observed:**
+  - `override_gps`, `gps_hdef_dot` held at +1.5 dots: the autopilot rolled right within 1.8 s and turned to an intercept heading about 30 deg off the course. `hsi_hdef_dots_pilot` and `gps_hdef_dots_pilot` showed the written value exactly.
+  - `override_gps`, `gps_course_degtm` held 25 deg right of the leg with the CDI at 0: the autopilot turned to 157.6 deg, closing on 159.1.
+  - `override_nav_heading`, `nav_steer_deg_mag` held at 147.5: the autopilot turned to 146.8.
+  - `override_flightdir_roll`, `flight_director_roll` at 12 deg, then 0: the aircraft held 12 to 13 deg of bank, then rolled level.
+  - Through every step, `heading_mode` stayed 2 (NAV) and the servos stayed on. `gpss_status` and `heading_is_gpss` read 0 for the whole flight: this NAV mode flies the CDI and the course, not GPSS roll steering. With each flag cleared, X-Plane's own guidance took the aircraft back within 15 to 30 s.
+- **Reference:** not applicable (an interface fact). The flags are listed in X-Plane's DataRefs.txt (12.0 copy in XPlane2Blender). `override_nav_heading` is described there as for "GPS that fly by roll commands".
+- **Not tested:** the overrides through a turn, near a fix, or on a GNS 430/530 aircraft; what the G1000 PFD drew.
+- **Relied on by:** nothing yet. It is the evidence for the crossfill brief's question 4 (`makerplane/briefs/xplane_fpl_sync.md`, 6.3). The recommendation is in `doc/evidence/aer-8096-brf60/README.md`.
+
+### XPB-030
+
+**While `override_gps` is set, X-Plane's own GPS distance and cross-track stop updating.**
+
+- **Class:** `interface` (2026-12-15, BRF60, AER-8096).
+- **Setup:** session `81efd51bce43`, the two `override_gps` steps of XPB-029.
+- **Observed:** for the whole 20 s of each step, `gps_dme_distance_nm` and `gps_xtk` held one value to four decimals: 15.0769 nm and -0.0420 nm, then 13.5154 nm and -0.2830 nm. The aircraft flew about 0.7 nm in each step. When the flag cleared, both jumped to live values. Under `override_nav_heading` and `override_flightdir_roll`, they kept changing. So `override_gps` hands the whole GPS computer to the writer, not just the two values written.
+- **Reference:** not applicable. DataRefs.txt marks the GPS course, deviation, distance and slope datarefs "writable with override_gps".
+- **Consequence:** a gateway that steers X-Plane through `override_gps` also freezes what the `xplane` plugin reads back from X-Plane's navigator (`EXTCRS` and `EXTCDI` become an echo of what was written). It also freezes the xplane-bench driver's "flying away from the active fix" guard, which reads `gps_dme_distance_nm`. Whether X-Plane's FMS still sequences while the flag is set is not tested.
+- **Discriminating test:** hold `override_gps` through a fix, and watch the FMS destination index and the distance.
+- **Relied on by:** nothing yet.
 
 ---
 

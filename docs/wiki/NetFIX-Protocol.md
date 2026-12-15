@@ -95,7 +95,7 @@ $ nc localhost 3490
 ALT;5500.0;00000   → then one line on every write…
 ALT;5501.0;00000
 @qIAS              ← ask for airspeed's metadata
-@qIAS;Indicated Airspeed;float;0.0;1000.0;knots;2000;Min,Max,V1,V2,Vne,Vfe,Vmc,Va,Vno,Vs,Vs0,Vx,Vy,Vgnd
+@qIAS;Indicated Airspeed;float;0.0;1000.0;knots;2000;Min,Max,V1,V2,Vne,Vfe,Vmc,Va,Vno,Vs,Vs0,Vx,Vy,Vg,Vgnd
 ```
 
 ## From code
@@ -135,6 +135,12 @@ sentence with no acknowledgement. The client also has `unsubscribe`, `getList`,
   into the bus.
 - The `netfix` plugin can also run as `type: client` or `both`, pushing the keys
   listed in its `outputs` to another gateway with `@w`.
+- Each client has its own send queue, `send_queue_size` messages (10000 by
+  default). A client that stops reading fills it and is disconnected, with a
+  warning in the log; the writers never wait for it.
+- Playback (`--playback-start-time`) runs its own NetFIX server on port 3490,
+  on the `host:` of the configured `netfix` server, or `127.0.0.1` when that is
+  empty.
 - The debug client `./fixGwClient.py` (console, installed as `fixgwc`) and
   `--gui` are the quickest way
   to watch and poke the database live. See

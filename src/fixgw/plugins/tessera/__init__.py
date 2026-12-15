@@ -115,7 +115,14 @@ class SerialLink:
     @classmethod
     def open(cls, path):
         try:
-            port = serial.Serial(path, baudrate=protocol.BAUD, timeout=READ_TIMEOUT)
+            # A write the panel never takes times out (SerialTimeoutException
+            # is a SerialException) rather than holding the thread for good.
+            port = serial.Serial(
+                path,
+                baudrate=protocol.BAUD,
+                timeout=READ_TIMEOUT,
+                write_timeout=protocol.WRITE_TIMEOUT,
+            )
         except (serial.SerialException, OSError) as exc:
             raise LinkError("cannot open {}: {}".format(path, exc)) from exc
         return cls(port)
@@ -161,6 +168,8 @@ class MainThread(threading.Thread):
     ping_interval = protocol.PING_INTERVAL
     ack_seconds = protocol.CFG_ACK_SECONDS
     handshake_seconds = protocol.HANDSHAKE_SECONDS
+    ask_again_seconds = protocol.ASK_AGAIN_SECONDS
+    down_log_interval = 60.0  # s between warnings while the panel is away
     time_interval = protocol.TIME_INTERVAL
 
     def __init__(
@@ -204,6 +213,7 @@ class MainThread(threading.Thread):
             for name in (
                 "connects",
                 "refused",
+                "failed_handshakes",
                 "pushes",
                 "acks",
                 "resends",
@@ -220,6 +230,9 @@ class MainThread(threading.Thread):
             )
         )
         self._warned = set()
+        # When the panel was last lost (or the thread started), and when that
+        # was last logged.
+        self.down_since = self.down_logged = clock()
         self.reset_session()
 
     # -- loop ----------------------------------------------------------
@@ -233,31 +246,70 @@ class MainThread(threading.Thread):
             except (LinkError, protocol.Rejected) as exc:
                 if isinstance(exc, protocol.Rejected):
                     self.counters["refused"] += 1
+                if link is not None and not self.connected:
+                    self.counters["failed_handshakes"] += 1
                 self.last_error = str(exc)
-                self._once(str(exc), "Tessera: {}".format(exc))
+                # What a booting panel printed changes every attempt; the
+                # error itself is what is logged once.
+                self._once(
+                    str(exc).split("; it printed:")[0], "Tessera: {}".format(exc)
+                )
             finally:
+                if self.connected:
+                    self.down_since = self.down_logged = self.clock()
                 self.connected = False
                 if link is not None:
                     link.close()
+            self.still_down()
             self.stopping.wait(self.reconnect_interval)
+
+    def still_down(self):
+        """A warning every down_log_interval while the panel is away: each
+        error is logged once, so without this a panel that never comes back
+        goes quiet after its first failed attempt (TESSRC1, AER-8134)."""
+        now = self.clock()
+        if now - self.down_logged < self.down_log_interval:
+            return
+        self.down_logged = now
+        self.log.warning(
+            "Tessera: not connected for {:.0f} s ({} failed handshakes); "
+            "last error: {}".format(
+                now - self.down_since,
+                self.counters["failed_handshakes"],
+                self.last_error,
+            )
+        )
 
     def stop(self):
         self.stopping.set()
 
     def handshake(self, link):
-        """Ask the device who it is.  Press events that arrive before the
-        answer belong to an earlier session and are dropped unanswered."""
+        """Ask the device who it is, again every ask_again_seconds: a panel
+        that has just booted or re-enumerated can lose a request.  Press
+        events that arrive before the answer belong to an earlier session and
+        are dropped unanswered."""
         link.discard_input()
-        link.send(protocol.GET_INFO)
         deadline = self.clock() + self.handshake_seconds
+        asked = float("-inf")
+        heard = []  # the last lines that were not protocol messages
         while self.clock() < deadline and not self.stopping.is_set():
+            if self.clock() - asked >= self.ask_again_seconds:
+                asked = self.clock()
+                link.send(protocol.GET_INFO)
             for line in link.lines():
                 message = protocol.parse_line(line)
                 if message and message.get("type") == "info":
                     protocol.check_info(message)
                     return message
+                if message is None and line:
+                    heard = (heard + [line])[-4:]
+        printed = ""
+        if heard:
+            printed = "; it printed: {}".format(" | ".join(heard)[-200:])
         raise LinkError(
-            "{} did not identify itself as a Tessera panel".format(self.port_path)
+            "{} did not identify itself as a Tessera panel in {} s{}".format(
+                self.port_path, self.handshake_seconds, printed
+            )
         )
 
     def session(self, link):

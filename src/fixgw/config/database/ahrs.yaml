@@ -40,7 +40,9 @@ items:
   # Vgnd: below this IAS the aircraft may be on the ground; the engine
   # alarms' stopped-engine bypass needs IAS below it (annunciate.yaml).
   # Not a published V-speed: set it below the slowest airborne IAS.
-  aux: [Min,Max,V1,V2,Vne,Vfe,Vmc,Va,Vno,Vs,Vs0,Vx,Vy,Vgnd]
+  # Vg: best-glide IAS, init data from the aircraft profile (GLIDE2,
+  # doc/glide_keys.md); no shipped default, and unset means no glide ring.
+  aux: [Min,Max,V1,V2,Vne,Vfe,Vmc,Va,Vno,Vs,Vs0,Vx,Vy,Vg,Vgnd]
 
 - key: IASW
   description: Indicated Airspeed Warning

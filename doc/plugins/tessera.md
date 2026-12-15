@@ -594,7 +594,7 @@ refuses a press that has one, saying so.
 | Step | What the plugin does |
 |---|---|
 | Open | Opens the port at 115200 and discards anything already waiting. |
-| Handshake | Sends `{"cmd":"get_info"}` and waits 2.5 s for the `info` answer. It accepts only the GUITION board's two ids, `tessera-p4` and `tessera-p4-v3` (the build for a v3.x ESP32-P4 chip), with protocol 4, and anything else is refused and retried. Press events that arrive before the answer belong to an earlier session and are dropped unanswered. |
+| Handshake | Sends `{"cmd":"get_info"}`, again every second, and waits 2.5 s for the `info` answer: a panel that has just booted or re-enumerated on USB can lose a request, as Tessera's own host notes. A port that never answers is reported with the last lines it printed. It accepts only the GUITION board's two ids, `tessera-p4` and `tessera-p4-v3` (the build for a v3.x ESP32-P4 chip), with protocol 4, and anything else is refused and retried. Press events that arrive before the answer belong to an earlier session and are dropped unanswered. |
 | Rail | Sends `AD_RAIL` with the keys button and one page button per later page, then `AD_VIEW keys` so the keys screen is in front. `AD_RAIL OK` arms rail taps. An `INVALID` answer to either is logged. |
 | Ping | `AD_PING` every second, including while a push waits for its answer. The panel shows NO PC after 3.5 s of silence. |
 | Push | Sends `AD_CONTEXT` when the shown page changed, then the page as `AD_CFG_BEGIN`, `AD_CFG_DATA` in 380-character chunks, and `AD_CFG_END`, but only when a shown value changed, the page differs from what the panel last accepted, and the previous push has been answered. |
@@ -605,7 +605,7 @@ refuses a press that has one, saying so.
 | Clock | `AD_TIME YYYY-MM-DDTHH:MM:SS 24h` on connect, after a restart and every 10 minutes, from the host's system clock in UTC. The panel has no network clock and keeps no zone, so the clock at the foot of the rail and the idle clock show the host's UTC, with no "Z". `AD_TIME INVALID` (a host clock before 2024) is logged once, and the link stays up. |
 | Restart | A new `bootId` is logged as a restart, as a warning when the `reset` reason is a crash or brownout. The rail, the page and the clock are sent again, and presses wait until the panel accepts the page. |
 | Watch | `get_info` every `identify_interval` seconds. It catches a panel that restarted behind an open port, and two unanswered asks reset the link. |
-| Unplug | A read or write error closes the port, and the plugin reopens it every `reconnect_interval` seconds. |
+| Unplug | A read or write error closes the port, and the plugin reopens it every `reconnect_interval` seconds. A write the panel does not take within 2 s is an error too, so a stuck link cannot hold the plugin. Each error is logged once, and a warning repeats every minute while the panel is away, with the time it has been down and the failed handshakes. |
 
 The panel writes its layout to flash only when the key structure changes, and
 at most once in 10 minutes (`main.cpp` `layout_remember`,
@@ -614,7 +614,8 @@ at most once in 10 minutes (`main.cpp` `layout_remember`,
 ## Status
 
 `get_status()` reports the port, whether it is connected, the firmware
-version, the boot id, the shown page, and counters: connects, refused, pushes,
+version, the boot id, the shown page, and counters: connects, refused, failed handshakes (opened the
+port but got no supported panel: silent or refused), pushes,
 acks, resends, invalid, too big, presses, alerts, rails, rail taps, pings,
 clock sets, notices, restarts. The last error is included too.
 
