@@ -38,6 +38,17 @@ Three rules keep the annunciation honest:
   stops sending, nothing is written and the keys go old by their own tol.
 - **Never replay a request.** ``APCMDSEQ`` is read as a baseline at start;
   only a later change is a request.
+
+The disconnect alert (APDISC1, AER-8181): ``APDISC`` latches whenever
+``servos_on`` goes from 1 to 0, and ``APDISCSRC`` says whose it was. It is
+``PILOT`` when the disengage follows a disconnect this adapter sent (``AP``
+or ``DISC`` while engaged) or a press of ``disc_switch``, the FIX key that
+stands in for the stick's disconnect switch on the bench; the alert then
+clears itself after ``pilot_disc_s``. Anything else is ``AUTO`` and holds
+until ``disc_switch`` is pressed again with the autopilot disengaged, or
+``DISC`` acknowledges it. X-Plane has no dataref for a disconnect switch,
+and a command pressed in the sim's own cockpit is not seen over UDP, so a
+disconnect from the sim's yoke button is ``AUTO``.
 """
 import json
 import queue
@@ -159,6 +170,10 @@ CMD_FD_ON = "sim/autopilot/fdir_on"
 CMD_FD_OFF = "sim/autopilot/servos_fdir_off"
 CMD_NAV = "sim/autopilot/NAV"
 CMD_APR = "sim/autopilot/approach"
+
+# A disconnect switch press, queued with the requests so it is handled on the
+# plugin loop in the order it came.
+SWITCH = object()
 
 # The requests each X-Plane preconfigured autopilot type offers
 # (sim/aircraft/autopilot/preconfigured_ap_type). Two-axis requests are
@@ -292,7 +307,10 @@ class Autopilot(Adapter, XplaneAdapter):
 
     ``parent`` is the plugin (db_read / db_write / db_callback_add / log),
     ``send(packet)`` puts one UDP packet on the wire to X-Plane, and
-    ``clock`` is a monotonic clock in seconds, replaceable for tests."""
+    ``clock`` is a monotonic clock in seconds, replaceable for tests.
+    ``config`` is the plugin's ``autopilot:`` block: ``raw_log``,
+    ``disc_switch`` (a FIX key, the disconnect switch's stand-in; unset, none)
+    and ``pilot_disc_s``."""
 
     NAME = "xplane"
     NEEDS = TARGET_KEYS
@@ -311,7 +329,9 @@ class Autopilot(Adapter, XplaneAdapter):
         self.unanswered_logged = False
         self.last_written = {}      # key -> (value, clock time)
         self.prev_apeng = None
-        self.disc_latched = False
+        self.pilot_disc_s = float(config.get("pilot_disc_s", self.pilot_disc_s))
+        self.disc_switch = None     # the switch's FIX key, once it is found
+        self.switch_on = None
         self.deferred = []          # (due, dref, value)
         self.targets = {key: {"fix": None, "pending": None, "pilot": False}
                         for key in TARGET_KEYS}
@@ -324,6 +344,7 @@ class Autopilot(Adapter, XplaneAdapter):
         path = config.get("raw_log")
         if path:
             self.raw_log = open(path, "a", encoding="utf-8")
+        self._open_switch(config.get("disc_switch"))
 
     # ------------------------------------------------------------------
     # Setup and database helpers
@@ -331,6 +352,28 @@ class Autopilot(Adapter, XplaneAdapter):
     def _off_note(self):
         return "; {} are not kept in step with the sim either".format(
             ", ".join(TARGET_KEYS))
+
+    def _open_switch(self, key):
+        """Watch ``key`` as the disconnect switch: a press is its value going
+        from false to true. Its value at start is a baseline, not a press."""
+        if not key:
+            return
+        try:
+            self.parent.db_get_item(key)
+        except KeyError:
+            self.log.error("xplane: autopilot: disc_switch %s is not in the "
+                           "database: no disconnect switch is read", key)
+            return
+        self.disc_switch = key
+        self.switch_on = bool(self._read(key))
+        self.parent.db_callback_add(key, self._on_switch)
+
+    def _on_switch(self, key, value, udata):
+        """disc_switch callback, on the writer's thread: queue a press."""
+        on = bool(value[0] if isinstance(value, tuple) else value)
+        was, self.switch_on = self.switch_on, on
+        if on and not was:
+            self.requests.put(SWITCH)
 
     def _write(self, key, value, now):
         last = self.last_written.get(key)
@@ -372,9 +415,10 @@ class Autopilot(Adapter, XplaneAdapter):
         raw = self.raw
         apeng = _on(raw, "servos_on", 1)
         if self.prev_apeng and not apeng:
-            self.disc_latched = True
-            self.log.info("xplane: autopilot disconnected")
+            self.log.info("xplane: autopilot disconnected, %s",
+                          self._disengaged(now))
         self.prev_apeng = apeng
+        self._disc_expire(now)
         lat, latarm = lateral(raw)
         vert, vertarm = vertical(raw)
         if self.msg and now >= self.msg_until:
@@ -396,6 +440,7 @@ class Autopilot(Adapter, XplaneAdapter):
         self._write("APCAPS", ",".join(capabilities(raw)), now)
         self._write("APMSG", self.msg, now)
         self._write("APDISC", self.disc_latched, now)
+        self._write("APDISCSRC", self.disc_src, now)
         # A pilot change not yet sent wins over a dial that moved at the same
         # time: send it first, so it is pending before the dial is read.
         self._sync_to_sim(now)
@@ -525,12 +570,16 @@ class Autopilot(Adapter, XplaneAdapter):
                 request = self.requests.get_nowait()
             except queue.Empty:
                 break
-            self._command(request, now)
+            if request is SWITCH:
+                self._switch(now)
+            else:
+                self._command(request, now)
             handled = True
         if handled and self.fresh(now):
             # A refusal or an acknowledgement shows now, not on the next reply.
             self._write("APMSG", self.msg, now)
             self._write("APDISC", self.disc_latched, now)
+            self._write("APDISCSRC", self.disc_src, now)
         due = [d for d in self.deferred if d[0] <= now]
         self.deferred = [d for d in self.deferred if d[0] > now]
         for _due, dref, value in due:
@@ -541,6 +590,16 @@ class Autopilot(Adapter, XplaneAdapter):
     def _press(self, command):
         self.send(cmnd_packet(command))
         self.log.info("xplane: autopilot: pressed %s", command)
+
+    def _switch(self, now):
+        """The disconnect switch's stand-in, pressed: engaged, it disconnects
+        as the stick's switch would; disengaged, it acknowledges."""
+        if not self.fresh(now):
+            self.log.info("xplane: autopilot: disconnect switch pressed with "
+                          "no autopilot data from X-Plane")
+            return
+        if self._switch_press(_on(self.raw, "servos_on", 1), now):
+            self._press(CMD_AP_OFF)
 
     def _command(self, request, now):
         raw = self.raw
@@ -558,12 +617,14 @@ class Autopilot(Adapter, XplaneAdapter):
         apeng = _on(raw, "servos_on", 1)
         if request == "DISC":
             if self.disc_latched:
-                self.disc_latched = False
-                self.log.info("xplane: autopilot disconnect acknowledged")
+                self._acknowledge("acknowledged")
             elif apeng:
+                self._pilot_disconnect(now)
                 self._press(CMD_AP_OFF)
             return
         if request == "AP":
+            if apeng:
+                self._pilot_disconnect(now)
             self._press(CMD_AP_OFF if apeng else CMD_AP_ON)
             return
         if request == "FD":
@@ -616,6 +677,11 @@ class Autopilot(Adapter, XplaneAdapter):
 
     def close(self):
         super().close()
+        if self.disc_switch is not None:
+            try:
+                self.parent.db_callback_del(self.disc_switch, self._on_switch)
+            except Exception:
+                pass
         if self.raw_log is not None:
             self.raw_log.close()
             self.raw_log = None
