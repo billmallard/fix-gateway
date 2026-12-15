@@ -40,6 +40,8 @@ MODIFIER = "@START"
 
 #: The bound on a load when no tank capacity is configured: FUELREM's range.
 KEY_MAX_GAL = 999.9
+#: FUELRNG's range.
+RANGE_MAX_NM = 9999.9
 
 #: The keys a follower copies from the leader (section 2).
 RELAYED = ("FUELUSED", "FUELREM", "FUELSTAT")
@@ -312,27 +314,42 @@ class Computer:
             return 0.0, False, True
         return max(0.0, self.load - self.used), bool(self.status & (RESTORED | GAP)), False
 
-    def outputs(self, flow, tanks):
+    def outputs(self, flow, tanks, gs=None, dest=None):
         """Every output key's (value, old, bad, fail).  ``flow``: FUELFT's
         (total, old, bad, fail).  ``tanks``: FUELQT's (value, old, bad, fail,
-        written)."""
+        written).  ``gs``: GS's (value, old, bad, fail, written), None when
+        it is not in the database.  ``dest``: FPLDESTETE's (value, old, bad,
+        fail, written, plan), where ``plan`` is False with no active plan or
+        in VECTORS (section 6); None when it is not in the database."""
         total, f_old, f_bad, f_fail = flow
         rem, r_bad, r_fail = self.remaining()
         if r_fail or f_fail or total <= 0.0:
             endur = 0
         else:
             endur = int(min(86400.0, rem / total * 3600.0))
+        e_bad, e_fail = r_bad or f_bad or total <= 0.0, r_fail or f_fail
         q_val, q_old, q_bad, q_fail, q_written = tanks
+        # Stage 2 (section 6).  FUELRNG: ENDUR's flags, and GS's.
+        g_val, g_old, g_bad, g_fail, g_written = gs or (0.0, False, False, True, False)
+        rng_fail = e_fail or g_fail or not g_written
+        rng = 0.0 if rng_fail else min(RANGE_MAX_NM, endur / 3600.0 * max(0.0, g_val))
+        # FUELDEST: every input's flags, and fail with no plan or in
+        # VECTORS, where the engine's 0 is not a time to the destination.
+        d_val, d_old, d_bad, d_fail, d_written, plan = dest or (0, False, False, True, False, False)
+        dest_fail = r_fail or f_fail or d_fail or not d_written or not plan
+        fuel_dest = 0.0 if dest_fail else rem - total * d_val / 3600.0
         return {
             "FUELFT": (total, f_old, f_bad, f_fail),
             "FUELUSED": (self.used, False, False, False),
             "FUELREM": (rem, False, r_bad, r_fail),
             # FUELREM's flags, and FUELFT's: an endurance is only as good as
             # the flow it divides by.  Bad while the flow is 0.
-            "ENDUR": (endur, f_old, r_bad or f_bad or total <= 0.0, r_fail or f_fail),
+            "ENDUR": (endur, f_old, e_bad, e_fail),
             "FUELDIFF": (rem - q_val, q_old, r_bad or q_bad,
                          r_fail or q_fail or not q_written),
             "FUELSTAT": (self.status, False, False, False),
+            "FUELRNG": (rng, f_old or g_old, e_bad or g_bad, rng_fail),
+            "FUELDEST": (fuel_dest, f_old or d_old, r_bad or f_bad or d_bad, dest_fail),
         }
 
     # ------------------------------------------------------------------
