@@ -3075,7 +3075,7 @@ FPLTF: {units: '', writers: [flightplan], readers: {compute: 'optional: select G
 FPLTURN: {units: '', writers: [flightplan]}
 FPLXTK: {units: nM, writers: [flightplan], readers: {compute: 'optional: select XTRACK'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to XTRACK'}}
 FTIME: {units: '', writers: [canfix]}
-FUELCMD: {units: '', kind: command, no_writer: 'FUELC4 (pyEfis#814): the panel''s fuel-load control (pyEfis) writes it; FUELC2 mints the key and its grant ahead of its writer (doc/fuel_computer.md section 10)', readers: {fuel: 'requires: the fuel load and its confirmation come only from it (doc/fuel_computer.md section 3)'}, on_invalid: {fuel: 'ignores: a line is acted on once per write, on the leader; a flag change alone is not a command (CMDREPLAY1)'}}
+FUELCMD: {units: '', kind: command, pyefis: [pyefis/instruments/fuel_computer], readers: {fuel: 'requires: the fuel load and its confirmation come only from it (doc/fuel_computer.md section 3)'}, on_invalid: {fuel: 'ignores: a line is acted on once per write, on the leader; a flag change alone is not a command (CMDREPLAY1)'}}
 FUELCMDACK: {units: '', writers: [fuel]}
 FUELDEST: {units: gal, writers: [fuel]}
 FUELDIFF: {units: gal, writers: [fuel]}
