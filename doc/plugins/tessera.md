@@ -114,19 +114,20 @@ RADAR and METAR, in place of the DECLUTTER key it had:
 |---|---|
 | 1 | MAP RANGE (1), RANGE - (2), RANGE + (3), STYLE (4), RADAR (5), METAR (6) |
 | 2 | APT (7), WPT (8), NAVS (9), AWY (10), ROADS (11), RIVERS (12) |
-| 3 | TFC (13, traffic, MAPCTL3), ARSPC (14, airspace, AIRSP5), ORIENT (15, orientation, MAPORIENT1), 16 and 17 free, MENU (18) |
+| 3 | TFC (13, traffic, MAPCTL3), ARSPC (14, airspace, AIRSP5), ORIENT (15, orientation, MAPORIENT1), ND (16, navigation display, TESSND1), 17 free, MENU (18) |
 
 - **A press pulses pyEfis's own button** for that toggle (MAPCTL2,
   `doc/map_keys.md`): STYLE `TSBTN159`, RADAR 160, METAR 161, the six
-  layers 153 to 158 in the order above, TFC 162, ARSPC 163 and ORIENT 166. pyEfis stays the one writer of each
+  layers 153 to 158 in the order above, TFC 162, ARSPC 163, ORIENT 166 and ND 167. pyEfis stays the one writer of each
   key, and a press on the head does what a tap on the glass button does.
 - **A key shows the key, never the press.** Each layer key, RADAR and METAR
   is a lamp on its key (`press: {pulse: TSBTN153, from: MAPAIRPORTS}`): lit,
   a full green ring over ON, while the layer is on, and an empty ring over OFF
   while it is off. It changes when pyEfis writes the key, so it follows the
   glass's own layer panel, whoever pressed. STYLE shows `MAPSTYLE` as STD or
-  NAV, the glass STYLE button's words, and ORIENT shows `MAPORIENT` as TRK UP
-  (0) or N UP (1).
+  NAV, the glass STYLE button's words, ORIENT shows `MAPORIENT` as TRK UP
+  (0) or N UP (1), and ND shows `MAPNDMODE` as OFF (0), ARC (1, `expanded`)
+  or CTR (2, `ctr`).
 - **ORIENT turns only a map that follows `MAPORIENT`.** pyEfis's moving map
   reads the key only when its `orientation_key` names it; the stock screens'
   maps do. A map without it keeps its own `orientation`, and the navigation
@@ -134,6 +135,15 @@ RADAR and METAR, in place of the DECLUTTER key it had:
   The slot, `TSBTN166`, came with the key: 66 touchscreen buttons per node
   (`s`). A pyEfis without the map-orientation binding does nothing on a
   press, and the key still shows the last orientation written.
+- **ND steps the navigation display off, arc, centred, off.** pyEfis's map-ND
+  button writes `MAPNDMODE` in that order, the order the glass ND button on
+  the map-controls test screen always used, and a map shows the ND only if
+  its `nd_mode_key` names the key; the stock screens' maps do. The key shows
+  the mode set, not the one drawn: a north-up map draws an ARC setting as the
+  centred rose (MAPORIENT2), and the key still reads ARC, so TRK UP brings the
+  arc back. The slot, `TSBTN167`, came with the key: 67 touchscreen buttons
+  per node (`s`). A pyEfis without the map-ND binding does nothing on a
+  press.
 - **The centre names the layer in what fits inside a lit ring.** The firmware
   draws a lit ring over a wide centre: `NAVAID` ran into it, so the navaids key
   reads NAVS; airports, waypoints and airways read APT, WPT and AWY,
@@ -149,8 +159,8 @@ RADAR and METAR, in place of the DECLUTTER key it had:
   lamps show the pilot's layer toggles, not what a declutter level hides: the
   glass panel dims a layer that is on but hidden, and the head cannot tell that
   without the screen's own `declutter_levels`, so it does not guess.
-- **Two heads pressing at once toggle twice.** A pulse is a toggle, not a
-  target, unlike the audio page's switches. The lamp shows the result, so a
+- **Two heads pressing at once toggle twice** (or step ND twice). A pulse
+  is a toggle, not a target, unlike the audio page's switches. The lamp shows the result, so a
   pilot sees it and presses again.
 
 Left, each layer at its default: standard style, radar and METAR off, track

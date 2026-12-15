@@ -1506,13 +1506,15 @@ def test_nav_standby_focus_slots_are_the_top_two(database):
             assert database.get_raw_item(f"TSBTN{node}{slot}").dtype is bool
 
 
-def test_map_orientation_slot_is_the_top_slot(database):
+def test_map_orientation_and_nd_slots_are_the_top_two(database):
     # MAPORIENT1: 66 is pyEfis's map-orientation button, which the Tessera
-    # map page's ORIENT key pulses.  66 is the top slot.
+    # map page's ORIENT key pulses; TESSND1: 67 its map-ND button, which the
+    # ND key pulses.  67 is the top slot.
     for node in range(1, 6):
-        assert database.get_raw_item(f"TSBTN{node}66").dtype is bool
+        for slot in (66, 67):
+            assert database.get_raw_item(f"TSBTN{node}{slot}").dtype is bool
     with pytest.raises(KeyError):
-        database.get_raw_item("TSBTN167")
+        database.get_raw_item("TSBTN168")
 
 
 def test_map_style_radar_metar_and_traffic_keys_exist(database):
