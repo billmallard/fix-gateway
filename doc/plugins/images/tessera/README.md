@@ -186,8 +186,8 @@ Image.open('out/fpl_launchers.ppm').save('fpl_launchers.png')"
 ## The map page (TESS9, AER-7530)
 
 `map_layers.png` is the shipped `config/tessera/map.yaml` side by side (8 px
-white gutter): left, every layer at its default, track up; right, nav style with radar,
-METAR, waypoints and airways on, roads, rivers, traffic and airspace off, and north up (MAPORIENT1). `rail_map.png` is
+white gutter): left, every layer at its default, track up, ND off; right, nav style with radar,
+METAR, waypoints and airways on, roads, rivers, traffic and airspace off, north up (MAPORIENT1) and the ND on the arc (TESSND1). `rail_map.png` is
 the left one alone, with the rail the shipped connection sends. Both were
 drawn by the renderer built as above from 5ab2486e with the rail patch, on the
 Beelink bench with gcc in place of zig (the output is pixel-identical).
