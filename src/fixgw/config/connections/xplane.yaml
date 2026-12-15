@@ -174,7 +174,7 @@ xplane:
         # tanks 1-2. The FIX keys are degC, psi, inHg, gal and gal/hr.
         # CHT and EGT come from the flightmodel2 *_CYL_cel datarefs, which are
         # always degC; the cockpit2 *_CYL_deg_cel ones follow the aircraft's
-        # _CHT_is_C / _EGT_is_C and read degF on some (the SR22).
+        # _CHT_is_C / _EGT_is_C, so they read degF on some aircraft.
         # X-Plane gives fuel in kg: 0.367437 gal per kg and 1322.78 (gal/hr
         # per kg/s) at 6.0 lb per US gal of avgas.
         TACH1:  "sim/cockpit2/engine/indicators/engine_speed_rpm[0]"
