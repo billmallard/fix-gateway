@@ -1500,12 +1500,19 @@ def test_map_toggle_slots_exist_on_every_node(database):
 
 def test_nav_standby_focus_slots_are_the_top_two(database):
     # NAVR2: 64 and 65 are pyEfis's nav1- and nav2-standby-focus buttons,
-    # which the Tessera NAV page pulses.  65 is the top slot.
+    # which the Tessera NAV page pulses.
     for node in range(1, 6):
         for slot in (64, 65):
             assert database.get_raw_item(f"TSBTN{node}{slot}").dtype is bool
+
+
+def test_map_orientation_slot_is_the_top_slot(database):
+    # MAPORIENT1: 66 is pyEfis's map-orientation button, which the Tessera
+    # map page's ORIENT key pulses.  66 is the top slot.
+    for node in range(1, 6):
+        assert database.get_raw_item(f"TSBTN{node}66").dtype is bool
     with pytest.raises(KeyError):
-        database.get_raw_item("TSBTN166")
+        database.get_raw_item("TSBTN167")
 
 
 def test_map_style_radar_metar_and_traffic_keys_exist(database):

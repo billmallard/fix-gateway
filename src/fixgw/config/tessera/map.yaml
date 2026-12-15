@@ -19,7 +19,9 @@
 # the map's DCLTR chip.  TRAFFIC (13, MAPCTL3) reads TFC, the map's own
 # word (TFC OFF on its chip); with it off the map still draws an alerted
 # target.  AIRSPACE (14, AIRSP5) reads ARSPC: AIRSPC ran into the ring as
-# NAVAID did.
+# NAVAID did.  ORIENT (15, MAPORIENT1) pulses TSBTN166, pyEfis's
+# map-orientation button, and shows MAPORIENT as TRK UP or N UP, as STYLE
+# shows MAPSTYLE; a map follows it only if its orientation_key names it.
 name: MAP
 focus: TSBTN139
 keys:
@@ -37,4 +39,5 @@ keys:
   - {id: 12, text: RIVERS, press: {pulse: TSBTN158, from: MAPRIVERS}}   # map-rivers
   - {id: 13, text: TFC, press: {pulse: TSBTN162, from: MAPTRAFFIC}}     # map-traffic
   - {id: 14, text: ARSPC, press: {pulse: TSBTN163, from: MAPAIRSPACE}}  # map-airspace
+  - {id: 15, label: ORIENT, show: MAPORIENT, enum: {0: TRK UP, 1: N UP}, press: {pulse: TSBTN166}}  # map-orientation
   - {id: 18, label: MENU, icon: settings, press: {pulse: SYSMENU}}

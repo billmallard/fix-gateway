@@ -3203,7 +3203,7 @@ MAPGLIDE: {units: '', no_writer: 'GLIDE5 (the pyEfis glide ring map layer, pyEfi
 MAPMETAR: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
 MAPNAVAIDS: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
 MAPNDMODE: {units: index, no_writer: 'written only through pyEfis panel config (the ND mode button of the map-controls-test screen, on the key the map''s nd_mode_key option names), which the register does not see, as MAPDCLTR is; nothing in the gateway writes or restores it (BRF37)'}
-MAPORIENT: {units: index, no_writer: 'written only through pyEfis panel config (the orientation button of the map-controls-test screen, on the key the map''s orientation_key option names), which the register does not see, as MAPDCLTR is; nothing in the gateway writes or restores it (BRF37)'}
+MAPORIENT: {units: index, no_writer: 'written only through pyEfis panel config (the map-orientation button''s data binding on TSBTN{id}66, which the Tessera map page''s ORIENT key pulses, MAPORIENT1), which the register does not see, as MAPDCLTR is; nothing in the gateway writes or restores it (BRF37)', readers: {tessera: 'optional: a key''s `show` on the page'}}
 MAPRADAR: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
 MAPRANGE: {units: NM, readers: {tessera: 'optional: a key''s `show` on the page'}}
 MAPRIVERS: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
