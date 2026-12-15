@@ -124,7 +124,81 @@ load applied `@START` it is the burn up to the start of the run, and
 `usable` is false when that is negative (an earlier load fell inside the
 run). After a fill to a known level, the gallons pumped divided by `used`
 since the last fill to the same level is the K-factor correction to enter at
-the flow source. The report is FUELC7's.
+the flow source. `fixgw.tools.fuel_report` reads the log and prints that
+ratio (next section).
+
+## Calibrating the flow (the K-factor)
+
+The K-factor (pulses per gallon, or per litre) is set where the pulses are
+counted, in the EMS or the CAN node, never in this plugin (brief D4). The flow
+gauge, `FUELUSED` and `ENDUR` then move together. The gateway's part is the
+measurement: the calibration log, and a report of the fuel actually burned
+against `FUELUSED`.
+
+1. **Fill to a level you can return to exactly.** Full to the filler neck,
+   or to the tabs, with the aircraft parked in the same spot and attitude
+   each time. Load it on the panel with the matching verb: `FULL`, `TABS`, or
+   `SET <gal>` for another level you can repeat. `FULL @START` and the other
+   `@START` loads count as well.
+2. **Fly as usual.** A partial fill on the way (`ADD <gal>`, with the gallons
+   the pump showed) is allowed; the report counts it. Another absolute load at
+   a different level, or a `TANKS` load, starts the interval again.
+   **Leave out any interval in which `FUELREM` read bad** for GAP, or for
+   RESTORED after a gateway restart. Burn during a gap is not in `FUELUSED`,
+   and the log does not record gaps.
+3. **Fill back to the same level, note the gallons pumped** from the pump or
+   the receipt, and load the same verb again (`FULL` after `FULL`). That
+   load closes the interval.
+4. **Run the report** on the gateway, against the log in the config
+   directory:
+
+   ```
+   python3 -m fixgw.tools.fuel_report ~/makerplane/fixgw/config/fuel_log.jsonl
+   ```
+
+   It numbers each fill-to-the-same-level interval and shows the `FUELUSED`
+   the gateway counted. It also shows the gallons the closing fill should
+   take if the flow were exact (`expect pump`: `FUELUSED` less any `ADD`).
+   Give the gallons actually pumped, by interval number, and the source's
+   current K-factor:
+
+   ```
+   python3 -m fixgw.tools.fuel_report fuel_log.jsonl --pumped 3=9.8 --pumped 4=10.4 --k-factor 68000
+   ```
+
+   The ratio is (pumped + added) / `FUELUSED`, summed over the intervals
+   given, so a long interval counts for more than a short one. Above 1 the
+   flow reads low and `FUELREM` reads high.
+5. **Repeat over three or more fills** before you change anything. A pump
+   read to 0.1 gal is a 1% error on a 10 gal interval, and the fill level
+   varies too. Longer intervals give a better ratio.
+6. **Correct the source.** A K-factor in pulses per unit of fuel becomes
+   K / ratio; the report prints it with `--k-factor`. An EMS that takes a
+   percentage correction instead is scaled by the ratio itself. Then
+   calibrate afresh: summarise only the intervals after the change with
+   `--since <time of the change>`, or `--last N`.
+
+A flow source that cannot be calibrated (a sealed EMS) needs a per-source
+`flow_scale` in that source plugin's config (brief section 4). No source
+plugin has one yet. The `fuel` plugin will not take one, because the flow
+gauge would then disagree with `FUELUSED`.
+
+Example output, from the test fixture
+(`tests/tools/fixtures/fuel_log.jsonl`):
+
+```
+  #  closed (UTC)               level       FUELUSED   added expect pump   pumped    ratio
+  1  2026-12-02T18:02:11+00:00  FULL 48.0      9.612   0.000       9.612     9.90   1.0300
+  2  2026-12-04T19:15:30+00:00  FULL 48.0     20.400  10.000      10.400    10.80   1.0196
+  3  2026-12-07T15:20:00+00:00  FULL 48.0     -1.200   0.000      -1.200        -        -  not usable: @START load fell inside an earlier run
+  4  2026-12-09T17:45:00+00:00  TABS 30.0     11.000   0.000      11.000    11.30   1.0273
+
+Ratio (pumped + added) / FUELUSED over 3 intervals (1, 2, 4): 1.0241
+  The flow reads low: the engine burned 2.4% more than FUELUSED, so FUELREM reads high.
+  K-factor (pulses per unit of fuel): 68000 -> 66400  (K / ratio)
+```
+
+The report reads the log only. It writes no key and no config.
 
 ## Restart
 
@@ -185,7 +259,7 @@ The brief leaves these open. Each is a one-line change:
   `FUELREM`'s range (999.9 gal) rather than refused. `FULL` is still refused.
 - **`ENDUR` takes `FUELFT`'s flags as well as `FUELREM`'s.** An endurance
   is only as good as the flow it divides by.
-- **`ADD` is logged** in the calibration log with its verb, so FUELC7 can
+- **`ADD` is logged** in the calibration log with its verb, so the report can
   use or skip it.
 - **RESTORED is set on every restore**, with or without a load. With no
   load `FUELREM` is `fail` anyway, and a new load clears it.
