@@ -81,6 +81,7 @@ xplane:
     # requests these by name, so X-Plane needs no extra Data Output checkboxes.
     #   FIX_KEY: dataref            -> written as-is
     #   FIX_KEY: [dataref, scale]   -> written * scale
+    #   FIX_KEY: [dataref, scale, offset] -> written * scale + offset
     # Defaults use NAV1; swap nav1_ for nav2_ or gps_ for those sources.
     # ---------------------------------------------------------------------
     datarefs:
@@ -169,6 +170,38 @@ xplane:
         # block below, like the OBS courses. With that block off, a plain read
         # puts it back one way, and the sim then overrides every pyEfis edit:
         #   HEADBUG: sim/cockpit/autopilot/heading_mag
+        # ENGINE GAUGES (XPENG1, fix-gateway#556): engine 1, cylinders 1-6,
+        # tanks 1-2. The FIX keys are degC, psi, inHg, gal and gal/hr.
+        # CHT and EGT come from the flightmodel2 *_CYL_cel datarefs, which are
+        # always degC; the cockpit2 *_CYL_deg_cel ones follow the aircraft's
+        # _CHT_is_C / _EGT_is_C and read degF on some (the SR22).
+        # X-Plane gives fuel in kg: 0.367437 gal per kg and 1322.78 (gal/hr
+        # per kg/s) at 6.0 lb per US gal of avgas.
+        TACH1:  "sim/cockpit2/engine/indicators/engine_speed_rpm[0]"
+        MAP1:   "sim/cockpit2/engine/indicators/MPR_in_hg[0]"
+        OILP1:  "sim/cockpit2/engine/indicators/oil_pressure_psi[0]"
+        CHT11:  "sim/flightmodel2/engines/CHT_CYL_cel[0]"
+        CHT12:  "sim/flightmodel2/engines/CHT_CYL_cel[1]"
+        CHT13:  "sim/flightmodel2/engines/CHT_CYL_cel[2]"
+        CHT14:  "sim/flightmodel2/engines/CHT_CYL_cel[3]"
+        CHT15:  "sim/flightmodel2/engines/CHT_CYL_cel[4]"
+        CHT16:  "sim/flightmodel2/engines/CHT_CYL_cel[5]"
+        EGT11:  "sim/flightmodel2/engines/EGT_CYL_cel[0]"
+        EGT12:  "sim/flightmodel2/engines/EGT_CYL_cel[1]"
+        EGT13:  "sim/flightmodel2/engines/EGT_CYL_cel[2]"
+        EGT14:  "sim/flightmodel2/engines/EGT_CYL_cel[3]"
+        EGT15:  "sim/flightmodel2/engines/EGT_CYL_cel[4]"
+        EGT16:  "sim/flightmodel2/engines/EGT_CYL_cel[5]"
+        FUELF1: ["sim/cockpit2/engine/indicators/fuel_flow_kg_sec[0]", 1322.78]
+        FUELP1: "sim/cockpit2/engine/indicators/fuel_pressure_psi[0]"
+        FUELQ1: ["sim/cockpit2/fuel/fuel_quantity[0]", 0.367437]
+        FUELQ2: ["sim/cockpit2/fuel/fuel_quantity[1]", 0.367437]
+        # Oil temperature has no always-Celsius dataref: oil_temperature_deg_C
+        # is in the unit the aircraft's .acf sets with _oilT_is_C. The SR22
+        # sets 0 (degF), so this row converts F to C with the offset form,
+        # value * 0.555556 - 17.7778. For an aircraft with _oilT_is_C 1, use
+        # the plain dataref instead.
+        OILT1:  ["sim/cockpit2/engine/indicators/oil_temperature_deg_C[0]", 0.555556, -17.7778]
     # RREF stream rate (Hz).
     dataref_hz: 10
 
