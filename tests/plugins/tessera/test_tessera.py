@@ -560,6 +560,7 @@ MAP_KEYS = {
     12: ("RIVERS", "MAPRIVERS", "TSBTN158", True),
     13: ("TFC", "MAPTRAFFIC", "TSBTN162", True),  # MAPCTL3
     14: ("ARSPC", "MAPAIRSPACE", "TSBTN163", True),  # AIRSP5
+    15: ("ORIENT", "MAPORIENT", "TSBTN166", False),  # MAPORIENT1
     18: ("MENU", None, "SYSMENU", False),
 }
 MAP_LAMPS = [k for k, v in MAP_KEYS.items() if v[3]]
@@ -649,6 +650,25 @@ def test_the_style_key_names_the_map_style(rig, database):
     assert tile(panel, 4)["gauge"] == {"p": 0, "t": "STD"}
     database.write("MAPSTYLE", 1)
     wait_until(lambda: tile(panel, 4)["gauge"] == {"p": 0, "t": "NAV"})
+    assert panel.rebuilds == 1
+
+
+def test_the_orient_key_names_the_map_orientation(rig, database):
+    """MAPORIENT1: key 15 shows MAPORIENT as TRK UP (0) or N UP (1), is
+    never lit, and changes in place when pyEfis's map-orientation button
+    writes the key.  A press alone changes nothing: no pyEfis runs here."""
+    database.write("MAPORIENT", 0)
+    p, panel = rig(page=SHIPPED_MAP)
+    assert accepted(p, panel)
+    assert tile(panel, 15)["label"] == "ORIENT"
+    assert tile(panel, 15)["gauge"] == {"p": 0, "t": "TRK UP"}
+    panel.press(15)
+    wait_until(lambda: ("ok", 15) in panel.feedback)
+    assert tile(panel, 15)["gauge"] == {"p": 0, "t": "TRK UP"}
+    database.write("MAPORIENT", 1)
+    wait_until(lambda: tile(panel, 15)["gauge"] == {"p": 0, "t": "N UP"})
+    database.write("MAPORIENT", 0)
+    wait_until(lambda: tile(panel, 15)["gauge"] == {"p": 0, "t": "TRK UP"})
     assert panel.rebuilds == 1
 
 
@@ -1081,9 +1101,9 @@ def test_shipped_connection_lists_seven_pages_that_load(database):
     assert len(p.pages) == protocol.RAIL_MAX
     # The map page writes nothing the first page does not already write, bar
     # its map toggle buttons' pulses (TESS9; TFC on 162, MAPCTL3; ARSPC on
-    # 163, AIRSP5).
+    # 163, AIRSP5; ORIENT on 166, MAPORIENT1).
     assert set(p.pages[1].written_keys()) - set(p.pages[0].written_keys()) == {
-        "TSBTN%d" % n for n in range(153, 164)
+        "TSBTN%d" % n for n in list(range(153, 164)) + [166]
     }
 
 
