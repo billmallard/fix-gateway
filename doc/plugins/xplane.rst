@@ -412,8 +412,10 @@ own datarefs; do not add them to ``datarefs`` or ``dataref_writes``.
 * ``AUDMIXER`` is written 3 (SIM) every 0.5 s while X-Plane answers.
 
 Nothing is sent or written until the ``audio`` plugin has written ``AUDSEQ``.
-Stations 3 to 8, the intercom, isolation, the levels and the alerts are
-gateway state only: X-Plane models none of them. The copilot's datarefs are
+Stations 3 to 8, the intercom, isolation, the levels, the alerts and the AUX
+(music) input are gateway state only: X-Plane models none of them. An AUX
+request (AUD0e) sends no dataref, and ``AUDACK`` still follows its
+``AUDSEQ``. The copilot's datarefs are
 X-Plane 12 and later.
 
 ::

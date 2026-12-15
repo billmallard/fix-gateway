@@ -258,8 +258,9 @@ not add them to `datarefs:` or `dataref_writes:`.
   At first boot COM2's listen switch is off until the first ALL press.
 
 Nothing is sent until the `audio` plugin has written `AUDSEQ`. Stations 3 and
-up, the intercom, isolation, the levels and the alert tones are gateway state
-only: X-Plane models none of them.
+up, the intercom, isolation, the levels, the alert tones and the AUX (music)
+input are gateway state only: X-Plane models none of them. An AUX request
+sends nothing to the sim, and `AUDACK` still follows its `AUDSEQ`.
 
 ## Flight plan crossfill (`crossfill`)
 
