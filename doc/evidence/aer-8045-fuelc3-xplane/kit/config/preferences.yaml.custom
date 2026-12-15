@@ -1,0 +1,14 @@
+# AER-8045 FUELC3 sim-bench evidence: a second, read-only fixgw on the
+# Beelink. X-Plane's own fuel flow, tach and fuel on board, and the fuel
+# plugin. It never writes into the sim: no autopilot, radios, send rows or
+# dataref writes. netfix on 3591, X-Plane replies on 49031.
+enabled:
+  DEMO: false
+  XPLANE: true
+  FUEL: true
+  COMPUTE: true
+  NETFIX: true
+  FLIGHTPLAN: false
+  STATE_PERSIST: false
+  CAS: false
+  ANNUNCIATE: false
