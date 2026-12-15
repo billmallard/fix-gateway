@@ -36,8 +36,10 @@ own.  So this is a sink with a read-back, not the echo rule:
   holds the block.
 - ``AUDMIXER`` is written 3 (SIM) while X-Plane answers.
 
-Stations 3 to 8, isolation, the intercom, the levels and the alerts are
-gateway state only: X-Plane models none of them.  Nothing is sent or written
+Stations 3 to 8, isolation, the intercom, the levels, the alerts and the
+AUX input (AUD0e) are gateway state only: X-Plane models none of them.  An
+AUX change moves ``AUDSEQ`` and sends an unchanged block, which the
+read-back acknowledges as any other.  Nothing is sent or written
 until the ``audio`` plugin has written ``AUDSEQ``, so with that plugin off
 X-Plane's panels are the sim's own.  Every dataref is in Laminar's dataref
 list (``doc/evidence/aer-7292-aud0/audio_datarefs.txt``); the copilot's are

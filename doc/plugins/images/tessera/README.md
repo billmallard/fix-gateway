@@ -277,14 +277,18 @@ place of zig. That build draws the old page's `audio_pilot` layout
 pixel-identical to the old sheet's top-left tile (PIL `ImageChops.difference`,
 no bounding box). The 2026-12-13 redraw (AUD0d, AER-8024: no RADIOS key, the
 current seven-page rail with COM and NAV) used that same Beelink build,
-`~/bench-scratch/aer-7458/render`. The states are the audio plugin's keys at first boot
+`~/bench-scratch/aer-7458/render`, and so did the 2026-12-15 redraw (AUD0e,
+AER-8182: the AUX key and the AUX LEVEL row), which added `audio_aux.png`. The states are the audio plugin's keys at first boot
 (`doc/audio_panel_keys.md` 6.1), changed as `audio_layouts.py` names them:
 
 - `audio_listen.png`: top left `audio_pilot`, the pilot's seat (path SIM); top
   right `audio_copilot_iso`, the copilot's seat after `MODE ISO`; bottom left
   `audio_passenger`, seat 3 after `MODE CREW` (every receiver off) and off the
-  intercom, hearing the alerts;
-  bottom right `audio_levels`, the levels view at seat 1.
+  intercom, hearing the alerts and the AUX input;
+  bottom right `audio_levels`, the levels view at seat 1 (AUX level -20 dB).
+- `audio_aux.png`: the pilot's seat hearing the AUX input at -20 dB, the
+  listen view (AUX lit, MENU on key 18) left and the levels view (the AUX
+  LEVEL row, no MENU) right.
 - `audio_path.png`: `AUDPATH` 2 ANALOG, 4 UNKNOWN, 5 PENDING (with NAV1 on), and
   `AUDPATH` old (the audio plugin stopped), which greys every lamp.
 
@@ -295,7 +299,8 @@ PYTHONPATH=src python3 doc/plugins/images/tessera/audio_layouts.py $D/aud2
 cd $D
 printf 'rail\t%s/aud2/rail_audio.json\n' $D > out/aud2.txt
 for n in audio_pilot audio_copilot_iso audio_passenger audio_levels \
-         audio_analog audio_unknown audio_pending audio_nodata; do
+         audio_analog audio_unknown audio_pending audio_nodata \
+         audio_aux_listen audio_aux_levels; do
   printf 'screen\t%s/out/%s.ppm\t%s/aud2/%s.json\tFIXGW\tAUDIO\t0\n' $D $n $D $n >> out/aud2.txt
 done
 ./build/render_screens out/aud2.txt
@@ -309,7 +314,10 @@ def sheet(names, out):
         g.paste(im, ((i % 2) * (w + 8), (i // 2) * (h + 8)))
     g.save(out)
 sheet(['audio_pilot', 'audio_copilot_iso', 'audio_passenger', 'audio_levels'], 'aud2/audio_listen.png')
-sheet(['audio_analog', 'audio_unknown', 'audio_pending', 'audio_nodata'], 'aud2/audio_path.png')"
+sheet(['audio_analog', 'audio_unknown', 'audio_pending', 'audio_nodata'], 'aud2/audio_path.png')
+a, b = (Image.open('out/%s.ppm' % n) for n in ('audio_aux_listen', 'audio_aux_levels'))
+g = Image.new('RGB', (a.width * 2 + 8, a.height), (255, 255, 255))
+g.paste(a, (0, 0)); g.paste(b, (a.width + 8, 0)); g.save('aud2/audio_aux.png')"
 
 ## The COM page (TESS6f, AER-7528)
 

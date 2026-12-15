@@ -376,7 +376,11 @@ Each `TSBTN` key is a pyEfis button (`buttons/fpl-launch-*.yaml`, pyEfis
 #692) whose stock binding runs `show screen: FLIGHTPLAN` and then
 `flightplan page <fpl|dto|proc|catalog|entry|menu>`. The flight plan
 instrument then takes the screen's knob, so the next turn works the page it
-opened. Key 18 is the system menu, as on every page.
+opened. Key 18 is the system menu, as on every page but one view: the audio
+page's levels view puts AUX LEVEL + on key 18 (Bill's exception,
+2026-12-07). That view needs a third key on its bottom row for the AUX
+LEVEL row, every other key there is taken, and its listen view, one SHOW
+press away, keeps MENU (see "The audio page").
 
 The head writes no `FPLCMD` and no other flight plan key, and shows no plan
 value. The page has no `focus`: opening it on the rail leaves pyEfis's
@@ -519,16 +523,31 @@ these has happened. The same constraints, in the gateway's terms, are in
 The top row is the same in both views: SEAT first, because every station key
 acts on the seat it shows, then the aircraft's MODE, the seat's ISO and ALERTS,
 the audio path and the view switch. The listen view's radios fill the two rows
-below, with keys 11, 12 and 17 empty. Every receiver lamp is what the seat
-hears: there is no RADIOS key over them. AUD0d (fix-gateway#428, AER-8024)
-retired it, because a seat could show COM 2 lit with RADIOS off and hear
-nothing, and MODE CREW left the cabin's receivers lit while turning RADIOS off.
-Key 11 is free.
+below, with AUX on key 11 and keys 12 and 17 empty. Every receiver lamp is what
+the seat hears: there is no RADIOS key over them. AUD0d (fix-gateway#428,
+AER-8024) retired it, because a seat could show COM 2 lit with RADIOS off and
+hear nothing, and MODE CREW left the cabin's receivers lit while turning RADIOS
+off.
+
+**The AUX input** (AUD0e, fix-gateway#429, AER-8182). AUX, key 11 of the
+listen view, is lit while the seat hears the aircraft's AUX (music) input
+(`AUDsAUX`). The levels view's bottom row is its level: AUX LEVEL (`AUDsAUXV`,
+dB) and its - and + on keys 16 to 18. The mixer lowers the music at a seat by
+the installed duck (`AUDAUXDUCK`, 12 dB unless the installer set it) while a
+COM lit at that seat carries traffic; intercom speech does not lower it. The
+page shows no duck: it is the mixer's, moment to moment, and the lamps show
+only what the seat asked for. A MODE press leaves AUX as it was.
+
+**MENU is on the listen view only.** On the levels view key 18 is AUX LEVEL
++, Bill's exception (2026-12-07) to MENU on every page: that row needs three
+keys, and MENU is one SHOW press away on the listen view.
+
+![The AUX input at the pilot's seat: the listen view, with MENU, and the levels view, without](images/tessera/audio_aux.png)
 
 Left to right, top to bottom: the pilot's seat at first boot (mode ALL, mic on
 COM1); the copilot's seat after `MODE ISO`, every receiver dark, off the radios as
 the usual panels do (brief D3); a passenger's seat after `MODE CREW`, with no mic
-select, isolated (ISO lit), every receiver dark, hearing the alerts, and MODE shown SET BY CREW; and the levels view. Drawn by the firmware's
+select, isolated (ISO lit), every receiver dark, hearing the alerts and the AUX input, and MODE shown SET BY CREW; and the levels view, AUX LEVEL on its bottom row. Drawn by the firmware's
 own renderer (`images/tessera/README.md` has the commands).
 
 ![The audio path: ANALOG, UNKNOWN, PENDING, and the audio plugin stopped](images/tessera/audio_path.png)
@@ -546,9 +565,10 @@ plugin has stopped and `AUDPATH` is old: every lamp greyed, NO DATA.
 | 6 | LEVELS / LISTEN | | nothing: the other view |
 | 7, 9 | MIC 1, MIC 2 | `AUDsMIC` is 1, 2 | `MIC s 1` or `MIC s 2` when dark, `MIC s 0` when lit (intercom only). Grey, CREW ONLY, at a passenger's seat (I3) |
 | 8, 10, 13-16 | COM 1, COM 2, NAV 1, NAV 2, ADF, MKR | `AUDsCOM1` ... `AUDsMKR` | `LISTEN s <source> ON` when dark, `OFF` when lit. At the pilot's seat, the COM the mic selects cannot be turned off (I1): the press is sent, refused, and the lamp stays lit |
-| 7, 10, 13 (levels) | VOLUME, ALERT LEVEL, SQUELCH | | nothing: `AUDsVOL` in dB, `AUDsALRTV` in dB above the alert floor, `AUDSQL` |
-| 8, 9, 11, 12, 14, 15 (levels) | - and + | | `VOLSTEP s -2` / `+2`, `ALRTSTEP s -2` / `+2`, `SQLSTEP -1` / `+1` |
-| 18 | the gear | | pulses `SYSMENU`, as on every page |
+| 11 | AUX | `AUDsAUX`: the seat hears the AUX (music) input | `AUX s ON` when dark, `AUX s OFF` when lit |
+| 7, 10, 13, 16 (levels) | VOLUME, ALERT LEVEL, SQUELCH, AUX LEVEL | | nothing: `AUDsVOL` in dB, `AUDsALRTV` in dB above the alert floor, `AUDSQL`, `AUDsAUXV` in dB |
+| 8, 9, 11, 12, 14, 15, 17, 18 (levels) | - and + | | `VOLSTEP s -2` / `+2`, `ALRTSTEP s -2` / `+2`, `SQLSTEP -1` / `+1`, `AUXSTEP s -2` / `+2` |
+| 18 (listen) | the gear | | pulses `SYSMENU`. The levels view has none (Bill's exception, 2026-12-07) |
 
 What the page keeps to, from the brief:
 

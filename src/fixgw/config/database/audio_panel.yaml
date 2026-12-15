@@ -97,6 +97,22 @@ items:
   min: 0
   max: 20
 
+# The AUX (music) input (AUD0e, AER-8182): one for the aircraft, a source per
+# station as the alerts are.  The mixer ducks it by AUDAUXDUCK while a COM
+# the station listens to carries traffic.  A mode press leaves both alone.
+- key: AUDhAUX
+  description: Audio station %h hears the AUX (music) input
+  type: bool
+  initial: False
+
+- key: AUDhAUXV
+  description: Audio station %h AUX (music) input level
+  type: int
+  units: dB
+  initial: -12
+  min: -40
+  max: 0
+
 # ---- for the aircraft ---------------------------------------------------
 # The command channel, encoded as FPLCMD and COMCMDd are: "<seq> VERB args".
 # A writer takes seq one past the seq of the last AUDCMD on the bus.  Every
@@ -105,7 +121,7 @@ items:
 # two writes are two requests even with the same text.  A refused request
 # changes no key.  There is no AUDCMDACK: the result is the state keys.
 - key: AUDCMD
-  description: 'Audio panel command "<seq> VERB args" (MODE, MIC, LISTEN, ISO, VOL, VOLSTEP, ALRTV, ALRTSTEP, SQL, SQLSTEP)'
+  description: 'Audio panel command "<seq> VERB args" (MODE, MIC, LISTEN, ISO, VOL, VOLSTEP, ALRTV, ALRTSTEP, SQL, SQLSTEP, AUX, AUXV, AUXSTEP)'
   type: str
   initial: ""
   tol: 0
@@ -123,6 +139,17 @@ items:
   initial: 3
   min: 0
   max: 10
+
+# How far the mixer lowers the AUX input at a station while a COM that
+# station listens to carries traffic: a partial duck, never a mute.  An
+# installation setting (the audio plugin's aux_duck), not a pilot request.
+- key: AUDAUXDUCK
+  description: AUX (music) input duck under the station's COM traffic
+  type: int
+  units: dB
+  initial: 12
+  min: 10
+  max: 15
 
 # The audio plugin writes it last after a change, one up per change; the
 # mixer applies the block when it moves.  Persisted, never counts down.

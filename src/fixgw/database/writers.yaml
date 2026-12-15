@@ -75,6 +75,8 @@ APVERTARM: {units: '', writers: [mavlink], sim: [xplane], readers: {tessera: 'op
 AUD1ADF1: {units: '', writers: [audio], readers: {xplane: 'optional: sent to the sim''s audio panel for stations 1 and 2 (xplane/audio.py)'}, handoff: 'staging: AUDSEQ, written last'}
 AUD1ALRT: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD1ALRTV: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD1AUX: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD1AUXV: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD1COM1: {units: '', writers: [audio], readers: {xplane: 'optional: sent to the sim''s audio panel for stations 1 and 2 (xplane/audio.py)'}, handoff: 'staging: AUDSEQ, written last'}
 AUD1COM2: {units: '', writers: [audio], readers: {xplane: 'optional: sent to the sim''s audio panel for stations 1 and 2 (xplane/audio.py)'}, handoff: 'staging: AUDSEQ, written last'}
 AUD1GRP: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
@@ -87,6 +89,8 @@ AUD1VOL: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD2ADF1: {units: '', writers: [audio], readers: {xplane: 'optional: sent to the sim''s audio panel for stations 1 and 2 (xplane/audio.py)'}, handoff: 'staging: AUDSEQ, written last'}
 AUD2ALRT: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD2ALRTV: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD2AUX: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD2AUXV: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD2COM1: {units: '', writers: [audio], readers: {xplane: 'optional: sent to the sim''s audio panel for stations 1 and 2 (xplane/audio.py)'}, handoff: 'staging: AUDSEQ, written last'}
 AUD2COM2: {units: '', writers: [audio], readers: {xplane: 'optional: sent to the sim''s audio panel for stations 1 and 2 (xplane/audio.py)'}, handoff: 'staging: AUDSEQ, written last'}
 AUD2GRP: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
@@ -99,6 +103,8 @@ AUD2VOL: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD3ADF1: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD3ALRT: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD3ALRTV: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD3AUX: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD3AUXV: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD3COM1: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD3COM2: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD3GRP: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
@@ -111,6 +117,8 @@ AUD3VOL: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD4ADF1: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD4ALRT: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD4ALRTV: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD4AUX: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD4AUXV: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD4COM1: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD4COM2: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD4GRP: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
@@ -121,6 +129,7 @@ AUD4NAV1: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'
 AUD4NAV2: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD4VOL: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUDACK: {units: '', sim: [xplane], readers: {audio: 'optional: behind AUDSEQ for more than 2 s makes AUDPATH 5 NOT APPLIED'}}
+AUDAUXDUCK: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUDCMD: {units: '', kind: command, writers: [tessera], readers: {audio: 'optional: the pilot''s request, applied in arrival order (audio/panel.py)'}}
 AUDMIXER: {units: '', sim: [xplane], readers: {audio: 'optional: with mixer: icom1 or xplane, old, flagged or never written makes AUDPATH 4 UNKNOWN'}}
 AUDMODE: {units: '', writers: [audio], readers: {tessera: 'optional: the audio page''s MODE step key''s `from`; old, bad or failed shows NO DATA'}, handoff: 'staging: AUDSEQ, written last'}
