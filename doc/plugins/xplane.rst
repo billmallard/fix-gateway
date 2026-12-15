@@ -145,17 +145,9 @@ An array element is named with its index, ``dataref[n]``.  Quote it inside a
     # X-Plane navaid codes 3=VOR, 4=ILS, 5=LOC onto NAV1TYPE's 1=VOR, 2=LOC.
     NAV1TYPE: ["sim/cockpit/radios/nav_type[0]", {3: 1, 4: 2, 5: 2}]
 
-``TALT``, the geometric MSL height the SVS camera reads, is written by every
-position source.  When the config maps ``LAT`` (in ``recv`` or ``datarefs``)
-but nothing to ``TALT``, as a config copied before TALTSRC1 does, the plugin
-subscribes ``sim/flightmodel/position/elevation`` for it, in feet, and logs
-that it did.
-
-Engine and fuel gauges
-~~~~~~~~~~~~~~~~~~~~~~
-
-The shipped ``xplane.yaml`` maps engine 1 and tanks 1 and 2 (XPENG1).  Multi-engine
-aircraft and further tanks are not mapped.
+**Engine and fuel gauges.**  The shipped ``xplane.yaml`` maps engine 1 and
+tanks 1 and 2 (XPENG1).  Multi-engine aircraft and further tanks are not
+mapped.
 
 * ``TACH1``: ``sim/cockpit2/engine/indicators/engine_speed_rpm[0]``
 * ``MAP1``: ``sim/cockpit2/engine/indicators/MPR_in_hg[0]``
@@ -183,6 +175,12 @@ aircraft's gauges show.
 * X-Plane gives fuel in kg.  At 6.0 lb per US gallon of avgas a gallon is
   2.72155 kg, so quantity scales by 0.367437 and flow (kg/s to gal/hr) by
   1322.78.
+
+``TALT``, the geometric MSL height the SVS camera reads, is written by every
+position source.  When the config maps ``LAT`` (in ``recv`` or ``datarefs``)
+but nothing to ``TALT``, as a config copied before TALTSRC1 does, the plugin
+subscribes ``sim/flightmodel/position/elevation`` for it, in feet, and logs
+that it did.
 
 dataref_writes -- DREF writes (FIX to X-Plane)
 ----------------------------------------------
