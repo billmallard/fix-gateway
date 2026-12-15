@@ -15,14 +15,14 @@ keys exist** (and their aircraft-specific values). Getting-started walkthrough:
 | `connections/<plugin>.yaml` | one plugin's settings | yes, per plugin |
 | `database.yaml` | the key namespace (a set of includes) | **no** — use `database/custom.yaml` |
 | `database/custom.yaml` | your added/overridden keys | yes |
-| `database/variables.yaml` | engine/cylinder/tank/node counts | yes |
+| `database/variables.yaml` | engine/cylinder/tank/node counts | prefer a `variables:` block in `preferences.yaml.custom` ([[The FIX Database]]) |
 | `init_data/*.ini` | initial + aircraft-specific values (V-speeds, bands) | yes (`custom.ini`) |
 
 `{CONFIG}` in a path setting expands to the config directory, so paths stay
 portable. The server expands it in `database file` and `initialization files`;
 some plugins expand it in their own path settings (`canfix`, `canaerospace`,
-`dronecan` and `avionicsduino` in `mapfile`, `data_recorder` in `filepath`, `state_persist` and
-`flightplan` in `state_file`).
+`dronecan` and `avionicsduino` in `mapfile`, `data_recorder` in `filepath`, `state_persist`,
+`flightplan` and `audio` in `state_file`).
 
 ## Turning a plugin on or off
 
@@ -138,6 +138,7 @@ state_persist:
   keys:              # keys whose last value should persist
     - NAVSRC
     - GPSSRC
+    - MAPDCLTR         # ...and the other moving-map keys, then XFILL and PITCHSET
   # state_file: "{CONFIG}/persist_state.json"   # optional; default shown
   # restore_delay: 2.0                           # seconds after start
 ```
@@ -167,3 +168,26 @@ suits a per-aircraft config directory.
 
 Under systemd the server exits at once unless `default.yaml` has
 `auto start: true` (the shipped value).
+
+### Log size
+
+A warning logged from a hot loop is the usual way a disk fills. The server
+passes at most `per interval` repeats of one log line (same logger, level, file
+and line) every `interval` seconds and replaces the rest with one line, for
+example `suppressed 990 repeats (over 10 in 1 s) of: ...`. The defaults are in
+`default.yaml`; an install without the setting uses them too:
+
+```yaml
+log rate limit:
+  per interval: 10   # 0 turns the limit off
+  interval: 1.0
+```
+
+Under systemd, also cap the journal itself: copy
+`extras/extras/journald-aerocommons.conf` to
+`/etc/systemd/journald.conf.d/50-aerocommons.conf` and restart
+`systemd-journald`. It sets `SystemMaxUse=200M` and `RuntimeMaxUse=50M`.
+
+`recent log records` in `default.yaml` (2000) is how many log records the
+gateway also keeps in memory, for the `aircraft_page` plugin's log view
+([[Plugins]]). `0` turns it off.

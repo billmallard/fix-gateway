@@ -26,6 +26,7 @@ import canfix
 
 from . import mapping
 import fixgw.quorum as quorum
+from fixgw.plugins.data_recorder import frames
 
 
 class MainThread(threading.Thread):
@@ -52,6 +53,11 @@ class MainThread(threading.Thread):
             try:
                 msg = self.bus.recv(1.0)
                 if msg is not None:
+                    # Raw capture for the recorder, before anything below
+                    # rewrites a node-specific frame; offer() never blocks
+                    sink = frames.sink
+                    if sink is not None:
+                        sink.offer(self.parent.channel, msg)
                     self.parent.recvcount += 1
                     # Node Specific
                     # ncanid = msg.arbitration_id - canfix.NODE_SPECIFIC_MSGS

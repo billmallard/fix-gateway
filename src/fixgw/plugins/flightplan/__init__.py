@@ -39,16 +39,32 @@ Config (``connections/flightplan.yaml``)::
       load: FLIGHTPLAN
       module: fixgw.plugins.flightplan
       state_file: "{CONFIG}/flightplan_state.json"   # optional; default shown
-      restore_delay: 2.0
+      restore_delay: 2.0       # a commit or command inside it wins (BRF46)
       rate_hz: 5
       turn_bank_deg: 15.0      # fly-by turns (TURN1)
       turn_rate_deg_s: 3.0     # hold turns
       terminal_nm: 30
       approach_ramp_nm: 2.0
       alert_s: 10
-      integrity_key: GPS_ACCURACY_HORIZ
+      integrity_key: GPS_PROTECTION_HORIZ   # HPL1: a protection level
+      stand_in_key: GPS_ACCURACY_HORIZ     # with none, unmonitored; "" disables
       hal_nm: {enr: 2.0, term: 1.0, lnav: 0.3}
       altitude_key: ALT        # PA13: CA/FA/HA termination input; "" disables it
+      raim:                    # RAIM3: prediction from the makerplane-data gnss pack
+        pack: ""               # default <data root>/gnss/current/gnss.json
+        window_min: 15         # +- the ETA, destination, FAF and FPLCMD RAIM
+        max_age_days: 90       # an older almanac is NO DATA
+        plan_speed_kt: 120     # ETAs below 30 kt of groundspeed (on the ground)
+        mask_deg: 5.0
+        baro: false            # baro aiding assumed (TSO-C129); off is the cautious side
+
+RAIM3 (AER-8027) predicts fault-detection availability from the gnss pack
+(:mod:`fixgw.plugins.flightplan.raim_predict`): on request (``FPLCMD RAIM``,
+answered on ``RAIMPRED``/``RAIMPREDID``/``RAIMPREDT``/``RAIMPREDOUT``) and
+automatically on activation, route commit and approach arm (``RAIMAUTO``, an
+advisory on ``FPLMSG`` when it is unavailable). ``RAIMDATAAGE`` is the
+almanac's age, failed with no pack. A prediction advises: it never changes
+FPLAPR or FPLINTEG.
 """
 
 import json
@@ -57,9 +73,35 @@ import threading
 import time
 
 import fixgw.plugin as plugin
-from fixgw.plugins.flightplan.engine import STATE_OBS, Engine, RouteRejected, Segment, Waypoint
+from fixgw import command_line, geo
+from fixgw.data_root import pack_path, pack_stamp
+from fixgw.plugins.flightplan import raim_predict
+from fixgw.plugins.flightplan.engine import (
+    ACTIVATING_VERBS, APR_ARMED, APR_NONE, PROC_FIELDS, SEGKIND_AIRWAY, SEGKIND_WAYPOINT, STATE_OBS, Engine,
+    RouteRejected, Segment, Waypoint,
+)
+from fixgw.raim import pack as gnss_pack
+from fixgw.request_channel import RequestChannel
 
 GPS_ACCURACY_FT_PER_NM = 6076.12
+
+#: Accuracy keys (HFOM and kin): never a protection level, so never the
+#: gate's integrity_key.  An install's connections/flightplan.yaml from
+#: before HPL1 names GPS_ACCURACY_HORIZ there, and config seeding never
+#: replaces it, so the name is read as the stand-in it always was (HPL1).
+ACCURACY_KEYS = ("GPS_ACCURACY_HORIZ", "GPS_ACCURACY_VERTICAL")
+
+#: RAIM3: where the device's updater installs the gnss pack, under its
+#: data root (makerplane-data docs/gnss.md).
+GNSS_PACK = os.path.join("gnss", "current", "gnss.json")
+#: The RAIM3 output keys; a database without them turns RAIM off.
+RAIM_KEYS = ("RAIMPRED", "RAIMPREDID", "RAIMPREDT", "RAIMPREDOUT", "RAIMAUTO", "RAIMDATAAGE")
+#: get_status()'s words for the last automatic prediction.
+RAIM_STATUS_WORDS = {raim_predict.RAIM_NONE: "no plan", raim_predict.RAIM_COMPUTING: "computing",
+                     raim_predict.RAIM_AVAILABLE: "available", raim_predict.RAIM_UNAVAILABLE: "unavailable:",
+                     raim_predict.RAIM_NO_DATA: "no data:"}
+#: How often RAIMDATAAGE is recomputed (and the pack looked for), seconds.
+RAIM_AGE_CHECK_S = 60.0
 
 #: FPLfTA rewrites that only follow the groundspeed are paced to this
 #: (TURN3): each one makes the map rebuild the route's paths.
@@ -84,6 +126,40 @@ def _state_range_gap(parent):
     return f"min {lo}, max {hi}"
 
 
+def _has_proc_idents(parent):
+    """Whether the database has the segment table's coded procedure fields
+    (FPLSfPID/TRN/RWY, FPLX7). An install whose database/flightplan.yaml
+    predates them carries them as empty: nothing is read or written."""
+    try:
+        for field in PROC_FIELDS:
+            parent.db_get_item(f"FPLS1{field}")
+        return True
+    except KeyError:
+        return False
+
+
+def _has_keys(parent, keys):
+    try:
+        for key in keys:
+            parent.db_get_item(key)
+        return True
+    except KeyError:
+        return False
+
+
+def _raim_settings(raim, cfg):
+    hal = cfg.get("hal_nm", {"enr": 2.0, "term": 1.0, "lnav": 0.3})
+    return raim_predict.Settings(
+        window_s=float(raim.get("window_min", 15)) * 60.0,
+        max_age_days=float(raim.get("max_age_days", 90)),
+        plan_speed_kt=float(raim.get("plan_speed_kt", 120)),
+        mask_deg=float(raim.get("mask_deg", 5.0)),
+        baro=bool(raim.get("baro", False)),
+        terminal_nm=float(cfg.get("terminal_nm", 30.0)),
+        hal_nm=tuple(sorted({"enr": 2.0, "term": 1.0, "lnav": 0.3, **hal}.items())),
+    )
+
+
 def _quality_ok(value_tuple):
     # (value, annunciate, old, bad, fail, secfail)
     return not (value_tuple[2] or value_tuple[3] or value_tuple[4])
@@ -98,6 +174,12 @@ class MainThread(threading.Thread):
         cfg = parent.config
 
         self.state_range_gap = _state_range_gap(parent)
+        self.proc_idents = _has_proc_idents(parent)
+        self.raim_keys = _has_keys(parent, RAIM_KEYS)
+        if not self.raim_keys:
+            self.log.warning("flightplan: no RAIM keys in the database, so RAIM prediction is off "
+                             "(FPLCMD RAIM answers 'RAIM N/A DATABASE'). The installed "
+                             "database/flightplan.yaml predates RAIM3; merge the .dist beside it")
         if self.state_range_gap is not None:
             self.log.error(
                 f"flightplan: the database declares FPLSTATE {self.state_range_gap}, "
@@ -116,8 +198,31 @@ class MainThread(threading.Thread):
                 "alert_s": cfg.get("alert_s", 10.0),
                 "hal_nm": cfg.get("hal_nm", {"enr": 2.0, "term": 1.0, "lnav": 0.3}),
                 "obs_available": self.state_range_gap is None,
+                "raim_available": self.raim_keys,
             }
         )
+
+        # RAIM3: predictions run on their own thread (_raim_loop), because a
+        # long route is a few hundred of them. A trigger leaves a job here,
+        # the newest of each kind replacing an older one still waiting.
+        raim = cfg.get("raim") or {}
+        self.raim_settings = _raim_settings(raim, cfg)
+        self._raim_pack_cfg = raim.get("pack") or ""
+        self._raim_lock = threading.Lock()
+        self._raim_wake = threading.Event()
+        self._raim_auto_job = None
+        self._raim_req_job = None
+        self._raim_pack = None
+        self._raim_pack_stamp = False   # never looked
+        self._raim_pack_reason = raim_predict.NO_PACK
+        self._raim_age_time = None
+        self._raim_prev_apr = None
+        self._raim_last_advisory = None
+        self.raim_status = "not run"
+        # The prediction's clock: the wall clock, which is UTC. A test sets
+        # its own, so a recorded almanac keeps its age.
+        self.raim_clock = time.time
+        self._raim_thread = threading.Thread(target=self._raim_loop, name="flightplan-raim", daemon=True)
 
         config_dir = cfg.get("CONFIGPATH", ".")
         default_path = os.path.join(config_dir, "flightplan_state.json")
@@ -126,10 +231,30 @@ class MainThread(threading.Thread):
         self.restore_delay = float(cfg.get("restore_delay", 2.0))
         self.rate_hz = float(cfg.get("rate_hz", 5.0))
         self.min_interval = 1.0 / self.rate_hz if self.rate_hz > 0 else 0.0
-        self.integrity_key = cfg.get("integrity_key", "GPS_ACCURACY_HORIZ") or None
+        # HPL1: the gate reads a protection level.  With none written, it
+        # falls back to the accuracy stand-in and publishes FPLINTMON false
+        # (integrity unmonitored), never a restriction.
+        self.integrity_key = cfg.get("integrity_key", "GPS_PROTECTION_HORIZ") or None
+        self.stand_in_key = cfg.get("stand_in_key", "GPS_ACCURACY_HORIZ") or None
+        if self.integrity_key in ACCURACY_KEYS:
+            self.log.warning(
+                f"flightplan: integrity_key {self.integrity_key} is an accuracy figure, not a "
+                f"protection level; it is used as the stand-in, with integrity annunciated as "
+                f"unmonitored (FPLINTMON false). Set integrity_key: GPS_PROTECTION_HORIZ and "
+                f"stand_in_key: {self.integrity_key} in connections/flightplan.yaml"
+            )
+            self.stand_in_key, self.integrity_key = self.integrity_key, None
+        self.integrity_key = self._known_key(self.integrity_key, "integrity_key")
+        self.stand_in_key = self._known_key(self.stand_in_key, "stand_in_key")
+        # As GPS_FIX_TYPE below: a protection level that has never been
+        # written means the installation has no integrity monitor; one that
+        # was written and went old means the monitor's link died (LOI).
+        self._protection_seen = False
+        self._intmon_out = self._known_key("FPLINTMON", "FPLINTMON output")
         # PA13: the termination input for CA/FA and HA holds. "ALT" (Indicated
-        # Altitude, database/ahrs.yaml, ft) is published by mavlink/gpsd and by
-        # the bench's X-Plane source -- unlike integrity_key, this has a real
+        # Altitude, database/ahrs.yaml, ft) is published by mavlink and by
+        # the bench's X-Plane source (gpsd writes TALT, never ALT; see the
+        # register's ALT row for every writer) -- unlike integrity_key, this has a real
         # bench source, so it defaults on rather than off.
         self.altitude_key = cfg.get("altitude_key", "ALT") or None
 
@@ -146,6 +271,7 @@ class MainThread(threading.Thread):
         self._ta_missing = False
         self._turn_missing = False
         self._hold_entry_missing = False
+        self._dest_missing = False
         self._last_update_time = 0.0
         self._restoring = False
         self._last_persisted = None
@@ -155,6 +281,15 @@ class MainThread(threading.Thread):
         # the engine is still empty -- persisting then replaced the plan on
         # disk before it was read (fix-gateway#50).
         self._restore_done = False
+        # BRF46: a route commit or command the engine accepted before
+        # _restore() ran is the pilot's newer intent; the restore stands down
+        # rather than replace it, and its republish would also have written
+        # the old plan back over the committed slots on the bus. The lock
+        # makes the check and the restore one step against a commit landing
+        # on the writer's thread in between; re-entrant because the
+        # republish fires this thread's own FPLSEQ callback.
+        self._bus_intent_before_restore = False
+        self._restore_lock = threading.RLock()
         # LAT/LONG default to 0.0 and are not flagged "old" until their tol
         # elapses -- the same grace window _read_integrity relies on for
         # GPS_FIX_TYPE/GPS_ACCURACY_HORIZ. For a position input that is
@@ -173,10 +308,14 @@ class MainThread(threading.Thread):
         self._fix_type_seen = False
 
         self.parent.db_callback_add("FPLSEQ", self._on_fplseq)
-        self.parent.db_callback_add("FPLCMD", self._on_fplcmd)
+        # A flag change on FPLCMD is not a second command (CMDREPLAY1).
+        self.channel = RequestChannel(self.parent)
+        self.channel.listen("FPLCMD", self._on_fplcmd)
         self.parent.db_callback_add("LAT", self._on_position)
         self.parent.db_callback_add("LONG", self._on_position)
         self.parent.db_callback_add("GPS_FIX_TYPE", self._on_fix_type)
+        if self.integrity_key:
+            self.parent.db_callback_add(self.integrity_key, self._on_protection)
 
     # ------------------------------------------------------------------
     # DB helpers
@@ -200,9 +339,10 @@ class MainThread(threading.Thread):
     def _on_fplseq(self, key, value, udata=None):
         if not isinstance(value, tuple):
             return
-        if self._restoring:
-            return
-        self._load_route_from_db()
+        with self._restore_lock:
+            if self._restoring:
+                return
+            self._load_route_from_db()
 
     def _load_route_from_db(self):
         count = int(self._read("FPLCOUNT"))
@@ -233,14 +373,21 @@ class MainThread(threading.Thread):
         # exists; the engine checks the table against the slots.
         segments = []
         for k in range(1, int(self._read("FPLSEGCNT")) + 1):
+            kind = int(self._read(f"FPLS{k}KIND"))
+            # FPLX7: only a procedure row carries a coded ident.  A waypoint
+            # or airway row takes none, whatever an earlier commit left on
+            # the bus (an editor from before FPLX7 writes six fields a row).
+            coded = self.proc_idents and kind not in (SEGKIND_WAYPOINT, SEGKIND_AIRWAY)
             segments.append(
                 Segment(
-                    kind=int(self._read(f"FPLS{k}KIND")),
+                    kind=kind,
                     id=self._read(f"FPLS{k}ID"),
                     ent=self._read(f"FPLS{k}ENT"),
                     ext=self._read(f"FPLS{k}EXT"),
                     first=int(self._read(f"FPLS{k}FIRST")),
                     last=int(self._read(f"FPLS{k}LAST")),
+                    **({f.lower(): self._read(f"FPLS{k}{f}") or "" for f in PROC_FIELDS}
+                       if coded else {}),
                 )
             )
         try:
@@ -261,6 +408,8 @@ class MainThread(threading.Thread):
         # it keeps the previous value, so a display can tell the slots on the
         # bus (the refused route) from the route actually loaded.
         self.parent.db_write("FPLLDSEQ", seq)
+        if not self._restore_done:
+            self._bus_intent_before_restore = True
         # HOLDFIX0: why the commit dropped the active leg. After FPLLDSEQ,
         # never before it: an FPLMSG that lands while a commit is still
         # unanswered is that commit's refusal to the pyEfis FPL page (G61).
@@ -270,6 +419,7 @@ class MainThread(threading.Thread):
         # moved slot, and FPLACTLEG must not name the old slot in the new
         # route.
         self._run_update_cycle()
+        self._raim_auto("route commit", quiet=bool(dropped))
 
     def _republish_route(self):
         for i, wp in enumerate(self.engine.route, start=1):
@@ -296,6 +446,9 @@ class MainThread(threading.Thread):
             self.parent.db_write(f"FPLS{k}EXT", seg.ext)
             self.parent.db_write(f"FPLS{k}FIRST", seg.first)
             self.parent.db_write(f"FPLS{k}LAST", seg.last)
+            if self.proc_idents:
+                for f in PROC_FIELDS:
+                    self.parent.db_write(f"FPLS{k}{f}", getattr(seg, f.lower()))
         self.parent.db_write("FPLSEGCNT", len(self.engine.segments))
         self.parent.db_write("FPLAPRTYPE", self.engine.aprtype)
         self.parent.db_write("FPLDBCYC", self.engine.dbcyc)
@@ -306,21 +459,31 @@ class MainThread(threading.Thread):
     # ------------------------------------------------------------------
     # Commands
     # ------------------------------------------------------------------
-    def _on_fplcmd(self, key, value, udata=None):
-        if not isinstance(value, tuple):
-            return
-        cmd_str = value[0]
+    def _on_fplcmd(self, cmd_str):
         if not cmd_str:
             return
-        position = self._position_tuple()
-        dto = self._read_dto_staging()
-        ack, msg = self.engine.handle_command(cmd_str, position, dto)
+        verb = command_line.verb(cmd_str)
+        with self._restore_lock:
+            position = self._position_tuple()
+            dto = self._read_dto_staging()
+            ack, msg = self.engine.handle_command(cmd_str, position, dto)
+            request = self.engine.raim_request
+            # A RAIM request changes nothing flown, so it does not stand
+            # the restore down.
+            if ack > 0 and verb != "RAIM" and not self._restore_done:
+                self._bus_intent_before_restore = True
+        if request is not None:
+            # Computing before the ack, so a head that reads RAIMPRED on the
+            # ack never sees the previous answer as this one's.
+            self._raim_request(request, position)
         # FPLMSG first: a consumer acts on the FPLCMDACK change (Appendix C)
         # and reads the reason then, so it must already be on the bus.
         if msg:
             self.parent.db_write("FPLMSG", msg)
         self.parent.db_write("FPLCMDACK", ack)
         self._run_update_cycle()
+        if ack > 0 and verb in ACTIVATING_VERBS:
+            self._raim_auto("activation", quiet=bool(msg))
 
     def _read_dto_staging(self):
         ident = self._read("DTOID")
@@ -370,6 +533,25 @@ class MainThread(threading.Thread):
             return
         self._fix_type_seen = True
 
+    def _on_protection(self, key, value, udata=None):
+        # Only a write makes a protection-level source, as for the fix type.
+        if isinstance(value, tuple) and len(value) > 2 and value[2]:
+            return
+        self._protection_seen = True
+
+    def _known_key(self, key, what):
+        # A database from before HPL1 (an edited install copy) lacks the new
+        # keys: run as if nothing writes them, and say so once.
+        if not key:
+            return None
+        try:
+            self.parent.db_get_item(key)
+        except KeyError:
+            self.log.warning(f"flightplan: no {key} in the database, so {what} is off. "
+                             f"The installed database predates HPL1; merge the .dist beside it")
+            return None
+        return key
+
     def _position_time(self):
         # When the position was produced: the older of the two halves.
         return min(self.parent.db_get_item("LAT").timestamp, self.parent.db_get_item("LONG").timestamp)
@@ -383,17 +565,29 @@ class MainThread(threading.Thread):
         else:
             fix_type_ok = (fix_t[0] >= 3) and not fix_t[4]
 
+        # HPL1: (bound in nm or None, monitored).  A protection level, once
+        # its writer has written: live and valid, it is the bound; flagged
+        # bad or failed (the receiver has none to give) or gone old (the
+        # writer died), the bound is infinite and the gate raises LOI.
+        # Never written: integrity is unmonitored, and the accuracy
+        # stand-in is the bound if it is live, else there is none.
+        if self.integrity_key and self._protection_seen:
+            pl_t = self._read_tuple(self.integrity_key)
+            if not _quality_ok(pl_t):
+                return fix_type_ok, float("inf"), True
+            return fix_type_ok, pl_t[0] / GPS_ACCURACY_FT_PER_NM, True
+
         accuracy_nm = None
-        if self.integrity_key:
-            acc_t = self._read_tuple(self.integrity_key)
+        if self.stand_in_key:
+            acc_t = self._read_tuple(self.stand_in_key)
             if not acc_t[2]:
                 accuracy_nm = acc_t[0] / GPS_ACCURACY_FT_PER_NM
-        return fix_type_ok, accuracy_nm
+        return fix_type_ok, accuracy_nm, False
 
     def _read_altitude(self):
         # PA13: None (never terminates a CA/FA/HA leg) when the configured
         # source is disabled or hasn't actively published yet -- the same
-        # "no data" treatment _read_integrity already gives GPS_ACCURACY_HORIZ.
+        # "no data" treatment _read_integrity already gives the accuracy stand-in.
         if not self.altitude_key:
             return None
         alt_t = self._read_tuple(self.altitude_key)
@@ -406,14 +600,25 @@ class MainThread(threading.Thread):
         position_ok = self._position_seen and _quality_ok(lat_t) and _quality_ok(lon_t)
         gs = self._read("GS")
         magvar = self._read("MAGVAR")
-        fix_type_ok, accuracy_nm = self._read_integrity()
+        fix_type_ok, accuracy_nm, monitored = self._read_integrity()
         alt_ft = self._read_altitude()
 
         out = self.engine.update(lat_t[0], lon_t[0], gs, magvar, position_ok, fix_type_ok, accuracy_nm, now, alt_ft,
-                                 position_time=self._position_time())
+                                 position_time=self._position_time(), integrity_monitored=monitored)
         self._write_outputs(out)
         self._write_turn_ta(self.engine.turn_anticipations(gs, magvar), out["act_leg"], now)
         self._maybe_persist()
+        # RAIM3: an approach arming starts a prediction. Only from no
+        # approach: dropping back from active (LOI) is not a new arm, and a
+        # failed cycle carries the last state.
+        apr = out["apr"]
+        if apr == APR_ARMED and self._raim_prev_apr == APR_NONE and not out.get("fail"):
+            self._raim_auto("approach arm", quiet=bool(out.get("msg")))
+        if not out.get("fail"):
+            self._raim_prev_apr = apr
+        if self._raim_age_time is None or not 0.0 <= now - self._raim_age_time < RAIM_AGE_CHECK_S:
+            self._raim_age_time = now
+            self._write_raim_age(self.raim_clock())
 
     def _write_turn_ta(self, ta, act_leg, now):
         """FPLfTA (TURN3): each slot's fly-by turn anticipation, written
@@ -480,6 +685,24 @@ class MainThread(threading.Thread):
             self.log.warning("flightplan: no FPLHOLDSLOT/FPLHOLDENT/FPLHOLDCOMMIT in the database, so hold "
                              "entries are not published (database/flightplan.yaml predates HOLDENT1)")
 
+    def _write_dest(self, out, fail, bad):
+        """FPLDESTDIS/FPLDESTETE (FUELC5): distance and time to the
+        destination, the last slot before a loaded missed approach. Same
+        flags as FPLREMDIS/FPLREMETE, plus `fail` while the missed is
+        flown (the destination is behind, AER-8050). A database without the keys (a config
+        edited before FUELC5) turns the output off with one log line, as
+        FPLTURN does: guidance does not depend on them."""
+        if self._dest_missing:
+            return
+        fail = fail or out.get("dest_fail", False)
+        try:
+            self._setval("FPLDESTDIS", out["dest_dis"], fail=fail, bad=bad)
+            self._setval("FPLDESTETE", out["dest_ete"], fail=fail, bad=bad or out.get("wp_ete_bad", False))
+        except KeyError:
+            self._dest_missing = True
+            self.log.warning("flightplan: no FPLDESTDIS/FPLDESTETE in the database, so the distance to the "
+                             "destination is not published (database/flightplan.yaml predates FUELC5)")
+
     def _write_outputs(self, out):
         fail = out.get("fail", False)
         bad = out.get("bad", False)
@@ -496,6 +719,8 @@ class MainThread(threading.Thread):
         self._setval("FPLPHASE", out["phase"])
         self._setval("FPLAPR", out["apr"])
         self._setval("FPLINTEG", out["integ"])
+        if self._intmon_out:
+            self._setval("FPLINTMON", out["integmon"])
         self._setval("CDISCALE", out["cdiscale"])
         self._setval("FPLCRS", out["crs"], fail=fail, bad=bad)
         self._setval("FPLXTK", out["xtk"], fail=fail, bad=bad)
@@ -512,6 +737,7 @@ class MainThread(threading.Thread):
         self._setval("WPETE", out["wp_ete"], fail=fail, bad=bad or wp_ete_bad)
         self._setval("FPLREMDIS", out["rem_dis"], fail=fail, bad=bad)
         self._setval("FPLREMETE", out["rem_ete"], fail=fail, bad=bad or wp_ete_bad)
+        self._write_dest(out, fail, bad)
         self._setval("FPLACTSEG", out["act_seg"])
         self._setval("FPLSEGREM", out["seg_rem"], fail=fail, bad=bad)
         self._setval("FPLALERT", out["alert"])
@@ -519,6 +745,150 @@ class MainThread(threading.Thread):
         self._write_hold_entry(out)
         if out.get("msg"):
             self.parent.db_write("FPLMSG", out["msg"])
+
+    # ------------------------------------------------------------------
+    # RAIM prediction (RAIM3)
+    # ------------------------------------------------------------------
+    def _raim_load_pack(self):
+        """The pack, re-read when the file `current` resolves to changes.
+        None, with the reason, when there is none or it does not read: a
+        pack that is only partly readable is no pack."""
+        path = pack_path(GNSS_PACK, self._raim_pack_cfg)
+        stamp = pack_stamp(path)
+        if stamp == self._raim_pack_stamp:
+            return self._raim_pack
+        self._raim_pack_stamp = stamp
+        self._raim_pack = None
+        self._raim_pack_reason = raim_predict.NO_PACK
+        if stamp is None:
+            self.log.info(f"flightplan: no gnss pack at {path}: RAIM prediction is NO DATA")
+            return None
+        try:
+            self._raim_pack = gnss_pack.load(path)
+            self.log.info(f"flightplan: RAIM prediction reads the gnss pack {stamp[0]}")
+        except (OSError, gnss_pack.PackError) as e:
+            self.log.warning(f"flightplan: the gnss pack {path} does not read ({e}): RAIM prediction is NO DATA")
+        return self._raim_pack
+
+    def _write_raim_age(self, now):
+        """RAIMDATAAGE: whole days since the almanac's time of
+        applicability; failed with no usable pack."""
+        if not self.raim_keys:
+            return
+        with self._raim_lock:
+            pack = self._raim_load_pack()
+        if pack is None:
+            self._setval("RAIMDATAAGE", 0, fail=True)
+        else:
+            self._setval("RAIMDATAAGE", raim_predict.age_days_now(pack, now))
+
+    def _raim_snapshot(self):
+        """What a prediction needs, read now on the triggering thread: the
+        plan, the time and the groundspeed."""
+        position = self._position_tuple()
+        ac = (position[0], position[1]) if position[2] else None
+        return raim_predict.build_plan(self.engine, ac), self.raim_clock(), self._read("GS"), ac
+
+    def _raim_auto(self, trigger, quiet=False):
+        """Queue the automatic prediction. `quiet`: the trigger posted its
+        own FPLMSG (a dropped leg, a SEQ), which the advisory must not
+        overwrite before the pilot has read it; RAIMAUTO still answers."""
+        if not self.raim_keys:
+            return
+        plan, now, gs, _ac = self._raim_snapshot()
+        with self._raim_lock:
+            self._raim_auto_job = {"trigger": trigger, "plan": plan, "now": now, "gs": gs,
+                                   "seq": self.engine.seq, "quiet": quiet}
+        self._raim_wake.set()
+
+    def _raim_request(self, request, position):
+        """FPLCMD RAIM accepted: RAIMPRED computing now, the answer from the
+        worker. The time is the request's, else the waypoint's ETA along
+        the plan (a slot on it), else straight from the aircraft."""
+        plan, now, gs, ac = self._raim_snapshot()
+        when = request["utc"]
+        if when is None:
+            idx = None
+            if plan is not None and request["slot"] is not None:
+                idx = next((i for i, p in enumerate(plan.points) if p.slot == request["slot"]), None)
+            if idx is not None:
+                when = raim_predict.etas(plan, now, gs, self.raim_settings)[idx]
+            elif ac is not None:
+                nm = geo.distance_nm(ac[0], ac[1], request["lat"], request["lon"])
+                when = now + nm / raim_predict.speed_kt(gs, self.raim_settings) * 3600.0
+            else:
+                when = now
+        job = dict(request, utc=int(round(when)),
+                   phase=raim_predict.requested_hal_phase(self.engine, request["slot"]))
+        # One hold of the lock for the four keys and the handoff, and
+        # _raim_answer_request holds it across its check and its writes: an
+        # answer to an older request either lands before these, or sees this
+        # job waiting and steps aside. Nothing here subscribes to these keys,
+        # so the writes cannot re-enter the lock.
+        with self._raim_lock:
+            self._setval("RAIMPRED", raim_predict.RAIM_COMPUTING)
+            self._setval("RAIMPREDID", job["ident"])
+            self._setval("RAIMPREDT", job["utc"])
+            self._setval("RAIMPREDOUT", "")
+            self._raim_req_job = job
+        self._raim_wake.set()
+
+    def _raim_loop(self):
+        while not self.getout:
+            self._raim_wake.wait(1.0)
+            self._raim_wake.clear()
+            if not self.getout:
+                self._raim_drain()
+
+    def _raim_drain(self):
+        """Run every waiting job (the worker thread; tests call it
+        directly). One prediction failing is logged and leaves the others."""
+        while True:
+            with self._raim_lock:
+                req, self._raim_req_job = self._raim_req_job, None
+                auto = None
+                if req is None:
+                    auto, self._raim_auto_job = self._raim_auto_job, None
+                pack = self._raim_load_pack() if (req or auto) else None
+            if req:
+                self._raim_run(self._raim_answer_request, req, pack)
+            elif auto:
+                self._raim_run(self._raim_answer_auto, auto, pack)
+            else:
+                return
+
+    def _raim_run(self, fn, job, pack):
+        try:
+            fn(job, pack)
+        except Exception:
+            self.log.exception("flightplan: RAIM prediction failed")
+
+    def _raim_answer_request(self, job, pack):
+        r = raim_predict.predict_point(pack, job["lat"], job["lon"], job["utc"], job["phase"],
+                                       self.raim_settings)
+        with self._raim_lock:
+            if self._raim_req_job is not None:
+                return  # a newer request is waiting: this answer is not its
+            self._setval("RAIMPREDOUT", r.first_outage)
+            self._setval("RAIMPRED", r.status)
+
+    def _raim_answer_auto(self, job, pack):
+        r = raim_predict.predict_auto(pack, job["plan"], job["now"], job["gs"], self.raim_settings)
+        self._setval("RAIMAUTO", r.status)
+        self.raim_status = " ".join(x for x in (RAIM_STATUS_WORDS[r.status], r.reason or r.msg) if x)
+        if r.status == raim_predict.RAIM_NO_DATA:
+            self.log.info(f"flightplan: RAIM prediction ({job['trigger']}) is NO DATA: {r.reason}")
+        if r.status != raim_predict.RAIM_UNAVAILABLE:
+            self._raim_last_advisory = None
+            return
+        # The advisory once per plan and message; an approach arming says it
+        # again, as the reference unit warns at the approach.
+        key = (job["seq"], r.msg)
+        if not job["quiet"] and (key != self._raim_last_advisory or job["trigger"] == "approach arm"):
+            self._raim_last_advisory = key
+            self.parent.db_write("FPLMSG", r.msg)
+        self.log.info(f"flightplan: RAIM prediction ({job['trigger']}): {r.msg}, "
+                      f"{', '.join(raim_predict.format_window(w) for w in r.outages)}")
 
     # ------------------------------------------------------------------
     # Persistence
@@ -539,11 +909,24 @@ class MainThread(threading.Thread):
         # between the file read and restore_from_dict() would write the empty
         # engine and leave _last_persisted matching it.
         try:
-            self._restore_from_file()
+            with self._restore_lock:
+                superseded = self._restore_from_file()
         finally:
             self._restore_done = True
+        if superseded:
+            # The file still holds the old plan: replace it now, not on the
+            # next 1 Hz tick, so a restart straight after does not bring it back.
+            self._maybe_persist()
 
     def _restore_from_file(self):
+        """True when a commit or command from the bus got in first and the
+        file was left unread."""
+        if self._bus_intent_before_restore:
+            self.log.info(
+                f"flightplan: not restoring {self.state_file}: a route commit or command was "
+                f"accepted during restore_delay ({self.restore_delay:g} s); flying that instead"
+            )
+            return True
         data = self._load_persisted()
         if data is None:
             return
@@ -567,6 +950,8 @@ class MainThread(threading.Thread):
             self._restoring = False
         self._last_persisted = self.engine.to_persisted_dict()
         self.log.info(f"flightplan: restored plan '{self.engine.route_name}' from {self.state_file}")
+        if self.engine.mode != "NONE":
+            self._raim_auto("activation")
 
     def _maybe_persist(self):
         if not self._restore_done:
@@ -590,6 +975,7 @@ class MainThread(threading.Thread):
     # Lifecycle
     # ------------------------------------------------------------------
     def run(self):
+        self._raim_thread.start()
         deadline = time.time() + self.restore_delay
         while not self.getout and time.time() < deadline:
             time.sleep(0.05)
@@ -604,6 +990,7 @@ class MainThread(threading.Thread):
 
     def stop(self):
         self.getout = True
+        self._raim_wake.set()
 
 
 class Plugin(plugin.PluginBase):
@@ -626,6 +1013,7 @@ class Plugin(plugin.PluginBase):
             "Route": self.thread.engine.route_name,
             "State": self.thread.engine.mode,
             "ActiveLeg": self.thread.engine.act_leg,
+            "RAIM": self.thread.raim_status,
             "Database": (
                 "OK" if self.thread.state_range_gap is None
                 else f"FPLSTATE {self.thread.state_range_gap}: OBS unavailable"

@@ -1,0 +1,4 @@
+  - key: TSBTN{id}63    # buttons/map-airspace.yaml
+    condition: True
+    action: toggle bit
+    args: MAPAIRSPACE

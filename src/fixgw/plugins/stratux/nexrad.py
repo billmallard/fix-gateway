@@ -75,6 +75,14 @@ SCALES = {0: 1, 1: 5, 2: 9}
 # CONUS 0 is no data and 1 is below 20.  2-7 are the same: 20-29, 30-39,
 # 40-44, 45-49, 50-54 and 55 dBZ and above.
 LEVELS = 8
+# The same table as the lowest dBZ of levels 1 to 7, per product: a
+# reflectivity is at the highest level whose floor it reaches.  CONUS level
+# 1 has no floor (any echo with data), and no data there is level 0.  The
+# wx_online plugin cuts its mosaic by this table (WXNET1).
+LEVEL_FLOORS_DBZ = {
+    PRODUCT_REGIONAL: (5.0, 20.0, 30.0, 40.0, 45.0, 50.0, 55.0),
+    PRODUCT_CONUS: (float("-inf"), 20.0, 30.0, 40.0, 45.0, 50.0, 55.0),
+}
 
 MIN = 60.0
 # A block is old, and dropped, this long after its image's observation time:
@@ -232,9 +240,15 @@ class Mosaic:
     the stored blocks, so a reader can tell the picture has not moved.
     """
 
-    def __init__(self, log=None, old_s=NEXRAD_OLD_S):
+    def __init__(self, log=None, old_s=NEXRAD_OLD_S, source=weather.SOURCE_FISB,
+                 fresh_s=None):
         self.log = log
         self.old_s = old_s
+        # Where the blocks come from, and an internet source's reception, as
+        # for a weather.WeatherStore (WXNET1).
+        self.source = source
+        self.last_fetch = None
+        self.fresh_s = fresh_s
         self.lock = threading.Lock()
         self.cells = {}
         self.counts = {"apdus": 0, "blocks": 0, "stale": 0, "undated": 0}
@@ -292,6 +306,34 @@ class Mosaic:
             self.sequence += 1
         self.cells[key] = Cell(block, observed, first_rx, rx)
 
+    def replace(self, blocks, observed, rx):
+        """Make the picture one whole image (wx_online), observed at
+        observed: its blocks replace every stored one, so a position the new
+        image does not send is empty of the old image's rain.  True if
+        stored; False, and the picture kept, when the image is old at rx or
+        older than the one held."""
+        with self.lock:
+            if is_old(observed, rx, self.old_s):
+                self.counts["stale"] += 1
+                return False
+            if any(c.observed > observed for c in self.cells.values()):
+                return False
+            cells = {}
+            for block in blocks:
+                key = (block.product_id, block.scale, block.block_number)
+                old = self.cells.get(key)
+                first_rx = rx
+                if old is not None and old.observed == observed:
+                    first_rx = old.first_rx
+                cells[key] = Cell(block, observed, first_rx, rx)
+            self.counts["blocks"] += len(cells)
+            if {k: (c.block, c.observed) for k, c in cells.items()} != {
+                k: (c.block, c.observed) for k, c in self.cells.items()
+            }:
+                self.sequence += 1
+            self.cells = cells
+            return True
+
     def purge(self, now):
         with self.lock:
             for key, cell in list(self.cells.items()):
@@ -322,8 +364,10 @@ class Mosaic:
 
 
 # The mosaics that answer the netfix NEXRAD request (AER-7012): one per
-# stratux plugin with fisb: true, registered while its thread runs, as the
-# weather stores are for @xweather.
+# stratux plugin with fisb: true, or the wx_online plugin's (WXNET1),
+# registered while its thread runs, as the weather stores are for @xweather.
+# A plugin registers its mosaic only after weather.register() accepted its
+# store, which is where one source per installation is held.
 _mosaics = []
 _mosaics_lock = threading.Lock()
 
@@ -461,29 +505,22 @@ def box_reply(box, now, max_blocks=None):
         max_blocks = MAX_BLOCKS
     box_m = _box_minutes(box)
     found = []
-    last = None
     sequence = 0
     for m in mosaics:
         with m.lock:
             cells = list(m.cells.values())
-            t = m.last_uplink
             sequence += m.sequence
         found.extend(_in_box(cells, box_m, now, m.old_s))
-        if t is not None and (last is None or t > last):
-            last = t
     found.sort(key=lambda c: (_distance(c.block, box_m), c.block.product_id,
                               c.block.scale, c.block.block_number))
     sent = found[:max_blocks]
-    return {
-        "box": list(box),
-        "now": weather._iso(now),
-        "fisb": {
-            "last_uplink": weather._iso(last),
-            "receiving": last is not None and now - last <= weather.RECEIVING_S,
-        },
+    reply = {"box": list(box), "now": weather._iso(now)}
+    reply.update(weather.reception(mosaics, now))
+    reply.update({
         "sequence": sequence,
         "max_blocks": max_blocks,
         "total": len(found),
         "truncated": len(found) > len(sent),
         "blocks": [_block_dict(c) for c in sent],
-    }
+    })
+    return reply

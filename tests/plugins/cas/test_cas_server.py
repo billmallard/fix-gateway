@@ -24,6 +24,7 @@ import time
 import pytest
 
 from fixgw.plugins import cas
+from tests.waiting import wait_until
 
 LATE = 15.0  # the DoD's display connect, seconds after plugin start
 RESTART_LATE = 12.0  # past the 11 s re-read measured on the bench
@@ -37,16 +38,14 @@ def free_port():
 
 class Netfix:
     def __init__(self, port, limit=20.0):
-        deadline = time.monotonic() + limit
-        while True:
+        def connect():
             try:
-                self.sock = socket.create_connection(("127.0.0.1", port),
-                                                     timeout=2)
-                break
+                return socket.create_connection(("127.0.0.1", port), timeout=2)
             except OSError:
-                if time.monotonic() > deadline:
-                    raise
-                time.sleep(0.1)
+                return None
+
+        self.sock = wait_until(connect, timeout=limit, interval=0.1,
+                               message="netfix accepting on port {}".format(port))
         self.buf = b""
 
     def write(self, key, value):
@@ -121,23 +120,29 @@ def plugin_age(nf):
     return time.time() - (cas.SEQ_EPOCH + seq - 1) - 1.0, seq
 
 
-def wait_gone(nf, limit=3.0):
-    deadline = time.monotonic() + limit
-    while time.monotonic() < deadline:
-        if not any("CASTEST" in v for v in nf.lines()):
-            return True
-        time.sleep(0.1)
-    return False
+def wait_plugin_age(port, late):
+    """Return once the cas plugin is at least late s old, timed from its
+    start as read from the bus, not from the gateway's launch: a probe client
+    (it writes nothing) waits for the first CASSEQ publish and reads the seed."""
+    probe = Netfix(port)
+    try:
+        wait_until(lambda: int(probe.read("CASSEQ")) > 0, timeout=20.0,
+                   interval=0.1, message="the cas plugin's first CASSEQ publish")
+        age, _seq = plugin_age(probe)
+    finally:
+        probe.close()
+    # Behaviour under test: the display connects late s after the plugin
+    # started (0.1 s margin for the clock reads).
+    time.sleep(max(0.0, late - age) + 0.1)
 
 
 def test_a_display_connecting_late_still_reads_cas_test(config):
     cfgdir, port, logpath = config
     gw = Gateway(cfgdir, port, logpath)
     try:
-        # The display connects LATE s after the plugin started. The gateway
-        # takes a moment to come up, so wait from launch, then confirm the
-        # age from the bus.
-        time.sleep(LATE + 3.5)
+        # The display connects LATE s after the plugin started, timed from
+        # the plugin's start on the bus; its own read confirms the age.
+        wait_plugin_age(port, LATE)
         nf = Netfix(port)
         age, seq = plugin_age(nf)
         assert age >= LATE, (age, seq)
@@ -145,7 +150,8 @@ def test_a_display_connecting_late_still_reads_cas_test(config):
         assert nf.read("CASTOP") == "1"
         # The pilot's touch: the display writes the CASSEQ it drew.
         nf.write("CASACK", seq)
-        assert wait_gone(nf)
+        wait_until(lambda: not any("CASTEST" in v for v in nf.lines()),
+                   interval=0.1)
         assert nf.read("CASCNT") == "0"
         nf.close()
 
@@ -153,16 +159,17 @@ def test_a_display_connecting_late_still_reads_cas_test(config):
         # after its re-read and re-sends the CASACK it last wrote.
         gw.stop()
         gw = Gateway(cfgdir, port, logpath)
-        time.sleep(RESTART_LATE + 3.5)
+        wait_plugin_age(port, RESTART_LATE)
         nf = Netfix(port)
         age, seq2 = plugin_age(nf)
         assert age >= RESTART_LATE, (age, seq2)
         assert seq2 > seq
         nf.write("CASACK", seq)  # the stale value, below this run's
-        time.sleep(1.0)
+        time.sleep(1.0)  # Behaviour under test: the stale CASACK must NOT clear it.
         assert nf.lines() == ["1|0|CASTEST|CAS TEST|"]
         nf.write("CASACK", seq2)
-        assert wait_gone(nf)
+        wait_until(lambda: not any("CASTEST" in v for v in nf.lines()),
+                   interval=0.1)
         nf.close()
     finally:
         gw.stop()

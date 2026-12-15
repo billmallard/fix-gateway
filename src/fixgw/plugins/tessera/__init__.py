@@ -49,6 +49,18 @@ _KNOWN_CONFIG = {
     "reconnect_interval",
     "CONFIGPATH",
 }
+# Page files no longer shipped: one COM page took over from the page per radio
+# (TESS6f, AER-7528), which had been renamed off Windows-reserved device names
+# (TESS6e, AER-7392).  An installed connections/tessera.yaml the user edited
+# keeps the old names, and the seeding never deletes the old files, so they
+# still load, with a warning that they are no longer kept current.  Two rail
+# slots for one COM page is also what leaves no room for AUDIO and NAV.
+_RETIRED_PAGES = {
+    "tessera/com1.yaml": "tessera/com.yaml",
+    "tessera/com2.yaml": "tessera/com.yaml",
+    "tessera/com_1.yaml": "tessera/com.yaml",
+    "tessera/com_2.yaml": "tessera/com.yaml",
+}
 READ_TIMEOUT = 0.05  # s; the loop's tick
 RX_MAX = 32768  # bytes buffered without a newline before the link is reset
 
@@ -170,6 +182,9 @@ class MainThread(threading.Thread):
         # The page the pilot chose.  It outlives a reconnect, so a replugged
         # panel comes back on the same page.
         self.current = 0
+        # Each page's view and station as the pilot chose them (page.State),
+        # kept the same way.  The head's own: never written to the bus.
+        self.states = [page.initial_state() for page in pages]
         self.opener = opener
         self.clock = clock
         self.utcnow = utcnow
@@ -292,10 +307,16 @@ class MainThread(threading.Thread):
             ):
                 self.dirty.clear()
                 shown = self.current
-                payload = protocol.layout_payload(
-                    self.pages[shown].buttons(self.parent.db_read)
+                tiles, drawn = self.pages[shown].render(
+                    self.parent.db_read, self.states[shown]
                 )
-                if (shown, payload) != (self.acked_page, self.acked):
+                payload = protocol.layout_payload(tiles)
+                acked_state = self.acked_shown.state if self.acked_shown else None
+                if (shown, drawn.state, payload) != (
+                    self.acked_page,
+                    acked_state,
+                    self.acked,
+                ):
                     if len(payload) > protocol.LAYOUT_MAX:
                         self.rejected = True
                         self.log.error(
@@ -309,6 +330,7 @@ class MainThread(threading.Thread):
                             self.context_page = shown
                         self.attempts = 0
                         self.sent_page = shown
+                        self.sent_shown = drawn
                         self.send_page(link, payload)
 
     def reset_session(self):
@@ -316,6 +338,10 @@ class MainThread(threading.Thread):
         self.acked_page = None  # the page index of that payload
         self.sent = None  # the payload awaiting an answer
         self.sent_page = None
+        # What the sent and the accepted payloads showed (page.Shown): the
+        # view, the station and each lamp as drawn, which a press acts on.
+        self.sent_shown = None
+        self.acked_shown = None
         self.context_page = None  # the page the panel's header names
         self.rail_ok = False  # the panel accepted this session's rail
         self.ack_due = None
@@ -423,7 +449,7 @@ class MainThread(threading.Thread):
                 # presses wait until it accepts the page again.  Its rail is
                 # its own default again too, and a power-on restart also
                 # clears its clock, so the time goes again.
-                self.acked = self.acked_page = None
+                self.acked = self.acked_page = self.acked_shown = None
                 self.send_rail(link)
                 self.time_due = float("-inf")
                 self.dirty.set()
@@ -435,6 +461,7 @@ class MainThread(threading.Thread):
         answer = line[len(protocol.CFG_END) + 1 :]
         if answer.startswith("OK"):
             self.acked, self.acked_page = self.sent, self.sent_page
+            self.acked_shown = self.sent_shown
             self.counters["acks"] += 1
             return
         # INVALID and TOO_BIG are answers about the page, so sending it again
@@ -466,17 +493,25 @@ class MainThread(threading.Thread):
             )
         else:
             # The page the panel shows is the one it last accepted, which is
-            # not yet the one a rail tap just chose.
+            # not yet the one a rail tap just chose; and a press acts on that
+            # page's view, station and lamps as the panel shows them.
             try:
-                writes = self.pages[self.acked_page].writes(
-                    button, self.parent.db_read
+                writes, changed = self.pages[self.acked_page].press(
+                    button,
+                    self.parent.db_read,
+                    self.acked_shown,
+                    self.states[self.acked_page],
                 )
                 for key, value in writes:
                     # A page file names the keys a press pulses or sets, so
-                    # the scan cannot; a mode key's request is these two.
-                    # writes: APCMD, APCMDSEQ
+                    # the scan cannot; a mode key's request is the first two,
+                    # the COM and NAV pages' FLIP-FLOP commands the next
+                    # four, the audio page's requests the last.
+                    # writes: APCMD, APCMDSEQ, COMCMD1, COMCMD2, NAVCMD1, NAVCMD2, AUDCMD
                     self.parent.db_write(key, value)
-                ok = bool(writes)
+                if changed:
+                    self.dirty.set()
+                ok = bool(writes) or changed
             except Exception as exc:
                 self.log.error(
                     "Tessera: press on key {} failed: {!r}".format(button, exc)
@@ -504,6 +539,8 @@ class MainThread(threading.Thread):
             )
             return
         self.current = index
+        # A tap opens the page on its first view; the station stays.
+        self.states[index].view = self.pages[index].initial_state().view
         self.dirty.set()
         try:
             for key, value in self.pages[index].focus_writes():
@@ -548,12 +585,21 @@ class Plugin(plugin.PluginBase):
         except PageError as exc:
             self.log.error("Tessera pages: {}".format(exc))
             raise plugin.PluginFail from exc
-        self.pages, self.icons = [], []
+        self.pages, self.icons, loaded = [], [], []
         for path, icon in entries:
+            if path in _RETIRED_PAGES:
+                self.log.warning(
+                    "Tessera page {} is no longer shipped or kept current; "
+                    "loading the installed copy.  {} shows both radios on one "
+                    "rail slot: list it in connections/tessera.yaml in place "
+                    "of the old COM pages".format(path, _RETIRED_PAGES[path])
+                )
             if not os.path.isabs(path) and config.get("CONFIGPATH"):
                 path = os.path.join(config["CONFIGPATH"], path)
             try:
                 page = Page.load(path)
+                if page.stations:
+                    page.set_station_count(self._station_count(page))
                 for key in page.named_keys():
                     self.db_get_item(
                         key
@@ -561,17 +607,40 @@ class Plugin(plugin.PluginBase):
                 for key in page.pulsed_keys():
                     if self.db_get_item(key).typestring != "bool":
                         raise PageError("pulse key {} is not a bool".format(key))
+                for key in page.command_keys():
+                    if self.db_get_item(key).typestring != "str":
+                        raise PageError("command key {} is not a str".format(key))
             except (OSError, PageError, KeyError) as exc:
                 self.log.error("Tessera page {}: {!r}".format(path, exc))
                 raise plugin.PluginFail from exc
             self.pages.append(page)
             self.icons.append(icon)
+            loaded.append("{} ({})".format(page.name, path))
+        self.log.info("Tessera pages: {}".format(", ".join(loaded)))
         names = [page.name for page in self.pages]
         if len(set(names)) != len(names):
             # The rail lights the button whose page name the header shows.
             self.log.error("Tessera pages: two pages share a name: {}".format(names))
             raise plugin.PluginFail
         self.thread = MainThread(self, self.pages, self.icons)
+
+    def _station_count(self, page):
+        """How many stations the page can show: its `stations` key exists
+        for 1 to that many (the audio panel's h, variables.yaml)."""
+        count = 0
+        while True:
+            try:
+                self.db_get_item(page.stations.replace("{s}", str(count + 1)))
+            except KeyError:
+                break
+            count += 1
+        if not count:
+            raise PageError(
+                "stations: the database has no {}".format(
+                    page.stations.replace("{s}", "1")
+                )
+            )
+        return count
 
     def shown_keys(self):
         return sorted({key for page in self.pages for key in page.shown_keys()})

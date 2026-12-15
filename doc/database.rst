@@ -57,3 +57,24 @@ descriptions of the entry, the range of the value, etc.
   Indicated airspeed as well.  These aux data values are assumed to be of the same
   data type and should be within the same range as the item itself.  They are
   simply stored in the database and delivered to the plugins that need them.
+
+Counts: database variables
+--------------------------
+
+A key written with a lower-case letter is a template: with ``c: 6`` in
+``database/variables.yaml``, ``CHTec`` is ``CHT11`` to ``CHT16``. The letters
+and their counts are in that file (engines, cylinders, headset stations, ...).
+
+An installation sets a count without editing ``variables.yaml``, with a
+top-level ``variables:`` in ``preferences.yaml.custom``::
+
+    variables:
+      c: 4      # a four-cylinder engine
+      h: 2      # two headset stations
+
+Each entry replaces the file's count of the same name; a value that is not a
+whole number of 0 or more is refused, logged, and the file's count stands.
+This is where the configurator's config-pull writes the counts it manages.
+Editing ``variables.yaml`` itself also works, but the gateway never updates an
+edited shipped file again (it writes the new version beside it as
+``variables.yaml.dist``), so later counts and new letters stop arriving.

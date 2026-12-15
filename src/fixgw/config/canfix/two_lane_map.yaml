@@ -119,7 +119,9 @@ inputs:
   - { canid: 0x520, index: 0, fixid: "HOBBS1", priority: 0 }
   - { canid: 0x50E, index: 0, fixid: "VOLT", priority: 0 }
   - { canid: 0x512, index: 0, fixid: "CURRNT", priority: 0 }
-  - { canid: 0x406, index: 0, fixid: "OAT", priority: 0 }
+  # OAT is static air temperature, Static Air Temperature (1031).  Total Air
+  # Temperature (0x406) includes the ram rise and has no key (BRF44).
+  - { canid: 0x407, index: 0, fixid: "OAT", priority: 0 }
   - { canid: 0x188, index: 0, fixid: "AGL", priority: 0 }
 
 

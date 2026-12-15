@@ -172,6 +172,21 @@ def test_the_route_block_matches_what_pyefis_published_for_the_xplane_flight():
     assert diffs == ["slot 7 TYPE: 2 != 4", "slot 11 TYPE: 2 != 4"]
 
 
+def test_every_segment_row_writes_its_coded_fields():
+    """FPLX7: the demo writes FPLSfPID/TRN/RWY on every row, empty on an
+    en-route row and coded on an approach and its missed, so no row keeps
+    the codes an earlier commit left on the bus."""
+    slots, segs, name, aprtype = fplroute.route_slots(Cifp(V27_CIFP), load_profile(str(PROFILE)))
+    w = dict(fplroute.route_block_writes(slots, segs, name, aprtype, "2611", 1))
+    assert [(w[f"FPLS{k}PID"], w[f"FPLS{k}TRN"], w[f"FPLS{k}RWY"]) for k in (1, 2, 3)] == \
+        [("", "", "")] * 3
+    kssf = PROFILES / "cifp/FAACIFP18-2611-KSSF-R28"
+    slots, segs = fplroute.procedure_slots(Cifp(kssf), "KSSF", "R28", "XTEND", 0.0)
+    w = dict(fplroute.route_block_writes(slots, segs, "", "RNAV", "2611", 1))
+    assert [(w[f"FPLS{k}KIND"], w[f"FPLS{k}PID"], w[f"FPLS{k}TRN"], w[f"FPLS{k}RWY"])
+            for k in (1, 2)] == [(4, "R28", "XTEND", "RW28"), (5, "R28", "XTEND", "RW28")]
+
+
 # -- the synthetic tier flies it ----------------------------------------------
 @pytest.fixture(scope="module")
 def v27():

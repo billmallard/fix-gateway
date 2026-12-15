@@ -14,6 +14,7 @@ import pytest
 import fixgw.cfg as cfg
 import fixgw.plugins.knobster as knobster
 from fixgw.plugins.knobster import protocol
+from tests.waiting import wait_until
 
 FIXTURE = os.path.join(os.path.dirname(__file__), "fixtures", "libknobster_trace.txt")
 
@@ -241,7 +242,7 @@ class FakeKnobster:
         if self.unplug_after is not None and self.unplug_after <= 0:
             raise knobster.TransportError("No such device (it may have been disconnected)")
         if not self.queue:
-            time.sleep(timeout_ms / 1000.0)
+            time.sleep(timeout_ms / 1000.0)  # the fake's read timeout
             return None
         packet = self.queue.pop(0)
         if self.unplug_after is not None and packet[3] != protocol.INFO_TYPE:
@@ -260,15 +261,6 @@ class Opener:
     def __call__(self):
         self.calls += 1
         return self.devices.pop(0) if self.devices else None
-
-
-def wait_for(cond, timeout=3.0):
-    end = time.time() + timeout
-    while time.time() < end:
-        if cond():
-            return True
-        time.sleep(0.01)
-    return cond()
 
 
 @pytest.fixture
@@ -300,13 +292,13 @@ def test_session_initializes_and_writes_fix_database(make_plugin, database):
     dev = FakeKnobster()
     pl, writes = make_plugin(Opener([dev]))
     pl.run()
-    assert wait_for(lambda: pl.get_status()["Events"] == 36)
+    wait_until(lambda: pl.get_status()["Events"] == 36)
     frames = dev.frames_sent()
     assert frames[0] == protocol.HELLO
     assert frames[1] == protocol.START
     assert frames[2 : 2 + len(protocol.INIT)] == protocol.INIT
     # The config cycle keeps going after INIT.
-    assert wait_for(
+    wait_until(
         lambda: dev.frames_sent()[2 + len(protocol.INIT) :][: len(protocol.CONFIG)]
         == protocol.CONFIG
     )
@@ -321,7 +313,7 @@ def test_silent_device_is_initialized_after_hello_retries(make_plugin):
     dev = FakeKnobster(answer_hello=False)
     pl, _ = make_plugin(Opener([dev]), "hello_attempts: 2\n")
     pl.run()
-    assert wait_for(lambda: protocol.INIT[-1] in dev.frames_sent())
+    wait_until(lambda: protocol.INIT[-1] in dev.frames_sent())
     frames = dev.frames_sent()
     assert frames[:2] == [protocol.HELLO] * 2
     assert frames[2] == protocol.START
@@ -336,12 +328,12 @@ def test_survives_unplug_and_replug(make_plugin, database):
     opener = Opener(devices)
     pl, writes = make_plugin(opener)
     pl.run()
-    assert wait_for(lambda: pl.get_status()["Connections"] == 2)
+    wait_until(lambda: pl.get_status()["Connections"] == 2)
     assert first.closed
     assert "disconnected" in pl.get_status()["Last error"]
     # The held button was released when the device vanished.
     assert writes[32:34] == [("BTN3", True), ("BTN3", False)]
-    assert wait_for(lambda: pl.get_status()["Events"] == 33 + 36)
+    wait_until(lambda: pl.get_status()["Events"] == 33 + 36)
     # The new session ran the full startup again, outer-ring frame included.
     assert protocol.INIT[-1] in second.frames_sent()
     assert database.read("BTN3")[0] is False
@@ -358,14 +350,16 @@ def test_missing_pyusb_or_permission_is_reported_and_retried(make_plugin):
 
     pl, _ = make_plugin(opener)
     pl.run()
-    assert wait_for(lambda: pl.get_status()["Connected"])
+    wait_until(lambda: pl.get_status()["Connected"])
     assert "permission denied" in pl.get_status()["Last error"]
 
 
 def test_stop_is_prompt_while_waiting_for_device(make_plugin):
-    pl, _ = make_plugin(Opener([]), "reconnect_interval: 30\n")
+    opener = Opener([])
+    pl, _ = make_plugin(opener, "reconnect_interval: 30\n")
     pl.run()
-    time.sleep(0.05)
+    # The thread found no device and is in (or entering) its 30 s wait.
+    wait_until(lambda: opener.calls >= 1)
     t0 = time.time()
     pl.stop()
     assert time.time() - t0 < 1.0

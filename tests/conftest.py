@@ -1,8 +1,8 @@
 import pytest
-import time
 import importlib
 import fixgw.quorum as quorum
 import fixgw.database as fixdatabase
+from tests.waiting import wait_until
 
 # Use this fixture in any test that needs fixgw.database
 # It will provide a frshly init database for each test
@@ -19,12 +19,13 @@ def database():
     # Ensure the DB is fully loaded to avoid random 
     # dictionary changed size during iteration
     # errors
-    loaded = False
-    while not loaded:
+
+    def loaded():
         try:
-            fixdatabase.get_raw_item("ZZLOADER")
-            loaded = True
-        except:
-            time.sleep(0.01)
+            return fixdatabase.get_raw_item("ZZLOADER") is not None
+        except Exception:
+            return False
+
+    wait_until(loaded, message="ZZLOADER in the database")
     return fixdatabase
     

@@ -20,6 +20,7 @@ import yaml
 
 import fixgw.plugin as plugin_base
 import fixgw.plugins.fgfs as fgfs
+from tests.waiting import wait_until
 
 CONFIG_DIR = os.path.join("src", "fixgw", "config", "connections")
 SHIPPED_XML = os.path.join(CONFIG_DIR, "fgfs", "fix_fgfs.xml")
@@ -382,6 +383,8 @@ def udp_listener():
 
 def run_briefly(t, seconds=0.35):
     t.start()
+    # Behaviour under test: a fixed send window (nothing in it when sending is
+    # off; about rate x seconds sends when on).
     time.sleep(seconds)
     t.stop()
     t.join(2.0)
@@ -447,9 +450,7 @@ def test_plugin_ingests_a_real_udp_sentence(database, fake_server):
         tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         tx.sendto(fg_sentence({"/orientation/pitch-deg": 7.5}).encode(), ("127.0.0.1", port))
         tx.close()
-        deadline = time.monotonic() + 2.0
-        while p.thread.msg_recv == 0 and time.monotonic() < deadline:
-            time.sleep(0.01)
+        wait_until(lambda: p.thread.msg_recv)
         assert value(database, "PITCH") == pytest.approx(7.5)
         status = p.get_status()
         assert status["Sending to"] == "disabled"

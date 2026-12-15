@@ -1,0 +1,13 @@
+2026-12-05T07:57:37.097Z armed session E dd9800da9e40
+2026-12-05T07:57:47.297Z E flying
+2026-12-05T07:58:54.424Z published R1U KSBA RZS GVO GOLET KWANG DEANO HENER VTU EXERT DOYLE PAROL SXC AVOLS XFT1 KSMX FPLSEQ 75 -> 76
+2026-12-05T07:59:24.125Z setup: crossfill on, fixgw and pyEfis restarted, rc 0 
+2026-12-05T07:59:24.627Z setup: XFSTAT ('1', '00000') XFILL 1
+2026-12-05T07:59:27.629Z CHECK 1e-leg-kept-on-connect FAIL {"set_dest": [{"op": "set_dest", "plan": "primary", "index": 1}], "dests": [[1796457537.618, 1], [1796457539.781, 0], [1796457543.883, 1]], "seconds_on_entry_0": 4.1, "xfstat": ["1", "00000"], "xfmsg": "XP SENT 15", "wpname": ""}
+2026-12-05T08:00:29.140Z published R1 KSBA RZS GVO GOLET KWANG DEANO HENER VTU EXERT DOYLE PAROL SXC AVOLS KSMX FPLSEQ 76 -> 77
+2026-12-05T08:00:32.147Z CHECK 1e-leg-kept-after-rzs FAIL {"set_dest": [], "dests": [[1796457629.225, 0]], "seconds_on_entry_0": 2.92, "xfstat": ["2", "00000"], "xfmsg": "XP SENT 15", "wpname": ""}
+2026-12-05T08:01:59.275Z E ended
+2026-12-05T08:02:24.085Z cleanup: xplane.yaml restored
+2026-12-05T08:02:24.086Z cleanup: flightplan_state.json restored
+2026-12-05T08:02:24.086Z cleanup: persist_state.json restored
+2026-12-05T08:02:24.590Z cleanup: rc 0  FPLCOUNT 9 FPLNAME VXV-PENCE XFSTAT ('0', '01000')

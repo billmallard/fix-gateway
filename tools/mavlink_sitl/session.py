@@ -228,8 +228,16 @@ def waypoint_feed():
 
 threading.Thread(target=waypoint_feed, daemon=True).start()
 
-# The plugin arms by itself once the pre-arm checks pass.
-wait_for("armed", lambda s: s["MAVSTATE"][0] == "ARMED", 120)
+# The pilot arms, never the plugin (AFC7b, AER-5898): the transmitter's arm
+# switch, retried until ArduPlane's pre-arm checks pass.
+t0 = time.time()
+while time.time() - t0 < 120 and r("MAVSTATE")[0] != "ARMED":
+    rc.mav.command_long_send(rc.target_system, rc.target_component,
+                             mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 0,
+                             1, 0, 0, 0, 0, 0, 0)
+    time.sleep(2)
+say("RC: arm")
+wait_for("armed", lambda s: s["MAVSTATE"][0] == "ARMED", 5)
 press("HDG")
 wait_for("HDG refused", lambda s: 'HDG is not available' in s["APMSG"][0], 5)
 press("NAV")

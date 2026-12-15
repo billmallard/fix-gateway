@@ -42,16 +42,35 @@ client_block = defaultdict(set)
 # it (KSCK, SCK, PHNL).  It is echoed in the reply, so nothing else is let in.
 WEATHER_STATION_RE = re.compile(r"^[0-9A-Z]{2,5}$")
 
+# Messages a client's send queue holds before the client is dropped, unless
+# the config sets send_queue_size. A value sentence is under 100 bytes, so a
+# full queue of them is under 1 MB.
+DEFAULT_SEND_QUEUE_SIZE = 10000
+
 
 # This holds the data and functions that are needed by both connection threads.
 class Connection(object):
 
-    def __init__(self, parent, conn, addr):
+    def __init__(self, parent, conn, addr, on_drop=None):
         self.parent = parent  # This should point to the plugin object
         self.conn = conn
         self.addr = addr
         self.log = parent.log
-        self.queue = queue.Queue()
+        # Bounded, so a client that stops reading cannot grow the gateway's
+        # memory without limit (BRF35). The queue is filled from every
+        # subscribed key's writer thread, so nothing may block on it: send()
+        # never waits, and a full queue drops the client instead.
+        self.queue_size = (
+            int(parent.config["send_queue_size"])
+            if ("send_queue_size" in parent.config)
+            and parent.config["send_queue_size"]
+            else DEFAULT_SEND_QUEUE_SIZE
+        )
+        self.queue = queue.Queue(maxsize=self.queue_size)
+        self.on_drop = on_drop
+        self.dropped = False
+        self.closing = threading.Event()
+        self._drop_lock = threading.Lock()
         self.buffer_size = (
             int(parent.config["buffer_size"])
             if ("buffer_size" in parent.config) and parent.config["buffer_size"]
@@ -67,9 +86,52 @@ class Connection(object):
         # duration of the synchronous write -- see _write_inhibited.
         self.output_inhibit = None
 
+    def send(self, data):
+        """Queue *data* for the send thread. Never blocks: a full queue
+        means the client has stopped reading, and it is dropped."""
+        if self.dropped:
+            return
+        try:
+            self.queue.put_nowait(data)
+        except queue.Full:
+            self.drop()
+
+    def drop(self):
+        """Disconnect a client that has stopped reading. Shutting the
+        socket down ends the receive thread's recv(), which cleans up as
+        for any disconnect, and fails a send thread stuck in sendall(). The
+        client sees an orderly close."""
+        with self._drop_lock:
+            if self.dropped:
+                return
+            self.dropped = True
+        self.log.warning(
+            "Dropping client {0} port {1}: it stopped reading and its send "
+            "queue is full ({2} messages)".format(
+                self.addr[0], self.addr[1], self.queue_size
+            )
+        )
+        if self.on_drop is not None:
+            self.on_drop()
+        self.signal_exit()
+        try:
+            self.conn.shutdown(socket.SHUT_RDWR)
+        except Exception as e:
+            self.log.debug("Problem shutting down connection - {0}".format(e))
+
+    def signal_exit(self):
+        """Tell the send thread to exit, without blocking on a full queue.
+        What is queued ahead of the sentinel is still sent. If the sentinel
+        does not fit, the send thread sees `closing` after the next message
+        it takes instead."""
+        try:
+            self.queue.put_nowait("exit")
+        except queue.Full:
+            self.closing.set()
+
     # This sends a standard Net-FIX value update message to the queue.
     def __send_value(self, id, value):
-        self.queue.put(wire.server_sentence(id, value).encode())
+        self.send(wire.server_sentence(id, value).encode())
 
     def __send_report(self, id):
         try:
@@ -84,9 +146,9 @@ class Connection(object):
             s = "@q{0};{1};{2};{3};{4};{5};{6};{7}\n".format(
                 id, x.description, x.typestring, x.min, x.max, x.units, x.tol, a
             )
-            self.queue.put(s.encode())
+            self.send(s.encode())
         except KeyError:
-            self.queue.put("@q{0}!001\n".format(id).encode())
+            self.send("@q{0}!001\n".format(id).encode())
 
     def __send_list(self):
         keys = self.parent.db_list()
@@ -107,15 +169,15 @@ class Connection(object):
         count = len(keys)
         current = 0
         for message in msgs:
-            self.queue.put("@l{0};{1};{2}\n".format(count, current, message).encode())
+            self.send("@l{0};{1};{2}\n".format(count, current, message).encode())
             current += len(message.split(","))
 
     def __server_specific(self, d):
         if d == "status":
             s = json.dumps(status.get_dict())
-            self.queue.put("@xstatus;{}\n".format(s).encode())
+            self.send("@xstatus;{}\n".format(s).encode())
         elif d == "kill":
-            self.queue.put("@xkill\n".encode())
+            self.send("@xkill\n".encode())
             self.parent.quit()
         elif d == "weather" or d.startswith("weather;"):
             self.__weather(d[len("weather;"):])
@@ -124,7 +186,7 @@ class Connection(object):
         elif d == "stations" or d.startswith("stations;"):
             self.__stations(d[len("stations"):])
         else:
-            self.queue.put("@x{}!001\n".format(d).encode())
+            self.send("@x{}!001\n".format(d).encode())
 
     # FIS-B text weather for one station (AER-5936).  The reply is JSON on one
     # line: json.dumps escapes the line breaks in a TAF or a TFR, and a ';' in
@@ -133,16 +195,16 @@ class Connection(object):
     def __weather(self, station):
         station = station.strip().upper()
         if not WEATHER_STATION_RE.match(station):
-            self.queue.put("@xweather;{}!003\n".format(station).encode())
+            self.send("@xweather;{}!003\n".format(station).encode())
             return
         reply = weather.station_reply(station, time.time())
         if reply is None:
             # No stratux plugin with fisb: true is running: say so, rather
             # than answer an empty list that reads as "no weather here".
-            self.queue.put("@xweather;{}!005\n".format(station).encode())
+            self.send("@xweather;{}!005\n".format(station).encode())
             return
         s = json.dumps(reply, separators=(",", ":"))
-        self.queue.put("@xweather;{};{}\n".format(station, s).encode())
+        self.send("@xweather;{};{}\n".format(station, s).encode())
 
     # The NEXRAD mosaic blocks in a box (AER-7012), JSON on one line as for
     # weather.  The box is echoed as it was sent, in the reply and in an
@@ -150,41 +212,41 @@ class Connection(object):
     def __nexrad(self, box):
         parsed = nexrad.parse_box(box)
         if parsed is None:
-            self.queue.put("@xnexrad;{}!003\n".format(box).encode())
+            self.send("@xnexrad;{}!003\n".format(box).encode())
             return
         reply = nexrad.box_reply(parsed, time.time())
         if reply is None:
-            self.queue.put("@xnexrad;{}!005\n".format(box).encode())
+            self.send("@xnexrad;{}!005\n".format(box).encode())
             return
         s = json.dumps(reply, separators=(",", ":"))
-        self.queue.put("@xnexrad;{};{}\n".format(box, s).encode())
+        self.send("@xnexrad;{};{}\n".format(box, s).encode())
 
     # Every station with a current METAR and its flight category (WXD5,
     # AER-7106), JSON on one line as for weather.  It takes no argument: FIS-B
     # METARs carry no position, so there is no box to filter by.
     def __stations(self, arg):
         if arg:
-            self.queue.put("@xstations!003\n".encode())
+            self.send("@xstations!003\n".encode())
             return
         reply = weather.station_list_reply(time.time())
         if reply is None:
-            self.queue.put("@xstations!005\n".encode())
+            self.send("@xstations!005\n".encode())
             return
         s = json.dumps(reply, separators=(",", ":"))
-        self.queue.put("@xstations;{}\n".format(s).encode())
+        self.send("@xstations;{}\n".format(s).encode())
 
     def __flag(self, d):
         a = d.split(";")
         try:
             item = self.parent.db_get_item(a[0])
         except KeyError:
-            self.queue.put("@f{0}!001\n".format(d[0]).encode())
+            self.send("@f{0}!001\n".format(d[0]).encode())
             return
         if a[1] not in ["a", "f", "b", "s", "o"]:
-            self.queue.put("@f{0}!002\n".format(d[0]).encode())
+            self.send("@f{0}!002\n".format(d[0]).encode())
             return
         if a[2] not in ["1", "0"]:
-            self.queue.put("@f{0}!003\n".format(d[0]).encode())
+            self.send("@f{0}!003\n".format(d[0]).encode())
             return
         bit = a[2] == "1"
         if a[1] == "a":
@@ -197,7 +259,7 @@ class Connection(object):
             item.fail = bit
         elif a[1] == "s":
             item.secfail = bit
-        self.queue.put("@f{0}\n".format(d).encode())
+        self.send("@f{0}\n".format(d).encode())
 
     # This is a command that simply writes the value.  It does not change the
     # flags like the normal data write sentence would.  It also has a return
@@ -205,29 +267,29 @@ class Connection(object):
     def __writeValue(self, d):
         a = d.split(";")
         if len(a) < 2:
-            self.queue.put("@w{0}!003\n".format(a[0]).encode())
+            self.send("@w{0}!003\n".format(a[0]).encode())
             return
         try:
             # Track inputs so we do not send back to same client
             client_block[self.addr[0]].add(a[0])
             self._write_inhibited(a[0], a[1])
         except KeyError:
-            self.queue.put("@w{0}!001\n".format(a[0]).encode())
+            self.send("@w{0}!001\n".format(a[0]).encode())
             return
         except ValueError:
-            self.queue.put("@w{0}!003\n".format(a[0]).encode())
+            self.send("@w{0}!003\n".format(a[0]).encode())
             return
 
         # An aux read is a bare value, and its reply carries no flags.
         val = self.parent.db_read(a[0])
-        self.queue.put(wire.server_sentence(a[0], val, "@w").encode())
+        self.send(wire.server_sentence(a[0], val, "@w").encode())
 
     def handle_request(self, d):
         if not d:  # Empty line, nothing to do
             return
         if d[0] == "@":  # It's a command frame
             if len(d) < 2:  # Bare '@' with no command
-                self.queue.put("{}!004\n".format(d).encode())
+                self.send("{}!004\n".format(d).encode())
                 return
             if d[1] == "l":
                 self.__send_list()
@@ -237,27 +299,27 @@ class Connection(object):
             if d[1] == "r":
                 try:
                     val = self.parent.db_read(id)
-                    self.queue.put(wire.server_sentence(id, val, "@r").encode())
+                    self.send(wire.server_sentence(id, val, "@r").encode())
                 except KeyError:
-                    self.queue.put("@r{0}!001\n".format(id).encode())
+                    self.send("@r{0}!001\n".format(id).encode())
             elif d[1] == "s":
                 if id not in self.subscriptions:
                     try:
                         self.parent.db_callback_add(id, self.subscription_handler)
-                        self.queue.put("@s{0}\n".format(id).encode())
+                        self.send("@s{0}\n".format(id).encode())
                         self.subscriptions.add(id)
                     except KeyError:
-                        self.queue.put("@s{0}!001\n".format(id).encode())
+                        self.send("@s{0}!001\n".format(id).encode())
                 else:  # Duplicate subscription
-                    self.queue.put("@s{0}!002\n".format(id).encode())
+                    self.send("@s{0}!002\n".format(id).encode())
 
             elif d[1] == "u":
                 try:
                     self.parent.db_callback_del(id, self.subscription_handler)
-                    self.queue.put("@u{0}\n".format(id).encode())
+                    self.send("@u{0}\n".format(id).encode())
                     self.subscriptions.remove(id)
                 except KeyError:
-                    self.queue.put("@u{0}!001\n".format(id).encode())
+                    self.send("@u{0}!001\n".format(id).encode())
             elif d[1] == "q":
                 self.__send_report(id)
             elif d[1] == "x":
@@ -267,7 +329,7 @@ class Connection(object):
             elif d[1] == "w":
                 self.__writeValue(d[2:])
             else:  # Unknown command given
-                self.queue.put("{}!004\n".format(d).encode())
+                self.send("{}!004\n".format(d).encode())
 
         else:  # If no '@' then it must be a value update
             try:
@@ -370,7 +432,7 @@ class ReceiveThread(threading.Thread):
                     self.co.handle_request(d)
                     self.msg_recv += 1
 
-            self.co.queue.put("exit")  # Signals the send thread to exit.
+            self.co.signal_exit()  # Signals the send thread to exit.
             self.parent.db_callback_del("*", self.co.subscription_handler, None)
             self.log.info(
                 "Disconnected by {0} port {1}".format(
@@ -406,16 +468,22 @@ class SendThread(threading.Thread):
         try:
             while True:
                 data = self.co.queue.get()
-                if data == "exit":
+                if data == "exit" or self.co.closing.is_set():
                     break
-                self.conn.sendall(data)
+                try:
+                    self.conn.sendall(data)
+                except OSError as e:
+                    # The client went away, or was dropped while this
+                    # thread was blocked here.
+                    self.log.debug("Send failed to {0}: {1}".format(self.addr[0], e))
+                    break
                 self.msg_sent += 1
             self.running = False
         finally:
             self.conn.close()
 
     def stop(self):
-        self.co.queue.put("exit")
+        self.co.signal_exit()
 
 
 # This thread is responsible for starting and stopping the thread pairs that
@@ -449,6 +517,12 @@ class ServerThread(threading.Thread):
 
         self.threads = []
         self.getout = False
+        self.clients_dropped = 0
+        self._dropped_lock = threading.Lock()
+
+    def client_dropped(self):
+        with self._dropped_lock:
+            self.clients_dropped += 1
 
     def run(self):
         # Bind and listen once.  The socket used to be re-created after every
@@ -475,7 +549,7 @@ class ServerThread(threading.Thread):
                             each[1].join()
                             self.threads.remove(each)
                 else:
-                    co = Connection(self.parent, conn, addr)
+                    co = Connection(self.parent, conn, addr, self.client_dropped)
                     receivethread = ReceiveThread(co)
                     sendthread = SendThread(co)
 
@@ -500,6 +574,7 @@ class ServerThread(threading.Thread):
 
     def get_status(self):
         d = OrderedDict({"Current Connections": len(self.threads)})
+        d["Clients Dropped"] = self.clients_dropped
         for i, t in enumerate(self.threads):
             c = OrderedDict()
             c["Client"] = t[0].addr

@@ -1,0 +1,16 @@
+# AER-7529 (NAVR1) sim-bench session: a private gateway beside the bench's own.
+# Only netfix (port 3491) and the xplane plugin (NAV adapter alone) run.
+includes:
+  NETFIX_CONFIG: connections/navr1_netfix.yaml
+  XPLANE_CONFIG: connections/navr1_xplane.yaml
+enabled:
+  NETFIX: true
+  XPLANE: true
+  AUDIO: false
+  SYSTEM: false
+  ANNUNCIATE: false
+  COMPUTE: false
+  DEMO: false
+  FLIGHTPLAN: false
+  STATE_PERSIST: false
+  CAS: false

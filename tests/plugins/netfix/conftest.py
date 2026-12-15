@@ -3,9 +3,9 @@ import pytest
 import fixgw.plugins.netfix
 from collections import namedtuple
 import yaml
-import time
 import socket
 from fixgw import cfg
+from tests.waiting import wait_until
 @pytest.fixture
 def db_config():
     return """
@@ -149,6 +149,32 @@ timeout: 1.0
 """
 
 
+def connect_when_listening(port):
+    """A client socket connected to the netfix server on port.
+
+    The server thread has no ready flag; its listening socket accepting a
+    connect is the readiness signal. Retry while the connect is refused
+    (thread not yet at bind/listen)."""
+
+    def _connect():
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.settimeout(1.0)
+        try:
+            sock.connect(("127.0.0.1", port))
+        except ConnectionRefusedError:
+            sock.close()
+            return None
+        return sock
+
+    return wait_until(_connect, message="netfix server listening on port {}".format(port))
+
+
+@pytest.fixture
+def netfix_connect():
+    return connect_when_listening
+
+
 Objects = namedtuple(
     "Objects",
     ["pl", "sock"],
@@ -162,12 +188,8 @@ def plugin(netfix_config,database):
 
     pl = fixgw.plugins.netfix.Plugin("netfix", nc, nc_meta)
     pl.start()
-    time.sleep(0.1)  # Give plugin a chance to get started
-    # Grab a client socket
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    sock.settimeout(1.0)
-    sock.connect(("127.0.0.1", NETFIX_PORT))
+    # Grab a client socket as soon as the server thread is listening
+    sock = connect_when_listening(NETFIX_PORT)
 
     yield Objects(
         pl=pl,

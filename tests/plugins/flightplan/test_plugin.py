@@ -20,6 +20,7 @@ import fixgw.geo as geo
 import fixgw.plugin as plugin_base
 import fixgw.plugins.flightplan as flightplan
 import fixgw.plugins.flightplan.engine as engine
+from tests.waiting import wait_until
 
 from .routes import load
 
@@ -64,6 +65,9 @@ def write_route(database, waypoints, name="TEST", seq=1, segments=None, **proven
         database.write(f"FPLS{k}EXT", seg.ext)
         database.write(f"FPLS{k}FIRST", seg.first)
         database.write(f"FPLS{k}LAST", seg.last)
+        database.write(f"FPLS{k}PID", seg.pid)
+        database.write(f"FPLS{k}TRN", seg.trn)
+        database.write(f"FPLS{k}RWY", seg.rwy)
     database.write("FPLSEGCNT", len(segments))
     database.write("FPLCOUNT", len(waypoints))
     database.write("FPLNAME", name)
@@ -255,6 +259,20 @@ def test_command_channel_act_writes_ack_and_engine_state(database, tmp_path):
     assert database.read("FPLCMDACK")[0] == 1
     assert pl.thread.engine.act_leg == 2
     assert pl.thread.engine.mode == "LEG"
+
+
+def test_a_flag_change_on_fplcmd_does_not_run_the_command_again(database, tmp_path):
+    # Net-FIX's flag sentence fires FPLCMD's callbacks with the last line;
+    # the command runs once and FPLCMDACK is written once (CMDREPLAY1, AER-7728).
+    pl = flightplan.Plugin("flightplan", make_config(tmp_path), {})
+    write_route(database, [engine.Waypoint("A", 0.0, 0.0), engine.Waypoint("B", 0.0, 1.0)], seq=1)
+    acks = []
+    pl.db_callback_add("FPLCMDACK", lambda _k, value, _u: acks.append(value[0]))
+    database.write("FPLCMD", "1 ACT 2")
+    item = database.get_raw_item("FPLCMD")
+    item.bad = True
+    item.bad = False
+    assert acks == [1]
 
 
 def test_command_channel_rejects_bad_slot_with_reason(database, tmp_path):
@@ -465,14 +483,12 @@ def test_position_feed_during_restore_delay_does_not_overwrite_the_persisted_pla
         while time.time() < deadline:
             database.write("LAT", 34.45)
             database.write("LONG", -119.9)
-            time.sleep(0.2)
+            time.sleep(0.2)  # Simulated 5 Hz feed: the pacing is the scenario, not a wait.
         assert pl.thread._position_seen  # the callbacks really ran
         assert pl.thread.engine.count == 0  # still inside the window
         assert json.loads(state_file.read_text()) == snapshot
 
-        deadline = time.time() + 3.0
-        while pl.thread.engine.count == 0 and time.time() < deadline:
-            time.sleep(0.05)
+        wait_until(lambda: pl.thread.engine.count != 0, timeout=3.0)
     finally:
         pl.stop()
 
@@ -492,10 +508,88 @@ def test_stop_inside_restore_delay_does_not_overwrite_the_persisted_plan(databas
 
     pl = flightplan.Plugin("flightplan", make_config(tmp_path, restore_delay=5.0), {})
     pl.run()
-    time.sleep(0.1)
+    # The thread is in its restore_delay wait; stopping before or inside that
+    # wait takes the same path (getout set, _restore() never runs).
+    wait_until(pl.thread.is_alive)
     pl.stop()
 
     assert pl.thread.engine.count == 0
+    assert json.loads(state_file.read_text()) == snapshot
+
+
+def test_commit_inside_restore_delay_wins_over_the_state_file(database, tmp_path):
+    # BRF46 (fix-gateway#463): a route committed 1 s after start, with a
+    # different plan in the state file. Before the fix the restore at 2 s
+    # replaced the engine's plan and republished the old route block over
+    # the committed slots, with no message.
+    state_file = tmp_path / "flightplan_state.json"
+    _persist_active_plan(state_file)
+
+    pl = flightplan.Plugin("flightplan", make_config(tmp_path, restore_delay=2.0), {})
+    pl.run()
+    try:
+        time.sleep(1.0)  # The commit lands 1 s into the 2 s window: the timing is the scenario.
+        assert not pl.thread._restore_done
+        write_route(database, [engine.Waypoint("KSBA", 34.42621, -119.84037),
+                               engine.Waypoint("KOXR", 34.20081, -119.20716)], name="NEWPLAN", seq=30)
+        assert pl.thread.engine.route_name == "NEWPLAN"
+
+        wait_until(lambda: pl.thread._restore_done, timeout=3.0)
+    finally:
+        pl.stop()
+
+    assert pl.thread.engine.route_name == "NEWPLAN"
+    assert pl.thread.engine.seq == 30
+    assert [w.id for w in pl.thread.engine.route] == ["KSBA", "KOXR"]
+    assert database.read("FPLNAME")[0] == "NEWPLAN"
+    assert database.read("FPLCOUNT")[0] == 2
+    assert database.read("FPL2ID")[0] == "KOXR"
+    assert database.read("FPLSEQ")[0] == 30
+    assert database.read("FPLLDSEQ")[0] == 30
+    # The state file now holds the commit, so a restart does not bring the old plan back.
+    persisted = json.loads(state_file.read_text())
+    assert persisted["name"] == "NEWPLAN" and persisted["seq"] == 30
+
+
+def test_direct_to_inside_restore_delay_wins_over_the_state_file(database, tmp_path):
+    # An accepted command is newer intent too: a no-plan Direct-To flown
+    # inside the window is not replaced by the file's plan.
+    state_file = tmp_path / "flightplan_state.json"
+    _persist_active_plan(state_file)
+
+    pl = flightplan.Plugin("flightplan", make_config(tmp_path, restore_delay=5.0), {})
+    database.write("LAT", 0.0)
+    database.write("LONG", 0.0)
+    database.write("DTOID", "XYZ")
+    database.write("DTOLAT", 1.0)
+    database.write("DTOLON", 0.0)
+    database.write("DTOTYPE", engine.TYPE_FIX)
+    database.write("FPLCMD", "1 DTO")
+    assert database.read("FPLCMDACK")[0] == 1
+
+    pl.thread._restore()  # what run() calls when restore_delay ends
+
+    assert pl.thread.engine.mode == "DIRECT"
+    assert pl.thread.engine.count == 0
+    assert database.read("FPLCOUNT")[0] == 0
+    assert json.loads(state_file.read_text())["mode"] == "DIRECT"
+
+
+def test_rejected_commit_inside_restore_delay_does_not_stop_the_restore(database, tmp_path):
+    # Only an accepted commit is newer intent. A refused one leaves the
+    # engine empty, so the state file's plan is still the one to fly.
+    state_file = tmp_path / "flightplan_state.json"
+    snapshot = _persist_active_plan(state_file)
+
+    pl = flightplan.Plugin("flightplan", make_config(tmp_path, restore_delay=5.0), {})
+    write_route(database, [engine.Waypoint("A", 0.0, 0.0), engine.Waypoint("ARC", 0.0, 1.0, pt="FC")], seq=30)
+    assert database.read("FPLLDSEQ")[0] == 0  # refused
+
+    pl.thread._restore()
+
+    assert pl.thread.engine.route_name == "INFLIGHT"
+    assert pl.thread.engine.act_leg == 2
+    assert database.read("FPLSEQ")[0] == 9
     assert json.loads(state_file.read_text()) == snapshot
 
 
@@ -576,7 +670,7 @@ def test_lifecycle_start_stop_real_thread(database, tmp_path):
     pl = flightplan.Plugin("flightplan", make_config(tmp_path, restore_delay=0.05), {})
     pl.run()
     assert pl.thread.is_alive()
-    time.sleep(0.15)  # let it pass the restore point at least once
+    wait_until(lambda: pl.thread._restore_done)  # let it pass the restore point at least once
     pl.stop()
     assert not pl.thread.is_alive()
     assert pl.get_status()["Route"] == ""
@@ -598,7 +692,11 @@ def test_get_status_reports_route_state_and_active_leg(database, tmp_path):
     database.write("FPLCMD", "1 ACT 2")
 
     status = pl.get_status()
-    assert status == {"Route": "R1", "State": "LEG", "ActiveLeg": 2, "Database": "OK"}
+    assert status == {"Route": "R1", "State": "LEG", "ActiveLeg": 2, "RAIM": "not run", "Database": "OK"}
+    # RAIM3: the last automatic prediction, once the worker has run it.
+    pl.thread._raim_pack_cfg = str(tmp_path / "no-pack.json")
+    pl.thread._raim_drain()
+    assert pl.get_status()["RAIM"] == "no data: NO PACK"
 
 
 # ---------------------------------------------------------------------------
@@ -640,6 +738,66 @@ def test_segment_table_committed_on_the_bus_loads_and_drives_actseg_segrem(datab
     assert database.read("FPLACTSEG")[0] == 2  # V1
     one_deg_nm = 60.04
     assert database.read("FPLSEGREM")[0] == pytest.approx(0.25 * one_deg_nm + 0.5 * one_deg_nm, rel=1e-3)
+
+
+def test_coded_procedure_idents_ride_the_commit_the_state_file_and_the_restore(database, tmp_path):
+    """FPLX7: FPLSfPID/TRN/RWY are the editor's. The engine keeps them with
+    the route and gives them back after a restart, as it does the rest of
+    the segment table."""
+    state_file = tmp_path / "flightplan_state.json"
+    pl = flightplan.Plugin("flightplan", make_config(tmp_path, state_file=str(state_file)), {})
+    assert pl.thread.proc_idents
+    route = [
+        engine.Waypoint("KSBA", 34.43, -119.84, sgi=1),
+        engine.Waypoint("GVO", 34.53, -120.09, sgi=2),
+        engine.Waypoint("NIRLE", 34.62, -120.21, sgi=2),
+        engine.Waypoint("RW29", 34.89, -120.45, sgi=2),
+    ]
+    segments = [
+        engine.Segment(engine.SEGKIND_WAYPOINT, "", "KSBA", "KSBA", 1, 1),
+        engine.Segment(engine.SEGKIND_APPROACH, "VORDME29.GVO", "GVO", "RW29", 2, 4,
+                       pid="S29", trn="GVO", rwy="RW29"),
+    ]
+    write_route(database, route, seq=7, segments=segments)
+    seg = pl.thread.engine.segments[1]
+    assert (seg.pid, seg.trn, seg.rwy) == ("S29", "GVO", "RW29")
+    saved = pl.thread.engine.to_persisted_dict()
+    assert saved["segments"][1]["pid"] == "S29"
+    state_file.write_text(json.dumps(saved))
+    for field in ("PID", "TRN", "RWY"):
+        database.write(f"FPLS2{field}", "")
+
+    pl2 = flightplan.Plugin("flightplan", make_config(tmp_path, state_file=str(state_file)), {})
+    pl2.thread._restore()
+    assert [database.read(f"FPLS2{f}")[0] for f in ("PID", "TRN", "RWY")] == ["S29", "GVO", "RW29"]
+    # A waypoint row carries none.
+    assert database.read("FPLS1PID")[0] == ""
+
+
+def test_a_waypoint_or_airway_row_takes_no_coded_ident_from_the_bus(database, tmp_path):
+    """FPLX7: an editor from before FPLX7 writes six fields a row, so a
+    waypoint or airway row can sit on codes an earlier commit left.  The
+    engine takes none on those rows (a procedure row keeps the bus's: see
+    the test above)."""
+    pl = flightplan.Plugin("flightplan", make_config(tmp_path), {})
+    route, segments = _airway_route()
+    for seg in segments:
+        seg.pid, seg.trn, seg.rwy = "R30", "GVO", "RW30"
+    write_route(database, route, seq=7, segments=segments)
+    assert [s.id for s in pl.thread.engine.segments] == ["", "V1", ""]
+    assert [(s.pid, s.trn, s.rwy) for s in pl.thread.engine.segments] == [("", "", "")] * 3
+
+
+def test_a_state_file_from_before_fplx7_restores_with_no_procedure_idents(database, tmp_path):
+    e = engine.Engine()
+    load(e, [engine.Waypoint("A", 1.0, 2.0), engine.Waypoint("B", 3.0, 4.0)], "OLD", 5)
+    old = e.to_persisted_dict()
+    for seg in old["segments"]:
+        for field in ("pid", "trn", "rwy"):
+            del seg[field]
+    restored = engine.Engine()
+    restored.restore_from_dict(old)
+    assert [(s.pid, s.trn, s.rwy) for s in restored.segments] == [("", "", "")] * 2
 
 
 def test_bad_segment_table_on_the_bus_rejects_the_commit_with_its_reason(database, tmp_path):
@@ -976,3 +1134,121 @@ def test_act_on_a_coded_df_turns_from_the_track_on_the_bus(database, tmp_path):
     database.write("FPLCMD", "3 ACT 3")
     assert database.read("FPLCMDACK")[0] == 3, database.read("FPLMSG")[0]
     assert database.read("FPLTURN")[0] == "L"
+
+
+# ---------------------------------------------------------------------------
+# The integrity gate reads a protection level (HPL1, fix-gateway#317)
+# ---------------------------------------------------------------------------
+
+
+def _hpl1_config(tmp_path):
+    # The shipped gate: no integrity_key override, so the plugin's own
+    # defaults (GPS_PROTECTION_HORIZ, with GPS_ACCURACY_HORIZ the stand-in).
+    config = make_config(tmp_path)
+    del config["integrity_key"]
+    return config
+
+
+def _on_lnav_final(database, tmp_path, config=None):
+    pl = flightplan.Plugin("flightplan", config or _hpl1_config(tmp_path), {})
+    route, cmd, lon, hal_nm = _phase_case("LNAV")
+    database.write("GPS_FIX_TYPE", 3)
+    write_route(database, route, seq=1)
+    database.write("LAT", 0.0)
+    database.write("LONG", lon)
+    database.write("GS", 120.0)
+    database.write("MAGVAR", 0.0)
+    database.write("FPLCMD", cmd)
+    return pl, hal_nm
+
+
+def _gate(database, pl):
+    pl.thread._run_update_cycle()
+    return database.read("FPLINTEG")[0], database.read("FPLPHASE")[0], database.read("FPLINTMON")[0]
+
+
+def test_hfom_inside_hal_with_hpl_outside_raises_loi(database, tmp_path):
+    # The definition of done's first test.  HFOM normally reads below HPL:
+    # an accuracy of 0.6 HAL with a protection level of 1.5 HAL is a fix
+    # the receiver cannot bound inside the alert limit.  Gated on the
+    # accuracy, as before HPL1, this read LNAV and FPLINTEG true.
+    pl, hal_nm = _on_lnav_final(database, tmp_path)
+    database.write("GPS_ACCURACY_HORIZ", 0.6 * hal_nm * FT_PER_NM)
+    database.write("GPS_PROTECTION_HORIZ", 1.5 * hal_nm * FT_PER_NM)
+
+    assert _gate(database, pl) == (False, "LOI", True)
+    assert database.read("FPLAPR")[0] == engine.APR_ARMED
+
+    # The same protection level inside the HAL flies LNAV, monitored.
+    database.write("GPS_PROTECTION_HORIZ", 0.9 * hal_nm * FT_PER_NM)
+    assert _gate(database, pl) == (True, "LNAV", True)
+
+
+def test_no_hpl_writer_annunciates_integrity_unmonitored_and_never_restricts(database, tmp_path):
+    # The definition of done's second test.  Nothing writes
+    # GPS_PROTECTION_HORIZ (every writer on dev today): FPLINTMON reads false
+    # for as long as that lasts, and the guidance is not restricted for it.
+    pl, hal_nm = _on_lnav_final(database, tmp_path)
+    database.write("FPLINTMON", True)  # so false is written, not the initial value
+    database.write("GPS_ACCURACY_HORIZ", 0.6 * hal_nm * FT_PER_NM)
+    assert _gate(database, pl) == (True, "LNAV", False)
+    assert database.read("FPLAPR")[0] == engine.APR_ACTIVE
+    for _ in range(3):
+        assert _gate(database, pl)[2] is False  # standing, not a one-shot message
+
+    # The accuracy stand-in still raises LOI on its own figure, as before.
+    database.write("GPS_ACCURACY_HORIZ", 1.1 * hal_nm * FT_PER_NM)
+    assert _gate(database, pl) == (False, "LOI", False)
+
+
+def test_no_hpl_and_no_accuracy_is_unmonitored_and_unrestricted(database, tmp_path):
+    # The bench's X-Plane source writes neither key.
+    pl, _hal = _on_lnav_final(database, tmp_path)
+    database.write("FPLINTMON", True)
+    assert _gate(database, pl) == (True, "LNAV", False)
+
+
+@pytest.mark.parametrize("flag", ["fail", "bad"])
+def test_hpl_flagged_by_its_writer_raises_loi(database, tmp_path, flag):
+    # A writer flags the key while its receiver reports no protection level
+    # (fault detection unavailable).  That is lost integrity, not "no
+    # monitor": LOI, even with a good accuracy figure beside it.
+    pl, hal_nm = _on_lnav_final(database, tmp_path)
+    database.write("GPS_ACCURACY_HORIZ", 0.1 * hal_nm * FT_PER_NM)
+    database.write("GPS_PROTECTION_HORIZ", 0.5 * hal_nm * FT_PER_NM)
+    assert _gate(database, pl) == (True, "LNAV", True)
+
+    item = database.get_raw_item("GPS_PROTECTION_HORIZ")
+    item.value = (0.5 * hal_nm * FT_PER_NM, False, flag == "bad", flag == "fail")
+    assert _gate(database, pl) == (False, "LOI", True)
+
+
+def test_hpl_writer_that_goes_silent_raises_loi(database, tmp_path, monkeypatch):
+    # As for GPS_FIX_TYPE (AER-4217): a protection level that was being
+    # written and went old is a dead monitor, so LOI; it does not drop back
+    # to the accuracy stand-in.
+    clock = _Clock(time.time())
+    monkeypatch.setattr(time, "time", clock)
+    pl, hal_nm = _on_lnav_final(database, tmp_path)
+    database.write("GPS_PROTECTION_HORIZ", 0.5 * hal_nm * FT_PER_NM)
+    assert _gate(database, pl) == (True, "LNAV", True)
+
+    tol_s = database.get_raw_item("GPS_PROTECTION_HORIZ").tol / 1000.0
+    clock.t += tol_s + 0.5
+    for key, value in (("GPS_FIX_TYPE", 3), ("LAT", 0.0), ("LONG", _phase_case("LNAV")[2]),
+                       ("GPS_ACCURACY_HORIZ", 0.1 * hal_nm * FT_PER_NM)):
+        database.write(key, value)
+    assert database.read("GPS_PROTECTION_HORIZ")[2] is True  # old
+    assert _gate(database, pl) == (False, "LOI", True)
+
+
+def test_a_pre_hpl1_config_naming_the_accuracy_key_runs_it_as_the_stand_in(database, tmp_path):
+    # Config seeding never replaces an installed connections/flightplan.yaml,
+    # and every one from before HPL1 says integrity_key: GPS_ACCURACY_HORIZ.
+    # Taken at its word, an accuracy figure would read as monitored.
+    pl, hal_nm = _on_lnav_final(database, tmp_path, make_config(tmp_path))
+    assert (pl.thread.integrity_key, pl.thread.stand_in_key) == (None, "GPS_ACCURACY_HORIZ")
+    database.write("GPS_ACCURACY_HORIZ", 0.6 * hal_nm * FT_PER_NM)
+    assert _gate(database, pl) == (True, "LNAV", False)
+    database.write("GPS_ACCURACY_HORIZ", 1.1 * hal_nm * FT_PER_NM)
+    assert _gate(database, pl) == (False, "LOI", False)

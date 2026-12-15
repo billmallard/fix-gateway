@@ -18,6 +18,7 @@ import pytest
 import fixgw.plugins.stratux as stratux
 from fixgw.plugins.stratux import status as sx
 from fixgw.plugins.stratux import gdl90
+from tests.waiting import wait_until
 
 DATA = pathlib.Path(__file__).parent / "data"
 SOURCE = "192.168.10.1"
@@ -262,7 +263,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         type(self).paths.append(self.path)
-        time.sleep(self.delay)
+        time.sleep(self.delay)  # the fake Stratux's slow reply, not a wait
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
@@ -425,11 +426,9 @@ def test_a_hung_poll_never_blocks_the_udp_decode(database, monkeypatch):
     runner = threading.Thread(target=thread.run)
     runner.start()
     assert entered.wait(5), "the poller never started"
-    deadline = time.monotonic() + 5
-    while database.read("ROLL")[0] != 30.0 and time.monotonic() < deadline:
-        time.sleep(0.01)
     try:
         # Every AHRS message decoded while the poll is still stuck.
+        wait_until(lambda: database.read("ROLL")[0] == 30.0)
         assert database.read("ROLL")[0] == 30.0
         assert thread.poller.is_alive()
         thread.stop()

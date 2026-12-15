@@ -1,0 +1,34 @@
+# The NAV page of a Tessera touch panel (NAVR2, doc/plugins/tessera.md):
+# both NAV radios of doc/nav_radio_keys.md (NAVR1) on the hand-held head, one
+# row each, laid out as the COM page.  The buttons are fixed by us; the
+# configurator does not edit them (TESS8).  One page for both radios keeps the
+# rail inside its 7 pages ("Rail budget").
+#
+# Every value is the radio's own report: the frequencies and the decoded
+# ident.  A press only asks the radio: FLIP-FLOP writes "<seq> SWAP" to
+# NAVCMDn, the radio's command channel, and the radio swaps its frequencies;
+# the keys change when it reports the swap.  A tap on NAVn STANDBY gives
+# pyEfis's knob to that standby frequency, outer ring MHz, inner knob 50 kHz,
+# and the knob writes NAVnSTDFREQSET.  TSBTN164 and TSBTN165 are pyEfis's
+# nav1- and nav2-standby-focus buttons, and pyEfis gives the knob only to a
+# value on the showing screen, so the standby frequency must be on it (its
+# nav_radio).  The rail gives the knob to NAV1 standby.
+#
+# IDENT is the ident the receiver decodes, NAVnID.  While no station is
+# received the receiver writes it empty and bad, and the key is blank, as on
+# pyEfis's nav_radio: no station is not a failure.  A receiver that does not
+# decode (the SDR VOR) never writes it, so it stays old and blank.
+#
+# Course and OBS are the HSI's; ident audio is the audio panel's.
+name: NAV
+focus: TSBTN164
+keys:
+  - {id: 1, label: NAV1 ACTIVE, show: NAV1FREQ, format: "{:.2f}"}
+  - {id: 2, label: FLIP-FLOP, icon: loop, press: {command: NAVCMD1, verb: SWAP}}
+  - {id: 3, label: NAV1 STANDBY, show: NAV1STDFREQ, format: "{:.2f}", press: {pulse: TSBTN164}}
+  - {id: 4, label: IDENT, show: NAV1ID, blank_if_empty: true}
+  - {id: 7, label: NAV2 ACTIVE, show: NAV2FREQ, format: "{:.2f}"}
+  - {id: 8, label: FLIP-FLOP, icon: loop, press: {command: NAVCMD2, verb: SWAP}}
+  - {id: 9, label: NAV2 STANDBY, show: NAV2STDFREQ, format: "{:.2f}", press: {pulse: TSBTN165}}
+  - {id: 10, label: IDENT, show: NAV2ID, blank_if_empty: true}
+  - {id: 18, label: MENU, icon: settings, press: {pulse: SYSMENU}}

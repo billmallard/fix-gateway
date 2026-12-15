@@ -1,0 +1,21 @@
+2026-12-04T22:23:07.979Z armed: A ae1a49223838 B d7a8185170f5 deadline 2026-12-05T11:50:00Z
+2026-12-05T05:37:48.722Z A flying
+2026-12-05T05:38:18.636Z setup: crossfill on, fixgw and pyEfis restarted, rc 0 
+2026-12-05T05:38:18.639Z setup: XFSTAT ('0', '01000') XFILL 1
+2026-12-05T05:38:18.708Z published R1 KSBA RZS GVO GOLET KWANG DEANO HENER VTU EXERT DOYLE PAROL SXC AVOLS KSMX FPLSEQ 75 -> 76
+2026-12-05T05:38:19.712Z ACT 2 -> 100 ACTIVE LEG REMOVED WPNAME 
+2026-12-05T05:38:49.719Z A: before check 1 ('1', '00000') XP SENT 14 X-Plane holds [('KSBA', 1), ('RZS', 4), ('GVO', 4), ('GOLET', 512), ('KWANG', 512), ('DEANO', 512), ('HENER', 512), ('VTU', 4), ('EXERT', 512), ('DOYLE', 512), ('PAROL', 512), ('SXC', 4), ('AVOLS', 512), ('KSMX', 1)]
+2026-12-05T05:38:49.759Z published R1U KSBA RZS GVO GOLET KWANG DEANO HENER VTU EXERT DOYLE PAROL SXC AVOLS XFT1 KSMX FPLSEQ 76 -> 77
+2026-12-05T05:38:54.022Z CHECK 1-positive PASS {"seconds": 4.3, "pushes": 1, "readback": [["KSBA", 1], ["RZS", 4], ["GVO", 4], ["GOLET", 512], ["KWANG", 512], ["DEANO", 512], ["HENER", 512], ["VTU", 4], ["EXERT", 512], ["DOYLE", 512], ["PAROL", 512], ["SXC", 4], ["AVOLS", 512], ["XFT1", 2048], ["KSMX", 1]], "xfstat": ["1", "00000"], "xfmsg": "", "wpname": "RZS", "push_text": "I\n1100 Version\nCYCLE 2612\nADEP KSBA\nADES KSMX\nNUMENR 15\n1 KSBA ADEP 0.000000 34.426210 -119.840370\n3 RZS DRCT 0.000000 34.509533 -119.770989\n3 GVO DRCT 0.000000 34.531319 -120.091089\n11 GOLET V27 0.000000 34.281350 -119.864375\n11 KWANG V27 0.000000 34.309114
+2026-12-05T05:43:55.611Z CHECK 4-echo PASS {"seconds": 302, "requests": [], "gens_seen": [], "pushed_gen": 2, "edits": [], "xfstat": ["1", "00000"]}
+2026-12-05T05:47:45.786Z A ended
+2026-12-05T05:47:45.794Z CHECK 5a-link-lost PASS {"seconds_after_session_end": 0.0, "last_plugin_line": 1796449658.763, "xfstat": ["0", "01000"]}
+2026-12-05T05:47:55.994Z B flying
+2026-12-05T05:50:40.512Z CHECK 5b-reconnect-sends FAIL {"xfmsg": "XP NO FIX XFT1", "xfstat": ["0", "01000"], "connect_plan": [], "pushes": 1}
+2026-12-05T05:57:40.848Z B: never airborne; checks not run
+2026-12-05T05:57:41.001Z B ended
+2026-12-05T05:57:41.003Z after B: XFSTAT old True ('0', '01000')
+2026-12-05T05:58:06.775Z cleanup: xplane.yaml restored
+2026-12-05T05:58:06.775Z cleanup: flightplan_state.json restored
+2026-12-05T05:58:06.776Z cleanup: persist_state.json restored
+2026-12-05T05:58:07.280Z cleanup: rc 0  FPLCOUNT 9 FPLNAME VXV-PENCE XFSTAT ('0', '01000')

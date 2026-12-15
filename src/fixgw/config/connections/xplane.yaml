@@ -47,9 +47,9 @@ xplane:
         # slots: [Mach, _, VVI_fpm, Gnormal, Gaxial, Gside, _, _]
         4:  [_, _, VS, _, _, ALAT, _, _]
 
-        # idx 16 — Angular velocities
-        # slots: [Qrad_sec, Prad_sec, Rrad_sec, ...]   (pitch/roll/yaw rates)
-        16: [_, _, ROT, _, _, _, _, _]
+        # idx 16 — Angular velocities: not read. Its slots are labelled
+        # rad/s and a row has no scale, so ROT comes from the datarefs
+        # block below, in deg/s (BRF43).
 
         # idx 17 — Pitch, roll, headings (X-Plane 12 layout verified by capture)
         # slots: [Pitch, Roll, Hdg_true, _, Hdg_mag, MagVar, _, Track]
@@ -107,6 +107,10 @@ xplane:
         # Geometric height above MSL (metres) for TALT, the SVS camera height
         # (TALTSRC1, AER-6458).
         TALT:    [sim/flightmodel/position/elevation, 3.28084]
+        # Turn rate in deg/s for the turn coordinator: the body yaw rate,
+        # which DataRefs.txt gives in deg/sec (Rrad is the rad/s twin).
+        # It replaces Data Output row 16, written unscaled (BRF43).
+        ROT:     sim/flightmodel/position/R
         # The FMS's sequencing state (0 normal, 1 OBS, 2 suspended; 12.0.0)
         # and its OBS course (12.1.0), read only, for comparing with the
         # engine's FPLSTATE and FPLCRS on a bench flight (OBS2, AER-6084).
@@ -210,6 +214,88 @@ xplane:
     adf:
         enabled: true
         frequency_scale: 1.0
+
+    # ---------------------------------------------------------------------
+    # X-Plane as the COM radios (TESS6, database/com_radio.yaml). Writes
+    # COMACTFREQd and COMSTDFREQd from com#_frequency_hz_833 and
+    # com#_standby_frequency_hz_833. The pilot's requests go to the sim:
+    # COMACTFREQSETd and COMSTDFREQSETd (kHz, 118000-137000, others refused)
+    # tune a side; COMCMDd = "<seq> SWAP" swaps them
+    # (sim/radios/com#_standy_flip), and another verb is refused.
+    # COMACTNAMESETd names an active tune; the name follows its frequency
+    # through a swap, and an unnamed frequency's name key is written empty
+    # (X-Plane names nothing). The bus shows a change when the sim
+    # reports it. X-Plane has no COM transmit, receive or volume state, so
+    # those keys are not written. Do not add COM rows to datarefs: or
+    # dataref_writes:.
+    #   radios: the COM radios kept, [1, 2] by default.
+    #   frequency_scale: the sim's frequency datarefs times this is kHz.
+    # ---------------------------------------------------------------------
+    com:
+        enabled: true
+        frequency_scale: 1.0
+
+    # ---------------------------------------------------------------------
+    # X-Plane as the NAV radios (NAVR1, doc/nav_radio_keys.md). Writes
+    # NAVnFREQ and NAVnSTDFREQ (MHz) from nav#_frequency_hz and
+    # nav#_standby_frequency_hz, and NAVnID from nav#_nav_id: the station
+    # received, empty and bad while there is none. The pilot's requests go to
+    # the sim: NAVnFREQSET and NAVnSTDFREQSET (kHz, 50 kHz channels in
+    # 108000-117950, others refused) tune a side; NAVCMDn = "<seq> SWAP" swaps
+    # them (sim/radios/nav#_standy_flip), and another verb is refused. The bus
+    # shows a change when the sim reports it; a side with a request on its
+    # way keeps its value for up to 2 s, until the sim shows it. Do not add
+    # NAV frequency rows to datarefs: or dataref_writes:. The sdr_vor plugin
+    # refuses to start when this plugin writes any key of its slot: leaving
+    # NAV2 to it takes radios: [1] and no NAV2/VOR2 rows in datarefs:.
+    #   radios: the NAV radios kept, [1, 2] by default.
+    #   frequency_scale: the sim's frequency datarefs times this is kHz
+    #                    (10: X-Plane counts them in 10 Hz).
+    # ---------------------------------------------------------------------
+    nav:
+        enabled: true
+        radios: [1, 2]
+        frequency_scale: 10.0
+
+    # ---------------------------------------------------------------------
+    # X-Plane as the audio panel's mixer (AUD1, database/audio_panel.yaml).
+    # Goes with the audio plugin's mixer: xplane (connections/audio.yaml).
+    # When AUDSEQ moves, stations 1 and 2's mic select and receiver listens
+    # (AUDhRX and AUDh<source>) are sent to the pilot's and the copilot's
+    # audio panels (audio_com_selection, audio_com_selection_man_copilot,
+    # audio_selection_* and audio_marker_enabled, with the _copilot ones);
+    # audio_selection_com_auto is held at 0. The same datarefs are read back,
+    # and AUDACK is written when they hold the block; a switch clicked in the
+    # sim is sent back after a second. AUDMIXER is written 3 while X-Plane
+    # answers. Nothing is sent until the audio plugin has written AUDSEQ.
+    # Stations 3 to 8, the intercom, the levels and the alerts are gateway
+    # state only. Do not add these datarefs to datarefs: or dataref_writes:.
+    #   enabled:  true or false. Left out, it is on when preferences.yaml.custom
+    #             has audio_mixer: xplane (the configurator writes that line).
+    #   stations: the X-Plane panels driven, [1, 2] by default (the
+    #             copilot's needs X-Plane 12).
+    # ---------------------------------------------------------------------
+    audio:
+        # enabled: true
+
+    # ---------------------------------------------------------------------
+    # The loaded flight plan to X-Plane's navigator (FPLX4, FPLX7). Needs the in-sim
+    # plugin xplane-fpl-bridge (https://github.com/billmallard/xplane-fpl-bridge,
+    # X-Plane 12.1 or later, the default G1000, GNS 530 or FMS). Each plan the
+    # engine accepts is sent, read back and checked, or rolled back whole;
+    # SIDs, STARs and approaches go by coded ident, altitude constraints
+    # do not cross. XFSTAT and XFMSG
+    # say how it went, and XFILL (0 off, 1 send) is the pilot's switch. See
+    # doc/plugins/xplane.rst, "Flight plan crossfill".
+    #   host:   the X-Plane machine (default ipaddress). The in-sim plugin
+    #           listens on 127.0.0.1 unless its config.txt binds a LAN address.
+    #   port:   the in-sim plugin's port (default 49820)
+    #   device: 0 the pilot-side navigator (default), 1 the copilot side
+    #   raw_log: <path>   optional: append every line to and from the in-sim
+    #                     plugin as JSON lines (the playback fixture format)
+    # ---------------------------------------------------------------------
+    crossfill:
+        enabled: false
 
     # ---------------------------------------------------------------------
     # FIX -> X-Plane.  pyEfis/hardware writes its controls back so a hardware

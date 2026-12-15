@@ -24,6 +24,7 @@ import fixgw.plugins.annunciate as annunciate
 import fixgw.plugins.netfix
 from fixgw import cfg
 from fixgw import database as fixdatabase
+from tests.waiting import wait_until
 
 # CIFAST: base port + 100 per pytest-xdist worker, so parallel workers never share one.
 PORT = 34933 + 100 * int(os.environ.get("PYTEST_XDIST_WORKER", "gw0")[2:])
@@ -53,12 +54,18 @@ def client(database):
         item.bad = item.fail = item.old = False
     fixdatabase.write("ALTSEL", 7500)
     fixdatabase.write("ALT", 7500.0)          # within 200 ft: the alerter arms
-    time.sleep(0.1)
-    sock = socket.create_connection(("127.0.0.1", PORT), timeout=0.2)
+    sock = wait_until(lambda: _connect(PORT), message="netfix listening on port {}".format(PORT))
     yield sock
     sock.close()
     alerter.stop()
     nf.stop()
+
+
+def _connect(port):
+    try:
+        return socket.create_connection(("127.0.0.1", port), timeout=0.2)
+    except ConnectionRefusedError:
+        return None
 
 
 def _lines(sock, seconds):

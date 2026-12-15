@@ -51,11 +51,11 @@ entries:
   units: deg
   initial: 0.0
   tol: 2000
-- key: YAW
-  description: Yaw
+- key: HEAD
+  description: Heading
   type: int
   min: 0
-  max: 360
+  max: 359
   units: deg
   initial: 0
   tol: 2000
@@ -175,9 +175,9 @@ class TestDynonParser(unittest.TestCase):
         self.thread._parse(_build_msg(roll_10=-150))
         self.assertAlmostEqual(_db("ROLL"), -15.0, places=5)
 
-    def test_yaw(self):
+    def test_heading(self):
         self.thread._parse(_build_msg(yaw=90))
-        self.assertEqual(_db("YAW"), 90)
+        self.assertEqual(_db("HEAD"), 90)
 
     def test_airspeed_conversion(self):
         # speed_10ms = 515 → 51.5 m/s → round(51.5 * 0.194384) = 100 kt

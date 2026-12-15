@@ -1,0 +1,31 @@
+INFO:20261211-16:18:43:fixgw - Starting FIX Gateway
+INFO:20261211-16:18:43:fixgw - Configuration Found at <WORK>/config/default.yaml
+INFO:20261211-16:18:43:database - Initializing Database
+INFO:20261211-16:18:44:fixgw - Setting Initial Values - <WORK>/config/init_data/default.ini
+INFO:20261211-16:18:44:fixgw - Setting Initial Values - <WORK>/config/init_data/tires.ini
+INFO:20261211-16:18:44:fixgw - Setting Initial Values - <WORK>/config/init_data/custom.ini
+INFO:20261211-16:18:44:fixgw.data_recorder - Initializing
+INFO:20261211-16:18:45:fixgw.netfix - Initializing
+INFO:20261211-16:18:45:fixgw.system - Initializing
+INFO:20261211-16:18:45:fixgw.annunciate - Initializing
+INFO:20261211-16:18:45:fixgw.compute - Initializing
+INFO:20261211-16:18:45:fixgw.state_persist - Initializing
+INFO:20261211-16:18:45:fixgw.flightplan - Initializing
+INFO:20261211-16:18:45:fixgw.demo - Initializing
+INFO:20261211-16:18:45:fixgw.cas - Initializing
+INFO:20261211-16:18:45:fixgw.fpl_exchange - Initializing
+INFO:20261211-16:18:45:fixgw.aircraft_page - Initializing
+INFO:20261211-16:18:45:fixgw.status - psutil package not found.  No system stats will be available.
+INFO:20261211-16:18:45:fixgw.data_recorder - Starting
+INFO:20261211-16:18:46:fixgw.netfix - Starting
+INFO:20261211-16:18:46:fixgw.system - Starting
+INFO:20261211-16:18:46:fixgw.annunciate - Starting
+INFO:20261211-16:18:46:fixgw.compute - Starting
+INFO:20261211-16:18:46:fixgw.state_persist - Starting
+INFO:20261211-16:18:46:fixgw.flightplan - Starting
+INFO:20261211-16:18:46:fixgw.demo - Starting
+INFO:20261211-16:18:46:fixgw.cas - Starting
+INFO:20261211-16:18:46:fixgw.cas - Watching APENG for APLINK
+INFO:20261211-16:18:46:fixgw.cas - Watching HEAD for HDGFAIL
+INFO:20261211-16:18:46:fixgw.fpl_exchange - Starting
+INFO:20261211-16:18:46:fixgw.aircraft_page - Starting

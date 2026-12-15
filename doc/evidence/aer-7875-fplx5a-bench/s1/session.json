@@ -1,0 +1,178 @@
+{
+ "id": "d06553e9875f",
+ "requester": "AVIONICS",
+ "issue": "AER-7875",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\54f78b01-fplx5a-s1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1680.0,
+ "state": "finished",
+ "submitted": "2026-12-11T22:11:10+00:00",
+ "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261212T052154Z-fplx5a-s1",
+ "result": {
+  "profile": "fplx5a-s1",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-7875",
+  "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261212T052154Z-fplx5a-s1",
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [
+   {
+    "t": 60.0,
+    "plan": "primary",
+    "dest": 1,
+    "fix": "RZS"
+   },
+   {
+    "t": 73.3,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 77.3,
+    "plan": "primary",
+    "dest": 1,
+    "fix": "RZS"
+   },
+   {
+    "t": 117.9,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 122.0,
+    "plan": "primary",
+    "dest": 1,
+    "fix": "RZS"
+   },
+   {
+    "t": 227.7,
+    "plan": "primary",
+    "dest": 2,
+    "fix": "GVO"
+   },
+   {
+    "t": 232.7,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 236.7,
+    "plan": "primary",
+    "dest": 2,
+    "fix": "GVO"
+   },
+   {
+    "t": 254.9,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 259.0,
+    "plan": "primary",
+    "dest": 2,
+    "fix": "GVO"
+   },
+   {
+    "t": 277.3,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 281.3,
+    "plan": "primary",
+    "dest": 1,
+    "fix": "RZS"
+   },
+   {
+    "t": 282.3,
+    "plan": "primary",
+    "dest": 2,
+    "fix": "GVO"
+   },
+   {
+    "t": 299.6,
+    "plan": "primary",
+    "dest": 1,
+    "fix": "RZS"
+   },
+   {
+    "t": 300.6,
+    "plan": "primary",
+    "dest": 2,
+    "fix": "GVO"
+   },
+   {
+    "t": 321.9,
+    "plan": "primary",
+    "dest": 1,
+    "fix": "RZS"
+   },
+   {
+    "t": 331.1,
+    "plan": "primary",
+    "dest": 2,
+    "fix": "GVO"
+   },
+   {
+    "t": 349.4,
+    "plan": "primary",
+    "dest": 1,
+    "fix": "RZS"
+   },
+   {
+    "t": 353.5,
+    "plan": "primary",
+    "dest": 2,
+    "fix": "GVO"
+   },
+   {
+    "t": 372.8,
+    "plan": "primary",
+    "dest": 1,
+    "fix": "RZS"
+   },
+   {
+    "t": 376.9,
+    "plan": "primary",
+    "dest": 2,
+    "fix": "GVO"
+   },
+   {
+    "t": 396.2,
+    "plan": "primary",
+    "dest": 1,
+    "fix": "RZS"
+   },
+   {
+    "t": 404.3,
+    "plan": "primary",
+    "dest": 2,
+    "fix": "GVO"
+   },
+   {
+    "t": 422.7,
+    "plan": "primary",
+    "dest": 1,
+    "fix": "RZS"
+   },
+   {
+    "t": 426.7,
+    "plan": "primary",
+    "dest": 2,
+    "fix": "GVO"
+   }
+  ],
+  "outcome": "aborted",
+  "reason": "flying away from GVO for 60 s while coupled",
+  "duration_s": 477.9
+ },
+ "blocked": null,
+ "started": "2026-12-12T05:21:54+00:00"
+}

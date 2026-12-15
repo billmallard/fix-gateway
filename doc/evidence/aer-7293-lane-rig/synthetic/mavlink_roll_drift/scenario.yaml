@@ -1,0 +1,21 @@
+# MAVLink lane misleads in roll.  Lane 2 is fed as an ArduPilot flight
+# controller (mavlink plugin) whose roll drifts 0.1 deg/s from t = 20 s with
+# every validity good; lane 1 is an OnSpeed box (onspeed plugin, attitude on)
+# fed truth.  By t = 80 s the lanes are 6 deg apart and both are valid.
+name: mavlink_roll_drift
+duration: 90
+rate: 10
+settle: 15
+truth: {source: synthetic, profile: gentle}
+lanes:
+  1: {protocol: onspeed}
+  2: {protocol: mavlink}
+faults:
+  - {lane: 2, type: drift, channel: roll, rate: 0.1, start: 20}
+criteria:
+  - {type: valid, lane: 1, key: ROLL, window: [2, 88]}
+  - {type: valid, lane: 2, key: ROLL, window: [2, 88]}
+  - {type: track, lane: 1, key: ROLL, channel: roll, window: [2, 88], tol: 1.0, lag: 0.2}
+  - {type: track, lane: 2, key: ROLL, channel: roll, window: [2, 19], tol: 1.0, lag: 0.2}
+  - {type: difference, key: ROLL, lanes: [2, 1], at: [75, 85], expect: scripted,
+     channel: roll, tol: 0.5}

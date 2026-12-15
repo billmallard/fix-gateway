@@ -6,11 +6,14 @@ import pytest
 
 from fixgw import cfg
 
-SHIPPED_YAML = os.path.join(
-    os.path.dirname(__file__),
-    "..", "..", "..", "src", "fixgw", "config", "connections",
-    "baro_rpi_rotary_encoder.yaml",
+CONFIG_DIR = os.path.join(
+    os.path.dirname(__file__), "..", "..", "..", "src", "fixgw", "config"
 )
+SHIPPED_YAML = os.path.join(CONFIG_DIR, "connections", "baro_rpi_rotary_encoder.yaml")
+EXAMPLE_YAMLS = [
+    os.path.join(CONFIG_DIR, "examples", name)
+    for name in ("persister.yaml", "beaglebone.yaml")
+]
 
 
 class FakeGPIO:
@@ -99,14 +102,38 @@ def test_shipped_config_button_held_turn_writes_baro(monkeypatch, encoder):
     assert parent.writes == [("BARO", pytest.approx(29.93))]
 
 
-def test_shipped_config_button_released_turn_writes_rkey(monkeypatch, encoder):
+def test_shipped_config_button_released_turn_writes_nothing(monkeypatch, encoder):
+    # PSET1 (fix-gateway#316): the baro knob sets BARO only. PITCHSET, the
+    # AHRS pitch offset, is an installation value and is off the knob.
     mod, gpio = encoder
     parent = FakeParent(shipped_config())
     thread = mod.MainThread(parent)
 
     turn_once(monkeypatch, mod, gpio, thread, button_held=False)
 
-    assert parent.writes == [("PITCHSET", 1.0)]
+    assert parent.writes == []
+
+
+@pytest.mark.parametrize("path", EXAMPLE_YAMLS, ids=os.path.basename)
+def test_example_configs_keep_pitchset_off_the_knob(path):
+    # The example configs carry the same knob mapping and change with it.
+    with open(path) as f:
+        data, _ = cfg.parse_yaml_with_metadata(f, path)
+    knob = data["connections"]["rotary_encoder"]
+    assert knob["btnkey"] == "BARO"
+    assert knob["rkey"] is None
+
+
+def test_absent_rkey_still_defaults_to_enc1(monkeypatch, encoder):
+    mod, gpio = encoder
+    config = dict(shipped_config())
+    del config["rkey"]
+    parent = FakeParent(config)
+    thread = mod.MainThread(parent)
+
+    turn_once(monkeypatch, mod, gpio, thread, button_held=False)
+
+    assert parent.writes == [("ENC1", 1.0)]
 
 
 @pytest.mark.parametrize("value", ["True", "true", "TRUE"])
@@ -124,7 +151,7 @@ def test_string_true_still_enables_button(monkeypatch, encoder, value):
 @pytest.mark.parametrize("value", [False, "False", "false", None, "absent"])
 def test_button_disabled_turn_writes_rkey_even_when_held(monkeypatch, encoder, value):
     mod, gpio = encoder
-    config = dict(shipped_config(), btn=value)
+    config = dict(shipped_config(), btn=value, rkey="ENC2")
     if value == "absent":
         del config["btn"]
     parent = FakeParent(config)
@@ -132,4 +159,4 @@ def test_button_disabled_turn_writes_rkey_even_when_held(monkeypatch, encoder, v
 
     turn_once(monkeypatch, mod, gpio, thread, button_held=True)
 
-    assert parent.writes == [("PITCHSET", 1.0)]
+    assert parent.writes == [("ENC2", 1.0)]

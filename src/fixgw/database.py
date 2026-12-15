@@ -19,10 +19,15 @@ import sys
 import threading
 import time
 import copy
+import re
 from fixgw import cfg
 
 __database = {}
 variables = {}
+# The per-cylinder key names (CHTec, EGTec) and the cylinder slots a plugin
+# wrote that this database does not have, each said once (CYL3).
+_cylinder_templates = []
+_dropped_slots = set()
 _update_thread = globals().get("_update_thread")
 _update_thread_stop = globals().get("_update_thread_stop")
 
@@ -122,6 +127,11 @@ def _start_update_thread():
     _update_thread.start()
 
 
+# Stands in for "the item's value" in db_item._call_each; an aux value may
+# itself be None.
+_ITEM_VALUE = object()
+
+
 class db_item(object):
     def __init__(self, key, dtype="float"):
         types = {"float": float, "int": int, "bool": bool, "str": str}
@@ -197,8 +207,7 @@ class db_item(object):
             else:
                 log.error("Bad Value for aux {0} {1}".format(name, value))
                 raise
-        for func in self.callbacks:
-            func[1]("{0}.{1}".format(self.key, name), self.aux[name], func[2])
+        self._call_each("{0}.{1}".format(self.key, name), self.aux[name])
 
     def get_aux_value(self, name):
         try:
@@ -208,13 +217,24 @@ class db_item(object):
             raise
 
     def send_callbacks(self):
-        for func in self.callbacks:
-            log.debug("Calling Callback for {0}".format(self.key))
+        self._call_each(self.key, _ITEM_VALUE)
+
+    # Call every callback with (fixid, value, udata); _ITEM_VALUE means the
+    # item's value, read per call.  The list is copied under the lock, so a
+    # callback_add or callback_del on another thread -- a Net-FIX client
+    # disconnecting -- cannot shift it under the loop and skip a callback.
+    # A raising callback is logged and the next one still runs; nothing
+    # raises into the writer (BRF34).  Never called with the lock held.
+    def _call_each(self, fixid, value):
+        with self.lock:
+            callbacks = list(self.callbacks)
+        for name, function, udata in callbacks:
+            log.debug("Calling Callback for {0}".format(fixid))
             try:
-                func[1](self.key, self.value, func[2])
+                function(fixid, self.value if value is _ITEM_VALUE else value, udata)
             except Exception as e:
                 log.error(
-                    f"Callback name: {func[0]}, fixid: {self.key}, udata: {func[1]} function: {func[2]} exception: {e}"
+                    f"Callback name: {name}, fixid: {fixid}, udata: {udata} function: {function} exception: {e}"
                 )
 
     # return the age of the item in milliseconds
@@ -519,14 +539,31 @@ def add_item(entry):
     return newitem
 
 
-# Main database initialization function
-def init(f):
+# A variable override: a whole number, 0 or more, or None when it is not one.
+def _variable_value(value):
+    if isinstance(value, bool):
+        return None
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return None
+    return n if n >= 0 and str(n) == str(value).strip() else None
+
+
+# Main database initialization function.  `overrides` replaces
+# variables.yaml's counts by name, so an installation can set a count (headset
+# stations, cylinders) from preferences.yaml.custom without editing a shipped
+# file: an edited shipped file is never updated again (server
+# create_config_dir keeps only unedited copies current).
+def init(f, overrides=None):
     global log
     global __database
     global variables
     _stop_update_thread()
     __database = {}
     variables = {}
+    _cylinder_templates.clear()
+    _dropped_slots.clear()
     log = logging.getLogger("database")
     log.info("Initializing Database")
 
@@ -536,8 +573,26 @@ def init(f):
     if "variables" in db:
         for key, value in db["variables"].items():
             variables[key] = int(value)
+    if overrides is not None and not isinstance(overrides, dict):
+        log.error("variables in preferences are not a mapping of name: count; ignored")
+        overrides = None
+    for key, value in (overrides or {}).items():
+        n = _variable_value(value)
+        if n is None:
+            log.error("variables: {} = {!r} in preferences is not a whole number of 0 "
+                      "or more; variables.yaml's {} stands".format(key, value, variables.get(key)))
+            continue
+        if key not in variables:
+            log.warning("variables: {} = {} from preferences, which variables.yaml "
+                        "does not set".format(key, n))
+        elif variables[key] != n:
+            log.info("variables: {} = {} from preferences (variables.yaml: {})".format(
+                key, n, variables[key]))
+        variables[key] = n
     for entry in db["entries"]:
         ch = check_for_variables(entry)
+        if "c" in entry["key"]:
+            _cylinder_templates.append(entry["key"])
         if ch:
             try:
                 entries = expand_entry(entry, ch, variables[ch])
@@ -560,6 +615,52 @@ def write(key, value):
     else:
         entry = __database[key]
         entry.value = value
+
+
+# A cylinder slot past the configured count: CHT15 with c: 4.  Every other
+# variable in the name must be inside its own count, so CHT25 with e: 1 is
+# not one: that is a wrong key, not a smaller engine.
+def _beyond_cylinders(name):
+    if "c" not in variables:
+        return False
+    for template in _cylinder_templates:
+        pattern, order = "", []
+        for ch in template:
+            if ch.islower():
+                pattern += "([1-9][0-9]*?)" if ch != "c" else "([1-9][0-9]*)"
+                order.append(ch)
+            else:
+                pattern += re.escape(ch)
+        m = re.fullmatch(pattern, name)
+        if m is None or any(v not in variables for v in order):
+            continue
+        n = dict(zip(order, (int(g) for g in m.groups())))
+        if n["c"] > variables["c"] and all(
+            n[v] <= variables[v] for v in order if v != "c"
+        ):
+            return True
+    return False
+
+
+# A plugin's write.  An engine monitor reports the cylinders it has wires
+# for, six on a GRT EIS, and a 4-cylinder aircraft sets c: 4, so a write to a
+# cylinder slot past c is dropped and logged once per key (CYL3).  Anything
+# else missing still raises, and so does write() itself: load_init_file
+# refuses an init file that names a key the database lacks, and config-pull's
+# dry run relies on that.
+def plugin_write(key, value):
+    try:
+        write(key, value)
+    except KeyError:
+        name = key.partition(".")[0]
+        if name in __database or not _beyond_cylinders(name):
+            raise
+        if name not in _dropped_slots:
+            _dropped_slots.add(name)
+            log.warning(
+                "{} is past the configured cylinder count (c: {}); writes to "
+                "it are dropped".format(name, variables["c"])
+            )
 
 
 def read(key):
@@ -588,22 +689,27 @@ def listkeys():
 # the items value is set.
 def callback_add(name, key, function, udata):
     item = __database[key]
-    item.callbacks.append((name, function, udata))
+    with item.lock:
+        item.callbacks.append((name, function, udata))
     log.debug("Adding callback function for %s on key %s" % (name, key))
 
 
 def callback_del(name, key, function, udata):
     if key == "*":
         for each in __database:
+            item = __database[each]
             try:
-                __database[each].callbacks.remove((name, function, udata))
+                with item.lock:
+                    item.callbacks.remove((name, function, udata))
                 log.debug("Deleting callback function for %s on key %s" % (name, each))
             except ValueError:
                 pass
     else:
         log.debug("Deleting callback function for %s on key %s" % (name, key))
+        item = __database[key]
         try:
-            __database[key].callbacks.remove((name, function, udata))
+            with item.lock:
+                item.callbacks.remove((name, function, udata))
         except ValueError:
             log.debug("Callback not deleted because it was not found in the list")
 

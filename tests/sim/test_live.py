@@ -2,6 +2,7 @@
 
 import os
 import json
+import socket
 import threading
 import time
 from pathlib import Path
@@ -13,6 +14,7 @@ import fixgw.plugins.netfix
 from fixgw import cfg
 from fixgw.netfix import Client
 from fixgw.sim import generator, live
+from tests.waiting import wait_until
 
 ROOT = Path(__file__).resolve().parents[2]
 PROFILE = ROOT / "src" / "fixgw" / "sim" / "profiles" / "fp8-ksmx-rnav30-missed.yaml"
@@ -107,7 +109,7 @@ def gateway(database, tmp_path):
         {"CONFIGPATH": str(tmp_path), "state_file": str(tmp_path / "s.json"), "restore_delay": 0.0},
         {},
     )
-    time.sleep(0.1)
+    wait_until(_listening, message=f"netfix to listen on port {PORT}")
     client = Client("127.0.0.1", PORT)
     assert client.connect()
     yield client, fp
@@ -115,11 +117,13 @@ def gateway(database, tmp_path):
     nf.stop()
 
 
-def _wait(cond, timeout=5.0):
-    deadline = time.time() + timeout
-    while not cond() and time.time() < deadline:
-        time.sleep(0.02)
-    return cond()
+def _listening():
+    """The netfix server accepts a connection (its thread binds and listens)."""
+    try:
+        socket.create_connection(("127.0.0.1", PORT), timeout=1).close()
+    except OSError:
+        return False
+    return True
 
 
 def test_live_run_commits_a_new_route_and_the_engine_follows(gateway, database, tmp_path):
@@ -151,12 +155,12 @@ def test_live_run_commits_a_new_route_and_the_engine_follows(gateway, database, 
     assert st.rows == 40 and not st.stopped
 
     last = short.rows[-1][1]
-    assert _wait(lambda: database.read("LAT")[0] == last["LAT"])
+    wait_until(lambda: database.read("LAT")[0] == last["LAT"])
     assert fp.thread.engine.seq == 8, f"route not loaded; FPLMSG={database.read('FPLMSG')[0]!r}"
     assert [w.id for w in fp.thread.engine.route][:4] == ["GVO", "NIRLE", "ELZUS", "PAMJI"]
     assert database.read("FPLCMDACK")[0] == 13, database.read("FPLMSG")[0]
     assert database.read("REFWPT")[0] == "PAMJI"
-    assert _wait(lambda: abs(database.read("FPLCRS")[0] - last["REFCRS"]) < 0.5)
+    wait_until(lambda: abs(database.read("FPLCRS")[0] - last["REFCRS"]) < 0.5)
 
     lines = [json.loads(x) for x in log.read_text().splitlines()]
     assert [x["what"] for x in lines] == ["start", "pilot"]
@@ -175,7 +179,7 @@ def test_another_writer_moving_the_position_is_named(gateway, database):
         while not stop.is_set():
             lat += 1e-4
             database.write("LAT", lat)
-            time.sleep(0.05)
+            time.sleep(0.05)  # The other writer's 20 Hz rate.
 
     t = threading.Thread(target=other, daemon=True)
     t.start()

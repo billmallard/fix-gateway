@@ -1,0 +1,2 @@
+{"t": "2026-12-05T08:07:34.082Z", "check": "1e-leg-kept-on-connect", "ok": true, "set_dest": [{"op": "direct_to", "plan": "primary", "index": 1}], "dests": [[1796458024.089, 1], [1796458026.242, 0], [1796458030.42, 1]], "seconds_on_entry_0": 4.18, "xfstat": ["1", "00000"], "xfmsg": "XP SENT 15", "wpname": ""}
+{"t": "2026-12-05T08:08:37.811Z", "check": "1e-leg-kept-after-rzs", "ok": false, "set_dest": [], "dests": [[1796458115.036, 0]], "seconds_on_entry_0": 2.78, "xfstat": ["2", "00000"], "xfmsg": "XP SENT 15", "wpname": ""}

@@ -1,0 +1,52 @@
+{
+ "id": "8386a8f0d79e",
+ "requester": "AVIONICS",
+ "issue": "AER-7253",
+ "profile": "<xplane-bench>/runs\\inline_profiles\\c5674741-wxsim1-v27-weather-read.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1380.0,
+ "state": "finished",
+ "submitted": "2026-12-03T21:45:10+00:00",
+ "run_dir": "<xplane-bench>\\runs\\20261204T050001Z-wxsim1-v27-weather-read",
+ "result": {
+  "profile": "wxsim1-v27-weather-read",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-7253",
+  "run_dir": "<xplane-bench>\\runs\\20261204T050001Z-wxsim1-v27-weather-read",
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [
+   {
+    "t": 88.0,
+    "plan": "primary",
+    "dest": 5,
+    "fix": "HENER"
+   },
+   {
+    "t": 170.4,
+    "plan": "primary",
+    "dest": 6,
+    "fix": "VTU"
+   },
+   {
+    "t": 624.5,
+    "plan": "primary",
+    "dest": 7,
+    "fix": "EXERT"
+   },
+   {
+    "t": 1138.0,
+    "plan": "primary",
+    "dest": 8,
+    "fix": "DOYLE"
+   }
+  ],
+  "outcome": "timeout",
+  "reason": "max_s 1200.0 reached",
+  "duration_s": 1288.0
+ },
+ "blocked": null,
+ "started": "2026-12-04T05:00:01+00:00"
+}

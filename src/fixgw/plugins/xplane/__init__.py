@@ -57,6 +57,18 @@ Config schema (``connections/xplane.yaml``):
         autopilot:
             enabled: true
 
+        # Optional: X-Plane as the audio panel's mixer (AUD1), with the audio
+        # plugin's mixer: xplane. See fixgw.plugins.xplane.audio.
+        audio:
+            enabled: true
+
+        # Optional: send the loaded flight plan to X-Plane's navigator through
+        # the in-sim xplane-fpl-bridge plugin (FPLX4). See
+        # fixgw.plugins.xplane.crossfill.
+        crossfill:
+            enabled: true
+            host: 127.0.0.1      # default: ipaddress
+
 Legacy ``idxN: KEY1,KEY2,...`` entries at the top level are still
 honoured and treated as ``send`` mappings (matching the old plugin's
 behaviour).
@@ -65,6 +77,8 @@ One key, one writer: this plugin refuses to start when the ``demo`` plugin
 is also loaded, because both write attitude, air data and position and
 fix-gateway has no arbitration between them. (``fgfs`` refuses to start
 beside this plugin, so that pair is already covered from the other side.)
+The ``sdr_vor`` plugin refuses to start when this plugin writes any of its
+NAV slot's keys (``written_keys``), so that pair is covered from that side.
 """
 import threading
 import time
@@ -74,12 +88,44 @@ import struct
 import sys
 
 import fixgw.plugin as plugin
+from fixgw.plugins.xplane.adapter import Entry, OwnThread, udp
 from fixgw.plugins.xplane.adf import Adf
-from fixgw.plugins.xplane.autopilot import TARGET_KEYS, Autopilot
+from fixgw.plugins.xplane.audio import Audio, audio_enabled
+from fixgw.plugins.xplane.autopilot import Autopilot
+from fixgw.plugins.xplane.com import Com
+from fixgw.plugins.xplane.crossfill import Crossfill
+from fixgw.plugins.xplane.nav import Nav
 
 # Plugins that write the same flight keys. Loading one of them alongside this
 # plugin gives each key two writers, and the last write silently wins.
 CONFLICTING_MODULES = ("fixgw.plugins.demo",)
+
+# The adapters, in the order the loop feeds, publishes, polls and closes them
+# (fixgw.plugins.xplane.adapter). Each is off unless its config block asks.
+ADAPTERS = [
+    # X-Plane as the autopilot source (AFC2): requests to sim commands, state
+    # and flight director back from its own RREF subscriptions.
+    Entry("autopilot", udp(Autopilot)),
+    # X-Plane as the ADF receiver (ADF1): the bearing with its flags, the
+    # mode, and the frequency both ways.
+    Entry("adf", udp(Adf)),
+    # X-Plane as the COM radios (TESS6): both frequencies to the bus, and the
+    # pilot's tune and swap requests to the sim.
+    Entry("com", udp(Com)),
+    # X-Plane as the NAV radios (NAVR1): both frequencies and the received
+    # ident to the bus, and the pilot's tune and swap requests to the sim.
+    Entry("nav", udp(Nav)),
+    # X-Plane as the audio panel's mixer (AUD1): the audio plugin's state for
+    # stations 1 and 2 to the sim's audio panels, read back for AUDACK. With
+    # no enabled: of its own, it follows a top-level audio_mixer: xplane in
+    # preferences.yaml.custom, where config-pull writes it.
+    Entry("audio", udp(Audio),
+          wanted=lambda block: audio_enabled(block, plugin.preferences)),
+    # The loaded flight plan to X-Plane's navigator (FPLX4), over the in-sim
+    # plugin's TCP channel, on a thread of its own.
+    Entry("crossfill", lambda thread, block: OwnThread(
+        Crossfill(thread.parent, block, host=thread.xplane_ip))),
+]
 
 
 # X-Plane packet framing.
@@ -262,21 +308,18 @@ class MainThread(threading.Thread):
         # Plugin.stop() calls thread.close() after the join.
         self.sock_closed = False
 
-        # X-Plane as the autopilot source (AFC2): requests to sim commands,
-        # state and flight director back from its own RREF subscriptions.
-        ap_cfg = cfg.get("autopilot") or {}
-        self.autopilot = None
-        if ap_cfg.get("enabled", False) is True:
-            self.autopilot = Autopilot(parent, self._send_packet, ap_cfg)
-            if self.autopilot.enabled:
-                self._drop_plain_target_rows()
-
-        # X-Plane as the ADF receiver (ADF1): the bearing with its flags, the
-        # mode, and the frequency both ways.
-        adf_cfg = cfg.get("adf") or {}
-        self.adf = None
-        if adf_cfg.get("enabled", False) is True:
-            self.adf = Adf(parent, self._send_packet, adf_cfg)
+        # The enabled adapters, by config block name, in ADAPTERS order. Each
+        # is also the attribute of that name (self.nav), None while off.
+        self.adapters = {}
+        for entry in ADAPTERS:
+            if hasattr(self, entry.name):
+                raise ValueError(
+                    "xplane: adapter name {!r} is taken".format(entry.name))
+            adapter = entry.build(self, cfg)
+            setattr(self, entry.name, adapter)
+            if adapter is not None:
+                self.adapters[entry.name] = adapter
+                self._drop_claimed_rows(entry.name, adapter.claimed_keys())
 
         self.log.info(
             "xplane: listening udp:%d, dest %s:%d; recv indices=%s, send indices=%s",
@@ -297,21 +340,33 @@ class MainThread(threading.Thread):
             "xplane: config maps LAT but not TALT; subscribing %s for TALT",
             TALT_DATAREF[0])
 
-    def _drop_plain_target_rows(self):
-        """The adapter keeps its targets in step both ways. A plain read of
-        one would copy a reply in flight over the pilot's change, and a plain
-        write would send it back to the sim, so a target has one path."""
+    def written_keys(self):
+        """The keys written from the data rows, the datarefs and the adapters
+        that write keys another source may share (the NAV radios): every path
+        a NAV slot key can arrive by."""
+        keys = {key for key, _dref, _scale in self.dataref_map.values()}
+        for slots in self.recv_map.values():
+            keys.update(key for key in slots if key)
+        for adapter in self.adapters.values():
+            keys.update(adapter.written_keys())
+        return keys
+
+    def _drop_claimed_rows(self, name, claimed):
+        """The adapter keeps these keys in step both ways (the autopilot's
+        targets). A plain read of one would copy a reply in flight over the
+        pilot's change, and a plain write would send it back to the sim, so
+        a claimed key has one path."""
         for index, (key, dref, _scale) in list(self.dataref_map.items()):
-            if key in TARGET_KEYS:
+            if key in claimed:
                 del self.dataref_map[index]
                 self.log.warning(
-                    "xplane: datarefs: %s (%s) ignored: the autopilot adapter "
-                    "keeps %s in step with the sim", key, dref, key)
-        for key in [k for k in self.dref_writes if k in TARGET_KEYS]:
+                    "xplane: datarefs: %s (%s) ignored: the %s adapter "
+                    "keeps %s in step with the sim", key, dref, name, key)
+        for key in [k for k in self.dref_writes if k in claimed]:
             del self.dref_writes[key]
             self.log.warning(
-                "xplane: dataref_writes: %s ignored: the autopilot adapter "
-                "keeps %s in step with the sim", key, key)
+                "xplane: dataref_writes: %s ignored: the %s adapter "
+                "keeps %s in step with the sim", key, name, key)
 
     # ------------------------------------------------------------------
     # X-Plane -> FIX
@@ -373,18 +428,21 @@ class MainThread(threading.Thread):
         except OSError as e:
             self.log.warning("xplane: RREF subscribe send failed (%s)", e)
 
+    def subscriptions(self):
+        """Every (index, dataref) pair to subscribe: the datarefs, then each
+        adapter's."""
+        subs = [(index, dref)
+                for index, (_key, dref, _scale) in self.dataref_map.items()]
+        for adapter in self.adapters.values():
+            subs.extend(adapter.subscriptions())
+        return subs
+
     def subscribe_datarefs(self, freq):
-        for index, (_key, dref, _scale) in self.dataref_map.items():
+        for index, dref in self.subscriptions():
             self._send_rref(freq, index, dref)
-        if self.autopilot is not None:
-            for index, dref in self.autopilot.subscriptions():
-                self._send_rref(freq, index, dref)
-        if self.adf is not None:
-            for index, dref in self.adf.subscriptions():
-                self._send_rref(freq, index, dref)
 
     def _send_packet(self, packet):
-        """The autopilot and ADF adapters' CMND and DREF packets, to X-Plane."""
+        """The UDP adapters' CMND and DREF packets, to X-Plane."""
         try:
             self.sock.sendto(packet, (self.xplane_ip, self.udp_out))
         except OSError as e:
@@ -394,16 +452,15 @@ class MainThread(threading.Thread):
         # "RREF," 5-byte header, then N x (int32 index, float32 value).
         payload = data[5:]
         offset = 0
-        autopilot_seen = False
-        adf_seen = False
+        adapters = list(self.adapters.values())
+        seen = [False] * len(adapters)
         while offset + 8 <= len(payload):
             index, value = struct.unpack_from("<If", payload, offset)
             offset += 8
-            if self.autopilot is not None and self.autopilot.feed(index, value):
-                autopilot_seen = True
-                continue
-            if self.adf is not None and self.adf.feed(index, value):
-                adf_seen = True
+            taken = next((i for i, adapter in enumerate(adapters)
+                          if adapter.feed(index, value)), None)
+            if taken is not None:
+                seen[taken] = True
                 continue
             entry = self.dataref_map.get(index)
             if entry is None:
@@ -424,10 +481,9 @@ class MainThread(threading.Thread):
                 self.parent.db_write(key, float(value) * scale)
             except Exception as e:
                 self.log.warning("xplane: db_write %s failed (%s)", key, e)
-        if autopilot_seen:
-            self.autopilot.publish()
-        if adf_seen:
-            self.adf.publish()
+        for adapter, took in zip(adapters, seen):
+            if took:
+                adapter.publish()
 
     # ------------------------------------------------------------------
     # FIX -> X-Plane
@@ -486,8 +542,9 @@ class MainThread(threading.Thread):
     # Loop
     # ------------------------------------------------------------------
     def run(self):
-        subscribing = (bool(self.dataref_map) or self.autopilot is not None
-                       or self.adf is not None)
+        for adapter in self.adapters.values():
+            adapter.start()
+        subscribing = bool(self.subscriptions())
         if subscribing:
             self.subscribe_datarefs(self.dataref_hz)
         resending = subscribing or bool(self.dref_writes)
@@ -516,10 +573,8 @@ class MainThread(threading.Thread):
                 self.senddata()
             if self.dref_writes:
                 self.senddref()
-            if self.autopilot is not None:
-                self.autopilot.poll()
-            if self.adf is not None:
-                self.adf.poll()
+            for adapter in self.adapters.values():
+                adapter.poll()
             if resending and time.monotonic() >= next_resub:
                 if subscribing:
                     self.subscribe_datarefs(self.dataref_hz)   # survive X-Plane restart
@@ -528,8 +583,9 @@ class MainThread(threading.Thread):
 
     def stop(self):
         self.getout = True
-        if ((self.dataref_map or self.autopilot is not None
-                or self.adf is not None) and not self.sock_closed):
+        for adapter in self.adapters.values():
+            adapter.stop()
+        if self.subscriptions() and not self.sock_closed:
             try:
                 self.subscribe_datarefs(0)   # freq 0 cancels the subscriptions
             except Exception:
@@ -540,8 +596,8 @@ class MainThread(threading.Thread):
             pass
 
     def close(self):
-        if self.autopilot is not None:
-            self.autopilot.close()
+        for adapter in self.adapters.values():
+            adapter.close()
         if not self.sock_closed:
             self.sock.close()
             self.sock_closed = True
@@ -559,6 +615,11 @@ class Plugin(plugin.PluginBase):
         return sorted(
             name for name, p in loaded.items()
             if p is not self and type(p).__module__ in CONFLICTING_MODULES)
+
+    def written_keys(self):
+        """Keys this plugin writes that another source may share; the
+        sdr_vor plugin checks its NAV slot against them at start."""
+        return self.thread.written_keys()
 
     def run(self):
         conflicts = self.conflicting_plugins()

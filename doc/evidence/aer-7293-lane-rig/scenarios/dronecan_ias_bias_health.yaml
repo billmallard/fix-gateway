@@ -1,0 +1,23 @@
+# DroneCAN air-data lane misleads, then reports itself failed.  Lane 2 is a
+# DroneCAN air-data node (dronecan plugin, rig map) whose IAS reads 8 kt high
+# from t = 20 s to 50 s with its health OK; from 60 s to 75 s its NodeStatus
+# says ERROR while the values stay sane.  Lane 1 is an OnSpeed box fed truth.
+name: dronecan_ias_bias_health
+duration: 90
+rate: 10
+settle: 15
+truth: {source: synthetic, profile: gentle}
+lanes:
+  1: {protocol: onspeed}
+  2: {protocol: dronecan}
+faults:
+  - {lane: 2, type: bias, channel: ias, offset: 8, start: 20, end: 50}
+  - {lane: 2, type: health, start: 60, end: 75}
+criteria:
+  - {type: valid, lane: 1, key: IAS, window: [2, 88]}
+  - {type: valid, lane: 2, key: IAS, window: [2, 59]}
+  - {type: difference, key: IAS, lanes: [2, 1], at: [5, 18], expect: 0, tol: 0.5}
+  - {type: difference, key: IAS, lanes: [2, 1], at: [30, 48], expect: scripted,
+     channel: ias, tol: 0.5}
+  - {type: flagged, lane: 2, key: IAS, flag: bad, window: [61, 75]}
+  - {type: valid, lane: 2, key: IAS, window: [78, 88]}

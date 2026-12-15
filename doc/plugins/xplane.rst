@@ -243,3 +243,289 @@ it to a bearing pointer at ``BRGnSRC = 4``.
   adf:
     enabled: true
     frequency_scale: 1.0
+
+com -- X-Plane as the COM radios
+================================
+
+With ``com: {enabled: true}`` the plugin is the radio behind
+``database/com_radio.yaml`` for COM1 and COM2 (TESS6, AER-7228). It subscribes
+its own datarefs; do not add COM rows to ``datarefs`` or ``dataref_writes``.
+
+* ``COMACTFREQd`` and ``COMSTDFREQd``, MHz, from
+  ``sim/cockpit2/radios/actuators/com#_frequency_hz_833`` and
+  ``com#_standby_frequency_hz_833`` (kHz, times ``frequency_scale``). A value
+  outside 118.000 to 137.000 is written ``fail``, not clamped.
+* ``COMACTNAMEd`` and ``COMSTDNAMEd``: X-Plane names no frequency, so the
+  adapter keeps the name a tune gave it. ``COMACTNAMESETd`` written within
+  1 s of ``COMACTFREQSETd`` (either order, as pyEfis's frequency lists write
+  them) names that active tune. The name moves to standby on a swap and shows
+  only while the sim reports that frequency on that side. Any other frequency
+  (the knob, X-Plane's own panel) has an empty name, so the database's initial
+  "Emergency" never sits beside a frequency it does not name.
+
+The pilot's requests go to the sim, each as it is written (a database
+callback), so the same frequency asked for twice is sent twice:
+
+* ``COMACTFREQSETd`` and ``COMSTDFREQSETd`` (kHz, 0 ignored) are written to
+  the active and standby dataref. A request outside 118000-137000 kHz is
+  refused with a warning, not sent: the int key stores a list entry of
+  ``122.900`` as ``122``.
+* A knob spun fast writes a standby tune per detent. Of the standby tunes
+  queued for a radio between two of its commands, only the newest is sent, so
+  the sim never replays a backlog. Tunes are never merged across a ``SWAP``:
+  tune A, ``SWAP``, tune B sends the newest A, the swap, then B.
+* ``COMCMDd`` is the radio's command channel, ``"<seq> VERB [arg]"`` as
+  ``FPLCMD`` is. ``SWAP`` sends ``sim/radios/com#_standy_flip`` (X-Plane's
+  spelling), once per write, so two SWAP commands are two swaps. Any other
+  verb, or a line with no seq or no verb, is refused with a warning.
+
+The bus shows the frequencies the sim reports, never the request, so a
+request the sim refuses never shows. X-Plane has no COM transmit, receive,
+volume, squelch or signal level, so ``COMACTTXd``, ``COMACTRXd`` and the rest
+are not written and stay old. Nothing is written while X-Plane is silent.
+
+::
+
+  com:
+    enabled: true
+    radios: [1, 2]
+    frequency_scale: 1.0
+
+nav -- X-Plane as the NAV radios
+================================
+
+With ``nav: {enabled: true}`` the plugin is the radio behind the NAV radio
+keys for NAV1 and NAV2 (NAVR1, AER-7529; ``doc/nav_radio_keys.md``). It
+subscribes its own datarefs; do not add NAV frequency rows to ``datarefs`` or
+``dataref_writes``. The ``sdr_vor`` plugin refuses to start when this plugin
+writes any key of its slot, and names them: leaving NAV2 to it takes
+``radios: [1]`` and no NAV2 or VOR2 rows in ``datarefs``.
+
+* ``NAVnFREQ`` and ``NAVnSTDFREQ``, MHz, from
+  ``sim/cockpit2/radios/actuators/nav#_frequency_hz`` and
+  ``nav#_standby_frequency_hz`` (10 Hz units, times ``frequency_scale`` for
+  kHz). A value outside 108.00 to 117.95 is written ``fail``, not clamped.
+* ``NAVnID`` from ``sim/cockpit2/radios/indicators/nav#_nav_id``, the first
+  four bytes: the station the sim's receiver hears. While it is empty the key
+  is written empty and ``bad``.
+
+The pilot's requests go to the sim, each as it is written (a database
+callback):
+
+* ``NAVnFREQSET`` and ``NAVnSTDFREQSET`` (kHz) are written to the active and
+  standby dataref. A request that is not a 50 kHz channel in 108000-117950 kHz
+  is refused with a warning, not sent; X-Plane cannot tune no frequency, so 0
+  is refused too. Of the standby tunes queued between two commands, only the
+  newest is sent, as for COM.
+* ``NAVCMDn`` = ``"<seq> SWAP"`` sends ``sim/radios/nav#_standy_flip``
+  (X-Plane's spelling), once per write. Any other verb, or a line with no seq,
+  is refused with a warning.
+
+The bus shows what the sim reports, never the request. A request is pending
+until the sim shows it, or for 2 s; while it is pending, that side keeps the
+value it showed last (still written, so still fresh), so the bus never shows
+a frequency the knob has already left. A swap holds both sides until both have
+moved, so the bus never shows it half done. A request not shown by then is
+logged and let go. A tune made in the sim, with nothing pending, shows at once.
+Nothing is written while X-Plane is silent.
+
+::
+
+  nav:
+    enabled: true
+    radios: [1, 2]
+    frequency_scale: 10.0
+
+audio -- X-Plane as the audio panel's mixer
+===========================================
+
+With ``audio: {enabled: true}``, or with no ``enabled`` and a top-level
+``audio_mixer: xplane`` in ``preferences.yaml.custom``, the plugin stands in
+for the audio panel's mixer on the sim bench (AUD1, AER-7360), beside the ``audio`` plugin with
+``mixer: xplane`` (see ``audio.md``). The ``audio`` plugin owns the state; the
+mixer has no controls of its own, so this is a sink with a read-back, not the
+echo rule (brief ``doc/audio_panel_keys.md``, section 7.2). It subscribes its
+own datarefs; do not add them to ``datarefs`` or ``dataref_writes``.
+
+* When ``AUDSEQ`` moves, stations 1 and 2's state goes to X-Plane's pilot and
+  copilot audio panels: ``AUDhMIC`` to ``audio_com_selection`` (6 COM1, 7
+  COM2) and ``audio_com_selection_man_copilot``, and for each receiver
+  ``AUDhRX and AUDh<source>`` to ``audio_selection_com1`` ... ``_adf1`` and
+  ``audio_marker_enabled`` (with ``_copilot`` for station 2). A mic select of
+  0 is not sent: X-Plane has no "none". ``audio_selection_com_auto`` (and the
+  copilot's) is held at 0, so X-Plane changes no listen switch on its own.
+* The same datarefs are read back. When all of them, heard after the block
+  was sent, hold it, ``AUDACK`` is written that ``AUDSEQ``. ``AUDACK`` never
+  comes from what was sent.
+* A switch clicked in the sim's cockpit writes ``AUDACK`` 0 at once, and is
+  sent back once it has stayed off the block for 1 s (logged once).
+  ``AUDACK`` takes the ``AUDSEQ`` again when X-Plane holds the block; a
+  departure longer than 2 s reads NOT APPLIED on ``AUDPATH``.
+* ``AUDMIXER`` is written 3 (SIM) every 0.5 s while X-Plane answers.
+
+Nothing is sent or written until the ``audio`` plugin has written ``AUDSEQ``.
+Stations 3 to 8, the intercom, isolation, the levels and the alerts are
+gateway state only: X-Plane models none of them. The copilot's datarefs are
+X-Plane 12 and later.
+
+::
+
+  audio:
+    enabled: true
+    stations: [1, 2]
+
+crossfill -- the flight plan to X-Plane's navigator
+===================================================
+
+With ``crossfill: {enabled: true}`` the plugin sends the plan the engine has
+loaded to X-Plane's own navigator, so the sim's G1000 (or GNS 530, or FMS)
+holds the route the glass flies (FPLX4, AER-7315; design: AeroCommons brief
+FPLX1, ``makerplane/briefs/xplane_fpl_sync.md`` sections 3, 4, 5 and 8). With
+``XFILL`` 1 it sends only: an edit made in the sim is logged and reported. With
+``XFILL`` 2 an edit made in the sim is brought back too: see "The way back"
+below (FPLX6).
+
+**The in-sim plugin.** The flight plan can only be read and written from inside
+X-Plane, so this needs `xplane-fpl-bridge
+<https://github.com/billmallard/xplane-fpl-bridge>`_ installed in
+``X-Plane 12/Resources/plugins/`` (X-Plane 12.1 or later; its ``docs/INSTALL.md``).
+It listens on TCP port 49820, on 127.0.0.1 unless its ``config.txt`` says
+``bind = <LAN address>``. Where fix-gateway runs on another machine, set that
+address and open inbound TCP 49820 on the X-Plane machine from the gateway's
+machine only: the link has no authentication, so anything that can reach the
+port can load a plan into the sim.
+
+**What is sent, and when.** Each new ``FPLLDSEQ``: the commit the engine
+accepted. A commit the engine refuses leaves ``FPLLDSEQ`` where it was and is
+never sent. Also on connect, and when ``XFILL`` goes from 0 to 1, unless
+X-Plane already holds the plan. A plan is compared by content (the check
+below, and each entry's airway), never as text, because X-Plane rewrites the
+text it saves; so a plan the sim already holds is not sent again. Only on the
+ground: see "Not in flight" below.
+
+* The departure and destination airports (``ADEP`` and ``ADES``), always both:
+  the first and last fix of the plan's waypoint and airway segments must be
+  airports, or nothing is sent (``XP NO DEPARTURE AIRPORT``,
+  ``XP NO DESTINATION AIRPORT``). X-Plane given no ``ADES`` writes the origin as
+  the destination and drops the route.
+* Waypoints, and user and map points as lat/lon entries. X-Plane keeps 5
+  characters of a user waypoint's ident, so a longer one is cut to 5.
+* Airways, fix by fix, with the airway in the via column. X-Plane is never
+  asked to expand one.
+* SIDs, STARs and approaches by their coded idents (FPLX7): ``SID``,
+  ``SIDTRANS`` and ``DEPRWY``, ``STAR`` and ``STARTRANS``, ``APP``, ``APPTRANS``
+  and ``DESRWY``, from the segment table's ``FPLSfPID``/``TRN``/``RWY``
+  (``doc/flightplan_keys.md``). X-Plane builds their legs from its own
+  navdata. A procedure row without a ``PID`` (a procedure the pilot has cut,
+  or one a pyEfis from before FPLX7 wrote on an empty bus) is left out, the
+  state reads partial, and the message names the first part left out
+  (``XP NO SID``, ``XP NO STAR``, ``XP NO APPROACH``). Such a pyEfis can also
+  leave an earlier commit's codes on a procedure row; the leg check below
+  then rolls the plan back by name. Altitude and speed constraints are never
+  sent.
+* At most 100 entries; a longer plan is refused (``XP TOO LONG 102``).
+
+**The check.** The in-sim plugin saves X-Plane's plan, loads ours, waits for the
+navigator to settle (4 s) and reads every entry back. The plan stays only if
+every entry is there, in order, with the type we sent and within 0.5 nm of our
+position (1 nm for an airport). Otherwise the plugin is told to roll back, and
+X-Plane keeps the plan it had. X-Plane does not refuse a fix its database
+lacks: it loads it as a lat/lon point with our ident and position, which the
+type check catches.
+
+A procedure's legs are checked leg for leg against our slots, by ident and
+position: a SID's and a STAR's in X-Plane's primary plan around the en-route
+entries, an approach's and its missed approach's in the approach plan.
+X-Plane's entries for legs with no fix (``(413)``, ``(INTC)``, ``VECTOR``), the
+runway it puts at the head of a SID, and a fix it lists twice (a SID's exit
+fix that is also the first en-route entry, a hold fix) are expected. X-Plane
+gives no error for a procedure its navdata lacks; it loads the plan without
+it, and the check names it.
+
+=========================  ======================================================
+``XFMSG``                  Meaning
+=========================  ======================================================
+``XP SENT 6``              The first plan sent after connect or switch-on (6 entries)
+``XP NO FIX BLOSS``        X-Plane lacks BLOSS (it came back as a lat/lon point), or
+                           lost it; rolled back
+``XP MOVED GVO 0.6NM``     X-Plane's GVO is 0.6 nm from ours; rolled back
+``XP EXTRA ELZUS``         X-Plane added ELZUS; rolled back
+``XP TYPE GVO``            GVO came back as another kind of fix; rolled back
+``XP APPROACH DIFFERS``    X-Plane kept an approach we did not send; rolled back
+``XP NO APP S29``          X-Plane built none of the S29 approach (its navdata lacks
+                           it); rolled back. Also ``XP NO SID ...``, ``XP NO STAR ...``
+``XP APP R30 DIFFERS``     X-Plane built the R30 approach with other legs than ours;
+                           rolled back
+``XP NO READBACK``         No read-back within the settle time and 5 s; rolled back
+``XP EDITED IN SIM``       The plan was changed in the sim; it stays until the next send
+``XP NO LINK``             Crossfill is on and the in-sim plugin cannot be reached (X-Plane not running)
+``XP OWN PLAN``            Our engine has no plan loaded and X-Plane has one
+``XP NO FMS``              This X-Plane has no flight plan API (before 12.1)
+``XP HELD IN FLIGHT``      Not sent: ``IAS`` is at or above ``IAS.Vgnd``; it goes on the ground
+``XP HELD NO IAS``         Not sent: ``IAS`` is old, bad or failed, or ``IAS.Vgnd`` is unset
+``XP TAKEN 4``             The first sync took X-Plane's plan (4 entries) into ours (``XFILL`` 2)
+``XP FIX X NOT IN 2611``   The importer refused X-Plane's plan, and says why; ours is unchanged
+``XP EDIT LOST``           An edit in the sim met a commit on the glass; the glass plan won
+``XP NOT TAKEN``           No display answered X-Plane's plan in 15 s (none is the importer)
+``XP EDIT REFUSED``        The importer committed X-Plane's plan and the engine refused it
+                           (``FPLMSG`` says why)
+``XP NO ROUTE IN SAVE``    X-Plane's saved text lists no en-route entries (the 737 FMS); not taken
+=========================  ======================================================
+
+``XFSTAT`` is 0 no link, 1 in step, 2 syncing, 3 partial, 4 differ. It is
+rewritten on each heartbeat from the in-sim plugin (one a second) with a
+``tol`` of 3 s, so it goes old when X-Plane stops, and reads 0, flagged old,
+once the gateway gives the link up (3 s without a message; it reconnects every
+2 s). ``XFMSG`` then reads ``XP NO LINK``. That message is how a display tells a
+lost link from an install with crossfill off, where nothing writes ``XFSTAT`` and
+it also reads 0 and old. ``XFILL`` (0 off, 1 send, 2 both ways) is the pilot's switch; it starts at 1, and
+``state_persist`` keeps it across a restart. The adapter is the only writer of
+``XFSTAT`` and ``XFMSG``.
+
+**Not in flight.** X-Plane puts its navigator on entry 0, the departure
+airport, whenever a plan is loaded, and with the autopilot in NAV it turns back
+toward it (bench, 2026-12-05, ``doc/evidence/aer-7315-fplx4-bench/``). No call
+the in-sim plugin has puts it back on its leg reliably. Toward GVO on the bench
+route, ``direct_to``, ``set_dest``, a walk up the plan, delays, repeats and the
+plugin's own rollback all left the G1000 on GVO but flying the course of the leg
+after it, 10 to 17 nm off, in 17 of 17 tries; toward RZS 2 of 5 did the same,
+and toward SXC and AVOLS none (FPLX5a, 2026-12-12,
+``doc/evidence/aer-7875-fplx5a-bench/``). So the plan goes to X-Plane only on
+the ground, when ``IAS`` is fresh and below ``IAS.Vgnd`` (``init_data``, 40 kt
+by default), the test the annunciator's ``on_ground`` condition uses. In flight
+the send waits, ``XFSTAT`` reads differ and ``XFMSG`` ``XP HELD IN FLIGHT``;
+with no usable airspeed it waits too (``XP HELD NO IAS``). The latest plan goes
+once the aircraft is on the ground. A plan X-Plane already holds is never held.
+
+Each send logs the alignment of our points to X-Plane's entries (brief 5.4) for
+the active-leg work to come (FPLX5); nothing uses it yet.
+
+**The way back (XFILL 2).** An edit made on X-Plane's navigator, reported by the
+in-sim plugin within a second, is put on the ``XFPL`` block
+(``doc/flightplan_keys.md``, "X-Plane's plan, for the importer"): each en-route
+entry from X-Plane's saved text, with its airway and X-Plane's position, and the
+procedures by coded ident, ``XFSEQ`` last. The pyEfis display configured as the
+importer rebuilds the plan from its own navdata and commits it as any edit, so
+the engine loads it and every display shows it; or it refuses the whole plan,
+by name, and ours stays as it was. Taking X-Plane's plan loads nothing into
+X-Plane, so it works in flight too. Nothing is sent back for a plan the importer
+took: the two hold the same content, and each side builds the procedures' legs
+from its own navdata.
+
+* **The glass wins a collision.** An edit in the sim that arrives while a commit
+  on the glass has not reached X-Plane yet is lost, and so is one the importer
+  finds behind a newer commit (``XFBASE``). X-Plane is sent the glass plan, held
+  until the ground in flight, and ``XFMSG`` reads ``XP EDIT LOST`` until another
+  plan is sent.
+* **At start-up** (connect, or ``XFILL`` going on), a plan our engine has loaded
+  is sent; with none, X-Plane's is taken (``XP TAKEN 4``).
+* An off-route direct-to on the G1000 appends the fix after the destination; it
+  is not a change of route and is not taken.
+
+::
+
+  crossfill:
+    enabled: true
+    host: 192.168.1.20   # the X-Plane machine; default ipaddress
+    port: 49820
+    device: 0            # 0 pilot side, 1 copilot side

@@ -32,8 +32,12 @@ import fixgw.database as database
 import fixgw.status as status
 import fixgw.plugin as plugin
 import fixgw.quorum as quorum
+from fixgw import build
+from fixgw import logfilter
+from fixgw.plugins.data_recorder import segments
 from os import environ
 from fixgw import cfg
+from fixgw import logring
 import shutil
 import hashlib
 
@@ -59,6 +63,8 @@ plugins = {}
 # shows it rather than leaving it out (BUS1, AER-6931)
 load_failures = {}
 log = None
+# The rate limit on repeated log records (BRF54), or None when turned off
+log_limit = None
 
 
 def load_plugin(name, module, config, config_meta):
@@ -74,6 +80,20 @@ def load_plugin(name, module, config, config_meta):
     except Exception as e:
         load_failures[name] = "{0}: {1}".format(type(e).__name__, e)
         raise
+
+
+# The address playback's netfix server binds: the host of the configured
+# netfix server, else loopback.  netfix has no authentication, so playback
+# must not open it on every interface when normal runs do not (CERT14).
+def playback_netfix_host(connections):
+    for conn in connections.values():
+        if (
+            conn.get("module") == "fixgw.plugins.netfix"
+            and conn.get("type") in ("server", "both")
+            and conn.get("host")
+        ):
+            return conn["host"]
+    return "127.0.0.1"
 
 
 # This function recursively walks the given directory in the installed
@@ -139,9 +159,22 @@ def merge_dict(dest, override):
             dest[k] = override[k]
 
 
+def publish_identity():
+    """GATEWAY_VERSION, and the build beside it (BRF15) for pyEfis's About
+    screen and startup log. A database file from before GATEWAY_BUILD lacks
+    the key; that never stops the gateway."""
+    database.write("GATEWAY_VERSION", __version__)
+    try:
+        database.write("GATEWAY_BUILD", build.gateway_build())
+    except KeyError:
+        logging.getLogger("fixgw").info(
+            "GATEWAY_BUILD not in the database; build not published")
+
+
 def main_setup():
     global config_path
     global log
+    global log_limit
     global preferences
     parser = argparse.ArgumentParser(description="FIX Gateway")
     parser.add_argument("--debug", "-d", action="store_true", help="Run in debug mode")
@@ -227,6 +260,16 @@ def main_setup():
         logging.config.dictConfig(config["logging"])
     else:
         logging.basicConfig()
+    # The aircraft page's "Recent log" view; added before the rate limit so
+    # the ring gets the same filter as stderr and a hot loop cannot flush it
+    logring.install(config.get("recent log records", logring.DEFAULT_RECORDS))
+    # A warning from a hot loop must not fill the disk: at most `per interval`
+    # records per call site per `interval` seconds, the rest counted in one
+    # summary line.  `per interval: 0` turns it off.
+    limit = config.get("log rate limit") or {}
+    log_limit = logfilter.install(
+        limit.get("per interval", 10), limit.get("interval", 1.0)
+    )
 
     log = logging.getLogger("fixgw")
     if args.verbose:
@@ -257,12 +300,15 @@ def main_setup():
     # Open database definition file and send to database initialization
     dbfile = config["database file"].format(CONFIG=config_path)
     try:
-        database.init(dbfile)
+        # variables: in preferences.yaml.custom overrides variables.yaml, so
+        # the configurator sets a count without editing a shipped file.  An
+        # empty preferences.yaml loads as None (tests/config/minimal.yaml).
+        database.init(dbfile, overrides=(preferences or {}).get("variables"))
     except Exception as e:
         log.error("Database failure, Exiting:" + str(e))
         raise
 
-    database.write("GATEWAY_VERSION", __version__)
+    publish_identity()
     if "initialization files" in config and config["initialization files"]:
         ifiles = config["initialization files"]
         for fn in ifiles:
@@ -285,41 +331,16 @@ def main_setup():
         # We are in playback mode, if logs for the time provided exist we will play them back
         for each in config["connections"]:
             if config["connections"][each]["module"] == "fixgw.plugins.data_recorder":
-                # Find the data recorder config
-                path = os.path.join(
-                    config["connections"][each]["filepath"].format(CONFIG=config_path),
-                    args.playback_start_time.strftime("%Y"),
-                    args.playback_start_time.strftime("%m"),
-                    args.playback_start_time.strftime("%d"),
+                # The segment open at that time and the rest of its gateway
+                # run; the layout is defined in data_recorder.segments
+                recorder = dict(config["connections"][each])
+                recorder["CONFIGPATH"] = config_path
+                file_list = segments.playback_files(
+                    segments.root(recorder), args.playback_start_time
                 )
-                filepath = os.path.join(
-                    path, args.playback_start_time.strftime("%Y-%m-%d.%H.json")
-                )
-                print(filepath)
-                file_list = [filepath]
-                if not os.path.isfile(filepath):
+                print(file_list)
+                if not file_list:
                     raise Exception("No logs found for the date and time provided")
-                # TODO Check the next hour, if file exists add it to the array.
-                # Build the array until you have found 24 hours OR a hour file is missing
-                more_files = True
-                next_hour = args.playback_start_time + datetime.timedelta(hours=1)
-                while more_files:
-                    more_path = os.path.join(
-                        config["connections"][each]["filepath"].format(
-                            CONFIG=config_path
-                        ),
-                        next_hour.strftime("%Y"),
-                        next_hour.strftime("%m"),
-                        next_hour.strftime("%d"),
-                    )
-                    more_file = os.path.join(
-                        more_path, next_hour.strftime("%Y-%m-%d.%H.json")
-                    )
-                    if os.path.isfile(more_file):
-                        file_list.append(more_file)
-                        next_hour += datetime.timedelta(hours=1)
-                    else:
-                        more_files = False
                 module = "fixgw.plugins.data_playback"
                 try:
                     load_plugin(
@@ -329,7 +350,7 @@ def main_setup():
                             "module": "fixgw.plugins.netfix",
                             "load": True,
                             "type": "server",
-                            "host": "0.0.0.0",
+                            "host": playback_netfix_host(config["connections"]),
                             "port": "3490",
                             "buffer_size": 1024,
                         },
@@ -438,6 +459,8 @@ def run(args):
             break
         except queue.Empty:
             pass
+        if log_limit:
+            log_limit.tick()
         iteration += 1
         # Every four times through the loop we do some stuff
         if iteration % 4 == 0:
@@ -459,6 +482,8 @@ def run(args):
             log.warning("Plugin {0} did not shutdown properly".format(each))
             cleanstop = False
 
+    if log_limit:
+        log_limit.flush()
     if cleanstop == True:
         log.info("FIX Gateway Exiting Normally")
     else:

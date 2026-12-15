@@ -156,9 +156,8 @@ connections:
     btnpin: 4
     pina: 26
     pinb: 19
-    stcount: 0
-    rkey: PITCHSET
-    incr: 1
+    # A turn with the push released writes nothing (PSET1, fix-gateway#316).
+    rkey: null
 
   mcp3008:
     load: no

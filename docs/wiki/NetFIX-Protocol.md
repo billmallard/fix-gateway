@@ -62,9 +62,9 @@ after the request (e.g. `@rXYZ!001`):
 |---|---|
 | `001` | key not found, or unknown `@x` subcommand |
 | `002` | already subscribed, or unknown flag letter |
-| `003` | bad flag value, missing or bad value on `@w`, or bad station on `@xweather` |
+| `003` | bad flag value, missing or bad value on `@w`, bad station on `@xweather`, bad box on `@xnexrad`, or an argument on `@xstations` |
 | `004` | unknown command |
-| `005` | `@xweather`: no FIS-B weather store is running |
+| `005` | `@xweather`, `@xnexrad`, `@xstations`: no weather source is running (no `stratux` with `fisb: true`, no `wx_online`) |
 
 | Command | Form | Purpose |
 |---|---|---|
@@ -76,7 +76,9 @@ after the request (e.g. `@rXYZ!001`):
 | **Report** | `@q<ID>` | metadata for a key (description, type, min/max, units, tol, aux…) |
 | **Flag** | `@f<ID>;<flag>;<0\|1>` | set/clear a quality flag on a key |
 | **Status / admin** | `@xstatus`, `@xkill` | server status as JSON; shut down the whole gateway |
-| **FIS-B weather** | `@xweather;<station>` | one station's FIS-B text products as JSON, each with its state: `@xweather;<station>;<JSON>`. The JSON also carries `fisb` (`last_uplink`, and `receiving`: an uplink within the last 30 s) and `area`, every stored product with no station (AIRMET, SIGMET, CWA, TFR), the same whatever station was asked for (see `doc/plugins/netfix.rst`) |
+| **FIS-B weather** | `@xweather;<station>` | one station's FIS-B text products as JSON, each with its state: `@xweather;<station>;<JSON>`. The JSON also carries `fisb` (`last_uplink`, and `receiving`: an uplink within the last 30 s) and `area`, every stored product with no station (AIRMET, SIGMET, CWA, TFR), the same whatever station was asked for. Every weather, station-list and NEXRAD reply also carries `source`, `"fisb"` or `"internet"` (the `wx_online` plugin), and for an internet source `internet` (`last_fetch`, `fetching`) with `fisb` null (see `doc/plugins/netfix.rst`) |
+| **NEXRAD** | `@xnexrad;<south>,<west>,<north>,<east>` | the current NEXRAD radar blocks that overlap a box in decimal degrees, as JSON: `@xnexrad;<box>;<JSON>`, the box echoed as sent. South is below north; west greater than east crosses the 180th meridian. At most 4,000 blocks, nearest the centre first; `truncated` is true when some were left out. `sequence` changes whenever the mosaic does |
+| **Station list** | `@xstations` | every station with a current METAR or SPECI and its flight category (`LIFR`, `IFR`, `MVFR`, `VFR`, or null when the report cannot decide it), as JSON: `@xstations;<JSON>`. Takes no argument |
 
 **Subscribe** is the normal mode for a display: subscribe to the keys it shows,
 then react to the update stream — no polling. The subscription does not send the
@@ -93,7 +95,7 @@ $ nc localhost 3490
 ALT;5500.0;00000   → then one line on every write…
 ALT;5501.0;00000
 @qIAS              ← ask for airspeed's metadata
-@qIAS;Indicated Airspeed;float;0.0;1000.0;knots;2000;Min,Max,V1,V2,Vne,Vfe,Vmc,Va,Vno,Vs,Vs0,Vx,Vy,Vgnd
+@qIAS;Indicated Airspeed;float;0.0;1000.0;knots;2000;Min,Max,V1,V2,Vne,Vfe,Vmc,Va,Vno,Vs,Vs0,Vx,Vy,Vg,Vgnd
 ```
 
 ## From code
@@ -133,6 +135,12 @@ sentence with no acknowledgement. The client also has `unsubscribe`, `getList`,
   into the bus.
 - The `netfix` plugin can also run as `type: client` or `both`, pushing the keys
   listed in its `outputs` to another gateway with `@w`.
+- Each client has its own send queue, `send_queue_size` messages (10000 by
+  default). A client that stops reading fills it and is disconnected, with a
+  warning in the log; the writers never wait for it.
+- Playback (`--playback-start-time`) runs its own NetFIX server on port 3490,
+  on the `host:` of the configured `netfix` server, or `127.0.0.1` when that is
+  empty.
 - The debug client `./fixGwClient.py` (console, installed as `fixgwc`) and
   `--gui` are the quickest way
   to watch and poke the database live. See

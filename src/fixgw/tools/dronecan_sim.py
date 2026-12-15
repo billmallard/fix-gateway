@@ -63,6 +63,7 @@ import dronecan
 import yaml
 from dronecan import transport
 
+from fixgw import airdata
 from fixgw.plugins.dronecan import mapping
 
 MAG_NODE = 42
@@ -117,6 +118,74 @@ def default_messages(t):
             ),
         ),
     ]
+
+
+AIR_DATA_NODE = 44
+KT_PER_MPS = 1.94384449
+
+
+def air_data_messages(values, node=AIR_DATA_NODE):
+    """One cycle of an air-data computer's broadcasts, from truth values in
+    FIX units (kt, ft, degC, deg): [(node, msg)].
+
+    Each message is sent only when its channel is present (not None), so a
+    dropped channel drops just its message, as a sensor that stops
+    publishing would.  Units on the wire are the DSDL's: m/s, Pa, K, rad.
+    """
+    out = []
+    ias, tas = values.get("ias"), values.get("tas")
+    palt, oat, aoa = values.get("palt"), values.get("oat"), values.get("aoa")
+    if ias is not None:
+        out.append(
+            (
+                node,
+                build(
+                    "uavcan.equipment.air_data.IndicatedAirspeed",
+                    {"indicated_airspeed": ias / KT_PER_MPS},
+                ),
+            )
+        )
+    if tas is not None:
+        out.append(
+            (
+                node,
+                build(
+                    "uavcan.equipment.air_data.TrueAirspeed",
+                    {"true_airspeed": tas / KT_PER_MPS},
+                ),
+            )
+        )
+    if palt is not None:
+        out.append(
+            (
+                node,
+                build(
+                    "uavcan.equipment.air_data.StaticPressure",
+                    {"static_pressure": airdata.static_pressure_pa(palt)},
+                ),
+            )
+        )
+    if oat is not None:
+        out.append(
+            (
+                node,
+                build(
+                    "uavcan.equipment.air_data.StaticTemperature",
+                    {"static_temperature": oat + 273.15},
+                ),
+            )
+        )
+    if aoa is not None:
+        out.append(
+            (
+                node,
+                build(
+                    "uavcan.equipment.air_data.AngleOfAttack",
+                    {"sensor_id": 0, "aoa": math.radians(aoa)},
+                ),
+            )
+        )
+    return out
 
 
 def load_script(path):

@@ -23,6 +23,11 @@ DROP_REPORT_S = 60.0
 # How often aged-out FIS-B products are purged and the counts refreshed.
 FISB_TICK_S = 1.0
 
+# The invalid values of the AHRS (0x4C) message's signed fields and of its
+# unsigned pressure altitude field.
+AHRS_INVALID = 0x7FFF
+PALT_INVALID = 0xFFFF
+
 
 def parse_source(value, log):
     """The sender address the plugin accepts, or None to accept any.
@@ -134,8 +139,20 @@ class MainThread(threading.Thread):
         if self.poller is not None:
             self.poller.start()
         if self.weather is not None:
-            weather.register(self.weather)
-            nexrad.register(self.nexrad)
+            held = weather.register(self.weather)
+            if held is not None:
+                # One weather source per installation (WXNET1): FIS-B stays
+                # off, and the rest of the plugin runs.
+                self.log.error(
+                    "fisb: true, but a %r weather source is already running; "
+                    "not decoding FIS-B (one weather source per installation: "
+                    "turn the other off)" % held
+                )
+                self.parent.status["FIS-B"] = "off: %s weather source running" % held
+                self.weather = None
+                self.nexrad = None
+            else:
+                nexrad.register(self.nexrad)
 
         while not self.getout:
             try:
@@ -222,24 +239,30 @@ class MainThread(threading.Thread):
         if len(msg) < 1:
             return
 
-        if msg[0] == 0x4C:
-            roll = struct.unpack(">h", msg[4:6])[0] / 10.0
-            pitch = struct.unpack(">h", msg[6:8])[0] / 10.0
-            heading = struct.unpack(">h", msg[8:10])[0] / 10.0
-            slipskid = struct.unpack(">h", msg[10:12])[0] / 10.0
-            yawrate = struct.unpack(">h", msg[12:14])[0] / 10.0  # noqa: F841
-            g = struct.unpack(">h", msg[14:16])[0] / 10.0  # noqa: F841
-            ias = struct.unpack(">h", msg[16:18])[0] / 10.0  # noqa: F841
-            alt = struct.unpack(">h", msg[18:20])[0] - 5000.5
+        if msg[0] == 0x4C and len(msg) >= 22:
+            # A field Stratux cannot fill arrives as its invalid value: every
+            # attitude field without a GPS fix, altitude and VS without a
+            # baro reading (makeAHRSGDL90Report in stratux main/gps.go).  An
+            # invalid field is not written, so its key goes stale instead of
+            # reading roll 3276.7.
+            roll, pitch, heading, slipskid = struct.unpack(">4h", msg[4:12])
+            palt = struct.unpack(">H", msg[18:20])[0]
             vs = struct.unpack(">h", msg[20:22])[0]
 
-            self.parent.db_write("PITCH", pitch)
-            self.parent.db_write("ROLL", roll)
-            self.parent.db_write("HEAD", heading)
-
-            self.parent.db_write("ALAT", -math.sin(slipskid * math.pi / 180))
-            self.parent.db_write("ALT", alt)
-            self.parent.db_write("VS", vs)
+            if pitch != AHRS_INVALID:
+                self.parent.db_write("PITCH", pitch / 10.0)
+            if roll != AHRS_INVALID:
+                self.parent.db_write("ROLL", roll / 10.0)
+            if heading != AHRS_INVALID:
+                self.parent.db_write("HEAD", heading / 10.0)
+            if slipskid != AHRS_INVALID:
+                self.parent.db_write("ALAT", -math.sin(slipskid / 10.0 * math.pi / 180))
+            # Pressure altitude, unsigned, plus 5000 ft: Stratux packs
+            # uint16(alt + 5000.5), and the cast truncates.
+            if palt != PALT_INVALID:
+                self.parent.db_write("ALT", palt - 5000)
+            if vs != AHRS_INVALID:
+                self.parent.db_write("VS", vs)
         elif msg[0] == 0x0A and len(msg) >= 16:
             # ownship report; horizontal velocity is ground speed, not IAS
             tmp = struct.unpack("BB", msg[14:16])

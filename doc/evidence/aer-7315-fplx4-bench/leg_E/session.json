@@ -1,0 +1,64 @@
+{
+ "id": "dd9800da9e40",
+ "requester": "AVIONICS",
+ "issue": "AER-7315",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\db96406e-fplx4-crossfill.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1380.0,
+ "state": "finished",
+ "submitted": "2026-12-05T07:57:33+00:00",
+ "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261205T075734Z-fplx4-crossfill",
+ "result": {
+  "profile": "fplx4-crossfill",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-7315",
+  "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261205T075734Z-fplx4-crossfill",
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [
+   {
+    "t": 61.4,
+    "plan": "primary",
+    "dest": 1,
+    "fix": "RZS"
+   },
+   {
+    "t": 82.8,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 86.9,
+    "plan": "primary",
+    "dest": 1,
+    "fix": "RZS"
+   },
+   {
+    "t": 162.1,
+    "plan": "primary",
+    "dest": 2,
+    "fix": "GVO"
+   },
+   {
+    "t": 172.2,
+    "plan": "primary",
+    "dest": 0,
+    "fix": "KSMX"
+   },
+   {
+    "t": 176.3,
+    "plan": "primary",
+    "dest": 2,
+    "fix": "GVO"
+   }
+  ],
+  "outcome": "aborted",
+  "reason": "flying away from GVO for 60 s while coupled",
+  "duration_s": 257.1
+ },
+ "blocked": null,
+ "started": "2026-12-05T07:57:34+00:00"
+}

@@ -94,6 +94,15 @@ class Point:
     lat: float
     lon: float
     country: str = ""
+    # Read from the bus only (loaded_plan); a .fpl carries neither.
+    kind: int = 0      # FPLSfKIND of the slot's segment: 0 waypoint, 1 airway, 2-5 procedures
+    via: str = ""      # the airway the leg into this point follows, "" for direct
+    seg: int = 0       # FPLfSGI, the slot's row in the segment table
+    # The segment's FPLSfPID/TRN/RWY (FPLX7): a procedure's coded ident,
+    # transition and runway, "" when not a procedure or not known.
+    pid: str = ""
+    trn: str = ""
+    rwy: str = ""
 
     @property
     def fix_type(self):
@@ -487,6 +496,85 @@ def same_place(a, b):
     dlat = (a.lat - b.lat) * 60.0
     dlon = (a.lon - b.lon) * 60.0 * math.cos(math.radians((a.lat + b.lat) / 2.0))
     return math.hypot(dlat, dlon) < SAME_PLACE_NM
+
+
+# --------------------------------------------------------------------------
+# The loaded plan, from the bus
+# --------------------------------------------------------------------------
+def _segment(read, sgi):
+    """(kind, airway id, first slot) of segment ``sgi``, or a waypoint row
+    when the database has no segment table (a flightplan.yaml from before RS1)."""
+    try:
+        kind = int(read("FPLS%dKIND" % sgi)[0])
+        return kind, str(read("FPLS%dID" % sgi)[0] or ""), int(read("FPLS%dFIRST" % sgi)[0])
+    except KeyError:
+        return 0, "", 0
+
+
+def _procedure(read, sgi):
+    """``{pid, trn, rwy}`` of segment ``sgi`` (FPLX7), each "" when the
+    database has no such field (a flightplan.yaml from before FPLX7)."""
+    out = {}
+    for field in ("PID", "TRN", "RWY"):
+        try:
+            # As coded, not clean_ident: a circling approach's ident can
+            # carry a hyphen, and X-Plane matches it as written.
+            out[field.lower()] = str(read("FPLS%d%s" % (sgi, field))[0] or "").strip().upper()
+        except KeyError:
+            out[field.lower()] = ""
+    return out
+
+
+def loaded_plan(read):
+    """The plan the engine has loaded, as a Plan, or (None, reason).
+
+    ``read(key)`` returns a FIX value tuple. Only an accepted commit is
+    offered: when FPLLDSEQ differs from FPLSEQ the slots hold a route the
+    engine refused (flightplan_keys.md). The one reader of the route slots
+    outside the engine, shared by fpl_exchange's download and the xplane
+    plugin's crossfill (FPLX4)."""
+    count = int(read("FPLCOUNT")[0])
+    seq = int(read("FPLSEQ")[0])
+    if count == 0 or seq == 0:
+        return None, "No flight plan is loaded."
+    if int(read("FPLLDSEQ")[0]) != seq:
+        return None, "The flight plan on the bus was refused by the engine."
+    points = []
+    for i in range(1, count + 1):
+        ident = clean_ident(read("FPL%dID" % i)[0])
+        if not ident:
+            continue   # a leg with no fix of its own (CA, VA, ...)
+        try:
+            sgi = int(read("FPL%dSGI" % i)[0])
+        except KeyError:
+            sgi = 0
+        kind, seg_id, first = _segment(read, sgi) if sgi > 0 else (0, "", 0)
+        proc = _procedure(read, sgi) if kind > 1 else {}
+        p = Point(
+            ident=ident,
+            type=FIX_TO_TYPE.get(int(read("FPL%dTYPE" % i)[0]), "USER WAYPOINT"),
+            lat=float(read("FPL%dLAT" % i)[0]),
+            lon=float(read("FPL%dLON" % i)[0]),
+            kind=kind,
+            # An airway's entry fix is reached by whatever came before it.
+            via=seg_id if kind == 1 and i != first else "",
+            seg=sgi,
+            **proc,
+        )
+        last = points[-1] if points else None
+        if last and same_place(last, p):
+            # A hold at the fix, or one fix from two sources. Where a SID or
+            # STAR ends at the fix an airway or waypoint starts from, the
+            # en-route copy is kept, so a reader that leaves procedures out
+            # still has the fix.
+            if last.kind > 1 and p.kind <= 1:
+                points[-1] = p
+            continue
+        points.append(p)
+    if not points:
+        return None, "The loaded flight plan has no fixes."
+    name = read("FPLNAME")[0] or "%s %s" % (points[0].ident, points[-1].ident)
+    return Plan(name=name, points=points), None
 
 
 def _coord(value):

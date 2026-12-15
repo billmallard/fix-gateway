@@ -103,3 +103,41 @@ def test_the_command_line_names_the_gaps_and_exits_1(tmp_path):
     assert out.returncode == 1, out.stderr
     gdl = out.stdout.split("gdl90_out requires, and no enabled module writes:\n")[1]
     assert [line.split()[0] for line in gdl.splitlines() if line.startswith("  ")] == ACCURACY
+
+
+# BRF42 (AER-7829): the setting is for sim and FMS sources only.  Beside a
+# live position writer it speaks for a real receiver, and the tool warns.
+NAVIGATOR_SET = ("NAVIGATOR", "GDL90_OUT")
+
+
+def run_cli(path):
+    return subprocess.run([sys.executable, os.path.join(ROOT, "tools", "check_provider_coverage.py"), path],
+                          cwd=ROOT, capture_output=True, text=True,
+                          env=dict(os.environ, PYTHONPATH=os.path.join(ROOT, "src")))
+
+
+def test_the_setting_beside_a_navigator_is_a_warning(tmp_path, register, catalog):
+    path = install(tmp_path, NAVIGATOR_SET, {"assumed_accuracy_ft": 16})
+    _on, rows = rows_for(path, register, catalog)
+    assert "gdl90_out" not in cpc.gaps(rows)
+    assert cpc.warnings(rows) == [("gdl90_out", k) for k in ACCURACY]
+    out = run_cli(path)
+    assert out.returncode == 1, out.stderr
+    for k in ACCURACY:
+        assert ("warning: gdl90_out %s " % k) in out.stdout
+        assert ("note: gdl90_out %s " % k) not in out.stdout
+    assert "but navigator_adapter writes a live position" in out.stdout
+
+
+def test_the_setting_beside_a_sim_stays_a_note(tmp_path):
+    out = run_cli(install(tmp_path, ("XPLANE", "GDL90_OUT"), {"assumed_accuracy_ft": 16}))
+    assert out.returncode == 0, out.stdout + out.stderr
+    for k in ACCURACY:
+        assert ("note: gdl90_out %s " % k) in out.stdout
+    assert "warning:" not in out.stdout
+
+
+def test_a_navigator_without_the_setting_is_a_gap_not_a_warning(tmp_path, register, catalog):
+    _on, rows = rows_for(install(tmp_path, NAVIGATOR_SET), register, catalog)
+    assert cpc.gaps(rows)["gdl90_out"] == ACCURACY
+    assert cpc.warnings(rows) == []

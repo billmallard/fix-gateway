@@ -183,42 +183,35 @@ python3 -c "
 from PIL import Image
 Image.open('out/fpl_launchers.ppm').save('fpl_launchers.png')"
 
-## The map page's DECLUTTER key (DCLTR2, AER-7109)
+## The map page (TESS9, AER-7530)
 
-`map_declutter.png` is the shipped `config/tessera/map.yaml` with `MAPDCLTR`
-at 0, 1, 2 and 3 (left to right, top to bottom: `ALL`, `-1`, `-2`, `-3`),
-each a 1024x600 render from the same renderer and rail patch, built as above
-from 5ab2486e, in a 2 x 2 grid (8 px white gutter). `rail_map.png` is
-redrawn from `map_dcltr0.json` with the three-page rail TESS5 shipped.
+`map_layers.png` is the shipped `config/tessera/map.yaml` side by side (8 px
+white gutter): left, every layer at its default; right, nav style with radar,
+METAR, waypoints and airways on, and roads, rivers, traffic and airspace off. `rail_map.png` is
+the left one alone, with the rail the shipped connection sends. Both were
+drawn by the renderer built as above from 5ab2486e with the rail patch, on the
+Beelink bench with gcc in place of zig (the output is pixel-identical).
+`map_layouts.py` writes the layouts and the rail (`rail_pages.json`); `rail_map.json` is `map_layers_default.json`. The DECLUTTER renders this replaced
+(`map_declutter.png`, `map_dcltr*.json`) were removed with the key.
 
 ```sh
 # After steps 1 to 5 and the rail patch above, from a fix-gateway checkout:
-PYTHONPATH=src python3 -c "
-from fixgw.plugins.tessera import protocol
-from fixgw.plugins.tessera.page import Page
-page = Page.load('src/fixgw/config/tessera/map.yaml')
-for level in range(4):
-    v = {'MAPRANGE': 10.0, 'MAPDCLTR': level}
-    read = lambda k: (v[k], False, False, False, False, False)
-    open('$D/map_dcltr%d.json' % level, 'w').write(protocol.layout_payload(page.buttons(read)))
-open('$D/rail_autopilot.json', 'w').write(
-    protocol.rail_line([('MAP', 'lc:e110'), ('AUTOPILOT', 'lc:e1de')])[len('AD_RAIL '):])"
-cp $D/map_dcltr0.json $D/rail_map.json
+PYTHONPATH=src python3 doc/plugins/images/tessera/map_layouts.py $D
 
-printf 'rail\t%s/rail_autopilot.json\n' $D > out/m.txt
-for n in map_dcltr0 map_dcltr1 map_dcltr2 map_dcltr3 rail_map; do
+printf 'rail\t%s/rail_pages.json\n' $D > out/m.txt
+for n in map_layers_default map_layers_wx; do
   printf 'screen\t%s/out/%s.ppm\t%s/%s.json\tFIXGW\tMAP\t0\n' $D $n $D $n >> out/m.txt
 done
 ./build/render_screens out/m.txt
 python3 -c "
 from PIL import Image
-ims = [Image.open('out/map_dcltr%d.ppm' % i) for i in range(4)]
+ims = [Image.open('out/%s.ppm' % n) for n in ('map_layers_default', 'map_layers_wx')]
 w, h = ims[0].size
-g = Image.new('RGB', (w * 2 + 8, h * 2 + 8), (255, 255, 255))
+g = Image.new('RGB', (w * 2 + 8, h), (255, 255, 255))
 for i, im in enumerate(ims):
-    g.paste(im, ((i % 2) * (w + 8), (i // 2) * (h + 8)))
-g.save('map_declutter.png')
-Image.open('out/rail_map.ppm').save('rail_map.png')"
+    g.paste(im, (i * (w + 8), 0))
+g.save('map_layers.png')
+ims[0].save('rail_map.png')"
 ```
 
 ## The refusal banner (AER-7033)
@@ -271,4 +264,110 @@ g = Image.new('RGB', (w * 2 + 8, h), (255, 255, 255))
 for i, im in enumerate(ims):
     g.paste(im, (i * (w + 8), 0))
 g.save('ap_refusal.png')"
+```
+
+## The audio page (AUD2, AER-7458)
+
+`audio_listen.png` and `audio_path.png` are the shipped `config/tessera/audio.yaml`
+with the seven-page rail of the time (COM1 and COM2 before TESS6f), the AUDIO button lit, each a 2 x 2 grid of 1024x600
+renders (8 px white gutter) from the same renderer and rail patch, built as
+above from 5ab2486e. The 2026-12-06 redraw (one MODE key, SEAT first) used the
+same source built with the Beelink's gcc, `cmake` and `ninja` from pip, in
+place of zig. That build draws the old page's `audio_pilot` layout
+pixel-identical to the old sheet's top-left tile (PIL `ImageChops.difference`,
+no bounding box). The states are the audio plugin's keys at first boot
+(`doc/audio_panel_keys.md` 6.1), changed as `audio_layouts.py` names them:
+
+- `audio_listen.png`: top left `audio_pilot`, the pilot's seat (path SIM); top
+  right `audio_copilot_iso`, the copilot's seat after `MODE ISO`; bottom left
+  `audio_passenger`, seat 3 off the radios and the intercom, hearing the alerts;
+  bottom right `audio_levels`, the levels view at seat 1.
+- `audio_path.png`: `AUDPATH` 2 ANALOG, 4 UNKNOWN, 5 PENDING (with NAV1 on), and
+  `AUDPATH` old (the audio plugin stopped), which greys every lamp.
+
+```sh
+# After steps 1 to 5 and the rail patch above, from a fix-gateway checkout:
+mkdir -p $D/aud2
+PYTHONPATH=src python3 doc/plugins/images/tessera/audio_layouts.py $D/aud2
+cd $D
+printf 'rail\t%s/aud2/rail_audio.json\n' $D > out/aud2.txt
+for n in audio_pilot audio_copilot_iso audio_passenger audio_levels \
+         audio_analog audio_unknown audio_pending audio_nodata; do
+  printf 'screen\t%s/out/%s.ppm\t%s/aud2/%s.json\tFIXGW\tAUDIO\t0\n' $D $n $D $n >> out/aud2.txt
+done
+./build/render_screens out/aud2.txt
+python3 -c "
+from PIL import Image
+def sheet(names, out):
+    ims = [Image.open('out/%s.ppm' % n) for n in names]
+    w, h = ims[0].size
+    g = Image.new('RGB', (w * 2 + 8, h * 2 + 8), (255, 255, 255))
+    for i, im in enumerate(ims):
+        g.paste(im, ((i % 2) * (w + 8), (i // 2) * (h + 8)))
+    g.save(out)
+sheet(['audio_pilot', 'audio_copilot_iso', 'audio_passenger', 'audio_levels'], 'aud2/audio_listen.png')
+sheet(['audio_analog', 'audio_unknown', 'audio_pending', 'audio_nodata'], 'aud2/audio_path.png')"
+
+## The COM page (TESS6f, AER-7528)
+
+`com_page.png` is the shipped `config/tessera/com.yaml`, both radios on one
+page, with the six-page rail and the COM button lit. Drawn by the same
+renderer and rail patch, built from 5ab2486e with gcc on the Beelink (steps 1
+and 2 above, then cmake with no compiler flags).
+
+```sh
+# After steps 1 to 5 and the rail patch above, from a fix-gateway checkout:
+PYTHONPATH=src python3 -c "
+from fixgw.plugins.tessera import protocol
+from fixgw.plugins.tessera.page import Page
+page = Page.load('src/fixgw/config/tessera/com.yaml')
+v = dict(COMACTFREQ1=121.5, COMSTDFREQ1=118.005, COMRXVOL1=7, COMSQUELCH1=3,
+         COMACTFREQ2=124.1, COMSTDFREQ2=119.25, COMRXVOL2=7, COMSQUELCH2=3)
+read = lambda k: (v[k], False, False, False, False, False)
+open('$D/com_page.json', 'w').write(protocol.layout_payload(page.buttons(read)))
+open('$D/rail_com.json', 'w').write(protocol.rail_line(
+    [('MAP', 'lc:e110'), ('AUTOPILOT', 'lc:e1de'), ('FPL', 'lc:e53e'), ('COM', 'lc:e142'),
+     ('AUDIO', 'lc:e0f1')]
+)[len('AD_RAIL '):])"
+
+printf 'rail\t%s/rail_com.json\nscreen\t%s/out/com_page.ppm\t%s/com_page.json\tFIXGW\tCOM\t0\n' $D $D $D > out/com.txt
+./build/render_screens out/com.txt
+python3 -c "
+from PIL import Image
+Image.open('out/com_page.ppm').save('com_page.png')"
+```
+
+## The NAV page (NAVR2, AER-7760)
+
+`nav_page.png` is the shipped `config/tessera/nav.yaml` with the seven-page
+rail and the NAV button lit, two 1024x600 renders side by side (8 px white
+gutter): left, both radios receiving a station (sample values); right, NAV2
+on a channel with no station, `NAV2ID` empty and bad, so IDENT is blank. Drawn
+by the same renderer and rail patch, built with gcc on the Beelink.
+
+```sh
+# After steps 1 to 5 and the rail patch above, from a fix-gateway checkout:
+PYTHONPATH=src python3 -c "
+from fixgw.plugins.tessera import protocol
+from fixgw.plugins.tessera.page import Page
+page = Page.load('src/fixgw/config/tessera/nav.yaml')
+def layout(v, bad=()):
+    read = lambda k: (v[k], False, False, k in bad, False, False)
+    return protocol.layout_payload(page.buttons(read))
+v = dict(NAV1FREQ=113.8, NAV1STDFREQ=114.9, NAV1ID='GVO', NAV2FREQ=110.3, NAV2STDFREQ=108.0, NAV2ID='IGVO')
+open('$D/nav_page.json', 'w').write(layout(v))
+v.update(NAV2FREQ=108.05, NAV2ID='')
+open('$D/nav_no_station.json', 'w').write(layout(v, bad=('NAV2ID',)))
+open('$D/rail_nav.json', 'w').write(protocol.rail_line(
+    [('MAP', 'lc:e110'), ('AUTOPILOT', 'lc:e1de'), ('FPL', 'lc:e53e'), ('COM', 'lc:e142'),
+     ('NAV', 'lc:e09b'), ('AUDIO', 'lc:e0f1')]
+)[len('AD_RAIL '):])"
+
+printf 'rail\t%s/rail_nav.json\nscreen\t%s/out/nav_page.ppm\t%s/nav_page.json\tFIXGW\tNAV\t0\nscreen\t%s/out/nav_no_station.ppm\t%s/nav_no_station.json\tFIXGW\tNAV\t0\n' $D $D $D $D $D > out/nav.txt
+./build/render_screens out/nav.txt
+python3 -c "
+from PIL import Image
+a = Image.open('out/nav_page.ppm'); b = Image.open('out/nav_no_station.ppm')
+g = Image.new('RGB', (a.width * 2 + 8, a.height), 'white')
+g.paste(a, (0, 0)); g.paste(b, (a.width + 8, 0)); g.save('nav_page.png')"
 ```

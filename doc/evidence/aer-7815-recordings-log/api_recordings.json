@@ -1,0 +1,29 @@
+{
+ "api": 1,
+ "state": "on",
+ "reason": null,
+ "directory": "<WORK>/config/../fdr",
+ "recording": "2026-12-11.16-18-46.000.json",
+ "count": 2,
+ "bytes": 489458,
+ "files": [
+  {
+   "name": "2026-12-11.16-18-46.000.json",
+   "date": "2026-12-11",
+   "opened": "16:18:46",
+   "index": 0,
+   "bytes": 489401,
+   "frames": null,
+   "recording": true
+  },
+  {
+   "name": "2026-12-10.09.json",
+   "date": "2026-12-10",
+   "opened": "09:00:00",
+   "index": null,
+   "bytes": 57,
+   "frames": null,
+   "recording": false
+  }
+ ]
+}

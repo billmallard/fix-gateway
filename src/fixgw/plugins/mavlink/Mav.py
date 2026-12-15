@@ -37,6 +37,11 @@ LINK_TIMEOUT = 3.0
 
 
 class Mav:
+    # The pressure altitude, ft, TAS is computed at, and whether it came
+    # from the static pressure (it then wins over the GPS height).
+    _tas_palt_ft = None
+    _tas_palt_from_pressure = False
+
     def __init__(
         self,
         parent,
@@ -221,14 +226,23 @@ class Mav:
                 else:
                     self.parent.db_write("GS", 0)
             if self._ahrs:
-                # The AI in pyefis requires TAS
-                # I think we could calculate it but for now we will just use IAS in its place
+                # The AI in pyefis requires TAS.  msg.airspeed is indicated;
+                # TAS is that speed at the ISA density of the pressure
+                # altitude (BRF44).  Before any altitude is known TAS is not
+                # written.
                 spd = self.avg("TAS", msg.airspeed * 1.9438445, 2)
-                tas = self.avg("RTAS", msg.airspeed, 2)  # noqa: F841
-                if self._min_airspeed < spd:
-                    self.parent.db_write("TAS", spd)  # m/s to knots
-                else:
-                    self.parent.db_write("TAS", 0)
+                # RTAS, m/s, feeds ROT, which is g tan(bank) / TAS.
+                rtas = msg.airspeed
+                if self._tas_palt_ft is not None:
+                    rtas = airdata.true_airspeed(rtas, self._tas_palt_ft)
+                self.avg("RTAS", rtas, 2)
+                if self._tas_palt_ft is not None:
+                    if self._min_airspeed < spd:
+                        self.parent.db_write(
+                            "TAS", round(airdata.true_airspeed(spd, self._tas_palt_ft), 2)
+                        )
+                    else:
+                        self.parent.db_write("TAS", 0)
                 self.parent.db_write(
                     "VS", round(msg.climb * 196.85039)
                 )  # m/s to ft/min
@@ -316,9 +330,14 @@ class Mav:
                 self.parent.db_write(
                     "TALT", round(msg.alt / 304.8, 2)
                 )  # int32_t mm to ft
+            if not self._tas_palt_from_pressure:
+                # Stands in for pressure altitude in TAS when the pressure
+                # stream is off: off by the day's pressure, about 1% of TAS.
+                self._set_tas_palt(msg.alt / 304.8, False)
         elif msg_type == "SCALED_PRESSURE":
             if self._pressure:
                 static = (msg.press_abs * 100) + self._pascal_offset
+                self._set_tas_palt(airdata.pressure_altitude_ft(max(static, 0.0)), True)
                 self.parent.db_write("AIRPRESS", round(static, 4))  # float hPa to Pa
                 if self._ahrs:
                     self.writeIndicated(static)
@@ -343,10 +362,15 @@ class Mav:
                 # 0 = manual, 8 = autotune, 10 = auto, 7 = cruise https://ardupilot.org/plane/docs/parameters.html#fltmod
 
                 logger.debug(f"custom_mode: {msg.custom_mode}")  # What mode we are in
+                # The status follows the heartbeat's armed flag both ways. The
+                # plugin never arms or disarms: in ArduPlane arming gates the
+                # throttle, and the pilot owns it (Bill's ruling, AFC7b,
+                # AER-5898). Disarmed, only TRIM may be requested.
                 if msg.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED != 0:
                     logger.debug("MAV_MODE_FLAG_SAFETY_ARMED")
-                    # This status means we are ARMED and can use more than just TRIM mode
                     self.setStat("ARMED")
+                else:
+                    self.setStat("DISARMED")
                 if (
                     msg.base_mode & mavutil.mavlink.MAV_MODE_FLAG_MANUAL_INPUT_ENABLED
                     != 0
@@ -406,37 +430,6 @@ class Mav:
                     # TODO Likely need to do more here
                     # But we should never end up here in the first place
 
-        elif msg_type == "SYS_STATUS":
-            # Can we arm?
-            if (
-                msg.onboard_control_sensors_health
-                & mavutil.mavlink.MAV_SYS_STATUS_PREARM_CHECK
-                != 0
-            ):
-                # Arming checks pass, we can arm now
-
-                # If not armed, arm
-                if not self._apstat == "ARMED":
-                    message = self.conn.mav.command_long_encode(
-                        self.conn.target_system,
-                        self.conn.target_component,
-                        mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM,
-                        0,  # Confirmation
-                        1,  # param1: 1 = arm 0 = disarm
-                        100,  # param2:
-                        0,  # param3 not used
-                        0,  # param4 not used
-                        0,  # param5 not used
-                        0,  # param5 not used
-                        0,  # param6 not used
-                    )
-                    # Send the command
-                    self.conn.mav.send(message)
-                    # TODO Can we ack that the cmd was applied?
-
-            else:
-                pass
-                # TODO Maybe we can set some status to indicate we cannot arm?
         elif msg_type == "SERVO_OUTPUT_RAW":
             # logger.debug(f"SERVO_OUTPUT_RAW:{dir(msg)}")
             # logger.debug(f"roll:servo1_raw:{msg.servo1_raw}:{(msg.servo1_raw - 1500) * 2.5}")
@@ -451,6 +444,13 @@ class Mav:
         # TODO We need to drop out of AP mode, alert pilot if system is in a bad state
         # unhealthy GPS signal is one such state
         # Not sure what all we need to check for
+
+    def _set_tas_palt(self, palt_ft, from_pressure):
+        """The pressure altitude TAS is computed at.  One beyond ALT's
+        range (a bad pressure offset) is not used."""
+        if -2000 <= palt_ft <= 60000:
+            self._tas_palt_ft = palt_ft
+            self._tas_palt_from_pressure = from_pressure
 
     def writeIndicated(self, static):
         """ALT, indicated altitude: the pressure altitude of the static
@@ -665,7 +665,7 @@ class Mav:
     def setMode(self, mode, change_mode=True):
         logger.debug(f"Trying to set mode {mode}")
         # Can we set that mode?
-        if self._apstat in ["TRIM", "ARMED"] and mode in self._apmodes:
+        if self._apstat in ["DISARMED", "ARMED"] and mode in self._apmodes:
             if mode not in ["TRIM"] and (
                 (mode == "GUIDED" and not self._apwpv) or (self._apstat != "ARMED")
             ):

@@ -86,8 +86,9 @@ def test_block_comes_back_with_every_field(plugin, mosaic):
     block = _put(mosaic, 37.9, -121.3, obs, rx=obs + 90)
     before = time.time()
     r = _reply(plugin.sock, "37,-122,38,-121")
-    assert set(r) == {"box", "now", "fisb", "sequence", "max_blocks", "total",
-                      "truncated", "blocks"}
+    assert set(r) == {"box", "now", "source", "fisb", "internet", "sequence",
+                      "max_blocks", "total", "truncated", "blocks"}
+    assert r["source"] == "fisb" and r["internet"] is None
     assert r["box"] == [37.0, -122.0, 38.0, -121.0]
     assert before - 1 <= _iso_t(r["now"]) <= time.time() + 1
     assert (r["total"], r["truncated"], r["max_blocks"]) == (1, False, nexrad.MAX_BLOCKS)
