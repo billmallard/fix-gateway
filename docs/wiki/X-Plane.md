@@ -250,6 +250,11 @@ not add them to `datarefs:` or `dataref_writes:`.
 - A switch clicked in the sim writes `AUDACK` 0 at once, and is put back after
   1 s off the block.
 - `AUDMIXER` is written 3 (SIM) while X-Plane answers.
+- What you see in the sim's audio panels follows the audio panel's
+  operating constraints (`doc/plugins/audio.md`). A MODE press resets the
+  pilot's and the copilot's listen switches to COM1, COM2 and the marker
+  (NAV1, NAV2 and ADF off), or turns every switch off at a seat the mode takes off the radios.
+  At first boot COM2's listen switch is off until the first ALL press.
 
 Nothing is sent until the `audio` plugin has written `AUDSEQ`. Stations 3 and
 up, the intercom, isolation, the levels and the alert tones are gateway state

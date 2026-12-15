@@ -478,6 +478,24 @@ On the sim bench X-Plane is the receiver (`xplane.rst`, "nav"), and its
 shipped rail (Lucide `headphones`, `lc:e0f1`). Its keys are fixed by us, and the
 configurator does not edit them (TESS8).
 
+**Operating constraints.** Two things a pilot should expect on this page,
+both by design (Bill, 2026-12-15, fix-gateway#540):
+
+- **A MODE press resets the receivers.** Any press of MODE, from either head,
+  puts every seat the new mode gives the radios back on COM 1 and COM 2, with
+  NAV 1, NAV 2 and ADF off, and MKR as at first boot (lit at the crew's seats,
+  dark in the cabin). A receiver someone lit at their seat, such as
+  NAV 1 to hear an ident, goes dark on the next MODE press, whoever makes it,
+  and has to be pressed again. Seats the mode takes off the radios go dark on
+  every receiver.
+- **COM 2 is dark at first boot.** On a new installation the page shows MODE
+  ALL with COM 1 lit and COM 2 dark at every seat. The first press that lands
+  on ALL lights COM 2.
+
+A receiver lamp is what that seat hears, so the page always shows which of
+these has happened. The same constraints, in the gateway's terms, are in
+`audio.md`, "Operating constraints".
+
 ![The audio page: the listen view at the pilot's seat, the copilot's and a passenger's, and the levels view](images/tessera/audio_listen.png)
 
 The top row is the same in both views: SEAT first, because every station key

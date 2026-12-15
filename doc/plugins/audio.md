@@ -13,6 +13,26 @@ The pilot asks; this plugin decides. It is the one writer of every state key.
 The mixer (the ICOM1 hardware, not built yet, or X-Plane on the sim bench)
 reads the state and writes only `AUDMIXER` and `AUDACK`.
 
+## Operating constraints
+
+Two behaviours of the audio panel that a builder should brief and a pilot
+should expect. Both are by design (Bill, 2026-12-15, fix-gateway#540).
+
+1. **A MODE press resets the receivers.** Any MODE press (ALL, CREW or ISO),
+   from either head, sets every seat the mode gives the radios to the same
+   default receivers: COM1 and COM2 on; NAV1, NAV2 and ADF off; the marker
+   on at the crew's seats and off in the cabin, as at first boot. A receiver
+   someone added at their seat, such as NAV1 to hear an ident, is turned off
+   by the next MODE press, whoever makes it, and has to be selected again.
+   The seats a mode takes off the radios (the cabin in CREW, the copilot and
+   the cabin in ISO) have every receiver turned off.
+2. **COM2 is not heard at first boot.** On a new installation, the panel
+   starts with COM1 heard and COM2 not heard (COM 2 dark), even though MODE
+   shows ALL. The first ALL press turns COM2 on.
+
+Every receiver lamp shows what that seat hears, so the lamps always say
+which of these has happened.
+
 ## Requests
 
 Every pilot request is one write of `AUDCMD`, `"<seq> VERB args"`, as
