@@ -44,6 +44,7 @@ HEALTH = {
     "APCAPS": ("str", None, None, "", "", 2000),
     "APMSG": ("str", None, None, "", "", 2000),
     "APDISC": ("bool", None, None, "", False, 2000),
+    "APDISCSRC": ("str", None, None, "", "", 2000),
 }
 PILOT = {**TARGETS, **REQUESTS}
 SOURCE = {**STATE, **FD, **HEALTH}

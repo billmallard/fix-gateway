@@ -66,6 +66,7 @@ APCAPS: {units: '', writers: [mavlink], sim: [xplane], readers: {tessera: 'optio
 APCMD: {units: '', kind: command, writers: [tessera], pyefis: [pyefis/instruments/autopilot], readers: {mavlink: 'optional: the panel''s autopilot request', xplane: 'optional: the panel''s autopilot request'}, handoff: 'staging: APCMDSEQ, written last'}
 APCMDSEQ: {units: '', kind: command, writers: [tessera], pyefis: [pyefis/instruments/autopilot], readers: {mavlink: 'optional: the panel''s autopilot request', xplane: 'optional: the panel''s autopilot request'}}
 APDISC: {units: '', writers: [mavlink], sim: [xplane]}
+APDISCSRC: {units: '', writers: [mavlink], sim: [xplane]}
 APENG: {units: '', writers: [mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
 APLAT: {units: '', writers: [mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
 APLATARM: {units: '', writers: [mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}

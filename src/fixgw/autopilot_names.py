@@ -23,6 +23,11 @@ VERTICAL_MODES = ("PIT", "ALT", "VS", "IAS", "VNAV", "GS", "GP", "LVL")
 REQUESTS = ("AP", "FD", "YD", "LVL", "HDG", "TRK", "NAV", "APR", "IAS",
             "VNAV", "VS", "ALT", "DISC")
 
+# Why the latched disconnect alert happened, on APDISCSRC ("" when none is
+# latched): the pilot's own disconnect, which clears itself, or anything else,
+# which waits for an acknowledgement (APDISC1, AER-8181).
+DISC_SOURCES = ("PILOT", "AUTO")
+
 # -- the lamps (BRF45, AER-7831) ------------------------------------------------
 #
 # Which reported state lights which head key, declared once. Tessera's

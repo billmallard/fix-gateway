@@ -24,10 +24,11 @@ from fixgw.plugins.xplane import autopilot as xp_ap
 # The keys X-Plane publishes, in the order the adapter checks for them.
 XPLANE_STATE = ("APENG", "FDENG", "YDENG", "APLAT", "APLATARM", "APVERT",
                 "APVERTARM", "APALTCAP", "APALTREF", "FDPITCH", "FDROLL",
-                "APCAPS", "APMSG", "APDISC")
+                "APCAPS", "APMSG", "APDISC", "APDISCSRC")
 # ArduPlane has no held-altitude report and no flight director.
 MAVLINK_STATE = ("APENG", "FDENG", "YDENG", "APLAT", "APLATARM", "APVERT",
-                 "APVERTARM", "APALTCAP", "APCAPS", "APMSG", "APDISC")
+                 "APVERTARM", "APALTCAP", "APCAPS", "APMSG", "APDISC",
+                 "APDISCSRC")
 READ = ("APCMD", "APCMDSEQ")
 XPLANE_TARGETS = ("ALTSEL", "VSSEL", "IASSEL", "HEADBUG", "NAV1CRS",
                   "NAV2CRS", "BARO")
