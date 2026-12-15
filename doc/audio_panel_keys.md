@@ -650,6 +650,12 @@ in place; in short:
 - **The Tessera AUDIO page** loses RADIOS (key 11, listen view); the slot is
   free for AUD0e. The page's station key is now `AUD{s}MIC`.
 - **X-Plane** gets each receiver key's value, not `RX and <source>`.
+- **Operating constraints.** Bill accepted it as built on 2026-12-15: a MODE
+  press resets the receivers of every seat it gives the radios (2.4), and
+  COM2 is not heard at first boot until the first ALL press (6.1). For
+  builders and pilots, they are stated in `doc/plugins/audio.md` and the
+  AUDIO page section of `doc/plugins/tessera.md`, "Operating constraints",
+  and in the wiki's Plugins and X-Plane pages.
 
 ### Proposed roadmap 9.1 design-record block
 
