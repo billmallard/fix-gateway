@@ -188,7 +188,7 @@ keys:
 | `name` | The page's name in the panel's header, 1 to 31 bytes, unique among the pages. Default `TESSERA`. |
 | `focus` | A bool key pulsed when a rail tap opens the page. Optional. |
 | `views` | Names of the page's views, as `[LISTEN, LEVELS]`. A key with `view` shows only in that view, a key without one in every view. A rail tap opens the first. Optional. |
-| `stations` | A key with `{s}` in its name, as `AUD{s}RX`. The page then shows one station at a time, and the stations are 1 to the last number for which that key exists in the database (the audio panel's `h`). Optional. |
+| `stations` | A key with `{s}` in its name, as `AUD{s}MIC`. The page then shows one station at a time, and the stations are 1 to the last number for which that key exists in the database (the audio panel's `h`). Optional. |
 | `health` | A key whose old, bad or failed value means the page's state is not being kept, as `AUDPATH`. Then every lamp key reads NO DATA, every value is drawn as old, and a `command` press writes nothing. Optional. |
 | `keys` | The keys, as below. |
 
@@ -483,12 +483,16 @@ configurator does not edit them (TESS8).
 The top row is the same in both views: SEAT first, because every station key
 acts on the seat it shows, then the aircraft's MODE, the seat's ISO and ALERTS,
 the audio path and the view switch. The listen view's radios fill the two rows
-below, with keys 12 and 17 empty.
+below, with keys 11, 12 and 17 empty. Every receiver lamp is what the seat
+hears: there is no RADIOS key over them. AUD0d (fix-gateway#428, AER-8024)
+retired it, because a seat could show COM 2 lit with RADIOS off and hear
+nothing, and MODE CREW left the cabin's receivers lit while turning RADIOS off.
+Key 11 is free.
 
 Left to right, top to bottom: the pilot's seat at first boot (mode ALL, mic on
-COM1); the copilot's seat after `MODE ISO`, off the radios as the usual panels do
-(brief D3); a passenger's seat, with no mic select, isolated (ISO lit), off the
-radios, hearing the alerts, and MODE shown SET BY CREW; and the levels view. Drawn by the firmware's
+COM1); the copilot's seat after `MODE ISO`, every receiver dark, off the radios as
+the usual panels do (brief D3); a passenger's seat after `MODE CREW`, with no mic
+select, isolated (ISO lit), every receiver dark, hearing the alerts, and MODE shown SET BY CREW; and the levels view. Drawn by the firmware's
 own renderer (`images/tessera/README.md` has the commands).
 
 ![The audio path: ANALOG, UNKNOWN, PENDING, and the audio plugin stopped](images/tessera/audio_path.png)
@@ -505,8 +509,7 @@ plugin has stopped and `AUDPATH` is old: every lamp greyed, NO DATA.
 | 5 | AUDIO PATH: NONE, DIGITAL, ANALOG, SIM, UNKNOWN, PENDING | ANALOG, UNKNOWN and PENDING (`AUDPATH` 2, 4, 5) are amber, and so is NO DATA when `AUDPATH` is old | nothing |
 | 6 | LEVELS / LISTEN | | nothing: the other view |
 | 7, 9 | MIC 1, MIC 2 | `AUDsMIC` is 1, 2 | `MIC s 1` or `MIC s 2` when dark, `MIC s 0` when lit (intercom only). Grey, CREW ONLY, at a passenger's seat (I3) |
-| 8, 10, 13-16 | COM 1, COM 2, NAV 1, NAV 2, ADF, MKR | `AUDsCOM1` ... `AUDsMKR` | `LISTEN s <source> ON` when dark, `OFF` when lit |
-| 11 | RADIOS | `AUDsRX` | `RX s ON` / `OFF`. ALWAYS ON at the pilot's seat, with no press (I1) |
+| 8, 10, 13-16 | COM 1, COM 2, NAV 1, NAV 2, ADF, MKR | `AUDsCOM1` ... `AUDsMKR` | `LISTEN s <source> ON` when dark, `OFF` when lit. At the pilot's seat, the COM the mic selects cannot be turned off (I1): the press is sent, refused, and the lamp stays lit |
 | 7, 10, 13 (levels) | VOLUME, ALERT LEVEL, SQUELCH | | nothing: `AUDsVOL` in dB, `AUDsALRTV` in dB above the alert floor, `AUDSQL` |
 | 8, 9, 11, 12, 14, 15 (levels) | - and + | | `VOLSTEP s -2` / `+2`, `ALRTSTEP s -2` / `+2`, `SQLSTEP -1` / `+1` |
 | 18 | the gear | | pulses `SYSMENU`, as on every page |
@@ -549,7 +552,7 @@ What the page keeps to, from the brief:
   NONE, DIGITAL and SIM are white.
 - **Short centres.** A lit ring draws over a centre wider than its inside,
   about 88 px: `TX COM1` drew as `X COM1`. So a lamp key's text is at most 6
-  characters (`RADIOS` fits), the plugin refuses a longer one, and the mic keys
+  characters (`ALERTS` fits), the plugin refuses a longer one, and the mic keys
   read MIC 1 and MIC 2. Four wide capitals overrun it too, because the firmware
   draws 4 characters at its largest size and 5 one size down: the plugin sends
   a lamp or step centre of 4 or 5 characters with a space each side (` CREW `,

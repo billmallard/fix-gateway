@@ -75,8 +75,8 @@ POLL_S = 0.1            # the worker's longest wait for a request
 
 # A station's keys, AUD<s><name>, in key order.  Spelled out here, not taken
 # from panel.py, so the writer register's scan sees the plugin write them.
-STATION_KEYS = ("MIC", "RX", "COM1", "COM2", "NAV1", "NAV2", "ADF1", "MKR",
-                "ALRT", "ISO", "VOL", "ALRTV", "GRP")
+STATION_KEYS = ("MIC", "COM1", "COM2", "NAV1", "NAV2", "ADF1", "MKR", "ALRT",
+                "ISO", "VOL", "ALRTV", "GRP")
 # The level keys whose database range bounds a request (I5).
 LEVEL_KEYS = (("VOL", "AUD1VOL"), ("ALRTV", "AUD1ALRTV"), ("SQL", "AUDSQL"))
 

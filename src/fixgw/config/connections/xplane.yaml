@@ -294,7 +294,7 @@ xplane:
     # X-Plane as the audio panel's mixer (AUD1, database/audio_panel.yaml).
     # Goes with the audio plugin's mixer: xplane (connections/audio.yaml).
     # When AUDSEQ moves, stations 1 and 2's mic select and receiver listens
-    # (AUDhRX and AUDh<source>) are sent to the pilot's and the copilot's
+    # (AUDh<source>, AUD0d) are sent to the pilot's and the copilot's
     # audio panels (audio_com_selection, audio_com_selection_man_copilot,
     # audio_selection_* and audio_marker_enabled, with the _copilot ones);
     # audio_selection_com_auto is held at 0. The same datarefs are read back,

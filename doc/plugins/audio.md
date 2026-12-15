@@ -23,9 +23,8 @@ thread applies the queue in arrival order.
 
 | Verb | Args | Example | Effect |
 |---|---|---|---|
-| `MODE` | `ALL`, `CREW` or `ISO` | `17 MODE CREW` | Sets `AUDMODE` and its preset: every station's isolation off and radio listen to the mode's pattern |
-| `MIC` | station, `0`-`2` | `18 MIC 2 2` | Copilot's mic to COM2; turns on `AUD2COM2` and `AUD2RX` |
-| `RX` | station, `ON` or `OFF` | `19 RX 4 OFF` | Station 4 stops hearing the radios |
+| `MODE` | `ALL`, `CREW` or `ISO` | `17 MODE CREW` | Sets `AUDMODE` and its preset: every station's isolation off and its six receivers to the mode's pattern (below) |
+| `MIC` | station, `0`-`2` | `18 MIC 2 2` | Copilot's mic to COM2; turns on `AUD2COM2` |
 | `LISTEN` | station, source, `ON` or `OFF` | `20 LISTEN 1 NAV1 ON` | Source is `COM1`, `COM2`, `NAV1`, `NAV2`, `ADF1`, `MKR` or `ALRT` |
 | `ISO` | station, `ON` or `OFF` | `21 ISO 3 ON` | Station 3 leaves the intercom |
 | `VOL` | station, dB | `22 VOL 1 -12` | -40 to 0 |
@@ -34,6 +33,25 @@ thread applies the queue in arrival order.
 | `ALRTSTEP` | station, signed dB | `25 ALRTSTEP 2 -2` | Held at 0 (the floor) and 20 |
 | `SQL` | step `0`-`10` | `26 SQL 4` | Intercom squelch |
 | `SQLSTEP` | signed steps | `27 SQLSTEP +1` | Held at 0 and 10 |
+
+What a station hears from a receiver is that receiver's key, `AUDhCOM1` to
+`AUDhMKR`, alone: a lit lamp is heard. AUD0d (fix-gateway#428, AER-8024)
+retired `AUDhRX` and the `RX` verb, a master radio listen over the receivers
+that let a seat show COM 2 lit and hear nothing. An `RX` request is now an
+unknown verb, refused.
+
+A mode press sets each station's receivers. Radios on is the default set,
+COM1 and COM2 on, NAV1, NAV2 and ADF off, and the marker on at the crew's
+seats only; radios off is every receiver off:
+
+| Mode | Pilot (1) | Copilot (2) | Passengers (3 to `h`) |
+|---|---|---|---|
+| ALL | radios on | radios on | radios on |
+| CREW | radios on | radios on | radios off |
+| ISO | radios on | radios off | radios off |
+
+So a seat's own receiver picks do not survive a mode press: a passenger's
+NAV1, after ALL, CREW, ALL, is gone, and their COM1 and COM2 are back.
 
 Every switch verb names an absolute target. There is no toggle, so two heads
 pressing the same lamp at once both send `ON` and the lamp ends on. Verbs and
@@ -53,7 +71,7 @@ so a custom.ini change holds), or it would break one of these:
 
 | # | Invariant |
 |---|---|
-| I1 | The pilot always hears the radios: `RX 1 OFF` is refused |
+| I1 | The pilot always hears the COM their mic selects: with `AUD1MIC` 1, `LISTEN 1 COM1 OFF` is refused (with 0, intercom only, nothing is held) |
 | I2 | The crew always hear the alerts: `LISTEN 1 ALRT OFF` and `LISTEN 2 ALRT OFF` are refused |
 | I3 | A passenger has no mic select: `MIC 3 1` is refused |
 | I5 | Every level within its key's range |
@@ -71,11 +89,14 @@ station with no saved state the first-boot defaults, and drops a saved
 station above `h`. It then writes every state key, and `AUDSEQ`, one more
 than the saved value (and than the bus's, when only the plugin restarted).
 Each place the restored state differs from the file is logged. An unreadable
-file is logged and the defaults apply.
+file is logged and the defaults apply. A file from before AUD0d may still hold
+`RX` for a station: it loads, and `RX` is ignored. Where it was off, the log
+says so, because that seat now hears its lit receivers.
 
 First boot: mode ALL, squelch 3; the crew on COM1 with COM1 and the marker
 heard and the alerts on; passengers with COM1 heard, alerts off and no mic;
-every volume -12 dB and every alert level 10 dB.
+every volume -12 dB and every alert level 10 dB. COM2 is off at first boot
+and in ALL's default set, so the first ALL press lights it.
 
 ## AUDPATH
 
