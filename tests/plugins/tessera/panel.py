@@ -168,6 +168,7 @@ class ScriptedPanel:
         clock_12h=False,
         notify=False,
         ignore_cfg_end=0,
+        ignore_get_info=0,
     ):
         self.link_path = link_path
         self.boot_id = boot_id
@@ -185,6 +186,10 @@ class ScriptedPanel:
         # the panel after rig(): the plugin is already running by then, and a
         # loaded host can answer the first page before the attribute lands.
         self.ignore_cfg_end = ignore_cfg_end
+        # Swallow this many get_info lines unanswered: a panel still booting,
+        # or a request lost as the port re-enumerates (TESSRC1).  Set it here
+        # for the first connect, for the same reason as ignore_cfg_end.
+        self.ignore_get_info = ignore_get_info
         self.ignore_rail = ignore_rail  # swallow AD_RAIL lines unanswered
         self.press_before_info = (
             None  # a key id pressed just before the next info answer
@@ -368,6 +373,9 @@ class ScriptedPanel:
 
     def _line(self, line):
         if line == '{"cmd":"get_info"}':
+            if self.ignore_get_info > 0:
+                self.ignore_get_info -= 1
+                return
             if self.press_before_info is not None:
                 # A press left over from before this get_info, sent ahead of the answer.
                 self._event_id += 1
