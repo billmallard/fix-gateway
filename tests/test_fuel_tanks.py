@@ -130,3 +130,23 @@ def test_a_written_value_through_the_real_database_reads_usable(tmp_path, databa
     for contents, want in ((42.0, 39.0), (3.0, 0.0), (0.0, 0.0)):
         database.write("FUELQ1", u.convert("FUELQ1", contents))
         assert database.read("FUELQ1")[0] == pytest.approx(want)
+
+
+# AER-8264 ruling: FUELQt carries the 25.1553 red band as redDepth, gal below
+# Min.  Each tank's indicator is marked, so the total does not carry it, and
+# it is init data from the configurator, so nothing shipped sets it.
+def test_tank_carries_red_depth_and_total_does_not(database):
+    assert database.get_raw_item("FUELQ1").get_aux_list() == [
+        "Min", "Max", "lowWarn", "lowAlarm", "redDepth"]
+    assert "redDepth" not in database.get_raw_item("FUELQT").get_aux_list()
+    assert database.read("FUELQ1.redDepth") is None
+    database.write("FUELQ1.redDepth", "4.5")
+    assert database.read("FUELQ1.redDepth") == 4.5
+
+
+def test_no_shipped_config_sets_red_depth():
+    import re
+    from pathlib import Path
+    for f in Path("src/fixgw/config").rglob("*"):
+        if f.suffix in (".ini", ".yaml"):
+            assert not re.search(r"FUELQ\d\.redDepth", f.read_text()), f
