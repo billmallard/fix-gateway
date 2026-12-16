@@ -2395,7 +2395,14 @@ class Engine:
                 "act_seg": 0,
                 "seg_rem": 0.0,
                 "alert": False,
-                "fail": False,
+                # No active leg, so no guidance: the 0.0 course and centred
+                # deviation above are placeholders, flagged failed so the HSI
+                # flags its needle (through GPSSRC/NAVSRC's select, which
+                # copies the flags) instead of drawing a valid-looking 000
+                # (NOLEG1, fix-gateway#578). Unlike _fail_outputs this is not
+                # a lost position: the phase and approach state are fresh.
+                "fail": True,
+                "no_leg": True,
                 "turn": "",
                 # No active waypoint: the 0.0/0.0 above is a placeholder, not
                 # Null Island. Flagged failed so nothing downstream (the
