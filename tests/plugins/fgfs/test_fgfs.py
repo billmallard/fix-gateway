@@ -502,3 +502,24 @@ def test_shipped_connection_config_is_receive_only_and_loads_the_shipped_xml():
     assert cfg["module"] == "fixgw.plugins.fgfs"
     assert cfg.get("send", False) is False
     assert cfg["xml_file"] == "fix_fgfs.xml"
+
+
+def test_tank_contents_reach_fuelq_as_usable_fuel(database, tmp_path):
+    # level-gal_us is contents; FUELQn reads usable fuel (FUELT2).
+    import json
+    tanks = [{"id": "a", "label": "L", "role": "main", "slot": 1, "feeds": [],
+              "capacity": 42.0, "unusable": 3.0}]
+    p = tmp_path / "aircraft_profile.json"
+    p.write_text(json.dumps({"meta": {"fuel": {"schema": 2, "tanks": tanks}}}))
+    t = make_thread(database, {"tank_unusable": str(p)})
+    for contents, want1 in ((42.0, 39.0), (3.0, 0.0)):
+        t.save_sentence(fg_sentence({"/consumables/fuel/tank[0]/level-gal_us": contents,
+                                     "/consumables/fuel/tank[1]/level-gal_us": contents}).strip())
+        assert value(database, "FUELQ1") == pytest.approx(want1)
+        assert value(database, "FUELQ2") == pytest.approx(contents)   # no profile tank 2
+
+
+def test_the_shipped_fgfs_config_takes_unusable_from_the_delivered_profile():
+    with open(os.path.join(CONFIG_DIR, "flight_gear_simulator.yaml")) as f:
+        cfg = yaml.safe_load(f)["fgfs"]
+    assert cfg["tank_unusable"] == "~/makerplane/pyefis/config/aircraft_profile.json"

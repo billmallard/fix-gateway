@@ -90,6 +90,7 @@ import struct
 import sys
 
 import fixgw.plugin as plugin
+from fixgw.fuel_tanks import UsableFuel
 from fixgw.plugins.xplane.adapter import Entry, OwnThread, udp
 from fixgw.plugins.xplane.adf import Adf
 from fixgw.plugins.xplane.audio import Audio, audio_enabled
@@ -294,6 +295,9 @@ class MainThread(threading.Thread):
         self._drop_doubled_slots()
         self._ensure_talt()
         self.dataref_hz = int(cfg.get("dataref_hz", 10))
+        # X-Plane's fuel_quantity[n] is the tank's contents; FUELQn reads
+        # usable fuel, so the profile's unusable fuel comes off (FUELT2).
+        self.usable_fuel = UsableFuel.from_config(cfg.get("tank_unusable"), self.log)
         # FIX -> X-Plane named-dataref writes: {fix_key: dataref}. Sent (DREF)
         # when the FIX value changes, so a slow setpoint like the HSI source
         # isn't blasted at the loop rate, and re-asserted with the RREF
@@ -419,7 +423,7 @@ class MainThread(threading.Thread):
             if abs(v - NO_VALUE_SENTINEL) < NO_VALUE_TOL:
                 continue
             try:
-                self.parent.db_write(key, v)
+                self.parent.db_write(key, self.usable_fuel.convert(key, v))
             except Exception as e:
                 self.log.warning(
                     "xplane: db_write %s=%r failed (%s)", key, v, e)
@@ -513,7 +517,8 @@ class MainThread(threading.Thread):
                 value = 0.0
                 scale = 1.0
             try:
-                self.parent.db_write(key, float(value) * scale + add)
+                self.parent.db_write(
+                    key, self.usable_fuel.convert(key, float(value) * scale + add))
             except Exception as e:
                 self.log.warning("xplane: db_write %s failed (%s)", key, e)
         for adapter, took in zip(adapters, seen):
