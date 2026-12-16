@@ -171,10 +171,13 @@ def test_gps_loss_publishes_what_gpsd_publishes_without_a_fix():
 def test_the_engine_flags_its_guidance_without_a_fix_and_clears_it_after():
     run = generator.generate(str(PROFILES / "qa1-gps-loss-mid-leg-ksmx-r30.yaml"))
     rows = engine_replay.replay(run.rows)
-    # the engine alone, updated on every row, so the flag follows the fix row for row
+    # the engine alone, updated on every row, so the flag follows the fix row for row;
+    # the first row is before the profile's ACT, with no leg, and is flagged too (NOLEG1)
     flagged = [t for t, r in rows if isinstance(r["FPLCDI"], list)]
     no_fix = [t for t, r in run.rows if r["GPS_FIX_TYPE"] < 3]
-    assert flagged == no_fix and len(no_fix) > 200
+    no_leg = [t for t, r in rows if r["FPLSTATE"] == 0]
+    assert no_leg == [0.0] and no_leg[0] not in no_fix
+    assert flagged == no_leg + no_fix and len(no_fix) > 200
 
 
 # -- gps_link_loss_s / gps_status_loss_s: what the generator publishes (AER-4223)
