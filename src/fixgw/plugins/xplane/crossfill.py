@@ -139,6 +139,7 @@ PILOT_SETTLE_S = 2.0               # for X-Plane's course after a pilot action
 CMD_ACK_S = 5.0
 DTO_TOL_DEG = 5.0
 STATE_SUSP, STATE_OBS = 3, 4       # FPLSTATE
+PROC_APPROACH = (4, 5)             # FPLSfKIND of an approach and its missed
 # X-Plane's GPS ident (the active waypoint's), read over RREF one byte each.
 IDENT_RREF_BASE = 7000
 IDENT_LEN = 8
@@ -746,7 +747,7 @@ class Follow:
     def tick(self, now, read):
         """One look at both navigators; ``read(key)`` is the bus value."""
         k = self.xp_slot()
-        ours = int(read("FPLACTLEG") or 0)
+        ours = self._ours(read)
         if self.pending is not None:
             self._ack(now, read)
             return
@@ -833,9 +834,32 @@ class Follow:
             return "DTO"
         return "ACT"
 
+    def _ours(self, read):
+        """Our engine's leg as a point of ours (1-based), from FPLACTLEG,
+        which counts every slot: 0 for no leg, -1 for a slot with no point
+        (a leg with no fix, such as a CA)."""
+        slot = int(read("FPLACTLEG") or 0)
+        if slot == 0:
+            return 0
+        for k, p in enumerate(self.points, start=1):
+            if any(s == slot for s, _kind in (p.slots or ((k, 0),))):
+                return k
+        return -1
+
+    def _slot(self, k):
+        """The bus slot to command for point k: the approach's own copy of a
+        fix when X-Plane flies its approach plan (approach activation arms
+        the approach there), the en route one otherwise."""
+        pairs = self.points[k - 1].slots or ((k, 0),)
+        approach = self.last_plan == "approach"
+        for s, kind in pairs:
+            if (kind in PROC_APPROACH) == approach:
+                return s
+        return pairs[0][0]
+
     def _send(self, now, read, verb, k):
         seq = max(_cmd_seq(read("FPLCMD")), abs(int(read("FPLCMDACK") or 0))) + 1
-        line = "%d %s" % (seq, verb) if verb == "RESUME" else "%d %s %d" % (seq, verb, k)
+        line = "%d %s" % (seq, verb) if verb == "RESUME" else "%d %s %d" % (seq, verb, self._slot(k))
         self.pending = {"seq": seq, "for": k, "line": line, "at": now}
         self.done_for = k
         self.xf.log.info("xplane: crossfill: our engine follows X-Plane: FPLCMD %s", line)

@@ -1293,18 +1293,32 @@ def test_a_pilot_susp_on_our_engine_is_not_overridden(database):
     assert fplcmd(database) == ""
 
 
+# T1's bus slots: FPLACTLEG counts every one, legs with no fix included.
+T1_SLOTS_DOC = ("1 KSBA, 2 and 3 the SID's legs with no fix, 4 FLOUT, 5 RZS4, 6 RZS (the SID's), "
+                "7 RZS (V12's), 8 GVO (V12's), 9 GVO (the approach's), 10 NIRLE to 15 RW30, 16 HANNU, "
+                "17 and 18 WINCH, 19 KSMX")
+
+
+def t1_slots_hold(database):
+    """The points of T1 as loaded_plan gives them, each with its bus slots."""
+    pts = fpl.loaded_plan(database.read)[0].points
+    got = {p.ident: [s for s, _kind in p.slots] for p in pts}
+    assert got["RZS"] == [6, 7] and got["GVO"] == [8, 9]
+    assert got["RW30"] == [15] and got["HANNU"] == [16] and got["WINCH"] == [17, 18]
+    assert got["KSMX"] == [19]
+
+
 def test_approach_activation_and_the_missed_follow_x_plane(database):
     """On the bench (session aa4fbfe63134) X-Plane's primary plan stayed on
     the destination airport through the approach, and only its GPS ident
-    showed the approach plan active.  T1's slots, as the engine loads them
-    (the SID's legs with no fix dropped, GVO once): 4 RZS, 5 GVO, which also
-    opens X-Plane's approach plan, 6 NIRLE to 11 RW30, 12 HANNU, 14 KSMX."""
+    showed the approach plan active.  FPLACTLEG counts every slot, legs with
+    no fix included (T1_SLOTS_DOC): RZS en route is 7, GVO 8 en route and 9
+    opening the approach, RW30 15, HANNU 16."""
     b = follow_bridge(database, 1, route=T1, places=PROC_PLACES)
-    pts = fpl.loaded_plan(database.read)[0].points
-    assert [pts[k - 1].ident for k in (4, 5, 11, 12, 14)] == ["RZS", "GVO", "RW30", "HANNU", "KSMX"]
+    t1_slots_hold(database)
     here = (34.60, -120.00)
     gvo = PROC_PLACES["GVO"][1:3]
-    flying(database, 4, *here, crs=geo.bearing_deg(*here, *gvo))
+    flying(database, 7, *here, crs=geo.bearing_deg(*here, *gvo))
     xp_on(b, 6, ident="RZS")
     b.heartbeat(5)
     assert fplcmd(database) == ""
@@ -1315,22 +1329,23 @@ def test_approach_activation_and_the_missed_follow_x_plane(database):
     b.heartbeat(1)
     assert fplcmd(database) == ""
     # The pilot (here the driver) activates the approach: direct to its first
-    # entry, GVO, with the primary plan still on KSMX.
+    # entry, GVO, with the primary plan still on KSMX.  Our engine goes direct
+    # to the approach's own GVO, slot 9, not the en route one, slot 8.
     xp_on(b, 9, approach=0, ident="GVO")
     assert b.xf.follow.xp_slot() == 5
     b.heartbeat(3)
-    assert fplcmd(database) == "1 DTO 5"
+    assert fplcmd(database) == "1 DTO 9"
     database.write("FPLCMDACK", 1)
-    flying(database, 5)
+    flying(database, 9)
     b.heartbeat(1)
     assert b.bus("XFMSG") == ("XP LEG SET GVO", False)
     # At the MAP our engine suspends; X-Plane goes on to HANNU: RESUME, at once.
     xp_on(b, 9, approach=6, ident="RW30")
-    flying(database, 11)
+    flying(database, 15)
     database.write("FPLSTATE", 3)
     database.write("FPLSUSPMAP", 1)
     b.heartbeat(5)
-    assert fplcmd(database) == "1 DTO 5"
+    assert fplcmd(database) == "1 DTO 9"
     xp_on(b, 9, approach=7, ident="HANNU")
     b.heartbeat(1)
     assert fplcmd(database) == "2 RESUME"
@@ -1351,7 +1366,7 @@ def test_x_plane_flying_to_its_airport_before_the_approach_is_not_followed(datab
     route fix, with the approach not active, it flies to the airport, which
     our engine holds after the approach.  Our engine keeps its own leg."""
     b = follow_bridge(database, 1, route=T1, places=PROC_PLACES)
-    flying(database, 5)
+    flying(database, 8)
     xp_on(b, 8, ident="GVO")
     b.heartbeat(5)
     xp_on(b, 9, approach=0, ident="KSMX")
@@ -1379,3 +1394,21 @@ def test_a_plan_held_in_flight_reads_in_step_once_x_plane_has_it(database):
     assert b.ops() == []
     assert b.bus("XFSTAT") == (crossfill.IN_STEP, False)
     assert not b.xf.held
+
+
+def test_our_engines_slots_count_legs_with_no_fix(database):
+    """FPLACTLEG counts the slots of legs with no fix (a SID's CA, a
+    missed approach's climb), which the plan's points leave out: our engine
+    on HANNU, slot 16, is on X-Plane's HANNU (2026-12-16 rehearsal, where
+    the two were taken to differ)."""
+    b = follow_bridge(database, 0, route=T1, places=PROC_PLACES)
+    t1_slots_hold(database)
+    flying(database, 16)
+    xp_on(b, 9, approach=7, ident="HANNU")
+    b.heartbeat(30)
+    assert b.bus("XFMSG") == ("XP SENT 4", False)
+    assert b.bus("XFSTAT") == (crossfill.IN_STEP, False)
+    # Short of it, suspended at RW30: different, and said after the window.
+    flying(database, 15)
+    b.heartbeat(21)
+    assert b.bus("XFMSG") == ("XP LEG DIFFERS", False)
