@@ -127,12 +127,19 @@ compute:
     # navigator (EXTCRS/EXTCDI/EXTTF -- X-Plane's FMS on the bench, a
     # certified GNX in the aircraft) interchangeable sources, the BRGnSRC
     # precedent (compute.py selectFunction).
+    # With no active leg neither source has guidance, and GPSCRS/GPSCDI read
+    # failed so the HSI raises its NAV flag rather than a 000 needle and a
+    # centred bar (NOLEG1, fix-gateway#578). The internal plan flags FPLCRS/
+    # FPLCDI itself; an external navigator says so only by TO/FROM off
+    # (EXTTF 0: X-Plane's gps_fromto, a GNX's invalid APB), hence `valid`.
     - function: select
       inputs: ["GPSSRC", "FPLCRS", "EXTCRS"]
+      valid: [null, "EXTTF"]
       output: GPSCRS
       require_leader: false
     - function: select
       inputs: ["GPSSRC", "FPLCDI", "EXTCDI"]
+      valid: [null, "EXTTF"]
       output: GPSCDI
       require_leader: false
     - function: select

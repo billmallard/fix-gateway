@@ -964,6 +964,36 @@ def test_gpssrc_select_routes_internal_plan_vs_external_navigator():
     assert parent.db_get_item("GPSTF").value == 2
 
 
+
+def test_select_valid_gate_fails_an_external_navigator_with_to_from_off():
+    # NOLEG1 (fix-gateway#578): X-Plane's FMS with no active leg sends course
+    # 0 and deviation 0 with no flag; TO/FROM off (EXTTF 0) is the only sign.
+    # The gated option fails the output; the internal option is not gated.
+    parent = FakeParent()
+    crs = compute.selectFunction(["GPSSRC", "FPLCRS", "EXTCRS"], "GPSCRS", False,
+                                 valid=[None, "EXTTF"])
+    out = parent.db_get_item("GPSCRS")
+    crs("EXTCRS", value_tuple(0.0), parent)
+    crs("FPLCRS", value_tuple(45.0), parent)
+    crs("GPSSRC", value_tuple(1.0), parent)
+    assert out.fail is False and out.value == 0.0        # EXTTF never written: ungated
+
+    crs("EXTTF", value_tuple(0), parent)                 # TO/FROM off: no leg
+    assert out.fail is True and out.value == 0.0
+    crs("EXTCRS", value_tuple(310.0), parent)
+    crs("EXTTF", value_tuple(1), parent)                 # TO: a live leg
+    assert out.fail is False and out.value == 310.0
+    crs("EXTTF", value_tuple(1, fail=True), parent)      # the gate itself failed
+    assert out.fail is True
+
+    crs("GPSSRC", value_tuple(0.0), parent)              # internal: not gated by EXTTF
+    assert out.fail is False and out.value == 45.0
+
+
+def test_select_valid_gate_needs_one_entry_per_option():
+    with pytest.raises(ValueError):
+        compute.selectFunction(["GPSSRC", "FPLCRS", "EXTCRS"], "GPSCRS", False, valid=["EXTTF"])
+
 def test_navsrc_select_still_lands_gps_in_course_cdi_tofrom():
     # The pre-existing NAVSRC select (GPS = index 2) must still route whatever
     # the GPSSRC select produced on GPSCRS/GPSCDI/GPSTF into COURSE/CDI/TOFROM
