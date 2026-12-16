@@ -1,0 +1,37 @@
+2026-12-16T16:00:15Z start
+  /home/pyefis/src/fix-gateway aer-8256/nd-skips-arc-nup cd389855
+  /home/pyefis/src/pyEfis aer-8256/nd-skips-arc-nup d7ee7249
+  fixgw MainPID=864497 ActiveEnterTimestamp=Wed 2026-12-16 15:59:29 UTC 
+  pyefis MainPID=864540 ActiveEnterTimestamp=Wed 2026-12-16 15:59:36 UTC 
+initial @rMAPORIENT;1;00000 @rMAPNDMODE;1;00000 
+press 15 -> @rMAPORIENT;0;00000 @rMAPNDMODE;1;00000 
+frame /home/pyefis/bench-scratch/aer8256/t0_trkup.png
+track up, ARC held: @rMAPORIENT;0;00000 @rMAPNDMODE;1;00000 
+frame /home/pyefis/bench-scratch/aer8256/t1_arc.png
+press 16 -> @rMAPORIENT;0;00000 @rMAPNDMODE;2;00000 
+frame /home/pyefis/bench-scratch/aer8256/t2_ctr.png
+press 16 -> @rMAPORIENT;0;00000 @rMAPNDMODE;0;00000 
+frame /home/pyefis/bench-scratch/aer8256/t3_off.png
+press 16 -> @rMAPORIENT;0;00000 @rMAPNDMODE;1;00000 
+frame /home/pyefis/bench-scratch/aer8256/t4_arc.png
+press 15 -> @rMAPORIENT;1;00000 @rMAPNDMODE;1;00000 
+frame /home/pyefis/bench-scratch/aer8256/n0_arc_held.png
+press 16 -> @rMAPORIENT;1;00000 @rMAPNDMODE;2;00000 
+frame /home/pyefis/bench-scratch/aer8256/n1_ctr.png
+press 16 -> @rMAPORIENT;1;00000 @rMAPNDMODE;0;00000 
+frame /home/pyefis/bench-scratch/aer8256/n2_off.png
+press 16 -> @rMAPORIENT;1;00000 @rMAPNDMODE;2;00000 
+frame /home/pyefis/bench-scratch/aer8256/n3_ctr.png
+press 16 -> @rMAPORIENT;1;00000 @rMAPNDMODE;0;00000 
+frame /home/pyefis/bench-scratch/aer8256/n4_off.png
+press 15 -> @rMAPORIENT;0;00000 @rMAPNDMODE;0;00000 
+frame /home/pyefis/bench-scratch/aer8256/r0_trkup_off.png
+press 16 -> @rMAPORIENT;0;00000 @rMAPNDMODE;1;00000 
+frame /home/pyefis/bench-scratch/aer8256/r1_arc.png
+press 15 -> @rMAPORIENT;1;00000 @rMAPNDMODE;1;00000 
+frame /home/pyefis/bench-scratch/aer8256/r2_nup_arc.png
+2026-12-16T16:01:04Z end
+  /home/pyefis/src/fix-gateway aer-8256/nd-skips-arc-nup cd389855
+  /home/pyefis/src/pyEfis aer-8256/nd-skips-arc-nup d7ee7249
+  fixgw MainPID=864497 ActiveEnterTimestamp=Wed 2026-12-16 15:59:29 UTC 
+  pyefis MainPID=864540 ActiveEnterTimestamp=Wed 2026-12-16 15:59:36 UTC 
