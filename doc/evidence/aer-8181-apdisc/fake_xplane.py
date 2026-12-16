@@ -4,7 +4,9 @@ X-Plane's behaviour.
 Answers RREF subscriptions at 10 Hz with a GFC-700 in HDG/ALT cruise. The
 servos come on 3 s after the first subscription. CMND servos_off_any and
 servos_on move them; DREF rel_otto 6 drops them and refuses servos_on until
-rel_otto 0. Every other dataref reads 0. Stdlib only.
+rel_otto 0. xpbench/guard/watch_servos starts at 1, as the driver sets it:
+while it is 1, servos dropping "pauses" the sim and it answers nothing more,
+as the real session ends. Every other dataref reads 0. Stdlib only.
 
 Usage: fake_xplane.py [--port 49100]
 """
@@ -29,6 +31,7 @@ sock.bind(("127.0.0.1", a.port))
 sock.settimeout(0.1)
 subs = {}           # (addr) -> {index: dref}
 servos, failed, first = 0, False, None
+guard, tripped = 1, False
 last = 0.0
 while True:
     try:
@@ -38,7 +41,10 @@ while True:
     if data and data[:4] == b"RREF":
         _h, freq, index, path = struct.unpack("<4sxii400s", data[:413])
         dref = path.rstrip(b"\x00").decode()
-        subs.setdefault(addr, {})[index] = dref
+        if freq == 0:
+            subs.get(addr, {}).pop(index, None)
+        else:
+            subs.setdefault(addr, {})[index] = dref
         first = first or time.time()
     elif data and data[:4] == b"CMND":
         cmd = data[5:].rstrip(b"\x00").decode()
@@ -50,6 +56,8 @@ while True:
     elif data and data[:4] == b"DREF":
         _h, value, path = struct.unpack("<4sxf500s", data[:509])
         dref = path.rstrip(b"\x00").decode()
+        if dref == "xpbench/guard/watch_servos":
+            guard = int(value)
         if dref.endswith("rel_otto"):
             failed = value == 6
             if failed:
@@ -58,13 +66,17 @@ while True:
     if first and servos == 0 and not failed and time.time() - first > 3 \
             and last and first > 0:
         servos, first = 1, -1.0         # once: the driver's engage
-    if time.time() - last >= 0.1:
+    if guard and servos == 0 and first == -1.0 and not tripped:
+        tripped = True
+        print("GUARD autopilot servos dropped -- paused", flush=True)
+    if time.time() - last >= 0.1 and not tripped:
         last = time.time()
         for addr, refs in subs.items():
             body = b""
             for index, dref in refs.items():
                 name = dref.rsplit("/", 1)[-1]
-                v = servos if name == "servos_on" else VALUES.get(name, 0)
+                v = (servos if name == "servos_on" else guard if dref == "xpbench/guard/watch_servos"
+                     else VALUES.get(name, 0))
                 body += struct.pack("<If", index, float(v))
             for i in range(0, len(body), 8 * 100):
                 sock.sendto(b"RREF," + body[i:i + 800], addr)

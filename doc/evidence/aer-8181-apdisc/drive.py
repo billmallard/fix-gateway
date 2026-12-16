@@ -13,6 +13,13 @@ would, against live X-Plane, and logs the disconnect keys at 10 Hz:
 
 Between steps the autopilot is re-engaged with APCMD AP. Stdlib only.
 
+First it turns off the xplane-bench plugin's servo guard
+(xpbench/guard/watch_servos 0), as the driver's own external-controller
+session kind does, and reads it back over RREF. With the guard on, the first
+disconnect pauses the sim and ends the session (session 8b9dcf6d0965,
+2026-12-16: aborted "autopilot servos dropped" 2.4 s after step A). The
+low-airspeed and ground guards stay on.
+
 Usage: drive.py <outdir> [--xp HOST] [--xp-port N] [--netfix-port N]
 Stops on <outdir>/STOP. Writes keys.csv, steps.jsonl and drive.log.
 """
@@ -35,6 +42,7 @@ os.makedirs(a.out, exist_ok=True)
 STOP = os.path.join(a.out, "STOP")
 KEYS = ("APENG", "APDISC", "APDISCSRC", "APLAT", "APVERT", "APMSG", "BTN30")
 FAIL = "sim/operation/failures/rel_otto"
+GUARD = "xpbench/guard/watch_servos"
 
 logf = open(os.path.join(a.out, "drive.log"), "a", buffering=1)
 stepf = open(os.path.join(a.out, "steps.jsonl"), "a", buffering=1)
@@ -155,6 +163,45 @@ def dref(path, value):
                 (a.xp, a.xp_port))
 
 
+def read_dref(path, timeout=5.0):
+    """One dataref's value over RREF on a socket of our own, or None."""
+    r = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    r.bind(("0.0.0.0", 0))
+    r.settimeout(0.5)
+    req = lambda hz: r.sendto(struct.pack("<4sxii400s", b"RREF", hz, 7, path.encode()),
+                              (a.xp, a.xp_port))
+    req(5)
+    value, t0 = None, time.time()
+    try:
+        while time.time() - t0 < timeout:
+            try:
+                data, _ = r.recvfrom(2048)
+            except socket.timeout:
+                continue
+            if data[:4] == b"RREF" and len(data) >= 13:
+                index, v = struct.unpack_from("<If", data, 5)
+                if index == 7:
+                    value = v
+                    break
+    finally:
+        req(0)
+        r.close()
+    return value
+
+
+def guard_off():
+    """The servo guard off, read back; up to three tries."""
+    for _ in range(3):
+        dref(GUARD, 0)
+        time.sleep(0.5)
+        v = read_dref(GUARD)
+        if v is not None and int(round(v)) == 0:
+            step("0-guard", "xpbench servo guard off (read back 0)", True)
+            return True
+    step("0-guard", "xpbench servo guard still on (read %r): no disconnect made" % v, False)
+    return False
+
+
 def engaged(s):
     return s.get("APENG") == "True"
 
@@ -188,7 +235,7 @@ threading.Thread(target=logger, daemon=True).start()
 log("drive: netfix 127.0.0.1:%d, sim %s:%d" % (a.netfix_port, a.xp, a.xp_port))
 t = wait_for(engaged, a.wait_s)
 step("0-live", "X-Plane's autopilot engaged on the private bus", t is not None, after_s=t)
-if t is not None:
+if t is not None and guard_off():
     time.sleep(10)
     pilot_case("A-head", "APCMD DISC while engaged", lambda: request("DISC"))
     time.sleep(2)
