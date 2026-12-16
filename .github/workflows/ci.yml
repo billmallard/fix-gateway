@@ -353,8 +353,14 @@ jobs:
         short=${GITHUB_SHA::7}
         assets="records/verification.json records/junit.xml requirements-flown.lock.txt sbom.cdx.json"
         python tools/flown_baseline.py safety --repos "$GITHUB_REPOSITORY" "$OTHER_REPO" > safety.md
+        # AER-8251: CERT7's "flown baseline" means the configuration meant to be
+        # flown, not one that has flown, and a public reader takes the release page
+        # literally. The title says "Baseline" and the body opens with the flight
+        # status. Change both when a baseline is first installed in an aircraft.
         {
-          echo "Promotion of \`qa\` to \`master\` at $GITHUB_SHA ([CI run]($RUN_URL)), the flown baseline \`$TAG\`."
+          echo "Not yet flown in an aircraft; tested on the bench and in X-Plane."
+          echo
+          echo "Promotion of \`qa\` to \`master\` at $GITHUB_SHA ([CI run]($RUN_URL)), the baseline \`$TAG\`."
           echo
           cat pair.txt
           echo
@@ -387,7 +393,7 @@ jobs:
         flags=""
         [ "$BUILD_RESULT" = "success" ] || flags="--prerelease"
         gh release create "$TAG" --verify-tag $flags \
-          --title "Flown baseline $TAG ($short)" --notes-file notes.md $assets
+          --title "Baseline $TAG ($short)" --notes-file notes.md $assets
 
   # SYN3: every committed scenario profile (src/fixgw/sim/profiles/) flown
   # headless through the navigation engine, its checks: evaluated against the

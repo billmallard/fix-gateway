@@ -7,6 +7,12 @@ promotion the same day), and a GitHub Release of the same name. The lookups are
 `tools/flown_baseline.py`, kept identical in both repos and tested in
 `tests/tools/test_flown_baseline.py`.
 
+- **The title and the first line say it has not flown.** The release is titled
+  `Baseline <tag> (<sha>)`, and its notes open with "Not yet flown in an aircraft;
+  tested on the bench and in X-Plane." In CERT7, "flown baseline" means the
+  configuration meant to be flown, not one that has flown, and a public reader takes
+  the release page literally (AER-8251). Change both when a baseline is first
+  installed in an aircraft.
 - **The tag message names the pyEfis baseline it flies with.** Both repos promoted on
   the same day share one tag name, so whichever is tagged second finds the first and
   names it as a confirmed pair. The one tagged first names the other's master commit
