@@ -138,12 +138,18 @@ RADAR and METAR, in place of the DECLUTTER key it had:
 - **ND steps the navigation display off, arc, centred, off.** pyEfis's map-ND
   button writes `MAPNDMODE` in that order, the order the glass ND button on
   the map-controls test screen always used, and a map shows the ND only if
-  its `nd_mode_key` names the key; the stock screens' maps do. The key shows
-  the mode set, not the one drawn: a north-up map draws an ARC setting as the
-  centred rose (MAPORIENT2), and the key still reads ARC, so TRK UP brings the
-  arc back. The slot, `TSBTN167`, came with the key: 67 touchscreen buttons
-  per node (`s`). A pyEfis without the map-ND binding does nothing on a
-  press.
+  its `nd_mode_key` names the key; the stock screens' maps do. The slot,
+  `TSBTN167`, came with the key: 67 touchscreen buttons per node (`s`). A
+  pyEfis without the map-ND binding does nothing on a press.
+- **Under N UP, ND skips ARC, and a held ARC is grey** (NDNUP1). A north-up
+  map draws an ARC setting as the centred rose (MAPORIENT2), so pyEfis's
+  map-ND button steps off, centred, off while `MAPORIENT` is 1, and from a
+  held ARC goes to centred. An ARC set before the flip to N UP is kept, not
+  rewritten, so TRK UP brings the arc back. The key still shows the mode
+  set, ARC, but grey (`grey: {value: 1, while: MAPORIENT, is: 1}`), so the
+  head never shows a white ARC the map does not draw. OFF and CTR, and ARC
+  under TRK UP, are white. A pyEfis that predates the skip still steps
+  through ARC, and the key shows it grey.
 - **The centre names the layer in what fits inside a lit ring.** The firmware
   draws a lit ring over a wide centre: `NAVAID` ran into it, so the navaids key
   reads NAVS; airports, waypoints and airways read APT, WPT and AWY,
@@ -165,7 +171,8 @@ RADAR and METAR, in place of the DECLUTTER key it had:
 
 Left, each layer at its default: standard style, radar and METAR off, track
 up. Right, nav style with radar, METAR, waypoints and airways on, roads,
-rivers, traffic and airspace off, and north up. Drawn by the firmware's own renderer (`images/tessera/README.md`):
+rivers, traffic and airspace off, north up, and the ND on the arc, drawn grey
+because a north-up map draws it as the centred rose (NDNUP1). Drawn by the firmware's own renderer (`images/tessera/README.md`):
 
 ![The map page at its defaults and with weather on](images/tessera/map_layers.png)
 
@@ -225,6 +232,7 @@ keys:
 | `station` | A station key, as `{1: PILOT, 2: COPILOT, other: PASSENGER}`: its centre is `text` with `{s}` as the station shown, its label the station's name, and a press shows the next station, after the last the first. It writes nothing. |
 | `only` | On a lamp key, `{stations: [1, 2], label: CREW ONLY}`: at any other station the key is grey with that label, and a press writes nothing. |
 | `fixed` | On a lamp key, `{stations: [1], label: ALWAYS ON}`: at those stations the state cannot change. The key shows it, with that label when on, and a press writes nothing. On a step key, the same: at those stations it shows the value under that label and takes no press (MODE's `SET BY CREW`). |
+| `grey` | On a key with `show` and `enum`, `{value: 1, while: MAPORIENT, is: 1}`: the value `value` (one `enum` names) is drawn grey while the key `while` holds `is`. The key still shows the value, and a press does what it always does. An old, bad or failed `while` greys nothing, and an old value stays amber. Not with `caution`. The map page's ND key greys ARC under N UP (NDNUP1). |
 | `caution` | Whole-number values of `show` that are a caution, as `[2, 4, 5]`: drawn amber. Old, bad or failed shows `NO DATA` in amber too, so the key never shows a stale value. |
 | `color` | The centre text colour as `#RRGGBB`. The panel decides whether a colour is valid. |
 | `confirm` | `true`: the press is sent only after a 600 ms hold (the panel's `cf`). |
