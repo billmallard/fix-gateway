@@ -219,7 +219,7 @@ GPS_ACCURACY_VERTICAL: {..., readers: {gdl90_out: 'requires: the geo altitude''s
 ```
 
 The readers declared so far are gdl90_out, fpl_exchange, flightplan, compute (a
-function's `inputs`), xplane (`send:`, `dataref_writes:` and its autopilot
+function's `inputs`, and the keys of wind_triangle's `gate`), xplane (`send:`, `dataref_writes:` and its autopilot
 adapter), canfix (`outputs`), tessera (`show:`, and the state keys its autopilot mode keys light from) and mavlink. pyEfis is not
 declared here: ARCHG2 checks pyEfis from its side.
 
@@ -235,7 +235,7 @@ too. A class that subclasses a fix-gateway class imported by name
 (`from fixgw.autopilot import Adapter`) takes the base class's reads and read
 wrappers: the autopilot adapters read `APCMD` and `APCMDSEQ` in
 `fixgw/autopilot.py`, and those reads are xplane's and mavlink's. Shipped YAML reads are listed in `READ_YAML` in the scanner: compute's
-`inputs`, a canfix map's `outputs`, X-Plane's `send` and `dataref_writes`, the
+`inputs`, magvar's `altitude` and the keys of wind_triangle's `gate` (WIND2), a canfix map's `outputs`, X-Plane's `send` and `dataref_writes`, the
 tessera page's `show`, and gdl90_out's `geo_altitude_key`.
 
 - **A declared reader with no read in its code fails.**

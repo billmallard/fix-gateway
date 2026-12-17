@@ -1092,6 +1092,8 @@ def test_the_read_scan_sees_gdl90_out_through_its_wrappers(catalog):
     seen = ckw.proven_reads(reads)
     assert ("NAVSRC", "compute") in seen             # compute.yaml inputs
     assert ("CHT16", "compute") in seen              # templated input CHT1c
+    assert ("ROLL", "compute") in seen               # a wind_triangle `gate` key (WIND2)
+    assert ("ALAT", "compute") in seen
     assert ("ALTSEL", "canfix") in seen              # map.yaml outputs
     assert ("XPHSISRC", "xplane") in seen            # xplane.yaml dataref_writes
     assert ("MAPRANGE", "tessera") in seen           # tessera page `show`
@@ -1123,6 +1125,36 @@ def test_a_declared_reader_with_no_read_in_its_code_fails(catalog, tmp_path):
         root = tree(tmp_path / name, {GDL90: body})
         reads = ckw.scan_reads(root, catalog)
         assert ckw.check_readers(catalog, reads, reg, settings) == want, name
+
+
+COMPUTE_YAML = "src/fixgw/config/connections/compute.yaml"
+
+
+def test_a_wind_gate_key_is_a_compute_read_both_ways(catalog, tmp_path):
+    # WIND2 (fix-gateway#546): ROLL is read only as a mapping key under
+    # wind_triangle's `gate:`. A compute.yaml whose gate drops ROLL fails the
+    # declared-reader check; a register without ROLL's compute cell gets the
+    # undeclared-read notice; the shipped pair passes both.
+    reg = ckw.load_yaml(ROOT, ckw.REGISTER)
+    roll = {"ROLL": dict(reg["ROLL"], readers={"compute": reg["ROLL"]["readers"]["compute"]},
+                         on_invalid={"compute": reg["ROLL"]["on_invalid"]["compute"]})}
+    settings = ckw.module_settings(ROOT)
+    with open(os.path.join(ROOT, COMPUTE_YAML)) as f:
+        text = f.read()
+    gate = "        ROLL: {max: 10.0}\n"
+    assert text.count(gate) == 1
+    for name, body, want in (("shipped", text, []),
+                             ("mutant", text.replace(gate, ""), [
+                                 "ROLL: writers.yaml lists compute as a reader, and the scan "
+                                 "finds no read of it in compute's code; remove the reader, or "
+                                 "read the key under a name the scan sees (doc/key_writers.md)"])):
+        root = tree(tmp_path / name, {COMPUTE_YAML: body})
+        reads = ckw.scan_reads(root, catalog)
+        assert ckw.check_readers(catalog, reads, roll, settings) == want, name
+    reads = ckw.scan_reads(tree(tmp_path / "unregistered", {COMPUTE_YAML: text}), catalog)
+    bare = {"ROLL": dict(roll["ROLL"], readers={}, on_invalid={}), "TAS": reg["TAS"]}
+    assert "notice: compute reads ROLL, and writers.yaml does not list it as a reader" \
+        in ckw.reader_notices(reads, bare)
 
 
 CAT_RD = dict(CAT, **{k: {"key": k, "units": "", "type": "int", "description": k}
