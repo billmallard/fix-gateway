@@ -52,6 +52,7 @@ class Bench:
         self.steer = steer.Steer(self.parent, self.sent.append, rate_hz=10,
                                  clock=self.clock)
         _set(database, "GPSSRC", 0)
+        _set(database, "FPLSTATE", 1)           # LEG
         self.guidance(134.1, 0.2)
 
     def guidance(self, crs, cdi, **flags):
@@ -145,6 +146,30 @@ def test_each_bad_input_clears_the_flag(bench):
             item = bench.db.get_raw_item(key)
             item.set(item.value[0], **{flag: True})
             _cleared(bench)
+
+
+def test_no_active_leg_clears_the_flag(bench):
+    bench.poll()
+    bench.drefs()
+    _set(bench.db, "FPLSTATE", 0)
+    _cleared(bench)
+    for state in (1, 2, 3, 4):                  # LEG, DIRECT, SUSP, OBS
+        _set(bench.db, "FPLSTATE", state)
+        bench.poll()
+        assert (OVERRIDE, 1.0) in bench.drefs(), state
+
+
+def test_a_fresh_database_does_not_steer(database):
+    """The gateway's first seconds: GPSSRC 0, and FPLCRS and FPLCDI at their
+    initial values, not yet written by the engine and not yet old."""
+    sent = []
+    clock = Clock()
+    s = steer.Steer(plugin_base.PluginBase("xplane", {}, {}), sent.append,
+                    clock=clock)
+    for _ in range(5):
+        clock.t += 0.1
+        s.poll()
+    assert sent == [] and not s.steering
 
 
 def test_expired_guidance_clears_the_flag(bench):
@@ -294,13 +319,14 @@ def _read(database, key):
 def _fresh_guidance(database, stop):
     """The engine's writes, kept fresh as the flight plan plugin would."""
     while not stop.wait(0.2):
-        for key in ("FPLCRS", "FPLCDI"):
+        for key in ("FPLSTATE", "FPLCRS", "FPLCDI"):
             item = database.get_raw_item(key)
             item.set(item.value[0])
 
 
 def test_the_plugin_steers_the_stand_in_and_hands_it_back(database, xplane):
     _set(database, "GPSSRC", 1)
+    _set(database, "FPLSTATE", 1)
     _set(database, "FPLCRS", 200.0, old=False, bad=False, fail=False)
     _set(database, "FPLCDI", -0.2, old=False, bad=False, fail=False)
     stop = threading.Event()

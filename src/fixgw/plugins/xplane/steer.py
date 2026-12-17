@@ -31,6 +31,10 @@ The flag is cleared, and X-Plane's navigator given back the needle, when:
 
 - ``GPSSRC`` goes to 1 (the pilot hands the needle to X-Plane's navigator);
 - ``FPLCRS`` or ``FPLCDI`` is old, bad or failed (no guidance to fly);
+- ``FPLSTATE`` is 0 (NONE): no leg is active.  This also covers the gateway's
+  first seconds, before the engine's first write, when ``FPLCRS`` and
+  ``FPLCDI`` still hold their initial 0 and are not yet old (seen on the
+  bench rehearsal: course 0 written for 2 s);
 - the plugin stops.
 
 A clear is sent for ``CLEAR_REPEAT_S`` at the loop's rate, since one lost UDP
@@ -66,7 +70,7 @@ HDEF_DREF = "sim/cockpit/radios/gps_hdef_dot"
 # the needle right, fly right.
 DOTS_PER_FULL_SCALE = 2.5
 
-KEYS = ("GPSSRC", "FPLCRS", "FPLCDI")
+KEYS = ("GPSSRC", "FPLSTATE", "FPLCRS", "FPLCDI")
 CLEAR_REPEAT_S = 1.0
 
 # X-Plane's GPS computer: the datarefs ``override_gps`` hands to the writer.
@@ -124,6 +128,8 @@ class Steer(XplaneAdapter):
         """(course, deviation) to fly, or None for X-Plane's own navigator."""
         src = self.parent.db_read("GPSSRC")
         if int(src[0]) != 0:
+            return None
+        if int(self.parent.db_read("FPLSTATE")[0]) == 0:
             return None
         crs = self.parent.db_read("FPLCRS")
         cdi = self.parent.db_read("FPLCDI")
