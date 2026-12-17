@@ -422,7 +422,7 @@ as issues under the Tessera epic (billmallard/fix-gateway#323) after Architectur
 | XPDR3 | pyEfis | AVIONICS | M | The `xpdr` glass instrument, the page's twin, with its `InstrumentSpec`, preview, tests and the three FHA rows |
 | XPDR4 | makerplane-data | AVIONICS-DATA | M | The instrument in the Panel Editor (palette from pyEfis's schema, the editor twin, oracle and round-trip tests), the `vfr_code` adapter setting on config pull, and the IDENT lines in `control_bindings.md` |
 | XPDR5 | canfix-spec | AVIONICS | S | 274 b6/b7 and its rules, 1236's remarks and FIX Id, and the four new parameters in section 7 |
-| XPDR6 | fix-gateway | AVIONICS | S | The canfix bridge as plugin code (section 7): 274 b0-b4 and 1236 now, and XPDR5's new parameters, for the installations section 7 names. The CAN control-head case waits for its grant. Product re-checks the size |
+| XPDR6 | fix-gateway | AVIONICS | M | The canfix bridge as plugin code (section 7): 274 b0-b4 and 1236 now, and XPDR5's new parameters, for the installations section 7 names. The CAN control-head case waits for its grant. M, not S: two installations, each way, with its own writer rows (Product, re-checked on AER-8341) |
 
 Order: XPDR1 first; XPDR2, XPDR3 and XPDR5 after it; XPDR4 after XPDR3; XPDR6 after XPDR1
 and XPDR5.
