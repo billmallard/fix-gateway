@@ -110,9 +110,16 @@ def read(key):
     return v[0], v[2]       # value, old
 
 
+def bus_seq(database):
+    """The seq of the APCMD line on the bus, 0 for none."""
+    line = database.read("APCMD")[0].split()
+    return int(line[0]) if line and line[0].isdigit() else 0
+
+
 def press(database, request):
-    database.write("APCMD", request)
-    database.write("APCMDSEQ", database.read("APCMDSEQ")[0] + 1)
+    """What a control head does: one APCMD line, "<seq> VERB", its seq one
+    past the line on the bus (AFC9)."""
+    database.write("APCMD", "%d %s" % (bus_seq(database) + 1, request))
 
 
 def sent_modes(mav):
@@ -343,18 +350,35 @@ def test_only_the_quorum_leader_turns_requests_into_mavreq(database):
     assert not [k for k, _v in parent.writes if k.startswith("MAVREQ")]
 
 
-def test_the_counter_at_start_is_a_baseline_not_a_request(database):
-    database.write("APCMD", "AP")
-    database.write("APCMDSEQ", 41)
+def test_the_line_at_start_is_not_a_request(database):
+    database.write("APCMD", "41 AP")
     adapter, mav, parent, _c = make(database)
     adapter.heartbeat(0)
     mav.checkMode()
-    database.write("APCMDSEQ", 41)       # a client re-sending the same count
+    database.write("APCMD", "41 AP")     # a client re-sending its last line
     mav.checkMode()
     assert mav.conn.sent == []
-    database.write("APCMDSEQ", 0)        # the gateway restarted: a new request
+    database.write("APCMD", "1 AP")      # the gateway restarted: a new request
     mav.checkMode()
     assert sent_modes(mav) == [7]
+
+
+def test_two_heads_with_crossed_presses_and_equal_seqs(database):
+    """AFC9: two heads read the bus, then press before either sees the
+    other's write, so both send seq 5.  Each request is acted on once: NAV
+    flies the active waypoint, then AP disconnects.  On the two-key channel
+    (APCMD, then APCMDSEQ) the same presses, interleaved, sent AP once and
+    lost NAV; with the counters 5 and 6, AP twice."""
+    database.write("APCMD", "4 VS")
+    adapter, mav, parent, _c = make(database)
+    adapter.heartbeat(7)                             # CRUISE, engaged
+    pyefis = "%d NAV" % (bus_seq(database) + 1)     # each head reads seq 4 ...
+    tessera = "%d AP" % (bus_seq(database) + 1)
+    database.write("APCMD", pyefis)                  # ... then both write
+    database.write("APCMD", tessera)
+    adapter.poll(mav)
+    assert [k for k, v in parent.writes if k.startswith("MAVREQ") and v] \
+        == ["MAVREQGUIDED", "MAVREQTRIM"]         # NAV, then AP off (mode 0)
 
 
 def test_request_with_no_heartbeat_is_refused(database):

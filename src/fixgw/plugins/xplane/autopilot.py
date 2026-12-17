@@ -13,7 +13,7 @@
 """X-Plane as the autopilot source (AFC2, AER-5806).
 
 The head asks, the autopilot decides (doc/autopilot_keys.md). This adapter
-turns each pilot request (``APCMD``, acted on when ``APCMDSEQ`` changes) into
+turns each pilot request (``APCMD``, one ``"<seq> VERB"`` line per request) into
 the matching X-Plane autopilot command, and writes the state X-Plane reports
 back into the autopilot keys: engaged flags, active and armed modes, the
 flight director, the supported requests and a message for the pilot. It also
@@ -36,8 +36,9 @@ Three rules keep the annunciation honest:
 - **Publish only from fresh data.** State is written only when every
   dataref it is built from has been heard within ``FRESH_S``. When X-Plane
   stops sending, nothing is written and the keys go old by their own tol.
-- **Never replay a request.** ``APCMDSEQ`` is read as a baseline at start;
-  only a later change is a request.
+- **Never replay a request.** ``APCMD`` is ``"<seq> VERB"`` (AFC9): each
+  write is one request, what is on the key at start is not, and a line
+  already acted on is not acted on again.
 
 The disconnect alert (APDISC1, AER-8181): ``APDISC`` latches whenever
 ``servos_on`` goes from 1 to 0, and ``APDISCSRC`` says whose it was. It is
@@ -55,7 +56,7 @@ import queue
 import struct
 import time
 
-from fixgw.autopilot import Adapter
+from fixgw.autopilot import Adapter, BadLine
 from fixgw.autopilot_names import REQUESTS
 from fixgw.plugins.xplane.adapter import XplaneAdapter
 
@@ -611,6 +612,9 @@ class Autopilot(Adapter, XplaneAdapter):
 
     def _command(self, request, now):
         raw = self.raw
+        if isinstance(request, BadLine):
+            self._say(request.text, now)
+            return
         if request not in REQUESTS:
             self._say("Unknown request {}".format(request or '""'), now)
             return

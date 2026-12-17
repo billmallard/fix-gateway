@@ -236,7 +236,7 @@ xplane:
 
     # ---------------------------------------------------------------------
     # X-Plane as the autopilot source (AFC2, doc/autopilot_keys.md). The
-    # control head writes requests (APCMD, then APCMDSEQ); this presses the
+    # control head writes requests (APCMD, "<seq> VERB"); this presses the
     # matching X-Plane autopilot command, and writes what X-Plane reports
     # back into the state, flight director and health keys (APENG, APLAT,
     # FDPITCH, APCAPS, APMSG, ...). Nothing is written while X-Plane is

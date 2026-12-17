@@ -29,7 +29,7 @@ XPLANE_STATE = ("APENG", "FDENG", "YDENG", "APLAT", "APLATARM", "APVERT",
 MAVLINK_STATE = ("APENG", "FDENG", "YDENG", "APLAT", "APLATARM", "APVERT",
                  "APVERTARM", "APALTCAP", "APCAPS", "APMSG", "APDISC",
                  "APDISCSRC")
-READ = ("APCMD", "APCMDSEQ")
+READ = ("APCMD",)
 XPLANE_TARGETS = ("ALTSEL", "VSSEL", "IASSEL", "HEADBUG", "NAV1CRS",
                   "NAV2CRS", "BARO")
 
@@ -71,7 +71,7 @@ class Probe:
         self.asked.append(key)
         if key in self.missing:
             raise KeyError(key)
-        return object()
+        return SimpleNamespace(timestamp=0, value=("",))
 
     def db_read(self, key):
         return (0, False, False, False, False, False)
@@ -118,8 +118,10 @@ def mavlink(database):
 
 
 def press(database, request):
-    database.write("APCMD", request)
-    database.write("APCMDSEQ", database.read("APCMDSEQ")[0] + 1)
+    """What a head does: one APCMD line, its seq one past the bus's."""
+    line = database.read("APCMD")[0].split()
+    seq = int(line[0]) if line and line[0].isdigit() else 0
+    database.write("APCMD", "%d %s" % (seq + 1, request))
 
 
 # --------------------------------------------------------------------------
@@ -128,15 +130,17 @@ def press(database, request):
 def test_xplane_checks_its_state_request_and_target_keys():
     parent = Probe("xplane")
     assert xp_ap.Autopilot(parent, lambda p: None).enabled is True
-    assert tuple(parent.asked) == XPLANE_STATE + READ + XPLANE_TARGETS
-    assert parent.subscribed == ["APCMDSEQ"]
+    # The last is the request channel taking APCMD's write at start.
+    assert tuple(parent.asked) == XPLANE_STATE + READ + XPLANE_TARGETS \
+        + ("APCMD",)
+    assert parent.subscribed == ["APCMD"]
 
 
 def test_mavlink_checks_its_state_and_request_keys():
     parent = Probe("mavlink")
     assert mav_ap.Autopilot(parent).enabled is True
-    assert tuple(parent.asked) == MAVLINK_STATE + READ
-    assert parent.subscribed == ["APCMDSEQ"]
+    assert tuple(parent.asked) == MAVLINK_STATE + READ + ("APCMD",)
+    assert parent.subscribed == ["APCMD"]
 
 
 def test_mavlink_runs_without_the_keys_it_does_not_provide():
@@ -145,14 +149,14 @@ def test_mavlink_runs_without_the_keys_it_does_not_provide():
 
 
 def test_xplane_missing_keys_message(caplog):
-    parent = Probe("xplane", missing=("FDROLL", "APCMDSEQ", "BARO"))
+    parent = Probe("xplane", missing=("FDROLL", "APCMD", "BARO"))
     with caplog.at_level(logging.ERROR):
         adapter = xp_ap.Autopilot(parent, lambda p: None)
     assert adapter.enabled is False
     assert parent.subscribed == []
     assert caplog.messages == [
         "xplane: autopilot adapter off: the database has no FDROLL, "
-        "APCMDSEQ, BARO (add database/autopilot.yaml); ALTSEL, VSSEL, "
+        "APCMD, BARO (add database/autopilot.yaml); ALTSEL, VSSEL, "
         "IASSEL, HEADBUG, NAV1CRS, NAV2CRS, BARO are not kept in step with "
         "the sim either"]
 
@@ -196,7 +200,6 @@ def test_xplane_refusals_on_apmsg_and_in_the_log(database, caplog):
     xplane_reply(adapter, clock)
     with caplog.at_level(logging.INFO):
         for request, said in (
-                ("", 'Unknown request ""'),
                 (LONG, "Unknown request " + LONG),
                 ("TRK", "TRK is not available on this autopilot")):
             caplog.clear()
@@ -218,7 +221,6 @@ def test_mavlink_refusals_on_apmsg_and_in_the_log(database, caplog):
     adapter.heartbeat(0)
     with caplog.at_level(logging.INFO):
         for request, said in (
-                ("", 'Unknown request ""'),
                 (LONG, "Unknown request " + LONG),
                 ("VS", "VS is not available on this autopilot"),
                 ("NAV", "NAV refused: engage AP first")):
@@ -237,13 +239,67 @@ def test_mavlink_refusals_on_apmsg_and_in_the_log(database, caplog):
 
 
 # --------------------------------------------------------------------------
+# The request line (AFC9): "<seq> VERB", one write per request
+# --------------------------------------------------------------------------
+BARE = 'APCMD "HDG" is not "<seq> VERB"'
+
+
+def test_xplane_refuses_a_line_with_no_seq(database, caplog):
+    """A head from before AFC9 writes the bare verb: refused on APMSG, never
+    pressed, so a mismatched head is seen, not silently ignored."""
+    sent = []
+    parent = Recorder("xplane")
+    clock = Clock()
+    adapter = xp_ap.Autopilot(parent, sent.append, clock=clock)
+    xplane_reply(adapter, clock)
+    sent.clear()
+    with caplog.at_level(logging.INFO):
+        database.write("APCMD", "HDG")
+        adapter.poll()
+    assert database.read("APMSG")[0] == BARE
+    assert "xplane: autopilot: " + BARE in caplog.messages
+    assert not [p for p in sent if p[:4] == b"CMND"]
+
+
+def test_mavlink_refuses_a_line_with_no_seq(database, caplog):
+    adapter, mav, parent, _clock = mavlink(database)
+    adapter.heartbeat(7)
+    with caplog.at_level(logging.INFO):
+        database.write("APCMD", "AP")
+        adapter.poll(mav)
+    assert database.read("APMSG")[0] == 'APCMD "AP" is not "<seq> VERB"'
+    assert "MAVREQAP" not in parent.writes and adapter.requests.empty()
+
+
+def test_the_same_line_twice_is_one_request(database):
+    """A re-sent line, or two heads that pressed the same key with the same
+    seq, is one request: a toggle sent twice would undo itself."""
+    adapter, _parent, _clock = xplane(database)
+    database.write("APCMD", "7 HDG")
+    database.write("APCMD", "7 HDG")
+    database.write("APCMD", "8 HDG")
+    assert [adapter.requests.get_nowait() for _ in range(2)] == ["HDG", "HDG"]
+    assert adapter.requests.empty()
+
+
+def test_what_is_on_apcmd_at_start_is_never_replayed(database):
+    database.write("APCMD", "41 AP")
+    adapter, _parent, _clock = xplane(database)
+    database.write("APCMD", "41 AP")     # a client that reconnects re-sends it
+    database.get_raw_item("APCMD").bad = True    # a flag change
+    assert adapter.requests.empty()
+    database.write("APCMD", "42 AP")
+    assert adapter.requests.get_nowait() == "AP"
+
+
+# --------------------------------------------------------------------------
 # The contract is declared once, and each adapter declares its part of it
 # --------------------------------------------------------------------------
 def test_state_keys_are_the_source_keys_of_autopilot_yaml():
     items = yaml.safe_load(
         Path("src/fixgw/config/database/autopilot.yaml").read_text())["items"]
     keys = [i["key"] for i in items]
-    assert contract.READ_KEYS == ("APCMD", "APCMDSEQ")
+    assert contract.READ_KEYS == ("APCMD",)
     assert contract.STATE_KEYS == tuple(keys[keys.index("APENG"):])
 
 

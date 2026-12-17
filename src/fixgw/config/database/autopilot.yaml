@@ -16,9 +16,10 @@
 #              does not redefine. tol 0: written on change, so a tol would flag
 #              a good setting old seconds after every edit
 #              (docs/primary_flight_key_tol.md).
-#   Requests   APCMD, then APCMDSEQ bumped last (D3), the same "write, then
-#              bump the counter" idea as FPLSEQ, so two presses of one button
-#              are two commands. Pilot-written. tol 0: a request is an event.
+#   Requests   APCMD, one "<seq> VERB" line per request (AFC9), as FPLCMD
+#              is: the request and its seq land in one write, so two heads
+#              cannot cross them, and two presses of one button are two
+#              commands. Pilot-written. tol 0: a request is an event.
 #   State      APENG, FDENG, YDENG, APLAT, APLATARM, APVERT, APVERTARM,
 #              APALTCAP, APALTREF. The autopilot source only (one writer).
 #   FD         FDPITCH, FDROLL. The autopilot source only.
@@ -62,19 +63,11 @@ items:
   initial: 0.0
   tol: 0
 
-# --- Requests (pilot writes APCMD, then bumps APCMDSEQ; tol 0) -------------
+# --- Requests (pilot writes one APCMD line per request; tol 0) -------------
 - key: APCMD
-  description: "Autopilot request: AP, FD, YD, LVL, HDG, TRK, NAV, APR, IAS, VNAV, VS, ALT or DISC. Acted on only when APCMDSEQ changes"
+  description: "Autopilot request, one \"<seq> VERB\" line per write, the verb one of: AP, FD, YD, LVL, HDG, TRK, NAV, APR, IAS, VNAV, VS, ALT or DISC"
   type: str
   initial: ""
-  tol: 0
-
-- key: APCMDSEQ
-  description: Autopilot request counter, bumped after every APCMD write
-  type: int
-  min: 0
-  max: 2147483647
-  initial: 0
   tol: 0
 
 # --- State (autopilot source only; tol 2000) -------------------------------
