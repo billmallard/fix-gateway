@@ -22,6 +22,11 @@
 # NAVAID did.  ORIENT (15, MAPORIENT1) pulses TSBTN166, pyEfis's
 # map-orientation button, and shows MAPORIENT as TRK UP or N UP, as STYLE
 # shows MAPSTYLE; a map follows it only if its orientation_key names it.
+# ND (16, TESSND1) pulses TSBTN167, pyEfis's map-ND button, which steps
+# MAPNDMODE off, expanded, ctr; the key shows the mode as OFF, ARC or CTR,
+# the mode set, not the one drawn (a north-up map draws ARC as CTR).  Under
+# N UP (MAPORIENT 1) pyEfis's button skips ARC, and a held ARC shows grey,
+# so the head never shows a lit ARC the map does not draw (NDNUP1).
 name: MAP
 focus: TSBTN139
 keys:
@@ -40,4 +45,5 @@ keys:
   - {id: 13, text: TFC, press: {pulse: TSBTN162, from: MAPTRAFFIC}}     # map-traffic
   - {id: 14, text: ARSPC, press: {pulse: TSBTN163, from: MAPAIRSPACE}}  # map-airspace
   - {id: 15, label: ORIENT, show: MAPORIENT, enum: {0: TRK UP, 1: N UP}, press: {pulse: TSBTN166}}  # map-orientation
+  - {id: 16, label: ND, show: MAPNDMODE, enum: {0: "OFF", 1: ARC, 2: CTR}, grey: {value: 1, while: MAPORIENT, is: 1}, press: {pulse: TSBTN167}}  # map-nd
   - {id: 18, label: MENU, icon: settings, press: {pulse: SYSMENU}}

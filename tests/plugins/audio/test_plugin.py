@@ -422,3 +422,82 @@ def test_a_station_count_from_preferences_reaches_the_plugin(database, tmp_path)
         assert request(database, p, "2 LISTEN 2 COM1 OFF") == 1
     finally:
         p.shutdown()
+
+
+# ---- the AUX input (AUD0e, AER-8182) ------------------------------------------
+
+def test_the_aux_verbs_reach_the_bus(database, started):
+    assert bus(database, "AUD3AUX") is False and bus(database, "AUD3AUXV") == -12
+    assert bus(database, "AUDAUXDUCK") == 12            # the default, no setting
+    for line, key, value in [
+        ("1 AUX 3 ON", "AUD3AUX", True),
+        ("2 AUXV 3 -20", "AUD3AUXV", -20),
+        ("3 AUXSTEP 3 +2", "AUD3AUXV", -18),
+        ("4 AUX 3 OFF", "AUD3AUX", False),
+    ]:
+        assert request(database, started, line) == 1, line
+        assert bus(database, key) == value, line
+    assert request(database, started, "5 AUXV 3 3") == 0          # outside -40 to 0
+    assert bus(database, "AUD3AUXV") == -18
+
+
+def test_aux_survives_a_restart(database, tmp_path):
+    p = make(tmp_path)
+    p.start()
+    try:
+        request(database, p, "1 AUX 2 ON")
+        request(database, p, "2 AUXV 2 -30")
+    finally:
+        p.shutdown()
+    database.write("AUD2AUX", False)
+    database.write("AUD2AUXV", -12)
+    q = make(tmp_path)
+    q.start()
+    try:
+        assert bus(database, "AUD2AUX") is True and bus(database, "AUD2AUXV") == -30
+    finally:
+        q.shutdown()
+
+
+@pytest.mark.parametrize("config,prefs,want", [
+    ({"aux_duck": 15}, {"audio_aux_duck": 10}, (15, "connection")),
+    ({"aux_duck": ""}, {"audio_aux_duck": 10}, (10, "preferences")),
+    ({}, {"audio_aux_duck": "14"}, ("14", "preferences")),
+    ({}, {}, (12, "default")),
+    ({"aux_duck": None}, {"audio_aux_duck": " "}, (12, "default")),
+])
+def test_the_aux_duck_is_read_like_the_mixer(config, prefs, want):
+    assert audio.resolve_aux_duck(config, prefs) == want
+
+
+def test_the_aux_duck_setting_reaches_the_bus_held_to_its_range(database, tmp_path, monkeypatch, caplog):
+    # One database for every case (the fixture reloads it per test).
+    cases = [
+        ({"aux_duck": 15}, {}, 15, None),
+        ({}, {"audio_aux_duck": "10"}, 10, None),
+        ({"aux_duck": 20}, {}, 15, "outside 10 to 15: 15 dB"),
+        ({"aux_duck": 3}, {}, 10, "outside 10 to 15: 10 dB"),
+        ({"aux_duck": "deep"}, {}, 12, "not a whole number of dB: 12 dB"),
+        ({"aux_duck": 12.5}, {}, 12, "not a whole number of dB: 12 dB"),
+        ({"aux_duck": True}, {}, 12, "not a whole number of dB: 12 dB"),
+    ]
+    for config, prefs, want, logged in cases:
+        monkeypatch.setattr(audio.plugin, "preferences", prefs)
+        caplog.clear()
+        p = make(tmp_path, **config)
+        p.start()
+        try:
+            assert bus(database, "AUDAUXDUCK") == want, config
+            warnings = [r.getMessage() for r in caplog.records
+                        if r.levelno == logging.WARNING and "aux_duck" in r.getMessage()]
+            if logged:
+                assert len(warnings) == 1 and logged in warnings[0], (config, warnings)
+            else:
+                assert warnings == [], config
+        finally:
+            p.shutdown()
+
+
+def test_the_aux_duck_is_not_a_pilot_request(database, started):
+    assert request(database, started, "1 AUXDUCK 15") == 0
+    assert bus(database, "AUDAUXDUCK") == 12

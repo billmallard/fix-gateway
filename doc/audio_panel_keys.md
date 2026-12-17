@@ -47,6 +47,10 @@ section 10, "Decisions for Bill". Bill accepted all seven as recommended on
   station has its own alert level, `AUDhALRTV`, 0 to +20 dB above an alert floor
   the installer calibrates. Below the floor is not on the key's range, so no
   setting can make an alert inaudible.
+- **The AUX input.** One AUX (music) input for the aircraft, heard at a seat
+  while `AUDhAUX` is on, at `AUDhAUXV` dB. The mixer ducks it there by
+  `AUDAUXDUCK` dB while a COM the seat hears carries traffic, never to silence
+  (AUD0e, section 2.8).
 - **Levels live on the bus.** Station volume (dB), alert level (dB above the
   floor) and intercom squelch (steps of 3 dB) are state keys, so the Tessera page
   and a knob can set them and they survive a restart. The mixer applies them.
@@ -99,6 +103,7 @@ What a station can hear:
 | ADF receiver | `ADF1` | `ADF1` to match the ADF key block (`ADF1FREQ`, `ADF1MODE`) |
 | Marker beacon | `MKR` | |
 | Alert tones | `ALRT` | The CAS aural host's output (pyEfis `cas/aural.py`), a mixer input |
+| AUX (music) input | `AUX` | One line input for the aircraft (AUD0e, 2.8) |
 | Intercom | (groups) | The other stations' mics, by intercom group (2.4) |
 
 COM3 and COM4 are left out until an aircraft has a third COM radio. The key
@@ -230,6 +235,37 @@ and lit, with no press. The pilot's COM lamp that I1 holds moves with the mic
 select, and the page has no fixed form that follows a key, so that press is
 sent and refused, and the lamp stays lit.
 
+### 2.8 The AUX input (AUD0e)
+
+Bill, 2026-12-07: "We do need a music or AUX global audio input that can be
+controlled individually." Added the way section 11 said music would join: a
+source key per station, as `ALRT` is (fix-gateway#429, AER-8182).
+
+- **One input for the aircraft.** A station hears it while `AUDhAUX` is on,
+  at `AUDhAUXV` dB (-40 to 0). It is part of the station's mix, so the
+  station's volume applies over it. It is off at every station at first boot.
+- **A mode press and isolation leave it alone.** A mode is a preset for the
+  receivers and the intercom (2.4); music is neither. No invariant holds it,
+  so a crew station may turn it off and on as a passenger may.
+- **Ducking (Bill's ruling, 2026-12-07 and 2026-12-13).** AUX ducks at a
+  station only while a COM that station listens to (`AUDhCOM1` or
+  `AUDhCOM2` on) carries traffic, by `AUDAUXDUCK` dB. It is a partial duck,
+  never a mute. Traffic on a COM the station does not hear does not duck it,
+  nor do the NAV and ADF idents, the marker, or intercom speech (Bill,
+  2026-12-13: intercom ducking may come later, as a setting). Two COMs
+  carrying traffic at once duck it once, not twice.
+- **`AUDAUXDUCK`** is an installation setting, 12 dB by default, 10 to 15 dB.
+  The `audio` plugin writes it from its `aux_duck` configuration (AUD3 will
+  set it); no `AUDCMD` verb changes it.
+- **Alerts are not affected.** The alert path bypasses the station volume
+  (2.6), and the AUX input neither ducks it nor is ducked by it here.
+  Priority ducking under alerts stays ICOM1's (section 11).
+- **The mixer applies it.** "Traffic" is audio on that COM's channel at the
+  station, received or its own sidetone, as the mixer detects it. How fast the
+  duck comes and goes (attack and release) is ICOM1's to set and is not
+  specified here. `fixgw.plugins.audio.panel.aux_level` states the rule as
+  code for the mixer provider.
+
 ## 3. Requests: one command channel
 
 `AUDCMD` is the audio panel's command channel, encoded as `FPLCMD`, `APCMD` and
@@ -249,6 +285,9 @@ arrival order, so two writes are two requests even if their text is the same.
 | `ALRTSTEP` | station, signed dB | `25 ALRTSTEP 2 -2` | Down 2 dB, held at 0 (the floor) |
 | `SQL` | step `0`-`10` | `26 SQL 4` | Intercom squelch to step 4 |
 | `SQLSTEP` | signed steps | `27 SQLSTEP +1` | One step tighter |
+| `AUX` | station, `ON` or `OFF` | `28 AUX 3 ON` | Station 3 hears the AUX input (2.8) |
+| `AUXV` | station, dB | `29 AUXV 3 -20` | Station 3's AUX level to -20 dB |
+| `AUXSTEP` | station, signed dB | `30 AUXSTEP 3 +2` | Up 2 dB, held at the range's end |
 
 Rules:
 
@@ -273,8 +312,8 @@ Rules:
   survives a replay; a `*STEP` verb does not, and steps twice with nothing on
   the bus to catch it. So no writer retransmits or replays an `AUDCMD` write,
   on reconnect, on retry or on a startup sync. A writer that needs
-  at-least-once delivery sends the absolute form (`VOL`, `ALRTV`, `SQL`), never
-  a step. This binds AUD2 and every later writer.
+  at-least-once delivery sends the absolute form (`VOL`, `ALRTV`, `SQL`,
+  `AUXV`), never a step. This binds AUD2 and every later writer.
 - **Refusals.** An unknown verb, a bad argument, a station above `h`, or a
   request against I1 to I3 is refused and logged once per cause, and changes no
   key. A refused press therefore changes no lamp, so the pilot sees it did
@@ -318,6 +357,8 @@ Section 7 has the source list.
 | `AUDhGRP` | int, enum: 0 none, 1 A, 2 B | 1 | `audio` (derived from `AUDMODE` and `AUDhISO`) | none: it follows `MODE` and `ISO` | gateway only |
 | `AUDhVOL` | int, dB, -40 to 0 | -12 | `audio` | `VOL`, `VOLSTEP` | gateway only (see 7.2) |
 | `AUDhALRTV` | int, dB above the alert floor, 0 to 20 | 10 | `audio` | `ALRTV`, `ALRTSTEP` | gateway only |
+| `AUDhAUX` | bool | false | `audio` | `AUX` | gateway only (X-Plane has no AUX input) |
+| `AUDhAUXV` | int, dB, -40 to 0 | -12 | `audio` | `AUXV`, `AUXSTEP` | gateway only |
 
 `AUDhVOL` is the station's headset output: radios and intercom together, after
 the mix. 0 dB is the station's full output as ICOM1 calibrates it. -40 dB is
@@ -331,6 +372,7 @@ wants silence takes its headset off.
 | `AUDCMD` | str, `"<seq> VERB args"` | `""` | `kind: command`: pyEfis (the panel), `tessera` | (it is the request) | read by `audio` only |
 | `AUDMODE` | int, enum: 1 ISO, 2 CREW, 3 ALL | 3 | `audio` | `MODE` | gateway only |
 | `AUDSQL` | int, step 0 to 10: 0 is an open (hot) mic, each step raises the VOX threshold 3 dB | 3 | `audio` | `SQL`, `SQLSTEP` | gateway only |
+| `AUDAUXDUCK` | int, dB, 10 to 15: the AUX input's duck under a listened COM's traffic (2.8) | 12 | `audio`, from its `aux_duck` setting | none: an installation setting | gateway only |
 | `AUDSEQ` | int, counts up by one per state change, never down (persisted) | 0 | `audio` | none: `audio` writes it last after a change | gateway only |
 | `AUDMIXER` | int, enum: 1 DIGITAL, 2 ANALOG, 3 SIM; tol 2000 ms, written at 1 Hz | 0 | mixer provider; `sim: [xplane]` writes 3 | none | (the adapter writes 3 while X-Plane answers) |
 | `AUDACK` | int, the `AUDSEQ` the mixer last applied and read back | 0 | mixer provider; `sim: [xplane]` | none | from the adapter's read-back of the datarefs above |
@@ -362,8 +404,9 @@ If the gateway itself is down, no key is fresh, and pyEfis already shows
 
 ### 4.3 Key count
 
-12 keys per station and 7 for the aircraft: 103 keys at `h` = 8, 55 at the
-default `h` = 4 (13 per station until AUD0d retired `AUDhRX`). All are new; no existing key changes. The MGL V16 radio's own
+14 keys per station and 8 for the aircraft: 120 keys at `h` = 8, 64 at the
+default `h` = 4 (13 per station until AUD0d retired `AUDhRX`, then 12 until
+AUD0e added `AUDhAUX` and `AUDhAUXV`, and `AUDAUXDUCK`). All are new; no existing key changes. The MGL V16 radio's own
 `COMINTVOLd`, `COMRXVOLd` and `COMSQUELCHd` stay the radio's, and are not
 the audio panel's: the V16 has its own intercom, and those keys describe it.
 
@@ -506,8 +549,8 @@ What it does not have: an intercom, isolation, passenger stations, a
 per-station master volume, a squelch, or any route for an outside program's
 alert tones. A search of the whole list for intercom, isolation, passenger,
 headset, VOX, squelch and mic finds only the two datarefs above. So stations 3
-to 8, `AUDhISO`, `AUDhGRP`, `AUDMODE`, the levels and the alerts are gateway
-state only on the sim bench.
+to 8, `AUDhISO`, `AUDhGRP`, `AUDMODE`, the levels, the alerts and the AUX
+input (AUD0e) are gateway state only on the sim bench.
 
 ### 7.2 How the adapter uses them
 
@@ -657,6 +700,31 @@ in place; in short:
   AUDIO page section of `doc/plugins/tessera.md`, "Operating constraints",
   and in the wiki's Plugins and X-Plane pages.
 
+### AUD0e as built (AER-8182)
+
+AUD0e (fix-gateway#429) adds the AUX input of section 2.8: `AUDhAUX`,
+`AUDhAUXV` and `AUDAUXDUCK`, and the `AUX`, `AUXV` and `AUXSTEP` verbs. The
+sections above are edited in place. Beyond the backlog item's text:
+
+- **`AUXV`**, the absolute level, joins `AUXSTEP`, so a writer that needs
+  at-least-once delivery has an absolute form, as `VOL` and `ALRTV` do.
+- **AUX is off at every station at first boot**, at -12 dB. A saved state
+  from before AUD0e loads with AUX off, and the restore logs it per station.
+- **`AUDAUXDUCK` is configuration, not state.** The plugin reads `aux_duck`
+  (or `audio_aux_duck` in the preferences), holds it to the key's range and
+  writes it at start; it is not in the state file and has no verb.
+- **The duck rule is `panel.aux_level`**, for the mixer provider (ICOM2b) to
+  apply. No mixer runs it yet; X-Plane has no AUX input, and an AUX request
+  there moves `AUDSEQ` over an unchanged block, which the adapter
+  acknowledges.
+- **The Tessera AUDIO page**: AUX on key 11 of the listen view (the slot
+  AUD0d freed), and an AUX LEVEL row (readout, -, +) on keys 16 to 18 of the
+  levels view. Key 18 there is AUX LEVEL +, not MENU: Bill's exception of
+  2026-12-07 to MENU on every page. The listen view keeps MENU, one SHOW
+  press away.
+- **ICOM2 and ICOM3 must provide the AUX input** in the mixer hardware, and
+  ICOM1 sets the duck's attack and release.
+
 ### Proposed roadmap 9.1 design-record block
 
 For MAOS-DESIGN `docs/AVIONICS_STACK_ROADMAP.md` section 9.1; this repository
@@ -665,7 +733,8 @@ cannot push there, so the text is here for whoever lands it.
 > **Audio panel** -- AUD0 (AER-7292, fix-gateway#391). The pilot asks; the
 > `audio` plugin decides and is the **one writer** of every state key
 > (`AUDhMIC`, the receiver listens, `AUDhALRT`, `AUDhISO`, `AUDhGRP`,
-> `AUDhVOL`, `AUDhALRTV`, `AUDMODE`, `AUDSQL`, `AUDSEQ`, `AUDPATH`), for `h`
+> `AUDhVOL`, `AUDhALRTV`, `AUDhAUX`, `AUDhAUXV`, `AUDMODE`, `AUDSQL`,
+> `AUDAUXDUCK`, `AUDSEQ`, `AUDPATH`), for `h`
 > headset stations, 1 to 8. `AUDCMD` is the command channel, `"<seq> VERB args"`
 > as `FPLCMD`, arbitrated by seq (9.1(c)), written by the panel and the Tessera
 > head; every verb is an absolute target or a signed step. The mixer provider
@@ -674,7 +743,11 @@ cannot push there, so the text is here for whoever lands it.
 > the state keys, and a receiver lamp is what the seat hears (AUD0d). (b)
 > Stations 1 and 2 are the crew; the pilot always hears the COM their mic
 > selects, and the crew always hear the alerts. (c) A mode is a preset over the
-> per-station keys. (d) `AUDPATH` is the only audio key a display annunciates.
+> per-station receivers and isolation; it leaves the AUX input alone. (d)
+> `AUDPATH` is the only audio key a display annunciates. (e) The AUX (music)
+> input (AUD0e) is a per-station source; the mixer ducks it by `AUDAUXDUCK`
+> (an installation setting, 10 to 15 dB) only under traffic on a COM the
+> station listens to, never to silence, and intercom speech does not duck it.
 
 ## 10. Decisions for Bill
 
@@ -715,9 +788,9 @@ so each recommendation below is the ruling.
 
 ## 11. Not covered
 
-- Music and Bluetooth inputs, and the OnSpeed AOA tone (an aural source that
-  pilots may want off), are not in the source list. Each would join as a source
-  key per station, the way `ALRT` does.
+- Bluetooth pairing, a second AUX input, and the OnSpeed AOA tone (an aural
+  source that pilots may want off) are not in the source list. Each would join
+  as a source key per station, the way `ALRT` and `AUX` (AUD0e, 2.8) do.
 - Recording, a cabin speaker and a PA function.
 - Priority ducking (radios lowered under an alert) is mixer behaviour, ICOM1's.
 - The station count above 8 is refused, not designed for.

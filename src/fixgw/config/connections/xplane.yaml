@@ -217,6 +217,15 @@ xplane:
     # RREF stream rate (Hz).
     dataref_hz: 10
 
+    # X-Plane's fuel_quantity[n] is what is in the tank, and FUELQn reads
+    # usable fuel (FUELQn.Max = capacity - unusable), so each tank's unusable
+    # fuel from the aircraft profile comes off before FUELQn is written, and
+    # an empty gauge means no usable fuel left, the calibrated zero of 14 CFR
+    # 25.1337(b)(1) (FUELT2). A tank the profile gives no unusable fuel, or no
+    # profile at this path, writes the contents unchanged. Remove the line
+    # for raw contents.
+    tank_unusable: ~/makerplane/pyefis/config/aircraft_profile.json
+
     # FIX -> X-Plane named-dataref writes (DREF), sent on change and re-asserted
     # every rref_resubscribe seconds and when the sim comes back. The nav-source
     # selector's XPHSISRC (= NAVSRC via the compute plugin, identity map) drives

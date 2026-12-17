@@ -1,0 +1,10 @@
+2026-12-17T06:08:24Z start (10.110.10.167:49000): br 274a88de dev e71d43ac (dev) pyEfis fcab95d (pyEfis dev)
+2026-12-17T06:09:03Z running: fixgw 966757/966759, pyEfis 966792/966793, drive 966890
+2026-12-17T06:19:59Z drive stopped: yes
+2026-12-17T06:20:02Z pyefis-br stopped: yes
+2026-12-17T06:20:05Z pyefis-dev stopped: yes
+2026-12-17T06:20:08Z xvfb-br stopped: yes
+2026-12-17T06:20:11Z xvfb-dev stopped: yes
+2026-12-17T06:20:14Z fixgw-br stopped: yes
+2026-12-17T06:20:17Z fixgw-dev stopped: yes
+2026-12-17T06:20:17Z stop: done; displays gone

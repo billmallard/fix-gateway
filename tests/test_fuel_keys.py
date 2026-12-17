@@ -92,9 +92,13 @@ def test_the_tank_and_flow_keys_are_used_not_redefined(database):
 
 
 # FUELC3 (fix-gateway#479) added the fuel plugin as the writer of its stage 1
-# keys, and FUELC6 (fix-gateway#481) of FUELRNG and FUELDEST; every other key
-# still names the row that adds its writer.
+# keys, and FUELC6 (fix-gateway#481) of FUELRNG and FUELDEST; FUELC4
+# (pyEfis#814) landed FUELCMD's; every other key still names the row that adds
+# its writer.
 LANDED = {"FUELC3": "fuel", "FUELC6": "fuel"}
+# FUELC4 (pyEfis#814) landed FUELCMD's writer on the panel: the pyEfis module
+# that writes it, which pyEfis's own writer check holds to this list.
+PANEL_LANDED = {"FUELC4": ["pyefis/instruments/fuel_computer"]}
 
 
 def test_every_key_is_registered_with_its_writer_or_the_row_that_adds_it():
@@ -104,6 +108,10 @@ def test_every_key_is_registered_with_its_writer_or_the_row_that_adds_it():
         assert e["units"] == spec[3], key
         if spec[6] in LANDED:
             assert e["writers"] == [LANDED[spec[6]]], key
+            assert "no_writer" not in e, key
+            continue
+        if spec[6] in PANEL_LANDED:
+            assert e["pyefis"] == PANEL_LANDED[spec[6]], key
             assert "no_writer" not in e, key
             continue
         assert not any(e.get(f) for f in ckw.REGISTER_LISTS), key
@@ -116,8 +124,7 @@ def test_fuelcmd_is_a_closed_command_channel_for_the_panel():
     assert ckw.COMMAND_KEYS["FUELCMD"] == (ckw.PANEL,)
     reg = yaml.safe_load(REGISTER.read_text())
     assert reg["FUELCMD"]["kind"] == "command"
-    panel = dict(reg["FUELCMD"], pyefis=["pyefis/instruments/fuel"])
-    panel.pop("no_writer")
+    panel = reg["FUELCMD"]
     assert ckw.granted_command("FUELCMD", panel)
     tessera = dict(panel, writers=["tessera"])
     assert ckw.check_settings({"FUELCMD": tessera}) == [

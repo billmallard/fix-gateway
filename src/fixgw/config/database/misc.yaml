@@ -54,7 +54,9 @@ items:
   units: gal
   initial: 0.0
   tol: 2000
-  aux: [Min,Max,lowWarn,lowAlarm]
+  # redDepth: gal below Min of the 14 CFR 25.1553 unusable-fuel red band,
+  # init data from the configurator; absent or 0 means no band (FUELT2).
+  aux: [Min,Max,lowWarn,lowAlarm,redDepth]
 
 - key: FUELQT
   description: Total Fuel Quantity

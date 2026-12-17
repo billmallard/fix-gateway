@@ -114,19 +114,20 @@ RADAR and METAR, in place of the DECLUTTER key it had:
 |---|---|
 | 1 | MAP RANGE (1), RANGE - (2), RANGE + (3), STYLE (4), RADAR (5), METAR (6) |
 | 2 | APT (7), WPT (8), NAVS (9), AWY (10), ROADS (11), RIVERS (12) |
-| 3 | TFC (13, traffic, MAPCTL3), ARSPC (14, airspace, AIRSP5), ORIENT (15, orientation, MAPORIENT1), 16 and 17 free, MENU (18) |
+| 3 | TFC (13, traffic, MAPCTL3), ARSPC (14, airspace, AIRSP5), ORIENT (15, orientation, MAPORIENT1), ND (16, navigation display, TESSND1), 17 free, MENU (18) |
 
 - **A press pulses pyEfis's own button** for that toggle (MAPCTL2,
   `doc/map_keys.md`): STYLE `TSBTN159`, RADAR 160, METAR 161, the six
-  layers 153 to 158 in the order above, TFC 162, ARSPC 163 and ORIENT 166. pyEfis stays the one writer of each
+  layers 153 to 158 in the order above, TFC 162, ARSPC 163, ORIENT 166 and ND 167. pyEfis stays the one writer of each
   key, and a press on the head does what a tap on the glass button does.
 - **A key shows the key, never the press.** Each layer key, RADAR and METAR
   is a lamp on its key (`press: {pulse: TSBTN153, from: MAPAIRPORTS}`): lit,
   a full green ring over ON, while the layer is on, and an empty ring over OFF
   while it is off. It changes when pyEfis writes the key, so it follows the
   glass's own layer panel, whoever pressed. STYLE shows `MAPSTYLE` as STD or
-  NAV, the glass STYLE button's words, and ORIENT shows `MAPORIENT` as TRK UP
-  (0) or N UP (1).
+  NAV, the glass STYLE button's words, ORIENT shows `MAPORIENT` as TRK UP
+  (0) or N UP (1), and ND shows `MAPNDMODE` as OFF (0), ARC (1, `expanded`)
+  or CTR (2, `ctr`).
 - **ORIENT turns only a map that follows `MAPORIENT`.** pyEfis's moving map
   reads the key only when its `orientation_key` names it; the stock screens'
   maps do. A map without it keeps its own `orientation`, and the navigation
@@ -134,6 +135,21 @@ RADAR and METAR, in place of the DECLUTTER key it had:
   The slot, `TSBTN166`, came with the key: 66 touchscreen buttons per node
   (`s`). A pyEfis without the map-orientation binding does nothing on a
   press, and the key still shows the last orientation written.
+- **ND steps the navigation display off, arc, centred, off.** pyEfis's map-ND
+  button writes `MAPNDMODE` in that order, the order the glass ND button on
+  the map-controls test screen always used, and a map shows the ND only if
+  its `nd_mode_key` names the key; the stock screens' maps do. The slot,
+  `TSBTN167`, came with the key: 67 touchscreen buttons per node (`s`). A
+  pyEfis without the map-ND binding does nothing on a press.
+- **Under N UP, ND skips ARC, and a held ARC is grey** (NDNUP1). A north-up
+  map draws an ARC setting as the centred rose (MAPORIENT2), so pyEfis's
+  map-ND button steps off, centred, off while `MAPORIENT` is 1, and from a
+  held ARC goes to centred. An ARC set before the flip to N UP is kept, not
+  rewritten, so TRK UP brings the arc back. The key still shows the mode
+  set, ARC, but grey (`grey: {value: 1, while: MAPORIENT, is: 1}`), so the
+  head never shows a white ARC the map does not draw. OFF and CTR, and ARC
+  under TRK UP, are white. A pyEfis that predates the skip still steps
+  through ARC, and the key shows it grey.
 - **The centre names the layer in what fits inside a lit ring.** The firmware
   draws a lit ring over a wide centre: `NAVAID` ran into it, so the navaids key
   reads NAVS; airports, waypoints and airways read APT, WPT and AWY,
@@ -149,13 +165,14 @@ RADAR and METAR, in place of the DECLUTTER key it had:
   lamps show the pilot's layer toggles, not what a declutter level hides: the
   glass panel dims a layer that is on but hidden, and the head cannot tell that
   without the screen's own `declutter_levels`, so it does not guess.
-- **Two heads pressing at once toggle twice.** A pulse is a toggle, not a
-  target, unlike the audio page's switches. The lamp shows the result, so a
+- **Two heads pressing at once toggle twice** (or step ND twice). A pulse
+  is a toggle, not a target, unlike the audio page's switches. The lamp shows the result, so a
   pilot sees it and presses again.
 
 Left, each layer at its default: standard style, radar and METAR off, track
 up. Right, nav style with radar, METAR, waypoints and airways on, roads,
-rivers, traffic and airspace off, and north up. Drawn by the firmware's own renderer (`images/tessera/README.md`):
+rivers, traffic and airspace off, north up, and the ND on the arc, drawn grey
+because a north-up map draws it as the centred rose (NDNUP1). Drawn by the firmware's own renderer (`images/tessera/README.md`):
 
 ![The map page at its defaults and with weather on](images/tessera/map_layers.png)
 
@@ -215,6 +232,7 @@ keys:
 | `station` | A station key, as `{1: PILOT, 2: COPILOT, other: PASSENGER}`: its centre is `text` with `{s}` as the station shown, its label the station's name, and a press shows the next station, after the last the first. It writes nothing. |
 | `only` | On a lamp key, `{stations: [1, 2], label: CREW ONLY}`: at any other station the key is grey with that label, and a press writes nothing. |
 | `fixed` | On a lamp key, `{stations: [1], label: ALWAYS ON}`: at those stations the state cannot change. The key shows it, with that label when on, and a press writes nothing. On a step key, the same: at those stations it shows the value under that label and takes no press (MODE's `SET BY CREW`). |
+| `grey` | On a key with `show` and `enum`, `{value: 1, while: MAPORIENT, is: 1}`: the value `value` (one `enum` names) is drawn grey while the key `while` holds `is`. The key still shows the value, and a press does what it always does. An old, bad or failed `while` greys nothing, and an old value stays amber. Not with `caution`. The map page's ND key greys ARC under N UP (NDNUP1). |
 | `caution` | Whole-number values of `show` that are a caution, as `[2, 4, 5]`: drawn amber. Old, bad or failed shows `NO DATA` in amber too, so the key never shows a stale value. |
 | `color` | The centre text colour as `#RRGGBB`. The panel decides whether a colour is valid. |
 | `confirm` | `true`: the press is sent only after a 600 ms hold (the panel's `cf`). |
@@ -366,7 +384,11 @@ Each `TSBTN` key is a pyEfis button (`buttons/fpl-launch-*.yaml`, pyEfis
 #692) whose stock binding runs `show screen: FLIGHTPLAN` and then
 `flightplan page <fpl|dto|proc|catalog|entry|menu>`. The flight plan
 instrument then takes the screen's knob, so the next turn works the page it
-opened. Key 18 is the system menu, as on every page.
+opened. Key 18 is the system menu, as on every page but one view: the audio
+page's levels view puts AUX LEVEL + on key 18 (Bill's exception,
+2026-12-07). That view needs a third key on its bottom row for the AUX
+LEVEL row, every other key there is taken, and its listen view, one SHOW
+press away, keeps MENU (see "The audio page").
 
 The head writes no `FPLCMD` and no other flight plan key, and shows no plan
 value. The page has no `focus`: opening it on the rail leaves pyEfis's
@@ -509,16 +531,31 @@ these has happened. The same constraints, in the gateway's terms, are in
 The top row is the same in both views: SEAT first, because every station key
 acts on the seat it shows, then the aircraft's MODE, the seat's ISO and ALERTS,
 the audio path and the view switch. The listen view's radios fill the two rows
-below, with keys 11, 12 and 17 empty. Every receiver lamp is what the seat
-hears: there is no RADIOS key over them. AUD0d (fix-gateway#428, AER-8024)
-retired it, because a seat could show COM 2 lit with RADIOS off and hear
-nothing, and MODE CREW left the cabin's receivers lit while turning RADIOS off.
-Key 11 is free.
+below, with AUX on key 11 and keys 12 and 17 empty. Every receiver lamp is what
+the seat hears: there is no RADIOS key over them. AUD0d (fix-gateway#428,
+AER-8024) retired it, because a seat could show COM 2 lit with RADIOS off and
+hear nothing, and MODE CREW left the cabin's receivers lit while turning RADIOS
+off.
+
+**The AUX input** (AUD0e, fix-gateway#429, AER-8182). AUX, key 11 of the
+listen view, is lit while the seat hears the aircraft's AUX (music) input
+(`AUDsAUX`). The levels view's bottom row is its level: AUX LEVEL (`AUDsAUXV`,
+dB) and its - and + on keys 16 to 18. The mixer lowers the music at a seat by
+the installed duck (`AUDAUXDUCK`, 12 dB unless the installer set it) while a
+COM lit at that seat carries traffic; intercom speech does not lower it. The
+page shows no duck: it is the mixer's, moment to moment, and the lamps show
+only what the seat asked for. A MODE press leaves AUX as it was.
+
+**MENU is on the listen view only.** On the levels view key 18 is AUX LEVEL
++, Bill's exception (2026-12-07) to MENU on every page: that row needs three
+keys, and MENU is one SHOW press away on the listen view.
+
+![The AUX input at the pilot's seat: the listen view, with MENU, and the levels view, without](images/tessera/audio_aux.png)
 
 Left to right, top to bottom: the pilot's seat at first boot (mode ALL, mic on
 COM1); the copilot's seat after `MODE ISO`, every receiver dark, off the radios as
 the usual panels do (brief D3); a passenger's seat after `MODE CREW`, with no mic
-select, isolated (ISO lit), every receiver dark, hearing the alerts, and MODE shown SET BY CREW; and the levels view. Drawn by the firmware's
+select, isolated (ISO lit), every receiver dark, hearing the alerts and the AUX input, and MODE shown SET BY CREW; and the levels view, AUX LEVEL on its bottom row. Drawn by the firmware's
 own renderer (`images/tessera/README.md` has the commands).
 
 ![The audio path: ANALOG, UNKNOWN, PENDING, and the audio plugin stopped](images/tessera/audio_path.png)
@@ -536,9 +573,10 @@ plugin has stopped and `AUDPATH` is old: every lamp greyed, NO DATA.
 | 6 | LEVELS / LISTEN | | nothing: the other view |
 | 7, 9 | MIC 1, MIC 2 | `AUDsMIC` is 1, 2 | `MIC s 1` or `MIC s 2` when dark, `MIC s 0` when lit (intercom only). Grey, CREW ONLY, at a passenger's seat (I3) |
 | 8, 10, 13-16 | COM 1, COM 2, NAV 1, NAV 2, ADF, MKR | `AUDsCOM1` ... `AUDsMKR` | `LISTEN s <source> ON` when dark, `OFF` when lit. At the pilot's seat, the COM the mic selects cannot be turned off (I1): the press is sent, refused, and the lamp stays lit |
-| 7, 10, 13 (levels) | VOLUME, ALERT LEVEL, SQUELCH | | nothing: `AUDsVOL` in dB, `AUDsALRTV` in dB above the alert floor, `AUDSQL` |
-| 8, 9, 11, 12, 14, 15 (levels) | - and + | | `VOLSTEP s -2` / `+2`, `ALRTSTEP s -2` / `+2`, `SQLSTEP -1` / `+1` |
-| 18 | the gear | | pulses `SYSMENU`, as on every page |
+| 11 | AUX | `AUDsAUX`: the seat hears the AUX (music) input | `AUX s ON` when dark, `AUX s OFF` when lit |
+| 7, 10, 13, 16 (levels) | VOLUME, ALERT LEVEL, SQUELCH, AUX LEVEL | | nothing: `AUDsVOL` in dB, `AUDsALRTV` in dB above the alert floor, `AUDSQL`, `AUDsAUXV` in dB |
+| 8, 9, 11, 12, 14, 15, 17, 18 (levels) | - and + | | `VOLSTEP s -2` / `+2`, `ALRTSTEP s -2` / `+2`, `SQLSTEP -1` / `+1`, `AUXSTEP s -2` / `+2` |
+| 18 (listen) | the gear | | pulses `SYSMENU`. The levels view has none (Bill's exception, 2026-12-07) |
 
 What the page keeps to, from the brief:
 

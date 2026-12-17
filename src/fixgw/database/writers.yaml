@@ -76,6 +76,8 @@ APVERTARM: {units: '', writers: [mavlink], sim: [xplane], readers: {tessera: 'op
 AUD1ADF1: {units: '', writers: [audio], readers: {xplane: 'optional: sent to the sim''s audio panel for stations 1 and 2 (xplane/audio.py)'}, handoff: 'staging: AUDSEQ, written last'}
 AUD1ALRT: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD1ALRTV: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD1AUX: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD1AUXV: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD1COM1: {units: '', writers: [audio], readers: {xplane: 'optional: sent to the sim''s audio panel for stations 1 and 2 (xplane/audio.py)'}, handoff: 'staging: AUDSEQ, written last'}
 AUD1COM2: {units: '', writers: [audio], readers: {xplane: 'optional: sent to the sim''s audio panel for stations 1 and 2 (xplane/audio.py)'}, handoff: 'staging: AUDSEQ, written last'}
 AUD1GRP: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
@@ -88,6 +90,8 @@ AUD1VOL: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD2ADF1: {units: '', writers: [audio], readers: {xplane: 'optional: sent to the sim''s audio panel for stations 1 and 2 (xplane/audio.py)'}, handoff: 'staging: AUDSEQ, written last'}
 AUD2ALRT: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD2ALRTV: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD2AUX: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD2AUXV: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD2COM1: {units: '', writers: [audio], readers: {xplane: 'optional: sent to the sim''s audio panel for stations 1 and 2 (xplane/audio.py)'}, handoff: 'staging: AUDSEQ, written last'}
 AUD2COM2: {units: '', writers: [audio], readers: {xplane: 'optional: sent to the sim''s audio panel for stations 1 and 2 (xplane/audio.py)'}, handoff: 'staging: AUDSEQ, written last'}
 AUD2GRP: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
@@ -100,6 +104,8 @@ AUD2VOL: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD3ADF1: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD3ALRT: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD3ALRTV: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD3AUX: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD3AUXV: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD3COM1: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD3COM2: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD3GRP: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
@@ -112,6 +118,8 @@ AUD3VOL: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD4ADF1: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD4ALRT: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD4ALRTV: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD4AUX: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
+AUD4AUXV: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD4COM1: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD4COM2: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD4GRP: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
@@ -122,6 +130,7 @@ AUD4NAV1: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'
 AUD4NAV2: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD4VOL: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUDACK: {units: '', sim: [xplane], readers: {audio: 'optional: behind AUDSEQ for more than 2 s makes AUDPATH 5 NOT APPLIED'}}
+AUDAUXDUCK: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUDCMD: {units: '', kind: command, writers: [tessera], readers: {audio: 'optional: the pilot''s request, applied in arrival order (audio/panel.py)'}}
 AUDMIXER: {units: '', sim: [xplane], readers: {audio: 'optional: with mixer: icom1 or xplane, old, flagged or never written makes AUDPATH 4 UNKNOWN'}}
 AUDMODE: {units: '', writers: [audio], readers: {tessera: 'optional: the audio page''s MODE step key''s `from`; old, bad or failed shows NO DATA'}, handoff: 'staging: AUDSEQ, written last'}
@@ -3076,7 +3085,7 @@ FPLTF: {units: '', writers: [flightplan], readers: {compute: 'optional: select G
 FPLTURN: {units: '', writers: [flightplan]}
 FPLXTK: {units: nM, writers: [flightplan], readers: {compute: 'optional: select XTRACK'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to XTRACK'}}
 FTIME: {units: '', writers: [canfix]}
-FUELCMD: {units: '', kind: command, no_writer: 'FUELC4 (pyEfis#814): the panel''s fuel-load control (pyEfis) writes it; FUELC2 mints the key and its grant ahead of its writer (doc/fuel_computer.md section 10)', readers: {fuel: 'requires: the fuel load and its confirmation come only from it (doc/fuel_computer.md section 3)'}, on_invalid: {fuel: 'ignores: a line is acted on once per write, on the leader; a flag change alone is not a command (CMDREPLAY1)'}}
+FUELCMD: {units: '', kind: command, pyefis: [pyefis/instruments/fuel_computer], readers: {fuel: 'requires: the fuel load and its confirmation come only from it (doc/fuel_computer.md section 3)'}, on_invalid: {fuel: 'ignores: a line is acted on once per write, on the leader; a flag change alone is not a command (CMDREPLAY1)'}}
 FUELCMDACK: {units: '', writers: [fuel]}
 FUELDEST: {units: gal, writers: [fuel]}
 FUELDIFF: {units: gal, writers: [fuel]}
@@ -3203,8 +3212,8 @@ MAPFIXES: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'opti
 MAPGLIDE: {units: '', no_writer: 'GLIDE5 (the pyEfis glide ring map layer, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
 MAPMETAR: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
 MAPNAVAIDS: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
-MAPNDMODE: {units: index, no_writer: 'written only through pyEfis panel config (the ND mode button of the map-controls-test screen, on the key the map''s nd_mode_key option names), which the register does not see, as MAPDCLTR is; nothing in the gateway writes or restores it (BRF37)'}
-MAPORIENT: {units: index, no_writer: 'written only through pyEfis panel config (the map-orientation button''s data binding on TSBTN{id}66, which the Tessera map page''s ORIENT key pulses, MAPORIENT1), which the register does not see, as MAPDCLTR is; nothing in the gateway writes or restores it (BRF37)', readers: {tessera: 'optional: a key''s `show` on the page'}}
+MAPNDMODE: {units: index, no_writer: 'written only through pyEfis panel config (the map-ND button''s data binding on TSBTN{id}67, which the Tessera map page''s ND key pulses, TESSND1), which the register does not see, as MAPDCLTR is; nothing in the gateway writes or restores it (BRF37)', readers: {tessera: 'optional: a key''s `show` on the page'}}
+MAPORIENT: {units: index, no_writer: 'written only through pyEfis panel config (the map-orientation button''s data binding on TSBTN{id}66, which the Tessera map page''s ORIENT key pulses, MAPORIENT1), which the register does not see, as MAPDCLTR is; nothing in the gateway writes or restores it (BRF37)', readers: {tessera: 'optional: a key''s `show` on the page, and the ND key''s `grey` (NDNUP1), which an old, bad or failed value leaves white'}}
 MAPRADAR: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
 MAPRANGE: {units: NM, readers: {tessera: 'optional: a key''s `show` on the page'}}
 MAPRIVERS: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}

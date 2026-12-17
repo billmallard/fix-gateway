@@ -25,13 +25,19 @@
 # aircraft's mode as its centre, in blue (the autopilot page's LVL blue),
 # under the caption MODE; the seat's ISO is a lamp, white or lit green, its
 # caption ON or OFF.  The receiver lamps are what the seat hears: there is
-# no RADIOS key over them (AUD0d, AER-8024), and key 11 is free.  The crew's
+# no RADIOS key over them (AUD0d, AER-8024).  AUX (key 11, AUD0e, AER-8182)
+# is lit while the seat hears the AUX (music) input; the mixer ducks it under
+# traffic on a COM the seat hears.  The crew's
 # ALERTS cannot be turned off (invariant I2), so they show ALWAYS ON with no
 # press; a passenger has no mic select.  The pilot's press on the COM their
 # mic selects is refused (I1) and changes no lamp.  When AUDPATH goes old (the
 # audio plugin stopped), every lamp reads NO DATA and a press writes
 # nothing.  No key steps a level twice: a step is never resent (the
 # condition on the AUDCMD grant).
+#
+# Key 18 is MENU on the LISTEN view only.  The LEVELS view needs a third key
+# on its bottom row for the AUX LEVEL +, and MENU is one SHOW press away
+# (Bill's exception to MENU on every page, 2026-12-07).
 name: AUDIO
 stations: AUD{s}MIC
 health: AUDPATH
@@ -60,6 +66,8 @@ keys:
      press: {command: AUDCMD, turn_on: "MIC {s} 2", turn_off: "MIC {s} 0", from: "AUD{s}MIC", value: 2}}
   - {id: 10, view: LISTEN, text: COM 2,
      press: {command: AUDCMD, turn_on: "LISTEN {s} COM2 ON", turn_off: "LISTEN {s} COM2 OFF", from: "AUD{s}COM2"}}
+  - {id: 11, view: LISTEN, text: AUX,
+     press: {command: AUDCMD, turn_on: "AUX {s} ON", turn_off: "AUX {s} OFF", from: "AUD{s}AUX"}}
   - {id: 13, view: LISTEN, text: NAV 1,
      press: {command: AUDCMD, turn_on: "LISTEN {s} NAV1 ON", turn_off: "LISTEN {s} NAV1 OFF", from: "AUD{s}NAV1"}}
   - {id: 14, view: LISTEN, text: NAV 2,
@@ -69,7 +77,7 @@ keys:
   - {id: 16, view: LISTEN, text: MKR,
      press: {command: AUDCMD, turn_on: "LISTEN {s} MKR ON", turn_off: "LISTEN {s} MKR OFF", from: "AUD{s}MKR"}}
 
-  # -- LEVELS: the station's volume and alert level, the aircraft's squelch --
+  # -- LEVELS: the station's volume, alert and AUX levels, the aircraft's squelch --
   - {id: 7, view: LEVELS, label: VOLUME, show: "AUD{s}VOL", format: "{:d} dB"}
   - {id: 8, view: LEVELS, label: VOLUME, text: "-", press: {command: AUDCMD, verb: "VOLSTEP {s} -2"}}
   - {id: 9, view: LEVELS, label: VOLUME, text: "+", press: {command: AUDCMD, verb: "VOLSTEP {s} +2"}}
@@ -79,5 +87,8 @@ keys:
   - {id: 13, view: LEVELS, label: SQUELCH, show: AUDSQL, format: "{:d}"}
   - {id: 14, view: LEVELS, label: SQUELCH, text: "-", press: {command: AUDCMD, verb: SQLSTEP -1}}
   - {id: 15, view: LEVELS, label: SQUELCH, text: "+", press: {command: AUDCMD, verb: SQLSTEP +1}}
+  - {id: 16, view: LEVELS, label: AUX LEVEL, show: "AUD{s}AUXV", format: "{:d} dB"}
+  - {id: 17, view: LEVELS, label: AUX LEVEL, text: "-", press: {command: AUDCMD, verb: "AUXSTEP {s} -2"}}
+  - {id: 18, view: LEVELS, label: AUX LEVEL, text: "+", press: {command: AUDCMD, verb: "AUXSTEP {s} +2"}}
 
-  - {id: 18, label: MENU, icon: settings, press: {pulse: SYSMENU}}
+  - {id: 18, view: LISTEN, label: MENU, icon: settings, press: {pulse: SYSMENU}}

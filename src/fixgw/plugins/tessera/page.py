@@ -31,6 +31,10 @@ channel encoded as FPLCMD is, "<seq> VERB" (TESS6: a COM radio's COMCMDd).
 A key with `blank_if_empty` shows an empty, bad value blank, never as dashes:
 the source reporting nothing, as NAVnID while no station is received (NAVR2).
 
+A key with `grey` draws one value of its `show` grey while another key holds
+a value: the map page's ND key shows ARC grey under N UP, where the map draws
+an ARC setting as the centred rose (NDNUP1).
+
 A press with `from` is a lamp key (AUD2, the audio page): it lights from
 the bus, and `{command: KEY, turn_on: VERB, turn_off: VERB, from: STATE}`
 sends the verb that sets the state the key does not show, an absolute target, never
@@ -67,6 +71,7 @@ _KEY_FIELDS = {
     "fixed",
     "caution",
     "blank_if_empty",
+    "grey",
 }
 # A lamp key's look comes from its state, so it takes no label, value or icon.
 _LAMP_FIELDS = {"id", "text", "press", "confirm", "view", "only", "fixed"}
@@ -233,6 +238,7 @@ class Key:
         self.step = None
         self.caution = None
         self.blank_if_empty = False
+        self.grey = None
         self.mode = _mode(self.id, entry)
         if self.mode:
             self.label, self.show, self.press, self.icon = self.mode, None, None, None
@@ -275,6 +281,7 @@ class Key:
         self.icon = _icon(self.id, entry)
         self.caution = _caution(self.id, entry)
         self.blank_if_empty = _blank_if_empty(self.id, entry)
+        self.grey = _grey(self.id, entry, self.enum)
         # Passed to the panel as given: the panel, not this plugin, is the
         # judge of a colour (an INVALID answer is handled like any other).
 
@@ -370,6 +377,8 @@ class Key:
         if self.station_names or self.only or self.fixed:
             return True
         names = [self.show, getattr(self, "text", None)]
+        if self.grey:
+            names.append(self.grey[1])
         if self.lamp:
             names.append(self.lamp[0])
         if self.press:
@@ -394,6 +403,8 @@ class Key:
         if self.mode:
             return list(autopilot.STATE_KEYS)
         named = [k for k in (self.show, self.lamp and self.lamp[0]) if k]
+        if self.grey:
+            named.append(self.grey[1])
         return sorted({substitute(k, s) for k in named for s in stations})
 
     def written_keys(self, stations=(1,)):
@@ -491,6 +502,8 @@ class Key:
                 text = self._text(value)
                 if old or not healthy:
                     color = OLD_COLOR
+                elif self._greyed(read, value, station):
+                    color = GREY
         tile = {
             "id": self.id,
             "label": self.label,
@@ -500,6 +513,23 @@ class Key:
         if self.confirm:
             tile["cf"] = 1
         return tile
+
+    def _greyed(self, read, value, station):
+        """Whether `grey` greys the value shown: it is the greyed value and
+        the other key holds its value, good.  An unknown other key greys
+        nothing, so the key looks as it did before the field."""
+        if not self.grey:
+            return False
+        greyed, key, held = self.grey
+        other, _annunciate, old, bad, fail = read(substitute(key, station))[:5]
+        if old or bad or fail:
+            return False
+        try:
+            return int(round(float(value))) == greyed and int(
+                round(float(other))
+            ) == held
+        except (ValueError, TypeError, OverflowError):
+            return False
 
     def _caution_look(self, value, unknown):
         if unknown:
@@ -694,6 +724,33 @@ def _blank_if_empty(key_id, entry):
     if blank and entry.get("show") is None:
         raise PageError("key {}: blank_if_empty needs show".format(key_id))
     return blank
+
+
+def _grey(key_id, entry, enum):
+    """`grey: {value: 1, while: MAPORIENT, is: 1}`: the value of `show`
+    (one `enum` names) drawn grey while the key `while` holds `is`.  The
+    key still shows the value set, and a press does what it always does."""
+    grey = entry.get("grey")
+    if grey is None:
+        return None
+    if enum is None:
+        raise PageError("key {}: grey needs show and enum".format(key_id))
+    if "caution" in entry:
+        raise PageError("key {}: grey and caution are exclusive".format(key_id))
+    if (
+        not isinstance(grey, dict)
+        or set(grey) != {"value", "while", "is"}
+        or type(grey["value"]) is not int
+        or grey["value"] not in enum
+        or not isinstance(grey["while"], str)
+        or not grey["while"]
+        or type(grey["is"]) is not int
+    ):
+        raise PageError(
+            "key {}: grey is {{value: V, while: KEY, is: N}}, V a value enum "
+            "names".format(key_id)
+        )
+    return (grey["value"], grey["while"], grey["is"])
 
 
 def _stations(key_id, entry, field):

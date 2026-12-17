@@ -30,6 +30,10 @@ section numbers below are its.
   (I5), is refused and changes nothing.
 - A restore (6.1) applies I1 to I5 and raises a crew volume below -20 dB to
   -20 dB (I4), the one place a restore differs from the saved state.
+- The AUX (music) input (AUD0e, AER-8182) is a source per station, as
+  ``ALRT`` is: ``AUDhAUX`` whether the seat hears it, ``AUDhAUXV`` its level.
+  A mode press leaves both alone.  ``aux_level`` is the duck rule the mixer
+  applies (2.8).
 """
 import copy
 
@@ -50,17 +54,24 @@ GROUP_NONE, GROUP_A, GROUP_B = 0, 1, 2
 
 # The AUDCMD verbs (section 3), one Panel._v_<VERB> each.
 VERBS = ("MODE", "MIC", "LISTEN", "ISO", "VOL", "VOLSTEP", "ALRTV",
-         "ALRTSTEP", "SQL", "SQLSTEP")
+         "ALRTSTEP", "SQL", "SQLSTEP", "AUX", "AUXV", "AUXSTEP")
 
 # The level keys' ranges, as the database ships them (4.1, 4.2).  The plugin
 # passes the database's own min and max in, so a custom.ini change holds.
-RANGES = {"VOL": (-40, 0), "ALRTV": (0, 20), "SQL": (0, 10)}
+RANGES = {"VOL": (-40, 0), "ALRTV": (0, 20), "SQL": (0, 10), "AUXV": (-40, 0)}
 CREW_VOL_FLOOR = -20    # I4: a crew station's volume at restore, at least
 
-# A station's state, by key suffix (AUDhMIC ... AUDhALRTV), in key order.
+# A station's state, by key suffix (AUDhMIC ... AUDhAUXV), in key order.
 STATION_FIELDS = ("MIC", "COM1", "COM2", "NAV1", "NAV2", "ADF1", "MKR",
-                  "ALRT", "ISO", "VOL", "ALRTV")
-BOOL_FIELDS = ("COM1", "COM2", "NAV1", "NAV2", "ADF1", "MKR", "ALRT", "ISO")
+                  "ALRT", "ISO", "VOL", "ALRTV", "AUX", "AUXV")
+BOOL_FIELDS = ("COM1", "COM2", "NAV1", "NAV2", "ADF1", "MKR", "ALRT", "ISO", "AUX")
+LEVEL_FIELDS = ("VOL", "ALRTV", "AUXV")
+
+# The COMs whose traffic ducks the AUX input at a seat that listens to them
+# (2.8), and AUDAUXDUCK as the database ships it.
+DUCK_COMS = ("COM1", "COM2")
+AUX_DUCK_DEFAULT = 12
+AUX_DUCK_RANGE = (10, 15)
 
 
 def default_station(s):
@@ -78,7 +89,26 @@ def default_station(s):
         "ISO": False,
         "VOL": -12,
         "ALRTV": 10,
+        "AUX": False,
+        "AUXV": -12,
     }
+
+
+def aux_level(aux, auxv, listens, traffic, duck):
+    """The AUX input's level at a station, in dB, or None when the station
+    does not hear it (2.8).  ``aux`` and ``auxv`` are its ``AUDhAUX`` and
+    ``AUDhAUXV``; ``listens`` the receivers it hears (``"COM1"`` ...);
+    ``traffic`` the COMs carrying audio now; ``duck`` is ``AUDAUXDUCK``.
+
+    AUX ducks only under traffic on a COM the station listens to, by
+    ``duck`` dB: never a mute.  Intercom speech does not duck it (Bill,
+    2026-12-13), and nor does a receiver that is not a COM.  How fast the
+    duck comes and goes is the mixer's (ICOM1)."""
+    if not aux:
+        return None
+    if any(c in listens and c in traffic for c in DUCK_COMS):
+        return auxv - duck
+    return auxv
 
 
 def preset(mode, s):
@@ -123,7 +153,7 @@ def _switch(arg, verb):
 
 class Panel:
     """The panel for ``stations`` headset stations.  ``ranges`` overrides
-    ``RANGES`` per level ("VOL", "ALRTV", "SQL")."""
+    ``RANGES`` per level ("VOL", "ALRTV", "SQL", "AUXV")."""
 
     def __init__(self, stations, ranges=None):
         if not 1 <= stations <= MAX_STATIONS:
@@ -263,6 +293,17 @@ class Panel:
     def _v_ALRTSTEP(self, verb, args):
         self._set_level(verb, args, "ALRTV", True)
 
+    def _v_AUX(self, verb, args):
+        self._args(verb, args, 2)
+        s = self._station(verb, args[0])
+        self.stations[s]["AUX"] = _switch(args[1], verb)
+
+    def _v_AUXV(self, verb, args):
+        self._set_level(verb, args, "AUXV", False)
+
+    def _v_AUXSTEP(self, verb, args):
+        self._set_level(verb, args, "AUXV", True)
+
     def _v_SQL(self, verb, args):
         self._args(verb, args, 1)
         self.sql = self._level(verb, "SQL", _int(args[0], "squelch", (verb, "level")))
@@ -288,7 +329,7 @@ class Panel:
             out.append("I2")
         if any(st["MIC"] != 0 for s, st in self.stations.items() if s not in CREW):
             out.append("I3")
-        for field in ("VOL", "ALRTV"):
+        for field in LEVEL_FIELDS:
             lo, hi = self.ranges[field]
             if any(not lo <= st[field] <= hi for st in self.stations.values()):
                 out.append("I5")
@@ -346,6 +387,10 @@ class Panel:
                 # AUD0d retired the radio listen over the receivers: the
                 # receivers now say what the seat hears, alone.
                 notes.append("station %d radio listen off is retired: its receivers now apply" % s)
+            if "AUX" not in got and "AUXV" not in got:
+                # A file from before AUD0e: the seat starts with AUX off.
+                notes.append("station %d has no AUX setting: AUX off" % s)
+                got = dict(got, AUX=st["AUX"], AUXV=st["AUXV"])
             for name in BOOL_FIELDS:
                 v = got.get(name)
                 if isinstance(v, bool):
@@ -361,6 +406,8 @@ class Panel:
                                              "station %d volume" % s, notes)
             st["ALRTV"] = self._restored_level("ALRTV", got.get("ALRTV"), st["ALRTV"],
                                                "station %d alert level" % s, notes)
+            st["AUXV"] = self._restored_level("AUXV", got.get("AUXV"), st["AUXV"],
+                                              "station %d AUX level" % s, notes)
             self.stations[s] = st
         # The invariants, every restore.
         pilot = self.stations[PILOT]

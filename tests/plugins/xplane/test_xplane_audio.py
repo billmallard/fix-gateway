@@ -308,3 +308,30 @@ def test_a_mic_and_a_listen_request_reach_xplane_and_audack_follows(database, tm
         assert sim.bus("AUDPATH") == audio_plugin.PATH_SIM
     finally:
         gw.db_callback_del("AUDCMD", gw._on_request)
+
+
+def test_an_aux_request_is_gateway_only_and_still_acknowledged(database, tmp_path):
+    """AUD0e: X-Plane has no AUX input, so an AUX change sends no dataref.
+    AUDSEQ still moves, and the adapter acknowledges the unchanged block, so
+    AUDPATH stays SIM rather than reading NOT APPLIED."""
+    clock = Clock()
+    gw = audio_plugin.Plugin("audio", {"mixer": "xplane",
+                                       "state_file": str(tmp_path / "s.json")}, {},
+                             clock=clock)
+    gw.start()
+    gw.stopping.set()                 # drive its passes by hand
+    gw.thread.join(2.0)
+    try:
+        sim = Sim(database)
+        sim.step()
+        before = dict(sim.xp)
+        assert gw.handle("2 AUX 1 ON") and gw.handle("3 AUXSTEP 1 -2")
+        sim.step()
+        assert sim.xp == before
+        assert all("aux" not in d.lower() for _i, d in sim.audio.subscriptions())
+        assert sim.bus("AUDACK") == sim.bus("AUDSEQ") == 3
+        clock.t += 3.0
+        gw.update_path()
+        assert sim.bus("AUDPATH") == audio_plugin.PATH_SIM
+    finally:
+        gw.db_callback_del("AUDCMD", gw._on_request)

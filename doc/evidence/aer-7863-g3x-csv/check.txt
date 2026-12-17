@@ -1,0 +1,20 @@
+== demo_flight.csv
+rows 70, 2026-12-11 22:10:07 to 2026-12-11 22:11:16 (UTC offset +00:00)
+columns 94; first 71 display names equal the reference: True; short keys: True
+every row has 94 cells: True
+columns with a value in some row: Latitude, Longitude, GndSpd, TRK, HDG, AltP, AltInd, VSpd, IAS, TAS, Pitch, Roll, MagVar, OAT, AltD, E1 OilT, E1 OilP, E1 FPres, E1 RPM, E1 MAP, E1 FFlow, FQty1, FQty2, Volts1, Amps1, E1 CHT1, E1 CHT2, E1 CHT3, E1 CHT4, E1 EGT1, E1 EGT2, E1 EGT3, E1 EGT4
+engine columns blank in every row: FQty3, E1 CHT5, E1 CHT6, E1 EGT5, E1 EGT6
+engine columns with a 0 or 32 (0 C) anywhere: none
+g3xtools metadata: accepted (product=fix-gateway, aircraft_ident=N123MP)
+g3xtools data: accepted, max E1 OilP 78, max GndSpd 110.0, classified flight
+
+== syn1_demo9_flight.csv
+rows 1440, 2026-12-11 14:00:00 to 2026-12-11 14:23:59 (UTC offset -08:00)
+columns 94; first 71 display names equal the reference: True; short keys: True
+every row has 94 cells: True
+columns with a value in some row: Latitude, Longitude, GndSpd, TRK, HDG, AltInd, VSpd, IAS, TAS, Pitch, Roll, MagVar
+engine columns blank in every row: E1 OilT, E1 OilP, E1 FPres, E1 RPM, E1 MAP, E1 FFlow, FQty1, FQty2, FQty3, Volts1, Amps1, E1 CHT1, E1 CHT2, E1 CHT3, E1 CHT4, E1 CHT5, E1 CHT6, E1 EGT1, E1 EGT2, E1 EGT3, E1 EGT4, E1 EGT5, E1 EGT6
+engine columns with a 0 or 32 (0 C) anywhere: none
+g3xtools metadata: accepted (product=fix-gateway, aircraft_ident=N123MP)
+g3xtools data: REFUSED: Invalid data in log file syn1_demo9_flight.csv: invalid literal for int() with base 10: ''
+

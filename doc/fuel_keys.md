@@ -19,12 +19,14 @@ FUELC2 minted the keys with `no_writer` in `src/fixgw/database/writers.yaml`,
 naming the row that adds each writer. FUELC3 (fix-gateway#479) added the
 `fuel` plugin (`doc/plugins/fuel.md`) as the writer of its stage 1 keys, and
 FUELC6 (fix-gateway#481) as the writer of `FUELRNG` and `FUELDEST`; both
-removed their keys' `no_writer`. The rest still name their row:
+removed their keys' `no_writer`. FUELC4 (pyEfis#814) did the same for
+`FUELCMD`, whose writer is the panel module named in the register's `pyefis`
+list. The rest still name their row:
 
 | Row | Issue | Adds the writer of | State |
 |---|---|---|---|
 | FUELC3 | fix-gateway#479 | The `fuel` plugin: every stage 1 key except `FUELCMD` and `FUELREMX` | Landed |
-| FUELC4 | pyEfis#814 | `FUELCMD`, from the panel's fuel-load control | `no_writer` |
+| FUELC4 | pyEfis#814 | `FUELCMD`, from the panel's fuel-load control (`pyefis/instruments/fuel_computer`) | Landed |
 | FUELC6 | fix-gateway#481 | `FUELRNG` and `FUELDEST`, the `fuel` plugin's stage 2 | Landed |
 | FUELC8 | fix-gateway#483 | `FUELREMX`, from the `shadin` plugin | `no_writer` |
 
