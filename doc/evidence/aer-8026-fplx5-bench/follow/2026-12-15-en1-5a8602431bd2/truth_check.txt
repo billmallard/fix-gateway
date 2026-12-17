@@ -1,0 +1,9 @@
+/paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8026-fgw/doc/evidence/aer-8026-fplx5-bench/follow/2026-12-15-en1-5a8602431bd2: clock offset 1797311983.09 s, median position error 0.00005 deg
+initial: our engine follows X-Plane                          PASS live RZS    truth RZS            
+sequence RZS -> GVO                                          PASS live GVO    truth GVO            
+pilot Direct-To RZS (back) on X-Plane                        FAIL live GVO    truth GVO            
+pilot Activate Leg GOLET (on two) on X-Plane                 FAIL live GOLET  truth GOLET          
+pilot Direct-To GVO on X-Plane                               PASS live GVO    truth GVO            
+sequence GVO -> GOLET                                        PASS live GOLET  truth GOLET          
+sequence GOLET -> KWANG                                      PASS live KWANG  truth GOLET,KWANG    
+7 steps, 0 disagree
