@@ -1,0 +1,15 @@
+{"t": 1797227521.128, "dir": "in", "msg": {"type": "hello", "proto": 1, "plugin": "0.1.1", "xplane": 12441, "api": true, "dest": null, "entries": {}}}
+{"t": 1797227521.129, "dir": "in", "msg": {"type": "plan", "gen": 0, "dest": {"primary": 0, "approach": 0}, "entries": {"primary": 0, "approach": 0}}}
+{"t": 1797227521.129, "dir": "in", "msg": {"type": "active", "dest": [0, 0, 0, 0], "count": [0, 0, 0, 0]}}
+{"t": 1797227523.852, "dir": "in", "msg": {"type": "active", "dest": [0, 0, 0, 0], "count": [3, 0, 10, 0]}}
+{"t": 1797227524.302, "dir": "in", "msg": {"type": "plan", "gen": 1, "dest": {"primary": 0, "approach": 0}, "entries": {"primary": 3, "approach": 10}}}
+{"t": 1797227527.991, "dir": "in", "msg": {"type": "active", "dest": [1, 0, 0, 0], "count": [3, 0, 10, 0]}}
+{"t": 1797227663.962, "dir": "in", "msg": {"type": "active", "dest": [2, 0, 0, 0], "count": [3, 0, 10, 0]}}
+{"t": 1797228225.88, "dir": "in", "msg": {"type": "active", "dest": [2, 0, 1, 0], "count": [3, 0, 10, 0]}}
+{"t": 1797228466.01, "dir": "in", "msg": {"type": "active", "dest": [2, 0, 2, 0], "count": [3, 0, 10, 0]}}
+{"t": 1797228728.806, "dir": "in", "msg": {"type": "active", "dest": [2, 0, 3, 0], "count": [3, 0, 10, 0]}}
+{"t": 1797228847.329, "dir": "in", "msg": {"type": "active", "dest": [2, 0, 4, 0], "count": [3, 0, 10, 0]}}
+{"t": 1797228932.427, "dir": "in", "msg": {"type": "active", "dest": [2, 0, 5, 0], "count": [3, 0, 10, 0]}}
+{"t": 1797228968.08, "dir": "in", "msg": {"type": "active", "dest": [2, 0, 6, 0], "count": [3, 0, 10, 0]}}
+{"t": 1797229108.72, "dir": "in", "msg": {"type": "active", "dest": [2, 0, 7, 0], "count": [3, 0, 10, 0]}}
+{"t": 1797229292.27, "dir": "in", "msg": {"type": "active", "dest": [2, 0, 8, 0], "count": [3, 0, 10, 0]}}

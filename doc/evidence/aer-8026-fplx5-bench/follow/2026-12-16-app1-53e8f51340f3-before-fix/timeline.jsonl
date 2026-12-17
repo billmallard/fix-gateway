@@ -1,0 +1,53 @@
+{"t": 0.5, "msg": "route", "fixes": ["GOLET"], "start_at": "GOLET"}
+{"t": 30.0, "msg": "X-Plane flying after 29 s"}
+{"t": 50.4, "msg": "up to speed", "unpause_s": 14.2, "speed_s": 4.0}
+{"t": 55.1, "msg": "fms loaded", "approach": ["GVO", "NIRLE", "ELZUS", "PAMJI", "CIMSO", "ANIBY", "RW30", "HANNU", "WINCH", "WINCH"]}
+{"t": 55.1, "msg": "fms loaded (en route)", "primary": ["KSBA", "GOLET", "KSMX"]}
+{"t": 57.7, "msg": "autopilot coupled to GPS", "ias": 112, "alt_ft": 3890}
+{"t": 58.7, "msg": "sequence", "plan": "primary", "dest": 1, "fix": "GOLET"}
+{"t": 190.9, "msg": "sequence", "plan": "primary", "dest": 2, "fix": "KSMX"}
+{"t": 190.9, "msg": "approach activated", "direct_to": "GVO"}
+{"t": 191.9, "msg": "sequence", "dest": 0, "fix": "GVO"}
+{"t": 753.7, "msg": "sequence", "dest": 1, "fix": "NIRLE"}
+{"t": 993.6, "msg": "sequence", "dest": 2, "fix": "ELZUS"}
+{"t": 1256.7, "msg": "sequence", "dest": 3, "fix": "PAMJI"}
+{"t": 1375.6, "msg": "sequence", "dest": 4, "fix": "CIMSO"}
+{"t": 1376.2, "msg": "vertical", "to_ft": 2200, "fpm": 500, "from_ft": 3961}
+{"t": 1460.5, "msg": "sequence", "dest": 5, "fix": "ANIBY"}
+{"t": 1461.1, "msg": "vertical", "to_ft": 1000, "fpm": 600, "from_ft": 3277}
+{"t": 1495.7, "msg": "sequence", "dest": 6, "fix": "RW30"}
+{"t": 1629.8, "msg": "MAP", "dme_nm": 0.17}
+{"t": 1635.5, "msg": "vertical", "to_ft": 4000, "fpm": 700, "from_ft": 1455}
+{"t": 1635.8, "msg": "config (climb start)", "flaps": 0.0, "weight_kg": 1192.575, "rpm": 776.469, "prop_rpm": 780.887, "map_inhg": 12.207, "throttle": 0.769, "prop": 0.99, "mixture": 0.522}
+{"t": 1635.8, "msg": "missed approach", "direct_to": "HANNU"}
+{"t": 1637.0, "msg": "config (climbing)", "flaps": 0.0, "weight_kg": 1192.572, "rpm": 715.05, "prop_rpm": 713.13, "map_inhg": 12.364, "throttle": 0.765, "prop": 0.989, "mixture": 1.0}
+{"t": 1637.0, "msg": "sequence", "dest": 7, "fix": "HANNU"}
+{"t": 1645.1, "msg": "climb rate trimmed for speed", "fpm": 600.0, "ias": 91, "target": 95.0}
+{"t": 1648.2, "msg": "climb rate trimmed for speed", "fpm": 500.0, "ias": 87, "target": 95.0}
+{"t": 1651.3, "msg": "climb rate trimmed for speed", "fpm": 400.0, "ias": 88, "target": 95.0}
+{"t": 1652.4, "msg": "config (climbing)", "flaps": 0.0, "weight_kg": 1192.486, "rpm": 1215.294, "prop_rpm": 1214.547, "map_inhg": 28.423, "throttle": 1.0, "prop": 0.989, "mixture": 0.518}
+{"t": 1654.5, "msg": "climb rate trimmed for speed", "fpm": 300.0, "ias": 90, "target": 95.0}
+{"t": 1665.6, "msg": "climb rate trimmed for speed", "fpm": 400.0, "ias": 98, "target": 95.0}
+{"t": 1667.8, "msg": "config (climbing)", "flaps": 0.0, "weight_kg": 1192.271, "rpm": 1204.72, "prop_rpm": 1202.385, "map_inhg": 28.329, "throttle": 0.671, "prop": 0.984, "mixture": 1.0}
+{"t": 1668.9, "msg": "climb rate trimmed for speed", "fpm": 500.0, "ias": 100, "target": 95.0}
+{"t": 1671.9, "msg": "climb rate trimmed for speed", "fpm": 600.0, "ias": 100, "target": 95.0}
+{"t": 1679.1, "msg": "climb rate trimmed for speed", "fpm": 500.0, "ias": 91, "target": 95.0}
+{"t": 1682.1, "msg": "climb rate trimmed for speed", "fpm": 400.0, "ias": 90, "target": 95.0}
+{"t": 1683.3, "msg": "config (climbing)", "flaps": 0.0, "weight_kg": 1192.162, "rpm": 1208.258, "prop_rpm": 1207.742, "map_inhg": 28.188, "throttle": 0.867, "prop": 0.986, "mixture": 0.518}
+{"t": 1695.5, "msg": "climb rate trimmed for speed", "fpm": 500.0, "ias": 98, "target": 95.0}
+{"t": 1698.6, "msg": "climb rate trimmed for speed", "fpm": 600.0, "ias": 99, "target": 95.0}
+{"t": 1698.8, "msg": "config (climbing)", "flaps": 0.0, "weight_kg": 1191.978, "rpm": 973.001, "prop_rpm": 970.382, "map_inhg": 23.456, "throttle": 0.374, "prop": 0.986, "mixture": 0.522}
+{"t": 1707.9, "msg": "climb rate trimmed for speed", "fpm": 500.0, "ias": 92, "target": 95.0}
+{"t": 1714.2, "msg": "config (climbing)", "flaps": 0.0, "weight_kg": 1191.833, "rpm": 1208.273, "prop_rpm": 1207.296, "map_inhg": 27.934, "throttle": 0.841, "prop": 0.985, "mixture": 1.0}
+{"t": 1729.6, "msg": "config (climbing)", "flaps": 0.0, "weight_kg": 1191.684, "rpm": 1049.787, "prop_rpm": 1050.051, "map_inhg": 25.956, "throttle": 0.765, "prop": 0.985, "mixture": 1.0}
+{"t": 1745.0, "msg": "config (climbing)", "flaps": 0.0, "weight_kg": 1191.517, "rpm": 1106.76, "prop_rpm": 1106.886, "map_inhg": 27.67, "throttle": 0.575, "prop": 0.986, "mixture": 0.518}
+{"t": 1760.4, "msg": "config (climbing)", "flaps": 0.0, "weight_kg": 1191.358, "rpm": 1140.62, "prop_rpm": 1140.332, "map_inhg": 27.541, "throttle": 0.625, "prop": 0.985, "mixture": 1.0}
+{"t": 1775.8, "msg": "config (climbing)", "flaps": 0.0, "weight_kg": 1191.201, "rpm": 1116.18, "prop_rpm": 1116.204, "map_inhg": 27.411, "throttle": 0.6, "prop": 0.986, "mixture": 1.0}
+{"t": 1791.2, "msg": "config (climbing)", "flaps": 0.0, "weight_kg": 1191.041, "rpm": 1132.037, "prop_rpm": 1131.899, "map_inhg": 27.283, "throttle": 0.769, "prop": 0.988, "mixture": 1.0}
+{"t": 1806.5, "msg": "config (climbing)", "flaps": 0.0, "weight_kg": 1190.888, "rpm": 1130.36, "prop_rpm": 1129.952, "map_inhg": 27.155, "throttle": 0.611, "prop": 0.991, "mixture": 1.0}
+{"t": 1819.8, "msg": "sequence", "dest": 8, "fix": "WINCH"}
+{"t": 1821.9, "msg": "config (climbing)", "flaps": 0.0, "weight_kg": 1190.717, "rpm": 1156.39, "prop_rpm": 1155.912, "map_inhg": 27.025, "throttle": 0.64, "prop": 0.992, "mixture": 1.0}
+{"t": 1837.3, "msg": "config (climbing)", "flaps": 0.0, "weight_kg": 1190.556, "rpm": 1136.333, "prop_rpm": 1135.406, "map_inhg": 26.895, "throttle": 0.611, "prop": 0.991, "mixture": 1.0}
+{"t": 1852.6, "msg": "config (climbing)", "flaps": 0.0, "weight_kg": 1190.404, "rpm": 1136.618, "prop_rpm": 1136.406, "map_inhg": 26.769, "throttle": 0.613, "prop": 0.986, "mixture": 0.518}
+{"t": 1858.3, "msg": "session end", "outcome": "timeout", "reason": "max_s 1800.0 reached"}
+{"t": 1863.5, "msg": "preferences restored from snapshot"}

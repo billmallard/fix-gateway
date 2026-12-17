@@ -1,0 +1,3 @@
+{"step": "initial: our engine follows X-Plane", "result": "PASS", "live_xp": "RZS", "truth_xp": ["RZS"], "agree": true}
+{"step": "sequence RZS -> GVO", "result": "PASS", "live_xp": "GVO", "truth_xp": ["GVO"], "agree": true}
+{"step": "pilot Activate Leg KWANG (two on) on X-Plane", "result": "PASS", "live_xp": "KWANG", "truth_xp": ["KWANG"], "agree": true}

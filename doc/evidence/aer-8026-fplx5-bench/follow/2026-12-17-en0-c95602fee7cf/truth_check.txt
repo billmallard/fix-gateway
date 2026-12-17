@@ -1,0 +1,8 @@
+/paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8026-fgw/doc/evidence/aer-8026-fplx5-bench/follow/2026-12-17-en0-c95602fee7cf: clock offset 1797485508.44 s, median position error 0.00005 deg
+initial: our engine activated on X-Plane's leg               PASS live RZS    truth RZS            
+sequence RZS -> GVO                                          PASS live GVO    truth GVO            
+XP LEG DIFFERS after the window, nothing written             PASS live GOLET  truth GOLET          
+the message clears when X-Plane is back on our leg           PASS live GVO    truth GOLET,GVO      
+Direct-To: XP LEG DIFFERS after the window, nothing written  PASS live GOLET  truth GOLET          
+Direct-To back: the message clears                           PASS live GVO    truth GOLET,GVO      
+6 steps, 0 disagree

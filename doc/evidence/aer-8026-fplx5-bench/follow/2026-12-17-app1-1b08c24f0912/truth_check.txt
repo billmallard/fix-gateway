@@ -1,0 +1,14 @@
+/paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8026-fgw/doc/evidence/aer-8026-fplx5-bench/follow/2026-12-17-app1-1b08c24f0912: clock offset 1797483624.83 s, median position error 0.00004 deg
+initial: our engine follows X-Plane                          PASS live GOLET  truth GOLET          
+sequence KSMX -> GVO                                         PASS live GVO    truth GVO            
+approach activation (the driver's direct-to GVO)             PASS live GVO    truth GVO            
+sequence GVO -> NIRLE                                        PASS live NIRLE  truth GVO,NIRLE      
+sequence NIRLE -> ELZUS                                      PASS live ELZUS  truth ELZUS          
+sequence ELZUS -> PAMJI                                      PASS live PAMJI  truth ELZUS,PAMJI    
+sequence PAMJI -> CIMSO                                      PASS live CIMSO  truth CIMSO          
+sequence CIMSO -> ANIBY                                      PASS live ANIBY  truth ANIBY          
+sequence ANIBY -> RW30                                       PASS live RW30   truth RW30           
+sequence RW30 -> HANNU                                       PASS live HANNU  truth HANNU,RW30     
+the missed: RESUME at X-Plane's HANNU                        PASS live HANNU  truth HANNU          
+sequence HANNU -> WINCH                                      PASS live WINCH  truth HANNU,WINCH    
+12 steps, 0 disagree

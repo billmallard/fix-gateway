@@ -1,0 +1,15 @@
+{"t": 1797483669.406, "dir": "in", "inj": false, "msg": {"type": "hello"}}
+{"t": 1797483669.406, "dir": "in", "inj": false, "msg": {"type": "plan", "gen": 0, "dest": {"primary": 0, "approach": 0}, "reason": "connect", "entries": {"primary": [], "approach": []}}}
+{"t": 1797483669.406, "dir": "in", "inj": false, "msg": {"type": "active", "dest": [0, 0, 0, 0], "count": [0, 0, 0, 0]}}
+{"t": 1797483672.07, "dir": "in", "inj": false, "msg": {"type": "active", "dest": [0, 0, 0, 0], "count": [3, 0, 10, 0]}}
+{"t": 1797483672.614, "dir": "in", "inj": false, "msg": {"type": "plan", "gen": 1, "dest": {"primary": 0, "approach": 0}, "reason": "edit", "entries": {"primary": ["KSBA", "GOLET", "KSMX"], "approach": ["GVO", "NIRLE", "ELZUS", "PAMJI", "CIMSO", "ANIBY", "RW30", "HANNU", "WINCH", "WINCH"]}}}
+{"t": 1797483676.18, "dir": "in", "inj": false, "msg": {"type": "active", "dest": [1, 0, 0, 0], "count": [3, 0, 10, 0]}}
+{"t": 1797483812.712, "dir": "in", "inj": false, "msg": {"type": "active", "dest": [2, 0, 0, 0], "count": [3, 0, 10, 0]}}
+{"t": 1797484374.246, "dir": "in", "inj": false, "msg": {"type": "active", "dest": [2, 0, 1, 0], "count": [3, 0, 10, 0]}}
+{"t": 1797484614.114, "dir": "in", "inj": false, "msg": {"type": "active", "dest": [2, 0, 2, 0], "count": [3, 0, 10, 0]}}
+{"t": 1797484876.7, "dir": "in", "inj": false, "msg": {"type": "active", "dest": [2, 0, 3, 0], "count": [3, 0, 10, 0]}}
+{"t": 1797484995.166, "dir": "in", "inj": false, "msg": {"type": "active", "dest": [2, 0, 4, 0], "count": [3, 0, 10, 0]}}
+{"t": 1797485080.201, "dir": "in", "inj": false, "msg": {"type": "active", "dest": [2, 0, 5, 0], "count": [3, 0, 10, 0]}}
+{"t": 1797485115.736, "dir": "in", "inj": false, "msg": {"type": "active", "dest": [2, 0, 6, 0], "count": [3, 0, 10, 0]}}
+{"t": 1797485255.821, "dir": "in", "inj": false, "msg": {"type": "active", "dest": [2, 0, 7, 0], "count": [3, 0, 10, 0]}}
+{"t": 1797485439.605, "dir": "in", "inj": false, "msg": {"type": "active", "dest": [2, 0, 8, 0], "count": [3, 0, 10, 0]}}

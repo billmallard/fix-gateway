@@ -76,6 +76,11 @@ back.  Nothing is half-sent.
 - **At start-up** (on connect, or when ``XFILL`` goes on) a plan our engine
   has loaded is sent; with none, and ``XFILL`` 2, X-Plane's plan is taken.
   Either is annunciated (``XP SENT 4``, ``XP TAKEN 4``).
+- **The active leg** (FPLX5, AER-8026; ``Follow``): X-Plane's leg is read,
+  never set, since on the sim bench 5 of 29 ``set_dest``/``direct_to`` calls
+  without a load flew the leg asked for.  With ``GPSSRC`` 1 our engine follows
+  X-Plane through ``FPLCMD``; with ``GPSSRC`` 0 a lasting difference reads
+  ``XP LEG DIFFERS``.
 
 The adapter is the one writer of ``XFSTAT``, ``XFMSG`` and the ``XFPL``
 block.  ``XFILL`` is the pilot's switch (0 off, 1 send, 2 both ways).  The
@@ -123,6 +128,25 @@ NO_LINK_MSG = "XP NO LINK"
 # navigator on entry 0 (FPLX5a): in flight, or no airspeed to tell.
 HELD_IN_FLIGHT = "XP HELD IN FLIGHT"
 HELD_NO_IAS = "XP HELD NO IAS"
+
+# The active leg (FPLX5, AER-8026).  X-Plane's leg is read, never set (Follow).
+LEG_DIFFERS = "XP LEG DIFFERS"     # GPSSRC 0: X-Plane flies another leg
+LEG_OFF_PLAN = "XP LEG OFF PLAN"   # X-Plane's leg is not one of our slots
+LEG_SET = "XP LEG SET"             # GPSSRC 1: our engine moved to X-Plane's leg
+LEG_REFUSED = "XP LEG REFUSED"     # ... and the engine refused or did not answer
+FOLLOW_WINDOW_S = 20.0             # brief 6.1, follow_window_s
+PILOT_SETTLE_S = 2.0               # for X-Plane's course after a pilot action
+CMD_ACK_S = 5.0
+DTO_TOL_DEG = 5.0
+STATE_SUSP, STATE_OBS = 3, 4       # FPLSTATE
+PROC_APPROACH = (4, 5)             # FPLSfKIND of an approach and its missed
+# X-Plane's GPS ident (the active waypoint's), read over RREF one byte each.
+IDENT_RREF_BASE = 7000
+IDENT_LEN = 8
+IDENT_DREF = "sim/cockpit2/radios/indicators/gps_nav_id[%d]"
+# The keys the follower needs besides KEYS; without them it stays off.
+FOLLOW_KEYS = ("GPSSRC", "FPLACTLEG", "FPLSTATE", "FPLSUSPMAP", "FPLCMD", "FPLCMDACK",
+               "EXTCRS", "LAT", "LONG", "MAGVAR")
 
 # The first procedure part left out, by segment kind (FPLSfKIND).
 LEFT_OUT = {2: "SID", 3: "STAR", 4: "APPROACH", 5: "APPROACH"}
@@ -607,6 +631,255 @@ def xfpl_block(message):
     return XfplBlock(entries, header, cycle, dropped)
 
 
+def _cmd_seq(text):
+    """The seq at the head of an FPLCMD line, 0 if there is none."""
+    try:
+        return int(str(text or "").split()[0])
+    except (IndexError, ValueError):
+        return 0
+
+
+def _adiff(a, b):
+    return abs((a - b + 180.0) % 360.0 - 180.0)
+
+
+class Follow:
+    """The active leg (FPLX5, brief section 6, as ruled on AER-8026).
+
+    X-Plane's leg is read, never set.  On the sim bench (2026-12-14,
+    ``doc/evidence/aer-8026-fplx5-bench/``) 5 of 29 ``set_dest`` and
+    ``direct_to`` calls on a plan X-Plane already held flew the leg asked
+    for, so nothing here writes X-Plane's leg:
+
+    - ``GPSSRC`` = 1 (X-Plane on the HSI): our engine follows X-Plane.  A
+      difference that lasts ``window_s`` is a sequence one navigator made
+      first, and the follower sends ``FPLCMD ACT``; X-Plane sequences 7 to
+      24 s before it reports its next entry, and our engine about 6 s after
+      X-Plane turns (XPB-001), so a difference shorter than the window sorts
+      itself out.  A jump that is not to the next entry is a pilot action
+      on X-Plane, followed at once (after ``PILOT_SETTLE_S``, for X-Plane's
+      course to settle): ``DTO`` when X-Plane's course is the bearing from
+      present position, else ``ACT``.  X-Plane past the MAP while our engine
+      is suspended there is ``RESUME``.  A pilot SUSP or OBS on our engine
+      is never overridden.
+    - ``GPSSRC`` = 0 (our engine on the HSI): X-Plane cannot be made to
+      follow.  A difference that lasts ``window_s`` reads ``XP LEG DIFFERS``.
+
+    X-Plane's leg is the entry its plugin reports active (``active.dest``),
+    taken to one of our slots through the alignment table (brief 5.4).  The
+    API does not say which of X-Plane's plans it flies; on the bench the
+    primary plan stayed on the destination airport through the approach,
+    and only the GPS ident showed the approach active.  So X-Plane flies its
+    approach plan when its GPS ident is the approach plan's active entry and
+    not the primary's.  ``note`` is the XFMSG the follower has to say, or ""."""
+
+    def __init__(self, xf, window_s=FOLLOW_WINDOW_S):
+        self.xf = xf
+        self.window_s = float(window_s)
+        self.dest = None          # X-Plane's active entry by plan id
+        self.slots = {}           # (plan name, index) -> our slot
+        self.points = []          # our points, by slot - 1
+        self.ident = [0] * IDENT_LEN
+        self.ident_seen = False
+        self.reset()
+
+    def reset(self):
+        self.last_xp = None       # X-Plane's leg as our slot, last seen
+        self.last_plan = None     # and the plan it was on ("primary", "approach")
+        self.plan_now = None
+        self.differs_since = None
+        self.jump_at = None       # a pilot action on X-Plane, awaiting its course
+        self.pending = None       # our FPLCMD awaiting its ack
+        self.done_for = None      # X-Plane's leg last sent for (or refused)
+        self.note = ""
+
+    # --- what X-Plane reports -------------------------------------------
+    def on_active(self, dest):
+        if isinstance(dest, list):
+            self.dest = list(dest)
+        elif isinstance(dest, dict):
+            self.dest = [dest.get("primary", -1), -1, dest.get("approach", -1), -1]
+
+    def aligned(self, plan, message):
+        """The alignment table for a plan X-Plane holds."""
+        self.points = list(plan.points)
+        self.slots = {where: k for k, (_ident, where) in enumerate(align(plan, message), start=1)
+                      if where is not None}
+        self.reset()
+
+    def xp_ident(self):
+        if not self.ident_seen:
+            return None
+        return "".join(chr(c) for c in self.ident if 32 < c < 127)
+
+    def xp_slot(self):
+        """X-Plane's leg as one of our slots, or None (not ours to name)."""
+        entries = (self.xf.xp_plan or {}).get("entries") or {}
+        if not self.dest:
+            return None
+        primary, approach = entries.get("primary") or [], entries.get("approach") or []
+        which, j = "primary", self.dest[0]
+        ident = self.xp_ident()
+        app = self.dest[2] if len(self.dest) > 2 else -1
+        if ident and 0 <= app < len(approach) and approach[app].get("id") == ident \
+                and not (0 <= j < len(primary) and primary[j].get("id") == ident):
+            which, j = "approach", app
+        self.plan_now = which
+        if which == "primary" and approach and j == len(primary) - 1:
+            # X-Plane flies to its destination airport with an approach
+            # loaded and not yet active: it keeps the approach in a plan of
+            # its own, where our engine holds it before the airport.  Not
+            # followed, or our engine would skip the approach.
+            return None
+        if j is None or j < 1 and which == "primary":
+            return None
+        if (which, j) in self.slots:
+            return self.slots[(which, j)]
+        # An entry our table holds once on another plan: the transition fix
+        # that ends the en route part and opens X-Plane's approach plan.
+        got = (approach if which == "approach" else primary)
+        if not 0 <= j < len(got):
+            return None
+        same = [k for k, p in enumerate(self.points, start=1) if _ident(p) == got[j].get("id")]
+        return same[0] if len(same) == 1 else None
+
+    # --- the rule ---------------------------------------------------------
+    def tick(self, now, read):
+        """One look at both navigators; ``read(key)`` is the bus value."""
+        k = self.xp_slot()
+        ours = self._ours(read)
+        if self.pending is not None:
+            self._ack(now, read)
+            return
+        if k is None:
+            # X-Plane flies a leg we cannot name (a leg with no fix, an
+            # off-route direct-to, its departure entry): never followed, and
+            # said after the window, as any difference.
+            # last_xp and last_plan are kept, so the approach activation that
+            # follows a leg we cannot name is still a pilot action.
+            self.jump_at = None
+            active = bool(self.dest) and (self.dest[0] or 0) > 0 and bool(self.slots)
+            if not active or (ours == 0 and int(read("GPSSRC") or 0) != 1):
+                self.differs_since = None
+                if self.note == LEG_OFF_PLAN:
+                    self.note = ""
+                return
+            if self.differs_since is None:
+                self.differs_since = now
+            if now - self.differs_since >= self.window_s:
+                self.note = LEG_OFF_PLAN
+            return
+        if k != self.last_xp or self.plan_now != self.last_plan:
+            # Not the next entry, or the other plan (approach activation):
+            # a pilot action on X-Plane.
+            if self.last_xp is not None and (k != self.last_xp + 1 or self.plan_now != self.last_plan):
+                self.jump_at = now
+            self.last_xp, self.last_plan = k, self.plan_now
+            self.done_for = None
+            self.differs_since = None   # the window starts at X-Plane's change
+            if self.note != LEG_DIFFERS:
+                self.note = ""
+        if k == ours:
+            self.differs_since = self.jump_at = None
+            if self.note in (LEG_DIFFERS, LEG_OFF_PLAN):
+                self.note = ""
+            return
+        if self.differs_since is None:
+            self.differs_since = now
+        if int(read("GPSSRC") or 0) != 1:
+            self.jump_at = None
+            if ours == 0:
+                # Our engine flies no leg: nothing to differ from.
+                self.differs_since = None
+                if self.note == LEG_DIFFERS:
+                    self.note = ""
+            elif now - self.differs_since >= self.window_s:
+                self.note = LEG_DIFFERS
+            return
+        if self.done_for == k:
+            return
+        state = int(read("FPLSTATE") or 0)
+        if int(read("FPLSUSPMAP") or 0) == 1:
+            if k > ours:
+                self._send(now, read, "RESUME", k)
+            return
+        if state in (STATE_SUSP, STATE_OBS):
+            return
+        if self.jump_at is not None:
+            if now - self.jump_at >= PILOT_SETTLE_S:
+                self.jump_at = None
+                self._send(now, read, self._verb(k, read), k)
+            return
+        if now - self.differs_since >= self.window_s:
+            self._send(now, read, "ACT", k)
+
+    def _verb(self, k, read):
+        """DTO when X-Plane's course is the bearing from present position to
+        slot k, not slot k's leg; ACT otherwise.  On the leg they agree, and
+        either does."""
+        to = self.points[k - 1]
+        try:
+            crs = float(read("EXTCRS"))
+            var = float(read("MAGVAR") or 0.0)
+            lat, lon = float(read("LAT")), float(read("LONG"))
+        except (TypeError, ValueError):
+            return "ACT"
+        crs_true = (crs - var) % 360.0
+        dto = geo.bearing_deg(lat, lon, to.lat, to.lon)
+        if k < 2:
+            return "DTO"
+        frm = self.points[k - 2]
+        leg = geo.bearing_deg(frm.lat, frm.lon, to.lat, to.lon)
+        if _adiff(crs_true, dto) <= DTO_TOL_DEG and _adiff(crs_true, dto) < _adiff(crs_true, leg):
+            return "DTO"
+        return "ACT"
+
+    def _ours(self, read):
+        """Our engine's leg as a point of ours (1-based), from FPLACTLEG,
+        which counts every slot: 0 for no leg, -1 for a slot with no point
+        (a leg with no fix, such as a CA)."""
+        slot = int(read("FPLACTLEG") or 0)
+        if slot == 0:
+            return 0
+        for k, p in enumerate(self.points, start=1):
+            if any(s == slot for s, _kind in (p.slots or ((k, 0),))):
+                return k
+        return -1
+
+    def _slot(self, k):
+        """The bus slot to command for point k: the approach's own copy of a
+        fix when X-Plane flies its approach plan (approach activation arms
+        the approach there), the en route one otherwise."""
+        pairs = self.points[k - 1].slots or ((k, 0),)
+        approach = self.last_plan == "approach"
+        for s, kind in pairs:
+            if (kind in PROC_APPROACH) == approach:
+                return s
+        return pairs[0][0]
+
+    def _send(self, now, read, verb, k):
+        seq = max(_cmd_seq(read("FPLCMD")), abs(int(read("FPLCMDACK") or 0))) + 1
+        line = "%d %s" % (seq, verb) if verb == "RESUME" else "%d %s %d" % (seq, verb, self._slot(k))
+        self.pending = {"seq": seq, "for": k, "line": line, "at": now}
+        self.done_for = k
+        self.xf.log.info("xplane: crossfill: our engine follows X-Plane: FPLCMD %s", line)
+        self.xf.write_command(line)
+
+    def _ack(self, now, read):
+        p = self.pending
+        ack = int(read("FPLCMDACK") or 0)
+        name = _ident(self.points[p["for"] - 1]) if 0 < p["for"] <= len(self.points) else ""
+        if ack == p["seq"]:
+            self.pending = None
+            self.differs_since = None
+            self.note = (LEG_SET + " " + name).strip()
+        elif ack == -p["seq"] or now - p["at"] > CMD_ACK_S:
+            self.pending = None
+            self.xf.log.warning("xplane: crossfill: FPLCMD %s %s", p["line"],
+                                "refused" if ack == -p["seq"] else "not answered")
+            self.note = LEG_REFUSED
+
+
 class Crossfill:
     """The bridge to the in-sim plugin.
 
@@ -646,6 +919,10 @@ class Crossfill:
         self._reset_link()
         self.status = None
         self.message = None
+        self.plan_message = None
+        self.follow = None
+        if self.enabled and self._follow_keys_present():
+            self.follow = Follow(self, config.get("follow_window_s", FOLLOW_WINDOW_S))
         self.raw_log = None
         path = config.get("raw_log")
         if self.enabled and path:
@@ -681,6 +958,19 @@ class Crossfill:
             return False
         return True
 
+    def _follow_keys_present(self):
+        missing = []
+        for key in FOLLOW_KEYS:
+            try:
+                self.parent.db_get_item(key)
+            except KeyError:
+                missing.append(key)
+        if missing:
+            self.log.error("xplane: crossfill: the active leg is not followed: the database "
+                           "has no %s", ", ".join(missing))
+            return False
+        return True
+
     def _flag_callback(self, key):
         def callback(_key, _value, _udata):
             self.flags.append(key)
@@ -702,6 +992,11 @@ class Crossfill:
         self.taken = None        # the last one the importer committed
         self.note = ""           # XP EDIT LOST, kept on the message ...
         self.note_for = None     # ... until a plan other than this one is sent
+        follow = getattr(self, "follow", None)
+        if follow is not None:
+            follow.dest = None
+            follow.slots = {}
+            follow.reset()
 
     # --- the bus ------------------------------------------------------------
     def _read(self, key):
@@ -734,12 +1029,23 @@ class Crossfill:
 
     def _publish(self, status=None, message=None, lost=False):
         """Write XFSTAT (refreshed every call, so it goes old when the link
-        stops) and XFMSG (on change)."""
+        stops) and XFMSG (on change).  ``status`` and ``message`` are the
+        plan's; while the plans are in step, the follower's note takes XFMSG
+        (after ``XP EDIT LOST`` while it stands), and a note other than
+        ``XP LEG SET`` reads PARTIAL."""
         if status is not None:
             self.status = status
-        if self.status is not None:
+        if message is not None:
+            self.plan_message = message
+        status, message = self.status, self.plan_message
+        leg = self.follow.note if self.follow is not None else ""
+        if leg and status in (IN_STEP, PARTIAL):
+            message = self._join(leg)
+            if not leg.startswith(LEG_SET):
+                status = PARTIAL
+        if status is not None:
             state = self.parent.db_get_item("XFSTAT")
-            state.set(self.status, old=lost, bad=False, fail=False, secfail=False)
+            state.set(status, old=lost, bad=False, fail=False, secfail=False)
         if message is not None and message != self.message:
             self.message = message
             text = self.parent.db_get_item("XFMSG")
@@ -832,7 +1138,10 @@ class Crossfill:
             self._rolled_back(msg)
         elif kind == "error":
             self._error(msg)
-        elif kind in ("ack", "active"):
+        elif kind == "active":
+            if self.follow is not None:
+                self.follow.on_active(msg.get("dest"))
+        elif kind == "ack":
             self.log.debug("xplane: crossfill: %s", msg)
         else:
             self.log.debug("xplane: crossfill: unknown message %r", kind)
@@ -852,6 +1161,8 @@ class Crossfill:
 
     def _plan(self, msg):
         self.xp_plan = msg
+        if self.follow is not None:
+            self.follow.on_active(msg.get("dest"))
         if msg.get("reason") == "connect":
             self.want_sync = True
             return
@@ -862,6 +1173,11 @@ class Crossfill:
                       msg.get("gen"), ids)
         if self.both_ways():
             self._edited(msg)
+            return
+        if self.held:
+            # A plan held in flight may now be X-Plane's own (loaded in the
+            # sim): look again, and an echo reads in step.
+            self.want_sync = True
             return
         if self.pending is None and self.sent is not None:
             if not holds(self.sent, msg):
@@ -986,6 +1302,9 @@ class Crossfill:
             self.sent = expected
             if self.note:
                 self.note_for = expected_canonical(expected)
+            if self.follow is not None:
+                self.follow.on_active(msg.get("dest"))
+                self.follow.aligned(p["plan"], msg)
             self.log.info("xplane: crossfill: gen %d in X-Plane, %d entries; align %s",
                           p["gen"], len(expected.entries),
                           " ".join("%s=%s" % (i, "%s%d" % w if w else "-")
@@ -1075,6 +1394,8 @@ class Crossfill:
             # The plan the importer took from X-Plane, now loaded: nothing to
             # send back.
             self.sent = expected
+            if self.follow is not None:
+                self.follow.aligned(plan, self.xp_plan)
             self._publish(PARTIAL if expected.left_out else IN_STEP, self._join(
                 "XP TAKEN %d" % self.taken["count"] if self.first_sync else "", expected.left_out))
             self.taken = None
@@ -1086,6 +1407,8 @@ class Crossfill:
             self.sent = expected
             if self.note:
                 self.note_for = expected_canonical(expected)
+            if self.follow is not None:
+                self.follow.aligned(plan, self.xp_plan)
             self._publish(PARTIAL if expected.left_out else IN_STEP, self._join(expected.left_out))
             self.first_sync = False
             return
@@ -1181,6 +1504,51 @@ class Crossfill:
         if self.want_sync and self.pending is None and self.take is None \
                 and self.hello is not None and self.xp_plan is not None and now >= self.retry_at:
             self.sync()
+        self._follow(now)
+
+    # --- the active leg (FPLX5) -------------------------------------------------
+    def _follow(self, now):
+        f = self.follow
+        if f is None:
+            return
+        if self.pending is not None or self.take is not None or self.sent is None \
+                or self.status not in (IN_STEP, PARTIAL):
+            # Only plans that are equal have legs to compare.
+            if f.note:
+                f.reset()
+                self._publish()
+            return
+        before = f.note
+        f.tick(now, self._value)
+        if f.note != before:
+            self._publish()
+
+    def _value(self, key):
+        try:
+            return self._read(key)[0]
+        except (KeyError, TypeError, IndexError):
+            return None
+
+    def write_command(self, line):
+        """One FPLCMD line to our engine (the follower, GPSSRC 1)."""
+        self.parent.db_get_item("FPLCMD").set(line, old=False, bad=False, fail=False,
+                                              secfail=False)
+
+    def rref_subscriptions(self):
+        """X-Plane's GPS ident, for the follower to tell its approach plan
+        active (the xplane loop's RREF, through OwnThread)."""
+        if self.follow is None:
+            return []
+        return [(IDENT_RREF_BASE + i, IDENT_DREF % i) for i in range(IDENT_LEN)]
+
+    def rref_feed(self, index, value):
+        i = index - IDENT_RREF_BASE
+        if self.follow is None or not 0 <= i < IDENT_LEN:
+            return False
+        self.follow.ident[i] = int(value)
+        self.follow.ident_seen = True
+        return True
+
 
     # --- the thread ---------------------------------------------------------------
     def start(self):

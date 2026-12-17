@@ -1,0 +1,19 @@
+    67.0 primary  1 approach  0 ident RZS    crs   23.2  course on it -
+   100.3 primary  2 approach  0 ident GVO    crs  131.4  course on it 0.0 s before
+   117.3 primary  1 approach  0 ident RZS    crs   23.2  course on it 0.0 s before
+   134.3 primary  2 approach  0 ident GVO    crs  131.4  course on it 0.0 s before
+   151.3 primary  1 approach  0 ident RZS    crs  357.2  course on it 0.0 s before
+   185.4 primary  2 approach  0 ident GVO    crs  131.4  course on it 0.0 s before
+   202.4 primary  1 approach  0 ident RZS    crs  357.2  course on it 0.0 s before
+   266.9 primary  2 approach  0 ident GVO    crs  263.1  course on it 29.2 s before
+   288.9 primary  3 approach  0 ident GOLET  crs  130.8  course on it 0.0 s before
+   306.0 primary  2 approach  0 ident GVO    crs  131.4  course on it 17.1 s before
+   323.0 primary  3 approach  0 ident GOLET  crs  179.6  course on it 0.0 s before
+   340.0 primary  2 approach  0 ident GVO    crs  131.4  course on it 0.0 s before
+   374.0 primary  3 approach  0 ident GOLET  crs  176.3  course on it 0.0 s before
+   391.1 primary  2 approach  0 ident GVO    crs  131.4  course on it 0.0 s before
+   408.0 primary  3 approach  0 ident GOLET  crs  176.3  course on it 0.0 s before
+   425.1 primary  2 approach  0 ident GVO    crs  131.4  course on it 0.0 s before
+   441.9 primary  3 approach  0 ident GVO    crs  131.4  course on it 16.9 s before
+   442.2 primary  3 approach  0 ident GOLET  crs  176.3  course on it 0.0 s before
+   459.1 primary  2 approach  0 ident GVO    crs  131.4  course on it 0.0 s before

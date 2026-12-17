@@ -1,0 +1,14 @@
+    41.1 primary  2 approach  0 ident GVO    crs  263.1  course on it -
+    74.3 primary  3 approach  0 ident GOLET  crs   72.8  course on it 0.0 s before
+    91.4 primary  2 approach  0 ident GVO    crs  263.0  course on it 0.0 s before
+   108.5 primary  3 approach  0 ident GOLET  crs   72.8  course on it 0.0 s before
+   125.5 primary  2 approach  0 ident GVO    crs  257.8  course on it 0.0 s before
+   159.4 primary  3 approach  0 ident GOLET  crs   72.8  course on it 0.0 s before
+   176.4 primary  2 approach  0 ident GVO    crs  257.8  course on it 0.0 s before
+   193.5 primary  3 approach  0 ident GOLET  crs  167.0  course on it 0.0 s before
+   210.6 primary  2 approach  0 ident GVO    crs  257.8  course on it 0.0 s before
+   227.6 primary  3 approach  0 ident GOLET  crs  167.0  course on it 0.0 s before
+   244.7 primary  2 approach  0 ident GVO    crs  257.8  course on it 0.0 s before
+   469.9 primary  3 approach  0 ident GOLET  crs  131.0  course on it 23.9 s before
+  1002.2 primary  4 approach  0 ident KWANG  crs   72.7  course on it 14.6 s before
+  1508.0 primary  5 approach  0 ident DEANO  crs   73.0  course on it 119.8 s before
