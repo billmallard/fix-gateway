@@ -1,0 +1,11 @@
+# AER-8254 FUELT2 sim-bench evidence: a short leg; drive.py steps the two
+# tanks through 42, 20, 4, 3 and 2 gal within its first few minutes and
+# restores them. The route is the sim_bench.md example slice (V27 from HENER).
+name: fuelt2-tanks
+destination: KSMX
+departure: KSBA
+start: {fix: HENER, before_nm: 3, alt_ft: 7000}
+route:
+  - waypoint: GVO
+  - airway: {id: V27, exit: AVOLS}
+end: {after_fix: DOYLE, max_s: 600}

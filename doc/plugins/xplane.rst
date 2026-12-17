@@ -95,6 +95,24 @@ Configuration
     # restart.  A repeat subscription is a no-op to a running X-Plane.
     rref_resubscribe: 5.0
 
+    # The aircraft profile whose per-tank unusable fuel comes off every
+    # FUELQn this plugin writes.  Absent: tank contents are written unchanged.
+    tank_unusable: ~/makerplane/pyefis/config/aircraft_profile.json
+
+Tank quantity reads usable fuel
+-------------------------------
+
+``FUELQn`` reads usable fuel, and ``FUELQn.Max`` is capacity minus unusable
+(``doc/fuel_computer.md``, "Tank quantity").  X-Plane's
+``sim/cockpit2/fuel/fuel_quantity[n]`` is the whole contents of the tank, so
+with ``tank_unusable`` set the plugin writes ``FUELQn`` as contents minus the
+tank's ``unusable`` from the profile's ``meta.fuel`` (slot ``n``), never below
+0.  Zero on the gauge is then the calibrated zero of 14 CFR 25.1337(b)(1): only
+the unusable supply is left.  A tank the profile does not list, or lists with
+no unusable fuel, and a missing profile, all write the contents unchanged.  The
+profile is re-read within 5 s of a change; each converted tank is logged at
+INFO.
+
 recv -- indexed Data Output (X-Plane to FIX)
 --------------------------------------------
 

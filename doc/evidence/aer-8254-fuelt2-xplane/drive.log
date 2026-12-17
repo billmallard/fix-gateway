@@ -1,0 +1,11 @@
+2026-12-17T06:09:02Z drive: start, steps 42,20,4,3,2
+2026-12-17T06:09:20Z drive: live; X-Plane tanks 23.113 / 23.113 gal
+2026-12-17T06:09:21Z step start: X-Plane 23.112 gal; br FUELQ1 ('20.112236392158508', ''); dev FUELQ1 ('23.112236392158508', '')
+2026-12-17T06:09:32Z step 42gal: X-Plane 41.978 gal; br FUELQ1 ('38.97787751737976', ''); dev FUELQ1 ('41.97787751737976', '')
+2026-12-17T06:09:43Z step 20gal: X-Plane 19.996 gal; br FUELQ1 ('16.995953105403903', ''); dev FUELQ1 ('19.995953105403903', '')
+2026-12-17T06:09:53Z step 4gal: X-Plane 3.978 gal; br FUELQ1 ('0.9781425098047256', ''); dev FUELQ1 ('3.9781425098047256', '')
+2026-12-17T06:10:04Z step 3gal: X-Plane 2.978 gal; br FUELQ1 ('0.0', ''); dev FUELQ1 ('2.977616271188736', '')
+2026-12-17T06:10:15Z step 2gal: X-Plane 1.979 gal; br FUELQ1 ('0.0', ''); dev FUELQ1 ('1.979452707259655', '')
+2026-12-17T06:10:25Z drive: restored; X-Plane tanks now 23.110 / 23.113 gal
+2026-12-17T06:10:26Z step restored: X-Plane 23.109 gal; br FUELQ1 ('20.109113491630556', ''); dev FUELQ1 ('23.109113491630556', '')
+2026-12-17T06:10:31Z drive: done
