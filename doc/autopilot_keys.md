@@ -94,12 +94,28 @@ same seq and press at once still send two writes, and the source acts on each:
   on. A toggle sent twice would undo itself; two pilots pressing the same key
   at the same moment mean it once.
 - **A line that does not parse** (no seq, or no verb) is refused on `APMSG`,
-  `APCMD "HDG" is not "<seq> VERB"`, and nothing is pressed. A bare verb is
-  what a head from before AFC9 writes, so a head and gateway out of step are
-  seen at the first press, not ignored.
+  `APCMD "HDG" is not "<seq> VERB"`, and nothing is pressed. This catches a
+  script or client that still writes a bare verb. It does not catch an old
+  pyEfis head; see "Version skew" below.
 
-`APCMDSEQ` is retired. netfix answers a head that still writes it with error
-`001` (no such key), and the head's bare `APCMD` verb is refused as above.
+**Version skew.** `APCMDSEQ` is retired. A head and a gateway on different
+sides of AFC9 do not work together, and in both directions nothing on the
+glass says so:
+
+- **An old pyEfis head on a new gateway.** pyEfis defines its keys only from
+  the gateway's key list (`@l`). With no `APCMDSEQ`, the autopilot panel drops
+  every press, with only a warning in the head's own log, and the FMA strip's
+  `DISC` acknowledgement writes nothing. No bare verb reaches the gateway, so
+  the `APMSG` refusal above never fires.
+- **A new head on an old gateway.** The old source acts only when `APCMDSEQ`
+  changes, and the new head never writes it, so every press is ignored.
+
+So fix-gateway and pyEfis move together on every tier (`dev`, `qa`,
+`master`), fix-gateway first and pyEfis straight after, and a bench or
+aircraft runs a matched pair. This is plan (a) on Bill's card for AFC9. The
+alternative, plan (b), keeps `APCMDSEQ` defined for one release so an old
+head reaches the refusal; if Bill chooses it, this section changes with the
+code.
 
 - **A press toggles.** The source treats `HDG` while in HDG as "cancel HDG",
   `AP` while engaged as a disconnect, and so on. The request names the button,
