@@ -4,9 +4,10 @@ X-Plane's behaviour.
 Answers RREF subscriptions at 10 Hz with a GFC-700 in HDG/ALT cruise. The
 servos come on 3 s after the first subscription. CMND servos_off_any and
 servos_on move them; DREF rel_otto 6 drops them and refuses servos_on until
-rel_otto 0. xpbench/guard/watch_servos starts at 1, as the driver sets it:
-while it is 1, servos dropping "pauses" the sim and it answers nothing more,
-as the real session ends. Every other dataref reads 0. Stdlib only.
+rel_otto 0. xpbench/guard/watch_servos starts at 0 and goes to 1 1.5 s
+after the servos come on, as the driver arms it once it sees the autopilot
+couple (session 52a33377c3d2). While it is 1, servos dropping "pauses" the
+sim and it answers nothing more, as the real session ends. Every other dataref reads 0. Stdlib only.
 
 Usage: fake_xplane.py [--port 49100]
 """
@@ -31,7 +32,7 @@ sock.bind(("127.0.0.1", a.port))
 sock.settimeout(0.1)
 subs = {}           # (addr) -> {index: dref}
 servos, failed, first = 0, False, None
-guard, tripped = 1, False
+guard, tripped, engaged_at = 0, False, None
 last = 0.0
 while True:
     try:
@@ -66,6 +67,9 @@ while True:
     if first and servos == 0 and not failed and time.time() - first > 3 \
             and last and first > 0:
         servos, first = 1, -1.0         # once: the driver's engage
+        engaged_at = time.time()
+    if engaged_at and time.time() - engaged_at > 1.5:
+        guard, engaged_at = 1, None     # the driver arms the guard
     if guard and servos == 0 and first == -1.0 and not tripped:
         tripped = True
         print("GUARD autopilot servos dropped -- paused", flush=True)

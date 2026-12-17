@@ -17,8 +17,10 @@ First it turns off the xplane-bench plugin's servo guard
 (xpbench/guard/watch_servos 0), as the driver's own external-controller
 session kind does, and reads it back over RREF. With the guard on, the first
 disconnect pauses the sim and ends the session (session 8b9dcf6d0965,
-2026-12-16: aborted "autopilot servos dropped" 2.4 s after step A). The
-low-airspeed and ground guards stay on.
+2026-12-16: aborted "autopilot servos dropped" 2.4 s after step A). It waits
+for the driver to arm the guard before clearing it: a 0 written earlier is
+overwritten (session 52a33377c3d2). The low-airspeed and ground guards stay
+on.
 
 Usage: drive.py <outdir> [--xp HOST] [--xp-port N] [--netfix-port N]
 Stops on <outdir>/STOP. Writes keys.csv, steps.jsonl and drive.log.
@@ -190,14 +192,34 @@ def read_dref(path, timeout=5.0):
 
 
 def guard_off():
-    """The servo guard off, read back; up to three tries."""
+    """The servo guard off once the driver has armed it, read back twice.
+
+    The driver arms the guard (watch_servos 1) only after it sees the
+    autopilot couple, a second or more after the servos come on. A 0 written
+    before that is overwritten (session 52a33377c3d2, 2026-12-16), so wait to
+    read 1 first, up to 60 s."""
+    t0, v = time.time(), None
+    while time.time() - t0 < 60 and not os.path.exists(STOP):
+        v = read_dref(GUARD, timeout=2.0)
+        if v is not None and int(round(v)) == 1:
+            break
+        time.sleep(0.5)
+    else:
+        step("0-guard", "the driver never armed the servo guard (read %r): no "
+             "disconnect made" % v, False)
+        return False
+    step("0-guard", "the driver armed the servo guard", True,
+         after_s=round(time.time() - t0, 1))
     for _ in range(3):
         dref(GUARD, 0)
         time.sleep(0.5)
         v = read_dref(GUARD)
         if v is not None and int(round(v)) == 0:
-            step("0-guard", "xpbench servo guard off (read back 0)", True)
-            return True
+            time.sleep(2.0)
+            v = read_dref(GUARD)
+            if v is not None and int(round(v)) == 0:
+                step("0-guard", "xpbench servo guard off (read back 0 twice)", True)
+                return True
     step("0-guard", "xpbench servo guard still on (read %r): no disconnect made" % v, False)
     return False
 
