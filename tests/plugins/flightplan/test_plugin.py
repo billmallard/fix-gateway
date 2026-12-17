@@ -275,6 +275,27 @@ def test_a_flag_change_on_fplcmd_does_not_run_the_command_again(database, tmp_pa
     assert acks == [1]
 
 
+def test_a_flag_change_on_fplseq_does_not_load_a_half_staged_route(database, tmp_path):
+    # An editor has staged FPL2LAT and FPLNAME but not yet bumped FPLSEQ.
+    # Net-FIX's flag sentence toggling FPLSEQ old is not a commit: the
+    # engine keeps flying seq 7 as loaded and FPLLDSEQ is not written
+    # (FPLREQ1, register 7.42 WF11).
+    pl = flightplan.Plugin("flightplan", make_config(tmp_path), {})
+    write_route(database, [engine.Waypoint("KSBA", 34.42621, -119.84037),
+                           engine.Waypoint("KSMX", 34.89892, -120.45758)], name="ONE", seq=7)
+    loaded = []
+    pl.db_callback_add("FPLLDSEQ", lambda _k, value, _u: loaded.append(value[0]))
+    database.write("FPL2LAT", 36.0)
+    database.write("FPLNAME", "TWO")
+    item = database.get_raw_item("FPLSEQ")
+    item.old = True
+    item.old = False
+
+    assert pl.thread.engine.route_name == "ONE"
+    assert pl.thread.engine.route[1].lat == pytest.approx(34.89892)
+    assert loaded == []
+
+
 def test_command_channel_rejects_bad_slot_with_reason(database, tmp_path):
     pl = flightplan.Plugin("flightplan", make_config(tmp_path), {})
     write_route(database, [engine.Waypoint("A", 0.0, 0.0)], seq=1)
@@ -573,6 +594,24 @@ def test_direct_to_inside_restore_delay_wins_over_the_state_file(database, tmp_p
     assert pl.thread.engine.count == 0
     assert database.read("FPLCOUNT")[0] == 0
     assert json.loads(state_file.read_text())["mode"] == "DIRECT"
+
+
+def test_a_cdi_scale_press_inside_restore_delay_does_not_stop_the_restore(database, tmp_path):
+    # The engine accepts SCALE AUTO with no plan loaded, but a scale is not
+    # plan intent: only an activating command stands the restore down
+    # (FPLREQ1, register 7.42 WF12).
+    state_file = tmp_path / "flightplan_state.json"
+    snapshot = _persist_active_plan(state_file)
+
+    pl = flightplan.Plugin("flightplan", make_config(tmp_path, restore_delay=5.0), {})
+    database.write("FPLCMD", "1 SCALE AUTO")
+    assert database.read("FPLCMDACK")[0] == 1
+
+    pl.thread._restore()
+
+    assert pl.thread.engine.route_name == "INFLIGHT"
+    assert pl.thread.engine.act_leg == 2
+    assert json.loads(state_file.read_text()) == snapshot
 
 
 def test_rejected_commit_inside_restore_delay_does_not_stop_the_restore(database, tmp_path):

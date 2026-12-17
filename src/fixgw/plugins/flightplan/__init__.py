@@ -307,9 +307,11 @@ class MainThread(threading.Thread):
         # and that is a failed input.
         self._fix_type_seen = False
 
-        self.parent.db_callback_add("FPLSEQ", self._on_fplseq)
-        # A flag change on FPLCMD is not a second command (CMDREPLAY1).
+        # A flag change on FPLCMD is not a second command, and one on FPLSEQ
+        # is not a commit: it would load whatever is half-staged in the slots
+        # (CMDREPLAY1; FPLREQ1).
         self.channel = RequestChannel(self.parent)
+        self.channel.listen("FPLSEQ", self._on_fplseq)
         self.channel.listen("FPLCMD", self._on_fplcmd)
         self.parent.db_callback_add("LAT", self._on_position)
         self.parent.db_callback_add("LONG", self._on_position)
@@ -336,9 +338,7 @@ class MainThread(threading.Thread):
     # ------------------------------------------------------------------
     # Route block
     # ------------------------------------------------------------------
-    def _on_fplseq(self, key, value, udata=None):
-        if not isinstance(value, tuple):
-            return
+    def _on_fplseq(self, _seq):
         with self._restore_lock:
             if self._restoring:
                 return
@@ -468,9 +468,10 @@ class MainThread(threading.Thread):
             dto = self._read_dto_staging()
             ack, msg = self.engine.handle_command(cmd_str, position, dto)
             request = self.engine.raim_request
-            # A RAIM request changes nothing flown, so it does not stand
-            # the restore down.
-            if ack > 0 and verb != "RAIM" and not self._restore_done:
+            # Only an activating command is plan intent: a RAIM request or a
+            # CDI scale changes no plan, so it does not stand the restore
+            # down (FPLREQ1).
+            if ack > 0 and verb in ACTIVATING_VERBS and not self._restore_done:
                 self._bus_intent_before_restore = True
         if request is not None:
             # Computing before the ack, so a head that reads RAIMPRED on the
