@@ -217,15 +217,11 @@ def wait_for(label, pred, timeout=20):
     return None
 
 
-seq = [None]
-
-
 def press(v):
-    if seq[0] is None:
-        seq[0] = int(r("APCMDSEQ")[0])
-    q("@wAPCMD;" + v)
-    seq[0] += 1
-    q("@wAPCMDSEQ;%d" % seq[0])
+    # One APCMD line per request, its seq one past the line on the bus (AFC9).
+    line = r("APCMD")[0].split()
+    seq = int(line[0]) + 1 if line and line[0].isdigit() else 1
+    q("@wAPCMD;%d %s" % (seq, v))
     say("HEAD: press", v)
 
 

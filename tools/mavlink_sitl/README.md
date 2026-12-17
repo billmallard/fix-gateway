@@ -2,7 +2,7 @@
 
 These scripts fly ArduPlane's software-in-the-loop simulator under the real
 `mavlink` plugin in the real fixgw server. A netfix client plays the control
-head (`APCMD`/`APCMDSEQ`, and one `MAVREQ*` button write), and a second
+head (`APCMD` as `"<seq> VERB"`, and one `MAVREQ*` button write), and a second
 MAVLink link plays the pilot's transmitter (mode switch changes the head did
 not ask for). They produced the test fixture
 `tests/plugins/mavlink/data/arduplane_4.7.2_modes.tlog` and the two logs here.
