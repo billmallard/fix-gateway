@@ -1,0 +1,13 @@
+# AER-8254 FUELT2 sim-bench evidence: a private, read-only fixgw on the
+# Beelink. X-Plane's two tank quantities, FUELQT's compute sum, and netfix
+# for a private pyEfis. No autopilot, radios, send rows or dataref writes.
+enabled:
+  DEMO: false
+  XPLANE: true
+  COMPUTE: true
+  NETFIX: true
+  FUEL: false
+  FLIGHTPLAN: false
+  STATE_PERSIST: false
+  CAS: false
+  ANNUNCIATE: false

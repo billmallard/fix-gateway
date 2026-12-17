@@ -560,6 +560,8 @@ MAP_KEYS = {
     12: ("RIVERS", "MAPRIVERS", "TSBTN158", True),
     13: ("TFC", "MAPTRAFFIC", "TSBTN162", True),  # MAPCTL3
     14: ("ARSPC", "MAPAIRSPACE", "TSBTN163", True),  # AIRSP5
+    15: ("ORIENT", "MAPORIENT", "TSBTN166", False),  # MAPORIENT1
+    16: ("ND", "MAPNDMODE", "TSBTN167", False),  # TESSND1
     18: ("MENU", None, "SYSMENU", False),
 }
 MAP_LAMPS = [k for k, v in MAP_KEYS.items() if v[3]]
@@ -650,6 +652,192 @@ def test_the_style_key_names_the_map_style(rig, database):
     database.write("MAPSTYLE", 1)
     wait_until(lambda: tile(panel, 4)["gauge"] == {"p": 0, "t": "NAV"})
     assert panel.rebuilds == 1
+
+
+def test_the_orient_key_names_the_map_orientation(rig, database):
+    """MAPORIENT1: key 15 shows MAPORIENT as TRK UP (0) or N UP (1), is
+    never lit, and changes in place when pyEfis's map-orientation button
+    writes the key.  A press alone changes nothing: no pyEfis runs here."""
+    database.write("MAPORIENT", 0)
+    p, panel = rig(page=SHIPPED_MAP)
+    assert accepted(p, panel)
+    assert tile(panel, 15)["label"] == "ORIENT"
+    assert tile(panel, 15)["gauge"] == {"p": 0, "t": "TRK UP"}
+    panel.press(15)
+    wait_until(lambda: ("ok", 15) in panel.feedback)
+    assert tile(panel, 15)["gauge"] == {"p": 0, "t": "TRK UP"}
+    database.write("MAPORIENT", 1)
+    wait_until(lambda: tile(panel, 15)["gauge"] == {"p": 0, "t": "N UP"})
+    database.write("MAPORIENT", 0)
+    wait_until(lambda: tile(panel, 15)["gauge"] == {"p": 0, "t": "TRK UP"})
+    assert panel.rebuilds == 1
+
+
+def test_the_nd_key_names_the_nd_mode(rig, database):
+    """TESSND1: key 16 shows MAPNDMODE as OFF (0), ARC (1, expanded) or CTR
+    (2), is never lit, and changes in place when pyEfis's map-ND button
+    writes the key.  A press alone changes nothing: no pyEfis runs here, and
+    the press is pyEfis's to step."""
+    database.write("MAPNDMODE", 0)
+    p, panel = rig(page=SHIPPED_MAP)
+    assert accepted(p, panel)
+    assert tile(panel, 16)["label"] == "ND"
+    assert tile(panel, 16)["gauge"] == {"p": 0, "t": "OFF"}
+    panel.press(16)
+    wait_until(lambda: ("ok", 16) in panel.feedback)
+    assert tile(panel, 16)["gauge"] == {"p": 0, "t": "OFF"}
+    for mode, word in ((1, "ARC"), (2, "CTR"), (0, "OFF")):
+        database.write("MAPNDMODE", mode)
+        wait_until(lambda: tile(panel, 16)["gauge"] == {"p": 0, "t": word})
+    assert panel.rebuilds == 1
+
+
+def test_the_nd_key_shows_the_mode_set_whatever_the_orientation(rig, database):
+    """TESSND1 with MAPORIENT2: north up draws an ARC setting as the CTR rose,
+    but MAPNDMODE keeps the mode set, and so does the key."""
+    database.write("MAPNDMODE", 1)
+    database.write("MAPORIENT", 0)
+    p, panel = rig(page=SHIPPED_MAP)
+    assert accepted(p, panel)
+    assert tile(panel, 16)["gauge"] == {"p": 0, "t": "ARC"}
+    database.write("MAPORIENT", 1)
+    wait_until(lambda: tile(panel, 15)["gauge"] == {"p": 0, "t": "N UP"})
+    assert tile(panel, 16)["gauge"] == {"p": 0, "t": "ARC"}
+
+
+def test_the_nd_key_greys_arc_only_under_north_up(rig, database):
+    """NDNUP1: under N UP (MAPORIENT 1) a held ARC is drawn grey, since the
+    map draws it as the CTR rose, and still reads ARC.  OFF and CTR, and ARC
+    under TRK UP, are white as before.  It changes in place both ways."""
+    database.write("MAPNDMODE", 1)
+    database.write("MAPORIENT", 0)
+    p, panel = rig(page=SHIPPED_MAP)
+    assert accepted(p, panel)
+    white = {"id": 16, "label": "ND", "color": "#FFFFFF"}
+    assert tile(panel, 16) == dict(white, gauge={"p": 0, "t": "ARC"})
+    database.write("MAPORIENT", 1)
+    wait_until(lambda: tile(panel, 16)["color"] == "#6E7681")
+    assert tile(panel, 16) == dict(
+        white, color="#6E7681", gauge={"p": 0, "t": "ARC"}
+    )
+    for mode, word in ((2, "CTR"), (0, "OFF")):
+        database.write("MAPNDMODE", mode)
+        wait_until(lambda: tile(panel, 16) == dict(white, gauge={"p": 0, "t": word}))
+    database.write("MAPNDMODE", 1)
+    wait_until(lambda: tile(panel, 16)["gauge"] == {"p": 0, "t": "ARC"})
+    assert tile(panel, 16)["color"] == "#6E7681"
+    database.write("MAPORIENT", 0)
+    wait_until(lambda: tile(panel, 16) == dict(white, gauge={"p": 0, "t": "ARC"}))
+    assert panel.rebuilds == 1
+
+
+def test_the_nd_key_press_pulses_while_arc_is_grey(rig, database):
+    """NDNUP1: a grey ARC is still a key: a press pulses pyEfis's map-ND
+    button, which steps on to CTR.  The head writes nothing else."""
+    rec = Recorder()
+    database.callback_add("test", "TSBTN167", rec, None)
+    database.write("MAPNDMODE", 1)
+    database.write("MAPORIENT", 1)
+    p, panel = rig(page=SHIPPED_MAP)
+    assert accepted(p, panel)
+    assert tile(panel, 16)["color"] == "#6E7681"
+    panel.press(16)
+    wait_until(lambda: ("ok", 16) in panel.feedback)
+    assert rec.calls == [("TSBTN167", True), ("TSBTN167", False)]
+
+
+def _grey_read(values):
+    def read(key):
+        value, old, bad, fail = values[key]
+        return value, False, old, bad, fail
+
+    return read
+
+
+@pytest.mark.parametrize(
+    "orient, color",
+    [
+        ((1, False, False, False), "#6E7681"),
+        ((0, False, False, False), "#FFFFFF"),
+        ((1, True, False, False), "#FFFFFF"),
+        ((1, False, True, False), "#FFFFFF"),
+        ((1, False, False, True), "#FFFFFF"),
+    ],
+    ids=["n-up", "trk-up", "orient-old", "orient-bad", "orient-failed"],
+)
+def test_grey_needs_the_other_key_good(orient, color):
+    """NDNUP1: an orientation not known greys nothing, so the key looks as
+    it did before the field."""
+    page = Page.load(SHIPPED_MAP)
+    key = page.by_id[16]
+    read = _grey_read({"MAPNDMODE": (1, False, False, False), "MAPORIENT": orient})
+    assert key.tile(read)["color"] == color
+
+
+def test_a_stale_nd_value_stays_amber_under_north_up():
+    """NDNUP1: old is the louder warning: a stale ARC reads amber, not grey."""
+    key = Page.load(SHIPPED_MAP).by_id[16]
+    read = _grey_read(
+        {"MAPNDMODE": (1, True, False, False), "MAPORIENT": (1, False, False, False)}
+    )
+    assert key.tile(read)["color"] == "#FFB000"
+
+
+def test_the_map_page_redraws_on_the_orientation_for_the_nd_key():
+    """NDNUP1: MAPORIENT is a shown key of key 16, so its change redraws ND."""
+    key = Page.load(SHIPPED_MAP).by_id[16]
+    assert key.shown_keys() == ["MAPNDMODE", "MAPORIENT"]
+    assert key.written_keys() == ["TSBTN167"]
+
+
+@pytest.mark.parametrize(
+    "grey",
+    [
+        {"value": 1, "while": "MAPORIENT"},
+        {"value": 1, "while": "MAPORIENT", "is": 1, "label": "X"},
+        {"value": 3, "while": "MAPORIENT", "is": 1},
+        {"value": "1", "while": "MAPORIENT", "is": 1},
+        {"value": 1, "while": "", "is": 1},
+        {"value": 1, "while": "MAPORIENT", "is": "1"},
+        [1, "MAPORIENT", 1],
+    ],
+    ids=[
+        "no-is",
+        "extra-field",
+        "value-not-in-enum",
+        "value-not-int",
+        "empty-while",
+        "is-not-int",
+        "not-a-mapping",
+    ],
+)
+def test_a_malformed_grey_is_refused(grey):
+    key = {"id": 16, "label": "ND", "show": "MAPNDMODE", "enum": {0: "OFF", 1: "ARC"}}
+    with pytest.raises(PageError):
+        Page({"keys": [dict(key, grey=grey)]})
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        {"id": 1, "label": "ND", "show": "MAPNDMODE"},
+        {"id": 1, "label": "ND", "text": "ARC"},
+        {"id": 1, "label": "ND", "show": "MAPNDMODE", "enum": {1: "ARC"}, "caution": [1]},
+        {"id": 1, "text": "ARC", "press": {"pulse": "TSBTN167", "from": "MAPNDMODE"}},
+    ],
+    ids=["no-enum", "text", "with-caution", "lamp"],
+)
+def test_grey_is_only_for_an_enum_value_key(key):
+    grey = {"value": 1, "while": "MAPORIENT", "is": 1}
+    with pytest.raises(PageError):
+        Page({"keys": [dict(key, grey=grey)]})
+
+
+def test_a_station_key_in_grey_needs_the_page_stations():
+    key = {"id": 1, "label": "ND", "show": "MAPNDMODE", "enum": {1: "ARC"}}
+    grey = {"value": 1, "while": "AUD{s}MIC", "is": 1}
+    with pytest.raises(PageError, match="stations"):
+        Page({"keys": [dict(key, grey=grey)]})
 
 
 @pytest.mark.parametrize(
@@ -743,6 +931,99 @@ def test_a_panel_that_stops_answering_is_reconnected(rig):
     wait_until(
         lambda: p.thread.counters["connects"] >= 2 and p.thread.connected, timeout=4
     )
+
+
+def test_a_replugged_panel_that_ignores_the_first_handshakes_is_recovered(
+    rig, database
+):
+    # TESSRC1 (AER-8134): the panel reset on USB and the plugin never got a
+    # handshake again.  Here the replugged panel leaves three get_info
+    # unanswered, then answers; the plugin keeps asking and comes back.
+    rec = Recorder()
+    database.callback_add("test", "TSBTN129", rec, None)
+    p, panel = rig()
+    assert accepted(p, panel)
+    panel.unplug()
+    panel.ignore_get_info = 3
+    panel.reboot(boot_id=99, replug=False)
+    panel.plug()
+    wait_until(lambda: p.thread.counters["connects"] == 2 and p.thread.connected)
+    assert p.thread.counters["failed_handshakes"] == 3
+    assert p.get_status()["Failed Handshakes"] == 3
+    assert p.thread.counters["refused"] == 0
+    assert p.thread.counters["restarts"] == 1
+    assert accepted(p, panel, 2)
+    panel.press(5)
+    wait_until(lambda: ("ok", 5) in panel.feedback)
+    assert rec.calls == [("TSBTN129", True), ("TSBTN129", False)]
+
+
+def test_get_info_is_asked_again_within_one_handshake(rig, monkeypatch):
+    # panel_serial.py: a request sent while the panel boots is lost, so ask
+    # again every second rather than wait out the handshake on one.
+    monkeypatch.setattr(tessera.MainThread, "ask_again_seconds", 0.1)
+    p, panel = rig(ignore_get_info=2)
+    assert accepted(p, panel)
+    assert p.thread.counters["failed_handshakes"] == 0
+    assert len(panel.lines('{"cmd":"get_info"}')) == 3
+
+
+def test_a_silent_handshake_reports_what_the_port_printed(rig):
+    p, panel = rig()
+    assert accepted(p, panel)
+    panel.silent = True
+    panel.unplug()
+    panel.plug()
+
+    def printed():
+        # Sent again each poll: a line ahead of the handshake is discarded.
+        panel.send("ESP-ROM:esp32p4-eco2-20240710")
+        return "it printed: ESP-ROM" in p.thread.last_error
+
+    wait_until(printed)
+    assert "did not identify" in p.thread.last_error
+
+
+def test_a_panel_that_stays_away_is_logged_again_while_it_is_down(
+    rig, monkeypatch, caplog
+):
+    monkeypatch.setattr(tessera.MainThread, "down_log_interval", 0.3)
+    p, panel = rig()
+    assert accepted(p, panel)
+    panel.silent = True
+    panel.unplug()
+    panel.plug()
+    wait_until(
+        lambda: sum("not connected for" in r.getMessage() for r in caplog.records)
+        >= 2
+    )
+    assert not p.thread.connected
+    silent = [r for r in caplog.records if "did not identify" in r.getMessage()]
+    assert [r.levelno for r in silent][:1] == [logging.WARNING]
+    assert p.thread.counters["failed_handshakes"] >= 2
+
+
+def test_the_port_is_opened_with_a_write_timeout(monkeypatch):
+    # A write the panel never takes must fail the session, not hold the
+    # thread: pyserial blocks forever without write_timeout.
+    opened = {}
+
+    def fake_serial(path, **kwargs):
+        opened.update(kwargs, path=path)
+        return object()
+
+    monkeypatch.setattr(tessera.serial, "Serial", fake_serial)
+    tessera.SerialLink.open("/dev/tessera")
+    assert opened["write_timeout"] == protocol.WRITE_TIMEOUT > 0
+
+
+def test_a_write_timeout_is_a_link_error():
+    class StuckPort:
+        def write(self, raw):
+            raise tessera.serial.SerialTimeoutException("Write timeout")
+
+    with pytest.raises(tessera.LinkError, match="write failed"):
+        tessera.SerialLink(StuckPort()).send(protocol.GET_INFO)
 
 
 # -- the page file -------------------------------------------------------------
@@ -1081,9 +1362,9 @@ def test_shipped_connection_lists_seven_pages_that_load(database):
     assert len(p.pages) == protocol.RAIL_MAX
     # The map page writes nothing the first page does not already write, bar
     # its map toggle buttons' pulses (TESS9; TFC on 162, MAPCTL3; ARSPC on
-    # 163, AIRSP5).
+    # 163, AIRSP5; ORIENT on 166, MAPORIENT1; ND on 167, TESSND1).
     assert set(p.pages[1].written_keys()) - set(p.pages[0].written_keys()) == {
-        "TSBTN%d" % n for n in range(153, 164)
+        "TSBTN%d" % n for n in list(range(153, 164)) + [166, 167]
     }
 
 

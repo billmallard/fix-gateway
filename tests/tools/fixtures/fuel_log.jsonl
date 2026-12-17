@@ -1,0 +1,10 @@
+{"verb": "FULL", "start": false, "used": 3.104, "load": 48.0, "usable": true, "time": "2026-12-01T15:00:00+00:00"}
+{"verb": "FULL", "start": false, "used": 9.612, "load": 48.0, "usable": true, "time": "2026-12-02T18:02:11+00:00"}
+{"verb": "ADD", "start": false, "used": 12.0, "load": 58.0, "usable": true, "time": "2026-12-03T16:40:00+00:00"}
+{"verb": "FULL", "start": false, "used": 20.4, "load": 48.0, "usable": true, "time": "2026-12-04T19:15:30+00:00"}
+{"verb": "TANKS", "start": false, "used": 8.0, "load": 40.3, "usable": true, "time": "2026-12-05T14:00:00+00:00"}
+{"verb": "FULL", "start": false, "used": 7.5, "load": 48.0, "usable": true, "time": "2026-12-06T14:00:00+00:00"}
+{"verb": "FULL", "start": true, "used": -1.2, "load": 48.0, "usable": false, "time": "2026-12-07T15:20:00+00:00"}
+not json, a torn write
+{"verb": "TABS", "start": false, "used": 15.0, "load": 30.0, "usable": true, "time": "2026-12-08T13:00:00+00:00"}
+{"verb": "TABS", "start": true, "used": 11.0, "load": 30.0, "usable": true, "time": "2026-12-09T17:45:00+00:00"}

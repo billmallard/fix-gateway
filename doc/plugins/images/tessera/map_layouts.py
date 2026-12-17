@@ -18,13 +18,14 @@ page = Page.load("src/fixgw/config/tessera/map.yaml")
 base = dict(MAPRANGE=10.0, MAPSTYLE=0, MAPRADAR=False, MAPMETAR=False,
             MAPAIRPORTS=True, MAPFIXES=False, MAPNAVAIDS=True,
             MAPAIRWAYS=False, MAPROADS=True, MAPRIVERS=True, MAPTRAFFIC=True,
-            MAPAIRSPACE=True)
+            MAPAIRSPACE=True, MAPORIENT=0, MAPNDMODE=0)
 states = {
     "map_layers_default": {},
     "map_layers_wx": dict(MAPSTYLE=1, MAPRADAR=True, MAPMETAR=True,
                           MAPFIXES=True, MAPAIRWAYS=True, MAPROADS=False,
                           MAPRIVERS=False, MAPTRAFFIC=False,
-                          MAPAIRSPACE=False),
+                          MAPAIRSPACE=False, MAPORIENT=1,
+                          MAPNDMODE=1),
 }
 for name, state in states.items():
     v = dict(base, **state)

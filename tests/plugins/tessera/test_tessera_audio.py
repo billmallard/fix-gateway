@@ -1,4 +1,5 @@
-"""The Tessera audio page against the scripted panel (AUD2, AER-7458).
+"""The Tessera audio page against the scripted panel (AUD2, AER-7458; AUD0e,
+AER-8182, the AUX input).
 
 The audio panel of doc/audio_panel_keys.md on the hand-held head.  Every
 press writes one AUDCMD request and nothing else; every lamp lights from the
@@ -8,6 +9,8 @@ views, both the head's own choice.  Most tests run the real Tessera plugin
 and the real audio plugin on the shipped database (h = 4), so a press goes
 the whole way: panel, AUDCMD, the audio plugin's state, the lamp.
 """
+
+import time
 
 import pytest
 
@@ -48,7 +51,7 @@ LISTEN = {
     8: (" COM 1 ", "LISTEN 1 COM1 OFF"),
     9: (" MIC 2 ", "MIC 1 2"),
     10: (" COM 2 ", "LISTEN 1 COM2 ON"),
-    11: ("RADIOS", None),  # I1: the pilot always hears the radios
+    11: ("AUX", "AUX 1 ON"),  # off at first boot
     13: (" NAV 1 ", "LISTEN 1 NAV1 ON"),
     14: (" NAV 2 ", "LISTEN 1 NAV2 ON"),
     15: ("ADF", "LISTEN 1 ADF1 ON"),
@@ -65,10 +68,16 @@ LEVELS = {
     13: ("3", None),
     14: ("-", "SQLSTEP -1"),
     15: ("+", "SQLSTEP +1"),
+    16: ("-12 dB", None),
+    17: ("-", "AUXSTEP 1 -2"),
+    18: ("+", "AUXSTEP 1 +2"),  # MENU's key on the LISTEN view (Bill, 2026-12-07)
 }
+MENU = {"id": 18, "label": "MENU", "color": "#FFFFFF", "icon": "settings"}
 SEAT, MODE, ISO, ALERTS, PATH, VIEW = 1, 2, 3, 4, 5, 6
-TX_COM1, COM1, TX_COM2, RADIOS = 7, 8, 9, 11
+TX_COM1, COM1, TX_COM2, COM2 = 7, 8, 9, 10
+AUX = 11  # RADIOS until AUD0d (AER-8024) retired AUDhRX
 VOL_DOWN = 8
+AUX_LEVEL, AUX_DOWN, AUX_UP = 16, 17, 18
 
 
 @pytest.fixture
@@ -138,7 +147,7 @@ def test_shipped_page_has_exactly_the_keys_we_specify(database, tmp_path):
     # The head writes only the request channel, and the menu gear.
     assert page.written_keys() == ["AUDCMD", "SYSMENU"]
     assert page.command_keys() == ["AUDCMD"]
-    assert set(page.shown_keys()) >= {"AUDPATH", "AUDMODE", "AUDSQL", "AUD4VOL"}
+    assert set(page.shown_keys()) >= {"AUDPATH", "AUDMODE", "AUDSQL", "AUD4VOL", "AUD4AUXV"}
     for key in page.named_keys():
         database.get_raw_item(key)
 
@@ -149,14 +158,18 @@ def test_shipped_page_has_exactly_the_keys_we_specify(database, tmp_path):
         state.view = view
         tiles, shown = page.render(read, state)
         expect = {**COMMON, **spec}
-        assert [t["id"] for t in tiles] == sorted(expect) + [18]
-        assert {t["id"]: t.get("gauge", {}).get("t") for t in tiles if t["id"] != 18} == {
+        menu = [18] if view == "LISTEN" else []
+        assert [t["id"] for t in tiles] == sorted(expect) + menu
+        assert {t["id"]: t.get("gauge", {}).get("t") for t in tiles if t["id"] not in menu} == {
             i: text for i, (text, _verb) in expect.items()
         }
         for key_id, (_text, verb) in expect.items():
             writes = page.press(key_id, read, shown, state.copy())[0]
             assert [v.split(" ", 1)[1] for _k, v in writes] == ([verb] if verb else []), key_id
-        assert tiles[-1] == {"id": 18, "label": "MENU", "color": WHITE, "icon": "settings"}
+        if menu:
+            assert tiles[-1] == MENU
+        else:
+            assert MENU not in tiles and tiles[-1]["label"] == "AUX LEVEL"
 
 
 def first_boot(h=4):
@@ -167,7 +180,6 @@ def first_boot(h=4):
         values.update(
             {
                 "AUD%dMIC" % s: 1 if crew else 0,
-                "AUD%dRX" % s: True,
                 "AUD%dCOM1" % s: True,
                 "AUD%dCOM2" % s: False,
                 "AUD%dNAV1" % s: False,
@@ -178,6 +190,8 @@ def first_boot(h=4):
                 "AUD%dISO" % s: False,
                 "AUD%dVOL" % s: -12,
                 "AUD%dALRTV" % s: 10,
+                "AUD%dAUX" % s: False,
+                "AUD%dAUXV" % s: -12,
             }
         )
     return values
@@ -330,7 +344,7 @@ def test_the_first_boot_page(rig, database, gateway):
     assert look(panel, MODE) == ("MODE", MODE_BLUE, 0)  # ALL, by name
     assert look(panel, TX_COM1) == ("ON", GREEN, 100)
     assert look(panel, TX_COM2) == ("OFF", WHITE, 0)
-    assert look(panel, RADIOS) == ("ALWAYS ON", GREEN, 100)
+    assert look(panel, AUX) == ("OFF", WHITE, 0)  # RADIOS's key until AUD0d
     assert look(panel, ALERTS) == ("ALWAYS ON", GREEN, 100)
     assert look(panel, PATH) == ("AUDIO PATH", WHITE, 0)  # NONE: no annunciation
 
@@ -373,19 +387,20 @@ def test_a_mode_press_is_a_preset_and_the_lamps_show_it(rig, database, gateway):
     press(p, panel, MODE)  # ALL to ISO
     assert verbs(rec) == ["MODE ISO"]
     assert settled(p, panel, lambda pn: centre(pn)[MODE] == "ISO")
-    # ISO leaves the copilot off the radios (brief D3): station 2's lamp shows it.
+    # ISO leaves the copilot off the radios (brief D3): station 2's receiver
+    # lamps show it, since they are what the seat hears (AUD0d).
     press(p, panel, SEAT)
     assert settled(p, panel, lambda pn: centre(pn)[SEAT] == "SEAT 2")
-    assert look(panel, RADIOS) == ("OFF", WHITE, 0)
+    assert look(panel, COM1) == ("OFF", WHITE, 0) and look(panel, COM2)[0] == "OFF"
     assert tile(panel, SEAT)["label"] == "COPILOT"
     # Round to ISO again (CREW, ALL, ISO) applies its preset again.
-    press(p, panel, RADIOS)
-    assert settled(p, panel, lambda pn: look(pn, RADIOS)[0] == "ON")
+    press(p, panel, COM1)
+    assert settled(p, panel, lambda pn: look(pn, COM1)[0] == "ON")
     for shown in (" CREW ", "ALL", "ISO"):
         press(p, panel, MODE)
         assert settled(p, panel, lambda pn: centre(pn)[MODE] == shown)
-    assert verbs(rec) == ["MODE ISO", "RX 2 ON", "MODE CREW", "MODE ALL", "MODE ISO"]
-    assert look(panel, RADIOS)[0] == "OFF"
+    assert verbs(rec) == ["MODE ISO", "LISTEN 2 COM1 ON", "MODE CREW", "MODE ALL", "MODE ISO"]
+    assert look(panel, COM1)[0] == "OFF"
 
 
 def test_selecting_a_mic_follows_the_gateway(rig, database, gateway):
@@ -409,15 +424,26 @@ def test_selecting_a_mic_follows_the_gateway(rig, database, gateway):
 def test_fixed_keys_show_their_state_and_take_no_press(rig, database, gateway):
     rec = requests(database)
     p, panel = rig(page=AUDIO)
-    assert settled(p, panel, lambda pn: look(pn, RADIOS)[0] == "ALWAYS ON")
-    press(p, panel, RADIOS, "alert")
+    assert settled(p, panel, lambda pn: look(pn, ALERTS)[0] == "ALWAYS ON")
     press(p, panel, ALERTS, "alert")
-    press(p, panel, SEAT)  # the copilot: radios free, alerts fixed
+    press(p, panel, SEAT)  # the copilot: alerts fixed too
     assert settled(p, panel, lambda pn: centre(pn)[SEAT] == "SEAT 2")
-    assert look(panel, RADIOS) == ("ON", GREEN, 100)
     assert look(panel, ALERTS) == ("ALWAYS ON", GREEN, 100)
     press(p, panel, ALERTS, "alert")
     assert rec.calls == []
+
+
+def test_the_pilots_mic_com_lamp_stays_lit_when_pressed(rig, database, gateway):
+    # I1 (AUD0d): the pilot cannot turn off the listen of the COM their mic
+    # selects.  The press is sent and refused, and the lamp stays lit.
+    rec = requests(database)
+    p, panel = rig(page=AUDIO)
+    assert settled(p, panel, lambda pn: look(pn, COM1) == ("ON", GREEN, 100))
+    press(p, panel, COM1)
+    assert verbs(rec) == ["LISTEN 1 COM1 OFF"]
+    time.sleep(0.3)
+    assert database.read("AUD1COM1")[0] is True
+    assert look(panel, COM1) == ("ON", GREEN, 100)
 
 
 def test_a_passenger_has_no_mic_and_chooses_the_alerts(rig, database, gateway):
@@ -435,11 +461,12 @@ def test_a_passenger_has_no_mic_and_chooses_the_alerts(rig, database, gateway):
     press(p, panel, ALERTS)
     assert verbs(rec) == ["LISTEN 3 ALRT ON"]
     assert settled(p, panel, lambda pn: look(pn, ALERTS) == ("ON", GREEN, 100))
-    # Bill's headline: a passenger seat stops hearing the radios, one press.
-    press(p, panel, RADIOS)
-    assert verbs(rec)[-1] == "RX 3 OFF"
-    assert settled(p, panel, lambda pn: look(pn, RADIOS)[0] == "OFF")
-    assert database.read("AUD3RX")[0] is False and database.read("AUD1RX")[0] is True
+    # The seat's lit receiver is what it hears: one press turns it off there
+    # and nowhere else.
+    press(p, panel, COM1)
+    assert verbs(rec)[-1] == "LISTEN 3 COM1 OFF"
+    assert settled(p, panel, lambda pn: look(pn, COM1)[0] == "OFF")
+    assert database.read("AUD3COM1")[0] is False and database.read("AUD1COM1")[0] is True
 
 
 def test_the_seat_key_steps_through_the_stations_and_wraps(rig, database, gateway):
@@ -631,7 +658,7 @@ def test_the_audio_page_writes_no_key_but_audcmd(rig, database, gateway):
     for _view in range(2):
         for _seat in range(4):
             for key_id in sorted(drawn(panel)):
-                if key_id in (SEAT, VIEW, 18):
+                if key_id in (SEAT, VIEW) or drawn(panel)[key_id].get("icon") == "settings":
                     continue
                 before = len(panel.feedback)
                 panel.press(key_id)
@@ -644,7 +671,7 @@ def test_the_audio_page_writes_no_key_but_audcmd(rig, database, gateway):
         press(p, panel, VIEW)
         settled(p, panel, lambda pn: centre(pn)[VIEW] != view)
     assert set(written) == {"AUDCMD"}
-    assert presses == 4 * (13 + 13)  # both views, every station
+    assert presses == 4 * (13 + 16)  # both views, every station; MENU on LISTEN only
     # One write per press at most: a refused or fixed key writes none.
     assert len(written) < presses
 
@@ -713,3 +740,73 @@ def test_a_four_or_five_character_lamp_centre_is_padded_to_fit_the_lit_ring():
     ]})
     tiles = page.buttons(lambda key: (True, False, False, False, False, False))
     assert [t["gauge"]["t"] for t in tiles] == [" CREW ", "ALL", " MIC 1 "]
+
+
+# -- the AUX input (AUD0e, AER-8182) -------------------------------------------
+
+
+def test_aux_lights_when_the_gateway_turns_it_on_at_the_seat_shown(rig, database, gateway):
+    rec = requests(database)
+    p, panel = rig(page=AUDIO)
+    assert settled(p, panel, lambda pn: look(pn, AUX) == ("OFF", WHITE, 0))
+    press(p, panel, SEAT)
+    press(p, panel, SEAT)
+    assert settled(p, panel, lambda pn: centre(pn)[SEAT] == "SEAT 3")
+    press(p, panel, AUX)
+    assert verbs(rec) == ["AUX 3 ON"]
+    assert settled(p, panel, lambda pn: look(pn, AUX) == ("ON", GREEN, 100))
+    assert database.read("AUD3AUX")[0] is True and database.read("AUD1AUX")[0] is False
+    press(p, panel, AUX)
+    assert verbs(rec) == ["AUX 3 ON", "AUX 3 OFF"]
+    assert settled(p, panel, lambda pn: look(pn, AUX) == ("OFF", WHITE, 0))
+
+
+def test_the_aux_level_steps_once_per_press(rig, database, gateway):
+    rec = requests(database)
+    p, panel = rig(page=AUDIO)
+    assert accepted(p, panel)
+    press(p, panel, VIEW)
+    assert settled(p, panel, lambda pn: centre(pn)[VIEW] == "LISTEN")
+    assert centre(panel)[AUX_LEVEL] == "-12 dB"
+    assert tile(panel, AUX_LEVEL)["label"] == "AUX LEVEL"
+    press(p, panel, AUX_DOWN)
+    assert settled(p, panel, lambda pn: centre(pn)[AUX_LEVEL] == "-14 dB")
+    press(p, panel, AUX_UP)
+    press(p, panel, AUX_UP)
+    assert settled(p, panel, lambda pn: centre(pn)[AUX_LEVEL] == "-10 dB")
+    assert verbs(rec) == ["AUXSTEP 1 -2", "AUXSTEP 1 +2", "AUXSTEP 1 +2"]
+    assert database.read("AUD1AUXV")[0] == -10
+
+
+def test_menu_is_on_the_listen_view_one_show_press_from_levels(rig, database, gateway):
+    """Bill's exception, 2026-12-07: key 18 on the LEVELS view is AUX LEVEL +,
+    not MENU.  The LISTEN view keeps MENU, one SHOW press away."""
+    menu = Recorder()
+    database.callback_add("test", "SYSMENU", menu, None)
+    rec = requests(database)
+    p, panel = rig(page=AUDIO)
+    assert settled(p, panel, lambda pn: centre(pn)[VIEW] == "LEVELS")  # LISTEN shown
+    assert tile(panel, 18) == MENU
+    press(p, panel, VIEW)
+    assert settled(p, panel, lambda pn: centre(pn)[VIEW] == "LISTEN")  # LEVELS shown
+    assert centre(panel)[18] == "+" and tile(panel, 18)["label"] == "AUX LEVEL"
+    press(p, panel, 18)
+    assert verbs(rec) == ["AUXSTEP 1 +2"] and menu.calls == []
+    press(p, panel, VIEW)
+    assert settled(p, panel, lambda pn: centre(pn)[VIEW] == "LEVELS")
+    press(p, panel, 18)
+    wait_until(lambda: menu.calls)
+    assert menu.calls[0] == ("SYSMENU", True)
+    assert verbs(rec) == ["AUXSTEP 1 +2"]
+
+
+def test_a_mode_press_leaves_the_aux_lamp_as_it_was(rig, database, gateway):
+    rec = requests(database)
+    p, panel = rig(page=AUDIO)
+    assert settled(p, panel, lambda pn: look(pn, AUX)[0] == "OFF")
+    press(p, panel, AUX)
+    assert settled(p, panel, lambda pn: look(pn, AUX)[0] == "ON")
+    press(p, panel, MODE)  # ALL to ISO: the receivers move, AUX does not
+    assert settled(p, panel, lambda pn: centre(pn)[MODE] == "ISO")
+    assert look(panel, AUX) == ("ON", GREEN, 100)
+    assert verbs(rec) == ["AUX 1 ON", "MODE ISO"]

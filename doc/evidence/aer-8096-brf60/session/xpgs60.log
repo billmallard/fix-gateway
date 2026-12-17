@@ -1,0 +1,17 @@
+2026-12-15T05:00:11Z start; waiting for X-Plane; steps ['gps_dev', 'gps_crs', 'nav_steer', 'fd_roll']
+2026-12-15T05:01:41Z live {'result': 'PASS', 'v': {'lat': 34.327, 'lon': -119.285, 'roll': 1.02, 'hdg_mag': 73.305, 'trk': 85.306, 'magvar': -11.558, 'gs_ms': 62.279, 'hmode': 2.0, 'servos': 1.0, 'gpss': 0.0, 'is_gpss': 0.0, 'hsi_src': 2.0, 'dest': 33766184.0, 'dme': 2.875, 'xtk': -0.003, 'crs': 73.187, 'hdef': -0.007, 'hdef_ind': -0.007, 'hsi_hdef': -0.007, 'steer': 0.0, 'fd_roll': -0.784, 'fd_roll_ind': -0.784, 'ov_gps': 0.0, 'ov_nav_heading': 0.0, 'ov_fd_roll': 0.0}}
+2026-12-15T05:03:21Z step gps_dev start {'crs0': 134.11, 'trk_mag0': 131.67, 'hdg_mag0': 131.32, 'roll0': 1.69}
+2026-12-15T05:03:42Z flags cleared: gps_dev
+2026-12-15T05:04:04Z gps_dev {'result': 'FOLLOWED', 'flag': 'sim/operation/override/override_gps', 'field': 'hdef', 'want': 1.5, 'took_samples': 38, 'flag_samples': 40, 'cmd_samples': 40, 'roll0': 1.69, 'roll_toward_max': 18.47, 'trk0': 143.21, 'trk_toward_max': 31.25, 'stayed_nav': True, 'crs0': 134.11, 'hdg_mag0': 131.32, 'gpss0': 0.0, 'is_gpss0': 0.0, 't0': 1797311001.83, 't1': 1797311022.17, 'renav': None, 'recovered': True, 'recover_s': 22.7}
+2026-12-15T05:04:09Z step gps_crs start {'crs0': 134.13, 'trk_mag0': 124.47, 'hdg_mag0': 124.33, 'roll0': 0.89}
+2026-12-15T05:04:30Z flags cleared: gps_crs
+2026-12-15T05:05:00Z gps_crs {'result': 'FOLLOWED', 'flag': 'sim/operation/override/override_gps', 'field': 'crs', 'want': 159.13, 'took_samples': 38, 'flag_samples': 40, 'cmd_samples': 40, 'roll0': 0.89, 'roll_toward_max': 19.29, 'trk0': 136.01, 'trk_toward_max': 33.25, 'stayed_nav': True, 'crs0': 134.13, 'hdg_mag0': 124.33, 'gpss0': 0.0, 'is_gpss0': 0.0, 't0': 1797311049.91, 't1': 1797311070.26, 'renav': None, 'recovered': True, 'recover_s': 29.9}
+2026-12-15T05:05:05Z step nav_steer start {'crs0': 134.15, 'trk_mag0': 122.58, 'hdg_mag0': 122.53, 'roll0': 1.51}
+2026-12-15T05:05:25Z flags cleared: nav_steer
+2026-12-15T05:05:43Z nav_steer {'result': 'FOLLOWED', 'flag': 'sim/operation/override/override_nav_heading', 'field': 'steer', 'want': 147.532, 'took_samples': 38, 'flag_samples': 40, 'cmd_samples': 40, 'roll0': 1.51, 'roll_toward_max': 17.44, 'trk0': 134.1, 'trk_toward_max': 24.33, 'stayed_nav': True, 'crs0': 134.15, 'hdg_mag0': 122.53, 'gpss0': 0.0, 'is_gpss0': 0.0, 't0': 1797311105.21, 't1': 1797311125.56, 'renav': None, 'recovered': True, 'recover_s': 17.8}
+2026-12-15T05:05:48Z step fd_roll start {'crs0': 134.17, 'trk_mag0': 123.0, 'hdg_mag0': 122.75, 'roll0': 1.16}
+2026-12-15T05:06:00Z flags cleared: fd_roll
+2026-12-15T05:06:15Z fd_roll {'result': 'FOLLOWED', 'flag': 'sim/operation/override/override_flightdir_roll', 'field': 'fd_roll', 'want': 12.0, 'took_samples': 14, 'flag_samples': 16, 'cmd_samples': 16, 'roll0': 1.16, 'roll_toward_max': 12.15, 'trk0': 134.52, 'trk_toward_max': 13.33, 'stayed_nav': True, 'crs0': 134.17, 'hdg_mag0': 122.75, 'gpss0': 0.0, 'is_gpss0': 0.0, 't0': 1797311148.39, 't1': 1797311160.72, 'renav': None, 'recovered': True, 'recover_s': 14.4}
+2026-12-15T05:06:15Z finished
+2026-12-15T05:06:15Z flags cleared: exit
+2026-12-15T05:19:29Z flags cleared: stop

@@ -1,0 +1,24 @@
+{
+ "api": 1,
+ "state": "on",
+ "reason": null,
+ "directory": "/tmp/g3x-csv.wuwNy6/config/../fdr",
+ "recording": "2026-12-11.22-09-42.000.json",
+ "count": 1,
+ "bytes": 575726,
+ "files": [
+  {
+   "name": "2026-12-11.22-09-42.000.json",
+   "date": "2026-12-11",
+   "opened": "22:09:42",
+   "index": 0,
+   "bytes": 575726,
+   "frames": null,
+   "g3x": {
+    "name": "2026-12-11.22-09-42.000.csv",
+    "segments": 1
+   },
+   "recording": true
+  }
+ ]
+}

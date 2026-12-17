@@ -243,18 +243,24 @@ top-level `audio_mixer: xplane`. The adapter subscribes its own datarefs; do
 not add them to `datarefs:` or `dataref_writes:`.
 
 - When `AUDSEQ` changes, stations 1 and 2's mic select (`AUDhMIC`, COM1 or
-  COM2; 0 is not sent) and receiver listens (`AUDhRX` with `AUDhCOM1` to
-  `AUDhADF1` and `AUDhMKR`) go to X-Plane's pilot and copilot audio panels.
+  COM2; 0 is not sent) and receiver listens (`AUDhCOM1` to `AUDhADF1` and
+  `AUDhMKR`) go to X-Plane's pilot and copilot audio panels.
   X-Plane's automatic COM listen is held off.
 - The same datarefs are read back. When they all hold the block, `AUDACK` is
   written that `AUDSEQ`.
 - A switch clicked in the sim writes `AUDACK` 0 at once, and is put back after
   1 s off the block.
 - `AUDMIXER` is written 3 (SIM) while X-Plane answers.
+- What you see in the sim's audio panels follows the audio panel's
+  operating constraints (`doc/plugins/audio.md`). A MODE press resets the
+  pilot's and the copilot's listen switches to COM1, COM2 and the marker
+  (NAV1, NAV2 and ADF off), or turns every switch off at a seat the mode takes off the radios.
+  At first boot COM2's listen switch is off until the first ALL press.
 
 Nothing is sent until the `audio` plugin has written `AUDSEQ`. Stations 3 and
-up, the intercom, isolation, the levels and the alert tones are gateway state
-only: X-Plane models none of them.
+up, the intercom, isolation, the levels, the alert tones and the AUX (music)
+input are gateway state only: X-Plane models none of them. An AUX request
+sends nothing to the sim, and `AUDACK` still follows its `AUDSEQ`.
 
 ## Flight plan crossfill (`crossfill`)
 

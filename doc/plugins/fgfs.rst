@@ -87,6 +87,11 @@ Configuration
     xml_file: fix_fgfs.xml
     recv_host: localhost
     recv_port: 5500
+    # The aircraft profile whose per-tank unusable fuel comes off FUELQn
+    # (FlightGear's level-gal_us is the tank's contents).  Absent: contents
+    # are written unchanged.  See the X-Plane plugin, "Tank quantity reads
+    # usable fuel".
+    tank_unusable: ~/makerplane/pyefis/config/aircraft_profile.json
     # FIX -> FlightGear. Off by default; see below.
     send: false
     send_host: localhost

@@ -64,6 +64,7 @@ import xml.etree.ElementTree as ET
 from collections import OrderedDict
 
 import fixgw.plugin as plugin
+from fixgw.fuel_tanks import UsableFuel
 
 # Plugins that write the same flight keys. Loading one of them alongside this
 # plugin gives each key two writers, and the last write silently wins.
@@ -226,6 +227,9 @@ class MainThread(threading.Thread):
         self.send_port = int(cfg.get("send_port", 5501))
         self.rate = float(cfg.get("rate", 10))
         self.send_enabled = bool(cfg.get("send", False)) and bool(self.input.chunks)
+        # level-gal_us is the tank's contents; FUELQn reads usable fuel, so
+        # the profile's unusable fuel comes off (FUELT2).
+        self.usable_fuel = UsableFuel.from_config(cfg.get("tank_unusable"), self.log)
 
         self.msg_recv = 0
         self.msg_bad = 0
@@ -301,6 +305,7 @@ class MainThread(threading.Thread):
                 continue
             if key in self._compass:
                 v = v % 360.0
+            v = self.usable_fuel.convert(key, v)
             try:
                 self.parent.db_write(key, v)
             except Exception as e:

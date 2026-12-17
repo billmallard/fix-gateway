@@ -1,0 +1,8 @@
+2026-12-13T22:11:13Z waiting for 044f09f649b4
+2026-12-14T06:31:18Z flying -> on-start
+2026-12-14T06:31:24Z started fixgw 356023 logger 356046
+2026-12-14T06:31:24Z hook: sh session.sh start rc=0 
+2026-12-14T06:32:20Z logger sent 1 TANKS
+2026-12-14T06:52:40Z session over -> on-end
+2026-12-14T06:52:46Z stopped
+2026-12-14T06:52:46Z hook: sh session.sh stop rc=0 

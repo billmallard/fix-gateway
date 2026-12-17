@@ -85,7 +85,7 @@ def audio_state(db, seq=1, **station_keys):
     then AUDSEQ."""
     for s in (1, 2, 3, 4):
         crew = s <= 2
-        for name, v in (("MIC", 1 if crew else 0), ("RX", True), ("COM1", True),
+        for name, v in (("MIC", 1 if crew else 0), ("COM1", True),
                         ("COM2", False), ("NAV1", False), ("NAV2", False),
                         ("ADF1", False), ("MKR", crew)):
             db.write("AUD%d%s" % (s, name), v)
@@ -135,12 +135,13 @@ def test_audseq_sends_the_block_auto_and_mic_first(sim):
     assert len(sent) == 16
 
 
-def test_the_listen_sent_is_rx_and_the_receiver(sim):
-    audio_state(sim.db, AUD2RX=False, AUD2NAV1=True, AUD1NAV2=True)
+def test_the_listen_sent_is_the_receiver_key_alone(sim):
+    # AUD0d: no AUDhRX over the receivers, so each listen switch is its key.
+    audio_state(sim.db, AUD2COM1=False, AUD2NAV1=True, AUD2MKR=False, AUD1NAV2=True)
     sim.audio.poll()
     sent = dict(sim.packets())
-    assert sent[COPILOT["COM1"]] == 0 and sent[COPILOT["NAV1"]] == 0 and sent[COPILOT["MKR"]] == 0
-    assert sent[PILOT["NAV2"]] == 1
+    assert sent[COPILOT["COM1"]] == 0 and sent[COPILOT["MKR"]] == 0
+    assert sent[COPILOT["NAV1"]] == 1 and sent[PILOT["NAV2"]] == 1
 
 
 def test_mic_none_is_not_sent(sim):
@@ -301,6 +302,33 @@ def test_a_mic_and_a_listen_request_reach_xplane_and_audack_follows(database, tm
         sim.step()
         assert sim.xp[COPILOT["MIC"]] == 7 and sim.xp[COPILOT["COM2"]] == 1
         assert sim.xp[PILOT["NAV1"]] == 1
+        assert sim.bus("AUDACK") == sim.bus("AUDSEQ") == 3
+        clock.t += 3.0
+        gw.update_path()
+        assert sim.bus("AUDPATH") == audio_plugin.PATH_SIM
+    finally:
+        gw.db_callback_del("AUDCMD", gw._on_request)
+
+
+def test_an_aux_request_is_gateway_only_and_still_acknowledged(database, tmp_path):
+    """AUD0e: X-Plane has no AUX input, so an AUX change sends no dataref.
+    AUDSEQ still moves, and the adapter acknowledges the unchanged block, so
+    AUDPATH stays SIM rather than reading NOT APPLIED."""
+    clock = Clock()
+    gw = audio_plugin.Plugin("audio", {"mixer": "xplane",
+                                       "state_file": str(tmp_path / "s.json")}, {},
+                             clock=clock)
+    gw.start()
+    gw.stopping.set()                 # drive its passes by hand
+    gw.thread.join(2.0)
+    try:
+        sim = Sim(database)
+        sim.step()
+        before = dict(sim.xp)
+        assert gw.handle("2 AUX 1 ON") and gw.handle("3 AUXSTEP 1 -2")
+        sim.step()
+        assert sim.xp == before
+        assert all("aux" not in d.lower() for _i, d in sim.audio.subscriptions())
         assert sim.bus("AUDACK") == sim.bus("AUDSEQ") == 3
         clock.t += 3.0
         gw.update_path()
