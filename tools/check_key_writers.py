@@ -1187,12 +1187,12 @@ def find_read_wrappers(tree, inherited=None):
 
 # Shipped YAML a module reads keys from: path prefix -> (module, the trail a
 # read sits under).  A compute function's `inputs` (and magvar's
-# `altitude`, BRF49), a canfix map's
+# `altitude`, BRF49, and the keys of wind_triangle's `gate`, WIND2), a canfix map's
 # `outputs` (database to bus), X-Plane's `send` rows and `dataref_writes`
 # (FIX to the sim), the tessera page's `show` and a lamp's `press: {from:}`
 # (AUD2, TESS9), and gdl90_out's geo altitude.
 READ_YAML = (
-    ("src/fixgw/config/connections/compute.yaml", "compute", r"(^|/)(inputs|altitude)$"),
+    ("src/fixgw/config/connections/compute.yaml", "compute", r"(^|/)(inputs|altitude|gate)$"),
     ("src/fixgw/config/connections/xplane.yaml", "xplane", r"(^|/)(send|dataref_writes)(/|$)"),
     ("src/fixgw/config/canfix/", "canfix", r"(^|/)outputs(/|$)"),
     ("src/fixgw/config/tessera/", "tessera", r"(^|/)(show|press/from)$"),
@@ -1200,9 +1200,14 @@ READ_YAML = (
 )
 
 
+# The READ_YAML trails whose mapping keys, not their scalars, are the reads.
+MAPPING_READS = ("send", "dataref_writes", "gate")
+
+
 def yaml_reads(path, catalog, rule):
     """(line, key, how) for each key a READ_YAML file names under its trail:
-    a scalar, or a mapping key (`dataref_writes: {XPHSISRC: ...}`)."""
+    a scalar, or a mapping key (`dataref_writes: {XPHSISRC: ...}`, `gate:
+    {ROLL: {max: 10.0}}`)."""
     try:
         root = yaml.compose(read(path))
     except Exception:
@@ -1217,7 +1222,7 @@ def yaml_reads(path, catalog, rule):
         if isinstance(node, yaml.MappingNode):
             for k, v in node.value:
                 name = str(getattr(k, "value", ""))
-                if rx.search(t) and t.split("/")[-1] in ("send", "dataref_writes"):
+                if rx.search(t) and t.split("/")[-1] in MAPPING_READS:
                     for key in keys(name):
                         out.append((k.start_mark.line + 1, key, "yaml:" + "/".join(trail[-2:] + [name])))
                 rec(v, trail + [name])
