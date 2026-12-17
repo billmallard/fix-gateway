@@ -122,6 +122,44 @@ compute:
       inputs: ["TRACK", "MAGVAR"]
       output: TRACKM
       require_leader: false
+    # Wind from the GPS wind triangle (WIND2, fix-gateway#546): ground vector
+    # (GS along TRACKM) less air vector (TAS along HEAD), both magnetic
+    # (fix-gateway#423), then its head and cross components against HEAD for
+    # the PFD wind block. WINDSPD/WINDDIR, and through them HWIND/XWIND, read
+    # bad while the gate below cannot vouch for the triangle:
+    #   ROLL over 10 deg: a turn. The error is the GPS track's lag behind HEAD
+    #     times the turn rate, GS x lag x 1091 tan(bank) / TAS, about
+    #     19 x lag x tan(bank) kt at any speed: 3.4 kt for a 1 s lag at 10 deg.
+    #     A standard-rate turn above about 65 KTAS banks past it; a slower one
+    #     stays under it and inside the same error. Light turbulence moves the
+    #     wings a few degrees, not ten.
+    #   ALAT over 0.05 g, smoothed 2 s: a slip, the air vector off the nose. A
+    #     light aircraft at cruise reads roughly 0.05 g at 1.5 to 2 deg of
+    #     sideslip, a phantom crosswind of about TAS x sin(sideslip), 3 to 4 kt
+    #     at 120 kt. The smoothing averages out side gusts and keeps a held slip.
+    #   TAS under 40 kt: pitot TAS is unreliable at the bottom of its range, and
+    #     on the ground the triangle reads taxi speed as wind.
+    #   GS under 10 kt: receivers hold or zero their track at a walk (mavlink
+    #     zeroes GS below 3 kt), so the ground vector has no direction.
+    # Back inside the limits the wind stays bad for 5 s (settle): the GPS track
+    # catches up after a roll-out, the ALAT filter's tail decays, and the wind
+    # cannot toggle faster than once per 5 s. A gate key no source writes is
+    # skipped (the demo writes no ALAT). A failed input still writes 0.0 with
+    # fail set, pending SAFETY's ruling on the fail behaviour.
+    - function: wind_triangle
+      inputs: ["GS", "TRACKM", "TAS", "HEAD"]
+      output: ["WINDSPD", "WINDDIR"]
+      gate:
+        ROLL: {max: 10.0}
+        ALAT: {max: 0.05, smooth: 2.0}
+        TAS: {min: 40.0}
+        GS: {min: 10.0}
+      settle: 5.0
+      require_leader: false
+    - function: wind_components
+      inputs: ["WINDSPD", "WINDDIR", "HEAD"]
+      output: ["HWIND", "XWIND"]
+      require_leader: false
     # GPS guidance source selector (FP1, fix-gateway#22): GPSSRC (0=internal
     # flight plan, 1=external navigator) routes the selected source's
     # course/deviation/TO-FROM into the canonical GPSCRS/GPSCDI/GPSTF that the

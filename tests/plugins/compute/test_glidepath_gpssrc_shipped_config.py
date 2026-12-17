@@ -92,7 +92,7 @@ def test_external_glidepath_flag_still_hides_the_diamond(plugin):
 
 
 def test_glidepath_pair_is_selected_like_the_lateral_triple():
-    by_output = {f["output"]: f for f in _functions()}
+    by_output = {f["output"]: f for f in _functions() if isinstance(f["output"], str)}
     for out in ("GPSCRS", "GPSCDI", "GPSTF", "GPSGSI", "GPSGSV"):
         assert by_output[out]["function"] == "select"
         assert by_output[out]["inputs"][0] == "GPSSRC"

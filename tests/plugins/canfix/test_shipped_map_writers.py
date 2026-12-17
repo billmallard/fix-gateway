@@ -26,7 +26,10 @@ def _input_fixids():
 
 
 def test_no_canfix_input_writes_a_compute_output():
-    outputs = {f["output"] for f in _load(COMPUTE_YAML)["compute"]["functions"]}
+    outputs = set()
+    for f in _load(COMPUTE_YAML)["compute"]["functions"]:
+        # wind_triangle and wind_components write a pair
+        outputs.update(f["output"] if isinstance(f["output"], list) else [f["output"]])
     inputs = {k for keys in _input_fixids().values() for k in keys}
     assert inputs & outputs == set()
 

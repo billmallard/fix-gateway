@@ -119,7 +119,12 @@ def _compute_outputs():
 
     with open("src/fixgw/config/connections/compute.yaml") as f:
         functions = yaml.safe_load(f)["compute"]["functions"]
-    return {f["output"] for f in functions if "output" in f}
+    outputs = set()
+    for f in functions:
+        out = f.get("output")
+        # wind_triangle and wind_components write a pair
+        outputs.update(out if isinstance(out, list) else [out] if out else [])
+    return outputs
 
 
 def test_demo_writes_only_source_keys_and_the_editors_route_keys(approach_db, monkeypatch):
