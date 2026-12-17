@@ -47,9 +47,12 @@ compute:
     # or the external navigator's own EXTXTK (AER-4473). This replaces the
     # xte function, which measured against the internal plan's WPLAT/WPLON
     # even with GPSSRC=1, and with GPSSRC=0 was a second computation of what
-    # the engine already publishes as FPLXTK.
+    # the engine already publishes as FPLXTK. It is gated on EXTTF like
+    # GPSCRS/GPSCDI below, so an external navigator with no leg flags it as
+    # the internal plan's FPLXTK is (NOLEG1).
     - function: select
       inputs: ["GPSSRC", "FPLXTK", "EXTXTK"]
+      valid: [null, "EXTTF"]
       output: XTRACK
       require_leader: false
     # HSI bearing pointers (P5b.1). GPS bearing-to-active-waypoint: the great-
@@ -127,12 +130,19 @@ compute:
     # navigator (EXTCRS/EXTCDI/EXTTF -- X-Plane's FMS on the bench, a
     # certified GNX in the aircraft) interchangeable sources, the BRGnSRC
     # precedent (compute.py selectFunction).
+    # With no active leg neither source has guidance, and GPSCRS/GPSCDI read
+    # failed so the HSI raises its NAV flag rather than a 000 needle and a
+    # centred bar (NOLEG1, fix-gateway#578). The internal plan flags FPLCRS/
+    # FPLCDI itself; an external navigator says so only by TO/FROM off
+    # (EXTTF 0: X-Plane's gps_fromto, a GNX's invalid APB), hence `valid`.
     - function: select
       inputs: ["GPSSRC", "FPLCRS", "EXTCRS"]
+      valid: [null, "EXTTF"]
       output: GPSCRS
       require_leader: false
     - function: select
       inputs: ["GPSSRC", "FPLCDI", "EXTCDI"]
+      valid: [null, "EXTTF"]
       output: GPSCDI
       require_leader: false
     - function: select

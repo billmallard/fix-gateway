@@ -610,11 +610,13 @@ class MainThread(threading.Thread):
         self._maybe_persist()
         # RAIM3: an approach arming starts a prediction. Only from no
         # approach: dropping back from active (LOI) is not a new arm, and a
-        # failed cycle carries the last state.
+        # failed cycle carries the last state. A no-leg cycle is flagged
+        # failed for its guidance only; its approach state is fresh (NOLEG1).
         apr = out["apr"]
-        if apr == APR_ARMED and self._raim_prev_apr == APR_NONE and not out.get("fail"):
+        held = out.get("fail") and not out.get("no_leg")
+        if apr == APR_ARMED and self._raim_prev_apr == APR_NONE and not held:
             self._raim_auto("approach arm", quiet=bool(out.get("msg")))
-        if not out.get("fail"):
+        if not held:
             self._raim_prev_apr = apr
         if self._raim_age_time is None or not 0.0 <= now - self._raim_age_time < RAIM_AGE_CHECK_S:
             self._raim_age_time = now

@@ -1,0 +1,10 @@
+# AER-8255 NOLEG1 bench evidence: a private fixgw on the Beelink. Position
+# and heading come from drive.py over netfix; no sim, no demo, no persistence.
+enabled:
+  DEMO: false
+  XPLANE: false
+  STATE_PERSIST: false
+  COMPUTE: true
+  NETFIX: true
+  FLIGHTPLAN: true
+  CAS: true

@@ -237,7 +237,7 @@ EXTGSI: {units: '', sim: [fgfs, xplane], readers: {compute: 'optional: select GP
 EXTGSV: {units: '', writers: [compute]}
 EXTOBSCRS: {units: deg, sim: [fgfs, xplane]}
 EXTSEQ: {units: '', sim: [xplane]}
-EXTTF: {units: '', quality: {fgfs: none, navigator_adapter: 'bad: when the record''s `integrity` is not valid (SRC6); garmin_nmea never sets it', xplane: none}, on_loss: {fgfs: 'silence: the sim stops sending; a bad sentence is dropped', navigator_adapter: silence, xplane: 'silence: the sim stops sending'}, rate_hz: {fgfs: 10, xplane: 10}, writers: [navigator_adapter], sim: [fgfs, xplane], readers: {compute: 'optional: select GPSTF'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to GPSTF'}}
+EXTTF: {units: '', quality: {fgfs: none, navigator_adapter: 'bad: when the record''s `integrity` is not valid (SRC6); garmin_nmea never sets it', xplane: none}, on_loss: {fgfs: 'silence: the sim stops sending; a bad sentence is dropped', navigator_adapter: silence, xplane: 'silence: the sim stops sending'}, rate_hz: {fgfs: 10, xplane: 10}, writers: [navigator_adapter], sim: [fgfs, xplane], readers: {compute: 'optional: select GPSTF; gates the GPSCRS/GPSCDI/XTRACK selects (valid)'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to GPSTF; failed, or 0 (off), fails GPSCRS/GPSCDI/XTRACK while the external source is selected (NOLEG1)'}}
 EXTXTK: {units: nM, quality: {navigator_adapter: 'bad: when the record''s `integrity` is not valid (SRC6); garmin_nmea never sets it'}, on_loss: {navigator_adapter: silence}, writers: [navigator_adapter], readers: {compute: 'optional: select XTRACK'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to XTRACK'}}
 FDENG: {units: '', writers: [mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
 FDPITCH: {units: deg, sim: [xplane]}
@@ -3170,8 +3170,8 @@ GLDRNG9: {units: nM, no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_gui
 GLDSTAT: {units: '', no_writer: 'GLIDE3 (the glide plugin, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
 GPSBRG: {units: deg, writers: [compute]}
 GPSBRGT: {units: deg, writers: [compute]}
-GPSCDI: {units: '', quality: {compute: 'passthrough: the chosen source''s flags'}, on_loss: {compute: 'follows: a failed or never-written source fails the output'}, writers: [compute], selector: {module: compute, by: GPSSRC, sources: [FPLCDI, EXTCDI]}}
-GPSCRS: {units: deg, quality: {compute: 'passthrough: the chosen source''s flags'}, on_loss: {compute: 'follows: a failed or never-written source fails the output'}, writers: [compute], selector: {module: compute, by: GPSSRC, sources: [FPLCRS, EXTCRS]}}
+GPSCDI: {units: '', quality: {compute: 'passthrough: the chosen source''s flags; failed while GPSSRC selects the external navigator and EXTTF reads 0 (TO/FROM off) or failed (NOLEG1)'}, on_loss: {compute: 'follows: a failed or never-written source fails the output'}, writers: [compute], selector: {module: compute, by: GPSSRC, sources: [FPLCDI, EXTCDI]}}
+GPSCRS: {units: deg, quality: {compute: 'passthrough: the chosen source''s flags; failed while GPSSRC selects the external navigator and EXTTF reads 0 (TO/FROM off) or failed (NOLEG1)'}, on_loss: {compute: 'follows: a failed or never-written source fails the output'}, writers: [compute], selector: {module: compute, by: GPSSRC, sources: [FPLCRS, EXTCRS]}}
 GPSGSI: {units: '', writers: [compute], selector: {module: compute, by: GPSSRC, sources: [0.0, EXTGSI]}}
 GPSGSV: {units: '', writers: [compute], selector: {module: compute, by: GPSSRC, sources: [0.0, EXTGSV]}}
 GPSSRC: {units: '', readers: {compute: 'optional: select GPSGSV'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to GPSGSV'}}
@@ -3835,6 +3835,6 @@ XFSTAR: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
 XFSTARTR: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
 XFSTAT: {units: '', sim: [xplane], readers: {xplane: 'optional: present, or the crossfill is off (crossfill.py)'}}
 XPHSISRC: {units: '', writers: [compute], readers: {xplane: 'optional: dataref_writes, the sim''s HSI source'}}
-XTRACK: {units: nM, writers: [compute], selector: {module: compute, by: GPSSRC, sources: [FPLXTK, EXTXTK]}}
+XTRACK: {units: nM, quality: {compute: 'passthrough: the chosen source''s flags; failed while GPSSRC selects the external navigator and EXTTF reads 0 (TO/FROM off) or failed (NOLEG1)'}, on_loss: {compute: 'follows: a failed or never-written source fails the output'}, writers: [compute], selector: {module: compute, by: GPSSRC, sources: [FPLXTK, EXTXTK]}}
 YAW: {units: deg, writers: [mavlink]}
 YDENG: {units: '', writers: [mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}

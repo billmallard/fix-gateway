@@ -845,7 +845,7 @@ def bearingFunction(inputs, output, require_leader):
     return func
 
 
-def selectFunction(inputs, output, require_leader, unwritten=None):
+def selectFunction(inputs, output, require_leader, unwritten=None, valid=None):
     # inputs[0] is the selector key; inputs[1:] are the source options. The
     # selector's (rounded, clamped) value picks which source is copied to the
     # output, so ONE canonical key (e.g. CDI / COURSE) always carries the
@@ -859,11 +859,23 @@ def selectFunction(inputs, output, require_leader, unwritten=None):
     # output. For a flag whose initial value is the honest answer when no
     # source claims it: NAVSUPP, where only a supplemental receiver writes
     # its slot and a real radio's slot stays 0 (SDRVOR3, AER-6245).
+    # valid: one entry per source option, a key or None. A source whose
+    # entry reads 0, or is failed, has no guidance, and the output fails
+    # while it is selected: an external navigator's TO/FROM off (EXTTF 0) is
+    # its only "no active leg" signal, since X-Plane's FMS course and
+    # deviation rows carry no flag (NOLEG1, fix-gateway#578). A valid key
+    # never written leaves the option ungated.
     if unwritten not in (None, "initial"):
         raise ValueError(f"select: unwritten must be 'initial', not {unwritten!r}")
+    if valid is not None and len(valid) != len(inputs) - 1:
+        raise ValueError(f"select: valid needs one entry per source option, {len(inputs) - 1}")
+    gates = list(valid) if valid is not None else [None] * (len(inputs) - 1)
     vals = {}
     for each in inputs:
         vals[each] = None
+    for each in gates:
+        if each is not None:
+            vals[each] = None
 
     def func(key, value, parent):
         if not quorum.leader and require_leader:
@@ -892,11 +904,13 @@ def selectFunction(inputs, output, require_leader, unwritten=None):
             # indication. Self-heals when the source starts publishing.
             o.fail = True
             return
+        gate = vals[gates[idx]] if gates[idx] is not None else None
+        off = gate is not None and (gate[4] or int(round(gate[0])) == 0)
         # Copy the selected source's value AND its quality flags, so a stale,
         # bad or failed source reads honestly downstream (the HSI greys/flags
         # instead of showing a frozen or sourceless needle). Mirrors
         # wrap360Function's flag handling.
-        _publish(o, src[0], src[2], src[3], src[4], src[5])
+        _publish(o, src[0], src[2], src[3], src[4] or off, src[5])
 
     return func
 
@@ -1360,6 +1374,7 @@ class Plugin(plugin.PluginBase):
                         function["output"],
                         req_lead,
                         function.get("unwritten"),
+                        function.get("valid"),
                     )
                 elif fname == "magvar":
                     f = aggregate_functions[fname](
@@ -1383,7 +1398,7 @@ class Plugin(plugin.PluginBase):
                     f = aggregate_functions[fname](
                         function["inputs"], function["output"], req_lead
                     )
-                for each in function["inputs"]:
+                for each in function["inputs"] + [k for k in function.get("valid") or () if k]:
                     if isinstance(each, str):
                         self.db_callback_add(each, f, self)
                         self._callbacks.append((each, f))
