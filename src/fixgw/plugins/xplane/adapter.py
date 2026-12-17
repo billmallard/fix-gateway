@@ -24,7 +24,9 @@ At each step the loop calls, in list order:
 ``claimed_keys()`` are keys the adapter keeps in step with the sim both ways,
 so the plain ``datarefs`` and ``dataref_writes`` entries for them are dropped.
 ``written_keys()`` are the keys it writes that another source may share (the
-``sdr_vor`` NAV slot check).
+``sdr_vor`` NAV slot check).  ``masks(dref)`` says the sim's value of a
+``datarefs`` entry is not to be trusted right now (the GPS steering's echo):
+the plugin holds that key old instead of writing it.
 """
 
 
@@ -42,6 +44,9 @@ class XplaneAdapter:
 
     def subscriptions(self):
         return []
+
+    def masks(self, dref):
+        return False
 
     def feed(self, index, value):
         return False

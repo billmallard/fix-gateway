@@ -87,9 +87,18 @@ def test_one_entry_builds_the_adapter_from_its_block(parent, adapters):
     probe = t.adapters["probe"]
     assert isinstance(probe, Probe)
     assert probe.config == {"enabled": True, "setting": 7}
-    assert list(t.adapters) == ["probe"]     # the shipped ones are not asked for
+    # The shipped ones are not asked for, but for the GPS steering, which
+    # has no setting (XPSTEER1).
+    assert list(t.adapters) == ["steer", "probe"]
     assert t.probe is probe
     assert t.nav is None
+
+
+def test_the_gps_steering_needs_no_block(parent):
+    """Baseline behaviour, no setting (XPSTEER1): built from no config."""
+    t = thread_for(parent)
+    assert list(t.adapters) == ["steer"]
+    assert t.steer is t.adapters["steer"]
 
 
 def test_an_adapter_not_asked_for_is_not_built(parent, adapters):
