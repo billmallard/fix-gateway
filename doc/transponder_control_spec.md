@@ -415,14 +415,14 @@ Every source was read on 2026-12-17 from maos-workspace `reference/faa_text/`.
 Drafted `needs-Bill` in `makerplane/BACKLOG.md` ("Proposed from product (PM)"); published
 as issues under the Tessera epic (billmallard/fix-gateway#323) after Architecture's review.
 
-| Item | Repo | Owner | Size | What |
-|---|---|---|---|---|
-| XPDR1 | fix-gateway | AVIONICS | M | The keys (`database/transponder.yaml`), `writers.yaml` rows and the `COMMAND_KEYS` grant, `compute` `xpdr_special`, the X-Plane `xpdr` adapter with `vfr_code`, `doc/transponder_keys.md` as the one live key table (section 4.1's tables become a pointer to it in the same PR), a bench run on X-Plane 12 |
-| XPDR2 | fix-gateway | AVIONICS | M | A Tessera XPDR page (`config/tessera/xpdr.yaml`) and the page's code-entry buffer in `plugins/tessera/page.py` |
-| XPDR3 | pyEfis | AVIONICS | M | The `xpdr` glass instrument, the page's twin, with its `InstrumentSpec`, preview, tests and the three FHA rows |
-| XPDR4 | makerplane-data | AVIONICS-DATA | M | The instrument in the Panel Editor (palette from pyEfis's schema, the editor twin, oracle and round-trip tests), the `vfr_code` adapter setting on config pull, and the IDENT lines in `control_bindings.md` |
-| XPDR5 | canfix-spec | AVIONICS | S | 274 b6/b7 and its rules, 1236's remarks and FIX Id, and the four new parameters in section 7 |
-| XPDR6 | fix-gateway | AVIONICS | M | The canfix bridge as plugin code (section 7): 274 b0-b4 and 1236 now, and XPDR5's new parameters, for the installations section 7 names. The CAN control-head case waits for its grant. M, not S: two installations, each way, with its own writer rows (Product, re-checked on AER-8341) |
+| Item | Issue | Repo | Owner | Size | What |
+|---|---|---|---|---|---|
+| XPDR1 | [billmallard/fix-gateway#604](https://github.com/billmallard/fix-gateway/issues/604) | fix-gateway | AVIONICS | M | The keys (`database/transponder.yaml`), `writers.yaml` rows and the `COMMAND_KEYS` grant, `compute` `xpdr_special`, the X-Plane `xpdr` adapter with `vfr_code`, `doc/transponder_keys.md` as the one live key table (section 4.1's tables become a pointer to it in the same PR), a bench run on X-Plane 12 |
+| XPDR2 | [billmallard/fix-gateway#605](https://github.com/billmallard/fix-gateway/issues/605) | fix-gateway | AVIONICS | M | A Tessera XPDR page (`config/tessera/xpdr.yaml`) and the page's code-entry buffer in `plugins/tessera/page.py` |
+| XPDR3 | [billmallard/pyEfis#919](https://github.com/billmallard/pyEfis/issues/919) | pyEfis | AVIONICS | M | The `xpdr` glass instrument, the page's twin, with its `InstrumentSpec`, preview, tests and the three FHA rows |
+| XPDR4 | [billmallard/makerplane-data#422](https://github.com/billmallard/makerplane-data/issues/422) | makerplane-data | AVIONICS-DATA | M | The instrument in the Panel Editor (palette from pyEfis's schema, the editor twin, oracle and round-trip tests), the `vfr_code` adapter setting on config pull, and the IDENT lines in `control_bindings.md` |
+| XPDR5 | [billmallard/canfix-spec#12](https://github.com/billmallard/canfix-spec/issues/12) | canfix-spec | AVIONICS | S | 274 b6/b7 and its rules, 1236's remarks and FIX Id, and the four new parameters in section 7 |
+| XPDR6 | [billmallard/fix-gateway#606](https://github.com/billmallard/fix-gateway/issues/606) | fix-gateway | AVIONICS | M | The canfix bridge as plugin code (section 7): 274 b0-b4 and 1236 now, and XPDR5's new parameters, for the installations section 7 names. The CAN control-head case waits for its grant. M, not S: two installations, each way, with its own writer rows (Product, re-checked on AER-8341) |
 
 Order: XPDR1 first; XPDR2, XPDR3 and XPDR5 after it; XPDR4 after XPDR3; XPDR6 after XPDR1
 and XPDR5.
