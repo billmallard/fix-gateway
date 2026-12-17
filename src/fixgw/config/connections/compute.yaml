@@ -144,8 +144,11 @@ compute:
     # Back inside the limits the wind stays bad for 5 s (settle): the GPS track
     # catches up after a roll-out, the ALAT filter's tail decays, and the wind
     # cannot toggle faster than once per 5 s. A gate key no source writes is
-    # skipped (the demo writes no ALAT). A failed input still writes 0.0 with
-    # fail set, pending SAFETY's ruling on the fail behaviour.
+    # skipped (the demo writes no ALAT). While the gate is closed the wind
+    # holds the last value computed with the gate open and good inputs, still
+    # bad, so the moving map's grey wind is the one from before the turn, not
+    # the turn's phantom. A failed input writes 0.0 with fail and drops the
+    # held wind (SAFETY's ruling, AER-8365).
     - function: wind_triangle
       inputs: ["GS", "TRACKM", "TAS", "HEAD"]
       output: ["WINDSPD", "WINDDIR"]

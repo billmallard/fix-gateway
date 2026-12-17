@@ -227,8 +227,16 @@ Function catalog
 
     The stock ``connections/compute.yaml`` gates on ``ROLL`` (a turn),
     ``ALAT`` smoothed (a slip), ``TAS`` and ``GS`` (too slow to resolve a
-    direction), and says why each limit is where it is.  A failed input
-    writes ``0.0`` with ``fail`` on both outputs.
+    direction), and says why each limit is where it is.
+
+    While the gate is closed (``settle`` included), both outputs hold the last
+    wind computed with the gate open and every input good, still ``bad``, so
+    a consumer that ignores the flag reads the wind from before the turn, not
+    the turn's phantom.  With nothing held (from start, or after a failure)
+    the computed value goes out under ``bad``.  A failed input writes ``0.0``
+    with ``fail`` on both outputs and drops the held wind.  A held wind has no
+    age cap; it stays ``bad`` for as long as the gate is closed (Safety and
+    Compliance's ruling, AER-8365).
 
 ``wind_components``
     Head and cross components of the wind against the nose: ``inputs``

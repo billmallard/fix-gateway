@@ -1219,8 +1219,14 @@ def windTriangle(inputs, output, require_leader, gate=None, settle=0.0):
     of bad faster than that.  A gate key that is old, bad or failed closes
     the gate, since its condition cannot be checked.  A gate key no source
     has ever written is skipped: the install has no sensor for it.
-    The value still goes out with the bad flag, as for a bad input; a failed
-    input still writes 0.0 with fail set.
+    While the gate is closed, the outputs hold the last wind computed with
+    the gate open and every input good, still flagged bad (SAFETY's ruling,
+    AER-8365, H1-H3): a consumer that ignores the flag reads the wind from
+    before the turn, not the turn's phantom wind, and wind_components
+    resolves it against the current HEAD.  With nothing held (from start, or
+    after a failure) the computed value goes out under bad.  A failed input
+    writes 0.0 with fail set, and drops the held wind.  There is no age cap:
+    a held wind stays bad however long the gate stays closed.
     """
     vals = {}
     for each in inputs:
@@ -1229,6 +1235,7 @@ def windTriangle(inputs, output, require_leader, gate=None, settle=0.0):
     gate_vals = {each: None for each in limits}  # the last callback's tuple
     smoothed = {}  # gate key -> (filtered value, time)
     open_since = [None]
+    held = [None]  # (WINDSPD, WINDDIR) last computed with the gate open
 
     def _gate_open(parent, now):
         _refresh_old(gate_vals, parent)
@@ -1282,22 +1289,24 @@ def windTriangle(inputs, output, require_leader, gate=None, settle=0.0):
                 flag_fail = True
             if vals[each][5]:
                 flag_secfail = True
+        closed = False
         if limits:
             if not _gate_open(parent, now):
                 open_since[0] = None
-                flag_bad = True
+                closed = True
             else:
                 if open_since[0] is None:
                     open_since[0] = now
-                if now - open_since[0] < settle:
-                    flag_bad = True
+                closed = now - open_since[0] < settle
+
 
         o_spd = parent.db_get_item(output[0])
         o_dir = parent.db_get_item(output[1])
 
         if flag_fail:
-            _publish(o_spd, 0.0, flag_old, flag_bad, True, flag_secfail)
-            _publish(o_dir, 0.0, flag_old, flag_bad, True, flag_secfail)
+            held[0] = None
+            _publish(o_spd, 0.0, flag_old, flag_bad or closed, True, flag_secfail)
+            _publish(o_dir, 0.0, flag_old, flag_bad or closed, True, flag_secfail)
             return
 
         gs = vals[inputs[0]][0]
@@ -1321,6 +1330,12 @@ def windTriangle(inputs, output, require_leader, gate=None, settle=0.0):
         # Wind FROM direction = atan2 of wind-to vector + 180
         winddir = (math.degrees(math.atan2(wv_e, wv_n)) + 180.0) % 360.0
 
+        if closed:
+            if held[0] is not None:
+                windspd, winddir = held[0]
+            flag_bad = True
+        elif limits and not (flag_old or flag_bad or flag_secfail):
+            held[0] = (windspd, winddir)
         _publish(o_spd, windspd, flag_old, flag_bad, False, flag_secfail)
         _publish(o_dir, winddir, flag_old, flag_bad, False, flag_secfail)
 
