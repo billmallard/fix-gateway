@@ -249,6 +249,14 @@ xplane:
     # keys under datarefs: or dataref_writes: is ignored, with a warning.
     #   raw_log: <path>   optional: append every change of the adapter's
     #                     datarefs as JSON lines (the playback fixture format)
+    #   disc_switch: <KEY> optional: a bool FIX key (a BTNn) that stands in
+    #                     for the stick's disconnect switch. A press (false
+    #                     to true) disconnects while engaged and acknowledges
+    #                     the alert while disengaged. X-Plane has no
+    #                     disconnect-switch dataref.
+    #   pilot_disc_s: 5   a disconnect the pilot made (the head's AP or
+    #                     DISC, or disc_switch) clears its APDISC alert after
+    #                     this; any other waits for an acknowledgement
     # ---------------------------------------------------------------------
     autopilot:
         enabled: true

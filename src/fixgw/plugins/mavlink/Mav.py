@@ -19,6 +19,7 @@ from pymavlink import mavutil
 from pymavlink.mavextra import rate_of_turn as rot
 
 from fixgw import airdata
+from fixgw.plugins.mavlink.autopilot import DISC_SWITCH_HZ
 
 from os import stat
 import math
@@ -142,6 +143,12 @@ class Mav:
             self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_SCALED_IMU)
         if self._pressure:
             self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_SCALED_PRESSURE)
+        # The pilot's disconnect switch, for the autopilot's disconnect
+        # alert (APDISC1): only when a switch channel is set.
+        if autopilot is not None and autopilot.disc_channel is not None:
+            self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_RC_CHANNELS)
+            self._interval[mavutil.mavlink.MAVLINK_MSG_ID_RC_CHANNELS] = (
+                1000000 // DISC_SWITCH_HZ)
 
         self.request_ids()
         self.no_msg_count = 0
@@ -429,6 +436,10 @@ class Mav:
                     self.setStat("ERROR", "Unknown Condition")
                     # TODO Likely need to do more here
                     # But we should never end up here in the first place
+
+        elif msg_type == "RC_CHANNELS":
+            if self.autopilot:
+                self.autopilot.rc_channels(msg)
 
         elif msg_type == "SERVO_OUTPUT_RAW":
             # logger.debug(f"SERVO_OUTPUT_RAW:{dir(msg)}")

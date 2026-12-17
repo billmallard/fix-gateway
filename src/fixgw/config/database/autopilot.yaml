@@ -22,7 +22,7 @@
 #   State      APENG, FDENG, YDENG, APLAT, APLATARM, APVERT, APVERTARM,
 #              APALTCAP, APALTREF. The autopilot source only (one writer).
 #   FD         FDPITCH, FDROLL. The autopilot source only.
-#   Health     APCAPS, APMSG, APDISC. The autopilot source only.
+#   Health     APCAPS, APMSG, APDISC, APDISCSRC. The autopilot source only.
 #
 # Every state, FD and health key has a nonzero tol, and the source rewrites
 # each of them at least once per tol even when nothing changed. That is what
@@ -172,8 +172,17 @@ items:
   initial: ""
   tol: 2000
 
+# A pilot disconnect clears itself after a few seconds; any other waits for
+# the pilot's acknowledgement (APDISC1, AER-8181; the Garmin G3X pattern,
+# makerplane/briefs/crew_alerting.md). APDISCSRC says which.
 - key: APDISC
-  description: Autopilot disconnect alert, latched until the pilot acknowledges it with APCMD DISC
+  description: "Autopilot disconnect alert: a PILOT one clears itself after a few seconds, an AUTO one waits for the disconnect switch or APCMD DISC"
   type: bool
   initial: false
+  tol: 2000
+
+- key: APDISCSRC
+  description: "Why the latched APDISC disconnect happened: PILOT, AUTO (anything else, or unknown), or \"\" when none is latched"
+  type: str
+  initial: ""
   tol: 2000

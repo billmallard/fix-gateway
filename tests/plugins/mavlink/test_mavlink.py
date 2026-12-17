@@ -1331,7 +1331,7 @@ def test_main_thread_keeps_one_autopilot_adapter_across_reconnects(monkeypatch):
 def test_main_thread_runs_check_mode_at_once_for_a_head_request(monkeypatch):
     # checkMode otherwise runs every 40 loops: up to 4 s on a quiet link.
     class PendingOnce:
-        def __init__(self, parent):
+        def __init__(self, parent, config=None):
             self.left = 1
 
         def pending(self):

@@ -16,4 +16,14 @@ mavlink:
     # requests (doc/autopilot_keys.md). Turn it off if another autopilot
     # source writes them.
     autopilot: true
+    # The autopilot's disconnect alert (APDISC, APDISCSRC). A disconnect
+    # that follows the pilot's disconnect switch going active is the
+    # pilot's, and its alert clears itself after pilot_disc_s; any other
+    # waits until the switch is pressed again or the head sends DISC. Name
+    # the switch's RC channel (1-18) to read it from RC_CHANNELS; ArduPlane
+    # itself must act on that channel (an RCx_OPTION that takes MANUAL).
+    # With no channel, only the head's AP and DISC are the pilot's.
+    # disc_switch_channel: 7
+    # disc_switch_pwm: 1700      # active at or above this, in us
+    # pilot_disc_s: 5
 

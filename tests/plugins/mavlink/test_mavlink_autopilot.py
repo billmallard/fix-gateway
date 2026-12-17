@@ -24,7 +24,7 @@ REENGAGE_TLOG = os.path.join(os.path.dirname(__file__), "data",
                              "arduplane_4.7.2_reengage.tlog")
 
 STATE = ("APENG", "FDENG", "YDENG", "APLAT", "APLATARM", "APVERT",
-         "APVERTARM", "APALTCAP", "APCAPS", "APMSG", "APDISC")
+         "APVERTARM", "APALTCAP", "APCAPS", "APMSG", "APDISC", "APDISCSRC")
 # Every GA request with no ArduPlane equivalent.
 # The latest a state key may go old after the last heartbeat: 1.5 s of
 # holding (one missed 1 Hz heartbeat), then the keys' own 2 s tol. Literals,
@@ -82,11 +82,11 @@ class Conn:
         )
 
 
-def make(database, leader=True, apstat="ARMED"):
+def make(database, leader=True, apstat="ARMED", config=None):
     """An adapter and a Mav sharing one parent, as the plugin thread has."""
     clock = Clock()
     parent = Parent(leader)
-    adapter = ap.Autopilot(parent, clock=clock)
+    adapter = ap.Autopilot(parent, config, clock=clock)
     mav = mav_module.Mav.__new__(mav_module.Mav)
     mav.parent = parent
     mav.autopilot = adapter
@@ -160,7 +160,7 @@ def test_heartbeat_publishes_every_state_key_fresh(database):
         "APLATARM": ("", False), "APVERT": ("ALT", False),
         "APVERTARM": ("", False), "APALTCAP": (False, False),
         "APCAPS": ("AP,NAV,DISC", False), "APMSG": ("", False),
-        "APDISC": (False, False),
+        "APDISC": (False, False), "APDISCSRC": ("", False),
     }
     # No flight director: the bars' keys are never written, so go old.
     assert not parent.written("FDPITCH") and not parent.written("FDROLL")
@@ -375,12 +375,247 @@ def test_any_disconnect_latches_apdisc_until_disc(database):
     adapter.heartbeat(7)
     adapter.heartbeat(0)             # the transmitter, a failsafe, anything
     assert read("APDISC")[0] is True
+    assert read("APDISCSRC")[0] == "AUTO"
     adapter.heartbeat(0)
     assert read("APDISC")[0] is True
     press(database, "DISC")
     mav.checkMode()
     assert read("APDISC")[0] is False
+    assert read("APDISCSRC")[0] == ""
     assert mav.conn.sent == []       # an acknowledgement, not a command
+
+
+# APDISC1 (AER-8181): the disconnect's cause. The pilot's disconnect switch
+# is RC channel 7 here; ArduPlane acts on it, the adapter only watches it.
+SWITCH = {"disc_switch_channel": 7}
+UP, DOWN = 1100, 1900       # the switch released, pressed
+
+
+def rc(adapter, pwm, channel=7):
+    """One RC_CHANNELS, the switch's channel at ``pwm``, the rest centred."""
+    msg = SimpleNamespace(chancount=8, **{
+        "chan{}_raw".format(n): 1500 for n in range(1, 19)})
+    setattr(msg, "chan{}_raw".format(channel), pwm)
+    adapter.rc_channels(msg)
+
+
+def flip(adapter):
+    """A press and release of the disconnect switch."""
+    rc(adapter, DOWN)
+    rc(adapter, UP)
+
+
+def beats(adapter, clock, mode, seconds):
+    """ArduPlane's 1 Hz heartbeat, in ``mode``, for ``seconds``."""
+    for _ in range(int(seconds)):
+        clock.t += 1.0
+        adapter.heartbeat(mode)
+
+
+def alert():
+    return read("APDISC")[0], read("APDISCSRC")[0]
+
+
+def test_switch_disconnect_is_pilot_and_clears_itself(database):
+    adapter, mav, _p, clock = make(database, config=SWITCH)
+    adapter.heartbeat(7)
+    rc(adapter, UP)
+    flip(adapter)                    # ArduPlane takes MANUAL on the switch
+    clock.t += 0.6
+    adapter.heartbeat(0)
+    assert alert() == (True, "PILOT")
+    beats(adapter, clock, 0, 4)
+    clock.t += 0.9
+    adapter.heartbeat(0)
+    assert alert() == (True, "PILOT")
+    clock.t += 0.1                   # 5 s after the disengage
+    adapter.heartbeat(0)
+    assert alert() == (False, "")
+    mav.checkMode()
+    assert mav.conn.sent == []       # nothing was asked of ArduPlane
+
+
+def test_automatic_disconnect_holds_until_the_switch_is_pressed_again(database):
+    adapter, mav, _p, clock = make(database, config=SWITCH)
+    adapter.heartbeat(7)
+    rc(adapter, UP)
+    adapter.heartbeat(0)             # a failsafe, with no switch
+    assert alert() == (True, "AUTO")
+    beats(adapter, clock, 0, 30)
+    assert alert() == (True, "AUTO")
+    flip(adapter)                    # the second press, disengaged
+    assert alert() == (False, "")
+    mav.checkMode()
+    assert mav.conn.sent == []
+
+
+def test_automatic_disconnect_holds_until_disc(database):
+    adapter, mav, _p, clock = make(database, config=SWITCH)
+    adapter.heartbeat(7)
+    adapter.heartbeat(0)
+    beats(adapter, clock, 0, 30)
+    assert alert() == (True, "AUTO")
+    press(database, "DISC")
+    mav.checkMode()
+    assert alert() == (False, "")
+    assert mav.conn.sent == []
+
+
+@pytest.mark.parametrize("verb", ["AP", "DISC"])
+def test_head_disconnect_is_pilot_and_disc_clears_it_early(database, verb):
+    adapter, mav, _p, clock = make(database)
+    adapter.heartbeat(7)
+    press(database, verb)
+    mav.checkMode()
+    assert sent_modes(mav) == [ap.MANUAL]
+    clock.t += 0.8
+    adapter.heartbeat(0)
+    assert alert() == (True, "PILOT")
+    clock.t += 1.0
+    adapter.heartbeat(0)
+    press(database, "DISC")
+    mav.checkMode()
+    assert alert() == (False, "")
+    assert sent_modes(mav) == [ap.MANUAL]           # an acknowledgement
+    adapter.close()
+
+
+def test_with_no_switch_channel_every_other_disconnect_is_auto(database):
+    adapter, _mav, _p, clock = make(database)
+    assert adapter.disc_channel is None
+    adapter.heartbeat(7)
+    rc(adapter, UP)
+    flip(adapter)                    # not read: no channel is set
+    adapter.heartbeat(0)
+    assert alert() == (True, "AUTO")
+    beats(adapter, clock, 0, 10)
+    flip(adapter)
+    assert alert() == (True, "AUTO")
+
+
+def test_switch_while_engaged_never_acknowledges(database):
+    adapter, mav, _p, clock = make(database, config=SWITCH)
+    rc(adapter, UP)
+    clock.t += 5.0                   # long before the disengage
+    adapter.heartbeat(7)
+    flip(adapter)
+    assert alert() == (False, "")    # nothing latched, nothing to clear
+    adapter.heartbeat(7)             # ArduPlane ignored the switch
+    clock.t += 2.5                   # past the 2 s a disengage is the switch's
+    adapter.heartbeat(0)
+    assert alert() == (True, "AUTO")     # too late to be the switch's
+    adapter.heartbeat(7)             # re-engaged with the alert still up
+    flip(adapter)
+    assert alert() == (True, "AUTO")     # a press while engaged is no ack
+    clock.t += 0.5
+    adapter.heartbeat(0)
+    # The pilot's disconnect does not hide the AUTO alert not yet seen to.
+    assert alert() == (True, "AUTO")
+    beats(adapter, clock, 0, 10)
+    assert alert() == (True, "AUTO")
+    mav.checkMode()
+    assert mav.conn.sent == []
+
+
+def test_a_switch_held_at_start_is_not_a_press(database):
+    adapter, _mav, _p, _c = make(database, config=SWITCH)
+    adapter.heartbeat(7)
+    rc(adapter, DOWN)                # the first reading: a baseline
+    adapter.heartbeat(0)
+    assert alert() == (True, "AUTO")
+    rc(adapter, 65535)               # no value: the next reading is a baseline
+    rc(adapter, DOWN)
+    assert alert() == (True, "AUTO")
+    rc(adapter, UP)
+    assert alert() == (True, "AUTO")     # the release is not a press
+    rc(adapter, DOWN)
+    assert alert() == (False, "")        # the next press acknowledges
+
+
+def test_pilot_disc_s_and_switch_pwm_are_options(database):
+    adapter, _mav, _p, clock = make(database, config={
+        "disc_switch_channel": 7, "disc_switch_pwm": 1950, "pilot_disc_s": 2})
+    adapter.heartbeat(7)
+    rc(adapter, UP)
+    flip(adapter)                    # 1900 is below 1950: not a press
+    adapter.heartbeat(0)
+    assert alert() == (True, "AUTO")
+    rc(adapter, 2000)
+    rc(adapter, UP)
+    assert alert() == (False, "")
+    adapter.heartbeat(7)
+    rc(adapter, 2000)
+    adapter.heartbeat(0)
+    assert alert() == (True, "PILOT")
+    clock.t += 1.9
+    adapter.heartbeat(0)
+    assert alert() == (True, "PILOT")
+    clock.t += 0.1
+    adapter.heartbeat(0)
+    assert alert() == (False, "")
+
+
+def pair_updates(database):
+    """Changes of APDISC and APDISCSRC, in the order the database sends them
+    to its callbacks, which is the order netfix forwards them."""
+    seen, last = [], {k: database.read(k)[0] for k in ("APDISC", "APDISCSRC")}
+
+    def changed(key, value, udata):
+        if value[0] != last[key]:
+            last[key] = value[0]
+            seen.append((key, value[0]))
+
+    for key in last:
+        database.callback_add("order", key, changed, None)
+    return seen
+
+
+@pytest.mark.parametrize("clear", ["expiry", "DISC"])
+def test_the_cause_goes_first_on_set_and_last_on_clear(database, clear):
+    """A reader never sees APDISC set with an empty cause, which reads as
+    AUTO: APDISCSRC first while latching, APDISC first while clearing."""
+    adapter, mav, _p, clock = make(database, config=SWITCH)
+    adapter.heartbeat(7)
+    rc(adapter, UP)
+    seen = pair_updates(database)
+    flip(adapter)
+    adapter.heartbeat(0)
+    assert seen == [("APDISCSRC", "PILOT"), ("APDISC", True)]
+    del seen[:]
+    if clear == "expiry":
+        clock.t += 5.0
+        adapter.heartbeat(0)
+    else:
+        clock.t += 1.0
+        press(database, "DISC")
+        mav.checkMode()
+    assert seen == [("APDISC", False), ("APDISCSRC", "")]
+
+
+def test_a_bad_switch_channel_is_said_and_ignored(database, caplog):
+    with caplog.at_level(logging.ERROR):
+        adapter, _m, _p, _c = make(database, config={"disc_switch_channel": 19})
+    assert adapter.disc_channel is None
+    assert "mavlink: disc_switch_channel 19 is not an RC channel (1-18): " \
+        "no disconnect switch is read" in caplog.messages
+
+
+def test_mav_hands_rc_channels_to_the_adapter(database):
+    adapter, mav, _p, _c = make(database, config=SWITCH)
+    mav._link_ok = False
+    msgs = []
+
+    def recv_match(**_kw):
+        return msgs.pop(0)
+
+    mav.conn.recv_match = recv_match
+    adapter.heartbeat(7)
+    for pwm in (UP, DOWN):
+        msg = SimpleNamespace(chancount=8, chan7_raw=pwm,
+                              get_type=lambda: "RC_CHANNELS")
+        msgs.append(msg)
+        mav.process()
+    assert adapter.pilot_disc_at is not None        # the press was seen
 
 
 # --------------------------------------------------------------------------

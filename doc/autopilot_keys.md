@@ -84,7 +84,8 @@ command is in place when the counter lands.
 - **`DISC`** disconnects the autopilot. It is the on-screen convenience in the
   brief's section 5.7 (item 5), never the direct disconnect, which must not
   pass through fix-gateway at all. `DISC` while `APDISC` is set acknowledges
-  the alert.
+  the alert. A `DISC`, or an `AP` while engaged, that disconnects is the
+  pilot's own disconnect (`APDISCSRC` `PILOT`).
 - **When the source starts or reconnects**, it takes the current `APCMDSEQ` as
   its baseline and does not act on it. A restarted adapter must never replay
   the last request: that request may be an `AP` from an hour ago. The source
@@ -156,13 +157,36 @@ fresh (brief section 5.5).
 |---|---|---|---|---|---|---|---|
 | `APCAPS` | str | | | "" | 2000 | autopilot source | The requests this source supports, comma-separated `APCMD` names, for example `AP,FD,HDG,NAV,ALT,VS,DISC` |
 | `APMSG` | str | | | "" | 2000 | autopilot source | A message for the pilot, such as why a request was refused, or "" for none. 64 characters at most |
-| `APDISC` | bool | | | false | 2000 | autopilot source | Disconnect alert. Set on every autopilot disconnect, whatever caused it, and held until the pilot acknowledges it with `APCMD` `DISC` |
+| `APDISC` | bool | | | false | 2000 | autopilot source | Disconnect alert. Set on every autopilot disconnect. A `PILOT` one clears itself after `pilot_disc_s` (5 s by default); an `AUTO` one is held until the pilot presses the disconnect switch again or sends `APCMD` `DISC` |
+| `APDISCSRC` | str | | | "" | 2000 | autopilot source | Why the latched disconnect happened: `PILOT` (the pilot's own disconnect), `AUTO` (anything else, or a cause the source cannot tell), or "" when `APDISC` is not set |
 
 - `APCAPS` is how the control head greys out a button whose mode this
   autopilot cannot fly. The button is drawn disabled, never hidden (brief
   section 5.7, "partial is annunciated as partial").
 - `APDISC` is latched by the source, not the display, so every display shows
   the same alert and an acknowledgement on one clears it on all of them.
+- **Who disconnected comes from the source, never a display** (APDISC1,
+  AER-8181, Bill's ruling 2026-12-15; the Garmin G3X pattern in
+  `makerplane/briefs/crew_alerting.md`). A pilot disconnect, made on
+  purpose with the pilot's hands on the controls, is `PILOT`: the alert
+  shows for `pilot_disc_s` and clears itself, and `DISC` inside that time
+  clears it early. Any other disconnect is `AUTO` and waits. The
+  acknowledgement is a second press of the stick's disconnect switch while
+  the autopilot is disengaged, under the pilot's thumb; `DISC` from a
+  display still works. **An unknown cause is `AUTO`**: when unsure, the
+  alert that waits. A pilot disconnect never replaces an `AUTO` alert that
+  has not been acknowledged. A switch press while engaged disconnects and
+  never acknowledges, and a press with nothing latched does nothing more.
+  The names are `DISC_SOURCES` in `fixgw/autopilot_names.py`.
+- **`APDISC` commits the pair**, as `APCMDSEQ` does for `APCMD`. The source
+  writes `APDISCSRC` before `APDISC` when the alert is set, and after it when
+  the alert clears. netfix forwards each client's updates in order, so a
+  display never sees `APDISC` set with an empty cause, which would read as
+  `AUTO` and start the red alert on a pilot disconnect. A reader keys off
+  `APDISC`, and reads `APDISCSRC` when `APDISC` is set. When `APDISCSRC` is
+  absent (a gateway from before APDISC1) or "" while `APDISC` is set, the
+  reader treats the alert as `AUTO`: an older gateway holds every alert until
+  `DISC`.
 
 ## Stale is removed, not frozen
 
@@ -211,6 +235,9 @@ does. The state keys change only when X-Plane reports that its mode changed.
 | `ALT` | `sim/autopilot/altitude_hold` | |
 | `DISC` | `sim/autopilot/servos_off_any` when engaged; when `APDISC` is set, it only acknowledges | |
 
+`AP` while engaged and `DISC` that press `servos_off_any` mark the disconnect
+that follows within 2 s as `PILOT`.
+
 Every request is also refused when it is not in `APCAPS`, or when the
 adapter has had no complete, fresh set of datarefs for 1 s.
 
@@ -230,6 +257,16 @@ is 0 off, 1 armed, 2 captured:
 | `FDPITCH`, `FDROLL` | `flight_director_pitch_deg`, `flight_director_roll_deg`: the commanded attitude, not an error (at the steady points the bench logged, FDPITCH was within 0.3 deg of PITCH) |
 | `APCAPS` | the aircraft's `sim/aircraft/autopilot/preconfigured_ap_type`, less ALT, VS, IAS and VNAV for a single-axis autopilot, plus YD when it has a yaw damper switch |
 | `APDISC` | latched by the adapter whenever `servos_on` goes from 1 to 0 |
+| `APDISCSRC` | `PILOT` when that follows, within 2 s, a disconnect the adapter pressed (`AP`, `DISC`) or a press of `disc_switch`; otherwise `AUTO` |
+
+X-Plane has no dataref for a disconnect switch (its
+`annunciators/autopilot_disconnect` only flashes after any disconnect), and a
+command pressed in the sim's own cockpit is not seen over UDP. So on the
+bench `disc_switch: <KEY>` in the `autopilot:` block names a bool FIX key (a
+`BTNn`) that stands in for the stick's switch: a press (false to true) while
+engaged presses `servos_off_any`, and while disengaged it acknowledges. A
+disconnect from the sim's own yoke button, or from an autopilot failure, is
+`AUTO`.
 
 NAV's state is named by what the HSI follows
 (`HSI_source_select_pilot`): GPS on GPS1 or GPS2; on NAV1 or NAV2, LOC when
@@ -372,6 +409,16 @@ heartbeat:
   with no number.
 - `APDISC` is latched on any change from an engaged mode to MANUAL, whatever
   caused it: the head, the transmitter's mode switch or a failsafe.
+  `APDISCSRC` is `PILOT` when the change follows, within 2 s, the pilot's
+  disconnect switch going active, or a MANUAL this plugin requested for `AP`
+  or `DISC`; otherwise `AUTO`. The switch is the RC channel
+  `disc_switch_channel` names (1-18, active at or above `disc_switch_pwm`,
+  1700 us by default), read from `RC_CHANNELS`, which the plugin then asks
+  for at 10 Hz. ArduPlane itself must act on that channel (an `RCx_OPTION`
+  that takes MANUAL): the direct disconnect never passes through
+  fix-gateway, and the plugin only watches it. A second press with the
+  autopilot disengaged acknowledges. With no channel set, a transmitter
+  mode change or failsafe is always `AUTO`.
 - `MAVMODE` is written only from the heartbeat: a mode request shows there
   when ArduPlane reports the new mode, not when the plugin sends it (AFC7a).
   `MAVMSG` and the buttons that read `MAVMODE` are unchanged.
