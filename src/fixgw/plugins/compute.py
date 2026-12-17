@@ -27,6 +27,7 @@ from fixgw.database import read
 import fixgw.quorum as quorum
 import math
 import os
+import time
 
 # Great-circle geodesy helpers live in fixgw.geo (FP2, fix-gateway#23) so the
 # flightplan engine plugin can share the exact same implementation. Imported
@@ -1172,7 +1173,29 @@ def magvarFunction(inputs, output, require_leader, altitude=None, stand_aside_fo
     return func
 
 
-def windTriangle(inputs, output, require_leader):
+WIND_GATE_FIELDS = {"max", "min", "smooth"}
+
+
+def _wind_gate(gate):
+    """Parse a wind_triangle `gate:` mapping, {KEY: {max|min: limit[,
+    smooth: s]}}, into {KEY: (min, max, smooth)}."""
+    limits = {}
+    for key, spec in (gate or {}).items():
+        if (not isinstance(spec, dict) or not set(spec) <= WIND_GATE_FIELDS
+                or not {"max", "min"} & set(spec)):
+            raise ValueError(
+                f"wind_triangle: gate {key} needs max and/or min, and may "
+                f"have smooth; got {spec!r}")
+        limits[key] = (spec.get("min"), spec.get("max"), float(spec.get("smooth", 0.0)))
+    return limits
+
+
+# The wind gate's clock, a module function so a test can step it.
+def _now():
+    return time.monotonic()
+
+
+def windTriangle(inputs, output, require_leader, gate=None, settle=0.0):
     """Computes wind speed and direction from GPS wind triangle.
 
     inputs order: [GS, TRACKM, TAS, HEAD]
@@ -1183,10 +1206,47 @@ def windTriangle(inputs, output, require_leader):
     21 kt at 120 kt with 10 deg of variation (fix-gateway#423).  Speeds in
     knots.
     Writes windspd_key (knots) and winddir_key (degrees, FROM direction).
+
+    The validity gate (WIND2, fix-gateway#546).  The triangle assumes the air
+    moves along HEAD and the aircraft along TRACKM at the same instant, which
+    a turn (the GPS track lags the heading) and a slip (the air vector is off
+    the nose) both break.  `gate` names keys that must stay inside limits for
+    the wind to be trusted: `max` bounds the key's magnitude, `min` its value,
+    and `smooth` (seconds) passes the key through a first-order low-pass
+    first, so zero-mean turbulence averages out and a sustained slip does
+    not.  Out of limits, both outputs are flagged bad at once.  Back inside,
+    they stay bad for `settle` seconds, so the wind cannot flicker in and out
+    of bad faster than that.  A gate key that is old, bad or failed closes
+    the gate, since its condition cannot be checked.  A gate key no source
+    has ever written is skipped: the install has no sensor for it.
+    The value still goes out with the bad flag, as for a bad input; a failed
+    input still writes 0.0 with fail set.
     """
     vals = {}
     for each in inputs:
         vals[each] = None
+    limits = _wind_gate(gate)
+    gate_vals = {each: None for each in limits}  # the last callback's tuple
+    smoothed = {}  # gate key -> (filtered value, time)
+    open_since = [None]
+
+    def _gate_open(parent, now):
+        _refresh_old(gate_vals, parent)
+        for each, (lo, hi, _) in limits.items():
+            if not parent.db_get_item(each).written:
+                continue
+            cached = gate_vals[each]
+            if cached is None:  # written before this callback was added
+                cached = gate_vals[each] = parent.db_read(each)
+                smoothed[each] = (cached[0], now)
+            if cached[2] or cached[3] or cached[4]:
+                return False
+            x = smoothed[each][0]
+            if hi is not None and abs(x) > hi:
+                return False
+            if lo is not None and x < lo:
+                return False
+        return True
 
     def func(key, value, parent):
         if type(value) != tuple:
@@ -1194,7 +1254,18 @@ def windTriangle(inputs, output, require_leader):
         if not quorum.leader and require_leader:
             return
 
-        vals[key] = value
+        now = _now()
+        if key in limits:
+            gate_vals[key] = value
+            smooth = limits[key][2]
+            if key in smoothed and smooth > 0.0:
+                x, t = smoothed[key]
+                x += (value[0] - x) * (1.0 - math.exp(-(now - t) / smooth))
+                smoothed[key] = (x, now)
+            else:
+                smoothed[key] = (value[0], now)
+        if key in vals:
+            vals[key] = value
         _refresh_old(vals, parent)
         flag_old = False
         flag_bad = False
@@ -1211,6 +1282,15 @@ def windTriangle(inputs, output, require_leader):
                 flag_fail = True
             if vals[each][5]:
                 flag_secfail = True
+        if limits:
+            if not _gate_open(parent, now):
+                open_since[0] = None
+                flag_bad = True
+            else:
+                if open_since[0] is None:
+                    open_since[0] = now
+                if now - open_since[0] < settle:
+                    flag_bad = True
 
         o_spd = parent.db_get_item(output[0])
         o_dir = parent.db_get_item(output[1])
@@ -1395,6 +1475,14 @@ class Plugin(plugin.PluginBase):
                         self.status,
                         function.get("model_output"),
                     )
+                elif fname == "wind_triangle":
+                    f = aggregate_functions[fname](
+                        function["inputs"],
+                        function["output"],
+                        req_lead,
+                        function.get("gate"),
+                        float(function.get("settle", 0.0)),
+                    )
                 elif fname == "remap":
                     f = aggregate_functions[fname](
                         function["inputs"],
@@ -1406,7 +1494,11 @@ class Plugin(plugin.PluginBase):
                     f = aggregate_functions[fname](
                         function["inputs"], function["output"], req_lead
                     )
-                for each in function["inputs"] + [k for k in function.get("valid") or () if k]:
+                # A key both an input and a gate key (wind_triangle's TAS) is
+                # called back once.
+                keys = function["inputs"] + [k for k in function.get("valid") or () if k]
+                keys += [k for k in function.get("gate") or () if k not in keys]
+                for each in keys:
                     if isinstance(each, str):
                         self.db_callback_add(each, f, self)
                         self._callbacks.append((each, f))

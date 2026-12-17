@@ -46,8 +46,8 @@ Every function also accepts an optional ``require_leader`` flag:
   single-node system (and for the nav-source routing below, which must run
   regardless of quorum).
 
-A few function types take an extra configuration key (``multiplier``, ``value``
-or ``table``) noted in the catalog.
+A few function types take an extra configuration key (``multiplier``, ``value``,
+``table``, ``gate``) noted in the catalog.
 
 Function catalog
 ================
@@ -206,6 +206,35 @@ Function catalog
     Emits ``table[round(index)]`` (clamped to the table) to ``output``, where
     ``inputs[0]`` is the index.  Requires an extra ``table`` key (a list).
     Translates one selector numbering into another.
+
+``wind_triangle``
+    Wind from the GPS wind triangle: the ground vector (``GS`` along a
+    magnetic track) less the air vector (``TAS`` along ``HEAD``).  ``inputs``
+    are ``[GS, TRACKM, TAS, HEAD]`` and ``output`` is the pair
+    ``[WINDSPD, WINDDIR]``, ``WINDDIR`` the direction the wind blows from.
+    The track must be magnetic, as ``HEAD`` is (fix-gateway#423).  Two
+    optional keys make the validity gate (WIND2, fix-gateway#546):
+
+    ``gate``
+        ``{KEY: {max: m, min: n, smooth: s}}``, each entry with ``max``
+        and/or ``min``.  The wind is flagged ``bad`` while ``|KEY| > max``
+        or ``KEY < min``, or while ``KEY`` is old, bad or failed.  ``smooth``
+        passes ``KEY`` through a first-order low-pass of time constant ``s``
+        seconds first.  A key no source has ever written is skipped.
+    ``settle``
+        Seconds the gate must stay inside its limits before the wind reads
+        good again.  Leaving the limits flags it ``bad`` at once.
+
+    The stock ``connections/compute.yaml`` gates on ``ROLL`` (a turn),
+    ``ALAT`` smoothed (a slip), ``TAS`` and ``GS`` (too slow to resolve a
+    direction), and says why each limit is where it is.  A failed input
+    writes ``0.0`` with ``fail`` on both outputs.
+
+``wind_components``
+    Head and cross components of the wind against the nose: ``inputs``
+    ``[WINDSPD, WINDDIR, HEAD]``, ``output`` ``[HWIND, XWIND]``.  ``HWIND`` is
+    positive on the nose, ``XWIND`` positive from the right.  Both carry their
+    inputs' flags, so a gated wind reads ``bad`` here too.
 
 Nav-source selection
 ====================
