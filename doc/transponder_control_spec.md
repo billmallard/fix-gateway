@@ -3,6 +3,10 @@
 **Status: PROPOSAL (Product, 2026-12-17, AER-8334, billmallard/fix-gateway#590).**
 The key contract in section 4 waits on Architecture's review. Nothing here is built,
 and no key in it is minted until a build item (section 11) is promoted.
+**Architecture reviewed the key contract on 2026-12-17 (AER-8341)**: the three design
+calls in 4.2 pass, and the amendments are applied here (no `XPDRVFRCODE` key; the
+CAN-FIX bridge is plugin code in XPDR6, not `map.yaml` rows; the register classes, the
+RREF base and the 9.1 block's citations).
 
 Bill, 2026-12-16, on XPDR0: "This is the correct path. Also add an instrument for this
 in the Panel Editor and any CAN-FIX keys we need. A spike with product and architecture
@@ -87,7 +91,6 @@ take an index on every key, decided when one exists.
 | `XPDRADSB` | bool | ADS-B Out transmitting. `fail` when the box reports an ADS-B Out fault. tol 2000 | The transponder adapter, when the box exposes it. X-Plane does not: `no_writer` on the bench |
 | `XPDRFLTID` | str, up to 8 characters | The flight ID (aircraft identification) the box is transmitting. tol 2000 | The transponder adapter, when the box exposes it |
 | `XPDRSPECIAL` | int enum | `0` none, `1` 7500, `2` 7600-7677, `3` 7700-7776, `4` 7777. Derived from `XPDRCODE` and carries its flags. tol 2000 | `compute`, one function (`xpdr_special`), the one writer |
-| `XPDRVFRCODE` | int, 0 to 7777 | The code the `VFR` verb asks for. Initial 1200. Persisted | A pilot setting: the configurator (config pull) and the panel |
 | `XPDRCMD` | str | Command channel, `"<seq> VERB [arg]"` as `COMCMDn`, `NAVCMDn` and `FPLCMD`. tol 0 | The panel and the Tessera page, by seq (class (c)) |
 
 `XPDRCMD` verbs. Every verb but `IDENT` is an absolute target, never a toggle:
@@ -95,7 +98,7 @@ take an index on every key, decided when one exists.
 | Verb | Asks the transponder to | CAN-FIX (section 7) |
 |---|---|---|
 | `CODE dddd` | set code `dddd`, four digits 0-7 | new parameter (Transponder Code Request) |
-| `VFR` | set the code in `XPDRVFRCODE` | 274 b3 |
+| `VFR` | set its configured VFR code (section 6, `vfr_code`; a COTS box's own setting) | 274 b3 |
 | `MODE OFF` / `STBY` / `ON` / `ALT` / `GND` | change mode | 274 b4 / b2 / new b6 / b1 / new b7 |
 | `IDENT` | start the IDENT period | 274 b0 |
 | `FLTID xxxxxxxx` | set the flight ID | new parameter (Flight ID) |
@@ -108,6 +111,17 @@ take an index on every key, decided when one exists.
 - **No special code is ever refused.** 7500, 7600 and 7700 are entered like any other
   code. The heads annunciate them (section 5.3); they never ask "are you sure". This is
   the standing rule, annunciate and never restrict.
+- **The VFR code is the transponder's configuration, not a key** (Architecture,
+  AER-8341). A COTS box keeps its own VFR code and applies it on 274 b3, so a FIX key
+  would be a second home for that setting, and a panel-plus-configurator key would be
+  one more two-writer `kind: setting` (there are 7 today). The X-Plane adapter takes
+  `vfr_code` from its config block (section 6), which config pull can write as it writes
+  the Intercom lines (makerplane-data `pyefis_data/config_pull.py:1763-1998`). Making it
+  changeable from the glass would be a new setting key, and that is Bill's.
+- **In the writer register** (`database/writers.yaml`), the X-Plane adapter is each
+  reported key's `sim` writer, as for `NAV1FREQ` and `NAV1ID`; a COTS box's plugin is its
+  `writers` entry. `XPDRALT` and `XPDRADSB` carry a `no_writer` reason until a box
+  plugin writes them, as `COMACTRX1` does.
 
 ### 4.2 Three design calls for Architecture
 
@@ -201,8 +215,8 @@ The FAA sources are in section 9. Each line names its source.
 - Clear and backspace edit the pending code. Leaving the page or 10 s without a digit
   drops the pending code and shows the report again. (The 10 s is a head setting, not an
   FAA figure; no source gives one.)
-- **VFR** sends `VFR`. The transponder sets `XPDRVFRCODE`, 1200 unless the builder
-  configured another (AIM 4-1-20.a.5(a): 1200; NOTE 4: gliders 1202; NOTE 2 and 3: 1255
+- **VFR** sends `VFR`. The transponder sets its configured VFR code, 1200 unless the
+  builder configured another (AIM 4-1-20.a.5(a): 1200; NOTE 4: gliders 1202; NOTE 2 and 3: 1255
   and 1277 for firefighting and SAR flights).
 
 ### 5.3 Special codes
@@ -266,10 +280,14 @@ Every row is `CURRENT`.
 - **Requests** arrive by `RequestChannel(...).listen("XPDRCMD", cb)`
   (`src/fixgw/request_channel.py:30`), which fires on every write; the callback only
   queues, and `poll()` sends.
-- **RREF index base:** the next free base, checked at build time. 7000 is the crossfill
-  plugin's (`plugins/xplane/crossfill.py:144`).
-- **Config block:** `xpdr: {enabled: false}` in `config/connections/xplane.yaml`, as
-  `nav:` is, with the adapter registered in `ADAPTERS` (`plugins/xplane/__init__.py`).
+- **RREF index base:** 8000, the next free base. 1000 to 7000 are taken (`RREF_BASE`
+  and each adapter's `*_RREF_BASE`; 7000 is the crossfill plugin's,
+  `plugins/xplane/crossfill.py:144`, and lanesim's truth uses 7300). Re-check at build
+  time.
+- **Config block:** `xpdr: {enabled: false, vfr_code: 1200}` in
+  `config/connections/xplane.yaml`, as `nav:` is, with the adapter registered in
+  `ADAPTERS` (`plugins/xplane/__init__.py`). The adapter refuses a `vfr_code` with a
+  digit 8 or 9 at start and logs it.
 - X-Plane 12.3+ also has `sim/atc/transponder_vfr_default` and (12.4.4)
   `sim/atc/transponder_assigned`, both read-only. They describe X-Plane's own ATC, not
   the box, and are not used.
@@ -282,19 +300,32 @@ Every row is `CURRENT`.
 | `XPDRCMD` `MODE ON`, `MODE GND` | 274 b6, b7 | No: the bits do not exist. Proposed: b6 = ON (Mode A), b7 = GND. 274 is a BYTE, b6 and b7 are free |
 | `XPDRCODE` | 1236, `USHORT[4]`, one digit per byte, thousands first | Yes, as the transponder's report. The spec has no remarks; the proposal adds the digit order, the 0-7 range and `:FIX Id: XPDRCODE` |
 | `XPDRCMD` `CODE dddd` | none | No. Proposed: Transponder Code Request, `USHORT[4]` as 1236, sent by a control head; one frame is one request |
-| `XPDRMODE`, `XPDRREPLY`, `XPDRIDENT`, `XPDRADSB` | none | No. Proposed: Transponder Status, sent by the transponder: the mode number in b0-b2, reply b3, IDENT active b4, ADS-B Out transmitting b5, fault b6 |
+| `XPDRMODE`, `XPDRREPLY`, `XPDRIDENT`, `XPDRADSB` | none | No. Proposed: Transponder Status, sent by the transponder: `XPDRMODE`'s number (0-5, section 4.1) in b0-b2, so the bridge copies it with no second table, reply b3, IDENT active b4, ADS-B Out transmitting b5, fault b6 |
 | `XPDRFLTID`, `FLTID` | none | No. Proposed: Flight ID, 8 characters. A frame carries 5 data bytes at most (`CHAR[5]` is the largest char parameter, 1152), so it takes two indexes of `CHAR[4]` or the spec's string transfer (`src/framedef.rst:413-424`); the canfix item chooses |
 | `XPDRALT` | none | No. Proposed: Transponder Reported Altitude. Distinct from 401 Pressure Altitude (`PALT`), which is the air data value |
 | 274 b5 Squat | -- | Nothing writes it until an air/ground key exists (section 4.3) |
-| `XPDRSPECIAL`, `XPDRVFRCODE` | none | Not bus traffic between boxes: derived and a setting |
+| `XPDRSPECIAL` | none | Not bus traffic between boxes: derived |
 
 - **No CAN IDs are chosen here.** The canfix-spec item (XPDR5) picks them and records each
   as a "Divergence from upstream", as AFC6 did (canfix-spec `577a77d`). For reference,
   1237-1239 beside 1236 and 308-319 in the command range are unassigned in
   `src/canfix.json` at `1df7a8e`.
 - fix-gateway's `config/canfix/map.yaml` maps no radio keys today, COM and NAV
-  included. XPDR1 maps what fits now (274 b0-b4, 1236); XPDR6 maps the new parameters
-  after XPDR5.
+  included, and **no row of it can carry these** (Architecture, AER-8341). Its forms
+  are scalar inputs and outputs, encoders, and switches that pack boolean keys into
+  bits (`config/canfix/map.yaml:127-160`, `plugins/canfix/mapping.py:224-234`). Nothing
+  turns an `XPDRCMD` line into a 274 bit, or 1236's four digits into one int, and no
+  command key is on CAN today (`APCMD` is not mapped to 268 either). So the bridge is
+  canfix plugin code, in XPDR6, and it names which installation it serves:
+  - **The transponder is not on CAN** (the X-Plane adapter on the bench, or a box's own
+    plugin): canfix sends `XPDRCODE` on 1236, and later the Transponder Status
+    parameter, for other displays on the bus. canfix only reads; no grant is needed.
+  - **The transponder is on CAN:** canfix reads `XPDRCMD` by `RequestChannel` and sends
+    274 for the verbs that fit, and writes the reported keys from 1236 and Transponder
+    Status. It is then that installation's transponder plugin, `writers: [canfix]`, the
+    one writer.
+  - **A control head is on CAN:** canfix writes `XPDRCMD` from 274. That makes it a
+    third writer of a closed channel, so it needs Elon's ruling first (ORG-019).
 - The fork is ours; upstream `makerplane/canfix-spec` is not touched (that is Bill's).
 
 ## 8. The real-hardware boundary
@@ -318,6 +349,14 @@ the same keys without changing them. The contract leaves room as follows:
 7. **Risk:** the control protocols of remote transponders are vendor formats and may not
    be public. GNX1 shows the cost of guessing. A real-box item starts with the box's
    published interface document, or it does not start.
+8. **Other homes of the same facts** (Architecture, AER-8341; not in any build item).
+   `gdl90_out` sends the ownship flight ID from its own `callsign` setting
+   (`plugins/gdl90_out/__init__.py:249`) and no emergency code in the ownship report
+   (`:286-307`). Once `XPDRFLTID` and `XPDRSPECIAL` exist it should read them, with the
+   setting as the substitute; that is a register row, not part of this contract.
+   Stratux's altitude field can carry the transponder's reported altitude when it hears
+   its own ADS-B Out, but the wire does not say when (`doc/plugins/stratux.md:135-138`),
+   so the stratux plugin never writes `XPDRALT`.
 
 ## 9. FAA sources searched
 
@@ -378,14 +417,15 @@ as issues under the Tessera epic (billmallard/fix-gateway#323) after Architectur
 
 | Item | Repo | Owner | Size | What |
 |---|---|---|---|---|
-| XPDR1 | fix-gateway | AVIONICS | M | The keys (`database/transponder.yaml`), `writers.yaml` rows and the `COMMAND_KEYS` grant, `compute` `xpdr_special`, the X-Plane `xpdr` adapter, `canfix/map.yaml` for 274 b0-b4 and 1236, `doc/transponder_keys.md`, a bench run on X-Plane 12 |
+| XPDR1 | fix-gateway | AVIONICS | M | The keys (`database/transponder.yaml`), `writers.yaml` rows and the `COMMAND_KEYS` grant, `compute` `xpdr_special`, the X-Plane `xpdr` adapter with `vfr_code`, `doc/transponder_keys.md` as the one live key table (section 4.1's tables become a pointer to it in the same PR), a bench run on X-Plane 12 |
 | XPDR2 | fix-gateway | AVIONICS | M | A Tessera XPDR page (`config/tessera/xpdr.yaml`) and the page's code-entry buffer in `plugins/tessera/page.py` |
 | XPDR3 | pyEfis | AVIONICS | M | The `xpdr` glass instrument, the page's twin, with its `InstrumentSpec`, preview, tests and the three FHA rows |
-| XPDR4 | makerplane-data | AVIONICS-DATA | M | The instrument in the Panel Editor (palette from pyEfis's schema, the editor twin, oracle and round-trip tests), the `XPDRVFRCODE` setting on config pull, and the IDENT lines in `control_bindings.md` |
+| XPDR4 | makerplane-data | AVIONICS-DATA | M | The instrument in the Panel Editor (palette from pyEfis's schema, the editor twin, oracle and round-trip tests), the `vfr_code` adapter setting on config pull, and the IDENT lines in `control_bindings.md` |
 | XPDR5 | canfix-spec | AVIONICS | S | 274 b6/b7 and its rules, 1236's remarks and FIX Id, and the four new parameters in section 7 |
-| XPDR6 | fix-gateway | AVIONICS | S | Map XPDR5's new parameters in `config/canfix/map.yaml` |
+| XPDR6 | fix-gateway | AVIONICS | S | The canfix bridge as plugin code (section 7): 274 b0-b4 and 1236 now, and XPDR5's new parameters, for the installations section 7 names. The CAN control-head case waits for its grant. Product re-checks the size |
 
-Order: XPDR1 first; XPDR2, XPDR3 and XPDR5 after it; XPDR4 after XPDR3; XPDR6 after XPDR5.
+Order: XPDR1 first; XPDR2, XPDR3 and XPDR5 after it; XPDR4 after XPDR3; XPDR6 after XPDR1
+and XPDR5.
 
 **The Tessera page (XPDR2), proposed layout** on the 18-key grid the NAV page uses:
 key 1 the code (or the pending code), key 2 IDENT (lamp from `XPDRIDENT`), key 3 VFR,
@@ -413,18 +453,21 @@ failed or old code, the dashed stale lamp, `instruments/radio/__init__.py:255-28
 
 ## 13. Roadmap 9.1 block (proposed, for Architecture)
 
-For MAOS-DESIGN `docs/AVIONICS_STACK_ROADMAP.md` section 9.1, to be landed with XPDR1
-once the keys are minted.
+For MAOS-DESIGN `docs/AVIONICS_STACK_ROADMAP.md` section 9.1, once the keys are minted.
+Architecture drafts the MAOS-DESIGN PR (ORG-019), after Bill's ruling on the keys
+(section 12, item 1) and Elon's on the `XPDRCMD` grant, which XPDR1's PR routes as
+`NAVCMDn`'s was. Every frozen decision then cites its ruling (card, issue, date); the
+text below carries none yet, so it cannot land as it stands.
 
 > **Transponder control (`XPDRCODE`, `XPDRMODE`, `XPDRREPLY`, `XPDRIDENT`, `XPDRALT`,
-> `XPDRADSB`, `XPDRFLTID`, `XPDRSPECIAL`, `XPDRVFRCODE`, `XPDRCMD`)** -- XPDR0
+> `XPDRADSB`, `XPDRFLTID`, `XPDRSPECIAL`, `XPDRCMD`)** -- XPDR0
 > (AER-8334, fix-gateway#590, `doc/transponder_control_spec.md`). The pilot asks; the
 > transponder's adapter decides and is the **one writer** of every reported key (the
 > X-Plane `xpdr` adapter on the bench, a COTS box's plugin in an aircraft; one per
-> installation). `XPDRCMD` is the command channel, `"<seq> VERB [arg]"` as `FPLCMD`,
-> arbitrated by seq (class (c)), written by the panel and the Tessera head; the grant is
-> closed. `XPDRSPECIAL` has one writer, `compute`, from `XPDRCODE`. `XPDRVFRCODE` is a
-> pilot setting. **Frozen decisions:** (a) a request never shows; the heads show the
+> installation). `XPDRCMD` is the command channel, `"<seq> VERB [arg]"` as `COMCMDn` and
+> `AUDCMD`, arbitrated by seq (class (c)), written by the panel and the Tessera head; the
+> grant is closed. `XPDRSPECIAL` has one writer, `compute`, from `XPDRCODE`. The VFR code
+> is the transponder's configuration, not a key. **Frozen decisions:** (a) a request never shows; the heads show the
 > transponder's report, and a pending code is the head's own edit state until the report
 > matches or 2 s pass. (b) A code is sent whole, never digit by digit (AIM 4-1-20.e.1).
 > (c) No code or mode is refused by a head; special codes are annunciated from
