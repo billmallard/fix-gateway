@@ -639,6 +639,43 @@ def test_pilot_disc_s_is_an_option(database):
     assert alert(s) == (False, "")
 
 
+def pair_updates(database):
+    """Changes of APDISC and APDISCSRC, in the order the database sends them
+    to its callbacks, which is the order netfix forwards them."""
+    seen, last = [], {k: database.read(k)[0] for k in ("APDISC", "APDISCSRC")}
+
+    def changed(key, value, udata):
+        if value[0] != last[key]:
+            last[key] = value[0]
+            seen.append((key, value[0]))
+
+    for key in last:
+        database.callback_add("order", key, changed, None)
+    return seen
+
+
+@pytest.mark.parametrize("cause", ["PILOT", "AUTO"])
+def test_the_cause_goes_first_on_set_and_last_on_clear(database, cause):
+    """A reader never sees APDISC set with an empty cause, which reads as
+    AUTO: APDISCSRC first while latching, APDISC first while clearing. PILOT
+    clears itself; AUTO clears on the switch."""
+    s = Sim(database, config=SWITCH)
+    s.step()
+    seen = pair_updates(database)
+    if cause == "PILOT":
+        s.request("DISC")
+        s.step()
+    s.step(servos_on=0)
+    assert seen == [("APDISCSRC", cause), ("APDISC", True)]
+    del seen[:]
+    if cause == "PILOT":
+        run_for(s, 5.25)
+    else:
+        flip(s)
+        s.step()
+    assert seen == [("APDISC", False), ("APDISCSRC", "")]
+
+
 def test_a_switch_key_not_in_the_database_is_said(database, caplog):
     with caplog.at_level("ERROR"):
         s = Sim(database, config={"disc_switch": "NOSUCHKEY"})

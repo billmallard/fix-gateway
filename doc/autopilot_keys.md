@@ -178,6 +178,15 @@ fresh (brief section 5.5).
   has not been acknowledged. A switch press while engaged disconnects and
   never acknowledges, and a press with nothing latched does nothing more.
   The names are `DISC_SOURCES` in `fixgw/autopilot_names.py`.
+- **`APDISC` commits the pair**, as `APCMDSEQ` does for `APCMD`. The source
+  writes `APDISCSRC` before `APDISC` when the alert is set, and after it when
+  the alert clears. netfix forwards each client's updates in order, so a
+  display never sees `APDISC` set with an empty cause, which would read as
+  `AUTO` and start the red alert on a pilot disconnect. A reader keys off
+  `APDISC`, and reads `APDISCSRC` when `APDISC` is set. When `APDISCSRC` is
+  absent (a gateway from before APDISC1) or "" while `APDISC` is set, the
+  reader treats the alert as `AUTO`: an older gateway holds every alert until
+  `DISC`.
 
 ## Stale is removed, not frozen
 

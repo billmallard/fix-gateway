@@ -555,6 +555,43 @@ def test_pilot_disc_s_and_switch_pwm_are_options(database):
     assert alert() == (False, "")
 
 
+def pair_updates(database):
+    """Changes of APDISC and APDISCSRC, in the order the database sends them
+    to its callbacks, which is the order netfix forwards them."""
+    seen, last = [], {k: database.read(k)[0] for k in ("APDISC", "APDISCSRC")}
+
+    def changed(key, value, udata):
+        if value[0] != last[key]:
+            last[key] = value[0]
+            seen.append((key, value[0]))
+
+    for key in last:
+        database.callback_add("order", key, changed, None)
+    return seen
+
+
+@pytest.mark.parametrize("clear", ["expiry", "DISC"])
+def test_the_cause_goes_first_on_set_and_last_on_clear(database, clear):
+    """A reader never sees APDISC set with an empty cause, which reads as
+    AUTO: APDISCSRC first while latching, APDISC first while clearing."""
+    adapter, mav, _p, clock = make(database, config=SWITCH)
+    adapter.heartbeat(7)
+    rc(adapter, UP)
+    seen = pair_updates(database)
+    flip(adapter)
+    adapter.heartbeat(0)
+    assert seen == [("APDISCSRC", "PILOT"), ("APDISC", True)]
+    del seen[:]
+    if clear == "expiry":
+        clock.t += 5.0
+        adapter.heartbeat(0)
+    else:
+        clock.t += 1.0
+        press(database, "DISC")
+        mav.checkMode()
+    assert seen == [("APDISC", False), ("APDISCSRC", "")]
+
+
 def test_a_bad_switch_channel_is_said_and_ignored(database, caplog):
     with caplog.at_level(logging.ERROR):
         adapter, _m, _p, _c = make(database, config={"disc_switch_channel": 19})

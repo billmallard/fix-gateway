@@ -233,8 +233,13 @@ class Autopilot(Adapter):
         w("APALTCAP", False)
         w("APCAPS", ",".join(CAPS))
         w("APMSG", msg)
-        w("APDISC", self.disc_latched)
-        w("APDISCSRC", self.disc_src)
+        # APDISC commits the pair: the cause first on set, last on clear.
+        if self.disc_latched:
+            w("APDISCSRC", self.disc_src)
+            w("APDISC", True)
+        else:
+            w("APDISC", False)
+            w("APDISCSRC", "")
         self.last_write = now
 
     # ------------------------------------------------------------------

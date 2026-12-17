@@ -439,13 +439,22 @@ class Autopilot(Adapter, XplaneAdapter):
         self._write("FDROLL", raw["fd_roll"], now)
         self._write("APCAPS", ",".join(capabilities(raw)), now)
         self._write("APMSG", self.msg, now)
-        self._write("APDISC", self.disc_latched, now)
-        self._write("APDISCSRC", self.disc_src, now)
+        self._write_disc(now)
         # A pilot change not yet sent wins over a dial that moved at the same
         # time: send it first, so it is pending before the dial is read.
         self._sync_to_sim(now)
         self._walk_bug(now)
         self._sync_from_sim(now)
+
+    def _write_disc(self, now):
+        """The disconnect alert. APDISC commits the pair: the cause is
+        written first on set and last on clear."""
+        if self.disc_latched:
+            self._write("APDISCSRC", self.disc_src, now)
+            self._write("APDISC", True, now)
+        else:
+            self._write("APDISC", False, now)
+            self._write("APDISCSRC", "", now)
 
     def _check_unanswered(self, now):
         if (self.unanswered_logged or self.first_reply is None
@@ -578,8 +587,7 @@ class Autopilot(Adapter, XplaneAdapter):
         if handled and self.fresh(now):
             # A refusal or an acknowledgement shows now, not on the next reply.
             self._write("APMSG", self.msg, now)
-            self._write("APDISC", self.disc_latched, now)
-            self._write("APDISCSRC", self.disc_src, now)
+            self._write_disc(now)
         due = [d for d in self.deferred if d[0] <= now]
         self.deferred = [d for d in self.deferred if d[0] > now]
         for _due, dref, value in due:

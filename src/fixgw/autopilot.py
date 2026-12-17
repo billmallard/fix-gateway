@@ -23,7 +23,12 @@ state mapping and request handling.
   on ``APDISCSRC``. A disengage that follows the pilot's own disconnect (the
   disconnect switch, or a disconnect the adapter sent for a request) is
   ``PILOT`` and clears itself after ``pilot_disc_s``; any other is ``AUTO``
-  and holds until acknowledged. An unknown cause is ``AUTO``.
+  and holds until acknowledged. An unknown cause is ``AUTO``. ``APDISC``
+  commits the pair, as ``APCMDSEQ`` does for ``APCMD``: an adapter writes
+  ``APDISCSRC`` before ``APDISC`` when the alert is set and after it when the
+  alert clears, so through netfix's in-order updates a reader never sees
+  ``APDISC`` set with an empty cause, which reads as ``AUTO``. Each adapter
+  writes the two keys by name, so the writer register's scan sees them.
 """
 import queue
 
