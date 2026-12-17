@@ -1,0 +1,16 @@
+2026-12-17T10:27:18Z drive: netfix 127.0.0.1:3491, sim 10.110.10.167:49000
+2026-12-17T10:28:38Z 0-live PASS X-Plane's autopilot engaged on the private bus
+2026-12-17T10:28:41Z 0-guard PASS the driver armed the servo guard
+2026-12-17T10:28:43Z 0-guard PASS xpbench servo guard off (read back 0 twice)
+2026-12-17T10:28:53Z A-head PASS APCMD DISC while engaged: APDISC True, APDISCSRC PILOT
+2026-12-17T10:28:58Z A-head PASS cleared itself with no request
+2026-12-17T10:29:00Z A-reengage PASS re-engaged with APCMD AP
+2026-12-17T10:29:06Z B-switch PASS BTN30 pressed while engaged: APDISC True, APDISCSRC PILOT
+2026-12-17T10:29:11Z B-switch PASS cleared itself with no request
+2026-12-17T10:29:13Z B-reengage PASS re-engaged with APCMD AP
+2026-12-17T10:29:18Z C-auto PASS rel_otto 6: APDISC True, APDISCSRC AUTO
+2026-12-17T10:29:38Z C-auto PASS still latched 20 s later, no request
+2026-12-17T10:29:38Z C-ack PASS BTN30 pressed once, disengaged: cleared
+2026-12-17T10:29:40Z C-reengage PASS re-engaged with APCMD AP
+2026-12-17T10:29:45Z drive: done
+2026-12-17T10:29:45Z end - done
