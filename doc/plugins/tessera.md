@@ -300,7 +300,7 @@ Every rule of the AFC umbrella holds (`doc/autopilot_keys.md`; the brief's
 sections 3, 5.4 and 5.7):
 
 - **The head asks, the autopilot decides.** A press on a mode key writes
-  `APCMD`, then bumps `APCMDSEQ`, the same request `autopilot_panel` sends. It
+  one `APCMD` line, `"<seq> VERB"`, the same request `autopilot_panel` sends. It
   lights nothing. A key lights only from the state the source reports, by
   the table declared in `src/fixgw/autopilot_names.py` (`lamp_state`, BRF45),
   which `autopilot_panel` is checked against: AP, FD and YD from `APENG`, `FDENG`
@@ -353,14 +353,11 @@ takes VS and IAS. TSBTN141 to 143 came with this page: the database's
 touchscreen buttons per node (`s` in `database/variables.yaml`) rose from 40
 to 43 (TSBTN140 is pyEfis's `release-focus`, TESS7). A rail tap onto the page gives the knob to the heading bug.
 
-The Tessera plugin is a second writer of `APCMD` and `APCMDSEQ`, beside
-pyEfis: a command channel, which roadmap 9.1's writers-by-class (c) allows
-several writers. `APCMD` and its counter are two keys, so presses on two
-heads within one write's latency can make the source act on one request
-twice and drop the other. Most requests press a toggle in X-Plane, so the
-repeat can switch the mode back off. The lamps still show what the source
-did, so the pilot sees it and presses again (Elon's ruling on AER-7033;
-AER-7036 records the gap).
+The Tessera plugin is a second writer of `APCMD`, beside pyEfis: a command
+channel, which roadmap 9.1's writers-by-class (c) allows several writers
+(Elon's ruling on AER-7033). Each request is one write, its seq one past the
+line on the bus, so presses on two heads cannot cross: the source acts on
+each once, even when both heads took the same seq (AFC9, AER-8335).
 
 ## The flight plan page
 
