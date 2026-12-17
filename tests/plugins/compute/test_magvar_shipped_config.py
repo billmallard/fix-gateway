@@ -202,6 +202,40 @@ def test_stands_aside_for_good_once_another_writer_shows(plugin):
     assert db.get_raw_item("MAGVAR").writers == ["compute", "netfix"]
 
 
+def test_standing_aside_leaves_no_old_flag_behind(plugin):
+    # The X-Plane bench, 2026-12-17 (MAGV1, fix-gateway#591): the model wrote
+    # MAGVAR from a position that had gone old, then X-Plane took over with
+    # bare writes, which keep the previous writer's flag.  MAGVAR, and TRACKM
+    # made from it, read old all run and the HSI lost its track diamond.
+    db = plugin
+    db.write("LAT", KSBA[0])
+    db.write("LONG", KSBA[1])
+    db.write("TRACK", 300.0)
+    lat = db.get_raw_item("LAT")
+    lat.timestamp -= lat.tol / 1000.0 + 1.0
+    db.update()
+    assert db.read("MAGVAR")[2] is True  # the model wrote it old
+    _write_as("xplane", "MAGVAR", -11.0)
+    _write_as("xplane", "LAT", KSBA[0])
+    _write_as("xplane", "LONG", KSBA[1])
+    _write_as("xplane", "TRACK", 300.0)
+    assert db.read("MAGVAR")[:1] + db.read("MAGVAR")[2:] == (-11.0, False, False, False, False)
+    trackm, _, old, bad, fail, _ = db.read("TRACKM")
+    assert trackm == pytest.approx(289.0)
+    assert (old, bad, fail) == (False, False, False)
+
+
+def test_standing_aside_leaves_another_writers_flags_alone(plugin):
+    # The model never wrote MAGVAR, so the flags are the other writer's.
+    db = plugin
+    _write_as("netfix", "MAGVAR", -5.0)
+    db.get_raw_item("MAGVAR").bad = True
+    db.write("LAT", KSBA[0])
+    db.write("LONG", KSBA[1])
+    assert db.read("MAGVAR")[3] is True
+    assert db.get_raw_item("MAGVAR").writers == ["netfix"]
+
+
 def test_the_shipped_function():
     with open(COMPUTE_YAML) as f:
         functions = cfg.from_yaml(f.read())["compute"]["functions"]

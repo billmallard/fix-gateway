@@ -1012,7 +1012,9 @@ def magvarFunction(inputs, output, require_leader, altitude=None, stand_aside_fo
     shipped config names MAGMODEL) is written with the model and its source,
     "WMM2025 BUILTIN" or "WMM2025v2 PACK", so a display can show it; its
     annunciate flag is the expired caution.  It is emptied when the function
-    stands aside for a simulator.
+    stands aside for a simulator.  Standing aside also clears the quality
+    flags the model last wrote on MAGVAR, which the new writer's bare writes
+    would otherwise keep.
 
     Quality: LAT/LONG's old, bad and fail flags pass through, so an old
     position gives an old MAGVAR.  Bad as well when the date is before the
@@ -1103,6 +1105,12 @@ def magvarFunction(inputs, output, require_leader, altitude=None, stand_aside_fo
             state["aside"] = True
             if state["model"] is not None:
                 _publish_model(parent, "", False)  # MAGVAR is no longer the model's
+            if len(_others(o)) < len(o.writers):
+                # The flags are the model's last write, and a simulator's bare
+                # writes keep them: an old position at the handover left
+                # MAGVAR, and TRACKM with it, old all run (MAGV1,
+                # fix-gateway#591).  The item's own expiry still applies.
+                o.old = o.bad = o.fail = o.secfail = False
             parent.log.info("magvar: {} comes from {}; the magnetic model stands aside".format(
                 output, ", ".join(_others(o) or sims)))
             return
