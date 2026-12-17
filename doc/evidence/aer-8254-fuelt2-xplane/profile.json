@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "meta": {
+    "engines": 1,
+    "cylinders": 6,
+    "tanks": 2,
+    "speed_unit": "kt",
+    "baro_unit": "inHg",
+    "category": "fixed_wing",
+    "engine_type": "piston",
+    "twin_speeds": false,
+    "fuel": {
+      "schema": 2,
+      "tanks": [
+        {
+          "id": "tk_23c33272",
+          "label": "Tank 1",
+          "role": "main",
+          "slot": 1,
+          "feeds": [
+            {
+              "to": "engine",
+              "n": 1
+            }
+          ],
+          "capacity": 42,
+          "unusable": 3
+        },
+        {
+          "id": "tk_0294c3ab",
+          "label": "Tank 2",
+          "role": "main",
+          "slot": 2,
+          "feeds": [
+            {
+              "to": "engine",
+              "n": 1
+            }
+          ],
+          "capacity": 42,
+          "unusable": 3
+        }
+      ]
+    },
+    "intercom": {
+      "stations": 4,
+      "mixer": "xplane"
+    },
+    "performance": {
+      "reserve_min": 70,
+      "min_runway_ft": 1500,
+      "descent_fpm": 500,
+      "glide_ratio": 8,
+      "best_glide_kt": 88
+    }
+  },
+  "values": {
+    "TACH1.Max": 2700,
+    "EGT1.Max": 820,
+    "CHT1.Max": 230,
+    "CHTMAX1.Max": 230,
+    "CHTMAX1.Min": 80,
+    "CHT1.Min": 80,
+    "CHT1.lowWarn": 100,
+    "CHT1.highWarn": 200,
+    "CHTMAX1.lowWarn": 100,
+    "CHTMAX1.highWarn": 200,
+    "EGT1.Min": 230,
+    "VOLT.Min": 11,
+    "VOLT.Max": 14,
+    "EGT1.highWarn": 800,
+    "EGT1.lowWarn": 240,
+    "EGT1.lowAlarm": 230,
+    "EGT1.highAlarm": 800,
+    "CHT1.lowAlarm": 80,
+    "CHTMAX1.lowAlarm": 80,
+    "FUELQ1.Min": 0,
+    "FUELQ1.Max": 39,
+    "FUELQ2.Min": 0,
+    "FUELQ2.Max": 39,
+    "FUELQ1.lowWarn": 8,
+    "FUELQ1.lowAlarm": 5,
+    "FUELQ2.lowWarn": 8,
+    "FUELQ2.lowAlarm": 5,
+    "IAS.Vs0": 60,
+    "IAS.Vs": 65,
+    "IAS.Vfe": 104,
+    "IAS.Vno": 176,
+    "IAS.Vne": 205,
+    "IAS.Vy": 101,
+    "IAS.Min": 30,
+    "IAS.Max": 250,
+    "IAS.Va": 133,
+    "IAS.Vx": 88
+  }
+}
