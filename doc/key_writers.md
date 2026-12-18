@@ -16,7 +16,7 @@ Backlog item ARCHG1 (AER-6350). Policy: ORG-018 (maos-workspace).
 | `src/fixgw/database/writers.yaml` | One line per key that some module writes or reads: its units, the datum of an altitude or position key, its writers by kind, and its selector if it has one. For the source keys, each writer also declares its datum, quality and failure mode (below). Each fix-gateway reader declares what it needs and does without the key (PROV1, below). It is a design record: the gateway never loads it, and `database/*.yaml` is still the runtime truth for a key. |
 | `tests/arch/key_writers_baseline.yaml` | The keys allowed more than one live writer today, each with its writers. It can only shrink. |
 | `tests/arch/datum_baseline.yaml` | The keys whose writers declare more than one datum today, each writer with its datum. It can only shrink. |
-| `tests/arch/concept_names.yaml` | The files allowed to define a class named `Waypoint`, `Point`, `Position`, `Leg`, `Plan` or `Route`, or a name ending with one (`ApproachLeg`), which it lists by its own name. |
+| `tests/arch/concept_names.yaml` | The files allowed to define a class named `Waypoint`, `Point`, `Position`, `Leg`, `Plan` or `Route`, or a name ending with one (`ApproachLeg`), which it lists by its own name, and of any class whose fields hold an ident and `lat`/`lon` (CONCEPT2). |
 
 `tools/check_key_writers.py` scans the tree and checks it against all of them.
 CI runs it inside the pytest step (`tests/arch/test_key_writers.py`). A failure
@@ -456,6 +456,18 @@ The same rule, by suffix (CONCEPT1): a `StagedPoint` with a `Point`'s fields is
 an eighth shape of a waypoint under another name. Use the existing shape, or
 name it for what it is. Listing the name in `tests/arch/concept_names.yaml`
 (`StagedPoint: [the file]`) is the same architecture change for review.
+
+**`class PathFix: defined in src/...; its fields hold an ident and lat/lon, so it is a waypoint shape, and concept_names.yaml does not list PathFix`.**
+The same rule, by fields (CONCEPT2): a class (or namedtuple, TypedDict or
+`make_dataclass`) whose annotated fields include `id`, `ident`, `fix_id` or
+`icao` and both `lat` and `lon` is a shape of a waypoint, whatever its name.
+Use an existing shape. Listing the name in `tests/arch/concept_names.yaml` is
+the same architecture change for review; a shape that is not a waypoint (a
+traffic target, a sim reference fix) goes under `exempt:` instead, where its
+name is not guarded.
+
+**`class Fix: concept_names.yaml exempts it in ..., which no longer defines it as a waypoint shape`.**
+Remove the file from the `exempt:` entry.
 
 ## Regenerating
 
