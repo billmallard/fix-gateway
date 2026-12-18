@@ -1,0 +1,55 @@
+{
+ "id": "9de926cb6b47",
+ "requester": "AVIONICS",
+ "issue": "AER-8339",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\60c9c402-xpsteer1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 2280.0,
+ "state": "finished",
+ "controller": null,
+ "phase": null,
+ "submitted": "2026-12-18T01:46:58+00:00",
+ "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261218T055450Z-xpsteer1",
+ "result": {
+  "profile": "xpsteer1",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-8339",
+  "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261218T055450Z-xpsteer1",
+  "controller": null,
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [
+   {
+    "t": 63.2,
+    "plan": "primary",
+    "dest": 5,
+    "fix": "DEANO"
+   },
+   {
+    "t": 170.8,
+    "plan": "primary",
+    "dest": 6,
+    "fix": "HENER"
+   },
+   {
+    "t": 453.2,
+    "plan": "primary",
+    "dest": 7,
+    "fix": "VTU"
+   },
+   {
+    "t": 908.5,
+    "plan": "primary",
+    "dest": 8,
+    "fix": "EXERT"
+   }
+  ],
+  "outcome": "aborted",
+  "reason": "flying away from EXERT for 60 s while coupled",
+  "duration_s": 1269.9
+ },
+ "blocked": null,
+ "started": "2026-12-18T05:54:50+00:00"
+}

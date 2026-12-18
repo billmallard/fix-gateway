@@ -6,6 +6,59 @@ fix-gateway#572. While `GPSSRC` is 0 the `xplane` plugin's `steer` adapter sets
 glass's needle (XPB-029). This directory holds the bench kit that proves it on
 X-Plane, and the session's output once it has flown.
 
+## Result
+
+Session `9de926cb6b47`, 2026-12-18 05:54-06:16 UTC, X-Plane 12 SR22 (G1000), KSBA RZS GVO V27 AVOLS KSMX at
+7,000 ft, about 120 kt ground speed. The private gateway ran fix-gateway `60b8164`. All 9 of xs1.py's steps passed
+(`session/steps.jsonl`). The driver ended the session with "flying away from EXERT for 60 s while coupled", 0.7 s
+after the residual's clear (below).
+
+![The whole session: course, CDI, our engine's cross-track, roll, and the flag with X-Plane's FMS entry](xs1_strips.png)
+
+`xs1_strips.png`, top to bottom: X-Plane's GPS course (thick orange) under our engine's `FPLCRS` (black) and the
+aircraft's magnetic track (blue); X-Plane's HSI deviation (orange) under `FPLCDI` x 2.5 (black); our engine's
+`FPLXTK`; roll; `override_gps`, NAV mode and X-Plane's FMS entry. Dotted lines are our engine's sequences, dashed lines
+the edit, the kill and the clear. Shaded: the flag off.
+
+![Each turn: our engine's cross-track and the aircraft's roll, from 45 s before our engine's sequence](xs1_turns.png)
+
+`xs1_turns.png`: one column per sequence of our engine, cross-track above and roll below, against seconds from the
+sequence.
+
+| Event | What X-Plane's autopilot did | Peak \|FPLXTK\| | Peak roll |
+|---|---|---:|---:|
+| DEANO (collinear) | stayed on the needle | 0.002 nm | 0.2 deg |
+| HENER, V27's 61 deg fly-by turn | turned onto our needle in NAV, on track 6.5 s after our engine's sequence | 0.017 nm | 20.1 deg |
+| XSTR1 inserted after VTU, in flight | our engine kept its active leg (VTU, slot 8); the crossfill said `XP HELD IN FLIGHT`, so X-Plane's plan was not edited | | |
+| VTU, now a 35 deg turn onto XSTR1 | turned onto the new needle, on track 3.8 s after the sequence; X-Plane's own plan went straight on to EXERT | 0.028 nm | 20.1 deg |
+| XSTR1, 62 deg turn back to EXERT | turned onto our needle, on track 6.3 s after the sequence | 0.026 nm | 19.7 deg |
+
+For scale, the crossfill brief (6.3) measured the glass's needle and X-Plane's own path up to about 0.2 of full scale
+apart through a fly-by turn. Here the aircraft stayed within 0.028 nm of our engine's path, arcs included. Through
+the whole session X-Plane's HSI showed the needle the glass shows (the second strip; the two lines coincide).
+
+**The residual.** 45 s into XSTR1-EXERT the private gateway was SIGKILLed. For the next 60 s `override_gps` stayed 1,
+X-Plane's GPS held the last course (107.6) and deviation (-0.015 dot), and the autopilot flew that straight line at
+track 118.7 true, wings level. Had the leg ended, it would have flown on past EXERT: nothing turns a frozen needle.
+Then xs1.py wrote `override_gps` 0, as an in-sim heartbeat would (XPSTEER2), and the flag read 0 0.3 s later. X-Plane's
+navigator took the needle back on the leg its FMS had sequenced to (VTU-EXERT), 3.4 nm left of the aircraft: full-scale
+deflection, course 134.
+
+**XPB-030's sequencing question** (`src/fixgw/sim/XPLANE_BEHAVIORS.md`): X-Plane's FMS kept sequencing with the flag
+set. Its entry went 5, 6, 7, 8 on position, while `gps_dme_distance_nm` held 3.912 and the GPS ident held DEANO for
+the whole 1,208 s. At the clear the distance jumped to 7.927, and the driver's "flying away" guard, which reads that
+distance, ended the session on the jump. The 90 s planned after the clear were not recorded.
+
+`session/` holds xs1.py's output (`strip.csv`, `steps.jsonl`, `events.log`, `bus.csv`, `xp.jsonl`, `plugin.jsonl`,
+`session.log`) and the driver's (`session.json`, `timeline.jsonl`, `truth.jsonl`). The relay's raw log and the
+gateway's log are not committed, because X-Plane's read-backs carry its licensed nav data (XPB-021).
+
+The figures:
+
+```sh
+python3 kit/plot_xs1.py session "X-Plane 12 SR22, autopilot in NAV on GPS, steered by fix-gateway 60b8164: session 9de926cb6b47, V27, 2026-12-18" xs1
+```
+
 ## The session (`kit/`)
 
 `kit/xs1.yaml` is the sim-bench flight: KSBA RZS GVO V27 AVOLS KSMX in the SR22

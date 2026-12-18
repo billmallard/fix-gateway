@@ -12,7 +12,7 @@ import csv
 import math
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 
 import matplotlib
 matplotlib.use("Agg")
@@ -86,13 +86,31 @@ ax[3].set_ylabel("roll, deg (right +)", fontsize=9, color=INK2)
 ax[4].step(T, ov, where="post", color=CMD, lw=2, label="override_gps")
 ax[4].step(T, [h / 2.0 for h in col("xp_hmode")], where="post", color=AC, lw=1.2, ls="--",
            label="heading_mode / 2 (1 = NAV)")
+# X-Plane's FMS entry from the driver's truth log (destination_index in the
+# strip is a navaid reference, not the entry), aligned to the strip on aircraft
+# position: one clock offset, the median over 200 samples.
 ax4b = ax[4].twinx()
-ax4b.step(T, col("xp_dest"), where="post", color=XP, lw=1.2, label="X-Plane FMS destination index")
+truth = os.path.join(run, "truth.jsonl")
+if os.path.exists(truth):
+    import json
+    tr = [json.loads(l) for l in open(truth)]
+    tr = [r for r in tr if r.get("lat") is not None]
+    lat, lon = col("xp_lat"), col("xp_lon")
+    offs = []
+    for r in tr[:: max(1, len(tr) // 200)]:
+        i = min(range(len(rows)), key=lambda k: (lat[k] - r["lat"]) ** 2 + (lon[k] - r["lon"]) ** 2)
+        offs.append(num(rows[i]["t"]) - r["t"])
+    off = sorted(offs)[len(offs) // 2]
+    ax4b.step([(r["t"] + off - t0) / 60.0 for r in tr], [r["dest"] for r in tr], where="post", color=XP,
+              lw=1.5, label="X-Plane FMS entry (driver truth)")
+    ax4b.set_ylim(4.5, 9.5)
 ax4b.set_ylabel("FMS entry", fontsize=9, color=XP)
 ax4b.tick_params(colors=XP, labelsize=8)
 ax[4].set_ylabel("flag", fontsize=9, color=INK2)
-ax[4].set_xlabel("minutes from the first row (%s)" % datetime.utcfromtimestamp(t0).strftime("%H:%M:%S UTC"),
+ax[4].set_xlabel("minutes from the first row (%s)" % datetime.fromtimestamp(t0, timezone.utc).strftime("%H:%M:%S UTC"),
                  fontsize=9, color=INK2)
+ax[4].legend(handles=ax[4].get_legend_handles_labels()[0] + ax4b.get_legend_handles_labels()[0],
+             fontsize=8, loc="lower left", frameon=False, labelcolor=INK2)
 for a in ax:
     a.set_facecolor(SURF)
     a.grid(color=GRID, lw=0.6)
@@ -111,10 +129,11 @@ for a in ax:
         elif f == 1.0 and start is not None:
             a.axvspan(start, x, color=BAND, zorder=0)
             start = None
-    a.legend(fontsize=8, loc="upper left", frameon=False, labelcolor=INK2)
+    if a is not ax[4]:
+        a.legend(fontsize=8, loc="upper left", frameon=False, labelcolor=INK2)
 top = ax[0].get_ylim()[1]
 for x, frm, to in seqs:
-    ax[0].text(x, top, " %s" % to, fontsize=8, color=XP, rotation=90, va="top")
+    ax[0].text(x, top, " at %s" % frm, fontsize=8, color=XP, rotation=90, va="top")
 for x, label in events:
     ax[1].text(x, ax[1].get_ylim()[1], " " + label, fontsize=8, color=CMD, rotation=90, va="top")
 fig.suptitle(title + "\ndotted: our engine sequences; dashed: plan edit, gateway kill, clear; "
