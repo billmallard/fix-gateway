@@ -35,6 +35,9 @@ entries:
 # Engine-out glide reach keys (GLIDE2): the ring, the reachable airports
 # and GLDSTAT. Before custom.yaml for the same reason.
 - include: database/glide.yaml
+# Transponder control keys (XPDR1): the transponder's report, XPDRSPECIAL
+# and the XPDRCMD channel. Before custom.yaml for the same reason.
+- include: database/transponder.yaml
 #################################################
 # If you want to modify or add new items place do so in the file
 # database/custom.yaml
