@@ -40,6 +40,10 @@ REPORTED = "XPDRCODE XPDRMODE XPDRREPLY XPDRIDENT XPDRFLTID".split()
 KEYS = REPORTED + ["XPDRSPECIAL", "XPDRCMD"]
 SIM_MODE = {0: 0, 1: 1, 2: 2, 3: 3, 4: 5, 5: 4, 6: 3, 7: 3}
 VFR_CODE = int(os.environ.get("VFR_CODE", "1202"))   # the kit's xplane.yaml
+# Seconds from X-Plane answering to the first case: the driver places the
+# aircraft and couples the autopilot in its first minute or so, and a
+# situation load would reset the transponder under a case.
+SETTLE_S = float(os.environ.get("SETTLE_S", "120"))
 
 truth, bus, lock = {}, {}, threading.Lock()
 truthf = open(os.path.join(D, "truth.jsonl"), "a")
@@ -286,6 +290,10 @@ def main():
     step("0 X-Plane answering; the bus reports the sim's transponder", "PASS" if up else "FAIL")
     if not up:
         return
+    step("waiting %.0f s for the driver to settle" % SETTLE_S)
+    end = time.time() + SETTLE_S
+    while time.time() < end and not stopped():
+        time.sleep(0.5)
     orig = sim()
     step("original transponder", orig=orig)
     cmd = b("XPDRCMD")[0] or ""
