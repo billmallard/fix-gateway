@@ -2,7 +2,9 @@
 
 **Status:** design brief, 2026-12-18, AVIONICS (AER-8406, backlog BRF33, fix-gateway#450).
 Design only. Nothing here is built, and no key named here exists yet unless the text says it does.
-**Safety and Compliance reviews** section 9 (disconnect and failsafe) and the FHA rows in section 14.
+**Safety and Compliance reviewed** section 9 (disconnect and failsafe) and the FHA rows in section 14
+(AER-8414, 2026-12-18, on fix-gateway#616). Its findings F1 to F12 are folded in, each marked
+"review F<n>" where it changed the text, and the provisional severities in section 14 are its.
 **Informed by:** the AFC8 and AFC8b spike (`makerplane/briefs/afc8_arduplane_sitl_xplane_spike.md`
 in maos-workspace), the control-head plan (`makerplane/briefs/autopilot_control_head_plan.md`,
 sections 3, 5.6a and 5.7, Bill's rulings D1-D7), crew alerting section 10
@@ -66,8 +68,10 @@ Three things in this table are the whole design in miniature:
    steps: did the inner loop take it, and is the airplane, seen by our own sensors, doing it
    (section 7). Two of AFC8's failures came back ACCEPTED.
 7. **The direct disconnect is hardware, in layers** (section 9): a stick switch that removes servo
-   clutch power, a master switch, servos a pilot can overpower, and release on loss of commands at
-   two levels. No servo moves an aircraft before all four are shown on a bench. A misbehaving
+   clutch power, a master switch, servos a pilot can overpower, and a clutch driver that releases
+   when either the guidance computer's heartbeat or the inner loop's commands stop. The engaged
+   state on the FMA comes from measured clutch power. No servo moves an aircraft before all of
+   this is shown on a bench. A misbehaving
    autopilot on a healthy link is caught by a monitor that compares the command with the airplane's
    response on the EFIS's own sensors, and by envelope limits that do not trust the command.
 8. **ArduPlane is the inner loop for the SITL stage** (SITLAP1, SITLNAV1). Its code of conduct
@@ -87,14 +91,20 @@ Three things in this table are the whole design in miniature:
   switch or `DISC`). It adds the mode logic, the laws and the monitor. The X-Plane and MAVLink
   sources are the precedent (`plugins/xplane/autopilot.py`, `plugins/mavlink/autopilot.py`).
 - **It runs its laws at 10 Hz and sends inner-loop requests at 2 Hz.** 2 Hz is the rate AFC8 and
-  AFC8b ramped targets at, and it gave the numbers in section 4. Each 2 Hz send also proves the
-  guidance computer is alive (section 9, item 4).
+  AFC8b ramped targets at, and it gave the numbers in section 4. A 2 Hz send proves only that the
+  sender is alive. What the servos need to know is that the laws and all three monitors ran on
+  fresh inputs. So that is proved by a separate heartbeat to the clutch driver, sent only from
+  such a cycle (section 9.5).
 - **Only the quorum leader commands**, as the MAVLink source does today
   (`plugins/mavlink/autopilot.py`, "Only the quorum leader commands the flight controller"). A
   follower runs the laws and the monitor silently, so a hand-over does not start from nothing. A
   network cut that makes two leaders makes two guidance computers command at once: that is FHA
   GW-6 (proposed in the FHA, section 8, entry "2026-12-11: two lanes, slice 1"), and it must be closed before two lanes
   fly servos (section 14, row AP-6).
+- **A change of leader disengages** (`AUTO`, "Lane change"), at least until a hand-over test
+  exists. A slow failover would trip the clutch driver's heartbeat timeout anyway. A fast one would
+  have the new leader command from its own silently computed modes and targets, which may differ
+  from the old leader's: an uncommanded mode change (Safety and Compliance review, F11).
 - **Nothing runs on a display.** pyEfis and the Tessera panel stay control heads: request writers
   and state readers. The engine-state rule applies in full: the mode the airplane is in, the
   capture phase, the flight director command and the reason for a refusal are keys this plugin
@@ -129,9 +139,16 @@ Two units choices matter:
 - **Altitude is the pilot's indicated altitude at the boundary.** `ALTSEL` and the altimeter are
   indicated on `BARO`. ArduPlane holds an altitude in its own estimate, which is not corrected for
   the altimeter setting (`TALTSRC2`, fix-gateway#538, found the same difference on `TALT`). So the
-  ArduPlane implementation converts: its own target is its own current altitude plus the
-  indicated error, recomputed at every 2 Hz send. A pilot change to `BARO` during a capture then
-  moves the target smoothly, which is what AC 25.1329-1C para 64g(2)(h) (page 48) asks of a capture.
+  ArduPlane implementation converts with an offset: EFIS indicated altitude minus ArduPlane's
+  altitude. **The offset is a filtered bias, not a per-send difference.** It steps only on a `BARO`
+  change, and otherwise may drift only slowly. Recomputing it from scratch at every send would let a
+  frozen `ALT` that is still flagged valid zero the error, and the target would then follow the
+  airplane wherever it drifted. The response monitor reads the same frozen `ALT`, so it would
+  report a perfect hold (Safety and Compliance review, F10). So drift of the offset beyond a bound
+  is an `AP MISCOMPARE` on altitude, the vertical twin of section 9.6 item 2. With `ALT` old or bad,
+  the last target in ArduPlane's datum is held and never recomputed. A pilot change to `BARO`
+  during a capture still moves the target smoothly, which is what AC 25.1329-1C para 64g(2)(h)
+  (page 48) asks of a capture.
 
 The vertical speed target is in the interface, not an altitude ramp, because an inner loop of our
 own would hold a rate directly. The ramp AFC8 recommends is how the **ArduPlane implementation**
@@ -178,8 +195,8 @@ The MAVLink plugin implements the interface when `inner_loop: true` is set in
 
 | Interface | ArduPlane, per AFC8 and AFC8b |
 |---|---|
-| engage | GUIDED. The plugin never arms or disarms (AFC7b, Bill's ruling) |
-| disengage | the release mode the failsafe work settles (section 9, item 4; SITLAP1 uses MANUAL, as AFC7 does) |
+| engage | GUIDED. The plugin never arms or disarms (AFC7b, Bill's ruling). It refuses to run as the inner loop if a throttle output is configured on the controller (it reads the servo-function parameters), so an installation cannot hand ArduPlane the throttle by accident (section 4.7) |
+| disengage | MANUAL, as AFC7 does. The release that protects the pilot is the clutch driver's (section 9.5), not this mode change |
 | `HDG d b`, `TRK d b` | `GUIDED_CHANGE_HEADING`, type HEADING or COURSE_OVER_GROUND, param3 = `g * tan(b)`. Never param3 = 0: that is a 0.3 deg bank (AFC8, item 1) |
 | `ALT a` | `GUIDED_CHANGE_ALTITUDE`, param3 = 0, AMSL in ArduPlane's own datum (section 3.1). Never relative to home after an air start (AFC8b: z = 0 is DENIED) |
 | `VS r a` | the same command, its target moved ahead at r at 2 Hz and stopped at a; param3 = 0, never ArduPlane's own rate, which creeps (AFC8, item 2) |
@@ -293,8 +310,9 @@ follows:
   12 s, so a 500 fpm climb starts to round off about 100 ft below. `APALTCAP` is true from the
   start of the capture until the airplane is within 50 ft of `ALTSEL` with |VS| under 200 fpm; then
   `APVERT` is `ALT` and `APALTREF` is `ALTSEL`. The lag belongs to the inner loop and the airframe,
-  so it is a setting of the inner loop's in `guidance.yaml`, measured per airframe; AFC8b's number
-  is the SR22's under SITL.
+  so it is a setting of the inner loop's in `guidance.yaml`, measured per airframe. AFC8b's number
+  is the SR22's under SITL, with ArduPlane on the throttle. THR0 re-measures the lag and the
+  capture overshoot pitch-only (section 4.7).
 - **The target never passes `ALTSEL`.** The `VS` request carries `ALTSEL` as its limit, so even a
   guidance computer that stops mid-capture leaves the inner loop holding `ALTSEL`, not climbing.
 - **Overshoot budget: 50 ft** (proposal, D5). AFC8b's capture with no rate limit overshot 4.6 m
@@ -350,6 +368,13 @@ confirmation, and works from any screen that has the head."
   inner loop's own attitude controller does the recovery, within its roll and pitch limits; how
   well ArduPlane recovers from 60 deg of bank in the SR22 is not measured, so SITLAP1's "LVL from a
   bank" run is the first evidence.
+- **In LVL, the envelope monitor tests the trend, not the limit** (Safety and Compliance review,
+  F6). Otherwise LVL engaged at 50 deg of bank would be disengaged 2 s later, mid-recovery, by the
+  envelope monitor of section 9.6. Switching the monitor off in LVL would leave a recovery that
+  goes the wrong way unwatched. So in LVL, bank and pitch must move toward level at no less than
+  the recovery's expected rate, and reach the normal envelope within a time bound. SITLAP1's "LVL
+  from a bank" run measures that bound. A recovery that diverges, or misses the bound, gets the
+  hardware release of section 9.5.
 
 ### 4.7 IAS, and the throttle
 
@@ -360,7 +385,10 @@ TECS controller traded pitch and power together (AFC8b: "SITL had the throttle a
 within 1.3 s"). A GA installation has pitch and roll servos only; the pilot owns the throttle. Then
 the inner loop can control height or speed with pitch, not both. VS and ALT with a fixed throttle
 fly a speed that the power sets, and a VS climb at too little power slows toward the stall (section
-9.7). None of AFC8b's VS or ALT numbers were taken that way.
+9.7). None of AFC8b's VS or ALT numbers were taken that way, and the finding reaches further than
+IAS. Four other things in this brief rest on throttle-on numbers: the capture's tau (4.4), the
+mistrack windows (7.2), and D7's yardstick (section 11). The fourth is the risk of a real
+installation giving ArduPlane the throttle, which the implementation refuses (3.4).
 
 So IAS stays out of `APCAPS`, and **row THR0 probes ArduPlane as a pitch-only inner loop** with
 the throttle held where a pilot would set it, before SITLAP1's numbers are taken as the design's.
@@ -431,7 +459,21 @@ target that stops echoing while engaged is handled as a mistrack (7.2).
 
 The response is checked on **the EFIS's own sensors**: `ROLL`, `PITCH`, `TRACK`, `ALT`, `VS` and
 `IAS` from the bus, as the installation's AHRS and air data write them, not the inner loop's
-estimates. This is what makes the check independent of the inner loop (section 9.6).
+estimates. **That makes the check independent of the inner loop only when those keys come from
+another source** (Safety and Compliance review, F1). The `mavlink` plugin is a registered writer of
+`ROLL`, `PITCH`, `ALT`, `IAS`, `TRACK`, `VS` and `HEAD` (`writers.yaml`; `Mav.py` writes `ROLL`
+and `PITCH` from ArduPilot's `ATTITUDE`). So an installation can use the flight controller as its
+AHRS, and then every monitor compares the inner loop with itself. A wrong attitude estimate would
+then be a two-axis malfunction that no monitor sees and the PFD agrees with: the single-AHRS case
+of AC 23.1311-1C para 8.3.2. Two rules follow:
+
+- **`AP` and `LVL` are refused when any monitored key's writer is the inner loop's own source**,
+  with "Monitor not independent" on `APMSG`. It is a check on the configuration at start and on
+  each engage, against the writers the gateway has loaded, not a runtime guess.
+- **The monitors ignore a value written before its source's first real message.** The `mavlink`
+  plugin writes a valid 0 to `ROLL` and `PITCH` on every connect (`on_loss` `writes_zero` in the
+  register). Without this rule, a monitor reads a level airplane after a reconnect, until the first
+  `ATTITUDE` arrives.
 
 | Request | Expected within | Mistrack when |
 |---|---|---|
@@ -442,7 +484,8 @@ estimates. This is what makes the check independent of the inner loop (section 9
 | any | the inner loop's commanded attitude within 5 deg of the FD law's (section 5), once FGCFD exists | more than 10 deg apart for 3 s |
 
 The windows come from AFC8b: steady banks within 0.7 deg of the command, VS within 5% climbing and
-14% descending with a scatter of about 72 fpm, altitude within 1.1 m in a hold, a 5.8 s lag. They
+14% descending with a scatter of about 72 fpm, altitude within 1.1 m in a hold, a 5.8 s lag. All
+of those were taken with ArduPlane on the throttle, so THR0 re-measures them pitch-only. They
 are proposals, tuned in SITLAP1 against the stand-in and SITL, and fixed by decision D5. A mistrack
 gives `APMSG` and a CAS caution, `AP MISTRACK` (section 9.6). It does not disengage by itself: a
 mistrack in turbulence is not a failure.
@@ -511,9 +554,13 @@ The criteria behind the layers, for reference:
 ### 9.2 Layer 1: the stick disconnect switch
 
 - **It acts in hardware.** A momentary switch under the thumb opens the servo clutch power (or the
-  servo power) through a latching relay, so the servos release whatever any software is doing:
-  fix-gateway hung, pyEfis frozen, the inner loop wrong. Its shape is AFC6b's (fix-gateway#372),
-  the bench servo item; this brief sets what it must do, not its wiring.
+  servo power) through a relay that latches open, so the servos release whatever any software is
+  doing: fix-gateway hung, pyEfis frozen, the inner loop wrong. Its shape is AFC6b's
+  (fix-gateway#372), the bench servo item; this brief sets what it must do, not its wiring.
+- **It fails toward release** (Safety and Compliance review, F9). Clutch power needs an energised
+  path, so a lost coil supply, a broken wire or a lost supply all release. A mechanically latching
+  relay that holds closed with no power fails the wrong way and is not acceptable. The part is
+  AFC6b's choice; this is the requirement on it.
 - **It is also an input to the inner loop**, so the cause reaches the pilot. With ArduPlane that is
   the RC channel APDISC1 already watches (`disc_switch_channel`, `RC_CHANNELS`, active at
   `disc_switch_pwm`), and the inner loop's own disengage on it. The disconnect alert then follows
@@ -522,14 +569,26 @@ The criteria behind the layers, for reference:
   press is exactly what AC 25.1329-1C para 27b(2)(b) names as the way to silence the warning.
 - **Re-engaging after a switch press** needs the relay reset, which the next `AP` press does
   through the inner loop only after the switch is released. A switch held down keeps the servos
-  released.
+  released. That software path to re-close the relay is itself a mechanism of an uncommanded
+  engage (row AP-9), so FGCDISC shows no software path closes it while the switch is held.
 
 ### 9.3 Layer 2: the master switch
 
-A switch or a pullable breaker on the panel that removes power from the servos and the clutch
-relay together. It is the backstop for a stuck switch or relay, and it is what AC 23.1309-1E
-Appendix 1 (page A1-7) credits as "readily available in flight". It is installation hardware; the
-build row checks that the servo wiring offers it (row FGCDISC).
+A dedicated, labelled switch within reach that removes power from the servos and the clutch relay
+together. It is the backstop for a stuck switch or relay. It is installation hardware; the build
+row checks that the servo wiring offers it (row FGCDISC).
+
+**A switch, not a pullable breaker** (Safety and Compliance review, F8). The two FAA sources
+disagree here. AC 23.1309-1E Appendix 1 (page A1-7) credits a circuit breaker "readily available in
+flight". AC 25.1329-1C para 27b(4), Note (page 17), says "use of circuit breakers as a means of
+disengagement is not considered acceptable". A breaker is hard to find by feel in an upset, and
+nothing proves it works until it is pulled, which is the "latent failure" para 27b(4)(a) asks about.
+The brief follows the stricter source.
+
+**Both disconnects get a preflight test**, which closes that latent failure. On the ground: engage,
+press the stick switch, and check the release shows on the FMA (section 9.5). Engage again, throw
+the master switch, and check again. FGCDISC writes that test as a procedure, and the FHA credits
+this layer only with it.
 
 ### 9.4 Layer 3: servos a pilot can overpower
 
@@ -537,27 +596,48 @@ A slip clutch or torque limit on every servo, set so the pilot can overpower it 
 requirement on whichever servo AFC6b chooses, and it is what the Appendix 1 row assumes. Hobby
 servos fail it: they neither declutch nor slip (the control-head plan, section 5.6a). An override
 must not leave a hazard when released (AC 25.1329-1C para 30b(2), page 21): the inner loop must not
-wind up its integrators against a pilot holding the controls. ArduPlane's behaviour under a
-sustained override is not measured; FGCDISC measures it on the bench servo.
+wind up its integrators against a pilot holding the controls. ArduPlane's integrators are the
+software form of the stored force in section 9.9. Its behaviour under a sustained override is not
+measured; FGCDISC measures it on the bench servo.
 
 ### 9.5 Layer 4: release when commands stop
 
-Two levels, so that losing either the guidance computer or the inner loop releases the servos:
+The release on command loss lives in **the clutch driver**: the box that powers the servo clutches,
+level 2's home in AFC6b. It does not live in the inner loop. That placement is Safety and
+Compliance's (review F3), and it replaces this brief's first draft, which made level 1 an
+inner-loop property that ArduPlane lacks. The clutch driver watches two streams and drops clutch
+power when either stops for longer than its timeout (**1 s** proposed, D5):
 
-1. **The inner loop releases when the guidance computer goes quiet.** The guidance computer sends
-   at 2 Hz (section 2). An inner loop that has heard no `ILCMD` for **1 s** (proposal, D5)
-   disengages and releases. Today ArduPlane in GUIDED holds its last target with **no timeout**
-   (AFC8: "ALT hold, no commands for 120 s ... The targets have no timeout"). Its GCS failsafe
-   (loss of the ground station's heartbeat) is the candidate mechanism, but its actions are
-   drone actions (return home, glide, land), and none of them is "release the controls". So for
-   ArduPlane this level is **not yet met**, and row FGCDISC must find or build it before a servo
-   moves an aircraft. It is a driver for decision D7.
-2. **The servos release when the inner loop goes quiet.** The servo, or the box that drives its
-   clutch, releases when its own command stream stops for longer than a short timeout. That is a
-   servo-side property, set in AFC6b; it covers an inner loop that hangs.
+1. **The guidance computer's heartbeat.** It comes to the clutch driver directly, as a CAN-FIX
+   message or a toggled line, carrying a sequence counter. It is sent only from a 10 Hz cycle that
+   ran the laws and all three monitors of section 9.6 on fresh inputs, never from a sender thread
+   of its own. So it proves the monitor ran, not only that a process is alive. A dead or hung
+   fix-gateway stops it, and so does a guidance computer whose inputs went stale.
+2. **The inner loop's command stream.** This covers an inner loop that hangs. What the clutch
+   driver watches must be something a halted CPU cannot fake: a sequence counter, a line software
+   toggles, or a CAN message. It must not be the servo pulse train. On a typical flight-controller
+   microcontroller, hardware timers keep producing the last pulse width with the CPU halted, so a
+   hung ArduPlane could keep the servos holding with a perfectly regular pulse train (review F4).
 
-A dead fix-gateway is covered by level 1: the commands stop. A dead inner loop is covered by level
-2. A running but wrong inner loop is covered by layers 1 and 2, the pilot's hands, and section 9.6.
+This closes ArduPlane's gap without changing ArduPlane. In GUIDED it holds its last target with
+**no timeout** (AFC8: "ALT hold, no commands for 120 s ... The targets have no timeout"), and its
+GCS failsafe actions are drone actions (return home, glide, land), none of which releases the
+controls. With level 1 in the clutch driver, that no longer matters for any inner loop, and it is
+no longer a driver for D7 (section 11).
+
+It also gives the envelope monitor a hardware path. On an envelope exceedance the guidance
+computer sends disengage to the inner loop **and stops its heartbeat**, so the clutch drops even if
+the inner loop ignores the disengage. The one monitor that trusts no command must not route its
+terminal action through the part it protects against.
+
+Two ArduPlane behaviours are **mechanisms to test, not known facts** (review F4). First, whether its
+outputs keep pulsing with the CPU halted. Second, what its in-flight watchdog reset does while in
+GUIDED: if it resumes GUIDED on the last target, a crash and restart looks to the servo like a gap
+of a second or two and then continued flight. Killing a SITL process shows neither, so FGCDISC
+tests both on the real controller.
+
+A dead fix-gateway is covered by level 1, and a dead or halted inner loop by level 2. A running but
+wrong inner loop is covered by layers 1 and 2, the pilot's hands, and section 9.6.
 
 ### 9.6 An autopilot misbehaving on a healthy link
 
@@ -571,20 +651,23 @@ sees it three ways, and is honest about what is left:
    compared with the EFIS's `ROLL` and `PITCH`. AFC8b measured agreement under 1 deg. A difference
    over 5 deg for 2 s means one of the two attitude sources is wrong, and the inner loop is
    steering on its own: a CAS warning, `AP MISCOMPARE`. AC 23.1311-1C para 8.3.2 asks that a
-   single AHRS driving both the PFD and the autopilot be mitigated with a comparator; here the two
-   have separate sensors, and this comparison is what makes that separation useful.
+   single AHRS driving both the PFD and the autopilot be mitigated with a comparator. Here the two
+   have separate sensors, and this comparison is what makes that separation useful. **That is
+   true only while the separation is real**: section 7.2 refuses `AP` when the flight controller
+   is also the EFIS's AHRS, because this comparison would then compare `ATTITUDE` with itself and
+   could never trip (review F1).
 3. **The envelope monitor**, which does not trust the command at all: a bank over the limit plus
    10 deg, or a pitch outside +/-20 deg, for 2 s while engaged. This catches a guidance computer
    that is itself wrong, which the response monitor cannot, because it checks against the same
-   command. The guidance computer then sends disengage and gives `AP MISCOMPARE`'s warning
-   wording for an envelope exceedance, "AP LIMIT".
+   command. It sends disengage, stops the heartbeat so the clutch drops in hardware (section 9.5),
+   and gives a warning, "AP LIMIT". In LVL it tests the trend toward level instead (section 4.6).
 
 All three run in the same gateway as the guidance computer, so a gateway hang takes them with it
 (FHA assumption A6, common cause). That case is the link-lost warning crew alerting already has
-(`AP LINK LOST`) plus layer 4. And an inner loop that ignores a disengage can be stopped only by
-the stick switch and the master switch, which is why those are hardware. The CAS entries are new
-catalogue lines for crew alerting's owner, with their levels for Bill (D5); the warnings carry
-"hands on the controls", which rests on layer 1 existing.
+(`AP LINK LOST`), plus the heartbeat stopping at the clutch driver. An inner loop that ignores a
+disengage is stopped by the heartbeat, the stick switch and the master switch, all of which act in
+hardware. The CAS entries are new catalogue lines for crew alerting's owner, with their levels for
+Bill (D5). The warnings carry "hands on the controls", which rests on layer 1 existing.
 
 ### 9.7 Speed
 
@@ -598,18 +681,82 @@ airframe's limits (the V-speeds the configurator already sets), an `APMSG` and c
 margin closes, and a reversion to a pitch that holds the limit speed. On the sim bench the
 xplane-bench guards cover it meanwhile. No servo flies an aircraft without it.
 
-### 9.8 The bench gate before any servo moves an aircraft
+**It never acts on `IAS` alone** (review F7). With a blocked pitot and a clear static (FHA ADS-1's
+family), indicated airspeed rises with altitude in a climb. An over-speed protection on `IAS` would
+then pitch **up** toward a real stall, and an under-speed one would do nothing. So FGCSPD
+cross-checks `IAS` against GPS groundspeed corrected for the wind (`WINDSPD`), or against `AOA`
+where one is fitted. When they disagree, it annunciates and never commands pitch. Per FHA
+assumption A3, the protection is supplementary to an independent stall warning, never the only one.
+
+### 9.8 The engaged state comes from clutch power
+
+Only the stick switch tells the software it released (the RC channel APDISC1 watches). Four other
+releases would not (review F2):
+
+- the master switch;
+- a level-2 release in the clutch driver;
+- a relay that drops out;
+- a clutch that loses power through a wiring fault.
+
+In each case the servos are free while ArduPlane is still in GUIDED, `ILENG` is true and the FMA
+shows `AP` engaged, and the airplane wanders with no disconnect warning. That is AC 23.1309-1E
+Appendix 1's "Major, without warning" cell, and AC 25.1329-1C para 27b(2)(a) (page 16) requires a
+warning on any disengagement.
+
+So **the engaged state is measured, not believed.** A current or voltage sense on the clutch supply
+is reported to the bus. `APENG` is true only while that sense shows clutch power and `ILENG` is
+true. Any disagreement between the sense and `ILENG` is an `AUTO` disconnect, with the cause on
+`APMSG` ("Clutch power lost"). Until a clutch exists (SITL and simulators), there is no sense, and
+`connections/guidance.yaml` says the installation is simulator-only.
+
+### 9.9 Out of trim at a release
+
+The design has pitch and roll servos, no pitch trim servo and no out-of-trim sensing, and the pilot
+owns the throttle. So every power change while coupled is held by the pitch servo as a standing
+force. Level 1, level 2 and the envelope monitor are all **automatic** releases, and the 1 s
+timeout makes a nuisance release (a gateway stall, a restart in flight) a design case, not a rare
+fault. Each one releases whatever force the servo was holding, with no warning beforehand (review
+F5).
+
+AC 25.1329-1C covers this directly. Para 27b(1)(a) to (c) (page 15) asks that a release in normal
+conditions give no more than a minor transient, and that the crew be made aware of "continued
+out-of-trim" that could give a significant one. Para 45d (page 28), "bark before bite", asks for an
+alert for "significantly out-of-trim conditions". Para 30b(1)(c) (page 21) says nothing may build
+up against a sustained override.
+
+Three answers are open, and the brief recommends the second:
+
+- **(a) A pitch trim servo with auto-trim.** It removes the standing force, but brings its own
+  runaway hazard and a new FHA row.
+- **(b) Out-of-trim sensing.** Servo current, or strain on the servo link, drives a caution,
+  `AP TRIM`, so the pilot trims by hand before a release can bite. **Recommended for the first
+  slice**: it uses the same servo-side sensing as section 9.8, needs no new actuator, and answers
+  para 45d as written.
+- **(c) A first slice that states the transient is unbounded,** carried as an FHA residual and a
+  flight-test item.
+
+The choice is Bill's (decision D8). Whichever is chosen, FGCDISC measures the stick-force step at a
+release after a held power change.
+
+### 9.10 The bench gate before any servo moves an aircraft
 
 Row FGCDISC demonstrates, on the bench servo AFC6b provides and with ArduPlane (or its replacement)
 driving it:
 
 - the stick switch releases the servo with fix-gateway stopped, with pyEfis frozen, and with the
-  inner loop hung;
-- the master switch releases it;
+  inner loop's CPU halted, which is a debugger halt or a firmware fault injection, never a killed
+  process (section 9.5);
+- the master switch releases it, and no software path re-closes the relay while the stick switch
+  is held (section 9.2);
 - the servo is overpowered by hand at every position, and nothing jumps when the hand lets go;
-- killing the guidance computer releases the servo within the level-1 timeout, and hanging the
-  inner loop releases it within the level-2 timeout;
-- every one of these shows the right `APDISC` cause on the FMA.
+- stopping the guidance computer's heartbeat releases the servo within the level-1 timeout, and
+  halting the inner loop's CPU releases it within the level-2 timeout;
+- what ArduPlane does after a watchdog reset while in GUIDED is recorded (section 9.5);
+- **for each of the five releases** (stick switch, master switch, level 1, level 2, a dropped
+  relay), the FMA shows the disconnect with the right `APDISC` cause, from the clutch-power sense
+  (section 9.8), not only that the servo releases;
+- the stick-force step at a release after a held power change is measured (section 9.9);
+- the preflight test of section 9.3 is written as a procedure and run.
 
 Until that row is done, the guidance computer drives SITL and simulators only, and its
 `connections/guidance.yaml` says so in its header.
@@ -656,8 +803,9 @@ What drives it:
   track capture at a bank limit, altitude and vertical speed on pitch, perhaps airspeed on pitch.
   No mission engine, no multicopter code, no arming logic, no RC. The rest is weight we would have
   to show is inert.
-- **Release on command loss** (section 9.5): ArduPlane has no "release" failsafe today; ours would
-  be designed around one.
+- **Not a driver any more: release on command loss.** ArduPlane has no "release" failsafe, but
+  with level 1 in the clutch driver (section 9.5) no inner loop needs one. This bullet was a driver
+  in the first draft; Safety and Compliance's review (F3) removed it.
 - **Pitch-only control with the pilot's throttle** (section 4.7): if THR0 shows TECS does it
   poorly, ours would be built for it.
 - **Per-airframe tuning**, which ArduPlane's AUTOTUNE does today: AFC8b found the stock gains far
@@ -667,7 +815,10 @@ What drives it:
 **The yardstick.** Our inner loop replaces ArduPlane only when it matches AFC8b's numbers on the
 same X-Plane bench session: steady bank within 0.7 deg of the command and no overshoot in the three
 turns; VS within 5% climbing and 14% descending; an altitude hold within 1.1 m for 120 s; a lag no
-worse than 5.8 s. **ArduPlane SITL stays the inner loop for SITLAP1 (fix-gateway#594) and SITLNAV1
+worse than 5.8 s. Those numbers were taken with ArduPlane on the throttle (section 4.7). An inner
+loop of ours that flies pitch-only is judged like for like: against ArduPlane's pitch-only numbers
+from THR0, re-flown in the same session as ours, so neither side is measured against numbers the
+other never had to meet. **ArduPlane SITL stays the inner loop for SITLAP1 (fix-gateway#594) and SITLNAV1
 (fix-gateway#595)** whatever is decided.
 
 ## 12. A later stage
@@ -694,39 +845,46 @@ SITLNAV1, FGCMON, FGCFD, FGCSPD, FGCDISC; FGCSRC after SITLNAV1.
 
 | Row | Size | What | Architecture | Depends on |
 |---|---|---|---|---|
-| **FGC1** | M | The inner-loop interface and its first two implementations: the `IL*` keys (D1) or the in-process class; the stand-in inner loop for tests; the MAVLink plugin's `inner_loop: true` implementation (section 3.4); the one-source claim in `fixgw.autopilot.Adapter` (section 8); the import check of 3.5 | New keys `ILCMD` and six `IL*` state keys, each one writer, internal to the autopilot, with a roadmap 9.1 block; the MAVLink plugin gains a second role and writes no `AP*` key in it; `Adapter` gains a process-wide claim on the state keys | D1, this brief |
-| **SITLAP1** (fix-gateway#594) | M | The `guidance` plugin, stage 1: AP, ROL, HDG, ALT, VS, capture, LVL, DISC; verification (7.1, 7.2 windows logged, not yet alerting); `APCAPS` stage 1; FD from the inner loop's commands; disengage on command loss and on the link going old. X-Plane bench session commanded only through the head's request path | A new live writer of the `AP*`, `FD*` and `APCAPS` keys under section 8's claim; an external writer of `VSSEL` (D2) with an `echo` cell; reads `HEADBUG`, `ALTSEL`, `VSSEL`, `MAGVAR`, `BARO` and the EFIS's attitude and air data | FGC1, D2, D3 |
+| **FGC1** | M | The inner-loop interface and its first two implementations: the `IL*` keys (D1) or the in-process class; the stand-in inner loop for tests; the MAVLink plugin's `inner_loop: true` implementation (section 3.4); the one-source claim in `fixgw.autopilot.Adapter` (section 8); the import check of 3.5; the refusal of an inner loop with a throttle output (3.4); the filtered datum offset (3.1) | New keys `ILCMD` and six `IL*` state keys, each one writer, internal to the autopilot, with a roadmap 9.1 block; the MAVLink plugin gains a second role and writes no `AP*` key in it; `Adapter` gains a process-wide claim on the state keys | D1, this brief |
+| **SITLAP1** (fix-gateway#594) | M | The `guidance` plugin, stage 1: AP, ROL, HDG, ALT, VS, capture, LVL, DISC; verification (7.1, 7.2 windows logged, not yet alerting); `APCAPS` stage 1; FD from the inner loop's commands; disengage on command loss and on the link going old; the refusal of `AP` when the monitor is not independent, and the first-message rule (7.2); LVL's trend bound measured (4.6); a change of leader disengages (2). X-Plane bench session commanded only through the head's request path | A new live writer of the `AP*`, `FD*` and `APCAPS` keys under section 8's claim; an external writer of `VSSEL` (D2) with an `echo` cell; reads `HEADBUG`, `ALTSEL`, `VSSEL`, `MAGVAR`, `BARO` and the EFIS's attitude and air data | FGC1, D2, D3 |
 | **FGCCI** | S | The SITL-only outer-loop CI gate: ArduPlane SITL on its own flight model, headless, in a fix-gateway CI job (about 10 minutes, AFC8). A scripted `APCMD` sequence (engage, two HDG turns, VS to a preselect with capture, ALT, LVL from a bank, DISC) with assertions on the state keys, the capture overshoot and each verification; the same sequence against the stand-in. The official SITL binary is fetched and pinned by hash, not vendored | CI only; no runtime change. Fetching the official binary in CI distributes nothing (section 10) | SITLAP1 |
-| **THR0** | S | Spike: ArduPlane as a pitch-only inner loop with a fixed, pilot-set throttle, on SITL's model and then on the X-Plane bench: VS, ALT capture and hold, and `GUIDED_CHANGE_SPEED` for IAS. Report only | None; report in maos-workspace | SITLAP1 |
+| **THR0** | S | Spike: ArduPlane as a pitch-only inner loop with a fixed, pilot-set throttle, on SITL's model and then on the X-Plane bench: VS, ALT capture and hold, and `GUIDED_CHANGE_SPEED` for IAS. Re-measures the capture lag, the overshoot and the mistrack windows pitch-only (4.4, 7.2), and gives D7's like-for-like numbers (11). Report only | None; report in maos-workspace | SITLAP1 |
 | **SITLNAV1** (fix-gateway#595) | M | NAV through the `GPSSRC` select outputs, the roll-steering law and turn lead, loss-of-guidance reversion | Reads `GPSCRS`, `XTRACK` and the engine's next-leg course; no new key | SITLAP1, D4 |
-| **FGCMON** | M | The monitor as alerts: `AP MISTRACK`, `AP MISCOMPARE`, `AP LIMIT`, the envelope disengage, and "monitor lost" (sections 7.2, 7.3, 9.6) | New CAS catalogue entries (crew alerting); the guidance computer reads the inner loop's attitude (an `IL*` addition, or the MAVLink attitude keys behind the interface) | SITLAP1, D5 |
+| **FGCMON** | M | The monitor as alerts: `AP MISTRACK`, `AP MISCOMPARE` (attitude, and the altitude offset of 3.1), `AP LIMIT`, the envelope disengage with the heartbeat stopped, LVL's trend test, and "monitor lost" (sections 3.1, 4.6, 7.2, 7.3, 9.5, 9.6). The FHA rows of section 14 land in pyEfis with it | New CAS catalogue entries (crew alerting); the guidance computer reads the inner loop's attitude (an `IL*` addition, or the MAVLink attitude keys behind the interface) | SITLAP1, D5 |
 | **FGCFD** | S | The flight director alone: FD on with the autopilot off, commands from our own laws; the autopilot engaging into the FD's modes; `FD` into `APCAPS` | `FDENG` becomes independent of `APENG`; no new key | SITLAP1 |
-| **FGCSPD** | M | Under- and over-speed protection in VS, capture and IAS, from the configured V-speeds (section 9.7) | Reads the V-speed configuration keys; new CAS entries | THR0, FGCMON |
-| **FGCDISC** | M | The bench gate of section 9.8 on AFC6b's bench servo, including a release on command loss for the chosen inner loop | Hardware on the agents' bench; the inner loop's release mechanism; no FIX change expected | AFC6b (fix-gateway#372), FGCMON |
+| **FGCSPD** | M | Under- and over-speed protection in VS, capture and IAS, from the configured V-speeds, cross-checked against groundspeed with wind or `AOA`, and annunciation only when they disagree (section 9.7) | Reads the V-speed configuration keys, `GS`, `WINDSPD` and `AOA`; new CAS entries | THR0, FGCMON |
+| **FGCDISC** | M | The bench gate of section 9.10 on AFC6b's bench servo: the clutch driver's two-stream release (9.5), the clutch-power sense (9.8), the out-of-trim answer D8 picks (9.9), the fail-to-release relay (9.2), and the preflight test (9.3) | Hardware on the agents' bench. Probably two keys: the clutch-power sense and the guidance heartbeat, if it goes over the bus rather than a line; each needs a 9.1 block and Bill's FIX-key ruling | AFC6b (fix-gateway#372), FGCMON |
 | **FGCSRC** | S | Retire AFC7's direct state writing once the guidance computer flies SITLAP1 and SITLNAV1 (D6), or keep it as a standalone drone-mode source | Removes `mavlink` from the `AP*` writers; the register's exclusive entry goes | SITLNAV1, D6 |
 
 ## 14. FHA rows for Safety and Compliance
 
 pyEfis `docs/safety/fha_avionics_stack.md` (edition 6, 2026-12-10) has no autopilot row. These are
-proposed for it, with severities for Safety and Compliance to set. The Appendix 1 rows to read are
-on AC 23.1309-1E pages A1-6 and A1-7: "Autopilot" (loss: "Minor, with warning. Major, without
-warning"; misleading or malfunction without warning: "Major, single axis and limited authority.
-Hazardous, multiaxis and limited authority. Catastrophic, if authority is unlimited"), "Display of
-flight guidance commands", and "Autopilot, inability to disengage with A/P disconnect switch". The
-authority cells depend on AFC6b's servo torque limits, so they cannot be set before it.
+proposed for it. The severities are Safety and Compliance's (review on fix-gateway#616, AER-8414),
+and they are **provisional**: the authority cells depend on AFC6b's servo torque. They follow the
+FHA's method (IFR, Class I, AC 23.1309-1E Appendix 1). The Appendix 1 "Autopilot" row (page A1-6)
+gives "Minor, with warning. Major, without warning" for a loss, and "Major, single axis and limited
+authority. Hazardous, multiaxis and limited authority. Catastrophic, if authority is unlimited" for
+a malfunction without warning. This design is two-axis, so its malfunction cell is Hazardous at
+best. The other rows read are "Display of flight guidance commands" and "Autopilot, inability to
+disengage with A/P disconnect switch" (page A1-7).
 
-| Row | Failure | Mechanisms | Mitigation proposed here |
-|---|---|---|---|
-| AP-1 | Loss of the autopilot, annunciated | Guidance computer stopped, inner loop or link lost, gateway hang | `AP LINK LOST` (crew alerting 10); `AUTO` disconnect; layer 4 |
-| AP-1u | Loss of the autopilot, not annunciated | Disengaged with the alert never set; the FMA off the screen | APDISC1's latch from the source; the FMA is required (plan 5.5) |
-| AP-2 | Uncommanded or wrong control: hardover, turn the wrong way, runaway pitch, a request echoed but not flown | Guidance computer bug; inner loop fault; a wrong attitude estimate in the inner loop | Response monitor, attitude comparison, envelope monitor (9.6); layers 1-3 |
-| AP-3 | Unable to disengage with the disconnect switch | Relay or wiring fault; inner loop ignoring disengage | Master switch (9.3); overpowerable servos (9.4) |
-| AP-4 | FMA shows a mode not being flown | Annunciating a request; a stale state shown as current | The head-asks rule; verification 7.1; stale removed (contract) |
-| AP-5 | Flight director cue misleading | Bars from a stale or wrong command | Bars from the inner loop's own command; 1 s tol; FGCFD comparison |
-| AP-6 | Two guidance computers command at once | Network partition giving two quorum leaders (proposed GW-6) | Leader-only commanding (section 2); GW-6 to close before two lanes fly servos |
-| AP-7 | Speed excursion while coupled | VS or capture at the wrong power with the pilot on the throttle | FGCSPD (9.7) |
-| AP-8 | Altitude bust at capture | Capture law late for the airframe's lag; `ALTSEL` changed mid-capture | Lag-led law, target never past `ALTSEL` (4.4) |
-| AP-9 | Uncommanded engage | A replayed request after a restart | AFC9: the line on `APCMD` at start is never acted on |
+| Row | Failure | Mechanisms | Sev. (provisional) | Mitigation proposed here |
+|---|---|---|---|---|
+| AP-1 | Loss of the autopilot, annunciated | Guidance computer stopped, inner loop or link lost, gateway hang | Min, with a visual and aural warning (APDISC1's tone; AC 25.1329-1C para 27b(2)) | `AP LINK LOST` (crew alerting 10); `AUTO` disconnect; the clutch driver's release (9.5) |
+| AP-1u | Loss of the autopilot, not annunciated | Disengaged with the alert never set; the FMA off the screen; **a hardware release the software does not see** (master switch, level 2, a relay, a wiring fault) | Maj | APDISC1's latch from the source; the FMA is required (plan 5.5); the engaged state from clutch power (9.8) |
+| AP-2 | Uncommanded or wrong control: hardover, turn the wrong way, runaway pitch, a request echoed but not flown | Guidance computer bug; inner loop fault; a wrong attitude estimate in the inner loop; **the flight controller also the EFIS's AHRS**, so no monitor is independent; servo sense reversed at installation; LVL failing to recover | Haz; Cat until limited authority is shown | Response monitor, attitude comparison, envelope monitor (9.6); the independence refusal (7.2); layers 1-3. Limited authority is credited only when FGCDISC shows the clutch breakaway force is within what a pilot can hold, and a hardover at that torque, from cruise and at Vne, is recoverable within the structural limits after a recognition time of at least 1 s (AC 25.1329-1C, page 77) |
+| AP-3 | Unable to disengage with the disconnect switch | Relay or wiring fault; inner loop ignoring disengage | Min if the pilot can overcome the clutches in both axes and a disconnect is readily available in flight (the App. 1 note); otherwise as AP-2 | Master switch (9.3), credited only with its preflight test; overpowerable servos (9.4) |
+| AP-4 | FMA shows a mode not being flown | Annunciating a request; a stale state shown as current; **a new quorum leader commanding its own modes** | Maj (no App. 1 row; treated like a misleading guidance cue) | The head-asks rule; verification 7.1; stale removed (contract); a change of leader disengages (2) |
+| AP-5 | Flight director cue misleading | Bars from a stale or wrong command | Maj (App. 1, "Autopilot guidance or flight director cue on display") | Bars from the inner loop's own command; 1 s tol; FGCFD comparison |
+| AP-6 | Two guidance computers command at once | Network partition giving two quorum leaders (proposed GW-6) | As AP-2 | Leader-only commanding (section 2); GW-6 to close before two lanes fly servos |
+| AP-7 | Speed excursion while coupled | VS or capture at the wrong power with the pilot on the throttle; **a blocked pitot (ADS-1) fooling the protection** | Haz; Cat until FGCSPD is tested | FGCSPD with its cross-check (9.7), supplementary to an independent stall warning (FHA A3) |
+| AP-8 | Altitude bust | Capture law late for the airframe's lag; `ALTSEL` changed mid-capture; **a frozen `ALT` zeroing the datum offset** | Maj | Lag-led law, target never past `ALTSEL` (4.4); the filtered offset and its miscompare (3.1) |
+| AP-9 | Uncommanded engage | A replayed request after a restart; **the software path that re-closes the clutch relay** | Maj, provisional (overpowerable servos keep it there) | AFC9: the line on `APCMD` at start is never acted on; no relay close while the switch is held (9.2) |
+| AP-10 | Transient at an automatic release, from out-of-trim | A standing pitch force from a power change, released by level 1, level 2 or the envelope monitor | Haz until D8's answer is chosen and measured | Section 9.9; FGCDISC's stick-force measurement |
+| AP-12 | Autopilot engaged with its monitor lost (7.3) | An attitude or air-data input old or bad | Maj, provided the caution stays up as long as the condition | `AP MISTRACK` "Monitor lost"; the pilot as the remaining detection |
+
+There is no AP-11. Safety and Compliance listed the not-independent monitor as AP-11 only so it
+would not be lost, and asked for it to be folded into AP-2, where it now is.
 
 No row credits a mitigation without its test (FHA section 1). The rows go in with FGCMON at the
 latest, with Safety and Compliance as reviewer.
@@ -742,9 +900,10 @@ card on that row's issue, with this section as the record.
 | D2 | What vertical mode does AP engage in? | `VS` at the current rate, synced to `VSSEL`: the least disturbance, and an acceptable basic mode (4.2) | SITLAP1 |
 | D3 | Widen `APCAPS` against an ArduPlane as stage 1 does? | Yes, exactly per section 6's table | SITLAP1 |
 | D4 | What does NAV mean under an external navigator (`GPSSRC` 1)? | Fly its needle, no turn anticipation of ours, annunciated `GPS` (4.5) | SITLNAV1 |
-| D5 | The safety cues: LVL engaging the autopilot; the bank limit; the capture overshoot budget; the verification windows; the 1 s command-loss timeout; the CAS levels for `AP MISTRACK` (caution), `AP MISCOMPARE` and `AP LIMIT` (warning) | As proposed in sections 4.3, 4.4, 4.6, 7.2, 9.5, 9.6 | SITLAP1 (LVL, bank, capture), FGCMON (the rest) |
+| D5 | The safety cues: LVL engaging the autopilot; the bank limit; the capture overshoot budget; the verification windows; the 1 s command-loss timeout; the CAS levels for `AP MISTRACK` (caution), `AP MISCOMPARE` and `AP LIMIT` (warning) | As proposed in sections 4.3, 4.4, 4.6, 7.2, 9.5, 9.6. The 1 s timeout now sits in the clutch driver (9.5) | SITLAP1 (LVL, bank, capture), FGCMON (the rest) |
 | D6 | Retire AFC7's direct state writing once the guidance computer flies both stages? | Yes: one live writer, and AFC7's drone modes reach the pilot through the guidance computer as foreign modes | FGCSRC |
-| D7 | Keep ArduPlane, or build our own inner loop? | Not now; at AFC6b, against AFC8b's numbers (section 11) | AFC6b's hardware choice |
+| D7 | Keep ArduPlane, or build our own inner loop? | Not now; at AFC6b, against AFC8b's numbers, like for like on the throttle (section 11) | AFC6b's hardware choice |
+| D8 | How is out-of-trim at an automatic release handled: an auto-trim servo, out-of-trim sensing with an `AP TRIM` caution, or a stated unbounded transient for a first slice? | Out-of-trim sensing with the caution (9.9) | FGCDISC |
 
 The scope ruling the backlog item names (Bill deferred the guidance computer to its own brief) is
 this document.
@@ -764,8 +923,10 @@ this document.
 - 14 CFR 25.1329, paragraphs (a), (h), (i), (j) and (l) (2025 edition, title 14 volume 1, in the
   maos-workspace FAA corpus).
 - AC 25.1329-1C, Approval of Flight Guidance Systems, 2014-10-27: paragraphs 27a(5) and 27a(6)
-  (page 14), 27b(2) (page 16), 27b(3) (pages 16-17), 28a(1) (page 18), 30b (page 21), 57a (page
-  41), 64g (pages 47-48). **Fetched from faa.gov for this brief; it is not in the maos-workspace
+  (page 14), 27b(1) (page 15), 27b(2) (page 16), 27b(3) (pages 16-17), 27b(4) and its Note (page
+  17), 28a(1) (page 18), 30b (page 21), 45d (page 28), 57a (page 41), 64g (pages 47-48), and the
+  1 s recognition time for a hardover (page 77). The paragraphs Safety and Compliance's review
+  added were re-read against the document for this revision. **Fetched from faa.gov for this brief; it is not in the maos-workspace
   corpus**, and should be added.
 - AC 23.1309-1E, Appendix 1, pages A1-6 and A1-7 (in the corpus).
 - AC 23.1311-1C, paragraph 8.3.2 (in the corpus).
