@@ -112,10 +112,9 @@ glass says so:
 
 So fix-gateway and pyEfis move together on every tier (`dev`, `qa`,
 `master`), fix-gateway first and pyEfis straight after, and a bench or
-aircraft runs a matched pair. This is plan (a) on Bill's card for AFC9. The
-alternative, plan (b), keeps `APCMDSEQ` defined for one release so an old
-head reaches the refusal; if Bill chooses it, this section changes with the
-code.
+aircraft runs a matched pair. Neither repo's `qa` or `master` promotion
+carries its half without the other's. Bill ruled this on AFC9 (AER-8350,
+2026-12-18), over keeping `APCMDSEQ` defined for one more release.
 
 - **A press toggles.** The source treats `HDG` while in HDG as "cancel HDG",
   `AP` while engaged as a disconnect, and so on. The request names the button,
