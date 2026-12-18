@@ -69,6 +69,11 @@ Config schema (``connections/xplane.yaml``):
             enabled: true
             host: 127.0.0.1      # default: ipaddress
 
+Not a setting: while ``GPSSRC`` is 0 the plugin sets X-Plane's
+``override_gps`` and writes the flight plan engine's ``FPLCRS`` and ``FPLCDI``
+into X-Plane's GPS, so X-Plane's autopilot in NAV flies the glass's needle
+(XPSTEER1). See fixgw.plugins.xplane.steer.
+
 Legacy ``idxN: KEY1,KEY2,...`` entries at the top level are still
 honoured and treated as ``send`` mappings (matching the old plugin's
 behaviour).
@@ -98,6 +103,7 @@ from fixgw.plugins.xplane.autopilot import Autopilot
 from fixgw.plugins.xplane.com import Com
 from fixgw.plugins.xplane.crossfill import Crossfill
 from fixgw.plugins.xplane.nav import Nav
+from fixgw.plugins.xplane.steer import Steer
 
 # Plugins that write the same flight keys. Loading one of them alongside this
 # plugin gives each key two writers, and the last write silently wins.
@@ -128,6 +134,12 @@ ADAPTERS = [
     # plugin's TCP channel, on a thread of its own.
     Entry("crossfill", lambda thread, block: OwnThread(
         Crossfill(thread.parent, block, host=thread.xplane_ip))),
+    # X-Plane's autopilot flies our engine's needle while GPSSRC is 0
+    # (XPSTEER1): override_gps, with FPLCRS and FPLCDI written at the RREF
+    # rate. Baseline, no setting: GPSSRC is the pilot's switch.
+    Entry("steer", lambda thread, block: Steer(
+        thread.parent, thread._send_packet, rate_hz=thread.dataref_hz),
+        wanted=lambda block: True),
 ]
 
 
@@ -321,6 +333,9 @@ class MainThread(threading.Thread):
         # close() idempotency guard. Mirrors upstream's plugin lifecycle:
         # Plugin.stop() calls thread.close() after the join.
         self.sock_closed = False
+        # datarefs keys held old while an adapter masks their dataref (the GPS
+        # steering's echo); each is written again, old cleared, once unmasked.
+        self._masked = set()
 
         # The enabled adapters, by config block name, in ADAPTERS order. Each
         # is also the attribute of that name (self.nav), None while off.
@@ -484,6 +499,29 @@ class MainThread(threading.Thread):
         except OSError as e:
             self.log.warning("xplane: adapter send failed (%s)", e)
 
+    def _mask(self, key, dref):
+        """True when an adapter masks ``dref`` (the GPS steering's echo): the
+        key is held old and not written."""
+        if not any(adapter.masks(dref) for adapter in self.adapters.values()):
+            return False
+        if key not in self._masked:
+            self._masked.add(key)
+            try:
+                self.parent.db_get_item(key).old = True
+            except KeyError:
+                pass                # db_write would have failed on it too
+        return True
+
+    def _unmask(self, key):
+        """After the first write once the mask lifts, clear the old flag: a
+        write ends only the expiry, not the writer's own flag."""
+        if key in self._masked:
+            self._masked.discard(key)
+            try:
+                self.parent.db_get_item(key).old = False
+            except KeyError:
+                pass
+
     def _ingest_rref(self, data):
         # "RREF," 5-byte header, then N x (int32 index, float32 value).
         payload = data[5:]
@@ -501,12 +539,15 @@ class MainThread(threading.Thread):
             entry = self.dataref_map.get(index)
             if entry is None:
                 continue
-            key, _dref, scale = entry
+            key, dref, scale = entry
+            if self._mask(key, dref):
+                continue
             if isinstance(scale, dict):
                 try:
                     self.parent.db_write(key, scale.get(int(round(value)), 0.0))
                 except Exception as e:
                     self.log.warning("xplane: db_write %s failed (%s)", key, e)
+                self._unmask(key)
                 continue
             add = 0.0
             if isinstance(scale, tuple):
@@ -521,6 +562,7 @@ class MainThread(threading.Thread):
                     key, self.usable_fuel.convert(key, float(value) * scale + add))
             except Exception as e:
                 self.log.warning("xplane: db_write %s failed (%s)", key, e)
+            self._unmask(key)
         for adapter, took in zip(adapters, seen):
             if took:
                 adapter.publish()

@@ -88,7 +88,7 @@ Unless an entry says otherwise:
 | [XPB-027](#xpb-027) | Entering OBS, the G1000's OBS course is the NAV1 course, not the leg's | `unknown` |
 | [XPB-028](#xpb-028) | OBS cancelled past the fix: X-Plane stays FROM it and does not sequence | `unknown` |
 | [XPB-029](#xpb-029) | The autopilot in NAV on GPS flies overridden GPS course and deviation, NAV steering heading, or flight director roll | `interface` |
-| [XPB-030](#xpb-030) | While `override_gps` is set, X-Plane's own GPS distance and cross-track stop updating | `interface` |
+| [XPB-030](#xpb-030) | While `override_gps` is set, X-Plane's own GPS distance, cross-track and ident stop updating; its FMS still sequences | `interface` |
 
 ---
 
@@ -572,19 +572,20 @@ Unless an entry says otherwise:
   - Through every step, `heading_mode` stayed 2 (NAV) and the servos stayed on. `gpss_status` and `heading_is_gpss` read 0 for the whole flight: this NAV mode flies the CDI and the course, not GPSS roll steering. With each flag cleared, X-Plane's own guidance took the aircraft back within 15 to 30 s.
 - **Reference:** not applicable (an interface fact). The flags are listed in X-Plane's DataRefs.txt (12.0 copy in XPlane2Blender). `override_nav_heading` is described there as for "GPS that fly by roll commands".
 - **Not tested:** the overrides through a turn, near a fix, or on a GNS 430/530 aircraft; what the G1000 PFD drew.
-- **Relied on by:** nothing yet. It is the evidence for the crossfill brief's question 4 (`makerplane/briefs/xplane_fpl_sync.md`, 6.3). The recommendation is in `doc/evidence/aer-8096-brf60/README.md`.
+- **Relied on by:** the `xplane` plugin's `steer` adapter (XPSTEER1, fix-gateway#572), which writes the GPS course and deviation; session `9de926cb6b47` flew three turns and an in-flight plan edit on it (`doc/evidence/aer-8339-xpsteer1/`). It is also the evidence for the crossfill brief's question 4 (`makerplane/briefs/xplane_fpl_sync.md`, 6.3). The recommendation is in `doc/evidence/aer-8096-brf60/README.md`.
 
 ### XPB-030
 
-**While `override_gps` is set, X-Plane's own GPS distance and cross-track stop updating.**
+**While `override_gps` is set, X-Plane's own GPS distance, cross-track and ident stop updating. Its FMS still sequences.**
 
 - **Class:** `interface` (2026-12-15, BRF60, AER-8096).
 - **Setup:** session `81efd51bce43`, the two `override_gps` steps of XPB-029.
 - **Observed:** for the whole 20 s of each step, `gps_dme_distance_nm` and `gps_xtk` held one value to four decimals: 15.0769 nm and -0.0420 nm, then 13.5154 nm and -0.2830 nm. The aircraft flew about 0.7 nm in each step. When the flag cleared, both jumped to live values. Under `override_nav_heading` and `override_flightdir_roll`, they kept changing. So `override_gps` hands the whole GPS computer to the writer, not just the two values written.
 - **Reference:** not applicable. DataRefs.txt marks the GPS course, deviation, distance and slope datarefs "writable with override_gps".
-- **Consequence:** a gateway that steers X-Plane through `override_gps` also freezes what the `xplane` plugin reads back from X-Plane's navigator (`EXTCRS` and `EXTCDI` become an echo of what was written). It also freezes the xplane-bench driver's "flying away from the active fix" guard, which reads `gps_dme_distance_nm`. Whether X-Plane's FMS still sequences while the flag is set is not tested.
-- **Discriminating test:** hold `override_gps` through a fix, and watch the FMS destination index and the distance.
-- **Relied on by:** nothing yet.
+- **Observed through fixes** (XPSTEER1, session `9de926cb6b47`, 2026-12-18, AER-8339, `doc/evidence/aer-8339-xpsteer1/`): the flag was held for 1,208 s, from before DEANO to past XSTR1, on V27 at 7,000 ft in the SR22. X-Plane's FMS kept sequencing on the aircraft's position. Its active entry (the driver's `dest`) went 5, 6, 7, 8 at DEANO, HENER, VTU and EXERT's leg, as on any flight, including at VTU while the aircraft flew our engine's inserted XSTR1 instead of X-Plane's VTU-EXERT leg. For the whole 1,208 s `gps_dme_distance_nm` held 3.912 and the GPS ident (`gps_nav_id`) held DEANO. When the flag cleared, the ident jumped to EXERT, the entry X-Plane had sequenced to, and the distance to 7.927 nm. So the FMS sequences while the GPS computer's outputs freeze.
+- **Consequence:** a gateway that steers X-Plane through `override_gps` also freezes what the `xplane` plugin reads back from X-Plane's navigator (`EXTCRS` and `EXTCDI` become an echo of what was written; the `steer` adapter holds them old). When the flag clears, X-Plane's navigator takes over on the leg its FMS sequenced to, which need not be the leg the aircraft is on: in `9de926cb6b47` the HSI went to 2.5 dots left, with the aircraft 3.4 nm right of X-Plane's VTU-EXERT leg. The xplane-bench driver's "flying away from the active fix" guard reads `gps_dme_distance_nm`: it stayed quiet while the distance was frozen, then fired 0.7 s after the clear, on the jump from 3.912 to 7.927 nm ("flying away from EXERT for 60 s while coupled"), ending the session.
+- **Discriminating test:** done (above).
+- **Relied on by:** the `xplane` plugin's `steer` adapter (XPSTEER1, fix-gateway#572): its masking of the GPS datarefs, and its residual (a gateway that dies leaves X-Plane on the last needle; X-Plane's FMS is still sequencing underneath).
 
 ---
 

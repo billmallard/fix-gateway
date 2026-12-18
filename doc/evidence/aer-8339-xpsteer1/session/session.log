@@ -1,0 +1,4 @@
+2026-12-18T05:54:59Z start: private gateway pid 1163821 at 60b816487ff12912f17968b5912ebfb44697a45c, X-Plane 10.110.10.167:49000; xs1.py pid 1163804
+2026-12-18T06:16:28Z stop: xs1.py killed
+2026-12-18T06:16:28Z stop: override_gps 0 written to 10.110.10.167:49000
+2026-12-18T06:16:28Z stop: 9 PASS, 0 FAIL
