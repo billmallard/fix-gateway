@@ -236,13 +236,11 @@ ECHO_FOLLOWS = {"echo_rule"}
 # writer.  Each write is an event, so no `select` applies.  The grant is per
 # key and closed: 9.1's FPLCMD block grants the panel and says a third writer
 # needs its own ruling, and Elon granted the panel and the Tessera head on
-# APCMD and APCMDSEQ under 9.1(c) (AER-7033, 2026-11-30).  A key or a writer
-# added here is a ruling, routed through Elon, then a change a reviewer sees.
-# 9.1(c) holds per writer for APCMD, not across writers: the verb and the seq
-# are two keys (roadmap 9.1, AFC request channel block).
+# APCMD under 9.1(c) (AER-7033, 2026-11-30).  A key or a writer added here is
+# a ruling, routed through Elon, then a change a reviewer sees.  APCMD carries
+# its seq in the line since AFC9 (AER-8335), so 9.1(c) holds across writers.
 COMMAND_KEYS = {
     "APCMD": (PANEL, "tessera"),
-    "APCMDSEQ": (PANEL, "tessera"),
     "FPLCMD": (PANEL,),
     # One per COM radio (Bill's ruling on AER-7243, 2026-12-03; TESS6): the
     # Tessera COM page's FLIP-FLOP writes "<seq> SWAP".
@@ -1242,7 +1240,7 @@ def base_classes(root, tree, catalog, cache):
     subclasses: `from fixgw.autopilot import Adapter`, `class
     Autopilot(Adapter)`.  A read in the base class is made for each module
     that subclasses it, so it is that module's read (PROV4 moved the
-    autopilot adapters' APCMD/APCMDSEQ reads and `_read` into
+    autopilot adapters' APCMD reads and `_read` into
     fixgw/autopilot.py)."""
     imported = {}
     for n in tree.body:

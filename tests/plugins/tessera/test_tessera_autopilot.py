@@ -1,7 +1,7 @@
 """The Tessera autopilot page against the scripted panel (TESS5, AER-7033).
 
 The AFC umbrella's rules on the hand-held head (doc/plugins/tessera.md,
-"The autopilot page"): a press is a request (APCMD, then APCMDSEQ), a key
+"The autopilot page"): a press is a request (one APCMD line, "<seq> VERB"), a key
 lights only from the state the source reports, APCAPS greys, stale state is
 NO DATA, and no key sends DISC.  The plugin runs on its own thread with the
 real database and real pyserial, talking to panel.py over a pty.
@@ -17,7 +17,13 @@ import fixgw.plugins.tessera as tessera
 from fixgw.autopilot_names import LATERAL_MODES, REQUESTS, VERTICAL_MODES
 from fixgw.autopilot import MSG_HOLD_S
 from fixgw.plugins.tessera import autopilot, protocol
-from fixgw.plugins.tessera.page import LVL_OFF_COLOR, MODE_LOOKS, Page, PageError
+from fixgw.plugins.tessera.page import (
+    COMMAND_SEQ_MAX,
+    LVL_OFF_COLOR,
+    MODE_LOOKS,
+    Page,
+    PageError,
+)
 from tests.waiting import wait_until
 
 from .test_tessera import (  # noqa: F401
@@ -30,7 +36,6 @@ from .test_tessera import (  # noqa: F401
 )
 
 SHIPPED_AP = "src/fixgw/config/tessera/autopilot.yaml"
-DATABASE_AP = "src/fixgw/config/database/autopilot.yaml"
 
 # The shipped page, key by key: the request each mode key sends.  This is the
 # button-to-request half of the done-when, pinned by hand so a reshuffle of
@@ -107,41 +112,37 @@ def lit(panel):
 # -- presses are requests ------------------------------------------------------
 
 
-def test_each_mode_key_writes_its_request_then_bumps_the_counter(rig, database):
-    """The button-to-request map: APCMD first, APCMDSEQ last and one up,
-    so the source acts on the counter with the command in place."""
-    rec = Ordered(database, ["APCMD", "APCMDSEQ"])
+def test_each_mode_key_writes_one_request_line(rig, database):
+    """The button-to-request map: one APCMD write per press, "<seq> VERB",
+    the seq one past the line on the bus (AFC9)."""
+    rec = Ordered(database, ["APCMD"])
     p, panel = ap_rig(rig, database)
     for n, (key_id, mode) in enumerate(MODE_KEYS.items(), start=1):
         assert panel.press(key_id)
         wait_until(lambda: ("ok", key_id) in panel.feedback)
-        assert rec.calls[-2:] == [("APCMD", mode), ("APCMDSEQ", n)]
-    assert len(rec.calls) == 2 * len(MODE_KEYS)
+        assert rec.calls[-1] == ("APCMD", "%d %s" % (n, mode))
+    assert len(rec.calls) == len(MODE_KEYS)
 
 
 def test_two_presses_of_one_key_are_two_requests(rig, database):
-    rec = Ordered(database, ["APCMDSEQ"])
+    rec = Ordered(database, ["APCMD"])
     p, panel = ap_rig(rig, database)
-    database.write("APCMDSEQ", 41)  # another head's earlier requests
+    database.write("APCMD", "41 NAV")  # another head's earlier request
     rec.calls.clear()
     panel.press(7)
     wait_until(lambda: len(rec.calls) == 1)
     panel.press(7)
     wait_until(lambda: len(rec.calls) == 2)
-    assert rec.calls == [("APCMDSEQ", 42), ("APCMDSEQ", 43)]
+    assert rec.calls == [("APCMD", "42 HDG"), ("APCMD", "43 HDG")]
 
 
-def test_the_counter_wraps_to_zero_past_its_max():
-    def read(key):
-        return (autopilot.SEQ_MAX, False, False, False, False, False)
+def test_the_seq_wraps_to_one_past_its_max():
+    key = next(k for k in Page.load(SHIPPED_AP).keys if k.mode == "HDG")
 
-    assert autopilot.request_writes("HDG", read) == [("APCMD", "HDG"), ("APCMDSEQ", 0)]
+    def read(_key):
+        return ("%d AP" % COMMAND_SEQ_MAX, False, False, False, False, False)
 
-
-def test_seq_max_is_the_database_max():
-    with open(DATABASE_AP) as f:
-        items = {i["key"]: i for i in yaml.safe_load(f)["items"]}
-    assert items["APCMDSEQ"]["max"] == autopilot.SEQ_MAX
+    assert key.writes(read) == [("APCMD", "1 HDG")]
 
 
 def test_a_press_lights_nothing(rig, database):
@@ -151,7 +152,7 @@ def test_a_press_lights_nothing(rig, database):
     pushes = p.thread.counters["pushes"]
     panel.press(7)
     wait_until(lambda: ("ok", 7) in panel.feedback)
-    # The press wrote APCMD and APCMDSEQ, which no key shows: nothing is
+    # The press wrote APCMD, which no key shows: nothing is
     # pushed, and HDG is still off.  (Three refresh periods for a push that
     # should not come.)
     time.sleep(3 * p.thread.min_refresh)  # Behaviour under test: no push may come.
@@ -163,11 +164,11 @@ def test_a_press_lights_nothing(rig, database):
 
 
 def test_the_page_writes_no_state_key(database):
-    """Only the source writes state: the page writes the two request keys
-    and the focus and menu buttons, nothing else."""
+    """Only the source writes state: the page writes the request key and
+    the focus and menu buttons, nothing else."""
     page = Page.load(SHIPPED_AP)
     assert page.written_keys() == sorted(
-        ["APCMD", "APCMDSEQ", "SYSMENU"] + [btn for _i, _k, btn in TARGET_KEYS]
+        ["APCMD", "SYSMENU"] + [btn for _i, _k, btn in TARGET_KEYS]
     )
     assert not set(page.written_keys()) & set(autopilot.STATE_KEYS)
 
@@ -254,7 +255,7 @@ def test_apcaps_greys_what_the_source_cannot_fly_and_a_press_still_asks(
     }
     # Greyed is a look: the source refuses what it cannot fly, and says why.
     panel.press(11)
-    wait_until(lambda: ("APCMD", "YD") in rec.calls)
+    wait_until(lambda: ("APCMD", "1 YD") in rec.calls)
     # A lit key stays lit whatever APCAPS says: the source is flying it.
     database.write("APVERT", "IAS")
     wait_until(lambda: tile(panel, 10)["label"] == "ACTIVE")
@@ -301,7 +302,7 @@ def test_lvl_is_one_press(rig, database):
     p, panel = ap_rig(rig, database)
     database.get_raw_item("APLAT").old = True  # even with no autopilot data
     panel.press(12)
-    wait_until(lambda: rec.calls == [("APCMD", "LVL")])
+    wait_until(lambda: rec.calls == [("APCMD", "1 LVL")])
     assert "cf" not in tile(panel, 12)
 
 

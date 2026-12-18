@@ -63,8 +63,7 @@ AOA: {units: deg, writers: [canfix, onspeed], sim: [fgfs, xplane]}
 APALTCAP: {units: '', writers: [mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
 APALTREF: {units: ft, datum: 'X-Plane''s alt_hold, the altitude the sim''s autopilot holds', sim: [xplane]}
 APCAPS: {units: '', writers: [mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
-APCMD: {units: '', kind: command, writers: [tessera], pyefis: [pyefis/instruments/autopilot], readers: {mavlink: 'optional: the panel''s autopilot request', xplane: 'optional: the panel''s autopilot request'}, handoff: 'staging: APCMDSEQ, written last'}
-APCMDSEQ: {units: '', kind: command, writers: [tessera], pyefis: [pyefis/instruments/autopilot], readers: {mavlink: 'optional: the panel''s autopilot request', xplane: 'optional: the panel''s autopilot request'}}
+APCMD: {units: '', kind: command, writers: [tessera], pyefis: [pyefis/instruments/autopilot], readers: {mavlink: 'optional: the panel''s autopilot request', xplane: 'optional: the panel''s autopilot request'}}
 APDISC: {units: '', writers: [mavlink], sim: [xplane]}
 APDISCSRC: {units: '', writers: [mavlink], sim: [xplane], handoff: 'staging: APDISC, written after APDISCSRC on set and before it on clear'}
 APENG: {units: '', writers: [mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}

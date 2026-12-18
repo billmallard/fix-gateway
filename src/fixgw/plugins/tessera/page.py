@@ -392,10 +392,7 @@ class Key:
     def keys(self, stations=(1,)):
         """Every FIX key this page key names, at each of `stations`."""
         if self.mode:
-            return list(autopilot.STATE_KEYS) + [
-                autopilot.CMD_KEY,
-                autopilot.SEQ_KEY,
-            ]
+            return list(autopilot.STATE_KEYS) + [autopilot.CMD_KEY]
         return sorted(set(self.shown_keys(stations)) | set(self.written_keys(stations)))
 
     def shown_keys(self, stations=(1,)):
@@ -409,7 +406,7 @@ class Key:
 
     def written_keys(self, stations=(1,)):
         if self.mode:
-            return [autopilot.CMD_KEY, autopilot.SEQ_KEY]
+            return [autopilot.CMD_KEY]
         if not self.press or self.press[1] is None:
             return []
         return sorted({substitute(self.press[1], s) for s in stations})
@@ -605,11 +602,11 @@ class Key:
 
     def writes(self, read, station=1, shown=None):
         """The (key, value) writes one press makes, in order.  `read` reads
-        the database, for the request counter a mode key bumps.  `shown` is
+        the database, for the seq of the command on the bus.  `shown` is
         a lamp key's state as the panel shows it (Key.pressable), which picks
         the verb; None is no press."""
         if self.mode:
-            return autopilot.request_writes(self.mode, read)
+            return [(autopilot.CMD_KEY, command_line(read, autopilot.CMD_KEY, self.mode))]
         if not self.press or self.press[0] == "view":
             return []
         kind, key, value = self.press

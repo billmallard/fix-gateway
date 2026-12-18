@@ -109,13 +109,13 @@ autopilot:
 ```
 
 With this block on, X-Plane is the autopilot source. A control head writes a
-request to `APCMD` and then changes `APCMDSEQ`; the plugin presses the matching
+request to `APCMD` as one `"<seq> VERB"` line; the plugin presses the matching
 X-Plane autopilot command. It writes what X-Plane reports into the autopilot
 keys: `APENG`, `FDENG`, `YDENG`, the lateral and vertical modes (`APLAT`,
 `APLATARM`, `APVERT`, `APVERTARM`), `APALTCAP`, `APALTREF`, the flight director
 (`FDPITCH`, `FDROLL`), the requests this aircraft's autopilot supports
-(`APCAPS`), `APMSG` and `APDISC`. A request is never replayed: only a change of
-`APCMDSEQ` after start counts.
+(`APCAPS`), `APMSG` and `APDISC`. A request is never replayed: only a write of
+`APCMD` after start counts, once.
 
 - The mode keys change only when X-Plane reports the new mode. A request it
   cannot honour sends nothing and gives the reason on `APMSG`.

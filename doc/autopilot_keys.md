@@ -68,15 +68,53 @@ for these seven keys, and only for these.
 
 | Key | Type | Units | Range | Initial | tol (ms) | Writer | Meaning |
 |---|---|---|---|---|---|---|---|
-| `APCMD` | str | | | "" | 0 | pilot | The request: one of `AP`, `FD`, `YD`, `LVL`, `HDG`, `TRK`, `NAV`, `APR`, `IAS`, `VNAV`, `VS`, `ALT`, `DISC` |
-| `APCMDSEQ` | int | | 0 to 2147483647 | 0 | 0 | pilot | Request counter, bumped after every `APCMD` write |
+| `APCMD` | str | | | "" | 0 | pilot | The request, one line per write: `"<seq> VERB"`, the verb one of `AP`, `FD`, `YD`, `LVL`, `HDG`, `TRK`, `NAV`, `APR`, `IAS`, `VNAV`, `VS`, `ALT`, `DISC` |
 
-One command key plus a sequence counter (D3). The writer writes `APCMD`, then
-writes `APCMDSEQ` as its current value plus one. The source acts only when
-`APCMDSEQ` changes, and then reads `APCMD`. This is the "write, then bump the
-counter" idea `FPLSEQ` uses, and it is why two presses of the same button are
-two commands. netfix processes one connection's writes in order, so the
-command is in place when the counter lands.
+One command line per request, `"<seq> VERB"`, as `FPLCMD` and `COMCMDd` are
+(AFC9, AER-8335). The seq is a whole number, and a head takes it from the bus:
+one past the seq of the line on `APCMD` now, wrapping to 1 past 2147483647.
+The request and its seq land in one write, so no other write can come between
+them. The source acts on each write of the key once, and only on the value
+write, never on a flag change. Two presses of the same button are two
+commands, because their seqs differ.
+
+Two heads (pyEfis's control head and the Tessera autopilot page) write the
+key. Before AFC9 the request was two keys, `APCMD` and a counter, `APCMDSEQ`,
+and two presses close together could cross: the source read one head's
+request twice and never saw the other's, or, with equal counters, dropped the
+second. A press toggles, so a duplicate turned a mode back off with nothing
+on the glass saying why. With one line per request, two heads that read the
+same seq and press at once still send two writes, and the source acts on each:
+
+- **Different verbs, same seq** (`"5 HDG"` from one head, `"5 NAV"` from the
+  other) are two requests, acted on in the order they reach the gateway.
+- **The same line twice** (`"5 HDG"` from both heads, or a client re-sending
+  its last write) is one request. The source keeps the last 32 lines it acted
+  on, by seq and verb, and the line on the key when it starts counts as acted
+  on. A toggle sent twice would undo itself; two pilots pressing the same key
+  at the same moment mean it once.
+- **A line that does not parse** (no seq, or no verb) is refused on `APMSG`,
+  `APCMD "HDG" is not "<seq> VERB"`, and nothing is pressed. This catches a
+  script or client that still writes a bare verb. It does not catch an old
+  pyEfis head; see "Version skew" below.
+
+**Version skew.** `APCMDSEQ` is retired. A head and a gateway on different
+sides of AFC9 do not work together, and in both directions nothing on the
+glass says so:
+
+- **An old pyEfis head on a new gateway.** pyEfis defines its keys only from
+  the gateway's key list (`@l`). With no `APCMDSEQ`, the autopilot panel drops
+  every press, with only a warning in the head's own log, and the FMA strip's
+  `DISC` acknowledgement writes nothing. No bare verb reaches the gateway, so
+  the `APMSG` refusal above never fires.
+- **A new head on an old gateway.** The old source acts only when `APCMDSEQ`
+  changes, and the new head never writes it, so every press is ignored.
+
+So fix-gateway and pyEfis move together on every tier (`dev`, `qa`,
+`master`), fix-gateway first and pyEfis straight after, and a bench or
+aircraft runs a matched pair. Neither repo's `qa` or `master` promotion
+carries its half without the other's. Bill ruled this on AFC9 (AER-8350,
+2026-12-18), over keeping `APCMDSEQ` defined for one more release.
 
 - **A press toggles.** The source treats `HDG` while in HDG as "cancel HDG",
   `AP` while engaged as a disconnect, and so on. The request names the button,
@@ -86,11 +124,11 @@ command is in place when the counter lands.
   pass through fix-gateway at all. `DISC` while `APDISC` is set acknowledges
   the alert. A `DISC`, or an `AP` while engaged, that disconnects is the
   pilot's own disconnect (`APDISCSRC` `PILOT`).
-- **When the source starts or reconnects**, it takes the current `APCMDSEQ` as
-  its baseline and does not act on it. A restarted adapter must never replay
-  the last request: that request may be an `AP` from an hour ago. The source
-  acts on any later change, not only an increase, so a counter that went back
-  to 0 when the gateway restarted is still a new request.
+- **When the source starts or reconnects**, the line on `APCMD` is not a
+  request. A restarted adapter must never replay the last request: that
+  request may be an `AP` from an hour ago. Any later write is, whatever its
+  seq, so a seq that went back to 1 when the gateway restarted is still a new
+  request.
 - **An unknown or unsupported request** is refused, never silently dropped:
   the state does not change, and the source says why in `APMSG`.
 - There is no acknowledgement key. The answer to a request is the state keys.
@@ -178,7 +216,7 @@ fresh (brief section 5.5).
   has not been acknowledged. A switch press while engaged disconnects and
   never acknowledges, and a press with nothing latched does nothing more.
   The names are `DISC_SOURCES` in `fixgw/autopilot_names.py`.
-- **`APDISC` commits the pair**, as `APCMDSEQ` does for `APCMD`. The source
+- **`APDISC` commits the pair**, as the seq once did for `APCMD`. The source
   writes `APDISCSRC` before `APDISC` when the alert is set, and after it when
   the alert clears. netfix forwards each client's updates in order, so a
   display never sees `APDISC` set with an empty cause, which would read as

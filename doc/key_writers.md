@@ -61,7 +61,7 @@ record can name it. Unseen today, among others: `rais` (keys from the RAIS serve
 configuration), the config-named keys of `rpi_bmp085`, `rpi_button`,
 `rpi_mcp3008` and `rpi_rotary_encoder`, and `knobster`, `megasquirt`, `mgl`,
 `rtl_433` and the keys a `tessera` page file pulses or sets (its autopilot
-requests, `APCMD` and `APCMDSEQ`, are declared at the write).
+requests, `APCMD`, are declared at the write).
 
 Files under `tools/`, `examples/` and the tests are not writers: they write to a
 bench, not to an aircraft.
@@ -212,7 +212,7 @@ and per key, for an exchange between modules:
 
 | Column | What it says |
 |---|---|
-| `handoff` | `echo_rule` on a pilot setting (roadmap 9.1(b)); or `staging: <SEQ key>`, the key the block's writer writes last, so a reader acts when it changes (`FPLSEQ`, `FPLIMPSEQ`, `APCMDSEQ`) |
+| `handoff` | `echo_rule` on a pilot setting (roadmap 9.1(b)); or `staging: <SEQ key>`, the key the block's writer writes last, so a reader acts when it changes (`FPLSEQ`, `FPLIMPSEQ`) |
 
 ```yaml
 GPS_ACCURACY_VERTICAL: {..., readers: {gdl90_out: 'requires: the geo altitude''s VFOM; ...'}, on_invalid: {gdl90_out: 'not_available, substitute: VFOM 0x7FFF, ...'}, substitute: {gdl90_out: 'assumed_accuracy_ft: only while no source has ever written the key; ...'}}
@@ -233,7 +233,7 @@ that hands a parameter on to one, at any depth. gdl90_out reads through
 `get_item(key)`. A name bound to such a function (`v = self.r.valid`) is one
 too. A class that subclasses a fix-gateway class imported by name
 (`from fixgw.autopilot import Adapter`) takes the base class's reads and read
-wrappers: the autopilot adapters read `APCMD` and `APCMDSEQ` in
+wrappers: the autopilot adapters read `APCMD` in
 `fixgw/autopilot.py`, and those reads are xplane's and mavlink's. Shipped YAML reads are listed in `READ_YAML` in the scanner: compute's
 `inputs`, magvar's `altitude` and the keys of wind_triangle's `gate` (WIND2), a canfix map's `outputs`, X-Plane's `send` and `dataref_writes`, the
 tessera page's `show`, and gdl90_out's `geo_altitude_key`.
@@ -329,20 +329,19 @@ key to it is Bill's ruling, so a `kind: setting` on any other key fails.
 
 - **A command channel may have the writers granted to it** (9.1(c), AER-7036).
   A command key carries events, not a value, and `seq` arbitrates its writers,
-  so no `select` applies. The channels are `APCMD`, `APCMDSEQ` and `FPLCMD`,
+  so no `select` applies. The channels include `APCMD` and `FPLCMD`,
   marked `kind: command` in the register. `COMMAND_KEYS` in the tool names each
-  one's granted writers: the panel on all three, and the Tessera head on `APCMD`
-  and `APCMDSEQ` (Elon, AER-7033). A marked channel whose writers are all
+  one's granted writers: the panel on both, and the Tessera head on `APCMD`
+  (Elon, AER-7033). A marked channel whose writers are all
   granted is not on the baseline. A writer outside the grant fails, because 9.1's
   `FPLCMD` block says a third writer needs its own ruling. An unmarked channel is
   counted as any other key.
 
-The class holds per writer for `APCMD`, not across writers. The verb and its
-seq are two keys, and the X-Plane source reads `APCMD` when `APCMDSEQ` moves
-(`plugins/xplane/autopilot.py`, `_on_seq`). Two heads that interleave can make
-it act on one head's verb twice and drop the other's. `FPLCMD` does not have
-this gap, because its seq is inside the string. Roadmap 9.1's AFC request
-channel block records the residual.
+The class holds across writers for `APCMD` since AFC9 (AER-8335). Before it,
+the verb and its seq were two keys, `APCMD` and `APCMDSEQ`, and two heads that
+interleaved could make a source act on one head's verb twice and drop the
+other's. Now each request is one `"<seq> VERB"` line, as `FPLCMD`'s is, and a
+source acts on each write once (`doc/autopilot_keys.md`, "Requests").
 
 ## The checks, and what to do when one fails
 

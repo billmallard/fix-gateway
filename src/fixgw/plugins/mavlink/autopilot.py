@@ -15,7 +15,7 @@
 The head asks, the autopilot decides (doc/autopilot_keys.md). This adapter
 maps what an ArduPlane flight controller reports in its HEARTBEAT, the same
 message that sets ``MAVMODE``, into the autopilot state keys, and turns a
-pilot request (``APCMD``, acted on when ``APCMDSEQ`` changes) into the
+pilot request (``APCMD``, one ``"<seq> VERB"`` line per request) into the
 existing ``MAVREQ*`` keys, which ``Mav.checkMode`` then sends as a mode change.
 
 ArduPlane's modes are drone modes, not GA modes. Only three requests have an
@@ -42,8 +42,9 @@ Three rules keep the annunciation honest:
 - **Publish only from a fresh heartbeat.** The state is rewritten while the
   last fixed-wing heartbeat is at most ``HOLD_S`` old. When the link stops,
   nothing is written and the keys go old by their own tol.
-- **Never replay a request.** ``APCMDSEQ`` is read as a baseline at start;
-  only a later change is a request.
+- **Never replay a request.** ``APCMD`` is ``"<seq> VERB"`` (AFC9): each
+  write is one request, what is on the key at start is not, and a line
+  already acted on is not acted on again.
 
 The disconnect alert (APDISC1, AER-8181): ``APDISC`` latches on any change
 from an engaged mode to MANUAL, and ``APDISCSRC`` says whose it was. It is
@@ -62,7 +63,7 @@ import time
 
 from pymavlink import mavutil
 
-from fixgw.autopilot import STATE_KEYS, Adapter
+from fixgw.autopilot import STATE_KEYS, Adapter, BadLine
 from fixgw.autopilot_names import REQUESTS
 
 # ArduPlane custom modes (mavutil.mode_mapping_apm).
@@ -273,6 +274,9 @@ class Autopilot(Adapter):
         return handled
 
     def _command(self, request, mav, now):
+        if isinstance(request, BadLine):
+            self._say(request.text, now)
+            return
         if request not in REQUESTS:
             self._say("Unknown request {}".format(request or '""'), now)
             return

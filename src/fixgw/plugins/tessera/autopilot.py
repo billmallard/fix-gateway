@@ -18,9 +18,11 @@ sections 3, 5.4 and 5.7 in maos-workspace), as pyEfis's `autopilot_panel`
 (AFC3) keeps them, so the head on the panel and the head on the display light
 the same key for the same state:
 
-- **The head asks, the autopilot decides.**  A press writes APCMD, then bumps
-  APCMDSEQ (`request_writes`).  A key lights only from the state the
-  autopilot source reports (`lamp`), never from the press.
+- **The head asks, the autopilot decides.**  A press writes one APCMD line,
+  "<seq> VERB", its seq one past the line on the bus (`page.command_line`,
+  AFC9), so a second head's press cannot come between a request and its
+  seq.  A key lights only from the state the autopilot source reports
+  (`lamp`), never from the press.
 - **APCAPS greys** a key whose request the source does not list.  A press
   still writes the request: greyed is a look, and the source refuses what it
   cannot fly.  So LVL is one press, always.
@@ -38,12 +40,8 @@ Which state lights which key is declared once, in fixgw.autopilot_names
 from fixgw.autopilot_names import ACTIVE, ARMED, OFF, REQUESTS, lamp_state  # noqa: F401
 
 CMD_KEY = "APCMD"
-SEQ_KEY = "APCMDSEQ"
 # The source's message for the pilot, shown in the panel's banner.
 MSG_KEY = "APMSG"
-# APCMDSEQ's max in database/autopilot.yaml: the counter wraps to 0 past it,
-# as pyEfis's send_request does.
-SEQ_MAX = 2147483647
 
 # The state and health keys a mode key reads, the set `autopilot_panel`
 # reads.  Any of them old, bad or failed is NO DATA for every key.
@@ -120,14 +118,3 @@ def lamp(mode, r):
     if mode not in r.caps:
         return UNAVAILABLE
     return OFF
-
-
-def request_writes(mode, read):
-    """The writes one press makes: APCMD, then APCMDSEQ bumped last, so the
-    source acts on the counter with the command already in place."""
-    try:
-        seq = int(read(SEQ_KEY)[0] or 0)
-    except (TypeError, ValueError):
-        seq = 0
-    nxt = seq + 1
-    return [(CMD_KEY, mode), (SEQ_KEY, 0 if nxt > SEQ_MAX else nxt)]

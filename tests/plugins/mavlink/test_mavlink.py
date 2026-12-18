@@ -63,6 +63,7 @@ class FakeItem:
     def __init__(self, parent, key):
         self.parent = parent
         self.key = key
+        self.timestamp = None
 
     min = None
     max = None
@@ -1305,7 +1306,7 @@ def test_main_thread_run_success_and_error_paths(monkeypatch):
 
 def test_main_thread_keeps_one_autopilot_adapter_across_reconnects(monkeypatch):
     # The request baseline and the disconnect latch must survive a
-    # reconnect, and the APCMDSEQ callback must be removed when it stops.
+    # reconnect, and the APCMD callback must be removed when it stops.
     monkeypatch.setattr(mav_plugin, "Mav", FakeMainMav)
     parent = FakeParent()
     parent.config = {"type": "serial", "options": {"raise_heartbeat": True}}

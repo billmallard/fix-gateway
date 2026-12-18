@@ -16,23 +16,33 @@ state mapping and request handling.
 ``Adapter`` gives a source:
 
 - the check that the database has every key it needs, or it stays off;
-- the request baseline: ``APCMDSEQ`` is read at start, and only a later
-  change is a request (never replay one), queued on ``requests``;
+- the request channel (AFC9, AER-8335): ``APCMD`` is one line,
+  ``"<seq> VERB"``, so a request and its seq land in one write and two heads
+  cannot cross them.  Each write is one request (``RequestChannel``: what is
+  on the key at start is never replayed, and a flag change is no request),
+  and the verb is queued on ``requests``.  A line already acted on (the same
+  seq and verb, or the line on the key at start) is not acted on again; a
+  line that does not parse is queued as a ``BadLine``, which the adapter
+  refuses on ``APMSG``;
 - ``_say``, which puts a message for the pilot on ``APMSG`` and in the log;
 - the disconnect alert (APDISC1, AER-8181): ``APDISC`` latched with its cause
   on ``APDISCSRC``. A disengage that follows the pilot's own disconnect (the
   disconnect switch, or a disconnect the adapter sent for a request) is
   ``PILOT`` and clears itself after ``pilot_disc_s``; any other is ``AUTO``
   and holds until acknowledged. An unknown cause is ``AUTO``. ``APDISC``
-  commits the pair, as ``APCMDSEQ`` does for ``APCMD``: an adapter writes
+  commits the pair: an adapter writes
   ``APDISCSRC`` before ``APDISC`` when the alert is set and after it when the
   alert clears, so through netfix's in-order updates a reader never sees
   ``APDISC`` set with an empty cause, which reads as ``AUTO``. Each adapter
   writes the two keys by name, so the writer register's scan sees them.
 """
+import collections
 import queue
+import threading
 
+from fixgw import command_line
 from fixgw.autopilot_names import DISC_SOURCES
+from fixgw.request_channel import RequestChannel
 
 PILOT, AUTO = DISC_SOURCES
 
@@ -40,8 +50,9 @@ PILOT, AUTO = DISC_SOURCES
 STATE_KEYS = ("APENG", "FDENG", "YDENG", "APLAT", "APLATARM", "APVERT",
               "APVERTARM", "APALTCAP", "APALTREF", "FDPITCH", "FDROLL",
               "APCAPS", "APMSG", "APDISC", "APDISCSRC")
-# The pilot's request: APCMD, acted on when APCMDSEQ changes.
-READ_KEYS = ("APCMD", "APCMDSEQ")
+# The pilot's request: APCMD, "<seq> VERB", acted on once per write.
+READ_KEYS = ("APCMD",)
+ACTED_MAX = 32      # how many lines acted on are remembered, to drop a re-send
 
 MSG_HOLD_S = 10.0   # how long a message stays on APMSG
 MSG_MAX = 64
@@ -72,8 +83,16 @@ class Adapter:
         self.enabled = self._keys_present()
         if not self.enabled:
             return
-        self.seq = self._read("APCMDSEQ")
-        self.parent.db_callback_add("APCMDSEQ", self._on_seq)
+        self.acted = collections.deque(maxlen=ACTED_MAX)
+        self.acted_lock = threading.Lock()   # netfix clients write on their own threads
+        try:
+            # The line on the bus at start is acted on already: a client that
+            # reconnects and re-sends it is not asking again.
+            self.acted.append(command_line.parse(self._read("APCMD"))[:2])
+        except command_line.Refused:
+            pass
+        self.channel = RequestChannel(self.parent)
+        self.channel.listen("APCMD", self._on_request)
 
     def _keys_present(self):
         missing = []
@@ -149,17 +168,33 @@ class Adapter:
         self._acknowledge("acknowledged by the disconnect switch")
         return False
 
-    def _on_seq(self, key, value, udata):
-        """APCMDSEQ callback, on the writer's thread: queue the request."""
-        seq = value[0] if isinstance(value, tuple) else value
-        if seq == self.seq:
+    def _on_request(self, line):
+        """One APCMD write, on the writer's thread: queue its verb.  Two
+        heads that took the same seq from the bus still make two requests
+        when their verbs differ; the same line twice is one request."""
+        try:
+            seq, verb, _args = command_line.parse(line)
+        except command_line.Refused as exc:
+            self.log.warning("%s: autopilot: APCMD %s", self.NAME, exc.text)
+            self.requests.put(BadLine(line))
             return
-        self.seq = seq
-        self.requests.put(str(self._read("APCMD")).strip().upper())
+        with self.acted_lock:
+            if (seq, verb) in self.acted:
+                self.log.info("%s: autopilot: APCMD %r already acted on",
+                              self.NAME, line)
+                return
+            self.acted.append((seq, verb))
+            self.requests.put(verb)
 
     def close(self):
         if self.enabled:
-            try:
-                self.parent.db_callback_del("APCMDSEQ", self._on_seq)
-            except Exception:
-                pass
+            self.channel.close()
+
+
+class BadLine:
+    """An APCMD write that is not ``"<seq> VERB"``: refused on APMSG, never
+    acted on.  A bare verb is what a head from before AFC9 writes."""
+
+    def __init__(self, line):
+        self.text = 'APCMD "{}" is not "<seq> VERB"'.format(
+            "" if line is None else str(line).strip())[:MSG_MAX]

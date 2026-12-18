@@ -579,7 +579,7 @@ def test_a_listed_setting_must_be_marked_and_kind_has_one_value():
 
 # Roadmap 9.1(c): a command channel is arbitrated by `seq` rather than held to
 # one writer (AER-7036).  Elon granted the panel and the Tessera head on APCMD
-# and APCMDSEQ (AER-7033); FPLCMD's grant is the panel.
+# (AER-7033); FPLCMD's grant is the panel.
 def apcmd(**cols):
     e = {"units": "", "kind": "command", "writers": ["tessera"],
          "pyefis": ["pyefis/instruments/autopilot"]}
@@ -622,7 +622,7 @@ def test_a_key_off_the_command_list_cannot_be_marked_a_command():
     reg = {"VS": {"units": "ft", "kind": "command", "writers": ["aaa", "bbb"]}}
     assert ckw.check_settings(reg) == [
         "VS: writers.yaml marks it `kind: command`, and roadmap 9.1(c) grants only APCMD, "
-        "APCMDSEQ, FPLCMD, COMCMD1, COMCMD2, COMCMD3, COMCMD4, AUDCMD, NAVCMD1, NAVCMD2, FUELCMD as command channels.  "
+        "FPLCMD, COMCMD1, COMCMD2, COMCMD3, COMCMD4, AUDCMD, NAVCMD1, NAVCMD2, FUELCMD as command channels.  "
         "Adding one is a ruling, then a change to COMMAND_KEYS in tools/check_key_writers.py"]
     assert ckw.check_baseline(reg, {})[0].startswith("VS: 2 live writers (aaa, bbb)")
     # Nor is a setting a command channel.
@@ -1097,11 +1097,11 @@ def test_the_read_scan_sees_gdl90_out_through_its_wrappers(catalog):
     assert ("ALTSEL", "canfix") in seen              # map.yaml outputs
     assert ("XPHSISRC", "xplane") in seen            # xplane.yaml dataref_writes
     assert ("MAPRANGE", "tessera") in seen           # tessera page `show`
-    assert ("APCMDSEQ", "mavlink") in seen           # _read wrapper
+    assert ("APCMD", "mavlink") in seen              # _read wrapper
     # A read in a fixgw base class is each subclass's (PROV4 moved the
     # adapters' request reads and `_read` into fixgw/autopilot.py).
     inherited = {(r["key"], r["module"]) for r in reads if "fixgw.autopilot.Adapter" in r["how"]}
-    assert {("APCMD", "xplane"), ("APCMDSEQ", "mavlink")} <= inherited
+    assert {("APCMD", "xplane"), ("APCMD", "mavlink")} <= inherited
     assert ("ALTSEL", "xplane") in seen              # self._read, inherited from Adapter
 
 

@@ -49,6 +49,12 @@ class Clock:
         return self.t
 
 
+def bus_seq(database):
+    """The seq of the APCMD line on the bus, 0 for none."""
+    line = database.read("APCMD")[0].split()
+    return int(line[0]) if line and line[0].isdigit() else 0
+
+
 class Sim:
     """The adapter, its clock, the packets it sent, and the sim's datarefs."""
 
@@ -109,9 +115,9 @@ class Sim:
         return self.db.read(key)[0]
 
     def request(self, verb):
-        """What the control head does: APCMD, then bump APCMDSEQ."""
-        self.db.write("APCMD", verb)
-        self.db.write("APCMDSEQ", self.read("APCMDSEQ") + 1)
+        """What a control head does: one APCMD line, "<seq> VERB", its seq one
+        past the line on the bus (AFC9)."""
+        self.db.write("APCMD", "%d %s" % (bus_seq(self.db) + 1, verb))
 
     def commands(self):
         return [p[5:].decode() for p in self.sent if p[:5] == b"CMND\x00"]
@@ -375,13 +381,12 @@ def test_same_verb_twice_is_two_presses(sim):
     assert sim.commands() == ["sim/autopilot/heading"] * 2
 
 
-def test_baseline_sequence_is_never_replayed(database):
-    database.write("APCMD", "AP")
-    database.write("APCMDSEQ", 41)
+def test_the_line_on_apcmd_at_start_is_never_replayed(database):
+    database.write("APCMD", "41 AP")
     s = Sim(database, dict(CRUISE, servos_on=0))
     s.step()
-    # A client that reconnects re-sends the counter it last wrote.
-    database.write("APCMDSEQ", 41)
+    # A client that reconnects re-sends the line it last wrote.
+    database.write("APCMD", "41 AP")
     s.step()
     assert s.commands() == []
     s.request("AP")
@@ -389,20 +394,37 @@ def test_baseline_sequence_is_never_replayed(database):
     assert s.commands() == ["sim/autopilot/servos_on"]
 
 
-def test_a_counter_that_went_back_to_zero_is_a_request(sim):
-    sim.db.write("APCMDSEQ", 7)
+def test_a_seq_that_went_back_to_one_is_a_request(sim):
+    sim.db.write("APCMD", "7 NAV")
     sim.step()
-    sim.db.write("APCMD", "HDG")
-    sim.db.write("APCMDSEQ", 0)
+    sim.db.write("APCMD", "1 HDG")
     sim.step()
     assert sim.commands()[-1] == "sim/autopilot/heading"
 
 
-def test_rewriting_the_same_counter_is_not_a_request(sim):
-    sim.db.write("APCMD", "HDG")
-    sim.db.write("APCMDSEQ", sim.read("APCMDSEQ"))
+def test_rewriting_the_same_line_is_not_a_request(sim):
+    sim.request("HDG")
     sim.step()
-    assert sim.commands() == []
+    sim.db.write("APCMD", sim.read("APCMD"))
+    sim.step()
+    assert sim.commands() == ["sim/autopilot/heading"]
+
+
+def test_two_heads_with_crossed_presses_and_equal_seqs(sim):
+    """AFC9: two heads read the bus, then press before either sees the
+    other's write, so both send seq 5.  Each request is pressed once.  On the
+    two-key channel (APCMD, then APCMDSEQ) the same presses, interleaved,
+    pressed NAV once and lost HDG; with the counters 5 and 6, NAV twice."""
+    sim.request("FD")                             # seq 1 ...
+    sim.db.write("APCMD", "4 FD")                 # ... to 4
+    sim.step()
+    sim.sent.clear()
+    pyefis = "%d HDG" % (bus_seq(sim.db) + 1)     # each head reads seq 4 ...
+    tessera = "%d NAV" % (bus_seq(sim.db) + 1)
+    sim.db.write("APCMD", pyefis)                  # ... then both write
+    sim.db.write("APCMD", tessera)
+    sim.step()
+    assert sorted(sim.commands()) == ["sim/autopilot/NAV", "sim/autopilot/heading"]
 
 
 def test_unknown_request_is_refused_on_apmsg(sim):
