@@ -108,6 +108,7 @@ class Steer(XplaneAdapter):
         self.next_send = None
         # A flag an earlier run left set is cleared at start.
         self.clear_until = None
+        self.started = False        # the plugin's loop ran start()
         self.enabled = self._keys_present()
 
     def _keys_present(self):
@@ -140,6 +141,7 @@ class Steer(XplaneAdapter):
         return float(crs[0]), float(cdi[0])
 
     def start(self):
+        self.started = True
         self.clear_until = self.clock() + CLEAR_REPEAT_S
 
     def poll(self):
@@ -179,7 +181,10 @@ class Steer(XplaneAdapter):
 
     def stop(self):
         """Give the needle back.  Three copies: there is no later pass to
-        repeat a lost one."""
+        repeat a lost one.  A plugin that never started (refused beside
+        ``demo``) sends nothing: it never steered, and its socket is closed."""
+        if not self.started:
+            return
         if self.steering:
             self.log.info("xplane: GPS steering off: the plugin stops")
         self.steering = False

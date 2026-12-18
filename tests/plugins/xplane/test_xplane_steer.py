@@ -181,7 +181,14 @@ def test_expired_guidance_clears_the_flag(bench):
     _cleared(bench)
 
 
+def test_stop_without_start_sends_nothing(bench):
+    """A plugin that refused to start (beside demo) never ran the loop."""
+    bench.steer.stop()
+    assert bench.drefs() == []
+
+
 def test_stop_clears_the_flag(bench):
+    bench.steer.start()
     bench.poll()
     bench.drefs()
     bench.steer.stop()
