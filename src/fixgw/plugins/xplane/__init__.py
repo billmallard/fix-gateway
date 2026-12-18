@@ -104,6 +104,7 @@ from fixgw.plugins.xplane.com import Com
 from fixgw.plugins.xplane.crossfill import Crossfill
 from fixgw.plugins.xplane.nav import Nav
 from fixgw.plugins.xplane.steer import Steer
+from fixgw.plugins.xplane.xpdr import Xpdr
 
 # Plugins that write the same flight keys. Loading one of them alongside this
 # plugin gives each key two writers, and the last write silently wins.
@@ -124,6 +125,9 @@ ADAPTERS = [
     # X-Plane as the NAV radios (NAVR1): both frequencies and the received
     # ident to the bus, and the pilot's tune and swap requests to the sim.
     Entry("nav", udp(Nav)),
+    # X-Plane as the transponder (XPDR1): code, mode, reply, IDENT and
+    # flight ID to the bus, and the pilot's XPDRCMD requests to the sim.
+    Entry("xpdr", udp(Xpdr)),
     # X-Plane as the audio panel's mixer (AUD1): the audio plugin's state for
     # stations 1 and 2 to the sim's audio panels, read back for AUDACK. With
     # no enabled: of its own, it follows a top-level audio_mixer: xplane in

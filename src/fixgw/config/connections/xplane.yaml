@@ -320,6 +320,27 @@ xplane:
         frequency_scale: 10.0
 
     # ---------------------------------------------------------------------
+    # X-Plane as the transponder (XPDR1, doc/transponder_keys.md). Off by
+    # default. Writes XPDRCODE, XPDRMODE, XPDRREPLY, XPDRIDENT and XPDRFLTID
+    # from transponder_code, transponder_mode, transponder_light,
+    # transponder_id and flight_id; with rel_xpndr failed every one is
+    # written fail. X-Plane reports no transponder altitude and no ADS-B Out
+    # state, so XPDRALT and XPDRADSB are not written. The pilot's requests
+    # go to the sim over XPDRCMD = "<seq> VERB [arg]": CODE dddd, VFR,
+    # MODE OFF|STBY|ON|ALT|GND, IDENT, FLTID id (up to 7 letters and
+    # digits). A code with a digit 8 or 9, or another verb, is refused. The
+    # bus shows a change when the sim reports it; a code or mode with a
+    # request on its way keeps its value for up to 2 s, until the sim shows
+    # it. Do not add transponder rows to datarefs: or dataref_writes:.
+    #   vfr_code: the code VFR sets, four digits 0-7 (1200; AIM 4-1-20.a.5
+    #             names 1202, 1255 and 1277 for other flights). Another
+    #             value keeps the adapter off.
+    # ---------------------------------------------------------------------
+    xpdr:
+        enabled: false
+        vfr_code: 1200
+
+    # ---------------------------------------------------------------------
     # X-Plane as the audio panel's mixer (AUD1, database/audio_panel.yaml).
     # Goes with the audio plugin's mixer: xplane (connections/audio.yaml).
     # When AUDSEQ moves, stations 1 and 2's mic select and receiver listens
