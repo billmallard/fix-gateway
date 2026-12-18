@@ -241,3 +241,84 @@ def test_a_failed_input_still_writes_zero_and_fail(stock_wind):
     for key in ("WINDSPD", "WINDDIR", "HWIND", "XWIND"):
         value, _, _, _, fail, _ = db.read(key)
         assert (value, fail) == (0.0, True), key
+
+
+# --- The closed gate holds the last good wind (SAFETY, AER-8365, H1-H4) -----
+
+
+def _turn(db, clock, seconds, head, dt=0.5):
+    """Banked 30 deg, HEAD swung to `head` with the ground track not yet
+    following: the GPS-lag picture, which the triangle reads as wind."""
+    end = clock.t + seconds
+    while clock.t < end:
+        clock.t += dt
+        db.write("ROLL", 30.0)  # the bank comes before the heading moves
+        db.write("ALAT", 0.0)
+        db.write("MAGVAR", -10.0)
+        db.write("TRACK", TRACKM_270_20 + 10.0)
+        db.write("GS", GS_270_20)
+        db.write("TAS", 120.0)
+        db.write("HEAD", head)
+
+
+def test_a_turn_holds_the_wind_from_before_it_under_bad(stock_wind):
+    db, clock = stock_wind
+    _fly(db, clock, 6.0, alat=0.0)
+    assert _bad(db) == []
+    _turn(db, clock, 10.0, head=20.0)
+    assert _bad(db) == ["WINDSPD", "WINDDIR", "HWIND", "XWIND"]
+    # The triangle alone would read about 22 kt from 109 here; the held wind
+    # is the 270/20 from before the turn ...
+    assert db.read("WINDSPD")[0] == pytest.approx(20.0, abs=2.0)
+    assert db.read("WINDDIR")[0] == pytest.approx(270.0, abs=5.0)
+    # ... resolved against the current heading, 020: 250 deg off the nose.
+    assert db.read("HWIND")[0] == pytest.approx(-6.8, abs=1.0)
+    assert db.read("XWIND")[0] == pytest.approx(-18.8, abs=1.0)
+    # Through the settle after the roll-out it is still the held wind; then the
+    # computed wind, good.
+    _fly(db, clock, 3.0, alat=0.0)
+    assert _bad(db) == ["WINDSPD", "WINDDIR", "HWIND", "XWIND"]
+    _fly(db, clock, 3.0, alat=0.0)
+    assert _bad(db) == []
+    assert db.read("WINDSPD")[0] == pytest.approx(20.0, abs=2.0)
+
+
+def test_a_failure_drops_the_held_wind(stock_wind):
+    db, clock = stock_wind
+    _fly(db, clock, 6.0, alat=0.0)
+    db.get_raw_item("TAS").fail = True
+    assert (db.read("WINDSPD")[0], db.read("WINDSPD")[4]) == (0.0, True)
+    db.get_raw_item("TAS").fail = False
+    # Back in a turn with nothing held: the computed value under bad, not
+    # fail, and not the 20 kt from before the failure.
+    _turn(db, clock, 2.0, head=20.0)
+    spd = db.read("WINDSPD")
+    assert spd[3] is True and spd[4] is False
+    assert db.read("WINDDIR")[0] == pytest.approx(109.0, abs=5.0)  # the phantom
+
+
+def test_with_nothing_held_a_closed_gate_writes_the_computed_value(stock_wind):
+    # From power-on (on the ground the gate is closed until the first good
+    # wind), as today: the computed value under bad.
+    db, clock = stock_wind
+    _turn(db, clock, 6.0, head=20.0)
+    spd = db.read("WINDSPD")
+    assert spd[3] is True and spd[4] is False
+    assert db.read("WINDDIR")[0] == pytest.approx(109.0, abs=5.0)  # the phantom
+
+
+def test_a_wind_from_a_bad_input_is_never_held(stock_wind):
+    # H1: only a wind computed from good inputs is held. HEAD is not a gate
+    # key, so a bad HEAD of 020 leaves the gate open and goes out as the
+    # computed (phantom) wind under bad. The turn that follows holds the 270/20
+    # from before it, not that. (A bad TAS or GS would close the gate itself.)
+    db, clock = stock_wind
+    _fly(db, clock, 6.0, alat=0.0)
+    db.get_raw_item("HEAD").bad = True
+    db.write("HEAD", 20.0)
+    assert db.read("HEAD")[3] is True
+    assert db.read("WINDSPD")[3] is True
+    assert db.read("WINDDIR")[0] == pytest.approx(109.0, abs=5.0)  # computed, not held
+    db.write("ROLL", 30.0)
+    assert db.read("WINDDIR")[0] == pytest.approx(270.0, abs=5.0)
+    assert db.read("WINDSPD")[0] == pytest.approx(20.0, abs=2.0)
