@@ -37,7 +37,8 @@ def _compute_config():
 
 def _functions(outputs):
     cc, _ = _compute_config()
-    return [f for f in cc["compute"]["functions"] if f["output"] in outputs]
+    return [f for f in cc["compute"]["functions"]
+            if isinstance(f["output"], str) and f["output"] in outputs]
 
 
 # --- The shipped database, default.ini and the whole shipped compute.yaml ---
