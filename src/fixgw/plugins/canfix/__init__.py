@@ -120,7 +120,9 @@ class MainThread(threading.Thread):
                         continue
                     # A transponder on CAN reports on 1236-1239, which no
                     # map row can carry (XPDR6)
-                    if self.parent.xpdr.receive(msg):
+                    if msg.arbitration_id in xpdr.REPORTS and self.parent.xpdr.receive(
+                        msg
+                    ):
                         continue
                     if self.interesting[msg.arbitration_id]:
                         try:
