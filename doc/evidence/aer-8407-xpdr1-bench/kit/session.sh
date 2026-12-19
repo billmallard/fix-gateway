@@ -19,6 +19,8 @@ start)
         > "$D/gateway.log" 2>&1 < /dev/null &
     sleep 6
     alive "$D/fixgw.pid" || { say "start: private gateway died: $(tail -3 "$D/gateway.log" | tr '\n' ' ')"; exit 1; }
+    # env.sh, if present, sets SETTLE_S and HEALTH for this session.
+    [ -f "$D/env.sh" ] && . "$D/env.sh" && export SETTLE_S HEALTH
     setsid sh -c "echo \$\$ > '$D/xpdr1.pid'; cd '$D'; exec '$PY' '$D/xpdr1.py' '$D' $(cat "$D/XP")" \
         > "$D/xpdr1.out" 2>&1 < /dev/null &
     sleep 1

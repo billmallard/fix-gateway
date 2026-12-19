@@ -44,6 +44,10 @@ VFR_CODE = int(os.environ.get("VFR_CODE", "1202"))   # the kit's xplane.yaml
 # aircraft and couples the autopilot in its first minute or so, and a
 # situation load would reset the transponder under a case.
 SETTLE_S = float(os.environ.get("SETTLE_S", "120"))
+# An external-controller session (the autopilot left off) holds the sim
+# paused until it is released: with HEALTH set, wait for the driver's
+# phase "flying" before the settle, so no case runs in the paused hold.
+HEALTH = os.environ.get("HEALTH", "")
 
 truth, bus, lock = {}, {}, threading.Lock()
 truthf = open(os.path.join(D, "truth.jsonl"), "a")
@@ -218,6 +222,14 @@ def heard_after(dref, t0):
     return v is not None and v[1] > t0
 
 
+def phase():
+    """The flying session's phase on the driver's /health, or None."""
+    import urllib.request
+    with urllib.request.urlopen(HEALTH, timeout=3) as r:
+        flying = json.load(r).get("flying") or {}
+    return flying.get("phase")
+
+
 def wait(cond, timeout):
     end = time.time() + timeout
     while time.time() < end and not stopped():
@@ -274,7 +286,8 @@ def lamp(name, seconds, expect_lit):
     if expect_lit:
         ok = sim_lit > 0 and bus_lit > 0 and bus_flagged == 0
     else:
-        ok = sim_lit == 0 and bus_lit == 0 and bus_flagged == 0
+        # X-Plane's own light may blink here (XPB-031); the bus must not.
+        ok = bus_lit == 0 and bus_flagged == 0
     step(name, "PASS" if ok else "FAIL", samples=n, sim_lit=sim_lit,
          bus_lit=bus_lit, bus_flagged=bus_flagged)
 
@@ -290,10 +303,16 @@ def main():
     step("0 X-Plane answering; the bus reports the sim's transponder", "PASS" if up else "FAIL")
     if not up:
         return
+    if HEALTH:
+        flying = wait(lambda: phase() == "flying", 900)
+        step("the driver's phase is flying", "PASS" if flying else "FAIL")
     step("waiting %.0f s for the driver to settle" % SETTLE_S)
     end = time.time() + SETTLE_S
     while time.time() < end and not stopped():
         time.sleep(0.5)
+    if stopped():
+        step("the session ended before the cases; nothing was sent")
+        return
     orig = sim()
     step("original transponder", orig=orig)
     cmd = b("XPDRCMD")[0] or ""
@@ -315,9 +334,17 @@ def cases():
 
     # Each mode, and the reply lamp in a replying mode and a silent one.
     mode_case("B MODE STBY", "STBY", 1)
-    lamp("B2 reply lamp in STBY: neither the sim's light nor XPDRREPLY lights", 4.0, False)
+    lamp("B2 reply lamp in STBY: XPDRREPLY stays dark, whatever X-Plane's light does", 4.0, False)
     mode_case("C MODE ON", "ON", 2)
-    mode_case("D MODE GND", "GND", 5)
+    # Airborne, X-Plane's transponder may leave GND for ALT on its own
+    # (XPB-032); the bus shows what it chose, after the 2 s settle.
+    t0, line = command("MODE GND")
+    took = wait(lambda: sim()["mode"] == 5, 3.0)
+    time.sleep(2.5)
+    m = sim()["mode"]
+    ok = m is not None and num("XPDRMODE") == SIM_MODE.get(m) and good("XPDRMODE")
+    step("D MODE GND: the bus shows the mode X-Plane holds", "PASS" if ok else "FAIL",
+         request="XPDRCMD;" + line, sim_took_gnd=took, sim_mode_after=m)
     mode_case("E MODE OFF", "OFF", 0)
     mode_case("F MODE ALT", "ALT", 3)
     lamp("G reply lamp in ALT: the sim's light and XPDRREPLY both light", 15.0, True)
