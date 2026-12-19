@@ -52,7 +52,7 @@ keys:
   - {id: 1, view: XPDR, label: CODE, show: XPDRCODE, format: "{:04.0f}", entry: true, annunciate: *special}
   - {id: 2, view: XPDR, text: IDENT, press: {command: XPDRCMD, verb: IDENT, from: XPDRIDENT}}
   - {id: 3, view: XPDR, label: VFR CODE, text: VFR, press: {command: XPDRCMD, verb: VFR}}
-  - {id: 4, view: XPDR, label: BKSP / HOLD ALL, text: CLR, press: {entry: back}}
+  - {id: 4, view: XPDR, label: BKSP/HOLD ALL, text: CLR, press: {entry: back}}
   - {id: 5, view: XPDR, text: STBY, words: [ACTIVE, MODE], press: {command: XPDRCMD, verb: MODE STBY, from: XPDRMODE, value: 1}}
   - {id: 6, view: XPDR, text: "ON", words: [ACTIVE, MODE], press: {command: XPDRCMD, verb: MODE ON, from: XPDRMODE, value: 2}}
   - {id: 7, view: XPDR, text: ALT, words: [ACTIVE, MODE], press: {command: XPDRCMD, verb: MODE ALT, from: XPDRMODE, value: 3}}
