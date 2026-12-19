@@ -15,7 +15,8 @@ committed records:
                                      may only shrink.
 
 and a third, `tests/arch/concept_names.yaml`, which pins where the classes
-named for the route concepts (`Waypoint`, `Leg`, ...) are defined.
+named for the route concepts (`Waypoint`, `Leg`, ...), or shaped like a
+waypoint by their fields, are defined.
 
 The write detection is a port of the ARCH0 inventory (maos-workspace
 `makerplane/briefs/architecture_audit/inventory.py`): an AST walk over the
@@ -2047,11 +2048,43 @@ def concept_of(name, names):
     return max(ends, key=len) if ends else None
 
 
+# CONCEPT2 (AER-8410): a class whose fields hold an ident and both lat and lon
+# is a waypoint shape whatever its name (`PathFix`, `XfplEntry` passed the
+# name check).
+SHAPE_IDENTS = {"id", "ident", "fix_id", "icao"}
+EXEMPT = "exempt"
+
+
+def factory_fields(call):
+    """The field names a namedtuple/NamedTuple/TypedDict/make_dataclass call
+    declares, as far as they are literal."""
+    if len(call.args) < 2:
+        return []
+    spec = call.args[1]
+    if isinstance(spec, ast.Constant) and isinstance(spec.value, str):
+        return spec.value.replace(",", " ").split()
+    if isinstance(spec, ast.Dict):
+        return [k.value for k in spec.keys if isinstance(k, ast.Constant)]
+    out = []
+    for e in getattr(spec, "elts", []):
+        if isinstance(e, ast.Tuple) and e.elts:
+            e = e.elts[0]
+        if isinstance(e, ast.Constant):
+            out.append(e.value)
+    return out
+
+
+def is_waypoint_shape(fields):
+    fields = set(fields)
+    return bool(fields & SHAPE_IDENTS) and {"lat", "lon"} <= fields
+
+
 def concept_definitions(root, names):
-    """name -> sorted files defining a class (or a namedtuple/TypedDict) of
-    that name, in src/ and tools/, for each name that is listed or ends with
-    a listed name."""
-    out = defaultdict(set)
+    """(named, shapes): name -> sorted files defining a class (or a
+    namedtuple/TypedDict) of that name, in src/ and tools/, for each name that
+    is listed or ends with a listed name; and name -> sorted files defining one
+    whose fields make it a waypoint shape."""
+    out, shapes = defaultdict(set), defaultdict(set)
     for top in ("src", "tools"):
         for path in walk(os.path.join(root, top), {".py"}):
             rel = os.path.relpath(path, root).replace(os.sep, "/")
@@ -2060,19 +2093,42 @@ def concept_definitions(root, names):
             except SyntaxError:
                 continue
             for n in ast.walk(tree):
-                if isinstance(n, ast.ClassDef) and concept_of(n.name, names):
-                    out[n.name].add(rel)
+                if isinstance(n, ast.ClassDef):
+                    defined = [n.name]
+                    fields = [s.target.id for s in n.body
+                              if isinstance(s, ast.AnnAssign) and isinstance(s.target, ast.Name)]
                 elif isinstance(n, ast.Assign) and isinstance(n.value, ast.Call) and \
                         call_name(n.value) in TYPE_FACTORIES:
-                    for t in n.targets:
-                        if isinstance(t, ast.Name) and concept_of(t.id, names):
-                            out[t.id].add(rel)
-    return {k: sorted(v) for k, v in out.items()}
+                    defined = [t.id for t in n.targets if isinstance(t, ast.Name)]
+                    fields = factory_fields(n.value)
+                else:
+                    continue
+                for name in defined:
+                    if concept_of(name, names):
+                        out[name].add(rel)
+                    if is_waypoint_shape(fields):
+                        shapes[name].add(rel)
+    return {k: sorted(v) for k, v in out.items()}, {k: sorted(v) for k, v in shapes.items()}
 
 
 def check_concepts(root, allowed):
     fails = []
-    found = concept_definitions(root, set(allowed))
+    allowed = dict(allowed)
+    exempt = allowed.pop(EXEMPT, None) or {}
+    found, shapes = concept_definitions(root, set(allowed))
+    for name, files in sorted(shapes.items()):
+        for f in files:
+            if name in found or f in (exempt.get(name) or []):
+                continue  # the name rule judges a guarded name
+            fails.append("class %s: defined in %s; its fields hold an ident and lat/lon, so it "
+                         "is a waypoint shape, and concept_names.yaml does not list %s.  Use an "
+                         "existing waypoint shape; listing %s in tests/arch/concept_names.yaml "
+                         "(under `exempt` if it is not a waypoint) is an architecture change "
+                         "(ORG-018) for review" % (name, f, name, name))
+    for name, files in sorted(exempt.items()):
+        for f in sorted(set(files or []) - set(shapes.get(name, []))):
+            fails.append("class %s: concept_names.yaml exempts it in %s, which no longer defines "
+                         "it as a waypoint shape; remove the file from the list" % (name, f))
     for name in sorted(set(allowed) | set(found)):
         have, ok = set(found.get(name, [])), set(allowed.get(name) or [])
         concept = concept_of(name, allowed)

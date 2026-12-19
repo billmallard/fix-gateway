@@ -834,6 +834,54 @@ def test_a_class_named_for_a_concept_by_its_suffix_fails(tmp_path):
     assert fails[1].startswith("class FooPoint: concept_names.yaml lists src/fixgw/plugins/ccc/")
 
 
+def test_a_class_with_waypoint_fields_fails_whatever_its_name(tmp_path):
+    # CONCEPT2 (AER-8410): `PathFix(id, lat, lon, slot)` and
+    # `XfplEntry(id, type, via, lat, lon)` passed the name check.
+    root = tree(tmp_path, {"src/fixgw/plugins/aaa/model.py": "class Foo:\n    id: str\n"
+                                                             "    lat: float\n    lon: float\n"})
+    fails = ckw.check_concepts(root, {"Waypoint": []})
+    assert fails == ["class Foo: defined in src/fixgw/plugins/aaa/model.py; its fields hold an "
+                     "ident and lat/lon, so it is a waypoint shape, and concept_names.yaml does "
+                     "not list Foo.  Use an existing waypoint shape; listing Foo in "
+                     "tests/arch/concept_names.yaml (under `exempt` if it is not a waypoint) is "
+                     "an architecture change (ORG-018) for review"]
+    # Listed by name, it is allowed where listed and nowhere else.
+    assert ckw.check_concepts(root, {"Foo": ["src/fixgw/plugins/aaa/model.py"]}) == []
+    assert ckw.check_concepts(root, {"Foo": ["src/fixgw/plugins/bbb/model.py"]})[0].startswith(
+        "class Foo: defined in src/fixgw/plugins/aaa/model.py, and concept_names.yaml allows it "
+        "only in src/fixgw/plugins/bbb/model.py")
+
+
+def test_waypoint_fields_are_read_from_each_class_form(tmp_path):
+    root = tree(tmp_path, {"src/fixgw/plugins/aaa/model.py":
+                           "import collections, typing, dataclasses\n"
+                           "A = collections.namedtuple('A', 'ident lat lon')\n"
+                           "B = collections.namedtuple('B', ['fix_id', 'lat', 'lon'])\n"
+                           "C = typing.NamedTuple('C', [('icao', str), ('lat', float), ('lon', float)])\n"
+                           "D = typing.TypedDict('D', {'id': str, 'lat': float, 'lon': float})\n"
+                           "E = dataclasses.make_dataclass('E', ['id', ('lat', float), 'lon'])\n"
+                           "class F(typing.NamedTuple):\n    ident: str\n    lat: float\n    lon: float\n"
+                           # Not shapes: no ident, or only one of lat/lon, or a name not a field.
+                           "class G:\n    name: str\n    lat: float\n    lon: float\n"
+                           "class H:\n    id: str\n    lat: float\n    lng: float\n"
+                           "class I:\n    id = 0\n    lat: float\n    lon: float\n"})
+    fails = ckw.check_concepts(root, {})
+    assert [f.split(":")[0] for f in fails] == ["class %s" % c for c in "ABCDEF"]
+
+
+def test_an_exempt_shape_passes_and_a_stale_exemption_fails(tmp_path):
+    root = tree(tmp_path, {"src/fixgw/plugins/aaa/traffic.py": "class Target:\n    ident: str\n"
+                                                               "    lat: float\n    lon: float\n",
+                           "src/fixgw/plugins/aaa/fd.py": "class FDTarget:\n    pass\n"})
+    exempt = {"Target": ["src/fixgw/plugins/aaa/traffic.py"]}
+    # An exempt name is not guarded: FDTarget, which ends with it, passes.
+    assert ckw.check_concepts(root, {"Waypoint": [], "exempt": exempt}) == []
+    exempt["Target"].append("src/fixgw/plugins/aaa/gone.py")
+    assert ckw.check_concepts(root, {"exempt": exempt}) == [
+        "class Target: concept_names.yaml exempts it in src/fixgw/plugins/aaa/gone.py, which no "
+        "longer defines it as a waypoint shape; remove the file from the list"]
+
+
 def test_generate_reproduces_the_committed_records(catalog, tmp_path):
     # The committed register and baseline are exactly what the scan states,
     # with the datum and pyEfis entries carried over.
