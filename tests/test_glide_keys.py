@@ -3,8 +3,9 @@
 # aux slot, from pyEfis docs/glide_guidance.md section 2 as ratified in
 # MAOS-DESIGN roadmap section 9.1 (Bill, AER-7991, 2026-12-14). The `database`
 # fixture loads the shipped database.yaml, so every test here reads the keys
-# as the default configuration defines them. No writer exists yet: each
-# key's writers.yaml row says, in `no_writer`, which row adds it.
+# as the default configuration defines them. GLIDE3 (AER-8478) added the
+# writer of every GLD* key, the glide plugin; MAPGLIDE's row still says, in
+# `no_writer`, that GLIDE5 adds it.
 # doc/glide_keys.md is the contract in prose; a test keeps its table and the
 # yaml in step.
 import os
@@ -141,13 +142,23 @@ def test_no_gld_key_carries_an_aux():
         assert not item.get("aux"), item["key"]
 
 
-def test_every_key_is_registered_with_the_row_that_adds_its_writer():
+# GLIDE3 (AER-8478) replaced every GLD* key's no_writer with its writer, the
+# glide plugin; MAPGLIDE waits for GLIDE5.
+WRITTEN_BY = {"GLIDE3": "glide"}
+
+
+def test_every_key_is_registered_with_its_writer_or_the_row_that_adds_it():
     reg = yaml.safe_load(REGISTER.read_text())
     for key, spec in CONTRACT.items():
         e = reg[key]
         assert e["units"] == spec[3], key
-        assert not any(e.get(f) for f in ckw.REGISTER_LISTS), key
-        assert e["no_writer"].startswith(spec[6] + " "), key
+        if spec[6] in WRITTEN_BY:
+            assert e.get("writers") == [WRITTEN_BY[spec[6]]], key
+            assert "no_writer" not in e, key
+            assert not any(e.get(f) for f in ckw.REGISTER_LISTS if f != "writers"), key
+        else:
+            assert not any(e.get(f) for f in ckw.REGISTER_LISTS), key
+            assert e["no_writer"].startswith(spec[6] + " "), key
     # No register row for a key the database does not define.
     extra = {k for k in reg if k.startswith("GLD")} - GLD
     assert not extra
