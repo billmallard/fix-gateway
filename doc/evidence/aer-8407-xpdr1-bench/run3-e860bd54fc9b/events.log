@@ -1,0 +1,8 @@
+2026-12-19T10:25:31Z waiting for e860bd54fc9b
+2026-12-19T10:25:31Z health {"flying": {"id": "e860bd54fc9b", "requester": "AVIONICS", "issue": "AER-8407", "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\0a168b21-xpdr1-v27-transponder-ext.yaml", "started": "2026-12-19T10:25:26+00:00", "phase": null}, "queue": [], "in_window_now": true, "hands_off": false, "error": null}
+2026-12-19T10:25:31Z flying -> on-start
+2026-12-19T10:25:38Z start: fixgw 1356699 (12e87736), xpdr1.py 1356710, X-Plane 10.110.10.167 49000
+2026-12-19T10:25:38Z hook: sh session.sh start rc=0 2026-12-19T10:25:38Z start: fixgw 1356699 (12e87736), xpdr1.py 1356710, X-Plane 10.110.10.167 49000
+2026-12-19T10:28:00Z session over -> on-end
+2026-12-19T10:28:01Z stop: 17 PASS, 2 FAIL
+2026-12-19T10:28:01Z hook: sh session.sh stop rc=0 2026-12-19T10:28:01Z stop: 17 PASS, 2 FAIL
