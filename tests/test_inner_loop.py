@@ -32,6 +32,12 @@ class Recorder(plugin_base.PluginBase):
         super().db_write(key, value)
 
 
+def errors(caplog):
+    """The ERROR lines only: under the full suite caplog also holds DEBUG
+    records an earlier test left the loggers set for."""
+    return [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+
+
 def send(database, what):
     """What the guidance computer does: one ILCMD line, seq one past the bus's."""
     line = database.read("ILCMD")[0].split()
@@ -190,7 +196,7 @@ def test_a_second_autopilot_source_stays_off_and_says_who_holds_it(database, cap
     with caplog.at_level(logging.ERROR):
         second = mav_ap.Autopilot(Recorder("mavlink"))
     assert second.enabled is False
-    assert caplog.messages == [
+    assert errors(caplog) == [
         "mavlink: autopilot source off: xplane already writes the autopilot keys"]
     # And it stays silent: no request channel, nothing written.
     second.heartbeat(7)
@@ -220,7 +226,7 @@ def test_a_second_inner_loop_stays_off(database, caplog):
     with caplog.at_level(logging.ERROR):
         second = StandIn(Recorder("other"))
     assert second.enabled is False
-    assert caplog.messages == [
+    assert errors(caplog) == [
         "standin: inner loop off: standin already writes the inner-loop keys"]
     first.close()
     assert StandIn(Recorder("third")).enabled
