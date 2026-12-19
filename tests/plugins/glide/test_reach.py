@@ -238,3 +238,34 @@ def test_unknown_terrain_on_an_airport_path_is_no_terrain():
 
     with pytest.raises(reach.NoTerrain):
         reach.airports(p, s, hole, [airport("A", 0.0, 3.0)], 0.25)
+
+
+def test_unknown_terrain_past_a_ridge_that_already_rules_an_airport_out_is_not_no_terrain():
+    # Architecture's case on fix-gateway#632.  Still air, 8,000 ft: an
+    # 8,000 ft ridge from 2.4 to 3.4 nm east, and terrain unknown beyond 5 nm
+    # east.  The ring ends at the ridge, so its unknown ground is not needed,
+    # and an airport 8 nm east is ruled out by the ridge before the path
+    # reaches the unknown ground: out of reach, not blind, so the ring
+    # stands.  The same unknown ground before any ridge is still NO TERRAIN.
+    p, s = perf(), state(talt_ft=8000.0, dalt_ft=0.0, track_true=90.0)
+    ridge_e = ridge(2.4, 3.4, 8000.0, bearing_lo=80.0, bearing_hi=100.0)
+
+    def blind_east(lats, lons):
+        t = ridge_e(lats, lons)
+        d = distance_from_start(lats, lons)
+        east = (np.asarray(lons) - START[1]) > 0.05
+        return np.where((d > 5.0) & east, np.nan, t)
+
+    r = reach.ring(p, s, blind_east, [90.0, 270.0], 0.25, 400.0)
+    assert 2.25 <= r[0] <= 2.5 and r[1] > 10.0        # the step holding the face
+    assert reach.airports(p, s, blind_east, [airport("EAST", 90.0, 8.0)], 0.25) == []
+    west = airport("WEST", 270.0, 4.0)
+    assert [a["ident"] for a in reach.airports(p, s, blind_east, [west], 0.25)] == ["WEST"]
+
+    def blind_no_ridge(lats, lons):
+        d = distance_from_start(lats, lons)
+        east = (np.asarray(lons) - START[1]) > 0.05
+        return np.where((d > 5.0) & east, np.nan, 0.0)
+
+    with pytest.raises(reach.NoTerrain):
+        reach.airports(p, s, blind_no_ridge, [airport("EAST", 90.0, 8.0)], 0.25)

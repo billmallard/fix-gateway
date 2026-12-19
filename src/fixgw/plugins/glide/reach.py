@@ -196,7 +196,8 @@ def airports(perf, state, sampler, candidates, step_nm):
 
     ``candidates``: rows with ``ident``, ``lat``, ``lon``, ``elev_ft`` and
     ``runway_ft``.  Raises NoTerrain when unknown terrain lies on the path to
-    a candidate."""
+    a candidate before the path is under the arrival height, the ring's rule
+    for a radial."""
     if not candidates:
         return []
     brg = np.array([geo.bearing_deg(state.lat, state.lon, c["lat"], c["lon"]) for c in candidates])
@@ -211,13 +212,18 @@ def airports(perf, state, sampler, candidates, step_nm):
         on_way = dist[r] < far[r]
         with np.errstate(invalid="ignore"):
             margin = h[r, on_way] - terrain[r, on_way]
-        if np.isnan(margin).any():
+            under = margin < perf.arrival_ft
+        unknown = np.isnan(margin)
+        # The ring's rule (_end): unknown terrain counts only before the
+        # path is already under the arrival height.  A candidate the path
+        # has ruled out by then is out of reach, not blind.
+        if under.any() and (not unknown.any() or under.argmax() < unknown.argmax()):
+            continue
+        if unknown.any():
             raise NoTerrain
         arrive = h[r, -1] - c["elev_ft"]
-        if not np.isfinite(arrive):
-            continue                          # no reach on its bearing
-        if (margin < perf.arrival_ft).any() or arrive < perf.arrival_ft:
-            continue
+        if not np.isfinite(arrive) or arrive < perf.arrival_ft:
+            continue                          # no reach on its bearing, or short
         out.append(dict(c, brg_true=float(brg[r]), dist_nm=float(far[r]),
                         arrive_ft=float(arrive)))
     out.sort(key=lambda a: (a["dist_nm"], a["ident"]))
