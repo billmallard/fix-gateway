@@ -27,7 +27,8 @@ Items are declared in YAML. A representative one:
 |---|---|
 | `key` | the name everything references (`IAS`, `ALT`, `OILP1`, `NAV1CRS`) |
 | `type` | `float`, `int`, `bool`, or `str` |
-| `min` / `max` | bounds — writes outside are **clamped**, not rejected |
+| `min` / `max` | bounds — writes outside are **clamped**, not rejected. On an index key `max` is the highest valid value, inclusive, not the number of values |
+| `values` | an index key's value names, as a map (`values: {0: NAV1, 1: NAV2, 2: GPS, 3: GPS2}`); `min` is the lowest and `max` the highest. Optional; the database keeps it on the item and enforces nothing with it |
 | `units` | for display; the value is stored in these units |
 | `initial` | value set at startup |
 | `tol` | **time-to-live in ms**: if not rewritten within `tol`, the item goes `old` (see below). `0`, the default, disables staleness |
