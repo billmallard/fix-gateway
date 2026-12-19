@@ -389,6 +389,15 @@ def test_the_reply_light_is_xpdrreply(sim):
     assert sim.bus("XPDRREPLY") == (True, *GOOD)
 
 
+def test_the_reply_light_reads_false_in_off_and_stby(sim):
+    """X-Plane's light keeps blinking in OFF and STBY (XPB-031, session
+    e860bd54fc9b); a transponder there does not reply."""
+    for sim_mode, lit in ((0, False), (1, False), (2, True), (3, True),
+                          (4, True), (5, True), (6, True), (7, True)):
+        sim.reply(mode=float(sim_mode), light=1.0)
+        assert sim.bus("XPDRREPLY") == (lit, *GOOD), sim_mode
+
+
 def test_fltid_is_written_byte_by_byte_and_shows_from_the_report(sim):
     sim.reply()
     sim.ask("1 FLTID mpx7")

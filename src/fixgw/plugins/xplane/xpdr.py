@@ -42,6 +42,11 @@ a code or mode request the bus keeps the value it showed last until the sim
 reports the value asked for, or ``SETTLE_S`` passes, when it is let go and
 logged and the sim's own value is published.  No retries, no ack key.
 
+**The reply light.**  ``XPDRREPLY`` is X-Plane's ``transponder_light`` while
+the sim's mode replies (ON, ALT, GND, TEST), and false in OFF and STBY: the
+sim's light keeps blinking there (XPB-031, session ``e860bd54fc9b``), and a
+transponder in OFF or STBY does not reply.
+
 **Faults.**  Nothing is written unless every subscribed dataref was heard
 within ``FRESH_S``, so the keys go old by their tol.  With ``rel_xpndr``
 failed, every reported key is written ``fail``.  Every write sets every
@@ -86,6 +91,11 @@ SIM_MODE = {0: 0, 1: 1, 2: 2, 3: 3, 4: 5, 5: 4, 6: 3, 7: 3}
 MODES = {"OFF": (0, 0), "STBY": (1, 1), "ON": (2, 2), "ALT": (3, 3),
          "GND": (5, 4)}
 VERBS = ("CODE", "VFR", "MODE", "IDENT", "FLTID")
+
+# XPDRMODE values in which a transponder replies.  X-Plane's
+# transponder_light keeps blinking in OFF and STBY (XPB-031), but a
+# transponder in either does not reply, so XPDRREPLY reads false there.
+REPLYING = (2, 3, 4, 5)
 
 FRESH_S = 1.0    # every dataref heard within this, or nothing is published
 SETTLE_S = 2.0   # a code or mode the sim has not shown by now is let go
@@ -230,9 +240,9 @@ class Xpdr(XplaneAdapter):
         self.parent.db_get_item("XPDRMODE").set(
             0 if mode is None else mode, old=False, bad=False,
             fail=failed or mode is None, secfail=False)
+        replying = self.raw["light"] > 0.5 and sim_mode in REPLYING
         self.parent.db_get_item("XPDRREPLY").set(
-            self.raw["light"] > 0.5, old=False, bad=False, fail=failed,
-            secfail=False)
+            replying, old=False, bad=False, fail=failed, secfail=False)
         self.parent.db_get_item("XPDRIDENT").set(
             self.raw["ident"] > 0.5, old=False, bad=False, fail=failed,
             secfail=False)
