@@ -164,7 +164,7 @@ air start), ArduPilot parameters (TECS, `ARSPD_*`, AUTOTUNE), the heartbeat, arm
 channels. All of these live in the MAVLink implementation. The guidance computer's code does not
 import `pymavlink`, and a test fails if it does.
 
-### 3.3 Carried as keys (proposed; decision D1)
+### 3.3 Carried as keys (decision D1: yes)
 
 Every box in this stack talks through the FIX database, never directly to another box. The inner
 loop is a box: today a flight controller on a serial link, later perhaps our own microcontroller on
@@ -187,6 +187,11 @@ alternative is an in-process interface (a Python class the MAVLink plugin regist
 no keys and is quicker for SITLAP1, but cannot cross to a separate inner-loop box without being
 redesigned as keys then. New keys need a roadmap 9.1 design-record block, which a session lands in
 MAOS-DESIGN once D1 is ruled; the block text comes from this table.
+
+**Ruled and built.** Bill ruled D1 yes (fix-gateway#619, 2026-12-18). FGC1 defines the keys
+in `database/inner_loop.yaml`; `doc/inner_loop_keys.md` is their live table, with the
+proposed 9.1 block. The table above counts `ILROLL` and `ILPITCH` as one row: there are
+seven state keys.
 
 ### 3.4 The ArduPlane implementation
 

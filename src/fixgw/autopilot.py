@@ -34,7 +34,13 @@ state mapping and request handling.
   ``APDISCSRC`` before ``APDISC`` when the alert is set and after it when the
   alert clears, so through netfix's in-order updates a reader never sees
   ``APDISC`` set with an empty cause, which reads as ``AUTO``. Each adapter
-  writes the two keys by name, so the writer register's scan sees them.
+  writes the two keys by name, so the writer register's scan sees them;
+- the one-source claim (FGC1, AER-8479; doc/flight_guidance.md section 8):
+  the first source to open takes the autopilot state keys for the process,
+  and any other stays off with a log line naming the holder. A second source
+  is a start-up error, not two writers fighting on the FMA. ``claim`` is
+  shared with the inner-loop keys (``fixgw.inner_loop``), which have the same
+  one-writer rule.
 """
 import collections
 import queue
@@ -45,6 +51,9 @@ from fixgw.autopilot_names import DISC_SOURCES
 from fixgw.request_channel import RequestChannel
 
 PILOT, AUTO = DISC_SOURCES
+
+# The key groups one source holds per process, and what the log calls them.
+AUTOPILOT_KEYS = "the autopilot keys"
 
 # The keys an autopilot source writes, in database/autopilot.yaml's order.
 STATE_KEYS = ("APENG", "FDENG", "YDENG", "APLAT", "APLATARM", "APVERT",
@@ -61,6 +70,37 @@ PILOT_DISC_S = 5.0  # a pilot disconnect's alert clears itself after this
 DISC_PAIR_S = 2.0   # a disengage this soon after the pilot's disconnect is
                     # the pilot's: X-Plane answers in a reply or two, and
                     # ArduPlane reports its mode in a 1 Hz heartbeat
+
+
+_claims = {}            # group -> (name, holder)
+_claims_lock = threading.Lock()
+
+
+def claim(group, name, holder):
+    """Take ``group`` for ``holder``, a source named ``name``. Returns None
+    when it is taken, or the name of the source that already holds it. The
+    first to ask keeps it until it releases it."""
+    with _claims_lock:
+        held = _claims.get(group)
+        if held is not None and held[1] is not holder:
+            return held[0]
+        _claims[group] = (name, holder)
+        return None
+
+
+def release(group, holder):
+    """Give ``group`` up, if ``holder`` has it."""
+    with _claims_lock:
+        held = _claims.get(group)
+        if held is not None and held[1] is holder:
+            del _claims[group]
+
+
+def release_all():
+    """Forget every claim: for tests, which open many sources in one
+    process."""
+    with _claims_lock:
+        _claims.clear()
 
 
 class Adapter:
@@ -80,7 +120,7 @@ class Adapter:
         self.requests = queue.Queue()
         self.disc_latched, self.disc_src, self.disc_until = False, "", None
         self.pilot_disc_at = None   # clock time of the pilot's last disconnect
-        self.enabled = self._keys_present()
+        self.enabled = self._keys_present() and self._claim()
         if not self.enabled:
             return
         self.acted = collections.deque(maxlen=ACTED_MAX)
@@ -106,6 +146,14 @@ class Adapter:
                 "%s: autopilot adapter off: the database has no %s "
                 "(add database/autopilot.yaml)%s", self.NAME,
                 ", ".join(missing), self._off_note())
+            return False
+        return True
+
+    def _claim(self):
+        holder = claim(AUTOPILOT_KEYS, self.NAME, self)
+        if holder is not None:
+            self.log.error("%s: autopilot source off: %s already writes %s",
+                           self.NAME, holder, AUTOPILOT_KEYS)
             return False
         return True
 
@@ -189,6 +237,7 @@ class Adapter:
     def close(self):
         if self.enabled:
             self.channel.close()
+            release(AUTOPILOT_KEYS, self)
 
 
 class BadLine:
