@@ -17,22 +17,24 @@ layer toggles. `Vg` is an aux slot on `IAS` (`database/ahrs.yaml`).
 The glide ratio and the arrival height are the `glide` plugin's
 configuration, not keys (brief section 3).
 
-## No writer yet
+## Writers
 
-This row mints the keys and writes no code. Every key is in
-`src/fixgw/database/writers.yaml` with `no_writer` naming the row that adds
-its writer, and that row removes the `no_writer` when it lands:
+Every `GLD*` key's writer is the `glide` plugin, added by GLIDE3
+(fix-gateway#614, AER-8478; `doc/plugins/glide.md`). It writes them once a
+second, on the quorum leader only. It ships off (`GLIDE: false`), so on a
+stock install every `GLD*` key reads its initial value and goes `old` at
+its `tol`, and a reader sees a stale key, never a number the gateway
+computed.
 
 | Row | Repo | Adds the writer of |
 |---|---|---|
-| GLIDE3 | fix-gateway | The `glide` plugin: every `GLD*` key |
+| GLIDE3 | fix-gateway | The `glide` plugin: every `GLD*` key (landed) |
 | GLIDE5 | pyEfis | `MAPGLIDE`, from the glide ring map layer and its toggle |
 
-`IAS.Vg` has no live writer, like every other `IAS` aux: it is init data,
-delivered by GLIDE4 (makerplane-data) from the aircraft profile.
-
-Until GLIDE3 lands every `GLD*` key reads its initial value and goes `old` at
-its `tol`, so a reader sees a stale key, never a number the gateway computed.
+`MAPGLIDE` keeps its `no_writer` in `src/fixgw/database/writers.yaml`
+until GLIDE5 lands. `IAS.Vg` has no live writer, like every other `IAS`
+aux: it is init data, delivered by GLIDE4 (makerplane-data) from the
+aircraft profile.
 
 ## The best-glide speed: `IAS.Vg`
 
@@ -50,7 +52,7 @@ line when the device's gateway lacks the slot (brief section 3).
 
 | Key | Type | Units | Range | Initial | tol (ms) | Writer | Meaning |
 |---|---|---|---|---|---|---|---|
-| `GLDSTAT` | int | - | 0 to 127 | 0 | 3000 | glide plugin (GLIDE3) | Status bitfield: `0x01` NO PERF (glide ratio, arrival height or `IAS.Vg` unset), `0x02` NO POSITION (`LAT`, `LONG` or `TRACK` not fresh), `0x04` NO HEIGHT (`TALT` not fresh), `0x08` NO WIND (`WINDSPD` or `WINDDIR` not fresh), `0x10` NO AIR DATA (`DALT` or `MAGVAR` not fresh), `0x20` NO TERRAIN (a needed tile is missing), `0x40` NO AIRPORTS (the airport pack is missing, fails its table or `pack_meta` check, or a query fails). The ring is valid only while `0x01` to `0x20` are all clear. |
+| `GLDSTAT` | int | - | 0 to 127 | 0 | 3000 | glide plugin (GLIDE3) | Status bitfield: `0x01` NO PERF (glide ratio, arrival height, turn bank or `IAS.Vg` unset; the turn bank is GLIDE3's, brief section 1.1 step 5), `0x02` NO POSITION (`LAT`, `LONG` or `TRACK` not fresh), `0x04` NO HEIGHT (`TALT` not fresh), `0x08` NO WIND (`WINDSPD` or `WINDDIR` not fresh), `0x10` NO AIR DATA (`DALT` or `MAGVAR` not fresh), `0x20` NO TERRAIN (a needed tile is missing), `0x40` NO AIRPORTS (the airport pack is missing, fails its table or `pack_meta` check, or a query fails). The ring is valid only while `0x01` to `0x20` are all clear. |
 | `GLDRNG<i>` | float | nM | 0.0 to 999.9 | 0.0 | 3000 | glide plugin (GLIDE3) | Reach along a radial, `i` = 1 to 36, on **true** bearing `(i - 1) * 10` deg: `GLDRNG1` is 000, `GLDRNG10` 090, `GLDRNG19` 180, `GLDRNG36` 350. `fail` while the ring is not valid. |
 | `GLDAPTCNT` | int | - | 0 to 99 | 0 | 3000 | glide plugin (GLIDE3) | Number of reachable airports listed, 0 to `j`. `fail` while the ring is not valid or `0x40` is set. |
 | `GLDAPT<j>` | str | - | - | "" | 3000 | glide plugin (GLIDE3) | Reachable airport identifier, nearest first, `j` = 1 to 5. Rows past `GLDAPTCNT` are `fail`. |

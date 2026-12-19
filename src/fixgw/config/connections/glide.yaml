@@ -1,0 +1,29 @@
+# Engine-out glide reach (GLIDE3, doc/plugins/glide.md; brief pyEfis
+# docs/glide_guidance.md). Once a second it marches 36 radials outward from
+# the present position at best-glide speed, through the wind and over the
+# installed terrain, to where the glide reaches the arrival height above the
+# ground, and lists the airports still in reach. It is the one writer of the
+# GLD* keys (database/glide.yaml), and writes them only on the quorum leader.
+# Off in the stock preferences (GLIDE: false).
+#
+# No ring until all three numbers below are set and IAS.Vg (best-glide
+# indicated airspeed, aircraft.ini) is set: GLDSTAT reads NO PERF. None has a
+# default (D3). Each may instead come from the top-level preferences, where
+# config-pull puts the aircraft profile: glide_ratio, glide_arrival_height_ft
+# and glide_turn_bank_deg. A value set here wins.
+glide:
+  load: GLIDE
+  module: fixgw.plugins.glide
+  # The POH glide ratio, clean, at best glide (10.0 is 10:1).
+  # glide_ratio:
+  # Height above the ground the glide must keep, and above the field on
+  # arrival, in ft. One number for the ring and the list.
+  # arrival_height_ft:
+  # The bank of the turn onto each radial, deg; it sets the height the turn
+  # costs.
+  # turn_bank_deg:
+  # step_nm: 0.25           # the march's terrain spacing
+  # max_range_nm: 400       # no radial is marched further
+  # exclude_site_types: [H] # NASR facility types never listed (heliports)
+  # airports_pack: ~/makerplane-data/navdata/current/airports.sqlite
+  # terrain_dir: ~/makerplane-data/terrain/tiles

@@ -87,6 +87,7 @@ connections:
   - WX_ONLINE_CONFIG
   - AUDIO_CONFIG
   - FUEL_CONFIG
+  - GLIDE_CONFIG
 # Repeats of one log record (same logger, level, file and line) above
 # `per interval` per `interval` seconds are dropped and counted in one
 # "suppressed N repeats" line, so a warning from a hot loop cannot fill the

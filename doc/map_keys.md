@@ -12,12 +12,17 @@ included after `map.yaml` and its definition wins. A map follows a key only
 if its screen binds it (pyEfis `range_key`, `declutter_key`, `layer_keys`
 and so on).
 
+An index key here (`MAPDCLTR`, `MAPORIENT`, `MAPNDMODE`, `MAPSTYLE`) names
+its values in a `values:` map in its entry, and its `max` is the highest of
+them, inclusive (BRF38). A button that cycles one passes its span
+explicitly, so a later value on the key does not join the cycle.
+
 | Key | Type | Initial | What it is | Persisted |
 | --- | --- | --- | --- | --- |
 | `MAPRANGE` | float, NM | 10.0 | The map's range in NM (MAPNM1) | no |
 | `MAPDCLTR` | int, 0 to 4 | 0 | Declutter level: 0 shows all, each step hides one more layer (DCLTR2) | yes |
-| `MAPORIENT` | int | 0 | Orientation: 0 track up, 1 north up | no |
-| `MAPNDMODE` | int | 0 | ND mode: 0 off, 1 expanded, 2 ctr | no |
+| `MAPORIENT` | int, 0 to 1 | 0 | Orientation: 0 track up, 1 north up | no |
+| `MAPNDMODE` | int, 0 to 2 | 0 | ND mode: 0 off, 1 expanded, 2 ctr | no |
 | `MAPTERRAIN` | bool | true | Terrain layer | no |
 | `MAPAIRPORTS` | bool | true | Airports layer (DCLTR8) | yes |
 | `MAPAIRSPACE` | bool | true | Airspace layer: Class B, C, D and special-use outlines (AIRSP4) | yes |

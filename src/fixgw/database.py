@@ -145,6 +145,7 @@ class db_item(object):
         self._value = 0.0
         self.description = ""
         self.units = ""
+        self.values = None  # an index key's value names, {index: name}
         self._annunciate = False
         self._old = False  # set by the writer, like bad and fail
         self._expired = False  # set by update() when tol runs out
@@ -526,6 +527,9 @@ def add_item(entry):
     x = entry.get("units", "")
     newitem.units = x if x is not None else ""
     newitem.tol = entry.get("tol", 0)
+    # An index key names its values in the catalog (BRF38): max is the
+    # highest of them, inclusive.  Kept for readers; never enforced here.
+    newitem.values = entry.get("values", None)
     if entry["key"] == "LEADER":
         # Always set the fixid LEADER to True on startup
         # The quorum plugin will ensure the correct value gets set

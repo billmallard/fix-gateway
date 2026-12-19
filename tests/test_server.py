@@ -1283,7 +1283,7 @@ def test_update_delivers_map_keys_past_an_edited_custom_yaml(tmp_path):
         assert key in database.listkeys(), key
     item = database.get_raw_item("MAPNDMODE")
     assert item.dtype is int
-    assert (item.min, item.max, item.units) == (0, 3, "index")
+    assert (item.min, item.max, item.units) == (0, 2, "index")
     assert item.tol == 0                       # a pilot setting, written on change
     assert database.read("MAPNDMODE")[0] == 0  # off
     assert database.read("MAPAIRSPACE")[0] is True
