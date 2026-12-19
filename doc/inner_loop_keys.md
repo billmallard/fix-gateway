@@ -36,8 +36,9 @@ on a `BARO` change (section 3.1).
   `IL*` state keys, and a second stays off with `inner loop off: <holder> already
   writes the inner-loop keys`. The live writer is the MAVLink plugin with
   `inner_loop: true` (`src/fixgw/plugins/mavlink/inner_loop.py`). The stand-in
-  (`src/fixgw/sim/inner_loop.py`) is the tests' second implementation, registered
-  as a sim writer.
+  (`tests/standin_inner_loop.py`) is the tests' second implementation. It lives
+  under `tests/`, outside the writer register's scan and outside `fixgw.sim`, the
+  synthetic navigation tier, which imports nothing from the rest of fixgw.
 - **`ILCMD`.** The guidance computer only. Nothing shipped writes it yet; SITLAP1
   (fix-gateway#594) adds the `guidance` plugin.
 - **The autopilot keys.** The same claim holds `AP*` and `FD*` to one source:
@@ -66,7 +67,7 @@ before it lands.
 > | Key | Meaning | Writer / derivation |
 > |---|---|---|
 > | `ILCMD` | `str`, one request per write, `"<seq> VERB args"` (the AFC9 form): `ENG`, `DISENG`, `HDG <deg true> <bank>`, `TRK <deg true> <bank>`, `ALT <ft>`, `VS <fpm> <ft>`, `IAS <kt>`; tol 0 | the guidance computer only (`guidance`, SITLAP1) |
-> | `ILENG` | `bool`, engaged and flying the guidance computer's targets, and only those; tol 1000 | the inner loop only: `mavlink` with `inner_loop: true` live, the stand-in (`fixgw.sim`) in tests |
+> | `ILENG` | `bool`, engaged and flying the guidance computer's targets, and only those; tol 1000 | the inner loop only: `mavlink` with `inner_loop: true` live, the stand-in (`tests/standin_inner_loop.py`) in tests |
 > | `ILLAT`, `ILVERT` | `str`, the lateral and vertical target the inner loop is flying, in `ILCMD`'s form, or `""`; tol 1000 | the inner loop only |
 > | `ILROLL`, `ILPITCH` | `float` deg, the bank and pitch the inner loop asks its own controller for, in the sense of `ROLL` and `PITCH`; tol 1000 | the inner loop only |
 > | `ILCAPS` | `str`, what the inner loop can fly, comma-separated from `HDG,TRK,ALT,VS,IAS`; tol 2000 | the inner loop only |

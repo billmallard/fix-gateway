@@ -9,7 +9,7 @@
 The guidance computer (the ``guidance`` plugin) owns the GA modes. The inner
 loop owns attitude and the servos: today ArduPlane through the MAVLink
 plugin's ``inner_loop: true`` role, in the tests a stand-in
-(``fixgw.sim.inner_loop``). Everything between them is on the bus, in
+(``tests/standin_inner_loop.py``). Everything between them is on the bus, in
 ``database/inner_loop.yaml``:
 
 - ``ILCMD``, written by the guidance computer only: one ``"<seq> VERB args"``

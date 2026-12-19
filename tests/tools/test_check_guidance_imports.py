@@ -69,10 +69,10 @@ def test_a_planted_name_fails(tmp_path, planted, what):
 def test_the_interface_and_the_standin_are_checked_too(tmp_path):
     root = tree(tmp_path, {
         "src/fixgw/inner_loop.py": "import pymavlink\n",
-        "src/fixgw/sim/inner_loop.py": "# holds like LOITER\n",
+        "tests/standin_inner_loop.py": "# holds like LOITER\n",
     })
     files = {h[0] for h in cgi.check(root)}
-    assert files == {"src/fixgw/inner_loop.py", "src/fixgw/sim/inner_loop.py"}
+    assert files == {"src/fixgw/inner_loop.py", "tests/standin_inner_loop.py"}
 
 
 def test_a_guidance_config_file_is_read(tmp_path):

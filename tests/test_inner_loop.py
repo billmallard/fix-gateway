@@ -14,7 +14,7 @@ from fixgw import command_line, inner_loop
 from fixgw.inner_loop import DatumOffset, Target, echoes, parse_request, parse_target
 from fixgw.plugins.mavlink import autopilot as mav_ap
 from fixgw.plugins.xplane import autopilot as xp_ap
-from fixgw.sim.inner_loop import StandIn
+from tests.standin_inner_loop import StandIn
 
 YAML = Path("src/fixgw/config/database/inner_loop.yaml")
 
