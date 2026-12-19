@@ -351,6 +351,10 @@ class MainThread(threading.Thread):
                 self.send_page(link, self.sent)
             self.identify(link, now)
             self.notice(link)
+            if self.pages[self.current].expire(
+                self.states[self.current], now, self.parent.db_read
+            ):
+                self.dirty.set()
             if (
                 self.dirty.is_set()
                 and self.ack_due is None
@@ -536,13 +540,6 @@ class MainThread(threading.Thread):
                     button
                 ),
             )
-        elif hold:
-            self._once(
-                "hold",
-                "Tessera: long press on key {}; the page has no long-press actions".format(
-                    button
-                ),
-            )
         else:
             # The page the panel shows is the one it last accepted, which is
             # not yet the one a rail tap just chose; and a press acts on that
@@ -553,17 +550,27 @@ class MainThread(threading.Thread):
                     self.parent.db_read,
                     self.acked_shown,
                     self.states[self.acked_page],
+                    now=self.clock(),
+                    hold=hold,
                 )
                 for key, value in writes:
                     # A page file names the keys a press pulses or sets, so
                     # the scan cannot; a mode key's request is the first,
                     # the COM and NAV pages' FLIP-FLOP commands the next
-                    # four, the audio page's requests the last.
-                    # writes: APCMD, COMCMD1, COMCMD2, NAVCMD1, NAVCMD2, AUDCMD
+                    # four, the audio page's requests the next, and the
+                    # transponder's commands (XPDR2) the last.
+                    # writes: APCMD, COMCMD1, COMCMD2, NAVCMD1, NAVCMD2, AUDCMD, XPDRCMD
                     self.parent.db_write(key, value)
                 if changed:
                     self.dirty.set()
                 ok = bool(writes) or changed
+                if hold and not ok:
+                    # Only a code entry's backspace takes a long press.
+                    self._once(
+                        "hold",
+                        "Tessera: long press on key {}; only a code entry's "
+                        "backspace takes one".format(button),
+                    )
             except Exception as exc:
                 self.log.error(
                     "Tessera: press on key {} failed: {!r}".format(button, exc)
@@ -591,8 +598,11 @@ class MainThread(threading.Thread):
             )
             return
         self.current = index
-        # A tap opens the page on its first view; the station stays.
+        # A tap opens the page on its first view; the station stays.  It
+        # leaves the view shown, so a code entry is dropped (XPDR2).
         self.states[index].view = self.pages[index].initial_state().view
+        for state in self.states:
+            state.drop_entry()
         self.dirty.set()
         try:
             for key, value in self.pages[index].focus_writes():

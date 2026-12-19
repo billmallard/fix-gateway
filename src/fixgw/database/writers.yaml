@@ -3840,13 +3840,13 @@ XFSTAT: {units: '', sim: [xplane], readers: {xplane: 'optional: present, or the 
 XPHSISRC: {units: '', writers: [compute], readers: {xplane: 'optional: dataref_writes, the sim''s HSI source'}}
 XPDRADSB: {units: '', no_writer: 'a real transponder''s ADS-B Out state: X-Plane does not report it, and no shipped box plugin does yet (XPDR1)'}
 XPDRALT: {units: ft, no_writer: 'the pressure altitude a real transponder reports: X-Plane does not report it, and no shipped box plugin does yet; never PALT in its place (XPDR1)'}
-XPDRCMD: {units: '', kind: command, readers: {xplane: 'optional: the pilot''s command; CODE, VFR, MODE, IDENT and FLTID are sent to the sim (xpdr.py)'}}
-XPDRCODE: {units: '', sim: [xplane], readers: {compute: 'requires: xpdr_special XPDRSPECIAL'}, on_invalid: {compute: 'flags_output: XPDRSPECIAL carries the input''s old, bad and fail flags'}}
+XPDRCMD: {units: '', kind: command, writers: [tessera], readers: {xplane: 'optional: the pilot''s command; CODE, VFR, MODE, IDENT and FLTID are sent to the sim (xpdr.py)'}}
+XPDRCODE: {units: '', sim: [xplane], readers: {compute: 'requires: xpdr_special XPDRSPECIAL', tessera: 'optional: a key''s `show` on the NAV page''s XPDR view; a code sent waits for it'}, on_invalid: {compute: 'flags_output: XPDRSPECIAL carries the input''s old, bad and fail flags'}}
 XPDRFLTID: {units: '', sim: [xplane]}
-XPDRIDENT: {units: '', sim: [xplane]}
-XPDRMODE: {units: '', sim: [xplane]}
-XPDRREPLY: {units: '', sim: [xplane]}
-XPDRSPECIAL: {units: '', writers: [compute]}
+XPDRIDENT: {units: '', sim: [xplane], readers: {tessera: 'optional: the IDENT lamp''s `from`'}}
+XPDRMODE: {units: '', sim: [xplane], readers: {tessera: 'optional: the mode lamps'' `from`, and the reported mode''s `show`'}}
+XPDRREPLY: {units: '', sim: [xplane], readers: {tessera: 'optional: the reported mode''s `ring`, lit while it replies'}}
+XPDRSPECIAL: {units: '', writers: [compute], readers: {tessera: 'optional: the code''s `annunciate`; old, bad or failed is the stale look'}}
 XTRACK: {units: nM, quality: {compute: 'passthrough: the chosen source''s flags; failed while GPSSRC selects the external navigator and EXTTF reads 0 (TO/FROM off) or failed (NOLEG1)'}, on_loss: {compute: 'follows: a failed or never-written source fails the output'}, writers: [compute], selector: {module: compute, by: GPSSRC, sources: [FPLXTK, EXTXTK]}}
 XWIND: {units: knots, writers: [compute]}
 YAW: {units: deg, writers: [mavlink]}

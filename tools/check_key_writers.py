@@ -268,8 +268,8 @@ COMMAND_KEYS = {
     # The transponder's command channel (XPDR1, AER-8407;
     # doc/transponder_control_spec.md section 4.2, passed by Architecture on
     # AER-8341, 2026-12-17): CODE, VFR, MODE, IDENT and FLTID, every verb
-    # but IDENT an absolute target.  No head writes it yet; the Tessera XPDR
-    # page (XPDR2) and the glass instrument (XPDR3) are the grants, closed
+    # but IDENT an absolute target.  The Tessera NAV page's XPDR view
+    # (XPDR2) and the glass instrument (XPDR3) are the grants, closed
     # as COMCMDd's: a CAN control head (XPDR6) needs its own ruling.  A
     # ruling for Elon (ORG-019), routed in XPDR1's PR.
     "XPDRCMD": (PANEL, "tessera"),
@@ -1196,13 +1196,14 @@ def find_read_wrappers(tree, inherited=None):
 # read sits under).  A compute function's `inputs` (and magvar's
 # `altitude`, BRF49, and the keys of wind_triangle's `gate`, WIND2), a canfix map's
 # `outputs` (database to bus), X-Plane's `send` rows and `dataref_writes`
-# (FIX to the sim), the tessera page's `show` and a lamp's `press: {from:}`
-# (AUD2, TESS9), and gdl90_out's geo altitude.
+# (FIX to the sim), the tessera page's `show`, a lamp's `press: {from:}`
+# (AUD2, TESS9), and a key's `annunciate: {from:}` and `ring` (XPDR2), and
+# gdl90_out's geo altitude.
 READ_YAML = (
     ("src/fixgw/config/connections/compute.yaml", "compute", r"(^|/)(inputs|altitude|gate)$"),
     ("src/fixgw/config/connections/xplane.yaml", "xplane", r"(^|/)(send|dataref_writes)(/|$)"),
     ("src/fixgw/config/canfix/", "canfix", r"(^|/)outputs(/|$)"),
-    ("src/fixgw/config/tessera/", "tessera", r"(^|/)(show|press/from)$"),
+    ("src/fixgw/config/tessera/", "tessera", r"(^|/)(show|press/from|annunciate/from|ring)$"),
     ("src/fixgw/config/connections/gdl90_out.yaml", "gdl90_out", r"(^|/)geo_altitude_key$"),
 )
 

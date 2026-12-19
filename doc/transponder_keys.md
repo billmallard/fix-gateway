@@ -95,9 +95,15 @@ by itself (XPB-032), and the bus shows ALT. Bench evidence:
 `doc/evidence/aer-8407-xpdr1-bench/`. A
 `vfr_code` that is not four digits 0-7 keeps the adapter off, logged at start.
 
+## Heads
+
+The Tessera head's transponder is the NAV page's XPDR view (XPDR2,
+`doc/plugins/tessera.md`, "The transponder view"): it writes only `XPDRCMD`,
+sends a code whole on the fourth digit, and annunciates `XPDRSPECIAL`.
+
 ## Not here
 
-A Tessera page (XPDR2), the glass instrument (XPDR3), the configurator
+The glass instrument (XPDR3), the configurator
 (XPDR4), CAN-FIX (XPDR5, XPDR6: `config/canfix/map.yaml` cannot carry 274 or
 1236), any real transponder, any air/ground key, and the roadmap 9.1 block,
 which Architecture drafts after Bill's and Elon's rulings (spec section 13).

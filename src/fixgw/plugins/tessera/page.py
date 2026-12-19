@@ -72,9 +72,13 @@ _KEY_FIELDS = {
     "caution",
     "blank_if_empty",
     "grey",
+    "entry",
+    "annunciate",
+    "ring",
+    "words",
 }
 # A lamp key's look comes from its state, so it takes no label, value or icon.
-_LAMP_FIELDS = {"id", "text", "press", "confirm", "view", "only", "fixed"}
+_LAMP_FIELDS = {"id", "text", "press", "confirm", "view", "only", "fixed", "words"}
 # A step key's look is its label and the value it shows, named by enum.
 _STEP_FIELDS = {"id", "label", "enum", "press", "view", "fixed", "color"}
 # A station key's look is the station's number and name.
@@ -161,6 +165,22 @@ LAMP_TEXT_MAX = 6
 CAUTION_COLOR = OLD_COLOR
 CAUTION_NO_DATA = "NO DATA"
 
+# A code entry (XPDR2, doc/transponder_control_spec.md 5.2).  The digits
+# entered and the code sent show in the edit colour, pyEfis com_radio's
+# standby colour, the knob's target while it tunes (instruments/radio
+# standby_color).  A code is four octal digits.
+EDIT_COLOR = "#00FFFF"
+ENTRY_DIGITS = 4
+# s without an edit that drop the digits entered: a head setting, not an FAA
+# figure (no source gives one).
+ENTRY_DROP_S = 10.0
+# s the code sent shows before the report: the transponder adapter's settle
+# time (doc/transponder_keys.md), so a refused code shows the old one again.
+SETTLE_S = 2.0
+# The labels of the entry key while digits are entered, and while the code
+# sent waits for the report.
+ENTRY_LABEL, SENT_LABEL = "ENTER CODE", "CODE SENT"
+
 # A verb is words of capitals, digits and signs, one space apart; `{s}`
 # stands for the station a station page shows.
 _VERB = re.compile(r"^(?:[A-Z0-9+-]+|\{s\})(?: (?:[A-Z0-9+-]+|\{s\}))*$")
@@ -172,17 +192,27 @@ class PageError(ValueError):
 
 
 class State:
-    """What one head shows of a page: its view and its station.  The head's
-    own choice, kept by the plugin and never written to the bus."""
+    """What one head shows of a page: its view and its station, and a code
+    entry's digits and the code it sent.  The head's own, kept by the plugin
+    and never written to the bus."""
 
-    __slots__ = ("view", "station")
+    __slots__ = ("view", "station", "entry", "entry_at", "sent", "sent_at")
 
     def __init__(self, view=None, station=1):
         self.view = view
         self.station = station
+        self.drop_entry()
+
+    def drop_entry(self):
+        """Forget the digits entered and the code sent: the report shows."""
+        self.entry, self.entry_at = "", None
+        self.sent, self.sent_at = None, None
 
     def copy(self):
-        return State(self.view, self.station)
+        state = State(self.view, self.station)
+        state.entry, state.entry_at = self.entry, self.entry_at
+        state.sent, state.sent_at = self.sent, self.sent_at
+        return state
 
     def __eq__(self, other):
         return isinstance(other, State) and (self.view, self.station) == (
@@ -235,10 +265,14 @@ class Key:
         if self.view is not None and (not isinstance(self.view, str) or not self.view):
             raise PageError("key {}: view names one view".format(self.id))
         self.lamp = self.station_names = self.only = self.fixed = None
+        self.words = None
         self.step = None
         self.caution = None
         self.blank_if_empty = False
         self.grey = None
+        self.entry = False
+        self.annunciate = None
+        self.ring = None
         self.mode = _mode(self.id, entry)
         if self.mode:
             self.label, self.show, self.press, self.icon = self.mode, None, None, None
@@ -282,6 +316,9 @@ class Key:
         self.caution = _caution(self.id, entry)
         self.blank_if_empty = _blank_if_empty(self.id, entry)
         self.grey = _grey(self.id, entry, self.enum)
+        self.entry = _entry_key(self.id, entry)
+        self.annunciate = _annunciate(self.id, entry)
+        self.ring = _ring(self.id, entry)
         # Passed to the panel as given: the panel, not this plugin, is the
         # judge of a colour (an INVALID answer is handled like any other).
 
@@ -311,6 +348,19 @@ class Key:
         self.label = self.text
         self.only = _stations(self.id, entry, "only")
         self.fixed = _stations(self.id, entry, "fixed")
+        # `words: [ACTIVE, MODE]`: the labels lit and unlit in place of ON
+        # and OFF, for a lamp whose centre is itself a state (the
+        # transponder's OFF key reads "OFF ACTIVE", not "OFF ON").
+        self.words = entry.get("words")
+        if self.words is not None and (
+            not isinstance(self.words, list)
+            or len(self.words) != 2
+            or not all(
+                isinstance(w, str) and 0 < len(w) <= protocol.LABEL_MAX
+                for w in self.words
+            )
+        ):
+            raise PageError("key {}: words is [LIT, UNLIT]".format(self.id))
 
     def _step_key(self, entry):
         """A press with `step`: the key shows the value of `from` by its
@@ -399,7 +449,16 @@ class Key:
         """The FIX keys whose change redraws this key."""
         if self.mode:
             return list(autopilot.STATE_KEYS)
-        named = [k for k in (self.show, self.lamp and self.lamp[0]) if k]
+        named = [
+            k
+            for k in (
+                self.show,
+                self.lamp and self.lamp[0],
+                self.annunciate and self.annunciate[0],
+                self.ring,
+            )
+            if k
+        ]
         if self.grey:
             named.append(self.grey[1])
         return sorted({substitute(k, s) for k in named for s in stations})
@@ -483,7 +542,11 @@ class Key:
                 "icon": self.icon,
             }
         text, color, ring = substitute(self.text, station), self.color, 0
-        if self.show:
+        label = self.label
+        entered = self._entered(read, state) if self.entry and state else None
+        if entered:
+            text, color, label = entered
+        elif self.show:
             value, _annunciate, old, bad, fail = read(substitute(self.show, station))[:5]
             if self.caution is not None:
                 text, color, ring = self._caution_look(value, old or bad or fail)
@@ -501,14 +564,24 @@ class Key:
                     color = OLD_COLOR
                 elif self._greyed(read, value, station):
                     color = GREY
+                elif self.annunciate:
+                    color, label = self._annunciated(read, color, label)
+            if self.ring:
+                ring = self._ring_lit(read)
+                text = _lamp_centre(text)
         tile = {
             "id": self.id,
-            "label": self.label,
+            "label": label,
             "color": color,
             "gauge": {"p": ring, "t": text[: protocol.GAUGE_TEXT_MAX]},
         }
         if self.confirm:
             tile["cf"] = 1
+        if self.press and self.press[0] == "entry":
+            # The firmware reports a long press only on a key marked `hold`,
+            # and draws a small ring in its corner to say so (ui.cpp
+            # build_keys); unmarked, a long press is a plain press.
+            tile["hold"] = True
         return tile
 
     def _greyed(self, read, value, station):
@@ -528,6 +601,44 @@ class Key:
         except (ValueError, TypeError, OverflowError):
             return False
 
+    def _entered(self, read, state):
+        """(text, colour, label) of an entry key while the head holds a code
+        of its own: the digits entered, or the code sent until the report
+        matches it.  None when the report shows."""
+        if state.entry:
+            return (
+                state.entry.ljust(ENTRY_DIGITS, "-"),
+                EDIT_COLOR,
+                ENTRY_LABEL,
+            )
+        if state.sent is not None and not reported(read, self.show, state.sent):
+            return state.sent, EDIT_COLOR, SENT_LABEL
+        return None
+
+    def _annunciated(self, read, color, label):
+        """(colour, label) of a good value under `annunciate`: the warning
+        or caution colour with the word for the value the key `from` holds.
+        An old, bad or failed `from` is the stale look, never no annunciation
+        (doc/transponder_keys.md, Flags)."""
+        key, warning, caution = self.annunciate
+        value, _annunciate, old, bad, fail = read(key)[:5]
+        if old or bad or fail:
+            return OLD_COLOR, label
+        try:
+            value = int(round(float(value)))
+        except (ValueError, TypeError, OverflowError):
+            return OLD_COLOR, label
+        if value in warning:
+            return BAD_COLOR, warning[value]
+        if value in caution:
+            return CAUTION_COLOR, caution[value]
+        return color, label
+
+    def _ring_lit(self, read):
+        """100 while the bool key `ring` names is true and good, else 0."""
+        value, _annunciate, old, bad, fail = read(self.ring)[:5]
+        return 100 if value and not (old or bad or fail) else 0
+
     def _caution_look(self, value, unknown):
         if unknown:
             return CAUTION_NO_DATA, CAUTION_COLOR, 0
@@ -545,6 +656,8 @@ class Key:
         else:
             state = self.lamp_state(read, station, healthy)
             label, color, ring = LAMP_LOOKS[state]
+            if self.words and state != LAMP_NO_DATA:
+                label = self.words[0 if state == LAMP_ON else 1]
             if state == LAMP_ON and self.fixed and station in self.fixed[0]:
                 label = self.fixed[1]
         tile = {
@@ -607,7 +720,7 @@ class Key:
         the verb; None is no press."""
         if self.mode:
             return [(autopilot.CMD_KEY, command_line(read, autopilot.CMD_KEY, self.mode))]
-        if not self.press or self.press[0] == "view":
+        if not self.press or self.press[0] in ("view", "digit", "entry"):
             return []
         kind, key, value = self.press
         key = substitute(key, station)
@@ -750,6 +863,78 @@ def _grey(key_id, entry, enum):
     return (grey["value"], grey["while"], grey["is"])
 
 
+def _entry_key(key_id, entry):
+    """`entry: true`: the key shows the page's code entry while the head
+    holds one, and its `show`, the report, otherwise."""
+    flag = entry.get("entry", False)
+    if type(flag) is not bool:
+        raise PageError("key {}: entry is true or false".format(key_id))
+    if flag and (entry.get("show") is None or "press" in entry):
+        raise PageError("key {}: an entry key shows the report and takes no press".format(key_id))
+    return flag
+
+
+def _annunciate(key_id, entry):
+    """`annunciate: {from: XPDRSPECIAL, warning: {1: HIJACK}, caution: {4:
+    RESERVED}}`: while `from` holds a value named under warning or caution,
+    a good `show` is drawn in that colour with the word as its label."""
+    annunciate = entry.get("annunciate")
+    if annunciate is None:
+        return None
+    if entry.get("show") is None or "caution" in entry or "grey" in entry:
+        raise PageError(
+            "key {}: annunciate needs show, and not caution or grey".format(key_id)
+        )
+
+    def words(field):
+        named = annunciate.get(field, {})
+        if not isinstance(named, dict) or not all(
+            type(v) is int and isinstance(w, str) and 0 < len(w) <= protocol.LABEL_MAX
+            for v, w in named.items()
+        ):
+            raise PageError(
+                "key {}: annunciate {} maps whole numbers to words".format(key_id, field)
+            )
+        return dict(named)
+
+    if (
+        not isinstance(annunciate, dict)
+        or not set(annunciate) <= {"from", "warning", "caution"}
+        or not isinstance(annunciate.get("from"), str)
+        or not annunciate["from"]
+    ):
+        raise PageError(
+            "key {}: annunciate is {{from: KEY, warning: {{V: WORD}}, caution: "
+            "{{V: WORD}}}}".format(key_id)
+        )
+    warning, caution = words("warning"), words("caution")
+    if set(warning) & set(caution):
+        raise PageError("key {}: a value is a warning or a caution".format(key_id))
+    return (annunciate["from"], warning, caution)
+
+
+def _ring(key_id, entry):
+    """`ring: XPDRREPLY`: the key's ring is lit while that bool key is true
+    (the transponder's reply light)."""
+    ring = entry.get("ring")
+    if ring is None:
+        return None
+    if not isinstance(ring, str) or not ring or entry.get("show") is None:
+        raise PageError("key {}: ring names one bool key, with show".format(key_id))
+    return ring
+
+
+def reported(read, key, code):
+    """Whether `key` reports the code `code` (digits), good."""
+    value, _annunciate, old, bad, fail = read(key)[:5]
+    if old or bad or fail:
+        return False
+    try:
+        return int(round(float(value))) == int(code)
+    except (ValueError, TypeError, OverflowError):
+        return False
+
+
 def _stations(key_id, entry, field):
     """`only: {stations: [1, 2], label: CREW ONLY}`: the stations where a
     lamp key applies (elsewhere it is greyed, with the label, and a press does
@@ -793,6 +978,12 @@ def _press(key_id, press):
         return ("set", press["set"], press["value"])
     if set(press) == {"view"} and isinstance(press["view"], str) and press["view"]:
         return ("view", None, press["view"])
+    # A code entry's keys (XPDR2): a digit 0 to 7 (a code is octal), and
+    # backspace.
+    if set(press) == {"digit"} and type(press["digit"]) is int and 0 <= press["digit"] <= 7:
+        return ("digit", None, press["digit"])
+    if press == {"entry": "back"}:
+        return ("entry", None, "back")
     # `from` (and `value`) make the key a lamp: it lights while the key
     # `from` names is true, or equals `value`.
     lamp = set(press) & {"from", "value"}
@@ -835,8 +1026,8 @@ def _press(key_id, press):
         "key {}: press is {{set: KEY, value: V}}, "
         "{{pulse: KEY}} or {{command: KEY, verb: VERB}} with an optional from, "
         "{{command: KEY, turn_on: VERB, turn_off: VERB, from: KEY}}, "
-        "{{command: KEY, step: {{VALUE: VERB, ...}}, from: KEY}} or "
-        "{{view: VIEW}}".format(key_id)
+        "{{command: KEY, step: {{VALUE: VERB, ...}}, from: KEY}}, "
+        "{{view: VIEW}}, {{digit: 0-7}} or {{entry: back}}".format(key_id)
     )
 
 
@@ -889,6 +1080,11 @@ class Page:
             not isinstance(self.health, str) or not self.health
         ):
             raise PageError("health names one key")
+        # `entry: {command: XPDRCMD, verb: CODE, report: XPDRCODE, drop_on:
+        # [VFR]}`: the page's code entry.  The fourth digit writes "<seq>
+        # CODE dddd" to `command`; `report` is the key the code sent waits
+        # for; a press of a `drop_on` verb on `command` drops the entry.
+        self.entry = _page_entry(data.get("entry"))
         self.keys = [
             Key(entry if isinstance(entry, dict) else {}) for entry in data["keys"]
         ]
@@ -913,6 +1109,13 @@ class Page:
                     "key {}: press shows view {!r}, not in views".format(
                         k.id, k.press[2]
                     )
+                )
+            if (k.entry or (k.press and k.press[0] in ("digit", "entry"))) and (
+                self.entry is None or (k.entry and k.show != self.entry[2])
+            ):
+                raise PageError(
+                    "key {}: an entry key or press needs the page's entry, and an "
+                    "entry key shows its report".format(k.id)
                 )
             if k.uses_station() and self.stations is None:
                 raise PageError(
@@ -945,7 +1148,7 @@ class Page:
         named = {key for k in self.keys for key in k.keys(stations)}
         if self.health:
             named.add(self.health)
-        return sorted(named | self._focus())
+        return sorted(named | self._focus() | self._entry_keys())
 
     def shown_keys(self):
         stations = self._stations()
@@ -959,6 +1162,7 @@ class Page:
         return sorted(
             {key for k in self.keys for key in k.written_keys(stations)}
             | self._focus()
+            | self._entry_keys()
         )
 
     def command_keys(self):
@@ -970,6 +1174,7 @@ class Page:
                 if k.press and k.press[0] in ("command", "switch", "step")
                 for s in self._stations()
             }
+            | self._entry_keys()
         )
 
     def pulsed_keys(self):
@@ -1005,13 +1210,30 @@ class Page:
     def buttons(self, read, state=None):
         return self.render(read, state)[0]
 
-    def press(self, key_id, read, shown, state):
+    def press(self, key_id, read, shown, state, now=0.0, hold=False):
         """(writes, changed) for a press on key `key_id` of the page as
-        `shown` (a Shown from render) drew it.  A station or view key
-        changes `state`, the head's own, and writes nothing."""
+        `shown` (a Shown from render) drew it, at `now` (s, monotonic).  A
+        station or view key changes `state`, the head's own, and writes
+        nothing; so does a code entry's key until the fourth digit.  `hold`
+        is a long press, which only the entry's backspace takes: it clears
+        the digits."""
         key = self._by_view[shown.state.view].get(key_id)
         if key is None:
             return [], False
+        kind = key.press[0] if key.press else None
+        if hold:
+            if kind == "entry" and state.entry:
+                state.entry, state.entry_at = "", None
+                return [], True
+            return [], False
+        if kind == "digit":
+            return self._digit(key.press[2], read, state, now)
+        if kind == "entry":
+            if not state.entry:
+                return [], False
+            state.entry = state.entry[:-1]
+            state.entry_at = now if state.entry else None
+            return [], True
         if key.station_names:
             state.station = state.station % self.station_count + 1
             return [], True
@@ -1024,7 +1246,48 @@ class Page:
             and key.press[0] in ("command", "switch", "step")
         ):
             return [], False
-        return key.writes(read, shown.state.station, shown.lamps.get(key_id)), False
+        writes = key.writes(read, shown.state.station, shown.lamps.get(key_id))
+        if (
+            writes
+            and self.entry
+            and kind == "command"
+            and key.press[1:] in [(self.entry[0], v) for v in self.entry[3]]
+            and (state.entry or state.sent is not None)
+        ):
+            # VFR sets a code of the transponder's own: the report shows.
+            state.drop_entry()
+            return writes, True
+        return writes, False
+
+    def _digit(self, digit, read, state, now):
+        """A digit onto the entry; the fourth sends the whole code, once."""
+        state.sent = state.sent_at = None
+        state.entry += str(digit)
+        state.entry_at = now
+        if len(state.entry) < ENTRY_DIGITS:
+            return [], True
+        command, verb = self.entry[:2]
+        code = state.entry
+        state.entry, state.entry_at = "", None
+        state.sent, state.sent_at = code, now
+        return [(command, command_line(read, command, "{} {}".format(verb, code)))], True
+
+    def expire(self, state, now, read):
+        """Drop what the head holds of a code entry once it is done: digits
+        with no edit for ENTRY_DROP_S, and a code sent once the report
+        matches or SETTLE_S pass.  True when that changes the page."""
+        if self.entry is None:
+            return False
+        changed = False
+        if state.entry and now - state.entry_at >= ENTRY_DROP_S:
+            state.entry, state.entry_at = "", None
+            changed = True
+        if state.sent is not None and (
+            now - state.sent_at >= SETTLE_S or reported(read, self.entry[2], state.sent)
+        ):
+            state.sent = state.sent_at = None
+            changed = True
+        return changed
 
     def writes(self, key_id, read):
         """The writes a press on key `key_id` makes, on the page as first
@@ -1039,3 +1302,33 @@ class Page:
 
     def _focus(self):
         return {self.focus} if self.focus else set()
+
+    def _entry_keys(self):
+        return {self.entry[0]} if self.entry else set()
+
+
+def _page_entry(entry):
+    if entry is None:
+        return None
+    if (
+        not isinstance(entry, dict)
+        or not {"command", "verb", "report"} <= set(entry) <= {
+            "command",
+            "verb",
+            "report",
+            "drop_on",
+        }
+        or not all(isinstance(entry[f], str) and entry[f] for f in ("command", "report"))
+        or not _verb(entry["verb"])
+        or not isinstance(entry.get("drop_on", []), list)
+        or not all(_verb(v) for v in entry.get("drop_on", []))
+    ):
+        raise PageError(
+            "entry is {command: KEY, verb: VERB, report: KEY, drop_on: [VERB, ...]}"
+        )
+    return (
+        entry["command"],
+        entry["verb"],
+        entry["report"],
+        tuple(entry.get("drop_on", [])),
+    )
