@@ -38,31 +38,24 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from fixgw import geo
+from fixgw import airdata, geo
 
 FT_PER_NM = 1852.0 / 0.3048
 FT_PER_M = 1.0 / 0.3048
 MS_PER_KT = 1852.0 / 3600.0
 G_MS2 = 9.80665
-#: The ISA troposphere density ratio at density altitude h (ft):
-#: sigma = (1 - k h) ^ p.
-SIGMA_K = 6.8755856e-6
-SIGMA_P = 4.2558797
 #: The march goes on until the path is this far below the arrival height
 #: over sea level: the lowest land surface (the Dead Sea shore, about
 #: -1,410 ft) cannot end a radial further out.
 LOWEST_TERRAIN_FT = -1500.0
 
 
-def sigma(density_alt_ft):
-    """The density ratio at a density altitude, ISA troposphere."""
-    base = np.maximum(1.0 - SIGMA_K * np.asarray(density_alt_ft, dtype=float), 1e-6)
-    return base ** SIGMA_P
-
-
 def tas_kt(vg_kt, density_alt_ft):
-    """True airspeed at best glide: Vg taken as calibrated airspeed."""
-    return vg_kt / np.sqrt(sigma(density_alt_ft))
+    """True airspeed at best glide: Vg taken as calibrated airspeed, at the
+    density of that density altitude.  Density altitude is the ISA altitude
+    of the density, so the shared ISA formula is exact here (fixgw.airdata,
+    one copy among the plugins)."""
+    return airdata.true_airspeed(vg_kt, np.asarray(density_alt_ft, dtype=float))
 
 
 @dataclass(frozen=True)

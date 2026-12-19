@@ -48,7 +48,7 @@ def closed_form_nm(p, s, wind_along_kt, terrain_ft=0.0):
     ahead (no turn), with a pure head- or tailwind.  ds/dh = (L/D / ft per
     nm) * (1 + w / TAS(h)), TAS(h) = Vg / sqrt(sigma), and sqrt(sigma) =
     (1 - k DA)^(p/2), so the integral of 1/TAS over the descent is closed."""
-    k, pw = 6.8755856e-6, 4.2558797 / 2.0
+    k, pw = 1 / 145442.2, (1 / 0.190261 - 1) / 2.0    # fixgw.airdata isa_density_ratio
     h0, h1 = s.talt_ft, terrain_ft + p.arrival_ft
     c = s.dalt_ft - s.talt_ft                 # DA(h) = c + h
 
@@ -109,7 +109,7 @@ def test_the_turn_costs_height_by_its_duration_and_load_factor():
     assert loss[2] == pytest.approx(2 * loss[1])
     # 180 deg at 30 deg bank: TAS 115.9 kt, rate g tan(bank) / V, and the
     # sink rate V / (L/D) raised by (1 + n^2) / 2 = 7/6.
-    tas = 105.0 / math.sqrt((1 - 6.8755856e-6 * 6500) ** 4.2558797) * 1852 / 3600
+    tas = 105.0 / math.sqrt((1 - 6500 / 145442.2) ** (1 / 0.190261 - 1)) * 1852 / 3600
     t = math.pi / (9.80665 * math.tan(math.radians(30)) / tas)
     expect = tas / 10.0 * (1 + (1 / math.cos(math.radians(30))) ** 2) / 2 * t / 0.3048
     assert loss[2] == pytest.approx(expect, rel=1e-9)
