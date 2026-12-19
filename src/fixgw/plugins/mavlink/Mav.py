@@ -20,6 +20,7 @@ from pymavlink.mavextra import rate_of_turn as rot
 
 from fixgw import airdata
 from fixgw.plugins.mavlink.autopilot import DISC_SWITCH_HZ
+from fixgw.plugins.mavlink.inner_loop import NAV_HZ, MavLink
 
 from os import stat
 import math
@@ -57,12 +58,17 @@ class Mav:
             "pressure": True,
         },
         autopilot=None,
+        inner_loop=None,
     ):
         # Currently all that is supported is serial so conn_type is not yet used
         self.parent = parent
         # The autopilot state keys (AFC7), or None. Owned by the plugin
         # thread, so a reconnect keeps its request baseline and latch.
         self.autopilot = autopilot
+        # The inner loop for the guidance computer (FGC1), or None. With it,
+        # no MAVREQ* request or waypoint is acted on here: the guidance
+        # computer is the only thing that moves ArduPlane's mode.
+        self.inner_loop = inner_loop
 
         # _apmode is the mode the autopilot's own HEARTBEAT reports, and
         # _apreq the last mode this plugin asked for. They differ while a
@@ -150,6 +156,14 @@ class Mav:
             self._interval[mavutil.mavlink.MAVLINK_MSG_ID_RC_CHANNELS] = (
                 1000000 // DISC_SWITCH_HZ)
 
+        # The commanded attitude, ILROLL and ILPITCH (FGC1).
+        if inner_loop is not None:
+            self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_NAV_CONTROLLER_OUTPUT)
+            self._interval[mavutil.mavlink.MAVLINK_MSG_ID_NAV_CONTROLLER_OUTPUT] = (
+                1000000 // NAV_HZ)
+            inner_loop.connected()
+            self.link = MavLink(self.conn)
+
         self.request_ids()
         self.no_msg_count = 0
         # No data key is written here. A connect-time 0 read as a valid
@@ -206,6 +220,8 @@ class Mav:
         self.checkLink()
         if self.autopilot:
             self.autopilot.refresh()
+        if self.inner_loop:
+            self.inner_loop.refresh()
         # Process recenived messages
         msg = self.conn.recv_match(timeout=0.1, blocking=True)
         if not msg:
@@ -337,6 +353,9 @@ class Mav:
                 self.parent.db_write(
                     "TALT", round(msg.alt / 304.8, 2)
                 )  # int32_t mm to ft
+            if self.inner_loop:
+                # ArduPlane's own altitude: the datum its targets are in.
+                self.inner_loop.position(msg.alt)
             if not self._tas_palt_from_pressure:
                 # Stands in for pressure altitude in TAS when the pressure
                 # stream is off: off by the day's pressure, about 1% of TAS.
@@ -365,6 +384,10 @@ class Mav:
                 self._last_heartbeat = time.monotonic()
                 if self.autopilot:
                     self.autopilot.heartbeat(msg.custom_mode)
+                if self.inner_loop:
+                    self.inner_loop.heartbeat(
+                        msg.custom_mode,
+                        msg.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED != 0)
                 # custom_mode has current flight mode
                 # 0 = manual, 8 = autotune, 10 = auto, 7 = cruise https://ardupilot.org/plane/docs/parameters.html#fltmod
 
@@ -426,9 +449,13 @@ class Mav:
                     # Altitude is set to your current altitude MSL
                     # Trims can be used to change altitude
                     # Maybe we can add other methods in the future.
-                    self.reportMode(
-                        "GUIDED", f"Nav to: {self.parent.db_read('WPNAME')[0]}"
-                    )
+                    if self.inner_loop:
+                        # Flying the guidance computer's targets, not WPNAME.
+                        self.reportMode("GUIDED", "Inner loop")
+                    else:
+                        self.reportMode(
+                            "GUIDED", f"Nav to: {self.parent.db_read('WPNAME')[0]}"
+                        )
 
                 else:
                     self.parent.db_write("MAVMODE", "UNKNOWN")
@@ -436,6 +463,14 @@ class Mav:
                     self.setStat("ERROR", "Unknown Condition")
                     # TODO Likely need to do more here
                     # But we should never end up here in the first place
+
+        elif msg_type == "NAV_CONTROLLER_OUTPUT":
+            if self.inner_loop:
+                self.inner_loop.nav_controller(msg.nav_roll, msg.nav_pitch)
+
+        elif msg_type == "PARAM_VALUE":
+            if self.inner_loop:
+                self.inner_loop.param(msg.param_id, msg.param_value)
 
         elif msg_type == "RC_CHANNELS":
             if self.autopilot:
@@ -587,6 +622,9 @@ class Mav:
             self.parent.db_write("TRIMY", self._outputYaw / 10)
 
     def checkMode(self):
+        if self.inner_loop:
+            self.inner_loop.poll(self.link)
+            return
         self.checkWaypoint()
         if self.autopilot:
             # APCMD requests become MAVREQ* keys, which the loop below sends.

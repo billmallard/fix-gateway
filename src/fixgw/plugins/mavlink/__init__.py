@@ -31,6 +31,7 @@ from collections import OrderedDict
 import fixgw.plugin as plugin
 from fixgw.plugins.mavlink.Mav import Mav
 from fixgw.plugins.mavlink.autopilot import Autopilot
+from fixgw.plugins.mavlink.inner_loop import InnerLoop
 
 
 class MainThread(threading.Thread):
@@ -55,7 +56,17 @@ class MainThread(threading.Thread):
         # The autopilot state keys (AFC7). On unless the connection turns it
         # off; it stays off by itself if the database has no autopilot.yaml.
         self.autopilot = None
-        if self.options.get("autopilot", True):
+        # The inner loop for the guidance computer (FGC1): then the plugin
+        # is not an autopilot source and writes no AP* key
+        # (doc/flight_guidance.md section 8).
+        self.inner_loop = None
+        if self.options.get("inner_loop", False):
+            self.inner_loop = InnerLoop(self.parent, self.options)
+            if self.options.get("autopilot", True):
+                self.log.info("mavlink: autopilot source off: inner_loop is "
+                              "set, so the guidance computer writes the "
+                              "autopilot keys")
+        elif self.options.get("autopilot", True):
             self.autopilot = Autopilot(self.parent, self.options)
 
         while not self.getout:
@@ -68,6 +79,7 @@ class MainThread(threading.Thread):
                     baud=self.baud,
                     options=self.options,
                     autopilot=self.autopilot,
+                    inner_loop=self.inner_loop,
                 )
             except Exception as e:
                 try:
@@ -107,7 +119,9 @@ class MainThread(threading.Thread):
                     # for users asking for a mode change
                     # A head request (APCMD) is a pilot waiting on a press,
                     # so it does not wait for the next turn.
-                    if loopc > 40 or (
+                    # The inner loop runs every turn: it paces itself, and its
+                    # VS ramp moves at 2 Hz.
+                    if loopc > 40 or self.inner_loop or (
                         self.autopilot and self.autopilot.pending()
                     ):
                         self.conn.checkMode()
@@ -122,6 +136,8 @@ class MainThread(threading.Thread):
             self.running = False
         if self.autopilot:
             self.autopilot.close()
+        if self.inner_loop:
+            self.inner_loop.close()
 
     def stop(self):
         self.getout = True
