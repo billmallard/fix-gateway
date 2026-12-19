@@ -577,6 +577,11 @@ class Key:
         }
         if self.confirm:
             tile["cf"] = 1
+        if self.press and self.press[0] == "entry":
+            # The firmware reports a long press only on a key marked `hold`,
+            # and draws a small ring in its corner to say so (ui.cpp
+            # build_keys); unmarked, a long press is a plain press.
+            tile["hold"] = True
         return tile
 
     def _greyed(self, read, value, station):

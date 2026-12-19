@@ -235,6 +235,14 @@ def test_a_long_press_on_clr_clears_every_digit():
     assert head.sent == ["CODE 1234"]
 
 
+def test_only_clr_asks_the_panel_for_a_long_press():
+    """The firmware reports a long press only on a key whose layout says
+    `hold` (tessera-deck ui.cpp build_keys); anywhere else it is a press."""
+    tiles = Head().tiles()
+    assert [i for i, t in tiles.items() if t.get("hold")] == [CLR]
+    assert tiles[CLR]["hold"] is True
+
+
 def test_a_long_press_anywhere_else_writes_nothing():
     head = Head()
     head.enter("45")
@@ -550,6 +558,7 @@ def test_on_the_panel_a_long_press_on_clr_clears(rig, database):
     _press(panel, digit(5))
     assert _press(panel, CLR) == "ok"
     assert _settled(p, panel, lambda pn: _centre(pn, CODE) == "4---")
+    assert tile(panel, CLR).get("hold") is True  # so the firmware reports it
     assert _press(panel, CLR, hold=True) == "ok"
     assert _settled(p, panel, lambda pn: _centre(pn, CODE) == "1200")
     assert _press(panel, CLR) == "alert"  # nothing left to take off
