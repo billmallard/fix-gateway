@@ -79,22 +79,25 @@ def report(database, n, **changes):
 def test_shipped_page_has_exactly_the_keys_we_specify(database):
     page = Page.load(PAGE)
     assert page.name == "NAV"
-    shown = [(k.id, k.label, k.show) for k in page.keys if k.show]
-    assert shown == [
+    shown = [(k.id, k.label, k.show) for k in page.keys if k.show and k.view == "NAV"]
+    assert shown[:-1] == [
         (key(n, i), label.format(n), name.format(n))
         for n in (1, 2)
         for i, label, name, _t in SHOWN
     ]
-    presses = {k.id: k.press for k in page.keys if k.press}
+    presses = {k.id: k.press for k in page._by_view["NAV"].values() if k.press}
     assert presses == {
         flip_flop(1): ("command", "NAVCMD1", "SWAP"),
         standby(1): ("pulse", "TSBTN164", None),
         flip_flop(2): ("command", "NAVCMD2", "SWAP"),
         standby(2): ("pulse", "TSBTN165", None),
+        13: ("view", None, "XPDR"),
         18: ("pulse", "SYSMENU", None),
     }
-    # Row 3 is spare bar MENU, and keys 5 and 6 of each radio's row.
-    assert sorted(k.id for k in page.keys) == [1, 2, 3, 4, 7, 8, 9, 10, 18]
+    # Row 3 holds the transponder's code (XPDR2, test_tessera_xpdr.py)
+    # and MENU; keys 5 and 6 of each radio's row are spare.
+    assert shown[-1] == (13, "XPDR", "XPDRCODE")
+    assert sorted(page._by_view["NAV"]) == [1, 2, 3, 4, 7, 8, 9, 10, 13, 18]
     # Only the idents are blank while empty; a frequency of 0 is a value.
     assert [k.id for k in page.keys if k.blank_if_empty] == [ident(1), ident(2)]
     # The rail gives the knob to NAV1 standby; a tap on NAV2 STANDBY moves it.
@@ -110,7 +113,7 @@ def test_the_page_writes_only_the_swaps_the_focus_buttons_and_the_menu():
     no request key, no course."""
     page = Page.load(PAGE)
     assert page.written_keys() == sorted(
-        ["NAVCMD1", "NAVCMD2", "TSBTN164", "TSBTN165", "SYSMENU"]
+        ["NAVCMD1", "NAVCMD2", "TSBTN164", "TSBTN165", "SYSMENU", "XPDRCMD"]
     )
     assert not set(page.written_keys()) & set(page.shown_keys())
     named = set(page.named_keys())
