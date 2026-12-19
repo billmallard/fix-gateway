@@ -84,13 +84,15 @@ default (`xpdr: {enabled: false, vfr_code: 1200}` in
 | `XPDRMODE`, `MODE` | `sim/cockpit2/radios/actuators/transponder_mode`: 0-3 straight, test (4) to TEST, GND (5) to GND, TA only and TA/RA (6, 7) to ALT. `MODE GND` writes 5 |
 | `XPDRIDENT` | `sim/cockpit2/radios/indicators/transponder_id` |
 | `IDENT` | the command `sim/transponder/transponder_ident` |
-| `XPDRREPLY` | `sim/cockpit/radios/transponder_light` |
+| `XPDRREPLY` | `sim/cockpit/radios/transponder_light`, while the sim's mode replies (ON, ALT, GND, TEST); false in OFF and STBY, where X-Plane's light keeps blinking (XPB-031) |
 | `XPDRFLTID`, `FLTID` | `sim/cockpit2/radios/actuators/flight_id`, byte[8], one element per character. X-Plane transmits up to 7, so `FLTID` refuses 8; letters and digits only |
 | fault | `sim/operation/failures/rel_xpndr` at 6 (inoperative): every reported key `fail` |
 
 After a `CODE`, `VFR` or `MODE` request the bus keeps the value it showed
 until X-Plane reports the one asked for, or 2 s pass; then it logs "not taken"
-and shows what X-Plane reports. No retries. RREF indices start at 8000. A
+and shows what X-Plane reports. No retries. RREF indices start at 8000. Airborne, X-Plane returns a `MODE GND` to ALT
+by itself (XPB-032), and the bus shows ALT. Bench evidence:
+`doc/evidence/aer-8407-xpdr1-bench/`. A
 `vfr_code` that is not four digits 0-7 keeps the adapter off, logged at start.
 
 ## Not here

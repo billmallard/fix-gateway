@@ -415,8 +415,10 @@ shipped file. It subscribes its own datarefs; do not add transponder rows to
 * ``XPDRMODE`` from ``sim/cockpit2/radios/actuators/transponder_mode``: off,
   standby, on and alt straight (0-3), test (4) as TEST (5), GND (5) as GND
   (4), TA only and TA/RA (6, 7) as ALT (3). Another value is written ``fail``.
-* ``XPDRREPLY`` from ``sim/cockpit/radios/transponder_light``, ``XPDRIDENT``
-  from ``sim/cockpit2/radios/indicators/transponder_id``.
+* ``XPDRREPLY`` from ``sim/cockpit/radios/transponder_light`` while the mode
+  replies (ON, ALT, GND, TEST), false in OFF and STBY, where X-Plane's light
+  keeps blinking (XPB-031). ``XPDRIDENT`` from
+  ``sim/cockpit2/radios/indicators/transponder_id``.
 * ``XPDRFLTID`` from ``sim/cockpit2/radios/actuators/flight_id``, eight
   bytes.
 * With ``sim/operation/failures/rel_xpndr`` at 6 (failed) every key above is
