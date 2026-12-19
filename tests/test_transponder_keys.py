@@ -66,12 +66,15 @@ def test_no_key_carries_an_alert_aux():
 
 def test_every_key_is_registered_as_the_contract_says():
     reg = yaml.safe_load(REGISTER.read_text())
+    # canfix is the one writer of every reported key when the transponder is
+    # on CAN (XPDR6); X-Plane is the sim writer of what it reports.
     for key in ("XPDRCODE", "XPDRMODE", "XPDRREPLY", "XPDRIDENT", "XPDRFLTID"):
         assert reg[key]["sim"] == ["xplane"], key
-        assert not reg[key].get("writers"), key
+        assert reg[key]["writers"] == ["canfix"], key
     for key in ("XPDRALT", "XPDRADSB"):
-        assert reg[key]["no_writer"], key
-        assert not any(reg[key].get(f) for f in ckw.REGISTER_LISTS), key
+        assert reg[key]["writers"] == ["canfix"], key
+        assert not reg[key].get("sim"), key
+        assert "no_writer" not in reg[key], key
     assert reg["XPDRSPECIAL"]["writers"] == ["compute"]
     assert reg["XPDRCMD"]["kind"] == "command"
     assert ckw.COMMAND_KEYS["XPDRCMD"] == (ckw.PANEL, "tessera")
