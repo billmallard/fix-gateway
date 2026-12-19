@@ -3838,14 +3838,14 @@ XFSTAR: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
 XFSTARTR: {units: '', sim: [xplane], handoff: 'staging: XFSEQ, written last'}
 XFSTAT: {units: '', sim: [xplane], readers: {xplane: 'optional: present, or the crossfill is off (crossfill.py)'}}
 XPHSISRC: {units: '', writers: [compute], readers: {xplane: 'optional: dataref_writes, the sim''s HSI source'}}
-XPDRADSB: {units: '', no_writer: 'a real transponder''s ADS-B Out state: X-Plane does not report it, and no shipped box plugin does yet (XPDR1)'}
-XPDRALT: {units: ft, no_writer: 'the pressure altitude a real transponder reports: X-Plane does not report it, and no shipped box plugin does yet; never PALT in its place (XPDR1)'}
-XPDRCMD: {units: '', kind: command, pyefis: [pyefis/instruments/radio], readers: {xplane: 'optional: the pilot''s command; CODE, VFR, MODE, IDENT and FLTID are sent to the sim (xpdr.py)'}}
-XPDRCODE: {units: '', sim: [xplane], readers: {compute: 'requires: xpdr_special XPDRSPECIAL'}, on_invalid: {compute: 'flags_output: XPDRSPECIAL carries the input''s old, bad and fail flags'}}
-XPDRFLTID: {units: '', sim: [xplane]}
-XPDRIDENT: {units: '', sim: [xplane]}
-XPDRMODE: {units: '', sim: [xplane]}
-XPDRREPLY: {units: '', sim: [xplane]}
+XPDRADSB: {units: '', writers: [canfix], readers: {canfix: 'optional: sent on CAN-FIX 1236-1239 when transponder: not_on_can; old is not sent (xpdr.py)'}}
+XPDRALT: {units: ft, writers: [canfix], readers: {canfix: 'optional: sent on CAN-FIX 1236-1239 when transponder: not_on_can; old is not sent (xpdr.py)'}}
+XPDRCMD: {units: '', kind: command, pyefis: [pyefis/instruments/radio], readers: {xplane: 'optional: the pilot''s command; CODE, VFR, MODE, IDENT and FLTID are sent to the sim (xpdr.py)', canfix: 'optional: the pilot''s command, sent on CAN-FIX 274, 308 and 1238 when transponder: on_can (xpdr.py)'}}
+XPDRCODE: {units: '', writers: [canfix], sim: [xplane], readers: {compute: 'requires: xpdr_special XPDRSPECIAL', canfix: 'optional: sent on CAN-FIX 1236-1239 when transponder: not_on_can; old is not sent (xpdr.py)'}, on_invalid: {compute: 'flags_output: XPDRSPECIAL carries the input''s old, bad and fail flags'}}
+XPDRFLTID: {units: '', writers: [canfix], sim: [xplane], readers: {canfix: 'optional: sent on CAN-FIX 1236-1239 when transponder: not_on_can; old is not sent (xpdr.py)'}}
+XPDRIDENT: {units: '', writers: [canfix], sim: [xplane], readers: {canfix: 'optional: sent on CAN-FIX 1236-1239 when transponder: not_on_can; old is not sent (xpdr.py)'}}
+XPDRMODE: {units: '', writers: [canfix], sim: [xplane], readers: {canfix: 'optional: sent on CAN-FIX 1236-1239 when transponder: not_on_can; old is not sent (xpdr.py)'}}
+XPDRREPLY: {units: '', writers: [canfix], sim: [xplane], readers: {canfix: 'optional: sent on CAN-FIX 1236-1239 when transponder: not_on_can; old is not sent (xpdr.py)'}}
 XPDRSPECIAL: {units: '', writers: [compute]}
 XTRACK: {units: nM, quality: {compute: 'passthrough: the chosen source''s flags; failed while GPSSRC selects the external navigator and EXTTF reads 0 (TO/FROM off) or failed (NOLEG1)'}, on_loss: {compute: 'follows: a failed or never-written source fails the output'}, writers: [compute], selector: {module: compute, by: GPSSRC, sources: [FPLXTK, EXTXTK]}}
 XWIND: {units: knots, writers: [compute]}
