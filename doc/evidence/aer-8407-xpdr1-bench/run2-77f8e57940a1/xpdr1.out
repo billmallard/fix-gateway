@@ -1,0 +1,4 @@
+1797675738.403  start {'xplane': '10.110.10.167:49000', 'gateway': ('127.0.0.1', 3597)}
+1797675817.978 PASS 0 X-Plane answering; the bus reports the sim's transponder {}
+1797675817.978  waiting 120 s for the driver to settle {}
+1797675881.506  the session ended before the cases; nothing was sent {}

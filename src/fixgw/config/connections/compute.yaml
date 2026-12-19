@@ -96,6 +96,15 @@ compute:
       inputs: ["HEAD", "ADF1RB"]
       output: ADF1BRG
       require_leader: false
+    # Which special series the transponder code is in (XPDR1,
+    # doc/transponder_keys.md): 0 none, 1 7500, 2 7600-7677, 3 7700-7776,
+    # 4 7777 (AIM 4-1-20.e). The one writer of XPDRSPECIAL, so the heads
+    # agree and a COTS adapter replacing X-Plane changes nothing here. It
+    # carries XPDRCODE's flags: a stale code is annunciated as neither.
+    - function: xpdr_special
+      inputs: ["XPDRCODE"]
+      output: XPDRSPECIAL
+      require_leader: false
     # Per-pointer bearing-source selectors, mirroring the NAVSRC/COURSE select.
     # BRG#SRC (0=VOR1, 1=VOR2, 2=GPS, 4=ADF1) routes one of the bearing sources
     # into the canonical BRG# the HSI needle reads, so one-key-one-writer holds

@@ -36,6 +36,7 @@ both write attitude (see [[Configuration]]). The plugin refuses to start while
 | `adf` | off (`enabled: true` in the shipped file) | X-Plane as the ADF receiver, below |
 | `com` | off (`enabled: true` in the shipped file) | X-Plane as the COM radios, below |
 | `nav` | off (`enabled: true` in the shipped file) | X-Plane as the NAV radios, below |
+| `xpdr` | off (`enabled: false` in the shipped file) | X-Plane as the transponder, below |
 | `audio` | off unless `preferences.yaml.custom` has `audio_mixer: xplane` | X-Plane as the audio panel's mixer, below |
 | `crossfill` | off (`enabled: false` in the shipped file) | the loaded flight plan sent to X-Plane's navigator, below |
 
@@ -227,6 +228,30 @@ VOR2 rows in `datarefs:`.
 - The bus shows what the sim reports. A side with a request on its way keeps
   its value until the sim shows it, or for 2 s, and a swap moves both sides
   at once. A tune made in the sim shows at once.
+
+## Transponder (`xpdr`)
+
+```yaml
+xpdr:
+  enabled: false
+  vfr_code: 1200           # the code VFR sets; four digits 0-7, or the adapter stays off
+```
+
+With this block on, X-Plane is the transponder behind the transponder keys
+(`doc/transponder_keys.md`, XPDR1). The adapter subscribes its own datarefs;
+do not add transponder rows to `datarefs:` or `dataref_writes:`.
+
+- `XPDRCODE`, `XPDRMODE`, `XPDRREPLY` (the reply light), `XPDRIDENT` and
+  `XPDRFLTID` from the sim. A code with a digit 8 or 9 is written `fail`. With
+  the transponder failed in the sim, every one is written `fail`. X-Plane has
+  no transponder altitude or ADS-B Out state: `XPDRALT` and `XPDRADSB` are
+  not written.
+- The panel asks; the sim decides. `XPDRCMD` = `"<seq> VERB [arg]"`:
+  `CODE dddd`, `VFR`, `MODE OFF|STBY|ON|ALT|GND`, `IDENT`, `FLTID id` (up to
+  7 letters and digits). A code with a digit 8 or 9, or another verb, is
+  refused with a warning.
+- The bus shows what the sim reports. A code or mode with a request on its
+  way keeps its value until the sim shows it, or for 2 s.
 
 ## Audio panel mixer (`audio`)
 

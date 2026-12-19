@@ -1,0 +1,104 @@
+# Transponder control FIX key contract (XPDR1, AER-8407, fix-gateway#604;
+# doc/transponder_control_spec.md, XPDR0, section 4, as Architecture passed
+# it with amendments A1-A8 on AER-8341, 2026-12-17; CAP-714).
+#
+# The transponder reports, the pilot asks.  The transponder's adapter is the
+# one writer of every reported key (the xplane plugin's xpdr: adapter on the
+# sim bench, a COTS box's plugin in an aircraft; one per installation).  The
+# pilot asks over XPDRCMD, one command channel arbitrated by seq, as COMCMDd
+# and NAVCMDn are.  XPDRSPECIAL has one writer, compute's xpdr_special, from
+# XPDRCODE.  One transponder per aircraft, so no key carries an index.
+#
+# The VFR code is the transponder's configuration, not a key (the xpdr:
+# adapter's vfr_code).  No alert, colour or threshold belongs here: the heads
+# annunciate XPDRSPECIAL, and whether a CAS line is raised is Bill's
+# (spec section 12).
+#
+# tol: the adapter rewrites every reported key at the RREF rate while the
+# transponder is heard, so they carry 2000 and go old when it stops; a head
+# then shows the stale look, never the last value.  XPDRCMD is an event and
+# carries 0, as FPLCMD and NAVCMDn do.
+#
+# Included before custom.yaml, like fuel.yaml, so a user definition there
+# still wins.  See doc/transponder_keys.md for every key's meaning.
+
+items:
+
+# Four octal digits written in decimal: 1200 is 1200.  A reported code with
+# a digit 8 or 9 is never a code, and the adapter writes it failed.
+- key: XPDRCODE
+  description: Transponder code, four digits 0-7 (1200 is 1200)
+  type: int
+  min: 0
+  max: 7777
+  initial: 0
+  tol: 2000
+
+# What the box is doing, including a GND it chose itself.
+- key: XPDRMODE
+  description: Transponder mode (0 OFF, 1 STBY, 2 ON, 3 ALT, 4 GND, 5 TEST)
+  type: int
+  min: 0
+  max: 5
+  initial: 0
+  tol: 2000
+
+- key: XPDRREPLY
+  description: Transponder replying (the reply light)
+  type: bool
+  initial: False
+  tol: 2000
+
+- key: XPDRIDENT
+  description: Transponder IDENT period running
+  type: bool
+  initial: False
+  tol: 2000
+
+# Pressure altitude as the box transmits it, in 100 ft steps: not the
+# altimeter-corrected altitude, and never PALT standing in for it (14 CFR
+# 91.217 is about that difference).  The range is the Mode C altitude
+# code's, -1000 to 126700 ft.  X-Plane does not report it.
+- key: XPDRALT
+  description: Transponder reported pressure altitude (100 ft steps)
+  type: int
+  min: -1000
+  max: 126700
+  units: ft
+  initial: 0
+  tol: 2000
+
+# fail when the box reports an ADS-B Out fault.  X-Plane does not report it.
+- key: XPDRADSB
+  description: ADS-B Out transmitting
+  type: bool
+  initial: False
+  tol: 2000
+
+- key: XPDRFLTID
+  description: Transponder flight ID (aircraft identification), up to 8 characters
+  type: str
+  initial: ""
+  tol: 2000
+
+# Which special series XPDRCODE is in.  Carries XPDRCODE's flags, so a stale
+# code is never annunciated as an emergency, nor as none.
+- key: XPDRSPECIAL
+  description: Transponder special code (0 none, 1 7500, 2 7600-7677, 3 7700-7776, 4 7777)
+  type: int
+  min: 0
+  max: 4
+  initial: 0
+  tol: 2000
+
+# The command channel: "<seq> VERB [arg]".  A writer takes seq one past the
+# seq of the last XPDRCMD on the bus.  Every verb but IDENT is an absolute
+# target: CODE dddd, VFR, MODE OFF|STBY|ON|ALT|GND, IDENT, FLTID xxxxxxx.
+# The transponder acts on every write and refuses, and logs, a verb it does
+# not have or a code with a digit 8 or 9.  There is no acknowledgement key:
+# the result of a command is the transponder's report.
+- key: XPDRCMD
+  description: 'Transponder command "<seq> VERB [arg]" (CODE dddd, VFR, MODE OFF|STBY|ON|ALT|GND, IDENT, FLTID id)'
+  type: str
+  initial: ""
+  tol: 0

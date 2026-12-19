@@ -1,8 +1,8 @@
 # Transponder control head (XPDR0, CAP-714)
 
 **Status: PROPOSAL (Product, 2026-12-17, AER-8334, billmallard/fix-gateway#590).**
-The key contract in section 4 waits on Architecture's review. Nothing here is built,
-and no key in it is minted until a build item (section 11) is promoted.
+The key contract in section 4 waits on Architecture's review. XPDR1 (AER-8407) minted
+the keys in `database/transponder.yaml`; `doc/transponder_keys.md` is their live table.
 **Architecture reviewed the key contract on 2026-12-17 (AER-8341)**: the three design
 calls in 4.2 pass, and the amendments are applied here (no `XPDRVFRCODE` key; the
 CAN-FIX bridge is plugin code in XPDR6, not `map.yaml` rows; the register classes, the
@@ -81,27 +81,11 @@ one writer of what the bus shows, and a head never shows a request, only the rep
 One transponder per aircraft, so the keys carry no index. A second transponder would
 take an index on every key, decided when one exists.
 
-| Key | Type | Meaning | Writer |
-|---|---|---|---|
-| `XPDRCODE` | int, 0 to 7777 | The code the transponder is set to, as four octal digits written in decimal (1200 is 1200). A digit 8 or 9 is never a code: the adapter writes it `fail`. tol 2000 | The transponder adapter, one writer (class (a)) |
-| `XPDRMODE` | int enum | `0` OFF, `1` STBY, `2` ON (Mode A, no altitude), `3` ALT (altitude reporting), `4` GND (the box's ground mode), `5` TEST. What the box is doing, including a GND it chose itself. tol 2000 | The transponder adapter |
-| `XPDRREPLY` | bool | The reply indicator: true while the transponder is replying. tol 2000 | The transponder adapter |
-| `XPDRIDENT` | bool | True while the IDENT period is running. tol 2000 | The transponder adapter |
-| `XPDRALT` | int, ft | The pressure altitude the transponder is reporting, in its 100 ft steps. tol 2000 | The transponder adapter, when the box exposes it. X-Plane does not: `no_writer` on the bench |
-| `XPDRADSB` | bool | ADS-B Out transmitting. `fail` when the box reports an ADS-B Out fault. tol 2000 | The transponder adapter, when the box exposes it. X-Plane does not: `no_writer` on the bench |
-| `XPDRFLTID` | str, up to 8 characters | The flight ID (aircraft identification) the box is transmitting. tol 2000 | The transponder adapter, when the box exposes it |
-| `XPDRSPECIAL` | int enum | `0` none, `1` 7500, `2` 7600-7677, `3` 7700-7776, `4` 7777. Derived from `XPDRCODE` and carries its flags. tol 2000 | `compute`, one function (`xpdr_special`), the one writer |
-| `XPDRCMD` | str | Command channel, `"<seq> VERB [arg]"` as `COMCMDn`, `NAVCMDn` and `FPLCMD`. tol 0 | The panel and the Tessera page, by seq (class (c)) |
-
-`XPDRCMD` verbs. Every verb but `IDENT` is an absolute target, never a toggle:
-
-| Verb | Asks the transponder to | CAN-FIX (section 7) |
-|---|---|---|
-| `CODE dddd` | set code `dddd`, four digits 0-7 | new parameter (Transponder Code Request) |
-| `VFR` | set its configured VFR code (section 6, `vfr_code`; a COTS box's own setting) | 274 b3 |
-| `MODE OFF` / `STBY` / `ON` / `ALT` / `GND` | change mode | 274 b4 / b2 / new b6 / b1 / new b7 |
-| `IDENT` | start the IDENT period | 274 b0 |
-| `FLTID xxxxxxxx` | set the flight ID | new parameter (Flight ID) |
+**The key and verb tables live in `doc/transponder_keys.md`** (XPDR1, AER-8407),
+the one live key table: `XPDRCODE`, `XPDRMODE`, `XPDRREPLY`, `XPDRIDENT`, `XPDRALT`,
+`XPDRADSB`, `XPDRFLTID`, `XPDRSPECIAL` and the `XPDRCMD` channel with its verbs `CODE`,
+`VFR`, `MODE`, `IDENT` and `FLTID`. The CAN-FIX column the verb table carried here is
+section 7's table.
 
 - **The transponder acts on every write.** The same code asked for twice is set twice,
   and two `IDENT`s are two IDENT periods (the box decides whether the second restarts

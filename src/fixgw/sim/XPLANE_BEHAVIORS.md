@@ -587,6 +587,30 @@ Unless an entry says otherwise:
 - **Discriminating test:** done (above).
 - **Relied on by:** the `xplane` plugin's `steer` adapter (XPSTEER1, fix-gateway#572): its masking of the GPS datarefs, and its residual (a gateway that dies leaves X-Plane on the last needle; X-Plane's FMS is still sequencing underneath).
 
+### XPB-031
+
+**The transponder's reply light (`sim/cockpit/radios/transponder_light`) keeps blinking in STBY.**
+
+- **Class:** `interface` (2026-12-19, XPDR1, AER-8407).
+- **Setup:** SR22, V27 near HENER at about 7,000 ft, sessions `e860bd54fc9b` and `576e06e7e514` (`doc/evidence/aer-8407-xpdr1-bench/`). `transponder_mode` was set to 1 (stdby) by DREF and the light was sampled at 20 Hz for 4 s.
+- **Observed:** the light was lit in 13 of 80 samples, then in 26 of 80, in short pulses (about 0.3 s every 1.7 s), as it is in ALT (82 of 300 samples).
+- **Reference:** a transponder in STBY does not reply. IFH (FAA-H-8083-15B) 2-3: the reply light "flickers every time it receives and replies to a radar interrogation". AIM 4-1-20.g: SQUAWK STANDBY puts it in standby.
+- **Consequence:** the light is not "replying" in X-Plane. The `xplane` plugin's `xpdr` adapter writes `XPDRREPLY` true only while the sim's mode replies (ON, ALT, GND, TEST), and false in OFF and STBY.
+- **Not tested:** OFF (the light was not sampled in OFF), and any other aircraft.
+- **Relied on by:** the `xpdr` adapter (XPDR1, fix-gateway#604).
+
+### XPB-032
+
+**Airborne, X-Plane's transponder does not stay in GND: a DREF of `transponder_mode` 5 returns to ALT (3).**
+
+- **Class:** `interface` (2026-12-19, XPDR1, AER-8407).
+- **Setup:** as XPB-031. `transponder_mode` was set to 5 (GND) by DREF, in flight, from ON (2).
+- **Observed:** in both sessions the mode was never reported as 5. The next value reported was 3 (ALT), within about 0.1 s.
+- **Reference:** a Mode S transponder's automatic air/ground switching. Spec `doc/transponder_control_spec.md` 4.3 has the bus report what the box chose.
+- **Consequence:** `MODE GND` in flight shows ALT on the bus after the adapter's 2 s settle, with "mode request 4 not taken, the sim holds 3" in the log. GND as held on the ground is not shown on the sim bench, because its profiles start airborne.
+- **Not tested:** on the ground.
+- **Relied on by:** the `xpdr` adapter's evidence run (XPDR1).
+
 ---
 
 ## Recorded elsewhere, not X-Plane behaviors

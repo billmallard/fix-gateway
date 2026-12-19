@@ -402,6 +402,52 @@ Nothing is written while X-Plane is silent.
     radios: [1, 2]
     frequency_scale: 10.0
 
+xpdr -- X-Plane as the transponder
+==================================
+
+With ``xpdr: {enabled: true}`` the plugin is the transponder behind the
+transponder keys (XPDR1, AER-8407; ``doc/transponder_keys.md``). Off in the
+shipped file. It subscribes its own datarefs; do not add transponder rows to
+``datarefs`` or ``dataref_writes``.
+
+* ``XPDRCODE`` from ``sim/cockpit2/radios/actuators/transponder_code``. A
+  code with a digit 8 or 9 is written ``fail``.
+* ``XPDRMODE`` from ``sim/cockpit2/radios/actuators/transponder_mode``: off,
+  standby, on and alt straight (0-3), test (4) as TEST (5), GND (5) as GND
+  (4), TA only and TA/RA (6, 7) as ALT (3). Another value is written ``fail``.
+* ``XPDRREPLY`` from ``sim/cockpit/radios/transponder_light`` while the mode
+  replies (ON, ALT, GND, TEST), false in OFF and STBY, where X-Plane's light
+  keeps blinking (XPB-031). ``XPDRIDENT`` from
+  ``sim/cockpit2/radios/indicators/transponder_id``.
+* ``XPDRFLTID`` from ``sim/cockpit2/radios/actuators/flight_id``, eight
+  bytes.
+* With ``sim/operation/failures/rel_xpndr`` at 6 (failed) every key above is
+  written ``fail``. X-Plane has no transponder altitude or ADS-B Out state, so
+  ``XPDRALT`` and ``XPDRADSB`` are not written.
+
+The pilot's requests go to the sim over ``XPDRCMD`` = ``"<seq> VERB [arg]"``,
+each as it is written:
+
+* ``CODE dddd`` writes the code; ``VFR`` writes ``vfr_code``. A code that is
+  not four digits 0-7 is refused with a warning, not sent.
+* ``MODE OFF|STBY|ON|ALT|GND`` writes the mode.
+* ``IDENT`` sends ``sim/transponder/transponder_ident``, once per write.
+* ``FLTID id`` writes the flight ID byte by byte: up to 7 letters and digits,
+  X-Plane's limit; longer is refused.
+* Any other verb, or a line with no seq, is refused with a warning.
+
+The bus shows what the sim reports, never the request. After a code or mode
+request the key keeps the value it showed last (still written, so still
+fresh) until the sim shows the one asked for, or for 2 s; then it is logged
+and let go. Nothing is written while X-Plane is silent. ``vfr_code`` must be
+four digits 0-7, or the adapter stays off and logs it at start.
+
+::
+
+  xpdr:
+    enabled: false
+    vfr_code: 1200
+
 audio -- X-Plane as the audio panel's mixer
 ===========================================
 

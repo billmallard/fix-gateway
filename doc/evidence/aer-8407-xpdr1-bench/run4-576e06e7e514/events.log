@@ -1,0 +1,9 @@
+2026-12-19T10:30:43Z waiting for 576e06e7e514
+2026-12-19T10:30:44Z health {"flying": null, "queue": [{"id": "576e06e7e514", "requester": "AVIONICS", "issue": "AER-8407", "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\c8320b82-xpdr1-v27-transponder-ext.yaml", "estimate_s": 900.0, "blocked": null}], "in_window_now": true, "hands_off": false, "error": null}
+2026-12-19T10:30:59Z health {"flying": {"id": "576e06e7e514", "requester": "AVIONICS", "issue": "AER-8407", "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\c8320b82-xpdr1-v27-transponder-ext.yaml", "started": "2026-12-19T10:30:44+00:00", "phase": null}, "queue": [], "in_window_now": true, "hands_off": false, "error": null}
+2026-12-19T10:30:59Z flying -> on-start
+2026-12-19T10:31:06Z start: fixgw 1357406 (d4862578), xpdr1.py 1357421, X-Plane 10.110.10.167 49000
+2026-12-19T10:31:06Z hook: sh session.sh start rc=0 2026-12-19T10:31:06Z start: fixgw 1357406 (d4862578), xpdr1.py 1357421, X-Plane 10.110.10.167 49000
+2026-12-19T10:33:28Z session over -> on-end
+2026-12-19T10:33:29Z stop: 19 PASS, 0 FAIL
+2026-12-19T10:33:29Z hook: sh session.sh stop rc=0 2026-12-19T10:33:29Z stop: 19 PASS, 0 FAIL

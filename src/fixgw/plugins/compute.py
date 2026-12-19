@@ -937,6 +937,39 @@ def remapFunction(inputs, output, table, require_leader):
     return func
 
 
+def xpdr_special(code):
+    """Which special series a transponder code is in (XPDR1,
+    doc/transponder_keys.md): 0 none, 1 7500 (hijack), 2 7600-7677 (radio
+    failure), 3 7700-7776 (emergency), 4 7777 (military interceptors).  AIM
+    4-1-20.e.1 and .e.2.  ``code`` is four octal digits written in decimal."""
+    code = int(round(code))
+    if code == 7500:
+        return 1
+    if 7600 <= code <= 7677:
+        return 2
+    if 7700 <= code <= 7776:
+        return 3
+    if code == 7777:
+        return 4
+    return 0
+
+
+def xpdrSpecialFunction(inputs, output, require_leader):
+    # inputs[0] is XPDRCODE.  The output carries the code's old, bad, fail
+    # and secfail flags, so a stale code is never annunciated as an
+    # emergency, nor as none: the heads show the stale look.  A failed code
+    # reads 0 (none), failed, as every failed compute output reads 0.
+    def func(key, value, parent):
+        if not quorum.leader and require_leader:
+            return
+        if type(value) != tuple:
+            return
+        o = parent.db_get_item(output)
+        _publish(o, xpdr_special(value[0]), value[2], value[3], value[4], value[5])
+
+    return func
+
+
 def wrap360Function(inputs, output, require_leader):
     """Sum of the inputs wrapped to [0, 360) -- modular heading/track addition.
     e.g. magnetic ground track = true ground track + magnetic variation
@@ -1446,6 +1479,7 @@ class Plugin(plugin.PluginBase):
             "magvar": magvarFunction,
             "wind_triangle": windTriangle,
             "wind_components": windComponents,
+            "xpdr_special": xpdrSpecialFunction,
         }
 
         for function in self.config["functions"]:
