@@ -1,0 +1,170 @@
+2026-12-18T05:01:39Z start
+  /home/pyefis/src/fix-gateway dev 638ac769
+  /home/pyefis/src/pyEfis aer-8362/vsi-vssel-box a53d4993
+  fixgw MainPID=1134557 ActiveEnterTimestamp=Fri 2026-12-18 02:33:55 UTC 
+  pyefis MainPID=1134622 ActiveEnterTimestamp=Fri 2026-12-18 02:33:59 UTC 
+fixgw active pyefis active
+2026-12-18T05:04:19Z A_dev +2 min
+  /home/pyefis/src/fix-gateway dev 638ac769
+  /home/pyefis/src/pyEfis aer-8362/vsi-vssel-box a53d4993
+  fixgw MainPID=1154519 ActiveEnterTimestamp=Fri 2026-12-18 05:01:42 UTC 
+  pyefis MainPID=1154568 ActiveEnterTimestamp=Fri 2026-12-18 05:01:49 UTC 
+2026-12-18T05:04:19Z A_dev +2 min
+  netfix: @rMAGVAR;-11.874926567077637;00000 @rTRACKM;318.6965456008911;00000 @rTRACK;330.57147216796875;00000 @rLAT;34.827308654785156;00000 
+  fixgwc read MAGVAR: -11.875015258789062 
+  fixgwc read TRACKM: 318.6938772201538 
+  MAGVAR writers in the journal since the restart:
+frame /home/pyefis/bench-scratch/aer8333/A_dev_2min.png
+2026-12-18T05:08:20Z A_dev +6 min
+  netfix: @rMAGVAR;-11.904016494750977;00000 @rTRACKM;318.5337886810303;00000 @rTRACK;330.43780517578125;00000 @rLAT;34.925537109375;00000 
+  fixgwc read MAGVAR: -11.904098510742188 
+  fixgwc read TRACKM: 318.53204917907715 
+  MAGVAR writers in the journal since the restart:
+frame /home/pyefis/bench-scratch/aer8333/A_dev_6min.png
+########## BENCH DEPLOY (run, bench=beelink) -- beelinkpyefis 2026-12-18T05:08:21Z ##########
+  bench lock: held by AVIONICS (flock, waited up to 900s)
+
+=== preconditions ===
+  pyEfis: branch=aer-8362/vsi-vssel-box dirty=0
+  WARNING: pyEfis is on 'aer-8362/vsi-vssel-box', expected 'dev'
+  fix-gateway: branch=dev dirty=0
+  makerplane-data: branch=dev dirty=0
+  (restaging over your own claim on pyEfis@aer-8362/vsi-vssel-box)
+
+=== staging: fix-gateway -> aer-8333/bench ===
+  checked out aer-8333/bench @ 151129a8
+  claim written: AVIONICS holds fix-gateway@aer-8333/bench for AER-8333
+
+  CLAIM: AVIONICS staged fix-gateway@aer-8333/bench at 2026-12-18T05:08:22Z
+         waiting on AER-8333
+
+==================================================================
+STAGED FOR REVIEW: pyEfis is on 'aer-8362/vsi-vssel-box' @ a53d4993 -- NOT dev
+STAGED FOR REVIEW: fix-gateway is on 'aer-8333/bench' @ 151129a8 -- NOT dev
+This is a PR under review, not the mainline. Run --restore when done.
+==================================================================
+
+=== incoming ===
+  pyEfis: FROZEN on 'aer-8362/vsi-vssel-box' @ a53d499 (staged review; origin's head is now 49cb61c -- restage to take it)
+  fix-gateway: FROZEN on 'aer-8333/bench' @ 151129a (staged review; origin has the same head)
+  makerplane-data: behind=0
+
+=== pull ===
+  pyEfis: a53d4993 (frozen on 'aer-8362/vsi-vssel-box' -- not pulled)
+  fix-gateway: 151129a8 (frozen on 'aer-8333/bench' -- not pulled)
+  Already up to date.
+  makerplane-data: 4dc6431 -> 4dc6431
+
+=== fixgw config drift (active /home/pyefis/makerplane/fixgw/config vs checkout) ===
+  REFRESHED: database/autopilot.yaml (active 1981-02-03 was an older committed version, no bench-only
+             lines) -> checkout 95a423a7; backup autopilot.yaml.bak-benchdeploy-20261218T050823Z
+  LOCAL EDITS: connections/aircraft_page.yaml (active 2026-12-16, checkout 66ccc6d0) has 1 bench-only line(s);
+               report-only, NOT touched:
+      +   allow: ["10.110.10.0/24"]  # Beelink bench: lab VLAN only (2026-12-15)
+  REFRESHED: connections/compute.yaml (active 1981-02-03 was an older committed version, no bench-only
+             lines) -> checkout 23963d13; backup compute.yaml.bak-benchdeploy-20261218T050823Z
+  LOCAL EDITS: connections/tessera.yaml (active 2026-12-13, checkout a95949cd) has 1 bench-only line(s);
+               report-only, NOT touched:
+      +   port: /dev/tessera  # AER-6622: udev rule 70-tessera.rules (bench-only)
+  BEHIND THE CHECKOUT: connections/xplane.yaml (active 2026-12-15, checkout 4f8a1d75) lacks 1 line(s) the
+               checkout has, keeps 0 it dropped, and has 42 bench-only
+               line(s); report-only, NOT touched:
+      - missing, added by 92d0f508 xplane, fgfs: write FUELQn as usable fuel (tank_unusable, FUELT2):
+      -     tank_unusable: ~/makerplane/pyefis/config/aircraft_profile.json
+      + bench-only (no committed version has it):
+      +     ipaddress: 10.110.10.167  # bench-only: the X-Plane workstation
+      +         3:  [_, _, _, _, _, _, _, _]   # IAS/TAS/GS over RREF (2026-12-14: DATA+RREF double feed bounced the ADI)
+      +         4:  [_, _, _, _, _, _, _, _]   # VS/ALAT over RREF
+      +         16: [_, _, _, _, _, _, _, _]   # ROT over RREF below (AER-7830)
+      +         17: [_, _, _, _, _, _, _, _]   # PITCH/ROLL/HEAD/MAGVAR over RREF
+      +         18: [AOA, _, _, _, _, _, _, _]   # AOA only from DATA; TRACK/VPATH over RREF
+      +         20: [_, _, _, _, _, _, _, _]   # LAT/LONG/AGL over RREF
+      +         # STANDING (AER-4970, AVIONICS, 2026-11-07): position, attitude and speeds
+      +         # over RREF. X-Plane's indexed DATA rows (recv: above) never reach this
+      +         # bench (AER-809), so without these lines a session that does not
+      +         # reconfigure fixgw gets no LAT/LONG, no guidance and a dark SVS. Same
+      +         # datarefs the per-session followers add (aer4464/v27_follow.py
+      +         # RREF_BLOCK). DATA rows DO arrive since 2026-12-14, and they are NOT the same
+      +         # values: row 17 is true_theta/true_phi; theta/phi are the sim flat frame,
+      +         # 0.1-0.3 deg off. PITCH/ROLL read the true_ pair (AER-8133, fix-gateway#563,
+      ... and 27 more
+  LOCAL EDITS: default.yaml (active 2026-12-16, checkout 1991a994) has 1 bench-only line(s);
+               report-only, NOT touched:
+      +    - "{CONFIG}/init_data/aircraft.ini"
+  differs: init_data/custom.ini (site-local by design -- expected, never touched)
+  differs: preferences.yaml.custom (site-local by design -- expected, never touched)
+  REFRESHED: tessera/autopilot.yaml (active 1981-02-03 was an older committed version, no bench-only
+             lines) -> checkout 425d05cf; backup autopilot.yaml.bak-benchdeploy-20261218T050823Z
+  -> anything above not marked REFRESHED was left alone for a person: back it
+     up, reconcile the bench-only lines, copy, restart fixgw and pyEfis.
+  -> BEHIND THE CHECKOUT: connections/xplane.yaml. The bench runs without the lines marked -
+     and with those marked !. Back the file up, copy the checkout's over it,
+     re-apply the + lines, restart fixgw (bench_deploy.md, fixgw config drift).
+
+=== navdata update ===
+  pyefis-data: BENCH UNIT: bench_auto_accept is on in ~/.makerplane/pyefis/data.yaml; `update` and `import` accept the software notice automatically and record it as a bench accept (an explicit `accept` still asks, and records a person's accept). This must never be set on an aircraft.
+    airports-conus         current            2612
+    airspace-conus         current            2612
+    highways-conus         current            2026q3r1
+    navaids-conus          current            2612
+    obstacles-conus        current            261126
+    procedures-conus       current            2612
+    terrain-mosaic         current            2024edr5
+    terrain-us-central     current            2024edr5
+    terrain-us-east        current            2024edr5
+    terrain-us-south       current            2024edr5
+    terrain-us-west        current            2024edr5
+    water-na               current            2026q4r2
+  VERDICT: ok
+
+=== restart ===
+  fixgw config refreshed (above) -> restarting fixgw.service (system unit)
+  capture-service code unchanged ->
+  leaving svs-capture.service alone (QA's render tier)
+  pyEfis frozen, but fixgw restarted under it -> restarting pyEfis on its staged SHA
+  pyefis.service restarted; settling...
+
+=== verify ===
+  pyefis.service: active
+  fixgw.service:  active
+  svs-capture:    active (not restarted)
+  no tracebacks or missing-screen errors in the last 90s (276 journal lines read)
+  booted screen:  PFD (journal 'data-status: booting')
+  banner frame (x11grab, 9 s after restart): ~/bench-deploy-banner.png (603570 bytes)
+  flight frame (x11grab, banner cleared):   ~/bench-deploy-flight.png (647761 bytes)
+  the frames differ (the banner cleared on its own) -- look at the flight frame
+  before saying what renders
+  app-started grab (SIGUSR1, GL panel blank): ~/bench-deploy-shot.png (362696 bytes)
+  WARNING: the glass changed across the SIGUSR1 grab -- look at
+  ~/bench-deploy-after.png; a black attitude panel is pyEfis#360 (restart pyEfis)
+
+=== fixgw plugins (journal of the running fixgw process) ===
+  pid 1158385, up since 2026-12-18T05:08:31Z: 1 of its journal lines read (12 for the unit)
+  OK: no plugin start failure, traceback or KeyError in this fixgw process
+
+=== heads now ===
+  pyEfis: branch=aer-8362/vsi-vssel-box a53d4993 docs: APTGT2 evidence sheet gains the trend tape row
+  fix-gateway: branch=aer-8333/bench 151129a8 compute: magvar clears its own MAGVAR flags when it stands aside (MAGV1)
+  makerplane-data: branch=dev 4dc6431 Merge pull request #418 from billmallard/aer-8327/servinc1
+
+OK: beelink STAGED on 'aer-8362/vsi-vssel-box', pyEfis rendering; fixgw config BEHIND THE CHECKOUT: connections/xplane.yaml. Not dev -- run --restore when review is done.
+bench-deploy --ref exit 0
+fixgw active pyefis active
+2026-12-18T05:11:48Z B_fix +2 min
+  /home/pyefis/src/fix-gateway aer-8333/bench 151129a8
+  /home/pyefis/src/pyEfis aer-8362/vsi-vssel-box a53d4993
+  fixgw MainPID=1158717 ActiveEnterTimestamp=Fri 2026-12-18 05:09:11 UTC 
+  pyefis MainPID=1158757 ActiveEnterTimestamp=Fri 2026-12-18 05:09:18 UTC 
+2026-12-18T05:11:48Z B_fix +2 min
+  netfix: @rMAGVAR;-11.928112030029297;00000 @rTRACKM;269.6254768371582;00000 @rTRACK;281.5535888671875;00000 @rLAT;35.004695892333984;00000 
+  fixgwc read MAGVAR: -11.928179740905762 
+  fixgwc read TRACKM: 267.1461486816406 
+  MAGVAR writers in the journal since the restart:
+frame /home/pyefis/bench-scratch/aer8333/B_fix_2min.png
+2026-12-18T05:15:49Z B_fix +6 min
+  netfix: @rMAGVAR;-11.953508377075195;00000 @rTRACKM;296.99088859558105;00000 @rTRACK;308.94439697265625;00000 @rLAT;35.053627014160156;00000 
+  fixgwc read MAGVAR: -11.953598976135254 
+  fixgwc read TRACKM: 296.96838760375977 
+  MAGVAR writers in the journal since the restart:
+frame /home/pyefis/bench-scratch/aer8333/B_fix_6min.png
+2026-12-18T05:15:50Z start done
