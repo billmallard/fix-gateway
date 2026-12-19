@@ -525,6 +525,18 @@ report; a press only writes an `XPDRCMD` verb.
 | 17: MODE / REPLY | `XPDRMODE` by name, GND and TEST included; the ring lit while `XPDRREPLY` is true | nothing |
 | 18: MENU | the gear | pulses `SYSMENU` |
 
+As the firmware's own renderer draws it (`images/tessera/README.md` has the
+commands). Left to right, top to bottom: the NAV view with the code on key 13;
+the XPDR view at 1200 in ALT, replying; two digits entered; the code sent,
+before the transponder reports it:
+
+![The XPDR view, entering a code](images/tessera/xpdr_states.png)
+
+7700 with IDENT active; 7777 in STBY; GND, which lights no mode key; every
+transponder key old:
+
+![The XPDR view, special codes and stale data](images/tessera/xpdr_annunciation.png)
+
 - **A code is sent whole** (spec 5.2; AIM 4-1-20.e.1, so a routine change
   never passes through 7500, 7600 or 7700). The digits show in cyan, the
   colour pyEfis's `com_radio` gives the knob's target while it tunes, with
