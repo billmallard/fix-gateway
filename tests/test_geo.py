@@ -165,3 +165,28 @@ def test_the_sphere_misplaces_a_hold_turn_in_point_wgs84_does_not():
     wgs = geo.destination_point_wgs84(*start, az, nm)
     assert gl.Inverse(*sphere, r["lat2"], r["lon2"])["s12"] / 1852.0 > 0.04
     assert gl.Inverse(*wgs, r["lat2"], r["lon2"])["s12"] < 0.001
+
+
+def test_destination_points_is_the_scalar_formula_on_arrays():
+    # GLIDE3: the glide plugin's batched march.  A column of bearings and a
+    # row of distances broadcast to every step of every radial, and each one
+    # is the scalar destination_point to 1e-9 deg, across the antimeridian
+    # and near a pole too.
+    import random
+
+    import numpy as np
+
+    rng = random.Random(8478)
+    bearings = np.arange(0.0, 360.0, 10.0)[:, None]
+    distances = np.array([0.0, 0.25, 1.0, 12.5, 25.0, 370.0])[None, :]
+    for start in [KSBA, (20.0, 179.9), (-33.9, 151.2), (89.5, 10.0)] + [
+            (rng.uniform(-80, 80), rng.uniform(-180, 180)) for _ in range(5)]:
+        lats, lons = geo.destination_points(*start, bearings, distances)
+        assert lats.shape == lons.shape == (36, 6)
+        for i in range(36):
+            for k in range(6):
+                lat, lon = geo.destination_point(*start, bearings[i, 0], distances[0, k])
+                assert lats[i, k] == pytest.approx(lat, abs=1e-9)
+                dlon = (lons[i, k] - lon + 180.0) % 360.0 - 180.0
+                assert abs(dlon) < 1e-9
+                assert -180.0 <= lons[i, k] < 180.0

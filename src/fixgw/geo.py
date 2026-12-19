@@ -149,6 +149,27 @@ def destination_point(lat_deg, lon_deg, bearing_deg_, distance_nm):
     return math.degrees(lat2), (math.degrees(lon2) + 540.0) % 360.0 - 180.0
 
 
+def destination_points(lat_deg, lon_deg, bearings_deg, distances_nm):
+    """destination_point for many points at once (GLIDE3): the same sphere
+    and the same formula, on numpy arrays.  ``bearings_deg`` (degrees true)
+    and ``distances_nm`` broadcast against each other, so a column of
+    bearings and a row of distances give every step of every radial in one
+    call.  Returns (lats, lons) in degrees, lons wrapped to [-180, 180).
+    The glide plugin marches 36 radials a second; 3,600 scalar calls would
+    hold the GIL (pyEfis#74)."""
+    import numpy as np
+
+    d = np.asarray(distances_nm, dtype=float) / EARTH_RADIUS_NM
+    brg = np.radians(np.asarray(bearings_deg, dtype=float))
+    lat1 = math.radians(lat_deg)
+    lon1 = math.radians(lon_deg)
+    sin_lat1, cos_lat1 = math.sin(lat1), math.cos(lat1)
+    sin_d, cos_d = np.sin(d), np.cos(d)
+    lat2 = np.arcsin(np.clip(sin_lat1 * cos_d + cos_lat1 * sin_d * np.cos(brg), -1.0, 1.0))
+    lon2 = lon1 + np.arctan2(np.sin(brg) * sin_d * cos_lat1, cos_d - sin_lat1 * np.sin(lat2))
+    return np.degrees(lat2), (np.degrees(lon2) + 540.0) % 360.0 - 180.0
+
+
 WGS84_A_M = 6378137.0
 WGS84_F = 1.0 / 298.257223563
 M_PER_NM = 1852.0
