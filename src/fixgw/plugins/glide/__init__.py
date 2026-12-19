@@ -44,7 +44,6 @@ connection's own value wins.
 """
 
 import math
-import time
 
 import numpy as np
 

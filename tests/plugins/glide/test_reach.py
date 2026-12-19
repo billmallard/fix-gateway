@@ -206,7 +206,7 @@ def test_an_airport_behind_a_ridge_is_not_listed_though_its_arrival_height_would
     # ridge at 4.1 nm, where the path is near 4,420 ft, stands within the
     # arrival height of it, so the airport is out.  Its twin to the south,
     # with no ridge, is in.
-    p, s = perf(glide_ratio=12.0), state(dalt_ft=0.0)
+    p = perf(glide_ratio=12.0)
     north, south = airport("NRTH", 0.0, 8.0), airport("SOTH", 180.0, 8.0)
     s_turnless = state(dalt_ft=0.0, track_true=0.0)
     clear = reach.airports(p, s_turnless, flat(), [north], 0.25)
