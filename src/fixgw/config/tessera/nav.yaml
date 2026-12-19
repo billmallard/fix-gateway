@@ -20,15 +20,53 @@
 # decode (the SDR VOR) never writes it, so it stays old and blank.
 #
 # Course and OBS are the HSI's; ident audio is the audio panel's.
+#
+# The transponder (XPDR2, doc/transponder_control_spec.md sections 5 and 11)
+# is this page's second view, XPDR, because the rail has no eighth slot.
+# Row 3 of the NAV view shows the code; a press opens the XPDR view, and the
+# rail's NAV button comes back.  Every value and lamp there is the
+# transponder's report (doc/transponder_keys.md); a press only writes an
+# XPDRCMD verb.  Four digits make one "<seq> CODE dddd", never a digit at a
+# time (AIM 4-1-20.e.1): the code key shows the digits in the edit colour,
+# then the code sent until the transponder reports it or 2 s pass.  CLR takes
+# the last digit off, a long press all of them; 10 s without an edit, or a
+# rail tap, drops them.  XPDRSPECIAL is annunciated on the code: 7500, 7600
+# and 7700 red with HIJACK, RADIO or EMERG, 7777 amber with RESERVED.
 name: NAV
 focus: TSBTN164
+views: [NAV, XPDR]
+entry: {command: XPDRCMD, verb: CODE, report: XPDRCODE, drop_on: [VFR]}
 keys:
-  - {id: 1, label: NAV1 ACTIVE, show: NAV1FREQ, format: "{:.2f}"}
-  - {id: 2, label: FLIP-FLOP, icon: loop, press: {command: NAVCMD1, verb: SWAP}}
-  - {id: 3, label: NAV1 STANDBY, show: NAV1STDFREQ, format: "{:.2f}", press: {pulse: TSBTN164}}
-  - {id: 4, label: IDENT, show: NAV1ID, blank_if_empty: true}
-  - {id: 7, label: NAV2 ACTIVE, show: NAV2FREQ, format: "{:.2f}"}
-  - {id: 8, label: FLIP-FLOP, icon: loop, press: {command: NAVCMD2, verb: SWAP}}
-  - {id: 9, label: NAV2 STANDBY, show: NAV2STDFREQ, format: "{:.2f}", press: {pulse: TSBTN165}}
-  - {id: 10, label: IDENT, show: NAV2ID, blank_if_empty: true}
+  - {id: 1, view: NAV, label: NAV1 ACTIVE, show: NAV1FREQ, format: "{:.2f}"}
+  - {id: 2, view: NAV, label: FLIP-FLOP, icon: loop, press: {command: NAVCMD1, verb: SWAP}}
+  - {id: 3, view: NAV, label: NAV1 STANDBY, show: NAV1STDFREQ, format: "{:.2f}", press: {pulse: TSBTN164}}
+  - {id: 4, view: NAV, label: IDENT, show: NAV1ID, blank_if_empty: true}
+  - {id: 7, view: NAV, label: NAV2 ACTIVE, show: NAV2FREQ, format: "{:.2f}"}
+  - {id: 8, view: NAV, label: FLIP-FLOP, icon: loop, press: {command: NAVCMD2, verb: SWAP}}
+  - {id: 9, view: NAV, label: NAV2 STANDBY, show: NAV2STDFREQ, format: "{:.2f}", press: {pulse: TSBTN165}}
+  - {id: 10, view: NAV, label: IDENT, show: NAV2ID, blank_if_empty: true}
+  - {id: 13, view: NAV, label: XPDR, show: XPDRCODE, format: "{:04.0f}",
+     annunciate: &special {from: XPDRSPECIAL, warning: {1: HIJACK, 2: RADIO, 3: EMERG}, caution: {4: RESERVED}},
+     press: {view: XPDR}}
+  # The XPDR view: the spec's 18-key layout (section 11).
+  - {id: 1, view: XPDR, label: CODE, show: XPDRCODE, format: "{:04.0f}", entry: true, annunciate: *special}
+  - {id: 2, view: XPDR, text: IDENT, press: {command: XPDRCMD, verb: IDENT, from: XPDRIDENT}}
+  - {id: 3, view: XPDR, label: VFR CODE, text: VFR, press: {command: XPDRCMD, verb: VFR}}
+  - {id: 4, view: XPDR, label: BKSP / HOLD ALL, text: CLR, press: {entry: back}}
+  - {id: 5, view: XPDR, text: STBY, words: [ACTIVE, MODE], press: {command: XPDRCMD, verb: MODE STBY, from: XPDRMODE, value: 1}}
+  - {id: 6, view: XPDR, text: "ON", words: [ACTIVE, MODE], press: {command: XPDRCMD, verb: MODE ON, from: XPDRMODE, value: 2}}
+  - {id: 7, view: XPDR, text: ALT, words: [ACTIVE, MODE], press: {command: XPDRCMD, verb: MODE ALT, from: XPDRMODE, value: 3}}
+  - {id: 8, view: XPDR, text: "OFF", words: [ACTIVE, MODE], press: {command: XPDRCMD, verb: MODE OFF, from: XPDRMODE, value: 0}}
+  - {id: 9, view: XPDR, label: DIGIT, text: "0", press: {digit: 0}}
+  - {id: 10, view: XPDR, label: DIGIT, text: "1", press: {digit: 1}}
+  - {id: 11, view: XPDR, label: DIGIT, text: "2", press: {digit: 2}}
+  - {id: 12, view: XPDR, label: DIGIT, text: "3", press: {digit: 3}}
+  - {id: 13, view: XPDR, label: DIGIT, text: "4", press: {digit: 4}}
+  - {id: 14, view: XPDR, label: DIGIT, text: "5", press: {digit: 5}}
+  - {id: 15, view: XPDR, label: DIGIT, text: "6", press: {digit: 6}}
+  - {id: 16, view: XPDR, label: DIGIT, text: "7", press: {digit: 7}}
+  # The mode the transponder reports, GND and TEST included; the ring is
+  # lit while it replies (XPDRREPLY).
+  - {id: 17, view: XPDR, label: MODE / REPLY, show: XPDRMODE,
+     enum: {0: "OFF", 1: STBY, 2: "ON", 3: ALT, 4: GND, 5: TEST}, ring: XPDRREPLY}
   - {id: 18, label: MENU, icon: settings, press: {pulse: SYSMENU}}
