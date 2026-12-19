@@ -43,6 +43,8 @@ class Mav:
     # from the static pressure (it then wins over the GPS height).
     _tas_palt_ft = None
     _tas_palt_from_pressure = False
+    # The guidance computer's inner loop (FGC1), or None: set in __init__.
+    inner_loop = None
 
     def __init__(
         self,
