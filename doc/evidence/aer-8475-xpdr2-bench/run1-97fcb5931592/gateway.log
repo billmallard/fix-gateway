@@ -1,0 +1,40 @@
+INFO:20261220-01:09:23:fixgw - Starting FIX Gateway
+INFO:20261220-01:09:23:fixgw - Configuration Found at /home/pyefis/bench-scratch/aer-8475/session/fcfg/default.yaml
+INFO:20261220-01:09:24:fixgw - Setting Initial Values - /home/pyefis/bench-scratch/aer-8475/session/fcfg/init_data/default.ini
+INFO:20261220-01:09:24:fixgw - Setting Initial Values - /home/pyefis/bench-scratch/aer-8475/session/fcfg/init_data/tires.ini
+INFO:20261220-01:09:24:fixgw - Setting Initial Values - /home/pyefis/bench-scratch/aer-8475/session/fcfg/init_data/custom.ini
+INFO:20261220-01:09:24:fixgw.netfix - Initializing
+INFO:20261220-01:09:24:fixgw.xplane - Initializing
+INFO:20261220-01:09:24:fixgw.xplane - xplane: GPS steering off: the database has no GPSSRC, FPLSTATE, FPLCRS, FPLCDI
+INFO:20261220-01:09:24:fixgw.xplane - xplane: listening udp:49041, dest 10.110.10.167:49000; recv indices=[], send indices=[]
+INFO:20261220-01:09:24:fixgw.compute - Initializing
+INFO:20261220-01:09:24:fixgw.tessera - Initializing
+INFO:20261220-01:09:24:fixgw.tessera - Tessera pages: NAV (/home/pyefis/bench-scratch/aer-8475/session/fcfg/tessera/nav.yaml)
+INFO:20261220-01:09:24:fixgw.netfix - Starting
+INFO:20261220-01:09:24:fixgw.xplane - Starting
+INFO:20261220-01:09:24:fixgw.compute - Starting
+INFO:20261220-01:09:24:fixgw.tessera - Starting
+WARNING:20261220-01:09:24:fixgw.tessera - Tessera: cannot open /home/pyefis/bench-scratch/aer-8475/session/ttyTESSERA: [Errno 2] could not open port /home/pyefis/bench-scratch/aer-8475/session/ttyTESSERA: [Errno 2] No such file or directory: '/home/pyefis/bench-scratch/aer-8475/session/ttyTESSERA'
+INFO:20261220-01:09:29:fixgw.netfix - Client connection from 127.0.0.1 port 46570
+INFO:20261220-01:09:30:fixgw.tessera - Tessera panel on /home/pyefis/bench-scratch/aer-8475/session/ttyTESSERA: firmware 1.2.12, boot 1234
+INFO:20261220-01:10:49:fixgw.xplane - xplane: transponder code 4521 requested
+INFO:20261220-01:10:51:fixgw.xplane - xplane: transponder code 7700 requested
+INFO:20261220-01:10:54:fixgw.xplane - xplane: transponder code 1200 requested
+INFO:20261220-01:11:04:fixgw.xplane - xplane: transponder mode STBY requested
+INFO:20261220-01:11:05:fixgw.xplane - xplane: transponder mode ON requested
+INFO:20261220-01:11:05:fixgw.xplane - xplane: transponder mode ALT requested
+INFO:20261220-01:11:15:fixgw.xplane - xplane: transponder IDENT requested
+INFO:20261220-01:11:15:fixgw.xplane - xplane: transponder code 1202 requested
+INFO:20261220-01:11:18:fixgw.netfix - Disconnected by 127.0.0.1 port 46570
+WARNING:20261220-01:11:18:fixgw.tessera - Tessera: read failed: device reports readiness to read but returned no data (device disconnected or multiple access on port?)
+WARNING:20261220-01:11:18:fixgw.tessera - Tessera: cannot open /home/pyefis/bench-scratch/aer-8475/session/ttyTESSERA: [Errno 2] could not open port /home/pyefis/bench-scratch/aer-8475/session/ttyTESSERA: [Errno 2] No such file or directory: '/home/pyefis/bench-scratch/aer-8475/session/ttyTESSERA'
+WARNING:20261220-01:12:18:fixgw.tessera - Tessera: not connected for 60 s (0 failed handshakes); last error: cannot open /home/pyefis/bench-scratch/aer-8475/session/ttyTESSERA: [Errno 2] could not open port /home/pyefis/bench-scratch/aer-8475/session/ttyTESSERA: [Errno 2] No such file or directory: '/home/pyefis/bench-scratch/aer-8475/session/ttyTESSERA'
+WARNING:20261220-01:13:18:fixgw.tessera - Tessera: not connected for 120 s (0 failed handshakes); last error: cannot open /home/pyefis/bench-scratch/aer-8475/session/ttyTESSERA: [Errno 2] could not open port /home/pyefis/bench-scratch/aer-8475/session/ttyTESSERA: [Errno 2] No such file or directory: '/home/pyefis/bench-scratch/aer-8475/session/ttyTESSERA'
+WARNING:20261220-01:14:18:fixgw.tessera - Tessera: not connected for 180 s (0 failed handshakes); last error: cannot open /home/pyefis/bench-scratch/aer-8475/session/ttyTESSERA: [Errno 2] could not open port /home/pyefis/bench-scratch/aer-8475/session/ttyTESSERA: [Errno 2] No such file or directory: '/home/pyefis/bench-scratch/aer-8475/session/ttyTESSERA'
+WARNING:20261220-01:15:18:fixgw.tessera - Tessera: not connected for 240 s (0 failed handshakes); last error: cannot open /home/pyefis/bench-scratch/aer-8475/session/ttyTESSERA: [Errno 2] could not open port /home/pyefis/bench-scratch/aer-8475/session/ttyTESSERA: [Errno 2] No such file or directory: '/home/pyefis/bench-scratch/aer-8475/session/ttyTESSERA'
+INFO:20261220-01:15:57:fixgw.netfix - Stopping
+INFO:20261220-01:15:57:fixgw.xplane - Stopping
+INFO:20261220-01:15:57:fixgw.compute - Stopping
+INFO:20261220-01:15:57:fixgw.tessera - Stopping
+INFO:20261220-01:15:57:fixgw - FIX Gateway Exiting Normally
+None
