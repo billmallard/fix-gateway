@@ -33,7 +33,10 @@ A ``bus`` gives the sequence its inner loop and its airplane:
 - ``say(text)`` a log line.
 
 A check whose setup failed is VOID, never a verdict (``run`` returns it as
-such): an inner loop that never offered a target tested nothing.
+such): an inner loop that never offered a target tested nothing. Every text
+the inner loop puts on ``ILMSG`` is kept as a NOTE with its time: not a
+check, but in the record (on a CI runner a late heartbeat made ArduPlane's
+implementation refuse a 2 Hz re-send and say so while it flew on).
 
 A second sequence (FGCCI2: the guidance computer's ``APCMD`` modes) is a second
 module beside this one with the same ``run(bus)``, on the same buses.
@@ -41,7 +44,7 @@ module beside this one with the same ``run(bus)``, on the same buses.
 
 from fixgw.inner_loop import Target, echoes, parse_target, request_line
 
-PASS, FAIL, VOID = "pass", "fail", "void"
+PASS, FAIL, VOID, NOTE = "pass", "fail", "void", "note"
 
 RESEND_S = 0.5          # the guidance computer's 2 Hz re-send
 POLL_S = 0.1
@@ -84,6 +87,7 @@ class Sequence:
         self.lat = self.vert = None     # the targets held (Target)
         self.engaged = False
         self.sent_at = None
+        self.msg = ""
 
     # ------------------------------------------------------------------
     # The bus
@@ -116,7 +120,15 @@ class Sequence:
         self.send(tgt)
 
     def tick(self):
-        """One poll: the 2 Hz re-send of the held targets while engaged."""
+        """One poll: the 2 Hz re-send of the held targets while engaged, and
+        a note of each new text on ILMSG."""
+        msg = self.text("ILMSG")
+        if msg != self.msg:
+            self.msg = msg
+            if msg:
+                self.results.append(dict(name="ILMSG", result=NOTE, t=round(self.bus.now(), 1),
+                                         ILMSG=msg))
+                self.bus.say("NOTE ILMSG %r" % msg)
         if self.engaged and self.bus.now() - self.sent_at >= RESEND_S:
             for tgt in (self.lat, self.vert):
                 if tgt is not None:
@@ -288,13 +300,19 @@ class Sequence:
 
     def release(self):
         self.engaged = False
+        held = self.text("ILMSG")
         self.send("DISENG")
         off = self.until(lambda: self.bus.read("ILENG") is False, ENGAGE_S)
         self.check("DISENG: ILENG false", off is not None, s=off, limit_s=ENGAGE_S)
         clear = self.until(lambda: self.text("ILLAT") == "" and self.text("ILVERT") == "", ECHO_S)
         self.check("DISENG: no target held", clear is not None, s=clear,
                    ILLAT=self.text("ILLAT"), ILVERT=self.text("ILVERT"))
-        self.check("DISENG: no message on ILMSG", self.text("ILMSG") == "", ILMSG=self.text("ILMSG"))
+        # The release says nothing of its own: ILMSG is empty, or still a text
+        # it held before DISENG (a message stays on for 10 s).
+        self.hold(1.0)
+        after = self.text("ILMSG")
+        self.check("DISENG: no message of its own on ILMSG", after in ("", held),
+                   ILMSG=after, before=held)
 
 
 def run(bus):
@@ -304,8 +322,9 @@ def run(bus):
 
 
 def verdict(results):
-    """VOID if any setup failed, else FAIL if any check failed, else PASS."""
+    """VOID if any setup failed, else FAIL if any check failed, else PASS.
+    Notes are not checks."""
     kinds = {r["result"] for r in results}
-    if VOID in kinds or not results:
+    if VOID in kinds or not kinds - {NOTE}:
         return VOID
     return FAIL if FAIL in kinds else PASS
