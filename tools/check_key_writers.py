@@ -198,8 +198,10 @@ ECHO = {
     "overwrites",    # anything short of that: it writes each value its device reports,
                      # whatever the panel set (MAOS-DESIGN 3c3970f names only the echo rule)
     "on_request",    # writes only in answer to the pilot's own request, at that moment:
-                     # the guidance computer syncs VSSEL to the rate it engages at when the
-                     # pilot presses AP or cancels VS (SITLAP1; D2, doc/flight_guidance.md 4.2)
+                     # the guidance computer sets VSSEL to the current rate on three
+                     # requests only, AP pressed to engage, VS pressed in VS and ALT
+                     # pressed in ALT hold (the engage default, D2; SITLAP1, Elon on
+                     # AER-8535); a test holds it to zero writes otherwise
 }
 # Where a writer's value comes from (PROV1, ORG-020): its own sensor, or
 # another device's value passed on, which a redundant lane must not count as

@@ -640,3 +640,48 @@ def test_lvl_holds_its_0_fpm_target_at_the_press_not_where_the_airplane_is(fligh
     assert len(limits) == 1, limits
     f.until(lambda: f.il.vert.verb == "ALT", 60.0, "ALT where the climb stopped")
     assert f.il.alt_ft < 5100.0
+
+
+def test_vssel_is_written_only_on_the_three_pilot_requests(flight):
+    # Elon on AER-8535 (the `on_request` echo grant): the guidance computer
+    # writes VSSEL on AP pressed to engage, VS pressed in VS and ALT pressed
+    # in ALT hold, and never otherwise.
+    f = flight(alt=5000.0, vs=480.0)
+    writes = []
+    put = f.gc.parent.db_write
+
+    def counting(key, value):
+        if key == "VSSEL":
+            writes.append(value)
+        put(key, value)
+
+    f.gc.parent.db_write = counting
+    f.set("ALTSEL", 5800)
+    f.engage()                              # 1: AP pressed to engage
+    assert writes == [500]
+
+    # A stretch with no such request: panel edits, a VS run, the capture,
+    # ALT hold, a heading change.
+    f.set("VSSEL", 700)                     # the panel's own edit
+    f.set("HEADBUG", 40.0)
+    f.press("HDG")
+    f.until(lambda: f.r("APALTCAP"), 120.0, "capture")
+    f.until(lambda: f.r("APVERT") == "ALT" and not f.r("APALTCAP"), 120.0, "ALT")
+    f.step(20.0)                            # ALT hold
+    f.set("VSSEL", -300)                    # edited again while in ALT
+    f.step(2.0)
+    assert writes == [500], "no VSSEL write without one of the three requests"
+
+    f.press("ALT")                          # 2: ALT pressed in ALT hold
+    f.until(lambda: f.r("APVERT") == "VS", 3.0, "VS, the engage default")
+    assert len(writes) == 2
+    assert writes[1] == 0, "the current rate, level"
+    # A write that changes nothing is skipped, so the panel sets a rate the
+    # airplane is not yet flying, and the pilot presses VS at once.
+    f.set("ALTSEL", 9000)                   # far, so VS 300 is no capture
+    f.set("VSSEL", 300)
+    f.step(0.3)
+    assert len(writes) == 2
+    f.press("VS")                           # 3: VS pressed in VS
+    f.step(0.3)
+    assert len(writes) == 3 and abs(writes[2]) <= 100
