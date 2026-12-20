@@ -1,0 +1,13 @@
+# AER-8478 GLIDE3 sim-bench evidence: an engine-out glide toward KSMX with a
+# turn toward the field, flown by the kit (glide_fly.py) as an external
+# controller. The profile gives only the air start: 2 nm before PAMJI (8.4 nm
+# SE of KSMX) on the KSBA->PAMJI course (about 310), 9,000 ft. SMX is not in
+# X-Plane's 2611 data (KeyError, session 095d22ae4492). X-Plane tier only: submitted inline
+# with controller {kind: external} by orchestrate.sh.
+name: glide3-smx
+destination: KSMX
+departure: KSBA
+start: {fix: PAMJI, before_nm: 2, alt_ft: 9000}
+route:
+  - waypoint: PAMJI
+end: {max_s: 2100}
