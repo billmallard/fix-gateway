@@ -63,6 +63,8 @@ assert bool(a.model) != bool(a.xplane), "--model or --xplane"
 # SITL runs in its own directory: every path it is given is absolute.
 a.params = ",".join(os.path.abspath(os.path.expanduser(x)) for x in a.params.split(","))
 a.binary = os.path.abspath(os.path.expanduser(a.binary))
+if a.go_file:       # the gateway changes directory: the GO file is absolute
+    a.go_file = os.path.abspath(a.go_file)
 TREE = os.path.abspath(a.tree)
 OUT = os.path.abspath(a.out)
 HERE = os.path.dirname(os.path.abspath(__file__))
