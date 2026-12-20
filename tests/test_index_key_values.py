@@ -13,6 +13,9 @@ from fixgw.plugins.tessera.page import Page
 
 DATABASE = Path("src/fixgw/config/database")
 TESSERA = Path("src/fixgw/config/tessera")
+# XPDR2 retired the spike page from the shipped rail to a test fixture.  It is
+# still the only page that shows NAVSRC by name, so its enum stays checked.
+SPIKE_PAGE = Path("tests/plugins/tessera/spike_page.yaml")
 
 # The keys BRF38 gave names, and the max each now has.
 BRF38_MAX = {"MAPDCLTR": 4, "MAPORIENT": 1, "MAPNDMODE": 2, "MAPSTYLE": 1, "NAVSRC": 3}
@@ -52,7 +55,7 @@ def range_problems(entries):
 def tessera_enums():
     """(page file, key id, shown FIX key, enum) for every Tessera key with
     an enum, as the plugin itself reads the page."""
-    for path in sorted(TESSERA.glob("*.yaml")):
+    for path in sorted(TESSERA.glob("*.yaml")) + [SPIKE_PAGE]:
         for k in Page.load(str(path)).keys:
             if getattr(k, "enum", None):
                 yield path.name, k.id, k.show, k.enum
@@ -83,10 +86,12 @@ def test_min_and_max_are_the_lowest_and_highest_named_value():
 def test_every_tessera_enum_uses_only_declared_values():
     enums = list(tessera_enums())
     named = named_keys(catalog_entries())
-    # The shipped pages show NAVSRC, MAPSTYLE, MAPORIENT and MAPNDMODE by name.
-    assert {"NAVSRC", "MAPSTYLE", "MAPORIENT", "MAPNDMODE"} <= {
-        show for _, _, show, _ in enums
+    # The shipped pages show MAPSTYLE, MAPORIENT and MAPNDMODE by name, and
+    # the spike page fixture shows NAVSRC.
+    assert {"MAPSTYLE", "MAPORIENT", "MAPNDMODE"} <= {
+        show for page, _, show, _ in enums if page != SPIKE_PAGE.name
     }
+    assert "NAVSRC" in {show for page, _, show, _ in enums if page == SPIKE_PAGE.name}
     assert enum_problems(named, enums) == []
 
 
