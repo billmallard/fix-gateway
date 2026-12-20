@@ -25,7 +25,9 @@ from tests.waiting import wait_until
 
 from .panel import VIEWS, ScriptedPanel
 
-SHIPPED_PAGE = "src/fixgw/config/tessera/page.yaml"
+# The TESS1 spike page, shipped as the first page until XPDR2 took its rail
+# slot (AER-8519): the plugin tests keep it as their general page.
+SPIKE_PAGE = "tests/plugins/tessera/spike_page.yaml"
 SHIPPED_MAP = "src/fixgw/config/tessera/map.yaml"
 SHIPPED_CONNECTION = "src/fixgw/config/connections/tessera.yaml"
 MAP_ICON = "lc:e110"  # Lucide "map"
@@ -59,7 +61,7 @@ def rig(database, tmp_path, fast):
             page = str(path)
         return os.path.abspath(page)
 
-    def make(page=SHIPPED_PAGE, config=None, pages=None, **panel_kwargs):
+    def make(page=SPIKE_PAGE, config=None, pages=None, **panel_kwargs):
         link = str(tmp_path / "ttyTESSERA")
         panel = ScriptedPanel(link, **panel_kwargs)
         cfg = {
@@ -481,7 +483,7 @@ def test_press_before_the_panel_accepted_the_page_writes_nothing(rig, database):
 
 def test_a_press_writes_no_key_the_page_file_does_not_name(rig, database):
     """DoD 2: press every key id the panel can report, on the page or not."""
-    page = Page.load(SHIPPED_PAGE)
+    page = Page.load(SPIKE_PAGE)
     p, panel = rig()
     assert accepted(p, panel)
     before = {k: list(v) for k, v in database.writers().items()}
@@ -1030,7 +1032,7 @@ def test_a_write_timeout_is_a_link_error():
 
 
 def test_shipped_page_names_only_keys_in_the_database(database):
-    page = Page.load(SHIPPED_PAGE)
+    page = Page.load(SPIKE_PAGE)
     for key in page.named_keys():
         database.get_raw_item(key)
     for key in page.pulsed_keys():
@@ -1064,7 +1066,9 @@ def test_page_path_is_relative_to_the_config_directory(database):
         {"port": "/dev/null", "CONFIGPATH": os.path.abspath("src/fixgw/config")},
         {},
     )
-    assert p.pages[0].named_keys() == Page.load(SHIPPED_PAGE).named_keys()
+    assert p.pages[0].named_keys() == Page.load(
+        "src/fixgw/config/tessera/xpdr.yaml"
+    ).named_keys()
 
 
 @pytest.mark.parametrize(
@@ -1110,7 +1114,7 @@ def test_page_file_errors(keys):
 # -- the rail and several pages (TESS3, AER-6960) ------------------------------
 
 
-TWO_PAGES = [(SHIPPED_PAGE, None), (SHIPPED_MAP, MAP_ICON)]
+TWO_PAGES = [(SPIKE_PAGE, None), (SHIPPED_MAP, MAP_ICON)]
 
 
 def ids(panel):
@@ -1244,7 +1248,7 @@ def test_connecting_moves_no_knob(rig, database):
 
 def test_a_page_without_focus_writes_nothing_on_a_tap(rig, database):
     page = {"name": "PLAIN", "keys": [{"id": 1, "label": "BARO", "show": "BARO"}]}
-    p, panel = rig(pages=[(SHIPPED_PAGE, None), (page, MAP_ICON)])
+    p, panel = rig(pages=[(SPIKE_PAGE, None), (page, MAP_ICON)])
     assert accepted(p, panel) and railed(p, panel)
     before = {k: list(v) for k, v in database.writers().items()}
     panel.tap_rail(1)
@@ -1340,7 +1344,7 @@ def test_shipped_connection_lists_seven_pages_that_load(database):
         cfg = yaml.safe_load(f)["tessera"]
     assert "page" not in cfg
     assert [e["file"] for e in cfg["pages"]] == [
-        "tessera/page.yaml",
+        "tessera/xpdr.yaml",
         "tessera/map.yaml",
         "tessera/autopilot.yaml",
         "tessera/flightplan.yaml",
@@ -1352,18 +1356,19 @@ def test_shipped_connection_lists_seven_pages_that_load(database):
     cfg.pop("load"), cfg.pop("module")
     p = tessera.Plugin("tessera", cfg, {})
     assert [page.name for page in p.pages] == [
-        "SPIKE", "MAP", "AUTOPILOT", "FPL", "COM", "NAV", "AUDIO"
+        "XPDR", "MAP", "AUTOPILOT", "FPL", "COM", "NAV", "AUDIO"
     ]
     assert p.icons == [None, MAP_ICON, "lc:e1de", "lc:e53e", "lc:e142", "lc:e09b", "lc:e0f1"]
     assert [page.focus for page in p.pages] == [
-        "TSBTN136", "TSBTN139", "TSBTN132", None, "TSBTN151", "TSBTN164", None
+        None, "TSBTN139", "TSBTN132", None, "TSBTN151", "TSBTN164", None
     ]
     # The rail is full since NAV (NAVR2); see the rail budget test.
     assert len(p.pages) == protocol.RAIL_MAX
-    # The map page writes nothing the first page does not already write, bar
-    # its map toggle buttons' pulses (TESS9; TFC on 162, MAPCTL3; ARSPC on
-    # 163, AIRSP5; ORIENT on 166, MAPORIENT1; ND on 167, TESSND1).
-    assert set(p.pages[1].written_keys()) - set(p.pages[0].written_keys()) == {
+    # The map page writes nothing the old spike page wrote, bar its map
+    # toggle buttons' pulses (TESS9; TFC on 162, MAPCTL3; ARSPC on 163,
+    # AIRSP5; ORIENT on 166, MAPORIENT1; ND on 167, TESSND1).
+    spike = Page.load(SPIKE_PAGE)
+    assert set(p.pages[1].written_keys()) - set(spike.written_keys()) == {
         "TSBTN%d" % n for n in list(range(153, 164)) + [166, 167]
     }
 
@@ -1385,6 +1390,42 @@ def test_shipped_connection_fits_the_rail():
     assert sorted(files) == shipped
 
 
+def test_the_retired_spike_page_still_loads_its_installed_copy(
+    database, caplog, tmp_path
+):
+    # XPDR2: the transponder page took the spike page's first rail slot
+    # (Bill, 2026-12-20).  An edited connections/tessera.yaml still names
+    # page.yaml, and the seeding left the copy in place: it loads, with a
+    # warning naming xpdr.yaml and where the spike page's keys went.
+    (tmp_path / "tessera").mkdir()
+    with open(SPIKE_PAGE) as f:
+        (tmp_path / "tessera" / "page.yaml").write_text(f.read())
+    cfg = {
+        "port": "/dev/null",
+        "pages": [{"file": "tessera/page.yaml"}],
+        "CONFIGPATH": str(tmp_path),
+    }
+    with caplog.at_level(logging.INFO):
+        p = tessera.Plugin("tessera", cfg, {})
+    assert [page.name for page in p.pages] == ["SPIKE"]
+    warned = [
+        r.getMessage()
+        for r in caplog.records
+        if r.levelno == logging.WARNING and "no longer shipped" in r.getMessage()
+    ]
+    assert len(warned) == 1
+    assert "tessera/xpdr.yaml" in warned[0] and "MAP page" in warned[0]
+
+
+def test_with_no_page_named_the_plugin_shows_the_transponder(database):
+    p = tessera.Plugin(
+        "tessera",
+        {"port": "/dev/null", "CONFIGPATH": os.path.abspath("src/fixgw/config")},
+        {},
+    )
+    assert [page.name for page in p.pages] == ["XPDR"]
+
+
 def test_a_retired_com_page_still_loads_its_installed_copy(
     database, caplog, tmp_path
 ):
@@ -1392,8 +1433,8 @@ def test_a_retired_com_page_still_loads_its_installed_copy(
     # the page per radio, and the seeding left those copies in place.  They
     # load as they are, with a warning naming com.yaml.
     (tmp_path / "tessera").mkdir()
-    with open(SHIPPED_PAGE) as f:
-        (tmp_path / "tessera" / "page.yaml").write_text(f.read())
+    with open("src/fixgw/config/tessera/xpdr.yaml") as f:
+        (tmp_path / "tessera" / "xpdr.yaml").write_text(f.read())
     for n, name in ((1, "com1.yaml"), (2, "com_2.yaml")):
         (tmp_path / "tessera" / name).write_text(
             yaml.safe_dump(
@@ -1408,7 +1449,7 @@ def test_a_retired_com_page_still_loads_its_installed_copy(
     cfg = {
         "port": "/dev/null",
         "pages": [
-            {"file": "tessera/page.yaml"},
+            {"file": "tessera/xpdr.yaml"},
             {"file": "tessera/com1.yaml", "icon": "lc:e142"},
             {"file": "tessera/com_2.yaml", "icon": "lc:e1fb"},
         ],
@@ -1416,7 +1457,7 @@ def test_a_retired_com_page_still_loads_its_installed_copy(
     }
     with caplog.at_level(logging.INFO):
         p = tessera.Plugin("tessera", cfg, {})
-    assert [page.name for page in p.pages] == ["SPIKE", "COM1", "COM2"]
+    assert [page.name for page in p.pages] == ["XPDR", "COM1", "COM2"]
     warned = [
         r.getMessage() for r in caplog.records
         if r.levelno == logging.WARNING and "no longer shipped" in r.getMessage()
@@ -1442,23 +1483,23 @@ def plugin_with(tmp_path, **cfg):
     "pages",
     [
         [],
-        [{"file": SHIPPED_PAGE, "icon": MAP_ICON}],
-        [{"file": SHIPPED_PAGE}, {"file": SHIPPED_MAP}],
-        [{"file": SHIPPED_PAGE}, {"file": SHIPPED_MAP, "icon": "map"}],
-        [{"file": SHIPPED_PAGE}, {"file": SHIPPED_MAP, "icon": "lc:e075"}],
-        [{"file": SHIPPED_PAGE}, {"file": SHIPPED_PAGE, "icon": MAP_ICON}],
-        [{"file": SHIPPED_PAGE}] + [{"file": SHIPPED_MAP, "icon": MAP_ICON}] * 7,
-        [{"file": SHIPPED_PAGE, "focus": "TSBTN1"}],
+        [{"file": SPIKE_PAGE, "icon": MAP_ICON}],
+        [{"file": SPIKE_PAGE}, {"file": SHIPPED_MAP}],
+        [{"file": SPIKE_PAGE}, {"file": SHIPPED_MAP, "icon": "map"}],
+        [{"file": SPIKE_PAGE}, {"file": SHIPPED_MAP, "icon": "lc:e075"}],
+        [{"file": SPIKE_PAGE}, {"file": SPIKE_PAGE, "icon": MAP_ICON}],
+        [{"file": SPIKE_PAGE}] + [{"file": SHIPPED_MAP, "icon": MAP_ICON}] * 7,
+        [{"file": SPIKE_PAGE, "focus": "TSBTN1"}],
         [
-            {"file": SHIPPED_PAGE},
+            {"file": SPIKE_PAGE},
             {"file": {"name": "X", "focus": "HEADBUG", "keys": []}, "icon": MAP_ICON},
         ],
         [
-            {"file": SHIPPED_PAGE},
+            {"file": SPIKE_PAGE},
             {"file": {"name": "X", "focus": "NOSUCH", "keys": []}, "icon": MAP_ICON},
         ],
         [
-            {"file": SHIPPED_PAGE},
+            {"file": SPIKE_PAGE},
             {"file": {"name": "X" * 32, "keys": []}, "icon": MAP_ICON},
         ],
     ],
@@ -1483,7 +1524,7 @@ def test_page_list_errors(database, tmp_path, pages):
 
 def test_page_and_pages_together_are_refused(database, tmp_path):
     with pytest.raises(plugin_base.PluginFail):
-        plugin_with(tmp_path, page=SHIPPED_PAGE, pages=[{"file": SHIPPED_PAGE}])
+        plugin_with(tmp_path, page=SPIKE_PAGE, pages=[{"file": SPIKE_PAGE}])
 
 
 # -- question 1: what a full page costs ----------------------------------------

@@ -28,7 +28,7 @@ from tests.waiting import wait_until
 
 from .test_tessera import (  # noqa: F401
     SHIPPED_CONNECTION,
-    SHIPPED_PAGE,
+    SPIKE_PAGE,
     accepted,
     fast,
     rig,
@@ -464,7 +464,7 @@ def test_the_banner_waits_for_the_autopilot_page(rig, database):
     """A page with no mode keys shows no autopilot message; one still held
     when the pilot opens the autopilot page shows then."""
     source(database)
-    p, panel = rig(pages=[(SHIPPED_PAGE, None), (SHIPPED_AP, "lc:e1de")], notify=True)
+    p, panel = rig(pages=[(SPIKE_PAGE, None), (SHIPPED_AP, "lc:e1de")], notify=True)
     assert accepted(p, panel)
     source(database, APMSG=REFUSAL)
     time.sleep(0.3)  # Behaviour under test: no banner off the autopilot page.

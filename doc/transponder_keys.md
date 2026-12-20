@@ -130,8 +130,14 @@ names the installation. The parameters are canfix-spec's as XPDR5 merged them
   canfix a third writer of a closed channel and needs its own ruling
   (ORG-019). 274 b5 (Squat) is never sent: there is no air/ground key.
 
+## Heads
+
+The Tessera head's transponder is the XPDR page, the rail's first (XPDR2,
+`doc/plugins/tessera.md`, "The XPDR page"): it writes only `XPDRCMD`,
+sends a code whole on the fourth digit, and annunciates `XPDRSPECIAL`.
+
 ## Not here
 
-A Tessera page (XPDR2), the glass instrument (XPDR3), the configurator
+The glass instrument (XPDR3), the configurator
 (XPDR4), any real transponder's own plugin, any air/ground key, and the roadmap 9.1 block,
 which Architecture drafts after Bill's and Elon's rulings (spec section 13).

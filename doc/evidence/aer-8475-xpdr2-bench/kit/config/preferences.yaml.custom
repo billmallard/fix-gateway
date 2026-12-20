@@ -1,0 +1,16 @@
+# AER-8475 (XPDR2) sim-bench session: a private gateway beside the bench's own.
+# Only netfix (port 3597), compute (xpdr_special alone), the xplane plugin
+# (its xpdr adapter alone) and the Tessera plugin on a scripted panel run.
+enabled:
+  NETFIX: true
+  XPLANE: true
+  COMPUTE: true
+  TESSERA: true
+  AUDIO: false
+  SYSTEM: false
+  ANNUNCIATE: false
+  DEMO: false
+  FLIGHTPLAN: false
+  STATE_PERSIST: false
+  CAS: false
+  FUEL: false

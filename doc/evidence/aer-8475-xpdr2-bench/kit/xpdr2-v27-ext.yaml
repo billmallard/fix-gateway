@@ -1,0 +1,14 @@
+# AER-8475 (XPDR2), external-controller kind, as AER-8407 (XPDR1): the V27 slice with
+# X-Plane's autopilot left off, because three sessions on 2026-12-19 ended
+# "autopilot did not couple" before any case. The transponder cases need no
+# autopilot. The cases run in the paused hold after placement (no agent is awake to release it); a release lets it fly
+# unattended from its trimmed air start for at most 420 s. X-Plane tier
+# only: submitted inline with a controller block.
+name: xpdr2-v27-tessera-xpdr-ext
+departure: KSBA
+destination: KSMX
+start: {fix: HENER, before_nm: 3.0, alt_ft: 7000}
+route:
+  - waypoint: GVO
+  - airway: {id: V27, exit: AVOLS}
+end: {after_fix: DOYLE, max_s: 420}

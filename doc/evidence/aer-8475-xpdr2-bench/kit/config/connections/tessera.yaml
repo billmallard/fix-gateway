@@ -1,0 +1,12 @@
+# AER-8475 (XPDR2): the branch's Tessera plugin on the NAV page alone, its
+# port a pty that xpdr2.py's scripted panel (tests/plugins/tessera/panel.py)
+# holds.  The bench's real panel, /dev/tessera, stays with the bench's own
+# gateway.  prep.sh fills in the session directory.
+tessera:
+  load: TESSERA
+  module: fixgw.plugins.tessera
+  port: SESSIONDIR/ttyTESSERA
+  page: tessera/nav.yaml
+  min_refresh: 0.1
+  identify_interval: 60.0
+  reconnect_interval: 0.5

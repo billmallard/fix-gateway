@@ -27,7 +27,7 @@ from fixgw.plugins.tessera.page import (
 
 from tests.waiting import wait_until
 
-from .test_tessera import SHIPPED_PAGE, Recorder, accepted, fast, rig, tile  # noqa: F401
+from .test_tessera import SPIKE_PAGE, Recorder, accepted, fast, rig, tile  # noqa: F401
 
 AUDIO = "src/fixgw/config/tessera/audio.yaml"
 AUDIO_ICON = "lc:e0f1"  # Lucide "headphones"
@@ -509,7 +509,7 @@ def test_levels_step_once_per_press(rig, database, gateway):
 
 
 def test_a_rail_tap_opens_the_listen_view_and_keeps_the_seat(rig, database, gateway):
-    p, panel = rig(pages=[(SHIPPED_PAGE, None), (AUDIO, AUDIO_ICON)])
+    p, panel = rig(pages=[(SPIKE_PAGE, None), (AUDIO, AUDIO_ICON)])
     assert accepted(p, panel)
     wait_until(lambda: p.thread.rail_ok)
     panel.tap_rail(1)

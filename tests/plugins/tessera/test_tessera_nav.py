@@ -24,7 +24,7 @@ from fixgw.plugins.tessera.page import (
 
 from tests.waiting import wait_until
 
-from .test_tessera import Recorder, accepted, fast, rig, tile  # noqa: F401
+from .test_tessera import SPIKE_PAGE, Recorder, accepted, fast, rig, tile  # noqa: F401
 
 PAGE = "src/fixgw/config/tessera/nav.yaml"
 
@@ -197,7 +197,7 @@ def test_a_tap_on_standby_gives_the_knob_to_it(rig, database, n):
 def test_a_rail_tap_gives_the_knob_to_nav1_standby(rig, database):
     report(database, 1)
     report(database, 2)
-    p, panel = rig(pages=[("src/fixgw/config/tessera/page.yaml", None), (PAGE, "lc:e09b")])
+    p, panel = rig(pages=[(SPIKE_PAGE, None), (PAGE, "lc:e09b")])
     assert accepted(p, panel) and wait_until(lambda: p.thread.rail_ok and panel.rail)
     rec = Recorder()
     for name in ("TSBTN164", "TSBTN165"):
