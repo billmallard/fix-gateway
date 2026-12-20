@@ -70,13 +70,19 @@ ticks, so a new leader needs nothing handed over.
 When any of bits `0x02` to `0x10` is set the march does not run, so
 NO TERRAIN cannot also be set.
 
-**In a turn there is no ring** (Bill, AER-8468, 2026-12-19). The compute
-stage's `windTriangle` (WIND2) flags `WINDSPD` and `WINDDIR` bad above 10 deg
-of bank, or with the ball out, and for 5 s after. It holds the last value with
-the flag. The glide plugin reads a flagged wind as no wind (frozen decision
-(d)), so the ring and the list go for the turn and those 5 s. That includes
-the turn toward the chosen field. The bench run measures how long the ring is
-absent, and Bill decides on that number before any change to the rule.
+**In a turn there is no ring, for now. That rule is superseded and is not to be
+reinstated.** Today the compute stage's `windTriangle` (WIND2) flags `WINDSPD`
+and `WINDDIR` bad above 10 deg of bank, or with the ball out, and for 5 s
+after. It holds the last value with the flag. The glide plugin reads a flagged
+wind as no wind (frozen decision (d), AER-8468), so the ring and the list go
+for the turn and those 5 s. On the X-Plane bench that was 33.1 s through an
+82 deg turn toward the field (`doc/evidence/aer-8478-glide3-xplane`).
+
+Bill reversed that rule on 2026-12-20 (card a2bee612 on AER-8478): in a bank,
+the ring and the list stay up, computed with WIND2's held wind and marked as
+held. Garmin and Xavion keep theirs up in a turn, and some inaccuracy from the
+turn is accepted. The change is the BACKLOG row GLIDE-WIND. Until it lands,
+the plugin behaves as above.
 
 ## The computation
 

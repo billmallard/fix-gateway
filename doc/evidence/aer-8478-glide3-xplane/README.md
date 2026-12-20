@@ -48,8 +48,10 @@ The figure was regenerated with `kit/figure.py run3`.
    is GLIDE-ALRT's question (brief section 8). This run does not answer it.
 3. **The turn toward the field removed the ring for 33 s.** That is the bank time plus
    WIND2's 5 s settle, as ruled on AER-8468. This was an 82 deg turn at X-Plane's autopilot
-   bank (up to 17 deg). A 180 deg turn at that rate would take about twice as long. The
-   number is for Bill before any change to the rule.
+   bank (up to 17 deg). A 180 deg turn at that rate would take about twice as long. Given
+   this number, Bill reversed the rule on 2026-12-20 (card a2bee612 on AER-8478): in a turn
+   the ring and the list stay up on WIND2's held wind, marked as held. The change is the
+   BACKLOG row GLIDE-WIND.
 
 `run3/report.md` and `run3/report.json` hold the analysis (`kit/analyze.py`).
 `run3/bus.csv.gz` is every `GLD*` key and every input, twice a second, with flags, and
