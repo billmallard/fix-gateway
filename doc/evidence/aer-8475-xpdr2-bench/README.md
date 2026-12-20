@@ -50,7 +50,7 @@ The step from X-Plane's light to the ring on one live, unpaused sim is the one l
 ## Frames
 
 Six layouts the plugin pushed during the run, drawn by the panel firmware's own renderer
-(`frames/run.txt`, the JSON beside it, and the commands in `doc/plugins/images/tessera/README.md`).
+(`run1-97fcb5931592/frames/run.txt`, the JSON beside it, and the commands in `doc/plugins/images/tessera/README.md`).
 Left to right, top to bottom:
 1. `452-`, three digits entered;
 2. 4521 sent, before X-Plane reported it;
@@ -59,7 +59,7 @@ Left to right, top to bottom:
 5. IDENT active;
 6. X-Plane's transponder failed.
 
-![Six layouts from the run](frames/run1_frames.png)
+![Six layouts from the run](run1-97fcb5931592/frames/run1_frames.png)
 
 ## How it was run
 
