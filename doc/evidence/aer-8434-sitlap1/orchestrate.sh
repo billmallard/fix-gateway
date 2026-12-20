@@ -43,7 +43,7 @@ done
 say "holding: starting SITL and the private gateway on the Beelink"
 
 # 2. SITL + gateway + driver, detached (';' not '&&' before setsid: AER-7529)
-$BL "cd $R; rm -rf $RUN; mkdir -p $RUN; setsid nohup ~/pyefis-venv/bin/python fgw/doc/evidence/aer-8434-sitlap1/session.py fgw $RUN --binary ~/$KIT/arduplane --params ~/$KIT/plane.parm,~/$KIT/sr22.parm,fgw/doc/evidence/aer-8434-sitlap1/sr22_afc8b_tune.parm,fgw/doc/evidence/aer-8434-sitlap1/sitlap1.parm --xplane 10.110.10.167 --throttle $THROTTLE --go-file $RUN/GO > $RUN.out 2>&1 < /dev/null & echo started" | tee -a "$LOG"
+$BL "cd $R; rm -rf $RUN; mkdir -p $RUN; setsid nohup ~/pyefis-venv/bin/python fgw/doc/evidence/aer-8434-sitlap1/session.py fgw $RUN --binary ~/$KIT/arduplane --params ~/$KIT/plane.parm,~/$KIT/sr22.parm --set-params fgw/doc/evidence/aer-8434-sitlap1/sr22_afc8b_tune.parm,fgw/doc/evidence/aer-8434-sitlap1/sitlap1.parm --xplane 10.110.10.167 --throttle $THROTTLE --go-file $RUN/GO > $RUN.out 2>&1 < /dev/null & echo started" | tee -a "$LOG"
 
 # 3. wait for READY (SITL has X-Plane's data, armed, FBWA, gateway up, AP offered)
 n=0

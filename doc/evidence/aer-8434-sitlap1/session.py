@@ -47,6 +47,8 @@ ap.add_argument("tree")
 ap.add_argument("out")
 ap.add_argument("--binary", required=True)
 ap.add_argument("--params", required=True)
+ap.add_argument("--set-params", default="",
+                help="parameter files set over the pilot link after boot, each read back")
 ap.add_argument("--model", default=None)
 ap.add_argument("--xplane", default=None)
 ap.add_argument("--xplane-port", type=int, default=49000)
@@ -62,6 +64,7 @@ assert bool(a.model) != bool(a.xplane), "--model or --xplane"
 
 # SITL runs in its own directory: every path it is given is absolute.
 a.params = ",".join(os.path.abspath(os.path.expanduser(x)) for x in a.params.split(","))
+a.set_params = [os.path.abspath(os.path.expanduser(x)) for x in a.set_params.split(",") if x]
 a.binary = os.path.abspath(os.path.expanduser(a.binary))
 if a.go_file:       # the gateway changes directory: the GO file is absolute
     a.go_file = os.path.abspath(a.go_file)
@@ -106,17 +109,14 @@ A = mavutil.mavlink
 # ---------------------------------------------------------------- SITL ----
 run = os.path.join(OUT, "sitl")
 os.makedirs(run, exist_ok=True)
-# One defaults file, with a short path. On the X-Plane bench, SITL reloads its
-# defaults when X-Plane connects, and the four-file list panicked there
-# ("PANIC: Failed to load defaults"): SITL died and the released sim flew with
-# no controller (session 298d89343f3d, 2026-12-20). The stand-in X-Plane never
-# triggered the reload.
-merged = os.path.join(run, "defaults.parm")
-with open(merged, "w") as out_f:
-    for path in a.params.split(","):
-        out_f.write("# --- %s\n" % path)
-        out_f.write(open(path).read().rstrip("\n") + "\n")
-cmd = [a.binary, "-w", "--defaults", merged, "-I", str(a.instance)]
+# --defaults is AFC8b's own pair, which survives the reload SITL makes when
+# X-Plane connects. Anything else goes over the pilot link after boot
+# (--set-params): on 2026-12-20 a longer --defaults list, and then one merged
+# file, both panicked at that reload ("Failed to load defaults"), the second
+# open of the file failing, and the released sim flew with no controller
+# (session 298d89343f3d). A value set over the link is in storage, and the
+# reload leaves stored values alone.
+cmd = [a.binary, "-w", "--defaults", a.params, "-I", str(a.instance)]
 if a.model:
     cmd += ["-M", a.model, "-O", "34.4258,-119.8403,3,250"]
 else:
@@ -282,6 +282,16 @@ def sensors():
 GW = {}
 threading.Thread(target=pilot_reader, daemon=True).start()
 threading.Thread(target=pilot_hands, daemon=True).start()
+
+
+def params_of(path):
+    out = []
+    for line in open(path):
+        line = line.split("#", 1)[0].split()
+        if len(line) >= 2:
+            out.append((line[0], float(line[1])))
+    return out
+
 pilot.mav.request_data_stream_send(pilot.target_system, pilot.target_component,
                                    A.MAV_DATA_STREAM_ALL, 10, 1)
 
@@ -298,6 +308,12 @@ def wait(cond, limit, what):
     say("TIMEOUT:", what)
     return False
 
+
+for path in a.set_params:
+    for name, value in params_of(path):
+        if not set_param(name, value):
+            fail("%s not set from %s" % (name, os.path.basename(path)))
+    say("set:", os.path.basename(path))
 
 # The takeoff (SITL's own model): ArduPlane flies it on its own throttle.
 # Then the pilot takes the lever: the throttle output becomes a pass-through
