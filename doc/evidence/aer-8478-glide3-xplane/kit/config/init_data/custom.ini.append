@@ -1,0 +1,5 @@
+
+# AER-8478 (GLIDE3) sim-bench evidence: the glide speed the kit flies, 95 KIAS.
+# The SR22 POH's 88 left 10 kt above the bench's 78 KIAS low-airspeed guard,
+# and run 2 tripped it; the analysis measures X-Plane's ratio at this speed.
+IAS.Vg = 95

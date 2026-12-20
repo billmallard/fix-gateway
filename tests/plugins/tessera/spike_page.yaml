@@ -1,4 +1,7 @@
 # The TESS1 spike page for a Tessera touch panel (doc/plugins/tessera.md).
+# Shipped as the rail's first page until the transponder page took that
+# slot (XPDR2, Bill 2026-12-20, AER-8519); kept here as the plugin tests'
+# general page.
 #
 # The panel is 6 keys across and 3 down; id 1 is top left, id 7 starts the
 # second row.  Every key draws its centre text (a FIX value with `show`, or

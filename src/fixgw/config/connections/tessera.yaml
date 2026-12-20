@@ -12,7 +12,7 @@ tessera:
   # lc:XXXX (main/ui/icon_pack_map.h; lucide-static 1.59.0 codepoints.json
   # names them).  At most 7 pages: see "Rail budget" in the doc.
   pages:
-    - file: tessera/page.yaml
+    - file: tessera/xpdr.yaml
     - file: tessera/map.yaml
       icon: "lc:e110"  # map
     - file: tessera/autopilot.yaml

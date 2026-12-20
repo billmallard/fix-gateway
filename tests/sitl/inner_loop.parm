@@ -1,0 +1,18 @@
+# FGCCI: ArduPlane as a pitch-only inner loop on SITL's own plane model, loaded
+# after the stock plane.parm (pins.json). The pilot owns the throttle
+# (doc/flight_guidance.md 4.7): the harness makes SERVO3 a pass-through of the
+# pilot's lever (SERVO3_FUNCTION 1) before the gateway opens, so the inner
+# loop's refusal of a throttle output (FGC1) does not trip. With no throttle of
+# its own, TECS holds height on pitch alone: speed weighting 0 (as SITLAP1).
+TECS_SPDWEIGHT    0
+# TECS still computes a throttle demand that drives nothing, and while that
+# demand is clipped it holds its height demand where it is (AP_TECS.cpp
+# 1295-1302 at fb773567): a climb or descent stops short. Its feed-forward is
+# TRIM_THROTTLE plus the demanded energy rate over g * (CLMB_MAX + SINK_MIN),
+# so with the stock SINK_MIN of 2 m/s a 500 fpm descent (2.5 m/s) asks for
+# less than idle and clips: VS -500 stopped 90 to 300 ft short in every run.
+# A 5 m/s SINK_MIN leaves it room. The pilot's lever (run.py --throttle, 50%)
+# matches TRIM_THROTTLE, so the airplane cruises near AIRSPEED_CRUISE; at 75%
+# it cruised at 27.7 m/s against TECS's 22.5 m/s, the demand sat at idle before
+# any descent, and VS -500 never started. THR0 measures this properly.
+TECS_SINK_MIN     5

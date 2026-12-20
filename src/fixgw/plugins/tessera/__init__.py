@@ -49,17 +49,31 @@ _KNOWN_CONFIG = {
     "reconnect_interval",
     "CONFIGPATH",
 }
-# Page files no longer shipped: one COM page took over from the page per radio
-# (TESS6f, AER-7528), which had been renamed off Windows-reserved device names
-# (TESS6e, AER-7392).  An installed connections/tessera.yaml the user edited
-# keeps the old names, and the seeding never deletes the old files, so they
-# still load, with a warning that they are no longer kept current.  Two rail
-# slots for one COM page is also what leaves no room for AUDIO and NAV.
+# Page files no longer shipped, each with what took its place.  One COM page
+# took over from the page per radio (TESS6f, AER-7528), which had been renamed
+# off Windows-reserved device names (TESS6e, AER-7392); two rail slots for one
+# COM page is also what left no room for AUDIO and NAV.  The transponder page
+# took the TESS1 spike page's first slot (XPDR2, Bill 2026-12-20, AER-8519).
+# An installed connections/tessera.yaml the user edited keeps the old names,
+# and the seeding never deletes the old files, so they still load, with a
+# warning that they are no longer kept current.
+_COM_INSTEAD = (
+    "tessera/com.yaml",
+    "shows both radios on one rail slot: list it in connections/tessera.yaml "
+    "in place of the old COM pages",
+)
 _RETIRED_PAGES = {
-    "tessera/com1.yaml": "tessera/com.yaml",
-    "tessera/com2.yaml": "tessera/com.yaml",
-    "tessera/com_1.yaml": "tessera/com.yaml",
-    "tessera/com_2.yaml": "tessera/com.yaml",
+    "tessera/com1.yaml": _COM_INSTEAD,
+    "tessera/com2.yaml": _COM_INSTEAD,
+    "tessera/com_1.yaml": _COM_INSTEAD,
+    "tessera/com_2.yaml": _COM_INSTEAD,
+    "tessera/page.yaml": (
+        "tessera/xpdr.yaml",
+        "is the transponder, in the first slot: list it in "
+        "connections/tessera.yaml in place of page.yaml.  Baro, the heading "
+        "bug, course and CDI source stay on pyEfis's glass; map range is on "
+        "the MAP page",
+    ),
 }
 READ_TIMEOUT = 0.05  # s; the loop's tick
 RX_MAX = 32768  # bytes buffered without a newline before the link is reset
@@ -72,7 +86,7 @@ def _page_entries(config):
     if "pages" in config and "page" in config:
         raise PageError("give pages or page, not both")
     if "pages" not in config:
-        return [(config.get("page", "tessera/page.yaml"), None)]
+        return [(config.get("page", "tessera/xpdr.yaml"), None)]
     entries = config["pages"]
     if not isinstance(entries, list) or not entries:
         raise PageError("pages is a list of {file: ..., icon: ...}")
@@ -351,6 +365,10 @@ class MainThread(threading.Thread):
                 self.send_page(link, self.sent)
             self.identify(link, now)
             self.notice(link)
+            if self.pages[self.current].expire(
+                self.states[self.current], now, self.parent.db_read
+            ):
+                self.dirty.set()
             if (
                 self.dirty.is_set()
                 and self.ack_due is None
@@ -536,13 +554,6 @@ class MainThread(threading.Thread):
                     button
                 ),
             )
-        elif hold:
-            self._once(
-                "hold",
-                "Tessera: long press on key {}; the page has no long-press actions".format(
-                    button
-                ),
-            )
         else:
             # The page the panel shows is the one it last accepted, which is
             # not yet the one a rail tap just chose; and a press acts on that
@@ -553,17 +564,27 @@ class MainThread(threading.Thread):
                     self.parent.db_read,
                     self.acked_shown,
                     self.states[self.acked_page],
+                    now=self.clock(),
+                    hold=hold,
                 )
                 for key, value in writes:
                     # A page file names the keys a press pulses or sets, so
                     # the scan cannot; a mode key's request is the first,
                     # the COM and NAV pages' FLIP-FLOP commands the next
-                    # four, the audio page's requests the last.
-                    # writes: APCMD, COMCMD1, COMCMD2, NAVCMD1, NAVCMD2, AUDCMD
+                    # four, the audio page's requests the next, and the
+                    # transponder's commands (XPDR2) the last.
+                    # writes: APCMD, COMCMD1, COMCMD2, NAVCMD1, NAVCMD2, AUDCMD, XPDRCMD
                     self.parent.db_write(key, value)
                 if changed:
                     self.dirty.set()
                 ok = bool(writes) or changed
+                if hold and not ok:
+                    # Only a code entry's backspace takes a long press.
+                    self._once(
+                        "hold",
+                        "Tessera: long press on key {}; only a code entry's "
+                        "backspace takes one".format(button),
+                    )
             except Exception as exc:
                 self.log.error(
                     "Tessera: press on key {} failed: {!r}".format(button, exc)
@@ -591,8 +612,11 @@ class MainThread(threading.Thread):
             )
             return
         self.current = index
-        # A tap opens the page on its first view; the station stays.
+        # A tap opens the page on its first view; the station stays.  It
+        # leaves the view shown, so a code entry is dropped (XPDR2).
         self.states[index].view = self.pages[index].initial_state().view
+        for state in self.states:
+            state.drop_entry()
         self.dirty.set()
         try:
             for key, value in self.pages[index].focus_writes():
@@ -642,9 +666,9 @@ class Plugin(plugin.PluginBase):
             if path in _RETIRED_PAGES:
                 self.log.warning(
                     "Tessera page {} is no longer shipped or kept current; "
-                    "loading the installed copy.  {} shows both radios on one "
-                    "rail slot: list it in connections/tessera.yaml in place "
-                    "of the old COM pages".format(path, _RETIRED_PAGES[path])
+                    "loading the installed copy.  {} {}".format(
+                        path, *_RETIRED_PAGES[path]
+                    )
                 )
             if not os.path.isabs(path) and config.get("CONFIGPATH"):
                 path = os.path.join(config["CONFIGPATH"], path)
