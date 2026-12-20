@@ -43,15 +43,27 @@ their tol. ``ILENG`` is true while the heartbeat reports GUIDED entered at
 our ``ENG`` and not left since. Any other mode after that (the transmitter's
 switch, a failsafe) is not ours: ``ILENG`` false, the targets dropped, and
 ``ILMSG`` "ArduPlane mode FBWA" until the next ``ENG`` or ``DISENG``. The
-plugin never re-commands GUIDED over such a change. ``ILLAT`` and ``ILVERT``
-are the targets sent while engaged. **They are not yet an echo from
-ArduPlane**: which message carries the target ArduPlane 4.7.2 is flying in
-GUIDED (``NAV_CONTROLLER_OUTPUT``'s ``target_bearing``,
-``POSITION_TARGET_GLOBAL_INT``) is read once in SITLAP1. Until then the
-guidance computer's check that a target was taken rests on the response
-check of section 7.2 alone. ``ILROLL`` and ``ILPITCH`` are
-``NAV_CONTROLLER_OUTPUT``'s ``nav_roll`` and ``nav_pitch``, written while
-that message is fresh.
+plugin never re-commands GUIDED over such a change. ``ILROLL`` and
+``ILPITCH`` are ``NAV_CONTROLLER_OUTPUT``'s ``nav_roll`` and ``nav_pitch``,
+written while that message is fresh.
+
+**The echo** (section 7.1), as read from ArduPlane 4.7.2 SITL in SITLAP1:
+
+- ``ILVERT`` is read back. ``NAV_CONTROLLER_OUTPUT.alt_error`` is the
+  altitude target ArduPlane is flying less its altitude, so that target is
+  ``GLOBAL_POSITION_INT.alt`` plus ``alt_error`` (a GUIDED_CHANGE_ALTITUDE
+  to 114.93 m read back as 115.05 m, then 114.94 m). When it is within
+  20 ft of the target sent (the ramp's point for ``VS``), ``ILVERT`` is the
+  request; otherwise it is ``ALT <ft>``, what ArduPlane is flying, made
+  indicated, which the guidance computer reads as not taken. With no fresh
+  ``alt_error`` it is ``""``.
+- ``ILLAT`` is the target sent: nothing echoes it. ``target_bearing`` (and
+  ``nav_bearing``) is the bearing to GUIDED's location, not the heading
+  asked for, and ``POSITION_TARGET_GLOBAL_INT`` stays at the altitude
+  GUIDED was entered at. So a heading taken and not flown (AFC8's
+  param3 = 0, acknowledged with result 0 and flown at a ``nav_roll`` of
+  0.3 deg) is caught only by the guidance computer's response check
+  (section 7.2), as the brief allows.
 
 **Command loss** (SITLAP1). ArduPlane holds its last target in GUIDED with
 no timeout (AFC8). The guidance computer rewrites ``ILCMD`` at 2 Hz while
@@ -180,6 +192,7 @@ class InnerLoop(Interface):
         self.ramp_at = None
         self.nav = None             # (nav_roll, nav_pitch)
         self.nav_heard = None
+        self.alt_err_m = None       # NAV_CONTROLLER_OUTPUT.alt_error
         self.servos = {}            # SERVOn -> function
         self.asked = {}             # parameter -> clock time last asked
         self.engine = []            # "SERVO3 is the throttle", ...
@@ -243,10 +256,26 @@ class InnerLoop(Interface):
             return
         self.datum.update(value, self.own_ft, self._read("BARO"), self.clock())
 
-    def nav_controller(self, nav_roll, nav_pitch):
+    def nav_controller(self, nav_roll, nav_pitch, alt_error=None):
         if not self.enabled:
             return
         self.nav, self.nav_heard = (nav_roll, nav_pitch), self.clock()
+        self.alt_err_m = alt_error
+
+    def _vertical_echo(self, now):
+        """ILVERT: the vertical request when ArduPlane's own altitude target
+        is the one sent, else what it is flying, else ""."""
+        if self.vert is None:
+            return ""
+        if (self.alt_err_m is None or self.own_ft is None or self.nav_heard is None
+                or now - self.nav_heard > NAV_HOLD_S or self.datum.offset is None):
+            return ""
+        flying = self.own_ft + self.alt_err_m / FT_TO_M
+        sent = self.alt_own_ft if self.vert.verb == "ALT" else self.ramp_ft
+        if sent is not None and abs(flying - sent) <= inner_loop.ECHO_FT:
+            return str(self.vert)
+        lo, hi = inner_loop.ALT_RANGE
+        return "ALT %d" % max(lo, min(hi, int(round(self.datum.indicated(flying)))))
 
     def param(self, name, value):
         """One PARAM_VALUE: the servo functions are what it reads."""
@@ -492,7 +521,7 @@ class InnerLoop(Interface):
         w = self.parent.db_write
         w("ILENG", eng)
         w("ILLAT", str(self.lat) if eng and self.lat else "")
-        w("ILVERT", str(self.vert) if eng and self.vert else "")
+        w("ILVERT", self._vertical_echo(now) if eng else "")
         if self.nav is not None and now - self.nav_heard <= NAV_HOLD_S:
             w("ILROLL", round(self.nav[0], 2))
             w("ILPITCH", round(self.nav[1], 2))

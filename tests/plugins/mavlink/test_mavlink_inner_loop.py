@@ -52,6 +52,9 @@ class Vehicle:
         self.mode, self.armed = MANUAL, armed
         self.asked, self.sent = [], []
         self.stubborn = False
+        self.alt_m = 8350 * FT          # where it is, ArduPlane's datum (make's own)
+        self.alt_target_m = None        # the altitude target it flies
+        self.deaf = False               # acknowledges an altitude and keeps the old one
 
     # MavLink's methods
     def set_mode(self, mode):
@@ -64,6 +67,8 @@ class Vehicle:
 
     def change_altitude(self, amsl_m):
         self.sent.append(("alt", amsl_m))
+        if not self.deaf:
+            self.alt_target_m = amsl_m
 
     def param_request(self, name):
         self.asked.append(name)
@@ -78,6 +83,11 @@ class Vehicle:
 
     def beat(self, loop):
         loop.heartbeat(self.mode, self.armed)
+
+    def nav(self, loop, roll=0.0, pitch=0.0):
+        """NAV_CONTROLLER_OUTPUT: alt_error is its target less its altitude."""
+        target = self.alt_m if self.alt_target_m is None else self.alt_target_m
+        loop.nav_controller(roll, pitch, target - self.alt_m)
 
     def commands(self):
         return [s for s in self.sent if s[0] != "mode"]
@@ -325,8 +335,38 @@ def test_alt_is_sent_in_arduplanes_datum(database):
     loop.poll(vehicle)
     assert vehicle.commands() == [("alt", pytest.approx(8850 * FT))]
     clock.t += 0.6
+    vehicle.nav(loop)
     loop.refresh()
     assert database.read("ILVERT")[0] == "ALT 9000"
+
+
+def test_ilvert_is_what_arduplane_reports_flying_not_what_was_sent(database):
+    # SITLAP1: alt_error read back. A command acknowledged and not taken
+    # leaves ArduPlane on its old target, and ILVERT says so.
+    loop, vehicle, clock, _parent = make(database)
+    engage(database, loop, vehicle, clock)
+    vehicle.nav(loop)
+    clock.t += 0.6
+    vehicle.beat(loop)
+    assert database.read("ILVERT")[0] == "", "no vertical target yet"
+    vehicle.deaf = True
+    send(database, Target("ALT", (9000,)))
+    loop.poll(vehicle)
+    vehicle.nav(loop)
+    clock.t += 0.6
+    vehicle.beat(loop)
+    assert database.read("ILVERT")[0] == "ALT 8500", "its own altitude, made indicated"
+    vehicle.deaf = False
+    send(database, Target("ALT", (9000,)))
+    loop.poll(vehicle)
+    vehicle.nav(loop)
+    clock.t += 0.6
+    vehicle.beat(loop)
+    assert database.read("ILVERT")[0] == "ALT 9000"
+    # Old NAV_CONTROLLER_OUTPUT is no echo.
+    clock.t += mil.NAV_HOLD_S + 0.1
+    vehicle.beat(loop)
+    assert database.read("ILVERT")[0] == ""
 
 
 def test_vs_is_a_ramp_at_2_hz_stopped_at_the_altitude(database):
@@ -341,6 +381,8 @@ def test_vs_is_a_ramp_at_2_hz_stopped_at_the_altitude(database):
     assert steps and max(steps) == pytest.approx(600 / 60 * 0.5, abs=0.2)
     assert max(alts) == pytest.approx(8450.0)        # never past the limit
     assert 25 <= len(alts) <= 32                     # 2 Hz over 15 s
+    vehicle.nav(loop)
+    vehicle.beat(loop)
     assert database.read("ILVERT")[0] == "VS 600 8600"
 
 
@@ -367,6 +409,9 @@ def test_with_alt_invalid_the_target_is_held_and_never_recomputed(database):
     loop.poll(vehicle)
     assert vehicle.sent == [("alt", pytest.approx(8850 * FT))]
     assert database.read("ILMSG")[0] == "ALT refused: no altitude"
+    vehicle.nav(loop)
+    clock.t += 0.6
+    loop.refresh()
     assert database.read("ILVERT")[0] == "ALT 9000"
     # And the offset does not follow while ALT is bad.
     loop.position(int(round(8000 * 304.8)))

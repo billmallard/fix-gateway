@@ -468,7 +468,7 @@ class Mav:
 
         elif msg_type == "NAV_CONTROLLER_OUTPUT":
             if self.inner_loop:
-                self.inner_loop.nav_controller(msg.nav_roll, msg.nav_pitch)
+                self.inner_loop.nav_controller(msg.nav_roll, msg.nav_pitch, msg.alt_error)
 
         elif msg_type == "PARAM_VALUE":
             if self.inner_loop:
