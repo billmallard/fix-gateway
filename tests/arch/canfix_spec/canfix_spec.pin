@@ -10,5 +10,5 @@
 # To bump it: copy src/canfix.json from the new commit over canfix.json,
 # replace both lines below, and open a one-line PR.  The test then checks
 # every map row against the new table.
-0ffb793663a78691b9b013673ff0d132f6708616
-771f2ea6604ea4d86d797bb02a2b73a76cd5c27d
+ca9611cc9c62c45c42489d20915c8a9a16e79b27
+edea5fe420eb382919aba05911a4cf34a293f704

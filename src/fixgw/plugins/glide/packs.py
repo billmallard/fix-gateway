@@ -36,6 +36,7 @@ from collections import OrderedDict
 
 import numpy as np
 
+from fixgw import geo
 from fixgw.data_root import pack_path, pack_stamp
 
 AIRPORTS_PACK = "navdata/current/airports.sqlite"
@@ -151,11 +152,7 @@ class AirportReader:
         none cannot be tested for its arrival height."""
         if not self.ready or not len(self.rows):
             return []
-        la1, lo1 = math.radians(lat), math.radians(lon)
-        la2, lo2 = np.radians(self._lat), np.radians(self._lon)
-        a = (np.sin((la2 - la1) / 2.0) ** 2
-             + math.cos(la1) * np.cos(la2) * np.sin((lo2 - lo1) / 2.0) ** 2)
-        dist = 2.0 * np.arctan2(np.sqrt(a), np.sqrt(1.0 - a)) * 3440.065
+        dist = geo.distances_nm(lat, lon, self._lat, self._lon)
         return [self.rows[i] for i in np.flatnonzero(dist <= radius_nm)
                 if self.rows[i]["elev_ft"] is not None]
 

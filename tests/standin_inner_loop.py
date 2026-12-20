@@ -1,0 +1,156 @@
+#  SPDX-License-Identifier: GPL-2.0-or-later
+#
+#  The stand-in inner loop (FGC1, AER-8479; doc/flight_guidance.md
+#  section 3.5).
+#
+"""A second inner loop from day one: a plain model that flies ILCMD.
+
+The guidance computer's tests run against this, and the same tests run
+against ArduPlane SITL in CI (row FGCCI). A test that passes on one and
+fails on the other has found something ArduPilot-specific that leaked across
+the interface, or a law tuned to one airframe.
+
+Nothing here is a flight model. Heading follows a bank that goes straight
+toward the heading error, at a roll rate, clamped to the bank limit; the
+altitude follows a vertical speed that moves at a fixed rate toward the
+target's. There is no wind, so a track is a heading. Engaged with no
+target, it holds the heading and altitude it had, as ArduPlane does on
+engage.
+
+``StandIn`` takes a plugin-like ``parent`` (db_read / db_write /
+db_get_item / db_callback_add / db_callback_del / log), as an inner-loop
+implementation does. A test calls ``step(dt)``, which acts on the requests
+on ILCMD, flies ``dt`` seconds and writes the IL* keys. ``takeover(text)``
+is a mode the guidance computer did not set (a transmitter's switch, a
+failsafe): disengaged, with ``text`` on ILMSG.
+"""
+
+import math
+
+from fixgw.inner_loop import BadRequest, DISENGAGE, ENGAGE, InnerLoop
+
+G_MPS2 = 9.80665
+KT_TO_MPS = 0.514444
+FT_TO_M = 0.3048
+
+
+def wrap180(deg):
+    return (deg + 180.0) % 360.0 - 180.0
+
+
+class StandIn(InnerLoop):
+    """The stand-in inner loop. ``caps`` is what it says it can fly
+    (``ILCAPS``); by default what the ArduPlane implementation flies, so a
+    mode test sees the same offer from both."""
+
+    NAME = "standin"
+    CAPS = ("HDG", "TRK", "ALT", "VS")
+
+    ROLL_RATE = 5.0         # deg/s toward the bank wanted
+    BANK_GAIN = 1.0         # deg of bank per deg of heading error
+    ALT_GAIN = 4.0          # fpm per ft of altitude error, in ALT
+    VS_ACCEL = 300.0        # fpm/s toward the rate wanted
+    VS_HOLD_MAX = 1000.0    # fpm, the most ALT asks for
+
+    def __init__(self, parent, heading=0.0, alt_ft=0.0, tas_kt=110.0,
+                 caps=None, clock_t=0.0):
+        self.parent = parent
+        self.log = parent.log
+        if caps is not None:
+            self.CAPS = tuple(caps)
+        self.t = clock_t
+        self.heading, self.alt_ft, self.tas_kt = heading % 360.0, float(alt_ft), tas_kt
+        self.bank = self.vs_fpm = 0.0
+        self.roll_cmd = self.pitch_cmd = 0.0
+        self.engaged = False
+        self.lat = self.vert = None     # the targets held (Target)
+        self.foreign = ""               # set by takeover, cleared by ENG
+        self._open()
+
+    # ------------------------------------------------------------------
+    # The requests
+    # ------------------------------------------------------------------
+    def _act(self, request):
+        if isinstance(request, BadRequest):
+            self._say(request.text, self.t)
+            return
+        if request.verb == ENGAGE:
+            self.engaged, self.foreign = True, ""
+            return
+        if request.verb == DISENGAGE:
+            self.engaged, self.lat, self.vert = False, None, None
+            return
+        if request.verb not in self.CAPS:
+            self._say("%s is not available on this inner loop" % request.verb, self.t)
+            return
+        if request.target.lateral:
+            self.lat = request.target
+        else:
+            self.vert = request.target
+
+    def takeover(self, text):
+        """A mode the guidance computer did not set."""
+        self.engaged, self.lat, self.vert, self.foreign = False, None, None, text
+
+    # ------------------------------------------------------------------
+    # The model
+    # ------------------------------------------------------------------
+    def step(self, dt):
+        for request in self._take():
+            self._act(request)
+        self.t += dt
+        if self.engaged:
+            self._fly(dt)
+        self.publish()
+
+    def _fly(self, dt):
+        if self.lat is not None:
+            deg, limit = self.lat.values
+            want = max(-limit, min(limit, self.BANK_GAIN * wrap180(deg - self.heading)))
+        else:
+            want = 0.0
+        self.roll_cmd = want
+        roll = self.ROLL_RATE * dt
+        self.bank += max(-roll, min(roll, want - self.bank))
+        v = max(self.tas_kt * KT_TO_MPS, 1.0)
+        self.heading = (self.heading + math.degrees(
+            G_MPS2 * math.tan(math.radians(self.bank)) / v) * dt) % 360.0
+
+        rate = self._rate_wanted()
+        dv = self.VS_ACCEL * dt
+        self.vs_fpm += max(-dv, min(dv, rate - self.vs_fpm))
+        self.alt_ft += self.vs_fpm / 60.0 * dt
+        self.pitch_cmd = math.degrees(math.atan2(rate / 60.0 * FT_TO_M, v))
+
+    def _hold(self, alt):
+        return max(-self.VS_HOLD_MAX, min(self.VS_HOLD_MAX, self.ALT_GAIN * (alt - self.alt_ft)))
+
+    def _rate_wanted(self):
+        if self.vert is None:
+            return 0.0
+        if self.vert.verb == "ALT":
+            return self._hold(self.vert.values[0])
+        if self.vert.verb == "VS":
+            rate, limit = self.vert.values
+            gap = limit - self.alt_ft
+            # The rate, until holding the limit asks for less: never past it.
+            if rate == 0 or gap * rate <= 0 or abs(self.ALT_GAIN * gap) < abs(rate):
+                return self._hold(limit)
+            return float(rate)
+        return 0.0      # IAS: the model has no speed; height holds
+
+    # ------------------------------------------------------------------
+    # The keys
+    # ------------------------------------------------------------------
+    def publish(self):
+        if not self.enabled:
+            return
+        msg = self._said(self.t) or self.foreign
+        w = self.parent.db_write
+        w("ILENG", self.engaged)
+        w("ILLAT", str(self.lat) if self.engaged and self.lat else "")
+        w("ILVERT", str(self.vert) if self.engaged and self.vert else "")
+        w("ILROLL", round(self.roll_cmd if self.engaged else 0.0, 2))
+        w("ILPITCH", round(self.pitch_cmd if self.engaged else 0.0, 2))
+        w("ILCAPS", ",".join(self.CAPS))
+        w("ILMSG", msg)

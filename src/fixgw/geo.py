@@ -170,6 +170,20 @@ def destination_points(lat_deg, lon_deg, bearings_deg, distances_nm):
     return np.degrees(lat2), (np.degrees(lon2) + 540.0) % 360.0 - 180.0
 
 
+
+def distances_nm(lat_deg, lon_deg, lats_deg, lons_deg):
+    """distance_nm from one point to many at once (GLIDE3): the same sphere
+    and the same haversine, on numpy arrays, so the glide plugin's airport
+    cut and its march share one earth radius."""
+    import numpy as np
+
+    lat1 = math.radians(lat_deg)
+    lon1 = math.radians(lon_deg)
+    lat2 = np.radians(np.asarray(lats_deg, dtype=float))
+    lon2 = np.radians(np.asarray(lons_deg, dtype=float))
+    a = np.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * np.cos(lat2) * np.sin((lon2 - lon1) / 2) ** 2
+    return 2 * np.arctan2(np.sqrt(a), np.sqrt(1 - a)) * EARTH_RADIUS_NM
+
 WGS84_A_M = 6378137.0
 WGS84_F = 1.0 / 298.257223563
 M_PER_NM = 1852.0

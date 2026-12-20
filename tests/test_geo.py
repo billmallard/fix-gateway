@@ -190,3 +190,16 @@ def test_destination_points_is_the_scalar_formula_on_arrays():
                 dlon = (lons[i, k] - lon + 180.0) % 360.0 - 180.0
                 assert abs(dlon) < 1e-9
                 assert -180.0 <= lons[i, k] < 180.0
+
+
+def test_distances_nm_is_the_scalar_distance_on_arrays():
+    # GLIDE3: the glide plugin's airport cut.  Each distance is the scalar
+    # distance_nm to 1e-9 nm, across the antimeridian too.
+    import numpy as np
+
+    lats = np.array([KSMX[0], KJFK[0], 20.0, -33.9, 89.0])
+    lons = np.array([KSMX[1], KJFK[1], -179.5, 151.2, 10.0])
+    for start in [KSBA, (20.0, 179.5), (0.0, 0.0)]:
+        got = geo.distances_nm(*start, lats, lons)
+        for d, la, lo in zip(got, lats, lons):
+            assert d == pytest.approx(geo.distance_nm(*start, la, lo), abs=1e-9)

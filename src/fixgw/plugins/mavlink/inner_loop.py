@@ -1,0 +1,485 @@
+#  SPDX-License-Identifier: GPL-2.0-or-later
+#
+#  ArduPlane as the inner loop (FGC1, AER-8479; doc/flight_guidance.md
+#  sections 3.4 and 8).
+
+"""ArduPlane behind the inner-loop interface (``fixgw.inner_loop``).
+
+With ``inner_loop: true`` in ``connections/mavlink.yaml`` the MAVLink plugin
+is not an autopilot source: its AFC7 adapter stays off, it writes no ``AP*``
+key, and it flies what the guidance computer asks on ``ILCMD``. Everything
+ArduPilot-specific stays in this file, per AFC8 and AFC8b's measurements:
+
+- ``ENG`` is GUIDED, ``DISENG`` is MANUAL. The plugin never arms or disarms
+  (AFC7b, Bill's ruling): disarmed, ``ENG`` is refused. The release that
+  protects the pilot is the clutch driver's (section 9.5), not this mode
+  change.
+- ``HDG d b`` and ``TRK d b`` are ``GUIDED_CHANGE_HEADING``, HEADING or
+  COURSE_OVER_GROUND, param3 = ``g * tan(b)``. Never param3 = 0: that is a
+  0.3 deg bank (AFC8, item 1); the interface refuses a zero bank.
+- ``ALT a`` is ``GUIDED_CHANGE_ALTITUDE``, param3 = 0, AMSL in ArduPlane's
+  own datum, never relative to home (AFC8b: z = 0 after an air start is
+  DENIED). The indicated altitude converts through the filtered datum offset
+  (``DatumOffset``, section 3.1): EFIS ``ALT`` minus ArduPlane's
+  ``GLOBAL_POSITION_INT`` altitude. With ``ALT`` old, bad or failed, the
+  last target in ArduPlane's datum is held and never recomputed: a changed
+  altitude is refused until ``ALT`` is back.
+- ``VS r a`` is the same command, its target moved ahead at r every 0.5 s
+  from ArduPlane's altitude when the rate starts, and stopped at a;
+  param3 = 0, never ArduPlane's own rate, which creeps (AFC8, item 2).
+- ``IAS`` is not offered (``ILCAPS`` is ``HDG,TRK,ALT,VS``): AFC8 never
+  probed ``GUIDED_CHANGE_SPEED``, and THR0 decides it (section 4.7).
+
+**The throttle.** In every AFC8b segment ArduPlane held the throttle; in a GA
+installation the pilot does. So before it flies anything, the inner loop
+reads ``SERVO1_FUNCTION`` to ``SERVO16_FUNCTION`` (and 17 to 32 where the
+controller has them), and refuses to run while any output is a throttle, a
+motor, the ignition or the starter: ``ILCAPS`` is empty, ``ILMSG`` names the
+output, and nothing is sent. An output found later disengages it.
+
+**What it reports.** The state is written only while the last fixed-wing
+heartbeat is at most ``HOLD_S`` old; when the link stops, the keys go old by
+their tol. ``ILENG`` is true while the heartbeat reports GUIDED entered at
+our ``ENG`` and not left since. Any other mode after that (the transmitter's
+switch, a failsafe) is not ours: ``ILENG`` false, the targets dropped, and
+``ILMSG`` "ArduPlane mode FBWA" until the next ``ENG`` or ``DISENG``. The
+plugin never re-commands GUIDED over such a change. ``ILLAT`` and ``ILVERT``
+are the targets sent while engaged. **They are not yet an echo from
+ArduPlane**: which message carries the target ArduPlane 4.7.2 is flying in
+GUIDED (``NAV_CONTROLLER_OUTPUT``'s ``target_bearing``,
+``POSITION_TARGET_GLOBAL_INT``) is read once in SITLAP1. Until then the
+guidance computer's check that a target was taken rests on the response
+check of section 7.2 alone. ``ILROLL`` and ``ILPITCH`` are
+``NAV_CONTROLLER_OUTPUT``'s ``nav_roll`` and ``nav_pitch``, written while
+that message is fresh.
+
+Only the quorum leader sends to the flight controller, as ``Mav.checkMode``
+does; a follower still reports the state.
+"""
+import math
+import time
+
+from pymavlink import mavutil
+
+from fixgw import inner_loop
+from fixgw.inner_loop import BadRequest, DISENGAGE, ENGAGE
+from fixgw.inner_loop import InnerLoop as Interface
+
+A = mavutil.mavlink
+
+MANUAL = 0
+GUIDED = 15
+
+G_MPS2 = 9.80665
+FT_TO_M = 0.3048
+
+# SERVOn_FUNCTION values that hand ArduPlane the engine
+# (libraries/SRV_Channel/SRV_Channel.h, ArduPilot master, 2026-12-19).
+ENGINE_FUNCTIONS = {
+    67: "the ignition", 69: "the starter",
+    70: "the throttle", 73: "the left throttle", 74: "the right throttle",
+    81: "the boost throttle",
+}
+ENGINE_FUNCTIONS.update({n: "a motor" for n in range(33, 41)})
+ENGINE_FUNCTIONS.update({n: "a motor" for n in range(82, 86)})
+ENGINE_FUNCTIONS.update({n: "a motor" for n in range(160, 180)})
+SERVOS_CHECKED = range(1, 17)       # every ArduPlane board has these
+SERVOS_ASKED = range(1, 33)         # and up to 32 where the board has them
+PARAM_ASK_S = 3.0                   # an unanswered parameter is asked again
+
+HOLD_S = 1.5        # ArduPlane heartbeats at 1 Hz: one may be missed
+REFRESH_S = 0.5     # an unchanged key is rewritten this often (tol 1 s)
+NAV_HOLD_S = 1.0    # NAV_CONTROLLER_OUTPUT this old is no command
+RAMP_S = 0.5        # the VS ramp moves at 2 Hz (AFC8, AFC8b)
+ENGAGE_RETRY_S = 1.0
+ENGAGE_GIVE_UP_S = 5.0
+NAV_HZ = 5          # NAV_CONTROLLER_OUTPUT is asked for this often
+
+
+def servo_param(n):
+    return "SERVO%d_FUNCTION" % n
+
+
+def mode_name(custom_mode):
+    return mavutil.mode_mapping_apm.get(custom_mode, str(custom_mode))
+
+
+class MavLink:
+    """What the inner loop sends, over a pymavlink connection. The tests put
+    a stand-in vehicle in its place."""
+
+    def __init__(self, conn):
+        self.conn = conn
+
+    def set_mode(self, custom_mode):
+        self.conn.mav.command_long_send(
+            self.conn.target_system, self.conn.target_component,
+            A.MAV_CMD_DO_SET_MODE, 0,
+            A.MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, custom_mode, 0, 0, 0, 0, 0)
+
+    def change_heading(self, course, deg, lateral_accel):
+        self.conn.mav.command_int_send(
+            self.conn.target_system, self.conn.target_component,
+            A.MAV_FRAME_GLOBAL, A.MAV_CMD_GUIDED_CHANGE_HEADING, 0, 0,
+            A.HEADING_TYPE_COURSE_OVER_GROUND if course else A.HEADING_TYPE_HEADING,
+            deg, lateral_accel, 0, 0, 0, 0)
+
+    def change_altitude(self, amsl_m):
+        # param3 = 0: no rate of ArduPlane's own; z AMSL (MAV_FRAME_GLOBAL).
+        self.conn.mav.command_int_send(
+            self.conn.target_system, self.conn.target_component,
+            A.MAV_FRAME_GLOBAL, A.MAV_CMD_GUIDED_CHANGE_ALTITUDE, 0, 0,
+            0, 0, 0, 0, 0, 0, amsl_m)
+
+    def param_request(self, name):
+        self.conn.mav.param_request_read_send(
+            self.conn.target_system, self.conn.target_component,
+            name.encode(), -1)
+
+
+class InnerLoop(Interface):
+    """ArduPlane, through the MAVLink plugin, as the inner loop.
+
+    ``parent`` is the plugin (db_read / db_write / db_get_item /
+    db_callback_add / quorum / log). ``clock`` is a monotonic clock in
+    seconds, replaceable for tests. One instance lives for the plugin's
+    lifetime; a reconnect asks for the servo functions again."""
+
+    NAME = "mavlink"
+    CAPS = ("HDG", "TRK", "ALT", "VS")
+
+    def __init__(self, parent, config=None, clock=time.monotonic):
+        self.parent = parent
+        self.log = parent.log
+        self.clock = clock
+        self.mode = None            # custom_mode of the last heartbeat
+        self.armed = False
+        self.heard = None
+        self.last_write = None
+        self.wanted = False         # ENG asked, and nothing took it since
+        self.entered = False        # GUIDED entered at our ENG
+        self.engage_sent = None     # (first, last) clock time GUIDED was asked
+        self.engage_from = None     # the mode ENG found ArduPlane in
+        self.send_held = False      # GUIDED just entered: send the targets
+        self.disengage_pending = False
+        self.foreign = ""
+        self.lat = self.vert = None     # the targets held (Target)
+        self.own_ft = None          # ArduPlane's altitude, AMSL, ft
+        self.datum = inner_loop.DatumOffset()
+        self.alt_own_ft = None      # the altitude target sent, ArduPlane's datum
+        self.ramp_ft = None         # the VS ramp's target now, ArduPlane's datum
+        self.ramp_at = None
+        self.nav = None             # (nav_roll, nav_pitch)
+        self.nav_heard = None
+        self.servos = {}            # SERVOn -> function
+        self.asked = {}             # parameter -> clock time last asked
+        self.engine = []            # "SERVO3 is the throttle", ...
+        self._open()
+
+    def fresh(self, now):
+        return self.heard is not None and now - self.heard <= HOLD_S
+
+    @property
+    def checked(self):
+        return all(n in self.servos for n in SERVOS_CHECKED)
+
+    @property
+    def refused(self):
+        return bool(self.engine)
+
+    # ------------------------------------------------------------------
+    # ArduPlane -> the inner loop
+    # ------------------------------------------------------------------
+    def connected(self):
+        """A new link: the controller may have been reconfigured."""
+        self.servos, self.asked, self.engine = {}, {}, []
+
+    def heartbeat(self, custom_mode, armed):
+        if not self.enabled:
+            return
+        now = self.clock()
+        self.mode, self.armed, self.heard = custom_mode, armed, now
+        if custom_mode == GUIDED and self.wanted:
+            if not self.entered:
+                self.entered, self.send_held = True, True
+                self.engage_sent = None
+                self.log.info("mavlink: inner loop: engaged (GUIDED)")
+        elif self.entered or (self.wanted and custom_mode != self.engage_from):
+            # Engaged, or waiting for GUIDED, and ArduPlane went somewhere
+            # else: not ours, and never commanded back.
+            self._lost("ArduPlane mode {}".format(mode_name(custom_mode)))
+        self._publish(now)
+
+    def _lost(self, why):
+        """A mode we did not set took ArduPlane from us."""
+        self.log.info("mavlink: inner loop: disengaged: %s", why)
+        self.wanted = self.entered = False
+        self.engage_sent = None
+        self._drop_targets()
+        self.foreign = why
+
+    def _drop_targets(self):
+        self.lat = self.vert = None
+        self.alt_own_ft = self.ramp_ft = self.ramp_at = None
+
+    def position(self, alt_mm):
+        """GLOBAL_POSITION_INT's alt: ArduPlane's AMSL altitude. The datum
+        offset follows it only while EFIS ALT is valid."""
+        if not self.enabled:
+            return
+        self.own_ft = alt_mm / 304.8
+        alt = self.parent.db_get_item("ALT")
+        value, _ann, old, bad, fail, _sec = alt.value
+        if not alt.written or old or bad or fail:
+            return
+        self.datum.update(value, self.own_ft, self._read("BARO"), self.clock())
+
+    def nav_controller(self, nav_roll, nav_pitch):
+        if not self.enabled:
+            return
+        self.nav, self.nav_heard = (nav_roll, nav_pitch), self.clock()
+
+    def param(self, name, value):
+        """One PARAM_VALUE: the servo functions are what it reads."""
+        if not self.enabled:
+            return
+        name = name.rstrip("\x00") if isinstance(name, str) else name.decode().rstrip("\x00")
+        for n in SERVOS_ASKED:
+            if name == servo_param(n):
+                break
+        else:
+            return
+        function = int(round(value))
+        was = self.checked
+        self.servos[n] = function
+        what = ENGINE_FUNCTIONS.get(function)
+        if what is None:
+            if self.checked and not was:
+                self._news()        # ILCAPS now, not at the next refresh
+            return
+        text = "SERVO{} is {}".format(n, what)
+        if text in self.engine:
+            return
+        self.engine.append(text)
+        self.log.error("mavlink: inner loop refused: %s (%s %d). The pilot "
+                       "owns the engine: set it to another function on the "
+                       "controller", text, name, function)
+        if self.wanted or self.entered:
+            self.wanted = self.entered = False
+            self._drop_targets()
+            self.disengage_pending = True
+        self._news()
+
+    def _news(self):
+        now = self.clock()
+        if self.fresh(now):
+            self._publish(now)
+
+    # ------------------------------------------------------------------
+    # The inner loop -> ArduPlane
+    # ------------------------------------------------------------------
+    def poll(self, link):
+        """Run from the plugin's loop: ask for the servo functions, act on
+        the queued requests, move the VS ramp, and publish a change."""
+        if not self.enabled:
+            return
+        now = self.clock()
+        self._ask_servos(link, now)
+        leader = self.parent.quorum.leader
+        changed = False
+        for request in self._take():
+            changed = True
+            if leader:
+                self._act(request, link, now)
+        if self.disengage_pending:
+            self.disengage_pending = False
+            changed = True
+            if leader and self.mode not in (None, MANUAL):
+                link.set_mode(MANUAL)
+        if leader:
+            if self.send_held and self.entered:
+                self._send_held(link, now)
+            self.send_held = False
+            self._engage_retry(link, now)
+            self._ramp(link, now)
+        if changed and self.fresh(now):
+            self._publish(now)
+
+    def _ask_servos(self, link, now):
+        for n in SERVOS_ASKED:
+            name = servo_param(n)
+            if n in self.servos:
+                continue
+            last = self.asked.get(name)
+            if last is not None and now - last < PARAM_ASK_S:
+                continue
+            if n not in SERVOS_CHECKED and last is not None:
+                continue            # asked once: a board without it is silent
+            self.asked[name] = now
+            link.param_request(name)
+
+    def _act(self, request, link, now):
+        if isinstance(request, BadRequest):
+            self._say(request.text, now)
+            return
+        if request.verb == DISENGAGE:
+            was = self.wanted or self.entered
+            self.wanted = self.entered = False
+            self.engage_sent = None
+            self.foreign = ""
+            self._drop_targets()
+            if was or self.mode == GUIDED:
+                link.set_mode(MANUAL)
+            return
+        refusal = self._refusal(request, now)
+        if refusal:
+            self._say(refusal, now)
+            return
+        if request.verb == ENGAGE:
+            self.foreign = ""
+            if not self.wanted:
+                self.wanted = True
+                self.engage_sent = (now, now)
+                self.engage_from = self.mode
+                link.set_mode(GUIDED)
+            return
+        tgt = request.target
+        if tgt.lateral:
+            self.lat = tgt
+            if self.entered:
+                self._send_lateral(link)
+            return
+        if not self._take_vertical(tgt, now):
+            return
+        if self.entered:
+            self._send_vertical(link, now)
+
+    def _refusal(self, request, now):
+        if self.refused:
+            return "Refused: " + self.engine[0]
+        if not self.checked:
+            return "{} refused: servo outputs not read yet".format(request.verb)
+        if not self.fresh(now):
+            return "{} refused: no heartbeat".format(request.verb)
+        if request.verb == ENGAGE:
+            return "" if self.armed else "ENG refused: not armed"
+        if request.verb not in self.CAPS:
+            return "{} is not available on this inner loop".format(request.verb)
+        return ""
+
+    def _take_vertical(self, tgt, now):
+        """Hold a vertical target, converted to ArduPlane's datum. Returns
+        False when it is refused."""
+        valid = self._alt_valid()
+        if self.datum.offset is None:
+            self._say("{} refused: no altitude datum yet".format(tgt.verb), now)
+            return False
+        if tgt == self.vert:
+            return True             # the 2 Hz re-send: nothing to recompute
+        if not valid:
+            # The last target in ArduPlane's datum is held, never recomputed
+            # from a frozen offset (section 3.1).
+            self._say("{} refused: no altitude".format(tgt.verb), now)
+            return False
+        if tgt.verb == "ALT":
+            self.alt_own_ft = self.datum.own(tgt.values[0])
+            self.ramp_ft = self.ramp_at = None
+        else:
+            rate = tgt.values[0]
+            same_way = (self.vert is not None and self.vert.verb == "VS"
+                        and self.vert.values[0] * rate > 0 and self.ramp_ft is not None)
+            if not same_way:
+                self.ramp_ft = self.own_ft if self.own_ft is not None else self.datum.own(
+                    self._read("ALT"))
+                self.ramp_at = None
+            self.alt_own_ft = self.datum.own(tgt.values[1])     # the limit
+        self.vert = tgt
+        return True
+
+    def _alt_valid(self):
+        alt = self.parent.db_get_item("ALT")
+        _v, _ann, old, bad, fail, _sec = alt.value
+        return alt.written and not (old or bad or fail)
+
+    def _send_lateral(self, link):
+        deg, bank = self.lat.values
+        link.change_heading(self.lat.verb == "TRK", deg,
+                            G_MPS2 * math.tan(math.radians(bank)))
+
+    def _send_vertical(self, link, now):
+        if self.vert is None:
+            return
+        if self.vert.verb == "ALT":
+            link.change_altitude(self.alt_own_ft * FT_TO_M)
+        else:
+            self._ramp(link, now, force=True)
+
+    def _ramp(self, link, now, force=False):
+        """Move the VS target ahead at the rate, at 2 Hz, and stop it at the
+        limit."""
+        if not self.entered or self.vert is None or self.vert.verb != "VS":
+            return
+        if self.ramp_at is not None and now - self.ramp_at < RAMP_S and not force:
+            return
+        rate = self.vert.values[0]
+        if self.ramp_at is not None:
+            self.ramp_ft += rate / 60.0 * (now - self.ramp_at)
+        limit = self.alt_own_ft
+        if (rate > 0 and self.ramp_ft > limit) or (rate < 0 and self.ramp_ft < limit):
+            self.ramp_ft = limit
+        self.ramp_at = now
+        link.change_altitude(self.ramp_ft * FT_TO_M)
+
+    def _engage_retry(self, link, now):
+        if not self.wanted or self.entered or self.engage_sent is None:
+            return
+        first, last = self.engage_sent
+        if now - first > ENGAGE_GIVE_UP_S:
+            self.wanted, self.engage_sent = False, None
+            self._say("ENG not taken: ArduPlane stayed in {}".format(
+                mode_name(self.mode)), now)
+            self._publish(now)
+            return
+        if now - last >= ENGAGE_RETRY_S:
+            self.engage_sent = (first, now)
+            link.set_mode(GUIDED)
+
+    def _send_held(self, link, now):
+        """GUIDED entered: send the targets held while it was asked for."""
+        if self.lat is not None:
+            self._send_lateral(link)
+        if self.vert is not None:
+            self._send_vertical(link, now)
+
+    # ------------------------------------------------------------------
+    # The keys
+    # ------------------------------------------------------------------
+    def refresh(self):
+        """Rewrite the state before its tol runs out, while it is fresh."""
+        if not self.enabled:
+            return
+        now = self.clock()
+        if not self.fresh(now):
+            return
+        if self.last_write is not None and now - self.last_write < REFRESH_S:
+            return
+        self._publish(now)
+
+    def _publish(self, now):
+        eng = self.entered and self.mode == GUIDED and not self.refused
+        if self.refused:
+            caps, msg = "", "Refused: " + self.engine[0]
+        elif not self.checked:
+            caps, msg = "", "Reading the servo outputs"
+        else:
+            caps, msg = ",".join(self.CAPS), self._said(now) or self.foreign
+        w = self.parent.db_write
+        w("ILENG", eng)
+        w("ILLAT", str(self.lat) if eng and self.lat else "")
+        w("ILVERT", str(self.vert) if eng and self.vert else "")
+        if self.nav is not None and now - self.nav_heard <= NAV_HOLD_S:
+            w("ILROLL", round(self.nav[0], 2))
+            w("ILPITCH", round(self.nav[1], 2))
+        w("ILCAPS", caps)
+        w("ILMSG", msg[:inner_loop.MSG_MAX])
+        self.last_write = now

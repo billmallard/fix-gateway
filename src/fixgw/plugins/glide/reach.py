@@ -38,31 +38,24 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from fixgw import geo
+from fixgw import airdata, geo
 
 FT_PER_NM = 1852.0 / 0.3048
 FT_PER_M = 1.0 / 0.3048
 MS_PER_KT = 1852.0 / 3600.0
 G_MS2 = 9.80665
-#: The ISA troposphere density ratio at density altitude h (ft):
-#: sigma = (1 - k h) ^ p.
-SIGMA_K = 6.8755856e-6
-SIGMA_P = 4.2558797
 #: The march goes on until the path is this far below the arrival height
 #: over sea level: the lowest land surface (the Dead Sea shore, about
 #: -1,410 ft) cannot end a radial further out.
 LOWEST_TERRAIN_FT = -1500.0
 
 
-def sigma(density_alt_ft):
-    """The density ratio at a density altitude, ISA troposphere."""
-    base = np.maximum(1.0 - SIGMA_K * np.asarray(density_alt_ft, dtype=float), 1e-6)
-    return base ** SIGMA_P
-
-
 def tas_kt(vg_kt, density_alt_ft):
-    """True airspeed at best glide: Vg taken as calibrated airspeed."""
-    return vg_kt / np.sqrt(sigma(density_alt_ft))
+    """True airspeed at best glide: Vg taken as calibrated airspeed, at the
+    density of that density altitude.  Density altitude is the ISA altitude
+    of the density, so the shared ISA formula is exact here (fixgw.airdata,
+    one copy among the plugins)."""
+    return airdata.true_airspeed(vg_kt, np.asarray(density_alt_ft, dtype=float))
 
 
 @dataclass(frozen=True)
@@ -203,7 +196,8 @@ def airports(perf, state, sampler, candidates, step_nm):
 
     ``candidates``: rows with ``ident``, ``lat``, ``lon``, ``elev_ft`` and
     ``runway_ft``.  Raises NoTerrain when unknown terrain lies on the path to
-    a candidate."""
+    a candidate before the path is under the arrival height, the ring's rule
+    for a radial."""
     if not candidates:
         return []
     brg = np.array([geo.bearing_deg(state.lat, state.lon, c["lat"], c["lon"]) for c in candidates])
@@ -218,13 +212,18 @@ def airports(perf, state, sampler, candidates, step_nm):
         on_way = dist[r] < far[r]
         with np.errstate(invalid="ignore"):
             margin = h[r, on_way] - terrain[r, on_way]
-        if np.isnan(margin).any():
+            under = margin < perf.arrival_ft
+        unknown = np.isnan(margin)
+        # The ring's rule (_end): unknown terrain counts only before the
+        # path is already under the arrival height.  A candidate the path
+        # has ruled out by then is out of reach, not blind.
+        if under.any() and (not unknown.any() or under.argmax() < unknown.argmax()):
+            continue
+        if unknown.any():
             raise NoTerrain
         arrive = h[r, -1] - c["elev_ft"]
-        if not np.isfinite(arrive):
-            continue                          # no reach on its bearing
-        if (margin < perf.arrival_ft).any() or arrive < perf.arrival_ft:
-            continue
+        if not np.isfinite(arrive) or arrive < perf.arrival_ft:
+            continue                          # no reach on its bearing, or short
         out.append(dict(c, brg_true=float(brg[r]), dist_nm=float(far[r]),
                         arrive_ft=float(arrive)))
     out.sort(key=lambda a: (a["dist_nm"], a["ident"]))

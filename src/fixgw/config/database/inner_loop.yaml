@@ -1,0 +1,86 @@
+# The inner-loop interface keys (FGC1, AER-8479; doc/flight_guidance.md
+# section 3; Bill's ruling D1, fix-gateway#619, 2026-12-18: the boundary is
+# carried on the bus).
+#
+# The guidance computer (the `guidance` plugin) flies the GA modes; an inner
+# loop (ArduPlane through the MAVLink plugin's `inner_loop: true` role, or a
+# stand-in in the tests) flies the targets it is given. These keys are the
+# whole of what passes between them, so a second inner loop, a box of its own
+# on CAN-FIX one day, can replace ArduPlane without touching the mode logic.
+#
+#   Request  ILCMD, one "<seq> VERB args" line per request (the AFC9 form):
+#            ENG, DISENG, HDG <deg true> <bank>, TRK <deg true> <bank>,
+#            ALT <ft>, VS <fpm> <ft>, IAS <kt>. The guidance computer only.
+#            tol 0: a request is an event. Rewritten at 2 Hz with a new seq
+#            while engaged.
+#   State    ILENG, ILLAT, ILVERT, ILROLL, ILPITCH (tol 1000), ILCAPS, ILMSG
+#            (tol 2000). The inner loop only (one writer), rewritten at least
+#            once per tol while it has news, so a quiet inner loop goes old.
+#
+# Headings are true and altitudes are the pilot's indicated altitude on BARO
+# (section 3.1): the inner loop converts to its own datum, the guidance
+# computer never learns it. No display reads these keys; they are internal
+# to the autopilot.
+#
+# Included before custom.yaml, like autopilot.yaml, so a user definition
+# there still wins.
+
+items:
+
+# --- Request (guidance computer only; tol 0) -------------------------------
+- key: ILCMD
+  description: "Inner-loop request, one \"<seq> VERB args\" line per write: ENG, DISENG, HDG deg bank, TRK deg bank, ALT ft, VS fpm ft or IAS kt"
+  type: str
+  initial: ""
+  tol: 0
+
+# --- State (the inner loop only) -------------------------------------------
+- key: ILENG
+  description: Inner loop engaged and flying the guidance computer's targets, and only those
+  type: bool
+  initial: false
+  tol: 1000
+
+- key: ILLAT
+  description: "Lateral target the inner loop is flying, in ILCMD's form (\"HDG 241.0 25\"), or \"\" (none)"
+  type: str
+  initial: ""
+  tol: 1000
+
+- key: ILVERT
+  description: "Vertical target the inner loop is flying, in ILCMD's form (\"VS -700 6000\"), or \"\" (none)"
+  type: str
+  initial: ""
+  tol: 1000
+
+# Commanded attitude, absolute, in the sense of ROLL and PITCH (ahrs.yaml):
+# right wing down and nose up are positive.
+- key: ILROLL
+  description: Bank angle the inner loop is asking its own controller for
+  type: float
+  min: -180.0
+  max: 180.0
+  units: deg
+  initial: 0.0
+  tol: 1000
+
+- key: ILPITCH
+  description: Pitch attitude the inner loop is asking its own controller for
+  type: float
+  min: -90.0
+  max: 90.0
+  units: deg
+  initial: 0.0
+  tol: 1000
+
+- key: ILCAPS
+  description: "Targets the inner loop can fly, comma-separated from HDG, TRK, ALT, VS, IAS (\"\" none)"
+  type: str
+  initial: ""
+  tol: 2000
+
+- key: ILMSG
+  description: Why the inner loop is not flying the guidance computer's targets, or "" (64 chars max)
+  type: str
+  initial: ""
+  tol: 2000
