@@ -439,7 +439,7 @@ class Guidance(Adapter):
         if lvl:
             self.vert = self.vert_shown = "LVL"
             self.lvl_from = laws.round_to(inp["ALT"], 1)
-            self.recovery = Recovery(inp["ROLL"], inp["PITCH"], now)
+            self.recovery = True        # measured from when LVL is taken
         else:
             self._engage_vertical(inp, now, shown=True)
         self.log.info("guidance: %s: engaging", request)
@@ -459,8 +459,8 @@ class Guidance(Adapter):
         if mode == "HDG":
             self.last_bug = inp["HEADBUG"]
             self.hdg_sent = None
-        if mode == "LVL" and self.recovery is None:
-            self.recovery = Recovery(inp["ROLL"], inp["PITCH"], now)
+        if mode == "LVL":
+            self.recovery = True        # measured from when LVL is taken
         self.lat_pending = Pending(mode, now, self.take_s, before)
         self._send_lateral(inp, now)
 
@@ -522,7 +522,9 @@ class Guidance(Adapter):
         if self.vert == "LVL" and not self.lvl_alt and abs(inp["VS"]) < LEVEL_VS_FPM:
             self.lvl_alt = True
             self.altref = laws.round_to(inp["ALT"], laws.ALT_ROUND_FT)
-        if self.recovery is not None:
+        if self.recovery is True and self.eng and self.lat_shown == "LVL":
+            self.recovery = Recovery(inp["ROLL"], inp["PITCH"], now)
+        if self.recovery not in (None, True):
             text = self.recovery.update(inp["ROLL"], inp["PITCH"], now)
             if text:
                 self.log.info("guidance: %s", text)

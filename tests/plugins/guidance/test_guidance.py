@@ -388,7 +388,10 @@ def test_lvl_engages_from_a_bank_and_levels_on_both_axes(flight):
     assert f.state() == (True, "LVL", "LVL")
     assert f.il.vert.verb == "ALT"
     assert f.gc.status["lvl"], "the recovery is measured (4.6)"
-    assert "level from 40 deg bank" in f.gc.status["lvl"][0]
+    # Measured from when the inner loop took LVL, a step after the press;
+    # the stand-in rolls at its ROLL_RATE, 5 deg/s.
+    assert f.gc.status["lvl"][0].startswith("LVL: level from 39 deg bank, 0 deg pitch in ")
+    assert f.gc.status["lvl"][0].endswith("slowest roll toward level 5.0 deg/s")
 
 
 def test_lvl_can_be_kept_off_when_the_autopilot_is(flight):

@@ -39,6 +39,7 @@ ALT_OFF_S = 5.0
 
 LEVEL_BANK_DEG = 3.0    # section 4.6: level is a bank under this
 LEVEL_PITCH_DEG = 5.0
+LEVEL_HOLD_S = 2.0
 
 
 class Timer:
@@ -112,30 +113,37 @@ class Vertical:
 
 
 class Recovery:
-    """LVL's recovery, measured (section 4.6): from the bank and pitch at the
-    press to level, the time it took and the slowest roll toward level. The
-    trend bound FGCMON tests comes from these numbers."""
+    """LVL's recovery, measured (section 4.6), from the moment the inner loop
+    has taken LVL (the bank at the press is the pilot's and the last mode's):
+    the bank and pitch then, the worst bank after, the slowest roll toward
+    level over any 1 s while banked, and the time until level (bank under
+    3 deg, pitch under 5 deg) has held for LEVEL_HOLD_S. FGCMON's trend
+    bound comes from these numbers."""
 
     def __init__(self, roll, pitch, now):
         self.roll0, self.pitch0, self.at = roll, pitch, now
+        self.worst = abs(roll)
         self.last = (abs(roll), now)
         self.slowest = None
-        self.done = None
+        self.level_since = None
 
     def update(self, roll, pitch, now):
-        if self.done is not None:
-            return None
-        bank, then = abs(roll), self.last[1]
-        if now - then >= 1.0:
+        bank = abs(roll)
+        self.worst = max(self.worst, bank)
+        if now - self.last[1] >= 1.0:
             if self.last[0] > LEVEL_BANK_DEG:
-                rate = (self.last[0] - bank) / (now - then)
+                rate = (self.last[0] - bank) / (now - self.last[1])
                 if self.slowest is None or rate < self.slowest:
                     self.slowest = rate
             self.last = (bank, now)
-        if bank < LEVEL_BANK_DEG and abs(pitch) < LEVEL_PITCH_DEG:
-            self.done = now - self.at
-            return ("LVL: level from %.0f deg bank, %.0f deg pitch in %.1f s;"
-                    " slowest roll toward level %s" % (
-                        self.roll0, self.pitch0, self.done,
-                        "n/a" if self.slowest is None else "%.1f deg/s" % self.slowest))
-        return None
+        if bank >= LEVEL_BANK_DEG or abs(pitch) >= LEVEL_PITCH_DEG:
+            self.level_since = None
+            return None
+        if self.level_since is None:
+            self.level_since = now
+        if now - self.level_since < LEVEL_HOLD_S:
+            return None
+        return ("LVL: level from %.0f deg bank, %.0f deg pitch in %.1f s (worst %.0f deg);"
+                " slowest roll toward level %s" % (
+                    self.roll0, self.pitch0, self.level_since - self.at, self.worst,
+                    "n/a" if self.slowest is None else "%.1f deg/s" % self.slowest))
