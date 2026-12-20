@@ -111,7 +111,10 @@ def make(database, servos=None, armed=True, leader=True, indicated=8500.0, own=8
     vehicle.beat(loop)
     loop.poll(vehicle)
     vehicle.answer(loop)
-    loop.position(int(round(own * 304.8)))
+    for _ in range(3):              # the first offset: readings over 2 s
+        loop.position(int(round(own * 304.8)))
+        clock.t += 1.0
+        vehicle.beat(loop)
     loop.poll(vehicle)
     return loop, vehicle, clock, parent
 

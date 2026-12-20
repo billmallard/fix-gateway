@@ -134,10 +134,39 @@ def test_no_target_echoes_only_no_target():
 # --------------------------------------------------------------------------
 # The datum offset (section 3.1)
 # --------------------------------------------------------------------------
-def test_the_offset_starts_at_the_first_reading_and_converts_both_ways():
+def acquired(indicated=8500.0, own=8350.0, baro=29.92):
+    """A DatumOffset past its first offset: readings at t = -2, -1 and 0."""
     d = DatumOffset()
-    assert d.own(8500) is None
+    for t in (-2.0, -1.0, 0.0):
+        d.update(indicated, own, baro, t)
+    return d
+
+
+def test_the_first_offset_needs_readings_that_agree_over_2_s():
+    d = DatumOffset()
     d.update(8500.0, 8350.0, 29.92, 0.0)
+    assert d.offset is None and d.own(8500) is None
+    d.update(8501.0, 8350.0, 29.92, 1.0)
+    assert d.offset is None
+    d.update(8500.0, 8351.0, 29.92, 2.0)
+    assert d.offset == pytest.approx(150.0)
+
+
+def test_a_backlog_read_in_one_burst_sets_no_offset():
+    """SITLAP1: the link's buffered messages arrive within milliseconds,
+    each a stale altitude (ArduPlane at 300 ft while the EFIS reads 1227)."""
+    d = DatumOffset()
+    for i in range(50):
+        d.update(1227.0, 300.0 + i, 29.92, i * 0.001)
+    assert d.offset is None
+    # Then the live link: ArduPlane's altitude agrees with the EFIS.
+    for t in range(1, 5):
+        d.update(1227.0, 1226.0, 29.92, float(t))
+    assert d.offset == pytest.approx(1.0)
+
+
+def test_the_offset_converts_both_ways():
+    d = acquired()
     assert d.offset == 150.0
     assert d.own(9000) == 8850.0
     assert d.indicated(8850.0) == 9000.0
@@ -145,8 +174,7 @@ def test_the_offset_starts_at_the_first_reading_and_converts_both_ways():
 
 
 def test_the_offset_steps_on_a_baro_change():
-    d = DatumOffset()
-    d.update(8500.0, 8350.0, 29.92, 0.0)
+    d = acquired()
     # The pilot sets 30.12: indicated reads 200 ft higher at once.
     d.update(8700.0, 8350.0, 30.12, 1.0)
     assert d.offset == 200.0 + 150.0
@@ -159,8 +187,7 @@ def test_the_offset_steps_on_a_baro_change():
 def test_the_offset_otherwise_drifts_only_slowly():
     """Not a per-send difference: a 50 ft jump in the reading moves the
     offset by DRIFT_FT_S a second, not 50 ft."""
-    d = DatumOffset()
-    d.update(8500.0, 8350.0, 29.92, 0.0)
+    d = acquired()
     d.update(8550.0, 8350.0, 29.92, 1.0)
     assert d.offset == pytest.approx(150.0 + inner_loop.DRIFT_FT_S)
     for t in range(2, 200):
@@ -173,8 +200,7 @@ def test_a_frozen_alt_cannot_carry_the_target_with_the_airplane():
     """F10: ALT frozen at 8500 but still valid while the airplane sinks. A
     per-send offset would move the target down with it; the filtered one
     holds within DRIFT_FT_S a second, and the miscompare trips."""
-    d = DatumOffset()
-    d.update(8500.0, 8350.0, 29.92, 0.0)
+    d = acquired()
     target_own = d.own(8500.0)
     own = 8350.0
     tripped = None
