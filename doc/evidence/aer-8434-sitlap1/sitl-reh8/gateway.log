@@ -1,0 +1,31 @@
+2026-12-20 11:18:07,765 database INFO Initializing Database
+2026-12-20 11:18:08,472 fixgw.mavlink INFO Initializing
+2026-12-20 11:18:08,472 fixgw.guidance INFO Initializing
+2026-12-20 11:18:08,472 fixgw.netfix INFO Initializing
+2026-12-20 11:18:08,473 fixgw.mavlink INFO Starting
+2026-12-20 11:18:08,473 fixgw.guidance INFO Starting
+2026-12-20 11:18:08,474 fixgw.guidance INFO guidance: on; simulators and SITL only until the bench gate of doc/flight_guidance.md section 9.10
+2026-12-20 11:18:08,474 fixgw.netfix INFO Starting
+2026-12-20 11:18:08,477 fixgw.netfix INFO Client connection from 127.0.0.1 port 51680
+2026-12-20 11:18:37,769 fixgw.guidance INFO guidance: AP: engaging
+2026-12-20 11:18:37,849 fixgw.mavlink INFO mavlink: inner loop: engaged (GUIDED)
+2026-12-20 11:18:38,370 fixgw.guidance INFO guidance: AP: engaged
+2026-12-20 11:18:48,679 fixgw.guidance INFO guidance: HDG taken
+2026-12-20 11:19:52,361 fixgw.guidance INFO guidance: capturing 2000 ft from 1923 ft at +400 fpm
+2026-12-20 11:20:01,986 fixgw.guidance INFO guidance: captured 2000 ft
+2026-12-20 11:20:31,990 fixgw.guidance INFO guidance: capture at 2000 ft: overshoot 0 ft
+2026-12-20 11:20:49,761 database WARNING FIX key VSSEL has a second writer: netfix now writes it, guidance already did
+2026-12-20 11:20:49,911 fixgw.guidance INFO guidance: VS taken
+2026-12-20 11:21:41,636 fixgw.guidance INFO guidance: capturing 2500 ft from 2404 ft at +500 fpm
+2026-12-20 11:21:52,795 fixgw.guidance INFO guidance: captured 2500 ft
+2026-12-20 11:22:22,875 fixgw.guidance INFO guidance: capture at 2500 ft: overshoot 0 ft
+2026-12-20 11:22:24,085 fixgw.guidance INFO guidance: autopilot disconnect (PILOT) cleared by a new engage
+2026-12-20 11:22:24,086 fixgw.guidance INFO guidance: LVL: engaging
+2026-12-20 11:22:24,103 fixgw.mavlink INFO mavlink: inner loop: engaged (GUIDED)
+2026-12-20 11:22:24,686 fixgw.guidance INFO guidance: LVL: engaged
+2026-12-20 11:22:28,790 fixgw.guidance INFO guidance: LVL: level from 69 deg bank, 3 deg pitch in 2.0 s (worst 69 deg); slowest roll toward level 67.5 deg/s
+2026-12-20 11:22:45,907 fixgw.guidance INFO guidance: autopilot disconnect (PILOT) cleared itself
+2026-12-20 11:22:47,047 fixgw.mavlink INFO Stopping
+2026-12-20 11:22:47,047 fixgw.guidance INFO Stopping
+2026-12-20 11:22:47,776 fixgw.netfix INFO Disconnected by 127.0.0.1 port 51680
+2026-12-20 11:22:47,777 fixgw.netfix INFO Stopping
