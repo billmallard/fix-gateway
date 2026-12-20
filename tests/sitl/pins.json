@@ -1,0 +1,15 @@
+{
+  "comment": "FGCCI: the official ArduPlane SITL build and SITL's stock plane parameters, fetched and checked by hash, never vendored (doc/flight_guidance.md section 10). 4.7.2 is the build AFC7, AFC8 and SITLAP1 measured (ArduPilot commit fb773567). To move the pin, change the url and the sha256 together and run the job.",
+  "files": {
+    "arduplane": {
+      "url": "https://firmware.ardupilot.org/Plane/stable-4.7.2/SITL_x86_64_linux_gnu/arduplane",
+      "sha256": "6867c162941c6f5ed3e06db667561aa093413e186cbd5511ea444fc6854168f1",
+      "mode": 493
+    },
+    "plane.parm": {
+      "url": "https://raw.githubusercontent.com/ArduPilot/ardupilot/fb773567896014da007bca58358704d4a0d8516f/Tools/autotest/models/plane.parm",
+      "sha256": "93ba9a70c771609a90b81249d6a1d5a9df8d48bef7d149b42b2d9c7fbd06494a",
+      "mode": 420
+    }
+  }
+}
