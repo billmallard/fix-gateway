@@ -218,6 +218,15 @@ once in SITLAP1 and recorded with the implementation. AFC8 did not log them. If 
 a target, the engaged check falls back to the response check of section 7.2 alone, and the
 implementation says so.
 
+**Read in SITLAP1** (ArduPlane 4.7.2 SITL, AER-8434): `NAV_CONTROLLER_OUTPUT` streams in GUIDED
+at the 5 Hz asked. Its `alt_error` is the altitude target less the altitude, so `GLOBAL_POSITION_INT.alt`
+plus `alt_error` is the target being flown (114.93 m sent, 115.05 m then 114.94 m read back), and
+`ILVERT` is that. Nothing echoes the heading: `target_bearing` and `nav_bearing` are the bearing to
+GUIDED's location, and `POSITION_TARGET_GLOBAL_INT` stays at the altitude GUIDED was entered at.
+`ILLAT` is the target sent, and the heading's check is the response check alone. `nav_roll` is the
+commanded bank, as the table says: AFC8's param3 = 0 heading came back result 0 at a `nav_roll` of
+-0.3 deg.
+
 ### 3.5 The test that the inner loop is swappable
 
 The DoD's test is that a second inner loop could replace ArduPlane without touching the mode

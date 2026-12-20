@@ -28,7 +28,22 @@ pilot's magnetic bug with `MAGVAR`); altitudes are the pilot's **indicated**
 altitude on `BARO`; a bank limit is more than 0 and at most 60 deg, because a 0 is a
 turn ArduPlane flies at 0.3 deg (AFC8, item 1). An inner loop with its own altitude
 datum converts with `fixgw.inner_loop.DatumOffset`, a filtered bias that steps only
-on a `BARO` change (section 3.1).
+on a `BARO` change (section 3.1). Its first offset is taken only from readings that
+agree within 20 ft over 2 s (SITLAP1: a link's backlog, read in one burst, gave a
+first offset 900 ft off); until then the MAVLink role offers no vertical target, so
+`ILCAPS` is `HDG,TRK` and `ILMSG` says "No altitude datum yet".
+
+**Command loss** (SITLAP1). The guidance computer rewrites the targets on `ILCMD`
+every 0.5 s while engaged. An inner loop that is engaged, or asked to engage, and
+hears no `ILCMD` for `COMMAND_LOSS_S` (2 s) disengages itself, with "Commands
+stopped" on `ILMSG`: the bench's stand-in for the clutch driver's release when
+commands stop (`doc/flight_guidance.md` 9.5).
+
+**The echo** (section 7.1). `ILVERT` from the MAVLink role is ArduPlane's own
+altitude target read back (`GLOBAL_POSITION_INT.alt` + `NAV_CONTROLLER_OUTPUT.alt_error`):
+the request when it is within 20 ft of the target sent, else `ALT <ft>`, what it
+flies. Nothing in ArduPlane 4.7.2 echoes the heading, so `ILLAT` is the target sent
+(`doc/plugins/guidance.md`).
 
 ## One writer each
 
@@ -39,8 +54,8 @@ on a `BARO` change (section 3.1).
   (`tests/standin_inner_loop.py`) is the tests' second implementation. It lives
   under `tests/`, outside the writer register's scan and outside `fixgw.sim`, the
   synthetic navigation tier, which imports nothing from the rest of fixgw.
-- **`ILCMD`.** The guidance computer only. Nothing shipped writes it yet; SITLAP1
-  (fix-gateway#594) adds the `guidance` plugin.
+- **`ILCMD`.** The guidance computer only: the `guidance` plugin (SITLAP1,
+  fix-gateway#594, `doc/plugins/guidance.md`).
 - **The autopilot keys.** The same claim holds `AP*` and `FD*` to one source:
   with the guidance computer on, it is that source, and the MAVLink plugin in
   `inner_loop: true` writes no `AP*` key (`doc/flight_guidance.md` section 8).
