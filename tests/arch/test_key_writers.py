@@ -534,7 +534,7 @@ def baro(**cols):
 def test_a_setting_s_device_writer_must_declare_an_echo():
     assert ckw.check_settings(baro()) == [
         "BARO: %s writes a pilot setting and declares no `echo` in writers.yaml; say how it "
-        "keeps from fighting the panel: echo_rule, overwrites "
+        "keeps from fighting the panel: echo_rule, on_request, overwrites "
         "(doc/key_writers.md)" % m for m in ("canfix", "grand_rapids_eis")]
     # Without an echo, the key is counted as any other.
     assert ckw.check_baseline(baro(), {})[0].startswith("BARO: 3 live writers")
@@ -574,7 +574,7 @@ def test_a_listed_setting_must_be_marked_and_kind_has_one_value():
     assert ckw.check_settings({"BARO": {"units": "inHg", "writers": ["canfix"]}}) == [
         "BARO: a pilot setting (roadmap 9.1); mark it `kind: setting` in writers.yaml"]
     assert ckw.check_settings(baro(kind="value", echo=None)) == [
-        "BARO: writers.yaml `kind` is 'value'; a kind is one of setting, command"]
+        "BARO: writers.yaml `kind` is 'value'; a kind is one of setting, command, claimed"]
 
 
 # Roadmap 9.1(c): a command channel is arbitrated by `seq` rather than held to
@@ -653,7 +653,7 @@ def test_an_echo_cell_outside_its_vocabulary_fails():
     reg = baro(echo={"canfix": "polite", "grand_rapids_eis": "echo_rule"})
     assert ckw.check_columns(CAT, reg, provider_keys=()) == [
         "BARO: writers.yaml `echo` for canfix is 'polite'; echo is one of echo_rule, "
-        "overwrites, then \": note\""]
+        "on_request, overwrites, then \": note\""]
     assert ckw.check_baseline(reg, {})[0].startswith("BARO: 3 live writers")
     # 9.1(b) names only the echo rule (MAOS-DESIGN 3c3970f): a device that
     # holds the setting itself, as a CAN-FIX node does, is not a token of its own.
@@ -1311,3 +1311,63 @@ def test_the_register_records_the_efb5_reads_and_the_relayed_airspeed():
     assert ckw.substitute_of(reg["GPS_ELLIPSOID_ALT"]["substitute"]["gdl90_out"]) == "TALT"
     assert "relayed" in ckw.parse_cell(reg["IAS"]["origin"]["onspeed"])[0]
     assert ckw.parse_cell(reg["FPLIMP1ID"]["handoff"]) == (["staging"], "FPLIMPSEQ, written last")
+
+
+def apeng(**cols):
+    e = {"units": "", "kind": "claimed", "writers": ["guidance", "mavlink"], "sim": ["xplane"]}
+    e.update(cols)
+    return {"APENG": {k: v for k, v in e.items() if v is not None}}
+
+
+def test_an_autopilot_key_may_have_the_sources_one_process_holds_at_a_time():
+    # SITLAP1: the guidance computer beside the MAVLink plugin's own source.
+    # fixgw.autopilot.claim lets one of them write per gateway (FGC1).
+    reg = apeng()
+    assert ckw.check_settings(reg) == []
+    assert ckw.check_baseline(reg, {}) == []
+    reg = apeng(kind=None)
+    assert ckw.check_baseline(reg, {}) == [
+        "APENG: 2 live writers (guidance, mavlink), and it is not on the baseline; it is an "
+        "autopilot state key, held by one source per process (fixgw.autopilot.claim); mark "
+        "it `kind: claimed` in writers.yaml.  CLAIMED_KEYS grants only guidance, mavlink, "
+        "and another writer needs its own ruling"]
+
+
+def test_a_claimed_key_writer_it_does_not_grant_fails():
+    reg = apeng(writers=["guidance", "mavlink", "aaa"])
+    assert ckw.check_settings(reg) == [
+        "APENG: aaa writes a claimed autopilot key that grants only guidance, mavlink; a new "
+        "source needs its own ruling, then a change to CLAIMED_WRITERS in "
+        "tools/check_key_writers.py"]
+    assert ckw.check_baseline(reg, {})[0].startswith("APENG: 3 live writers")
+
+
+def test_only_the_autopilot_state_keys_can_be_claimed():
+    reg = {"ROLL": {"units": "deg", "kind": "claimed", "writers": ["guidance", "mavlink"]}}
+    assert ckw.check_settings(reg)[0].startswith(
+        "ROLL: writers.yaml marks it `kind: claimed`, and only the autopilot state keys")
+    assert ckw.check_baseline(reg, {})[0].startswith("ROLL: 2 live writers")
+    assert ckw.check_baseline(apeng(), {"APENG": ["guidance", "mavlink"]}) == [
+        "APENG: an autopilot key held by one source per process, and still on the baseline; "
+        "remove it from tests/arch/key_writers_baseline.yaml"]
+
+
+def test_the_claimed_keys_are_the_keys_the_claim_holds():
+    sys.path.insert(0, os.path.join(ckw.ROOT, "src"))
+    from fixgw import autopilot
+    assert tuple(ckw.CLAIMED_KEYS) == autopilot.STATE_KEYS
+    reg = ckw.load_yaml(ckw.ROOT, "src/fixgw/database/writers.yaml")
+    for key in autopilot.STATE_KEYS:
+        assert reg[key].get("kind") == "claimed", key
+        assert ckw.granted_claim(key, reg[key]), key
+
+
+def test_a_setting_written_only_on_the_pilots_request_follows_the_panel():
+    # D2: the guidance computer sets VSSEL to the rate AP engages at, only when
+    # the pilot presses AP or cancels VS.
+    reg = ckw.load_yaml(ckw.ROOT, "src/fixgw/database/writers.yaml")
+    e = reg["VSSEL"]
+    assert ckw.echo_of(e, "guidance") == "on_request"
+    assert ckw.settled_setting("VSSEL", e)
+    e = dict(e, echo={"guidance": "overwrites: x"})
+    assert not ckw.settled_setting("VSSEL", e)

@@ -197,6 +197,9 @@ ECHO = {
                      # shows it or a settle time passes (xplane/autopilot.py)
     "overwrites",    # anything short of that: it writes each value its device reports,
                      # whatever the panel set (MAOS-DESIGN 3c3970f names only the echo rule)
+    "on_request",    # writes only in answer to the pilot's own request, at that moment:
+                     # the guidance computer syncs VSSEL to the rate it engages at when the
+                     # pilot presses AP or cancels VS (SITLAP1; D2, doc/flight_guidance.md 4.2)
 }
 # Where a writer's value comes from (PROV1, ORG-020): its own sensor, or
 # another device's value passed on, which a redundant lane must not count as
@@ -232,7 +235,7 @@ CONNECTIONS = os.path.join("src", "fixgw", "config", "connections")
 
 # The echo that lets a setting have the panel and the device as writers.
 # A key with an `overwrites` writer is counted as any other key.
-ECHO_FOLLOWS = {"echo_rule"}
+ECHO_FOLLOWS = {"echo_rule", "on_request"}
 # 9.1(c): a command channel is arbitrated by `seq` rather than held to one
 # writer.  Each write is an event, so no `select` applies.  The grant is per
 # key and closed: 9.1's FPLCMD block grants the panel and says a third writer
@@ -274,7 +277,20 @@ COMMAND_KEYS = {
     # ruling for Elon (ORG-019), routed in XPDR1's PR.
     "XPDRCMD": (PANEL, "tessera"),
 }
-KINDS = ("setting", "command")
+# A claimed key (SITLAP1, AER-8434; doc/flight_guidance.md section 8): the
+# autopilot state keys, which one autopilot source holds per process.
+# fixgw.autopilot.claim gives them to the first source to open, and every
+# other stays off with a log line naming the holder, so two of the granted
+# writers never write them in one gateway.  The grant is closed: a writer
+# added here is a ruling for Elon (ORG-019).  The keys are
+# fixgw.autopilot.STATE_KEYS (tests/arch/test_key_writers.py holds them
+# equal).
+CLAIMED_WRITERS = ("guidance", "mavlink")
+CLAIMED_KEYS = dict.fromkeys(
+    ("APENG", "FDENG", "YDENG", "APLAT", "APLATARM", "APVERT", "APVERTARM",
+     "APALTCAP", "APALTREF", "FDPITCH", "FDROLL", "APCAPS", "APMSG", "APDISC",
+     "APDISCSRC"), CLAIMED_WRITERS)
+KINDS = ("setting", "command", "claimed")
 
 FIX_DECLARE = ("declare it in src/fixgw/database/writers.yaml and add the roadmap "
                "9.1 block (doc/key_writers.md)")
@@ -1419,13 +1435,25 @@ def granted_command(key, entry):
             and counted_writers(entry) <= set(COMMAND_KEYS[key]))
 
 
+def granted_claim(key, entry):
+    """An autopilot state key whose every live writer is granted: one of
+    them holds the key per process (fixgw.autopilot.claim)."""
+    return (key in CLAIMED_KEYS and entry.get("kind") == "claimed"
+            and counted_writers(entry) <= set(CLAIMED_KEYS[key]))
+
+
 def multi_writer(key, entry):
     return (len(counted_writers(entry)) > 1 and not settled_setting(key, entry)
-            and not granted_command(key, entry))
+            and not granted_command(key, entry) and not granted_claim(key, entry))
 
 
 def fix_for(key):
     """What to do about a key counted as multi-written."""
+    if key in CLAIMED_KEYS:
+        return ("it is an autopilot state key, held by one source per process "
+                "(fixgw.autopilot.claim); mark it `kind: claimed` in writers.yaml.  "
+                "CLAIMED_KEYS grants only %s, and another writer needs its own ruling"
+                % ", ".join(CLAIMED_KEYS[key]))
     if key in COMMAND_KEYS:
         return ("it is a command channel (roadmap 9.1(c)); mark it `kind: command` in "
                 "writers.yaml.  COMMAND_KEYS grants it only %s, and another writer needs "
@@ -1724,6 +1752,9 @@ def check_baseline(register, baseline):
             fails.append("%s: a command channel whose writers are all granted (roadmap "
                          "9.1(c)), and still on the baseline; remove it from "
                          "tests/arch/key_writers_baseline.yaml" % key)
+        elif len(live) > 1 and granted_claim(key, e):
+            fails.append("%s: an autopilot key held by one source per process, and still on "
+                         "the baseline; remove it from tests/arch/key_writers_baseline.yaml" % key)
         elif len(live) < 2:
             fails.append("%s: now has %d live writer(s) and is still on the baseline; remove "
                          "it from tests/arch/key_writers_baseline.yaml" % (key, len(live)))
@@ -1756,6 +1787,15 @@ def check_settings(register):
                              "writer needs its own ruling (roadmap 9.1(c)), then a change "
                              "to COMMAND_KEYS in tools/check_key_writers.py"
                              % (key, m, ", ".join(COMMAND_KEYS[key])))
+        elif kind == "claimed" and key not in CLAIMED_KEYS:
+            fails.append("%s: writers.yaml marks it `kind: claimed`, and only the autopilot "
+                         "state keys are claimed (%s)" % (key, ", ".join(CLAIMED_KEYS)))
+        elif kind == "claimed":
+            for m in sorted(counted_writers(e) - set(CLAIMED_KEYS[key])):
+                fails.append("%s: %s writes a claimed autopilot key that grants only %s; a "
+                             "new source needs its own ruling, then a change to "
+                             "CLAIMED_WRITERS in tools/check_key_writers.py"
+                             % (key, m, ", ".join(CLAIMED_KEYS[key])))
         elif kind == "setting" and key not in SETTING_KEYS:
             fails.append("%s: writers.yaml marks it `kind: setting`, and roadmap 9.1 names only "
                          "%s as pilot settings.  Adding one is Bill's ruling, then a change to "
