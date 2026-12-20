@@ -478,7 +478,7 @@ class InnerLoop(Interface):
         w("ILLAT", str(self.lat) if eng and self.lat else "")
         w("ILVERT", str(self.vert) if eng and self.vert else "")
         if self.nav is not None and now - self.nav_heard <= NAV_HOLD_S:
-            w("ILROLL", round(self.nav[0], 2))
+            w("ILROLL", round(-self.nav[0], 2))
             w("ILPITCH", round(self.nav[1], 2))
         w("ILCAPS", caps)
         w("ILMSG", msg[:inner_loop.MSG_MAX])
