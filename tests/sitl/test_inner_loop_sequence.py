@@ -19,7 +19,7 @@ def fly(standin=StandIn):
 
 
 def failed(results):
-    return [r["name"] for r in results if r["result"] != seq.PASS]
+    return [r["name"] for r in results if r["result"] in (seq.FAIL, seq.VOID)]
 
 
 def test_the_sequence_passes_on_the_stand_in(database):
@@ -76,6 +76,45 @@ def test_a_turn_never_flown_fails_on_the_airplane_not_the_echo(database):
     assert "right 90: ILLAT echoes HDG 130.0 20" not in bad
     assert "right 90: the airplane banks past +10 deg" in bad
     assert "right 90: on heading 130 within 5 deg" in bad
+
+
+class RefusesOneResend(StandIn):
+    """Refuses one re-send of the climb and says so, flying on: what a late
+    heartbeat did to ArduPlane's implementation on a CI runner."""
+
+    vs_seen = 0
+
+    def _act(self, request):
+        if getattr(request, "verb", None) == "VS":
+            self.vs_seen += 1
+            if self.vs_seen == 3:
+                self._say("VS refused: no heartbeat", self.t)
+                return
+        super()._act(request)
+
+
+def test_a_message_while_engaged_is_a_note_not_a_failure(database):
+    """A text on ILMSG while the inner loop flies on is kept, with its time,
+    and fails nothing."""
+    results, _bus = fly(RefusesOneResend)
+    assert seq.verdict(results) == seq.PASS
+    notes = [r for r in results if r["result"] == seq.NOTE]
+    assert [n["ILMSG"] for n in notes] == ["VS refused: no heartbeat"]
+
+
+class SaysItWasTakenOver(StandIn):
+    """A release that reports a takeover instead of a release."""
+
+    def _act(self, request):
+        super()._act(request)
+        if getattr(request, "verb", None) == "DISENG":
+            self.foreign = "taken over"
+
+
+def test_a_release_that_says_something_of_its_own_fails(database):
+    """DISENG must leave nothing new on ILMSG."""
+    results, _bus = fly(SaysItWasTakenOver)
+    assert failed(results) == ["DISENG: no message of its own on ILMSG"]
 
 
 @pytest.mark.parametrize("caps", [("HDG", "TRK"), ()])

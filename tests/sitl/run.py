@@ -97,10 +97,13 @@ def main(argv=None):
     if a.summary:
         with open(a.summary, "a") as f:
             f.write(markdown(summary))
-    bad = [r for r in results if r["result"] != sequence.PASS]
-    print("%s: %s on %s, %d checks, %d not passed, %.0f s" % (
-        verdict.upper(), a.sequence, a.inner_loop, len(results), len(bad), summary["wall_s"]),
-        flush=True)
+    bad = [r for r in results if r["result"] not in (sequence.PASS, sequence.NOTE)]
+    notes = [r for r in results if r["result"] == sequence.NOTE]
+    print("%s: %s on %s, %d checks, %d not passed, %d notes, %.0f s" % (
+        verdict.upper(), a.sequence, a.inner_loop, len(results) - len(notes), len(bad),
+        len(notes), summary["wall_s"]), flush=True)
+    for r in notes:
+        print("  NOTE at %s s: ILMSG %r" % (r["t"], r["ILMSG"]))
     for r in bad:
         print("  %s %s %s" % (r["result"].upper(), r["name"],
                               {k: v for k, v in r.items() if k not in ("name", "result")}))
