@@ -17,8 +17,10 @@ fails when a checked file
 
 Code, strings and comments are all read: a comment that names GUIDED is the
 start of a law tuned to ArduPlane. The checked files are everything under
-``src/fixgw/plugins/guidance/``, the interface (``src/fixgw/inner_loop.py``)
-and the stand-in inner loop (``tests/standin_inner_loop.py``).
+``src/fixgw/plugins/guidance/``, the interface (``src/fixgw/inner_loop.py``),
+the stand-in inner loop (``tests/standin_inner_loop.py``) and the SITL
+harness's sequences (``tests/sitl/*_sequence.py``, FGCCI), which must run
+unchanged on any inner loop.
 
 Usage:
     python tools/check_guidance_imports.py [ROOT]   # exit 1 on a hit
@@ -31,6 +33,7 @@ import sys
 
 GUIDANCE_DIR = "src/fixgw/plugins/guidance"
 FILES = ("src/fixgw/inner_loop.py", "tests/standin_inner_loop.py")
+SEQUENCE_DIR = "tests/sitl"
 
 BANNED_IMPORTS = ("pymavlink", "mavutil", "fixgw.plugins.mavlink")
 
@@ -61,6 +64,10 @@ def checked_files(root):
         for f in sorted(files):
             if f.endswith((".py", ".yaml", ".yml")):
                 paths.append(os.path.join(d, f))
+    top = os.path.join(root, SEQUENCE_DIR)
+    if os.path.isdir(top):
+        paths += [os.path.join(top, f) for f in sorted(os.listdir(top))
+                  if f.endswith("_sequence.py")]
     return paths
 
 

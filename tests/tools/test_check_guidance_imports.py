@@ -75,6 +75,19 @@ def test_the_interface_and_the_standin_are_checked_too(tmp_path):
     assert files == {"src/fixgw/inner_loop.py", "tests/standin_inner_loop.py"}
 
 
+def test_the_sitl_sequences_are_checked_and_their_buses_are_not(tmp_path):
+    """A sequence flies any inner loop, so it names none; the SITL bus that
+    starts ArduPlane may."""
+    root = tree(tmp_path, {
+        "tests/sitl/inner_loop_sequence.py": "# wait for GUIDED\n",
+        "tests/sitl/sitl_bus.py": "from pymavlink import mavutil\n",
+    })
+    files = {h[0] for h in cgi.check(root)}
+    assert files == {"tests/sitl/inner_loop_sequence.py"}
+    checked = {os.path.relpath(p, ROOT) for p in cgi.checked_files(str(ROOT))}
+    assert "tests/sitl/inner_loop_sequence.py" in checked
+
+
 def test_a_guidance_config_file_is_read(tmp_path):
     root = tree(tmp_path, {"src/fixgw/plugins/guidance/modes.yaml": "lvl: {mode: STABILIZE}\n"})
     assert cgi.check(root)[0][2] == "names an ArduPlane mode, STABILIZE"
