@@ -608,3 +608,32 @@ def test_a_mistrack_is_said_once_not_on_every_wobble_of_its_number(flight, caplo
     said = [r.getMessage() for r in caplog.records if "mistrack" in r.getMessage()]
     assert len(said) == 1 and said[0].startswith("guidance: VS mistrack: ")
     assert f.r("APENG") is True
+
+
+class ExcessPower(StandIn):
+    """Climbs at 500 fpm unless asked for less than the altitude it has:
+    the pilot's throttle above level-flight power, pitch-only."""
+
+    def _hold(self, alt):
+        return max(-self.VS_HOLD_MAX, min(self.VS_HOLD_MAX, self.ALT_GAIN * (alt - self.alt_ft)))
+
+    def _rate_wanted(self):
+        if self.vert is not None and self.vert.verb == "VS" and self.vert.values[0] == 0 \
+                and self.vert.values[1] >= self.alt_ft:
+            return 500.0        # a target at or above it: the power wins
+        return super()._rate_wanted()
+
+
+def test_lvl_holds_its_0_fpm_target_at_the_press_not_where_the_airplane_is(flight):
+    # SITL rehearsal 5: re-taken from the airplane, the target climbed with it.
+    f = flight(alt=5000.0, vs=480.0, standin=ExcessPower)
+    f.press("LVL")
+    f.until(lambda: f.r("APENG"), 3.0, "engaged")
+    limits = set()
+    for _ in range(100):
+        f.step()
+        if f.il.vert is not None and f.il.vert.verb == "VS":
+            limits.add(f.il.vert.values[1])
+    assert len(limits) == 1, limits
+    f.until(lambda: f.il.vert.verb == "ALT", 60.0, "ALT where the climb stopped")
+    assert f.il.alt_ft < 5100.0

@@ -41,7 +41,10 @@ The rules, each from the brief:
   never ``ALTSEL``.
 - **LVL** (4.6) engages the autopilot if it is off and is never refused for
   being out of limits: the track re-taken until the bank is under 3 deg,
-  then held; 0 fpm, then the altitude where the climb or descent stopped.
+  then held; 0 fpm toward the altitude at the press, then the altitude
+  where the climb or descent stopped. The 0 fpm target is fixed at the
+  press: re-taken from the airplane, it followed a climb up (the SITL
+  rehearsal, AER-8434), the F10 pattern of section 3.1.
   ``LVL`` stays on both axes until the pilot picks another mode.
 - **A press toggles**: the active lateral mode cancels to ROL, the active
   vertical mode to the engage default.
@@ -159,6 +162,7 @@ class Guidance(Adapter):
         self.cap_rate = 0
         self.altref = None
         self.lvl_alt = False                # LVL past 0 fpm, holding altref
+        self.lvl_from = None                # LVL's 0 fpm target: ALT at the press
 
     # ------------------------------------------------------------------
     # The bus
@@ -434,6 +438,7 @@ class Guidance(Adapter):
         self.lat = self.lat_shown = "LVL" if lvl else "ROL"
         if lvl:
             self.vert = self.vert_shown = "LVL"
+            self.lvl_from = laws.round_to(inp["ALT"], 1)
             self.recovery = Recovery(inp["ROLL"], inp["PITCH"], now)
         else:
             self._engage_vertical(inp, now, shown=True)
@@ -465,6 +470,8 @@ class Guidance(Adapter):
             self.capturing = False
             self.cap_target = None
         self.vert, self.lvl_alt = mode, False
+        if mode == "LVL":
+            self.lvl_from = laws.round_to(inp["ALT"], 1)
         if mode == "VS":
             self.vs_zero_alt = None
         elif mode == "ALT":
@@ -606,7 +613,7 @@ class Guidance(Adapter):
         if self.vert == "ALT" or (self.vert == "LVL" and self.lvl_alt):
             return Target("ALT", (self.altref,))
         if self.vert == "LVL":
-            return Target("VS", (0, laws.round_to(inp["ALT"], 1)))
+            return Target("VS", (0, self.lvl_from))
         if self.vert == "VS":
             rate, limit, _armed = self._vs_target(inp)
             if self.capturing:
