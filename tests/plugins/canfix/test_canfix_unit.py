@@ -116,6 +116,7 @@ def test_main_thread_counts_parse_value_errors_and_non_parameters(monkeypatch):
 def test_plugin_stop_ignores_join_errors_then_raises_if_thread_still_alive():
     pl = canfix_plugin.Plugin.__new__(canfix_plugin.Plugin)
     pl.thread = FakeThread([True, True], join_error=RuntimeError("join failed"))
+    pl.xpdr = MagicMock()
 
     with pytest.raises(pluginbase.PluginFail):
         pl.stop()
@@ -127,6 +128,7 @@ def test_plugin_stop_ignores_join_errors_then_raises_if_thread_still_alive():
 def test_plugin_stop_joins_when_thread_stops_after_join():
     pl = canfix_plugin.Plugin.__new__(canfix_plugin.Plugin)
     pl.thread = FakeThread([True, False])
+    pl.xpdr = MagicMock()
 
     pl.stop()
 
@@ -137,11 +139,13 @@ def test_plugin_stop_joins_when_thread_stops_after_join():
 def test_plugin_stop_returns_when_thread_is_already_stopped():
     pl = canfix_plugin.Plugin.__new__(canfix_plugin.Plugin)
     pl.thread = FakeThread([False])
+    pl.xpdr = MagicMock()
 
     pl.stop()
 
     assert pl.thread.stopped is True
     assert pl.thread.joined is False
+    pl.xpdr.stop.assert_called_once_with()
 
 
 def test_plugin_run_adds_quorum_callback_and_starts_thread(monkeypatch):
@@ -150,6 +154,7 @@ def test_plugin_run_adds_quorum_callback_and_starts_thread(monkeypatch):
     pl.interface = "virtual"
     pl.node = 7
     pl.thread = MagicMock()
+    pl.xpdr = MagicMock()
     pl.mapping = MagicMock()
     pl.mapping.output_mapping = {"ALT": {}}
     pl.mapping.getOutputFunction.return_value = "output-callback"
@@ -169,6 +174,8 @@ def test_plugin_run_adds_quorum_callback_and_starts_thread(monkeypatch):
     pl.db_callback_add.assert_any_call("ALT", "output-callback")
     pl.db_callback_add.assert_any_call("QVOTE7", "quorum-callback")
     pl.thread.start.assert_called_once()
+    # The transponder bridge starts on the plugin's bus (XPDR6)
+    pl.xpdr.start.assert_called_once_with(fake_bus)
 
 
 def test_input_function_missing_fixid_returns_none(monkeypatch):

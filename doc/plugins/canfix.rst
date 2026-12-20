@@ -63,3 +63,30 @@ The node ids are a fact of the install, not the code, so the writer register
 (``src/fixgw/database/writers.yaml``) names the plugin, ``canfix``, and never a
 node.  The plugin does not ask nodes to identify themselves; the id is the one
 the frame carries.
+
+The transponder
+---------------
+
+The transponder's parameters cannot be map rows: nothing in a map turns an
+``XPDRCMD`` line into a Transponder Commands bit, or 1236's four digits into
+one code.  The plugin carries them in code (``plugins/canfix/xpdr.py``,
+XPDR6), for the installation its ``transponder:`` setting names::
+
+    transponder: none        # the default: no transponder traffic
+    transponder: not_on_can  # another plugin writes the XPDR keys
+    transponder: on_can      # the transponder is a node on this bus
+    transponder_head: 1      # 2 sends commands on 275 and 309 instead
+
+With ``not_on_can`` (the X-Plane adapter on the bench, or a box's own plugin),
+the plugin sends ``XPDRCODE`` on 1236, ``XPDRMODE``, ``XPDRREPLY``,
+``XPDRIDENT`` and ``XPDRADSB`` on 1237, ``XPDRFLTID`` on 1238 and ``XPDRALT``
+on 1239, twice a second, for other displays.  A key that is old or was never
+written is not sent, so a receiver times it out.
+
+With ``on_can``, the plugin sends each ``XPDRCMD`` line to the transponder:
+``IDENT``, ``MODE ALT``, ``MODE STBY``, ``VFR``, ``MODE OFF``, ``MODE ON`` and
+``MODE GND`` as 274 b0, b1, b2, b3, b4, b6 and b7, ``CODE dddd`` as one
+Transponder Code Request on 308, and ``FLTID`` as two Parameter Set Commands
+on 1238.  It writes the reported keys from what the transponder sends on
+1236-1239, and is then their one writer.  The parameters are the fork's
+(canfix-spec, XPDR5); the full table is in ``doc/transponder_keys.md``.

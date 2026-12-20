@@ -68,8 +68,9 @@ military interceptors).
 
 In `src/fixgw/database/writers.yaml` the X-Plane adapter is each reported
 key's `sim` writer, as for `NAV1FREQ`; a COTS box's plugin will be its
-`writers` entry, one per installation. `XPDRALT` and `XPDRADSB` carry a
-`no_writer` reason until a box plugin writes them, as `COMACTRX1` does.
+`writers` entry, one per installation. canfix is that entry for a
+transponder on CAN (see CAN-FIX below), and the only writer of `XPDRALT` and
+`XPDRADSB` today: X-Plane reports neither.
 `XPDRSPECIAL`'s writer is `compute`.
 
 ## X-Plane as the transponder
@@ -95,6 +96,40 @@ by itself (XPB-032), and the bus shows ALT. Bench evidence:
 `doc/evidence/aer-8407-xpdr1-bench/`. A
 `vfr_code` that is not four digits 0-7 keeps the adapter off, logged at start.
 
+## CAN-FIX
+
+The canfix plugin's `transponder:` setting (`plugins/canfix/xpdr.py`, XPDR6)
+names the installation. The parameters are canfix-spec's as XPDR5 merged them
+(`ca9611c`); `map.yaml` cannot carry them.
+
+| Key / verb | CAN-FIX | `not_on_can` | `on_can` |
+|---|---|---|---|
+| `IDENT`, `MODE ALT`, `MODE STBY`, `VFR`, `MODE OFF`, `MODE ON`, `MODE GND` | 274 b0, b1, b2, b3, b4, b6, b7, one bit per frame | -- | sent |
+| `CODE dddd` | 308 Transponder Code Request, a digit per byte, thousands first | -- | sent, one frame |
+| `FLTID id` | 1238 by two Parameter Set Commands, index 0 then 1 | -- | sent |
+| `XPDRCODE` | 1236, a digit per byte, thousands first | sent | written |
+| `XPDRMODE`, `XPDRREPLY`, `XPDRIDENT`, `XPDRADSB` | 1237: mode b0-b2, reply b3, IDENT b4, ADS-B Out b5, transponder fault b6, ADS-B Out fault b7 | sent | written |
+| `XPDRFLTID` | 1238, index 0 then 1, space-padded | sent | written from an index 1 after an index 0 |
+| `XPDRALT` | 1239, DINT ft | sent once something writes it | written |
+
+- **`not_on_can`** sends twice a second, each parameter whose key is fresh,
+  with the key's bad and fail flags as the frame's quality and failure bits.
+  An old key is not sent, so a receiver times it out (2 s). 1237 b7 is set
+  when `XPDRADSB` is failed, old or never written: 1237 has no "not
+  reported" state, and b5 must not read as a known "not transmitting".
+- **`on_can`** makes canfix the installation's transponder plugin, the one
+  `writers: [canfix]` entry of each reported key. A frame's quality bit is
+  bad and its failure bit fail; 1237 b6 fails every key it carries; a code
+  digit over 7 or a mode number over 5 is written failed. Each write names
+  the sending node (`canfix:0xNN`). A refused command (a digit 8 or 9, an
+  unknown verb or mode, a flight ID over 8 characters or not letters and
+  digits) is logged and not sent.
+- **`transponder_head: 2`** sends commands on 275 and 309, for a bus where
+  another control head already has 274 and 308.
+- **Not here:** a CAN control head writing `XPDRCMD` from 274. That makes
+  canfix a third writer of a closed channel and needs its own ruling
+  (ORG-019). 274 b5 (Squat) is never sent: there is no air/ground key.
+
 ## Heads
 
 The Tessera head's transponder is the NAV page's XPDR view (XPDR2,
@@ -104,6 +139,5 @@ sends a code whole on the fourth digit, and annunciates `XPDRSPECIAL`.
 ## Not here
 
 The glass instrument (XPDR3), the configurator
-(XPDR4), CAN-FIX (XPDR5, XPDR6: `config/canfix/map.yaml` cannot carry 274 or
-1236), any real transponder, any air/ground key, and the roadmap 9.1 block,
+(XPDR4), any real transponder's own plugin, any air/ground key, and the roadmap 9.1 block,
 which Architecture drafts after Bill's and Elon's rulings (spec section 13).

@@ -279,21 +279,24 @@ items:
 
 # Nav-source selector + per-source course / lateral / vertical deviation. A
 # button cycles NAVSRC; the compute "select" routes the chosen source into the
-# canonical COURSE/CDI/GSI the HSI and autopilot read. max = the cycle modulus
-# (3 sources) so change-value-wrap steps 0 -> 1 -> 2 -> 0.
+# canonical COURSE/CDI/GSI the HSI and autopilot read. max is the highest
+# value, GPS2, as on every index key (BRF38, fix-gateway#455); pyEfis's CDI SRC
+# button wraps with an explicit span of 3, so it steps 0 -> 1 -> 2 -> 0.
 #
 # Ordering is bus-native: 0=NAV1, 1=NAV2, 2=GPS matches CAN-FiX OBI Flags (id 450
 # b1:b2) and X-Plane's HSI_source_select, so XPHSISRC is an identity map (no table
 # inversion) and a real nav radio's OBI Flags decodes straight into NAVSRC.
-# initial 2.0 keeps the boot default on GPS. Extensible to 3=GPS2 (max 4).
+# 3=GPS2 is a second navigator: the Tessera CDI SRC enum names it, and
+# compute's dual-GPS collapse reads it. initial 2.0 keeps the boot default on GPS.
 # Writer: the pilot (CDI button, HSI tap); state_persist restores it at boot.
 # tol 0 (CERT2a, AER-5270): it is written on change, so a tol would flag a good
 # setting old seconds after every edit (docs/primary_flight_key_tol.md).
 - key: NAVSRC
-  description: Selected Nav Source (0=NAV1, 1=NAV2, 2=GPS)
+  description: Selected Nav Source (0=NAV1, 1=NAV2, 2=GPS, 3=GPS2)
   type: float
   min: 0.0
   max: 3.0
+  values: {0: NAV1, 1: NAV2, 2: GPS, 3: GPS2}
   initial: 2.0
   tol: 0
 

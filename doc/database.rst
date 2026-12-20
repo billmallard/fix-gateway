@@ -21,7 +21,13 @@ descriptions of the entry, the range of the value, etc.
 * Description - A detailed description of what the point represents.  i.e. "Altimeter Setting" or
   "Exhuast Gas Temp Engine 1 Cylinder 3"
 
-* Min / Max - The maximum range the of the value
+* Min / Max - The maximum range the of the value.  On an index key, ``max`` is the highest valid
+  value, inclusive, not the number of values: ``MAPORIENT`` (0 track up, 1 north up) has max 1.
+
+* Values - An index key's value names, as a map in the key's entry, for example
+  ``values: {0: NAV1, 1: NAV2, 2: GPS, 3: GPS2}`` on ``NAVSRC``.  ``min`` is the lowest of them
+  and ``max`` the highest.  It is optional; the database keeps it on the item and enforces
+  nothing with it.  A Tessera ``enum:`` on such a key may name only these values.
 
 * Bad - A flag indicating that the data might be in doubt.  Some indication should be made that
   this data may be untrustworthy.  ``True`` if data is bad and ``False`` otherwise.

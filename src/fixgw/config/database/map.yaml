@@ -35,14 +35,16 @@ items:
 # each step to 4 hides one more layer (fixes and airways are separate
 # steps, pyEfis DCLTR3).  One level shared by the glass, a Tessera head and
 # any other head.  Writers: pyEfis's binding, and state_persist's restore at
-# start (the NAVSRC pair).  max stays 4: pyEfis's binding wraps with an
-# explicit span of 5 (hmi/functions.py), since the default span, max minus
-# min, would never reach level 4.
+# start (the NAVSRC pair).
+#
+# An index key's max is its highest valid value, inclusive, and its value
+# names are its values: map (BRF38, fix-gateway#455).
 - key: MAPDCLTR
   description: "Moving map declutter level (0=all, 4=most decluttered)"
   type: int
   min: 0
   max: 4
+  values: {0: "all", 1: "no roads or rivers", 2: "no airways", 3: "no fixes", 4: "no navaids or airports"}
   units: index
   initial: 0
   tol: 0
@@ -51,7 +53,8 @@ items:
   description: "Moving map orientation (0=track up, 1=north up)"
   type: int
   min: 0
-  max: 2                 # two orientations
+  max: 1
+  values: {0: "track up", 1: "north up"}
   units: index
   initial: 0
   tol: 0
@@ -119,7 +122,8 @@ items:
   description: "Moving map style (0=standard, 1=nav only)"
   type: int
   min: 0
-  max: 1                 # two styles (pyEfis map_layers.MAP_STYLES)
+  max: 1
+  values: {0: "standard", 1: "nav only"}   # pyEfis map_layers.MAP_STYLES
   units: index
   initial: 0
   tol: 0
@@ -156,7 +160,8 @@ items:
   description: "Moving map ND mode (0=off, 1=expanded, 2=ctr)"
   type: int
   min: 0
-  max: 3                 # three modes (pyEfis map nd.ND_MODES)
+  max: 2
+  values: {0: "off", 1: "expanded", 2: "ctr"}   # pyEfis map nd.ND_MODES
   units: index
   initial: 0
   tol: 0
