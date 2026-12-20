@@ -61,6 +61,9 @@ IAS_MAX = 999.9         # kt, IASSEL's range
 ECHO_DEG = 1.0          # section 7.1: an echo within 1 deg and 20 ft
 ECHO_FT = 20.0
 
+COMMAND_LOSS_S = 2.0    # ILCMD is rewritten at 2 Hz while engaged; an inner
+                        # loop that hears nothing for this long disengages
+                        # itself, with "Commands stopped" (SITLAP1)
 ACTED_MAX = 32          # how many lines acted on are remembered
 MSG_HOLD_S = 10.0       # how long a message stays on ILMSG
 MSG_MAX = 64

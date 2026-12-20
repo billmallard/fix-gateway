@@ -53,6 +53,14 @@ check of section 7.2 alone. ``ILROLL`` and ``ILPITCH`` are
 ``NAV_CONTROLLER_OUTPUT``'s ``nav_roll`` and ``nav_pitch``, written while
 that message is fresh.
 
+**Command loss** (SITLAP1). ArduPlane holds its last target in GUIDED with
+no timeout (AFC8). The guidance computer rewrites ``ILCMD`` at 2 Hz while
+engaged, so engaged, or asked to engage, with no ``ILCMD`` for
+``COMMAND_LOSS_S``, the inner loop goes back to MANUAL itself, with
+``ILMSG`` "Commands stopped". It is the bench's stand-in for the clutch
+driver's release when commands stop (section 9.5), which no software
+replaces.
+
 Only the quorum leader sends to the flight controller, as ``Mav.checkMode``
 does; a follower still reports the state.
 """
@@ -160,6 +168,7 @@ class InnerLoop(Interface):
         self.entered = False        # GUIDED entered at our ENG
         self.engage_sent = None     # (first, last) clock time GUIDED was asked
         self.engage_from = None     # the mode ENG found ArduPlane in
+        self.cmd_heard = None       # clock time of the last ILCMD
         self.send_held = False      # GUIDED just entered: send the targets
         self.disengage_pending = False
         self.foreign = ""
@@ -289,8 +298,15 @@ class InnerLoop(Interface):
         changed = False
         for request in self._take():
             changed = True
+            self.cmd_heard = now
             if leader:
                 self._act(request, link, now)
+        if (self.wanted or self.entered) and self.cmd_heard is not None \
+                and now - self.cmd_heard > inner_loop.COMMAND_LOSS_S:
+            self.log.warning("mavlink: inner loop: no ILCMD for %.1f s",
+                             now - self.cmd_heard)
+            self._lost("Commands stopped")
+            self.disengage_pending = changed = True
         if self.disengage_pending:
             self.disengage_pending = False
             changed = True

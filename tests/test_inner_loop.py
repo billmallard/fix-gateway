@@ -246,9 +246,30 @@ def standin(database, **kw):
     return loop, parent
 
 
-def fly(loop, seconds, dt=0.1):
+def fly(loop, seconds, dt=0.1, database=None):
+    """Fly ``seconds``. With ``database``, the held targets are sent again
+    every 0.5 s, as the guidance computer does while engaged: an inner loop
+    that hears no ILCMD for COMMAND_LOSS_S disengages itself."""
+    n = 0
     for _ in range(int(round(seconds / dt))):
+        if database is not None and n % 5 == 0:
+            for t in (loop.lat, loop.vert):
+                if t is not None:
+                    send(database, t)
+        n += 1
         loop.step(dt)
+
+
+def test_an_engaged_standin_that_hears_no_ilcmd_disengages(database):
+    loop, _parent = standin(database, alt_ft=5000.0)
+    send(database, "ENG")
+    send(database, Target("ALT", (5300,)))
+    fly(loop, inner_loop.COMMAND_LOSS_S - 0.3)
+    assert loop.engaged
+    fly(loop, 0.5)
+    assert not loop.engaged
+    assert database.read("ILMSG")[0] == "Commands stopped"
+    assert database.read("ILENG")[0] is False
 
 
 def test_the_standin_writes_every_state_key(database):
@@ -286,8 +307,8 @@ def test_a_heading_turn_the_short_way_at_the_bank_limit(database):
     loop.step(0.1)
     assert database.read("ILLAT")[0] == "HDG 30.0 20"
     banks = []
-    for _ in range(600):
-        loop.step(0.1)
+    for _ in range(120):
+        fly(loop, 0.5, database=database)
         banks.append(loop.bank)
     assert max(banks) == pytest.approx(20.0)        # right, the short way
     assert min(banks) > -0.01
@@ -301,7 +322,7 @@ def test_vs_flies_the_rate_and_never_passes_the_altitude(database):
     send(database, Target("VS", (-700, 4000)))
     peak_low, rates = 1e9, []
     for _ in range(1500):
-        loop.step(0.1)
+        fly(loop, 0.1, database=database)
         peak_low = min(peak_low, loop.alt_ft)
         rates.append(loop.vs_fpm)
     assert min(rates) == pytest.approx(-700.0)
@@ -315,7 +336,7 @@ def test_alt_holds_a_fixed_target(database):
     loop, _parent = standin(database, alt_ft=5000.0)
     send(database, "ENG")
     send(database, Target("ALT", (5300,)))
-    fly(loop, 120)
+    fly(loop, 120, database=database)
     assert loop.alt_ft == pytest.approx(5300.0, abs=1.0)
     assert echoes(Target("ALT", (5300,)), tgt(database.read("ILVERT")[0]))
 
