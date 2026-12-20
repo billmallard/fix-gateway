@@ -1,0 +1,16 @@
+# The X-Plane SR22's roll and pitch rate gains from AFC8b's in-flight AUTOTUNE
+# (AER-8093, session 8c58ba20d077, 2026-12-15; maos-workspace
+# makerplane/briefs/afc8_evidence/afc8b/, events.log "gains after"). The stock
+# gains were far off (roll FF 0.24, pitch FF 0.60), and SITLAP1's session
+# starts SITL with a wiped EEPROM, so they are loaded here instead of tuned
+# again. X-Plane SR22 only: not for SITL's own plane model.
+RLL_RATE_FF       0.94899
+RLL_RATE_P        0.38957
+RLL_RATE_I        0.38957
+RLL_RATE_D        0.03199
+RLL2SRV_TCONST    0.6
+PTCH_RATE_FF      1.35914
+PTCH_RATE_P       1.03318
+PTCH_RATE_I       1.35914
+PTCH_RATE_D       0.04951
+PTCH2SRV_TCONST   0.9
