@@ -49,6 +49,12 @@ $BL "cd $R; rm -rf $RUN; mkdir -p $RUN; setsid nohup ~/pyefis-venv/bin/python fg
 n=0
 until $BL "test -f $R/$RUN/READY"; do
   n=$((n+1))
+  if $BL "test -f $R/$RUN/FAILED"; then
+    # The kit judged it unsafe to fly: never release, cancel now.
+    say "kit FAILED: $($BL "cat $R/$RUN/FAILED") -- cancel $(curl -s -m 20 -X POST -H "$H" "$B/sessions/$SID/cancel")"
+    $BL "tail -30 $R/$RUN/session.log; tail -20 $R/$RUN/sitl/sitl.log" | tee -a "$LOG"
+    exit 1
+  fi
   if [ $n -gt 50 ]; then
     say "no READY in 500 s: cancel $(curl -s -m 20 -X POST -H "$H" "$B/sessions/$SID/cancel")"
     $BL "tail -30 $R/$RUN/session.log; tail -20 $R/$RUN/sitl/sitl.log" | tee -a "$LOG"

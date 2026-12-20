@@ -106,7 +106,17 @@ A = mavutil.mavlink
 # ---------------------------------------------------------------- SITL ----
 run = os.path.join(OUT, "sitl")
 os.makedirs(run, exist_ok=True)
-cmd = [a.binary, "-w", "--defaults", a.params, "-I", str(a.instance)]
+# One defaults file, with a short path. On the X-Plane bench, SITL reloads its
+# defaults when X-Plane connects, and the four-file list panicked there
+# ("PANIC: Failed to load defaults"): SITL died and the released sim flew with
+# no controller (session 298d89343f3d, 2026-12-20). The stand-in X-Plane never
+# triggered the reload.
+merged = os.path.join(run, "defaults.parm")
+with open(merged, "w") as out_f:
+    for path in a.params.split(","):
+        out_f.write("# --- %s\n" % path)
+        out_f.write(open(path).read().rstrip("\n") + "\n")
+cmd = [a.binary, "-w", "--defaults", merged, "-I", str(a.instance)]
 if a.model:
     cmd += ["-M", a.model, "-O", "34.4258,-119.8403,3,250"]
 else:
@@ -151,6 +161,14 @@ def pilot_send_rc():
     pilot.mav.rc_channels_override_send(
         pilot.target_system, pilot.target_component,
         rc["roll"], 0, rc["throttle"], 0, 0, 0, 0, 0)
+
+
+def fail(why):
+    """Not safe to fly: no READY, ever. FAILED tells the orchestrator to
+    cancel the session before the sim is released."""
+    open(os.path.join(OUT, "FAILED"), "w").write(why + "\n")
+    say("FAILED:", why)
+    raise SystemExit(why)
 
 
 def set_param(name, value):
@@ -306,11 +324,15 @@ elif not a.model:
                                     A.MAV_CMD_COMPONENT_ARM_DISARM, 0, 1, 21196, 0, 0, 0, 0, 0)
         if wait(lambda s: s.get("armed"), 2, "armed"):
             break
+if not st.get("armed"):
+    fail("ArduPlane not armed: is SITL alive? (sitl/sitl.log)")
 rc["throttle"] = pwm(a.throttle)
 pilot_send_rc()
 pilot_mode("FBWA")
-wait(lambda s: s.get("mode") == "FBWA", 10, "FBWA")
-set_param("SERVO3_FUNCTION", 1)
+if not wait(lambda s: s.get("mode") == "FBWA", 20, "FBWA"):
+    fail("ArduPlane not in FBWA: the pilot has no hands on it")
+if not set_param("SERVO3_FUNCTION", 1):
+    fail("SERVO3_FUNCTION not set: the inner loop would refuse the throttle output")
 say("pilot: FBWA, the lever at %d%%; ArduPlane holds no throttle" % a.throttle)
 hands["on"] = True
 wait(lambda s: abs(s.get("vs_fpm", 999)) < 150, 120, "settled near level")
@@ -492,7 +514,12 @@ def step(name, ok, **kw):
 
 
 try:
-    until(lambda: "AP" in r("APCAPS").split(","), 60, "APCAPS offers AP")
+    if not until(lambda: "AP" in r("APCAPS").split(","), 60, "APCAPS offers AP"):
+        fail("APCAPS never offered AP (ILCAPS %r, ILMSG %r)" % (r("ILCAPS"), r("ILMSG")))
+    with st_lock:
+        alive = st.get("mode") == "FBWA" and st.get("armed")
+    if not alive:
+        fail("ArduPlane not armed in FBWA at READY (%s)" % st.get("mode"))
     step("caps", r("APCAPS") == "AP,LVL,HDG,VS,ALT,DISC", caps=r("APCAPS"))
     if a.go_file:
         # The bench hold: everything is up; the orchestrator releases the
