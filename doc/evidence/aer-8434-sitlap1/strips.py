@@ -55,9 +55,22 @@ def series(ax, key, label, color, mask=None, dashed=False):
             label=label)
 
 
-hdg = lambda r: r["APLAT"] == "HDG"             # noqa: E731
-series(axes[0], "HEAD", "heading (HEAD, magnetic)", MEASURED)
-series(axes[0], "HEADBUG", "heading bug, in HDG", TARGET, hdg, dashed=True)
+# Heading unwrapped, so a turn through north is a line, not a jump; the bug
+# is drawn at the turn of the circle nearest the heading.
+head, prev = [], None
+for r in rows:
+    h = f(r, "HEAD")
+    if prev is not None and h == h:
+        h = prev + ((h - prev + 180.0) % 360.0 - 180.0)
+    head.append(h)
+    if h == h:
+        prev = h
+bug = []
+for r, h in zip(rows, head):
+    b = f(r, "HEADBUG")
+    bug.append(h + ((b - h + 180.0) % 360.0 - 180.0) if r["APLAT"] == "HDG" and b == b else float("nan"))
+axes[0].plot(t, head, color=MEASURED, linewidth=2, label="heading (HEAD, magnetic, unwrapped)")
+axes[0].plot(t, bug, color=TARGET, linewidth=2, linestyle=(0, (4, 2)), label="heading bug, in HDG")
 axes[0].set_ylabel("deg", color=MUTED)
 
 series(axes[1], "ALT", "altitude (ALT)", MEASURED)
@@ -75,6 +88,8 @@ while i < len(cap):
         i = j
     i += 1
 axes[1].set_ylabel("ft", color=MUTED)
+alts = [f(r, "ALT") for r in rows if f(r, "ALT") == f(r, "ALT")]
+axes[1].set_ylim(min(alts) - 300, max(alts) + 300)
 
 series(axes[2], "VS", "vertical speed (VS)", MEASURED)
 series(axes[2], "VSSEL", "VS box (VSSEL), in VS", TARGET,

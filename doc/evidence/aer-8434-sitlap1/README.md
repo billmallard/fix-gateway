@@ -58,3 +58,58 @@ altitude datum a stale first reading (now: 2 s of agreeing readings), AP was
 offered before that datum existed (now: no vertical target in `ILCAPS` until it
 does), LVL's 0 fpm target followed a climb (now: fixed at the press), and a
 mistrack was said on every wobble of its number (now: once per kind).
+
+## `xplane-xp3/`: X-Plane 12's SR22 (2026-12-20, daylight, Bill present)
+
+Session `98c2d4cb316d`: an external-controller session from AFC8b's air start
+(8,000 ft near RZS), ArduPlane 4.7.2 SITL as the inner loop on the Beelink (the
+patched binary, `--defaults plane.parm,sr22.parm`, then `sr22_afc8b_tune.parm` and
+`sitlap1.parm` set over the pilot link), the pilot's throttle fixed at 70%, this
+branch's gateway at `f8e339b2`. The driver commanded only through `APCMD`, `HEADBUG`,
+`ALTSEL` and `VSSEL` over netfix.
+
+```sh
+KEY=<beelink key> OUTD=xp3 sh orchestrate.sh xp3
+python3 strips.py xp3 xp3/strips.png "<title>"
+python3 render_fma.py <pyEfis dev 19f0319d> xp3 xp3/fma 25 140 182 220 272
+```
+
+Every step passed (`summary.json`):
+
+| Step | Result |
+|---|---|
+| APCAPS | `AP,LVL,HDG,VS,ALT,DISC` |
+| AP | ROL / VS -200, synced to VSSEL from the descent at engage |
+| HDG +90, then -120 | bugs 120 and 359; X-Plane's own heading at the end of each turn 119.2 and 359.2 (`truth.jsonl`), true track 130.8 and 10.8 with 11.6 deg east variation; bank 22 deg (the lesser of 25 and standard rate at about 130 KTAS) |
+| VS +500 to ALT SEL 8,300 | 490-508 fpm; captured with a 9 ft overshoot |
+| ALT hold, 60 s | worst 21 ft |
+| DISC | `PILOT`; the alert cleared itself |
+| LVL from a bank | the pilot's stick banked 24-27 deg in FBWA; LVL took it and was level within about 1 s, both axes |
+| DISC | `PILOT` |
+
+The gateway's ALT agrees with X-Plane's truth within 1.6 ft while engaged, and its
+HEAD within 5 deg (sample timing in turns). IAS 122-140 kt engaged; no bench guard
+tripped.
+
+**One mode not flown: VS -200 at engage.** The airplane was descending at about 140
+fpm when AP was pressed; D2 synced VS -200, and the airplane levelled instead
+(`VS mistrack: +4 fpm, not -200` on APMSG, from 15 s). A pitch-only ArduPlane stops
+a descent short: TECS's throttle demand is clipped at idle and its height demand
+held (FGCCI's finding, AER-8561; THR0's to measure). The mistrack check caught it,
+as built.
+
+`fma/`: the FMA strip and the cross-pointer FD bars, pyEfis's own widgets, at five
+moments: HDG / VS -200 in the turn; HDG / VS +500 with ALT armed; HDG / ALT CAP;
+HDG / ALT 8300; LVL / LVL.
+
+## `xplane-xp1-failed/`: the first two sessions (2026-12-20)
+
+Session `298d89343f3d` failed in this kit. SITL panicked ("Failed to load defaults")
+2 s after X-Plane connected, at the reload it makes then, with a four-file
+`--defaults` list; the stand-in X-Plane never triggered that reload. The kit wrote
+READY although its wait for AP had timed out, the sim was released with no
+controller, and it flew unguided for 18 s (last truth sample 4,075 ft, 186 KIAS, 129
+deg bank, -55 deg pitch) until cancelled. No autopilot request was ever taken. The
+second session (`xp2_orch.log`), with the files merged into one, panicked the same
+way, and the new gate cancelled it before release. The third session used AFC8b's
+own `--defaults` pair and set the rest over the pilot link.

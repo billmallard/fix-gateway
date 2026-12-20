@@ -1,0 +1,12 @@
+De-selecting code 24
+De-selecting code 131
+De-selecting code 129
+De-selecting code 135
+De-selecting code 168
+XPlane version 124419
+New connection on SERIAL1
+PANIC: Failed to load defaults from /home/pyefis/bench-scratch/AER-8093/plane.parm,/home/pyefis/bench-scratch/AER-8093/sr22.parm,/home/pyefis/bench-scratch/AER-8434/fgw/doc/evidence/aer-8434-sitlap1/sr22_afc8b_tune.parm,/home/pyefis/bench-scratch/AER-8434/fgw/doc/evidence/aer-8434-sitlap1/sitlap1.parm
+Running: sh dumpstack.sh 1599555 >dumpstack.sh_arduplane.1599555.out 2>&1
+Failed
+Running: sh dumpcore.sh 1599555 >dumpcore.sh_arduplane.1599555.out 2>&1
+Failed

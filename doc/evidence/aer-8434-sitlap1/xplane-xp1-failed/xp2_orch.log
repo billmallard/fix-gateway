@@ -1,0 +1,51 @@
+2026-12-20T21:49:46Z submit: {
+ "id": "15bda47feddd",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-20T21:49:46Z session 15bda47feddd
+2026-12-20T21:50:58Z holding: starting SITL and the private gateway on the Beelink
+started
+2026-12-20T21:51:42Z kit FAILED: ArduPlane not armed: is SITL alive? (sitl/sitl.log) -- cancel {
+ "id": "15bda47feddd",
+ "state": "flying"
+}
+21:50:59Z     0.1 SITL: /home/pyefis/bench-scratch/AER-8093/arduplane -w --defaults /home/pyefis/bench-scratch/AER-8434/xp2/sitl/defaults.parm -I 11 --model xplane:10.110.10.167
+21:51:01Z     2.4 pilot link up
+21:51:01Z     2.4 ArduPlane: Throttle armed
+21:51:03Z     4.4 TIMEOUT: armed
+21:51:05Z     6.4 TIMEOUT: armed
+21:51:07Z     8.4 TIMEOUT: armed
+21:51:09Z    10.4 TIMEOUT: armed
+21:51:11Z    12.4 TIMEOUT: armed
+21:51:13Z    14.4 TIMEOUT: armed
+21:51:15Z    16.4 TIMEOUT: armed
+21:51:17Z    18.4 TIMEOUT: armed
+21:51:19Z    20.4 TIMEOUT: armed
+21:51:21Z    22.4 TIMEOUT: armed
+21:51:23Z    24.4 TIMEOUT: armed
+21:51:25Z    26.4 TIMEOUT: armed
+21:51:27Z    28.4 TIMEOUT: armed
+21:51:29Z    30.4 TIMEOUT: armed
+21:51:31Z    32.4 TIMEOUT: armed
+21:51:31Z    32.4 FAILED: ArduPlane not armed: is SITL alive? (sitl/sitl.log)
+De-selecting code 111
+De-selecting code 112
+De-selecting code 120
+De-selecting code 121
+De-selecting code 122
+De-selecting code 123
+De-selecting code 22
+De-selecting code 23
+De-selecting code 24
+De-selecting code 131
+De-selecting code 129
+De-selecting code 135
+De-selecting code 168
+XPlane version 124419
+New connection on SERIAL1
+PANIC: Failed to load defaults from /home/pyefis/bench-scratch/AER-8434/xp2/sitl/defaults.parm
+Running: sh dumpstack.sh 1603193 >dumpstack.sh_arduplane.1603193.out 2>&1
+Failed
+Running: sh dumpcore.sh 1603193 >dumpcore.sh_arduplane.1603193.out 2>&1
+Failed
