@@ -516,6 +516,12 @@ class InnerLoop(Interface):
             caps, msg = "", "Refused: " + self.engine[0]
         elif not self.checked:
             caps, msg = "", "Reading the servo outputs"
+        elif self.datum.offset is None:
+            # No altitude target can be sent until the datum offset is
+            # taken (2 s of agreeing readings): offer no vertical target,
+            # so the head offers nothing that would be refused.
+            caps = ",".join(c for c in self.CAPS if c not in ("ALT", "VS"))
+            msg = self._said(now) or self.foreign or "No altitude datum yet"
         else:
             caps, msg = ",".join(self.CAPS), self._said(now) or self.foreign
         w = self.parent.db_write

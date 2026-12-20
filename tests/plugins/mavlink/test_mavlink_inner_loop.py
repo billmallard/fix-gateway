@@ -157,8 +157,32 @@ def test_it_reads_every_servo_function_before_it_flies(database):
     vehicle.answer(loop)
     clock.t += 0.6
     loop.refresh()
-    assert database.read("ILCAPS")[0] == "HDG,TRK,ALT,VS"
+    # No altitude datum yet (SITLAP1): no vertical target is offered.
+    assert database.read("ILCAPS")[0] == "HDG,TRK"
     assert database.read("ILMSG")[0] == "ENG refused: servo outputs not read yet"
+    database.write("BARO", 29.92)
+    database.write("ALT", 8500.0)
+    for _ in range(3):
+        loop.position(int(round(8350 * 304.8)))
+        clock.t += 1.0
+        vehicle.beat(loop)
+    assert database.read("ILCAPS")[0] == "HDG,TRK,ALT,VS"
+
+
+def test_until_the_datum_is_taken_ilcaps_offers_no_vertical_target(database):
+    # SITLAP1 rehearsal 6: APCAPS offered AP a second after the link opened,
+    # and the engage was refused for want of the altitude datum.
+    parent = Recorder()
+    clock = Clock()
+    loop = mil.InnerLoop(parent, clock=clock)
+    vehicle = Vehicle()
+    vehicle.beat(loop)
+    loop.poll(vehicle)
+    vehicle.answer(loop)
+    clock.t += 0.6
+    vehicle.beat(loop)
+    assert database.read("ILCAPS")[0] == "HDG,TRK"
+    assert database.read("ILMSG")[0] == "No altitude datum yet"
 
 
 def test_an_unanswered_servo_is_asked_again_and_17_to_32_only_once(database):
