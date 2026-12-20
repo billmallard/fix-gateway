@@ -49,17 +49,31 @@ _KNOWN_CONFIG = {
     "reconnect_interval",
     "CONFIGPATH",
 }
-# Page files no longer shipped: one COM page took over from the page per radio
-# (TESS6f, AER-7528), which had been renamed off Windows-reserved device names
-# (TESS6e, AER-7392).  An installed connections/tessera.yaml the user edited
-# keeps the old names, and the seeding never deletes the old files, so they
-# still load, with a warning that they are no longer kept current.  Two rail
-# slots for one COM page is also what leaves no room for AUDIO and NAV.
+# Page files no longer shipped, each with what took its place.  One COM page
+# took over from the page per radio (TESS6f, AER-7528), which had been renamed
+# off Windows-reserved device names (TESS6e, AER-7392); two rail slots for one
+# COM page is also what left no room for AUDIO and NAV.  The transponder page
+# took the TESS1 spike page's first slot (XPDR2, Bill 2026-12-20, AER-8519).
+# An installed connections/tessera.yaml the user edited keeps the old names,
+# and the seeding never deletes the old files, so they still load, with a
+# warning that they are no longer kept current.
+_COM_INSTEAD = (
+    "tessera/com.yaml",
+    "shows both radios on one rail slot: list it in connections/tessera.yaml "
+    "in place of the old COM pages",
+)
 _RETIRED_PAGES = {
-    "tessera/com1.yaml": "tessera/com.yaml",
-    "tessera/com2.yaml": "tessera/com.yaml",
-    "tessera/com_1.yaml": "tessera/com.yaml",
-    "tessera/com_2.yaml": "tessera/com.yaml",
+    "tessera/com1.yaml": _COM_INSTEAD,
+    "tessera/com2.yaml": _COM_INSTEAD,
+    "tessera/com_1.yaml": _COM_INSTEAD,
+    "tessera/com_2.yaml": _COM_INSTEAD,
+    "tessera/page.yaml": (
+        "tessera/xpdr.yaml",
+        "is the transponder, in the first slot: list it in "
+        "connections/tessera.yaml in place of page.yaml.  Baro, the heading "
+        "bug, course and CDI source stay on pyEfis's glass; map range is on "
+        "the MAP page",
+    ),
 }
 READ_TIMEOUT = 0.05  # s; the loop's tick
 RX_MAX = 32768  # bytes buffered without a newline before the link is reset
@@ -72,7 +86,7 @@ def _page_entries(config):
     if "pages" in config and "page" in config:
         raise PageError("give pages or page, not both")
     if "pages" not in config:
-        return [(config.get("page", "tessera/page.yaml"), None)]
+        return [(config.get("page", "tessera/xpdr.yaml"), None)]
     entries = config["pages"]
     if not isinstance(entries, list) or not entries:
         raise PageError("pages is a list of {file: ..., icon: ...}")
@@ -652,9 +666,9 @@ class Plugin(plugin.PluginBase):
             if path in _RETIRED_PAGES:
                 self.log.warning(
                     "Tessera page {} is no longer shipped or kept current; "
-                    "loading the installed copy.  {} shows both radios on one "
-                    "rail slot: list it in connections/tessera.yaml in place "
-                    "of the old COM pages".format(path, _RETIRED_PAGES[path])
+                    "loading the installed copy.  {} {}".format(
+                        path, *_RETIRED_PAGES[path]
+                    )
                 )
             if not os.path.isabs(path) and config.get("CONFIGPATH"):
                 path = os.path.join(config["CONFIGPATH"], path)

@@ -268,10 +268,10 @@ COMMAND_KEYS = {
     # The transponder's command channel (XPDR1, AER-8407;
     # doc/transponder_control_spec.md section 4.2, passed by Architecture on
     # AER-8341, 2026-12-17): CODE, VFR, MODE, IDENT and FLTID, every verb
-    # but IDENT an absolute target.  The Tessera NAV page's XPDR view
-    # (XPDR2) and the glass instrument (XPDR3) are the grants, closed
-    # as COMCMDd's: a CAN control head (XPDR6) needs its own ruling.  A
-    # ruling for Elon (ORG-019), routed in XPDR1's PR.
+    # but IDENT an absolute target.  The Tessera XPDR page (XPDR2) and the
+    # glass instrument (XPDR3) are the grants, closed as COMCMDd's: a CAN
+    # control head (XPDR6) needs its own ruling.  A ruling for Elon
+    # (ORG-019), routed in XPDR1's PR.
     "XPDRCMD": (PANEL, "tessera"),
 }
 KINDS = ("setting", "command")
