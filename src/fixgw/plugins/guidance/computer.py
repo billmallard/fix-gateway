@@ -731,9 +731,9 @@ class Guidance(Adapter):
             return
         w.deg = want
         why = w.check(inp["ROLL"], inp["TRACK"], now)
-        if why and w.flagged != why:
-            w.flagged = why
-            self._mistrack(self.lat_shown, why, now)
+        if why and w.flagged != why[0]:
+            w.flagged = why[0]
+            self._mistrack(self.lat_shown, why[1], now)
 
     def _watch_vertical(self, inp, now):
         if self.vert_pending is not None or self.capturing:
@@ -753,9 +753,9 @@ class Guidance(Adapter):
             self.vert_watch = None
             return
         why = w.check(inp["ALT"], inp["VS"], now)
-        if why and w.flagged != why:
-            w.flagged = why
-            self._mistrack(self.vert_shown, why, now)
+        if why and w.flagged != why[0]:
+            w.flagged = why[0]
+            self._mistrack(self.vert_shown, why[1], now)
 
     def _mistrack(self, mode, why, now):
         text = "{} mistrack: {}".format(mode, why)

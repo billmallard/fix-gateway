@@ -586,3 +586,25 @@ def test_a_second_autopilot_source_keeps_guidance_off(database, caplog):
 def test_the_tick_rate_and_send_rate_are_the_briefs():
     from fixgw.plugins import guidance
     assert guidance.TICK_S == 0.1 and gc.SEND_S == 0.5
+
+
+class CannotClimb(StandIn):
+    """Takes every target and holds its altitude: the pitch-only rehearsal's
+    airplane, short of power."""
+
+    n = 0
+
+    def _rate_wanted(self):
+        self.n += 1
+        return 0.4 if self.n % 2 else -0.4     # VS reads +0, -0, +0, ...
+
+
+def test_a_mistrack_is_said_once_not_on_every_wobble_of_its_number(flight, caplog):
+    f = flight(standin=CannotClimb)
+    f.engage()
+    f.set("VSSEL", 500)
+    with caplog.at_level(logging.WARNING):
+        f.step(40.0)
+    said = [r.getMessage() for r in caplog.records if "mistrack" in r.getMessage()]
+    assert len(said) == 1 and said[0].startswith("guidance: VS mistrack: ")
+    assert f.r("APENG") is True

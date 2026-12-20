@@ -68,6 +68,7 @@ class Lateral:
         self.flagged = None
 
     def check(self, roll, track, now):
+        """None, or (kind, text) for a mistrack: said once per kind."""
         err = wrap180(self.deg - track)
         if self.turning and abs(err) > HOLD_NEAR_DEG:
             toward = roll * err > 0
@@ -75,13 +76,13 @@ class Lateral:
                 self.banked = True
             away = roll * err < 0 and abs(roll) > LEVEL_BANK_DEG
             if self.wrong.held(away, now) >= WRONG_WAY_S:
-                return "turning the wrong way"
+                return "wrong", "turning the wrong way"
             if not self.banked and now - self.at >= TURN_EXPECT_S:
-                return "no bank toward the target"
+                return "no bank", "no bank toward the target"
             return None
         self.turning = False
         if self.off.held(abs(err) > HOLD_OFF_DEG, now) >= HOLD_OFF_S:
-            return "%.0f deg off" % abs(err)
+            return "off", "%.0f deg off" % abs(err)
         return None
 
 
@@ -97,16 +98,16 @@ class Vertical:
     def check(self, alt, vs, now):
         if self.alt is not None:
             if self.off.held(abs(alt - self.alt) > ALT_OFF_FT, now) >= ALT_OFF_S:
-                return "%.0f ft off" % abs(alt - self.alt)
+                return "off", "%.0f ft off" % abs(alt - self.alt)
             return None
         wrong = self.rate != 0 and vs * self.rate < 0 and abs(vs) > VS_TOL_FPM
         if self.sign.held(wrong, now) >= VS_WRONG_SIGN_S:
-            return "climbing the wrong way" if vs > 0 else "descending the wrong way"
+            return "sign", ("climbing the wrong way" if vs > 0 else "descending the wrong way")
         if now - self.at < VS_SETTLE_S:
             return None
         tol = max(VS_TOL_FRAC * abs(self.rate), VS_TOL_FPM)
         if self.off.held(abs(vs - self.rate) > tol, now) >= VS_OFF_S:
-            return "%+.0f fpm, not %+d" % (vs, self.rate)
+            return "off", "%+.0f fpm, not %+d" % (vs, self.rate)
         return None
 
 
