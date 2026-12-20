@@ -16,6 +16,7 @@ LVL, and FBWA (the hand-flown wing-leveler) while the autopilot is off.
 | `sr22_afc8b_tune.parm` | AFC8b's AUTOTUNE gains for the X-Plane SR22 |
 | `orchestrate.sh`, `profile.yaml` | The X-Plane session from the container: external controller, AFC8b's air start; submit, hold, start the kit on the Beelink, release, follow, collect |
 | `fake_xplane.py` | A stand-in X-Plane answering the gateway's RREFs, for a dry run on the Beelink |
+| `render_fma.py` | The FMA strip (`ap_annunciator`) over the attitude indicator with cross-pointer FD bars, pyEfis's own widgets offscreen, seeded from one `keys.csv` row per frame, and a captioned sheet |
 | `strips.py` | The strips: heading against the bug, altitude against ALT SEL with the captures, VS against the VS box, bank against the FD bars' bank; the FMA's modes across the top |
 
 The sequence: engage (ROL, VS at the current rate synced to VSSEL); HDG through
@@ -28,6 +29,15 @@ presses LVL; DISC.
 ArduPlane 4.7.2 official SITL (`arduplane`, firmware.ardupilot.org
 `Plane/stable/SITL_x86_64_linux_gnu`, the AFC7/AFC8 binary), its own `plane`
 model, stock `plane.parm` plus `sitlap1.parm`, the pilot's lever at 75%:
+
+`sitl-reh8/fma/` are the FMA and FD frames (pyEfis `dev` 19f0319d):
+
+```sh
+QT_QPA_PLATFORM=offscreen FONTCONFIG_FILE=<DejaVu fonts.conf> PYTHONPATH=<pyEfis>/src \
+  python3 doc/evidence/aer-8434-sitlap1/render_fma.py <pyEfis> reh8 reh8/fma 15 85 185 228
+```
+
+The run:
 
 ```sh
 PYTHONPATH=<pymavlink 2.4.42> python3 doc/evidence/aer-8434-sitlap1/session.py . reh8 \

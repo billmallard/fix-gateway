@@ -386,7 +386,7 @@ if a.xplane:
     threading.Thread(target=magvar, daemon=True).start()
 say("gateway up: netfix 127.0.0.1:%d" % a.netfix_port)
 
-KEYS = ("APENG", "APLAT", "APVERT", "APVERTARM", "APALTCAP", "APALTREF", "APCAPS",
+KEYS = ("APENG", "YDENG", "APLAT", "APLATARM", "APVERT", "APVERTARM", "APALTCAP", "APALTREF", "APCAPS",
         "APMSG", "APDISC", "APDISCSRC", "FDENG", "FDROLL", "FDPITCH", "HEADBUG",
         "ALTSEL", "VSSEL", "ROLL", "PITCH", "TRACK", "HEAD", "MAGVAR", "ALT", "VS",
         "IAS", "ILENG", "ILLAT", "ILVERT", "ILROLL", "ILPITCH", "ILCAPS", "ILMSG",
