@@ -134,10 +134,39 @@ def test_no_target_echoes_only_no_target():
 # --------------------------------------------------------------------------
 # The datum offset (section 3.1)
 # --------------------------------------------------------------------------
-def test_the_offset_starts_at_the_first_reading_and_converts_both_ways():
+def acquired(indicated=8500.0, own=8350.0, baro=29.92):
+    """A DatumOffset past its first offset: readings at t = -2, -1 and 0."""
     d = DatumOffset()
-    assert d.own(8500) is None
+    for t in (-2.0, -1.0, 0.0):
+        d.update(indicated, own, baro, t)
+    return d
+
+
+def test_the_first_offset_needs_readings_that_agree_over_2_s():
+    d = DatumOffset()
     d.update(8500.0, 8350.0, 29.92, 0.0)
+    assert d.offset is None and d.own(8500) is None
+    d.update(8501.0, 8350.0, 29.92, 1.0)
+    assert d.offset is None
+    d.update(8500.0, 8351.0, 29.92, 2.0)
+    assert d.offset == pytest.approx(150.0)
+
+
+def test_a_backlog_read_in_one_burst_sets_no_offset():
+    """SITLAP1: the link's buffered messages arrive within milliseconds,
+    each a stale altitude (ArduPlane at 300 ft while the EFIS reads 1227)."""
+    d = DatumOffset()
+    for i in range(50):
+        d.update(1227.0, 300.0 + i, 29.92, i * 0.001)
+    assert d.offset is None
+    # Then the live link: ArduPlane's altitude agrees with the EFIS.
+    for t in range(1, 5):
+        d.update(1227.0, 1226.0, 29.92, float(t))
+    assert d.offset == pytest.approx(1.0)
+
+
+def test_the_offset_converts_both_ways():
+    d = acquired()
     assert d.offset == 150.0
     assert d.own(9000) == 8850.0
     assert d.indicated(8850.0) == 9000.0
@@ -145,8 +174,7 @@ def test_the_offset_starts_at_the_first_reading_and_converts_both_ways():
 
 
 def test_the_offset_steps_on_a_baro_change():
-    d = DatumOffset()
-    d.update(8500.0, 8350.0, 29.92, 0.0)
+    d = acquired()
     # The pilot sets 30.12: indicated reads 200 ft higher at once.
     d.update(8700.0, 8350.0, 30.12, 1.0)
     assert d.offset == 200.0 + 150.0
@@ -159,8 +187,7 @@ def test_the_offset_steps_on_a_baro_change():
 def test_the_offset_otherwise_drifts_only_slowly():
     """Not a per-send difference: a 50 ft jump in the reading moves the
     offset by DRIFT_FT_S a second, not 50 ft."""
-    d = DatumOffset()
-    d.update(8500.0, 8350.0, 29.92, 0.0)
+    d = acquired()
     d.update(8550.0, 8350.0, 29.92, 1.0)
     assert d.offset == pytest.approx(150.0 + inner_loop.DRIFT_FT_S)
     for t in range(2, 200):
@@ -173,8 +200,7 @@ def test_a_frozen_alt_cannot_carry_the_target_with_the_airplane():
     """F10: ALT frozen at 8500 but still valid while the airplane sinks. A
     per-send offset would move the target down with it; the filtered one
     holds within DRIFT_FT_S a second, and the miscompare trips."""
-    d = DatumOffset()
-    d.update(8500.0, 8350.0, 29.92, 0.0)
+    d = acquired()
     target_own = d.own(8500.0)
     own = 8350.0
     tripped = None
@@ -246,9 +272,30 @@ def standin(database, **kw):
     return loop, parent
 
 
-def fly(loop, seconds, dt=0.1):
+def fly(loop, seconds, dt=0.1, database=None):
+    """Fly ``seconds``. With ``database``, the held targets are sent again
+    every 0.5 s, as the guidance computer does while engaged: an inner loop
+    that hears no ILCMD for COMMAND_LOSS_S disengages itself."""
+    n = 0
     for _ in range(int(round(seconds / dt))):
+        if database is not None and n % 5 == 0:
+            for t in (loop.lat, loop.vert):
+                if t is not None:
+                    send(database, t)
+        n += 1
         loop.step(dt)
+
+
+def test_an_engaged_standin_that_hears_no_ilcmd_disengages(database):
+    loop, _parent = standin(database, alt_ft=5000.0)
+    send(database, "ENG")
+    send(database, Target("ALT", (5300,)))
+    fly(loop, inner_loop.COMMAND_LOSS_S - 0.3)
+    assert loop.engaged
+    fly(loop, 0.5)
+    assert not loop.engaged
+    assert database.read("ILMSG")[0] == "Commands stopped"
+    assert database.read("ILENG")[0] is False
 
 
 def test_the_standin_writes_every_state_key(database):
@@ -286,8 +333,8 @@ def test_a_heading_turn_the_short_way_at_the_bank_limit(database):
     loop.step(0.1)
     assert database.read("ILLAT")[0] == "HDG 30.0 20"
     banks = []
-    for _ in range(600):
-        loop.step(0.1)
+    for _ in range(120):
+        fly(loop, 0.5, database=database)
         banks.append(loop.bank)
     assert max(banks) == pytest.approx(20.0)        # right, the short way
     assert min(banks) > -0.01
@@ -301,7 +348,7 @@ def test_vs_flies_the_rate_and_never_passes_the_altitude(database):
     send(database, Target("VS", (-700, 4000)))
     peak_low, rates = 1e9, []
     for _ in range(1500):
-        loop.step(0.1)
+        fly(loop, 0.1, database=database)
         peak_low = min(peak_low, loop.alt_ft)
         rates.append(loop.vs_fpm)
     assert min(rates) == pytest.approx(-700.0)
@@ -315,7 +362,7 @@ def test_alt_holds_a_fixed_target(database):
     loop, _parent = standin(database, alt_ft=5000.0)
     send(database, "ENG")
     send(database, Target("ALT", (5300,)))
-    fly(loop, 120)
+    fly(loop, 120, database=database)
     assert loop.alt_ft == pytest.approx(5300.0, abs=1.0)
     assert echoes(Target("ALT", (5300,)), tgt(database.read("ILVERT")[0]))
 

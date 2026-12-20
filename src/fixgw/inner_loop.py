@@ -61,6 +61,9 @@ IAS_MAX = 999.9         # kt, IASSEL's range
 ECHO_DEG = 1.0          # section 7.1: an echo within 1 deg and 20 ft
 ECHO_FT = 20.0
 
+COMMAND_LOSS_S = 2.0    # ILCMD is rewritten at 2 Hz while engaged; an inner
+                        # loop that hears nothing for this long disengages
+                        # itself, with "Commands stopped" (SITLAP1)
 ACTED_MAX = 32          # how many lines acted on are remembered
 MSG_HOLD_S = 10.0       # how long a message stays on ILMSG
 MSG_MAX = 64
@@ -185,6 +188,10 @@ DRIFT_FT_S = 0.5        # how fast the offset may follow a slow change
 MISCOMPARE_FT = 100.0   # offset drift, or a reading this far off, is a miscompare
 BARO_SETTLE_S = 2.0     # after a BARO change the offset steps to each reading
                         # for this long: ALT's writer may apply it a cycle late
+ACQUIRE_S = 2.0         # the first offset: readings over at least this long,
+ACQUIRE_FT = 20.0       # that agree within this (SITLAP1: a link's backlog,
+                        # read in one burst, gave a first offset hundreds of
+                        # feet off; the VS ramp stopped about 320 ft short)
 
 
 class DatumOffset:
@@ -196,7 +203,12 @@ class DatumOffset:
     review, F10). Recomputed at every send, a frozen ``ALT`` still flagged
     valid would zero the error, and the target would follow the airplane
     wherever it drifted. So the offset steps only on a ``BARO`` change, and
-    otherwise follows a reading at no more than ``DRIFT_FT_S``. ``miscompare``
+    otherwise follows a reading at no more than ``DRIFT_FT_S``. The first
+    offset is taken only from readings that span ``ACQUIRE_S`` of the
+    caller's clock and agree within ``ACQUIRE_FT``: a link's backlog, read
+    in one burst when the link opens, is a stale altitude, and a first
+    offset taken from it held the targets hundreds of feet off (SITLAP1's
+    SITL rehearsal). Until then ``own`` is None. ``miscompare``
     is true when it has drifted more than ``MISCOMPARE_FT`` since its last
     step, or the last reading is that far from it: the altitude half of
     ``AP MISCOMPARE``, which FGCMON raises. With ``ALT`` old, bad, failed or
@@ -206,10 +218,14 @@ class DatumOffset:
     """
 
     def __init__(self, drift_ft_s=DRIFT_FT_S, bound_ft=MISCOMPARE_FT,
-                 settle_s=BARO_SETTLE_S):
+                 settle_s=BARO_SETTLE_S, acquire_s=ACQUIRE_S, acquire_ft=ACQUIRE_FT):
         self.drift_ft_s = drift_ft_s
         self.bound_ft = bound_ft
         self.settle_s = settle_s
+        self.acquire_s = acquire_s
+        self.acquire_ft = acquire_ft
+        self.acquiring = []     # (time, reading) toward the first offset
+        self.acquire_baro = None
         self.offset = None      # ft, indicated minus the inner loop's own
         self.stepped = None     # the offset at its last step
         self.reading = None     # the last reading
@@ -221,17 +237,33 @@ class DatumOffset:
         """One pair of valid readings, and the ``BARO`` they were taken on."""
         reading = indicated_ft - own_ft
         self.reading = reading
-        if self.offset is not None and baro != self.baro:
+        if self.offset is None:
+            self.baro, self.at = baro, now
+            return self._acquire(reading, now)
+        if baro != self.baro:
             self.settle_until = now + self.settle_s
         self.baro = baro
-        if self.offset is None or (self.settle_until is not None
-                                   and now <= self.settle_until):
+        if self.settle_until is not None and now <= self.settle_until:
             self.offset = self.stepped = reading
         else:
             dt = max(0.0, now - self.at)
             step = self.drift_ft_s * dt
             self.offset += max(-step, min(step, reading - self.offset))
         self.at = now
+        return self.offset
+
+    def _acquire(self, reading, now):
+        # Start again on a reading that disagrees, or a new BARO.
+        if any(abs(r - reading) > self.acquire_ft for _t, r in self.acquiring) \
+                or self.baro != self.acquire_baro:
+            self.acquiring = []
+        self.acquire_baro = self.baro
+        self.acquiring.append((now, reading))
+        if now - self.acquiring[0][0] < self.acquire_s:
+            return None
+        rs = sorted(r for _t, r in self.acquiring)
+        self.offset = self.stepped = rs[len(rs) // 2]
+        self.acquiring = []
         return self.offset
 
     @property

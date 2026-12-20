@@ -1,0 +1,35 @@
+# The guidance computer (SITLAP1, doc/plugins/guidance.md; design
+# doc/flight_guidance.md, BRF33).
+#
+# SIMULATORS AND SITL ONLY. No servo may be driven through it until the bench
+# gate of doc/flight_guidance.md section 9.10 (row FGCDISC) is passed: there is
+# no hardware disconnect layer, no clutch-power sense and no envelope monitor
+# yet.
+#
+# It flies the GA modes (AP, ROL, HDG, VS, ALT and the capture at ALT SEL, LVL,
+# DISC) and is the autopilot source: it writes the AP* and FD* keys and answers
+# APCMD. Its inner loop is the MAVLink plugin with `inner_loop: true` in
+# connections/mavlink.yaml, which writes the IL* keys. Only one autopilot
+# source runs: with X-Plane's autopilot adapter or the MAVLink plugin's own
+# autopilot source on, this one stays off and says which holds the keys.
+#
+# The monitor reads ROLL, PITCH, TRACK, ALT and VS from the EFIS's own
+# sensors. AP is refused while the inner loop's plugin also writes one of
+# them ("Monitor not independent"): turn off the MAVLink plugin's ahrs, gps,
+# airspeed and pressure options when it is the inner loop.
+# Off in the stock preferences (GUIDANCE: false).
+guidance:
+  load: GUIDANCE
+  module: fixgw.plugins.guidance
+  # The inner loop's lag behind a moving altitude target, s. The capture at
+  # ALT SEL starts h < |rate| * 2 * lag below it. 5.8 is AFC8b's SR22 under
+  # ArduPlane SITL; measure it per airframe.
+  capture_lag_s: 5.8
+  # HDG banks at the lesser of this and a standard-rate turn at TAS.
+  bank_max_deg: 25
+  # standard_rate_dps: 3
+  # A request the inner loop does not take in this long is refused.
+  # take_s: 2.0
+  # LVL engages the autopilot when it is off (the GFC 500's behaviour).
+  # lvl_engages: true
+  # pilot_disc_s: 5

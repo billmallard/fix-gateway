@@ -1,0 +1,18 @@
+{"t": 0.8, "msg": "route", "fixes": ["RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS"], "start_at": "RZS"}
+{"t": 1.0, "msg": "preferences edited for this session: {'_snd_use_ip_42': '1', '_snd_ip_str_42': '10.110.10.241', '_snd_pt_str_42': '49005'}"}
+{"t": 34.5, "msg": "X-Plane flying after 34 s"}
+{"t": 58.9, "msg": "up to speed", "unpause_s": 17.3, "speed_s": 6.9}
+{"t": 59.6, "msg": "handed over: X-Plane autopilot off, throttle hold off, servo guard off", "data_out": "10.110.10.241:49005", "slot": 42, "data_rate_hz": 50}
+{"t": 59.6, "msg": "holding paused for the external controller", "hold_s": 600.0}
+{"t": 211.7, "msg": "released by the requester", "waited_s": 152.1}
+{"t": 212.3, "msg": "unpaused: the external controller is flying"}
+{"t": 242.8, "msg": "status", "ias": 128, "alt_ft": 7789, "hdg": 30, "trk": 42, "roll": -0.1, "vs_fpm": -120}
+{"t": 273.2, "msg": "status", "ias": 133, "alt_ft": 7793, "hdg": 110, "trk": 122, "roll": 9.3, "vs_fpm": 0}
+{"t": 303.8, "msg": "status", "ias": 137, "alt_ft": 7792, "hdg": 90, "trk": 102, "roll": -22.9, "vs_fpm": -4}
+{"t": 334.3, "msg": "status", "ias": 138, "alt_ft": 7793, "hdg": 9, "trk": 21, "roll": -9.5, "vs_fpm": 2}
+{"t": 364.7, "msg": "status", "ias": 137, "alt_ft": 7833, "hdg": 360, "trk": 11, "roll": -0.5, "vs_fpm": 517}
+{"t": 395.1, "msg": "status", "ias": 127, "alt_ft": 8083, "hdg": 359, "trk": 11, "roll": -0.1, "vs_fpm": 504}
+{"t": 425.6, "msg": "status", "ias": 123, "alt_ft": 8297, "hdg": 359, "trk": 11, "roll": -0.1, "vs_fpm": 314}
+{"t": 456.0, "msg": "status", "ias": 131, "alt_ft": 8308, "hdg": 359, "trk": 11, "roll": -0.2, "vs_fpm": 8}
+{"t": 486.5, "msg": "status", "ias": 135, "alt_ft": 8304, "hdg": 11, "trk": 22, "roll": 23.8, "vs_fpm": -73}
+{"t": 516.9, "msg": "status", "ias": 137, "alt_ft": 8294, "hdg": 66, "trk": 77, "roll": -0.5, "vs_fpm": 12}

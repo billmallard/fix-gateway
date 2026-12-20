@@ -1,0 +1,66 @@
+2026-12-20T21:58:17Z submit: {
+ "id": "98c2d4cb316d",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-20T21:58:17Z session 98c2d4cb316d
+2026-12-20T21:59:18Z holding: starting SITL and the private gateway on the Beelink
+started
+{"APCAPS": "AP,LVL,HDG,VS,ALT,DISC", "ILCAPS": "HDG,TRK,ALT,VS", "ALT": "7986.81982421875", "HEAD": "28.032672882080078", "IAS": "92.5132064819336", "MAGVAR": "-11.6"}
+22:01:29Z   129.7 gateway up: netfix 127.0.0.1:3492
+22:01:29Z   130.1 ArduPlane: EKF2 IMU0 is using GPS
+22:01:29Z   130.1 ArduPlane: EKF2 IMU1 is using GPS
+22:01:40Z   140.6 ok: APCAPS offers AP | ('False', '', '', '', 'False', '')
+22:01:40Z   140.6 READY: release the bench hold, then touch /home/pyefis/bench-scratch/AER-8434/xp3/GO
+2026-12-20T22:01:49Z release: {
+ "id": "98c2d4cb316d",
+ "phase": "holding",
+ "released": true
+}
+2026-12-20T22:01:49Z GO written
+2026-12-20T22:01:50Z state=flying phase=flying | 22:01:40Z   140.6 READY: release the bench hold, then touch /home/pyefis/bench-scratch/AER-8434/xp3/GO
+2026-12-20T22:02:10Z state=flying phase=flying | 22:02:11Z   171.6 HEAD: press AP
+2026-12-20T22:02:31Z state=flying phase=flying | 22:02:22Z   182.6 ok: HDG shown | ('True', 'HDG', 'VS', '', 'False', '')
+2026-12-20T22:02:52Z state=flying phase=flying | 22:02:42Z   202.7 ArduPlane: EKF3 IMU1 switching to compass 0
+2026-12-20T22:03:13Z state=flying phase=flying | 22:03:11Z   231.7 HEAD: HEADBUG = 359
+2026-12-20T22:03:34Z state=flying phase=flying | 22:03:11Z   231.7 HEAD: HEADBUG = 359
+2026-12-20T22:03:54Z state=flying phase=flying | 22:03:11Z   231.7 HEAD: HEADBUG = 359
+2026-12-20T22:04:15Z state=flying phase=flying | 22:04:14Z   294.6 ok: ALT armed | ('True', 'HDG', 'VS', 'ALT', 'False', '')
+2026-12-20T22:04:36Z state=flying phase=flying | 22:04:14Z   294.6 ok: ALT armed | ('True', 'HDG', 'VS', 'ALT', 'False', '')
+2026-12-20T22:04:57Z state=flying phase=flying | 22:04:14Z   294.6 ok: ALT armed | ('True', 'HDG', 'VS', 'ALT', 'False', '')
+2026-12-20T22:05:17Z state=flying phase=flying | 22:05:14Z   354.9 ArduPlane: EKF3 lane switch 0
+2026-12-20T22:05:38Z state=flying phase=flying | 22:05:38Z   378.4 ArduPlane: EKF3 lane switch 0
+2026-12-20T22:05:59Z state=flying phase=flying | 22:05:38Z   378.4 ArduPlane: EKF3 lane switch 0
+2026-12-20T22:06:20Z state=flying phase=flying | 22:06:20Z   421.2 pilot: stick right
+2026-12-20T22:06:41Z state=flying phase=flying | 22:06:41Z   441.9 ok: LVL engaged | ('True', 'LVL', 'LVL', '', 'False', '')
+2026-12-20T22:07:02Z state=flying phase=flying | 22:06:57Z   458.1 pilot: hands on (FBWA)
+2026-12-20T22:07:23Z state=flying phase=flying | 22:07:03Z   464.1 summary: {"steps": [{"name": "caps", "ok": true, "t": 140.6, "caps": "AP,LVL,HDG,VS,ALT,DISC"}, {"name": "engage", "ok": true, "t": 172.4, "mode": ["True", "ROL", "VS", "", "False", ""], "vssel": "-200"}, {"name": "hdg +90", "ok": true, "t": 221.7, "bug": 120, "head": 117.03509521484375}, {"name": "hdg -120", "ok": true, "t": 284.4, "bug": 359, "head": 1.9451141357421875}, {"name": "capture", "ok": true, "t": 361.0, "altsel": 8300, "altref": "8300"}, {"name": "alt hold", "ok": true, "t": 421.0, "worst_ft": 21.1, "held_s": 60.0}, {"name": "disc (pilot)", "ok": true, "t": 421.2, "src": "PILOT"}, {"name": "lvl", "ok": true, "t": 442.9, "from_bank": 23.9, "level_s": 1.0}, {"name": "disc", "ok": true, "t": 458.1}, {"name": "pilot alert clears itself", "ok": true, "t": 464.1}]}
+2026-12-20T22:07:23Z driver done: ending the session
+2026-12-20T22:07:23Z cancel: {
+ "id": "98c2d4cb316d",
+ "state": "flying"
+}
+2026-12-20T22:07:23Z final: {
+ "id": "98c2d4cb316d",
+ "requester": "AVIONICS",
+ "issue": "AER-8434",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\326c1213-sitlap1-guidance-sr22.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 2280.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49005",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "phase": "flying",
+ "submitted": "2026-12-20T21:58:16+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261220T215816Z-sitlap1-guidance-sr22",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-20T21:58:16+00:00"
+}
+scp: stat remote: No such file or directory
+2026-12-20T22:07:29Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8434/runs/xp3

@@ -22,12 +22,13 @@ db_get_item / db_callback_add / db_callback_del / log), as an inner-loop
 implementation does. A test calls ``step(dt)``, which acts on the requests
 on ILCMD, flies ``dt`` seconds and writes the IL* keys. ``takeover(text)``
 is a mode the guidance computer did not set (a transmitter's switch, a
-failsafe): disengaged, with ``text`` on ILMSG.
+failsafe): disengaged, with ``text`` on ILMSG. Engaged and hearing no
+ILCMD for ``COMMAND_LOSS_S``, it disengages itself: "Commands stopped".
 """
 
 import math
 
-from fixgw.inner_loop import BadRequest, DISENGAGE, ENGAGE, InnerLoop
+from fixgw.inner_loop import BadRequest, COMMAND_LOSS_S, DISENGAGE, ENGAGE, InnerLoop
 
 G_MPS2 = 9.80665
 KT_TO_MPS = 0.514444
@@ -65,6 +66,7 @@ class StandIn(InnerLoop):
         self.engaged = False
         self.lat = self.vert = None     # the targets held (Target)
         self.foreign = ""               # set by takeover, cleared by ENG
+        self.heard = None               # model time of the last ILCMD
         self._open()
 
     # ------------------------------------------------------------------
@@ -97,8 +99,12 @@ class StandIn(InnerLoop):
     # ------------------------------------------------------------------
     def step(self, dt):
         for request in self._take():
+            self.heard = self.t
             self._act(request)
         self.t += dt
+        if self.engaged and self.heard is not None \
+                and self.t - self.heard > COMMAND_LOSS_S:
+            self.takeover("Commands stopped")
         if self.engaged:
             self._fly(dt)
         self.publish()

@@ -1,0 +1,72 @@
+#  SPDX-License-Identifier: GPL-2.0-or-later
+"""The guidance computer: fixgw.plugins.guidance (SITLAP1, AER-8434).
+
+The GA modes over a swappable inner loop (doc/flight_guidance.md, BRF33;
+how to run it: doc/plugins/guidance.md). The mode logic is
+:mod:`fixgw.plugins.guidance.computer`, the laws
+:mod:`fixgw.plugins.guidance.laws`, the response check
+:mod:`fixgw.plugins.guidance.monitor`; this module runs them at 10 Hz.
+
+It is an autopilot source: it takes the autopilot keys with the one-source
+claim (doc/flight_guidance.md section 8), so it stays off, saying who holds
+them, while X-Plane's adapter or the MAVLink plugin's own autopilot source
+runs. Its inner loop, on the ``IL*`` keys, is the MAVLink plugin with
+``inner_loop: true`` (ArduPlane SITL on the bench).
+
+Config (``connections/guidance.yaml``)::
+
+    guidance:
+      load: GUIDANCE
+      module: fixgw.plugins.guidance
+      capture_lag_s: 5.8      # the inner loop's measured altitude lag
+      bank_max_deg: 25        # HDG: the lesser of this and standard rate
+      standard_rate_dps: 3
+      take_s: 2.0             # a request not taken in this is refused
+      lvl_engages: true       # LVL engages the autopilot when it is off
+      pilot_disc_s: 5
+"""
+
+import time
+
+import fixgw.plugin as plugin
+from fixgw.plugins.guidance.computer import Guidance
+
+TICK_S = 0.1        # section 2: the laws run at 10 Hz
+
+
+class Plugin(plugin.PluginBase):
+    def __init__(self, name, config, config_meta):
+        super().__init__(name, config, config_meta)
+        self.computer = None
+
+    def worker_setup(self):
+        self.computer = Guidance(self, self.config)
+        if not self.computer.enabled:
+            raise plugin.PluginFail("guidance: off (see the line above)")
+        self.log.info("guidance: on; simulators and SITL only until the "
+                      "bench gate of doc/flight_guidance.md section 9.10")
+
+    def loop_body(self):
+        start = time.monotonic()
+        self.computer.tick()
+        self.stopping.wait(max(0.0, TICK_S - (time.monotonic() - start)))
+
+    def stop(self):
+        try:
+            super().stop()
+        finally:
+            if self.computer is not None:
+                self.computer.close()
+
+    def get_status(self):
+        c = self.computer
+        if c is None or not c.enabled:
+            return {"State": "off"}
+        return {
+            "Engaged": c.eng,
+            "Lateral": c.lat_shown,
+            "Vertical": c.vert_shown,
+            "Mistracks": len(c.status["mistracks"]),
+            "Last LVL": (c.status["lvl"] or ["none"])[-1],
+            "Last capture": (c.status["captures"] or ["none"])[-1],
+        }

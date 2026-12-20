@@ -5,10 +5,13 @@ maos-workspace repo), with Bill's rulings D1-D7 of 2026-10-26; backlog item
 AFC1 (AER-5569). The keys are defined in `database/autopilot.yaml`, which the
 default `database.yaml` includes.
 
-Two sources write these keys. The X-Plane adapter (AFC2, "The X-Plane
+Three sources write these keys. The X-Plane adapter (AFC2, "The X-Plane
 source (AFC2)" below) is the bench source. The MAVLink plugin writes them for
 an ArduPlane flight controller (AFC7, "The MAVLink (ArduPlane) source" at the
-end of this file). The `autopilot_panel` instrument (AFC3) is the first
+end of this file). The guidance computer (SITLAP1, `doc/plugins/guidance.md`)
+writes them from its own GA mode logic over an inner loop, simulators and
+SITL only for now. The register marks them `kind: claimed`: the writers are
+granted, and one holds them per gateway. The `autopilot_panel` instrument (AFC3) is the first
 request writer, and the Tessera panel's autopilot page (TESS5,
 `doc/plugins/tessera.md`) the second. The PFD annunciation and flight
 director bars (AFC4, AFC5) are the first readers. Turn on one autopilot

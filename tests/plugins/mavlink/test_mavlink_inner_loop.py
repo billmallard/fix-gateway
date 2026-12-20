@@ -52,6 +52,9 @@ class Vehicle:
         self.mode, self.armed = MANUAL, armed
         self.asked, self.sent = [], []
         self.stubborn = False
+        self.alt_m = 8350 * FT          # where it is, ArduPlane's datum (make's own)
+        self.alt_target_m = None        # the altitude target it flies
+        self.deaf = False               # acknowledges an altitude and keeps the old one
 
     # MavLink's methods
     def set_mode(self, mode):
@@ -64,6 +67,8 @@ class Vehicle:
 
     def change_altitude(self, amsl_m):
         self.sent.append(("alt", amsl_m))
+        if not self.deaf:
+            self.alt_target_m = amsl_m
 
     def param_request(self, name):
         self.asked.append(name)
@@ -78,6 +83,11 @@ class Vehicle:
 
     def beat(self, loop):
         loop.heartbeat(self.mode, self.armed)
+
+    def nav(self, loop, roll=0.0, pitch=0.0):
+        """NAV_CONTROLLER_OUTPUT: alt_error is its target less its altitude."""
+        target = self.alt_m if self.alt_target_m is None else self.alt_target_m
+        loop.nav_controller(roll, pitch, target - self.alt_m)
 
     def commands(self):
         return [s for s in self.sent if s[0] != "mode"]
@@ -101,7 +111,10 @@ def make(database, servos=None, armed=True, leader=True, indicated=8500.0, own=8
     vehicle.beat(loop)
     loop.poll(vehicle)
     vehicle.answer(loop)
-    loop.position(int(round(own * 304.8)))
+    for _ in range(3):              # the first offset: readings over 2 s
+        loop.position(int(round(own * 304.8)))
+        clock.t += 1.0
+        vehicle.beat(loop)
     loop.poll(vehicle)
     return loop, vehicle, clock, parent
 
@@ -114,8 +127,12 @@ def engage(database, loop, vehicle, clock):
     loop.poll(vehicle)
 
 
-def run(loop, vehicle, clock, seconds, dt=0.1):
-    for _ in range(int(round(seconds / dt))):
+def run(loop, vehicle, clock, seconds, dt=0.1, resend=None):
+    """Poll for ``seconds``. With ``resend`` (database, what), ``what`` is
+    sent again every 0.5 s, as the guidance computer does while engaged."""
+    for i in range(int(round(seconds / dt))):
+        if resend is not None and i % 5 == 4:
+            send(*resend)
         clock.t += dt
         loop.poll(vehicle)
 
@@ -140,8 +157,32 @@ def test_it_reads_every_servo_function_before_it_flies(database):
     vehicle.answer(loop)
     clock.t += 0.6
     loop.refresh()
-    assert database.read("ILCAPS")[0] == "HDG,TRK,ALT,VS"
+    # No altitude datum yet (SITLAP1): no vertical target is offered.
+    assert database.read("ILCAPS")[0] == "HDG,TRK"
     assert database.read("ILMSG")[0] == "ENG refused: servo outputs not read yet"
+    database.write("BARO", 29.92)
+    database.write("ALT", 8500.0)
+    for _ in range(3):
+        loop.position(int(round(8350 * 304.8)))
+        clock.t += 1.0
+        vehicle.beat(loop)
+    assert database.read("ILCAPS")[0] == "HDG,TRK,ALT,VS"
+
+
+def test_until_the_datum_is_taken_ilcaps_offers_no_vertical_target(database):
+    # SITLAP1 rehearsal 6: APCAPS offered AP a second after the link opened,
+    # and the engage was refused for want of the altitude datum.
+    parent = Recorder()
+    clock = Clock()
+    loop = mil.InnerLoop(parent, clock=clock)
+    vehicle = Vehicle()
+    vehicle.beat(loop)
+    loop.poll(vehicle)
+    vehicle.answer(loop)
+    clock.t += 0.6
+    vehicle.beat(loop)
+    assert database.read("ILCAPS")[0] == "HDG,TRK"
+    assert database.read("ILMSG")[0] == "No altitude datum yet"
 
 
 def test_an_unanswered_servo_is_asked_again_and_17_to_32_only_once(database):
@@ -221,7 +262,9 @@ def test_eng_not_taken_is_said_after_retries(database):
     vehicle.stubborn = True
     send(database, "ENG")
     loop.poll(vehicle)
-    for _ in range(70):
+    for i in range(70):
+        if i % 5 == 4:      # the guidance computer's 2 Hz targets
+            send(database, Target("ALT", (8500,)))
         clock.t += 0.1
         if round(clock.t * 10) % 10 == 0:
             vehicle.beat(loop)
@@ -319,8 +362,38 @@ def test_alt_is_sent_in_arduplanes_datum(database):
     loop.poll(vehicle)
     assert vehicle.commands() == [("alt", pytest.approx(8850 * FT))]
     clock.t += 0.6
+    vehicle.nav(loop)
     loop.refresh()
     assert database.read("ILVERT")[0] == "ALT 9000"
+
+
+def test_ilvert_is_what_arduplane_reports_flying_not_what_was_sent(database):
+    # SITLAP1: alt_error read back. A command acknowledged and not taken
+    # leaves ArduPlane on its old target, and ILVERT says so.
+    loop, vehicle, clock, _parent = make(database)
+    engage(database, loop, vehicle, clock)
+    vehicle.nav(loop)
+    clock.t += 0.6
+    vehicle.beat(loop)
+    assert database.read("ILVERT")[0] == "", "no vertical target yet"
+    vehicle.deaf = True
+    send(database, Target("ALT", (9000,)))
+    loop.poll(vehicle)
+    vehicle.nav(loop)
+    clock.t += 0.6
+    vehicle.beat(loop)
+    assert database.read("ILVERT")[0] == "ALT 8500", "its own altitude, made indicated"
+    vehicle.deaf = False
+    send(database, Target("ALT", (9000,)))
+    loop.poll(vehicle)
+    vehicle.nav(loop)
+    clock.t += 0.6
+    vehicle.beat(loop)
+    assert database.read("ILVERT")[0] == "ALT 9000"
+    # Old NAV_CONTROLLER_OUTPUT is no echo.
+    clock.t += mil.NAV_HOLD_S + 0.1
+    vehicle.beat(loop)
+    assert database.read("ILVERT")[0] == ""
 
 
 def test_vs_is_a_ramp_at_2_hz_stopped_at_the_altitude(database):
@@ -328,13 +401,15 @@ def test_vs_is_a_ramp_at_2_hz_stopped_at_the_altitude(database):
     engage(database, loop, vehicle, clock)
     send(database, Target("VS", (600, 8600)))       # own datum limit 8450
     loop.poll(vehicle)
-    run(loop, vehicle, clock, 15)
+    run(loop, vehicle, clock, 15, resend=(database, Target("VS", (600, 8600))))
     alts = [s[1] / FT for s in vehicle.commands()]
     assert alts[0] == pytest.approx(8350.0)          # from ArduPlane's altitude
     steps = [b - a for a, b in zip(alts, alts[1:]) if b > a]
     assert steps and max(steps) == pytest.approx(600 / 60 * 0.5, abs=0.2)
     assert max(alts) == pytest.approx(8450.0)        # never past the limit
     assert 25 <= len(alts) <= 32                     # 2 Hz over 15 s
+    vehicle.nav(loop)
+    vehicle.beat(loop)
     assert database.read("ILVERT")[0] == "VS 600 8600"
 
 
@@ -361,6 +436,9 @@ def test_with_alt_invalid_the_target_is_held_and_never_recomputed(database):
     loop.poll(vehicle)
     assert vehicle.sent == [("alt", pytest.approx(8850 * FT))]
     assert database.read("ILMSG")[0] == "ALT refused: no altitude"
+    vehicle.nav(loop)
+    clock.t += 0.6
+    loop.refresh()
     assert database.read("ILVERT")[0] == "ALT 9000"
     # And the offset does not follow while ALT is bad.
     loop.position(int(round(8000 * 304.8)))
@@ -457,3 +535,30 @@ def test_without_inner_loop_the_plugin_is_the_autopilot_source(database):
     thread.run()
     assert thread.inner_loop is None
     assert thread.autopilot is not None
+
+
+def test_engaged_with_no_ilcmd_for_2_s_it_goes_back_to_manual(database):
+    # SITLAP1: ArduPlane holds its last target in GUIDED with no timeout
+    # (AFC8). With the guidance computer gone quiet, the inner loop lets go.
+    loop, vehicle, clock, _parent = make(database)
+    engage(database, loop, vehicle, clock)
+    send(database, Target("HDG", (90.0, 20.0)))
+    for _ in range(6):
+        run(loop, vehicle, clock, 1.0, resend=(database, Target("HDG", (90.0, 20.0))))
+        vehicle.beat(loop)
+    assert vehicle.mode == GUIDED, "the 2 Hz send keeps it engaged"
+    assert database.read("ILENG")[0] is True
+    run(loop, vehicle, clock, 1.0)
+    vehicle.beat(loop)
+    run(loop, vehicle, clock, inner_loop.COMMAND_LOSS_S - 0.8)
+    assert vehicle.sent[-1] == ("mode", MANUAL)
+    vehicle.beat(loop)
+    assert database.read("ILENG")[0] is False
+    assert database.read("ILMSG")[0] == "Commands stopped"
+    # Asked to engage and never sent a target: the same.
+    loop, vehicle, clock, _parent = make(database)
+    vehicle.stubborn = True
+    send(database, "ENG")
+    loop.poll(vehicle)
+    run(loop, vehicle, clock, inner_loop.COMMAND_LOSS_S + 0.2)
+    assert loop.wanted is False
