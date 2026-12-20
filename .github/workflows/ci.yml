@@ -441,6 +441,47 @@ jobs:
         path: reports/sim_flights.json
         retention-days: 90
 
+  # FGCCI (fix-gateway#620): one scripted ILCMD sequence (engage, roll to a bank
+  # and back, a climb rate and back, release) flown through FGC1's inner-loop
+  # interface on the stand-in and then on ArduPlane SITL's own plane model,
+  # headless, behind the real MAVLink plugin (doc/flight_guidance.md 3.5). The
+  # official SITL build is fetched and checked against tests/sitl/pins.json,
+  # never vendored (section 10). Every run, PR or not: it takes a few minutes
+  # beside a build job that takes far longer. tests/sitl/README.md runs it by hand.
+  sitl-inner-loop:
+    name: Inner loop on ArduPlane SITL
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+    - uses: actions/checkout@v6
+    - name: Set up Python 3.12
+      uses: actions/setup-python@v6
+      with:
+        python-version: "3.12"
+        cache: 'pip'
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -e .
+    - name: Cache the pinned SITL build
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/fixgw-sitl
+        key: sitl-${{ hashFiles('tests/sitl/pins.json') }}
+    - name: The sequence on the stand-in inner loop
+      run: python -m tests.sitl.run --inner-loop standin --out reports/sitl --summary "$GITHUB_STEP_SUMMARY"
+    - name: The sequence on ArduPlane SITL
+      run: python -m tests.sitl.run --inner-loop sitl --out reports/sitl --summary "$GITHUB_STEP_SUMMARY"
+    - name: Keep the SITL run
+      if: always()
+      uses: actions/upload-artifact@v6
+      with:
+        name: sitl-inner-loop
+        path: reports/sitl/
+        retention-days: 30
+
   windows-checkout:
     # TESS6e (AER-7392): the tree must check out on Windows. The build job's name
     # check catches reserved device names; this catches anything else Windows
