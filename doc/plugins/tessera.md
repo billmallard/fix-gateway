@@ -9,7 +9,8 @@ panel on the Beelink bench; the results are under "On a real panel" below.
 TESS3 (AER-6960) added the pages and the rail, TESS5 (AER-7033) the
 autopilot page, TESS7 (AER-7035) the flight plan page, TESS6 (AER-7228) the
 COM page, one page for both radios since TESS6f (AER-7528), AUD2
-(AER-7458) the audio page, and NAVR2 (AER-7760) the NAV page.
+(AER-7458) the audio page, NAVR2 (AER-7760) the NAV page, and XPDR2
+(AER-8475) the transponder page, first on the rail in place of the spike page.
 
 Tessera is open "Stream Deck" firmware (MIT) for the GUITION JC1060P470C, an
 ESP32-P4 board with a 7 in, 1024x600 capacitive touch screen. The plugin was
@@ -32,8 +33,8 @@ Then set the port in `connections/tessera.yaml`:
 | Option | Default | Meaning |
 |---|---|---|
 | `port` | `/dev/ttyACM0` | The panel's USB serial port. A udev symlink is steadier. |
-| `pages` | (shipped: `page.yaml`, `map.yaml`, `autopilot.yaml`, `flightplan.yaml`, `com.yaml`, `nav.yaml` and `audio.yaml`) | The pages in rail order, each `{file: PATH, icon: lc:XXXX}`, relative to the config directory. See "Pages and the rail". |
-| `page` | `tessera/page.yaml` | One page file instead of `pages`. Give one or the other. |
+| `pages` | (shipped: `xpdr.yaml`, `map.yaml`, `autopilot.yaml`, `flightplan.yaml`, `com.yaml`, `nav.yaml` and `audio.yaml`) | The pages in rail order, each `{file: PATH, icon: lc:XXXX}`, relative to the config directory. See "Pages and the rail". |
+| `page` | `tessera/xpdr.yaml` | One page file instead of `pages`. Give one or the other. |
 | `min_refresh` | `0.1` | Minimum seconds between page pushes. |
 | `identify_interval` | `10.0` | Seconds between the `get_info` asks that catch a restart or a hang. |
 | `reconnect_interval` | `2.0` | Seconds between attempts to open the port. |
@@ -48,7 +49,7 @@ mixer or status button:
 
 ```yaml
 pages:
-  - file: tessera/page.yaml
+  - file: tessera/xpdr.yaml
   - file: tessera/map.yaml
     icon: "lc:e110"  # map
   - file: tessera/autopilot.yaml
@@ -76,9 +77,9 @@ pages:
 - **The knob follows the page.** A page file's `focus` names a bool key. A rail
   tap onto the page pulses it, True then False, as a key's `press: {pulse: KEY}`
   does. The shipped pages name pyEfis's focus buttons (pyEfis `focus` action,
-  AER-6630): the first page `TSBTN136` (`baro-focus`), the map page `TSBTN139`
-  (`map-range-focus`). So a tap on the map button gives the knob to the map
-  range. A tap on the page already shown gives the knob back to it. Connecting,
+  AER-6630): the map page `TSBTN139` (`map-range-focus`), the NAV page
+  `TSBTN164` (`nav1-standby-focus`). So a tap on the map button gives the knob
+  to the map range. The first page, XPDR, has none. A tap on the page already shown gives the knob back to it. Connecting,
   reconnecting and a panel restart pulse nothing, so the knob stays where the
   pilot left it. A page with no `focus` leaves the knob alone.
 - **The chosen page outlives an unplug or a panel restart.** The panel keeps no
@@ -94,8 +95,9 @@ pages:
 
 **Rail budget.** The rail has 7 slots (`protocol.RAIL_MAX`, the firmware's
 `DECK_RAIL_MAX`), and a connection that lists more pages fails at start-up.
-The shipped rail uses all 7: the keys page, MAP, AUTOPILOT, FLIGHT PLAN, COM,
-NAV (NAVR2) and AUDIO. The
+The shipped rail uses all 7: XPDR (the keys button), MAP, AUTOPILOT, FLIGHT
+PLAN, COM, NAV (NAVR2) and AUDIO. XPDR2 took the slot of the TESS1 spike page
+(Bill, 2026-12-20). The
 firmware stays unchanged (Bill, 2026-11-26), so the rail does not grow: a new
 page combines with a page already on the rail, as COM1 and COM2 became one COM
 page (TESS6f), or replaces one. A test fails if the shipped
@@ -179,7 +181,9 @@ because a north-up map draws it as the centred rose (NDNUP1). Drawn by the firmw
 ## The page file
 
 The panel has 18 keys, 6 across and 3 down. Id 1 is top left, and id 7 starts
-the second row. The shipped page, `config/tessera/page.yaml`, shows baro,
+the second row. The TESS1 spike page, the first page until the transponder
+took its slot (XPDR2) and now the plugin tests' page
+(`tests/plugins/tessera/spike_page.yaml`), shows baro,
 heading bug, course and map range, with baro and heading keys. A press on
 the HDG BUG key pulses `TSBTN132`, pyEfis's `heading-bug-focus` button, which
 gives pyEfis's knob to the heading bug as a touch on its readout would
@@ -285,6 +289,74 @@ The shipped page with sample values, as the panel firmware's own renderer
 draws it (`images/tessera/README.md` has the commands):
 
 ![The spike page on the panel](images/tessera/spike_page.png)
+
+## The XPDR page
+
+`config/tessera/xpdr.yaml` (XPDR2, AER-8475) is the transponder of
+`doc/transponder_keys.md` (XPDR1), laid out as `doc/transponder_control_spec.md`
+section 11 proposes. It is the first page of the shipped rail, the keys button
+at its top, in the slot the TESS1 spike page held (Bill, 2026-12-20, AER-8519),
+so a swipe right also opens it. Its keys are fixed by us, and the configurator
+does not edit them (TESS8). It has no `focus`: nothing on it takes the knob,
+so opening it leaves the knob where it was. Every value and lamp is the
+transponder's report; a press only writes an `XPDRCMD` verb.
+
+| Key | Shows | A press |
+|---|---|---|
+| 1: CODE | `XPDRCODE` as four digits; the digits entered, or the code sent, in the edit colour | nothing |
+| 2: IDENT | lit while `XPDRIDENT` is true | `IDENT`, one per press |
+| 3: VFR | VFR | `VFR`: the transponder sets its own VFR code; drops the digits entered |
+| 4: CLR | CLR, with the firmware's long-press ring in its corner | takes the last digit off; a long press takes them all |
+| 5 to 8: STBY, ON, ALT, OFF | lit while `XPDRMODE` is that mode, the label ACTIVE | `MODE STBY`, `MODE ON`, `MODE ALT`, `MODE OFF` |
+| 9 to 16 | the digits 0 to 7 | one digit of the code |
+| 17: MODE / REPLY | `XPDRMODE` by name, GND and TEST included; the ring lit while `XPDRREPLY` is true | nothing |
+| 18: MENU | the gear | pulses `SYSMENU` |
+
+As the firmware's own renderer draws it (`images/tessera/README.md` has the
+commands), with the rail's keys button lit. Left to right, top to bottom: 1200
+in ALT, replying; two digits entered; the code sent, before the transponder
+reports it; 7700 with IDENT active:
+
+![The XPDR page, entering a code](images/tessera/xpdr_states.png)
+
+7777 in STBY; GND, which lights no mode key; X-Plane's transponder failed;
+every transponder key old:
+
+![The XPDR page, special codes, a failure and stale data](images/tessera/xpdr_annunciation.png)
+
+- **A code is sent whole** (spec 5.2; AIM 4-1-20.e.1, so a routine change
+  never passes through 7500, 7600 or 7700). The digits show in cyan, the
+  colour pyEfis's `com_radio` gives the knob's target while it tunes, with
+  dashes for those still to come (`45--`) and ENTER CODE under them. The
+  fourth digit writes one `"<seq> CODE dddd"`, and the key shows that code
+  under CODE SENT until `XPDRCODE` reports it, good, or 2 s pass
+  (`page.SETTLE_S`, the adapter's settle time). Then it shows the report:
+  a refused code shows the old code again.
+- **The digits are the head's own**, never written. 10 s without an edit
+  (`page.ENTRY_DROP_S`, a head setting; no FAA source gives one) or any rail
+  tap, this page's own included, drops them, and the report shows. VFR drops them too. IDENT and the
+  mode keys leave them.
+- **No code is refused.** 7700 is entered like any other code.
+  `XPDRSPECIAL` is annunciated on the code: 7500, 7600-7677 and 7700-7776 red with HIJACK, RADIO or EMERG under
+  them, 7777 amber with RESERVED (spec 5.3). An old, bad or failed
+  `XPDRSPECIAL` draws a good code amber under CODE, neither an emergency nor
+  none. A stale code itself stays up in amber, as every value on the head
+  does; failed or bad, it is red dashes. No CAS line (spec section 12,
+  Bill's).
+- **A mode key acts on what it shows**, as every lamp on the head: while
+  `XPDRMODE` is old, bad or failed the four read NO DATA and a press writes
+  nothing. GND and TEST light none of them; key 17 names them.
+- **Not on the head:** the pressure altitude the box reports (`XPDRALT`, no
+  writer on the sim bench), ADS-B Out (`XPDRADSB`) and the flight ID
+  (`XPDRFLTID`, `FLTID`): the spec's 18 keys have no room. The glass
+  instrument (XPDR3) carries them.
+
+- **What the spike page did.** Its baro, heading bug, course and CDI source
+  keys are on pyEfis's glass and knob, as before the head; heading-bug focus
+  is also the AUTOPILOT page's HDG BUG key, and map range and its focus are
+  on the MAP page. An edited `connections/tessera.yaml` that still lists
+  `tessera/page.yaml` loads the installed copy with a warning, as the
+  retired COM pages do.
 
 ## The autopilot page
 
@@ -458,8 +530,7 @@ A real radio's plugin writes it. `COMSQUELCHd` is pyEfis's squelch setting
 
 `config/tessera/nav.yaml` (NAVR2, AER-7760) is a fixed page for both NAV
 radios of `doc/nav_radio_keys.md` (NAVR1), laid out as the COM page: NAV1 in
-keys 1 to 6, NAV2 in keys 7 to 12, the transponder's code at 13 and MENU at
-18. Its second view, XPDR, is the transponder ("The transponder view"). It is
+keys 1 to 6, NAV2 in keys 7 to 12, the third row empty bar MENU at 18. It is
 the sixth page of the shipped rail, between COM and AUDIO (Lucide `compass`,
 `lc:e09b`). Every value is the radio's own report; a press only asks the
 radio.
@@ -471,7 +542,6 @@ radio.
 | 3, 9: NAVn STANDBY | `NAVnSTDFREQ`, MHz | pulses `TSBTN164` (NAV1) or `TSBTN165` (NAV2): pyEfis's knob takes that standby frequency, outer ring MHz, inner knob 50 kHz |
 | 4, 10: IDENT | `NAVnID`, the ident the receiver decodes | nothing |
 | 5, 6, 11, 12 | spare | |
-| 13: XPDR | `XPDRCODE`, annunciated as on the XPDR view | shows the XPDR view |
 
 The page and the seven-page rail, as the firmware's own renderer draws it
 (`images/tessera/README.md` has the commands). Left, both radios receiving a
@@ -504,64 +574,6 @@ station; right, NAV2 on a channel with no station, its IDENT blank:
 
 On the sim bench X-Plane is the receiver (`xplane.rst`, "nav"), and its
 `navn_nav_id` stands in for the decode.
-
-### The transponder view
-
-The NAV page's second view, XPDR (XPDR2, AER-8475), is the transponder of
-`doc/transponder_keys.md` (XPDR1), laid out as `doc/transponder_control_spec.md`
-section 11 proposes. It is a view, not a page, because the rail has no
-eighth slot ("Rail budget"): key 13 of the NAV view opens it, and a tap on
-the rail's NAV button comes back. Every value and lamp is the transponder's
-report; a press only writes an `XPDRCMD` verb.
-
-| Key | Shows | A press |
-|---|---|---|
-| 1: CODE | `XPDRCODE` as four digits; the digits entered, or the code sent, in the edit colour | nothing |
-| 2: IDENT | lit while `XPDRIDENT` is true | `IDENT`, one per press |
-| 3: VFR | VFR | `VFR`: the transponder sets its own VFR code; drops the digits entered |
-| 4: CLR | CLR, with the firmware's long-press ring in its corner | takes the last digit off; a long press takes them all |
-| 5 to 8: STBY, ON, ALT, OFF | lit while `XPDRMODE` is that mode, the label ACTIVE | `MODE STBY`, `MODE ON`, `MODE ALT`, `MODE OFF` |
-| 9 to 16 | the digits 0 to 7 | one digit of the code |
-| 17: MODE / REPLY | `XPDRMODE` by name, GND and TEST included; the ring lit while `XPDRREPLY` is true | nothing |
-| 18: MENU | the gear | pulses `SYSMENU` |
-
-As the firmware's own renderer draws it (`images/tessera/README.md` has the
-commands). Left to right, top to bottom: the NAV view with the code on key 13;
-the XPDR view at 1200 in ALT, replying; two digits entered; the code sent,
-before the transponder reports it:
-
-![The XPDR view, entering a code](images/tessera/xpdr_states.png)
-
-7700 with IDENT active; 7777 in STBY; GND, which lights no mode key; every
-transponder key old:
-
-![The XPDR view, special codes and stale data](images/tessera/xpdr_annunciation.png)
-
-- **A code is sent whole** (spec 5.2; AIM 4-1-20.e.1, so a routine change
-  never passes through 7500, 7600 or 7700). The digits show in cyan, the
-  colour pyEfis's `com_radio` gives the knob's target while it tunes, with
-  dashes for those still to come (`45--`) and ENTER CODE under them. The
-  fourth digit writes one `"<seq> CODE dddd"`, and the key shows that code
-  under CODE SENT until `XPDRCODE` reports it, good, or 2 s pass
-  (`page.SETTLE_S`, the adapter's settle time). Then it shows the report:
-  a refused code shows the old code again.
-- **The digits are the head's own**, never written. 10 s without an edit
-  (`page.ENTRY_DROP_S`, a head setting; no FAA source gives one) or any rail
-  tap drops them, and the report shows. VFR drops them too. IDENT and the
-  mode keys leave them.
-- **No code is refused.** 7700 is entered like any other code.
-  `XPDRSPECIAL` is annunciated on the code, here and on the NAV view's key
-  13: 7500, 7600-7677 and 7700-7776 red with HIJACK, RADIO or EMERG under
-  them, 7777 amber with RESERVED (spec 5.3). An old, bad or failed
-  `XPDRSPECIAL` draws a good code amber under CODE, neither an emergency nor
-  none. No CAS line (spec section 12, Bill's).
-- **A mode key acts on what it shows**, as every lamp on the head: while
-  `XPDRMODE` is old, bad or failed the four read NO DATA and a press writes
-  nothing. GND and TEST light none of them; key 17 names them.
-- **Not on the head:** the pressure altitude the box reports (`XPDRALT`, no
-  writer on the sim bench), ADS-B Out (`XPDRADSB`) and the flight ID
-  (`XPDRFLTID`, `FLTID`): the spec's 18 keys have no room. The glass
-  instrument (XPDR3) carries them.
 
 ## The audio page
 

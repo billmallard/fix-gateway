@@ -7,6 +7,12 @@ kind. The cases ran 01:10:37-01:11:16Z in the paused hold after placement (drive
 as the profile says it will. It ran fix-gateway `e3f6b7fe`. Its `src/` tree, `df74338e`, is the
 same as that of `f05a33ff` on this branch, the commit that holds the kit.
 
+**Layout at the time.** The run had the 18 keys as the second view of the NAV page,
+opened by NAV key 13 (case V), so its frames read NAV in the header. Bill then moved them to
+the rail's first slot as `config/tessera/xpdr.yaml` (2026-12-20, AER-8519). The keys, their
+ids and `page.py` are unchanged by the move, so every case below holds on the new page. Case V
+has no counterpart there: the page is the first one, so the panel opens on it.
+
 ## Results (`run1-97fcb5931592/steps.jsonl`): 16 PASS, 1 not testable in the hold
 
 Each case is a key press on the Tessera panel. It is judged first on X-Plane's own datarefs,

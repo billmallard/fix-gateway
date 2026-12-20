@@ -132,8 +132,8 @@ names the installation. The parameters are canfix-spec's as XPDR5 merged them
 
 ## Heads
 
-The Tessera head's transponder is the NAV page's XPDR view (XPDR2,
-`doc/plugins/tessera.md`, "The transponder view"): it writes only `XPDRCMD`,
+The Tessera head's transponder is the XPDR page, the rail's first (XPDR2,
+`doc/plugins/tessera.md`, "The XPDR page"): it writes only `XPDRCMD`,
 sends a code whole on the fourth digit, and annunciates `XPDRSPECIAL`.
 
 ## Not here

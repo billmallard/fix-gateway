@@ -383,19 +383,20 @@ g = Image.new('RGB', (a.width * 2 + 8, a.height), 'white')
 g.paste(a, (0, 0)); g.paste(b, (a.width + 8, 0)); g.save('nav_page.png')"
 ```
 
-## The transponder view (XPDR2, AER-8475)
+## The XPDR page (XPDR2, AER-8475)
 
 `xpdr_states.png` and `xpdr_annunciation.png` are the shipped
-`config/tessera/nav.yaml` with the seven-page rail and the NAV button lit,
-four 1024x600 renders each, 2 by 2 (8 px white gutter). Drawn by the same
-renderer and rail patch, built with gcc on the Beelink.
+`config/tessera/xpdr.yaml`, the rail's first page, with the seven-page rail
+(`rail_xpdr.json`) and the keys button lit. Each is four 1024x600 renders,
+2 by 2 (8 px white gutter), drawn by the same renderer and rail patch, built
+with gcc on the Beelink.
 
-- `xpdr_states.png`: the NAV view with the code on key 13; the XPDR view at
-  1200 in ALT, replying; two digits entered (`45--`, ENTER CODE); the code sent
-  (4521, CODE SENT) before the transponder reports it.
-- `xpdr_annunciation.png`: 7700 (EMERG, red) with IDENT active; 7777
-  (RESERVED, amber) in STBY, not replying; GND, which lights no mode key; every
-  transponder key old (amber, NO DATA).
+- `xpdr_states.png`: 1200 in ALT, replying; two digits entered (`45--`,
+  ENTER CODE); the code sent (4521, CODE SENT) before the transponder reports
+  it; 7700 (EMERG, red) with IDENT active.
+- `xpdr_annunciation.png`: 7777 (RESERVED, amber) in STBY, not replying; GND,
+  which lights no mode key; every transponder key failed (red dashes, NO DATA);
+  every transponder key old (amber, NO DATA).
 
 ```sh
 # After steps 1 to 5 and the rail patch above, from a fix-gateway checkout:
@@ -403,9 +404,9 @@ PYTHONPATH=src python3 doc/plugins/images/tessera/xpdr_layouts.py $D/xpdr
 cd $D/xpdr && mkdir -p out && $D/build/render_screens xpdr.txt
 python3 -c "
 from PIL import Image
-names = ['xpdr_nav', 'xpdr_rest', 'xpdr_entering', 'xpdr_sent',
-         'xpdr_emerg', 'xpdr_reserved', 'xpdr_gnd', 'xpdr_stale']
-w, h = Image.open('out/xpdr_nav.ppm').size
+names = ['xpdr_rest', 'xpdr_entering', 'xpdr_sent', 'xpdr_emerg',
+         'xpdr_reserved', 'xpdr_gnd', 'xpdr_failed', 'xpdr_stale']
+w, h = Image.open('out/xpdr_rest.ppm').size
 for sheet, group in (('xpdr_states.png', names[:4]), ('xpdr_annunciation.png', names[4:])):
     g = Image.new('RGB', (w * 2 + 8, h * 2 + 8), 'white')
     for i, n in enumerate(group):
