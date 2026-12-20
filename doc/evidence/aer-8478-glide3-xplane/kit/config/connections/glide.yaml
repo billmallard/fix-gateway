@@ -1,6 +1,7 @@
 # AER-8478 (GLIDE3) sim-bench evidence: the glide plugin on the private
 # gateway, for X-Plane's Laminar SR22. The numbers are the Cirrus SR22 POH's,
-# not measured in X-Plane: best glide 88 KIAS (IAS.Vg, init_data/custom.ini)
+# not measured in X-Plane: best glide 88 KIAS, flown here at 95 (IAS.Vg, init_data/custom.ini: 88 left too
+# little margin over the bench's 78 KIAS guard)
 # and about 8.8:1. The run measures the ratio X-Plane actually flies, and
 # the analysis replays the march with it, so model error and arithmetic
 # error are told apart. Arrival height 1,000 ft (Garmin's ring definition);

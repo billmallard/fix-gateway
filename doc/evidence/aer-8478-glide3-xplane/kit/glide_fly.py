@@ -12,7 +12,7 @@ the AER-8181 kit wrote its failure:
   cruise 30 s level on the air-start heading.
   away   turn right 90 deg, under power, level; then 30 s straight.
   cut    engine failed (rel_engfai0 = 6), throttle idle. VS mode, and the
-         descent rate trimmed every 0.5 s for 88 KIAS (IAS.Vg). 45 s straight.
+         descent rate trimmed every 0.5 s for 95 KIAS (IAS.Vg). 45 s straight.
   turn   toward KSMX: the bug walked to its bearing, the shorter way.
   glide  then a constant true track (the bearing at the turn's end, the bug
          corrected for drift), until the height above the terrain (the
@@ -52,7 +52,7 @@ XP = (sys.argv[1], int(sys.argv[2]))
 DRY = "--dry" in sys.argv
 KSMX = (34.89892, -120.45758, 261.0)       # lat, lon, field elevation ft (NASR pack)
 WIND_FROM, WIND_KT = 120.0, 15.0           # true; a tailwind toward KSMX
-VG, VY, CRUISE_ALT = 88.0, 100.0, 9000.0
+VG, VY, CRUISE_ALT = 95.0, 100.0, 9000.0     # VG = IAS.Vg on the private gateway
 ARRIVAL_FT = 1000.0
 MS_PER_KT = 0.514444
 FT_PER_M = 3.28084
@@ -189,6 +189,7 @@ class Pilot:
         self.vvi = 0.0
         self.mode = None
         self.target = None
+        self.last_ias = None
 
     def bug(self, hdg_mag):
         dref("xpbench/ap/bug_target", hdg_mag % 360)
@@ -217,14 +218,20 @@ class Pilot:
         self.mode, self.target = "vs", speed_kias
 
     def trim_speed(self, dt):
-        """Pitch for speed: too fast, raise the rate; too slow, lower it."""
+        """Pitch for speed, damped: too fast or speeding up, raise the rate;
+        too slow or slowing, lower it. At most 150 fpm a step. Run 2
+        (session 7f79b4747a89) used 25 fpm per kt per s with no damping and
+        swung 95 -> 78 KIAS into the bench's low-airspeed guard."""
         if self.mode != "vs" or self.target is None:
             return
-        err = truth["ias"] - self.target
-        gain = 60.0 if err < -4 else 25.0
-        self.vvi = max(-2500.0, min(1200.0, self.vvi + gain * err * dt))
-        if truth["ias"] < 82.0:
-            self.vvi = min(self.vvi, -1500.0)
+        ias = truth["ias"]
+        rate = (ias - self.last_ias) / dt if self.last_ias is not None and dt > 0 else 0.0
+        self.last_ias = ias
+        err = ias - self.target
+        step = max(-150.0, min(150.0, dt * (8.0 * err + 40.0 * rate)))
+        self.vvi = max(-2500.0, min(1200.0, self.vvi + step))
+        if ias < self.target - 6.0:
+            self.vvi = min(self.vvi, -1800.0)
         dref("sim/cockpit2/autopilot/vvi_dial_fpm", self.vvi)
 
     def track(self, trk_true):

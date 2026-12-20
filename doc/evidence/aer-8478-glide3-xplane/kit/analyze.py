@@ -37,7 +37,7 @@ from fixgw.plugins.glide.packs import TerrainSampler  # noqa: E402
 KSMX = (34.89892, -120.45758, 261.0)
 FT_PER_M = 3.28084
 CFG = yaml.safe_load(open(os.path.join(D, "config", "connections", "glide.yaml")))["glide"]
-VG = 88.0
+VG = 95.0
 
 
 def f(x):
