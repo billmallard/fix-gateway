@@ -1,0 +1,819 @@
+#  SPDX-License-Identifier: GPL-2.0-or-later
+#
+#  The guidance computer, stage 1 (SITLAP1, AER-8434; fix-gateway#594;
+#  doc/flight_guidance.md, BRF33).
+
+"""The GA modes over a swappable inner loop.
+
+The pilot asks on ``APCMD`` and sets ``HEADBUG``, ``ALTSEL`` and ``VSSEL``.
+This module decides the modes and turns them into inner-loop requests on
+``ILCMD`` (``fixgw.inner_loop``): a heading or track at a bank limit, and an
+altitude or a vertical speed. It writes the autopilot state, flight director
+and health keys of ``doc/autopilot_keys.md`` from what the inner loop reports
+it is flying, never from what was asked.
+
+Stage 1 flies AP, ROL, HDG, VS, ALT, the capture at ``ALTSEL``, LVL and DISC
+(``APCAPS`` ``AP,LVL,HDG,VS,ALT,DISC``, decision D3). NAV is SITLNAV1's, the
+flight director alone FGCFD's, the monitor's alerts FGCMON's.
+
+The rules, each from the brief:
+
+- **The mode shown is the mode taken** (section 7.1). A new lateral or
+  vertical mode is annunciated only when the inner loop echoes its target
+  on ``ILLAT`` or ``ILVERT``, and ``AP`` only when ``ILENG`` is true as well.
+  A request not taken within ``take_s`` is refused on ``APMSG``, the mode
+  before it is restored, and an engage that does not take is disengaged.
+- **AP engages in ROL and VS** (sections 4.1, 4.2, D2): wings level, then
+  the track it has; ``VS`` at the current rate to 100 fpm, written to
+  ``VSSEL`` so the box shows what is flown, with ``ALT`` armed when
+  ``ALTSEL`` lies ahead. Refused outside 45 deg of bank or 20 deg of pitch:
+  "Out of limits: use LVL".
+- **HDG** flies the bug, made true with ``MAGVAR``; a bug turned past 180 deg
+  turns the way it moved (4.3). The bank limit is the lesser of 25 deg and
+  standard rate at the true airspeed.
+- **The capture** (4.4): in VS toward ``ALTSEL``, the rate commanded is the
+  lesser of ``VSSEL`` and h / tau, tau twice the inner loop's measured lag;
+  ``APALTCAP`` is true until within 50 ft at under 200 fpm, then ``ALT`` at
+  ``ALTSEL``. The vertical target never passes ``ALTSEL``. A changed
+  ``ALTSEL`` cancels the capture; another vertical mode is refused during it,
+  except ``ALT``.
+- **ALT** holds the current indicated altitude to 10 ft as ``APALTREF``,
+  never ``ALTSEL``.
+- **LVL** (4.6) engages the autopilot if it is off and is never refused for
+  being out of limits: the track re-taken until the bank is under 3 deg,
+  then held; 0 fpm, then the altitude where the climb or descent stopped.
+  ``LVL`` stays on both axes until the pilot picks another mode.
+- **A press toggles**: the active lateral mode cancels to ROL, the active
+  vertical mode to the engage default.
+- **The monitor's inputs** (7.2, 7.3): ``ROLL``, ``PITCH``, ``TRACK``, ``ALT``
+  and ``VS``, from the EFIS's own sensors. ``AP``, ``LVL`` and every mode
+  change are refused while one is old, bad, failed or not yet confirmed by a
+  second write (the first-message rule), and while any of them has the inner
+  loop's own plugin among its writers ("Monitor not independent"). Engaged,
+  a lost input is said on ``APMSG`` and the autopilot stays on.
+- **Disengage**: ``AP`` while engaged and ``DISC`` are the pilot's
+  (``APDISC`` ``PILOT``). The inner loop dropping out (``ILENG`` false), its
+  keys going old (the link), or a change of quorum leader are ``AUTO``
+  (section 2: "Lane change"). An inner loop found engaged that this computer
+  did not engage is disengaged too.
+- **Only the quorum leader** reads requests, commands and writes.
+
+Nothing here names the inner loop's own modes, commands or parameters:
+``tools/check_guidance_imports.py`` fails if it does.
+"""
+
+import collections
+import time
+
+from fixgw import inner_loop
+from fixgw.autopilot import STATE_KEYS, Adapter, BadLine
+from fixgw.autopilot_names import REQUESTS
+from fixgw.inner_loop import Target, echoes, parse_target, request_line
+from fixgw.plugins.guidance import laws
+from fixgw.plugins.guidance.monitor import Lateral, Recovery, Vertical
+
+# What stage 1 flies (section 6), in REQUESTS order.
+BUILT = ("AP", "LVL", "HDG", "VS", "ALT", "DISC")
+
+# The EFIS's own sensors the monitor reads (section 7.2).
+MONITORED = ("ROLL", "PITCH", "TRACK", "ALT", "VS")
+INPUTS = MONITORED + ("HEAD", "TAS", "MAGVAR")
+TARGET_KEYS = ("HEADBUG", "ALTSEL", "VSSEL")
+
+TAKE_S = 2.0            # section 7.1: two heartbeats, four sends
+SEND_S = 0.5            # section 2: requests at 2 Hz
+REFRESH_S = 0.5         # an unchanged state key is rewritten this often
+CAPTURE_LAG_S = 5.8     # AFC8b, the SR22 under SITL (section 4.4)
+CAPTURE_DONE_FT = 50.0
+CAPTURE_DONE_FPM = 200.0
+OVERSHOOT_WATCH_S = 30.0
+ENGAGE_BANK_DEG = 45.0  # section 4.2: outside this, use LVL
+ENGAGE_PITCH_DEG = 20.0
+LEVEL_VS_FPM = 100.0    # LVL: the climb or descent has stopped
+HDG_REWATCH_DEG = 5.0   # a heading sent this far from the last is a new turn
+DISENG_GRACE_S = 3.0    # after a DISENG, the inner loop's ILENG may lag this long
+
+Snapshot = collections.namedtuple("Snapshot", "mode trk_hold turn_dir vs_zero_alt")
+
+
+class Pending:
+    """A request waiting for the inner loop to take it (section 7.1)."""
+
+    def __init__(self, what, now, take_s, before):
+        self.what, self.at, self.deadline = what, now, now + take_s
+        self.before = before
+
+
+class Guidance(Adapter):
+    """The guidance computer. ``parent`` is the plugin (db_read / db_write /
+    db_get_item / db_callback_add / db_callback_del / quorum / log);
+    ``clock`` a monotonic clock in seconds, replaceable for tests. ``tick``
+    runs the laws once; the plugin calls it at 10 Hz."""
+
+    NAME = "guidance"
+    PROVIDES = STATE_KEYS
+    NEEDS = (inner_loop.CMD_KEY,) + inner_loop.STATE_KEYS + INPUTS + TARGET_KEYS
+
+    def __init__(self, parent, config=None, clock=time.monotonic):
+        config = config or {}
+        self.parent = parent
+        self.log = parent.log
+        self.clock = clock
+        self.bank_max = float(config.get("bank_max_deg", laws.BANK_MAX_DEG))
+        self.std_rate = float(config.get("standard_rate_dps", laws.STD_RATE_DPS))
+        self.tau = laws.capture_tau(float(config.get("capture_lag_s", CAPTURE_LAG_S)))
+        self.take_s = float(config.get("take_s", TAKE_S))
+        self.lvl_engages = bool(config.get("lvl_engages", True))
+        self.pilot_disc_s = float(config.get("pilot_disc_s", self.pilot_disc_s))
+        self.trust = {}             # key -> [timestamp, writes since valid]
+        self._reset_modes()
+        self.engaging = None        # Pending engage
+        self.leader = None
+        self.last_send = None
+        self.last_write = None
+        self.published = None
+        self.sent = {"lat": collections.deque(maxlen=8),
+                     "vert": collections.deque(maxlen=8)}
+        self.monitor_lost = False
+        self.echo_flag = {}
+        self.diseng_at = None
+        self.orphan_said = False
+        self.lat_watch = self.vert_watch = None
+        self.recovery = None
+        self.overshoot = None
+        self.status = {"mistracks": [], "lvl": [], "captures": []}
+        self._open()
+
+    def _reset_modes(self):
+        self.eng = False
+        self.lat = self.vert = ""           # the modes commanded
+        self.lat_shown = self.vert_shown = ""
+        self.lat_pending = self.vert_pending = None
+        self.trk_hold = None                # true deg; None while re-taking
+        self.turn_dir = None
+        self.last_bug = None
+        self.hdg_sent = None                # magnetic deg last sent in HDG
+        self.vs_zero_alt = None             # VS 0's fixed altitude
+        self.capturing = False
+        self.cap_target = None
+        self.cap_rate = 0
+        self.altref = None
+        self.lvl_alt = False                # LVL past 0 fpm, holding altref
+
+    # ------------------------------------------------------------------
+    # The bus
+    # ------------------------------------------------------------------
+    def _item(self, key):
+        return self.parent.db_get_item(key)
+
+    def _valid(self, key):
+        """The value, or None when old, bad, failed or never written."""
+        item = self._item(key)
+        value, _ann, old, bad, fail, _sec = item.value
+        if not item.written or old or bad or fail:
+            return None
+        return value
+
+    def _trusted(self, key):
+        """A monitored value, only from its second write since it was last
+        invalid: a value written before its source's first real message is
+        not the airplane (section 7.2, the first-message rule)."""
+        item = self._item(key)
+        value = self._valid(key)
+        seen = self.trust.setdefault(key, [None, 0])
+        if value is None:
+            seen[:] = [None, 0]
+            return None
+        if item.timestamp != seen[0]:
+            seen[0] = item.timestamp
+            seen[1] += 1
+        return value if seen[1] >= 2 else None
+
+    def _target(self, key):
+        """A pilot setting, None until written: tol 0 reads an unwritten
+        key as a healthy 0 (Architecture, on fix-gateway#594)."""
+        item = self._item(key)
+        value, _ann, _old, bad, fail, _sec = item.value
+        if not item.written or bad or fail:
+            return None
+        return value
+
+    def _inputs(self):
+        i = {k: self._trusted(k) for k in MONITORED}
+        for k in ("HEAD", "TAS", "MAGVAR"):
+            i[k] = self._valid(k)
+        for k in TARGET_KEYS:
+            i[k] = self._target(k)
+        i["ok"] = all(i[k] is not None for k in MONITORED)
+        return i
+
+    def _inner(self):
+        """What the inner loop reports, or None for a key gone old. Each
+        key by name: the writer register's scan sees a read only so."""
+        v = self._valid
+        return {"ILENG": v("ILENG"), "ILLAT": v("ILLAT"), "ILVERT": v("ILVERT"),
+                "ILROLL": v("ILROLL"), "ILPITCH": v("ILPITCH"),
+                "ILCAPS": v("ILCAPS"), "ILMSG": v("ILMSG")}
+
+    def _send(self, what):
+        line = self._read("ILCMD")
+        try:
+            seq = int(str(line).split()[0])
+        except (IndexError, ValueError):
+            seq = 0
+        seq = seq + 1 if seq < 2147483647 else 1
+        self.parent.db_write("ILCMD", request_line(seq, what))
+        if what == inner_loop.DISENGAGE:
+            self.diseng_at = self.clock()
+        if isinstance(what, Target):
+            self.sent["lat" if what.lateral else "vert"].append((self.clock(), what))
+
+    # ------------------------------------------------------------------
+    # The 10 Hz cycle
+    # ------------------------------------------------------------------
+    def tick(self):
+        if not self.enabled:
+            return
+        now = self.clock()
+        leader = bool(self.parent.quorum.leader)
+        if not leader:
+            if self.leader:
+                self.log.info("guidance: no longer the quorum leader: silent")
+                self._reset_modes()
+                self.engaging = None
+            self.leader = False
+            for _ in self._drain():
+                pass
+            return
+        handover = self.leader is False
+        self.leader = True
+        inp = self._inputs()
+        il = self._inner()
+        self._watch_inner(il, inp, now, handover)
+        for request in self._drain():
+            self._command(request, inp, il, now)
+        if self.eng or self.engaging:
+            self._laws(inp, now)
+            self._verify(il, now)
+            if self.last_send is None or now - self.last_send >= SEND_S:
+                self._send_targets(inp, now)
+        if self.eng:
+            self._monitor(inp, il, now)
+        self._publish(inp, il, now)
+
+    def _drain(self):
+        while not self.requests.empty():
+            yield self.requests.get_nowait()
+
+    # ------------------------------------------------------------------
+    # The inner loop's own news
+    # ------------------------------------------------------------------
+    def _watch_inner(self, il, inp, now, handover):
+        ileng = il["ILENG"]
+        if self.eng and ileng is None:
+            self._auto_disconnect("Inner loop lost", now, send=True)
+            return
+        if self.eng and ileng is False:
+            self._auto_disconnect(il["ILMSG"] or "Inner loop disengaged", now)
+            return
+        if not ileng or self.eng or self.engaging:
+            self.orphan_said = False
+            return
+        # Engaged, and not by this computer: a restart, a new quorum leader,
+        # or a DISENG not yet seen. After our own DISENG, wait for it.
+        if self.diseng_at is not None and now - self.diseng_at < DISENG_GRACE_S:
+            return
+        why = ("Lane change" if handover
+               else "Inner loop engaged without the guidance computer")
+        self._send(inner_loop.DISENGAGE)
+        if not self.orphan_said:
+            self.orphan_said = True
+            self.log.warning("guidance: %s: disengaging the inner loop", why)
+            self._disengaged(now)
+            self._say(why, now)
+
+    def _auto_disconnect(self, why, now, send=False):
+        self.log.warning("guidance: autopilot disconnected: %s", why)
+        if send:
+            self._send(inner_loop.DISENGAGE)
+        self._stop()
+        self._disengaged(now)
+        self._say(why, now)
+
+    def _pilot_disc(self, now):
+        self._send(inner_loop.DISENGAGE)
+        self._pilot_disconnect(now)
+        self._stop()
+        self._disengaged(now)
+
+    def _stop(self):
+        self._reset_modes()
+        self.engaging = None
+        self.lat_watch = self.vert_watch = None
+        self.recovery = None
+
+    # ------------------------------------------------------------------
+    # Requests
+    # ------------------------------------------------------------------
+    def _caps(self, il):
+        """Section 6: what is built, what the inner loop can fly, and what
+        the installation feeds. DISC always: it acknowledges the alert a lost
+        inner loop raises."""
+        caps = {"DISC"}
+        offer = il["ILCAPS"]
+        if offer is not None and il["ILENG"] is not None:
+            can = set(str(offer).split(","))
+            if {"TRK", "ALT", "VS"} <= can:
+                caps |= {"AP", "LVL", "VS", "ALT"}
+                if "HDG" in can:
+                    caps.add("HDG")
+        return tuple(r for r in REQUESTS if r in BUILT and r in caps)
+
+    def _command(self, request, inp, il, now):
+        if isinstance(request, BadLine):
+            self._say(request.text, now)
+            return
+        if request not in REQUESTS:
+            self._say("Unknown request {}".format(request or '""'), now)
+            return
+        if request not in self._caps(il):
+            self._say("{} is not available on this autopilot".format(request), now)
+            return
+        on = self.eng or self.engaging
+        if request == "DISC":
+            if on:
+                self._pilot_disc(now)
+            else:
+                self._acknowledge("acknowledged")
+            return
+        if request == "AP":
+            if on:
+                self._pilot_disc(now)
+            else:
+                self._engage(False, inp, il, now)
+            return
+        if request == "LVL":
+            if not on:
+                if self.lvl_engages:
+                    self._engage(True, inp, il, now)
+                else:
+                    self._say("LVL refused: engage AP first", now)
+            elif self.lat != "LVL" or self.vert != "LVL":
+                if self._refused_inputs("LVL", inp, now):
+                    return
+                self._set_lat("LVL", inp, now)
+                self._set_vert("LVL", inp, now)
+            return
+        if not self.eng:
+            self._say("{} refused: engage AP first".format(request), now)
+            return
+        if self._refused_inputs(request, inp, now):
+            return
+        if request == "HDG":
+            if self.lat == "HDG":
+                self._set_lat("ROL", inp, now)
+            elif inp["HEADBUG"] is None:
+                self._say("HDG refused: no heading bug", now)
+            elif inp["MAGVAR"] is None:
+                self._say("HDG refused: no magnetic variation", now)
+            else:
+                self._set_lat("HDG", inp, now)
+        elif self.capturing and request != "ALT":
+            self._say("{} refused: capturing ALT SEL".format(request), now)
+        elif request == "VS":
+            if self.vert == "VS":
+                self._engage_vertical(inp, now)
+            elif not inp["VSSEL"]:
+                self._say("VS refused: no vertical speed set", now)
+            else:
+                self._set_vert("VS", inp, now)
+        elif request == "ALT":
+            if self.vert == "ALT" and not self.capturing:
+                self._engage_vertical(inp, now)
+            else:
+                self._set_vert("ALT", inp, now)
+
+    def _independence(self):
+        """The inner loop's own plugin among the monitored keys' writers:
+        the monitor would compare the inner loop with itself (section 7.2,
+        review F1). Returns the first such key, or None."""
+        own = set(self._item("ILENG").writers)
+        if not own:
+            return None
+        for key in MONITORED:
+            if own & set(self._item(key).writers):
+                return key
+        return None
+
+    def _refused_inputs(self, request, inp, now):
+        if not inp["ok"]:
+            lost = [k for k in MONITORED if inp[k] is None]
+            self._say("No attitude: {} not available ({})".format(
+                request, ",".join(lost)), now)
+            return True
+        key = self._independence()
+        if key is not None:
+            self._say("Monitor not independent: {} from the inner loop".format(key), now)
+            return True
+        return False
+
+    def _engage(self, lvl, inp, il, now):
+        request = "LVL" if lvl else "AP"
+        if self._refused_inputs(request, inp, now):
+            return
+        if il["ILENG"] is None:
+            self._say("{} refused: no inner loop".format(request), now)
+            return
+        if not lvl and (abs(inp["ROLL"]) > ENGAGE_BANK_DEG
+                        or abs(inp["PITCH"]) > ENGAGE_PITCH_DEG):
+            self._say("Out of limits: use LVL", now)
+            return
+        self._acknowledge("cleared by a new engage")
+        self._reset_modes()
+        self.engaging = Pending(request, now, self.take_s, None)
+        self.lat = self.lat_shown = "LVL" if lvl else "ROL"
+        if lvl:
+            self.vert = self.vert_shown = "LVL"
+            self.recovery = Recovery(inp["ROLL"], inp["PITCH"], now)
+        else:
+            self._engage_vertical(inp, now, shown=True)
+        self.log.info("guidance: %s: engaging", request)
+        self._send(inner_loop.ENGAGE)
+        self._send_targets(inp, now)
+
+    # ------------------------------------------------------------------
+    # Modes
+    # ------------------------------------------------------------------
+    def _snapshot(self, axis):
+        mode = self.lat if axis == "lat" else self.vert
+        return Snapshot(mode, self.trk_hold, self.turn_dir, self.vs_zero_alt)
+
+    def _set_lat(self, mode, inp, now):
+        before = self._snapshot("lat")
+        self.lat, self.trk_hold, self.turn_dir = mode, None, None
+        if mode == "HDG":
+            self.last_bug = inp["HEADBUG"]
+            self.hdg_sent = None
+        if mode == "LVL" and self.recovery is None:
+            self.recovery = Recovery(inp["ROLL"], inp["PITCH"], now)
+        self.lat_pending = Pending(mode, now, self.take_s, before)
+        self._send_lateral(inp, now)
+
+    def _set_vert(self, mode, inp, now):
+        before = self._snapshot("vert")
+        if self.capturing:
+            self.capturing = False
+            self.cap_target = None
+        self.vert, self.lvl_alt = mode, False
+        if mode == "VS":
+            self.vs_zero_alt = None
+        elif mode == "ALT":
+            self.altref = laws.round_to(inp["ALT"], laws.ALT_ROUND_FT)
+        self.vert_pending = Pending(mode, now, self.take_s, before)
+        self._send_vertical(inp, now)
+
+    def _engage_vertical(self, inp, now, shown=False):
+        """D2: VS at the current rate to 100 fpm, synced to VSSEL."""
+        rate = laws.round_to(inp["VS"], laws.VS_ROUND_FPM)
+        if inp["VSSEL"] != rate:
+            # The guidance computer writes a pilot setting here, as the
+            # X-Plane source does: an echo cell in the register.
+            self.parent.db_write("VSSEL", rate)
+            inp["VSSEL"] = rate
+        if shown:
+            self.vert = self.vert_shown = "VS"
+            self.vs_zero_alt = None
+            self.capturing, self.cap_target = False, None
+        else:
+            self._set_vert("VS", inp, now)
+
+    def _vs_target(self, inp):
+        """(rate, limit, armed) for VS: ``VSSEL``, toward ``ALTSEL`` when it
+        lies ahead, else toward the end of the range. A rate of 0 holds the
+        altitude it started at."""
+        rate = int(inp["VSSEL"] or 0)
+        alt = inp["ALT"]
+        if rate == 0:
+            if self.vs_zero_alt is None:
+                self.vs_zero_alt = laws.round_to(alt, laws.ALT_ROUND_FT)
+            return 0, self.vs_zero_alt, False
+        self.vs_zero_alt = None
+        sel = inp["ALTSEL"]
+        if sel is not None and (sel - alt) * rate > 0:
+            return rate, int(sel), True
+        lo, hi = inner_loop.ALT_RANGE
+        return rate, hi if rate > 0 else lo, False
+
+    def _laws(self, inp, now):
+        """The phases that move without a request: ROL and LVL rolling out,
+        LVL's 0 fpm, the capture."""
+        if not inp["ok"]:
+            return
+        if self.lat in ("ROL", "LVL") and self.trk_hold is None \
+                and abs(inp["ROLL"]) < 3.0:
+            self.trk_hold = inp["TRACK"]
+        if self.vert == "LVL" and not self.lvl_alt and abs(inp["VS"]) < LEVEL_VS_FPM:
+            self.lvl_alt = True
+            self.altref = laws.round_to(inp["ALT"], laws.ALT_ROUND_FT)
+        if self.recovery is not None:
+            text = self.recovery.update(inp["ROLL"], inp["PITCH"], now)
+            if text:
+                self.log.info("guidance: %s", text)
+                self.status["lvl"].append(text)
+                self.recovery = None
+        if self.vert == "VS" and self.vert_shown == "VS" and self.vert_pending is None:
+            self._capture(inp, now)
+        self._watch_overshoot(inp, now)
+
+    def _capture(self, inp, now):
+        rate, _limit, armed = self._vs_target(inp)
+        sel = inp["ALTSEL"]
+        if self.capturing:
+            if sel != self.cap_target:
+                # 64g(2)(g): a new ALTSEL cancels the capture.
+                self.capturing, target = False, self.cap_target
+                self.cap_target = None
+                if sel is not None and rate and (sel - inp["ALT"]) * rate > 0:
+                    self._say("Capture cancelled: ALT SEL changed", now)
+                else:
+                    self._say("ALT SEL behind: holding altitude", now)
+                    self._set_vert("ALT", inp, now)
+                self.log.info("guidance: capture of %s cancelled", target)
+                return
+            h = self.cap_target - inp["ALT"]
+            if abs(h) <= CAPTURE_DONE_FT and abs(inp["VS"]) < CAPTURE_DONE_FPM:
+                self.log.info("guidance: captured %d ft", self.cap_target)
+                self.overshoot = [self.cap_target, 1 if self.cap_rate > 0 else -1,
+                                  now + OVERSHOOT_WATCH_S, 0.0]
+                self.capturing = False
+                self.vert = self.vert_shown = "ALT"
+                self.altref = int(self.cap_target)
+                self.cap_target = None
+                self.vert_watch = Vertical(None, self.altref, now)
+            return
+        if armed and laws.capture_starts(sel - inp["ALT"], rate, self.tau):
+            self.capturing, self.cap_target, self.cap_rate = True, int(sel), rate
+            self.vert_watch = None
+            self.log.info("guidance: capturing %d ft from %.0f ft at %+d fpm",
+                          sel, inp["ALT"], rate)
+
+    def _watch_overshoot(self, inp, now):
+        """Section 4.4: the capture's overshoot past ALTSEL, measured."""
+        if self.overshoot is None:
+            return
+        target, sign, until, worst = self.overshoot
+        past = (inp["ALT"] - target) * sign
+        self.overshoot[3] = max(worst, past)
+        if now >= until or self.vert != "ALT" or self.altref != target:
+            text = "capture at %d ft: overshoot %.0f ft" % (target, self.overshoot[3])
+            self.log.info("guidance: %s", text)
+            self.status["captures"].append(text)
+            self.overshoot = None
+
+    # ------------------------------------------------------------------
+    # Targets to the inner loop
+    # ------------------------------------------------------------------
+    def _bank(self, inp):
+        return laws.bank_limit(inp["TAS"], self.bank_max, self.std_rate)
+
+    def _lateral(self, inp):
+        if not inp["ok"]:
+            return None
+        bank = self._bank(inp)
+        if self.lat in ("ROL", "LVL"):
+            trk = self.trk_hold if self.trk_hold is not None else inp["TRACK"]
+            return Target("TRK", (round(trk, 1) % 360.0, bank))
+        if self.lat == "HDG":
+            bug, var = inp["HEADBUG"], inp["MAGVAR"]
+            if var is None:
+                return None
+            head = inp["HEAD"]
+            if head is None:
+                head = laws.true_to_mag(inp["TRACK"], var)
+            if bug is None:
+                bug = self.last_bug
+            elif self.last_bug is not None and bug != self.last_bug:
+                self.turn_dir = laws.long_way(self.last_bug, bug, head, self.turn_dir)
+            self.last_bug = bug
+            hdg, self.turn_dir = laws.heading_to_fly(bug, head, self.turn_dir)
+            self.hdg_sent = hdg
+            return Target("HDG", (round(laws.mag_to_true(hdg, var), 1) % 360.0, bank))
+        return None
+
+    def _vertical(self, inp):
+        if not inp["ok"]:
+            return None
+        if self.vert == "ALT" or (self.vert == "LVL" and self.lvl_alt):
+            return Target("ALT", (self.altref,))
+        if self.vert == "LVL":
+            return Target("VS", (0, laws.round_to(inp["ALT"], 1)))
+        if self.vert == "VS":
+            rate, limit, _armed = self._vs_target(inp)
+            if self.capturing:
+                rate = laws.capture_rate(self.cap_target - inp["ALT"], rate, self.tau)
+                limit = self.cap_target
+            return Target("VS", (rate, limit))
+        return None
+
+    def _send_lateral(self, inp, now):
+        t = self._lateral(inp)
+        if t is not None:
+            self._send(t)
+
+    def _send_vertical(self, inp, now):
+        t = self._vertical(inp)
+        if t is not None:
+            self._send(t)
+
+    def _send_targets(self, inp, now):
+        self._send_lateral(inp, now)
+        self._send_vertical(inp, now)
+        self.last_send = now
+
+    # ------------------------------------------------------------------
+    # Verification: did the inner loop take it (section 7.1)
+    # ------------------------------------------------------------------
+    def _echoed(self, axis, held_text, now, since=None):
+        """Does the inner loop's ILLAT or ILVERT echo a target sent in the
+        last ``take_s``, and since ``since`` when given?"""
+        try:
+            held = parse_target(held_text)
+        except Exception:
+            return False
+        if held is None:
+            return False
+        return any(now - at <= self.take_s and (since is None or at >= since)
+                   and echoes(sent, held) for at, sent in self.sent[axis])
+
+    def _verify(self, il, now):
+        if self.engaging is not None:
+            since = self.engaging.at
+            lat_ok = self._echoed("lat", il["ILLAT"], now, since)
+            vert_ok = self._echoed("vert", il["ILVERT"], now, since)
+            if il["ILENG"] and lat_ok and vert_ok:
+                self.log.info("guidance: %s: engaged", self.engaging.what)
+                self.engaging = None
+                self.eng = True
+                self.lat_shown, self.vert_shown = self.lat, self.vert
+                self.lat_pending = self.vert_pending = None
+            elif now >= self.engaging.deadline:
+                what = self.engaging.what
+                why = il["ILMSG"] or ("not taken by the inner loop")
+                self.log.warning("guidance: %s not taken: %s", what, why)
+                self._send(inner_loop.DISENGAGE)
+                self._stop()
+                self._say("{} not taken: {}".format(what, why), now)
+            return
+        for axis in ("lat", "vert"):
+            pending = getattr(self, axis + "_pending")
+            if pending is None:
+                continue
+            ok = self._echoed(axis, il["IL" + axis.upper()], now, pending.at)
+            if ok:
+                setattr(self, axis + "_shown", pending.what)
+                setattr(self, axis + "_pending", None)
+                self.log.info("guidance: %s taken", pending.what)
+            elif now >= pending.deadline:
+                setattr(self, axis + "_pending", None)
+                self._restore(axis, pending.before)
+                self._say("{} not taken by the inner loop".format(pending.what), now)
+                self.log.warning("guidance: %s not taken: restored %s",
+                                 pending.what, pending.before.mode)
+
+    def _restore(self, axis, snap):
+        if axis == "lat":
+            self.lat, self.trk_hold, self.turn_dir = snap.mode, snap.trk_hold, snap.turn_dir
+        else:
+            self.vert, self.vs_zero_alt = snap.mode, snap.vs_zero_alt
+
+    # ------------------------------------------------------------------
+    # The response check (section 7.2), measured
+    # ------------------------------------------------------------------
+    def _monitor(self, inp, il, now):
+        if not inp["ok"]:
+            if not self.monitor_lost:
+                self.monitor_lost = True
+                lost = [k for k in MONITORED if inp[k] is None]
+                self._say("Monitor lost: {}".format(",".join(lost)), now)
+            return
+        self.monitor_lost = False
+        self._watch_lateral(inp, now)
+        self._watch_vertical(inp, now)
+        # A target that stops echoing while engaged is a mistrack (7.1).
+        for axis, name in (("lat", self.lat_shown), ("vert", self.vert_shown)):
+            if getattr(self, axis + "_pending") is not None:
+                continue
+            if self._echoed(axis, il["IL" + axis.upper()], now):
+                self.echo_flag[axis] = None
+                continue
+            since = self.echo_flag.get(axis)
+            if since is None:
+                self.echo_flag[axis] = now
+            elif since is not True and now - since >= self.take_s:
+                self.echo_flag[axis] = True
+                self._mistrack(name, "target not echoed", now)
+
+    def _watch_lateral(self, inp, now):
+        if self.lat_pending is not None:
+            return
+        if self.lat in ("ROL", "LVL"):
+            if self.trk_hold is None:
+                self.lat_watch = None
+                return
+            want = self.trk_hold
+        elif self.lat == "HDG" and self.hdg_sent is not None and inp["MAGVAR"] is not None:
+            want = laws.mag_to_true(self.hdg_sent, inp["MAGVAR"])
+        else:
+            return
+        w = self.lat_watch
+        if w is None or abs(laws.wrap180(w.deg - want)) > HDG_REWATCH_DEG:
+            self.lat_watch = Lateral(want, self._bank(inp), inp["TRACK"], now)
+            return
+        w.deg = want
+        why = w.check(inp["ROLL"], inp["TRACK"], now)
+        if why and w.flagged != why:
+            w.flagged = why
+            self._mistrack(self.lat_shown, why, now)
+
+    def _watch_vertical(self, inp, now):
+        if self.vert_pending is not None or self.capturing:
+            return
+        if self.vert == "VS":
+            rate = int(inp["VSSEL"] or 0)
+            w = self.vert_watch
+            if w is None or w.alt is not None or w.rate != rate:
+                self.vert_watch = Vertical(rate, None, now)
+                return
+        elif self.vert == "ALT" or (self.vert == "LVL" and self.lvl_alt):
+            w = self.vert_watch
+            if w is None or w.alt != self.altref:
+                self.vert_watch = Vertical(None, self.altref, now)
+                return
+        else:
+            self.vert_watch = None
+            return
+        why = w.check(inp["ALT"], inp["VS"], now)
+        if why and w.flagged != why:
+            w.flagged = why
+            self._mistrack(self.vert_shown, why, now)
+
+    def _mistrack(self, mode, why, now):
+        text = "{} mistrack: {}".format(mode, why)
+        self.log.warning("guidance: %s", text)
+        self.status["mistracks"].append(text)
+        self._say(text, now)
+
+    # ------------------------------------------------------------------
+    # The state keys
+    # ------------------------------------------------------------------
+    def _publish(self, inp, il, now):
+        self._disc_expire(now)
+        if self.msg and now >= self.msg_until:
+            self.msg = ""
+        caps = self._caps(il)
+        msg = self.msg
+        if not msg and "AP" not in caps and il["ILMSG"]:
+            msg = il["ILMSG"]
+        armed = ""
+        if self.eng and self.vert_shown == "VS" and not self.capturing and inp["ok"]:
+            armed = "ALT" if self._vs_target(dict(inp))[2] else ""
+        state = (self.eng, self.lat_shown if self.eng else "",
+                 self.vert_shown if self.eng else "", armed,
+                 bool(self.eng and self.capturing), caps, msg,
+                 self.disc_latched, self.disc_src, self.altref)
+        if (state == self.published and self.last_write is not None
+                and now - self.last_write < REFRESH_S):
+            return
+        w = self.parent.db_write
+        w("APENG", self.eng)
+        # The flight director alone is FGCFD's: until then FDENG follows
+        # APENG, and the bars show the inner loop's commanded attitude
+        # (section 5), only from fresh IL* keys.
+        w("FDENG", self.eng)
+        w("YDENG", False)
+        w("APLAT", state[1])
+        w("APLATARM", "")
+        w("APVERT", state[2])
+        w("APVERTARM", armed)
+        w("APALTCAP", state[4])
+        if self.eng and self.altref is not None and (
+                self.vert_shown == "ALT" or (self.vert_shown == "LVL" and self.lvl_alt)):
+            w("APALTREF", int(self.altref))
+        if self.eng and il["ILROLL"] is not None and il["ILPITCH"] is not None:
+            w("FDROLL", il["ILROLL"])
+            w("FDPITCH", il["ILPITCH"])
+        w("APCAPS", ",".join(caps))
+        w("APMSG", msg[:64])
+        # APDISC commits the pair: the cause first on set, last on clear.
+        if self.disc_latched:
+            w("APDISCSRC", self.disc_src)
+            w("APDISC", True)
+        else:
+            w("APDISC", False)
+            w("APDISCSRC", "")
+        self.published, self.last_write = state, now
+
+    def close(self):
+        if self.enabled and (self.eng or self.engaging):
+            self._send(inner_loop.DISENGAGE)
+        super().close()
