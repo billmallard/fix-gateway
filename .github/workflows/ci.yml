@@ -86,6 +86,10 @@ jobs:
     # TESS6e (AER-7392): tessera/com1.yaml made every Windows checkout of dev fail.
     - name: No tracked path is a Windows reserved device name
       run: python tools/check_windows_names.py
+    # FGC1 (AER-8479): the guidance computer never learns ArduPilot
+    # (doc/flight_guidance.md 3.5).
+    - name: Nothing ArduPilot-specific crosses the inner-loop interface
+      run: python tools/check_guidance_imports.py
     - name: Lint with flake8
       run: |
         # stop the build if there are Python syntax errors or undefined names

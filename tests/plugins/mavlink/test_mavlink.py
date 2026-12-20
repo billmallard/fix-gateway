@@ -1234,9 +1234,10 @@ def test_avg_and_get_avg_limit_samples():
 class FakeMainMav:
     instances = []
 
-    def __init__(self, parent, port, baud, options, autopilot=None):
+    def __init__(self, parent, port, baud, options, autopilot=None, inner_loop=None):
         self.parent = parent
         self.autopilot = autopilot
+        self.inner_loop = inner_loop
         self.port = port
         self.baud = baud
         self.options = options
