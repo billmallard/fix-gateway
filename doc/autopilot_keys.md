@@ -12,7 +12,13 @@ end of this file). The `autopilot_panel` instrument (AFC3) is the first
 request writer, and the Tessera panel's autopilot page (TESS5,
 `doc/plugins/tessera.md`) the second. The PFD annunciation and flight
 director bars (AFC4, AFC5) are the first readers. Turn on one autopilot
-source at a time: the state keys have one writer.
+source at a time: the state keys have one writer. The gateway enforces it
+(FGC1, `doc/flight_guidance.md` section 8): the first source to open takes the
+autopilot keys, and any other stays off with a log line naming the holder,
+for example `mavlink: autopilot source off: xplane already writes the
+autopilot keys`. With `inner_loop: true` the MAVLink plugin is not a source
+at all: it is the guidance computer's inner loop, writes the `IL*` keys
+(`doc/inner_loop_keys.md`) and no key in this file.
 
 ## The rule: the head asks, the autopilot decides
 
