@@ -1,4 +1,4 @@
-"""The Tessera transponder view of the NAV page (XPDR2, AER-8475).
+"""The Tessera transponder page (XPDR2, AER-8475), the rail's first page.
 
 doc/transponder_control_spec.md sections 5 and 11; the keys are
 doc/transponder_keys.md (XPDR1).  Every lamp and value is the transponder's
@@ -31,10 +31,11 @@ from tests.waiting import wait_until
 
 from .test_tessera import Recorder, accepted, fast, rig, tile  # noqa: F401
 
-PAGE = "src/fixgw/config/tessera/nav.yaml"
+PAGE = "src/fixgw/config/tessera/xpdr.yaml"
+MAP = "src/fixgw/config/tessera/map.yaml"
 GREEN = "#00FF00"
 
-# The XPDR view's keys (spec section 11).
+# The XPDR page's keys (spec section 11).
 CODE, IDENT, VFR, CLR = 1, 2, 3, 4
 STBY, ON, ALT, OFF = 5, 6, 7, 8
 MODES = {STBY: 1, ON: 2, ALT: 3, OFF: 0}  # each mode key's XPDRMODE
@@ -47,7 +48,6 @@ def digit(d):
 
 REPORTED = 17
 MENU = 18
-NAV_XPDR = 13  # the code on the NAV view; a press opens the XPDR view
 
 FRESH = {
     "XPDRCODE": 1200,
@@ -92,8 +92,6 @@ class Head:
         self.state = self.page.initial_state()
         self.now = 100.0
         self.sent = []
-        self.press(NAV_XPDR)
-        assert self.state.view == "XPDR"
 
     def render(self):
         self.page.expire(self.state, self.now, self.bus)
@@ -126,10 +124,12 @@ class Head:
 # -- the page file -------------------------------------------------------------
 
 
-def test_the_xpdr_view_has_the_spec_layout(database):
+def test_the_xpdr_page_has_the_spec_layout(database):
     page = Page.load(PAGE)
-    assert page.views == ["NAV", "XPDR"]
-    keys = page._by_view["XPDR"]
+    assert page.name == "XPDR" and page.views is None
+    # Nothing here takes the knob: a rail tap leaves it where it was.
+    assert page.focus is None
+    keys = page.by_id
     assert sorted(keys) == list(range(1, 19))
     assert keys[CODE].show == "XPDRCODE" and keys[CODE].entry
     assert keys[CODE].annunciate[0] == "XPDRSPECIAL"
@@ -150,11 +150,6 @@ def test_the_xpdr_view_has_the_spec_layout(database):
     ]
     assert keys[REPORTED].show == "XPDRMODE" and keys[REPORTED].ring == "XPDRREPLY"
     assert keys[MENU].press == ("pulse", "SYSMENU", None)
-    # The NAV view keeps its radios and gains the code on row 3.
-    nav = page._by_view["NAV"]
-    assert sorted(nav) == [1, 2, 3, 4, 7, 8, 9, 10, 13, 18]
-    assert nav[NAV_XPDR].show == "XPDRCODE"
-    assert nav[NAV_XPDR].press == ("view", None, "XPDR")
     for name in page.named_keys():
         database.get_raw_item(name)
     assert database.get_raw_item("XPDRCMD").typestring == "str"
@@ -306,7 +301,7 @@ def test_vfr_sends_vfr_and_drops_the_digits():
 
 
 def test_a_rail_tap_drops_the_digits():
-    """The plugin drops every page's entry on a rail tap (leaving the view)."""
+    """The plugin drops every page's entry on a rail tap (leaving the page)."""
     head = Head()
     head.enter("45")
     head.state.drop_entry()
@@ -343,9 +338,6 @@ def test_a_code_reads_as_four_octal_digits():
 def test_xpdrspecial_is_annunciated_on_the_code(code, special, color, word):
     head = Head(Bus(XPDRCODE=code, XPDRSPECIAL=special))
     assert head.look(CODE) == ("%04d" % code, color, word)
-    head.state.view = "NAV"  # the NAV view's code key
-    nav_word = "XPDR" if special == 0 else word
-    assert head.look(NAV_XPDR) == ("%04d" % code, color, nav_word)
 
 
 @pytest.mark.parametrize("flag", ["old", "bad", "fail"])
@@ -485,9 +477,7 @@ def _centre(panel, key_id):
 
 
 def _open_xpdr(p, panel):
-    """A press on the NAV view's code opens the XPDR view.  A press before
-    the panel has drawn it would be dropped by the rebuild."""
-    assert _press(panel, NAV_XPDR) == "ok"
+    """The page is the first, so it shows once the panel has drawn it."""
     assert _settled(p, panel, lambda pn: _centre(pn, digit(0)) == "0")
 
 
@@ -568,15 +558,13 @@ def test_on_the_panel_a_long_press_on_clr_clears(rig, database):
 
 def test_on_the_panel_a_rail_tap_drops_the_digits(rig, database):
     _xpdr_report(database)
-    p, panel = rig(pages=[("src/fixgw/config/tessera/page.yaml", None), (PAGE, "lc:e09b")])
+    p, panel = rig(pages=[(PAGE, None), (MAP, "lc:e110")])
     assert accepted(p, panel)
     wait_until(lambda: p.thread.rail_ok)
-    panel.tap_rail(1)
-    assert _settled(p, panel, lambda pn: _centre(pn, NAV_XPDR) == "1200")
     _open_xpdr(p, panel)
     _press(panel, digit(4))
     assert _settled(p, panel, lambda pn: _centre(pn, CODE) == "4---")
-    panel.tap_rail(1)  # back to the NAV view
-    assert _settled(p, panel, lambda pn: _centre(pn, NAV_XPDR) == "1200")
-    _open_xpdr(p, panel)
+    panel.tap_rail(1)  # the map page
+    assert _settled(p, panel, lambda pn: _centre(pn, digit(0)) != "0")
+    panel.tap_rail(0)  # the keys button: back to the transponder
     assert _settled(p, panel, lambda pn: _centre(pn, CODE) == "1200")
