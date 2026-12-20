@@ -30,7 +30,8 @@ turn ArduPlane flies at 0.3 deg (AFC8, item 1). An inner loop with its own altit
 datum converts with `fixgw.inner_loop.DatumOffset`, a filtered bias that steps only
 on a `BARO` change (section 3.1). Its first offset is taken only from readings that
 agree within 20 ft over 2 s (SITLAP1: a link's backlog, read in one burst, gave a
-first offset 900 ft off); until then the MAVLink role offers no vertical target, so
+first offset hundreds of feet off, and the VS ramp stopped about 320 ft short of
+`ALTSEL`); until then the MAVLink role offers no vertical target, so
 `ILCAPS` is `HDG,TRK` and `ILMSG` says "No altitude datum yet".
 
 **Command loss** (SITLAP1). The guidance computer rewrites the targets on `ILCMD`

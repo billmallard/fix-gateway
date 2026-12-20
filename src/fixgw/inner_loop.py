@@ -190,7 +190,8 @@ BARO_SETTLE_S = 2.0     # after a BARO change the offset steps to each reading
                         # for this long: ALT's writer may apply it a cycle late
 ACQUIRE_S = 2.0         # the first offset: readings over at least this long,
 ACQUIRE_FT = 20.0       # that agree within this (SITLAP1: a link's backlog,
-                        # read in one burst, gave a first offset 900 ft off)
+                        # read in one burst, gave a first offset hundreds of
+                        # feet off; the VS ramp stopped about 320 ft short)
 
 
 class DatumOffset:
