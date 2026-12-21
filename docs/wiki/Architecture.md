@@ -115,6 +115,16 @@ changes. Examples in use:
   chosen by `NAVSRC` (0 = NAV1, 1 = NAV2, 2 = GPS), so the display and autopilot
   read one canonical key regardless of which radio is active. A second `select`
   on `GPSSRC` picks the GPS source itself — see **[[Flight Plan Engine]]**.
+  A `select` may list a `valid:` key per source: while that source is
+  selected and its key reads 0 or is failed, the output fails;
+- `wind_triangle` — `WINDSPD`/`WINDDIR` from `GS` along `TRACKM` less `TAS`
+  along `HEAD`, then `wind_components` resolves `HWIND`/`XWIND` against
+  `HEAD`. A `gate:` sets limits on other keys; the shipped one closes on
+  `ROLL` over 10 deg, `ALAT` over 0.05 g (smoothed 2 s), `TAS` under 40 kt or
+  `GS` under 10 kt. While it is closed the wind holds its last good value,
+  flagged `bad`, and stays `bad` for `settle` (5 s) after it opens;
+- `xpdr_special` — `XPDRSPECIAL` from `XPDRCODE`: 0 none, 1 7500, 2
+  7600-7677, 3 7700-7776, 4 7777, with the code's flags.
 
 Because compute functions consume and produce ordinary keys, they compose freely
 and can be added without touching any source or consumer. See the compute plugin
