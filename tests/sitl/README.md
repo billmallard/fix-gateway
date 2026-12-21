@@ -10,13 +10,15 @@ the interface, or a limit tuned to one airframe.
 
 | File | What it is |
 |---|---|
+| `guidance_sequence.py` | FGCCI2: the guidance computer's `APCMD` sequence and its checks. It writes only `APCMD` and the pilot's settings, and banks the airplane by hand with the autopilot off |
 | `inner_loop_sequence.py` | The sequence and its checks. It writes only `ILCMD` and reads only the `IL*` keys and the EFIS's own keys. `tools/check_guidance_imports.py` fails if it names ArduPilot |
-| `standin_bus.py` | The stand-in (`tests/standin_inner_loop.py`) on the real database, on a clock of its own: the whole sequence takes about a second |
-| `sitl_bus.py` | ArduPlane SITL behind the real MAVLink plugin (`inner_loop: true`), with a pilot link that takes off and then holds the throttle |
+| `standin_bus.py` | The stand-in (`tests/standin_inner_loop.py`) on the real database, on a clock of its own: the whole sequence takes about a second. With `guidance=True`, the guidance computer ticks on the same clock |
+| `sitl_bus.py` | ArduPlane SITL behind the real MAVLink plugin (`inner_loop: true`), with a pilot link that takes off and then holds the throttle. With `guidance=True`, the `guidance` plugin runs beside it |
 | `pins.json` | The official SITL build (ArduPlane 4.7.2, the build AFC7, AFC8 and SITLAP1 measured) and SITL's `plane.parm`, each with its URL and sha256. Fetched and checked, never committed (section 10) |
 | `inner_loop.parm` | Loaded after `plane.parm`: TECS holds height on pitch alone, because the pilot owns the throttle |
 | `run.py` | The entry point, for the CI job and by hand |
 | `test_inner_loop_sequence.py` | The sequence on the stand-in in the ordinary test run, with planted faults that must fail it |
+| `test_guidance_sequence.py` | The same for the guidance sequence, with planted capture-law faults |
 
 ## The sequence (`inner_loop`)
 
@@ -38,6 +40,54 @@ guidance computer does. If the setup fails (no `ILCAPS` offer of HDG, ALT and
 VS, the EFIS keys not valid, ArduPlane would not arm or take off), the run is
 VOID, never a pass or a fail.
 
+## The guidance sequence (`guidance`, FGCCI2)
+
+The pilot's side of SITLAP1's bench session, with the `guidance` plugin on the
+bus: the sequence presses on `APCMD` and sets `HEADBUG`, `ALTSEL` and `VSSEL`,
+as the Tessera AUTOPILOT page and the pyEfis controls do. It never writes
+`ILCMD`.
+
+1. `AP`: `APENG` within 3 s, in `ROL` and `VS`, `VSSEL` the rate to 100 fpm,
+   `APVERTARM` `ALT` only when `ALTSEL` lies ahead, `FDENG` with it (4.2, D2).
+2. `HDG`, the bug 90 deg right and then 120 deg left: `APLAT` `HDG` within
+   3 s; `ILLAT` the bug, true; a bank toward it of half the limit within 5 s;
+   on heading within 5 deg, wings level, in 90 s; the bank never past the
+   limit by 5 deg; the heading held within 5 deg for 10 s (4.3, 7.2).
+3. `ALT` pressed 20 s into a `VS` -500 descent from cruise power: `VS` within
+   200 fpm of -500 in 15 s; `APALTREF` the altitude at the press to 10 ft,
+   not `ALTSEL`; nothing armed; levelled under 200 fpm in 30 s; held within
+   100 ft for 20 s (4.4, 7.2).
+4. `VS` +500 to an `ALTSEL` 500 ft up, on the pilot's climb power (75%):
+   `ALT` armed; `VS` within 200 fpm of 500 in 15 s; the capture (`APALTCAP`) starting 0.75 to 1.25 times
+   |r| tau below `ALTSEL`, tau 11.6 s (`capture_lag_s` 5.8); `APVERT` `VS`
+   through it; then `ALT` with `APALTREF` = `ALTSEL` in 120 s; the rate
+   commanded on `ILVERT` falling below 400 fpm; the inner loop's target never
+   past `ALTSEL` by more than 20 ft; the overshoot within 50 ft, watched for
+   30 s more (4.4). The pilot sets cruise power again at the capture.
+5. `LVL` from a bank: `DISC`, the pilot banks right past 30 deg by hand,
+   `LVL`: engaged in `LVL` on both axes within 3 s; level (bank under 3 deg,
+   `VS` under 200 fpm) in 30 s; the bank never 10 deg past where it was
+   when `LVL` was taken; `LVL` still shown 10 s on; the altitude held
+   within 100 ft of `APALTREF` (4.6).
+6. `DISC`: `APENG` false within 3 s; `APDISC` with `APDISCSRC` `PILOT`; the
+   inner loop released with no target held; no mode shown; the alert clears
+   itself in 8 s.
+
+Each segment fails if the guidance computer said a mistrack on `APMSG`
+(7.2). Across the whole run, `APENG` true with `ILENG` not true for more than
+0.5 s, or a mode shown over an inner-loop target of another kind for more than
+2.5 s, fails it (7.1, the mode shown is the mode taken). The pilot's hands on
+SITL are FBWA with the roll stick held right, released the moment `LVL` is
+shown; on the stand-in they set its bank. If the pilot cannot bank the
+airplane, that segment is VOID.
+
+The pilot's lever moves because the inner loop is pitch-only (4.7). On SITL's
+plane at the harness's 50%, a +500 fpm climb held about 250 fpm and the
+guidance computer said "VS mistrack", rightly; so the pilot sets climb power
+for the climb, as a pilot would. The descent comes first, from steady cruise
+power: right after climb power, ArduPlane's own throttle model sat at idle and
+a -500 fpm descent never started. Both are THR0's to measure, not this job's.
+
 ## Run it by hand
 
 From the repository root, with fix-gateway's dependencies installed
@@ -46,11 +96,15 @@ From the repository root, with fix-gateway's dependencies installed
 ```sh
 python -m tests.sitl.run --inner-loop standin --out sitl-out    # about a second
 python -m tests.sitl.run --inner-loop sitl --out sitl-out       # about five minutes
+python -m tests.sitl.run --sequence guidance --inner-loop standin --out sitl-out
+python -m tests.sitl.run --sequence guidance --inner-loop sitl --out sitl-out
 ```
 
 Exit status 0 is a pass, 1 a failed check, 2 VOID, 3 a timeout (20 min by
 default). The checks and their measured times are printed and kept in
-`sitl-out/<inner loop>/summary.json`. The SITL run also keeps `session.log`
+`sitl-out/<inner loop>/summary.json` (`sitl-out/guidance/<inner loop>/` for
+the guidance sequence, whose `keys.csv` adds the `AP*` keys and the pilot's
+settings). The SITL run also keeps `session.log`
 (events, with ArduPlane's own messages), `sequence.log`, `keys.csv` (the
 interface and EFIS keys at 5 Hz), `gateway.log`, `fc.tlog` and `gcs.tlog`
 (both sides of the plugin's link, for `tools/mavlink_sitl/trace.py`), and
@@ -72,11 +126,11 @@ import Qt:
 PYTHONPATH=src:$AGENT_HOME/tess1-deps python3 -m tests.sitl.run --inner-loop sitl --out ../runs/r1
 ```
 
-## Adding a sequence (FGCCI2)
+## Adding a sequence
 
-A second sequence is a module `tests/sitl/<name>_sequence.py` with the same
-`run(bus)`, `verdict(results)`, `PASS`, `FAIL` and `VOID`, and its name added
-to `SEQUENCES` in `run.py`. The guidance computer's `APCMD` sequence starts the
-`guidance` plugin on the same buses (in `SitlBus._gateway`, and beside the
-stand-in) and writes `APCMD` and the pilot's settings instead of `ILCMD`. The
-import check covers every `*_sequence.py` here.
+A sequence is a module `tests/sitl/<name>_sequence.py` with `run(bus)`,
+`verdict(results)`, `PASS`, `FAIL`, `VOID` and `NOTE`, and its name added to
+`SEQUENCES` in `run.py`. `GUIDANCE = True` in the module starts the guidance
+plugin on the bus. The CI job is a matrix over the sequences: add a leg to
+`sitl-inner-loop` in `.github/workflows/ci.yml`. The import check covers every
+`*_sequence.py` here.
