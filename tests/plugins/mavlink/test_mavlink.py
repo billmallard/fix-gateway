@@ -936,8 +936,8 @@ def test_alt_is_bad_while_baro_is_unusable_or_alt_out_of_range(database):
     assert database.read("ALT")[3] is True
 
 
-def guided_mav(database):
-    mav = airdata_mav(database)
+def guided_mav(database, options=None):
+    mav = airdata_mav(database, options)
     mav._apstat = "ARMED"
     mav._apwpv = True
     database.write("WPLAT", 40.0)
@@ -946,7 +946,7 @@ def guided_mav(database):
     return mav
 
 
-def test_reposition_holds_the_msl_altitude_not_the_indicated(database):
+def test_reposition_holds_arduplanes_own_altitude_not_the_indicated(database):
     mav = guided_mav(database)
     database.write("BARO", 30.92)
     run(mav, position(MSL_FT), pressure(ISA_5000_HPA))
@@ -961,22 +961,68 @@ def test_reposition_holds_the_msl_altitude_not_the_indicated(database):
         assert args[12] == pytest.approx(MSL_FT * 0.3048)
 
 
-def test_reposition_without_a_usable_msl_altitude_sends_nothing(database):
+# APREPOS1: TALTSRC2 makes TALT the GPS receiver's height. ArduPlane holds a
+# reposition in its own (by default barometric) estimate, so a TALT sent there
+# would order a climb or descent of the GPS-minus-baro difference.
+GPS_TALT_FT = MSL_FT + 180.0
+
+
+@pytest.mark.parametrize("options", [
+    dict(DATA_OFF, ahrs=True, pressure=True),   # TALT is another receiver's
+    dict(DATA_OFF),                             # the autopilot source only
+    dict(DATA_OFF, ahrs=True, pressure=True, gps=True),
+], ids=["ahrs", "autopilot-only", "gps"])
+def test_reposition_holds_arduplanes_own_altitude_not_talt(database, options):
+    mav = guided_mav(database, options)
+    run(mav, position(MSL_FT))
+    # Another writer, or a later one, puts a different height on TALT.
+    database.write("TALT", GPS_TALT_FT)
+    assert database.read("TALT")[0] != MSL_FT
+
+    mav.setMode("GUIDED")
+    kind, args = mav.conn.mav.sent[-1]
+    assert kind == "int"
+    assert args[3] == mav_module.mavutil.mavlink.MAV_CMD_DO_REPOSITION
+    assert args[12] == pytest.approx(MSL_FT * 0.3048)
+
+
+def test_global_position_is_asked_for_as_the_autopilot_source_only(
+    database, monkeypatch
+):
+    # With every data option off the reposition still needs ArduPlane's own
+    # altitude, so GLOBAL_POSITION_INT is requested on every connect.
+    mav = connect_mav(database, monkeypatch, DATA_OFF)
+    assert mav_module.mavutil.mavlink.MAVLINK_MSG_ID_GLOBAL_POSITION_INT in mav.ids
+    assert mav_module.mavutil.mavlink.MAVLINK_MSG_ID_GPS_RAW_INT not in mav.ids
+
+
+def test_reposition_without_a_recent_own_altitude_sends_nothing(
+    database, monkeypatch
+):
+    now = [100.0]
+    monkeypatch.setattr(mav_module.time, "monotonic", lambda: now[0])
     mav = guided_mav(database)
-    run(mav, pressure(ISA_5000_HPA))  # ALT good, TALT never written
+    # ALT good and TALT good, but ArduPlane has sent no altitude.
+    database.write("TALT", GPS_TALT_FT)
+    run(mav, pressure(ISA_5000_HPA))
     mav.setMode("GUIDED")
     assert mav.conn.mav.sent == []
-    assert database.read("MAVMSG")[0] == "No MSL Altitude"
+    assert database.read("MAVMSG")[0] == "No Altitude"
     assert mav._apreq == "INIT"
-    for flag in ("old", "bad", "fail"):
-        run(mav, position(MSL_FT))
-        setattr(database.get_raw_item("TALT"), flag, True)
-        mav.setMode("GUIDED")
-        assert mav.conn.mav.sent == [], flag
-        setattr(database.get_raw_item("TALT"), flag, False)
+
+    # Heard, then silent for longer than OWN_ALT_TIMEOUT: still nothing.
     run(mav, position(MSL_FT))
+    now[0] += mav_module.OWN_ALT_TIMEOUT + 0.1
+    database.write("MAVMSG", "")
     mav.setMode("GUIDED")
-    assert mav.conn.mav.sent[-1][1][12] == pytest.approx(MSL_FT * 0.3048)
+    assert mav.conn.mav.sent == []
+    assert database.read("MAVMSG")[0] == "No Altitude"
+
+    # Heard again within the limit: the reposition goes, at that altitude.
+    run(mav, position(MSL_FT + 50.0))
+    now[0] += mav_module.OWN_ALT_TIMEOUT - 0.1
+    mav.setMode("GUIDED")
+    assert mav.conn.mav.sent[-1][1][12] == pytest.approx((MSL_FT + 50.0) * 0.3048)
 
 
 def test_reconnected_link_clears_old_left_by_previous_connection(
@@ -1208,6 +1254,7 @@ def test_set_mode_valid_invalid_guided_and_non_leader(monkeypatch):
     assert "MAVMODE" not in [k for k, _v in parent.writes]
 
     mav._apwpv = True
+    mav._own_alt_m, mav._own_alt_at = 365.76, mav_module.time.monotonic()
     mav.setMode("GUIDED")
     assert mav.conn.mav.sent[-1][0] == "int"
     assert mav.conn.mav.sent[-1][1][7] == 1     # param2: change mode
