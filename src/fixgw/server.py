@@ -16,7 +16,6 @@
 #  along with this program; if not, write to the Free Software
 #  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 from fixgw import __version__
-import yaml
 import queue
 import importlib
 import logging
@@ -147,16 +146,24 @@ def create_config_dir(basedir):
     copy_dir("config")
 
 
+def warn_orphan_overlays(config_dir):
+    """A <file>.custom with no <file> beside it (the shipped file was renamed
+    or removed) is never read: say so rather than drop the site's settings
+    without a sign."""
+    for root, dirs, files in os.walk(config_dir):
+        for name in sorted(files):
+            if not name.endswith(cfg.OVERLAY_SUFFIX):
+                continue
+            base = os.path.join(root, name[: -len(cfg.OVERLAY_SUFFIX)])
+            if not os.path.exists(base):
+                logging.getLogger("fixgw").warning(
+                    f"Config overlay '{base}{cfg.OVERLAY_SUFFIX}' has no "
+                    f"'{os.path.basename(base)}' beside it and is not read"
+                )
+
+
 def sig_int_handler(signum, frame):
     plugin.jobQueue.put("QUIT")
-
-
-def merge_dict(dest, override):
-    for k, v in override.items():
-        if k in dest and isinstance(dest[k], dict) and isinstance(override[k], dict):
-            merge_dict(dest[k], override[k])
-        else:
-            dest[k] = override[k]
 
 
 def publish_identity():
@@ -233,15 +240,10 @@ def main_setup():
         )
 
     config_path = os.path.dirname(config_file)
-    preference_file = f"{config_path}/preferences.yaml"
-    with open(preference_file) as cf:
-        preferences = yaml.safe_load(cf)
-    preference_file = preference_file + ".custom"
-    # override preferecnes with customizations
-    if os.path.exists(preference_file):
-        with open(preference_file) as cf:
-            custom = yaml.safe_load(cf)
-        merge_dict(preferences, custom)
+    # Notes of the overlays applied wait until logging is set up below
+    cfg.hold_overlay_log()
+    # preferences.yaml.custom is laid over preferences.yaml like any overlay
+    preferences, _ = cfg.load_file(f"{config_path}/preferences.yaml")
     plugin.preferences = preferences
 
     config,config_meta = cfg.from_yaml(config_file, preferences=preferences, metadata=True)
@@ -270,6 +272,9 @@ def main_setup():
     log_limit = logfilter.install(
         limit.get("per interval", 10), limit.get("interval", 1.0)
     )
+
+    cfg.release_overlay_log()
+    warn_orphan_overlays(config_path)
 
     log = logging.getLogger("fixgw")
     if args.verbose:
@@ -301,8 +306,7 @@ def main_setup():
     dbfile = config["database file"].format(CONFIG=config_path)
     try:
         # variables: in preferences.yaml.custom overrides variables.yaml, so
-        # the configurator sets a count without editing a shipped file.  An
-        # empty preferences.yaml loads as None (tests/config/minimal.yaml).
+        # the configurator sets a count without editing a shipped file.
         database.init(dbfile, overrides=(preferences or {}).get("variables"))
     except Exception as e:
         log.error("Database failure, Exiting:" + str(e))

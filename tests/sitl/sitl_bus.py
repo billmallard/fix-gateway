@@ -2,6 +2,7 @@
 #
 #  FGCCI (fix-gateway#620): ArduPlane SITL as the inner loop, headless, on
 #  its own plane model. After SITLAP1's kit (doc/evidence/aer-8434-sitlap1).
+#  FGCCI2 (fix-gateway#629): with the guidance computer on it.
 #
 """ArduPlane SITL behind the real MAVLink plugin, as a sequence bus.
 
@@ -19,12 +20,15 @@
    held at ``throttle`` percent, and the pilot flies FBWA until level.
 4. Start the gateway in this process: the database, and the MAVLink plugin
    with ``inner_loop: true`` and no sensor keys of its own. The EFIS's keys
-   (``ROLL``, ``PITCH``, ``HEAD``, ``MAGVAR``, ``ALT``, ``VS``, ``IAS``,
-   ``BARO``) are written from the pilot link's messages, by a writer that is
-   not the inner loop, as the EFIS's own sensors would be.
+   (``ROLL``, ``PITCH``, ``TRACK``, ``HEAD``, ``MAGVAR``, ``ALT``, ``VS``,
+   ``IAS``, ``TAS``, ``BARO``) are written from the pilot link's messages, by
+   a writer that is not the inner loop, as the EFIS's own sensors would be.
+   With ``guidance=True`` the guidance plugin starts beside it (FGCCI2).
 
-From then on the sequence's only path to the autopilot is ``ILCMD``. The
-pilot link sends nothing but the held throttle.
+From then on the sequence's only path to the autopilot is ``ILCMD``, or with
+the guidance computer ``APCMD`` and the pilot's settings. The pilot link
+sends nothing but the held throttle, and, with the autopilot off, the stick
+(``pilot_bank``: FBWA, the hand-flown wing-leveller, with the stick right).
 
 Writes ``<out>/sitl/`` (SITL's log), ``<out>/fc.tlog`` and ``gcs.tlog`` (both
 sides of the plugin's link), ``<out>/gateway.log`` and ``<out>/keys.csv``
@@ -51,7 +55,11 @@ PARAMS = os.path.join(HERE, "inner_loop.parm")
 HOME = "34.4258,-119.8403,3,250"        # KSBA, as AFC7 and SITLAP1
 
 KEYS = ("ILCMD", "ILENG", "ILLAT", "ILVERT", "ILROLL", "ILPITCH", "ILCAPS", "ILMSG",
-        "ROLL", "PITCH", "HEAD", "ALT", "VS", "IAS")
+        "ROLL", "PITCH", "TRACK", "HEAD", "ALT", "VS", "IAS")
+GUIDANCE_KEYS = ("APCMD", "HEADBUG", "ALTSEL", "VSSEL", "APENG", "APLAT", "APVERT",
+                 "APVERTARM", "APALTCAP", "APALTREF", "APCAPS", "APMSG", "APDISC",
+                 "APDISCSRC", "FDROLL", "FDPITCH")
+STICK_RIGHT = 1900      # the pilot's roll stick, PWM: FBWA banks right
 
 
 class HarnessError(Exception):
@@ -95,7 +103,7 @@ def fetch(cache, say=print):
 
 
 class SitlBus:
-    def __init__(self, out, cache, instance=12, throttle=50.0):
+    def __init__(self, out, cache, instance=12, throttle=50.0, guidance=False):
         self.out = os.path.abspath(out)
         os.makedirs(self.out, exist_ok=True)
         self.t0 = time.monotonic()
@@ -109,7 +117,10 @@ class SitlBus:
         self.closing = False
         self.pilot = None
         self.throttle_pwm = int(1000 + 10 * throttle)
+        self.rc_roll = 0                # 0: no override on the roll channel
         self.instance = instance
+        self.guidance = guidance
+        self.keys = KEYS + (GUIDANCE_KEYS if guidance else ())
         try:
             self._start(cache, throttle)
         except BaseException:
@@ -218,10 +229,14 @@ class SitlBus:
             "options": {"airspeed": False, "groundspeed": False, "gps": False, "ahrs": False,
                         "accel": False, "pressure": False, "autopilot": False,
                         "inner_loop": True}}, {}))
+        if self.guidance:
+            import fixgw.plugins.guidance as guidance
+            self.plugins.append(guidance.Plugin("guidance", {}, {}))
         os.remove(os.path.join(self.ctl, "pause"))
         for p in self.plugins:
             p.start()
-        self.say("gateway up: mavlink inner_loop: true")
+        self.say("gateway up: mavlink inner_loop: true%s" % (
+            ", guidance" if self.guidance else ""))
         threading.Thread(target=self._recorder, daemon=True).start()
 
     # ------------------------------------------------------------------
@@ -230,7 +245,7 @@ class SitlBus:
     def _send_rc(self):
         self.pilot.mav.rc_channels_override_send(
             self.pilot.target_system, self.pilot.target_component,
-            0, 0, self.rc_throttle, 0, 0, 0, 0, 0)
+            self.rc_roll, 0, self.rc_throttle, 0, 0, 0, 0, 0)
 
     def _mode(self, name):
         num = {v: k for k, v in self.mavutil.mode_mapping_apm.items()}[name]
@@ -289,6 +304,7 @@ class SitlBus:
                     st["amsl_ft"] = msg.alt / 304.8
                     st["rel_m"] = msg.relative_alt / 1000.0
                     st["hdg"] = msg.hdg / 100.0
+                    st["track"] = math.degrees(math.atan2(msg.vy, msg.vx)) % 360.0
                 elif t == "ATTITUDE":
                     st["roll"], st["pitch"] = math.degrees(msg.roll), math.degrees(msg.pitch)
                 elif t == "VFR_HUD":
@@ -310,19 +326,22 @@ class SitlBus:
         if "amsl_ft" in s:
             w("ALT", round(s["amsl_ft"], 1))
             w("HEAD", round(s["hdg"], 2))
+            w("TRACK", round(s["track"], 2) % 360.0)
             w("MAGVAR", 0.0)
             w("BARO", 29.92)
         if "vs_fpm" in s:
             w("VS", round(s["vs_fpm"], 0))
             w("IAS", round(s["ias_kt"], 1))
+            # SITL's air is still and low: TAS is IAS, as SITLAP1's kit.
+            w("TAS", round(s["ias_kt"], 1))
 
     def _recorder(self):
         with open(os.path.join(self.out, "keys.csv"), "w", newline="") as f:
             out = csv.writer(f)
-            out.writerow(["t"] + [k for key in KEYS for k in (key, key + ".old")] + ["mode"])
+            out.writerow(["t"] + [k for key in self.keys for k in (key, key + ".old")] + ["mode"])
             while self.gateway_up:
                 row = [round(self.now(), 2)]
-                for k in KEYS:
+                for k in self.keys:
                     v = self.db.read(k)
                     row += [v[0], int(bool(v[2] or v[3] or v[4]))]
                 with self.lock:
@@ -343,6 +362,36 @@ class SitlBus:
 
     def write_cmd(self, line):
         self.db.write("ILCMD", line)
+
+    def write(self, key, value):
+        self.db.write(key, value)
+
+    def pilot_bank(self, deg):
+        """The pilot, the autopilot off: FBWA, the stick right until the bank
+        is past ``deg``, and held there. The bank, or None."""
+        if not self._wait(lambda s: s.get("mode") != "GUIDED", 5):
+            return None
+        self._mode("FBWA")
+        if not self._wait(lambda s: s.get("mode") == "FBWA", 10):
+            return None
+        self.rc_roll = STICK_RIGHT
+        self._send_rc()
+        self.say("pilot: FBWA, stick right")
+        if not self._wait(lambda s: s.get("roll", 0.0) > deg, 20):
+            return None
+        return self.read("ROLL")
+
+    def pilot_release(self):
+        self.rc_roll = 0
+        self._send_rc()
+        self.say("pilot: stick released")
+
+    def pilot_throttle(self, pct=None):
+        """The pilot's lever: ``pct`` percent, or None for the run's cruise
+        setting (``throttle``)."""
+        self.rc_throttle = self.throttle_pwm if pct is None else int(1000 + 10 * pct)
+        self._send_rc()
+        self.say("pilot: the lever at %d%%" % ((self.rc_throttle - 1000) / 10))
 
     def now(self):
         return time.monotonic() - self.t0

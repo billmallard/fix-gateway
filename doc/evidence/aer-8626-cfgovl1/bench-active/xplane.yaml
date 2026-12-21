@@ -1,0 +1,404 @@
+# ONE KEY, ONE WRITER. X-Plane writes the same attitude, air data and position
+# keys as the demo plugin, and fix-gateway does not arbitrate between sources.
+# Never enable XPLANE together with DEMO (DEMO is on in the stock
+# preferences.yaml, so turn it off in preferences.yaml.custom). The plugin
+# refuses to start if demo is loaded.
+#
+xplane:
+    load: XPLANE
+    module: fixgw.plugins.xplane
+
+    # X-Plane host. The simulator must be sending its "Data Output" UDP
+    # packets to whichever IP the fix-gateway machine answers on; this
+    # field is the destination address fix-gateway sends DREF writes TO.
+    ipaddress: 10.110.10.167  # bench-only: the X-Plane workstation
+
+    # Local UDP port fix-gateway BINDS to receive X-Plane's data output.
+    # Match this against X-Plane's "IP of data receiver" → port.
+    udp_in:  49001
+
+    # X-Plane's "Port we receive on" — where fix-gateway SENDS to X-Plane
+    # (DATA control writes AND named-dataref RREF requests). In X-Plane's
+    # Settings -> Network -> UDP PORTS this is the LEGACY receive port,
+    # default 49000. The newer "Port we receive on" (default 49010) does
+    # NOT accept the RREF protocol, so it must be the legacy port here.
+    # NOTE: X-Plane must allow inbound UDP on this port through the host
+    # firewall, or the requests are silently dropped (Data Output still
+    # flows, since that's outbound from X-Plane).
+    udp_out: 49000
+
+    # Seconds between FIX -> X-Plane bursts. 0.1 = 10 Hz.
+    send_interval: 0.1
+
+    # ---------------------------------------------------------------------
+    # X-Plane -> FIX. Eight slots per data-output index match the slot
+    # order in X-Plane's "Net Connections → Data Set" enable list. Use
+    # "_" (or "x" / blank) to skip a slot.
+    #
+    # Indices below cover the data SVS, AI, HSI, airspeed and altimeter
+    # widgets in pyEfis need to behave naturally with X-Plane in the loop.
+    # ---------------------------------------------------------------------
+    recv:
+        # idx 3 — Speeds
+        # slots: [Vind_kias, Vind_keas, Vtrue_ktas, Vtrue_ktgs, _, V_mph, ...]
+        3:  [_, _, _, _, _, _, _, _]   # IAS/TAS/GS over RREF (2026-12-14: DATA+RREF double feed bounced the ADI)
+
+        # idx 4 — Mach, VVI, g-loads
+        # slots: [Mach, _, VVI_fpm, Gnormal, Gaxial, Gside, _, _]
+        4:  [_, _, _, _, _, _, _, _]   # VS/ALAT over RREF
+
+        # idx 16 — Angular velocities
+        # slots: [Qrad_sec, Prad_sec, Rrad_sec, ...]   (pitch/roll/yaw rates)
+        16: [_, _, _, _, _, _, _, _]   # ROT over RREF below (AER-7830)
+
+        # idx 17 — Pitch, roll, headings (X-Plane 12 layout verified by capture)
+        # slots: [Pitch, Roll, Hdg_true, _, Hdg_mag, MagVar, _, Track]
+        # HEAD  = magnetic heading (slot 4) — what the HSI displays.
+        # MAGVAR = magnetic variation (slot 5) — used by the AI widget to
+        #          derive true heading for SVS geographic projection
+        #          (TRUE = HEAD - MAGVAR; positive MAGVAR = west variation).
+        17: [_, _, _, _, _, _, _, _]   # PITCH/ROLL/HEAD/MAGVAR over RREF
+
+        # idx 18 — AOA, sideslip, paths
+        # slots: [alpha, beta, hpath, vpath, _, _, _, _]
+        # VPATH = X-Plane's authoritative vertical flight path angle
+        # (negative = descending). Matches X-Plane's own FPM symbol;
+        # pyEfis uses it directly so the two displays agree even
+        # during transient descents where atan2(VS, GS) lags vpath.
+        18: [AOA, _, _, _, _, _, _, _]   # AOA only from DATA; TRACK/VPATH over RREF
+
+        # idx 20 — Lat, lon, altitude
+        # slots: [lat, lon, alt_ft_msl, alt_ft_agl, _, _, _, _]
+        # ALT is not read here: alt_ft_msl is true altitude, whatever the
+        # altimeter setting. ALT is the indicated altitude, read under
+        # datarefs: below (PROV2).
+        20: [_, _, _, _, _, _, _, _]   # LAT/LONG/AGL over RREF
+
+    # ---------------------------------------------------------------------
+    # X-Plane -> FIX via named datarefs (RREF subscriptions). Use for values
+    # the indexed "Data Output" rows above don't carry -- notably the nav-radio
+    # OBS course and lateral deflection the HSI course bug + CDI need. fix-gateway
+    # requests these by name, so X-Plane needs no extra Data Output checkboxes.
+    #   FIX_KEY: dataref            -> written as-is
+    #   FIX_KEY: [dataref, scale]   -> written * scale
+    # Defaults use NAV1; swap nav1_ for nav2_ or gps_ for those sources.
+    # ---------------------------------------------------------------------
+    datarefs:
+        # STANDING (AER-4970, AVIONICS, 2026-11-07): position, attitude and speeds
+        # over RREF. X-Plane's indexed DATA rows (recv: above) never reach this
+        # bench (AER-809), so without these lines a session that does not
+        # reconfigure fixgw gets no LAT/LONG, no guidance and a dark SVS. Same
+        # datarefs the per-session followers add (aer4464/v27_follow.py
+        # RREF_BLOCK). DATA rows DO arrive since 2026-12-14, and they are NOT the same
+        # values: row 17 is true_theta/true_phi; theta/phi are the sim flat frame,
+        # 0.1-0.3 deg off. PITCH/ROLL read the true_ pair (AER-8133, fix-gateway#563,
+        # which also drops any DATA slot whose key is mapped here).
+        LAT:     sim/flightmodel/position/latitude
+        LONG:    sim/flightmodel/position/longitude
+        AGL:     [sim/flightmodel/position/y_agl, 3.28084]
+        GS:      [sim/flightmodel/position/groundspeed, 1.943844]
+        IAS:     sim/flightmodel/position/indicated_airspeed
+        TAS:     [sim/flightmodel/position/true_airspeed, 1.943844]
+        VS:      sim/flightmodel/position/vh_ind_fpm
+        PITCH:   sim/flightmodel/position/true_theta
+        ROLL:    sim/flightmodel/position/true_phi
+        HEAD:    sim/flightmodel/position/mag_psi
+        MAGVAR:  sim/flightmodel/position/magnetic_variation
+        TRACK:   sim/flightmodel/position/hpath
+        # 2026-11-15 (Bill's session): VPATH over RREF. The only other VPATH
+        # source is DATA row 18 above, which never reaches this bench, so the
+        # key sat old at 0.0 and pyEfis pinned the flight-path marker to the
+        # horizon (it prefers VPATH unless the key is FAILED).
+        VPATH:   sim/flightmodel/position/vpath
+        # AER-7830: deg/s (DataRefs.txt); row 16 Rrad_sec is rad/s
+        ROT:     sim/flightmodel/position/R
+        # ENGINE GAUGES (XPENG1, fix-gateway#556): engine 1, cylinders 1-6,
+        # tanks 1-2. The FIX keys are degC, psi, inHg, gal and gal/hr.
+        # CHT and EGT come from the flightmodel2 *_CYL_cel datarefs, which are
+        # always degC; the cockpit2 *_CYL_deg_cel ones follow the aircraft's
+        # _CHT_is_C / _EGT_is_C, so they read degF on some aircraft.
+        # X-Plane gives fuel in kg: 0.367437 gal per kg and 1322.78 (gal/hr
+        # per kg/s) at 6.0 lb per US gal of avgas.
+        TACH1:  "sim/cockpit2/engine/indicators/engine_speed_rpm[0]"
+        MAP1:   "sim/cockpit2/engine/indicators/MPR_in_hg[0]"
+        OILP1:  "sim/cockpit2/engine/indicators/oil_pressure_psi[0]"
+        CHT11:  "sim/flightmodel2/engines/CHT_CYL_cel[0]"
+        CHT12:  "sim/flightmodel2/engines/CHT_CYL_cel[1]"
+        CHT13:  "sim/flightmodel2/engines/CHT_CYL_cel[2]"
+        CHT14:  "sim/flightmodel2/engines/CHT_CYL_cel[3]"
+        CHT15:  "sim/flightmodel2/engines/CHT_CYL_cel[4]"
+        CHT16:  "sim/flightmodel2/engines/CHT_CYL_cel[5]"
+        EGT11:  "sim/flightmodel2/engines/EGT_CYL_cel[0]"
+        EGT12:  "sim/flightmodel2/engines/EGT_CYL_cel[1]"
+        EGT13:  "sim/flightmodel2/engines/EGT_CYL_cel[2]"
+        EGT14:  "sim/flightmodel2/engines/EGT_CYL_cel[3]"
+        EGT15:  "sim/flightmodel2/engines/EGT_CYL_cel[4]"
+        EGT16:  "sim/flightmodel2/engines/EGT_CYL_cel[5]"
+        FUELF1: ["sim/cockpit2/engine/indicators/fuel_flow_kg_sec[0]", 1322.78]
+        FUELP1: "sim/cockpit2/engine/indicators/fuel_pressure_psi[0]"
+        FUELQ1: ["sim/cockpit2/fuel/fuel_quantity[0]", 0.367437]
+        FUELQ2: ["sim/cockpit2/fuel/fuel_quantity[1]", 0.367437]
+        # Oil temperature has no always-Celsius dataref: oil_temperature_deg_C
+        # is in the unit the aircraft's .acf sets with _oilT_is_C. The SR22
+        # sets 0 (degF), so this row converts F to C with the offset form,
+        # value * 0.555556 - 17.7778. For an aircraft with _oilT_is_C 1, use
+        # the plain dataref instead.
+        OILT1:  ["sim/cockpit2/engine/indicators/oil_temperature_deg_C[0]", 0.555556, -17.7778]
+        # AER-4988: lateral acceleration in g for the slip ball and the AI sky
+        # (ALAT old greys the sky). Body lateral specific force, right-positive:
+        # matches X-Plane track-rate kinematics (r=+0.89, sim session aa7c64859104),
+        # and pyEfis draws +ALAT ball-left, as a real ball moves. Scale 1, no flip.
+        ALAT:    sim/flightmodel/forces/g_side
+        # Per-source course + lateral deviation. The compute "select" function
+        # (connections/compute.yaml) routes the NAVSRC-selected source into the
+        # canonical COURSE/CDI keys the HSI + autopilot read -- an EFIS
+        # nav-source selector. hdef is +/-2.5 dots full scale and the HSI needle
+        # is +/-1.0, so scale by 0.4 (use -0.4 to flip the deflection sense).
+        #
+        # X-Plane's FMS is the bench's external navigator (FP1, fix-gateway#22):
+        # these rows write EXTCRS/EXTCDI, not GPSCRS/GPSCDI directly, so a
+        # compute GPSSRC select can route between this and the internal flight
+        # plan (FPLCRS/FPLCDI, FP2) into the canonical GPSCRS/GPSCDI.
+        # EXTTF is the FMS's TO/FROM (1=TO, 2=FROM, same encoding as NAV1TF
+        # below), which the select routes into GPSTF (fix-gateway#41).
+        EXTCRS:  sim/cockpit/radios/gps_course_degtm
+        EXTCDI:  [sim/cockpit/radios/gps_hdef_dot, 0.4]
+        EXTTF:   sim/cockpit/radios/gps_fromto
+        # The pilot's altimeter: indicated altitude at the pilot-side baro
+        # setting, which the autopilot block keeps in step with BARO. So the
+        # altimeter knob moves the tape about 1,000 ft per inHg, as in the
+        # aircraft, and PALT (compute.yaml) comes out right (PROV2).
+        ALT:     sim/cockpit2/gauges/indicators/altitude_ft_pilot
+        # Geometric height above MSL (metres) for TALT, the SVS camera height
+        # (TALTSRC1, AER-6458).
+        TALT:    [sim/flightmodel/position/elevation, 3.28084]
+        # The FMS's sequencing state (0 normal, 1 OBS, 2 suspended; 12.0.0)
+        # and its OBS course (12.1.0), read only, for comparing with the
+        # engine's FPLSTATE and FPLCRS on a bench flight (OBS2, AER-6084).
+        EXTSEQ:    sim/cockpit/radios/gps_sequencing
+        EXTOBSCRS: sim/cockpit/radios/gps_obs_degm
+        # NAV1CRS and NAV2CRS (the OBS courses) are kept in step both ways by
+        # the autopilot block below, so they are not read here. With that
+        # block off, add them back as plain reads (sim to bus only):
+        #   NAV1CRS: sim/cockpit/radios/nav1_obs_degm
+        #   NAV2CRS: sim/cockpit/radios/nav2_obs_degm
+        NAV1CDI: [sim/cockpit/radios/nav1_hdef_dot, 0.4]
+        NAV2CDI: [sim/cockpit/radios/nav2_hdef_dot, 0.4]
+        # Vertical deviation (glidepath / glideslope) -> the GSI needle, same
+        # +/-2.5-dot -> +/-1.0 scaling. gps_vdef is the GPS LPV/glidepath.
+        # Vertical deviation: negative scale flips X-Plane's vdef sense so that
+        # below the glideslope drives the GS diamond UP (fly up), per HSI convention.
+        # The FMS glidepath is the external navigator's, so it writes EXTGSI and
+        # a compute GPSSRC select routes it into GPSGSI (AER-5145).
+        EXTGSI:  [sim/cockpit/radios/gps_vdef_dot, -0.4]
+        NAV1GSI: [sim/cockpit/radios/nav1_vdef_dot, -0.4]
+        NAV2GSI: [sim/cockpit/radios/nav2_vdef_dot, -0.4]
+        # Glideslope flag (1 = no valid GS: a VOR, or an ILS outside the cone;
+        # 0 = valid GS). Inverted into the GSV "valid" keys by a compute remap, so
+        # the GS diamond flags/hides until the glideslope is actually received.
+        NAV1GSF: sim/cockpit2/radios/indicators/nav1_flag_glideslope
+        NAV2GSF: sim/cockpit2/radios/indicators/nav2_flag_glideslope
+        EXTGSF:  sim/cockpit2/radios/indicators/gps_flag_glideslope
+        # Localizer (lateral) display-valid per source. 1 = the LOC/VOR deviation
+        # is in range / displayable; 0 = no valid lateral signal. The compute
+        # plugin gates the ILS glideslope on this (NAV#GSV = min(NAV#DH,
+        # GS-received)) so the GS diamond never shows without a captured localizer,
+        # matching X-Plane's own HSI. GPS/LPV has no localizer and ignores this.
+        NAV1DH:  sim/cockpit2/radios/indicators/nav1_display_horizontal
+        NAV2DH:  sim/cockpit2/radios/indicators/nav2_display_horizontal
+        # VOR TO/FROM (0=off, 1=TO, 2=FROM) -> the HSI TO/FROM triangle.
+        NAV1TF:  sim/cockpit/radios/nav1_fromto
+        NAV2TF:  sim/cockpit/radios/nav2_fromto
+        # Tuned navaid type per radio -> NAV1TYPE/NAV2TYPE, which the compute
+        # NAVSRC select routes into NAVTYPE (the HSI's VOR{n}/LOC{n} label and
+        # its OBS-push refusal on a localizer; fix-gateway#135). nav_type is an
+        # array (0=NAV1, 1=NAV2) of X-Plane's navaid codes: 3=VOR, 4=ILS
+        # localizer, 5=standalone localizer. The map translates them onto the FIX
+        # encoding (1=VOR, 2=LOC); any other code (nothing tuned, NDB, DME) reads
+        # 0, which the HSI labels VLOC{n}. X-Plane has no back-course navaid
+        # type, so 3=LOC-BC is never written from here.
+        NAV1TYPE: ["sim/cockpit/radios/nav_type[0]", {3: 1, 4: 2, 5: 2}]
+        NAV2TYPE: ["sim/cockpit/radios/nav_type[1]", {3: 1, 4: 2, 5: 2}]
+        # VOR bearing TO the tuned station, degrees magnetic -> the HSI bearing
+        # pointers (P5b.1). X-Plane publishes bearing-TO directly, so no radial
+        # +180 conversion is needed here (unlike the on-aircraft CAN-FiX radial
+        # path). The compute "select" (compute.yaml) routes VOR1BRG/VOR2BRG/GPSBRG
+        # into BRG1/BRG2 per the per-pointer source selector.
+        VOR1BRG: sim/cockpit2/radios/indicators/nav1_bearing_deg_mag
+        VOR2BRG: sim/cockpit2/radios/indicators/nav2_bearing_deg_mag
+        # HEADBUG (the heading bug) is kept in step both ways by the autopilot
+        # block below, like the OBS courses. With that block off, a plain read
+        # puts it back one way, and the sim then overrides every pyEfis edit:
+        #   HEADBUG: sim/cockpit/autopilot/heading_mag
+    # RREF stream rate (Hz).
+    # 30 on this bench (AER-5669, 2026-11-15); see makerplane/processes/sim_bench.md.
+    dataref_hz: 30
+
+    # X-Plane fuel_quantity[n] is what is in the tank; FUELQn reads usable fuel, so each
+    # tank unusable fuel from the aircraft profile comes off first (FUELT2, fix-gateway 92d0f508).
+    tank_unusable: ~/makerplane/pyefis/config/aircraft_profile.json
+
+    # FIX -> X-Plane named-dataref writes (DREF), sent on change and re-asserted
+    # every rref_resubscribe seconds and when the sim comes back. The nav-source
+    # selector's XPHSISRC (= NAVSRC via the compute plugin, identity map) drives
+    # X-Plane's pilot HSI source, so the sim's native autopilot tracks whatever
+    # source the EFIS has selected.
+    dataref_writes:
+        XPHSISRC: sim/cockpit2/radios/actuators/HSI_source_select_pilot
+
+    # ---------------------------------------------------------------------
+    # X-Plane as the autopilot source (AFC2, doc/autopilot_keys.md). The
+    # control head writes requests (APCMD, then APCMDSEQ); this presses the
+    # matching X-Plane autopilot command, and writes what X-Plane reports
+    # back into the state, flight director and health keys (APENG, APLAT,
+    # FDPITCH, APCAPS, APMSG, ...). Nothing is written while X-Plane is
+    # silent, so those keys go old within their tol and the displays remove
+    # them. ALTSEL, VSSEL, IASSEL, HEADBUG, NAV1CRS, NAV2CRS and BARO follow
+    # the sim's pilot-side dials, and a pilot change on the bus is written to
+    # the dial, so the selected altitude and the altimeter setting here are
+    # the ones X-Plane's altitude capture uses. The adapter subscribes its own
+    # datarefs; nothing to add under datarefs: above. A row for one of those
+    # keys under datarefs: or dataref_writes: is ignored, with a warning.
+    #   raw_log: <path>   optional: append every change of the adapter's
+    #                     datarefs as JSON lines (the playback fixture format)
+    # ---------------------------------------------------------------------
+    autopilot:
+        enabled: true
+
+    # ---------------------------------------------------------------------
+    # X-Plane as the ADF receiver (ADF1, roadmap 9.1's ADF block). Writes
+    # ADF1RB from adf1_relative_bearing_deg (fail in OFF and ANT, bad while
+    # adf1_nav_id is empty: no station heard), ADF1MODE from adf1_power
+    # (0 off, 1 antenna, 2 on, 3 tone = OFF, ANT, ADF, BFO; 4 test writes
+    # it failed), and ADF1FREQ from adf1_frequency_hz. A pilot change to
+    # ADF1FREQ on the bus is written to the sim's frequency, and held until
+    # the sim shows it. The compute plugin makes ADF1BRG from HEAD + ADF1RB.
+    # The adapter subscribes its own datarefs; do not add ADF1 rows to
+    # datarefs: or dataref_writes:.
+    #   frequency_scale: X-Plane's adf1_frequency_hz times this is kHz.
+    # ---------------------------------------------------------------------
+    adf:
+        enabled: true
+        frequency_scale: 1.0
+
+    # ---------------------------------------------------------------------
+    # X-Plane as the COM radios (TESS6, database/com_radio.yaml). Writes
+    # COMACTFREQd and COMSTDFREQd from com#_frequency_hz_833 and
+    # com#_standby_frequency_hz_833. The pilot's requests go to the sim:
+    # COMACTFREQSETd and COMSTDFREQSETd (kHz, 118000-137000, others refused)
+    # tune a side; COMCMDd = "<seq> SWAP" swaps them
+    # (sim/radios/com#_standy_flip), and another verb is refused.
+    # COMACTNAMESETd names an active tune; the name follows its frequency
+    # through a swap, and an unnamed frequency's name key is written empty
+    # (X-Plane names nothing). The bus shows a change when the sim
+    # reports it. X-Plane has no COM transmit, receive or volume state, so
+    # those keys are not written. Do not add COM rows to datarefs: or
+    # dataref_writes:.
+    #   radios: the COM radios kept, [1, 2] by default.
+    #   frequency_scale: the sim's frequency datarefs times this is kHz.
+    # ---------------------------------------------------------------------
+    com:
+        enabled: true
+        frequency_scale: 1.0
+
+    # ---------------------------------------------------------------------
+    # X-Plane as the NAV radios (NAVR1, doc/nav_radio_keys.md). Writes
+    # NAVnFREQ and NAVnSTDFREQ (MHz) from nav#_frequency_hz and
+    # nav#_standby_frequency_hz, and NAVnID from nav#_nav_id: the station
+    # received, empty and bad while there is none. The pilot's requests go to
+    # the sim: NAVnFREQSET and NAVnSTDFREQSET (kHz, 50 kHz channels in
+    # 108000-117950, others refused) tune a side; NAVCMDn = "<seq> SWAP" swaps
+    # them (sim/radios/nav#_standy_flip), and another verb is refused. The bus
+    # shows a change when the sim reports it; a side with a request on its
+    # way keeps its value for up to 2 s, until the sim shows it. Do not add
+    # NAV frequency rows to datarefs: or dataref_writes:, and do not keep a
+    # radio here that the sdr_vor plugin also writes.
+    #   radios: the NAV radios kept, [1, 2] by default.
+    #   frequency_scale: the sim's frequency datarefs times this is kHz
+    #                    (10: X-Plane counts them in 10 Hz).
+    # ---------------------------------------------------------------------
+    nav:
+        enabled: true
+        radios: [1, 2]
+        frequency_scale: 10.0
+
+    # ---------------------------------------------------------------------
+    # X-Plane as the transponder (XPDR1, doc/transponder_keys.md). Off by
+    # default. Writes XPDRCODE, XPDRMODE, XPDRREPLY, XPDRIDENT and XPDRFLTID
+    # from transponder_code, transponder_mode, transponder_light,
+    # transponder_id and flight_id; with rel_xpndr failed every one is
+    # written fail. X-Plane reports no transponder altitude and no ADS-B Out
+    # state, so XPDRALT and XPDRADSB are not written. The pilot's requests
+    # go to the sim over XPDRCMD = "<seq> VERB [arg]": CODE dddd, VFR,
+    # MODE OFF|STBY|ON|ALT|GND, IDENT, FLTID id (up to 7 letters and
+    # digits). A code with a digit 8 or 9, or another verb, is refused. The
+    # bus shows a change when the sim reports it; a code or mode with a
+    # request on its way keeps its value for up to 2 s, until the sim shows
+    # it. Do not add transponder rows to datarefs: or dataref_writes:.
+    #   vfr_code: the code VFR sets, four digits 0-7 (1200; AIM 4-1-20.a.5
+    #             names 1202, 1255 and 1277 for other flights). Another
+    #             value keeps the adapter off.
+    # ---------------------------------------------------------------------
+    xpdr:
+        enabled: false
+        vfr_code: 1200
+
+    # ---------------------------------------------------------------------
+    # X-Plane as the audio panel's mixer (AUD1, database/audio_panel.yaml).
+    # Goes with the audio plugin's mixer: xplane (connections/audio.yaml).
+    # When AUDSEQ moves, stations 1 and 2's mic select and receiver listens
+    # (AUDhRX and AUDh<source>) are sent to the pilot's and the copilot's
+    # audio panels (audio_com_selection, audio_com_selection_man_copilot,
+    # audio_selection_* and audio_marker_enabled, with the _copilot ones);
+    # audio_selection_com_auto is held at 0. The same datarefs are read back,
+    # and AUDACK is written when they hold the block; a switch clicked in the
+    # sim is sent back after a second. AUDMIXER is written 3 while X-Plane
+    # answers. Nothing is sent until the audio plugin has written AUDSEQ.
+    # Stations 3 to 8, the intercom, the levels and the alerts are gateway
+    # state only. Do not add these datarefs to datarefs: or dataref_writes:.
+    #   enabled:  true or false. Left out, it is on when preferences.yaml.custom
+    #             has audio_mixer: xplane (the configurator writes that line).
+    #   stations: the X-Plane panels driven, [1, 2] by default (the
+    #             copilot's needs X-Plane 12).
+    # ---------------------------------------------------------------------
+    audio:
+        # enabled: true
+
+    # ---------------------------------------------------------------------
+    # The loaded flight plan to X-Plane's navigator (FPLX4). Needs the in-sim
+    # plugin xplane-fpl-bridge (https://github.com/billmallard/xplane-fpl-bridge,
+    # X-Plane 12.1 or later, the default G1000, GNS 530 or FMS). Each plan the
+    # engine accepts is sent, read back and checked, or rolled back whole;
+    # procedures and altitude constraints do not cross yet. XFSTAT and XFMSG
+    # say how it went, and XFILL (0 off, 1 send) is the pilot's switch. See
+    # doc/plugins/xplane.rst, "Flight plan crossfill".
+    #   host:   the X-Plane machine (default ipaddress). The in-sim plugin
+    #           listens on 127.0.0.1 unless its config.txt binds a LAN address.
+    #   port:   the in-sim plugin's port (default 49820)
+    #   device: 0 the pilot-side navigator (default), 1 the copilot side
+    #   raw_log: <path>   optional: append every line to and from the in-sim
+    #                     plugin as JSON lines (the playback fixture format)
+    # ---------------------------------------------------------------------
+    crossfill:
+        enabled: true
+        host: 10.110.10.167   # AER-8025: Bill's flights; XFILL 0 in the 23:00-06:00 sim window
+
+    # ---------------------------------------------------------------------
+    # FIX -> X-Plane.  pyEfis/hardware writes its controls back so a hardware
+    # throttle/mixture / autopilot can DRIVE the simulator. Same per-index
+    # 8-slot format. Omit a slot with "_" to leave that X-Plane control
+    # untouched.
+    #
+    # DISABLED BY DEFAULT. These rows are sent to udp_out (X-Plane's command
+    # port) every send_interval. If the mapped FIX keys are NOT actively driven
+    # by real hardware, they read 0 and will command X-Plane's throttle CLOSED
+    # and mixture to CUTOFF — killing the engine. Only enable this when a
+    # hardware throttle/mixture is genuinely publishing THR1/MIX1. For a normal
+    # X-Plane -> pyEfis test (the sim drives the display), leave it commented.
+    # ---------------------------------------------------------------------
+    # send:
+    #     # idx 25 — Throttle command (1.0 = full throttle)
+    #     25: [THR1, _, _, _, _, _, _, _]
+    #
+    #     # idx 29 — Mixture command
+    #     29: [MIX1, _, _, _, _, _, _, _]
