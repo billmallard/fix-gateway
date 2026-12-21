@@ -1,7 +1,7 @@
 #  SPDX-License-Identifier: GPL-2.0-or-later
 #
-#  The guidance computer's laws (SITLAP1, AER-8434; doc/flight_guidance.md
-#  sections 4.3, 4.4 and 4.6).
+#  The guidance computer's laws (SITLAP1, AER-8434; SITLNAV1, AER-8624;
+#  doc/flight_guidance.md sections 4.3, 4.4, 4.5 and 4.6).
 
 """The arithmetic of the GA modes, with no bus and no clock.
 
@@ -26,6 +26,11 @@ CAPTURE_TAU_PER_LAG = 2.0   # section 4.4: tau at least twice the lag
 CAPTURE_FLOOR_FPM = 100     # a capture never asks for less than this
 VS_ROUND_FPM = 100          # D2: engage at the current rate, to 100 fpm
 ALT_ROUND_FT = 10           # section 4.4: ALT holds the altitude to 10 ft
+
+INTERCEPT_MAX_DEG = 45.0    # section 4.5: TRK = DTK + clamp(k * XTK, -45, +45)
+NAV_LOOKAHEAD_S = 20.0      # k: the intercept reaches 45 deg this far ahead
+NAV_GS_FLOOR_KT = 60.0      # a slow or missing GS never makes k steep
+NAV_ON_PATH_FRAC = 0.1      # NAV engages at once within this much of the reach
 
 
 def wrap180(deg):
@@ -89,6 +94,41 @@ def heading_to_fly(bug, heading, turn_dir):
     remaining = 360.0 - abs(d)
     step = min(TURN_AHEAD_DEG, remaining)
     return (heading + turn_dir * step) % 360.0, turn_dir
+
+
+def nav_reach_nm(gs_kt, lookahead_s=NAV_LOOKAHEAD_S):
+    """The cross-track at which NAV's intercept reaches 45 deg: the ground
+    the airplane covers in ``lookahead_s``, never under ``NAV_GS_FLOOR_KT``'s."""
+    gs = max(NAV_GS_FLOOR_KT, gs_kt or 0.0)
+    return gs * lookahead_s / 3600.0
+
+
+def nav_intercept(xtk_nm, gs_kt, lookahead_s=NAV_LOOKAHEAD_S):
+    """Section 4.5: the angle added to the desired track, deg, toward the
+    path. ``xtk_nm`` is positive right of the path (``XTRACK``'s sense), so
+    the airplane right of it turns left. atan(XTK / reach), clamped to
+    45 deg: linear near the path, where the cross-track decays with a time
+    constant of ``lookahead_s``, and a 45 deg intercept from
+    ``nav_reach_nm`` out."""
+    angle = math.degrees(math.atan2(xtk_nm, nav_reach_nm(gs_kt, lookahead_s)))
+    return -max(-INTERCEPT_MAX_DEG, min(INTERCEPT_MAX_DEG, angle))
+
+
+def nav_track(dtk_true, xtk_nm, gs_kt, lookahead_s=NAV_LOOKAHEAD_S):
+    """The course over ground NAV sends: ``TRK = DTK + intercept``, true."""
+    return (dtk_true + nav_intercept(xtk_nm, gs_kt, lookahead_s)) % 360.0
+
+
+def nav_captures(xtk_nm, track_true, dtk_true, gs_kt, lookahead_s=NAV_LOOKAHEAD_S):
+    """NAV armed: capture once the airplane is within ``nav_reach_nm`` of the
+    path and closing on it, so the law's first turn is at most the turn
+    from the intercept the pilot set up to 45 deg. Always within a tenth of
+    that reach: on the path, whatever the track."""
+    reach = nav_reach_nm(gs_kt, lookahead_s)
+    if abs(xtk_nm) <= NAV_ON_PATH_FRAC * reach:
+        return True
+    closing = wrap180(track_true - dtk_true) * xtk_nm < 0
+    return closing and abs(xtk_nm) <= reach
 
 
 def round_to(value, step):

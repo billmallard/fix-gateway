@@ -1,7 +1,8 @@
 #  SPDX-License-Identifier: GPL-2.0-or-later
 #
-#  The guidance computer, stage 1 (SITLAP1, AER-8434; fix-gateway#594;
-#  doc/flight_guidance.md, BRF33).
+#  The guidance computer, stage 1 (SITLAP1, AER-8434; fix-gateway#594) and
+#  NAV, stage 2 (SITLNAV1, AER-8624; fix-gateway#595); doc/flight_guidance.md,
+#  BRF33.
 
 """The GA modes over a swappable inner loop.
 
@@ -13,8 +14,9 @@ and health keys of ``doc/autopilot_keys.md`` from what the inner loop reports
 it is flying, never from what was asked.
 
 Stage 1 flies AP, ROL, HDG, VS, ALT, the capture at ``ALTSEL``, LVL and DISC
-(``APCAPS`` ``AP,LVL,HDG,VS,ALT,DISC``, decision D3). NAV is SITLNAV1's, the
-flight director alone FGCFD's, the monitor's alerts FGCMON's.
+(``APCAPS`` ``AP,LVL,HDG,VS,ALT,DISC``, decision D3); stage 2 adds NAV
+(SITLNAV1). The flight director alone is FGCFD's, the monitor's alerts
+FGCMON's.
 
 The rules, each from the brief:
 
@@ -39,6 +41,20 @@ The rules, each from the brief:
   except ``ALT``.
 - **ALT** holds the current indicated altitude to 10 ft as ``APALTREF``,
   never ``ALTSEL``.
+- **NAV** (4.5) flies the navigator the HSI shows, through the ``GPSSRC``
+  select outputs ``GPSCRS`` and ``XTRACK``: a course over ground
+  ``TRK = DTK + clamp(k * XTK, -45, +45)``, made true with ``MAGVAR``, at the
+  bank limit (``laws.nav_track``). The engine moves ``FPLCRS`` to the next
+  leg's course at turn start and measures ``FPLXTK`` from the fly-by arc, so
+  the law turns where the engine's turn starts and follows the arc the
+  needle reads from; no turn rule lives here. Shown ``GPS``. Pressed near the
+  path it engages at once; otherwise it arms (``APLATARM`` ``GPS``) over
+  ROL, HDG or LVL, and captures within reach of the path, closing.
+  Refused, or dropped to ROL wings level with ``APMSG`` "NAV lost: ...", with
+  no guidance: ``GPSCRS``, ``XTRACK`` or ``FPLSTATE`` old, bad or failed;
+  SUSP (VECTORS included), OBS, no active leg; FROM, past the last
+  waypoint; no ``MAGVAR``. Never a held stale course. Under ``GPSSRC`` 1
+  (an external navigator) NAV is refused until decision D4 is ruled.
 - **LVL** (4.6) engages the autopilot if it is off and is never refused for
   being out of limits: the track re-taken until the bank is under 3 deg,
   then held; 0 fpm toward the altitude at the press, then the altitude
@@ -75,13 +91,19 @@ from fixgw.inner_loop import Target, echoes, parse_target, request_line
 from fixgw.plugins.guidance import laws
 from fixgw.plugins.guidance.monitor import Lateral, Recovery, Vertical
 
-# What stage 1 flies (section 6), in REQUESTS order.
-BUILT = ("AP", "LVL", "HDG", "VS", "ALT", "DISC")
+# What stages 1 and 2 fly (section 6), in REQUESTS order.
+BUILT = ("AP", "LVL", "HDG", "NAV", "VS", "ALT", "DISC")
 
 # The EFIS's own sensors the monitor reads (section 7.2).
 MONITORED = ("ROLL", "PITCH", "TRACK", "ALT", "VS")
 INPUTS = MONITORED + ("HEAD", "TAS", "MAGVAR")
 TARGET_KEYS = ("HEADBUG", "ALTSEL", "VSSEL")
+# NAV's navigator (section 4.5, D4): the GPSSRC select outputs, and the
+# engine's state. Optional: with any of them missing from the database NAV
+# is not offered, and the rest flies.
+NAV_KEYS = ("GPSSRC", "GPSCRS", "XTRACK", "GPSTF", "FPLSTATE", "FPLPHASE", "GS")
+FPL_LEG, FPL_DIRECT, FPL_SUSP, FPL_OBS = 1, 2, 3, 4      # FPLSTATE
+TF_FROM = 2                                             # GPSTF
 
 TAKE_S = 2.0            # section 7.1: two heartbeats, four sends
 SEND_S = 0.5            # section 2: requests at 2 Hz
@@ -97,6 +119,9 @@ HDG_REWATCH_DEG = 5.0   # a heading sent this far from the last is a new turn
 DISENG_GRACE_S = 3.0    # after a DISENG, the inner loop's ILENG may lag this long
 
 Snapshot = collections.namedtuple("Snapshot", "mode trk_hold turn_dir vs_zero_alt")
+# NAV's guidance this cycle: desired track, true deg; cross-track, nm right
+# of the path; groundspeed, kt (TAS when GS is invalid).
+Nav = collections.namedtuple("Nav", "dtk xtk gs")
 
 
 class Pending:
@@ -127,6 +152,7 @@ class Guidance(Adapter):
         self.tau = laws.capture_tau(float(config.get("capture_lag_s", CAPTURE_LAG_S)))
         self.take_s = float(config.get("take_s", TAKE_S))
         self.lvl_engages = bool(config.get("lvl_engages", True))
+        self.nav_lookahead = float(config.get("nav_lookahead_s", laws.NAV_LOOKAHEAD_S))
         self.pilot_disc_s = float(config.get("pilot_disc_s", self.pilot_disc_s))
         self.trust = {}             # key -> [timestamp, writes since valid]
         self._reset_modes()
@@ -144,14 +170,17 @@ class Guidance(Adapter):
         self.lat_watch = self.vert_watch = None
         self.recovery = None
         self.overshoot = None
-        self.status = {"mistracks": [], "lvl": [], "captures": []}
+        self.status = {"mistracks": [], "lvl": [], "captures": [], "nav": []}
         self._open()
+        self.nav_keys = self.enabled and self._nav_keys_present()
 
     def _reset_modes(self):
         self.eng = False
         self.lat = self.vert = ""           # the modes commanded
         self.lat_shown = self.vert_shown = ""
         self.lat_pending = self.vert_pending = None
+        self.lat_arm = ""                   # "GPS" while NAV is armed
+        self.nav_trk = None                 # true deg last sent in GPS
         self.trk_hold = None                # true deg; None while re-taking
         self.turn_dir = None
         self.last_bug = None
@@ -210,6 +239,45 @@ class Guidance(Adapter):
             i[k] = self._target(k)
         i["ok"] = all(i[k] is not None for k in MONITORED)
         return i
+
+    def _nav_keys_present(self):
+        missing = []
+        for key in NAV_KEYS:
+            try:
+                self._item(key)
+            except KeyError:
+                missing.append(key)
+        if missing:
+            self.log.warning("guidance: NAV not offered: the database has no %s",
+                             ", ".join(missing))
+        return not missing
+
+    def _nav(self, inp):
+        """NAV's guidance (section 4.5), as ``(Nav, None)``, or ``(None, why)``
+        when there is none to fly. Each key by name, for the register's scan."""
+        if not self.nav_keys:
+            return None, "no navigator"
+        if self._target("GPSSRC") == 1:
+            # D4: what NAV means under an external navigator is Bill's.
+            return None, "external navigator"
+        state = self._valid("FPLSTATE")
+        crs, xtk = self._valid("GPSCRS"), self._valid("XTRACK")
+        if state == FPL_SUSP:
+            return None, "VECTORS" if self._valid("FPLPHASE") == "VECTORS" else "SUSP"
+        if state == FPL_OBS:
+            return None, "OBS"
+        if state == 0:
+            return None, "no active leg"
+        if state not in (FPL_LEG, FPL_DIRECT) or crs is None or xtk is None:
+            return None, "no GPS guidance"
+        if self._valid("GPSTF") == TF_FROM:
+            return None, "past the last waypoint"
+        if inp["MAGVAR"] is None:
+            return None, "no magnetic variation"
+        gs = self._valid("GS")
+        if gs is None:
+            gs = inp["TAS"]
+        return Nav(laws.mag_to_true(crs, inp["MAGVAR"]), float(xtk), gs), None
 
     def _inner(self):
         """What the inner loop reports, or None for a key gone old. Each
@@ -331,6 +399,8 @@ class Guidance(Adapter):
                 caps |= {"AP", "LVL", "VS", "ALT"}
                 if "HDG" in can:
                     caps.add("HDG")
+                if "TRK" in can and self.nav_keys:
+                    caps.add("NAV")
         return tuple(r for r in REQUESTS if r in BUILT and r in caps)
 
     def _command(self, request, inp, il, now):
@@ -382,6 +452,8 @@ class Guidance(Adapter):
                 self._say("HDG refused: no magnetic variation", now)
             else:
                 self._set_lat("HDG", inp, now)
+        elif request == "NAV":
+            self._nav_request(inp, now)
         elif self.capturing and request != "ALT":
             self._say("{} refused: capturing ALT SEL".format(request), now)
         elif request == "VS":
@@ -396,6 +468,27 @@ class Guidance(Adapter):
                 self._engage_vertical(inp, now)
             else:
                 self._set_vert("ALT", inp, now)
+
+    def _nav_request(self, inp, now):
+        """Section 4.5: a press of NAV. Active, it cancels to ROL; armed, it
+        disarms. Otherwise it engages at once where an armed NAV would
+        capture (near the path), and arms elsewhere."""
+        if self.lat == "GPS":
+            self._set_lat("ROL", inp, now)
+            return
+        if self.lat_arm:
+            self.lat_arm = ""
+            self.log.info("guidance: NAV disarmed")
+            return
+        nav, why = self._nav(inp)
+        if nav is None:
+            self._say("NAV refused: {}".format(why), now)
+            return
+        if laws.nav_captures(nav.xtk, inp["TRACK"], nav.dtk, nav.gs, self.nav_lookahead):
+            self._set_lat("GPS", inp, now)
+        else:
+            self.lat_arm = "GPS"
+            self.log.info("guidance: NAV armed, %.2f nm from the path", nav.xtk)
 
     def _independence(self):
         """The inner loop's own plugin among the monitored keys' writers:
@@ -453,9 +546,12 @@ class Guidance(Adapter):
         mode = self.lat if axis == "lat" else self.vert
         return Snapshot(mode, self.trk_hold, self.turn_dir, self.vs_zero_alt)
 
-    def _set_lat(self, mode, inp, now):
-        before = self._snapshot("lat")
+    def _set_lat(self, mode, inp, now, before=None):
+        if before is None:
+            before = self._snapshot("lat")
         self.lat, self.trk_hold, self.turn_dir = mode, None, None
+        if mode in ("GPS", "LVL"):
+            self.lat_arm = ""
         if mode == "HDG":
             self.last_bug = inp["HEADBUG"]
             self.hdg_sent = None
@@ -516,6 +612,8 @@ class Guidance(Adapter):
         LVL's 0 fpm, the capture."""
         if not inp["ok"]:
             return
+        if self.lat == "GPS" or self.lat_arm:
+            self._nav_laws(inp, now)
         if self.lat in ("ROL", "LVL") and self.trk_hold is None \
                 and abs(inp["ROLL"]) < 3.0:
             self.trk_hold = inp["TRACK"]
@@ -533,6 +631,29 @@ class Guidance(Adapter):
         if self.vert == "VS" and self.vert_shown == "VS" and self.vert_pending is None:
             self._capture(inp, now)
         self._watch_overshoot(inp, now)
+
+    def _nav_laws(self, inp, now):
+        """NAV with no guidance drops to ROL, wings level holding the track,
+        never a held stale course (4.5); armed, it disarms. Armed with
+        guidance, it captures within reach of the path, closing."""
+        nav, why = self._nav(inp)
+        if nav is None:
+            if self.lat == "GPS":
+                text = "NAV lost: {}".format(why)
+                self.log.warning("guidance: %s: ROL", text)
+                self.status["nav"].append(text)
+                self._say(text, now)
+                # Not restorable: a ROL the inner loop does not take must
+                # never return to a course with no guidance behind it.
+                self._set_lat("ROL", inp, now, before=Snapshot("ROL", None, None, None))
+            else:
+                self.lat_arm = ""
+                self._say("NAV disarmed: {}".format(why), now)
+            return
+        if self.lat_arm and self.lat_pending is None and laws.nav_captures(
+                nav.xtk, inp["TRACK"], nav.dtk, nav.gs, self.nav_lookahead):
+            self.log.info("guidance: NAV captured %.2f nm from the path", nav.xtk)
+            self._set_lat("GPS", inp, now)
 
     def _capture(self, inp, now):
         rate, _limit, armed = self._vs_target(inp)
@@ -607,6 +728,12 @@ class Guidance(Adapter):
             hdg, self.turn_dir = laws.heading_to_fly(bug, head, self.turn_dir)
             self.hdg_sent = hdg
             return Target("HDG", (round(laws.mag_to_true(hdg, var), 1) % 360.0, bank))
+        if self.lat == "GPS":
+            nav, _why = self._nav(inp)
+            if nav is None:
+                return None     # _nav_laws drops to ROL this cycle
+            self.nav_trk = round(laws.nav_track(nav.dtk, nav.xtk, nav.gs, self.nav_lookahead), 1) % 360.0
+            return Target("TRK", (self.nav_trk, bank))
         return None
 
     def _vertical(self, inp):
@@ -732,6 +859,8 @@ class Guidance(Adapter):
             want = self.trk_hold
         elif self.lat == "HDG" and self.hdg_sent is not None and inp["MAGVAR"] is not None:
             want = laws.mag_to_true(self.hdg_sent, inp["MAGVAR"])
+        elif self.lat == "GPS" and self.nav_trk is not None:
+            want = self.nav_trk
         else:
             return
         w = self.lat_watch
@@ -789,7 +918,8 @@ class Guidance(Adapter):
         state = (self.eng, self.lat_shown if self.eng else "",
                  self.vert_shown if self.eng else "", armed,
                  bool(self.eng and self.capturing), caps, msg,
-                 self.disc_latched, self.disc_src, self.altref)
+                 self.disc_latched, self.disc_src, self.altref,
+                 self.lat_arm if self.eng else "")
         if (state == self.published and self.last_write is not None
                 and now - self.last_write < REFRESH_S):
             return
@@ -801,7 +931,7 @@ class Guidance(Adapter):
         w("FDENG", self.eng)
         w("YDENG", False)
         w("APLAT", state[1])
-        w("APLATARM", "")
+        w("APLATARM", state[10])
         w("APVERT", state[2])
         w("APVERTARM", armed)
         w("APALTCAP", state[4])

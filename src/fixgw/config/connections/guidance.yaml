@@ -6,8 +6,8 @@
 # no hardware disconnect layer, no clutch-power sense and no envelope monitor
 # yet.
 #
-# It flies the GA modes (AP, ROL, HDG, VS, ALT and the capture at ALT SEL, LVL,
-# DISC) and is the autopilot source: it writes the AP* and FD* keys and answers
+# It flies the GA modes (AP, ROL, HDG, NAV, VS, ALT and the capture at ALT SEL,
+# LVL, DISC) and is the autopilot source: it writes the AP* and FD* keys and answers
 # APCMD. Its inner loop is the MAVLink plugin with `inner_loop: true` in
 # connections/mavlink.yaml, which writes the IL* keys. Only one autopilot
 # source runs: with X-Plane's autopilot adapter or the MAVLink plugin's own
@@ -33,3 +33,6 @@ guidance:
   # LVL engages the autopilot when it is off (the GFC 500's behaviour).
   # lvl_engages: true
   # pilot_disc_s: 5
+  # NAV's gain: its intercept reaches 45 deg at the cross-track covered in
+  # this long at the groundspeed (0.72 nm at 130 kt).
+  # nav_lookahead_s: 20

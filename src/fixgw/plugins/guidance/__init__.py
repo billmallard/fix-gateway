@@ -24,6 +24,7 @@ Config (``connections/guidance.yaml``)::
       take_s: 2.0             # a request not taken in this is refused
       lvl_engages: true       # LVL engages the autopilot when it is off
       pilot_disc_s: 5
+      nav_lookahead_s: 20     # NAV: the intercept reaches 45 deg this far ahead
 """
 
 import time
@@ -69,4 +70,5 @@ class Plugin(plugin.PluginBase):
             "Mistracks": len(c.status["mistracks"]),
             "Last LVL": (c.status["lvl"] or ["none"])[-1],
             "Last capture": (c.status["captures"] or ["none"])[-1],
+            "Last NAV loss": (c.status["nav"] or ["none"])[-1],
         }
