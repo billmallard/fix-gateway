@@ -362,6 +362,19 @@ Stage 2, built in SITLNAV1 (fix-gateway#595).
   it flies the needle with no turn anticipation of its own: the external box sequences its own
   turns. The recommendation is to allow NAV under `GPSSRC` 1 on that basis and annunciate it as
   `GPS`. SITLNAV1 refuses NAV under `GPSSRC` 1 until this is ruled.
+- **As built (SITLNAV1, AER-8624; `doc/plugins/guidance.md`, "NAV").** k is set by a look-ahead
+  time, `nav_lookahead_s` (20 s): the intercept is atan(XTK / (GS x 20 s)), so it reaches 45 deg at
+  0.72 nm at 130 kt and a small cross-track decays with a 20 s time constant, slow beside the inner
+  loop's heading response. "The next leg's course" is the engine's own `FPLCRS` from turn start: the
+  engine moves the desired track to the next leg there and measures `FPLXTK` from the arc, so no
+  key carries the next leg's course earlier, and reading it from the slot block would be the
+  reconstruction the engine-state rule forbids (roadmap section 9, "Governing rule"). The turn lead is therefore the engine's
+  (`d_ta` at its 15 deg `turn_bank_deg`), and the inner loop's late roll-in and gentle roll-out
+  are absorbed by the bank margin above it (about 20 deg at 130 kt) and by the cross-track term.
+  On the stand-in at 130 kt: peak cross-track 0.10 nm through a 90 deg turn, 0.02 nm through a
+  60 deg turn. The capture (armed) is within that 0.72 nm reach, closing; NAV engages at once there.
+  Under `GPSSRC` 1 it is refused, "NAV refused: external navigator", and NAV engaged drops to ROL
+  when the pilot selects it.
 - **`VOR`** (a VOR radio on the HSI) uses the same law on the radio's course and deviation, with
   the deviation converted to a cross-track by distance where DME exists, and an angular law where
   it does not. It comes with the later stage (section 12), because its capture and station
@@ -863,7 +876,7 @@ SITLNAV1, FGCMON, FGCFD, FGCSPD, FGCDISC; FGCSRC after SITLNAV1.
 | **SITLAP1** (fix-gateway#594) | M | The `guidance` plugin, stage 1: AP, ROL, HDG, ALT, VS, capture, LVL, DISC; verification (7.1, 7.2 windows logged, not yet alerting); `APCAPS` stage 1; FD from the inner loop's commands; disengage on command loss and on the link going old; the refusal of `AP` when the monitor is not independent, and the first-message rule (7.2); LVL's trend bound measured (4.6); a change of leader disengages (2). X-Plane bench session commanded only through the head's request path | A new live writer of the `AP*`, `FD*` and `APCAPS` keys under section 8's claim; an external writer of `VSSEL` (D2) with an `echo` cell; reads `HEADBUG`, `ALTSEL`, `VSSEL`, `MAGVAR`, `BARO` and the EFIS's attitude and air data | FGC1, D2, D3 |
 | **FGCCI** | S | The SITL-only outer-loop CI gate: ArduPlane SITL on its own flight model, headless, in a fix-gateway CI job (about 10 minutes, AFC8). A scripted `APCMD` sequence (engage, two HDG turns, VS to a preselect with capture, ALT, LVL from a bank, DISC) with assertions on the state keys, the capture overshoot and each verification; the same sequence against the stand-in. The official SITL binary is fetched and pinned by hash, not vendored | CI only; no runtime change. Fetching the official binary in CI distributes nothing (section 10) | SITLAP1 |
 | **THR0** | S | Spike: ArduPlane as a pitch-only inner loop with a fixed, pilot-set throttle, on SITL's model and then on the X-Plane bench: VS, ALT capture and hold, and `GUIDED_CHANGE_SPEED` for IAS. Re-measures the capture lag, the overshoot and the mistrack windows pitch-only (4.4, 7.2), and gives D7's like-for-like numbers (11). Report only | None; report in maos-workspace | SITLAP1 |
-| **SITLNAV1** (fix-gateway#595) | M | NAV through the `GPSSRC` select outputs, the roll-steering law and turn lead, loss-of-guidance reversion | Reads `GPSCRS`, `XTRACK` and the engine's next-leg course; no new key | SITLAP1, D4 |
+| **SITLNAV1** (fix-gateway#595) | M | NAV through the `GPSSRC` select outputs, the roll-steering law and turn lead, loss-of-guidance reversion | Reads `GPSCRS`, `XTRACK`, `GPSTF`, `GPSSRC`, `FPLSTATE`, `FPLPHASE` and `GS`; the next leg's course is `FPLCRS` from turn start (4.5); no new key | SITLAP1, D4 |
 | **FGCMON** | M | The monitor as alerts: `AP MISTRACK`, `AP MISCOMPARE` (attitude, and the altitude offset of 3.1), `AP LIMIT`, the envelope disengage with the heartbeat stopped, LVL's trend test, and "monitor lost" (sections 3.1, 4.6, 7.2, 7.3, 9.5, 9.6). The FHA rows of section 14 land in pyEfis with it | New CAS catalogue entries (crew alerting); the guidance computer reads the inner loop's attitude (an `IL*` addition, or the MAVLink attitude keys behind the interface) | SITLAP1, D5 |
 | **FGCFD** | S | The flight director alone: FD on with the autopilot off, commands from our own laws; the autopilot engaging into the FD's modes; `FD` into `APCAPS` | `FDENG` becomes independent of `APENG`; no new key | SITLAP1 |
 | **FGCSPD** | M | Under- and over-speed protection in VS, capture and IAS, from the configured V-speeds, cross-checked against groundspeed with wind or `AOA`, and annunciation only when they disagree (section 9.7) | Reads the V-speed configuration keys, `GS`, `WINDSPD` and `AOA`; new CAS entries | THR0, FGCMON |
