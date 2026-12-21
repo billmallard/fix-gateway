@@ -210,7 +210,10 @@ Guidance fails, and its outputs are flagged `fail`, when:
 - there has never been a position, or `LAT`/`LONG` are more than 2 s old (there
   is no dead reckoning);
 - `GPS_FIX_TYPE` is below 3 or flagged fail, or has gone stale after being
-  written. A source that never writes it is not checked.
+  written. A source that never writes it is not checked;
+- no leg is active. The course, cross-track, CDI, TO/FROM and the distances
+  are then placeholders, flagged `fail`, so the HSI shows its flag and not a
+  000 course.
 
 When the `integrity_key` value exceeds the phase's `hal_nm`, `FPLINTEG` goes
 false, `FPLPHASE` reads `LOI`, the guidance is flagged `bad`, and an active
@@ -274,6 +277,10 @@ the X-Plane GPS on the bench). The shipped `compute` config selects:
 | `GPSGSI` | 0 (no glidepath) | `EXTGSI` |
 | `GPSGSV` | 0 (no glidepath) | `EXTGSV` (`EXTGSF` inverted) |
 
+An external navigator has no active leg while its TO/FROM is off: with
+`GPSSRC` = 1, `GPSCRS`, `GPSCDI` and `XTRACK` are failed while `EXTTF` is 0
+or failed.
+
 `NAVSRC` = 2 then routes the GPS keys into `COURSE`, `CDI`, `TOFROM`, `GSI`
 and `GSV`, which the HSI reads. The internal plan has no vertical guidance, so
 with `GPSSRC` = 0 the HSI shows no glidepath. `GPSBRG`, the GPS bearing pointer, always points at the internal
@@ -285,6 +292,6 @@ The engine saves the plan and its state (active leg, Direct-To, suspend,
 manual scale, approach, hold and turn state) to `state_file` whenever they
 change, and restores them `restore_delay` seconds after start. A saved plan that
 no longer passes the route checks is not loaded; the reason goes to `FPLMSG`.
-A route commit or command the engine accepts before then is newer than the
-saved plan: the saved plan is not restored and the file is rewritten with what
+A route commit, or an `ACT`, `DTO` or `DTOX`, that the engine accepts before
+then is newer than the saved plan: the saved plan is not restored and the file is rewritten with what
 is flying. A refused commit does not count, and the saved plan is restored.
