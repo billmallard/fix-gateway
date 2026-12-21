@@ -22,6 +22,8 @@ autopilot.
 | `ILROLL`, `ILPITCH` | float | 1000 | the inner loop | Its commanded bank and pitch, deg, in the sense of `ROLL` and `PITCH` |
 | `ILCAPS` | str | 2000 | the inner loop | What it can fly, comma-separated from `HDG,TRK,ALT,VS,IAS` |
 | `ILMSG` | str | 2000 | the inner loop | Why it is not flying our targets, or `""`; 64 characters at most |
+| `ILAROLL`, `ILAPITCH` | float | 1000 | the inner loop | Its own estimate of the bank and pitch, deg, in the sense of `ROLL` and `PITCH`; never written before its first reading (FGCMON) |
+| `ILDATUM` | float | 1000 | the inner loop | How far its datum offset (section 3.1) has drifted since it last stepped, or the last reading is from it, ft; 0 on the pilot's own datum (FGCMON) |
 
 Units at the boundary: headings are **true** (the guidance computer converts the
 pilot's magnetic bug with `MAGVAR`); altitudes are the pilot's **indicated**

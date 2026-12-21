@@ -116,7 +116,7 @@ items:
 # last reading's distance from it, the larger. 0 for an inner loop that holds
 # altitude on the pilot's own datum. The altitude half of AP MISCOMPARE.
 - key: ILDATUM
-  description: How far the inner loop's altitude datum offset is from where it last stepped
+  description: How far the inner loop's datum offset has drifted since it last stepped (a difference, not a height)
   type: float
   min: 0.0
   max: 100000.0

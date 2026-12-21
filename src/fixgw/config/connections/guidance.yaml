@@ -3,8 +3,8 @@
 #
 # SIMULATORS AND SITL ONLY. No servo may be driven through it until the bench
 # gate of doc/flight_guidance.md section 9.10 (row FGCDISC) is passed: there is
-# no hardware disconnect layer, no clutch-power sense and no envelope monitor
-# yet.
+# no hardware disconnect layer and no clutch-power sense yet, and nothing
+# watches the heartbeat (APHBEAT) the envelope monitor stops.
 #
 # It flies the GA modes (AP, ROL, HDG, VS, ALT and the capture at ALT SEL, LVL,
 # DISC) and is the autopilot source: it writes the AP* and FD* keys and answers
