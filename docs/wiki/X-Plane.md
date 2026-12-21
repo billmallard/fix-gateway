@@ -32,6 +32,7 @@ both write attitude (see [[Configuration]]). The plugin refuses to start while
 | `rref_resubscribe` | `5.0` s | how often the dataref requests and the `dataref_writes` values are resent, so they survive an X-Plane restart |
 | `dataref_writes` | `{}` | keys written back to datarefs |
 | `send`, `send_interval` | `{}`, `0.1` s | keys sent as Data rows (commented out in the shipped file) |
+| `tank_unusable` | off (the aircraft profile, `~/makerplane/pyefis/config/aircraft_profile.json`, in the shipped file) | X-Plane reports a tank's whole contents; with this set, each tank's unusable fuel from the profile comes off before `FUELQn` is written, so `FUELQn` reads usable fuel (never below 0). A tank the profile gives no unusable fuel, or no file there, is written unchanged. `true` is the default path |
 | `autopilot` | off (`enabled: true` in the shipped file) | X-Plane as the autopilot source, below |
 | `adf` | off (`enabled: true` in the shipped file) | X-Plane as the ADF receiver, below |
 | `com` | off (`enabled: true` in the shipped file) | X-Plane as the COM radios, below |
@@ -59,17 +60,23 @@ setting. `ALT` comes from a named dataref instead, below. So does `ROT`, from
 row has no scale.
 Values of -999 (X-Plane's "no data") are dropped.
 
+A key has one path. A key also mapped under `datarefs:` is read there only:
+its row slot is ignored, with one warning naming it.
+
 ## Named datarefs (`datarefs`)
 
-`KEY: dataref`, `KEY: [dataref, scale]`, or `KEY: [dataref, {code: value}]` for
-a dataref whose codes differ from the key's. With a map, the rounded dataref
-value is looked up, and a code not in the map writes 0:
+`KEY: dataref`, `KEY: [dataref, scale]`, `KEY: [dataref, scale, offset]`
+(written as value x scale + offset, for a unit with another zero), or
+`KEY: [dataref, {code: value}]` for a dataref whose codes differ from the
+key's. With a map, the rounded dataref value is looked up, and a code not in
+the map writes 0:
 
 ```yaml
 datarefs:
   EXTCRS:  sim/cockpit/radios/gps_course_degtm
   EXTCDI:  [sim/cockpit/radios/gps_hdef_dot, 0.4]
   NAV1TYPE: ["sim/cockpit/radios/nav_type[0]", {3: 1, 4: 2, 5: 2}]
+  OILT1:   ["sim/cockpit2/engine/indicators/oil_temperature_deg_C[0]", 0.555556, -17.7778]
 ```
 
 The shipped file subscribes the X-Plane GPS as the external navigator
@@ -89,6 +96,14 @@ by the plugin, which logs that it did. The OBS courses (`NAV1CRS`, `NAV2CRS`)
 and `HEADBUG` are not read here: the autopilot block keeps them in step with
 the sim. With that block off, add them back here as plain reads, one way only.
 
+It also maps engine 1's gauges: `TACH1`, `MAP1`, `OILP1`, `OILT1`, `CHT11` to
+`CHT16` and `EGT11` to `EGT16` (always degC, from the `flightmodel2`
+`*_CYL_cel` datarefs), `FUELF1`, `FUELP1`, and tanks 1 and 2 as `FUELQ1` and
+`FUELQ2` (X-Plane's kg converted to gal and gal/hr at 6.0 lb per gal). The
+shipped `OILT1` row converts degF to degC, because X-Plane's oil temperature
+dataref is in the aircraft's own unit and the SR22's is degF. For an aircraft
+whose oil temperature is in degC, use the plain dataref.
+
 ## Writing back (`dataref_writes`)
 
 ```yaml
@@ -101,6 +116,23 @@ and at once when X-Plane is heard again after more than 1 s of silence (a
 flight reload or a restart), so the sim cannot drift from the bus. In the shipped entry `XPHSISRC` is
 `NAVSRC` (through `compute`), so X-Plane's pilot HSI source follows the source
 selected on the panel, and the sim's own autopilot tracks it.
+
+## GPS steering
+
+There is no setting for this. While `GPSSRC` is 0, the plugin sets X-Plane's
+`sim/operation/override/override_gps` and writes the [[Flight Plan Engine]]'s
+`FPLCRS` and `FPLCDI` into X-Plane's GPS course and deviation, so the sim's
+autopilot in NAV on GPS flies the panel's needle. It is a course and a
+deviation only: no roll steering.
+
+- X-Plane gets its own navigator back when `GPSSRC` goes to 1, when
+  `FPLCRS` or `FPLCDI` is old, bad or failed, when no leg is active
+  (`FPLSTATE` 0), and when the plugin stops. The release is resent for 1 s.
+- While X-Plane is steered, its GPS datarefs read back an echo. So the keys
+  read from them (`EXTCRS`, `EXTCDI`, `EXTTF` and the rest) are held `old`
+  and not written, until 1 s after the release.
+- If the gateway dies while steering, X-Plane flies the last needle written
+  until a restarted gateway, or an X-Plane restart, clears it.
 
 ## Autopilot (`autopilot`)
 
@@ -115,9 +147,18 @@ X-Plane autopilot command. It writes what X-Plane reports into the autopilot
 keys: `APENG`, `FDENG`, `YDENG`, the lateral and vertical modes (`APLAT`,
 `APLATARM`, `APVERT`, `APVERTARM`), `APALTCAP`, `APALTREF`, the flight director
 (`FDPITCH`, `FDROLL`), the requests this aircraft's autopilot supports
-(`APCAPS`), `APMSG` and `APDISC`. A request is never replayed: only a write of
+(`APCAPS`), `APMSG`, `APDISC` and `APDISCSRC`. A request is never replayed: only a write of
 `APCMD` after start counts, once.
 
+- `APDISC` latches whenever the sim's servos disengage, and `APDISCSRC` says
+  whose the disconnect was. `PILOT` follows an `AP` or `DISC` this plugin
+  sent while engaged, or a press of `disc_switch`; its alert clears itself
+  after `pilot_disc_s` (5 s). Anything else is `AUTO` and holds until
+  `disc_switch` is pressed again with the autopilot off, or `DISC` acknowledges
+  it. A disconnect from the sim's own yoke button is `AUTO`: X-Plane does not
+  report it.
+- `disc_switch: <KEY>` (unset as shipped) names a bool FIX key, such as a
+  `BTNn`, that stands in for the stick's disconnect switch on the bench.
 - The mode keys change only when X-Plane reports the new mode. A request it
   cannot honour sends nothing and gives the reason on `APMSG`.
 - State is written only while every dataref the adapter subscribes has been
@@ -333,6 +374,15 @@ so open the port to the gateway's machine only.
   `XP NOT TAKEN`. If an edit in the sim meets a commit on the panel, the panel
   wins: `XP EDIT LOST`, and X-Plane is sent the panel's plan. At start, with
   no plan loaded, X-Plane's plan is taken (`XP TAKEN 4`).
+- X-Plane's active leg is read, never set. With `GPSSRC` 1 the engine
+  follows it through `FPLCMD`: a difference that lasts `follow_window_s`
+  (20 s) sends `ACT`, and a jump made by the pilot in the sim is followed
+  after 2 s, as `DTO` when X-Plane flies direct from the present position,
+  else `ACT`. X-Plane past the MAP while the engine is suspended there sends
+  `RESUME`. A pilot `SUSP` or `OBS` on the engine is never overridden.
+  `XFMSG` reads `XP LEG SET`, or `XP LEG REFUSED` when the engine refuses or does not answer.
+  With `GPSSRC` 0 the sim cannot be made to follow, and a difference that
+  lasts the window reads `XP LEG DIFFERS`.
 - `XFSTAT`: 0 no link, 1 in step, 2 syncing, 3 partial, 4 differ. It has a
   `tol` of 3 s, so it goes `old` when the link stops.
 - `XFMSG` says what happened, for example `XP SENT 6`, `XP NO APPROACH`,
