@@ -79,3 +79,20 @@ tessera plugin on the AUTOPILOT page, and `session.py` writes the firmware's
 `AD_PRESS 13` (the NAV tile) to the panel, the queue a finger's tap goes into, so the
 APCMD line comes from the panel through the plugin. The bench gateway holds the panel,
 so `orchestrate.sh` stops it for the session and starts it again on exit.
+
+## `beelink-dry2/`: the X-Plane kit dry-run on the Beelink, with the panel (2026-12-21)
+
+`dry.sh`, under the bench lock: the bench gateway stopped, the stand-in X-Plane
+(`fake_xplane.py`, which does not respond to the controls), AFC8b's patched SITL
+and this tree's private gateway with the panel on its tessera plugin. It proves the
+hand-shake, the plan and the panel press, not flight:
+
+- the plan laid out 1.0 nm right of the airplane, `XTRACK` -1.00 nm after `ACT 2`;
+- `AD_PRESS 13` on `/dev/tessera` came back as `APCMD` "4 NAV" from the tessera
+  plugin (`session.out`, "PANEL"), and NAV armed (`APLAT` HDG, `APLATARM` GPS);
+- the bench gateway started again on exit (`dry.txt`, "fixgw: active").
+
+The first dry run is not kept: another agent's stand-in X-Plane still held UDP
+49000, so the private gateway read that process's values (`LAT` 90). `dry.sh` now
+refuses to start while 49000 is taken, and `orchestrate.sh` cancels before release
+while another SITL holds 49005.
