@@ -29,6 +29,10 @@ entries:
 # Inner-loop interface keys (FGC1): ILCMD and the IL* state the guidance
 # computer flies through. Before custom.yaml for the same reason.
 - include: database/inner_loop.yaml
+# The guidance computer's monitor keys (FGCMON): the three verdicts CAS
+# raises its autopilot lines from, and the heartbeat the clutch driver
+# watches. Before custom.yaml for the same reason.
+- include: database/guidance.yaml
 # Moving-map setting keys (MAPRANGE, MAPDCLTR, the layer keys). They lived in
 # custom.yaml until AER-7665; before it, so an older copy there still wins.
 - include: database/map.yaml

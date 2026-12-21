@@ -1,0 +1,296 @@
+"""The guidance computer's monitors as alerts (FGCMON, AER-8623;
+doc/flight_guidance.md sections 3.1, 4.6, 7.2, 7.3, 9.5 and 9.6).
+
+Each monitor is planted a fault on the stand-in inner loop, through the IL*
+keys, with the EFIS's sensors written from the stand-in's airplane by a
+writer of their own (``Flight``, test_guidance.py). The verdicts are the keys
+CAS raises its lines from: ``APMISTRK``, ``APMISCMP``, ``APLIMIT``; and the
+heartbeat ``APHBEAT`` the clutch driver watches.
+"""
+
+import pytest
+
+from fixgw.plugins.guidance import monitor
+from tests.plugins.guidance.test_guidance import CannotClimb, EchoesButWontTurn, Flight
+from tests.standin_inner_loop import StandIn
+
+
+@pytest.fixture
+def flight(database):
+    def make(**kw):
+        return Flight(database, **kw)
+    return make
+
+
+def verdicts(f):
+    return (f.r("APMISTRK"), f.r("APMISCMP"), f.r("APLIMIT"))
+
+
+class Hardover(StandIn):
+    """Flies its targets until ``hard`` is set, then rolls to that bank (or
+    pitches to ``pitch_hard``) whatever it is asked: a hardover, or a
+    guidance computer whose command is itself wrong."""
+
+    hard = None
+    pitch_hard = None
+
+    def _fly(self, dt):
+        bank = self.bank
+        super()._fly(dt)
+        if self.hard is not None:
+            roll = self.ROLL_RATE * dt
+            self.bank = bank + max(-roll, min(roll, self.hard - bank))
+        if self.pitch_hard is not None:
+            self.pitch_cmd = self.pitch_hard
+
+
+# --------------------------------------------------------------------------
+# AP MISTRACK (section 7.2), a caution
+# --------------------------------------------------------------------------
+def test_a_heading_echoed_but_never_flown_raises_ap_mistrack_and_stays_on(flight):
+    f = flight(standin=EchoesButWontTurn)
+    f.set("HEADBUG", 90.0)
+    f.engage()
+    assert verdicts(f) == (False, False, False)
+    f.press("HDG")
+    f.until(lambda: f.r("APMISTRK"), 8.0, "AP MISTRACK")
+    assert f.r("APMSG") == "HDG mistrack: no bank toward the target"
+    assert f.r("APENG") is True, "a mistrack never disengages (7.2)"
+    assert verdicts(f) == (True, False, False)
+    f.press("DISC")
+    f.step(0.3)
+    assert f.r("APMISTRK") is False, "no mistrack with the autopilot off"
+
+
+def test_a_vs_the_airplane_cannot_fly_raises_ap_mistrack(flight):
+    f = flight(standin=CannotClimb)
+    f.engage()
+    f.set("VSSEL", 700)             # in VS (D2), the rate follows VSSEL
+    f.until(lambda: f.r("APMISTRK"), 40.0, "AP MISTRACK")
+    assert f.r("APMSG").startswith("VS mistrack")
+    assert f.r("APENG") is True
+
+
+def test_ap_mistrack_clears_when_the_airplane_flies_the_target_again(flight):
+    f = flight(standin=EchoesButWontTurn)
+    f.set("HEADBUG", 90.0)
+    f.engage()
+    f.press("HDG")
+    f.until(lambda: f.r("APMISTRK"), 8.0, "AP MISTRACK")
+    f.il.BANK_GAIN = 1.0            # the inner loop starts turning
+    f.until(lambda: not f.r("APMISTRK"), 5.0, "AP MISTRACK cleared")
+    assert f.r("APENG") is True
+
+
+# --------------------------------------------------------------------------
+# Monitor lost (section 7.3): AP MISTRACK, and the autopilot stays on
+# --------------------------------------------------------------------------
+def test_a_lost_efis_input_raises_ap_mistrack_and_keeps_the_heartbeat(flight, database):
+    f = flight()
+    f.engage()
+    f.sensors = False
+    database.get_raw_item("ROLL").timestamp -= 5.0
+    beat = f.r("APHBEAT")
+    f.step(0.5)
+    assert f.r("APENG") is True
+    assert f.r("APMSG") == "Monitor lost: ROLL"
+    assert f.r("APMISTRK") is True
+    assert f.r("APHBEAT") == beat + 5, "the monitors ran and said so (7.3)"
+
+
+def test_the_inner_loops_own_attitude_lost_is_monitor_lost(flight, database):
+    f = flight()
+    f.engage()
+    database.get_raw_item("ILAROLL").timestamp -= 5.0
+    f.gc.tick()
+    assert f.r("APENG") is True
+    assert f.r("APMSG") == "Monitor lost: ILAROLL"
+    assert f.r("APMISTRK") is True
+    assert f.r("APMISCMP") is False, "nothing to compare is not a miscompare"
+
+
+# --------------------------------------------------------------------------
+# AP MISCOMPARE (sections 9.6 item 2 and 3.1), a warning
+# --------------------------------------------------------------------------
+def test_the_inner_loops_bank_5_deg_off_the_efis_for_2_s_is_ap_miscompare(flight):
+    f = flight()
+    f.engage()
+    f.il.att_error = (6.0, 0.0)
+    f.step(monitor.MISCOMPARE_S - 0.3)
+    assert f.r("APMISCMP") is False, "not before 2 s"
+    f.until(lambda: f.r("APMISCMP"), 1.0, "AP MISCOMPARE")
+    assert f.r("APMSG") == "AP MISCOMPARE: bank 0 deg, inner loop 6"
+    assert f.r("APENG") is True, "a miscompare never disengages"
+    f.il.att_error = (0.0, 0.0)
+    f.step(0.3)
+    assert f.r("APMISCMP") is False
+
+
+def test_a_bank_difference_under_5_deg_is_not_a_miscompare(flight):
+    f = flight()
+    f.engage()
+    f.il.att_error = (4.5, 4.5)
+    f.step(5.0)
+    assert verdicts(f) == (False, False, False)
+
+
+def test_the_inner_loops_pitch_off_the_efis_is_ap_miscompare(flight):
+    f = flight()
+    f.engage()
+    f.il.att_error = (0.0, -7.0)
+    f.until(lambda: f.r("APMISCMP"), 3.0, "AP MISCOMPARE")
+    assert f.r("APMSG") == "AP MISCOMPARE: pitch 0 deg, inner loop -7"
+
+
+def test_an_altitude_datum_drifted_100_ft_is_ap_miscompare(flight):
+    f = flight()
+    f.engage()
+    f.il.datum_drift = 90.0
+    f.step(3.0)
+    assert f.r("APMISCMP") is False
+    f.il.datum_drift = 140.0
+    f.until(lambda: f.r("APMISCMP"), 3.0, "AP MISCOMPARE")
+    assert f.r("APMSG") == "AP MISCOMPARE: altitude datum 140 ft"
+    assert f.r("APENG") is True
+
+
+# --------------------------------------------------------------------------
+# AP LIMIT (section 9.6 item 3), a warning: disengage, heartbeat stopped
+# --------------------------------------------------------------------------
+def test_a_hardover_past_the_limit_for_2_s_is_ap_limit(flight):
+    f = flight(standin=Hardover)
+    f.engage()
+    f.il.hard = 50.0
+    f.until(lambda: f.il.bank > 35.0, 10.0, "past 35 deg")
+    f.step(monitor.ENVELOPE_S - 0.3)
+    assert f.r("APENG") is True, "not before 2 s"
+    f.until(lambda: not f.r("APENG"), 1.0, "AP LIMIT")
+    assert f.r("APLIMIT") is True
+    assert f.r("APDISCSRC") == "AUTO" and f.r("APDISC") is True
+    assert f.r("APMSG").startswith("AP LIMIT: bank ")
+    assert f.lines[-1].endswith("DISENG")
+
+
+def test_ap_limit_stops_the_heartbeat_until_the_disconnect_is_acknowledged(flight):
+    f = flight(standin=Hardover)
+    f.engage()
+    beat = f.r("APHBEAT")
+    f.step(1.0)
+    assert f.r("APHBEAT") == beat + 10, "bumped once a cycle, at 10 Hz"
+    f.il.hard = 50.0
+    f.until(lambda: f.r("APLIMIT"), 15.0, "AP LIMIT")
+    beat = f.r("APHBEAT")
+    f.step(2.0)
+    assert f.r("APHBEAT") == beat, "stopped: the clutch driver drops power (9.5)"
+    assert f.r("APLIMIT") is True, "held until acknowledged"
+    f.press("DISC")
+    f.step(0.5)
+    assert f.r("APLIMIT") is False
+    assert f.r("APHBEAT") > beat
+
+
+def test_a_pitch_outside_20_deg_for_2_s_is_ap_limit(flight):
+    f = flight(standin=Hardover)
+    f.engage()
+    f.il.pitch_hard = 24.0
+    f.until(lambda: f.r("APLIMIT"), 3.0, "AP LIMIT")
+    assert f.r("APENG") is False
+    assert f.r("APMSG") == "AP LIMIT: bank 0 deg, pitch 24 deg"
+
+
+def test_a_bank_inside_the_limit_plus_10_is_not_ap_limit(flight):
+    f = flight(standin=Hardover)
+    f.engage()
+    f.il.hard = 34.0
+    f.step(8.0)
+    assert f.r("APENG") is True and f.r("APLIMIT") is False
+
+
+# --------------------------------------------------------------------------
+# Recovering (section 4.6): the trend, not the limit
+# --------------------------------------------------------------------------
+def test_lvl_from_60_deg_is_not_disengaged_mid_recovery(flight):
+    f = flight()
+    f.il.bank = 60.0
+    f.write_sensors()
+    f.write_sensors()
+    f.press("LVL")
+    f.until(lambda: f.r("APENG"), 3.0, "engaged")
+    f.until(lambda: abs(f.il.bank) < 3.0, 20.0, "level")
+    assert f.r("APENG") is True and f.r("APLIMIT") is False
+
+
+def test_ap_engaged_at_40_deg_rolling_out_slowly_is_not_ap_limit(flight):
+    f = flight()
+    f.il.ROLL_RATE = 2.0            # 40 to 35 deg takes 2.5 s
+    f.il.bank = 40.0
+    f.write_sensors()
+    f.write_sensors()
+    f.engage()
+    f.until(lambda: abs(f.il.bank) < 3.0, 30.0, "level")
+    assert f.r("APENG") is True and f.r("APLIMIT") is False
+
+
+class Diverges(StandIn):
+    """Takes LVL and rolls further over."""
+
+    def _fly(self, dt):
+        super()._fly(dt)
+        self.bank += 2.0 * dt + self.ROLL_RATE * dt * (1 if self.bank > 0 else -1)
+
+
+def test_lvl_whose_recovery_diverges_is_ap_limit(flight):
+    f = flight(standin=Diverges)
+    f.il.bank = 45.0
+    f.write_sensors()
+    f.write_sensors()
+    f.press("LVL")
+    f.until(lambda: f.r("APLIMIT"), 6.0, "AP LIMIT")
+    assert f.r("APENG") is False
+    assert f.r("APMSG").startswith("AP LIMIT: recovery diverging")
+
+
+def test_lvl_that_is_not_inside_the_envelope_in_10_s_is_ap_limit(flight):
+    f = flight()
+    f.il.ROLL_RATE = 1.0            # 55 to 35 deg takes 20 s
+    f.il.bank = 55.0
+    f.write_sensors()
+    f.write_sensors()
+    f.press("LVL")
+    f.until(lambda: f.r("APENG"), 3.0, "engaged")
+    f.step(monitor.RECOVER_S - 1.0)
+    assert f.r("APENG") is True
+    f.until(lambda: f.r("APLIMIT"), 2.0, "AP LIMIT")
+    assert f.r("APMSG").startswith("AP LIMIT: not recovered in 10 s")
+
+
+# --------------------------------------------------------------------------
+# The heartbeat (section 9.5)
+# --------------------------------------------------------------------------
+def test_the_heartbeat_stops_when_the_cycle_does_not_run_as_leader(flight):
+    f = flight()
+    beat = f.r("APHBEAT")
+    f.gc.parent.quorum.leader = False
+    try:
+        f.step(1.0)
+        assert f.r("APHBEAT") == beat
+    finally:
+        f.gc.parent.quorum.leader = True
+    f.step(0.3)
+    assert f.r("APHBEAT") == beat + 3
+
+
+def test_the_heartbeat_starts_above_the_count_on_the_bus(flight, database):
+    f = flight()
+    database.write("APHBEAT", 5000)
+    f.gc.hbeat = None               # as a restarted plugin
+    f.step(0.1)
+    assert f.r("APHBEAT") == 5001
+
+
+def test_the_guidance_computer_writes_every_monitor_key(flight, database):
+    f = flight()
+    f.engage()
+    f.step(0.6)
+    for key in ("APMISTRK", "APMISCMP", "APLIMIT", "APHBEAT"):
+        assert database.get_raw_item(key).writers == ["guidance"], key

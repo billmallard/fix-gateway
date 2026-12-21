@@ -4,7 +4,7 @@
 The GA modes over a swappable inner loop (doc/flight_guidance.md, BRF33;
 how to run it: doc/plugins/guidance.md). The mode logic is
 :mod:`fixgw.plugins.guidance.computer`, the laws
-:mod:`fixgw.plugins.guidance.laws`, the response check
+:mod:`fixgw.plugins.guidance.laws`, the monitors
 :mod:`fixgw.plugins.guidance.monitor`; this module runs them at 10 Hz.
 
 It is an autopilot source: it takes the autopilot keys with the one-source
@@ -67,6 +67,9 @@ class Plugin(plugin.PluginBase):
             "Lateral": c.lat_shown,
             "Vertical": c.vert_shown,
             "Mistracks": len(c.status["mistracks"]),
+            "Miscompares": len(c.status["miscompares"]),
+            "Limits": len(c.status["limits"]),
+            "Heartbeat": "stopped (AP LIMIT)" if c.limit else c.hbeat,
             "Last LVL": (c.status["lvl"] or ["none"])[-1],
             "Last capture": (c.status["captures"] or ["none"])[-1],
         }

@@ -14,7 +14,7 @@ it is flying, never from what was asked.
 
 Stage 1 flies AP, ROL, HDG, VS, ALT, the capture at ``ALTSEL``, LVL and DISC
 (``APCAPS`` ``AP,LVL,HDG,VS,ALT,DISC``, decision D3). NAV is SITLNAV1's, the
-flight director alone FGCFD's, the monitor's alerts FGCMON's.
+flight director alone FGCFD's.
 
 The rules, each from the brief:
 
@@ -53,7 +53,16 @@ The rules, each from the brief:
   change are refused while one is old, bad, failed or not yet confirmed by a
   second write (the first-message rule), and while any of them has the inner
   loop's own plugin among its writers ("Monitor not independent"). Engaged,
-  a lost input is said on ``APMSG`` and the autopilot stays on.
+  a lost input is said on ``APMSG``, raises ``AP MISTRACK`` ("Monitor
+  lost"), and the autopilot stays on.
+- **The monitors as alerts** (FGCMON; 7.2, 9.5, 9.6): ``APMISTRK``,
+  ``APMISCMP`` and ``APLIMIT``, the verdicts CAS raises ``AP MISTRACK``,
+  ``AP MISCOMPARE`` and ``AP LIMIT`` from (``monitor.py``). Only ``AP
+  LIMIT`` disengages, and it stops ``APHBEAT`` until the disconnect is
+  acknowledged, so the clutch driver drops power even if the inner loop
+  ignores the disengage. ``APHBEAT`` is bumped only at the end of a cycle
+  that ran: a hung cycle, a lost quorum lead or a stopped plugin stop it
+  too. A lost input does not: the monitors ran and said so (7.3).
 - **Disengage**: ``AP`` while engaged and ``DISC`` are the pilot's
   (``APDISC`` ``PILOT``). The inner loop dropping out (``ILENG`` false), its
   keys going old (the link), or a change of quorum leader are ``AUTO``
@@ -73,7 +82,8 @@ from fixgw.autopilot import STATE_KEYS, Adapter, BadLine
 from fixgw.autopilot_names import REQUESTS
 from fixgw.inner_loop import Target, echoes, parse_target, request_line
 from fixgw.plugins.guidance import laws
-from fixgw.plugins.guidance.monitor import Lateral, Recovery, Vertical
+from fixgw.plugins.guidance.monitor import (Envelope, Lateral, Miscompare, Recovery,
+                                            Vertical)
 
 # What stage 1 flies (section 6), in REQUESTS order.
 BUILT = ("AP", "LVL", "HDG", "VS", "ALT", "DISC")
@@ -82,6 +92,9 @@ BUILT = ("AP", "LVL", "HDG", "VS", "ALT", "DISC")
 MONITORED = ("ROLL", "PITCH", "TRACK", "ALT", "VS")
 INPUTS = MONITORED + ("HEAD", "TAS", "MAGVAR")
 TARGET_KEYS = ("HEADBUG", "ALTSEL", "VSSEL")
+# The monitors' verdicts and the heartbeat (FGCMON; database/guidance.yaml).
+MONITOR_KEYS = ("APMISTRK", "APMISCMP", "APLIMIT", "APHBEAT")
+HBEAT_MAX = 2147483647
 
 TAKE_S = 2.0            # section 7.1: two heartbeats, four sends
 SEND_S = 0.5            # section 2: requests at 2 Hz
@@ -115,7 +128,8 @@ class Guidance(Adapter):
 
     NAME = "guidance"
     PROVIDES = STATE_KEYS
-    NEEDS = (inner_loop.CMD_KEY,) + inner_loop.STATE_KEYS + INPUTS + TARGET_KEYS
+    NEEDS = ((inner_loop.CMD_KEY,) + inner_loop.STATE_KEYS + INPUTS + TARGET_KEYS
+             + MONITOR_KEYS)
 
     def __init__(self, parent, config=None, clock=time.monotonic):
         config = config or {}
@@ -144,7 +158,13 @@ class Guidance(Adapter):
         self.lat_watch = self.vert_watch = None
         self.recovery = None
         self.overshoot = None
-        self.status = {"mistracks": [], "lvl": [], "captures": []}
+        self.envelope = None
+        self.miscompare = Miscompare()
+        self.active = {"lat": False, "vert": False, "miscompare": False}
+        self.limit = False          # AP LIMIT: held until acknowledged
+        self.hbeat = None
+        self.status = {"mistracks": [], "lvl": [], "captures": [],
+                       "miscompares": [], "limits": []}
         self._open()
 
     def _reset_modes(self):
@@ -215,9 +235,12 @@ class Guidance(Adapter):
         """What the inner loop reports, or None for a key gone old. Each
         key by name: the writer register's scan sees a read only so."""
         v = self._valid
+        t = self._trusted
         return {"ILENG": v("ILENG"), "ILLAT": v("ILLAT"), "ILVERT": v("ILVERT"),
                 "ILROLL": v("ILROLL"), "ILPITCH": v("ILPITCH"),
-                "ILCAPS": v("ILCAPS"), "ILMSG": v("ILMSG")}
+                "ILCAPS": v("ILCAPS"), "ILMSG": v("ILMSG"),
+                "ILAROLL": t("ILAROLL"), "ILAPITCH": t("ILAPITCH"),
+                "ILDATUM": v("ILDATUM")}
 
     def _send(self, what):
         line = self._read("ILCMD")
@@ -264,6 +287,7 @@ class Guidance(Adapter):
         if self.eng:
             self._monitor(inp, il, now)
         self._publish(inp, il, now)
+        self._heartbeat()
 
     def _drain(self):
         while not self.requests.empty():
@@ -315,6 +339,11 @@ class Guidance(Adapter):
         self.engaging = None
         self.lat_watch = self.vert_watch = None
         self.recovery = None
+        self.envelope = None
+        self.miscompare = Miscompare()
+        self.monitor_lost = False
+        self.echo_flag = {}
+        self.active = dict.fromkeys(self.active, False)
 
     # ------------------------------------------------------------------
     # Requests
@@ -461,6 +490,7 @@ class Guidance(Adapter):
             self.hdg_sent = None
         if mode == "LVL":
             self.recovery = True        # measured from when LVL is taken
+            self.envelope = None        # a recovery: the trend test (4.6)
         self.lat_pending = Pending(mode, now, self.take_s, before)
         self._send_lateral(inp, now)
 
@@ -696,16 +726,28 @@ class Guidance(Adapter):
             self.vert, self.vs_zero_alt = snap.mode, snap.vs_zero_alt
 
     # ------------------------------------------------------------------
-    # The response check (section 7.2), measured
+    # The monitors (sections 7.2, 7.3, 9.6)
     # ------------------------------------------------------------------
     def _monitor(self, inp, il, now):
-        if not inp["ok"]:
+        lost = [k for k in MONITORED if inp[k] is None]
+        lost += [k for k in ("ILAROLL", "ILAPITCH", "ILDATUM") if il[k] is None]
+        if lost:
             if not self.monitor_lost:
                 self.monitor_lost = True
-                lost = [k for k in MONITORED if inp[k] is None]
                 self._say("Monitor lost: {}".format(",".join(lost)), now)
+        else:
+            self.monitor_lost = False
+        if inp["ROLL"] is not None and inp["PITCH"] is not None:
+            if self._watch_envelope(inp, now):
+                return
+        if inp["ok"] and il["ILAROLL"] is not None and il["ILAPITCH"] is not None \
+                and il["ILDATUM"] is not None:
+            self._watch_miscompare(inp, il, now)
+        else:
+            self.miscompare = Miscompare()
+            self.active["miscompare"] = False
+        if not inp["ok"]:
             return
-        self.monitor_lost = False
         self._watch_lateral(inp, now)
         self._watch_vertical(inp, now)
         # A target that stops echoing while engaged is a mistrack (7.1).
@@ -722,6 +764,31 @@ class Guidance(Adapter):
                 self.echo_flag[axis] = True
                 self._mistrack(name, "target not echoed", now)
 
+    def _watch_envelope(self, inp, now):
+        """Section 9.6 item 3. True when it tripped and disengaged."""
+        if self.envelope is None:
+            self.envelope = Envelope(self.bank_max, inp["ROLL"], inp["PITCH"], now)
+            return False
+        why = self.envelope.check(inp["ROLL"], inp["PITCH"], now)
+        if why is None:
+            return False
+        text = "AP LIMIT: {}".format(why)
+        self.status["limits"].append(text)
+        self.limit = True
+        self._auto_disconnect(text, now, send=True)
+        return True
+
+    def _watch_miscompare(self, inp, il, now):
+        """Section 9.6 item 2 and section 3.1."""
+        why = self.miscompare.check(il["ILAROLL"], il["ILAPITCH"], il["ILDATUM"],
+                                    inp["ROLL"], inp["PITCH"], now)
+        if why is not None and not self.active["miscompare"]:
+            text = "AP MISCOMPARE: {}".format(why)
+            self.log.warning("guidance: %s", text)
+            self.status["miscompares"].append(text)
+            self._say(text, now)
+        self.active["miscompare"] = why is not None
+
     def _watch_lateral(self, inp, now):
         if self.lat_pending is not None:
             return
@@ -737,9 +804,11 @@ class Guidance(Adapter):
         w = self.lat_watch
         if w is None or abs(laws.wrap180(w.deg - want)) > HDG_REWATCH_DEG:
             self.lat_watch = Lateral(want, self._bank(inp), inp["TRACK"], now)
+            self.active["lat"] = False
             return
         w.deg = want
         why = w.check(inp["ROLL"], inp["TRACK"], now)
+        self.active["lat"] = why is not None
         if why and w.flagged != why[0]:
             w.flagged = why[0]
             self._mistrack(self.lat_shown, why[1], now)
@@ -752,16 +821,20 @@ class Guidance(Adapter):
             w = self.vert_watch
             if w is None or w.alt is not None or w.rate != rate:
                 self.vert_watch = Vertical(rate, None, now)
+                self.active["vert"] = False
                 return
         elif self.vert == "ALT" or (self.vert == "LVL" and self.lvl_alt):
             w = self.vert_watch
             if w is None or w.alt != self.altref:
                 self.vert_watch = Vertical(None, self.altref, now)
+                self.active["vert"] = False
                 return
         else:
             self.vert_watch = None
+            self.active["vert"] = False
             return
         why = w.check(inp["ALT"], inp["VS"], now)
+        self.active["vert"] = why is not None
         if why and w.flagged != why[0]:
             w.flagged = why[0]
             self._mistrack(self.vert_shown, why[1], now)
@@ -775,6 +848,27 @@ class Guidance(Adapter):
     # ------------------------------------------------------------------
     # The state keys
     # ------------------------------------------------------------------
+    def _verdicts(self):
+        """APMISTRK, APMISCMP, APLIMIT."""
+        if self.limit and not self.disc_latched:
+            self.limit = False      # acknowledged: the heartbeat resumes
+        mistrack = self.eng and (
+            self.monitor_lost or self.active["lat"] or self.active["vert"]
+            or True in self.echo_flag.values())
+        return (bool(mistrack), bool(self.eng and self.active["miscompare"]), self.limit)
+
+    def _heartbeat(self):
+        """APHBEAT: bumped at the end of each cycle that ran, but not while
+        AP LIMIT holds (section 9.5)."""
+        if self.limit:
+            return
+        if self.hbeat is None:
+            # Above what is on the bus: a restart under a running gateway
+            # must not repeat a count the clutch driver has seen.
+            self.hbeat = int(self._read("APHBEAT") or 0)
+        self.hbeat = self.hbeat + 1 if self.hbeat < HBEAT_MAX else 1
+        self.parent.db_write("APHBEAT", self.hbeat)
+
     def _publish(self, inp, il, now):
         self._disc_expire(now)
         if self.msg and now >= self.msg_until:
@@ -789,7 +883,7 @@ class Guidance(Adapter):
         state = (self.eng, self.lat_shown if self.eng else "",
                  self.vert_shown if self.eng else "", armed,
                  bool(self.eng and self.capturing), caps, msg,
-                 self.disc_latched, self.disc_src, self.altref)
+                 self.disc_latched, self.disc_src, self.altref, self._verdicts())
         if (state == self.published and self.last_write is not None
                 and now - self.last_write < REFRESH_S):
             return
@@ -820,6 +914,10 @@ class Guidance(Adapter):
         else:
             w("APDISC", False)
             w("APDISCSRC", "")
+        mistrack, miscompare, limit = state[-1]
+        w("APMISTRK", mistrack)
+        w("APMISCMP", miscompare)
+        w("APLIMIT", limit)
         self.published, self.last_write = state, now
 
     def close(self):
