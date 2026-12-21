@@ -24,6 +24,11 @@ on ILCMD, flies ``dt`` seconds and writes the IL* keys. ``takeover(text)``
 is a mode the guidance computer did not set (a transmitter's switch, a
 failsafe): disengaged, with ``text`` on ILMSG. Engaged and hearing no
 ILCMD for ``COMMAND_LOSS_S``, it disengages itself: "Commands stopped".
+
+For the monitors (FGCMON), ``ILAROLL`` and ``ILAPITCH`` are the model's own
+attitude plus ``att_error`` (roll, pitch), a wrong estimate a test plants,
+and ``ILDATUM`` is ``datum_drift``: the stand-in flies the pilot's datum, so
+it is 0 unless a test plants a drift.
 """
 
 import math
@@ -67,6 +72,8 @@ class StandIn(InnerLoop):
         self.lat = self.vert = None     # the targets held (Target)
         self.foreign = ""               # set by takeover, cleared by ENG
         self.heard = None               # model time of the last ILCMD
+        self.att_error = (0.0, 0.0)     # planted: the estimate's error, deg
+        self.datum_drift = 0.0          # planted: ILDATUM, ft
         self._open()
 
     # ------------------------------------------------------------------
@@ -128,6 +135,11 @@ class StandIn(InnerLoop):
         self.alt_ft += self.vs_fpm / 60.0 * dt
         self.pitch_cmd = math.degrees(math.atan2(rate / 60.0 * FT_TO_M, v))
 
+    @property
+    def pitch(self):
+        """The model's pitch: what it asks for, while it flies."""
+        return self.pitch_cmd if self.engaged else 0.0
+
     def _hold(self, alt):
         return max(-self.VS_HOLD_MAX, min(self.VS_HOLD_MAX, self.ALT_GAIN * (alt - self.alt_ft)))
 
@@ -160,3 +172,6 @@ class StandIn(InnerLoop):
         w("ILPITCH", round(self.pitch_cmd if self.engaged else 0.0, 2))
         w("ILCAPS", ",".join(self.CAPS))
         w("ILMSG", msg)
+        w("ILAROLL", round(self.bank + self.att_error[0], 2))
+        w("ILAPITCH", round(self.pitch + self.att_error[1], 2))
+        w("ILDATUM", round(self.datum_drift, 1))

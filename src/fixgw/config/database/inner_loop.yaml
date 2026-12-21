@@ -16,6 +16,11 @@
 #   State    ILENG, ILLAT, ILVERT, ILROLL, ILPITCH (tol 1000), ILCAPS, ILMSG
 #            (tol 2000). The inner loop only (one writer), rewritten at least
 #            once per tol while it has news, so a quiet inner loop goes old.
+#   Monitor  ILAROLL, ILAPITCH, ILDATUM (tol 1000; FGCMON, AER-8623). The
+#            inner loop only: its own attitude estimate and its altitude
+#            datum's drift, values the guidance computer's monitors compare
+#            with the EFIS's (sections 3.1, 9.6). Never written before the
+#            inner loop has its first real reading.
 #
 # Headings are true and altitudes are the pilot's indicated altitude on BARO
 # (section 3.1): the inner loop converts to its own datum, the guidance
@@ -84,3 +89,37 @@ items:
   type: str
   initial: ""
   tol: 2000
+
+# --- Monitor (the inner loop only; FGCMON, AER-8623) ------------------------
+# The inner loop's own estimate of the attitude, in the sense of ROLL and
+# PITCH: ArduPlane's ATTITUDE. The guidance computer compares it with the
+# EFIS's ROLL and PITCH (AP MISCOMPARE, section 9.6 item 2).
+- key: ILAROLL
+  description: Bank angle the inner loop estimates the airplane is at
+  type: float
+  min: -180.0
+  max: 180.0
+  units: deg
+  initial: 0.0
+  tol: 1000
+
+- key: ILAPITCH
+  description: Pitch attitude the inner loop estimates the airplane is at
+  type: float
+  min: -90.0
+  max: 90.0
+  units: deg
+  initial: 0.0
+  tol: 1000
+
+# Section 3.1: the filtered datum offset's drift since its last step, or the
+# last reading's distance from it, the larger. 0 for an inner loop that holds
+# altitude on the pilot's own datum. The altitude half of AP MISCOMPARE.
+- key: ILDATUM
+  description: How far the inner loop's altitude datum offset is from where it last stepped
+  type: float
+  min: 0.0
+  max: 100000.0
+  units: ft
+  initial: 0.0
+  tol: 1000

@@ -163,6 +163,11 @@ class Mav:
             self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_NAV_CONTROLLER_OUTPUT)
             self._interval[mavutil.mavlink.MAVLINK_MSG_ID_NAV_CONTROLLER_OUTPUT] = (
                 1000000 // NAV_HZ)
+            # Its own attitude, ILAROLL and ILAPITCH, for the guidance
+            # computer's miscompare (FGCMON), with or without ahrs.
+            if mavutil.mavlink.MAVLINK_MSG_ID_ATTITUDE not in self.ids:
+                self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_ATTITUDE)
+                self._interval[mavutil.mavlink.MAVLINK_MSG_ID_ATTITUDE] = 100000
             inner_loop.connected()
             self.link = MavLink(self.conn)
 
@@ -289,6 +294,8 @@ class Mav:
                 self.parent.db_write("ROT", rot(rtas, roll))
                 self.parent.db_write("PITCH", round(math.degrees(msg.pitch), 2))
                 self.parent.db_write("YAW", round(math.degrees(msg.yaw), 2))
+            if self.inner_loop:
+                self.inner_loop.attitude(msg.roll, msg.pitch)
             # self.parent.db_write("YAW", math.degrees(msg.yaw))
         #        elif msg_type == "GPS2_RAW":
         #            if self._gps:

@@ -22,6 +22,11 @@ plugin's ``inner_loop: true`` role, in the tests a stand-in
   ``ILMSG``, written by the inner loop only: engaged and flying our targets,
   the targets it holds in ``ILCMD``'s form, the bank and pitch it is asking
   its own controller for, what it can fly, and why it is not flying ours.
+- ``ILAROLL``, ``ILAPITCH`` and ``ILDATUM``, written by the inner loop only,
+  for the guidance computer's monitors (FGCMON, sections 3.1 and 9.6): its
+  own estimate of the bank and pitch, and how far its altitude datum offset
+  has moved from where it last stepped (0 on the pilot's own datum). They
+  are values, never verdicts: the bounds are the guidance computer's.
 
 Nothing ArduPilot-specific is in this module, and a test fails if anything
 here, in the stand-in or under ``plugins/guidance/`` names one
@@ -44,7 +49,7 @@ from fixgw.request_channel import RequestChannel
 
 CMD_KEY = "ILCMD"
 STATE_KEYS = ("ILENG", "ILLAT", "ILVERT", "ILROLL", "ILPITCH", "ILCAPS",
-              "ILMSG")
+              "ILMSG", "ILAROLL", "ILAPITCH", "ILDATUM")
 INNER_LOOP_KEYS = "the inner-loop keys"
 
 ENGAGE, DISENGAGE = "ENG", "DISENG"
@@ -270,8 +275,17 @@ class DatumOffset:
     def miscompare(self):
         if self.offset is None:
             return False
-        return (abs(self.offset - self.stepped) > self.bound_ft
-                or abs(self.reading - self.offset) > self.bound_ft)
+        return self.distance > self.bound_ft
+
+    @property
+    def distance(self):
+        """How far the offset has drifted since its last step, or the last
+        reading is from it, the larger, ft: ``ILDATUM``. The guidance
+        computer holds the bound (FGCMON); the inner loop reports the value.
+        None before the first offset."""
+        if self.offset is None:
+            return None
+        return max(abs(self.offset - self.stepped), abs(self.reading - self.offset))
 
     def own(self, indicated_ft):
         """An indicated altitude in the inner loop's datum, ft; None before
