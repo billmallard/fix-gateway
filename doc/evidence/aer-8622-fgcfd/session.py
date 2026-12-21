@@ -626,8 +626,11 @@ try:
     p1 = num("PITCH")
     rc["pitch"] = 0
     pilot_send_rc()
-    follow["sign"] = 1.0 if p1 > p0 else -1.0
-    say("pilot: stick pitch 1700 moved pitch %.1f -> %.1f: sign %+d" % (p0, p1, follow["sign"]))
+    # FBWA's own convention, seen in rehearsal 1: a higher pitch PWM is nose
+    # up. Only a clear move the other way changes it; no move keeps it.
+    follow["sign"] = -1.0 if p1 < p0 - 2.0 else 1.0
+    say("pilot: stick pitch 1700 moved pitch %.1f -> %.1f: sign %+d%s" % (
+        p0, p1, follow["sign"], "" if abs(p1 - p0) > 2.0 else " (no clear move: FBWA's own)"))
     time.sleep(8)
     head = num("HEAD")
     alt = num("ALT")
