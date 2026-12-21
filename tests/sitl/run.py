@@ -1,11 +1,12 @@
 #  SPDX-License-Identifier: GPL-2.0-or-later
 #
 #  FGCCI (fix-gateway#620): the SITL harness's entry point, for the CI job and
-#  by hand. tests/sitl/README.md has the commands.
+#  by hand. tests/sitl/README.md has the commands. FGCCI2 (fix-gateway#629)
+#  adds the guidance computer's sequence.
 #
 """Fly one sequence on one inner loop and say whether it passed.
 
-usage: python -m tests.sitl.run [--sequence inner_loop] [--inner-loop sitl|standin]
+usage: python -m tests.sitl.run [--sequence inner_loop|guidance] [--inner-loop sitl|standin]
                                 [--out DIR] [--cache DIR] [--instance N]
                                 [--throttle PCT] [--timeout S] [--summary FILE]
 
@@ -24,7 +25,7 @@ import sys
 import threading
 import time
 
-SEQUENCES = ("inner_loop",)
+SEQUENCES = ("inner_loop", "guidance")
 
 
 def markdown(summary):
@@ -51,8 +52,12 @@ def main(argv=None):
     ap.add_argument("--summary", default=None, help="append a markdown table here")
     a = ap.parse_args(argv)
     out = os.path.join(os.path.abspath(a.out), a.inner_loop)
+    if a.sequence != "inner_loop":
+        out = os.path.join(os.path.abspath(a.out), a.sequence, a.inner_loop)
     os.makedirs(out, exist_ok=True)
     sequence = importlib.import_module("tests.sitl.%s_sequence" % a.sequence)
+    # A sequence that flies the guidance computer has its plugin on the bus.
+    guidance = getattr(sequence, "GUIDANCE", False)
     t_start = time.monotonic()
     bus = None
 
@@ -69,14 +74,15 @@ def main(argv=None):
         if a.inner_loop == "sitl":
             from tests.sitl.sitl_bus import HarnessError, SitlBus
             try:
-                bus = SitlBus(out, a.cache, instance=a.instance, throttle=a.throttle)
+                bus = SitlBus(out, a.cache, instance=a.instance, throttle=a.throttle,
+                              guidance=guidance)
             except HarnessError as e:
                 error = str(e)
         else:
             import fixgw.database as fixdb
             from tests.sitl.standin_bus import StandInBus
             fixdb.init("src/fixgw/config/database.yaml")
-            bus = StandInBus()
+            bus = StandInBus(guidance=guidance)
         if error is None:
             bus.say("sequence %s on %s" % (a.sequence, a.inner_loop))
             results = sequence.run(bus)
@@ -103,7 +109,8 @@ def main(argv=None):
         verdict.upper(), a.sequence, a.inner_loop, len(results) - len(notes), len(bad),
         len(notes), summary["wall_s"]), flush=True)
     for r in notes:
-        print("  NOTE at %s s: ILMSG %r" % (r["t"], r["ILMSG"]))
+        print("  NOTE at %s s: %s" % (r["t"], {k: v for k, v in r.items()
+                                               if k not in ("name", "result", "t")}))
     for r in bad:
         print("  %s %s %s" % (r["result"].upper(), r["name"],
                               {k: v for k, v in r.items() if k not in ("name", "result")}))
