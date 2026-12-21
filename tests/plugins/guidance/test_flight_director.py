@@ -4,7 +4,7 @@
 
 With the autopilot off, the stand-in's airplane is hand-flown: a pilot who
 rolls toward FDROLL and pitches toward FDPITCH, so a mode test passes only
-if the bars from our own laws fly the airplane where the mode says. Engaged,
+if the bars from the guidance computer's own laws fly the airplane where the mode says. Engaged,
 the stand-in flies as in test_guidance.py.
 """
 
@@ -354,7 +354,7 @@ def test_fd_stays_on_after_an_automatic_disconnect(flight):
     assert f.r("APDISCSRC") == "AUTO"
     before = f.il.followed
     f.step(1.0)
-    assert f.il.followed > before, "the bars keep coming, from our own laws"
+    assert f.il.followed > before, "the bars keep coming, from the guidance computer's laws"
 
 
 def test_an_engage_not_taken_leaves_the_fd_in_its_modes(flight):
