@@ -448,12 +448,25 @@ jobs:
   # official SITL build is fetched and checked against tests/sitl/pins.json,
   # never vendored (section 10). Every run, PR or not: it takes a few minutes
   # beside a build job that takes far longer. tests/sitl/README.md runs it by hand.
+  # FGCCI2 (fix-gateway#629): the guidance computer's own APCMD sequence (AP,
+  # two HDG turns, VS to ALTSEL with the capture, ALT, LVL from a bank, DISC) on
+  # the same harness, as a second leg of the matrix.
   sitl-inner-loop:
-    name: Inner loop on ArduPlane SITL
+    name: ${{ matrix.title }} on ArduPlane SITL
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - sequence: inner_loop
+          title: Inner loop
+          artifact: sitl-inner-loop
+        - sequence: guidance
+          title: Guidance modes
+          artifact: sitl-guidance
     steps:
     - uses: actions/checkout@v6
     - name: Set up Python 3.12
@@ -471,14 +484,17 @@ jobs:
         path: ~/.cache/fixgw-sitl
         key: sitl-${{ hashFiles('tests/sitl/pins.json') }}
     - name: The sequence on the stand-in inner loop
-      run: python -m tests.sitl.run --inner-loop standin --out reports/sitl --summary "$GITHUB_STEP_SUMMARY"
+      run: python -m tests.sitl.run --sequence ${{ matrix.sequence }} --inner-loop standin --out reports/sitl --summary "$GITHUB_STEP_SUMMARY"
+    # Even when the stand-in failed: a check that fails on one inner loop and
+    # passes on the other is the finding of section 3.5.
     - name: The sequence on ArduPlane SITL
-      run: python -m tests.sitl.run --inner-loop sitl --out reports/sitl --summary "$GITHUB_STEP_SUMMARY"
+      if: ${{ !cancelled() }}
+      run: python -m tests.sitl.run --sequence ${{ matrix.sequence }} --inner-loop sitl --out reports/sitl --summary "$GITHUB_STEP_SUMMARY"
     - name: Keep the SITL run
       if: always()
       uses: actions/upload-artifact@v6
       with:
-        name: sitl-inner-loop
+        name: ${{ matrix.artifact }}
         path: reports/sitl/
         retention-days: 30
 
