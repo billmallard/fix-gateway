@@ -42,6 +42,14 @@ while :; do
 done
 say "holding: starting SITL and the private gateway on the Beelink"
 
+# Another SITL kit on the Beelink (THR0, a dry run) would take X-Plane's
+# data on 49005: never release the sim then.
+if $BL "ss -ulpn | grep -q ':49005 '"; then
+  say "UDP 49005 busy on the Beelink: cancel $(curl -s -m 20 -X POST -H "$H" "$B/sessions/$SID/cancel")"
+  $BL "ss -ulpn | grep ':49005 '" | tee -a "$LOG"
+  exit 1
+fi
+
 # The panel goes to the private gateway: the bench gateway holds it, so it
 # stops for the session and starts again at the end, whatever happens.
 restore() { $BL "sudo -n systemctl start fixgw; systemctl is-active fixgw" | tee -a "$LOG"; }
