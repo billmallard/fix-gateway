@@ -37,12 +37,20 @@ logger = logging.getLogger(__name__)
 # the link is taken as lost and MAVMSG is marked old (AER-5320).
 LINK_TIMEOUT = 3.0
 
+# ArduPlane's own altitude older than this is not held by a GUIDED
+# reposition: the same 2 s TALT's tol allowed before APREPOS1.
+OWN_ALT_TIMEOUT = 2.0
+
 
 class Mav:
     # The pressure altitude, ft, TAS is computed at, and whether it came
     # from the static pressure (it then wins over the GPS height).
     _tas_palt_ft = None
     _tas_palt_from_pressure = False
+    # ArduPlane's own altitude, m AMSL in its own datum, and when it was
+    # heard (time.monotonic()): what a GUIDED reposition holds (APREPOS1).
+    _own_alt_m = None
+    _own_alt_at = None
     # The guidance computer's inner loop (FGC1), or None: set in __init__.
     inner_loop = None
 
@@ -140,9 +148,11 @@ class Mav:
         if self._airspeed:
             self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_VFR_HUD)
 
+        # Asked for with every option: its alt is the altitude a GUIDED
+        # reposition holds (APREPOS1), even as the autopilot source only.
+        self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_GLOBAL_POSITION_INT)
         if self._gps or self._ahrs:
             self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_GPS_RAW_INT)
-            self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_GLOBAL_POSITION_INT)
             # self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_GPS2_RAW)
             # self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_AOA_SSA)
             self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_ATTITUDE)
@@ -336,6 +346,10 @@ class Mav:
                 )  # uint32 mm to ft
 
         elif msg_type == "GLOBAL_POSITION_INT":
+            # ArduPlane's own altitude, held for a GUIDED reposition whatever
+            # the options, since TALT may be another receiver's (APREPOS1).
+            self._own_alt_m = msg.alt / 1000.0  # int32_t mm to m
+            self._own_alt_at = time.monotonic()
             if self._ahrs:
                 head = self.avg_angle("HEAD", msg.hdg / 100, 2)
                 self.parent.db_write("HEAD", head)  # uint16_t cdeg
@@ -524,14 +538,17 @@ class Mav:
             bad = True
         item.set(round(alt, 2), bad=bad)
 
-    def mslAltitude(self):
-        """TALT in ft, the MSL altitude a DO_REPOSITION holds, or None when it
-        is not a usable reading (never written, old, bad or failed)."""
-        item = self.parent.db_get_item("TALT")
-        value, _ann, old, bad, fail, _sec = item.value
-        if not item.written or old or bad or fail:
+    def ownAltitude(self):
+        """ArduPlane's own altitude in m, the last GLOBAL_POSITION_INT.alt,
+        which a DO_REPOSITION holds; None when none was heard in the last
+        OWN_ALT_TIMEOUT seconds. Never TALT: ArduPlane's targets are in its
+        own datum, and TALT may be another receiver's GPS height (APREPOS1,
+        flight_guidance.md 3.1)."""
+        if self._own_alt_at is None:
             return None
-        return value
+        if time.monotonic() - self._own_alt_at > OWN_ALT_TIMEOUT:
+            return None
+        return self._own_alt_m
 
     def reportMode(self, mode, msg):
         """The mode a HEARTBEAT reports: the only writer of MAVMODE and
@@ -731,12 +748,13 @@ class Mav:
             if not self.parent.quorum.leader:
                 return
             if mode == "GUIDED":
-                # MAV_FRAME_GLOBAL altitude is MSL, so the reposition holds
-                # TALT. ALT is indicated and differs by the BARO correction.
-                # With no usable TALT, send nothing rather than 0 m MSL.
-                msl = self.mslAltitude()
-                if msl is None:
-                    self.parent.db_write("MAVMSG", "No MSL Altitude")
+                # MAV_FRAME_GLOBAL altitude is MSL as ArduPlane estimates it,
+                # so the reposition holds ArduPlane's own altitude: neither
+                # ALT (indicated) nor TALT (possibly a GPS height). With none
+                # heard recently, send nothing rather than 0 m MSL.
+                own_m = self.ownAltitude()
+                if own_m is None:
+                    self.parent.db_write("MAVMSG", "No Altitude")
                     return
                 # Request is for guided mode so we need to set the mode differently
                 self._waypoint = f"{self.parent.db_read('WPLON')[0]}{self.parent.db_read('WPLAT')[0]}{self.parent.db_read('WPNAME')[0]}"
@@ -755,7 +773,7 @@ class Mav:
                     0,  # loiter direction
                     int(self.parent.db_read("WPLAT")[0] * 10**7),  # int32_t degE7
                     int(self.parent.db_read("WPLON")[0] * 10**7),
-                    msl * 0.3048,  # TALT is in ft, mavlink uses meters
+                    own_m,  # m, as GLOBAL_POSITION_INT reported it
                 )
             else:
                 message = self.conn.mav.command_long_encode(
