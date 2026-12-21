@@ -344,6 +344,17 @@ class Mav:
                 self.parent.db_write(
                     "GPS_ACCURACY_VERTICAL", round(msg.v_acc / 304.8, 2)
                 )  # uint32 mm to ft
+                # TALT is the receiver's height above MSL, never
+                # GLOBAL_POSITION_INT.alt: that is the autopilot's estimate,
+                # barometric by default (EK3_SRC1_POSZ), so cold air would
+                # move the SVS terrain (TALTSRC2, fix-gateway#538). As gpsd,
+                # bad in a 2-D fix; with no fix there is no height, so TALT
+                # goes bad at once and keeps its last value.
+                talt = self.parent.db_get_item("TALT")
+                if msg.fix_type >= 2:
+                    talt.set(round(msg.alt / 304.8, 2), bad=msg.fix_type < 3)
+                else:
+                    talt.bad = True
 
         elif msg_type == "GLOBAL_POSITION_INT":
             # ArduPlane's own altitude, held for a GUIDED reposition whatever
@@ -361,14 +372,9 @@ class Mav:
                 self.parent.db_write(
                     "LONG", msg.lon / 10000000.0
                 )  # int32_t degE7 10**7
-                # alt is the autopilot's GPS/EKF height above MSL: TALT.
-                # ALT is indicated altitude, from SCALED_PRESSURE and BARO
-                # below, never this (AER-6351). TALT comes from the same
-                # receiver as LAT/LONG, so it is written under the same
-                # switch (TALTSRC1, AER-6458).
-                self.parent.db_write(
-                    "TALT", round(msg.alt / 304.8, 2)
-                )  # int32_t mm to ft
+                # alt is the autopilot's height estimate, neither ALT (the
+                # indicated altitude, AER-6351) nor TALT (GPS_RAW_INT's,
+                # TALTSRC2).
             if self.inner_loop:
                 # ArduPlane's own altitude: the datum its targets are in.
                 self.inner_loop.position(msg.alt)
