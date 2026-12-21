@@ -294,3 +294,30 @@ def test_the_guidance_computer_writes_every_monitor_key(flight, database):
     f.step(0.6)
     for key in ("APMISTRK", "APMISCMP", "APLIMIT", "APHBEAT"):
         assert database.get_raw_item(key).writers == ["guidance"], key
+
+
+# --------------------------------------------------------------------------
+# End to end: the CAS window's lines, from the shipped catalogue
+# --------------------------------------------------------------------------
+def test_planted_faults_reach_the_cas_window_at_their_levels(flight, database):
+    from tests.plugins.cas.test_cas import lines, make, past_test, step
+
+    f = flight(standin=Hardover)
+    cas = make(database)
+    past_test(cas, database)
+
+    def cas_step():
+        f.step()
+        step(cas, 0.1)
+
+    f.engage()
+    f.il.att_error = (8.0, 0.0)
+    for _ in range(30):
+        cas_step()
+    assert (3, False, "APMISCMP", "AP MISCOMPARE") in lines(database)
+    f.il.att_error = (0.0, 0.0)
+    f.il.hard = 50.0
+    for _ in range(150):
+        cas_step()
+    assert (3, False, "APLIMIT", "AP LIMIT") in lines(database)
+    assert f.r("APENG") is False

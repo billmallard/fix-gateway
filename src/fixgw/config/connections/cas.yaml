@@ -71,6 +71,40 @@ cas:
     when: {invalid: APENG, after_valid: true}
     clear_delay: 5
 
+  # The guidance computer's monitors (FGCMON, doc/flight_guidance.md 7.2,
+  # 7.3, 9.6; the guidance plugin writes the three keys, database/
+  # guidance.yaml). Off with the guidance plugin: the keys are never true.
+  # The warnings carry "hands on the controls", which rests on the stick
+  # disconnect switch existing (9.2).
+  #
+  # The airplane is not doing what the autopilot asked, or the monitor lost
+  # an input (APMSG says which). A caution: the autopilot stays on and the
+  # pilot decides. Held 5 s, so a mistrack in turbulence does not flap.
+  - id: APMISTRK
+    level: caution
+    text: AP MISTRACK
+    when: {value: APMISTRK == true}
+    clear_delay: 5
+
+  # The autopilot's own attitude, or its altitude datum, disagrees with the
+  # EFIS's: one of the two is wrong, and the autopilot steers on its own.
+  - id: APMISCMP
+    level: warning
+    text: AP MISCOMPARE
+    detail: HANDS ON THE CONTROLS
+    when: {value: APMISCMP == true}
+    clear_delay: 5
+
+  # The envelope monitor disengaged the autopilot and stopped its heartbeat.
+  # APLIMIT holds until the disconnect is acknowledged; the latch keeps the
+  # line until the window is acknowledged too.
+  - id: APLIMIT
+    level: warning
+    text: AP LIMIT
+    detail: HANDS ON THE CONTROLS
+    when: {value: APLIMIT == true}
+    latch: true
+
   # 30 s for a heading source to come up at power-up before HDG FAIL; once
   # it has been valid, a loss shows at once.
   - id: HDGFAIL
