@@ -22,7 +22,7 @@ keys exist** (and their aircraft-specific values). Getting-started walkthrough:
 portable. The server expands it in `database file` and `initialization files`;
 some plugins expand it in their own path settings (`canfix`, `canaerospace`,
 `dronecan` and `avionicsduino` in `mapfile`, `data_recorder` in `filepath`, `state_persist`,
-`flightplan` and `audio` in `state_file`).
+`flightplan`, `audio` and `fuel` in `state_file`, and `fuel` in `log_file`).
 
 ## Turning a plugin on or off
 
