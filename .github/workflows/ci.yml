@@ -485,7 +485,10 @@ jobs:
         key: sitl-${{ hashFiles('tests/sitl/pins.json') }}
     - name: The sequence on the stand-in inner loop
       run: python -m tests.sitl.run --sequence ${{ matrix.sequence }} --inner-loop standin --out reports/sitl --summary "$GITHUB_STEP_SUMMARY"
+    # Even when the stand-in failed: a check that fails on one inner loop and
+    # passes on the other is the finding of section 3.5.
     - name: The sequence on ArduPlane SITL
+      if: ${{ !cancelled() }}
       run: python -m tests.sitl.run --sequence ${{ matrix.sequence }} --inner-loop sitl --out reports/sitl --summary "$GITHUB_STEP_SUMMARY"
     - name: Keep the SITL run
       if: always()
