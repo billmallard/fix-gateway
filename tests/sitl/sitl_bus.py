@@ -51,7 +51,10 @@ PARAMS = os.path.join(HERE, "inner_loop.parm")
 HOME = "34.4258,-119.8403,3,250"        # KSBA, as AFC7 and SITLAP1
 
 KEYS = ("ILCMD", "ILENG", "ILLAT", "ILVERT", "ILROLL", "ILPITCH", "ILCAPS", "ILMSG",
-        "ROLL", "PITCH", "HEAD", "ALT", "VS", "IAS")
+        "ILAROLL", "ILAPITCH", "ILDATUM",
+        "ROLL", "PITCH", "HEAD", "TRACK", "ALT", "VS", "IAS",
+        "APCMD", "APENG", "APLAT", "APVERT", "APMSG", "APMISTRK", "APMISCMP", "APLIMIT",
+        "APHBEAT")
 
 
 class HarnessError(Exception):
@@ -108,6 +111,7 @@ class SitlBus:
         self.gateway_up = False
         self.closing = False
         self.pilot = None
+        self.bias = {}          # EFIS key -> offset added before it is written (FGCMON)
         self.throttle_pwm = int(1000 + 10 * throttle)
         self.instance = instance
         try:
@@ -289,6 +293,7 @@ class SitlBus:
                     st["amsl_ft"] = msg.alt / 304.8
                     st["rel_m"] = msg.relative_alt / 1000.0
                     st["hdg"] = msg.hdg / 100.0
+                    st["trk"] = math.degrees(math.atan2(msg.vy, msg.vx)) % 360.0
                 elif t == "ATTITUDE":
                     st["roll"], st["pitch"] = math.degrees(msg.roll), math.degrees(msg.pitch)
                 elif t == "VFR_HUD":
@@ -303,18 +308,22 @@ class SitlBus:
     def _sensors(self, s):
         """The EFIS's own sensors, from the pilot link: written here, not by
         the inner loop."""
-        w = self.db.write
+        w, b = self.db.write, dict(self.bias)
         if "roll" in s:
-            w("ROLL", round(s["roll"], 2))
-            w("PITCH", round(s["pitch"], 2))
+            w("ROLL", round(s["roll"] + b.get("ROLL", 0.0), 2))
+            w("PITCH", round(s["pitch"] + b.get("PITCH", 0.0), 2))
         if "amsl_ft" in s:
-            w("ALT", round(s["amsl_ft"], 1))
+            w("ALT", round(s["amsl_ft"] + b.get("ALT", 0.0), 1))
             w("HEAD", round(s["hdg"], 2))
+            w("TRACK", round(s["trk"], 2))
             w("MAGVAR", 0.0)
             w("BARO", 29.92)
         if "vs_fpm" in s:
-            w("VS", round(s["vs_fpm"], 0))
+            w("VS", round(s["vs_fpm"] + b.get("VS", 0.0), 0))
             w("IAS", round(s["ias_kt"], 1))
+            # Low and slow: SITL's plane flies at about 45 kt at 400 m,
+            # where TAS is within 2% of IAS. The bank limit reads it.
+            w("TAS", round(s["ias_kt"], 1))
 
     def _recorder(self):
         with open(os.path.join(self.out, "keys.csv"), "w", newline="") as f:
@@ -343,6 +352,9 @@ class SitlBus:
 
     def write_cmd(self, line):
         self.db.write("ILCMD", line)
+
+    def write(self, key, value):
+        self.db.write(key, value)
 
     def now(self):
         return time.monotonic() - self.t0

@@ -17,6 +17,8 @@ the interface, or a limit tuned to one airframe.
 | `inner_loop.parm` | Loaded after `plane.parm`: TECS holds height on pitch alone, because the pilot owns the throttle |
 | `run.py` | The entry point, for the CI job and by hand |
 | `test_inner_loop_sequence.py` | The sequence on the stand-in in the ordinary test run, with planted faults that must fail it |
+| `monitor_sequence.py` | FGCMON: the guidance computer's monitors, each tripped by a fault planted on the EFIS's side (below) |
+| `test_monitor_sequence.py` | The monitor sequence on the stand-in, and each monitor removed failing its step |
 
 ## The sequence (`inner_loop`)
 
@@ -37,6 +39,30 @@ While engaged, the held targets are sent again at 2 Hz with a new seq, as the
 guidance computer does. If the setup fails (no `ILCAPS` offer of HDG, ALT and
 VS, the EFIS keys not valid, ArduPlane would not arm or take off), the run is
 VOID, never a pass or a fail.
+
+## The monitor sequence (`monitor`, FGCMON)
+
+The guidance computer (`fixgw.plugins.guidance.computer`) runs in the
+harness's process on the bus's database and clock, ticked at 10 Hz, and flies
+the inner loop through the `IL*` keys; the sequence asks only on `APCMD`. Each
+fault is planted on the EFIS's side, the side both buses share, as a bias added
+to a sensor before it is written (`bus.bias`), so the same plant trips the same
+monitor on the stand-in and on ArduPlane.
+
+1. `AP`: engaged within 3 s.
+2. Quiet: 20 s with no `APMISTRK`, `APMISCMP` or `APLIMIT`, and `APHBEAT`
+   bumped at least 160 times.
+3. `ROLL` +8 deg: `APMISCMP` within 4 s, the autopilot on; cleared within 3 s
+   of the plant's end.
+4. `VS` +900 fpm: `APMISTRK` within 30 s, the autopilot on; cleared within 3 s.
+5. `ROLL` +45 deg: `APLIMIT` within 4 s, an `AUTO` disengage, `ILENG` false
+   within 3 s, `APHBEAT` unchanged for 2 s; after `DISC`, `APLIMIT` cleared and
+   `APHBEAT` running.
+
+```sh
+python -m tests.sitl.run --sequence monitor --inner-loop standin --out sitl-monitor
+python -m tests.sitl.run --sequence monitor --inner-loop sitl --out sitl-monitor
+```
 
 ## Run it by hand
 

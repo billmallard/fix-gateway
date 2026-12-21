@@ -24,7 +24,7 @@ import sys
 import threading
 import time
 
-SEQUENCES = ("inner_loop",)
+SEQUENCES = ("inner_loop", "monitor")
 
 
 def markdown(summary):

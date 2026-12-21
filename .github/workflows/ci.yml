@@ -448,6 +448,9 @@ jobs:
   # official SITL build is fetched and checked against tests/sitl/pins.json,
   # never vendored (section 10). Every run, PR or not: it takes a few minutes
   # beside a build job that takes far longer. tests/sitl/README.md runs it by hand.
+  # FGCMON (fix-gateway#621) adds a second sequence on the same two buses: the
+  # guidance computer's monitors, each tripped by a fault planted on the EFIS's
+  # side, with the inner loop's release on AP LIMIT.
   sitl-inner-loop:
     name: Inner loop on ArduPlane SITL
     runs-on: ubuntu-latest
@@ -474,12 +477,20 @@ jobs:
       run: python -m tests.sitl.run --inner-loop standin --out reports/sitl --summary "$GITHUB_STEP_SUMMARY"
     - name: The sequence on ArduPlane SITL
       run: python -m tests.sitl.run --inner-loop sitl --out reports/sitl --summary "$GITHUB_STEP_SUMMARY"
+    - name: The monitors on the stand-in inner loop
+      if: ${{ !cancelled() }}
+      run: python -m tests.sitl.run --sequence monitor --inner-loop standin --out reports/sitl-monitor --summary "$GITHUB_STEP_SUMMARY"
+    - name: The monitors on ArduPlane SITL
+      if: ${{ !cancelled() }}
+      run: python -m tests.sitl.run --sequence monitor --inner-loop sitl --out reports/sitl-monitor --summary "$GITHUB_STEP_SUMMARY"
     - name: Keep the SITL run
       if: always()
       uses: actions/upload-artifact@v6
       with:
         name: sitl-inner-loop
-        path: reports/sitl/
+        path: |
+          reports/sitl/
+          reports/sitl-monitor/
         retention-days: 30
 
   windows-checkout:
