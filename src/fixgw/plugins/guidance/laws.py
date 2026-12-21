@@ -115,5 +115,5 @@ def capture_rate(height_to_go_ft, rate_fpm, tau_s):
         return 0
     sign = 1 if height_to_go_ft > 0 else -1
     want = abs(height_to_go_ft) / tau_s * 60.0
-    rate = min(abs(rate_fpm), max(CAPTURE_FLOOR_FPM, want))
+    rate = abs(rate_fpm)    # PLANTED FAULT (FGCCI2): no h / tau, no round-off
     return sign * int(round(rate))
