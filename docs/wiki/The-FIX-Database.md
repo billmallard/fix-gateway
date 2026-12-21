@@ -91,7 +91,8 @@ variables:
   n: 5   # CAN nodes
   # ...plus a (analogs), b (buttons), g, r (encoders), s (touchscreen
   # buttons), d (radios), w (wheels), f (flight-plan slots), k (traffic
-  # slots), h (audio panel headset stations, 1 to 8)
+  # slots), h (audio panel headset stations, 1 to 8), j (airports the
+  # glide plugin lists)
 ```
 
 …and the database templates keys accordingly — `EGT11`…`EGT16`, `CHT11`,
@@ -145,6 +146,10 @@ See **[[Configuration]]** for how these files are wired together.
 | GNSS integrity | `GPS_FIX_TYPE`, `GPS_ACCURACY_HORIZ`, `GPS_PROTECTION_HORIZ`, `GPS_PROTECTION_VERT` (protection levels, ft, from a receiver's integrity monitor) |
 | Audio panel | `AUDCMD`, `AUDhMIC`, `AUDhCOM1`, `AUDhVOL`, `AUDhAUX`, `AUDMODE`, `AUDAUXDUCK`, `AUDSEQ`, `AUDPATH` — see [`doc/audio_panel_keys.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/audio_panel_keys.md) |
 | Moving map | `MAPRANGE`, `MAPDCLTR`, `MAPORIENT`, `MAPAIRPORTS`, `MAPAIRSPACE`, `MAPSTYLE`, `MAPRADAR`, `MAPMETAR`, `MAPTRAFFIC` — see [`doc/map_keys.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/map_keys.md) |
+| Wind | `WINDSPD`, `WINDDIR`, `HWIND`, `XWIND` (from `compute`) |
+| Fuel computer | `FUELCMD`, `FUELFT`, `FUELUSED`, `FUELREM`, `ENDUR`, `FUELRNG`, `FUELDEST`, `FUELSTAT` — see [`doc/fuel_keys.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/fuel_keys.md) |
+| Glide reach | `GLDSTAT`, `GLDRNG1`…`GLDRNG36`, `GLDAPTCNT`, `GLDAPTj`, `IAS.Vg` (best glide), `MAPGLIDE` — see [`doc/glide_keys.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/glide_keys.md) |
+| Transponder | `XPDRCMD`, `XPDRCODE`, `XPDRMODE`, `XPDRREPLY`, `XPDRIDENT`, `XPDRALT`, `XPDRADSB`, `XPDRFLTID`, `XPDRSPECIAL` — see [`doc/transponder_keys.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/transponder_keys.md) |
 | Controls / trims | `CTLPTCH`, `CTLROLL`, `TRIMP`, `TRIMR`, `TRIMY` |
 
 The full namespace is in the `database/` includes and
