@@ -49,7 +49,7 @@ class NavFlight(Flight):
     replaces a key the harness writes (a state the engine is not put in)."""
 
     def __init__(self, database, route, act=2, start_nm=2.0, offset_nm=0.0,
-                 heading=90.0, magvar=0.0, **kw):
+                 heading=90.0, magvar=0.0, tas=TAS, **kw):
         self.engine = None
         self.override = {}
         self.silent = set()         # keys the harness stops writing
@@ -58,7 +58,7 @@ class NavFlight(Flight):
         self.route, self.seq = route, 1
         lat, lon = east(start_nm)
         self.lat, self.lon = geo.destination_point(lat, lon, 0.0, offset_nm)
-        super().__init__(database, heading=heading, tas=TAS, magvar=magvar, **kw)
+        super().__init__(database, heading=heading, tas=tas, magvar=magvar, **kw)
         self.engine = engine.Engine()
         load(self.engine, route, "T", self.seq)
         self.command("ACT %d" % act)
@@ -268,6 +268,19 @@ def test_fly_by_turns_follow_the_engines_arc(nav_flight):
     for leg in (3, 4, 5):
         assert f.peaks[leg] < 0.15, (leg, f.peaks)
     assert f.r("APENG") is True
+
+
+@pytest.mark.parametrize("floor, worst", [(0.0, (0.10, 0.20)), (15.0, (0.0, 0.05))])
+def test_slow_nav_flies_the_arc_only_with_the_bank_floor(nav_flight, floor, worst):
+    # At 56 KTAS standard rate is 8.7 deg, less than the 15 deg the engine
+    # sizes its fly-by arcs at: with HDG's rule NAV swings wide of the arc;
+    # nav_bank_floor_deg 15 lets it bank as the arc needs.
+    f = nav_flight(tas=56.0, config={"nav_bank_floor_deg": floor})
+    f.engage()
+    f.nav()
+    assert f.il.lat.values[1] == (8.7 if floor == 0.0 else 15.0)
+    f.until(lambda: f.leg() == 3 and f.il.t > 60.0 and abs(f.xtk()) < 0.01, 900.0, "on B -> C")
+    assert worst[0] <= f.peaks[3] < worst[1], f.peaks
 
 
 def test_a_direct_to_is_flown_at_once_without_leaving_gps(nav_flight):

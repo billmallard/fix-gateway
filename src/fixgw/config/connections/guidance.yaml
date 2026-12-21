@@ -36,3 +36,7 @@ guidance:
   # NAV's gain: its intercept reaches 45 deg at the cross-track covered in
   # this long at the groundspeed (0.72 nm at 130 kt).
   # nav_lookahead_s: 20
+  # NAV may bank to this where standard rate is less (below about 98 KTAS
+  # for 15), so it can fly the engine's fly-by arc, sized at the flightplan
+  # plugin's turn_bank_deg. 0: HDG's rule. A safety cue for Bill (D5).
+  # nav_bank_floor_deg: 0

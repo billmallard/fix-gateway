@@ -25,6 +25,7 @@ Config (``connections/guidance.yaml``)::
       lvl_engages: true       # LVL engages the autopilot when it is off
       pilot_disc_s: 5
       nav_lookahead_s: 20     # NAV: the intercept reaches 45 deg this far ahead
+      nav_bank_floor_deg: 0   # NAV: bank at least this (off: HDG's rule)
 """
 
 import time

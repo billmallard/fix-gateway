@@ -39,6 +39,7 @@ It ships off (`GUIDANCE: false` in `preferences.yaml`). To fly it:
 | `take_s` | 2.0 | A request the inner loop has not taken in this long is refused |
 | `lvl_engages` | true | LVL engages the autopilot when it is off |
 | `pilot_disc_s` | 5 | A pilot disconnect's alert clears itself after this |
+| `nav_bank_floor_deg` | 0 | NAV banks at least this much (capped at `bank_max_deg`) where standard rate allows less; 15 matches the flightplan plugin's `turn_bank_deg`, the bank the engine sizes its fly-by arcs at. 0 keeps HDG's rule. A safety cue (D5) |
 | `nav_lookahead_s` | 20 | NAV's gain: the intercept reaches 45 deg at the cross-track the airplane covers in this long at its groundspeed (0.72 nm at 130 kt), and a small cross-track decays with this time constant |
 
 The bank limit, the capture's lag and overshoot budget, and LVL engaging the
@@ -85,6 +86,12 @@ course over ground, `TRK = DTK + clamp(k * XTK, -45, +45)`, made true with
   roll-in it starts late and the gentle roll-out it ends with (AFC8b). On the
   stand-in at 130 kt the peak cross-track through a 90 deg turn is 0.10 nm,
   through a 60 deg turn 0.02 nm (`tests/plugins/guidance/test_nav.py`).
+  **Below about 98 KTAS standard rate is less than the arc's 15 deg**, so the
+  airplane cannot fly the arc and swings wide: 0.14 nm through 90 deg on the
+  stand-in at 56 kt, 0.26 nm on ArduPlane SITL's own model at 56 kt
+  (`doc/evidence/aer-8624-sitlnav1/`). `nav_bank_floor_deg: 15` lets NAV bank
+  to the arc's bank there (0.03 nm on the stand-in); it is off until Bill
+  rules on it, with the other bank limits (D5).
 - **Engage and arm.** Pressed within reach of the path (the cross-track at
   which the intercept is 45 deg) and closing on it, or within a tenth of that
   reach whatever the track, NAV engages at once. Elsewhere it arms over ROL,

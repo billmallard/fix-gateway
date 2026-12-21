@@ -153,6 +153,11 @@ class Guidance(Adapter):
         self.take_s = float(config.get("take_s", TAKE_S))
         self.lvl_engages = bool(config.get("lvl_engages", True))
         self.nav_lookahead = float(config.get("nav_lookahead_s", laws.NAV_LOOKAHEAD_S))
+        # NAV's bank may rise to this where standard rate is less, so the
+        # inner loop is allowed the bank of the engine's fly-by arc (the
+        # flightplan plugin's turn_bank_deg, 15). 0, the default, keeps HDG's
+        # rule: a safety cue, decision D5.
+        self.nav_bank_floor = float(config.get("nav_bank_floor_deg", 0.0))
         self.pilot_disc_s = float(config.get("pilot_disc_s", self.pilot_disc_s))
         self.trust = {}             # key -> [timestamp, writes since valid]
         self._reset_modes()
@@ -733,7 +738,7 @@ class Guidance(Adapter):
             if nav is None:
                 return None     # _nav_laws drops to ROL this cycle
             self.nav_trk = round(laws.nav_track(nav.dtk, nav.xtk, nav.gs, self.nav_lookahead), 1) % 360.0
-            return Target("TRK", (self.nav_trk, bank))
+            return Target("TRK", (self.nav_trk, max(bank, min(self.bank_max, self.nav_bank_floor))))
         return None
 
     def _vertical(self, inp):
