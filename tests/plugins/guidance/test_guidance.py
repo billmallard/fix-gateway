@@ -531,11 +531,14 @@ def test_a_lost_input_while_engaged_is_said_and_the_autopilot_stays_on(flight, d
 # --------------------------------------------------------------------------
 # APCAPS and the flight director (sections 5, 6)
 # --------------------------------------------------------------------------
-def test_apcaps_is_stage_1_against_the_inner_loops_offer(flight, database):
+def test_apcaps_is_stage_2_against_the_inner_loops_offer(flight, database):
     f = flight()
     f.step(0.2)
-    assert f.r("APCAPS") == "AP,LVL,HDG,VS,ALT,DISC"
+    assert f.r("APCAPS") == "AP,LVL,HDG,NAV,VS,ALT,DISC"
     f.il.CAPS = ("TRK", "ALT", "VS")
+    f.step(0.6)
+    assert f.r("APCAPS") == "AP,LVL,NAV,VS,ALT,DISC"
+    f.gc.nav_keys = False           # a database with no navigator keys
     f.step(0.6)
     assert f.r("APCAPS") == "AP,LVL,VS,ALT,DISC"
     database.get_raw_item("ILENG").timestamp -= 5.0
@@ -547,9 +550,9 @@ def test_apcaps_is_stage_1_against_the_inner_loops_offer(flight, database):
 def test_a_request_not_in_apcaps_is_refused(flight):
     f = flight()
     f.step(0.2)
-    f.press("NAV")
+    f.press("APR")
     f.step(0.2)
-    assert f.r("APMSG") == "NAV is not available on this autopilot"
+    assert f.r("APMSG") == "APR is not available on this autopilot"
 
 
 def test_the_fd_bars_are_the_inner_loops_command(flight, database):
