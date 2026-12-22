@@ -32,7 +32,7 @@ items:
 
 # --- Status ---------------------------------------------------------------
 - key: GLDSTAT
-  description: "Glide reach status bitfield (0x01 NO PERF / 0x02 NO POSITION / 0x04 NO HEIGHT / 0x08 NO WIND / 0x10 NO AIR DATA / 0x20 NO TERRAIN / 0x40 NO AIRPORTS / 0x80 WIND HELD). The ring is valid only while 0x01 to 0x20 are clear; 0x80 marks a ring computed with the wind held from before a turn"
+  description: "Glide reach status bitfield (0x01 NO PERF / 0x02 NO POSITION / 0x04 NO HEIGHT / 0x08 NO WIND / 0x10 NO AIR DATA / 0x20 NO TERRAIN / 0x40 NO AIRPORTS / 0x80 WIND HELD). The ring is valid only while 0x01 to 0x20 are clear, and 0x80 marks a ring computed with the wind held from before a turn"
   type: int
   min: 0
   max: 255

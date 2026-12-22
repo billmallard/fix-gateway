@@ -1232,13 +1232,14 @@ def windTriangle(inputs, output, require_leader, gate=None, settle=0.0):
     """Computes wind speed and direction from GPS wind triangle.
 
     inputs order: [GS, TRACKM, TAS, HEAD]
-    output: [windspd_key, winddir_key]
+    output: [windspd_key, winddir_key] or [windspd_key, winddir_key, windheld_key]
     Both angles must be in the same frame, degrees magnetic: the ground track
     is TRACKM (magnetic), never TRACK (true), because HEAD is magnetic.  A true
     track reads as a phantom wind of about 2 x TAS x sin(MAGVAR / 2), about
     21 kt at 120 kt with 10 deg of variation (fix-gateway#423).  Speeds in
     knots.
-    Writes windspd_key (knots) and winddir_key (degrees, FROM direction).
+    Writes windspd_key (knots) and winddir_key (degrees, FROM direction),
+    and windheld_key when given (WINDHELD, below).
 
     The validity gate (WIND2, fix-gateway#546).  The triangle assumes the air
     moves along HEAD and the aircraft along TRACKM at the same instant, which
