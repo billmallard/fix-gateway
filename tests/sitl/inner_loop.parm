@@ -5,14 +5,18 @@
 # loop's refusal of a throttle output (FGC1) does not trip. With no throttle of
 # its own, TECS holds height on pitch alone: speed weighting 0 (as SITLAP1).
 TECS_SPDWEIGHT    0
-# TECS still computes a throttle demand that drives nothing, and while that
-# demand is clipped it holds its height demand where it is (AP_TECS.cpp
-# 1295-1302 at fb773567): a climb or descent stops short. Its feed-forward is
-# TRIM_THROTTLE plus the demanded energy rate over g * (CLMB_MAX + SINK_MIN),
-# so with the stock SINK_MIN of 2 m/s a 500 fpm descent (2.5 m/s) asks for
-# less than idle and clips: VS -500 stopped 90 to 300 ft short in every run.
-# A 5 m/s SINK_MIN leaves it room. The pilot's lever (run.py --throttle, 50%)
-# matches TRIM_THROTTLE, so the airplane cruises near AIRSPEED_CRUISE; at 75%
-# it cruised at 27.7 m/s against TECS's 22.5 m/s, the demand sat at idle before
-# any descent, and VS -500 never started. THR0 measures this properly.
+# TECS still computes a throttle demand that drives nothing, so its throttle
+# integrator winds to its limit, the demand clips at idle, and while it is
+# clipped TECS holds its height demand where it is (AP_TECS.cpp 1295-1302 at
+# fb773567). THR0 (AER-8617) measured it: a descent after a level hold never
+# starts. TECS_SINK_MIN 5 is NOT a fix. It lowers the descent feed-forward
+# (TRIM_THROTTLE plus the demanded energy rate over g * (CLMB_MAX + SINK_MIN)),
+# which only lets a descent flown seconds after a climb complete, before the
+# integrator has wound; with the stock 2 m/s, VS -500 stopped 90 to 300 ft
+# short even there. After a hold it changes nothing, and no parameter THR0
+# tried cures that on the SR22 (doc/flight_guidance.md 4.7). The sequence's
+# descent after its 60 s hold is a known failure here (run.py KNOWN_FAILURES).
+# The pilot's lever (run.py --throttle, 50%) matches TRIM_THROTTLE: at 75% the
+# airplane cruised at 27.7 m/s against TECS's 22.5 m/s, the demand sat at idle
+# before any descent, and VS -500 never started.
 TECS_SINK_MIN     5
