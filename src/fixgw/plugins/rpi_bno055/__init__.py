@@ -109,9 +109,10 @@ class MainThread(threading.Thread):
 
         An offset whose flags are old, bad or failed is not applied, and a
         value past +/-PITCHSET_LIMIT is clamped to it (PSET1, fix-gateway#316).
-        Neither is a value that is not a finite number: a NaN passes the
+        Neither is a value that is not a finite number: a NaN passed the
         database's clamp with clean flags, and min(PITCHSET_LIMIT, nan) is
-        PITCHSET_LIMIT, so it applied the full bound (AER-8000).
+        PITCHSET_LIMIT, so it applied the full bound (AER-8000).  The
+        database now refuses a NaN (NANKEY1); this stays as a second guard.
         PITCHSET has tol 0, so a held setting never reads old on its own.
         The pilot sets it in 0.1 deg steps from the pyEfis system menu (PSET2,
         pyEfis#761), and the whole value is applied: a truncation to whole

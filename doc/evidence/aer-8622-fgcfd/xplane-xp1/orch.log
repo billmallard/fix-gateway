@@ -1,0 +1,67 @@
+2026-12-22T10:23:13Z submit: {
+ "id": "6d9f00a75111",
+ "position": 2,
+ "blocked_now": null
+}
+2026-12-22T10:23:13Z session 6d9f00a75111
+2026-12-22T10:42:36Z session 6d9f00a75111
+2026-12-22T11:09:27Z holding: starting SITL and the private gateway on the Beelink
+started
+{"APCAPS": "AP,FD,LVL,HDG,VS,ALT,DISC", "ILCAPS": "HDG,TRK,ALT,VS", "ALT": "7986.6044921875", "HEAD": "28.045581817626953", "IAS": "92.67418670654297", "MAGVAR": "-11.6"}
+11:11:44Z   135.0 ArduPlane: EKF2 IMU1 is using GPS
+11:11:49Z   139.3 ok: APCAPS offers AP | ('False', '', '', '', 'False', '')
+11:11:49Z   139.3 step: caps ok {'caps': 'AP,FD,LVL,HDG,VS,ALT,DISC'}
+11:11:49Z   140.1 pilot: stick limits {'roll_max': 30.0, 'pitch_max': 15.0, 'pitch_min': -15.0}
+11:11:49Z   140.1 READY: release the bench hold, then touch /home/pyefis/bench-scratch/AER-8622/xp1/GO
+2026-12-22T11:11:58Z release: {
+ "id": "6d9f00a75111",
+ "phase": "holding",
+ "released": true
+}
+2026-12-22T11:11:58Z GO written
+2026-12-22T11:11:59Z state=flying phase=holding | 11:12:00Z   151.1 ok: the sim runs | ('False', '', '', '', 'False', '')
+2026-12-22T11:12:19Z state=flying phase=flying | 11:12:07Z   157.4 ArduPlane: EKF3 lane switch 1
+2026-12-22T11:12:41Z state=flying phase=flying | 11:12:42Z   192.5 ok: HDG shown | ('False', 'HDG', 'VS', '', 'False', '')
+2026-12-22T11:13:01Z state=flying phase=flying | 11:12:52Z   203.0 ArduPlane: EKF3 IMU1 switching to compass 0
+2026-12-22T11:13:22Z state=flying phase=flying | 11:13:19Z   229.8 HEAD: HEADBUG = 0
+2026-12-22T11:13:43Z state=flying phase=flying | 11:13:19Z   229.8 HEAD: HEADBUG = 0
+2026-12-22T11:14:04Z state=flying phase=flying | 11:14:00Z   270.9 step: hdg -90 by hand ok {'bug': 0, 'head': 2.671196937561035, 's': 41.1}
+2026-12-22T11:14:25Z state=flying phase=flying | 11:14:10Z   281.1 ok: ALT armed | ('False', 'HDG', 'VS', 'ALT', 'False', '')
+2026-12-22T11:14:46Z state=flying phase=flying | 11:14:10Z   281.1 ok: ALT armed | ('False', 'HDG', 'VS', 'ALT', 'False', '')
+2026-12-22T11:15:07Z state=flying phase=flying | 11:15:01Z   331.8 step: capture by hand ok {'altsel': 7900, 'altref': '7900'}
+2026-12-22T11:15:28Z state=flying phase=flying | 11:15:01Z   331.8 step: capture by hand ok {'altsel': 7900, 'altref': '7900'}
+2026-12-22T11:15:49Z state=flying phase=flying | 11:15:36Z   366.3 ArduPlane: EKF3 lane switch 1
+2026-12-22T11:16:10Z state=flying phase=flying | 11:16:05Z   395.7 step: ap into the fd's modes ok {'mode': ('True', 'HDG', 'ALT', '', 'False', ''), 'altref': '7900'}
+2026-12-22T11:16:30Z state=flying phase=flying | 11:16:31Z   422.2 HEAD: HEADBUG = 344
+2026-12-22T11:16:51Z state=flying phase=flying | 11:16:31Z   422.2 HEAD: HEADBUG = 344
+2026-12-22T11:17:12Z state=flying phase=flying | 11:17:09Z   459.8 summary: {"steps": [{"name": "caps", "ok": true, "t": 139.3, "caps": "AP,FD,LVL,HDG,VS,ALT,DISC"}, {"name": "fd on", "ok": true, "t": 182.3, "mode": ["False", "ROL", "VS", "", "False", ""], "vssel": "-200"}, {"name": "bars, ROL", "ok": true, "t": 192.3, "roll_worst": 0.1, "roll_mean": 0.0, "pitch_worst": 0.1, "pitch_mean": 0.1}, {"name": "hdg +60 by hand", "ok": true, "t": 219.8, "bug": 90, "head": 87.32940673828125, "s": 27.3}, {"name": "bars, HDG +60", "ok": true, "t": 229.8, "roll_worst": 0.3, "roll_mean": 0.1, "pitch_worst": 0.0, "pitch_mean": 0.0}, {"name": "hdg -90 by hand", "ok": true, "t": 270.9, "bug": 0, "head": 2.671196937561035, "s": 41.1}, {"name": "bars, HDG -90", "ok": true, "t": 280.9, "roll_worst": 0.3, "roll_mean": 0.2, "pitch_worst": 0.1, "pitch_mean": 0.1}, {"name": "capture by hand", "ok": true, "t": 331.8, "altsel": 7900, "altref": "7900"}, {"name": "alt hold by hand", "ok": true, "t": 391.9, "worst_ft": 47.2, "held_s": 60.0}, {"name": "ap into the fd's modes", "ok": true, "t": 395.7, "mode": ["True", "HDG", "ALT", "", "False", ""], "altref": "7900"}, {"name": "hdg coupled", "ok": true, "t": 411.8, "bug": 30, "head": 27.050106048583984}, {"name": "disc: fd stays on", "ok": true, "t": 422.0, "mode": ["False", "HDG", "ALT", "", "False", ""]}, {"name": "hdg by hand after disc", "ok": true, "t": 447.6, "bug": 344, "head": 346.57049560546875}, {"name": "bars, after disc", "ok": true, "t": 457.6, "roll_worst": 0.4, "roll_mean": 0.3, "pitch_worst": 0.2, "pitch_mean": 0.2}, {"name": "fd off", "ok": true, "t": 459.8, "mode": ["False", "", "", "", "False", ""]}], "mistracks": [], "captures": ["capture at 7900 ft: overshoot 0 ft"]}
+2026-12-22T11:17:12Z driver done: ending the session
+2026-12-22T11:17:12Z cancel: {
+ "id": "6d9f00a75111",
+ "state": "flying"
+}
+2026-12-22T11:17:12Z final: {
+ "id": "6d9f00a75111",
+ "requester": "AVIONICS",
+ "issue": "AER-8622",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\610a0bb6-fgcfd-flight-director-sr22.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 2280.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49005",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "submitted": "2026-12-22T10:23:14+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261222T110829Z-fgcfd-flight-director-sr22",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-22T11:08:29+00:00"
+}
+scp: stat remote: No such file or directory
+2026-12-22T11:17:19Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8622/fgw/doc/evidence/aer-8622-fgcfd/xplane-xp1

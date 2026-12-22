@@ -19,6 +19,7 @@ The windows are section 7.2's proposals, from AFC8b, for decision D5:
 | heading or track hold | within 5 deg | off by more than 10 deg for 10 s |
 | vertical speed | within 30% or 200 fpm after 15 s | outside for 10 s, or the wrong sign for 5 s |
 | altitude hold | within 100 ft | more than 200 ft off for 5 s |
+| any (FGCFD) | the inner loop's command within 5 deg of the FD law's | more than 10 deg apart for 3 s |
 """
 
 from fixgw.plugins.guidance.laws import wrap180
@@ -36,6 +37,8 @@ VS_TOL_FRAC = 0.30
 VS_TOL_FPM = 200.0
 ALT_OFF_FT = 200.0
 ALT_OFF_S = 5.0
+COMPARE_OFF_DEG = 10.0
+COMPARE_OFF_S = 3.0
 
 LEVEL_BANK_DEG = 3.0    # section 4.6: level is a bank under this
 LEVEL_PITCH_DEG = 5.0
@@ -110,6 +113,32 @@ class Vertical:
         if self.off.held(abs(vs - self.rate) > tol, now) >= VS_OFF_S:
             return "off", "%+.0f fpm, not %+d" % (vs, self.rate)
         return None
+
+
+class Compare:
+    """The inner loop's commanded attitude against the flight director law's,
+    run on the same targets (section 7.2's last row; FHA row AP-5): a large
+    difference means one of them is wrong. Said once until they agree."""
+
+    def __init__(self):
+        self.off = Timer()
+        self.flagged = False
+
+    def check(self, il_roll, il_pitch, fd_roll, fd_pitch, now):
+        """None, or (axis, text) for a mistrack: axis "lat" or "vert"."""
+        roll = abs(wrap180(il_roll - fd_roll))
+        pitch = abs(il_pitch - fd_pitch)
+        apart = max(roll, pitch) > COMPARE_OFF_DEG
+        held = self.off.held(apart, now)
+        if not apart:
+            self.flagged = False
+            return None
+        if self.flagged or held < COMPARE_OFF_S:
+            return None
+        self.flagged = True
+        if roll >= pitch:
+            return "lat", "roll command %.0f deg from the FD law's" % roll
+        return "vert", "pitch command %.0f deg from the FD law's" % pitch
 
 
 class Recovery:

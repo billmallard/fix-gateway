@@ -1,12 +1,14 @@
 #  SPDX-License-Identifier: GPL-2.0-or-later
 #
 #  The guidance computer's laws (SITLAP1, AER-8434; SITLNAV1, AER-8624;
-#  doc/flight_guidance.md sections 4.3, 4.4, 4.5 and 4.6).
+#  doc/flight_guidance.md sections 4.3, 4.4, 4.5 and 4.6), and the flight
+#  director's (FGCFD, AER-8622; section 5).
 
 """The arithmetic of the GA modes, with no bus and no clock.
 
 Each function turns what the airplane is doing and what the pilot set into
-an inner-loop target, in the interface's units: headings true, altitudes
+an inner-loop target, or a target into a flight director command, in the
+interface's units: headings true, altitudes
 indicated on ``BARO``, rates in fpm (``fixgw.inner_loop``). Nothing here knows
 which inner loop flies them.
 """
@@ -31,6 +33,11 @@ INTERCEPT_MAX_DEG = 45.0    # section 4.5: TRK = DTK + clamp(k * XTK, -45, +45)
 NAV_LOOKAHEAD_S = 20.0      # k: the intercept reaches 45 deg this far ahead
 NAV_GS_FLOOR_KT = 60.0      # a slow or missing GS never makes k steep
 NAV_ON_PATH_FRAC = 0.1      # NAV engages at once within this much of the reach
+
+FD_BANK_GAIN = 1.0          # section 5: deg of bank per deg of heading error
+FD_PITCH_MAX_DEG = 15.0     # section 5: the pitch command's clamp
+HOLD_VS_MAX_FPM = 1000      # an altitude held never asks for more than this
+FPM_TO_MPS = 0.00508
 
 
 def wrap180(deg):
@@ -157,3 +164,43 @@ def capture_rate(height_to_go_ft, rate_fpm, tau_s):
     want = abs(height_to_go_ft) / tau_s * 60.0
     rate = min(abs(rate_fpm), max(CAPTURE_FLOOR_FPM, want))
     return sign * int(round(rate))
+
+
+# --------------------------------------------------------------------------
+# The flight director's commands (section 5, row FGCFD)
+# --------------------------------------------------------------------------
+def fd_roll(target_deg, now_deg, bank_deg, gain=FD_BANK_GAIN):
+    """The bank to fly toward a heading or track: the error times ``gain``,
+    clamped to the bank limit. Right wing down positive, as ``ROLL``."""
+    return max(-bank_deg, min(bank_deg, gain * wrap180(target_deg - now_deg)))
+
+
+def hold_rate(height_to_go_ft, tau_s, most=HOLD_VS_MAX_FPM):
+    """The vertical speed that holds an altitude: the height to go over tau,
+    as the capture's last phase, to at most ``most``."""
+    rate = height_to_go_ft / tau_s * 60.0
+    return max(-most, min(most, rate))
+
+
+def rate_to_fly(verb, values, alt_ft, tau_s):
+    """The vertical speed an inner-loop vertical target asks for now. ``ALT``
+    holds its altitude. ``VS`` flies its rate toward its limit and never past
+    it: once holding the limit asks for less than the rate, it holds the
+    limit, as the inner loop does (``fixgw.inner_loop``)."""
+    if verb == "ALT":
+        return hold_rate(values[0] - alt_ft, tau_s)
+    rate, limit = values
+    gap = limit - alt_ft
+    hold = hold_rate(gap, tau_s)
+    if rate == 0 or gap * rate <= 0 or abs(hold) < abs(rate):
+        return hold
+    return float(rate)
+
+
+def fd_pitch(pitch_deg, vs_fpm, want_fpm, tas_kt, most=FD_PITCH_MAX_DEG):
+    """The pitch to fly for ``want_fpm``: the current pitch plus the vertical
+    speed error over the true airspeed, as a flight path angle, clamped to
+    +/-``most``. Nose up positive, as ``PITCH``."""
+    v = max(float(tas_kt), 1.0) * KT_TO_MPS
+    step = math.degrees(math.atan((want_fpm - vs_fpm) * FPM_TO_MPS / v))
+    return max(-most, min(most, pitch_deg + step))

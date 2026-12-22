@@ -126,6 +126,7 @@ Configuration files live in `src/fixgw/config/`:
 - `database.yaml` — parameter namespace definition
 - `database/custom.yaml` — add or override parameters without touching upstream files
 - `init_data/custom.ini` — set initial parameter values for your specific aircraft
+- `<file>.custom` beside any YAML config file — your changes to that file, laid over it key by key, so updates keep reaching the shipped file ([Configuration](docs/wiki/Configuration.md#site-overlays-custom))
 
 ### One writer per key
 

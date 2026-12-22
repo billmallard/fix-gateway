@@ -11,8 +11,8 @@ the keys in [`doc/autopilot_keys.md`](../autopilot_keys.md).
 |---|---|---|
 | `airspeed` | `true` | `IAS`, from `VFR_HUD` |
 | `groundspeed` | `true` | `GS`, from `VFR_HUD` |
-| `gps` | `true` | `LAT`, `LONG` and the `GPS_*` quality keys |
-| `ahrs` | `true` | attitude, `HEAD`, `TRACK`, `TAS`, `VS`, `AGL`, `TALT`, and `ALT` when `pressure` is on too |
+| `gps` | `true` | `LAT`, `LONG`, `TALT` and the `GPS_*` quality keys |
+| `ahrs` | `true` | attitude, `HEAD`, `TRACK`, `TAS`, `VS`, `AGL`, and `ALT` when `pressure` is on too |
 | `accel` | `true` | `ALAT`, `ALONG`, `ANORM`, from `SCALED_IMU` |
 | `pressure` | `true` | `AIRPRESS` and `DIFFAIRPRESS`, from `SCALED_PRESSURE` |
 | `pascal_offset` | `2800` | Pa added to the static pressure, a calibration for a sensor that reads the change well but the absolute value poorly |
@@ -33,7 +33,7 @@ can (AER-6068).
 | Key | From | Meaning |
 |---|---|---|
 | `ALT` | `SCALED_PRESSURE.press_abs` plus `pascal_offset`, and `BARO` | indicated altitude, what the altimeter tape draws |
-| `TALT` | `GLOBAL_POSITION_INT.alt` | true altitude: the autopilot's GPS/EKF height above MSL |
+| `TALT` | `GPS_RAW_INT.alt` | true altitude: the GPS receiver's height above MSL; bad below a 3-D fix |
 | `AGL` | `GLOBAL_POSITION_INT.relative_alt` | height above the autopilot's home |
 | `AIRPRESS` | `SCALED_PRESSURE.press_abs` plus `pascal_offset` | static pressure, Pa |
 
@@ -47,6 +47,16 @@ compute's `PALT` uses, so `PALT` comes back as the pressure altitude. It
 reads 0 ft when `BARO` equals the static pressure. Turning the baro knob moves
 `ALT` on the next `SCALED_PRESSURE` (the plugin asks for 5 a second), and
 does not move `TALT`.
+
+- **`TALT` is the receiver's height, not the autopilot's.**
+  `GLOBAL_POSITION_INT.alt` is ArduPilot's height estimate, and its default
+  source is the barometer (`EK3_SRC1_POSZ` = 1, BARO). Cold air or a pressure
+  change would read high there and draw the SVS terrain lower than it is, so
+  `TALT` comes from `GPS_RAW_INT.alt` whatever `EK3_SRC1_POSZ` is
+  (TALTSRC2, fix-gateway#538). It is `bad` in a 2-D fix, as from gpsd. With no
+  fix (`fix_type` 0 or 1) the plugin writes no height and marks the last one
+  `bad` at once, and pyEfis shows SVS UNAVAIL. A GUIDED reposition still holds
+  ArduPlane's own altitude, `GLOBAL_POSITION_INT.alt` (APREPOS1).
 
 - `ALT` is published `bad` while `BARO` is bad, failed or outside 25 to
   33 inHg, or when the value is outside `ALT`'s range. Without the flag the
@@ -69,10 +79,19 @@ Before AER-6351 the plugin wrote `GLOBAL_POSITION_INT.alt` into both `ALT` and
 
 A `GUIDED` request (the `NAV` button, or `MAVREQGUIDED`) sends
 `MAV_CMD_DO_REPOSITION` to `WPLAT`/`WPLON` in `MAV_FRAME_GLOBAL`, whose
-altitude is MSL. The plugin sends `TALT`, converted to metres, so the autopilot
-holds the altitude it is at. It does not send `ALT`, which differs from MSL by
-the baro correction and by the temperature error.
+altitude is MSL as ArduPlane estimates it. The plugin sends ArduPlane's own
+altitude, the `alt` of the last `GLOBAL_POSITION_INT`, so the autopilot holds
+the altitude it is at in its own datum (`doc/flight_guidance.md` 3.1). It does
+not send `ALT`, which differs by the baro correction and the temperature
+error, and it does not send `TALT`, which may be another receiver's GPS height
+(APREPOS1). A GPS height there would order a climb or descent of the
+GPS-minus-baro difference.
 
-If `TALT` is not a usable reading (never written, old, bad or failed), the
-plugin sends nothing and writes `No MSL Altitude` to `MAVMSG`. That happens
-with `ahrs` off when nothing else writes `TALT`.
+`GLOBAL_POSITION_INT` is asked for with every option, including the autopilot
+source only, since the reposition needs it. If none has arrived in the last
+2 s (`OWN_ALT_TIMEOUT`), the plugin sends nothing and writes `No Altitude` to
+`MAVMSG`.
+
+Before APREPOS1 the reposition sent `TALT` and wrote `No MSL Altitude` when it
+was unusable. The two agreed only while `TALT` was ArduPlane's own
+`GLOBAL_POSITION_INT.alt`.

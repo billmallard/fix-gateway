@@ -51,19 +51,23 @@ brief's proposals.
 | Request | Shown (`APLAT` / `APVERT`) | Sent to the inner loop | Refused when |
 |---|---|---|---|
 | `AP`, off | `ROL` / `VS`, `ALT` armed when `ALTSEL` is ahead | `ENG`; `TRK` re-taken until the bank is under 3 deg, then held; `VS` at the current rate to 100 fpm, never past `ALTSEL`; `VSSEL` set to that rate (D2) | the inner loop is not ready; an input of the monitor is invalid or not independent; bank over 45 deg or pitch over 20 deg ("Out of limits: use LVL") |
-| `AP`, on | disengaged, `APDISC` `PILOT` | `DISENG` | never |
-| `HDG` | `HDG` | `HDG <bug made true with MAGVAR> <bank limit>`; a bug turned past 180 deg is flown 150 deg ahead the way it moved | not engaged; no `HEADBUG` written; no `MAGVAR` |
-| `VS` | `VS`, `ALT` armed when `ALTSEL` is ahead | `VS <VSSEL> <ALTSEL, or the end of the range>`; the rate follows `VSSEL` | not engaged; `VSSEL` 0 or never written; during a capture |
+| `AP`, on | disengaged, `APDISC` `PILOT`; the flight director stays on in the same modes | `DISENG` | never |
+| `AP`, off, FD on | the flight director's modes and targets, the capture included (para 27a(6)); `VSSEL` is not touched | `ENG`; the targets of those modes | as `AP`, off |
+| `FD`, off (autopilot off) | `FDENG`; `ROL` / `VS` at the current rate to 100 fpm, `VSSEL` set to it, as `AP` engages | nothing | an input of the monitor is invalid ("No attitude: FD not available") |
+| `FD`, on (autopilot off) | `FDENG` false, no modes; the bars go old | nothing | never, even with the inner loop silent |
+| `FD`, autopilot engaged | unchanged | nothing | always: "FD stays on while AP is engaged" |
+| `HDG` | `HDG` | `HDG <bug made true with MAGVAR> <bank limit>`; a bug turned past 180 deg is flown 150 deg ahead the way it moved | neither AP nor FD on; no `HEADBUG` written; no `MAGVAR` |
+| `VS` | `VS`, `ALT` armed when `ALTSEL` is ahead | `VS <VSSEL> <ALTSEL, or the end of the range>`; the rate follows `VSSEL` | neither AP nor FD on; `VSSEL` 0 or never written; during a capture |
 | capture | `APALTCAP` true, then `ALT`, `APALTREF` = `ALTSEL` | `VS <min(VSSEL, h / tau)> <ALTSEL>`, starting at h < VSSEL * tau, ending within 50 ft at under 200 fpm | |
-| `ALT` | `ALT`, `APALTREF` the current altitude to 10 ft | `ALT <that>` | not engaged |
-| `NAV` | `GPS`; armed, `APLATARM` `GPS` over the lateral mode flown | `TRK <GPSCRS made true + intercept> <bank limit>`, the intercept atan(`XTRACK` / reach) clamped to 45 deg, toward the path | not engaged; no guidance (below); `GPSSRC` 1, "NAV refused: external navigator" (decision D4) |
+| `ALT` | `ALT`, `APALTREF` the current altitude to 10 ft | `ALT <that>` | neither AP nor FD on |
+| `NAV` | `GPS`; armed, `APLATARM` `GPS` over the lateral mode flown | `TRK <GPSCRS made true + intercept> <bank limit>`, the intercept atan(`XTRACK` / reach) clamped to 45 deg, toward the path | neither AP nor FD on; no guidance (below); `GPSSRC` 1, "NAV refused: external navigator" (decision D4) |
 | `LVL` | `LVL` / `LVL` | engages if off; `TRK` re-taken until level, then held; `VS 0 <ALT at the press>`, then `ALT` where the vertical speed passes under 100 fpm | (never out of limits) an input of the monitor is invalid or not independent |
 | `DISC` | disengaged, `APDISC` `PILOT`; with the alert latched, acknowledges it | `DISENG` | never |
 
 A press of the active mode cancels it: lateral to `ROL`, vertical to the
 engage default (`VS` at the current rate). A new `ALTSEL` during a capture
-cancels it. `APCAPS` is `AP,LVL,HDG,NAV,VS,ALT,DISC` against an inner loop
-that offers `HDG,TRK,ALT,VS` (D3), less what the inner loop does not offer,
+cancels it. `APCAPS` is `AP,FD,LVL,HDG,NAV,VS,ALT,DISC` against an inner loop
+that offers `HDG,TRK,ALT,VS` (D3, and FGCFD's `FD`), less what the inner loop does not offer,
 less `NAV` in a database with no navigator keys, and `DISC` alone while the
 inner loop is silent.
 
@@ -115,6 +119,28 @@ course over ground, `TRK = DTK + clamp(k * XTK, -45, +45)`, made true with
 | `no magnetic variation` | `MAGVAR` old, bad or failed |
 | `external navigator` | `GPSSRC` 1, until decision D4 is ruled |
 
+## The flight director (FGCFD)
+
+`FDENG` is the flight director's own state, not `APENG`'s. With the
+autopilot off the guidance computer runs every mode above on its own laws,
+asks the inner loop for nothing, and shows a requested mode at once: there
+is no inner loop to take it. The bars are those laws' commands toward the
+same targets the inner loop would be sent (brief section 5):
+
+- `FDROLL`: the heading or track error times 1 deg per deg, to the bank
+  limit. `ROL` commands wings level, then the track held.
+- `FDPITCH`: `PITCH` plus the vertical speed error over `TAS`, as a flight
+  path angle, to +/-15 deg. The vertical speed wanted is `VSSEL` in `VS`,
+  the capture's falling rate, and in `ALT` the height to go over the
+  capture's tau, to at most 1,000 fpm.
+
+Without valid attitude, air data or `TAS` the bars are not written, go old
+after their 1 s tol, and `APMSG` says "FD: no command". An engage turns the
+flight director on. It stays on while the autopilot is engaged, with the
+inner loop's commands as its bars, and after any disconnect it stays on in
+the modes the autopilot had, its bars from our laws again. `FD` turns it off.
+A change of quorum leader turns it off with the autopilot.
+
 ## Verification
 
 - **Taken** (brief 7.1). A new mode is shown only once the inner loop echoes
@@ -126,7 +152,9 @@ course over ground, `TRK = DTK + clamp(k * XTK, -45, +45)`, made true with
   bank toward the target in 5 s, or the wrong way for 2 s; a heading more
   than 10 deg off for 10 s; a vertical speed outside 30% or 200 fpm for 10 s
   after 15 s, or the wrong sign for 5 s; an altitude more than 200 ft off for
-  5 s; a target that stops echoing for `take_s`. Each is said once on `APMSG`,
+  5 s; a target that stops echoing for `take_s`; the inner loop's commanded
+  roll or pitch (`ILROLL`, `ILPITCH`) more than 10 deg from the flight
+  director law's for 3 s (FGCFD). Each is said once on `APMSG`,
   "HDG mistrack: no bank toward the target", and logged. `AP MISTRACK` on CAS
   is FGCMON's.
 - **The monitor's inputs**: `ROLL`, `PITCH`, `TRACK`, `ALT` and `VS`. `AP`,

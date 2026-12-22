@@ -1,7 +1,8 @@
 #  SPDX-License-Identifier: GPL-2.0-or-later
 #
-#  The guidance computer, stage 1 (SITLAP1, AER-8434; fix-gateway#594) and
-#  NAV, stage 2 (SITLNAV1, AER-8624; fix-gateway#595); doc/flight_guidance.md,
+#  The guidance computer, stage 1 (SITLAP1, AER-8434; fix-gateway#594),
+#  NAV, stage 2 (SITLNAV1, AER-8624; fix-gateway#595), and the flight
+#  director alone (FGCFD, AER-8622; fix-gateway#622); doc/flight_guidance.md,
 #  BRF33.
 
 """The GA modes over a swappable inner loop.
@@ -14,9 +15,8 @@ and health keys of ``doc/autopilot_keys.md`` from what the inner loop reports
 it is flying, never from what was asked.
 
 Stage 1 flies AP, ROL, HDG, VS, ALT, the capture at ``ALTSEL``, LVL and DISC
-(``APCAPS`` ``AP,LVL,HDG,VS,ALT,DISC``, decision D3); stage 2 adds NAV
-(SITLNAV1). The flight director alone is FGCFD's, the monitor's alerts
-FGCMON's.
+(decision D3); FGCFD adds FD, stage 2 adds NAV (SITLNAV1) (``APCAPS``
+``AP,FD,LVL,HDG,NAV,VS,ALT,DISC``). The monitor's alerts are FGCMON's.
 
 The rules, each from the brief:
 
@@ -75,6 +75,18 @@ The rules, each from the brief:
   keys going old (the link), or a change of quorum leader are ``AUTO``
   (section 2: "Lane change"). An inner loop found engaged that this computer
   did not engage is disengaged too.
+- **The flight director** (section 5, row FGCFD). ``FD`` with the autopilot
+  off turns it on in ``ROL`` and ``VS`` at the current rate, synced to
+  ``VSSEL``, as ``AP`` engages (D2; AC 25.1329-1C para 28a(1)(e)), and
+  ``FD`` again turns it off. With the autopilot off the modes are taken by
+  our own laws at once, and the bars are those laws' commands: bank from the
+  heading or track error, pitch from the vertical speed error over the true
+  airspeed (``laws.fd_roll``, ``laws.fd_pitch``). ``AP`` with the flight
+  director on engages into its modes and targets (para 27a(6)); an engage
+  turns the flight director on, it stays on while the autopilot is engaged,
+  and it stays on in the same modes after a disconnect. Engaged, the bars
+  are the inner loop's commands, and the same laws run beside them: more
+  than 10 deg apart for 3 s is a mistrack (section 7.2's last row).
 - **Only the quorum leader** reads requests, commands and writes.
 
 Nothing here names the inner loop's own modes, commands or parameters:
@@ -89,10 +101,10 @@ from fixgw.autopilot import STATE_KEYS, Adapter, BadLine
 from fixgw.autopilot_names import REQUESTS
 from fixgw.inner_loop import Target, echoes, parse_target, request_line
 from fixgw.plugins.guidance import laws
-from fixgw.plugins.guidance.monitor import Lateral, Recovery, Vertical
+from fixgw.plugins.guidance.monitor import Compare, Lateral, Recovery, Vertical
 
-# What stages 1 and 2 fly (section 6), in REQUESTS order.
-BUILT = ("AP", "LVL", "HDG", "NAV", "VS", "ALT", "DISC")
+# What stages 1 and 2 and FGCFD fly (section 6), in REQUESTS order.
+BUILT = ("AP", "FD", "LVL", "HDG", "NAV", "VS", "ALT", "DISC")
 
 # The EFIS's own sensors the monitor reads (section 7.2).
 MONITORED = ("ROLL", "PITCH", "TRACK", "ALT", "VS")
@@ -160,6 +172,9 @@ class Guidance(Adapter):
         self.nav_bank_floor = float(config.get("nav_bank_floor_deg", 0.0))
         self.pilot_disc_s = float(config.get("pilot_disc_s", self.pilot_disc_s))
         self.trust = {}             # key -> [timestamp, writes since valid]
+        self.fd = False             # the flight director on (FDENG)
+        self.fd_cmd = None          # (roll, pitch) from our own laws
+        self.compare = Compare()
         self._reset_modes()
         self.engaging = None        # Pending engage
         self.leader = None
@@ -318,6 +333,7 @@ class Guidance(Adapter):
                 self.log.info("guidance: no longer the quorum leader: silent")
                 self._reset_modes()
                 self.engaging = None
+                self.fd = False
             self.leader = False
             for _ in self._drain():
                 pass
@@ -329,13 +345,16 @@ class Guidance(Adapter):
         self._watch_inner(il, inp, now, handover)
         for request in self._drain():
             self._command(request, inp, il, now)
-        if self.eng or self.engaging:
+        if self.eng or self.engaging or self.fd:
             self._laws(inp, now)
+        if self.eng or self.engaging:
             self._verify(il, now)
             if self.last_send is None or now - self.last_send >= SEND_S:
                 self._send_targets(inp, now)
+        self.fd_cmd = self._fd_law(inp) if (self.eng or self.fd) else None
         if self.eng:
             self._monitor(inp, il, now)
+        self._bars(il)
         self._publish(inp, il, now)
 
     def _drain(self):
@@ -384,10 +403,18 @@ class Guidance(Adapter):
         self._disengaged(now)
 
     def _stop(self):
-        self._reset_modes()
         self.engaging = None
         self.lat_watch = self.vert_watch = None
         self.recovery = None
+        if self.fd:
+            # The flight director stays on in the modes it had (section 5),
+            # now taken by our own laws: a mode the inner loop had not yet
+            # taken is the flight director's at once.
+            self.eng = False
+            self.lat_pending = self.vert_pending = None
+            self.lat_shown, self.vert_shown = self.lat, self.vert
+        else:
+            self._reset_modes()
 
     # ------------------------------------------------------------------
     # Requests
@@ -401,7 +428,7 @@ class Guidance(Adapter):
         if offer is not None and il["ILENG"] is not None:
             can = set(str(offer).split(","))
             if {"TRK", "ALT", "VS"} <= can:
-                caps |= {"AP", "LVL", "VS", "ALT"}
+                caps |= {"AP", "FD", "LVL", "VS", "ALT"}
                 if "HDG" in can:
                     caps.add("HDG")
                 if "TRK" in can and self.nav_keys:
@@ -415,10 +442,19 @@ class Guidance(Adapter):
         if request not in REQUESTS:
             self._say("Unknown request {}".format(request or '""'), now)
             return
-        if request not in self._caps(il):
+        if request not in self._caps(il) and not (request == "FD" and self.fd):
+            # FD off is never refused: the bars go with it.
             self._say("{} is not available on this autopilot".format(request), now)
             return
         on = self.eng or self.engaging
+        if request == "FD":
+            if on:
+                self._say("FD stays on while AP is engaged", now)
+            elif self.fd:
+                self._fd_off()
+            else:
+                self._fd_on(inp, now)
+            return
         if request == "DISC":
             if on:
                 self._pilot_disc(now)
@@ -443,10 +479,10 @@ class Guidance(Adapter):
                 self._set_lat("LVL", inp, now)
                 self._set_vert("LVL", inp, now)
             return
-        if not self.eng:
-            self._say("{} refused: engage AP first".format(request), now)
+        if not (self.eng or self.fd):
+            self._say("{} refused: engage AP or FD first".format(request), now)
             return
-        if self._refused_inputs(request, inp, now):
+        if self._refused_inputs(request, inp, now, inner=bool(on)):
             return
         if request == "HDG":
             if self.lat == "HDG":
@@ -507,12 +543,16 @@ class Guidance(Adapter):
                 return key
         return None
 
-    def _refused_inputs(self, request, inp, now):
+    def _refused_inputs(self, request, inp, now, inner=True):
+        """``inner`` False for the flight director alone: no inner loop is
+        asked, so there is nothing for the monitor to be independent of."""
         if not inp["ok"]:
             lost = [k for k in MONITORED if inp[k] is None]
             self._say("No attitude: {} not available ({})".format(
                 request, ",".join(lost)), now)
             return True
+        if not inner:
+            return False
         key = self._independence()
         if key is not None:
             self._say("Monitor not independent: {} from the inner loop".format(key), now)
@@ -531,6 +571,16 @@ class Guidance(Adapter):
             self._say("Out of limits: use LVL", now)
             return
         self._acknowledge("cleared by a new engage")
+        if self.fd and not lvl:
+            # Para 27a(6): into the flight director's active modes and
+            # targets, the capture included; VSSEL is left as it is.
+            self.lat_pending = self.vert_pending = None
+            self.engaging = Pending(request, now, self.take_s, None)
+            self.log.info("guidance: AP: engaging into the FD's %s, %s",
+                          self.lat, self.vert)
+            self._send(inner_loop.ENGAGE)
+            self._send_targets(inp, now)
+            return
         self._reset_modes()
         self.engaging = Pending(request, now, self.take_s, None)
         self.lat = self.lat_shown = "LVL" if lvl else "ROL"
@@ -543,6 +593,24 @@ class Guidance(Adapter):
         self.log.info("guidance: %s: engaging", request)
         self._send(inner_loop.ENGAGE)
         self._send_targets(inp, now)
+
+    def _fd_on(self, inp, now):
+        """The flight director alone, in ROL and VS at the current rate, as
+        AP engages (D2): the modes AC 25.1329-1C para 28a(1)(e) finds
+        acceptable at a flight director's engagement."""
+        if self._refused_inputs("FD", inp, now, inner=False):
+            return
+        self._reset_modes()
+        self.fd = True
+        self.lat = self.lat_shown = "ROL"
+        self._engage_vertical(inp, now, shown=True)
+        self.log.info("guidance: FD on")
+
+    def _fd_off(self):
+        self.fd = False
+        self._reset_modes()
+        self.recovery = self.overshoot = None
+        self.log.info("guidance: FD off")
 
     # ------------------------------------------------------------------
     # Modes
@@ -562,6 +630,9 @@ class Guidance(Adapter):
             self.hdg_sent = None
         if mode == "LVL":
             self.recovery = True        # measured from when LVL is taken
+        if not (self.eng or self.engaging):
+            self.lat_shown = mode       # the flight director alone takes it
+            return
         self.lat_pending = Pending(mode, now, self.take_s, before)
         self._send_lateral(inp, now)
 
@@ -577,6 +648,9 @@ class Guidance(Adapter):
             self.vs_zero_alt = None
         elif mode == "ALT":
             self.altref = laws.round_to(inp["ALT"], laws.ALT_ROUND_FT)
+        if not (self.eng or self.engaging):
+            self.vert_shown = mode
+            return
         self.vert_pending = Pending(mode, now, self.take_s, before)
         self._send_vertical(inp, now)
 
@@ -795,6 +869,7 @@ class Guidance(Adapter):
                 self.log.info("guidance: %s: engaged", self.engaging.what)
                 self.engaging = None
                 self.eng = True
+                self.fd = True          # FD comes on with the autopilot
                 self.lat_shown, self.vert_shown = self.lat, self.vert
                 self.lat_pending = self.vert_pending = None
             elif now >= self.engaging.deadline:
@@ -840,6 +915,7 @@ class Guidance(Adapter):
         self.monitor_lost = False
         self._watch_lateral(inp, now)
         self._watch_vertical(inp, now)
+        self._compare(il, now)
         # A target that stops echoing while engaged is a mistrack (7.1).
         for axis, name in (("lat", self.lat_shown), ("vert", self.vert_shown)):
             if getattr(self, axis + "_pending") is not None:
@@ -900,11 +976,57 @@ class Guidance(Adapter):
             w.flagged = why[0]
             self._mistrack(self.vert_shown, why[1], now)
 
+    def _compare(self, il, now):
+        """Section 7.2's last row: the inner loop's command against our own
+        laws' on the same targets."""
+        if self.fd_cmd is None or il["ILROLL"] is None or il["ILPITCH"] is None \
+                or self.lat_pending is not None or self.vert_pending is not None:
+            self.compare = Compare()
+            return
+        why = self.compare.check(il["ILROLL"], il["ILPITCH"],
+                                 self.fd_cmd[0], self.fd_cmd[1], now)
+        if why:
+            axis, text = why
+            self._mistrack(self.lat_shown if axis == "lat" else self.vert_shown, text, now)
+
     def _mistrack(self, mode, why, now):
         text = "{} mistrack: {}".format(mode, why)
         self.log.warning("guidance: %s", text)
         self.status["mistracks"].append(text)
         self._say(text, now)
+
+    # ------------------------------------------------------------------
+    # The flight director (section 5)
+    # ------------------------------------------------------------------
+    def _fd_law(self, inp):
+        """(roll, pitch) our own laws command toward the targets the inner
+        loop is, or would be, sent; None without the inputs to compute it."""
+        if not inp["ok"] or inp["TAS"] is None:
+            return None
+        lat, vert = self._lateral(inp), self._vertical(inp)
+        if lat is None or vert is None:
+            return None
+        deg, bank = lat.values
+        now_deg = inp["TRACK"]
+        if lat.verb == "HDG" and inp["HEAD"] is not None:
+            now_deg = laws.mag_to_true(inp["HEAD"], inp["MAGVAR"])
+        roll = laws.fd_roll(deg, now_deg, bank)
+        want = laws.rate_to_fly(vert.verb, vert.values, inp["ALT"], self.tau)
+        pitch = laws.fd_pitch(inp["PITCH"], inp["VS"], want, inp["TAS"])
+        return round(roll, 2), round(pitch, 2)
+
+    def _bars(self, il):
+        """FDROLL and FDPITCH, every cycle, only from a fresh command: the
+        inner loop's while engaged, our own laws' with the flight director
+        alone. Nothing written goes old in 1 s: stale is removed, not frozen."""
+        w = self.parent.db_write
+        if self.eng:
+            if il["ILROLL"] is not None and il["ILPITCH"] is not None:
+                w("FDROLL", il["ILROLL"])
+                w("FDPITCH", il["ILPITCH"])
+        elif self.fd and self.fd_cmd is not None:
+            w("FDROLL", self.fd_cmd[0])
+            w("FDPITCH", self.fd_cmd[1])
 
     # ------------------------------------------------------------------
     # The state keys
@@ -917,35 +1039,34 @@ class Guidance(Adapter):
         msg = self.msg
         if not msg and "AP" not in caps and il["ILMSG"]:
             msg = il["ILMSG"]
+        if not msg and self.fd and not self.eng and self.fd_cmd is None:
+            msg = "FD: no command"
+        on = self.eng or self.fd
         armed = ""
-        if self.eng and self.vert_shown == "VS" and not self.capturing and inp["ok"]:
+        if on and self.vert_shown == "VS" and not self.capturing and inp["ok"]:
             armed = "ALT" if self._vs_target(dict(inp))[2] else ""
-        state = (self.eng, self.lat_shown if self.eng else "",
-                 self.vert_shown if self.eng else "", armed,
-                 bool(self.eng and self.capturing), caps, msg,
+        state = (self.eng, self.fd, self.lat_shown if on else "",
+                 self.vert_shown if on else "", armed,
+                 bool(on and self.capturing), caps, msg,
                  self.disc_latched, self.disc_src, self.altref,
-                 self.lat_arm if self.eng else "")
+                 self.lat_arm if on else "")
         if (state == self.published and self.last_write is not None
                 and now - self.last_write < REFRESH_S):
             return
         w = self.parent.db_write
         w("APENG", self.eng)
-        # The flight director alone is FGCFD's: until then FDENG follows
-        # APENG, and the bars show the inner loop's commanded attitude
-        # (section 5), only from fresh IL* keys.
-        w("FDENG", self.eng)
+        # FGCFD: the flight director on its own (section 5). It is on
+        # whenever the autopilot is, and may be on without it.
+        w("FDENG", on)
         w("YDENG", False)
-        w("APLAT", state[1])
-        w("APLATARM", state[10])
-        w("APVERT", state[2])
+        w("APLAT", state[2])
+        w("APLATARM", state[11])
+        w("APVERT", state[3])
         w("APVERTARM", armed)
-        w("APALTCAP", state[4])
-        if self.eng and self.altref is not None and (
+        w("APALTCAP", state[5])
+        if on and self.altref is not None and (
                 self.vert_shown == "ALT" or (self.vert_shown == "LVL" and self.lvl_alt)):
             w("APALTREF", int(self.altref))
-        if self.eng and il["ILROLL"] is not None and il["ILPITCH"] is not None:
-            w("FDROLL", il["ILROLL"])
-            w("FDPITCH", il["ILPITCH"])
         w("APCAPS", ",".join(caps))
         w("APMSG", msg[:64])
         # APDISC commits the pair: the cause first on set, last on clear.

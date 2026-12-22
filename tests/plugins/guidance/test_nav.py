@@ -444,12 +444,27 @@ def test_nav_with_no_guidance_is_refused(nav_flight, override, why):
     assert f.r("APMSG") == "NAV refused: " + why
 
 
-def test_nav_needs_ap_engaged(nav_flight):
+def test_nav_needs_ap_or_fd_on(nav_flight):
     f = nav_flight()
     f.press("NAV")
     f.step(0.3)
     assert f.r("APENG") is False
-    assert f.r("APMSG") == "NAV refused: engage AP first"
+    assert f.r("APMSG") == "NAV refused: engage AP or FD first"
+
+
+def test_nav_with_the_fd_alone_steers_the_bars_not_the_inner_loop(nav_flight):
+    # FGCFD: with the autopilot off, NAV is our law's, shown at once, and
+    # the bars command the bank toward its track; nothing is sent.
+    f = nav_flight()
+    f.press("FD")
+    f.step(0.2)
+    f.lines.clear()
+    f.press("NAV")
+    f.step(0.2)
+    assert (f.r("APENG"), f.r("FDENG"), f.r("APLAT")) == (False, True, "GPS")
+    assert f.r("FDROLL") is not None
+    assert abs(f.r("FDROLL")) <= laws.bank_limit(TAS)
+    assert f.lines == [], "the inner loop is never asked"
 
 
 def test_nav_is_flown_true_with_a_large_variation(nav_flight):
