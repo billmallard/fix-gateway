@@ -13,7 +13,7 @@ D=$(cd "$(dirname "$0")" && pwd)
 B=http://10.110.10.167:8770
 H="Authorization: Bearer ${XPBENCH_TOKEN:?}"
 K=${KEY:?ssh key path}
-THROTTLE=${THROTTLE:-70}
+THROTTLE=${THROTTLE:-65}
 BL="ssh -o BatchMode=yes -i $K pyefis@10.110.10.241"
 R=bench-scratch/AER-8623
 KIT=bench-scratch/AER-8093

@@ -82,6 +82,9 @@ ap.add_argument("--wind-kt", type=float, default=15.0)
 ap.add_argument("--wind-dir", type=float, default=270.0)
 ap.add_argument("--weather-port", type=int, default=49036, help="this kit's own RREF port")
 ap.add_argument("--climb-throttle", type=float, default=90.0, help="the pilot's climb power")
+ap.add_argument("--descent-throttle", type=float, default=45.0,
+                help="the pilot's descent power: at cruise power the SR22 sits near the kit's"
+                     " AIRSPEED_MAX (140 kt) and TECS will not descend (run xp1)")
 ap.add_argument("--display", default=":0", help="the bench glass, for frames (empty: none)")
 ap.add_argument("--cas-tab", default="1622,13",
                 help="the CAS tab on the bench glass's right pane (managed.yaml), x,y")
@@ -891,45 +894,64 @@ def soak_left():
     return a.soak_min * 60.0 - (time.time() - PHASE["soak_t0"])
 
 
+def budget(limit):
+    """A wait in the soak never runs more than a minute past its end, so the
+    plants always fly inside the session (run xp1 nearly lost them)."""
+    return max(20.0, min(limit, soak_left() + 60.0))
+
+
+def lever(pct, why):
+    rc["throttle"] = pwm(pct)
+    pilot_send_rc()
+    say("pilot: the lever at %d%% (%s)" % (pct, why))
+
+
 def hdg_turn(turn, name):
     bug = (round(num("HEAD")) + turn) % 360
     setting("HEADBUG", bug)
     if r("APLAT") != "HDG":
         press("HDG")
         until(lambda: r("APLAT") == "HDG", 5, "HDG shown")
-    ok = until(lambda: abs(wrap(num("HEAD") - bug)) < 5.0 and abs(num("ROLL")) < 5.0, 150,
+    ok = until(lambda: abs(wrap(num("HEAD") - bug)) < 5.0 and abs(num("ROLL")) < 5.0, budget(150),
                "on heading %d" % bug)
     step(name, ok, bug=bug, head=num("HEAD"))
     time.sleep(30)
 
 
 def vs_to(rate, delta_ft, name):
+    """From ALT: ALT SEL delta_ft away, VS at rate. The press syncs VSSEL to
+    the rate flown (D2), so the rate is set again after it and read back
+    (run xp1 asked +100 instead of +500)."""
+    if r("APVERT") != "ALT":
+        press("ALT")
+        until(lambda: r("APVERT") == "ALT", 5, "ALT")
+        time.sleep(3)
     target = int(round(num("ALT") / 100.0) * 100 + delta_ft)
     setting("ALTSEL", target)
     setting("VSSEL", rate)
     press("VS")
     until(lambda: r("APVERT") == "VS", 5, "VS shown")
-    setting("VSSEL", rate)          # VS takes the rate at the press (D2)
+    time.sleep(3)
+    setting("VSSEL", rate)
+    until(lambda: r("VSSEL") == str(rate), 5, "VSSEL %+d" % rate)
     until(lambda: r("APVERTARM") == "ALT", 5, "ALT armed")
-    cap = until(lambda: r("APALTCAP") == "True", 240, "capture starts")
-    done = until(lambda: r("APVERT") == "ALT" and r("APALTCAP") == "False", 120,
+    cap = until(lambda: r("APALTCAP") == "True", budget(240), "capture starts")
+    done = until(lambda: r("APVERT") == "ALT" and r("APALTCAP") == "False", budget(120),
                  "captured: ALT at ALT SEL")
-    step(name, cap and done, altsel=target, altref=r("APALTREF"), alt=num("ALT"))
+    step(name, cap and done, altsel=target, altref=r("APALTREF"), alt=num("ALT"), vssel=r("VSSEL"))
 
 
 def soak_manoeuvres():
     for turn, name in ((90, "soak: HDG 90 R"), (-120, "soak: HDG 120 L"), (45, "soak: HDG 45 R")):
         hdg_turn(turn, name)
     time.sleep(30)
+    lever(a.descent_throttle, "descent power")
     vs_to(-500, -1000, "soak: VS -500, captured 1,000 ft down")
+    lever(a.throttle, "cruise power")
     time.sleep(60)
-    rc["throttle"] = pwm(a.climb_throttle)
-    pilot_send_rc()
-    say("pilot: climb power %d%%" % a.climb_throttle)
+    lever(a.climb_throttle, "climb power")
     vs_to(500, 1000, "soak: VS +500, captured 1,000 ft up")
-    rc["throttle"] = pwm(a.throttle)
-    pilot_send_rc()
-    say("pilot: cruise power %d%%" % a.throttle)
+    lever(a.throttle, "cruise power")
     time.sleep(60)
 
     # NAV: SITLNAV1's plan laid out from here, flown until NAV drops past E
@@ -945,17 +967,19 @@ def soak_manoeuvres():
                                       wp("E", *e0)], name="FGCMON"))
     step("soak: ACT 2", fplcmd("ACT 2"), xtk=r("XTRACK"))
     setting("HEADBUG", round(num("HEAD") + 30.0) % 360)
-    press("HDG")
-    until(lambda: r("APLAT") == "HDG", 5, "HDG shown")
-    press("NAV")
+    if r("APLAT") != "HDG":         # a press in HDG toggles it off to ROL (run xp1)
+        press("HDG")
+        until(lambda: r("APLAT") == "HDG", 5, "HDG shown")
+    if r("APLATARM") != "GPS":      # a press while armed disarms
+        press("NAV")
     armed = until(lambda: r("APLATARM") == "GPS", 5, "NAV armed")
-    cap = until(lambda: r("APLAT") == "GPS", 300, "NAV captures")
+    cap = until(lambda: r("APLAT") == "GPS", budget(300), "NAV captures")
     step("soak: NAV armed and captured", armed and cap, xtk=r("XTRACK"))
     for slot, fix in ((3, "B"), (4, "C"), (5, "D")):
-        ok, worst, seen = fly_leg_until(slot, 600, "NAV: the turn at %s" % fix)
+        ok, worst, seen = fly_leg_until(slot, budget(420), "NAV: the turn at %s" % fix)
         summary["turns"].append(dict(fix=fix, worst_xtk_nm=worst, modes=seen))
         step("soak: NAV turn at %s" % fix, ok and seen == ["GPS"], worst_xtk=worst)
-    lost = until(lambda: r("APLAT") == "ROL", 600, "NAV lost past E")
+    lost = until(lambda: r("APLAT") == "ROL", budget(420), "NAV lost past E")
     step("soak: NAV flown to past E", lost, msg=r("APMSG"))
 
     # HDG and ALT until the soak is long enough
@@ -989,10 +1013,13 @@ def plants():
     # plant reads as climbing the wrong way.
     setting("ALTSEL", int(round(num("ALT") / 100.0) * 100 - 3000))
     setting("VSSEL", -300)
-    press("VS")
+    if r("APVERT") != "VS":
+        press("VS")
     until(lambda: r("APVERT") == "VS", 5, "VS shown")
+    time.sleep(3)
     setting("VSSEL", -300)
-    time.sleep(5)
+    until(lambda: r("VSSEL") == "-300", 5, "VSSEL -300")
+    time.sleep(2)
     plant("VS", 900.0)
     t0 = time.time()
     got = until(lambda: r("APMISTRK") == "True", 30.0, "AP MISTRACK")
