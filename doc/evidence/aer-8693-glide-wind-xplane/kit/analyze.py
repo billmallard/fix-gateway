@@ -141,6 +141,11 @@ def orbit_report(rows, m, terrain):
     diff = on_held - on_live
     trk = m["orbit"]["trk"]
     pub = np.array(ring_of(H)) - np.array(ring_of(L))
+    # Safety's criterion (AER-8701): a radial whose held-wind reach exceeds
+    # its live-wind reach by more than the reach the arrival height buys
+    # (arrival height x glide ratio) sends a height-lost limit to Bill.
+    margin_nm = float(CFG["arrival_height_ft"]) * float(CFG["glide_ratio"]) / reach.FT_PER_NM
+    over = diff - margin_nm
     # The wind WIND2 held: the last row before the orbit with 0x80 clear.
     pre = [r for r in rows if r["_t"] < t0 and ring_valid(r) and not held(r)]
     xp_bottom = (H["wspd_ms"], H["wdir"])
@@ -160,7 +165,12 @@ def orbit_report(rows, m, terrain):
             "max_abs": float(np.max(np.abs(diff))), "mean": float(np.mean(diff)),
             "along_entry_track": float(ring_at(on_held, trk) - ring_at(on_live, trk)),
             "max_abs_pct": float(np.max(np.abs(diff) / np.maximum(on_live, 0.01)) * 100.0),
-            "worst_bearing_true": float(BEARINGS[int(np.argmax(np.abs(diff)))])},
+            "worst_bearing_true": float(BEARINGS[int(np.argmax(np.abs(diff)))]),
+            "per_radial": [round(float(x), 3) for x in diff],
+            "max_overstatement": float(np.max(diff)),
+            "max_overstatement_bearing_true": float(BEARINGS[int(np.argmax(diff))])},
+        "safety_margin_nm": margin_nm,
+        "radials_over_margin": [float(b) for b, x in zip(BEARINGS, over) if x > 0],
         "published_H_minus_L_nm": {"max_abs": float(np.max(np.abs(pub))),
                                    "mean": float(np.mean(pub))},
         "rings": {"held": [float(x) for x in on_held], "live": [float(x) for x in on_live],
@@ -248,6 +258,10 @@ def main():
                 o["xplane_wind_at_rollout"]["kt"] or float("nan"), o["xplane_wind_at_rollout"]["from_true"] or float("nan")))
             lines.append("  held-wind ring minus live-wind ring at L (replay): max %.2f nm (%.1f %%) at %03.0f true, mean %+.2f nm, along the entry track %+.2f nm" % (
                 r["max_abs"], r["max_abs_pct"], r["worst_bearing_true"], r["mean"], r["along_entry_track"]))
+            lines.append("  largest overstatement (held > live) %+.2f nm at %03.0f true; Safety's line (arrival height x glide ratio) %.2f nm; radials over it: %s" % (
+                r["max_overstatement"], r["max_overstatement_bearing_true"], o["safety_margin_nm"],
+                ", ".join("%03.0f" % b for b in o["radials_over_margin"]) or "none"))
+            lines.append("  per radial, held minus live, nm, 000-350 true: " + " ".join("%+.2f" % x for x in r["per_radial"]))
             lines.append("  published ring at H minus at L: max %.2f nm, mean %+.2f nm" % (
                 o["published_H_minus_L_nm"]["max_abs"], o["published_H_minus_L_nm"]["mean"]))
         else:

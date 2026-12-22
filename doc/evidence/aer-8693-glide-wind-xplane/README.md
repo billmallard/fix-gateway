@@ -23,6 +23,10 @@ for fix-gateway#638:
   the first row after the roll-out with the live wind back. It runs once with
   the held wind and once with the live wind, from the same position and
   height, and reports how far apart the two rings are.
+  It lists the difference radial by radial and flags any radial where the
+  held-wind reach exceeds the live-wind reach by more than arrival height x
+  glide ratio (1,000 ft x 6.0, 0.99 nm): Safety's line on AER-8701 for sending
+  a height-lost limit to Bill.
 - **The post-ARRIVAL climb.** `sim/autopilot/alt_vs` toggles VS, so the kit
   sends it only when `vvi_status` says VS is not engaged, and checks that VS
   came on. GLIDE3's run 3 sent it again with VS engaged and descended into the
