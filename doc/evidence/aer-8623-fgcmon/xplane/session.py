@@ -26,7 +26,7 @@ The sequence:
    (Bill's note on AER-8623, 2026-12-22).
 3. ``AP MISCOMPARE``: ROLL +8 deg planted. The verdict within 4 s, the CAS
    line, the autopilot on; cleared after the plant.
-4. ``AP MISTRACK``: in VS at 0 fpm, VS +900 fpm planted. The verdict within
+4. ``AP MISTRACK``: in VS at -300 fpm, VS +900 fpm planted. The verdict within
    30 s, the CAS line, the autopilot on; cleared after the plant.
 5. ``AP LIMIT``: ROLL +45 deg planted. The verdict within 4 s, the CAS line,
    an AUTO disengage, the inner loop released, the heartbeat stopped; the
@@ -83,6 +83,9 @@ ap.add_argument("--wind-dir", type=float, default=270.0)
 ap.add_argument("--weather-port", type=int, default=49036, help="this kit's own RREF port")
 ap.add_argument("--climb-throttle", type=float, default=90.0, help="the pilot's climb power")
 ap.add_argument("--display", default=":0", help="the bench glass, for frames (empty: none)")
+ap.add_argument("--cas-tab", default="1622,13",
+                help="the CAS tab on the bench glass's right pane (managed.yaml), x,y")
+ap.add_argument("--home-tab", default="1282,13", help="its Map tab, tapped again at the end")
 ap.add_argument("--no-manoeuvres", action="store_true",
                 help="the dry run: the soak only waits, for a stand-in X-Plane that does not fly")
 ap.add_argument("--offset-nm", type=float, default=1.0,
@@ -852,6 +855,17 @@ def grab(name):
     say("FRAME", name, "ok" if rc_ == 0 else "ffmpeg %d" % rc_, "| CAS", cas_lines())
 
 
+def tap(xy, why):
+    """A tap on the bench glass (xdotool), to show a tab: the CAS window has
+    no key of its own."""
+    if not a.display or not xy:
+        return
+    x, y = xy.split(",")
+    rc_ = subprocess.run(["xdotool", "mousemove", x, y, "click", "1"],
+                         env=dict(os.environ, DISPLAY=a.display), timeout=10).returncode
+    say("GLASS: tap", xy, why, "ok" if rc_ == 0 else "xdotool %d" % rc_)
+
+
 if a.xplane:
     wx_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     wx_sock.bind(("0.0.0.0", a.weather_port))
@@ -969,13 +983,15 @@ def plants():
     step("AP MISCOMPARE: cleared", until(lambda: r("APMISCMP") == "False", 3.0, "cleared"))
     time.sleep(8)
 
-    # 4. AP MISTRACK: in VS at 0 fpm, the EFIS's rate 900 fpm off
+    # 4. AP MISTRACK: in VS at -300 fpm, the EFIS's rate 900 fpm off
     PHASE["name"] = "mistrack"
-    setting("ALTSEL", int(round(num("ALT") / 100.0) * 100 + 3000))
-    setting("VSSEL", 0)
+    # VS refuses 0 fpm ("no vertical speed set"): a gentle descent, so the
+    # plant reads as climbing the wrong way.
+    setting("ALTSEL", int(round(num("ALT") / 100.0) * 100 - 3000))
+    setting("VSSEL", -300)
     press("VS")
     until(lambda: r("APVERT") == "VS", 5, "VS shown")
-    setting("VSSEL", 0)
+    setting("VSSEL", -300)
     time.sleep(5)
     plant("VS", 900.0)
     t0 = time.time()
@@ -1059,6 +1075,8 @@ try:
     # 2. the soak: nothing planted, every verdict a trip
     PHASE.update(name="soak", soak_t0=time.time())
     event("soak starts", minutes=a.soak_min, weather={k: wx.get(k) for k in WX_SHORT})
+    tap(a.cas_tab, "the CAS tab")
+    grab("soak-start")
     if not a.no_manoeuvres:
         soak_manoeuvres()
     while soak_left() > 0:
@@ -1067,9 +1085,14 @@ try:
     PHASE["name"] = "plants"
     step("soak: no monitor trip and no AP line on CAS", not TRIPS, minutes=round(soak_s / 60.0, 1),
          trips=TRIPS[:20])
+    grab("soak-end")
 
     plants()
 finally:
+    try:
+        tap(a.home_tab, "the Map tab again")
+    except Exception as e:
+        say("tap:", e)
     say("summary:", json.dumps(summary))
     json.dump(summary, open(os.path.join(OUT, "summary.json"), "w"), indent=1)
     for p in plugins:
