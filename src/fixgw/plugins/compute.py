@@ -1259,7 +1259,17 @@ def windTriangle(inputs, output, require_leader, gate=None, settle=0.0):
     resolves it against the current HEAD.  With nothing held (from start, or
     after a failure) the computed value goes out under bad.  A failed input
     writes 0.0 with fail set, and drops the held wind.  There is no age cap:
-    a held wind stays bad however long the gate stays closed.
+    a held wind stays bad however long the gate stays closed (Bill,
+    2026-12-22, fix-gateway#638).
+
+    WINDHELD (GLIDE-WIND, fix-gateway#638), an optional third output, says
+    which of the two bad winds is on the bus: true while the gate is closed
+    or settling and the held wind is out, false otherwise (the wind is live,
+    or nothing is held and the computed value goes out), failed with the
+    wind.  It carries the inputs' old, bad and secfail flags, so it is fresh
+    and true only when the gate alone made the wind bad.  It is written after
+    WINDSPD and WINDDIR, so a reader between the writes sees a held wind with
+    WINDHELD not yet true, never a phantom wind with WINDHELD true.
     """
     vals = {}
     for each in inputs:
@@ -1335,11 +1345,14 @@ def windTriangle(inputs, output, require_leader, gate=None, settle=0.0):
 
         o_spd = parent.db_get_item(output[0])
         o_dir = parent.db_get_item(output[1])
+        o_held = parent.db_get_item(output[2]) if len(output) > 2 else None
 
         if flag_fail:
             held[0] = None
             _publish(o_spd, 0.0, flag_old, flag_bad or closed, True, flag_secfail)
             _publish(o_dir, 0.0, flag_old, flag_bad or closed, True, flag_secfail)
+            if o_held is not None:
+                o_held.set(False, old=flag_old, bad=flag_bad, fail=True, secfail=flag_secfail)
             return
 
         gs = vals[inputs[0]][0]
@@ -1363,14 +1376,18 @@ def windTriangle(inputs, output, require_leader, gate=None, settle=0.0):
         # Wind FROM direction = atan2 of wind-to vector + 180
         winddir = (math.degrees(math.atan2(wv_e, wv_n)) + 180.0) % 360.0
 
+        is_held = closed and held[0] is not None
+        input_bad = flag_bad
         if closed:
-            if held[0] is not None:
+            if is_held:
                 windspd, winddir = held[0]
             flag_bad = True
         elif limits and not (flag_old or flag_bad or flag_secfail):
             held[0] = (windspd, winddir)
         _publish(o_spd, windspd, flag_old, flag_bad, False, flag_secfail)
         _publish(o_dir, winddir, flag_old, flag_bad, False, flag_secfail)
+        if o_held is not None:
+            o_held.set(is_held, old=flag_old, bad=input_bad, fail=False, secfail=flag_secfail)
 
     return func
 
