@@ -1,0 +1,284 @@
+{
+ "sequence": "inner_loop",
+ "inner_loop": "standin",
+ "verdict": "pass",
+ "wall_s": 2.8,
+ "checks": [
+  {
+   "name": "ENG: ILENG true",
+   "result": "pass",
+   "t": 0.1,
+   "s": 0.1,
+   "limit_s": 3.0,
+   "msg": ""
+  },
+  {
+   "name": "ENG: ILLAT and ILVERT echo the targets held",
+   "result": "pass",
+   "t": 0.1,
+   "s": 0.0,
+   "limit_s": 2.0,
+   "ILLAT": "HDG 40.0 20",
+   "ILVERT": "ALT 3000"
+  },
+  {
+   "name": "right 90: ILLAT echoes HDG 130.0 20",
+   "result": "pass",
+   "t": 0.2,
+   "s": 0.1,
+   "limit_s": 2.0,
+   "ILLAT": "HDG 130.0 20"
+  },
+  {
+   "name": "right 90: ILROLL past +5 deg",
+   "result": "pass",
+   "t": 0.2,
+   "s": 0.0,
+   "limit_s": 3.0,
+   "ILROLL": 20.0
+  },
+  {
+   "name": "right 90: the airplane banks past +10 deg",
+   "result": "pass",
+   "t": 2.2,
+   "s": 2.0,
+   "limit_s": 10.0,
+   "ROLL": 10.5,
+   "ILROLL": 20.0
+  },
+  {
+   "name": "right 90: ILROLL and ROLL agree in sign",
+   "result": "pass",
+   "t": 2.2,
+   "ROLL": 10.5,
+   "ILROLL": 20.0
+  },
+  {
+   "name": "right 90: on heading 130 within 5 deg",
+   "result": "pass",
+   "t": 29.3,
+   "s": 27.1,
+   "limit_s": 60.0,
+   "heading": 125.0
+  },
+  {
+   "name": "right 90: wings level within 5 deg",
+   "result": "pass",
+   "t": 29.4,
+   "s": 0.1,
+   "limit_s": 20.0,
+   "ROLL": 4.98
+  },
+  {
+   "name": "right 90: bank never past 30 deg",
+   "result": "pass",
+   "t": 29.4,
+   "worst_deg": 20.0
+  },
+  {
+   "name": "left back to 040: ILLAT echoes HDG 40.0 20",
+   "result": "pass",
+   "t": 29.5,
+   "s": 0.1,
+   "limit_s": 2.0,
+   "ILLAT": "HDG 40.0 20"
+  },
+  {
+   "name": "left back to 040: ILROLL past -5 deg",
+   "result": "pass",
+   "t": 29.5,
+   "s": 0.0,
+   "limit_s": 3.0,
+   "ILROLL": -20.0
+  },
+  {
+   "name": "left back to 040: the airplane banks past -10 deg",
+   "result": "pass",
+   "t": 32.4,
+   "s": 2.9,
+   "limit_s": 10.0,
+   "ROLL": -10.02,
+   "ILROLL": -20.0
+  },
+  {
+   "name": "left back to 040: ILROLL and ROLL agree in sign",
+   "result": "pass",
+   "t": 32.4,
+   "ROLL": -10.02,
+   "ILROLL": -20.0
+  },
+  {
+   "name": "left back to 040: on heading 040 within 5 deg",
+   "result": "pass",
+   "t": 58.4,
+   "s": 26.0,
+   "limit_s": 60.0,
+   "heading": 44.9
+  },
+  {
+   "name": "left back to 040: wings level within 5 deg",
+   "result": "pass",
+   "t": 58.5,
+   "s": 0.1,
+   "limit_s": 20.0,
+   "ROLL": -4.94
+  },
+  {
+   "name": "left back to 040: bank never past 30 deg",
+   "result": "pass",
+   "t": 58.5,
+   "worst_deg": 20.0
+  },
+  {
+   "name": "climb 500 fpm, 300 ft up: ILVERT echoes VS 500 3300",
+   "result": "pass",
+   "t": 58.6,
+   "s": 0.1,
+   "limit_s": 2.0,
+   "ILVERT": "VS 500 3300"
+  },
+  {
+   "name": "climb 500 fpm, 300 ft up: the airplane's VS past +250 fpm",
+   "result": "pass",
+   "t": 59.4,
+   "s": 0.8,
+   "limit_s": 15.0,
+   "VS": 270.0,
+   "ILPITCH": 2.57
+  },
+  {
+   "name": "climb 500 fpm, 300 ft up: at 3300 ft within 50 ft",
+   "result": "pass",
+   "t": 94.0,
+   "s": 34.6,
+   "limit_s": 120.0,
+   "ALT": 3250.1
+  },
+  {
+   "name": "climb 500 fpm, 300 ft up: holds 3300 ft for 10 s",
+   "result": "pass",
+   "t": 104.1,
+   "worst_ft": 49.9,
+   "VS": 102.0
+  },
+  {
+   "name": "climb 500 fpm, 300 ft up: never past 3300 ft by 100 ft",
+   "result": "pass",
+   "t": 104.1,
+   "overshoot_ft": 0.0
+  },
+  {
+   "name": "descend 500 fpm, back to 3000 ft: ILVERT echoes VS -500 3000",
+   "result": "pass",
+   "t": 104.2,
+   "s": 0.1,
+   "limit_s": 2.0,
+   "ILVERT": "VS -500 3000"
+  },
+  {
+   "name": "descend 500 fpm, back to 3000 ft: the airplane's VS past -250 fpm",
+   "result": "pass",
+   "t": 105.3,
+   "s": 1.1,
+   "limit_s": 15.0,
+   "VS": -258.0,
+   "ILPITCH": -2.57
+  },
+  {
+   "name": "descend 500 fpm, back to 3000 ft: at 3000 ft within 50 ft",
+   "result": "pass",
+   "t": 137.0,
+   "s": 31.7,
+   "limit_s": 120.0,
+   "ALT": 3049.7
+  },
+  {
+   "name": "descend 500 fpm, back to 3000 ft: holds 3000 ft for 10 s",
+   "result": "pass",
+   "t": 147.1,
+   "worst_ft": 49.7,
+   "VS": -102.0
+  },
+  {
+   "name": "descend 500 fpm, back to 3000 ft: never past 3000 ft by 100 ft",
+   "result": "pass",
+   "t": 147.1,
+   "overshoot_ft": 0.0
+  },
+  {
+   "name": "hold 3000 ft for 60 s: ILVERT echoes ALT 3000",
+   "result": "pass",
+   "t": 147.2,
+   "s": 0.1,
+   "limit_s": 2.0,
+   "ILVERT": "ALT 3000"
+  },
+  {
+   "name": "hold 3000 ft for 60 s: within 100 ft of 3000 ft",
+   "result": "pass",
+   "t": 207.3,
+   "worst_ft": 25.3,
+   "VS": -2.0
+  },
+  {
+   "name": "descend 500 fpm after the 60 s hold, to 2700 ft: ILVERT echoes VS -500 2700",
+   "result": "pass",
+   "t": 207.4,
+   "s": 0.1,
+   "limit_s": 2.0,
+   "ILVERT": "VS -500 2700"
+  },
+  {
+   "name": "descend 500 fpm after the 60 s hold, to 2700 ft: the airplane's VS past -250 fpm",
+   "result": "pass",
+   "t": 208.2,
+   "s": 0.8,
+   "limit_s": 15.0,
+   "VS": -272.0,
+   "ILPITCH": -2.57
+  },
+  {
+   "name": "descend 500 fpm after the 60 s hold, to 2700 ft: at 2700 ft within 50 ft",
+   "result": "pass",
+   "t": 242.9,
+   "s": 34.7,
+   "limit_s": 120.0,
+   "ALT": 2749.8
+  },
+  {
+   "name": "descend 500 fpm after the 60 s hold, to 2700 ft: holds 2700 ft for 10 s",
+   "result": "pass",
+   "t": 253.0,
+   "worst_ft": 49.8,
+   "VS": -102.0
+  },
+  {
+   "name": "descend 500 fpm after the 60 s hold, to 2700 ft: never past 2700 ft by 100 ft",
+   "result": "pass",
+   "t": 253.0,
+   "overshoot_ft": 0.0
+  },
+  {
+   "name": "DISENG: ILENG false",
+   "result": "pass",
+   "t": 253.1,
+   "s": 0.1,
+   "limit_s": 3.0
+  },
+  {
+   "name": "DISENG: no target held",
+   "result": "pass",
+   "t": 253.1,
+   "s": 0.0,
+   "ILLAT": "",
+   "ILVERT": ""
+  },
+  {
+   "name": "DISENG: no message of its own on ILMSG",
+   "result": "pass",
+   "t": 254.2,
+   "ILMSG": "",
+   "before": ""
+  }
+ ]
+}
