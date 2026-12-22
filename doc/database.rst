@@ -32,6 +32,9 @@ descriptions of the entry, the range of the value, etc.
 * Bad - A flag indicating that the data might be in doubt.  Some indication should be made that
   this data may be untrustworthy.  ``True`` if data is bad and ``False`` otherwise.
 
+  *Bad* has two sources and reads ``True`` if either is set.  One is the writer's, which holds
+  until the writer clears it.  The other is the database's own: see `Non-finite values`_.
+
 * Fail - A flag indicating that the data is known to be bad.  This flag is set when the plugin
   that is writing the data knows that the data is bad.  Typically a zero value will be sent as well.
   This data should not be displayed at all and should not be used in any calculations.
@@ -63,6 +66,35 @@ descriptions of the entry, the range of the value, etc.
   Indicated airspeed as well.  These aux data values are assumed to be of the same
   data type and should be within the same range as the item itself.  They are
   simply stored in the database and delivered to the plugins that need them.
+
+Non-finite values
+-----------------
+
+A NaN or an infinity (``nan``, ``-nan``, ``inf``, ``-inf``, as a number or as text) written to a
+``float`` key is not stored, whatever the key's bounds and whoever writes it: a plugin, a Net-FIX
+client (``@w`` or a value sentence), the ``state_persist`` restore or an init file.  Every
+comparison with a NaN is false, so a stored NaN passes every limit test as in range: an oil
+pressure alarm already showing would clear, with the flags clean.  An infinity would be clamped to
+``min`` or ``max`` and shown as good.
+
+Instead the entry keeps its last finite value and its timestamp, so a key with a *time to live*
+also goes *Old* if no finite value follows, and *Bad* reads ``True``.  The write still fires the
+callbacks, so every reader sees the flag.  The gateway logs one warning when this starts, naming
+the key, the value and the plugin, and one when it ends.  It does not raise: a raise in a plugin's
+thread can stop the thread, and every key it writes would then stay as it was, with clean flags.
+
+The next finite write of the value ends it and clears this *Bad*.  The one-writer rule makes that
+the same writer that sent the NaN.  A value the database clamps counts as finite.  It clears only
+the database's *Bad*, never the writer's, and a writer clearing *Bad* by hand (``@f<key>;b;0``)
+does not clear the database's: the value is still the stale one.
+
+An aux value takes the same rule.  A non-finite ``lowAlarm`` would never alarm, so it is not
+stored: the aux keeps its last finite value, or stays unset, and the entry reads *Bad* until that
+aux is written a finite value or ``None``.  Writing the entry's value or another aux does not end
+it.  Alarms keep working on the kept limit.
+
+``bool``, ``int`` and ``str`` keys are unchanged: an ``int`` key still refuses ``nan`` with an
+error, as it refuses any text that is not a whole number.
 
 Counts: database variables
 --------------------------

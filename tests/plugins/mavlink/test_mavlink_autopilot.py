@@ -82,6 +82,12 @@ class Conn:
         )
 
 
+def hold_altitude(mav, at):
+    """ArduPlane's own altitude, 1500 ft, as if GLOBAL_POSITION_INT came at
+    `at` on the plugin's clock."""
+    mav._own_alt_m, mav._own_alt_at = 1500.0 * 0.3048, at
+
+
 def make(database, leader=True, apstat="ARMED", config=None):
     """An adapter and a Mav sharing one parent, as the plugin thread has."""
     clock = Clock()
@@ -100,8 +106,8 @@ def make(database, leader=True, apstat="ARMED", config=None):
     database.write("WPLAT", 34.44)
     database.write("WPLON", -119.92)
     database.write("WPNAME", "WPT1")
-    # The MSL altitude a reposition holds (AER-6351).
-    database.write("TALT", 1500.0)
+    # ArduPlane's own altitude, which a reposition holds (APREPOS1).
+    hold_altitude(mav, mav_module.time.monotonic())
     return adapter, mav, parent, clock
 
 
@@ -878,7 +884,7 @@ def test_recorded_transmitter_takeover_is_never_undone(database, monkeypatch):
         database.write("WPLAT", lat)
         database.write("WPLON", -119.92)
         database.write("WPNAME", "WPT1")
-        database.write("TALT", 1500.0)  # fresh on the replay clock
+        hold_altitude(mav, now[0])  # fresh on the replay clock
 
     reported = None         # the last replayed heartbeat's mode
     pressed_for = -1        # the record index a press was made for

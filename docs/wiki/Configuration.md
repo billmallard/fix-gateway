@@ -12,7 +12,8 @@ keys exist** (and their aircraft-specific values). Getting-started walkthrough:
 | `default.yaml` | the database file, init files, which connection files are read, logging | rarely |
 | `preferences.yaml` | maps each `*_CONFIG` name to a connection file, and holds the `enabled:` on/off flags | **no** — use `preferences.yaml.custom` |
 | `preferences.yaml.custom` | your overrides of `preferences.yaml` | yes |
-| `connections/<plugin>.yaml` | one plugin's settings | yes, per plugin |
+| `connections/<plugin>.yaml` | one plugin's settings | **no** — use `connections/<plugin>.yaml.custom` |
+| `<any file>.yaml.custom` | your overrides of the file beside it ([below](#site-overlays-custom)) | yes |
 | `database.yaml` | the key namespace (a set of includes) | **no** — use `database/custom.yaml` |
 | `database/custom.yaml` | your added/overridden keys | yes |
 | `database/variables.yaml` | engine/cylinder/tank/node counts | prefer a `variables:` block in `preferences.yaml.custom` ([[The FIX Database]]) |
@@ -37,7 +38,8 @@ enabled:
 
 The server reads `preferences.yaml`, then merges `preferences.yaml.custom` over
 it, key by key. Leave `preferences.yaml` alone so updates can replace it; it
-lists every flag and its shipped value.
+lists every flag and its shipped value. Every other config file takes a
+`.custom` the same way: see [Site overlays](#site-overlays-custom).
 
 How the flag reaches the plugin:
 
@@ -83,6 +85,60 @@ each, so you only ever touch the flag. The full plugin catalogue is on the
 > both write the same keys — e.g. `xplane` and `stratux` both publish attitude
 > and will fight. Enable exactly one source per key (see
 > [[Architecture]] → *One key, one writer*).
+
+## Site overlays (`.custom`)
+
+To change a shipped config file, put only your changes in `<file>.custom` beside
+it and leave the file itself alone. `preferences.yaml.custom` is the first
+example of the rule; it applies to every YAML file the server reads:
+`default.yaml`, every `connections/` file, `database.yaml` and the files under
+`database/`. A plugin's own map file (`mapfile`) takes one as well.
+
+```yaml
+# connections/xplane.yaml.custom
+xplane:
+  ipaddress: 10.0.0.20          # the X-Plane machine
+  datarefs:
+    VPATH: sim/flightmodel/position/vpath
+```
+
+The server reads the file, then lays the `.custom` over it:
+
+- **Mappings merge key by key**, at every depth. Above, `datarefs:` keeps every
+  shipped row and gains `VPATH`; every other `xplane:` setting stays shipped.
+- **Anything else replaces**: a number, a string, `null` and **a list**. A list
+  in your overlay replaces the shipped list whole, so you own that list from
+  then on and an update to it no longer reaches you. Overlay a list (a Tessera
+  `pages:`, a `recv:` row) only when you need a different one.
+- **Nothing deletes a shipped key.** `null` is a value, as it is in the shipped
+  files; turn a block off with its own `load:` or `enabled:` setting.
+- The overlay applies to the file actually read: with
+  `includes: {XPLANE_CONFIG: mine.yaml}`, the server reads `mine.yaml.custom`.
+  An overlay may change an `include:` itself.
+
+Because the shipped file is never edited, every update keeps refreshing it (see
+[Running](#running)), and your lines ride on top of the new version. The log
+names each overlay at start, at WARNING, with every list it replaces:
+
+```
+WARNING:...:cfg - Config overlay applied: '.../connections/tessera.yaml.custom'; it replaces these lists in full: tessera.pages
+```
+
+A `.custom` whose file is gone (renamed upstream) is not read, and the log says
+so at start. An update never ships a `.custom` (`preferences.yaml.custom`
+excepted), so yours are never replaced or frozen.
+
+**Moving an edited file to an overlay.** Copy the lines you changed into
+`<file>.custom`, then delete the edited `<file>`. The next start copies the
+shipped version back, marked unedited. Copying `<file>.dist` over it does not
+work: the copy has a fresh timestamp, so it still counts as edited. A gateway
+release from before overlays ignores `.custom` files, so rolling back past it
+drops your overlaid settings.
+
+**Errors stop the start.** A file or overlay that does not parse, and a key
+written twice in one mapping, are load errors that name the file and line.
+Before overlays, a file that did not parse loaded as empty, and a repeated key
+silently kept the last value.
 
 ## Initial and aircraft-specific values
 
@@ -160,7 +216,8 @@ Without `--config-file`, the server runs from `~/makerplane/fixgw/config/`. On
 every start it copies the shipped config there: missing files are copied, files
 you have not edited are updated to the new version, and a file you have edited
 is left alone, with the new version written beside it as `<name>.dist`. That is
-why edits belong in the `custom` files: the rest keep receiving updates.
+why edits belong in the `custom` files and `.custom` overlays: the rest keep
+receiving updates.
 
 With `--config-file`, the server reads that file and the `preferences.yaml`
 beside it. A file outside `~/makerplane/fixgw/config/` is never updated, which

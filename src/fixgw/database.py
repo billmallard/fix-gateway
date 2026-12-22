@@ -19,6 +19,7 @@ import sys
 import threading
 import time
 import copy
+import math
 import re
 from fixgw import cfg
 
@@ -150,6 +151,12 @@ class db_item(object):
         self._old = False  # set by the writer, like bad and fail
         self._expired = False  # set by update() when tol runs out
         self._bad = False
+        # Bad has a second source, the database's own, like old: the last
+        # value write was a NaN or an infinity, or the aux names here were
+        # last written one (NANKEY1).  Only a finite write of that value or
+        # aux ends it.
+        self._nonfinite = False
+        self._nonfinite_aux = set()
         self._fail = False
         self._secfail = False
         self._max = None
@@ -197,7 +204,11 @@ class db_item(object):
             log.error("{0} contains aux keys {1}".format(self.key, self.get_aux_list()))
             raise KeyError("Aux name {} not found for item {}".format(name, self.key))
         try:
-            self.aux[name] = self.dtype(value)
+            x = self.dtype(value)
+            if self.dtype is float and not math.isfinite(x):
+                self._refuse_aux(name, value)
+                return
+            self.aux[name] = x
             if self.aux[name] < self._min:
                 self.aux[name] = self._min
             if self.aux[name] > self._max:
@@ -208,7 +219,36 @@ class db_item(object):
             else:
                 log.error("Bad Value for aux {0} {1}".format(name, value))
                 raise
+        with self.lock:
+            ended = name in self._nonfinite_aux
+            self._nonfinite_aux.discard(name)
         self._call_each("{0}.{1}".format(self.key, name), self.aux[name])
+        if ended:
+            log.warning(
+                "FIX key {}.{} is written {} again; its non-finite "
+                "episode is over".format(self.key, name, self.aux[name])
+            )
+            self.send_callbacks()
+
+    # A NaN or infinite aux, a limit most often, is not stored: a NaN limit
+    # never compares true, so the alarm on it would never sound.  The aux
+    # keeps what it had and the item reads bad until that aux is written a
+    # finite value (or None).  Logged once per episode.
+    def _refuse_aux(self, name, value):
+        with self.lock:
+            last = self._bad_now()
+            first = name not in self._nonfinite_aux
+            self._nonfinite_aux.add(name)
+            if first:
+                log.warning(
+                    "FIX key {}.{}: {!r} from {} is not a finite number; not "
+                    "stored, it stays {} and {} reads bad".format(
+                        self.key, name, value, _plugin_at(sys._getframe(1)) or "no plugin",
+                        self.aux[name], self.key,
+                    )
+                )
+        if not last:
+            self.send_callbacks()
 
     def get_aux_value(self, name):
         try:
@@ -262,7 +302,7 @@ class db_item(object):
                 self._value,
                 self._annunciate,
                 old,
-                self._bad,
+                self._bad_now(),
                 self._fail,
                 self._secfail,
             )
@@ -316,12 +356,16 @@ class db_item(object):
         else:
             try:
                 if self.dtype is str and x is None:
-                    self._value = ""
+                    v = ""
                 else:
-                    self._value = self.dtype(x)
+                    v = self.dtype(x)
             except ValueError:
                 log.error("Bad value '" + str(x) + "' given for " + self.description)
                 raise
+            if self.dtype is float and not math.isfinite(v):
+                self._refuse(x)
+                return
+            self._value = v
             if self.dtype is not str:
                 # bounds check and cap
                 try:
@@ -334,10 +378,39 @@ class db_item(object):
                         self._value = self._max
                 except:  # Probably only fails if max has not been set
                     pass  # ignore at this point
+        if self._nonfinite:
+            self._nonfinite = False
+            log.warning(
+                "FIX key {} is written {} again; its non-finite episode "
+                "is over".format(self.key, self._value)
+            )
         # set the timestamp to right now
         self.timestamp = time.time()
         # A write ends the expiry, not the writer's own old flag.
         self._expired = False
+
+    # A NaN or infinite value on a float key is not stored (NANKEY1): every
+    # comparison with a NaN is false, so a limit test, an alarm or a clamp
+    # passes it as in range, and clamping an infinity to max would show a
+    # wrong value as good.  The item keeps its last finite value and its
+    # stamp, and reads bad until a finite value is written.  Not a raise: a
+    # raise in a plugin's thread can stop it, and every key it writes then
+    # stays as it was with clean flags.  Logged once per episode.  Caller
+    # holds the lock.
+    def _refuse(self, x):
+        if not self._nonfinite:
+            self._nonfinite = True
+            log.warning(
+                "FIX key {}: {!r} from {} is not a finite number; not stored, "
+                "it stays {} and reads bad".format(
+                    self.key, x, _plugin_at(sys._getframe(1)) or "no plugin", self._value
+                )
+            )
+
+    # The bad flag readers see: the writer's own, or the database's after a
+    # non-finite write.  Caller holds the lock.
+    def _bad_now(self):
+        return self._bad or self._nonfinite or bool(self._nonfinite_aux)
 
     @property
     def min(self):
@@ -415,18 +488,21 @@ class db_item(object):
         if not last:
             self.send_callbacks()
 
+    # Clearing bad clears the writer's flag only: after a non-finite write
+    # it reads True until a finite value is written.
     @property
     def bad(self):
         with self.lock:
-            return self._bad
+            return self._bad_now()
 
     @bad.setter
     def bad(self, x):
         with self.lock:
             self._note_writer()
-            last = self._bad
+            last = self._bad_now()
             self._bad = bool(x)
-        if self._bad != last:
+            now = self._bad_now()
+        if now != last:
             self.send_callbacks()
 
     @property
