@@ -11,6 +11,7 @@ heartbeat ``APHBEAT`` the clutch driver watches.
 import pytest
 
 from fixgw.plugins.guidance import monitor
+from tests.plugins.guidance.test_flight_director import WrongBars
 from tests.plugins.guidance.test_guidance import CannotClimb, EchoesButWontTurn, Flight
 from tests.standin_inner_loop import StandIn
 
@@ -54,13 +55,39 @@ def test_a_heading_echoed_but_never_flown_raises_ap_mistrack_and_stays_on(flight
     assert verdicts(f) == (False, False, False)
     f.press("HDG")
     f.until(lambda: f.r("APMISTRK"), 8.0, "AP MISTRACK")
-    assert f.r("APMSG") == "HDG mistrack: no bank toward the target"
+    # FGCFD's comparison (a 0 deg roll command against the FD law's bank)
+    # may say it first, at 3 s; the response check follows at 5 s.
+    f.until(lambda: "HDG mistrack: no bank toward the target" in f.gc.status["mistracks"],
+            5.0, "the response check's mistrack")
     assert f.r("APENG") is True, "a mistrack never disengages (7.2)"
     assert verdicts(f) == (True, False, False)
     f.press("DISC")
     f.step(0.3)
     assert f.r("APMISTRK") is False, "no mistrack with the autopilot off"
 
+
+
+class ServoReversed(StandIn):
+    """Commands the right bank and rolls the other way: servo sense reversed
+    at installation (FHA AP-2). Its command agrees with the FD law's, so
+    only the response check sees it."""
+
+    BANK_GAIN = -1.0
+
+    def _fly(self, dt):
+        super()._fly(dt)
+        self.roll_cmd = -self.roll_cmd
+
+
+def test_a_turn_the_wrong_way_with_the_right_command_raises_ap_mistrack(flight):
+    f = flight(standin=ServoReversed)
+    f.set("HEADBUG", 90.0)
+    f.engage()
+    f.press("HDG")
+    f.until(lambda: f.r("APMISTRK"), 8.0, "AP MISTRACK")
+    assert f.r("APMSG") == "HDG mistrack: turning the wrong way"
+    assert not [m for m in f.gc.status["mistracks"] if "FD law" in m], f.gc.status["mistracks"]
+    assert f.r("APENG") is True
 
 def test_a_vs_the_airplane_cannot_fly_raises_ap_mistrack(flight):
     f = flight(standin=CannotClimb)
@@ -168,6 +195,18 @@ def test_the_hold_rule_applies_once_the_target_has_been_steady_10_s():
     # steady from its last 2 deg step, up to 2 s before it stopped at 1 deg/s
     settle = monitor.TARGET_MOVE_DEG / 1.0
     assert t - stopped >= monitor.TARGET_STEADY_S + monitor.HOLD_OFF_S - settle - 0.5, t - stopped
+
+
+def test_the_inner_loops_command_far_from_the_fd_law_raises_ap_mistrack(flight):
+    """FGCFD's comparison (section 7.2's last row) is a mistrack, so it is
+    AP MISTRACK on CAS while it holds (section 9.6), and the autopilot stays on."""
+    f = flight(standin=WrongBars)
+    f.engage()
+    f.until(lambda: f.r("APMISTRK"), 6.0, "AP MISTRACK")
+    assert f.r("APMSG") == "ROL mistrack: roll command 15 deg from the FD law's"
+    assert f.r("APENG") is True
+    f.il.__class__ = StandIn        # the bars agree again
+    f.until(lambda: not f.r("APMISTRK"), 3.0, "AP MISTRACK cleared")
 
 class StopsEchoing(StandIn):
     """Takes and flies every target, then, once ``mute`` is set, stops

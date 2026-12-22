@@ -176,7 +176,7 @@ class Guidance(Adapter):
         self.overshoot = None
         self.envelope = None
         self.miscompare = Miscompare()
-        self.active = {"lat": False, "vert": False, "miscompare": False}
+        self.active = {"lat": False, "vert": False, "compare": False, "miscompare": False}
         self.limit = False          # AP LIMIT: held until acknowledged
         self.hbeat = None
         self.status = {"mistracks": [], "lvl": [], "captures": [],
@@ -922,9 +922,11 @@ class Guidance(Adapter):
         if self.fd_cmd is None or il["ILROLL"] is None or il["ILPITCH"] is None \
                 or self.lat_pending is not None or self.vert_pending is not None:
             self.compare = Compare()
+            self.active["compare"] = False
             return
         why = self.compare.check(il["ILROLL"], il["ILPITCH"],
                                  self.fd_cmd[0], self.fd_cmd[1], now)
+        self.active["compare"] = self.compare.flagged     # AP MISTRACK while apart
         if why:
             axis, text = why
             self._mistrack(self.lat_shown if axis == "lat" else self.vert_shown, text, now)
@@ -977,7 +979,7 @@ class Guidance(Adapter):
             self.limit = False      # acknowledged: the heartbeat resumes
         mistrack = self.eng and (
             self.monitor_lost or self.active["lat"] or self.active["vert"]
-            or True in self.echo_flag.values())
+            or self.active["compare"] or True in self.echo_flag.values())
         return (bool(mistrack), bool(self.eng and self.active["miscompare"]), self.limit)
 
     def _heartbeat(self):
