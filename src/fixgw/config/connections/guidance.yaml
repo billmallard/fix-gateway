@@ -36,7 +36,17 @@ guidance:
   # NAV's gain: its intercept reaches 45 deg at the cross-track covered in
   # this long at the groundspeed (0.72 nm at 130 kt).
   # nav_lookahead_s: 20
+  # With no valid TAS, HDG and NAV bank at most this (never bank_max_deg).
+  # no_airspeed_bank_deg: 15
   # NAV may bank to this where standard rate is less (below about 98 KTAS
   # for 15), so it can fly the engine's fly-by arc, sized at the flightplan
-  # plugin's turn_bank_deg. 0: HDG's rule. A safety cue for Bill (D5).
+  # plugin's turn_bank_deg, but only while IAS >= k * Vs * sqrt(1/cos(bank)).
+  # 0: HDG's rule. It stays off unless nav_floor_vs_kias states this
+  # airplane's clean stall speed, in the same calibration as its IAS (POH
+  # KIAS); the gate uses the larger of that and the profile's IAS Vs and
+  # Vs0. A speed gate on when NAV may add load at low speed, not stall
+  # protection: turn the floor off in icing, where the stall speed is
+  # unknown. A safety cue for Bill (D5).
   # nav_bank_floor_deg: 0
+  # nav_floor_vs_kias:      # no default: the floor is off without it
+  # nav_floor_k: 1.4        # below 1.3 the floor is off

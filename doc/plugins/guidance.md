@@ -35,11 +35,14 @@ It ships off (`GUIDANCE: false` in `preferences.yaml`). To fly it:
 |---|---|---|
 | `capture_lag_s` | 5.8 | The inner loop's lag behind a moving altitude target, s, measured per airframe. The capture's tau is twice it. 5.8 is AFC8b's SR22 under ArduPlane SITL |
 | `bank_max_deg` | 25 | HDG banks at the lesser of this and a standard-rate turn at `TAS` |
+| `no_airspeed_bank_deg` | 15 | With `TAS` old, bad, failed or never written, the bank limit is the lesser of this and `bank_max_deg`: an unknown speed never gets the largest bank |
 | `standard_rate_dps` | 3 | The standard rate |
 | `take_s` | 2.0 | A request the inner loop has not taken in this long is refused |
 | `lvl_engages` | true | LVL engages the autopilot when it is off |
 | `pilot_disc_s` | 5 | A pilot disconnect's alert clears itself after this |
-| `nav_bank_floor_deg` | 0 | NAV banks at least this much (capped at `bank_max_deg`) where standard rate allows less; 15 matches the flightplan plugin's `turn_bank_deg`, the bank the engine sizes its fly-by arcs at. 0 keeps HDG's rule. A safety cue (D5) |
+| `nav_bank_floor_deg` | 0 | NAV may bank up to this (capped at `bank_max_deg`) where standard rate allows less, but only as far as the stall gate below allows; 15 matches the flightplan plugin's `turn_bank_deg`, the bank the engine sizes its fly-by arcs at. 0 keeps HDG's rule. A safety cue (D5) |
+| `nav_floor_vs_kias` | none | The airplane's clean stall speed, KIAS, stated by whoever turns the floor on. With no value the floor is off: a shipped default such as `IAS.Vs = 45` never opens it. The gate uses the larger of this and the profile's `IAS` aux `Vs` and `Vs0`, and logs when the profile's is larger; a profile with `Vs0` above `Vs` turns the floor off |
+| `nav_floor_k` | 1.4 | The gate's multiple: IAS >= k x Vs x sqrt(1/cos(bank)). Below 1.3 the floor is off |
 | `nav_lookahead_s` | 20 | NAV's gain: the intercept reaches 45 deg at the cross-track the airplane covers in this long at its groundspeed (0.72 nm at 130 kt), and a small cross-track decays with this time constant |
 
 The bank limit, the capture's lag and overshoot budget, and LVL engaging the
@@ -94,8 +97,21 @@ course over ground, `TRK = DTK + clamp(k * XTK, -45, +45)`, made true with
   airplane cannot fly the arc and swings wide: 0.14 nm through 90 deg on the
   stand-in at 56 kt, 0.26 nm on ArduPlane SITL's own model at 56 kt
   (`doc/evidence/aer-8624-sitlnav1/`). `nav_bank_floor_deg: 15` lets NAV bank
-  to the arc's bank there (0.03 nm on the stand-in); it is off until Bill
-  rules on it, with the other bank limits (D5).
+  to the arc's bank there (0.03 nm on the stand-in); it is off unless set.
+- **The floor's stall gate** (Bill, 2026-12-22; reviewed by Safety and
+  Compliance, AER-8655, and AERO, AER-8656). NAV's bank limit is
+  max(HDG's rule, min(`nav_bank_floor_deg`, acos((k x Vs / IAS)^2),
+  `bank_max_deg`)). The floor can only raise NAV's bank above standard
+  rate, and only as far as the stall margin allows. The IAS the gate reads
+  takes a fall at once and a rise over 2 s, so a gust never opens it early.
+  The floor opens 2 kt past the IAS at which the stall-limited bank first
+  reaches the floor, follows the stall-limited bank down from there, and
+  shuts when that bank adds nothing over standard rate. With IAS or the
+  stall speed missing or invalid, NAV flies HDG's rule alone. At 15 deg the
+  turn raises the stall speed by 1.7%, so this is a speed gate on when NAV
+  may add load at low speed, about 1.42 Vs at k = 1.4, **not stall
+  protection**: that is FGCSPD's, with an independent stall warning. Turn
+  the floor off in icing, where no profile knows the stall speed.
 - **Engage and arm.** Pressed within reach of the path (the cross-track at
   which the intercept is 45 deg) and closing on it, or within a tenth of that
   reach whatever the track, NAV engages at once. Elsewhere it arms over ROL,
