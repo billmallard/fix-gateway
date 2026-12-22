@@ -104,9 +104,9 @@ A change of quorum leader turns it off with the autopilot.
   5 s; a target that stops echoing for `take_s`; the inner loop's commanded
   roll or pitch (`ILROLL`, `ILPITCH`) more than 10 deg from the flight
   director law's for 3 s (FGCFD). Each is said once on `APMSG`,
-  "HDG mistrack: no bank toward the target", and logged. All but the last are
-  raised as `AP MISTRACK` (below) while they hold; FGCFD's command comparison
-  is said and logged only, and is not yet a CAS line.
+  "HDG mistrack: no bank toward the target", logged, and raised as `AP
+  MISTRACK` (below) while it holds; FGCFD's comparison too, as section 9.6
+  says of every mistrack.
 - **The monitor's inputs**: `ROLL`, `PITCH`, `TRACK`, `ALT` and `VS`. `AP`,
   `LVL` and every mode change are refused while one is old, bad, failed, or
   seen written only once since it was last invalid (the first-message rule),

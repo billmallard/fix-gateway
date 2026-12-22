@@ -28,6 +28,8 @@ mutants = {
             return "wrong", "turning the wrong way"
         if self.idle"""),
  "moving: no no-bank rule": (M, "        if self.idle.held(not toward, now) >= TURN_EXPECT_S:", "        if False:"),
+ "lateral check not AP MISTRACK": (C, "            self.monitor_lost or self.active[\"lat\"] or self.active[\"vert\"]", "            self.monitor_lost or self.active[\"vert\"]"),
+ "comparison not AP MISTRACK": (C, "            or self.active[\"compare\"] or True in", "            or True in"),
 }
 only = sys.argv[1:]
 for name,(f,a,b) in mutants.items():
