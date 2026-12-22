@@ -1,0 +1,107 @@
+11:09:29Z     0.1 SITL: /home/pyefis/bench-scratch/AER-8093/arduplane -w --defaults /home/pyefis/bench-scratch/AER-8093/plane.parm,/home/pyefis/bench-scratch/AER-8093/sr22.parm -I 11 --model xplane:10.110.10.167
+11:09:32Z     2.4 pilot link up
+11:09:32Z     2.5 param RLL_RATE_FF = 0.948989987373352
+11:09:33Z     3.8 ArduPlane: Ground start
+11:09:33Z     3.8 ArduPlane: Skipping INS calibration
+11:09:33Z     3.8 ArduPlane: RCInput: decoding UDP (Pulses)
+11:09:33Z     3.8 ArduPlane: Calibrating barometer
+11:09:33Z     3.8 param RLL_RATE_P = 0.3895699977874756
+11:09:33Z     3.9 param RLL_RATE_I = 0.3895699977874756
+11:09:33Z     4.0 param RLL_RATE_D = 0.03198999911546707
+11:09:33Z     4.1 param RLL2SRV_TCONST = 0.6000000238418579
+11:09:33Z     4.2 param PTCH_RATE_FF = 1.3591400384902954
+11:09:34Z     4.3 param PTCH_RATE_P = 1.0331799983978271
+11:09:34Z     4.4 param PTCH_RATE_I = 1.3591400384902954
+11:09:34Z     4.5 param PTCH_RATE_D = 0.04950999841094017
+11:09:34Z     4.6 param PTCH2SRV_TCONST = 0.8999999761581421
+11:09:34Z     4.6 set: sr22_afc8b_tune.parm
+11:09:34Z     4.7 param TECS_SPDWEIGHT = 0.0
+11:09:34Z     4.7 set: sitlap1.parm
+11:09:34Z     4.7 ArduPlane: Throttle armed
+11:09:36Z     6.7 TIMEOUT: armed
+11:09:38Z     8.7 ArduPlane: Barometer 1 calibration complete
+11:09:38Z     8.7 ArduPlane: Barometer 2 calibration complete
+11:09:38Z     8.7 ArduPlane: ArduPilot Ready
+11:09:38Z     8.7 TIMEOUT: armed
+11:09:38Z     9.0 param SERVO3_FUNCTION = 1.0
+11:09:38Z     9.0 pilot: FBWA, the lever at 70%; ArduPlane holds no throttle
+11:09:39Z     9.9 pilot: hands on (FBWA)
+11:10:01Z    31.6 ArduPlane: GPS 1: probing for u-blox at 230400 baud
+11:10:01Z    31.7 ArduPlane: GPS 1: detected u-blox
+11:10:02Z    32.5 ArduPlane: Autoland direction= 40
+11:10:02Z    33.0 ArduPlane: EKF2 IMU0 MAG0 initial yaw alignment complete
+11:10:02Z    33.0 ArduPlane: EKF2 IMU1 MAG0 initial yaw alignment complete
+11:10:05Z    35.8 ArduPlane: EKF3 IMU0 initialised
+11:10:05Z    35.8 ArduPlane: EKF3 IMU1 initialised
+11:10:13Z    43.7 ArduPlane: EKF3 IMU0 tilt alignment complete
+11:10:13Z    43.7 ArduPlane: EKF3 IMU1 tilt alignment complete
+11:10:25Z    55.9 ArduPlane: EKF2 IMU0 tilt alignment complete
+11:10:25Z    55.9 ArduPlane: EKF2 IMU1 tilt alignment complete
+11:10:34Z    64.5 ArduPlane: EKF2 IMU0 origin set
+11:10:34Z    64.5 ArduPlane: EKF2 IMU1 origin set
+11:10:34Z    64.5 ArduPlane: EKF3 IMU0 origin set
+11:10:34Z    64.5 ArduPlane: EKF3 IMU1 origin set
+11:10:35Z    65.3 ArduPlane: EKF3 IMU0 yaw aligned to GPS velocity
+11:10:35Z    65.3 ArduPlane: EKF3 IMU1 yaw aligned to GPS velocity
+11:10:37Z    67.5 ArduPlane: EKF3 IMU0 is using GPS
+11:10:37Z    67.5 ArduPlane: EKF3 IMU1 is using GPS
+11:11:38Z   129.1 TIMEOUT: settled near level
+11:11:39Z   129.6 gateway up: netfix 127.0.0.1:3492
+11:11:44Z   135.0 ArduPlane: EKF2 IMU0 is using GPS
+11:11:44Z   135.0 ArduPlane: EKF2 IMU1 is using GPS
+11:11:49Z   139.3 ok: APCAPS offers AP | ('False', '', '', '', 'False', '')
+11:11:49Z   139.3 step: caps ok {'caps': 'AP,FD,LVL,HDG,VS,ALT,DISC'}
+11:11:49Z   140.1 pilot: stick limits {'roll_max': 30.0, 'pitch_max': 15.0, 'pitch_min': -15.0}
+11:11:49Z   140.1 READY: release the bench hold, then touch /home/pyefis/bench-scratch/AER-8622/xp1/GO
+11:12:00Z   151.1 GO
+11:12:00Z   151.1 ok: the sim runs | ('False', '', '', '', 'False', '')
+11:12:07Z   157.4 ArduPlane: EKF3 lane switch 1
+11:12:23Z   174.1 pilot: stick pitch 1700 moved pitch 0.1 -> 5.7: sign +1
+11:12:31Z   182.1 HEAD: HEADBUG = 30
+11:12:31Z   182.1 HEAD: ALTSEL = 9900
+11:12:31Z   182.1 HEAD: press FD
+11:12:32Z   182.3 ok: FD on | ('False', 'ROL', 'VS', '', 'False', '')
+11:12:32Z   182.3 step: fd on ok {'mode': ('False', 'ROL', 'VS', '', 'False', ''), 'vssel': '-200'}
+11:12:32Z   182.3 pilot: flying the bars
+11:12:42Z   192.3 step: bars, ROL ok {'roll_worst': 0.1, 'roll_mean': 0.0, 'pitch_worst': 0.1, 'pitch_mean': 0.1}
+11:12:42Z   192.3 HEAD: HEADBUG = 90
+11:12:42Z   192.3 HEAD: press HDG
+11:12:42Z   192.5 ok: HDG shown | ('False', 'HDG', 'VS', '', 'False', '')
+11:12:52Z   203.0 ArduPlane: EKF3 IMU0 switching to compass 1
+11:12:52Z   203.0 ArduPlane: EKF3 IMU0 switching to compass 0
+11:12:52Z   203.0 ArduPlane: EKF3 IMU1 switching to compass 1
+11:12:52Z   203.0 ArduPlane: EKF3 IMU1 switching to compass 0
+11:13:09Z   219.8 ok: on heading 90 by hand | ('False', 'HDG', 'VS', '', 'False', '')
+11:13:09Z   219.8 step: hdg +60 by hand ok {'bug': 90, 'head': 87.32940673828125, 's': 27.3}
+11:13:19Z   229.8 step: bars, HDG +60 ok {'roll_worst': 0.3, 'roll_mean': 0.1, 'pitch_worst': 0.0, 'pitch_mean': 0.0}
+11:13:19Z   229.8 HEAD: HEADBUG = 0
+11:14:00Z   270.9 ok: on heading 0 by hand | ('False', 'HDG', 'VS', '', 'False', '')
+11:14:00Z   270.9 step: hdg -90 by hand ok {'bug': 0, 'head': 2.671196937561035, 's': 41.1}
+11:14:10Z   280.9 step: bars, HDG -90 ok {'roll_worst': 0.3, 'roll_mean': 0.2, 'pitch_worst': 0.1, 'pitch_mean': 0.1}
+11:14:10Z   280.9 HEAD: ALTSEL = 7900
+11:14:10Z   280.9 HEAD: VSSEL = 400
+11:14:10Z   281.1 ok: ALT armed | ('False', 'HDG', 'VS', 'ALT', 'False', '')
+11:14:50Z   321.1 ArduPlane: EKF3 lane switch 0
+11:14:55Z   326.0 ok: capture starts | ('False', 'HDG', 'VS', '', 'True', '')
+11:15:01Z   331.8 ok: captured: ALT at ALT SEL, by hand | ('False', 'HDG', 'ALT', '', 'False', '')
+11:15:01Z   331.8 step: capture by hand ok {'altsel': 7900, 'altref': '7900'}
+11:15:36Z   366.3 ArduPlane: EKF3 lane switch 1
+11:16:01Z   391.9 step: alt hold by hand ok {'worst_ft': 47.2, 'held_s': 60.0}
+11:16:01Z   391.9 HEAD: HEADBUG = 30
+11:16:04Z   394.9 HEAD: press AP
+11:16:05Z   395.7 ok: AP engaged | ('True', 'HDG', 'ALT', '', 'False', '')
+11:16:05Z   395.7 step: ap into the fd's modes ok {'mode': ('True', 'HDG', 'ALT', '', 'False', ''), 'altref': '7900'}
+11:16:21Z   411.8 ok: on heading 30, coupled | ('True', 'HDG', 'ALT', '', 'False', '')
+11:16:21Z   411.8 step: hdg coupled ok {'bug': 30, 'head': 27.050106048583984}
+11:16:31Z   421.8 HEAD: press DISC
+11:16:31Z   422.0 ok: disconnected | ('False', 'HDG', 'ALT', '', 'False', '')
+11:16:31Z   422.0 step: disc: fd stays on ok {'mode': ('False', 'HDG', 'ALT', '', 'False', '')}
+11:16:31Z   422.1 pilot: hands on (FBWA)
+11:16:31Z   422.2 HEAD: HEADBUG = 344
+11:16:57Z   447.6 ok: on heading 344 by hand after the disconnect | ('False', 'HDG', 'ALT', '', 'False', '')
+11:16:57Z   447.6 step: hdg by hand after disc ok {'bug': 344, 'head': 346.57049560546875}
+11:17:07Z   457.6 step: bars, after disc ok {'roll_worst': 0.4, 'roll_mean': 0.3, 'pitch_worst': 0.2, 'pitch_mean': 0.2}
+11:17:07Z   457.6 HEAD: press FD
+11:17:07Z   457.8 ok: FD off | ('False', '', '', '', 'False', '')
+11:17:09Z   459.8 step: fd off ok {'mode': ('False', '', '', '', 'False', '')}
+11:17:09Z   459.8 summary: {"steps": [{"name": "caps", "ok": true, "t": 139.3, "caps": "AP,FD,LVL,HDG,VS,ALT,DISC"}, {"name": "fd on", "ok": true, "t": 182.3, "mode": ["False", "ROL", "VS", "", "False", ""], "vssel": "-200"}, {"name": "bars, ROL", "ok": true, "t": 192.3, "roll_worst": 0.1, "roll_mean": 0.0, "pitch_worst": 0.1, "pitch_mean": 0.1}, {"name": "hdg +60 by hand", "ok": true, "t": 219.8, "bug": 90, "head": 87.32940673828125, "s": 27.3}, {"name": "bars, HDG +60", "ok": true, "t": 229.8, "roll_worst": 0.3, "roll_mean": 0.1, "pitch_worst": 0.0, "pitch_mean": 0.0}, {"name": "hdg -90 by hand", "ok": true, "t": 270.9, "bug": 0, "head": 2.671196937561035, "s": 41.1}, {"name": "bars, HDG -90", "ok": true, "t": 280.9, "roll_worst": 0.3, "roll_mean": 0.2, "pitch_worst": 0.1, "pitch_mean": 0.1}, {"name": "capture by hand", "ok": true, "t": 331.8, "altsel": 7900, "altref": "7900"}, {"name": "alt hold by hand", "ok": true, "t": 391.9, "worst_ft": 47.2, "held_s": 60.0}, {"name": "ap into the fd's modes", "ok": true, "t": 395.7, "mode": ["True", "HDG", "ALT", "", "False", ""], "altref": "7900"}, {"name": "hdg coupled", "ok": true, "t": 411.8, "bug": 30, "head": 27.050106048583984}, {"name": "disc: fd stays on", "ok": true, "t": 422.0, "mode": ["False", "HDG", "ALT", "", "False", ""]}, {"name": "hdg by hand after disc", "ok": true, "t": 447.6, "bug": 344, "head": 346.57049560546875}, {"name": "bars, after disc", "ok": true, "t": 457.6, "roll_worst": 0.4, "roll_mean": 0.3, "pitch_worst": 0.2, "pitch_mean": 0.2}, {"name": "fd off", "ok": true, "t": 459.8, "mode": ["False", "", "", "", "False", ""]}], "mistracks": [], "captures": ["capture at 7900 ft: overshoot 0 ft"]}
