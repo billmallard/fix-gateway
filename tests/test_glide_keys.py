@@ -29,7 +29,7 @@ AIRPORTS = 5  # j, the ratified count
 
 # template: (type, min, max, units, initial, tol, the row that adds its writer)
 TEMPLATES = {
-    "GLDSTAT": ("int", 0, 127, "", 0, 3000, "GLIDE3"),
+    "GLDSTAT": ("int", 0, 255, "", 0, 3000, "GLIDE3"),
     "GLDRNG<i>": ("float", 0.0, 999.9, "nM", 0.0, 3000, "GLIDE3"),
     "GLDAPTCNT": ("int", 0, 99, "", 0, 3000, "GLIDE3"),
     "GLDAPT<j>": ("str", None, None, "", "", 3000, "GLIDE3"),

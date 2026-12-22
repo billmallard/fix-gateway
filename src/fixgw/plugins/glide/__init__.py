@@ -11,8 +11,8 @@ is ``doc/plugins/glide.md``.  The arithmetic is
 :mod:`fixgw.plugins.glide.packs`; this module feeds them what the bus says
 and writes what they return.
 
-It reads LAT, LONG, TRACK, TALT, DALT, MAGVAR, WINDSPD, WINDDIR and IAS's
-``Vg`` aux, and writes only the GLD* keys, once a second, and only on the
+It reads LAT, LONG, TRACK, TALT, DALT, MAGVAR, WINDSPD, WINDDIR, WINDHELD
+and IAS's ``Vg`` aux, and writes only the GLD* keys, once a second, and only on the
 quorum leader.  It holds no state between ticks: a new leader needs nothing
 handed over.
 
@@ -21,6 +21,17 @@ No ring and no list unless every input is fresh (section 5, frozen decision
 sets its GLDSTAT bit and fails every ring and list key.  Never a partial
 ring, never a still-air ring, never the last good ring held over.  A
 missing or unusable airport pack sets NO AIRPORTS and fails the list only.
+
+One exception, Bill's ruling of 2026-12-20 (GLIDE-WIND, fix-gateway#638),
+which supersedes the no-ring-in-a-turn rule: a wind that is bad only
+because compute's WIND2 gate holds it through a turn is used.  WINDSPD and
+WINDDIR bad (not old, not failed) with WINDHELD fresh and true mean the
+held wind from before the turn; the ring and the list are computed with it
+and GLDSTAT 0x80 WIND HELD says so, without invalidating the ring.  Any
+other bad wind, including the phantom one WIND2 sends with nothing held
+(WINDHELD false), is NO WIND.  WIND2 publishes which wind is out; this
+plugin does not track the turn itself.  There is no age cap on the held
+wind (Bill, 2026-12-22).
 
 Config (``connections/glide.yaml``)::
 
@@ -65,6 +76,7 @@ NO_WIND = 0x08
 NO_AIR_DATA = 0x10
 NO_TERRAIN = 0x20
 NO_AIRPORTS = 0x40
+WIND_HELD = 0x80                     # not a ring bit: the ring stands
 RING_BITS = 0x3F
 
 #: Each input and the bit its absence sets (section 5's table).
@@ -180,6 +192,24 @@ class Plugin(plugin.PluginBase):
             return None
         return v[0]
 
+    def _held_wind(self):
+        """(WINDSPD, WINDDIR) when both are bad only because WIND2 holds the
+        wind from before a turn (WINDHELD fresh and true), else None."""
+        try:
+            held = self.db_read("WINDHELD")
+            held_written = self.db_get_item("WINDHELD").written
+        except KeyError:
+            return None             # a database from before GLIDE-WIND
+        if not held_written or held[2] or held[3] or held[4] or not held[0]:
+            return None
+        values = []
+        for key in ("WINDSPD", "WINDDIR"):
+            v = self.db_read(key)
+            if not v[3] or v[2] or v[4] or not self.db_get_item(key).written:
+                return None
+            values.append(v[0])
+        return tuple(values)
+
     def _vg(self):
         try:
             vg = self.db_get_item("IAS").get_aux_value("Vg")
@@ -198,6 +228,11 @@ class Plugin(plugin.PluginBase):
             values[key] = self._fresh(key)
             if values[key] is None:
                 status |= bit
+        if status & NO_WIND:
+            held = self._held_wind()
+            if held is not None:
+                values["WINDSPD"], values["WINDDIR"] = held
+                status = (status & ~NO_WIND) | WIND_HELD
 
         self.airports.refresh()
         if not self.airports.ready:
