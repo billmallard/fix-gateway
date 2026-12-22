@@ -82,6 +82,93 @@ def test_ap_mistrack_clears_when_the_airplane_flies_the_target_again(flight):
     assert f.r("APENG") is True
 
 
+
+# A moving target (Bill's ruling on AER-8623, 2026-12-22): while the target
+# itself is moving, as NAV's intercept does, the turn rules judge it; the
+# hold rule (10 deg off for 10 s) only once it has been steady for 10 s.
+# X-Plane run xp2: NAV wound its intercept back at about 1 deg/s, the airplane
+# followed 9 to 11 deg behind in a bank toward it, and the hold rule tripped.
+class Laggard(StandIn):
+    """Banks half as hard as the stand-in: chasing a target that moves at
+    1 deg/s, it settles about 11 deg behind, banked toward it."""
+
+    BANK_GAIN = 0.5
+
+
+def slide_bug(f, rate_dps, seconds, watch):
+    """The pilot turns the heading bug at rate_dps: a target that moves."""
+    bug = f.r("HEADBUG")
+    for _ in range(int(round(seconds / 0.1))):
+        bug = (bug + rate_dps * 0.1) % 360.0
+        f.set("HEADBUG", round(bug, 2))
+        f.step(0.1)
+        watch()
+
+
+def test_a_moving_target_chased_in_a_bank_toward_it_is_not_ap_mistrack(flight):
+    f = flight(standin=Laggard)
+    f.set("HEADBUG", f.r("HEAD"))
+    f.engage()
+    f.press("HDG")
+    f.until(lambda: f.r("APLAT") == "HDG", 3.0)
+    f.step(3.0)
+    worst, tripped = [0.0], []
+
+    def watch():
+        worst[0] = max(worst[0], abs((f.r("HEADBUG") - f.r("HEAD") + 180.0) % 360.0 - 180.0))
+        if f.r("APMISTRK"):
+            tripped.append(f.r("APMSG"))
+
+    slide_bug(f, 1.0, 60.0, watch)
+    assert worst[0] > monitor.HOLD_OFF_DEG, "the lag must exceed the hold limit to prove anything"
+    for _ in range(200):            # the bug stops: 20 s more, catching up
+        f.step(0.1)
+        watch()
+    assert not tripped, tripped
+    assert f.r("APENG") is True
+
+
+def test_a_moving_target_with_no_bank_toward_it_is_ap_mistrack():
+    w = monitor.Lateral(90.0, 25.0, 90.0, 0.0)
+    t, deg, why = 0.0, 90.0, None
+    while why is None and t < 30.0:
+        t += 0.1
+        deg += 0.1                  # moving at 1 deg/s; the airplane wings level
+        w.target(deg, t)
+        why = w.check(0.0, 90.0, t)
+    assert why == ("no bank", "no bank toward the target")
+    assert t < 5.0 + monitor.HOLD_NEAR_DEG + 1.0, t
+
+
+def test_a_moving_target_with_the_bank_away_from_it_is_ap_mistrack():
+    w = monitor.Lateral(90.0, 25.0, 90.0, 0.0)
+    t, deg, why = 0.0, 90.0, None
+    while why is None and t < 30.0:
+        t += 0.1
+        deg += 0.1
+        w.target(deg, t)
+        why = w.check(-8.0, 90.0, t)    # banked left, the target moving right
+    assert why == ("wrong", "turning the wrong way")
+
+
+def test_the_hold_rule_applies_once_the_target_has_been_steady_10_s():
+    w = monitor.Lateral(90.0, 25.0, 90.0, 0.0)
+    t, deg = 0.0, 90.0
+    while t < 20.0:                 # moving: 20 deg, chased 11 deg behind
+        t += 0.1
+        deg += 0.1
+        w.target(deg, t)
+        assert w.check(8.0, deg - 11.0, t) is None
+    stopped, why = t, None
+    while why is None and t < stopped + 40.0:
+        t += 0.1
+        w.target(deg, t)            # steady now, and still 11 deg off
+        why = w.check(8.0, deg - 11.0, t)
+    assert why == ("off", "11 deg off")
+    # steady from its last 2 deg step, up to 2 s before it stopped at 1 deg/s
+    settle = monitor.TARGET_MOVE_DEG / 1.0
+    assert t - stopped >= monitor.TARGET_STEADY_S + monitor.HOLD_OFF_S - settle - 0.5, t - stopped
+
 class StopsEchoing(StandIn):
     """Takes and flies every target, then, once ``mute`` is set, stops
     echoing the lateral one on ILLAT while staying engaged."""

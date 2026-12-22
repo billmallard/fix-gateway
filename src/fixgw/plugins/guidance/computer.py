@@ -883,7 +883,7 @@ class Guidance(Adapter):
             self.lat_watch = Lateral(want, self._bank(inp), inp["TRACK"], now)
             self.active["lat"] = False
             return
-        w.deg = want
+        w.target(want, now)
         why = w.check(inp["ROLL"], inp["TRACK"], now)
         self.active["lat"] = why is not None
         if why and w.flagged != why[0]:

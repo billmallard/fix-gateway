@@ -39,6 +39,12 @@ WRONG_WAY_S = 2.0
 HOLD_OFF_DEG = 10.0
 HOLD_OFF_S = 10.0
 HOLD_NEAR_DEG = 5.0
+# A target that moves (NAV's intercept winding back, a bug being turned) is
+# judged by the turn rules, and by the hold rule only once it has stayed
+# within TARGET_MOVE_DEG for TARGET_STEADY_S (Bill, AER-8623, 2026-12-22:
+# X-Plane run xp2 tripped the hold rule on a capture flown 11 deg behind).
+TARGET_MOVE_DEG = 2.0
+TARGET_STEADY_S = 10.0
 VS_SETTLE_S = 15.0
 VS_OFF_S = 10.0
 VS_WRONG_SIGN_S = 5.0
@@ -89,11 +95,24 @@ class Lateral:
         self.banked = False         # banked toward it by half the limit
         self.wrong = Timer()
         self.off = Timer()
+        self.idle = Timer()         # moving target: not banked toward it
         self.flagged = None
+        self.anchor = deg           # where the target last settled
+        self.moved = None           # when it last moved from there
+
+    def target(self, deg, now):
+        """The target, as the guidance computer sends it now. One that moves
+        TARGET_MOVE_DEG from where it settled is moving until it has stayed
+        put for TARGET_STEADY_S."""
+        self.deg = deg
+        if abs(wrap180(deg - self.anchor)) > TARGET_MOVE_DEG:
+            self.anchor, self.moved = deg, now
 
     def check(self, roll, track, now):
         """None, or (kind, text) for a mistrack: said once per kind."""
         err = wrap180(self.deg - track)
+        if self.moved is not None and now - self.moved < TARGET_STEADY_S:
+            return self._moving(roll, err, now)
         if self.turning and abs(err) > HOLD_NEAR_DEG:
             toward = roll * err > 0
             if toward and abs(roll) >= self.bank / 2.0:
@@ -107,6 +126,24 @@ class Lateral:
         self.turning = False
         if self.off.held(abs(err) > HOLD_OFF_DEG, now) >= HOLD_OFF_S:
             return "off", "%.0f deg off" % abs(err)
+        return None
+
+    def _moving(self, roll, err, now):
+        """The turn rules against a moving target: banked the wrong way for
+        WRONG_WAY_S, or not banked toward it for TURN_EXPECT_S. Lagging it is
+        not a mistrack while the airplane turns after it."""
+        self.off.held(False, now)
+        self.turning = False
+        if abs(err) <= HOLD_NEAR_DEG:
+            self.wrong.held(False, now)
+            self.idle.held(False, now)
+            return None
+        toward = roll * err > 0 and abs(roll) >= LEVEL_BANK_DEG
+        away = roll * err < 0 and abs(roll) > LEVEL_BANK_DEG
+        if self.wrong.held(away, now) >= WRONG_WAY_S:
+            return "wrong", "turning the wrong way"
+        if self.idle.held(not toward, now) >= TURN_EXPECT_S:
+            return "no bank", "no bank toward the target"
         return None
 
 
