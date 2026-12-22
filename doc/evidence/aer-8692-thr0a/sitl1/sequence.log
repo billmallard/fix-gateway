@@ -1,0 +1,104 @@
+15:47:32Z     0.9 arduplane sha256 6867c162941c6f5ed3e06db667561aa093413e186cbd5511ea444fc6854168f1 (pinned)
+15:47:32Z     0.9 plane.parm sha256 93ba9a70c771609a90b81249d6a1d5a9df8d48bef7d149b42b2d9c7fbd06494a (pinned)
+15:47:32Z     0.9 SITL: /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8561/sitl/arduplane -w -M plane -O 34.4258,-119.8403,3,250 -I 17 --defaults /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8561/sitl/plane.parm,/paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8692/fgw/tests/sitl/inner_loop.parm
+15:47:36Z     5.1 pilot link up
+15:47:36Z     5.1 ArduPlane mode INITIALISING
+15:47:36Z     5.3 param TKOFF_ALT = 400
+15:47:36Z     5.5 param TKOFF_THR_MAX = 100
+15:47:36Z     5.5 ArduPlane: Arm: System not initialised
+15:47:37Z     5.7 ArduPlane mode MANUAL
+15:47:37Z     5.7 ArduPlane: Barometer 1 calibration complete
+15:47:37Z     5.7 ArduPlane: Barometer 2 calibration complete
+15:47:37Z     5.7 ArduPlane: Airspeed 1 calibration started
+15:47:37Z     5.7 ArduPlane: ArduPilot Ready
+15:47:37Z     5.7 ArduPlane: AHRS: DCM active
+15:47:37Z     5.8 ArduPlane: Throttle failsafe off
+15:47:38Z     7.4 ArduPlane: Airspeed 1 calibrated
+15:47:39Z     7.6 ArduPlane: Arm: Accels inconsistent
+15:47:39Z     7.6 ArduPlane: Arm: AHRS: waiting for home
+15:47:41Z     9.6 ArduPlane: Arm: Accels inconsistent
+15:47:41Z     9.6 ArduPlane: Arm: AHRS: waiting for home
+15:47:43Z    11.6 ArduPlane: Arm: Accels inconsistent
+15:47:43Z    11.6 ArduPlane: Arm: AHRS: waiting for home
+15:47:44Z    13.1 ArduPlane: GPS 1: probing for u-blox at 230400 baud
+15:47:44Z    13.1 ArduPlane: GPS 1: detected u-blox
+15:47:44Z    13.5 ArduPlane: EKF2 IMU0 MAG0 initial yaw alignment complete
+15:47:44Z    13.5 ArduPlane: EKF2 IMU1 MAG0 initial yaw alignment complete
+15:47:45Z    13.6 ArduPlane: Arm: Accels inconsistent
+15:47:45Z    13.6 ArduPlane: Arm: AHRS: waiting for home
+15:47:45Z    14.3 ArduPlane: EKF3 IMU0 initialised
+15:47:45Z    14.3 ArduPlane: EKF3 IMU1 initialised
+15:47:47Z    15.7 ArduPlane: Arm: Accels inconsistent
+15:47:47Z    16.2 ArduPlane: EKF3 IMU0 tilt alignment complete
+15:47:47Z    16.2 ArduPlane: EKF3 IMU1 tilt alignment complete
+15:47:47Z    16.2 ArduPlane: EKF3 IMU0 MAG0 initial yaw alignment complete
+15:47:47Z    16.2 ArduPlane: EKF3 IMU1 MAG0 initial yaw alignment complete
+15:47:49Z    17.7 ArduPlane: Arm: Gyros inconsistent
+15:47:50Z    18.8 ArduPlane: EKF2 IMU0 tilt alignment complete
+15:47:50Z    18.8 ArduPlane: EKF2 IMU1 tilt alignment complete
+15:47:51Z    19.7 ArduPlane: Arm: Gyros inconsistent
+15:47:53Z    21.7 ArduPlane: Arm: Gyros inconsistent
+15:47:54Z    23.5 ArduPlane: EKF2 IMU0 origin set
+15:47:54Z    23.5 ArduPlane: EKF2 IMU1 origin set
+15:47:54Z    23.5 ArduPlane: EKF3 IMU0 origin set
+15:47:54Z    23.5 ArduPlane: EKF3 IMU1 origin set
+15:47:54Z    23.5 ArduPlane: Field Elevation Set: 3m
+15:47:55Z    23.7 ArduPlane: Arm: Gyros inconsistent
+15:47:55Z    24.5 ArduPlane: EKF3 IMU0 is using GPS
+15:47:55Z    24.5 ArduPlane: EKF3 IMU1 is using GPS
+15:47:55Z    24.5 ArduPlane: AHRS: EKF3 active
+15:47:57Z    25.7 ArduPlane: Arm: Gyros inconsistent
+15:47:59Z    27.7 ArduPlane: Throttle armed
+15:47:59Z    28.1 pilot: armed, takeoff to 400 m
+15:47:59Z    28.1 ArduPlane mode TAKEOFF
+15:47:59Z    28.2 ArduPlane: Armed AUTO, xaccel = 0.0 m/s/s, waiting 0.2 sec
+15:47:59Z    28.4 ArduPlane: Triggered AUTO. GPS speed = 0.0
+15:48:00Z    29.4 ArduPlane: Takeoff to 400m for 200.0m heading 250.0 deg
+15:48:01Z    29.7 ArduPlane: Autoland direction= 250
+15:48:13Z    41.8 ArduPlane: EKF2 IMU0 is using GPS
+15:48:13Z    41.8 ArduPlane: EKF2 IMU1 is using GPS
+15:49:17Z   105.8 ArduPlane mode FBWA
+15:49:17Z   106.2 param SERVO3_FUNCTION = 1
+15:49:17Z   106.2 pilot: FBWA, the lever at 50%; ArduPlane holds no throttle
+15:49:19Z   107.9 gateway up: mavlink inner_loop: true
+15:49:19Z   107.9 sequence inner_loop on sitl
+15:49:25Z   114.2 NOTE ILMSG 'No altitude datum yet'
+15:49:27Z   115.8 setup: ILCAPS HDG,TRK,ALT,VS, ILMSG '', HEAD 69.9, ALT 1301
+15:49:27Z   115.8 ArduPlane mode GUIDED
+15:49:27Z   115.9 PASS ENG: ILENG true {'s': 0.1, 'limit_s': 3.0, 'msg': ''}
+15:49:27Z   116.3 PASS ENG: ILLAT and ILVERT echo the targets held {'s': 0.41, 'limit_s': 2.0, 'ILLAT': 'HDG 69.9 20', 'ILVERT': 'ALT 1301'}
+15:49:27Z   116.4 PASS right 90: ILLAT echoes HDG 160.0 20 {'s': 0.1, 'limit_s': 2.0, 'ILLAT': 'HDG 160.0 20'}
+15:49:28Z   116.9 PASS right 90: ILROLL past +5 deg {'s': 0.5, 'limit_s': 3.0, 'ILROLL': 20.0}
+15:49:28Z   116.9 PASS right 90: the airplane banks past +10 deg {'s': 0.0, 'limit_s': 10.0, 'ROLL': 17.01, 'ILROLL': 20.0}
+15:49:28Z   116.9 PASS right 90: ILROLL and ROLL agree in sign {'ROLL': 17.01, 'ILROLL': 20.0}
+15:49:43Z   132.1 PASS right 90: on heading 160 within 5 deg {'s': 15.19, 'limit_s': 60.0, 'heading': 155.1}
+15:49:43Z   132.1 PASS right 90: wings level within 5 deg {'s': 0.0, 'limit_s': 20.0, 'ROLL': 4.72}
+15:49:43Z   132.1 PASS right 90: bank never past 30 deg {'worst_deg': 23.9}
+15:49:43Z   132.2 PASS left back to 070: ILLAT echoes HDG 70.0 20 {'s': 0.1, 'limit_s': 2.0, 'ILLAT': 'HDG 70.0 20'}
+15:49:44Z   132.7 PASS left back to 070: ILROLL past -5 deg {'s': 0.5, 'limit_s': 3.0, 'ILROLL': -20.0}
+15:49:44Z   132.7 PASS left back to 070: the airplane banks past -10 deg {'s': 0.0, 'limit_s': 10.0, 'ROLL': -17.41, 'ILROLL': -20.0}
+15:49:44Z   132.7 PASS left back to 070: ILROLL and ROLL agree in sign {'ROLL': -17.41, 'ILROLL': -20.0}
+15:49:58Z   147.3 PASS left back to 070: on heading 070 within 5 deg {'s': 14.56, 'limit_s': 60.0, 'heading': 74.7}
+15:49:58Z   147.3 PASS left back to 070: wings level within 5 deg {'s': 0.0, 'limit_s': 20.0, 'ROLL': -4.57}
+15:49:58Z   147.3 PASS left back to 070: bank never past 30 deg {'worst_deg': 24.5}
+15:49:58Z   147.4 PASS climb 500 fpm, 300 ft up: ILVERT echoes VS 500 1600 {'s': 0.1, 'limit_s': 2.0, 'ILVERT': 'VS 500 1600'}
+15:50:01Z   149.9 PASS climb 500 fpm, 300 ft up: the airplane's VS past +250 fpm {'s': 2.57, 'limit_s': 15.0, 'VS': 272.0, 'ILPITCH': 0.63}
+15:50:32Z   180.6 PASS climb 500 fpm, 300 ft up: at 1600 ft within 50 ft {'s': 30.65, 'limit_s': 120.0, 'ALT': 1550.8}
+15:50:42Z   190.7 PASS climb 500 fpm, 300 ft up: holds 1600 ft for 10 s {'worst_ft': 49.2, 'VS': 47.0}
+15:50:42Z   190.7 PASS climb 500 fpm, 300 ft up: never past 1600 ft by 100 ft {'overshoot_ft': 0.0}
+15:50:42Z   190.8 PASS descend 500 fpm, back to 1300 ft: ILVERT echoes VS -500 1300 {'s': 0.1, 'limit_s': 2.0, 'ILVERT': 'VS -500 1300'}
+15:50:45Z   193.7 PASS descend 500 fpm, back to 1300 ft: the airplane's VS past -250 fpm {'s': 2.93, 'limit_s': 15.0, 'VS': -275.0, 'ILPITCH': -6.52}
+15:51:16Z   224.7 PASS descend 500 fpm, back to 1300 ft: at 1300 ft within 50 ft {'s': 30.98, 'limit_s': 120.0, 'ALT': 1349.8}
+15:51:26Z   234.8 PASS descend 500 fpm, back to 1300 ft: holds 1300 ft for 10 s {'worst_ft': 49.8, 'VS': 5.0}
+15:51:26Z   234.8 PASS descend 500 fpm, back to 1300 ft: never past 1300 ft by 100 ft {'overshoot_ft': 0.0}
+15:51:26Z   234.9 PASS hold 1300 ft for 60 s: ILVERT echoes ALT 1300 {'s': 0.1, 'limit_s': 2.0, 'ILVERT': 'ALT 1300'}
+15:52:26Z   294.9 PASS hold 1300 ft for 60 s: within 100 ft of 1300 ft {'worst_ft': 41.2, 'VS': 9.0}
+15:52:26Z   295.3 PASS descend 500 fpm after the 60 s hold, to 1000 ft: ILVERT echoes VS -500 1000 {'s': 0.41, 'limit_s': 2.0, 'ILVERT': 'VS -500 1000'}
+15:52:41Z   310.4 FAIL descend 500 fpm after the 60 s hold, to 1000 ft: the airplane's VS past -250 fpm {'s': None, 'limit_s': 15.0, 'VS': 0.0, 'ILPITCH': -3.51}
+15:53:47Z   376.4 NOTE ILMSG 'VS refused: no heartbeat'
+15:54:41Z   430.4 FAIL descend 500 fpm after the 60 s hold, to 1000 ft: at 1000 ft within 50 ft {'s': None, 'limit_s': 120.0, 'ALT': 1341.1}
+15:54:41Z   430.4 PASS descend 500 fpm after the 60 s hold, to 1000 ft: never past 1000 ft by 100 ft {'overshoot_ft': 0.0}
+15:54:41Z   430.5 ArduPlane mode MANUAL
+15:54:41Z   430.5 PASS DISENG: ILENG false {'s': 0.1, 'limit_s': 3.0}
+15:54:41Z   430.5 PASS DISENG: no target held {'s': 0.0, 'ILLAT': '', 'ILVERT': ''}
+15:54:42Z   431.6 PASS DISENG: no message of its own on ILMSG {'ILMSG': '', 'before': ''}

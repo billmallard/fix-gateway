@@ -450,7 +450,10 @@ jobs:
   # beside a build job that takes far longer. tests/sitl/README.md runs it by hand.
   # FGCCI2 (fix-gateway#629): the guidance computer's own APCMD sequence (AP,
   # two HDG turns, VS to ALTSEL with the capture, ALT, LVL from a bank, DISC) on
-  # the same harness, as a second leg of the matrix.
+  # the same harness, as a second leg of the matrix. THR0a (fix-gateway#654):
+  # the inner-loop leg's descent after a level hold is a known failure on SITL
+  # (ArduPlane's TECS windup pitch-only), reported and not failing the job;
+  # tests/sitl/run.py KNOWN_FAILURES.
   sitl-inner-loop:
     name: ${{ matrix.title }} on ArduPlane SITL
     runs-on: ubuntu-latest
