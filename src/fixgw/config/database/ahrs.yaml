@@ -1171,6 +1171,16 @@ items:
   initial: 0.0
   tol: 20000
 
+# GLIDE-WIND (fix-gateway#638): true while WINDSPD/WINDDIR are bad because
+# wind_triangle's gate is closed or settling and carry the wind held from
+# before it closed; false while the wind is live or nothing is held (the
+# computed value goes out); failed with the wind.  Written with them.
+- key: WINDHELD
+  description: Wind is the held pre-turn wind (WINDSPD/WINDDIR bad by the gate)
+  type: bool
+  initial: false
+  tol: 20000
+
 - key: HWIND
   description: Headwind component (positive = headwind, negative = tailwind)
   type: float
