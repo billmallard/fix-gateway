@@ -280,7 +280,10 @@ class Pilot:
         err = ias - self.target
         step = max(-150.0, min(150.0, dt * (8.0 * err + 40.0 * rate)))
         self.vvi = max(-2500.0, min(1200.0, self.vvi + step))
-        if ias < self.target - 6.0:
+        # Slow in the glide: steepen at once. Only with the engine failed: in
+        # the climb under power it drove a 92-122 KIAS porpoise near 750 ft
+        # above the terrain (run1, session adbd039fe206).
+        if self.target == VG and ias < self.target - 6.0:
             self.vvi = min(self.vvi, -1800.0)
         dref("sim/cockpit2/autopilot/vvi_dial_fpm", self.vvi)
 
