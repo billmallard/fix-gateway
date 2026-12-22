@@ -40,6 +40,7 @@ import os
 import shutil
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -403,8 +404,8 @@ if a.xplane:
             "dataref_hz": 20,
             "datarefs": {
                 # attitude against the local vertical (XPDUP1), true track,
-                # magnetic heading; YAW carries the true heading only so the
-                # kit can make MAGVAR = HEAD - YAW (MAG = TRUE + VAR).
+                # magnetic heading; YAW is the true heading for the log only
+                # (clamped to +/-180), MAGVAR comes from magvar() below.
                 "ROLL": "sim/flightmodel/position/true_phi",
                 "PITCH": "sim/flightmodel/position/true_theta",
                 "HEAD": "sim/flightmodel/position/mag_psi",
@@ -454,12 +455,30 @@ for p in plugins:
 
 
 def magvar():
-    """--xplane: MAGVAR from the sim's own two headings."""
+    """--xplane: MAGVAR from the sim's own two headings, read on a UDP RREF
+    socket of this kit's own. Not from the YAW key: it is clamped to +/-180,
+    so past a true heading of 180 the variation ran to its 30 deg limit and
+    HDG flew the bug 30 deg off (found on FGCMON's X-Plane runs, AER-8623)."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    for i, path in enumerate(("sim/flightmodel/position/psi",
+                              "sim/flightmodel/position/mag_psi")):
+        sock.sendto(struct.pack("<4sxii400s", b"RREF", 2, i, path.encode()),
+                    (a.xplane, a.xplane_port))
+    sock.settimeout(1.0)
+    hdg = {}
     while True:
-        h, y = fixdb.read("HEAD"), fixdb.read("YAW")
-        if not (h[2] or y[2]):
-            fixdb.write("MAGVAR", round((h[0] - y[0] + 180.0) % 360.0 - 180.0, 2))
-        time.sleep(0.5)
+        try:
+            data, _ = sock.recvfrom(4096)
+        except socket.timeout:
+            continue
+        if data[:4] != b"RREF":
+            continue
+        body = data[5:]
+        for off in range(0, len(body) - 7, 8):
+            i, v = struct.unpack("<if", body[off:off + 8])
+            hdg[i] = v
+        if 0 in hdg and 1 in hdg:
+            fixdb.write("MAGVAR", round((hdg[1] - hdg[0] + 180.0) % 360.0 - 180.0, 2))
 
 
 if a.xplane:
