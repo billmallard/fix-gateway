@@ -71,14 +71,44 @@ the engine's arc bank. Every step passed.
 | turn at C, 60 deg right after the edit | 0.251 nm | 0.041 nm |
 | direct-to E, the 92 deg turn onto the new line | 0.49 nm | 0.23 nm |
 
-## The X-Plane session
+## `xp1/`: the X-Plane session (2026-12-22, session 0bf7ea5b3a33)
 
-Not flown yet: the sim window is 05:00 to 12:00 UTC. `orchestrate.sh` is the run, with
-NAV pressed on the Tessera (`--tessera /dev/tessera`): the private gateway runs its own
-tessera plugin on the AUTOPILOT page, and `session.py` writes the firmware's
-`AD_PRESS 13` (the NAV tile) to the panel, the queue a finger's tap goes into, so the
-APCMD line comes from the panel through the plugin. The bench gateway holds the panel,
-so `orchestrate.sh` stops it for the session and starts it again on exit.
+X-Plane 12's SR22 as the airframe, ArduPlane 4.7.2 SITL as the inner loop
+(`--xplane`, AFC8b's SR22 tune), this tree's private gateway at `68173fd4` with
+the panel on its tessera plugin, `nav_bank_floor_deg` 0 (HDG's rule). Flown early
+on Bill's go-ahead (2026-12-22 23:35Z), with the bench window opened for it.
+Released 23:44:41Z, driver done 23:52:21Z. Every step passed (`summary.json`).
+
+    KEY=<beelink key> OUTD=$PWD/xp1 sh orchestrate.sh xp1
+    python3 strips.py xp1 xp1/sitlnav1 "<title>"
+
+- **Pressed on the Tessera:** `session.py` wrote `AD_PRESS 13` (the NAV tile) to
+  `/dev/tessera`; the tessera plugin sent `APCMD` "3 NAV" (`xp1.out`, "PANEL") and
+  NAV armed over HDG. It is a scripted press into the panel's own queue, not a finger.
+- **X-Plane's own track against our engine's:** the EFIS position (`LAT`/`LONG`
+  from X-Plane through SITL) lies within 0.009 nm of X-Plane's own ground track
+  (`truth.jsonl`) at every point, median 0.005 nm, so on the map the truth line
+  sits under the GPS track.
+- **The airplane:** 7,792 to 7,832 ft in ALT, 130 to 141 KIAS (146 to 158 kt over
+  the ground), at most 24.1 deg of bank, wind under 4 kt, no bench guard tripped.
+
+| | X-Plane SR22, 130-141 KIAS |
+|---|---|
+| NAV arms over HDG, 1.0 nm off the leg | armed at once |
+| capture | at -0.81 nm; 60 s later 0.032 nm |
+| turn at B, 90 deg right | peak 0.294 nm |
+| edit in flight: X added after C, so C turns 60 deg right, not 60 left | flown without leaving GPS; peak 0.132 nm |
+| direct-to E, an 83 deg turn onto the new line | flown without leaving GPS; peak 0.793 nm |
+| past E | "NAV lost: past the last waypoint", ROL, wings level (-0.2 deg) |
+| DISC | APENG false, `APDISCSRC` PILOT |
+
+The turns peak wider than on the stand-in at 130 kt (0.10 nm at a 90 deg turn).
+In the track strip, ArduPlane's track follows the course NAV sends about 10 s
+behind, so the airplane rolls in late and runs past the arc. The direct-to's
+course is drawn from the airplane's position at the press, so its whole 83 deg
+turn, about 0.6 nm in radius at 23 deg bank and this speed, is flown after the
+line starts; the 0.79 nm is that turn plus the roll-in, then NAV brings it back
+to the line within about 60 s.
 
 ## `beelink-dry2/`: the X-Plane kit dry-run on the Beelink, with the panel (2026-12-21)
 
