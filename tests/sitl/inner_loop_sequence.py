@@ -2,6 +2,7 @@
 #
 #  FGCCI (fix-gateway#620): the inner-loop sequence, flown through FGC1's
 #  interface on any inner loop (doc/flight_guidance.md sections 3 and 3.5).
+#  THR0a (fix-gateway#654): a descent after a level hold.
 #
 """One scripted sequence through the inner-loop interface, and its checks.
 
@@ -18,7 +19,11 @@ interface (section 3.5). Nothing here names ArduPilot, and
    left back to the first heading.
 3. A climb rate change and back: VS +500 to 300 ft up, then VS -500 to the
    first altitude.
-4. Release.
+4. A descent after a level hold: ALT at the first altitude for 60 s, then
+   VS -500 to 300 ft below it. The descent in 3 follows the climb within
+   seconds; THR0 (AER-8617) found an inner loop that flies that one and never
+   starts a descent after a hold, so the sequence flies both.
+5. Release.
 
 While engaged, the held targets are sent again at 2 Hz with a new seq, as the
 guidance computer does. Each check has a time limit, and the measured time is
@@ -74,6 +79,8 @@ LIMIT_FT = 50.0
 OVERSHOOT_FT = 100.0    # the airplane never past a VS limit by more than this
 SETTLE_S = 10.0         # the airplane holds the limit this long, VS within SETTLED_FPM
 SETTLED_FPM = 200.0
+HOLD_S = 60.0           # a level hold before the descent after it (THR0)
+HOLD_FT = 100.0         # the hold within this of the altitude commanded
 
 
 def wrap180(deg):
@@ -180,6 +187,9 @@ class Sequence:
             a0 = int(round(self.num("ALT")))
             self.rate(+RATE, a0 + CLIMB, "climb %d fpm, %d ft up" % (RATE, CLIMB))
             self.rate(-RATE, a0, "descend %d fpm, back to %d ft" % (RATE, a0))
+            self.level(a0, "hold %d ft for %d s" % (a0, HOLD_S))
+            self.rate(-RATE, a0 - CLIMB, "descend %d fpm after the %d s hold, to %d ft" % (
+                RATE, HOLD_S, a0 - CLIMB))
         self.release()
         return self.results
 
@@ -297,6 +307,25 @@ class Sequence:
                        worst_ft=round(far[0], 1), VS=self.num("VS"))
         self.check("%s: never past %d ft by %g ft" % (name, limit, OVERSHOOT_FT),
                    worst[0] <= OVERSHOOT_FT, overshoot_ft=round(max(0.0, worst[0]), 1))
+
+    def level(self, alt, name):
+        """ALT at ``alt`` for HOLD_S, judged against the altitude commanded,
+        not the one it started at (THR0: a descent that stopped short, then
+        held, sat "within 1 ft" of where it stopped)."""
+        tgt = Target("ALT", (int(alt),))
+        self.target(tgt)
+        far = [0.0]
+
+        def held():
+            far[0] = max(far[0], abs(self.num("ALT") - alt))
+
+        echo = self.until(lambda: self.echoed(tgt, "ILVERT"), ECHO_S, held)
+        self.check("%s: ILVERT echoes %s" % (name, tgt), echo is not None, s=echo,
+                   limit_s=ECHO_S, ILVERT=self.text("ILVERT"))
+        self.hold(HOLD_S, held)
+        self.check("%s: within %g ft of %d ft" % (name, HOLD_FT, alt),
+                   far[0] < HOLD_FT and abs(self.num("VS")) < SETTLED_FPM,
+                   worst_ft=round(far[0], 1), VS=self.num("VS"))
 
     def release(self):
         self.engaged = False

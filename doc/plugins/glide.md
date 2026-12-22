@@ -62,27 +62,43 @@ ticks, so a new leader needs nothing handed over.
 | `0x01` | NO PERF | `glide_ratio`, `arrival_height_ft`, `turn_bank_deg` or `IAS.Vg` unset |
 | `0x02` | NO POSITION | `LAT`, `LONG` or `TRACK` old, bad, failed or never written |
 | `0x04` | NO HEIGHT | `TALT` the same. There is no fallback to `ALT` |
-| `0x08` | NO WIND | `WINDSPD` or `WINDDIR` the same. There is no still-air ring |
+| `0x08` | NO WIND | `WINDSPD` or `WINDDIR` the same, unless the wind is held (`0x80`). There is no still-air ring |
 | `0x10` | NO AIR DATA | `DALT` or `MAGVAR` the same |
 | `0x20` | NO TERRAIN | The march needs a tile that is neither installed nor listed as ocean |
 | `0x40` | NO AIRPORTS | The airports pack is missing, lacks the `airports` or `runways` table, carries a `pack_meta` kind other than `navdata`, or a query fails. The ring still stands |
+| `0x80` | WIND HELD | The ring and the list use the wind WIND2 holds from before a turn (`WINDHELD` true). The ring still stands |
 
 When any of bits `0x02` to `0x10` is set the march does not run, so
 NO TERRAIN cannot also be set.
 
-**In a turn there is no ring, for now. That rule is superseded and is not to be
-reinstated.** Today the compute stage's `windTriangle` (WIND2) flags `WINDSPD`
-and `WINDDIR` bad above 10 deg of bank, or with the ball out, and for 5 s
-after. It holds the last value with the flag. The glide plugin reads a flagged
-wind as no wind (frozen decision (d), AER-8468), so the ring and the list go
-for the turn and those 5 s. On the X-Plane bench that was 33.1 s through an
-82 deg turn toward the field (`doc/evidence/aer-8478-glide3-xplane`).
+**In a turn the ring stays up, on the held wind** (Bill's ruling of
+2026-12-20, card a2bee612 on AER-8478; GLIDE-WIND, fix-gateway#638). It
+supersedes the old rule that a flagged wind is no ring in a turn (frozen
+decision (d) as first ratified, AER-8468), which lost the ring and the list
+for 33.1 s through an 82 deg turn toward the field on the X-Plane bench
+(`doc/evidence/aer-8478-glide3-xplane`).
 
-Bill reversed that rule on 2026-12-20 (card a2bee612 on AER-8478): in a bank,
-the ring and the list stay up, computed with WIND2's held wind and marked as
-held. Garmin and Xavion keep theirs up in a turn, and some inaccuracy from the
-turn is accepted. The change is the BACKLOG row GLIDE-WIND. Until it lands,
-the plugin behaves as above.
+The compute stage's `windTriangle` (WIND2) flags `WINDSPD` and `WINDDIR` bad
+above 10 deg of bank, or with the ball out, and for 5 s after. While it does,
+it holds the last good wind from before the turn and sets `WINDHELD` true.
+The glide plugin computes the ring and the list with that wind and sets
+`0x80` WIND HELD. It uses a bad wind only when `WINDSPD` and `WINDDIR` are
+bad but not old or failed, and `WINDHELD` is fresh and true. Any other bad
+wind is NO WIND, including the computed (phantom) wind WIND2 sends in a turn
+with nothing held, from power-on or after a failure (`WINDHELD` false). The
+plugin does not track the turn itself: `WINDHELD` is WIND2's state on the
+bus.
+
+There is no age cap on the held wind (Bill, 2026-12-22): in an orbit or a
+spiral the ring stays on the wind from before the turn for as long as the
+turn lasts, and `0x80` tells the pilot so. Wind changes more with altitude
+than with time, so if a limit is ever needed it is on the height lost since
+the wind was held, and it comes back to Bill as its own ruling
+(fix-gateway#638).
+
+A compute config from before GLIDE-WIND (an edited `compute.yaml` that
+keeps `output: ["WINDSPD", "WINDDIR"]`) never writes `WINDHELD`, so in a
+turn the plugin reads NO WIND, as it did before.
 
 ## The computation
 
