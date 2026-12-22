@@ -20,6 +20,14 @@ mutants = {
             return
         if self.hbeat is None:''', '''        if self.hbeat is None:'''),
  "limit not held to ack": (C, "        if self.limit and not self.disc_latched:", "        if self.limit:"),
+ "moving target not followed": (C, "        w.target(want, now)\n", "        w.deg = want\n"),
+ "hold rule on a moving target": (M, "        if self.moved is not None and now - self.moved < TARGET_STEADY_S:", "        if False:"),
+ "moving: no wrong-way rule": (M, """        if self.wrong.held(away, now) >= WRONG_WAY_S:
+            return "wrong", "turning the wrong way"
+        if self.idle""", """        if False:
+            return "wrong", "turning the wrong way"
+        if self.idle"""),
+ "moving: no no-bank rule": (M, "        if self.idle.held(not toward, now) >= TURN_EXPECT_S:", "        if False:"),
 }
 only = sys.argv[1:]
 for name,(f,a,b) in mutants.items():
