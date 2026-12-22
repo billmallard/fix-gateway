@@ -60,6 +60,8 @@ class Flight:
         w("ALT", round(il.alt_ft, 1))
         w("VS", round(il.vs_fpm, 1))
         w("TAS", il.tas_kt)
+        # IAS is TAS at the stand-in's sea level unless a test sets ``ias``.
+        w("IAS", il.tas_kt if getattr(self, "ias", None) is None else self.ias)
         w("MAGVAR", self.magvar)
 
     def step(self, seconds=DT):

@@ -270,17 +270,127 @@ def test_fly_by_turns_follow_the_engines_arc(nav_flight):
     assert f.r("APENG") is True
 
 
+SLOW_FLOOR = {"nav_bank_floor_deg": 15.0, "nav_floor_vs_kias": 37.0}
+
+
 @pytest.mark.parametrize("floor, worst", [(0.0, (0.10, 0.20)), (15.0, (0.0, 0.05))])
 def test_slow_nav_flies_the_arc_only_with_the_bank_floor(nav_flight, floor, worst):
     # At 56 KTAS standard rate is 8.7 deg, less than the 15 deg the engine
     # sizes its fly-by arcs at: with HDG's rule NAV swings wide of the arc;
-    # nav_bank_floor_deg 15 lets it bank as the arc needs.
-    f = nav_flight(tas=56.0, config={"nav_bank_floor_deg": floor})
+    # nav_bank_floor_deg 15 lets it bank as the arc needs, here with a
+    # stall speed of 37 kt, so 56 KIAS is past the gate (54.7 KIAS).
+    f = nav_flight(tas=56.0, config=SLOW_FLOOR if floor else {})
     f.engage()
     f.nav()
     assert f.il.lat.values[1] == (8.7 if floor == 0.0 else 15.0)
     f.until(lambda: f.leg() == 3 and f.il.t > 60.0 and abs(f.xtk()) < 0.01, 900.0, "on B -> C")
     assert worst[0] <= f.peaks[3] < worst[1], f.peaks
+
+
+# --------------------------------------------------------------------------
+# The floor's stall gate (Bill, 2026-12-22; reviews AER-8655, AER-8656)
+# --------------------------------------------------------------------------
+def test_the_stall_gate_arithmetic():
+    # acos((k * Vs / IAS)^2): 15 deg first allowed at 1.4245 Vs (64.1 KIAS
+    # on Vs 45), nothing at or below k * Vs.
+    assert laws.floor_gate_kt(15.0, 45.0) == pytest.approx(64.10, abs=0.01)
+    assert laws.stall_bank(laws.floor_gate_kt(15.0, 45.0), 45.0) == pytest.approx(15.0)
+    assert laws.stall_bank(62.0, 45.0) == 0.0
+    assert laws.stall_bank(1.4 * 45.0, 45.0) == pytest.approx(0.0, abs=0.01)
+    assert laws.stall_bank(64.0, 45.0) < 15.0 < laws.stall_bank(66.0, 45.0)
+    assert laws.stall_bank(80.0, 45.0, k=1.3) > laws.stall_bank(80.0, 45.0)
+    # The gate's IAS falls at once and rises over 2 s.
+    assert laws.ias_for_gate(60.0, 50.0, 0.1) == 50.0
+    assert laws.ias_for_gate(50.0, 60.0, 0.1) == pytest.approx(50.5)
+    assert laws.ias_for_gate(50.0, 60.0, 5.0) == 60.0
+    assert laws.ias_for_gate(None, 60.0, 0.0) == 60.0
+
+
+def test_no_valid_tas_caps_the_bank_at_15_not_bank_max(nav_flight, database):
+    # It was bank_max, 25 deg: the largest bank when the speed is unknown.
+    assert laws.bank_limit(None) == 15.0
+    assert laws.bank_limit(0.0) == 15.0
+    assert laws.bank_limit(None, bank_max=10.0) == 10.0
+    f = nav_flight()
+    database.get_raw_item("TAS").bad = True
+    inp = f.gc._inputs()
+    assert inp["TAS"] is None
+    assert f.gc._bank(inp) == 15.0
+
+
+def slow_nav(nav_flight, config, **kw):
+    f = nav_flight(tas=56.0, config=config, **kw)
+    f.engage()
+    f.nav()
+    f.step(3.0)
+    return f
+
+
+def bank_sent(f):
+    return f.il.lat.values[1]
+
+
+@pytest.mark.parametrize("config, why", [
+    ({"nav_bank_floor_deg": 15.0}, "no stall speed stated"),
+    (dict(SLOW_FLOOR, nav_floor_k=1.25), "k below 1.3"),
+])
+def test_the_floor_stays_off_unless_stated_soundly(nav_flight, caplog, config, why):
+    f = slow_nav(nav_flight, config)
+    assert bank_sent(f) == 8.7, why
+    assert "floor off" in caplog.text
+
+
+def test_the_profile_stall_speed_wins_when_higher(nav_flight, database, caplog):
+    # IAS.Vs 45 against a stated 37: the gate is 66.1 KIAS, so at 56 the
+    # floor stays shut and NAV keeps standard rate.
+    database.get_raw_item("IAS").set_aux_value("Vs", 45.0)
+    f = slow_nav(nav_flight, SLOW_FLOOR)
+    assert bank_sent(f) == 8.7
+    assert "IAS.Vs 45.0 above nav_floor_vs_kias 37.0" in caplog.text
+
+
+def test_vs0_above_vs_is_bad_data_and_turns_the_floor_off(nav_flight, database, caplog):
+    item = database.get_raw_item("IAS")
+    item.set_aux_value("Vs", 30.0)
+    item.set_aux_value("Vs0", 35.0)
+    f = slow_nav(nav_flight, SLOW_FLOOR)
+    assert bank_sent(f) == 8.7
+    assert "IAS.Vs0 35.0 above IAS.Vs 30.0: NAV floor off" in caplog.text
+
+
+def test_no_valid_ias_means_hdgs_rule(nav_flight, database):
+    f = slow_nav(nav_flight, SLOW_FLOOR)
+    assert bank_sent(f) == 15.0
+    database.get_raw_item("IAS").fail = True
+    f.step(2.0)
+    assert bank_sent(f) == 8.7
+
+
+def test_the_floor_follows_the_stall_margin_down_and_reopens_above_its_gate(nav_flight):
+    # Vs 37, k 1.4: the gate for 15 deg is 52.7 KIAS, open from 54.7.
+    # TAS stays 56 (standard rate 8.7 deg); only IAS moves.
+    f = slow_nav(nav_flight, SLOW_FLOOR)
+    assert bank_sent(f) == 15.0
+    f.ias = 53.0                    # acos((51.8 / 53)^2) = 17.2: still 15
+    f.step(2.0)
+    assert bank_sent(f) == 15.0
+    f.ias = 52.2                    # 10.0 deg: between standard rate and 15
+    f.step(2.0)
+    assert bank_sent(f) == pytest.approx(10.0, abs=0.2)
+    f.ias = 52.0                    # 7.1 deg, under standard rate: shut
+    f.step(2.0)
+    assert bank_sent(f) == 8.7
+    f.ias = 54.0                    # past the gate, short of the opening
+    f.step(5.0)
+    assert bank_sent(f) == 8.7
+    f.ias = 56.0                    # a rise is taken over 2 s
+    f.step(0.3)
+    assert bank_sent(f) == 8.7
+    f.step(5.0)
+    assert bank_sent(f) == 15.0
+    f.ias = 50.0                    # a fall at once
+    f.step(1.0)
+    assert bank_sent(f) == 8.7
 
 
 def test_a_direct_to_is_flown_at_once_without_leaving_gps(nav_flight):

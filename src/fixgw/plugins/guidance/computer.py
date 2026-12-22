@@ -108,7 +108,7 @@ BUILT = ("AP", "FD", "LVL", "HDG", "NAV", "VS", "ALT", "DISC")
 
 # The EFIS's own sensors the monitor reads (section 7.2).
 MONITORED = ("ROLL", "PITCH", "TRACK", "ALT", "VS")
-INPUTS = MONITORED + ("HEAD", "TAS", "MAGVAR")
+INPUTS = MONITORED + ("HEAD", "TAS", "IAS", "MAGVAR")
 TARGET_KEYS = ("HEADBUG", "ALTSEL", "VSSEL")
 # NAV's navigator (section 4.5, D4): the GPSSRC select outputs, and the
 # engine's state. Optional: with any of them missing from the database NAV
@@ -165,11 +165,29 @@ class Guidance(Adapter):
         self.take_s = float(config.get("take_s", TAKE_S))
         self.lvl_engages = bool(config.get("lvl_engages", True))
         self.nav_lookahead = float(config.get("nav_lookahead_s", laws.NAV_LOOKAHEAD_S))
+        self.no_airspeed_bank = float(config.get("no_airspeed_bank_deg", laws.NO_AIRSPEED_BANK_DEG))
         # NAV's bank may rise to this where standard rate is less, so the
         # inner loop is allowed the bank of the engine's fly-by arc (the
-        # flightplan plugin's turn_bank_deg, 15). 0, the default, keeps HDG's
-        # rule: a safety cue, decision D5.
+        # flightplan plugin's turn_bank_deg, 15), but only as far as the
+        # stall gate allows (Bill, 2026-12-22, AER-8624; reviews AER-8655
+        # and AER-8656). 0, the default, keeps HDG's rule. The floor needs
+        # the stall speed stated with it, never a shipped default.
         self.nav_bank_floor = float(config.get("nav_bank_floor_deg", 0.0))
+        vs = config.get("nav_floor_vs_kias")
+        self.nav_floor_vs = float(vs) if vs not in (None, "") else None
+        self.nav_floor_k = float(config.get("nav_floor_k", laws.NAV_FLOOR_K))
+        if self.nav_bank_floor > 0:
+            if self.nav_floor_vs is None or self.nav_floor_vs <= 0:
+                self.log.warning("guidance: nav_bank_floor_deg without nav_floor_vs_kias: floor off")
+                self.nav_bank_floor = 0.0
+            elif self.nav_floor_k < laws.NAV_FLOOR_K_MIN:
+                self.log.warning("guidance: nav_floor_k %.2f is below %.1f: floor off",
+                                 self.nav_floor_k, laws.NAV_FLOOR_K_MIN)
+                self.nav_bank_floor = 0.0
+        self.gate_ias = None        # the stall gate's IAS (laws.ias_for_gate)
+        self.gate_t = None
+        self.floor_open = False
+        self.floor_note = None      # the last profile complaint logged
         self.pilot_disc_s = float(config.get("pilot_disc_s", self.pilot_disc_s))
         self.trust = {}             # key -> [timestamp, writes since valid]
         self.fd = False             # the flight director on (FDENG)
@@ -253,7 +271,7 @@ class Guidance(Adapter):
 
     def _inputs(self):
         i = {k: self._trusted(k) for k in MONITORED}
-        for k in ("HEAD", "TAS", "MAGVAR"):
+        for k in ("HEAD", "TAS", "IAS", "MAGVAR"):
             i[k] = self._valid(k)
         for k in TARGET_KEYS:
             i[k] = self._target(k)
@@ -341,6 +359,7 @@ class Guidance(Adapter):
         handover = self.leader is False
         self.leader = True
         inp = self._inputs()
+        inp["NAVFLOOR"] = self._nav_floor(inp, now)
         il = self._inner()
         self._watch_inner(il, inp, now, handover)
         for request in self._drain():
@@ -783,7 +802,54 @@ class Guidance(Adapter):
     # Targets to the inner loop
     # ------------------------------------------------------------------
     def _bank(self, inp):
-        return laws.bank_limit(inp["TAS"], self.bank_max, self.std_rate)
+        return laws.bank_limit(inp["TAS"], self.bank_max, self.std_rate, self.no_airspeed_bank)
+
+    def _floor_vs(self):
+        """The stall speed the floor's gate uses: the larger of the one
+        stated with the floor and the profile's ``IAS`` Vs and Vs0 (clean
+        Vs1 is the higher, so it holds in any flap setting). None, floor
+        off, when the profile has Vs0 above Vs: bad data."""
+        aux = getattr(self._item("IAS"), "aux", {}) or {}
+        vs, vs0 = aux.get("Vs"), aux.get("Vs0")
+        note = None
+        if vs is not None and vs0 is not None and vs0 > vs:
+            note = "IAS.Vs0 {} above IAS.Vs {}: NAV floor off".format(vs0, vs)
+            use = None
+        else:
+            use = max([self.nav_floor_vs] + [v for v in (vs, vs0) if v is not None])
+            if use > self.nav_floor_vs:
+                note = "IAS.Vs {} above nav_floor_vs_kias {}: gate uses {}".format(
+                    vs, self.nav_floor_vs, use)
+        if note != self.floor_note:
+            self.floor_note = note
+            if note:
+                self.log.warning("guidance: %s", note)
+        return use
+
+    def _nav_floor(self, inp, now):
+        """The bank NAV's floor allows this cycle: the lesser of the floor
+        and the stall-limited bank acos((k * Vs / IAS)^2), on an IAS that
+        falls at once and rises over 2 s. It opens only once that IAS is
+        NAV_FLOOR_OPEN_KT past the floor's gate, and closes when it adds
+        nothing over standard rate. 0 with no valid IAS or stall speed: a
+        speed gate on when NAV may add load at low speed, not stall
+        protection."""
+        ias = inp["IAS"]
+        vs = self._floor_vs() if self.nav_bank_floor > 0 else None
+        if ias is None or vs is None or ias <= 0:
+            self.gate_ias, self.gate_t, self.floor_open = None, None, False
+            return 0.0
+        dt = 0.0 if self.gate_t is None else now - self.gate_t
+        self.gate_ias = laws.ias_for_gate(self.gate_ias, ias, dt)
+        self.gate_t = now
+        k, floor = self.nav_floor_k, min(self.nav_bank_floor, self.bank_max)
+        allowed = min(floor, laws.stall_bank(self.gate_ias, vs, k))
+        if not self.floor_open:
+            gate = laws.floor_gate_kt(floor, vs, k) + laws.NAV_FLOOR_OPEN_KT
+            self.floor_open = self.gate_ias >= gate
+        elif allowed <= self._bank(inp):
+            self.floor_open = False
+        return round(allowed, 1) if self.floor_open else 0.0
 
     def _lateral(self, inp):
         if not inp["ok"]:
@@ -812,7 +878,7 @@ class Guidance(Adapter):
             if nav is None:
                 return None     # _nav_laws drops to ROL this cycle
             self.nav_trk = round(laws.nav_track(nav.dtk, nav.xtk, nav.gs, self.nav_lookahead), 1) % 360.0
-            return Target("TRK", (self.nav_trk, max(bank, min(self.bank_max, self.nav_bank_floor))))
+            return Target("TRK", (self.nav_trk, max(bank, inp.get("NAVFLOOR", 0.0))))
         return None
 
     def _vertical(self, inp):

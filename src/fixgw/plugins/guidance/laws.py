@@ -21,6 +21,12 @@ KT_TO_MPS = 0.514444
 BANK_MAX_DEG = 25.0     # section 4.3: the lesser of this and standard rate
 STD_RATE_DPS = 3.0
 BANK_FLOOR_DEG = 5.0    # a slow TAS never asks for a turn it cannot see
+NO_AIRSPEED_BANK_DEG = 15.0  # with no valid TAS (Bill, 2026-12-22, AER-8624)
+
+NAV_FLOOR_K = 1.4           # the NAV floor's stall gate: IAS >= k * Vs * sqrt(n)
+NAV_FLOOR_K_MIN = 1.3       # a configured k below this turns the floor off
+NAV_FLOOR_OPEN_KT = 2.0     # the floor opens this far above its gate
+IAS_RISE_S = 2.0            # the gate's IAS: falls at once, rises over this
 
 TURN_AHEAD_DEG = 150.0  # section 4.3: a bug turned past 180 deg
 
@@ -53,15 +59,39 @@ def true_to_mag(true_deg, magvar):
     return (true_deg + magvar) % 360.0
 
 
-def bank_limit(tas_kt, bank_max=BANK_MAX_DEG, rate_dps=STD_RATE_DPS):
+def bank_limit(tas_kt, bank_max=BANK_MAX_DEG, rate_dps=STD_RATE_DPS,
+               no_airspeed=NO_AIRSPEED_BANK_DEG):
     """The lesser of ``bank_max`` and a standard-rate turn at ``tas_kt``
     (bank = atan(V * omega / g); about 17 deg at 110 KTAS). With no true
-    airspeed, ``bank_max``."""
+    airspeed, the lesser of ``bank_max`` and ``no_airspeed``: an unknown
+    speed never gets the largest bank."""
     if tas_kt is None or tas_kt <= 0:
-        return bank_max
+        return min(bank_max, no_airspeed)
     v = tas_kt * KT_TO_MPS
     std = math.degrees(math.atan(v * math.radians(rate_dps) / G_MPS2))
     return round(max(BANK_FLOOR_DEG, min(bank_max, std)), 1)
+
+
+def stall_bank(ias_kt, vs_kt, k=NAV_FLOOR_K):
+    """The largest bank at which ``ias_kt`` >= k * Vs * sqrt(n), n = 1/cos(bank)
+    in a level coordinated turn: acos((k * Vs / IAS)^2), 0 at or below k * Vs."""
+    r = (k * vs_kt / ias_kt) ** 2 if ias_kt > 0 else 1.0
+    if r >= 1.0:
+        return 0.0
+    return math.degrees(math.acos(r))
+
+
+def floor_gate_kt(floor_deg, vs_kt, k=NAV_FLOOR_K):
+    """The IAS at which the stall gate first allows ``floor_deg``."""
+    return k * vs_kt / math.sqrt(math.cos(math.radians(floor_deg)))
+
+
+def ias_for_gate(prev_kt, ias_kt, dt_s, rise_s=IAS_RISE_S):
+    """The IAS the stall gate reads: a fall is taken at once, a rise over
+    ``rise_s``, so a gust never opens the gate early."""
+    if prev_kt is None or ias_kt <= prev_kt:
+        return ias_kt
+    return prev_kt + (ias_kt - prev_kt) * min(1.0, max(0.0, dt_s) / rise_s)
 
 
 def long_way(old_bug, new_bug, heading, turn_dir):
