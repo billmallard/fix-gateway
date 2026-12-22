@@ -53,7 +53,8 @@ class Flight:
             return
         il, w = self.il, self.db.write
         w("ROLL", round(il.bank, 2))
-        w("PITCH", round(il.pitch_cmd if il.engaged else 0.0, 2))
+        hand = getattr(il, "hand", False)       # hand-flown to the bars (FGCFD)
+        w("PITCH", round(il.pitch_cmd if il.engaged or hand else 0.0, 2))
         w("TRACK", round(il.heading % 360.0, 2))
         w("HEAD", round((il.heading + self.magvar) % 360.0, 2))
         w("ALT", round(il.alt_ft, 1))
@@ -276,8 +277,11 @@ def test_a_heading_echoed_but_never_flown_is_a_mistrack(flight):
     f.engage()
     f.press("HDG")
     f.until(lambda: f.r("APLAT") == "HDG", 3.0)
-    f.until(lambda: "mistrack" in f.r("APMSG"), 7.0, "a mistrack")
-    assert f.r("APMSG") == "HDG mistrack: no bank toward the target"
+    f.until(lambda: "HDG mistrack: no bank toward the target" in f.gc.status["mistracks"],
+            7.0, "a mistrack")
+    # FGCFD: the inner loop's 0 deg roll command against the FD law's bank
+    # limit is said first, at 3 s (section 7.2's last row).
+    assert f.gc.status["mistracks"][0] == "HDG mistrack: roll command 17 deg from the FD law's"
     assert f.r("APENG") is True, "a mistrack never disengages (7.2)"
 
 
@@ -531,13 +535,13 @@ def test_a_lost_input_while_engaged_is_said_and_the_autopilot_stays_on(flight, d
 # --------------------------------------------------------------------------
 # APCAPS and the flight director (sections 5, 6)
 # --------------------------------------------------------------------------
-def test_apcaps_is_stage_1_against_the_inner_loops_offer(flight, database):
+def test_apcaps_is_stage_1_and_fd_against_the_inner_loops_offer(flight, database):
     f = flight()
     f.step(0.2)
-    assert f.r("APCAPS") == "AP,LVL,HDG,VS,ALT,DISC"
+    assert f.r("APCAPS") == "AP,FD,LVL,HDG,VS,ALT,DISC"
     f.il.CAPS = ("TRK", "ALT", "VS")
     f.step(0.6)
-    assert f.r("APCAPS") == "AP,LVL,VS,ALT,DISC"
+    assert f.r("APCAPS") == "AP,FD,LVL,VS,ALT,DISC"
     database.get_raw_item("ILENG").timestamp -= 5.0
     database.get_raw_item("ILCAPS").timestamp -= 5.0
     f.gc.tick()
@@ -560,8 +564,14 @@ def test_the_fd_bars_are_the_inner_loops_command(flight, database):
     f.step(1.0)
     assert f.r("FDROLL") == pytest.approx(database.read("ILROLL")[0])
     assert f.r("FDPITCH") == pytest.approx(database.read("ILPITCH")[0])
+    # FGCFD: the flight director stays on after the disconnect, its bars
+    # now from our own laws; FD turns it off, and the bars go old.
     f.press("DISC")
     f.step(0.2)
+    assert f.r("FDENG") is True and f.r("APENG") is False
+    f.press("FD")
+    f.step(0.2)
+    assert f.r("FDENG") is False
     stamp = database.get_raw_item("FDROLL").timestamp
     f.step(1.0)
     assert database.get_raw_item("FDROLL").timestamp == stamp, "bars go old, not frozen"

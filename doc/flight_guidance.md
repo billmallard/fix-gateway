@@ -259,7 +259,7 @@ The mode names are those of `src/fixgw/autopilot_names.py`; the guidance compute
 | `LVL` | `LVL` / `LVL` | engage if off; `TRK` re-taken from the current track until the bank is under 3 deg; `VS 0`, then `ALT` | | never refused while the inner loop is engaged or can engage |
 | `TRK` | | | | deferred (D6): not in `APCAPS` |
 | `APR`, `VNAV` | | | | later stage (section 12): not in `APCAPS` |
-| `FD` | `FDENG` | none | | until row FGCFD: not in `APCAPS` (section 5) |
+| `FD` | `FDENG`; with the autopilot off, `ROL` and `VS` as at an engage (D2) | none | | `FD` with the autopilot engaged: it stays on (section 5) |
 | `YD` | | | | no yaw axis in this design: not in `APCAPS` |
 | `DISC` | `APENG` false, `APDISC` `PILOT` | disengage | | never |
 
@@ -288,8 +288,11 @@ bank angle hold, as acceptable basic modes.
   ask to stop. Setting `VSSEL` makes the guidance computer an external writer of a pilot setting,
   which the register allows with an `echo` cell (`doc/key_writers.md`, "Writers by class"); the
   X-Plane source writes the same key the same way.
-- **With the flight director on**, the autopilot engages in the flight director's active modes,
-  per para 27a(6) (page 14), once row FGCFD exists.
+- **With the flight director on**, the autopilot engages in the flight director's active modes
+  and targets, per para 27a(6) (page 14), the capture included, and `VSSEL` is left as it is (row
+  FGCFD). The flight director itself comes on in `ROL` and `VS` at the current rate, synced to
+  `VSSEL`, the same defaults: AC 25.1329-1C para 28a(1)(e) (page 18) finds vertical speed and
+  heading or bank hold acceptable basic modes at a flight director's engagement.
 - **Engagement outside the normal envelope** is refused, not flown (para 27a note, page 15): a bank
   over 45 deg or a pitch outside +/-20 deg refuses `AP` with "Out of limits: use LVL". `LVL` is the
   one request that engages from there (4.6).
@@ -420,8 +423,11 @@ loop), and the ArduPlane implementation stays a bench tool.
   bank limit; pitch from the vertical target as the current pitch plus the vertical speed error over
   the true airspeed, clamped to +/-15 deg. The same laws run while engaged, and the monitor compares
   them with the inner loop's commands (section 7.2): a large difference means one of them is wrong.
-- **Until FGCFD lands**, `FDENG` follows `APENG`, `FD` is not in `APCAPS`, and the bars show only
-  while the autopilot flies.
+- **The flight director's state** (FGCFD, AER-8622): `FD` with the autopilot off turns it on or
+  off. An engage turns it on, it stays on while the autopilot is engaged ("FD stays on while AP is
+  engaged"), and after any disconnect it stays on in the modes the autopilot had, its bars from our
+  own laws. The gains: 1 deg of bank per deg of heading error; in `ALT`, the height to go over the
+  capture's tau, to at most 1,000 fpm (`laws.fd_roll`, `laws.fd_pitch`, `laws.rate_to_fly`).
 - **Stale is removed, not frozen**: `FDROLL`/`FDPITCH` keep their 1 s tol, and the guidance
   computer writes them only from fresh `IL*` keys. When the inner loop goes quiet the bars go
   (`doc/autopilot_keys.md`, "Stale is removed, not frozen").
@@ -495,7 +501,7 @@ of AC 23.1311-1C para 8.3.2. Two rules follow:
 | heading or track hold | within 5 deg of the target | off by more than 10 deg for 10 s |
 | vertical speed | within 30% or 200 fpm of the target (the larger) after 15 s | outside that for 10 s, or the wrong sign for 5 s |
 | altitude hold | within 100 ft | more than 200 ft off for 5 s |
-| any | the inner loop's commanded attitude within 5 deg of the FD law's (section 5), once FGCFD exists | more than 10 deg apart for 3 s |
+| any | the inner loop's commanded attitude within 5 deg of the FD law's (section 5; built in FGCFD) | more than 10 deg apart for 3 s |
 
 The windows come from AFC8b: steady banks within 0.7 deg of the command, VS within 5% climbing and
 14% descending with a scatter of about 72 fpm, altitude within 1.1 m in a hold, a 5.8 s lag. All

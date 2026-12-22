@@ -1,0 +1,148 @@
+{
+ "steps": [
+  {
+   "name": "caps",
+   "ok": true,
+   "t": 139.3,
+   "caps": "AP,FD,LVL,HDG,VS,ALT,DISC"
+  },
+  {
+   "name": "fd on",
+   "ok": true,
+   "t": 182.3,
+   "mode": [
+    "False",
+    "ROL",
+    "VS",
+    "",
+    "False",
+    ""
+   ],
+   "vssel": "-200"
+  },
+  {
+   "name": "bars, ROL",
+   "ok": true,
+   "t": 192.3,
+   "roll_worst": 0.1,
+   "roll_mean": 0.0,
+   "pitch_worst": 0.1,
+   "pitch_mean": 0.1
+  },
+  {
+   "name": "hdg +60 by hand",
+   "ok": true,
+   "t": 219.8,
+   "bug": 90,
+   "head": 87.32940673828125,
+   "s": 27.3
+  },
+  {
+   "name": "bars, HDG +60",
+   "ok": true,
+   "t": 229.8,
+   "roll_worst": 0.3,
+   "roll_mean": 0.1,
+   "pitch_worst": 0.0,
+   "pitch_mean": 0.0
+  },
+  {
+   "name": "hdg -90 by hand",
+   "ok": true,
+   "t": 270.9,
+   "bug": 0,
+   "head": 2.671196937561035,
+   "s": 41.1
+  },
+  {
+   "name": "bars, HDG -90",
+   "ok": true,
+   "t": 280.9,
+   "roll_worst": 0.3,
+   "roll_mean": 0.2,
+   "pitch_worst": 0.1,
+   "pitch_mean": 0.1
+  },
+  {
+   "name": "capture by hand",
+   "ok": true,
+   "t": 331.8,
+   "altsel": 7900,
+   "altref": "7900"
+  },
+  {
+   "name": "alt hold by hand",
+   "ok": true,
+   "t": 391.9,
+   "worst_ft": 47.2,
+   "held_s": 60.0
+  },
+  {
+   "name": "ap into the fd's modes",
+   "ok": true,
+   "t": 395.7,
+   "mode": [
+    "True",
+    "HDG",
+    "ALT",
+    "",
+    "False",
+    ""
+   ],
+   "altref": "7900"
+  },
+  {
+   "name": "hdg coupled",
+   "ok": true,
+   "t": 411.8,
+   "bug": 30,
+   "head": 27.050106048583984
+  },
+  {
+   "name": "disc: fd stays on",
+   "ok": true,
+   "t": 422.0,
+   "mode": [
+    "False",
+    "HDG",
+    "ALT",
+    "",
+    "False",
+    ""
+   ]
+  },
+  {
+   "name": "hdg by hand after disc",
+   "ok": true,
+   "t": 447.6,
+   "bug": 344,
+   "head": 346.57049560546875
+  },
+  {
+   "name": "bars, after disc",
+   "ok": true,
+   "t": 457.6,
+   "roll_worst": 0.4,
+   "roll_mean": 0.3,
+   "pitch_worst": 0.2,
+   "pitch_mean": 0.2
+  },
+  {
+   "name": "fd off",
+   "ok": true,
+   "t": 459.8,
+   "mode": [
+    "False",
+    "",
+    "",
+    "",
+    "False",
+    ""
+   ]
+  }
+ ],
+ "mistracks": [],
+ "captures": [
+  "capture at 7900 ft: overshoot 0 ft"
+ ]
+}

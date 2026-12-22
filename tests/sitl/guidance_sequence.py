@@ -56,7 +56,7 @@ POLL_S = base.POLL_S
 
 # Limits, the brief's where it has one. The same numbers hold on the stand-in
 # and on SITL's own plane model.
-CAPS = "AP,LVL,HDG,VS,ALT,DISC"     # section 6, stage 1 (D3)
+CAPS = "AP,FD,LVL,HDG,VS,ALT,DISC"  # section 6: stage 1 (D3), and FGCFD's FD
 CAPS_WAIT_S = 60.0
 TAKE_S = 3.0            # 7.1: taken within 2 s; shown within a poll of that
 SHOWN_LAG_S = 0.5       # APENG true with ILENG not true: at most a tick or two
@@ -253,7 +253,7 @@ class Sequence(base.Sequence):
         armed = "ALT" if vssel and (altsel - self.num("ALT")) * vssel > 0 else ""
         self.check("AP: APVERTARM %r" % armed, self.text("APVERTARM") == armed,
                    APVERTARM=self.text("APVERTARM"), VSSEL=vssel, ALTSEL=altsel)
-        self.check("AP: FDENG follows APENG", self.bus.read("FDENG") is True,
+        self.check("AP: the flight director comes on with it", self.bus.read("FDENG") is True,
                    FDENG=self.bus.read("FDENG"))
         self.hold(5.0)
         self.no_mistrack("AP", t0)
@@ -470,9 +470,17 @@ class Sequence(base.Sequence):
         self.check("DISC: the inner loop released, no target held", il is not None, s=il,
                    ILENG=self.bus.read("ILENG"), ILLAT=self.text("ILLAT"),
                    ILVERT=self.text("ILVERT"))
+        # FGCFD: the flight director stays on in the modes the autopilot had
+        # (doc/flight_guidance.md section 5); FD turns it off.
+        modes = (self.text("APLAT"), self.text("APVERT"), self.bus.read("FDENG"))
+        self.check("DISC: the flight director stays on in LVL / LVL",
+                   modes == ("LVL", "LVL", True), shown=modes)
+        self.press("FD")
+        fd_off = self.until(lambda: self.bus.read("FDENG") is False, TAKE_S)
         modes = (self.text("APLAT"), self.text("APVERT"), self.text("APVERTARM"),
                  self.bus.read("APALTCAP"), self.bus.read("FDENG"))
-        self.check("DISC: no mode shown", modes == ("", "", "", False, False), shown=modes)
+        self.check("FD off: no mode shown", fd_off is not None
+                   and modes == ("", "", "", False, False), s=fd_off, shown=modes)
         clear = self.until(lambda: self.bus.read("APDISC") is False, DISC_CLEAR_S)
         self.check("DISC: the pilot's alert clears itself", clear is not None, s=clear,
                    limit_s=DISC_CLEAR_S)

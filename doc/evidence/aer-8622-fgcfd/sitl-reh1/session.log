@@ -1,0 +1,119 @@
+16:15:02Z     1.0 SITL: /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8093/sitl/arduplane.official -w --defaults /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8093/sitl/plane.parm,/paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8622/fgw/doc/evidence/aer-8434-sitlap1/sitlap1.parm -I 13 -M plane -O 34.4258,-119.8403,3,250
+16:15:06Z     5.6 pilot link up
+16:15:06Z     5.8 param TKOFF_ALT = 400.0
+16:15:06Z     5.9 param TKOFF_THR_MAX = 100.0
+16:15:06Z     5.9 ArduPlane: Arm: System not initialised
+16:15:07Z     6.3 ArduPlane: Barometer 1 calibration complete
+16:15:07Z     6.3 ArduPlane: Barometer 2 calibration complete
+16:15:07Z     6.3 ArduPlane: Airspeed 1 calibration started
+16:15:07Z     6.3 ArduPlane: ArduPilot Ready
+16:15:07Z     6.3 ArduPlane: AHRS: DCM active
+16:15:07Z     6.3 ArduPlane: Throttle failsafe off
+16:15:08Z     7.9 TIMEOUT: armed
+16:15:08Z     7.9 ArduPlane: Arm: Accels inconsistent
+16:15:08Z     7.9 ArduPlane: Arm: AHRS: waiting for home
+16:15:08Z     7.9 ArduPlane: Arm: Airspeed: 1 pre-flight calibration in progres
+16:15:08Z     7.9 ArduPlane: s
+16:15:09Z     7.9 ArduPlane: Airspeed 1 calibrated
+16:15:10Z     9.9 TIMEOUT: armed
+16:15:11Z    10.0 ArduPlane: Arm: Accels inconsistent
+16:15:11Z    10.0 ArduPlane: Arm: AHRS: waiting for home
+16:15:13Z    12.0 TIMEOUT: armed
+16:15:13Z    12.0 ArduPlane: Arm: Accels inconsistent
+16:15:13Z    12.0 ArduPlane: Arm: AHRS: waiting for home
+16:15:14Z    13.6 ArduPlane: GPS 1: probing for u-blox at 230400 baud
+16:15:14Z    13.6 ArduPlane: GPS 1: detected u-blox
+16:15:15Z    14.0 TIMEOUT: armed
+16:15:15Z    14.0 ArduPlane: EKF2 IMU0 MAG0 initial yaw alignment complete
+16:15:15Z    14.0 ArduPlane: EKF2 IMU1 MAG0 initial yaw alignment complete
+16:15:15Z    14.0 ArduPlane: Arm: Accels inconsistent
+16:15:15Z    14.0 ArduPlane: Arm: AHRS: waiting for home
+16:15:15Z    14.8 ArduPlane: EKF3 IMU0 initialised
+16:15:15Z    14.8 ArduPlane: EKF3 IMU1 initialised
+16:15:17Z    16.0 TIMEOUT: armed
+16:15:17Z    16.1 ArduPlane: Arm: Accels inconsistent
+16:15:17Z    16.7 ArduPlane: EKF3 IMU0 tilt alignment complete
+16:15:17Z    16.7 ArduPlane: EKF3 IMU1 tilt alignment complete
+16:15:17Z    16.8 ArduPlane: EKF3 IMU0 MAG0 initial yaw alignment complete
+16:15:17Z    16.8 ArduPlane: EKF3 IMU1 MAG0 initial yaw alignment complete
+16:15:19Z    18.1 TIMEOUT: armed
+16:15:19Z    18.1 ArduPlane: Arm: Gyros inconsistent
+16:15:20Z    19.3 ArduPlane: EKF2 IMU0 tilt alignment complete
+16:15:20Z    19.3 ArduPlane: EKF2 IMU1 tilt alignment complete
+16:15:21Z    20.1 TIMEOUT: armed
+16:15:21Z    20.1 ArduPlane: Arm: Gyros inconsistent
+16:15:23Z    22.1 TIMEOUT: armed
+16:15:23Z    22.1 ArduPlane: Arm: Gyros inconsistent
+16:15:25Z    24.0 ArduPlane: EKF2 IMU0 origin set
+16:15:25Z    24.0 ArduPlane: EKF2 IMU1 origin set
+16:15:25Z    24.0 ArduPlane: EKF3 IMU0 origin set
+16:15:25Z    24.0 ArduPlane: EKF3 IMU1 origin set
+16:15:25Z    24.0 ArduPlane: Field Elevation Set: 3m
+16:15:25Z    24.1 TIMEOUT: armed
+16:15:25Z    24.1 ArduPlane: Arm: Gyros inconsistent
+16:15:26Z    25.0 ArduPlane: EKF3 IMU0 is using GPS
+16:15:26Z    25.0 ArduPlane: EKF3 IMU1 is using GPS
+16:15:26Z    25.0 ArduPlane: AHRS: EKF3 active
+16:15:27Z    26.1 TIMEOUT: armed
+16:15:27Z    26.1 ArduPlane: Arm: Gyros inconsistent
+16:15:29Z    28.1 TIMEOUT: armed
+16:15:29Z    28.1 ArduPlane: Throttle armed
+16:15:29Z    28.7 pilot: takeoff to 400 m
+16:15:29Z    28.8 ArduPlane: Armed AUTO, xaccel = 0.0 m/s/s, waiting 0.2 sec
+16:15:30Z    29.0 ArduPlane: Triggered AUTO. GPS speed = 0.0
+16:15:31Z    30.0 ArduPlane: Takeoff to 400m for 200.0m heading 250.1 deg
+16:15:31Z    30.2 ArduPlane: Autoland direction= 250
+16:15:43Z    42.3 ArduPlane: EKF2 IMU0 is using GPS
+16:15:43Z    42.3 ArduPlane: EKF2 IMU1 is using GPS
+16:16:47Z   106.1 param SERVO3_FUNCTION = 1.0
+16:16:47Z   106.1 pilot: FBWA, the lever at 75%; ArduPlane holds no throttle
+16:16:54Z   113.2 gateway up: netfix 127.0.0.1:3497
+16:17:03Z   122.4 ok: APCAPS offers AP | ('False', '', '', '', 'False', '')
+16:17:03Z   122.4 step: caps ok {'caps': 'AP,FD,LVL,HDG,VS,ALT,DISC'}
+16:17:04Z   123.0 pilot: stick limits {'roll_max': 65.0, 'pitch_max': 25.0, 'pitch_min': -20.0}
+16:17:04Z   123.0 READY: release the bench hold, then touch /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8622/runs/reh1/GO
+16:17:04Z   123.0 GO
+16:17:04Z   123.0 ok: the sim runs | ('False', '', '', '', 'False', '')
+16:17:27Z   146.0 pilot: stick pitch 1700 moved pitch -0.0 -> 9.7: sign +1
+16:17:35Z   154.0 HEAD: HEADBUG = 37
+16:17:35Z   154.0 HEAD: ALTSEL = 3600
+16:17:35Z   154.0 HEAD: press FD
+16:17:35Z   154.2 ok: FD on | ('False', 'ROL', 'VS', 'ALT', 'False', '')
+16:17:35Z   154.2 step: fd on ok {'mode': ('False', 'ROL', 'VS', 'ALT', 'False', ''), 'vssel': '400'}
+16:17:35Z   154.2 pilot: flying the bars
+16:17:45Z   164.3 step: bars, ROL ok {'roll_worst': 0.2, 'roll_mean': 0.1, 'pitch_worst': 0.6, 'pitch_mean': 0.1}
+16:17:45Z   164.3 HEAD: HEADBUG = 97
+16:17:45Z   164.3 HEAD: press HDG
+16:17:45Z   164.5 ok: HDG shown | ('False', 'HDG', 'VS', 'ALT', 'False', '')
+16:18:14Z   193.1 ok: on heading 97 by hand | ('False', 'HDG', 'VS', 'ALT', 'False', '')
+16:18:14Z   193.1 step: hdg +60 by hand ok {'bug': 97, 'head': 94.49, 's': 28.6}
+16:18:24Z   203.2 step: bars, HDG +60 ok {'roll_worst': 0.5, 'roll_mean': 0.2, 'pitch_worst': 0.2, 'pitch_mean': 0.1}
+16:18:24Z   203.2 HEAD: HEADBUG = 7
+16:19:07Z   246.1 ok: on heading 7 by hand | ('False', 'HDG', 'VS', 'ALT', 'False', '')
+16:19:07Z   246.1 step: hdg -90 by hand ok {'bug': 7, 'head': 9.3, 's': 42.9}
+16:19:17Z   256.2 step: bars, HDG -90 ok {'roll_worst': 0.6, 'roll_mean': 0.2, 'pitch_worst': 0.4, 'pitch_mean': 0.1}
+16:19:17Z   256.2 HEAD: ALTSEL = 2600
+16:19:17Z   256.2 HEAD: VSSEL = 400
+16:19:17Z   256.2 ok: ALT armed | ('False', 'HDG', 'VS', 'ALT', 'False', '')
+16:19:52Z   291.6 ok: capture starts | ('False', 'HDG', 'VS', '', 'True', '')
+16:20:00Z   299.7 ok: captured: ALT at ALT SEL, by hand | ('False', 'HDG', 'ALT', '', 'False', '')
+16:20:00Z   299.7 step: capture by hand ok {'altsel': 2600, 'altref': '2600'}
+16:20:31Z   330.0 step: alt hold by hand ok {'worst_ft': 36.7, 'held_s': 30.0}
+16:20:31Z   330.0 HEAD: HEADBUG = 37
+16:20:34Z   333.0 HEAD: press AP
+16:20:34Z   333.8 ok: AP engaged | ('True', 'HDG', 'ALT', '', 'False', '')
+16:20:34Z   333.8 step: ap into the fd's modes ok {'mode': ('True', 'HDG', 'ALT', '', 'False', ''), 'altref': '2600'}
+16:20:46Z   345.8 ok: on heading 37, coupled | ('True', 'HDG', 'ALT', '', 'False', '')
+16:20:46Z   345.8 step: hdg coupled ok {'bug': 37, 'head': 34.14}
+16:20:56Z   355.8 HEAD: press DISC
+16:20:57Z   356.0 ok: disconnected | ('False', 'HDG', 'ALT', '', 'False', '')
+16:20:57Z   356.0 step: disc: fd stays on ok {'mode': ('False', 'HDG', 'ALT', '', 'False', '')}
+16:20:57Z   356.2 pilot: hands on (FBWA)
+16:20:57Z   356.2 HEAD: HEADBUG = 352
+16:21:19Z   378.7 ok: on heading 352 by hand after the disconnect | ('False', 'HDG', 'ALT', '', 'False', '')
+16:21:19Z   378.7 step: hdg by hand after disc ok {'bug': 352, 'head': 354.53}
+16:21:29Z   388.8 step: bars, after disc ok {'roll_worst': 0.4, 'roll_mean': 0.1, 'pitch_worst': 0.4, 'pitch_mean': 0.2}
+16:21:29Z   388.8 HEAD: press FD
+16:21:30Z   389.0 ok: FD off | ('False', '', '', '', 'False', '')
+16:21:32Z   391.0 step: fd off ok {'mode': ('False', '', '', '', 'False', '')}
+16:21:32Z   391.0 summary: {"steps": [{"name": "caps", "ok": true, "t": 122.4, "caps": "AP,FD,LVL,HDG,VS,ALT,DISC"}, {"name": "fd on", "ok": true, "t": 154.2, "mode": ["False", "ROL", "VS", "ALT", "False", ""], "vssel": "400"}, {"name": "bars, ROL", "ok": true, "t": 164.3, "roll_worst": 0.2, "roll_mean": 0.1, "pitch_worst": 0.6, "pitch_mean": 0.1}, {"name": "hdg +60 by hand", "ok": true, "t": 193.1, "bug": 97, "head": 94.49, "s": 28.6}, {"name": "bars, HDG +60", "ok": true, "t": 203.2, "roll_worst": 0.5, "roll_mean": 0.2, "pitch_worst": 0.2, "pitch_mean": 0.1}, {"name": "hdg -90 by hand", "ok": true, "t": 246.1, "bug": 7, "head": 9.3, "s": 42.9}, {"name": "bars, HDG -90", "ok": true, "t": 256.2, "roll_worst": 0.6, "roll_mean": 0.2, "pitch_worst": 0.4, "pitch_mean": 0.1}, {"name": "capture by hand", "ok": true, "t": 299.7, "altsel": 2600, "altref": "2600"}, {"name": "alt hold by hand", "ok": true, "t": 330.0, "worst_ft": 36.7, "held_s": 30.0}, {"name": "ap into the fd's modes", "ok": true, "t": 333.8, "mode": ["True", "HDG", "ALT", "", "False", ""], "altref": "2600"}, {"name": "hdg coupled", "ok": true, "t": 345.8, "bug": 37, "head": 34.14}, {"name": "disc: fd stays on", "ok": true, "t": 356.0, "mode": ["False", "HDG", "ALT", "", "False", ""]}, {"name": "hdg by hand after disc", "ok": true, "t": 378.7, "bug": 352, "head": 354.53}, {"name": "bars, after disc", "ok": true, "t": 388.8, "roll_worst": 0.4, "roll_mean": 0.1, "pitch_worst": 0.4, "pitch_mean": 0.2}, {"name": "fd off", "ok": true, "t": 391.0, "mode": ["False", "", "", "", "False", ""]}], "mistracks": [], "captures": ["capture at 2600 ft: overshoot 0 ft"]}

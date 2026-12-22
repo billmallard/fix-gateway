@@ -72,8 +72,9 @@ as the Tessera AUTOPILOT page and the pyEfis controls do. It never writes
    when `LVL` was taken; `LVL` still shown 10 s on; the altitude held
    within 100 ft of `APALTREF` (4.6).
 6. `DISC`: `APENG` false within 3 s; `APDISC` with `APDISCSRC` `PILOT`; the
-   inner loop released with no target held; no mode shown; the alert clears
-   itself in 8 s.
+   inner loop released with no target held; the flight director still on in
+   `LVL` / `LVL` (FGCFD); `FD` then turns it off with no mode shown; the alert
+   clears itself in 8 s.
 
 Each segment fails if the guidance computer said a mistrack on `APMSG`
 (7.2). Across the whole run, `APENG` true with `ILENG` not true for more than
