@@ -1,0 +1,19 @@
+{"t": 0.6, "msg": "route", "fixes": ["RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS"], "start_at": "RZS"}
+{"t": 0.9, "msg": "preferences edited for this session: {'_snd_use_ip_42': '1', '_snd_ip_str_42': '10.110.10.241', '_snd_pt_str_42': '49005'}"}
+{"t": 29.6, "msg": "X-Plane flying after 29 s"}
+{"t": 53.1, "msg": "up to speed", "unpause_s": 18.0, "speed_s": 4.3}
+{"t": 53.9, "msg": "upset guard armed", "max_bank_deg": 60.0, "max_pitch_up_deg": 30.0, "max_pitch_down_deg": 25.0, "max_kias": 205.0}
+{"t": 53.9, "msg": "handed over: X-Plane autopilot off, throttle hold off, servo guard off", "data_out": "10.110.10.241:49005", "slot": 42, "data_rate_hz": 50}
+{"t": 53.9, "msg": "holding paused for the external controller", "hold_s": 600.0}
+{"t": 211.0, "msg": "released by the requester", "waited_s": 157.1}
+{"t": 211.6, "msg": "unpaused: the external controller is flying"}
+{"t": 242.1, "msg": "status", "ias": 124, "alt_ft": 7852, "hdg": 30, "trk": 42, "roll": 0.1, "vs_fpm": -190}
+{"t": 272.6, "msg": "status", "ias": 136, "alt_ft": 7773, "hdg": 82, "trk": 94, "roll": 8.4, "vs_fpm": -199}
+{"t": 303.1, "msg": "status", "ias": 142, "alt_ft": 7687, "hdg": 52, "trk": 63, "roll": -23.5, "vs_fpm": -114}
+{"t": 333.6, "msg": "status", "ias": 145, "alt_ft": 7600, "hdg": 2, "trk": 13, "roll": -1.9, "vs_fpm": -224}
+{"t": 364.1, "msg": "status", "ias": 138, "alt_ft": 7706, "hdg": 0, "trk": 12, "roll": -0.3, "vs_fpm": 349}
+{"t": 394.5, "msg": "status", "ias": 132, "alt_ft": 7865, "hdg": 0, "trk": 12, "roll": -0.2, "vs_fpm": 168}
+{"t": 424.9, "msg": "status", "ias": 135, "alt_ft": 7890, "hdg": 0, "trk": 12, "roll": -0.2, "vs_fpm": 9}
+{"t": 455.4, "msg": "status", "ias": 138, "alt_ft": 7893, "hdg": 9, "trk": 21, "roll": 19.7, "vs_fpm": 92}
+{"t": 485.9, "msg": "status", "ias": 138, "alt_ft": 7905, "hdg": 20, "trk": 31, "roll": -22.2, "vs_fpm": -9}
+{"t": 516.4, "msg": "status", "ias": 140, "alt_ft": 7894, "hdg": 345, "trk": 356, "roll": -0.9, "vs_fpm": -17}

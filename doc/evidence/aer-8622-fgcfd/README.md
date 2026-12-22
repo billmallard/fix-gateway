@@ -24,6 +24,52 @@ hand; `AP` pressed with the flight director in HDG / ALT, then a 30 deg bug chan
 flown coupled; `DISC`, the flight director still on in HDG / ALT, a 45 deg bug
 change flown by hand again; FD off.
 
+## `xplane-xp1/`: X-Plane 12's SR22 (2026-12-22)
+
+The bench strip the definition of done asks for. xplane-bench session
+`6d9f00a75111`, released 11:11:58Z: an external-controller session, X-Plane's own
+autopilot off, AFC8b's air start 6 nm before RZS at 8,000 ft. ArduPlane 4.7.2
+official SITL flies X-Plane 12's SR22 (the AFC8b kit at `~/bench-scratch/AER-8093`,
+`plane.parm` and `sr22.parm` plus SITLAP1's `sr22_afc8b_tune.parm` and `sitlap1.parm`), the pilot's
+lever at 70%, this branch at `28a81868` staged by `git archive` at
+`~/bench-scratch/AER-8622/fgw`:
+
+```sh
+KEY=<beelink key> OUTD=doc/evidence/aer-8622-fgcfd/xplane-xp1 sh doc/evidence/aer-8622-fgcfd/orchestrate.sh xp1
+python3 doc/evidence/aer-8622-fgcfd/strips.py xplane-xp1 xplane-xp1/strips.png "<title>"
+```
+
+The airplane had sunk to about 7,600 ft in the flight director's first VS (the
+current rate at FD on, -200 fpm), so the preselect, 300 ft above the altitude
+when it was set, is 7,900 ft. Every step passed on the first run (`summary.json`):
+
+| Step | Result |
+|---|---|
+| APCAPS | `AP,FD,LVL,HDG,VS,ALT,DISC` |
+| FD on | `FDENG` true, `APENG` false; ROL / VS -200; `VSSEL` -200 |
+| Bars against attitude, by hand (10 s each: ROL, HDG +60, HDG -90, after DISC) | bank within 0.4 deg worst, pitch within 0.2 deg worst; means 0.0-0.3 deg |
+| HDG +60, then -90, by hand | bugs 90 and 0, reached at 87 and 3 deg, in 27 s and 41 s |
+| VS 400 to ALT SEL 7,900, by hand | captured with a 0 ft overshoot; ALT 7900 |
+| ALT hold by hand, 60 s | worst 47 ft |
+| AP into the flight director's modes | engaged HDG / ALT, `APALTREF` 7900, the flight director's own |
+| A 30 deg bug, coupled | 30, reached at 27 |
+| DISC | the flight director stayed on in HDG / ALT |
+| A 344 bug by hand after DISC | reached at 347 |
+| FD off | `FDENG` false, no modes |
+| The comparison (section 7.2's last row), while coupled | no mistrack |
+
+As in the rehearsal, the pilot is FBWA tracking the stick, so the bars-against-attitude
+numbers show that the bars are flyable and lead the airplane where the mode says.
+They are not a measure of a human pilot's tracking. The shaded span is the autopilot
+engaged; everything outside it is flown by hand to the bars.
+
+Committed: `summary.json`, `keys.csv` (the keys at 10 Hz), `session.log`,
+`gateway.log`, `gcs.tlog`, the orchestrator's `orch.log`, the bench `timeline.jsonl`
+and `sid`. SITL's own logs, the flight controller's tlog and the bench truth stream
+are not committed (22 MB).
+
+![FGCFD on X-Plane strips](xplane-xp1/strips.png)
+
 ## `sitl-reh1/`: ArduPlane SITL's own plane model (2026-12-21)
 
 ArduPlane 4.7.2 official SITL (the AFC7/AFC8 binary), its own `plane` model, stock
