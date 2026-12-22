@@ -58,3 +58,45 @@ for 2 s, cleared by DISC, with the heartbeat running again. Each line was on
 the glass's CAS tab. The first rehearsal found that VS refuses 0 fpm ("VS
 refused: no vertical speed set"), so the mistrack plant now runs in a
 -300 fpm descent and reads as climbing the wrong way.
+
+## The sessions (2026-12-22, X-Plane 12 SR22, ArduPlane 4.7.2 SITL)
+
+Both flew the session tree above. Wind 270/15 and turbulence 0.3 were read back
+at the aircraft (`sim/weather/aircraft/turbulence` 0.30, wind 15.0 kt) for the
+whole of each soak. Each `xpN/` holds `results.md` (from `analyse.py`), the
+steps (`summary.json`), every verdict, APMSG and AP CAS change (`trips.jsonl`),
+the weather read-back and load factor (`weather.jsonl`), the bus at 5 Hz
+(`keys.csv.gz`), X-Plane's own truth (`truth.jsonl.gz`) and the logs.
+
+### `xp2/` (session `a1c244272025`, 05:39-06:13Z): the soak
+
+| | |
+|---|---|
+| Soak | 30.2 min coupled (100% engaged); load factor spread within each second median 0.23 g, 90th percentile 0.36 g |
+| Lateral | HDG 77%, NAV (GPS) 23%: capture from 1.0 nm, turns at B, C and D (worst cross-track 0.91, 0.27, 0.17 nm), NAV lost past E |
+| Vertical | ALT 86%, VS 14%: -500 at the pilot's 45% to ALT SEL 1,000 ft down, captured; +500 at 90% back up, captured |
+| Miscompare margin | EFIS bank against the inner loop's own: median 0.29 deg, 99th percentile 2.43 deg; never over 3 deg for more than 0.8 s (the rule: 5 deg for 2 s) |
+| **Trips** | **one**: AP MISTRACK at NAV's capture, "GPS mistrack: 11 deg off", 4.4 s (05:52:42Z). NAV wound its intercept track from 101 deg back toward the 45 deg course at about 1 deg/s; the airplane followed in a steady 9 deg bank toward it, lagging 9 to 11 deg, and cross-track closed smoothly to 0 with no overshoot. The hold rule (10 deg off for 10 s) judged a moving target. A nuisance trip: on the card on AER-8623 |
+| Plants | all pass: AP MISCOMPARE 2.21 s, AP MISTRACK 3.42 s, AP LIMIT 2.21 s with the AUTO disengage, the inner loop released and the heartbeat stopped; each on the bus's CAS list |
+| Glass | **not shown**: the bench's pyEfis never reconnected to the private gateway in this run (GATEWAY LINK LOST from the first frame, `frames_contact.png`). Run xp1 is the glass evidence |
+| Kit faults | "HDG fill" 1, 3 and 5 failed: the kit's MAGVAR came from the `YAW` key, clamped to +/-180, so past a true heading of 180 it ran to 30 deg and HDG flew the bug 30 deg off. The guidance computer flew its (wrong) target exactly and no monitor tripped. Fixed after the run: MAGVAR now comes from `psi` and `mag_psi` on the kit's own RREF socket |
+
+### `xp1/` (session `d18ce974e32e`, 05:01-05:36Z): the glass
+
+The bench's own pyEfis drew all three lines on its CAS tab (`frames/`):
+AP MISCOMPARE (red, 2.21 s), AP MISTRACK (amber, 5.21 s) and AP LIMIT (red,
+2.21 s, the AUTO disengage, the heartbeat held), with the planted 45 deg bank
+on the attitude indicator. The CAS window cuts "AP MISCOMPARE  HANDS ON THE
+CONTROLS" to "...CONTRO" at this width (`frames/miscompare.png`).
+
+Its soak is not the evidence for nuisance trips; three script faults spoiled it:
+an HDG press in HDG (toggling it to ROL, so NAV never captured), the VS press
+re-syncing a +500 climb to +100, and a -500 descent asked at cruise power. That
+descent was not flown: the SR22 sat at 135 to 139 kt against the kit's
+`AIRSPEED_MAX` 72 m/s (140 kt) and TECS held height. AP MISTRACK was raised 25 s
+after the request ("+174 fpm, not -500", then "target not echoed") and held
+for the 6.6 minutes it was not flown, with the autopilot on: a true trip.
+To reach the plants inside the session, NAV was finished by hand over netfix
+(ALT, HDG, two direct-tos and NAV; `manual_presses.log`). The inner loop also
+logged 22 "refused: no heartbeat" requests over the flight, each a single
+resend; the 2 Hz stream carried on.

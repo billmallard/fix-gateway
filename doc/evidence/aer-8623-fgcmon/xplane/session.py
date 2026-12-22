@@ -505,11 +505,14 @@ for p in plugins:
 
 
 def magvar():
-    """--xplane: MAGVAR from the sim's own two headings."""
+    """--xplane: MAGVAR from the sim's own two headings, read on this kit's
+    RREF socket (weather_loop). Not from the YAW key: it is clamped to +/-180,
+    so past a true heading of 180 the variation ran to its 30 deg limit and
+    HDG flew the bug 30 deg off (runs xp1 and xp2)."""
     while True:
-        h, y = fixdb.read("HEAD"), fixdb.read("YAW")
-        if not (h[2] or y[2]):
-            fixdb.write("MAGVAR", round((h[0] - y[0] + 180.0) % 360.0 - 180.0, 2))
+        w = globals().get("wx", {})
+        if "mag_psi" in w and "psi" in w:
+            fixdb.write("MAGVAR", round((w["mag_psi"] - w["psi"] + 180.0) % 360.0 - 180.0, 2))
         time.sleep(0.5)
 
 
@@ -788,9 +791,10 @@ WX_READ = ("sim/weather/region/turbulence[0]", "sim/weather/region/turbulence[4]
            "sim/weather/region/wind_speed_msc[0]", "sim/weather/region/wind_direction_degt[0]",
            "sim/weather/aircraft/turbulence[0]", "sim/weather/aircraft/wind_speed_kts[0]",
            "sim/weather/region/weather_source", "sim/weather/region/change_mode",
-           "sim/flightmodel/forces/g_nrml")
+           "sim/flightmodel/forces/g_nrml", "sim/flightmodel/position/psi",
+           "sim/flightmodel/position/mag_psi")
 WX_SHORT = ("rturb0", "rturb4", "rwind0_ms", "rdir0", "aturb0", "awind0_kt", "wx_source",
-            "change_mode", "g_nrml")
+            "change_mode", "g_nrml", "psi", "mag_psi")
 wx = {}
 wx_sock = None
 
