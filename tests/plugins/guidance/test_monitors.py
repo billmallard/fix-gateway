@@ -82,6 +82,31 @@ def test_ap_mistrack_clears_when_the_airplane_flies_the_target_again(flight):
     assert f.r("APENG") is True
 
 
+class StopsEchoing(StandIn):
+    """Takes and flies every target, then, once ``mute`` is set, stops
+    echoing the lateral one on ILLAT while staying engaged."""
+
+    mute = False
+
+    def publish(self):
+        super().publish()
+        if self.enabled and self.mute:
+            self.parent.db_write("ILLAT", "")
+
+
+def test_a_target_the_inner_loop_stops_echoing_while_engaged_is_ap_mistrack(flight):
+    f = flight(standin=StopsEchoing)
+    f.engage()
+    f.step(3.0)
+    assert verdicts(f) == (False, False, False)
+    f.il.mute = True
+    f.until(lambda: f.r("APMISTRK"), 8.0, "AP MISTRACK")
+    assert f.r("APMSG").endswith("mistrack: target not echoed")
+    assert f.r("APENG") is True, "a mistrack never disengages (7.1)"
+    f.il.mute = False
+    f.until(lambda: not f.r("APMISTRK"), 5.0, "AP MISTRACK cleared")
+
+
 # --------------------------------------------------------------------------
 # Monitor lost (section 7.3): AP MISTRACK, and the autopilot stays on
 # --------------------------------------------------------------------------
