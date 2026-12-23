@@ -60,22 +60,22 @@ ALT: {units: ft, datum: {canfix: 'indicated: CAN-FIX parameter 0x184, Indicated 
 ALTSEL: {units: ft, kind: setting, pyefis: [pyefis/instruments/altimeter], sim: [xplane], readers: {tessera: 'optional: a key''s `show` on the page', xplane: 'optional: written to the sim''s dial (autopilot.py)', canfix: 'optional: map.yaml outputs, sent to the bus', guidance: 'optional: ALT armed and the capture (4.4); never written, nothing is armed'}, handoff: 'echo_rule: a device writes only past its eps, and holds the panel''s value until it shows it (roadmap 9.1(b))'}
 ANORM: {units: g, quality: {mavlink: none, rpi_bno055: 'ACCELW: the BNO055 calibration status'}, on_loss: {mavlink: 'silence: no message, no write', rpi_bno055: 'silence: the thread dies'}, rate_hz: {mavlink: 5, rpi_bno055: 60}, writers: [mavlink, rpi_bno055]}
 AOA: {units: deg, writers: [canfix, onspeed], sim: [fgfs, xplane]}
-APALTCAP: {units: '', kind: claimed, writers: [guidance, mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
+APALTCAP: {units: '', kind: claimed, writers: [guidance], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
 APALTREF: {units: ft, kind: claimed, datum: 'X-Plane''s alt_hold, the altitude the sim''s autopilot holds', writers: [guidance], sim: [xplane]}
-APCAPS: {units: '', kind: claimed, writers: [guidance, mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
-APCMD: {units: '', kind: command, writers: [tessera], pyefis: [pyefis/instruments/autopilot], readers: {mavlink: 'optional: the panel''s autopilot request', xplane: 'optional: the panel''s autopilot request', guidance: 'optional: the panel''s autopilot request'}}
-APDISC: {units: '', kind: claimed, writers: [guidance, mavlink], sim: [xplane]}
-APDISCSRC: {units: '', kind: claimed, writers: [guidance, mavlink], sim: [xplane], handoff: 'staging: APDISC, written after APDISCSRC on set and before it on clear'}
-APENG: {units: '', kind: claimed, writers: [guidance, mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
+APCAPS: {units: '', kind: claimed, writers: [guidance], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
+APCMD: {units: '', kind: command, writers: [tessera], pyefis: [pyefis/instruments/autopilot], readers: {xplane: 'optional: the panel''s autopilot request', guidance: 'optional: the panel''s autopilot request'}}
+APDISC: {units: '', kind: claimed, writers: [guidance], sim: [xplane]}
+APDISCSRC: {units: '', kind: claimed, writers: [guidance], sim: [xplane], handoff: 'staging: APDISC, written after APDISCSRC on set and before it on clear'}
+APENG: {units: '', kind: claimed, writers: [guidance], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
 APHBEAT: {units: '', writers: [guidance]}
-APLAT: {units: '', kind: claimed, writers: [guidance, mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
-APLATARM: {units: '', kind: claimed, writers: [guidance, mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
+APLAT: {units: '', kind: claimed, writers: [guidance], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
+APLATARM: {units: '', kind: claimed, writers: [guidance], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
 APLIMIT: {units: '', writers: [guidance]}
 APMISCMP: {units: '', writers: [guidance]}
 APMISTRK: {units: '', writers: [guidance]}
-APMSG: {units: '', kind: claimed, writers: [guidance, mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
-APVERT: {units: '', kind: claimed, writers: [guidance, mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
-APVERTARM: {units: '', kind: claimed, writers: [guidance, mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
+APMSG: {units: '', kind: claimed, writers: [guidance], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
+APVERT: {units: '', kind: claimed, writers: [guidance], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
+APVERTARM: {units: '', kind: claimed, writers: [guidance], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
 AUD1ADF1: {units: '', writers: [audio], readers: {xplane: 'optional: sent to the sim''s audio panel for stations 1 and 2 (xplane/audio.py)'}, handoff: 'staging: AUDSEQ, written last'}
 AUD1ALRT: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD1ALRTV: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
@@ -243,7 +243,7 @@ EXTOBSCRS: {units: deg, sim: [fgfs, xplane]}
 EXTSEQ: {units: '', sim: [xplane]}
 EXTTF: {units: '', quality: {fgfs: none, navigator_adapter: 'bad: when the record''s `integrity` is not valid (SRC6); garmin_nmea never sets it', xplane: none}, on_loss: {fgfs: 'silence: the sim stops sending; a bad sentence is dropped', navigator_adapter: silence, xplane: 'silence: the sim stops sending'}, rate_hz: {fgfs: 10, xplane: 10}, writers: [navigator_adapter], sim: [fgfs, xplane], readers: {compute: 'optional: select GPSTF; gates the GPSCRS/GPSCDI/XTRACK selects (valid)'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to GPSTF; failed, or 0 (off), fails GPSCRS/GPSCDI/XTRACK while the external source is selected (NOLEG1)'}}
 EXTXTK: {units: nM, quality: {navigator_adapter: 'bad: when the record''s `integrity` is not valid (SRC6); garmin_nmea never sets it'}, on_loss: {navigator_adapter: silence}, writers: [navigator_adapter], readers: {compute: 'optional: select XTRACK'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to XTRACK'}}
-FDENG: {units: '', kind: claimed, writers: [guidance, mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
+FDENG: {units: '', kind: claimed, writers: [guidance], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
 FDPITCH: {units: deg, kind: claimed, writers: [guidance], sim: [xplane]}
 FDROLL: {units: deg, kind: claimed, writers: [guidance], sim: [xplane]}
 FPL100ALT: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan], readers: {flightplan: optional}, handoff: 'staging: FPLSEQ, written last'}
@@ -3866,4 +3866,4 @@ XPDRSPECIAL: {units: '', writers: [compute], readers: {tessera: 'optional: the c
 XTRACK: {units: nM, quality: {compute: 'passthrough: the chosen source''s flags; failed while GPSSRC selects the external navigator and EXTTF reads 0 (TO/FROM off) or failed (NOLEG1)'}, on_loss: {compute: 'follows: a failed or never-written source fails the output'}, writers: [compute], selector: {module: compute, by: GPSSRC, sources: [FPLXTK, EXTXTK]}, readers: {guidance: 'requires: NAV''s intercept toward the path (4.5)'}, on_invalid: {guidance: 'withholds: NAV refused, or dropped to ROL wings level, "no GPS guidance"'}}
 XWIND: {units: knots, writers: [compute]}
 YAW: {units: deg, writers: [mavlink]}
-YDENG: {units: '', kind: claimed, writers: [guidance, mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
+YDENG: {units: '', kind: claimed, writers: [guidance], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
