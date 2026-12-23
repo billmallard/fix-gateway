@@ -1070,6 +1070,21 @@ def test_a_change_of_position_source_is_an_advisory_held_until_acknowledged(data
     assert (1, False, "POSCHG", "GPS SOURCE CHANGED") in lines(database)
 
 
+def test_the_first_choice_is_not_a_change_before_its_event_is_applied(database):
+    # Seen in the real gateway (doc/evidence/aer-8764-possrc): compute's first
+    # POSUSED write lands, and an evaluation runs before its queued event
+    # reaches the plugin thread.
+    p = make(database)
+    past_test(p, database)
+    fresh(database, "POSUSED", 1)
+    p._evaluate(p.clock.t, polled=False)   # the event still queued
+    step(p, 0.1)
+    assert "POSCHG" not in ids(database)
+    fresh(database, "POSUSED", 2)
+    step(p, 0.1)
+    assert "POSCHG" in ids(database)
+
+
 def test_a_position_source_chosen_before_cas_started_is_not_a_change(database):
     fresh(database, "POSUSED", 2)
     p = make(database)

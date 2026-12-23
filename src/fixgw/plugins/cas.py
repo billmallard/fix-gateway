@@ -572,11 +572,14 @@ class Plugin(plugin.PluginBase):
         if c.kind == "annunciate":
             return st.valid and st.annunciate
         if c.kind == "changed":
-            if not st.valid or not self.seen(st.item):
+            # From this thread's own readings only: the item can be written
+            # before its event reaches st, and comparing the live flag with
+            # the cached value would count the first write as a change.
+            if not st.valid or not st.ever_valid:
                 return False
-            before = self.changed_from.get(entry.id, st.value)
-            self.changed_from[entry.id] = st.value
-            return st.value != before
+            before = self.changed_from.get(entry.id, st.last_valid)
+            self.changed_from[entry.id] = st.last_valid
+            return st.last_valid != before
         return st.valid and c.oper(st.value, c.literal)
 
     def _evaluate(self, now, polled=True):
