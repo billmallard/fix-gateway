@@ -789,7 +789,15 @@ The numbers are proposals for Bill (the card on AER-8762), and settings.
   allows (ALT climbs back to the altitude it held). The floor is never a climb: the over-speed
   protection slows a descent, at most to level, and in ALT and LVL holding it is the caution only.
   The mode shown does not change; `APMSG` says "Min speed: holding 78 kt", and the vertical
-  mistrack is not judged while a bound is flown. IAS is not yet a mode (4.7); when it is, `IASSEL`
+  mistrack is not judged while a bound is flown. Drag grows with speed, which the energy balance
+  leaves out, so a one-sided integral of the error (at most 500 fpm) takes out the knot or two the
+  law alone sat low on SITL.
+- **The inner loop must out-sink the airframe at idle** at the minimum speed, or it cannot hold
+  it: ArduPlane's default `TECS_SINK_MAX` (5 m/s) capped SITL's glide at 900 fpm against 1,500
+  asked, and the speed fell 6 kt under the minimum. FGCCI's parameters now set 10 m/s; the X-Plane
+  bench and FGCDISC's controller need the same check. On SITL's plane a cut to idle also dips the
+  speed about 8 kt under the minimum before ArduPlane's pitch catches up, and recovers in about
+  9 s (`doc/evidence/aer-8762-fgcspd/`). IAS is not yet a mode (4.7); when it is, `IASSEL`
   is held inside the same limits.
 - **The cross-check.** The ground source is `TAS` against the ground vector less a reference wind,
   not the live wind: `WINDSPD` comes from the wind triangle, which is computed from `TAS`, so the

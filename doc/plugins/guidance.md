@@ -236,8 +236,10 @@ speed decays. The protection bounds the vertical target, in `speed.py` and
   protection off: no stall speed or Vne"), with neither set.
 - **The bound.** Inside the band, the vertical speed is capped at the rate
   that takes the speed to the minimum in 10 s on pitch at today's power
-  (`laws.speed_rate`), or held at least at the one that takes it to the
-  maximum. While a bound is flown the inner loop is sent `VS <rate> <alt>`,
+  (`laws.speed_rate`), plus a one-sided integral of the error (at most 500
+  fpm), or held at least at the one that takes it to the maximum. The inner
+  loop must be able to sink faster than the airplane does at idle at the
+  minimum speed (ArduPlane: `TECS_SINK_MAX`; FGCCI sets 10 m/s). While a bound is flown the inner loop is sent `VS <rate> <alt>`,
   toward the mode's own altitude when the rate is that way, else toward the
   end of the range; `APMSG` says "Min speed: holding 78 kt". At idle that is a
   glide: ALT and LVL give up altitude. The mode shown does not change, the

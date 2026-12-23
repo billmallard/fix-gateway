@@ -41,6 +41,11 @@ vertical target it sends (``computer.Guidance._protect``).
   descent: at idle the airplane gives up altitude to hold the minimum speed
   (Bill, 2026-12-20). The floor is never a climb: the over-speed protection
   slows a descent, at most to level, and never climbs off an altitude.
+  Drag grows with speed, which the energy balance leaves out, so on its own
+  the law holds a knot or two under the limit (ArduPlane SITL's plane sat
+  2 kt low for a minute). An integral of the error while inside the band,
+  at most 500 fpm and only toward the limit's side, takes that out; it
+  starts again at zero on each entry.
 
 Supplementary to an independent stall warning (FHA A3), never a lockout: it
 refuses no mode and disengages nothing.
@@ -59,6 +64,8 @@ AGREE_S = 10.0              # and this long together clears it
 WIND_SLEW_KTS = 0.1         # the reference wind follows the triangle's this fast
 IAS_RATE_TAU_S = 1.0        # the speed's rate, filtered over this
 EXIT_KT = 2.0               # the caution clears this far past where it started
+KI_FPM_PER_KTS = 5.0        # the integral: fpm per kt of error per second
+KI_MAX_FPM = 500.0          # and the most it adds either way
 
 Verdict = collections.namedtuple("Verdict", "state vmin vmax ceiling floor why")
 OFF = Verdict(NORMAL, None, None, None, None, None)
@@ -79,6 +86,8 @@ class Speed:
         self.apart_since = self.together_since = None
         self.miscompare = False
         self.band = NORMAL          # LOW or HIGH while inside a caution band
+        self.integral = 0.0         # kt s of speed error inside the band
+        self.int_t = None
         self.estimates = {}         # source -> IAS it implies, last cycle
 
     def learn_wind(self, wind_kt, wind_from_mag, now):
@@ -158,18 +167,33 @@ class Speed:
             return Verdict(MISCOMPARE, vmin, vmax, None, None, "airspeed miscompare")
         speeds = [ias] + [v for v, _apart in checks.values()]
         slowest, fastest = max(speeds), min(speeds)
-        exit_kt = 0.0
         if vmin is not None:
             exit_kt = EXIT_KT if self.band == LOW else 0.0
             if slowest < vmin + self.margin + exit_kt:
-                self.band = LOW
-                ceiling = laws.speed_rate(s["VS"], ias, self.ias_rate, vmin, s["TAS"], self.tau)
+                ceiling = self._law(LOW, s, ias, vmin, now)
                 return Verdict(LOW, vmin, vmax, ceiling, None, None)
         if vmax is not None:
             exit_kt = EXIT_KT if self.band == HIGH else 0.0
             if fastest > vmax - self.margin - exit_kt:
-                self.band = HIGH
-                floor = laws.speed_rate(s["VS"], ias, self.ias_rate, vmax, s["TAS"], self.tau)
+                floor = self._law(HIGH, s, ias, vmax, now)
                 return Verdict(HIGH, vmin, vmax, None, min(0.0, floor), None)
         self.band = NORMAL
         return Verdict(NORMAL, vmin, vmax, None, None, None)
+
+    def _law(self, band, s, ias, limit, now):
+        """``laws.speed_rate`` toward ``limit``, plus the integral of the
+        error, which starts at zero each time the band is entered."""
+        if self.band != band or self.int_t is None:
+            self.integral, self.int_t = 0.0, now
+        self.band = band
+        dt = max(0.0, now - self.int_t)
+        self.int_t = now
+        # Only toward the limit's side: near the minimum it can only lower
+        # the ceiling, so a long cruise inside the band never winds it the
+        # other way and delays the protection.
+        bound = KI_MAX_FPM / KI_FPM_PER_KTS
+        lo, hi = (-bound, 0.0) if band == LOW else (0.0, bound)
+        self.integral = max(lo, min(hi, self.integral + (ias - limit) * dt))
+        rate = laws.speed_rate(s["VS"], ias, self.ias_rate, limit, s["TAS"], self.tau)
+        rate += KI_FPM_PER_KTS * self.integral
+        return max(-laws.SPEED_VS_MAX_FPM, min(laws.SPEED_VS_MAX_FPM, rate))
