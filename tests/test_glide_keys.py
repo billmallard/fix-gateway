@@ -4,8 +4,8 @@
 # MAOS-DESIGN roadmap section 9.1 (Bill, AER-7991, 2026-12-14). The `database`
 # fixture loads the shipped database.yaml, so every test here reads the keys
 # as the default configuration defines them. GLIDE3 (AER-8478) added the
-# writer of every GLD* key, the glide plugin; MAPGLIDE's row still says, in
-# `no_writer`, that GLIDE5 adds it.
+# writer of every GLD* key, the glide plugin; GLIDE5 (AER-8755) made the
+# pyEfis map MAPGLIDE's writer, as for the other map layer toggles.
 # doc/glide_keys.md is the contract in prose; a test keeps its table and the
 # yaml in step.
 import os
@@ -143,8 +143,10 @@ def test_no_gld_key_carries_an_aux():
 
 
 # GLIDE3 (AER-8478) replaced every GLD* key's no_writer with its writer, the
-# glide plugin; MAPGLIDE waits for GLIDE5.
+# glide plugin; GLIDE5 (AER-8755) replaced MAPGLIDE's with the pyEfis map,
+# the writer of every map layer toggle (MAPAIRPORTS, MAPTRAFFIC, ...).
 WRITTEN_BY = {"GLIDE3": "glide"}
+PYEFIS_BY = {"GLIDE5": "pyefis/instruments/map"}
 
 
 def test_every_key_is_registered_with_its_writer_or_the_row_that_adds_it():
@@ -156,6 +158,10 @@ def test_every_key_is_registered_with_its_writer_or_the_row_that_adds_it():
             assert e.get("writers") == [WRITTEN_BY[spec[6]]], key
             assert "no_writer" not in e, key
             assert not any(e.get(f) for f in ckw.REGISTER_LISTS if f != "writers"), key
+        elif spec[6] in PYEFIS_BY:
+            assert e.get("pyefis") == [PYEFIS_BY[spec[6]]], key
+            assert "no_writer" not in e, key
+            assert not any(e.get(f) for f in ckw.REGISTER_LISTS if f != "pyefis"), key
         else:
             assert not any(e.get(f) for f in ckw.REGISTER_LISTS), key
             assert e["no_writer"].startswith(spec[6] + " "), key
