@@ -19,7 +19,6 @@ from pymavlink import mavutil
 from pymavlink.mavextra import rate_of_turn as rot
 
 from fixgw import airdata
-from fixgw.plugins.mavlink.autopilot import DISC_SWITCH_HZ
 from fixgw.plugins.mavlink.inner_loop import NAV_HZ, MavLink
 
 from os import stat
@@ -67,14 +66,10 @@ class Mav:
             "accel": True,
             "pressure": True,
         },
-        autopilot=None,
         inner_loop=None,
     ):
         # Currently all that is supported is serial so conn_type is not yet used
         self.parent = parent
-        # The autopilot state keys (AFC7), or None. Owned by the plugin
-        # thread, so a reconnect keeps its request baseline and latch.
-        self.autopilot = autopilot
         # The inner loop for the guidance computer (FGC1), or None. With it,
         # no MAVREQ* request or waypoint is acted on here: the guidance
         # computer is the only thing that moves ArduPlane's mode.
@@ -149,7 +144,7 @@ class Mav:
             self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_VFR_HUD)
 
         # Asked for with every option: its alt is the altitude a GUIDED
-        # reposition holds (APREPOS1), even as the autopilot source only.
+        # reposition holds (APREPOS1), even with gps and ahrs off.
         self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_GLOBAL_POSITION_INT)
         if self._gps or self._ahrs:
             self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_GPS_RAW_INT)
@@ -161,13 +156,6 @@ class Mav:
             self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_SCALED_IMU)
         if self._pressure:
             self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_SCALED_PRESSURE)
-        # The pilot's disconnect switch, for the autopilot's disconnect
-        # alert (APDISC1): only when a switch channel is set.
-        if autopilot is not None and autopilot.disc_channel is not None:
-            self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_RC_CHANNELS)
-            self._interval[mavutil.mavlink.MAVLINK_MSG_ID_RC_CHANNELS] = (
-                1000000 // DISC_SWITCH_HZ)
-
         # The commanded attitude, ILROLL and ILPITCH (FGC1).
         if inner_loop is not None:
             self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_NAV_CONTROLLER_OUTPUT)
@@ -235,8 +223,6 @@ class Mav:
 
     def process(self):
         self.checkLink()
-        if self.autopilot:
-            self.autopilot.refresh()
         if self.inner_loop:
             self.inner_loop.refresh()
         # Process recenived messages
@@ -411,8 +397,6 @@ class Mav:
             if msg.type == 1:
                 self._link_ok = True
                 self._last_heartbeat = time.monotonic()
-                if self.autopilot:
-                    self.autopilot.heartbeat(msg.custom_mode)
                 if self.inner_loop:
                     self.inner_loop.heartbeat(
                         msg.custom_mode,
@@ -500,10 +484,6 @@ class Mav:
         elif msg_type == "PARAM_VALUE":
             if self.inner_loop:
                 self.inner_loop.param(msg.param_id, msg.param_value)
-
-        elif msg_type == "RC_CHANNELS":
-            if self.autopilot:
-                self.autopilot.rc_channels(msg)
 
         elif msg_type == "SERVO_OUTPUT_RAW":
             # logger.debug(f"SERVO_OUTPUT_RAW:{dir(msg)}")
@@ -658,9 +638,6 @@ class Mav:
             self.inner_loop.poll(self.link)
             return
         self.checkWaypoint()
-        if self.autopilot:
-            # APCMD requests become MAVREQ* keys, which the loop below sends.
-            self.autopilot.poll(self)
         if not self.parent.quorum.leader:
             logger.debug("Nothing else to check because leader = true")
             return

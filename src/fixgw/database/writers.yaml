@@ -60,23 +60,23 @@ ALT: {units: ft, datum: {canfix: 'indicated: CAN-FIX parameter 0x184, Indicated 
 ALTSEL: {units: ft, kind: setting, pyefis: [pyefis/instruments/altimeter], sim: [xplane], readers: {tessera: 'optional: a key''s `show` on the page', xplane: 'optional: written to the sim''s dial (autopilot.py)', canfix: 'optional: map.yaml outputs, sent to the bus', guidance: 'optional: ALT armed and the capture (4.4); never written, nothing is armed'}, handoff: 'echo_rule: a device writes only past its eps, and holds the panel''s value until it shows it (roadmap 9.1(b))'}
 ANORM: {units: g, quality: {mavlink: none, rpi_bno055: 'ACCELW: the BNO055 calibration status'}, on_loss: {mavlink: 'silence: no message, no write', rpi_bno055: 'silence: the thread dies'}, rate_hz: {mavlink: 5, rpi_bno055: 60}, writers: [mavlink, rpi_bno055]}
 AOA: {units: deg, writers: [canfix, onspeed], sim: [fgfs, xplane], readers: {guidance: 'optional: the speed protection''s cross-check (FGCSPD), the airspeed lift implies from its 0g and Stall aux'}, on_invalid: {guidance: 'ignores: old, bad, failed, never written or no 0g/Stall aux: the source is not available'}}
-APALTCAP: {units: '', kind: claimed, writers: [guidance, mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
+APALTCAP: {units: '', kind: claimed, writers: [guidance], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
 APALTREF: {units: ft, kind: claimed, datum: 'X-Plane''s alt_hold, the altitude the sim''s autopilot holds', writers: [guidance], sim: [xplane]}
-APCAPS: {units: '', kind: claimed, writers: [guidance, mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
-APCMD: {units: '', kind: command, writers: [tessera], pyefis: [pyefis/instruments/autopilot], readers: {mavlink: 'optional: the panel''s autopilot request', xplane: 'optional: the panel''s autopilot request', guidance: 'optional: the panel''s autopilot request'}}
-APDISC: {units: '', kind: claimed, writers: [guidance, mavlink], sim: [xplane]}
-APDISCSRC: {units: '', kind: claimed, writers: [guidance, mavlink], sim: [xplane], handoff: 'staging: APDISC, written after APDISCSRC on set and before it on clear'}
-APENG: {units: '', kind: claimed, writers: [guidance, mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
+APCAPS: {units: '', kind: claimed, writers: [guidance], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
+APCMD: {units: '', kind: command, writers: [tessera], pyefis: [pyefis/instruments/autopilot], readers: {xplane: 'optional: the panel''s autopilot request', guidance: 'optional: the panel''s autopilot request'}}
+APDISC: {units: '', kind: claimed, writers: [guidance], sim: [xplane]}
+APDISCSRC: {units: '', kind: claimed, writers: [guidance], sim: [xplane], handoff: 'staging: APDISC, written after APDISCSRC on set and before it on clear'}
+APENG: {units: '', kind: claimed, writers: [guidance], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
 APHBEAT: {units: '', writers: [guidance]}
-APLAT: {units: '', kind: claimed, writers: [guidance, mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
-APLATARM: {units: '', kind: claimed, writers: [guidance, mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
+APLAT: {units: '', kind: claimed, writers: [guidance], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
+APLATARM: {units: '', kind: claimed, writers: [guidance], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
 APLIMIT: {units: '', writers: [guidance]}
 APMISCMP: {units: '', writers: [guidance]}
 APMISTRK: {units: '', writers: [guidance]}
-APMSG: {units: '', kind: claimed, writers: [guidance, mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
+APMSG: {units: '', kind: claimed, writers: [guidance], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
 APSPD: {units: '', writers: [guidance]}
-APVERT: {units: '', kind: claimed, writers: [guidance, mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
-APVERTARM: {units: '', kind: claimed, writers: [guidance, mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
+APVERT: {units: '', kind: claimed, writers: [guidance], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
+APVERTARM: {units: '', kind: claimed, writers: [guidance], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
 AUD1ADF1: {units: '', writers: [audio], readers: {xplane: 'optional: sent to the sim''s audio panel for stations 1 and 2 (xplane/audio.py)'}, handoff: 'staging: AUDSEQ, written last'}
 AUD1ALRT: {units: '', writers: [audio], handoff: 'staging: AUDSEQ, written last'}
 AUD1ALRTV: {units: dB, writers: [audio], handoff: 'staging: AUDSEQ, written last'}
@@ -244,7 +244,7 @@ EXTOBSCRS: {units: deg, sim: [fgfs, xplane]}
 EXTSEQ: {units: '', sim: [xplane]}
 EXTTF: {units: '', quality: {fgfs: none, navigator_adapter: 'bad: when the record''s `integrity` is not valid (SRC6); garmin_nmea never sets it', xplane: none}, on_loss: {fgfs: 'silence: the sim stops sending; a bad sentence is dropped', navigator_adapter: silence, xplane: 'silence: the sim stops sending'}, rate_hz: {fgfs: 10, xplane: 10}, writers: [navigator_adapter], sim: [fgfs, xplane], readers: {compute: 'optional: select GPSTF; gates the GPSCRS/GPSCDI/XTRACK selects (valid)'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to GPSTF; failed, or 0 (off), fails GPSCRS/GPSCDI/XTRACK while the external source is selected (NOLEG1)'}}
 EXTXTK: {units: nM, quality: {navigator_adapter: 'bad: when the record''s `integrity` is not valid (SRC6); garmin_nmea never sets it'}, on_loss: {navigator_adapter: silence}, writers: [navigator_adapter], readers: {compute: 'optional: select XTRACK'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to XTRACK'}}
-FDENG: {units: '', kind: claimed, writers: [guidance, mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
+FDENG: {units: '', kind: claimed, writers: [guidance], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
 FDPITCH: {units: deg, kind: claimed, writers: [guidance], sim: [xplane]}
 FDROLL: {units: deg, kind: claimed, writers: [guidance], sim: [xplane]}
 FPL100ALT: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan], readers: {flightplan: optional}, handoff: 'staging: FPLSEQ, written last'}
@@ -3225,7 +3225,7 @@ MAPAIRSPACE: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'o
 MAPAIRWAYS: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
 MAPDCLTR: {units: index, no_writer: 'written only through pyEfis panel config (the DCLTR button''s data binding) and a live binding''s start-up seed, which the register does not see, as MAPSTYLE is; state_persist restores it'}
 MAPFIXES: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
-MAPGLIDE: {units: '', no_writer: 'GLIDE5 (the pyEfis glide ring map layer, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+MAPGLIDE: {units: '', pyefis: [pyefis/instruments/map]}
 MAPMETAR: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
 MAPNAVAIDS: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
 MAPNDMODE: {units: index, no_writer: 'written only through pyEfis panel config (the map-ND button''s data binding on TSBTN{id}67, which the Tessera map page''s ND key pulses, TESSND1), which the register does not see, as MAPDCLTR is; nothing in the gateway writes or restores it (BRF37)', readers: {tessera: 'optional: a key''s `show` on the page'}}
@@ -3314,6 +3314,585 @@ TACH1: {units: RPM, writers: [canfix, grand_rapids_eis], sim: [demo, fgfs, xplan
 TACH2: {units: RPM, writers: [canfix]}
 TALT: {units: ft, datum: {demo: 'msl: the model''s one altitude, the same number as its ALT (TALTSRC1)', fgfs: 'msl: /position/altitude-ft (fix_fgfs.xml, TALTSRC1)', gpsd: 'msl: gpsd TPV altMSL, or alt from a gpsd older than 3.20, which was MSL (GALT1/TALTSRC1)', mavlink: 'msl: GPS_RAW_INT.alt, the receiver''s height; never GLOBAL_POSITION_INT.alt, the autopilot''s estimate, barometric by default (EK3_SRC1_POSZ) (TALTSRC2)', navigator_adapter: 'msl: NormalizedNavMessage position alt_ft_msl (GALT1/TALTSRC1)', xplane: 'msl: sim/flightmodel/position/elevation (TALTSRC1)'}, quality: {demo: 'bad: in the restart hold, with LAT/LONG', fgfs: none, gpsd: 'bad, GPS_FIX_TYPE, GPS_ACCURACY_VERTICAL: bad in a 2-D fix', mavlink: 'bad, GPS_FIX_TYPE, GPS_ACCURACY_VERTICAL: bad below a 3-D fix (TALTSRC2)', navigator_adapter: 'bad, GPS_FIX_TYPE: bad below a 3-D fix when the navigator sends a fix type, and when the record''s `integrity` is not valid (SRC6); garmin_nmea never sets it', xplane: none}, on_loss: {demo: 'silence: stops itself on a second writer; bad in the restart hold', fgfs: 'silence: the sim stops sending; a bad sentence is dropped', gpsd: 'silence: below a 2-D fix, or without altMSL and alt, nothing', mavlink: 'silence: no message, no write; below a 2-D fix no write, and the last value is marked bad at once; written only with the gps switch on, like LAT/LONG', navigator_adapter: silence, xplane: 'silence: the sim stops sending'}, rate_hz: {gpsd: 5, mavlink: 5}, writers: [gpsd, mavlink, navigator_adapter], sim: [demo, fgfs, xplane], readers: {gdl90_out: 'optional: the geo altitude''s fallback (GALT1/TALTSRC1)', compute: 'optional: magvar MAGVAR''s height; sea level while TALT is old, bad or failed', glide: 'requires: the glide starts at this MSL height; never ALT (frozen decision (c))'}, on_invalid: {gdl90_out: 'withholds: no 0x0B while it is the geo altitude''s source', glide: 'flags_output: old, bad, failed or never written sets GLDSTAT NO HEIGHT and fails every ring and list key; no fallback to ALT'}}
 TAS: {units: knots, quality: {canfix: 'passthrough: the CAN-FIX sender''s quality and failure flags', demo: none, dynon: 'none: no checksum', fgfs: none, mavlink: 'none: VFR_HUD airspeed at the ISA density of the pressure altitude (SCALED_PRESSURE, else the GPS MSL height), at standard temperature (BRF44)', xplane: none}, on_loss: {canfix: 'silence, fail: the sender''s fail flag is passed through', demo: 'silence: stops itself on a second writer', dynon: 'silence: a bad frame is dropped; a serial error can re-parse stale bytes', fgfs: 'silence: the sim stops sending; a bad sentence is dropped', mavlink: 'silence: no message, no write; not written before an altitude is known', xplane: 'silence: the sim stops sending; -999 slots are skipped'}, rate_hz: {demo: 5, fgfs: 10, mavlink: 5}, writers: [canfix, dynon, mavlink], sim: [demo, fgfs, xplane], readers: {compute: 'requires: wind_triangle WINDSPD WINDDIR; also its gate (min 40 kt)', gdl90_out: 'optional: ForeFlight AHRS (0x65/1)', guidance: 'optional: HDG''s standard-rate bank limit; without it, bank_max_deg. The speed protection''s cross-check against the ground (FGCSPD)'}, on_invalid: {compute: 'flags_output: WINDSPD and WINDDIR carry the input''s old, bad and fail flags', gdl90_out: 'not_available: the AHRS field''s invalid code'}}
+TFC10ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC10AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC10ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC10ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC10ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC10CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC10CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC10EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC10EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC10GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC10LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC10LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC10NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC10NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC10TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC10TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC10TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC10VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC11ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC11AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC11ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC11ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC11ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC11CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC11CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC11EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC11EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC11GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC11LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC11LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC11NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC11NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC11TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC11TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC11TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC11VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC12ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC12AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC12ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC12ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC12ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC12CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC12CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC12EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC12EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC12GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC12LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC12LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC12NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC12NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC12TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC12TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC12TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC12VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC13ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC13AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC13ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC13ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC13ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC13CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC13CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC13EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC13EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC13GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC13LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC13LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC13NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC13NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC13TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC13TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC13TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC13VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC14ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC14AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC14ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC14ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC14ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC14CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC14CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC14EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC14EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC14GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC14LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC14LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC14NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC14NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC14TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC14TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC14TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC14VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC15ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC15AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC15ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC15ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC15ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC15CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC15CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC15EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC15EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC15GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC15LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC15LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC15NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC15NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC15TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC15TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC15TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC15VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC16ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC16AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC16ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC16ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC16ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC16CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC16CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC16EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC16EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC16GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC16LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC16LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC16NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC16NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC16TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC16TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC16TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC16VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC17ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC17AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC17ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC17ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC17ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC17CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC17CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC17EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC17EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC17GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC17LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC17LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC17NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC17NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC17TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC17TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC17TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC17VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC18ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC18AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC18ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC18ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC18ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC18CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC18CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC18EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC18EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC18GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC18LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC18LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC18NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC18NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC18TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC18TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC18TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC18VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC19ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC19AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC19ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC19ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC19ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC19CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC19CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC19EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC19EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC19GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC19LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC19LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC19NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC19NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC19TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC19TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC19TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC19VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC1ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC1AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC1ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC1ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC1ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC1CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC1CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC1EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC1EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC1GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC1LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC1LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC1NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC1NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC1TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC1TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC1TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC1VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC20ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC20AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC20ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC20ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC20ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC20CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC20CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC20EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC20EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC20GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC20LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC20LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC20NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC20NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC20TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC20TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC20TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC20VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC21ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC21AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC21ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC21ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC21ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC21CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC21CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC21EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC21EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC21GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC21LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC21LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC21NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC21NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC21TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC21TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC21TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC21VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC22ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC22AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC22ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC22ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC22ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC22CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC22CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC22EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC22EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC22GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC22LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC22LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC22NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC22NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC22TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC22TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC22TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC22VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC23ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC23AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC23ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC23ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC23ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC23CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC23CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC23EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC23EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC23GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC23LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC23LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC23NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC23NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC23TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC23TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC23TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC23VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC24ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC24AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC24ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC24ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC24ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC24CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC24CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC24EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC24EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC24GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC24LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC24LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC24NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC24NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC24TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC24TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC24TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC24VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC25ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC25AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC25ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC25ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC25ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC25CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC25CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC25EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC25EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC25GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC25LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC25LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC25NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC25NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC25TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC25TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC25TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC25VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC26ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC26AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC26ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC26ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC26ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC26CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC26CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC26EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC26EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC26GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC26LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC26LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC26NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC26NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC26TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC26TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC26TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC26VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC27ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC27AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC27ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC27ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC27ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC27CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC27CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC27EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC27EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC27GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC27LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC27LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC27NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC27NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC27TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC27TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC27TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC27VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC28ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC28AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC28ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC28ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC28ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC28CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC28CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC28EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC28EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC28GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC28LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC28LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC28NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC28NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC28TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC28TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC28TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC28VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC29ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC29AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC29ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC29ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC29ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC29CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC29CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC29EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC29EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC29GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC29LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC29LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC29NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC29NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC29TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC29TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC29TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC29VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC2ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC2AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC2ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC2ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC2ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC2CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC2CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC2EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC2EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC2GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC2LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC2LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC2NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC2NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC2TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC2TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC2TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC2VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC30ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC30AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC30ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC30ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC30ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC30CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC30CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC30EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC30EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC30GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC30LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC30LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC30NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC30NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC30TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC30TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC30TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC30VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC31ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC31AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC31ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC31ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC31ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC31CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC31CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC31EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC31EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC31GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC31LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC31LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC31NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC31NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC31TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC31TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC31TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC31VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC32ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC32AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC32ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC32ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC32ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC32CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC32CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC32EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC32EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC32GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC32LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC32LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC32NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC32NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC32TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC32TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC32TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC32VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC3ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC3AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC3ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC3ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC3ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC3CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC3CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC3EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC3EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC3GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC3LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC3LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC3NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC3NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC3TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC3TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC3TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC3VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC4ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC4AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC4ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC4ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC4ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC4CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC4CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC4EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC4EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC4GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC4LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC4LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC4NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC4NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC4TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC4TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC4TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC4VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC5ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC5AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC5ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC5ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC5ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC5CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC5CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC5EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC5EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC5GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC5LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC5LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC5NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC5NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC5TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC5TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC5TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC5VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC6ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC6AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC6ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC6ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC6ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC6CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC6CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC6EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC6EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC6GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC6LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC6LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC6NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC6NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC6TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC6TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC6TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC6VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC7ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC7AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC7ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC7ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC7ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC7CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC7CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC7EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC7EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC7GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC7LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC7LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC7NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC7NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC7TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC7TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC7TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC7VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC8ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC8AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC8ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC8ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC8ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC8CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC8CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC8EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC8EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC8GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC8LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC8LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC8NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC8NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC8TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC8TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC8TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC8VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC9ADDR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC9AIR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC9ALRT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC9ALT: {units: ft, kind: claimed, datum: 'pressure: GDL90 and readsb pressure altitude at 29.92 inHg (stratux, tfcnet); demo''s targets are offsets from its one MSL altitude, the datum its ALT has', writers: [stratux, tfcnet], sim: [demo]}
+TFC9ATYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC9CAT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC9CS: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC9EMRG: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC9EXTR: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC9GS: {units: knots, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC9LAT: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC9LON: {units: deg, kind: claimed, datum: {stratux: 'wgs84: the GDL90 Traffic Report''s position (GDL90 section 3.5.1)', tfcnet: 'wgs84: the readsb aircraft''s lat/lon (tfcnet/readsb.py)', demo: 'wgs84: a fixed-radius orbit about ownship''s LAT/LONG (demo/traffic.py)'}, writers: [stratux, tfcnet], sim: [demo]}
+TFC9NACP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC9NIC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC9TGT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC9TRK: {units: deg, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC9TTYP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFC9VS: {units: fpm, kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFCCOUNT: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFCDROP: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
+TFCSRC: {units: '', kind: claimed, writers: [stratux, tfcnet], sim: [demo]}
 TOFROM: {units: '', writers: [compute], selector: {module: compute, by: NAVSRC, sources: [NAV1TF, NAV2TF, GPSTF]}}
 TRACK: {units: deg, datum: {demo: 'unrecorded: the recorded route''s track; its reference is not read', fgfs: 'true: /orientation/track-deg, "Ground track, true"', gpsd: 'true: gpsd TPV track', mavlink: 'true: GPS_RAW_INT cog', navigator_adapter: 'true: ground_track_deg_true', xplane: 'true: data output row 18, hpath, X-Plane''s flight path heading'}, quality: {demo: none, fgfs: none, gpsd: 'GPS_FIX_TYPE, GPS_ACCURACY_SPEED', mavlink: 'GPS_FIX_TYPE, GPS_ACCURACY_SPEED', navigator_adapter: 'bad, GPS_FIX_TYPE: bad when the record''s `integrity` is not valid (SRC6); garmin_nmea never sets it; GPS_FIX_TYPE when the navigator sends one', xplane: none}, on_loss: {demo: 'silence: stops itself on a second writer', fgfs: 'silence: the sim stops sending; a bad sentence is dropped', gpsd: 'silence: a field gpsd leaves out writes nothing (SRC2); below a 2-D fix no position', mavlink: 'silence: below 3 kt or with cog unknown, nothing', navigator_adapter: silence, xplane: 'silence: the sim stops sending; -999 slots are skipped'}, rate_hz: {demo: 5, fgfs: 10, gpsd: 5, mavlink: 5}, writers: [gpsd, mavlink, navigator_adapter], sim: [demo, fgfs, xplane], readers: {gdl90_out: optional, compute: 'requires: wrap360 TRACKM', flightplan: 'optional: a coded DF''s turn (AER-6294)', glide: 'requires: the turn onto each radial and airport starts from it (true)', guidance: 'requires: the response monitor (doc/flight_guidance.md 7.2), from the EFISs own sensors'}, on_invalid: {gdl90_out: 'not_available: track type "not valid"', compute: 'flags_output: TRACKM carries the input''s old, bad and fail flags', flightplan: 'ignores: ACT onto a coded DF is refused, ACT N/A NO TRACK', glide: 'flags_output: old, bad, failed or never written sets GLDSTAT NO POSITION and fails every ring and list key', guidance: 'withholds: AP, LVL and every mode change refused ("No attitude"); engaged, "Monitor lost" on APMSG and the autopilot stays on'}}
 TRACKM: {units: deg, writers: [compute], sim: [fgfs], readers: {compute: 'requires: wind_triangle WINDSPD WINDDIR'}, on_invalid: {compute: 'flags_output: WINDSPD and WINDDIR carry the input''s old, bad and fail flags'}}
@@ -3867,4 +4446,4 @@ XPDRSPECIAL: {units: '', writers: [compute], readers: {tessera: 'optional: the c
 XTRACK: {units: nM, quality: {compute: 'passthrough: the chosen source''s flags; failed while GPSSRC selects the external navigator and EXTTF reads 0 (TO/FROM off) or failed (NOLEG1)'}, on_loss: {compute: 'follows: a failed or never-written source fails the output'}, writers: [compute], selector: {module: compute, by: GPSSRC, sources: [FPLXTK, EXTXTK]}, readers: {guidance: 'requires: NAV''s intercept toward the path (4.5)'}, on_invalid: {guidance: 'withholds: NAV refused, or dropped to ROL wings level, "no GPS guidance"'}}
 XWIND: {units: knots, writers: [compute]}
 YAW: {units: deg, writers: [mavlink]}
-YDENG: {units: '', kind: claimed, writers: [guidance, mavlink], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
+YDENG: {units: '', kind: claimed, writers: [guidance], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}

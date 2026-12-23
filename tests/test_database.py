@@ -1506,15 +1506,15 @@ def test_nav_standby_focus_slots_are_the_top_two(database):
             assert database.get_raw_item(f"TSBTN{node}{slot}").dtype is bool
 
 
-def test_map_orientation_and_nd_slots_are_the_top_two(database):
+def test_map_orientation_nd_and_glide_slots_are_the_top_three(database):
     # MAPORIENT1: 66 is pyEfis's map-orientation button, which the Tessera
     # map page's ORIENT key pulses; TESSND1: 67 its map-ND button, which the
-    # ND key pulses.  67 is the top slot.
+    # ND key pulses; GLIDE5: 68 its map GLIDE toggle.  68 is the top slot.
     for node in range(1, 6):
-        for slot in (66, 67):
+        for slot in (66, 67, 68):
             assert database.get_raw_item(f"TSBTN{node}{slot}").dtype is bool
     with pytest.raises(KeyError):
-        database.get_raw_item("TSBTN168")
+        database.get_raw_item("TSBTN169")
 
 
 def test_map_style_radar_metar_and_traffic_keys_exist(database):
@@ -1776,6 +1776,21 @@ def test_submodule_counts_as_its_plugin(database):
     item = database.get_raw_item("PITCH")
     _plugin("canfix.mapping")["write"](item, 1.0)
     assert item.writers == ["canfix"]
+
+
+def test_a_shared_writer_module_writes_as_the_plugin_that_drives_it(database):
+    # The stratux TrafficWriter, driven by the demo or tfcnet plugin
+    # (TFCNET2): its own frames are passed over.
+    item = database.get_raw_item("PITCH")
+    shared = {"__name__": "fixgw.plugins.stratux.traffic", "SHARED_WRITER": True}
+    exec("def write(item, v):\n    item.value = v\n", shared)
+    for m in ("tfcnet", "demo"):
+        caller = {"__name__": "fixgw.plugins." + m, "shared": shared["write"]}
+        exec("def drive(item, v):\n    shared(item, v)\n", caller)
+        caller["drive"](item, 1.0)
+    assert item.writers == ["tfcnet", "demo"]
+    shared["write"](item, 2.0)  # driven from outside any plugin
+    assert item.writers == ["tfcnet", "demo"]
 
 
 def test_compute_writing_from_inside_another_plugins_callback_is_compute(database):

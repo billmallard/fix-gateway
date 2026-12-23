@@ -1,13 +1,13 @@
 """What the autopilot adapters share (PROV4, AER-7018).
 
-Both autopilot sources, X-Plane (plugins/xplane/autopilot.py) and ArduPlane
-(plugins/mavlink/autopilot.py), speak the same AP* contract
-(doc/autopilot_keys.md): they need the same keys in the database, write the
-same state keys, and refuse a request on APMSG the same way. These tests pin
-that shared behaviour from outside, with literals, so a change to where the
-contract lives cannot change what either adapter does: the keys each checks
-for, the error each logs when keys are missing, the keys each publishes, and
-the message and log line each refusal makes.
+The autopilot sources, X-Plane (plugins/xplane/autopilot.py) and the
+guidance computer (plugins/guidance/computer.py), speak the same AP* contract
+(doc/autopilot_keys.md). These tests pin X-Plane's side of it from outside,
+with literals, so a change to where the contract lives cannot change what it
+does: the keys it checks for, the error it logs when keys are missing, the
+keys it publishes, and the message and log line a refusal makes. ArduPlane's
+own adapter (AFC7) was retired by FGCSRC (D6): ArduPlane is the guidance
+computer's inner loop and writes no AP* key.
 """
 
 import logging
@@ -18,17 +18,13 @@ import yaml
 
 import fixgw.plugin as plugin_base
 from fixgw import autopilot as contract
-from fixgw.plugins.mavlink import autopilot as mav_ap
+from fixgw.plugins.guidance import computer as guidance
 from fixgw.plugins.xplane import autopilot as xp_ap
 
 # The keys X-Plane publishes, in the order the adapter checks for them.
 XPLANE_STATE = ("APENG", "FDENG", "YDENG", "APLAT", "APLATARM", "APVERT",
                 "APVERTARM", "APALTCAP", "APALTREF", "FDPITCH", "FDROLL",
                 "APCAPS", "APMSG", "APDISC", "APDISCSRC")
-# ArduPlane has no held-altitude report and no flight director.
-MAVLINK_STATE = ("APENG", "FDENG", "YDENG", "APLAT", "APLATARM", "APVERT",
-                 "APVERTARM", "APALTCAP", "APCAPS", "APMSG", "APDISC",
-                 "APDISCSRC")
 READ = ("APCMD",)
 XPLANE_TARGETS = ("ALTSEL", "VSSEL", "IASSEL", "HEADBUG", "NAV1CRS",
                   "NAV2CRS", "BARO")
@@ -107,16 +103,6 @@ def xplane_reply(adapter, clock, dt=0.05):
     adapter.publish()
 
 
-def mavlink(database):
-    parent = Recorder("mavlink")
-    parent.quorum = SimpleNamespace(leader=True)
-    clock = Clock()
-    adapter = mav_ap.Autopilot(parent, clock=clock)
-    mav = SimpleNamespace(parent=parent, _apstat="ARMED", _apwpv=True,
-                          _apmodes={})
-    return adapter, mav, parent, clock
-
-
 def press(database, request):
     """What a head does: one APCMD line, its seq one past the bus's."""
     line = database.read("APCMD")[0].split()
@@ -136,18 +122,6 @@ def test_xplane_checks_its_state_request_and_target_keys():
     assert parent.subscribed == ["APCMD"]
 
 
-def test_mavlink_checks_its_state_and_request_keys():
-    parent = Probe("mavlink")
-    assert mav_ap.Autopilot(parent).enabled is True
-    assert tuple(parent.asked) == MAVLINK_STATE + READ + ("APCMD",)
-    assert parent.subscribed == ["APCMD"]
-
-
-def test_mavlink_runs_without_the_keys_it_does_not_provide():
-    parent = Probe("mavlink", missing=("APALTREF", "FDPITCH", "FDROLL"))
-    assert mav_ap.Autopilot(parent).enabled is True
-
-
 def test_xplane_missing_keys_message(caplog):
     parent = Probe("xplane", missing=("FDROLL", "APCMD", "BARO"))
     with caplog.at_level(logging.ERROR):
@@ -161,17 +135,6 @@ def test_xplane_missing_keys_message(caplog):
         "the sim either"]
 
 
-def test_mavlink_missing_keys_message(caplog):
-    parent = Probe("mavlink", missing=("APENG", "APCMD"))
-    with caplog.at_level(logging.ERROR):
-        adapter = mav_ap.Autopilot(parent)
-    assert adapter.enabled is False
-    assert parent.subscribed == []
-    assert caplog.messages == [
-        "mavlink: autopilot adapter off: the database has no APENG, APCMD "
-        "(add database/autopilot.yaml)"]
-
-
 # --------------------------------------------------------------------------
 # The keys each adapter publishes
 # --------------------------------------------------------------------------
@@ -181,12 +144,6 @@ def test_xplane_publishes_every_state_key_and_its_targets(database):
     assert set(parent.writes) == set(XPLANE_STATE) | set(XPLANE_TARGETS)
     assert [k for k in parent.writes if k.startswith(("AP", "FD", "YD"))] \
         == list(XPLANE_STATE)
-
-
-def test_mavlink_publishes_its_state_keys_only(database):
-    adapter, _mav, parent, _clock = mavlink(database)
-    adapter.heartbeat(7)
-    assert parent.writes == list(MAVLINK_STATE)
 
 
 # --------------------------------------------------------------------------
@@ -216,28 +173,6 @@ def test_xplane_refusals_on_apmsg_and_in_the_log(database, caplog):
             "xplane: autopilot: HDG refused: no autopilot data from X-Plane"]
 
 
-def test_mavlink_refusals_on_apmsg_and_in_the_log(database, caplog):
-    adapter, mav, _parent, clock = mavlink(database)
-    adapter.heartbeat(0)
-    with caplog.at_level(logging.INFO):
-        for request, said in (
-                (LONG, "Unknown request " + LONG),
-                ("VS", "VS is not available on this autopilot"),
-                ("NAV", "NAV refused: engage AP first")):
-            caplog.clear()
-            press(database, request)
-            adapter.poll(mav)
-            assert database.read("APMSG")[0] == said[:64]
-            assert caplog.messages == ["mavlink: autopilot: " + said]
-        clock.t += mav_ap.HOLD_S + 0.5
-        caplog.clear()
-        press(database, "AP")
-        adapter.poll(mav)
-        assert adapter.msg == "AP refused: no heartbeat from the autopilot"
-        assert caplog.messages == [
-            "mavlink: autopilot: AP refused: no heartbeat from the autopilot"]
-
-
 # --------------------------------------------------------------------------
 # The request line (AFC9): "<seq> VERB", one write per request
 # --------------------------------------------------------------------------
@@ -259,16 +194,6 @@ def test_xplane_refuses_a_line_with_no_seq(database, caplog):
     assert database.read("APMSG")[0] == BARE
     assert "xplane: autopilot: " + BARE in caplog.messages
     assert not [p for p in sent if p[:4] == b"CMND"]
-
-
-def test_mavlink_refuses_a_line_with_no_seq(database, caplog):
-    adapter, mav, parent, _clock = mavlink(database)
-    adapter.heartbeat(7)
-    with caplog.at_level(logging.INFO):
-        database.write("APCMD", "AP")
-        adapter.poll(mav)
-    assert database.read("APMSG")[0] == 'APCMD "AP" is not "<seq> VERB"'
-    assert "MAVREQAP" not in parent.writes and adapter.requests.empty()
 
 
 def test_the_same_line_twice_is_one_request(database):
@@ -304,16 +229,14 @@ def test_state_keys_are_the_source_keys_of_autopilot_yaml():
 
 
 def test_each_adapter_provides_a_part_of_the_state_keys_in_order():
-    for adapter in (xp_ap.Autopilot, mav_ap.Autopilot):
+    for adapter in (xp_ap.Autopilot, guidance.Guidance):
         assert adapter.PROVIDES == tuple(
             k for k in contract.STATE_KEYS if k in adapter.PROVIDES)
     assert xp_ap.Autopilot.PROVIDES == XPLANE_STATE
-    assert mav_ap.Autopilot.PROVIDES == MAVLINK_STATE
-    assert set(contract.STATE_KEYS) - set(mav_ap.Autopilot.PROVIDES) \
-        == set(mav_ap.NOT_PROVIDED)
+    assert guidance.Guidance.PROVIDES == contract.STATE_KEYS
 
 
 def test_no_adapter_restates_the_key_lists():
-    for module in (xp_ap, mav_ap):
+    for module in (xp_ap, guidance):
         assert "STATE_KEYS = (" not in Path(module.__file__).read_text()
         assert "READ_KEYS = (" not in Path(module.__file__).read_text()

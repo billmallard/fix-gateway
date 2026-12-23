@@ -9,7 +9,7 @@ The keys are generic: any autopilot writes the same state keys and answers
 the same request keys. What differs is the transport, which of the state keys
 the autopilot can report, and how it acts on a request. So this module owns
 the key lists and the plumbing every source needs, and an adapter
-(``plugins/xplane/autopilot.py``, ``plugins/mavlink/autopilot.py``) subclasses
+(``plugins/xplane/autopilot.py``, ``plugins/guidance/computer.py``) subclasses
 ``Adapter``, declares the state keys it provides, and keeps its own transport,
 state mapping and request handling.
 

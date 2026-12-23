@@ -234,8 +234,7 @@ class SitlBus:
         self.plugins.append(mavlink.Plugin("mavlink", {
             "type": "serial", "port": self.port, "baud": 115200,
             "options": {"airspeed": False, "groundspeed": False, "gps": False, "ahrs": False,
-                        "accel": False, "pressure": False, "autopilot": False,
-                        "inner_loop": True}}, {}))
+                        "accel": False, "pressure": False, "inner_loop": True}}, {}))
         if self.guidance:
             import fixgw.plugins.guidance as guidance
             self.plugins.append(guidance.Plugin("guidance", {}, {}))
