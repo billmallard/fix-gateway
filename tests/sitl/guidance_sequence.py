@@ -56,7 +56,7 @@ POLL_S = base.POLL_S
 
 # Limits, the brief's where it has one. The same numbers hold on the stand-in
 # and on SITL's own plane model.
-CAPS = "AP,FD,LVL,HDG,VS,ALT,DISC"  # section 6: stage 1 (D3), and FGCFD's FD
+CAPS = "AP,FD,LVL,HDG,NAV,VS,ALT,DISC"  # section 6: stage 1 (D3), FGCFD's FD, SITLNAV1's NAV
 CAPS_WAIT_S = 60.0
 TAKE_S = 3.0            # 7.1: taken within 2 s; shown within a poll of that
 SHOWN_LAG_S = 0.5       # APENG true with ILENG not true: at most a tick or two

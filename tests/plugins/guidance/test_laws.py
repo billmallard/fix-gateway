@@ -16,8 +16,9 @@ def test_magvar_is_positive_west():
 def test_the_bank_limit_is_the_lesser_of_25_deg_and_standard_rate():
     assert laws.bank_limit(110.0) == pytest.approx(16.9, abs=0.1)
     assert laws.bank_limit(200.0) == 25.0
-    assert laws.bank_limit(None) == 25.0
-    assert laws.bank_limit(0.0) == 25.0
+    # No valid TAS: 15 deg, never bank_max (Bill, 2026-12-22, AER-8624).
+    assert laws.bank_limit(None) == 15.0
+    assert laws.bank_limit(0.0) == 15.0
     assert laws.bank_limit(20.0) == laws.BANK_FLOOR_DEG
     assert laws.bank_limit(110.0, bank_max=15.0) == 15.0
 

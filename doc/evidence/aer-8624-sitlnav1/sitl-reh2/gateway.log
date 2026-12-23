@@ -1,0 +1,64 @@
+2026-12-21 16:10:23,553 database INFO Initializing Database
+2026-12-21 16:10:25,286 fixgw.mavlink INFO Initializing
+2026-12-21 16:10:25,286 fixgw.guidance INFO Initializing
+2026-12-21 16:10:25,286 fixgw.flightplan INFO Initializing
+2026-12-21 16:10:25,287 fixgw.compute INFO Initializing
+2026-12-21 16:10:25,287 fixgw.netfix INFO Initializing
+2026-12-21 16:10:25,288 fixgw.mavlink INFO Starting
+2026-12-21 16:10:25,289 fixgw.guidance INFO Starting
+2026-12-21 16:10:25,290 fixgw.guidance INFO guidance: on; simulators and SITL only until the bench gate of doc/flight_guidance.md section 9.10
+2026-12-21 16:10:25,290 fixgw.flightplan INFO Starting
+2026-12-21 16:10:25,293 fixgw.compute INFO Starting
+2026-12-21 16:10:25,293 fixgw.netfix INFO Starting
+2026-12-21 16:10:25,337 fixgw.flightplan INFO flightplan: no gnss pack at /paperclip/makerplane-data/gnss/current/gnss.json: RAIM prediction is NO DATA
+2026-12-21 16:10:25,352 fixgw.netfix INFO Client connection from 127.0.0.1 port 46630
+2026-12-21 16:10:54,164 fixgw.guidance INFO guidance: AP: engaging
+2026-12-21 16:10:54,164 fixgw.guidance INFO guidance: capturing 1500 ft from 1459 ft at +400 fpm
+2026-12-21 16:10:54,185 fixgw.mavlink INFO mavlink: inner loop: engaged (GUIDED)
+2026-12-21 16:10:54,790 fixgw.guidance INFO guidance: AP: engaged
+2026-12-21 16:10:54,901 fixgw.guidance INFO guidance: captured 1500 ft
+2026-12-21 16:10:55,003 fixgw.guidance INFO guidance: capture at 1500 ft: overshoot 0 ft
+2026-12-21 16:10:55,104 fixgw.guidance INFO guidance: VS taken
+2026-12-21 16:11:03,013 fixgw.flightplan INFO flightplan: RAIM prediction (route commit) is NO DATA: NO PACK
+2026-12-21 16:11:03,021 fixgw.flightplan INFO flightplan: RAIM prediction (activation) is NO DATA: NO PACK
+2026-12-21 16:11:03,207 fixgw.guidance INFO guidance: HDG taken
+2026-12-21 16:11:03,307 fixgw.guidance INFO guidance: NAV armed, -0.50 nm from the path
+2026-12-21 16:11:12,273 fixgw.mavlink INFO mavlink: inner loop: HDG refused: no heartbeat
+2026-12-21 16:11:12,273 fixgw.mavlink INFO mavlink: inner loop: VS refused: no heartbeat
+2026-12-21 16:11:30,166 fixgw.mavlink INFO mavlink: inner loop: HDG refused: no heartbeat
+2026-12-21 16:11:30,166 fixgw.mavlink INFO mavlink: inner loop: VS refused: no heartbeat
+2026-12-21 16:11:32,372 fixgw.guidance INFO guidance: NAV captured -0.33 nm from the path
+2026-12-21 16:11:32,473 fixgw.guidance INFO guidance: GPS taken
+2026-12-21 16:11:50,145 fixgw.mavlink INFO mavlink: inner loop: TRK refused: no heartbeat
+2026-12-21 16:11:50,146 fixgw.mavlink INFO mavlink: inner loop: VS refused: no heartbeat
+2026-12-21 16:13:06,076 fixgw.mavlink INFO mavlink: inner loop: TRK refused: no heartbeat
+2026-12-21 16:13:06,076 fixgw.mavlink INFO mavlink: inner loop: VS refused: no heartbeat
+2026-12-21 16:13:33,127 fixgw.mavlink INFO mavlink: inner loop: TRK refused: no heartbeat
+2026-12-21 16:13:33,127 fixgw.mavlink INFO mavlink: inner loop: VS refused: no heartbeat
+2026-12-21 16:13:58,927 fixgw.flightplan INFO flightplan: RAIM prediction (route commit) is NO DATA: NO PACK
+2026-12-21 16:14:49,955 fixgw.mavlink INFO mavlink: inner loop: TRK refused: no heartbeat
+2026-12-21 16:14:49,956 fixgw.mavlink INFO mavlink: inner loop: VS refused: no heartbeat
+2026-12-21 16:15:00,083 fixgw.mavlink INFO mavlink: inner loop: TRK refused: no heartbeat
+2026-12-21 16:15:00,083 fixgw.mavlink INFO mavlink: inner loop: VS refused: no heartbeat
+2026-12-21 16:16:07,609 fixgw.flightplan INFO flightplan: RAIM prediction (activation) is NO DATA: NO PACK
+2026-12-21 16:17:50,358 fixgw.mavlink INFO mavlink: inner loop: TRK refused: no heartbeat
+2026-12-21 16:17:50,359 fixgw.mavlink INFO mavlink: inner loop: VS refused: no heartbeat
+2026-12-21 16:18:20,225 fixgw.mavlink INFO mavlink: inner loop: TRK refused: no heartbeat
+2026-12-21 16:18:20,225 fixgw.mavlink INFO mavlink: inner loop: VS refused: no heartbeat
+2026-12-21 16:18:23,254 fixgw.mavlink INFO mavlink: inner loop: TRK refused: no heartbeat
+2026-12-21 16:18:23,254 fixgw.mavlink INFO mavlink: inner loop: VS refused: no heartbeat
+2026-12-21 16:18:34,264 fixgw.mavlink INFO mavlink: inner loop: TRK refused: no heartbeat
+2026-12-21 16:18:34,292 fixgw.mavlink INFO mavlink: inner loop: VS refused: no heartbeat
+2026-12-21 16:18:34,757 fixgw.mavlink INFO mavlink: inner loop: TRK refused: no heartbeat
+2026-12-21 16:18:34,757 fixgw.mavlink INFO mavlink: inner loop: VS refused: no heartbeat
+2026-12-21 16:19:22,425 fixgw.mavlink INFO mavlink: inner loop: TRK refused: no heartbeat
+2026-12-21 16:19:22,426 fixgw.mavlink INFO mavlink: inner loop: VS refused: no heartbeat
+2026-12-21 16:19:27,498 fixgw.guidance WARNING guidance: NAV lost: past the last waypoint: ROL
+2026-12-21 16:19:27,499 fixgw.guidance INFO guidance: autopilot: NAV lost: past the last waypoint
+2026-12-21 16:19:27,514 fixgw.guidance INFO guidance: ROL taken
+2026-12-21 16:19:38,276 fixgw.mavlink INFO Stopping
+2026-12-21 16:19:38,276 fixgw.guidance INFO Stopping
+2026-12-21 16:19:39,085 fixgw.flightplan INFO Stopping
+2026-12-21 16:19:39,085 fixgw.compute INFO Stopping
+2026-12-21 16:19:39,608 fixgw.netfix INFO Disconnected by 127.0.0.1 port 46630
+2026-12-21 16:19:39,609 fixgw.netfix INFO Stopping

@@ -1,0 +1,127 @@
+{
+ "steps": [
+  {
+   "name": "caps",
+   "ok": true,
+   "t": 115.7,
+   "caps": "AP,LVL,HDG,NAV,VS,ALT,DISC"
+  },
+  {
+   "name": "engage",
+   "ok": true,
+   "t": 136.5,
+   "mode": [
+    "True",
+    "ROL",
+    "ALT",
+    "",
+    "False",
+    ""
+   ]
+  },
+  {
+   "name": "plan loaded",
+   "ok": true,
+   "t": 144.6
+  },
+  {
+   "name": "ACT 2 (A -> B)",
+   "ok": true,
+   "t": 144.6,
+   "state": "1",
+   "xtk": "-0.5000000803822694"
+  },
+  {
+   "name": "NAV arms from HDG",
+   "ok": true,
+   "t": 145.1,
+   "xtk": "-0.5000000720464965",
+   "arm": "GPS"
+  },
+  {
+   "name": "NAV captures",
+   "ok": true,
+   "t": 234.2,
+   "xtk_at_capture": -0.33307525576186164,
+   "worst_xtk_60s_after": 0.333,
+   "modes": [
+    "GPS"
+   ]
+  },
+  {
+   "name": "turn at B",
+   "ok": true,
+   "t": 320.4,
+   "worst_xtk": 0.263
+  },
+  {
+   "name": "edit in flight",
+   "ok": true,
+   "t": 320.5,
+   "actleg": "3",
+   "msg": "SEQ B -> C",
+   "mode": "GPS"
+  },
+  {
+   "name": "the edit flown: C -> X",
+   "ok": true,
+   "t": 449.2,
+   "wpname": "X",
+   "gpscrs": 185.0797005386189,
+   "worst_xtk": 0.251
+  },
+  {
+   "name": "direct-to E flown",
+   "ok": true,
+   "t": 539.4,
+   "worst_xtk": 0.493,
+   "modes": [
+    "GPS"
+   ]
+  },
+  {
+   "name": "past the last waypoint: ROL",
+   "ok": true,
+   "t": 649.3,
+   "msg": "NAV lost: past the last waypoint"
+  },
+  {
+   "name": "wings level on the track",
+   "ok": true,
+   "t": 659.3,
+   "roll": 0.08
+  },
+  {
+   "name": "disc",
+   "ok": true,
+   "t": 659.8
+  }
+ ],
+ "turns": [
+  {
+   "fix": "B",
+   "turn": "90 R",
+   "worst_xtk_nm": 0.263
+  },
+  {
+   "fix": "C",
+   "turn": "60 R (was 60 L)",
+   "worst_xtk_nm": 0.251
+  }
+ ],
+ "events": [
+  {
+   "name": "capture",
+   "t": 174.1,
+   "xtk": -0.33307525576186164
+  },
+  {
+   "name": "edit: X added after C",
+   "t": 320.5
+  },
+  {
+   "name": "direct-to E",
+   "t": 449.2
+  }
+ ]
+}

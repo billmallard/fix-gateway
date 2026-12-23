@@ -1,8 +1,8 @@
 #  SPDX-License-Identifier: GPL-2.0-or-later
 #
-#  The guidance computer's laws (SITLAP1, AER-8434; doc/flight_guidance.md
-#  sections 4.3, 4.4 and 4.6), and the flight director's (FGCFD, AER-8622;
-#  section 5).
+#  The guidance computer's laws (SITLAP1, AER-8434; SITLNAV1, AER-8624;
+#  doc/flight_guidance.md sections 4.3, 4.4, 4.5 and 4.6), and the flight
+#  director's (FGCFD, AER-8622; section 5).
 
 """The arithmetic of the GA modes, with no bus and no clock.
 
@@ -21,6 +21,12 @@ KT_TO_MPS = 0.514444
 BANK_MAX_DEG = 25.0     # section 4.3: the lesser of this and standard rate
 STD_RATE_DPS = 3.0
 BANK_FLOOR_DEG = 5.0    # a slow TAS never asks for a turn it cannot see
+NO_AIRSPEED_BANK_DEG = 15.0  # with no valid TAS (Bill, 2026-12-22, AER-8624)
+
+NAV_FLOOR_K = 1.4           # the NAV floor's stall gate: IAS >= k * Vs * sqrt(n)
+NAV_FLOOR_K_MIN = 1.3       # a configured k below this turns the floor off
+NAV_FLOOR_OPEN_KT = 2.0     # the floor opens this far above its gate
+IAS_RISE_S = 2.0            # the gate's IAS: falls at once, rises over this
 
 TURN_AHEAD_DEG = 150.0  # section 4.3: a bug turned past 180 deg
 
@@ -28,6 +34,11 @@ CAPTURE_TAU_PER_LAG = 2.0   # section 4.4: tau at least twice the lag
 CAPTURE_FLOOR_FPM = 100     # a capture never asks for less than this
 VS_ROUND_FPM = 100          # D2: engage at the current rate, to 100 fpm
 ALT_ROUND_FT = 10           # section 4.4: ALT holds the altitude to 10 ft
+
+INTERCEPT_MAX_DEG = 45.0    # section 4.5: TRK = DTK + clamp(k * XTK, -45, +45)
+NAV_LOOKAHEAD_S = 20.0      # k: the intercept reaches 45 deg this far ahead
+NAV_GS_FLOOR_KT = 60.0      # a slow or missing GS never makes k steep
+NAV_ON_PATH_FRAC = 0.1      # NAV engages at once within this much of the reach
 
 FD_BANK_GAIN = 1.0          # section 5: deg of bank per deg of heading error
 FD_PITCH_MAX_DEG = 15.0     # section 5: the pitch command's clamp
@@ -48,15 +59,39 @@ def true_to_mag(true_deg, magvar):
     return (true_deg + magvar) % 360.0
 
 
-def bank_limit(tas_kt, bank_max=BANK_MAX_DEG, rate_dps=STD_RATE_DPS):
+def bank_limit(tas_kt, bank_max=BANK_MAX_DEG, rate_dps=STD_RATE_DPS,
+               no_airspeed=NO_AIRSPEED_BANK_DEG):
     """The lesser of ``bank_max`` and a standard-rate turn at ``tas_kt``
     (bank = atan(V * omega / g); about 17 deg at 110 KTAS). With no true
-    airspeed, ``bank_max``."""
+    airspeed, the lesser of ``bank_max`` and ``no_airspeed``: an unknown
+    speed never gets the largest bank."""
     if tas_kt is None or tas_kt <= 0:
-        return bank_max
+        return min(bank_max, no_airspeed)
     v = tas_kt * KT_TO_MPS
     std = math.degrees(math.atan(v * math.radians(rate_dps) / G_MPS2))
     return round(max(BANK_FLOOR_DEG, min(bank_max, std)), 1)
+
+
+def stall_bank(ias_kt, vs_kt, k=NAV_FLOOR_K):
+    """The largest bank at which ``ias_kt`` >= k * Vs * sqrt(n), n = 1/cos(bank)
+    in a level coordinated turn: acos((k * Vs / IAS)^2), 0 at or below k * Vs."""
+    r = (k * vs_kt / ias_kt) ** 2 if ias_kt > 0 else 1.0
+    if r >= 1.0:
+        return 0.0
+    return math.degrees(math.acos(r))
+
+
+def floor_gate_kt(floor_deg, vs_kt, k=NAV_FLOOR_K):
+    """The IAS at which the stall gate first allows ``floor_deg``."""
+    return k * vs_kt / math.sqrt(math.cos(math.radians(floor_deg)))
+
+
+def ias_for_gate(prev_kt, ias_kt, dt_s, rise_s=IAS_RISE_S):
+    """The IAS the stall gate reads: a fall is taken at once, a rise over
+    ``rise_s``, so a gust never opens the gate early."""
+    if prev_kt is None or ias_kt <= prev_kt:
+        return ias_kt
+    return prev_kt + (ias_kt - prev_kt) * min(1.0, max(0.0, dt_s) / rise_s)
 
 
 def long_way(old_bug, new_bug, heading, turn_dir):
@@ -96,6 +131,41 @@ def heading_to_fly(bug, heading, turn_dir):
     remaining = 360.0 - abs(d)
     step = min(TURN_AHEAD_DEG, remaining)
     return (heading + turn_dir * step) % 360.0, turn_dir
+
+
+def nav_reach_nm(gs_kt, lookahead_s=NAV_LOOKAHEAD_S):
+    """The cross-track at which NAV's intercept reaches 45 deg: the ground
+    the airplane covers in ``lookahead_s``, never under ``NAV_GS_FLOOR_KT``'s."""
+    gs = max(NAV_GS_FLOOR_KT, gs_kt or 0.0)
+    return gs * lookahead_s / 3600.0
+
+
+def nav_intercept(xtk_nm, gs_kt, lookahead_s=NAV_LOOKAHEAD_S):
+    """Section 4.5: the angle added to the desired track, deg, toward the
+    path. ``xtk_nm`` is positive right of the path (``XTRACK``'s sense), so
+    the airplane right of it turns left. atan(XTK / reach), clamped to
+    45 deg: linear near the path, where the cross-track decays with a time
+    constant of ``lookahead_s``, and a 45 deg intercept from
+    ``nav_reach_nm`` out."""
+    angle = math.degrees(math.atan2(xtk_nm, nav_reach_nm(gs_kt, lookahead_s)))
+    return -max(-INTERCEPT_MAX_DEG, min(INTERCEPT_MAX_DEG, angle))
+
+
+def nav_track(dtk_true, xtk_nm, gs_kt, lookahead_s=NAV_LOOKAHEAD_S):
+    """The course over ground NAV sends: ``TRK = DTK + intercept``, true."""
+    return (dtk_true + nav_intercept(xtk_nm, gs_kt, lookahead_s)) % 360.0
+
+
+def nav_captures(xtk_nm, track_true, dtk_true, gs_kt, lookahead_s=NAV_LOOKAHEAD_S):
+    """NAV armed: capture once the airplane is within ``nav_reach_nm`` of the
+    path and closing on it, so the law's first turn is at most the turn
+    from the intercept the pilot set up to 45 deg. Always within a tenth of
+    that reach: on the path, whatever the track."""
+    reach = nav_reach_nm(gs_kt, lookahead_s)
+    if abs(xtk_nm) <= NAV_ON_PATH_FRAC * reach:
+        return True
+    closing = wrap180(track_true - dtk_true) * xtk_nm < 0
+    return closing and abs(xtk_nm) <= reach
 
 
 def round_to(value, step):

@@ -1,0 +1,119 @@
+16:08:38Z     0.4 SITL: /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8434/sitl-cache/arduplane -w --defaults /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8434/sitl-cache/plane.parm,/paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8624/fgw/doc/evidence/aer-8434-sitlap1/sitlap1.parm -I 23 -M plane -O 34.4258,-119.8403,3,250
+16:08:42Z     3.9 pilot link up
+16:08:42Z     4.1 param TKOFF_ALT = 400.0
+16:08:42Z     4.2 param TKOFF_THR_MAX = 100.0
+16:08:42Z     4.2 ArduPlane: Arm: System not initialised
+16:08:42Z     4.5 ArduPlane: Barometer 1 calibration complete
+16:08:42Z     4.5 ArduPlane: Barometer 2 calibration complete
+16:08:42Z     4.5 ArduPlane: Airspeed 1 calibration started
+16:08:42Z     4.5 ArduPlane: ArduPilot Ready
+16:08:42Z     4.5 ArduPlane: AHRS: DCM active
+16:08:42Z     4.6 ArduPlane: Throttle failsafe off
+16:08:44Z     6.2 TIMEOUT: armed
+16:08:44Z     6.2 ArduPlane: Arm: Accels inconsistent
+16:08:44Z     6.2 ArduPlane: Arm: AHRS: waiting for home
+16:08:44Z     6.2 ArduPlane: Arm: Airspeed: 1 pre-flight calibration in progres
+16:08:44Z     6.2 ArduPlane: s
+16:08:44Z     6.2 ArduPlane: Airspeed 1 calibrated
+16:08:46Z     8.2 TIMEOUT: armed
+16:08:46Z     8.2 ArduPlane: Arm: Accels inconsistent
+16:08:46Z     8.2 ArduPlane: Arm: AHRS: waiting for home
+16:08:48Z    10.2 TIMEOUT: armed
+16:08:48Z    10.2 ArduPlane: Arm: Accels inconsistent
+16:08:48Z    10.2 ArduPlane: Arm: AHRS: waiting for home
+16:08:50Z    11.9 ArduPlane: GPS 1: probing for u-blox at 230400 baud
+16:08:50Z    11.9 ArduPlane: GPS 1: detected u-blox
+16:08:50Z    12.2 TIMEOUT: armed
+16:08:50Z    12.2 ArduPlane: Arm: Accels inconsistent
+16:08:50Z    12.2 ArduPlane: Arm: AHRS: waiting for home
+16:08:50Z    12.3 ArduPlane: EKF2 IMU0 MAG0 initial yaw alignment complete
+16:08:50Z    12.3 ArduPlane: EKF2 IMU1 MAG0 initial yaw alignment complete
+16:08:51Z    13.1 ArduPlane: EKF3 IMU0 initialised
+16:08:51Z    13.1 ArduPlane: EKF3 IMU1 initialised
+16:08:52Z    14.3 TIMEOUT: armed
+16:08:52Z    14.3 ArduPlane: Arm: Accels inconsistent
+16:08:53Z    15.0 ArduPlane: EKF3 IMU0 tilt alignment complete
+16:08:53Z    15.0 ArduPlane: EKF3 IMU1 tilt alignment complete
+16:08:53Z    15.0 ArduPlane: EKF3 IMU0 MAG0 initial yaw alignment complete
+16:08:53Z    15.1 ArduPlane: EKF3 IMU1 MAG0 initial yaw alignment complete
+16:08:54Z    16.3 TIMEOUT: armed
+16:08:54Z    16.3 ArduPlane: Arm: Gyros inconsistent
+16:08:56Z    17.6 ArduPlane: EKF2 IMU0 tilt alignment complete
+16:08:56Z    17.6 ArduPlane: EKF2 IMU1 tilt alignment complete
+16:08:56Z    18.3 TIMEOUT: armed
+16:08:56Z    18.3 ArduPlane: Arm: Gyros inconsistent
+16:08:58Z    20.3 TIMEOUT: armed
+16:08:58Z    20.3 ArduPlane: Arm: Gyros inconsistent
+16:09:00Z    22.3 ArduPlane: EKF2 IMU0 origin set
+16:09:00Z    22.3 ArduPlane: EKF2 IMU1 origin set
+16:09:00Z    22.3 ArduPlane: EKF3 IMU0 origin set
+16:09:00Z    22.3 ArduPlane: EKF3 IMU1 origin set
+16:09:00Z    22.3 TIMEOUT: armed
+16:09:00Z    22.3 ArduPlane: Field Elevation Set: 3m
+16:09:00Z    22.3 ArduPlane: Arm: Gyros inconsistent
+16:09:01Z    23.3 ArduPlane: EKF3 IMU0 is using GPS
+16:09:01Z    23.3 ArduPlane: EKF3 IMU1 is using GPS
+16:09:01Z    23.3 ArduPlane: AHRS: EKF3 active
+16:09:02Z    24.3 TIMEOUT: armed
+16:09:02Z    24.4 ArduPlane: Arm: Gyros inconsistent
+16:09:04Z    26.4 TIMEOUT: armed
+16:09:04Z    26.4 ArduPlane: Throttle armed
+16:09:05Z    27.0 pilot: takeoff to 400 m
+16:09:05Z    27.0 ArduPlane: Armed AUTO, xaccel = 0.0 m/s/s, waiting 0.2 sec
+16:09:05Z    27.2 ArduPlane: Triggered AUTO. GPS speed = 0.0
+16:09:06Z    28.2 ArduPlane: Takeoff to 400m for 200.0m heading 250.1 deg
+16:09:06Z    28.5 ArduPlane: Autoland direction= 250
+16:09:19Z    40.6 ArduPlane: EKF2 IMU0 is using GPS
+16:09:19Z    40.6 ArduPlane: EKF2 IMU1 is using GPS
+16:10:22Z   104.2 param SERVO3_FUNCTION = 1.0
+16:10:22Z   104.2 pilot: FBWA, the lever at 75%; ArduPlane holds no throttle
+16:10:25Z   106.9 gateway up: netfix 127.0.0.1:3492
+16:10:34Z   115.7 ok: APCAPS offers AP | ('False', '', '', '', 'False', '')
+16:10:34Z   115.7 STEP caps ok {'caps': 'AP,LVL,HDG,NAV,VS,ALT,DISC'}
+16:10:34Z   115.7 ok: the EFIS's position | ('False', '', '', '', 'False', '')
+16:10:34Z   115.7 READY: release the bench hold, then touch /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8624/runs/reh2/GO
+16:10:34Z   115.7 GO
+16:10:34Z   115.7 ok: the sim runs | ('False', '', '', '', 'False', '')
+16:10:54Z   135.7 HEAD: HEADBUG = 36
+16:10:54Z   135.7 HEAD: ALTSEL = 1500
+16:10:54Z   135.7 HEAD: press AP
+16:10:54Z   136.5 ok: AP engaged | ('True', 'ROL', 'ALT', '', 'False', '')
+16:10:54Z   136.5 STEP engage ok {'mode': ('True', 'ROL', 'ALT', '', 'False', '')}
+16:10:54Z   136.5 HEAD: press ALT
+16:10:54Z   136.5 ok: ALT | ('True', 'ROL', 'ALT', '', 'False', '')
+16:11:03Z   144.6 ok: commit 1 loaded | ('True', 'ROL', 'VS', '', 'False', '')
+16:11:03Z   144.6 GLASS: commit 1 ['A', 'B', 'C', 'D', 'E'] | FPLMSG 
+16:11:03Z   144.6 STEP plan loaded ok {}
+16:11:03Z   144.6 ok: FPLCMD ACT 2 answered | ('True', 'ROL', 'VS', '', 'False', '')
+16:11:03Z   144.6 GLASS: ACT 2 -> ack 1 FPLMSG NO INTEGRITY DATA
+16:11:03Z   144.6 STEP ACT 2 (A -> B) ok {'state': '1', 'xtk': '-0.5000000803822694'}
+16:11:03Z   144.6 HEAD: HEADBUG = 66
+16:11:03Z   144.7 HEAD: press HDG
+16:11:03Z   144.9 ok: HDG shown | ('True', 'HDG', 'VS', '', 'False', '')
+16:11:03Z   144.9 HEAD: press NAV
+16:11:03Z   145.1 ok: NAV armed | ('True', 'HDG', 'VS', '', 'False', '')
+16:11:03Z   145.1 STEP NAV arms from HDG ok {'xtk': '-0.5000000720464965', 'arm': 'GPS'}
+16:11:32Z   174.1 ok: NAV captures | ('True', 'GPS', 'VS', '', 'False', '')
+16:11:32Z   174.1 EVENT capture {'xtk': -0.33307525576186164}
+16:12:32Z   234.2 STEP NAV captures ok {'xtk_at_capture': -0.33307525576186164, 'worst_xtk_60s_after': 0.333, 'modes': ['GPS']}
+16:13:18Z   280.3 ok: the turn at B, onto B -> C | worst xtk 0.039 | modes ['GPS']
+16:13:58Z   320.4 STEP turn at B ok {'worst_xtk': 0.263}
+16:13:58Z   320.5 EVENT edit: X added after C {}
+16:13:58Z   320.5 ok: commit 2 loaded | ('True', 'GPS', 'VS', '', 'False', '')
+16:13:58Z   320.5 GLASS: commit 2 ['A', 'B', 'C', 'X', 'D', 'E'] | FPLMSG SEQ B -> C
+16:13:58Z   320.5 STEP edit in flight ok {'actleg': '3', 'msg': 'SEQ B -> C', 'mode': 'GPS'}
+16:15:37Z   419.0 ok: the turn at C, onto C -> X (the edit) | worst xtk 0.251 | modes ['GPS']
+16:16:07Z   449.2 STEP the edit flown: C -> X ok {'wpname': 'X', 'gpscrs': 185.0797005386189, 'worst_xtk': 0.251}
+16:16:07Z   449.2 EVENT direct-to E {}
+16:16:07Z   449.2 ok: FPLCMD DTO 6 answered | ('True', 'GPS', 'VS', '', 'False', '')
+16:16:07Z   449.2 GLASS: DTO 6 -> ack 2 FPLMSG SEQ C -> X
+16:16:07Z   449.2 ok: DIRECT | ('True', 'GPS', 'VS', '', 'False', '')
+16:17:37Z   539.4 STEP direct-to E flown ok {'worst_xtk': 0.493, 'modes': ['GPS']}
+16:19:27Z   649.3 ok: NAV lost past E | ('True', 'ROL', 'VS', '', 'False', 'NAV lost: past the last waypoint')
+16:19:27Z   649.3 STEP past the last waypoint: ROL ok {'msg': 'NAV lost: past the last waypoint'}
+16:19:37Z   659.3 STEP wings level on the track ok {'roll': 0.08}
+16:19:37Z   659.5 HEAD: press DISC
+16:19:38Z   659.8 ok: disconnected | ('False', '', '', '', 'False', '')
+16:19:38Z   659.8 STEP disc ok {}
+16:19:38Z   659.8 summary: {"steps": [{"name": "caps", "ok": true, "t": 115.7, "caps": "AP,LVL,HDG,NAV,VS,ALT,DISC"}, {"name": "engage", "ok": true, "t": 136.5, "mode": ["True", "ROL", "ALT", "", "False", ""]}, {"name": "plan loaded", "ok": true, "t": 144.6}, {"name": "ACT 2 (A -> B)", "ok": true, "t": 144.6, "state": "1", "xtk": "-0.5000000803822694"}, {"name": "NAV arms from HDG", "ok": true, "t": 145.1, "xtk": "-0.5000000720464965", "arm": "GPS"}, {"name": "NAV captures", "ok": true, "t": 234.2, "xtk_at_capture": -0.33307525576186164, "worst_xtk_60s_after": 0.333, "modes": ["GPS"]}, {"name": "turn at B", "ok": true, "t": 320.4, "worst_xtk": 0.263}, {"name": "edit in flight", "ok": true, "t": 320.5, "actleg": "3", "msg": "SEQ B -> C", "mode": "GPS"}, {"name": "the edit flown: C -> X", "ok": true, "t": 449.2, "wpname": "X", "gpscrs": 185.0797005386189, "worst_xtk": 0.251}, {"name": "direct-to E flown", "ok": true, "t": 539.4, "worst_xtk": 0.493, "modes": ["GPS"]}, {"name": "past the last waypoint: ROL", "ok": true, "t": 649.3, "msg": "NAV lost: past the last waypoint"}, {"name": "wings level on the track", "ok": true, "t": 659.3, "roll": 0.08}, {"name": "disc", "ok": true, "t": 659.8}], "turns": [{"fix": "B", "turn": "90 R", "worst_xtk_nm": 0.263}, {"fix": "C", "turn": "60 R (was 60 L)", "worst_xtk_nm": 0.251}], "events": [{"name": "capture", "t": 174.1, "xtk": -0.33307525576186164}, {"name": "edit: X added after C", "t": 320.5}, {"name": "direct-to E", "t": 449.2}]}
+16:19:38Z   660.1 pilot: hands on (FBWA)
