@@ -31,13 +31,20 @@ mutants = {
  "lateral check not AP MISTRACK": (C, "            self.monitor_lost or self.active[\"lat\"] or self.active[\"vert\"]", "            self.monitor_lost or self.active[\"vert\"]"),
  "comparison not AP MISTRACK": (C, "            or self.active[\"compare\"] or True in", "            or True in"),
 }
+def run():
+    return subprocess.run(["timeout","500","python3","-m","pytest","-q","-o","addopts=","-p","no:cacheprovider","tests/plugins/guidance/test_monitors.py"],env=env,capture_output=True,text=True)
+# A first run with no mutant must pass, or a broken kit (no qtlibs, an import
+# error) would print "NO TEST FAILED" for every mutant.
+r=run()
+if r.returncode != 0:
+    sys.exit("baseline run failed, no mutant applied:\n" + (r.stdout + r.stderr)[-2000:])
 only = sys.argv[1:]
 for name,(f,a,b) in mutants.items():
     if only and name not in only: continue
     src=open(f).read(); assert src.count(a)==1, name
     open(f,"w").write(src.replace(a,b))
     try:
-        r=subprocess.run(["timeout","500","python3","-m","pytest","-q","-o","addopts=","-p","no:cacheprovider","tests/plugins/guidance/test_monitors.py"],env=env,capture_output=True,text=True)
+        r=run()
         failed=[l.split("::")[1].split(" ")[0] for l in r.stdout.splitlines() if l.startswith("FAILED")]
         print("%-32s %s" % (name, ", ".join(failed) or "NO TEST FAILED"), flush=True)
     finally:
