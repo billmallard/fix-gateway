@@ -1,0 +1,23 @@
+# SITLBENCH1 (AER-8757): the standing ArduPlane SITL and the X-Plane clutch on
+# the Beelink sim bench. Installed by `sitlbench.py install`; procedure in
+# fix-gateway doc/sitl_bench.md. Stopping it puts the bench back on X-Plane's
+# own autopilot (the switch's xplane position) and restarts fixgw.
+[Unit]
+Description=SITLBENCH1 standing ArduPlane SITL and X-Plane clutch
+After=network-online.target fixgw.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pyefis
+Group=pyefis
+ExecStart=/home/pyefis/pyefis-venv/bin/python /home/pyefis/sitlbench/bin/sitlbench.py run
+# Belt and braces after any stop, a kill included: X-Plane reads the pilot's yoke.
+ExecStopPost=/home/pyefis/pyefis-venv/bin/python /home/pyefis/sitlbench/bin/sitlbench.py release
+Restart=on-failure
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,270 @@
+#  SPDX-License-Identifier: GPL-2.0-or-later
+#
+#  SITLBENCH1 (AER-8757, fix-gateway#662): the X-Plane bench's servo clutch.
+
+"""The UDP relay between X-Plane, the bench gateway and the standing SITL.
+
+X-Plane's network data output has one target (``X-Plane.prf`` slot 42, the
+"IP of data receiver"), the bench's ``10.110.10.241:49001``. With the standing
+SITL up, this relay holds that port instead of the gateway:
+
+- every ``DATA`` packet from X-Plane goes to the gateway (moved to
+  ``udp_in: 49011`` by the switch) and to SITL (``127.0.0.1:49005``, the
+  AFC8b binary's port). Only DATA is copied: the gateway's RREF replies come
+  to its own socket, as before.
+- SITL learns X-Plane's address from the first DATA packet's source, so it
+  sends everything to ``127.0.0.1:49000``, which this relay holds too. From
+  there, ``DSEL`` and ``RREF`` go on to X-Plane, and an RREF reply comes back
+  to SITL. ``USEL`` never does: SITL de-selects every row it does not use,
+  row 18 among them, and X-Plane would then stop sending the gateway its AOA
+  (the rehearsal, 2026-12-23). Of SITL's ``DREF`` writes, only the yoke's three ratios
+  and ``override_joystick`` ever reach X-Plane, and only while the clutch is
+  in. Every other DREF is dropped: the pilot owns the throttle, the flaps and
+  everything else (doc/flight_guidance.md 4.7).
+
+**The clutch** is in while the bus shows the inner loop engaged (``ILENG``
+true, its flags clean, read within ``STALE_S``) and SITL's yoke writes are
+fresh (within ``STALE_S``). It is the bench's stand-in for the clutch driver
+of doc/flight_guidance.md 9.5: engaged only on our own engagement, released on
+the gateway going quiet (``ILENG`` stops answering) or on the inner loop's
+command stream stopping (SITL stops writing). When it comes out, the relay
+writes ``override_joystick`` 0 itself, so X-Plane reads the pilot's yoke again
+at once; it does the same when it starts and when it stops. Out, SITL writes
+nothing to X-Plane, so with the autopilot off the bench flies exactly as it
+does without SITL.
+
+usage: clutch.py [--xplane HOST] [--status FILE]
+"""
+import argparse
+import json
+import os
+import select
+import socket
+import struct
+import threading
+import time
+
+XPLANE_PORT = 49000             # X-Plane's legacy receive port
+DATA_IN = ("0.0.0.0", 49001)    # X-Plane's data output target (slot 42)
+SITL_CMD = ("127.0.0.1", 49000)  # where SITL sends, having learned 127.0.0.1
+SITL_DATA = ("127.0.0.1", 49005)  # the AFC8b binary's DATA port
+GATEWAY_DATA = ("127.0.0.1", 49011)  # the bench gateway's udp_in with SITL up
+NETFIX = ("127.0.0.1", 3490)
+
+STALE_S = 0.5                   # ILENG and the yoke writes are fresh within this
+POLL_S = 0.05                   # ILENG read at 20 Hz
+STATUS_S = 1.0
+
+OVERRIDE = "sim/operation/override/override_joystick"
+YOKE = ("sim/joystick/yoke_roll_ratio",
+        "sim/joystick/yoke_pitch_ratio",
+        "sim/joystick/yoke_heading_ratio")
+CLUTCHED = frozenset(YOKE + (OVERRIDE,))
+PASSED = (b"DSEL", b"RREF")    # SITL's requests that reach X-Plane as sent; never USEL
+
+
+def dref_packet(name, value):
+    """X-Plane's DREF: "DREF", a pad byte, the float, the name in 500 bytes."""
+    return struct.pack("<4sxf500s", b"DREF", float(value), name.encode("ascii"))
+
+
+def dref_name(packet):
+    """The dataref a DREF packet writes, or None for any other packet."""
+    if len(packet) < 10 or packet[:4] != b"DREF":
+        return None
+    return packet[9:509].split(b"\0", 1)[0].decode("ascii", "replace")
+
+
+def eng_reading(reply):
+    """True when a netfix ``@rILENG`` reply shows the inner loop engaged with
+    its old, bad and fail flags clear; False for anything else."""
+    parts = reply.strip().split(";")
+    if len(parts) != 3 or parts[0] != "@rILENG":
+        return False
+    flags = parts[2]
+    return parts[1] == "True" and len(flags) == 5 and flags[1:4] == "000"
+
+
+def clutch_in(now, eng_t, yoke_t, stale_s=STALE_S):
+    """The clutch rule: ILENG engaged and fresh, and SITL writing the yoke.
+    ``eng_t`` is when ILENG last read engaged, ``yoke_t`` when SITL last
+    wrote a yoke ratio; None for never."""
+    return (eng_t is not None and now - eng_t <= stale_s
+            and yoke_t is not None and now - yoke_t <= stale_s)
+
+
+def route_from_sitl(packet, engaged):
+    """What one packet from SITL becomes: ``("xplane", packet)``,
+    ``("yoke", packet)`` (a yoke write, passed: the clutch is in),
+    ``("held", name)`` (a clutched write while out) or ``("drop", why)``."""
+    name = dref_name(packet)
+    if name is not None:
+        if name not in CLUTCHED:
+            return ("drop", name)
+        if not engaged:
+            return ("held", name)
+        return ("yoke", packet)
+    if packet[:4] in PASSED:
+        return ("xplane", packet)
+    return ("drop", packet[:4].decode("ascii", "replace"))
+
+
+class EngReader(threading.Thread):
+    """Reads ILENG over netfix at 20 Hz; ``eng_t`` is the last time it read
+    engaged. Any failure (no gateway, a stale reply) just stops the clock."""
+
+    def __init__(self, addr=NETFIX):
+        super().__init__(daemon=True)
+        self.addr = addr
+        self.eng_t = None
+        self.stop = False
+
+    def run(self):
+        while not self.stop:
+            try:
+                with socket.create_connection(self.addr, timeout=1.0) as s:
+                    f = s.makefile("rwb", buffering=0)
+                    while not self.stop:
+                        s.sendall(b"@rILENG\n")
+                        line = f.readline().decode("ascii", "replace")
+                        if not line:
+                            break
+                        if eng_reading(line):
+                            self.eng_t = time.monotonic()
+                        time.sleep(POLL_S)
+            except OSError:
+                pass
+            time.sleep(1.0)
+
+
+class Relay:
+    def __init__(self, xplane_host, status=None, data_in=DATA_IN, sitl_cmd=SITL_CMD,
+                 sitl_data=SITL_DATA, gateway_data=GATEWAY_DATA, netfix=NETFIX,
+                 xplane_port=XPLANE_PORT):
+        self.xplane = (xplane_host, xplane_port)
+        self.sitl_data = sitl_data
+        self.gateway_data = gateway_data
+        self.status_path = status
+        self.data_sock = self._bind(data_in)
+        self.sitl_sock = self._bind(sitl_cmd)
+        self.up_sock = self._bind(("0.0.0.0", 0))   # to X-Plane; RREF replies
+        self.eng = EngReader(netfix)
+        self.engaged = False
+        self.yoke_t = None
+        self.data_t = None
+        self.counts = {"data": 0, "yoke": 0, "held": 0, "dropped": 0, "passed": 0}
+        self.dropped_names = set()
+        self.events = []
+
+    @staticmethod
+    def _bind(addr):
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.bind(addr)
+        return s
+
+    def say(self, text):
+        line = time.strftime("%H:%M:%SZ ", time.gmtime()) + text
+        print("clutch: " + line, flush=True)
+        self.events = (self.events + [line])[-20:]
+
+    def release(self, why):
+        """Clutch out: the pilot's yoke back at once, three times over UDP."""
+        for _ in range(3):
+            self.up_sock.sendto(dref_packet(OVERRIDE, 0), self.xplane)
+        self.say("out (%s): override_joystick 0 sent" % why)
+
+    def write_status(self, now):
+        if not self.status_path:
+            return
+        st = {"clutch": "in" if self.engaged else "out",
+              "data_age_s": None if self.data_t is None else round(now - self.data_t, 2),
+              "yoke_age_s": None if self.yoke_t is None else round(now - self.yoke_t, 2),
+              "ileng_age_s": None if self.eng.eng_t is None else round(now - self.eng.eng_t, 2),
+              "counts": self.counts, "dropped": sorted(self.dropped_names),
+              "events": self.events, "t": time.time()}
+        tmp = self.status_path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(st, f, indent=1)
+        os.replace(tmp, self.status_path)
+
+    def step(self, now):
+        """Re-evaluate the clutch; act on a change."""
+        want = clutch_in(now, self.eng.eng_t, self.yoke_t)
+        if want and not self.engaged:
+            self.engaged = True
+            self.say("in: ILENG engaged, SITL writing the yoke")
+        elif self.engaged and not want:
+            self.engaged = False
+            eng_fresh = self.eng.eng_t is not None and now - self.eng.eng_t <= STALE_S
+            self.release("ILENG not engaged" if not eng_fresh else "SITL stopped writing")
+
+    def run(self, stop=lambda: False):
+        self.eng.start()
+        self.release("start")
+        next_status = 0.0
+        try:
+            while not stop():
+                ready, _, _ = select.select([self.data_sock, self.sitl_sock, self.up_sock],
+                                            [], [], POLL_S)
+                now = time.monotonic()
+                for s in ready:
+                    try:
+                        packet, _addr = s.recvfrom(65535)
+                    except OSError:
+                        continue
+                    if s is self.data_sock:
+                        if packet[:4] == b"DATA":
+                            self.data_t = now
+                            self.counts["data"] += 1
+                            self.data_sock.sendto(packet, self.gateway_data)
+                            self.sitl_sock.sendto(packet, self.sitl_data)
+                    elif s is self.up_sock:
+                        if packet[:4] == b"RREF":     # SITL's version request
+                            self.sitl_sock.sendto(packet, self.sitl_data)
+                    else:
+                        self._from_sitl(packet, now)
+                self.step(now)
+                if now >= next_status:
+                    self.write_status(now)
+                    next_status = now + STATUS_S
+        finally:
+            self.eng.stop = True
+            self.engaged = False
+            self.release("stop")
+            self.write_status(time.monotonic())
+
+    def _from_sitl(self, packet, now):
+        name = dref_name(packet)
+        if name in YOKE:
+            self.yoke_t = now
+        kind, what = route_from_sitl(packet, self.engaged)
+        if kind in ("xplane", "yoke"):
+            self.up_sock.sendto(packet, self.xplane)
+            self.counts["yoke" if kind == "yoke" else "passed"] += 1
+        elif kind == "held":
+            self.counts["held"] += 1
+        else:
+            self.counts["dropped"] += 1
+            if what not in self.dropped_names:
+                self.dropped_names.add(what)
+                self.say("dropped from SITL: %s (never sent to X-Plane)" % what)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--xplane", default="10.110.10.167", help="the X-Plane machine")
+    ap.add_argument("--status", default=None, help="write the clutch state here each second")
+    a = ap.parse_args()
+    import signal
+    flag = {"stop": False}
+
+    def on_term(*_):
+        flag["stop"] = True
+
+    signal.signal(signal.SIGTERM, on_term)
+    signal.signal(signal.SIGINT, on_term)
+    Relay(a.xplane, status=a.status).run(stop=lambda: flag["stop"])
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,35 @@
+# AFC8b (AER-8093): ArduPlane 4.7.2 SITL flying X-Plane 12's Laminar Cirrus SR22.
+# Loaded after Tools/autotest/models/plane.parm: --defaults plane.parm,sr22.parm
+# Speeds are m/s EAS. The xplane-bench driver hands over at 110 KIAS and trips its
+# low-airspeed guard at 1.3 x Vs0 = 78 KIAS, so the floor here sits 17 kt above it.
+AIRSPEED_CRUISE   56     # 109 kt, the hand-over speed
+AIRSPEED_MIN      49     # 95 kt
+AIRSPEED_MAX      72     # 140 kt, well under Vno 178
+AIRSPEED_STALL    36     # 70 kt, Vs1 clean
+SCALING_SPEED     56     # gains are scaled to cruise, not to the 15 m/s model
+# attitude limits for a GA airframe (stock: 65 deg bank, +25/-20 pitch)
+ROLL_LIMIT_DEG    30
+PTCH_LIM_MAX_DEG  15
+PTCH_LIM_MIN_DEG -15
+# TECS: an SR22 at 8,000 ft and 110 KIAS climbs about 800-900 fpm at full power
+TECS_CLMB_MAX     4.0    # 787 fpm
+TECS_SINK_MIN     1.5
+TECS_SINK_MAX     6.0    # 1,181 fpm
+TECS_PITCH_MAX    12
+TECS_PITCH_MIN   -10
+TECS_TIME_CONST   7
+TRIM_THROTTLE     60
+THR_SLEWRATE      50     # % per second
+STALL_PREVENTION  1
+# no transmitter: SITL's own RC sits centred, so no throttle failsafe
+THR_FAILSAFE      0
+# AUTOTUNE: roll and pitch only (no yaw damper on this airframe), one step gentler than stock
+AUTOTUNE_AXES     3
+AUTOTUNE_LEVEL    5
+# Airspeed: SITL boots in the paused air start at 110 KIAS. Stock plane.parm's analog
+# sensor (type 2) zeroes its offset at boot, which there means 110 kt reads ~0 (seen in
+# the Beelink rehearsal: IAS 0.79 m/s). The SITL sensor reads the sim's raw pressure,
+# which carries no offset at fb773567 (sitl_airspeed.cpp), so skip the boot calibration.
+ARSPD_TYPE        100
+ARSPD_SKIP_CAL    1
+ARSPD_OFFSET      0
