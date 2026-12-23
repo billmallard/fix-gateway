@@ -53,7 +53,12 @@ The scan is static. It imports nothing from `plugins/` and finds a write when:
 - demo streams the rows the `fixgw.sim` generator builds, so a key a row is
   given in `sim/generator.py` or `sim/fplroute.py` (`row["FPLCMD"] = c`, a
   `(key, value)` pair on a `writes` list) is a demo write, except the `REF*`
-  keys. `ROW_STREAMS` in the scanner names those files.
+  keys. `ROW_STREAMS` in the scanner names those files;
+- a module calls the traffic claim (`fixgw.plugins.stratux.traffic.claim`), so
+  it writes every key of the TFC block (`config/database/traffic.yaml`)
+  through `TrafficWriter`, at the claim's line. The slot keys are built
+  (`"TFC%d" % n`) and the counters go through a chained `self._get(...)`, so the
+  writes themselves are not seen (TFCREG1).
 
 A key written under a computed name (`db_write(self.key, v)`) is not seen. Write
 the key as a literal, a module constant or one of the tables above, so the
@@ -336,6 +341,17 @@ key to it is Bill's ruling, so a `kind: setting` on any other key fails.
   granted is not on the baseline. A writer outside the grant fails, because 9.1's
   `FPLCMD` block says a third writer needs its own ruling. An unmarked channel is
   counted as any other key.
+
+- **A claimed key has one granted source at a time.** One source holds it
+  for the process or the installation, and every other leaves it alone with
+  a log line naming the holder, so the grant counts as one writer. There are
+  two claims. The autopilot state keys (`fixgw.autopilot.claim`) are granted
+  to `CLAIMED_WRITERS`, the guidance computer. The TFC traffic block
+  (`fixgw.plugins.stratux.traffic.claim`; TFCREG1, Elon's ruling on AER-8760,
+  2026-12-23) is granted to `TRAFFIC_WRITERS`, `stratux` and `tfcnet`, with
+  `demo` the sim writer. A key marked `kind: claimed` outside the two fails, a
+  writer outside its claim's grant fails, and a further claimed block is a
+  ruling for Elon.
 
 The class holds across writers for `APCMD` since AFC9 (AER-8335). Before it,
 the verb and its seq were two keys, `APCMD` and `APCMDSEQ`, and two heads that
