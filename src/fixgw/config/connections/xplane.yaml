@@ -31,6 +31,12 @@ xplane:
     send_interval: 0.1
 
     # ---------------------------------------------------------------------
+    # The sim's position, height, ground speed and track go to position slot
+    # 1, GPS1LAT and the rest (SRC5a). compute's position select copies one
+    # slot into LAT, LONG, TALT, GS and TRACK (doc/position_source.md); name
+    # GPS2 keys instead to put the sim in slot 2. A row or dataref still
+    # naming LAT is written to slot 1, with a warning.
+    #
     # X-Plane -> FIX. Eight slots per data-output index match the slot
     # order in X-Plane's "Net Connections → Data Set" enable list. Use
     # "_" (or "x" / blank) to skip a slot.
@@ -45,7 +51,7 @@ xplane:
     recv:
         # idx 3 — Speeds
         # slots: [Vind_kias, Vind_keas, Vtrue_ktas, Vtrue_ktgs, _, V_mph, ...]
-        3:  [IAS, _, TAS, GS, _, _, _, _]
+        3:  [IAS, _, TAS, GPS1GS, _, _, _, _]
 
         # idx 4 — Mach, VVI, g-loads
         # slots: [Mach, _, VVI_fpm, ?, Gnormal, Gaxial, Gside, _]
@@ -77,14 +83,14 @@ xplane:
         # (negative = descending). Matches X-Plane's own FPM symbol;
         # pyEfis uses it directly so the two displays agree even
         # during transient descents where atan2(VS, GS) lags vpath.
-        18: [AOA, _, TRACK, VPATH, _, _, _, _]
+        18: [AOA, _, GPS1TRACK, VPATH, _, _, _, _]
 
         # idx 20 — Lat, lon, altitude
         # slots: [lat, lon, alt_ft_msl, alt_ft_agl, _, _, _, _]
         # ALT is not read here: alt_ft_msl is true altitude, whatever the
         # altimeter setting. ALT is the indicated altitude, read under
         # datarefs: below (PROV2).
-        20: [LAT, LONG, _, AGL, _, _, _, _]
+        20: [GPS1LAT, GPS1LONG, _, AGL, _, _, _, _]
 
     # ---------------------------------------------------------------------
     # X-Plane -> FIX via named datarefs (RREF subscriptions). Use for values
@@ -118,8 +124,8 @@ xplane:
         # aircraft, and PALT (compute.yaml) comes out right (PROV2).
         ALT:     sim/cockpit2/gauges/indicators/altitude_ft_pilot
         # Geometric height above MSL (metres) for TALT, the SVS camera height
-        # (TALTSRC1, AER-6458).
-        TALT:    [sim/flightmodel/position/elevation, 3.28084]
+        # (TALTSRC1, AER-6458), through position slot 1 like LAT and LONG.
+        GPS1TALT: [sim/flightmodel/position/elevation, 3.28084]
         # Turn rate in deg/s for the turn coordinator: the body yaw rate,
         # which DataRefs.txt gives in deg/sec (Rrad is the rad/s twin).
         # It replaces Data Output row 16, written unscaled (BRF43).
