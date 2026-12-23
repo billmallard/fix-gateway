@@ -151,6 +151,12 @@ bypass, engine-stopped bypass and the CHT and EGT warm-up applied
 is old, bad or failed: a failed sensor reads 0, below every low limit, and
 is not an exceedance. The gauge's own red X covers it.
 
+A line stays at least 1 s after its flag clears, on every `annunciate:`
+entry. A source that sends its own annunciate bit, as CAN-FIX does on every
+frame, clears the flag with each write until annunciate sets it again. Seen
+in between, the line would clear and return as a new alert at the frame
+rate, with its acknowledge lost. The hold delays the removal only.
+
 The text names the instrument, not the side: the flag does not say whether
 the high or the low alarm was passed, and the gauge shows which.
 
@@ -180,7 +186,7 @@ and gets none of these lines until the entries are copied in.
 | Condition | Holds when |
 |---|---|
 | `invalid: KEY` | KEY is old, bad or failed. With `after_valid: true`, only once KEY has been written valid in this run. With `grace: s`, a KEY not yet valid holds off for s seconds after start, so a source still starting up does not alert at every power-up |
-| `annunciate: KEY` | KEY's annunciate flag is set and KEY is valid. A failed value is published as 0, below every low limit, and is not an exceedance |
+| `annunciate: KEY` | KEY's annunciate flag is set and KEY is valid. A failed value is published as 0, below every low limit, and is not an exceedance. The line stays at least 1 s after the flag clears |
 | `value: KEY op LITERAL` | The comparison holds and KEY is valid, e.g. `APDISC == true`. Operators `< <= == != > >=` |
 | `never_written: KEY` | KEY has had no write `grace` seconds (default 30) after start. Its own expiry is not a write, and nor is a value from an ini file |
 | `nav_lost: true` | `NAVFAIL` is true and the selected `NAVSRC` had valid guidance earlier in this run |
