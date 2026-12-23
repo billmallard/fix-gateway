@@ -10,13 +10,15 @@
 # reboot. MAPSTYLE, MAPRADAR, MAPMETAR and MAPTRAFFIC (MAPCTL1) are the map's
 # style and its weather and traffic toggles, kept the same way. XFILL (FPLX4)
 # is the X-Plane crossfill switch. PITCHSET (PSET1) is the AHRS pitch offset,
-# an installation value that must hold across a restart.
+# an installation value that must hold across a restart. POSSRC (SRC5a) is the
+# position source choice, automatic or a pinned slot, beside NAVSRC and GPSSRC.
 state_persist:
   load: STATE_PERSIST
   module: fixgw.plugins.state_persist
   keys:
     - NAVSRC
     - GPSSRC
+    - POSSRC
     - MAPDCLTR
     - MAPAIRPORTS
     - MAPAIRSPACE
