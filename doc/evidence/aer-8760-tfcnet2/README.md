@@ -19,6 +19,7 @@ use; the block dumps below are adsb.fi data).
 | `run_capture.sh` | The capture, as run under the bench lock |
 | `standin.py` | The parked-ownship stand-in |
 | `dump_block.py` | The block dump |
+| `mutants.py` | The nine planted faults and the tests that catch each (run from the repository root; every line should read KILLED) |
 
 ## What to see
 
