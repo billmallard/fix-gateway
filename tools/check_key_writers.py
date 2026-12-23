@@ -294,6 +294,39 @@ CLAIMED_KEYS = dict.fromkeys(
     ("APENG", "FDENG", "YDENG", "APLAT", "APLATARM", "APVERT", "APVERTARM",
      "APALTCAP", "APALTREF", "FDPITCH", "FDROLL", "APCAPS", "APMSG", "APDISC",
      "APDISCSRC"), CLAIMED_WRITERS)
+# A claimed block (TFCREG1, AER-8787): the TFC traffic block, which one
+# traffic source holds per installation.  fixgw.plugins.stratux.traffic.claim
+# gives it to the first source to load, and every other leaves its traffic
+# off with a log line naming the holder.  The grant is Elon's ruling (ORG-019,
+# on AER-8760, 2026-12-23): stratux and tfcnet live, demo the sim writer.  A
+# writer added here, or another claimed block, is a ruling for Elon.  The
+# writes are under names the scan cannot follow (TrafficWriter's
+# "TFC%d" % n, and the counters through a chained self._get(...)), so a
+# module that calls the claim is read as writing every key of the block
+# (claim_writes).  The keys come from the traffic catalog file: an indexed
+# key stands for each of its slots.
+TRAFFIC_CATALOG = os.path.join("src", "fixgw", "config", "database", "traffic.yaml")
+TRAFFIC_CLAIM = "fixgw.plugins.stratux.traffic"
+TRAFFIC_WRITERS = ("stratux", "tfcnet")
+
+
+def catalog_patterns(rel):
+    """One pattern per key a database file declares, its lowercase index
+    letter standing for any slot number (TFCkTGT -> TFC1TGT..TFC32TGT)."""
+    with open(os.path.join(ROOT, rel)) as f:
+        items = yaml.safe_load(f)["items"]
+    return [re.compile("^" + re.sub("[a-z]", "[0-9]+", i["key"]) + "$") for i in items]
+
+
+TRAFFIC_KEYS = catalog_patterns(TRAFFIC_CATALOG)
+# claim -> (what a key of it is, what one source holds it for, the claim,
+# the constant that grants it)
+CLAIMS = {
+    "autopilot": ("an autopilot state key", "process", "fixgw.autopilot.claim",
+                  "CLAIMED_WRITERS"),
+    "traffic": ("a key of the TFC traffic block", "installation", TRAFFIC_CLAIM + ".claim",
+                "TRAFFIC_WRITERS"),
+}
 KINDS = ("setting", "command", "claimed")
 
 FIX_DECLARE = ("declare it in src/fixgw/database/writers.yaml and add the roadmap "
@@ -1081,6 +1114,34 @@ def row_stream_writes(root, catalog):
     return out
 
 
+def claim_writes(tree, catalog):
+    """(line, key, how) for every key of the TFC traffic block, at each call
+    of the traffic claim (TRAFFIC_CLAIM) in the module: the claimant writes
+    the whole block through TrafficWriter (TRAFFIC_WRITERS)."""
+    mods, funcs = set(), set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            for a in node.names:
+                if "%s.%s" % (node.module, a.name) == TRAFFIC_CLAIM:
+                    mods.add(a.asname or a.name)
+                elif node.module == TRAFFIC_CLAIM and a.name == "claim":
+                    funcs.add(a.asname or a.name)
+        elif isinstance(node, ast.Import):
+            mods |= {a.asname for a in node.names if a.name == TRAFFIC_CLAIM and a.asname}
+    if not mods and not funcs:
+        return []
+    keys = sorted(k for k in catalog if any(rx.match(k) for rx in TRAFFIC_KEYS))
+    out = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        f = node.func
+        if (isinstance(f, ast.Attribute) and f.attr == "claim" and isinstance(f.value, ast.Name)
+                and f.value.id in mods) or (isinstance(f, ast.Name) and f.id in funcs):
+            out += [(node.lineno, k, "takes the traffic claim") for k in keys]
+    return out
+
+
 # A function that writes back a commit another client made.  After a gateway
 # restart the flight plan engine republishes the route block the editor last
 # committed, unchanged and with the same FPLSEQ, and ignores its own FPLSEQ
@@ -1362,7 +1423,8 @@ def scan_writes(root, catalog, repo="fix-gateway"):
                            keymaps, via)
             v.visit(tree)
             check_writes_comments(rel, comments, v.declared_used, catalog)
-            found = v.refs + (table_writes(tree, catalog) if repo == "fix-gateway" else [])
+            found = v.refs + (table_writes(tree, catalog) + claim_writes(tree, catalog)
+                              if repo == "fix-gateway" else [])
             spans = relay_spans(tree, rel) if repo == "fix-gateway" else []
         elif repo != "fix-gateway":
             continue
@@ -1440,11 +1502,21 @@ def granted_command(key, entry):
             and counted_writers(entry) <= set(COMMAND_KEYS[key]))
 
 
+def claim_of(key):
+    """(claim, granted writers) for a key a claim holds, or None."""
+    if key in CLAIMED_KEYS:
+        return "autopilot", CLAIMED_KEYS[key]
+    if any(rx.match(key) for rx in TRAFFIC_KEYS):
+        return "traffic", TRAFFIC_WRITERS
+    return None
+
+
 def granted_claim(key, entry):
-    """An autopilot state key whose every live writer is granted: one of
-    them holds the key per process (fixgw.autopilot.claim)."""
-    return (key in CLAIMED_KEYS and entry.get("kind") == "claimed"
-            and counted_writers(entry) <= set(CLAIMED_KEYS[key]))
+    """A claimed key whose every live writer is granted: one of them holds
+    the key per process or installation (CLAIMS)."""
+    claim = claim_of(key)
+    return (claim is not None and entry.get("kind") == "claimed"
+            and counted_writers(entry) <= set(claim[1]))
 
 
 def multi_writer(key, entry):
@@ -1454,11 +1526,12 @@ def multi_writer(key, entry):
 
 def fix_for(key):
     """What to do about a key counted as multi-written."""
-    if key in CLAIMED_KEYS:
-        return ("it is an autopilot state key, held by one source per process "
-                "(fixgw.autopilot.claim); mark it `kind: claimed` in writers.yaml.  "
-                "CLAIMED_KEYS grants only %s, and another writer needs its own ruling"
-                % ", ".join(CLAIMED_KEYS[key]))
+    claim = claim_of(key)
+    if claim is not None:
+        what, per, holder, const = CLAIMS[claim[0]]
+        return ("it is %s, held by one source per %s (%s); mark it `kind: claimed` in "
+                "writers.yaml.  %s grants only %s, and another writer needs its own ruling"
+                % (what, per, holder, const, ", ".join(claim[1])))
     if key in COMMAND_KEYS:
         return ("it is a command channel (roadmap 9.1(c)); mark it `kind: command` in "
                 "writers.yaml.  COMMAND_KEYS grants it only %s, and another writer needs "
@@ -1758,8 +1831,9 @@ def check_baseline(register, baseline):
                          "9.1(c)), and still on the baseline; remove it from "
                          "tests/arch/key_writers_baseline.yaml" % key)
         elif len(live) > 1 and granted_claim(key, e):
-            fails.append("%s: an autopilot key held by one source per process, and still on "
-                         "the baseline; remove it from tests/arch/key_writers_baseline.yaml" % key)
+            what, per = CLAIMS[claim_of(key)[0]][:2]
+            fails.append("%s: %s held by one source per %s, and still on the baseline; "
+                         "remove it from tests/arch/key_writers_baseline.yaml" % (key, what, per))
         elif len(live) < 2:
             fails.append("%s: now has %d live writer(s) and is still on the baseline; remove "
                          "it from tests/arch/key_writers_baseline.yaml" % (key, len(live)))
@@ -1792,15 +1866,17 @@ def check_settings(register):
                              "writer needs its own ruling (roadmap 9.1(c)), then a change "
                              "to COMMAND_KEYS in tools/check_key_writers.py"
                              % (key, m, ", ".join(COMMAND_KEYS[key])))
-        elif kind == "claimed" and key not in CLAIMED_KEYS:
+        elif kind == "claimed" and claim_of(key) is None:
             fails.append("%s: writers.yaml marks it `kind: claimed`, and only the autopilot "
-                         "state keys are claimed (%s)" % (key, ", ".join(CLAIMED_KEYS)))
+                         "state keys (%s) and the TFC traffic block (%s) are claimed"
+                         % (key, ", ".join(CLAIMED_KEYS), TRAFFIC_CATALOG))
         elif kind == "claimed":
-            for m in sorted(counted_writers(e) - set(CLAIMED_KEYS[key])):
-                fails.append("%s: %s writes a claimed autopilot key that grants only %s; a "
+            claim, grant = claim_of(key)
+            for m in sorted(counted_writers(e) - set(grant)):
+                fails.append("%s: %s writes %s, claimed, and the claim grants only %s; a "
                              "new source needs its own ruling, then a change to "
-                             "CLAIMED_WRITERS in tools/check_key_writers.py"
-                             % (key, m, ", ".join(CLAIMED_KEYS[key])))
+                             "%s in tools/check_key_writers.py"
+                             % (key, m, CLAIMS[claim][0], ", ".join(grant), CLAIMS[claim][3]))
         elif kind == "setting" and key not in SETTING_KEYS:
             fails.append("%s: writers.yaml marks it `kind: setting`, and roadmap 9.1 names only "
                          "%s as pilot settings.  Adding one is Bill's ruling, then a change to "

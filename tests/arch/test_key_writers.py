@@ -1329,7 +1329,7 @@ def test_an_autopilot_key_has_one_granted_live_writer():
     assert ckw.check_baseline(reg, {}) == [
         "APENG: 2 live writers (guidance, mavlink), and it is not on the baseline; it is an "
         "autopilot state key, held by one source per process (fixgw.autopilot.claim); mark "
-        "it `kind: claimed` in writers.yaml.  CLAIMED_KEYS grants only guidance, "
+        "it `kind: claimed` in writers.yaml.  CLAIMED_WRITERS grants only guidance, "
         "and another writer needs its own ruling"]
 
 
@@ -1337,8 +1337,8 @@ def test_a_claimed_key_writer_it_does_not_grant_fails():
     # mavlink included: it left the grant with AFC7 (FGCSRC, D6).
     reg = apeng(writers=["guidance", "mavlink"])
     assert ckw.check_settings(reg) == [
-        "APENG: mavlink writes a claimed autopilot key that grants only guidance; a new "
-        "source needs its own ruling, then a change to CLAIMED_WRITERS in "
+        "APENG: mavlink writes an autopilot state key, claimed, and the claim grants only "
+        "guidance; a new source needs its own ruling, then a change to CLAIMED_WRITERS in "
         "tools/check_key_writers.py"]
     assert ckw.check_baseline(reg, {})[0].startswith("APENG: 2 live writers")
 
@@ -1364,6 +1364,85 @@ def test_the_claimed_keys_are_the_keys_the_claim_holds():
         assert reg[key].get("kind") == "claimed", key
         assert ckw.granted_claim(key, reg[key]), key
         assert reg[key]["writers"] == ["guidance"], key     # FGCSRC: one live writer
+
+
+# ---- the TFC traffic block, a claimed block (TFCREG1) -------------------------
+def traffic_keys(catalog):
+    return sorted(k for k in catalog if ckw.claim_of(k) == ("traffic", ckw.TRAFFIC_WRITERS))
+
+
+def test_the_traffic_block_is_claimed_by_its_granted_sources(catalog):
+    # One traffic source per installation (fixgw.plugins.stratux.traffic.claim);
+    # the grant is Elon's ruling (ORG-019, on AER-8760, 2026-12-23).
+    import yaml
+    with open(os.path.join(ROOT, ckw.TRAFFIC_CATALOG)) as f:
+        items = [i["key"] for i in yaml.safe_load(f)["items"]]
+    with open(os.path.join(ROOT, "src/fixgw/config/database/variables.yaml")) as f:
+        k = yaml.safe_load(f)["variables"]["k"]
+    keys = traffic_keys(catalog)
+    assert len(keys) == sum(k if "k" in i else 1 for i in items) == 18 * 32 + 3
+    assert {"TFC1TGT", "TFC32EMRG", "TFCCOUNT", "TFCDROP", "TFCSRC"} <= set(keys)
+    assert ckw.claim_of("MAPTRAFFIC") is None and ckw.claim_of("TFC33TGT")   # the catalog bounds k
+    reg = ckw.load_yaml(ROOT, ckw.REGISTER)
+    for key in keys:
+        e = reg.get(key) or {}
+        assert e.get("kind") == "claimed", key
+        assert e.get("writers") == ["stratux", "tfcnet"] and e.get("sim") == ["demo"], key
+        assert e["units"] == (catalog[key].get("units") or ""), key
+        assert ckw.granted_claim(key, e) and not ckw.multi_writer(key, e), key
+
+
+def tfc(**cols):
+    e = {"units": "deg", "kind": "claimed", "writers": ["stratux", "tfcnet"], "sim": ["demo"]}
+    e.update(cols)
+    return {"TFC1LAT": {k: v for k, v in e.items() if v is not None}}
+
+
+def test_a_third_live_traffic_writer_fails():
+    assert ckw.check_settings(tfc()) == [] and ckw.check_baseline(tfc(), {}) == []
+    reg = tfc(writers=["gdl90_out", "stratux", "tfcnet"])
+    assert ckw.check_settings(reg) == [
+        "TFC1LAT: gdl90_out writes a key of the TFC traffic block, claimed, and the claim "
+        "grants only stratux, tfcnet; a new source needs its own ruling, then a change to "
+        "TRAFFIC_WRITERS in tools/check_key_writers.py"]
+    assert ckw.check_baseline(reg, {}) == [
+        "TFC1LAT: 3 live writers (gdl90_out, stratux, tfcnet), and it is not on the baseline; "
+        "it is a key of the TFC traffic block, held by one source per installation "
+        "(fixgw.plugins.stratux.traffic.claim); mark it `kind: claimed` in writers.yaml.  "
+        "TRAFFIC_WRITERS grants only stratux, tfcnet, and another writer needs its own ruling"]
+    # Unmarked, the two granted sources are two writers.
+    assert ckw.check_baseline(tfc(kind=None), {})[0].startswith("TFC1LAT: 2 live writers")
+
+
+def test_a_module_that_takes_the_traffic_claim_writes_the_block(tmp_path, catalog):
+    root = tree(tmp_path, {"src/fixgw/plugins/aaa/__init__.py": """
+        from fixgw.plugins.stratux import traffic as block
+        def start(self):
+            return block.claim("aaa", self)
+    """, "src/fixgw/plugins/bbb/__init__.py": """
+        from fixgw.plugins.stratux.traffic import claim
+        def start(self):
+            claim("bbb", self)
+    """, "src/fixgw/plugins/ccc/__init__.py": """
+        from fixgw.plugins.stratux import traffic
+        def start(self):
+            traffic.release(self)
+    """})
+    keys = traffic_keys(catalog)
+    w = ckw.scan_writes(root, catalog)
+    assert {(x["module"], x["line"]) for x in w} == {("aaa", 4), ("bbb", 4)}
+    assert sorted(x["key"] for x in w if x["module"] == "aaa") == keys
+    # A fourth claimant is an undeclared writer of every key of the block.
+    fails = ckw.check_register(catalog, w, {}, {})
+    assert len(fails) == 2 * len(keys)
+    assert fails[0].startswith("TFC10ADDR: aaa writes it (src/fixgw/plugins/aaa/__init__.py:4)")
+
+
+def test_the_shipped_traffic_sources_take_the_claim(catalog):
+    w = [x for x in ckw.scan_writes(ROOT, catalog) if x["key"] == "TFC1TGT"]
+    assert {(x["module"], x["category"]) for x in w} == \
+        {("stratux", "source"), ("tfcnet", "source"), ("demo", "sim")}
+    assert all(x["how"] == "takes the traffic claim" for x in w)
 
 
 def test_a_setting_written_only_on_the_pilots_request_follows_the_panel():
