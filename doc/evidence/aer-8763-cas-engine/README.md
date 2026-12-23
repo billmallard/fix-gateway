@@ -41,6 +41,12 @@ frame it also clears the annunciate bit on every write.
 | 7-cht3-fail | CHT 3 failed (flags `0010`) reading 0 | none |
 | 8-oilt-dither | Oil temperature swung 108/112 degC around its 110 degC alarm (deadband 4), 40 writes in 10 s | `OIL TEMP`, one onset, cleared after |
 
+Phase 8 swings every 0.25 s, inside cas's 1 s clear hold, so it shows the
+line does not flap on the bus but does not by itself show annunciate's
+deadband: the hold would keep the line up without it. The deadband is shown
+by `test_dither_across_each_limit_makes_one_onset_and_no_clear`, which holds
+each sample past the hold (Safety and Compliance review, R1).
+
 Phase 3 is the residual: on a cold morning, every cylinder still below its
 low alarm when the warm-up ends raises a warning, as each gauge already goes
 red today (AER-6137).
