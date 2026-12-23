@@ -355,6 +355,12 @@ class MainThread(threading.Thread):
             if adapter is not None:
                 self.adapters[entry.name] = adapter
                 self._drop_claimed_rows(entry.name, adapter.claimed_keys())
+        # NAV on GPS has a signal while X-Plane's autopilot flies our needle,
+        # whatever X-Plane's own navigator holds (XPNAV1).
+        autopilot = self.adapters.get("autopilot")
+        steering = self.adapters.get("steer")
+        if autopilot is not None and steering is not None:
+            autopilot.gps_steered = lambda: steering.steering
 
         self.log.info(
             "xplane: listening udp:%d, dest %s:%d; recv indices=%s, send indices=%s",
