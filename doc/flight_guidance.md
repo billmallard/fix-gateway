@@ -89,14 +89,15 @@ Three things in this table are the whole design in miniature:
   `"<seq> VERB"` line is one request, no replay at start), `APMSG`, and the disconnect latch with
   its cause (APDISC1: `PILOT` clears itself after `pilot_disc_s`, `AUTO` waits for the stick
   switch or `DISC`). It adds the mode logic, the laws and the monitor. The X-Plane and MAVLink
-  sources are the precedent (`plugins/xplane/autopilot.py`, `plugins/mavlink/autopilot.py`).
+  sources were the precedent (`plugins/xplane/autopilot.py`, and `plugins/mavlink/autopilot.py`
+  until FGCSRC retired it).
 - **It runs its laws at 10 Hz and sends inner-loop requests at 2 Hz.** 2 Hz is the rate AFC8 and
   AFC8b ramped targets at, and it gave the numbers in section 4. A 2 Hz send proves only that the
   sender is alive. What the servos need to know is that the laws and all three monitors ran on
   fresh inputs. So that is proved by a separate heartbeat to the clutch driver, sent only from
   such a cycle (section 9.5).
-- **Only the quorum leader commands**, as the MAVLink source does today
-  (`plugins/mavlink/autopilot.py`, "Only the quorum leader commands the flight controller"). A
+- **Only the quorum leader commands**, as the MAVLink source did (`plugins/mavlink/autopilot.py`
+  before FGCSRC, "Only the quorum leader commands the flight controller"). A
   follower runs the laws and the monitor silently, so a hand-over does not start from nothing. A
   network cut that makes two leaders makes two guidance computers command at once: that is FHA
   GW-6 (proposed in the FHA, section 8, entry "2026-12-11: two lanes, slice 1"), and it must be closed before two lanes
@@ -584,9 +585,11 @@ and may be flying well, and the pilot decides.
 
 ## 8. Source selection
 
-Today two sources write the autopilot state keys, one at a time per installation: X-Plane's
-adapter (`sim: [xplane]`) and the MAVLink adapter (`writers: [mavlink]`) (`src/fixgw/database/
-writers.yaml`, the `AP*` and `FD*` lines). The guidance computer is a third.
+Before this brief two sources wrote the autopilot state keys, one at a time per installation:
+X-Plane's adapter (`sim: [xplane]`) and the MAVLink adapter (`writers: [mavlink]`)
+(`src/fixgw/database/writers.yaml`, the `AP*` and `FD*` lines). The guidance computer is a third.
+FGCSRC (D6, Bill, 2026-12-19) retired the MAVLink adapter, so today the guidance computer is the
+one live writer and X-Plane's adapter the sim writer.
 
 - **One autopilot source per installation, enforced at start.** `fixgw.autopilot.Adapter` gains a
   claim: the first source to open takes the state keys, and any other stays off with a log line
@@ -594,17 +597,20 @@ writers.yaml`, the `AP*` and `FD*` lines). The guidance computer is a third.
   Today the rule is only a sentence in `doc/autopilot_keys.md` ("Turn on one autopilot source at a
   time"); the claim makes a second source a start-up error, not two writers fighting on the FMA.
 - **With the guidance computer on, the MAVLink plugin is the inner loop, not a source.**
-  `inner_loop: true` in `connections/mavlink.yaml` turns its AFC7 adapter off and its `IL*`
-  implementation on. ArduPlane in a mode we did not set (the transmitter's switch, a failsafe) then
-  reaches the pilot through the guidance computer: `ILENG` goes false with `ILMSG` "ArduPlane mode
+  `inner_loop: true` in `connections/mavlink.yaml` turns its `IL*` implementation on (FGCSRC
+  removed its AFC7 adapter, so the plugin writes no `AP*` key in any role). ArduPlane in a mode
+  we did not set (the transmitter's switch, a failsafe) then reaches the pilot through the
+  guidance computer: `ILENG` goes false with `ILMSG` "ArduPlane mode
   FBWA", and the guidance computer writes `APENG` false and an `AUTO` disconnect with that message.
 - **With the guidance computer on, X-Plane's autopilot adapter is off**, and on the sim bench
   X-Plane's own autopilot is off too: that is AFC8b's external-controller session kind.
 - **The register.** `guidance` joins `writers` for every `AP*` and `FD*` key, beside `mavlink`.
   Two live writers of one key is the debt the ARCHG3b check counts, and a compute `select` does not
-  fit a whole autopilot. The proposal is an exclusive-source entry in the register (the claim
-  above, named), which is Architecture's call under ORG-019. When AFC7's direct state writing is
-  retired (decision D6), `guidance` is the only live writer again.
+  fit a whole autopilot. SITLAP1 added an exclusive-source entry in the register (`kind:
+  claimed`, the claim above, named), ruled under ORG-019. FGCSRC retired AFC7's direct state
+  writing (decision D6): `mavlink` left `CLAIMED_WRITERS` in `tools/check_key_writers.py`, so
+  `guidance` is the only live writer again. The class and the runtime claim stay: the grant is
+  closed, and the claim keeps the guidance computer and X-Plane's adapter apart.
 - **Two lanes.** Only the quorum leader's guidance computer commands (section 2).
 
 ## 9. Disconnect and failsafe (Safety and Compliance reviews this section)
@@ -646,8 +652,10 @@ The criteria behind the layers, for reference:
   relay that holds closed with no power fails the wrong way and is not acceptable. The part is
   AFC6b's choice; this is the requirement on it.
 - **It is also an input to the inner loop**, so the cause reaches the pilot. With ArduPlane that is
-  the RC channel APDISC1 already watches (`disc_switch_channel`, `RC_CHANNELS`, active at
-  `disc_switch_pwm`), and the inner loop's own disengage on it. The disconnect alert then follows
+  the RC channel APDISC1 watched (`disc_switch_channel`, `RC_CHANNELS`, active at
+  `disc_switch_pwm`), and the inner loop's own disengage on it. That watch lived in the AFC7
+  adapter, which FGCSRC retired; the inner loop does not read the channel yet, so until it does a
+  press shows as an `AUTO` disconnect ("ArduPlane mode MANUAL"). Moving it is FGCDISC's. The disconnect alert then follows
   APDISC1 unchanged: a pilot disconnect is `PILOT`, a tone and a flashing `AP` for about five
   seconds; anything else is `AUTO` and waits for a second press of the same switch. That second
   press is exactly what AC 25.1329-1C para 27b(2)(b) names as the way to silence the warning.
@@ -1006,7 +1014,8 @@ this document.
   5.5, 5.6, 5.6a, 5.7 and 6.
 - Crew alerting: `makerplane/briefs/crew_alerting.md`, sections 10 and 11.
 - This repo: `doc/autopilot_keys.md`; `src/fixgw/autopilot.py`; `src/fixgw/autopilot_names.py`;
-  `src/fixgw/plugins/mavlink/autopilot.py`; `src/fixgw/database/writers.yaml`;
+  `src/fixgw/plugins/mavlink/autopilot.py` (at `dc4f52d`, before FGCSRC);
+  `src/fixgw/database/writers.yaml`;
   `doc/key_writers.md` ("Writers by class"); `doc/flightplan_keys.md` (`GPSSRC`, `FPLXTK`).
 - The FHA: pyEfis `docs/safety/fha_avionics_stack.md`, edition 6, 2026-12-10.
 - 14 CFR 25.1329, paragraphs (a), (h), (i), (j) and (l) (2025 edition, title 14 volume 1, in the

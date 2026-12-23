@@ -126,7 +126,8 @@ ADS-B receiver: STRATUX is off on both, and `TFCCOUNT` read 0 on both. The
 honest figure is therefore "1.15 s plus that hop". TFCNET6 measures it with
 Bill's FlightBox beside the Pi 5: the same ICAO addresses heard locally and
 from adsb.fi, with the delay computed from where each puts the aircraft along
-its track.
+its track. The capture flag, the analysis and the bench steps are in the
+[TFCNET6 run sheet](evidence/aer-8759-tfcnet6/run_sheet.md).
 
 **Against the CDTI rule.** AC 20-172B (2015-05-20) para 2-8.c(2), p. 14:
 "The total latency to receive, process, and display traffic data must be less
@@ -314,6 +315,10 @@ PR.
   the Pi 5 with its antenna, `STRATUX` on, `measure_latency.py` polling adsb.fi
   round the Pi. The script matches ICAO addresses and reports the along-track
   delay. Agent half: extend `analyse_latency.py` to read a local GDL90 capture.
+  Built (fix-gateway#660): `measure_latency.py --gdl90-port`, the matching in
+  `analyse_latency.py`, and the
+  [run sheet](evidence/aer-8759-tfcnet6/run_sheet.md). The plugin stays off
+  for the run: the capture needs its UDP port.
 - **TFCNET7: configurator settings** (makerplane-data, size S, after TFCNET2
   and TFCNET5). Enable, provider, key, query radius.
 

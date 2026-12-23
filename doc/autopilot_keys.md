@@ -5,23 +5,25 @@ maos-workspace repo), with Bill's rulings D1-D7 of 2026-10-26; backlog item
 AFC1 (AER-5569). The keys are defined in `database/autopilot.yaml`, which the
 default `database.yaml` includes.
 
-Three sources write these keys. The X-Plane adapter (AFC2, "The X-Plane
-source (AFC2)" below) is the bench source. The MAVLink plugin writes them for
-an ArduPlane flight controller (AFC7, "The MAVLink (ArduPlane) source" at the
-end of this file). The guidance computer (SITLAP1, `doc/plugins/guidance.md`)
-writes them from its own GA mode logic over an inner loop, simulators and
-SITL only for now. The register marks them `kind: claimed`: the writers are
-granted, and one holds them per gateway. The `autopilot_panel` instrument (AFC3) is the first
+Two sources write these keys. The X-Plane adapter (AFC2, "The X-Plane
+source (AFC2)" below) is the bench source. The guidance computer (SITLAP1,
+`doc/plugins/guidance.md`) writes them from its own GA mode logic over an
+inner loop, simulators and SITL only for now, and is the one live writer in
+the register (`kind: claimed`, a grant of one). The MAVLink plugin wrote them for an ArduPlane flight
+controller until FGCSRC retired that adapter (AFC7, decision D6, "The MAVLink
+(ArduPlane) plugin" at the end of this file): ArduPlane is now the guidance
+computer's inner loop, and its own modes reach the pilot through the guidance
+computer. The `autopilot_panel` instrument (AFC3) is the first
 request writer, and the Tessera panel's autopilot page (TESS5,
 `doc/plugins/tessera.md`) the second. The PFD annunciation and flight
 director bars (AFC4, AFC5) are the first readers. Turn on one autopilot
 source at a time: the state keys have one writer. The gateway enforces it
 (FGC1, `doc/flight_guidance.md` section 8): the first source to open takes the
 autopilot keys, and any other stays off with a log line naming the holder,
-for example `mavlink: autopilot source off: xplane already writes the
-autopilot keys`. With `inner_loop: true` the MAVLink plugin is not a source
-at all: it is the guidance computer's inner loop, writes the `IL*` keys
-(`doc/inner_loop_keys.md`) and no key in this file.
+for example `guidance: autopilot source off: xplane already writes the
+autopilot keys`. The MAVLink plugin is never a source: with `inner_loop:
+true` it is the guidance computer's inner loop and writes the `IL*` keys
+(`doc/inner_loop_keys.md`), and either way it writes no key in this file.
 
 ## The rule: the head asks, the autopilot decides
 
@@ -388,7 +390,7 @@ This fork leads the autopilot contract (ORG-011). Upstream
 no `VSSEL`/`IASSEL`, no `AP*`/`FD*`/`YDENG` keys. Its only autopilot keys are
 the MAVLink ones in `database/mavlink.yaml` (`MAVREQ*`, `MAVMODE`, `MAVSTATE`,
 `MAVMSG`), which this fork keeps unchanged. The MAVLink adapter (AFC7,
-below) maps them into this contract rather than replacing them.
+below) mapped them into this contract until FGCSRC retired it.
 
 On the CAN-FIX side:
 
@@ -405,67 +407,28 @@ On the CAN-FIX side:
 Nothing here is relicensed or closed. It is public in the fork under the
 existing licence and documented in this file.
 
-## The MAVLink (ArduPlane) source (AFC7)
+## The MAVLink (ArduPlane) plugin (AFC7, retired by FGCSRC)
 
-`fixgw.plugins.mavlink.autopilot`, run by the MAVLink plugin's thread. It is
-on whenever the plugin is (the MAVLINK plugin is off by default), and
-`autopilot: false` under `options:` in `connections/mavlink.yaml` turns it
-off. If the database has no `autopilot.yaml`, it logs that once and stays off.
+The MAVLink plugin writes no key in this file and reads no `APCMD`. Its AFC7
+adapter, `fixgw.plugins.mavlink.autopilot`, mapped ArduPlane's drone modes
+onto the state keys and `APCMD` onto `MAVREQ*`. Bill retired it on
+2026-12-19 (decision D6 of `doc/flight_guidance.md` section 15, backlog item
+FGCSRC): one live writer of the state keys, the guidance computer. ArduPlane
+flies under it as the inner loop (`inner_loop: true`, `doc/flight_guidance.md`
+sections 3.4 and 8). A mode ArduPlane takes that the guidance computer did
+not set (the transmitter's switch, a failsafe) reaches the pilot as a foreign
+mode: `ILENG` goes false with `ILMSG` "ArduPlane mode FBWA", and the guidance
+computer writes `APENG` false and an `AUTO` disconnect with that message.
 
-ArduPlane's modes are drone modes, not GA modes (brief section 5.6a), so this
-source offers little, and says so: `APCAPS` is `AP,NAV,DISC`, and the head
-greys every other button.
+What went with it: the `autopilot`, `disc_switch_channel`, `disc_switch_pwm`
+and `pilot_disc_s` options in `connections/mavlink.yaml` (a connection file
+that still sets `autopilot: true` gets a warning at start), the RC_CHANNELS
+read of the pilot's disconnect switch, and `APCAPS` `AP,NAV,DISC`. An
+installation with the MAVLink plugin and no guidance plugin has no autopilot
+annunciation; its `MAVREQ*` buttons still work as before.
 
-**Requests.** A request writes the existing `MAVREQ*` key, the same key the
-`buttons/auto-pilot-*.yaml` buttons write, and `Mav.checkMode` sends the mode
-change. The state keys change only when ArduPlane's heartbeat reports the new
-mode. Only the quorum leader acts on a request.
+What stays, in `Mav.checkMode` and the heartbeat path:
 
-| Request | `MAVREQ*` written | Refused (nothing sent, reason on `APMSG`) when |
-|---|---|---|
-| `AP` | `MAVREQCRUISE`, or `MAVREQTRIM` when engaged | the plugin's status is not `ARMED` (the pilot arms ArduPlane; the plugin never does) |
-| `NAV` | `MAVREQGUIDED`, or `MAVREQCRUISE` when in GUIDED | the autopilot is not engaged; there is no valid waypoint (`MAVWPVALID`) |
-| `DISC` | `MAVREQTRIM` when engaged; when `APDISC` is set, it only acknowledges | the plugin's status is `ERROR` (disarmed is fine: the surfaces stay live) |
-| any other | nothing | always: "HDG is not available on this autopilot" |
-
-Every request is also refused when no fixed-wing heartbeat has arrived for
-1.5 s. `NAV` with the autopilot off is refused rather than engaging it: there
-is no flight director to arm, so NAV would couple the servos by itself.
-
-**State.** From the custom mode in each fixed-wing (`MAV_TYPE_FIXED_WING`)
-heartbeat:
-
-| ArduPlane mode | `APENG` | `APLAT` | `APVERT` | What it flies |
-|---|---|---|---|---|
-| MANUAL (`MAVMODE` `TRIM`) | false | "" | "" | the pilot's trims drive the servos |
-| CRUISE | true | `TRK` | `ALT` | holds the ground track and altitude it had when engaged; not `HEADBUG` |
-| GUIDED | true | `GPS` | `ALT` | direct to `WPLAT`/`WPLON` at the altitude it had when commanded, then circles it; not along the leg |
-| AUTOTUNE | true | `ROL` | `PIT` | holds the attitude the sticks give it, while it tunes |
-| any other (FBWA, TAKEOFF, RTL, AUTO, ...) | true | "" | "" | named on `APMSG`, for example "ArduPlane mode FBWA" |
-| INITIALISING | false | "" | "" | |
-
-- `APENG` follows the mode, not arming. A disarmed ArduPlane still drives its
-  control surfaces in every mode and holds only the throttle (measured in
-  ArduPlane 4.7.2 SITL: full right stick gave SERVO1 1900 us disarmed in
-  MANUAL, FBWA and CRUISE).
-- `FDENG`, `YDENG` and `APALTCAP` are always false and the armed lists always
-  "": ArduPlane has no flight director and no separate yaw damper switch, and
-  reports no armed modes and no capture phase. `FDPITCH` and `FDROLL` are
-  never written, so they stay old and no display draws bars.
-- `APALTREF` is not written yet, so it stays old and a display shows `ALT`
-  with no number.
-- `APDISC` is latched on any change from an engaged mode to MANUAL, whatever
-  caused it: the head, the transmitter's mode switch or a failsafe.
-  `APDISCSRC` is `PILOT` when the change follows, within 2 s, the pilot's
-  disconnect switch going active, or a MANUAL this plugin requested for `AP`
-  or `DISC`; otherwise `AUTO`. The switch is the RC channel
-  `disc_switch_channel` names (1-18, active at or above `disc_switch_pwm`,
-  1700 us by default), read from `RC_CHANNELS`, which the plugin then asks
-  for at 10 Hz. ArduPlane itself must act on that channel (an `RCx_OPTION`
-  that takes MANUAL): the direct disconnect never passes through
-  fix-gateway, and the plugin only watches it. A second press with the
-  autopilot disengaged acknowledges. With no channel set, a transmitter
-  mode change or failsafe is always `AUTO`.
 - `MAVMODE` is written only from the heartbeat: a mode request shows there
   when ArduPlane reports the new mode, not when the plugin sends it (AFC7a).
   `MAVMSG` and the buttons that read `MAVMODE` are unchanged.
@@ -483,11 +446,8 @@ heartbeat:
   drop it to CRUISE: both act only while ArduPlane still reports that
   GUIDED. A new waypoint goes as `DO_REPOSITION` without the mode-change
   flag, so ArduPlane itself ignores it if the switch came after its last
-  heartbeat. Only a pilot request (`APCMD`, or a `MAVREQ*` button) changes
-  the mode (AFC7a, AER-5897; `tools/mavlink_sitl/reengage.py`).
+  heartbeat. Only a pilot request (a `MAVREQ*` button) changes the
+  mode (AFC7a, AER-5897; `tools/mavlink_sitl/reengage.py`).
 
-**Staleness.** Every state key is rewritten on each heartbeat (1 Hz) and
-every 0.5 s while the last heartbeat is at most 1.5 s old, so one missed
-heartbeat does not flicker the keys. When the link stops, nothing is written,
-and the keys go old by their own 2 s tol: at most 3.5 s after the last
-heartbeat. `MAVMSG` still goes old 3 s after it (CERT2d, AER-5320).
+**Staleness.** `MAVMSG` goes old 3 s after the last fixed-wing heartbeat
+(CERT2d, AER-5320).

@@ -10,10 +10,17 @@
 # (see the brief): adsb.fi every 2 s, adsb.lol every 15 s, OpenSky every 10 s.
 # Needs a clock under NTP: the analysis compares local receipt time with the
 # providers' own timestamps.
+#
+# TFCNET6 (AER-8759, fix-gateway#660): --gdl90-port also records every GDL90
+# datagram a local receiver sends (Stratux: UDP 4000), stamped with the same
+# wall clock, so the analysis can match the same ICAO addresses heard locally
+# and from the aggregator.  The port must be free: stop fixgw's stratux
+# plugin for the run, it owns UDP 4000 otherwise.
 
 import argparse
 import json
 import math
+import socket
 import threading
 import time
 
@@ -74,6 +81,18 @@ def poller(name, period, url, deadline, out, lock):
         time.sleep(max(0.0, nxt - time.monotonic()))
 
 
+def gdl90_listener(s, deadline, out, lock):
+    while time.monotonic() < deadline:
+        try:
+            d, adr = s.recvfrom(9000)
+        except socket.timeout:
+            continue
+        rec = {"provider": "gdl90", "t_recv": time.time(), "from": adr[0], "hex": d.hex()}
+        with lock:
+            out.write(json.dumps(rec) + "\n")
+            out.flush()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--lat", type=float, required=True)
@@ -81,12 +100,22 @@ def main():
     ap.add_argument("--nm", type=float, default=60)
     ap.add_argument("--minutes", type=float, default=12)
     ap.add_argument("--only", default="", help="comma list of providers")
+    ap.add_argument("--gdl90-port", type=int, default=0,
+                    help="also record GDL90 datagrams on this UDP port (Stratux: 4000)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     deadline = time.monotonic() + a.minutes * 60
     lock = threading.Lock()
     with open(a.out, "w") as out:
         threads = []
+        if a.gdl90_port:
+            # bound here, so a port already held fails the run at once
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.bind(("", a.gdl90_port))
+            s.settimeout(0.2)
+            t = threading.Thread(target=gdl90_listener, args=(s, deadline, out, lock))
+            t.start()
+            threads.append(t)
         for name, (period, url) in providers(a.lat, a.lon, a.nm).items():
             if a.only and name not in a.only.split(","):
                 continue

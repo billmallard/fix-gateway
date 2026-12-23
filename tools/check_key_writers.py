@@ -303,8 +303,10 @@ COMMAND_KEYS = {
 # writers never write them in one gateway.  The grant is closed: a writer
 # added here is a ruling for Elon (ORG-019).  The keys are
 # fixgw.autopilot.STATE_KEYS (tests/arch/test_key_writers.py holds them
-# equal).
-CLAIMED_WRITERS = ("guidance", "mavlink")
+# equal).  mavlink left the grant with AFC7's direct writing (FGCSRC, D6,
+# Bill 2026-12-19; Elon's condition on AER-8535), so the guidance computer
+# is the one live writer and X-Plane's adapter the sim writer.
+CLAIMED_WRITERS = ("guidance",)
 CLAIMED_KEYS = dict.fromkeys(
     ("APENG", "FDENG", "YDENG", "APLAT", "APLATARM", "APVERT", "APVERTARM",
      "APALTCAP", "APALTREF", "FDPITCH", "FDROLL", "APCAPS", "APMSG", "APDISC",
