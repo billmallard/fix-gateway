@@ -1778,6 +1778,21 @@ def test_submodule_counts_as_its_plugin(database):
     assert item.writers == ["canfix"]
 
 
+def test_a_shared_writer_module_writes_as_the_plugin_that_drives_it(database):
+    # The stratux TrafficWriter, driven by the demo or tfcnet plugin
+    # (TFCNET2): its own frames are passed over.
+    item = database.get_raw_item("PITCH")
+    shared = {"__name__": "fixgw.plugins.stratux.traffic", "SHARED_WRITER": True}
+    exec("def write(item, v):\n    item.value = v\n", shared)
+    for m in ("tfcnet", "demo"):
+        caller = {"__name__": "fixgw.plugins." + m, "shared": shared["write"]}
+        exec("def drive(item, v):\n    shared(item, v)\n", caller)
+        caller["drive"](item, 1.0)
+    assert item.writers == ["tfcnet", "demo"]
+    shared["write"](item, 2.0)  # driven from outside any plugin
+    assert item.writers == ["tfcnet", "demo"]
+
+
 def test_compute_writing_from_inside_another_plugins_callback_is_compute(database):
     inp, out = database.get_raw_item("PITCH"), database.get_raw_item("ROLL")
     compute = {"__name__": "fixgw.plugins.compute", "out": out}
