@@ -37,13 +37,13 @@ items:
   tol: 2000
 
 - key: APLIMIT
-  description: "AP LIMIT: the envelope monitor disengaged the autopilot; held until acknowledged"
+  description: "AP LIMIT: the envelope monitor disengaged the autopilot, held until acknowledged"
   type: bool
   initial: false
   tol: 2000
 
 - key: APHBEAT
-  description: The guidance computer's heartbeat, bumped by each 10 Hz cycle that ran its monitors; stops on AP LIMIT
+  description: The guidance computer's heartbeat, bumped by each 10 Hz cycle that ran its monitors, stopped on AP LIMIT
   type: int
   min: 0
   max: 2147483647
