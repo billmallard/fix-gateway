@@ -1,0 +1,86 @@
+16:39:11Z     0.1 SITL: /home/pyefis/bench-scratch/AER-8093/arduplane -w --defaults /home/pyefis/bench-scratch/AER-8093/plane.parm,/home/pyefis/bench-scratch/AER-8093/sr22.parm -I 23 --model xplane:127.0.0.1
+16:39:13Z     2.3 pilot link up
+16:39:13Z     2.3 ArduPlane: Barometer 1 calibration complete
+16:39:13Z     2.3 ArduPlane: Barometer 2 calibration complete
+16:39:13Z     2.3 ArduPlane: ArduPilot Ready
+16:39:13Z     2.4 ArduPlane: Field Elevation Set: 2438m
+16:39:13Z     2.4 param RLL_RATE_FF = 0.948989987373352
+16:39:13Z     2.5 param RLL_RATE_P = 0.3895699977874756
+16:39:13Z     2.6 param RLL_RATE_I = 0.3895699977874756
+16:39:13Z     2.7 param RLL_RATE_D = 0.03198999911546707
+16:39:13Z     2.8 param RLL2SRV_TCONST = 0.6000000238418579
+16:39:13Z     2.9 param PTCH_RATE_FF = 1.3591400384902954
+16:39:13Z     3.0 param PTCH_RATE_P = 1.0331799983978271
+16:39:14Z     3.1 param PTCH_RATE_I = 1.3591400384902954
+16:39:14Z     3.2 param PTCH_RATE_D = 0.04950999841094017
+16:39:14Z     3.3 param PTCH2SRV_TCONST = 0.8999999761581421
+16:39:14Z     3.3 set: sr22_afc8b_tune.parm
+16:39:14Z     3.4 param TECS_SPDWEIGHT = 0.0
+16:39:14Z     3.4 set: sitlap1.parm
+16:39:14Z     3.5 ArduPlane: Throttle armed
+16:39:14Z     3.9 param SERVO3_FUNCTION = 1.0
+16:39:14Z     3.9 pilot: FBWA, the lever at 70%; ArduPlane holds no throttle
+16:39:15Z     4.3 gateway up: netfix 127.0.0.1:3492
+Mav init
+16:39:20Z     9.6 ArduPlane: GPS 1: probing for u-blox at 230400 baud
+16:39:20Z     9.6 ArduPlane: GPS 1: detected u-blox
+16:39:20Z     9.9 ArduPlane: Autoland direction= 270
+16:39:20Z    10.0 ArduPlane: EKF2 IMU0 MAG0 initial yaw alignment complete
+16:39:20Z    10.0 ArduPlane: EKF2 IMU1 MAG0 initial yaw alignment complete
+16:39:21Z    10.8 ArduPlane: EKF3 IMU0 initialised
+16:39:21Z    10.8 ArduPlane: EKF3 IMU1 initialised
+16:39:23Z    12.7 ArduPlane: EKF3 IMU0 tilt alignment complete
+16:39:23Z    12.7 ArduPlane: EKF3 IMU1 tilt alignment complete
+16:39:24Z    13.2 ok: APCAPS offers AP | ('False', '', '', '', 'False', '')
+16:39:24Z    13.2 STEP caps ok {'caps': 'AP,LVL,HDG,NAV,VS,ALT,DISC'}
+16:39:24Z    13.2 ok: the EFIS's position | ('False', '', '', '', 'False', '')
+16:39:24Z    13.2 READY: release the bench hold, then touch /home/pyefis/bench-scratch/AER-8624/dry2/GO
+16:39:24Z    13.2 GO
+16:39:26Z    15.3 ArduPlane: EKF2 IMU0 tilt alignment complete
+16:39:26Z    15.3 ArduPlane: EKF2 IMU1 tilt alignment complete
+16:39:30Z    19.8 ArduPlane: EKF2 IMU0 origin set
+16:39:30Z    19.8 ArduPlane: EKF2 IMU1 origin set
+16:39:30Z    19.8 ArduPlane: EKF3 IMU0 origin set
+16:39:30Z    19.8 ArduPlane: EKF3 IMU1 origin set
+16:39:31Z    20.1 ArduPlane: EKF3 IMU0 yaw aligned to GPS velocity
+16:39:31Z    20.1 ArduPlane: EKF3 IMU1 yaw aligned to GPS velocity
+16:39:31Z    20.9 ArduPlane: EKF3 IMU0 is using GPS
+16:39:31Z    20.9 ArduPlane: EKF3 IMU1 is using GPS
+16:39:43Z    32.5 ArduPlane: EKF3 lane switch 1
+16:39:43Z    33.0 ArduPlane: EKF3 lane switch 0
+16:39:53Z    43.0 ArduPlane: EKF2 IMU0 is using GPS
+16:39:53Z    43.0 ArduPlane: EKF2 IMU1 is using GPS
+16:39:57Z    46.1 ArduPlane: EKF3 lane switch 1
+16:40:15Z    64.3 ArduPlane: EKF3 lane switch 0
+16:40:25Z    74.7 ArduPlane: EKF3 lane switch 1
+16:40:35Z    84.9 ArduPlane: EKF3 lane switch 0
+16:40:49Z    98.9 ArduPlane: EKF3 lane switch 1
+16:40:51Z   101.1 ArduPlane: EKF3 lane switch 0
+16:41:01Z   110.3 ArduPlane: EKF3 lane switch 1
+16:41:01Z   111.1 ArduPlane: EKF3 lane switch 0
+16:41:20Z   129.8 ArduPlane: EKF3 lane switch 1
+16:41:24Z   133.2 TIMEOUT: the sim runs | ('False', '', '', '', 'False', '')
+16:41:44Z   153.2 HEAD: HEADBUG = 348
+16:41:44Z   153.2 HEAD: ALTSEL = 8000
+16:41:44Z   153.2 HEAD: press AP
+16:41:44Z   153.4 ok: AP engaged | ('True', 'ROL', 'VS', '', 'False', '')
+16:41:44Z   153.4 STEP engage ok {'mode': ('True', 'ROL', 'VS', '', 'False', '')}
+16:41:44Z   153.4 HEAD: press ALT
+16:41:44Z   153.6 ok: ALT | ('True', 'ROL', 'ALT', '', 'False', '')
+16:41:47Z   156.6 ArduPlane: EKF3 lane switch 0
+16:41:49Z   158.2 ArduPlane: EKF3 lane switch 1
+16:41:52Z   161.6 ok: commit 1 loaded | ('True', 'ROL', 'ALT', '', 'False', '')
+16:41:52Z   161.6 GLASS: commit 1 ['A', 'B', 'C', 'D', 'E'] | FPLMSG 
+16:41:52Z   161.6 STEP plan loaded ok {}
+16:41:52Z   161.6 ok: FPLCMD ACT 2 answered | ('True', 'ROL', 'ALT', '', 'False', '')
+16:41:52Z   161.6 GLASS: ACT 2 -> ack 1 FPLMSG NO INTEGRITY DATA
+16:41:52Z   161.6 STEP ACT 2 (A -> B) ok {'state': '1', 'xtk': '-1.0000203655535247'}
+16:41:52Z   161.6 HEAD: HEADBUG = 18
+16:41:52Z   161.6 HEAD: press HDG
+16:41:52Z   161.8 ok: HDG shown | ('True', 'HDG', 'ALT', '', 'False', '')
+16:41:52Z   162.0 ok: the panel's NAV on APCMD | ('True', 'HDG', 'ALT', '', 'False', '')
+16:41:52Z   162.0 PANEL: press NAV (key 13) -> APCMD '4 NAV'
+16:41:52Z   162.0 ok: NAV armed | ('True', 'HDG', 'ALT', '', 'False', '')
+16:41:52Z   162.0 STEP NAV arms from HDG ok {'xtk': '-1.0000203655535247', 'arm': 'GPS'}
+16:41:57Z   166.7 ArduPlane: EKF3 lane switch 0
+16:41:59Z   168.3 summary: {"steps": [{"name": "caps", "ok": true, "t": 13.2, "caps": "AP,LVL,HDG,NAV,VS,ALT,DISC"}, {"name": "engage", "ok": true, "t": 153.4, "mode": ["True", "ROL", "VS", "", "False", ""]}, {"name": "plan loaded", "ok": true, "t": 161.6}, {"name": "ACT 2 (A -> B)", "ok": true, "t": 161.6, "state": "1", "xtk": "-1.0000203655535247"}, {"name": "NAV arms from HDG", "ok": true, "t": 162.0, "xtk": "-1.0000203655535247", "arm": "GPS"}], "turns": [], "events": []}

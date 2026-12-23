@@ -1,4 +1,4 @@
-# Guidance plugin (the guidance computer, stage 1)
+# Guidance plugin (the guidance computer, stages 1 and 2)
 
 `fixgw.plugins.guidance` flies the GA autopilot modes over a swappable inner
 loop. The pilot asks on `APCMD` and sets `HEADBUG`, `ALTSEL` and `VSSEL`, from
@@ -7,8 +7,9 @@ decides the modes and sends the inner loop a heading or track at a bank
 limit, and an altitude or a vertical speed, on `ILCMD`
 (`doc/inner_loop_keys.md`). It writes the autopilot state, flight director and
 health keys of `doc/autopilot_keys.md` from what the inner loop reports it is
-flying. The design is the BRF33 brief, `doc/flight_guidance.md`. This is
-SITLAP1 (fix-gateway#594, AER-8434), its first build row after FGC1.
+flying. The design is the BRF33 brief, `doc/flight_guidance.md`. Stage 1 is
+SITLAP1 (fix-gateway#594, AER-8434), its first build row after FGC1; stage 2,
+NAV, is SITLNAV1 (fix-gateway#595, AER-8624).
 
 **Simulators and SITL only.** No servo may be driven through it until the
 bench gate of `doc/flight_guidance.md` section 9.10 (row FGCDISC) is passed.
@@ -34,10 +35,15 @@ It ships off (`GUIDANCE: false` in `preferences.yaml`). To fly it:
 |---|---|---|
 | `capture_lag_s` | 5.8 | The inner loop's lag behind a moving altitude target, s, measured per airframe. The capture's tau is twice it. 5.8 is AFC8b's SR22 under ArduPlane SITL |
 | `bank_max_deg` | 25 | HDG banks at the lesser of this and a standard-rate turn at `TAS` |
+| `no_airspeed_bank_deg` | 15 | With `TAS` old, bad, failed or never written, the bank limit is the lesser of this and `bank_max_deg`: an unknown speed never gets the largest bank |
 | `standard_rate_dps` | 3 | The standard rate |
 | `take_s` | 2.0 | A request the inner loop has not taken in this long is refused |
 | `lvl_engages` | true | LVL engages the autopilot when it is off |
 | `pilot_disc_s` | 5 | A pilot disconnect's alert clears itself after this |
+| `nav_bank_floor_deg` | 0 | NAV may bank up to this (capped at `bank_max_deg`) where standard rate allows less, but only as far as the stall gate below allows; 15 matches the flightplan plugin's `turn_bank_deg`, the bank the engine sizes its fly-by arcs at. 0 keeps HDG's rule. A safety cue (D5) |
+| `nav_floor_vs_kias` | none | The airplane's clean stall speed, KIAS, stated by whoever turns the floor on. With no value the floor is off: a shipped default such as `IAS.Vs = 45` never opens it. The gate uses the larger of this and the profile's `IAS` aux `Vs` and `Vs0`, and logs when the profile's is larger; a profile with `Vs0` above `Vs` turns the floor off |
+| `nav_floor_k` | 1.4 | The gate's multiple: IAS >= k x Vs x sqrt(1/cos(bank)). Below 1.3 the floor is off |
+| `nav_lookahead_s` | 20 | NAV's gain: the intercept reaches 45 deg at the cross-track the airplane covers in this long at its groundspeed (0.72 nm at 130 kt), and a small cross-track decays with this time constant |
 
 The bank limit, the capture's lag and overshoot budget, and LVL engaging the
 autopilot are safety cues for Bill (decision D5); the defaults are the
@@ -57,14 +63,77 @@ brief's proposals.
 | `VS` | `VS`, `ALT` armed when `ALTSEL` is ahead | `VS <VSSEL> <ALTSEL, or the end of the range>`; the rate follows `VSSEL` | neither AP nor FD on; `VSSEL` 0 or never written; during a capture |
 | capture | `APALTCAP` true, then `ALT`, `APALTREF` = `ALTSEL` | `VS <min(VSSEL, h / tau)> <ALTSEL>`, starting at h < VSSEL * tau, ending within 50 ft at under 200 fpm | |
 | `ALT` | `ALT`, `APALTREF` the current altitude to 10 ft | `ALT <that>` | neither AP nor FD on |
+| `NAV` | `GPS`; armed, `APLATARM` `GPS` over the lateral mode flown | `TRK <GPSCRS made true + intercept> <bank limit>`, the intercept atan(`XTRACK` / reach) clamped to 45 deg, toward the path | neither AP nor FD on; no guidance (below); `GPSSRC` 1, "NAV refused: external navigator" (decision D4) |
 | `LVL` | `LVL` / `LVL` | engages if off; `TRK` re-taken until level, then held; `VS 0 <ALT at the press>`, then `ALT` where the vertical speed passes under 100 fpm | (never out of limits) an input of the monitor is invalid or not independent |
 | `DISC` | disengaged, `APDISC` `PILOT`; with the alert latched, acknowledges it | `DISENG` | never |
 
 A press of the active mode cancels it: lateral to `ROL`, vertical to the
 engage default (`VS` at the current rate). A new `ALTSEL` during a capture
-cancels it. `APCAPS` is `AP,FD,LVL,HDG,VS,ALT,DISC` against an inner loop
-that offers `HDG,TRK,ALT,VS` (D3, and FGCFD's `FD`), less what the inner loop
-does not offer, and `DISC` alone while it is silent.
+cancels it. `APCAPS` is `AP,FD,LVL,HDG,NAV,VS,ALT,DISC` against an inner loop
+that offers `HDG,TRK,ALT,VS` (D3, and FGCFD's `FD`), less what the inner loop does not offer,
+less `NAV` in a database with no navigator keys, and `DISC` alone while the
+inner loop is silent.
+
+## NAV (stage 2, brief section 4.5)
+
+NAV flies the navigator the HSI shows, through the `GPSSRC` select outputs:
+`GPSCRS` (the desired track, magnetic), `XTRACK` (nm, positive right of the
+path) and `GPSTF`, with the engine's `FPLSTATE`. It sends the inner loop a
+course over ground, `TRK = DTK + clamp(k * XTK, -45, +45)`, made true with
+`MAGVAR`, at HDG's bank limit. k is set by `nav_lookahead_s`, from `GS`
+(`TAS` when `GS` is invalid, never under 60 kt).
+
+- **The turns are the engine's.** At a fly-by fix the engine moves `FPLCRS`
+  to the next leg's course at turn start and measures `FPLXTK` from the turn's
+  arc until its end (doc/flightplan_keys.md, `FPLfTA`). So NAV turns where the
+  engine's turn starts and follows the arc the needle reads from; no turn rule
+  lives in this plugin. The engine sizes the arc at its own 15 deg bank
+  (`turn_bank_deg`); NAV may bank to the lesser of 25 deg and standard rate,
+  about 20 deg at 130 kt, which leaves the inner loop room to catch up the
+  roll-in it starts late and the gentle roll-out it ends with (AFC8b). On the
+  stand-in at 130 kt the peak cross-track through a 90 deg turn is 0.10 nm,
+  through a 60 deg turn 0.02 nm (`tests/plugins/guidance/test_nav.py`).
+  **Below about 98 KTAS standard rate is less than the arc's 15 deg**, so the
+  airplane cannot fly the arc and swings wide: 0.14 nm through 90 deg on the
+  stand-in at 56 kt, 0.26 nm on ArduPlane SITL's own model at 56 kt
+  (`doc/evidence/aer-8624-sitlnav1/`). `nav_bank_floor_deg: 15` lets NAV bank
+  to the arc's bank there (0.03 nm on the stand-in); it is off unless set.
+- **The floor's stall gate** (Bill, 2026-12-22; reviewed by Safety and
+  Compliance, AER-8655, and AERO, AER-8656). NAV's bank limit is
+  max(HDG's rule, min(`nav_bank_floor_deg`, acos((k x Vs / IAS)^2),
+  `bank_max_deg`)). The floor can only raise NAV's bank above standard
+  rate, and only as far as the stall margin allows. The IAS the gate reads
+  takes a fall at once and a rise over 2 s, so a gust never opens it early.
+  The floor opens 2 kt past the IAS at which the stall-limited bank first
+  reaches the floor, follows the stall-limited bank down from there, and
+  shuts when that bank adds nothing over standard rate. With IAS or the
+  stall speed missing or invalid, NAV flies HDG's rule alone. At 15 deg the
+  turn raises the stall speed by 1.7%, so this is a speed gate on when NAV
+  may add load at low speed, about 1.42 Vs at k = 1.4, **not stall
+  protection**: that is FGCSPD's, with an independent stall warning. Turn
+  the floor off in icing, where no profile knows the stall speed.
+- **Engage and arm.** Pressed within reach of the path (the cross-track at
+  which the intercept is 45 deg) and closing on it, or within a tenth of that
+  reach whatever the track, NAV engages at once. Elsewhere it arms over ROL,
+  HDG or LVL (`APLATARM` `GPS`), and captures at that point. A press of NAV
+  cancels it to ROL, or disarms it; LVL disarms it.
+- **A plan edit or a direct-to** reaches NAV as a new desired track and
+  cross-track from the engine, and is flown at once, without leaving `GPS`.
+- **Loss of guidance** drops `GPS` to `ROL`, wings level holding the track
+  the airplane has, with `APMSG` "NAV lost: <why>"; an armed NAV disarms
+  with "NAV disarmed: <why>". The same reasons refuse a press, "NAV refused:
+  <why>". Never a held stale course: the ROL that replaces it is not
+  restorable to `GPS` if the inner loop does not take it.
+
+| Why | When |
+|---|---|
+| `no GPS guidance` | `GPSCRS` or `XTRACK` old, bad or failed (the engine fails them with no position, NOLEG1); `FPLSTATE` old or bad |
+| `SUSP`, `VECTORS` | `FPLSTATE` 3; `VECTORS` when `FPLPHASE` says so |
+| `OBS` | `FPLSTATE` 4 |
+| `no active leg` | `FPLSTATE` 0 |
+| `past the last waypoint` | `GPSTF` FROM: the last leg flown past its fix, or a direct-to past its fix |
+| `no magnetic variation` | `MAGVAR` old, bad or failed |
+| `external navigator` | `GPSSRC` 1, until decision D4 is ruled |
 
 ## The flight director (FGCFD)
 

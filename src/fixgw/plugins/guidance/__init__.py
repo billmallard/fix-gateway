@@ -24,6 +24,11 @@ Config (``connections/guidance.yaml``)::
       take_s: 2.0             # a request not taken in this is refused
       lvl_engages: true       # LVL engages the autopilot when it is off
       pilot_disc_s: 5
+      nav_lookahead_s: 20     # NAV: the intercept reaches 45 deg this far ahead
+      no_airspeed_bank_deg: 15  # the bank limit with no valid TAS
+      nav_bank_floor_deg: 0   # NAV: bank up to this past the stall gate (off: HDG's rule)
+      nav_floor_vs_kias:      # the clean stall speed; the floor is off without it
+      nav_floor_k: 1.4        # the gate: IAS >= k * Vs * sqrt(n); below 1.3, off
 """
 
 import time
@@ -72,4 +77,5 @@ class Plugin(plugin.PluginBase):
             "Heartbeat": "stopped (AP LIMIT)" if c.limit else c.hbeat,
             "Last LVL": (c.status["lvl"] or ["none"])[-1],
             "Last capture": (c.status["captures"] or ["none"])[-1],
+            "Last NAV loss": (c.status["nav"] or ["none"])[-1],
         }

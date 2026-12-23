@@ -1,0 +1,18 @@
+fixgw stopped: inactive
+16:39:24Z    13.2 STEP caps ok {'caps': 'AP,LVL,HDG,NAV,VS,ALT,DISC'}
+16:41:24Z   133.2 TIMEOUT: the sim runs | ('False', '', '', '', 'False', '')
+16:41:44Z   153.4 STEP engage ok {'mode': ('True', 'ROL', 'VS', '', 'False', '')}
+16:41:52Z   161.6 GLASS: commit 1 ['A', 'B', 'C', 'D', 'E'] | FPLMSG 
+16:41:52Z   161.6 STEP plan loaded ok {}
+16:41:52Z   161.6 GLASS: ACT 2 -> ack 1 FPLMSG NO INTEGRITY DATA
+16:41:52Z   161.6 STEP ACT 2 (A -> B) ok {'state': '1', 'xtk': '-1.0000203655535247'}
+16:41:52Z   162.0 PANEL: press NAV (key 13) -> APCMD '4 NAV'
+16:41:52Z   162.0 STEP NAV arms from HDG ok {'xtk': '-1.0000203655535247', 'arm': 'GPS'}
+2026-12-21 16:39:15,251 fixgw.tessera INFO Initializing
+2026-12-21 16:39:15,255 fixgw.tessera INFO Tessera pages: AUTOPILOT (/home/pyefis/bench-scratch/AER-8624/fgw/src/fixgw/config/tessera/autopilot.yaml)
+2026-12-21 16:39:15,256 fixgw.tessera INFO Starting
+2026-12-21 16:39:15,260 fixgw.tessera INFO Tessera panel on /dev/tessera: firmware 1.2.12, boot 3421013462
+2026-12-21 16:41:52,757 database WARNING FIX key APCMD has a second writer: tessera now writes it, netfix already did
+2026-12-21 16:41:59,317 fixgw.tessera INFO Stopping
+fixgw: active
+exit=0

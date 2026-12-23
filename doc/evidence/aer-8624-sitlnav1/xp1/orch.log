@@ -1,0 +1,75 @@
+2026-12-22T23:37:02Z submit: {
+ "id": "0bf7ea5b3a33",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-22T23:37:02Z session 0bf7ea5b3a33
+2026-12-22T23:42:07Z holding: starting SITL and the private gateway on the Beelink
+inactive
+started
+{"APCAPS": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "ILCAPS": "HDG,TRK,ALT,VS", "ALT": "7987.771484375", "HEAD": "28.002079010009766", "IAS": "91.7547836303711", "MAGVAR": "-11.6", "LAT": "34.43385314941406", "LONG": "-119.8481216430664"}
+23:44:27Z   136.2 ArduPlane: EKF2 IMU1 is using GPS
+23:44:32Z   140.3 ok: APCAPS offers AP | ('False', '', '', '', 'False', '')
+23:44:32Z   140.3 STEP caps ok {'caps': 'AP,FD,LVL,HDG,NAV,VS,ALT,DISC'}
+23:44:32Z   140.3 ok: the EFIS's position | ('False', '', '', '', 'False', '')
+23:44:32Z   140.3 READY: release the bench hold, then touch /home/pyefis/bench-scratch/AER-8624/xp1/GO
+2026-12-22T23:44:41Z release: {
+ "id": "0bf7ea5b3a33",
+ "phase": "holding",
+ "released": true
+}
+2026-12-22T23:44:42Z GO written
+2026-12-22T23:44:42Z state=flying phase=holding | 23:44:43Z   151.3 ok: the sim runs | ('False', '', '', '', 'False', '')
+2026-12-22T23:45:03Z state=flying phase=flying | 23:45:03Z   172.0 ok: ALT | ('True', 'ROL', 'ALT', '', 'False', '')
+2026-12-22T23:45:24Z state=flying phase=flying | 23:45:17Z   185.5 ArduPlane: EKF3 lane switch 1
+2026-12-22T23:45:45Z state=flying phase=flying | 23:45:39Z   208.2 ArduPlane: EKF3 lane switch 1
+2026-12-22T23:46:06Z state=flying phase=flying | 23:45:39Z   208.2 ArduPlane: EKF3 lane switch 1
+2026-12-22T23:46:26Z state=flying phase=flying | 23:45:39Z   208.2 ArduPlane: EKF3 lane switch 1
+2026-12-22T23:46:47Z state=flying phase=flying | 23:46:40Z   268.4 ArduPlane: EKF3 lane switch 0
+2026-12-22T23:47:08Z state=flying phase=flying | 23:47:07Z   296.2 ok: the turn at B, onto B -> C | worst xtk 0.192 | modes ['GPS']
+2026-12-22T23:47:29Z state=flying phase=flying | 23:47:07Z   296.2 ok: the turn at B, onto B -> C | worst xtk 0.192 | modes ['GPS']
+2026-12-22T23:47:50Z state=flying phase=flying | 23:47:50Z   338.8 ArduPlane: EKF2 IMU1 switching to compass 2
+2026-12-22T23:48:11Z state=flying phase=flying | 23:47:50Z   338.8 ArduPlane: EKF2 IMU1 switching to compass 2
+2026-12-22T23:48:31Z state=flying phase=flying | 23:47:50Z   338.8 ArduPlane: EKF2 IMU1 switching to compass 2
+2026-12-22T23:48:52Z state=flying phase=flying | 23:48:50Z   398.4 ok: the turn at C, onto C -> X (the edit) | worst xtk 0.078 | modes ['GPS']
+2026-12-22T23:49:13Z state=flying phase=flying | 23:48:50Z   398.4 ok: the turn at C, onto C -> X (the edit) | worst xtk 0.078 | modes ['GPS']
+2026-12-22T23:49:34Z state=flying phase=flying | 23:49:20Z   428.6 ok: DIRECT | ('True', 'GPS', 'ALT', '', 'False', '')
+2026-12-22T23:49:55Z state=flying phase=flying | 23:49:20Z   428.6 ok: DIRECT | ('True', 'GPS', 'ALT', '', 'False', '')
+2026-12-22T23:50:16Z state=flying phase=flying | 23:49:20Z   428.6 ok: DIRECT | ('True', 'GPS', 'ALT', '', 'False', '')
+2026-12-22T23:50:36Z state=flying phase=flying | 23:50:34Z   503.0 ArduPlane: EKF3 lane switch 1
+2026-12-22T23:50:57Z state=flying phase=flying | 23:50:54Z   522.9 ArduPlane: EKF3 lane switch 0
+2026-12-22T23:51:18Z state=flying phase=flying | 23:50:54Z   522.9 ArduPlane: EKF3 lane switch 0
+2026-12-22T23:51:39Z state=flying phase=flying | 23:50:54Z   522.9 ArduPlane: EKF3 lane switch 0
+2026-12-22T23:52:00Z state=flying phase=flying | 23:50:54Z   522.9 ArduPlane: EKF3 lane switch 0
+2026-12-22T23:52:21Z state=flying phase=flying | 23:52:21Z   609.9 pilot: hands on (FBWA)
+2026-12-22T23:52:21Z driver done: ending the session
+2026-12-22T23:52:21Z cancel: {
+ "id": "0bf7ea5b3a33",
+ "state": "flying"
+}
+2026-12-22T23:52:21Z final: {
+ "id": "0bf7ea5b3a33",
+ "requester": "AVIONICS",
+ "issue": "AER-8624",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\260777a9-sitlnav1-nav-sr22.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 2280.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49005",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "submitted": "2026-12-22T23:37:02+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261222T234101Z-sitlnav1-nav-sr22",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-22T23:41:01+00:00"
+}
+scp: stat remote: No such file or directory
+2026-12-22T23:52:28Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8624/fgw/doc/evidence/aer-8624-sitlnav1/xp1
+active
