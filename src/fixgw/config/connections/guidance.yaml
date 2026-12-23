@@ -55,6 +55,7 @@ guidance:
   # capture, ALT and LVL, cross-checked against the groundspeed with wind
   # and AOA. With no stall_vs_kias (nor Vne) it is off, and logs so: a
   # shipped default never sets a limit. The old names nav_floor_vs_kias and
-  # nav_floor_k still work. Safety cues for Bill.
+  # nav_floor_k still work. Safety cues: Bill accepted k 1.3, Vne less 10 kt,
+  # the cautions and the 15 kt miscompare (AER-8762, 2026-12-23).
   # stall_vs_kias:          # no default: the floor and the protection are off
   # stall_k: 1.3            # below 1.3 the floor is off

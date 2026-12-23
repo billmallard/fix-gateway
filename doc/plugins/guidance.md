@@ -47,8 +47,9 @@ It ships off (`GUIDANCE: false` in `preferences.yaml`). To fly it:
 
 The bank limit, the capture's lag and overshoot budget, LVL engaging the
 autopilot, and the speed protection's limits are safety cues for Bill
-(decision D5, and the FGCSPD card on AER-8762); the defaults are the
-brief's proposals.
+(decision D5); the defaults are the brief's proposals. The speed
+protection's were accepted as proposed on the FGCSPD card (AER-8762,
+2026-12-23), k 1.3 shared with NAV's floor included.
 
 ## The modes
 

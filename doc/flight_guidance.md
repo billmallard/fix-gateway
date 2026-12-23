@@ -782,7 +782,8 @@ where one is fitted. When they disagree, it annunciates and never commands pitch
 assumption A3, the protection is supplementary to an independent stall warning, never the only one.
 
 **As built (FGCSPD, AER-8762, fix-gateway#623; `doc/plugins/guidance.md`, "Speed protection").**
-The numbers are proposals for Bill (the card on AER-8762), and settings.
+The numbers are Bill's, accepted as proposed on the AER-8762 card (2026-12-23): k 1.3 shared with NAV's
+floor, Vne less 10 kt, the three cautions and the 15 kt miscompare. Each is a setting.
 
 - **The limits.** The minimum is k x Vs x sqrt(n), n = 1/cos(bank), with the stall speed and k
   that NAV's bank floor gates on (4.5), one setting each (`stall_vs_kias`, `stall_k`, 1.3), so the
