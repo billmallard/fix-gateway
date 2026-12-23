@@ -136,11 +136,27 @@ DATUM_KEY = re.compile(r"altitude|latitude|longitude|el+ipsoid|above ground", re
 # one of these declares, per key, what it signals about quality and what it
 # does when it loses its input; altitude, position, heading, track and
 # accuracy keys also declare the datum or statistic it writes.
-PROVIDER_KEYS = (
-    "LAT", "LONG", "GS", "TRACK",
-    "GPS_ELLIPSOID_ALT", "TALT",
-    "GPS_FIX_TYPE", "GPS_ACCURACY_HORIZ", "GPS_ACCURACY_VERTICAL", "GPS_ACCURACY_SPEED",
-    "GPS_SATS_VISIBLE", "GPS_SATS_TRACKED",
+#
+# Position and its qualifiers come from the position slots (SRC5a): each
+# source writes its own slot, GPS1LAT and the rest, and declares there; the
+# canonical keys are the position select's, one writer, with the selected
+# slot's datum and flags.
+POSITION_GROUP = ("LAT", "LONG", "TALT", "GS", "TRACK",
+                  "GPS_FIX_TYPE", "GPS_ACCURACY_HORIZ", "GPS_ACCURACY_VERTICAL",
+                  "GPS_ACCURACY_SPEED", "GPS_SATS_VISIBLE", "GPS_SATS_TRACKED",
+                  "GPS_ELLIPSOID_ALT")   # fixgw.position.GROUP; a test holds them equal
+POSITION_SLOTS = 3
+
+
+def slot_key(n, key):
+    """fixgw.position.slot_key: LAT -> GPS<n>LAT, GPS_FIX_TYPE -> GPS<n>FIX_TYPE."""
+    return "GPS%d%s" % (n, key[4:] if key.startswith("GPS_") else key)
+
+
+# slot key -> its canonical key
+SLOT_OF = {slot_key(n, k): k for n in range(1, POSITION_SLOTS + 1) for k in POSITION_GROUP}
+
+PROVIDER_KEYS = tuple(sorted(SLOT_OF)) + (
     "ALT",
     "PITCH", "ROLL", "HEAD",
     "ALAT", "ANORM", "ROT",
@@ -149,8 +165,9 @@ PROVIDER_KEYS = (
     "WPLAT", "WPLON", "WPNAME",
     "EXTCRS", "EXTCDI", "EXTTF", "EXTXTK", "GPSCRS", "GPSCDI", "COURSE", "CDI",
 )
-DIRECTION_KEYS = {"HEAD", "TRACK"}
+DIRECTION_KEYS = {"HEAD", "TRACK"} | {k for k, c in SLOT_OF.items() if c == "TRACK"}
 STATISTIC_KEYS = {"GPS_ACCURACY_HORIZ", "GPS_ACCURACY_VERTICAL", "GPS_ACCURACY_SPEED"}
+STATISTIC_KEYS |= {k for k, c in SLOT_OF.items() if c in STATISTIC_KEYS}
 COLUMNS = ("datum", "quality", "on_loss", "rate_hz", "echo", "origin")
 
 # A cell is "<token>[, <token>...][: note]".
@@ -292,7 +309,16 @@ CLAIMED_KEYS = dict.fromkeys(
     ("APENG", "FDENG", "YDENG", "APLAT", "APLATARM", "APVERT", "APVERTARM",
      "APALTCAP", "APALTREF", "FDPITCH", "FDROLL", "APCAPS", "APMSG", "APDISC",
      "APDISCSRC"), CLAIMED_WRITERS)
-KINDS = ("setting", "command", "claimed")
+# The position slots (SRC5a; roadmap 9.1, "Source selection for position"):
+# one writer per slot, by configuration.  A position source's config names
+# its slot (`position_slot`), and the first to start takes it for the process
+# (fixgw.position.claim_slot); another stays off it with a log line naming
+# the holder, so two of the granted writers never write one slot in one
+# gateway.  The grant is closed, like CLAIMED_WRITERS: a new live position
+# source is a ruling.  The sims write a slot too, and are not live writers.
+SLOT_WRITERS = ("gpsd", "mavlink", "navigator_adapter")
+SLOT_KEYS = dict.fromkeys(SLOT_OF, SLOT_WRITERS)
+KINDS = ("setting", "command", "claimed", "slot")
 
 FIX_DECLARE = ("declare it in src/fixgw/database/writers.yaml and add the roadmap "
                "9.1 block (doc/key_writers.md)")
@@ -988,6 +1014,11 @@ def yaml_writes(path, catalog, rel):
                     (not canfix and re.search(r"(^|/)outputs?(/|$)", t)):
                 for key in keys:
                     out.append((node.start_mark.line + 1, key, "yaml:" + "/".join(trail[-3:])))
+        # A compute group select writes each key its `group` maps (SRC5a).
+        if isinstance(node, yaml.MappingNode) and trail[-1:] == ["group"] and "compute" in rel:
+            for k, _v in node.value:
+                if k.value in catalog:
+                    out.append((k.start_mark.line + 1, k.value, "yaml:" + "/".join(trail[-2:] + [k.value])))
     if root is not None:
         rec(root, [])
     return out
@@ -1075,8 +1106,23 @@ def row_stream_writes(root, catalog):
             tree = ast.parse(read(path))
             v = RowVisitor(catalog, module_consts(tree, catalog))
             v.visit(tree)
-            out += [(mod, rel, line, key, how) for line, key, how in v.refs]
+            for line, key, how in v.refs:
+                for k in slotted(mod, key):
+                    out.append((mod, rel, line, k, how))
     return out
+
+
+# The modules that take the generator's sensor set (canonical names, in
+# SOURCE_KEYS and the row stream) and write its position to their configured
+# position slot (SRC5a), never the canonical key.
+SLOTTED_TABLES = {"demo"}
+
+
+def slotted(mod, key):
+    """The keys a SLOTTED_TABLES module's write of ``key`` lands on."""
+    if mod in SLOTTED_TABLES and key in POSITION_GROUP:
+        return [slot_key(n, key) for n in range(1, POSITION_SLOTS + 1)]
+    return [key]
 
 
 # A function that writes back a commit another client made.  After a gateway
@@ -1218,7 +1264,7 @@ def find_read_wrappers(tree, inherited=None):
 # (AUD2, TESS9), and a key's `annunciate: {from:}` and `ring` (XPDR2), and
 # gdl90_out's geo altitude.
 READ_YAML = (
-    ("src/fixgw/config/connections/compute.yaml", "compute", r"(^|/)(inputs|altitude|gate)$"),
+    ("src/fixgw/config/connections/compute.yaml", "compute", r"(^|/)(inputs|altitude|gate|group/[A-Z][A-Z0-9_]*)$"),
     ("src/fixgw/config/connections/xplane.yaml", "xplane", r"(^|/)(send|dataref_writes)(/|$)"),
     ("src/fixgw/config/canfix/", "canfix", r"(^|/)outputs(/|$)"),
     ("src/fixgw/config/tessera/", "tessera", r"(^|/)(show|press/from|annunciate/from|ring)$"),
@@ -1361,6 +1407,7 @@ def scan_writes(root, catalog, repo="fix-gateway"):
             v.visit(tree)
             check_writes_comments(rel, comments, v.declared_used, catalog)
             found = v.refs + (table_writes(tree, catalog) if repo == "fix-gateway" else [])
+            found = [(line, k, how) for line, key, how in found for k in slotted(mod, key)]
             spans = relay_spans(tree, rel) if repo == "fix-gateway" else []
         elif repo != "fix-gateway":
             continue
@@ -1392,10 +1439,18 @@ def scan_selectors(root):
     cfg = (yaml.safe_load(read(path)) or {}).get("compute") or {}
     out = {}
     for f in (cfg.get("functions") or []):
-        if f.get("function") == "select" and f.get("output"):
-            ins = f.get("inputs") or []
-            out[f["output"]] = {"module": "compute", "by": ins[0] if ins else None,
-                                "sources": list(ins[1:])}
+        if f.get("function") != "select" or not f.get("output"):
+            continue
+        ins = f.get("inputs") or []
+        if isinstance(f.get("group"), dict):
+            # The group select (SRC5a): each canonical key is its own slot
+            # list's selector, and the output reports the slot in use.
+            for key, sources in f["group"].items():
+                out[key] = {"module": "compute", "by": ins[0] if ins else None,
+                            "sources": list(sources)}
+            continue
+        out[f["output"]] = {"module": "compute", "by": ins[0] if ins else None,
+                            "sources": list(ins[1:])}
     return out
 
 
@@ -1445,13 +1500,26 @@ def granted_claim(key, entry):
             and counted_writers(entry) <= set(CLAIMED_KEYS[key]))
 
 
+def granted_slot(key, entry):
+    """A position slot key whose every live writer is granted: the config
+    puts one of them on the slot per process (fixgw.position.claim_slot)."""
+    return (key in SLOT_KEYS and entry.get("kind") == "slot"
+            and counted_writers(entry) <= set(SLOT_KEYS[key]))
+
+
 def multi_writer(key, entry):
     return (len(counted_writers(entry)) > 1 and not settled_setting(key, entry)
-            and not granted_command(key, entry) and not granted_claim(key, entry))
+            and not granted_command(key, entry) and not granted_claim(key, entry)
+            and not granted_slot(key, entry))
 
 
 def fix_for(key):
     """What to do about a key counted as multi-written."""
+    if key in SLOT_KEYS:
+        return ("it is a position slot key, written by the one source the config puts on "
+                "the slot (fixgw.position.claim_slot); mark it `kind: slot` in writers.yaml.  "
+                "SLOT_WRITERS grants only %s, and another source needs its own ruling"
+                % ", ".join(SLOT_KEYS[key]))
     if key in CLAIMED_KEYS:
         return ("it is an autopilot state key, held by one source per process "
                 "(fixgw.autopilot.claim); mark it `kind: claimed` in writers.yaml.  "
@@ -1554,8 +1622,25 @@ def disagrees(classes):
     return len(toks) > 1 and (len(set(toks)) > 1 or bool(set(toks) & UNKNOWN_DATUMS))
 
 
+def datum_families(register):
+    """key -> writer -> datum token.  A position slot's keys count as one
+    family under the canonical key (SRC5a): GPS1TRACK, GPS2TRACK and GPS3TRACK
+    are TRACK's writers, as they were before the slots, and the select puts
+    whichever slot it chose on TRACK.  A writer that declares two datums
+    across the slots gets both, joined by `|`, which matches no baseline."""
+    out = {}
+    for key, e in sorted(register.items()):
+        family = SLOT_OF.get(key, key)
+        merged = out.setdefault(family, {})
+        for m, t in datum_classes(e).items():
+            if merged.get(m, t) != t:
+                t = "|".join(sorted({merged[m], t}))
+            merged[m] = t
+    return {k: v for k, v in out.items() if v}
+
+
 def build_datum_baseline(register):
-    return {k: datum_classes(e) for k, e in sorted(register.items()) if disagrees(datum_classes(e))}
+    return {k: c for k, c in datum_families(register).items() if disagrees(c)}
 
 
 def build_baseline(register):
@@ -1758,6 +1843,10 @@ def check_baseline(register, baseline):
         elif len(live) > 1 and granted_claim(key, e):
             fails.append("%s: an autopilot key held by one source per process, and still on "
                          "the baseline; remove it from tests/arch/key_writers_baseline.yaml" % key)
+        elif len(live) > 1 and granted_slot(key, e):
+            fails.append("%s: a position slot key held by one source per process, and still "
+                         "on the baseline; remove it from tests/arch/key_writers_baseline.yaml"
+                         % key)
         elif len(live) < 2:
             fails.append("%s: now has %d live writer(s) and is still on the baseline; remove "
                          "it from tests/arch/key_writers_baseline.yaml" % (key, len(live)))
@@ -1799,6 +1888,14 @@ def check_settings(register):
                              "new source needs its own ruling, then a change to "
                              "CLAIMED_WRITERS in tools/check_key_writers.py"
                              % (key, m, ", ".join(CLAIMED_KEYS[key])))
+        elif kind == "slot" and key not in SLOT_KEYS:
+            fails.append("%s: writers.yaml marks it `kind: slot`, and only the position slot "
+                         "keys are slots (GPS1LAT and the rest, SLOT_OF)" % key)
+        elif kind == "slot":
+            for m in sorted(counted_writers(e) - set(SLOT_KEYS[key])):
+                fails.append("%s: %s writes a position slot that grants only %s; a new "
+                             "source needs its own ruling, then a change to SLOT_WRITERS "
+                             "in tools/check_key_writers.py" % (key, m, ", ".join(SLOT_KEYS[key])))
         elif kind == "setting" and key not in SETTING_KEYS:
             fails.append("%s: writers.yaml marks it `kind: setting`, and roadmap 9.1 names only "
                          "%s as pilot settings.  Adding one is Bill's ruling, then a change to "
@@ -2046,8 +2143,8 @@ def check_datum_baseline(register, base):
     datum baseline; a listed key whose writers or datums changed; a listed key
     that now has one datum."""
     fails = []
-    for key, e in sorted(register.items()):
-        classes = datum_classes(e)
+    families = datum_families(register)
+    for key, classes in sorted(families.items()):
         if not disagrees(classes):
             continue
         said = ", ".join("%s %s" % (m, t) for m, t in classes.items())
@@ -2065,7 +2162,7 @@ def check_datum_baseline(register, base):
                 fails.append("%s: %s now declares `%s`, and the datum baseline has `%s`"
                              % (key, m, t, allowed[m]))
     for key in sorted(base):
-        classes = datum_classes(register.get(key) or {})
+        classes = families.get(key) or {}
         if not disagrees(classes):
             fails.append("%s: its writers now agree on one datum and it is still on the datum "
                          "baseline; remove it from tests/arch/datum_baseline.yaml" % key)
