@@ -1,0 +1,51 @@
+tfcnet:
+  load: TFCNET
+  module: fixgw.plugins.tfcnet
+  # Traffic from the internet into the TFC key block (database/
+  # traffic.yaml), the block an ADS-B receiver writes: an aggregator's
+  # readsb point query round ownship's position (LAT/LONG), polled every
+  # few seconds, each target dead-reckoned to the moment it is written.
+  # Needs the gateway on a network that reaches the internet.  It is late
+  # (about a second from the aggregator, plus the feeder's hop), it holds
+  # only aircraft some ground feeder hears, it stops when the link does,
+  # and it never raises a traffic alert.  It is not a substitute for a
+  # receiver.  Sources, terms and limits: doc/plugins/tfcnet.md.
+  #
+  # Ships off: turn it on with TFCNET: true under enabled: in
+  # preferences.yaml.custom.  One traffic source per installation: while a
+  # stratux plugin with traffic: true runs, this plugin logs why and stays
+  # off; while this one runs, the demo flies without its traffic.
+  #
+  # adsb.fi (the default) or adsb.lol.  adsb.fi open data is for personal,
+  # non-commercial use only, and asks for its citation: "Traffic data:
+  # adsb.fi, https://adsb.fi".  adsb.lol is ODbL; without a key it allows
+  # one request every 173 s, too slow to show traffic.
+  provider: adsb.fi
+  # Your own adsb.lol key (sent as x-api-key): with a feeder key, a poll
+  # every 12 s.  adsb.fi takes none.
+  api_key: ""
+  # Another readsb v2 point query instead of the provider's, with {lat},
+  # {lon} and {nm} in it, e.g. airplanes.live on your own plan; its key, if
+  # any, goes in api_key and api_key_header.  "" uses the provider above.
+  url: ""
+  api_key_header: x-api-key
+  # Nautical miles round ownship to ask for (1 to 250).  The block keeps
+  # the 32 nearest.
+  radius_nm: 40
+  # Seconds between polls.  Left out, the provider's (adsb.fi 2;
+  # adsb.lol 173, or 12 with a key); a value faster than the provider
+  # allows is raised to it.  Three missed polls and a second fail the
+  # source (TFC FAIL on the map).
+  # period_s: 2
+  # Seconds a request may wait on the network before it counts as failed.
+  timeout_s: 5
+  # A target is re-reported, dead-reckoned, until its newest position is
+  # this many seconds old; it then reads old and is removed at evict_s.
+  dr_max_s: 6
+  evict_s: 10
+  # Our own 24-bit ICAO address, hex, QUOTED (e.g. "A1B2C3"), so our own
+  # ADS-B Out is not drawn as traffic.  "" uses the top-level
+  # ownship_address in preferences.yaml.custom (the configurator's
+  # registration).  With neither, our own aircraft shows as traffic: the
+  # internet sends no ownship report.
+  ownship_address: ""
