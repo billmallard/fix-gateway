@@ -1,4 +1,4 @@
-# VNAV2a: the vertical guidance output keys
+# VNAV2a: the vertical guidance output keys (ratified)
 
 Brief for backlog item VNAV2a (board AER-8753), split from VNAV2
 ([fix-gateway#276](https://github.com/billmallard/fix-gateway/issues/276)) on
@@ -6,9 +6,10 @@ Bill's ruling of 2026-12-23. Capability CAP-213, epic pyEfis#618. Product spec:
 `makerplane/product/specs/CAP-213-vertical-approach-guidance.md` (maos-workspace),
 sections 4, 6, 9 and 10.
 
-**Status: PROPOSED.** No key in this document exists on `dev`, and no code
-writes one. VNAV2b and VNAV2c build against the block in section 7 once Bill
-has ratified it or changed it. Until then this is a proposal, not a contract.
+**Status: RATIFIED** (Bill, 2026-12-23, card `ca0ca127` on AER-8753: "Keys
+ratified as written", both decisions in section 9 as recommended). No key in this
+document exists on `dev` yet, and no code writes one. VNAV2b and VNAV2c build
+against the block in section 7.
 
 The frame, which this brief does not reopen:
 
@@ -48,7 +49,7 @@ The frame, which this brief does not reopen:
   quoted by EASA). It is clamped at 492 ft (150 m) far out, and at 49 ft (15 m)
   for LPV or 148 ft (45 m) for the other vertical levels close in (Garmin's
   pilot's guide). The angle has a citable source. The clamps come from a
-  manufacturer's guide, not the FAA, and are **an assumption for Bill to accept**
+  manufacturer's guide, not the FAA, and are **an assumption Bill accepted**
   (section 4).
 - **The flag is a cause, not a separate bit.** `FPLVFLGC` is 0 with no flag, and
   1 to 6 name why the vertical flag is up. "No vertical guidance" (an LNAV
@@ -126,7 +127,7 @@ inner clamp at 0.62 nm, and the 148 ft clamp at 1.86 nm.
 | Part | Source | Standing |
 |---|---|---|
 | Angular, +-0.25 x GPA | RTCA DO-229D section 2.2.4.4.4, as quoted in EASA Certification Memorandum CM-AS-002 Issue 02 (2014-03-28), para 6.3, p. 13/17 | Citable; DO-229 itself is RTCA's and not public |
-| Outer clamp 492 ft (150 m); inner 49 ft (15 m) LPV, 148 ft (45 m) LNAV/VNAV, LNAV+V, LP+V | Garmin pilot's guide, "Glidepath - GPS Source" ([webhelp](https://www8.garmin.com/manuals/webhelp/GUID-1FA95EDE-BA0A-4000-B109-7E73945389F7/EN-US/GUID-72F88211-BD89-4C39-878B-F90C00A32ABB.html)), for TSO-C145/C146 navigators built to DO-229 | **Assumption for Bill to accept.** A manufacturer's description of DO-229 behaviour, not the standard |
+| Outer clamp 492 ft (150 m); inner 49 ft (15 m) LPV, 148 ft (45 m) LNAV/VNAV, LNAV+V, LP+V | Garmin pilot's guide, "Glidepath - GPS Source" ([webhelp](https://www8.garmin.com/manuals/webhelp/GUID-1FA95EDE-BA0A-4000-B109-7E73945389F7/EN-US/GUID-72F88211-BD89-4C39-878B-F90C00A32ABB.html)), for TSO-C145/C146 navigators built to DO-229 | **An assumption, accepted by Bill 2026-12-23.** A manufacturer's description of DO-229 behaviour, not the standard |
 | Applying the angular form to `LNAV/VNAV` | The same Garmin page, which scales all four vertical levels angularly. EASA CM-AS-002 section 6 accepts angular deviation on LNAV/VNAV under conditions; AMC 20-27 assumes linear for baro-VNAV | Follows from this engine's path being geometric (frozen decision (e)); part of the assumption |
 
 Searched and silent on the value (CAP-213 section 9, repeated here): AIM
@@ -173,15 +174,15 @@ The handover is an event, not a silent change of meaning: when the approach is
 armed with a vertical level, `FPLVMODE` moves from `VPATH` to `GP`. #470 decides
 whether `VPATH` stays up until then or ends at the last en-route constraint.
 
-## 7. Proposed roadmap 9.1 design-record block
+## 7. Roadmap 9.1 design-record block (ratified)
 
-The text below is what a session lands in MAOS-DESIGN
-`docs/AVIONICS_STACK_ROADMAP.md` section 9.1 once Bill has ratified it.
+The text below is the block for MAOS-DESIGN `docs/AVIONICS_STACK_ROADMAP.md`
+section 9.1, as Bill ratified it on 2026-12-23.
 
 > **Vertical guidance outputs (`FPLAPRLVL`, `FPLVMODE`, `FPLVDEV`, `FPLVDEVFS`,
-> `FPLVDEVV`, `FPLVFLGC`, `FPLGSI`, `FPLGSV`)** -- proposed 2026-12-23 (AVIONICS;
-> VNAV2a, AER-8753, fix-gateway `doc/vertical_guidance_keys.md`; split of VNAV2,
-> fix-gateway#276). The flight plan engine's vertical half: the approach service
+> `FPLVDEVV`, `FPLVFLGC`, `FPLGSI`, `FPLGSV`)** -- ratified 2026-12-23 (Bill;
+> card `ca0ca127` on AER-8753, VNAV2a; fix-gateway `doc/vertical_guidance_keys.md`,
+> fix-gateway#665; split of VNAV2, fix-gateway#276). The flight plan engine's vertical half: the approach service
 > level, and one vertical deviation that the approach glidepath and pyEfis#470's
 > en-route descent path share. Every key has one writer, the `flightplan` engine.
 >
@@ -233,12 +234,14 @@ The text below is what a session lands in MAOS-DESIGN
 
 ## 9. Decisions for Bill
 
+Both accepted as recommended (Bill, 2026-12-23, card `ca0ca127` on AER-8753).
+
 1. **The block in section 7**: these eight keys, their names and meanings.
-   Recommended: ratify.
+   Recommended: ratify. **Ratified as written.**
 2. **The full-scale clamps** (492 ft outer, 49 ft LPV, 148 ft for the other
    vertical levels) from Garmin's pilot's guide, as a stated assumption.
    Recommended: accept; the angular part is DO-229D's, and the clamps are what a
-   pilot trained on a Garmin navigator sees.
+   pilot trained on a Garmin navigator sees. **Accepted as an assumption.**
 
 ## 10. Not covered
 
