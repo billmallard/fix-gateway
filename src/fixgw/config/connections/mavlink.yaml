@@ -12,26 +12,12 @@ mavlink:
     accel: true
     pressure: true
     pascal_offset: 2800
-    # Write the autopilot state keys (APENG, APLAT, ...) and answer APCMD
-    # requests (doc/autopilot_keys.md). Turn it off if another autopilot
-    # source writes them.
-    autopilot: true
-    # The autopilot's disconnect alert (APDISC, APDISCSRC). A disconnect
-    # that follows the pilot's disconnect switch going active is the
-    # pilot's, and its alert clears itself after pilot_disc_s; any other
-    # waits until the switch is pressed again or the head sends DISC. Name
-    # the switch's RC channel (1-18) to read it from RC_CHANNELS; ArduPlane
-    # itself must act on that channel (an RCx_OPTION that takes MANUAL).
-    # With no channel, only the head's AP and DISC are the pilot's.
-    # disc_switch_channel: 7
-    # disc_switch_pwm: 1700      # active at or above this, in us
-    # pilot_disc_s: 5
     # The inner loop for the guidance computer (doc/flight_guidance.md
     # sections 3.4 and 8). With it, ArduPlane flies the targets on ILCMD and
-    # writes the IL* keys; the autopilot source above is off and no AP* key
-    # is written. It refuses to run while any SERVOn_FUNCTION on the
-    # controller is a throttle, a motor, the ignition or the starter: the
-    # pilot owns the engine. ArduPlane's default SERVO3_FUNCTION is 70, the
+    # writes the IL* keys. The plugin writes no AP* key either way: the
+    # guidance plugin does (FGCSRC). It refuses to run while any
+    # SERVOn_FUNCTION on the controller is a throttle, a motor, the ignition
+    # or the starter: the pilot owns the engine. ArduPlane's default SERVO3_FUNCTION is 70, the
     # throttle, so set it to 0 first.
     # inner_loop: false
 

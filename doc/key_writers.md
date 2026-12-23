@@ -80,7 +80,7 @@ Two shapes reach a key without naming it at the write (OUT1, AER-6521):
 Three more were unseen until BRF37 (fix-gateway#454):
 
 - a name bound to a write or a wrapper (`w = self.parent.db_write`, then
-  `w("APENG", e)`, as the mavlink autopilot adapter writes);
+  `w("APENG", e)`, as the guidance computer writes);
 - a dict from a literal word to a key name, bound anywhere in the module
   (`self.keys = {"supp": f"NAV{n}SUPP"}`, sdr_vor). `self.keys["supp"]`
   resolves as the f-string would, at a write, at `get_item(...)`, and through a
@@ -234,7 +234,7 @@ that hands a parameter on to one, at any depth. gdl90_out reads through
 too. A class that subclasses a fix-gateway class imported by name
 (`from fixgw.autopilot import Adapter`) takes the base class's reads and read
 wrappers: the autopilot adapters read `APCMD` in
-`fixgw/autopilot.py`, and those reads are xplane's and mavlink's. Shipped YAML reads are listed in `READ_YAML` in the scanner: compute's
+`fixgw/autopilot.py`, and those reads are xplane's and guidance's. Shipped YAML reads are listed in `READ_YAML` in the scanner: compute's
 `inputs`, magvar's `altitude` and the keys of wind_triangle's `gate` (WIND2), a canfix map's `outputs`, X-Plane's `send` and `dataref_writes`, the
 tessera page's `show`, and gdl90_out's `geo_altitude_key`.
 

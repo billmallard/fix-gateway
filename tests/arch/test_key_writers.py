@@ -147,7 +147,7 @@ def test_the_scan_sees_the_known_writers(catalog):
     assert ("FPLCMD", "demo") in seen                # generator row["FPLCMD"]
     assert ("FPLFRLAT", "demo") not in seen          # an engine output: {i} is a counter
     # The writes the scan missed until BRF37 (fix-gateway#454).
-    assert ("APENG", "mavlink") in seen              # w = self.parent.db_write; w("APENG")
+    assert ("APENG", "guidance") in seen             # w = self.parent.db_write; w("APENG")
     assert ("NAV1SUPP", "sdr_vor") in seen           # self.keys["supp"], f"NAV{n}SUPP"
     assert ("NAV2FREQ", "sdr_vor") in seen           # db_get_item(self.keys["freq"]).set()
     assert ("FUELF2", "shadin") in seen              # the second engine's keys
@@ -1145,11 +1145,11 @@ def test_the_read_scan_sees_gdl90_out_through_its_wrappers(catalog):
     assert ("ALTSEL", "canfix") in seen              # map.yaml outputs
     assert ("XPHSISRC", "xplane") in seen            # xplane.yaml dataref_writes
     assert ("MAPRANGE", "tessera") in seen           # tessera page `show`
-    assert ("APCMD", "mavlink") in seen              # _read wrapper
+    assert ("APCMD", "guidance") in seen             # _read wrapper
     # A read in a fixgw base class is each subclass's (PROV4 moved the
     # adapters' request reads and `_read` into fixgw/autopilot.py).
     inherited = {(r["key"], r["module"]) for r in reads if "fixgw.autopilot.Adapter" in r["how"]}
-    assert {("APCMD", "xplane"), ("APCMD", "mavlink")} <= inherited
+    assert {("APCMD", "xplane"), ("APCMD", "guidance")} <= inherited
     assert ("ALTSEL", "xplane") in seen              # self._read, inherited from Adapter
 
 
@@ -1314,32 +1314,33 @@ def test_the_register_records_the_efb5_reads_and_the_relayed_airspeed():
 
 
 def apeng(**cols):
-    e = {"units": "", "kind": "claimed", "writers": ["guidance", "mavlink"], "sim": ["xplane"]}
+    e = {"units": "", "kind": "claimed", "writers": ["guidance"], "sim": ["xplane"]}
     e.update(cols)
     return {"APENG": {k: v for k, v in e.items() if v is not None}}
 
 
-def test_an_autopilot_key_may_have_the_sources_one_process_holds_at_a_time():
-    # SITLAP1: the guidance computer beside the MAVLink plugin's own source.
-    # fixgw.autopilot.claim lets one of them write per gateway (FGC1).
+def test_an_autopilot_key_has_one_granted_live_writer():
+    # SITLAP1 granted the guidance computer beside the MAVLink plugin's own
+    # source; FGCSRC (D6) retired the MAVLink source, so guidance alone.
     reg = apeng()
     assert ckw.check_settings(reg) == []
     assert ckw.check_baseline(reg, {}) == []
-    reg = apeng(kind=None)
+    reg = apeng(kind=None, writers=["guidance", "mavlink"])
     assert ckw.check_baseline(reg, {}) == [
         "APENG: 2 live writers (guidance, mavlink), and it is not on the baseline; it is an "
         "autopilot state key, held by one source per process (fixgw.autopilot.claim); mark "
-        "it `kind: claimed` in writers.yaml.  CLAIMED_KEYS grants only guidance, mavlink, "
+        "it `kind: claimed` in writers.yaml.  CLAIMED_KEYS grants only guidance, "
         "and another writer needs its own ruling"]
 
 
 def test_a_claimed_key_writer_it_does_not_grant_fails():
-    reg = apeng(writers=["guidance", "mavlink", "aaa"])
+    # mavlink included: it left the grant with AFC7 (FGCSRC, D6).
+    reg = apeng(writers=["guidance", "mavlink"])
     assert ckw.check_settings(reg) == [
-        "APENG: aaa writes a claimed autopilot key that grants only guidance, mavlink; a new "
+        "APENG: mavlink writes a claimed autopilot key that grants only guidance; a new "
         "source needs its own ruling, then a change to CLAIMED_WRITERS in "
         "tools/check_key_writers.py"]
-    assert ckw.check_baseline(reg, {})[0].startswith("APENG: 3 live writers")
+    assert ckw.check_baseline(reg, {})[0].startswith("APENG: 2 live writers")
 
 
 def test_only_the_autopilot_state_keys_can_be_claimed():
@@ -1347,9 +1348,11 @@ def test_only_the_autopilot_state_keys_can_be_claimed():
     assert ckw.check_settings(reg)[0].startswith(
         "ROLL: writers.yaml marks it `kind: claimed`, and only the autopilot state keys")
     assert ckw.check_baseline(reg, {})[0].startswith("ROLL: 2 live writers")
+    # With one grantee a claimed key has one live writer, so a baseline row
+    # left from the two-source grant is a stale one-writer row (FGCSRC).
     assert ckw.check_baseline(apeng(), {"APENG": ["guidance", "mavlink"]}) == [
-        "APENG: an autopilot key held by one source per process, and still on the baseline; "
-        "remove it from tests/arch/key_writers_baseline.yaml"]
+        "APENG: now has 1 live writer(s) and is still on the baseline; remove it from "
+        "tests/arch/key_writers_baseline.yaml"]
 
 
 def test_the_claimed_keys_are_the_keys_the_claim_holds():
@@ -1360,6 +1363,7 @@ def test_the_claimed_keys_are_the_keys_the_claim_holds():
     for key in autopilot.STATE_KEYS:
         assert reg[key].get("kind") == "claimed", key
         assert ckw.granted_claim(key, reg[key]), key
+        assert reg[key]["writers"] == ["guidance"], key     # FGCSRC: one live writer
 
 
 def test_a_setting_written_only_on_the_pilots_request_follows_the_panel():
