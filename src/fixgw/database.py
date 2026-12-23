@@ -53,6 +53,11 @@ _update_thread_stop = globals().get("_update_thread_stop")
 # (PROV6, AER-6933).  The sender applies only while that same plugin is the
 # innermost on the stack: a compute write made inside the callbacks stays
 # compute's.
+#
+# A module that several plugins drive -- the stratux plugin's TrafficWriter,
+# which the demo and tfcnet plugins run as well -- sets SHARED_WRITER = True
+# at module level, and its frames are passed over: the write is the plugin's
+# that called it (TFCNET2, AER-8760).
 _PLUGIN_PREFIX = "fixgw.plugins."
 _NOT_WRITERS = {"state_persist"}
 _senders = threading.local()
@@ -61,7 +66,7 @@ _senders = threading.local()
 def _plugin_at(f):
     while f is not None:
         name = f.f_globals.get("__name__", "")
-        if name.startswith(_PLUGIN_PREFIX):
+        if name.startswith(_PLUGIN_PREFIX) and not f.f_globals.get("SHARED_WRITER"):
             return name[len(_PLUGIN_PREFIX) :].split(".")[0]
         f = f.f_back
     return None
