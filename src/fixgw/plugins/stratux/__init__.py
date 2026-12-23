@@ -263,14 +263,9 @@ class MainThread(threading.Thread):
                 self.parent.db_write("ALT", palt - 5000)
             if vs != AHRS_INVALID:
                 self.parent.db_write("VS", vs)
-        elif msg[0] == 0x0A and len(msg) >= 16:
-            # ownship report; horizontal velocity is ground speed, not IAS
-            tmp = struct.unpack("BB", msg[14:16])
-            gnd_speed = (tmp[0] << 4) | (tmp[1] >> 4)
-            # 0xFFF is "no horizontal velocity available": skip the write so
-            # GS goes stale instead of reading 4095 kt
-            if gnd_speed != 0xFFF:
-                self.parent.db_write("GS", gnd_speed)
+        # The ownship report's ground speed goes to STXGS with the rest of
+        # the report (ownship.py), never to GS: GS is the position select's,
+        # copied from one position source's slot (SRC5a, fix-gateway#313).
         elif msg[0] == fisb.UPLINK and self.weather is not None:
             uplink = fisb.parse_uplink_message(msg)
             if uplink is not None:
