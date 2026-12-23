@@ -1,8 +1,81 @@
 # GLIDE-WIND on X-Plane: the glide ring through a turn on the held wind (AER-8693)
 
-**Kit only, not flown yet.** The results of the X-Plane re-fly are added here
-by a later PR, with the run's data and figure. Until then nothing in this
-directory is evidence about X-Plane.
+Sim-bench session `adbd039fe206` (xplane-bench, SR22, external-controller kind,
+profile `kit/glidewind-smx.yaml`), flown 2026-12-22 23:33-23:41Z on Bill's
+go-ahead to fly early. The gateway is fix-gateway `dev` at `6d278b7e`, the merge
+of #656, on a private gateway beside the bench's own. The glide ratio is 6.0:1.
+
+![The cycle against time, and the two rings at roll-out](glide_wind.png)
+
+- **Left:** the bank from the engine cut to ARRIVAL (1,000 ft above the
+  terrain). Under it three bands: the ring valid, the ring marked held
+  (`GLDSTAT` `0x80`), and `WINDSPD` flagged bad.
+- **Right:** at roll-out from the orbit (L, 23:38:31Z), the march replayed from
+  the same position and height, once on the held wind (orange) and once on the
+  live wind after WIND2's settle (blue). North up, nm from the aircraft.
+
+The figure was drawn with `kit/figure.py run1 0`, from `run1/`.
+
+## Results
+
+| | |
+|---|---|
+| Ring absent after the cut | **never** (GLIDE3: 33.1 s in an 82 deg turn) |
+| Descending orbit | 360 deg left in 124 s, bank about 16 deg, **3,663 ft lost** (`TALT` 7,648 to 3,757 ft) |
+| Ring through the orbit | valid on 100 % of rows; `0x80` set on 98 % (the first glide tick after the bank) |
+| Turn toward KSMX | 29.6 s over 10 deg of bank; ring valid throughout, `0x80` set |
+| `0x80` with `WINDHELD` not true | 2 rows, at most 0.5 s, within glide's 1 s tick; none on a bad wind that was not held |
+| Wind held through the orbit (bus) | 15.9 kt from 115 mag |
+| Live wind after the settle (bus) | 22.8 kt from 160 mag |
+| X-Plane's own wind at roll-out | 21.9 kt from 174 true |
+| Held-wind ring minus live-wind ring at L, largest overstatement | **+0.32 nm at 270 true** (1.29 against 0.97 nm, 32 % of that radial) |
+| Safety's line (AER-8701): arrival height x glide ratio | 0.99 nm; **no radial over it** |
+| Largest difference either way | 0.33 nm (understated, at 020 true) |
+| To the field, P0 (first valid ring after the turn, `0x80` set) | predicted 0.75 nm along 296 true, flown 0.85 nm; X-Plane flew 5.85:1, replay at that ratio 0.71 nm |
+
+Per radial, held minus live at L, nm, 000 to 350 true in steps of 10
+(`run1/report.md`):
+
+    -0.27 -0.27 -0.33 -0.32 -0.27 -0.24 -0.30 -0.14 -0.19 -0.14 -0.04 -0.05
+    +0.00 +0.02 +0.04 +0.05 +0.05 +0.05 +0.09 +0.04 +0.06 +0.09 +0.08 +0.23
+    +0.17 +0.17 +0.25 +0.32 +0.18 +0.07 +0.05 -0.00 -0.04 -0.16 -0.17 -0.21
+
+**Reading it:**
+
+1. **The ring stayed up through both turns, marked held.** That holds for a
+   360 deg descending orbit and for the turn toward the field. GLIDE3 lost the
+   ring for 33.1 s in the turn toward the field.
+2. **The held wind went wrong with height, as Bill's note expected.** X-Plane's
+   wind veered 45 deg and strengthened 7 kt between the top and the bottom of the
+   orbit (on the bus), and the ring on the held wind overstated reach by up to
+   0.32 nm toward the west, where the held wind gave more tailwind than the
+   live one, and understated it toward the north and north-east. That is under Safety's 0.99 nm line, so
+   by their criterion no height-lost limit goes to Bill.
+3. **The line is absolute, the error is not.** The roll-out was only about
+   2,900 ft above the terrain, so the whole ring was 0.4 to 2.5 nm, and 0.32 nm
+   is 32 % of the radial it sits on. An error of 0.99 nm would be at least
+   40 % of every radial here, so at this height the line catches only very
+   large errors. Whether the
+   criterion should also be relative is a question for Safety and Compliance,
+   not a finding against the code.
+4. **One wind profile, one orbit.** X-Plane's lowest two wind layers here were
+   at 3,929 and 7,857 ft, so the shear was linear between them. A real friction
+   layer can turn faster near the ground.
+
+## What went wrong, and what it does not affect
+
+- **The climb after ARRIVAL porpoised.** The VS toggle is fixed: the kit logged
+  "VS already engaged: alt_vs not sent" and VS stayed engaged. But the speed
+  loop's glide rule (below the target less 6 kt, force -1,800 fpm) also ran in
+  the climb under power. It swung 92 to 122 KIAS around 1,500 to 1,800 ft MSL,
+  about 750 ft above the terrain. **The session was cancelled at 23:41Z, after
+  ARRIVAL, by the requester**, before the 500 ft MSL floor came into play. Every
+  number above comes from before ARRIVAL. The kit now applies that rule only
+  with the engine failed (`kit/glide_fly.py`, `trim_speed`). **That fix has not
+  been flown.**
+
+Not claimed: a second cycle; a held wind older than one orbit; any profile
+other than this one.
 
 The kit is GLIDE3's (`doc/evidence/aer-8478-glide3-xplane`, AER-8478), changed
 for fix-gateway#638:
@@ -37,7 +110,7 @@ for fix-gateway#638:
 - **Its own directory and ports** (`~/bench-scratch/aer8693`, netfix 3594, UDP
   49044-49046), so it cannot collide with GLIDE3's kit or another session.
 
-## Dry runs (kit checks only)
+## Dry runs before the flight (kit checks only)
 
 On 2026-12-22 the kit ran twice on the Beelink against `kit/fake_xplane.py`,
 with the branch's own compute and glide on the private gateway. The fake
