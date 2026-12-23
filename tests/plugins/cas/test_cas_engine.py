@@ -18,6 +18,8 @@ Coverage:
   - Each alarm point raises its line past the limit, on its own
   - A value dithered across each limit inside the deadband makes exactly
     one onset and no clear; dithered short of it, none (CAS-3)
+  - A source that sends its own annunciate bit (CAN-FIX) does not flap
+    the line, in either plugin start order
   - A failed value raises nothing, and clears a line it had raised
   - A cold start, engine stopped on the ground, raises no engine line;
     nor does an engine start during the warm-up
@@ -35,6 +37,8 @@ CAS_YAML = "src/fixgw/config/connections/cas.yaml"
 DEFAULT_INI = "src/fixgw/config/init_data/default.ini"
 
 WARNING = cas.LEVELS["warning"]
+# A line goes this long after its flag clears (cas.ANNUNCIATE_CLEAR).
+HOLD = cas.ANNUNCIATE_CLEAR
 
 # The shipped catalogue's engine lines, as a pilot reads them, with c: 6
 # and t: 3 (database/variables.yaml).
@@ -214,6 +218,8 @@ def test_each_alarm_point_raises_its_own_line_and_clears(gateway):
             (key, side)
         database.write(key, NORMAL[key])
         step(p)
+        assert key in lines(database), (key, side, "held")
+        step(p, HOLD + 0.1)
         assert engine_lines(database) == {}, (key, side)
         checked.append(key)
     # every entry was driven at least once
@@ -270,7 +276,47 @@ def test_dither_across_each_limit_makes_one_onset_and_no_clear(gateway):
             sample(limit + sign * (d / 2) * (1 if n % 2 == 0 else -1))
         assert (transitions, shown) == (1, True), (key, side, "across")
         sample(NORMAL[key])
+        p.clock.t += HOLD
+        sample(NORMAL[key])
         assert (transitions, shown) == (2, False), (key, side, "cleared")
+
+
+@pytest.mark.parametrize("cas_first", [False, True])
+def test_a_source_that_sends_the_annunciate_bit_does_not_flap_the_line(
+        database, warmup_clock, cas_first):
+    """A CAN-FIX frame carries the device's annunciate bit, clear, so each
+    write clears the flag until annunciate's callback sets it again. With
+    cas's callback ahead of annunciate's it saw every frame as a clear and a
+    new onset: CASSEQ climbed at the frame rate and an acknowledge never
+    held. Both start orders, ten frames past the limit."""
+    database.load_init_file(DEFAULT_INI)
+    conf, meta = _yaml(CAS_YAML)
+    p = cas.Plugin("cas", conf["cas"], meta)
+    p.clock = Clock()
+    aconf, ameta = _yaml(ANNUNCIATE_YAML)
+    ann = annunciate.Plugin("annunciate", aconf["annunciate"], ameta)
+    if cas_first:
+        p.setup()
+        ann.run()
+    else:
+        ann.run()
+        p.setup()
+    try:
+        cruise(database, p)
+        item = database.get_raw_item("OILP1")
+        seqs = []
+        for n in range(10):
+            item.value = (5.0, False, False, False)  # value, annunc, bad, fail
+            step(p)
+            seqs.append(database.read("CASSEQ")[0])
+            if n == 1:
+                database.write("CASACK", seqs[-1])
+        assert len(set(seqs[2:])) == 1  # one change: the acknowledge
+        assert [(m.entry.id, m.acked) for m in p.messages
+                if m.entry.id in EXPECTED and m.active] == [("OILP1", True)]
+    finally:
+        p.stop()
+        ann.stop()
 
 
 # -- failed values ------------------------------------------------------------
@@ -301,6 +347,7 @@ def test_a_sensor_failing_while_alarmed_clears_the_line(gateway):
     assert "OILP1" in lines(database)
     database.get_raw_item("OILP1").fail = True
     step(p)
+    step(p, HOLD + 0.1)
     assert "OILP1" not in lines(database)
 
 

@@ -19,7 +19,9 @@
 #                                      valid; once valid, a loss alerts at
 #                                      once
 #                  annunciate: KEY     the annunciate flag (past an alarm
-#                                      point), only while KEY is valid
+#                                      point), only while KEY is valid. The
+#                                      line stays at least 1 s after the flag
+#                                      clears
 #                  value: KEY op LIT   e.g. "APDISC == true", only while valid
 #                  never_written: KEY  not written grace seconds (default 30)
 #                                      after start

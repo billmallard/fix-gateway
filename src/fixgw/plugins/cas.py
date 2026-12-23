@@ -78,6 +78,13 @@ SEQ_PLAUSIBLE = 10 ** 7
 # refused: the measured boot and reconnect draws were 6 and 11 s (AER-6346).
 TEST_BACKSTOP = 600
 TEST_BACKSTOP_MIN = 60
+# The least clear_delay on an annunciate entry. A source that sends its own
+# annunciate bit, as CAN-FIX does on every frame, clears the flag with each
+# write until annunciate's callback sets it again. Seen between the two, the
+# line would clear and come back as a new alert at the frame rate: its
+# acknowledge lost, its flash restarted, CASSEQ climbing (AER-8763). Delays
+# the removal only, never the onset.
+ANNUNCIATE_CLEAR = 1.0
 SLOT_KEYS = ["CASMSG{}".format(n + 1) for n in range(SLOTS)]
 ACK_KEYS = ("CASACK", "CASACKBTN")
 CAS_KEYS = SLOT_KEYS + ["CASCNT", "CASTOP", "CASSEQ"] + list(ACK_KEYS)
@@ -261,6 +268,8 @@ class Entry(object):
         self.clear_delay = _seconds(defn.get("clear_delay", 0), "clear_delay")
         self.latch = bool(defn.get("latch", False))
         self.condition = Condition(defn.get("when"), has_key)
+        if self.condition.kind == "annunciate":
+            self.clear_delay = max(self.clear_delay, ANNUNCIATE_CLEAR)
 
     @property
     def keys(self):
