@@ -55,10 +55,14 @@ PARAMS = os.path.join(HERE, "inner_loop.parm")
 HOME = "34.4258,-119.8403,3,250"        # KSBA, as AFC7 and SITLAP1
 
 KEYS = ("ILCMD", "ILENG", "ILLAT", "ILVERT", "ILROLL", "ILPITCH", "ILCAPS", "ILMSG",
+        "ILAROLL", "ILAPITCH", "ILDATUM",
         "ROLL", "PITCH", "TRACK", "HEAD", "ALT", "VS", "IAS")
 GUIDANCE_KEYS = ("APCMD", "HEADBUG", "ALTSEL", "VSSEL", "APENG", "APLAT", "APVERT",
                  "APVERTARM", "APALTCAP", "APALTREF", "APCAPS", "APMSG", "APDISC",
                  "APDISCSRC", "FDROLL", "FDPITCH")
+# FGCMON: recorded on every run, the guidance computer in the bus or the sequence.
+MONITOR_KEYS = ("APCMD", "APENG", "APLAT", "APVERT", "APMSG", "APMISTRK", "APMISCMP",
+                "APLIMIT", "APHBEAT")
 STICK_RIGHT = 1900      # the pilot's roll stick, PWM: FBWA banks right
 
 
@@ -116,11 +120,13 @@ class SitlBus:
         self.gateway_up = False
         self.closing = False
         self.pilot = None
+        self.bias = {}          # EFIS key -> offset added before it is written (FGCMON)
         self.throttle_pwm = int(1000 + 10 * throttle)
         self.rc_roll = 0                # 0: no override on the roll channel
         self.instance = instance
         self.guidance = guidance
-        self.keys = KEYS + (GUIDANCE_KEYS if guidance else ())
+        self.keys = tuple(dict.fromkeys(
+            KEYS + (GUIDANCE_KEYS if guidance else ()) + MONITOR_KEYS))
         try:
             self._start(cache, throttle)
         except BaseException:
@@ -319,18 +325,18 @@ class SitlBus:
     def _sensors(self, s):
         """The EFIS's own sensors, from the pilot link: written here, not by
         the inner loop."""
-        w = self.db.write
+        w, b = self.db.write, dict(self.bias)
         if "roll" in s:
-            w("ROLL", round(s["roll"], 2))
-            w("PITCH", round(s["pitch"], 2))
+            w("ROLL", round(s["roll"] + b.get("ROLL", 0.0), 2))
+            w("PITCH", round(s["pitch"] + b.get("PITCH", 0.0), 2))
         if "amsl_ft" in s:
-            w("ALT", round(s["amsl_ft"], 1))
+            w("ALT", round(s["amsl_ft"] + b.get("ALT", 0.0), 1))
             w("HEAD", round(s["hdg"], 2))
             w("TRACK", round(s["track"], 2) % 360.0)
             w("MAGVAR", 0.0)
             w("BARO", 29.92)
         if "vs_fpm" in s:
-            w("VS", round(s["vs_fpm"], 0))
+            w("VS", round(s["vs_fpm"] + b.get("VS", 0.0), 0))
             w("IAS", round(s["ias_kt"], 1))
             # SITL's air is still and low: TAS is IAS, as SITLAP1's kit.
             w("TAS", round(s["ias_kt"], 1))

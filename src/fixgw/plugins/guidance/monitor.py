@@ -1,15 +1,24 @@
 #  SPDX-License-Identifier: GPL-2.0-or-later
 #
 #  Is the airplane doing what the inner loop was asked? (SITLAP1, AER-8434;
-#  doc/flight_guidance.md sections 4.6 and 7.2.)
+#  FGCMON, AER-8623; doc/flight_guidance.md sections 4.6, 7.2 and 9.6.)
 
-"""The response check of section 7.2, and LVL's recovery, measured.
+"""The three monitors of section 9.6, and LVL's recovery, measured.
 
-Both read only the EFIS's own sensors (``ROLL``, ``TRACK``, ``ALT``, ``VS``),
-never the inner loop's estimates. In this stage they are measurements, not
-alerts: a mistrack is said on ``APMSG`` and logged, and never disengages
-(section 7.2: "a mistrack in turbulence is not a failure"). Raising
-``AP MISTRACK`` on CAS, and LVL's trend test as a limit, are FGCMON's.
+- **The response check** (7.2, ``Lateral`` and ``Vertical``) reads only the
+  EFIS's own sensors (``ROLL``, ``TRACK``, ``ALT``, ``VS``), never the inner
+  loop's estimates. A mistrack is said on ``APMSG``, logged, and raised as
+  ``AP MISTRACK``, a caution; it never disengages (section 7.2: "a mistrack
+  in turbulence is not a failure").
+- **The attitude and datum comparison** (9.6 item 2, 3.1, ``Miscompare``):
+  the inner loop's own attitude against the EFIS's ``ROLL`` and ``PITCH``,
+  and its altitude datum's drift. ``AP MISCOMPARE``, a warning; it never
+  disengages.
+- **The envelope monitor** (9.6 item 3, ``Envelope``) trusts no command: a
+  bank past the limit plus 10 deg or a pitch past 20 deg, for 2 s. ``AP
+  LIMIT``, a warning; the guidance computer disengages and stops its
+  heartbeat (9.5). While a recovery is under way (LVL, or AP engaged outside
+  the envelope) it tests the trend toward level instead (4.6).
 
 The windows are section 7.2's proposals, from AFC8b, for decision D5:
 
@@ -30,6 +39,13 @@ WRONG_WAY_S = 2.0
 HOLD_OFF_DEG = 10.0
 HOLD_OFF_S = 10.0
 HOLD_NEAR_DEG = 5.0
+# In NAV, a target that moves (the intercept winding back toward the
+# course) is judged by the turn rules, and by the hold rule only once it has
+# stayed within TARGET_MOVE_DEG for TARGET_STEADY_S. HDG is unchanged (Bill,
+# AER-8623, 2026-12-22: X-Plane run xp2 tripped the hold rule on a NAV
+# capture flown 11 deg behind).
+TARGET_MOVE_DEG = 2.0
+TARGET_STEADY_S = 10.0
 VS_SETTLE_S = 15.0
 VS_OFF_S = 10.0
 VS_WRONG_SIGN_S = 5.0
@@ -43,6 +59,17 @@ COMPARE_OFF_S = 3.0
 LEVEL_BANK_DEG = 3.0    # section 4.6: level is a bank under this
 LEVEL_PITCH_DEG = 5.0
 LEVEL_HOLD_S = 2.0
+
+# FGCMON (sections 3.1, 4.6, 9.6), for decision D5.
+MISCOMPARE_DEG = 5.0    # the inner loop's attitude against the EFIS's (AFC8b: < 1 deg)
+MISCOMPARE_S = 2.0
+DATUM_FT = 100.0        # the datum offset's drift (inner_loop.MISCOMPARE_FT)
+ENVELOPE_MARGIN_DEG = 10.0  # a bank past the bank limit by this
+ENVELOPE_PITCH_DEG = 20.0
+ENVELOPE_S = 2.0
+AWAY_DEG = 3.0          # recovering: further from level than the best reached
+AWAY_S = 2.0
+RECOVER_S = 10.0        # recovering: inside the envelope within this
 
 
 class Timer:
@@ -69,11 +96,25 @@ class Lateral:
         self.banked = False         # banked toward it by half the limit
         self.wrong = Timer()
         self.off = Timer()
+        self.idle = Timer()         # moving target: not banked toward it
         self.flagged = None
+        self.anchor = deg           # where the target last settled
+        self.moved = None           # when it last moved from there
+
+    def target(self, deg, now, moving_ok=False):
+        """The target, as the guidance computer sends it now. With moving_ok
+        (NAV), one that moves TARGET_MOVE_DEG from where it settled is moving
+        until it has stayed put for TARGET_STEADY_S; otherwise the hold rule
+        judges it as before."""
+        self.deg = deg
+        if moving_ok and abs(wrap180(deg - self.anchor)) > TARGET_MOVE_DEG:
+            self.anchor, self.moved = deg, now
 
     def check(self, roll, track, now):
         """None, or (kind, text) for a mistrack: said once per kind."""
         err = wrap180(self.deg - track)
+        if self.moved is not None and now - self.moved < TARGET_STEADY_S:
+            return self._moving(roll, err, now)
         if self.turning and abs(err) > HOLD_NEAR_DEG:
             toward = roll * err > 0
             if toward and abs(roll) >= self.bank / 2.0:
@@ -87,6 +128,24 @@ class Lateral:
         self.turning = False
         if self.off.held(abs(err) > HOLD_OFF_DEG, now) >= HOLD_OFF_S:
             return "off", "%.0f deg off" % abs(err)
+        return None
+
+    def _moving(self, roll, err, now):
+        """The turn rules against a moving target: banked the wrong way for
+        WRONG_WAY_S, or not banked toward it for TURN_EXPECT_S. Lagging it is
+        not a mistrack while the airplane turns after it."""
+        self.off.held(False, now)
+        self.turning = False
+        if abs(err) <= HOLD_NEAR_DEG:
+            self.wrong.held(False, now)
+            self.idle.held(False, now)
+            return None
+        toward = roll * err > 0 and abs(roll) >= LEVEL_BANK_DEG
+        away = roll * err < 0 and abs(roll) > LEVEL_BANK_DEG
+        if self.wrong.held(away, now) >= WRONG_WAY_S:
+            return "wrong", "turning the wrong way"
+        if self.idle.held(not toward, now) >= TURN_EXPECT_S:
+            return "no bank", "no bank toward the target"
         return None
 
 
@@ -176,3 +235,69 @@ class Recovery:
                 " slowest roll toward level %s" % (
                     self.roll0, self.pitch0, self.level_since - self.at, self.worst,
                     "n/a" if self.slowest is None else "%.1f deg/s" % self.slowest))
+
+
+class Miscompare:
+    """Section 9.6 item 2 and section 3.1: two attitude sources that
+    disagree, or an altitude datum that drifted, for ``MISCOMPARE_S``."""
+
+    def __init__(self):
+        self.held = Timer()
+
+    def check(self, il_roll, il_pitch, datum, roll, pitch, now):
+        """None, or the text of a miscompare that has held."""
+        why = None
+        if abs(wrap180(il_roll - roll)) > MISCOMPARE_DEG:
+            why = "bank %.0f deg, inner loop %.0f" % (roll, il_roll)
+        elif abs(il_pitch - pitch) > MISCOMPARE_DEG:
+            why = "pitch %.0f deg, inner loop %.0f" % (pitch, il_pitch)
+        elif datum > DATUM_FT:
+            why = "altitude datum %.0f ft" % datum
+        if self.held.held(why is not None, now) >= MISCOMPARE_S:
+            return why
+        return None
+
+
+class Envelope:
+    """Section 9.6 item 3: the one monitor that trusts no command. ``bank``
+    is the bank limit the envelope is the margin past.
+
+    ``recovering`` (section 4.6): LVL, or AP engaged outside the envelope
+    (AP engages to 45 deg of bank), starts outside it. Testing the limit
+    then would disengage a recovery 2 s in. So until the attitude is first
+    inside the envelope, bank and pitch must not stay ``AWAY_DEG`` further
+    from level than the best reached for ``AWAY_S``, and must be inside it
+    within ``RECOVER_S``. From then on, the limit."""
+
+    def __init__(self, bank, roll, pitch, now):
+        self.bank = bank + ENVELOPE_MARGIN_DEG
+        self.at = now
+        self.recovering = self.outside(roll, pitch)
+        self.best = (abs(roll), abs(pitch))
+        self.away = Timer()
+        self.held = Timer()
+
+    def outside(self, roll, pitch):
+        return abs(roll) > self.bank or abs(pitch) > ENVELOPE_PITCH_DEG
+
+    def check(self, roll, pitch, now):
+        """None, or the text of a trip."""
+        out = self.outside(roll, pitch)
+        if self.recovering:
+            if not out:
+                self.recovering = False
+                self.held.held(False, now)
+                return None
+            b, p = abs(roll), abs(pitch)
+            self.best = (min(self.best[0], b), min(self.best[1], p))
+            away = b > self.best[0] + AWAY_DEG or p > self.best[1] + AWAY_DEG
+            if self.away.held(away, now) >= AWAY_S:
+                return "recovery diverging: bank %.0f deg, pitch %.0f deg" % (roll, pitch)
+            if now - self.at >= RECOVER_S:
+                return "not recovered in %.0f s: bank %.0f deg, pitch %.0f deg" % (
+                    RECOVER_S, roll, pitch)
+            return None
+        if self.held.held(out, now) >= ENVELOPE_S:
+            return "bank %.0f deg, pitch %.0f deg" % (roll, pitch)
+        return None
+

@@ -98,6 +98,9 @@ the HSI does; the `NAV FAIL` alert does not (below).
 | `CASTEST` | `CAS TEST` | advisory | From start until acknowledged (a touch on the window, or the panel button), or `test_backstop` seconds (600) after start. Always on |
 | `APLINK` | `AP LINK LOST` | warning if `APENG` was last true, else caution | `APENG` old, bad or failed, after it has been valid in this run. Clears 5 s after the link is steady |
 | `HDGFAIL` | `HDG FAIL` | caution | `HEAD` old, bad or failed. At once once it has been valid; a heading not yet valid 30 s after start also raises it |
+| `APMISTRK` | `AP MISTRACK` | caution | `APMISTRK` true: the guidance computer's response check, or its monitor lost an input. Clears 5 s after |
+| `APMISCMP` | `AP MISCOMPARE`, detail `HANDS ON THE CONTROLS` | warning | `APMISCMP` true: the inner loop's attitude or datum disagrees with the EFIS's. Clears 5 s after |
+| `APLIMIT` | `AP LIMIT`, detail `HANDS ON THE CONTROLS` | warning | `APLIMIT` true: the envelope monitor disengaged the autopilot. Latched until acknowledged |
 | `NAVFAIL` | `NAV FAIL` | caution | Lateral guidance lost on a nav source that had it earlier in this run |
 | `FUELQ<n>ND` | `FUEL QTY <n> NO DATA` | caution | `FUELQ<n>` not written 30 s after start, for tanks listed in `fuel_no_data_tanks` only |
 

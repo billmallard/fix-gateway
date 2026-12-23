@@ -1,0 +1,23 @@
+name: fgcmon-monitors-sr22
+description: >
+  AER-8623 (FGCMON). The guidance computer's monitors on the X-Plane SR22
+  with ArduPlane 4.7.2 SITL as the inner loop: 30 minutes coupled in wind and
+  turbulence (HDG, VS, ALT, NAV) with no monitor trip, then AP MISCOMPARE,
+  AP MISTRACK and AP LIMIT from planted EFIS faults, as CAS lines on the
+  bench's glass. An external-controller session, X-Plane's autopilot off,
+  data output to the Beelink's 49005 (the AFC8b kit). Pitch-only: the pilot's
+  throttle is fixed. Air start 6 nm before RZS at 10,000 ft: the lowest the
+  sequence flies is 9,000 ft, above every peak within reach (Mt Pinos 8,831
+  ft). The route only places the air start.
+departure: KSBA
+destination: KSMX
+cifp:
+  cycle: "2611"
+  file: cifp/FAACIFP18-2611-V27-GVO-AVOLS
+aircraft: {tas_kt: 110}
+start: {fix: RZS, before_nm: 6.0, alt_ft: 10000, heading: on_course}
+route:
+  - waypoint: RZS
+  - waypoint: GVO
+  - airway: {id: V27, exit: AVOLS}
+end: {max_s: 2520}

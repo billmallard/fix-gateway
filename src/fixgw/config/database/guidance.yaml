@@ -1,0 +1,51 @@
+# The guidance computer's monitor keys (FGCMON, AER-8623; fix-gateway#621;
+# doc/flight_guidance.md sections 7.2, 7.3, 9.5 and 9.6).
+#
+# Written by the guidance computer (the `guidance` plugin) only. No display
+# reads them directly: the CAS plugin raises its lines from the three
+# verdicts (connections/cas.yaml), and the clutch driver of section 9.5
+# (row FGCDISC) watches the heartbeat.
+#
+#   APMISTRK  AP MISTRACK, a caution: the airplane is not doing what the
+#             inner loop was asked (7.2), or the monitor lost an input (7.3).
+#             Never disengages.
+#   APMISCMP  AP MISCOMPARE, a warning: the inner loop's own attitude and the
+#             EFIS's disagree, or its altitude datum has drifted (3.1, 9.6).
+#             Never disengages.
+#   APLIMIT   AP LIMIT, a warning: the envelope monitor tripped (9.6 item 3)
+#             and disengaged the autopilot. Held until the disconnect is
+#             acknowledged.
+#   APHBEAT   A sequence, bumped by each 10 Hz cycle that ran the monitors.
+#             It stops on AP LIMIT, so the clutch drops in hardware even if
+#             the inner loop ignores the disengage (9.5).
+#
+# Included before custom.yaml, like inner_loop.yaml, so a user definition
+# there still wins.
+
+items:
+
+- key: APMISTRK
+  description: "AP MISTRACK: the airplane is not flying the autopilot's target, or the monitor lost an input"
+  type: bool
+  initial: false
+  tol: 2000
+
+- key: APMISCMP
+  description: "AP MISCOMPARE: the inner loop's own attitude or altitude datum disagrees with the EFIS's"
+  type: bool
+  initial: false
+  tol: 2000
+
+- key: APLIMIT
+  description: "AP LIMIT: the envelope monitor disengaged the autopilot, held until acknowledged"
+  type: bool
+  initial: false
+  tol: 2000
+
+- key: APHBEAT
+  description: The guidance computer's heartbeat, bumped by each 10 Hz cycle that ran its monitors, stopped on AP LIMIT
+  type: int
+  min: 0
+  max: 2147483647
+  initial: 0
+  tol: 1000

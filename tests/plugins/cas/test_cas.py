@@ -116,7 +116,8 @@ def fresh(database, key, value):
 def test_shipped_catalogue_loads_without_refusals(database):
     p = make(database)
     assert p.refused == []
-    assert [m.entry.id for m in p.messages] == ["CASTEST", "APLINK", "HDGFAIL",
+    assert [m.entry.id for m in p.messages] == ["CASTEST", "APLINK", "APMISTRK",
+                                                 "APMISCMP", "APLIMIT", "HDGFAIL",
                                                  "NAVFAIL", "MAGOLD"]
 
 
@@ -265,6 +266,46 @@ def test_ap_link_lost_clears_5_s_after_the_link_is_steady(database):
     assert database.read("CASSEQ")[0] == seq  # no change while it held
     step(p, 0.2)
     assert "APLINK" not in ids(database)
+
+
+# -- the guidance computer's monitors (FGCMON, AER-8623) ---------------------
+
+@pytest.mark.parametrize("key,level,text", [
+    ("APMISTRK", 2, "AP MISTRACK"),
+    ("APMISCMP", 3, "AP MISCOMPARE"),
+    ("APLIMIT", 3, "AP LIMIT"),
+])
+def test_each_autopilot_monitor_raises_its_line_at_its_level(database, key, level, text):
+    p = make(database)
+    fresh(database, "HEAD", 90.0)
+    past_test(p, database)
+    fresh(database, key, False)
+    step(p)
+    assert key not in ids(database)
+    fresh(database, key, True)
+    step(p)
+    assert (level, False, key, text) in lines(database)
+    details = [s.split("|")[4] for s in slots(database) if s and s.split("|")[2] == key]
+    assert details == (["HANDS ON THE CONTROLS"] if level == 3 else [""])
+
+
+def test_ap_mistrack_and_miscompare_hold_5_s_and_ap_limit_until_acknowledged(database):
+    p = make(database)
+    fresh(database, "HEAD", 90.0)
+    past_test(p, database)
+    for key in ("APMISTRK", "APMISCMP", "APLIMIT"):
+        fresh(database, key, True)
+    step(p)
+    for key in ("APMISTRK", "APMISCMP", "APLIMIT"):
+        fresh(database, key, False)
+    step(p)
+    step(p, 4.9)
+    assert {"APMISTRK", "APMISCMP", "APLIMIT"} <= set(ids(database))
+    step(p, 0.2)
+    assert ids(database) == ["APLIMIT"]
+    database.write("CASACK", database.read("CASSEQ")[0])
+    step(p, 0.1)
+    assert "APLIMIT" not in ids(database)
 
 
 def test_hdg_fail_is_a_caution_on_heading_invalid(database):

@@ -7,7 +7,7 @@
 #
 """Fly one sequence on one inner loop and say whether it passed.
 
-usage: python -m tests.sitl.run [--sequence inner_loop|guidance] [--inner-loop sitl|standin]
+usage: python -m tests.sitl.run [--sequence inner_loop|guidance|monitor] [--inner-loop sitl|standin]
                                 [--out DIR] [--cache DIR] [--instance N]
                                 [--throttle PCT] [--timeout S] [--summary FILE]
 
@@ -31,7 +31,7 @@ import sys
 import threading
 import time
 
-SEQUENCES = ("inner_loop", "guidance")
+SEQUENCES = ("inner_loop", "guidance", "monitor")
 KNOWN = "known"
 
 # What an inner loop is known not to fly, kept in the gate so that it fails

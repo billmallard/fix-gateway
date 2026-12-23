@@ -454,6 +454,9 @@ jobs:
   # the inner-loop leg's descent after a level hold is a known failure on SITL
   # (ArduPlane's TECS windup pitch-only), reported and not failing the job;
   # tests/sitl/run.py KNOWN_FAILURES.
+  # FGCMON (fix-gateway#621): the guidance computer's monitors, each tripped by
+  # a fault planted on the EFIS's side, with the inner loop's release on AP
+  # LIMIT, as a third leg.
   sitl-inner-loop:
     name: ${{ matrix.title }} on ArduPlane SITL
     runs-on: ubuntu-latest
@@ -470,6 +473,9 @@ jobs:
         - sequence: guidance
           title: Guidance modes
           artifact: sitl-guidance
+        - sequence: monitor
+          title: Monitors
+          artifact: sitl-monitor
     steps:
     - uses: actions/checkout@v6
     - name: Set up Python 3.12

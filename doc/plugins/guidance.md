@@ -166,23 +166,56 @@ A change of quorum leader turns it off with the autopilot.
   ArduPlane echoes the altitude target but not the heading (below).
 - **Flown** (brief 7.2), measured and said, never a disengage: a turn with no
   bank toward the target in 5 s, or the wrong way for 2 s; a heading more
-  than 10 deg off for 10 s; a vertical speed outside 30% or 200 fpm for 10 s
+  than 10 deg off for 10 s (in NAV, once its target has been steady for 10 s:
+  while the intercept moves, a bank toward it is enough, and none for 5 s, or
+  the wrong way for 2 s, is the mistrack; `MOVING_TARGET_MODES`,
+  `monitor.Lateral`; HDG unchanged); a vertical speed outside 30% or 200 fpm for 10 s
   after 15 s, or the wrong sign for 5 s; an altitude more than 200 ft off for
   5 s; a target that stops echoing for `take_s`; the inner loop's commanded
   roll or pitch (`ILROLL`, `ILPITCH`) more than 10 deg from the flight
   director law's for 3 s (FGCFD). Each is said once on `APMSG`,
-  "HDG mistrack: no bank toward the target", and logged. `AP MISTRACK` on CAS
-  is FGCMON's.
+  "HDG mistrack: no bank toward the target", logged, and raised as `AP
+  MISTRACK` (below) while it holds; FGCFD's comparison too, as section 9.6
+  says of every mistrack.
 - **The monitor's inputs**: `ROLL`, `PITCH`, `TRACK`, `ALT` and `VS`. `AP`,
   `LVL` and every mode change are refused while one is old, bad, failed, or
   seen written only once since it was last invalid (the first-message rule),
   and while the inner loop's plugin (the writer of `ILENG`) also writes one
   ("Monitor not independent: ROLL from the inner loop"). Engaged, a lost
-  input is said ("Monitor lost: ROLL") and the autopilot stays on.
+  input is said ("Monitor lost: ROLL"), raises `AP MISTRACK`, and the
+  autopilot stays on (brief 7.3). The inner loop's own attitude and datum
+  (`ILAROLL`, `ILAPITCH`, `ILDATUM`) lost is "Monitor lost" too.
 - **Measured for the record**: each capture's overshoot past `ALTSEL` over
   30 s, and LVL's recovery from when the inner loop took it (the bank and
   pitch then, the worst bank, the slowest roll toward level, the time until
   level held 2 s). They are logged and in the plugin's status.
+
+## The monitors as alerts (FGCMON)
+
+Brief sections 3.1, 4.6, 7.2, 7.3, 9.5 and 9.6. The guidance computer writes
+three verdicts and a heartbeat (`database/guidance.yaml`); the CAS plugin
+raises its lines from the verdicts (`doc/plugins/cas.md`). The numbers are
+the brief's proposals, for decision D5 (`monitor.py`).
+
+| Key | CAS line | Level | Holds while engaged and | Then |
+|---|---|---|---|---|
+| `APMISTRK` | `AP MISTRACK` | caution, held 5 s | a mistrack above holds, a target is not echoed, or the monitor lost an input | nothing: the pilot decides |
+| `APMISCMP` | `AP MISCOMPARE`, `HANDS ON THE CONTROLS` | warning, held 5 s | `ILAROLL` or `ILAPITCH` more than 5 deg from `ROLL` or `PITCH`, or `ILDATUM` over 100 ft, for 2 s | nothing: one of two attitude sources is wrong |
+| `APLIMIT` | `AP LIMIT`, `HANDS ON THE CONTROLS` | warning, latched | bank past `bank_max_deg` + 10 deg, or pitch past 20 deg, for 2 s | `AUTO` disengage, and `APHBEAT` stops until the disconnect is acknowledged |
+
+**Recovering** (brief 4.6). LVL, or `AP` engaged outside the envelope (it
+engages to 45 deg of bank), starts outside it, and the limit would disengage
+the recovery 2 s in. So until the attitude is first inside the envelope, the
+envelope monitor tests the trend: bank or pitch 3 deg further from level than
+the best reached, for 2 s, or still outside 10 s after the inner loop took
+it, is `AP LIMIT`. Then the limit.
+
+**The heartbeat** (brief 9.5). `APHBEAT` is bumped at the end of each 10 Hz
+cycle, after the monitors ran; a hung cycle, a lost quorum lead or a stopped
+plugin stops it. `AP LIMIT` stops it too, so the clutch driver (row FGCDISC)
+drops power even if the inner loop ignores the disengage. A lost input does
+not stop it: the monitors ran and raised "Monitor lost" (brief 7.3). It
+starts above the count on the bus, so a restarted plugin never repeats one.
 
 ## Disengage
 
@@ -190,8 +223,8 @@ A change of quorum leader turns it off with the autopilot.
 `PILOT`, cleared after `pilot_disc_s`. Everything else is `AUTO` and waits for
 `DISC`: the inner loop dropping out (`ILENG` false; `APMSG` is its `ILMSG`,
 for example "ArduPlane mode FBWA" or "Commands stopped"), its keys going old
-("Inner loop lost"), a change of quorum leader ("Lane change"), and an inner
-loop found engaged that this computer did not engage. The stick's disconnect
+("Inner loop lost"), a change of quorum leader ("Lane change"), an inner
+loop found engaged that this computer did not engage, and `AP LIMIT`. The stick's disconnect
 switch reaches this plugin only as `ILENG` going false, so it shows as `AUTO`
 until FGCDISC carries the switch across the interface.
 

@@ -9,8 +9,9 @@ database, on a clock of its own.
 ``sleep(s)`` flies the stand-in for ``s`` seconds in steps of ``DT``, and after
 each step writes the EFIS's keys from its model (``ROLL``, ``PITCH``,
 ``TRACK``, ``HEAD``, ``MAGVAR``, ``ALT``, ``VS``, ``TAS``), as the EFIS's own
-sensors would. A sequence of several minutes runs in a second or two. The
-database must be initialised (the tests' ``database`` fixture, or ``run.py``).
+sensors would, plus any planted ``bias`` (FGCMON's sequence). A sequence of
+several minutes runs in a second or two. The database must be initialised
+(the tests' ``database`` fixture, or ``run.py``).
 
 With ``guidance=True`` the guidance computer runs on the same clock, ticked
 after each step as its plugin ticks at 10 Hz, with ``guidance_config`` as
@@ -42,6 +43,7 @@ class StandInBus:
         self.log = log or logging.getLogger("sitl.standin")
         self.t = 0.0
         self.lines = []
+        self.bias = {}          # EFIS key -> offset added before it is written
         self.loop = standin(Parent(self.log), heading=heading, alt_ft=alt_ft, tas_kt=tas_kt)
         fixdb.write("BARO", 29.92)
         self._sensors()
@@ -54,14 +56,14 @@ class StandInBus:
                 raise RuntimeError("the guidance computer is off: see the log")
 
     def _sensors(self):
-        m = self.loop
-        fixdb.write("ROLL", round(m.bank, 2))
-        fixdb.write("PITCH", 0.0)
+        m, b = self.loop, self.bias
+        fixdb.write("ROLL", round(m.bank + b.get("ROLL", 0.0), 2))
+        fixdb.write("PITCH", round(m.pitch + b.get("PITCH", 0.0), 2))
         fixdb.write("TRACK", round(m.heading, 2) % 360.0)      # no wind
         fixdb.write("HEAD", round(m.heading, 2))
         fixdb.write("MAGVAR", 0.0)
-        fixdb.write("ALT", round(m.alt_ft, 1))
-        fixdb.write("VS", round(m.vs_fpm, 0))
+        fixdb.write("ALT", round(m.alt_ft + b.get("ALT", 0.0), 1))
+        fixdb.write("VS", round(m.vs_fpm + b.get("VS", 0.0), 0))
         fixdb.write("TAS", m.tas_kt)
 
     # The sequence's bus ------------------------------------------------

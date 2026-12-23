@@ -1,0 +1,23 @@
+{"t": 129.8, "utc": "00:27:15Z", "phase": "setup", "key": "APMISTRK", "value": false, "roll": 0.0, "vs": 0.0, "aplat": "", "apvert": ""}
+{"t": 129.8, "utc": "00:27:15Z", "phase": "setup", "key": "APMISCMP", "value": false, "roll": 0.0, "vs": 0.0, "aplat": "", "apvert": ""}
+{"t": 129.8, "utc": "00:27:15Z", "phase": "setup", "key": "APLIMIT", "value": false, "roll": 0.0, "vs": 0.0, "aplat": "", "apvert": ""}
+{"t": 129.8, "utc": "00:27:15Z", "phase": "setup", "key": "APMSG", "value": "", "roll": 0.0, "vs": 0.0, "aplat": "", "apvert": ""}
+{"t": 129.8, "utc": "00:27:15Z", "phase": "setup", "key": "CAS", "value": [], "roll": 0.0, "vs": 0.0, "aplat": "", "apvert": ""}
+{"t": 1190.7, "utc": "00:44:56Z", "phase": "soak", "key": "APMSG", "value": "NAV lost: past the last waypoint", "roll": 0.09004570543766022, "vs": 73.20474243164062, "aplat": "ROL", "apvert": "ALT"}
+{"t": 1200.8, "utc": "00:45:06Z", "phase": "soak", "key": "APMSG", "value": "", "roll": 21.690977096557617, "vs": 145.1809844970703, "aplat": "HDG", "apvert": "ALT"}
+{"t": 1990.3, "utc": "00:58:15Z", "phase": "miscompare", "key": "APMISCMP", "value": true, "roll": 7.5772804617881775, "vs": 33.339385986328125, "aplat": "HDG", "apvert": "ALT"}
+{"t": 1990.3, "utc": "00:58:15Z", "phase": "miscompare", "key": "APMSG", "value": "AP MISCOMPARE: bank 8 deg, inner loop -0", "roll": 7.5772804617881775, "vs": 33.339385986328125, "aplat": "HDG", "apvert": "ALT"}
+{"t": 1990.3, "utc": "00:58:15Z", "phase": "miscompare", "key": "CAS", "value": [["3", "APMISCMP", "AP MISCOMPARE"]], "roll": 7.5772804617881775, "vs": 33.339385986328125, "aplat": "HDG", "apvert": "ALT"}
+{"t": 1990.7, "utc": "00:58:16Z", "phase": "miscompare", "key": "APMISCMP", "value": false, "roll": -0.6362304091453552, "vs": 42.95585632324219, "aplat": "HDG", "apvert": "ALT"}
+{"t": 1995.7, "utc": "00:58:21Z", "phase": "miscompare", "key": "CAS", "value": [], "roll": -0.854281485080719, "vs": 85.00820922851562, "aplat": "HDG", "apvert": "ALT"}
+{"t": 2000.3, "utc": "00:58:26Z", "phase": "mistrack", "key": "APMSG", "value": "", "roll": -1.0910123586654663, "vs": 83.30159759521484, "aplat": "HDG", "apvert": "VS"}
+{"t": 2009.1, "utc": "00:58:34Z", "phase": "mistrack", "key": "APMISTRK", "value": true, "roll": -0.26136934757232666, "vs": 509.7471008300781, "aplat": "HDG", "apvert": "VS"}
+{"t": 2009.1, "utc": "00:58:34Z", "phase": "mistrack", "key": "APMSG", "value": "VS mistrack: climbing the wrong way", "roll": -0.26136934757232666, "vs": 509.7471008300781, "aplat": "HDG", "apvert": "VS"}
+{"t": 2009.1, "utc": "00:58:34Z", "phase": "mistrack", "key": "CAS", "value": [["2", "APMISTRK", "AP MISTRACK"]], "roll": -0.26136934757232666, "vs": 509.7471008300781, "aplat": "HDG", "apvert": "VS"}
+{"t": 2009.6, "utc": "00:58:35Z", "phase": "mistrack", "key": "APMISTRK", "value": false, "roll": -0.7887519598007202, "vs": -333.27691650390625, "aplat": "HDG", "apvert": "VS"}
+{"t": 2014.9, "utc": "00:58:40Z", "phase": "mistrack", "key": "CAS", "value": [], "roll": -0.09057017415761948, "vs": 90.0181884765625, "aplat": "HDG", "apvert": "ALT"}
+{"t": 2019.2, "utc": "00:58:44Z", "phase": "mistrack", "key": "APMSG", "value": "", "roll": -1.0954899787902832, "vs": -93.6415023803711, "aplat": "HDG", "apvert": "ALT"}
+{"t": 2022.4, "utc": "00:58:48Z", "phase": "limit", "key": "APLIMIT", "value": true, "roll": 44.704813838005066, "vs": 17.98399543762207, "aplat": "HDG", "apvert": "ALT"}
+{"t": 2022.4, "utc": "00:58:48Z", "phase": "limit", "key": "APMSG", "value": "AP LIMIT: bank 45 deg, pitch 1 deg", "roll": 44.704813838005066, "vs": 17.98399543762207, "aplat": "HDG", "apvert": "ALT"}
+{"t": 2022.4, "utc": "00:58:48Z", "phase": "limit", "key": "CAS", "value": [["3", "APLIMIT", "AP LIMIT"]], "roll": 44.704813838005066, "vs": 17.98399543762207, "aplat": "HDG", "apvert": "ALT"}
+{"t": 2027.8, "utc": "00:58:53Z", "phase": "limit", "key": "APLIMIT", "value": false, "roll": -0.44574958086013794, "vs": -154.09921264648438, "aplat": "HDG", "apvert": "ALT"}

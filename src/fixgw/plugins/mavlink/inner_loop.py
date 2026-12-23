@@ -47,6 +47,14 @@ plugin never re-commands GUIDED over such a change. ``ILROLL`` and
 ``ILPITCH`` are ``NAV_CONTROLLER_OUTPUT``'s ``nav_roll`` and ``nav_pitch``,
 written while that message is fresh.
 
+**For the monitors** (FGCMON). ``ILAROLL`` and ``ILAPITCH`` are ArduPlane's
+own attitude, ``ATTITUDE``'s roll and pitch, written while that message is
+fresh and never before the first one: a 0 at connect would read as a level
+airplane (section 7.2's first-message rule). The plugin writes them whatever
+its ``ahrs`` option says, and never ``ROLL`` or ``PITCH`` for them: the
+guidance computer compares the two (``AP MISCOMPARE``). ``ILDATUM`` is the
+datum offset's ``distance``, from the first offset on.
+
 **The echo** (section 7.1), as read from ArduPlane 4.7.2 SITL in SITLAP1:
 
 - ``ILVERT`` is read back. ``NAV_CONTROLLER_OUTPUT.alt_error`` is the
@@ -192,6 +200,8 @@ class InnerLoop(Interface):
         self.ramp_at = None
         self.nav = None             # (nav_roll, nav_pitch)
         self.nav_heard = None
+        self.att = None             # ATTITUDE (roll, pitch), deg
+        self.att_heard = None
         self.alt_err_m = None       # NAV_CONTROLLER_OUTPUT.alt_error
         self.servos = {}            # SERVOn -> function
         self.asked = {}             # parameter -> clock time last asked
@@ -255,6 +265,13 @@ class InnerLoop(Interface):
         if not alt.written or old or bad or fail:
             return
         self.datum.update(value, self.own_ft, self._read("BARO"), self.clock())
+
+    def attitude(self, roll_rad, pitch_rad):
+        """ATTITUDE: ArduPlane's own estimate, radians."""
+        if not self.enabled:
+            return
+        self.att = (math.degrees(roll_rad), math.degrees(pitch_rad))
+        self.att_heard = self.clock()
 
     def nav_controller(self, nav_roll, nav_pitch, alt_error=None):
         if not self.enabled:
@@ -531,6 +548,11 @@ class InnerLoop(Interface):
         if self.nav is not None and now - self.nav_heard <= NAV_HOLD_S:
             w("ILROLL", round(self.nav[0], 2))
             w("ILPITCH", round(self.nav[1], 2))
+        if self.att is not None and now - self.att_heard <= NAV_HOLD_S:
+            w("ILAROLL", round(self.att[0], 2))
+            w("ILAPITCH", round(self.att[1], 2))
+        if self.datum.distance is not None:
+            w("ILDATUM", round(self.datum.distance, 1))
         w("ILCAPS", caps)
         w("ILMSG", msg[:inner_loop.MSG_MAX])
         self.last_write = now

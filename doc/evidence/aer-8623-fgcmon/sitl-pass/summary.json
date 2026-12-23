@@ -1,0 +1,112 @@
+{
+ "sequence": "monitor",
+ "inner_loop": "sitl",
+ "verdict": "pass",
+ "wall_s": 160.8,
+ "checks": [
+  {
+   "name": "AP: engaged",
+   "result": "pass",
+   "t": 121.9,
+   "s": 0.31,
+   "limit_s": 3.0,
+   "APMSG": ""
+  },
+  {
+   "name": "quiet: no verdict on a healthy airplane for 20 s",
+   "result": "pass",
+   "t": 142.0,
+   "first": null
+  },
+  {
+   "name": "quiet: the heartbeat bumped at 10 Hz",
+   "result": "pass",
+   "t": 142.0,
+   "beats": 194,
+   "of": 200
+  },
+  {
+   "name": "AP MISCOMPARE: EFIS bank +8 deg raises it",
+   "result": "pass",
+   "t": 144.2,
+   "s": 2.24,
+   "limit_s": 4.0,
+   "APMSG": "AP MISCOMPARE: bank 8 deg, inner loop 0"
+  },
+  {
+   "name": "AP MISCOMPARE: the autopilot stays on",
+   "result": "pass",
+   "t": 144.2,
+   "APENG": true
+  },
+  {
+   "name": "AP MISCOMPARE: cleared when the bank agrees",
+   "result": "pass",
+   "t": 144.4,
+   "s": 0.2
+  },
+  {
+   "name": "AP MISTRACK: EFIS VS +900 fpm raises it",
+   "result": "pass",
+   "t": 154.6,
+   "s": 10.22,
+   "limit_s": 30.0,
+   "APMSG": "VS mistrack: +1083 fpm, not +200"
+  },
+  {
+   "name": "AP MISTRACK: the autopilot stays on",
+   "result": "pass",
+   "t": 154.6,
+   "APENG": true
+  },
+  {
+   "name": "AP MISTRACK: cleared when the rate agrees",
+   "result": "pass",
+   "t": 154.8,
+   "s": 0.2
+  },
+  {
+   "name": "AP LIMIT: EFIS bank +45 deg raises it",
+   "result": "pass",
+   "t": 157.1,
+   "s": 2.27,
+   "limit_s": 4.0,
+   "APMSG": "AP LIMIT: bank 45 deg, pitch -1 deg"
+  },
+  {
+   "name": "AP LIMIT: an AUTO disengage",
+   "result": "pass",
+   "t": 157.1,
+   "APENG": false,
+   "APDISCSRC": "AUTO"
+  },
+  {
+   "name": "AP LIMIT: the inner loop released",
+   "result": "pass",
+   "t": 157.1,
+   "s": 0.0,
+   "limit_s": 3.0,
+   "ILMSG": ""
+  },
+  {
+   "name": "AP LIMIT: the heartbeat stopped",
+   "result": "pass",
+   "t": 159.1,
+   "before": 434,
+   "after": 434
+  },
+  {
+   "name": "AP LIMIT: cleared by the pilot's DISC",
+   "result": "pass",
+   "t": 159.2,
+   "s": 0.1
+  },
+  {
+   "name": "AP LIMIT: the heartbeat runs again",
+   "result": "pass",
+   "t": 160.3,
+   "before": 435,
+   "after": 445
+  }
+ ]
+}
