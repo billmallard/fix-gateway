@@ -15,7 +15,7 @@ MUT = [
  ("gdl90 liveness", P, "            heartbeat_timeout=3 * self.period_s + 1.0,", "", "tests/plugins/tfcnet/test_tfcnet.py::test_three_missed_polls_and_a_second_fail_the_source"),
  ("no dr_max", P, "            if now - t.pos_time > self.dr_max_s:", "            if False:", "tests/plugins/tfcnet/test_tfcnet.py -k dead_reckoning or dr_max or snapshot"),
  ("no claim", P, '        held = traffic.claim("tfcnet", self)', "        held = None", "tests/plugins/tfcnet/test_tfcnet.py -k refuses"),
- ("not shared", W, "SHARED_WRITER = True", "SHARED_WRITER = False", "tests/plugins/tfcnet/test_tfcnet.py::test_a_recorded_poll_fills_the_block"),
+ ("not shared", W, "SHARED_WRITER = True", "SHARED_WRITER = False", "tests/plugins/tfcnet/test_tfcnet.py::test_a_poll_fills_the_block"),
  ("no DR projection", R, "        if self.ttype == 1 and self.gs is not None and age > 0.0:", "        if False:", "tests/plugins/tfcnet"),
 ]
 ONLY = sys.argv[1:]
