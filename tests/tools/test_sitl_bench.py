@@ -38,13 +38,21 @@ def test_eng_reading_needs_true_and_clean_flags():
     assert not clutch.eng_reading("")
 
 
-def test_clutch_in_needs_both_streams_fresh():
+def test_heartbeat_reading():
+    assert clutch.heartbeat("@rAPHBEAT;1234;00000\n") == "1234"
+    assert clutch.heartbeat("@rAPHBEAT;1234;01000") is None    # old
+    assert clutch.heartbeat("@rILENG;True;00000") is None
+
+
+def test_clutch_in_needs_all_three_fresh():
     now = 100.0
-    assert clutch.clutch_in(now, now - 0.1, now - 0.1)
-    assert not clutch.clutch_in(now, None, now)
-    assert not clutch.clutch_in(now, now, None)
-    assert not clutch.clutch_in(now, now - 0.6, now)        # the gateway quiet
-    assert not clutch.clutch_in(now, now, now - 0.6)        # SITL stopped writing
+    assert clutch.clutch_in(now, now - 0.1, now - 0.1, now - 0.1)
+    assert not clutch.clutch_in(now, None, now, now)
+    assert not clutch.clutch_in(now, now, None, now)
+    assert not clutch.clutch_in(now, now, now, None)
+    assert not clutch.clutch_in(now, now - 0.6, now, now)    # ILENG not engaged
+    assert not clutch.clutch_in(now, now, now - 0.6, now)    # APHBEAT stopped
+    assert not clutch.clutch_in(now, now, now, now - 0.6)    # SITL stopped writing
 
 
 def test_only_the_yoke_and_its_override_are_ever_passed():
@@ -94,7 +102,8 @@ def _drain(s):
 
 
 class FakeNetfix(threading.Thread):
-    """Answers @rILENG with the value and flags of the moment."""
+    """Answers @rILENG with the value and flags of the moment, and @rAPHBEAT
+    with a count that moves at each read while ``beating``."""
 
     def __init__(self):
         super().__init__(daemon=True)
@@ -105,6 +114,8 @@ class FakeNetfix(threading.Thread):
         self.port = self.srv.getsockname()[1]
         self.reply = "@rILENG;False;00000"
         self.answer = True
+        self.beating = True
+        self.hb = 0
 
     def run(self):
         conn, _ = self.srv.accept()
@@ -115,7 +126,12 @@ class FakeNetfix(threading.Thread):
                 return
             while not self.answer:
                 time.sleep(0.01)
-            f.write((self.reply + "\n").encode())
+            if line.startswith(b"@rAPHBEAT"):
+                if self.beating:
+                    self.hb += 1
+                f.write(("@rAPHBEAT;%d;00000\n" % self.hb).encode())
+            else:
+                f.write((self.reply + "\n").encode())
 
 
 @pytest.fixture
@@ -229,6 +245,19 @@ def test_a_quiet_gateway_releases(rig):
     got = _written(_fly(rig, 1.0))
     assert (clutch.OVERRIDE, 0.0) in got
     assert not rig["relay"].engaged
+
+
+def test_the_heartbeat_stopping_releases(rig):
+    """AP LIMIT stops APHBEAT so the clutch drops even if the inner loop
+    ignores the disengage (doc/flight_guidance.md 9.5, level 1)."""
+    rig["nf"].reply = "@rILENG;True;00000"
+    _fly(rig, 1.0)
+    assert rig["relay"].engaged
+    rig["nf"].beating = False                 # ILENG still true
+    got = _written(_fly(rig, 1.0))
+    assert (clutch.OVERRIDE, 0.0) in got
+    assert not rig["relay"].engaged
+    assert _written(_fly(rig, 0.5)) == []
 
 
 def test_sitl_stopping_releases(rig):

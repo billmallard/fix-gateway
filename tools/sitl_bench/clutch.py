@@ -22,12 +22,14 @@ SITL up, this relay holds that port instead of the gateway:
   in. Every other DREF is dropped: the pilot owns the throttle, the flaps and
   everything else (doc/flight_guidance.md 4.7).
 
-**The clutch** is in while the bus shows the inner loop engaged (``ILENG``
-true, its flags clean, read within ``STALE_S``) and SITL's yoke writes are
-fresh (within ``STALE_S``). It is the bench's stand-in for the clutch driver
-of doc/flight_guidance.md 9.5: engaged only on our own engagement, released on
-the gateway going quiet (``ILENG`` stops answering) or on the inner loop's
-command stream stopping (SITL stops writing). When it comes out, the relay
+**The clutch** is in while three things hold, each within ``STALE_S``: the
+bus shows the inner loop engaged (``ILENG`` true, its flags clean); the
+guidance computer's heartbeat moves (``APHBEAT``, bumped at 10 Hz and stopped
+on AP LIMIT); and SITL writes the yoke. It is the bench's stand-in for the
+clutch driver of doc/flight_guidance.md 9.5: engaged only on our own
+engagement, released when the guidance computer's heartbeat stops (level 1),
+when the inner loop's command stream stops (SITL stops writing, level 2), or
+when the gateway goes quiet. When it comes out, the relay
 writes ``override_joystick`` 0 itself, so X-Plane reads the pilot's yoke again
 at once; it does the same when it starts and when it stops. Out, SITL writes
 nothing to X-Plane, so with the autopilot off the bench flies exactly as it
@@ -85,12 +87,28 @@ def eng_reading(reply):
     return parts[1] == "True" and len(flags) == 5 and flags[1:4] == "000"
 
 
-def clutch_in(now, eng_t, yoke_t, stale_s=STALE_S):
-    """The clutch rule: ILENG engaged and fresh, and SITL writing the yoke.
-    ``eng_t`` is when ILENG last read engaged, ``yoke_t`` when SITL last
-    wrote a yoke ratio; None for never."""
-    return (eng_t is not None and now - eng_t <= stale_s
-            and yoke_t is not None and now - yoke_t <= stale_s)
+def heartbeat(reply):
+    """APHBEAT's value from a netfix ``@rAPHBEAT`` reply with its old, bad
+    and fail flags clear; None for anything else."""
+    parts = reply.strip().split(";")
+    if len(parts) != 3 or parts[0] != "@rAPHBEAT":
+        return None
+    flags = parts[2]
+    if len(flags) != 5 or flags[1:4] != "000":
+        return None
+    return parts[1]
+
+
+def fresh(now, t, stale_s=STALE_S):
+    return t is not None and now - t <= stale_s
+
+
+def clutch_in(now, eng_t, hb_t, yoke_t, stale_s=STALE_S):
+    """The clutch rule. ``eng_t`` is when ILENG last read engaged, ``hb_t``
+    when APHBEAT last moved, ``yoke_t`` when SITL last wrote a yoke ratio;
+    None for never."""
+    return fresh(now, eng_t, stale_s) and fresh(now, hb_t, stale_s) \
+        and fresh(now, yoke_t, stale_s)
 
 
 def route_from_sitl(packet, engaged):
@@ -110,13 +128,16 @@ def route_from_sitl(packet, engaged):
 
 
 class EngReader(threading.Thread):
-    """Reads ILENG over netfix at 20 Hz; ``eng_t`` is the last time it read
-    engaged. Any failure (no gateway, a stale reply) just stops the clock."""
+    """Reads ILENG and APHBEAT over netfix at 20 Hz: ``eng_t`` is the last
+    time ILENG read engaged, ``hb_t`` the last time APHBEAT moved. Any
+    failure (no gateway, a stale reply) just stops the clocks."""
 
     def __init__(self, addr=NETFIX):
         super().__init__(daemon=True)
         self.addr = addr
         self.eng_t = None
+        self.hb_t = None
+        self.hb = None
         self.stop = False
 
     def run(self):
@@ -125,12 +146,19 @@ class EngReader(threading.Thread):
                 with socket.create_connection(self.addr, timeout=1.0) as s:
                     f = s.makefile("rwb", buffering=0)
                     while not self.stop:
-                        s.sendall(b"@rILENG\n")
-                        line = f.readline().decode("ascii", "replace")
-                        if not line:
+                        s.sendall(b"@rILENG\n@rAPHBEAT\n")
+                        eng = f.readline().decode("ascii", "replace")
+                        hb = f.readline().decode("ascii", "replace")
+                        if not eng or not hb:
                             break
-                        if eng_reading(line):
-                            self.eng_t = time.monotonic()
+                        now = time.monotonic()
+                        if eng_reading(eng):
+                            self.eng_t = now
+                        value = heartbeat(hb)
+                        if value is not None and value != self.hb:
+                            if self.hb is not None:
+                                self.hb_t = now
+                            self.hb = value
                         time.sleep(POLL_S)
             except OSError:
                 pass
@@ -180,6 +208,7 @@ class Relay:
               "data_age_s": None if self.data_t is None else round(now - self.data_t, 2),
               "yoke_age_s": None if self.yoke_t is None else round(now - self.yoke_t, 2),
               "ileng_age_s": None if self.eng.eng_t is None else round(now - self.eng.eng_t, 2),
+              "aphbeat_age_s": None if self.eng.hb_t is None else round(now - self.eng.hb_t, 2),
               "counts": self.counts, "dropped": sorted(self.dropped_names),
               "events": self.events, "t": time.time()}
         tmp = self.status_path + ".tmp"
@@ -189,14 +218,17 @@ class Relay:
 
     def step(self, now):
         """Re-evaluate the clutch; act on a change."""
-        want = clutch_in(now, self.eng.eng_t, self.yoke_t)
+        want = clutch_in(now, self.eng.eng_t, self.eng.hb_t, self.yoke_t)
         if want and not self.engaged:
             self.engaged = True
-            self.say("in: ILENG engaged, SITL writing the yoke")
+            self.say("in: ILENG engaged, APHBEAT moving, SITL writing the yoke")
         elif self.engaged and not want:
             self.engaged = False
-            eng_fresh = self.eng.eng_t is not None and now - self.eng.eng_t <= STALE_S
-            self.release("ILENG not engaged" if not eng_fresh else "SITL stopped writing")
+            why = [w for w, t in (("ILENG not engaged", self.eng.eng_t),
+                                  ("APHBEAT stopped", self.eng.hb_t),
+                                  ("SITL stopped writing", self.yoke_t))
+                   if not fresh(now, t)]
+            self.release(", ".join(why))
 
     def run(self, stop=lambda: False):
         self.eng.start()
