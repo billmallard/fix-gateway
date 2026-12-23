@@ -42,7 +42,8 @@ empty, as in Bill's report.
   the hold, stages the branch, starts `nav1.py`, waits for READY, releases the session, writes GO, follows to DONE,
   cancels the session and puts the bench back, whatever happened after staging (an EXIT trap).
 - **`kit/bench.sh`** runs on the Beelink:
-  - `up` stages this branch on the **bench's own fixgw** with `bench-deploy.sh --ref fix-gateway=<branch>`. Before
+  - `up` puts the **bench's own fixgw** on dev with the fix (`96165edf`, the merge of fix-gateway#668): the routine
+    `bench-deploy.sh` when the bench is older, or a restart in place. Nothing is staged; the PR branch is gone. Before
     that, it writes a temporary `tessera.yaml.custom` overlay whose `pages:` list holds only the autopilot page, so a
     restarted fixgw opens the Tessera on the page the presses are for (`AD_PRESS` is page-relative). It backs up the
     overlay and `flightplan_state.json` first. It refuses when another issue holds the bench claim, because
@@ -78,12 +79,12 @@ and a pyEfis `src/` tree at `pyefis/` for FixBridge.
 # on the QNAP: the kit, the branch and pyEfis dev onto the Beelink
 A="ssh -i <BEELINK_SSH_KEY> pyefis@10.110.10.241"; R=bench-scratch/aer8758
 $A "rm -rf $R; mkdir -p $R/fgw $R/pyefis"
-git archive <branch sha> src | $A "tar xf - -C $R/fgw"
+git archive 96165edf src | $A "tar xf - -C $R/fgw"
 git -C <pyEfis clone> archive <pyEfis dev sha> src | $A "tar xf - -C $R/pyefis"
 tar cf - -C doc/evidence/aer-8758-xpnav1-bench/kit . | $A "tar xf - -C $R"
 tar cf - -C doc/evidence/aer-8026-fplx5-bench/follow/kit xf5f.py nfx.py nfxdb.py | $A "tar xf - -C $R"
 $A "cat > $R/bench-deploy.sh" < <maos-workspace>/makerplane/processes/paperclip/scripts/bench-deploy.sh
-$A "echo <branch sha> > $R/FGW_SHA; echo 10.110.10.167 > $R/XP"
+$A "echo 96165edf > $R/FGW_SHA; echo 10.110.10.167 > $R/XP"
 # by day: the dry run, branch then dev
 $A "cd $R && sh dry/dry.sh"
 git archive origin/dev src | $A "mkdir -p $R/fgw-dev && tar xf - -C $R/fgw-dev"
