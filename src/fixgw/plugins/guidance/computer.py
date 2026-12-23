@@ -105,6 +105,10 @@ BUILT = ("AP", "FD", "LVL", "HDG", "VS", "ALT", "DISC")
 MONITORED = ("ROLL", "PITCH", "TRACK", "ALT", "VS")
 INPUTS = MONITORED + ("HEAD", "TAS", "MAGVAR")
 TARGET_KEYS = ("HEADBUG", "ALTSEL", "VSSEL")
+# The modes whose lateral target moves by design: NAV (SITLNAV1), whose
+# intercept winds back toward the course. The moving-target rule is theirs
+# alone; HDG keeps the hold rule (Bill, AER-8623, 2026-12-22).
+MOVING_TARGET_MODES = ("GPS",)
 # The monitors' verdicts and the heartbeat (FGCMON; database/guidance.yaml).
 MONITOR_KEYS = ("APMISTRK", "APMISCMP", "APLIMIT", "APHBEAT")
 HBEAT_MAX = 2147483647
@@ -883,7 +887,7 @@ class Guidance(Adapter):
             self.lat_watch = Lateral(want, self._bank(inp), inp["TRACK"], now)
             self.active["lat"] = False
             return
-        w.target(want, now)
+        w.target(want, now, moving_ok=self.lat in MOVING_TARGET_MODES)
         why = w.check(inp["ROLL"], inp["TRACK"], now)
         self.active["lat"] = why is not None
         if why and w.flagged != why[0]:

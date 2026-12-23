@@ -110,11 +110,12 @@ def test_ap_mistrack_clears_when_the_airplane_flies_the_target_again(flight):
 
 
 
-# A moving target (Bill's ruling on AER-8623, 2026-12-22): while the target
-# itself is moving, as NAV's intercept does, the turn rules judge it; the
-# hold rule (10 deg off for 10 s) only once it has been steady for 10 s.
-# X-Plane run xp2: NAV wound its intercept back at about 1 deg/s, the airplane
-# followed 9 to 11 deg behind in a bank toward it, and the hold rule tripped.
+# A moving target (Bill's ruling on AER-8623, 2026-12-22): in NAV, while the
+# target itself is moving, as its intercept does, the turn rules judge it; the
+# hold rule (10 deg off for 10 s) only once it has been steady for 10 s. HDG is
+# unchanged. X-Plane run xp2: NAV wound its intercept back at about 1 deg/s,
+# the airplane followed 9 to 11 deg behind in a bank toward it, and the hold
+# rule tripped. NAV is SITLNAV1's, so here the rule is held on monitor.Lateral.
 class Laggard(StandIn):
     """Banks half as hard as the stand-in: chasing a target that moves at
     1 deg/s, it settles about 11 deg behind, banked toward it."""
@@ -132,27 +133,39 @@ def slide_bug(f, rate_dps, seconds, watch):
         watch()
 
 
-def test_a_moving_target_chased_in_a_bank_toward_it_is_not_ap_mistrack(flight):
+def test_hdg_is_unchanged_a_bug_chased_11_deg_behind_is_still_ap_mistrack(flight):
     f = flight(standin=Laggard)
     f.set("HEADBUG", f.r("HEAD"))
     f.engage()
     f.press("HDG")
     f.until(lambda: f.r("APLAT") == "HDG", 3.0)
     f.step(3.0)
-    worst, tripped = [0.0], []
+    tripped = []
+    slide_bug(f, 1.0, 60.0, lambda: f.r("APMISTRK") and tripped.append(f.r("APMSG")))
+    assert "HDG mistrack: 11 deg off" in tripped, tripped[:3]
 
-    def watch():
-        worst[0] = max(worst[0], abs((f.r("HEADBUG") - f.r("HEAD") + 180.0) % 360.0 - 180.0))
-        if f.r("APMISTRK"):
-            tripped.append(f.r("APMSG"))
 
-    slide_bug(f, 1.0, 60.0, watch)
-    assert worst[0] > monitor.HOLD_OFF_DEG, "the lag must exceed the hold limit to prove anything"
-    for _ in range(200):            # the bug stops: 20 s more, catching up
-        f.step(0.1)
-        watch()
-    assert not tripped, tripped
-    assert f.r("APENG") is True
+def replay_capture(w, moving_ok):
+    """xp2's NAV capture, 05:52Z: the intercept target winding from 101 deg
+    toward the 45 deg course at 1 deg/s, the track 11 deg behind it, the
+    airplane banked 9 deg toward it. The first verdict, or None."""
+    t, deg = 0.0, 101.0
+    while deg > 56.0:
+        t += 0.1
+        deg -= 0.1
+        w.target(deg, t, moving_ok=moving_ok)
+        why = w.check(-9.0, deg + 11.0, t)
+        if why:
+            return why
+    return None
+
+
+def test_navs_capture_chased_11_deg_behind_is_not_ap_mistrack():
+    assert replay_capture(monitor.Lateral(101.0, 25.0, 101.0, 0.0), True) is None
+
+
+def test_the_same_capture_judged_by_the_hold_rule_was_xp2s_trip():
+    assert replay_capture(monitor.Lateral(101.0, 25.0, 101.0, 0.0), False) == ("off", "11 deg off")
 
 
 def test_a_moving_target_with_no_bank_toward_it_is_ap_mistrack():
@@ -161,7 +174,7 @@ def test_a_moving_target_with_no_bank_toward_it_is_ap_mistrack():
     while why is None and t < 30.0:
         t += 0.1
         deg += 0.1                  # moving at 1 deg/s; the airplane wings level
-        w.target(deg, t)
+        w.target(deg, t, moving_ok=True)
         why = w.check(0.0, 90.0, t)
     assert why == ("no bank", "no bank toward the target")
     assert t < 5.0 + monitor.HOLD_NEAR_DEG + 1.0, t
@@ -173,7 +186,7 @@ def test_a_moving_target_with_the_bank_away_from_it_is_ap_mistrack():
     while why is None and t < 30.0:
         t += 0.1
         deg += 0.1
-        w.target(deg, t)
+        w.target(deg, t, moving_ok=True)
         why = w.check(-8.0, 90.0, t)    # banked left, the target moving right
     assert why == ("wrong", "turning the wrong way")
 
@@ -184,7 +197,7 @@ def test_the_hold_rule_applies_once_the_target_has_been_steady_10_s():
     while t < 20.0:                 # moving: 20 deg, chased 11 deg behind
         t += 0.1
         deg += 0.1
-        w.target(deg, t)
+        w.target(deg, t, moving_ok=True)
         assert w.check(8.0, deg - 11.0, t) is None
     stopped, why = t, None
     while why is None and t < stopped + 40.0:

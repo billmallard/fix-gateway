@@ -39,10 +39,11 @@ WRONG_WAY_S = 2.0
 HOLD_OFF_DEG = 10.0
 HOLD_OFF_S = 10.0
 HOLD_NEAR_DEG = 5.0
-# A target that moves (NAV's intercept winding back, a bug being turned) is
-# judged by the turn rules, and by the hold rule only once it has stayed
-# within TARGET_MOVE_DEG for TARGET_STEADY_S (Bill, AER-8623, 2026-12-22:
-# X-Plane run xp2 tripped the hold rule on a capture flown 11 deg behind).
+# In NAV, a target that moves (the intercept winding back toward the
+# course) is judged by the turn rules, and by the hold rule only once it has
+# stayed within TARGET_MOVE_DEG for TARGET_STEADY_S. HDG is unchanged (Bill,
+# AER-8623, 2026-12-22: X-Plane run xp2 tripped the hold rule on a NAV
+# capture flown 11 deg behind).
 TARGET_MOVE_DEG = 2.0
 TARGET_STEADY_S = 10.0
 VS_SETTLE_S = 15.0
@@ -100,12 +101,13 @@ class Lateral:
         self.anchor = deg           # where the target last settled
         self.moved = None           # when it last moved from there
 
-    def target(self, deg, now):
-        """The target, as the guidance computer sends it now. One that moves
-        TARGET_MOVE_DEG from where it settled is moving until it has stayed
-        put for TARGET_STEADY_S."""
+    def target(self, deg, now, moving_ok=False):
+        """The target, as the guidance computer sends it now. With moving_ok
+        (NAV), one that moves TARGET_MOVE_DEG from where it settled is moving
+        until it has stayed put for TARGET_STEADY_S; otherwise the hold rule
+        judges it as before."""
         self.deg = deg
-        if abs(wrap180(deg - self.anchor)) > TARGET_MOVE_DEG:
+        if moving_ok and abs(wrap180(deg - self.anchor)) > TARGET_MOVE_DEG:
             self.anchor, self.moved = deg, now
 
     def check(self, roll, track, now):
