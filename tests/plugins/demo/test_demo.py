@@ -11,6 +11,7 @@ import pytest
 import fixgw.database as database
 import fixgw.plugin as plugin_base
 import fixgw.plugins.demo as demo
+from fixgw import position
 
 pytest.importorskip("geographiclib")
 
@@ -150,8 +151,11 @@ def test_demo_writes_only_source_keys_and_the_editors_route_keys(approach_db, mo
     # every key it writes is a sensor's, the engine's (DEMO3), its own three
     # (DEMO4, DEMO12), the editor's, or the traffic block (DEMO7) through the stratux
     # decoder
-    assert written - route - tfc == set(demo.SOURCE_KEYS + demo.DEMO_KEYS + (demo.LOOP_KEY, demo.HEIGHT_KEY)) | set(demo.ENGINE_KEYS), \
+    # The sensors' position goes to the demo's position slot (SRC5a).
+    sensors = {position.canonical_to_slot(k, 1) for k in demo.SOURCE_KEYS + (demo.HEIGHT_KEY,)}
+    assert written - route - tfc == sensors | set(demo.DEMO_KEYS + (demo.LOOP_KEY,)) | set(demo.ENGINE_KEYS), \
         sorted(written - route - tfc)
+    assert not written & set(position.GROUP)
     assert {"TFC1TGT", "TFCCOUNT"} <= tfc
     assert all(database.get_raw_item(k).writers == ["demo"] for k in tfc)
     assert {"FPLSEQ", "FPLCMD", "FPLCOUNT", "FPLSEGCNT", "FPL1ID", "FPLS1KIND"} <= route
@@ -186,13 +190,13 @@ def test_the_restart_holds_position_bad_and_the_next_loop_clears_it(db):
 
     def after_clear():
         demo.MainThread._clear_plan(p.thread)
-        seen.append(database.read("LAT")[3])
+        seen.append(database.read("GPS1LAT")[3])
         if len(seen) == 2:
             p.thread.halt.set()
 
     p.thread._clear_plan = after_clear
     bad_mid_loop = []
-    database.callback_add("t", "LAT", lambda k, v, u: bad_mid_loop.append(v[3]), None)
+    database.callback_add("t", "GPS1LAT", lambda k, v, u: bad_mid_loop.append(v[3]), None)
     p.run()
     p.thread.join(60)
     assert seen == [True, True]
@@ -206,11 +210,32 @@ def test_talt_is_the_models_altitude_and_goes_bad_in_the_hold(db):
     # held bad with LAT/LONG in the restart hold (TALTSRC1, AER-6458).
     p = make({})
     p.thread._write("ALT", 4321.0)
-    talt = database.get_raw_item("TALT")
+    talt = database.get_raw_item("GPS1TALT")
     assert talt.value[0] == 4321.0 and not talt.bad
     database.write("FPLSEQ", 1)
     demo.MainThread._clear_plan(p.thread)
-    assert database.get_raw_item("TALT").bad and database.get_raw_item("LAT").bad
+    assert database.get_raw_item("GPS1TALT").bad and database.get_raw_item("GPS1LAT").bad
+
+
+def test_the_position_goes_to_the_configured_slot(db):
+    # SRC5a: the demo is a position source like any other; compute's position
+    # select copies its slot into LAT and the rest.
+    p = make({"position_slot": 2})
+    for key, value in (("LAT", 34.5), ("LONG", -119.5), ("ALT", 4321.0), ("GS", 120.0),
+                       ("TRACK", 90.0), ("GPS_FIX_TYPE", 3), ("PITCH", 2.0)):
+        p.thread._write(key, value)
+    for key in ("GPS2LAT", "GPS2LONG", "GPS2TALT", "GPS2GS", "GPS2TRACK", "GPS2FIX_TYPE", "PITCH"):
+        assert database.get_raw_item(key).written, key
+    for key in position.GROUP + ("GPS1LAT",):
+        assert not database.get_raw_item(key).written, key
+
+
+def test_refuses_a_position_slot_another_source_holds(db):
+    assert position.claim_slot(1, "gpsd", object()) is None
+    p = make()
+    with pytest.raises(plugin_base.PluginFail, match="position slot 1 is already gpsd's"):
+        p.start()
+    assert p.status["State"] == "refused"
 
 
 def test_renumber_follows_the_gateways_seq_and_acks():
@@ -255,7 +280,7 @@ def test_refuses_when_something_unattributed_moves_lat_long(db, short, monkeypat
     # plugin is not, and the live check is what sees it
     def gen(*a, **k):
         # from its own thread: on the demo's stack the write would be demo's
-        t = threading.Thread(target=database.write, args=("LAT", 34.9))
+        t = threading.Thread(target=database.write, args=("GPS1LAT", 34.9))
         t.start()
         t.join()
         return short
@@ -265,18 +290,18 @@ def test_refuses_when_something_unattributed_moves_lat_long(db, short, monkeypat
     p.start()
     p.thread.join(10)
     assert p.status["State"] == "refused"
-    assert "moving LAT" in p.status["Reason"]
+    assert "moving GPS1LAT" in p.status["Reason"]
     assert demo_keys() == set()
 
 
 def test_stops_on_a_second_writer_while_running(db):
-    fast = FastClock(on_sleep=lambda n: as_plugin("gpsd", "LONG", -120.0) if n == 50 else None)
+    fast = FastClock(on_sleep=lambda n: as_plugin("gpsd", "GPS1LONG", -120.0) if n == 50 else None)
     p = make(fast=fast)
     p.start()
     p.thread.join(30)
     assert not p.thread.is_alive()
     assert p.status["State"] == "stopped"
-    assert "LONG (gpsd)" in p.status["Reason"]
+    assert "GPS1LONG (gpsd)" in p.status["Reason"]
     assert not p.is_running()
     # it stopped at once: the row after the intruding write was not written
     assert fast.n == 50
