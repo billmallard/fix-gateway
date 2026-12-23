@@ -611,7 +611,7 @@ def test_a_listed_setting_must_be_marked_and_kind_has_one_value():
     assert ckw.check_settings({"BARO": {"units": "inHg", "writers": ["canfix"]}}) == [
         "BARO: a pilot setting (roadmap 9.1); mark it `kind: setting` in writers.yaml"]
     assert ckw.check_settings(baro(kind="value", echo=None)) == [
-        "BARO: writers.yaml `kind` is 'value'; a kind is one of setting, command, claimed"]
+        "BARO: writers.yaml `kind` is 'value'; a kind is one of setting, command, claimed, slot"]
 
 
 # Roadmap 9.1(c): a command channel is arbitrated by `seq` rather than held to
