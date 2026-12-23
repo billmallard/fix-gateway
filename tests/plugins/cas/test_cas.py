@@ -116,9 +116,13 @@ def fresh(database, key, value):
 def test_shipped_catalogue_loads_without_refusals(database):
     p = make(database)
     assert p.refused == []
-    assert [m.entry.id for m in p.messages] == ["CASTEST", "APLINK", "APMISTRK",
-                                                 "APMISCMP", "APLIMIT", "HDGFAIL",
-                                                 "NAVFAIL", "MAGOLD"]
+    assert [m.entry.id for m in p.messages] == (
+        ["CASTEST", "APLINK", "APMISTRK", "APMISCMP", "APLIMIT", "HDGFAIL",
+         "NAVFAIL", "MAGOLD", "OILP1", "OILT1", "TACH1"]
+        + ["CHT1{}".format(n) for n in range(1, 7)]
+        + ["EGT1{}".format(n) for n in range(1, 7)]
+        + ["FUELP1", "FUELQ1", "FUELQ2", "FUELQ3", "FUELQT", "VOLT",
+           "CURRNT"])
 
 
 def test_cas_test_is_an_advisory_held_until_acknowledged(database):
