@@ -192,7 +192,7 @@ items:
   tol: 3000
 
 - key: TFCSRC
-  description: What writes the traffic block (0 none, 1 ADS-B receiver, 2 internet); the display labels internet traffic
+  description: What writes the traffic block (0 none, 1 ADS-B receiver, 2 internet), so the display can label internet traffic
   type: int
   min: 0
   max: 2
