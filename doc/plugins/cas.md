@@ -101,6 +101,9 @@ the HSI does; the `NAV FAIL` alert does not (below).
 | `APMISTRK` | `AP MISTRACK` | caution | `APMISTRK` true: the guidance computer's response check, or its monitor lost an input. Clears 5 s after |
 | `APMISCMP` | `AP MISCOMPARE`, detail `HANDS ON THE CONTROLS` | warning | `APMISCMP` true: the inner loop's attitude or datum disagrees with the EFIS's. Clears 5 s after |
 | `APLIMIT` | `AP LIMIT`, detail `HANDS ON THE CONTROLS` | warning | `APLIMIT` true: the envelope monitor disengaged the autopilot. Latched until acknowledged |
+| `APSPDLO` | `AP MIN SPEED` | caution | `APSPD` 1: the guidance computer's speed protection is near or holding the minimum speed. Clears 5 s after |
+| `APSPDHI` | `AP MAX SPEED` | caution | `APSPD` 2: the same at the maximum speed. Clears 5 s after |
+| `APSPDMIS` | `AP SPD MISCOMPARE` | caution | `APSPD` 3: the airspeed is not trusted (it disagrees with the groundspeed with wind or AOA, or nothing checks it), so the protection does nothing. Clears 5 s after |
 | `NAVFAIL` | `NAV FAIL` | caution | Lateral guidance lost on a nav source that had it earlier in this run |
 | `FUELQ<n>ND` | `FUEL QTY <n> NO DATA` | caution | `FUELQ<n>` not written 30 s after start, for tanks listed in `fuel_no_data_tanks` only |
 

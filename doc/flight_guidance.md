@@ -759,8 +759,9 @@ Bill (D5). The warnings carry "hands on the controls", which rests on layer 1 ex
 speed range of the normal flight envelope", and AC 25.1329-1C para 57a (page 41) says why:
 "reliance on flightcrew attentiveness to airspeed indications alone during FGS operation is not
 adequate". With the pilot on the throttle (section 4.7), a VS climb at low power slows toward the
-stall, and a VS descent at cruise power can pass the never-exceed speed. Row FGCSPD adds an
-under- and over-speed protection to VS, ALT capture and IAS: a minimum and maximum speed from the
+stall, and a VS descent at cruise power can pass the never-exceed speed. ALT and LVL hold an
+altitude, so with too little power, or none, they pitch up as the speed decays (Bill, 2026-12-20).
+Row FGCSPD adds an under- and over-speed protection to VS, ALT capture, IAS, ALT and LVL: a minimum and maximum speed from the
 airframe's limits (the V-speeds the configurator already sets), an `APMSG` and caution as the
 margin closes, and a reversion to a pitch that holds the limit speed. On the sim bench the
 xplane-bench guards cover it meanwhile. No servo flies an aircraft without it.
@@ -771,6 +772,43 @@ then pitch **up** toward a real stall, and an under-speed one would do nothing. 
 cross-checks `IAS` against GPS groundspeed corrected for the wind (`WINDSPD`), or against `AOA`
 where one is fitted. When they disagree, it annunciates and never commands pitch. Per FHA
 assumption A3, the protection is supplementary to an independent stall warning, never the only one.
+
+**As built (FGCSPD, AER-8762, fix-gateway#623; `doc/plugins/guidance.md`, "Speed protection").**
+The numbers are proposals for Bill (the card on AER-8762), and settings.
+
+- **The limits.** The minimum is k x Vs x sqrt(n), n = 1/cos(bank), with the stall speed and k
+  that NAV's bank floor gates on (4.5), one setting each (`stall_vs_kias`, `stall_k`, 1.3), so the
+  two agree on how near the stall the airplane is. With no stated stall speed the protection is
+  off and logs it: a shipped default must never set a limit. The maximum is the profile's `Vne`
+  less 10 kt. `AP MIN SPEED` and `AP MAX SPEED`, cautions, show within 5 kt of a limit.
+- **The action.** Every cycle the vertical target is bounded by the vertical speed that takes the
+  speed to the limit in 10 s on pitch at today's power: total energy at fixed power moves slowly
+  beside what pitch trades, so the rate is today's plus V / g times the speed's rate now less the
+  rate wanted (`laws.speed_rate`). The ceiling may be a descent: at idle, VS, the capture, ALT and
+  LVL give up altitude to hold the minimum speed, and the mode's own target returns as the power
+  allows (ALT climbs back to the altitude it held). The floor is never a climb: the over-speed
+  protection slows a descent, at most to level, and in ALT and LVL holding it is the caution only.
+  The mode shown does not change; `APMSG` says "Min speed: holding 78 kt", and the vertical
+  mistrack is not judged while a bound is flown. IAS is not yet a mode (4.7); when it is, `IASSEL`
+  is held inside the same limits.
+- **The cross-check.** The ground source is `TAS` against the ground vector less a reference wind,
+  not the live wind: `WINDSPD` comes from the wind triangle, which is computed from `TAS`, so the
+  live wind absorbs a pitot's error and the check would always agree. The reference follows the
+  triangle's wind at no more than 0.1 kt/s, slow beside a blocked pitot (about 30 kt per 300 ft of
+  climb at 100 kt) and fast enough for a wind that changes with altitude. The `AOA` source, where
+  `AOA`'s `0g` and `Stall` are set, is the airspeed lift implies: Vs x sqrt(n / r), r the AOA's
+  fraction of the way from zero lift to the stall. More than 15 kt (15% for AOA) apart for 2 s is
+  `AP SPD MISCOMPARE`, a caution, and the protection does nothing until they agree for 10 s. With
+  no second source it does nothing too, and says so.
+- **Every source must say the speed is at the limit.** A pitot reading low in a descent passes
+  the minimum's 5 kt band within about 30 ft, long before the miscompare's 15 kt. So the caution
+  and the bounds start only when the highest estimate is near the minimum, or the lowest near the
+  maximum. The cost is a real under-speed caught late by the second source's error, at most 15 kt.
+- **What it cannot see:** a pitot already wrong before the reference wind was first learned, and
+  an error that grows slower than 0.1 kt/s. AOA shares neither blind spot.
+- `APSPD` carries the verdict (0 normal or off, 1 low, 2 high, 3 not trusted) for the three CAS
+  lines, as FGCMON's verdicts do: one new key, against the row's "no new FIX key", with its 9.1
+  block. It refuses no mode and disengages nothing.
 
 ### 9.8 The engaged state comes from clutch power
 
@@ -941,7 +979,7 @@ SITLNAV1, FGCMON, FGCFD, FGCSPD, FGCDISC; FGCSRC after SITLNAV1.
 | **SITLNAV1** (fix-gateway#595) | M | NAV through the `GPSSRC` select outputs, the roll-steering law and turn lead, loss-of-guidance reversion | Reads `GPSCRS`, `XTRACK`, `GPSTF`, `GPSSRC`, `FPLSTATE`, `FPLPHASE` and `GS`; the next leg's course is `FPLCRS` from turn start (4.5); no new key | SITLAP1, D4 |
 | **FGCMON** | M | The monitor as alerts: `AP MISTRACK`, `AP MISCOMPARE` (attitude, and the altitude offset of 3.1), `AP LIMIT`, the envelope disengage with the heartbeat stopped, LVL's trend test, and "monitor lost" (sections 3.1, 4.6, 7.2, 7.3, 9.5, 9.6). The FHA rows of section 14 land in pyEfis with it | New CAS catalogue entries (crew alerting); the guidance computer reads the inner loop's attitude (an `IL*` addition, or the MAVLink attitude keys behind the interface) | SITLAP1, D5 |
 | **FGCFD** | S | The flight director alone: FD on with the autopilot off, commands from our own laws; the autopilot engaging into the FD's modes; `FD` into `APCAPS` | `FDENG` becomes independent of `APENG`; no new key | SITLAP1 |
-| **FGCSPD** | M | Under- and over-speed protection in VS, capture and IAS, from the configured V-speeds, cross-checked against groundspeed with wind or `AOA`, and annunciation only when they disagree (section 9.7) | Reads the V-speed configuration keys, `GS`, `WINDSPD` and `AOA`; new CAS entries | THR0, FGCMON |
+| **FGCSPD** (fix-gateway#623) | M | Under- and over-speed protection in VS, capture, IAS, ALT and LVL, from the configured V-speeds, cross-checked against groundspeed with wind or `AOA`, and annunciation only when they disagree (section 9.7) | Reads the V-speed configuration keys, `GS`, `WINDSPD`, `WINDDIR` and `AOA`; new CAS entries from one new key, `APSPD` | THR0, FGCMON |
 | **FGCDISC** | M | The bench gate of section 9.10 on AFC6b's bench servo: the clutch driver's two-stream release (9.5), the clutch-power sense (9.8), the out-of-trim answer D8 picks (9.9), the fail-to-release relay (9.2), and the preflight test (9.3) | Hardware on the agents' bench. Probably two keys: the clutch-power sense and the guidance heartbeat, if it goes over the bus rather than a line; each needs a 9.1 block and Bill's FIX-key ruling | AFC6b (fix-gateway#372), FGCMON |
 | **FGCSRC** | S | Retire AFC7's direct state writing once the guidance computer flies SITLAP1 and SITLNAV1 (D6), or keep it as a standalone drone-mode source | Removes `mavlink` from the `AP*` writers; the register's exclusive entry goes | SITLNAV1, D6 |
 
@@ -966,7 +1004,7 @@ disengage with A/P disconnect switch" (page A1-7).
 | AP-4 | FMA shows a mode not being flown | Annunciating a request; a stale state shown as current; **a new quorum leader commanding its own modes** | Maj (no App. 1 row; treated like a misleading guidance cue) | The head-asks rule; verification 7.1; stale removed (contract); a change of leader disengages (2) |
 | AP-5 | Flight director cue misleading | Bars from a stale or wrong command | Maj (App. 1, "Autopilot guidance or flight director cue on display") | Bars from the inner loop's own command; 1 s tol; FGCFD comparison |
 | AP-6 | Two guidance computers command at once | Network partition giving two quorum leaders (proposed GW-6) | As AP-2 | Leader-only commanding (section 2); GW-6 to close before two lanes fly servos |
-| AP-7 | Speed excursion while coupled | VS or capture at the wrong power with the pilot on the throttle; **a blocked pitot (ADS-1) fooling the protection**; NAV's bank floor adding load factor and induced drag at low speed (ALT or LVL hold at fixed power) | Haz; Cat until FGCSPD is tested | FGCSPD with its cross-check (9.7), supplementary to an independent stall warning (FHA A3). For the bank floor only: it opens only above k x Vs x sqrt(n), k >= 1.3, on the larger stated Vs, with IAS valid, which bounds its contribution to 1.75% of stall speed (SITLNAV1; AER-8655). Not credited against the other mechanisms |
+| AP-7 | Speed excursion while coupled | VS or capture at the wrong power with the pilot on the throttle; **ALT or LVL hold with too little power, or none, pitching up as the speed decays**; **a blocked pitot (ADS-1) fooling the protection**; NAV's bank floor adding load factor and induced drag at low speed (ALT or LVL hold at fixed power) | Haz; Cat until FGCSPD is tested | FGCSPD with its cross-check (9.7) in VS, the capture, IAS, ALT and LVL hold, supplementary to an independent stall warning (FHA A3). For the bank floor only: it opens only above k x Vs x sqrt(n), k >= 1.3, on the larger stated Vs, with IAS valid, which bounds its contribution to 1.75% of stall speed (SITLNAV1; AER-8655). Not credited against the other mechanisms |
 | AP-8 | Altitude bust | Capture law late for the airframe's lag; `ALTSEL` changed mid-capture; **a frozen `ALT` zeroing the datum offset** | Maj | Lag-led law, target never past `ALTSEL` (4.4); the filtered offset and its miscompare (3.1) |
 | AP-9 | Uncommanded engage | A replayed request after a restart; **the software path that re-closes the clutch relay** | Maj, provisional (overpowerable servos keep it there) | AFC9: the line on `APCMD` at start is never acted on; no relay close while the switch is held (9.2) |
 | AP-10 | Transient at an automatic release, from out-of-trim | A standing pitch force from a power change, released by level 1, level 2 or the envelope monitor | Haz until D8's answer is chosen and measured | Section 9.9; FGCDISC's stick-force measurement |
