@@ -68,6 +68,23 @@ steps (`summary.json`), every verdict, APMSG and AP CAS change (`trips.jsonl`),
 the weather read-back and load factor (`weather.jsonl`), the bus at 5 Hz
 (`keys.csv.gz`), X-Plane's own truth (`truth.jsonl.gz`) and the logs.
 
+### `xp3/` (session `7677985008c4`, 2026-12-23 00:25-00:59Z): the soak after the ruling
+
+Flown on a new session tree: this branch at `9f9b8d7a` (the moving-target rule,
+FGCFD merged in, its comparison raising AP MISTRACK) merged with SITLNAV1 at
+`174dcdea`. The kit had the MAGVAR fix. Same profile, weather and sequence as
+xp2.
+
+| | |
+|---|---|
+| Soak | 30.2 min coupled (100% engaged); load factor spread within each second median 0.23 g, 90th percentile 0.35 g |
+| Lateral | HDG 77% (every fill turn now on heading, through true headings past 180), NAV 23%: capture from 0.9 nm, turns at B, C and D (worst cross-track 0.91, 0.24, 0.20 nm), NAV lost past E |
+| Vertical | ALT 86%, VS 14%: -500 at 45% and +500 at 90%, both captured |
+| Miscompare margin | EFIS bank against the inner loop's own: median 0.25 deg, 99th percentile 2.13 deg |
+| **Trips** | **none**: no verdict and no AP line on CAS in the soak. The capture that tripped in xp2 flew clean, and FGCFD's comparison said nothing |
+| Plants | all pass: AP MISCOMPARE 2.21 s, AP MISTRACK 5.22 s, AP LIMIT 2.21 s with the AUTO disengage, the inner loop released and the heartbeat held |
+| Glass | the bench's pyEfis drew this gateway throughout: the CAS tab empty at the soak's end, then each line (`frames/`) |
+
 ### `xp2/` (session `a1c244272025`, 05:39-06:13Z): the soak
 
 | | |
