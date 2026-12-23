@@ -248,7 +248,9 @@ def test_dither_across_each_limit_makes_one_onset_and_no_clear(gateway):
     """A value wandering across a limit by less than annunciate's deadband
     raises the line once and holds it (CAS-3): 20 swings, one transition.
     Leaving the band clears it once. Wandering just short of the limit
-    raises nothing."""
+    raises nothing. Each sample is held past cas's clear hold, so a flag
+    that cleared between swings would show here: the deadband, not the
+    hold, keeps the line up."""
     database, p, ann = gateway
     ann_items = ann.items
     cruise(database, p)
@@ -263,6 +265,7 @@ def test_dither_across_each_limit_makes_one_onset_and_no_clear(gateway):
             nonlocal transitions, shown
             database.write(key, value)
             step(p)
+            step(p, HOLD + 0.1)  # outlast the clear hold
             now = key in lines(database)
             transitions += now != shown
             shown = now
@@ -275,8 +278,6 @@ def test_dither_across_each_limit_makes_one_onset_and_no_clear(gateway):
         for n in range(20):
             sample(limit + sign * (d / 2) * (1 if n % 2 == 0 else -1))
         assert (transitions, shown) == (1, True), (key, side, "across")
-        sample(NORMAL[key])
-        p.clock.t += HOLD
         sample(NORMAL[key])
         assert (transitions, shown) == (2, False), (key, side, "cleared")
 
