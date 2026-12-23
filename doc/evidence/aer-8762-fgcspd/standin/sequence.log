@@ -1,0 +1,15 @@
+    0.0 sequence speed on standin
+   20.0 NOTE limits {'cruise_ias': 110.0, 'stall_vs_kias': 78.5, 'vmin': 102.0}
+   20.3 PASS AP: engaged {'s': 0.2, 'APMSG': ''}
+   25.3 PASS AP: APSPD 0 at cruise {'APSPD': 0, 'IAS': 110.0, 'why': None}
+   26.9 PASS VS +800 at 15%: AP MIN SPEED, and the protection holding {'s': 1.6, 'IAS': 106.77, 'vmin': 102.0, 'APSPD': 1, 'APMSG': 'Min speed: holding 102 kt'}
+  117.0 PASS VS +800 at 15%: IAS never more than 5 kt under the minimum for 90 s {'worst': 101.1, 'vmin': 102.0}
+  117.0 PASS VS +800 at 15%: IAS within 3 kt of the minimum at the end {'IAS': 102.0, 'vmin': 102.0}
+  117.0 PASS VS +800 at 15%: the FMA still VS {'APVERT': 'VS'}
+  117.0 PASS VS +800 at 15%: no AP MISTRACK {'APMSG': []}
+  182.8 PASS ALT at idle: AP MIN SPEED, and the protection holding {'s': 0.4, 'IAS': 106.8, 'vmin': 102.0, 'APSPD': 1, 'APMSG': 'Min speed: holding 102 kt'}
+  227.9 PASS ALT at idle: IAS never more than 5 kt under the minimum for 45 s {'worst': 102.1, 'vmin': 102.0}
+  227.9 PASS ALT at idle: IAS within 3 kt of the minimum at the end {'IAS': 102.1, 'vmin': 102.0}
+  227.9 PASS ALT at idle: the FMA still ALT {'APVERT': 'ALT'}
+  227.9 PASS ALT at idle: no AP MISTRACK {'APMSG': []}
+  227.9 PASS ALT at idle: altitude given up, the held altitude kept {'ALT': 954.5, 'APALTREF': 1750, 'held': 1750}
