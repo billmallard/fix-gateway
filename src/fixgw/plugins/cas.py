@@ -39,6 +39,10 @@ Conditions:
                       earlier in this run; never on a source that was never
                       received, such as an untuned VOR (brief 5.4, C5).
 
+An entry whose key is named with a database variable is one entry per key,
+as annunciate's items are: the engine limits are ``annunciate: CHTec``, one
+per cylinder of every engine (slice 2, brief 8; ``expand_entry``).
+
 The callbacks run in the writer's thread, inside the source plugin's own
 write, so they only compare flags and queue the change (C1, brief 5.5).
 Everything else, the list and every write, happens on the plugin's thread.
@@ -53,6 +57,7 @@ import threading
 import time
 from collections import OrderedDict
 
+import fixgw.database as database
 import fixgw.plugin as plugin
 
 LEVELS = {"advisory": 1, "caution": 2, "warning": 3}
@@ -290,6 +295,56 @@ class TestEntry(object):
         self.seconds = seconds
 
 
+def _when_key(when):
+    """The kind and FIX key an entry's ``when`` names, or (None, None)."""
+    if not isinstance(when, dict):
+        return None, None
+    for kind in ("invalid", "annunciate", "never_written"):
+        if isinstance(when.get(kind), str):
+            return kind, when[kind]
+    if isinstance(when.get("value"), str):
+        return "value", when["value"].split(" ", 1)[0]
+    return None, None
+
+
+def expand_entry(defn):
+    """One entry per key that a key named with a database variable stands
+    for, as annunciate expands its items (fix-gateway#199): with c: 6,
+    ``{id: CHTec, text: CHT %c, when: {annunciate: CHTec}}`` is CHT11 ..
+    CHT16, texts CHT 1 .. CHT 6. The variable's letter is replaced in the id
+    and the key, ``%`` and the letter in the text and detail. With more than
+    one engine, an entry whose text and detail do not name ``%e`` gets the
+    detail ``ENGINE n``, so two engines' CHT 3 are told apart (CAS-5).
+    An entry with no variable, or one the database does not set, is
+    returned as it is, and is refused at load if its key is unknown."""
+    kind, key = _when_key(defn.get("when") if isinstance(defn, dict) else None)
+    var = database.check_for_variables({"key": key}) if key else None
+    count = database.variables.get(var) if var else None
+    if not count or not isinstance(defn.get("id"), str):
+        return [defn]
+    named = "%" + var
+    if var == "e" and count > 1 and not any(
+            named in str(defn.get(f, "")) for f in ("text", "detail")):
+        if not defn.get("detail"):
+            defn = dict(defn, detail="ENGINE %e")
+    out = []
+    for i in range(count):
+        n = str(i + 1)
+        d = dict(defn)
+        d["id"] = defn["id"].replace(var, n)
+        for field in ("text", "detail"):
+            if isinstance(defn.get(field), str):
+                d[field] = defn[field].replace(named, n)
+        when = dict(defn["when"])
+        if kind == "value":
+            when["value"] = key.replace(var, n) + when["value"][len(key):]
+        else:
+            when[kind] = key.replace(var, n)
+        d["when"] = when
+        out.extend(expand_entry(d))
+    return out
+
+
 def fuel_entries(tanks, grace):
     """``FUEL QTY <n> NO DATA`` for each listed tank, never for an unlisted
     one: the default database defines tanks many installs lack."""
@@ -407,7 +462,9 @@ class Plugin(plugin.PluginBase):
             self.test_backstop = float(TEST_BACKSTOP)
         self.ack_debounce = _seconds(self.config.get("ack_debounce", 0.5),
                                      "ack_debounce")
-        defs = list(self.config.get("entries") or [])
+        defs = []
+        for defn in self.config.get("entries") or []:
+            defs.extend(expand_entry(defn))
         tanks = self.config.get("fuel_no_data_tanks") or []
         grace = self.config.get("fuel_no_data_grace", 30)
         defs.extend(fuel_entries(tanks, grace))
