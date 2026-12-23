@@ -20,7 +20,8 @@ mutants = {
             return
         if self.hbeat is None:''', '''        if self.hbeat is None:'''),
  "limit not held to ack": (C, "        if self.limit and not self.disc_latched:", "        if self.limit:"),
- "moving target not followed": (C, "        w.target(want, now)\n", "        w.deg = want\n"),
+ "moving rule in HDG too": (C, 'MOVING_TARGET_MODES = ("GPS",)', 'MOVING_TARGET_MODES = ("GPS", "HDG")'),
+ "moving rule for every target": (M, "        if moving_ok and abs(wrap180(deg - self.anchor))", "        if abs(wrap180(deg - self.anchor))"),
  "hold rule on a moving target": (M, "        if self.moved is not None and now - self.moved < TARGET_STEADY_S:", "        if False:"),
  "moving: no wrong-way rule": (M, """        if self.wrong.held(away, now) >= WRONG_WAY_S:
             return "wrong", "turning the wrong way"

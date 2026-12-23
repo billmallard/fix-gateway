@@ -97,9 +97,10 @@ A change of quorum leader turns it off with the autopilot.
   ArduPlane echoes the altitude target but not the heading (below).
 - **Flown** (brief 7.2), measured and said, never a disengage: a turn with no
   bank toward the target in 5 s, or the wrong way for 2 s; a heading more
-  than 10 deg off for 10 s, once the target has been steady for 10 s (while it
-  moves, as NAV's intercept does, a bank toward it is enough: none for 5 s, or
-  the wrong way for 2 s, is the mistrack; `monitor.Lateral`); a vertical speed outside 30% or 200 fpm for 10 s
+  than 10 deg off for 10 s (in NAV, once its target has been steady for 10 s:
+  while the intercept moves, a bank toward it is enough, and none for 5 s, or
+  the wrong way for 2 s, is the mistrack; `MOVING_TARGET_MODES`,
+  `monitor.Lateral`; HDG unchanged); a vertical speed outside 30% or 200 fpm for 10 s
   after 15 s, or the wrong sign for 5 s; an altitude more than 200 ft off for
   5 s; a target that stops echoing for `take_s`; the inner loop's commanded
   roll or pitch (`ILROLL`, `ILPITCH`) more than 10 deg from the flight

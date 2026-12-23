@@ -499,7 +499,7 @@ of AC 23.1311-1C para 8.3.2. Two rules follow:
 |---|---|---|
 | heading or track change > 5 deg | bank toward the target of at least half the limit within 5 s | bank the wrong way for 2 s, or no bank toward it after 5 s |
 | heading or track hold | within 5 deg of the target | off by more than 10 deg for 10 s |
-| a moving target (NAV's intercept winding back, a bug being turned): moved more than 2 deg, until it has stayed within 2 deg for 10 s | banked toward it, at least 3 deg | bank the wrong way for 2 s, or not banked toward it for 5 s; the hold row applies only once it is steady (Bill, AER-8623, 2026-12-22) |
+| NAV's moving target (its intercept winding back toward the course): moved more than 2 deg, until it has stayed within 2 deg for 10 s | banked toward it, at least 3 deg | bank the wrong way for 2 s, or not banked toward it for 5 s; the hold row applies only once it is steady. HDG is unchanged (Bill, AER-8623, 2026-12-22) |
 | vertical speed | within 30% or 200 fpm of the target (the larger) after 15 s | outside that for 10 s, or the wrong sign for 5 s |
 | altitude hold | within 100 ft | more than 200 ft off for 5 s |
 | any | the inner loop's commanded attitude within 5 deg of the FD law's (section 5; built in FGCFD) | more than 10 deg apart for 3 s |
