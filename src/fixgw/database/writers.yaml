@@ -3224,7 +3224,7 @@ MAPAIRSPACE: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'o
 MAPAIRWAYS: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
 MAPDCLTR: {units: index, no_writer: 'written only through pyEfis panel config (the DCLTR button''s data binding) and a live binding''s start-up seed, which the register does not see, as MAPSTYLE is; state_persist restores it'}
 MAPFIXES: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
-MAPGLIDE: {units: '', no_writer: 'GLIDE5 (the pyEfis glide ring map layer, pyEfis docs/glide_guidance.md section 10) writes it; GLIDE2 mints the key ahead of its writer (roadmap 9.1 "Engine-out glide reach")'}
+MAPGLIDE: {units: '', pyefis: [pyefis/instruments/map]}
 MAPMETAR: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
 MAPNAVAIDS: {units: '', pyefis: [pyefis/instruments/map], readers: {tessera: 'optional: a TESS9 map page lamp''s `from`; old, bad or failed shows NO DATA'}}
 MAPNDMODE: {units: index, no_writer: 'written only through pyEfis panel config (the map-ND button''s data binding on TSBTN{id}67, which the Tessera map page''s ND key pulses, TESSND1), which the register does not see, as MAPDCLTR is; nothing in the gateway writes or restores it (BRF37)', readers: {tessera: 'optional: a key''s `show` on the page'}}
