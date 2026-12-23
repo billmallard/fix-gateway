@@ -339,6 +339,9 @@ class Autopilot(Adapter, XplaneAdapter):
         self.walk = None            # the heading bug's walk, while one runs
         self.raw_log = None
         self.raw_logged = {}
+        # True while the steer adapter writes our engine's needle into
+        # X-Plane's GPS (XPSTEER1). The plugin points it at that adapter.
+        self.gps_steered = lambda: False
         self._open()
         if not self.enabled:
             return
@@ -651,7 +654,7 @@ class Autopilot(Adapter, XplaneAdapter):
             status = "nav_status" if request == "NAV" else "approach_status"
             engaged = (int(round(raw[status])) > 0
                        or (request == "NAV" and int(round(raw["gpss_status"])) > 0))
-            if not engaged and not _on(raw, "hsi_signal", 1):
+            if not engaged and not self._signal(request):
                 self._say("{} refused: no signal on {}".format(
                     request, source_name(raw)), now)
                 return
@@ -667,6 +670,19 @@ class Autopilot(Adapter, XplaneAdapter):
             ias = self._read("IASSEL")
             if ias > 0:
                 self._defer_target("IASSEL", ias, now)
+
+    def _signal(self, request):
+        """Whether NAV or APR has a lateral signal to fly. X-Plane's own flag
+        is the rule, except for NAV on GPS while the steer adapter is writing
+        our engine's needle (XPNAV1): X-Plane's navigator may have no plan
+        (the crossfill holds it in flight, fix-gateway#526), so its flag
+        reads 0, but its autopilot flies the overridden course and deviation.
+        APR keeps the flag: the override writes no vertical, so a GPS
+        approach would fly X-Plane's frozen glidepath."""
+        if _on(self.raw, "hsi_signal", 1):
+            return True
+        return (request == "NAV" and _on(self.raw, "hsi_source", 2)
+                and self.gps_steered())
 
     def _defer_target(self, key, value, now):
         """Write a target to its dial TARGET_DELAY_S from now. Until the dial
