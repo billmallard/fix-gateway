@@ -21,6 +21,8 @@ the interface, or a limit tuned to one airframe.
 | `test_guidance_sequence.py` | The same for the guidance sequence, with planted capture-law faults |
 | `monitor_sequence.py` | FGCMON: the guidance computer's monitors, each tripped by a fault planted on the EFIS's side (below) |
 | `test_monitor_sequence.py` | The monitor sequence on the stand-in, and each monitor removed failing its step |
+| `speed_sequence.py` | FGCSPD: two under-speed recoveries through the guidance computer, at the pilot's power, each with a strip (below) |
+| `test_speed_sequence.py` | The speed sequence on the stand-in's speed model, and the protection removed failing it |
 
 ## The sequence (`inner_loop`)
 
@@ -182,3 +184,27 @@ A sequence is a module `tests/sitl/<name>_sequence.py` with `run(bus)`,
 plugin on the bus. The CI job is a matrix over the sequences: add a leg to
 `sitl-inner-loop` in `.github/workflows/ci.yml`. The import check covers every
 `*_sequence.py` here.
+
+## The speed sequence (`speed`, FGCSPD)
+
+The guidance computer runs in the harness's process, as in the monitor
+sequence, and the pilot sets only `APCMD`, `VSSEL`, `ALTSEL` and the lever.
+The limits come from the airplane: the sequence measures the cruise IAS level
+at the harness's lever for 20 s and states a stall speed that puts the minimum
+speed 8 kt under it, so one sequence fits SITL's small plane and the stand-in.
+The EFIS's `GS` and the wind triangle's `WINDSPD`/`WINDDIR` are written from
+the pilot link (on the stand-in, from its speed model), so the protection has
+its ground cross-check.
+
+1. `AP`, level: engaged, `APSPD` 0.
+2. VS +800 with the lever at 15%: `AP MIN SPEED` and the protection holding
+   within 120 s; for 90 s, IAS never more than 4 kt under the minimum and
+   within 3 kt of it at the end; the FMA still `VS`; no `AP MISTRACK`.
+3. `ALT`, then the lever to 0 (the engine out): the same checks in `ALT`, and
+   at least 100 ft given up with `APALTREF` unchanged.
+4. The lever back, `DISC`.
+
+Each of steps 2 and 3 writes a strip, `<out>/speed/<inner loop>/speed_vs.csv`
+and `speed_alt.csv`: time, IAS, the minimum speed, VS, ALT, `APSPD`, `APVERT`,
+`ILVERT` and the bound flown.
+

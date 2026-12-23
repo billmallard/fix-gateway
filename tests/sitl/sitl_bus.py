@@ -62,7 +62,7 @@ GUIDANCE_KEYS = ("APCMD", "HEADBUG", "ALTSEL", "VSSEL", "APENG", "APLAT", "APVER
                  "APDISCSRC", "FDROLL", "FDPITCH")
 # FGCMON: recorded on every run, the guidance computer in the bus or the sequence.
 MONITOR_KEYS = ("APCMD", "APENG", "APLAT", "APVERT", "APMSG", "APMISTRK", "APMISCMP",
-                "APLIMIT", "APHBEAT")
+                "APLIMIT", "APHBEAT", "APSPD", "GS", "TAS", "ALTSEL", "VSSEL", "APALTREF")
 STICK_RIGHT = 1900      # the pilot's roll stick, PWM: FBWA banks right
 
 
@@ -311,6 +311,7 @@ class SitlBus:
                     st["rel_m"] = msg.relative_alt / 1000.0
                     st["hdg"] = msg.hdg / 100.0
                     st["track"] = math.degrees(math.atan2(msg.vy, msg.vx)) % 360.0
+                    st["gs_kt"] = math.hypot(msg.vx, msg.vy) / 100.0 * 1.943844
                 elif t == "ATTITUDE":
                     st["roll"], st["pitch"] = math.degrees(msg.roll), math.degrees(msg.pitch)
                 elif t == "VFR_HUD":
@@ -340,6 +341,15 @@ class SitlBus:
             w("IAS", round(s["ias_kt"], 1))
             # SITL's air is still and low: TAS is IAS, as SITLAP1's kit.
             w("TAS", round(s["ias_kt"], 1))
+        if "gs_kt" in s and "ias_kt" in s:
+            # GS, and the wind triangle's wind from it and the sensed TAS
+            # along HEAD, as compute's wind_triangle writes it (FGCSPD).
+            w("GS", round(s["gs_kt"], 1))
+            t, h = math.radians(s["track"]), math.radians(s["hdg"])
+            n = s["gs_kt"] * math.cos(t) - s["ias_kt"] * math.cos(h)
+            e = s["gs_kt"] * math.sin(t) - s["ias_kt"] * math.sin(h)
+            w("WINDSPD", round(math.hypot(n, e), 1))
+            w("WINDDIR", round((math.degrees(math.atan2(e, n)) + 180.0) % 360.0, 1))
 
     def _recorder(self):
         with open(os.path.join(self.out, "keys.csv"), "w", newline="") as f:

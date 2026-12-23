@@ -7,7 +7,7 @@
 #
 """Fly one sequence on one inner loop and say whether it passed.
 
-usage: python -m tests.sitl.run [--sequence inner_loop|guidance|monitor] [--inner-loop sitl|standin]
+usage: python -m tests.sitl.run [--sequence inner_loop|guidance|monitor|speed] [--inner-loop sitl|standin]
                                 [--out DIR] [--cache DIR] [--instance N]
                                 [--throttle PCT] [--timeout S] [--summary FILE]
 
@@ -31,7 +31,7 @@ import sys
 import threading
 import time
 
-SEQUENCES = ("inner_loop", "guidance", "monitor")
+SEQUENCES = ("inner_loop", "guidance", "monitor", "speed")
 KNOWN = "known"
 
 # What an inner loop is known not to fly, kept in the gate so that it fails
@@ -126,7 +126,11 @@ def main(argv=None):
             bus = StandInBus(guidance=guidance)
         if error is None:
             bus.say("sequence %s on %s" % (a.sequence, a.inner_loop))
-            results = sequence.run(bus)
+            # A sequence that writes strips is given the output directory.
+            if getattr(sequence, "STRIPS", False):
+                results = sequence.run(bus, out)
+            else:
+                results = sequence.run(bus)
             results = mark_known(results, KNOWN_FAILURES.get((a.sequence, a.inner_loop), ()),
                                  sequence.FAIL)
     finally:
