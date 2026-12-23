@@ -169,6 +169,7 @@ def make_mav(messages=None, parent=None, options=None):
     mav._pressure = options.get("pressure", False)
     mav._pascal_offset = options.get("pascal_offset", 0)
     mav._min_airspeed = options.get("min_airspeed", 10)
+    mav._slot = options.get("position_slot", 1)
     mav._outputPitch = 0
     mav._outputRoll = 0
     mav._outputYaw = 0
@@ -289,7 +290,7 @@ def test_process_vfr_hud_writes_speed_and_vertical_speed_paths():
     mav.process()
 
     assert_write(parent, "IAS", 38.88)
-    assert_write(parent, "GS", 7.78)
+    assert_write(parent, "GPS1GS", 7.78)
     assert_write(parent, "TAS", 38.88)
     assert_write(parent, "VS", 246)
 
@@ -305,7 +306,7 @@ def test_process_vfr_hud_writes_speed_and_vertical_speed_paths():
     low_mav.process()
 
     assert_write(low_parent, "IAS", 0)
-    assert_write(low_parent, "GS", 0)
+    assert_write(low_parent, "GPS1GS", 0)
     assert_write(low_parent, "TAS", 0)
 
 
@@ -346,13 +347,13 @@ def test_process_sensor_attitude_gps_position_pressure_and_servo_messages(monkey
     assert_write(parent, "ROT", ("rot", 20.0, 28.65))
     assert_write(parent, "PITCH", -14.32)
     assert_write(parent, "YAW", 57.3)
-    assert_write(parent, "TRACK", 123.45)
-    assert_write(parent, "GPS_FIX_TYPE", 3)
-    assert_write(parent, "GPS_ELLIPSOID_ALT", 1000.0)
-    assert_write(parent, "GPS_SATS_VISIBLE", 8)
-    assert_write(parent, "GPS_ACCURACY_SPEED", 3.89)
-    assert_write(parent, "GPS_ACCURACY_HORIZ", 10.0)
-    assert_write(parent, "GPS_ACCURACY_VERTICAL", 20.0)
+    assert_write(parent, "GPS1TRACK", 123.45)
+    assert_write(parent, "GPS1FIX_TYPE", 3)
+    assert_write(parent, "GPS1ELLIPSOID_ALT", 1000.0)
+    assert_write(parent, "GPS1SATS_VISIBLE", 8)
+    assert_write(parent, "GPS1ACCURACY_SPEED", 3.89)
+    assert_write(parent, "GPS1ACCURACY_HORIZ", 10.0)
+    assert_write(parent, "GPS1ACCURACY_VERTICAL", 20.0)
     assert_write(parent, "HEAD", 98.76)
     assert_write(parent, "AGL", 50.0)
     # ALT is from the pressure, sea-level standard at the standard setting
@@ -360,10 +361,10 @@ def test_process_sensor_attitude_gps_position_pressure_and_servo_messages(monkey
     # estimate (TALTSRC2).
     assert_write(parent, "ALT", 0.0)
     assert ("ALT", 1000.0) not in parent.writes
-    assert_write(parent, "TALT", 2000.0)
-    assert ("TALT", 1000.0) not in parent.writes
-    assert_write(parent, "LAT", 40.0)
-    assert_write(parent, "LONG", -88.0)
+    assert_write(parent, "GPS1TALT", 2000.0)
+    assert ("GPS1TALT", 1000.0) not in parent.writes
+    assert_write(parent, "GPS1LAT", 40.0)
+    assert_write(parent, "GPS1LONG", -88.0)
     assert_write(parent, "AIRPRESS", 101325.0)
     assert_write(parent, "DIFFAIRPRESS", 123.4)
     assert mav._outputRoll == 250
@@ -566,7 +567,7 @@ def test_process_gps_cog_is_track_not_course():
 
     mav.process()
 
-    assert_write(parent, "TRACK", 90.0)
+    assert_write(parent, "GPS1TRACK", 90.0)
     assert "COURSE" not in [k for k, _ in parent.writes]
 
 
@@ -582,7 +583,7 @@ def test_process_gps_no_track_when_stationary_or_cog_unknown(gs, cog):
     mav.process()
 
     written = [k for k, _ in parent.writes]
-    assert "TRACK" not in written
+    assert "GPS1TRACK" not in written
     assert "COURSE" not in written
 
 
@@ -597,7 +598,7 @@ def test_process_gps_h_acc_is_unit_converted_never_scaled_to_95_percent():
 
     mav.process()
 
-    assert [v for k, v in parent.writes if k == "GPS_ACCURACY_HORIZ"] == [0.98]
+    assert [v for k, v in parent.writes if k == "GPS1ACCURACY_HORIZ"] == [0.98]
 
 
 @pytest.mark.parametrize(
@@ -863,12 +864,12 @@ def test_talt_follows_the_gps_switch_like_lat_and_long(database):
     mavlink beside another GPS must not put a second height on TALT."""
     mav = airdata_mav(database, options=dict(DATA_OFF, ahrs=True, pressure=True))
     run(mav, gps_fix(MSL_FT), position(MSL_FT))
-    for key in ("TALT", "LAT", "LONG"):
+    for key in ("GPS1TALT", "GPS1LAT", "GPS1LONG"):
         assert not database.get_raw_item(key).written, key
     mav = airdata_mav(database, options=dict(DATA_OFF, gps=True))
     run(mav, gps_fix(MSL_FT), position(MSL_FT))
-    assert database.read("TALT")[0] == MSL_FT
-    assert database.get_raw_item("LAT").written
+    assert database.read("GPS1TALT")[0] == MSL_FT
+    assert database.get_raw_item("GPS1LAT").written
 
 
 def test_alt_is_indicated_from_pressure_and_baro_and_talt_is_msl(database):
@@ -878,7 +879,7 @@ def test_alt_is_indicated_from_pressure_and_baro_and_talt_is_msl(database):
     run(mav, gps_fix(MSL_FT), position(MSL_FT), pressure(ISA_5000_HPA - 1.0))
 
     alt = database.read("ALT")
-    assert database.read("TALT")[0] == MSL_FT
+    assert database.read("GPS1TALT")[0] == MSL_FT
     assert database.read("AIRPRESS")[0] == pytest.approx(84307.0)
     # BARO untouched reads its initial 29.92, about 1 ft off standard.
     assert alt[0] == pytest.approx(5000.0, abs=3.0)
@@ -892,14 +893,14 @@ def test_alt_is_indicated_from_pressure_and_baro_and_talt_is_msl(database):
     database.write("BARO", 30.92)
     run(mav, position(MSL_FT), pressure(ISA_5000_HPA - 1.0))
     assert 905.0 < database.read("ALT")[0] - alt[0] < 925.0
-    assert database.read("TALT")[0] == MSL_FT
+    assert database.read("GPS1TALT")[0] == MSL_FT
 
     # A climb moves ALT with the pressure, TALT with the GPS.
     database.write("BARO", 29.92126)
     run(mav, gps_fix(MSL_FT + 100.0), position(MSL_FT + 100.0),
         pressure(ISA_10000_HPA - 1.0))
     assert database.read("ALT")[0] == pytest.approx(10000.0, abs=3.0)
-    assert database.read("TALT")[0] == MSL_FT + 100.0
+    assert database.read("GPS1TALT")[0] == MSL_FT + 100.0
     assert database.writers()["ALT"] == ["mavlink"]
 
 
@@ -919,15 +920,15 @@ def test_talt_is_the_receivers_height_not_the_autopilots_estimate(
     if order == "position-first":
         msgs.reverse()
     run(mav, *msgs)
-    talt = database.read("TALT")
+    talt = database.read("GPS1TALT")
     assert talt[0] == MSL_FT
     assert talt[3] is False  # good in a 3-D fix
 
     # The estimate moves on its own (a pressure change): TALT does not.
     run(mav, position(BARO_EST_FT + 500.0))
-    assert database.read("TALT")[0] == MSL_FT
+    assert database.read("GPS1TALT")[0] == MSL_FT
     run(mav, gps_fix(MSL_FT + 100.0))
-    assert database.read("TALT")[0] == MSL_FT + 100.0
+    assert database.read("GPS1TALT")[0] == MSL_FT + 100.0
 
 
 def test_talt_goes_bad_without_a_3d_fix(database):
@@ -935,24 +936,24 @@ def test_talt_goes_bad_without_a_3d_fix(database):
     # bad TALT (SVSALT1).
     mav = airdata_mav(database)
     run(mav, gps_fix(MSL_FT))
-    assert database.read("TALT")[0:4] == (MSL_FT, False, False, False)
+    assert database.read("GPS1TALT")[0:4] == (MSL_FT, False, False, False)
 
     # 2-D: the receiver's height is held or invented, as gpsd treats it.
     run(mav, gps_fix(MSL_FT + 40.0, fix_type=2))
-    assert database.read("TALT")[0] == MSL_FT + 40.0
-    assert database.read("TALT")[3] is True
+    assert database.read("GPS1TALT")[0] == MSL_FT + 40.0
+    assert database.read("GPS1TALT")[3] is True
 
     # No fix (0 no GPS, 1 no fix): alt means nothing, so it is not written,
     # and the last height stays bad while the estimate keeps coming.
     for fix_type in (1, 0):
         run(mav, gps_fix(0.0, fix_type=fix_type), position(BARO_EST_FT))
-        talt = database.read("TALT")
+        talt = database.read("GPS1TALT")
         assert talt[0] == MSL_FT + 40.0
         assert talt[3] is True
 
     # The fix comes back: good again.
     run(mav, gps_fix(MSL_FT, fix_type=6))
-    assert database.read("TALT")[0:4] == (MSL_FT, False, False, False)
+    assert database.read("GPS1TALT")[0:4] == (MSL_FT, False, False, False)
 
 
 def test_no_pressure_leaves_alt_unwritten(database):
@@ -962,7 +963,7 @@ def test_no_pressure_leaves_alt_unwritten(database):
                     dict(DATA_OFF, ahrs=True, pressure=True, gps=True)):
         mav = airdata_mav(database, options)
         run(mav, gps_fix(MSL_FT), position(MSL_FT))
-        assert database.read("TALT")[0] == MSL_FT
+        assert database.read("GPS1TALT")[0] == MSL_FT
         assert database.read("ALT")[0] == 0.0
         assert database.writers().get("ALT", []) == []
     # Pressure off: a SCALED_PRESSURE does not reach ALT either.
@@ -1570,3 +1571,66 @@ def test_plugin_stop_ignores_join_exception_then_raises(monkeypatch):
 
     with pytest.raises(plugin_base.PluginFail):
         plugin.stop()
+
+
+FIX_MESSAGES = [
+    Msg("VFR_HUD", airspeed=20.0, groundspeed=50.0, climb=0.0),
+    Msg("ATTITUDE", roll=0.5, pitch=-0.25, yaw=1.0),
+    Msg("GPS_RAW_INT", cog=12345, fix_type=3, alt=609600, alt_ellipsoid=304800,
+        satellites_visible=8, vel_acc=2000, h_acc=3048, v_acc=6096),
+    Msg("GLOBAL_POSITION_INT", hdg=9876, relative_alt=15240, alt=304800,
+        lat=400000000, lon=-880000000),
+]
+SLOT_FIELDS = ("LAT", "LONG", "TALT", "GS", "TRACK", "FIX_TYPE", "ELLIPSOID_ALT",
+               "SATS_VISIBLE", "SATS_TRACKED", "ACCURACY_SPEED", "ACCURACY_HORIZ",
+               "ACCURACY_VERTICAL")
+GROUP_KEYS = {"LAT", "LONG", "TALT", "GS", "TRACK"}
+
+
+def test_the_configured_position_slot_is_the_one_written():
+    # SRC5a: the receiver writes only its own slot; compute's position select
+    # copies one slot into LAT and the rest.
+    options = {"groundspeed": True, "gps": True, "ahrs": True, "position_slot": 2}
+    parent = FakeParent()
+    mav = make_mav(parent=parent, messages=list(FIX_MESSAGES), options=options)
+    for _ in FIX_MESSAGES:
+        mav.process()
+    written = {k for k, _ in parent.writes}
+    assert {"GPS2" + f for f in SLOT_FIELDS} <= written
+    assert not {k for k in written if k.startswith("GPS1") or k.startswith("GPS_")} | (
+        written & GROUP_KEYS), written
+
+
+def test_a_refused_position_slot_writes_no_position_and_the_rest_as_before():
+    options = {"groundspeed": True, "gps": True, "ahrs": True, "position_slot": None}
+    parent = FakeParent()
+    mav = make_mav(parent=parent, messages=list(FIX_MESSAGES), options=options)
+    for _ in FIX_MESSAGES:
+        mav.process()
+    written = {k for k, _ in parent.writes}
+    assert not {k for k in written if k.startswith("GPS")} | (written & GROUP_KEYS), written
+    assert {"ROLL", "PITCH", "HEAD"} <= written
+
+
+def test_main_thread_takes_the_slot_and_refuses_one_already_held(monkeypatch):
+    from fixgw import autopilot, position
+    monkeypatch.setattr(mav_plugin, "Mav", FakeMainMav)
+    monkeypatch.setattr(mav_plugin.time, "sleep", lambda _seconds: None)
+    for holder, want in ((None, 1), ("gpsd", None)):
+        autopilot.release_all()
+        if holder:
+            assert position.claim_slot(1, holder, object()) is None
+        parent = FakeParent()
+        parent.log.errors = []
+        parent.log.error = parent.log.errors.append
+        parent.config = {"type": "serial", "options": {"gps": True, "autopilot": False}}
+        thread = mav_plugin.MainThread(parent)
+        parent.thread = thread
+        thread.run()
+        assert FakeMainMav.instances[-1].options.get("position_slot", 1) == want
+        if holder:
+            assert parent.log.errors == [
+                "mavlink: no position written: position slot 1 is already gpsd's; "
+                "give this plugin another position_slot (1 to 3)"]
+        # The run gave its own slot back; another source's stays held.
+        assert position.claim_slot(1, "x", object()) == holder
