@@ -117,7 +117,8 @@ def test_shipped_catalogue_loads_without_refusals(database):
     p = make(database)
     assert p.refused == []
     assert [m.entry.id for m in p.messages] == ["CASTEST", "APLINK", "APMISTRK",
-                                                 "APMISCMP", "APLIMIT", "HDGFAIL",
+                                                 "APMISCMP", "APLIMIT", "APSPDLO",
+                                                 "APSPDHI", "APSPDMIS", "HDGFAIL",
                                                  "NAVFAIL", "MAGOLD"]
 
 

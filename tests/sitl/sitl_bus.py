@@ -15,7 +15,7 @@
    so the plugin's link opens on live data rather than a backlog.
 3. Open a second MAVLink link as the pilot (source system 255: ArduPlane
    ignores an RC override from any other). The pilot arms, takes off to
-   400 m on ArduPlane's own throttle, then takes the lever: the throttle
+   400 m (``takeoff_m``) on ArduPlane's own throttle, then takes the lever: the throttle
    output becomes a pass-through of the pilot's (``SERVO3_FUNCTION`` 1),
    held at ``throttle`` percent, and the pilot flies FBWA until level.
 4. Start the gateway in this process: the database, and the MAVLink plugin
@@ -107,7 +107,7 @@ def fetch(cache, say=print):
 
 
 class SitlBus:
-    def __init__(self, out, cache, instance=12, throttle=50.0, guidance=False):
+    def __init__(self, out, cache, instance=12, throttle=50.0, guidance=False, takeoff_m=400):
         self.out = os.path.abspath(out)
         os.makedirs(self.out, exist_ok=True)
         self.t0 = time.monotonic()
@@ -125,6 +125,7 @@ class SitlBus:
         self.rc_roll = 0                # 0: no override on the roll channel
         self.instance = instance
         self.guidance = guidance
+        self.takeoff_m = takeoff_m
         self.keys = tuple(dict.fromkeys(
             KEYS + (GUIDANCE_KEYS if guidance else ()) + MONITOR_KEYS))
         try:
@@ -178,7 +179,7 @@ class SitlBus:
         self.pilot.mav.request_data_stream_send(
             self.pilot.target_system, self.pilot.target_component, A.MAV_DATA_STREAM_ALL, 10, 1)
 
-        self._set_param("TKOFF_ALT", 400)
+        self._set_param("TKOFF_ALT", self.takeoff_m)
         self._set_param("TKOFF_THR_MAX", 100)
         for _ in range(60):
             self.pilot.mav.command_long_send(
@@ -189,9 +190,9 @@ class SitlBus:
         else:
             raise HarnessError("ArduPlane would not arm")
         self._mode("TAKEOFF")
-        self.say("pilot: armed, takeoff to 400 m")
-        if not self._wait(lambda s: s.get("rel_m", 0) > 380, 300):
-            raise HarnessError("no takeoff to 400 m in 300 s")
+        self.say("pilot: armed, takeoff to %d m" % self.takeoff_m)
+        if not self._wait(lambda s: s.get("rel_m", 0) > self.takeoff_m - 20, 300 + self.takeoff_m / 2):
+            raise HarnessError("no takeoff to %d m" % self.takeoff_m)
         self.rc_throttle = self.throttle_pwm
         self._send_rc()
         self._mode("FBWA")

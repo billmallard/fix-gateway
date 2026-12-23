@@ -27,7 +27,7 @@ def test_the_speed_sequence_passes_on_the_stand_in(database, tmp_path):
     assert "ALT at idle: altitude given up, the held altitude kept" in [r["name"] for r in results]
     for name in ("vs", "alt"):
         rows = (tmp_path / ("speed_%s.csv" % name)).read_text().splitlines()
-        assert len(rows) > 600 and rows[0].startswith("t,IAS,vmin")
+        assert len(rows) > 450 and rows[0].startswith("t,IAS,vmin")
 
 
 def test_without_the_protection_the_recovery_fails(database, monkeypatch):

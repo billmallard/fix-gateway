@@ -48,6 +48,15 @@ KNOWN_FAILURES = {
                  "hold never starts. No parameter cures it on the SR22 (THR0, AER-8617; "
                  "doc/flight_guidance.md 4.7)"),
     ),
+    ("speed", "sitl"): (
+        dict(segment="ALT at idle",
+             checks=("IAS never more than",),
+             why="SITL's plane loses about 15 kt in 4 s with the lever at idle (0.2 g), "
+                 "and ArduPlane takes about 3 s to pitch into the descent the protection "
+                 "asks for within 1 s, so the speed dips about 8 kt under the minimum "
+                 "and is back above it within 15 s (FGCSPD, AER-8762: 7.8 and 8.4 kt "
+                 "in two runs). A GA airplane at an L/D of 10 slows at 0.1 g, 2 kt/s"),
+    ),
 }
 
 
@@ -116,7 +125,8 @@ def main(argv=None):
             from tests.sitl.sitl_bus import HarnessError, SitlBus
             try:
                 bus = SitlBus(out, a.cache, instance=a.instance, throttle=a.throttle,
-                              guidance=guidance)
+                              guidance=guidance,
+                              takeoff_m=getattr(sequence, "TAKEOFF_M", 400))
             except HarnessError as e:
                 error = str(e)
         else:

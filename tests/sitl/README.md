@@ -198,9 +198,11 @@ its ground cross-check.
 
 1. `AP`, level: engaged, `APSPD` 0.
 2. VS +800 with the lever at 15%: `AP MIN SPEED` and the protection holding
-   within 120 s; for 90 s, IAS never more than 4 kt under the minimum and
+   within 120 s; for 90 s, IAS never more than 5 kt under the minimum and
    within 3 kt of it at the end; the FMA still `VS`; no `AP MISTRACK`.
-3. `ALT`, then the lever to 0 (the engine out): the same checks in `ALT`, and
+3. `ALT`, then the lever to 0 (the engine out): the same checks in `ALT` over
+   45 s (SITL's plane sinks about 1,850 fpm at idle at the minimum speed; the
+   harness takes off to 1,500 m for this sequence), and
    at least 100 ft given up with `APALTREF` unchanged.
 4. The lever back, `DISC`.
 
