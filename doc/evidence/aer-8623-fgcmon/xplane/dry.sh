@@ -19,7 +19,7 @@ FX=$!
 ~/pyefis-venv/bin/python fgw/doc/evidence/aer-8623-fgcmon/xplane/session.py fgw $RUN --binary $KIT/arduplane --params $KIT/plane.parm,$KIT/sr22.parm --set-params fgw/doc/evidence/aer-8434-sitlap1/sr22_afc8b_tune.parm,fgw/doc/evidence/aer-8434-sitlap1/sitlap1.parm --xplane 127.0.0.1 --throttle 70 --netfix-port 3490 --skip-takeoff --no-manoeuvres --soak-min ${SOAK_MIN:-0.5} --go-file $RUN/GO > $RUN.out 2>&1 &
 SP=$!
 n=0
-until grep -q "summary:\|FAILED\|Traceback" $RUN.out 2>/dev/null || [ $n -gt 130 ]; do sleep 5; n=$((n+1)); done
+until grep -q "summary:\|FAILED:\|Traceback" $RUN.out 2>/dev/null || [ $n -gt 130 ]; do sleep 5; n=$((n+1)); done
 sleep 3
 touch $RUN/STOP
 sleep 8
