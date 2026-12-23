@@ -6,6 +6,7 @@ import fixgw.plugin as plugin
 from fixgw.plugins.stratux import fisb, gdl90, nexrad
 from fixgw.plugins.stratux.ownship import OwnshipWriter
 from fixgw.plugins.stratux.status import StatusPoller
+from fixgw.plugins.stratux import traffic
 from fixgw.plugins.stratux.traffic import TrafficWriter, resolve_ownship_address
 from fixgw.plugins.stratux import weather
 from fixgw.plugins.stratux.weather import WeatherStore
@@ -85,29 +86,7 @@ class MainThread(threading.Thread):
 
         self.traffic = None
         if config.get("traffic", True):
-            try:
-                parent.db_get_item("TFC1TGT")
-            except KeyError:
-                self.log.error(
-                    "traffic: true but the database has no TFC block "
-                    "(database/traffic.yaml); not writing traffic"
-                )
-            else:
-                address, source = resolve_ownship_address(
-                    config, plugin.preferences, self.log
-                )
-                if address is None:
-                    self.log.info("traffic: ownship_address unset")
-                else:
-                    self.log.info(
-                        "traffic: ownship_address {:06X} ({})".format(address, source)
-                    )
-                self.traffic = TrafficWriter(
-                    parent.db_get_item,
-                    self.log,
-                    evict_s=config.get("evict_s", 10),
-                    ownship_address=address,
-                )
+            self.traffic = self.traffic_writer(config)
 
         # Receiver health from its JSON status feed, polled only from the
         # source address (GDL4).
@@ -134,6 +113,40 @@ class MainThread(threading.Thread):
         if config.get("fisb", False):
             self.weather = WeatherStore(self.log)
             self.nexrad = nexrad.Mosaic(self.log)
+
+    def traffic_writer(self, config):
+        """The TFC block's writer, or None when there is no block or another
+        traffic source holds it."""
+        try:
+            self.parent.db_get_item("TFC1TGT")
+        except KeyError:
+            self.log.error(
+                "traffic: true but the database has no TFC block "
+                "(database/traffic.yaml); not writing traffic"
+            )
+            return None
+        held = traffic.claim("stratux", self)
+        if held is not None:
+            # One traffic source per installation (spec 2.9): the rest of the
+            # plugin runs.
+            self.log.error(
+                "traffic: true, but the %r traffic source already writes the "
+                "TFC block; not writing traffic (one traffic source per "
+                "installation: turn the other off)" % held
+            )
+            self.parent.status["Traffic"] = "off: %s traffic source running" % held
+            return None
+        address, source = resolve_ownship_address(config, plugin.preferences, self.log)
+        if address is None:
+            self.log.info("traffic: ownship_address unset")
+        else:
+            self.log.info("traffic: ownship_address {:06X} ({})".format(address, source))
+        return TrafficWriter(
+            self.parent.db_get_item,
+            self.log,
+            evict_s=config.get("evict_s", 10),
+            ownship_address=address,
+        )
 
     def run(self):
         if self.poller is not None:
@@ -174,6 +187,7 @@ class MainThread(threading.Thread):
             nexrad.unregister(self.nexrad)
         if self.poller is not None:
             self.poller.stop()
+        traffic.release(self)
         self.s.close()
         self.running = False
 

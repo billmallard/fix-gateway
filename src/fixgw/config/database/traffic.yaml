@@ -5,7 +5,8 @@
 # as an indexed key block, TFC1..32 on the index letter k (variables.yaml;
 # 32 is the minimum target count GDL90 guarantees, G§3.5).  Every slot field
 # is a GDL90 Traffic Report field or a sub-field of one; the only additions
-# are the empty-slot value TFCkTGT = -1 and the two block-level counters.
+# are the empty-slot value TFCkTGT = -1, the two block-level counters and
+# TFCSRC, the kind of source (TFCNET2).
 #
 # Slot commit: the writer writes a slot's fields, then TFCkTGT last, on every
 # report.  A reader acts on the TFCkTGT write.  A slot holds an entry exactly
@@ -14,9 +15,12 @@
 # unavailable at the source: dash it.
 #
 # One writer: the stratux plugin's traffic writer (plugins/stratux/traffic.py,
-# `traffic: true` in connections/stratux.yaml).  Exactly one traffic writer is
-# enabled per installation; a second ADS-B source writes this same block
-# instead, never both (spec 2.9, 4.10).
+# `traffic: true` in connections/stratux.yaml), or the tfcnet plugin's
+# internet traffic, which drives the same writer (TFCNET2, connections/
+# tfcnet.yaml).  Exactly one traffic writer is enabled per installation; a
+# second source writes this same block instead, never both (spec 2.9, 4.10),
+# and the plugin that loads second leaves its traffic off.  TFCSRC says which
+# kind of source it is.
 #
 # Ranges cover the full GDL90 encoding so the database never clamps a real
 # value into a plausible wrong one (spec 2.10): altitude goes to 101,350 ft.
@@ -184,5 +188,13 @@ items:
   type: int
   min: 0
   max: 1000
+  initial: 0
+  tol: 3000
+
+- key: TFCSRC
+  description: What writes the traffic block (0 none, 1 ADS-B receiver, 2 internet), so the display can label internet traffic
+  type: int
+  min: 0
+  max: 2
   initial: 0
   tol: 3000

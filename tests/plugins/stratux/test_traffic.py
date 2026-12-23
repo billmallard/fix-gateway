@@ -839,7 +839,8 @@ def test_traffic_false_writes_nothing(database):
 
 def test_block_has_spec_shape(database):
     keys = [k for k in database.listkeys() if k.startswith("TFC")]
-    assert len(keys) == 18 * 32 + 2
+    # 18 fields per slot, and TFCCOUNT, TFCDROP and TFCSRC (TFCNET2)
+    assert len(keys) == 18 * 32 + 3
     assert database.read("TFC32TGT")[0] == -1
     for f in FIELDS + ("TGT",):
         assert database.get_raw_item("TFC1" + f).tol == 3000
