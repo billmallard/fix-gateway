@@ -25,6 +25,14 @@ is a mode the guidance computer did not set (a transmitter's switch, a
 failsafe): disengaged, with ``text`` on ILMSG. Engaged and hearing no
 ILCMD for ``COMMAND_LOSS_S``, it disengages itself: "Commands stopped".
 
+For the speed protection (FGCSPD), ``power`` gives the model a speed: None,
+the default, holds ``tas_kt`` as before. Set (0 idle to 1 full), the speed
+seeks the level speed that power gives, ``power x LEVEL_KT``, at
+``SPEED_GAIN``, less what a climb takes: a climb at too little power slows,
+and at idle the speed holds only in a descent, about 650 fpm at 78 kt. The
+inner loop flies the vertical speed asked whatever the speed, as a
+pitch-only inner loop does.
+
 For the monitors (FGCMON), ``ILAROLL`` and ``ILAPITCH`` are the model's own
 attitude plus ``att_error`` (roll, pitch), a wrong estimate a test plants,
 and ``ILDATUM`` is ``datum_drift``: the stand-in flies the pilot's datum, so
@@ -57,6 +65,8 @@ class StandIn(InnerLoop):
     ALT_GAIN = 4.0          # fpm per ft of altitude error, in ALT
     VS_ACCEL = 300.0        # fpm/s toward the rate wanted
     VS_HOLD_MAX = 1000.0    # fpm, the most ALT asks for
+    SPEED_GAIN = 0.02       # 1/s toward the power's level speed (FGCSPD)
+    LEVEL_KT = 150.0        # the level speed at full power
 
     def __init__(self, parent, heading=0.0, alt_ft=0.0, tas_kt=110.0,
                  caps=None, clock_t=0.0):
@@ -74,6 +84,7 @@ class StandIn(InnerLoop):
         self.heard = None               # model time of the last ILCMD
         self.att_error = (0.0, 0.0)     # planted: the estimate's error, deg
         self.datum_drift = 0.0          # planted: ILDATUM, ft
+        self.power = None               # FGCSPD: None, the speed held
         self._open()
 
     # ------------------------------------------------------------------
@@ -133,7 +144,17 @@ class StandIn(InnerLoop):
         dv = self.VS_ACCEL * dt
         self.vs_fpm += max(-dv, min(dv, rate - self.vs_fpm))
         self.alt_ft += self.vs_fpm / 60.0 * dt
+        if self.power is not None:
+            self._speed(dt)
         self.pitch_cmd = math.degrees(math.atan2(rate / 60.0 * FT_TO_M, v))
+
+    def _speed(self, dt):
+        """The speed's energy: toward the power's level speed, less g sin(gamma)."""
+        v = max(self.tas_kt * KT_TO_MPS, 1.0)
+        gamma = math.asin(max(-1.0, min(1.0, self.vs_fpm * FT_TO_M / 60.0 / v)))
+        accel = (self.SPEED_GAIN * (self.power * self.LEVEL_KT - self.tas_kt) * KT_TO_MPS
+                 - G_MPS2 * math.sin(gamma))
+        self.tas_kt = max(1.0, self.tas_kt + accel / KT_TO_MPS * dt)
 
     @property
     def pitch(self):

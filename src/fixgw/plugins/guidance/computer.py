@@ -112,6 +112,7 @@ from fixgw.inner_loop import Target, echoes, parse_target, request_line
 from fixgw.plugins.guidance import laws
 from fixgw.plugins.guidance.monitor import (Compare, Envelope, Lateral, Miscompare,
                                             Recovery, Vertical)
+from fixgw.plugins.guidance import speed
 
 # What stages 1 and 2 and FGCFD fly (section 6), in REQUESTS order.
 BUILT = ("AP", "FD", "LVL", "HDG", "NAV", "VS", "ALT", "DISC")
@@ -124,8 +125,12 @@ TARGET_KEYS = ("HEADBUG", "ALTSEL", "VSSEL")
 # intercept winds back toward the course. The moving-target rule is theirs
 # alone; HDG keeps the hold rule (Bill, AER-8623, 2026-12-22).
 MOVING_TARGET_MODES = ("GPS",)
-# The monitors' verdicts and the heartbeat (FGCMON; database/guidance.yaml).
-MONITOR_KEYS = ("APMISTRK", "APMISCMP", "APLIMIT", "APHBEAT")
+# The monitors' verdicts and the heartbeat (FGCMON), and the speed
+# protection's (FGCSPD); database/guidance.yaml.
+MONITOR_KEYS = ("APMISTRK", "APMISCMP", "APLIMIT", "APHBEAT", "APSPD")
+# The speed protection's second sources (section 9.7). Optional: a database
+# without one has that source missing, and the protection says so.
+SPEED_KEYS = ("GS", "WINDSPD", "WINDDIR", "AOA")
 HBEAT_MAX = 2147483647
 # NAV's navigator (section 4.5, D4): the GPSSRC select outputs, and the
 # engine's state. Optional: with any of them missing from the database NAV
@@ -191,9 +196,12 @@ class Guidance(Adapter):
         # and AER-8656). 0, the default, keeps HDG's rule. The floor needs
         # the stall speed stated with it, never a shipped default.
         self.nav_bank_floor = float(config.get("nav_bank_floor_deg", 0.0))
-        vs = config.get("nav_floor_vs_kias")
+        # The stall speed and margin are one setting each, shared by the
+        # floor's gate and the speed protection (FGCSPD), so the two agree on
+        # how near the stall the airplane is. The floor's names still work.
+        vs = config.get("stall_vs_kias", config.get("nav_floor_vs_kias"))
         self.nav_floor_vs = float(vs) if vs not in (None, "") else None
-        self.nav_floor_k = float(config.get("nav_floor_k", laws.NAV_FLOOR_K))
+        self.nav_floor_k = float(config.get("stall_k", config.get("nav_floor_k", laws.STALL_K)))
         if self.nav_bank_floor > 0:
             if self.nav_floor_vs is None or self.nav_floor_vs <= 0:
                 self.log.warning("guidance: nav_bank_floor_deg without nav_floor_vs_kias: floor off")
@@ -202,6 +210,11 @@ class Guidance(Adapter):
                 self.log.warning("guidance: nav_floor_k %.2f is below %.1f: floor off",
                                  self.nav_floor_k, laws.NAV_FLOOR_K_MIN)
                 self.nav_bank_floor = 0.0
+        self.speed = speed.Speed(self.nav_floor_k)
+        self.spd = speed.OFF        # this cycle's verdict
+        self.spd_hold = None        # "min" or "max" while a bound is flown
+        self.spd_said = None        # what APMSG last said about the speed
+        self.spd_off = None         # why the protection is off, logged once
         self.gate_ias = None        # the stall gate's IAS (laws.ias_for_gate)
         self.gate_t = None
         self.floor_open = False
@@ -232,9 +245,10 @@ class Guidance(Adapter):
         self.limit = False          # AP LIMIT: held until acknowledged
         self.hbeat = None
         self.status = {"mistracks": [], "lvl": [], "captures": [],
-                       "miscompares": [], "limits": [], "nav": []}
+                       "miscompares": [], "limits": [], "nav": [], "speed": []}
         self._open()
         self.nav_keys = self.enabled and self._nav_keys_present()
+        self.speed_keys = set(k for k in SPEED_KEYS if self.enabled and self._present(k))
 
     def _reset_modes(self):
         self.eng = False
@@ -301,6 +315,13 @@ class Guidance(Adapter):
             i[k] = self._target(k)
         i["ok"] = all(i[k] is not None for k in MONITORED)
         return i
+
+    def _present(self, key):
+        try:
+            self._item(key)
+        except KeyError:
+            return False
+        return True
 
     def _nav_keys_present(self):
         missing = []
@@ -387,6 +408,7 @@ class Guidance(Adapter):
         self.leader = True
         inp = self._inputs()
         inp["NAVFLOOR"] = self._nav_floor(inp, now)
+        self._speed(inp, now)
         il = self._inner()
         self._watch_inner(il, inp, now, handover)
         for request in self._drain():
@@ -401,6 +423,7 @@ class Guidance(Adapter):
         if self.eng:
             self._monitor(inp, il, now)
         self._bars(il)
+        self._speed_say(now)
         self._publish(inp, il, now)
         self._heartbeat()
 
@@ -860,6 +883,74 @@ class Guidance(Adapter):
                 self.log.warning("guidance: %s", note)
         return use
 
+    def _stall_vs(self):
+        """The stall speed the speed protection uses: the floor's gate's, the
+        larger of the stated one and the profile's. None with none stated
+        (a shipped default must never set a limit), or with the profile's
+        Vs0 above its Vs."""
+        if self.nav_floor_vs is None or self.nav_floor_vs <= 0:
+            return None
+        return self._floor_vs()
+
+    def _speed(self, inp, now):
+        """Section 9.7: this cycle's speed verdict (``speed.Speed``). Each
+        key by name, for the register's scan. The load factor is the bank's,
+        as the floor's gate takes it: a gust's g must not move the limit."""
+        has = self.speed_keys
+        var, trk = inp["MAGVAR"], inp["TRACK"]
+        if "WINDSPD" in has and "WINDDIR" in has and var is not None:
+            self.speed.learn_wind(self._valid("WINDSPD"), self._valid("WINDDIR"), now)
+        ias_aux = getattr(self._item("IAS"), "aux", {}) or {}
+        aoa, aoa_aux = None, {}
+        if "AOA" in has:
+            aoa = self._valid("AOA")
+            aoa_aux = getattr(self._item("AOA"), "aux", {}) or {}
+        roll = inp["ROLL"]
+        s = {"IAS": inp["IAS"], "TAS": inp["TAS"], "VS": inp["VS"],
+             "GS": self._valid("GS") if "GS" in has else None,
+             "TRACKM": laws.true_to_mag(trk, var) if trk is not None and var is not None else None,
+             "AOA": aoa, "AOA0G": aoa_aux.get("0g"), "AOASTALL": aoa_aux.get("Stall"),
+             "N": laws.load_factor(roll) if roll is not None else 1.0,
+             "VSTALL": self._stall_vs(), "VNE": ias_aux.get("Vne")}
+        self.spd = self.speed.update(s, now)
+
+    def _speed_say(self, now):
+        """APMSG and the log, once for each change in what the speed
+        protection is doing while the autopilot or flight director is on."""
+        if not (self.eng or self.fd):
+            self.spd_said = None
+            return
+        v = self.spd
+        if v is speed.OFF:
+            # Not configured: logged once and in the status, not on APMSG,
+            # where it would hide every engage's own news on a simulator.
+            if self.spd_off is None:
+                self.spd_off = "Speed protection off: no stall speed or Vne"
+                self.log.warning("guidance: %s", self.spd_off)
+            self.spd_said = None
+            return
+        self.spd_off = None
+        if v.state == speed.MISCOMPARE:
+            text = "Speed protection off: {}".format(v.why)
+        elif self.spd_hold == "min":
+            text = "Min speed: holding {:.0f} kt".format(v.vmin)
+        elif self.spd_hold == "max":
+            text = "Max speed: holding {:.0f} kt".format(v.vmax)
+        elif v.state == speed.LOW:
+            text = "Speed low: add power"
+        elif v.state == speed.HIGH:
+            text = "Speed high: reduce power"
+        else:
+            text = None
+        if text == self.spd_said:
+            return
+        self.spd_said = text
+        if text is None:
+            return
+        self.log.warning("guidance: %s", text)
+        self.status["speed"].append(text)
+        self._say(text, now)
+
     def _nav_floor(self, inp, now):
         """The bank NAV's floor allows this cycle: the lesser of the floor
         and the stall-limited bank acos((k * Vs / IAS)^2), on an IAS that
@@ -916,6 +1007,39 @@ class Guidance(Adapter):
         return None
 
     def _vertical(self, inp):
+        return self._protect(self._mode_vertical(inp), inp)
+
+    def _protect(self, t, inp):
+        """Section 9.7: the mode's vertical target, bounded by the speed
+        protection's ceiling and floor. While a bound is flown the inner loop
+        is sent a vertical speed, toward the mode's own altitude when the
+        rate is that way, else toward the end of the range: at idle, ALT and
+        LVL give up altitude to hold the minimum speed. The mode shown does
+        not change, and the mode's own target returns as the speed allows."""
+        v = self.spd
+        self.spd_hold = None
+        if t is None or (v.ceiling is None and v.floor is None) or not (self.eng or self.fd):
+            return t
+        alt = inp["ALT"]
+        want = laws.rate_to_fly(t.verb, t.values, alt, self.tau)
+        if v.ceiling is not None and want > v.ceiling:
+            rate, self.spd_hold = v.ceiling, "min"
+        elif v.floor is not None and want < v.floor:
+            rate, self.spd_hold = v.floor, "max"
+        else:
+            return t
+        goal = t.values[0] if t.verb == "ALT" else t.values[1]
+        lo, hi = inner_loop.ALT_RANGE
+        rate = int(round(rate))
+        if rate > 0:
+            limit = goal if goal > alt else hi
+        else:
+            # Never 0: "VS 0" holds its limit, which here may be far below.
+            rate = min(rate, -1)
+            limit = goal if goal < alt else lo
+        return Target("VS", (rate, int(limit)))
+
+    def _mode_vertical(self, inp):
         if not inp["ok"]:
             return None
         if self.vert == "ALT" or (self.vert == "LVL" and self.lvl_alt):
@@ -1096,6 +1220,12 @@ class Guidance(Adapter):
     def _watch_vertical(self, inp, now):
         if self.vert_pending is not None or self.capturing:
             return
+        if self.spd_hold:
+            # The speed protection flies a bound, not the mode's target: it
+            # says so on APMSG and CAS, and the mode is judged again after.
+            self.vert_watch = None
+            self.active["vert"] = False
+            return
         if self.vert == "VS":
             rate = int(inp["VSSEL"] or 0)
             w = self.vert_watch
@@ -1215,7 +1345,8 @@ class Guidance(Adapter):
                  self.vert_shown if on else "", armed,
                  bool(on and self.capturing), caps, msg,
                  self.disc_latched, self.disc_src, self.altref,
-                 self.lat_arm if on else "", self._verdicts())
+                 self.lat_arm if on else "", self._verdicts(),
+                 self.spd.state if on else speed.NORMAL)
         if (state == self.published and self.last_write is not None
                 and now - self.last_write < REFRESH_S):
             return
@@ -1242,10 +1373,11 @@ class Guidance(Adapter):
         else:
             w("APDISC", False)
             w("APDISCSRC", "")
-        mistrack, miscompare, limit = state[-1]
+        mistrack, miscompare, limit = state[-2]
         w("APMISTRK", mistrack)
         w("APMISCMP", miscompare)
         w("APLIMIT", limit)
+        w("APSPD", state[-1])
         self.published, self.last_write = state, now
 
     def close(self):
