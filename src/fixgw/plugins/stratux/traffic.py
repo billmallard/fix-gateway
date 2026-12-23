@@ -17,16 +17,28 @@
 #   the 0x0A report -- never by geometry (Bill's F6 ruling, 4.8).
 #
 # No threat logic: the source's own alert bit is passed through as TFCkALRT.
+#
+# The demo plugin (DEMO7) and the tfcnet plugin (TFCNET2, internet traffic)
+# drive this same writer, so the slot rules have one home.  Its writes are
+# the driving plugin's (database.py, SHARED_WRITER), and the block-level
+# TFCSRC says which kind of source it is.
 
+import threading
 import time
 
 from fixgw import geo
 from fixgw.plugins.stratux import gdl90
 
+SHARED_WRITER = True  # database.py: a write here is the calling plugin's
+
 EMPTY = -1
 HEARTBEAT_TIMEOUT = 3.0
 TICK_INTERVAL = 1.0
 MAX_SLOTS = 1000  # bounds the TFCnTGT probe, far above any sane k
+
+# TFCSRC: the kind of source writing the block (database/traffic.yaml).
+SOURCE_RECEIVER = 1
+SOURCE_INTERNET = 2
 
 # Slot fields in write order; TGT is not here, it is always written last.
 FIELDS = (
@@ -116,6 +128,38 @@ def resolve_ownship_address(config, preferences, log):
     return address, source if address is not None else None
 
 
+# One traffic source per installation (spec 2.9): the plugins that write the
+# block claim it when they load, and a plugin whose claim is refused leaves
+# its traffic off and says why.  Two instances of one plugin are one source,
+# as they are one writer in the database's register.
+_claims = {}  # holder -> source name
+_claims_lock = threading.Lock()
+
+
+def claim(name, holder):
+    """Take the traffic block for ``holder``, a source named ``name``.  None
+    when it is taken, or the name of the other source that already holds it;
+    the first to ask keeps it until it releases it."""
+    with _claims_lock:
+        for held in _claims.values():
+            if held != name:
+                return held
+        _claims[holder] = name
+        return None
+
+
+def release(holder):
+    with _claims_lock:
+        _claims.pop(holder, None)
+
+
+def release_all():
+    """Forget every claim: for tests, which open many sources in one
+    process."""
+    with _claims_lock:
+        _claims.clear()
+
+
 class Slot(object):
     def __init__(self, n):
         self.n = n
@@ -126,10 +170,31 @@ class Slot(object):
 
 
 class TrafficWriter(object):
-    def __init__(self, get_item, log, evict_s=10.0, ownship_address=None, clock=None):
+    # heartbeat_timeout and liveness: how long the source may go without a
+    # heartbeat() before it is failed, and what the log calls one.  An
+    # internet source has no Heartbeat; its successful poll stands in.
+    def __init__(
+        self,
+        get_item,
+        log,
+        evict_s=10.0,
+        ownship_address=None,
+        clock=None,
+        heartbeat_timeout=HEARTBEAT_TIMEOUT,
+        liveness="GDL90 Heartbeat",
+        source=SOURCE_RECEIVER,
+    ):
         self.log = log
         self.clock = clock or time.monotonic
         self.evict_s = float(evict_s)
+        self.heartbeat_timeout = float(heartbeat_timeout)
+        self.liveness = liveness
+        self.source = source
+        try:
+            get_item("TFCSRC")
+            self.has_source_key = True
+        except KeyError:  # an edited database from before TFCNET2
+            self.has_source_key = False
         self.ownship_config = ownship_address
         self.ownship_report = None  # (atype, address) from the last 0x0A
         self._mismatch = None  # the disagreeing pair last logged
@@ -300,10 +365,10 @@ class TrafficWriter(object):
         if now < self.next_tick:
             return
         self.next_tick = now + TICK_INTERVAL
-        if not self.failed and now - self.last_heartbeat > HEARTBEAT_TIMEOUT:
+        if not self.failed and now - self.last_heartbeat > self.heartbeat_timeout:
             self.log.warning(
-                "no GDL90 Heartbeat for {:.0f} s; traffic source failed".format(
-                    now - self.last_heartbeat
+                "no {} for {:.0f} s; traffic source failed".format(
+                    self.liveness, now - self.last_heartbeat
                 )
             )
             self._set_failed(True)
@@ -314,3 +379,5 @@ class TrafficWriter(object):
         self._get("TFCCOUNT").set(count, bad=False, fail=self.failed)
         self._get("TFCDROP").set(len(self.dropped), bad=False, fail=False)
         self.dropped = set()
+        if self.has_source_key:
+            self._get("TFCSRC").set(self.source, bad=False, fail=False)
