@@ -169,16 +169,157 @@ def test_inputs_never_written_set_every_input_bit(database, plugin):
     assert ring_failed(database)
 
 
-def test_a_bad_wind_in_a_turn_is_no_ring_not_a_still_air_one(database, plugin):
-    # Bill, AER-8468 (2026-12-19): build to section 5 as ratified.  WIND2
-    # flags the wind bad past 10 deg of bank and holds the last value; the
-    # ring goes, and no still-air ring stands in.
+def test_a_bad_wind_not_marked_held_is_no_ring_not_a_still_air_one(database, plugin):
+    # A bad wind WIND2 does not mark held (WINDHELD never written, as from a
+    # compute config before GLIDE-WIND, or false: the phantom wind of a turn
+    # with nothing held) is NO WIND, and no still-air ring stands in.
     set_vg(database)
-    feed(database, WINDSPD=20.0)
-    database.get_raw_item("WINDSPD").bad = True
+    for held in (None, False):
+        feed(database, WINDSPD=20.0)
+        if held is not None:
+            database.write("WINDHELD", held)
+        database.get_raw_item("WINDSPD").bad = True
+        plugin.tick()
+        assert status(database) == glide.NO_WIND, held
+        assert ring_failed(database), held
+        database.get_raw_item("WINDSPD").bad = False
+
+
+# --- GLIDE-WIND (fix-gateway#638): the ring stays up on the held wind --------
+def _ring_values(db):
+    return [v[0] for v in ring(db)]
+
+
+def test_a_held_wind_keeps_the_ring_and_the_list_marked_held(database, plugin):
+    # Bill, 2026-12-20: in a turn the ring and the list use WIND2's held wind,
+    # marked held.  The ring equals the one computed with that wind live.
+    set_vg(database)
+    feed(database, WINDSPD=20.0, WINDDIR=270.0)
+    database.write("WINDHELD", False)
     plugin.tick()
-    assert status(database) == glide.NO_WIND
-    assert ring_failed(database)
+    assert status(database) == 0
+    live = _ring_values(database)
+    live_apts = apts(database)
+    for key in ("WINDSPD", "WINDDIR"):
+        database.get_raw_item(key).bad = True
+    database.write("WINDHELD", True)
+    plugin.tick()
+    assert status(database) == glide.WIND_HELD
+    assert ring_ok(database)
+    assert _ring_values(database) == live
+    assert apts(database) == live_apts
+    assert not database.read("GLDAPTCNT")[4]
+    # The held wind is the wind used: a still-air ring would differ.
+    assert live[9] != pytest.approx(live[27], rel=1e-3)        # 090 vs 270
+
+
+@pytest.mark.parametrize("how", ["old", "bad", "fail", "false"])
+def test_a_held_wind_is_used_only_while_windheld_is_fresh(database, plugin, how):
+    set_vg(database)
+    feed(database, WINDSPD=20.0, WINDDIR=270.0)
+    for key in ("WINDSPD", "WINDDIR"):
+        database.get_raw_item(key).bad = True
+    database.write("WINDHELD", True)
+    item = database.get_raw_item("WINDHELD")
+    if how == "old":
+        item.timestamp = time.time() - item.tol / 1000.0 - 1.0
+    elif how == "bad":
+        item.bad = True
+    elif how == "fail":
+        item.fail = True
+    else:
+        database.write("WINDHELD", False)
+    plugin.tick()
+    assert status(database) == glide.NO_WIND, how
+    assert ring_failed(database), how
+
+
+@pytest.mark.parametrize("how", ["old", "fail", "one-bad-one-old"])
+def test_a_held_flag_does_not_rescue_an_old_or_failed_wind(database, plugin, how):
+    set_vg(database)
+    feed(database, WINDSPD=20.0, WINDDIR=270.0)
+    database.write("WINDHELD", True)
+    spd, wdir = database.get_raw_item("WINDSPD"), database.get_raw_item("WINDDIR")
+    if how == "old":
+        spd.bad = wdir.bad = True
+        spd.timestamp = time.time() - spd.tol / 1000.0 - 1.0
+    elif how == "fail":
+        spd.bad = wdir.bad = True
+        spd.fail = True
+    else:
+        spd.bad = True
+        wdir.timestamp = time.time() - wdir.tol / 1000.0 - 1.0
+    plugin.tick()
+    assert status(database) == glide.NO_WIND, how
+    assert ring_failed(database), how
+
+
+def test_the_shipped_wind_stage_and_glide_through_a_turn(database, plugin, monkeypatch):
+    # End to end on the shipped compute config: WIND2's gate and settle, then
+    # glide.  Straight: the live wind.  A 30 deg bank turn: the ring stays,
+    # on the wind from before it, marked held.  Rolled out and settled: the
+    # live wind again.  A turn with nothing held (into a bank from start):
+    # NO WIND, not a ring on the phantom wind.
+    import fixgw.plugins.compute as compute
+    from tests.plugins.compute.test_wind_triangle_shipped_config import (
+        GS_270_20, TRACKM_270_20, Clock, _stock_functions)
+
+    clock = Clock()
+    monkeypatch.setattr(compute, "_now", clock)
+    wanted = ("TRACKM", ["WINDSPD", "WINDDIR", "WINDHELD"])
+    functions = [f for f in _stock_functions() if f["output"] in wanted]
+    assert len(functions) == 2
+    stage = compute.Plugin("compute", {"functions": functions}, {})
+    stage.start()
+    try:
+        set_vg(database)
+
+        def fly(seconds, roll, head):
+            end = clock.t + seconds
+            while clock.t < end:
+                clock.t += 0.5
+                for key in ("LAT", "LONG", "TALT", "DALT"):
+                    database.write(key, INPUTS[key])
+                database.write("ROLL", roll)
+                database.write("ALAT", 0.0)
+                database.write("MAGVAR", -10.0)
+                database.write("TRACK", TRACKM_270_20 + 10.0)
+                database.write("GS", GS_270_20)
+                database.write("TAS", 120.0)
+                database.write("HEAD", head)
+
+        fly(6.0, 0.0, 0.0)
+        plugin.tick()
+        assert status(database) == 0 and ring_ok(database)
+        live = _ring_values(database)
+        fly(10.0, 30.0, 20.0)                   # the GPS-lag picture of a turn
+        plugin.tick()
+        assert status(database) == glide.WIND_HELD and ring_ok(database)
+        assert _ring_values(database) == pytest.approx(live, rel=1e-9)
+        fly(3.0, 0.0, 0.0)                      # rolled out, settling
+        plugin.tick()
+        assert status(database) == glide.WIND_HELD and ring_ok(database)
+        fly(3.0, 0.0, 0.0)
+        plugin.tick()
+        assert status(database) == 0 and ring_ok(database)
+        # A failure drops the held wind; the next turn has nothing held.
+        database.get_raw_item("TAS").fail = True
+        database.get_raw_item("TAS").fail = False
+        fly(2.0, 30.0, 20.0)
+        plugin.tick()
+        assert database.read("WINDDIR")[0] == pytest.approx(109.0, abs=5.0)  # phantom
+        assert status(database) == glide.NO_WIND and ring_failed(database)
+    finally:
+        stage.shutdown()
+
+
+def test_a_live_wind_ignores_a_stale_held_flag(database, plugin):
+    # WINDSPD/WINDDIR good: the live wind, no 0x80, whatever WINDHELD says.
+    set_vg(database)
+    feed(database, WINDSPD=20.0, WINDDIR=270.0)
+    database.write("WINDHELD", True)
+    plugin.tick()
+    assert status(database) == 0 and ring_ok(database)
 
 
 @pytest.mark.parametrize("unset", ["glide_ratio", "arrival_height_ft", "turn_bank_deg", "Vg"])

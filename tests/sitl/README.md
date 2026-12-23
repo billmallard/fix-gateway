@@ -35,12 +35,32 @@ the interface, or a limit tuned to one airframe.
    altitude. For each: `ILVERT` echoes it; `VS` past 250 fpm the right way
    within 15 s; at the limit within 50 ft in 120 s; holds it 10 s with `VS`
    under 200 fpm; never past it by more than 100 ft.
-4. `DISENG`: `ILENG` false within 3 s, no target held, and `ILMSG` empty.
+4. A descent after a level hold (THR0a): `ALT` at the first altitude for 60 s,
+   `ILVERT` echoing it and the airplane within 100 ft of the altitude
+   commanded; then `VS -500` to 300 ft below it, with the checks of 3.
+5. `DISENG`: `ILENG` false within 3 s, no target held, and `ILMSG` empty.
 
 While engaged, the held targets are sent again at 2 Hz with a new seq, as the
 guidance computer does. If the setup fails (no `ILCAPS` offer of HDG, ALT and
 VS, the EFIS keys not valid, ArduPlane would not arm or take off), the run is
 VOID, never a pass or a fail.
+
+### Known failures
+
+ArduPlane SITL fails step 4's descent: the airplane's `VS` never passes
+-250 fpm and it never reaches the lower altitude. That is ArduPlane's limit
+as a pitch-only inner loop, not a harness fault. TECS's throttle integrator
+winds up while its throttle drives nothing, and a clipped throttle demand
+freezes its height demand (THR0, AER-8617; `doc/flight_guidance.md` 4.7).
+The descent in step 3 flies only because it follows the climb within seconds.
+
+Bill's ruling (2026-12-22, AER-8680): the check stays in the ArduPlane job as
+a known failure, so the gate states the limit and a future inner loop has to
+pass it. `KNOWN_FAILURES` in `run.py` lists it by sequence, inner loop and
+check. Those checks are reported `known`, with the reason, in the summary and
+the step summary, and do not fail the run. If none of an entry's checks fails
+(ArduPlane flies the descent after a pin bump, say), the run fails until the
+entry is removed. Any other failure in the same segment still fails the run.
 
 ## The guidance sequence (`guidance`, FGCCI2)
 
@@ -89,7 +109,9 @@ plane at the harness's 50%, a +500 fpm climb held about 250 fpm and the
 guidance computer said "VS mistrack", rightly; so the pilot sets climb power
 for the climb, as a pilot would. The descent comes first, from steady cruise
 power: right after climb power, ArduPlane's own throttle model sat at idle and
-a -500 fpm descent never started. Both are THR0's to measure, not this job's.
+a -500 fpm descent never started. THR0 measured both: the inner-loop sequence
+flies the descent after a hold, as a known failure on SITL.
+
 ## The monitor sequence (`monitor`, FGCMON)
 
 The guidance computer (`fixgw.plugins.guidance.computer`) runs in the
@@ -126,7 +148,7 @@ python -m tests.sitl.run --sequence guidance --inner-loop standin --out sitl-out
 python -m tests.sitl.run --sequence guidance --inner-loop sitl --out sitl-out
 ```
 
-Exit status 0 is a pass, 1 a failed check, 2 VOID, 3 a timeout (20 min by
+Exit status 0 is a pass (known failures included), 1 a failed check, 2 VOID, 3 a timeout (20 min by
 default). The checks and their measured times are printed and kept in
 `sitl-out/<inner loop>/summary.json` (`sitl-out/guidance/<inner loop>/` for
 the guidance sequence, whose `keys.csv` adds the `AP*` keys and the pilot's

@@ -2,7 +2,8 @@
 #
 #  FGCCI (fix-gateway#620): the SITL harness's entry point, for the CI job and
 #  by hand. tests/sitl/README.md has the commands. FGCCI2 (fix-gateway#629)
-#  adds the guidance computer's sequence.
+#  adds the guidance computer's sequence. THR0a (fix-gateway#654) adds the
+#  known failures.
 #
 """Fly one sequence on one inner loop and say whether it passed.
 
@@ -16,6 +17,11 @@ and, on SITL, the logs ``sitl_bus.py`` lists. Exit status: 0 every check
 passed, 1 a check failed, 2 VOID (the setup failed; nothing was tested),
 3 the run timed out. ``--summary`` appends the checks as a markdown table
 (the CI job's step summary).
+
+A check listed in ``KNOWN_FAILURES`` for the sequence and inner loop flown is
+reported ``known``, with its reason, and does not fail the run. If none of an
+entry's checks failed, the run fails: the limit it documents is gone, so the
+entry goes too.
 """
 import argparse
 import importlib
@@ -26,6 +32,41 @@ import threading
 import time
 
 SEQUENCES = ("inner_loop", "guidance", "monitor")
+KNOWN = "known"
+
+# What an inner loop is known not to fly, kept in the gate so that it fails
+# honestly and a later inner loop has to pass it (Bill, 2026-12-22, AER-8680).
+# Each entry: the checks whose names start with ``segment`` and hold one of
+# ``checks``, and why. The sequences name no inner loop; this file does.
+KNOWN_FAILURES = {
+    ("inner_loop", "sitl"): (
+        dict(segment="descend 500 fpm after the 60 s hold",
+             checks=("the airplane's VS past", "within 50 ft"),
+             why="ArduPlane pitch-only: TECS's throttle integrator winds up while its "
+                 "throttle drives nothing, and a clipped throttle demand freezes the "
+                 "height demand (AP_TECS.cpp 1295-1302), so a descent after a level "
+                 "hold never starts. No parameter cures it on the SR22 (THR0, AER-8617; "
+                 "doc/flight_guidance.md 4.7)"),
+    ),
+}
+
+
+def mark_known(results, entries, fail):
+    """Mark each known failure ``known``, in place. An entry none of whose
+    checks failed becomes a failed check of its own."""
+    for e in entries:
+        hit = 0
+        for r in results:
+            if (r["result"] == fail and r["name"].startswith(e["segment"])
+                    and any(c in r["name"] for c in e["checks"])):
+                r["result"], r["known"] = KNOWN, e["why"]
+                hit += 1
+        if not hit:
+            results.append(dict(
+                name="known failure: %s" % e["segment"], result=fail,
+                why="none of its checks failed: the limit it documents is gone; "
+                    "take it out of KNOWN_FAILURES in tests/sitl/run.py"))
+    return results
 
 
 def markdown(summary):
@@ -86,6 +127,8 @@ def main(argv=None):
         if error is None:
             bus.say("sequence %s on %s" % (a.sequence, a.inner_loop))
             results = sequence.run(bus)
+            results = mark_known(results, KNOWN_FAILURES.get((a.sequence, a.inner_loop), ()),
+                                 sequence.FAIL)
     finally:
         if bus is not None:
             bus.close()
@@ -105,9 +148,10 @@ def main(argv=None):
             f.write(markdown(summary))
     bad = [r for r in results if r["result"] not in (sequence.PASS, sequence.NOTE)]
     notes = [r for r in results if r["result"] == sequence.NOTE]
-    print("%s: %s on %s, %d checks, %d not passed, %d notes, %.0f s" % (
+    known = [r for r in results if r["result"] == KNOWN]
+    print("%s: %s on %s, %d checks, %d not passed (%d of them known), %d notes, %.0f s" % (
         verdict.upper(), a.sequence, a.inner_loop, len(results) - len(notes), len(bad),
-        len(notes), summary["wall_s"]), flush=True)
+        len(known), len(notes), summary["wall_s"]), flush=True)
     for r in notes:
         print("  NOTE at %s s: %s" % (r["t"], {k: v for k, v in r.items()
                                                if k not in ("name", "result", "t")}))

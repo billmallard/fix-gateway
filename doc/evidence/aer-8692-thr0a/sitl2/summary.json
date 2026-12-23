@@ -1,0 +1,297 @@
+{
+ "sequence": "inner_loop",
+ "inner_loop": "sitl",
+ "verdict": "pass",
+ "wall_s": 430.2,
+ "checks": [
+  {
+   "name": "ILMSG",
+   "result": "note",
+   "t": 111.8,
+   "ILMSG": "No altitude datum yet"
+  },
+  {
+   "name": "ENG: ILENG true",
+   "result": "pass",
+   "t": 113.5,
+   "s": 0.1,
+   "limit_s": 3.0,
+   "msg": ""
+  },
+  {
+   "name": "ENG: ILLAT and ILVERT echo the targets held",
+   "result": "pass",
+   "t": 113.8,
+   "s": 0.3,
+   "limit_s": 2.0,
+   "ILLAT": "HDG 38.0 20",
+   "ILVERT": "ALT 1300"
+  },
+  {
+   "name": "right 90: ILLAT echoes HDG 128.0 20",
+   "result": "pass",
+   "t": 113.9,
+   "s": 0.1,
+   "limit_s": 2.0,
+   "ILLAT": "HDG 128.0 20"
+  },
+  {
+   "name": "right 90: ILROLL past +5 deg",
+   "result": "pass",
+   "t": 114.4,
+   "s": 0.5,
+   "limit_s": 3.0,
+   "ILROLL": 20.0
+  },
+  {
+   "name": "right 90: the airplane banks past +10 deg",
+   "result": "pass",
+   "t": 114.4,
+   "s": 0.0,
+   "limit_s": 10.0,
+   "ROLL": 22.24,
+   "ILROLL": 20.0
+  },
+  {
+   "name": "right 90: ILROLL and ROLL agree in sign",
+   "result": "pass",
+   "t": 114.4,
+   "ROLL": 22.24,
+   "ILROLL": 20.0
+  },
+  {
+   "name": "right 90: on heading 128 within 5 deg",
+   "result": "pass",
+   "t": 129.8,
+   "s": 15.38,
+   "limit_s": 60.0,
+   "heading": 123.2
+  },
+  {
+   "name": "right 90: wings level within 5 deg",
+   "result": "pass",
+   "t": 129.8,
+   "s": 0.0,
+   "limit_s": 20.0,
+   "ROLL": 4.72
+  },
+  {
+   "name": "right 90: bank never past 30 deg",
+   "result": "pass",
+   "t": 129.8,
+   "worst_deg": 23.6
+  },
+  {
+   "name": "left back to 038: ILLAT echoes HDG 38.0 20",
+   "result": "pass",
+   "t": 129.9,
+   "s": 0.1,
+   "limit_s": 2.0,
+   "ILLAT": "HDG 38.0 20"
+  },
+  {
+   "name": "left back to 038: ILROLL past -5 deg",
+   "result": "pass",
+   "t": 130.4,
+   "s": 0.5,
+   "limit_s": 3.0,
+   "ILROLL": -20.0
+  },
+  {
+   "name": "left back to 038: the airplane banks past -10 deg",
+   "result": "pass",
+   "t": 130.4,
+   "s": 0.0,
+   "limit_s": 10.0,
+   "ROLL": -18.52,
+   "ILROLL": -20.0
+  },
+  {
+   "name": "left back to 038: ILROLL and ROLL agree in sign",
+   "result": "pass",
+   "t": 130.4,
+   "ROLL": -18.52,
+   "ILROLL": -20.0
+  },
+  {
+   "name": "left back to 038: on heading 038 within 5 deg",
+   "result": "pass",
+   "t": 144.7,
+   "s": 14.38,
+   "limit_s": 60.0,
+   "heading": 42.9
+  },
+  {
+   "name": "left back to 038: wings level within 5 deg",
+   "result": "pass",
+   "t": 144.7,
+   "s": 0.0,
+   "limit_s": 20.0,
+   "ROLL": -4.81
+  },
+  {
+   "name": "left back to 038: bank never past 30 deg",
+   "result": "pass",
+   "t": 144.7,
+   "worst_deg": 24.5
+  },
+  {
+   "name": "climb 500 fpm, 300 ft up: ILVERT echoes VS 500 1600",
+   "result": "pass",
+   "t": 144.8,
+   "s": 0.1,
+   "limit_s": 2.0,
+   "ILVERT": "VS 500 1600"
+  },
+  {
+   "name": "climb 500 fpm, 300 ft up: the airplane's VS past +250 fpm",
+   "result": "pass",
+   "t": 147.4,
+   "s": 2.52,
+   "limit_s": 15.0,
+   "VS": 271.0,
+   "ILPITCH": 0.67
+  },
+  {
+   "name": "ILMSG",
+   "result": "note",
+   "t": 162.8,
+   "ILMSG": "VS refused: no heartbeat"
+  },
+  {
+   "name": "climb 500 fpm, 300 ft up: at 1600 ft within 50 ft",
+   "result": "pass",
+   "t": 178.2,
+   "s": 30.83,
+   "limit_s": 120.0,
+   "ALT": 1550.5
+  },
+  {
+   "name": "climb 500 fpm, 300 ft up: holds 1600 ft for 10 s",
+   "result": "pass",
+   "t": 188.2,
+   "worst_ft": 49.5,
+   "VS": 41.0
+  },
+  {
+   "name": "climb 500 fpm, 300 ft up: never past 1600 ft by 100 ft",
+   "result": "pass",
+   "t": 188.2,
+   "overshoot_ft": 0.0
+  },
+  {
+   "name": "descend 500 fpm, back to 1300 ft: ILVERT echoes VS -500 1300",
+   "result": "pass",
+   "t": 188.3,
+   "s": 0.1,
+   "limit_s": 2.0,
+   "ILVERT": "VS -500 1300"
+  },
+  {
+   "name": "descend 500 fpm, back to 1300 ft: the airplane's VS past -250 fpm",
+   "result": "pass",
+   "t": 191.1,
+   "s": 2.82,
+   "limit_s": 15.0,
+   "VS": -251.0,
+   "ILPITCH": -6.58
+  },
+  {
+   "name": "descend 500 fpm, back to 1300 ft: at 1300 ft within 50 ft",
+   "result": "pass",
+   "t": 222.8,
+   "s": 31.67,
+   "limit_s": 120.0,
+   "ALT": 1349.8
+  },
+  {
+   "name": "descend 500 fpm, back to 1300 ft: holds 1300 ft for 10 s",
+   "result": "pass",
+   "t": 232.9,
+   "worst_ft": 49.8,
+   "VS": 4.0
+  },
+  {
+   "name": "descend 500 fpm, back to 1300 ft: never past 1300 ft by 100 ft",
+   "result": "pass",
+   "t": 232.9,
+   "overshoot_ft": 0.0
+  },
+  {
+   "name": "hold 1300 ft for 60 s: ILVERT echoes ALT 1300",
+   "result": "pass",
+   "t": 233.0,
+   "s": 0.1,
+   "limit_s": 2.0,
+   "ILVERT": "ALT 1300"
+  },
+  {
+   "name": "ILMSG",
+   "result": "note",
+   "t": 261.8,
+   "ILMSG": "ALT refused: no heartbeat"
+  },
+  {
+   "name": "hold 1300 ft for 60 s: within 100 ft of 1300 ft",
+   "result": "pass",
+   "t": 293.0,
+   "worst_ft": 43.9,
+   "VS": 6.0
+  },
+  {
+   "name": "descend 500 fpm after the 60 s hold, to 1000 ft: ILVERT echoes VS -500 1000",
+   "result": "pass",
+   "t": 293.6,
+   "s": 0.6,
+   "limit_s": 2.0,
+   "ILVERT": "VS -500 1000"
+  },
+  {
+   "name": "descend 500 fpm after the 60 s hold, to 1000 ft: the airplane's VS past -250 fpm",
+   "result": "known",
+   "t": 308.6,
+   "s": null,
+   "limit_s": 15.0,
+   "VS": -3.0,
+   "ILPITCH": -3.5,
+   "known": "ArduPlane pitch-only: TECS's throttle integrator winds up while its throttle drives nothing, and a clipped throttle demand freezes the height demand (AP_TECS.cpp 1295-1302), so a descent after a level hold never starts. No parameter cures it on the SR22 (THR0, AER-8617; doc/flight_guidance.md 4.7)"
+  },
+  {
+   "name": "descend 500 fpm after the 60 s hold, to 1000 ft: at 1000 ft within 50 ft",
+   "result": "known",
+   "t": 428.6,
+   "s": null,
+   "limit_s": 120.0,
+   "ALT": 1343.7,
+   "known": "ArduPlane pitch-only: TECS's throttle integrator winds up while its throttle drives nothing, and a clipped throttle demand freezes the height demand (AP_TECS.cpp 1295-1302), so a descent after a level hold never starts. No parameter cures it on the SR22 (THR0, AER-8617; doc/flight_guidance.md 4.7)"
+  },
+  {
+   "name": "descend 500 fpm after the 60 s hold, to 1000 ft: never past 1000 ft by 100 ft",
+   "result": "pass",
+   "t": 428.6,
+   "overshoot_ft": 0.0
+  },
+  {
+   "name": "DISENG: ILENG false",
+   "result": "pass",
+   "t": 428.7,
+   "s": 0.1,
+   "limit_s": 3.0
+  },
+  {
+   "name": "DISENG: no target held",
+   "result": "pass",
+   "t": 428.7,
+   "s": 0.0,
+   "ILLAT": "",
+   "ILVERT": ""
+  },
+  {
+   "name": "DISENG: no message of its own on ILMSG",
+   "result": "pass",
+   "t": 429.7,
+   "ILMSG": "",
+   "before": ""
+  }
+ ]
+}

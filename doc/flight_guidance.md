@@ -330,6 +330,14 @@ follows:
   so it is a setting of the inner loop's in `guidance.yaml`, measured per airframe. AFC8b's number
   is the SR22's under SITL, with ArduPlane on the throttle. THR0 re-measures the lag and the
   capture overshoot pitch-only (section 4.7).
+
+  **Design state, THR0 (AER-8617, 2026-12-22; report in maos-workspace `makerplane/briefs/thr0_pitch_only_inner_loop_spike.md`).** No
+  pitch-only ArduPlane configuration has a lag to set tau from. On X-Plane's SR22, with the best
+  setting THR0 found (`TECS_INTEG_GAIN 0`), the lag ran 26-57 s; with the stock tune a descent
+  after a level hold never starts, so it has no lag at all. **tau stays 11.6 s** (twice AFC8b's
+  throttle-on 5.8 s) as the design value for an inner loop that meets section 11's yardstick. It
+  is unmet by ArduPlane pitch-only, not a number to widen. Every capture that completed overshot
+  0-8 ft on SITL's model and 1 ft on the SR22, well inside the 50 ft budget (D5).
 - **The target never passes `ALTSEL`.** The `VS` request carries `ALTSEL` as its limit, so even a
   guidance computer that stops mid-capture leaves the inner loop holding `ALTSEL`, not climbing.
 - **Overshoot budget: 50 ft** (proposal, D5). AFC8b's capture with no rate limit overshot 4.6 m
@@ -411,6 +419,35 @@ So IAS stays out of `APCAPS`, and **row THR0 probes ArduPlane as a pitch-only in
 the throttle held where a pilot would set it, before SITLAP1's numbers are taken as the design's.
 If ArduPlane's TECS cannot fly pitch-only cleanly, that is a driver for decision D7 (our own inner
 loop), and the ArduPlane implementation stays a bench tool.
+
+**Design state, THR0 (AER-8617, 2026-12-22; report in maos-workspace `makerplane/briefs/thr0_pitch_only_inner_loop_spike.md`): it cannot.**
+With the throttle a pass-through of the pilot's lever, TECS still computes a throttle demand. That
+demand drives nothing, so the energy error it should remove never goes away, and its integrator
+winds to its limit (`TEC3.I` pinned at -0.500 in SITL's log). The demand clips at idle, and while
+it is clipped TECS freezes its height demand (`AP_TECS.cpp` 1295-1302 at fb773567). The pilot sees
+the FMA read `VS -500` with `ALT` armed and the airplane stay level. A climb flies; **a descent
+after a level hold does not start at all**. On SITL's model, stock pitch-only flew VS +500 at 78%
+of the rate, VS -1,000 at 26%, VS -500 after a hold at 0%, and held 239 ft above the commanded
+altitude.
+
+- **No parameter cures it on the SR22.** `TECS_SINK_MIN 5` (FGCCI's `inner_loop.parm`) helps only
+  a descent flown seconds after a climb, before the integrator has wound; after a hold it does
+  nothing. `THR_MIN -100` is inert without reverse thrust. `TECS_INTEG_GAIN 0` matched the
+  throttle-on numbers on SITL's model, but on X-Plane's SR22 (session `ce316327b61d`) it flew VS
+  +500 at 52%, VS -1,000 at 26% and VS -500 at 24%, with a lag of 26-57 s and no descending
+  capture. The integrator clamp is recomputed from the instantaneous demand (`AP_TECS.cpp`
+  780-792), so a saturated proportional term still drags a zero-gain integrator to its limit, and
+  the same gain scales the pitch loop's integrator (`:1077`). Either fix is a change to TECS's
+  code (section 10).
+- **IAS on pitch works pitch-only on both models**: `GUIDED_CHANGE_SPEED` at `TECS_SPDWEIGHT 2`
+  held a 10 kt step within 0.12 m/s on the SR22. It still stays out of `APCAPS`: the mode switch is
+  a parameter write in flight, it is a different TECS mode from the VS and ALT the guidance
+  computer flies, and FGCSPD's protection does not exist yet (section 6).
+- **FGCCI flies the failing case** (THR0a, fix-gateway#654): its inner-loop sequence holds `ALT`
+  for 60 s and then descends at 500 fpm. The stand-in passes it. On ArduPlane SITL it is a known
+  failure, reported in the CI job and not failing it, so the gate states ArduPlane's limit and a
+  future inner loop has to pass it (Bill, 2026-12-22, AER-8680). If ArduPlane ever flies it, the
+  job fails until the entry is removed (`tests/sitl/run.py` `KNOWN_FAILURES`).
 
 ## 5. Flight director commands
 
@@ -510,6 +547,14 @@ of those were taken with ArduPlane on the throttle, so THR0 re-measures them pit
 are proposals, tuned in SITLAP1 against the stand-in and SITL, and fixed by decision D5. A mistrack
 gives `APMSG` and a CAS caution, `AP MISTRACK` (section 9.6). It does not disengage by itself: a
 mistrack in turbulence is not a failure.
+
+**Design state, THR0 (AER-8617, 2026-12-22): the windows need no change.** With the one setting
+that flew on SITL's model, every VS and hold sample after 15 s was inside them in every run at a
+40-50% lever. Stock pitch-only ArduPlane trips the VS window on every descent and the hold window
+after one, and on the SR22 even that setting tripped the VS window on all three rates. So the
+windows detect the pitch-only failure (section 4.7) as built: SITLAP1's xp3 reported it as
+`VS mistrack: +4 fpm, not -200`. While ArduPlane is the pitch-only inner loop, FGCMON should
+expect `AP MISTRACK` on descents, and that is the monitor working, not a nuisance trip.
 
 The moving-target row came from the X-Plane soak (FGCMON, run xp2): NAV wound its intercept track
 back toward the course at about 1 deg/s, the airplane followed 9 to 11 deg behind in a steady bank
@@ -832,8 +877,9 @@ What drives it:
 - **Not a driver any more: release on command loss.** ArduPlane has no "release" failsafe, but
   with level 1 in the clutch driver (section 9.5) no inner loop needs one. This bullet was a driver
   in the first draft; Safety and Compliance's review (F3) removed it.
-- **Pitch-only control with the pilot's throttle** (section 4.7): if THR0 shows TECS does it
-  poorly, ours would be built for it.
+- **Pitch-only control with the pilot's throttle** (section 4.7). THR0 (AER-8617) showed TECS
+  cannot do it as shipped and cannot be tuned to: its throttle integrator winds up, and a descent
+  after a level hold never starts. Ours would be built for it. **This is now a driver.**
 - **Per-airframe tuning**, which ArduPlane's AUTOTUNE does today: AFC8b found the stock gains far
   off (roll feed-forward 0.24 to 0.95, pitch 0.60 to 1.36) and AUTOTUNE fixed both axes in 3.9
   minutes. Ours would need a tuning method of comparable effort for a builder, which is real work.
@@ -844,7 +890,11 @@ turns; VS within 5% climbing and 14% descending; an altitude hold within 1.1 m f
 worse than 5.8 s. Those numbers were taken with ArduPlane on the throttle (section 4.7). An inner
 loop of ours that flies pitch-only is judged like for like: against ArduPlane's pitch-only numbers
 from THR0, re-flown in the same session as ours, so neither side is measured against numbers the
-other never had to meet. **ArduPlane SITL stays the inner loop for SITLAP1 (fix-gateway#594) and SITLNAV1
+other never had to meet. THR0's pitch-only numbers (section 4.7; report in
+maos-workspace `makerplane/briefs/thr0_pitch_only_inner_loop_spike.md`) are that baseline: stock, a descent after a hold does not
+start; with `TECS_INTEG_GAIN 0` on the SR22, VS at 24-52% of the rate and a lag of 26-57 s. Its kit
+(`thr0_fly.py`, with `--throttle-on` for the control) flies ours and ArduPlane in one session
+and scores both with one analyzer. **ArduPlane SITL stays the inner loop for SITLAP1 (fix-gateway#594) and SITLNAV1
 (fix-gateway#595)** whatever is decided.
 
 ## 12. A later stage

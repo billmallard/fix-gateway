@@ -94,7 +94,7 @@ def test_the_stock_config_wires_both_wind_stages_after_trackm():
     funcs = _stock_functions()
     outputs = [f["output"] for f in funcs]
     trackm = outputs.index("TRACKM")
-    triangle = outputs.index(["WINDSPD", "WINDDIR"])
+    triangle = outputs.index(["WINDSPD", "WINDDIR", "WINDHELD"])
     components = outputs.index(["HWIND", "XWIND"])
     assert trackm < triangle < components
     assert funcs[triangle]["function"] == "wind_triangle"
@@ -121,7 +121,7 @@ def stock_wind(database, monkeypatch):
 
     clock = Clock()
     monkeypatch.setattr(fixgw.plugins.compute, "_now", clock)
-    wanted = ("TRACKM", ["WINDSPD", "WINDDIR"], ["HWIND", "XWIND"])
+    wanted = ("TRACKM", ["WINDSPD", "WINDDIR", "WINDHELD"], ["HWIND", "XWIND"])
     functions = [f for f in _stock_functions() if f["output"] in wanted]
     assert len(functions) == 3
     pl = fixgw.plugins.compute.Plugin("compute", {"functions": functions}, {})
@@ -322,3 +322,63 @@ def test_a_wind_from_a_bad_input_is_never_held(stock_wind):
     db.write("ROLL", 30.0)
     assert db.read("WINDDIR")[0] == pytest.approx(270.0, abs=5.0)
     assert db.read("WINDSPD")[0] == pytest.approx(20.0, abs=2.0)
+
+
+# --- WINDHELD: which bad wind is out (GLIDE-WIND, fix-gateway#638) ----------
+
+
+def _held(db):
+    """WINDHELD's (value, old, bad, fail)."""
+    v = db.read("WINDHELD")
+    return (v[0], v[2], v[3], v[4])
+
+
+def test_windheld_is_true_through_a_turn_and_the_settle_then_false(stock_wind):
+    db, clock = stock_wind
+    _fly(db, clock, 6.0, alat=0.0)
+    assert _bad(db) == [] and _held(db) == (False, False, False, False)
+    _turn(db, clock, 10.0, head=20.0)
+    assert _bad(db) == ["WINDSPD", "WINDDIR", "HWIND", "XWIND"]
+    assert db.read("WINDDIR")[0] == pytest.approx(270.0, abs=5.0)  # the held wind
+    assert _held(db) == (True, False, False, False)
+    _fly(db, clock, 3.0, alat=0.0)  # rolled out, settling: still held
+    assert _held(db) == (True, False, False, False)
+    _fly(db, clock, 3.0, alat=0.0)
+    assert _bad(db) == [] and _held(db) == (False, False, False, False)
+
+
+def test_windheld_is_false_in_a_turn_with_nothing_held(stock_wind):
+    # Into a bank from start: the phantom wind goes out under bad, and
+    # WINDHELD says it is not the held one.
+    db, clock = stock_wind
+    _turn(db, clock, 6.0, head=20.0)
+    assert db.read("WINDDIR")[0] == pytest.approx(109.0, abs=5.0)  # the phantom
+    assert db.read("WINDSPD")[3] is True
+    assert _held(db) == (False, False, False, False)
+
+
+def test_windheld_fails_with_the_wind_and_stays_false_after(stock_wind):
+    db, clock = stock_wind
+    _fly(db, clock, 6.0, alat=0.0)
+    _turn(db, clock, 2.0, head=20.0)
+    assert _held(db)[0] is True
+    db.get_raw_item("TAS").fail = True
+    assert db.read("WINDSPD")[4] is True
+    assert _held(db)[3] is True
+    db.get_raw_item("TAS").fail = False
+    # The failure dropped the held wind: the turn now sends the phantom.
+    _turn(db, clock, 2.0, head=20.0)
+    assert db.read("WINDDIR")[0] == pytest.approx(109.0, abs=5.0)
+    assert _held(db) == (False, False, False, False)
+
+
+def test_windheld_carries_a_bad_input(stock_wind):
+    # The held wind is out, but a bad input makes the wind bad for a reason
+    # the turn does not explain: WINDHELD is true and bad, so glide does not
+    # use it.
+    db, clock = stock_wind
+    _fly(db, clock, 6.0, alat=0.0)
+    db.get_raw_item("HEAD").bad = True
+    _turn(db, clock, 2.0, head=20.0)
+    assert db.read("WINDDIR")[0] == pytest.approx(270.0, abs=5.0)
+    assert _held(db) == (True, False, True, False)
