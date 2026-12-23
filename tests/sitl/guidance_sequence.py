@@ -59,7 +59,8 @@ POLL_S = base.POLL_S
 CAPS = "AP,FD,LVL,HDG,NAV,VS,ALT,DISC"  # section 6: stage 1 (D3), FGCFD's FD, SITLNAV1's NAV
 CAPS_WAIT_S = 60.0
 TAKE_S = 3.0            # 7.1: taken within 2 s; shown within a poll of that
-SHOWN_LAG_S = 0.5       # APENG true with ILENG not true: at most a tick or two
+SYNC_FPM = 150.0        # D2: VSSEL to 100 fpm of the rate, plus a poll's change
+SHOWN_LAG_S = 0.5      # APENG true with ILENG not true: at most a tick or two
 MODE_LAG_S = 2.5        # a mode shown that the inner loop's target disagrees with
 TURNS = (90, -120)      # deg of bug, as SITLAP1's bench session
 BANK_EXPECT_S = 5.0     # 7.2: bank toward the target, half the limit, in 5 s
@@ -93,6 +94,16 @@ LVL_BANK_DEG = 3.0      # 4.6: level is a bank under 3 deg
 LVL_FPM = 200.0
 LVL_WORSE_DEG = 10.0    # after LVL is taken, the bank never grows past this
 DISC_CLEAR_S = 8.0      # APDISC's pilot alert clears itself (pilot_disc_s 5)
+
+
+def synced(vssel, rates):
+    """D2: ``VSSEL`` is a rate to 100 fpm, within SYNC_FPM of one of the VS
+    readings from the press to APENG. The guidance computer syncs from the VS
+    it reads at the press; an airplane still pitching up reads VS hundreds of
+    fpm higher by APENG (fix-gateway#651: VSSEL 200 from VS 244, 409 at APENG).
+    """
+    return (vssel is not None and vssel % 100 == 0
+            and any(abs(vssel - vs) <= SYNC_FPM for vs in rates))
 
 
 def target(text):
@@ -237,8 +248,10 @@ class Sequence(base.Sequence):
         t0 = self.bus.now()
         self.set("HEADBUG", float(round(self.num("HEAD")) % 360))
         self.set("ALTSEL", int(round(self.num("ALT") / 100.0) * 100 + CLIMB))
+        rates = [self.num("VS")]    # VS from the press to APENG: the sync is from one of them
         self.press("AP")
-        took = self.until(lambda: self.bus.read("APENG") is True, TAKE_S)
+        took = self.until(lambda: self.bus.read("APENG") is True, TAKE_S,
+                          lambda: rates.append(self.num("VS")))
         self.check("AP: APENG true", took is not None, s=took, limit_s=TAKE_S,
                    APMSG=self.text("APMSG"), ILMSG=self.text("ILMSG"))
         if took is None:
@@ -246,10 +259,10 @@ class Sequence(base.Sequence):
         lat, vert = self.text("APLAT"), self.text("APVERT")
         self.check("AP: engaged in ROL and VS", (lat, vert) == ("ROL", "VS"),
                    APLAT=lat, APVERT=vert)
-        vs, vssel, altsel = self.num("VS"), self.bus.read("VSSEL"), self.bus.read("ALTSEL")
-        self.check("AP: VSSEL synced to the rate, to 100 fpm",
-                   vssel is not None and vssel % 100 == 0 and abs(vssel - vs) <= 150,
-                   VSSEL=vssel, VS=vs)
+        rates.append(self.num("VS"))
+        vssel, altsel = self.bus.read("VSSEL"), self.bus.read("ALTSEL")
+        self.check("AP: VSSEL synced to the rate, to 100 fpm", synced(vssel, rates),
+                   VSSEL=vssel, VS=rates[-1], VS_from=min(rates), VS_to=max(rates))
         armed = "ALT" if vssel and (altsel - self.num("ALT")) * vssel > 0 else ""
         self.check("AP: APVERTARM %r" % armed, self.text("APVERTARM") == armed,
                    APVERTARM=self.text("APVERTARM"), VSSEL=vssel, ALTSEL=altsel)
