@@ -6,8 +6,8 @@
 """ArduPlane behind the inner-loop interface (``fixgw.inner_loop``).
 
 With ``inner_loop: true`` in ``connections/mavlink.yaml`` the MAVLink plugin
-is not an autopilot source: its AFC7 adapter stays off, it writes no ``AP*``
-key, and it flies what the guidance computer asks on ``ILCMD``. Everything
+flies what the guidance computer asks on ``ILCMD``. It is never an autopilot
+source and writes no ``AP*`` key (FGCSRC retired its AFC7 adapter). Everything
 ArduPilot-specific stays in this file, per AFC8 and AFC8b's measurements:
 
 - ``ENG`` is GUIDED, ``DISENG`` is MANUAL. The plugin never arms or disarms
