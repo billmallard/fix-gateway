@@ -145,6 +145,27 @@ def test_hdg_is_unchanged_a_bug_chased_11_deg_behind_is_still_ap_mistrack(flight
     assert "HDG mistrack: 11 deg off" in tripped, tripped[:3]
 
 
+
+def test_navs_capture_on_a_lagging_airplane_is_not_ap_mistrack(database):
+    """NAV from HDG, 2 nm off the leg, on an airplane that banks half as hard:
+    it lags the winding intercept by up to about 16 deg, banked toward it. The
+    hold rule alone said "GPS mistrack: 15 deg off"; the ruling says nothing."""
+    from tests.plugins.guidance.test_nav import NavFlight, route_two_turns
+    f = NavFlight(database, route_two_turns(), start_nm=1.0, offset_nm=2.0, heading=135.0,
+                  standin=Laggard)
+    f.set("HEADBUG", 135.0)
+    f.engage()
+    f.press("HDG")
+    f.until(lambda: f.r("APLAT") == "HDG", 3.0)
+    f.press("NAV")
+    tripped = []
+    for _ in range(2400):       # 240 s: armed, the capture, the leg
+        f.step()
+        if f.r("APMISTRK"):
+            tripped.append(f.r("APMSG"))
+    assert f.r("APLAT") == "GPS"
+    assert not tripped, sorted(set(tripped))
+
 def replay_capture(w, moving_ok):
     """xp2's NAV capture, 05:52Z: the intercept target winding from 101 deg
     toward the 45 deg course at 1 deg/s, the track 11 deg behind it, the
