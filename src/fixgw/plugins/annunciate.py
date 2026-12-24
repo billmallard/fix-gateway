@@ -20,14 +20,9 @@
 #  True Airspeed could be done also.
 
 import operator
-import time
 from collections import OrderedDict
 import fixgw.database as database
 import fixgw.plugin as plugin
-
-
-def _now():
-    return time.monotonic()
 
 
 def _holds(condition, operand_value):
@@ -215,12 +210,14 @@ class AnnunciateItem(object):
         if b or self.start_bypass_latch:
             self.item.annunciate = False
         else:
-            if self.warmup is not None and self.warmup.holding():
-                self.low_latch = False
-            elif self.low_set_point:
+            lp = None
+            if self.low_set_point:
                 lp = self.plugin.db_read(self.low_set_point)
                 if lp is None:
                     lp = self.item.min
+            if self.warmup is not None and self.warmup.holding(x, lp):
+                self.low_latch = False
+            elif self.low_set_point:
                 if x[0] < lp or (x[0] < (lp + self.deadband) and self.low_latch):
                     self.low_latch = True
                 else:
@@ -259,61 +256,47 @@ class AnnunciateItem(object):
 
 
 class Warmup(object):
-    """Hold an item's low alarm for a warm-up period after engine start.
+    """Hold an item's low alarm from engine start until that item is warm.
 
     A cold engine reads below its low CHT and EGT alarms for its first
-    minutes, so those alarms wait ``seconds`` from engine start (Bill,
-    AER-6137).  Only the low side waits: a high alarm is live throughout.
+    minutes.  From engine start, each item's low alarm waits until that
+    item first reads above its low set point plus the deadband, or until
+    the aircraft is no longer on the ground, whichever comes first (Bill,
+    AER-8763, replacing AER-6137's fixed 30 s, which a cold morning
+    outlasted).  A cold engine raises nothing while it warms, however long
+    that takes; a cylinder that never warms alarms at the start of the
+    take-off roll.  Only the low side waits: a high alarm is live
+    throughout.
 
     Engine start is the ``start`` condition (``TACH1 >= 500``) becoming
     true while every ``on_ground`` condition (``IAS < IAS.Vgnd``) holds.
     Both are judged as cond_bypass conditions are, so an old, bad or
-    failed input never starts the timer.  A start condition that was not
-    known to hold before (no reading yet, or an untrusted one) counts as
-    stopped, so an engine started before the gateway was up still gets
-    its warm-up; the on-ground condition keeps a restarted gateway or a
-    recovered tach in flight from starting one.
+    failed input never starts the hold, and an on-ground condition that
+    stops holding, or can no longer be trusted, ends it.  A start condition
+    that was not known to hold before (no reading yet, or an untrusted one)
+    counts as stopped, so an engine started before the gateway was up is
+    still held; the on-ground condition keeps a restarted gateway or a
+    recovered tach in flight from starting a hold.
 
-    ``seconds`` is a number or a FIX value (``TACH1.warmup``) read at each
-    evaluation, so the configurator sets it; ``default`` stands in while
-    that value is unset.  The timer runs from the start's own callback, so
-    it does not wait for the item's next write.
+    ``seconds`` and ``default``, the old fixed period, are accepted and
+    ignored: an install's edited annunciate.yaml still carries them.
     """
 
     def __init__(self, owner, spec):
         self.owner = owner
-        for name in ("start", "seconds"):
-            if name not in spec:
-                raise ValueError(
-                    "No {} given for warm-up: {}".format(name, owner.key)
-                )
+        if "start" not in spec:
+            raise ValueError("No start given for warm-up: {}".format(owner.key))
         self.start = owner._parse_condition(spec["start"])
         on_ground = spec.get("on_ground") or []
         if isinstance(on_ground, str):
             on_ground = [on_ground]
         self.on_ground = [owner._parse_condition(c) for c in on_ground]
-        self.seconds = self._parse_seconds(spec["seconds"])
-        default = spec.get("default")
-        self.default = None if default is None else float(default)
+        self.legacy = "seconds" in spec or "default" in spec
         self.spec = spec
         self.running = False
-        self.started = None
+        self.hold = False
         self.start_key = self.start[0].key
         owner.plugin.db_callback_add(self.start_key, self.watch)
-
-    def _parse_seconds(self, token):
-        if isinstance(token, (int, float)) and not isinstance(token, bool):
-            return float(token)
-        name, _, aux = str(token).partition(".")
-        try:
-            ref = self.owner.plugin.db_get_item(name) if aux else None
-        except KeyError:
-            ref = None
-        if ref is None or aux not in ref.aux:
-            raise ValueError(
-                "Unknown value {} for warm-up seconds: {}".format(token, self.owner.key)
-            )
-        return (ref, aux)
 
     def watch(self, k, x, udata):
         if "." in k:  # an aux of the start key, not a reading
@@ -325,21 +308,23 @@ class Warmup(object):
             and not self.running
             and all(_holds(c, operand) for c in self.on_ground)
         ):
-            self.started = _now()
+            self.hold = True
         self.running = running
 
-    def period(self):
-        """The warm-up length in seconds, never negative."""
-        if isinstance(self.seconds, tuple):
-            ref, aux = self.seconds
-            value = ref.get_aux_value(aux)
-            value = self.default if value is None else value
-        else:
-            value = self.seconds
-        return max(0.0, value or 0.0)
-
-    def holding(self):
-        return self.started is not None and _now() - self.started < self.period()
+    def holding(self, x, low_point):
+        """True while the low alarm still waits.  ``x`` is the item's
+        reading, ``low_point`` its low set point; a reading above it plus
+        the deadband, or the aircraft off the ground, ends the hold for
+        good, until the next engine start."""
+        if not self.hold:
+            return False
+        operand = self.owner._operand_value
+        if not all(_holds(c, operand) for c in self.on_ground):
+            self.hold = False
+        elif low_point is not None and not (x[2] or x[3] or x[4]):
+            if x[0] > low_point + self.owner.deadband:
+                self.hold = False
+        return self.hold
 
     def stop(self):
         self.owner.plugin.db_callback_del(self.start_key, self.watch)
@@ -451,6 +436,13 @@ class Plugin(plugin.PluginBase):
                 self.items.append(
                     AnnunciateItem(self, self.config["defaults"], itemdef)
                 )
+        if any(getattr(i, "warmup", None) is not None and i.warmup.legacy
+               for i in self.items):
+            # An edited annunciate.yaml from before AER-8763 still names the
+            # fixed period; the hold now ends when the item is warm.
+            self.log.warning("warm-up seconds and default are no longer "
+                             "used: a low alarm waits until its item is warm "
+                             "or the aircraft leaves the ground")
 
     def stop(self):
         for item in self.items:

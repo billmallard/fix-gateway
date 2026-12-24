@@ -16,9 +16,9 @@ Coverage:
     each evaluation; an unset value never bypasses (AER-4619)
   - Start bypass: no annunciation until value first rises above low setpoint
   - start_bypass: no (YAML False) does not arm the start latch
-  - warmup: the low alarm waits a period from engine start, given as a
-    number or a FIX value; malformed specs are refused; stop() removes
-    the start watcher (AER-6137)
+  - warmup: the low alarm waits from engine start until the item is warm
+    or the aircraft leaves the ground; malformed specs are refused; stop()
+    removes the start watcher (AER-6137, AER-8763)
   - stop(): callbacks removed, flag no longer updated after shutdown
   - get_status(): item count reported correctly
 """
@@ -708,14 +708,14 @@ def test_shipped_annunciate_config_alerts_altsel_at_200_ft():
 _WARMUP = {
     "start": "TACH1 >= 500",
     "on_ground": "IAS < IAS.Vgnd",
-    "seconds": 30,
 }
 
 
 class TestWarmup(unittest.TestCase):
-    """The warmup option holds the low alarm for a period from engine start
-    (AER-6137).  The shipped CHT/EGT items are tested on the real config in
-    test_annunciate_warmup.py."""
+    """The warmup option holds the low alarm from engine start until the
+    item reads above its low set point plus the deadband, or the aircraft
+    is no longer on the ground (AER-6137, AER-8763).  The shipped CHT/EGT
+    items are tested on the real config in test_annunciate_warmup.py."""
 
     def setUp(self):
         database.init(io.StringIO(DB_CONFIG))
@@ -724,42 +724,38 @@ class TestWarmup(unittest.TestCase):
         database.write("IAS.Vgnd", 40.0)
         database.write("IAS", 0.0)
         database.write("TACH1", 0.0)
-        self.t = 1000.0
-        self._real_now = annunciate._now
-        annunciate._now = lambda: self.t
-
-    def tearDown(self):
-        annunciate._now = self._real_now
 
     def flag(self):
         return database.read("OILP1")[1]
 
-    def test_literal_seconds(self):
-        _make_plugin([{"key": "OILP1", "warmup": _WARMUP}])
+    def test_held_until_warm(self):
+        p = _make_plugin([{"key": "OILP1", "warmup": _WARMUP}])
         database.write("TACH1", 800.0)
-        self.t += 29.0
         database.write("OILP1", 5.0)
         self.assertFalse(self.flag())
-        self.t += 2.0
+        database.write("OILP1", 10.0 + p.items[0].deadband + 0.5)  # warm
         database.write("OILP1", 5.0)
         self.assertTrue(self.flag())
+
+    def test_held_until_off_the_ground(self):
+        _make_plugin([{"key": "OILP1", "warmup": _WARMUP}])
+        database.write("TACH1", 800.0)
+        database.write("OILP1", 5.0)
+        self.assertFalse(self.flag())
+        database.write("IAS", 45.0)
+        database.write("OILP1", 5.0)
+        self.assertTrue(self.flag())
+
+    def test_a_failed_reading_does_not_end_the_hold(self):
+        _make_plugin([{"key": "OILP1", "warmup": _WARMUP}])
+        database.write("TACH1", 800.0)
+        item = database.get_raw_item("OILP1")
+        item.set(50.0, fail=True)  # a failed sensor's number is not warm
+        item.set(5.0, fail=False)
+        self.assertFalse(self.flag())
 
     def test_no_engine_start_no_hold(self):
         _make_plugin([{"key": "OILP1", "warmup": _WARMUP}])
-        database.write("OILP1", 5.0)
-        self.assertTrue(self.flag())
-
-    def test_negative_seconds_hold_nothing(self):
-        _make_plugin([{"key": "OILP1", "warmup": dict(_WARMUP, seconds=-5)}])
-        database.write("TACH1", 800.0)
-        database.write("OILP1", 5.0)
-        self.assertTrue(self.flag())
-
-    def test_unset_fix_value_without_default_holds_nothing(self):
-        spec = dict(_WARMUP, seconds="IAS.Vgnd")
-        _make_plugin([{"key": "OILP1", "warmup": spec}])
-        database.write("IAS.Vgnd", "None")
-        database.write("TACH1", 800.0)
         database.write("OILP1", 5.0)
         self.assertTrue(self.flag())
 
@@ -773,13 +769,17 @@ class TestWarmup(unittest.TestCase):
             self.assertFalse(self.flag(), on_ground)
             p.stop()
 
+    def test_old_seconds_and_default_are_accepted(self):
+        spec = dict(_WARMUP, seconds=30, default=30)
+        p = _make_plugin([{"key": "OILP1", "warmup": spec}])
+        self.assertTrue(p.items[0].warmup.legacy)
+        database.write("TACH1", 800.0)
+        database.write("OILP1", 5.0)
+        self.assertFalse(self.flag())
+
     def test_malformed_specs_are_refused(self):
         bad = [
             ({k: v for k, v in _WARMUP.items() if k != "start"}, "No start"),
-            ({k: v for k, v in _WARMUP.items() if k != "seconds"}, "No seconds"),
-            (dict(_WARMUP, seconds="NOPE.warmup"), "Unknown value"),
-            (dict(_WARMUP, seconds="IAS.nope"), "Unknown value"),
-            (dict(_WARMUP, seconds="thirty"), "Unknown value"),
         ]
         for spec, message in bad:
             with self.assertRaisesRegex(ValueError, message):
@@ -789,7 +789,7 @@ class TestWarmup(unittest.TestCase):
         p = _make_plugin([{"key": "OILP1", "warmup": _WARMUP}])
         p.stop()
         database.write("TACH1", 800.0)
-        self.assertIsNone(p.items[0].warmup.started)
+        self.assertFalse(p.items[0].warmup.hold)
 
     def test_str_reports_the_warmup(self):
         p = _make_plugin([{"key": "OILP1", "warmup": _WARMUP}])
