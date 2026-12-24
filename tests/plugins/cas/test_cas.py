@@ -118,7 +118,7 @@ def test_shipped_catalogue_loads_without_refusals(database):
     assert p.refused == []
     assert [m.entry.id for m in p.messages] == ["CASTEST", "APLINK", "APMISTRK",
                                                  "APMISCMP", "APLIMIT", "HDGFAIL",
-                                                 "NAVFAIL", "MAGOLD"]
+                                                 "NAVFAIL", "MAGOLD", "POSCHG"]
 
 
 def test_cas_test_is_an_advisory_held_until_acknowledged(database):
@@ -1045,3 +1045,57 @@ def test_thread_publishes_cas_test_on_the_real_loop(database):
     finally:
         p.stop()
     assert not p.thread.is_alive()
+
+
+# -- the position source change (SRC5a) ----------------------------------------
+
+def test_a_change_of_position_source_is_an_advisory_held_until_acknowledged(database):
+    """Every change of POSUSED is annunciated (roadmap 9.1, "Source selection
+    for position", (c)); the start's first choice is not a change."""
+    p = make(database)
+    past_test(p, database)
+    fresh(database, "POSUSED", 1)          # the select's first choice
+    step(p, 0.1)
+    assert "POSCHG" not in ids(database)
+    fresh(database, "POSUSED", 2)          # slot 1 lost its fix
+    step(p, 0.1)
+    assert (1, False, "POSCHG", "GPS SOURCE CHANGED") in lines(database)
+    step(p, 60.0)                          # latched: no change since, still shown
+    assert (1, False, "POSCHG", "GPS SOURCE CHANGED") in lines(database)
+    database.write("CASACK", database.read("CASSEQ")[0])
+    step(p, 0.1)
+    assert "POSCHG" not in ids(database)
+    fresh(database, "POSUSED", 1)          # back to slot 1: a change again
+    step(p, 0.1)
+    assert (1, False, "POSCHG", "GPS SOURCE CHANGED") in lines(database)
+
+
+def test_the_first_choice_is_not_a_change_before_its_event_is_applied(database):
+    # Seen in the real gateway (doc/evidence/aer-8764-possrc): compute's first
+    # POSUSED write lands, and an evaluation runs before its queued event
+    # reaches the plugin thread.
+    p = make(database)
+    past_test(p, database)
+    fresh(database, "POSUSED", 1)
+    p._evaluate(p.clock.t, polled=False)   # the event still queued
+    step(p, 0.1)
+    assert "POSCHG" not in ids(database)
+    fresh(database, "POSUSED", 2)
+    step(p, 0.1)
+    assert "POSCHG" in ids(database)
+
+
+def test_a_position_source_chosen_before_cas_started_is_not_a_change(database):
+    fresh(database, "POSUSED", 2)
+    p = make(database)
+    past_test(p, database)
+    step(p, 5.0)
+    assert "POSCHG" not in ids(database)
+
+
+def test_changed_needs_a_latch(database, caplog):
+    entry = {"id": "X", "level": "advisory", "text": "X", "when": {"changed": "POSUSED"}}
+    p = make(database, entries=[entry])
+    assert [m.entry.id for m in p.messages] == ["CASTEST"]
+    assert p.refused == ["X"]
+    assert any("changed needs latch: true" in r.getMessage() for r in caplog.records)

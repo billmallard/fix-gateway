@@ -27,6 +27,7 @@ from fixgw.database import read
 import fixgw.quorum as quorum
 import math
 import os
+import threading
 import time
 
 # Great-circle geodesy helpers live in fixgw.geo (FP2, fix-gateway#23) so the
@@ -43,6 +44,7 @@ from fixgw.geo import (
 # the onspeed plugin's ALT uses the same one.  BARO_PLAUSIBLE is re-exported.
 from fixgw.airdata import BARO_PLAUSIBLE, baro_offset_ft  # noqa: F401
 from fixgw.data_root import pack_path, pack_stamp
+from fixgw.position import missing_keys
 
 
 # The functions below cache each input's tuple from its last callback and OR
@@ -846,7 +848,14 @@ def bearingFunction(inputs, output, require_leader):
     return func
 
 
-def selectFunction(inputs, output, require_leader, unwritten=None, valid=None):
+def selectFunction(inputs, output, require_leader, unwritten=None, valid=None,
+                   group=None, auto=None):
+    if group is not None:
+        if unwritten is not None or valid is not None:
+            raise ValueError("select: a group select takes neither unwritten nor valid")
+        return groupSelect(inputs, output, group, auto, require_leader)
+    if auto is not None:
+        raise ValueError("select: auto needs a group")
     # inputs[0] is the selector key; inputs[1:] are the source options. The
     # selector's (rounded, clamped) value picks which source is copied to the
     # output, so ONE canonical key (e.g. CDI / COURSE) always carries the
@@ -912,6 +921,149 @@ def selectFunction(inputs, output, require_leader, unwritten=None, valid=None):
         # instead of showing a frozen or sourceless needle). Mirrors
         # wrap360Function's flag handling.
         _publish(o, src[0], src[2], src[3], src[4] or off, src[5])
+
+    return func
+
+
+AUTO_FIELDS = {"priority", "settle", "healthy", "min_fix"}
+
+
+def group_keys(group):
+    """Every source key of a group select, slot by slot."""
+    return [keys[n] for n in range(len(next(iter(group.values())))) for keys in group.values()]
+
+
+def groupSelect(inputs, output, group, auto, require_leader):
+    """The select for a group of keys that must come from one source (SRC5a,
+    fix-gateway#313; roadmap 9.1, "Source selection for position").
+
+    inputs: [selector]. group: {canonical key: [slot 1 key, slot 2 key, ...]},
+    one list per key, every list as long. output: the key that reports the
+    slot in use (POSUSED), written when it changes; 0 until one is chosen.
+
+    The selector's value, rounded, picks the slot: 1 to N pins it, healthy
+    or not, so the pilot's choice always wins; 0 is automatic. A selector
+    never written reads its database value (POSSRC's initial 0).
+
+    The whole group moves together: on a change of slot every canonical key
+    is copied from the new slot, value and flags, and while a slot is in use
+    each write to one of its keys is copied as it comes. A slot key no source
+    has written fails its canonical key, so it never keeps another slot's
+    value; a canonical key that has never been written stays unwritten, so a
+    reader's "never written" substitute still applies (gdl90_out's TALT for
+    GPS_ELLIPSOID_ALT, its assumed accuracy).
+
+    auto (needed for selector 0; without it, 0 holds the slot in use):
+      priority  the slots automatic may choose, best first (default all)
+      healthy   canonical keys a slot needs written and not old, bad or failed
+      min_fix   {canonical key: least value}: where the slot has written it,
+                it must be at least that and not old, bad or failed
+      settle    seconds a better slot must stay healthy before automatic
+                moves back to it from a healthy slot
+
+    Automatic moves off the slot in use as soon as it is unhealthy, to the
+    first healthy slot in priority order, and returns to a better slot only
+    after it has been healthy for `settle` seconds, so a flickering receiver
+    cannot make the selection flap. With no slot healthy it holds the slot in
+    use, whose own flags already say why, and the canonical keys keep showing
+    them; before any slot has been chosen it copies nothing."""
+    if len(inputs) != 1 or not isinstance(inputs[0], str):
+        raise ValueError("select: a group select has one input, the selector key")
+    if not isinstance(group, dict) or not group:
+        raise ValueError("select: group maps each canonical key to its slot keys")
+    lists = list(group.values())
+    count = len(lists[0])
+    if count < 1 or any(not isinstance(v, list) or len(v) != count
+                        or not all(isinstance(k, str) for k in v) for v in lists):
+        raise ValueError("select: every group list names one key per slot, %d" % count)
+    auto = dict(auto or {})
+    if not set(auto) <= AUTO_FIELDS:
+        raise ValueError("select: auto takes only %s, not %s"
+                         % (", ".join(sorted(AUTO_FIELDS)), ", ".join(sorted(set(auto) - AUTO_FIELDS))))
+    priority = list(auto.get("priority", range(1, count + 1)))
+    if (len(set(priority)) != len(priority)
+            or any(isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= count
+                   for n in priority)):
+        raise ValueError("select: auto priority lists slots 1 to %d, once each" % count)
+    healthy_keys = list(auto.get("healthy", []))
+    min_fix = dict(auto.get("min_fix", {}))
+    for each in healthy_keys + list(min_fix):
+        if each not in group:
+            raise ValueError("select: auto names %s, which is not in the group" % each)
+    settle = float(auto.get("settle", 0.0))
+    selector = inputs[0]
+    slot_of = {}  # source key -> (slot, canonical key)
+    for canon, keys in group.items():
+        for n, each in enumerate(keys, 1):
+            slot_of[each] = (n, canon)
+    lock = threading.RLock()
+    state = {"used": 0, "since": {n: None for n in range(1, count + 1)}}
+
+    def _bad(t):
+        return t[2] or t[3] or t[4]
+
+    def _healthy(parent, n):
+        for canon in healthy_keys:
+            key = group[canon][n - 1]
+            if not parent.db_get_item(key).written or _bad(parent.db_read(key)):
+                return False
+        for canon, least in min_fix.items():
+            key = group[canon][n - 1]
+            if not parent.db_get_item(key).written:
+                continue
+            t = parent.db_read(key)
+            if _bad(t) or t[0] < least:
+                return False
+        return True
+
+    def _choose(parent, now, healthy):
+        used = state["used"]
+        if used in priority and healthy[used]:
+            for n in priority[:priority.index(used)]:
+                since = state["since"][n]
+                if since is not None and now - since >= settle:
+                    return n
+            return used
+        for n in priority:
+            if healthy[n]:
+                return n
+        return used
+
+    def _copy(parent, n, canon, t=None):
+        o = parent.db_get_item(canon)
+        key = group[canon][n - 1]
+        if t is None:
+            if not parent.db_get_item(key).written:
+                if o.written:
+                    o.fail = True
+                return
+            t = parent.db_read(key)
+        _publish(o, t[0], t[2], t[3], t[4], t[5])
+
+    def func(key, value, parent):
+        if not quorum.leader and require_leader:
+            return
+        if type(value) != tuple:
+            return  # aux data, ignore
+        with lock:
+            now = _now()
+            sel = value if key == selector else parent.db_read(selector)
+            pin = max(0, min(count, int(round(sel[0]))))
+            healthy = {n: _healthy(parent, n) for n in state["since"]}
+            for n, h in healthy.items():
+                if not h:
+                    state["since"][n] = None
+                elif state["since"][n] is None:
+                    state["since"][n] = now
+            target = pin if pin else (_choose(parent, now, healthy) if auto else state["used"])
+            if target != state["used"]:
+                state["used"] = target
+                parent.db_get_item(output).set(target, old=False, bad=False, fail=False,
+                                               secfail=False)
+                for canon in group:
+                    _copy(parent, target, canon)
+            elif target and slot_of.get(key, (None,))[0] == target:
+                _copy(parent, target, slot_of[key][1], value)
 
     return func
 
@@ -1524,12 +1676,28 @@ class Plugin(plugin.PluginBase):
                         req_lead,
                     )
                 elif fname == "select":
+                    group = function.get("group")
+                    if group is not None:
+                        # A database without the slot keys is a start-up
+                        # error naming them, not a select left half wired
+                        # (roadmap 9.1, SRC5a version skew).
+                        missing = missing_keys(
+                            self, function["inputs"] + [function["output"]]
+                            + list(group) + group_keys(group))
+                        if missing:
+                            self.log.error(
+                                "compute: select %s off: the database has no %s "
+                                "(add database/position.yaml, SRC5a)",
+                                function["output"], ", ".join(missing))
+                            continue
                     f = aggregate_functions[fname](
                         function["inputs"],
                         function["output"],
                         req_lead,
                         function.get("unwritten"),
                         function.get("valid"),
+                        group,
+                        function.get("auto"),
                     )
                 elif fname == "magvar":
                     f = aggregate_functions[fname](
@@ -1564,6 +1732,7 @@ class Plugin(plugin.PluginBase):
                 # A key both an input and a gate key (wind_triangle's TAS) is
                 # called back once.
                 keys = function["inputs"] + [k for k in function.get("valid") or () if k]
+                keys += group_keys(function["group"]) if function.get("group") else []
                 keys += [k for k in function.get("gate") or () if k not in keys]
                 for each in keys:
                     if isinstance(each, str):

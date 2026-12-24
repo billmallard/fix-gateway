@@ -48,6 +48,12 @@ chunk at ``rate``, and a key nobody publishes still reads its initial
 value: the X-Plane plugin's send path commanded the throttle closed the
 first time it reached a real port.
 
+The position, its height, ground speed and track go to position slot 1,
+``GPS1LAT`` and the rest, which compute's position select copies into
+``LAT`` and ``LONG`` (SRC5a). A protocol file from before the slots, a copy
+in FlightGear's own Protocol directory say, still names ``LAT``: that field
+is written to slot 1, said once.
+
 One key, one writer: this plugin refuses to start when the ``xplane`` or
 ``demo`` plugin is also loaded, because all three write attitude, air data
 and position and fix-gateway has no arbitration between them.
@@ -64,6 +70,7 @@ import xml.etree.ElementTree as ET
 from collections import OrderedDict
 
 import fixgw.plugin as plugin
+from fixgw import position
 from fixgw.fuel_tanks import UsableFuel
 
 # Plugins that write the same flight keys. Loading one of them alongside this
@@ -397,8 +404,33 @@ class Plugin(plugin.PluginBase):
         except Exception as e:
             self.log.critical("fgfs: protocol file: %s", e)
             raise plugin.PluginFail(str(e))
+        moved = sorted({c.key for c in output.chunks if c.key in position.GROUP})
+        for chunk in output.chunks:
+            chunk.key = position.canonical_to_slot(chunk.key, 1)
+        if moved:
+            self.log.warning(
+                "fgfs: %s names %s, which only compute's position select "
+                "writes; written to position slot 1 instead (GPS1LAT and the "
+                "rest). Use the shipped fix_fgfs.xml (doc/position_source.md)",
+                self.protocol_path, ", ".join(moved))
+        # Each position slot the protocol writes is taken for the process; a
+        # slot another source holds is not written (SRC5a).
+        self.slots, dropped = [], set()
+        keys = set(output.keys)
+        for n in range(1, position.SLOTS + 1):
+            slot = set(position.slot_keys(n).values())
+            if not keys & slot:
+                continue
+            refused = position.open_slot(self, self.name, n)
+            if refused:
+                self.log.error(refused)
+                dropped |= slot
+            else:
+                self.slots.append(n)
         self.thread = MainThread(self, output, input_)
         self.thread.resolve_keys()
+        # The fields stay, so the sentence still splits; they are not written.
+        self.thread._known -= dropped
         self.log.info(
             "fgfs: %s; listening udp %s:%d (%d fields); send %s",
             self.protocol_path, self.thread.recv_host, self.thread.recv_port,
@@ -408,6 +440,8 @@ class Plugin(plugin.PluginBase):
         self.thread.start()
 
     def stop(self):
+        for n in getattr(self, "slots", []):
+            position.release_slot(n, self)
         if self.thread is None:
             return
         self.thread.stop()

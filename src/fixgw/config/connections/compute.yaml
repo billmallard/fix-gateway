@@ -3,6 +3,41 @@ compute:
   load: COMPUTE
   module: fixgw.plugins.compute
   functions:
+    # The position select (SRC5a, fix-gateway#313; roadmap 9.1, "Source
+    # selection for position"; doc/position_source.md). Every position source
+    # writes its own slot, GPS1 to GPS3 (database/position.yaml), and this
+    # copies one whole slot, value and flags, into LAT, LONG, TALT, GS, TRACK
+    # and the GPS_* qualifiers, so they always come from one receiver. It is
+    # their only writer. POSSRC 1-3 pins a slot; 0 is automatic. POSUSED says
+    # which slot is in use, and CAS annunciates every change of it.
+    #
+    # auto: a slot is healthy while its LAT and LONG are written and not old,
+    # bad or failed and, where it reports one, its fix type is 2-D or better.
+    # Automatic moves off an unhealthy slot at once, to the first healthy one
+    # in `priority`, and back to a better slot only once that slot has stayed
+    # healthy for `settle` seconds. List your receivers' slots best first.
+    - function: select
+      inputs: ["POSSRC"]
+      output: POSUSED
+      group:
+        LAT: ["GPS1LAT", "GPS2LAT", "GPS3LAT"]
+        LONG: ["GPS1LONG", "GPS2LONG", "GPS3LONG"]
+        TALT: ["GPS1TALT", "GPS2TALT", "GPS3TALT"]
+        GS: ["GPS1GS", "GPS2GS", "GPS3GS"]
+        TRACK: ["GPS1TRACK", "GPS2TRACK", "GPS3TRACK"]
+        GPS_FIX_TYPE: ["GPS1FIX_TYPE", "GPS2FIX_TYPE", "GPS3FIX_TYPE"]
+        GPS_ACCURACY_HORIZ: ["GPS1ACCURACY_HORIZ", "GPS2ACCURACY_HORIZ", "GPS3ACCURACY_HORIZ"]
+        GPS_ACCURACY_VERTICAL: ["GPS1ACCURACY_VERTICAL", "GPS2ACCURACY_VERTICAL", "GPS3ACCURACY_VERTICAL"]
+        GPS_ACCURACY_SPEED: ["GPS1ACCURACY_SPEED", "GPS2ACCURACY_SPEED", "GPS3ACCURACY_SPEED"]
+        GPS_SATS_VISIBLE: ["GPS1SATS_VISIBLE", "GPS2SATS_VISIBLE", "GPS3SATS_VISIBLE"]
+        GPS_SATS_TRACKED: ["GPS1SATS_TRACKED", "GPS2SATS_TRACKED", "GPS3SATS_TRACKED"]
+        GPS_ELLIPSOID_ALT: ["GPS1ELLIPSOID_ALT", "GPS2ELLIPSOID_ALT", "GPS3ELLIPSOID_ALT"]
+      auto:
+        priority: [1, 2, 3]
+        healthy: [LAT, LONG]
+        min_fix: {GPS_FIX_TYPE: 2}
+        settle: 10.0
+      require_leader: false
     # The engine aggregates take engine 1's cylinders up to c, the cylinder
     # count in database/variables.yaml: EGT1c is EGT11..EGT1<c>. Not EGTec,
     # which with e: 2 would fold engine 2's cylinders in too. A cylinder no
