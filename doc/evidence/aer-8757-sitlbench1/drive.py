@@ -68,7 +68,17 @@ def say(*x):
 class Netfix:
     def __init__(self):
         self.lock = threading.Lock()
-        self._open()
+        # orchestrate.sh starts the driver straight after a fixgw restart, and
+        # netfix listens some seconds after systemd calls fixgw active (xp1).
+        t = time.time()
+        while True:
+            try:
+                self._open()
+                return
+            except OSError:
+                if time.time() - t > 90:
+                    raise
+                time.sleep(2)
 
     def _open(self):
         self.s = socket.create_connection(("127.0.0.1", a.netfix_port), timeout=3)
