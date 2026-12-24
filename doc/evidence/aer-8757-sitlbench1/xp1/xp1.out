@@ -1,0 +1,14 @@
+Traceback (most recent call last):
+  File "/home/pyefis/bench-scratch/AER-8757/fgw/doc/evidence/aer-8757-sitlbench1/drive.py", line 92, in <module>
+    NF = Netfix()
+         ^^^^^^^^
+  File "/home/pyefis/bench-scratch/AER-8757/fgw/doc/evidence/aer-8757-sitlbench1/drive.py", line 71, in __init__
+    self._open()
+  File "/home/pyefis/bench-scratch/AER-8757/fgw/doc/evidence/aer-8757-sitlbench1/drive.py", line 74, in _open
+    self.s = socket.create_connection(("127.0.0.1", a.netfix_port), timeout=3)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/socket.py", line 852, in create_connection
+    raise exceptions[0]
+  File "/usr/lib/python3.12/socket.py", line 837, in create_connection
+    sock.connect(sa)
+ConnectionRefusedError: [Errno 111] Connection refused

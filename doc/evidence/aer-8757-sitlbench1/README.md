@@ -74,6 +74,34 @@ panel. The steps through NAV arming passed:
 The stand-in does not fly, so the capture and everything after it are left to
 the X-Plane session. Those steps are SITLNAV1's, flown on X-Plane on 2026-12-22.
 
+## `xp1/`: the first X-Plane attempt (2026-12-24, session `82159462d4f8`)
+
+The standing chain came up on the real X-Plane. The session did not fly: the
+driver died before it was ready.
+
+- **The service on X-Plane.** At the session's launch (10:27:10Z) the service
+  went to `ours`: fixgw on 49011, the relay on 49001, SITL on 49005. ArduPlane
+  had its parameters read back, was armed, and the bridge opened at 10:27:58Z
+  (`sitlbench.journal`). By 10:37Z the relay had passed 26,431 DATA packets and
+  dropped every `USEL` from SITL. No yoke write reached X-Plane, and the clutch
+  stayed out: AP was never pressed.
+- **The failure.** `orchestrate.sh` restarts fixgw for the rail cut and starts
+  the driver at once. systemd called fixgw active before netfix listened, and
+  the driver's first connect was refused (`xp1.out`). There was no READY in
+  500 s, so the session was cancelled. The dry runs never hit this: their
+  private gateway was already up. The driver now retries that connect for up to
+  90 s.
+- **Two yields, live.** At 10:24:13Z, six seconds after the switch to `ours`, the
+  service saw AER-8758's session `a5fc29d01d72` on `/health` and yielded. At
+  10:37:10Z, as `82159462d4f8` ended, it went down again, and AER-8789's session
+  `e5d1276a0355` launched at 10:37:12Z onto the bench as it was before: fixgw
+  alone on 49001, nothing on 49005, X-Plane's autopilot adapter enabled
+  (`ss -uln` and `status`). The journal labels that second one "mode ours". The
+  real reason is the 120 s return delay.
+- **Left in `xplane`.** The bench went back to the `xplane` mode at 10:45Z. That
+  changed no file and did not restart fixgw under AER-8789's session. The bench
+  stays in `xplane` until a session on `ours` passes.
+
 ## Not yet shown
 
 - **The X-Plane session on the standing service** (`orchestrate.sh`): AP, HDG,
