@@ -98,7 +98,7 @@ driver died before it was ready.
   alone on 49001, nothing on 49005, X-Plane's autopilot adapter enabled
   (`ss -uln` and `status`). The journal labels that second one "mode ours". The
   real reason is the 120 s return delay.
-- **Left in `xplane`.** The bench went back to the `xplane` mode at 10:45Z. That
+- **Left in `xplane`.** The bench went back to the `xplane` mode at about 10:38Z. That
   changed no file and did not restart fixgw under AER-8789's session. The bench
   stays in `xplane` until a session on `ours` passes.
 
