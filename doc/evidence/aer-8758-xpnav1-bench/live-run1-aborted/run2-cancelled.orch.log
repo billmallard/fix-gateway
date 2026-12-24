@@ -1,0 +1,28 @@
+2026-12-24T10:28:45Z submit: {
+ "id": "aa982ad8b84c",
+ "position": 2,
+ "blocked_now": null
+}
+2026-12-24T10:28:45Z session aa982ad8b84c
+2026-12-24T11:35:26Z session ended before the hold: {
+ "id": "aa982ad8b84c",
+ "requester": "AVIONICS",
+ "issue": "AER-8758",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\6cc44c29-xpnav1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 2580.0,
+ "state": "cancelled",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49098",
+  "hold_s": 900.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": null,
+ "submitted": "2026-12-24T10:28:46+00:00",
+ "run_dir": null,
+ "result": null,
+ "blocked": "outside the flying window 23:00-06:00 America/Chicago"
+}
