@@ -1117,8 +1117,16 @@ class Crossfill:
             except (UnicodeDecodeError, ValueError):
                 self.log.warning("xplane: crossfill: bad line from the plugin: %r", line[:200])
                 continue
-            if isinstance(msg, dict):
+            if not isinstance(msg, dict):
+                continue
+            # A message of the wrong shape (``entries`` a list, say) must not
+            # end the crossfill thread: logged, and the next line is read
+            # (XPPUBGUARD1, register 7.42 WF14).
+            try:
                 self.handle(msg)
+            except Exception as e:
+                self.log.warning("xplane: crossfill: %r message from the plugin "
+                                 "failed (%r)", msg.get("type"), e)
 
     # --- messages from the plugin ---------------------------------------------
     def handle(self, msg):
