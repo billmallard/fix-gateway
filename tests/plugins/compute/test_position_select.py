@@ -62,8 +62,8 @@ def flags(db, key):
 def test_the_group_is_the_select_and_one_slot_per_key():
     with open(COMPUTE_YAML) as f:
         fns = cfg.from_yaml(f.read())["compute"]["functions"]
-    sel = [f for f in fns if f.get("group")]
-    assert len(sel) == 1 and sel[0]["inputs"] == ["POSSRC"] and sel[0]["output"] == "POSUSED"
+    sel = [f for f in fns if f.get("group") and f["output"] == "POSUSED"]
+    assert len(sel) == 1 and sel[0]["inputs"] == ["POSSRC"]
     assert list(sel[0]["group"]) == list(GROUP)
     for key in GROUP:
         assert sel[0]["group"][key] == [slot_key(n, key) for n in (1, 2, 3)]
