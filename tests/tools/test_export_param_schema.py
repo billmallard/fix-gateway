@@ -37,6 +37,16 @@ def test_retired_warmup_setting_is_labelled_retired():
     assert "No longer read" in meta["help"]
 
 
+def test_only_the_retired_warmup_carries_the_retired_flag():
+    """A consumer skips an aux by the flag, not by its name or label (the
+    configurator, AER-8800)."""
+    flagged = {(k["key"], a)
+               for g in eps.build_schema()["groups"] for k in g["keys"]
+               for a, m in k["aux_meta"].items() if m.get("retired")}
+    assert flagged == {("TACHe", "warmup")}
+    assert _tach()["aux_meta"]["warmup"]["retired"] is True
+
+
 def test_no_shipped_file_sets_or_reads_the_retired_warmup():
     from fixgw import cfg
 

@@ -84,6 +84,9 @@ _AUX_META = {
     # Seconds, not the key's RPM: ``units`` overrides the key's units.
     "TACHe": {
         "warmup": {
+            # retired: the gateway no longer reads it; a consumer skips any
+            # aux so flagged rather than offer a setting that does nothing.
+            "retired": True,
             "label": "Retired: low CHT/EGT warm-up (no longer used)",
             "units": "s",
             "min": 0,
