@@ -15,6 +15,19 @@ This directory holds the bench kit and its runs.
 Owed: the session flies in the 05:00-12:00 UTC window (see "To run it"). The definition of done's bench line is not
 met until then.
 
+**Run 1, 2026-12-24, session `a5fc29d01d72`: aborted by the kit, not a result** (`live-run1-aborted/`). The bench
+fixgw was on dev `257ba4b6`, which holds the fix. Steps ready, panel and plan passed. Step B reproduced Bill's state:
+`override_gps` 1, X-Plane's flag 0, `FPLCRS` on X-Plane's GPS course, `XFMSG` "XP HELD IN FLIGHT". Two kit faults
+ended it before the press under steering:
+- after the hand-over the SR22 bled from 128 to 78 KIAS in about 50 s, and the bench's low-airspeed guard ended the
+  session at 168.6 s, because the probe's one throttle write at READY did not hold;
+- X-Plane's own GPS read a signal at step A (flag 1), so that press passed the guard and dropped X-Plane from HDG
+  into ROL.
+
+The probe now re-sends throttle 0.85 and full mixture every second and logs both, skips step A's press off Bill's
+state, and re-engages HDG at step C. Run 2 (`aa982ad8b84c`) sat queued behind two sessions, and the bench would
+not start it: its estimate (`max_s` plus about 18 min) ran past 06:00 Central. It was cancelled. `max_s` is now 900.
+
 ### Dry run: the kit against a stand-in X-Plane, branch and dev
 
 `dry/dry.sh` on the Beelink, 2026-12-23: `fake_nav1.py` on loopback (an X-Plane stand-in whose GPS has no plan, so its
