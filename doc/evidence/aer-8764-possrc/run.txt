@@ -1,0 +1,16 @@
+  31.4 POSUSED write                      {"value": 1, "flags": "0000"}
+  31.5 demo flying in slot 1              {"ok": true}
+  34.5 1 automatic, slot 1 only           {"POSUSED": 1, "POSSRC": 0, "LAT": [34.4276, "0000"], "LONG": [-119.8528, "0000"], "TALT": [96.0, "0000"], "GS": [110.0, "0000"], "TRACK": [86.901, "0000"], "GPS_FIX_TYPE": [3, "0000"], "LAT writers": ["compute"], "GPS1LAT": 34.4276, "CAS": ["1|0|CASTEST|CAS TEST|"]}
+  34.5   LAT is GPS1LAT                   {"same": true}
+  37.5 2 slot 2 healthy, automatic        {"POSUSED": 1, "POSSRC": 0, "LAT": [34.4277, "0000"], "LONG": [-119.851, "0000"], "TALT": [131.0, "0000"], "GS": [110.0, "0000"], "TRACK": [86.902, "0000"], "GPS_FIX_TYPE": [3, "0000"], "LAT writers": ["compute"], "GPS1LAT": 34.4277, "CAS": []}
+  37.5 POSUSED write                      {"value": 2, "flags": "0000"}
+  38.5 3 pilot pins slot 2                {"POSUSED": 2, "POSSRC": 2, "LAT": [34.9, "0000"], "LONG": [-120.4, "0000"], "TALT": [3333.0, "0000"], "GS": [99.0, "0000"], "TRACK": [222.0, "0000"], "GPS_FIX_TYPE": [3, "0000"], "LAT writers": ["compute"], "GPS1LAT": 34.4277, "CAS": ["1|0|POSCHG|GPS SOURCE CHANGED|"]}
+  39.0   acknowledged                     {"CAS": []}
+  40.0 4 automatic, slot 1 not settled    {"POSUSED": 2, "POSSRC": 0, "LAT": [34.9, "0000"], "LONG": [-120.4, "0000"], "TALT": [3333.0, "0000"], "GS": [99.0, "0000"], "TRACK": [222.0, "0000"], "GPS_FIX_TYPE": [3, "0000"], "LAT writers": ["compute"], "GPS1LAT": 34.4277, "CAS": []}
+  41.6 POSUSED write                      {"value": 1, "flags": "0000"}
+  41.7 5 back to slot 1, 10 s healthy     {"POSUSED": 1, "POSSRC": 0, "LAT": [34.4278, "0000"], "LONG": [-119.8484, "0000"], "TALT": [180.0, "0000"], "GS": [110.0, "0000"], "TRACK": [86.903, "0000"], "GPS_FIX_TYPE": [3, "0000"], "LAT writers": ["compute"], "GPS1LAT": 34.4278, "CAS": ["1|0|POSCHG|GPS SOURCE CHANGED|"]}
+  41.7 POSUSED write                      {"value": 3, "flags": "0000"}
+  42.7 6 pilot pins slot 3, never written {"POSUSED": 3, "POSSRC": 3, "LAT": [34.4278, "0001"], "LONG": [-119.8484, "0001"], "TALT": [180.0, "0001"], "GS": [110.0, "0001"], "TRACK": [86.903, "0001"], "GPS_FIX_TYPE": [3, "0001"], "LAT writers": ["compute"], "GPS1LAT": 34.4278, "CAS": ["1|0|POSCHG|GPS SOURCE CHANGED|"]}
+  42.7 POSUSED write                      {"value": 1, "flags": "0000"}
+  43.7 7 automatic, back to slot 1        {"POSUSED": 1, "POSSRC": 0, "LAT": [34.4278, "0000"], "LONG": [-119.8471, "0000"], "TALT": [203.33, "0000"], "GS": [110.0, "0000"], "TRACK": [86.904, "0000"], "GPS_FIX_TYPE": [3, "0000"], "LAT writers": ["compute"], "GPS1LAT": 34.4278, "CAS": ["1|0|POSCHG|GPS SOURCE CHANGED|"]}
+  43.7 writers of the group               {"LAT": ["compute"], "LONG": ["compute"], "TALT": ["compute"], "GS": ["compute"], "TRACK": ["compute"], "GPS_FIX_TYPE": ["compute"], "POSUSED": ["compute"], "GPS1LAT": ["demo"], "GPS2LAT": []}

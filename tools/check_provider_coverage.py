@@ -27,6 +27,10 @@ is a warning instead, and exits 1 as a gap does: the setting then speaks for
 a real receiver that never reported it (BRF42).  A navigator's position is
 its own GPS receiver's fix, so navigator_adapter counts as live.
 
+A position group key (LAT, TALT, GPS_ACCURACY_HORIZ, ...) is the position
+select's copy of a slot (SRC5a), so its writers are its slot keys' writers:
+compute writing GPS_ACCURACY_HORIZ covers nothing a source never wrote.
+
 Usage:
     python tools/check_provider_coverage.py PREFERENCES       # gaps and warnings;
                                                               # exit 1 if any
@@ -116,6 +120,18 @@ def writers_of(e):
     return w
 
 
+def slot_keys(key):
+    """A position group key's slot keys, else the key alone (SRC5a)."""
+    if key in ckw.POSITION_GROUP:
+        return [ckw.slot_key(n, key) for n in range(1, ckw.POSITION_SLOTS + 1)]
+    return [key]
+
+
+def originators(register, key):
+    """Every module that originates the key, through the position slots."""
+    return set().union(*(writers_of(register.get(k) or {}) for k in slot_keys(key)))
+
+
 def setting_set(cfg, name):
     v = (cfg or {}).get(name)
     return v is not None and v != ""
@@ -126,25 +142,26 @@ def coverage(register, catalog, on, settings, reader=None):
     need, writers (enabled), elsewhere (all writers), substitute, covered_by
     ('writer', 'substitute' or None), note, and live_position: the enabled
     live writers of the position when a setting is the substitute."""
-    live = sorted(set().union(*(set((register.get(k) or {}).get("writers") or []) for k in POSITION)) & on)
+    live = sorted(set().union(*(set((register.get(s) or {}).get("writers") or [])
+                                for k in POSITION for s in slot_keys(k))) & on)
     rows = []
     for key, e in sorted(register.items()):
         for m, cell in sorted((e.get("readers") or {}).items()):
             if m not in on or (reader and m != reader):
                 continue
             need, note = ckw.parse_cell(cell)
-            here = sorted(writers_of(e) & on)
+            here = sorted(originators(register, key) & on)
             sub_cell = (e.get("substitute") or {}).get(m)
             sub, sub_note, sub_ok, setting = None, "", False, False
             if sub_cell:
                 sub, sub_note = ckw.substitute_of(sub_cell), ckw.parse_cell(sub_cell)[1]
                 if sub in catalog:
-                    sub_ok = bool(writers_of(register.get(sub) or {}) & on)
+                    sub_ok = bool(originators(register, sub) & on)
                 else:
                     sub_ok = setting = setting_set(settings.get(m), sub)
             covered = "writer" if here else ("substitute" if sub_ok else None)
             rows.append((m, key, dict(need=need[0], note=note, writers=here,
-                                      elsewhere=sorted(writers_of(e)), substitute=sub,
+                                      elsewhere=sorted(originators(register, key)), substitute=sub,
                                       substitute_note=sub_note, covered_by=covered,
                                       live_position=live if covered == "substitute" and setting else [])))
     return rows
@@ -166,8 +183,11 @@ def warnings(rows):
 
 def datum_of(register, key, m):
     """The datum a writer declares for the key, or ''."""
-    d = (register.get(key) or {}).get("datum")
-    return ckw.parse_cell(d[m])[0][0] if isinstance(d, dict) and m in d else ""
+    for k in slot_keys(key):
+        d = (register.get(k) or {}).get("datum")
+        if isinstance(d, dict) and m in d:
+            return ckw.parse_cell(d[m])[0][0]
+    return ""
 
 
 def report(rows, register, show_all=False):

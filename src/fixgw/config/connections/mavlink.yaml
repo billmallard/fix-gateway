@@ -12,6 +12,11 @@ mavlink:
     accel: true
     pressure: true
     pascal_offset: 2800
+    # The position slot this receiver writes, 1 to 3 (SRC5a): GPS<n>LAT and
+    # the rest, from gps, groundspeed (GS) and ahrs (TRACK). compute's
+    # position select copies one slot into LAT, LONG and the other position
+    # keys (doc/position_source.md). Each source takes its own.
+    position_slot: 1
     # The inner loop for the guidance computer (doc/flight_guidance.md
     # sections 3.4 and 8). With it, ArduPlane flies the targets on ILCMD and
     # writes the IL* keys. The plugin writes no AP* key either way: the

@@ -320,13 +320,11 @@ class TestStratuxOwnship(unittest.TestCase):
         self.assertGreater(len(msg), 0)
         self.thread.dispatch(msg)
 
-    def test_groundspeed_zero(self):
-        self._dispatch(_build_ownship(speed_raw=0))
-        self.assertEqual(_db("GS"), 0)
-
-    def test_groundspeed_120(self):
+    def test_ownship_writes_no_gs(self):
+        # GS is the position select's, from one position source's slot
+        # (SRC5a); the report's ground speed is STXGS (ownship.py).
         self._dispatch(_build_ownship(speed_raw=120))
-        self.assertEqual(_db("GS"), 120)
+        self.assertFalse(database.get_raw_item("GS").written)
 
     def test_groundspeed_does_not_write_ias(self):
         # Ownship horizontal velocity is ground speed. It must never land on
@@ -334,18 +332,6 @@ class TestStratuxOwnship(unittest.TestCase):
         database.write("IAS", 87)
         self._dispatch(_build_ownship(speed_raw=120))
         self.assertEqual(_db("IAS"), 87)
-
-    def test_groundspeed_no_data_not_written(self):
-        # GDL90 reserves 0xFFF for "no horizontal velocity available".
-        # Leave GS alone so it times out rather than showing 4095 kt.
-        self._dispatch(_build_ownship(speed_raw=55))
-        self._dispatch(_build_ownship(speed_raw=0xFFF))
-        self.assertEqual(_db("GS"), 55)
-
-    def test_groundspeed_max_value(self):
-        # 0xFFE means 4094 kt or more; the GS key clamps at its max.
-        self._dispatch(_build_ownship(speed_raw=0xFFE))
-        self.assertEqual(_db("GS"), 2000.0)
 
 
 class FakeSocket:
@@ -418,7 +404,7 @@ def test_run_decodes_ahrs_ownship_and_skips_invalid_frames(monkeypatch):
     assert _db("HEAD") == 123.4
     assert _db("ALT") == 1000
     assert _db("VS") == -123
-    assert _db("GS") == 321
+    assert not database.get_raw_item("GS").written
     assert _db("IAS") == 0
     assert thread.traffic is None
     assert fake_socket.closed is True

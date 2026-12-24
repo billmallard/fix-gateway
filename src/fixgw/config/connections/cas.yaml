@@ -26,6 +26,9 @@
 #                  nav_lost: true      lateral guidance lost on a nav source
 #                                      that had it earlier; never on one that
 #                                      was never received (an untuned VOR)
+#                  changed: KEY        the valid value moved from the one
+#                                      before it; the first write never
+#                                      raises it. Needs latch: true
 #   warning_if   optional KEY: raise as a warning instead when the last valid
 #                value of KEY was true at onset
 #   clear_delay  optional seconds the condition must stay clear before the
@@ -151,3 +154,15 @@ cas:
     text: MAG MODEL OLD
     detail: MAGNETIC VARIATION OUT OF DATE
     when: {annunciate: MAGMODEL}
+
+  # The position source changed (SRC5a; roadmap 9.1, "Source selection for
+  # position", frozen decision (c): every change of POSUSED is annunciated).
+  # compute's position select moved LAT, LONG and the rest to another slot:
+  # automatically, off an unhealthy receiver or back to a better one, or on
+  # the pilot's POSSRC. The start's first choice is not a change. Latched
+  # until acknowledged, so a change while the pilot looked away still shows.
+  - id: POSCHG
+    level: advisory
+    text: GPS SOURCE CHANGED
+    when: {changed: POSUSED}
+    latch: true

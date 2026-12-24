@@ -43,12 +43,15 @@ NMEA sentences consumed
 
 FIX-Gateway keys written
 ------------------------
-  LAT                 latitude (deg, decimal)
-  LONG                longitude (deg, decimal)
-  GS                  ground speed (knots)
-  TRACK               track over ground (deg true)
-  TALT                GPS altitude above MSL (feet), GGA field 9
-  GPS_FIX_TYPE        contract scale: 0-1 no fix, 2 2D, 3 3D, 4 3D DGPS/WAAS,
+The position keys go to the position slot, n from ``position_slot``; compute's
+position select copies one slot into LAT, LONG and the rest (SRC5a).
+
+  GPSnLAT             latitude (deg, decimal)
+  GPSnLONG            longitude (deg, decimal)
+  GPSnGS              ground speed (knots)
+  GPSnTRACK           track over ground (deg true)
+  GPSnTALT            GPS altitude above MSL (feet), GGA field 9
+  GPSnFIX_TYPE        contract scale: 0-1 no fix, 2 2D, 3 3D, 4 3D DGPS/WAAS,
                       5 3D RTK. Mapped from GGA quality and GSA mode by
                       fixgw.nmea_fix.gps_fix_type, written once per GGA.
   EXTXTK              signed cross-track error (nm), positive = right of track

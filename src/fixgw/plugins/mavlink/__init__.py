@@ -29,6 +29,7 @@ import threading
 import time
 from collections import OrderedDict
 import fixgw.plugin as plugin
+from fixgw import position
 from fixgw.plugins.mavlink.Mav import Mav
 from fixgw.plugins.mavlink.inner_loop import InnerLoop
 
@@ -63,6 +64,15 @@ class MainThread(threading.Thread):
             self.log.warning("mavlink: the autopilot option is retired "
                              "(FGCSRC): the guidance plugin writes the "
                              "autopilot keys, with inner_loop: true here")
+        # The position slot (SRC5a). Held for the whole run, across
+        # reconnects; refused, the plugin writes no position key and the
+        # rest of its keys as before.
+        slot = self.options.get("position_slot", 1)
+        positions = any(self.options.get(o, False) for o in ("gps", "groundspeed", "ahrs"))
+        refused = position.open_slot(self.parent, "mavlink", slot) if positions else None
+        if refused:
+            self.log.error(refused)
+            self.options = dict(self.options, position_slot=None)
 
         while not self.getout:
             time.sleep(0.1)
@@ -126,6 +136,7 @@ class MainThread(threading.Thread):
             self.running = False
         if self.inner_loop:
             self.inner_loop.close()
+        position.release_slot(slot, self.parent)
 
     def stop(self):
         self.getout = True
@@ -134,6 +145,8 @@ class MainThread(threading.Thread):
 class Plugin(plugin.PluginBase):
     def __init__(self, name, config, config_meta):
         super(Plugin, self).__init__(name, config, config_meta)
+        # A bad position_slot is a config error at load (SRC5a).
+        position.parse_slot(config.get("options") or {})
         if config["type"] == "serial":
             self.thread = MainThread(self)
             self.status = OrderedDict()

@@ -31,12 +31,12 @@ def plugin(config):
 
 
 def talt_entries(xp):
-    return [i for i, e in xp.dataref_map.items() if e[0] == "TALT"]
+    return [i for i, e in xp.dataref_map.items() if e[0] == "GPS1TALT"]
 
 
 def test_a_config_copied_before_taltsrc1_still_writes_talt():
     cfg = shipped()
-    old = {k: v for k, v in cfg["datarefs"].items() if k != "TALT"}
+    old = {k: v for k, v in cfg["datarefs"].items() if k != "GPS1TALT"}
     xp = plugin({"recv": cfg["recv"], "datarefs": old})
     [index] = talt_entries(xp)
     assert xp.dataref_map[index][1:] == TALT_DATAREF
@@ -44,7 +44,7 @@ def test_a_config_copied_before_taltsrc1_still_writes_talt():
     xp._ingest_rref(b"RREF," + struct.pack("<If", index, 300.0))
     xp.parent.db_write.assert_called_once()
     key, value = xp.parent.db_write.call_args.args
-    assert key == "TALT"
+    assert key == "GPS1TALT"
     assert abs(value - 984.25) < 0.01
 
 

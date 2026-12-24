@@ -110,7 +110,7 @@ def test_writedata_speeds(mock_parent, main_thread):
     mock_parent.db_write.assert_has_calls([
         call("IAS", 105.0),
         call("TAS", 110.0),
-        call("GS", 95.0),
+        call("GPS1GS", 95.0),
     ], any_order=True)
     # "_" slots must not produce writes
     written_keys = [c.args[0] for c in mock_parent.db_write.call_args_list]
@@ -127,11 +127,31 @@ def test_writedata_attitude(mock_parent, main_thread):
     ], any_order=True)
 
 
+def test_a_map_naming_the_canonical_position_writes_slot_1_and_says_so(mock_parent, main_thread):
+    # SRC5a: only compute's position select writes LAT; a map edited before
+    # the slots (this fixture's rows name GS, LAT and LONG) writes slot 1.
+    assert main_thread.recv_map[20][:2] == ["GPS1LAT", "GPS1LONG"]
+    assert main_thread.recv_map[3][3] == "GPS1GS"
+    [warning] = [c for c in mock_parent.log.warning.call_args_list
+                 if "position select" in c.args[0]]
+    assert warning.args[1] == "GS, LAT, LONG"
+
+
+def test_the_shipped_map_names_slot_1_and_no_canonical_position_key():
+    import yaml
+    from fixgw import position
+    with open("src/fixgw/config/connections/xplane.yaml") as f:
+        cfg = yaml.safe_load(f)["xplane"]
+    keys = {k for row in cfg["recv"].values() for k in row} | set(cfg["datarefs"])
+    assert {"GPS1LAT", "GPS1LONG", "GPS1TALT", "GPS1GS", "GPS1TRACK"} <= keys
+    assert not keys & set(position.GROUP)
+
+
 def test_writedata_position(mock_parent, main_thread):
     main_thread.writedata(20, [34.42, -119.85, 12000.0, 11500.0, 0, 0, 0, 0])
     mock_parent.db_write.assert_has_calls([
-        call("LAT", 34.42),
-        call("LONG", -119.85),
+        call("GPS1LAT", 34.42),
+        call("GPS1LONG", -119.85),
         call("ALT", 12000.0),
         call("AGL", 11500.0),
     ], any_order=True)
@@ -160,10 +180,10 @@ def test_writedata_filters_sentinel_per_slot(mock_parent, main_thread):
     # idx 20 slots: [LAT, LONG, ALT, AGL, _, _, _, _]
     main_thread.writedata(20, [34.5, -999.0, 1000.0, -999.0, 0, 0, 0, 0])
     keys_written = sorted(c.args[0] for c in mock_parent.db_write.call_args_list)
-    assert keys_written == ["ALT", "LAT"]
+    assert keys_written == ["ALT", "GPS1LAT"]
     # And the values came through unmodified
     by_key = {c.args[0]: c.args[1] for c in mock_parent.db_write.call_args_list}
-    assert by_key["LAT"] == 34.5
+    assert by_key["GPS1LAT"] == 34.5
     assert by_key["ALT"] == 1000.0
 
 
@@ -194,7 +214,7 @@ def test_ingest_packet_dispatches_each_row(mock_parent, main_thread):
     ])
     main_thread._ingest_packet(pkt)
     keys = sorted(c.args[0] for c in mock_parent.db_write.call_args_list)
-    assert "IAS" in keys and "TAS" in keys and "GS" in keys
+    assert "IAS" in keys and "TAS" in keys and "GPS1GS" in keys
     assert "PITCH" in keys and "ROLL" in keys and "HEAD" in keys
 
 
@@ -393,7 +413,7 @@ def test_subscribe_datarefs_sends_rref_requests(mock_parent, main_thread_nav):
 def test_no_datarefs_config_subscribes_only_talt(main_thread):
     # Nav RREF is opt-in. A config that maps LAT on a data output row gets
     # the sim elevation for TALT and nothing else (TALTSRC1, AER-6458).
-    assert list(main_thread.dataref_map.values()) == [("TALT",) + TALT_DATAREF]
+    assert list(main_thread.dataref_map.values()) == [("GPS1TALT",) + TALT_DATAREF]
 
 
 # ---------------------------------------------------------------------------
@@ -410,6 +430,36 @@ def test_plugin_lifecycle(mock_parent):
         mock_start.assert_called_once()
         plugin_instance.stop()
         mock_stop.assert_called_once()
+
+
+def test_plugin_takes_the_position_slot_its_map_writes(mock_parent, database):
+    from fixgw import position
+    with patch("socket.socket"):
+        p = Plugin("xplane", mock_parent.config, MagicMock())
+    with patch.object(p.thread, "start"), patch.object(p.thread, "is_alive", return_value=False):
+        p.run()
+        assert p.slots == [1]
+        assert position.claim_slot(1, "gpsd", object()) == "xplane"
+        p.stop()
+    assert position.claim_slot(1, "gpsd", object()) is None
+
+
+def test_plugin_writes_no_slot_another_source_holds(mock_parent, database):
+    from fixgw import position
+    assert position.claim_slot(1, "gpsd", object()) is None
+    with patch("socket.socket"):
+        p = Plugin("xplane", mock_parent.config, MagicMock())
+    p.log = MagicMock()
+    with patch.object(p.thread, "start"):
+        p.run()
+    assert p.slots == []
+    written = {k for row in p.thread.recv_map.values() for k in row if k}
+    written |= {e[0] for e in p.thread.dataref_map.values()}
+    assert not {k for k in written if k.startswith("GPS1")}, written
+    assert {"IAS", "PITCH", "ALT"} <= written
+    p.log.error.assert_called_once_with(
+        "xplane: no position written: position slot 1 is already gpsd's; give this "
+        "plugin another position_slot (1 to 3)")
 
 
 # ---------------------------------------------------------------------------
