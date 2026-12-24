@@ -1,0 +1,7 @@
+before: fix-gateway d034547f3b805fce47cd7f970cc0fe24b958fae0 Merge pull request #689 from billmallard/aer-8848/tfc-source-select
+after: fix-gateway d034547f3b805fce47cd7f970cc0fe24b958fae0 Merge pull request #689 from billmallard/aer-8848/tfc-source-select
+d034547f HEAD@{0}: merge origin/dev: Fast-forward
+257ba4b6 HEAD@{1}: merge origin/dev: Fast-forward
+83e72733 HEAD@{2}: merge origin/dev: Fast-forward
+ActiveEnterTimestamp=Thu 2026-12-24 19:25:53 UTC
+config restored, byte-identical
