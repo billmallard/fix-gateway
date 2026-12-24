@@ -22,8 +22,10 @@ demo:
   # restart_s: 5      # between loops: plan cleared, position flagged bad
   # frequency_ms: 200 # one row of source keys every 200 ms
   # A few ADS-B targets around the hold, decoded by the stratux plugin's
-  # GDL90 path into the TFC block (DEMO7).
+  # GDL90 path into its traffic source slot (DEMO7), which compute's traffic
+  # select copies into the TFC block (TFCNET4, doc/traffic_source.md).
   traffic: true
+  traffic_slot: 1
   # The page a pyEfis kiosk shows (DEMO4): DEMOPAGE is written with each
   # entry's page at that many seconds into the route, every loop. A page is a
   # pyEfis screen name, or SCREEN/TAB to bring a tab forward too. pyEfis

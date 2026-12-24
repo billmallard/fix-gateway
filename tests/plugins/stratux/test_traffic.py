@@ -21,7 +21,7 @@ import fixgw.plugin
 import fixgw.plugins.netfix
 import fixgw.plugins.stratux as stratux
 from fixgw import cfg, geo
-from fixgw.plugins.stratux import gdl90
+from fixgw.plugins.stratux import gdl90, traffic
 from fixgw.plugins.stratux.traffic import (
     FIELDS,
     TrafficWriter,
@@ -125,8 +125,16 @@ class Recorder:
         return ev
 
 
+# The stratux plugin writes its traffic source slot, TFS1 by default
+# (TFCNET4); compute's select copies it to the TFC block.  These tests are
+# about the writer, so they read the slot, through the TFC name.
+def slot(key):
+    """The receiver's slot key for a TFC block key: TFC5TGT -> TFS1_5TGT."""
+    return traffic.slot_key(1, key) if key.startswith("TFC") else key
+
+
 def slot_keys(n):
-    return ["TFC{}{}".format(n, f) for f in FIELDS] + ["TFC{}TGT".format(n)]
+    return [slot("TFC{}{}".format(n, f)) for f in FIELDS] + [slot("TFC{}TGT".format(n))]
 
 
 class Gateway:
@@ -147,6 +155,7 @@ class Gateway:
                     config, fixgw.plugin.preferences, t.log
                 )[0],
                 clock=clock,
+                slot=1,
             )
         self.writer = t.traffic
         self.addr = t.s.getsockname()
@@ -179,10 +188,10 @@ class Gateway:
         self.plugin.stop()
 
     def val(self, key):
-        return self.db.read(key)[0]
+        return self.db.read(slot(key))[0]
 
     def flags(self, key):
-        v = self.db.read(key)
+        v = self.db.read(slot(key))
         return {"old": v[2], "bad": v[3], "fail": v[4]}
 
     def occupied(self):
@@ -447,9 +456,10 @@ def assert_slot_commits(events, n):
     tgts = []
     since = set()
     for key, value in events:
-        if not key.startswith("TFC{}".format(n)) or key[len("TFC{}".format(n))].isdigit():
+        prefix = slot("TFC{}".format(n))
+        if not key.startswith(prefix) or key[len(prefix)].isdigit():
             continue
-        field = key[len("TFC{}".format(n)):]
+        field = key[len(prefix):]
         if field == "TGT":
             if value[0] != -1:
                 assert since == set(FIELDS), "TGT {} before fields {}".format(
@@ -750,18 +760,18 @@ def test_t8_netfix_line_order(database, clock):
 
         a, b = 0x0AAAAA, 0x0BBBBB
         gw.send(HEARTBEAT, report(addr=a))
-        read_until(lambda ln: ln.startswith("TFC1TGT;{};".format(a)))
+        read_until(lambda ln: ln.startswith("TFS1_1TGT;{};".format(a)))
         clock.t += 10.6  # evict, by the timer
-        read_until(lambda ln: ln.startswith("TFC1TGT;-1;"))
+        read_until(lambda ln: ln.startswith("TFS1_1TGT;-1;"))
         gw.send(HEARTBEAT, report(addr=b, ddd=0x200, cs="N1"))
-        read_until(lambda ln: ln.startswith("TFC1TGT;{};".format(b)))
+        read_until(lambda ln: ln.startswith("TFS1_1TGT;{};".format(b)))
     finally:
         if sock is not None:
             sock.close()
         gw.stop()
         nf.stop()
 
-    seen = [(ln.split(";")[0][len("TFC1"):], ln.split(";")[1]) for ln in lines]
+    seen = [(ln.split(";")[0][len("TFS1_1"):], ln.split(";")[1]) for ln in lines]
     i_a = seen.index(("TGT", str(a)))
     i_e = seen.index(("TGT", "-1"))
     i_b = seen.index(("TGT", str(b)))
@@ -839,11 +849,16 @@ def test_traffic_false_writes_nothing(database):
 
 def test_block_has_spec_shape(database):
     keys = [k for k in database.listkeys() if k.startswith("TFC")]
-    # 18 fields per slot, and TFCCOUNT, TFCDROP and TFCSRC (TFCNET2)
-    assert len(keys) == 18 * 32 + 3
+    # 18 fields per slot, TFCCOUNT, TFCDROP and TFCSRC (TFCNET2), and the
+    # select's TFCSEL and TFCUSED (TFCNET4)
+    assert len(keys) == 18 * 32 + 5
     assert database.read("TFC32TGT")[0] == -1
     for f in FIELDS + ("TGT",):
         assert database.get_raw_item("TFC1" + f).tol == 3000
+    # Each traffic source slot is a whole copy of the block (TFCNET4).
+    for n in (1, 2):
+        prefix = traffic.slot_prefix(n)
+        assert len([k for k in database.listkeys() if k.startswith(prefix)]) == 18 * 32 + 3
 
 
 # A Traffic Report recorded from the bench FlightBox (Stratux v1.6r1-eu023,

@@ -1,8 +1,8 @@
 tfcnet:
   load: TFCNET
   module: fixgw.plugins.tfcnet
-  # Traffic from the internet into the TFC key block (database/
-  # traffic.yaml), the block an ADS-B receiver writes: an aggregator's
+  # Traffic from the internet into its own traffic source slot (database/
+  # traffic_slots.yaml), the same block an ADS-B receiver writes: an aggregator's
   # readsb point query round ownship's position (LAT/LONG), polled every
   # few seconds, each target dead-reckoned to the moment it is written.
   # Needs the gateway on a network that reaches the internet.  It is late
@@ -12,9 +12,13 @@ tfcnet:
   # receiver.  Sources, terms and limits: doc/plugins/tfcnet.md.
   #
   # Ships off: turn it on with TFCNET: true under enabled: in
-  # preferences.yaml.custom.  One traffic source per installation: while a
-  # stratux plugin with traffic: true runs, this plugin logs why and stays
-  # off; while this one runs, the demo flies without its traffic.
+  # preferences.yaml.custom.  With a receiver as well, the map draws the
+  # receiver's traffic while it is live and this one's while it is not,
+  # labelled; the two are never merged (TFCNET4, doc/traffic_source.md).
+  #
+  # The traffic source slot, 1 or 2.  The receiver (stratux, or the demo)
+  # is on 1, the slot the select prefers.  One source per slot.
+  traffic_slot: 2
   #
   # adsb.fi (the default) or adsb.lol.  adsb.fi open data is for personal,
   # non-commercial use only, and asks for its citation: "Traffic data:

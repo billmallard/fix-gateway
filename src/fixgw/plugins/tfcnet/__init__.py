@@ -1,4 +1,4 @@
-# tfcnet: traffic from the internet into the TFC key block (TFCNET2,
+# tfcnet: traffic from the internet into a traffic source slot (TFCNET2,
 # AER-8760, CAP-401).
 #
 # Polls a readsb v2 aggregator round ownship's position -- adsb.fi by
@@ -18,10 +18,12 @@
 #   one, and three missed polls plus 1 s fail TFCCOUNT and every occupied
 #   TGT (spec 4.7).  The poll runs on its own thread, so a slow server holds
 #   up the next poll, never the once-a-second writes.
-# - TFCSRC is 2, internet, while this plugin writes the block.
-# - One traffic source per installation (spec 2.9): this plugin claims the
-#   block when it loads, and stays off, saying why, when a stratux plugin
-#   with traffic: true holds it.
+# - It writes its own traffic source slot, TFS2 by default (traffic_slot),
+#   and compute's traffic select draws it while no receiver slot is live
+#   (TFCNET4, doc/traffic_source.md).  Its slot's SRC is 2, internet, which
+#   the select copies to TFCSRC while it draws this slot.
+# - One source per slot: this plugin claims its slot when it loads, and
+#   stays off, saying why, when another source holds it.
 #
 # Ships off.  adsb.fi's terms are personal, non-commercial use, with a
 # citation and link (https://adsb.fi): the pilot turns this on.
@@ -150,17 +152,14 @@ class Plugin(plugin.PluginBase):
         self.poller = None
         self.writer = None
         self.url = None
+        self.slot = None
 
         if not self._setup(config):
             return
-        held = traffic.claim("tfcnet", self)
-        if held is not None:
-            self.log.error(
-                "the %r traffic source already writes the TFC block; not "
-                "polling (one traffic source per installation: turn the "
-                "other off)" % held
-            )
-            self.status["State"] = "off: %s traffic source running" % held
+        refused = traffic.open_slot(self.db_get_item, "tfcnet", self, self.slot)
+        if refused is not None:
+            self.log.error(refused.replace("not writing traffic", "not polling"))
+            self.status["State"] = "off: " + refused.split(";")[0]
             return
         address, source = resolve_ownship_address(config, plugin.preferences, self.log)
         if address is None:
@@ -182,6 +181,7 @@ class Plugin(plugin.PluginBase):
             heartbeat_timeout=3 * self.period_s + 1.0,
             liveness="successful traffic poll",
             source=traffic.SOURCE_INTERNET,
+            slot=self.slot,
         )
         self.status["State"] = "polling"
 
@@ -191,11 +191,12 @@ class Plugin(plugin.PluginBase):
         """Read the configuration; False when the plugin cannot run."""
         log = self.log
         try:
-            self.db_get_item("TFC1TGT")
-        except KeyError:
-            log.error("the database has no TFC block (database/traffic.yaml); not polling")
-            self.status["State"] = "off: no TFC block"
+            self.slot = traffic.parse_slot(config, 2)
+        except ValueError as e:
+            log.error("%s; not polling" % e)
+            self.status["State"] = "off: bad traffic_slot"
             return False
+        self.status["Slot"] = self.slot
         key = str(config.get("api_key") or "").strip()
         url = str(config.get("url") or "").strip()
         name = str(config.get("provider") or DEFAULT_PROVIDER).strip()

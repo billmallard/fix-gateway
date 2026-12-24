@@ -115,27 +115,22 @@ class MainThread(threading.Thread):
             self.nexrad = nexrad.Mosaic(self.log)
 
     def traffic_writer(self, config):
-        """The TFC block's writer, or None when there is no block or another
+        """The writer of this receiver's traffic source slot (TFCNET4), or
+        None when the slot is misnamed, the database has none, or another
         traffic source holds it."""
         try:
-            self.parent.db_get_item("TFC1TGT")
-        except KeyError:
-            self.log.error(
-                "traffic: true but the database has no TFC block "
-                "(database/traffic.yaml); not writing traffic"
-            )
+            slot = traffic.parse_slot(config, 1)
+        except ValueError as e:
+            self.log.error("traffic: %s; not writing traffic" % e)
+            self.parent.status["Traffic"] = "off: bad traffic_slot"
             return None
-        held = traffic.claim("stratux", self)
-        if held is not None:
-            # One traffic source per installation (spec 2.9): the rest of the
-            # plugin runs.
-            self.log.error(
-                "traffic: true, but the %r traffic source already writes the "
-                "TFC block; not writing traffic (one traffic source per "
-                "installation: turn the other off)" % held
-            )
-            self.parent.status["Traffic"] = "off: %s traffic source running" % held
+        refused = traffic.open_slot(self.parent.db_get_item, "stratux", self, slot)
+        if refused is not None:
+            # The rest of the plugin runs.
+            self.log.error("traffic: " + refused)
+            self.parent.status["Traffic"] = "off: " + refused.split(";")[0]
             return None
+        self.parent.status["Traffic"] = "slot %d" % slot
         address, source = resolve_ownship_address(config, plugin.preferences, self.log)
         if address is None:
             self.log.info("traffic: ownship_address unset")
@@ -146,6 +141,7 @@ class MainThread(threading.Thread):
             self.log,
             evict_s=config.get("evict_s", 10),
             ownship_address=address,
+            slot=slot,
         )
 
     def run(self):

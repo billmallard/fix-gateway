@@ -1,7 +1,8 @@
 """The tfcnet plugin (TFCNET2, AER-8760): synthetic readsb responses
 (data/readsb_synthetic.json) through the stratux TrafficWriter into the
-real database's TFC block, dead reckoning on a fake clock, liveness against
-a slow local HTTP server, and the one-traffic-source refusal.
+real database's traffic source slot 2 (TFCNET4), dead reckoning on a fake
+clock, liveness against a slow local HTTP server, and the one-source-per-
+slot refusal.
 """
 
 import http.server
@@ -20,6 +21,11 @@ from fixgw import geo
 from fixgw.plugins.stratux import traffic
 from fixgw.plugins.stratux.traffic import TrafficWriter
 from tests.waiting import wait_until
+
+# tfcnet's traffic source slot, TFS2 by default (TFCNET4).
+def S(key):
+    return traffic.slot_key(2, key)
+
 
 DATA = os.path.join(os.path.dirname(__file__), "data", "readsb_synthetic.json")
 CONFIG = "src/fixgw/config"
@@ -67,14 +73,14 @@ def slots(database):
     """{address: slot n} for every occupied slot."""
     out = {}
     for n in range(1, 33):
-        tgt = database.read("TFC%dTGT" % n)[0]
+        tgt = database.read(S("TFC%dTGT" % n))[0]
         if tgt != -1:
             out[tgt & 0xFFFFFF] = n
     return out
 
 
 def field(database, n, f):
-    return database.read("TFC%d%s" % (n, f))
+    return database.read(S("TFC%d%s" % (n, f)))
 
 
 # --- shipping ----------------------------------------------------------------
@@ -113,45 +119,56 @@ def stratux_plugin(**config):
     return stratux.Plugin("stratux", dict({"host": "127.0.0.1", "port": 0}, **config), {})
 
 
-def test_startup_refuses_it_alongside_stratux_traffic(database, caplog):
+def test_it_runs_beside_stratux_traffic_each_on_its_own_slot(database):
+    # The receiver on slot 1, the internet on slot 2: compute's traffic
+    # select chooses between them (TFCNET4).
     s = stratux_plugin()
+    assert s.thread.traffic is not None and s.thread.traffic.prefix == "TFS1_"
+    p = make(database)
+    assert p.writer is not None and p.writer.prefix == "TFS2_"
+    assert p.status["Slot"] == 2
+    p.stop()
+    s.thread.s.close()
+
+
+def test_startup_refuses_it_on_a_slot_another_source_holds(database, caplog):
+    s = stratux_plugin(traffic_slot=2)
     assert s.thread.traffic is not None
     p = make(database)
     assert p.writer is None
-    assert p.status["State"] == "off: stratux traffic source running"
-    assert any("'stratux' traffic source already writes" in r.getMessage()
+    assert p.status["State"] == "off: traffic slot 2 is already stratux's"
+    assert any("traffic slot 2 is already stratux's; not polling" in r.getMessage()
                for r in caplog.records if r.levelname == "ERROR")
     # it runs, idle: nothing polled, nothing written
     p.run()
     time.sleep(0.6)
     p.stop()
     assert p.poller is None
-    assert database.read("TFCSRC")[0] == 0
+    assert database.read(S("TFCSRC"))[0] == 0
     s.thread.s.close()
 
 
-def test_stratux_without_traffic_leaves_the_block_to_it(database):
-    s = stratux_plugin(traffic=False)
+def test_a_stratux_loaded_after_it_on_its_slot_writes_no_traffic(database):
     p = make(database)
-    assert p.writer is not None
-    p.stop()
-    s.thread.s.close()
-
-
-def test_a_stratux_loaded_after_it_writes_no_traffic(database):
-    p = make(database)
-    s = stratux_plugin()
+    s = stratux_plugin(traffic_slot=2)
     assert s.thread.traffic is None
-    assert s.status["Traffic"] == "off: tfcnet traffic source running"
+    assert s.status["Traffic"] == "off: traffic slot 2 is already tfcnet's"
     s.thread.s.close()
     # released at stop: a later load gets it
     p.stop()
-    assert traffic.claim("stratux", object()) is None
+    assert traffic.claim("stratux", object(), 2) is None
 
 
-def test_the_demo_flies_without_traffic_while_it_runs(database):
+def test_the_demo_keeps_slot_1_while_it_runs(database):
     make(database)
-    assert traffic.claim("demo", object()) == "tfcnet"
+    assert traffic.claim("demo", object(), 2) == "tfcnet"
+    assert traffic.claim("demo", object(), 1) is None
+
+
+@pytest.mark.parametrize("value", [0, 3, "2", True])
+def test_a_bad_traffic_slot_leaves_it_off(database, value):
+    p = make(database, traffic_slot=value)
+    assert p.writer is None and p.status["State"] == "off: bad traffic_slot"
 
 
 # --- the block -----------------------------------------------------------------
@@ -174,13 +191,13 @@ def test_a_poll_fills_the_block(database, responses):
     n = occupied[0xF00002]
     assert field(database, n, "ALT")[3] and not field(database, n, "AIR")[0]
     assert field(database, n, "TRK")[3]  # no track: dashed, dir not used
-    assert database.read("TFCCOUNT")[0] == 3 and not database.read("TFCCOUNT")[4]
-    assert database.read("TFCSRC")[0] == 2
+    assert database.read(S("TFCCOUNT"))[0] == 3 and not database.read(S("TFCCOUNT"))[4]
+    assert database.read(S("TFCSRC"))[0] == 2
     assert p.status["Aircraft in last poll"] == 3
     # every write is tfcnet's, though the TrafficWriter made it
     w = database.writers()
-    assert w["TFCCOUNT"] == ["tfcnet"] and w["TFCSRC"] == ["tfcnet"]
-    assert w["TFC%dTGT" % n] == ["tfcnet"]
+    assert w[S("TFCCOUNT")] == ["tfcnet"] and w[S("TFCSRC")] == ["tfcnet"]
+    assert w[S("TFC%dTGT" % n)] == ["tfcnet"]
     p.stop()
 
 
@@ -228,7 +245,7 @@ def test_dead_reckoning_moves_each_target_once_a_second_then_lets_it_go(database
     seen = []
     tgt_writes = []
     database.callback_add(
-        "t", "TFC%dTGT" % n,
+        "t", S("TFC%dTGT" % n),
         lambda k, v, u: tgt_writes.append(clock.t) if v[0] != -1 else None, None)
     for step in range(1, 17):
         clock.t += 1.0
@@ -301,7 +318,7 @@ def test_three_missed_polls_and_a_second_fail_the_source(database, responses):
     for _ in range(18):
         clock.t += 0.5
         p.step()
-        failed = database.read("TFCCOUNT")[4]
+        failed = database.read(S("TFCCOUNT"))[4]
         # the writer ticks once a second, so the fail lands in (7 s, 8 s]
         if clock.t - start <= 7.0:
             assert not failed, clock.t - start
@@ -310,13 +327,13 @@ def test_three_missed_polls_and_a_second_fail_the_source(database, responses):
     n = slots(database).get(0xF00003)
     p.results.put((clock.t, server_s(responses["atl"]), None, tfcnet.FetchError("HTTP 503")))
     p.step()
-    assert database.read("TFCCOUNT")[4]
+    assert database.read(S("TFCCOUNT"))[4]
     assert p.status["Failed polls"] == 1
     # the next good poll clears it
     deliver(p, responses["atl"], clock.t)
     clock.t += 1.0
     p.step()
-    assert not database.read("TFCCOUNT")[4]
+    assert not database.read(S("TFCCOUNT"))[4]
     assert n is not None
     p.stop()
 
@@ -399,12 +416,12 @@ def test_liveness_on_a_slow_server(database, responses):
     # 1 s polls: the source fails 4 s after the last good one
     p = make(database, url=srv.url, period_s=1, timeout_s=0.8)
     count = []
-    database.callback_add("t", "TFCCOUNT", lambda k, v, u: count.append((time.monotonic(), v[4])), None)
+    database.callback_add("t", S("TFCCOUNT"), lambda k, v, u: count.append((time.monotonic(), v[4])), None)
     p.run()
     try:
-        wait_until(lambda: database.read("TFCCOUNT")[0] == 3, timeout=10,
+        wait_until(lambda: database.read(S("TFCCOUNT"))[0] == 3, timeout=10,
                    message="the first poll's targets")
-        assert not database.read("TFCCOUNT")[4] and database.read("TFCSRC")[0] == 2
+        assert not database.read(S("TFCCOUNT"))[4] and database.read(S("TFCSRC"))[0] == 2
         assert srv.requests[0][1].startswith("/v2/point/33.6367/-84.4281/40")
         assert srv.requests[0][2]["User-Agent"] == "fix-gateway-tfcnet"
 
@@ -413,7 +430,7 @@ def test_liveness_on_a_slow_server(database, responses):
         # good poll.
         srv.delay = 3.0
         slow_at = time.monotonic()
-        wait_until(lambda: database.read("TFCCOUNT")[4], timeout=10,
+        wait_until(lambda: database.read(S("TFCCOUNT"))[4], timeout=10,
                    message="the source failed")
         failed_at = time.monotonic()
         assert 3.0 < failed_at - slow_at < 7.0
@@ -427,7 +444,7 @@ def test_liveness_on_a_slow_server(database, responses):
         # answer to a 1 s poll, with a 5 s timeout, keeps the source live.
         srv.delay = 2.5
         p.fetch.timeout_s = 5.0
-        wait_until(lambda: not database.read("TFCCOUNT")[4], timeout=10,
+        wait_until(lambda: not database.read(S("TFCCOUNT"))[4], timeout=10,
                    message="the source live again")
         back = time.monotonic()
         time.sleep(6.0)
@@ -532,8 +549,8 @@ def test_a_bad_provider_or_url_leaves_it_off(database):
     assert p.writer is None and p.status["State"] == "off: unknown provider opensky"
     p = make(database, url="https://example.invalid/{lat}/{lon}/{radius}")
     assert p.writer is None and p.status["State"] == "off: bad url"
-    # neither took the block
-    assert traffic.claim("stratux", object()) is None
+    # neither took its slot
+    assert traffic.claim("stratux", object(), 2) is None
 
 
 def test_the_radius_and_period_are_bounded(database):

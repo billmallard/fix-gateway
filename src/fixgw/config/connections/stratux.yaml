@@ -18,10 +18,15 @@ stratux:
   # the source address above.  Needs source set; nothing is polled without
   # it.  Set false to stop the poll.
   status: true
-  # ADS-B traffic into the TFC key block (database/traffic.yaml; contract:
-  # pyEfis docs/fix_dynamic_list_spec.md section 4).  Exactly one traffic
-  # writer per installation: set false if another source writes TFC.
+  # ADS-B traffic into its traffic source slot (database/traffic_slots.yaml),
+  # which compute's traffic select copies into the TFC block while the
+  # receiver is live (TFCNET4; contract: pyEfis docs/fix_dynamic_list_spec.md
+  # section 4).  Internet traffic (tfcnet) on the other slot is drawn while
+  # it is not.
   traffic: true
+  # The traffic source slot, 1 or 2: 1, the slot the select prefers.  One
+  # source per slot.
+  traffic_slot: 1
   # Seconds without a report before a target is removed.  Must exceed the
   # slot keys' 3 s tol, so a stale target shows as old before it goes.
   evict_s: 10

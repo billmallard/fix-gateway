@@ -147,16 +147,17 @@ def test_demo_writes_only_source_keys_and_the_editors_route_keys(approach_db, mo
     written = demo_keys()
     editor = _editor_keys()
     route = {k for k in written if any(rx.match(k) for rx in editor)}
-    tfc = {k for k in written if k.startswith("TFC")}
+    tfc = {k for k in written if k.startswith("TFS1_")}
     # every key it writes is a sensor's, the engine's (DEMO3), its own three
-    # (DEMO4, DEMO12), the editor's, or the traffic block (DEMO7) through the stratux
-    # decoder
+    # (DEMO4, DEMO12), the editor's, or its traffic slot (DEMO7, TFCNET4)
+    # through the stratux decoder
     # The sensors' position goes to the demo's position slot (SRC5a).
     sensors = {position.canonical_to_slot(k, 1) for k in demo.SOURCE_KEYS + (demo.HEIGHT_KEY,)}
     assert written - route - tfc == sensors | set(demo.DEMO_KEYS + (demo.LOOP_KEY,)) | set(demo.ENGINE_KEYS), \
         sorted(written - route - tfc)
     assert not written & set(position.GROUP)
-    assert {"TFC1TGT", "TFCCOUNT"} <= tfc
+    assert not {k for k in written if k.startswith("TFC")}   # the select's block
+    assert {"TFS1_1TGT", "TFS1_COUNT"} <= tfc
     assert all(database.get_raw_item(k).writers == ["demo"] for k in tfc)
     assert {"FPLSEQ", "FPLCMD", "FPLCOUNT", "FPLSEGCNT", "FPL1ID", "FPLS1KIND"} <= route
     # never a reference key, a compute output, or an annunciate flag
@@ -355,30 +356,47 @@ def test_traffic_orbits_the_hold_fix_at_hold_altitude(approach_db):
                                                                        set(database.listkeys()))[0])
     lat, lon, alt = p.thread.traffic.center
     assert (round(lat, 3), round(lon, 3), alt) == (35.073, -120.663, 4000.0)   # WINCH, +4000
-    assert database.read("TFCCOUNT")[0] == 3
+    assert database.read("TFS1_COUNT")[0] == 3
 
 
-def test_refuses_beside_stratux_writing_traffic(db):
-    as_plugin("stratux", "TFC1TGT", 5)
+def test_refuses_beside_stratux_writing_its_traffic_slot(db):
+    as_plugin("stratux", "TFS1_1TGT", 5)
     p = make()
-    with pytest.raises(plugin_base.PluginFail, match="TFC1TGT"):
+    with pytest.raises(plugin_base.PluginFail, match="TFS1_1TGT"):
         p.start()
 
 
+def test_its_traffic_slot_is_configurable(db):
+    as_plugin("stratux", "TFS1_1TGT", 5)
+    p = make({"traffic_slot": 2})
+    loops(p, 1)
+    p.start()
+    p.thread.join(60)
+    assert p.thread.refused is None
+    assert p.thread.traffic.writer.prefix == "TFS2_"
+    assert database.read("TFS2_COUNT")[0] == 3
+
+
 def test_with_traffic_off_the_tfc_block_is_not_its_own(db):
-    as_plugin("stratux", "TFC1TGT", 5)
+    as_plugin("stratux", "TFS1_1TGT", 5)
     p = make({"traffic": False})
     loops(p, 1)
     p.start()
     p.thread.join(60)
     assert p.thread.refused is None
     assert p.thread.traffic is None
-    assert not {k for k in demo_keys() if k.startswith("TFC")}
+    assert not {k for k in demo_keys() if k.startswith(("TFC", "TFS"))}
 
 
-def test_without_a_tfc_block_it_says_so_once_and_flies_without_traffic(db, monkeypatch, caplog):
-    real = database.listkeys
-    monkeypatch.setattr(database, "listkeys", lambda: [k for k in real() if not k.startswith("TFC")])
+def test_without_traffic_slots_it_says_so_once_and_flies_without_traffic(db, monkeypatch, caplog):
+    real = database.get_raw_item
+
+    def without_slots(key):
+        if key.startswith("TFS"):
+            raise KeyError(key)
+        return real(key)
+
+    monkeypatch.setattr(database, "get_raw_item", without_slots)
     p = make()
     loops(p, 1)
     p.start()
@@ -386,7 +404,7 @@ def test_without_a_tfc_block_it_says_so_once_and_flies_without_traffic(db, monke
     assert p.thread.refused is None
     assert p.thread.traffic is None
     errors = [r.message for r in caplog.records if r.levelname == "ERROR"]
-    assert len(errors) == 1 and "TFC block" in errors[0]
+    assert len(errors) == 1 and "traffic_slots.yaml" in errors[0], errors
 
 
 # ---------------------------------------------------------------------------
