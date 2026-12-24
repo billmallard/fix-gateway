@@ -95,6 +95,7 @@ import struct
 import sys
 
 import fixgw.plugin as plugin
+from fixgw import position
 from fixgw.fuel_tanks import UsableFuel
 from fixgw.plugins.xplane.adapter import Entry, OwnThread, udp
 from fixgw.plugins.xplane.adf import Adf
@@ -308,6 +309,7 @@ class MainThread(threading.Thread):
 
         # Named-dataref (RREF) subscriptions: {rref_index: (key, dataref, scale)}.
         self.dataref_map = _build_dataref_map(cfg.get("datarefs", {}))
+        self._redirect_position()
         self._drop_doubled_slots()
         self._ensure_talt()
         self.dataref_hz = int(cfg.get("dataref_hz", 10))
@@ -387,19 +389,63 @@ class MainThread(threading.Thread):
                 "xplane: recv: slots ignored, their keys are read by dataref: "
                 "%s", ", ".join(dropped))
 
+    def _redirect_position(self):
+        """The sim writes position into a slot, GPS1LAT and the rest, which
+        compute's position select copies into LAT and LONG (SRC5a). A map
+        edited before the slots existed still names LAT: it is written to
+        slot 1, said once, so the install keeps its position."""
+        moved = []
+        for slots in self.recv_map.values():
+            for slot_i, key in enumerate(slots):
+                if key in position.GROUP:
+                    slots[slot_i] = position.slot_key(1, key)
+                    moved.append(key)
+        for index, (key, dref, scale) in list(self.dataref_map.items()):
+            if key in position.GROUP:
+                self.dataref_map[index] = (position.slot_key(1, key), dref, scale)
+                moved.append(key)
+        if moved:
+            self.log.warning(
+                "xplane: recv/datarefs name %s, which only compute's position "
+                "select writes; written to position slot 1 instead (GPS1LAT and "
+                "the rest). Rename them in xplane.yaml (doc/position_source.md)",
+                ", ".join(sorted(set(moved))))
+
+    def position_slots(self):
+        """The position slots the maps write, by the slot keys they name."""
+        keys = {key for key, _dref, _scale in self.dataref_map.values()}
+        for slots in self.recv_map.values():
+            keys.update(key for key in slots if key)
+        return sorted({n for n in range(1, position.SLOTS + 1)
+                       if keys & set(position.slot_keys(n).values())})
+
+    def drop_slot(self, n):
+        """Write nothing to slot ``n``: another source holds it."""
+        keys = set(position.slot_keys(n).values())
+        for slots in self.recv_map.values():
+            for slot_i, key in enumerate(slots):
+                if key in keys:
+                    slots[slot_i] = None
+        for index, (key, _dref, _scale) in list(self.dataref_map.items()):
+            if key in keys:
+                del self.dataref_map[index]
+
     def _ensure_talt(self):
-        """Subscribe the sim's elevation for TALT when the config maps LAT
-        but nothing to TALT, so position and its height arrive together."""
+        """Subscribe the sim's elevation for a slot's TALT when the config
+        maps the slot's LAT but nothing to its TALT, so position and its
+        height arrive together."""
         mapped = {key for key, _dref, _scale in self.dataref_map.values()}
         for slots in self.recv_map.values():
             mapped.update(key for key in slots if key)
-        if "LAT" not in mapped or "TALT" in mapped:
-            return
-        index = max(self.dataref_map, default=RREF_BASE - 1) + 1
-        self.dataref_map[index] = ("TALT",) + TALT_DATAREF
-        self.log.info(
-            "xplane: config maps LAT but not TALT; subscribing %s for TALT",
-            TALT_DATAREF[0])
+        for n in range(1, position.SLOTS + 1):
+            lat, talt = position.slot_key(n, "LAT"), position.slot_key(n, "TALT")
+            if lat not in mapped or talt in mapped:
+                continue
+            index = max(self.dataref_map, default=RREF_BASE - 1) + 1
+            self.dataref_map[index] = (talt,) + TALT_DATAREF
+            self.log.info(
+                "xplane: config maps %s but not %s; subscribing %s for it",
+                lat, talt, TALT_DATAREF[0])
 
     def written_keys(self):
         """The keys written from the data rows, the datarefs and the adapters
@@ -722,9 +768,21 @@ class Plugin(plugin.PluginBase):
             self.log.critical(msg)
             self.thread.close()             # release udp_in
             raise plugin.PluginFail(msg)
+        # Each position slot the maps write is taken for the process; one
+        # another source holds is not written (SRC5a).
+        self.slots = []
+        for n in self.thread.position_slots():
+            refused = position.open_slot(self, self.name, n)
+            if refused:
+                self.log.error(refused)
+                self.thread.drop_slot(n)
+            else:
+                self.slots.append(n)
         self.thread.start()
 
     def stop(self):
+        for n in getattr(self, "slots", []):
+            position.release_slot(n, self)
         self.thread.stop()
         if self.thread.is_alive():
             self.thread.join(2.0)

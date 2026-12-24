@@ -62,10 +62,10 @@ def test_alt_follows_the_indicated_altitude_not_msl(xp):
     # 5,000 ft true, at a setting 0.20 inHg above standard air: the
     # altimeter reads about 200 ft high.
     xp._ingest_packet(row(20, [37.5, -122.25, 5000.0, 4980.0, 0, 0, 0, 0]))
-    assert database.read("LAT")[0] == pytest.approx(37.5)
+    assert database.read("GPS1LAT")[0] == pytest.approx(37.5)
     assert database.read("ALT")[0] == 0.0
     xp._ingest_rref(rref(xp, INDICATED, 5200.0))
     assert database.read("ALT")[0] == pytest.approx(5200.0)
     # TALT keeps the geometric height for the SVS camera.
-    assert any(e[0] == "TALT" and e[1] == "sim/flightmodel/position/elevation"
+    assert any(e[0] == "GPS1TALT" and e[1] == "sim/flightmodel/position/elevation"
                for e in xp.dataref_map.values())

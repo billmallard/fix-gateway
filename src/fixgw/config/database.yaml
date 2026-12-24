@@ -45,6 +45,10 @@ entries:
 # Transponder control keys (XPDR1): the transponder's report, XPDRSPECIAL
 # and the XPDRCMD channel. Before custom.yaml for the same reason.
 - include: database/transponder.yaml
+# Position source slots (SRC5a): GPS1-GPS3, POSSRC and POSUSED. Every
+# position source writes a slot and compute selects one into LAT, LONG and
+# the rest. Before custom.yaml for the same reason.
+- include: database/position.yaml
 #################################################
 # If you want to modify or add new items place do so in the file
 # database/custom.yaml

@@ -38,6 +38,11 @@ Conditions:
   nav_lost: true      lateral guidance lost on a nav source that had it
                       earlier in this run; never on a source that was never
                       received, such as an untuned VOR (brief 5.4, C5).
+  changed: KEY        the key's valid value differs from the one before it.
+                      The first value a source writes arms it and never
+                      raises it, so a start does not alert. It needs
+                      ``latch: true``: the line stays until acknowledged.
+                      POSUSED, the position source in use (SRC5a).
 
 An entry whose key is named with a database variable is one entry per key,
 as annunciate's items are: the engine limits are ``annunciate: CHTec``, one
@@ -126,6 +131,7 @@ CONDITION_FIELDS = {
     "never_written",
     "grace",
     "nav_lost",
+    "changed",
 }
 CONFIG_FIELDS = {
     "load",
@@ -180,11 +186,11 @@ class Condition(object):
         if unknown:
             raise CatalogueError("unknown condition field {}".format(sorted(unknown)))
         kinds = [k for k in ("invalid", "annunciate", "value", "never_written",
-                             "nav_lost") if k in when]
+                             "nav_lost", "changed") if k in when]
         if len(kinds) != 1:
             raise CatalogueError(
                 "when needs exactly one of invalid, annunciate, value, "
-                "never_written, nav_lost"
+                "never_written, nav_lost, changed"
             )
         self.kind = kinds[0]
         self.after_valid = bool(when.get("after_valid", False))
@@ -270,6 +276,10 @@ class Entry(object):
         self.condition = Condition(defn.get("when"), has_key)
         if self.condition.kind == "annunciate":
             self.clear_delay = max(self.clear_delay, ANNUNCIATE_CLEAR)
+        if self.condition.kind == "changed" and not self.latch:
+            # A change is a moment: unlatched, the line would clear at the
+            # next evaluation, before a display drew it.
+            raise CatalogueError("changed needs latch: true")
 
     @property
     def keys(self):
@@ -431,6 +441,7 @@ class Plugin(plugin.PluginBase):
         self.last_btn = None
         self.navfail = True
         self.nav_had_valid = set()
+        self.changed_from = {}  # entry id -> the value a `changed` entry last saw
         self.published = None
         self.published_navfail = None
         self.last_publish = None
@@ -626,6 +637,15 @@ class Plugin(plugin.PluginBase):
             return not c.after_valid and now - self.start_time >= c.grace
         if c.kind == "annunciate":
             return st.valid and st.annunciate
+        if c.kind == "changed":
+            # From this thread's own readings only: the item can be written
+            # before its event reaches st, and comparing the live flag with
+            # the cached value would count the first write as a change.
+            if not st.valid or not st.ever_valid:
+                return False
+            before = self.changed_from.get(entry.id, st.last_valid)
+            self.changed_from[entry.id] = st.last_valid
+            return st.last_valid != before
         return st.valid and c.oper(st.value, c.literal)
 
     def _evaluate(self, now, polled=True):
@@ -789,7 +809,7 @@ class Plugin(plugin.PluginBase):
             if e.warning_if:
                 self.value_keys.add(e.warning_if)
             c = getattr(e, "condition", None)
-            if c is not None and c.kind == "value":
+            if c is not None and c.kind in ("value", "changed"):
                 self.value_keys.add(c.key)
         for k in keys:
             self.watched[k] = KeyState(self.db_get_item(k), self.seen)
