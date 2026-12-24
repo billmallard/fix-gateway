@@ -61,6 +61,9 @@ entries:
 
 - include: database/flightplan.yaml
 - include: database/traffic.yaml
+# Traffic source slots (TFCNET4): TFS1 and TFS2. Every traffic source writes
+# a slot and compute selects one into the TFC block.
+- include: database/traffic_slots.yaml
 - include: database/stratux.yaml
 - include: database/sim.yaml
 - include: database/demo.yaml
