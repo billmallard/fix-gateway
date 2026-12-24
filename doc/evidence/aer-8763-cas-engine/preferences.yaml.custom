@@ -1,0 +1,7 @@
+# AER-8763 bench: a private fixgw whose only engine source is drive.py over
+# netfix. annunciate, compute and CAS stay on as shipped.
+enabled:
+  DEMO: false
+  XPLANE: false
+  STATE_PERSIST: false
+  FLIGHTPLAN: false

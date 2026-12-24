@@ -19,7 +19,9 @@
 #                                      valid; once valid, a loss alerts at
 #                                      once
 #                  annunciate: KEY     the annunciate flag (past an alarm
-#                                      point), only while KEY is valid
+#                                      point), only while KEY is valid. The
+#                                      line stays at least 1 s after the flag
+#                                      clears
 #                  value: KEY op LIT   e.g. "APDISC == true", only while valid
 #                  never_written: KEY  not written grace seconds (default 30)
 #                                      after start
@@ -40,8 +42,12 @@
 #   latch        optional: the line stays until acknowledged even if the
 #                condition clears at once
 #
-# Engine limits are not in this first slice: the shipped annunciate list would
-# raise every CHT and EGT on a cold start (brief 8.2).
+# A key named with a database variable makes one entry per key it stands
+# for, as in annunciate.yaml: with c: 6 in database/variables.yaml,
+# {id: CHTec, text: CHT %c, when: {annunciate: CHTec}} is CHT11 .. CHT16,
+# texts CHT 1 .. CHT 6. The letter is replaced in the id and key, %letter in
+# the text and detail. With more than one engine, an entry that does not
+# name %e gets the detail ENGINE n.
 cas:
   load: CAS
   module: fixgw.plugins.cas
@@ -166,3 +172,65 @@ cas:
     text: GPS SOURCE CHANGED
     when: {changed: POSUSED}
     latch: true
+
+  # Engine limits (CAS slice 2, brief section 8). A warning at each alarm
+  # point annunciate.yaml checks, none at a warn point: the gauge colours
+  # the warn band (Bill, 2026-12-23, brief decision 3). The limits, deadband
+  # and bypasses are annunciate's; CAS reads its flag only while the value
+  # is valid, so a failed sensor raises nothing here. Keep this list and
+  # annunciate.yaml's in step: an annunciated key with no entry is a missing
+  # alert, and an entry for a key annunciate does not check never shows.
+  # The text names the instrument, not the side: the gauge shows which.
+  - id: OILP1
+    level: warning
+    text: OIL PRESS
+    when: {annunciate: OILP1}
+
+  - id: OILT1
+    level: warning
+    text: OIL TEMP
+    when: {annunciate: OILT1}
+
+  - id: TACH1
+    level: warning
+    text: RPM
+    when: {annunciate: TACH1}
+
+  # Every cylinder of every engine: CHT11 .. CHT16 with c: 6.
+  - id: CHTec
+    level: warning
+    text: CHT %c
+    when: {annunciate: CHTec}
+
+  - id: EGTec
+    level: warning
+    text: EGT %c
+    when: {annunciate: EGTec}
+
+  - id: FUELP1
+    level: warning
+    text: FUEL PRESS
+    when: {annunciate: FUELP1}
+
+  # Every tank: FUELQ1 .. FUELQ3 with t: 3. A tank no source writes is never
+  # annunciated (annunciate's skip_unwritten), so a tank an install lacks
+  # raises nothing.
+  - id: FUELQt
+    level: warning
+    text: FUEL QTY %t
+    when: {annunciate: FUELQt}
+
+  - id: FUELQT
+    level: warning
+    text: FUEL QTY TOTAL
+    when: {annunciate: FUELQT}
+
+  - id: VOLT
+    level: warning
+    text: VOLTS
+    when: {annunciate: VOLT}
+
+  - id: CURRNT
+    level: warning
+    text: AMPS
+    when: {annunciate: CURRNT}

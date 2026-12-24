@@ -43,6 +43,10 @@ annunciate:
       cond_bypass: [TACH1 < 500, IAS < IAS.Vgnd]
       deadband: 2
 
+    # init_data/default.ini sets TACH1.highAlarm (2850) and no low alarm.
+    # No bypass: a stopped engine is below any high limit.
+    - key: TACH1
+
     # Every cylinder of every engine, from the counts in
     # database/variables.yaml: with c: 6, CHTec is CHT11 .. CHT16
     # (fix-gateway#199).

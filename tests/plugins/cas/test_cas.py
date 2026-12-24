@@ -116,10 +116,14 @@ def fresh(database, key, value):
 def test_shipped_catalogue_loads_without_refusals(database):
     p = make(database)
     assert p.refused == []
-    assert [m.entry.id for m in p.messages] == ["CASTEST", "APLINK", "APMISTRK",
-                                                 "APMISCMP", "APLIMIT", "APSPDLO",
-                                                 "APSPDHI", "APSPDMIS", "HDGFAIL",
-                                                 "NAVFAIL", "MAGOLD", "POSCHG"]
+    assert [m.entry.id for m in p.messages] == (
+        ["CASTEST", "APLINK", "APMISTRK", "APMISCMP", "APLIMIT", "APSPDLO",
+         "APSPDHI", "APSPDMIS", "HDGFAIL", "NAVFAIL", "MAGOLD", "POSCHG",
+         "OILP1", "OILT1", "TACH1"]
+        + ["CHT1{}".format(n) for n in range(1, 7)]
+        + ["EGT1{}".format(n) for n in range(1, 7)]
+        + ["FUELP1", "FUELQ1", "FUELQ2", "FUELQ3", "FUELQT", "VOLT",
+           "CURRNT"])
 
 
 def test_cas_test_is_an_advisory_held_until_acknowledged(database):
@@ -335,6 +339,8 @@ def test_mag_model_old_is_a_caution_on_magmodels_annunciate_flag(database):
     assert (2, False, "MAGOLD", "MAG MODEL OLD") in lines(database)
     database.get_raw_item("MAGMODEL").annunciate = False
     step(p)
+    assert "MAGOLD" in ids(database)  # the annunciate clear hold
+    step(p, cas.ANNUNCIATE_CLEAR + 0.1)
     assert "MAGOLD" not in ids(database)
 
 
@@ -739,6 +745,7 @@ def test_annunciate_only_on_a_valid_key(database):
     assert "OILP" in ids(database)
     item.fail = True
     step(p)
+    step(p, cas.ANNUNCIATE_CLEAR + 0.1)
     assert "OILP" not in ids(database)
 
 
