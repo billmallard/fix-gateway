@@ -36,4 +36,4 @@ def test_without_the_protection_the_recovery_fails(database, monkeypatch):
     monkeypatch.setattr(computer.Guidance, "_protect", lambda self, t, inp: t)
     results, _bus = fly()
     bad = failed(results)
-    assert "VS +800 at 15%: AP MIN SPEED, and the protection holding" in bad
+    assert "VS +800 at 25%: AP MIN SPEED, and the protection holding" in bad

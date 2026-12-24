@@ -49,8 +49,14 @@ TICK_S = 0.1
 CAPS_WAIT_S = 90.0
 ENGAGE_S = 3.0
 CRUISE_S = 20.0         # level at the harness's lever, to measure the cruise IAS
-MARGIN_KT = 8.0         # the minimum speed this far under the cruise IAS
-CLIMB_LOW_PCT = 15.0    # the lever for a climb it cannot hold
+MARGIN_KT = 6.5         # the minimum speed this far under the cruise IAS.
+                        # SITL's plane stalls at about 25 kt and glides at idle
+                        # at no more than about 36 kt (nose at ArduPlane's -20
+                        # deg limit). At 8 kt under its 42 kt cruise the 8 kt
+                        # dip of an idle cut reached the stall in one CI run in
+                        # four; at 6.5 the minimum (35.3) clears both ends
+CLIMB_LOW_PCT = 25.0    # the lever for a climb it cannot hold (at 15% the cut
+                        # alone dipped SITL's plane 11 kt in 4 s)
 CLIMB_FPM = 800
 SLOW_S = 120.0          # to slow into the caution and be held
 HOLD_S = 90.0           # the protection holding, in VS

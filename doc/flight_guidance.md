@@ -804,9 +804,13 @@ floor, Vne less 10 kt, the three cautions and the 15 kt miscompare. Each is a se
 - **The inner loop must out-sink the airframe at idle** at the minimum speed, or it cannot hold
   it: ArduPlane's default `TECS_SINK_MAX` (5 m/s) capped SITL's glide at 900 fpm against 1,500
   asked, and the speed fell 6 kt under the minimum. FGCCI's parameters now set 10 m/s; the X-Plane
-  bench and FGCDISC's controller need the same check. On SITL's plane a cut to idle also dips the
-  speed about 8 kt under the minimum before ArduPlane's pitch catches up, and recovers in about
-  9 s (`doc/evidence/aer-8762-fgcspd/`). IAS is not yet a mode (4.7); when it is, `IASSEL`
+  bench and FGCDISC's controller need the same check. **The inner loop's pitch response sets the
+  dip at a power cut.** SITL's plane slows at 0.2 g at idle and ArduPlane takes about 3 s to pitch
+  down, so the speed dips to 25-26 kt from a 42 kt cruise before it recovers, whatever the
+  minimum; one run in six on SITL reached the model's stall. The band is entered on the speed 2 s
+  ahead and a new bound is sent the cycle it starts, to give the inner loop what time there is
+  (`doc/evidence/aer-8762-fgcspd/`). A real airframe at an L/D of 10 slows at about 0.1 g; the
+  X-Plane SR22 is where that dip should be measured. IAS is not yet a mode (4.7); when it is, `IASSEL`
   is held inside the same limits.
 - **The cross-check.** The ground source is `TAS` against the ground vector less a reference wind,
   not the live wind: `WINDSPD` comes from the wind triangle, which is computed from `TAS`, so the

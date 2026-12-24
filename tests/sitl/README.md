@@ -191,13 +191,13 @@ The guidance computer runs in the harness's process, as in the monitor
 sequence, and the pilot sets only `APCMD`, `VSSEL`, `ALTSEL` and the lever.
 The limits come from the airplane: the sequence measures the cruise IAS level
 at the harness's lever for 20 s and states a stall speed that puts the minimum
-speed 8 kt under it, so one sequence fits SITL's small plane and the stand-in.
+speed 6.5 kt under it, so one sequence fits SITL's small plane and the stand-in.
 The EFIS's `GS` and the wind triangle's `WINDSPD`/`WINDDIR` are written from
 the pilot link (on the stand-in, from its speed model), so the protection has
 its ground cross-check.
 
 1. `AP`, level: engaged, `APSPD` 0.
-2. VS +800 with the lever at 15%: `AP MIN SPEED` and the protection holding
+2. VS +800 with the lever at 25%: `AP MIN SPEED` and the protection holding
    within 120 s; for 90 s, IAS never more than 5 kt under the minimum and
    within 3 kt of it at the end; the FMA still `VS`; no `AP MISTRACK`.
 3. `ALT`, then the lever to 0 (the engine out): the same checks in `ALT` over

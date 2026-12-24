@@ -51,11 +51,11 @@ KNOWN_FAILURES = {
     ("speed", "sitl"): (
         dict(segment="ALT at idle",
              checks=("IAS never more than",),
-             why="SITL's plane loses about 15 kt in 4 s with the lever at idle (0.2 g), "
-                 "and ArduPlane takes about 3 s to pitch into the descent the protection "
-                 "asks for within 1 s, so the speed dips about 8 kt under the minimum "
-                 "and is back above it within 15 s (FGCSPD, AER-8762: 7.8 and 8.4 kt "
-                 "in two runs). A GA airplane at an L/D of 10 slows at 0.1 g, 2 kt/s"),
+             why="SITL's plane loses about 16 kt in 4 s from its 42 kt cruise with the lever "
+                 "at idle (0.2 g), and ArduPlane takes about 3 s to pitch into the descent "
+                 "the protection asks for within 1 s, so the speed dips to 25-26 kt, about "
+                 "10 kt under the 35.3 kt minimum, and is back above it within about 11 s "
+                 "(FGCSPD, AER-8762). A GA airplane at an L/D of 10 slows at 0.1 g"),
     ),
 }
 
