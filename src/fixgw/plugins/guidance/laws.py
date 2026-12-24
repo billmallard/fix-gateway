@@ -23,7 +23,8 @@ STD_RATE_DPS = 3.0
 BANK_FLOOR_DEG = 5.0    # a slow TAS never asks for a turn it cannot see
 NO_AIRSPEED_BANK_DEG = 15.0  # with no valid TAS (Bill, 2026-12-22, AER-8624)
 
-NAV_FLOOR_K = 1.4           # the NAV floor's stall gate: IAS >= k * Vs * sqrt(n)
+STALL_K = 1.3               # the stall margin NAV's floor and FGCSPD share
+NAV_FLOOR_K = STALL_K       # the NAV floor's stall gate: IAS >= k * Vs * sqrt(n)
 NAV_FLOOR_K_MIN = 1.3       # a configured k below this turns the floor off
 NAV_FLOOR_OPEN_KT = 2.0     # the floor opens this far above its gate
 IAS_RISE_S = 2.0            # the gate's IAS: falls at once, rises over this
@@ -234,3 +235,91 @@ def fd_pitch(pitch_deg, vs_fpm, want_fpm, tas_kt, most=FD_PITCH_MAX_DEG):
     v = max(float(tas_kt), 1.0) * KT_TO_MPS
     step = math.degrees(math.atan((want_fpm - vs_fpm) * FPM_TO_MPS / v))
     return max(-most, min(most, pitch_deg + step))
+
+
+# --------------------------------------------------------------------------
+# Speed protection (section 9.7, row FGCSPD)
+# --------------------------------------------------------------------------
+SPEED_MARGIN_KT = 5.0       # the caution shows this far inside a limit
+VNE_MARGIN_KT = 10.0        # the over-speed limit: Vne less this
+SPEED_TAU_S = 10.0          # the protection takes a speed error out over this
+SPEED_VS_MAX_FPM = 2000     # the most the protection asks for either way
+SPEED_BANK_MAX_DEG = 60.0   # n is taken at no more bank than this
+
+
+def load_factor(bank_deg):
+    """n in a level coordinated turn, 1/cos(bank)."""
+    bank = min(abs(bank_deg), SPEED_BANK_MAX_DEG)
+    return 1.0 / math.cos(math.radians(bank))
+
+
+def min_speed(vs_kt, k, n):
+    """The under-speed limit, k * Vs * sqrt(n): the same margin NAV's floor
+    gates its bank on, so the two agree on how near the stall the airplane
+    is."""
+    return k * vs_kt * math.sqrt(max(1.0, n))
+
+
+def max_speed(vne_kt, margin_kt=VNE_MARGIN_KT):
+    return vne_kt - margin_kt
+
+
+def speed_rate(vs_fpm, ias_kt, ias_rate_kts, limit_kt, tas_kt, tau_s=SPEED_TAU_S):
+    """The vertical speed that takes the speed to ``limit_kt`` in about
+    ``tau_s``, on pitch alone, at the power the pilot has set.
+
+    Total energy at a fixed power changes slowly beside what pitch trades:
+    V dV/dt + g dh/dt holds over a few seconds. The speed is wanted to move
+    at -(IAS - limit) / tau, so the rate is today's plus V / g times the
+    difference between the speed's rate now and that. TAS scales the
+    indicated terms, since the energy is the true speed's. Clamped to
+    +/-``SPEED_VS_MAX_FPM``."""
+    scale = tas_kt / ias_kt if ias_kt > 0 else 1.0
+    v = max(tas_kt, 1.0) * KT_TO_MPS
+    dv_now = ias_rate_kts * scale * KT_TO_MPS
+    dv_want = -(ias_kt - limit_kt) * scale * KT_TO_MPS / tau_s
+    rate = vs_fpm + v / G_MPS2 * (dv_now - dv_want) / FPM_TO_MPS
+    return max(-SPEED_VS_MAX_FPM, min(SPEED_VS_MAX_FPM, rate))
+
+
+def air_from_ground(gs_kt, track_deg, wind_kt, wind_from_deg):
+    """The true airspeed the ground vector implies with a wind: |ground -
+    wind|. ``track_deg`` and ``wind_from_deg`` in the same reference."""
+    t, w = math.radians(track_deg), math.radians(wind_from_deg)
+    gn, ge = gs_kt * math.cos(t), gs_kt * math.sin(t)
+    # The wind blows from wind_from_deg: its vector points the other way.
+    wn, we = -wind_kt * math.cos(w), -wind_kt * math.sin(w)
+    return math.hypot(gn - wn, ge - we)
+
+
+def wind_toward(ref, wind_kt, wind_from_deg, dt_s, slew_kts):
+    """``ref``, a (north, east) wind-from vector in kt, moved toward a new
+    wind at no more than ``slew_kts`` per component; the wind itself when
+    ``ref`` is None."""
+    w = math.radians(wind_from_deg)
+    n, e = wind_kt * math.cos(w), wind_kt * math.sin(w)
+    if ref is None:
+        return (n, e)
+    step = slew_kts * max(0.0, dt_s)
+    return (ref[0] + max(-step, min(step, n - ref[0])),
+            ref[1] + max(-step, min(step, e - ref[1])))
+
+
+def wind_of(ref):
+    """(kt, from deg) of a (north, east) wind-from vector."""
+    return math.hypot(ref[0], ref[1]), math.degrees(math.atan2(ref[1], ref[0])) % 360.0
+
+
+def aoa_speed(aoa, aoa_0g, aoa_stall, vs_kt, n, r_min=0.1):
+    """The indicated airspeed an angle of attack implies: lift at a load
+    factor n is n W, and the lift coefficient runs with the AOA's fraction r
+    of the way from zero lift (``aoa_0g``) to the stall, so V = Vs sqrt(n / r).
+    None below ``r_min``, where a fast airplane's AOA says too little."""
+    span = aoa_stall - aoa_0g
+    if span <= 0:
+        return None
+    r = (aoa - aoa_0g) / span
+    if r < r_min:
+        return None
+    return vs_kt * math.sqrt(max(n, 0.1) / r)
+

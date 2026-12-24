@@ -1,9 +1,10 @@
 # The guidance computer's monitor keys (FGCMON, AER-8623; fix-gateway#621;
-# doc/flight_guidance.md sections 7.2, 7.3, 9.5 and 9.6).
+# doc/flight_guidance.md sections 7.2, 7.3, 9.5 and 9.6), and its speed
+# protection's (FGCSPD, AER-8762; fix-gateway#623; section 9.7).
 #
 # Written by the guidance computer (the `guidance` plugin) only. No display
 # reads them directly: the CAS plugin raises its lines from the three
-# verdicts (connections/cas.yaml), and the clutch driver of section 9.5
+# verdicts and APSPD (connections/cas.yaml), and the clutch driver of section 9.5
 # (row FGCDISC) watches the heartbeat.
 #
 #   APMISTRK  AP MISTRACK, a caution: the airplane is not doing what the
@@ -18,6 +19,12 @@
 #   APHBEAT   A sequence, bumped by each 10 Hz cycle that ran the monitors.
 #             It stops on AP LIMIT, so the clutch drops in hardware even if
 #             the inner loop ignores the disengage (9.5).
+#   APSPD     The speed protection, while the autopilot or flight director
+#             is on (9.7): 0 inside the limits, or off; 1 within 5 kt of the
+#             minimum speed, or holding it (AP MIN SPEED); 2 the same at the
+#             maximum (AP MAX SPEED); 3 the protection cannot trust the
+#             airspeed, so does nothing (AP SPD MISCOMPARE). APMSG says
+#             which. Never disengages.
 #
 # Included before custom.yaml, like inner_loop.yaml, so a user definition
 # there still wins.
@@ -49,3 +56,11 @@ items:
   max: 2147483647
   initial: 0
   tol: 1000
+
+- key: APSPD
+  description: "Speed protection: 0 normal or off, 1 near or holding the minimum speed, 2 the maximum, 3 airspeed not trusted, protection off"
+  type: int
+  min: 0
+  max: 3
+  initial: 0
+  tol: 2000

@@ -114,6 +114,31 @@ cas:
     when: {value: APLIMIT == true}
     latch: true
 
+  # The speed protection (FGCSPD, doc/flight_guidance.md 9.7; APSPD from the
+  # guidance plugin). Cautions: the autopilot stays on, and the protection
+  # holds the limit by pitch while the pilot sets the power. Supplementary
+  # to the independent stall warning, never the only one. Held 5 s.
+  - id: APSPDLO
+    level: caution
+    text: AP MIN SPEED
+    when: {value: APSPD == 1}
+    clear_delay: 5
+
+  - id: APSPDHI
+    level: caution
+    text: AP MAX SPEED
+    when: {value: APSPD == 2}
+    clear_delay: 5
+
+  # IAS disagrees with the groundspeed-with-wind or AOA airspeed (a blocked
+  # pitot reads high in a climb, low in a descent), or there is no second
+  # source: the protection does nothing, and the pilot watches the speed.
+  - id: APSPDMIS
+    level: caution
+    text: AP SPD MISCOMPARE
+    when: {value: APSPD == 3}
+    clear_delay: 5
+
   # 30 s for a heading source to come up at power-up before HDG FAIL; once
   # it has been valid, a loss shows at once.
   - id: HDGFAIL

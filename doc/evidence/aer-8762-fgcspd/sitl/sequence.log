@@ -1,0 +1,85 @@
+01:03:44Z     0.2 arduplane sha256 6867c162941c6f5ed3e06db667561aa093413e186cbd5511ea444fc6854168f1 (pinned)
+01:03:44Z     0.2 plane.parm sha256 93ba9a70c771609a90b81249d6a1d5a9df8d48bef7d149b42b2d9c7fbd06494a (pinned)
+01:03:44Z     0.2 SITL: <cache>/arduplane -w -M plane -O 34.4258,-119.8403,3,250 -I 37 --defaults <cache>/plane.parm,<tree>/tests/sitl/inner_loop.parm
+01:03:47Z     3.5 pilot link up
+01:03:47Z     3.5 ArduPlane mode INITIALISING
+01:03:48Z     3.7 param TKOFF_ALT = 1500
+01:03:48Z     3.9 param TKOFF_THR_MAX = 100
+01:03:48Z     3.9 ArduPlane: Arm: System not initialised
+01:03:48Z     4.2 ArduPlane mode MANUAL
+01:03:48Z     4.2 ArduPlane: Barometer 1 calibration complete
+01:03:48Z     4.2 ArduPlane: Barometer 2 calibration complete
+01:03:48Z     4.2 ArduPlane: Airspeed 1 calibration started
+01:03:48Z     4.2 ArduPlane: ArduPilot Ready
+01:03:48Z     4.2 ArduPlane: AHRS: DCM active
+01:03:48Z     4.2 ArduPlane: Throttle failsafe off
+01:03:50Z     5.9 ArduPlane: Airspeed 1 calibrated
+01:03:50Z     5.9 ArduPlane: Arm: Accels inconsistent
+01:03:50Z     5.9 ArduPlane: Arm: AHRS: waiting for home
+01:03:52Z     7.9 ArduPlane: Arm: Accels inconsistent
+01:03:52Z     7.9 ArduPlane: Arm: AHRS: waiting for home
+01:03:54Z     9.9 ArduPlane: Arm: Accels inconsistent
+01:03:54Z     9.9 ArduPlane: Arm: AHRS: waiting for home
+01:03:56Z    11.5 ArduPlane: GPS 1: probing for u-blox at 230400 baud
+01:03:56Z    11.6 ArduPlane: GPS 1: detected u-blox
+01:03:56Z    11.9 ArduPlane: Arm: Accels inconsistent
+01:03:56Z    11.9 ArduPlane: Arm: AHRS: waiting for home
+01:03:56Z    12.0 ArduPlane: EKF2 IMU0 MAG0 initial yaw alignment complete
+01:03:56Z    12.0 ArduPlane: EKF2 IMU1 MAG0 initial yaw alignment complete
+01:03:57Z    12.8 ArduPlane: EKF3 IMU0 initialised
+01:03:57Z    12.8 ArduPlane: EKF3 IMU1 initialised
+01:03:58Z    13.9 ArduPlane: Arm: Accels inconsistent
+01:03:59Z    14.6 ArduPlane: EKF3 IMU0 tilt alignment complete
+01:03:59Z    14.6 ArduPlane: EKF3 IMU1 tilt alignment complete
+01:03:59Z    14.7 ArduPlane: EKF3 IMU0 MAG0 initial yaw alignment complete
+01:03:59Z    14.7 ArduPlane: EKF3 IMU1 MAG0 initial yaw alignment complete
+01:04:00Z    15.9 ArduPlane: Arm: Gyros inconsistent
+01:04:01Z    17.2 ArduPlane: EKF2 IMU0 tilt alignment complete
+01:04:01Z    17.2 ArduPlane: EKF2 IMU1 tilt alignment complete
+01:04:02Z    17.9 ArduPlane: Arm: Gyros inconsistent
+01:04:04Z    19.9 ArduPlane: Arm: Gyros inconsistent
+01:04:06Z    22.0 ArduPlane: EKF2 IMU0 origin set
+01:04:06Z    22.0 ArduPlane: EKF2 IMU1 origin set
+01:04:06Z    22.0 ArduPlane: EKF3 IMU0 origin set
+01:04:06Z    22.0 ArduPlane: EKF3 IMU1 origin set
+01:04:06Z    22.0 ArduPlane: Arm: Gyros inconsistent
+01:04:06Z    22.0 ArduPlane: Field Elevation Set: 3m
+01:04:07Z    23.0 ArduPlane: EKF3 IMU0 is using GPS
+01:04:07Z    23.0 ArduPlane: EKF3 IMU1 is using GPS
+01:04:07Z    23.0 ArduPlane: AHRS: EKF3 active
+01:04:08Z    24.0 ArduPlane: Arm: Gyros inconsistent
+01:04:10Z    26.0 ArduPlane: Throttle armed
+01:04:11Z    26.5 pilot: armed, takeoff to 1500 m
+01:04:11Z    26.6 ArduPlane mode TAKEOFF
+01:04:11Z    26.6 ArduPlane: Armed AUTO, xaccel = 0.0 m/s/s, waiting 0.2 sec
+01:04:11Z    26.8 ArduPlane: Triggered AUTO. GPS speed = 0.0
+01:04:12Z    27.8 ArduPlane: Takeoff to 1500m for 200.0m heading 250.0 deg
+01:04:12Z    28.0 ArduPlane: Autoland direction= 250
+01:04:24Z    40.0 ArduPlane: EKF2 IMU0 is using GPS
+01:04:24Z    40.1 ArduPlane: EKF2 IMU1 is using GPS
+01:09:09Z   325.1 ArduPlane mode FBWA
+01:09:09Z   325.5 param SERVO3_FUNCTION = 1
+01:09:09Z   325.5 pilot: FBWA, the lever at 50%; ArduPlane holds no throttle
+01:09:11Z   326.6 gateway up: mavlink inner_loop: true
+01:09:11Z   326.6 sequence speed on sitl
+01:09:31Z   346.7 NOTE limits {'cruise_ias': 41.8, 'stall_vs_kias': 27.1, 'vmin': 35.3}
+01:09:31Z   346.8 ArduPlane mode GUIDED
+01:09:31Z   347.5 PASS AP: engaged {'s': 0.7, 'APMSG': ''}
+01:09:36Z   352.5 PASS AP: APSPD 0 at cruise {'APSPD': 0, 'IAS': 42.2, 'why': None}
+01:09:36Z   352.5 pilot: the lever at 25%
+01:09:37Z   353.2 PASS VS +800 at 25%: AP MIN SPEED, and the protection holding {'s': 0.71, 'IAS': 40.9, 'vmin': 35.3, 'APSPD': 1, 'APMSG': 'Min speed: holding 35 kt'}
+01:11:07Z   443.3 PASS VS +800 at 25%: IAS never more than 5 kt under the minimum for 90 s {'worst': 34.2, 'vmin': 35.3}
+01:11:07Z   443.3 PASS VS +800 at 25%: IAS within 3 kt of the minimum at the end {'IAS': 35.2, 'vmin': 35.3}
+01:11:07Z   443.3 PASS VS +800 at 25%: the FMA still VS {'APVERT': 'VS'}
+01:11:07Z   443.3 PASS VS +800 at 25%: no AP MISTRACK {'APMSG': []}
+01:11:07Z   443.3 pilot: the lever at 50%
+01:11:14Z   450.3 pilot: the lever at 0%
+01:11:15Z   450.9 PASS ALT at idle: AP MIN SPEED, and the protection holding {'s': 0.61, 'IAS': 40.3, 'vmin': 35.3, 'APSPD': 1, 'APMSG': 'Min speed: holding 35 kt'}
+01:11:21Z   457.3 ArduPlane mode MANUAL
+01:12:00Z   496.0 FAIL ALT at idle: IAS never more than 5 kt under the minimum for 45 s {'worst': 25.7, 'vmin': 35.3}
+01:12:00Z   496.0 PASS ALT at idle: IAS within 3 kt of the minimum at the end {'IAS': 36.3, 'vmin': 35.3}
+01:12:00Z   496.0 PASS ALT at idle: the FMA still ALT {'APVERT': 'ALT'}
+01:12:00Z   496.0 PASS ALT at idle: no AP MISTRACK {'APMSG': []}
+01:12:00Z   496.0 PASS ALT at idle: altitude given up, the held altitude kept {'ALT': 2918.3, 'APALTREF': 4290, 'held': 4290}
+01:12:00Z   496.0 pilot: the lever at 50%
+01:12:00Z   496.0 pilot: the lever at 50%

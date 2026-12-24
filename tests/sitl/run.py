@@ -7,7 +7,7 @@
 #
 """Fly one sequence on one inner loop and say whether it passed.
 
-usage: python -m tests.sitl.run [--sequence inner_loop|guidance|monitor] [--inner-loop sitl|standin]
+usage: python -m tests.sitl.run [--sequence inner_loop|guidance|monitor|speed] [--inner-loop sitl|standin]
                                 [--out DIR] [--cache DIR] [--instance N]
                                 [--throttle PCT] [--timeout S] [--summary FILE]
 
@@ -31,7 +31,7 @@ import sys
 import threading
 import time
 
-SEQUENCES = ("inner_loop", "guidance", "monitor")
+SEQUENCES = ("inner_loop", "guidance", "monitor", "speed")
 KNOWN = "known"
 
 # What an inner loop is known not to fly, kept in the gate so that it fails
@@ -47,6 +47,15 @@ KNOWN_FAILURES = {
                  "height demand (AP_TECS.cpp 1295-1302), so a descent after a level "
                  "hold never starts. No parameter cures it on the SR22 (THR0, AER-8617; "
                  "doc/flight_guidance.md 4.7)"),
+    ),
+    ("speed", "sitl"): (
+        dict(segment="ALT at idle",
+             checks=("IAS never more than",),
+             why="SITL's plane loses about 16 kt in 4 s from its 42 kt cruise with the lever "
+                 "at idle (0.2 g), and ArduPlane takes about 3 s to pitch into the descent "
+                 "the protection asks for within 1 s, so the speed dips to 25-26 kt, about "
+                 "10 kt under the 35.3 kt minimum, and is back above it within about 11 s "
+                 "(FGCSPD, AER-8762). A GA airplane at an L/D of 10 slows at 0.1 g"),
     ),
 }
 
@@ -116,7 +125,8 @@ def main(argv=None):
             from tests.sitl.sitl_bus import HarnessError, SitlBus
             try:
                 bus = SitlBus(out, a.cache, instance=a.instance, throttle=a.throttle,
-                              guidance=guidance)
+                              guidance=guidance,
+                              takeoff_m=getattr(sequence, "TAKEOFF_M", 400))
             except HarnessError as e:
                 error = str(e)
         else:
@@ -126,7 +136,11 @@ def main(argv=None):
             bus = StandInBus(guidance=guidance)
         if error is None:
             bus.say("sequence %s on %s" % (a.sequence, a.inner_loop))
-            results = sequence.run(bus)
+            # A sequence that writes strips is given the output directory.
+            if getattr(sequence, "STRIPS", False):
+                results = sequence.run(bus, out)
+            else:
+                results = sequence.run(bus)
             results = mark_known(results, KNOWN_FAILURES.get((a.sequence, a.inner_loop), ()),
                                  sequence.FAIL)
     finally:

@@ -20,3 +20,9 @@ TECS_SPDWEIGHT    0
 # airplane cruised at 27.7 m/s against TECS's 22.5 m/s, the demand sat at idle
 # before any descent, and VS -500 never started.
 TECS_SINK_MIN     5
+# FGCSPD (fix-gateway#623): the speed protection holds the minimum speed at
+# idle by descending, and SITL's plane at idle sinks faster than TECS's
+# default limit of 5 m/s (984 fpm): it flew 900 fpm against 1,500 asked, and
+# the speed fell to 28 kt against a 33.8 kt minimum. 10 m/s (1,970 fpm) is
+# the protection's own limit. It only caps a descent asked for.
+TECS_SINK_MAX     10

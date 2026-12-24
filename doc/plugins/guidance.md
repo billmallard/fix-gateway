@@ -41,13 +41,15 @@ It ships off (`GUIDANCE: false` in `preferences.yaml`). To fly it:
 | `lvl_engages` | true | LVL engages the autopilot when it is off |
 | `pilot_disc_s` | 5 | A pilot disconnect's alert clears itself after this |
 | `nav_bank_floor_deg` | 0 | NAV may bank up to this (capped at `bank_max_deg`) where standard rate allows less, but only as far as the stall gate below allows; 15 matches the flightplan plugin's `turn_bank_deg`, the bank the engine sizes its fly-by arcs at. 0 keeps HDG's rule. A safety cue (D5) |
-| `nav_floor_vs_kias` | none | The airplane's clean stall speed, KIAS, stated by whoever turns the floor on. With no value the floor is off: a shipped default such as `IAS.Vs = 45` never opens it. The gate uses the larger of this and the profile's `IAS` aux `Vs` and `Vs0`, and logs when the profile's is larger; a profile with `Vs0` above `Vs` turns the floor off |
-| `nav_floor_k` | 1.4 | The gate's multiple: IAS >= k x Vs x sqrt(1/cos(bank)). Below 1.3 the floor is off |
+| `stall_vs_kias` | none | The airplane's clean stall speed, KIAS, stated by whoever turns the floor or the speed protection on. With no value both are off: a shipped default such as `IAS.Vs = 45` never sets a limit. They use the larger of this and the profile's `IAS` aux `Vs` and `Vs0`, and log when the profile's is larger; a profile with `Vs0` above `Vs` turns both off. `nav_floor_vs_kias`, its old name, still works |
+| `stall_k` | 1.3 | The stall margin both use: the floor's gate IAS >= k x Vs x sqrt(1/cos(bank)) (below 1.3 the floor is off), and the speed protection's minimum speed. `nav_floor_k`, its old name, still works |
 | `nav_lookahead_s` | 20 | NAV's gain: the intercept reaches 45 deg at the cross-track the airplane covers in this long at its groundspeed (0.72 nm at 130 kt), and a small cross-track decays with this time constant |
 
-The bank limit, the capture's lag and overshoot budget, and LVL engaging the
-autopilot are safety cues for Bill (decision D5); the defaults are the
-brief's proposals.
+The bank limit, the capture's lag and overshoot budget, LVL engaging the
+autopilot, and the speed protection's limits are safety cues for Bill
+(decision D5); the defaults are the brief's proposals. The speed
+protection's were accepted as proposed on the FGCSPD card (AER-8762,
+2026-12-23), k 1.3 shared with NAV's floor included.
 
 ## The modes
 
@@ -202,6 +204,8 @@ the brief's proposals, for decision D5 (`monitor.py`).
 | `APMISTRK` | `AP MISTRACK` | caution, held 5 s | a mistrack above holds, a target is not echoed, or the monitor lost an input | nothing: the pilot decides |
 | `APMISCMP` | `AP MISCOMPARE`, `HANDS ON THE CONTROLS` | warning, held 5 s | `ILAROLL` or `ILAPITCH` more than 5 deg from `ROLL` or `PITCH`, or `ILDATUM` over 100 ft, for 2 s | nothing: one of two attitude sources is wrong |
 | `APLIMIT` | `AP LIMIT`, `HANDS ON THE CONTROLS` | warning, latched | bank past `bank_max_deg` + 10 deg, or pitch past 20 deg, for 2 s | `AUTO` disengage, and `APHBEAT` stops until the disconnect is acknowledged |
+| `APSPD` 1, 2 | `AP MIN SPEED`, `AP MAX SPEED` | caution, held 5 s | the speed protection (below) near or holding a limit, with the autopilot or flight director on | the bound on the vertical speed; nothing disengages |
+| `APSPD` 3 | `AP SPD MISCOMPARE` | caution, held 5 s | the airspeed not trusted: the sources apart, no second source, or no airspeed | nothing: the protection does nothing either |
 
 **Recovering** (brief 4.6). LVL, or `AP` engaged outside the envelope (it
 engages to 45 deg of bank), starts outside it, and the limit would disengage
@@ -216,6 +220,46 @@ plugin stops it. `AP LIMIT` stops it too, so the clutch driver (row FGCDISC)
 drops power even if the inner loop ignores the disengage. A lost input does
 not stop it: the monitors ran and raised "Monitor lost" (brief 7.3). It
 starts above the count on the bus, so a restarted plugin never repeats one.
+
+## Speed protection (FGCSPD)
+
+Brief section 9.7, fix-gateway#623. The pilot owns the throttle, so VS, the
+capture, ALT and LVL fly a speed the power sets: a climb at too little power
+slows toward the stall, and with the engine out ALT and LVL pitch up as the
+speed decays. The protection bounds the vertical target, in `speed.py` and
+`Guidance._protect`:
+
+- **Limits.** The minimum speed is `stall_k` x Vs x sqrt(n), n = 1/cos(bank),
+  on NAV's floor's stall speed (`stall_vs_kias` and the profile's, above). The
+  maximum is the profile's `IAS` aux `Vne` less 10 kt. Within 5 kt of either,
+  `APSPD` is 1 or 2: `AP MIN SPEED` or `AP MAX SPEED`, and `APMSG` "Speed low:
+  add power" or "Speed high: reduce power". Off, and logged once ("Speed
+  protection off: no stall speed or Vne"), with neither set.
+- **The bound.** Inside the band, the vertical speed is capped at the rate
+  that takes the speed to the minimum in 10 s on pitch at today's power
+  (`laws.speed_rate`), plus a one-sided integral of the error (at most 500
+  fpm), or held at least at the one that takes it to the maximum. The inner
+  loop must be able to sink faster than the airplane does at idle at the
+  minimum speed (ArduPlane: `TECS_SINK_MAX`; FGCCI sets 10 m/s). While a bound is flown the inner loop is sent `VS <rate> <alt>`,
+  toward the mode's own altitude when the rate is that way, else toward the
+  end of the range; `APMSG` says "Min speed: holding 78 kt". At idle that is a
+  glide: ALT and LVL give up altitude. The mode shown does not change, the
+  vertical mistrack is not judged meanwhile, and the mode's own target returns
+  as the power allows: ALT climbs back to the altitude it held. The floor is
+  never a climb: over-speed slows a descent, at most to level.
+- **The cross-check.** It never acts on `IAS` alone. The ground source is
+  `TAS` against `GS` along `TRACK` (made magnetic) less a reference wind that
+  follows `WINDSPD`/`WINDDIR` at 0.1 kt/s: the triangle computes its wind from
+  `TAS`, so the live wind would absorb a pitot's error. The `AOA` source, with
+  `AOA`'s `0g` and `Stall` aux set, is Vs x sqrt(n / r), r the AOA's fraction
+  from zero lift to the stall. 15 kt (15%) apart for 2 s, no second source, or
+  no airspeed is `APSPD` 3, `AP SPD MISCOMPARE`, "Speed protection off: <why>",
+  and the protection does nothing until the sources agree for 10 s. The band
+  starts only when every source puts the speed in it, so a pitot reading low
+  alone never pitches the airplane down while the miscompare builds.
+- It is supplementary to the independent stall warning, never the only one,
+  refuses no mode and disengages nothing. Its verdicts are in the status
+  (`Speed`) and the log.
 
 ## Disengage
 
