@@ -8,7 +8,7 @@ valid value.
 
 These tests run the real annunciate plugin on the shipped annunciate.yaml,
 database and init_data/default.ini, beside the cas plugin on the shipped
-cas.yaml, with cas stepped by hand and annunciate's warm-up clock faked.
+cas.yaml, with cas stepped by hand.
 
 Coverage:
   - The generated entries: every cylinder and every tank, exact id, text
@@ -22,9 +22,12 @@ Coverage:
     the line, in either plugin start order
   - A failed value raises nothing, and clears a line it had raised
   - A cold start, engine stopped on the ground, raises no engine line;
-    nor does an engine start during the warm-up
+    nor do minutes of cold idle after the start; a cylinder still cold
+    raises its line on the take-off roll
   - Expansion: cylinder counts follow c, two engines carry ENGINE n
 """
+
+import time
 
 import pytest
 import yaml
@@ -89,14 +92,7 @@ def _yaml(path):
 
 
 @pytest.fixture
-def warmup_clock(monkeypatch):
-    c = Clock()
-    monkeypatch.setattr(annunciate, "_now", c)
-    return c
-
-
-@pytest.fixture
-def gateway(database, warmup_clock):
+def gateway(database):
     """annunciate and cas, both on their shipped config, after the server's
     ini load. Returns (database, cas plugin, annunciate plugin)."""
     database.load_init_file(DEFAULT_INI)
@@ -284,7 +280,7 @@ def test_dither_across_each_limit_makes_one_onset_and_no_clear(gateway):
 
 @pytest.mark.parametrize("cas_first", [False, True])
 def test_a_source_that_sends_the_annunciate_bit_does_not_flap_the_line(
-        database, warmup_clock, cas_first):
+        database, cas_first):
     """A CAN-FIX frame carries the device's annunciate bit, clear, so each
     write clears the flag until annunciate's callback sets it again. With
     cas's callback ahead of annunciate's it saw every frame as a clear and a
@@ -354,12 +350,16 @@ def test_a_sensor_failing_while_alarmed_clears_the_line(gateway):
 
 # -- cold start ---------------------------------------------------------------
 
-def test_cold_start_raises_no_engine_line(gateway, warmup_clock):
-    """Power on with the engine stopped on the ground, everything cold:
-    then an engine start, through the warm-up. No engine line at any
-    point. After the warm-up, a cylinder still below its low alarm is
-    annunciated as it is today (AER-6137), and now raises its line."""
+def test_cold_start_raises_no_engine_line(gateway, monkeypatch):
+    """Power on with the engine stopped on the ground, everything cold;
+    then an engine start and five minutes of cold idle and taxi. No engine
+    line at any point: each cylinder's low alarm waits until it is warm
+    (Bill, 2026-12-23). Under the fixed 30 s warm-up every cylinder below
+    its low alarm raised a warning here."""
     database, p, _ann = gateway
+    # The old rule's timer read the monotonic clock: move it on with cas's.
+    now = [time.monotonic()]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
     cold = dict(NORMAL, TACH1=0, OILP1=0.0, OILT1=10.0, FUELP1=0.0,
                 VOLT=12.4, CURRNT=0.0)
     cold.update({k: 15.0 for k in NORMAL if k[:3] in ("CHT", "EGT")})
@@ -372,18 +372,38 @@ def test_cold_start_raises_no_engine_line(gateway, warmup_clock):
     # Engine start on the ground: oil pressure comes up, cylinders cold.
     database.write("TACH1", 1000)
     database.write("OILP1", 50.0)
-    for t in range(29):
-        warmup_clock.t += 1.0
+    for t in range(300):
+        now[0] += 1.0
         database.write("TACH1", 1000)
         for key in cold:
             if key[:3] in ("CHT", "EGT"):
-                database.write(key, 15.0 + t)
+                database.write(key, 15.0 + t * 0.2)  # 75 degC at 300 s
         step(p, 1.0)
         assert engine_lines(database) == {}, t
-    warmup_clock.t += 2.0
-    database.write("CHT11", 50.0)
+
+
+def test_a_cylinder_still_cold_alarms_on_the_take_off_roll(gateway):
+    """A cylinder that never warms, a dead one, is held only until IAS
+    reaches IAS.Vgnd: its line comes up at the start of the take-off roll.
+    The others, warm, raise nothing."""
+    database, p, _ann = gateway
+    database.write("IAS", 0.0)
+    database.write("TACH1", 0)
+    for key in NORMAL:
+        if key[:3] in ("CHT", "EGT"):
+            database.write(key, 15.0)
+    database.write("TACH1", 1000)
+    for key in NORMAL:
+        if key[:3] in ("CHT", "EGT") and key not in ("CHT13", "EGT13"):
+            database.write(key, NORMAL[key])
     step(p)
-    assert engine_lines(database)["CHT11"] == (WARNING, "CHT 1", "")
+    assert engine_lines(database) == {}
+    database.write("IAS", 45.0)  # IAS.Vgnd is 40
+    database.write("CHT13", 15.0)
+    database.write("EGT13", 15.0)
+    step(p)
+    assert engine_lines(database) == {"CHT13": (WARNING, "CHT 3", ""),
+                                      "EGT13": (WARNING, "EGT 3", "")}
 
 
 def test_unfitted_tank_and_unwritten_total_raise_nothing(gateway):

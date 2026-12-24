@@ -55,6 +55,20 @@ red today (AER-6137).
 `0001`, which is secfail, not fail: a valid reading of 0, so `CHT 3` was
 raised, correctly. The driver was fixed to `0010` and run again.
 
+## 3. The same cold start with the warm-up ended by the cylinder (AER-8763)
+
+`drive-driven-until-warm.log`, 2026-12-24 00:13 UTC, branch
+`aer-8763/warmup-until-warm` (19b2eda3). Bill ruled on 2026-12-23 that each
+cylinder's low CHT and EGT hold ends when that cylinder is warm, or when IAS
+reaches IAS.Vgnd, instead of after 30 s. The same driver, unchanged: phase 3,
+where the six CHT lines came up, now raises nothing, and phases 6 and 8 raise
+`OIL PRESS` and `OIL TEMP` as before. The driver does not fly a take-off with
+a cold cylinder; the unit tests cover that case.
+
+An earlier attempt the same minute broke the driver's netfix connection at
+start (BrokenPipe after `sleep 2`); with `sleep 8` before the driver it ran
+clean. The commands below use 8.
+
 ## To regenerate
 
 From a fix-gateway checkout of the branch, with the Beelink key in `$K`:
@@ -67,6 +81,6 @@ cp doc/evidence/aer-8763-cas-engine/{prep.sh,session.sh,drive.py,preferences.yam
   'rm -rf ~/bench-scratch/aer8763 && mkdir -p ~/bench-scratch/aer8763 && cd ~/bench-scratch/aer8763 && tar -xf - && sh prep.sh'
 ssh -i $K pyefis@10.110.10.241 'cd ~/bench-scratch/aer8763 && sh session.sh start shipped && sleep 5 &&
   ~/pyefis-venv/bin/python drive.py watch $PWD 3596 150; sh session.sh stop shipped'
-ssh -i $K pyefis@10.110.10.241 'cd ~/bench-scratch/aer8763 && sh session.sh start driven && sleep 2 &&
+ssh -i $K pyefis@10.110.10.241 'cd ~/bench-scratch/aer8763 && sh session.sh start driven && sleep 8 &&
   ~/pyefis-venv/bin/python drive.py drive $PWD 3597; sh session.sh stop driven'
 ```
