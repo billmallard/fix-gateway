@@ -299,3 +299,34 @@ def test_each_slot_is_a_copy_of_the_block_definition():
             s = slots[traffic.slot_key(n, key)]
             for field in ("type", "min", "max", "units", "initial", "tol"):
                 assert s.get(field) == item.get(field), (key, n, field)
+
+
+def test_an_edited_compute_config_without_the_select_says_so_at_start(database, caplog):
+    # An installation's compute.yaml edited before TFCNET4 is kept as it is,
+    # with the new one beside it as compute.yaml.dist.  Its traffic sources
+    # fill the slots and nothing copies them: compute says so at start.
+    with open(COMPUTE_YAML) as f:
+        cc, meta = cfg.from_yaml(f.read(), metadata=True)
+    old = dict(cc["compute"], functions=[f for f in cc["compute"]["functions"]
+                                         if f.get("output") != "TFCUSED"])
+    pl = compute.Plugin("compute", old, meta)
+    with caplog.at_level(logging.ERROR):
+        pl.start()
+    try:
+        errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+        assert any("no traffic select" in e and "TFCUSED" in e and "compute.yaml.dist" in e
+                   for e in errors), errors
+        assert not any("no position select" in e for e in errors), errors
+    finally:
+        pl.shutdown()
+
+
+def test_the_shipped_compute_config_has_every_required_select(database, caplog):
+    pl = load_compute()
+    with caplog.at_level(logging.ERROR):
+        pl.start()
+    try:
+        assert not [r for r in caplog.records
+                    if r.levelno == logging.ERROR and "select" in r.getMessage()]
+    finally:
+        pl.shutdown()

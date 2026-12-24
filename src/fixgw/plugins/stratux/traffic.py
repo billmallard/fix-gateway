@@ -29,10 +29,9 @@
 # A source's config names its slot, traffic_slot; the first source to open a
 # slot holds it for the process.
 
-import threading
 import time
 
-from fixgw import geo
+from fixgw import autopilot, geo
 from fixgw.plugins.stratux import gdl90
 
 SHARED_WRITER = True  # database.py: a write here is the calling plugin's
@@ -159,39 +158,28 @@ def parse_slot(config, default):
 
 
 # One source per traffic slot: two on one slot would be two writers of every
-# key in it.  The plugins that write a slot claim it when they load, and a
-# plugin whose claim is refused leaves its traffic off and says why.  Two
-# instances of one plugin are one source, as they are one writer in the
-# database's register.
-_claims = {}  # slot -> {holder: source name}
-_claims_lock = threading.Lock()
+# key in it, two TrafficWriters allocating targets in the same keys.  The
+# plugins that write a slot claim it when they load, and a plugin whose
+# claim is refused leaves its traffic off and says why.  The claim is by
+# holder, so a second instance of the same plugin is refused too, as a second
+# source on a position slot is: the registry is fixgw.autopilot's, shared
+# with fixgw.position, so the one-source rule has one home.
+def _group(slot):
+    return "traffic slot %d" % slot
 
 
 def claim(name, holder, slot):
     """Take traffic slot ``slot`` for ``holder``, a source named ``name``.
-    None when it is taken, or the name of the other source that already
-    holds it; the first to ask keeps it until it releases it."""
-    with _claims_lock:
-        held = _claims.setdefault(slot, {})
-        for other in held.values():
-            if other != name:
-                return other
-        held[holder] = name
-        return None
+    None when it is taken, or the name of the source that already holds it
+    (``name`` itself for another instance of the same plugin); the first to
+    ask keeps it until it releases it."""
+    return autopilot.claim(_group(slot), name, holder)
 
 
 def release(holder):
     """Give up every slot ``holder`` has."""
-    with _claims_lock:
-        for held in _claims.values():
-            held.pop(holder, None)
-
-
-def release_all():
-    """Forget every claim: for tests, which open many sources in one
-    process."""
-    with _claims_lock:
-        _claims.clear()
+    for slot in range(1, SLOTS + 1):
+        autopilot.release(_group(slot), holder)
 
 
 def open_slot(get_item, name, holder, slot):

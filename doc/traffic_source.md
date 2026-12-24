@@ -48,7 +48,10 @@ target slot of its traffic source slot at start.
 Two sources on one slot would be two writers of every key in it. The first
 source to open the slot holds it for the process
 (`fixgw.plugins.stratux.traffic.open_slot`); another logs an error naming the
-holder and writes no traffic. The stratux plugin keeps decoding attitude and
+holder and writes no traffic. The claim is by holder, so a second instance of
+the same plugin is refused too: two `stratux` connections both left on slot 1
+get one writer. The registry is `fixgw.autopilot`'s, shared with the position
+slots. The stratux plugin keeps decoding attitude and
 ownship; tfcnet polls nothing; the demo flies without its traffic.
 
 ## The select
@@ -80,7 +83,12 @@ expands it to one row per target slot.
   copied as it comes, in the writer's own order.
 
 A database without the slot keys turns the select off with an error that
-names them, and each source refuses its slot the same way.
+names them, and each source refuses its slot the same way. A compute config
+with no traffic select is a start-up error too: an installation that edited
+`compute.yaml` before this change keeps its own file (the gateway writes the
+new one beside it as `compute.yaml.dist`). Its sources would then fill slots
+that nothing copies. compute names the missing select, `TFCUSED`, and
+`POSUSED` likewise for position.
 
 ## What the pilot sees
 

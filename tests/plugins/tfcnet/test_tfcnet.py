@@ -17,7 +17,7 @@ import yaml
 
 import fixgw.plugins.stratux as stratux
 import fixgw.plugins.tfcnet as tfcnet
-from fixgw import geo
+from fixgw import autopilot, geo
 from fixgw.plugins.stratux import traffic
 from fixgw.plugins.stratux.traffic import TrafficWriter
 from tests.waiting import wait_until
@@ -157,6 +157,26 @@ def test_a_stratux_loaded_after_it_on_its_slot_writes_no_traffic(database):
     # released at stop: a later load gets it
     p.stop()
     assert traffic.claim("stratux", object(), 2) is None
+
+
+def test_a_second_instance_of_one_plugin_is_refused_its_slot(database):
+    # Two stratux connections both left on traffic_slot 1 would be two
+    # TrafficWriters allocating targets in the same TFS1 keys: the claim is
+    # by holder, as a position slot's is.
+    a, b = object(), object()
+    assert traffic.claim("stratux", a, 1) is None
+    assert traffic.claim("stratux", b, 1) == "stratux"
+    assert traffic.claim("stratux", a, 1) is None   # the holder again: still its
+    traffic.release(a)
+    assert traffic.claim("stratux", b, 1) is None
+    traffic.release(b)
+    s1, s2 = stratux_plugin(), stratux_plugin()
+    try:
+        assert s1.thread.traffic is not None and s2.thread.traffic is None
+        assert s2.status["Traffic"] == "off: traffic slot 1 is already stratux's"
+    finally:
+        s1.thread.s.close()
+        s2.thread.s.close()
 
 
 def test_the_demo_keeps_slot_1_while_it_runs(database):
@@ -522,7 +542,7 @@ def test_adsb_lol_is_slow_without_a_key_and_sends_one_in_x_api_key(database, cap
     assert any("faster than adsb.lol allows without a key" in r.getMessage()
                for r in caplog.records)
     p.stop()
-    traffic.release_all()
+    autopilot.release_all()
     p = make(database, provider="adsb.lol", api_key="k-123")
     assert p.period_s == 12.0
     seen = []

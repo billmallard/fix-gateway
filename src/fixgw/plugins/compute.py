@@ -1662,6 +1662,18 @@ def _expand_empty(empty):
     return {name: value for key, value in empty.items() for name in database.expand_key(key)}
 
 
+# The group selects every installation needs: each is its block's only
+# writer, so with the database's slot keys present and no select loaded the
+# block is never written.  An installation that edited compute.yaml before a
+# select existed keeps its own file (server.py writes the new one beside it
+# as compute.yaml.dist), and its sources then fill slots nothing copies:
+# say so at start, rather than let position or traffic vanish silently.
+REQUIRED_SELECTS = {
+    "POSUSED": ("position", "LAT, LONG and the rest of the position group (SRC5a)"),
+    "TFCUSED": ("traffic", "the TFC traffic block (TFCNET4)"),
+}
+
+
 class Plugin(plugin.PluginBase):
     # def __init__(self, name, config):
     #     super(Plugin, self).__init__(name, config)
@@ -1693,6 +1705,7 @@ class Plugin(plugin.PluginBase):
             "xpdr_special": xpdrSpecialFunction,
         }
 
+        selected = set()  # the outputs of the selects that loaded
         for function in self.config["functions"]:
             req_lead = True
             if "require_leader" in function:
@@ -1735,6 +1748,7 @@ class Plugin(plugin.PluginBase):
                                 "(add its database file: database/position.yaml, SRC5a, "
                                 "or database/traffic_slots.yaml, TFCNET4)",
                                 function["output"], ", ".join(shown))
+                            selected.add(function["output"])  # said already
                             continue
                     f = aggregate_functions[fname](
                         function["inputs"],
@@ -1746,6 +1760,7 @@ class Plugin(plugin.PluginBase):
                         function.get("auto"),
                         function["empty"],
                     )
+                    selected.add(function["output"])
                 elif fname == "magvar":
                     f = aggregate_functions[fname](
                         function["inputs"],
@@ -1788,6 +1803,14 @@ class Plugin(plugin.PluginBase):
 
             else:
                 self.log.warning("Unknown function - {}".format(function["function"]))
+
+        for output, (name, block) in REQUIRED_SELECTS.items():
+            if output not in selected and not missing_keys(self, [output]):
+                self.log.error(
+                    "compute: no %s select: this compute config has no select writing "
+                    "%s, so nothing writes %s. Merge it from the shipped "
+                    "connections/compute.yaml (beside an edited one as "
+                    "compute.yaml.dist)", name, output, block)
 
     # Remove every callback run() added, so a stopped compute no longer
     # writes its outputs (BRF34).
