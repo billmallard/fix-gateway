@@ -141,7 +141,6 @@ class Msg(SimpleNamespace):
 def make_mav(messages=None, parent=None, options=None):
     mav = mav_module.Mav.__new__(mav_module.Mav)
     mav.parent = parent or FakeParent()
-    mav.autopilot = None
     mav._apreq = "INIT"
     mav._apstat = "DISARMED"
     mav._apmode = "INIT"
@@ -765,7 +764,7 @@ def connect_mav(database, monkeypatch, options):
 def test_connect_with_data_options_off_leaves_attitude_and_altitude_alone(
     database, monkeypatch
 ):
-    # AER-6068: as the autopilot source only (AFC7), the plugin is not the
+    # AER-6068: as the autopilot only, data options off, the plugin is not the
     # attitude or altitude source, and a connect must not blank another
     # source's values or become a second writer of its keys.
     for n, key in enumerate(INIT_KEYS, start=1):
@@ -972,7 +971,7 @@ def test_no_pressure_leaves_alt_unwritten(database):
 
 
 def test_alt_without_ahrs_is_another_sources(database):
-    # As the autopilot source only (AFC7, AER-6068) the plugin does not own
+    # As the autopilot only, data options off (AER-6068), the plugin does not own
     # ALT, even with pressure on.
     mav = airdata_mav(database, dict(DATA_OFF, pressure=True))
     run(mav, pressure(ISA_5000_HPA))
@@ -1343,9 +1342,8 @@ def test_avg_and_get_avg_limit_samples():
 class FakeMainMav:
     instances = []
 
-    def __init__(self, parent, port, baud, options, autopilot=None, inner_loop=None):
+    def __init__(self, parent, port, baud, options, inner_loop=None):
         self.parent = parent
-        self.autopilot = autopilot
         self.inner_loop = inner_loop
         self.port = port
         self.baud = baud
@@ -1412,71 +1410,6 @@ def test_main_thread_run_success_and_error_paths(monkeypatch):
     monkeypatch.setattr(mav_plugin.time, "sleep", stop_after_retry)
     thread.run()
     assert FakeMainMav.instances[-1].closed is True
-
-
-def test_main_thread_keeps_one_autopilot_adapter_across_reconnects(monkeypatch):
-    # The request baseline and the disconnect latch must survive a
-    # reconnect, and the APCMD callback must be removed when it stops.
-    monkeypatch.setattr(mav_plugin, "Mav", FakeMainMav)
-    parent = FakeParent()
-    parent.config = {"type": "serial", "options": {"raise_heartbeat": True}}
-    thread = mav_plugin.MainThread(parent)
-    parent.thread = thread
-    sleeps = 0
-
-    def stop_after_three(_seconds):
-        nonlocal sleeps
-        sleeps += 1
-        if sleeps > 5:
-            thread.getout = True
-
-    monkeypatch.setattr(mav_plugin.time, "sleep", stop_after_three)
-    FakeMainMav.instances.clear()
-    thread.run()
-    adapters = {id(m.autopilot) for m in FakeMainMav.instances}
-    assert len(FakeMainMav.instances) >= 2 and len(adapters) == 1
-    assert FakeMainMav.instances[0].autopilot is thread.autopilot
-    assert parent.callbacks == []
-
-
-def test_main_thread_runs_check_mode_at_once_for_a_head_request(monkeypatch):
-    # checkMode otherwise runs every 40 loops: up to 4 s on a quiet link.
-    class PendingOnce:
-        def __init__(self, parent, config=None):
-            self.left = 1
-
-        def pending(self):
-            self.left -= 1
-            return self.left >= 0
-
-        def close(self):
-            pass
-
-    class Recording(FakeMainMav):
-        def checkMode(self):
-            self.first_check = getattr(self, "first_check", self.process_calls)
-
-    monkeypatch.setattr(mav_plugin, "Mav", Recording)
-    monkeypatch.setattr(mav_plugin, "Autopilot", PendingOnce)
-    parent = FakeParent()
-    parent.config = {"type": "serial", "options": {}}
-    thread = mav_plugin.MainThread(parent)
-    parent.thread = thread
-    thread.run()
-    assert FakeMainMav.instances[-1].first_check == 1
-
-
-def test_main_thread_autopilot_option_off(monkeypatch):
-    monkeypatch.setattr(mav_plugin, "Mav", FakeMainMav)
-    parent = FakeParent()
-    parent.config = {"type": "serial", "options": {"autopilot": False}}
-    thread = mav_plugin.MainThread(parent)
-    parent.thread = thread
-    FakeMainMav.instances.clear()
-    thread.run()
-    assert thread.autopilot is None
-    assert FakeMainMav.instances[-1].autopilot is None
-    assert getattr(parent, "callbacks", []) == []
 
 
 def test_main_thread_run_init_failure_logs_and_retries(monkeypatch):
