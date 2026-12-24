@@ -19,8 +19,12 @@ keys: the reference navigator is a CI tool and not part of the demo.
 
 One writer per key, both ways round:
 
+- its position goes to its position slot, ``GPS1LAT`` and the rest by
+  default (``position_slot``), which compute's position select copies into
+  ``LAT`` and ``LONG`` (SRC5a); it takes the slot at start, and refuses when
+  another source holds it;
 - at start it refuses when another plugin has written any source key (the
-  AER-4476 writer registry), or when ``LAT``/``LONG`` move while it watches
+  AER-4476 writer registry), or when its slot's ``LAT``/``LONG`` move while it watches
   without writing them (the SYN2 live check, which also sees a netfix
   client);
 - running, a second writer on a source or engine key stops it. The route keys are a
@@ -56,6 +60,7 @@ from collections import OrderedDict
 
 import fixgw.database as database
 import fixgw.plugin as plugin
+from fixgw import position
 from fixgw.plugins.demo import engine, traffic
 from fixgw.plugins.stratux import traffic as traffic_block
 from fixgw.plugins.demo.engine import ENGINE_KEYS
@@ -65,6 +70,8 @@ from fixgw.plugins.demo.engine import ENGINE_KEYS
 # the two equal.
 SOURCE_KEYS = ("MAGVAR", "GPS_FIX_TYPE", "GPS_ACCURACY_HORIZ", "ALT", "GS", "TAS", "IAS", "VS",
                "TRACK", "HEAD", "PITCH", "ROLL", "LAT", "LONG")
+# The generator's canonical position keys go to the demo's position slot
+# (SRC5a): LAT is GPS<n>LAT (fixgw.position.canonical_to_slot).
 POSITION_KEYS = ("LAT", "LONG")
 # Written beside ALT, from the same number: the model has one altitude, MSL,
 # and the SVS camera reads TALT (TALTSRC1, AER-6458). Not a generator sensor.
@@ -197,6 +204,8 @@ class MainThread(threading.Thread):
         self.live_at = None
         self.engine_last = {}
         self.loop_key_on = False
+        self.slot = parent.slot
+        self.position_keys = tuple("GPS%d%s" % (self.slot, k) for k in POSITION_KEYS)
 
     def stop(self):
         self.halt.set()
@@ -208,13 +217,13 @@ class MainThread(threading.Thread):
         if key in ENGINE_KEYS:
             self.engine_last[key] = value
         if key in SOURCE_KEYS or key == PAGE_KEY:
-            database.get_raw_item(key).set(value, bad=False)
+            database.get_raw_item(position.canonical_to_slot(key, self.slot)).set(value, bad=False)
         else:
             database.plugin_write(key, value)
         # The model has one altitude, MSL, so the SVS camera's TALT is the
         # same number (TALTSRC1, AER-6458).
         if key == "ALT":
-            talt = database.get_raw_item("TALT")
+            talt = database.get_raw_item("GPS%dTALT" % self.slot)
             talt.set(value, bad=False)
 
     def _read(self, key):
@@ -263,7 +272,7 @@ class MainThread(threading.Thread):
 
         watch_s = float(self.config.get("watch_s", 3.0))
         self.status["State"] = "watching"
-        first = {k: self._read(k) for k in POSITION_KEYS}
+        first = {k: self._read(k) for k in self.position_keys}
         t0 = time.monotonic()
         profile = self.parent.profile_path
         run = generate(profile, frequency_ms=int(self.config.get("frequency_ms", 200)))
@@ -275,7 +284,7 @@ class MainThread(threading.Thread):
         left = watch_s - (time.monotonic() - t0)
         if left > 0 and self.halt.wait(left):
             return
-        moving = [k for k in POSITION_KEYS if self._read(k) != first[k]]
+        moving = [k for k in self.position_keys if self._read(k) != first[k]]
         found = other_writers(self.parent.keys)
         if found:
             return self._refuse("another source writes {}".format(_describe(found)))
@@ -351,7 +360,7 @@ class MainThread(threading.Thread):
         for key, value in (("FPLSEGCNT", 0), ("FPLCOUNT", 0), ("FPLNAME", ""), ("FPLAPRTYPE", ""),
                            ("FPLSEQ", int(float(self._read("FPLSEQ"))) + 1)):
             database.write(key, value)
-        for key in POSITION_KEYS + (HEIGHT_KEY,):
+        for key in self.position_keys + ("GPS%d%s" % (self.slot, HEIGHT_KEY),):
             database.get_raw_item(key).set(self._read(key), bad=True)
 
 
@@ -367,7 +376,10 @@ class Plugin(plugin.PluginBase):
     def __init__(self, name, config, config_meta):
         super(Plugin, self).__init__(name, config, config_meta)
         self.status = OrderedDict()
-        self.keys = SOURCE_KEYS + DEMO_KEYS
+        self.slot = position.parse_slot(config)
+        # The keys written for the generator's sensors: its position in the slot.
+        self.source_keys = tuple(position.canonical_to_slot(k, self.slot) for k in SOURCE_KEYS)
+        self.keys = self.source_keys + DEMO_KEYS
         self.pages = []
         self.traffic_on = False
         self.profile_path = self._profile_path(config.get("profile", DEFAULT_PROFILE))
@@ -401,11 +413,14 @@ class Plugin(plugin.PluginBase):
         if not self.thread.loop_key_on:
             self.log.warning("demo: the database has no {} (database/demo.yaml): a kiosk will "
                              "not reset its visitor settings each loop".format(LOOP_KEY))
-        self.keys = (SOURCE_KEYS + DEMO_KEYS + ((LOOP_KEY,) if self.thread.loop_key_on else ())
+        self.keys = (self.source_keys + DEMO_KEYS + ((LOOP_KEY,) if self.thread.loop_key_on else ())
                      + tuple(k for k in ENGINE_KEYS if k in have) + self._traffic_keys())
         found = other_writers(self.keys)
         if found:
             self._fail("another source writes {}".format(_describe(found)))
+        refused = position.open_slot(self, "demo", self.slot)
+        if refused:
+            self._fail(refused)
         self.thread.start()
 
     # The TFC block, when traffic is on and the database has it (an edited
@@ -440,6 +455,7 @@ class Plugin(plugin.PluginBase):
         return self.running and self.thread.is_alive()
 
     def stop(self):
+        position.release_slot(self.slot, self)
         traffic_block.release(self)
         self.thread.stop()
         if self.thread.is_alive():

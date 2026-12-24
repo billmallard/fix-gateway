@@ -46,7 +46,7 @@
    </chunk>
 
    <chunk>
-    <name>GS: Ground speed (kt)</name>
+    <name>GPS1GS: Ground speed (kt)</name>
     <type>double</type>
     <format>%.1f</format>
     <node>/velocities/groundspeed-kt</node>
@@ -116,7 +116,7 @@
    </chunk>
 
    <chunk>
-    <name>TRACK: Ground track, true (deg)</name>
+    <name>GPS1TRACK: Ground track, true (deg)</name>
     <type>double</type>
     <format>%.1f</format>
     <node>/orientation/track-deg</node>
@@ -138,16 +138,19 @@
    </chunk>
 
    <!-- Position. ALT is the altimeter's indicated altitude, at the setting
-        BARO writes below, as the xplane plugin reads it (PROV2). -->
+        BARO writes below, as the xplane plugin reads it (PROV2). The
+        position, its height, ground speed and track go to position slot 1,
+        GPS1LAT and the rest, which compute's position select copies into
+        LAT, LONG, TALT, GS and TRACK (SRC5a, doc/position_source.md). -->
    <chunk>
-    <name>LAT: Latitude (deg)</name>
+    <name>GPS1LAT: Latitude (deg)</name>
     <type>double</type>
     <format>%.8f</format>
     <node>/position/latitude-deg</node>
    </chunk>
 
    <chunk>
-    <name>LONG: Longitude (deg)</name>
+    <name>GPS1LONG: Longitude (deg)</name>
     <type>double</type>
     <format>%.8f</format>
     <node>/position/longitude-deg</node>
@@ -163,7 +166,7 @@
    <!-- TALT: the geometric MSL height the SVS camera reads, as the xplane
         plugin writes it from sim elevation (TALTSRC1, AER-6458). -->
    <chunk>
-    <name>TALT: Geometric altitude MSL (ft)</name>
+    <name>GPS1TALT: Geometric altitude MSL (ft)</name>
     <type>double</type>
     <format>%.0f</format>
     <node>/position/altitude-ft</node>

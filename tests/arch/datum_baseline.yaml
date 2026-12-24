@@ -5,7 +5,10 @@
 # tests/arch/test_key_writers.py fails when a key not listed here
 # declares two datums, and when a listed key's writers or datums change
 # -- so this file only shrinks.  Remove an entry by giving each datum its
-# own key (GALT1) or by fixing the writer (MAVALT1).
+# own key (GALT1) or by fixing the writer (MAVALT1).  A position slot's keys
+# count under the canonical key (SRC5a): TRACK's writers are those of
+# GPS1TRACK, GPS2TRACK and GPS3TRACK together, since the select puts any of
+# them on TRACK.
 # 7 keys.
 
 AGL: {canfix: above_ground, mavlink: above_home}
