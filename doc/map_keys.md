@@ -35,6 +35,7 @@ explicitly, so a later value on the key does not join the cycle.
 | `MAPRADAR` | bool | false | FIS-B NEXRAD radar layer (MAPCTL1) | yes |
 | `MAPMETAR` | bool | false | METAR flight category layer (MAPCTL1) | yes |
 | `MAPTRAFFIC` | bool | true | ADS-B traffic layer (MAPCTL1) | yes |
+| `MAPGLIDE` | bool | false | Engine-out glide ring layer (GLIDE2; its writer, pyEfis GLIDE5) | yes |
 
 Each layer key's initial is that layer's `default_on` in pyEfis
 (`instruments/map/layers`), and `MAPSTYLE`'s is pyEfis's default style. So a
@@ -54,7 +55,7 @@ second owner (`doc/key_writers.md`).
 **Buttons (MAPCTL2).** pyEfis ships one button per map toggle, each on its own
 touchscreen slot, so a head presses it by pulsing `TSBTN<node><slot>` and
 pyEfis stays the one writer of the key. `s` in
-`config/database/variables.yaml` is 63 so every node has the slots.
+`config/database/variables.yaml` is 68 so every node has the slots.
 
 | Slot | pyEfis button | Key |
 | --- | --- | --- |
@@ -70,3 +71,4 @@ pyEfis stays the one writer of the key. `s` in
 | 61 | METAR (`map-metar`) | `MAPMETAR` |
 | 62 | TRAFFIC (`map-traffic`, MAPCTL3) | `MAPTRAFFIC` |
 | 63 | AIRSPACE (`map-airspace`, AIRSP5) | `MAPAIRSPACE` |
+| 68 | GLIDE (`map-glide`, GLIDE5) | `MAPGLIDE` |

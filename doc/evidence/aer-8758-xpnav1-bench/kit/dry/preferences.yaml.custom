@@ -1,0 +1,19 @@
+# AER-8758 (XPNAV1) dry run ONLY: a private gateway beside the bench's own,
+# against fake_nav1.py on loopback. netfix 3598, the xplane plugin (autopilot
+# and steer adapters), the flight plan engine and compute (NAVSRC to
+# XPHSISRC). Nothing on the bench gateway changes.
+includes:
+  NETFIX_CONFIG: connections/dry_netfix.yaml
+  XPLANE_CONFIG: connections/dry_xplane.yaml
+enabled:
+  NETFIX: true
+  XPLANE: true
+  FLIGHTPLAN: true
+  COMPUTE: true
+  SYSTEM: false
+  ANNUNCIATE: false
+  DEMO: false
+  STATE_PERSIST: false
+  CAS: false
+  AUDIO: false
+  TESSERA: false

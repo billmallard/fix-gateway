@@ -57,6 +57,7 @@ from collections import OrderedDict
 import fixgw.database as database
 import fixgw.plugin as plugin
 from fixgw.plugins.demo import engine, traffic
+from fixgw.plugins.stratux import traffic as traffic_block
 from fixgw.plugins.demo.engine import ENGINE_KEYS
 
 # The generator's sensor set (fixgw.sim.generator.SENSOR_KEYS), kept here so
@@ -417,6 +418,15 @@ class Plugin(plugin.PluginBase):
             self.log.error("traffic: true but the database has no TFC block "
                            "(database/traffic.yaml); no demo traffic")
             return ()
+        # One traffic source per installation (spec 2.9).  A source that
+        # loaded ahead of the demo's start keeps the block, and the demo
+        # flies without its traffic.
+        held = traffic_block.claim("demo", self)
+        if held is not None:
+            self.log.error("traffic: true, but the {!r} traffic source writes the TFC "
+                           "block; no demo traffic".format(held))
+            self.status["Traffic"] = "off: {} traffic source running".format(held)
+            return ()
         self.traffic_on = True
         return keys
 
@@ -430,6 +440,7 @@ class Plugin(plugin.PluginBase):
         return self.running and self.thread.is_alive()
 
     def stop(self):
+        traffic_block.release(self)
         self.thread.stop()
         if self.thread.is_alive():
             self.thread.join(2.0)

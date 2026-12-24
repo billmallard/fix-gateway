@@ -1,0 +1,17 @@
+# AER-8758 (XPNAV1, fix-gateway#661) sim-bench session, external-controller
+# kind (submitted by orchestrate.sh): the air start only. X-Plane's autopilot
+# is left off and no plan is loaded into X-Plane, so in flight X-Plane's GPS
+# has no leg and its HSI flag reads 0, as in Bill's report. nav1.py couples
+# X-Plane's autopilot, puts our plan on the glass and presses NAV on the
+# Tessera. Geometry from XPSTEER1's xs1.yaml (session 9de926cb6b47).
+name: xpnav1
+departure: KSBA
+destination: KSMX
+cifp: {cycle: "2611"}
+aircraft: {tas_kt: 110}
+start: {fix: DEANO, before_nm: 4.0, alt_ft: 7000, heading: on_course}
+route:
+  - waypoint: RZS
+  - waypoint: GVO
+  - airway: {id: V27, exit: AVOLS}
+end: {max_s: 1500}

@@ -4,17 +4,22 @@ each ILCMD request, what it reports on the IL* keys, the throttle refusal,
 and that in this role the plugin writes no AP* key.
 """
 
+import importlib
 import logging
 import math
 from types import SimpleNamespace
+from unittest import mock
 
 import pytest
 
 import fixgw.plugin as plugin_base
-from fixgw import inner_loop
+from fixgw import autopilot, inner_loop
 from fixgw.inner_loop import Target
 from fixgw.plugins import mavlink as mav_plugin
 from fixgw.plugins.mavlink import inner_loop as mil
+
+# The module, not the Mav class the package exports under its name.
+mav_module = importlib.import_module("fixgw.plugins.mavlink.Mav")
 
 MANUAL, FBWA, GUIDED = 0, 5, 15
 FT = 0.3048
@@ -514,27 +519,98 @@ def test_the_keys_go_quiet_without_a_heartbeat(database):
     assert parent.writes == []
 
 
-def test_inner_loop_true_turns_the_autopilot_source_off(database, caplog):
-    config = {"type": "serial", "options": {"inner_loop": True, "autopilot": True}}
-    plugin = mav_plugin.Plugin("mavlink", config, {})
+def test_the_retired_autopilot_option_builds_no_source_and_says_so(database, caplog):
+    """FGCSRC (D6): the AFC7 adapter is gone. A connection file that still
+    says autopilot: true gets the inner loop it asks for, and a warning."""
+    for options, loop in (({"inner_loop": True, "autopilot": True}, True),
+                          ({"autopilot": True}, False)):
+        plugin = mav_plugin.Plugin("mavlink", {"type": "serial", "options": options}, {})
+        plugin.quorum = SimpleNamespace(leader=True)
+        thread = plugin.thread
+        thread.getout = True        # build the sources, then leave the loop
+        caplog.clear()
+        with caplog.at_level(logging.WARNING):
+            thread.run()
+        assert isinstance(thread.inner_loop, mil.InnerLoop) is loop
+        assert not hasattr(thread, "autopilot")
+        assert any("the autopilot option is retired" in m for m in caplog.messages)
+
+
+class Link:
+    """A MAVLink connection from an armed ArduPlane in CRUISE: every read
+    is its fixed-wing heartbeat or an RC_CHANNELS with every channel high."""
+
+    target_system, target_component = 1, 1
+
+    def __init__(self):
+        self.mav = mock.MagicMock()
+        self.n = 0
+
+    def recv_match(self, **kwargs):
+        if kwargs.get("type"):
+            return None
+        self.n += 1
+        if self.n % 2:
+            armed = mav_module.mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED
+            return message("HEARTBEAT", type=1, custom_mode=7, base_mode=armed)
+        return message("RC_CHANNELS", **{"chan%d_raw" % c: 1900 for c in range(1, 19)})
+
+    def wait_heartbeat(self):
+        pass
+
+    def close(self):
+        pass
+
+
+def message(msg_type, **fields):
+    m = SimpleNamespace(**fields)
+    m.get_type = lambda: msg_type
+    return m
+
+
+@pytest.mark.parametrize("options", [
+    {"inner_loop": True}, {}, {"autopilot": True, "disc_switch_channel": 7},
+], ids=["inner_loop", "default", "old_autopilot_options"])
+def test_the_plugin_writes_no_autopilot_state_key(database, monkeypatch, options):
+    """FGCSRC's definition of done: one live writer of the AP* keys, the
+    guidance computer. The whole plugin thread runs against an armed
+    ArduPlane in CRUISE while the pilot presses AP and a disconnect switch:
+    AFC7 answered that with APENG, APLAT TRK and APVERT ALT. Now the plugin
+    writes no AP* key in any configuration."""
+    link = Link()
+    monkeypatch.setattr(mav_module, "stat", lambda _port: True)
+    monkeypatch.setattr(mav_module.mavutil, "mavlink_connection", lambda *_a, **_k: link)
+    options = dict(options, airspeed=False, groundspeed=False, gps=False,
+                   ahrs=False, accel=False, pressure=False)
+    plugin = mav_plugin.Plugin("mavlink", {"type": "serial", "options": options}, {})
     plugin.quorum = SimpleNamespace(leader=True)
-    thread = plugin.thread
-    thread.getout = True        # build the sources, then leave the loop
-    with caplog.at_level(logging.INFO):
-        thread.run()
-    assert thread.autopilot is None
-    assert isinstance(thread.inner_loop, mil.InnerLoop)
-    assert any("autopilot source off: inner_loop is set" in m for m in caplog.messages)
+    writes = []
+    db_write = plugin.db_write
 
+    def record(key, value):
+        writes.append(key)
+        db_write(key, value)
 
-def test_without_inner_loop_the_plugin_is_the_autopilot_source(database):
-    config = {"type": "serial", "options": {}}
-    plugin = mav_plugin.Plugin("mavlink", config, {})
+    plugin.db_write = record
     thread = plugin.thread
-    thread.getout = True
+    turns = 0
+    seq = int((database.read("APCMD")[0].split() or ["0"])[0])
+
+    def sleep(_seconds):
+        nonlocal turns
+        turns += 1
+        if turns % 50 == 0:
+            database.write("APCMD", "%d AP" % (seq + turns))
+        if turns > 400:
+            thread.getout = True
+
+    monkeypatch.setattr(mav_plugin.time, "sleep", sleep)     # Mav's time too
     thread.run()
-    assert thread.inner_loop is None
-    assert thread.autopilot is not None
+    assert link.n > 300                     # the messages were read
+    assert "MAVMODE" in writes              # and the heartbeat path ran
+    assert [k for k in writes if k in autopilot.STATE_KEYS] == []
+    for key in autopilot.STATE_KEYS:
+        assert "mavlink" not in database.get_raw_item(key).writers, key
 
 
 def test_engaged_with_no_ilcmd_for_2_s_it_goes_back_to_manual(database):
