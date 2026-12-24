@@ -44,19 +44,17 @@ valid ownship position (`LAT`/`LONG`): the query is centred on it, and with
 no valid position nothing is polled. The provider learns that position, to
 four decimal places, at every poll.
 
-**One traffic source per installation** (pyEfis
-`docs/fix_dynamic_list_spec.md` 2.9). The traffic block goes to the first
-source that claims it when the gateway loads its plugins, and `stratux`
-loads before `tfcnet`:
+**Its own traffic source slot** (TFCNET4, `doc/traffic_source.md`). This
+plugin writes slot 2, `TFS2_*`, by default (`traffic_slot`), and a receiver
+writes slot 1. compute's traffic select draws the receiver while it is live
+and this plugin's traffic while it is not, and `TFCSRC` says which; the two
+are never merged. One source per slot:
 
-- With a `stratux` plugin running `traffic: true`, this plugin logs an error,
-  shows `State: off: stratux traffic source running` and polls nothing.
-  Set `traffic: false` on the stratux connection, or turn this one off.
-- With this plugin running, the `demo` plugin flies without its traffic and
-  says so in its status.
-
-Automatic fallback between a receiver and the internet is TFCNET4, under the
-source-select epic (SRC5), not this plugin.
+- With another source already on its slot (a `stratux` set to
+  `traffic_slot: 2`), this plugin logs an error, shows
+  `State: off: traffic slot 2 is already stratux's` and polls nothing.
+- The `demo` plugin's traffic is on slot 1, so it flies beside this plugin,
+  and the select draws the demo's.
 
 ## Providers
 
