@@ -849,13 +849,13 @@ def bearingFunction(inputs, output, require_leader):
 
 
 def selectFunction(inputs, output, require_leader, unwritten=None, valid=None,
-                   group=None, auto=None):
+                   group=None, auto=None, empty=None):
     if group is not None:
         if unwritten is not None or valid is not None:
             raise ValueError("select: a group select takes neither unwritten nor valid")
-        return groupSelect(inputs, output, group, auto, require_leader)
-    if auto is not None:
-        raise ValueError("select: auto needs a group")
+        return groupSelect(inputs, output, group, auto, require_leader, empty)
+    if auto is not None or empty is not None:
+        raise ValueError("select: auto and empty need a group")
     # inputs[0] is the selector key; inputs[1:] are the source options. The
     # selector's (rounded, clamped) value picks which source is copied to the
     # output, so ONE canonical key (e.g. CDI / COURSE) always carries the
@@ -933,7 +933,7 @@ def group_keys(group):
     return [keys[n] for n in range(len(next(iter(group.values())))) for keys in group.values()]
 
 
-def groupSelect(inputs, output, group, auto, require_leader):
+def groupSelect(inputs, output, group, auto, require_leader, empty=None):
     """The select for a group of keys that must come from one source (SRC5a,
     fix-gateway#313; roadmap 9.1, "Source selection for position").
 
@@ -966,7 +966,14 @@ def groupSelect(inputs, output, group, auto, require_leader):
     after it has been healthy for `settle` seconds, so a flickering receiver
     cannot make the selection flap. With no slot healthy it holds the slot in
     use, whose own flags already say why, and the canonical keys keep showing
-    them; before any slot has been chosen it copies nothing."""
+    them; before any slot has been chosen it copies nothing.
+
+    empty: {canonical key: value}, written to those keys, fresh and good, on
+    a change of slot before anything is copied.  For a block whose entries
+    commit on one key (the traffic block's TFCkTGT, -1 empty; TFCNET4): no
+    entry pairs one slot's identity with another slot's fields while the
+    copy runs.  The copy is in group order, so list a commit key after its
+    fields."""
     if len(inputs) != 1 or not isinstance(inputs[0], str):
         raise ValueError("select: a group select has one input, the selector key")
     if not isinstance(group, dict) or not group:
@@ -991,6 +998,10 @@ def groupSelect(inputs, output, group, auto, require_leader):
         if each not in group:
             raise ValueError("select: auto names %s, which is not in the group" % each)
     settle = float(auto.get("settle", 0.0))
+    empty = dict(empty or {})
+    for each in empty:
+        if each not in group:
+            raise ValueError("select: empty names %s, which is not in the group" % each)
     selector = inputs[0]
     slot_of = {}  # source key -> (slot, canonical key)
     for canon, keys in group.items():
@@ -1060,6 +1071,9 @@ def groupSelect(inputs, output, group, auto, require_leader):
                 state["used"] = target
                 parent.db_get_item(output).set(target, old=False, bad=False, fail=False,
                                                secfail=False)
+                for canon, value in empty.items():
+                    parent.db_get_item(canon).set(value, old=False, bad=False, fail=False,
+                                                  secfail=False)
                 for canon in group:
                     _copy(parent, target, canon)
             elif target and slot_of.get(key, (None,))[0] == target:
@@ -1621,6 +1635,45 @@ def _expand_inputs(inputs):
     return expanded
 
 
+# Expand a group select's keys the same way: with k: 32, the row
+# TFCkTGT: [TFS1_kTGT, TFS2_kTGT] is 32 rows, TFC1TGT: [TFS1_1TGT, TFS2_1TGT]
+# and on (TFCNET4).  A row whose names expand to different counts is a config
+# error.  An `empty` mapping's keys expand alike.
+def _expand_group(group):
+    if not isinstance(group, dict):
+        return group
+    out = {}
+    for canon, keys in group.items():
+        names = database.expand_key(canon)
+        if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys):
+            out[canon] = keys  # groupSelect says what is wrong with it
+            continue
+        lists = [database.expand_key(k) for k in keys]
+        if any(len(each) != len(names) for each in lists):
+            raise ValueError("select: group row %s does not expand to one key per slot" % canon)
+        for i, name in enumerate(names):
+            out[name] = [each[i] for each in lists]
+    return out
+
+
+def _expand_empty(empty):
+    if not isinstance(empty, dict):
+        return empty
+    return {name: value for key, value in empty.items() for name in database.expand_key(key)}
+
+
+# The group selects every installation needs: each is its block's only
+# writer, so with the database's slot keys present and no select loaded the
+# block is never written.  An installation that edited compute.yaml before a
+# select existed keeps its own file (server.py writes the new one beside it
+# as compute.yaml.dist), and its sources then fill slots nothing copies:
+# say so at start, rather than let position or traffic vanish silently.
+REQUIRED_SELECTS = {
+    "POSUSED": ("position", "LAT, LONG and the rest of the position group (SRC5a)"),
+    "TFCUSED": ("traffic", "the TFC traffic block (TFCNET4)"),
+}
+
+
 class Plugin(plugin.PluginBase):
     # def __init__(self, name, config):
     #     super(Plugin, self).__init__(name, config)
@@ -1652,6 +1705,7 @@ class Plugin(plugin.PluginBase):
             "xpdr_special": xpdrSpecialFunction,
         }
 
+        selected = set()  # the outputs of the selects that loaded
         for function in self.config["functions"]:
             req_lead = True
             if "require_leader" in function:
@@ -1676,7 +1730,9 @@ class Plugin(plugin.PluginBase):
                         req_lead,
                     )
                 elif fname == "select":
-                    group = function.get("group")
+                    function = dict(function, group=_expand_group(function.get("group")),
+                                    empty=_expand_empty(function.get("empty")))
+                    group = function["group"]
                     if group is not None:
                         # A database without the slot keys is a start-up
                         # error naming them, not a select left half wired
@@ -1685,10 +1741,14 @@ class Plugin(plugin.PluginBase):
                             self, function["inputs"] + [function["output"]]
                             + list(group) + group_keys(group))
                         if missing:
+                            shown = missing[:6] + (["and %d more" % (len(missing) - 6)]
+                                                   if len(missing) > 6 else [])
                             self.log.error(
                                 "compute: select %s off: the database has no %s "
-                                "(add database/position.yaml, SRC5a)",
-                                function["output"], ", ".join(missing))
+                                "(add its database file: database/position.yaml, SRC5a, "
+                                "or database/traffic_slots.yaml, TFCNET4)",
+                                function["output"], ", ".join(shown))
+                            selected.add(function["output"])  # said already
                             continue
                     f = aggregate_functions[fname](
                         function["inputs"],
@@ -1698,7 +1758,9 @@ class Plugin(plugin.PluginBase):
                         function.get("valid"),
                         group,
                         function.get("auto"),
+                        function["empty"],
                     )
+                    selected.add(function["output"])
                 elif fname == "magvar":
                     f = aggregate_functions[fname](
                         function["inputs"],
@@ -1741,6 +1803,14 @@ class Plugin(plugin.PluginBase):
 
             else:
                 self.log.warning("Unknown function - {}".format(function["function"]))
+
+        for output, (name, block) in REQUIRED_SELECTS.items():
+            if output not in selected and not missing_keys(self, [output]):
+                self.log.error(
+                    "compute: no %s select: this compute config has no select writing "
+                    "%s, so nothing writes %s. Merge it from the shipped "
+                    "connections/compute.yaml (beside an edited one as "
+                    "compute.yaml.dist)", name, output, block)
 
     # Remove every callback run() added, so a stopped compute no longer
     # writes its outputs (BRF34).

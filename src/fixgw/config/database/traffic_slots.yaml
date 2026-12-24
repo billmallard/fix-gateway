@@ -1,0 +1,363 @@
+# Avoid editing this file
+# Future updates may include changes to this file but once you edit
+# this file it will no longer be auto-updated and you will not
+# benefit from the improvements without manual intervention
+
+# If you want to edit min/max/initial/tol/etc
+# Do that in the file custom.ini
+
+# Traffic source slots (TFCNET4, fix-gateway#659; MAOS-DESIGN roadmap 9.1,
+# "Source selection for position, then attitude and air data", frozen
+# decision (f): traffic is its own axis; doc/traffic_source.md).
+#
+# Each traffic source (stratux, tfcnet, or the demo) writes its own numbered
+# slot, TFS1 or TFS2, named by its config's traffic_slot: a whole copy of the
+# TFC block in database/traffic.yaml.  compute's traffic select
+# (connections/compute.yaml) copies one whole slot, value and flags, into
+# the TFC block, which then has exactly one writer.  Sources are never
+# merged.  A slot key is the TFC block key with TFC dropped and TFS<n>_ put
+# in front (TFC5TGT is TFS1_5TGT, TFCCOUNT is TFS1_COUNT), and it has that
+# key's type, range, units and tol; a test holds the two files equal.
+#
+# A gateway reading a database without this block refuses to start the
+# traffic select, and each traffic source refuses its slot, the log naming
+# the missing keys: no source writes the TFC block directly any more.
+
+items:
+# --- Traffic source slot 1 ----------------------------------------------------
+- key: TFS1_kTGT
+  description: TFS1 target slot %k identity (address type << 24 | address), -1 = empty slot, the slot's commit key, written last
+  type: int
+  min: -1
+  max: 268435455
+  initial: -1
+  tol: 3000
+
+- key: TFS1_kADDR
+  description: TFS1 target slot %k participant address (24-bit)
+  type: int
+  min: 0
+  max: 16777215
+  initial: 0
+  tol: 3000
+
+- key: TFS1_kATYP
+  description: TFS1 target slot %k address type (0 ADS-B ICAO, 1 ADS-B self-assigned, 2 TIS-B ICAO, 3 TIS-B track file, 4 surface vehicle, 5 ground station beacon)
+  type: int
+  min: 0
+  max: 15
+  initial: 0
+  tol: 3000
+
+- key: TFS1_kLAT
+  description: TFS1 target slot %k latitude, bad = no valid position
+  type: float
+  min: -90
+  max: 90
+  units: deg
+  initial: 0.0
+  tol: 3000
+
+- key: TFS1_kLON
+  description: TFS1 target slot %k longitude, bad = no valid position
+  type: float
+  min: -180
+  max: 180
+  units: deg
+  initial: 0.0
+  tol: 3000
+
+- key: TFS1_kALT
+  description: TFS1 target slot %k pressure altitude, 29.92 inHg reference, bad = unavailable
+  type: float
+  min: -1000
+  max: 101350
+  units: ft
+  initial: 0.0
+  tol: 3000
+
+- key: TFS1_kGS
+  description: TFS1 target slot %k ground speed, bad = unavailable
+  type: float
+  min: 0
+  max: 4094
+  units: knots
+  initial: 0.0
+  tol: 3000
+
+- key: TFS1_kVS
+  description: TFS1 target slot %k vertical speed, positive up, bad = unavailable
+  type: float
+  min: -32640
+  max: 32640
+  units: fpm
+  initial: 0.0
+  tol: 3000
+
+- key: TFS1_kTRK
+  description: TFS1 target slot %k track or heading, per TFS1_%kTTYP, bad = not valid
+  type: float
+  min: 0
+  max: 359.9
+  units: deg
+  initial: 0.0
+  tol: 3000
+
+- key: TFS1_kTTYP
+  description: TFS1 target slot %k what TFS1_%kTRK is (0 not valid, 1 true track, 2 magnetic heading, 3 true heading)
+  type: int
+  min: 0
+  max: 3
+  initial: 0
+  tol: 3000
+
+- key: TFS1_kEXTR
+  description: TFS1 target slot %k report is extrapolated by the source
+  type: bool
+  initial: False
+  tol: 3000
+
+- key: TFS1_kAIR
+  description: TFS1 target slot %k airborne (false = on ground)
+  type: bool
+  initial: False
+  tol: 3000
+
+- key: TFS1_kNIC
+  description: TFS1 target slot %k navigation integrity category
+  type: int
+  min: 0
+  max: 15
+  initial: 0
+  tol: 3000
+
+- key: TFS1_kNACP
+  description: TFS1 target slot %k navigation accuracy category for position
+  type: int
+  min: 0
+  max: 15
+  initial: 0
+  tol: 3000
+
+- key: TFS1_kCAT
+  description: TFS1 target slot %k emitter category
+  type: int
+  min: 0
+  max: 39
+  initial: 0
+  tol: 3000
+
+- key: TFS1_kCS
+  description: TFS1 target slot %k call sign, trailing spaces trimmed (not a unique identifier)
+  type: str
+  initial: ""
+  tol: 3000
+
+- key: TFS1_kALRT
+  description: TFS1 target slot %k source traffic alert status (0 no alert, 1 traffic alert)
+  type: int
+  min: 0
+  max: 15
+  initial: 0
+  tol: 3000
+
+- key: TFS1_kEMRG
+  description: TFS1 target slot %k emergency/priority code
+  type: int
+  min: 0
+  max: 15
+  initial: 0
+  tol: 3000
+
+- key: TFS1_COUNT
+  description: TFS1 target slots occupied (informational, check each target slot's TGT), fail = source failed
+  type: int
+  min: 0
+  max: 32  # k in variables.yaml, as TFCCOUNT's
+  initial: 0
+  tol: 3000
+
+- key: TFS1_DROP
+  description: TFS1 targets reported in the last second that got no slot (block full)
+  type: int
+  min: 0
+  max: 1000
+  initial: 0
+  tol: 3000
+
+- key: TFS1_SRC
+  description: TFS1 kind of source writing this slot (0 none, 1 ADS-B receiver, 2 internet), copied to TFCSRC while the slot is in use
+  type: int
+  min: 0
+  max: 2
+  initial: 0
+  tol: 3000
+
+# --- Traffic source slot 2 ----------------------------------------------------
+- key: TFS2_kTGT
+  description: TFS2 target slot %k identity (address type << 24 | address), -1 = empty slot, the slot's commit key, written last
+  type: int
+  min: -1
+  max: 268435455
+  initial: -1
+  tol: 3000
+
+- key: TFS2_kADDR
+  description: TFS2 target slot %k participant address (24-bit)
+  type: int
+  min: 0
+  max: 16777215
+  initial: 0
+  tol: 3000
+
+- key: TFS2_kATYP
+  description: TFS2 target slot %k address type (0 ADS-B ICAO, 1 ADS-B self-assigned, 2 TIS-B ICAO, 3 TIS-B track file, 4 surface vehicle, 5 ground station beacon)
+  type: int
+  min: 0
+  max: 15
+  initial: 0
+  tol: 3000
+
+- key: TFS2_kLAT
+  description: TFS2 target slot %k latitude, bad = no valid position
+  type: float
+  min: -90
+  max: 90
+  units: deg
+  initial: 0.0
+  tol: 3000
+
+- key: TFS2_kLON
+  description: TFS2 target slot %k longitude, bad = no valid position
+  type: float
+  min: -180
+  max: 180
+  units: deg
+  initial: 0.0
+  tol: 3000
+
+- key: TFS2_kALT
+  description: TFS2 target slot %k pressure altitude, 29.92 inHg reference, bad = unavailable
+  type: float
+  min: -1000
+  max: 101350
+  units: ft
+  initial: 0.0
+  tol: 3000
+
+- key: TFS2_kGS
+  description: TFS2 target slot %k ground speed, bad = unavailable
+  type: float
+  min: 0
+  max: 4094
+  units: knots
+  initial: 0.0
+  tol: 3000
+
+- key: TFS2_kVS
+  description: TFS2 target slot %k vertical speed, positive up, bad = unavailable
+  type: float
+  min: -32640
+  max: 32640
+  units: fpm
+  initial: 0.0
+  tol: 3000
+
+- key: TFS2_kTRK
+  description: TFS2 target slot %k track or heading, per TFS2_%kTTYP, bad = not valid
+  type: float
+  min: 0
+  max: 359.9
+  units: deg
+  initial: 0.0
+  tol: 3000
+
+- key: TFS2_kTTYP
+  description: TFS2 target slot %k what TFS2_%kTRK is (0 not valid, 1 true track, 2 magnetic heading, 3 true heading)
+  type: int
+  min: 0
+  max: 3
+  initial: 0
+  tol: 3000
+
+- key: TFS2_kEXTR
+  description: TFS2 target slot %k report is extrapolated by the source
+  type: bool
+  initial: False
+  tol: 3000
+
+- key: TFS2_kAIR
+  description: TFS2 target slot %k airborne (false = on ground)
+  type: bool
+  initial: False
+  tol: 3000
+
+- key: TFS2_kNIC
+  description: TFS2 target slot %k navigation integrity category
+  type: int
+  min: 0
+  max: 15
+  initial: 0
+  tol: 3000
+
+- key: TFS2_kNACP
+  description: TFS2 target slot %k navigation accuracy category for position
+  type: int
+  min: 0
+  max: 15
+  initial: 0
+  tol: 3000
+
+- key: TFS2_kCAT
+  description: TFS2 target slot %k emitter category
+  type: int
+  min: 0
+  max: 39
+  initial: 0
+  tol: 3000
+
+- key: TFS2_kCS
+  description: TFS2 target slot %k call sign, trailing spaces trimmed (not a unique identifier)
+  type: str
+  initial: ""
+  tol: 3000
+
+- key: TFS2_kALRT
+  description: TFS2 target slot %k source traffic alert status (0 no alert, 1 traffic alert)
+  type: int
+  min: 0
+  max: 15
+  initial: 0
+  tol: 3000
+
+- key: TFS2_kEMRG
+  description: TFS2 target slot %k emergency/priority code
+  type: int
+  min: 0
+  max: 15
+  initial: 0
+  tol: 3000
+
+- key: TFS2_COUNT
+  description: TFS2 target slots occupied (informational, check each target slot's TGT), fail = source failed
+  type: int
+  min: 0
+  max: 32  # k in variables.yaml, as TFCCOUNT's
+  initial: 0
+  tol: 3000
+
+- key: TFS2_DROP
+  description: TFS2 targets reported in the last second that got no slot (block full)
+  type: int
+  min: 0
+  max: 1000
+  initial: 0
+  tol: 3000
+
+- key: TFS2_SRC
+  description: TFS2 kind of source writing this slot (0 none, 1 ADS-B receiver, 2 internet), copied to TFCSRC while the slot is in use
+  type: int
+  min: 0
+  max: 2
+  initial: 0
+  tol: 3000

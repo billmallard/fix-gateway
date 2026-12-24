@@ -28,7 +28,8 @@ and a frame whose FCS does not match is discarded.
 | `source` | `""` | the receiver's IPv4 address, e.g. `"192.168.10.1"`. When set, a datagram from any other sender is dropped and counted in the log. Empty accepts every sender. See *AHRS is a network input* |
 | `ownship` | `true` | write the receiver's ownship data into the `STX` keys. See *Ownship* |
 | `status` | `true` | poll the receiver's `/getStatus` from the `source` address about once a second and write the `STX` keys. Needs `source` |
-| `traffic` | `true` | write ADS-B traffic into the `TFC` block. Exactly one traffic writer per installation: while the `tfcnet` plugin holds the block (it loads after this one), the plugin logs why and writes no traffic |
+| `traffic` | `true` | write ADS-B traffic into its traffic source slot, which compute's traffic select copies into the `TFC` block while the receiver is live (TFCNET4, `doc/traffic_source.md`) |
+| `traffic_slot` | `1` | the traffic source slot, 1 or 2. One source per slot: with another source already on it, the plugin logs why and writes no traffic |
 | `evict_s` | `10` | seconds without a report before a target's slot is emptied |
 | `ownship_address` | `""` | our 24-bit ICAO address as a **quoted** hex string, e.g. `"A1B2C3"`. Set by the configurator from the aircraft registration |
 | `fisb` | `false` | decode FIS-B text weather and NEXRAD from `0x07` Uplink messages. The receiver must have UAT (978 MHz) enabled. See *FIS-B text weather* and *FIS-B NEXRAD* |

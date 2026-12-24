@@ -33,8 +33,9 @@ One writer per key, both ways round:
 
 With ``traffic`` on (the default), a few ADS-B targets orbit the route's
 hold through the stratux plugin's own GDL90 decoder (DEMO7,
-:mod:`fixgw.plugins.demo.traffic`). The TFC block is then the demo's as
-well: watched at start and while running like the sensor keys.
+:mod:`fixgw.plugins.demo.traffic`), into its traffic source slot, TFS1 by
+default (``traffic_slot``; TFCNET4). That slot is then the demo's as well:
+watched at start and while running like the sensor keys.
 
 It also writes its own two keys (DEMO4, ``database/demo.yaml``):
 ``DEMOLIVE``, true about once a second while it runs and false when it stops,
@@ -77,7 +78,6 @@ POSITION_KEYS = ("LAT", "LONG")
 # and the SVS camera reads TALT (TALTSRC1, AER-6458). Not a generator sensor.
 HEIGHT_KEY = "TALT"
 REF_PREFIX = "REF"
-TRAFFIC_PREFIX = "TFC"
 LIVE_KEY = "DEMOLIVE"
 PAGE_KEY = "DEMOPAGE"
 DEMO_KEYS = (LIVE_KEY, PAGE_KEY)
@@ -292,7 +292,8 @@ class MainThread(threading.Thread):
             return self._refuse("something else is moving {} (a netfix client?)".format(" ".join(moving)))
 
         if self.parent.traffic_on:
-            self.traffic = traffic.DemoTraffic(database.get_raw_item, self.log, clock=self.clock)
+            self.traffic = traffic.DemoTraffic(database.get_raw_item, self.log, clock=self.clock,
+                                               slot=self.parent.traffic_slot)
             self.center = hold_center(rows)
         restart_s = float(self.config.get("restart_s", 5.0))
         self.status["Profile"] = run.profile.name
@@ -382,6 +383,7 @@ class Plugin(plugin.PluginBase):
         self.keys = self.source_keys + DEMO_KEYS
         self.pages = []
         self.traffic_on = False
+        self.traffic_slot = None
         self.profile_path = self._profile_path(config.get("profile", DEFAULT_PROFILE))
         self.thread = MainThread(self)
 
@@ -423,27 +425,26 @@ class Plugin(plugin.PluginBase):
             self._fail(refused)
         self.thread.start()
 
-    # The TFC block, when traffic is on and the database has it (an edited
-    # older config may not: said once, and no traffic).
+    # Its traffic source slot (TFCNET4), when traffic is on and the database
+    # has the slots (an edited older config may not: said once, and no
+    # traffic).
     def _traffic_keys(self):
         if not self.config.get("traffic", True):
             return ()
-        keys = tuple(k for k in database.listkeys() if k.startswith(TRAFFIC_PREFIX))
-        if "TFC1TGT" not in keys:
-            self.log.error("traffic: true but the database has no TFC block "
-                           "(database/traffic.yaml); no demo traffic")
-            return ()
-        # One traffic source per installation (spec 2.9).  A source that
-        # loaded ahead of the demo's start keeps the block, and the demo
-        # flies without its traffic.
-        held = traffic_block.claim("demo", self)
-        if held is not None:
-            self.log.error("traffic: true, but the {!r} traffic source writes the TFC "
-                           "block; no demo traffic".format(held))
-            self.status["Traffic"] = "off: {} traffic source running".format(held)
+        try:
+            self.traffic_slot = traffic_block.parse_slot(self.config, 1)
+        except ValueError as e:
+            self._fail(str(e))
+        # One source per traffic slot.  A source that loaded ahead of the
+        # demo's start keeps the slot, and the demo flies without its traffic.
+        refused = traffic_block.open_slot(database.get_raw_item, "demo", self, self.traffic_slot)
+        if refused is not None:
+            self.log.error("traffic: " + refused.replace("not writing traffic", "no demo traffic"))
+            self.status["Traffic"] = "off: " + refused.split(";")[0]
             return ()
         self.traffic_on = True
-        return keys
+        prefix = traffic_block.slot_prefix(self.traffic_slot)
+        return tuple(k for k in database.listkeys() if k.startswith(prefix))
 
     def _fail(self, why):
         self.status["State"] = "refused"

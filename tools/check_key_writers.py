@@ -311,19 +311,23 @@ CLAIMED_KEYS = dict.fromkeys(
     ("APENG", "FDENG", "YDENG", "APLAT", "APLATARM", "APVERT", "APVERTARM",
      "APALTCAP", "APALTREF", "FDPITCH", "FDROLL", "APCAPS", "APMSG", "APDISC",
      "APDISCSRC"), CLAIMED_WRITERS)
-# A claimed block (TFCREG1, AER-8787): the TFC traffic block, which one
-# traffic source holds per installation.  fixgw.plugins.stratux.traffic.claim
-# gives it to the first source to load, and every other leaves its traffic
-# off with a log line naming the holder.  The grant is Elon's ruling (ORG-019,
-# on AER-8760, 2026-12-23): stratux and tfcnet live, demo the sim writer.  A
-# writer added here, or another claimed block, is a ruling for Elon.  The
-# writes are under names the scan cannot follow (TrafficWriter's
-# "TFC%d" % n, and the counters through a chained self._get(...)), so a
-# module that calls the claim is read as writing every key of the block
-# (claim_writes).  The keys come from the traffic catalog file: an indexed
-# key stands for each of its slots.
-TRAFFIC_CATALOG = os.path.join("src", "fixgw", "config", "database", "traffic.yaml")
+# The traffic source slots (TFCNET4; roadmap 9.1, "Traffic source slots"):
+# each traffic source writes its own slot, TFS1 or TFS2, a whole copy of the
+# TFC block, one writer per slot by configuration, and compute's traffic
+# select is the TFC block's one writer.  fixgw.plugins.stratux.traffic
+# .open_slot (or .claim) gives a slot to the first source to open it, and
+# another leaves its traffic off with a log line naming the holder.  The
+# grant is Elon's ruling for the TFC block (TFCREG1, ORG-019, on AER-8760,
+# 2026-12-23), carried to the slots: stratux and tfcnet live, demo the sim
+# writer.  A writer added here is a ruling for Elon.  The writes are under
+# names the scan cannot follow (TrafficWriter's prefix + "%d" % n, and the
+# counters through self._block(...)), so a module that takes a slot is read
+# as writing every key of both slots, since its config names the slot
+# (claim_writes).  The keys come from the slot catalog file: an indexed key
+# stands for each of its target slots.
+TRAFFIC_CATALOG = os.path.join("src", "fixgw", "config", "database", "traffic_slots.yaml")
 TRAFFIC_CLAIM = "fixgw.plugins.stratux.traffic"
+TRAFFIC_CLAIM_CALLS = ("claim", "open_slot")
 TRAFFIC_WRITERS = ("stratux", "tfcnet")
 
 
@@ -341,8 +345,6 @@ TRAFFIC_KEYS = catalog_patterns(TRAFFIC_CATALOG)
 CLAIMS = {
     "autopilot": ("an autopilot state key", "process", "fixgw.autopilot.claim",
                   "CLAIMED_WRITERS"),
-    "traffic": ("a key of the TFC traffic block", "installation", TRAFFIC_CLAIM + ".claim",
-                "TRAFFIC_WRITERS"),
 }
 # The position slots (SRC5a; roadmap 9.1, "Source selection for position"):
 # one writer per slot, by configuration.  A position source's config names
@@ -353,6 +355,22 @@ CLAIMS = {
 # source is a ruling.  The sims write a slot too, and are not live writers.
 SLOT_WRITERS = ("gpsd", "mavlink", "navigator_adapter")
 SLOT_KEYS = dict.fromkeys(SLOT_OF, SLOT_WRITERS)
+
+
+def is_traffic_slot_key(key):
+    return any(rx.match(key) for rx in TRAFFIC_KEYS)
+
+
+def slot_grant(key):
+    """(what a slot key is, how its source takes it, the granted writers, the
+    constant that grants them) for a position or traffic slot key, or None."""
+    if key in SLOT_KEYS:
+        return ("a position slot key", "fixgw.position.claim_slot", SLOT_KEYS[key],
+                "SLOT_WRITERS")
+    if is_traffic_slot_key(key):
+        return ("a traffic source slot key", TRAFFIC_CLAIM + ".open_slot", TRAFFIC_WRITERS,
+                "TRAFFIC_WRITERS")
+    return None
 KINDS = ("setting", "command", "claimed", "slot")
 
 FIX_DECLARE = ("declare it in src/fixgw/database/writers.yaml and add the roadmap "
@@ -1033,6 +1051,7 @@ def yaml_writes(path, catalog, rel):
         return []
     out = []
     canfix = "canfix" in rel
+    base = path[:-len(rel)] if path.endswith(rel) else ROOT
 
     def rec(node, trail):
         if isinstance(node, yaml.MappingNode):
@@ -1049,11 +1068,14 @@ def yaml_writes(path, catalog, rel):
                     (not canfix and re.search(r"(^|/)outputs?(/|$)", t)):
                 for key in keys:
                     out.append((node.start_mark.line + 1, key, "yaml:" + "/".join(trail[-3:])))
-        # A compute group select writes each key its `group` maps (SRC5a).
+        # A compute group select writes each key its `group` maps (SRC5a),
+        # a row named with a database variable each of its keys (TFCNET4).
         if isinstance(node, yaml.MappingNode) and trail[-1:] == ["group"] and "compute" in rel:
             for k, _v in node.value:
-                if k.value in catalog:
-                    out.append((k.start_mark.line + 1, k.value, "yaml:" + "/".join(trail[-2:] + [k.value])))
+                for key in expand_variables(base, k.value):
+                    if key in catalog:
+                        out.append((k.start_mark.line + 1, key,
+                                    "yaml:" + "/".join(trail[-2:] + [k.value])))
     if root is not None:
         rec(root, [])
     return out
@@ -1161,16 +1183,17 @@ def slotted(mod, key):
 
 
 def claim_writes(tree, catalog):
-    """(line, key, how) for every key of the TFC traffic block, at each call
-    of the traffic claim (TRAFFIC_CLAIM) in the module: the claimant writes
-    the whole block through TrafficWriter (TRAFFIC_WRITERS)."""
+    """(line, key, how) for every key of the traffic source slots, at each
+    call of the traffic claim (TRAFFIC_CLAIM's open_slot or claim) in the
+    module: the claimant writes the slot its config names, the whole block,
+    through TrafficWriter (TRAFFIC_WRITERS)."""
     mods, funcs = set(), set()
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module:
             for a in node.names:
                 if "%s.%s" % (node.module, a.name) == TRAFFIC_CLAIM:
                     mods.add(a.asname or a.name)
-                elif node.module == TRAFFIC_CLAIM and a.name == "claim":
+                elif node.module == TRAFFIC_CLAIM and a.name in TRAFFIC_CLAIM_CALLS:
                     funcs.add(a.asname or a.name)
         elif isinstance(node, ast.Import):
             mods |= {a.asname for a in node.names if a.name == TRAFFIC_CLAIM and a.asname}
@@ -1182,9 +1205,10 @@ def claim_writes(tree, catalog):
         if not isinstance(node, ast.Call):
             continue
         f = node.func
-        if (isinstance(f, ast.Attribute) and f.attr == "claim" and isinstance(f.value, ast.Name)
-                and f.value.id in mods) or (isinstance(f, ast.Name) and f.id in funcs):
-            out += [(node.lineno, k, "takes the traffic claim") for k in keys]
+        if (isinstance(f, ast.Attribute) and f.attr in TRAFFIC_CLAIM_CALLS
+                and isinstance(f.value, ast.Name) and f.value.id in mods) or (
+                isinstance(f, ast.Name) and f.id in funcs):
+            out += [(node.lineno, k, "takes a traffic slot") for k in keys]
     return out
 
 
@@ -1494,6 +1518,23 @@ def scan_writes(root, catalog, repo="fix-gateway"):
     return writes
 
 
+def expand_variables(root, key):
+    """``key`` with each lowercase database variable expanded by the shipped
+    variables.yaml counts, as fixgw.database.expand_entry does: TFCkTGT is
+    TFC1TGT .. TFC32TGT."""
+    counts = (load_yaml(root, VARIABLES).get("variables") or {})
+    for i, ch in enumerate(key):
+        if ch.islower():
+            if ch not in counts:
+                return [key]
+            return [k for n in range(1, int(counts[ch]) + 1)
+                    for k in expand_variables(root, key.replace(ch, str(n)))]
+    return [key]
+
+
+VARIABLES = os.path.join("src", "fixgw", "config", "database", "variables.yaml")
+
+
 def scan_selectors(root):
     """key -> selector, for each compute `select` in the shipped compute config:
     inputs[0] is the selector key, the rest are the sources."""
@@ -1508,10 +1549,15 @@ def scan_selectors(root):
         ins = f.get("inputs") or []
         if isinstance(f.get("group"), dict):
             # The group select (SRC5a): each canonical key is its own slot
-            # list's selector, and the output reports the slot in use.
+            # list's selector, and the output reports the slot in use.  A row
+            # named with a database variable is one row per index, as compute
+            # expands it (TFCNET4: TFCkTGT is TFC1TGT .. TFC32TGT).
             for key, sources in f["group"].items():
-                out[key] = {"module": "compute", "by": ins[0] if ins else None,
-                            "sources": list(sources)}
+                names = expand_variables(root, key)
+                lists = [expand_variables(root, s) for s in sources]
+                for i, name in enumerate(names):
+                    out[name] = {"module": "compute", "by": ins[0] if ins else None,
+                                 "sources": [each[i] for each in lists if i < len(each)]}
             continue
         out[f["output"]] = {"module": "compute", "by": ins[0] if ins else None,
                             "sources": list(ins[1:])}
@@ -1561,8 +1607,6 @@ def claim_of(key):
     """(claim, granted writers) for a key a claim holds, or None."""
     if key in CLAIMED_KEYS:
         return "autopilot", CLAIMED_KEYS[key]
-    if any(rx.match(key) for rx in TRAFFIC_KEYS):
-        return "traffic", TRAFFIC_WRITERS
     return None
 
 
@@ -1575,10 +1619,11 @@ def granted_claim(key, entry):
 
 
 def granted_slot(key, entry):
-    """A position slot key whose every live writer is granted: the config
-    puts one of them on the slot per process (fixgw.position.claim_slot)."""
-    return (key in SLOT_KEYS and entry.get("kind") == "slot"
-            and counted_writers(entry) <= set(SLOT_KEYS[key]))
+    """A position or traffic slot key whose every live writer is granted: the
+    config puts one of them on the slot per process (slot_grant)."""
+    grant = slot_grant(key)
+    return (grant is not None and entry.get("kind") == "slot"
+            and counted_writers(entry) <= set(grant[2]))
 
 
 def multi_writer(key, entry):
@@ -1589,11 +1634,12 @@ def multi_writer(key, entry):
 
 def fix_for(key):
     """What to do about a key counted as multi-written."""
-    if key in SLOT_KEYS:
-        return ("it is a position slot key, written by the one source the config puts on "
-                "the slot (fixgw.position.claim_slot); mark it `kind: slot` in writers.yaml.  "
-                "SLOT_WRITERS grants only %s, and another source needs its own ruling"
-                % ", ".join(SLOT_KEYS[key]))
+    grant = slot_grant(key)
+    if grant is not None:
+        what, how, writers, const = grant
+        return ("it is %s, written by the one source the config puts on the slot (%s); "
+                "mark it `kind: slot` in writers.yaml.  %s grants only %s, and another "
+                "source needs its own ruling" % (what, how, const, ", ".join(writers)))
     claim = claim_of(key)
     if claim is not None:
         what, per, holder, const = CLAIMS[claim[0]]
@@ -1920,9 +1966,9 @@ def check_baseline(register, baseline):
             fails.append("%s: %s held by one source per %s, and still on the baseline; "
                          "remove it from tests/arch/key_writers_baseline.yaml" % (key, what, per))
         elif len(live) > 1 and granted_slot(key, e):
-            fails.append("%s: a position slot key held by one source per process, and still "
-                         "on the baseline; remove it from tests/arch/key_writers_baseline.yaml"
-                         % key)
+            fails.append("%s: %s held by one source per process, and still on the "
+                         "baseline; remove it from tests/arch/key_writers_baseline.yaml"
+                         % (key, slot_grant(key)[0]))
         elif len(live) < 2:
             fails.append("%s: now has %d live writer(s) and is still on the baseline; remove "
                          "it from tests/arch/key_writers_baseline.yaml" % (key, len(live)))
@@ -1957,8 +2003,7 @@ def check_settings(register):
                              % (key, m, ", ".join(COMMAND_KEYS[key])))
         elif kind == "claimed" and claim_of(key) is None:
             fails.append("%s: writers.yaml marks it `kind: claimed`, and only the autopilot "
-                         "state keys (%s) and the TFC traffic block (%s) are claimed"
-                         % (key, ", ".join(CLAIMED_KEYS), TRAFFIC_CATALOG))
+                         "state keys (%s) are claimed" % (key, ", ".join(CLAIMED_KEYS)))
         elif kind == "claimed":
             claim, grant = claim_of(key)
             for m in sorted(counted_writers(e) - set(grant)):
@@ -1966,14 +2011,17 @@ def check_settings(register):
                              "new source needs its own ruling, then a change to "
                              "%s in tools/check_key_writers.py"
                              % (key, m, CLAIMS[claim][0], ", ".join(grant), CLAIMS[claim][3]))
-        elif kind == "slot" and key not in SLOT_KEYS:
+        elif kind == "slot" and slot_grant(key) is None:
             fails.append("%s: writers.yaml marks it `kind: slot`, and only the position slot "
-                         "keys are slots (GPS1LAT and the rest, SLOT_OF)" % key)
+                         "keys (GPS1LAT and the rest, SLOT_OF) and the traffic source slot "
+                         "keys (%s) are slots" % (key, TRAFFIC_CATALOG))
         elif kind == "slot":
-            for m in sorted(counted_writers(e) - set(SLOT_KEYS[key])):
-                fails.append("%s: %s writes a position slot that grants only %s; a new "
-                             "source needs its own ruling, then a change to SLOT_WRITERS "
-                             "in tools/check_key_writers.py" % (key, m, ", ".join(SLOT_KEYS[key])))
+            what, _, writers, const = slot_grant(key)
+            for m in sorted(counted_writers(e) - set(writers)):
+                fails.append("%s: %s writes %s that grants only %s; a new source needs "
+                             "its own ruling, then a change to %s in "
+                             "tools/check_key_writers.py"
+                             % (key, m, what[:-len(" key")], ", ".join(writers), const))
         elif kind == "setting" and key not in SETTING_KEYS:
             fails.append("%s: writers.yaml marks it `kind: setting`, and roadmap 9.1 names only "
                          "%s as pilot settings.  Adding one is Bill's ruling, then a change to "

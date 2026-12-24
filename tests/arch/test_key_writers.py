@@ -1403,63 +1403,81 @@ def test_the_claimed_keys_are_the_keys_the_claim_holds():
         assert reg[key]["writers"] == ["guidance"], key     # FGCSRC: one live writer
 
 
-# ---- the TFC traffic block, a claimed block (TFCREG1) -------------------------
+# ---- the traffic source slots (TFCNET4; the grant from TFCREG1) --------------
 def traffic_keys(catalog):
-    return sorted(k for k in catalog if ckw.claim_of(k) == ("traffic", ckw.TRAFFIC_WRITERS))
+    return sorted(k for k in catalog if ckw.is_traffic_slot_key(k))
 
 
-def test_the_traffic_block_is_claimed_by_its_granted_sources(catalog):
-    # One traffic source per installation (fixgw.plugins.stratux.traffic.claim);
-    # the grant is Elon's ruling (ORG-019, on AER-8760, 2026-12-23).
+def test_the_traffic_slots_are_slots_granted_to_their_sources(catalog):
+    # One source per traffic slot (fixgw.plugins.stratux.traffic.open_slot);
+    # the grant is Elon's ruling for the TFC block (ORG-019, on AER-8760,
+    # 2026-12-23), carried to the slots.
     import yaml
     with open(os.path.join(ROOT, ckw.TRAFFIC_CATALOG)) as f:
         items = [i["key"] for i in yaml.safe_load(f)["items"]]
     with open(os.path.join(ROOT, "src/fixgw/config/database/variables.yaml")) as f:
         k = yaml.safe_load(f)["variables"]["k"]
     keys = traffic_keys(catalog)
-    assert len(keys) == sum(k if "k" in i else 1 for i in items) == 18 * 32 + 3
-    assert {"TFC1TGT", "TFC32EMRG", "TFCCOUNT", "TFCDROP", "TFCSRC"} <= set(keys)
-    assert ckw.claim_of("MAPTRAFFIC") is None and ckw.claim_of("TFC33TGT")   # the catalog bounds k
+    assert len(keys) == sum(k if "k" in i else 1 for i in items) == 2 * (18 * 32 + 3)
+    assert {"TFS1_1TGT", "TFS2_32EMRG", "TFS1_COUNT", "TFS2_DROP", "TFS2_SRC"} <= set(keys)
+    assert not ckw.is_traffic_slot_key("TFC1TGT") and ckw.is_traffic_slot_key("TFS1_33TGT")
     reg = ckw.load_yaml(ROOT, ckw.REGISTER)
     for key in keys:
         e = reg.get(key) or {}
-        assert e.get("kind") == "claimed", key
+        assert e.get("kind") == "slot", key
         assert e.get("writers") == ["stratux", "tfcnet"] and e.get("sim") == ["demo"], key
         assert e["units"] == (catalog[key].get("units") or ""), key
-        assert ckw.granted_claim(key, e) and not ckw.multi_writer(key, e), key
+        assert ckw.granted_slot(key, e) and not ckw.multi_writer(key, e), key
+
+
+def test_the_tfc_block_has_one_writer_the_traffic_select(catalog):
+    reg = ckw.load_yaml(ROOT, ckw.REGISTER)
+    block = sorted(k for k in catalog if k.startswith("TFC") and k not in ("TFCSEL", "TFCUSED"))
+    assert len(block) == 18 * 32 + 3
+    for key in block:
+        e = reg[key]
+        assert e["writers"] == ["compute"] and "sim" not in e and "kind" not in e, key
+        assert e["selector"] == {"module": "compute", "by": "TFCSEL",
+                                 "sources": ["TFS1_" + key[3:], "TFS2_" + key[3:]]}, key
+    assert reg["TFCUSED"]["writers"] == ["compute"]
+    assert "writers" not in reg["TFCSEL"]
 
 
 def tfc(**cols):
-    e = {"units": "deg", "kind": "claimed", "writers": ["stratux", "tfcnet"], "sim": ["demo"]}
+    e = {"units": "deg", "kind": "slot", "writers": ["stratux", "tfcnet"], "sim": ["demo"]}
     e.update(cols)
-    return {"TFC1LAT": {k: v for k, v in e.items() if v is not None}}
+    return {"TFS1_1LAT": {k: v for k, v in e.items() if v is not None}}
 
 
 def test_a_third_live_traffic_writer_fails():
     assert ckw.check_settings(tfc()) == [] and ckw.check_baseline(tfc(), {}) == []
     reg = tfc(writers=["gdl90_out", "stratux", "tfcnet"])
     assert ckw.check_settings(reg) == [
-        "TFC1LAT: gdl90_out writes a key of the TFC traffic block, claimed, and the claim "
-        "grants only stratux, tfcnet; a new source needs its own ruling, then a change to "
-        "TRAFFIC_WRITERS in tools/check_key_writers.py"]
+        "TFS1_1LAT: gdl90_out writes a traffic source slot that grants only stratux, "
+        "tfcnet; a new source needs its own ruling, then a change to TRAFFIC_WRITERS in "
+        "tools/check_key_writers.py"]
     assert ckw.check_baseline(reg, {}) == [
-        "TFC1LAT: 3 live writers (gdl90_out, stratux, tfcnet), and it is not on the baseline; "
-        "it is a key of the TFC traffic block, held by one source per installation "
-        "(fixgw.plugins.stratux.traffic.claim); mark it `kind: claimed` in writers.yaml.  "
-        "TRAFFIC_WRITERS grants only stratux, tfcnet, and another writer needs its own ruling"]
+        "TFS1_1LAT: 3 live writers (gdl90_out, stratux, tfcnet), and it is not on the baseline; "
+        "it is a traffic source slot key, written by the one source the config puts on the "
+        "slot (fixgw.plugins.stratux.traffic.open_slot); mark it `kind: slot` in writers.yaml.  "
+        "TRAFFIC_WRITERS grants only stratux, tfcnet, and another source needs its own ruling"]
     # Unmarked, the two granted sources are two writers.
-    assert ckw.check_baseline(tfc(kind=None), {})[0].startswith("TFC1LAT: 2 live writers")
+    assert ckw.check_baseline(tfc(kind=None), {})[0].startswith("TFS1_1LAT: 2 live writers")
+    # The TFC block itself is no longer claimed.
+    assert ckw.check_settings({"TFC1LAT": {"units": "deg", "kind": "claimed",
+                                           "writers": ["compute"]}})[0].startswith(
+        "TFC1LAT: writers.yaml marks it `kind: claimed`, and only the autopilot")
 
 
-def test_a_module_that_takes_the_traffic_claim_writes_the_block(tmp_path, catalog):
+def test_a_module_that_takes_a_traffic_slot_writes_both_slots(tmp_path, catalog):
     root = tree(tmp_path, {"src/fixgw/plugins/aaa/__init__.py": """
         from fixgw.plugins.stratux import traffic as block
         def start(self):
-            return block.claim("aaa", self)
+            return block.open_slot(None, "aaa", self, 1)
     """, "src/fixgw/plugins/bbb/__init__.py": """
         from fixgw.plugins.stratux.traffic import claim
         def start(self):
-            claim("bbb", self)
+            claim("bbb", self, 2)
     """, "src/fixgw/plugins/ccc/__init__.py": """
         from fixgw.plugins.stratux import traffic
         def start(self):
@@ -1469,17 +1487,29 @@ def test_a_module_that_takes_the_traffic_claim_writes_the_block(tmp_path, catalo
     w = ckw.scan_writes(root, catalog)
     assert {(x["module"], x["line"]) for x in w} == {("aaa", 4), ("bbb", 4)}
     assert sorted(x["key"] for x in w if x["module"] == "aaa") == keys
-    # A fourth claimant is an undeclared writer of every key of the block.
+    # A fourth source is an undeclared writer of every key of both slots.
     fails = ckw.check_register(catalog, w, {}, {})
     assert len(fails) == 2 * len(keys)
-    assert fails[0].startswith("TFC10ADDR: aaa writes it (src/fixgw/plugins/aaa/__init__.py:4)")
+    assert fails[0].startswith("TFS1_10ADDR: aaa writes it (src/fixgw/plugins/aaa/__init__.py:4)")
 
 
-def test_the_shipped_traffic_sources_take_the_claim(catalog):
-    w = [x for x in ckw.scan_writes(ROOT, catalog) if x["key"] == "TFC1TGT"]
+def test_the_shipped_traffic_sources_take_a_slot(catalog):
+    w = [x for x in ckw.scan_writes(ROOT, catalog) if x["key"] == "TFS1_1TGT"]
     assert {(x["module"], x["category"]) for x in w} == \
         {("stratux", "source"), ("tfcnet", "source"), ("demo", "sim")}
-    assert all(x["how"] == "takes the traffic claim" for x in w)
+    assert all(x["how"] == "takes a traffic slot" for x in w)
+    # and compute's select writes the block
+    w = [x for x in ckw.scan_writes(ROOT, catalog) if x["key"] == "TFC1TGT"]
+    assert {x["module"] for x in w} == {"compute"}
+
+
+def test_a_variable_group_row_expands_like_the_database():
+    assert ckw.expand_variables(ROOT, "TFCkTGT")[:2] == ["TFC1TGT", "TFC2TGT"]
+    assert len(ckw.expand_variables(ROOT, "TFS2_kTGT")) == 32
+    assert ckw.expand_variables(ROOT, "TFCCOUNT") == ["TFCCOUNT"]
+    sel = ckw.scan_selectors(ROOT)
+    assert sel["TFC32TGT"] == {"module": "compute", "by": "TFCSEL",
+                               "sources": ["TFS1_32TGT", "TFS2_32TGT"]}
 
 
 def test_a_setting_written_only_on_the_pilots_request_follows_the_panel():

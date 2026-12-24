@@ -22,11 +22,16 @@
 # drive this same writer, so the slot rules have one home.  Its writes are
 # the driving plugin's (database.py, SHARED_WRITER), and the block-level
 # TFCSRC says which kind of source it is.
+#
+# Each source writes its own traffic source slot, TFS1 or TFS2, a whole copy
+# of the TFC block (database/traffic_slots.yaml), and compute's traffic
+# select copies one slot into the TFC block (TFCNET4, doc/traffic_source.md).
+# A source's config names its slot, traffic_slot; the first source to open a
+# slot holds it for the process.
 
-import threading
 import time
 
-from fixgw import geo
+from fixgw import autopilot, geo
 from fixgw.plugins.stratux import gdl90
 
 SHARED_WRITER = True  # database.py: a write here is the calling plugin's
@@ -128,36 +133,70 @@ def resolve_ownship_address(config, preferences, log):
     return address, source if address is not None else None
 
 
-# One traffic source per installation (spec 2.9): the plugins that write the
-# block claim it when they load, and a plugin whose claim is refused leaves
-# its traffic off and says why.  Two instances of one plugin are one source,
-# as they are one writer in the database's register.
-_claims = {}  # holder -> source name
-_claims_lock = threading.Lock()
+# Traffic source slots (TFCNET4).  A slot key is the TFC block key with TFC
+# dropped and TFS<n>_ put in front: TFC5TGT is TFS1_5TGT, TFCCOUNT TFS1_COUNT.
+SLOTS = 2
+BLOCK = "TFC"
 
 
-def claim(name, holder):
-    """Take the traffic block for ``holder``, a source named ``name``.  None
-    when it is taken, or the name of the other source that already holds it;
-    the first to ask keeps it until it releases it."""
-    with _claims_lock:
-        for held in _claims.values():
-            if held != name:
-                return held
-        _claims[holder] = name
-        return None
+def slot_prefix(n):
+    return "TFS%d_" % n
+
+
+def slot_key(n, key):
+    """The slot ``n`` key for TFC block ``key``: ``TFS2_5TGT``, ``TFS2_COUNT``."""
+    return slot_prefix(n) + key[len(BLOCK):]
+
+
+def parse_slot(config, default):
+    """The ``traffic_slot`` a plugin's config names, 1 to SLOTS.  Anything else
+    is a config error, raised as ValueError naming the value."""
+    value = config.get("traffic_slot", default)
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= SLOTS:
+        raise ValueError("traffic_slot must be 1 to %d, not %r" % (SLOTS, value))
+    return value
+
+
+# One source per traffic slot: two on one slot would be two writers of every
+# key in it, two TrafficWriters allocating targets in the same keys.  The
+# plugins that write a slot claim it when they load, and a plugin whose
+# claim is refused leaves its traffic off and says why.  The claim is by
+# holder, so a second instance of the same plugin is refused too, as a second
+# source on a position slot is: the registry is fixgw.autopilot's, shared
+# with fixgw.position, so the one-source rule has one home.
+def _group(slot):
+    return "traffic slot %d" % slot
+
+
+def claim(name, holder, slot):
+    """Take traffic slot ``slot`` for ``holder``, a source named ``name``.
+    None when it is taken, or the name of the source that already holds it
+    (``name`` itself for another instance of the same plugin); the first to
+    ask keeps it until it releases it."""
+    return autopilot.claim(_group(slot), name, holder)
 
 
 def release(holder):
-    with _claims_lock:
-        _claims.pop(holder, None)
+    """Give up every slot ``holder`` has."""
+    for slot in range(1, SLOTS + 1):
+        autopilot.release(_group(slot), holder)
 
 
-def release_all():
-    """Forget every claim: for tests, which open many sources in one
-    process."""
-    with _claims_lock:
-        _claims.clear()
+def open_slot(get_item, name, holder, slot):
+    """Check traffic slot ``slot``'s keys and take it for ``holder``.  None
+    when the plugin may write the slot; otherwise the reason it may not,
+    naming the missing key or the holder, for the plugin to log."""
+    for key in (slot_key(slot, "TFC1TGT"), slot_key(slot, "TFCCOUNT")):
+        try:
+            get_item(key)
+        except KeyError:
+            return ("the database has no %s (add database/traffic_slots.yaml, "
+                    "TFCNET4); not writing traffic" % key)
+    held = claim(name, holder, slot)
+    if held is not None:
+        return ("traffic slot %d is already %s's; not writing traffic (give "
+                "this source another traffic_slot, 1 to %d)" % (slot, held, SLOTS))
+    return None
 
 
 class Slot(object):
@@ -183,6 +222,7 @@ class TrafficWriter(object):
         heartbeat_timeout=HEARTBEAT_TIMEOUT,
         liveness="GDL90 Heartbeat",
         source=SOURCE_RECEIVER,
+        slot=None,
     ):
         self.log = log
         self.clock = clock or time.monotonic
@@ -190,8 +230,11 @@ class TrafficWriter(object):
         self.heartbeat_timeout = float(heartbeat_timeout)
         self.liveness = liveness
         self.source = source
+        # The keys it writes: traffic slot ``slot``'s (TFS<n>_), or with no
+        # slot the TFC block's own, which only tests write.
+        self.prefix = BLOCK if slot is None else slot_prefix(slot)
         try:
-            get_item("TFCSRC")
+            get_item(self.prefix + "SRC")
             self.has_source_key = True
         except KeyError:  # an edited database from before TFCNET2
             self.has_source_key = False
@@ -203,11 +246,15 @@ class TrafficWriter(object):
         n = 1
         while n <= MAX_SLOTS:
             try:
-                get_item("TFC{}TGT".format(n))
+                get_item("{}{}TGT".format(self.prefix, n))
             except KeyError:
                 break
             self.slots.append(Slot(n))
             n += 1
+        # Every slot written empty at start, so a select that moves to this
+        # source finds no target slot it has never written.
+        for slot in self.slots:
+            self._item(slot.n, "TGT").set(EMPTY, bad=False, fail=False)
         self.by_ident = {}
         self.dropped = set()  # identities that got no slot since the last tick
         self.failed = False
@@ -216,7 +263,10 @@ class TrafficWriter(object):
         self.next_tick = now
 
     def _item(self, n, field):
-        return self._get("TFC{}{}".format(n, field))
+        return self._get("{}{}{}".format(self.prefix, n, field))
+
+    def _block(self, field):
+        return self._get(self.prefix + field)
 
     # -- input ---------------------------------------------------------------
 
@@ -356,7 +406,7 @@ class TrafficWriter(object):
                 # The flag only: a write would refresh TGT's age and hide a
                 # stale slot.
                 self._item(slot.n, "TGT").fail = failed
-        self._get("TFCCOUNT").fail = failed
+        self._block("COUNT").fail = failed
 
     # -- periodic ------------------------------------------------------------
 
@@ -376,8 +426,8 @@ class TrafficWriter(object):
             if slot.ident != EMPTY and now - slot.seen >= self.evict_s:
                 self._evict(slot)
         count = sum(1 for slot in self.slots if slot.ident != EMPTY)
-        self._get("TFCCOUNT").set(count, bad=False, fail=self.failed)
-        self._get("TFCDROP").set(len(self.dropped), bad=False, fail=False)
+        self._block("COUNT").set(count, bad=False, fail=self.failed)
+        self._block("DROP").set(len(self.dropped), bad=False, fail=False)
         self.dropped = set()
         if self.has_source_key:
-            self._get("TFCSRC").set(self.source, bad=False, fail=False)
+            self._block("SRC").set(self.source, bad=False, fail=False)

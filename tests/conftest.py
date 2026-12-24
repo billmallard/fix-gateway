@@ -3,20 +3,17 @@ import importlib
 import fixgw.quorum as quorum
 import fixgw.database as fixdatabase
 from fixgw import autopilot
-from fixgw.plugins.stratux import traffic
 from tests.waiting import wait_until
 
 
-# The one-source claims (FGC1, and the traffic block's, TFCNET2) are
-# process-wide, and a test opens sources it never closes: each test starts
-# with none held.
+# The one-source claims (FGC1, the position slots' and the traffic slots',
+# all in fixgw.autopilot's registry) are process-wide, and a test opens
+# sources it never closes: each test starts with none held.
 @pytest.fixture(autouse=True)
 def no_source_claims():
     autopilot.release_all()
-    traffic.release_all()
     yield
     autopilot.release_all()
-    traffic.release_all()
 
 
 # Use this fixture in any test that needs fixgw.database
