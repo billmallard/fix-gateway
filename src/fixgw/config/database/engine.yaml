@@ -181,8 +181,9 @@ items:
   units: RPM
   initial: 0
   tol: 2000
-  # warmup: seconds the engine's low CHT and EGT alarms wait after engine
-  # start (annunciate.yaml).
+  # warmup: retired (AER-8763), no longer read. The low CHT and EGT alarms
+  # now wait until each cylinder is warm (annunciate.yaml). Kept so an init
+  # file that still sets it loads.
   aux: [Min,Max,lowWarn,highWarn,lowAlarm,highAlarm,warmup]
 
 - key: PROPe
