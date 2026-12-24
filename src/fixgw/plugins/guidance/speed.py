@@ -28,7 +28,8 @@ vertical target it sends (``computer.Guidance._protect``).
   or the lowest near the maximum. So a pitot reading low alone never pitches
   the airplane down while the miscompare is still building, at the cost of
   a real under-speed caught late by the second source's error, at most the
-  miscompare's 15 kt.
+  miscompare's 15 kt. A band is entered on the speed 2 s ahead on its
+  filtered trend, so a fast deceleration is met before it reaches the band.
 - **The reference wind is not the live wind.** ``WINDSPD`` and ``WINDDIR``
   come from the wind triangle, which is computed from ``TAS``: a live wind
   takes up a pitot's error, and the check would always agree. The reference
@@ -64,6 +65,7 @@ AGREE_S = 10.0              # and this long together clears it
 WIND_SLEW_KTS = 0.1         # the reference wind follows the triangle's this fast
 IAS_RATE_TAU_S = 1.0        # the speed's rate, filtered over this
 EXIT_KT = 2.0               # the caution clears this far past where it started
+LEAD_S = 2.0                # a band is entered on the speed this far ahead
 KI_FPM_PER_KTS = 5.0        # the integral: fpm per kt of error per second
 KI_MAX_FPM = 500.0          # and the most it adds either way
 
@@ -167,14 +169,21 @@ class Speed:
             return Verdict(MISCOMPARE, vmin, vmax, None, None, "airspeed miscompare")
         speeds = [ias] + [v for v, _apart in checks.values()]
         slowest, fastest = max(speeds), min(speeds)
+        # A band is entered on the speed LEAD_S ahead, toward the limit only:
+        # SITL's plane at idle slows 4 kt/s, and entering on the speed now
+        # lost 0.7 s of an inner loop that takes 3 s to pitch down. Inside
+        # the band, the speed now and the exit margin decide.
+        lead = self.ias_rate * LEAD_S
         if vmin is not None:
             exit_kt = EXIT_KT if self.band == LOW else 0.0
-            if slowest < vmin + self.margin + exit_kt:
+            ahead = min(0.0, lead) if self.band != LOW else 0.0
+            if slowest + ahead < vmin + self.margin + exit_kt:
                 ceiling = self._law(LOW, s, ias, vmin, now)
                 return Verdict(LOW, vmin, vmax, ceiling, None, None)
         if vmax is not None:
             exit_kt = EXIT_KT if self.band == HIGH else 0.0
-            if fastest > vmax - self.margin - exit_kt:
+            ahead = max(0.0, lead) if self.band != HIGH else 0.0
+            if fastest + ahead > vmax - self.margin - exit_kt:
                 floor = self._law(HIGH, s, ias, vmax, now)
                 return Verdict(HIGH, vmin, vmax, None, min(0.0, floor), None)
         self.band = NORMAL

@@ -241,7 +241,9 @@ def test_vs_climb_at_too_little_power_holds_the_minimum_speed(sflight):
     f = sflight(power=0.55)                 # level at 82 kt
     climb_at_low_power(f)
     f.until(lambda: f.apspd() == speed.LOW, 120.0, "the caution")
-    assert f.il.tas_kt < VMIN + 5.0
+    # Entered on the speed 2 s ahead: above the band, but slowing into it.
+    assert VMIN + 5.0 < f.il.tas_kt < VMIN + 10.0
+    assert f.gc.speed.ias_rate < -1.0
     f.until(lambda: f.gc.spd_hold == "min", 60.0, "the protection holding")
     assert f.r("APMSG") == "Min speed: holding 78 kt"
     worst = f.il.tas_kt
@@ -431,3 +433,19 @@ def test_aoa_alone_is_enough_and_a_bad_vane_is_caught(sflight):
     f.aoa_bias = -6.0                       # the vane reads low: fast
     f.step(5.0)
     assert f.apspd() == speed.MISCOMPARE and f.gc.spd_hold is None
+
+
+def test_a_fast_deceleration_is_met_before_the_band_and_sent_at_once(sflight):
+    # Idle from 110 kt in ALT: the band is entered on the trend, and the
+    # bound reaches the inner loop on the cycle it starts, not at the next
+    # 2 Hz send.
+    f = sflight(power=0.75)
+    f.engage()
+    f.press("ALT")
+    f.until(lambda: f.r("APVERT") == "ALT", 3.0, "ALT")
+    f.il.power = 0.0
+    f.il.SPEED_GAIN = 0.2               # a draggy airplane: about 4 kt/s
+    f.until(lambda: f.gc.spd_hold == "min", 60.0, "the protection holding")
+    assert f.il.tas_kt > VMIN + 5.0, "met before the speed reached the band"
+    f.step()
+    assert vert(f).verb == "VS", "the bound sent the cycle it started"

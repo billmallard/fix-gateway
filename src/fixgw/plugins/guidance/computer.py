@@ -213,6 +213,7 @@ class Guidance(Adapter):
         self.speed = speed.Speed(self.nav_floor_k)
         self.spd = speed.OFF        # this cycle's verdict
         self.spd_hold = None        # "min" or "max" while a bound is flown
+        self.spd_sent = None        # spd_hold as of the last send
         self.spd_said = None        # what APMSG last said about the speed
         self.spd_off = None         # why the protection is off, logged once
         self.gate_ias = None        # the stall gate's IAS (laws.ias_for_gate)
@@ -417,7 +418,11 @@ class Guidance(Adapter):
             self._laws(inp, now)
         if self.eng or self.engaging:
             self._verify(il, now)
-            if self.last_send is None or now - self.last_send >= SEND_S:
+            # A speed bound that starts or ends goes out this cycle, not at
+            # the next 2 Hz send: half a second is 2 kt at 4 kt/s (FGCSPD).
+            self._vertical(inp)
+            if (self.last_send is None or now - self.last_send >= SEND_S
+                    or self.spd_hold != self.spd_sent):
                 self._send_targets(inp, now)
         self.fd_cmd = self._fd_law(inp) if (self.eng or self.fd) else None
         if self.eng:
@@ -1067,6 +1072,7 @@ class Guidance(Adapter):
     def _send_targets(self, inp, now):
         self._send_lateral(inp, now)
         self._send_vertical(inp, now)
+        self.spd_sent = self.spd_hold
         self.last_send = now
 
     # ------------------------------------------------------------------
