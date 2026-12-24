@@ -891,6 +891,22 @@ def test_xfill_off_sends_nothing_and_on_sends_annunciated(database):
     assert b.bus("XFMSG") == ("XP SENT 4", False)
 
 
+def test_a_message_that_raises_is_logged_and_the_next_is_handled(database, caplog):
+    """XPPUBGUARD1 (register 7.42 WF14): a plan with ``entries`` a list, not
+    the object the protocol names, raised out of ``feed`` and ended the
+    crossfill thread.  It is logged, and the heartbeat behind it is read."""
+    b = Bridge(database)
+    b.connect()
+    b.parent.db_get_item("XFSTAT").old = True
+    bad = {"type": "plan", "gen": 7, "reason": "edit", "entries": [{"id": "KSBA"}]}
+    with caplog.at_level("WARNING"):
+        b.xf.feed((json.dumps(bad) + "\n" + json.dumps({"type": "hb", "seq": 1})
+                   + "\n").encode("utf-8"))
+    assert b.bus("XFSTAT")[1] is False      # the heartbeat refreshed it
+    assert any("'plan'" in r.getMessage() for r in caplog.records
+               if r.levelname == "WARNING")
+
+
 # --------------------------------------------------------------------------
 # FPLX5a: only on the ground
 # --------------------------------------------------------------------------
