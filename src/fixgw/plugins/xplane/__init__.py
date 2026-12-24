@@ -619,9 +619,17 @@ class MainThread(threading.Thread):
             except Exception as e:
                 self.log.warning("xplane: db_write %s failed (%s)", key, e)
             self._unmask(key)
-        for adapter, took in zip(adapters, seen):
+        # Guarded like the writes above (XPPUBGUARD1): one bad value in an
+        # adapter's datarefs (a NaN the adapter rounds) must not end this
+        # thread, nor stop the adapters after it.  One call site, so the
+        # gateway's log rate limit (BRF54) holds a flood of these to a few
+        # lines a second.
+        for name, adapter, took in zip(self.adapters, adapters, seen):
             if took:
-                adapter.publish()
+                try:
+                    adapter.publish()
+                except Exception as e:
+                    self.log.warning("xplane: %s publish failed (%r)", name, e)
 
     # ------------------------------------------------------------------
     # FIX -> X-Plane

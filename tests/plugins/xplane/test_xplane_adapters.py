@@ -167,3 +167,43 @@ def test_it_is_started_polled_stopped_and_closed(parent, adapters):
     t.close()
     assert probe.calls[0] == "stop"
     assert probe.calls[-1] == "close"
+
+
+def test_an_adapter_that_raises_does_not_stop_the_next_or_the_loop(
+        parent, monkeypatch):
+    """XPPUBGUARD1 (register 7.58 WF33): a NaN on the transponder's failure
+    dataref raised out of ``Xpdr.publish()`` and ended the plugin's thread,
+    so no adapter after it published again.  It is logged, the adapter after
+    it publishes, and the next good frame publishes both."""
+    from fixgw.plugins.xplane.xpdr import Xpdr
+    monkeypatch.setattr(xplane, "ADAPTERS",
+                        [Entry("xpdr", udp(Xpdr)), Entry("probe", udp(Probe))])
+    parent.config["xpdr"] = {"enabled": True}
+    t = thread_for(parent)
+    xpdr, probe = t.adapters["xpdr"], t.adapters["probe"]
+    good = {"code": 1200.0, "mode": 3.0, "ident": 0.0, "light": 1.0,
+            "fault": 0.0}
+
+    def frame(**changes):
+        values = dict(good, **changes)
+        body = b"".join(struct.pack("<If", i, values.get(name, 0.0))
+                        for i, name in xpdr.refs.items())
+        return b"RREF," + body + struct.pack("<If", INDEX, 1.0)
+
+    frames = [frame(fault=float("nan")), frame()]
+    t.sock.recvfrom.side_effect = lambda _n: (frames.pop(0), ("10.0.0.99", 49001))
+
+    def one_frame(*_args):
+        if not frames:
+            t.getout = True
+            return [], [], []
+        return [t.sock], [], []
+
+    with patch("select.select", side_effect=one_frame):
+        t.run()
+    assert probe.calls.count("publish") == 2
+    warned = [c.args for c in parent.log.warning.call_args_list]
+    assert [a for a in warned if "publish failed" in a[0] and a[1] == "xpdr"]
+    # The NaN frame raises before any write, so the code is the good frame's.
+    writes = parent.db_get_item.return_value.set.call_args_list
+    assert [c for c in writes if c.args[0] == 1200]
