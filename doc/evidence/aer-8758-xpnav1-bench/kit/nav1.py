@@ -16,7 +16,7 @@ APCMD -> the xplane adapter's guard -> X-Plane.
 
   ready   (sim paused, before GO): XFILL 1 (the crossfill on, as on Bill's
           flights), GPSSRC 1, NAVSRC 2 (HSI on GPS); X-Plane's autopilot
-          coupled in HDG and ALT hold at the air-start heading, throttle 0.75.
+          coupled in HDG and ALT hold at the air-start heading, throttle 0.85, re-sent every second.
           Writes READY; orchestrate.sh releases the session and writes GO.
   panel   the Tessera connected on the AUTOPILOT page (@xstatus).
   plan    KSBA RZS GVO V27 AVOLS KSMX committed, our engine activated on
@@ -82,7 +82,12 @@ DREFS = [
     ("gps_hdef", "sim/cockpit/radios/gps_hdef_dot"),
     ("hsi_hdef", "sim/cockpit2/radios/indicators/hsi_hdef_dots_pilot"),
     ("paused", "sim/time/paused"),
+    ("thr", "sim/cockpit2/engine/actuators/throttle_ratio_all"),
+    ("rpm", "sim/cockpit2/engine/indicators/engine_speed_rpm[0]"),
 ]
+# run 1 (session a5fc29d01d72) bled from 128 to 78 KIAS and tripped the low-airspeed
+# guard: one throttle write at READY did not hold, so the strip loop re-sends it
+THROTTLE = 0.85
 XP_COLS = [n for n, _ in DREFS]
 BUS = ["APENG", "APLAT", "APLATARM", "APMSG", "APCMD", "GPSSRC", "NAVSRC", "XPHSISRC", "XFILL",
        "FPLSTATE", "FPLACTLEG", "FPLCRS", "FPLCDI", "FPLMSG", "XFSTAT", "XFMSG", "HEADBUG", "LAT"]
@@ -246,6 +251,9 @@ class Nav1:
                 w.writerow([round(t, 2), None if tm is None else round(tm, 1)]
                            + [self.x(k) for k in XP_COLS] + bus)
                 f.flush()
+                if int(t) != int(t - 0.2):
+                    self.dref("sim/cockpit2/engine/actuators/throttle_ratio_all", THROTTLE)
+                    self.dref("sim/cockpit2/engine/actuators/mixture_ratio_all", 1.0)
                 time.sleep(max(0.0, 0.2 - (time.time() - t)))
 
     # --- the pilot ------------------------------------------------------------
@@ -310,7 +318,7 @@ class Nav1:
         self.dref("sim/cockpit2/autopilot/altitude_dial_ft", 7000)
         if self.x("alt_status") != 2:
             self.cmnd("sim/autopilot/altitude_hold")
-        self.dref("sim/cockpit2/engine/actuators/throttle_ratio_all", 0.75)
+        self.dref("sim/cockpit2/engine/actuators/throttle_ratio_all", THROTTLE)
         ok = self.wait(lambda: self.x("servos") == 1 and self.x("hsi_source") == 2, 20, 0.5)
         self.step("ready: coupled HDG/ALT, HSI on GPS, GPSSRC 1", bool(ok), hdg_mag=round(hdg, 1))
         open(os.path.join(self.dir, "READY"), "w").write(now() + "\n")
@@ -333,6 +341,12 @@ class Nav1:
     def case_a(self):
         """The refusal the guard keeps: no steering, X-Plane's flag 0."""
         pre = self.x("hsi_signal") == 0 and self.x("ov") == 0 and self.b("GPSSRC") == "1"
+        if not pre:
+            # run 1: X-Plane's own GPS read a signal here, the press went through and
+            # dropped X-Plane out of HDG into ROL. Not Bill's state: do not press.
+            return self.step("A: no steering, flag 0: NAV refused", False, precondition=False,
+                             pressed=False, hsi_signal=self.x("hsi_signal"), ov=self.x("ov"),
+                             GPSSRC=self.b("GPSSRC"))
         t0 = time.time()
         cmd0 = self.b("APCMD")
         self.press("NAV")
@@ -360,6 +374,8 @@ class Nav1:
 
     def case_c(self):
         fcrs = num(self.b("FPLCRS")) or 0.0
+        if self.x("hmode") != 1:
+            self.cmnd("sim/autopilot/heading")
         self.write("HEADBUG", "%.0f" % ((fcrs + 30.0) % 360.0))
         t0 = time.time()
         got = self.wait(lambda: abs(num(self.b("FPLCDI")) or 0.0) >= 0.35, 150, 0.5)
