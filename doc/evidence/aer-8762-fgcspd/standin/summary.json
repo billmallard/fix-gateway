@@ -9,8 +9,8 @@
    "result": "note",
    "t": 20.0,
    "cruise_ias": 110.0,
-   "stall_vs_kias": 78.5,
-   "vmin": 102.0
+   "stall_vs_kias": 79.6,
+   "vmin": 103.5
   },
   {
    "name": "AP: engaged",
@@ -28,84 +28,84 @@
    "why": null
   },
   {
-   "name": "VS +800 at 15%: AP MIN SPEED, and the protection holding",
+   "name": "VS +800 at 25%: AP MIN SPEED, and the protection holding",
    "result": "pass",
-   "t": 26.9,
-   "s": 1.6,
-   "IAS": 106.77,
-   "vmin": 102.0,
+   "t": 25.8,
+   "s": 0.5,
+   "IAS": 109.26,
+   "vmin": 103.5,
    "APSPD": 1,
-   "APMSG": "Min speed: holding 102 kt"
+   "APMSG": "Min speed: holding 103 kt"
   },
   {
-   "name": "VS +800 at 15%: IAS never more than 5 kt under the minimum for 90 s",
+   "name": "VS +800 at 25%: IAS never more than 5 kt under the minimum for 90 s",
    "result": "pass",
-   "t": 117.0,
-   "worst": 101.1,
-   "vmin": 102.0
+   "t": 115.9,
+   "worst": 103.5,
+   "vmin": 103.5
   },
   {
-   "name": "VS +800 at 15%: IAS within 3 kt of the minimum at the end",
+   "name": "VS +800 at 25%: IAS within 3 kt of the minimum at the end",
    "result": "pass",
-   "t": 117.0,
-   "IAS": 102.0,
-   "vmin": 102.0
+   "t": 115.9,
+   "IAS": 103.5,
+   "vmin": 103.5
   },
   {
-   "name": "VS +800 at 15%: the FMA still VS",
+   "name": "VS +800 at 25%: the FMA still VS",
    "result": "pass",
-   "t": 117.0,
+   "t": 115.9,
    "APVERT": "VS"
   },
   {
-   "name": "VS +800 at 15%: no AP MISTRACK",
+   "name": "VS +800 at 25%: no AP MISTRACK",
    "result": "pass",
-   "t": 117.0,
+   "t": 115.9,
    "APMSG": []
   },
   {
    "name": "ALT at idle: AP MIN SPEED, and the protection holding",
    "result": "pass",
-   "t": 182.8,
+   "t": 181.7,
    "s": 0.4,
-   "IAS": 106.8,
-   "vmin": 102.0,
+   "IAS": 107.25,
+   "vmin": 103.5,
    "APSPD": 1,
-   "APMSG": "Min speed: holding 102 kt"
+   "APMSG": "Min speed: holding 103 kt"
   },
   {
    "name": "ALT at idle: IAS never more than 5 kt under the minimum for 45 s",
    "result": "pass",
-   "t": 227.9,
-   "worst": 102.1,
-   "vmin": 102.0
+   "t": 226.8,
+   "worst": 103.0,
+   "vmin": 103.5
   },
   {
    "name": "ALT at idle: IAS within 3 kt of the minimum at the end",
    "result": "pass",
-   "t": 227.9,
-   "IAS": 102.1,
-   "vmin": 102.0
+   "t": 226.8,
+   "IAS": 103.5,
+   "vmin": 103.5
   },
   {
    "name": "ALT at idle: the FMA still ALT",
    "result": "pass",
-   "t": 227.9,
+   "t": 226.8,
    "APVERT": "ALT"
   },
   {
    "name": "ALT at idle: no AP MISTRACK",
    "result": "pass",
-   "t": 227.9,
+   "t": 226.8,
    "APMSG": []
   },
   {
    "name": "ALT at idle: altitude given up, the held altitude kept",
    "result": "pass",
-   "t": 227.9,
-   "ALT": 954.5,
-   "APALTREF": 1750,
-   "held": 1750
+   "t": 226.8,
+   "ALT": 1128.1,
+   "APALTREF": 1950,
+   "held": 1950
   }
  ]
 }
