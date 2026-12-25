@@ -1,0 +1,42 @@
+# The display computer's own health (BOX3, fix-gateway#707). Reads this
+# computer's processor temperature, fan speed and heat slowing from Linux
+# sysfs and writes DSPTEMPx, DSPFANx, DSPSLOWx, DSPFANFx and DSPHOTx
+# (database/host_health.yaml). CAS raises DISPLAY FAN and DISPLAY HOT from
+# the last two (connections/cas.yaml). A sensor this computer lacks is
+# written failed, so its line stays silent.
+host_health:
+  load: HOST_HEALTH
+  module: fixgw.plugins.host_health
+
+  # Which display computer this gateway runs on: 1 for the first, 2 for the
+  # second (x in database/variables.yaml). Each display computer's own
+  # gateway writes only its own set.
+  box: 1
+
+  # Seconds between reads.
+  interval: 2.0
+
+  # DISPLAY FAN: the fan should be turning and has been below fan_min_rpm
+  # for fan_delay seconds. "Should be turning" is the drive the kernel
+  # commands on the fan (its pwm1 above 0); without one, fan_on_temp, in C,
+  # if set; else the processor zone's first active trip point, where the
+  # kernel starts a fan. A fan off because the box is cool is none of these.
+  fan_delay: 30
+  fan_min_rpm: 100
+  #fan_on_temp: 60
+
+  # DISPLAY HOT: within hot_margin C of the temperature where the processor
+  # slows itself, or slowing already. Clears hot_hysteresis C lower. The
+  # limit is read from the computer (Intel coretemp's temp1_max; 80 C on a
+  # Raspberry Pi); slow_limit sets it where the computer does not say.
+  hot_margin: 5
+  hot_hysteresis: 3
+  #slow_limit: 85
+
+  # Where the plugin looks, for a computer it does not find on its own: the
+  # processor's thermal zone type, the hwmon device name of the fan, or the
+  # files of its speed (RPM) and drive (0 to 255).
+  #zone: x86_pkg_temp
+  #fan_hwmon: pwmfan
+  #fan_rpm_file: /sys/class/hwmon/hwmon3/fan1_input
+  #fan_pwm_file: /sys/class/hwmon/hwmon3/pwm1

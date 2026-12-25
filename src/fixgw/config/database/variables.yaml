@@ -15,4 +15,5 @@ variables:
   f: 100 # Flight plan route slots AND segment-table rows (PA3: raised from 50, matches the GNX's 100-waypoint limit; RS1 indexes FPLSf* on it too)
   k: 32 # ADS-B traffic slots, TFC1..32 (AER-4579; GDL90's guaranteed minimum target count, G§3.5)
   h: 4  # Audio panel headset stations, 1 to 8 (AUD1, doc/audio_panel_keys.md); station 1 is the pilot, 2 the copilot
+  x: 2  # Display computers, DSPTEMP1 ... (BOX3, database/host_health.yaml); two for hard IFR (pyEfis#1009)
   j: 5  # Reachable airports listed by the glide plugin, GLDAPT1..5, nearest first (GLIDE2, doc/glide_keys.md); the ring's 36 radials are not a variable
