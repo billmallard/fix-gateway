@@ -212,7 +212,10 @@ The FAA sources are in section 1.6.
   installed servo: gear wear, shear element condition, and arm and pushrod attachment.
   MGL's protocol conditions 2 and 3 ask for wear tests and a maintenance schedule; it is
   good practice whatever the licence says. MGL's own wear point is its steel pinion on a
-  nylon output gear, with a wear limit of half the tooth width.
+  nylon output gear, with a wear limit of half the tooth width. MGL allows rotating the
+  output "to use a fresh, unused part of the gear"; that moves its arbitrary zero and its
+  wrap point against the control travel, so P5's calibration and the check that the wrap
+  lies outside the travel are redone after it (Safety and Compliance review note).
 - **V4. The bus, and a published protocol.** It speaks CAN, and its command and status
   messages are documented publicly, so the inner loop can command it and fix-gateway can
   read it without the maker's display. DroneCAN is the best fit, because ArduPlane speaks
