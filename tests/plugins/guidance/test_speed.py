@@ -43,13 +43,16 @@ class SpeedFlight(Flight):
     ``aoa`` (fitted; ``aoa_bias`` a wrong vane)."""
 
     def __init__(self, database, power=0.75, wind_kt=0.0, gs=True, aoa=False,
-                 vne=VNE_KT, config=None, **kw):
+                 vs=VS_KT, vs0=None, vne=VNE_KT, config=None, **kw):
         self.wind_kt, self.gs_on, self.aoa_on = wind_kt, gs, aoa
         self.pitot = None
         self.aoa_bias = 0.0
         self.triangle = True
         item = database.get_raw_item("IAS")
-        item.set_aux_value("Vs", VS_KT)
+        if vs is not None:
+            item.set_aux_value("Vs", vs)
+        if vs0 is not None:
+            item.set_aux_value("Vs0", vs0)
         if vne is not None:
             item.set_aux_value("Vne", vne)
         a = database.get_raw_item("AOA")
@@ -219,15 +222,56 @@ def test_aoa_is_a_second_source_on_its_own():
 # --------------------------------------------------------------------------
 # Closed loop on the stand-in
 # --------------------------------------------------------------------------
-def test_off_unless_a_stall_speed_is_stated(sflight, caplog):
-    f = sflight(config={"stall_vs_kias": None}, vne=None, power=0.3)
+def slow_through_the_limit(f):
     f.engage()
     f.set("VSSEL", 700)
     # Engaged in VS: the rate follows VSSEL (a press would cancel to the current rate).
     f.until(lambda: f.il.tas_kt < VMIN - 10, 120.0, "slowed through the limit")
+
+
+def test_off_with_no_stall_speed_or_vne(sflight, caplog):
+    f = sflight(config={"stall_vs_kias": None}, vs=None, vne=None, power=0.3)
+    slow_through_the_limit(f)
     assert f.apspd() == 0
     assert vert(f).values[0] == 700, "nothing acted"
-    assert "Speed protection off: no stall speed or Vne" in caplog.text
+    assert f.gc.spd_off.startswith("Speed protection off: minimum speed off: no stall speed")
+    assert "minimum speed off: no stall speed" in caplog.text
+    assert "maximum speed off: no Vne" in caplog.text
+
+
+def test_the_profiles_vs_alone_arms_the_minimum_speed(sflight, caplog):
+    # STALLPROF1 (AER-8909): the owner's IAS.Vs, with no stall_vs_kias
+    # beside it, is the stall speed. It was off until both were set.
+    f = sflight(config={"stall_vs_kias": None}, power=0.55)
+    climb_at_low_power(f)
+    f.until(lambda: f.gc.spd_hold == "min", 180.0, "the protection holding")
+    assert f.r("APMSG") == "Min speed: holding 78 kt"
+    assert "minimum speed off" not in caplog.text
+
+
+def test_the_shipped_defaults_alone_arm_neither_side(sflight, database, caplog):
+    # default.ini as the gateway loads it, its copy beside the package's:
+    # IAS.Vs 45, Vs0 40 and Vne 140 are no one's airplane, so no limit.
+    ini = "{CONFIG}/init_data/default.ini"
+    path = database.shipped_init_file(ini)
+    database.load_init_file(path, shipped=database.shipped_init_file(ini))
+    item = database.get_raw_item("IAS")
+    assert (item.aux["Vs"], item.aux["Vs0"], item.aux["Vne"]) == (45.0, 40.0, 140.0)
+    f = sflight(config={"stall_vs_kias": None}, vs=None, vne=None, power=0.3)
+    slow_through_the_limit(f)
+    assert f.gc.spd is speed.OFF
+    assert f.apspd() == 0 and vert(f).values[0] == 700, "nothing acted"
+    assert "minimum speed off: no stall speed" in caplog.text
+    assert "maximum speed off: no Vne" in caplog.text
+
+
+def test_vs0_above_vs_turns_the_minimum_speed_off_and_says_so(sflight, caplog):
+    f = sflight(config={"stall_vs_kias": None}, vs0=VS_KT + 5.0, power=0.3)
+    slow_through_the_limit(f)
+    assert f.gc.spd.vmin is None and f.gc.spd.vmax == VMAX, "only the minimum is off"
+    assert vert(f).values[0] == 700, "nothing acted"
+    assert "minimum speed off: IAS.Vs0 65.0 above IAS.Vs 60.0" in caplog.text
+    assert "maximum speed off" not in caplog.text
 
 
 def climb_at_low_power(f):
