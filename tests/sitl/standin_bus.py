@@ -18,6 +18,11 @@ after each step as its plugin ticks at 10 Hz, with ``guidance_config`` as
 its ``connections/guidance.yaml``. The pilot's hands are the model's bank:
 ``pilot_bank`` sets it while the inner loop is off, and the stand-in holds a
 bank it does not fly.
+
+``speed_model()`` (FGCSPD's sequence) gives the stand-in its speed: the
+lever's power, ``pilot_throttle``, and the EFIS's ``IAS``, ``GS`` and the wind
+triangle's ``WINDSPD``/``WINDDIR`` (still air) written with the rest. The
+harness's lever is the power that holds the starting speed level.
 """
 import logging
 
@@ -44,6 +49,7 @@ class StandInBus:
         self.t = 0.0
         self.lines = []
         self.bias = {}          # EFIS key -> offset added before it is written
+        self.lever = None       # the stand-in's power at the harness's lever (speed_model)
         self.loop = standin(Parent(self.log), heading=heading, alt_ft=alt_ft, tas_kt=tas_kt)
         fixdb.write("BARO", 29.92)
         self._sensors()
@@ -65,6 +71,11 @@ class StandInBus:
         fixdb.write("ALT", round(m.alt_ft + b.get("ALT", 0.0), 1))
         fixdb.write("VS", round(m.vs_fpm + b.get("VS", 0.0), 0))
         fixdb.write("TAS", m.tas_kt)
+        if self.lever is not None:
+            fixdb.write("IAS", round(m.tas_kt, 2))
+            fixdb.write("GS", round(m.tas_kt, 2))
+            fixdb.write("WINDSPD", 0.0)
+            fixdb.write("WINDDIR", 0.0)
 
     # The sequence's bus ------------------------------------------------
     def read(self, key):
@@ -94,8 +105,16 @@ class StandInBus:
     def pilot_release(self):
         pass
 
+    def speed_model(self):
+        self.lever = self.loop.tas_kt / self.loop.LEVEL_KT
+        self.loop.power = self.lever
+        self._sensors()
+
     def pilot_throttle(self, pct=None):
-        """The stand-in has no throttle: its climb rate is its own."""
+        """With no speed model the stand-in has no throttle: its climb rate
+        is its own. With one, the lever sets its power."""
+        if self.lever is not None:
+            self.loop.power = self.lever if pct is None else pct / 100.0
 
     def now(self):
         return self.t

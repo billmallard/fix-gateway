@@ -99,7 +99,9 @@ def test_gpsd_alone_gives_a_fresh_model_magvar_and_a_magnetic_track(plugin, monk
     _gpsd(monkeypatch, _fix(*KSBA, 300.0))
     value, _, old, bad, fail, _ = db.read("MAGVAR")
     assert db.get_raw_item("MAGVAR").writers == ["compute"]
-    assert db.get_raw_item("LAT").writers == ["gpsd"]
+    # gpsd writes its position slot; the position select is LAT's writer (SRC5a).
+    assert db.get_raw_item("GPS1LAT").writers == ["gpsd"]
+    assert db.get_raw_item("LAT").writers == ["compute"]
     assert (old, bad, fail) == (False, False, False)
     assert value == pytest.approx(-NOAA_KSBA, abs=0.01)  # 11.7 E is MAGVAR -11.7
     # TRACKM = TRACK + MAGVAR: true 300 is magnetic 288.3 at Santa Barbara.

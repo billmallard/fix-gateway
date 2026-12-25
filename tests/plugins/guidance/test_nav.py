@@ -291,14 +291,15 @@ def test_slow_nav_flies_the_arc_only_with_the_bank_floor(nav_flight, floor, wors
 # The floor's stall gate (Bill, 2026-12-22; reviews AER-8655, AER-8656)
 # --------------------------------------------------------------------------
 def test_the_stall_gate_arithmetic():
-    # acos((k * Vs / IAS)^2): 15 deg first allowed at 1.4245 Vs (64.1 KIAS
-    # on Vs 45), nothing at or below k * Vs.
-    assert laws.floor_gate_kt(15.0, 45.0) == pytest.approx(64.10, abs=0.01)
-    assert laws.stall_bank(laws.floor_gate_kt(15.0, 45.0), 45.0) == pytest.approx(15.0)
-    assert laws.stall_bank(62.0, 45.0) == 0.0
-    assert laws.stall_bank(1.4 * 45.0, 45.0) == pytest.approx(0.0, abs=0.01)
-    assert laws.stall_bank(64.0, 45.0) < 15.0 < laws.stall_bank(66.0, 45.0)
-    assert laws.stall_bank(80.0, 45.0, k=1.3) > laws.stall_bank(80.0, 45.0)
+    # acos((k * Vs / IAS)^2): at k 1.4, 15 deg first allowed at 1.4245 Vs
+    # (64.1 KIAS on Vs 45), nothing at or below k * Vs.
+    k = 1.4
+    assert laws.floor_gate_kt(15.0, 45.0, k) == pytest.approx(64.10, abs=0.01)
+    assert laws.stall_bank(laws.floor_gate_kt(15.0, 45.0, k), 45.0, k) == pytest.approx(15.0)
+    assert laws.stall_bank(62.0, 45.0, k) == 0.0
+    assert laws.stall_bank(1.4 * 45.0, 45.0, k) == pytest.approx(0.0, abs=0.01)
+    assert laws.stall_bank(64.0, 45.0, k) < 15.0 < laws.stall_bank(66.0, 45.0, k)
+    assert laws.stall_bank(80.0, 45.0, k=1.3) > laws.stall_bank(80.0, 45.0, k)
     # The gate's IAS falls at once and rises over 2 s.
     assert laws.ias_for_gate(60.0, 50.0, 0.1) == 50.0
     assert laws.ias_for_gate(50.0, 60.0, 0.1) == pytest.approx(50.5)
@@ -369,7 +370,7 @@ def test_no_valid_ias_means_hdgs_rule(nav_flight, database):
 def test_the_floor_follows_the_stall_margin_down_and_reopens_above_its_gate(nav_flight):
     # Vs 37, k 1.4: the gate for 15 deg is 52.7 KIAS, open from 54.7.
     # TAS stays 56 (standard rate 8.7 deg); only IAS moves.
-    f = slow_nav(nav_flight, SLOW_FLOOR)
+    f = slow_nav(nav_flight, dict(SLOW_FLOOR, nav_floor_k=1.4))
     assert bank_sent(f) == 15.0
     f.ias = 53.0                    # acos((51.8 / 53)^2) = 17.2: still 15
     f.step(2.0)

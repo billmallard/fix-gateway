@@ -26,6 +26,9 @@ bench (BRF60, XPB-029) the SR22's autopilot in NAV flies an overridden course
 and deviation and stays in NAV, and X-Plane's HSI shows the written needle.
 This is the navigator's side of the line: a course and a deviation, as a real
 GPS gives a non-GPSS autopilot.  No roll steering, no flight director.
+While it steers, the autopilot adapter's NAV press on GPS counts as having a
+signal even when X-Plane's own flag reads 0 (XPNAV1): X-Plane's navigator may
+hold no plan in flight.
 
 The flag is cleared, and X-Plane's navigator given back the needle, when:
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # TFCNET1 spike (AER-8412): summarise a measure_latency.py run.
 #
-#   python3 analyse_latency.py run1.jsonl > latency_summary.txt
+#   python3 analyse_latency.py run1.jsonl [more.jsonl ...] > latency_summary.txt
 #
 # Per provider:
 #   rtt        local receive - local send, one HTTP request
@@ -19,12 +19,42 @@
 #              one provider's position onto the other's track (aircraft above
 #              100 kt).  Positive: the second provider stamps a position later
 #              than the first saw the aircraft there.
+# Local receiver (TFCNET6, AER-8759): when the run holds "gdl90" records
+# (measure_latency.py --gdl90-port), each new, non-extrapolated ADS-B position
+# a local receiver reported is placed on adsb.fi's track of the same ICAO
+# address (aircraft above 100 kt, within 0.2 nm of the track):
+#   hop        adsb.fi's stamp for that place - the local receive time.  The
+#              aircraft -> feeder -> aggregator hop, less the receiver's own
+#              delay.  Stratux sends each target once a second, so a local
+#              stamp can trail the radio by up to one send period ("local
+#              update" gives it), and the true hop is that much longer.
+#   behind     receive time of the first adsb.fi response reaching that place
+#              - the local receive time: how far internet traffic trails the
+#              receiver at the gateway, poll and round trip included.
 
 import collections
+import importlib.util
 import json
 import math
 import os
 import sys
+
+ADSB_ICAO = 0  # GDL90 address type: ADS-B with an ICAO address (G§3.5.1.2)
+
+
+def load_gdl90():
+    """fixgw's own GDL90 decoder, from the checkout this script sits in, else
+    from fixgw on the path."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    path = os.path.join(here, "..", "..", "..", "src", "fixgw", "plugins", "stratux", "gdl90.py")
+    if os.path.exists(path):
+        spec = importlib.util.spec_from_file_location("tfcnet_gdl90", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    from fixgw.plugins.stratux import gdl90
+
+    return gdl90
 
 
 def pct(xs, p):
@@ -112,13 +142,105 @@ def dead_reckoning(tr):
                   len(dr)))
 
 
-def main(path):
-    recs = [json.loads(line) for line in open(path)]
+def time_on_track(a, lat, lon):
+    """(distance nm, time) where the track a, sorted (time, (lat, lon, ...))
+    pairs, passes nearest to (lat, lon): the ref positions bracketing this
+    point in space, projected onto each ref segment, keeping the nearest."""
+    best = None
+    for (ta, pa), (tb, pb) in zip(a, a[1:]):
+        if tb - ta > 20:
+            continue
+        k = math.cos(math.radians(pa[0]))
+        ax, ay = pa[1] * k, pa[0]
+        bx, by_ = pb[1] * k, pb[0]
+        px, py = lon * k, lat
+        dx, dy = bx - ax, by_ - ay
+        L2 = dx * dx + dy * dy
+        if L2 == 0:
+            continue
+        u = ((px - ax) * dx + (py - ay) * dy) / L2
+        if u < -0.2 or u > 1.2:
+            continue
+        qx, qy = ax + u * dx, ay + u * dy
+        d = math.hypot(px - qx, py - qy) * 60.0
+        if best is None or d < best[0]:
+            best = (d, ta + u * (tb - ta))
+    return best
+
+
+def local_positions(recs, gdl90):
+    """From the "gdl90" records: per ICAO hex, {local receive time: (lat,
+    lon, gs, trk)} for each new position (a Stratux repeats the last one every
+    second), and a Counter of the reports left out and why."""
+    tr = collections.defaultdict(dict)
+    last = {}
+    skipped = collections.Counter()
+    for r in sorted(recs, key=lambda r: r["t_recv"]):
+        for msg in gdl90.decode_datagram(bytes.fromhex(r["hex"])):
+            if msg[0] != gdl90.TRAFFIC:
+                continue
+            rep = gdl90.parse_report(msg)
+            if rep is None:
+                skipped["short"] += 1
+                continue
+            if rep.atype != ADSB_ICAO:
+                skipped["not ADS-B ICAO"] += 1
+                continue
+            if rep.pos_bad:
+                skipped["no position"] += 1
+                continue
+            if rep.extrapolated:
+                skipped["extrapolated"] += 1
+                continue
+            hexid = "{:06x}".format(rep.address)
+            pos = (rep.lat, rep.lon)
+            if last.get(hexid) == pos:
+                skipped["repeat"] += 1
+                continue
+            last[hexid] = pos
+            tr[hexid][r["t_recv"]] = (
+                rep.lat,
+                rep.lon,
+                None if rep.gs_bad else rep.gs,
+                None if rep.trk_bad else rep.trk,
+            )
+    return tr, skipped
+
+
+def local_vs_aggregator(local, ref, arrivals):
+    """hop and behind (see the header) for every local position that lands on
+    the ref track.  arrivals: per hex, sorted (position time, receive time)."""
+    hops, behind = [], []
+    for hexid in set(local) & set(ref):
+        a = sorted(ref[hexid].items())
+        arr = arrivals[hexid]
+        for t, (lat, lon, gs, _trk) in sorted(local[hexid].items()):
+            if not gs or gs < 100:
+                continue
+            best = time_on_track(a, lat, lon)
+            if not best or best[0] >= 0.2:
+                continue
+            hops.append(best[1] - t)
+            first = [tr for pt, tr in arr if pt >= best[1]]
+            if first:
+                behind.append(min(first) - t)
+    return hops, behind
+
+
+def main(paths):
+    gdl90_recs = []
+    recs = []
+    for path in paths:
+        with open(path) as f:
+            for line in f:
+                r = json.loads(line)
+                (gdl90_recs if r["provider"] == "gdl90" else recs).append(r)
+    path = ", ".join(os.path.basename(p) for p in paths)
     by = collections.defaultdict(list)
     for r in recs:
         by[r["provider"]].append(r)
     tracks = {}
-    print("source file: {} ({} records)".format(os.path.basename(path), len(recs)))
+    print("source file: {} ({} records)".format(path, len(recs)))
     t0 = min(r["t_send"] for r in recs)
     t1 = max(r["t_recv"] for r in recs)
     print("span: {:.0f} s".format(t1 - t0))
@@ -176,32 +298,40 @@ def main(path):
             for t, (lat, lon, gs, _trk) in sorted(tracks[other][hexid].items()):
                 if not gs or gs < 100:
                     continue
-                # the ref positions bracketing this point in space: project
-                # onto each ref segment and keep the nearest
-                best = None
-                for (ta, pa), (tb, pb) in zip(a, a[1:]):
-                    if tb - ta > 20:
-                        continue
-                    k = math.cos(math.radians(pa[0]))
-                    ax, ay = pa[1] * k, pa[0]
-                    bx, by_ = pb[1] * k, pb[0]
-                    px, py = lon * k, lat
-                    dx, dy = bx - ax, by_ - ay
-                    L2 = dx * dx + dy * dy
-                    if L2 == 0:
-                        continue
-                    u = ((px - ax) * dx + (py - ay) * dy) / L2
-                    if u < -0.2 or u > 1.2:
-                        continue
-                    qx, qy = ax + u * dx, ay + u * dy
-                    d = math.hypot(px - qx, py - qy) * 60.0
-                    if best is None or d < best[0]:
-                        best = (d, ta + u * (tb - ta))
+                best = time_on_track(a, lat, lon)
                 if best and best[0] < 0.2:  # within 0.2 nm of the ref track
                     lags.append(t - best[1])
         print("  {} vs {}: aircraft in both {}".format(other, ref, len(common)))
         print(row("lag", lags))
 
+    if not gdl90_recs:
+        return
+    print("\nlocal receiver (gdl90): {} datagrams".format(len(gdl90_recs)))
+    local, skipped = local_positions(gdl90_recs, load_gdl90())
+    upd = []
+    for pts in local.values():
+        ts = sorted(pts)
+        upd += [b - a for a, b in zip(ts, ts[1:])]
+    print("  new ADS-B positions: {}, from {} aircraft".format(
+        sum(len(p) for p in local.values()), len(local)))
+    print("  reports left out: {}".format(dict(sorted(skipped.items()))))
+    print(row("update", upd))
+    print("\nlocal receiver vs {} (aircraft > 100 kt):".format(ref))
+    if ref not in tracks:
+        print("  no {} records".format(ref))
+        return
+    arrivals = collections.defaultdict(list)
+    for r in by[ref]:
+        if r.get("status") == 200 and "body" in r:
+            for hexid, pt, *_ in positions(r):
+                arrivals[hexid].append((pt, r["t_recv"]))
+    for v in arrivals.values():
+        v.sort()
+    hops, behind = local_vs_aggregator(local, tracks[ref], arrivals)
+    print("  aircraft in both {}".format(len(set(local) & set(tracks[ref]))))
+    print(row("hop", hops))
+    print(row("behind", behind))
+
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(sys.argv[1:])

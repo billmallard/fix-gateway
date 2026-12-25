@@ -29,8 +29,8 @@ import threading
 import time
 from collections import OrderedDict
 import fixgw.plugin as plugin
+from fixgw import position
 from fixgw.plugins.mavlink.Mav import Mav
-from fixgw.plugins.mavlink.autopilot import Autopilot
 from fixgw.plugins.mavlink.inner_loop import InnerLoop
 
 
@@ -53,21 +53,26 @@ class MainThread(threading.Thread):
         self.baud = int(self.config["baud"]) if ("baud" in self.config) else 57600
         self.port = self.config["port"] if ("port" in self.config) else "/dev/ttyACM0"
         self.options = self.config["options"] if ("options" in self.config) else {}
-        # The autopilot state keys (AFC7). On unless the connection turns it
-        # off; it stays off by itself if the database has no autopilot.yaml.
-        self.autopilot = None
-        # The inner loop for the guidance computer (FGC1): then the plugin
-        # is not an autopilot source and writes no AP* key
-        # (doc/flight_guidance.md section 8).
+        # The inner loop for the guidance computer (FGC1). The plugin is
+        # never an autopilot source and writes no AP* key: the guidance
+        # computer does, and ArduPlane's own modes reach the pilot through
+        # it (FGCSRC, D6; doc/flight_guidance.md section 8).
         self.inner_loop = None
         if self.options.get("inner_loop", False):
             self.inner_loop = InnerLoop(self.parent, self.options)
-            if self.options.get("autopilot", True):
-                self.log.info("mavlink: autopilot source off: inner_loop is "
-                              "set, so the guidance computer writes the "
-                              "autopilot keys")
-        elif self.options.get("autopilot", True):
-            self.autopilot = Autopilot(self.parent, self.options)
+        if self.options.get("autopilot", False):
+            self.log.warning("mavlink: the autopilot option is retired "
+                             "(FGCSRC): the guidance plugin writes the "
+                             "autopilot keys, with inner_loop: true here")
+        # The position slot (SRC5a). Held for the whole run, across
+        # reconnects; refused, the plugin writes no position key and the
+        # rest of its keys as before.
+        slot = self.options.get("position_slot", 1)
+        positions = any(self.options.get(o, False) for o in ("gps", "groundspeed", "ahrs"))
+        refused = position.open_slot(self.parent, "mavlink", slot) if positions else None
+        if refused:
+            self.log.error(refused)
+            self.options = dict(self.options, position_slot=None)
 
         while not self.getout:
             time.sleep(0.1)
@@ -78,7 +83,6 @@ class MainThread(threading.Thread):
                     port=self.port,
                     baud=self.baud,
                     options=self.options,
-                    autopilot=self.autopilot,
                     inner_loop=self.inner_loop,
                 )
             except Exception as e:
@@ -117,13 +121,9 @@ class MainThread(threading.Thread):
                     # So we only deal with the AP once every 200 cycles
                     # Close to once every 0.2 seconds, fast enough
                     # for users asking for a mode change
-                    # A head request (APCMD) is a pilot waiting on a press,
-                    # so it does not wait for the next turn.
                     # The inner loop runs every turn: it paces itself, and its
                     # VS ramp moves at 2 Hz.
-                    if loopc > 40 or self.inner_loop or (
-                        self.autopilot and self.autopilot.pending()
-                    ):
+                    if loopc > 40 or self.inner_loop:
                         self.conn.checkMode()
                         loopc = 0
                     loopc += 1
@@ -134,10 +134,9 @@ class MainThread(threading.Thread):
                     time.sleep(1)
                     break
             self.running = False
-        if self.autopilot:
-            self.autopilot.close()
         if self.inner_loop:
             self.inner_loop.close()
+        position.release_slot(slot, self.parent)
 
     def stop(self):
         self.getout = True
@@ -146,6 +145,8 @@ class MainThread(threading.Thread):
 class Plugin(plugin.PluginBase):
     def __init__(self, name, config, config_meta):
         super(Plugin, self).__init__(name, config, config_meta)
+        # A bad position_slot is a config error at load (SRC5a).
+        position.parse_slot(config.get("options") or {})
         if config["type"] == "serial":
             self.thread = MainThread(self)
             self.status = OrderedDict()

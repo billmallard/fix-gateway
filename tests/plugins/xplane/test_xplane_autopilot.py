@@ -21,6 +21,7 @@ from fixgw import autopilot as contract
 from fixgw import autopilot_names
 from fixgw.plugins.xplane import MainThread
 from fixgw.plugins.xplane import autopilot as ap
+from fixgw.plugins.xplane import steer
 
 # A Laminar C172 G1000 (GFC-700) in level cruise: AP on, HDG, ALT hold at
 # 3500 with 4500 preselected, the HSI on GPS with a signal.
@@ -469,6 +470,60 @@ def test_apr_with_no_signal_is_refused(sim):
     sim.step()
     assert sim.commands() == []
     assert sim.read("APMSG") == "APR refused: no signal on NAV1"
+
+
+# XPNAV1 (fix-gateway#661): in flight the crossfill holds X-Plane's plan, so
+# X-Plane's GPS flag reads 0 while the steer adapter writes our needle into it.
+# The guard asks the real adapter whether it is steering.
+def _steer(sim, gpssrc=0, fplstate=1):
+    flags = {"old": False, "bad": False, "fail": False}
+    sim.db.get_raw_item("GPSSRC").set(gpssrc)
+    sim.db.get_raw_item("FPLSTATE").set(fplstate)
+    sim.db.get_raw_item("FPLCRS").set(99.3, **flags)
+    sim.db.get_raw_item("FPLCDI").set(0.77, **flags)
+    s = steer.Steer(sim.parent, lambda packet: None, clock=sim.clock)
+    s.poll()
+    sim.ap.gps_steered = lambda: s.steering
+    return s
+
+
+def test_nav_on_gps_is_pressed_while_steering_with_the_flag_0(sim):
+    s = _steer(sim)
+    assert s.steering
+    sim.step(hsi_source=2, hsi_signal=0)
+    sim.request("NAV")
+    sim.step()
+    assert sim.commands() == ["sim/autopilot/NAV"]
+
+
+@pytest.mark.parametrize("gpssrc,fplstate", [(1, 1), (0, 0)])
+def test_nav_on_gps_with_the_flag_0_and_no_steering_is_refused(sim, gpssrc,
+                                                                fplstate):
+    s = _steer(sim, gpssrc=gpssrc, fplstate=fplstate)
+    assert not s.steering
+    sim.step(hsi_source=2, hsi_signal=0)
+    sim.request("NAV")
+    sim.step()
+    assert sim.commands() == []
+    assert sim.read("APMSG") == "NAV refused: no signal on GPS"
+
+
+def test_steering_is_no_signal_on_a_nav_radio(sim):
+    _steer(sim)
+    sim.step(hsi_source=0, hsi_signal=0)
+    sim.request("NAV")
+    sim.step()
+    assert sim.commands() == []
+    assert sim.read("APMSG") == "NAV refused: no signal on NAV1"
+
+
+def test_apr_keeps_x_planes_flag_while_steering(sim):
+    _steer(sim)
+    sim.step(hsi_source=2, hsi_signal=0)
+    sim.request("APR")
+    sim.step()
+    assert sim.commands() == []
+    assert sim.read("APMSG") == "APR refused: no signal on GPS"
 
 
 def test_nav_cancel_is_pressed_even_after_the_signal_is_lost(sim):
@@ -1229,6 +1284,15 @@ def test_plugin_without_the_block_has_no_adapter(database):
     assert th.autopilot is None
     th.subscribe_datarefs(10)
     assert len(th.sock.sendto.call_args_list) == 1
+
+
+def test_plugin_points_the_nav_guard_at_its_steer_adapter(database):
+    th = _thread(database)
+    assert th.steer is not None
+    th.steer.steering = False
+    assert th.autopilot.gps_steered() is False
+    th.steer.steering = True
+    assert th.autopilot.gps_steered() is True
 
 
 def test_adapter_stays_off_when_the_database_lacks_its_keys():

@@ -15,7 +15,7 @@
    so the plugin's link opens on live data rather than a backlog.
 3. Open a second MAVLink link as the pilot (source system 255: ArduPlane
    ignores an RC override from any other). The pilot arms, takes off to
-   400 m on ArduPlane's own throttle, then takes the lever: the throttle
+   400 m (``takeoff_m``) on ArduPlane's own throttle, then takes the lever: the throttle
    output becomes a pass-through of the pilot's (``SERVO3_FUNCTION`` 1),
    held at ``throttle`` percent, and the pilot flies FBWA until level.
 4. Start the gateway in this process: the database, and the MAVLink plugin
@@ -62,7 +62,7 @@ GUIDANCE_KEYS = ("APCMD", "HEADBUG", "ALTSEL", "VSSEL", "APENG", "APLAT", "APVER
                  "APDISCSRC", "FDROLL", "FDPITCH")
 # FGCMON: recorded on every run, the guidance computer in the bus or the sequence.
 MONITOR_KEYS = ("APCMD", "APENG", "APLAT", "APVERT", "APMSG", "APMISTRK", "APMISCMP",
-                "APLIMIT", "APHBEAT")
+                "APLIMIT", "APHBEAT", "APSPD", "GS", "TAS", "ALTSEL", "VSSEL", "APALTREF")
 STICK_RIGHT = 1900      # the pilot's roll stick, PWM: FBWA banks right
 
 
@@ -107,7 +107,7 @@ def fetch(cache, say=print):
 
 
 class SitlBus:
-    def __init__(self, out, cache, instance=12, throttle=50.0, guidance=False):
+    def __init__(self, out, cache, instance=12, throttle=50.0, guidance=False, takeoff_m=400):
         self.out = os.path.abspath(out)
         os.makedirs(self.out, exist_ok=True)
         self.t0 = time.monotonic()
@@ -125,6 +125,7 @@ class SitlBus:
         self.rc_roll = 0                # 0: no override on the roll channel
         self.instance = instance
         self.guidance = guidance
+        self.takeoff_m = takeoff_m
         self.keys = tuple(dict.fromkeys(
             KEYS + (GUIDANCE_KEYS if guidance else ()) + MONITOR_KEYS))
         try:
@@ -178,7 +179,7 @@ class SitlBus:
         self.pilot.mav.request_data_stream_send(
             self.pilot.target_system, self.pilot.target_component, A.MAV_DATA_STREAM_ALL, 10, 1)
 
-        self._set_param("TKOFF_ALT", 400)
+        self._set_param("TKOFF_ALT", self.takeoff_m)
         self._set_param("TKOFF_THR_MAX", 100)
         for _ in range(60):
             self.pilot.mav.command_long_send(
@@ -189,9 +190,9 @@ class SitlBus:
         else:
             raise HarnessError("ArduPlane would not arm")
         self._mode("TAKEOFF")
-        self.say("pilot: armed, takeoff to 400 m")
-        if not self._wait(lambda s: s.get("rel_m", 0) > 380, 300):
-            raise HarnessError("no takeoff to 400 m in 300 s")
+        self.say("pilot: armed, takeoff to %d m" % self.takeoff_m)
+        if not self._wait(lambda s: s.get("rel_m", 0) > self.takeoff_m - 20, 300 + self.takeoff_m / 2):
+            raise HarnessError("no takeoff to %d m" % self.takeoff_m)
         self.rc_throttle = self.throttle_pwm
         self._send_rc()
         self._mode("FBWA")
@@ -233,8 +234,7 @@ class SitlBus:
         self.plugins.append(mavlink.Plugin("mavlink", {
             "type": "serial", "port": self.port, "baud": 115200,
             "options": {"airspeed": False, "groundspeed": False, "gps": False, "ahrs": False,
-                        "accel": False, "pressure": False, "autopilot": False,
-                        "inner_loop": True}}, {}))
+                        "accel": False, "pressure": False, "inner_loop": True}}, {}))
         if self.guidance:
             import fixgw.plugins.guidance as guidance
             self.plugins.append(guidance.Plugin("guidance", {}, {}))
@@ -311,6 +311,7 @@ class SitlBus:
                     st["rel_m"] = msg.relative_alt / 1000.0
                     st["hdg"] = msg.hdg / 100.0
                     st["track"] = math.degrees(math.atan2(msg.vy, msg.vx)) % 360.0
+                    st["gs_kt"] = math.hypot(msg.vx, msg.vy) / 100.0 * 1.943844
                 elif t == "ATTITUDE":
                     st["roll"], st["pitch"] = math.degrees(msg.roll), math.degrees(msg.pitch)
                 elif t == "VFR_HUD":
@@ -340,6 +341,15 @@ class SitlBus:
             w("IAS", round(s["ias_kt"], 1))
             # SITL's air is still and low: TAS is IAS, as SITLAP1's kit.
             w("TAS", round(s["ias_kt"], 1))
+        if "gs_kt" in s and "ias_kt" in s:
+            # GS, and the wind triangle's wind from it and the sensed TAS
+            # along HEAD, as compute's wind_triangle writes it (FGCSPD).
+            w("GS", round(s["gs_kt"], 1))
+            t, h = math.radians(s["track"]), math.radians(s["hdg"])
+            n = s["gs_kt"] * math.cos(t) - s["ias_kt"] * math.cos(h)
+            e = s["gs_kt"] * math.sin(t) - s["ias_kt"] * math.sin(h)
+            w("WINDSPD", round(math.hypot(n, e), 1))
+            w("WINDDIR", round((math.degrees(math.atan2(e, n)) + 180.0) % 360.0, 1))
 
     def _recorder(self):
         with open(os.path.join(self.out, "keys.csv"), "w", newline="") as f:

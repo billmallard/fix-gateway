@@ -104,6 +104,70 @@ def test_a_mode_shown_before_the_inner_loop_takes_it_fails(database, monkeypatch
     assert "the mode shown was the mode taken: vert" in failed(results)
 
 
+class TraceBus:
+    """The bus of fix-gateway#651's failed SITL run (51202350819, attempt 1)
+    at the AP press, replayed: VS 244 at the press at 113.7 s, still climbing
+    to 409 by APENG at 114.2 s. The guidance computer syncs ``VSSEL`` at the
+    press, and APENG comes 0.5 s later, as the log has it."""
+
+    ENGAGE_S = 0.5
+
+    def __init__(self, vssel):
+        self.t, self.pressed, self.vssel = 113.7, None, vssel
+        self.keys = dict(HEAD=72.5, ALT=1301.0, APENG=False, ILENG=False, APLAT="",
+                         APVERT="", APVERTARM="", FDENG=False, APCMD="", APMSG="",
+                         ILMSG="", VSSEL=None)
+
+    def vs(self):
+        since = 0.0 if self.pressed is None else self.t - self.pressed
+        return min(244.0 + (409.0 - 244.0) * since / self.ENGAGE_S, 409.0)
+
+    def read(self, key):
+        if key == "VS":
+            return self.vs()
+        if self.pressed is not None and self.t - self.pressed >= self.ENGAGE_S - 1e-9:
+            self.keys.update(APENG=True, ILENG=True, APLAT="ROL", APVERT="VS",
+                             APVERTARM="ALT", FDENG=True)
+        return self.keys.get(key)
+
+    def write(self, key, value):
+        self.keys[key] = value
+        if key == "APCMD" and value.endswith(" AP"):
+            self.pressed = self.t
+            self.keys["VSSEL"] = self.vssel
+
+    def now(self):
+        return self.t
+
+    def sleep(self, seconds):
+        self.t += seconds
+
+    def say(self, text):
+        pass
+
+
+def sync_check(vssel):
+    sequence = seq.Sequence(TraceBus(vssel))
+    assert sequence.engage()
+    return next(r for r in sequence.results if r["name"].startswith("AP: VSSEL synced"))
+
+
+def test_vssel_synced_at_the_press_passes_while_vs_still_climbs():
+    """SITLVS1: VSSEL 200 synced from VS 244 at the press passes, though VS
+    reads 409 by APENG. Judged against the one reading at APENG it failed
+    on #651, #668 and #673."""
+    check = sync_check(200)
+    assert check["result"] == seq.PASS, check
+    assert check["VS"] == pytest.approx(409.0)
+
+
+@pytest.mark.parametrize("vssel", [700, 0, 250, None])
+def test_vssel_not_synced_to_the_rate_still_fails(vssel):
+    """VSSEL far from every VS from the press to APENG (244 to 409), or not
+    to 100 fpm, or never written, still fails."""
+    assert sync_check(vssel)["result"] == seq.FAIL
+
+
 @pytest.mark.parametrize("caps", [("HDG", "ALT", "VS"), ()])
 def test_an_inner_loop_that_offers_too_little_is_void_not_failed(database, caps):
     """No TRK, or nothing: the guidance computer offers no AP, so nothing was

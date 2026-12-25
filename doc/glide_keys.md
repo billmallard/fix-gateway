@@ -29,10 +29,11 @@ computed.
 | Row | Repo | Adds the writer of |
 |---|---|---|
 | GLIDE3 | fix-gateway | The `glide` plugin: every `GLD*` key (landed) |
-| GLIDE5 | pyEfis | `MAPGLIDE`, from the glide ring map layer and its toggle |
+| GLIDE5 | pyEfis | `MAPGLIDE`, from the glide ring map layer and its toggle (`pyefis/instruments/map`) |
 
-`MAPGLIDE` keeps its `no_writer` in `src/fixgw/database/writers.yaml`
-until GLIDE5 lands. `IAS.Vg` has no live writer, like every other `IAS`
+`MAPGLIDE`'s writer is the pyEfis map (`writers.yaml`), as for the other map
+layer toggles. Its GLIDE button is touchscreen slot 68 (`TSBTN{id}68`,
+`variables.yaml`'s `s`), which a control head can pulse. `IAS.Vg` has no live writer, like every other `IAS`
 aux: it is init data, delivered by GLIDE4 (makerplane-data) from the
 aircraft profile.
 

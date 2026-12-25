@@ -19,7 +19,6 @@ from pymavlink import mavutil
 from pymavlink.mavextra import rate_of_turn as rot
 
 from fixgw import airdata
-from fixgw.plugins.mavlink.autopilot import DISC_SWITCH_HZ
 from fixgw.plugins.mavlink.inner_loop import NAV_HZ, MavLink
 
 from os import stat
@@ -53,6 +52,8 @@ class Mav:
     _own_alt_at = None
     # The guidance computer's inner loop (FGC1), or None: set in __init__.
     inner_loop = None
+    # The position slot written (SRC5a), or None for none: set in __init__.
+    _slot = 1
 
     def __init__(
         self,
@@ -67,14 +68,10 @@ class Mav:
             "accel": True,
             "pressure": True,
         },
-        autopilot=None,
         inner_loop=None,
     ):
         # Currently all that is supported is serial so conn_type is not yet used
         self.parent = parent
-        # The autopilot state keys (AFC7), or None. Owned by the plugin
-        # thread, so a reconnect keeps its request baseline and latch.
-        self.autopilot = autopilot
         # The inner loop for the guidance computer (FGC1), or None. With it,
         # no MAVREQ* request or waypoint is acted on here: the guidance
         # computer is the only thing that moves ArduPlane's mode.
@@ -100,6 +97,10 @@ class Mav:
         self._airspeed = options.get("airspeed", False)
         self._groundspeed = options.get("groundspeed", False)
         self._gps = options.get("gps", False)
+        # The position slot (SRC5a): GPS<n>LAT and the rest, which compute's
+        # position select copies into LAT and LONG. None when another source
+        # holds the slot: then no position key is written at all.
+        self._slot = options.get("position_slot", 1)
         self._ahrs = options.get("ahrs", False)
         self._accel = options.get("accel", False)
         self._pressure = options.get("pressure", False)
@@ -149,7 +150,7 @@ class Mav:
             self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_VFR_HUD)
 
         # Asked for with every option: its alt is the altitude a GUIDED
-        # reposition holds (APREPOS1), even as the autopilot source only.
+        # reposition holds (APREPOS1), even with gps and ahrs off.
         self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_GLOBAL_POSITION_INT)
         if self._gps or self._ahrs:
             self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_GPS_RAW_INT)
@@ -161,13 +162,6 @@ class Mav:
             self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_SCALED_IMU)
         if self._pressure:
             self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_SCALED_PRESSURE)
-        # The pilot's disconnect switch, for the autopilot's disconnect
-        # alert (APDISC1): only when a switch channel is set.
-        if autopilot is not None and autopilot.disc_channel is not None:
-            self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_RC_CHANNELS)
-            self._interval[mavutil.mavlink.MAVLINK_MSG_ID_RC_CHANNELS] = (
-                1000000 // DISC_SWITCH_HZ)
-
         # The commanded attitude, ILROLL and ILPITCH (FGC1).
         if inner_loop is not None:
             self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_NAV_CONTROLLER_OUTPUT)
@@ -235,8 +229,6 @@ class Mav:
 
     def process(self):
         self.checkLink()
-        if self.autopilot:
-            self.autopilot.refresh()
         if self.inner_loop:
             self.inner_loop.refresh()
         # Process recenived messages
@@ -259,12 +251,12 @@ class Mav:
                     self.parent.db_write("IAS", spd)  # m/s to knots
                 else:
                     self.parent.db_write("IAS", 0)
-            if self._groundspeed:
+            if self._groundspeed and self._slot:
                 spd = self.avg("GS", msg.groundspeed * 1.9438445, 2)
                 if spd > 3:
-                    self.parent.db_write("GS", spd)  # m/s to knots
+                    self.parent.db_write("GPS%dGS" % self._slot, spd)  # m/s to knots
                 else:
-                    self.parent.db_write("GS", 0)
+                    self.parent.db_write("GPS%dGS" % self._slot, 0)
             if self._ahrs:
                 # The AI in pyefis requires TAS.  msg.airspeed is indicated;
                 # TAS is that speed at the ISA density of the pressure
@@ -318,27 +310,27 @@ class Mav:
         #                # Count number of 1's in the list of sats
         #                self.parent.db_write("GPS_SATS_TRACKED", msg.satellite_used.count(1))
         elif msg_type == "GPS_RAW_INT":
-            if self._ahrs:
+            if self._ahrs and self._slot:
                 # cog is course over ground, the true ground track, so it
-                # feeds TRACK (compute derives TRACKM, which the maps read).
+                # feeds TRACK's slot (compute derives TRACKM, which the maps read).
                 # COURSE is the selected course and belongs to compute's
                 # NAVSRC select. Below 3 kt, or with cog unknown (UINT16_MAX),
                 # there is no ground track: write nothing and let TRACK go old
                 # rather than substitute the magnetic heading.
                 rgs = self.get_avg("GS", 2)
                 if rgs > 3 and msg.cog != 65535:
-                    self.parent.db_write("TRACK", round(msg.cog / 100, 2))
-            if self._gps:
-                self.parent.db_write("GPS_FIX_TYPE", msg.fix_type)
+                    self.parent.db_write("GPS%dTRACK" % self._slot, round(msg.cog / 100, 2))
+            if self._gps and self._slot:
+                self.parent.db_write("GPS%dFIX_TYPE" % self._slot, msg.fix_type)
                 self.parent.db_write(
-                    "GPS_ELLIPSOID_ALT", round(msg.alt_ellipsoid / 304.8, 2)
+                    "GPS%dELLIPSOID_ALT" % self._slot, round(msg.alt_ellipsoid / 304.8, 2)
                 )  # int32 mm to ft
-                self.parent.db_write("GPS_SATS_VISIBLE", msg.satellites_visible)  #
+                self.parent.db_write("GPS%dSATS_VISIBLE" % self._slot, msg.satellites_visible)  #
                 self.parent.db_write(
-                    "GPS_SATS_TRACKED", msg.satellites_visible
+                    "GPS%dSATS_TRACKED" % self._slot, msg.satellites_visible
                 )  # Not found a way to get tracked
                 self.parent.db_write(
-                    "GPS_ACCURACY_SPEED", round(msg.vel_acc * 0.0019438445, 2)
+                    "GPS%dACCURACY_SPEED" % self._slot, round(msg.vel_acc * 0.0019438445, 2)
                 )  # int32 mm/s to knots Docs just sa "mm" I assumed/sec
                 # The key is a 95 % radius (AER-6461), but h_acc is written
                 # unscaled, in unit only. MAVLink names no statistic, and
@@ -346,10 +338,10 @@ class Mav:
                 # stores) while passing u-blox hAcc through as is. A factor
                 # would be a guess; writers.yaml declares it unstated (ACC2).
                 self.parent.db_write(
-                    "GPS_ACCURACY_HORIZ", round(msg.h_acc / 304.8, 2)
+                    "GPS%dACCURACY_HORIZ" % self._slot, round(msg.h_acc / 304.8, 2)
                 )  # uint32 mm to ft
                 self.parent.db_write(
-                    "GPS_ACCURACY_VERTICAL", round(msg.v_acc / 304.8, 2)
+                    "GPS%dACCURACY_VERTICAL" % self._slot, round(msg.v_acc / 304.8, 2)
                 )  # uint32 mm to ft
                 # TALT is the receiver's height above MSL, never
                 # GLOBAL_POSITION_INT.alt: that is the autopilot's estimate,
@@ -357,7 +349,7 @@ class Mav:
                 # move the SVS terrain (TALTSRC2, fix-gateway#538). As gpsd,
                 # bad in a 2-D fix; with no fix there is no height, so TALT
                 # goes bad at once and keeps its last value.
-                talt = self.parent.db_get_item("TALT")
+                talt = self.parent.db_get_item("GPS%dTALT" % self._slot)
                 if msg.fix_type >= 2:
                     talt.set(round(msg.alt / 304.8, 2), bad=msg.fix_type < 3)
                 else:
@@ -374,10 +366,10 @@ class Mav:
                 self.parent.db_write(
                     "AGL", round(msg.relative_alt / 304.8, 2)
                 )  # int32_t mm to ft
-            if self._gps:
-                self.parent.db_write("LAT", msg.lat / 10000000.0)  # int32_t degE7 10**7
+            if self._gps and self._slot:
+                self.parent.db_write("GPS%dLAT" % self._slot, msg.lat / 10000000.0)  # int32_t degE7 10**7
                 self.parent.db_write(
-                    "LONG", msg.lon / 10000000.0
+                    "GPS%dLONG" % self._slot, msg.lon / 10000000.0
                 )  # int32_t degE7 10**7
                 # alt is the autopilot's height estimate, neither ALT (the
                 # indicated altitude, AER-6351) nor TALT (GPS_RAW_INT's,
@@ -411,8 +403,6 @@ class Mav:
             if msg.type == 1:
                 self._link_ok = True
                 self._last_heartbeat = time.monotonic()
-                if self.autopilot:
-                    self.autopilot.heartbeat(msg.custom_mode)
                 if self.inner_loop:
                     self.inner_loop.heartbeat(
                         msg.custom_mode,
@@ -500,10 +490,6 @@ class Mav:
         elif msg_type == "PARAM_VALUE":
             if self.inner_loop:
                 self.inner_loop.param(msg.param_id, msg.param_value)
-
-        elif msg_type == "RC_CHANNELS":
-            if self.autopilot:
-                self.autopilot.rc_channels(msg)
 
         elif msg_type == "SERVO_OUTPUT_RAW":
             # logger.debug(f"SERVO_OUTPUT_RAW:{dir(msg)}")
@@ -658,9 +644,6 @@ class Mav:
             self.inner_loop.poll(self.link)
             return
         self.checkWaypoint()
-        if self.autopilot:
-            # APCMD requests become MAVREQ* keys, which the loop below sends.
-            self.autopilot.poll(self)
         if not self.parent.quorum.leader:
             logger.debug("Nothing else to check because leader = true")
             return

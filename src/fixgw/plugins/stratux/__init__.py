@@ -6,6 +6,7 @@ import fixgw.plugin as plugin
 from fixgw.plugins.stratux import fisb, gdl90, nexrad
 from fixgw.plugins.stratux.ownship import OwnshipWriter
 from fixgw.plugins.stratux.status import StatusPoller
+from fixgw.plugins.stratux import traffic
 from fixgw.plugins.stratux.traffic import TrafficWriter, resolve_ownship_address
 from fixgw.plugins.stratux import weather
 from fixgw.plugins.stratux.weather import WeatherStore
@@ -85,29 +86,7 @@ class MainThread(threading.Thread):
 
         self.traffic = None
         if config.get("traffic", True):
-            try:
-                parent.db_get_item("TFC1TGT")
-            except KeyError:
-                self.log.error(
-                    "traffic: true but the database has no TFC block "
-                    "(database/traffic.yaml); not writing traffic"
-                )
-            else:
-                address, source = resolve_ownship_address(
-                    config, plugin.preferences, self.log
-                )
-                if address is None:
-                    self.log.info("traffic: ownship_address unset")
-                else:
-                    self.log.info(
-                        "traffic: ownship_address {:06X} ({})".format(address, source)
-                    )
-                self.traffic = TrafficWriter(
-                    parent.db_get_item,
-                    self.log,
-                    evict_s=config.get("evict_s", 10),
-                    ownship_address=address,
-                )
+            self.traffic = self.traffic_writer(config)
 
         # Receiver health from its JSON status feed, polled only from the
         # source address (GDL4).
@@ -134,6 +113,36 @@ class MainThread(threading.Thread):
         if config.get("fisb", False):
             self.weather = WeatherStore(self.log)
             self.nexrad = nexrad.Mosaic(self.log)
+
+    def traffic_writer(self, config):
+        """The writer of this receiver's traffic source slot (TFCNET4), or
+        None when the slot is misnamed, the database has none, or another
+        traffic source holds it."""
+        try:
+            slot = traffic.parse_slot(config, 1)
+        except ValueError as e:
+            self.log.error("traffic: %s; not writing traffic" % e)
+            self.parent.status["Traffic"] = "off: bad traffic_slot"
+            return None
+        refused = traffic.open_slot(self.parent.db_get_item, "stratux", self, slot)
+        if refused is not None:
+            # The rest of the plugin runs.
+            self.log.error("traffic: " + refused)
+            self.parent.status["Traffic"] = "off: " + refused.split(";")[0]
+            return None
+        self.parent.status["Traffic"] = "slot %d" % slot
+        address, source = resolve_ownship_address(config, plugin.preferences, self.log)
+        if address is None:
+            self.log.info("traffic: ownship_address unset")
+        else:
+            self.log.info("traffic: ownship_address {:06X} ({})".format(address, source))
+        return TrafficWriter(
+            self.parent.db_get_item,
+            self.log,
+            evict_s=config.get("evict_s", 10),
+            ownship_address=address,
+            slot=slot,
+        )
 
     def run(self):
         if self.poller is not None:
@@ -174,6 +183,7 @@ class MainThread(threading.Thread):
             nexrad.unregister(self.nexrad)
         if self.poller is not None:
             self.poller.stop()
+        traffic.release(self)
         self.s.close()
         self.running = False
 
@@ -263,14 +273,9 @@ class MainThread(threading.Thread):
                 self.parent.db_write("ALT", palt - 5000)
             if vs != AHRS_INVALID:
                 self.parent.db_write("VS", vs)
-        elif msg[0] == 0x0A and len(msg) >= 16:
-            # ownship report; horizontal velocity is ground speed, not IAS
-            tmp = struct.unpack("BB", msg[14:16])
-            gnd_speed = (tmp[0] << 4) | (tmp[1] >> 4)
-            # 0xFFF is "no horizontal velocity available": skip the write so
-            # GS goes stale instead of reading 4095 kt
-            if gnd_speed != 0xFFF:
-                self.parent.db_write("GS", gnd_speed)
+        # The ownship report's ground speed goes to STXGS with the rest of
+        # the report (ownship.py), never to GS: GS is the position select's,
+        # copied from one position source's slot (SRC5a, fix-gateway#313).
         elif msg[0] == fisb.UPLINK and self.weather is not None:
             uplink = fisb.parse_uplink_message(msg)
             if uplink is not None:

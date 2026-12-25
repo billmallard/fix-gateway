@@ -8,6 +8,14 @@ not ask for). They produced the test fixture
 `tests/plugins/mavlink/data/arduplane_4.7.2_modes.tlog` and the two logs here.
 No X-Plane and no hardware are involved.
 
+`session.py`, `reengage.py` and `disarm.py` drive the AFC7 adapter, which
+FGCSRC retired (decision D6, `doc/autopilot_keys.md`): on this tree the
+plugin writes no `AP*` key and reads no `APCMD`, so their waits never pass.
+They and their logs are the record of AFC7, AFC7a and AFC7b; run them from a
+checkout of `dc4f52d` or earlier. `bridge.py`, `trace.py` and the probes do
+not depend on the adapter, and the guidance computer's SITL sessions
+(`tests/sitl/`) use the bridge.
+
 | File | What it is |
 |---|---|
 | `bridge.py` | A pty for the plugin's serial port, relayed to SITL's TCP port. Records every message the autopilot sends as a tlog, and with a fifth argument every message the plugin sends. Touching `<out>/ctl/pause` cuts the link both ways. |

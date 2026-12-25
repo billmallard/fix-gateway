@@ -12,7 +12,7 @@ import yaml
 import fixgw.plugin as plugin_base
 from fixgw import command_line, inner_loop
 from fixgw.inner_loop import DatumOffset, Target, echoes, parse_request, parse_target
-from fixgw.plugins.mavlink import autopilot as mav_ap
+from fixgw.plugins.guidance.computer import Guidance
 from fixgw.plugins.xplane import autopilot as xp_ap
 from tests.standin_inner_loop import StandIn
 
@@ -220,17 +220,17 @@ def test_a_second_autopilot_source_stays_off_and_says_who_holds_it(database, cap
     first = xp_ap.Autopilot(Recorder("xplane"), lambda p: None)
     assert first.enabled
     with caplog.at_level(logging.ERROR):
-        second = mav_ap.Autopilot(Recorder("mavlink"))
+        second = Guidance(Recorder("guidance"), {})
     assert second.enabled is False
     assert errors(caplog) == [
-        "mavlink: autopilot source off: xplane already writes the autopilot keys"]
+        "guidance: autopilot source off: xplane already writes the autopilot keys"]
     # And it stays silent: no request channel, nothing written.
-    second.heartbeat(7)
+    second.tick()
     assert second.parent.writes == []
 
 
 def test_the_claim_is_given_back_on_close(database):
-    first = mav_ap.Autopilot(Recorder("mavlink"))
+    first = Guidance(Recorder("guidance"), {})
     first.close()
     assert xp_ap.Autopilot(Recorder("xplane"), lambda p: None).enabled
 
@@ -242,7 +242,7 @@ def test_a_source_with_missing_keys_takes_no_claim(database):
                 raise KeyError(key)
             return super().db_get_item(key)
 
-    assert mav_ap.Autopilot(NoKeys("mavlink")).enabled is False
+    assert Guidance(NoKeys("guidance"), {}).enabled is False
     assert xp_ap.Autopilot(Recorder("xplane"), lambda p: None).enabled
 
 
@@ -260,7 +260,7 @@ def test_a_second_inner_loop_stays_off(database, caplog):
 
 def test_the_autopilot_and_inner_loop_claims_are_separate(database):
     assert StandIn(Recorder("standin")).enabled
-    assert mav_ap.Autopilot(Recorder("mavlink")).enabled
+    assert Guidance(Recorder("guidance"), {}).enabled
 
 
 # --------------------------------------------------------------------------

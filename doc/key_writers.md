@@ -53,7 +53,15 @@ The scan is static. It imports nothing from `plugins/` and finds a write when:
 - demo streams the rows the `fixgw.sim` generator builds, so a key a row is
   given in `sim/generator.py` or `sim/fplroute.py` (`row["FPLCMD"] = c`, a
   `(key, value)` pair on a `writes` list) is a demo write, except the `REF*`
-  keys. `ROW_STREAMS` in the scanner names those files.
+  keys. `ROW_STREAMS` in the scanner names those files;
+- a module takes a traffic source slot (`fixgw.plugins.stratux.traffic.open_slot`
+  or `.claim`), so it writes every key of both slots
+  (`config/database/traffic_slots.yaml`, TFCNET4; its config names the slot)
+  through `TrafficWriter`, at the call's line. The slot keys are built
+  (prefix + `"%d" % n`) and the counters go through `self._block(...)`, so the
+  writes themselves are not seen (TFCREG1);
+- a compute `group` row named with a database variable (`TFCkTGT`) writes each
+  key it expands to, as compute expands it (TFCNET4).
 
 A key written under a computed name (`db_write(self.key, v)`) is not seen. Write
 the key as a literal, a module constant or one of the tables above, so the
@@ -80,7 +88,7 @@ Two shapes reach a key without naming it at the write (OUT1, AER-6521):
 Three more were unseen until BRF37 (fix-gateway#454):
 
 - a name bound to a write or a wrapper (`w = self.parent.db_write`, then
-  `w("APENG", e)`, as the mavlink autopilot adapter writes);
+  `w("APENG", e)`, as the guidance computer writes);
 - a dict from a literal word to a key name, bound anywhere in the module
   (`self.keys = {"supp": f"NAV{n}SUPP"}`, sdr_vor). `self.keys["supp"]`
   resolves as the f-string would, at a write, at `get_item(...)`, and through a
@@ -234,7 +242,7 @@ that hands a parameter on to one, at any depth. gdl90_out reads through
 too. A class that subclasses a fix-gateway class imported by name
 (`from fixgw.autopilot import Adapter`) takes the base class's reads and read
 wrappers: the autopilot adapters read `APCMD` in
-`fixgw/autopilot.py`, and those reads are xplane's and mavlink's. Shipped YAML reads are listed in `READ_YAML` in the scanner: compute's
+`fixgw/autopilot.py`, and those reads are xplane's and guidance's. Shipped YAML reads are listed in `READ_YAML` in the scanner: compute's
 `inputs`, magvar's `altitude` and the keys of wind_triangle's `gate` (WIND2), a canfix map's `outputs`, X-Plane's `send` and `dataref_writes`, the
 tessera page's `show`, and gdl90_out's `geo_altitude_key`.
 
@@ -336,6 +344,23 @@ key to it is Bill's ruling, so a `kind: setting` on any other key fails.
   granted is not on the baseline. A writer outside the grant fails, because 9.1's
   `FPLCMD` block says a third writer needs its own ruling. An unmarked channel is
   counted as any other key.
+
+- **A claimed key has one granted source at a time.** One source holds it
+  for the process, and every other leaves it alone with a log line naming the
+  holder, so the grant counts as one writer. The autopilot state keys
+  (`fixgw.autopilot.claim`) are granted to `CLAIMED_WRITERS`, the guidance
+  computer. A key marked `kind: claimed` outside them fails, a writer outside
+  the grant fails, and a further claimed block is a ruling for Elon.
+
+- **A slot key has one granted source per slot, by configuration.** Each
+  source's config names its slot, and the first to open it holds it for the
+  process. The position slots (`GPS1LAT` and the rest; `fixgw.position.claim_slot`)
+  are granted to `SLOT_WRITERS`. The traffic source slots (`TFS1_*`, `TFS2_*`;
+  `fixgw.plugins.stratux.traffic.open_slot`, TFCNET4) are granted to
+  `TRAFFIC_WRITERS`, `stratux` and `tfcnet`, with `demo` the sim writer: Elon's
+  ruling for the TFC block (TFCREG1, AER-8760, 2026-12-23), carried to the
+  slots when compute's traffic select became the TFC block's one writer. A
+  writer outside a grant is a ruling.
 
 The class holds across writers for `APCMD` since AFC9 (AER-8335). Before it,
 the verb and its seq were two keys, `APCMD` and `APCMDSEQ`, and two heads that

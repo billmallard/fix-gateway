@@ -65,20 +65,54 @@ def test_every_declared_reader_reads_the_key_and_declares_its_cells(checks):
     assert not reader_fails, report(reader_fails)
 
 
-def test_talt_has_the_position_writers():
-    """TALT, the geometric MSL height, comes from the receiver that gives the
-    position, so its live writers are exactly LAT's and LONG's (Bill, card
-    82b0b10b on AER-6458). This is the condition on TALT's place in
-    key_writers_baseline.yaml: a source that writes height without position,
-    or position without height, fails here. SRC5a's position select, which
-    picks the whole group from one receiver, retires this test."""
+def test_the_position_group_is_one_select_over_one_writer_per_slot():
+    """SRC5a (fix-gateway#313; roadmap 9.1, "Source selection for position")
+    retires test_talt_has_the_position_writers, the condition on TALT's place
+    on the baseline: LAT, LONG, TALT, GS, TRACK and the GPS_* qualifiers now
+    have one writer, compute's position select, and all of them share its one
+    selector, so a fix's position, height, speed and track come from one
+    receiver. Each source writes its own slot."""
+    sys.path.insert(0, os.path.join(ROOT, "src"))
+    from fixgw import position
+    assert ckw.POSITION_GROUP == position.GROUP and ckw.POSITION_SLOTS == position.SLOTS
     reg = ckw.load_yaml(ROOT, ckw.REGISTER)
-    live = {k: set(reg[k].get("writers", [])) | set(reg[k].get("pyefis", []))
-            for k in ("TALT", "LAT", "LONG")}
-    assert live["TALT"] == live["LAT"] == live["LONG"], live
-    # The sims too, or a demo, FlightGear or X-Plane panel shows SVS UNAVAIL.
-    sim = {k: set(reg[k].get("sim", [])) for k in ("TALT", "LAT", "LONG")}
-    assert sim["TALT"] == sim["LAT"] == sim["LONG"], sim
+    base = ckw.load_yaml(ROOT, ckw.BASELINE)
+    for key in position.GROUP:
+        e = reg[key]
+        assert ckw.live_writers(e) == {"compute"} and not e.get("sim"), (key, e)
+        assert e["selector"] == {"module": "compute", "by": position.SELECTOR,
+                                 "sources": [position.slot_key(n, key) for n in (1, 2, 3)]}, key
+        assert key not in base, key
+    for n in range(1, position.SLOTS + 1):
+        for key in position.GROUP:
+            e = reg[position.slot_key(n, key)]
+            assert e.get("kind") == "slot" and ckw.granted_slot(position.slot_key(n, key), e), (n, key)
+        # A slot's height comes with its position (Bill, card 82b0b10b on
+        # AER-6458), from the same writers, the sims too.
+        for field in ("writers", "sim"):
+            got = {k: set(reg[position.slot_key(n, k)].get(field, [])) for k in ("TALT", "LAT", "LONG")}
+            assert got["TALT"] == got["LAT"] == got["LONG"], (n, field, got)
+
+
+def test_a_slot_key_takes_only_the_granted_position_sources():
+    reg = {"GPS1LAT": {"units": "deg", "kind": "slot", "writers": ["gpsd", "mavlink"]}}
+    assert ckw.check_settings(reg) == []
+    assert ckw.check_baseline(reg, {}) == []
+    reg["GPS1LAT"]["writers"].append("aaa")
+    assert ckw.check_settings(reg) == [
+        "GPS1LAT: aaa writes a position slot that grants only gpsd, mavlink, navigator_adapter; "
+        "a new source needs its own ruling, then a change to SLOT_WRITERS in "
+        "tools/check_key_writers.py"]
+    assert ckw.check_baseline(reg, {})[0].startswith("GPS1LAT: 3 live writers")
+    reg = {"GPS1LAT": {"units": "deg", "writers": ["gpsd", "mavlink"]}}
+    assert ckw.check_baseline(reg, {}) == [
+        "GPS1LAT: 2 live writers (gpsd, mavlink), and it is not on the baseline; it is a "
+        "position slot key, written by the one source the config puts on the slot "
+        "(fixgw.position.claim_slot); mark it `kind: slot` in writers.yaml.  SLOT_WRITERS "
+        "grants only gpsd, mavlink, navigator_adapter, and another source needs its own ruling"]
+    reg = {"LAT": {"units": "deg", "kind": "slot", "writers": ["gpsd", "mavlink"]}}
+    assert ckw.check_settings(reg)[0].startswith(
+        "LAT: writers.yaml marks it `kind: slot`, and only the position slot keys")
 
 
 def test_the_declaration_records_what_arch2_found():
@@ -91,10 +125,12 @@ def test_the_declaration_records_what_arch2_found():
 
     # GALT1/TALTSRC1 (AER-6458): the MSL writers moved to TALT, so the
     # ellipsoid key holds one datum.
-    assert {m: tok("GPS_ELLIPSOID_ALT", "datum", m)[0] for m in reg["GPS_ELLIPSOID_ALT"]["datum"]} \
+    # Each source declares in its position slot (SRC5a).
+    assert {m: tok("GPS1ELLIPSOID_ALT", "datum", m)[0] for m in reg["GPS1ELLIPSOID_ALT"]["datum"]} \
         == {"mavlink": "ellipsoid"}
     # Which position sources say how good the fix is: the AER-4217 question.
-    has_acc = {m for m in reg["LAT"]["quality"] if "GPS_ACCURACY_HORIZ" in tok("LAT", "quality", m)}
+    has_acc = {m for m in reg["GPS1LAT"]["quality"]
+               if "GPS1ACCURACY_HORIZ" in tok("GPS1LAT", "quality", m)}
     assert has_acc == {"gpsd", "mavlink", "demo"}
     assert tok("IAS", "on_loss", "rpi_virtualwire") == ["holds_last"]
     assert "writes_zero" in tok("PITCH", "on_loss", "mavlink")
@@ -112,7 +148,8 @@ def test_a_second_datum_on_alt_fails_the_real_register():
     assert ckw.check_datum_baseline(reg, base) == [
         "ALT: canfix now declares `pressure`, and the datum baseline has `indicated`"]
     reg = ckw.load_yaml(ROOT, ckw.REGISTER)
-    reg["LAT"]["datum"]["gpsd"] = "msl: a mutant"
+    # A slot counts under its canonical key (SRC5a).
+    reg["GPS2LAT"]["datum"]["gpsd"] = "msl: a mutant"
     fails = ckw.check_datum_baseline(reg, base)
     assert len(fails) == 1 and fails[0].startswith(
         "LAT: its writers declare more than one datum (")
@@ -130,8 +167,8 @@ def test_the_scan_sees_the_known_writers(catalog):
     assert ("WPLAT", "flightplan") in seen           # _setval wrapper
     assert ("QVOTE1", "canfix") in seen              # f-string QVOTE{}
     assert ("APLAT", "xplane") in seen               # _write wrapper, sim
-    assert ("TALT", "navigator_adapter") in seen    # fix_map db_write
-    assert ("TALT", "xplane") in seen                # xplane.yaml datarefs, sim
+    assert ("GPS1TALT", "navigator_adapter") in seen  # fix_map %-format slot key
+    assert ("GPS1TALT", "xplane") in seen            # xplane.yaml datarefs, sim
     # Writers that loop over a key table (SRC4, AER-6455).
     assert ("ALT", "onspeed") in seen                # OUTPUT_GROUPS
     assert ("ALT", "demo") in seen                   # SOURCE_KEYS
@@ -147,7 +184,7 @@ def test_the_scan_sees_the_known_writers(catalog):
     assert ("FPLCMD", "demo") in seen                # generator row["FPLCMD"]
     assert ("FPLFRLAT", "demo") not in seen          # an engine output: {i} is a counter
     # The writes the scan missed until BRF37 (fix-gateway#454).
-    assert ("APENG", "mavlink") in seen              # w = self.parent.db_write; w("APENG")
+    assert ("APENG", "guidance") in seen             # w = self.parent.db_write; w("APENG")
     assert ("NAV1SUPP", "sdr_vor") in seen           # self.keys["supp"], f"NAV{n}SUPP"
     assert ("NAV2FREQ", "sdr_vor") in seen           # db_get_item(self.keys["freq"]).set()
     assert ("FUELF2", "shadin") in seen              # the second engine's keys
@@ -574,7 +611,7 @@ def test_a_listed_setting_must_be_marked_and_kind_has_one_value():
     assert ckw.check_settings({"BARO": {"units": "inHg", "writers": ["canfix"]}}) == [
         "BARO: a pilot setting (roadmap 9.1); mark it `kind: setting` in writers.yaml"]
     assert ckw.check_settings(baro(kind="value", echo=None)) == [
-        "BARO: writers.yaml `kind` is 'value'; a kind is one of setting, command, claimed"]
+        "BARO: writers.yaml `kind` is 'value'; a kind is one of setting, command, claimed, slot"]
 
 
 # Roadmap 9.1(c): a command channel is arbitrated by `seq` rather than held to
@@ -1145,11 +1182,11 @@ def test_the_read_scan_sees_gdl90_out_through_its_wrappers(catalog):
     assert ("ALTSEL", "canfix") in seen              # map.yaml outputs
     assert ("XPHSISRC", "xplane") in seen            # xplane.yaml dataref_writes
     assert ("MAPRANGE", "tessera") in seen           # tessera page `show`
-    assert ("APCMD", "mavlink") in seen              # _read wrapper
+    assert ("APCMD", "guidance") in seen             # _read wrapper
     # A read in a fixgw base class is each subclass's (PROV4 moved the
     # adapters' request reads and `_read` into fixgw/autopilot.py).
     inherited = {(r["key"], r["module"]) for r in reads if "fixgw.autopilot.Adapter" in r["how"]}
-    assert {("APCMD", "xplane"), ("APCMD", "mavlink")} <= inherited
+    assert {("APCMD", "xplane"), ("APCMD", "guidance")} <= inherited
     assert ("ALTSEL", "xplane") in seen              # self._read, inherited from Adapter
 
 
@@ -1314,32 +1351,33 @@ def test_the_register_records_the_efb5_reads_and_the_relayed_airspeed():
 
 
 def apeng(**cols):
-    e = {"units": "", "kind": "claimed", "writers": ["guidance", "mavlink"], "sim": ["xplane"]}
+    e = {"units": "", "kind": "claimed", "writers": ["guidance"], "sim": ["xplane"]}
     e.update(cols)
     return {"APENG": {k: v for k, v in e.items() if v is not None}}
 
 
-def test_an_autopilot_key_may_have_the_sources_one_process_holds_at_a_time():
-    # SITLAP1: the guidance computer beside the MAVLink plugin's own source.
-    # fixgw.autopilot.claim lets one of them write per gateway (FGC1).
+def test_an_autopilot_key_has_one_granted_live_writer():
+    # SITLAP1 granted the guidance computer beside the MAVLink plugin's own
+    # source; FGCSRC (D6) retired the MAVLink source, so guidance alone.
     reg = apeng()
     assert ckw.check_settings(reg) == []
     assert ckw.check_baseline(reg, {}) == []
-    reg = apeng(kind=None)
+    reg = apeng(kind=None, writers=["guidance", "mavlink"])
     assert ckw.check_baseline(reg, {}) == [
         "APENG: 2 live writers (guidance, mavlink), and it is not on the baseline; it is an "
         "autopilot state key, held by one source per process (fixgw.autopilot.claim); mark "
-        "it `kind: claimed` in writers.yaml.  CLAIMED_KEYS grants only guidance, mavlink, "
+        "it `kind: claimed` in writers.yaml.  CLAIMED_WRITERS grants only guidance, "
         "and another writer needs its own ruling"]
 
 
 def test_a_claimed_key_writer_it_does_not_grant_fails():
-    reg = apeng(writers=["guidance", "mavlink", "aaa"])
+    # mavlink included: it left the grant with AFC7 (FGCSRC, D6).
+    reg = apeng(writers=["guidance", "mavlink"])
     assert ckw.check_settings(reg) == [
-        "APENG: aaa writes a claimed autopilot key that grants only guidance, mavlink; a new "
-        "source needs its own ruling, then a change to CLAIMED_WRITERS in "
+        "APENG: mavlink writes an autopilot state key, claimed, and the claim grants only "
+        "guidance; a new source needs its own ruling, then a change to CLAIMED_WRITERS in "
         "tools/check_key_writers.py"]
-    assert ckw.check_baseline(reg, {})[0].startswith("APENG: 3 live writers")
+    assert ckw.check_baseline(reg, {})[0].startswith("APENG: 2 live writers")
 
 
 def test_only_the_autopilot_state_keys_can_be_claimed():
@@ -1347,9 +1385,11 @@ def test_only_the_autopilot_state_keys_can_be_claimed():
     assert ckw.check_settings(reg)[0].startswith(
         "ROLL: writers.yaml marks it `kind: claimed`, and only the autopilot state keys")
     assert ckw.check_baseline(reg, {})[0].startswith("ROLL: 2 live writers")
+    # With one grantee a claimed key has one live writer, so a baseline row
+    # left from the two-source grant is a stale one-writer row (FGCSRC).
     assert ckw.check_baseline(apeng(), {"APENG": ["guidance", "mavlink"]}) == [
-        "APENG: an autopilot key held by one source per process, and still on the baseline; "
-        "remove it from tests/arch/key_writers_baseline.yaml"]
+        "APENG: now has 1 live writer(s) and is still on the baseline; remove it from "
+        "tests/arch/key_writers_baseline.yaml"]
 
 
 def test_the_claimed_keys_are_the_keys_the_claim_holds():
@@ -1360,6 +1400,116 @@ def test_the_claimed_keys_are_the_keys_the_claim_holds():
     for key in autopilot.STATE_KEYS:
         assert reg[key].get("kind") == "claimed", key
         assert ckw.granted_claim(key, reg[key]), key
+        assert reg[key]["writers"] == ["guidance"], key     # FGCSRC: one live writer
+
+
+# ---- the traffic source slots (TFCNET4; the grant from TFCREG1) --------------
+def traffic_keys(catalog):
+    return sorted(k for k in catalog if ckw.is_traffic_slot_key(k))
+
+
+def test_the_traffic_slots_are_slots_granted_to_their_sources(catalog):
+    # One source per traffic slot (fixgw.plugins.stratux.traffic.open_slot);
+    # the grant is Elon's ruling for the TFC block (ORG-019, on AER-8760,
+    # 2026-12-23), carried to the slots.
+    import yaml
+    with open(os.path.join(ROOT, ckw.TRAFFIC_CATALOG)) as f:
+        items = [i["key"] for i in yaml.safe_load(f)["items"]]
+    with open(os.path.join(ROOT, "src/fixgw/config/database/variables.yaml")) as f:
+        k = yaml.safe_load(f)["variables"]["k"]
+    keys = traffic_keys(catalog)
+    assert len(keys) == sum(k if "k" in i else 1 for i in items) == 2 * (18 * 32 + 3)
+    assert {"TFS1_1TGT", "TFS2_32EMRG", "TFS1_COUNT", "TFS2_DROP", "TFS2_SRC"} <= set(keys)
+    assert not ckw.is_traffic_slot_key("TFC1TGT") and ckw.is_traffic_slot_key("TFS1_33TGT")
+    reg = ckw.load_yaml(ROOT, ckw.REGISTER)
+    for key in keys:
+        e = reg.get(key) or {}
+        assert e.get("kind") == "slot", key
+        assert e.get("writers") == ["stratux", "tfcnet"] and e.get("sim") == ["demo"], key
+        assert e["units"] == (catalog[key].get("units") or ""), key
+        assert ckw.granted_slot(key, e) and not ckw.multi_writer(key, e), key
+
+
+def test_the_tfc_block_has_one_writer_the_traffic_select(catalog):
+    reg = ckw.load_yaml(ROOT, ckw.REGISTER)
+    block = sorted(k for k in catalog if k.startswith("TFC") and k not in ("TFCSEL", "TFCUSED"))
+    assert len(block) == 18 * 32 + 3
+    for key in block:
+        e = reg[key]
+        assert e["writers"] == ["compute"] and "sim" not in e and "kind" not in e, key
+        assert e["selector"] == {"module": "compute", "by": "TFCSEL",
+                                 "sources": ["TFS1_" + key[3:], "TFS2_" + key[3:]]}, key
+    assert reg["TFCUSED"]["writers"] == ["compute"]
+    assert "writers" not in reg["TFCSEL"]
+
+
+def tfc(**cols):
+    e = {"units": "deg", "kind": "slot", "writers": ["stratux", "tfcnet"], "sim": ["demo"]}
+    e.update(cols)
+    return {"TFS1_1LAT": {k: v for k, v in e.items() if v is not None}}
+
+
+def test_a_third_live_traffic_writer_fails():
+    assert ckw.check_settings(tfc()) == [] and ckw.check_baseline(tfc(), {}) == []
+    reg = tfc(writers=["gdl90_out", "stratux", "tfcnet"])
+    assert ckw.check_settings(reg) == [
+        "TFS1_1LAT: gdl90_out writes a traffic source slot that grants only stratux, "
+        "tfcnet; a new source needs its own ruling, then a change to TRAFFIC_WRITERS in "
+        "tools/check_key_writers.py"]
+    assert ckw.check_baseline(reg, {}) == [
+        "TFS1_1LAT: 3 live writers (gdl90_out, stratux, tfcnet), and it is not on the baseline; "
+        "it is a traffic source slot key, written by the one source the config puts on the "
+        "slot (fixgw.plugins.stratux.traffic.open_slot); mark it `kind: slot` in writers.yaml.  "
+        "TRAFFIC_WRITERS grants only stratux, tfcnet, and another source needs its own ruling"]
+    # Unmarked, the two granted sources are two writers.
+    assert ckw.check_baseline(tfc(kind=None), {})[0].startswith("TFS1_1LAT: 2 live writers")
+    # The TFC block itself is no longer claimed.
+    assert ckw.check_settings({"TFC1LAT": {"units": "deg", "kind": "claimed",
+                                           "writers": ["compute"]}})[0].startswith(
+        "TFC1LAT: writers.yaml marks it `kind: claimed`, and only the autopilot")
+
+
+def test_a_module_that_takes_a_traffic_slot_writes_both_slots(tmp_path, catalog):
+    root = tree(tmp_path, {"src/fixgw/plugins/aaa/__init__.py": """
+        from fixgw.plugins.stratux import traffic as block
+        def start(self):
+            return block.open_slot(None, "aaa", self, 1)
+    """, "src/fixgw/plugins/bbb/__init__.py": """
+        from fixgw.plugins.stratux.traffic import claim
+        def start(self):
+            claim("bbb", self, 2)
+    """, "src/fixgw/plugins/ccc/__init__.py": """
+        from fixgw.plugins.stratux import traffic
+        def start(self):
+            traffic.release(self)
+    """})
+    keys = traffic_keys(catalog)
+    w = ckw.scan_writes(root, catalog)
+    assert {(x["module"], x["line"]) for x in w} == {("aaa", 4), ("bbb", 4)}
+    assert sorted(x["key"] for x in w if x["module"] == "aaa") == keys
+    # A fourth source is an undeclared writer of every key of both slots.
+    fails = ckw.check_register(catalog, w, {}, {})
+    assert len(fails) == 2 * len(keys)
+    assert fails[0].startswith("TFS1_10ADDR: aaa writes it (src/fixgw/plugins/aaa/__init__.py:4)")
+
+
+def test_the_shipped_traffic_sources_take_a_slot(catalog):
+    w = [x for x in ckw.scan_writes(ROOT, catalog) if x["key"] == "TFS1_1TGT"]
+    assert {(x["module"], x["category"]) for x in w} == \
+        {("stratux", "source"), ("tfcnet", "source"), ("demo", "sim")}
+    assert all(x["how"] == "takes a traffic slot" for x in w)
+    # and compute's select writes the block
+    w = [x for x in ckw.scan_writes(ROOT, catalog) if x["key"] == "TFC1TGT"]
+    assert {x["module"] for x in w} == {"compute"}
+
+
+def test_a_variable_group_row_expands_like_the_database():
+    assert ckw.expand_variables(ROOT, "TFCkTGT")[:2] == ["TFC1TGT", "TFC2TGT"]
+    assert len(ckw.expand_variables(ROOT, "TFS2_kTGT")) == 32
+    assert ckw.expand_variables(ROOT, "TFCCOUNT") == ["TFCCOUNT"]
+    sel = ckw.scan_selectors(ROOT)
+    assert sel["TFC32TGT"] == {"module": "compute", "by": "TFCSEL",
+                               "sources": ["TFS1_32TGT", "TFS2_32TGT"]}
 
 
 def test_a_setting_written_only_on_the_pilots_request_follows_the_panel():
