@@ -234,3 +234,26 @@ cas:
     level: warning
     text: AMPS
     when: {annunciate: CURRNT}
+
+  # The display computer's own health (BOX3; host_health plugin, database/
+  # host_health.yaml). One line per display computer, x in variables.yaml.
+  # A computer that cannot report a fan speed or a temperature writes the key
+  # failed, and a value condition holds only on a valid key, so its line
+  # never shows. The fan should be turning and has not been for the plugin's
+  # fan_delay: an advisory, since the computer still works and the
+  # temperature line follows if it heats.
+  - id: DSPFANx
+    level: advisory
+    text: DISPLAY FAN
+    detail: DISPLAY COMPUTER %x
+    when: {value: DSPFANFx == true}
+
+  # Within the plugin's hot_margin of where the processor slows itself, or
+  # slowing already: the display may lag next. Held 10 s, so a temperature
+  # at the edge does not flap the line.
+  - id: DSPHOTx
+    level: caution
+    text: DISPLAY HOT
+    detail: DISPLAY COMPUTER %x
+    when: {value: DSPHOTx == true}
+    clear_delay: 10
