@@ -39,6 +39,16 @@ Everything else comes over RREF. SITL needs the same DATA stream. The target sta
 where it is, and `clutch.py` takes port 49001 while SITL is up. It copies each DATA
 packet to the gateway, which the switch moves to `udp_in: 49011`, and to SITL.
 
+**SITL's clock.** SITL keeps its clock by the mission time in DATA row 1. X-Plane
+stops that time while paused, and every xplane-bench session starts paused, but
+DATA keeps coming. SITL's clock then ran at a quarter of wall time. ArduPlane's
+1 Hz heartbeat came 2.6 to 5.2 s apart, older than the inner loop's 1.5 s
+(`HOLD_S`), so AP was not offered, and the offer flickered around the release
+(ILCAPS2, `doc/evidence/aer-8907-ilcaps2/`). A flight controller's clock never
+stops. So the relay sends SITL X-Plane's own time while it moves, and adds wall
+time once it has stood for 0.1 s (`clutch.SitlClock`). The gateway's copy is
+X-Plane's packet, unchanged.
+
 Nothing on the X-Plane machine changes. An external-controller session still
 points slot 42 at its own `data_out` for its launch, and the service has yielded
 by then (below). SITL learns X-Plane's address from the first DATA packet's
@@ -81,7 +91,10 @@ SITL. Take off and land by hand as usual.
   (AFC7b) and refuses to engage while ArduPlane is disarmed. Armed is harmless
   here: SITL has no throttle and no surface while the clutch is out. The bridge
   opens to the gateway only once ArduPlane is armed, so AP is never offered
-  before it can engage (the second rehearsal, below).
+  before it can engage (the second rehearsal, below). It writes every byte it
+  passes in full: a short write to the pty keeps the rest for the next one, so
+  no MAVLink frame is cut. It drops a backlog only past 64 kB, about 20 s of
+  SITL's output with nobody reading.
 - **The throttle is the pilot's, always.** The inner loop is pitch-only
   (`doc/flight_guidance.md` 4.7, SITLAP1). ALT holds with pitch alone, and a VS
   climb needs climb power from the pilot, as with a GA autopilot that has no
@@ -89,9 +102,10 @@ SITL. Take off and land by hand as usual.
   xp3, with the throttle at idle, ArduPlane held about 100 kt and came down
   7,300 ft with `ALT 7820` still annunciated. Only the glass's altitude alerter
   (ALT ALERT) said so. Set the power.
-- **A press can be refused in the second after X-Plane unpauses.** The AP
-  offer drops for about a second there (xp2). The panel says "AP is not
-  available on this autopilot". Press again.
+- **A pause does not stop ArduPlane.** Its clock runs on through an X-Plane
+  pause (above), so AP stays offered through the pause and the release. Paused
+  with AP engaged, ArduPlane goes on flying an airplane that does not move.
+  Nothing has tested that case, so disconnect before you pause.
 
 **In flight:** set HDG SEL and ALT SEL, press AP, then HDG, ALT, VS or NAV on the
 Tessera. AP sends ArduPlane to GUIDED, and the clutch goes in about 0.2 s after
