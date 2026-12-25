@@ -1603,6 +1603,20 @@ def test_a_variable_group_row_expands_like_the_database():
                                "sources": ["TFS1_32TGT", "TFS2_32TGT"]}
 
 
+def test_an_annunciate_flag_key_is_a_write_of_each_key_it_stands_for(catalog):
+    # FUELMM3: annunciate writes FUELLOWt from each tank's lowWarn, and
+    # FUELPLOWe from fuel pressure's, named in annunciate.yaml only.
+    w = [x for x in ckw.scan_writes(ROOT, catalog)
+         if x["key"] in ("FUELLOW1", "FUELLOW3", "FUELPLOW1")]
+    assert {(x["key"], x["module"]) for x in w} == {
+        ("FUELLOW1", "annunciate"), ("FUELLOW3", "annunciate"),
+        ("FUELPLOW1", "annunciate")}
+    assert all(x["how"].endswith("flag_key") for x in w)
+    # and compute's fullest block writes FUELXFER
+    w = [x for x in ckw.scan_writes(ROOT, catalog) if x["key"] == "FUELXFER"]
+    assert {x["module"] for x in w} == {"compute"}
+
+
 def test_a_setting_written_only_on_the_pilots_request_follows_the_panel():
     # D2: the guidance computer sets VSSEL to the rate AP engages at, only when
     # the pilot presses AP or cancels VS.
