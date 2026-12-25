@@ -2340,6 +2340,35 @@ def factory_fields(call):
     return out
 
 
+def class_fields(cls):
+    """The field names a class declares: its annotated names, its literal
+    `__slots__`, and the `self.<name>` its `__init__` stores (CONCEPTINIT1,
+    AER-8911: most classes here set their fields in `__init__`)."""
+    out = []
+    for s in cls.body:
+        if isinstance(s, ast.AnnAssign) and isinstance(s.target, ast.Name):
+            out.append(s.target.id)
+        elif isinstance(s, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "__slots__"
+                                               for t in s.targets):
+            if isinstance(s.value, ast.Constant) and isinstance(s.value.value, str):
+                out += s.value.value.split()
+            out += [e.value for e in getattr(s.value, "elts", []) if isinstance(e, ast.Constant)]
+        elif isinstance(s, ast.FunctionDef) and s.name == "__init__":
+            for n in ast.walk(s):
+                if isinstance(n, ast.Assign):
+                    targets = n.targets
+                elif isinstance(n, (ast.AnnAssign, ast.AugAssign)):
+                    targets = [n.target]
+                else:
+                    continue
+                for t in targets:
+                    for e in (t.elts if isinstance(t, ast.Tuple) else [t]):
+                        if isinstance(e, ast.Attribute) and isinstance(e.value, ast.Name) \
+                                and e.value.id == "self":
+                            out.append(e.attr)
+    return out
+
+
 def is_waypoint_shape(fields):
     fields = set(fields)
     return bool(fields & SHAPE_IDENTS) and {"lat", "lon"} <= fields
@@ -2361,8 +2390,7 @@ def concept_definitions(root, names):
             for n in ast.walk(tree):
                 if isinstance(n, ast.ClassDef):
                     defined = [n.name]
-                    fields = [s.target.id for s in n.body
-                              if isinstance(s, ast.AnnAssign) and isinstance(s.target, ast.Name)]
+                    fields = class_fields(n)
                 elif isinstance(n, ast.Assign) and isinstance(n.value, ast.Call) and \
                         call_name(n.value) in TYPE_FACTORIES:
                     defined = [t.id for t in n.targets if isinstance(t, ast.Name)]

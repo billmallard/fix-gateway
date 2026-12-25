@@ -7,7 +7,8 @@
 # (CONCEPT1, AER-7294).  A class whose fields hold an ident (`id`, `ident`,
 # `fix_id` or `icao`) and both `lat` and `lon` is a waypoint shape whatever its
 # name, and fails unless it is listed by name or under `exempt` (CONCEPT2,
-# AER-8410).  `exempt` holds the shapes that are not waypoints; its names are
+# AER-8410).  Its fields are its annotated names, its `__slots__` and what its
+# `__init__` sets on `self` (CONCEPTINIT1, AER-8911).  `exempt` holds the shapes that are not waypoints; its names are
 # not guarded, so a name ending with one is not caught.
 #
 # Adding a file, or a name, is a one-line edit, and it is an architecture change:

@@ -817,7 +817,7 @@ class MainThread(threading.Thread):
             if idx is not None:
                 when = raim_predict.etas(plan, now, gs, self.raim_settings)[idx]
             elif ac is not None:
-                nm = geo.distance_nm(ac[0], ac[1], request["lat"], request["lon"])
+                nm = geo.distance_nm(ac[0], ac[1], request["point"].lat, request["point"].lon)
                 when = now + nm / raim_predict.speed_kt(gs, self.raim_settings) * 3600.0
             else:
                 when = now
@@ -830,7 +830,7 @@ class MainThread(threading.Thread):
         # so the writes cannot re-enter the lock.
         with self._raim_lock:
             self._setval("RAIMPRED", raim_predict.RAIM_COMPUTING)
-            self._setval("RAIMPREDID", job["ident"])
+            self._setval("RAIMPREDID", job["point"].id)
             self._setval("RAIMPREDT", job["utc"])
             self._setval("RAIMPREDOUT", "")
             self._raim_req_job = job
@@ -867,7 +867,7 @@ class MainThread(threading.Thread):
             self.log.exception("flightplan: RAIM prediction failed")
 
     def _raim_answer_request(self, job, pack):
-        r = raim_predict.predict_point(pack, job["lat"], job["lon"], job["utc"], job["phase"],
+        r = raim_predict.predict_point(pack, job["point"].lat, job["point"].lon, job["utc"], job["phase"],
                                        self.raim_settings)
         with self._raim_lock:
             if self._raim_req_job is not None:

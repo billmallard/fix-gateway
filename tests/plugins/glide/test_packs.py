@@ -72,7 +72,7 @@ def test_the_airport_reader_lists_what_pyefis_nearest_lists(tmp_path, name):
     r = packs.AirportReader(str(airport_pack(tmp_path / "airports.sqlite", name)))
     r.refresh()
     assert r.ready, r.why
-    got = sorted(({"ident": a["ident"], "lat": a["lat"], "lon": a["lon"],
+    got = sorted(({"ident": a["point"].id, "lat": a["point"].lat, "lon": a["point"].lon,
                    "elev_ft": a["elev_ft"], "runway_ft": a["runway_ft"]} for a in r.rows),
                  key=lambda a: (a["ident"], a["lat"]))
     assert got == golden()[name]
@@ -101,7 +101,7 @@ def test_within_finds_airports_by_great_circle_across_the_antimeridian(tmp_path)
     r = packs.AirportReader(str(p))
     r.refresh()
     near = r.within(52.83, -179.99, 10.0)
-    assert [a["ident"] for a in near] == ["KATU"]   # NOE has no elevation
+    assert [a["point"].id for a in near] == ["KATU"]   # NOE has no elevation
 
 
 # --- terrain ------------------------------------------------------------------

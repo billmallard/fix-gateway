@@ -906,6 +906,37 @@ def test_waypoint_fields_are_read_from_each_class_form(tmp_path):
     assert [f.split(":")[0] for f in fails] == ["class %s" % c for c in "ABCDEF"]
 
 
+def test_a_class_setting_waypoint_fields_in_init_fails(tmp_path):
+    # CONCEPTINIT1 (AER-8911): the scan read annotated fields only, and most
+    # classes here set theirs in __init__ (stratux's traffic `Slot` passed).
+    root = tree(tmp_path, {"src/fixgw/plugins/aaa/model.py":
+                           "class Foo:\n    def __init__(self, ident):\n"
+                           "        self.ident = ident\n        self.lat, self.lon = 0.0, 0.0\n"
+                           # Not shapes: a local, or another object's attribute.
+                           "class Bar:\n    def __init__(self, o):\n"
+                           "        ident = o\n        self.lat = 0.0\n        o.lon = 0.0\n"
+                           "class Baz:\n    def setup(self):\n"
+                           "        self.id = self.lat = self.lon = 0\n"})
+    fails = ckw.check_concepts(root, {})
+    assert fails == ["class Foo: defined in src/fixgw/plugins/aaa/model.py; its fields hold an "
+                     "ident and lat/lon, so it is a waypoint shape, and concept_names.yaml does "
+                     "not list Foo.  Use an existing waypoint shape; listing Foo in "
+                     "tests/arch/concept_names.yaml (under `exempt` if it is not a waypoint) is "
+                     "an architecture change (ORG-018) for review"]
+
+
+def test_a_class_with_waypoint_slots_fails(tmp_path):
+    # CONCEPTINIT1 (AER-8911): `__slots__ = ('id', 'lat', 'lon')` passed.
+    root = tree(tmp_path, {"src/fixgw/plugins/aaa/model.py":
+                           "class Foo:\n    __slots__ = ('id', 'lat', 'lon')\n"
+                           "class Bar:\n    __slots__ = ['icao', 'lat', 'lon']\n"
+                           "class Baz:\n    __slots__ = 'fix_id lat lon'\n"
+                           "class Qux:\n    __slots__ = ('id', 'lat')\n"})
+    fails = ckw.check_concepts(root, {})
+    assert [f.split(";")[0] for f in fails] == [
+        "class %s: defined in src/fixgw/plugins/aaa/model.py" % c for c in ("Bar", "Baz", "Foo")]
+
+
 def test_an_exempt_shape_passes_and_a_stale_exemption_fails(tmp_path):
     root = tree(tmp_path, {"src/fixgw/plugins/aaa/traffic.py": "class Target:\n    ident: str\n"
                                                                "    lat: float\n    lon: float\n",
