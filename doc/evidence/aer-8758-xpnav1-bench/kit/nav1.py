@@ -30,7 +30,8 @@ APCMD -> the xplane adapter's guard -> X-Plane.
           This is the state Bill reported.
   C       HEADBUG 30 deg right of the leg, until |FPLCDI| >= 0.35 (at most
           150 s), so the capture below is an intercept, not a no-op.
-  D       NAV pressed: within 5 s X-Plane's nav_status (or gpss_status) is
+  D       HEADBUG 30 deg left of the leg (an intercept back toward it), then
+          NAV pressed: within 5 s X-Plane's nav_status (or gpss_status) is
           1 or 2 and APLAT/APLATARM name GPS, no refusal on APMSG.
   E       the capture: within 300 s nav_status 2, |FPLCDI| < 0.1 and the
           magnetic track within 10 deg of FPLCRS, held 10 s.
@@ -384,6 +385,11 @@ class Nav1:
                          heading_status=self.x("heading_status"))
 
     def case_d(self):
+        # run 3 (2026-12-25): left on case_c's heading, the aircraft flew away
+        # from the leg and an armed NAV never captured; turn to a 30 deg
+        # intercept back toward it first, as a pilot sets one before arming
+        fcrs = num(self.b("FPLCRS")) or 0.0
+        self.write("HEADBUG", "%.0f" % ((fcrs - 30.0) % 360.0))
         t0 = time.time()
         cmd0 = self.b("APCMD")
         self.press("NAV")
