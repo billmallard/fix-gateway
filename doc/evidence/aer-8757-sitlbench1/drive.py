@@ -27,6 +27,7 @@ import csv
 import json
 import os
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -41,6 +42,9 @@ ap.add_argument("--leg-nm", type=float, default=5.0)
 ap.add_argument("--offset-nm", type=float, default=1.0)
 ap.add_argument("--netfix-port", type=int, default=3490)
 ap.add_argument("--base", default="~/sitlbench", help="the service's directory")
+ap.add_argument("--xplane", default="10.110.10.167", help="the X-Plane machine")
+ap.add_argument("--throttle", type=float, default=0.75,
+                help="the pilot's throttle and the mixture's hand, ratio, from GO")
 ap.add_argument("--no-panel", action="store_true",
                 help="dry run: APCMD over netfix, as the panel writes it, no frames")
 a = ap.parse_args()
@@ -155,6 +159,23 @@ def steady(pred, hold, limit, what):
         time.sleep(0.2)
     say("TIMEOUT:", what, "|", fmode())
     return False
+
+
+def dref(name, value):
+    """X-Plane's DREF: "DREF", a pad byte, the float, the name in 500 bytes."""
+    return struct.pack("<4sxf500s", b"DREF", float(value), name.encode("ascii"))
+
+
+def hand_on_throttle():
+    """Throttle and mixture to X-Plane once a second, as a pilot holds them."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    say("THROTTLE: %.2f, mixture 1.0, every second" % a.throttle)
+    while True:
+        sock.sendto(dref("sim/cockpit2/engine/actuators/throttle_ratio_all", a.throttle),
+                    (a.xplane, 49000))
+        sock.sendto(dref("sim/cockpit2/engine/actuators/mixture_ratio_all", 1.0),
+                    (a.xplane, 49000))
+        time.sleep(1.0)
 
 
 summary = {"steps": [], "turns": [], "events": [], "frames": []}
@@ -320,6 +341,10 @@ try:
             raise SystemExit("STOP")
         time.sleep(0.2)
     say("GO")
+    # The pilot's hand on the throttle: SITL never writes it (the pilot owns
+    # it), and a throttle set in the hold does not survive the release (xp3:
+    # 1.0 to 0.043, and TECS held 100 kt down from 7,800 ft to 470 ft).
+    threading.Thread(target=hand_on_throttle, daemon=True).start()
     alt0 = num("ALT")
     # Nobody else flies the SR22 once it is released: AP within seconds.
     until(lambda: abs(num("ALT") - alt0) > 5 or abs(num("VS")) > 50, 15, "the sim runs")
