@@ -10,7 +10,9 @@ connections/guidance.yaml states no stall_vs_kias. The pilot's side writes
 only what the glass and the panel write, as drive.py of aer-8757-sitlbench1:
 AP, HDG, ALT, then ALT SEL 3,000 ft up and VS SEL --vs, and VS on the Tessera;
 the throttle to --short. It waits for the hold, grabs the kiosk, watches the
-hold for --hold-s, then the throttle back, ALT, and AP (the disconnect).
+hold for --hold-s, then the throttle back and ALT. Then the idle cut in ALT
+(FHA AP-7's Cat cell asks for both): the throttle to 0, the hold watched and
+grabbed again as ALT gives up altitude, power back, and AP (the disconnect).
 
     drive.py <tree> <out> --go-file GO [--short 0.40] [--vs 700]
 
@@ -351,11 +353,32 @@ try:
          msg=r("APMSG"), mode=r("APVERT"))
     frame("min_speed_after_hold")
 
-    # 3. power back, ALT, and the disconnect
+    # 3. power back and ALT; then the idle cut in ALT
     HAND["throttle"] = a.throttle
     press("ALT")
     until(lambda: r("APVERT") == "ALT", 5, "ALT")
-    time.sleep(10)
+    until(lambda: r("APSPD") == "0", 120, "the caution clears")
+    steady(lambda: abs(num("VS")) < 200, 10.0, 90, "level in ALT")
+    alt_idle = num("ALT")
+    HAND["throttle"] = 0.0
+    event("idle cut in ALT", ias=num("IAS"), alt=alt_idle)
+    held = until(lambda: r("APMSG").startswith("Min speed: holding"), 180, "Min speed in ALT")
+    step("idle in ALT: the minimum speed held", held, msg=r("APMSG"), apspd=r("APSPD"),
+         ias=num("IAS"), mode=r("APVERT"))
+    time.sleep(3)
+    frame("idle_alt_min_speed")
+    worst, t_end = num("IAS"), time.time() + a.hold_s
+    while time.time() < t_end:
+        if os.path.exists(STOP):
+            raise SystemExit("STOP")
+        v = num("IAS")
+        if v == v:
+            worst = min(worst, v)
+        time.sleep(0.2)
+    step("the idle hold", True, worst_ias=round(worst, 1), ias=num("IAS"), vs=num("VS"),
+         lost_ft=round(alt_idle - num("ALT")), msg=r("APMSG"), mode=r("APVERT"))
+    HAND["throttle"] = a.throttle
+    time.sleep(15)
     press("AP")
     off_ = until(lambda: r("APENG") == "False", 5, "disconnected")
     out_ = until(lambda: jload("clutch.json").get("clutch") == "out", 3, "clutch out")

@@ -16,7 +16,7 @@ over netfix (`@rIAS.Vs;65.0`, checked 2026-12-25), and its
 
 | File | What it is |
 |---|---|
-| `drive.py` | The pilot's side, from `aer-8757-sitlbench1/drive.py`. Before GO it records the `IAS` aux as served and refuses to fly if `guidance.yaml` states a stall speed. Then: AP, HDG and ALT on the Tessera; ALT SEL 3,000 ft up, VS SEL `--vs` (700), VS on the Tessera; the throttle to `--short` (0.40). It waits for `APSPD` 1 and "Min speed: holding" on APMSG, grabs the kiosk, watches the hold for `--hold-s` (120 s), grabs again, then power back, ALT and AP (the disconnect) |
+| `drive.py` | The pilot's side, from `aer-8757-sitlbench1/drive.py`. Before GO it records the `IAS` aux as served and refuses to fly if `guidance.yaml` states a stall speed. Then: AP, HDG and ALT on the Tessera; ALT SEL 3,000 ft up, VS SEL `--vs` (700), VS on the Tessera; the throttle to `--short` (0.40). It waits for `APSPD` 1 and "Min speed: holding" on APMSG, grabs the kiosk, watches the hold for `--hold-s` (120 s), grabs again, then power back and ALT. Then an idle cut in ALT, which FHA AP-7's Cat cell also asks for: the hold, frame and watch again, power back, and AP (the disconnect) |
 | `orchestrate.sh`, `profile.yaml` | The session, run from the agent container: `aer-8757-sitlbench1/orchestrate.sh` with this kit's paths and issue |
 
 ## Running it (sim window, 05:00-12:00 UTC)
