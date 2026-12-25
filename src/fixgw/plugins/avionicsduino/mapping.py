@@ -25,6 +25,7 @@ import os
 
 import fixgw.database as database
 from fixgw import cfg
+from fixgw import position
 
 from . import protocol
 
@@ -51,6 +52,19 @@ OPTIONS = ("rdam_altitude", "rdam_vertical_speed")
 # cannot set (briefs/avionicsduino_compatibility.md, obstacle 1).
 FORBIDDEN_FIXIDS = {"BARO"}
 
+# The position keys are never a `fixid` either (AVDPOS1, fix-gateway#687).
+# Only compute's position select writes LAT, LONG and the rest; the board's
+# GPS writes the position slot its connection config names (`position_slot`,
+# roadmap 9.1: one writer per slot, by configuration).  A row maps one with
+# `position: LAT`, which writes GPS<n>LAT.  A slot key named outright would
+# bypass the configured slot, so it is refused too.
+POSITION_KEYS = set(position.GROUP)
+SLOT_KEYS = {
+    position.slot_key(n, key)
+    for n in range(1, position.SLOTS + 1)
+    for key in position.GROUP
+}
+
 # A smoothed value restarts from the raw sample after a gap this long, so a
 # node that comes back does not ease in from a stale value.
 SMOOTH_RESET_S = 1.0
@@ -60,6 +74,7 @@ _KNOWN_INPUT_KEYS = {
     "canid",
     "field",
     "fixid",
+    "position",
     "scale",
     "offset",
     "converter",
@@ -69,8 +84,11 @@ _KNOWN_INPUT_KEYS = {
 
 
 class Mapping(object):
-    def __init__(self, mapfile, log=None, options=None, smoothing_tau=0.0):
+    def __init__(
+        self, mapfile, log=None, options=None, smoothing_tau=0.0, position_slot=1
+    ):
         self.log = log
+        self.position_slot = position_slot
         options = options or {}
         for name in options:
             if name not in OPTIONS:
@@ -148,11 +166,15 @@ class Mapping(object):
     def _validate_input(self, data, meta, index):
         if not isinstance(data, dict):
             raise ValueError(cfg.message("Inputs should be dictionaries", meta, index))
-        for k in ["canid", "field", "fixid"]:
+        for k in ["canid", "field"]:
             if k not in data:
                 raise ValueError(
                     cfg.message("Key '{}' is missing".format(k), meta, index)
                 )
+        if ("fixid" in data) == ("position" in data):
+            raise ValueError(
+                cfg.message("Give one of 'fixid' or 'position'", meta, index)
+            )
         for k in data:
             if k not in _KNOWN_INPUT_KEYS:
                 raise ValueError(
@@ -180,22 +202,48 @@ class Mapping(object):
                     True,
                 )
             )
-        fixid = data["fixid"]
+        key = "fixid" if "fixid" in data else "position"
+        fixid = data[key]
         if fixid in FORBIDDEN_FIXIDS:
             raise ValueError(
                 cfg.message(
                     "the avionicsduino plugin never writes {}".format(fixid),
                     meta[index],
-                    "fixid",
+                    key,
                     True,
                 )
             )
+        if key == "fixid" and (fixid in POSITION_KEYS or fixid in SLOT_KEYS):
+            raise ValueError(
+                cfg.message(
+                    "the avionicsduino plugin never writes {}: only compute's "
+                    "position select writes the position keys, and the board "
+                    "writes the slot its position_slot names; map it with "
+                    "'position: <key>' (doc/position_source.md)".format(fixid),
+                    meta[index],
+                    key,
+                    True,
+                )
+            )
+        if key == "position":
+            if fixid not in POSITION_KEYS:
+                raise ValueError(
+                    cfg.message(
+                        "position '{}' is not a position key; choose from {}".format(
+                            fixid, ", ".join(position.GROUP)
+                        ),
+                        meta[index],
+                        "position",
+                        True,
+                    )
+                )
+            fixid = position.slot_key(self.position_slot, fixid)
         if fixid not in database.listkeys() and not self.ignore_fixid_missing:
             raise ValueError(
                 cfg.message(
                     "fixid '{}' is not a valid fixid".format(fixid),
                     meta[index],
-                    "fixid",
+                    key,
                     True,
                 )
             )
@@ -254,6 +302,7 @@ class Mapping(object):
             "canid": canid,
             "field": field,
             "fixid": fixid,
+            "position": key == "position",
             "item": item,
             "scale": float(data.get("scale", 1.0)),
             "offset": float(data.get("offset", 0.0)),
@@ -262,6 +311,20 @@ class Mapping(object):
             "requires": requires,
             "state": None,  # (value, monotonic time) of the last smoothed write
         }
+
+    def has_position(self):
+        """True when a live row writes the position slot."""
+        return any(e["position"] for es in self.input_map.values() for e in es)
+
+    def drop_position(self):
+        """Stop writing the position slot: another source holds it."""
+        for canid in list(self.input_map):
+            entries = [e for e in self.input_map[canid] if not e["position"]]
+            if entries:
+                self.input_map[canid] = entries
+            else:
+                del self.input_map[canid]
+                self.interesting.discard(canid)
 
     def _smooth(self, entry, value, now):
         state = entry["state"]
