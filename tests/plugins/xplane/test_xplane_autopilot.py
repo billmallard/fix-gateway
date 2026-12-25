@@ -1296,7 +1296,7 @@ def test_plugin_points_the_nav_guard_at_its_steer_adapter(database):
 
 
 def test_plugin_tells_the_crossfill_link_when_it_steers(database):
-    """XPSTEER2: the in-sim plugin's watchdog hears whether we steer."""
+    """The crossfill link reads the steer adapter's state, for the in-sim plugin's watchdog."""
     parent = plugin_base.PluginBase("xplane", {}, {})
     parent.config = {"udp_in": 49001, "udp_out": 49000,
                      "crossfill": {"enabled": True}}
