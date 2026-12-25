@@ -9,9 +9,9 @@ The position half is `doc/position_source.md` (SRC5a, #313).
 
 Read against `dev` at `09a30237`. Second edition, folding in Safety and
 Compliance's review of the first (fix-gateway#695, changes C1 to C6, and C7 from
-their re-review). Three
-questions are Bill's (section 8), each with a recommendation. Until he rules, every number and level below is a
-proposal. Section 9 is the 9.1 block, drafted for Architecture to open on
+their re-review). **Bill ruled on 2026-12-25** (card on AER-8919): he took all three
+recommendations of section 8, on one condition, stated in section 8 and in the 9.1
+block: an independent standby attitude display is installed. Section 9 is the 9.1 block, drafted for Architecture to open on
 MAOS-DESIGN. Section 10 lists the build items.
 
 Nothing in this stack is certified, approved or TSO'd. The documents cited below
@@ -438,7 +438,20 @@ row** (C4). The rule is shared, not the numbers:
   compass puck are not independent for heading, which is the brief's FHA row
   PFD-8 note.
 
-## 8. Questions for Bill
+## 8. Questions for Bill, and his ruling
+
+**Ruled 2026-12-25** (Bill, in an interactive session, recorded on the card on
+AER-8919). He took all three recommendations below:
+- Q1: the source in use stays on the glass, with an amber miscompare.
+- Q2: the glass moves away automatically on a reported failure, and back only by
+  the pilot's press.
+- Q3: the levels as recommended.
+
+**Condition of the ruling.** It holds only where a standby attitude display is
+installed that is independent of the gateway, as section 1 assumes. That includes
+keeping the autopilot engaged with a caution when it and the display share one
+source (Q2's side effect). **An aircraft without that standby is not covered by
+this ruling.** Its selection and alerting would need their own ruling.
 
 **Q1. Two sources disagree and neither reports a fault. What does the pilot see,
 and which stays on the glass?**
@@ -511,8 +524,13 @@ asked yet: no shipped receiver states a 95% figure (C5).
 
 > **Source selection for attitude and heading, and source comparison
 > (`AHRSn*`, `ATTSRC`, `ATTUSED`, `HDGSRC`, `HDGUSED`, `CMPPITCH`, `CMPROLL`,
-> `CMPHEAD`, `CMPPOS`)** -- ruled YYYY-MM-DD (Bill, card on AER-8919, ATTSRC1,
-> fix-gateway #694; record fix-gateway `doc/attitude_source.md`). Decision (f) of
+> `CMPHEAD`, `CMPPOS`)** -- ruled 2026-12-25 (Bill, card on AER-8919, ATTSRC1,
+> fix-gateway #694, taking the record's three recommendations; record fix-gateway
+> `doc/attitude_source.md`; reviewed by Safety and Compliance, fix-gateway #695).
+> **Condition:** the ruling holds only with a standby attitude display installed
+> that is independent of the gateway, including keeping the autopilot engaged with
+> a caution when it and the display share one source. An aircraft without that
+> standby is not covered. Decision (f) of
 > "Source selection for position" puts attitude second; this is that stage, on
 > decisions (a) to (g) unchanged.
 >
@@ -525,7 +543,7 @@ asked yet: no shipped receiver states a 95% figure (C5).
 > | `PITCH`, `ROLL`, `ALAT`, `ROT`, `YAW`, `ALONG`, `ANORM`; `HEAD` | Unchanged meaning; the selected slot's values, flags copied | compute's selects: **one writer each** |
 > | `CMPPITCH`, `CMPROLL`, `CMPHEAD`, `CMPPOS` | `int` 0-4, `tol` 1000: 0 none configured, 1 agree, 2 miscompare, 3 unavailable, 4 not independent | compute's comparator stage (`fixgw.compare`): **one writer each** |
 >
-> **Frozen decisions** (pending):
+> **Frozen decisions** (Bill, 2026-12-25, under the condition above):
 > - (a) Heading has its own selector on the attitude slots' numbers.
 > - (b) Automatic selection moves away only on the in-use source's own failure
 >   flags, never on a miscompare, and only to a slot healthy for the settle
@@ -554,7 +572,9 @@ asked yet: no shipped receiver states a 95% figure (C5).
 
 ## 10. Build items
 
-Drafted for `BACKLOG.md`. Each needs Bill's answers first, except ATTSRC2.
+Drafted for `BACKLOG.md`. Bill's answers are in (section 8). The rows need the 9.1
+block first, except ATTSRC2. Each build item's user documentation states the
+standby condition.
 
 | Item | Size | What | Depends on |
 |---|---|---|---|
