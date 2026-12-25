@@ -79,6 +79,10 @@ The rules, each from the brief:
   ignores the disengage. ``APHBEAT`` is bumped only at the end of a cycle
   that ran: a hung cycle, a lost quorum lead or a stopped plugin stop it
   too. A lost input does not: the monitors ran and said so (7.3).
+- **AP TRIM** (APTRIM1; 9.9, D8): ``APTRIM``, the way to trim while the
+  autopilot holds a steady pitch effort (``ILPEFF``), which CAS raises
+  ``AP TRIM`` from (``trim.py``). A caution: it refuses nothing and holds
+  no disconnect.
 - **Disengage**: ``AP`` while engaged and ``DISC`` are the pilot's
   (``APDISC`` ``PILOT``). The inner loop dropping out (``ILENG`` false), its
   keys going old (the link), or a change of quorum leader are ``AUTO``
@@ -113,6 +117,7 @@ from fixgw.plugins.guidance import laws
 from fixgw.plugins.guidance.monitor import (Compare, Envelope, Lateral, Miscompare,
                                             Recovery, Vertical)
 from fixgw.plugins.guidance import speed
+from fixgw.plugins.guidance import trim
 
 # What stages 1 and 2 and FGCFD fly (section 6), in REQUESTS order.
 BUILT = ("AP", "FD", "LVL", "HDG", "NAV", "VS", "ALT", "DISC")
@@ -125,9 +130,10 @@ TARGET_KEYS = ("HEADBUG", "ALTSEL", "VSSEL")
 # intercept winds back toward the course. The moving-target rule is theirs
 # alone; HDG keeps the hold rule (Bill, AER-8623, 2026-12-22).
 MOVING_TARGET_MODES = ("GPS",)
-# The monitors' verdicts and the heartbeat (FGCMON), and the speed
-# protection's (FGCSPD); database/guidance.yaml.
-MONITOR_KEYS = ("APMISTRK", "APMISCMP", "APLIMIT", "APHBEAT", "APSPD")
+# The monitors' verdicts and the heartbeat (FGCMON), the speed
+# protection's (FGCSPD) and the out-of-trim sensing's (APTRIM1);
+# database/guidance.yaml.
+MONITOR_KEYS = ("APMISTRK", "APMISCMP", "APLIMIT", "APHBEAT", "APSPD", "APTRIM")
 # The speed protection's second sources (section 9.7). Optional: a database
 # without one has that source missing, and the protection says so.
 SPEED_KEYS = ("GS", "WINDSPD", "WINDDIR", "AOA")
@@ -212,6 +218,12 @@ class Guidance(Adapter):
                                  self.nav_floor_k, laws.NAV_FLOOR_K_MIN)
                 self.nav_bank_floor = 0.0
         self.speed = speed.Speed(self.nav_floor_k)
+        # Section 9.9, D8: AP TRIM. The limits are design choices (trim.py).
+        self.trim = trim.Trim(
+            raise_pct=float(config.get("trim_effort_pct", trim.RAISE_PCT)),
+            raise_s=float(config.get("trim_hold_s", trim.RAISE_S)),
+            clear_pct=float(config.get("trim_clear_pct", trim.CLEAR_PCT)))
+        self.trim_state = trim.NONE
         self.spd = speed.OFF        # this cycle's verdict
         self.spd_hold = None        # "min" or "max" while a bound is flown
         self.spd_sent = None        # spd_hold as of the last send
@@ -249,7 +261,8 @@ class Guidance(Adapter):
         self.limit = False          # AP LIMIT: held until acknowledged
         self.hbeat = None
         self.status = {"mistracks": [], "lvl": [], "captures": [],
-                       "miscompares": [], "limits": [], "nav": [], "speed": []}
+                       "miscompares": [], "limits": [], "nav": [], "speed": [],
+                       "trim": []}
         self._open()
         self.nav_keys = self.enabled and self._nav_keys_present()
         self.speed_keys = set(k for k in SPEED_KEYS if self.enabled and self._present(k))
@@ -375,7 +388,7 @@ class Guidance(Adapter):
                 "ILROLL": v("ILROLL"), "ILPITCH": v("ILPITCH"),
                 "ILCAPS": v("ILCAPS"), "ILMSG": v("ILMSG"),
                 "ILAROLL": t("ILAROLL"), "ILAPITCH": t("ILAPITCH"),
-                "ILDATUM": v("ILDATUM")}
+                "ILDATUM": v("ILDATUM"), "ILPEFF": t("ILPEFF")}
 
     def _send(self, what):
         line = self._read("ILCMD")
@@ -430,6 +443,7 @@ class Guidance(Adapter):
         self.fd_cmd = self._fd_law(inp) if (self.eng or self.fd) else None
         if self.eng:
             self._monitor(inp, il, now)
+        self._watch_trim(inp, il, now)
         self._bars(il)
         self._speed_say(now)
         self._publish(inp, il, now)
@@ -1347,6 +1361,21 @@ class Guidance(Adapter):
     # ------------------------------------------------------------------
     # The state keys
     # ------------------------------------------------------------------
+    def _watch_trim(self, inp, il, now):
+        """Section 9.9: AP TRIM, the way to trim, while the autopilot holds
+        a steady pitch effort. Said once on APMSG as it rises; it never
+        touches the engage or a disconnect."""
+        was = self.trim_state
+        self.trim_state = self.trim.update(il["ILPEFF"], inp["ROLL"], self.eng, now)
+        if self.trim_state == trim.NONE or self.trim_state == was:
+            return
+        way = "nose up" if self.trim_state == trim.NOSE_UP else "nose down"
+        text = "AP TRIM: trim {}, the autopilot holds {:.0f}% {}".format(
+            way, abs(self.trim.effort), way)
+        self.log.warning("guidance: %s", text)
+        self.status["trim"].append(text)
+        self._say(text, now)
+
     def _verdicts(self):
         """APMISTRK, APMISCMP, APLIMIT."""
         if self.limit and not self.disc_latched:
@@ -1387,7 +1416,8 @@ class Guidance(Adapter):
                  bool(on and self.capturing), caps, msg,
                  self.disc_latched, self.disc_src, self.altref,
                  self.lat_arm if on else "", self._verdicts(),
-                 self.spd.state if on else speed.NORMAL)
+                 self.spd.state if on else speed.NORMAL,
+                 self.trim_state if self.eng else trim.NONE)
         if (state == self.published and self.last_write is not None
                 and now - self.last_write < REFRESH_S):
             return
@@ -1414,11 +1444,12 @@ class Guidance(Adapter):
         else:
             w("APDISC", False)
             w("APDISCSRC", "")
-        mistrack, miscompare, limit = state[-2]
+        mistrack, miscompare, limit = state[-3]
         w("APMISTRK", mistrack)
         w("APMISCMP", miscompare)
         w("APLIMIT", limit)
-        w("APSPD", state[-1])
+        w("APSPD", state[-2])
+        w("APTRIM", state[-1])
         self.published, self.last_write = state, now
 
     def close(self):

@@ -59,3 +59,14 @@ guidance:
   # the cautions and the 15 kt miscompare (AER-8762, 2026-12-23).
   # stall_vs_kias:          # optional with a profile; with neither, both are off
   # stall_k: 1.3            # below 1.3 the floor is off
+  # AP TRIM (APTRIM1, doc/flight_guidance.md 9.9, Bill's decision D8): a
+  # caution while the autopilot holds a steady pitch effort (ILPEFF, percent
+  # of the pitch servo's travel from trim), filtered over 3 s, past
+  # trim_effort_pct for trim_hold_s with the wings within 10 deg of level.
+  # It says which way to trim, follows the effort and clears inside
+  # trim_clear_pct. Design choices, not published numbers: no source gives
+  # one (AC 25.1329-1C para 45d). A safety cue: FGCDISC sets them again on
+  # the real servo.
+  # trim_effort_pct: 20
+  # trim_hold_s: 10
+  # trim_clear_pct: 5

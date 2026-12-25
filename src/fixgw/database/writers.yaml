@@ -75,6 +75,7 @@ APMISCMP: {units: '', writers: [guidance]}
 APMISTRK: {units: '', writers: [guidance]}
 APMSG: {units: '', kind: claimed, writers: [guidance], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
 APSPD: {units: '', writers: [guidance]}
+APTRIM: {units: '', writers: [guidance]}
 APVERT: {units: '', kind: claimed, writers: [guidance], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
 APVERTARM: {units: '', kind: claimed, writers: [guidance], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
 AUD1ADF1: {units: '', writers: [audio], readers: {xplane: 'optional: sent to the sim''s audio panel for stations 1 and 2 (xplane/audio.py)'}, handoff: 'staging: AUDSEQ, written last'}
