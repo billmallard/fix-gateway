@@ -271,6 +271,62 @@ def test_sitl_stopping_releases(rig):
     assert not rig["relay"].engaged
 
 
+# ---------------------------------------------- SITL's clock (ILCAPS2) ----
+
+def _times(mission, *rows):
+    """A DATA packet: row 1 with ``mission`` as its mission time, then rows."""
+    return b"DATA*" + struct.pack("<i8f", 1, 9.0, mission, mission, mission, 0, 0, 0, 0) \
+        + b"".join(rows)
+
+
+def _mission(packet):
+    return struct.unpack_from("<f", packet, 5 + clutch.MISSION)[0]
+
+
+def test_sitl_clock_follows_xplane_while_it_moves():
+    c = clutch.SitlClock()
+    assert c.stamp(100.0, 5.0) == 100.0
+    assert c.stamp(100.02, 5.03) == pytest.approx(100.02)   # X-Plane's time, not the relay's
+    assert c.stamp(100.04, 5.04) == pytest.approx(100.04)
+
+
+def test_sitl_clock_runs_on_wall_time_through_a_pause():
+    c = clutch.SitlClock()
+    c.stamp(100.0, 0.0)
+    assert c.stamp(100.0, 0.05) == 100.0              # one repeated frame: not a pause
+    assert c.stamp(100.0, 10.0) == pytest.approx(100.0 + 10.0 - c.FROZEN_S)
+    assert c.stamp(100.0, 20.0) == pytest.approx(100.0 + 20.0 - c.FROZEN_S)
+    # released: X-Plane's time runs on from where it stopped, SITL's never
+    # goes back
+    assert c.stamp(100.02, 20.02) == pytest.approx(100.02 + 20.02 - c.FROZEN_S)
+    assert c.stamp(100.04, 20.04) == pytest.approx(100.04 + 20.02 - c.FROZEN_S)
+
+
+def test_restamp_changes_only_the_mission_time():
+    c = clutch.SitlClock()
+    aoa = struct.pack("<i8f", 18, 4.5, 0, 0, 0, 0, 0, 0, 0)
+    first = clutch.restamp(_times(50.0, aoa), c, 0.0)
+    assert first == _times(50.0, aoa)
+    later = clutch.restamp(_times(50.0, aoa), c, 8.1)
+    assert _mission(later) == pytest.approx(58.0)
+    assert later[:5 + clutch.MISSION] == first[:5 + clutch.MISSION]
+    assert later[5 + clutch.MISSION + 4:] == first[5 + clutch.MISSION + 4:]
+    assert clutch.restamp(b"RREF0abc", c, 9.0) == b"RREF0abc"
+    assert clutch.restamp(b"DATA*" + aoa, c, 9.0) == b"DATA*" + aoa   # no row 1
+
+
+def test_a_paused_xplane_reaches_sitl_with_its_clock_running(rig):
+    for i in range(12):
+        rig["send"].sendto(_times(300.0), rig["data"])
+        time.sleep(0.05)
+    time.sleep(0.2)
+    sitl = [_mission(p) for p, _ in _drain(rig["sitl"])]
+    gw = [_mission(p) for p, _ in _drain(rig["gw"])]
+    assert gw == [300.0] * 12                     # the gateway's copy as X-Plane sent it
+    assert sitl[0] == 300.0 and sitl[-1] > 300.3
+    assert sitl == sorted(sitl)
+
+
 # ------------------------------------------------------------ yielding ----
 
 def test_session_flying_from_health():
