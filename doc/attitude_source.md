@@ -8,7 +8,8 @@ decision (a) reserves `AHRSn*` for attitude and (f) puts attitude after position
 The position half is `doc/position_source.md` (SRC5a, #313).
 
 Read against `dev` at `09a30237`. Second edition, folding in Safety and
-Compliance's review of the first (fix-gateway#695, changes C1 to C6). Three
+Compliance's review of the first (fix-gateway#695, changes C1 to C6, and C7 from
+their re-review). Three
 questions are Bill's (section 8), each with a recommendation. Until he rules, every number and level below is a
 proposal. Section 9 is the 9.1 block, drafted for Architecture to open on
 MAOS-DESIGN. Section 10 lists the build items.
@@ -23,8 +24,10 @@ controller's. The EFIS's attitude is on the glass.
 
 - **The EFIS's AHRS fails and flags itself.** Today the attitude goes red X, and
   the flight controller's attitude cannot be shown, because `ROLL`, `PITCH` and
-  `HEAD` have no selector. With this design, the glass changes to the flight
-  controller's attitude within one update. A white advisory, "ATT SOURCE
+  `HEAD` have no selector. With this design, if the flight controller's
+  attitude has been running and healthy for at least 10 s, the glass changes to
+  it within one update. If it has only just come up, it is offered instead, not
+  taken (C7, section 3.3). A white advisory, "ATT SOURCE
   CHANGED", says so, and the source label reads "AHRS 2". When the EFIS's AHRS
   comes back, the glass does not move back on its own. A white "AHRS 1
   AVAILABLE" says it is back once it has agreed with AHRS 2 for 10 s, and the
@@ -146,8 +149,18 @@ in `connections/compute.yaml`:
 
 - **Healthy:** `PITCH` and `ROLL` (for heading, `HEAD`) written and not old, bad
   or failed. There is no fix type to test.
-- **Priority** best first. Automatic moves **away** from an unhealthy slot at
-  once, as position does.
+- **Priority** best first. Automatic moves **away** from an unhealthy slot in
+  use at once, but **only to a slot healthy without a break for the whole settle
+  window** of 10 s up to that moment (C7). A slot that became healthy while no
+  slot was healthy, or less than 10 s before the move, is offered, not taken:
+  "AHRS *n* AVAILABLE", and the pilot presses after checking the standby.
+  Agreement cannot be the test here, because nothing healthy is left to agree
+  with. The case it closes: two units on one bus brown out together, and the
+  first to finish booting writes a still-converging attitude flagged good, while
+  the comparator reads unavailable and so flags nothing. 10 s does not prove a
+  filter has converged. It stops the select taking a unit in the seconds after
+  boot, and ATTSRC4's log-only first flights measure how long each real source
+  takes to settle after a restart, so the window can be sized on evidence.
 - **Automatic never moves back on flags alone** (C1). No attitude source but
   CAN-FIX reports a meaningful validity flag (section 2.3, item 4). A unit that
   browned out and restarted its filter writes good flags while it is still
@@ -161,7 +174,11 @@ in `connections/compute.yaml`:
   rule. `groupSelect` gains an option for this: a return gate naming a verdict
   key (ATTSRC3).
 - **No slot healthy:** the select holds the slot in use, whose own flags say why.
-  A single-AHRS install behaves as it does today.
+  A single-AHRS install behaves as it does today. That includes today's
+  residual: a lone unit that restarts comes back on the glass on its flags
+  alone, converging or not. It is not new here, and Safety and Compliance carry
+  it against FHA row PFD-2 in the edition after ATTSRC4. The pilot's cue is the
+  standby.
 - Each change of `ATTUSED` or `HDGUSED` raises a latched advisory, as `POSCHG`
   does (`connections/cas.yaml`, `changed:`).
 - **A miscompare never moves the selection** (section 8, Q1).
@@ -442,14 +459,16 @@ for Bill, with ATTSRC7.
 **Q2. Is attitude switched automatically on a failure, as position is, or by the
 pilot?**
 *Recommendation:* **away** automatically, but only on a failure the source itself
-reports (old, bad, failed or silent), with a latched advisory "ATT SOURCE
-CHANGED". **Back** only by the pilot's press, offered by "AHRS *n* AVAILABLE"
+reports (old, bad, failed or silent), only to a source that has been healthy for
+the last 10 s (C7), and with a latched advisory "ATT SOURCE CHANGED". A source
+that has only just come up is offered, not taken. **Back** only by the pilot's press, offered by "AHRS *n* AVAILABLE"
 once the returning source has agreed for 10 s (section 3.3, C1). The pilot's pin
 always wins, and a miscompare never switches anything. *Why:* AC 23.1311-1C para
 8.3.2(d) asks that an AHRS failure "be annunciated to the pilot, and the pilot
 must be able to select the non-failed AHRS". The G1000 "may make some sensor
 selections automatically" on certain failures (page A-3). Automatic replaces a
-red X with a working attitude within one update. Returning on flags alone could
+red X with an attitude that was already running within one update. Taking a
+source on flags alone, on the way back or onto one that has just booted, could
 put a still-converging attitude, flagged good, on the glass.
 
 *Side effect:* if automatic lands on the flight controller's own attitude while
@@ -508,9 +527,11 @@ asked yet: no shipped receiver states a 95% figure (C5).
 >
 > **Frozen decisions** (pending):
 > - (a) Heading has its own selector on the attitude slots' numbers.
-> - (b) Automatic selection moves away only on a source's own failure flags,
->   never on a miscompare. It moves back only by the pilot, offered once the
->   returning slot has agreed for the settle time (Q2).
+> - (b) Automatic selection moves away only on the in-use source's own failure
+>   flags, never on a miscompare, and only to a slot healthy for the settle
+>   window; a slot healthy for less is offered, not taken. It moves back only by
+>   the pilot, offered once the returning slot has agreed for the settle time
+>   (Q2).
 > - (c) Independence is declared at load, never inferred: `unit`, with the
 >   device's own identity winning and one plugin class one unit by default;
 >   `simulated` by plugin class, or set one way in config. A dependent pair
@@ -538,9 +559,9 @@ Drafted for `BACKLOG.md`. Each needs Bill's answers first, except ATTSRC2.
 | Item | Size | What | Depends on |
 |---|---|---|---|
 | ATTSRC2 | S (defect) | mavlink writes `HEAD` magnetic (true + `MAGVAR`, `laws.py:55`'s sign), as the catalogue says, checked on SITL; and the register's mavlink `on_loss` cell "writes_zero" for `ROLL`, `PITCH` and `HEAD` is checked against `Mav.py:179-183`, whose comment says nothing is written at connect, and corrected | none |
-| ATTSRC3 | M | The `AHRSn` database block and the attitude and heading selects; `ahrs_slot` in mavlink, onspeed, stratux, rpi_bno055, dynon and demo; the sims' key maps; `ATTSRC`/`HDGSRC` in `state_persist`; the source-change advisories; the register's `kind: slot` rows; `groupSelect`'s return gate, which offers a better slot instead of returning to it (section 3.3), its "AVAILABLE" advisory waiting on ATTSRC4's verdict | the 9.1 block; ATTSRC2 for heading |
+| ATTSRC3 | M | The `AHRSn` database block and the attitude and heading selects; `ahrs_slot` in mavlink, onspeed, stratux, rpi_bno055, dynon and demo; the sims' key maps; `ATTSRC`/`HDGSRC` in `state_persist`; the source-change advisories; the register's `kind: slot` rows; `groupSelect`'s return gate, which offers a better slot instead of returning to it (section 3.3), its "AVAILABLE" advisory waiting on ATTSRC4's verdict; and its away rule, which takes only a slot healthy for the whole settle window and offers one healthy for less (C7) | the 9.1 block; ATTSRC2 for heading |
 | ATTSRC3b | S | CAN-FIX map rows gain a `node:` filter, so two CAN-FIX units take two slots | ATTSRC3 |
-| ATTSRC4 | M | `fixgw.compare` and the comparator stage for `CMPPITCH`, `CMPROLL` and `CMPHEAD`, with a threshold row per user; the slot claim's `unit` (device identity first, one plugin class one unit by default; confirm whether ArduPilot fills `AUTOPILOT_VERSION`'s uid), `simulated` (class, or one way in config) and `shares`; the power-up test and the load-time wiring check; the CAS lines; `replay.py` turned into its test against xp3; the user documentation: the miscompare procedure (check the standby, fly the source that agrees, one press to switch; switching does not clear the caution) and the "AP MON NOT INDEPENDENT" procedure (cross-check the standby, be ready to disconnect). The first flights run the comparator log-only, states recorded and no CAS line, and the nuisance rate on real sensors is measured before the cue is enabled | ATTSRC3 |
+| ATTSRC4 | M | `fixgw.compare` and the comparator stage for `CMPPITCH`, `CMPROLL` and `CMPHEAD`, with a threshold row per user; the slot claim's `unit` (device identity first, one plugin class one unit by default; confirm whether ArduPilot fills `AUTOPILOT_VERSION`'s uid), `simulated` (class, or one way in config) and `shares`; the power-up test and the load-time wiring check; the CAS lines; `replay.py` turned into its test against xp3; the user documentation: the miscompare procedure (check the standby, fly the source that agrees, one press to switch; switching does not clear the caution) and the "AP MON NOT INDEPENDENT" procedure (cross-check the standby, be ready to disconnect). The first flights run the comparator log-only, states recorded and no CAS line: the nuisance rate on real sensors, and each source's settle time after a restart, are measured before the cue is enabled | ATTSRC3 |
 | ATTSRC5 | S | `CMPPOS` on the same module. Precondition: at least one receiver's writer states a 95% horizontal figure with its source (none does today, section 5.4); then Bill rules the number | ATTSRC4; a 95% figure |
 | ATTSRC6 | S | guidance's `AP MISCOMPARE` moves onto `fixgw.compare` with its own row (5 deg on both axes, unchanged), and `_independence` reads the slot claims; "AP MON NOT INDEPENDENT", held while the condition holds, if Q2 is ruled so | ATTSRC4 |
 | ATTSRC7 | M (pyEfis) | The glass: the source label; per axis, the caution and one "compare unavailable" for states 3 and 4 and for an old key; nothing drawn for agree; the "AVAILABLE" offer and the one-press switch writing `ATTSRC` and `HDGSRC`. The look, and a minimum on-time for the caution, are Bill's | ATTSRC4 |
