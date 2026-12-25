@@ -277,12 +277,54 @@ class Health(threading.Thread):
 
 # ---------------------------------------------------------- the bridge ----
 
+class Outbox:
+    """Bytes for a non-blocking fd or socket, written in order and in full.
+    ``write`` writes what fits and returns the count, as ``os.write`` and
+    ``socket.send`` do; a short write keeps the rest for the next ``flush``,
+    so a MAVLink frame is never cut by the pty's buffer filling (ILCAPS2,
+    AER-8907). Only when more than ``limit`` bytes wait, the reader gone for
+    seconds, is the backlog dropped whole: the plugin's link opens on live
+    data, and its parser finds the next frame."""
+
+    LIMIT = 65536
+
+    def __init__(self, write, limit=LIMIT):
+        self.write = write
+        self.limit = limit
+        self.pending = bytearray()
+        self.written = 0
+        self.dropped = 0
+
+    def put(self, data):
+        self.pending += data
+        self.flush()
+        if len(self.pending) > self.limit:
+            self.dropped += len(self.pending)
+            self.pending.clear()
+
+    def flush(self):
+        """Write what the fd takes now."""
+        while self.pending:
+            try:
+                n = self.write(bytes(self.pending))
+            except (BlockingIOError, InterruptedError):
+                return
+            if not n:
+                return
+            del self.pending[:n]
+            self.written += n
+
+    def clear(self):
+        self.pending.clear()
+
+
 class Bridge(threading.Thread):
     """SITL's SERIAL0 (TCP) to a pty the gateway's MAVLink plugin opens as a
     serial port. The pty lives as long as this process, so a SITL restart
     behind it is not a new port for the plugin. Paused, SITL's bytes are read
     and dropped and nothing goes to SITL: the plugin's link opens on live
-    data, never on a backlog, and never before the servo functions are set."""
+    data, never on a backlog, and never before the servo functions are set.
+    Each direction goes through an ``Outbox``: no write is partial."""
 
     def __init__(self, link):
         super().__init__(daemon=True)
@@ -295,37 +337,48 @@ class Bridge(threading.Thread):
         os.symlink(os.ttyname(slave), link)
         self.paused = True
         self.sock = None
-        self.bytes_up = 0
+        self.up = Outbox(lambda b: os.write(self.master, b))
+        self.down = Outbox(lambda b: self.sock.send(b))
+
+    @property
+    def bytes_up(self):
+        return self.up.written
 
     def run(self):
         while True:
             if self.sock is None:
+                self.down.clear()
                 try:
                     self.sock = socket.create_connection(("127.0.0.1", SERIAL0), timeout=2)
                     self.sock.setblocking(False)
                 except OSError:
                     time.sleep(1)
                     continue
+            if self.paused:
+                self.up.clear()
+                self.down.clear()
+            want = ([self.master] if self.up.pending else []) + \
+                ([self.sock] if self.down.pending else [])
             try:
-                ready, _, _ = select.select([self.sock, self.master], [], [], 0.5)
+                ready, writable, _ = select.select([self.sock, self.master], want, [], 0.5)
             except (OSError, ValueError):
                 self.sock = None
                 continue
             try:
+                if self.master in writable:
+                    self.up.flush()
+                if self.sock in writable:
+                    self.down.flush()
                 if self.sock in ready:
                     data = self.sock.recv(65536)
                     if not data:
                         raise OSError("SITL closed SERIAL0")
                     if not self.paused:
-                        try:
-                            os.write(self.master, data)
-                            self.bytes_up += len(data)
-                        except BlockingIOError:
-                            pass        # nobody reading: drop, never block SITL
+                        self.up.put(data)
                 if self.master in ready:
                     data = os.read(self.master, 65536)
                     if data and not self.paused:
-                        self.sock.sendall(data)
+                        self.down.put(data)
             except OSError:
                 try:
                     self.sock.close()
@@ -547,7 +600,8 @@ class Service:
         st = {"mode": read_mode(), "position": "ours" if self.ours else "xplane",
               "session": self.health.flying, "sitl": self.sitl.alive(),
               "params": self.sitl.ready, "bridge": "paused" if self.bridge.paused else "open",
-              "bridge_bytes": self.bridge.bytes_up, "t": time.time()}
+              "bridge_bytes": self.bridge.bytes_up, "bridge_dropped": self.bridge.up.dropped,
+              "t": time.time()}
         write_file(os.path.join(BASE, "status.json"), json.dumps(st, indent=1))
 
     def run(self):
