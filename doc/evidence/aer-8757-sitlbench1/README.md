@@ -161,11 +161,12 @@ IAS ran 94 to 170 kt and bank stayed under 26 deg. The frames are of the kiosk:
 **The yield, after xp4.** AER-8758's session `5e469775fd76` launched at
 10:53:52Z, with the switch at `ours`. The service yielded and restarted fixgw
 at 10:54:00Z onto the bench as it was: fixgw alone on 49001, nothing on 49005
-(`ss -ulpn`), status position `xplane`.
+(`ss -ulpn`), status position `xplane`. **The return:** that session ended at
+about 10:58:20Z. At 11:00:22Z the service came back on `ours`: the relay on
+49001, SITL on 49005, fixgw on 49011, and status position `ours`.
 
 ## Not yet shown
 
-- **The return after that session**, 120 s after it ends.
 - **Bill's own flight**, flown by hand off the ground with crossfill on (`XFILL`
   2): crossfill held in flight. The xplane-bench sessions all start in the air,
   and in the window `XFILL` is 0, so that the sessions have X-Plane's
