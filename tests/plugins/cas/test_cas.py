@@ -118,7 +118,7 @@ def test_shipped_catalogue_loads_without_refusals(database):
     assert p.refused == []
     assert [m.entry.id for m in p.messages] == (
         ["CASTEST", "APLINK", "APMISTRK", "APMISCMP", "APLIMIT", "APSPDLO",
-         "APSPDHI", "APSPDMIS", "HDGFAIL", "NAVFAIL", "MAGOLD", "POSCHG",
+         "APSPDHI", "APSPDMIS", "APTRIMUP", "APTRIMDN", "HDGFAIL", "NAVFAIL", "MAGOLD", "POSCHG",
          "OILP1", "OILT1", "TACH1"]
         + ["CHT1{}".format(n) for n in range(1, 7)]
         + ["EGT1{}".format(n) for n in range(1, 7)]
@@ -292,6 +292,28 @@ def test_each_autopilot_monitor_raises_its_line_at_its_level(database, key, leve
     assert (level, False, key, text) in lines(database)
     details = [s.split("|")[4] for s in slots(database) if s and s.split("|")[2] == key]
     assert details == (["HANDS ON THE CONTROLS"] if level == 3 else [""])
+
+
+# -- AP TRIM (APTRIM1, AER-8979): the way to trim, live ---------------------
+
+def test_ap_trim_says_which_way_to_trim_and_goes_as_the_pilot_trims(database):
+    p = make(database)
+    fresh(database, "HEAD", 90.0)
+    past_test(p, database)
+    fresh(database, "APTRIM", 0)
+    step(p)
+    assert not {"APTRIMUP", "APTRIMDN"} & set(ids(database))
+    for value, ident, detail in ((2, "APTRIMDN", "TRIM NOSE DOWN"),
+                                 (1, "APTRIMUP", "TRIM NOSE UP")):
+        fresh(database, "APTRIM", value)
+        step(p)
+        assert (2, False, ident, "AP TRIM") in lines(database)
+        assert [s.split("|")[4] for s in slots(database)
+                if s and s.split("|")[2] == ident] == [detail]
+        # Trimmed: it goes at once, with no hold to trim past.
+        fresh(database, "APTRIM", 0)
+        step(p, 0.1)
+        assert ident not in ids(database)
 
 
 def test_ap_mistrack_and_miscompare_hold_5_s_and_ap_limit_until_acknowledged(database):

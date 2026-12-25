@@ -130,6 +130,15 @@ cas:
     when: {value: APSPD == 2}
     clear_delay: 5
 
+  # IAS disagrees with the groundspeed-with-wind or AOA airspeed (a blocked
+  # pitot reads high in a climb, low in a descent), or there is no second
+  # source: the protection does nothing, and the pilot watches the speed.
+  - id: APSPDMIS
+    level: caution
+    text: AP SPD MISCOMPARE
+    when: {value: APSPD == 3}
+    clear_delay: 5
+
   # Out-of-trim sensing (APTRIM1, doc/flight_guidance.md 9.9, Bill's
   # decision D8; APTRIM from the guidance plugin). The autopilot is holding
   # a steady pitch force that any release, the pilot's or an automatic one,
@@ -148,15 +157,6 @@ cas:
     text: AP TRIM
     detail: TRIM NOSE DOWN
     when: {value: APTRIM == 2}
-
-  # IAS disagrees with the groundspeed-with-wind or AOA airspeed (a blocked
-  # pitot reads high in a climb, low in a descent), or there is no second
-  # source: the protection does nothing, and the pilot watches the speed.
-  - id: APSPDMIS
-    level: caution
-    text: AP SPD MISCOMPARE
-    when: {value: APSPD == 3}
-    clear_delay: 5
 
   # 30 s for a heading source to come up at power-up before HDG FAIL; once
   # it has been valid, a loss shows at once.
