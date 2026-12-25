@@ -1,0 +1,537 @@
+"""APTRIM1 (AER-8979): AP TRIM on X-Plane, flown on our autopilot. Runs on the
+Beelink beside the standing service (~/sitlbench, ArduPlane SITL as the inner
+loop), with this branch staged on the bench gateway (bench.sh up).
+
+The pilot's side writes only what a pilot does: AP, HDG and ALT pressed on the
+Tessera (``AD_PRESS`` into the panel's own queue, the AUTOPILOT page first on
+the rail); the throttle and mixture held; the trim run by X-Plane's own trim
+commands (``sim/flight_controls/pitch_trim_up`` and ``_down``, the pilot's trim
+switch). The disconnect is AP pressed while engaged. X-Plane's trim ratio
+(``sim/cockpit2/controls/elevator_trim``, nose up positive) and the attitude
+are read by RREF from a port of the driver's own.
+
+The sequence, the issue's definition of done first:
+
+1. AP, HDG, ALT, then trim by the servo's effort to near zero (``ILPEFF``
+   inside 3%), so the airplane starts in trim: no AP TRIM.
+2. A trim run nose up in cruise: AP TRIM rises, "TRIM NOSE DOWN", on the bus
+   (``APTRIM`` 2) and on the CAS list; a frame of the glass.
+3. Trimmed by the caution alone: nose down, one trim command a second, until
+   it goes out. A frame.
+4. The disconnect after it clears: AP pressed; the pitch for 8 s against the
+   3 s before it. Then AP, HDG, ALT again.
+5. A measurement for the limit: trimmed nose up until the effort is about
+   ``--release-pct`` nose down, the raise limit, and released at once,
+   before the hold runs out: what an unannounced release at the limit does.
+   Then LVL, which engages the autopilot, and ALT.
+
+Writes <out>/drive.log, keys.csv (5 Hz), xp.csv (X-Plane's trim and attitude,
+10 Hz), summary.json and the frames; READY when ready to fly, FAILED when not.
+
+    drive.py <out> --go-file GO [--tessera /dev/tessera] [--no-panel]
+"""
+import argparse
+import csv
+import json
+import math
+import os
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+
+ap = argparse.ArgumentParser()
+ap.add_argument("out")
+ap.add_argument("--go-file", required=True)
+ap.add_argument("--tessera", default="/dev/tessera")
+ap.add_argument("--netfix-port", type=int, default=3490)
+ap.add_argument("--base", default="~/sitlbench", help="the service's directory")
+ap.add_argument("--xplane", default="10.110.10.167", help="the X-Plane machine")
+ap.add_argument("--xp-port", type=int, default=49000)
+ap.add_argument("--rref-port", type=int, default=49079, help="the driver's own RREF port")
+ap.add_argument("--throttle", type=float, default=0.75)
+ap.add_argument("--run-pct", type=float, default=40.0,
+                help="the trim run nose up stops when the servo holds this much nose down")
+ap.add_argument("--release-pct", type=float, default=20.0,
+                help="step 5 releases at this effort nose down")
+ap.add_argument("--no-panel", action="store_true",
+                help="dry run: APCMD over netfix, as the panel writes it, no frames")
+a = ap.parse_args()
+OUT = os.path.abspath(a.out)
+GO = os.path.abspath(a.go_file)
+os.makedirs(OUT, exist_ok=True)
+BASE = os.path.expanduser(a.base)
+STOP = os.path.join(OUT, "STOP")
+T0 = time.time()
+LOG = open(os.path.join(OUT, "drive.log"), "a", buffering=1)
+PANEL_KEYS = {"AP": 5, "HDG": 7, "ALT": 8, "LVL": 12}     # tessera/autopilot.yaml
+TRIM_UP, TRIM_DOWN = "sim/flight_controls/pitch_trim_up", "sim/flight_controls/pitch_trim_down"
+XP_REFS = ("sim/cockpit2/controls/elevator_trim", "sim/flightmodel/position/theta",
+           "sim/flightmodel/position/phi", "sim/time/paused")
+
+
+def say(*x):
+    line = "%s %7.1f %s" % (time.strftime("%H:%M:%SZ", time.gmtime()), time.time() - T0,
+                            " ".join(str(v) for v in x))
+    LOG.write(line + "\n")
+    print(line, flush=True)
+
+
+class Netfix:
+    def __init__(self):
+        self.lock = threading.Lock()
+        t = time.time()
+        while True:
+            try:
+                self._open()
+                return
+            except OSError:
+                if time.time() - t > 90:
+                    raise
+                time.sleep(2)
+
+    def _open(self):
+        self.s = socket.create_connection(("127.0.0.1", a.netfix_port), timeout=3)
+        self.f = self.s.makefile("rwb", buffering=0)
+
+    def q(self, line):
+        # netfix drops a polling client after a few minutes: reconnect.
+        with self.lock:
+            for _ in range(5):
+                try:
+                    self.f.write((line + "\n").encode())
+                    reply = self.f.readline().decode().strip()
+                    if reply:
+                        return reply
+                except OSError:
+                    pass
+                time.sleep(1)
+                try:
+                    self._open()
+                except OSError:
+                    pass
+        raise SystemExit("netfix lost")
+
+
+NF = Netfix()
+
+
+def r(k):
+    parts = NF.q("@r" + k).split(";")
+    return parts[1] if len(parts) > 1 else ""
+
+
+def num(k):
+    try:
+        return float(r(k))
+    except ValueError:
+        return float("nan")
+
+
+def jload(name):
+    try:
+        with open(os.path.join(BASE, name)) as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def fmode():
+    return (r("APENG"), r("APLAT"), r("APVERT"), r("APTRIM"), r("ILPEFF"), r("APMSG"),
+            jload("clutch.json").get("clutch"))
+
+
+def check_stop():
+    if os.path.exists(STOP):
+        raise SystemExit("STOP")
+
+
+def until(pred, limit, what):
+    end = time.time() + limit
+    while time.time() < end:
+        check_stop()
+        if pred():
+            say("ok:", what, "|", fmode())
+            return True
+        time.sleep(0.2)
+    say("TIMEOUT:", what, "|", fmode())
+    return False
+
+
+def steady(pred, hold, limit, what):
+    end = time.time() + limit
+    since = None
+    while time.time() < end:
+        check_stop()
+        now = time.time()
+        since = (since or now) if pred() else None
+        if since is not None and now - since >= hold:
+            say("ok:", what, "|", fmode())
+            return True
+        time.sleep(0.2)
+    say("TIMEOUT:", what, "|", fmode())
+    return False
+
+
+TX = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+
+def dref(name, value):
+    TX.sendto(struct.pack("<4sxf500s", b"DREF", float(value), name.encode("ascii")),
+              (a.xplane, a.xp_port))
+
+
+def cmnd(name):
+    TX.sendto(b"CMND\x00" + name.encode("ascii"), (a.xplane, a.xp_port))
+
+
+XP = {}         # dataref -> last value, from RREF
+
+
+def rref_reader():
+    """X-Plane's trim and attitude at 10 Hz, on a port of our own (the bench
+    gateway's subscriptions are untouched)."""
+    rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    rx.bind(("0.0.0.0", a.rref_port))
+    rx.settimeout(1.0)
+
+    def subscribe(freq):
+        for i, name in enumerate(XP_REFS):
+            rx.sendto(struct.pack("<4sxii400s", b"RREF", freq, i, name.encode("ascii")),
+                      (a.xplane, a.xp_port))
+    subscribe(10)
+    last_sub = time.time()
+    with open(os.path.join(OUT, "xp.csv"), "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["t"] + list(XP_REFS))
+        while not os.path.exists(STOP):
+            if time.time() - last_sub > 5:
+                subscribe(10)       # X-Plane forgets a subscriber across a reload
+                last_sub = time.time()
+            try:
+                data, _ = rx.recvfrom(2048)
+            except socket.timeout:
+                continue
+            if not data.startswith(b"RREF"):
+                continue
+            body = data[5:]
+            for k in range(len(body) // 8):
+                idx, val = struct.unpack("<if", body[8 * k:8 * k + 8])
+                if 0 <= idx < len(XP_REFS):
+                    XP[XP_REFS[idx]] = val
+            w.writerow([round(time.time() - T0, 2)] + [XP.get(n, "") for n in XP_REFS])
+            f.flush()
+    subscribe(0)
+
+
+def xp(name):
+    return XP.get(name, float("nan"))
+
+
+def hand_on_throttle():
+    say("THROTTLE: %.2f, mixture 1.0, every second" % a.throttle)
+    while True:
+        dref("sim/cockpit2/engine/actuators/throttle_ratio_all", a.throttle)
+        dref("sim/cockpit2/engine/actuators/mixture_ratio_all", 1.0)
+        time.sleep(1.0)
+
+
+summary = {"steps": [], "events": [], "frames": [], "releases": []}
+
+
+def step(name, ok, **kw):
+    summary["steps"].append(dict(name=name, ok=bool(ok), t=round(time.time() - T0, 1), **kw))
+    say("STEP", name, "ok" if ok else "FAILED", kw)
+
+
+def event(name, **kw):
+    summary["events"].append(dict(name=name, t=round(time.time() - T0, 1), **kw))
+    say("EVENT", name, kw)
+
+
+def fail(why):
+    open(os.path.join(OUT, "FAILED"), "w").write(why + "\n")
+    say("FAILED:", why)
+    raise SystemExit(why)
+
+
+def frame(name):
+    if a.no_panel:
+        return
+    path = os.path.join(OUT, name + ".png")
+    r_ = subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "x11grab", "-i", ":0",
+                         "-frames:v", "1", path], env=dict(os.environ, DISPLAY=":0"))
+    summary["frames"].append({"name": name, "t": round(time.time() - T0, 1),
+                              "ok": r_.returncode == 0})
+    say("FRAME", name, "ok" if r_.returncode == 0 else "failed")
+
+
+def press(verb):
+    before = r("APCMD")
+    if a.no_panel:
+        line = before.split()
+        NF.q("@wAPCMD;%d %s" % (int(line[0]) + 1 if line and line[0].isdigit() else 1, verb))
+        return until(lambda: r("APCMD") != before, 5, "%s on APCMD (no panel)" % verb)
+    import serial
+    with serial.Serial(a.tessera, 115200, timeout=0.1) as port:
+        port.write(("AD_PRESS %d\n" % PANEL_KEYS[verb]).encode())
+        port.flush()
+    ok = until(lambda: r("APCMD") != before, 5, "the panel's %s on APCMD" % verb)
+    say("PANEL: press", verb, "(key %d) -> APCMD %r" % (PANEL_KEYS[verb], r("APCMD")))
+    return ok
+
+
+def setting(k, v):
+    NF.q("@w%s;%s" % (k, v))
+    say("HEAD: %s = %s" % (k, v))
+
+
+CAS_SLOTS = ["CASMSG%d" % n for n in range(1, 13)]   # database/cas.yaml
+KEYS = ("APENG", "APLAT", "APVERT", "APMSG", "APCAPS", "APDISCSRC", "APTRIM", "APMISTRK",
+        "APMISCMP", "APLIMIT", "APSPD", "ILENG", "ILPEFF", "ILPITCH", "ILMSG", "ROLL", "PITCH",
+        "ALT", "VS", "IAS", "HEAD", "APCMD") + tuple(CAS_SLOTS)
+
+
+def cas_ids():
+    out = []
+    for k in CAS_SLOTS:
+        parts = r(k).split("|")
+        if len(parts) >= 4:
+            out.append((parts[2], parts[3], parts[4] if len(parts) > 4 else ""))
+    return out
+
+
+def on_cas(ident):
+    return any(i == ident for i, _t, _d in cas_ids())
+
+
+def recorder():
+    nf = Netfix()
+    with open(os.path.join(OUT, "keys.csv"), "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["t"] + list(KEYS) + ["clutch", "xp_trim", "xp_theta"])
+        while not os.path.exists(STOP):
+            row = [round(time.time() - T0, 2)]
+            for k in KEYS:
+                parts = nf.q("@r" + k).split(";")
+                row.append(parts[1] if len(parts) > 1 else "")
+            row += [jload("clutch.json").get("clutch"),
+                    XP.get(XP_REFS[0], ""), XP.get(XP_REFS[1], "")]
+            w.writerow(row)
+            f.flush()
+            time.sleep(0.2)
+
+
+def effort():
+    return num("ILPEFF")
+
+
+TRIM = {"by": "cmnd", "sent": 0, "ratio0": None, "count": 0}
+DREF_STEP = 0.01        # the fallback's step of the trim ratio
+
+
+def trim_step(cmd):
+    """One press of the trim switch. If 20 presses have not moved X-Plane's
+    trim ratio, the trim is moved by DREF from then on, DREF_STEP a press,
+    and the log says so: it shows the keys, not the aircraft's own trim rate."""
+    TRIM["count"] += 1
+    if TRIM["by"] == "cmnd":
+        if TRIM["ratio0"] is None:
+            TRIM["ratio0"], TRIM["sent"] = xp(XP_REFS[0]), 0
+        cmnd(cmd)
+        TRIM["sent"] += 1
+        if TRIM["sent"] >= 20:
+            if abs(xp(XP_REFS[0]) - TRIM["ratio0"]) < 0.005:
+                TRIM["by"] = "dref"
+                event("trim commands do not move the trim: DREF from here",
+                      ratio=xp(XP_REFS[0]))
+            TRIM["ratio0"] = None
+        return
+    now = xp(XP_REFS[0])
+    if now == now:
+        delta = DREF_STEP if cmd == TRIM_UP else -DREF_STEP
+        dref(XP_REFS[0], max(-1.0, min(1.0, now + delta)))
+
+
+def trim_toward(pred, cmd, every, limit, what):
+    """Press ``cmd`` once each ``every`` s until ``pred``; the trim ratio and
+    the effort logged each second."""
+    end, last_log = time.time() + limit, 0.0
+    while time.time() < end:
+        check_stop()
+        if pred():
+            say("ok:", what, "| trim %.3f effort %s" % (xp(XP_REFS[0]), r("ILPEFF")), fmode())
+            return True
+        trim_step(cmd)
+        if time.time() - last_log >= 1.0:
+            last_log = time.time()
+            say("TRIM %s: ratio %.3f, ILPEFF %s, APTRIM %s" % (
+                cmd.rsplit("_", 1)[-1], xp(XP_REFS[0]), r("ILPEFF"), r("APTRIM")))
+        time.sleep(every)
+    say("TIMEOUT:", what, "| trim %.3f effort %s" % (xp(XP_REFS[0]), r("ILPEFF")), fmode())
+    return False
+
+
+def trim_to_zero(limit=120.0):
+    """Trim by the servo's effort until it is inside 3% for 3 s: nose-down
+    effort is a trim too nose up, so trim down, and the other way."""
+    t_end = time.time() + limit
+    while time.time() < t_end:
+        e = effort()
+        if e == e and abs(e) <= 3.0 and steady(lambda: abs(effort()) <= 3.0, 3.0, 5.0,
+                                               "effort inside 3%"):
+            return True
+        if e == e and abs(e) > 3.0:
+            trim_step(TRIM_DOWN if e < 0 else TRIM_UP)
+        time.sleep(0.4 if e == e and abs(e) > 10 else 1.0)
+    return False
+
+
+def pitch_window(seconds):
+    """X-Plane's pitch over ``seconds`` at 10 Hz: [(t, theta)]."""
+    out, end = [], time.time() + seconds
+    while time.time() < end:
+        out.append((round(time.time() - T0, 2), round(xp(XP_REFS[1]), 2)))
+        time.sleep(0.1)
+    return out
+
+
+def release(label):
+    """AP pressed while engaged; the pitch 3 s before and 8 s after."""
+    before = pitch_window(3.0)
+    base = sum(p for _t, p in before) / len(before)
+    e, trim0 = effort(), xp(XP_REFS[0])
+    press("AP")
+    off = until(lambda: r("APENG") == "False", 5, "disconnected")
+    after = pitch_window(8.0)
+    rise = max(p for _t, p in after) - base
+    within1 = max(p for t, p in after if t - after[0][0] <= 1.0) - base
+    rec = dict(label=label, effort_pct=e, trim_ratio=round(trim0, 3), pitch_before=round(base, 2),
+               max_rise_8s=round(rise, 2), max_rise_1s=round(within1, 2),
+               src=r("APDISCSRC"), disconnected=off, after=after)
+    summary["releases"].append(rec)
+    say("RELEASE", label, {k: v for k, v in rec.items() if k != "after"})
+    return rec
+
+
+def engage_all(lvl=False):
+    ok = False
+    for attempt in range(3):
+        steady(lambda: "AP" in r("APCAPS").split(","), 2.0, 6, "APCAPS offers AP, steady")
+        press("LVL" if lvl else "AP")
+        ok = until(lambda: r("APENG") == "True" and r("ILENG") == "True", 5, "AP engaged")
+        if ok or not r("APMSG").startswith(("AP ", "LVL ")):
+            break
+    if not ok:
+        return False
+    if lvl:
+        steady(lambda: abs(num("VS")) < 300 and abs(num("ROLL")) < 5, 3.0, 30, "LVL level")
+    setting("HEADBUG", round(num("HEAD")) % 360)
+    setting("ALTSEL", int(round(num("ALT") / 100.0) * 100))
+    press("HDG")
+    press("ALT")
+    return until(lambda: r("APLAT") == "HDG" and r("APVERT") == "ALT", 5, "HDG and ALT")
+
+
+threading.Thread(target=recorder, daemon=True).start()
+threading.Thread(target=rref_reader, daemon=True).start()
+try:
+    st, cl = jload("status.json"), jload("clutch.json")
+    if not a.no_panel and (st.get("position") != "ours" or st.get("bridge") != "open"):
+        fail("the standing service is not flying ours: %s" % st)
+    if not until(lambda: "AP" in r("APCAPS").split(","), 60, "APCAPS offers AP"):
+        fail("APCAPS never offered AP (ILCAPS %r, ILMSG %r)" % (r("ILCAPS"), r("ILMSG")))
+    if r("ILPEFF") in ("", None) or r("APTRIM") in ("", None):
+        fail("no ILPEFF or APTRIM on the bus: is the branch staged? %r %r"
+             % (r("ILPEFF"), r("APTRIM")))
+    cfg = os.path.expanduser("~/makerplane/fixgw/config/connections/cas.yaml")
+    cas_cfg = open(cfg).read() if os.path.exists(cfg) else ""
+    event("cas.yaml", aptrim_lines="APTRIMDN" in cas_cfg and "APTRIMUP" in cas_cfg)
+    if not until(lambda: XP_REFS[0] in XP, 20, "X-Plane answers RREF"):
+        fail("no RREF from X-Plane at %s" % a.xplane)
+    setting("HEADBUG", round(num("HEAD")) % 360)
+    setting("ALTSEL", int(round(num("ALT") / 100.0) * 100))
+    open(os.path.join(OUT, "READY"), "w").write(json.dumps(
+        {k: r(k) for k in ("APCAPS", "ILCAPS", "ILPEFF", "APTRIM", "ALT", "IAS")}))
+    say("READY: release the bench hold, then touch", GO)
+    while not os.path.exists(GO):
+        check_stop()
+        time.sleep(0.2)
+    say("GO")
+    threading.Thread(target=hand_on_throttle, daemon=True).start()
+    alt0 = num("ALT")
+    until(lambda: abs(num("ALT") - alt0) > 5 or abs(num("VS")) > 50, 15, "the sim runs")
+
+    # 1. AP, HDG, ALT; then in trim by the servo's effort.
+    if not engage_all():
+        fail("AP did not engage: %s" % (fmode(),))
+    step("AP, HDG, ALT on the Tessera", True, mode=fmode())
+    steady(lambda: abs(num("VS")) < 200, 5.0, 60, "ALT settled")
+    event("before trimming", trim=round(xp(XP_REFS[0]), 3), effort=effort())
+    in_trim = trim_to_zero()
+    no_caution = steady(lambda: r("APTRIM") == "0" and not on_cas("APTRIMDN")
+                        and not on_cas("APTRIMUP"), 15.0, 20.0, "in trim: no AP TRIM for 15 s")
+    step("1. in trim, no AP TRIM", in_trim and no_caution, trim=round(xp(XP_REFS[0]), 3),
+         effort=effort())
+    frame("1_in_trim")
+
+    # 2. A trim run nose up in cruise: the servo holds nose down.
+    t_run, n0, e0 = time.time(), TRIM["count"], effort()
+    trim_toward(lambda: effort() <= -a.run_pct, TRIM_UP, 0.2, 90, "trim run nose up")
+    presses = TRIM["count"] - n0
+    event("trim run done", trim=round(xp(XP_REFS[0]), 3), effort=effort(), presses=presses,
+          by=TRIM["by"])
+    raised = until(lambda: r("APTRIM") == "2", 25, "AP TRIM, trim nose down")
+    t_raise = time.time() - t_run
+    cas = until(lambda: on_cas("APTRIMDN"), 5, "AP TRIM on the CAS list")
+    step("2. a trim run nose up raises AP TRIM, TRIM NOSE DOWN", raised and cas,
+         s_from_run=round(t_raise, 1), msg=r("APMSG"), cas=cas_ids(), effort=effort(),
+         engaged=r("APENG"))
+    frame("2_ap_trim_nose_down")
+
+    # 3. Trimmed by the caution alone, until it clears: presses spaced so the
+    #    run back would take about 60 s, as a pilot trims in steps and waits.
+    every = max(0.2, min(2.0, 60.0 / max(presses, 1)))
+    event("trimming by the caution", every_s=round(every, 2))
+    t_trim = time.time()
+    cleared = trim_toward(lambda: r("APTRIM") == "0", TRIM_DOWN, every, 240,
+                          "trimmed nose down until AP TRIM goes out")
+    off_cas = until(lambda: not on_cas("APTRIMDN"), 3, "off the CAS list")
+    step("3. trimming clears it", cleared and off_cas, s=round(time.time() - t_trim, 1),
+         effort=effort(), trim=round(xp(XP_REFS[0]), 3), engaged=r("APENG"))
+    frame("3_cleared")
+
+    # 4. The disconnect after it clears: no pitch-up.
+    steady(lambda: abs(num("VS")) < 200, 5.0, 30, "ALT settled again")
+    rec = release("after AP TRIM cleared")
+    step("4. a disconnect after it clears causes no pitch-up",
+         rec["disconnected"] and rec["max_rise_8s"] < 5.0 and rec["src"] == "PILOT",
+         max_rise_8s=rec["max_rise_8s"], effort=rec["effort_pct"])
+    frame("4_after_disconnect")
+    if not engage_all():
+        fail("AP did not engage again after step 4: %s" % (fmode(),))
+    steady(lambda: abs(num("VS")) < 200, 5.0, 60, "ALT settled after re-engage")
+
+    # 5. The limit: released at about --release-pct nose down, at once,
+    #    before the hold runs out (an unannounced release at the limit).
+    trim_toward(lambda: effort() <= -a.release_pct, TRIM_UP, 0.3, 60,
+                "trimmed to %.0f%% nose down" % a.release_pct)
+    rec = release("at the raise limit, unannounced")
+    step("5. measured: a release at the raise limit", rec["disconnected"],
+         max_rise_1s=rec["max_rise_1s"], max_rise_8s=rec["max_rise_8s"],
+         effort=rec["effort_pct"], aptrim_at_release=r("APTRIM"))
+    if not engage_all(lvl=True):
+        fail("LVL did not engage after step 5: %s" % (fmode(),))
+    trim_to_zero(60.0)
+    frame("5_end")
+    open(os.path.join(OUT, "DONE"), "w").write("done\n")
+finally:
+    summary["clutch"] = jload("clutch.json")
+    summary["status"] = jload("status.json")
+    say("summary:", json.dumps({k: v for k, v in summary.items() if k != "releases"}))
+    json.dump(summary, open(os.path.join(OUT, "summary.json"), "w"), indent=1)
+    open(STOP, "w").write("driver ended\n")
+    time.sleep(1.5)
+    os._exit(0)

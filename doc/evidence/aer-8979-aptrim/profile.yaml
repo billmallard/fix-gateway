@@ -1,0 +1,20 @@
+name: aptrim1-standing-sr22
+description: >
+  AER-8979 (APTRIM1). AP TRIM on our autopilot, on the standing service:
+  ArduPlane SITL (~/sitlbench) and the bench gateway with the branch staged.
+  AP, HDG, ALT pressed on the Tessera; the trim run by X-Plane trim commands.
+  An external-controller session, X-Plane's autopilot off, data output to the
+  Beelink's 49001 (the standing clutch relay). Pitch-only: the pilot's
+  throttle is fixed. Air start 6 nm before RZS at 8,000 ft, SITLNAV1's.
+departure: KSBA
+destination: KSMX
+cifp:
+  cycle: "2611"
+  file: cifp/FAACIFP18-2611-V27-GVO-AVOLS
+aircraft: {tas_kt: 110}
+start: {fix: RZS, before_nm: 6.0, alt_ft: 8000, heading: on_course}
+route:
+  - waypoint: RZS
+  - waypoint: GVO
+  - airway: {id: V27, exit: AVOLS}
+end: {max_s: 1200}
