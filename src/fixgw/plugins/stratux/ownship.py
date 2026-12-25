@@ -93,6 +93,9 @@ class OwnshipWriter(object):
 
 
 
+M_TO_FT = 1 / 0.3048
+
+
 # Whether a report carries a fix the position select may use.  NIC and NACp
 # 0 are "unknown" and 12-15 unused (G§3.5.1.6 Table 10), so either one
 # there is no fix (Bill, fix-gateway#685, 2026-12-25).  Stratux sends NIC 8 always and NACp 0 without a fix of its
@@ -107,9 +110,10 @@ class SlotWriter(object):
     """The receiver's own fix into position slot ``slot`` (GPSnLAT and the
     rest, fixgw.position), beside the STX block.
 
-    A report with a fix writes the position, ground speed, true track and
-    GPSnFIX_TYPE 2.  GDL90 says nothing of 2-D or 3-D, so the fix type is 2,
-    the most the report shows.  A report without a
+    A report with a fix writes the position, ground speed, true track,
+    GPSnFIX_TYPE 2 and GPSnACCURACY_HORIZ, the NACp's EPU bound in feet
+    (G§3.5.1.6 Table 10, gdl90.NACP_EPU_M).  GDL90 says nothing of 2-D or
+    3-D, so the fix type is 2, the most the report shows.  A report without a
     fix writes GPSnFIX_TYPE 0 only, so the select finds the slot unhealthy at
     once and the rest goes old by its tol, as gpsd's does.
 
@@ -152,6 +156,7 @@ class SlotWriter(object):
         # Heading (m = 2 or 3) is not track, as for STXTRACK.
         if r.ttype == TRUE_TRACK:
             self.write("GPS%dTRACK" % self.slot, r.trk)
+        self.write("GPS%dACCURACY_HORIZ" % self.slot, gdl90.NACP_EPU_M[r.nacp] * M_TO_FT)
         self.write("GPS%dFIX_TYPE" % self.slot, 2)
 
     def geo(self, g):

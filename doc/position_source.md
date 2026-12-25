@@ -65,7 +65,8 @@ NIC 0 or NACp 0 writes `GPSnFIX_TYPE` 0 alone, which makes the slot
 unhealthy. Stratux sends NACp 0 without a GPS fix of its own, including the
 report it builds from our own ADS-B Out when its GPS is lost. With a fix it
 writes `GPSnLAT`, `GPSnLONG`, `GPSnGS`, `GPSnTRACK` (true track only),
-and `GPSnFIX_TYPE` 2 (GDL90 does not say 2-D or 3-D). The 0x0B height is
+`GPSnFIX_TYPE` 2 (GDL90 does not say 2-D or 3-D) and `GPSnACCURACY_HORIZ`
+(the NACp code's EPU bound, `gdl90.NACP_EPU_M`, in feet). The 0x0B height is
 above the ellipsoid (GDL90 3.8), so it goes to `GPSnELLIPSOID_ALT`; only a
 receiver whose ForeFlight ID message sets the MSL bit gets `GPSnTALT`.
 Stratux sends the ellipsoid, so a Stratux slot in use leaves `TALT` failed.

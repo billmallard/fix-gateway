@@ -27,6 +27,11 @@ LAT, LON, GS, TRK = 36.0986, -115.1739, 97.4, 271.0
 # The 0x0B height, 5 ft per count (GDL90 3.8): 2500 ft.
 HAE_RAW = 500
 
+M_TO_FT = 1 / 0.3048
+# GDL90 3.5.1.6 Table 10: NACp to the bound on the EPU, m.
+NACP_EPU_M = {1: 18520.0, 2: 7408.0, 3: 3704.0, 4: 1852.0, 5: 926.0, 6: 555.6,
+              7: 185.2, 8: 92.6, 9: 30.0, 10: 10.0, 11: 3.0}
+
 SLOT3 = [position.slot_key(3, k) for k in position.GROUP]
 
 
@@ -71,8 +76,17 @@ def test_the_report_writes_position_speed_track_and_quality_to_the_slot(gw, data
     # 271 deg at 8 bits, 1.40625 deg a count.
     assert database.read("GPS3TRACK")[0] == pytest.approx(271.0, abs=360 / 256)
     assert database.read("GPS3FIX_TYPE")[0] == 2
-    for key in ("GPS3LAT", "GPS3LONG", "GPS3GS", "GPS3TRACK", "GPS3FIX_TYPE"):
+    # NACp 9 is HFOM < 30 m, in ft.
+    assert database.read("GPS3ACCURACY_HORIZ")[0] == pytest.approx(30.0 * M_TO_FT)
+    for key in ("GPS3LAT", "GPS3LONG", "GPS3GS", "GPS3TRACK", "GPS3FIX_TYPE",
+                "GPS3ACCURACY_HORIZ"):
         assert flags(database, key) == {"old": False, "bad": False, "fail": False}, key
+
+
+def test_each_nacp_code_is_its_epu_bound_in_feet(gw, database):
+    for nacp, epu_m in NACP_EPU_M.items():
+        gw.send(fix(nacp=nacp))
+        assert database.read("GPS3ACCURACY_HORIZ")[0] == pytest.approx(epu_m * M_TO_FT), nacp
 
 
 def test_the_stx_block_is_written_beside_the_slot(gw, database):
@@ -241,10 +255,10 @@ def test_the_select_takes_stratux_only_while_the_better_slot_is_unhealthy(select
     assert db.read("GS")[0] == 97
     assert db.read("GPS_FIX_TYPE")[0] == 2
     assert db.read("GPS_ELLIPSOID_ALT")[0] == 2500
-    # Stratux sends no MSL height: TALT fails, never slot 1's 1100 ft; and
-    # no accuracy yet, so slot 1's 10 ft is not left showing either.
+    # Stratux sends no MSL height: TALT fails, never slot 1's 1100 ft.
     assert flags(db, "TALT")["fail"]
-    assert flags(db, "GPS_ACCURACY_HORIZ")["fail"]
+    # NACp 9, HFOM < 30 m, never slot 1's 10 ft.
+    assert db.read("GPS_ACCURACY_HORIZ")[0] == pytest.approx(30.0 * M_TO_FT)
 
     gps1(db)                                     # back, but not yet settled
     assert db.read("POSUSED")[0] == 3

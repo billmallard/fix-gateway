@@ -134,7 +134,7 @@ def test_the_declaration_records_what_arch2_found():
     # Which position sources say how good the fix is: the AER-4217 question.
     has_acc = {m for m in reg["GPS1LAT"]["quality"]
                if "GPS1ACCURACY_HORIZ" in tok("GPS1LAT", "quality", m)}
-    assert has_acc == {"gpsd", "mavlink", "demo"}
+    assert has_acc == {"gpsd", "mavlink", "demo", "stratux"}
     assert tok("IAS", "on_loss", "rpi_virtualwire") == ["holds_last"]
     assert "writes_zero" in tok("PITCH", "on_loss", "mavlink")
     assert tok("ALT", "on_loss", "onspeed") == ["fail"]
