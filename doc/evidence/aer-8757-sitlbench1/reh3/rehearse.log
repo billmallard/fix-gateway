@@ -1,0 +1,36 @@
+    0.0 service up: base /home/pyefis/bench-scratch/AER-8757/reh3
+    0.5 private gateway up: netfix 3499
+   13.6 ok: APCAPS offers AP
+   13.6 STEP AP offered ok {'caps': 'AP,FD,LVL,HDG,NAV,VS,ALT,DISC', 'ilcaps': 'HDG,TRK,ALT,VS'}
+   13.6 ok: AOA 4.5
+   13.6 STEP AOA through the relay ok {}
+   13.6 MARK idle, AP offered {"ILENG": "@rILENG;False;00000", "ILCAPS": "@rILCAPS;HDG,TRK,ALT,VS;00000", "ILMSG": "@rILMSG;;00000", "APENG": "@rAPENG;False;00000", "APCAPS": "@rAPCAPS;AP,FD,LVL,HDG,NAV,VS,ALT,DISC;00000", "APMSG": "@rAPMSG;;00000", "APLAT": "@rAPLAT;;00000", "AOA": "@rAOA;4.5;00000"}
+   13.6 STEP clutch out before AP ok {}
+   13.6 press AP
+   14.4 ok: engaged
+   14.4 STEP AP engaged ok {}
+   14.4 ok: clutch in
+   14.4 STEP clutch in on ILENG ok {}
+   24.4 MARK engaged {"ILENG": "@rILENG;True;00000", "ILCAPS": "@rILCAPS;HDG,TRK,ALT,VS;00000", "ILMSG": "@rILMSG;;00000", "APENG": "@rAPENG;True;00000", "APCAPS": "@rAPCAPS;AP,FD,LVL,HDG,NAV,VS,ALT,DISC;00000", "APMSG": "@rAPMSG;ROL mistrack: roll command 19 deg from the FD law's;00000", "APLAT": "@rAPLAT;ROL;00000", "AOA": "@rAOA;4.5;00000"}
+   24.4 press DISC
+   24.6 ok: APENG false
+   24.6 STEP disconnected ok {}
+   25.4 ok: clutch out
+   25.4 STEP clutch out on DISC ok {}
+   33.4 MARK after DISC {"ILENG": "@rILENG;False;00000", "ILCAPS": "@rILCAPS;HDG,TRK,ALT,VS;00000", "ILMSG": "@rILMSG;;00000", "APENG": "@rAPENG;False;00000", "APCAPS": "@rAPCAPS;AP,FD,LVL,HDG,NAV,VS,ALT,DISC;00000", "APMSG": "@rAPMSG;;00000", "APLAT": "@rAPLAT;ROL;00000", "AOA": "@rAOA;4.5;00000"}
+  155.2 ok: the stand-in quiet
+  172.0 MARK stand-in quiet {"ILENG": "@rILENG;False;01000", "ILCAPS": "@rILCAPS;HDG,TRK,ALT,VS;01000", "ILMSG": "@rILMSG;;01000", "APENG": "@rAPENG;False;00000", "APCAPS": "@rAPCAPS;DISC;00000", "APMSG": "@rAPMSG;;00000", "APLAT": "@rAPLAT;ROL;00000", "AOA": "@rAOA;4.5;01000"}
+  172.0 STEP AP not offered while X-Plane is gone ok {'caps': 'DISC', 'ilmsg': ''}
+  180.0 ok: the stand-in back
+  180.4 ok: APCAPS again
+  180.4 STEP AP offered again ok {'caps': 'AP,FD,LVL,HDG,NAV,VS,ALT,DISC'}
+  180.4 press AP
+  180.6 ok: engaged again
+  180.6 STEP AP engaged again ok {}
+  181.4 ok: clutch in again
+  181.4 STEP clutch in again ok {}
+  186.4 press AP
+  187.4 ok: clutch out again
+  187.4 STEP clutch out again ok {}
+  190.4 MARK end {"ILENG": "@rILENG;False;00000", "ILCAPS": "@rILCAPS;HDG,TRK,ALT,VS;00000", "ILMSG": "@rILMSG;;00000", "APENG": "@rAPENG;False;00000", "APCAPS": "@rAPCAPS;AP,FD,LVL,HDG,NAV,VS,ALT,DISC;00000", "APMSG": "@rAPMSG;;00000", "APLAT": "@rAPLAT;ROL;00000", "AOA": "@rAOA;4.5;00000"}
+  194.3 done

@@ -1,0 +1,206 @@
+# The X-Plane bench on our autopilot (SITLBENCH1)
+
+SITLBENCH1 (AER-8757, fix-gateway#662). On the Beelink sim bench, the Tessera's
+AP, HDG, NAV, ALT and VS keys drive our guidance computer
+(`doc/plugins/guidance.md`), not X-Plane's autopilot. ArduPlane SITL is the inner
+loop, flying X-Plane's SR22 through its X-Plane backend, as in SITLAP1 and
+SITLNAV1. The difference is that SITL runs as a standing service beside the
+bench's own gateway, so no session script is needed.
+
+The pieces live in `tools/sitl_bench/`:
+
+| File | What it is |
+|---|---|
+| `sitlbench.py` | The service: SITL, the MAVLink bridge to the gateway, the relay, the yield to xplane-bench sessions, and the switch |
+| `clutch.py` | The UDP relay between X-Plane, the gateway and SITL, with the servo clutch |
+| `xplane_plane.json` | SITL's X-Plane map: the yoke's three ratios and the joystick override, nothing else |
+| `sitlbench.parm` | Set over SITL's link after every boot: AFC8b's SR22 rate gains, SITLAP1's pitch-only TECS, `SERVO3_FUNCTION` 1 |
+| `sr22.parm` | AFC8b's SR22 file. It is one of SITL's two `--defaults`, with ArduPilot's `plane.parm` |
+| `sitlbench.service` | The systemd unit |
+
+## How it fits together
+
+```
+X-Plane (10.110.10.167)
+  data output (slot 42) -> Beelink udp 49001 = clutch.py
+      clutch.py -> DATA -> the bench gateway (udp_in 49011): AOA, row 18
+      clutch.py -> DATA -> SITL (udp 49005, the AFC8b binary)
+  SITL -> DREF, DSEL, RREF -> 127.0.0.1:49000 = clutch.py
+      clutch.py -> the yoke ratios and override_joystick, clutch in only -> X-Plane 49000
+  the gateway's RREF subscriptions and writes -> X-Plane 49000, as before
+SITL SERIAL0 (tcp 6160) <- sitlbench.py's bridge pty (~/sitlbench/ttyFC) -> the gateway's mavlink plugin (inner_loop)
+SITL SERIAL1 (tcp 6162) <- sitlbench.py: parameters, arming
+```
+
+**The X-Plane data link.** X-Plane has one network data output target: slot 42 in
+`X-Plane.prf`, the "IP of data receiver". The bench points it at the gateway's
+udp 49001, and since XPDUP1 the gateway reads only AOA from it (DATA row 18).
+Everything else comes over RREF. SITL needs the same DATA stream. The target stays
+where it is, and `clutch.py` takes port 49001 while SITL is up. It copies each DATA
+packet to the gateway, which the switch moves to `udp_in: 49011`, and to SITL.
+
+Nothing on the X-Plane machine changes. An external-controller session still
+points slot 42 at its own `data_out` for its launch, and the service has yielded
+by then (below). SITL learns X-Plane's address from the first DATA packet's
+source, so it sends everything to `127.0.0.1:49000`, which the relay also holds.
+`DSEL` and `RREF` go on to X-Plane. `USEL` never does: SITL de-selects every row
+it does not use, row 18 among them, and X-Plane would stop sending the gateway
+its AOA. The first rehearsal found this.
+
+**The clutch.** The relay passes SITL's yoke writes to X-Plane only while the
+clutch is in. The clutch is in while three things hold, each within the last
+0.5 s:
+
+- the bus shows the inner loop engaged: `ILENG` true with clean flags;
+- the guidance computer's heartbeat moves: `APHBEAT`, bumped at 10 Hz and
+  stopped on AP LIMIT;
+- SITL is writing the yoke.
+
+The relay reads `ILENG` and `APHBEAT` over netfix at 20 Hz. When the clutch
+comes out, the relay writes `override_joystick` 0, so X-Plane reads the pilot's
+yoke again at once. The relay also writes 0 when it starts, when it stops, and
+from the unit's `ExecStopPost` after any stop, a kill included. Every DREF other
+than the yoke's three ratios and the override is dropped, whatever the clutch:
+the throttle, the flaps and the rudder pedals stay the pilot's.
+
+This is the bench's stand-in for the clutch driver of `doc/flight_guidance.md`
+9.5, and it drops the clutch on the same streams. The guidance heartbeat stopping
+is level 1, and SITL's writes stopping is level 2. It also drops on a quiet
+gateway, which stops both netfix reads. It is not that design: the heartbeat
+comes over netfix, not to a clutch driver directly, and the clutch-power sense of
+9.8 has nothing to measure.
+
+## Flying it
+
+**On the ground, and whenever the autopilot is off,** the clutch is out. X-Plane
+flies on the pilot's yoke, pedals, throttle and flaps exactly as it does without
+SITL. Take off and land by hand as usual.
+
+- **Arming.** The service force-arms ArduPlane once X-Plane's data flows, on the
+  ground too, and re-arms it if it disarms. The gateway's inner loop never arms
+  (AFC7b) and refuses to engage while ArduPlane is disarmed. Armed is harmless
+  here: SITL has no throttle and no surface while the clutch is out. The bridge
+  opens to the gateway only once ArduPlane is armed, so AP is never offered
+  before it can engage (the second rehearsal, below).
+- **The throttle is the pilot's, always.** The inner loop is pitch-only
+  (`doc/flight_guidance.md` 4.7, SITLAP1). ALT holds with pitch alone, and a VS
+  climb needs climb power from the pilot, as with a GA autopilot that has no
+  autothrottle. **With too little power, ALT trades height for airspeed.** In
+  xp3, with the throttle at idle, ArduPlane held about 100 kt and came down
+  7,300 ft with `ALT 7820` still annunciated. Only the glass's altitude alerter
+  (ALT ALERT) said so. Set the power.
+- **A press can be refused in the second after X-Plane unpauses.** The AP
+  offer drops for about a second there (xp2). The panel says "AP is not
+  available on this autopilot". Press again.
+
+**In flight:** set HDG SEL and ALT SEL, press AP, then HDG, ALT, VS or NAV on the
+Tessera. AP sends ArduPlane to GUIDED, and the clutch goes in about 0.2 s after
+`ILENG` reads true. From then on X-Plane takes the yoke from SITL. The yoke cannot
+be overpowered: X-Plane ignores the hardware joystick while the override is on.
+
+**Disconnect** with AP on the Tessera (AP while engaged disconnects, and the
+panel has no DISC key: brief section 5.7), or DISC on pyEfis's autopilot panel.
+A pilot disconnect, a guidance monitor or a lost link all go back to MANUAL.
+`ILENG` then reads false, or `APHBEAT` stops, and the clutch comes out within
+0.5 s. X-Plane's own autopilot disconnect, on the yoke, does nothing to ours.
+
+**NAV flies our engine's plan** while `GPSSRC` is 0 (the engine, as the bench's
+`state_persist` restores it). With `GPSSRC` 1, NAV flies X-Plane's navigator
+(`EXTCRS`). Crossfill is unchanged and only feeds X-Plane's own panel. An edit
+made in flight stays held there (`XFMSG` "XP HELD IN FLIGHT", fix-gateway#526).
+
+**With X-Plane not running,** no DATA reaches SITL, the inner loop's keys go old,
+and AP is not offered (`APCAPS` "DISC"). When X-Plane comes back, AP is offered
+again within a second (the rehearsal, below).
+
+## The switch
+
+Two positions. The gateway's site overlays carry them in lines tagged
+`# sitlbench`, which `sitlbench.py install` adds:
+
+| | `ours` | `xplane` |
+|---|---|---|
+| `preferences.yaml.custom` | `GUIDANCE: true`, `MAVLINK: true` | `GUIDANCE: false`, `MAVLINK: false` |
+| `connections/xplane.yaml.custom` | `udp_in: 49011`, `autopilot: enabled: false` | `udp_in: 49001`, `autopilot: enabled: true` |
+| the service | the relay, SITL and the bridge running | nothing running |
+| the Tessera's AP keys | our guidance computer | X-Plane's autopilot (the `xplane` plugin's adapter) |
+
+`xplane` is the bench exactly as it was before SITLBENCH1. The MAVLink overlay
+(`connections/mavlink.yaml.custom`, the inner loop on `~/sitlbench/ttyFC`) is
+loaded only while `MAVLINK` is on.
+
+To flip it:
+
+```sh
+~/pyefis-venv/bin/python ~/sitlbench/bin/sitlbench.py switch xplane   # X-Plane's autopilot
+~/pyefis-venv/bin/python ~/sitlbench/bin/sitlbench.py switch ours     # ours
+~/pyefis-venv/bin/python ~/sitlbench/bin/sitlbench.py status
+```
+
+The service applies the choice within a second. Each change rewrites the tagged
+lines and checks them through the gateway's own config loader. A file that would
+not load as the position wants is put back as it was. Then fixgw restarts under
+the bench lock. pyEfis reconnects by itself: after a bare fixgw restart on
+2026-12-23, both of its netfix sockets were on the new gateway within 25 s. With the service stopped,
+`switch` applies the `xplane` lines itself. Stopping the service
+(`sudo systemctl stop sitlbench`) also puts the bench on `xplane`.
+
+The switch back to X-Plane's autopilot is kept for comparison flights until Bill
+rules it can go. Retiring the `xplane` plugin's autopilot adapter is a later item.
+
+## Night sessions: the yield and the return
+
+The service polls xplane-bench's `/health` every 5 s. While a session flies
+(`flying` set), the bench runs in `xplane` whatever the mode says. The clutch
+comes out and SITL stops, which frees 49001 and 49005, and the gateway goes back
+to 49001. This happens at the session's launch, minutes before an
+external-controller kit checks UDP 49005 at its hold. So a SITLAP1-style kit finds
+the port free, and an X-Plane-autopilot session finds the bench as it was. The
+service returns to `ours` once no session has flown for 120 s.
+
+- **A dry run on the Beelink** that needs UDP 49000, 49001 or 49005, such as a
+  stand-in X-Plane: `touch ~/sitlbench/hold` first. The service yields until the
+  file is gone. Remove it when you are done.
+- **A session flown on the standing service** (SITLBENCH1's own evidence) is
+  listed in `~/sitlbench/flythrough`, one id per line, before it launches. Its
+  `controller.data_out` is `10.110.10.241:49001`, the relay.
+
+## Install and start
+
+From a fix-gateway tree on the Beelink, with the AFC8b kit at
+`~/bench-scratch/AER-8093`:
+
+```sh
+~/pyefis-venv/bin/python tools/sitl_bench/sitlbench.py install   # mode: xplane
+sudo systemctl enable --now sitlbench
+~/pyefis-venv/bin/python ~/sitlbench/bin/sitlbench.py switch ours
+journalctl -u sitlbench -f
+```
+
+`install` copies `tools/sitl_bench` to `~/sitlbench/bin`, so a checkout change
+never moves the running service. Re-run it after a change there. It also
+installs the AFC8b binary and `plane.parm` and checks their md5s, and adds the
+tagged lines in the `xplane` position, so the gateway loads exactly what it
+loaded before. It writes the MAVLink overlay and the unit as well.
+
+The binary is ArduPlane 4.7.2's official SITL with one byte changed, so that it
+binds UDP 49005, not 49001. The AFC8b kit's README in `~/bench-scratch/AER-8093`
+has the details:
+
+```sh
+curl -O https://firmware.ardupilot.org/Plane/stable/SITL_x86_64_linux_gnu/arduplane   # fb773567
+python3 -c "d=bytearray(open('arduplane','rb').read()); assert d[0x22aa42:0x22aa46]==b'\x68\xbf\x69\xbf'; d[0x22aa44]=0x6d; open('arduplane','wb').write(d)"
+md5sum arduplane            # d57c81e3b743e83770d6b1743900766c
+curl -O https://raw.githubusercontent.com/ArduPilot/ardupilot/fb773567/Tools/autotest/models/plane.parm
+md5sum plane.parm           # d21b9a1770cdff915b735a590e03f9ca
+```
+
+SITL runs as instance 40 (TCP 6160 and 6162), apart from the session kits'
+instances 23 and 24, with its working directory at `~/sitlbench/run`.
+`~/sitlbench/status.json` and `~/sitlbench/clutch.json` hold the service's and
+the clutch's state, updated each second. `clutch.json` holds the counts of what
+passed and what was held or dropped, and the last 20 clutch events.
+
+## Evidence
+
+`doc/evidence/aer-8757-sitlbench1/README.md`.

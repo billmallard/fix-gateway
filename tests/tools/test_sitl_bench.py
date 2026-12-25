@@ -1,0 +1,391 @@
+"""tools/sitl_bench: the standing SITL's clutch relay and the bench's
+autopilot switch (SITLBENCH1, AER-8757, fix-gateway#662)."""
+
+import importlib.util
+import os
+import shutil
+import socket
+import struct
+import sys
+import threading
+import time
+
+import pytest
+
+from fixgw import cfg
+
+sys.path.insert(0, "tools/sitl_bench")
+_spec = importlib.util.spec_from_file_location("sitlbench", "tools/sitl_bench/sitlbench.py")
+sb = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(sb)
+clutch = sb.clutch
+
+SHIPPED = "src/fixgw/config"
+THROTTLE = "sim/flightmodel/engine/ENGN_thro_use[0]"
+
+
+# ------------------------------------------------------------ the rule ----
+
+def test_eng_reading_needs_true_and_clean_flags():
+    assert clutch.eng_reading("@rILENG;True;00000\n")
+    assert clutch.eng_reading("@rILENG;True;10000")       # annunciate is not stale
+    assert not clutch.eng_reading("@rILENG;False;00000")
+    assert not clutch.eng_reading("@rILENG;True;01000")    # old
+    assert not clutch.eng_reading("@rILENG;True;00100")    # bad
+    assert not clutch.eng_reading("@rILENG;True;00010")    # failed
+    assert not clutch.eng_reading("@rILENG!001")
+    assert not clutch.eng_reading("@rAPENG;True;00000")
+    assert not clutch.eng_reading("")
+
+
+def test_heartbeat_reading():
+    assert clutch.heartbeat("@rAPHBEAT;1234;00000\n") == "1234"
+    assert clutch.heartbeat("@rAPHBEAT;1234;01000") is None    # old
+    assert clutch.heartbeat("@rILENG;True;00000") is None
+
+
+def test_clutch_in_needs_all_three_fresh():
+    now = 100.0
+    assert clutch.clutch_in(now, now - 0.1, now - 0.1, now - 0.1)
+    assert not clutch.clutch_in(now, None, now, now)
+    assert not clutch.clutch_in(now, now, None, now)
+    assert not clutch.clutch_in(now, now, now, None)
+    assert not clutch.clutch_in(now, now - 0.6, now, now)    # ILENG not engaged
+    assert not clutch.clutch_in(now, now, now - 0.6, now)    # APHBEAT stopped
+    assert not clutch.clutch_in(now, now, now, now - 0.6)    # SITL stopped writing
+
+
+def test_only_the_yoke_and_its_override_are_ever_passed():
+    for name in clutch.YOKE + (clutch.OVERRIDE,):
+        p = clutch.dref_packet(name, 0.25)
+        assert clutch.dref_name(p) == name
+        assert clutch.route_from_sitl(p, True) == ("yoke", p)
+        assert clutch.route_from_sitl(p, False) == ("held", name)
+    for name in (THROTTLE, "sim/cockpit2/controls/flap_ratio",
+                 "sim/operation/override/override_throttles"):
+        p = clutch.dref_packet(name, 1.0)
+        assert clutch.route_from_sitl(p, True) == ("drop", name)
+    for head in (b"DSEL", b"RREF"):
+        p = head + b"0" + b"\0" * 16
+        assert clutch.route_from_sitl(p, False) == ("xplane", p)
+    # SITL de-selects the rows it does not use, row 18 (the gateway's AOA)
+    # among them: never passed.
+    usel = b"USEL0" + struct.pack("<i", 18)
+    assert clutch.route_from_sitl(usel, True) == ("drop", "USEL")
+    assert clutch.route_from_sitl(b"CMND0sim/none", True)[0] == "drop"
+
+
+def test_a_sitl_dref_parses_as_sent():
+    """SITL's own framing (SIM_XPlane.cpp send_dref): "DREF0", a float, 500
+    bytes of name."""
+    p = b"DREF0" + struct.pack("<f", -0.5) + b"sim/joystick/yoke_roll_ratio".ljust(500, b"\0")
+    assert clutch.dref_name(p) == "sim/joystick/yoke_roll_ratio"
+    assert clutch.route_from_sitl(p, True)[0] == "yoke"
+
+
+# ------------------------------------------------- the relay, on loopback ----
+
+def _udp(port=0):
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind(("127.0.0.1", port))
+    s.settimeout(0.05)
+    return s
+
+
+def _drain(s):
+    out = []
+    while True:
+        try:
+            out.append(s.recvfrom(65535))
+        except socket.timeout:
+            return out
+
+
+class FakeNetfix(threading.Thread):
+    """Answers @rILENG with the value and flags of the moment, and @rAPHBEAT
+    with a count that moves at each read while ``beating``."""
+
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.srv = socket.socket()
+        self.srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.srv.bind(("127.0.0.1", 0))
+        self.srv.listen(1)
+        self.port = self.srv.getsockname()[1]
+        self.reply = "@rILENG;False;00000"
+        self.answer = True
+        self.beating = True
+        self.hb = 0
+
+    def run(self):
+        conn, _ = self.srv.accept()
+        f = conn.makefile("rwb", buffering=0)
+        while True:
+            line = f.readline()
+            if not line:
+                return
+            while not self.answer:
+                time.sleep(0.01)
+            if line.startswith(b"@rAPHBEAT"):
+                if self.beating:
+                    self.hb += 1
+                f.write(("@rAPHBEAT;%d;00000\n" % self.hb).encode())
+            else:
+                f.write((self.reply + "\n").encode())
+
+
+@pytest.fixture
+def rig():
+    xp, gw, sitl = _udp(), _udp(), _udp()
+    nf = FakeNetfix()
+    nf.start()
+    probe = [_udp(), _udp()]
+    data_port, cmd_port = (s.getsockname()[1] for s in probe)
+    for s in probe:
+        s.close()
+    relay = clutch.Relay("127.0.0.1", data_in=("127.0.0.1", data_port),
+                         sitl_cmd=("127.0.0.1", cmd_port), sitl_data=sitl.getsockname(),
+                         gateway_data=gw.getsockname(), netfix=("127.0.0.1", nf.port),
+                         xplane_port=xp.getsockname()[1])
+    stop = {"v": False}
+    t = threading.Thread(target=relay.run, kwargs={"stop": lambda: stop["v"]}, daemon=True)
+    t.start()
+    to_relay = _udp()
+    r = dict(xp=xp, gw=gw, sitl=sitl, nf=nf, relay=relay, data=("127.0.0.1", data_port),
+             cmd=("127.0.0.1", cmd_port), send=to_relay)
+    yield r
+    stop["v"] = True
+    t.join(2)
+    for s in (xp, gw, sitl, to_relay):
+        s.close()
+
+
+def _sitl_frame(r, roll=0.3, throttle=0.9):
+    """One frame of SITL's writes after a DATA packet, as the map makes them."""
+    for name, v in ((clutch.OVERRIDE, 1.0), ("sim/joystick/yoke_roll_ratio", roll),
+                    ("sim/joystick/yoke_pitch_ratio", -0.1), (THROTTLE, throttle)):
+        r["send"].sendto(clutch.dref_packet(name, v), r["cmd"])
+
+
+def _written(packets):
+    """(name, value) of each DREF X-Plane received."""
+    out = []
+    for p, _ in packets:
+        name = clutch.dref_name(p)
+        if name:
+            out.append((name, round(struct.unpack_from("<f", p, 5)[0], 3)))
+    return out
+
+
+def _fly(r, seconds, **kw):
+    end = time.monotonic() + seconds
+    got = []
+    while time.monotonic() < end:
+        _sitl_frame(r, **kw)
+        time.sleep(0.02)
+        got += _drain(r["xp"])
+    return got
+
+
+def test_data_reaches_the_gateway_and_sitl(rig):
+    row = b"DATA*" + struct.pack("<i8f", 18, 4.5, 0, 0, 0, 0, 0, 0, 0)
+    rig["send"].sendto(row, rig["data"])
+    time.sleep(0.2)
+    assert [p for p, _ in _drain(rig["gw"])] == [row]
+    assert [p for p, _ in _drain(rig["sitl"])] == [row]
+    rig["send"].sendto(b"RREF0" + b"\0" * 8, rig["data"])     # not DATA: not copied
+    time.sleep(0.2)
+    assert _drain(rig["gw"]) == [] and _drain(rig["sitl"]) == []
+
+
+def test_out_the_yoke_never_reaches_xplane_and_the_override_is_released(rig):
+    time.sleep(0.2)
+    start = _written(_drain(rig["xp"]))
+    assert start == [(clutch.OVERRIDE, 0.0)] * 3              # released at start
+    got = _written(_fly(rig, 1.0))
+    assert got == []                                           # ILENG false: nothing
+    assert rig["relay"].counts["held"] > 0
+
+
+def test_in_on_ileng_passes_the_yoke_never_the_throttle(rig):
+    time.sleep(0.2)
+    _drain(rig["xp"])
+    rig["nf"].reply = "@rILENG;True;00000"
+    got = _written(_fly(rig, 1.0))
+    names = {n for n, _ in got}
+    assert ("sim/joystick/yoke_roll_ratio", 0.3) in got
+    assert clutch.OVERRIDE in names
+    assert THROTTLE not in names
+    assert rig["relay"].engaged
+
+
+def test_disengage_releases_at_once(rig):
+    rig["nf"].reply = "@rILENG;True;00000"
+    _fly(rig, 1.0)
+    assert rig["relay"].engaged
+    rig["nf"].reply = "@rILENG;False;00000"
+    got = _written(_fly(rig, 0.6))
+    assert (clutch.OVERRIDE, 0.0) in got
+    assert not rig["relay"].engaged
+    after = _written(_fly(rig, 0.5))
+    assert after == []
+
+
+def test_an_old_ileng_is_not_engaged(rig):
+    rig["nf"].reply = "@rILENG;True;01000"
+    _fly(rig, 1.0)
+    assert not rig["relay"].engaged
+
+
+def test_a_quiet_gateway_releases(rig):
+    rig["nf"].reply = "@rILENG;True;00000"
+    _fly(rig, 1.0)
+    assert rig["relay"].engaged
+    rig["nf"].answer = False                  # the gateway hangs
+    got = _written(_fly(rig, 1.0))
+    assert (clutch.OVERRIDE, 0.0) in got
+    assert not rig["relay"].engaged
+
+
+def test_the_heartbeat_stopping_releases(rig):
+    """AP LIMIT stops APHBEAT so the clutch drops even if the inner loop
+    ignores the disengage (doc/flight_guidance.md 9.5, level 1)."""
+    rig["nf"].reply = "@rILENG;True;00000"
+    _fly(rig, 1.0)
+    assert rig["relay"].engaged
+    rig["nf"].beating = False                 # ILENG still true
+    got = _written(_fly(rig, 1.0))
+    assert (clutch.OVERRIDE, 0.0) in got
+    assert not rig["relay"].engaged
+    assert _written(_fly(rig, 0.5)) == []
+
+
+def test_sitl_stopping_releases(rig):
+    rig["nf"].reply = "@rILENG;True;00000"
+    _fly(rig, 1.0)
+    assert rig["relay"].engaged
+    _drain(rig["xp"])
+    time.sleep(0.8)                           # no frames from SITL
+    got = _written(_drain(rig["xp"]))
+    assert (clutch.OVERRIDE, 0.0) in got
+    assert not rig["relay"].engaged
+
+
+# ------------------------------------------------------------ yielding ----
+
+def test_session_flying_from_health():
+    assert sb.session_flying({"flying": None, "queue": []}) is None
+    assert sb.session_flying({"flying": {"id": "d4075b92edd2", "issue": "AER-8618"}}) \
+        == "d4075b92edd2"
+    assert sb.session_flying(None) is None
+
+
+def test_want_ours():
+    assert sb.want_ours("ours", False, None, set(), None)
+    assert not sb.want_ours("xplane", False, None, set(), None)
+    assert not sb.want_ours("ours", True, None, set(), None)            # a dry run's hold
+    assert not sb.want_ours("ours", False, "abc", set(), 0.0)           # a session flies
+    assert sb.want_ours("ours", False, "abc", {"abc"}, 0.0)             # ours flies through
+    assert not sb.want_ours("ours", False, None, set(), sb.RETURN_S - 1)  # just ended
+    assert sb.want_ours("ours", False, None, set(), sb.RETURN_S)
+
+
+# ---------------------------------------------------------- the switch ----
+
+PREFS_CUSTOM = """\
+includes:
+  TESSERA_CONFIG: connections/tessera.yaml
+
+enabled:
+  XPLANE: true
+  DEMO: false
+  FLIGHTPLAN: true
+"""
+XPLANE_CUSTOM = """\
+xplane:
+    ipaddress: 10.110.10.167  # bench-only
+    crossfill:
+        enabled: true
+"""
+
+
+@pytest.fixture
+def bench(tmp_path):
+    """The shipped preferences and xplane config with the Beelink's kind of
+    overlays, and the switch lines added as install adds them."""
+    conn = tmp_path / "connections"
+    conn.mkdir()
+    shutil.copy(os.path.join(SHIPPED, "preferences.yaml"), tmp_path / "preferences.yaml")
+    shutil.copy(os.path.join(SHIPPED, "connections", "xplane.yaml"), conn / "xplane.yaml")
+    shutil.copy(os.path.join(SHIPPED, "connections", "mavlink.yaml"), conn / "mavlink.yaml")
+    (tmp_path / "preferences.yaml.custom").write_text(
+        sb.insert_after(PREFS_CUSTOM, "enabled:", sb.PREFS_BLOCK))
+    (conn / "xplane.yaml.custom").write_text(
+        sb.insert_after(XPLANE_CUSTOM, "xplane:", sb.XPLANE_BLOCK))
+    return str(tmp_path / "preferences.yaml"), str(conn / "xplane.yaml")
+
+
+def test_install_lines_load_as_xplane(bench):
+    prefs, xp = bench
+    assert sb.effective(prefs, xp) == sb.expected("xplane") == {
+        "GUIDANCE": False, "MAVLINK": False, "udp_in": 49001, "autopilot": True}
+    x = cfg.load_file(xp)[0]["xplane"]
+    assert x["ipaddress"] == "10.110.10.167" and x["crossfill"]["enabled"] is True
+
+
+def test_the_switch_round_trips(bench):
+    prefs, xp = bench
+    before = sb.read(prefs + ".custom"), sb.read(xp + ".custom")
+    changed = sb.write_position("ours", prefs, xp)
+    assert sorted(changed) == ["GUIDANCE", "MAVLINK", "enabled", "udp_in"]
+    assert sb.effective(prefs, xp) == {"GUIDANCE": True, "MAVLINK": True, "udp_in": 49011,
+                                       "autopilot": False}
+    assert sb.write_position("ours", prefs, xp) == []        # nothing to restart for
+    sb.write_position("xplane", prefs, xp)
+    assert (sb.read(prefs + ".custom"), sb.read(xp + ".custom")) == before
+
+
+def test_a_file_without_the_lines_is_refused(bench, tmp_path):
+    prefs, xp = bench
+    sb.write_file(prefs + ".custom", PREFS_CUSTOM)
+    with pytest.raises(KeyError):
+        sb.write_position("ours", prefs, xp)
+
+
+def test_a_switch_that_would_not_load_is_put_back(bench):
+    prefs, xp = bench
+    text = sb.read(xp + ".custom")
+    # a hand edit after install: the tagged line now sits under another block
+    broken = text.replace("    udp_in: 49001  # sitlbench\n", "") \
+        + "    nav:\n        udp_in: 49001  # sitlbench\n"
+    sb.write_file(xp + ".custom", broken)
+    with pytest.raises(RuntimeError):
+        sb.write_position("ours", prefs, xp)
+    assert sb.read(xp + ".custom") == broken
+    assert sb.effective(prefs, xp)["GUIDANCE"] is False
+
+
+def test_the_mavlink_overlay_is_an_inner_loop_and_nothing_else(tmp_path):
+    shutil.copy(os.path.join(SHIPPED, "connections", "mavlink.yaml"), tmp_path / "mavlink.yaml")
+    (tmp_path / "mavlink.yaml.custom").write_text(
+        sb.MAVLINK_OVERLAY.format(tty="/home/pyefis/sitlbench/ttyFC"))
+    m = cfg.load_file(str(tmp_path / "mavlink.yaml"))[0]["mavlink"]
+    assert m["type"] == "serial" and m["port"] == "/home/pyefis/sitlbench/ttyFC"
+    opts = m["options"]
+    assert opts["inner_loop"] is True
+    for k in ("airspeed", "groundspeed", "gps", "ahrs", "accel", "pressure", "autopilot"):
+        assert opts[k] is False, k
+
+
+def test_the_parameters_parse():
+    p = dict(sb.params_of("tools/sitl_bench/sitlbench.parm"))
+    assert p["SERVO3_FUNCTION"] == 1.0 and p["TECS_SPDWEIGHT"] == 0.0
+    assert p["PTCH_RATE_FF"] == pytest.approx(1.35914)
+
+
+def test_the_map_writes_no_throttle_and_no_flaps():
+    text = sb.read("tools/sitl_bench/xplane_plane.json")
+    body = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    import json
+    names = set(json.loads(body)) - {"settings"}
+    assert names == set(clutch.CLUTCHED)
