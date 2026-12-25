@@ -169,6 +169,9 @@ class db_item(object):
         self._tol = 100  # Time to live in milliseconds.  Any older and quality is bad
         self.timestamp = time.time()
         self.aux = {}
+        # aux name -> the value a shipped init file set it to, while it still
+        # holds that value (STALLPROF1): see owner_aux.
+        self.shipped_aux = {}
         self.callbacks = []
         self.writers = []  # plugins that have written this key, in order
         self.written = False  # a value or quality-flag write has happened
@@ -261,6 +264,18 @@ class db_item(object):
         except KeyError:
             log.error("No aux {0} for {1}".format(name, self.description))
             raise
+
+    # The aux value when the owner set it, else None: None too while it holds
+    # the value the package's own copy of an init file gives it (default.ini's
+    # IAS.Vs = 45, an example airplane's), which may not set a limit
+    # (STALLPROF1, AER-8909).  Any other value counts, from the owner's edit
+    # of a shipped file, a file the package does not ship (the configurator's
+    # aircraft.ini) or a write.
+    def owner_aux(self, name):
+        value = self.aux.get(name)
+        if name in self.shipped_aux and self.shipped_aux[name] == value:
+            return None
+        return value
 
     def send_callbacks(self):
         self._call_each(self.key, _ITEM_VALUE)
@@ -578,10 +593,8 @@ def expand_key(key):
     return [e["key"] + dot + aux for e in entries]
 
 
-# Set initial values from an initialization file: KEY = value, or
-# KEY.aux = value, one per line, # for a comment.  A key may be named with a
-# database variable, so one line sets a limit on every cylinder there is.
-def load_init_file(filename):
+def _init_lines(filename):
+    """(key, value) for each setting in an init file, keys expanded."""
     with open(filename, "r") as f:
         for line in f.readlines():
             l = line.strip()
@@ -589,7 +602,48 @@ def load_init_file(filename):
                 x = l.split("=")
                 if len(x) >= 2:
                     for key in expand_key(x[0].strip()):
-                        write(key, x[1].strip())
+                        yield key, x[1].strip()
+
+
+def shipped_init_file(template):
+    """The package's own copy of an init file named as in the gateway
+    config ("{CONFIG}/init_data/default.ini"), or None when it ships none."""
+    prefix = "{CONFIG}/"
+    if not template.startswith(prefix):
+        return None
+    import importlib.resources as ir
+    try:
+        f = ir.files("fixgw.config").joinpath(template[len(prefix):])
+        return f.as_posix() if f.is_file() else None
+    except (ModuleNotFoundError, OSError):
+        return None
+
+
+def _same(a, b):
+    try:
+        return float(a) == float(b)
+    except (TypeError, ValueError):
+        return str(a) == str(b)
+
+
+# Set initial values from an initialization file: KEY = value, or
+# KEY.aux = value, one per line, # for a comment.  A key may be named with a
+# database variable, so one line sets a limit on every cylinder there is.
+# `shipped` is the package's copy of the same file (shipped_init_file): an
+# aux line that still says what it says is marked a shipped default
+# (db_item.owner_aux), which may not set a limit.
+def load_init_file(filename, shipped=None):
+    defaults = dict(_init_lines(shipped)) if shipped else {}
+    for key, value in _init_lines(filename):
+        write(key, value)
+        if "." not in key:
+            continue
+        name, aux = key.split(".", 1)
+        item = __database[name]
+        if key in defaults and _same(defaults[key], value):
+            item.shipped_aux[aux] = item.aux.get(aux)
+        else:
+            item.shipped_aux.pop(aux, None)
 
 
 def add_item(entry):

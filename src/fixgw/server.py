@@ -319,7 +319,7 @@ def main_setup():
             filename = fn.format(CONFIG=config_path)
             log.info("Setting Initial Values - {}".format(filename))
             try:
-                database.load_init_file(filename)
+                database.load_init_file(filename, shipped=database.shipped_init_file(fn))
             except Exception as e:
                 log.error(
                     "Problem setting initial values from configuration - {0}".format(e)
