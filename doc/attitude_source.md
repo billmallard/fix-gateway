@@ -7,8 +7,9 @@ section 9.1, "Source selection for position, then attitude and air data", whose
 decision (a) reserves `AHRSn*` for attitude and (f) puts attitude after position.
 The position half is `doc/position_source.md` (SRC5a, #313).
 
-Read against `dev` at `09a30237`. Three questions are Bill's (section 8), each
-with a recommendation. Until he rules, every number and level below is a
+Read against `dev` at `09a30237`. Second edition, folding in Safety and
+Compliance's review of the first (fix-gateway#695, changes C1 to C6). Three
+questions are Bill's (section 8), each with a recommendation. Until he rules, every number and level below is a
 proposal. Section 9 is the 9.1 block, drafted for Architecture to open on
 MAOS-DESIGN. Section 10 lists the build items.
 
@@ -24,13 +25,22 @@ controller's. The EFIS's attitude is on the glass.
   the flight controller's attitude cannot be shown, because `ROLL`, `PITCH` and
   `HEAD` have no selector. With this design, the glass changes to the flight
   controller's attitude within one update. A white advisory, "ATT SOURCE
-  CHANGED", says so, and the source label reads "AHRS 2".
+  CHANGED", says so, and the source label reads "AHRS 2". When the EFIS's AHRS
+  comes back, the glass does not move back on its own. A white "AHRS 1
+  AVAILABLE" says it is back once it has agreed with AHRS 2 for 10 s, and the
+  pilot moves it back with one press (C1).
 - **The EFIS's AHRS drifts 8 deg in roll and its flags stay valid.** Today nothing
   annunciates, and only the pilot's scan of the standby catches it. With this
   design, about 3 s after the difference passes 6 deg, both sources stay where
   they are and an amber "ROLL MISCOMP" comes up. The pilot checks the standby and
   switches to the source that agrees with it, with one press. The gateway cannot
   tell which source is wrong, so it never picks one.
+
+Both cases assume a standby attitude indicator in the primary field of view,
+independent of the gateway: the FHA's assumptions A1 and A2. It is the third
+opinion that tells the pilot which source is right, and AC 23.1311-1C para
+8.3.2(d) makes it the condition for flying on one remaining AHRS (section 8, Q2).
+This record does not replace it.
 
 ## 2. Inventory: who can give a second attitude, heading or position
 
@@ -136,8 +146,20 @@ in `connections/compute.yaml`:
 
 - **Healthy:** `PITCH` and `ROLL` (for heading, `HEAD`) written and not old, bad
   or failed. There is no fix type to test.
-- **Priority** best first, and **settle** 10 s before returning to a better slot,
-  as position does.
+- **Priority** best first. Automatic moves **away** from an unhealthy slot at
+  once, as position does.
+- **Automatic never moves back on flags alone** (C1). No attitude source but
+  CAN-FIX reports a meaningful validity flag (section 2.3, item 4). A unit that
+  browned out and restarted its filter writes good flags while it is still
+  converging. The position rule, "healthy for `settle` seconds", would put that
+  attitude on the glass in IMC: selection of the misleading source, the lanes
+  brief's LANE-1b, Catastrophic for attitude. So a better slot is offered, not
+  taken. Once it has read **agree** against the slot in use (section 5) for the
+  whole settle window of 10 s, a latched advisory "AHRS *n* AVAILABLE" says so.
+  The pilot's one press moves the glass. While that pair reads unavailable or
+  not independent, nothing is offered. The position select keeps its current
+  rule. `groupSelect` gains an option for this: a return gate naming a verdict
+  key (ATTSRC3).
 - **No slot healthy:** the select holds the slot in use, whose own flags say why.
   A single-AHRS install behaves as it does today.
 - Each change of `ATTUSED` or `HDGUSED` raises a latched advisory, as `POSCHG`
@@ -167,12 +189,19 @@ each slot, attitude, heading and position alike:
 
 | Field | Where it comes from | Default |
 |---|---|---|
-| `unit` | The source's config: the name of the physical box | The plugin's connection name, so two plugins are two units unless the installation says otherwise |
-| `simulated` | The plugin's class, never the config: `xplane`, `fgfs`, `demo` and `data_playback` are simulated; no config can make them real | false for every hardware plugin |
+| `unit` | The device's own identity where it reports one (a CAN-FIX node id; for mavlink, the board uid in `AUTOPILOT_VERSION`, if ArduPilot fills it, to be confirmed in ATTSRC4), which wins over the config; otherwise the source's config: the name of the physical box | **Two slots from the same plugin class are one unit** unless each names a distinct `unit`. Independence is asserted, never defaulted (C3) |
+| `simulated` | The plugin's class: `xplane`, `fgfs`, `demo` and `data_playback` are always simulated, and no config makes them real. A hardware plugin's config may set `simulated: true`, one way only. The bench profile sets it on `mavlink`, because ArduPilot SITL reaches the gateway through that class | false for a hardware plugin |
 | `shares` | The source's config: other units it depends on (`shares: [fc1]` for a gpsd that is the controller's GPS on a second port) | none |
 
 Two slots are **independent** only when neither is simulated, their units differ,
 and neither names the other's unit in `shares`. These rules are built in:
+
+- **A second connection to the same box is the same unit.** The lanes brief
+  (section 6) names the realistic case: the flight controller's second telemetry
+  UART on a second `mavlink` connection. Under the default above, those two
+  slots are one unit until the installer names two units, and the board uid, if
+  ArduPilot sends one, overrules a wrong name. The same applies to FGCMON
+  (below), whose writer-name check has the same gap today.
 
 - **A unit's own slots depend on each other.** mavlink's attitude and its position
   slot are one unit. The inner loop's attitude is the same unit as mavlink's slot.
@@ -254,13 +283,29 @@ comparator stage:
 | 4 | not independent | Every other configured slot is dependent on the one in use, or simulated (section 4) |
 
 **A dead comparator cannot read as agreement.** It stops writing, its keys age
-old within 1 s, and the glass and CAS treat an old verdict as unavailable. A
-verdict key that was never written (an older gateway) shows nothing.
+old within 1 s, and the glass and CAS annunciate an old verdict as unavailable
+**whatever the configuration** (C6). Only the comparator knows how many slots are
+configured, and a dead one cannot say. So a single-AHRS install on the new
+database whose comparator dies shows it, which is the honest answer. A key that
+is **absent** (an older gateway) still shows nothing. A key that the database
+holds but nothing ever wrote ages old from its creation, so a stage that never
+loads also reads unavailable after 1 s.
+
+**On the glass, 3 and 4 look the same:** "compare unavailable" (C6). In an
+aircraft whose two slots are dependent, a second-UART install for example, 4
+means the comparator protects nothing. Shown as nothing, it would look the same
+as agree. The key keeps the two apart for logs and the bench.
+
+**Agree draws nothing.** No green "COMPARE OK": a positive cue invites a lighter
+scan of the standby, and a false agree would then cost more than a missed
+detection.
 
 **Power-up test** (redundant lanes brief, condition (b); CERT13c): at start, before
 its first verdict, the stage runs the rule on a planted pair inside itself: an
 offset just over each threshold and one just under. Until both give the expected
-answer, every axis reads 3. The bus is never touched.
+answer, every axis reads 3. The bus is never touched. It tests the rule's code,
+not its wiring: a stage configured to read the wrong keys passes it. ATTSRC4
+adds a load-time check that each compared key's writer matches its slot claim.
 
 ### 5.4 Thresholds and persistence, and their sources
 
@@ -269,7 +314,25 @@ answer, every axis reads 3. The bus is never touched.
 | Pitch | difference > 5 deg | 2 s | Threshold: Garmin G1000 Pilot's Guide for the Cessna Citation Mustang, 190-00494-01 Rev. B, Appendix A page A-2, "PIT MISCOMP: Difference in pitch sensors is > 5º". Persistence: the guide states none. 2 s is FGCMON's shipped `AP MISCOMPARE` persistence, a decision D5 cue (`doc/flight_guidance.md` section 9.6 item 2; `monitor.py:65`), not a published figure |
 | Roll | difference > 6 deg | 2 s | Threshold: same page, "ROLL MISCOMP: Difference in roll sensors is > 6º". Persistence as pitch |
 | Heading | difference > 6 deg + half the bank; no alert past 20 deg of bank | 60 s; 120 s if the bank passed 6 deg during it | AC 23.1311-1C (2011-11-17) para 8.8.4a (1) to (5): "6 degrees plus one half of the bank angle ... The alert function can be disabled at a bank angle greater than 20 degrees ... An alert is provided if the condition exceeds 60 seconds, but it allows two minutes for a turn error". The G1000 guide's figure (> 6 deg, page A-2) is the level-flight case of it |
-| Position | horizontal distance > the sum of the two slots' reported 95% horizontal accuracy (`GPSnACCURACY_HORIZ`) | 10 s | **No published threshold found.** AC 20-138D with Changes 1 and 2 recommends "cross-checks of GNSS sensor data against independent position sources" (para at corpus line 1264, again at 4180) and gives no number. The rule uses only each receiver's own stated bound: past their sum, at least one receiver is outside its own 95% figure. 10 s is the select's settle time, not from a source. Unavailable while either slot reports no accuracy. **Bill's to rule** |
+| Position | horizontal distance > the sum of the two slots' 95% horizontal accuracy (`GPSnACCURACY_HORIZ`), **only where each writer states its figure is a 95% radius** | 10 s | **No published threshold found.** AC 20-138D with Changes 1 and 2 recommends "cross-checks of GNSS sensor data against independent position sources" (para at corpus line 1264, again at 4180) and gives no number. The rule is derived, not published: past the sum of two 95% radii, at least one receiver is outside its own figure. 10 s is the select's settle time, not from a source. Unavailable while either slot reports no accuracy, or reports one of unstated confidence (C5) |
+
+**Which accuracy figures are 95% today: none** (C5). The rule is sound only if each
+figure is a 95% radius. A one-sigma figure taken as 95% makes the sum too tight,
+which is a nuisance caution (the lanes brief's condition (c)). An inflated figure
+hides a real divergence. The writer register's datum cells for `GPS1ACCURACY_HORIZ`
+say:
+
+| Writer | Its statistic | Where it is stated |
+|---|---|---|
+| `gpsd` | Unknown: TPV `eph`, else the radius of `epx` and `epy`; gpsd 3.25's gpsd_json(5) calls the certainty of all three unknown, "guessed to be 95 %, may be 50 %, one or two sigma" | `plugins/gpsd/__init__.py:109-116`; register datum cell |
+| `mavlink` | Unstated: `GPS_RAW_INT.h_acc`, unscaled. MAVLink names no statistic; ArduPilot names one-sigma where it sends and RMS where it stores, and passes u-blox hAcc through; SITL sends a constant 300 mm | `plugins/mavlink/Mav.py:335-342`; register datum cell (ACC2) |
+| `demo` | A constant 30 ft | register datum cell |
+| `navigator_adapter`, `garmin_gnx375`, `xplane`, `fgfs` | No accuracy written | the register's writer list |
+
+So under this rule `CMPPOS` reads unavailable on every shipped source. It
+becomes useful only once a receiver's writer states a 95% figure with its source,
+for example a GNX 375 HFOM if its interface documents one. That is ATTSRC5's
+precondition, and the number is Bill's to rule then, not now.
 
 **Sources searched for the attitude and heading figures:** AC 23.1311-1C (para 8.3.2
 asks for "an AHRS with appropriate comparator", with no figure; 8.8.4 is the heading
@@ -336,15 +399,18 @@ position slots.
 | FGCMON `AP MISCOMPARE` (#621) | `ROLL`, `PITCH` | The inner loop's `ILAROLL`, `ILAPITCH` | `APMISCMP`; "AP MISCOMPARE", "HANDS ON THE CONTROLS" | Warning (D5): the autopilot is steering on its own |
 | Cross-lane, CERT13c (#304) | This lane's canonical keys | The peer lane's lane-tagged copies, one version older accepted | CERT13c's keys, per axis | Bill's, under CERT13c |
 
-All three use `fixgw.compare`: the same average, the same threshold table, the
-same persistence and the same states. They differ only in their inputs and in
-the level of their CAS line.
+All three use `fixgw.compare`: the same average, the same persistence logic,
+the same states and the same power-up test. Each user has **its own threshold
+row** (C4). The rule is shared, not the numbers:
 
-- **A change to FGCMON:** `AP MISCOMPARE` uses 5 deg on both axes today
-  (`monitor.py:64`). Under one table, roll goes to 6 deg and pitch stays at 5.
-  The replay's worst filtered roll difference, 7.5 deg for 0.6 s, does not trip
-  either. That is part of Q3. FGCMON's altitude-datum drift (100 ft,
-  `monitor.py:66`) is the inner loop's own and stays in guidance.
+| User | Pitch | Roll | Heading | Persistence | Why |
+|---|---|---|---|---|---|
+| This record | 5 deg | 6 deg | AC 23.1311-1C 8.8.4a | 2 s; heading 60 s / 120 s | A display comparator between two AHRS: the G1000's case |
+| FGCMON `AP MISCOMPARE` | 5 deg | **5 deg, unchanged** | - | 2 s | A coupled autopilot steering on its own attitude, ruled at 5 deg under D5 (`monitor.py:64`). The G1000 figure is for a display pair, and no nuisance evidence asks to loosen it: xp3 trips at neither value |
+| CERT13c | Bill's, under CERT13c | | | | |
+
+- FGCMON's altitude-datum drift (100 ft, `monitor.py:66`) is the inner loop's own
+  and stays in guidance.
 - **One fault, two lines.** When the flight controller is an AHRS slot and the
   autopilot is engaged, one bad attitude source can raise both "ROLL MISCOMP" and
   "AP MISCOMPARE". CAS shows both, because they say different things: one says
@@ -362,36 +428,65 @@ and which stays on the glass?**
 *Recommendation:* the source in use stays on the glass, and an amber caution names
 the axis ("ROLL MISCOMP"). The label shows which source is in use ("AHRS 1").
 Switching to the other is one press. The pilot checks the standby and flies the
-source that agrees with it. *Why:* with two sources, nothing on board can tell
-which is wrong. Safety and Compliance accepted pilot arbitration against the
+source that agrees with it. Switching does not clear the caution: it stays up
+until the two sources agree again. This rests on the independent standby
+attitude of section 1 (FHA A1, A2), the only third opinion on board. *Why:*
+with two sources, nothing on board can tell which is wrong. Safety and Compliance accepted pilot arbitration against the
 standby, without automatic isolation, in the redundant lanes brief (section 6,
 AER-5947). The G1000 also annunciates a miscompare in a window of its own and
 gives the pilot the AHRS1 and AHRS2 softkeys to switch (Garmin 190-00494-01,
-pages A-2 and A-3).
+pages A-2 and A-3). A drift sitting at the threshold will cycle an unlatched
+caution every few seconds. A minimum on-time for the caution is a look question
+for Bill, with ATTSRC7.
 
 **Q2. Is attitude switched automatically on a failure, as position is, or by the
 pilot?**
-*Recommendation:* automatically, but only on a failure the source itself reports
-(old, bad, failed or silent), with a latched advisory "ATT SOURCE CHANGED".
-The pilot's pin always wins, and a miscompare never switches anything. *Why:*
-AC 23.1311-1C para 8.3.2(d) asks that an AHRS failure "be annunciated to the
-pilot, and the pilot must be able to select the non-failed AHRS". The G1000 "may
-make some sensor selections automatically" on certain failures (page A-3).
-Automatic replaces a red X with a working attitude within one update. *Side
-effect:* if automatic lands on the flight controller's own attitude while the
-autopilot is engaged, `AP MISCOMPARE` loses its independent source.
-Recommendation: the autopilot stays engaged and shows a caution, "AP MON NOT
-INDEPENDENT". This is the same check FGCMON already makes at engage (section 4).
+*Recommendation:* **away** automatically, but only on a failure the source itself
+reports (old, bad, failed or silent), with a latched advisory "ATT SOURCE
+CHANGED". **Back** only by the pilot's press, offered by "AHRS *n* AVAILABLE"
+once the returning source has agreed for 10 s (section 3.3, C1). The pilot's pin
+always wins, and a miscompare never switches anything. *Why:* AC 23.1311-1C para
+8.3.2(d) asks that an AHRS failure "be annunciated to the pilot, and the pilot
+must be able to select the non-failed AHRS". The G1000 "may make some sensor
+selections automatically" on certain failures (page A-3). Automatic replaces a
+red X with a working attitude within one update. Returning on flags alone could
+put a still-converging attitude, flagged good, on the glass.
+
+*Side effect:* if automatic lands on the flight controller's own attitude while
+the autopilot is engaged, the autopilot and the glass steer and show one EKF, and
+`AP MISCOMPARE` has nothing independent to compare. The rest of para 8.3.2(d)
+covers this case: it "may be acceptable ... to drive both the autopilot and the
+PFD from a single AHRS as long as an AHRS independent attitude display ... is
+located in the primary maximum field of view", and "For aircraft that do not have
+an independent attitude indicator, when one AHRS fails, the autopilot should be
+manually or automatically disengaged." Recommendation, **on the condition that
+the independent standby of section 1 is installed** (FHA A1, A2):
+- The autopilot stays engaged, because disengaging changes nothing about what it
+  senses.
+- A caution, "AP MON NOT INDEPENDENT", stays up for as long as the condition
+  holds. It cannot be acknowledged away.
+- The user documentation gives the procedure: cross-check the standby, and be
+  ready to disconnect (ATTSRC4, beside the miscompare procedure).
+
+This is the same check FGCMON already makes at engage (section 4).
 
 **Q3. The levels.**
-*Recommendation:* a miscompare is a **caution**, unlatched, clearing 2 s after the
-sources agree again. "Compare unavailable" is an **advisory**, shown only where
-two sources are configured. "Not independent" is shown only on the bench. A
-source change is an **advisory**, latched until acknowledged. `AP MISCOMPARE`
-stays a **warning** (D5), and its roll threshold moves to 6 deg to match the one
-table. Nothing locks the pilot out or switches anything (AER-6245). The
-thresholds and persistences are section 5.4's, including the position rule,
-which has no published source.
+*Recommendation:*
+- A miscompare is a **caution**, unlatched, clearing 2 s after the sources agree
+  again.
+- "Compare unavailable" is an **advisory**. It shows wherever two sources are
+  configured, for not independent (4) as well as unavailable (3), and wherever a
+  verdict key has gone old, whatever the configuration (C6).
+- A source change, and "AHRS *n* AVAILABLE", are **advisories**, latched until
+  acknowledged.
+- "AP MON NOT INDEPENDENT" is a **caution** (Q2).
+- `AP MISCOMPARE` stays a **warning** at 5 deg on both axes, as D5 ruled (C4).
+  Moving its roll trip would be a re-ruling of D5, and this record does not ask
+  for one.
+- Nothing locks the pilot out or switches anything (AER-6245).
+
+The attitude and heading thresholds are section 5.4's. The position number is not
+asked yet: no shipped receiver states a 95% figure (C5).
 
 ## 9. Draft 9.1 block (for Architecture to open on MAOS-DESIGN)
 
@@ -411,15 +506,22 @@ which has no published source.
 > | `PITCH`, `ROLL`, `ALAT`, `ROT`, `YAW`, `ALONG`, `ANORM`; `HEAD` | Unchanged meaning; the selected slot's values, flags copied | compute's selects: **one writer each** |
 > | `CMPPITCH`, `CMPROLL`, `CMPHEAD`, `CMPPOS` | `int` 0-4, `tol` 1000: 0 none configured, 1 agree, 2 miscompare, 3 unavailable, 4 not independent | compute's comparator stage (`fixgw.compare`): **one writer each** |
 >
-> **Frozen decisions** (pending): (a) heading has its own selector on the
-> attitude slots' numbers; (b) automatic selection acts only on a source's own
-> failure flags, never on a miscompare (Q2); (c) independence is declared at load
-> (`unit`, `simulated` by plugin class, `shares`), never inferred, and a
-> dependent pair reports 4, never 1; (d) one comparison rule (`fixgw.compare`)
-> for this, FGCMON's `AP MISCOMPARE` and CERT13c, with the thresholds and
-> persistences of the record's section 5.4 (Q3); (e) a miscompare annunciates
-> and selects nothing (Q1); (f) the verdict keys have a `tol`, a power-up test
-> and an unavailable state, so a dead comparator never reads as agreement.
+> **Frozen decisions** (pending):
+> - (a) Heading has its own selector on the attitude slots' numbers.
+> - (b) Automatic selection moves away only on a source's own failure flags,
+>   never on a miscompare. It moves back only by the pilot, offered once the
+>   returning slot has agreed for the settle time (Q2).
+> - (c) Independence is declared at load, never inferred: `unit`, with the
+>   device's own identity winning and one plugin class one unit by default;
+>   `simulated` by plugin class, or set one way in config. A dependent pair
+>   reports 4, never 1.
+> - (d) One comparison rule (`fixgw.compare`) for this record, FGCMON's
+>   `AP MISCOMPARE` and CERT13c, with a threshold row per user. The record's
+>   section 5.4 is this record's row, and `AP MISCOMPARE` keeps D5's (Q3).
+> - (e) A miscompare annunciates and selects nothing (Q1).
+> - (f) The verdict keys have a `tol`, a power-up test and an unavailable state.
+>   An old verdict is annunciated as unavailable whatever the configuration, so a
+>   dead comparator never reads as agreement.
 >
 > Version skew: a pyEfis that does not know `ATTUSED` or `CMP*` reads the
 > canonical keys as before and shows no comparator. A new pyEfis on an older
@@ -436,15 +538,23 @@ Drafted for `BACKLOG.md`. Each needs Bill's answers first, except ATTSRC2.
 | Item | Size | What | Depends on |
 |---|---|---|---|
 | ATTSRC2 | S (defect) | mavlink writes `HEAD` magnetic (true + `MAGVAR`, `laws.py:55`'s sign), as the catalogue says, checked on SITL; and the register's mavlink `on_loss` cell "writes_zero" for `ROLL`, `PITCH` and `HEAD` is checked against `Mav.py:179-183`, whose comment says nothing is written at connect, and corrected | none |
-| ATTSRC3 | M | The `AHRSn` database block and the attitude and heading selects; `ahrs_slot` in mavlink, onspeed, stratux, rpi_bno055, dynon and demo; the sims' key maps; `ATTSRC`/`HDGSRC` in `state_persist`; the source-change advisories; the register's `kind: slot` rows | the 9.1 block; ATTSRC2 for heading |
+| ATTSRC3 | M | The `AHRSn` database block and the attitude and heading selects; `ahrs_slot` in mavlink, onspeed, stratux, rpi_bno055, dynon and demo; the sims' key maps; `ATTSRC`/`HDGSRC` in `state_persist`; the source-change advisories; the register's `kind: slot` rows; `groupSelect`'s return gate, which offers a better slot instead of returning to it (section 3.3), its "AVAILABLE" advisory waiting on ATTSRC4's verdict | the 9.1 block; ATTSRC2 for heading |
 | ATTSRC3b | S | CAN-FIX map rows gain a `node:` filter, so two CAN-FIX units take two slots | ATTSRC3 |
-| ATTSRC4 | M | `fixgw.compare` and the comparator stage for `CMPPITCH`, `CMPROLL` and `CMPHEAD`: the slot claim's `unit`, `simulated` and `shares`; the power-up test; the CAS lines; `replay.py` turned into its test against xp3; the pilot procedure in the user documentation (check the standby, fly the source that agrees, one press to switch) | ATTSRC3 |
-| ATTSRC5 | S | `CMPPOS` on the same module, the position rule as Bill rules it | ATTSRC4 |
-| ATTSRC6 | S | guidance's `AP MISCOMPARE` moves onto `fixgw.compare` (roll 6 deg), and `_independence` reads the slot claims; "AP MON NOT INDEPENDENT" if Q2 is ruled so | ATTSRC4 |
-| ATTSRC7 | M (pyEfis) | The glass: the source label, the four comparator states per axis, and the one-press switch writing `ATTSRC` and `HDGSRC`. The look is Bill's | ATTSRC4 |
+| ATTSRC4 | M | `fixgw.compare` and the comparator stage for `CMPPITCH`, `CMPROLL` and `CMPHEAD`, with a threshold row per user; the slot claim's `unit` (device identity first, one plugin class one unit by default; confirm whether ArduPilot fills `AUTOPILOT_VERSION`'s uid), `simulated` (class, or one way in config) and `shares`; the power-up test and the load-time wiring check; the CAS lines; `replay.py` turned into its test against xp3; the user documentation: the miscompare procedure (check the standby, fly the source that agrees, one press to switch; switching does not clear the caution) and the "AP MON NOT INDEPENDENT" procedure (cross-check the standby, be ready to disconnect). The first flights run the comparator log-only, states recorded and no CAS line, and the nuisance rate on real sensors is measured before the cue is enabled | ATTSRC3 |
+| ATTSRC5 | S | `CMPPOS` on the same module. Precondition: at least one receiver's writer states a 95% horizontal figure with its source (none does today, section 5.4); then Bill rules the number | ATTSRC4; a 95% figure |
+| ATTSRC6 | S | guidance's `AP MISCOMPARE` moves onto `fixgw.compare` with its own row (5 deg on both axes, unchanged), and `_independence` reads the slot claims; "AP MON NOT INDEPENDENT", held while the condition holds, if Q2 is ruled so | ATTSRC4 |
+| ATTSRC7 | M (pyEfis) | The glass: the source label; per axis, the caution and one "compare unavailable" for states 3 and 4 and for an old key; nothing drawn for agree; the "AVAILABLE" offer and the one-press switch writing `ATTSRC` and `HDGSRC`. The look, and a minimum on-time for the caution, are Bill's | ATTSRC4 |
 
 CERT13c (#304) changes scope: its comparator becomes a user of `fixgw.compare`,
 and its peer lane a `unit`. Its own definition of done is otherwise unchanged.
 
 Out of scope, as the item says: air data (`ADCn*`, the next stage), blending
 sources, and `quorum`.
+
+**Flagged, not analysed:** the flight controller's EKF and the Stratux AHRS both
+lean on GPS. Jamming is visible: Stratux goes silent, and the compare reads
+unavailable. Whether spoofing could bias two GPS-aided attitudes alike, so that
+they agree while both are wrong, is not analysed here.
+
+**FHA credit is not taken here.** Safety and Compliance writes the FHA edition
+once ATTSRC4 lands with its tests (their review of #695).
