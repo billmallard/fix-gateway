@@ -353,7 +353,9 @@ CLAIMS = {
 # the holder, so two of the granted writers never write one slot in one
 # gateway.  The grant is closed, like CLAIMED_WRITERS: a new live position
 # source is a ruling.  The sims write a slot too, and are not live writers.
-SLOT_WRITERS = ("gpsd", "mavlink", "navigator_adapter")
+# avionicsduino: Bill, 2026-12-25 (fix-gateway#687, AVDPOS1), the board's GPS
+# writes the slot its connection config names.
+SLOT_WRITERS = ("avionicsduino", "gpsd", "mavlink", "navigator_adapter")
 SLOT_KEYS = dict.fromkeys(SLOT_OF, SLOT_WRITERS)
 
 
@@ -412,6 +414,8 @@ def module_of(repo, rel):
         if parts[0] == "tools":
             return "tools"
         if "config" in parts:
+            if "avionicsduino" in parts:
+                return "avionicsduino"
             stem = os.path.splitext(parts[-1])[0]
             return {"map": "canfix", "two_lane_map": "canfix", "fix_fgfs": "fgfs"}.get(stem, stem)
         return parts[-2] if len(parts) > 1 else parts[0]
@@ -1050,6 +1054,8 @@ def yaml_writes(path, catalog, rel):
     except Exception:
         return []
     out = []
+    if "/config/avionicsduino/" in "/" + rel:
+        return avionicsduino_writes(root, catalog)
     canfix = "canfix" in rel
     base = path[:-len(rel)] if path.endswith(rel) else ROOT
 
@@ -1078,6 +1084,34 @@ def yaml_writes(path, catalog, rel):
                                     "yaml:" + "/".join(trail[-2:] + [k.value])))
     if root is not None:
         rec(root, [])
+    return out
+
+
+def avionicsduino_writes(root, catalog):
+    """An AvionicsDuino mapfile's `inputs` (bus -> database, AVDPOS1): a row's
+    `fixid` is a write of that key, and its `position` a write of that group
+    key in each position slot, since the connection's `position_slot` picks
+    the slot (fixgw.plugins.avionicsduino.mapping)."""
+    out = []
+    top = root.value if isinstance(root, yaml.MappingNode) else []
+    for k, v in top:
+        if k.value != "inputs" or not isinstance(v, yaml.SequenceNode):
+            continue
+        for row in v.value:
+            if not isinstance(row, yaml.MappingNode):
+                continue
+            for rk, rv in row.value:
+                if not isinstance(rv, yaml.ScalarNode):
+                    continue
+                if rk.value == "fixid":
+                    keys = [rv.value]
+                elif rk.value == "position" and rv.value in POSITION_GROUP:
+                    keys = [slot_key(n, rv.value) for n in range(1, POSITION_SLOTS + 1)]
+                else:
+                    continue
+                for key in keys:
+                    if key in catalog:
+                        out.append((rv.start_mark.line + 1, key, "yaml:inputs/" + rk.value))
     return out
 
 

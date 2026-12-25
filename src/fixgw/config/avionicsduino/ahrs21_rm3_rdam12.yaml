@@ -74,12 +74,11 @@ inputs:
 
   # ID 30, 10 Hz: ground speed in km/h.
   - { canid: 30, field: gs_kmh, position: GS, converter: kmh2kt }
-  # ID 30 GNSS altitude AMSL (ft): not mapped.  ALT is the indicated
-  # (baro) altitude and GPS_ELLIPSOID_ALT is height above the ellipsoid.
-  # It would be the slot's TALT (position: TALT), but its datum needs a
-  # recording first.  Until then the slot's TALT is never written, so TALT
-  # fails while the position select uses this slot.
-  # - { canid: 30, field: alt_msl_ft, position: TALT }
+  # ID 30 GNSS altitude AMSL (ft): the slot's TALT, the height that comes
+  # with the receiver's position (a slot's TALT has its LAT's writers,
+  # tests/arch).  Not ALT, the indicated (baro) altitude, nor
+  # GPS_ELLIPSOID_ALT, the height above the ellipsoid.
+  - { canid: 30, field: alt_msl_ft, position: TALT }
 
   # ID 34, 5 Hz: UTC time and satellites in view.  No date keys.
   - { canid: 34, field: hour, fixid: TIMEZH }

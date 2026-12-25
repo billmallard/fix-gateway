@@ -12,9 +12,9 @@
 # 7 keys.
 
 AGL: {canfix: above_ground, mavlink: above_home}
-ALT: {canfix: indicated, demo: msl, dynon: indicated, fgfs: indicated, grand_rapids_eis: indicated, mavlink: indicated, onspeed: indicated, rpi_bmp085: indicated, stratux: pressure, xplane: indicated}
+ALT: {avionicsduino: indicated, canfix: indicated, demo: msl, dynon: indicated, fgfs: indicated, grand_rapids_eis: indicated, mavlink: indicated, onspeed: indicated, rpi_bmp085: indicated, stratux: pressure, xplane: indicated}
 GPS_ACCURACY_HORIZ: {demo: assumed, gpsd: unstated, mavlink: unstated}
 GPS_ACCURACY_SPEED: {gpsd: unstated, mavlink: unstated}
 GPS_ACCURACY_VERTICAL: {gpsd: unstated, mavlink: unstated}
-HEAD: {canfix: magnetic, demo: unrecorded, dynon: magnetic, fgfs: magnetic, mavlink: 'true', rpi_bno055: magnetic, stratux: unrecorded, xplane: magnetic}
-TRACK: {demo: unrecorded, fgfs: 'true', gpsd: 'true', mavlink: 'true', navigator_adapter: 'true', xplane: 'true'}
+HEAD: {avionicsduino: magnetic, canfix: magnetic, demo: unrecorded, dynon: magnetic, fgfs: magnetic, mavlink: 'true', rpi_bno055: magnetic, stratux: unrecorded, xplane: magnetic}
+TRACK: {avionicsduino: 'true', demo: unrecorded, fgfs: 'true', gpsd: 'true', mavlink: 'true', navigator_adapter: 'true', xplane: 'true'}

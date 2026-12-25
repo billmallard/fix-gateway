@@ -100,7 +100,8 @@ def test_a_slot_key_takes_only_the_granted_position_sources():
     assert ckw.check_baseline(reg, {}) == []
     reg["GPS1LAT"]["writers"].append("aaa")
     assert ckw.check_settings(reg) == [
-        "GPS1LAT: aaa writes a position slot that grants only gpsd, mavlink, navigator_adapter; "
+        "GPS1LAT: aaa writes a position slot that grants only avionicsduino, gpsd, mavlink, "
+        "navigator_adapter; "
         "a new source needs its own ruling, then a change to SLOT_WRITERS in "
         "tools/check_key_writers.py"]
     assert ckw.check_baseline(reg, {})[0].startswith("GPS1LAT: 3 live writers")
@@ -109,7 +110,8 @@ def test_a_slot_key_takes_only_the_granted_position_sources():
         "GPS1LAT: 2 live writers (gpsd, mavlink), and it is not on the baseline; it is a "
         "position slot key, written by the one source the config puts on the slot "
         "(fixgw.position.claim_slot); mark it `kind: slot` in writers.yaml.  SLOT_WRITERS "
-        "grants only gpsd, mavlink, navigator_adapter, and another source needs its own ruling"]
+        "grants only avionicsduino, gpsd, mavlink, navigator_adapter, and another source needs "
+        "its own ruling"]
     reg = {"LAT": {"units": "deg", "kind": "slot", "writers": ["gpsd", "mavlink"]}}
     assert ckw.check_settings(reg)[0].startswith(
         "LAT: writers.yaml marks it `kind: slot`, and only the position slot keys")
@@ -233,6 +235,37 @@ def test_an_undeclared_write_fails_and_names_the_fix(tmp_path):
     assert len(fails) == 1
     assert "VS: aaa writes it (src/fixgw/plugins/aaa/__init__.py:2)" in fails[0]
     assert "declare it in src/fixgw/database/writers.yaml and add the roadmap 9.1 block" in fails[0]
+
+
+AVD_MAP = "src/fixgw/config/avionicsduino/probe.yaml"
+
+
+def test_an_avionicsduino_mapfile_mapping_lat_fails(tmp_path, catalog):
+    # AVDPOS1 (fix-gateway#687): the scan reads AvionicsDuino mapfiles.  A row
+    # naming LAT is a second writer beside the position select; before the
+    # scan read them, this reported nothing.
+    root = tree(tmp_path, {AVD_MAP: "inputs:\n  - { canid: 36, field: lat_deg, fixid: LAT }\n"})
+    writes = ckw.scan_writes(root, catalog)
+    assert [(w["key"], w["module"], w["line"]) for w in writes] == [("LAT", "avionicsduino", 2)]
+    register = {"LAT": {"units": "deg", "writers": ["compute"]}}
+    fails = ckw.check_register(catalog, writes, {}, register)
+    assert [f for f in fails if f.startswith("LAT: avionicsduino writes it (%s:2)" % AVD_MAP)]
+
+
+def test_an_avionicsduino_position_row_writes_every_slot(tmp_path, catalog):
+    # `position: LAT` lands on the slot the connection names, so the scan
+    # counts it as a write of each slot's key.
+    root = tree(tmp_path, {AVD_MAP: "inputs:\n  - { canid: 36, field: lat_deg, position: LAT }\n"
+                                    "  - { canid: 20, field: roll_rad, fixid: ROLL }\n"})
+    keys = sorted(w["key"] for w in ckw.scan_writes(root, catalog))
+    assert keys == ["GPS1LAT", "GPS2LAT", "GPS3LAT", "ROLL"]
+
+
+def test_the_scan_reads_the_shipped_avionicsduino_mapfile(catalog):
+    writes = [w for w in ckw.scan_writes(ROOT, catalog) if w["module"] == "avionicsduino"]
+    keys = {w["key"] for w in writes}
+    assert {"ROLL", "HEAD", "GPS1LAT", "GPS3TRACK"} <= keys
+    assert not keys & {"LAT", "LONG", "GS", "TRACK", "GPS_SATS_VISIBLE"}
 
 
 def test_a_wrapper_and_a_module_constant_are_writes(tmp_path):

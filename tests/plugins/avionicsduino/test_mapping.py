@@ -190,6 +190,8 @@ def test_ground_speed_kmh_to_knots(database):
     m = shipped()
     feed(m, 30, f32(4500.0, 185.2))
     assert value(database, "GPS1GS") == pytest.approx(100.0, abs=1e-3)
+    # the same frame's GNSS altitude is the slot's height, never ALT
+    assert value(database, "GPS1TALT") == pytest.approx(4500.0)
 
 
 def test_utc_time_and_satellites(database):
