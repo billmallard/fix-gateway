@@ -787,9 +787,10 @@ floor, Vne less 10 kt, the three cautions and the 15 kt miscompare. Each is a se
 
 - **The limits.** The minimum is k x Vs x sqrt(n), n = 1/cos(bank), with the stall speed and k
   that NAV's bank floor gates on (4.5), one setting each (`stall_vs_kias`, `stall_k`, 1.3), so the
-  two agree on how near the stall the airplane is. With no stated stall speed the protection is
-  off and logs it: a shipped default must never set a limit. The maximum is the profile's `Vne`
-  less 10 kt. `AP MIN SPEED` and `AP MAX SPEED`, cautions, show within 5 kt of a limit.
+  two agree on how near the stall the airplane is. The stall speed is the larger of
+  `stall_vs_kias` and the profile's `IAS` `Vs` and `Vs0`; the maximum is the profile's `Vne` less
+  10 kt. A side with no speed is off and the log says which and why. A shipped default never sets
+  a limit: a value the package's own init file gives is ignored (STALLPROF1, AER-8909). `AP MIN SPEED` and `AP MAX SPEED`, cautions, show within 5 kt of a limit.
 - **The action.** Every cycle the vertical target is bounded by the vertical speed that takes the
   speed to the limit in 10 s on pitch at today's power: total energy at fixed power moves slowly
   beside what pitch trades, so the rate is today's plus V / g times the speed's rate now less the

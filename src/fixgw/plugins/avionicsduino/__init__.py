@@ -21,6 +21,10 @@
 #
 # Their ids (10-60, 11-bit) sit in CAN-FIX's node-alarm range, so this
 # plugin needs its own CAN interface: never the canfix plugin's bus.
+#
+# Its GPS position goes to the position slot the connection names
+# (position_slot, GPS<n>LAT and the rest), which compute's position select
+# copies into LAT, LONG and the other position keys (SRC5a, AVDPOS1).
 
 import threading
 import time
@@ -29,6 +33,7 @@ from collections import OrderedDict
 import can
 
 import fixgw.plugin as plugin
+from fixgw import position
 
 from . import mapping
 from . import protocol
@@ -43,6 +48,7 @@ KNOWN_OPTIONS = {
     "rdam_altitude",
     "rdam_vertical_speed",
     "smoothing_tau",
+    "position_slot",
     "CONFIGPATH",
 }
 
@@ -132,12 +138,15 @@ class Plugin(plugin.PluginBase):
             "rdam_vertical_speed": bool(config.get("rdam_vertical_speed", False)),
         }
         mapfilename = config["mapfile"].format(CONFIG=config.get("CONFIGPATH", ""))
+        self.slot = position.parse_slot(config)
         self.mapping = mapping.Mapping(
             mapfilename,
             self.log,
             options=options,
             smoothing_tau=config.get("smoothing_tau", 0.0),
+            position_slot=self.slot,
         )
+        self.holds_slot = False
         self.bus = None
         self.thread = MainThread(self)
         self.recvcount = 0
@@ -155,6 +164,15 @@ class Plugin(plugin.PluginBase):
             d["last_seen"] = time.monotonic()
 
     def run(self):
+        # The first source to start takes the slot for the process; with
+        # another source on it, this board writes no position.
+        if self.mapping.has_position():
+            refused = position.open_slot(self, self.name, self.slot)
+            if refused:
+                self.log.error(refused)
+                self.mapping.drop_position()
+            else:
+                self.holds_slot = True
         kwargs = {}
         if self.bitrate is not None:
             kwargs["bitrate"] = self.bitrate
@@ -175,11 +193,15 @@ class Plugin(plugin.PluginBase):
         if self.bus is not None:
             self.bus.shutdown()
             self.bus = None
+        if self.holds_slot:
+            position.release_slot(self.slot, self)
+            self.holds_slot = False
 
     def get_status(self):
         x = OrderedDict()
         x["CAN Interface"] = self.interface
         x["CAN Channel"] = self.channel
+        x["Position Slot"] = self.slot if self.holds_slot else "not written"
         x["Received Frames"] = self.recvcount
         x["Decoded Writes"] = self.mapping.write_count
         x["Ignored Frames"] = self.recvignorecount

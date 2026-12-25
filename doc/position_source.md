@@ -38,7 +38,10 @@ gateway or in pyEfis reads a slot key except the select.
 
 Each source's connection config names its slot with `position_slot`, 1 to 3,
 default 1: `gpsd`, `mavlink` (under `options`), `navigator_adapter`,
-`garmin_gnx375`, `demo` and `stratux` (no default: none means no slot). The sims write a slot through their key maps (d):
+`garmin_gnx375`, `avionicsduino`, `demo` and `stratux` (no default: none means
+no slot). The AvionicsDuino mapfile names a
+position row with `position: LAT`, written to the configured slot; a `fixid:`
+naming a group or slot key is refused at load (AVDPOS1). The sims write a slot through their key maps (d):
 the shipped `xplane.yaml` and `fix_fgfs.xml` name `GPS1LAT` and the rest, and
 naming `GPS2` keys there puts the sim in slot 2.
 
@@ -48,8 +51,8 @@ install keeps its position until its file is updated.
 
 Two sources on one slot would be two writers of every key in it. The first
 source to start takes the slot for the process (`fixgw.position.claim_slot`);
-another logs an error naming the holder and writes no position. mavlink and
-navigator_adapter keep writing their other keys; gpsd, which writes nothing
+another logs an error naming the holder and writes no position. mavlink,
+navigator_adapter and avionicsduino keep writing their other keys; gpsd, which writes nothing
 else, stops; demo refuses to start.
 
 `stratux` writes its ownship report to the `STX` block

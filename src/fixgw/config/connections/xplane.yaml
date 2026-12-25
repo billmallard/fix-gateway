@@ -233,12 +233,13 @@ xplane:
     tank_unusable: ~/makerplane/pyefis/config/aircraft_profile.json
 
     # FIX -> X-Plane named-dataref writes (DREF), sent on change and re-asserted
-    # every rref_resubscribe seconds and when the sim comes back. The nav-source
-    # selector's XPHSISRC (= NAVSRC via the compute plugin, identity map) drives
+    # every rref_resubscribe seconds and when the sim comes back. NAVSRC drives
     # X-Plane's pilot HSI source, so the sim's native autopilot tracks whatever
-    # source the EFIS has selected.
+    # source the EFIS has selected. [dataref, {code: value}] sends an index key
+    # in X-Plane's numbering: NAVSRC already matches HSI_source_select (0=NAV1,
+    # 1=NAV2, 2=GPS) and a second GPS (3) goes to X-Plane's one GPS (PROV3).
     dataref_writes:
-        XPHSISRC: sim/cockpit2/radios/actuators/HSI_source_select_pilot
+        NAVSRC: [sim/cockpit2/radios/actuators/HSI_source_select_pilot, {0: 0, 1: 1, 2: 2, 3: 2}]
 
     # ---------------------------------------------------------------------
     # X-Plane as the autopilot source (AFC2, doc/autopilot_keys.md). The
