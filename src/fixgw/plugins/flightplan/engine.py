@@ -1841,7 +1841,7 @@ class Engine:
                 lat, lon = dto_staged[1], dto_staged[2]
             else:
                 raise _Reject(RAIM_NO_WPT_REASON)
-        self.raim_request = {"ident": ident, "lat": lat, "lon": lon, "slot": slot, "utc": utc}
+        self.raim_request = {"point": Point(lat, lon, ident), "slot": slot, "utc": utc}
 
     def _raim_slot(self, ident):
         """The slot named ident: the first from the active leg on, else the

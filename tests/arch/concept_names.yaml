@@ -7,8 +7,13 @@
 # (CONCEPT1, AER-7294).  A class whose fields hold an ident (`id`, `ident`,
 # `fix_id` or `icao`) and both `lat` and `lon` is a waypoint shape whatever its
 # name, and fails unless it is listed by name or under `exempt` (CONCEPT2,
-# AER-8410).  `exempt` holds the shapes that are not waypoints; its names are
-# not guarded, so a name ending with one is not caught.
+# AER-8410).  Its fields are its annotated names, its `__slots__` and what its
+# `__init__` sets on `self` (CONCEPTINIT1, AER-8911).  A dict literal with those
+# keys is one too, named for where it is built (`Engine.ask`, `<module>`), or
+# for the guarded class whose method builds it (`Point.to_dict` is a Point).
+# A dict is never listed by name, only under `exempt`.  `exempt` holds the
+# shapes that are not fixgw's waypoints (reference or foreign formats); its
+# names are not guarded, so a name ending with one is not caught.
 #
 # Adding a file, or a name, is a one-line edit, and it is an architecture change:
 # ORG-018 has INTEGRATOR hold a PR that extends this list for review.
@@ -26,3 +31,8 @@ PathFix: [src/fixgw/plugins/flightplan/raim_predict.py]
 # Not waypoints: the sim/ reference shapes, per the same ruling.
 exempt:
   Fix: [src/fixgw/sim/cifp.py]
+  # X-Plane's own plan-entry format, compared field for field with what X-Plane
+  # reads back; listed per Bill's ruling on CONCEPTINIT1 (2026-12-25, fix-gateway #686).
+  _leg: [src/fixgw/plugins/xplane/crossfill.py]
+  expected_plan: [src/fixgw/plugins/xplane/crossfill.py]
+  xfpl_block: [src/fixgw/plugins/xplane/crossfill.py]

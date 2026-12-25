@@ -194,14 +194,14 @@ def airports(perf, state, sampler, candidates, step_nm):
     """The candidates in reach (step 7), nearest first, each with its true
     bearing, distance in nm and arrival height above its field in ft.
 
-    ``candidates``: rows with ``ident``, ``lat``, ``lon``, ``elev_ft`` and
-    ``runway_ft``.  Raises NoTerrain when unknown terrain lies on the path to
+    ``candidates``: rows with ``point`` (the flightplan engine's ``Point``:
+    ident and position), ``elev_ft`` and ``runway_ft``.  Raises NoTerrain when unknown terrain lies on the path to
     a candidate before the path is under the arrival height, the ring's rule
     for a radial."""
     if not candidates:
         return []
-    brg = np.array([geo.bearing_deg(state.lat, state.lon, c["lat"], c["lon"]) for c in candidates])
-    far = np.array([geo.distance_nm(state.lat, state.lon, c["lat"], c["lon"]) for c in candidates])
+    brg = np.array([geo.bearing_deg(state.lat, state.lon, c["point"].lat, c["point"].lon) for c in candidates])
+    far = np.array([geo.distance_nm(state.lat, state.lon, c["point"].lat, c["point"].lon) for c in candidates])
     k = int(math.ceil(far.max() / step_nm)) + 1
     dist = np.minimum(np.arange(k + 1)[None, :] * step_nm, far[:, None])
     h = profile(perf, state, brg, dist)
@@ -226,5 +226,5 @@ def airports(perf, state, sampler, candidates, step_nm):
             continue                          # no reach on its bearing, or short
         out.append(dict(c, brg_true=float(brg[r]), dist_nm=float(far[r]),
                         arrive_ft=float(arrive)))
-    out.sort(key=lambda a: (a["dist_nm"], a["ident"]))
+    out.sort(key=lambda a: (a["dist_nm"], a["point"].id))
     return out
