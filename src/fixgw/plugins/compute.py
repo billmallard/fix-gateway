@@ -388,6 +388,33 @@ def maxFunction(inputs, output, require_leader):
     return func
 
 
+# Which input is the fullest: the 1-based position in `inputs` of the
+# greatest value among those written, valid and above their own `above` aux
+# point, or 0 when none is.  An input whose aux point is unset never counts.
+# FUELXFER, the fullest tank above its lowWarn, which CAS names on a tank's
+# FUEL n LOW line (FUELMM3, AER-8928).  A tie goes to the lower position.
+# The output carries no flags: an input that cannot be trusted is left out,
+# and with none left the answer is 0, "no tank to name".
+def fullestFunction(inputs, output, above, require_leader):
+    def func(key, value, parent):
+        if not quorum.leader and require_leader:
+            return  # Only the leader can do calculations
+        best, best_value = 0, None
+        for n, each in enumerate(inputs, 1):
+            item = parent.db_get_item(each)
+            v = parent.db_read(each)
+            limit = item.get_aux_value(above)
+            if not item.written or v[2] or v[3] or v[4] or limit is None:
+                continue
+            if v[0] > limit and (best_value is None or v[0] > best_value):
+                best, best_value = n, v[0]
+        o = parent.db_get_item(output)
+        if o.value[0] != best or not o.written:
+            o.set(best, old=False, bad=False, fail=False)
+
+    return func
+
+
 # Determines the min of the inputs and writes that to output
 def minFunction(inputs, output, require_leader):
     vals = {}
@@ -1685,6 +1712,7 @@ class Plugin(plugin.PluginBase):
             "average": averageFunction,
             "sum": sumFunction,
             "max": maxFunction,
+            "fullest": fullestFunction,
             "min": minFunction,
             "span": spanFunction,
             "xte": xteFunction,
@@ -1718,6 +1746,13 @@ class Plugin(plugin.PluginBase):
                         function["inputs"],
                         function["output"],
                         function["multiplier"],
+                        req_lead,
+                    )
+                elif fname == "fullest":
+                    f = aggregate_functions[fname](
+                        function["inputs"],
+                        function["output"],
+                        function.get("above", "lowWarn"),
                         req_lead,
                     )
                 elif fname == "set":
