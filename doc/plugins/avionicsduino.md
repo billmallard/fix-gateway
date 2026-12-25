@@ -36,7 +36,7 @@ layouts. It has not been run against a recording of a live installation.
 | 20 | AHRS | `ROLL`, `PITCH` | roll arrives in radians (to degrees); pitch in degrees |
 | 22 | AHRS | `ALAT`, `ANORM` | m/s² to g. `ANORM` is load factor, +1 in level flight |
 | 24 | AHRS | `GPS<n>TRACK` | -180..+180 to 0..360 (true) |
-| 30 | AHRS | `GPS<n>GS` | km/h to kt |
+| 30 | AHRS | `GPS<n>GS`, `GPS<n>TALT` | km/h to kt; GNSS altitude above MSL, ft |
 | 34 | AHRS | `TIMEZH`, `TIMEZM`, `TIMEZS`, `GPS<n>SATS_VISIBLE` | UTC |
 | 36, 37 | AHRS | `GPS<n>LAT`, `GPS<n>LONG` | degrees |
 | 28 | remote | `HEAD` | magnetic, 0..360 |
@@ -46,7 +46,7 @@ layouts. It has not been run against a recording of a live installation.
 | 60 | RDAM | `CURRNT` | bus current, A |
 | 46 | RDAM | `ALT`, `VS` | **off by default**, see below |
 
-Not written: GNSS altitude and vertical speed, humidity, the UTC date, wind,
+Not written: GNSS vertical speed, humidity, the UTC date, wind,
 density altitude, battery current, and the engine channels (manifold pressure,
 CHT, oil, EGT, AFR) and EMS ids. They are decoded, but either no FIX key
 exists, the source does not state the unit, or another plugin owns the key.
@@ -60,8 +60,7 @@ position select copies one slot into `LAT`, `LONG`, `GS`, `TRACK` and the
 `GPS_*` qualifiers, so this plugin never writes those. A mapfile row maps them
 with `position: LAT` instead of `fixid:`. A `fixid:` naming a position key or
 a `GPS<n>` slot key is refused at load, as `BARO` is, so an edited mapfile
-from before the slots must be updated. The GNSS altitude is not mapped, so the
-slot's `TALT` is never written, and `TALT` fails while the select uses it.
+from before the slots must be updated.
 
 ## ID 46: altitude and vertical speed
 
