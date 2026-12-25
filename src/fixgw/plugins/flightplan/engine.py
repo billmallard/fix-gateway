@@ -61,6 +61,14 @@
 #  The needle measures from that course line, TO/FROM follows the geometry
 #  and nothing sequences until the pilot cancels it (OBS OFF) or activates
 #  something else: Garmin's rule, Bill's ruling on packet AER-6048.
+#
+#  FUELRING4 (fix-gateway#681; pyEfis docs/fuel_range_rings.md sections 3.2
+#  and 7, Bill's ruling of 2026-12-25 on packet AER-8899) gives the plan its
+#  flight rules and its alternate (FPLCMD RULES, ALTN): the fuel plugin picks
+#  the reserve from them. The engine has no navdata, so the panel resolves
+#  the alternate's ident and sends its position, as for a direct-to. Both are
+#  persisted with the plan and cleared with it, and nothing the engine flies
+#  depends on them.
 
 import calendar
 import math
@@ -69,11 +77,17 @@ import time
 from fixgw import command_line, geo
 
 # The FPLCMD verbs, one Engine._dispatch branch each.
-VERBS = ("ACT", "DTO", "DTOX", "SUSP", "RESUME", "SCALE", "OBS", "RAIM")
+VERBS = ("ACT", "DTO", "DTOX", "SUSP", "RESUME", "SCALE", "OBS", "RAIM", "RULES", "ALTN")
 
 # The verbs that activate the plan, or a direct-to: each starts an automatic
 # RAIM prediction (RAIM3). RAIM itself changes nothing the engine flies.
 ACTIVATING_VERBS = ("ACT", "DTO", "DTOX")
+
+# --- FPLRULES (FUELRING4) -------------------------------------------------
+RULES_UNSET = 0
+RULES_VFR = 1
+RULES_IFR = 2
+RULES_WORDS = {"VFR": RULES_VFR, "IFR": RULES_IFR}
 
 # --- FPLfTYPE -------------------------------------------------------------
 TYPE_UNKNOWN = 0
@@ -727,6 +741,9 @@ class Engine:
         self.obs_available = bool(config.get("obs_available", True))
         # RAIM3: False when the database has no RAIM keys to answer on.
         self.raim_available = bool(config.get("raim_available", True))
+        # FUELRING4: False when the database has no FPLRULES/FPLALTN* keys;
+        # RULES and ALTN are then refused as an older engine refuses them.
+        self.rules_available = bool(config.get("rules_available", True))
         # The last accepted FPLCMD RAIM, for the plugin to run: a dict
         # (ident, lat, lon, slot, utc), or None. Set by handle_command only.
         self.raim_request = None
@@ -745,6 +762,11 @@ class Engine:
         # FPLAPRID) moved into the segment table in RS1.
         self.aprtype = ""
         self.dbcyc = ""
+
+        # FUELRING4: the flight's rules (RULES_*) and its alternate, a Point
+        # or None. They belong to the plan, not to what is flown.
+        self.rules = RULES_UNSET
+        self.altn = None
 
         self.mode = "NONE"       # NONE | LEG | DIRECT
         self.suspended = False
@@ -835,6 +857,10 @@ class Engine:
         path terminator is not in PT_SUPPORTED (PA4), or the segment table
         does not describe the slots (RS1, segment_integrity_reason)."""
         _check_route(waypoints, segments)
+        if not waypoints:
+            # The plan cleared: its rules and alternate go with it (FUELRING4).
+            self.rules = RULES_UNSET
+            self.altn = None
         old_route = self.route
         self.route = list(waypoints)
         self.segments = list(segments)
@@ -934,6 +960,8 @@ class Engine:
             "seq": self.seq,
             "aprtype": self.aprtype,
             "dbcyc": self.dbcyc,
+            "rules": self.rules,
+            "altn": self.altn.to_dict() if self.altn else None,
             "mode": self.mode,
             "suspended": self.suspended,
             "obs_crs": self.obs_crs,
@@ -975,6 +1003,10 @@ class Engine:
         self.seq = d.get("seq")
         self.aprtype = d.get("aprtype", "")
         self.dbcyc = d.get("dbcyc", "")
+        # A file from before FUELRING4 has no rules and no alternate.
+        self.rules = d.get("rules", RULES_UNSET)
+        altn = d.get("altn")
+        self.altn = Point.from_dict(altn) if altn else None
         self.mode = d.get("mode", "NONE")
         self.suspended = d.get("suspended", False)
         # A file from before OBS2 has no OBS course: not in OBS. Nor is a
@@ -1403,6 +1435,10 @@ class Engine:
             self._cmd_scale(arg)
         elif verb == "OBS":
             self._cmd_obs(arg, position)
+        elif verb == "RULES":
+            self._cmd_rules(args)
+        elif verb == "ALTN":
+            self._cmd_altn(args)
         else:
             raise _Reject("PARSE")
 
@@ -1839,6 +1875,71 @@ class Engine:
             self.scale_manual = mapping[arg]
         else:
             raise _Reject("PARSE")
+
+    def _cmd_rules(self, args):
+        """RULES VFR|IFR (FUELRING4): the flight's rules, for the reserve.
+        Anything else is PARSE; only clearing the plan unsets them."""
+        if not self.rules_available or len(args) != 1 or args[0].upper() not in RULES_WORDS:
+            raise _Reject("PARSE")
+        self.rules = RULES_WORDS[args[0].upper()]
+
+    def _cmd_altn(self, args):
+        """ALTN <ident> <lat> <lon> (FUELRING4): the alternate, its position
+        as the panel resolved it (deg, north and east positive). A bare ALTN
+        removes it. A missing or unreadable field, or a position off the
+        globe, is PARSE and leaves the alternate as it was."""
+        if not self.rules_available:
+            raise _Reject("PARSE")
+        if not args:
+            self.altn = None
+            return
+        if len(args) != 3:
+            raise _Reject("PARSE")
+        try:
+            lat, lon = float(args[1]), float(args[2])
+        except ValueError:
+            raise _Reject("PARSE")
+        # NaN fails both comparisons, so it is refused here too.
+        if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+            raise _Reject("PARSE")
+        self.altn = Point(lat, lon, args[0])
+
+    def _destination_index(self):
+        """FPLDESTIDX (FUELRING4): the slot FPLDESTDIS measures to, or None
+        when it measures to no slot -- no plan, an off-route direct-to (its
+        fix is not in the plan), a vector leg (no distance at all), or the
+        missed being flown (the destination is behind). A plan fact: it
+        does not depend on the position being good."""
+        if not self.route:
+            return None
+        if self.mode == "DIRECT" and not self.act_leg:
+            return None
+        if self._on_vector_leg():
+            return None
+        return self._destination_slot()
+
+    def flight_outputs(self):
+        """FPLRULES, FPLALTN*, FPLALTNDIS and FPLDESTIDX (FUELRING4), with
+        their `fail` flags: the alternate's position fails with no
+        alternate, and its distance (great circle, from the destination
+        slot) with no alternate or no destination slot."""
+        dest = self._destination_index()
+        altn = self.altn
+        altn_dis = None
+        if altn is not None and dest is not None:
+            wp = self.route[dest - 1]
+            altn_dis = geo.distance_nm(wp.lat, wp.lon, altn.lat, altn.lon)
+        return {
+            "rules": self.rules,
+            "altn": altn.id if altn else "",
+            "altn_lat": altn.lat if altn else 0.0,
+            "altn_lon": altn.lon if altn else 0.0,
+            "altn_fail": altn is None,
+            "altn_dis": altn_dis if altn_dis is not None else 0.0,
+            "altn_dis_fail": altn_dis is None,
+            "dest_idx": dest or 0,
+            "dest_idx_fail": dest is None,
+        }
 
     # ------------------------------------------------------------------
     # Per-cycle guidance update

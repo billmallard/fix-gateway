@@ -1750,6 +1750,10 @@ FPL9TYPE: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightpl
 FPLACTLEG: {units: '', writers: [flightplan]}
 FPLACTSEG: {units: '', writers: [flightplan]}
 FPLALERT: {units: '', writers: [flightplan]}
+FPLALTN: {units: '', writers: [flightplan]}
+FPLALTNDIS: {units: nM, writers: [flightplan]}
+FPLALTNLAT: {units: deg, datum: 'geodetic degrees as the panel sent them with FPLCMD ALTN, from its nav data', writers: [flightplan]}
+FPLALTNLON: {units: deg, datum: 'geodetic degrees as the panel sent them with FPLCMD ALTN, from its nav data', writers: [flightplan]}
 FPLAPR: {units: '', writers: [flightplan]}
 FPLAPRTYPE: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan], readers: {flightplan: optional}, handoff: 'staging: FPLSEQ, written last'}
 FPLCDI: {units: '', writers: [flightplan], readers: {compute: 'optional: select GPSCDI'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to GPSCDI'}}
@@ -1760,6 +1764,7 @@ FPLCRS: {units: deg, writers: [flightplan], readers: {compute: 'optional: select
 FPLDBCYC: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan], readers: {flightplan: optional, xplane: 'optional: the CYCLE line of the plan sent to X-Plane, else the sim''s own (crossfill.py)'}, handoff: 'staging: FPLSEQ, written last'}
 FPLDESTDIS: {units: nM, writers: [flightplan]}
 FPLDESTETE: {units: s, writers: [flightplan], readers: {fuel: 'requires: FUELDEST (doc/fuel_computer.md section 6)'}, on_invalid: {fuel: 'flags_output: FUELDEST carries its flags, and fails while it was never written'}}
+FPLDESTIDX: {units: '', writers: [flightplan]}
 FPLFRLAT: {units: deg, datum: geodetic degrees from the engine's nav data, writers: [flightplan]}
 FPLFRLON: {units: deg, datum: geodetic degrees from the engine's nav data, writers: [flightplan]}
 FPLHOLDCOMMIT: {units: '', writers: [flightplan]}
@@ -2180,6 +2185,7 @@ FPLREMETE: {units: s, writers: [flightplan]}
 FPLRTE: {units: '', writers: [fpl_exchange], handoff: 'staging: FPLRTESEQ, written last'}
 FPLRTEDONE: {units: '', pyefis: [pyefis/flightplan], readers: {fpl_exchange: 'optional: the pilot''s answer to a route string'}}
 FPLRTESEQ: {units: '', writers: [fpl_exchange]}
+FPLRULES: {units: '', writers: [flightplan]}
 FPLS100ENT: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan], readers: {flightplan: optional}, handoff: 'staging: FPLSEQ, written last'}
 FPLS100EXT: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan], readers: {flightplan: optional}, handoff: 'staging: FPLSEQ, written last'}
 FPLS100FIRST: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan], readers: {flightplan: optional, fpl_exchange: 'optional: the loaded plan''s segments (fpl.loaded_plan), for the EFB download and the xplane crossfill'}, handoff: 'staging: FPLSEQ, written last'}

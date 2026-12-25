@@ -65,6 +65,11 @@ automatically on activation, route commit and approach arm (``RAIMAUTO``, an
 advisory on ``FPLMSG`` when it is unavailable). ``RAIMDATAAGE`` is the
 almanac's age, failed with no pack. A prediction advises: it never changes
 FPLAPR or FPLINTEG.
+
+FUELRING4 (fix-gateway#681) adds the plan's flight rules and alternate
+(``FPLCMD RULES``/``ALTN``, published as ``FPLRULES``, ``FPLALTN``,
+``FPLALTNLAT``/``FPLALTNLON`` and ``FPLALTNDIS``) and the destination slot,
+``FPLDESTIDX``, for the fuel plugin's reserve.
 """
 
 import json
@@ -96,6 +101,9 @@ ACCURACY_KEYS = ("GPS_ACCURACY_HORIZ", "GPS_ACCURACY_VERTICAL")
 GNSS_PACK = os.path.join("gnss", "current", "gnss.json")
 #: The RAIM3 output keys; a database without them turns RAIM off.
 RAIM_KEYS = ("RAIMPRED", "RAIMPREDID", "RAIMPREDT", "RAIMPREDOUT", "RAIMAUTO", "RAIMDATAAGE")
+#: FUELRING4's keys: the flight rules, the alternate and the destination
+#: slot. A database without them turns RULES and ALTN off.
+FLIGHT_KEYS = ("FPLRULES", "FPLALTN", "FPLALTNLAT", "FPLALTNLON", "FPLALTNDIS", "FPLDESTIDX")
 #: get_status()'s words for the last automatic prediction.
 RAIM_STATUS_WORDS = {raim_predict.RAIM_NONE: "no plan", raim_predict.RAIM_COMPUTING: "computing",
                      raim_predict.RAIM_AVAILABLE: "available", raim_predict.RAIM_UNAVAILABLE: "unavailable:",
@@ -180,6 +188,11 @@ class MainThread(threading.Thread):
             self.log.warning("flightplan: no RAIM keys in the database, so RAIM prediction is off "
                              "(FPLCMD RAIM answers 'RAIM N/A DATABASE'). The installed "
                              "database/flightplan.yaml predates RAIM3; merge the .dist beside it")
+        self.flight_keys = _has_keys(parent, FLIGHT_KEYS)
+        if not self.flight_keys:
+            self.log.warning("flightplan: no FPLRULES/FPLALTN keys in the database, so the flight rules "
+                             "and the alternate are off (FPLCMD RULES and ALTN answer 'PARSE'). The "
+                             "installed database/flightplan.yaml predates FUELRING4; merge the .dist beside it")
         if self.state_range_gap is not None:
             self.log.error(
                 f"flightplan: the database declares FPLSTATE {self.state_range_gap}, "
@@ -199,6 +212,7 @@ class MainThread(threading.Thread):
                 "hal_nm": cfg.get("hal_nm", {"enr": 2.0, "term": 1.0, "lnav": 0.3}),
                 "obs_available": self.state_range_gap is None,
                 "raim_available": self.raim_keys,
+                "rules_available": self.flight_keys,
             }
         )
 
@@ -607,6 +621,7 @@ class MainThread(threading.Thread):
         out = self.engine.update(lat_t[0], lon_t[0], gs, magvar, position_ok, fix_type_ok, accuracy_nm, now, alt_ft,
                                  position_time=self._position_time(), integrity_monitored=monitored)
         self._write_outputs(out)
+        self._write_flight()
         self._write_turn_ta(self.engine.turn_anticipations(gs, magvar), out["act_leg"], now)
         self._maybe_persist()
         # RAIM3: an approach arming starts a prediction. Only from no
@@ -705,6 +720,21 @@ class MainThread(threading.Thread):
             self._dest_missing = True
             self.log.warning("flightplan: no FPLDESTDIS/FPLDESTETE in the database, so the distance to the "
                              "destination is not published (database/flightplan.yaml predates FUELC5)")
+
+    def _write_flight(self):
+        """FPLRULES, FPLALTN*, FPLALTNDIS and FPLDESTIDX (FUELRING4): plan
+        facts, written every cycle (tol 5000) whatever the position, so a
+        restored plan's rules and alternate are back on the bus within a
+        cycle of the restore."""
+        if not self.flight_keys:
+            return
+        f = self.engine.flight_outputs()
+        self._setval("FPLRULES", f["rules"])
+        self._setval("FPLALTN", f["altn"])
+        self._setval("FPLALTNLAT", f["altn_lat"], fail=f["altn_fail"])
+        self._setval("FPLALTNLON", f["altn_lon"], fail=f["altn_fail"])
+        self._setval("FPLALTNDIS", f["altn_dis"], fail=f["altn_dis_fail"])
+        self._setval("FPLDESTIDX", f["dest_idx"], fail=f["dest_idx_fail"])
 
     def _write_outputs(self, out):
         fail = out.get("fail", False)
