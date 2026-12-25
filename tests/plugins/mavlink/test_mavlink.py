@@ -1224,6 +1224,24 @@ def test_send_trims_does_not_send_when_not_leader():
     assert mav.conn.mav.manual_controls == []
 
 
+def test_the_inner_loop_neither_writes_the_trim_keys_nor_sends_them():
+    """TRIMSRC1: with the inner loop the trim keys are the sim's measured
+    trim, so ArduPlane's servo outputs never land in them (GUIDED), and the
+    sim's trim is never sent to ArduPlane as stick input (MANUAL, which the
+    plugin calls TRIM)."""
+    parent = FakeParent()
+    parent.values["TRIMP"] = (93.0, False, False, False, False, False)
+    mav = make_mav(parent=parent)
+    mav.inner_loop = object()
+    mav._outputPitch = -240
+    for mode in ("GUIDED", "TRIM", "GUIDED"):
+        mav._apmode = mode
+        mav.sendTrims()
+
+    assert not [k for k, _v in parent.writes if k.startswith("TRIM")]
+    assert mav.conn.mav.manual_controls == []
+
+
 def test_check_mode_returns_when_not_leader_and_changes_requested_mode(monkeypatch):
     parent = FakeParent()
     parent.quorum.leader = False

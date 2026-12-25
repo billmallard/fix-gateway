@@ -596,6 +596,14 @@ class Mav:
         # Seems like we would need another value to set by operator
         # Maybe a fly by wire button?
 
+        # The inner loop (FGC1) flies ArduPlane in GUIDED and leaves it in
+        # MANUAL, which this plugin calls TRIM. Neither is the trim system:
+        # TRIMP, TRIMR and TRIMY are the trim's measured position (TRIMSRC1),
+        # written by the sim or a sensor, so they are not ArduPlane's servo
+        # outputs here, nor stick input sent to it in MANUAL.
+        if self.inner_loop:
+            return
+
         adj_req = self.parent.db_read("MAVREQADJ")[0]
 
         if not self._apAdjust and adj_req:
