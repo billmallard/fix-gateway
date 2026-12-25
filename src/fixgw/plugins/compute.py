@@ -1305,12 +1305,10 @@ def magvarFunction(inputs, output, require_leader, altitude=None, stand_aside_fo
             state["aside"] = True
             if state["model"] is not None:
                 _publish_model(parent, "", False)  # MAGVAR is no longer the model's
-            if len(_others(o)) < len(o.writers):
-                # The flags are the model's last write, and a simulator's bare
-                # writes keep them: an old position at the handover left
-                # MAGVAR, and TRACKM with it, old all run (MAGV1,
-                # fix-gateway#591).  The item's own expiry still applies.
-                o.old = o.bad = o.fail = o.secfail = False
+            # The model's last flags go with the other writer's first value
+            # write (the database's handover, WOLD1), not here: an old
+            # position at the handover had left MAGVAR, and TRACKM with it,
+            # old all run (MAGV1, fix-gateway#591).
             parent.log.info("magvar: {} comes from {}; the magnetic model stands aside".format(
                 output, ", ".join(_others(o) or sims)))
             return
