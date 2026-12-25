@@ -137,6 +137,10 @@ wind, 8,000 ft, 145 KTAS, 3,400 lb), and ILOOP2 tunes them (section 7).
    - `de_turn = s K_turn (1 / cos(phi_t) - 1)` supplies the turn's extra lift, outside `de_I`.
      Without it the pitch error in a turn is small, `de_I` builds slowly, and the airplane sinks on
      the roll-in and balloons on the roll-out (AERO 7a). ILOOP3's fit gives `K_turn`.
+   - **`q_turn` and `de_turn` are both 0 above 60 deg of bank, and in a recovery while the bank is
+     over 30 deg.** Otherwise `de_turn` would still add the bank limit's 0.155 g of elevator, outside
+     the load-factor shaping, in the overbank where section 4 says not to pull (AERO 3, confirm pass).
+     ILOOP2 tests both cases.
    - `s = (V_ref / IAS)^2` scales with dynamic pressure, with `V_ref` in KIAS (125 KIAS for the
      SR22's cruise). Its clamp comes from the airframe, not a fixed 0.5 to 2: the upper end is at most
      half the pitch loop's gain margin at the fastest speed flown (6 dB), measured by ILOOP3 (AERO 10).
@@ -186,6 +190,9 @@ change that the airplane lags never opens it. In a recovery:
 - **no load factor over 1 g while the bank is over 30 deg**: unload, roll level, then pull, the
   standard nose-low order. The roll-out is ArduPlane's in the first slice, and ROLLIN1's full rate in
   ILOOP4.
+- **at the exit, `theta_I` is set to the `theta_c` the recovery was flying**, so the return to the
+  normal 0.2 g law has no step: section 5's bumpless rule, applied to the recovery boundary (AERO,
+  confirm pass). ILOOP2's target-change bump test covers it.
 That brings LVL from 26 deg nose down to level in about 8 to 10 s at +0.5 g (AERO). The plain 0.1 g
 slew would have taken 27 to 35 s.
 
@@ -249,8 +256,8 @@ hardware releases cannot fade anyway. What a release can still bring is the stan
 flying out of trim: APTRIM1's (D8, 9.9), and the 2026-12-25 loop.
 
 **What the box reports for `AP TRIM`** (S&C 6, AERO 7b, Arch 6). It writes `ILPEFF` in APTRIM1's
-unit and datum: % of the pitch travel from neutral, nose up positive, **unfiltered**, as ArduPlane's
-writer does on #740. The value is `de - de_turn`: the whole commanded elevator, so that at the
+unit and datum, quoted from #740: % of the pitch servo's travel from trim (the servo trim point),
+nose up positive, **unfiltered**, as ArduPlane's writer does there (Arch, confirm pass). The value is `de - de_turn`: the whole commanded elevator, so that at the
 elevator limit it reads the force a release would drop, less the turn's feed-forward, so that a long
 turn does not read as out of trim. Any smoothing is APTRIM1's reader's, so both writers mean the
 same. `de_I` is kept as a diagnostic. On an aircraft, the measured effort (servo current or link
@@ -258,15 +265,28 @@ strain, 9.9) replaces it, and the commanded value becomes a cross-check.
 
 ## 6. Roll, when it moves to us (ROLLIN1)
 
-In the first slice roll is ArduPlane's, and ROLLIN1 (fix-gateway#719) limits its roll rate. When roll
-moves to our core (ILOOP4), these are requirements on it:
+In the first slice roll is ArduPlane's. ROLLIN1 (fix-gateway#719, PR #746) shapes the roll rate in
+the guidance computer, through the existing interface: while rolling in, the bank limit it sends
+moves every 0.1 s; while rolling back, it aims 2 deg of heading per degree of bank ahead on one side
+(`doc/plugins/guidance.md`, "Roll rate"). When roll moves to our core (ILOOP4), so that the 5 deg/s
+command survives the swap, our roll core must (ROLLIN1, AER-8980):
+
+- fly the lateral target at no more than a bank limit that moves every 0.1 s;
+- bank to the limit for a heading error of 2 deg per degree of the limit or more, so at least
+  0.5 deg of bank per degree of error;
+- ask no more than 1 deg of bank per degree of error near the target (the FD's gain), or its bank
+  steps up when the limit opens;
+- roll at 5 deg/s or more, with LVL left at its full rate. ArduPlane meets all four (0.87 deg per
+  degree, and the SR22 rolls at 25 to 30 deg/s).
+
+And from AERO:
 
 - **A turn-rate law, not a fixed heading gain** (AERO 12a): `phi_c = atan(V psi_e / (g tau_psi))`,
-  clamped to the bank limit, with `tau_psi` set from the roll-rate bound at the slowest speed flown.
-  A fixed `K_psi` that is right at 145 KTAS overshoots at 100.
-- The bank command slews at ROLLIN1's settled rate (it starts at about 5 deg/s), in and out, and
-  never steps: any new target starts from the current `phi_c`. LVL and recoveries keep the full
-  rate.
+  clamped to the bank limit. Its small-error gain is `V / (g tau_psi)` deg/deg, so `tau_psi` is
+  chosen to keep that gain between ROLLIN1's 0.5 and 1 over the speed range flown, and scheduled
+  with speed where one value cannot. A fixed `K_psi` that is right at 145 KTAS overshoots at 100.
+- The bank command never steps: any new target starts from the current `phi_c`. The core's own
+  roll-rate limit is no slower than 5 deg/s, so the guidance computer's shaping sets the rate.
 - The flight plan engine's turn lead is computed at the same rate (ROLLIN1 moves it).
 - The aileron law has the shape of step 3, with `K_phi`, `K_p` and a trim integrator. The
   recovery's "unload, roll level, then pull" order and the clamped `q_turn` and `de_turn` (AERO 2,
