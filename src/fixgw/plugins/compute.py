@@ -388,6 +388,33 @@ def maxFunction(inputs, output, require_leader):
     return func
 
 
+# Which input is the fullest: the 1-based position in `inputs` of the
+# greatest value among those written, valid and above their own `above` aux
+# point, or 0 when none is.  An input whose aux point is unset never counts.
+# FUELXFER, the fullest tank above its lowWarn, which CAS names on a tank's
+# FUEL n LOW line (FUELMM3, AER-8928).  A tie goes to the lower position.
+# The output carries no flags: an input that cannot be trusted is left out,
+# and with none left the answer is 0, "no tank to name".
+def fullestFunction(inputs, output, above, require_leader):
+    def func(key, value, parent):
+        if not quorum.leader and require_leader:
+            return  # Only the leader can do calculations
+        best, best_value = 0, None
+        for n, each in enumerate(inputs, 1):
+            item = parent.db_get_item(each)
+            v = parent.db_read(each)
+            limit = item.get_aux_value(above)
+            if not item.written or v[2] or v[3] or v[4] or limit is None:
+                continue
+            if v[0] > limit and (best_value is None or v[0] > best_value):
+                best, best_value = n, v[0]
+        o = parent.db_get_item(output)
+        if o.value[0] != best or not o.written:
+            o.set(best, old=False, bad=False, fail=False)
+
+    return func
+
+
 # Determines the min of the inputs and writes that to output
 def minFunction(inputs, output, require_leader):
     vals = {}
@@ -951,7 +978,9 @@ def groupSelect(inputs, output, group, auto, require_leader, empty=None):
     has written fails its canonical key, so it never keeps another slot's
     value; a canonical key that has never been written stays unwritten, so a
     reader's "never written" substitute still applies (gdl90_out's TALT for
-    GPS_ELLIPSOID_ALT, its assumed accuracy).
+    GPS_ELLIPSOID_ALT, its assumed accuracy). One that only some other client
+    wrote, never a slot, goes back to unwritten (FIXLATCH1): a test feed's
+    fix type must not read as a receiver that went silent.
 
     auto (needed for selector 0; without it, 0 holds the slot in use):
       priority  the slots automatic may choose, best first (default all)
@@ -1008,7 +1037,8 @@ def groupSelect(inputs, output, group, auto, require_leader, empty=None):
         for n, each in enumerate(keys, 1):
             slot_of[each] = (n, canon)
     lock = threading.RLock()
-    state = {"used": 0, "since": {n: None for n in range(1, count + 1)}}
+    # published: the canonical keys this select has copied a slot's value to.
+    state = {"used": 0, "since": {n: None for n in range(1, count + 1)}, "published": set()}
 
     def _bad(t):
         return t[2] or t[3] or t[4]
@@ -1043,12 +1073,19 @@ def groupSelect(inputs, output, group, auto, require_leader, empty=None):
     def _copy(parent, n, canon, t=None):
         o = parent.db_get_item(canon)
         key = group[canon][n - 1]
+        # Also on the live path: the database calls back when a slot key no
+        # source has written expires, and that is not a value to copy.
+        if not parent.db_get_item(key).written:
+            if canon in state["published"]:
+                o.fail = True
+            elif o.written:
+                # No slot wrote it: a client on the bus did, a test feed on a
+                # bench (FIXLATCH1). It goes back to never written.
+                o.withdraw()
+            return
         if t is None:
-            if not parent.db_get_item(key).written:
-                if o.written:
-                    o.fail = True
-                return
             t = parent.db_read(key)
+        state["published"].add(canon)
         _publish(o, t[0], t[2], t[3], t[4], t[5])
 
     def func(key, value, parent):
@@ -1685,6 +1722,7 @@ class Plugin(plugin.PluginBase):
             "average": averageFunction,
             "sum": sumFunction,
             "max": maxFunction,
+            "fullest": fullestFunction,
             "min": minFunction,
             "span": spanFunction,
             "xte": xteFunction,
@@ -1718,6 +1756,13 @@ class Plugin(plugin.PluginBase):
                         function["inputs"],
                         function["output"],
                         function["multiplier"],
+                        req_lead,
+                    )
+                elif fname == "fullest":
+                    f = aggregate_functions[fname](
+                        function["inputs"],
+                        function["output"],
+                        function.get("above", "lowWarn"),
                         req_lead,
                     )
                 elif fname == "set":

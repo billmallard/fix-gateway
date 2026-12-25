@@ -537,6 +537,20 @@ class db_item(object):
         if not last:
             self.send_callbacks()
 
+    # The key's owner takes back a value it did not write (FIXLATCH1): a
+    # compute select whose slot in use never wrote the key, where only some
+    # other client did.  The item reads as a key no source has written, once
+    # its tol has run out: unwritten, old, and no writer's flag set.  Its
+    # value and its writer history stay.  Fires the callbacks.
+    def withdraw(self):
+        with self.lock:
+            self.written = False
+            self._expired = True
+            for flag in ("old", "bad", "fail", "secfail"):
+                setattr(self, "_" + flag, False)
+            self._flag_by.clear()
+        self.send_callbacks()
+
     # Clearing bad clears the writer's flag only: after a non-finite write
     # it reads True until a finite value is written.
     @property

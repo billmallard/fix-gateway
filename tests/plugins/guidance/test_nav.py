@@ -53,6 +53,7 @@ class NavFlight(Flight):
         self.engine = None
         self.override = {}
         self.silent = set()         # keys the harness stops writing
+        self.fix_type_ok = None     # the engine's fix-type gate (AER-4217)
         self.peaks = {}             # FPLACTLEG -> worst |XTRACK|, nm
         self.out = None
         self.route, self.seq = route, 1
@@ -87,7 +88,7 @@ class NavFlight(Flight):
             dist = self.il.tas_kt * 0.1 / 3600.0
             self.lat, self.lon = geo.destination_point(self.lat, self.lon, self.il.heading, dist)
         self.out = o = self.engine.update(self.lat, self.lon, self.il.tas_kt, self.magvar,
-                                          True, None, None, 1000.0 + self.il.t)
+                                          True, self.fix_type_ok, None, 1000.0 + self.il.t)
         keys = {"GPSSRC": 0, "GPSCRS": round(o["crs"], 1) % 360.0, "XTRACK": o["xtk"],
                 "GPSTF": o["tf"], "FPLSTATE": o["state"], "FPLPHASE": o.get("phase", ""),
                 "GS": self.il.tas_kt}
@@ -513,6 +514,29 @@ def test_lost_guidance_failed_cross_track_drops_to_rol(nav_flight):
         f.silent.add("XTRACK")
         f.db.get_raw_item("XTRACK").fail = True
     lose(f, "no GPS guidance", act)
+
+
+def test_lost_fix_type_says_so(nav_flight):
+    # FIXLATCH1: when the receiver's fix is what failed the guidance, the
+    # message says that, not "no GPS guidance".
+    f = nav_flight()
+
+    def act():
+        f.db.write("GPS_FIX_TYPE", 1)
+        f.fix_type_ok = False
+    lose(f, "GPS fix lost", act)
+
+
+def test_a_fix_type_gone_old_refuses_nav_as_a_lost_fix(nav_flight):
+    f = nav_flight()
+    f.db.write("GPS_FIX_TYPE", 3)
+    f.db.get_raw_item("GPS_FIX_TYPE").timestamp -= 10.0
+    f.fix_type_ok = False
+    f.engage()
+    f.press("NAV")
+    f.step(0.3)
+    assert f.r("APLAT") == "ROL"
+    assert f.r("APMSG") == "NAV refused: GPS fix lost"
 
 
 def test_susp_drops_to_rol(nav_flight):

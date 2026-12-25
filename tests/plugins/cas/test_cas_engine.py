@@ -2,7 +2,8 @@
 CAS-3, CAS-5).
 
 Each annunciated engine alarm point raises a warning in the window. Nothing
-is raised at a warn point (Bill, 2026-12-23, brief decision 3). The limit,
+is raised at a warn point (Bill, 2026-12-23, brief decision 3), except the
+fuel cautions opted in by FUELMM3 (test_cas_fuel_low.py). The limit,
 its deadband and its bypasses are annunciate's; CAS reads its flag only on a
 valid value.
 

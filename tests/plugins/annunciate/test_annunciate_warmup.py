@@ -84,7 +84,8 @@ def test_the_shipped_config_names_no_fixed_period():
     with open(ANNUNCIATE_YAML) as f:
         items = cfg.from_yaml(f.read())["annunciate"]["items"]
     specs = [i["warmup"] for i in items if "warmup" in i]
-    assert len(specs) == 2
+    # CHT, EGT, and fuel pressure's alarm and warn items (FUELMM3)
+    assert len(specs) == 4
     assert all(set(s) == {"start", "on_ground"} for s in specs)
 
 

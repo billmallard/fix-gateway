@@ -97,7 +97,11 @@ One compute `select` with a `group` (`connections/compute.yaml`;
   so another receiver's value is never left showing (b). A canonical key
   that has never been written stays unwritten instead, so a reader's
   "never written" substitute still works (`gdl90_out`'s `TALT` for
-  `GPS_ELLIPSOID_ALT` and its assumed accuracy).
+  `GPS_ELLIPSOID_ALT` and its assumed accuracy). One that no slot wrote,
+  only some other client on the bus (a test feed), goes back to unwritten:
+  it reads old, with no flag set, and `written` false (FIXLATCH1,
+  fix-gateway#714). The expiry of a slot key no source has written is not
+  copied either.
 
 A database without the slot keys turns the select off with an error that
 names them, and each source refuses its slot the same way. No source writes
