@@ -30,6 +30,16 @@ plugin tracks the engine run from fresh `TACHe` readings only (section 2).
 `ADD` no longer resets `FUELUSED`, and its bound is on what is in the
 tanks. `FUELCMD` refuses any token a verb does not consume.
 
+Amended 2026-12-25 by FUELRING2 (fix-gateway#680, AER-8913), on Bill's
+ruling of 2026-12-24 (FUELRING1 D1 and D2, pyEfis `docs/fuel_range_rings.md`
+sections 1.4 and 7). `FUELRNG` and `FUELDEST` no longer charge the miles at
+this instant's `FUELFT / GS`. They use the fuel per nm of a basis taken from
+the last settled stretch of flight and held through climbs, descents and
+turns. Before the first settle the basis comes from the configured cruise
+numbers, and without them there is no figure. The new key `FUELEST` names
+the basis in use. Sections 1 and 6 carry the change. The rest of the brief
+is as ratified.
+
 Sources read on 2026-12-09: fix-gateway `dev` 282266f, makerplane-data
 `docs/fuel_provider_model.md` (FUEL1, accepted 2026-11-09), MAOS-DESIGN
 `docs/AVIONICS_STACK_ROADMAP.md` section 9, canfix-spec (fork) `master`
@@ -46,7 +56,7 @@ engine start the pilot presses FULL. One hour out, the panel reads:
 | Fuel remaining (by flow) | 38.4 gal | `FUELREM` |
 | Endurance at this flow | 4 h 02 min | `ENDUR` |
 | Remaining minus tank gauges | -1.1 gal | `FUELDIFF` |
-| Range at this flow and groundspeed (stage 2) | 517 nm at 128 kt | `FUELRNG` |
+| Range at the basis's fuel per nm (stage 2, FUELRING2) | 517 nm | `FUELRNG` |
 | Fuel at destination (stage 2) | 28.9 gal | `FUELDEST` |
 
 The tank gauges (`FUELQn`, `FUELQT`) stay on the panel exactly as they are
@@ -105,8 +115,9 @@ it:
 | Key | Meaning | Writer / derivation |
 |---|---|---|
 | `FPLDESTDIS` / `FPLDESTETE` | Distance (nm, `float`) and time (s, `int`) along the plan to the **destination**, which is the last slot before a missed-approach segment, or the last slot when there is none | The flight plan engine. Same flags as `FPLREMDIS` / `FPLREMETE`, including `bad` below 30 kt GS. |
-| `FUELRNG` | Range at the current flow and groundspeed, `float`, nm | `fuel` plugin: `ENDUR / 3600 * GS`. It inherits the flags of `FUELREM`, `FUELFT` and `GS`. |
-| `FUELDEST` | Fuel remaining at the destination, `float`, gal, signed | `fuel` plugin: `FUELREM - FUELFT * FPLDESTETE / 3600`. `fail` with no active plan. It inherits the flags of every input. |
+| `FUELRNG` | Range, `float`, nm | `fuel` plugin: `FUELREM` over the fuel per nm of the basis `FUELEST` names (FUELRING2; ratified as `ENDUR / 3600 * GS`). `fail` with NO BASIS. It inherits the flags of `FUELREM` and `FUELFT`, and of `GS` and `TAS` on a PLANNED basis. |
+| `FUELDEST` | Fuel remaining at the destination, `float`, gal, signed | `fuel` plugin: `FUELREM - FPLDESTDIS *` the basis's fuel per nm (FUELRING2; ratified as `FUELREM - FUELFT * FPLDESTETE / 3600`). `fail` with no active plan and with NO BASIS. It inherits the flags of every input. |
+| `FUELEST` | The basis of `FUELRNG` and `FUELDEST`, `int` bitfield, exactly one bit set: `0x01` SETTLED, `0x02` HELD, `0x04` PLANNED, `0x08` NO BASIS | `fuel` plugin, 1 s, `tol` 2000 (FUELRING2). |
 
 **Proposed frozen decisions:** (a) Every key in this block has exactly one
 writer. That writer is the `fuel` plugin, except for `FUELCMD` (the panel)
@@ -434,7 +445,21 @@ flight-plan-engine key rather than on `FPLREMETE`.**
   Trimming that inside the fuel plugin would be a second copy of the engine's
   segment logic, which the governing rule forbids. The engine should publish
   `FPLDESTDIS` / `FPLDESTETE` itself (FUELC5).
+- **Amended by FUELRING2: the projections use a settled basis, not this
+  instant's flow and groundspeed.** As first built, `FUELDEST` charged a
+  climb's fuel per mile to every mile left. It read 9.8 gal low on a 72 nm
+  X-Plane leg that burned 7.5 gal, and in a model 150 nm trip 29 gal low one
+  minute after takeoff. It also read high in the descent, the unsafe
+  direction. The basis is the mean flow over the mean groundspeed of the
+  last 2 minutes of settled flight: level, steady flow, steady track. It is
+  held through climbs, descents and turns. Before the first settle it is the
+  configured cruise flow over the cruise TAS plus this instant's wind
+  component. With no cruise numbers there is no figure (`FUELEST` NO
+  BASIS). The rules and their tuning values are in `doc/plugins/fuel.md`,
+  "The basis of the projections".
 - **`FUELRNG` uses `GS`**, so it is the range at the current wind and flow.
+  (As ratified. Since FUELRING2 it uses the groundspeed the basis was taken
+  at.)
   That is the number the FS-450 shows. A still-air range from `TAS` is a
   different fact. It can be added later if a builder asks.
 - **Flags carry through.** The engine marks `FPLREMETE` `bad` below 30 kt GS
