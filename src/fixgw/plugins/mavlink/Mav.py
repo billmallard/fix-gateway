@@ -172,6 +172,8 @@ class Mav:
             if mavutil.mavlink.MAVLINK_MSG_ID_ATTITUDE not in self.ids:
                 self.ids.append(mavutil.mavlink.MAVLINK_MSG_ID_ATTITUDE)
                 self._interval[mavutil.mavlink.MAVLINK_MSG_ID_ATTITUDE] = 100000
+            # The elevator output, ILPEFF, for AP TRIM (APTRIM1): 5 Hz.
+            self._interval[mavutil.mavlink.MAVLINK_MSG_ID_SERVO_OUTPUT_RAW] = 200000
             inner_loop.connected()
             self.link = MavLink(self.conn)
 
@@ -501,6 +503,9 @@ class Mav:
             )  # 1100-1900us 1500 center
             self._outputPitch = int((msg.servo2_raw - 1500) * 2.5)
             self._outputYaw = int((msg.servo4_raw - 1500) * 2.5)
+            if self.inner_loop:
+                self.inner_loop.servo_output(
+                    [getattr(msg, "servo%d_raw" % n, 0) for n in range(1, 17)])
 
         # TODO We need to drop out of AP mode, alert pilot if system is in a bad state
         # unhealthy GPS signal is one such state

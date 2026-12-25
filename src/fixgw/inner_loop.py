@@ -27,6 +27,11 @@ plugin's ``inner_loop: true`` role, in the tests a stand-in
   own estimate of the bank and pitch, and how far its altitude datum offset
   has moved from where it last stepped (0 on the pilot's own datum). They
   are values, never verdicts: the bounds are the guidance computer's.
+- ``ILPEFF``, written by the inner loop only, for the out-of-trim sensing
+  (APTRIM1, section 9.9): the pitch effort it is holding, percent of its
+  pitch servo's travel from the servo's trim position, nose up positive.
+  ArduPlane's elevator output on the bench; on an aircraft, servo current or
+  link strain. Never written by an inner loop that cannot sense it.
 
 Nothing ArduPilot-specific is in this module, and a test fails if anything
 here, in the stand-in or under ``plugins/guidance/`` names one
@@ -49,7 +54,7 @@ from fixgw.request_channel import RequestChannel
 
 CMD_KEY = "ILCMD"
 STATE_KEYS = ("ILENG", "ILLAT", "ILVERT", "ILROLL", "ILPITCH", "ILCAPS",
-              "ILMSG", "ILAROLL", "ILAPITCH", "ILDATUM")
+              "ILMSG", "ILAROLL", "ILAPITCH", "ILDATUM", "ILPEFF")
 INNER_LOOP_KEYS = "the inner-loop keys"
 
 ENGAGE, DISENGAGE = "ENG", "DISENG"
