@@ -194,19 +194,20 @@ class Guidance(Adapter):
         # flightplan plugin's turn_bank_deg, 15), but only as far as the
         # stall gate allows (Bill, 2026-12-22, AER-8624; reviews AER-8655
         # and AER-8656). 0, the default, keeps HDG's rule. The floor needs
-        # the stall speed stated with it, never a shipped default.
+        # a stall speed, the stated one or the profile's, never a shipped
+        # default (_stall_speed).
         self.nav_bank_floor = float(config.get("nav_bank_floor_deg", 0.0))
         # The stall speed and margin are one setting each, shared by the
         # floor's gate and the speed protection (FGCSPD), so the two agree on
         # how near the stall the airplane is. The floor's names still work.
         vs = config.get("stall_vs_kias", config.get("nav_floor_vs_kias"))
         self.nav_floor_vs = float(vs) if vs not in (None, "") else None
+        if self.nav_floor_vs is not None and self.nav_floor_vs <= 0:
+            self.log.warning("guidance: stall_vs_kias %s is not a speed: ignored", vs)
+            self.nav_floor_vs = None
         self.nav_floor_k = float(config.get("stall_k", config.get("nav_floor_k", laws.STALL_K)))
         if self.nav_bank_floor > 0:
-            if self.nav_floor_vs is None or self.nav_floor_vs <= 0:
-                self.log.warning("guidance: nav_bank_floor_deg without nav_floor_vs_kias: floor off")
-                self.nav_bank_floor = 0.0
-            elif self.nav_floor_k < laws.NAV_FLOOR_K_MIN:
+            if self.nav_floor_k < laws.NAV_FLOOR_K_MIN:
                 self.log.warning("guidance: nav_floor_k %.2f is below %.1f: floor off",
                                  self.nav_floor_k, laws.NAV_FLOOR_K_MIN)
                 self.nav_bank_floor = 0.0
@@ -216,6 +217,8 @@ class Guidance(Adapter):
         self.spd_sent = None        # spd_hold as of the last send
         self.spd_said = None        # what APMSG last said about the speed
         self.spd_off = None         # why the protection is off, logged once
+        self.spd_why = None         # why a side of it is off, this cycle
+        self.spd_sides = None       # spd_why as last logged, once an engage
         self.gate_ias = None        # the stall gate's IAS (laws.ias_for_gate)
         self.gate_t = None
         self.floor_open = False
@@ -866,36 +869,57 @@ class Guidance(Adapter):
     def _bank(self, inp):
         return laws.bank_limit(inp["TAS"], self.bank_max, self.std_rate, self.no_airspeed_bank)
 
-    def _floor_vs(self):
-        """The stall speed the floor's gate uses: the larger of the one
-        stated with the floor and the profile's ``IAS`` Vs and Vs0 (clean
-        Vs1 is the higher, so it holds in any flap setting). None, floor
-        off, when the profile has Vs0 above Vs: bad data."""
-        aux = getattr(self._item("IAS"), "aux", {}) or {}
+    def _stall_speed(self):
+        """(stall speed, why) for the floor's gate and the speed protection:
+        the larger of the stated one and the profile's ``IAS`` Vs and Vs0
+        (clean Vs1 is the higher, so it holds in any flap setting). The
+        profile's count only as the owner set them, never as the package
+        ships them (``db_item.owner_aux``: default.ini's Vs 45 is no one's
+        airplane; STALLPROF1, AER-8909). It needs a clean stall speed, the
+        stated one or the profile's Vs: Vs0 only raises it, and alone, the
+        flapped stall, would set the minimum below 1.3 x the clean stall
+        (review on AER-8937, R1). None, and why, with none, or with Vs0
+        above Vs: bad data."""
+        item = self._item("IAS")
+        aux = getattr(item, "aux", {}) or {}
+        own = getattr(item, "owner_aux", aux.get)
         vs, vs0 = aux.get("Vs"), aux.get("Vs0")
-        note = None
         if vs is not None and vs0 is not None and vs0 > vs:
-            note = "IAS.Vs0 {} above IAS.Vs {}: NAV floor off".format(vs0, vs)
-            use = None
-        else:
-            use = max([self.nav_floor_vs] + [v for v in (vs, vs0) if v is not None])
-            if use > self.nav_floor_vs:
-                note = "IAS.Vs {} above nav_floor_vs_kias {}: gate uses {}".format(
-                    vs, self.nav_floor_vs, use)
+            return None, "IAS.Vs0 {} above IAS.Vs {}".format(vs0, vs)
+        clean = [v for v in (own("Vs"), self.nav_floor_vs) if v is not None and v > 0]
+        flapped = own("Vs0")
+        flapped = flapped if flapped is not None and flapped > 0 else None
+        if not clean:
+            if flapped is not None:
+                return None, "IAS.Vs0 alone is the flapped stall; the profile sets no IAS.Vs"
+            return None, "no stall speed (stall_vs_kias unset, and the profile sets no IAS.Vs)"
+        return max(clean + ([flapped] if flapped is not None else [])), None
+
+    def _floor_vs(self):
+        """The stall speed the floor's gate uses (``_stall_speed``), with a
+        log line each time what it says about the profile changes."""
+        use, why = self._stall_speed()
+        note = None
+        if use is None:
+            note = "{}: NAV floor off".format(why)
+        elif self.nav_floor_vs is not None and use > self.nav_floor_vs:
+            note = "IAS.Vs {} above nav_floor_vs_kias {}: gate uses {}".format(
+                self._item("IAS").aux.get("Vs"), self.nav_floor_vs, use)
         if note != self.floor_note:
             self.floor_note = note
             if note:
                 self.log.warning("guidance: %s", note)
         return use
 
-    def _stall_vs(self):
-        """The stall speed the speed protection uses: the floor's gate's, the
-        larger of the stated one and the profile's. None with none stated
-        (a shipped default must never set a limit), or with the profile's
-        Vs0 above its Vs."""
-        if self.nav_floor_vs is None or self.nav_floor_vs <= 0:
-            return None
-        return self._floor_vs()
+    def _vne(self):
+        """(Vne, why) for the over-speed side: the profile's ``IAS`` Vne as
+        the owner set it, never the package's (default.ini's 140)."""
+        item = self._item("IAS")
+        aux = getattr(item, "aux", {}) or {}
+        vne = getattr(item, "owner_aux", aux.get)("Vne")
+        if vne is None or vne <= 0:
+            return None, "no Vne (the profile sets no IAS.Vne)"
+        return vne, None
 
     def _speed(self, inp, now):
         """Section 9.7: this cycle's speed verdict (``speed.Speed``). Each
@@ -905,7 +929,14 @@ class Guidance(Adapter):
         var, trk = inp["MAGVAR"], inp["TRACK"]
         if "WINDSPD" in has and "WINDDIR" in has and var is not None:
             self.speed.learn_wind(self._valid("WINDSPD"), self._valid("WINDDIR"), now)
-        ias_aux = getattr(self._item("IAS"), "aux", {}) or {}
+        vstall, low_why = self._stall_speed()
+        vne, high_why = self._vne()
+        off = []
+        if low_why:
+            off.append("minimum speed off: " + low_why)
+        if high_why:
+            off.append("maximum speed off: " + high_why)
+        self.spd_why = "; ".join(off) or None
         aoa, aoa_aux = None, {}
         if "AOA" in has:
             aoa = self._valid("AOA")
@@ -916,22 +947,26 @@ class Guidance(Adapter):
              "TRACKM": laws.true_to_mag(trk, var) if trk is not None and var is not None else None,
              "AOA": aoa, "AOA0G": aoa_aux.get("0g"), "AOASTALL": aoa_aux.get("Stall"),
              "N": laws.load_factor(roll) if roll is not None else 1.0,
-             "VSTALL": self._stall_vs(), "VNE": ias_aux.get("Vne")}
+             "VSTALL": vstall, "VNE": vne}
         self.spd = self.speed.update(s, now)
 
     def _speed_say(self, now):
         """APMSG and the log, once for each change in what the speed
         protection is doing while the autopilot or flight director is on."""
         if not (self.eng or self.fd):
-            self.spd_said = None
+            self.spd_said = self.spd_sides = None
             return
         v = self.spd
+        # A side not configured: logged once for each change, saying which
+        # side and why, not on APMSG, where it would hide every engage's own
+        # news on a simulator. Both off is in the status too.
+        why = self.spd_why
+        if why != self.spd_sides:
+            self.spd_sides = why
+            if why:
+                self.log.warning("guidance: Speed protection: %s", why)
         if v is speed.OFF:
-            # Not configured: logged once and in the status, not on APMSG,
-            # where it would hide every engage's own news on a simulator.
-            if self.spd_off is None:
-                self.spd_off = "Speed protection off: no stall speed or Vne"
-                self.log.warning("guidance: %s", self.spd_off)
+            self.spd_off = "Speed protection off: " + (why or "not configured")
             self.spd_said = None
             return
         self.spd_off = None

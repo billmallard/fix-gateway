@@ -41,7 +41,7 @@ It ships off (`GUIDANCE: false` in `preferences.yaml`). To fly it:
 | `lvl_engages` | true | LVL engages the autopilot when it is off |
 | `pilot_disc_s` | 5 | A pilot disconnect's alert clears itself after this |
 | `nav_bank_floor_deg` | 0 | NAV may bank up to this (capped at `bank_max_deg`) where standard rate allows less, but only as far as the stall gate below allows; 15 matches the flightplan plugin's `turn_bank_deg`, the bank the engine sizes its fly-by arcs at. 0 keeps HDG's rule. A safety cue (D5) |
-| `stall_vs_kias` | none | The airplane's clean stall speed, KIAS, stated by whoever turns the floor or the speed protection on. With no value both are off: a shipped default such as `IAS.Vs = 45` never sets a limit. They use the larger of this and the profile's `IAS` aux `Vs` and `Vs0`, and log when the profile's is larger; a profile with `Vs0` above `Vs` turns both off. `nav_floor_vs_kias`, its old name, still works |
+| `stall_vs_kias` | none | The airplane's clean stall speed, KIAS. Optional: the floor and the speed protection use the larger of this and the profile's `IAS` aux `Vs` and `Vs0`, and log when the profile's is larger. They need a clean stall speed, this or the profile's `Vs`: `Vs0` only raises it, and alone (the flapped stall) leaves both off. A profile with `Vs0` above `Vs` turns both off; the check is on the values as loaded, so an owner's `Vs` under the shipped `Vs0` 40 does too. A shipped default never sets a limit (see "Shipped defaults" below). `nav_floor_vs_kias`, its old name, still works |
 | `stall_k` | 1.3 | The stall margin both use: the floor's gate IAS >= k x Vs x sqrt(1/cos(bank)) (below 1.3 the floor is off), and the speed protection's minimum speed. `nav_floor_k`, its old name, still works |
 | `nav_lookahead_s` | 20 | NAV's gain: the intercept reaches 45 deg at the cross-track the airplane covers in this long at its groundspeed (0.72 nm at 130 kt), and a small cross-track decays with this time constant |
 
@@ -233,8 +233,28 @@ speed decays. The protection bounds the vertical target, in `speed.py` and
   on NAV's floor's stall speed (`stall_vs_kias` and the profile's, above). The
   maximum is the profile's `IAS` aux `Vne` less 10 kt. Within 5 kt of either,
   `APSPD` is 1 or 2: `AP MIN SPEED` or `AP MAX SPEED`, and `APMSG` "Speed low:
-  add power" or "Speed high: reduce power". Off, and logged once ("Speed
-  protection off: no stall speed or Vne"), with neither set.
+  add power" or "Speed high: reduce power". Each side is off without its
+  speed, and the log says which side and why, once each engage: "Speed
+  protection: minimum speed off: no stall speed (...)", "maximum speed off:
+  no Vne (...)", or "minimum speed off: IAS.Vs0 65.0 above IAS.Vs 60.0".
+- **Shipped defaults** (STALLPROF1, AER-8909). `init_data/default.ini` sets
+  `IAS.Vs = 45`, `Vs0 = 40` and `Vne = 140` so the airspeed tape has arcs;
+  they are no one's airplane and set no limit. The database marks an aux a
+  shipped default while it holds what the package's own copy of its init
+  file says (`db_item.owner_aux`, `database.shipped_init_file`); the
+  guidance computer reads only the others. The package's copy is found from
+  where the file resolves to under the config directory, however
+  `default.yaml` names it (`{CONFIG}/...` or a path); the gateway logs each
+  init file the package ships no copy of, whose values all count as the
+  owner's. The owner's profile counts: the configurator's `aircraft.ini` (a
+  file the package does not ship), an edited line in a shipped file, or a
+  write of another number. An unedited example file
+  (`airplanes/cessna/c170b.ini`, `engines/rotax/582.ini`) does not. The
+  package's exact number, left in a shipped file or written again by an owner
+  who means it, reads as a default: no limit, and the log says so. State it
+  in `aircraft.ini` or as `stall_vs_kias`. `tests/test_shipped_aux.py` pins
+  the three shipped lines: a release that changed one would turn an older
+  edited copy's number into a limit.
 - **The bound.** Inside the band, the vertical speed is capped at the rate
   that takes the speed to the minimum in 10 s on pitch at today's power
   (`laws.speed_rate`), plus a one-sided integral of the error (at most 500
