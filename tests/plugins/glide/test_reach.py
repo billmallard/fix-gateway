@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from fixgw import geo
+from fixgw.plugins.flightplan.engine import Point
 from fixgw.plugins.glide import reach
 
 FT_PER_NM = 1852.0 / 0.3048
@@ -197,7 +198,7 @@ def test_unknown_terrain_before_the_end_is_no_ring():
 # --- step 7: airports ----------------------------------------------------------
 def airport(ident, brg, dist_nm, elev_ft=0.0, runway_ft=3000):
     lat, lon = geo.destination_point(*START, brg, dist_nm)
-    return {"ident": ident, "lat": lat, "lon": lon, "elev_ft": elev_ft, "runway_ft": runway_ft}
+    return {"point": Point(lat, lon, ident), "elev_ft": elev_ft, "runway_ft": runway_ft}
 
 
 def test_an_airport_behind_a_ridge_is_not_listed_though_its_arrival_height_would_pass():
@@ -210,9 +211,9 @@ def test_an_airport_behind_a_ridge_is_not_listed_though_its_arrival_height_would
     north, south = airport("NRTH", 0.0, 8.0), airport("SOTH", 180.0, 8.0)
     s_turnless = state(dalt_ft=0.0, track_true=0.0)
     clear = reach.airports(p, s_turnless, flat(), [north], 0.25)
-    assert [a["ident"] for a in clear] == ["NRTH"] and clear[0]["arrive_ft"] > 2000.0
+    assert [a["point"].id for a in clear] == ["NRTH"] and clear[0]["arrive_ft"] > 2000.0
     listed = reach.airports(p, s_turnless, ridge(4.1, 4.6, 4000.0), [north, south], 0.25)
-    assert [a["ident"] for a in listed] == ["SOTH"]
+    assert [a["point"].id for a in listed] == ["SOTH"]
 
 
 def test_airports_are_nearest_first_with_their_arrival_height_above_the_field():
@@ -220,7 +221,7 @@ def test_airports_are_nearest_first_with_their_arrival_height_above_the_field():
     a = [airport("FAR", 90.0, 7.0, elev_ft=500.0), airport("NEAR", 270.0, 3.0, elev_ft=200.0),
          airport("HIGH", 0.0, 2.0, elev_ft=5500.0), airport("OUT", 180.0, 40.0)]
     listed = reach.airports(p, s, flat(), a, 0.25)
-    assert [x["ident"] for x in listed] == ["NEAR", "FAR"]
+    assert [x["point"].id for x in listed] == ["NEAR", "FAR"]
     near = listed[0]
     assert near["dist_nm"] == pytest.approx(3.0, abs=1e-6)
     assert near["brg_true"] == pytest.approx(270.0, abs=0.01)
@@ -260,7 +261,7 @@ def test_unknown_terrain_past_a_ridge_that_already_rules_an_airport_out_is_not_n
     assert 2.25 <= r[0] <= 2.5 and r[1] > 10.0        # the step holding the face
     assert reach.airports(p, s, blind_east, [airport("EAST", 90.0, 8.0)], 0.25) == []
     west = airport("WEST", 270.0, 4.0)
-    assert [a["ident"] for a in reach.airports(p, s, blind_east, [west], 0.25)] == ["WEST"]
+    assert [a["point"].id for a in reach.airports(p, s, blind_east, [west], 0.25)] == ["WEST"]
 
     def blind_no_ridge(lats, lons):
         d = distance_from_start(lats, lons)

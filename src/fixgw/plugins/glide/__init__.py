@@ -61,6 +61,7 @@ import numpy as np
 import fixgw.database as database
 import fixgw.plugin as plugin
 import fixgw.quorum as quorum
+from fixgw.plugins.flightplan.engine import Point
 from fixgw.plugins.glide import reach
 from fixgw.plugins.glide.packs import AirportReader, TerrainSampler
 
@@ -287,9 +288,9 @@ class Plugin(plugin.PluginBase):
             row = listed[n - 1] if listed is not None and n <= len(listed) else None
             fail = row is None
             if fail:
-                row = {"ident": "", "brg_mag": 0.0, "dist_nm": 0.0, "arrive_ft": 0.0,
+                row = {"point": Point(0.0, 0.0), "brg_mag": 0.0, "dist_nm": 0.0, "arrive_ft": 0.0,
                        "runway_ft": 0}
-            self.db_get_item(f"GLDAPT{n}").set(row["ident"], old=False, bad=False, fail=fail)
+            self.db_get_item(f"GLDAPT{n}").set(row["point"].id, old=False, bad=False, fail=fail)
             self.db_get_item(f"GLDAPTBRG{n}").set(row["brg_mag"], old=False, bad=False, fail=fail)
             self.db_get_item(f"GLDAPTDIS{n}").set(round(row["dist_nm"], 2), old=False,
                                                   bad=False, fail=fail)

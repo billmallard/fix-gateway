@@ -204,8 +204,7 @@ class Slot(object):
         self.n = n
         self.ident = EMPTY
         self.seen = 0.0  # monotonic time of the last report
-        self.lat = None  # last valid position, for the block-full rule
-        self.lon = None
+        self.pos = None  # (lat, lon), the last valid position, for the block-full rule
 
 
 class TrafficWriter(object):
@@ -339,10 +338,7 @@ class TrafficWriter(object):
                 self.dropped.add(ident)
                 return
         slot.seen = now
-        if r.pos_bad:
-            slot.lat = slot.lon = None
-        else:
-            slot.lat, slot.lon = r.lat, r.lon
+        slot.pos = None if r.pos_bad else (r.lat, r.lon)
         self._fill(slot, ident, r)
 
     # -- slots ---------------------------------------------------------------
@@ -362,8 +358,8 @@ class TrafficWriter(object):
         for slot in self.slots:
             d = (
                 float("inf")
-                if slot.lat is None
-                else geo.distance_nm(here[0], here[1], slot.lat, slot.lon)
+                if slot.pos is None
+                else geo.distance_nm(here[0], here[1], *slot.pos)
             )
             if d > far_d:
                 far, far_d = slot, d
@@ -397,7 +393,7 @@ class TrafficWriter(object):
         self._item(slot.n, "TGT").set(EMPTY, bad=False, fail=False)
         del self.by_ident[slot.ident]
         slot.ident = EMPTY
-        slot.lat = slot.lon = None
+        slot.pos = None
 
     def _set_failed(self, failed):
         self.failed = failed
