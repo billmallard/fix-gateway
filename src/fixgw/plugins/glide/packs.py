@@ -38,6 +38,7 @@ import numpy as np
 
 from fixgw import geo
 from fixgw.data_root import pack_path, pack_stamp
+from fixgw.plugins.flightplan.engine import Point
 
 AIRPORTS_PACK = "navdata/current/airports.sqlite"
 AIRPORTS_KIND = "navdata"            # makerplane-data packtools/packmeta.py
@@ -72,7 +73,10 @@ class AirportReader:
     """The airport table, loaded whole when the pack changes.  ``ready`` is
     True only when the pack opened, carries every table read, its
     ``pack_meta`` kind (when it has one) is the navdata kind, and the load
-    query ran.  ``why`` says what failed."""
+    query ran.  ``why`` says what failed.  Each row is a dict: ``point``,
+    the flightplan engine's ``Point`` (ident and position, the one waypoint
+    shape a Direct-To target already has; CONCEPTINIT1), and ``elev_ft``,
+    ``runway_ft`` and ``site_type``."""
 
     def __init__(self, override=None, exclude_site_types=("H",)):
         self.override = override
@@ -103,8 +107,8 @@ class AirportReader:
         except Exception as e:            # never out of the plugin loop
             self.why = "%s: %s" % (path, e)
             return True
-        self._lat = np.array([r["lat"] for r in self.rows], dtype=float)
-        self._lon = np.array([r["lon"] for r in self.rows], dtype=float)
+        self._lat = np.array([r["point"].lat for r in self.rows], dtype=float)
+        self._lon = np.array([r["point"].lon for r in self.rows], dtype=float)
         self.ready, self.why = True, None
         return True
 
@@ -137,8 +141,8 @@ class AirportReader:
                     continue
                 if stype and _norm(stype) in self.exclude:
                     continue
-                rows.append({"ident": airport_ident(icao, icao_idv, legacy),
-                             "lat": float(lat), "lon": float(lon),
+                rows.append({"point": Point(float(lat), float(lon),
+                                             airport_ident(icao, icao_idv, legacy)),
                              "elev_ft": None if elev is None else float(elev),
                              "runway_ft": runway.get(site_no),
                              "site_type": stype or None})

@@ -18,8 +18,8 @@ AGL: {canfix: above_ground, mavlink: above_home}
 # (indicated), HEAD (magnetic) and TRACK (true, through the position slots).
 # A sanctioned addition (Bill, card fa574af5 on AER-8910, 2026-12-25).
 ALT: {avionicsduino: indicated, canfix: indicated, demo: msl, dynon: indicated, fgfs: indicated, grand_rapids_eis: indicated, mavlink: indicated, onspeed: indicated, rpi_bmp085: indicated, stratux: pressure, xplane: indicated}
-GPS_ACCURACY_HORIZ: {demo: assumed, gpsd: unstated, mavlink: unstated}
+GPS_ACCURACY_HORIZ: {demo: assumed, gpsd: unstated, mavlink: unstated, stratux: p95}
 GPS_ACCURACY_SPEED: {gpsd: unstated, mavlink: unstated}
 GPS_ACCURACY_VERTICAL: {gpsd: unstated, mavlink: unstated}
 HEAD: {avionicsduino: magnetic, canfix: magnetic, demo: unrecorded, dynon: magnetic, fgfs: magnetic, mavlink: 'true', rpi_bno055: magnetic, stratux: unrecorded, xplane: magnetic}
-TRACK: {avionicsduino: 'true', demo: unrecorded, fgfs: 'true', gpsd: 'true', mavlink: 'true', navigator_adapter: 'true', xplane: 'true'}
+TRACK: {avionicsduino: 'true', demo: unrecorded, fgfs: 'true', gpsd: 'true', mavlink: 'true', navigator_adapter: 'true', stratux: 'true', xplane: 'true'}
