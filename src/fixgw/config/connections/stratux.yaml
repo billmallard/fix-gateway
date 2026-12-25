@@ -13,6 +13,14 @@ stratux:
   # The receiver's ownship position, integrity (NIC/NACp) and GPS altitude
   # into the STX key block (database/stratux.yaml).  Never LAT/LONG/ALT.
   ownship: true
+  # The receiver's own GPS fix as a position source too: uncomment to write
+  # the ownship report into that position slot (doc/position_source.md),
+  # which compute's position select copies into LAT, LONG, GS and TRACK.
+  # Slot 3 ranks last, so automatic takes it only while no other receiver
+  # is healthy.  A report with NACp 0 (no fix) makes the slot unhealthy.
+  # Stratux sends its GPS height above the ellipsoid, so TALT stays unset.
+  # One source per slot.  Off by default (Bill, fix-gateway#685).
+  # position_slot: 3
   # Receiver health and GPS quality (the STX keys, database/stratux.yaml)
   # from the receiver's /getStatus JSON, polled about once a second from
   # the source address above.  Needs source set; nothing is polled without
