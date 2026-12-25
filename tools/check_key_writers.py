@@ -353,7 +353,8 @@ CLAIMS = {
 # the holder, so two of the granted writers never write one slot in one
 # gateway.  The grant is closed, like CLAIMED_WRITERS: a new live position
 # source is a ruling.  The sims write a slot too, and are not live writers.
-SLOT_WRITERS = ("gpsd", "mavlink", "navigator_adapter")
+# stratux joined on Bill's ruling, fix-gateway#685 (STXPOS1, 2026-12-25).
+SLOT_WRITERS = ("gpsd", "mavlink", "navigator_adapter", "stratux")
 SLOT_KEYS = dict.fromkeys(SLOT_OF, SLOT_WRITERS)
 
 

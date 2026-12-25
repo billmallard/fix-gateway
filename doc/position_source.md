@@ -38,7 +38,7 @@ gateway or in pyEfis reads a slot key except the select.
 
 Each source's connection config names its slot with `position_slot`, 1 to 3,
 default 1: `gpsd`, `mavlink` (under `options`), `navigator_adapter`,
-`garmin_gnx375` and `demo`. The sims write a slot through their key maps (d):
+`garmin_gnx375`, `demo` and `stratux` (no default: none means no slot). The sims write a slot through their key maps (d):
 the shipped `xplane.yaml` and `fix_fgfs.xml` name `GPS1LAT` and the rest, and
 naming `GPS2` keys there puts the sim in slot 2.
 
@@ -52,8 +52,20 @@ another logs an error naming the holder and writes no position. mavlink and
 navigator_adapter keep writing their other keys; gpsd, which writes nothing
 else, stops; demo refuses to start.
 
-`stratux` is not a position source: its ownship report goes to the `STX`
-block (`database/stratux.yaml`), and its ground speed to `STXGS`, never `GS`.
+`stratux` writes its ownship report to the `STX` block
+(`database/stratux.yaml`) always, and to a slot only when its config names
+one (STXPOS1, fix-gateway#685). It ships without `position_slot`; the
+commented line puts it on slot 3, last in the shipped `priority`, so
+automatic takes it only while no other receiver is healthy. A report writes
+the slot only with a fix: NIC and NACp both 1 to 11 (GDL90 3.5.1.6 Table 10).
+NIC 0 or NACp 0 writes `GPSnFIX_TYPE` 0 alone, which makes the slot
+unhealthy. Stratux sends NACp 0 without a GPS fix of its own, including the
+report it builds from our own ADS-B Out when its GPS is lost. With a fix it
+writes `GPSnLAT`, `GPSnLONG`, `GPSnGS`, `GPSnTRACK` (true track only),
+and `GPSnFIX_TYPE` 2 (GDL90 does not say 2-D or 3-D). The 0x0B height is
+above the ellipsoid (GDL90 3.8), so it goes to `GPSnELLIPSOID_ALT`; only a
+receiver whose ForeFlight ID message sets the MSL bit gets `GPSnTALT`.
+Stratux sends the ellipsoid, so a Stratux slot in use leaves `TALT` failed.
 Dynon writes no group key: its height is the same field as its `ALT`, which
 needs Dynon's serial spec before Dynon can join (SRC5's context).
 
