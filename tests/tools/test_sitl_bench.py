@@ -328,7 +328,8 @@ def bench(tmp_path):
 def test_install_lines_load_as_xplane(bench):
     prefs, xp = bench
     assert sb.effective(prefs, xp) == sb.expected("xplane") == {
-        "GUIDANCE": False, "MAVLINK": False, "udp_in": 49001, "autopilot": True}
+        "GUIDANCE": False, "MAVLINK": False, "udp_in": 49001, "autopilot": True,
+        "commands": True}
     x = cfg.load_file(xp)[0]["xplane"]
     assert x["ipaddress"] == "10.110.10.167" and x["crossfill"]["enabled"] is True
 
@@ -337,12 +338,44 @@ def test_the_switch_round_trips(bench):
     prefs, xp = bench
     before = sb.read(prefs + ".custom"), sb.read(xp + ".custom")
     changed = sb.write_position("ours", prefs, xp)
-    assert sorted(changed) == ["GUIDANCE", "MAVLINK", "enabled", "udp_in"]
+    assert sorted(changed) == ["GUIDANCE", "MAVLINK", "commands", "udp_in"]
+    # XPSYNC1: in ours the adapter stays on, targets only
     assert sb.effective(prefs, xp) == {"GUIDANCE": True, "MAVLINK": True, "udp_in": 49011,
-                                       "autopilot": False}
+                                       "autopilot": True, "commands": False}
     assert sb.write_position("ours", prefs, xp) == []        # nothing to restart for
     sb.write_position("xplane", prefs, xp)
     assert (sb.read(prefs + ".custom"), sb.read(xp + ".custom")) == before
+
+
+def test_ours_loads_the_adapter_targets_only(bench):
+    """XPSYNC1 (fix-gateway#713): the block the gateway loads in ours."""
+    prefs, xp = bench
+    sb.write_position("ours", prefs, xp)
+    block = cfg.load_file(xp)[0]["xplane"]["autopilot"]
+    assert block["enabled"] is True and block["commands"] is False
+
+
+# The switch lines install wrote before XPSYNC1, left in ours.
+OLD_XPLANE_BLOCK = """\
+    udp_in: 49011  # sitlbench
+    autopilot:
+        enabled: false  # sitlbench
+"""
+
+
+def test_old_switch_lines_get_the_commands_line_and_then_switch(bench):
+    prefs, xp = bench
+    sb.write_file(xp + ".custom", sb.insert_after(XPLANE_CUSTOM, "xplane:", OLD_XPLANE_BLOCK))
+    with pytest.raises(KeyError):               # the service refuses old lines
+        sb.write_position("ours", prefs, xp)
+    sb.write_file(xp + ".custom", sb.add_commands_line(sb.read(xp + ".custom")))
+    assert "        enabled: false  # sitlbench\n        commands: true  # sitlbench\n" in \
+        sb.read(xp + ".custom")
+    sb.write_position("ours", prefs, xp)
+    assert sb.effective(prefs, xp)["autopilot"] is True
+    assert sb.effective(prefs, xp)["commands"] is False
+    sb.write_position("xplane", prefs, xp)
+    assert sb.effective(prefs, xp) == sb.expected("xplane")
 
 
 def test_a_file_without_the_lines_is_refused(bench, tmp_path):
