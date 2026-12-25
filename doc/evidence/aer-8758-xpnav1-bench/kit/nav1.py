@@ -126,6 +126,7 @@ class LockedNFX(NFX):
 class Nav1:
     def __init__(self, a):
         self.a = a
+        self.fromto_on = False
         a.mode = "en0"              # xf5f.Run.plan's en route
         self.dir = os.path.abspath(a.dir)
         self.c = LockedNFX(port=a.nfx_port)
@@ -258,8 +259,10 @@ class Nav1:
                     self.dref("sim/cockpit2/engine/actuators/mixture_ratio_all", 1.0)
                 # run 4 (2026-12-25): under override_gps an armed NAV flew
                 # through our needle; the steer adapter writes no TO/FROM, so
-                # --fromto writes TO while the override is set, to test that
-                if self.a.fromto and self.x("ov") == 1:
+                # --fromto writes TO while the override is set, to test that,
+                # from step D's press on (run 5: written from B, it set
+                # X-Plane's flag to 1, so B no longer held Bill's state)
+                if self.fromto_on and self.x("ov") == 1:
                     self.dref("sim/cockpit/radios/gps_fromto", 1)
                 time.sleep(max(0.0, 0.2 - (time.time() - t)))
 
@@ -403,6 +406,7 @@ class Nav1:
                        and "GPS" in ((self.b("APLAT") or "") + (self.b("APLATARM") or "")), 5)
         msgs = [m for t, m in self.apmsgs if t >= t0]
         refused = any("refused" in m for m in msgs)
+        self.fromto_on = self.a.fromto
         return self.step("D: steering, flag 0: NAV accepted", bool(ok) and not refused,
                          after_s=round(time.time() - t0, 1), apcmd=[cmd0, self.b("APCMD")], apmsgs=msgs,
                          nav_status=self.x("nav_status"),

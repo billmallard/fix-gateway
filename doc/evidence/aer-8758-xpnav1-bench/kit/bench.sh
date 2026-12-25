@@ -72,7 +72,20 @@ EOF
     # gone: the routine deploy brings dev; nothing is staged. A restart is
     # still needed for the overlay, so a fixgw that already has the fix is
     # restarted in place.
-    if git -C "$HOME/src/fix-gateway" merge-base --is-ancestor "$FIX" HEAD 2>/dev/null; then
+    if [ -s "$D/STAGE_REF" ]; then
+        # run 7 (2026-12-25): the TO/FROM follow-up branch, staged on the
+        # bench fixgw; down restores it (STAGED_OK is not "dev")
+        say "up: overlay written; staging $(cat "$D/STAGE_REF")"
+        $DEPLOY --ref "$(cat "$D/STAGE_REF")" --owner AVIONICS --issue AER-8758 > "$D/deploy-up.log" 2>&1
+        rc=$?
+        tail -15 "$D/deploy-up.log" | tee -a "$D/events.log"
+        if [ $rc -eq 0 ]; then
+            say "up: rc=0; fixgw at $(git -C "$HOME/src/fix-gateway" log -1 --format=%h); tessera $(tessera_page)"
+            cat "$D/STAGE_REF" > "$D/STAGED_OK"
+            exit 0
+        fi
+        exit $rc
+    elif git -C "$HOME/src/fix-gateway" merge-base --is-ancestor "$FIX" HEAD 2>/dev/null; then
         say "up: overlay written; fixgw already has $FIX: restarting it"
         flock -w 900 /tmp/pyefis-bench.lock sh -c "sudo -n systemctl restart fixgw.service; sleep 8; systemctl --user restart pyefis.service; sleep 20"
         rc=0
@@ -136,9 +149,19 @@ down)
     if alive "$D/nav1.pid"; then kill -TERM "$(cat "$D/nav1.pid")"; sleep 2; fi
     if [ -s "$D/initial.json" ]; then
         python3 - "$D/initial.json" <<'EOF'
-import json, socket, sys
+import json, socket, sys, time
 init = json.load(open(sys.argv[1]))
-s = socket.create_connection(("127.0.0.1", 3490), 5)
+# runs 4 and 5 (2026-12-25): refused here, fixgw restarting after the cancel
+# (sitlbench takes the bench back when no session flies), so retry for 60 s
+for i in range(30):
+    try:
+        s = socket.create_connection(("127.0.0.1", 3490), 5)
+        break
+    except OSError as e:
+        print("restore: netfix", e, "retry")
+        time.sleep(2)
+else:
+    sys.exit("restore: netfix never answered")
 f = s.makefile("rwb")
 for k, v in init.items():
     if v.startswith("ERR"):
