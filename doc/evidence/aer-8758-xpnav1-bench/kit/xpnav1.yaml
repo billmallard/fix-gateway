@@ -14,4 +14,4 @@ route:
   - waypoint: RZS
   - waypoint: GVO
   - airway: {id: V27, exit: AVOLS}
-end: {max_s: 1500}
+end: {max_s: 900}             # run 2 (2026-12-24) sat queued: the estimate (max_s + ~18 min) passed the window end

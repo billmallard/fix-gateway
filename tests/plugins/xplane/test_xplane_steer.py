@@ -1,7 +1,7 @@
 """X-Plane's autopilot flies our engine's needle while GPSSRC is 0 (XPSTEER1).
 
-The adapter sets override_gps and writes FPLCRS and FPLCDI into X-Plane's GPS
-course and deviation, and clears the flag when GPSSRC goes to 1, when either
+The adapter sets override_gps and writes FPLCRS, FPLCDI and FPLTF into
+X-Plane's GPS course, deviation and TO/FROM, and clears the flag when GPSSRC goes to 1, when either
 input is old, bad or failed, and when the plugin stops.  While the flag is set
 X-Plane's GPS outputs are an echo (XPB-030), so the keys the plugin reads from
 them are held old.
@@ -27,6 +27,7 @@ from tests.waiting import wait_until
 OVERRIDE = steer.OVERRIDE_DREF
 COURSE = steer.COURSE_DREF
 HDEF = steer.HDEF_DREF
+FROMTO = steer.FROMTO_DREF
 
 
 class Clock:
@@ -53,6 +54,7 @@ class Bench:
                                  clock=self.clock)
         _set(database, "GPSSRC", 0)
         _set(database, "FPLSTATE", 1)           # LEG
+        _set(database, "FPLTF", 1)              # TO
         self.guidance(134.1, 0.2)
 
     def guidance(self, crs, cdi, **flags):
@@ -82,8 +84,38 @@ def bench(database):
 
 def test_steers_with_gpssrc_0_and_good_guidance(bench):
     bench.poll()
-    assert bench.drefs() == [(COURSE, 134.1), (HDEF, 0.5), (OVERRIDE, 1.0)]
+    assert bench.drefs() == [(COURSE, 134.1), (HDEF, 0.5), (FROMTO, 1.0), (OVERRIDE, 1.0)]
     assert bench.steer.steering
+
+
+def test_writes_the_engines_to_from(bench):
+    """XPNAV1 run 4: with gps_fromto unwritten under the flag it reads OFF,
+    X-Plane's HSI flag reads 0, and an armed NAV never captures."""
+    for tf in (2, 1, 0):
+        _set(bench.db, "FPLTF", tf)
+        bench.poll()
+        assert (FROMTO, float(tf)) in bench.drefs(), tf
+
+
+def test_a_bad_to_from_is_written_to(bench):
+    for flag in ("old", "bad", "fail"):
+        _set(bench.db, "FPLTF", 2, **{flag: True})
+        bench.poll()
+        assert (FROMTO, 1.0) in bench.drefs(), flag
+        assert bench.steer.steering, flag
+        _set(bench.db, "FPLTF", 2)
+
+
+def test_a_database_without_fpltf_writes_to(bench, monkeypatch):
+    read = bench.parent.db_read
+
+    def no_fpltf(key):
+        if key == "FPLTF":
+            raise KeyError(key)
+        return read(key)
+    monkeypatch.setattr(bench.parent, "db_read", no_fpltf)
+    bench.poll()
+    assert bench.drefs() == [(COURSE, 134.1), (HDEF, 0.5), (FROMTO, 1.0), (OVERRIDE, 1.0)]
 
 
 def test_deviation_is_scaled_to_dots_with_its_sign(bench):
@@ -102,7 +134,7 @@ def test_written_at_the_rref_rate(bench):
         bench.poll(dt=0.02)                 # the loop runs faster than 10 Hz
     assert bench.drefs() == []
     bench.poll(dt=0.03)                     # 0.11 s since the last send
-    assert [d for d, _v in bench.drefs()] == [COURSE, HDEF, OVERRIDE]
+    assert [d for d, _v in bench.drefs()] == [COURSE, HDEF, FROMTO, OVERRIDE]
 
 
 def test_follows_a_new_needle_at_the_next_send(bench):
@@ -110,7 +142,7 @@ def test_follows_a_new_needle_at_the_next_send(bench):
     bench.drefs()
     bench.guidance(200.0, -0.4)             # a plan edit: a new leg
     bench.poll()
-    assert bench.drefs() == [(COURSE, 200.0), (HDEF, -1.0), (OVERRIDE, 1.0)]
+    assert bench.drefs() == [(COURSE, 200.0), (HDEF, -1.0), (FROMTO, 1.0), (OVERRIDE, 1.0)]
 
 
 def _cleared(bench, repeat=steer.CLEAR_REPEAT_S):

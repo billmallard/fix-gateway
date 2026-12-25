@@ -3,7 +3,8 @@
 # claim: "free", or "held <issue> <repo>@<branch>" when another issue's staging
 #       claim is live (bench-deploy lets the same owner restage over it, and
 #       every AVIONICS run is the same owner, so this kit checks the issue).
-# up:   stage the XPNAV1 branch on the bench's own fixgw (bench-deploy --ref),
+# up:   the bench's own fixgw on dev with the fix (96165edf, fix-gateway#668;
+#       the routine deploy if it is older; nothing is staged),
 #       with the Tessera's autopilot page first: the overlay's pages list
 #       replaces the shipped one, so the page a restarted fixgw opens on is the
 #       one the presses are for (AD_PRESS is page-relative). The overlay and
@@ -23,7 +24,8 @@ PY=$HOME/pyefis-venv/bin/python
 C=$HOME/makerplane/fixgw/config
 T=$C/connections/tessera.yaml.custom
 S=$C/flightplan_state.json
-BR=aer-8758/xpnav1-steer-nav
+BR=aer-8758/xpnav1-steer-nav     # merged and deleted; kept for the record
+FIX=96165edf                       # fix-gateway#668 merged into dev
 DEPLOY="sh $D/bench-deploy.sh"
 say() { echo "$(date -u +%FT%TZ) bench $*" | tee -a "$D/events.log"; }
 alive() { [ -f "$1" ] && kill -0 "$(cat "$1")" 2>/dev/null; }
@@ -66,13 +68,40 @@ tessera:
     - file: tessera/autopilot.yaml
 EOF
     " || { say "up: no bench lock"; exit 7; }
-    say "up: overlay written, staging $BR"
-    $DEPLOY --ref "fix-gateway=$BR" --owner AVIONICS --issue AER-8758 > "$D/deploy-up.log" 2>&1
-    rc=$?
-    tail -15 "$D/deploy-up.log" | tee -a "$D/events.log"
-    say "up: bench-deploy rc=$rc; fixgw at $(git -C "$HOME/src/fix-gateway" log -1 --format=%h); tessera $(tessera_page)"
+    # The fix merged into dev as $FIX (fix-gateway#668), and its branch is
+    # gone: the routine deploy brings dev; nothing is staged. A restart is
+    # still needed for the overlay, so a fixgw that already has the fix is
+    # restarted in place.
+    if [ -s "$D/STAGE_REF" ]; then
+        # run 7 (2026-12-25): the TO/FROM follow-up branch, staged on the
+        # bench fixgw; down restores it (STAGED_OK is not "dev")
+        say "up: overlay written; staging $(cat "$D/STAGE_REF")"
+        $DEPLOY --ref "$(cat "$D/STAGE_REF")" --owner AVIONICS --issue AER-8758 > "$D/deploy-up.log" 2>&1
+        rc=$?
+        tail -15 "$D/deploy-up.log" | tee -a "$D/events.log"
+        if [ $rc -eq 0 ]; then
+            say "up: rc=0; fixgw at $(git -C "$HOME/src/fix-gateway" log -1 --format=%h); tessera $(tessera_page)"
+            cat "$D/STAGE_REF" > "$D/STAGED_OK"
+            exit 0
+        fi
+        exit $rc
+    elif git -C "$HOME/src/fix-gateway" merge-base --is-ancestor "$FIX" HEAD 2>/dev/null; then
+        say "up: overlay written; fixgw already has $FIX: restarting it"
+        flock -w 900 /tmp/pyefis-bench.lock sh -c "sudo -n systemctl restart fixgw.service; sleep 8; systemctl --user restart pyefis.service; sleep 20"
+        rc=0
+    else
+        say "up: overlay written; bringing the bench to dev (needs $FIX)"
+        $DEPLOY --owner AVIONICS --issue AER-8758 > "$D/deploy-up.log" 2>&1
+        rc=$?
+        tail -15 "$D/deploy-up.log" | tee -a "$D/events.log"
+    fi
+    if ! git -C "$HOME/src/fix-gateway" merge-base --is-ancestor "$FIX" HEAD 2>/dev/null; then
+        say "up: fixgw lacks $FIX after the deploy"
+        [ $rc -eq 0 ] && rc=1
+    fi
+    say "up: rc=$rc; fixgw at $(git -C "$HOME/src/fix-gateway" log -1 --format=%h); tessera $(tessera_page)"
     [ $rc -eq 0 ] || exit $rc
-    echo "$BR" > "$D/STAGED_OK"
+    echo dev > "$D/STAGED_OK"
     ;;
 up-private)
     W=$D/private
@@ -120,9 +149,19 @@ down)
     if alive "$D/nav1.pid"; then kill -TERM "$(cat "$D/nav1.pid")"; sleep 2; fi
     if [ -s "$D/initial.json" ]; then
         python3 - "$D/initial.json" <<'EOF'
-import json, socket, sys
+import json, socket, sys, time
 init = json.load(open(sys.argv[1]))
-s = socket.create_connection(("127.0.0.1", 3490), 5)
+# runs 4 and 5 (2026-12-25): refused here, fixgw restarting after the cancel
+# (sitlbench takes the bench back when no session flies), so retry for 60 s
+for i in range(30):
+    try:
+        s = socket.create_connection(("127.0.0.1", 3490), 5)
+        break
+    except OSError as e:
+        print("restore: netfix", e, "retry")
+        time.sleep(2)
+else:
+    sys.exit("restore: netfix never answered")
 f = s.makefile("rwb")
 for k, v in init.items():
     if v.startswith("ERR"):
@@ -133,7 +172,7 @@ EOF
     fi
     # only our own staging is undone: a failed up (exit 8: another agent's
     # claim) must not restore over someone else's branch
-    if [ -f "$D/STAGED_OK" ]; then
+    if [ -f "$D/STAGED_OK" ] && [ "$(cat "$D/STAGED_OK")" != dev ]; then
         $DEPLOY --restore=fix-gateway --owner AVIONICS --issue AER-8758 > "$D/deploy-down.log" 2>&1
         say "down: bench-deploy --restore=fix-gateway rc=$?; fixgw at $(git -C "$HOME/src/fix-gateway" log -1 --format=%h)"
         rm -f "$D/STAGED_OK"

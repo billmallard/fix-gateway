@@ -12,8 +12,44 @@ This directory holds the bench kit and its runs.
 
 ### Live X-Plane
 
-Owed: the session flies in the 05:00-12:00 UTC window (see "To run it"). The definition of done's bench line is not
-met until then.
+**Met on 2026-12-25 with a follow-up to `steer.py` (branch `aer-8758/xpnav1-steer-fromto`).** The guard fix on
+dev was right, but not enough. Under `override_gps`, X-Plane also hands its TO/FROM (`gps_fromto`) to the writer.
+The steer adapter did not write it, so it read OFF. X-Plane's HSI flag went to 0 the moment the override was set,
+and an armed NAV never captured. The follow-up writes the engine's `FPLTF` there.
+
+![XPNAV1 strip: dev arms and never captures; the branch captures](xpnav1_strip.png)
+
+`xpnav1_strip.png` (from `plot_strip.py`): the NAV press under steering, dev against the branch. Rows: `FPLCDI`,
+X-Plane's `nav_status`, `APLAT` and X-Plane's HSI flag.
+
+| Run | Session | fixgw | Result |
+|---|---|---|---|
+| 3 (`live-run3-no-capture/`) | `4c07ac1c516f` | dev `f07147a2` | NAV accepted with flag 0, armed (`nav_status` 1). No capture: step C left the aircraft flying away from the leg. Kit fault: the probe now turns to a 30 deg intercept before the press. |
+| 4 (`live-run4-crossed-no-capture/`) | `2b3155c9c552` | dev `f07147a2` | Accepted and armed on the intercept. The aircraft **flew through our needle** (-1.4 to +2.5 dots), and `nav_status` stayed 1 for 300 s. The flag dropped to 0 the moment the override was set. |
+| 5 (`live-run5-fromto-from-b/`) | `59d9bad69462` | dev | The probe wrote `gps_fromto` TO from step B: X-Plane's flag read 1 under the override. B expects flag 0, so the probe stopped there. |
+| 6 (`live-run6-fromto-captured/`) | `5e469775fd76` | dev | The probe wrote TO only after the press. NAV accepted with flag 0, then **captured** in 57.6 s: `nav_status` 2, `APLAT` GPS, `FPLCDI` -0.05. |
+| 7 (`live-run7-staging-failed/`) | `d777091f371c` | - | `bench-deploy --ref` without `fix-gateway=` looked in pyEfis. Nothing staged; cancelled. |
+| 8 (`live-run8-branch-flag1/`) | `dcea240f8d2c` | branch `4fc26172` | With the branch staged, X-Plane's flag read 1 while steering (`gps_fromto` 1). B still expected 0, so the probe stopped. |
+| 9 (`live-run9-branch-captured/`) | `6388d1663c4c` | branch `4fc26172` | **The definition of done.** In flight with X-Plane's plan held by crossfill (`XP HELD IN FLIGHT`), NAV pressed on the Tessera: accepted, captured at once (`nav_status` 2, `APLAT` GPS), on our needle in 57.2 s (`FPLCDI` -0.05, track 69.4 on course 73.1). No `--fromto` from the probe: only the gateway wrote the TO/FROM. |
+
+After every run, `bench.sh down` put the bench back: fixgw on dev `f07147a2`, `GPSSRC` 0, `NAVSRC` 2, `XFILL` 0,
+and the two files compared with `cmp`. Runs 4 and 5 lost the `GPSSRC`/`NAVSRC`/`XFILL` restore to a fixgw restart
+(netfix refused). Run 5 then recorded `XFILL` 1 as its starting value. I set it back to 0, the value runs 3 and 4
+recorded, and `down` now retries netfix for 60 s. Each run's `strip.csv` from run 5 on is that run alone. Run 4's
+was cut at run 3's restore (10:27:46Z), because the bench file had been appended.
+
+**Run 1, 2026-12-24, session `a5fc29d01d72`: aborted by the kit, not a result** (`live-run1-aborted/`). The bench
+fixgw was on dev `257ba4b6`, which holds the fix. Steps ready, panel and plan passed. Step B reproduced Bill's state:
+`override_gps` 1, X-Plane's flag 0, `FPLCRS` on X-Plane's GPS course, `XFMSG` "XP HELD IN FLIGHT". Two kit faults
+ended it before the press under steering:
+- after the hand-over the SR22 bled from 128 to 78 KIAS in about 50 s, and the bench's low-airspeed guard ended the
+  session at 168.6 s, because the probe's one throttle write at READY did not hold;
+- X-Plane's own GPS read a signal at step A (flag 1), so that press passed the guard and dropped X-Plane from HDG
+  into ROL.
+
+The probe now re-sends throttle 0.85 and full mixture every second and logs both, skips step A's press off Bill's
+state, and re-engages HDG at step C. Run 2 (`aa982ad8b84c`) sat queued behind two sessions, and the bench would
+not start it: its estimate (`max_s` plus about 18 min) ran past 06:00 Central. It was cancelled. `max_s` is now 900.
 
 ### Dry run: the kit against a stand-in X-Plane, branch and dev
 
@@ -42,7 +78,8 @@ empty, as in Bill's report.
   the hold, stages the branch, starts `nav1.py`, waits for READY, releases the session, writes GO, follows to DONE,
   cancels the session and puts the bench back, whatever happened after staging (an EXIT trap).
 - **`kit/bench.sh`** runs on the Beelink:
-  - `up` stages this branch on the **bench's own fixgw** with `bench-deploy.sh --ref fix-gateway=<branch>`. Before
+  - `up` puts the **bench's own fixgw** on dev with the fix (`96165edf`, the merge of fix-gateway#668): the routine
+    `bench-deploy.sh` when the bench is older, or a restart in place. Nothing is staged; the PR branch is gone. Before
     that, it writes a temporary `tessera.yaml.custom` overlay whose `pages:` list holds only the autopilot page, so a
     restarted fixgw opens the Tessera on the page the presses are for (`AD_PRESS` is page-relative). It backs up the
     overlay and `flightplan_state.json` first. It refuses when another issue holds the bench claim, because
@@ -78,12 +115,12 @@ and a pyEfis `src/` tree at `pyefis/` for FixBridge.
 # on the QNAP: the kit, the branch and pyEfis dev onto the Beelink
 A="ssh -i <BEELINK_SSH_KEY> pyefis@10.110.10.241"; R=bench-scratch/aer8758
 $A "rm -rf $R; mkdir -p $R/fgw $R/pyefis"
-git archive <branch sha> src | $A "tar xf - -C $R/fgw"
+git archive 96165edf src | $A "tar xf - -C $R/fgw"
 git -C <pyEfis clone> archive <pyEfis dev sha> src | $A "tar xf - -C $R/pyefis"
 tar cf - -C doc/evidence/aer-8758-xpnav1-bench/kit . | $A "tar xf - -C $R"
 tar cf - -C doc/evidence/aer-8026-fplx5-bench/follow/kit xf5f.py nfx.py nfxdb.py | $A "tar xf - -C $R"
 $A "cat > $R/bench-deploy.sh" < <maos-workspace>/makerplane/processes/paperclip/scripts/bench-deploy.sh
-$A "echo <branch sha> > $R/FGW_SHA; echo 10.110.10.167 > $R/XP"
+$A "echo 96165edf > $R/FGW_SHA; echo 10.110.10.167 > $R/XP"
 # by day: the dry run, branch then dev
 $A "cd $R && sh dry/dry.sh"
 git archive origin/dev src | $A "mkdir -p $R/fgw-dev && tar xf - -C $R/fgw-dev"

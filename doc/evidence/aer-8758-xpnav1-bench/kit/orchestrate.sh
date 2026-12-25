@@ -66,7 +66,7 @@ if [ "$MODE" = private ]; then
   ARGS="--nfx-port 3598 --tessera netfix"
 else
   $BL "cd $R; sh bench.sh up" 2>&1 | tee -a "$LOG"
-  ARGS=""
+  ARGS="${NAVARGS:-}"
 fi
 $BL "test -f $R/STAGED_OK" || { say "staging failed"; cancel; exit 1; }
 $BL "cd $R; sh bench.sh run '$ARGS'" 2>&1 | tee -a "$LOG"
