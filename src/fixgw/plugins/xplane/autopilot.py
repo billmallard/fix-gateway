@@ -50,6 +50,13 @@ until ``disc_switch`` is pressed again with the autopilot disengaged, or
 ``DISC`` acknowledges it. X-Plane has no dataref for a disconnect switch,
 and a command pressed in the sim's own cockpit is not seen over UDP, so a
 disconnect from the sim's yoke button is ``AUTO``.
+
+Targets only (XPSYNC1, fix-gateway#713): with ``commands: false`` in the
+block, the adapter keeps ``TARGETS`` in step with the sim, both ways, and does
+nothing else. It reads no ``APCMD``, presses no autopilot command and writes
+no ``AP*`` or ``FD*`` key, so another source (the guidance computer, flying
+the sim through the inner loop) can hold the autopilot keys. The heading
+bug's knob steps are its only commands: they move the dial, not the airplane.
 """
 import json
 import queue
@@ -139,6 +146,8 @@ TARGETS = (
      0.005, False),
 )
 TARGET_KEYS = tuple(t[0] for t in TARGETS)
+# What a targets-only adapter subscribes: the dials, nothing else.
+TARGET_REFS = tuple((t[1], t[2]) for t in TARGETS)
 
 # The heading bug is walked to the pilot's value with the cockpit's own knob
 # commands, never written: a direct write can make X-Plane's HDG mode turn the
@@ -310,8 +319,9 @@ class Autopilot(Adapter, XplaneAdapter):
     ``send(packet)`` puts one UDP packet on the wire to X-Plane, and
     ``clock`` is a monotonic clock in seconds, replaceable for tests.
     ``config`` is the plugin's ``autopilot:`` block: ``raw_log``,
-    ``disc_switch`` (a FIX key, the disconnect switch's stand-in; unset, none)
-    and ``pilot_disc_s``."""
+    ``disc_switch`` (a FIX key, the disconnect switch's stand-in; unset, none),
+    ``pilot_disc_s`` and ``commands`` (false: targets only, see the module
+    docstring)."""
 
     NAME = "xplane"
     NEEDS = TARGET_KEYS
@@ -322,8 +332,10 @@ class Autopilot(Adapter, XplaneAdapter):
         self.log = parent.log
         self.send = send
         self.clock = clock
+        self.commands = config.get("commands", True) is not False
+        self.datarefs = DATAREFS if self.commands else TARGET_REFS
         self.refs = {AP_RREF_BASE + i: (name, dref)
-                     for i, (name, dref) in enumerate(DATAREFS)}
+                     for i, (name, dref) in enumerate(self.datarefs)}
         self.raw = {}
         self.heard = {}             # name -> clock time of the last reply
         self.first_reply = None
@@ -342,6 +354,13 @@ class Autopilot(Adapter, XplaneAdapter):
         # True while the steer adapter writes our engine's needle into
         # X-Plane's GPS (XPSTEER1). The plugin points it at that adapter.
         self.gps_steered = lambda: False
+        if not self.commands:
+            self.enabled = self._targets_present()
+            if self.enabled:
+                self.log.info("xplane: autopilot: targets only (%s); no "
+                              "autopilot command is sent and no autopilot "
+                              "key written", ", ".join(TARGET_KEYS))
+            return
         self._open()
         if not self.enabled:
             return
@@ -356,6 +375,19 @@ class Autopilot(Adapter, XplaneAdapter):
     def _off_note(self):
         return "; {} are not kept in step with the sim either".format(
             ", ".join(TARGET_KEYS))
+
+    def _targets_present(self):
+        missing = []
+        for key in TARGET_KEYS:
+            try:
+                self.parent.db_get_item(key)
+            except KeyError:
+                missing.append(key)
+        if missing:
+            self.log.error("xplane: autopilot: targets off: the database has "
+                           "no %s", ", ".join(missing))
+            return False
+        return True
 
     def _open_switch(self, key):
         """Watch ``key`` as the disconnect switch: a press is its value going
@@ -404,7 +436,7 @@ class Autopilot(Adapter, XplaneAdapter):
 
     def fresh(self, now=None):
         now = self.clock() if now is None else now
-        return (len(self.heard) == len(DATAREFS)
+        return (len(self.heard) == len(self.datarefs)
                 and all(now - t <= FRESH_S for t in self.heard.values()))
 
     def publish(self):
@@ -415,6 +447,9 @@ class Autopilot(Adapter, XplaneAdapter):
         self._log_raw(now)
         if not self.fresh(now):
             self._check_unanswered(now)
+            return
+        if not self.commands:
+            self._sync_targets(now)
             return
         raw = self.raw
         apeng = _on(raw, "servos_on", 1)
@@ -444,6 +479,9 @@ class Autopilot(Adapter, XplaneAdapter):
         self._write("APCAPS", ",".join(capabilities(raw)), now)
         self._write("APMSG", self.msg, now)
         self._write_disc(now)
+        self._sync_targets(now)
+
+    def _sync_targets(self, now):
         # A pilot change not yet sent wins over a dial that moved at the same
         # time: send it first, so it is pending before the dial is read.
         self._sync_to_sim(now)
@@ -464,7 +502,8 @@ class Autopilot(Adapter, XplaneAdapter):
         if (self.unanswered_logged or self.first_reply is None
                 or now - self.first_reply < UNANSWERED_S):
             return
-        silent = [dref for name, dref in DATAREFS if name not in self.heard]
+        silent = [dref for name, dref in self.datarefs
+                  if name not in self.heard]
         if silent:
             self.unanswered_logged = True
             self.log.error(
@@ -577,6 +616,10 @@ class Autopilot(Adapter, XplaneAdapter):
         if not self.enabled:
             return
         now = self.clock()
+        if not self.commands:
+            if self.fresh(now):
+                self._sync_to_sim(now)
+            return
         handled = False
         while True:
             try:
@@ -704,7 +747,8 @@ class Autopilot(Adapter, XplaneAdapter):
         return [(i, dref) for i, (_n, dref) in self.refs.items()]
 
     def close(self):
-        super().close()
+        if self.commands:
+            super().close()
         if self.disc_switch is not None:
             try:
                 self.parent.db_callback_del(self.disc_switch, self._on_switch)

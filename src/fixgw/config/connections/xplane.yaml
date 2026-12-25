@@ -136,7 +136,8 @@ xplane:
         EXTSEQ:    sim/cockpit/radios/gps_sequencing
         EXTOBSCRS: sim/cockpit/radios/gps_obs_degm
         # NAV1CRS and NAV2CRS (the OBS courses) are kept in step both ways by
-        # the autopilot block below, so they are not read here. With that
+        # the autopilot block below, so they are not read here; with
+        # commands: false too, as on the SITL bench's "ours". With that
         # block off, add them back as plain reads (sim to bus only):
         #   NAV1CRS: sim/cockpit/radios/nav1_obs_degm
         #   NAV2CRS: sim/cockpit/radios/nav2_obs_degm
@@ -264,6 +265,14 @@ xplane:
     #   pilot_disc_s: 5   a disconnect the pilot made (the head's AP or
     #                     DISC, or disc_switch) clears its APDISC alert after
     #                     this; any other waits for an acknowledgement
+    #   commands: true    false: targets only (XPSYNC1). The seven settings
+    #                     above stay in step both ways, and nothing else: no
+    #                     APCMD is read, no autopilot command pressed, no AP*
+    #                     or FD* key written. For a gateway whose autopilot is
+    #                     another source (the SITL bench's "ours" position,
+    #                     doc/sitl_bench.md, where the guidance computer flies
+    #                     the sim). With the whole block off, none of the
+    #                     settings reach the sim.
     # ---------------------------------------------------------------------
     autopilot:
         enabled: true
