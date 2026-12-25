@@ -25,9 +25,10 @@ PYTHONPATH=src timeout 420 python3 doc/evidence/aer-8924-stxpos/run_gateway.py "
 
 Each line is the seconds since start, the step, and what the bus held. The group keys are
 `[value, flags]`, flags being annunciate, old, bad, fail. The Stratux sits
-at 34.6 N 119.7 W, 120 kt, track 090, 2500 ft above the ellipsoid. That is
-north of the demo's route, so a key copied from the wrong slot shows. Under
-this host's load the gateway took about a minute to start.
+at 34.6 N 119.7 W, 120 kt, track 090, NACp 10, 2500 ft above the ellipsoid. That is
+north of the demo's route, so a key copied from the wrong slot shows. This run is from
+the second PR, which adds the accuracy; under load, the gateway took from
+20 s to a minute to start.
 
 What it shows:
 
@@ -36,8 +37,8 @@ What it shows:
 - Step 1: both slots are healthy and automatic stays on slot 1, the better
   one. The Stratux is never taken while the demo's slot is healthy.
 - Step 2: the pilot pins slot 3. `LAT`, `LONG`, `GS` 120, `TRACK` 90 and
-  `GPS_FIX_TYPE` 2 are all the Stratux's, and `GPS_ELLIPSOID_ALT` is its 2500
-  ft. `TALT` is failed (`0001`): Stratux sends no MSL height, so slot 1's
+  `GPS_FIX_TYPE` 2 are all the Stratux's, `GPS_ACCURACY_HORIZ` is 32.8 ft
+  (NACp 10, HFOM < 10 m), and `GPS_ELLIPSOID_ALT` is its 2500 ft. `TALT` is failed (`0001`): Stratux sends no MSL height, so slot 1's
   131 ft is not left showing as good.
 - Step 3: back to automatic. Slot 3 holds until slot 1 has been healthy for
   the 10 s settle, then automatic returns to slot 1.

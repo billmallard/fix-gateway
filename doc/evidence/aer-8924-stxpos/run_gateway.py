@@ -31,7 +31,8 @@ from fixgw.plugins.stratux import gdl90
 CONFIG = sys.argv[1]
 PORT = int(sys.argv[2])
 T0 = time.monotonic()
-GROUP_SHOWN = ("LAT", "LONG", "TALT", "GS", "TRACK", "GPS_FIX_TYPE", "GPS_ELLIPSOID_ALT")
+GROUP_SHOWN = ("LAT", "LONG", "TALT", "GS", "TRACK", "GPS_FIX_TYPE", "GPS_ACCURACY_HORIZ",
+               "GPS_ELLIPSOID_ALT")
 # Where the Stratux is: north of the demo's route, so a key from the wrong
 # slot shows.  2500 ft above the ellipsoid, 5 ft a count (G§3.8).
 STX = {"lat": 34.6, "lon": -119.7, "gs": 120, "track": 90.0, "hae_raw": 500}
