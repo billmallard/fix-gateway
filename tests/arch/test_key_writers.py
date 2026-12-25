@@ -100,7 +100,8 @@ def test_a_slot_key_takes_only_the_granted_position_sources():
     assert ckw.check_baseline(reg, {}) == []
     reg["GPS1LAT"]["writers"].append("aaa")
     assert ckw.check_settings(reg) == [
-        "GPS1LAT: aaa writes a position slot that grants only gpsd, mavlink, navigator_adapter; "
+        "GPS1LAT: aaa writes a position slot that grants only gpsd, mavlink, navigator_adapter, "
+        "stratux; "
         "a new source needs its own ruling, then a change to SLOT_WRITERS in "
         "tools/check_key_writers.py"]
     assert ckw.check_baseline(reg, {})[0].startswith("GPS1LAT: 3 live writers")
@@ -109,7 +110,8 @@ def test_a_slot_key_takes_only_the_granted_position_sources():
         "GPS1LAT: 2 live writers (gpsd, mavlink), and it is not on the baseline; it is a "
         "position slot key, written by the one source the config puts on the slot "
         "(fixgw.position.claim_slot); mark it `kind: slot` in writers.yaml.  SLOT_WRITERS "
-        "grants only gpsd, mavlink, navigator_adapter, and another source needs its own ruling"]
+        "grants only gpsd, mavlink, navigator_adapter, stratux, and another source needs its "
+        "own ruling"]
     reg = {"LAT": {"units": "deg", "kind": "slot", "writers": ["gpsd", "mavlink"]}}
     assert ckw.check_settings(reg)[0].startswith(
         "LAT: writers.yaml marks it `kind: slot`, and only the position slot keys")
@@ -125,13 +127,14 @@ def test_the_declaration_records_what_arch2_found():
 
     # GALT1/TALTSRC1 (AER-6458): the MSL writers moved to TALT, so the
     # ellipsoid key holds one datum.
-    # Each source declares in its position slot (SRC5a).
+    # Each source declares in its position slot (SRC5a); stratux's 0x0B is
+    # ellipsoid height (STXPOS1).
     assert {m: tok("GPS1ELLIPSOID_ALT", "datum", m)[0] for m in reg["GPS1ELLIPSOID_ALT"]["datum"]} \
-        == {"mavlink": "ellipsoid"}
+        == {"mavlink": "ellipsoid", "stratux": "ellipsoid"}
     # Which position sources say how good the fix is: the AER-4217 question.
     has_acc = {m for m in reg["GPS1LAT"]["quality"]
                if "GPS1ACCURACY_HORIZ" in tok("GPS1LAT", "quality", m)}
-    assert has_acc == {"gpsd", "mavlink", "demo"}
+    assert has_acc == {"gpsd", "mavlink", "demo", "stratux"}
     assert tok("IAS", "on_loss", "rpi_virtualwire") == ["holds_last"]
     assert "writes_zero" in tok("PITCH", "on_loss", "mavlink")
     assert tok("ALT", "on_loss", "onspeed") == ["fail"]
