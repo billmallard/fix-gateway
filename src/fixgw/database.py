@@ -639,7 +639,9 @@ def load_init_file(filename, shipped=None):
         if "." not in key:
             continue
         name, aux = key.split(".", 1)
-        item = __database[name]
+        item = __database.get(name)     # write() raised already if it is missing
+        if item is None:
+            continue
         if key in defaults and _same(defaults[key], value):
             item.shipped_aux[aux] = item.aux.get(aux)
         else:
