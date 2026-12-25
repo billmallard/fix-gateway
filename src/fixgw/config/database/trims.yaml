@@ -6,8 +6,14 @@
 # If you want to edit min/max/initial/tol/etc
 # Do that in the file custom.ini
 
+# TRIMP, TRIMR and TRIMY are where the trim is: a measured position, the one a
+# trim indicator shows, not a request (TRIMSRC1, doc/trim_keys.md). Percent of
+# the travel from neutral to the stop on that side, -100 to 100, as CAN-FIX's
+# Trim Control Position (786-788): + nose up, + right wing down, + nose right.
+# A trim switch is a request, CAN-FIX's Trim Switches (258, FIX id TRIMSW).
 items:
-# Used by mavlink plugin:
+# Written by the xplane plugin (the sim's trim) and the mavlink plugin
+# without inner_loop (its servo outputs; the trim buttons' setting in TRIM mode):
 - key: TRIMP
   description: Pitch Trim
   type: float

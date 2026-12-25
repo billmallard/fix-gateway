@@ -69,6 +69,11 @@ Config schema (``connections/xplane.yaml``):
             enabled: true
             host: 127.0.0.1      # default: ipaddress
 
+        # The sim's trim positions to TRIMP, TRIMR and TRIMY (TRIMSRC1), on
+        # without this block. See fixgw.plugins.xplane.trim.
+        trim:
+            enabled: false
+
 Not a setting: while ``GPSSRC`` is 0 the plugin sets X-Plane's
 ``override_gps`` and writes the flight plan engine's ``FPLCRS`` and ``FPLCDI``
 into X-Plane's GPS, so X-Plane's autopilot in NAV flies the glass's needle
@@ -105,6 +110,7 @@ from fixgw.plugins.xplane.com import Com
 from fixgw.plugins.xplane.crossfill import Crossfill
 from fixgw.plugins.xplane.nav import Nav
 from fixgw.plugins.xplane.steer import Steer
+from fixgw.plugins.xplane.trim import Trim
 from fixgw.plugins.xplane.xpdr import Xpdr
 
 # Plugins that write the same flight keys. Loading one of them alongside this
@@ -145,6 +151,10 @@ ADAPTERS = [
     Entry("steer", lambda thread, block: Steer(
         thread.parent, thread._send_packet, rate_hz=thread.dataref_hz),
         wanted=lambda block: True),
+    # The sim's elevator, aileron and rudder trim positions to TRIMP, TRIMR
+    # and TRIMY (TRIMSRC1). On unless its block says enabled: false.
+    Entry("trim", udp(Trim),
+          wanted=lambda block: block.get("enabled", True) is not False),
 ]
 
 
