@@ -98,7 +98,7 @@ The FAA sources are in section 1.6.
   jam the control if it breaks, and its linkage cannot reach a stop before the control
   does.
 
-### 1.3 Torque, speed and the overpower
+### 1.3 Torque, speed, authority, jam and the overpower
 
 - **T1. Enough torque to fly, little enough to overpower.** The servo's torque is set at
   installation, per axis, high enough not to slip under air loads at the speeds the
@@ -110,17 +110,53 @@ The FAA sources are in section 1.6.
   that the setting exists, holds its value, and is in the flight-test card.
 - **T2. Overpowered at every position, with nothing jumping when the hand lets go.**
   A mechanical slip clutch, or an electronic torque limit that slips, is acceptable. A
-  shear screw or shear pin is a last resort beyond the clutch, never the overpower itself:
-  once it breaks the axis is gone for the rest of the flight. After an override, the servo
-  and the inner loop must not have built up a stored force (AC 25.1329-1C para 30b,
-  `doc/flight_guidance.md` section 9.4).
-- **T3. A bounded speed.** The servo's slew rate is limited so a runaway gives the pilot
-  time to recognise it. The kit servos run at tens of degrees per second (MGL's default
-  is 35 deg/s). The rate is set at installation, with the torque.
+  shear screw or shear pin is never the overpower itself: once it breaks the axis is gone
+  for the rest of the flight. After an override, the servo and the inner loop must not
+  have built up a stored force (AC 25.1329-1C para 30b, `doc/flight_guidance.md`
+  section 9.4).
+- **T2a. Overpowered at the hardware's maximum torque, not only at the setting.** An
+  electronic torque limit is set by drive current, and firmware commands that current. A
+  drive or firmware fault, or a wrong torque setting arriving by a bus message, can
+  command full current, and the servo then holds at the motor's physical maximum. AC
+  23.1309-1E's slip-clutch row (section 1.6) assumes a mechanism with no software in the
+  path. So the pilot must be able to overpower each axis at the most torque the servo's
+  hardware can produce (for MGL, the torque of the highest-torque build on order, up to
+  6.3 Nm), or, where that force is too high, the shear element (J1) is the bound. Either
+  way the force at the stick is stated for each axis: a geometry calculation from the arm
+  and pushrod, confirmed by a ground pull test, and written on the flight-test card with
+  T1.
+- **T3. A bounded speed.** The servo's slew rate is limited. The kit servos run at tens
+  of degrees per second (MGL's default is 35 deg/s). The rate is set at installation,
+  with the torque. **The rate does not bound a hardover** (section 1.6): at a kit rate the
+  servo reaches full travel before the pilot is assumed to act. What it does is slow a
+  slowover and give the pilot more cues in the first second. The bound on a hardover is
+  T5.
+- **T5. Limited authority on each axis.** AC 23.1309-1E rates an autopilot malfunction
+  without warning as Major for a single axis with limited authority, Hazardous for
+  several axes with limited authority, and Catastrophic if authority is unlimited, and
+  says hardovers should not exceed the airframe's structural limits (section 1.6). On
+  this design what limits a hardover is the servo's torque against the air load on the
+  surface. So each axis's authority is limited such that a full hardover, held at the
+  T2a torque, at the highest speed the autopilot is flown, stays recoverable by hand and
+  inside the airframe's load limits. Torque against hinge moment is the means, shown by
+  test. Pitch at high speed is the case that matters: an RV-8 elevator at full servo
+  torque near the top of the speed range. This ties T1's torque setting to the maximum
+  speed of FGCSPD's envelope (`doc/flight_guidance.md`): the autopilot is not engaged above the speed at which the
+  authority was shown.
 - **T4. Free when off.** Disengaged or unpowered, the servo adds little drag to the control
   run. The kit servos state it differently or not at all (MGL: a residual torque of about
   0.28 Nm). The test is in flight: the stick feels the same with the servo unpowered as
   without it.
+- **J1. A jam inside the servo is overcome by the pilot.** A seized gear train or a
+  stalled motor is freed neither by cutting power (E1) nor by an electronic torque limit
+  (T2). In a clutchless stepper (MGL, GRT, Dynon) the shear screw is then the only thing
+  between a jammed servo and a jammed stick. So each axis has one of: an engage clutch on
+  the output that opens when unpowered, or a shear element whose break force, referred to
+  the stick through the installed arm and pushrod, is within a pilot's reach on that
+  axis. That stick force is stated per axis, from the installed geometry, and not
+  assumed: Dynon's 100 in-lb and MGL's 12 Nm shear torques mean nothing at the stick
+  until the RV-8 arm length is known. Once the element shears, the loose arm or pushrod
+  cannot foul the control run.
 
 ### 1.4 Engagement, commands stopping, and the disconnect
 
@@ -146,6 +182,19 @@ The FAA sources are in section 1.6.
   the servo.
 - **E6. It reports its faults.** Over-temperature, over-current, a stuck clutch, a slip, an
   internal error: whatever it detects, as a flag on the bus.
+- **E7. Engaging does not move the control.** A position servo commanded to a target
+  that is not where the control is will drive there when it engages; with MGL that is the
+  "latest position request". So at engagement the servo takes up the control where it
+  is: the first command is the measured position, and the inner loop starts from it. AC
+  25.1329-1C para 27a(4) is the yardstick: "The engagement of the autopilot should be
+  free of perceptible transients." This is also the bench check for an uncommanded
+  engagement (FHA row AP-9).
+- **E8. A servo's own command timeout gets credit only if nothing re-sends for it.** A
+  servo that releases when requests stop (MGL) protects against a hung inner loop only if
+  each request is generated by the commanding cycle itself. A bridge or a script that
+  repeats the last target on a timer of its own keeps the servo engaged on that target
+  while the inner loop is hung: the failure of `doc/flight_guidance.md` finding F4, one
+  layer down. The clutch driver's own timeout (E3) still covers it.
 
 ### 1.5 Electrical, environment, mounting and bus
 
@@ -157,7 +206,13 @@ The FAA sources are in section 1.6.
   (Dynon); that is a fair floor.
 - **V3. Mounting.** A bracket for the RV-8's pitch and roll locations, or a generic arm
   and pushrod with a documented geometry. Travel stops so the arm cannot go over centre
-  and lock (MGL's manual warns of exactly this).
+  and lock (MGL's manual warns of exactly this). For a servo with no internal stop (MGL
+  turns without limit) the external stops are mandatory, not advice.
+- **M1. Inspection and life.** A stated inspection interval and wear limit for each
+  installed servo: gear wear, shear element condition, and arm and pushrod attachment.
+  MGL's protocol conditions 2 and 3 ask for wear tests and a maintenance schedule; it is
+  good practice whatever the licence says. MGL's own wear point is its steel pinion on a
+  nylon output gear, with a wear limit of half the tooth width.
 - **V4. The bus, and a published protocol.** It speaks CAN, and its command and status
   messages are documented publicly, so the inner loop can command it and fix-gateway can
   read it without the maker's display. DroneCAN is the best fit, because ArduPlane speaks
@@ -178,18 +233,32 @@ section 9.1 does:
   significant override force level for other than approach operations on some aircraft
   types." That is a level for an autopilot that disengages on override, on a transport
   airplane's column. It is not a limit for a stick in an RV-8, and T1 does not adopt it.
-  It does say that "overpower by hand" means a deliberate force, not a fight.
+  It does say that "overpower by hand" means a deliberate force, not a fight. The Note's
+  next sentence keeps it a disengagement number: "The force to disengage an autopilot is
+  not necessarily the force required at the column to oppose autopilot control."
 - **Override without a hazard.** 14 CFR 25.1329(l); AC 25.1329-1C para 30b(2): nothing
   may build up against a sustained override (T2).
-- **Recognition and recovery after a hardover.** AC 25.1329-1C chapter 9, "Pilot
-  recognition" and "Pilot recovery" (PDF pages 97 to 98): recognition "should not normally
-  be less than 1 second", and recovery starts no sooner than three seconds after
-  recognition in climb, cruise, descent and holding, one second in manoeuvring flight.
-  That is why T3 bounds the slew rate: the servo's travel in those seconds is what the
-  pilot inherits.
+- **Recognition and recovery after a hardover.** AC 25.1329-1C chapter 9, para
+  100c(3)(b) and 100c(4)(a)-(b) (PDF pages 97 to 98): recognition "should not normally be
+  less than 1 second", and recovery starts no sooner than three seconds after recognition
+  in climb, cruise, descent and holding, one second in manoeuvring flight. That is 4 s in
+  cruise. At MGL's default 35 deg/s a servo turns 140 deg in 4 s, far past a servo arm's
+  working travel. **So the slew rate does not bound a hardover**: a kit-rate servo is at
+  full travel, held at its torque, before the pilot is assumed to act. What the pilot
+  inherits is a full-authority hardover, and the bound is the authority (T5), not the
+  rate (T3).
+- **Authority sets the severity.** AC 23.1309-1E, Appendix 1, page A1-6, autopilot row,
+  "Misleading and/or Malfunction Without Warning": "Major, single axis and limited
+  authority. Hazardous, multiaxis and limited authority. Catastrophic, if authority is
+  unlimited." The same row: "Maximum inputs (hardovers) or (slowovers) to aircraft
+  primary control surfaces should not exceed aircraft structural limits" (T5).
 - **Slip clutches assumed.** AC 23.1309-1E, Appendix 1, page A1-7, row "Autopilot,
   inability to disengage with A/P disconnect switch": "The pilot is assumed to overcome
-  the servo slip clutches in both pitch and roll" (T2, E2).
+  the servo slip clutches in both pitch and roll" (T2, E2). The assumption is a
+  mechanism with no software in the path; T2a and J1 say what stands in for it in a
+  clutchless servo.
+- **Engagement transients.** AC 25.1329-1C para 27a(4): "The engagement of the autopilot
+  should be free of perceptible transients" (E7).
 - **Experimental-specific guidance.** AC 90-89C mentions autopilots once, para 2.13.3.2
   (an autopilot or trim "can also mask a potential catastrophic controllability problem").
   It sets no design criterion.
@@ -266,8 +335,16 @@ unit on the bench. Three caveats are Bill's to weigh before it goes further:
    designed failure points". Read literally, condition 5 rules out any aircraft
    autopilot, including MGL's own. Condition 7 forbids military use, including training.
    This is the same kind of limit as ArduPilot's code of conduct
-   (`doc/flight_guidance.md` section 10). Whether it stops a public reference build is a
-   question for Bill, not an engineering one.
+   (`doc/flight_guidance.md` section 10). Safety and Compliance's reading (review on
+   fix-gateway#734): condition 5 is an obstacle to naming the MGL servo in a public
+   reference build, and not to one unit on the Pi 5 bench with no person or airplane on
+   it. No engineering satisfies it, because any primary-control servo in a manned
+   airplane is that application, so condition 6 does not cure it. A public build that
+   tells builders to fit the servo would publish an instruction to use the part against
+   its maker's terms. For condition 7, the issue in an open design is passing the
+   restriction on to downstream builders. The cheapest way to settle it is to ask MGL in
+   writing whether a published Experimental reference installation is acceptable to them.
+   That is not legal advice, and the decision is Bill's (section 6).
 2. **The documents are old.** The servo manual is dated October 2010. Nothing newer was
    found; the product is still on MGL's 2026 price list.
 3. **ArduPlane does not speak MGL's protocol.** ArduPlane's CAN drivers include a Lua
@@ -278,6 +355,24 @@ unit on the bench. Three caveats are Bill's to weigh before it goes further:
 MGL's servo also fails P6, because it has one supply. With its own position as the only
 one on the bus, a stick-switch disconnect would take the position away with the drive.
 That is a further reason for section 2.4.
+
+Three more properties of MGL's protocol bear on any bridge or installation, and the
+bench test covers each (section 6):
+
+- **Its timeout is credited only under E8.** MGL disengages when position requests stop,
+  and recommends sending one "10 times per second even if position has not changed". The
+  bridge in caveat 3 is the natural place to do that resending, and doing it there
+  defeats the timeout. The bridge sends a request only when the inner loop sends a
+  command.
+- **The wrap.** Positions are 0-4095 from an arbitrary zero, and the servo moves "in a
+  direction that will result in the fewest steps required". If the 4095-to-0 point falls
+  inside the control's travel, a bridge that maps a travel fraction straight to counts
+  will, at the crossing, command a move the servo takes the other way round: the control
+  driven the wrong way into its stop at full set torque. So the installation puts the
+  wrap point outside the travel arc, checked at P5's calibration, and the bridge clamps
+  every target to the calibrated travel.
+- **No internal stop.** "There is no limit to the number of turns permitted", so V3's
+  external travel stops are mandatory with this servo.
 
 ### 2.4 A separate position sensor on each control run
 
@@ -343,7 +438,12 @@ item's (the sim mode "our avionics fly", `PERSONAS.md` P9).
   flying. It costs one more sensor on the same CAN node (section 2.4), with no servo, so it
   is cheap now and expensive to add after the panel and harness are built.
 - **Provision a third servo channel** in the clutch driver and the harness, unwired, so a
-  yaw damper on a later build is a parts change, not a redesign.
+  yaw damper on a later build is a parts change, not a redesign. The provisioned channel
+  cannot engage with nothing connected: depending on how the clutch-power sense is wired,
+  an unwired channel could otherwise read as engaged, or as not engaged, to section 9.8's
+  sense.
+- **P8 matters most on the rudder run**, because the pedals carry the brakes too. The
+  yaw sensor's mounting cannot bind either.
 
 ## 4. What this asks of AFC6b's keys
 
@@ -360,6 +460,10 @@ its roadmap section 9.1 record:
   is a new writer, so it gets its roadmap 9.1 entry and an Architecture pass like any
   other.
 - **Yaw has a control-position key and no servo keys** on the first build.
+- **Stick data bound for the simulator is a sim-mode path.** When the node is built, the
+  sim-lock rules (`doc/sim_mode.md`, SIMLOCK1) should name its writer, so control
+  position sent to X-Plane can never become a flight-display input. That belongs to the
+  item that builds the node.
 
 ## 5. Fly by wire, later
 
@@ -383,7 +487,7 @@ For `makerplane/FIELD.md`, kind `decide, buy`, trip `order`. Prices as checked
 | Item | Qty | Price | For |
 |---|---|---|---|
 | Decision: do MGL's protocol conditions (section 2.3) rule its servo out of a public reference build? | - | - | Bill |
-| MGL servo, standard torque, if the answer is no | 1 | R 14,607 incl. VAT (MGL list); a US price was not found | Bench test against section 1: torque limit, release on request loss, drag when unpowered, position with the drive engaged and free |
+| MGL servo, standard torque, if the answer is no | 1 | R 14,607 incl. VAT (MGL list); a US price was not found | Bench test against section 1: torque limit at the setting and at the maximum (T2a), release on request loss with requests from the commanding cycle only (E8), drag when unpowered, position with the drive engaged and free, no movement at engagement (E7), the wrap point placed outside the travel and targets clamped (2.3), a pull test to shear-screw break on a spare screw (J1) |
 | ams AS5048A adapter board, plus a diametric magnet per board | 3 | $18.09 each (Mouser, a snippet only); magnets not priced | A bench control-position node, pitch, roll and yaw |
 | A CAN-capable microcontroller board for that node | 1 | not priced | Sends CAN-FIX 292 to 294; writes `CTLPTCH`, `CTLROLL`, `CTLYAW` through the canfix plugin |
 
