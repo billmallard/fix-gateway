@@ -367,6 +367,14 @@ def test_the_shipped_vs_never_serves_the_floor(nav_flight, database, caplog):
     assert "no stall speed" in caplog.text and "NAV floor off" in caplog.text
 
 
+def test_the_profiles_vs0_alone_never_serves_the_floor(nav_flight, database, caplog):
+    # Review on AER-8937, R1: the flapped stall alone would open the floor low.
+    database.get_raw_item("IAS").set_aux_value("Vs0", 37.0)
+    f = slow_nav(nav_flight, {"nav_bank_floor_deg": 15.0})
+    assert bank_sent(f) == 8.7
+    assert "IAS.Vs0 alone is the flapped stall" in caplog.text and "NAV floor off" in caplog.text
+
+
 def test_vs0_above_vs_is_bad_data_and_turns_the_floor_off(nav_flight, database, caplog):
     item = database.get_raw_item("IAS")
     item.set_aux_value("Vs", 30.0)

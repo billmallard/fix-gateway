@@ -265,6 +265,40 @@ def test_the_shipped_defaults_alone_arm_neither_side(sflight, database, caplog):
     assert "maximum speed off: no Vne" in caplog.text
 
 
+def test_the_owners_vs0_alone_never_sets_the_minimum(sflight, database, caplog):
+    # Review on AER-8937, R1: with the shipped Vs, an owner's Vs0 42 alone
+    # would set the minimum at 1.3 x the flapped stall. It needs a clean
+    # stall speed; Vs0 only raises one.
+    ini = "{CONFIG}/init_data/default.ini"
+    database.load_init_file(database.shipped_init_file(ini),
+                            shipped=database.shipped_init_file(ini))
+    database.write("IAS.Vs0", 42.0)
+    f = sflight(config={"stall_vs_kias": None}, vs=None, power=0.3)
+    slow_through_the_limit(f)
+    assert f.gc.spd.vmin is None and f.gc.spd.vmax == VMAX
+    assert vert(f).values[0] == 700, "nothing acted"
+    assert "minimum speed off: IAS.Vs0 alone is the flapped stall" in caplog.text
+
+
+def test_vs0_raises_a_clean_stall_speed(sflight):
+    # A stated 50 and the profile's Vs0 55, no profile Vs: the larger.
+    f = sflight(config={"stall_vs_kias": 50.0}, vs=None, vs0=55.0)
+    assert f.gc._stall_speed() == (55.0, None)
+
+
+def test_the_owners_vs_under_the_shipped_vs0_is_bad_data(sflight, database, caplog):
+    # Review on AER-8937, N2: the order check runs on the values as loaded,
+    # the shipped ones too, so Vs 38 under the shipped Vs0 40 is off, and said.
+    ini = "{CONFIG}/init_data/default.ini"
+    database.load_init_file(database.shipped_init_file(ini),
+                            shipped=database.shipped_init_file(ini))
+    database.write("IAS.Vs", 38.0)
+    f = sflight(config={"stall_vs_kias": None}, vs=None, power=0.3)
+    slow_through_the_limit(f)
+    assert f.gc.spd.vmin is None
+    assert "minimum speed off: IAS.Vs0 40.0 above IAS.Vs 38.0" in caplog.text
+
+
 def test_vs0_above_vs_turns_the_minimum_speed_off_and_says_so(sflight, caplog):
     f = sflight(config={"stall_vs_kias": None}, vs0=VS_KT + 5.0, power=0.3)
     slow_through_the_limit(f)

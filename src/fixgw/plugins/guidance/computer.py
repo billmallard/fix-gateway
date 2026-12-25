@@ -875,20 +875,25 @@ class Guidance(Adapter):
         (clean Vs1 is the higher, so it holds in any flap setting). The
         profile's count only as the owner set them, never as the package
         ships them (``db_item.owner_aux``: default.ini's Vs 45 is no one's
-        airplane; STALLPROF1, AER-8909). None, and why, with none, or with
-        Vs0 above Vs: bad data."""
+        airplane; STALLPROF1, AER-8909). It needs a clean stall speed, the
+        stated one or the profile's Vs: Vs0 only raises it, and alone, the
+        flapped stall, would set the minimum below 1.3 x the clean stall
+        (review on AER-8937, R1). None, and why, with none, or with Vs0
+        above Vs: bad data."""
         item = self._item("IAS")
         aux = getattr(item, "aux", {}) or {}
         own = getattr(item, "owner_aux", aux.get)
         vs, vs0 = aux.get("Vs"), aux.get("Vs0")
         if vs is not None and vs0 is not None and vs0 > vs:
             return None, "IAS.Vs0 {} above IAS.Vs {}".format(vs0, vs)
-        given = [v for v in (own("Vs"), own("Vs0")) if v is not None and v > 0]
-        if self.nav_floor_vs is not None:
-            given.append(self.nav_floor_vs)
-        if not given:
-            return None, "no stall speed (stall_vs_kias unset, and the profile sets no IAS.Vs or Vs0)"
-        return max(given), None
+        clean = [v for v in (own("Vs"), self.nav_floor_vs) if v is not None and v > 0]
+        flapped = own("Vs0")
+        flapped = flapped if flapped is not None and flapped > 0 else None
+        if not clean:
+            if flapped is not None:
+                return None, "IAS.Vs0 alone is the flapped stall; the profile sets no IAS.Vs"
+            return None, "no stall speed (stall_vs_kias unset, and the profile sets no IAS.Vs)"
+        return max(clean + ([flapped] if flapped is not None else [])), None
 
     def _floor_vs(self):
         """The stall speed the floor's gate uses (``_stall_speed``), with a
