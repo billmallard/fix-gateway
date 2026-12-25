@@ -84,6 +84,7 @@ class Trim(XplaneAdapter):
         self.raw = {}
         self.heard = None           # clock time of the last reply
         self.old = False            # the keys are held old
+        self.started = False        # start() has checked for another writer
         self.enabled = self._keys_present()
 
     def _keys_present(self):
@@ -110,17 +111,20 @@ class Trim(XplaneAdapter):
                 "xplane: trim positions not written: the %s plugin writes "
                 "TRIMP, TRIMR and TRIMY (one writer per key)", other)
             return
+        self.started = True
         self._hold_old()            # nothing heard yet
 
     def subscriptions(self):
-        if not self.enabled:
+        """Nothing until start() has checked for another writer: the plugin's
+        loop starts its adapters before it subscribes."""
+        if not (self.enabled and self.started):
             return []
         return [(TRIM_RREF_BASE + i, dref)
                 for i, (_key, dref) in enumerate(DATAREFS)]
 
     def feed(self, index, value):
         """Take one RREF (index, value). Returns False for another index."""
-        if not self.enabled:
+        if not (self.enabled and self.started):
             return False
         key = self.refs.get(index)
         if key is None:
@@ -131,7 +135,7 @@ class Trim(XplaneAdapter):
 
     def publish(self):
         """Write each position heard, with its flags cleared."""
-        if not self.enabled:
+        if not (self.enabled and self.started):
             return
         self._write("TRIMP")
         self._write("TRIMR")
@@ -152,7 +156,7 @@ class Trim(XplaneAdapter):
 
     def poll(self):
         """Hold the keys old once X-Plane has been silent for FRESH_S."""
-        if (self.enabled and not self.old and self.heard is not None
+        if (self.enabled and self.started and not self.old and self.heard is not None
                 and self.clock() - self.heard > FRESH_S):
             self._hold_old()
 

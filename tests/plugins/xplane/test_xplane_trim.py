@@ -111,6 +111,13 @@ def test_a_value_that_is_not_a_number_is_written_failed_and_clears(sim):
     assert sim.bus("TRIMP") == (20.0, False, False, False)
 
 
+def test_nothing_is_subscribed_or_taken_before_start(database):
+    parent = plugin_base.PluginBase("xplane", {}, {})
+    t = trim.Trim(parent, None, {})
+    assert t.subscriptions() == []
+    assert t.feed(INDEX["TRIMP"], 0.5) is False
+
+
 def test_another_index_is_not_taken(sim):
     assert sim.trim.feed(trim.TRIM_RREF_BASE + 3, 1.0) is False
     assert sim.trim.feed(1000, 1.0) is False
@@ -189,5 +196,6 @@ def test_no_other_adapter_shares_its_indices(database):
     th = _thread(database, autopilot={"enabled": True}, adf={"enabled": True},
                  com={"enabled": True}, nav={"enabled": True},
                  xpdr={"enabled": True})
+    th.trim.start()
     indices = [i for i, _d in th.subscriptions()]
     assert len(indices) == len(set(indices))
