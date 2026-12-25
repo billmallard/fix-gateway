@@ -15,6 +15,8 @@ which inner loop flies them.
 
 import math
 
+from fixgw.inner_loop import BANK_MAX as ILBANK_MAX
+
 G_MPS2 = 9.80665
 KT_TO_MPS = 0.514444
 
@@ -43,6 +45,15 @@ NAV_ON_PATH_FRAC = 0.1      # NAV engages at once within this much of the reach
 
 FD_BANK_GAIN = 1.0          # section 5: deg of bank per deg of heading error
 FD_PITCH_MAX_DEG = 15.0     # section 5: the pitch command's clamp
+
+# ROLLIN1 (fix-gateway#719): the roll command's rate in ROL, HDG and NAV.
+# The FAA's flight-test autopilot rolls at 5 deg/s in heading select
+# (FAA-H-8083-16B, Figure 7-3); TERPS models a roll-in at 3 deg/s nominal,
+# up to 5 (Order 8260.3G, Appendix E, section 4, para 6a). LVL is not limited.
+ROLL_RATE_DPS = 5.0
+ROLL_FLOOR_DEG = 0.5        # the least bank limit sent while the roll is shaped (never 0)
+ROLL_LEAD_S = 0.1           # the limit sent leads the command by a 10 Hz cycle of roll
+AIM_PER_DEG = 2.0           # an aim this many deg per deg of bank holds the bank at the limit
 HOLD_VS_MAX_FPM = 1000      # an altitude held never asks for more than this
 FPM_TO_MPS = 0.00508
 
@@ -204,6 +215,34 @@ def fd_roll(target_deg, now_deg, bank_deg, gain=FD_BANK_GAIN):
     """The bank to fly toward a heading or track: the error times ``gain``,
     clamped to the bank limit. Right wing down positive, as ``ROLL``."""
     return max(-bank_deg, min(bank_deg, gain * wrap180(target_deg - now_deg)))
+
+
+def slew(prev, want, step):
+    """``prev`` moved toward ``want`` by at most ``step``."""
+    return prev + max(-step, min(step, want - prev))
+
+
+def shape_turn(target_deg, bank_deg, now_deg, roll, wish, rate_dps=ROLL_RATE_DPS):
+    """ROLLIN1: the heading or track and the bank limit to send, so that the
+    inner loop banks no faster than the roll command ``roll`` moves.
+
+    ``wish`` is ``fd_roll``'s bank toward ``target_deg``; ``roll`` is that
+    bank slewed at ``rate_dps``. Caught up, the target goes as the mode set
+    it, at ``bank_deg``. Rolling in toward ``wish``, it goes at a limit of
+    ``roll`` plus ``ROLL_LEAD_S`` of roll, so the inner loop's own law is cut
+    off by the ramp. Rolling out or back faster than the target alone would
+    let it (``wish`` short of ``roll``, or the other way), it is an aim on
+    ``roll``'s side, ``AIM_PER_DEG`` per degree of bank ahead of
+    ``now_deg``, at the same limit: the inner loop flies the limit. That
+    limit may be past ``bank_deg`` (an engage in a steeper bank rolls out
+    from it), never past the interface's. Returns ``(deg, bank)``."""
+    lead = rate_dps * ROLL_LEAD_S
+    if abs(wish - roll) <= lead:
+        return target_deg % 360.0, bank_deg
+    bank = max(ROLL_FLOOR_DEG, abs(roll) + lead)
+    if roll * wish >= 0 and abs(wish) > abs(roll):
+        return target_deg % 360.0, round(min(bank_deg, bank), 1)
+    return (now_deg + AIM_PER_DEG * roll) % 360.0, round(min(ILBANK_MAX, bank), 1)
 
 
 def hold_rate(height_to_go_ft, tau_s, most=HOLD_VS_MAX_FPM):

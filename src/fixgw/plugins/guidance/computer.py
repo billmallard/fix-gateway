@@ -189,6 +189,9 @@ class Guidance(Adapter):
         self.lvl_engages = bool(config.get("lvl_engages", True))
         self.nav_lookahead = float(config.get("nav_lookahead_s", laws.NAV_LOOKAHEAD_S))
         self.no_airspeed_bank = float(config.get("no_airspeed_bank_deg", laws.NO_AIRSPEED_BANK_DEG))
+        # ROLLIN1: the roll command's rate outside LVL; 0 sends the mode's
+        # target as it is, and the inner loop rolls at its own rate.
+        self.roll_rate = max(0.0, float(config.get("roll_rate_dps", laws.ROLL_RATE_DPS)))
         # NAV's bank may rise to this where standard rate is less, so the
         # inner loop is allowed the bank of the engine's fly-by arc (the
         # flightplan plugin's turn_bank_deg, 15), but only as far as the
@@ -234,7 +237,8 @@ class Guidance(Adapter):
         self.last_send = None
         self.last_write = None
         self.published = None
-        self.sent = {"lat": collections.deque(maxlen=8),
+        # A shaped roll sends the lateral target every cycle: 3 s of them.
+        self.sent = {"lat": collections.deque(maxlen=32),
                      "vert": collections.deque(maxlen=8)}
         self.monitor_lost = False
         self.echo_flag = {}
@@ -266,6 +270,9 @@ class Guidance(Adapter):
         self.last_bug = None
         self.hdg_sent = None                # magnetic deg last sent in HDG
         self.vs_zero_alt = None             # VS 0's fixed altitude
+        self.roll_ref = None                # ROLLIN1: the roll command, deg
+        self.roll_at = None
+        self.shaped = False                 # the lateral target last sent was shaped
         self.capturing = False
         self.cap_target = None
         self.cap_rate = 0
@@ -419,6 +426,7 @@ class Guidance(Adapter):
             self._command(request, inp, il, now)
         if self.eng or self.engaging or self.fd:
             self._laws(inp, now)
+            self._roll(inp, now)
         if self.eng or self.engaging:
             self._verify(il, now)
             # A speed bound that starts or ends goes out this cycle, not at
@@ -427,6 +435,10 @@ class Guidance(Adapter):
             if (self.last_send is None or now - self.last_send >= SEND_S
                     or self.spd_hold != self.spd_sent):
                 self._send_targets(inp, now)
+            else:
+                # ROLLIN1: a shaped roll moves every cycle, so its target
+                # goes out every cycle, from the first to the one ending it.
+                self._send_lateral(inp, now, shaped_only=True)
         self.fd_cmd = self._fd_law(inp) if (self.eng or self.fd) else None
         if self.eng:
             self._monitor(inp, il, now)
@@ -1094,10 +1106,14 @@ class Guidance(Adapter):
             return Target("VS", (rate, limit))
         return None
 
-    def _send_lateral(self, inp, now):
+    def _send_lateral(self, inp, now, shaped_only=False):
         t = self._lateral(inp)
         if t is not None:
-            self._send(t)
+            shaped = self._shape(t, inp)
+            if shaped_only and shaped == t and not self.shaped:
+                return
+            self.shaped = shaped != t
+            self._send(shaped)
 
     def _send_vertical(self, inp, now):
         t = self._vertical(inp)
@@ -1248,7 +1264,9 @@ class Guidance(Adapter):
             return
         w = self.lat_watch
         if w is None or abs(laws.wrap180(w.deg - want)) > HDG_REWATCH_DEG:
-            self.lat_watch = Lateral(want, self._bank(inp), inp["TRACK"], now)
+            rate = self.roll_rate if self._rate_limited() else 0.0
+            self.lat_watch = Lateral(want, self._bank(inp), inp["TRACK"], now,
+                                     inp["ROLL"], rate)
             self.active["lat"] = False
             return
         w.target(want, now, moving_ok=self.lat in MOVING_TARGET_MODES)
@@ -1316,20 +1334,69 @@ class Guidance(Adapter):
     # ------------------------------------------------------------------
     def _fd_law(self, inp):
         """(roll, pitch) our own laws command toward the targets the inner
-        loop is, or would be, sent; None without the inputs to compute it."""
+        loop is, or would be, sent; None without the inputs to compute it.
+        The roll is the roll command, slewed (ROLLIN1)."""
         if not inp["ok"] or inp["TAS"] is None:
             return None
         lat, vert = self._lateral(inp), self._vertical(inp)
         if lat is None or vert is None:
             return None
-        deg, bank = lat.values
-        now_deg = inp["TRACK"]
-        if lat.verb == "HDG" and inp["HEAD"] is not None:
-            now_deg = laws.mag_to_true(inp["HEAD"], inp["MAGVAR"])
-        roll = laws.fd_roll(deg, now_deg, bank)
+        roll = self._wish(lat, inp)
+        if self.roll_ref is not None and self._rate_limited():
+            roll = self.roll_ref
         want = laws.rate_to_fly(vert.verb, vert.values, inp["ALT"], self.tau)
         pitch = laws.fd_pitch(inp["PITCH"], inp["VS"], want, inp["TAS"])
         return round(roll, 2), round(pitch, 2)
+
+    # ------------------------------------------------------------------
+    # The roll command (ROLLIN1)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _now_deg(verb, inp):
+        """The airplane's heading (true) for HDG, its track for TRK."""
+        if verb == "HDG" and inp["HEAD"] is not None:
+            return laws.mag_to_true(inp["HEAD"], inp["MAGVAR"])
+        return inp["TRACK"]
+
+    def _wish(self, lat, inp):
+        """The FD law's bank toward a lateral target, unslewed."""
+        deg, bank = lat.values
+        return laws.fd_roll(deg, self._now_deg(lat.verb, inp), bank)
+
+    def _rate_limited(self):
+        """LVL keeps the inner loop's full roll rate (4.6): it is the
+        recovery."""
+        return self.roll_rate > 0 and self.lat != "LVL"
+
+    def _roll(self, inp, now):
+        """Move the roll command toward the FD law's bank, at the roll rate
+        outside LVL. It starts at the airplane's bank."""
+        lat = self._lateral(inp)
+        if lat is None or inp["ROLL"] is None:
+            return
+        wish = self._wish(lat, inp)
+        if self.roll_ref is None:
+            self.roll_ref = float(inp["ROLL"])
+        elif not self._rate_limited():
+            self.roll_ref = wish
+        else:
+            dt = max(0.0, now - self.roll_at)
+            self.roll_ref = laws.slew(self.roll_ref, wish, self.roll_rate * dt)
+        self.roll_at = now
+
+    def _shape(self, t, inp):
+        """The lateral target as sent: shaped so the inner loop's bank moves
+        no faster than the roll command (``laws.shape_turn``), outside LVL."""
+        if not self._rate_limited() or not inp["ok"]:
+            return t
+        if self.roll_ref is None:
+            self.roll_ref, self.roll_at = float(inp["ROLL"]), self.clock()
+        now_deg = self._now_deg(t.verb, inp)
+        deg, bank = laws.shape_turn(t.values[0], t.values[1], now_deg, self.roll_ref,
+                                    self._wish(t, inp), self.roll_rate)
+        if (deg, bank) == (t.values[0] % 360.0, t.values[1]):
+            return t
+        return Target(t.verb, (round(deg, 1) % 360.0, bank))
 
     def _bars(self, il):
         """FDROLL and FDPITCH, every cycle, only from a fresh command: the

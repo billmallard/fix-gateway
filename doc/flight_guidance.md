@@ -312,6 +312,14 @@ bank angle hold, as acceptable basic modes.
 - **The roll-out needs no lead from us for HDG**: the inner loop captures the heading with no
   overshoot (AFC8b, 0 deg in three turns). It is gentle: the last 6 deg of a 25 deg-bank turn took
   more than 7 s. The FD shows that roll-out as it happens (section 5).
+- **Roll rate (ROLLIN1, fix-gateway#719).** The roll-in was not gentle: ArduPlane's heading law
+  asks 0.87 deg of bank per degree of error, clamped to the limit, so a large turn asked for the
+  whole limit at once and the SR22 rolled to it in about a second (Bill's bench flight,
+  2026-12-25). The guidance computer now holds its own roll command to 5 deg/s in ROL, HDG and NAV,
+  through every mode change and capture, and shapes the target and bank limit it sends so the
+  inner loop follows it (`doc/plugins/guidance.md`, "Roll rate"). 5 deg/s: the FAA's flight-test
+  autopilot in heading select (FAA-H-8083-16B, Figure 7-3); TERPS models roll-in at 3 deg/s
+  nominal, up to 5 (Order 8260.3G, Appendix E, section 4, para 6a). LVL is not limited (4.6).
 
 ### 4.4 VS, ALT and the capture at ALTSEL
 
@@ -383,6 +391,9 @@ Stage 2, built in SITLNAV1 (fix-gateway#595).
   reconstruction the engine-state rule forbids (roadmap section 9, "Governing rule"). The turn lead is therefore the engine's
   (`d_ta` at its 15 deg `turn_bank_deg`), and the inner loop's late roll-in and gentle roll-out
   are absorbed by the bank margin above it (about 20 deg at 130 kt) and by the cross-track term.
+  Since ROLLIN1 the roll-in is slower by design (5 deg/s), so the engine starts the turn earlier
+  by the roll-in lead, GS x bank / (2 x rate), 0.054 nm at 130 kt, and measures the needle from
+  the leg into the fix until the arc starts (guidance rules table, row 2).
   On the stand-in at 130 kt: peak cross-track 0.10 nm through a 90 deg turn, 0.02 nm through a
   60 deg turn. The capture (armed) is within that 0.72 nm reach, closing; NAV engages at once there.
   Under `GPSSRC` 1 it is refused, "NAV refused: external navigator", and NAV engaged drops to ROL
@@ -403,6 +414,8 @@ confirmation, and works from any screen that has the head."
   asked for "no turn", until the bank is under 3 deg; then the track is held. Vertical: `VS 0`,
   then `ALT` at the altitude where the vertical speed passes zero.
 - `LVL` stays annunciated on both axes until the pilot selects another mode.
+- LVL keeps the inner loop's full roll rate: the 5 deg/s roll command of 4.3 (ROLLIN1) applies
+  to every other lateral mode, never to the recovery.
 - LVL is the one request accepted outside the engage envelope (4.2). From an unusual attitude the
   inner loop's own attitude controller does the recovery, within its roll and pitch limits; how
   well ArduPlane recovers from 60 deg of bank in the SR22 is not measured, so SITLAP1's "LVL from a
@@ -956,6 +969,13 @@ What drives it:
 - **Per-airframe tuning**, which ArduPlane's AUTOTUNE does today: AFC8b found the stock gains far
   off (roll feed-forward 0.24 to 0.95, pitch 0.60 to 1.36) and AUTOTUNE fixed both axes in 3.9
   minutes. Ours would need a tuning method of comparable effort for a builder, which is real work.
+
+**The roll rate it must keep (ROLLIN1).** The guidance computer's 5 deg/s roll command reaches the
+inner loop only as a moving bank limit and, rolling back, an aim ahead on one side (4.3). So our
+inner loop must fly a lateral target at no more than a bank limit that moves every 0.1 s; bank to
+the limit for a heading error of 2 deg per degree of the limit or more; ask no more than 1 deg of
+bank per degree of error near the target; and roll at 5 deg/s or more, unlimited for LVL. The
+list is kept with the guidance plugin (`doc/plugins/guidance.md`, "Roll rate").
 
 **The yardstick.** Our inner loop replaces ArduPlane only when it matches AFC8b's numbers on the
 same X-Plane bench session: steady bank within 0.7 deg of the command and no overshoot in the three

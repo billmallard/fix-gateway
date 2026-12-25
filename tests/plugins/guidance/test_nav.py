@@ -264,9 +264,12 @@ def test_fly_by_turns_follow_the_engines_arc(nav_flight):
     assert shown == {"GPS"}
     # Peak cross-track from the path or the arc, by the leg turned onto:
     # 3 after 90 deg left at B, 4 after 60 deg right at C, 5 after 90 deg
-    # right at D. Measured 0.10, 0.03 and 0.10 nm on the stand-in at 130 kt.
+    # right at D. Measured 0.10, 0.03 and 0.10 nm on the stand-in at 130 kt;
+    # 0.15, 0.07 and 0.15 since ROLLIN1 starts the turn the roll-in lead
+    # early. Inside the arc: NAV banks at standard rate, 19.7 deg here,
+    # steeper than the arc's 15 deg (doc/evidence/aer-8980-rollin1).
     for leg in (3, 4, 5):
-        assert f.peaks[leg] < 0.15, (leg, f.peaks)
+        assert f.peaks[leg] < 0.16, (leg, f.peaks)
     assert f.r("APENG") is True
 
 
