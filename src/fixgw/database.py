@@ -171,6 +171,8 @@ class db_item(object):
         self.aux = {}
         self.callbacks = []
         self.writers = []  # plugins that have written this key, in order
+        self._value_writers = set()  # those that have written its value
+        self._flag_by = {}  # "old", "bad", ... -> the writer that set it
         self.written = False  # a value or quality-flag write has happened
         self.lock = threading.Lock()
 
@@ -185,12 +187,13 @@ class db_item(object):
     # writes count; aux and annunciate do not -- aux is configuration any
     # client may set, and the annunciate plugin flags keys it does not own by
     # design.  Any such write also marks the item written; its expiry does
-    # not, so a key no source ever writes stays unwritten (AER-5391).
+    # not, so a key no source ever writes stays unwritten (AER-5391).  Returns
+    # the writer, None for an unattributed write.
     def _note_writer(self):
         self.written = True
         w = _writer()
         if w is None or w in self.writers:
-            return
+            return w
         self.writers.append(w)
         if len(self.writers) > 1:
             log.warning(
@@ -199,6 +202,34 @@ class db_item(object):
                     self.key, w, ", ".join(self.writers[:-1])
                 )
             )
+        return w
+
+    # A value write from writer w takes the key over (WOLD1, fix-gateway#592):
+    # each flag another value writer of the key set is cleared, and the write
+    # then applies its own.  A bare write keeps the writer's own flags, so a
+    # compute output from a stale input stays old (AER-4450).  A flag set by
+    # a writer that has never written the value -- fixgwc flag, Net-FIX @f --
+    # is an injected one and holds.  An unattributed write (init, ini files,
+    # state_persist) neither clears a flag nor takes the key.  The expiry and
+    # the database's own non-finite bad are not a writer's and are untouched.
+    # Caller holds the lock.
+    def _hand_over(self, w):
+        if w is None:
+            return
+        for flag, by in list(self._flag_by.items()):
+            if by != w and by in self._value_writers:
+                setattr(self, "_" + flag, False)
+                del self._flag_by[flag]
+        self._value_writers.add(w)
+
+    # Store a writer flag and who set it.  A set flag belongs to its writer;
+    # an unattributed write leaves the owner as it was.  Caller holds the lock.
+    def _set_flag(self, flag, x, w):
+        setattr(self, "_" + flag, x)
+        if not x:
+            self._flag_by.pop(flag, None)
+        elif w is not None:
+            self._flag_by[flag] = w
 
     def get_aux_list(self):
         return list(self.aux.keys())
@@ -317,15 +348,16 @@ class db_item(object):
     @value.setter
     def value(self, x):
         with self.lock:
-            self._note_writer()
+            w = self._note_writer()
+            if isinstance(x, tuple) and len(x) < 4:
+                raise ValueError("Tuple too small for {}".format(self.key))
+            self._hand_over(w)
             if isinstance(x, tuple):
-                if len(x) < 4:
-                    raise ValueError("Tuple too small for {}".format(self.key))
                 self._annunciate = x[1]
-                self._bad = x[2]
-                self._fail = x[3]
+                self._set_flag("bad", x[2], w)
+                self._set_flag("fail", x[3], w)
                 if len(x) >= 5:
-                    self._secfail = x[4]
+                    self._set_flag("secfail", x[4], w)
                 x = x[0]
             self._store(x)
         self.send_callbacks()
@@ -335,19 +367,15 @@ class db_item(object):
     # value and then each flag through its own setter fires the callbacks
     # between steps, so a consumer sees the new value with the previous
     # flags -- a value computed from a failed input, flagged good (AER-4470).
-    # A flag left as None keeps its current state.
+    # A flag left as None keeps its current state, after the handover.
     def set(self, value, old=None, bad=None, fail=None, secfail=None):
         with self.lock:
-            self._note_writer()
+            w = self._note_writer()
             self._store(value)
-            if old is not None:
-                self._old = bool(old)
-            if bad is not None:
-                self._bad = bool(bad)
-            if fail is not None:
-                self._fail = bool(fail)
-            if secfail is not None:
-                self._secfail = bool(secfail)
+            self._hand_over(w)
+            for flag, x in (("old", old), ("bad", bad), ("fail", fail), ("secfail", secfail)):
+                if x is not None:
+                    self._set_flag(flag, bool(x), w)
         self.send_callbacks()
 
     # Coerce, bound and store a bare value and stamp it.  Caller holds the lock.
@@ -391,7 +419,7 @@ class db_item(object):
             )
         # set the timestamp to right now
         self.timestamp = time.time()
-        # A write ends the expiry, not the writer's own old flag.
+        # A write ends the expiry, not the writer's own old flag (_hand_over).
         self._expired = False
 
     # A NaN or infinite value on a float key is not stored (NANKEY1): every
@@ -477,9 +505,9 @@ class db_item(object):
     @old.setter
     def old(self, x):
         with self.lock:
-            self._note_writer()
+            w = self._note_writer()
             last = self._old or self._expired
-            self._old = bool(x)
+            self._set_flag("old", bool(x), w)
             now = self._old or self._expired
         if now != last:
             self.send_callbacks()
@@ -503,9 +531,9 @@ class db_item(object):
     @bad.setter
     def bad(self, x):
         with self.lock:
-            self._note_writer()
+            w = self._note_writer()
             last = self._bad_now()
-            self._bad = bool(x)
+            self._set_flag("bad", bool(x), w)
             now = self._bad_now()
         if now != last:
             self.send_callbacks()
@@ -518,9 +546,9 @@ class db_item(object):
     @fail.setter
     def fail(self, x):
         with self.lock:
-            self._note_writer()
+            w = self._note_writer()
             last = self._fail
-            self._fail = bool(x)
+            self._set_flag("fail", bool(x), w)
         if self._fail != last:
             self.send_callbacks()
 
@@ -532,9 +560,9 @@ class db_item(object):
     @secfail.setter
     def secfail(self, x):
         with self.lock:
-            self._note_writer()
+            w = self._note_writer()
             last = self._secfail
-            self._secfail = bool(x)
+            self._set_flag("secfail", bool(x), w)
         if self._secfail != last:
             self.send_callbacks()
 
