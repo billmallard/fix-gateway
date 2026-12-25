@@ -244,6 +244,25 @@ def parse_geo_altitude(msg: bytes):
     )
 
 
+# The ForeFlight ID message (0x65 sub-ID 0, ForeFlight "GDL90 Extended
+# Specification", https://www.foreflight.com/connect/spec/): bytes 36-39 are
+# a big-endian capabilities mask whose bit 0 is the datum of the 0x0B
+# geometric altitude, 0 the WGS-84 ellipsoid (as G§3.8 states) and 1 MSL.
+# Stratux sends it with bit 0 clear (main/gen_gdl90.go makeFFIDMessage).
+FOREFLIGHT = 0x65
+FF_ID = 0x00
+FF_ID_LEN = 39
+FF_GEO_ALT_MSL = 0x01
+
+
+# True when an ID message says the 0x0B altitude is MSL, False when it says
+# the ellipsoid, None for any other message or a short one.
+def parse_ff_geo_msl(msg: bytes):
+    if len(msg) < FF_ID_LEN or msg[0] != FOREFLIGHT or msg[1] != FF_ID:
+        return None
+    return bool(int.from_bytes(msg[35:39], "big") & FF_GEO_ALT_MSL)
+
+
 # A Heartbeat (0x00, G§3.1): the status bits a display acts on, and the
 # 17-bit time stamp in seconds since 0000Z (bit 16 is status byte 2 bit 7,
 # bits 15-0 follow LS byte first, G§3.1.3).
