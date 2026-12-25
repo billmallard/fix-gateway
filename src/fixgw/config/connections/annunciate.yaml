@@ -27,6 +27,10 @@ annunciate:
     # that are caused by values that are very near the set point.  The value
     # can be in absolute units or in percentage of full range.
     deadband: 1%
+  # An item with flag_key: BOOLKEY writes its result to that key instead of
+  # the item's annunciate bit, so a second level of the same key (a warn
+  # point) has a flag of its own.  The flag is false while the key is old,
+  # bad or failed, and while no set point it names is set (FUELMM3).
   items:
     # The engine alarms are bypassed only with the engine stopped AND the
     # aircraft slow enough to be on the ground.  A tach that fails and reads
@@ -74,7 +78,24 @@ annunciate:
     - key: VOLT
       cond_bypass: [TACH1 < 500, IAS < IAS.Vgnd]
 
+    # Fuel pressure, its alarm points (CAS FUEL PRESS), held like the
+    # oil items while the engine is stopped on the ground, and from engine
+    # start until the pressure first reads above its low alarm: a pump
+    # still bringing it up raises nothing (FUELMM3, AER-8928).  The stock
+    # default.ini sets no low limit: the value is the engine's.
     - key: FUELP1
+      cond_bypass: *engine_stopped
+      warmup: *warmup
+    # Fuel pressure below its lowWarn, the first sign of starvation on a
+    # pumped system: FUELPLOWe, CAS FUEL PRESS LOW, a caution.  Its own
+    # flag key, so the alarm item above keeps the annunciate bit.  Off until
+    # the installer sets FUELP1.lowWarn: an unset limit raises nothing.
+    - key: FUELPe
+      flag_key: FUELPLOWe
+      low_aux_point: lowWarn
+      high_aux_point: null
+      cond_bypass: *engine_stopped
+      warmup: *warmup
     # Every fuel tank, FUELQ1 .. FUELQ<t>, t being the tank count in
     # database/variables.yaml (fix-gateway#201).  skip_unwritten: the
     # database defines tanks many installs do not have, and a tank no source
@@ -82,6 +103,14 @@ annunciate:
     # annunciated until a source writes it, as FUELQT's sum leaves it out
     # (AER-5391).
     - key: FUELQt
+      skip_unwritten: yes
+    # Each tank below its lowWarn, the yellow band: FUELLOWt, CAS FUEL n
+    # LOW, a caution (FUELMM3; Bill, AER-8928: amber at the yellow band, red
+    # at the alarm).  The alarm item above keeps the annunciate bit.
+    - key: FUELQt
+      flag_key: FUELLOWt
+      low_aux_point: lowWarn
+      high_aux_point: null
       skip_unwritten: yes
     - key: FUELQT
 

@@ -70,6 +70,13 @@ items:
   tol: 2000
   aux: [Min,Max,lowWarn,highWarn,lowAlarm,highAlarm]
 
+# FUELMM3 (AER-8928): CAS's FUEL PRESS LOW. annunciate writes it from
+# FUELPe's lowWarn (its flag_key), engine running only.
+- key: FUELPLOWe
+  description: Fuel Pressure Engine %e below its lowWarn, engine running (false while FUELP%e is old, bad or failed, or no lowWarn is set)
+  type: bool
+  tol: 0
+
 - key: FUELFe
   description: Fuel Flow Engine %e
   type: float
@@ -184,7 +191,10 @@ items:
   # warmup: retired (AER-8763), no longer read. The low CHT and EGT alarms
   # now wait until each cylinder is warm (annunciate.yaml). Kept so an init
   # file that still sets it loads.
-  aux: [Min,Max,lowWarn,highWarn,lowAlarm,highAlarm,warmup]
+  # takeoff: the rpm at or above which the engine is at takeoff power. CAS
+  # flashes an acknowledged FUEL n LOW again when it is reached on the
+  # ground (FUELMM3, AER-8928). Unset, nothing flashes again.
+  aux: [Min,Max,lowWarn,highWarn,lowAlarm,highAlarm,warmup,takeoff]
 
 - key: PROPe
   description: Propeller RPM Engine %e

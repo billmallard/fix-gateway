@@ -118,6 +118,13 @@ compute:
     - function: sum
       inputs: ["FUELQt"]
       output: FUELQT
+    # FUELXFER, the fullest tank above its own lowWarn (0 when none is), for
+    # the "fuel in another tank" detail on CAS's FUEL n LOW (FUELMM3,
+    # AER-8928). A tank never written, or old, bad or failed, is left out.
+    - function: fullest
+      inputs: ["FUELQt"]
+      above: lowWarn
+      output: FUELXFER
     # PALT, the one pressure-altitude writer (P3c): indicated altitude read
     # back to the standard setting. ADS-B traffic altitude is pressure
     # altitude, so relative altitude reads this. ALT, not TALT: pressure
