@@ -49,6 +49,10 @@ entries:
 # position source writes a slot and compute selects one into LAT, LONG and
 # the rest. Before custom.yaml for the same reason.
 - include: database/position.yaml
+# The display computer's own health (BOX3): temperature, fan and heat
+# slowing, one set per display computer. Before custom.yaml for the same
+# reason.
+- include: database/host_health.yaml
 #################################################
 # If you want to modify or add new items place do so in the file
 # database/custom.yaml
