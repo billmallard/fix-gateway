@@ -35,7 +35,11 @@ Behaviour, as a navigator built to TSO-C129/C146 and DO-229 would show it:
   ``R`` the radius of a nominal 15 degree bank, the Garmin guides' figure:
   TURN1, AER-4759) the course moves to the next leg. At the turn bisector, the geodesic
   through the fix square to the mean of the two courses, the TO waypoint
-  and distance sequence. A fly-over fix, and a fix with nothing after it,
+  and distance sequence. The turn starts earlier than the arc by the
+  roll-in lead (ROLLIN1, fix-gateway#719): half the distance flown rolling
+  to the arc's bank at the guidance computer's roll rate, at most the
+  turn anticipation itself; until the arc starts the cross-track is from
+  the leg into the fix. A fly-over fix, and a fix with nothing after it,
   sequence abeam, as does a straight-through fix (its bisector is the
   abeam line). A fly-by turn over 120 degrees is flown as a fly-over
   (TURN2, AER-4760): Doc 9613 and AC 90-105A define fly-by transitions
@@ -98,6 +102,9 @@ FLYBY_LIMIT_BAND_DEG = 0.5
 # engine caps it), once the distance has opened by this much.
 REVERSAL_PASSED_NM = 0.05
 REVERSAL_LEAD_CAP_NM = 5.0
+# ROLLIN1: the guidance computer's roll rate, which a fly-by turn's start
+# leads (the engine's ROLL_RATE_DPS_DEFAULT; a test holds the two equal).
+ROLL_RATE_DPS = 5.0
 
 
 class ReferenceError_(Exception):
@@ -130,6 +137,14 @@ def turn_radius_nm(gs_kt, rate_deg_s=3.0, bank_max_deg=25.0):
     r_rate = v / math.radians(rate_deg_s)
     r_bank = v * v / (G_MPS2 * math.tan(math.radians(bank_max_deg)))
     return max(r_rate, r_bank) / M_PER_NM
+
+
+def roll_in_lead_nm(gs_kt, lead_nm, bank_deg=15.0, roll_rate_dps=ROLL_RATE_DPS):
+    """How far before its arc a fly-by turn starts (ROLLIN1): GS times the
+    roll-in time, bank / rate, halved, at most the turn's own lead."""
+    if roll_rate_dps <= 0 or lead_nm <= 0:
+        return 0.0
+    return min(lead_nm, max(gs_kt, 0.0) / 3600.0 * bank_deg / roll_rate_dps / 2.0)
 
 
 def flyby_turn_radius_nm(gs_kt, bank_deg=15.0):
@@ -461,7 +476,7 @@ class ReferenceNavigator:
 
     def __init__(self, legs, magvar_deg, destination, active, tas_kt,
                  turn_rate_deg_s=3.0, bank_max_deg=25.0, terminal_nm=30.0, position=None,
-                 flyby_bank_deg=15.0, departure=None):
+                 flyby_bank_deg=15.0, departure=None, roll_rate_dps=ROLL_RATE_DPS):
         if not 0 < active < len(legs):
             raise ReferenceError_(f"active leg {active} out of range")
         self.legs = legs
@@ -472,6 +487,7 @@ class ReferenceNavigator:
         self.rate = turn_rate_deg_s
         self.bank = bank_max_deg
         self.flyby_bank = flyby_bank_deg
+        self.roll_rate = roll_rate_dps
         self.terminal_nm = terminal_nm
         self.i = active
         self.missed = False
@@ -619,9 +635,12 @@ class ReferenceNavigator:
             phase = "HOLD " + self._hold.phase
         else:
             _, xtk, dtk_true = self._line.project(lat, lon)
-            arc_xtk = self._arc_xtk(lat, lon)
+            arc_xtk, short = self._arc_xtk(lat, lon)
             if arc_xtk is not None:
                 xtk = arc_xtk
+            elif short and self._turn is not None:
+                # In the roll-in lead the path is still the leg in (ROLLIN1).
+                xtk = self._turn[1].project(lat, lon)[1]
             phase = ""
         scale, sphase = self._scale(lat, lon)
         dis = inverse(lat, lon, leg.lat, leg.lon)[0] if leg.lat is not None else 0.0
@@ -682,7 +701,8 @@ class ReferenceNavigator:
             elif self.legs[self.i + 1].pt in ("TF", "DF") and not self._coded_df(self.i + 1):
                 reversal_lead = min(REVERSAL_LEAD_CAP_NM, flyby_turn_radius_nm(gs_kt, self.flyby_bank)
                                     * math.tan(math.radians(turn / 2.0)))
-        if 0.0 < remaining <= lead:
+        start = lead + roll_in_lead_nm(gs_kt, lead, self.flyby_bank, self.roll_rate)
+        if 0.0 < remaining <= start:
             self._start_turn(lat, lon, self._turn_inbound_azi(), nxt_course, lead)
             return self._turn_done(t, lat, lon)
         if remaining <= 0.0 or self._turned_back_short(lat, lon, leg, reversal_lead):
@@ -713,18 +733,19 @@ class ReferenceNavigator:
         return False
 
     def _arc_xtk(self, lat, lon):
-        """Cross-track from the fly-by arc, or None outside it. The arc
+        """(xtk, short): the cross-track from the fly-by arc, or None
+        outside it, and whether the aircraft is short of its start. The arc
         belongs to the turn at legs[k]: it applies while legs[k] is the TO
         leg (turn start to the bisector) or legs[k + 1] is (the bisector to
         the arc's end), and is dropped once the aircraft is past its end."""
         arc = self._arc
         if arc is None or self.i not in (arc.k, arc.k + 1):
             self._arc = None
-            return None
+            return None, False
         where, xtk = arc.measure(lat, lon)
         if where > 0 and self.i == arc.k + 1:
             self._arc = None
-        return xtk if where == 0 else None
+        return (xtk if where == 0 else None), where < 0
 
 
 class _TurnArc:

@@ -345,8 +345,9 @@ def test_flyby_turn_changes_track_at_turn_start_and_waypoint_at_the_bisector():
     # before B. The waypoint stays B -- name, distance, TO, active leg and
     # the map's FROM anchor -- until the turn bisector, half the turn later:
     # 45 deg at 2.439 deg/s = 18.45 s. Before AER-4675 both changed at turn
-    # start.
-    e = engine.Engine()
+    # start. _fly_turn turns at full rate from turn start, with no roll-in, so
+    # the engine here has no roll-in lead (ROLLIN1; test_roll_in_lead.py).
+    e = engine.Engine({"roll_rate_dps": 0})
     route = _turn_route()
     load(e, route, "T", 1)
     e.handle_command("1 ACT 2", (0.0, 0.0, True))
@@ -394,8 +395,8 @@ def test_flyby_turn_cross_track_is_from_the_arc_until_the_arc_ends():
     # at that radius's rate from turn start is on it for 36.9 s, on both
     # sides of the bisector. Measured from the B->C line, as from AER-4675
     # until #123, its cross-track started at -0.783 nm and shrank through
-    # the turn.
-    e = engine.Engine()
+    # the turn. No roll-in, so no roll-in lead (ROLLIN1), as above.
+    e = engine.Engine({"roll_rate_dps": 0})
     route = _turn_route()
     load(e, route, "T", 1)
     e.handle_command("1 ACT 2", (0.0, 0.0, True))
