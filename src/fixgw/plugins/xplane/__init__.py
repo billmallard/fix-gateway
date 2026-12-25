@@ -361,6 +361,11 @@ class MainThread(threading.Thread):
         steering = self.adapters.get("steer")
         if autopilot is not None and steering is not None:
             autopilot.gps_steered = lambda: steering.steering
+        # The in-sim plugin clears override_gps if a link that said we steer
+        # goes silent (XPSTEER2).
+        link = self.adapters.get("crossfill")
+        if link is not None and steering is not None:
+            link.inner.steering = lambda: steering.steering
 
         self.log.info(
             "xplane: listening udp:%d, dest %s:%d; recv indices=%s, send indices=%s",

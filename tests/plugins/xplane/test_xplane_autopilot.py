@@ -1295,6 +1295,21 @@ def test_plugin_points_the_nav_guard_at_its_steer_adapter(database):
     assert th.autopilot.gps_steered() is True
 
 
+def test_plugin_tells_the_crossfill_link_when_it_steers(database):
+    """XPSTEER2: the in-sim plugin's watchdog hears whether we steer."""
+    parent = plugin_base.PluginBase("xplane", {}, {})
+    parent.config = {"udp_in": 49001, "udp_out": 49000,
+                     "crossfill": {"enabled": True}}
+    with patch("socket.socket"):
+        th = MainThread(parent)
+    link = th.adapters["crossfill"].inner
+    th.steer.steering = False
+    assert link.steering() is False
+    th.steer.steering = True
+    assert link.steering() is True
+    link.close()
+
+
 def test_adapter_stays_off_when_the_database_lacks_its_keys():
     parent = MagicMock()
     parent.db_get_item.side_effect = lambda k: (_ for _ in ()).throw(KeyError(k)) \
