@@ -937,6 +937,32 @@ def test_a_class_with_waypoint_slots_fails(tmp_path):
         "class %s: defined in src/fixgw/plugins/aaa/model.py" % c for c in ("Bar", "Baz", "Foo")]
 
 
+def test_a_dict_with_waypoint_keys_fails(tmp_path):
+    # CONCEPTINIT1 (AER-8911): glide's airport rows and the engine's
+    # raim_request were dicts of an ident and lat/lon, which no class rule sees.
+    root = tree(tmp_path, {"src/fixgw/plugins/aaa/model.py":
+                           "ROW = {'icao': 'KPDX', 'lat': 45.6, 'lon': -122.6}\n"
+                           "class Engine:\n    def ask(self, i):\n"
+                           "        self.req = {'ident': i, 'lat': 0.0, 'lon': 0.0}\n"
+                           # A listed shape's own serialization is that shape.
+                           "class Point:\n    __slots__ = ('id', 'lat', 'lon')\n"
+                           "    def to_dict(self):\n"
+                           "        return {'id': self.id, 'lat': self.lat, 'lon': self.lon}\n"
+                           # Not shapes: no ident, or keys that are not literal.
+                           "A = {'lat': 0.0, 'lon': 0.0}\n"
+                           "def f(k):\n    return {k: 1, 'lat': 0.0, 'lon': 0.0}\n"})
+    allowed = {"Point": ["src/fixgw/plugins/aaa/model.py"]}
+    fails = ckw.check_concepts(root, allowed)
+    assert fails == [
+        "dict in %s: built in src/fixgw/plugins/aaa/model.py; its keys hold an ident and "
+        "lat/lon, so it is a waypoint shape.  Use an existing waypoint shape; listing %s under "
+        "`exempt` in tests/arch/concept_names.yaml is an architecture change (ORG-018) for "
+        "review" % (n, n) for n in ("<module>", "Engine.ask")]
+    allowed["exempt"] = {"Engine.ask": ["src/fixgw/plugins/aaa/model.py"],
+                         "<module>": ["src/fixgw/plugins/aaa/model.py"]}
+    assert ckw.check_concepts(root, allowed) == []
+
+
 def test_an_exempt_shape_passes_and_a_stale_exemption_fails(tmp_path):
     root = tree(tmp_path, {"src/fixgw/plugins/aaa/traffic.py": "class Target:\n    ident: str\n"
                                                                "    lat: float\n    lon: float\n",

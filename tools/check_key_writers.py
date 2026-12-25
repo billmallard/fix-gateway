@@ -2374,12 +2374,34 @@ def is_waypoint_shape(fields):
     return bool(fields & SHAPE_IDENTS) and {"lat", "lon"} <= fields
 
 
+def scoped(node, scope=()):
+    """Every node under `node`, with the classes and functions round it."""
+    for child in ast.iter_child_nodes(node):
+        yield child, scope
+        if isinstance(child, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            yield from scoped(child, scope + (child,))
+        else:
+            yield from scoped(child, scope)
+
+
+def dict_name(scope, names):
+    """What a dict literal is named for: the class round it when that class
+    is guarded (`Point.to_dict` builds a Point), else where it is built
+    (`Engine._cmd_raim`, `<module>`)."""
+    classes = [s.name for s in scope if isinstance(s, ast.ClassDef)]
+    if classes and concept_of(classes[-1], names):
+        return classes[-1], False
+    return ".".join(s.name for s in scope) or "<module>", True
+
+
 def concept_definitions(root, names):
-    """(named, shapes): name -> sorted files defining a class (or a
+    """(named, shapes, dicts): name -> sorted files defining a class (or a
     namedtuple/TypedDict) of that name, in src/ and tools/, for each name that
-    is listed or ends with a listed name; and name -> sorted files defining one
-    whose fields make it a waypoint shape."""
-    out, shapes = defaultdict(set), defaultdict(set)
+    is listed or ends with a listed name; name -> sorted files defining one
+    whose fields make it a waypoint shape; and the names in shapes that are
+    a dict literal's, whose keys make it one (CONCEPTINIT1, AER-8911)."""
+    out, shapes, dicts = defaultdict(set), defaultdict(set), set()
+    specs = set()   # a TypedDict's field dict is the class, judged as one
     for top in ("src", "tools"):
         for path in walk(os.path.join(root, top), {".py"}):
             rel = os.path.relpath(path, root).replace(os.sep, "/")
@@ -2387,7 +2409,7 @@ def concept_definitions(root, names):
                 tree = ast.parse(read(path))
             except SyntaxError:
                 continue
-            for n in ast.walk(tree):
+            for n, scope in scoped(tree):
                 if isinstance(n, ast.ClassDef):
                     defined = [n.name]
                     fields = class_fields(n)
@@ -2395,6 +2417,15 @@ def concept_definitions(root, names):
                         call_name(n.value) in TYPE_FACTORIES:
                     defined = [t.id for t in n.targets if isinstance(t, ast.Name)]
                     fields = factory_fields(n.value)
+                    specs.update(id(a) for a in n.value.args)
+                elif isinstance(n, ast.Dict) and id(n) not in specs:
+                    keys = [k.value for k in n.keys if isinstance(k, ast.Constant)]
+                    if is_waypoint_shape(keys):
+                        name, literal = dict_name(scope, names)
+                        shapes[name].add(rel)
+                        if literal:
+                            dicts.add(name)
+                    continue
                 else:
                     continue
                 for name in defined:
@@ -2402,18 +2433,25 @@ def concept_definitions(root, names):
                         out[name].add(rel)
                     if is_waypoint_shape(fields):
                         shapes[name].add(rel)
-    return {k: sorted(v) for k, v in out.items()}, {k: sorted(v) for k, v in shapes.items()}
+    return ({k: sorted(v) for k, v in out.items()}, {k: sorted(v) for k, v in shapes.items()},
+            dicts)
 
 
 def check_concepts(root, allowed):
     fails = []
     allowed = dict(allowed)
     exempt = allowed.pop(EXEMPT, None) or {}
-    found, shapes = concept_definitions(root, set(allowed))
+    found, shapes, dicts = concept_definitions(root, set(allowed))
     for name, files in sorted(shapes.items()):
         for f in files:
             if name in found or f in (exempt.get(name) or []):
                 continue  # the name rule judges a guarded name
+            if name in dicts:
+                fails.append("dict in %s: built in %s; its keys hold an ident and lat/lon, so it "
+                             "is a waypoint shape.  Use an existing waypoint shape; listing %s "
+                             "under `exempt` in tests/arch/concept_names.yaml is an architecture "
+                             "change (ORG-018) for review" % (name, f, name))
+                continue
             fails.append("class %s: defined in %s; its fields hold an ident and lat/lon, so it "
                          "is a waypoint shape, and concept_names.yaml does not list %s.  Use an "
                          "existing waypoint shape; listing %s in tests/arch/concept_names.yaml "
