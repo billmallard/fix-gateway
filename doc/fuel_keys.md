@@ -59,6 +59,19 @@ Ratified with stage 1 and built after it (brief section 6).
 | `FUELRNG` | float | nM | 0.0 to 9999.9 | 0.0 | 2000 | fuel plugin (FUELC6) | Range at the current flow and groundspeed: `ENDUR / 3600 * GS`. It inherits the flags of `FUELREM`, `FUELFT` and `GS`. |
 | `FUELDEST` | float | gal | -999.9 to 999.9 | 0.0 | 2000 | fuel plugin (FUELC6) | Fuel remaining at the destination: `FUELREM - FUELFT * FPLDESTETE / 3600`. `fail` with no active plan. It inherits the flags of every input. |
 
+## FUELMM4: the disagreement with the tanks, for CAS
+
+Not part of the ratified block, and not bound by its frozen decision (e):
+FUELMM4's own (fix-gateway#586). Two bools for CAS, off until the installer
+sets `disagree_gal` and `disagree_s` in `connections/fuel.yaml`
+(`doc/plugins/fuel.md`). The fuel plugin acts on neither: it never refuses a
+load and never moves `FUELREM` (frozen decision (c)).
+
+| Key | Type | Units | Range | Initial | tol (ms) | Writer | Meaning |
+|---|---|---|---|---|---|---|---|
+| `FUELDISAG` | bool | - | - | False | 2000 | fuel plugin (FUELMM4) | `FUELDIFF`, either way, beyond `disagree_gal` for `disagree_s`; false again once within it as long. It carries `FUELDIFF`'s flags (false while they are set), and **fails** while the alert is off. CAS `FUEL DISAGREE`, a caution. |
+| `FUELLOADHI` | bool | - | - | False | 0 | fuel plugin (FUELMM4) | A load just set reads above the tanks: `FUELDIFF > disagree_gal` right after the ack, both inputs valid. True for 1 s, an event; CAS latches `FUEL LOAD > TANKS`, an advisory, until acknowledged. |
+
 `FPLDESTDIS` and `FPLDESTETE`, the flight plan engine's distance and time to
 the destination, are in the same ratified block. FUELC5 (fix-gateway#480) put them in
 `database/flightplan.yaml` with the engine code that writes them; their row is

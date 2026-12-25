@@ -118,6 +118,8 @@ the HSI does; the `NAV FAIL` alert does not (below).
 | `FUELQT` | `FUEL QTY TOTAL` | warning | Total fuel below its low alarm |
 | `FUELLOW<t>` | `FUEL <t> LOW`, detail `FUEL IN TANK <m>` | caution | Each tank below its `lowWarn`, the yellow band (stock 5 gal): annunciate's `FUELLOW<t>`. The detail names `FUELXFER`, the fullest other tank above its own `lowWarn`, and is empty when none is. Flashes again, once acknowledged, when `TACH1` reaches `TACH1.takeoff` with `IAS` below `IAS.Vgnd` |
 | `FUELPLOW1` | `FUEL PRESS LOW` | caution | `FUELP1` below its `lowWarn` with the engine running: annunciate's `FUELPLOW1`. Off while no `lowWarn` is set, as in the stock `default.ini` |
+| `FUELDISAG` | `FUEL DISAGREE` | caution | `FUELDISAG` true: the fuel computer's `FUELREM` and the tank gauges have differed by more than the fuel plugin's `disagree_gal` for its `disagree_s` (FUELMM4). Off until both are set |
+| `FUELLOADHI` | `FUEL LOAD > TANKS` | advisory | `FUELLOADHI` true: a fuel load just set reads above the tanks by more than `disagree_gal`. Latched until acknowledged. Off until both are set |
 | `VOLT` | `VOLTS` | warning | `VOLT` past an alarm point. The shipped `default.ini` sets none |
 | `CURRNT` | `AMPS` | warning | `CURRNT` past an alarm point. The shipped `default.ini` sets none |
 
