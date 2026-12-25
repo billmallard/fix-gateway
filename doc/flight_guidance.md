@@ -317,9 +317,10 @@ bank angle hold, as acceptable basic modes.
   whole limit at once and the SR22 rolled to it in about a second (Bill's bench flight,
   2026-12-25). The guidance computer now holds its own roll command to 5 deg/s in ROL, HDG and NAV,
   through every mode change and capture, and shapes the target and bank limit it sends so the
-  inner loop follows it (`doc/plugins/guidance.md`, "Roll rate"). 5 deg/s: the FAA's flight-test
-  autopilot in heading select (FAA-H-8083-16B, Figure 7-3); TERPS models roll-in at 3 deg/s
-  nominal, up to 5 (Order 8260.3G, Appendix E, section 4, para 6a). LVL is not limited (4.6).
+  inner loop follows it (`doc/plugins/guidance.md`, "Roll rate"). 5 deg/s: the S-76 autopilot
+  the FAA flight-tested, in heading select (FAA-H-8083-16B p. 7-5, Figure 7-3, a sample); TERPS's
+  SOIA design assumes roll-in at 3 deg/s nominal, up to 5 (Order 8260.3G p. E-17, Appendix E
+  para 6a). Neither is a requirement; AERO reviewed the rate (AER-9017). LVL is not limited (4.6).
 
 ### 4.4 VS, ALT and the capture at ALTSEL
 

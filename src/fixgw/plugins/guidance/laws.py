@@ -47,9 +47,12 @@ FD_BANK_GAIN = 1.0          # section 5: deg of bank per deg of heading error
 FD_PITCH_MAX_DEG = 15.0     # section 5: the pitch command's clamp
 
 # ROLLIN1 (fix-gateway#719): the roll command's rate in ROL, HDG and NAV.
-# The FAA's flight-test autopilot rolls at 5 deg/s in heading select
-# (FAA-H-8083-16B, Figure 7-3); TERPS models a roll-in at 3 deg/s nominal,
-# up to 5 (Order 8260.3G, Appendix E, section 4, para 6a). LVL is not limited.
+# The S-76 autopilot the FAA's Technical Center flight-tested rolls at
+# 5 deg/s in heading select (FAA-H-8083-16B p. 7-5, Figure 7-3, a sample);
+# TERPS's SOIA design assumes roll-in at 3 deg/s nominal, up to 5, with a
+# 15 deg bank (Order 8260.3G p. E-17, Appendix E para 6a). Neither is a
+# requirement; both support 5 as a normal rate (AERO, AER-9017). LVL is not
+# limited.
 ROLL_RATE_DPS = 5.0
 ROLL_FLOOR_DEG = 0.5        # the least bank limit sent while the roll is shaped (never 0)
 ROLL_LEAD_S = 0.1           # the limit sent leads the command by a 10 Hz cycle of roll

@@ -150,10 +150,16 @@ the command from one side to the other in one step.
 So the guidance computer keeps its own roll command: the flight director
 law's bank toward the mode's target (the error times 1 deg per deg, to the
 bank limit), moved at no more than `roll_rate_dps`, 5 deg/s, from the
-airplane's bank at the engage. 5 deg/s is the FAA flight-test autopilot's
-heading-select roll rate (FAA-H-8083-16B, Figure 7-3) and the top of the
-roll-in rates TERPS models (Order 8260.3G, Appendix E, section 4, para 6a:
-3 deg/s nominal, up to 5). The inner loop is then sent (`laws.shape_turn`):
+airplane's bank at the engage. 5 deg/s is the heading-select roll rate of
+the S-76 autopilot the FAA's William J. Hughes Technical Center used in
+flight tests (FAA-H-8083-16B p. 7-5, Figure 7-3, marked a sample), and the
+top of the roll-in rates TERPS's SOIA design assumes (Order 8260.3G p. E-17,
+Appendix E para 6a: 3 deg/s nominal, up to 5, at a 15 deg bank). Neither is
+a requirement for a light-airplane autopilot; together they support 5 deg/s
+as a normal, conservative rate. AERO reviewed the rate and the turn lead
+(AER-9017): keep 5, do not scale it with TAS, since a constant rate already
+rolls in longer at the larger bank a higher TAS needs. The inner loop is
+then sent (`laws.shape_turn`):
 
 - **caught up** (the command within a cycle's roll of the law): the mode's
   target at the mode's bank limit, as before;
