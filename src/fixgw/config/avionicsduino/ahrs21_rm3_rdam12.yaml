@@ -31,7 +31,14 @@
 # Entry schema:
 #   - canid: <id>             an id with a layout in protocol.py
 #     field: <name>           a field of that layout
-#     fixid: <FIX key>        never BARO (refused at load)
+#     fixid: <FIX key>        never BARO, and never a position key
+#                             (LAT, LONG, GS, TRACK, the GPS_* qualifiers
+#                             or a GPS<n> slot key): refused at load
+#     position: <key>         instead of fixid, for the board's GPS: a
+#                             position key, written to the slot the
+#                             connection's position_slot names (LAT is
+#                             GPS<n>LAT).  compute's position select copies
+#                             one slot into LAT, LONG and the rest.
 #     scale: 1.0              optional, applied first
 #     offset: 0.0             optional
 #     converter: none         optional, applied last: rad2deg, mps2_to_g,
@@ -58,7 +65,7 @@ inputs:
   - { canid: 22, field: acc_z, fixid: ANORM, scale: -1.0, converter: mps2_to_g }
 
   # ID 24, 10 Hz: EKF ground track, -180..+180 deg (true).
-  - { canid: 24, field: track_deg, fixid: TRACK, converter: wrap360 }
+  - { canid: 24, field: track_deg, position: TRACK, converter: wrap360 }
   # ID 24 vz: no FIX key for GNSS vertical speed, and VS is the baro
   # vertical speed.  The AHRS header says vz is positive up, but the code
   # sends the EKF's down velocity unchanged; their EFIS shows it as is.
@@ -66,23 +73,23 @@ inputs:
   # - { canid: 24, field: vz_mps, fixid: <none>, converter: mps2fpm }
 
   # ID 30, 10 Hz: ground speed in km/h.
-  - { canid: 30, field: gs_kmh, fixid: GS, converter: kmh2kt }
+  - { canid: 30, field: gs_kmh, position: GS, converter: kmh2kt }
   # ID 30 GNSS altitude AMSL (ft): not mapped.  ALT is the indicated
   # (baro) altitude and GPS_ELLIPSOID_ALT is height above the ellipsoid.
-  # TALT is MSL, but it comes from the receiver that writes LAT/LONG
-  # (tests/arch: test_talt_has_the_position_writers), and this board
-  # sends no position.
-  # - { canid: 30, field: alt_msl_ft, fixid: <none> }
+  # It would be the slot's TALT (position: TALT), but its datum needs a
+  # recording first.  Until then the slot's TALT is never written, so TALT
+  # fails while the position select uses this slot.
+  # - { canid: 30, field: alt_msl_ft, position: TALT }
 
   # ID 34, 5 Hz: UTC time and satellites in view.  No date keys.
   - { canid: 34, field: hour, fixid: TIMEZH }
   - { canid: 34, field: minute, fixid: TIMEZM }
   - { canid: 34, field: second, fixid: TIMEZS }
-  - { canid: 34, field: sats, fixid: GPS_SATS_VISIBLE }
+  - { canid: 34, field: sats, position: GPS_SATS_VISIBLE }
 
   # IDs 36 / 37, 5 Hz: doubles, degrees.
-  - { canid: 36, field: lat_deg, fixid: LAT }
-  - { canid: 37, field: lon_deg, fixid: LONG }
+  - { canid: 36, field: lat_deg, position: LAT }
+  - { canid: 37, field: lon_deg, position: LONG }
 
   # ID 38 (UTC nanoseconds, time accuracy) and ID 10 (frame counter) have
   # no keys.  The plugin reads ID 10 itself for its "AHRS Counter Gaps"
