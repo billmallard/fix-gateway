@@ -106,7 +106,7 @@ import collections
 import time
 
 from fixgw import inner_loop
-from fixgw.autopilot import STATE_KEYS, Adapter, BadLine
+from fixgw.autopilot import STATE_KEYS, Adapter, Notice
 from fixgw.autopilot_names import REQUESTS
 from fixgw.inner_loop import Target, echoes, parse_target, request_line
 from fixgw.plugins.guidance import laws
@@ -519,7 +519,7 @@ class Guidance(Adapter):
         return tuple(r for r in REQUESTS if r in BUILT and r in caps)
 
     def _command(self, request, inp, il, now):
-        if isinstance(request, BadLine):
+        if isinstance(request, Notice):
             self._say(request.text, now)
             return
         if request not in REQUESTS:
