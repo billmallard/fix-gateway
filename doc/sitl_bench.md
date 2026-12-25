@@ -85,10 +85,10 @@ SITL. Take off and land by hand as usual.
 - **The throttle is the pilot's, always.** The inner loop is pitch-only
   (`doc/flight_guidance.md` 4.7, SITLAP1). ALT holds with pitch alone, and a VS
   climb needs climb power from the pilot, as with a GA autopilot that has no
-  autothrottle. **With too little power, ALT trades height for airspeed, and
-  nothing alerts.** In xp3, with the throttle at idle, ArduPlane held about
-  100 kt and came down 7,300 ft with ALT still annunciated. Watch the speed tape
-  and set the power.
+  autothrottle. **With too little power, ALT trades height for airspeed.** In
+  xp3, with the throttle at idle, ArduPlane held about 100 kt and came down
+  7,300 ft with `ALT 7820` still annunciated. Only the glass's altitude alerter
+  (ALT ALERT) said so. Set the power.
 - **A press can be refused in the second after X-Plane unpauses.** The AP
   offer drops for about a second there (xp2). The panel says "AP is not
   available on this autopilot". Press again.

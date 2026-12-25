@@ -152,9 +152,11 @@ IAS ran 94 to 170 kt and bank stayed under 26 deg. The frames are of the kiosk:
   SITL's log shows a 113 FPS data-rate burst around the release, against about
   50 otherwise. That fits a stall and catch-up at X-Plane's unpause, but it is
   not proven. A press in that second is refused; a second press works.
-- In xp3, ALT stayed annunciated through a 7,300 ft loss with idle power, and
-  nothing alerted. Pitch-only, ALT cannot hold without power, and the pilot is
-  not told.
+- In xp3, the autopilot kept annunciating `ALT 7820` through a 7,300 ft loss
+  with idle power, with no mode change and no autopilot alert. The glass's own
+  altitude alerter did light ALT ALERT, with a red WARNING and a terrain caution
+  below 600 ft (`xp3/edit_flown.png`). Pitch-only, ALT cannot hold without
+  power, and the mode annunciation does not say so.
 
 **The yield, after xp4.** AER-8758's session `5e469775fd76` launched at
 10:53:52Z, with the switch at `ours`. The service yielded and restarted fixgw
