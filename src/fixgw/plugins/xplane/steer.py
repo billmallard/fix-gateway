@@ -20,8 +20,9 @@ on the ground, fix-gateway#526).
 
 So while ``GPSSRC`` is 0 this adapter takes over X-Plane's GPS computer: it
 sets ``sim/operation/override/override_gps`` and writes the engine's course
-(``FPLCRS``, magnetic) to ``gps_course_degtm`` and its deviation (``FPLCDI``,
-+/-1 full scale) to ``gps_hdef_dot`` (+/-2.5 dots), at the RREF rate.  On the
+(``FPLCRS``, magnetic) to ``gps_course_degtm``, its deviation (``FPLCDI``,
++/-1 full scale) to ``gps_hdef_dot`` (+/-2.5 dots) and its TO/FROM
+(``FPLTF``) to ``gps_fromto``, at the RREF rate.  On the
 bench (BRF60, XPB-029) the SR22's autopilot in NAV flies an overridden course
 and deviation and stays in NAV, and X-Plane's HSI shows the written needle.
 This is the navigator's side of the line: a course and a deviation, as a real
@@ -29,6 +30,17 @@ GPS gives a non-GPSS autopilot.  No roll steering, no flight director.
 While it steers, the autopilot adapter's NAV press on GPS counts as having a
 signal even when X-Plane's own flag reads 0 (XPNAV1): X-Plane's navigator may
 hold no plan in flight.
+
+**The TO/FROM is what lets NAV capture (XPNAV1, bench runs 4 and 6,
+2026-12-25).**  The flag hands ``gps_fromto`` to the writer too, and unwritten
+it reads 0 (OFF): X-Plane's HSI flag (``hsi_display_horizontal_pilot``) went
+to 0 the moment the flag was set, and a NAV armed off an intercept flew
+straight through the written needle without capturing.  With ``gps_fromto``
+written TO, the HSI flag read 1 and the same press captured in under a
+minute.  An autopilot already in NAV when the flag is set keeps flying it
+(BRF60) either way; only the capture needs it.  ``FPLTF`` old, bad, failed or
+absent is written TO: the adapter steers only with an active leg and a good
+course and deviation, and OFF would leave an armed NAV unable to capture.
 
 The flag is cleared, and X-Plane's navigator given back the needle, when:
 
@@ -67,6 +79,8 @@ from fixgw.plugins.xplane.adapter import XplaneAdapter
 OVERRIDE_DREF = "sim/operation/override/override_gps"
 COURSE_DREF = "sim/cockpit/radios/gps_course_degtm"
 HDEF_DREF = "sim/cockpit/radios/gps_hdef_dot"
+FROMTO_DREF = "sim/cockpit/radios/gps_fromto"
+TO = 1
 
 # FPLCDI is +/-1 at full scale; X-Plane's needle is +/-2.5 dots, the inverse
 # of the 0.4 the plugin's EXTCDI row reads it with.  Same sense: positive is
@@ -143,6 +157,17 @@ class Steer(XplaneAdapter):
                 return None
         return float(crs[0]), float(cdi[0])
 
+    def _tofrom(self):
+        """FPLTF (1 TO, 2 FROM, 0 OFF) when it is good, else TO."""
+        try:
+            item = self.parent.db_read("FPLTF")
+        except KeyError:
+            return TO
+        value, _annunciate, old, bad, fail = item[:5]
+        if old or bad or fail:
+            return TO
+        return int(value)
+
     def start(self):
         self.started = True
         self.clear_until = self.clock() + CLEAR_REPEAT_S
@@ -167,6 +192,7 @@ class Steer(XplaneAdapter):
             crs, cdi = guidance
             self.send(_dref(COURSE_DREF, crs % 360.0))
             self.send(_dref(HDEF_DREF, cdi * DOTS_PER_FULL_SCALE))
+            self.send(_dref(FROMTO_DREF, self._tofrom()))
             self.send(_dref(OVERRIDE_DREF, 1))
         elif self.clear_until is not None and now < self.clear_until:
             self.send(_dref(OVERRIDE_DREF, 0))
