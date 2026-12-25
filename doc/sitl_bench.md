@@ -104,6 +104,15 @@ A pilot disconnect, a guidance monitor or a lost link all go back to MANUAL.
 `ILENG` then reads false, or `APHBEAT` stops, and the clutch comes out within
 0.5 s. X-Plane's own autopilot disconnect, on the yoke, does nothing to ours.
 
+**X-Plane's own autopilot stays off while ours is engaged** (XPAPOFF1,
+fix-gateway#715). With X-Plane not the autopilot source, the `xplane` plugin
+presses X-Plane's `servos_fdir_off` whenever `APENG` reads engaged and X-Plane's
+servos or flight director read on: at the engage, and again if either comes back
+on, from the sim's cockpit or by itself. A comeback is said on `APMSG`, "X-Plane's
+own FD came on: turned off", through the guidance computer
+(`fixgw.autopilot.say`). With ours disengaged, X-Plane's autopilot is left alone.
+In the `xplane` position none of this runs.
+
 **NAV flies our engine's plan** while `GPSSRC` is 0 (the engine, as the bench's
 `state_persist` restores it). With `GPSSRC` 1, NAV flies X-Plane's navigator
 (`EXTCRS`). Crossfill is unchanged and only feeds X-Plane's own panel. An edit
