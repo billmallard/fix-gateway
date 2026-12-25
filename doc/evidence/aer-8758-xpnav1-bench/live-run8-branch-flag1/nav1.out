@@ -1,0 +1,15 @@
+2026-12-25T11:06:40Z nav1 start pid 2470826 args {'dir': '/home/pyefis/bench-scratch/aer8758', 'xp': '10.110.10.167', 'xp_port': 49000, 'rref_port': 49097, 'nfx_port': 3490, 'tessera': '/dev/tessera', 'dry': False, 'fromto': False, 'mode': 'en0'}
+2026-12-25T11:06:40Z nav1 initial {"GPSSRC": "0", "NAVSRC": "2.0", "XFILL": "0"}
+2026-12-25T11:06:40Z nav1 WRITE XFILL 1 @wXFILL;1;00000
+2026-12-25T11:06:40Z nav1 WRITE GPSSRC 1 @wGPSSRC;1;00000
+2026-12-25T11:06:40Z nav1 WRITE NAVSRC 2 @wNAVSRC;2.0;00000
+2026-12-25T11:06:41Z nav1 STEP ready: coupled HDG/ALT, HSI on GPS, GPSSRC 1 PASS {"hdg_mag": 73.3}
+2026-12-25T11:06:41Z nav1 waiting for GO
+2026-12-25T11:06:56Z nav1 STEP panel: the Tessera connected on the AUTOPILOT page PASS {"page": "AUTOPILOT", "connected": true, "presses": 0}
+2026-12-25T11:06:56Z nav1 our plan: KSBA RZS GVO GOLET KWANG DEANO HENER VTU EXERT DOYLE PAROL SXC AVOLS KSMX
+2026-12-25T11:06:56Z nav1 PILOT 1 ACT 6
+2026-12-25T11:06:57Z nav1 STEP plan: committed and our engine active on DEANO PASS {"slot": 6, "fplmsg": "NO INTEGRITY DATA", "xfstat": "4", "xfmsg": "XP HELD IN FLIGHT"}
+2026-12-25T11:06:57Z nav1 STEP A: no steering, flag 0: NAV refused FAIL {"precondition": false, "pressed": false, "hsi_signal": 1.0, "ov": 0.0, "GPSSRC": "1"}
+2026-12-25T11:06:57Z nav1 WRITE GPSSRC 0 @wGPSSRC;0;00000
+2026-12-25T11:06:57Z nav1 STEP B: GPSSRC 0: steering, X-Plane's flag still 0 FAIL {"steering": true, "hsi_signal": 1.0, "ov": 1.0, "gps_crs": 73.04442596435547, "FPLCRS": "73.04442813679563", "FPLCDI": "-0.0027076346110065093", "xfmsg": "XP HELD IN FLIGHT"}
+2026-12-25T11:07:57Z nav1 done

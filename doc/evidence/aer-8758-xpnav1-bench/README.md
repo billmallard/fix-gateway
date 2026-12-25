@@ -12,8 +12,31 @@ This directory holds the bench kit and its runs.
 
 ### Live X-Plane
 
-Owed: the session flies in the 05:00-12:00 UTC window (see "To run it"). The definition of done's bench line is not
-met until then.
+**Met on 2026-12-25 with a follow-up to `steer.py` (branch `aer-8758/xpnav1-steer-fromto`).** The guard fix on
+dev was right, but not enough. Under `override_gps`, X-Plane also hands its TO/FROM (`gps_fromto`) to the writer.
+The steer adapter did not write it, so it read OFF. X-Plane's HSI flag went to 0 the moment the override was set,
+and an armed NAV never captured. The follow-up writes the engine's `FPLTF` there.
+
+![XPNAV1 strip: dev arms and never captures; the branch captures](xpnav1_strip.png)
+
+`xpnav1_strip.png` (from `plot_strip.py`): the NAV press under steering, dev against the branch. Rows: `FPLCDI`,
+X-Plane's `nav_status`, `APLAT` and X-Plane's HSI flag.
+
+| Run | Session | fixgw | Result |
+|---|---|---|---|
+| 3 (`live-run3-no-capture/`) | `4c07ac1c516f` | dev `f07147a2` | NAV accepted with flag 0, armed (`nav_status` 1). No capture: step C left the aircraft flying away from the leg. Kit fault: the probe now turns to a 30 deg intercept before the press. |
+| 4 (`live-run4-crossed-no-capture/`) | `2b3155c9c552` | dev `f07147a2` | Accepted and armed on the intercept. The aircraft **flew through our needle** (-1.4 to +2.5 dots), and `nav_status` stayed 1 for 300 s. The flag dropped to 0 the moment the override was set. |
+| 5 (`live-run5-fromto-from-b/`) | `59d9bad69462` | dev | The probe wrote `gps_fromto` TO from step B: X-Plane's flag read 1 under the override. B expects flag 0, so the probe stopped there. |
+| 6 (`live-run6-fromto-captured/`) | `5e469775fd76` | dev | The probe wrote TO only after the press. NAV accepted with flag 0, then **captured** in 57.6 s: `nav_status` 2, `APLAT` GPS, `FPLCDI` -0.05. |
+| 7 (`live-run7-staging-failed/`) | `d777091f371c` | - | `bench-deploy --ref` without `fix-gateway=` looked in pyEfis. Nothing staged; cancelled. |
+| 8 (`live-run8-branch-flag1/`) | `dcea240f8d2c` | branch `4fc26172` | With the branch staged, X-Plane's flag read 1 while steering (`gps_fromto` 1). B still expected 0, so the probe stopped. |
+| 9 (`live-run9-branch-captured/`) | `6388d1663c4c` | branch `4fc26172` | **The definition of done.** In flight with X-Plane's plan held by crossfill (`XP HELD IN FLIGHT`), NAV pressed on the Tessera: accepted, captured at once (`nav_status` 2, `APLAT` GPS), on our needle in 57.2 s (`FPLCDI` -0.05, track 69.4 on course 73.1). No `--fromto` from the probe: only the gateway wrote the TO/FROM. |
+
+After every run, `bench.sh down` put the bench back: fixgw on dev `f07147a2`, `GPSSRC` 0, `NAVSRC` 2, `XFILL` 0,
+and the two files compared with `cmp`. Runs 4 and 5 lost the `GPSSRC`/`NAVSRC`/`XFILL` restore to a fixgw restart
+(netfix refused). Run 5 then recorded `XFILL` 1 as its starting value. I set it back to 0, the value runs 3 and 4
+recorded, and `down` now retries netfix for 60 s. Each run's `strip.csv` from run 5 on is that run alone. Run 4's
+was cut at run 3's restore (10:27:46Z), because the bench file had been appended.
 
 **Run 1, 2026-12-24, session `a5fc29d01d72`: aborted by the kit, not a result** (`live-run1-aborted/`). The bench
 fixgw was on dev `257ba4b6`, which holds the fix. Steps ready, panel and plan passed. Step B reproduced Bill's state:

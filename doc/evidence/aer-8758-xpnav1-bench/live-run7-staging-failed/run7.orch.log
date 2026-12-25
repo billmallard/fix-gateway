@@ -1,0 +1,32 @@
+2026-12-25T11:01:26Z submit: {
+ "id": "d777091f371c",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-25T11:01:26Z session d777091f371c
+2026-12-25T11:02:37Z holding: staging the branch on the bench fixgw
+2026-12-25T11:02:37Z bench claim: free
+2026-12-25T11:02:37Z mode: stage
+2026-12-25T11:02:40Z bench up: overlay written; staging aer-8758/xpnav1-steer-fromto
+########## BENCH DEPLOY (run, bench=beelink) -- beelinkpyefis 2026-12-25T11:02:40Z ##########
+  bench lock: held by AVIONICS (flock, waited up to 900s)
+
+=== preconditions ===
+  pyEfis: branch=dev dirty=0
+  fix-gateway: branch=dev dirty=0
+  makerplane-data: branch=dev dirty=0
+
+=== staging: pyEfis -> aer-8758/xpnav1-steer-fromto ===
+fatal: couldn't find remote ref aer-8758/xpnav1-steer-fromto
+  BRANCH GONE UPSTREAM: pyEfis is staged on 'aer-8758/xpnav1-steer-fromto', which no longer exists on origin -- its PR has merged. Run --restore.
+2026-12-25T11:02:39Z staging failed
+2026-12-25T11:02:39Z cancel: {
+ "id": "d777091f371c",
+ "state": "flying"
+}
+restore GPSSRC 0 @wGPSSRC;0;00000
+restore NAVSRC 2.0 @wNAVSRC;2.0;00000
+restore XFILL 0 @wXFILL;0;00000
+2026-12-25T11:02:44Z bench down: nothing staged by this kit; no --restore
+restored-both
+2026-12-25T11:03:18Z bench down: fixgw active, pyefis active, tessera XPDR True

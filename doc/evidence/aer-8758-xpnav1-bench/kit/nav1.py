@@ -377,6 +377,15 @@ class Nav1:
                     and abs(wrap(crs - fcrs)) < 0.5)
         ok = self.wait(steering, 5)
         flag0 = self.x("hsi_signal") == 0
+        if self.a.steer_fromto:
+            # run 8 (2026-12-25): the follow-up's steer writes gps_fromto,
+            # so X-Plane's flag reads 1 while steering; Bill's state is gone
+            flag1 = self.wait(lambda: self.x("hsi_signal") == 1, 5)
+            return self.step("B: GPSSRC 0: steering, X-Plane's flag 1 (steer writes TO/FROM)",
+                             bool(ok) and bool(flag1),
+                             steering=bool(ok), hsi_signal=self.x("hsi_signal"), ov=self.x("ov"),
+                             fromto=self.x("fromto"), gps_crs=self.x("gps_crs"), FPLCRS=self.b("FPLCRS"),
+                             FPLCDI=self.b("FPLCDI"), xfmsg=self.b("XFMSG"))
         return self.step("B: GPSSRC 0: steering, X-Plane's flag still 0", bool(ok) and flag0,
                          steering=bool(ok), hsi_signal=self.x("hsi_signal"), ov=self.x("ov"),
                          gps_crs=self.x("gps_crs"), FPLCRS=self.b("FPLCRS"), FPLCDI=self.b("FPLCDI"),
@@ -462,6 +471,8 @@ def main():
     ap.add_argument("--nfx-port", type=int, default=3490)
     ap.add_argument("--tessera", default="/dev/tessera")
     ap.add_argument("--dry", action="store_true", help="no GO wait")
+    ap.add_argument("--steer-fromto", action="store_true",
+                    help="the gateway's steer writes gps_fromto: expect X-Plane's flag 1 at B")
     ap.add_argument("--fromto", action="store_true", help="write gps_fromto 1 (TO) while override_gps is set")
     Nav1(ap.parse_args()).run()
 
