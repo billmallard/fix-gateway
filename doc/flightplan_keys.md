@@ -1,4 +1,4 @@
-# Flight plan FIX keys (FP1, PA3, PA4, PA13, RS1, TURN3, HOLDENT1, OBS2, EFB4, FPLX4, FPLX6, RAIM3)
+# Flight plan FIX keys (FP1, PA3, PA4, PA13, RS1, TURN3, HOLDENT1, OBS2, EFB4, FPLX4, FPLX6, RAIM3, FUELRING4)
 
 Spec: [fix-gateway#22](https://github.com/billmallard/fix-gateway/issues/22)
 (FP1), [fix-gateway#27](https://github.com/billmallard/fix-gateway/issues/27)
@@ -416,7 +416,8 @@ The engine does not check seq order; it acks whatever seq it is sent.
 Verbs: `ACT <slot>`, `DTO` (no arg: use the staged `DTO*` keys; with a slot
 arg, direct-to that plan waypoint), `DTOX`, `SUSP`, `RESUME`,
 `SCALE <0.3|1.0|2.0|AUTO>`, `OBS <deg>`, `OBS OFF` (OBS2), `RAIM [<ident> [<utc>]]`
-(RAIM3, the RAIM prediction section below). PA3 reserves `PROC`, `PROCX` and `AWY` for
+(RAIM3, the RAIM prediction section below), `RULES VFR|IFR` and
+`ALTN [<ident> <lat> <lon>]` (FUELRING4, the flight rules section below). PA3 reserves `PROC`, `PROCX` and `AWY` for
 procedure/airway loading (section 3.2) -- this engine does not dispatch them
 yet; unknown verbs are rejected (`PARSE`), never ignored.
 
@@ -531,6 +532,55 @@ published 0.0/0.0 is a placeholder, and before this flag the compute chain
 to 0N 0E. `WPNAME`/`WPFROM`/`WPNEXT` read `""` with no waypoint and carry no
 flag. Value and flags land in one database write, so a subscriber never sees
 the placeholder under the previous cycle's valid flag.
+
+## Flight rules and the alternate (FUELRING4)
+
+Spec: [fix-gateway#681](https://github.com/billmallard/fix-gateway/issues/681);
+pyEfis `docs/fuel_range_rings.md` sections 3.2 and 7 (FUELRING1), ratified by
+Bill on 2026-12-25 (packet AER-8899: the section 7 keys as written). The
+reserve the `fuel` plugin applies depends on the flight's rules, and 14 CFR
+91.167(a)(2) adds the alternate, so the plan carries both. Nothing the engine
+flies reads them.
+
+**`FPLCMD "<seq> RULES VFR|IFR"`** sets `FPLRULES`. The word is read in any
+case; anything else is `PARSE` and leaves the rules as they were. There is no
+verb back to unset: only clearing the plan does that.
+
+**`FPLCMD "<seq> ALTN <ident> <lat> <lon>"`** sets the alternate. The engine
+has no nav data (a direct-to arrives the same way, as `DTOID`/`DTOLAT`/
+`DTOLON`), so the panel looks the ident up and sends the position with it:
+decimal degrees, north and east positive. A missing field, a number that does
+not read, NaN, or a position past +-90 / +-180 is `PARSE`, and the alternate
+already set stays. **A bare `ALTN` removes the alternate** (an addition to the
+section 7 block, which names no way to remove one short of clearing the plan).
+
+Both are persisted with the plan in the state file and restored with it: a
+file from before FUELRING4 restores them unset. **An empty route commit
+(`FPLCOUNT` 0) clears both.** An edit, a new route over the old one, or a
+rejected commit keeps them: the engine cannot tell a new flight from an edit,
+so the panel sends `RULES` and `ALTN` again when it loads another plan.
+
+`FPLDESTIDX` is the slot `FPLDESTDIS` measures to, so a reader finds the
+destination's position and ident in that slot's `FPLfLAT`/`FPLfLON`/`FPLfID`.
+It is a fact about the plan, not about the aircraft, so it is published with
+the plan loaded and not yet activated, and through failed guidance. It fails
+where `FPLDESTDIS` measures to no slot: no plan, an off-route direct-to (its
+fix is not in the plan), a vector leg (no distance at all) and while the
+missed is flown (the destination is behind). `FPLALTNDIS` is the great
+circle from that slot to the alternate, and fails with it.
+
+| Key | Type | Units | Meaning |
+|---|---|---|---|
+| `FPLRULES` | int | 0..2 | 0 unset, 1 VFR, 2 IFR |
+| `FPLALTN` | str | | The alternate's ident as sent, `""` for none (no flag) |
+| `FPLALTNLAT` / `FPLALTNLON` | float | deg | Its position as sent; 0.0 flagged `fail` with none |
+| `FPLALTNDIS` | float | nm | Great circle from the `FPLDESTIDX` slot to the alternate; 0.0 flagged `fail` with no alternate or no destination slot |
+| `FPLDESTIDX` | int | slot | The destination slot; 0 flagged `fail` as above |
+
+All five plus `FPLDESTIDX` are written every engine cycle (`tol: 5000`), one
+writer, the engine. A database without them (a `database/flightplan.yaml`
+edited before FUELRING4) turns them off with one log line, and `RULES` and
+`ALTN` are refused `PARSE`, as an engine from before them refuses them.
 
 ## GPS guidance source selection
 
@@ -820,6 +870,9 @@ The specific points a merge with upstream would have to reconcile:
   `XFCOUNT`, `XFBASE`, `XFSEQ`, and the importer's `XFACK` and `XFAMSG`.
 - The RAIM prediction keys (RAIM3): `RAIMPRED`, `RAIMPREDID`, `RAIMPREDT`,
   `RAIMPREDOUT`, `RAIMAUTO`, `RAIMDATAAGE`, and the `FPLCMD` verb `RAIM`.
+- The flight rules and alternate (FUELRING4): `FPLRULES`, `FPLALTN`,
+  `FPLALTNLAT`, `FPLALTNLON`, `FPLALTNDIS`, `FPLDESTIDX`, and the `FPLCMD`
+  verbs `RULES` and `ALTN`.
 - PA3 and RS1 were both breaking changes inside the fork (Bill lifted the
   compatibility constraint, procedures brief section 3.2 and route
   segments brief section 3). There is no upstream version to stay
