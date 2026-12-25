@@ -76,7 +76,7 @@ items:
   tol: 0
 
 - key: FUELXFER
-  description: The fullest fuel tank above its own lowWarn, 1 to the tank count; 0 when none is
+  description: The fullest fuel tank above its own lowWarn, 1 to the tank count, or 0 when none is
   type: int
   min: 0
   max: 99
