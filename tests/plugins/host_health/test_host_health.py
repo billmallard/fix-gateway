@@ -166,7 +166,9 @@ def test_the_pi_reports_temperature_and_the_firmware_limit(database, tmp_path):
 @pytest.mark.parametrize("word, slowing", [
     (0x0, False), (0x2, True), (0x4, True), (0x8, True),
     # Capped or throttled under an under-voltage is the supply, not heat.
-    (0x5, False), (0x50005, False), (0xE0000, False),
+    (0x3, False), (0x5, False), (0x50005, False), (0xE0000, False),
+    # The soft temperature limit is heat whatever the voltage (AER-9001 A).
+    (0x9, True), (0xF, True),
 ])
 def test_pi_throttle_bits(word, slowing):
     assert sensors.pi_slowing(word) is slowing

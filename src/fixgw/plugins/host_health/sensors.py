@@ -37,9 +37,12 @@ CPU_ZONES = ("x86_pkg_temp", "cpu-thermal", "cpu_thermal", "soc-thermal",
 PI_SLOW_C = 80.0
 # vcgencmd get_throttled bits: 0 under-voltage now, 1 ARM frequency capped,
 # 2 throttled now, 3 soft temperature limit active. Capped or throttled
-# under an under-voltage is the supply, not heat.
+# under an under-voltage is the supply, not heat; the soft temperature limit
+# is heat whatever the voltage, so a sagging bus on a hot day still reads
+# slowing (Safety and Compliance, AER-9001 finding A).
 PI_UNDERVOLT = 0x1
-PI_SLOW_BITS = 0x2 | 0x4 | 0x8
+PI_CAPPED_BITS = 0x2 | 0x4
+PI_SOFT_TEMP = 0x8
 
 
 def _read(path):
@@ -192,4 +195,6 @@ def pi_slowing(word):
     """True when the Pi firmware is slowing the processor for heat now."""
     if word is None:
         return None
-    return bool(word & PI_SLOW_BITS) and not word & PI_UNDERVOLT
+    if word & PI_SOFT_TEMP:
+        return True
+    return bool(word & PI_CAPPED_BITS) and not word & PI_UNDERVOLT
