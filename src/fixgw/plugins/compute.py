@@ -1781,6 +1781,17 @@ class Plugin(plugin.PluginBase):
                         float(function.get("settle", 0.0)),
                     )
                 elif fname == "remap":
+                    # An edited compute.yaml may still remap NAVSRC into
+                    # XPHSISRC, which left the database (PROV3): said once
+                    # here, not as a callback error on every write.
+                    if missing_keys(self, [function["output"]]):
+                        self.log.error(
+                            "compute: remap %s off: the database has no %s%s",
+                            function["output"], function["output"],
+                            " (it is retired: the xplane plugin sends NAVSRC "
+                            "itself; delete the block)"
+                            if function["output"] == "XPHSISRC" else "")
+                        continue
                     f = aggregate_functions[fname](
                         function["inputs"],
                         function["output"],

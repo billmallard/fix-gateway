@@ -284,8 +284,8 @@ items:
 # button wraps with an explicit span of 3, so it steps 0 -> 1 -> 2 -> 0.
 #
 # Ordering is bus-native: 0=NAV1, 1=NAV2, 2=GPS matches CAN-FiX OBI Flags (id 450
-# b1:b2) and X-Plane's HSI_source_select, so XPHSISRC is an identity map (no table
-# inversion) and a real nav radio's OBI Flags decodes straight into NAVSRC.
+# b1:b2) and X-Plane's HSI_source_select, so the xplane plugin sends it with an
+# identity table and a real nav radio's OBI Flags decodes straight into NAVSRC.
 # 3=GPS2 is a second navigator: the Tessera CDI SRC enum names it, and
 # compute's dual-GPS collapse reads it. initial 2.0 keeps the boot default on GPS.
 # Writer: the pilot (CDI button, HSI tap); state_persist restores it at boot.
@@ -736,15 +736,6 @@ items:
   type: str
   initial: ""
   tol: 2000
-
-# Writer: compute's remap of NAVSRC, on change. tol 0 as NAVSRC (CERT2a).
-- key: XPHSISRC
-  description: X-Plane HSI source index (0=NAV1, 1=NAV2, 2=GPS) = NAVSRC (identity map)
-  type: float
-  min: 0.0
-  max: 2.0
-  initial: 2.0
-  tol: 0
 
 # HSI bearing pointers (P5b.1). Two selectable needles (BRG1/BRG2), each a
 # bearing TO a station/waypoint that the HSI draws relative to HEAD. Three
