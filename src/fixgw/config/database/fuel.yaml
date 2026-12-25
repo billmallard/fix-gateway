@@ -144,7 +144,7 @@ items:
   tol: 2000
 
 - key: FUELLOADHI
-  description: A fuel load just set reads above the tanks, FUELDIFF > disagree_gal with both valid. True for 1 s after the ack; CAS latches FUEL LOAD > TANKS until acknowledged
+  description: A fuel load just set reads above the tanks, FUELDIFF > disagree_gal with both valid. True for 1 s after the ack, and CAS latches FUEL LOAD > TANKS until acknowledged
   type: bool
   initial: false
   tol: 0
