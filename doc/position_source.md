@@ -38,8 +38,8 @@ gateway or in pyEfis reads a slot key except the select.
 
 Each source's connection config names its slot with `position_slot`, 1 to 3,
 default 1: `gpsd`, `mavlink` (under `options`), `navigator_adapter`,
-`garmin_gnx375`, `avionicsduino`, `demo` and `stratux` (no default: none means
-no slot). The AvionicsDuino mapfile names a
+`garmin_gnx375`, `avionicsduino` and `demo`. `stratux` names one the same
+way, with no default: without it, it writes no slot. The AvionicsDuino mapfile names a
 position row with `position: LAT`, written to the configured slot; a `fixid:`
 naming a group or slot key is refused at load (AVDPOS1). The sims write a slot through their key maps (d):
 the shipped `xplane.yaml` and `fix_fgfs.xml` name `GPS1LAT` and the rest, and
