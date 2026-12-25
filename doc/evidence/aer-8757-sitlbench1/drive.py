@@ -140,6 +140,23 @@ def until(pred, limit, what):
     return False
 
 
+def steady(pred, hold, limit, what):
+    """pred true for hold seconds without a break, within limit."""
+    end = time.time() + limit
+    since = None
+    while time.time() < end:
+        if os.path.exists(STOP):
+            raise SystemExit("STOP")
+        now = time.time()
+        since = (since or now) if pred() else None
+        if since is not None and now - since >= hold:
+            say("ok:", what, "|", fmode())
+            return True
+        time.sleep(0.2)
+    say("TIMEOUT:", what, "|", fmode())
+    return False
+
+
 summary = {"steps": [], "turns": [], "events": [], "frames": []}
 
 
@@ -309,11 +326,22 @@ try:
     setting("HEADBUG", round(num("HEAD")) % 360)
     setting("ALTSEL", int(round(num("ALT") / 100.0) * 100))
 
-    # 1. AP, HDG, ALT on the Tessera, at once: nobody else flies the SR22
-    press("AP")
-    ok = until(lambda: r("APENG") == "True" and r("ILENG") == "True", 5, "AP engaged")
+    # 1. AP, HDG, ALT on the Tessera, at once: nobody else flies the SR22.
+    #    xp2: APCAPS dropped to DISC for about 1 s just after the release, and
+    #    a press 0.3 s after GO was refused. Press on a steady offer, again on
+    #    a refusal; with no AP, stop rather than press HDG, ALT and NAV into it.
+    ok = False
+    for attempt in range(3):
+        if not steady(lambda: "AP" in r("APCAPS").split(","), 2.0, 6, "APCAPS offers AP, steady"):
+            say("APCAPS %r, ILCAPS %r, ILMSG %r" % (r("APCAPS"), r("ILCAPS"), r("ILMSG")))
+        press("AP")
+        ok = until(lambda: r("APENG") == "True" and r("ILENG") == "True", 5, "AP engaged")
+        if ok or not r("APMSG").startswith("AP "):
+            break       # engaged, or not a refusal: a second press could toggle it
     clutch_in = until(lambda: jload("clutch.json").get("clutch") == "in", 3, "clutch in")
     step("AP on the Tessera: engaged, clutch in", ok and clutch_in, mode=fmode())
+    if not (ok and clutch_in):
+        fail("AP did not engage after %d presses: %s" % (attempt + 1, fmode()))
     press("HDG")
     step("HDG on the Tessera", until(lambda: r("APLAT") == "HDG", 5, "HDG"), mode=fmode())
     press("ALT")
