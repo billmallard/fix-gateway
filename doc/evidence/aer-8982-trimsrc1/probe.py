@@ -47,6 +47,7 @@ ap.add_argument("--xp-port", type=int, default=49000)
 ap.add_argument("--udp-in", type=int, default=49034)   # the bench fixgw has 49001/49011
 ap.add_argument("--max-s", type=float, default=1800)
 a = ap.parse_args()
+a.src, a.out = os.path.abspath(a.src), os.path.abspath(a.out)
 os.makedirs(a.out, exist_ok=True)
 STOP = os.path.join(a.out, "STOP")
 logf = open(os.path.join(a.out, "probe.log"), "a", buffering=1)
@@ -95,7 +96,8 @@ xpl = xplane.Plugin("xplane", xcfg, {})
 xpl.start()
 head = open(os.path.join(a.src, "HEAD_SHA")).read().strip() \
     if os.path.exists(os.path.join(a.src, "HEAD_SHA")) else "?"
-log("probe: fix-gateway", head, "xplane udp_in %d -> %s:%d" % (a.udp_in, a.xp, a.xp_port))
+log("probe: fix-gateway", head, "from", os.path.dirname(xplane.__file__),
+    "xplane udp_in %d -> %s:%d" % (a.udp_in, a.xp, a.xp_port))
 
 tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
