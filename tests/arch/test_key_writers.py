@@ -1180,7 +1180,7 @@ def test_the_read_scan_sees_gdl90_out_through_its_wrappers(catalog):
     assert ("ROLL", "compute") in seen               # a wind_triangle `gate` key (WIND2)
     assert ("ALAT", "compute") in seen
     assert ("ALTSEL", "canfix") in seen              # map.yaml outputs
-    assert ("XPHSISRC", "xplane") in seen            # xplane.yaml dataref_writes
+    assert ("NAVSRC", "xplane") in seen              # xplane.yaml dataref_writes
     assert ("MAPRANGE", "tessera") in seen           # tessera page `show`
     assert ("APCMD", "guidance") in seen             # _read wrapper
     # A read in a fixgw base class is each subclass's (PROV4 moved the

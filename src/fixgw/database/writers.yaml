@@ -1750,6 +1750,10 @@ FPL9TYPE: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightpl
 FPLACTLEG: {units: '', writers: [flightplan]}
 FPLACTSEG: {units: '', writers: [flightplan]}
 FPLALERT: {units: '', writers: [flightplan]}
+FPLALTN: {units: '', writers: [flightplan]}
+FPLALTNDIS: {units: nM, writers: [flightplan]}
+FPLALTNLAT: {units: deg, datum: 'geodetic degrees as the panel sent them with FPLCMD ALTN, from its nav data', writers: [flightplan]}
+FPLALTNLON: {units: deg, datum: 'geodetic degrees as the panel sent them with FPLCMD ALTN, from its nav data', writers: [flightplan]}
 FPLAPR: {units: '', writers: [flightplan]}
 FPLAPRTYPE: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan], readers: {flightplan: optional}, handoff: 'staging: FPLSEQ, written last'}
 FPLCDI: {units: '', writers: [flightplan], readers: {compute: 'optional: select GPSCDI'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to GPSCDI'}}
@@ -1760,6 +1764,7 @@ FPLCRS: {units: deg, writers: [flightplan], readers: {compute: 'optional: select
 FPLDBCYC: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan], readers: {flightplan: optional, xplane: 'optional: the CYCLE line of the plan sent to X-Plane, else the sim''s own (crossfill.py)'}, handoff: 'staging: FPLSEQ, written last'}
 FPLDESTDIS: {units: nM, writers: [flightplan]}
 FPLDESTETE: {units: s, writers: [flightplan], readers: {fuel: 'requires: FUELDEST (doc/fuel_computer.md section 6)'}, on_invalid: {fuel: 'flags_output: FUELDEST carries its flags, and fails while it was never written'}}
+FPLDESTIDX: {units: '', writers: [flightplan]}
 FPLFRLAT: {units: deg, datum: geodetic degrees from the engine's nav data, writers: [flightplan]}
 FPLFRLON: {units: deg, datum: geodetic degrees from the engine's nav data, writers: [flightplan]}
 FPLHOLDCOMMIT: {units: '', writers: [flightplan]}
@@ -2180,6 +2185,7 @@ FPLREMETE: {units: s, writers: [flightplan]}
 FPLRTE: {units: '', writers: [fpl_exchange], handoff: 'staging: FPLRTESEQ, written last'}
 FPLRTEDONE: {units: '', pyefis: [pyefis/flightplan], readers: {fpl_exchange: 'optional: the pilot''s answer to a route string'}}
 FPLRTESEQ: {units: '', writers: [fpl_exchange]}
+FPLRULES: {units: '', writers: [flightplan]}
 FPLS100ENT: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan], readers: {flightplan: optional}, handoff: 'staging: FPLSEQ, written last'}
 FPLS100EXT: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan], readers: {flightplan: optional}, handoff: 'staging: FPLSEQ, written last'}
 FPLS100FIRST: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan], readers: {flightplan: optional, fpl_exchange: 'optional: the loaded plan''s segments (fpl.loaded_plan), for the EFB download and the xplane crossfill'}, handoff: 'staging: FPLSEQ, written last'}
@@ -3316,7 +3322,7 @@ NAV2TYPE: {units: '', writers: [sdr_vor], sim: [fgfs, xplane], readers: {compute
 NAVCMD1: {units: '', kind: command, writers: [tessera], pyefis: [pyefis/instruments/radio], readers: {sdr_vor: 'optional: the pilot''s command; SWAP exchanges its own active and standby', xplane: 'optional: the pilot''s command; SWAP is sent to the sim (nav.py)'}}
 NAVCMD2: {units: '', kind: command, writers: [tessera], pyefis: [pyefis/instruments/radio], readers: {sdr_vor: 'optional: the pilot''s command; SWAP exchanges its own active and standby', xplane: 'optional: the pilot''s command; SWAP is sent to the sim (nav.py)'}}
 NAVFAIL: {units: '', writers: [cas]}
-NAVSRC: {units: '', pyefis: [pyefis/instruments/hsi], readers: {compute: 'requires: remap XPHSISRC'}, on_invalid: {compute: 'flags_output: XPHSISRC carries the input''s old, bad and fail flags'}}
+NAVSRC: {units: '', pyefis: [pyefis/instruments/hsi], readers: {xplane: 'optional: dataref_writes, the sim''s HSI source in X-Plane''s numbering (PROV3)'}}
 NAVSUPP: {units: '', writers: [compute], selector: {module: compute, by: NAVSRC, sources: [NAV1SUPP, NAV2SUPP, 0.0]}}
 NAVTYPE: {units: '', writers: [compute], selector: {module: compute, by: NAVSRC, sources: [NAV1TYPE, NAV2TYPE, 0.0]}}
 OAT: {units: degC, quality: {canfix: 'passthrough: the CAN-FIX sender''s quality and failure flags; read from Static Air Temperature (0x407), not Total Air Temperature (0x406) (BRF44)'}, writers: [canfix, grand_rapids_eis, rpi_virtualwire], sim: [demo, fgfs], readers: {compute: 'requires: altd DALT'}, on_invalid: {compute: 'flags_output: DALT carries the input''s old, bad and fail flags'}}
@@ -5640,7 +5646,6 @@ XPDRIDENT: {units: '', writers: [canfix], sim: [xplane], readers: {tessera: 'opt
 XPDRMODE: {units: '', writers: [canfix], sim: [xplane], readers: {tessera: 'optional: the mode lamps'' `from`, and the reported mode''s `show`', canfix: 'optional: sent on CAN-FIX 1236-1239 when transponder: not_on_can; old is not sent (xpdr.py)'}}
 XPDRREPLY: {units: '', writers: [canfix], sim: [xplane], readers: {tessera: 'optional: the reported mode''s `ring`, lit while it replies', canfix: 'optional: sent on CAN-FIX 1236-1239 when transponder: not_on_can; old is not sent (xpdr.py)'}}
 XPDRSPECIAL: {units: '', writers: [compute], readers: {tessera: 'optional: the code''s `annunciate`; old, bad or failed is the stale look'}}
-XPHSISRC: {units: '', writers: [compute], readers: {xplane: 'optional: dataref_writes, the sim''s HSI source'}}
 XTRACK: {units: nM, quality: {compute: 'passthrough: the chosen source''s flags; failed while GPSSRC selects the external navigator and EXTTF reads 0 (TO/FROM off) or failed (NOLEG1)'}, on_loss: {compute: 'follows: a failed or never-written source fails the output'}, writers: [compute], selector: {module: compute, by: GPSSRC, sources: [FPLXTK, EXTXTK]}, readers: {guidance: 'requires: NAV''s intercept toward the path (4.5)'}, on_invalid: {guidance: 'withholds: NAV refused, or dropped to ROL wings level, "no GPS guidance"'}}
 XWIND: {units: knots, writers: [compute]}
 YAW: {units: deg, writers: [mavlink]}

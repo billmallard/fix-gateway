@@ -275,6 +275,34 @@ def _build_dataref_map(spec):
     return out
 
 
+def _build_dref_writes(spec):
+    """Turn ``dataref_writes`` (``{FIX_KEY: dataref}`` or ``{FIX_KEY:
+    [dataref, {code: value}]}``) into ``{key: (dataref, table)}``. The table
+    is the integration's encoding of an index key, as in ``datarefs``: the
+    rounded FIX value is looked up and the table's value is sent; a code it
+    does not list sends nothing. ``table`` is None for a plain value."""
+    out = {}
+    if not isinstance(spec, dict):
+        return out
+    for key, raw_val in spec.items():
+        table = None
+        if isinstance(raw_val, (list, tuple)):
+            dref = str(raw_val[0]).strip()
+            if len(raw_val) > 1 and isinstance(raw_val[1], dict):
+                table = {int(k): float(v) for k, v in raw_val[1].items()}
+        else:
+            dref = str(raw_val).strip()
+        if dref:
+            out[key] = (dref, table)
+    return out
+
+
+# Edited xplane.yaml files from before PROV3 (fix-gateway#320) send the
+# retired XPHSISRC, compute's remap of NAVSRC; this is the table that replaced
+# it (0=NAV1, 1=NAV2, 2=GPS, and GPS2 onto X-Plane's one GPS).
+HSI_SOURCE_TABLE = {0: 0.0, 1: 1.0, 2: 2.0, 3: 2.0}
+
+
 def _legacy_send_map(config):
     """Top-level ``idxN`` entries in the legacy schema meant "send to
     X-Plane at index N". Promote them into the new send_map shape."""
@@ -316,15 +344,17 @@ class MainThread(threading.Thread):
         # X-Plane's fuel_quantity[n] is the tank's contents; FUELQn reads
         # usable fuel, so the profile's unusable fuel comes off (FUELT2).
         self.usable_fuel = UsableFuel.from_config(cfg.get("tank_unusable"), self.log)
-        # FIX -> X-Plane named-dataref writes: {fix_key: dataref}. Sent (DREF)
-        # when the FIX value changes, so a slow setpoint like the HSI source
-        # isn't blasted at the loop rate, and re-asserted with the RREF
-        # re-subscribe and on reconnect: anything that moves the sim's copy
-        # afterwards (a flight reload, a cockpit click, a lost packet) would
-        # otherwise leave the sim and the bus disagreeing until the next
+        # FIX -> X-Plane named-dataref writes: {fix_key: (dataref, table)}.
+        # Sent (DREF) when the FIX value changes, so a slow setpoint like the
+        # HSI source isn't blasted at the loop rate, and re-asserted with the
+        # RREF re-subscribe and on reconnect: anything that moves the sim's
+        # copy afterwards (a flight reload, a cockpit click, a lost packet)
+        # would otherwise leave the sim and the bus disagreeing until the next
         # change on the bus (XPW1).
-        self.dref_writes = dict(cfg.get("dataref_writes", {}))
+        self.dref_writes = _build_dref_writes(cfg.get("dataref_writes", {}))
+        self._redirect_hsi_source()
         self._dref_last = {}
+        self._dref_unlisted = set()
         self._last_rx = None
         # Re-send subscriptions every rref_resubscribe seconds so they survive
         # an X-Plane (re)start or a lost subscribe packet. X-Plane treats a
@@ -361,6 +391,11 @@ class MainThread(threading.Thread):
         steering = self.adapters.get("steer")
         if autopilot is not None and steering is not None:
             autopilot.gps_steered = lambda: steering.steering
+        # The in-sim plugin clears override_gps if a link that said we steer
+        # goes silent (XPSTEER2).
+        link = self.adapters.get("crossfill")
+        if link is not None and steering is not None:
+            link.inner.steering = lambda: steering.steering
 
         self.log.info(
             "xplane: listening udp:%d, dest %s:%d; recv indices=%s, send indices=%s",
@@ -410,6 +445,22 @@ class MainThread(threading.Thread):
                 "select writes; written to position slot 1 instead (GPS1LAT and "
                 "the rest). Rename them in xplane.yaml (doc/position_source.md)",
                 ", ".join(sorted(set(moved))))
+
+    def _redirect_hsi_source(self):
+        """XPHSISRC left the database (PROV3): X-Plane's HSI source numbering
+        is this provider's encoding of NAVSRC, not a bus key. A map edited
+        before then still sends XPHSISRC: it sends NAVSRC through the table
+        instead, said once, so the sim's HSI keeps following the EFIS."""
+        if "XPHSISRC" not in self.dref_writes:
+            return
+        dref, _table = self.dref_writes.pop("XPHSISRC")
+        if "NAVSRC" in self.dref_writes:
+            return
+        self.dref_writes["NAVSRC"] = (dref, dict(HSI_SOURCE_TABLE))
+        self.log.warning(
+            "xplane: dataref_writes names XPHSISRC, which is retired; NAVSRC "
+            "is sent to %s through the HSI source table instead. Rename it in "
+            "xplane.yaml (doc/plugins/xplane.rst)", dref)
 
     def position_slots(self):
         """The position slots the maps write, by the slot keys they name."""
@@ -664,7 +715,7 @@ class MainThread(threading.Thread):
         self._dref_last.clear()
 
     def senddref(self):
-        for key, dref in self.dref_writes.items():
+        for key, (dref, table) in self.dref_writes.items():
             try:
                 v = float(self.parent.db_read(key)[0])
             except (TypeError, IndexError, ValueError):
@@ -674,6 +725,16 @@ class MainThread(threading.Thread):
                     continue
             except Exception:
                 continue
+            if table is not None:
+                code = int(round(v))
+                if code not in table:
+                    if (key, code) not in self._dref_unlisted:
+                        self._dref_unlisted.add((key, code))
+                        self.log.warning(
+                            "xplane: dataref_writes: %s = %d is not in its "
+                            "table; %s not sent", key, code, dref)
+                    continue
+                v = table[code]
             if self._dref_last.get(key) == v:
                 continue          # only transmit on change
             self._dref_last[key] = v

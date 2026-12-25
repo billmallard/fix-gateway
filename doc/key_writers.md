@@ -368,6 +368,25 @@ interleaved could make a source act on one head's verb twice and drop the
 other's. Now each request is one `"<seq> VERB"` line, as `FPLCMD`'s is, and a
 source acts on each write once (`doc/autopilot_keys.md`, "Requests").
 
+### Quality flags at a handoff (WOLD1)
+
+The database follows the same writer the register does. When a different
+writer writes a key's value, the `old`, `bad`, `fail` and `secfail` flags
+another value writer set are cleared, and the write applies its own
+(Architecture's ruling, fix-gateway#592; roadmap 9.1, MAOS-DESIGN#59;
+`doc/database.rst`, "Old"). A writer standing aside therefore leaves no flag
+behind, and the writer taking over need not clear it. Before WOLD1 the
+magnetic model had to clear MAGVAR's flags by hand when X-Plane took it (MAGV1).
+
+The same writer keeps its flags across its own bare writes (AER-4450). A
+flag from a writer that never writes the value (`fixgwc flag`, Net-FIX `@f`)
+holds. A write from outside any plugin neither clears a flag nor takes one over.
+
+This is not arbitration. On a key on the baseline, each value carries its own
+writer's flags, so one failed source's `fail` alternates with the other's clean
+writes. It does not stand over them. The remedy is still one writer through a
+`select`.
+
 ## The checks, and what to do when one fails
 
 **`ALT: newplugin writes it (src/...:42) and writers.yaml does not list newplugin`.**

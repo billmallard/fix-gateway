@@ -332,7 +332,7 @@ def bank_sent(f):
 
 
 @pytest.mark.parametrize("config, why", [
-    ({"nav_bank_floor_deg": 15.0}, "no stall speed stated"),
+    ({"nav_bank_floor_deg": 15.0}, "no stall speed stated or in the profile"),
     (dict(SLOW_FLOOR, nav_floor_k=1.25), "k below 1.3"),
 ])
 def test_the_floor_stays_off_unless_stated_soundly(nav_flight, caplog, config, why):
@@ -348,6 +348,31 @@ def test_the_profile_stall_speed_wins_when_higher(nav_flight, database, caplog):
     f = slow_nav(nav_flight, SLOW_FLOOR)
     assert bank_sent(f) == 8.7
     assert "IAS.Vs 45.0 above nav_floor_vs_kias 37.0" in caplog.text
+
+
+def test_the_profiles_vs_alone_serves_the_floor(nav_flight, database, caplog):
+    # STALLPROF1 (AER-8909): the owner's IAS.Vs 37, no stall speed stated.
+    database.get_raw_item("IAS").set_aux_value("Vs", 37.0)
+    f = slow_nav(nav_flight, {"nav_bank_floor_deg": 15.0})
+    assert bank_sent(f) == 15.0
+    assert "floor off" not in caplog.text
+
+
+def test_the_shipped_vs_never_serves_the_floor(nav_flight, database, caplog):
+    ini = "{CONFIG}/init_data/default.ini"
+    database.load_init_file(database.shipped_init_file(ini),
+                            shipped=database.shipped_init_file(ini))
+    f = slow_nav(nav_flight, {"nav_bank_floor_deg": 15.0})
+    assert bank_sent(f) == 8.7
+    assert "no stall speed" in caplog.text and "NAV floor off" in caplog.text
+
+
+def test_the_profiles_vs0_alone_never_serves_the_floor(nav_flight, database, caplog):
+    # Review on AER-8937, R1: the flapped stall alone would open the floor low.
+    database.get_raw_item("IAS").set_aux_value("Vs0", 37.0)
+    f = slow_nav(nav_flight, {"nav_bank_floor_deg": 15.0})
+    assert bank_sent(f) == 8.7
+    assert "IAS.Vs0 alone is the flapped stall" in caplog.text and "NAV floor off" in caplog.text
 
 
 def test_vs0_above_vs_is_bad_data_and_turns_the_floor_off(nav_flight, database, caplog):

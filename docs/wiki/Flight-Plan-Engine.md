@@ -140,6 +140,8 @@ it was rejected, `-1` if it could not be parsed.
 | `OBS <deg>` | GPS OBS mode: fly this magnetic course to or from the TO waypoint, with no sequencing; again to change the course | `OBS N/A NO WPT`, `NO POSITION`, `FINAL APPROACH`, `HOLD`, `PROC TURN`, `VECTORS`, `NO FIX`, `DATABASE` (an installed `database/flightplan.yaml` from before OBS2); `PARSE` |
 | `OBS OFF` | leave OBS: past the fix, go on to the next leg; short of it, keep the OBS course into the fix and sequence there | `NOT IN OBS` |
 | `RAIM [<ident> [<utc>]]` | predict RAIM (fault detection) at a waypoint, by default the plan's destination at its ETA; the answer is in `RAIMPRED` (see *RAIM prediction*). Changes nothing flown | `RAIM N/A NO WPT`, `BAD TIME`, `DATABASE` (an installed `database/flightplan.yaml` from before RAIM3) |
+| `RULES VFR`, `IFR` | the plan's flight rules, for the fuel reserve (`FPLRULES`). Changes nothing flown | `PARSE` |
+| `ALTN <ident> <lat> <lon>`, `ALTN` | the plan's alternate, with the position the panel looked up (the engine has no nav data); a bare `ALTN` removes it. Changes nothing flown | `PARSE`, for a missing or unreadable field or a position off the globe |
 
 In OBS the engine keeps the TO waypoint after passing it, and the TO/FROM flag
 works like a VOR's. OBS ends only when the pilot cancels it, or on `ACT`,
@@ -255,6 +257,9 @@ the answer is "no data", never "available". Details:
 | `WPDIS`, `WPETE` | distance (nm) and time (s) to the TO waypoint; `WPETE` is bad below 30 kt |
 | `FPLREMDIS`, `FPLREMETE`, `FPLSEGREM` | distance and time to the end of the plan, distance to the end of the segment |
 | `FPLDESTDIS`, `FPLDESTETE` | distance and time to the destination: the end of the plan, less a loaded missed approach; failed while the missed approach is flown |
+| `FPLDESTIDX` | the slot `FPLDESTDIS` measures to; failed with no plan, off-route direct-to, vector leg or missed approach |
+| `FPLRULES` | the plan's flight rules: 0 unset, 1 VFR, 2 IFR |
+| `FPLALTN`, `FPLALTNLAT`, `FPLALTNLON`, `FPLALTNDIS` | the alternate, its position, and its great-circle distance from the destination slot; `""` and failed with none |
 | `FPLALERT` | waypoint alert |
 | `FPLTURN` | `L`/`R` while flying the coded turn that opens a `DF` |
 | `FPLHOLDSLOT`, `FPLHOLDENT`, `FPLHOLDCOMMIT` | the next hold's slot and its entry (`DIRECT`/`TEARDROP`/`PARALLEL`), predicted before the fix, committed (true) once flown |

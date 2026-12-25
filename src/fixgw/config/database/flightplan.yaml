@@ -449,7 +449,7 @@ items:
 
 # --- Command channel (editor writes FPLCMD; engine answers) ----------------
 - key: FPLCMD
-  description: 'Flight plan command "<seq> VERB [arg]" (ACT/DTO/DTOX/SUSP/RESUME/SCALE/OBS -- OBS <deg> enters GPS OBS mode or changes its course, OBS OFF leaves it (OBS2) -- PROC/PROCX/AWY reserved for procedure/airway loading, PA3, not yet dispatched by this engine)'
+  description: 'Flight plan command "<seq> VERB [arg]" (ACT/DTO/DTOX/SUSP/RESUME/SCALE/OBS -- OBS <deg> enters GPS OBS mode or changes its course, OBS OFF leaves it (OBS2) -- RAIM (RAIM3) -- RULES VFR|IFR and ALTN [<ident> <lat> <lon>], the flight rules and the alternate (FUELRING4) -- PROC/PROCX/AWY reserved for procedure/airway loading, PA3, not yet dispatched by this engine)'
   type: str
   initial: ""
   tol: 0
@@ -649,6 +649,57 @@ items:
   max: 86400
   units: s
   initial: 0
+  tol: 5000
+
+- key: FPLDESTIDX
+  description: "Slot of the destination FPLDESTDIS measures to (FUELRING4), so its position and ident are that slot's FPLfLAT/LON/ID. Fail with no plan, on an off-route direct-to, on a vector leg and while the missed is flown. A plan fact: kept through failed guidance. Engine-written, one writer"
+  type: int
+  min: 0
+  max: 100
+  initial: 0
+  tol: 5000
+
+# --- Flight rules and the alternate (FUELRING4; engine writes, from FPLCMD
+# RULES and ALTN; persisted with the plan and cleared with it) --------------
+- key: FPLRULES
+  description: "Flight rules of the plan (FUELRING4): 0 unset, 1 VFR, 2 IFR. Set by FPLCMD RULES VFR|IFR, and 0 again only when the plan is cleared. Engine-written, one writer"
+  type: int
+  min: 0
+  max: 2
+  initial: 0
+  tol: 5000
+
+- key: FPLALTN
+  description: 'Alternate airport ident (FUELRING4), "" for none. Set by FPLCMD ALTN <ident> <lat> <lon> (the panel resolves the ident: the engine has no navdata), removed by a bare ALTN or by clearing the plan. Engine-written, one writer'
+  type: str
+  initial: ""
+  tol: 5000
+
+- key: FPLALTNLAT
+  description: "Alternate latitude as sent with FPLCMD ALTN (FUELRING4). Fail with no alternate"
+  type: float
+  min: -90
+  max: 90
+  units: deg
+  initial: 0.0
+  tol: 5000
+
+- key: FPLALTNLON
+  description: "Alternate longitude as sent with FPLCMD ALTN (FUELRING4). Fail with no alternate"
+  type: float
+  min: -180
+  max: 180
+  units: deg
+  initial: 0.0
+  tol: 5000
+
+- key: FPLALTNDIS
+  description: "Distance destination to alternate (FUELRING4), great circle, from the FPLDESTIDX slot to FPLALTNLAT/LON. Fail with no alternate or no destination slot"
+  type: float
+  min: 0.0
+  max: 9999.9
+  units: nM
+  initial: 0.0
   tol: 5000
 
 - key: FPLACTSEG

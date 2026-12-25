@@ -35,10 +35,10 @@ layouts. It has not been run against a recording of a live installation.
 |---|---|---|---|
 | 20 | AHRS | `ROLL`, `PITCH` | roll arrives in radians (to degrees); pitch in degrees |
 | 22 | AHRS | `ALAT`, `ANORM` | m/s² to g. `ANORM` is load factor, +1 in level flight |
-| 24 | AHRS | `TRACK` | -180..+180 to 0..360 (true) |
-| 30 | AHRS | `GS` | km/h to kt |
-| 34 | AHRS | `TIMEZH`, `TIMEZM`, `TIMEZS`, `GPS_SATS_VISIBLE` | UTC |
-| 36, 37 | AHRS | `LAT`, `LONG` | degrees |
+| 24 | AHRS | `GPS<n>TRACK` | -180..+180 to 0..360 (true) |
+| 30 | AHRS | `GPS<n>GS` | km/h to kt |
+| 34 | AHRS | `TIMEZH`, `TIMEZM`, `TIMEZS`, `GPS<n>SATS_VISIBLE` | UTC |
+| 36, 37 | AHRS | `GPS<n>LAT`, `GPS<n>LONG` | degrees |
 | 28 | remote | `HEAD` | magnetic, 0..360 |
 | 42 | remote | `OAT` | °C |
 | 43, 45 | remote | `MAGX`, `MAGY`, `MAGZ` | raw sensor axes, µT to gauss |
@@ -53,6 +53,15 @@ exists, the source does not state the unit, or another plugin owns the key.
 Each one sits commented out in the mapfile with the reason.
 
 `BARO` is never written. A mapfile row that targets it is refused at load.
+
+The board's GPS goes to the position slot `position_slot` names, `GPS<n>LAT`
+and the rest (AVDPOS1, fix-gateway#687; doc/position_source.md). compute's
+position select copies one slot into `LAT`, `LONG`, `GS`, `TRACK` and the
+`GPS_*` qualifiers, so this plugin never writes those. A mapfile row maps them
+with `position: LAT` instead of `fixid:`. A `fixid:` naming a position key or
+a `GPS<n>` slot key is refused at load, as `BARO` is, so an edited mapfile
+from before the slots must be updated. The GNSS altitude is not mapped, so the
+slot's `TALT` is never written, and `TALT` fails while the select uses it.
 
 ## ID 46: altitude and vertical speed
 
@@ -75,13 +84,15 @@ on QNH. It is still off unless `rdam_vertical_speed` is on.
 | `rdam_altitude` | `false` | write `ALT` from ID 46 |
 | `rdam_vertical_speed` | `false` | write `VS` from ID 46 |
 | `smoothing_tau` | `0.0` | seconds; a first-order low-pass on the mapfile's `smooth: true` rows (IAS, TAS). 0 is off |
+| `position_slot` | `1` | the position slot the GPS writes, 1 to 3. The first source to start takes a slot; with another on it, this board writes no position and logs the holder |
 
 The plugin ships off. Turn it on with `AVIONICSDUINO: true` under `enabled:`
 in `preferences.yaml.custom`. Unknown options log a warning.
 
-It writes `ROLL`, `PITCH`, `HEAD`, `LAT`, `LONG`, `IAS` and more. Do not run it
-beside another source of those keys (MAVLink, Stratux, the GNX 375, DroneCAN
-for the magnetometer keys, the demo).
+It writes `ROLL`, `PITCH`, `HEAD`, `IAS` and more. Do not run it beside another
+source of those keys (MAVLink, Stratux, DroneCAN for the magnetometer keys, the
+demo). Its position shares the bus with other position sources through the
+slots: give each its own `position_slot`.
 
 ## Quality
 
@@ -97,6 +108,8 @@ sets `bad` or `fail`.
 `Nodes Seen` lists each node (AHRS, remote, RDAM, EMS) with its frame count and
 the age of its last frame. `AHRS Counter Gaps` counts jumps in the AHRS's ID 10
 counter, which steps by one per 20 Hz cycle, so a gap means lost frames.
+`Position Slot` is the slot it writes, or `not written` when another source
+holds it.
 
 ## Simulator
 

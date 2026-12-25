@@ -105,7 +105,7 @@ def _gateway(xp_port, **cfg):
         "udp_in": _free_udp_port(),
         "udp_out": xp_port,
         "send_interval": 0.05,
-        "dataref_writes": {"XPHSISRC": HSI},
+        "dataref_writes": {"NAVSRC": HSI},
     }
     parent.config.update(cfg)
     parent.db_read.return_value = (GPS, False, False, False, False, False)
