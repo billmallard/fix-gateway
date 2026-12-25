@@ -20,6 +20,7 @@ import threading
 import time
 import copy
 import math
+import os
 import re
 from fixgw import cfg
 
@@ -605,18 +606,30 @@ def _init_lines(filename):
                         yield key, x[1].strip()
 
 
-def shipped_init_file(template):
-    """The package's own copy of an init file named as in the gateway
-    config ("{CONFIG}/init_data/default.ini"), or None when it ships none."""
+def shipped_init_file(name, config_dir=None):
+    """The package's own copy of an init file, or None when it ships none.
+    ``name`` is as the gateway config gives it: "{CONFIG}/init_data/
+    default.ini", or a path, which is matched by where it resolves to under
+    ``config_dir`` or the package's own config directory, however
+    default.yaml spells it (review on AER-8937, R2)."""
+    package = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config")
     prefix = "{CONFIG}/"
-    if not template.startswith(prefix):
+    rel = None
+    if name.startswith(prefix):
+        rel = name[len(prefix):]
+    else:
+        path = os.path.realpath(os.path.expanduser(name))
+        for d in (config_dir, package):
+            if not d:
+                continue
+            d = os.path.realpath(os.path.expanduser(d))
+            if path.startswith(d + os.sep):
+                rel = os.path.relpath(path, d)
+                break
+    if rel is None:
         return None
-    import importlib.resources as ir
-    try:
-        f = ir.files("fixgw.config").joinpath(template[len(prefix):])
-        return f.as_posix() if f.is_file() else None
-    except (ModuleNotFoundError, OSError):
-        return None
+    f = os.path.normpath(os.path.join(package, rel))
+    return f if f.startswith(package + os.sep) and os.path.isfile(f) else None
 
 
 def _same(a, b):
