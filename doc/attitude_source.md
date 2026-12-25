@@ -543,7 +543,11 @@ asked yet: no shipped receiver states a 95% figure (C5).
 > | `PITCH`, `ROLL`, `ALAT`, `ROT`, `YAW`, `ALONG`, `ANORM`; `HEAD` | Unchanged meaning; the selected slot's values, flags copied | compute's selects: **one writer each** |
 > | `CMPPITCH`, `CMPROLL`, `CMPHEAD`, `CMPPOS` | `int` 0-4, `tol` 1000: 0 none configured, 1 agree, 2 miscompare, 3 unavailable, 4 not independent | compute's comparator stage (`fixgw.compare`): **one writer each** |
 >
-> **Frozen decisions** (Bill, 2026-12-25, under the condition above):
+> **Frozen decisions.** (b), (e) and the `AP MISCOMPARE` clause of (d) are Bill's
+> three answers of 2026-12-25 (card `d08f8fa5`), under the condition above. (a),
+> (c), (f) and the rest of (d) are this record's drafting, reviewed by Safety and
+> Compliance, and the builder's to confirm or bring back, as in the position
+> block (MAOS-DESIGN#63 carries the same split):
 > - (a) Heading has its own selector on the attitude slots' numbers.
 > - (b) Automatic selection moves away only on the in-use source's own failure
 >   flags, never on a miscompare, and only to a slot healthy for the settle
