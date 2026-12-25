@@ -1,13 +1,15 @@
 # Our own inner loop, pitch axis first (ILOOP1)
 
 **Status:** design record, 2026-12-25, AVIONICS (AER-8981, fix-gateway#720). Design only: nothing
-here is built. **Reviews:** AERO the control laws (sections 3 to 5, 7), Safety and Compliance the
-failure cases (sections 4 and 5), Architecture the interface (sections 1 and 2).
+here is built. **Reviewed** on fix-gateway#731 at `b3501ea4`, and every finding is folded in:
+AERO, the control laws (12 findings, marked "AERO n"); Safety and Compliance, the failure cases (12,
+"S&C n"); Architecture, the interface (7, "Arch n").
 **Ruling:** decision D7 of `doc/flight_guidance.md` section 15, brought forward from AFC6b. Bill,
 2026-12-25, flying the Beelink bench: "Yes we should start the inner loop now if that is the next
 step to add this functionality. ... We shouldn't wait for hardware validation to try to fix it."
 **Simulator only.** Nothing here moves a servo in an aircraft. FGCDISC's bench gate
-(`doc/flight_guidance.md` 9.10) stays in front of that.
+(`doc/flight_guidance.md` 9.10) stays in front of that, and applies to this box's firmware as it
+does to ArduPlane's.
 
 ## 0. What the pilot sees
 
@@ -22,232 +24,353 @@ why no ArduPlane setting cures it (`doc/flight_guidance.md` 4.7).
 ## 1. Where it sits: one box behind the same interface
 
 The guidance computer does not change. Our inner loop is a second implementation behind the
-inner-loop keys (`doc/inner_loop_keys.md`): it reads `ILCMD` and writes `ILENG`, `ILLAT`, `ILVERT`,
-`ILROLL`, `ILPITCH`, `ILCAPS`, `ILMSG`, `ILAROLL`, `ILAPITCH` and `ILDATUM`, with the same grammar,
-units and command-loss rule (2 s). **It is a box of its own from the first slice**, a process that
-talks to the gateway over netfix, as the microcontroller it becomes will talk over CAN-FIX. It
-brings its own sensors and drives the surfaces itself. It is the first inner loop to cross the bus
-as D1 intended, so it also tests section 3.5's claim that the interface is swappable.
+inner-loop keys (`doc/inner_loop_keys.md`). It reads `ILCMD` and writes every `IL*` state key, and it
+does so **through the interface's one implementation**, `fixgw.inner_loop.InnerLoop`, over a parent
+backed by netfix. So the request parse, the replay guard, the 2 s command loss and the `ILMSG` hold
+are the same code, not a second copy (Arch 4). In particular the box acts only on an `ILCMD` seq it
+has seen change since it started, so an `ENG` left standing on the bus cannot engage it at a restart
+(S&C 10, AP-9). **It is a box of its own from the first slice**: a process that talks to the gateway
+over netfix, as the microcontroller it becomes will talk over CAN-FIX, with its own sensors, driving
+the surfaces itself. It is the first inner loop to cross the bus as D1 intended, so it also tests
+section 3.5's claim that the interface is swappable.
 
 **First slice: our pitch, ArduPlane's roll. The two can share the airplane, so both axes need not
-move together.** The box owns the whole interface. It flies the vertical target itself, and hands
-the lateral target to ArduPlane SITL through a lateral delegate that lives inside the box and exists
-only on the bench. To the guidance computer there is one inner loop. The reasons it works:
+move together.** The box owns the whole interface. It flies the vertical target itself and hands the
+lateral target to ArduPlane SITL through a lateral delegate inside the box, on the bench only. To
+the guidance computer there is one inner loop.
 
-- **The surfaces split cleanly.** The bench relay (`tools/sitl_bench/clutch.py`) already passes
-  only SITL's three yoke ratios. It passes SITL's roll and yaw and the box's pitch instead. There is
-  still one `override_joystick` and one clutch, so all three axes release together. The clutch then
-  needs `ILENG`, `APHBEAT`, and a fresh write from each writer: level 2 of 9.5 for each axis.
-- **The axes couple in only one place we own.** A banked turn needs more lift, about 1/cos(bank),
-  which is 1.10 g at 25 deg. ArduPlane would add that up-elevator in its own pitch loop, and that
-  loop is no longer connected. So our pitch law carries the turn term (section 3, step 3). ArduPlane's
-  roll and its heading law use no pitch output, and its rudder stays its own.
-- **ArduPlane's pitch half runs on, unconnected.** The delegate sends it an `ALT` at the current
-  altitude so GUIDED stays valid. Its TECS and pitch integrators may wind with nothing to show for
-  it. That matters only if pitch were handed back to ArduPlane mid-engagement, and the box never
-  does that. The next engage re-enters GUIDED and resets them.
-- **What does not split:** `ILENG`, `ILCAPS` and `ILMSG` are the box's verdict on both axes. The
-  delegate's ArduPlane state (armed, GUIDED, a foreign mode) feeds them. `ILROLL` and `ILAROLL`
-  come from ArduPlane, and `ILPITCH` and `ILAPITCH` from our core.
+- **The surfaces split cleanly.** The bench relay (`tools/sitl_bench/clutch.py`) already passes only
+  SITL's three yoke ratios. It passes SITL's roll and yaw and the box's pitch instead, under the one
+  `override_joystick` and one clutch, so all three axes release together. The clutch needs `ILENG`,
+  `APHBEAT` and a fresh write from each writer: level 2 of 9.5 for each axis.
+- **The axes couple where we own it.** A level turn needs 1/cos(bank) of lift, 1.10 g at 25 deg.
+  ArduPlane's own pitch loop would add that elevator (`PTCH2SRV_RLL`), and that loop is no longer
+  connected. Our pitch law carries it with an explicit feed-forward (section 3, step 3; AERO 7).
+- **The delegate reuses the MAVLink role's ArduPlane half** (`plugins/mavlink/inner_loop.py`):
+  GUIDED on `ENG`, the foreign-mode watch, and the refusal to run while any output is a throttle,
+  frozen decision (f). That refusal matters more here, because ArduPlane's TECS runs on, unconnected,
+  and would drive a throttle if one were configured (Arch 5). pymavlink stays inside the delegate's
+  module, so the core and the rest of the host stay free of it. The delegate sends ArduPlane an `ALT`
+  at the current altitude so GUIDED stays valid. It also refuses a SITL that already takes GUIDED
+  targets from another system id (S&C 1c).
+- **What does not split:** `ILENG`, `ILCAPS` and `ILMSG` are the box's verdict on both axes.
+  `ILROLL` and `ILAROLL` come from ArduPlane, and `ILPITCH` and `ILAPITCH` from our core.
+- **The first slice flies with ArduPlane's rudder.** A GA two-axis installation has no yaw servo,
+  so ILOOP4's lateral yardstick flies with the rudder neutral (AERO 12b).
 
-**One writer per key.** The bench switch gains a third position, `ilpitch`. It turns `MAVLINK` off,
-so the MAVLink plugin's inner-loop role is not a second writer, and starts the box. The box also
-refuses to start while any `IL*` key is fresh from another writer (it listens for 3 s first). That
-is the start-up claim of `doc/inner_loop_keys.md`, carried across a process boundary. In the
-register the box is a `sim` writer of the `IL*` keys, because it flies only a simulator. `mavlink`
-stays the live writer. That register change belongs to ILOOP2, under ORG-018, with Architecture's
-pass first. **No new key** in the first slice. The pitch effort for `AP TRIM` is APTRIM1's key
-(section 5).
+**One writer per key, both ways and all the time** (S&C 1, Arch 1). The bench switch gains a third
+position, `ilpitch`, which turns `MAVLINK` off and starts the box. The switch alone is not trusted:
+- **At open, in every implementation.** The freshness listen goes into `InnerLoop._open`: no
+  implementation, the MAVLink role included, opens while any `IL*` state key is fresh from another
+  writer. `ILCMD` is excluded, because the inner loop reads it. Today's claim is a dict inside one
+  process (`src/fixgw/autopilot.py:75-87`), which cannot see a writer that comes in over netfix.
+- **While running.** A box that reads back an `IL*` value it did not write disengages with "Second
+  inner loop" and logs it. Two inner loops is AP-6's class: two guidance computers.
+
+**The register** (Arch 2, 3). The box is a `sim` writer of the `IL*` keys: its sensors and its
+surface both go through the relay, so it can fly only a simulator. `mavlink` stays the one live
+writer. The host lives in a module the scan reads (not `tools/`, which the scan skips, and not
+`fixgw.sim`, which imports nothing from fixgw). It is named in `SIM` with that reason, and it writes
+the keys by literal name. Architecture drafts the roadmap 9.1 amendment once ILOOP2 names the module:
+the box in the writer cells of the inner-loop and monitor blocks, and in `ILPEFF`'s; frozen decision
+(d) extended with the rules above; and D7 cited. It lands before ILOOP2's register row. When ILOOP6
+makes the box live, it leaves `SIM` and needs a new pass. **No new key.** The pitch effort goes on
+`ILPEFF`, APTRIM1's key (section 5), so ILOOP2 depends on APTRIM1 (fix-gateway#718).
 
 ## 2. Where it runs, now and later
 
-| Layer | Bench (now) | Its own microcontroller (later, at AFC6b) |
+| Layer | Bench (now) | Its own microcontroller (later, ILOOP6) |
 |---|---|---|
 | **The core**: the laws, a fixed-step `step(state, inputs, params, dt) -> outputs` | the same C source, built as a shared library and called through `ctypes` | the same C source, compiled for the part |
-| Sensors | the X-Plane DATA rows the relay already copies to SITL: speeds, vertical speed and load factor, body rates, attitude, altitude (AFC8b: a median of 46 Hz) | its own IMU and air data |
+| Sensors | the X-Plane DATA rows the relay copies to SITL: speeds, vertical speed and load factor, body rates, attitude, altitude, and inertial vertical velocity (AFC8b: a median of 46 Hz) | its own IMU, air data and GPS |
 | Surfaces | `yoke_pitch_ratio` to the relay, under its clutch | a servo, behind FGCDISC's clutch driver (9.5) |
-| Bus | netfix to the gateway | CAN-FIX |
+| Bus | netfix to the gateway, through `InnerLoop` | CAN-FIX |
 | Lateral | the ArduPlane delegate (first slice) | our roll core (section 6) |
 
-**The laws are written once, in C, from the first slice.** The C is C99, with float32, no heap, no
-I/O and no clock. Every loop has a fixed bound, and all state is a struct the caller owns. The host,
-in Python on the bench and firmware later, does everything else: sensor reading, the altitude datum
-(`fixgw.inner_loop.DatumOffset`, as the MAVLink role uses it), the bus, the clutch, and the time
-step. The alternative was to write the core in Python and port it to C at the hardware stage. It is
-rejected because the laws proven in the simulator would then not be the laws that fly, which defeats
-the ruling's point: hardware validation starts from known good software. It also suits ORG-016: one
-source, with its requirements and tests, from day one. The cost is a C compiler in CI. Ubuntu
-runners have gcc. The Windows job skips the core's tests when no compiler is found.
+**The laws are written once, in C99**, with float32, no heap, no I/O and no clock. Every loop has a
+fixed bound, and all state is a struct the caller owns. The host does everything else: sensors, the
+altitude datum (`fixgw.inner_loop.DatumOffset`), the bus, the clutch and the time step. Writing the
+core in Python and porting it later is rejected: the laws proven in the simulator would not be the
+laws that fly, which defeats the ruling. It also suits ORG-016, with one source and its tests from
+day one. **The C lives in a top-level directory of its own, outside `src/fixgw`** (Arch 7). The
+gateway never loads it. Nothing outside that directory feeds its build, and it carries its own build
+file and test vectors, so ILOOP6 can lift it with its history and no edits. CI on Ubuntu builds it
+with `-std=c99 -Wall -Werror`, and **fails, not skips**, when no compiler is found. Where the
+firmware finally lives is ILOOP6's question. A new repo would be Bill's call, through Elon.
 
-**The core steps at 50 Hz on the simulator's clock.** It holds the last sample between sensor
-frames, and treats a frame older than 0.2 s as a sensor loss (section 4). A sim pause therefore
-moves no time, so the core neither integrates nor times out. ILOOP2 checks this against ILCAPS2's
-pause finding (fix-gateway#702).
+**The core steps at 50 Hz on the simulator's clock** and holds the last sample between frames. A
+sim pause moves no time, so the core neither integrates nor times out. ILOOP2 checks this against
+ILCAPS2's pause finding (fix-gateway#702). A frame older than the sensor timeout is a sensor loss
+(section 4). The timeout starts at 0.2 s, but ILOOP2 sets it from a logged frame-gap distribution
+over a full session. Each loss of pitch is an automatic release with a standing force (AP-10), so
+the timeout must not trip on normal UDP jitter (S&C 9).
 
 ## 3. The pitch laws
 
 Three cascaded steps, each one bumpless at engage (section 5). The numbers are **starting values for
-the X-Plane SR22, all proposals**. AERO reviews them, and ILOOP2 tunes them (section 7).
+the X-Plane SR22, all proposals**. AERO reviewed them (AERO's basis: linear, small-perturbation, no
+wind, 8,000 ft, 145 KTAS, 3,400 lb), and ILOOP2 tunes them (section 7).
 
 1. **Vertical target to a commanded rate, `hdot_c`.**
    - `VS r a`: `hdot_c = r`, bounded so the airplane never passes `a`: `|hdot_c| <= |a - h| / tau_h`.
-     The guidance computer's capture law (4.4, tau 11.6 s) already rounds off earlier, so this bound
-     only finishes the job.
-   - `ALT a`: `hdot_c = clamp((a - h) / tau_h, +/-500 fpm)`, with `tau_h` = 5 s.
-   - `hdot_c` slews at no more than 0.1 g of vertical acceleration (193 fpm/s). So 0 to -1,000 fpm
-     takes about 5 s.
+     The guidance computer's capture law (4.4, tau 11.6 s) rounds off earlier; this bound only
+     finishes the job.
+   - `ALT a`: `hdot_c = clamp((a - h) / tau_h, +/-500 fpm)`, with `tau_h` = 5 s. **On entry to `ALT`
+     with a rate toward the target, the clamp toward it starts at the entry `|hdot_c|` and only
+     falls**, so the capture's last 50 ft never speeds up at the switch (AERO 8: the plain law
+     would ask for 500 fpm where the capture was flying about 260).
+   - `hdot_c` slews at no more than 0.1 g of vertical acceleration (193 fpm/s) in normal flight; a
+     speed bound from FGCSPD slews at 0.2 g (S&C 8); a recovery at its own limit (section 4).
 2. **Rate to pitch, in flight-path terms.** `gamma_c = hdot_c / TAS`, `gamma = VS / TAS`.
    `theta_c = theta_I + K_g (gamma_c - gamma)`, and `theta_I` integrates `K_gi (gamma_c - gamma)`.
-   Start with `K_g` = 1.5 deg/deg and `K_gi` = 0.3 /s. Working in flight-path angle makes the gains
-   independent of speed. The integrator carries the angle of attack, whatever the weight, the speed
-   or the power, so the law needs no aerodynamic model. **That is the difference from TECS**: no term
-   in it asks for a throttle that is not there, so nothing winds up when the pilot holds the power.
-   The integrator freezes while `theta_c` or the elevator is at a limit.
-3. **Pitch to elevator.** `de = de_I + s [K_t (theta_c - theta) - K_q (q - q_turn)]`, and `de_I`
-   integrates `s K_ti (theta_c - theta)`. Here `q_turn = (g / TAS) sin(phi) tan(phi)` is the pitch
-   rate a level turn needs, so the damper does not fight the turn. `s = (V_ref / IAS)^2`, clamped to
-   0.5-2, scales the gains with dynamic pressure. `de` is limited to the authority (below) and to the
-   servo's rate. **`de_I` is the standing trim effort** (section 5).
+   The seeds are `K_g` = 1.5 deg/deg and `K_gi` = 0.3 /s: about 0.66 rad/s crossover with 73 deg of
+   phase margin, a closed loop of about 1.5 s over the airframe's own 0.64 s path lag (AERO 6). In
+   flight-path terms the gains hold across the speed range, and the integrator carries the angle of
+   attack, so the law needs no aerodynamic model. **That is the difference from TECS:** each
+   integrator acts through the elevator, which is connected, toward a state the airplane can reach.
+   Nothing asks for a throttle that is not there (AERO, "THR0's claim, checked").
+3. **Pitch to elevator.** `de = de_I + s [K_t (theta_c - theta) - K_q (q - q_turn)] + de_turn`, and
+   `de_I` integrates `s K_ti (theta_c - theta)`.
+   - `q_turn = (g / TAS) sin(phi_t) tan(phi_t)` is the pitch rate a level turn needs, so the damper
+     does not fight the turn. `phi_t` is the bank clamped to the bank limit, and `q_turn` is 0 above
+     60 deg, so an overbank never reads as a commanded pull (AERO 3).
+   - `de_turn = s K_turn (1 / cos(phi_t) - 1)` supplies the turn's extra lift, outside `de_I`.
+     Without it the pitch error in a turn is small, `de_I` builds slowly, and the airplane sinks on
+     the roll-in and balloons on the roll-out (AERO 7a). ILOOP3's fit gives `K_turn`.
+   - `s = (V_ref / IAS)^2` scales with dynamic pressure, with `V_ref` in KIAS (125 KIAS for the
+     SR22's cruise). Its clamp comes from the airframe, not a fixed 0.5 to 2: the upper end is at most
+     half the pitch loop's gain margin at the fastest speed flown (6 dB), measured by ILOOP3 (AERO 10).
+     A pitot reading low over-gains the loop, so ILOOP2 shows the loop stable at each end of the
+     clamp across the speed range. Where it is not, the clamp narrows or the schedule moves to a
+     cross-checked TAS (S&C 5).
+   - Seeds for `K_t`, `K_q` and `K_ti` come from one SR22 pitch doublet (or AFC8b's AUTOTUNE pitch
+     result), for a 1 s critically damped pitch loop: `K_t = 1 / M_de` and `K_q = (2 - |M_q|) /
+     M_de`. The servo rate is set to a GA pitch servo's and stated, because a loop tuned against
+     X-Plane's instant yoke would not carry to a servo (AERO, keeps).
+
+**Anti-windup, every clamp** (AERO 4, S&C 4). The clamps are: `theta_c`'s limits, its rate and
+load-factor limits, the elevator's authority and rate, the AOA limit, the `|a - h| / tau_h` bound,
+and the ALT entry clamp. While any one clips, both integrators stop **in the direction that drives
+further into it** and stay free the other way. At the AOA limit, `theta_I` is back-calculated to the
+limited `theta_c`, so leaving it is smooth. Each clamp is a case in ILOOP2's anti-windup tests.
+
+**Pitch-only flight-path control is speed-stable only above the minimum-drag speed** (AERO 5). At
+fixed power the speed finds its own value. Above the minimum-drag speed a loss of speed reduces drag
+and the speed comes back. Below it the speed keeps falling while the loop holds the path exactly.
+No integrator sees that: it is what pitch-only means. So **FGCSPD's floor in VS, ALT and the capture
+must be no lower than the minimum-drag speed**, not the stall margin alone. That is FGCSPD's
+number. ILOOP2 reads the SR22's from a fixed-power glide sweep, not from the POH.
 
 **The modes need nothing new from the box.** The guidance computer already sends them as `VS` and
 `ALT`: VS is `VS r ALTSEL`; the capture is a falling `VS` and then `ALT` (4.4); ALT is `ALT`; and LVL
-is `VS 0` and then `ALT` (4.6).
+is `VS 0` and then `ALT` (4.6). **IAS fits** as a second step-1 law, `IAS v`: `gamma_c = gamma - K_v
+(v - IAS) / g`, a GA FLC with a speed time constant of `1 / K_v`. It joins `ILCAPS` and `APCAPS`
+only as its own item (ILOOP5), behind FGCSPD's limits and their cross-check (9.7).
 
-**How IAS fits.** It is a second step-1 law, `IAS v`: `gamma_c = gamma - K_v (v - IAS) / g`, where
-the speed error sets the flight path, and steps 2 and 3 stay as they are. That is a GA FLC. THR0
-showed IAS on pitch flies pitch-only, even in ArduPlane. It joins `ILCAPS` and `APCAPS` only as its
-own item (ILOOP5), behind FGCSPD's speed limits and their cross-check (9.7).
+## 4. Limits, recovery, and what happens when a sensor goes
 
-## 4. Limits, and what happens when a sensor goes
-
-| Limit | Value (proposal) | Why |
+| Limit | Value (proposal; AERO kept the values) | Why |
 |---|---|---|
-| Pitch command | -10 to +15 deg | inside the envelope monitor's +/-20 deg (9.6), so that monitor never meets a normal command |
-| Pitch rate | from the load-factor limit: `q_max = dn g / TAS` (about 1.5 deg/s at 0.2 g and 145 KTAS) | |
-| Load factor increment | +/-0.2 g in VS, ALT and the capture; +0.5 / -0.3 g when the vertical speed error is over 1,500 fpm (a recovery: LVL from an upset) | AC 25.1329-1C para 100b(5)(b) puts "in the order of 0.5 g" as the most for a recovery manoeuvre. Its Appendix A, para 4b(3), counts a load factor below zero as hazardous, so the push is held well short of it |
+| Pitch command | -10 to +15 deg | inside the envelope monitor's +/-20 deg (9.6). +15 is a climb attitude only with FGCSPD in front, so ILOOP2 logs the peak pitch |
+| Load factor | +/-0.2 g about the turn's own 1/cos(bank); +0.5 / -0.3 g in a recovery | AC 25.1329-1C para 100b(5)(b): "in the order of 0.5 g" at most for a recovery. Its Appendix A, para 4b(3), counts a load factor below zero hazardous |
+| Pitch rate | `q_max = dn g / TAS` on `theta_c`, the Euler rate (about 1.5 deg/s at 0.2 g and 145 KTAS). The body rate includes `q_turn` | AERO 9. The limits shape the command; a measured load factor is only annunciated, never a loop |
 | Elevator authority | +/-50% of the yoke, an airframe setting | the software side of limited authority. The credit is FGCDISC's, on the real servo (14, AP-2) |
 
-**Minimum and maximum speed stay with the guidance computer.** FGCSPD bounds the vertical target
-already, with its IAS cross-check (9.7). The box adds no IAS-only protection of its own, because a
-blocked pitot would turn one into a pitch toward the stall (review F7). Where an AOA is fitted, the
-box limits pitch so the AOA stays below 80% of the way to the stall. That limit is independent of the
-pitot. When it acts, `ILMSG` says "AOA limit".
+**Recovery** (AERO 1, 2; S&C 4). The box does not know LVL, so the recovery is keyed on the state:
+pitch outside -10 to +15 deg, or bank over 45 deg (the engage envelope, 4.2). It enters there and
+leaves once pitch has been back inside -8 to +13 deg and bank under 40 deg for 2 s. A normal VS
+change that the airplane lags never opens it. In a recovery:
+- step 1's slew rises to the recovery's load-factor limit (+0.5 g is 965 fpm/s);
+- `theta_c` starts at the current pitch, slews toward the normal range at the recovery's pitch rate
+  (3.6 deg/s at 0.5 g and 150 KTAS), and is not held at -10 deg on the way;
+- **no load factor over 1 g while the bank is over 30 deg**: unload, roll level, then pull, the
+  standard nose-low order. The roll-out is ArduPlane's in the first slice, and ROLLIN1's full rate in
+  ILOOP4.
+That brings LVL from 26 deg nose down to level in about 8 to 10 s at +0.5 g (AERO). The plain 0.1 g
+slew would have taken 27 to 35 s.
 
-| Lost (old, bad, or a frame older than 0.2 s) | The box does |
+**Speed stays with the guidance computer.** FGCSPD bounds the vertical target, with its IAS
+cross-check (9.7). The box adds no IAS-only protection, because a blocked pitot would turn one into
+a pitch toward the stall (review F7; S&C: pass). Where an AOA is fitted, the box holds the AOA under
+**0.7, normalised from zero lift (0) to the stall (1)**, about 1.2 Vs at 1 g (AERO 11). The
+normalisation is per flap setting, or the most conservative one when the box reads no flap input.
+It **acts only while the vane agrees with FGCSPD's lift-implied value** (`Vs x sqrt(n / r)`, 9.7)
+within FGCSPD's tolerance. Otherwise it annunciates and does not act (S&C 12).
+
+**Air data is checked, not only timed** (S&C 3). A blocked static port is neither old nor bad: the
+altitude freezes and VS reads 0. A pure baro loop would then chase it to -10 deg of pitch, about
+2,900 fpm down at cruise power. So:
+- the box's vertical speed is a complementary blend of baro, vertical acceleration and GPS vertical
+  velocity where fitted, and is cross-checked against GPS vertical velocity, which no air pressure
+  moves;
+- a response check: when pitch has moved more than 3 deg and VS has moved less than half of
+  `TAS x sin(d theta)` within 5 s, air data counts as lost.
+
+| Lost (old, bad, past the timeout, or failing the checks above) | The box does |
 |---|---|
-| Pitch attitude or pitch rate | It cannot fly pitch, so it disengages: `ILENG` false, "Pitch sensor lost", and the clutch drops |
-| Altitude or vertical speed | It holds the last pitch command, which gives a stable speed at fixed power. `ILVERT` reads `""` and `ILMSG` "Air data lost: holding pitch". The guidance computer sees the echo stop (7.1) and raises `AP MISTRACK`. The pilot decides, as 7.3 intends |
-| Airspeed | It freezes the speed used by the gain schedule and `gamma` at the last good value, with "Airspeed lost" |
+| Pitch attitude or pitch rate | It cannot fly pitch, so it disengages: `ILENG` false, "Pitch sensor lost", and the clutch drops (S&C: pass) |
+| Altitude or vertical speed | **It disengages**, with "Air data lost" (S&C 2) |
+| Airspeed | It freezes the gain schedule and `gamma`'s speed at the last good value, with "Airspeed lost". A wrong pitot, not a lost one, is S&C 5's case above |
 | AOA | The AOA limit goes off, with "AOA lost" |
 | `ILCMD` for 2 s | It disengages, with "Commands stopped" (`doc/inner_loop_keys.md`) |
-| Elevator at its authority for 5 s | It stays engaged, with "Elevator limit". A disengage then would release the largest force there is. `AP TRIM` is the cue, and the pilot's disconnect is never blocked |
+| Elevator at its authority for 5 s | It stays engaged, with "Elevator limit". A disengage then would release the largest force there is. The pilot's disconnect is never blocked, and the pilot sees it on `AP TRIM`, because `ILPEFF` reads the full authority (section 5; S&C 7) |
+
+**Why disengage on lost air data** (S&C 2). Holding the last pitch would hold the last climb or
+descent, through `ALTSEL`, with the box blind to altitude. The FMA would still read `VS` or `ALT`
+(AP-4), and FGCSPD would no longer be flying a bound (AP-7). No hold attitude is safe at every
+power: holding the descent risks terrain, and levelling at idle risks the stall. A disengage keeps
+"the guidance computer does not change" true. It gives the strongest alert the system has, the
+`AUTO` disconnect warning, and it never shows a mode that is not flown. Its cost is the standing
+force at the release (AP-10), which `AP TRIM` warns of beforehand. A pitch-hold reversion,
+annunciated as such, would need a guidance-computer mode and a D5 alert level from Bill. It is not
+in this slice.
+
+**The residual at a release** (S&C 7). Every automatic release still drops the standing force: the
+clutch driver's level 1 and level 2, the envelope monitor, and the box's own new ones (lost pitch
+sensor, lost air data, commands stopped, a second inner loop). AP-10's residual is unchanged by
+staying engaged at the elevator limit, and its list of mechanisms grows.
 
 ## 5. Engage and release without a jump, and AP TRIM
 
-**Engage** starts each step from where the airplane is. `theta_I` starts at the current pitch,
-`de_I` at the current elevator, and `hdot_c` at the current vertical speed, which then slews to the
-target at step 1's rate. On the bench the current elevator is the pilot's yoke, from DATA row 8. On
-an aircraft it is the servo's own position sense. `ILENG` turns true only after the first step on
-fresh sensors. A change of target while engaged keeps the integrators and slews `hdot_c`, so there is
-no step at a mode change or a capture. AC 25.1329-1C para 27a(4) asks for an engagement "free of
-perceptible transients".
+**Engage** starts each step from where the airplane is. `theta_I` starts at the current pitch and
+`de_I` at the current elevator, **each clamped inside its own limits** (S&C 4a): the bench yoke can
+sit beyond the box's authority. `hdot_c` starts at the current vertical speed and slews to the
+target. On the bench the current elevator is the pilot's yoke, from DATA row 8. On an aircraft it
+is the servo's position sense, so a wrong sense is an engage transient, and FGCDISC's "nothing
+jumps" item is tested at engage as well as at release. `ILENG` turns true only after the first step
+on fresh sensors. A change of target keeps the integrators and slews `hdot_c`, so there is no step
+at a mode change or a capture. AC 25.1329-1C para 27a(4) asks for an engagement "free of perceptible
+transients". **The override:** the directional freeze (section 3) keeps the integrators from winding
+against a pilot holding the yoke, which 9.4 asks of every inner loop and which is now ours to meet.
 
-**Release** is the clutch's, and it is instant. The box does not fade the elevator first: a fade is
-an uncommanded control movement with the clutch in. What a release can still bring is the standing
-force from flying out of trim. That is APTRIM1's (D8, 9.9), and it is the 2026-12-25 loop.
+**Release** is the clutch's, and it is instant, with no fade (S&C: pass). A fade is an uncommanded
+control movement with the clutch in, it delays the release a disconnect exists to give, and the
+hardware releases cannot fade anyway. What a release can still bring is the standing force from
+flying out of trim: APTRIM1's (D8, 9.9), and the 2026-12-25 loop.
 
-**What the box reports for `AP TRIM`.** It reports `de_I`, the trim effort, as a signed fraction of
-full elevator travel (positive is nose up), low-passed over 5 s so that a gust or a pull-up does not
-count. That is the same measure as ArduPlane's elevator output, which APTRIM1 reads on the bench, so
-APTRIM1's limits apply unchanged when the box is switched in. It goes on whichever key APTRIM1
-settles. On an aircraft the measured effort (servo current or link strain, 9.9) replaces it, and the
-commanded `de_I` becomes a cross-check on it.
+**What the box reports for `AP TRIM`** (S&C 6, AERO 7b, Arch 6). It writes `ILPEFF` in APTRIM1's
+unit and datum: % of the pitch travel from neutral, nose up positive, **unfiltered**, as ArduPlane's
+writer does on #740. The value is `de - de_turn`: the whole commanded elevator, so that at the
+elevator limit it reads the force a release would drop, less the turn's feed-forward, so that a long
+turn does not read as out of trim. Any smoothing is APTRIM1's reader's, so both writers mean the
+same. `de_I` is kept as a diagnostic. On an aircraft, the measured effort (servo current or link
+strain, 9.9) replaces it, and the commanded value becomes a cross-check.
 
 ## 6. Roll, when it moves to us (ROLLIN1)
 
-In the first slice roll is ArduPlane's, and ROLLIN1 (fix-gateway#719) limits its roll rate, either
-in ArduPlane's parameters or as a ramp on the target. When roll moves to our core (ILOOP4), these
-are requirements on it, so they are not lost:
+In the first slice roll is ArduPlane's, and ROLLIN1 (fix-gateway#719) limits its roll rate. When roll
+moves to our core (ILOOP4), these are requirements on it:
 
-- The bank command is `phi_c = clamp(K_psi * heading error, +/-bank limit)`, slewed at ROLLIN1's
-  settled rate (it starts from about 5 deg/s) on the way in and on the way out.
-- The bank command never steps. Any new target starts from the current `phi_c`.
-- LVL and recoveries keep the full rate, which is the larger value ROLLIN1 states.
+- **A turn-rate law, not a fixed heading gain** (AERO 12a): `phi_c = atan(V psi_e / (g tau_psi))`,
+  clamped to the bank limit, with `tau_psi` set from the roll-rate bound at the slowest speed flown.
+  A fixed `K_psi` that is right at 145 KTAS overshoots at 100.
+- The bank command slews at ROLLIN1's settled rate (it starts at about 5 deg/s), in and out, and
+  never steps: any new target starts from the current `phi_c`. LVL and recoveries keep the full
+  rate.
 - The flight plan engine's turn lead is computed at the same rate (ROLLIN1 moves it).
-- The aileron law has the same shape as step 3, with `K_phi`, `K_p` and a trim integrator.
-- The lateral yardstick is section 11's: a steady bank within 0.7 deg, no overshoot in the three
-  turns, and ROLLIN1's bank-trace tests.
+- The aileron law has the shape of step 3, with `K_phi`, `K_p` and a trim integrator. The
+  recovery's "unload, roll level, then pull" order and the clamped `q_turn` and `de_turn` (AERO 2,
+  3, 7) bind ILOOP4 as well.
+- The lateral yardstick is section 11's (a steady bank within 0.7 deg, no overshoot in the three
+  turns) plus ROLLIN1's bank-trace tests, flown with the rudder neutral (section 1).
 
 ## 7. Tuning it for another airplane
 
 - **The gains are normalised.** Step 2 works in flight-path angle, and step 3 scales with dynamic
-  pressure. So one set of gains holds across the speed range, and a first guess for a new airframe
-  needs only its cruise speed (`V_ref`).
-- **Per airframe:** `V_ref`, the elevator authority and the servo rate, the pitch limits, `tau_h`,
-  the gains, and the AOA calibration if an AOA is fitted. The V-speeds come from the profile the
-  configurator already sets, as FGCSPD's do.
-- **A tune sequence** (ILOOP3) replaces AUTOTUNE. In the simulator, the box flies pitch doublets at
-  `V_ref`. It fits the short-period response (the frequency, the damping, and the elevator's
-  effectiveness), and sets the gains from that fit: the pitch loop critically damped with a time
-  constant of about 1 s, and the flight-path loop about five times slower. AFC8b's AUTOTUNE took 3.9
-  minutes. This should take about as long.
-- **The proof is a second airframe tuned by the sequence alone,** with no hand edits, flying the
-  section 8 tests. JSBSim's c172 in CI is that second airframe, beside X-Plane's SR22. Tuning in a
-  real aircraft comes after FGCDISC, needs a safety pilot, and is not part of this record.
+  pressure, so a first guess for a new airframe needs only its cruise speed in KIAS (`V_ref`). The
+  schedule is close, not exact: the path lag runs from 0.64 s at 145 KTAS to 1.1 s at 85 (AERO 10b).
+- **Per airframe:** `V_ref`, the elevator authority and servo rate, the pitch limits, `tau_h`, the
+  gains, `K_turn`, the clamp on `s`, and the AOA calibration where an AOA is fitted. The V-speeds
+  come from the profile the configurator already sets, as FGCSPD's do.
+- **A tune sequence** (ILOOP3) replaces AUTOTUNE. In the simulator the box flies pitch doublets **at
+  two speeds, `V_ref` and about Vy**, fits the short period (frequency, damping, elevator
+  effectiveness) and the gain margin at the fastest speed, and sets the gains. The pitch loop is
+  critically damped at about 1 s. **The flight-path loop is 2 to 3 times slower (2 to 3 s), and
+  `tau_h` at least twice that** (AERO 6: five times slower would miss the 5.8 s lag, and leave ALT
+  with no separation from it). AFC8b's AUTOTUNE took 3.9 minutes, and this should take about as
+  long.
+- **The proof is a second airframe tuned by the sequence alone**, with no hand edits, flying the
+  section 8 tests: JSBSim's c172 in CI, beside X-Plane's SR22. Tuning a real aircraft comes after
+  FGCDISC, needs a safety pilot, and is not part of this record.
 
 ## 8. The tests, and the numbers to beat
 
-**In CI** (ILOOP2): the core's unit tests through `ctypes`, covering each limit, each loss in
-section 4, the engage and target-change bumps, and the anti-windup. Then FGCCI's inner-loop sequence
-flown by the core on JSBSim's c172, headless, at a fixed throttle, with a test-harness wing leveller
-holding roll. That sequence includes ArduPlane's `KNOWN_FAILURES` entry, a descent after a 60 s level
-hold. Ours must pass it. JSBSim is on PyPI with Linux wheels, and ILOOP2 confirms its licence and its
-c172 model before using it.
+**In CI** (ILOOP2): the core's unit tests through `ctypes`. They cover each limit, each loss and
+check in section 4, engaging at -26 and +25 deg of pitch, the engage and target-change bumps, the
+ALT entry, every anti-windup clamp, and the gain margin at each end of `s`'s clamp. Then FGCCI's
+inner-loop sequence is flown by the core on JSBSim's c172, headless, at a fixed throttle, with a
+test-harness wing leveller on roll. That sequence includes ArduPlane's `KNOWN_FAILURES` entry, a
+descent after a 60 s level hold, and ours must pass it. JSBSim is on PyPI with Linux wheels. ILOOP2
+confirms its licence and its c172 model first.
 
 **On the X-Plane SR22, in one session against ArduPlane** (D7's like-for-like rule, section 11).
 THR0's kit (`thr0_fly.py`) flies the same sequence on ArduPlane pitch-only and then on ours, at the
-same lever, and scores both with one analyzer. ArduPlane is the bench's stock `sitlbench.parm`.
+same lever, and scores both with one analyzer. ArduPlane runs on the bench's stock `sitlbench.parm`.
 
 | Segment | ArduPlane pitch-only, SR22 (THR0 xp2, `TECS_INTEG_GAIN 0`) | Ours must |
 |---|---|---|
-| VS +500 | 52% of the rate, lag 26.5 s | be within 5% of the rate, with a lag no worse than 5.8 s (section 11) |
-| VS -1,000 | 26%, lag 29.4 s | be within 14%, with a lag of 5.8 s or less |
-| VS -500 after 60 s level | 24%, lag 57.5 s; stock on SITL's model: does not start | be within 14%, with a lag of 5.8 s or less, and no `AP MISTRACK` |
-| ALT hold, 120 s | 142 ft high, VS swinging to -350 fpm | stay within 1.1 m |
-| Capture 500 ft up / down (tau 11.6 s) | 1 ft over / never began | overshoot no more than 50 ft (D5) both ways |
+| VS +500 | 52% of the rate, lag 26.5 s | be within 5% of the rate, lag no worse than 5.8 s (section 11) |
+| VS -1,000 | 26%, lag 29.4 s | be within 14%, lag 5.8 s or less |
+| VS -500 after 60 s level | 24%, lag 57.5 s; stock on SITL's model: does not start | be within 14%, lag 5.8 s or less, and no `AP MISTRACK` |
+| ALT hold, 120 s | 142 ft high, VS swinging to -350 fpm | stay within 1.1 m, over 0 to 120 s and 60 to 120 s both |
+| Capture 500 ft up / down (tau 11.6 s) | 1 ft over / never began | overshoot no more than 50 ft (D5) both ways, with no rate increase at the switch to ALT |
 | Altitude through the 15 and 25 deg turns | not measured | stay within 50 ft (proposal) |
-| Engage climbing, engage descending, disengage | not measured | change pitch by no more than 1 deg off its trend in 2 s, with no elevator step at the engage cycle |
-| Lever from 60% to 40% in ALT | not measured | hold within 50 ft, with the `AP TRIM` effort moving nose up |
-| Idle in VS +500 | FGCSPD's runs | have FGCSPD's floor hold the speed, with the box's limits not reached |
-| LVL from 26 deg nose down (the 2026-12-25 case) | about 12 s to level | be level in no more time, with no more than +0.5 g |
+| Engage climbing and descending; disengage; the pilot holding the yoke against it, then letting go | not measured | change pitch by no more than 1 deg off its trend in 2 s, with no elevator step at the engage cycle and nothing wound up at the let-go |
+| Lever from 60% to 40% in ALT | not measured | hold within 50 ft, with `ILPEFF` moving nose up |
+| Power cut to idle, in ALT and in VS +500 | FGCSPD's runs | never fall below FGCSPD's minimum less its 5 kt band (lowest IAS recorded) |
+| LVL from 26 deg nose down, wings level (the 2026-12-25 case) | about 12 s to level | be level in no more time, with no more than +0.5 g |
+| LVL from 26 deg nose down at 45 deg of bank | not measured | pull no more than 1 g until the bank is under 30 deg, then level |
+| A 6 deg pitch bias injected into the box's attitude for 3 s | not applicable | raise `AP MISCOMPARE` (9.6 item 2; on the bench both attitudes are X-Plane's, so only an injected fault tests it: S&C 11) |
+| A frozen static and a lost air-data feed, injected | not applicable | disengage with "Air data lost" before pitch reaches its limit |
+| The frame-gap log over the whole session | not applicable | set the sensor timeout (section 2) |
 
 Then Bill flies a descent on it (ILOOP2's definition of done).
+
+**For ILOOP6:** section 7.2's independence refusal covers the box's own IMU. An installation where
+the box and the EFIS share one AHRS is review F1's case again (S&C 11).
 
 ## 9. The build, split into items
 
 | Item | Size | What | Depends on |
 |---|---|---|---|
-| **ILOOP2** (fix-gateway#721) | M | The C pitch core and its unit tests; the bench box with the ArduPlane lateral delegate; the relay's per-axis pass; the `ilpitch` switch position; the register's `sim` row; the JSBSim CI run; the section 8 session against ArduPlane | ILOOP1 |
-| **ILOOP3** | M | The tune sequence (section 7), and a second airframe tuned by it alone | ILOOP2 |
+| **ILOOP2** (fix-gateway#721) | M | The C pitch core and its unit tests; the host on `InnerLoop` over netfix, with the two-way freshness claim; the ArduPlane lateral delegate; the relay's per-axis pass; the `ilpitch` switch position; the register's `sim` row after Architecture's 9.1 amendment; the JSBSim CI run; the section 8 session against ArduPlane; the SR22's minimum-drag speed for FGCSPD | ILOOP1, APTRIM1 (#718) for `ILPEFF` |
+| **ILOOP3** | M | The tune sequence (section 7) at two speeds, and a second airframe tuned by it alone | ILOOP2 |
 | **ILOOP4** | M | Roll on our core (section 6), which retires the delegate | ILOOP2, ROLLIN1 |
 | **ILOOP5** | S | IAS on pitch as a mode (section 3) | ILOOP2, FGCSPD |
-| **ILOOP6** | M | The core on its own microcontroller, with the host firmware and CAN-FIX | AFC6b's hardware choice; FGCDISC before any servo moves an aircraft |
+| **ILOOP6** | M | The core on its own microcontroller, with host firmware and CAN-FIX; the firmware's home | AFC6b's hardware choice; FGCDISC before any servo moves an aircraft |
 
-ILOOP3 to ILOOP6 are drafted in maos-workspace `makerplane/BACKLOG.md` as `needs-Bill`. If the CI
-run on JSBSim takes ILOOP2 past M, it splits out as an item of its own.
+ILOOP3 to ILOOP6 are drafted in maos-workspace `makerplane/BACKLOG.md` as `needs-Bill`. If the JSBSim
+CI run takes ILOOP2 past M, it splits out as an item of its own.
+
+**FHA rows** (S&C, section 14 of the brief). No severity changes. An inner loop of our own changes
+who owns the software fault, not how bad the outcome is. When the rows land in pyEfis with FGCMON,
+they gain these mechanisms:
+- AP-2: a fault in our core; a stuck AOA vane; the gain schedule on a wrong IAS; a frozen static
+  chased to the pitch limit; the relay passing pitch from one writer and roll from another.
+- AP-4 and AP-8: closed by the disengage on lost air data.
+- AP-6: two inner loops, or two commanders of one ArduPlane.
+- AP-7: the slewed dip at a power cut.
+- AP-9: an `ILCMD` standing on the bus at box start.
+- AP-10: the box's own automatic releases, and the trim cue's measure.
 
 ## 10. Sources
 
-- `doc/flight_guidance.md`: sections 3 (the interface), 4.4, 4.6, 4.7 and THR0's design state, 7,
-  9.5 to 9.10, 11 (D7 and the yardstick), 14 and 15. `doc/inner_loop_keys.md`. `doc/sitl_bench.md`
-  and `tools/sitl_bench/clutch.py` (the relay and the clutch).
+- `doc/flight_guidance.md`: sections 3, 4.4, 4.6, 4.7 and THR0's design state, 7, 9.4 to 9.10, 11
+  (D7 and the yardstick), 14 and 15. `doc/inner_loop_keys.md`; `src/fixgw/inner_loop.py`;
+  `src/fixgw/autopilot.py`; `src/fixgw/plugins/mavlink/inner_loop.py`; `tools/check_key_writers.py`;
+  `doc/sitl_bench.md` and `tools/sitl_bench/clutch.py`.
+- The reviews on fix-gateway#731: AERO, Safety and Compliance, and Architecture, all at `b3501ea4`.
 - THR0: maos-workspace `makerplane/briefs/thr0_pitch_only_inner_loop_spike.md`, the SR22 table
-  (session `ce316327b61d`). AFC8 and AFC8b: `makerplane/briefs/afc8_arduplane_sitl_xplane_spike.md`
-  (the 50 Hz DATA rows and the 46 Hz median).
-- The 2026-12-25 flight: fix-gateway#718 (APTRIM1), #719 (ROLLIN1), #720 and #721.
+  (session `ce316327b61d`). AFC8 and AFC8b: `makerplane/briefs/afc8_arduplane_sitl_xplane_spike.md`.
+- The 2026-12-25 flight: fix-gateway#718 (APTRIM1, and its PR #740 for `ILPEFF`), #719 (ROLLIN1),
+  #720 and #721.
 - AC 25.1329-1C, Change 2, the maos-workspace corpus copy: para 27a(4), engagement free of
   perceptible transients; 27b(1), disengagement and out-of-trim; 100b(5)(b), "an incremental normal
   acceleration in the order of 0.5 g"; Appendix A para 4b(3) and (4), a load factor below zero and
-  a bank over 60 deg counted hazardous. The AC sets no load-factor or pitch-rate number for normal
-  modes, so every number in sections 3 and 4 is a proposal for AERO, and none is presented as an FAA
-  criterion. 14 CFR 25.1329 and AC 23.1309-1E were read for the brief and not re-searched here.
+  a bank over 60 deg counted hazardous. The AC sets no load-factor, pitch-rate or pitch-limit number
+  for normal modes, so every number in sections 3 and 4 is a proposal, and none is presented as an
+  FAA criterion.
+- The "unload, roll level, then pull" order: the Airplane Flying Handbook, FAA-H-8083-3C (corpus copy
+  `00_afh_full.txt`), on recovering from an excessively nose-low steep turn: "first reduce the angle
+  of bank ... and then increase the pitch attitude", since an elevator-only recovery "only causes a
+  steepening of the bank".
