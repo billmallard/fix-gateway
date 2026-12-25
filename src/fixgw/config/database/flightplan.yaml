@@ -662,7 +662,7 @@ items:
 # --- Flight rules and the alternate (FUELRING4; engine writes, from FPLCMD
 # RULES and ALTN; persisted with the plan and cleared with it) --------------
 - key: FPLRULES
-  description: "Flight rules of the plan (FUELRING4): 0 unset, 1 VFR, 2 IFR. Set by FPLCMD RULES VFR|IFR; 0 again only when the plan is cleared. Engine-written, one writer"
+  description: "Flight rules of the plan (FUELRING4): 0 unset, 1 VFR, 2 IFR. Set by FPLCMD RULES VFR|IFR, and 0 again only when the plan is cleared. Engine-written, one writer"
   type: int
   min: 0
   max: 2
