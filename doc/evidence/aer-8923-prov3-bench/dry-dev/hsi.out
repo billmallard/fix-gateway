@@ -1,0 +1,10 @@
+2026-12-25T16:05:07Z hsi PASS ready {"hsi": 2.0, "navsrc": "2.0", "xphsisrc_reply": "@rXPHSISRC;2.0;00000", "fixgw": "09a30237"}
+2026-12-25T16:05:07Z hsi PASS N0 {"navsrc": 0, "want": 0.0, "hsi": 0.0, "reply": "@wNAVSRC;0.0;00000", "s": 0.05}
+2026-12-25T16:05:08Z hsi PASS N1 {"navsrc": 1, "want": 1.0, "hsi": 1.0, "reply": "@wNAVSRC;1.0;00000", "s": 0.11}
+2026-12-25T16:05:10Z hsi PASS N2 {"navsrc": 3, "want": 2.0, "hsi": 2.0, "reply": "@wNAVSRC;3.0;00000", "s": 0.21}
+2026-12-25T16:05:11Z hsi PASS N3 {"navsrc": 1, "want": 1.0, "hsi": 1.0, "reply": "@wNAVSRC;1.0;00000", "s": 0.2}
+2026-12-25T16:05:12Z hsi PASS N4 {"navsrc": 2, "want": 2.0, "hsi": 2.0, "reply": "@wNAVSRC;2.0;00000", "s": 0.21}
+2026-12-25T16:05:13Z hsi PASS N5 {"navsrc": 0, "want": 0.0, "hsi": 0.0, "reply": "@wNAVSRC;0.0;00000", "s": 0.2}
+2026-12-25T16:05:17Z hsi PASS S {"moved_s": 0.15023827832192183, "back_s": 2.07, "hsi": 2.0}
+2026-12-25T16:05:17Z hsi NAVSRC back to 2.0 @wNAVSRC;2.0;00000
+2026-12-25T16:05:17Z hsi done

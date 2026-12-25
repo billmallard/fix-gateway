@@ -318,8 +318,12 @@ def main_setup():
         for fn in ifiles:
             filename = fn.format(CONFIG=config_path)
             log.info("Setting Initial Values - {}".format(filename))
+            shipped = database.shipped_init_file(fn, config_path)
+            if shipped is None:
+                log.info("{}: the package ships no copy; its values count as the "
+                         "owner's".format(filename))
             try:
-                database.load_init_file(filename)
+                database.load_init_file(filename, shipped=shipped)
             except Exception as e:
                 log.error(
                     "Problem setting initial values from configuration - {0}".format(e)

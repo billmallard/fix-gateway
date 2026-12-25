@@ -81,6 +81,13 @@ back.  Nothing is half-sent.
   without a load flew the leg asked for.  With ``GPSSRC`` 1 our engine follows
   X-Plane through ``FPLCMD``; with ``GPSSRC`` 0 a lasting difference reads
   ``XP LEG DIFFERS``.
+- **The steering watchdog's heartbeat** (XPSTEER2, AER-8921): to a plugin
+  whose hello offers ``watchdog_ms`` (0.2.0 and later), ``{"op": "hb",
+  "steer": 0|1}`` once a second and at once on a change, ``steer`` 1 while
+  the ``steer`` adapter holds X-Plane's ``override_gps``.  If the link then
+  drops or goes silent, the plugin clears the flag, so a dead gateway does
+  not leave X-Plane's autopilot flying a frozen needle.  An older plugin is
+  sent none: it would answer each one ``unknown_op``.
 
 The adapter is the one writer of ``XFSTAT``, ``XFMSG`` and the ``XFPL``
 block.  ``XFILL`` is the pilot's switch (0 off, 1 send, 2 both ways).  The
@@ -157,6 +164,7 @@ PART = {2: "SID", 3: "STAR", 4: "APP", 5: "APP"}
 NAV_UNKNOWN = 0
 
 LINK_LOST_S = 3.0       # the plugin sends a heartbeat a second
+HB_S = 1.0              # ours, to a plugin with a steering watchdog (XPSTEER2)
 RECONNECT_S = 2.0
 CONNECT_TIMEOUT_S = 2.0
 READBACK_GRACE_S = 5.0  # past the plugin's settle time
@@ -921,6 +929,9 @@ class Crossfill:
         self.message = None
         self.plan_message = None
         self.follow = None
+        # True while X-Plane's autopilot flies our needle; the plugin wires
+        # in the steer adapter's (XPSTEER2).
+        self.steering = lambda: False
         if self.enabled and self._follow_keys_present():
             self.follow = Follow(self, config.get("follow_window_s", FOLLOW_WINDOW_S))
         self.raw_log = None
@@ -986,6 +997,8 @@ class Crossfill:
         self.first_sync = True   # the next send is annunciated (brief 3.2)
         self.retry_at = 0.0
         self.last_rx = 0.0
+        self.hb_due = 0.0        # our next heartbeat (XPSTEER2) ...
+        self.hb_steer = None     # ... and the steer it last said
         self.sent = None         # the Expected of the last good push
         self.held = False        # a send waits for the ground (FPLX5a)
         self.take = None         # X-Plane's plan on the XFPL block, unanswered
@@ -1473,6 +1486,9 @@ class Crossfill:
         if now - self.last_rx > LINK_LOST_S:
             self.drop("no message for %.0f s" % (now - self.last_rx))
             return
+        self._heartbeat(now)
+        if not self.link:
+            return               # the send failed and dropped the link
         p = self.pending
         if p is not None and now > p["deadline"]:
             self.pending = None
@@ -1513,6 +1529,17 @@ class Crossfill:
                 and self.hello is not None and self.xp_plan is not None and now >= self.retry_at:
             self.sync()
         self._follow(now)
+
+    def _heartbeat(self, now):
+        """Tell a plugin with a steering watchdog whether we steer (XPSTEER2)."""
+        if self.hello is None or "watchdog_ms" not in self.hello:
+            return
+        steer = 1 if self.steering() else 0
+        if steer == self.hb_steer and now < self.hb_due:
+            return
+        self.hb_steer = steer
+        self.hb_due = now + HB_S
+        self.send({"op": "hb", "steer": steer})
 
     # --- the active leg (FPLX5) -------------------------------------------------
     def _follow(self, now):

@@ -1,0 +1,8 @@
+{"t": 1798214678.2690377, "step": "ready", "result": "PASS", "hsi": 2.0, "navsrc": "2.0", "xphsisrc_reply": "@rXPHSISRC!001", "fixgw": "09a30237"}
+{"t": 1798214678.4837422, "step": "N0", "result": "PASS", "navsrc": 0, "want": 0.0, "hsi": 0.0, "reply": "@wNAVSRC;0.0;00000", "s": 0.2}
+{"t": 1798214679.6356947, "step": "N1", "result": "PASS", "navsrc": 1, "want": 1.0, "hsi": 1.0, "reply": "@wNAVSRC;1.0;00000", "s": 0.15}
+{"t": 1798214680.7411692, "step": "N2", "result": "PASS", "navsrc": 3, "want": 2.0, "hsi": 2.0, "reply": "@wNAVSRC;3.0;00000", "s": 0.1}
+{"t": 1798214681.849492, "step": "N3", "result": "PASS", "navsrc": 1, "want": 1.0, "hsi": 1.0, "reply": "@wNAVSRC;1.0;00000", "s": 0.11}
+{"t": 1798214683.0554712, "step": "N4", "result": "PASS", "navsrc": 2, "want": 2.0, "hsi": 2.0, "reply": "@wNAVSRC;2.0;00000", "s": 0.2}
+{"t": 1798214684.2069862, "step": "N5", "result": "PASS", "navsrc": 0, "want": 0.0, "hsi": 0.0, "reply": "@wNAVSRC;0.0;00000", "s": 0.15}
+{"t": 1798214687.4820533, "step": "S", "result": "PASS", "moved_s": 0.15101917181164026, "back_s": 1.97, "hsi": 2.0}

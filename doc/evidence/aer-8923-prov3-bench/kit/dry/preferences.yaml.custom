@@ -1,0 +1,18 @@
+# PROV3 (AER-8923) dry run ONLY: a private gateway against fake_xp.py on
+# loopback. netfix 3599, the xplane plugin's dataref_writes, compute (on dev
+# its remap makes XPHSISRC).
+includes:
+  NETFIX_CONFIG: connections/dry_netfix.yaml
+  XPLANE_CONFIG: connections/dry_xplane.yaml
+enabled:
+  NETFIX: true
+  XPLANE: true
+  COMPUTE: true
+  FLIGHTPLAN: false
+  SYSTEM: false
+  ANNUNCIATE: false
+  DEMO: false
+  STATE_PERSIST: false
+  CAS: false
+  AUDIO: false
+  TESSERA: false

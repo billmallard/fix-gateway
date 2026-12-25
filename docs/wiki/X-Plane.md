@@ -108,14 +108,18 @@ whose oil temperature is in degC, use the plain dataref.
 
 ```yaml
 dataref_writes:
-  XPHSISRC: sim/cockpit2/radios/actuators/HSI_source_select_pilot
+  NAVSRC: [sim/cockpit2/radios/actuators/HSI_source_select_pilot, {0: 0, 1: 1, 2: 2, 3: 2}]
 ```
 
 A write is sent when the key changes, again every `rref_resubscribe` seconds,
 and at once when X-Plane is heard again after more than 1 s of silence (a
-flight reload or a restart), so the sim cannot drift from the bus. In the shipped entry `XPHSISRC` is
-`NAVSRC` (through `compute`), so X-Plane's pilot HSI source follows the source
-selected on the panel, and the sim's own autopilot tracks it.
+flight reload or a restart), so the sim cannot drift from the bus. A
+`{code: value}` table after the dataref sends an index key in X-Plane's
+numbering; a code it does not list sends nothing. The shipped entry sends
+`NAVSRC`, a second GPS (3) as X-Plane's one GPS, so X-Plane's pilot HSI source
+follows the source selected on the panel, and the sim's own autopilot tracks
+it. An edited `xplane.yaml` that still names the retired `XPHSISRC` sends
+`NAVSRC` the same way, with a warning to rename it.
 
 ## GPS steering
 

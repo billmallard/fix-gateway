@@ -1365,7 +1365,7 @@ MAPPING_READS = ("send", "dataref_writes", "gate")
 
 def yaml_reads(path, catalog, rule):
     """(line, key, how) for each key a READ_YAML file names under its trail:
-    a scalar, or a mapping key (`dataref_writes: {XPHSISRC: ...}`, `gate:
+    a scalar, or a mapping key (`dataref_writes: {NAVSRC: ...}`, `gate:
     {ROLL: {max: 10.0}}`)."""
     try:
         root = yaml.compose(read(path))

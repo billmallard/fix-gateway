@@ -222,10 +222,20 @@ X-Plane dataref as a ``DREF`` packet, **on change** (the plugin tracks the last
 value sent and only transmits when it differs).  This reuses the same UDP
 socket as the rest of the plugin.
 
+``FIX_KEY: [dataref, {code: value}]`` sends an index key in X-Plane's own
+numbering, as the ``{code: value}`` form of ``datarefs`` reads one: the
+rounded FIX value is looked up and the table's value is sent.  A code the
+table does not list sends nothing, with a warning once per code.  The encoding
+is this plugin's, so no catalog key carries X-Plane's numbering (PROV3).
+
 ::
 
   dataref_writes:
-    XPHSISRC: sim/cockpit2/radios/actuators/HSI_source_select_pilot
+    NAVSRC: [sim/cockpit2/radios/actuators/HSI_source_select_pilot, {0: 0, 1: 1, 2: 2, 3: 2}]
+
+An ``xplane.yaml`` edited before PROV3 that still names the retired
+``XPHSISRC`` sends ``NAVSRC`` through that table instead, and says so once in
+the log.
 
 send -- indexed control output (FIX to X-Plane)
 -----------------------------------------------
@@ -253,7 +263,8 @@ publishes *that selected source's* guidance onto canonical FIX keys
 This plugin lets the same selection drive X-Plane so the simulator's native
 autopilot tracks whatever the EFIS has selected.
 
-The mechanism uses this plugin together with the :doc:`compute` plugin:
+The mechanism uses this plugin together with the :doc:`compute` plugin's
+``select``:
 
 #. A button on the EFIS cycles the ``NAVSRC`` selector key
    (``0`` = NAV1, ``1`` = NAV2, ``2`` = GPS).
@@ -263,20 +274,19 @@ The mechanism uses this plugin together with the :doc:`compute` plugin:
    ``GSI`` keys.  ``NAV1TYPE`` / ``NAV2TYPE`` are selected into ``NAVTYPE``
    the same way, which the HSI reads to label the source ``VOR1`` or ``LOC1``
    rather than ``VLOC1``.
-#. ``NAVSRC`` already matches X-Plane's own source ordering (``0`` = NAV1,
-   ``1`` = NAV2, ``2`` = GPS), so the compute plugin's ``remap`` copies it to
-   ``XPHSISRC`` unchanged (an identity map).
-#. ``dataref_writes`` sends ``XPHSISRC`` out to
-   ``sim/cockpit2/radios/actuators/HSI_source_select_pilot``, so X-Plane
-   switches its HSI source and its autopilot follows.
+#. ``dataref_writes`` sends ``NAVSRC`` out to
+   ``sim/cockpit2/radios/actuators/HSI_source_select_pilot`` through its table,
+   so X-Plane switches its HSI source and its autopilot follows.  ``NAVSRC``
+   already matches X-Plane's ordering (``0`` = NAV1, ``1`` = NAV2, ``2`` =
+   GPS), and a second GPS (``3``) goes to X-Plane's one GPS.
 
 ::
 
   EFIS button -> NAVSRC --select--> COURSE/CDI/GSI  (HSI + autopilot read these)
-                       \--remap---> XPHSISRC --DREF--> X-Plane HSI source + AP
+                       \--table---> DREF --> X-Plane HSI source + AP
 
-See the :doc:`compute` plugin page for the ``select`` and ``remap`` function
-definitions, and ``connections/compute.yaml`` for the shipped rules.
+See the :doc:`compute` plugin page for the ``select`` function definition, and
+``connections/compute.yaml`` for the shipped rules.
 
 adf -- X-Plane as the ADF receiver
 ==================================

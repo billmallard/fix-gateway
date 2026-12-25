@@ -402,15 +402,6 @@ compute:
       output: NAVSUPP
       unwritten: initial
       require_leader: false
-    # NAVSRC already matches X-Plane's HSI_source_select numbering
-    # (0=NAV1, 1=NAV2, 2=GPS), so XPHSISRC is an identity map; the table is kept
-    # as the seam that collapses an optional GPS2 (3) onto X-Plane's GPS (2).
-    # The xplane plugin's dataref_writes sends XPHSISRC out as a DREF.
-    - function: remap
-      inputs: ["NAVSRC"]
-      output: XPHSISRC
-      table: [0, 1, 2]
-      require_leader: false
     #   inputs: []
     #   output: x
     # - function: span

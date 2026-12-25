@@ -1,0 +1,20 @@
+name: stallprof1-standing-sr22
+description: >
+  AER-8909 (STALLPROF1). A coupled VS climb short of power on the standing
+  ArduPlane SITL (SITLBENCH1) and the bench gateway, with the bench's
+  aircraft profile and no stall_vs_kias: the minimum-speed hold from the
+  profile alone. An external-controller session, X-Plane's autopilot off,
+  data output to the Beelink's 49001. Air start 6 nm before RZS at 8,000 ft,
+  SITLBENCH1's.
+departure: KSBA
+destination: KSMX
+cifp:
+  cycle: "2611"
+  file: cifp/FAACIFP18-2611-V27-GVO-AVOLS
+aircraft: {tas_kt: 110}
+start: {fix: RZS, before_nm: 6.0, alt_ft: 8000, heading: on_course}
+route:
+  - waypoint: RZS
+  - waypoint: GVO
+  - airway: {id: V27, exit: AVOLS}
+end: {max_s: 1200}
