@@ -125,7 +125,7 @@ items:
   tol: 2000
 
 - key: FUELRNG
-  description: Range, FUELREM over the fuel per nm of the basis FUELEST names. Fail with NO BASIS; inherits the flags of FUELREM and FUELFT, and of GS and TAS on a PLANNED basis
+  description: Range, FUELREM over the fuel per nm of the basis FUELEST names. Fail with NO BASIS, and inherits the flags of FUELREM and FUELFT, and of GS and TAS on a PLANNED basis
   type: float
   min: 0.0
   max: 9999.9
