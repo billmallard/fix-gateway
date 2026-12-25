@@ -19,3 +19,8 @@ fuel:
   start_rpm: 500
   # The fuel load TABS sets, in usable gallons. Without it TABS is refused.
   # tabs_gal: 30.0
+  # The planned cruise fuel flow (gal/hr) and true airspeed (kt). With both,
+  # FUELDEST and FUELRNG are PLANNED from these before the flight first
+  # settles; without them they fail until it does (FUELEST, FUELRING2).
+  # cruise_ff_gph: 16.7
+  # cruise_tas_kt: 159

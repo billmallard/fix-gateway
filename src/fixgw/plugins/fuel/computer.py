@@ -19,11 +19,14 @@ What it keeps:
   tach reading decides it.
 - ``odometer``: every gallon this process has integrated, never reset.  A
   follower uses it to carry the leader's relayed state forward (section 2).
+- ``basis``: the fuel per nm the projections use, and FUELEST
+  (:mod:`fixgw.plugins.fuel.basis`, FUELRING2).
 """
 
 import math
 
 from fixgw import command_line
+from fixgw.plugins.fuel.basis import NO_BASIS, Basis
 
 SET = 0x01
 RESTORED = 0x02
@@ -65,13 +68,14 @@ def _no_log(_msg):
 
 class Computer:
     def __init__(self, start_rpm=500.0, tol_s=2.0, stop_s=10.0, tabs_gal=None, log=None,
-                 warn=None):
+                 warn=None, basis=None):
         self.start_rpm = float(start_rpm)
         self.tol_s = float(tol_s)
         self.stop_s = float(stop_s)
         self.tabs_gal = None if tabs_gal is None else float(tabs_gal)
         self.log = log or _no_log
         self.warn = warn or _no_log
+        self.basis = basis or Basis()
 
         self.used = 0.0
         self.load = None
@@ -171,6 +175,7 @@ class Computer:
                 self.log("fuel: engine run ended (every engine below %g RPM for %g s); R was "
                          "%.2f gal" % (self.start_rpm, self.stop_s, self.run_burn))
                 self.running = False
+                self.basis.reset()
                 self.run_burn = 0.0
                 self.run_gap = False
                 self._stopped_since = None
@@ -314,13 +319,14 @@ class Computer:
             return 0.0, False, True
         return max(0.0, self.load - self.used), bool(self.status & (RESTORED | GAP)), False
 
-    def outputs(self, flow, tanks, gs=None, dest=None):
+    def outputs(self, flow, tanks, gs=None, dest=None, tas=None):
         """Every output key's (value, old, bad, fail).  ``flow``: FUELFT's
         (total, old, bad, fail).  ``tanks``: FUELQT's (value, old, bad, fail,
-        written).  ``gs``: GS's (value, old, bad, fail, written), None when
-        it is not in the database.  ``dest``: FPLDESTETE's (value, old, bad,
-        fail, written, plan), where ``plan`` is False with no active plan or
-        in VECTORS (section 6); None when it is not in the database."""
+        written).  ``gs`` and ``tas``: GS's and TAS's (value, old, bad, fail,
+        written), None when not in the database; only a PLANNED basis reads
+        them.  ``dest``: FPLDESTDIS's (value, old, bad, fail, written, plan),
+        where ``plan`` is False with no active plan or in VECTORS (section
+        6); None when it is not in the database."""
         total, f_old, f_bad, f_fail = flow
         rem, r_bad, r_fail = self.remaining()
         if r_fail or f_fail or total <= 0.0:
@@ -329,15 +335,17 @@ class Computer:
             endur = int(min(86400.0, rem / total * 3600.0))
         e_bad, e_fail = r_bad or f_bad or total <= 0.0, r_fail or f_fail
         q_val, q_old, q_bad, q_fail, q_written = tanks
-        # Stage 2 (section 6).  FUELRNG: ENDUR's flags, and GS's.
-        g_val, g_old, g_bad, g_fail, g_written = gs or (0.0, False, False, True, False)
-        rng_fail = e_fail or g_fail or not g_written
-        rng = 0.0 if rng_fail else min(RANGE_MAX_NM, endur / 3600.0 * max(0.0, g_val))
-        # FUELDEST: every input's flags, and fail with no plan or in
-        # VECTORS, where the engine's 0 is not a time to the destination.
-        d_val, d_old, d_bad, d_fail, d_written, plan = dest or (0, False, False, True, False, False)
-        dest_fail = r_fail or f_fail or d_fail or not d_written or not plan
-        fuel_dest = 0.0 if dest_fail else rem - total * d_val / 3600.0
+        # Stage 2 (FUELRING2): fuel per nm from the basis FUELEST names,
+        # never this instant's FUELFT / GS.  NO BASIS fails both.
+        est, per_nm, b_old, b_bad = self.basis.current(gs, tas)
+        old, bad = f_old or b_old, r_bad or f_bad or b_bad
+        rng_fail = r_fail or f_fail or est == NO_BASIS
+        rng = 0.0 if rng_fail else min(RANGE_MAX_NM, rem / per_nm)
+        # FUELDEST: fail with no plan or in VECTORS, where the engine's 0 is
+        # not a distance to the destination.
+        d_val, d_old, d_bad, d_fail, d_written, plan = dest or (0.0, False, False, True, False, False)
+        dest_fail = rng_fail or d_fail or not d_written or not plan
+        fuel_dest = 0.0 if dest_fail else rem - per_nm * d_val
         return {
             "FUELFT": (total, f_old, f_bad, f_fail),
             "FUELUSED": (self.used, False, False, False),
@@ -348,8 +356,11 @@ class Computer:
             "FUELDIFF": (rem - q_val, q_old, r_bad or q_bad,
                          r_fail or q_fail or not q_written),
             "FUELSTAT": (self.status, False, False, False),
-            "FUELRNG": (rng, f_old or g_old, e_bad or g_bad, rng_fail),
-            "FUELDEST": (fuel_dest, f_old or d_old, r_bad or f_bad or d_bad, dest_fail),
+            "FUELEST": (est, False, False, False),
+            # FUELREM's flags and FUELFT's, and on a PLANNED basis GS's and
+            # TAS's.
+            "FUELRNG": (rng, old, bad, rng_fail),
+            "FUELDEST": (fuel_dest, old or d_old, bad or d_bad, dest_fail),
         }
 
     # ------------------------------------------------------------------

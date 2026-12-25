@@ -9,11 +9,12 @@ how to run it is doc/plugins/fuel.md.  The rules live in
 feeds it what the bus says and writes what it returns.
 
 It reads FUELF1..FUELFe, TACH1..TACHe, FUELQ1..FUELQt's Max aux, FUELQT,
-FUELCMD, the QVOTEn votes, GS, the flight plan engine's FPLDESTETE,
-FPLSTATE and FPLPHASE, and on a follower the leader's relayed FUELUSED,
-FUELREM and FUELSTAT.  It writes FUELFT, FUELUSED, FUELREM, ENDUR, FUELDIFF,
-FUELSTAT, FUELRNG, FUELDEST (stage 2, FUELC6), FUELCMDACK and FUELMSG, and
-only on the quorum leader.  It never writes a tank key or FUELREMX.
+FUELCMD, the QVOTEn votes, GS, TAS, VS, TRACK, the flight plan engine's
+FPLDESTDIS, FPLSTATE and FPLPHASE, and on a follower the leader's relayed
+FUELUSED, FUELREM and FUELSTAT.  It writes FUELFT, FUELUSED, FUELREM, ENDUR,
+FUELDIFF, FUELSTAT, FUELEST, FUELRNG, FUELDEST (stage 2, FUELC6 and
+FUELRING2), FUELCMDACK and FUELMSG, and only on the quorum leader.  It never
+writes a tank key or FUELREMX.
 
 Config (``connections/fuel.yaml``)::
 
@@ -24,6 +25,11 @@ Config (``connections/fuel.yaml``)::
       log_file: "{CONFIG}/fuel_log.jsonl"      # optional; default shown
       start_rpm: 500         # between cranking and idle; marks the engine run
       tabs_gal: 30.0         # optional; TABS is refused without it
+      cruise_ff_gph: 16.7    # optional, no default: the planned cruise flow
+      cruise_tas_kt: 159     # optional, no default: the planned cruise TAS
+
+With both cruise numbers set, FUELDEST and FUELRNG are PLANNED before the
+flight first settles; without them they fail until it does (FUELRING1 D2).
 """
 
 import datetime
@@ -36,6 +42,7 @@ import fixgw.database as database
 import fixgw.plugin as plugin
 import fixgw.quorum as quorum
 from fixgw import statefile
+from fixgw.plugins.fuel.basis import Basis
 from fixgw.plugins.fuel.computer import RELAYED, Computer
 from fixgw.request_channel import RequestChannel
 
@@ -98,6 +105,7 @@ class Plugin(plugin.PluginBase):
             tabs_gal=self.config.get("tabs_gal"),
             log=self.log.info,
             warn=self.log.warning,
+            basis=self._basis(),
         )
         self._restore()
         for key in self.flow_keys:
@@ -114,6 +122,20 @@ class Plugin(plugin.PluginBase):
         if self._is_leader():
             self._publish()
         super().run()    # the worker: loop_body(), once a tick
+
+    def _basis(self):
+        """The cruise numbers (FUELRING1 D2): both, positive, or neither."""
+        ff, tas = self.config.get("cruise_ff_gph"), self.config.get("cruise_tas_kt")
+        try:
+            ff = None if ff is None else float(ff)
+            tas = None if tas is None else float(tas)
+        except (TypeError, ValueError):
+            ff = tas = -1.0
+        if (ff is None) != (tas is None) or (ff is not None and (ff <= 0.0 or tas <= 0.0)):
+            self.log.error("fuel: cruise_ff_gph and cruise_tas_kt must both be set and positive; "
+                           "no planned basis")
+            ff = tas = None
+        return Basis(cruise_ff_gph=ff, cruise_tas_kt=tas)
 
     def stop(self):
         try:
@@ -158,6 +180,9 @@ class Plugin(plugin.PluginBase):
         with self.lock:
             self.computer.check_gap(now)
             self.computer.tach(now, self._tach_readings())
+            # Every node keeps its own basis, so a new leader has one.
+            self.computer.basis.sample(now, self._fresh_flow(), self._fresh("GS"),
+                                       self._fresh("VS"), self._fresh("TRACK"))
             took_over = None
             if leader and self.role is False:
                 why = self.computer.take_over(self.vote_arrivals.get(self.old_leader))
@@ -247,6 +272,18 @@ class Plugin(plugin.PluginBase):
                 fail = True
         return total, old, bad, fail
 
+    def _fresh_flow(self):
+        total, old, bad, fail = self._flow()
+        return total, not (old or bad or fail)
+
+    def _fresh(self, key):
+        """(value, fresh) for the basis; not fresh when absent."""
+        try:
+            v = self.db_read(key)
+            return v[0], _flags_ok(v) and self.db_get_item(key).written
+        except KeyError:
+            return 0.0, False
+
     def _on_tach(self, key, value, udata=None):
         with self.lock:
             self.computer.tach(self.clock(), self._tach_readings())
@@ -311,26 +348,35 @@ class Plugin(plugin.PluginBase):
         q = self.db_read("FUELQT")
         tanks = (q[0], q[2], q[3], q[4], self.db_get_item("FUELQT").written)
         with self.lock:
-            out = self.computer.outputs(self._flow(), tanks, self._gs(), self._dest())
+            out = self.computer.outputs(self._flow(), tanks, self._gs(), self._dest(), self._tas())
         for key, (value, old, bad, fail) in out.items():
-            self.db_get_item(key).set(value, old=old, bad=bad, fail=fail)  # writes: FUELFT, FUELUSED, FUELREM, ENDUR, FUELDIFF, FUELSTAT, FUELRNG, FUELDEST
+            self.db_get_item(key).set(value, old=old, bad=bad, fail=fail)  # writes: FUELFT, FUELUSED, FUELREM, ENDUR, FUELDIFF, FUELSTAT, FUELEST, FUELRNG, FUELDEST
 
     def _gs(self):
-        """GS for FUELRNG, or None with no GS in the database."""
+        """GS for a PLANNED basis, or None with no GS in the database."""
         try:
             v = self.db_read("GS")
             return (v[0], v[2], v[3], v[4], self.db_get_item("GS").written)
         except KeyError:
             return None
 
-    def _dest(self):
-        """FPLDESTETE for FUELDEST, and whether a plan is active and not in
-        VECTORS (section 6): there the engine writes 0, which is not a time
-        to the destination.  None with no FPLDESTETE in the database (one
-        edited before FUELC5)."""
+    def _tas(self):
+        """TAS for a PLANNED basis's wind component, or None with no TAS in
+        the database."""
         try:
-            v = self.db_read("FPLDESTETE")
-            written = self.db_get_item("FPLDESTETE").written
+            v = self.db_read("TAS")
+            return (v[0], v[2], v[3], v[4], self.db_get_item("TAS").written)
+        except KeyError:
+            return None
+
+    def _dest(self):
+        """FPLDESTDIS for FUELDEST, and whether a plan is active and not in
+        VECTORS (section 6): there the engine writes 0, which is not a
+        distance to the destination.  None with no FPLDESTDIS in the
+        database (one edited before FUELC5)."""
+        try:
+            v = self.db_read("FPLDESTDIS")
+            written = self.db_get_item("FPLDESTDIS").written
             plan = self.db_read("FPLSTATE")[0] != 0 and self.db_read("FPLPHASE")[0] != "VECTORS"
         except KeyError:
             return None
