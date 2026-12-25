@@ -206,7 +206,8 @@ def test_not_built_with_xplane_as_the_autopilot_source():
 
 
 def test_built_in_the_ours_position():
-    """The bench's ours: the autopilot block off (doc/sitl_bench.md)."""
+    """The bench with the guidance computer as its autopilot: the autopilot
+    block off (doc/sitl_bench.md)."""
     for block in ({"enabled": False}, None):
         t = _thread(block)
         assert t.autopilot is None
