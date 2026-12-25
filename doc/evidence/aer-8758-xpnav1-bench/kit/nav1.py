@@ -85,6 +85,7 @@ DREFS = [
     ("paused", "sim/time/paused"),
     ("thr", "sim/cockpit2/engine/actuators/throttle_ratio_all"),
     ("rpm", "sim/cockpit2/engine/indicators/engine_speed_rpm[0]"),
+    ("fromto", "sim/cockpit/radios/gps_fromto"),
 ]
 # run 1 (session a5fc29d01d72) bled from 128 to 78 KIAS and tripped the low-airspeed
 # guard: one throttle write at READY did not hold, so the strip loop re-sends it
@@ -255,6 +256,11 @@ class Nav1:
                 if int(t) != int(t - 0.2):
                     self.dref("sim/cockpit2/engine/actuators/throttle_ratio_all", THROTTLE)
                     self.dref("sim/cockpit2/engine/actuators/mixture_ratio_all", 1.0)
+                # run 4 (2026-12-25): under override_gps an armed NAV flew
+                # through our needle; the steer adapter writes no TO/FROM, so
+                # --fromto writes TO while the override is set, to test that
+                if self.a.fromto and self.x("ov") == 1:
+                    self.dref("sim/cockpit/radios/gps_fromto", 1)
                 time.sleep(max(0.0, 0.2 - (time.time() - t)))
 
     # --- the pilot ------------------------------------------------------------
@@ -452,6 +458,7 @@ def main():
     ap.add_argument("--nfx-port", type=int, default=3490)
     ap.add_argument("--tessera", default="/dev/tessera")
     ap.add_argument("--dry", action="store_true", help="no GO wait")
+    ap.add_argument("--fromto", action="store_true", help="write gps_fromto 1 (TO) while override_gps is set")
     Nav1(ap.parse_args()).run()
 
 
