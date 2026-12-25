@@ -1,0 +1,532 @@
+{"t": 5.86, "dref": "sim/operation/override/override_gps", "v": 0.0}
+{"t": 5.96, "dref": "sim/operation/override/override_gps", "v": 0.0}
+{"t": 6.07, "dref": "sim/operation/override/override_gps", "v": 0.0}
+{"t": 6.17, "dref": "sim/operation/override/override_gps", "v": 0.0}
+{"t": 6.28, "dref": "sim/operation/override/override_gps", "v": 0.0}
+{"t": 6.38, "dref": "sim/operation/override/override_gps", "v": 0.0}
+{"t": 6.49, "dref": "sim/operation/override/override_gps", "v": 0.0}
+{"t": 6.59, "dref": "sim/operation/override/override_gps", "v": 0.0}
+{"t": 6.69, "dref": "sim/operation/override/override_gps", "v": 0.0}
+{"t": 8.16, "dref": "sim/cockpit2/radios/actuators/nav1_frequency_hz", "v": 11490.0}
+{"t": 8.16, "dref": "sim/cockpit2/radios/actuators/nav2_frequency_hz", "v": 11490.0}
+{"t": 8.37, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 88.0}
+{"t": 9.56, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 120.0}
+{"t": 9.87, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 94.0}
+{"t": 11.1, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 130.0}
+{"t": 11.31, "cmnd": "sim/autopilot/heading_down"}
+{"t": 11.43, "cmnd": "sim/autopilot/heading_down"}
+{"t": 11.54, "cmnd": "sim/autopilot/heading_down"}
+{"t": 11.65, "cmnd": "sim/autopilot/heading_down"}
+{"t": 11.75, "cmnd": "sim/autopilot/heading_down"}
+{"t": 11.92, "cmnd": "sim/autopilot/heading_down"}
+{"t": 12.02, "cmnd": "sim/autopilot/heading_down"}
+{"t": 12.13, "cmnd": "sim/autopilot/heading_down"}
+{"t": 12.24, "cmnd": "sim/autopilot/heading_down"}
+{"t": 12.35, "cmnd": "sim/autopilot/heading_down"}
+{"t": 12.47, "cmnd": "sim/autopilot/heading_down"}
+{"t": 12.58, "cmnd": "sim/autopilot/heading_down"}
+{"t": 12.68, "cmnd": "sim/autopilot/heading_down"}
+{"t": 12.81, "cmnd": "sim/autopilot/heading_down"}
+{"t": 12.91, "cmnd": "sim/autopilot/heading_down"}
+{"t": 13.02, "cmnd": "sim/autopilot/heading_down"}
+{"t": 13.12, "cmnd": "sim/autopilot/heading_down"}
+{"t": 13.23, "cmnd": "sim/autopilot/heading_down"}
+{"t": 13.33, "cmnd": "sim/autopilot/heading_down"}
+{"t": 13.44, "cmnd": "sim/autopilot/heading_down"}
+{"t": 13.54, "cmnd": "sim/autopilot/heading_down"}
+{"t": 13.65, "cmnd": "sim/autopilot/heading_down"}
+{"t": 13.75, "cmnd": "sim/autopilot/heading_down"}
+{"t": 13.86, "cmnd": "sim/autopilot/heading_down"}
+{"t": 13.97, "cmnd": "sim/autopilot/heading_down"}
+{"t": 14.08, "cmnd": "sim/autopilot/heading_down"}
+{"t": 14.18, "cmnd": "sim/autopilot/heading_down"}
+{"t": 14.29, "cmnd": "sim/autopilot/heading_down"}
+{"t": 14.39, "cmnd": "sim/autopilot/heading_down"}
+{"t": 14.5, "cmnd": "sim/autopilot/heading_down"}
+{"t": 14.61, "cmnd": "sim/autopilot/heading_down"}
+{"t": 14.72, "cmnd": "sim/autopilot/heading_down"}
+{"t": 14.83, "cmnd": "sim/autopilot/heading_down"}
+{"t": 14.95, "cmnd": "sim/autopilot/heading_down"}
+{"t": 15.05, "cmnd": "sim/autopilot/heading_down"}
+{"t": 15.16, "cmnd": "sim/autopilot/heading_down"}
+{"t": 15.26, "cmnd": "sim/autopilot/heading_down"}
+{"t": 15.37, "cmnd": "sim/autopilot/heading_down"}
+{"t": 15.48, "cmnd": "sim/autopilot/heading_down"}
+{"t": 15.58, "cmnd": "sim/autopilot/heading_down"}
+{"t": 15.68, "cmnd": "sim/autopilot/heading_down"}
+{"t": 15.79, "cmnd": "sim/autopilot/heading_down"}
+{"t": 15.9, "cmnd": "sim/autopilot/heading_down"}
+{"t": 16.0, "cmnd": "sim/autopilot/heading_down"}
+{"t": 16.12, "cmnd": "sim/autopilot/heading_down"}
+{"t": 16.23, "cmnd": "sim/autopilot/heading_down"}
+{"t": 16.33, "cmnd": "sim/autopilot/heading_down"}
+{"t": 16.44, "cmnd": "sim/autopilot/heading_down"}
+{"t": 16.55, "cmnd": "sim/autopilot/heading_down"}
+{"t": 16.68, "cmnd": "sim/autopilot/heading_down"}
+{"t": 16.79, "cmnd": "sim/autopilot/heading_down"}
+{"t": 16.89, "cmnd": "sim/autopilot/heading_down"}
+{"t": 17.0, "cmnd": "sim/autopilot/heading_down"}
+{"t": 17.1, "cmnd": "sim/autopilot/heading_down"}
+{"t": 17.21, "cmnd": "sim/autopilot/heading_down"}
+{"t": 17.33, "cmnd": "sim/autopilot/heading_down"}
+{"t": 17.44, "cmnd": "sim/autopilot/heading_down"}
+{"t": 17.57, "cmnd": "sim/autopilot/heading_down"}
+{"t": 17.67, "cmnd": "sim/autopilot/heading_down"}
+{"t": 17.78, "cmnd": "sim/autopilot/heading_down"}
+{"t": 17.88, "cmnd": "sim/autopilot/heading_down"}
+{"t": 17.98, "cmnd": "sim/autopilot/heading_down"}
+{"t": 18.09, "cmnd": "sim/autopilot/heading_down"}
+{"t": 18.21, "cmnd": "sim/autopilot/heading_down"}
+{"t": 18.34, "cmnd": "sim/autopilot/heading_down"}
+{"t": 18.45, "cmnd": "sim/autopilot/heading_down"}
+{"t": 18.55, "cmnd": "sim/autopilot/heading_down"}
+{"t": 18.7, "cmnd": "sim/autopilot/heading_down"}
+{"t": 18.84, "cmnd": "sim/autopilot/heading_down"}
+{"t": 18.95, "cmnd": "sim/autopilot/heading_down"}
+{"t": 19.07, "cmnd": "sim/autopilot/heading_down"}
+{"t": 19.17, "cmnd": "sim/autopilot/heading_down"}
+{"t": 19.28, "cmnd": "sim/autopilot/heading_down"}
+{"t": 19.38, "cmnd": "sim/autopilot/heading_down"}
+{"t": 19.49, "cmnd": "sim/autopilot/heading_down"}
+{"t": 19.59, "cmnd": "sim/autopilot/heading_down"}
+{"t": 19.69, "cmnd": "sim/autopilot/heading_down"}
+{"t": 20.93, "dref": "sim/cockpit2/autopilot/heading_dial_deg_mag_pilot", "v": 140.0}
+{"t": 21.06, "dref": "sim/cockpit2/autopilot/altitude_dial_ft", "v": 9000.0}
+{"t": 22.25, "dref": "sim/cockpit2/autopilot/altitude_dial_ft", "v": 7000.0}
+{"t": 22.46, "dref": "sim/cockpit2/autopilot/vvi_dial_fpm", "v": 500.0}
+{"t": 23.69, "dref": "sim/cockpit2/autopilot/vvi_dial_fpm", "v": -300.0}
+{"t": 23.85, "dref": "sim/cockpit2/autopilot/airspeed_dial_kts", "v": 120.0}
+{"t": 25.04, "dref": "sim/cockpit2/autopilot/airspeed_dial_kts", "v": 105.0}
+{"t": 25.27, "dref": "sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot", "v": 30.1200008392334}
+{"t": 26.48, "dref": "sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot", "v": 29.81999969482422}
+{"t": 26.64, "dref": "sim/cockpit2/autopilot/altitude_dial_ft", "v": 9000.0}
+{"t": 26.64, "dref": "sim/cockpit2/autopilot/vvi_dial_fpm", "v": 500.0}
+{"t": 26.64, "dref": "sim/cockpit2/autopilot/airspeed_dial_kts", "v": 120.0}
+{"t": 26.64, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 88.0}
+{"t": 26.64, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 94.0}
+{"t": 26.64, "dref": "sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot", "v": 29.920000076293945}
+{"t": 26.64, "cmnd": "sim/autopilot/heading_down"}
+{"t": 26.74, "cmnd": "sim/autopilot/heading_down"}
+{"t": 26.85, "cmnd": "sim/autopilot/heading_down"}
+{"t": 26.95, "cmnd": "sim/autopilot/heading_down"}
+{"t": 27.06, "cmnd": "sim/autopilot/heading_down"}
+{"t": 27.16, "cmnd": "sim/autopilot/heading_down"}
+{"t": 27.27, "cmnd": "sim/autopilot/heading_down"}
+{"t": 27.38, "cmnd": "sim/autopilot/heading_down"}
+{"t": 27.48, "cmnd": "sim/autopilot/heading_down"}
+{"t": 27.59, "cmnd": "sim/autopilot/heading_down"}
+{"t": 27.7, "cmnd": "sim/autopilot/heading_down"}
+{"t": 27.81, "cmnd": "sim/autopilot/heading_down"}
+{"t": 27.91, "cmnd": "sim/autopilot/heading_down"}
+{"t": 28.03, "cmnd": "sim/autopilot/heading_down"}
+{"t": 28.17, "cmnd": "sim/autopilot/heading_down"}
+{"t": 28.29, "cmnd": "sim/autopilot/heading_down"}
+{"t": 28.39, "cmnd": "sim/autopilot/heading_down"}
+{"t": 28.49, "cmnd": "sim/autopilot/heading_down"}
+{"t": 28.6, "cmnd": "sim/autopilot/heading_down"}
+{"t": 28.7, "cmnd": "sim/autopilot/heading_down"}
+{"t": 28.81, "cmnd": "sim/autopilot/heading_down"}
+{"t": 28.91, "cmnd": "sim/autopilot/heading_down"}
+{"t": 29.02, "cmnd": "sim/autopilot/heading_down"}
+{"t": 29.13, "cmnd": "sim/autopilot/heading_down"}
+{"t": 29.23, "cmnd": "sim/autopilot/heading_down"}
+{"t": 29.34, "cmnd": "sim/autopilot/heading_down"}
+{"t": 31.05, "dref": "sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot", "v": 30.020000457763672}
+{"t": 31.28, "dref": "sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot", "v": 29.920000076293945}
+{"t": 31.48, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 0.0}
+{"t": 32.37, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 10.0}
+{"t": 33.09, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 20.0}
+{"t": 33.9, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 30.0}
+{"t": 34.72, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 40.0}
+{"t": 35.56, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 50.0}
+{"t": 36.39, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 60.0}
+{"t": 37.21, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 70.0}
+{"t": 38.02, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 80.0}
+{"t": 38.75, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 90.0}
+{"t": 39.49, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 100.0}
+{"t": 40.33, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 110.0}
+{"t": 41.06, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 120.0}
+{"t": 41.88, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 130.0}
+{"t": 42.59, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 140.0}
+{"t": 43.33, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 150.0}
+{"t": 44.05, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 160.0}
+{"t": 44.91, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 170.0}
+{"t": 45.65, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 180.0}
+{"t": 46.39, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 190.0}
+{"t": 47.23, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 200.0}
+{"t": 47.97, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 210.0}
+{"t": 48.81, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 220.0}
+{"t": 49.65, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 230.0}
+{"t": 50.47, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 240.0}
+{"t": 51.28, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 250.0}
+{"t": 51.99, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 260.0}
+{"t": 52.72, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 270.0}
+{"t": 53.56, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 280.0}
+{"t": 54.41, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 290.0}
+{"t": 55.17, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 300.0}
+{"t": 56.0, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 310.0}
+{"t": 56.83, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 320.0}
+{"t": 57.49, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 330.0}
+{"t": 58.31, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 340.0}
+{"t": 59.02, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 350.0}
+{"t": 59.85, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 0.0}
+{"t": 59.85, "cmnd": "sim/autopilot/heading_up"}
+{"t": 59.96, "cmnd": "sim/autopilot/heading_up"}
+{"t": 60.06, "cmnd": "sim/autopilot/heading_up"}
+{"t": 60.16, "cmnd": "sim/autopilot/heading_up"}
+{"t": 60.27, "cmnd": "sim/autopilot/heading_up"}
+{"t": 60.38, "cmnd": "sim/autopilot/heading_up"}
+{"t": 60.48, "cmnd": "sim/autopilot/heading_up"}
+{"t": 60.59, "cmnd": "sim/autopilot/heading_up"}
+{"t": 60.69, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 10.0}
+{"t": 60.7, "cmnd": "sim/autopilot/heading_up"}
+{"t": 60.81, "cmnd": "sim/autopilot/heading_up"}
+{"t": 60.91, "cmnd": "sim/autopilot/heading_up"}
+{"t": 61.01, "cmnd": "sim/autopilot/heading_up"}
+{"t": 61.14, "cmnd": "sim/autopilot/heading_up"}
+{"t": 61.25, "cmnd": "sim/autopilot/heading_up"}
+{"t": 61.35, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 20.0}
+{"t": 61.35, "cmnd": "sim/autopilot/heading_up"}
+{"t": 61.45, "cmnd": "sim/autopilot/heading_up"}
+{"t": 61.58, "cmnd": "sim/autopilot/heading_up"}
+{"t": 61.74, "cmnd": "sim/autopilot/heading_up"}
+{"t": 61.79, "cmnd": "sim/autopilot/heading_up"}
+{"t": 61.95, "cmnd": "sim/autopilot/heading_up"}
+{"t": 62.05, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 30.0}
+{"t": 62.05, "cmnd": "sim/autopilot/heading_up"}
+{"t": 62.15, "cmnd": "sim/autopilot/heading_up"}
+{"t": 62.25, "cmnd": "sim/autopilot/heading_up"}
+{"t": 62.36, "cmnd": "sim/autopilot/heading_up"}
+{"t": 62.46, "cmnd": "sim/autopilot/heading_up"}
+{"t": 62.56, "cmnd": "sim/autopilot/heading_up"}
+{"t": 62.67, "cmnd": "sim/autopilot/heading_up"}
+{"t": 62.78, "cmnd": "sim/autopilot/heading_up"}
+{"t": 62.88, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 40.0}
+{"t": 62.88, "cmnd": "sim/autopilot/heading_up"}
+{"t": 62.98, "cmnd": "sim/autopilot/heading_up"}
+{"t": 63.08, "cmnd": "sim/autopilot/heading_up"}
+{"t": 63.19, "cmnd": "sim/autopilot/heading_up"}
+{"t": 63.29, "cmnd": "sim/autopilot/heading_up"}
+{"t": 63.39, "cmnd": "sim/autopilot/heading_up"}
+{"t": 63.5, "cmnd": "sim/autopilot/heading_up"}
+{"t": 63.61, "cmnd": "sim/autopilot/heading_up"}
+{"t": 63.71, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 50.0}
+{"t": 63.72, "cmnd": "sim/autopilot/heading_up"}
+{"t": 63.82, "cmnd": "sim/autopilot/heading_up"}
+{"t": 63.93, "cmnd": "sim/autopilot/heading_up"}
+{"t": 64.03, "cmnd": "sim/autopilot/heading_up"}
+{"t": 64.13, "cmnd": "sim/autopilot/heading_up"}
+{"t": 64.24, "cmnd": "sim/autopilot/heading_up"}
+{"t": 64.34, "cmnd": "sim/autopilot/heading_up"}
+{"t": 64.44, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 60.0}
+{"t": 64.45, "cmnd": "sim/autopilot/heading_up"}
+{"t": 64.56, "cmnd": "sim/autopilot/heading_up"}
+{"t": 64.66, "cmnd": "sim/autopilot/heading_up"}
+{"t": 64.77, "cmnd": "sim/autopilot/heading_up"}
+{"t": 64.87, "cmnd": "sim/autopilot/heading_up"}
+{"t": 64.99, "cmnd": "sim/autopilot/heading_up"}
+{"t": 65.09, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 70.0}
+{"t": 65.09, "cmnd": "sim/autopilot/heading_up"}
+{"t": 65.2, "cmnd": "sim/autopilot/heading_up"}
+{"t": 65.3, "cmnd": "sim/autopilot/heading_up"}
+{"t": 65.4, "cmnd": "sim/autopilot/heading_up"}
+{"t": 65.51, "cmnd": "sim/autopilot/heading_up"}
+{"t": 65.61, "cmnd": "sim/autopilot/heading_up"}
+{"t": 65.72, "cmnd": "sim/autopilot/heading_up"}
+{"t": 65.82, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 80.0}
+{"t": 65.82, "cmnd": "sim/autopilot/heading_up"}
+{"t": 65.93, "cmnd": "sim/autopilot/heading_up"}
+{"t": 66.03, "cmnd": "sim/autopilot/heading_up"}
+{"t": 66.13, "cmnd": "sim/autopilot/heading_up"}
+{"t": 66.23, "cmnd": "sim/autopilot/heading_up"}
+{"t": 66.37, "cmnd": "sim/autopilot/heading_up"}
+{"t": 66.47, "cmnd": "sim/autopilot/heading_up"}
+{"t": 66.57, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 90.0}
+{"t": 66.57, "cmnd": "sim/autopilot/heading_up"}
+{"t": 66.68, "cmnd": "sim/autopilot/heading_up"}
+{"t": 66.79, "cmnd": "sim/autopilot/heading_up"}
+{"t": 66.89, "cmnd": "sim/autopilot/heading_up"}
+{"t": 66.99, "cmnd": "sim/autopilot/heading_up"}
+{"t": 67.1, "cmnd": "sim/autopilot/heading_up"}
+{"t": 67.2, "cmnd": "sim/autopilot/heading_up"}
+{"t": 67.31, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 100.0}
+{"t": 67.31, "cmnd": "sim/autopilot/heading_up"}
+{"t": 67.41, "cmnd": "sim/autopilot/heading_up"}
+{"t": 67.52, "cmnd": "sim/autopilot/heading_up"}
+{"t": 67.63, "cmnd": "sim/autopilot/heading_up"}
+{"t": 67.73, "cmnd": "sim/autopilot/heading_up"}
+{"t": 67.83, "cmnd": "sim/autopilot/heading_up"}
+{"t": 67.94, "cmnd": "sim/autopilot/heading_up"}
+{"t": 68.04, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 110.0}
+{"t": 68.04, "cmnd": "sim/autopilot/heading_up"}
+{"t": 68.14, "cmnd": "sim/autopilot/heading_up"}
+{"t": 68.25, "cmnd": "sim/autopilot/heading_up"}
+{"t": 68.35, "cmnd": "sim/autopilot/heading_up"}
+{"t": 68.49, "cmnd": "sim/autopilot/heading_up"}
+{"t": 68.6, "cmnd": "sim/autopilot/heading_up"}
+{"t": 68.7, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 120.0}
+{"t": 68.7, "cmnd": "sim/autopilot/heading_up"}
+{"t": 68.8, "cmnd": "sim/autopilot/heading_up"}
+{"t": 68.9, "cmnd": "sim/autopilot/heading_up"}
+{"t": 69.0, "cmnd": "sim/autopilot/heading_up"}
+{"t": 69.12, "cmnd": "sim/autopilot/heading_up"}
+{"t": 69.22, "cmnd": "sim/autopilot/heading_up"}
+{"t": 69.32, "cmnd": "sim/autopilot/heading_up"}
+{"t": 69.42, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 130.0}
+{"t": 69.43, "cmnd": "sim/autopilot/heading_up"}
+{"t": 69.56, "cmnd": "sim/autopilot/heading_up"}
+{"t": 69.66, "cmnd": "sim/autopilot/heading_up"}
+{"t": 69.77, "cmnd": "sim/autopilot/heading_up"}
+{"t": 69.88, "cmnd": "sim/autopilot/heading_up"}
+{"t": 69.99, "cmnd": "sim/autopilot/heading_up"}
+{"t": 70.1, "cmnd": "sim/autopilot/heading_up"}
+{"t": 70.2, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 140.0}
+{"t": 70.2, "cmnd": "sim/autopilot/heading_up"}
+{"t": 70.3, "cmnd": "sim/autopilot/heading_up"}
+{"t": 70.41, "cmnd": "sim/autopilot/heading_up"}
+{"t": 70.53, "cmnd": "sim/autopilot/heading_up"}
+{"t": 70.63, "cmnd": "sim/autopilot/heading_up"}
+{"t": 70.73, "cmnd": "sim/autopilot/heading_up"}
+{"t": 70.83, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 150.0}
+{"t": 70.83, "cmnd": "sim/autopilot/heading_up"}
+{"t": 70.98, "cmnd": "sim/autopilot/heading_up"}
+{"t": 71.08, "cmnd": "sim/autopilot/heading_up"}
+{"t": 71.19, "cmnd": "sim/autopilot/heading_up"}
+{"t": 71.29, "cmnd": "sim/autopilot/heading_up"}
+{"t": 71.39, "cmnd": "sim/autopilot/heading_up"}
+{"t": 71.5, "cmnd": "sim/autopilot/heading_up"}
+{"t": 71.6, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 160.0}
+{"t": 71.6, "cmnd": "sim/autopilot/heading_up"}
+{"t": 71.7, "cmnd": "sim/autopilot/heading_up"}
+{"t": 71.8, "cmnd": "sim/autopilot/heading_up"}
+{"t": 71.91, "cmnd": "sim/autopilot/heading_up"}
+{"t": 72.01, "cmnd": "sim/autopilot/heading_up"}
+{"t": 72.11, "cmnd": "sim/autopilot/heading_up"}
+{"t": 72.22, "cmnd": "sim/autopilot/heading_up"}
+{"t": 72.32, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 170.0}
+{"t": 72.32, "cmnd": "sim/autopilot/heading_up"}
+{"t": 72.43, "cmnd": "sim/autopilot/heading_up"}
+{"t": 72.54, "cmnd": "sim/autopilot/heading_up"}
+{"t": 72.65, "cmnd": "sim/autopilot/heading_up"}
+{"t": 72.75, "cmnd": "sim/autopilot/heading_up"}
+{"t": 72.85, "cmnd": "sim/autopilot/heading_up"}
+{"t": 72.95, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 180.0}
+{"t": 72.96, "cmnd": "sim/autopilot/heading_up"}
+{"t": 73.06, "cmnd": "sim/autopilot/heading_up"}
+{"t": 73.16, "cmnd": "sim/autopilot/heading_up"}
+{"t": 73.26, "cmnd": "sim/autopilot/heading_up"}
+{"t": 73.37, "cmnd": "sim/autopilot/heading_up"}
+{"t": 73.47, "cmnd": "sim/autopilot/heading_up"}
+{"t": 73.58, "cmnd": "sim/autopilot/heading_up"}
+{"t": 73.68, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 190.0}
+{"t": 73.68, "cmnd": "sim/autopilot/heading_up"}
+{"t": 73.78, "cmnd": "sim/autopilot/heading_up"}
+{"t": 73.89, "cmnd": "sim/autopilot/heading_up"}
+{"t": 73.99, "cmnd": "sim/autopilot/heading_up"}
+{"t": 74.11, "cmnd": "sim/autopilot/heading_up"}
+{"t": 74.21, "cmnd": "sim/autopilot/heading_up"}
+{"t": 74.32, "cmnd": "sim/autopilot/heading_up"}
+{"t": 74.42, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 200.0}
+{"t": 74.42, "cmnd": "sim/autopilot/heading_up"}
+{"t": 74.54, "cmnd": "sim/autopilot/heading_up"}
+{"t": 74.64, "cmnd": "sim/autopilot/heading_up"}
+{"t": 74.77, "cmnd": "sim/autopilot/heading_up"}
+{"t": 74.88, "cmnd": "sim/autopilot/heading_up"}
+{"t": 75.09, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 210.0}
+{"t": 75.87, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 220.0}
+{"t": 76.68, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 230.0}
+{"t": 77.5, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 240.0}
+{"t": 78.21, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 250.0}
+{"t": 79.04, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 260.0}
+{"t": 79.89, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 270.0}
+{"t": 80.72, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 280.0}
+{"t": 81.65, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 290.0}
+{"t": 82.41, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 300.0}
+{"t": 83.2, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 310.0}
+{"t": 84.04, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 320.0}
+{"t": 84.77, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 330.0}
+{"t": 85.53, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 340.0}
+{"t": 86.32, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 350.0}
+{"t": 87.1, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 256.0}
+{"t": 87.31, "dref": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot", "v": 256.0}
+{"t": 226.59, "dref": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot", "v": 76.0}
+{"t": 226.69, "cmnd": "sim/autopilot/heading_down"}
+{"t": 226.82, "cmnd": "sim/autopilot/heading_down"}
+{"t": 226.92, "cmnd": "sim/autopilot/heading_down"}
+{"t": 227.03, "cmnd": "sim/autopilot/heading_down"}
+{"t": 227.15, "cmnd": "sim/autopilot/heading_down"}
+{"t": 227.25, "cmnd": "sim/autopilot/heading_down"}
+{"t": 227.36, "cmnd": "sim/autopilot/heading_down"}
+{"t": 227.46, "cmnd": "sim/autopilot/heading_down"}
+{"t": 227.56, "cmnd": "sim/autopilot/heading_down"}
+{"t": 227.66, "cmnd": "sim/autopilot/heading_down"}
+{"t": 227.77, "cmnd": "sim/autopilot/heading_down"}
+{"t": 227.87, "cmnd": "sim/autopilot/heading_down"}
+{"t": 227.97, "cmnd": "sim/autopilot/heading_down"}
+{"t": 228.08, "cmnd": "sim/autopilot/heading_down"}
+{"t": 228.18, "cmnd": "sim/autopilot/heading_down"}
+{"t": 228.28, "cmnd": "sim/autopilot/heading_down"}
+{"t": 228.38, "cmnd": "sim/autopilot/heading_down"}
+{"t": 228.49, "cmnd": "sim/autopilot/heading_down"}
+{"t": 228.59, "cmnd": "sim/autopilot/heading_down"}
+{"t": 228.69, "cmnd": "sim/autopilot/heading_down"}
+{"t": 228.79, "cmnd": "sim/autopilot/heading_down"}
+{"t": 228.9, "cmnd": "sim/autopilot/heading_down"}
+{"t": 229.02, "cmnd": "sim/autopilot/heading_down"}
+{"t": 229.12, "cmnd": "sim/autopilot/heading_down"}
+{"t": 229.23, "cmnd": "sim/autopilot/heading_down"}
+{"t": 229.36, "cmnd": "sim/autopilot/heading_down"}
+{"t": 229.46, "cmnd": "sim/autopilot/heading_down"}
+{"t": 229.56, "cmnd": "sim/autopilot/heading_down"}
+{"t": 229.67, "cmnd": "sim/autopilot/heading_down"}
+{"t": 229.77, "cmnd": "sim/autopilot/heading_down"}
+{"t": 229.87, "cmnd": "sim/autopilot/heading_down"}
+{"t": 229.98, "cmnd": "sim/autopilot/heading_down"}
+{"t": 230.08, "cmnd": "sim/autopilot/heading_down"}
+{"t": 230.21, "cmnd": "sim/autopilot/heading_down"}
+{"t": 230.32, "cmnd": "sim/autopilot/heading_down"}
+{"t": 230.44, "cmnd": "sim/autopilot/heading_down"}
+{"t": 230.55, "cmnd": "sim/autopilot/heading_down"}
+{"t": 230.65, "cmnd": "sim/autopilot/heading_down"}
+{"t": 230.76, "cmnd": "sim/autopilot/heading_down"}
+{"t": 230.86, "cmnd": "sim/autopilot/heading_down"}
+{"t": 230.97, "cmnd": "sim/autopilot/heading_down"}
+{"t": 231.07, "cmnd": "sim/autopilot/heading_down"}
+{"t": 231.17, "cmnd": "sim/autopilot/heading_down"}
+{"t": 231.28, "cmnd": "sim/autopilot/heading_down"}
+{"t": 231.38, "cmnd": "sim/autopilot/heading_down"}
+{"t": 231.48, "cmnd": "sim/autopilot/heading_down"}
+{"t": 231.59, "cmnd": "sim/autopilot/heading_down"}
+{"t": 231.69, "cmnd": "sim/autopilot/heading_down"}
+{"t": 231.8, "cmnd": "sim/autopilot/heading_down"}
+{"t": 231.94, "cmnd": "sim/autopilot/heading_down"}
+{"t": 232.09, "cmnd": "sim/autopilot/heading_down"}
+{"t": 232.2, "cmnd": "sim/autopilot/heading_down"}
+{"t": 232.3, "cmnd": "sim/autopilot/heading_down"}
+{"t": 232.4, "cmnd": "sim/autopilot/heading_down"}
+{"t": 232.52, "cmnd": "sim/autopilot/heading_down"}
+{"t": 232.66, "cmnd": "sim/autopilot/heading_down"}
+{"t": 232.76, "cmnd": "sim/autopilot/heading_down"}
+{"t": 232.86, "cmnd": "sim/autopilot/heading_down"}
+{"t": 232.97, "cmnd": "sim/autopilot/heading_down"}
+{"t": 233.07, "cmnd": "sim/autopilot/heading_down"}
+{"t": 233.18, "cmnd": "sim/autopilot/heading_down"}
+{"t": 233.29, "cmnd": "sim/autopilot/heading_down"}
+{"t": 233.39, "cmnd": "sim/autopilot/heading_down"}
+{"t": 233.5, "cmnd": "sim/autopilot/heading_down"}
+{"t": 233.6, "cmnd": "sim/autopilot/heading_down"}
+{"t": 233.7, "cmnd": "sim/autopilot/heading_down"}
+{"t": 233.8, "cmnd": "sim/autopilot/heading_down"}
+{"t": 233.91, "cmnd": "sim/autopilot/heading_down"}
+{"t": 234.01, "cmnd": "sim/autopilot/heading_down"}
+{"t": 234.12, "cmnd": "sim/autopilot/heading_down"}
+{"t": 234.22, "cmnd": "sim/autopilot/heading_down"}
+{"t": 234.36, "cmnd": "sim/autopilot/heading_down"}
+{"t": 234.46, "cmnd": "sim/autopilot/heading_down"}
+{"t": 234.57, "cmnd": "sim/autopilot/heading_down"}
+{"t": 234.67, "cmnd": "sim/autopilot/heading_down"}
+{"t": 234.78, "cmnd": "sim/autopilot/heading_down"}
+{"t": 234.88, "cmnd": "sim/autopilot/heading_down"}
+{"t": 234.98, "cmnd": "sim/autopilot/heading_down"}
+{"t": 235.09, "cmnd": "sim/autopilot/heading_down"}
+{"t": 235.19, "cmnd": "sim/autopilot/heading_down"}
+{"t": 235.29, "cmnd": "sim/autopilot/heading_down"}
+{"t": 235.39, "cmnd": "sim/autopilot/heading_down"}
+{"t": 235.5, "cmnd": "sim/autopilot/heading_down"}
+{"t": 235.61, "cmnd": "sim/autopilot/heading_down"}
+{"t": 235.71, "cmnd": "sim/autopilot/heading_down"}
+{"t": 235.82, "cmnd": "sim/autopilot/heading_down"}
+{"t": 235.92, "cmnd": "sim/autopilot/heading_down"}
+{"t": 236.02, "cmnd": "sim/autopilot/heading_down"}
+{"t": 236.12, "cmnd": "sim/autopilot/heading_down"}
+{"t": 236.23, "cmnd": "sim/autopilot/heading_down"}
+{"t": 236.33, "cmnd": "sim/autopilot/heading_down"}
+{"t": 236.43, "cmnd": "sim/autopilot/heading_down"}
+{"t": 236.54, "cmnd": "sim/autopilot/heading_down"}
+{"t": 236.65, "cmnd": "sim/autopilot/heading_down"}
+{"t": 236.76, "cmnd": "sim/autopilot/heading_down"}
+{"t": 236.86, "cmnd": "sim/autopilot/heading_down"}
+{"t": 236.97, "cmnd": "sim/autopilot/heading_down"}
+{"t": 237.07, "cmnd": "sim/autopilot/heading_down"}
+{"t": 237.18, "cmnd": "sim/autopilot/heading_down"}
+{"t": 237.28, "cmnd": "sim/autopilot/heading_down"}
+{"t": 237.38, "cmnd": "sim/autopilot/heading_down"}
+{"t": 237.49, "cmnd": "sim/autopilot/heading_down"}
+{"t": 237.59, "cmnd": "sim/autopilot/heading_down"}
+{"t": 237.69, "cmnd": "sim/autopilot/heading_down"}
+{"t": 237.81, "cmnd": "sim/autopilot/heading_down"}
+{"t": 237.91, "cmnd": "sim/autopilot/heading_down"}
+{"t": 238.03, "cmnd": "sim/autopilot/heading_down"}
+{"t": 238.13, "cmnd": "sim/autopilot/heading_down"}
+{"t": 238.24, "cmnd": "sim/autopilot/heading_down"}
+{"t": 238.34, "cmnd": "sim/autopilot/heading_down"}
+{"t": 238.45, "cmnd": "sim/autopilot/heading_down"}
+{"t": 238.56, "cmnd": "sim/autopilot/heading_down"}
+{"t": 238.66, "cmnd": "sim/autopilot/heading_down"}
+{"t": 238.76, "cmnd": "sim/autopilot/heading_down"}
+{"t": 238.86, "cmnd": "sim/autopilot/heading_down"}
+{"t": 238.98, "cmnd": "sim/autopilot/heading_down"}
+{"t": 239.08, "cmnd": "sim/autopilot/heading_down"}
+{"t": 239.18, "cmnd": "sim/autopilot/heading_down"}
+{"t": 239.28, "cmnd": "sim/autopilot/heading_down"}
+{"t": 239.39, "cmnd": "sim/autopilot/heading_down"}
+{"t": 239.49, "cmnd": "sim/autopilot/heading_down"}
+{"t": 239.6, "cmnd": "sim/autopilot/heading_down"}
+{"t": 239.7, "cmnd": "sim/autopilot/heading_down"}
+{"t": 239.8, "cmnd": "sim/autopilot/heading_down"}
+{"t": 239.91, "cmnd": "sim/autopilot/heading_down"}
+{"t": 240.01, "cmnd": "sim/autopilot/heading_down"}
+{"t": 240.12, "cmnd": "sim/autopilot/heading_down"}
+{"t": 240.22, "cmnd": "sim/autopilot/heading_down"}
+{"t": 240.32, "cmnd": "sim/autopilot/heading_down"}
+{"t": 240.45, "cmnd": "sim/autopilot/heading_down"}
+{"t": 240.57, "cmnd": "sim/autopilot/heading_down"}
+{"t": 240.68, "cmnd": "sim/autopilot/heading_down"}
+{"t": 240.79, "cmnd": "sim/autopilot/heading_down"}
+{"t": 240.91, "cmnd": "sim/autopilot/heading_down"}
+{"t": 241.02, "cmnd": "sim/autopilot/heading_down"}
+{"t": 241.14, "cmnd": "sim/autopilot/heading_down"}
+{"t": 241.24, "cmnd": "sim/autopilot/heading_down"}
+{"t": 241.35, "cmnd": "sim/autopilot/heading_down"}
+{"t": 241.45, "cmnd": "sim/autopilot/heading_down"}
+{"t": 241.56, "cmnd": "sim/autopilot/heading_down"}
+{"t": 241.67, "cmnd": "sim/autopilot/heading_down"}
+{"t": 241.77, "cmnd": "sim/autopilot/heading_down"}
+{"t": 241.89, "cmnd": "sim/autopilot/heading_down"}
+{"t": 242.0, "cmnd": "sim/autopilot/heading_down"}
+{"t": 242.12, "cmnd": "sim/autopilot/heading_down"}
+{"t": 242.23, "cmnd": "sim/autopilot/heading_down"}
+{"t": 242.33, "cmnd": "sim/autopilot/heading_down"}
+{"t": 242.44, "cmnd": "sim/autopilot/heading_down"}
+{"t": 242.54, "cmnd": "sim/autopilot/heading_down"}
+{"t": 242.65, "cmnd": "sim/autopilot/heading_down"}
+{"t": 242.77, "cmnd": "sim/autopilot/heading_down"}
+{"t": 242.87, "cmnd": "sim/autopilot/heading_down"}
+{"t": 242.97, "cmnd": "sim/autopilot/heading_down"}
+{"t": 243.09, "cmnd": "sim/autopilot/heading_down"}
+{"t": 243.19, "cmnd": "sim/autopilot/heading_down"}
+{"t": 243.3, "cmnd": "sim/autopilot/heading_down"}
+{"t": 243.4, "cmnd": "sim/autopilot/heading_down"}
+{"t": 243.5, "cmnd": "sim/autopilot/heading_down"}
+{"t": 243.6, "cmnd": "sim/autopilot/heading_down"}
+{"t": 243.71, "cmnd": "sim/autopilot/heading_down"}
+{"t": 243.81, "cmnd": "sim/autopilot/heading_down"}
+{"t": 243.91, "cmnd": "sim/autopilot/heading_down"}
+{"t": 244.01, "cmnd": "sim/autopilot/heading_down"}
+{"t": 244.12, "cmnd": "sim/autopilot/heading_down"}
+{"t": 244.22, "cmnd": "sim/autopilot/heading_down"}
+{"t": 244.32, "cmnd": "sim/autopilot/heading_down"}
+{"t": 244.42, "cmnd": "sim/autopilot/heading_down"}
+{"t": 244.53, "cmnd": "sim/autopilot/heading_down"}
+{"t": 244.63, "cmnd": "sim/autopilot/heading_down"}
+{"t": 244.73, "cmnd": "sim/autopilot/heading_down"}
+{"t": 244.85, "cmnd": "sim/autopilot/heading_down"}
+{"t": 244.95, "cmnd": "sim/autopilot/heading_down"}
+{"t": 245.07, "cmnd": "sim/autopilot/heading_down"}
+{"t": 245.17, "cmnd": "sim/autopilot/heading_down"}
+{"t": 245.27, "cmnd": "sim/autopilot/heading_down"}
+{"t": 245.38, "cmnd": "sim/autopilot/heading_down"}
+{"t": 245.48, "cmnd": "sim/autopilot/heading_down"}
+{"t": 245.58, "cmnd": "sim/autopilot/heading_down"}
+{"t": 245.7, "cmnd": "sim/autopilot/heading_down"}
+{"t": 245.8, "cmnd": "sim/autopilot/heading_down"}
