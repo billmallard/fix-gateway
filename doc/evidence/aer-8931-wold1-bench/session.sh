@@ -2,8 +2,10 @@
 # AER-8931 (WOLD1, fix-gateway#592) bench check, run on the Beelink by
 # sim_follow.py while our X-Plane session flies.
 #   start: wait until X-Plane feeds the bench gateway, then
-#     A = fixgw restarted on the bench's checkout (dev),
-#     B = the WOLD1 branch staged by bench-deploy (which restarts fixgw);
+#     A = dev before WOLD1 (aer-8931/bench-base, 09a30237) staged by
+#         bench-deploy, which restarts fixgw: the baseline;
+#     B = fix-gateway restored to the bench's dev, which has WOLD1 since
+#         #708 merged (7998420b), with a routine deploy first if it lacks it;
 #     in each phase, 90 s after the restart: a scan of every key, the
 #     handover probe on MAGVAR (X-Plane's), the flag-only probe on AOA
 #     (X-Plane's), a second scan, a frame, and the journal's writer lines.
@@ -11,7 +13,8 @@
 #   dry:  one scan on whatever runs now; nothing written, nothing restarted.
 set -u
 D=$(cd "$(dirname "$0")" && pwd)
-BR=aer-8931/wold1-writer-handoff-flags
+BR=aer-8931/bench-base
+FIX=7998420b
 PY=python3
 export DISPLAY=:0
 say() { echo "$(date -u +%FT%TZ) $*"; }
@@ -64,17 +67,30 @@ start)
   rm -f "$D/STAGED"
   prov start
   wait_live || exit 1
-  flock -w 900 /tmp/pyefis-bench.lock sh -c "sudo -n systemctl restart fixgw.service; sleep 6; systemctl --user restart pyefis.service; sleep 20"
-  say "A: fixgw restarted on the checkout"
-  phase A_dev
   c=$(claim_state)
-  if [ "$c" != free ]; then say "B: bench claim $c: not staging"; exit 8; fi
+  if [ "$c" != free ]; then say "A: bench claim $c: not staging"; exit 8; fi
   sh "$D/bench-deploy.sh" --ref fix-gateway=$BR --owner AVIONICS --issue AER-8931 > "$D/deploy-up.log" 2>&1
   rc=$?
   tail -12 "$D/deploy-up.log"
-  say "B: bench-deploy --ref exit $rc; fixgw at $(git -C ~/src/fix-gateway rev-parse --short HEAD)"
+  say "A: bench-deploy --ref exit $rc; fixgw at $(git -C ~/src/fix-gateway rev-parse --short HEAD)"
   [ $rc -eq 0 ] || exit $rc
   echo "$BR" > "$D/STAGED"
+  git -C ~/src/fix-gateway merge-base --is-ancestor $FIX HEAD && say "A: WARNING the base has WOLD1"
+  phase A_base
+  sh "$D/bench-deploy.sh" --restore=fix-gateway --owner AVIONICS --issue AER-8931 > "$D/deploy-down.log" 2>&1
+  say "B: bench-deploy --restore=fix-gateway exit $?"; grep -i "heads now" -A3 "$D/deploy-down.log"
+  rm -f "$D/STAGED"
+  if ! git -C ~/src/fix-gateway merge-base --is-ancestor $FIX HEAD; then
+    sh "$D/bench-deploy.sh" --owner AVIONICS --issue AER-8931 > "$D/deploy-dev.log" 2>&1
+    say "B: routine deploy exit $?"
+  fi
+  if git -C ~/src/fix-gateway merge-base --is-ancestor $FIX HEAD; then
+    say "B: fixgw at $(git -C ~/src/fix-gateway rev-parse --short HEAD), has WOLD1"
+  else
+    say "B: fixgw at $(git -C ~/src/fix-gateway rev-parse --short HEAD) LACKS WOLD1; measuring anyway"
+  fi
+  flock -w 900 /tmp/pyefis-bench.lock sh -c "sudo -n systemctl restart fixgw.service; sleep 6; systemctl --user restart pyefis.service; sleep 20"
+  say "B: fixgw restarted"
   phase B_wold1
   say "start done"
   ;;
