@@ -12,6 +12,11 @@
 # 7 keys.
 
 AGL: {canfix: above_ground, mavlink: above_home}
+# avionicsduino (AVDPOS1, fix-gateway#687): not a new writer.  The board could
+# write these keys before; the scan did not read its mapfile until #687.  It
+# joins three listed keys, each with a datum the key already had: ALT
+# (indicated), HEAD (magnetic) and TRACK (true, through the position slots).
+# A sanctioned addition (Bill, card fa574af5 on AER-8910, 2026-12-25).
 ALT: {avionicsduino: indicated, canfix: indicated, demo: msl, dynon: indicated, fgfs: indicated, grand_rapids_eis: indicated, mavlink: indicated, onspeed: indicated, rpi_bmp085: indicated, stratux: pressure, xplane: indicated}
 GPS_ACCURACY_HORIZ: {demo: assumed, gpsd: unstated, mavlink: unstated}
 GPS_ACCURACY_SPEED: {gpsd: unstated, mavlink: unstated}

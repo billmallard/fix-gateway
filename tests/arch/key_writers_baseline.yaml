@@ -24,6 +24,11 @@ CHT13: [canfix, grand_rapids_eis]
 CHT14: [canfix, grand_rapids_eis]
 CHT15: [canfix, grand_rapids_eis]
 CHT16: [canfix, grand_rapids_eis]
+# avionicsduino (AVDPOS1, fix-gateway#687): not a new writer.  The board could
+# write these keys before; the scan did not read its mapfile until #687.
+# CURRNT is a new entry.  The other 10 keys were already listed, and the
+# board joins their writers: ALAT, ALT, ANORM, HEAD, IAS, OAT, PITCH, ROLL,
+# TAS, VS.  A sanctioned addition (Bill, card fa574af5 on AER-8910, 2026-12-25).
 CURRNT: [avionicsduino, canfix]
 EGT11: [canfix, grand_rapids_eis]
 EGT12: [canfix, grand_rapids_eis]
