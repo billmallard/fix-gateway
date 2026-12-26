@@ -343,6 +343,11 @@ subscribe(10)
 threading.Thread(target=recorder, daemon=True).start()
 try:
     if not a.no_service:
+        # Right after another session the service is still in its return
+        # delay, on the xplane position with SITL down (xp2): wait for it.
+        until(lambda: jload("status.json").get("position") == "ours"
+              and jload("status.json").get("bridge") == "open", 240,
+              "the standing service flies ours")
         st, cl = jload("status.json"), jload("clutch.json")
         if st.get("position") != "ours" or st.get("bridge") != "open":
             fail("the standing service is not flying ours: %s" % st)
@@ -352,8 +357,9 @@ try:
             fail("the clutch is in before AP")
     if not until(lambda: None not in xp_on(), 60, "X-Plane answers RREF"):
         fail("no RREF replies from X-Plane")
-    if not until(lambda: "AP" in r("APCAPS").split(","), 60, "APCAPS offers AP"):
-        fail("APCAPS never offered AP (ILCAPS %r, ILMSG %r)" % (r("ILCAPS"), r("ILMSG")))
+    # AP is not waited for here: in the paused hold the inner loop has no
+    # altitude datum yet (ILMSG "No altitude datum yet", xp1), so AP is
+    # offered only once the sim runs. It is waited for before step 3.
     if r("APENG") == "True":
         fail("ours is engaged before the session")
     open(os.path.join(OUT, "READY"), "w").write(json.dumps(
@@ -365,6 +371,12 @@ try:
         time.sleep(0.2)
     say("GO")
     threading.Thread(target=hand_on_throttle, daemon=True).start()
+    # xp1 found override_joystick at 1 with the clutch out: logged, then
+    # cleared, so X-Plane's own autopilot starts from the pilot's yoke.
+    summary["override_at_go"] = xs("override")
+    say("override_joystick at GO:", xs("override"))
+    dref("sim/operation/override/override_joystick", 0)
+    until(lambda: xs("override") == 0.0, 3, "override_joystick reads 0 at GO")
 
     # 1. X-Plane's own autopilot flies: bug on the heading, HDG and ALT, FD on.
     #    Nobody else flies the SR22 at the release, so at once.
@@ -415,6 +427,8 @@ try:
     # 3. Ours engaged, X-Plane's on: both go off within 3 s.
     setting("HEADBUG", round(num("HEAD")) % 360)
     setting("ALTSEL", int(round(num("ALT") / 100.0) * 100))
+    if not until(lambda: "AP" in r("APCAPS").split(","), 60, "APCAPS offers AP"):
+        fail("APCAPS never offered AP (ILCAPS %r, ILMSG %r)" % (r("ILCAPS"), r("ILMSG")))
     xp_before = xp_on()
     ok = False
     for attempt in range(3):

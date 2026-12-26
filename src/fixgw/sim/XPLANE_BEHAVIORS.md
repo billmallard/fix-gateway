@@ -89,6 +89,7 @@ Unless an entry says otherwise:
 | [XPB-028](#xpb-028) | OBS cancelled past the fix: X-Plane stays FROM it and does not sequence | `unknown` |
 | [XPB-029](#xpb-029) | The autopilot in NAV on GPS flies overridden GPS course and deviation, NAV steering heading, or flight director roll | `interface` |
 | [XPB-030](#xpb-030) | While `override_gps` is set, X-Plane's own GPS distance, cross-track and ident stop updating; its FMS still sequences | `interface` |
+| [XPB-033](#xpb-033) | X-Plane's own autopilot still moves the controls while `override_joystick` is 1 | `interface` |
 
 ---
 
@@ -610,6 +611,19 @@ Unless an entry says otherwise:
 - **Consequence:** `MODE GND` in flight shows ALT on the bus after the adapter's 2 s settle, with "mode request 4 not taken, the sim holds 3" in the log. GND as held on the ground is not shown on the sim bench, because its profiles start airborne.
 - **Not tested:** on the ground.
 - **Relied on by:** the `xpdr` adapter's evidence run (XPDR1).
+
+### XPB-033
+
+**X-Plane's own autopilot still moves the controls while `override_joystick` is 1.** The override takes the yoke from the hardware, not from X-Plane's servos.
+
+- **Class:** `interface` (2026-12-26, XPAPOFF1, AER-8977).
+- **Setup:** SR22, session `2c3934d272e6`, about 8,000 ft near RZS, on the standing SITL bench in the `ours` position with ours disengaged and the clutch out (`doc/evidence/aer-8977-xpapoff1/xp3/`). X-Plane's servos and flight director were turned on, in HDG and ALT, by CMND from the session driver. For 20 s the driver wrote `override_joystick` 1, `yoke_roll_ratio` 0 and `yoke_pitch_ratio` at its held value (0) at 10 Hz, and walked X-Plane's heading bug. Then it cleared the override.
+- **Observed** (`rref.csv`, 10 Hz): with the override at 1, `yoke_roll_ratio` read 0 throughout, and `servos_on` stayed 1. The bank still followed X-Plane's flight director roll command. It rolled from -12 to -28 deg as the command went to -26, then back to -3 deg as the command eased, within about 3 deg of it. With the override cleared, it tracked in the same way, -2.4 to -0.7 deg against -2.7 to -0.8. A yoke held neutral would not follow the command like that. So X-Plane's servos act on the surfaces past the yoke ratio, and the override does not stop them.
+- **Reference:** not applicable. This is how the sim's interface works, not avionics behaviour.
+- **Consequence:** on the sim bench in the `ours` position, SITL writes the yoke through `override_joystick` (doc/sitl_bench.md). If X-Plane's own servos are on at the same time, both move the airplane: the fighting Bill reported on 2026-12-25 (fix-gateway#715). The `xplane` plugin's `ap_off` adapter (XPAPOFF1) turns X-Plane's servos and flight director off while `APENG` reads engaged. In the same session, engaging ours put both off at once. They stayed off through a 30 deg heading change, and each sim-side `fdir_on` and `servos_on` was turned off again before X-Plane's next reply to a 10 Hz side subscription, with `APMSG` saying so.
+- **Not tested:** a flight director command against a held yoke. In the probe the command was the way the airplane was already turning, so the probe shows the servos acting, not which input wins when the two disagree. Pitch was not examined, nor any aircraft other than the SR22.
+- **Discriminating test:** the probe above, against a held opposite yoke (`yoke_roll_ratio` +0.3 with the command left), reading `sim/flightmodel/controls/wing1l_ail1def` alongside.
+- **Relied on by:** the `ap_off` adapter (`src/fixgw/plugins/xplane/apoff.py`, fix-gateway#735).
 
 ---
 
