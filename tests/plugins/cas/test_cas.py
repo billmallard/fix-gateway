@@ -124,7 +124,7 @@ def test_shipped_catalogue_loads_without_refusals(database):
         + ["EGT1{}".format(n) for n in range(1, 7)]
         + ["FUELP1", "FUELQ1", "FUELQ2", "FUELQ3", "FUELQT", "FUELLOW1",
            "FUELLOW2", "FUELLOW3", "FUELPLOW1", "FUELDISAG", "FUELLOADHI", "VOLT",
-           "CURRNT"])
+           "CURRNT", "DSPFAN1", "DSPFAN2", "DSPHOT1", "DSPHOT2"])
 
 
 def test_cas_test_is_an_advisory_held_until_acknowledged(database):

@@ -215,6 +215,16 @@ DALT: {units: ft, datum: 'density altitude: altd from PALT and OAT', writers: [c
 DEMOLIVE: {units: '', sim: [demo]}
 DEMOLOOP: {units: '', sim: [demo]}
 DIFFAIRPRESS: {units: Pa, writers: [mavlink]}
+DSPFAN1: {units: RPM, on_loss: {host_health: 'fail: no fan speed on this computer writes it failed'}, writers: [host_health]}
+DSPFAN2: {units: RPM, on_loss: {host_health: 'fail: no fan speed on this computer writes it failed'}, writers: [host_health]}
+DSPFANF1: {units: '', on_loss: {host_health: 'fail: no fan speed, or no way to tell the fan should turn'}, writers: [host_health]}
+DSPFANF2: {units: '', on_loss: {host_health: 'fail: no fan speed, or no way to tell the fan should turn'}, writers: [host_health]}
+DSPHOT1: {units: '', on_loss: {host_health: 'fail: neither a temperature with a slow-down point nor a slowing report'}, writers: [host_health]}
+DSPHOT2: {units: '', on_loss: {host_health: 'fail: neither a temperature with a slow-down point nor a slowing report'}, writers: [host_health]}
+DSPSLOW1: {units: '', on_loss: {host_health: 'fail: no throttle counters or vcgencmd, and on the first pass'}, writers: [host_health]}
+DSPSLOW2: {units: '', on_loss: {host_health: 'fail: no throttle counters or vcgencmd, and on the first pass'}, writers: [host_health]}
+DSPTEMP1: {units: degC, on_loss: {host_health: 'fail: no processor thermal zone'}, writers: [host_health]}
+DSPTEMP2: {units: degC, on_loss: {host_health: 'fail: no processor thermal zone'}, writers: [host_health]}
 DTOID: {units: '', pyefis: [pyefis/flightplan], readers: {flightplan: 'optional: the staged Direct-To waypoint'}}
 DTOLAT: {units: deg, datum: 'geodetic degrees of the staged waypoint, from pyEfis''s nav data', pyefis: [pyefis/flightplan], readers: {flightplan: 'optional: the staged Direct-To waypoint'}}
 DTOLON: {units: deg, datum: 'geodetic degrees of the staged waypoint, from pyEfis''s nav data', pyefis: [pyefis/flightplan], readers: {flightplan: 'optional: the staged Direct-To waypoint'}}

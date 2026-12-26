@@ -60,6 +60,7 @@ includes:
   GLIDE_CONFIG: connections/glide.yaml
   GUIDANCE_CONFIG: connections/guidance.yaml
   TFCNET_CONFIG: connections/tfcnet.yaml
+  HOST_HEALTH_CONFIG: connections/host_health.yaml
 # This section is used to turn things on or off
 enabled:
   QUORUM: false
@@ -115,6 +116,7 @@ enabled:
   GLIDE: false
   GUIDANCE: false
   TFCNET: false
+  HOST_HEALTH: true
 
 # Our own 24-bit ICAO address, hex, QUOTED (e.g. "A1B2C3"), for the traffic
 # writer's ownship filter (stratux and tfcnet).  pyefis-data config-pull
