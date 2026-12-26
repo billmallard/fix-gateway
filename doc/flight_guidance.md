@@ -242,6 +242,41 @@ logic, the FMA or the flight director. It is made concrete from the first build 
 - A CI check fails if anything under `plugins/guidance/` imports `pymavlink` or names a MAVLink
   command, an ArduPilot mode or an ArduPilot parameter.
 
+### 3.6 The attitude level (ATTX1; decision D9)
+
+Bill ruled on 2026-12-26 that the seam moves from targets to commanded pitch and bank, with room
+for an optional throttle channel later (D9). ATTX1 is the first slice of it, and ATTSEAM1
+(fix-gateway#757) is the design record that settles the rest. Until that record lands, this
+section says what is built, and no more.
+
+- **One more request, `ATT <pitch> <bank>`** (deg, nose up and right wing down positive), on the
+  existing `ILCMD` line. No key is added. An inner loop that can fly it says `ATT` in `ILCAPS`.
+- **The guidance computer sends it every 10 Hz cycle while engaged**, to an inner loop that
+  offers it and to no other. It is the flight director's command (section 5): the same laws, so
+  the bars and the autopilot are one law. The vertical law takes no throttle: pitch flies the
+  path, and the pilot owns the speed, with section 9.7's protection acting through the same
+  command.
+- **The targets still go**, and the inner loop still echoes them on `ILLAT` and `ILVERT`, so the
+  mode shown is still the mode taken (section 7.1). An attitude-level inner loop does not fly
+  them. They tell it what the command is for; ATTSEAM1 decides whether it also bounds the
+  command by them.
+- **Command loss.** An inner loop flying `ATT` that hears none for 1 s lets go, "Commands
+  stopped", and the guidance computer shows an automatic disconnect. With no command to send (an
+  input lost, no `TAS`) the guidance computer sends none: that is the same path, on purpose.
+- **What moved** (for Safety and Compliance, section 9). A target-level inner loop given
+  `VS -500 6000` does not descend through 6,000 ft even if the guidance computer goes wrong
+  afterward. An attitude-level one flies the pitch it is sent until the monitors act or the
+  command stops. ATTX1 is flown on simulators only, behind the sim-only gate of section 9.10,
+  before that review.
+- **The first implementation is X-Plane** (`src/fixgw/plugins/xplane/inner.py`, the
+  `xplane_inner` plugin): X-Plane's own servos fly the command through its flight director
+  override, and its trim runs (XPB-034 to XPB-037, `doc/evidence/attprobe1/`). It proves the
+  guidance computer's modes and laws with no ArduPlane in the path. It does not prove an
+  attitude loop of ours: that is the rescoped ILOOP2 (fix-gateway#721).
+- **ArduPlane stays a target-level inner loop** until it is given the attitude request too
+  (its GUIDED mode takes one; read in its source, not flown). The SITL bench is parked, not
+  deleted (Bill, 2026-12-26).
+
 ## 4. The modes
 
 The mode names are those of `src/fixgw/autopilot_names.py`; the guidance computer adds none.
@@ -1083,6 +1118,7 @@ card on that row's issue, with this section as the record.
 | D6 | Retire AFC7's direct state writing once the guidance computer flies both stages? | Yes: one live writer, and AFC7's drone modes reach the pilot through the guidance computer as foreign modes | FGCSRC |
 | D7 | Keep ArduPlane, or build our own inner loop? | **Ruled 2026-12-25: build our own now**, pitch first, simulator only, judged like for like against ArduPlane pitch-only (section 11, `doc/own_inner_loop.md`) | ILOOP1 (fix-gateway#720) |
 | D8 | How is out-of-trim at an automatic release handled: an auto-trim servo, out-of-trim sensing with an `AP TRIM` caution, or a stated unbounded transient for a first slice? | Out-of-trim sensing with the caution (9.9) | FGCDISC |
+| D9 | Move the inner-loop seam from targets to commanded pitch and bank? | **Ruled 2026-12-26: yes**, "and leave room for future optional throttle control" (Bill, in session). Section 3.6; the design record is ATTSEAM1 (fix-gateway#757) | ATTX1 (the first slice), ATTSEAM1 |
 
 The scope ruling the backlog item names (Bill deferred the guidance computer to its own brief) is
 this document.

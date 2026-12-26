@@ -90,7 +90,9 @@ The rules, each from the brief:
   ``FD`` again turns it off. With the autopilot off the modes are taken by
   our own laws at once, and the bars are those laws' commands: bank from the
   heading or track error, pitch from the vertical speed error over the true
-  airspeed (``laws.fd_roll``, ``laws.fd_pitch``). ``AP`` with the flight
+  airspeed (``laws.fd_roll``, ``laws.fd_pitch``). An inner loop that offers
+  ``ATT`` is sent those same commands every cycle while engaged, and flies
+  them (ATTX1): there the bars and the autopilot are one law. ``AP`` with the flight
   director on engages into its modes and targets (para 27a(6)); an engage
   turns the flight director on, it stays on while the autopilot is engaged,
   and it stays on in the same modes after a disconnect. Engaged, the bars
@@ -106,7 +108,7 @@ import collections
 import time
 
 from fixgw import inner_loop
-from fixgw.autopilot import STATE_KEYS, Adapter, Notice
+from fixgw.autopilot import STATE_KEYS, Adapter, Notice, holder_of
 from fixgw.autopilot_names import REQUESTS
 from fixgw.inner_loop import Target, echoes, parse_target, request_line
 from fixgw.plugins.guidance import laws
@@ -402,7 +404,7 @@ class Guidance(Adapter):
         self.parent.db_write("ILCMD", request_line(seq, what))
         if what == inner_loop.DISENGAGE:
             self.diseng_at = self.clock()
-        if isinstance(what, Target):
+        if isinstance(what, Target) and not what.attitude:
             self.sent["lat" if what.lateral else "vert"].append((self.clock(), what))
 
     # ------------------------------------------------------------------
@@ -447,7 +449,9 @@ class Guidance(Adapter):
                 # ROLLIN1: a shaped roll moves every cycle, so its target
                 # goes out every cycle, from the first to the one ending it.
                 self._send_lateral(inp, now, shaped_only=True)
-        self.fd_cmd = self._fd_law(inp) if (self.eng or self.fd) else None
+        self.fd_cmd = self._fd_law(inp) if (self.eng or self.engaging or self.fd) else None
+        if self.eng or self.engaging:
+            self._send_attitude(il)
         if self.eng:
             self._monitor(inp, il, now)
         self._bars(il)
@@ -637,7 +641,15 @@ class Guidance(Adapter):
     def _independence(self):
         """The inner loop's own plugin among the monitored keys' writers:
         the monitor would compare the inner loop with itself (section 7.2,
-        review F1). Returns the first such key, or None."""
+        review F1). Returns the first such key, or None.
+
+        Not checked for an inner loop that declares itself a simulator
+        (ATTX1): there the airplane, its servos and the sensors this gateway
+        reads are one program, and nothing independent exists to find. The
+        log and the status say so, once an engage: on it the monitors
+        compare the simulator with itself."""
+        if self._sim_inner():
+            return None
         own = set(self._item("ILENG").writers)
         if not own:
             return None
@@ -645,6 +657,11 @@ class Guidance(Adapter):
             if own & set(self._item(key).writers):
                 return key
         return None
+
+    def _sim_inner(self):
+        """The inner loop that holds the inner-loop keys in this process
+        says it is a simulator's (``SIMULATOR = True`` on it)."""
+        return bool(getattr(holder_of(inner_loop.INNER_LOOP_KEYS), "SIMULATOR", False))
 
     def _refused_inputs(self, request, inp, now, inner=True):
         """``inner`` False for the flight director alone: no inner loop is
@@ -674,6 +691,9 @@ class Guidance(Adapter):
             self._say("Out of limits: use LVL", now)
             return
         self._acknowledge("cleared by a new engage")
+        if self._sim_inner():
+            self.log.info("guidance: a simulator's inner loop: the monitors compare "
+                          "the simulator with itself")
         if self.fd and not lvl:
             # Para 27a(6): into the flight director's active modes and
             # targets, the capture included; VSSEL is left as it is.
@@ -1142,6 +1162,23 @@ class Guidance(Adapter):
         self._send_vertical(inp, now)
         self.spd_sent = self.spd_hold
         self.last_send = now
+
+    def _send_attitude(self, il):
+        """ATTX1: to an inner loop that offers ``ATT``, the pitch and bank
+        our own laws command toward the targets just sent, every cycle: the
+        autopilot flies the flight director. The targets still go, so the
+        inner loop echoes what the command is for and the mode shown is
+        still the mode taken. With no command (an input lost, no ``TAS``)
+        none is sent: the inner loop disengages itself after
+        ``inner_loop.ATT_LOSS_S``, and that is an automatic disconnect."""
+        offer = il["ILCAPS"]
+        if self.fd_cmd is None or offer is None \
+                or inner_loop.ATTITUDE not in str(offer).split(","):
+            return
+        roll, pitch = self.fd_cmd
+        self._send(Target(inner_loop.ATTITUDE, (
+            max(-inner_loop.PITCH_MAX, min(inner_loop.PITCH_MAX, pitch)),
+            max(-inner_loop.BANK_MAX, min(inner_loop.BANK_MAX, roll)))))
 
     # ------------------------------------------------------------------
     # Verification: did the inner loop take it (section 7.1)

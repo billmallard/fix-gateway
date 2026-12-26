@@ -59,6 +59,7 @@ includes:
   FUEL_CONFIG: connections/fuel.yaml
   GLIDE_CONFIG: connections/glide.yaml
   GUIDANCE_CONFIG: connections/guidance.yaml
+  XPLANE_INNER_CONFIG: connections/xplane_inner.yaml
   TFCNET_CONFIG: connections/tfcnet.yaml
   HOST_HEALTH_CONFIG: connections/host_health.yaml
 # This section is used to turn things on or off
@@ -115,6 +116,7 @@ enabled:
   FUEL: false
   GLIDE: false
   GUIDANCE: false
+  XPLANE_INNER: false
   TFCNET: false
   HOST_HEALTH: true
 

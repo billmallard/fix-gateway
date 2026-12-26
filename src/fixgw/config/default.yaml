@@ -89,6 +89,7 @@ connections:
   - FUEL_CONFIG
   - GLIDE_CONFIG
   - GUIDANCE_CONFIG
+  - XPLANE_INNER_CONFIG
   - TFCNET_CONFIG
   - HOST_HEALTH_CONFIG
 # Repeats of one log record (same logger, level, file and line) above

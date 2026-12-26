@@ -25,10 +25,17 @@ which turns both off, again every ``RETRY_S`` until they read off:
 Nothing is pressed while ours is disengaged, or while X-Plane's state is not
 fresh. With X-Plane as the autopilot source (the ``xplane`` position) the
 adapter is not built at all.
+
+Nothing is pressed either while X-Plane's servos are our inner loop (ATTX1,
+``fixgw.plugins.xplane.inner``): there the guidance computer's command is
+what X-Plane's servos fly, through the flight director override, and they
+must stay on. X-Plane's own modes cannot fight it: under the override they
+are not flown (XPB-034).
 """
 import time
 
 from fixgw import autopilot
+from fixgw.inner_loop import INNER_LOOP_KEYS
 from fixgw.plugins.xplane.adapter import XplaneAdapter
 from fixgw.plugins.xplane.autopilot import cmnd_packet
 
@@ -112,6 +119,8 @@ class ApOff(XplaneAdapter):
             self.engaged, self.seen_off, self.pressed = engaged, False, None
         if not engaged or not self._fresh(now):
             return
+        if getattr(autopilot.holder_of(INNER_LOOP_KEYS), "XPLANE_SERVOS", False):
+            return          # X-Plane's servos are our inner loop (ATTX1)
         on = self._on()
         if not on:
             self.seen_off, self.pressed = True, None
