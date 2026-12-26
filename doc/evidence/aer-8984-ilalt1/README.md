@@ -24,3 +24,12 @@ The dataflash for the TECS underspeed check (`TECS.f` bit 0) is on the Beelink,
 too large to commit: `~/bench-scratch/AER-8984/sp4/00000014.BIN` (md5
 3b73702c27f13deef3d28339d688dc9e), and sp3's (the same two cases flown
 earlier) is `~/bench-scratch/AER-8984/sp3/00000012.BIN`.
+
+**TECS check (2026-12-26, sp4's `00000014.BIN`, md5 as above):** the boot's
+PARM records read AIRSPEED_MIN 40, AIRSPEED_STALL 33.4, TECS_SINK_MAX 10 and
+TECS_SPDWEIGHT 0. Of 3,402 TECS records in GUIDED (16 to 361 s, which covers the
+whole coupled flight, ILENG true 25 to 367 s in `keys.csv`), none has
+`TECS.f` bit 0 (underspeed). So ArduPlane's own floor never acted. Only the
+guidance computer's minimum flew the descent. Bit 1 (badDescent) is set in
+2,099 of them. That flag only changes TECS's speed demand, which
+TECS_SPDWEIGHT 0 ignores.
