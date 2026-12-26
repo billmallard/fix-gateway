@@ -1,0 +1,10 @@
+{"t": "2026-12-26T18:27:56Z", "step": "ready: bench gateway off the needle and the bridge, X-Plane coupled HDG/ALT, HSI on GPS", "ok": true, "bench_now": {"GPSSRC": "1", "XFILL": "0", "NAVSRC": "2.0"}, "ov": 0.0, "servos": 1.0, "hsi_source": 2.0}
+{"t": "2026-12-26T18:28:12Z", "step": "GO: flying", "ok": true, "ias": 122.24905395507812, "roll": -0.38151976466178894}
+{"t": "2026-12-26T18:28:24Z", "step": "A: steering, NAV on our needle", "ok": true, "captured": true, "nav_status": 2.0, "ov": 1.0, "gps_hdef": 0.6412500143051147, "written_cdi": 0.25646933780720554, "roll": 2.9254884719848633}
+{"t": "2026-12-26T18:28:39Z", "step": "A: crossfill off, SIGKILL: override_gps stays 1 (the residual)", "ok": true, "cleared_after_s": null, "ov": 1.0, "gps_hdef": 0.6412500143051147, "nav_status": 2.0, "roll": 0.03882256895303726}
+{"t": "2026-12-26T18:28:51Z", "step": "B: steering, NAV on our needle", "ok": true, "captured": true, "nav_status": 2.0, "ov": 1.0, "gps_hdef": 0.628000020980835, "written_cdi": 0.2489037195239605, "roll": 2.328218936920166}
+{"t": "2026-12-26T18:28:51Z", "step": "B: the plugin offers the watchdog and hears hb steer 1", "ok": true, "plugin": "0.2.0", "watchdog_ms": 2000}
+{"t": "2026-12-26T18:29:07Z", "step": "B: SIGSTOP: override_gps 0 within 2.5 s", "ok": true, "cleared_after_s": 1.25, "ov": 0.0, "gps_hdef": -0.0, "nav_status": 0.0, "roll": 0.018590759485960007}
+{"t": "2026-12-26T18:29:18Z", "step": "C: steering, NAV on our needle", "ok": true, "captured": true, "nav_status": 2.0, "ov": 1.0, "gps_hdef": 0.6215000152587891, "written_cdi": 0.24613339379527954, "roll": 2.264604091644287}
+{"t": "2026-12-26T18:29:18Z", "step": "C: the plugin offers the watchdog and hears hb steer 1", "ok": true, "plugin": "0.2.0", "watchdog_ms": 2000}
+{"t": "2026-12-26T18:29:35Z", "step": "C: SIGKILL: override_gps 0 within 1.0 s", "ok": true, "cleared_after_s": 0.05, "ov": 0.0, "gps_hdef": -0.0, "nav_status": 0.0, "roll": 0.00835167896002531}

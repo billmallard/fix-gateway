@@ -1,0 +1,17 @@
+18:25:06 fake X-Plane on udp 49000 bridge on tcp 49820
+18:25:08 CMND sim/autopilot/servos_on
+18:25:08 CMND sim/autopilot/heading_sync
+18:25:09 CMND sim/autopilot/heading
+18:25:09 CMND sim/autopilot/altitude_hold
+18:25:18 override_gps 0.0 -> 1.0 from ('127.0.0.1', 49123)
+18:25:18 CMND sim/autopilot/NAV
+18:25:43 override_gps 1.0 -> 0.0 from ('127.0.0.1', 49097)
+18:25:44 bridge: client ('127.0.0.1', 40070)
+18:25:45 override_gps 0.0 -> 1.0 from ('127.0.0.1', 49123)
+18:25:58 bridge: override_gps cleared: no line for 2.0 s
+18:26:11 bridge: client gone
+18:26:12 bridge: client ('127.0.0.1', 43066)
+18:26:13 override_gps 0.0 -> 1.0 from ('127.0.0.1', 49123)
+18:26:24 bridge: override_gps cleared: fix-gateway disconnected
+18:26:24 bridge: client gone
+18:26:39 CMND sim/autopilot/heading

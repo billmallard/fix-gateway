@@ -1,0 +1,85 @@
+2026-12-26T18:26:54Z submit: {
+ "id": "84a15579ff29",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-26T18:26:54Z session 84a15579ff29
+2026-12-26T18:27:55Z holding: starting xps2.py
+2026-12-26T18:28:00Z bench run: xps2.py 2823623
+2026-12-26T18:27:56Z bench write NAVSRC 2 @wNAVSRC;2.0;00000
+2026-12-26T18:27:56Z CMND sim/autopilot/servos_on
+2026-12-26T18:27:56Z CMND sim/autopilot/heading_sync
+2026-12-26T18:27:56Z CMND sim/autopilot/heading
+2026-12-26T18:27:56Z CMND sim/autopilot/altitude_hold
+2026-12-26T18:27:56Z STEP PASS ready: bench gateway off the needle and the bridge, X-Plane coupled HDG/ALT, HSI on GPS {"bench_now": {"GPSSRC": "1", "XFILL": "0", "NAVSRC": "2.0"}, "ov": 0.0, "servos": 1.0, "hsi_source": 2.0}
+2026-12-26T18:27:56Z waiting for GO
+2026-12-26T18:28:00Z bench run: xps2.py 2823623
+2026-12-26T18:28:01Z release: {
+ "id": "84a15579ff29",
+ "phase": "holding",
+ "released": true
+}
+2026-12-26T18:28:02Z GO written
+2026-12-26T18:28:02Z state=flying phase=holding | 2026-12-26T18:28:00Z bench run: xps2.py 2823623
+2026-12-26T18:28:18Z state=flying phase=flying | 2026-12-26T18:28:14Z CMND sim/autopilot/NAV
+2026-12-26T18:28:34Z state=flying phase=flying | 2026-12-26T18:28:24Z EVENT A SIGKILL
+2026-12-26T18:28:49Z state=flying phase=flying | 2026-12-26T18:28:40Z CMND sim/autopilot/NAV
+2026-12-26T18:29:05Z state=flying phase=flying | 2026-12-26T18:28:53Z EVENT B override_gps 0
+2026-12-26T18:29:21Z state=flying phase=flying | 2026-12-26T18:29:20Z EVENT C override_gps 0
+2026-12-26T18:29:37Z state=flying phase=flying | 2026-12-26T18:29:35Z done
+2026-12-26T18:29:37Z cancel: {
+ "id": "84a15579ff29",
+ "state": "flying"
+}
+2026-12-26T18:29:47Z final: {
+ "id": "84a15579ff29",
+ "requester": "AVIONICS",
+ "issue": "AER-8921",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\ed8e1162-xps2.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1800.0,
+ "state": "finished",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49098",
+  "hold_s": 900.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-26T18:26:52+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261226T182653Z-xps2",
+ "result": {
+  "profile": "xps2",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-8921",
+  "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261226T182653Z-xps2",
+  "controller": {
+   "kind": "external",
+   "data_out": "10.110.10.241:49098",
+   "hold_s": 900.0,
+   "data_out_slot": 42,
+   "data_rate_hz": 50
+  },
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [],
+  "outcome": "cancelled",
+  "reason": "cancelled by the requester",
+  "duration_s": 163.4
+ },
+ "blocked": null,
+ "started": "2026-12-26T18:26:53+00:00"
+}
+2026-12-26T18:29:53Z bench down: bench GPSSRC back to 0: @wGPSSRC;0;00000
+2026-12-26T18:29:55Z bench down: bench NAVSRC back to 0.0: @wNAVSRC;0.0;00000
+2026-12-26T18:30:05Z bench down: bench XFILL back to 2: @wXFILL;2;00000
+2026-12-26T18:30:07Z bench down: bench now @rGPSSRC;0;00000
+2026-12-26T18:30:09Z bench down: bench now @rNAVSRC;0.0;00000
+2026-12-26T18:30:11Z bench down: bench now @rXFILL;2;00000
+2026-12-26T18:30:11Z bench down: done
+2026-12-26T18:30:12Z fetched into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8921/fgw/doc/evidence/aer-8921-xpsteer2-bench/kit/../live-run1
