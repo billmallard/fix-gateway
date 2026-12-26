@@ -81,6 +81,18 @@ TRIM NOSE DOWN), `cas_aptrim_1.png` (TRIM NOSE UP), `cas_aptrim_0.png` (gone). N
 so the PFD shows its failure flags; the CAS window is the subject. The live fixgw, pyEfis and display :0
 were not touched.
 
+## Owed: the run on the revised verdict
+
+xp2 flew the verdict before Safety and Compliance's F1-F4 (commit 297cdba4). The next window flies the
+same kit with three changes (`dry3/` on the stand-in, every step through 3b passing):
+- step 3 trims with the switch held (`--press-s` 0.05), not at a 60 s pace, and passes only if the raw
+  effort at the clear is inside 5% and nothing rises the other way for 30 s (F2);
+- step 3b runs the trim back by DREF at `--fast-ratio-s` 0.1 per second, a brisk rate, with the same pass;
+- step 5 releases at the 20% raise limit and passes at **at most 5 deg of pitch rise in the first 2 s**,
+  hands off. That line is this kit's own criterion, written before the flight: AC 25.1329-1C defines a
+  minor transient in words only (para 27b(1), Appendix B). If the SR22 exceeds it, the limit comes down
+  before Bill is asked to accept it.
+
 ## The X-Plane session: the kit
 
 The definition of done, flown on our autopilot: the standing ArduPlane SITL

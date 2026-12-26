@@ -56,6 +56,12 @@ ap.add_argument("--run-pct", type=float, default=40.0,
                 help="the trim run nose up stops when the servo holds this much nose down")
 ap.add_argument("--release-pct", type=float, default=20.0,
                 help="step 5 releases at this effort nose down")
+ap.add_argument("--press-s", type=float, default=0.05,
+                help="trim presses this often: held switch (xp2 at 0.2 s gave 0.007/s)")
+ap.add_argument("--fast-ratio-s", type=float, default=0.1,
+                help="step 3b's trim run back, ratio per second, by DREF")
+ap.add_argument("--pass-rise-2s", type=float, default=5.0,
+                help="step 5 passes with at most this pitch rise in the first 2 s (own criterion)")
 ap.add_argument("--no-panel", action="store_true",
                 help="dry run: APCMD over netfix, as the panel writes it, no frames")
 a = ap.parse_args()
@@ -411,8 +417,10 @@ def release(label):
     after = pitch_window(8.0)
     rise = max(p for _t, p in after) - base
     within1 = max(p for t, p in after if t - after[0][0] <= 1.0) - base
+    within2 = max(p for t, p in after if t - after[0][0] <= 2.0) - base
     rec = dict(label=label, effort_pct=e, trim_ratio=round(trim0, 3), pitch_before=round(base, 2),
                max_rise_8s=round(rise, 2), max_rise_1s=round(within1, 2),
+               max_rise_2s=round(within2, 2),
                src=src, disconnected=off, after=after)
     summary["releases"].append(rec)
     say("RELEASE", label, {k: v for k, v in rec.items() if k != "after"})
@@ -491,7 +499,7 @@ try:
 
     # 2. A trim run nose up in cruise: the servo holds nose down.
     t_run, n0, e0 = time.time(), TRIM["count"], effort()
-    trim_toward(lambda: effort() <= -a.run_pct, TRIM_UP, 0.2, 90, "trim run nose up")
+    trim_toward(lambda: effort() <= -a.run_pct, TRIM_UP, a.press_s, 90, "trim run nose up")
     presses = TRIM["count"] - n0
     event("trim run done", trim=round(xp(XP_REFS[0]), 3), effort=effort(), presses=presses,
           by=TRIM["by"])
@@ -503,16 +511,19 @@ try:
          engaged=r("APENG"))
     frame("2_ap_trim_nose_down")
 
-    # 3. Trimmed by the caution alone, until it clears: presses spaced so the
-    #    run back would take about 60 s, as a pilot trims in steps and waits.
-    every = max(0.2, min(2.0, 60.0 / max(presses, 1)))
+    # 3. Trimmed by the caution alone, until it clears, the switch held
+    #    (Safety and Compliance F2: a 60 s pace hid the slow filter's lag).
+    every = a.press_s
     event("trimming by the caution", every_s=round(every, 2))
     t_trim = time.time()
     cleared = trim_toward(lambda: r("APTRIM") == "0", TRIM_DOWN, every, 240,
                           "trimmed nose down until AP TRIM goes out")
     off_cas = until(lambda: not on_cas("APTRIMDN"), 3, "off the CAS list")
-    step("3. trimming clears it", cleared and off_cas, s=round(time.time() - t_trim, 1),
-         effort=effort(), trim=round(xp(XP_REFS[0]), 3), engaged=r("APENG"))
+    e_clear = effort()
+    stays = steady(lambda: r("APTRIM") == "0", 30.0, 32.0, "nothing rises the other way for 30 s")
+    step("3. trimming clears it", cleared and off_cas and abs(e_clear) < 5.0 and stays,
+         s=round(time.time() - t_trim, 1), effort_at_clear=e_clear,
+         trim=round(xp(XP_REFS[0]), 3), engaged=r("APENG"))
     frame("3_cleared")
 
     # 4. The disconnect after it clears: no pitch-up.
@@ -526,13 +537,36 @@ try:
         fail("AP did not engage again after step 4: %s" % (fmode(),))
     steady(lambda: abs(num("VS")) < 200, 5.0, 60, "ALT settled after re-engage")
 
+    # 3b. F2 at a brisk rate: a trim run up again, then back by DREF at
+    #     --fast-ratio-s until it clears; the raw effort then, and 30 s more.
+    trim_toward(lambda: effort() <= -a.run_pct, TRIM_UP, a.press_s, 90, "trim run nose up again")
+    until(lambda: r("APTRIM") == "2", 25, "AP TRIM again")
+    t_fast, last = time.time(), time.time()
+    while r("APTRIM") != "0" and time.time() - t_fast < 60:
+        check_stop()
+        now = time.time()
+        ratio = xp(XP_REFS[0])
+        if ratio == ratio:
+            dref(XP_REFS[0], max(-1.0, ratio - a.fast_ratio_s * (now - last)))
+        last = now
+        time.sleep(0.1)
+    e_fast = effort()
+    stays = steady(lambda: r("APTRIM") == "0", 30.0, 32.0, "nothing rises the other way for 30 s")
+    step("3b. a brisk trim run clears it near zero, no hunting",
+         r("APTRIM") == "0" and abs(e_fast) < 5.0 and stays, effort_at_clear=e_fast,
+         s=round(time.time() - t_fast, 1), trim=round(xp(XP_REFS[0]), 3))
+    trim_to_zero(60.0)
+    steady(lambda: abs(num("VS")) < 200, 5.0, 60, "ALT settled before step 5")
+
     # 5. The limit: released at about --release-pct nose down, at once,
     #    before the hold runs out (an unannounced release at the limit).
     trim_toward(lambda: effort() <= -a.release_pct, TRIM_UP, 0.3, 60,
                 "trimmed to %.0f%% nose down" % a.release_pct)
     rec = release("at the raise limit, unannounced")
-    step("5. measured: a release at the raise limit", rec["disconnected"],
-         max_rise_1s=rec["max_rise_1s"], max_rise_8s=rec["max_rise_8s"],
+    step("5. a release at the raise limit: at most %.0f deg in 2 s" % a.pass_rise_2s,
+         rec["disconnected"] and rec["max_rise_2s"] <= a.pass_rise_2s,
+         max_rise_1s=rec["max_rise_1s"], max_rise_2s=rec["max_rise_2s"],
+         max_rise_8s=rec["max_rise_8s"],
          effort=rec["effort_pct"], aptrim_at_release=r("APTRIM"))
     if not engage_all(lvl=True):
         fail("LVL did not engage after step 5: %s" % (fmode(),))
