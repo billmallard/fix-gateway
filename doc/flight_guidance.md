@@ -266,9 +266,8 @@ names wait for Bill's FIX-key ruling (D10). Background: maos-workspace
 
 The attitude command moves from the `ATT` line to one float key per axis, `ILPCMD` (pitch) and
 `ILRCMD` (bank), tol 300 ms, written by the guidance computer only. `ILTCMD` (throttle) and
-`ILYCMD` (yaw) are reserved, and the inner loop reports the axes it is flying on `ILAXES`.
-`ILCMD` keeps the events: `ENG`, `DISENG` and the targets. The table is in
-`doc/inner_loop_keys.md`, "The attitude keys".
+`ILYCMD` (yaw) are reserved in prose (3.6.2). `ILCMD` keeps the events: `ENG`, `DISENG` and the
+targets. The table is in `doc/inner_loop_keys.md`, "The attitude keys".
 
 Why separate floats and not one line with named fields (`ATT P=-2.5 B=12.0`):
 
@@ -277,17 +276,26 @@ Why separate floats and not one line with named fields (`ATT P=-2.5 B=12.0`):
   every reader (the provider, the monitors, a recorder) sees the same age.
 - **CAN-FIX.** D1 exists so that the inner loop can be a box on CAN-FIX (ILOOP6). A float is one
   CAN-FIX frame. Text goes four characters to a frame (the Flight ID, CHAR[4] over two indexes:
-  `src/fixgw/plugins/canfix/xpdr.py`), so an `ATT` line is five frames, at 10 Hz.
+  `src/fixgw/plugins/canfix/xpdr.py`), so an `ATT` line is five frames, at 10 Hz. Which parameter
+  carries each key is ILOOP6's choice: the spec's Flight Director Pitch Command and Roll Command
+  (402 and 403, INT deg), or a new parameter, which is an upstream spec change and Bill's.
 - **Room for an axis.** Throttle or yaw is one more key. A provider that does not know it never
   reads it, and no grammar changes.
-- **The cost** is three keys for Bill's ruling, and pitch and bank arriving as two writes. They are
-  written in the same cycle, so a provider sees at worst one cycle's skew, 0.1 s.
+- **The cost** is two keys for Bill's ruling, and pitch and bank arriving as two writes. They are
+  written in the same cycle, `ILPCMD` first, then `ILRCMD`. A provider takes the pair on the
+  `ILRCMD` write, never on each callback, so it never flies a half-updated pair.
 
 **Rate and age.** The guidance computer writes both keys every 10 Hz law cycle while engaged or
 engaging, and only from a cycle whose laws ran on fresh inputs. A provider flies the newest value.
 At tol (0.3 s, three cycles missed) the value is old: it flies the last one and says so on
 `ILMSG`. At `ATT_LOSS_S` (1.0 s, unchanged) it lets go, "Commands stopped". **So the worst-case age
-of a command flown is 1.0 s**, the same as the clutch driver's timeout (9.5). With no command to
+of a command flown is 1.0 s**, the same as the clutch driver's timeout (9.5). The tol gives every
+reader one old flag; the release is computed from the keys' age once, in the shared
+`fixgw.inner_loop.InnerLoop`, which replaces X-Plane's own timer (`plugins/xplane/inner.py`) and
+which ATTAP1 inherits. A command that reads bad counts as old: the database refuses a non-finite
+write, and the item keeps its last value with the bad flag (`database.py`, NANKEY1). On a CAN-FIX
+box (ILOOP6) the age is the box's own receive time, not the gateway database's. Either key past
+`ATT_LOSS_S` lets go of both axes, since `ENG` engages them together (3.6.2). With no command to
 give (an input lost, no `TAS`), the guidance computer writes none, and the provider lets go: that
 is the same path on purpose.
 
@@ -300,10 +308,13 @@ that cannot hold 10 Hz writes no command.
 
 #### 3.6.2 Room for throttle and yaw
 
-Throttle (`ILTCMD`) and yaw (`ILYCMD`) are named and reserved. Each would have a word of its own in
-`ILCAPS` (3.6.3), an engaged state of its own in `ILAXES`, and `ENG T` and `DISENG T` of its own on
-`ILCMD`. **`ENG` alone engages pitch and roll only**. A provider that flies pitch and roll is
-complete. What `ILTCMD` carries (a lever position, or a speed for a provider with its own energy
+Throttle (`ILTCMD`) and yaw (`ILYCMD`) are reserved in prose only: nothing in the register or the
+checker enforces a reservation, and a later mint comes through 9.1 anyway. Each would bring a word
+of its own in `ILCAPS` (3.6.3), `ENG T` and `DISENG T` of its own on `ILCMD`, and a per-axis
+engaged state. **`ENG` alone engages pitch and roll only**, together, and `ILENG` says both are
+engaged. So until a third axis exists, a per-axis engaged key would say exactly what `ILENG` says;
+it is minted with `ILTCMD`, by the item that builds throttle, which also defines `ILENG` from it in
+the shared `InnerLoop`. A provider that flies pitch and roll is complete. What `ILTCMD` carries (a lever position, or a speed for a provider with its own energy
 law) is for the item that builds it. **No law in the guidance computer may assume a throttle**:
 every mode is complete in the left column below, and an autothrottle only adds the right one.
 
@@ -314,7 +325,7 @@ every mode is complete in the left column below, and an autothrottle only adds t
 | IAS (not built; ILOOP5) | Pitch holds the speed. The power is what the pilot set | Pitch holds the speed; throttle goes to a set climb or descent power |
 | LVL | Pitch to `VS 0`, then `ALT`. The power is the pilot's | The same pitch; throttle holds the speed at engage, inside FGCSPD's limits |
 | ROL, HDG, NAV | No throttle | No throttle |
-| Throttle axis lost | | `T` leaves `ILAXES`. The mode stays on, flown as the left column, with a caution. Pitch and roll stay engaged |
+| Throttle axis lost | | Throttle disengages alone. The mode stays on, flown as the left column, with a caution. Pitch and roll stay engaged |
 
 #### 3.6.3 Provider levels, per axis, in `ILCAPS`
 
@@ -323,14 +334,17 @@ every mode is complete in the left column below, and an autothrottle only adds t
 | Level | Words | What the provider takes | Examples |
 |---|---|---|---|
 | Attitude (the default) | `PATT`, `RATT` | `ILPCMD`, `ILRCMD` | X-Plane's flight director entry (`xplane_inner`); ArduPlane in GUIDED through `SET_ATTITUDE_TARGET`; our own core (ILOOP2) |
-| Servo | `PSRV`, `RSRV` | a surface command: no key is minted | X-Plane's servo entry (XPB-036); a CAN-FIX smart servo |
 | Whole autopilot | `HDG`, `TRK` (roll); `ALT`, `VS`, `IAS` (pitch) | the targets on `ILCMD`, as today | ArduPlane through the MAVLink role today |
-| Reserved | `TATT`, `YATT` | `ILTCMD`, `ILYCMD` | none |
 
 - **The guidance computer picks per axis at engage**: attitude when offered, else the whole
-  autopilot. It never drives a servo-level provider: the attitude loop needs 50 Hz (3.6.1) and is
-  not in the gateway. A servo-only provider needs our core in front of it, and declaring `PSRV`
-  is how it says so. With neither level on an axis, the modes that need that axis leave `APCAPS`.
+  autopilot. It never drives a servo-level provider (X-Plane's servo entry, XPB-036; a CAN-FIX
+  smart servo): the attitude loop needs 50 Hz (3.6.1) and is not in the gateway. A servo-only
+  device does not hold the `IL*` claim; our core in front of it does, offering `PATT,RATT`
+  (3.6.5). So no servo word is minted. With neither level on an axis, the modes that need that
+  axis leave `APCAPS`.
+- **No word without a key.** `TATT` and `YATT` stay out of `ILCAPS`'s vocabulary, in code
+  (`inner_loop.CAPS`) and in 9.1, until `ILTCMD` and `ILYCMD` exist, so no provider can offer a
+  word with no key behind it.
 - **The level is fixed while engaged.** A change of provider (another holder of the `IL*` claim)
   or of the level offered on an engaged axis is an `AUTO` disconnect, "Inner loop changed". It is
   never a hand-over mid-flight: the laws flying the airplane would change under the pilot.
@@ -379,8 +393,12 @@ Four jobs, and **a change of autopilot provider touches only the fourth**: (1) s
 and navigator, the `nav`, `com`, `adf`, `xpdr`, `audio`, `steer` and `crossfill` blocks; (4) the
 provider, one of X-Plane's own autopilot (`commands: true`, the bench's `xplane`), X-Plane's servos
 as our inner loop (`xplane_inner`, `attitude`), or neither (`ours`). The claims of section 8 keep
-it to one, and the bench switch writes only job 4's lines. The pegged VOR needle of 2026-12-25 was
-job 4 switching job 2 off. XPSYNC2's guard, that X-Plane's own dials cannot move the airplane under
+it to one, and the bench switch writes only job 4's lines. Job 4 is selected in three places, not
+one: the `XPLANE_INNER` preference, `mavlink.yaml` `inner_loop:`, and `xplane.yaml` `autopilot:`
+(with `commands:` once XPSYNC1 lands); the bench positions are one table
+(`tools/sitl_bench/sitlbench.py`). The pegged VOR needle of 2026-12-25 was job 4 switching job 2
+off, and `connections/xplane_inner.yaml` on `dev` still says to turn the `autopilot:` block off,
+which job 2 being on in `attitude` contradicts: XPSYNC2 changes it. XPSYNC2's guard, that X-Plane's own dials cannot move the airplane under
 the flight director override, is the check that job 2 is safe beside `xplane_inner`.
 
 #### 3.6.7 The bench
@@ -1114,8 +1132,19 @@ bounded in altitude by item 1 and in rate by item 2, and nothing more.
 **The simulator exemption.** ATTX1 lets a provider that declares itself a simulator's
 (`SIMULATOR = True`) skip the "Monitor not independent" refusal (7.2), because there the airplane,
 its servos and the sensors are one program. Claude made that change; Bill did not rule it.
-ATTKEYS1 ties it to the register: the exemption holds only for a holder that is a `sim` writer of
-the `IL*` keys in `writers.yaml`, so no provider that can drive a servo can claim it.
+Safety and Compliance and Architecture reviewed it on fix-gateway#777 and accept it for simulators,
+on the conditions below; it needs no risk acceptance from Bill, who can still overrule it.
+Nothing in `src/` reads `writers.yaml` at run time, and the register must not become run-time
+config (a bench edit would grant the exemption), so ATTKEYS1 makes the tie a CI check:
+
+- **Per monitored key, not the whole check.** The refusal is waived for a monitored key only
+  where that key's own writer is a `sim` writer (`ROLL` from `xplane`). A simulator provider
+  beside a non-sim attitude source is still checked. Today's code (`computer.py` `_sim_inner`)
+  skips the whole check on the class attribute; ATTKEYS1 narrows it.
+- **A `tests/arch` check.** Every class that sets `SIMULATOR = True` lives in a module the
+  register lists only as `sim:` on the keys it writes, in no `writers:` list, and that opens no
+  serial, CAN or MAVLink output. The run time keeps the class attribute.
+- **The log line and status text stay**, so the skip is never silent.
 
 ## 10. ArduPilot: its code of conduct, and its licence
 
@@ -1231,7 +1260,7 @@ SITLNAV1, FGCMON, FGCFD, FGCSPD, FGCDISC; FGCSRC after SITLNAV1.
 | **FGCSPD** (fix-gateway#623) | M | Under- and over-speed protection in VS, capture, IAS, ALT and LVL, from the configured V-speeds, cross-checked against groundspeed with wind or `AOA`, and annunciation only when they disagree (section 9.7) | Reads the V-speed configuration keys, `GS`, `WINDSPD`, `WINDDIR` and `AOA`; new CAS entries from one new key, `APSPD` | THR0, FGCMON |
 | **FGCDISC** | M | The bench gate of section 9.10 on AFC6b's bench servo: the clutch driver's two-stream release (9.5), the clutch-power sense (9.8), the out-of-trim answer D8 picks (9.9), the fail-to-release relay (9.2), and the preflight test (9.3) | Hardware on the agents' bench. Probably two keys: the clutch-power sense and the guidance heartbeat, if it goes over the bus rather than a line; each needs a 9.1 block and Bill's FIX-key ruling | AFC6b (fix-gateway#372), FGCMON |
 | **ILOOP2 to ILOOP6** | | Our own inner loop (D7): `doc/own_inner_loop.md` section 9 lists the items, as rescoped by ATTSEAM1 | | ILOOP1, ATTSEAM1 |
-| **ATTKEYS1** | M | The attitude keys (3.6.1) and `ILCAPS`'s per-axis words (3.6.3); `ENG`/`DISENG` per axis; the level picked at engage, and the disconnect on a change; the bounds of 9.11 item 1 in `InnerLoop`; the attitude mistrack row (9.11 item 4); the stand-in at both levels; `xplane_inner` moved to the keys and `ATT` retired from `ILCMD`; the simulator exemption tied to the register | Three new keys (`ILPCMD`, `ILRCMD`, `ILAXES`) and two reserved, each one writer, with a roadmap 9.1 amendment (Architecture, ORG-019) | D10, ATTSEAM1 |
+| **ATTKEYS1** | M | The attitude keys (3.6.1) and `ILCAPS`'s `PATT`/`RATT` (3.6.3); the level picked per axis at engage, and the disconnect on a change; the release from the keys' age, once, in `InnerLoop`, either key letting go of both (with a test that stops one key only); the pair taken on the `ILRCMD` write; the bounds of 9.11 item 1 in `InnerLoop`; the attitude mistrack row (9.11 item 4); the stand-in at both levels; `xplane_inner` moved to the keys and `ATT` retired from `ILCMD`; the new meanings of `ILENG`, `ILROLL`, `ILPITCH` in `writers.yaml` and `inner_loop.py`; the simulator exemption per key, with its `tests/arch` check (9.11) | Two new keys (`ILPCMD`, `ILRCMD`), `writers: [guidance]` and no `sim` writer, with a roadmap 9.1 amendment (Architecture, ORG-019); `ILTCMD` and `ILYCMD` reserved in prose | D10, ATTSEAM1 |
 | **ATTLAW1** (fix-gateway#772) | M | The vertical law tuned through an attitude loop: the rate held while the speed changes, a large error settling, the capture's lag per provider, the bank's margin | Inside `laws.py`; no key | ATTX1 |
 | **ATTLAW2** | M | Steps 1 and 2's protections into the guidance computer (3.6.4): every anti-windup clamp, the ALT entry clamp, the air-data response check, the recovery's unload-roll-pull order and its 0.5 g | Inside the guidance plugin; no key | ATTLAW1, ATTKEYS1 |
 | **ATTAP1** | M | ArduPlane as an attitude provider: `SET_ATTITUDE_TARGET` in GUIDED from the MAVLink role, its `GUIDED_TIMEOUT` fallback confirmed in SITL, the 9.11 limits, FGCCI at both levels (the descent after a hold is expected to pass at attitude level) | The MAVLink role offers `PATT,RATT`; no key | ATTKEYS1 |
@@ -1291,7 +1320,7 @@ card on that row's issue, with this section as the record.
 | D7 | Keep ArduPlane, or build our own inner loop? | **Ruled 2026-12-25: build our own now**, pitch first, simulator only, judged like for like against ArduPlane pitch-only (section 11, `doc/own_inner_loop.md`) | ILOOP1 (fix-gateway#720) |
 | D8 | How is out-of-trim at an automatic release handled: an auto-trim servo, out-of-trim sensing with an `AP TRIM` caution, or a stated unbounded transient for a first slice? | Out-of-trim sensing with the caution (9.9) | FGCDISC |
 | D9 | Move the inner-loop seam from targets to commanded pitch and bank? | **Ruled 2026-12-26: yes**, "and leave room for future optional throttle control" (Bill, in session). It amends D1's vocabulary, not its principle. Section 3.6; the design record is ATTSEAM1 (fix-gateway#757), with section 9.11 | ATTX1 (the first slice), ATTSEAM1 |
-| D10 | Mint `ILPCMD`, `ILRCMD` and `ILAXES`, and reserve `ILTCMD` and `ILYCMD`? (A FIX-key change) | Yes: the command is a stream with an age, one CAN-FIX frame per axis, and an axis is one more key (3.6.1) | ATTSEAM1, by card |
+| D10 | Mint `ILPCMD` and `ILRCMD`, and reserve `ILTCMD` and `ILYCMD` in frozen decision (g)? (A FIX-key change) | Yes: the command is a stream with an age, one CAN-FIX frame per axis, and an axis is one more key (3.6.1) | ATTSEAM1, by card |
 
 The scope ruling the backlog item names (Bill deferred the guidance computer to its own brief) is
 this document.
