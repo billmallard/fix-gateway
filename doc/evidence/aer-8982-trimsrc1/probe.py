@@ -1,4 +1,4 @@
-"""AER-8982 (TRIMSRC1): X-Plane's trim run stop to stop, and the keys after it.
+"""AER-8982 (TRIMSRC1): X-Plane's trim, both ways and to both stops, on the keys.
 
 One process on the Beelink, beside the bench's own stack: this fix-gateway
 branch's database and xplane plugin (the trim adapter, a few context
@@ -6,23 +6,21 @@ datarefs, no other adapter) on a spare udp_in. The bench's fixgw, its config,
 its checkouts and pyEfis are not touched. The GPS steering adapter is left
 out, so this gateway never writes override_gps.
 
-Once the sim has flown for 30 s with the trim keys fresh (the driver's
-autopilot engages in the first seconds), each
-axis is run with X-Plane's own trim commands (``sim/flight_controls/...``, the
-pilot's trim switch), roll and yaw first, pitch last:
+Once the sim has flown for 5 s with the trim keys fresh, each axis, pitch
+first, is checked in two halves that together fit in about 12 s, because a
+session may end 90 s after it starts (run 1, 2026-12-26):
 
-- the positive command until the key reaches its stop (or stops moving for
-  3 s, or 90 s pass), a 1 s dwell;
-- the negative command the same way, a 1 s dwell;
-- the sim's starting ratio written back by DREF, and the key seen there.
+- **Direction:** X-Plane's own trim commands (``sim/flight_controls/...``,
+  the pilot's trim switch) for 3 s each way. X-Plane runs its trim slowly by
+  command (about 1 percent of travel a second over UDP in run 1), so a run
+  stop to stop would take minutes. The step passes when the key moved at
+  least 1 the way the command says, without reversing.
+- **Range:** the trim dataref written to 1 and then to -1 by DREF, a 1 s
+  dwell each. The step passes when the key reads 100 and -100 (within 0.5).
+- The sim's starting ratio is then written back, and the key seen there.
 
-If a command does not move the trim at all, the axis is then ramped by DREF
-instead, -1 to 1 in steps of 0.1, and each step's key checked: that shows the
-scale and the axis, though not the sim's own sense of "up".
-
-A step passes when the key went the way the command says, and reached within
-5 of the stop. The run of an axis stops early, and the trim is put back, if
-pitch leaves +/-15 deg or VS +/-1500 fpm. After STOP (the session's end) the
+An axis stops early, and the trim is put back, if pitch leaves +/-15 deg or
+VS +/-1500 fpm. After STOP (the session's end) the
 log runs on until the keys read old, X-Plane having quit, or 90 s pass.
 
 Writes keys.csv (10 Hz), steps.jsonl and probe.log under <outdir>.
@@ -154,23 +152,22 @@ def upset():
 
 
 # (axis key, dataref, positive command, negative command)
-AXES = (("TRIMR", "sim/cockpit2/controls/aileron_trim",
+AXES = (("TRIMP", "sim/cockpit2/controls/elevator_trim",
+         "sim/flight_controls/pitch_trim_up", "sim/flight_controls/pitch_trim_down"),
+        ("TRIMR", "sim/cockpit2/controls/aileron_trim",
          "sim/flight_controls/aileron_trim_right", "sim/flight_controls/aileron_trim_left"),
         ("TRIMY", "sim/cockpit2/controls/rudder_trim",
-         "sim/flight_controls/rudder_trim_right", "sim/flight_controls/rudder_trim_left"),
-        ("TRIMP", "sim/cockpit2/controls/elevator_trim",
-         "sim/flight_controls/pitch_trim_up", "sim/flight_controls/pitch_trim_down"))
+         "sim/flight_controls/rudder_trim_right", "sim/flight_controls/rudder_trim_left"))
 
 
-def run(key, command, sign):
-    """Press ``command`` at 10 Hz until ``key`` reaches the stop on ``sign``'s
-    side, stops moving for 3 s, or 90 s pass. Returns (start, end, monotonic,
-    why)."""
+def run(key, command, sign, limit_s=3.0):
+    """Press ``command`` at 10 Hz for ``limit_s``, or until ``key`` reaches
+    the stop on ``sign``'s side. Returns (start, end, monotonic, why)."""
     global phase
     phase = command.rsplit("/", 1)[1]
     start = rd(key)[0]
-    prev, moved_at, t_start, mono = start, time.time(), time.time(), True
-    why = "stop"
+    prev, t_start, mono = start, time.time(), True
+    why = "time"
     while tick():
         if upset():
             why = "upset"
@@ -183,37 +180,25 @@ def run(key, command, sign):
         v = rd(key)[0]
         if (v - prev) * sign < -0.5:
             mono = False
-        if abs(v - prev) > 0.05:
-            moved_at = time.time()
         prev = v
         if v * sign >= 99.5:
+            why = "stop"
             break
-        if time.time() - moved_at > 3.0:
-            why = "no movement for 3 s"
-            break
-        if time.time() - t_start > 90:
-            why = "90 s"
+        if time.time() - t_start > limit_s:
             break
     return start, rd(key)[0], mono, why
 
 
-def ramp(key, path):
-    """Write the trim dataref from -1 to 1 in steps of 0.1 and check the key
-    at each: the scale and the axis, when the commands do nothing."""
+def to_stop(key, path, ratio):
+    """Write the trim dataref to ``ratio`` (a stop) and read the key after a
+    1 s dwell."""
     global phase
-    phase = f"ramp {key}"
-    bad = []
-    for i in range(-10, 11):
-        if upset() or not tick():
-            bad.append("stopped")
-            break
-        for _ in range(3):
-            dref(path, i / 10)
-            dwell(0.1)
-        dwell(0.5)
-        if abs(rd(key)[0] - i * 10) > 1:
-            bad.append((i / 10, round(rd(key)[0], 2)))
-    step(f"{key} ramp by DREF", not bad, key=key, misses=bad)
+    phase = f"DREF {key} {ratio:+.0f}"
+    for _ in range(5):
+        dref(path, ratio)
+        dwell(0.2)
+    dwell(1.0)
+    return rd(key)[0]
 
 
 def dwell(s):
@@ -228,7 +213,7 @@ try:
     while tick():
         if fresh() and rd("IAS")[0] > 60:
             ok_since = ok_since or time.time()
-            if time.time() - ok_since > 30:
+            if time.time() - ok_since > 5:
                 break
         else:
             ok_since = None
@@ -240,18 +225,24 @@ try:
             if not tick():
                 break
             ratio0 = rd(key)[0] / trim.SCALE
+            upset_seen = False
             for command, sign in ((plus, 1), (minus, -1)):
                 s, e, mono, why = run(key, command, sign)
                 step(f"{key} {command.rsplit('/', 1)[1]}",
-                     mono and e * sign >= 95 and why == "stop",
+                     mono and (e - s) * sign >= 1 and why != "upset",
                      key=key, start=round(s, 2), end=round(e, 2),
                      monotonic=mono, why=why)
-                dwell(1.0)
                 if why == "upset":
+                    upset_seen = True
                     break
-                if why == "no movement for 3 s" and abs(e - s) < 0.5:
-                    ramp(key, path)
-                    break
+            if not upset_seen:
+                for ratio in (1.0, -1.0):
+                    got = to_stop(key, path, ratio)
+                    step(f"{key} at the {ratio:+.0f} stop by DREF",
+                         abs(got - ratio * trim.SCALE) <= 0.5,
+                         key=key, want=ratio * trim.SCALE, got=round(got, 2))
+                    if upset():
+                        break
             phase = f"restore {key}"
             for _ in range(5):
                 dref(path, ratio0)

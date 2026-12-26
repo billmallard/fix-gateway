@@ -11,23 +11,37 @@ One process on the Beelink, beside the bench's own stack, not instead of it:
 - `probe.py`: this branch's database and xplane plugin, with only the trim
   adapter (no GPS steering, so it never writes `override_gps`), on `udp_in`
   49034 and no netfix. The bench's fixgw, its config, its checkouts and pyEfis
-  are not touched, and nothing restarts. Once the sim has flown 30 s with the
-  keys fresh, it runs each axis with X-Plane's own trim commands
-  (`sim/flight_controls/aileron_trim_right` and `_left`, `rudder_trim_right`
-  and `_left`, `pitch_trim_up` and `_down`) at 10 Hz. Each runs to the stop on
-  one side, then to the other, and the sim's starting ratio is then written
-  back. Roll and yaw go first, pitch last. An axis stops early, with its trim
-  put back, if pitch leaves +/-15 deg or VS +/-1500 fpm. If a command does not
-  move the trim at all, the axis is ramped by DREF instead. Then the probe
-  cancels its own subscriptions, so the sim goes silent for this gateway, and
-  checks that the keys go old and come back.
+  are not touched, and nothing restarts. Once the sim has flown 5 s with the
+  keys fresh, it checks each axis, pitch first, in about 12 s:
+  - **direction:** X-Plane's own trim commands
+    (`sim/flight_controls/pitch_trim_up` and `_down`, `aileron_trim_right`
+    and `_left`, `rudder_trim_right` and `_left`) for 3 s each way. Each must
+    move the key at least 1 the way the command says, without reversing.
+  - **range:** the trim dataref written to 1 and then -1 by DREF. The key must
+    read 100 and -100.
+  - the sim's starting ratio is written back.
+  An axis stops early, with its trim put back, if pitch leaves +/-15 deg or
+  VS +/-1500 fpm. Then the probe cancels its own subscriptions, so the sim
+  goes silent for this gateway, and checks that the keys go old and come
+  back.
+
+  Why not stop to stop by command: X-Plane runs its trim slowly by UDP
+  command (run 1: about 1.4 percent of travel a second), so a full run would
+  take minutes per axis. A session may end 90 s after it starts, as run 1 did.
 
 `session.sh` is the `sim_follow.py` start/stop hook. `profile.yaml` is the
 sim-bench flight: V27 from 3 nm before HENER at 7,000 ft, en route only, so
 the driver sends no autopilot command after it engages.
 `fake_xplane.py` is a stand-in sim for dry runs only. It is not evidence of
-X-Plane's behaviour. With `--no-cmnd` it ignores the commands, to dry-run the
-ramp.
+X-Plane's behaviour. With `--no-cmnd` it ignores the commands.
+
+## The runs
+
+| Run | Session | UTC | Result |
+|---|---|---|---|
+| `run1/` | `43ab26553372` | 2026-12-26 05:01 | Cut short. The session errored after 95 s, `autopilot did not couple: servos=1.0 hmode=1.0`, which every profile session hit that night. What it showed: X-Plane answered from 05:02:38. `TRIMP` read 23.9 in cruise, the SR22's nose-up cruise trim. Under `aileron_trim_right`, `TRIMR` went from 0 to 11.54 in about 8 s, rising the whole time. At about 05:03:19 the sim went silent and all three keys read old within a second. Every step after that failed on a silent sim. |
+
+That run had the old probe: a 30 s wait, then each command run stop to stop.
 
 ## Output
 
