@@ -77,7 +77,7 @@ and retires `ATT`.
 
 | Key | Type | tol (ms) | Writer | Meaning |
 |---|---|---|---|---|
-| `ILPCMD` | float, deg, -30 to +30 | 300 | the guidance computer | The pitch to fly, nose up positive, as `PITCH`. Written every 10 Hz cycle while engaged or engaging, only from a cycle whose laws ran on fresh inputs, before `ILRCMD` |
+| `ILPCMD` | float, deg, -30 to +30 | 300 | the guidance computer | The pitch to fly, nose up positive, as `PITCH`. Written every 10 Hz cycle while engaged or engaging, only from a cycle in which every input the law reads was sampled no more than 0.2 s before (3.6.1), before `ILRCMD` |
 | `ILRCMD` | float, deg, -60 to +60 | 300 | the guidance computer | The bank to fly, right wing down positive, as `ROLL`. Written after `ILPCMD`, in the same cycle; a provider takes the pair on this write |
 
 `ILTCMD` (throttle) and `ILYCMD` (yaw) are reserved in prose only, with `ENG T` and `DISENG T`
@@ -96,7 +96,9 @@ axes, "Commands stopped": the worst-case age flown is 1.0 s.
 - `ILENG`: from "engaged and flying our targets, and only ours" to "pitch and roll engaged, each at
   the level the guidance computer picked, on our commands or targets only".
 - `ILROLL`, `ILPITCH`: from "the bank and pitch the inner loop asks its own controller for" to
-  "the bank and pitch as flown, after the provider's limits", so a clip shows.
+  "the bank and pitch as flown, after the provider's limits", so a clip shows. At attitude level
+  the provider writes them every cycle it flies, at 10 Hz or faster: the guidance computer's
+  anti-windup reads them (`doc/flight_guidance.md` 3.6.4).
 
 Every reader and writer of these keys is in fix-gateway (pyEfis has one doc mention,
 `docs/safety/fha_avionics_stack.md`; makerplane-data has none), so the change releases as one and

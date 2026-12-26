@@ -19,15 +19,19 @@ below disagree with this one, this one holds.
 
 - **Steps 1 and 2 of section 3 move to the guidance computer.** The target-to-rate law and the
   rate-to-pitch law, with its flight-path integral, are the guidance computer's laws, so the bars
-  and the autopilot are one law (3.6.4). ATTLAW1 (fix-gateway#772) tunes them; ATTLAW2 moves
-  their protections: every anti-windup clamp, the ALT entry clamp, the air-data response check
-  of section 4, and the recovery's unload-roll-pull order. Their text stays here as the design
-  those rows build from.
+  and the autopilot are one law (3.6.4). Step 2 moves in its absolute form, so its gain stays
+  ours whoever the provider is (`doc/flight_guidance.md` 3.6.4). ATTLAW1 (fix-gateway#772) tunes
+  them; ATTLAW2 moves their protections: every anti-windup clamp (back-calculated from `ILPITCH`
+  across the bus), the ALT entry clamp, step 1's slews, and the recovery's unload-roll-pull order.
+  It **adds** section 4's air-data response check to the guidance computer; the core keeps its own
+  (below). Their text stays here as the design those rows build from.
 - **The core is step 3, in pitch and in roll**: a commanded attitude to a surface, its limits
   (section 4's table, the AOA limit), its recovery limits, the bumpless engage, and `ILPEFF` for
   `AP TRIM` (section 5). It reads `ILPCMD` and `ILRCMD` and offers `PATT,RATT`. The turn-rate law
-  of section 6 moves to the guidance computer's `fd_roll`; the core keeps only the aileron law and
-  the clamped `q_turn` and `de_turn`.
+  of section 6 (AERO 12a) moves to the guidance computer as written, replacing `fd_roll`'s fixed
+  gain; the core keeps only the aileron law and the clamped `q_turn` and `de_turn`. Section 4's
+  recovery band is +0.5 / -0.3 g about 1 g wings-level, and the normal band is about
+  `1/cos(phi)` only up to the 60 deg where `q_turn` goes to 0 (AERO on #777).
 - **Both axes in the first slice, and no ArduPlane delegate.** The core drives X-Plane's servo
   entry, which takes a write only with X-Plane's servos off and then adds to the pilot's yoke
   (XPB-036). So nothing of X-Plane's or ArduPlane's can fly the other axis beside it. The roll
@@ -38,8 +42,9 @@ below disagree with this one, this one holds.
   by itself (XPB-036). The core flies against the standing force and reports it on `ILPEFF`,
   which is the aircraft's case too: no trim servo (D8, 9.9).
 - **Sensor losses** (section 4). Unchanged, except that a lost altitude or vertical speed also
-  stops the guidance computer's command. The core still disengages at once, "Air data lost": it
-  cannot hold the altitude bound of `doc/flight_guidance.md` 9.11 blind.
+  stops the guidance computer's command. The core keeps its air-data checks, the blend and the
+  response check, because the altitude and rate bounds of `doc/flight_guidance.md` 9.11 use its
+  own air data. It still disengages at once on "Air data lost": it cannot hold them blind.
 - **The tests.** CI flies the core through `ctypes` on ATTSIM1's model (fix-gateway#774), not
   JSBSim's c172, which stays for ILOOP3's second airframe. Section 8's session compares the core
   with X-Plane's servos (`attitude`) and, after ATTAP1, with ArduPlane at the same seam.
