@@ -103,6 +103,33 @@ start-b)  # run 2: phase B only, nothing staged (another issue held the bench cl
   phase B_wold1
   say "start-b done"
   ;;
+live-now)  # run 3: sessions error at ~90 s today, so no restart: fixgw is
+  # already running on dev with WOLD1 when X-Plane starts (the session-start
+  # handover case); probe as soon as LAT is fresh.
+  prov live-now
+  if [ -n "${2:-}" ]; then  # run 4: wait for OUR session, not any X-Plane feed
+    n=0
+    until [ "$(curl -s -m 8 http://10.110.10.167:8770/health | python3 -c 'import json,sys; print((json.load(sys.stdin).get("flying") or {}).get("id"))' 2>/dev/null)" = "$2" ]; do
+      n=$((n+1)); [ $n -gt 900 ] && { say "session $2 never flew"; exit 1; }; sleep 5
+    done
+    say "session $2 flying"; prov "live-now $2"
+  fi
+  git -C ~/src/fix-gateway merge-base --is-ancestor $FIX HEAD || { say "checkout lacks WOLD1"; exit 1; }
+  n=0
+  until case "$(lat)" in *";00000") true ;; *) false ;; esac; do
+    n=$((n+1)); [ $n -gt 600 ] && { say "no fresh LAT in 600 s"; exit 1; }; sleep 1
+  done
+  say "live: LAT fresh"
+  sleep 5
+  $PY "$D/probe.py" scan C_live-1 >> "$D/probe.jsonl"
+  $PY "$D/probe.py" handover C_live MAGVAR >> "$D/probe.jsonl"
+  $PY "$D/probe.py" flagonly C_live AOA >> "$D/probe.jsonl"
+  $PY "$D/probe.py" scan C_live-2 >> "$D/probe.jsonl"
+  say "LAT now $(lat)"
+  grab C_live
+  writers C_live
+  prov "live-now end"
+  ;;
 stop)
   if [ -f "$D/STAGED" ]; then
     sh "$D/bench-deploy.sh" --restore=fix-gateway --owner AVIONICS --issue AER-8931 > "$D/deploy-down.log" 2>&1
