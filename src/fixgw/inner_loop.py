@@ -354,6 +354,13 @@ class InnerLoop:
 
     NAME = None
     CAPS = ()
+    # What the guidance computer reads off the holder of the inner-loop keys
+    # (ATTLAW1), each measured on the inner loop's own airplane:
+    # ``CAPTURE_LAG_S``, its lag behind a moving altitude target, s (None:
+    # the guidance computer's default, unless its config states one), and
+    # ``BANK_OVERSHOOT``, the fraction of a commanded bank it flies past it.
+    CAPTURE_LAG_S = None
+    BANK_OVERSHOOT = 0.0
 
     def _open(self):
         self.msg, self.msg_until = "", 0.0
