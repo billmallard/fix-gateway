@@ -55,7 +55,7 @@ with another row.
 
 | Source | Where it writes | Keys | Its sensor | Shares | Validity it reports |
 |---|---|---|---|---|---|
-| ArduPilot flight controller (`mavlink`, `ahrs: true`) | `plugins/mavlink/Mav.py:290-298` (`ATTITUDE`); `Mav.py:363-365` (`GLOBAL_POSITION_INT.hdg`) | `ROLL`, `PITCH`, `YAW`, `ROT`; `HEAD` | The controller's IMU and compass, fused by its EKF, which is GPS-aided | **Its own GPS slot** (the same EKF, `Mav.py:312`). **The inner loop's attitude** (`ILAROLL`/`ILAPITCH` come from the same `ATTITUDE` message, `Mav.py:299-300`). A second telemetry UART of the same unit is the same sensor | None: every write is good (register `quality: none`). `HEAD` is **true**, not magnetic (register `HEAD` datum cell: "EKF yaw, referenced to true north; the catalog says magnetic") |
+| ArduPilot flight controller (`mavlink`, `ahrs: true`) | `plugins/mavlink/Mav.py:290-298` (`ATTITUDE`); `Mav.py:363-365` (`GLOBAL_POSITION_INT.hdg`) | `ROLL`, `PITCH`, `YAW`, `ROT`; `HEAD` | The controller's IMU and compass, fused by its EKF, which is GPS-aided | **Its own GPS slot** (the same EKF, `Mav.py:312`). **The inner loop's attitude** (`ILAROLL`/`ILAPITCH` come from the same `ATTITUDE` message, `Mav.py:299-300`). A second telemetry UART of the same unit is the same sensor | None: every write is good (register `quality: none`). `HEAD` was **true**, not magnetic, until ATTSRC2 (fix-gateway#724) added `MAGVAR`; it is now bad while `MAGVAR` is bad or failed |
 | OnSpeed Gen2 (`onspeed`, `attitude: true`) | `plugins/onspeed/__init__.py:44` (the group, off by default), `:275-278` | `PITCH`, `ROLL` | OnSpeed's own IMU | None with the controller | None: "they go out good" (`:268-273`); `fail` on port loss. **No heading** |
 | Stratux AHRS (`stratux`) | `plugins/stratux/__init__.py:263-267` | `PITCH`, `ROLL`, `HEAD`, `ALAT` | The Stratux AHRS board | **The Stratux's own GPS**: every attitude field is invalid without a fix (`:252-256`). That GPS is not a position slot (`doc/position_source.md`, "The sources") | Invalid fields are not written, so keys age old. `HEAD` reference unrecorded |
 | BNO055 (`rpi_bno055`) | `plugins/rpi_bno055/__init__.py:84-86` | `HEAD`, `ROLL`, `PITCH` | One MEMS chip fusing gyro, accelerometer and magnetometer | None | Calibration status only; the thread dies silently |
@@ -97,7 +97,8 @@ Position already has slots. Its sources are `gpsd` (`plugins/gpsd/__init__.py:64
    as they stand would report the magnetic variation as a miscompare: about
    12 deg where the X-Plane bench flies (xp3 read back 36.5 deg true against
    24.9 deg magnetic). This must be fixed before the heading comparison
-   (section 10, ATTSRC2).
+   (section 10, ATTSRC2). ATTSRC2 (fix-gateway#724) fixed it: mavlink now
+   writes the true heading plus `MAGVAR`.
 4. **No attitude source reports a meaningful validity flag** except CAN-FIX and,
    by going silent, Stratux. Automatic selection can act only on what the flags
    say (old, bad, failed, never written). A source that fails without saying so
