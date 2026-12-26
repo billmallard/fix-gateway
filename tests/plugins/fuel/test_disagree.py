@@ -273,6 +273,7 @@ def test_fuel_disagree_is_silent_on_a_failed_fuelqt(armed):
 @pytest.mark.parametrize("options", [{"disagree_gal": 3.0}, {"disagree_s": 60},
                                      {"disagree_gal": "three", "disagree_s": 60},
                                      {"disagree_gal": 0.0, "disagree_s": 60},
+                                     {"disagree_gal": 3.0, "disagree_s": 0},
                                      {"disagree_gal": 3.0, "disagree_s": -1}])
 def test_a_bad_setting_is_off_and_logged(database, tmp_path, caplog, options):
     g = Gateway(database, tmp_path, **options)

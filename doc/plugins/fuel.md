@@ -28,7 +28,7 @@ tank (`FUELQ1.Max` .. `FUELQt.Max`, usable gallons) so that `FULL` works.
 | `start_rpm` | 500 | An engine run begins above it and ends when every engine has been below it for 10 s. Anything between cranking and idle |
 | `tabs_gal` | unset | The load `TABS` sets. Without it `TABS` is refused |
 | `disagree_gal` | unset | FUELMM4: the gallons `FUELDIFF` may read, either way, before CAS says `FUEL DISAGREE`, and the gallons a new load may read above the tanks before CAS says `FUEL LOAD > TANKS`. Unset, both are off |
-| `disagree_s` | unset | FUELMM4: the seconds `FUELDIFF` must stay beyond `disagree_gal` to raise `FUEL DISAGREE`, and within it to clear it. Needed with `disagree_gal`; a missing or non-numeric pair is logged and both stay off |
+| `disagree_s` | unset | FUELMM4: the seconds `FUELDIFF` must stay beyond `disagree_gal` to raise `FUEL DISAGREE`, and within it to clear it. Needed with `disagree_gal`. A pair that is missing, not a number, or not above 0 (including `disagree_s: 0`, which would defeat the turbulence filter) is logged, and both stay off |
 
 The number of engines is `e` and the number of tanks `t`, both in
 `database/variables.yaml`.
