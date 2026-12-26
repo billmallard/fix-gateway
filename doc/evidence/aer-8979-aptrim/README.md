@@ -42,6 +42,45 @@ The issue said "about 24% nose-down elevator". That is ArduPlane's pitch
 integrator (`PIDP.I`, -23.9) on its +/-45 scale; as a share of the servo's travel
 it is 53%.
 
+## The X-Plane session: the result
+
+**xp2, session `d4303e4f84f0`, 2026-12-26 10:29Z.** The X-Plane SR22 on the standing ArduPlane SITL,
+with this branch staged on the bench gateway (97d1d378), AP, HDG and ALT pressed on the Tessera, and the
+trim run by X-Plane's own `pitch_trim_up`/`_down` commands (448 presses in the run, so the DREF fallback
+never came in). The X-Plane machine's hardware throttle axis held the throttle at about 0.586 throughout.
+
+| Step | Result |
+|---|---|
+| 1. In trim | trimmed by `ILPEFF` to -0.5% (trim ratio 0.011); no AP TRIM for 15 s. Pass |
+| 2. Trim run nose up | the effort passed 20% at about 96 s; **AP TRIM, TRIM NOSE DOWN at 108.2 s**, effort -25.2% at trim 0.34; on the CAS list (`APTRIMDN`); the autopilot stayed on. The run went on to trim 0.60, -37.8%. Pass |
+| 3. Trimmed by the caution alone | nose down, one press every 0.2 s, until it went out: **cleared at -3.5%**, trim -0.006, 93 s. Pass |
+| 4. Disconnect after it clears | AP pressed at -3.2%: pitch **+1.05 deg in 1 s, +4.2 deg in 8 s**, a slow drift (about 0.4 deg/s) on the released airplane. The 2026-12-25 release at -53% gave +27.9 deg in 0.7 s and 77 deg in 4 s. The kit's own threshold was 5 deg in 8 s, met; it scored the step FAILED because it read `APDISCSRC` 8 s after the press, when the pilot alert had already cleared (`pilot_disc_s` 5). Fixed in `drive.py` |
+| 5. A release at the 20% limit | **not flown.** The re-engage after step 4 came up in the flight director's HDG and ALT (AP engages into the FD's modes), and the kit's presses toggled them off, so it stopped. Fixed in `drive.py`; the next window's queue was full |
+
+![AP TRIM TRIM NOSE DOWN on the glass in flight: the master CAUTION lit (the right pane was on the map)](https://raw.githubusercontent.com/billmallard/fix-gateway/138edbb070f7f66d50b857dbfef8efe663f21136/doc/evidence/aer-8979-aptrim/xp2/run/2_ap_trim_nose_down.png)
+
+`xp2/run/2_ap_trim_nose_down.png`: the glass at step 2, AP / HDG / ALT 7910 on the FMA, the master CAUTION
+lit. The right pane was on the map, so the CAS line itself is in the render below and on the bus
+(`keys.csv`, `CASMSG1` = `2|0|APTRIMDN|AP TRIM|TRIM NOSE DOWN`). `3_cleared.png` is the same view after step 3.
+
+**xp1** (session `13b6d3760f0b`) stopped before flying: the driver checked the standing service about 45 s
+after the launch, while it was still bringing SITL up. It now waits up to 240 s for the bridge.
+
+**The bench was put back after each run:** fix-gateway to dev (f82b6a8b), the Tessera overlay and the plan
+state restored (`cmp`), and AER-8978's staging claim on pyEfis restored byte for byte (`KEEP_CLAIM`;
+pyEfis was never touched).
+
+## The CAS page: render
+
+![The CAS page with AP TRIM TRIM NOSE DOWN, amber](https://raw.githubusercontent.com/billmallard/fix-gateway/138edbb070f7f66d50b857dbfef8efe663f21136/doc/evidence/aer-8979-aptrim/cas_render/cas_aptrim_2.png)
+
+`cas_render/render.sh` on the Beelink: a private fixgw at this branch (CAS and netfix only, netfix 3597) and
+a private pyEfis (dev `ca53c528`, the bench's own panel config) on Xvfb :25, the CAS tab clicked, `APTRIM`
+written at 2 Hz over netfix as the guidance computer writes it. Frames at 1:1: `cas_aptrim_2.png` (AP TRIM
+TRIM NOSE DOWN), `cas_aptrim_1.png` (TRIM NOSE UP), `cas_aptrim_0.png` (gone). No sensor feeds this gateway,
+so the PFD shows its failure flags; the CAS window is the subject. The live fixgw, pyEfis and display :0
+were not touched.
+
 ## The X-Plane session: the kit
 
 The definition of done, flown on our autopilot: the standing ArduPlane SITL
