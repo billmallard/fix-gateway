@@ -139,7 +139,9 @@ X-Plane's own courses. On 2026-12-25 NAV1 sat at 241 while the glass showed
 
 Switch lines installed before XPSYNC1 have no `commands:` line, and the
 service refuses to switch them (`KeyError`). Re-run `install` in `xplane`,
-which adds the line.
+which adds the line. A gateway from before XPSYNC1 ignores `commands:` and
+would run the whole adapter beside the guidance computer, so on such a
+gateway `ours` turns the adapter off, as it did before.
 
 `xplane` is the bench exactly as it was before SITLBENCH1. The MAVLink overlay
 (`connections/mavlink.yaml.custom`, the inner loop on `~/sitlbench/ttyFC`) is

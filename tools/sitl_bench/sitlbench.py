@@ -172,8 +172,26 @@ def effective(prefs=PREFS, xplane_yaml=XPLANE_YAML):
             "commands": (x.get("autopilot") or {}).get("commands", True) is not False}
 
 
+def targets_only():
+    """Whether the gateway's xplane adapter has ``commands: false``
+    (XPSYNC1). A gateway from before it ignores the line and would run the
+    whole adapter, the autopilot source beside our guidance computer."""
+    from fixgw.plugins.xplane import autopilot
+    return hasattr(autopilot, "TARGET_REFS")
+
+
+def lines(position):
+    """The tagged lines' values for ``position``. On a gateway without
+    targets-only, ours turns the adapter off, as before XPSYNC1."""
+    v = {"prefs": dict(POSITIONS[position]["prefs"]),
+         "xplane": dict(POSITIONS[position]["xplane"])}
+    if v["xplane"]["commands"] == "false" and not targets_only():
+        v["xplane"]["enabled"] = "false"
+    return v
+
+
 def expected(position):
-    v = POSITIONS[position]
+    v = lines(position)
     return {"GUIDANCE": v["prefs"]["GUIDANCE"] == "true",
             "MAVLINK": v["prefs"]["MAVLINK"] == "true",
             "udp_in": int(v["xplane"]["udp_in"]),
@@ -187,8 +205,9 @@ def write_position(position, prefs=PREFS, xplane_yaml=XPLANE_YAML):
     back as it was."""
     changed = []
     saved = {}
-    for path, values in ((prefs + ".custom", POSITIONS[position]["prefs"]),
-                         (xplane_yaml + ".custom", POSITIONS[position]["xplane"])):
+    v = lines(position)
+    for path, values in ((prefs + ".custom", v["prefs"]),
+                         (xplane_yaml + ".custom", v["xplane"])):
         text = read(path)
         new, keys = set_tagged(text, values)
         if keys:

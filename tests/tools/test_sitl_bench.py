@@ -378,6 +378,23 @@ def test_old_switch_lines_get_the_commands_line_and_then_switch(bench):
     assert sb.effective(prefs, xp) == sb.expected("xplane")
 
 
+def test_ours_on_a_gateway_without_targets_only_turns_the_adapter_off(bench, monkeypatch):
+    """An older fixgw would ignore commands: false and run the whole adapter
+    as a second autopilot source, so ours falls back to the adapter off."""
+    prefs, xp = bench
+    monkeypatch.setattr(sb, "targets_only", lambda: False)
+    sb.write_position("ours", prefs, xp)
+    assert sb.effective(prefs, xp)["autopilot"] is False
+    monkeypatch.setattr(sb, "targets_only", lambda: True)
+    sb.write_position("ours", prefs, xp)
+    assert sb.effective(prefs, xp)["autopilot"] is True
+    assert sb.effective(prefs, xp)["commands"] is False
+
+
+def test_this_gateway_has_targets_only():
+    assert sb.targets_only() is True
+
+
 def test_a_file_without_the_lines_is_refused(bench, tmp_path):
     prefs, xp = bench
     sb.write_file(prefs + ".custom", PREFS_CUSTOM)
