@@ -124,3 +124,11 @@ enabled:
 # registration; a non-blank ownship_address in connections/stratux.yaml or
 # connections/tfcnet.yaml overrides it.
 # ownship_address: ""
+
+# The rate the airplane rolls into a turn at, deg/s (ROLLIN2): the guidance
+# computer's roll command in ROL, HDG and NAV, and the roll-in the flightplan
+# engine starts a fly-by turn early by. One setting, so the lead is for the
+# rate the airplane rolls at. 0: no roll shaping and no lead. A
+# roll_rate_dps in connections/guidance.yaml or connections/flightplan.yaml
+# overrides it for that plugin, logged at startup when it differs from this.
+# roll_rate_dps: 5

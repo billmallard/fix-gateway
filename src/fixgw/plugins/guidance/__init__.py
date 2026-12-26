@@ -34,6 +34,7 @@ Config (``connections/guidance.yaml``)::
 import time
 
 import fixgw.plugin as plugin
+import fixgw.roll_rate as roll_rate
 from fixgw.plugins.guidance.computer import Guidance
 
 TICK_S = 0.1        # section 2: the laws run at 10 Hz
@@ -45,7 +46,11 @@ class Plugin(plugin.PluginBase):
         self.computer = None
 
     def worker_setup(self):
-        self.computer = Guidance(self, self.config)
+        # ROLLIN2: the roll rate is shared with the flightplan engine's turn lead
+        config = dict(self.config)
+        config["roll_rate_dps"] = roll_rate.resolve(
+            self.config, plugin.preferences, self.log, "guidance")
+        self.computer = Guidance(self, config)
         if not self.computer.enabled:
             raise plugin.PluginFail("guidance: off (see the line above)")
         self.log.info("guidance: on; simulators and SITL only until the "
