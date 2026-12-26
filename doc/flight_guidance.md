@@ -1177,11 +1177,12 @@ did at target level.
 **What is left, for Safety and Compliance.** A wrong law that stays inside the bounds and limits,
 and close enough to the mode's response that no row trips, is flown: AP-2's "guidance computer
 bug" with the provider's law no longer between it and the surface. The two worst cases, as
-estimates from the reviews on fix-gateway#777, which ATTKEYS1 measures on ATTSIM1's model:
+estimates from the reviews on fix-gateway#777, which ATTBOUND1 measures on ATTSIM1's model:
 
 - **From ALT hold at about 145 KTAS**, a law slewing to -10 deg at 0.2 g reaches the 200 ft bound
-  in about 8 s. With the recognition time and the pull-out the loss is about 300 ft, ending in an
-  out-of-trim release (AP-10). The first caution is the hold row's, at 200 ft for 5 s.
+  in about 8 s. With the recognition time (about 42 ft a second at about 2,550 fpm) and a 0.25 g
+  pull-out (about 110 ft), the loss is about 350 ft with 1 s of recognition and 440 ft with 3 s,
+  ending in an out-of-trim release (AP-10). The first caution is the hold row's, at 200 ft for 5 s.
 - **In VS toward a distant `ALTSEL`**, the same law descends at the pitch limit's rate, about
   2,900 fpm at cruise power, until the rate bound releases it about 13 s in (the error passes 1,000 fpm about 3 s in), some
   400 ft below the path it should have flown, before the pull-out. The speed rises on the pilot's power, and the over-speed protection
