@@ -98,6 +98,69 @@ the same formula as the judge, so `cdi_err` is 0 by construction. The first
 two rehearsals found two bugs in the driver, both fixed: `NAVnFREQ` is MHz on
 the bus, and `LAT`/`LONG` need compute's position select.
 
-## Bench run
+## Bench run x1 (2026-12-26, session 194c0ac733d5, Beelink, ours)
 
-Pending: the next sim window (05:00-12:00 UTC). Results go here.
+The run staged this branch and loaded `commands: false`. `sitlbench.py status`
+reported `"autopilot": true, "commands": false`. It flew 05:14-05:28Z. The
+teardown restored the bench: `sitlbench.py` and `xplane.yaml.custom` from
+their backups, fix-gateway on dev `e7e97343`, and AER-8978's pyEfis claim.
+Everything is in `x1/`.
+
+| step | result |
+|---|---|
+| both radios tuned to RZS 114.90 | ok |
+| each setting reaches X-Plane and comes back, in the hold | ok, all seven (below) |
+| our autopilot flies HDG and ALT | ok |
+| HEADBUG reaches X-Plane in flight | ok (338 / 338.0) |
+| BARO + 0.10 moves ALT | ok, but see the note below |
+| NAV1 course sweep | 36/36 OBS reached, side and TO/FROM; worst needle error inside full scale 0.011 |
+| NAV2 course sweep | 36/36; worst 0.012 |
+| the station crossed | closest 0.1 nm; TO went FROM at 0.15 nm |
+| radial 042 outbound | 60/60 FROM; needle within 0.05 of centre |
+| radial 042 inbound (course 222) | 55/55 TO; within 0.28 while intercepting |
+| X-Plane's autopilot never came on | ok: `servos_on` and `flight_director_mode` stayed 0 |
+
+Bill's table, read from X-Plane's own datarefs, not from the bus:
+
+| | panel | X-Plane | X-Plane knob moved to | bus after |
+|---|---|---|---|---|
+| NAV1CRS | 088 | 88.0 | 120 | 120.0 |
+| NAV2CRS | 094 | 94.0 | 130 | 130.0 |
+| HEADBUG | 114 | 114.1 | 140 | 140.0 |
+| ALTSEL | 9000 | 9000 | 7000 | 7000 |
+| VSSEL | 500 | 500 | -300 | -300 |
+| IASSEL | 120 | 120 | 105 | 105 |
+| BARO | 30.12 | 30.12 | 29.82 | 29.82 |
+
+![The eight sweep frames: the HSI at 000/090/180/270 on NAV1 and on NAV2, each labelled with the computed and the measured needle and TO/FROM](x1/hsi_sweep_montage.png)
+
+![The HSI in the hold, after the crossing, on the outbound radial and on the inbound course](x1/hsi_flight_montage.png)
+
+**The needle's scale.** Inside full scale, `NAVnCDI` matched the computed
+deviation over 10 degrees to within 0.012 (8 samples, `sweep.csv`). So
+X-Plane's VOR full scale on this bench is 10 degrees, and the 0.4 scale on
+`NAVnCDI` is right. All other sweep samples were at full scale, on the
+expected side.
+
+**The BARO step was short.** The driver set `BARO` back as soon as `ALT` had
+risen 70 ft, so 30.02 was held for about 0.4 s. In that time `ALT` - `GPS1TALT`
+went from -20 ft to +28 ft (`keys.csv`, t 31.6 to 32.1). That is +48 ft, while
+0.10 inHg should settle near +92 ft. It shows that a `BARO` change on the
+panel moves `ALT` now, where before it could not. It does not show the
+settled size. In the hold, with X-Plane paused, `BARO` 30.12 did not move
+`ALT`.
+
+**X-Plane moved its own VS dial.** At t 25.4 s, 3 s after the release, with the
+SR22 sinking about 3,000 fpm and its autopilot off, X-Plane's `vvi_dial_fpm`
+went from 500 to -2800. Neither the driver nor the adapter wrote it, and the
+session timeline shows nothing from xplane-bench then. The adapter copied it
+to `VSSEL`, as a sim-side change, which is what "both ways" asks. It stayed
+there for the rest of the flight. The other six dials never moved without a
+write. Our guidance flies `VSSEL` on a VS press from another mode, so a VS
+press would then have asked for -2800 fpm. Before this branch, `ours` never
+synced `VSSEL`. This is on the PR for Bill: whether `VSSEL` (and `IASSEL`)
+should come back from X-Plane in `ours`.
+
+**Not shown.** `NAVnID` read empty in the hold. X-Plane fills it only while it
+hears a station, and the NAV flag shows on the hold frame, so the paused sim
+was not receiving. It was not re-read in flight.
