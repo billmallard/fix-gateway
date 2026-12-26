@@ -121,9 +121,25 @@ Two positions. The gateway's site overlays carry them in lines tagged
 | | `ours` | `xplane` |
 |---|---|---|
 | `preferences.yaml.custom` | `GUIDANCE: true`, `MAVLINK: true` | `GUIDANCE: false`, `MAVLINK: false` |
-| `connections/xplane.yaml.custom` | `udp_in: 49011`, `autopilot: enabled: false` | `udp_in: 49001`, `autopilot: enabled: true` |
+| `connections/xplane.yaml.custom` | `udp_in: 49011`, `autopilot: enabled: true`, `commands: false` | `udp_in: 49001`, `autopilot: enabled: true`, `commands: true` |
 | the service | the relay, SITL and the bridge running | nothing running |
 | the Tessera's AP keys | our guidance computer | X-Plane's autopilot (the `xplane` plugin's adapter) |
+| the panel's settings in X-Plane | kept in step both ways | kept in step both ways |
+
+**The panel's settings reach X-Plane in both positions** (XPSYNC1,
+fix-gateway#713). `ALTSEL`, `VSSEL`, `IASSEL`, `HEADBUG`, `NAV1CRS`, `NAV2CRS`
+and `BARO` are kept in step with X-Plane's dials by the `xplane` plugin's
+autopilot adapter. In `ours` it runs with `commands: false`: it reads no
+`APCMD`, presses no autopilot command and writes no `AP*` or `FD*` key, so
+the guidance computer keeps them. Its only commands are the heading knob's
+steps, which move X-Plane's bug and nothing else: X-Plane's autopilot servos
+stay off. Until XPSYNC1, `ours` turned the adapter off, and the radios flew
+X-Plane's own courses. On 2026-12-25 NAV1 sat at 241 while the glass showed
+088.
+
+Switch lines installed before XPSYNC1 have no `commands:` line, and the
+service refuses to switch them (`KeyError`). Re-run `install` in `xplane`,
+which adds the line.
 
 `xplane` is the bench exactly as it was before SITLBENCH1. The MAVLink overlay
 (`connections/mavlink.yaml.custom`, the inner loop on `~/sitlbench/ttyFC`) is

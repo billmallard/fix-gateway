@@ -18,10 +18,14 @@ lines tagged ``# sitlbench``:
 position    the bench gateway                  this service
 ==========  =================================  ==================================
 ``ours``    GUIDANCE and MAVLINK on; the       the clutch relay on udp 49001, SITL
-            xplane autopilot adapter off;      on X-Plane's data, the MAVLink
-            the xplane plugin on udp 49011     bridge to the gateway's inner loop
+            xplane autopilot adapter on        on X-Plane's data, the MAVLink
+            targets only (``commands:          bridge to the gateway's inner loop
+            false``: the dials kept in step,
+            no AP command, no AP key); the
+            xplane plugin on udp 49011
 ``xplane``  GUIDANCE and MAVLINK off; the      nothing running: the bench as it
-            adapter on; the plugin on 49001    was before SITLBENCH1
+            adapter on with its commands;      was before SITLBENCH1
+            the plugin on 49001
 ==========  =================================  ==================================
 
 ``switch`` writes the chosen position to ``~/sitlbench/mode``; the service
@@ -77,9 +81,9 @@ TAG = "# sitlbench"
 POSITIONS = {
     # file -> {key: value} for each position; the key is the tagged line's own
     "ours": {"prefs": {"GUIDANCE": "true", "MAVLINK": "true"},
-             "xplane": {"udp_in": "49011", "enabled": "false"}},
+             "xplane": {"udp_in": "49011", "enabled": "true", "commands": "false"}},
     "xplane": {"prefs": {"GUIDANCE": "false", "MAVLINK": "false"},
-               "xplane": {"udp_in": "49001", "enabled": "true"}},
+               "xplane": {"udp_in": "49001", "enabled": "true", "commands": "true"}},
 }
 
 PREFS_BLOCK = """\
@@ -91,11 +95,18 @@ PREFS_BLOCK = """\
 XPLANE_BLOCK = """\
     # SITLBENCH1 (AER-8757): the autopilot switch. Set by sitlbench.py switch
     # (doc/sitl_bench.md); with SITL up, clutch.py holds 49001 and copies
-    # X-Plane's DATA here, and our guidance computer is the autopilot.
+    # X-Plane's DATA here, and our guidance computer is the autopilot. In
+    # "ours" the autopilot adapter still keeps the dials, the heading bug, the
+    # OBS courses and the altimeter setting in step with X-Plane, but sends no
+    # autopilot command and writes no AP key (commands: false, XPSYNC1).
     udp_in: 49001  # sitlbench
     autopilot:
         enabled: true  # sitlbench
+        commands: true  # sitlbench
 """
+# What install adds to switch lines from before XPSYNC1, after their
+# ``enabled:`` line.
+COMMANDS_LINE = "commands: true  # sitlbench\n"
 MAVLINK_OVERLAY = """\
 # SITLBENCH1 (AER-8757): the bench's MAVLink plugin is the guidance computer's
 # inner loop, ArduPlane SITL through sitlbench.py's bridge. It loads only in
@@ -157,7 +168,8 @@ def effective(prefs=PREFS, xplane_yaml=XPLANE_YAML):
     return {"GUIDANCE": bool(p["enabled"].get("GUIDANCE")),
             "MAVLINK": bool(p["enabled"].get("MAVLINK")),
             "udp_in": int(x.get("udp_in", 49001)),
-            "autopilot": bool((x.get("autopilot") or {}).get("enabled"))}
+            "autopilot": bool((x.get("autopilot") or {}).get("enabled")),
+            "commands": (x.get("autopilot") or {}).get("commands", True) is not False}
 
 
 def expected(position):
@@ -165,7 +177,8 @@ def expected(position):
     return {"GUIDANCE": v["prefs"]["GUIDANCE"] == "true",
             "MAVLINK": v["prefs"]["MAVLINK"] == "true",
             "udp_in": int(v["xplane"]["udp_in"]),
-            "autopilot": v["xplane"]["enabled"] == "true"}
+            "autopilot": v["xplane"]["enabled"] == "true",
+            "commands": v["xplane"]["commands"] == "true"}
 
 
 def write_position(position, prefs=PREFS, xplane_yaml=XPLANE_YAML):
@@ -625,6 +638,18 @@ def insert_after(text, anchor, block):
     raise KeyError("no %r line" % anchor)
 
 
+def add_commands_line(text):
+    """Switch lines from before XPSYNC1, with the tagged ``commands:`` line
+    added under the tagged ``enabled:`` one, at ``true``: what the adapter
+    did before. The next switch sets it for its position."""
+    lines = text.splitlines(keepends=True)
+    for i, line in enumerate(lines):
+        if re.match(r"^\s*enabled:\s*\S+\s*" + re.escape(TAG) + r"\s*$", line):
+            indent = line[:len(line) - len(line.lstrip())]
+            return "".join(lines[:i + 1]) + indent + COMMANDS_LINE + "".join(lines[i + 1:])
+    raise KeyError("no tagged enabled: line")
+
+
 def cmd_install(kit):
     """This directory to ~/sitlbench/bin, the AFC8b binary and plane.parm from
     the kit (checksums checked), the tagged overlay lines (in the ``xplane``
@@ -650,6 +675,11 @@ def cmd_install(kit):
                                 (XPLANE_YAML + ".custom", "xplane:", XPLANE_BLOCK)):
         text = read(path)
         if TAG in text:
+            if block is XPLANE_BLOCK and not re.search(r"^\s*commands:.*" + re.escape(TAG),
+                                                       text, re.M):
+                write_file(path, add_commands_line(text))
+                say("%s: commands line added (XPSYNC1)" % os.path.basename(path))
+                continue
             say("%s: already has the switch lines" % os.path.basename(path))
             continue
         write_file(path, insert_after(text, anchor, block))
