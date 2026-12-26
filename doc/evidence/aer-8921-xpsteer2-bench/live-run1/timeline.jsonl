@@ -1,0 +1,14 @@
+{"t": 0.7, "msg": "route", "fixes": ["RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS"], "start_at": "DEANO"}
+{"t": 0.9, "msg": "preferences edited for this session: {'_snd_use_ip_42': '1', '_snd_ip_str_42': '10.110.10.241', '_snd_pt_str_42': '49098'}"}
+{"t": 31.7, "msg": "X-Plane flying after 31 s"}
+{"t": 53.1, "msg": "up to speed", "unpause_s": 13.9, "speed_s": 4.1}
+{"t": 53.9, "msg": "upset guard armed", "max_bank_deg": 60.0, "max_pitch_up_deg": 30.0, "max_pitch_down_deg": 25.0, "max_kias": 205.0}
+{"t": 53.9, "msg": "handed over: X-Plane autopilot off, throttle hold off, servo guard off", "data_out": "10.110.10.241:49098", "slot": 42, "data_rate_hz": 50}
+{"t": 54.0, "msg": "holding paused for the external controller", "hold_s": 900.0}
+{"t": 67.0, "msg": "released by the requester", "waited_s": 13.0}
+{"t": 69.6, "msg": "unpaused: the external controller is flying"}
+{"t": 100.0, "msg": "status", "ias": 127, "alt_ft": 6998, "hdg": 91, "trk": 103, "roll": 0.9, "vs_fpm": 55}
+{"t": 130.4, "msg": "status", "ias": 142, "alt_ft": 6998, "hdg": 107, "trk": 118, "roll": 0.4, "vs_fpm": -15}
+{"t": 160.8, "msg": "status", "ias": 148, "alt_ft": 6994, "hdg": 122, "trk": 133, "roll": 0.4, "vs_fpm": -12}
+{"t": 163.4, "msg": "session end", "outcome": "cancelled", "reason": "cancelled by the requester"}
+{"t": 169.6, "msg": "preferences restored from snapshot"}
