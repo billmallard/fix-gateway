@@ -18,10 +18,14 @@ in lines tagged ``# sitlbench``:
 position    the bench gateway                  this service
 ==========  =================================  ==================================
 ``ours``    GUIDANCE and MAVLINK on; the       the clutch relay on udp 49001, SITL
-            xplane autopilot adapter off;      on X-Plane's data, the MAVLink
-            the xplane plugin on udp 49011     bridge to the gateway's inner loop
+            xplane autopilot adapter on        on X-Plane's data, the MAVLink
+            targets only (``commands:          bridge to the gateway's inner loop
+            false``: the dials kept in step,
+            no AP command, no AP key); the
+            xplane plugin on udp 49011
 ``xplane``  GUIDANCE and MAVLINK off; the      nothing running: the bench as it
-            adapter on; the plugin on 49001    was before SITLBENCH1
+            adapter on with its commands;      was before SITLBENCH1
+            the plugin on 49001
 ``attitude``  GUIDANCE and XPLANE_INNER on,    nothing running: X-Plane's own
             MAVLINK off; the adapter off;      servos fly the guidance computer's
             the plugin on 49001                pitch and bank (ATTX1)
@@ -80,13 +84,14 @@ TAG = "# sitlbench"
 POSITIONS = {
     # file -> {key: value} for each position; the key is the tagged line's own
     "ours": {"prefs": {"GUIDANCE": "true", "MAVLINK": "true", "XPLANE_INNER": "false"},
-             "xplane": {"udp_in": "49011", "enabled": "false"}},
+             "xplane": {"udp_in": "49011", "enabled": "true", "commands": "false"}},
     "xplane": {"prefs": {"GUIDANCE": "false", "MAVLINK": "false", "XPLANE_INNER": "false"},
-               "xplane": {"udp_in": "49001", "enabled": "true"}},
+               "xplane": {"udp_in": "49001", "enabled": "true", "commands": "true"}},
     # ATTX1 (Bill, 2026-12-26): our guidance computer with X-Plane's own
-    # servos as its inner loop, at attitude level. No SITL and no relay.
+    # servos as its inner loop, at attitude level. No SITL and no relay. The
+    # adapter stays off here (its commands line is inert).
     "attitude": {"prefs": {"GUIDANCE": "true", "MAVLINK": "false", "XPLANE_INNER": "true"},
-                 "xplane": {"udp_in": "49001", "enabled": "false"}},
+                 "xplane": {"udp_in": "49001", "enabled": "false", "commands": "true"}},
 }
 
 PREFS_BLOCK = """\
@@ -107,11 +112,18 @@ xplane_inner:
 XPLANE_BLOCK = """\
     # SITLBENCH1 (AER-8757): the autopilot switch. Set by sitlbench.py switch
     # (doc/sitl_bench.md); with SITL up, clutch.py holds 49001 and copies
-    # X-Plane's DATA here, and our guidance computer is the autopilot.
+    # X-Plane's DATA here, and our guidance computer is the autopilot. In
+    # "ours" the autopilot adapter still keeps the dials, the heading bug, the
+    # OBS courses and the altimeter setting in step with X-Plane, but sends no
+    # autopilot command and writes no AP key (commands: false, XPSYNC1).
     udp_in: 49001  # sitlbench
     autopilot:
         enabled: true  # sitlbench
+        commands: true  # sitlbench
 """
+# What install adds to switch lines from before XPSYNC1, after their
+# ``enabled:`` line.
+COMMANDS_LINE = "commands: true  # sitlbench\n"
 MAVLINK_OVERLAY = """\
 # SITLBENCH1 (AER-8757): the bench's MAVLink plugin is the guidance computer's
 # inner loop, ArduPlane SITL through sitlbench.py's bridge. It loads only in
@@ -174,16 +186,36 @@ def effective(prefs=PREFS, xplane_yaml=XPLANE_YAML):
             "MAVLINK": bool(p["enabled"].get("MAVLINK")),
             "XPLANE_INNER": bool(p["enabled"].get("XPLANE_INNER")),
             "udp_in": int(x.get("udp_in", 49001)),
-            "autopilot": bool((x.get("autopilot") or {}).get("enabled"))}
+            "autopilot": bool((x.get("autopilot") or {}).get("enabled")),
+            "commands": (x.get("autopilot") or {}).get("commands", True) is not False}
+
+
+def targets_only():
+    """Whether the gateway's xplane adapter has ``commands: false``
+    (XPSYNC1). A gateway from before it ignores the line and would run the
+    whole adapter, the autopilot source beside our guidance computer."""
+    from fixgw.plugins.xplane import autopilot
+    return hasattr(autopilot, "TARGET_REFS")
+
+
+def lines(position):
+    """The tagged lines' values for ``position``. On a gateway without
+    targets-only, ours turns the adapter off, as before XPSYNC1."""
+    v = {"prefs": dict(POSITIONS[position]["prefs"]),
+         "xplane": dict(POSITIONS[position]["xplane"])}
+    if v["xplane"]["commands"] == "false" and not targets_only():
+        v["xplane"]["enabled"] = "false"
+    return v
 
 
 def expected(position):
-    v = POSITIONS[position]
+    v = lines(position)
     return {"GUIDANCE": v["prefs"]["GUIDANCE"] == "true",
             "MAVLINK": v["prefs"]["MAVLINK"] == "true",
             "XPLANE_INNER": v["prefs"]["XPLANE_INNER"] == "true",
             "udp_in": int(v["xplane"]["udp_in"]),
-            "autopilot": v["xplane"]["enabled"] == "true"}
+            "autopilot": v["xplane"]["enabled"] == "true",
+            "commands": v["xplane"]["commands"] == "true"}
 
 
 def write_position(position, prefs=PREFS, xplane_yaml=XPLANE_YAML):
@@ -192,8 +224,9 @@ def write_position(position, prefs=PREFS, xplane_yaml=XPLANE_YAML):
     back as it was."""
     changed = []
     saved = {}
-    for path, values in ((prefs + ".custom", POSITIONS[position]["prefs"]),
-                         (xplane_yaml + ".custom", POSITIONS[position]["xplane"])):
+    v = lines(position)
+    for path, values in ((prefs + ".custom", v["prefs"]),
+                         (xplane_yaml + ".custom", v["xplane"])):
         text = read(path)
         new, keys = set_tagged(text, values)
         if keys:
@@ -713,10 +746,22 @@ def insert_after(text, anchor, block):
     raise KeyError("no %r line" % anchor)
 
 
+def add_commands_line(text):
+    """Switch lines from before XPSYNC1, with the tagged ``commands:`` line
+    added under the tagged ``enabled:`` one, at ``true``: what the adapter
+    did before. The next switch sets it for its position."""
+    lines = text.splitlines(keepends=True)
+    for i, line in enumerate(lines):
+        if re.match(r"^\s*enabled:\s*\S+\s*" + re.escape(TAG) + r"\s*$", line):
+            indent = line[:len(line) - len(line.lstrip())]
+            return "".join(lines[:i + 1]) + indent + COMMANDS_LINE + "".join(lines[i + 1:])
+    raise KeyError("no tagged enabled: line")
+
+
 def cmd_upgrade():
     """ATTX1, on a bench installed before it: this directory to
-    ~/sitlbench/bin, the XPLANE_INNER switch line (off) and the X-Plane inner
-    loop's overlay. Changes nothing the gateway loads. Restart the service
+    ~/sitlbench/bin, the XPLANE_INNER switch line (off), the X-Plane inner
+    loop's overlay and XPSYNC1's tagged commands line. Changes nothing the gateway loads. Restart the service
     afterwards, so it runs the new script."""
     os.makedirs(os.path.join(BASE, "bin"), exist_ok=True)
     for name in ("sitlbench.py", "clutch.py", "xplane_plane.json", "sitlbench.parm", "sr22.parm",
@@ -736,6 +781,11 @@ def cmd_upgrade():
         lines.insert(at[0] + 1, INNER_LINE)
         write_file(path, "".join(lines))
         say("preferences.yaml.custom: XPLANE_INNER line added (off)")
+    xp = XPLANE_YAML + ".custom"
+    xtext = read(xp)
+    if not re.search(r"^\s*commands:.*" + re.escape(TAG), xtext, re.M):
+        write_file(xp, add_commands_line(xtext))
+        say("xplane.yaml.custom: commands line added (XPSYNC1)")
     inner = INNER_YAML + ".custom"
     if not os.path.exists(inner):
         write_file(inner, INNER_OVERLAY.format(host=XPLANE_HOST))
@@ -768,6 +818,11 @@ def cmd_install(kit):
                                 (XPLANE_YAML + ".custom", "xplane:", XPLANE_BLOCK)):
         text = read(path)
         if TAG in text:
+            if block is XPLANE_BLOCK and not re.search(r"^\s*commands:.*" + re.escape(TAG),
+                                                       text, re.M):
+                write_file(path, add_commands_line(text))
+                say("%s: commands line added (XPSYNC1)" % os.path.basename(path))
+                continue
             say("%s: already has the switch lines" % os.path.basename(path))
             continue
         write_file(path, insert_after(text, anchor, block))

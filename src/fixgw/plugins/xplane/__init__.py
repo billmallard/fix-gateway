@@ -120,10 +120,11 @@ ADAPTERS = [
     Entry("autopilot", udp(Autopilot)),
     # X-Plane's own autopilot and flight director kept off while ours is
     # engaged (XPAPOFF1). Baseline, no setting; never built with X-Plane as
-    # the autopilot source, so after that entry.
+    # the autopilot source, so after that entry. A targets-only autopilot
+    # adapter (commands: false, XPSYNC1) is not the source.
     Entry("ap_off", lambda thread, block: ApOff(
         thread.parent, thread._send_packet,
-        source=thread.autopilot is not None),
+        source=thread.autopilot is not None and thread.autopilot.commands),
         wanted=lambda block: True),
     # X-Plane as the ADF receiver (ADF1): the bearing with its flags, the
     # mode, and the frequency both ways.
