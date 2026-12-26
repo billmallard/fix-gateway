@@ -44,11 +44,15 @@ put_back() {
   if [ -n "$STAGED" ]; then
     $BL 'sh -s' < "$BD" -- --restore=fix-gateway --owner AVIONICS --issue AER-8975 2>&1 | tail -5 | tee -a "$LOG"
   fi
+  # A sibling's staging claim (another repo) that --ref replaced goes back.
+  $BL "if [ -f $R/$RUN/bak/bench-claim ]; then rm -f ~/.bench-claim; cp -p $R/$RUN/bak/bench-claim ~/.bench-claim; echo claim restored: \$(cat ~/.bench-claim | tr '\\n' ' '); fi; rm -f ~/.bench-session" | tee -a "$LOG"
   $BL "sudo -n systemctl restart sitlbench; sleep 20; systemctl is-active sitlbench fixgw; ~/pyefis-venv/bin/python ~/sitlbench/bin/sitlbench.py status | tail -1; cd ~/src/fix-gateway; git log --oneline -1" | tee -a "$LOG"
 }
 
 # 1-2. stage, and install the switch's targets-only line
 if [ -z "${SID:-}" ]; then
+  # The session marker (bench_deploy.md), and a sibling's claim kept aside.
+  $BL "mkdir -p $R/$RUN/bak; if [ -f ~/.bench-claim ] && ! grep -qx issue=AER-8975 ~/.bench-claim; then cp -p ~/.bench-claim $R/$RUN/bak/bench-claim; echo kept aside: \$(cat ~/.bench-claim | tr '\\n' ' '); fi; printf 'owner=AVIONICS\\nissue=AER-8975\\nuntil=%s\\n' \$(date -u -d '+100 min' +%Y-%m-%dT%H:%M:%SZ) > ~/.bench-session; cat ~/.bench-session" | tee -a "$LOG"
   $BL 'sh -s' < "$BD" -- --ref fix-gateway=$BRANCH --owner AVIONICS --issue AER-8975 2>&1 | tail -8 | tee -a "$LOG"
   $BL "cd ~/src/fix-gateway && git rev-parse --abbrev-ref HEAD" | grep -qx "$BRANCH" \
     || { say "staging failed"; exit 1; }
