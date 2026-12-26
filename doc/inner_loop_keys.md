@@ -75,7 +75,8 @@ are sent none.
   writes the inner-loop keys`. The live writer is the MAVLink plugin with
   `inner_loop: true` (`src/fixgw/plugins/mavlink/inner_loop.py`). On a simulator
   it may be X-Plane instead (`xplane_inner`, the register's `sim` writer). The stand-in
-  (`tests/standin_inner_loop.py`) is the tests' second implementation. It lives
+  (`tests/standin_inner_loop.py`) is the tests' second implementation, with the
+  fitted SR22 at the attitude level (`tests/sr22_model.py`). They live
   under `tests/`, outside the writer register's scan and outside `fixgw.sim`, the
   synthetic navigation tier, which imports nothing from the rest of fixgw.
 - **`ILCMD`.** The guidance computer only: the `guidance` plugin (SITLAP1,
