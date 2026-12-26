@@ -39,9 +39,14 @@ STAGE2 = {
     "FUELRNG": ("float", 0.0, 9999.9, "nM", 0.0, 2000, "FUELC6"),
     "FUELDEST": ("float", -999.9, 999.9, "gal", 0.0, 2000, "FUELC6"),
 }
-CONTRACT = {**STAGE1, **STAGE2}
+# FUELMM4 (fix-gateway#586): CAS's two fuel-computer lines, their own block.
+FUELMM4 = {
+    "FUELDISAG": ("bool", None, None, "", False, 2000, "FUELMM4"),
+    "FUELLOADHI": ("bool", None, None, "", False, 0, "FUELMM4"),
+}
+CONTRACT = {**STAGE1, **STAGE2, **FUELMM4}
 WRITER = {"FUELC3": "fuel plugin", "FUELC4": "panel", "FUELC6": "fuel plugin",
-          "FUELC8": "external fuel computer"}
+          "FUELC8": "external fuel computer", "FUELMM4": "fuel plugin"}
 
 
 def yaml_items():
@@ -75,7 +80,8 @@ def test_key_loads_with_its_type_range_units_and_default(database, key):
 
 
 # Frozen decision (e): no alert, threshold or reserve belongs to this block,
-# so no key carries the warning or alarm aux FUELQT has.
+# so no key carries the warning or alarm aux FUELQT has. FUELMM4's alert
+# keys are bools; their magnitude and time are connections/fuel.yaml's.
 def test_no_key_carries_an_alert_aux():
     for item in yaml_items():
         assert not set(item.get("aux") or []) & {"lowWarn", "lowAlarm", "highWarn",
@@ -95,7 +101,7 @@ def test_the_tank_and_flow_keys_are_used_not_redefined(database):
 # keys, and FUELC6 (fix-gateway#481) of FUELRNG and FUELDEST; FUELC4
 # (pyEfis#814) landed FUELCMD's; every other key still names the row that adds
 # its writer.
-LANDED = {"FUELC3": "fuel", "FUELC6": "fuel"}
+LANDED = {"FUELC3": "fuel", "FUELC6": "fuel", "FUELMM4": "fuel"}
 # FUELC4 (pyEfis#814) landed FUELCMD's writer on the panel: the pyEfis module
 # that writes it, which pyEfis's own writer check holds to this list.
 PANEL_LANDED = {"FUELC4": ["pyefis/instruments/fuel_computer"]}

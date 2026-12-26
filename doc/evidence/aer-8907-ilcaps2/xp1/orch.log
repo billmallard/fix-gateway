@@ -1,0 +1,75 @@
+active
+ours
+2026-12-26T08:24:07Z submit: {
+ "id": "f3aabc846f54",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-26T08:24:07Z session f3aabc846f54
+f3aabc846f54
+2026-12-26T08:25:08Z holding: the panel's AUTOPILOT page first, the plan backed up
+# Beelink sim bench: site overlay on the shipped connections/tessera.yaml
+# (CFGOVL1, AER-8626). The shipped file stays unedited, so updates reach it.
+tessera:
+  port: /dev/tessera  # AER-6622: udev rule 70-tessera.rules (bench-only)
+  pages:
+    - file: tessera/autopilot.yaml
+active
+tap started
+started
+{"APCAPS": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "ILCAPS": "HDG,TRK,ALT,VS", "ALT": "7987.11572265625", "HEAD": "28.035907745361328", "IAS": "92.28028106689453", "LAT": "34.433868408203125", "LONG": "-119.84810638427734", "GPSSRC": "0"}
+08:25:21Z     8.4 HEAD: HEADBUG = 28
+08:25:21Z     8.4 HEAD: ALTSEL = 8000
+08:25:21Z     8.4 READY: release the bench hold, then touch /home/pyefis/bench-scratch/AER-8907/xp1/GO
+2026-12-26T08:25:22Z release: {
+ "id": "f3aabc846f54",
+ "phase": "holding",
+ "released": true
+}
+2026-12-26T08:25:23Z GO written
+2026-12-26T08:25:23Z state=flying phase=holding | 08:25:24Z    11.6 HEAD: ALTSEL = 8000
+2026-12-26T08:25:44Z state=flying phase=flying | 08:25:37Z    24.9 STEP NAV on the Tessera arms over HDG ok {'xtk': '-1.0009770223732564'}
+2026-12-26T08:26:05Z state=flying phase=flying | 08:25:56Z    43.7 EVENT capture {'xtk': -0.8131484654154587}
+2026-12-26T08:26:26Z state=flying phase=flying | 08:25:56Z    43.7 EVENT capture {'xtk': -0.8131484654154587}
+2026-12-26T08:26:47Z state=flying phase=flying | 08:26:41Z    89.1 FRAME nav_tracking ok
+2026-12-26T08:27:07Z state=flying phase=flying | 08:26:41Z    89.1 FRAME nav_tracking ok
+2026-12-26T08:27:29Z state=flying phase=flying | 08:26:41Z    89.1 FRAME nav_tracking ok
+2026-12-26T08:27:49Z state=flying phase=flying | 08:26:41Z    89.1 FRAME nav_tracking ok
+2026-12-26T08:28:10Z state=flying phase=flying | 08:28:08Z   175.4 STEP edit in flight ok {'actleg': '3', 'msg': 'SEQ B -> C', 'mode': 'GPS', 'xfmsg': ''}
+2026-12-26T08:28:31Z state=flying phase=flying | 08:28:08Z   175.4 STEP edit in flight ok {'actleg': '3', 'msg': 'SEQ B -> C', 'mode': 'GPS', 'xfmsg': ''}
+2026-12-26T08:28:52Z state=flying phase=flying | 08:28:08Z   175.4 STEP edit in flight ok {'actleg': '3', 'msg': 'SEQ B -> C', 'mode': 'GPS', 'xfmsg': ''}
+2026-12-26T08:29:13Z state=flying phase=flying | 08:28:08Z   175.4 STEP edit in flight ok {'actleg': '3', 'msg': 'SEQ B -> C', 'mode': 'GPS', 'xfmsg': ''}
+2026-12-26T08:29:34Z state=flying phase=flying | 08:29:35Z   262.6 summary: {"steps": [{"name": "AP on the Tessera: engaged, clutch in", "ok": true, "t": 14.2, "mode": ["True", "ROL", "", "VS", "", "in"]}, {"name": "HDG on the Tessera", "ok": true, "t": 14.4, "mode": ["True", "HDG", "", "VS", "", "in"]}, {"name": "ALT on the Tessera", "ok": true, "t": 14.6, "mode": ["True", "HDG", "", "ALT", "", "in"]}, {"name": "plan committed", "ok": true, "t": 24.6}, {"name": "ACT 2 (A -> B)", "ok": true, "t": 24.7, "state": "1", "xtk": "-1.0001616474099793"}, {"name": "NAV on the Tessera arms over HDG", "ok": true, "t": 24.9, "xtk": "-1.0009770223732564"}, {"name": "NAV captures", "ok": true, "t": 88.9, "xtk_at_capture": -0.8131484654154587, "xtk_45s_after": 0.005528894745238478, "modes": ["GPS"]}, {"name": "turn at B", "ok": true, "t": 175.4, "worst_xtk": 0.323}, {"name": "edit in flight", "ok": true, "t": 175.4, "actleg": "3", "msg": "SEQ B -> C", "mode": "GPS", "xfmsg": ""}, {"name": "the edit flown: C -> X", "ok": true, "t": 259.4, "wpname": "X", "gpscrs": 178.73840883142066, "worst_xtk": 0.151}, {"name": "AP on the Tessera disconnects, clutch out", "ok": true, "t": 260.4, "src": "PILOT"}], "turns": [{"fix": "B", "turn": "90 R", "worst_xtk_nm": 0.323}, {"fix": "C", "turn": "60 R (was 60 L)", "worst_xtk_nm": 0.151}], "events": [{"name": "capture", "t": 43.7, "xtk": -0.8131484654154587}, {"name": "edit: X added after C", "t": 175.4}], "frames": [{"name": "nav_tracking", "t": 89.1, "ok": true}, {"name": "edit_flown", "t": 259.6, "ok": true}, {"name": "after_disconnect", "t": 262.6, "ok": true}], "clutch": {"clutch": "out", "data_age_s": 0.0, "yoke_age_s": 0.03, "ileng_age_s": 2.59, "aphbeat_age_s": 0.04, "counts": {"data": 13039, "yoke": 46820, "held": 5332, "dropped": 1251648, "passed": 57}, "dropped": ["USEL"], "events": ["08:23:50Z out (start): override_joystick 0 sent", "08:24:56Z dropped from SITL: USEL (never sent to X-Plane)", "08:25:26Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke", "08:29:33Z out (ILENG not engaged): override_joystick 0 sent"], "t": 1798273775.100355}, "status": {"mode": "ours", "position": "ours", "session": "f3aabc846f54", "sitl": true, "params": true, "bridge": "open", "bridge_bytes": 520324, "bridge_dropped": 0, "t": 1798273774.5356426}}
+2026-12-26T08:29:34Z driver done: ending the session
+2026-12-26T08:29:34Z cancel: {
+ "id": "f3aabc846f54",
+ "state": "flying"
+}
+2026-12-26T08:29:34Z final: {
+ "id": "f3aabc846f54",
+ "requester": "AVIONICS",
+ "issue": "AER-8907",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\3cafd15b-sitlbench1-standing-sr22.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1980.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49001",
+  "hold_s": 900.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "submitted": "2026-12-26T08:24:06+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261226T082408Z-sitlbench1-standing-sr22",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-26T08:24:08+00:00"
+}
+restored connections/tessera.yaml.custom
+restored flightplan_state.json
+active
+flythrough:
+2026-12-26T08:29:43Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/wt-aer-8907/doc/evidence/aer-8907-ilcaps2/xp1

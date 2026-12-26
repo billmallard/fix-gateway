@@ -44,6 +44,11 @@ Conditions:
                       ``latch: true``: the line stays until acknowledged.
                       POSUSED, the position source in use (SRC5a).
 
+An entry may draw its detail from an int key (``detail_key`` with
+``detail_text``, ``FUEL IN TANK %v``), and may flash again once acknowledged
+when its ``reflash`` comparisons start to hold (FUEL n LOW at takeoff power,
+FUELMM3).
+
 An entry whose key is named with a database variable is one entry per key,
 as annunciate's items are: the engine limits are ``annunciate: CHTec``, one
 per cylinder of every engine (slice 2, brief 8; ``expand_entry``).
@@ -122,6 +127,10 @@ ENTRY_FIELDS = {
     "on_delay_reason",
     "clear_delay",
     "latch",
+    "detail_key",
+    "detail_text",
+    "detail_skip",
+    "reflash",
 }
 CONDITION_FIELDS = {
     "invalid",
@@ -274,6 +283,30 @@ class Entry(object):
         self.clear_delay = _seconds(defn.get("clear_delay", 0), "clear_delay")
         self.latch = bool(defn.get("latch", False))
         self.condition = Condition(defn.get("when"), has_key)
+        self.detail_key = defn.get("detail_key")
+        self.detail_text = defn.get("detail_text")
+        self.detail_skip = None
+        if (self.detail_key is None) != (self.detail_text is None):
+            raise CatalogueError("detail_key and detail_text go together")
+        if self.detail_key is not None:
+            if not has_key(self.detail_key):
+                raise CatalogueError("no FIX key {}".format(self.detail_key))
+            if "%v" not in str(self.detail_text):
+                raise CatalogueError("detail_text must name the value as %v")
+            # The widest value an int key shows here is two digits.
+            check_text(str(self.detail_text).replace("%v", "99"), DETAIL_MAX,
+                       "detail_text")
+            if defn.get("detail_skip") is not None:
+                try:
+                    self.detail_skip = int(defn["detail_skip"])
+                except (TypeError, ValueError):
+                    raise CatalogueError("detail_skip must be a whole number")
+        elif "detail_skip" in defn:
+            raise CatalogueError("detail_skip needs a detail_key")
+        reflash = defn.get("reflash") or []
+        if isinstance(reflash, str):
+            reflash = [reflash]
+        self.reflash = [Comparison(c, has_key, "reflash") for c in reflash]
         if self.condition.kind == "annunciate":
             self.clear_delay = max(self.clear_delay, ANNUNCIATE_CLEAR)
         if self.condition.kind == "changed" and not self.latch:
@@ -284,9 +317,53 @@ class Entry(object):
     @property
     def keys(self):
         keys = list(self.condition.keys)
-        if self.warning_if and self.warning_if not in keys:
-            keys.append(self.warning_if)
+        for k in [self.warning_if, self.detail_key] + [c.key for c in self.reflash]:
+            if k and k not in keys:
+                keys.append(k)
         return keys
+
+    @property
+    def value_keys(self):
+        """The keys whose value, not only flags, this entry reads."""
+        return [k for k in [self.warning_if, self.detail_key]
+                + [c.key for c in self.reflash] if k]
+
+
+class Comparison(object):
+    """``KEY op RHS`` for an entry's ``reflash``: RHS a number, true or
+    false, or another key's aux value, ``TACH1.takeoff``, read each time.
+    It holds only on a valid KEY and a set RHS, so an unset aux point
+    never holds (the annunciate bypass rule)."""
+
+    def __init__(self, text, has_key, what):
+        tokens = str(text).split()
+        if len(tokens) != 3 or tokens[1] not in OPERATORS:
+            raise CatalogueError("{} must read 'KEY op value', e.g. "
+                                 "'TACH1 >= TACH1.takeoff'".format(what))
+        self.key, op, rhs = tokens
+        self.oper = OPERATORS[op]
+        if not has_key(self.key):
+            raise CatalogueError("no FIX key {}".format(self.key))
+        self.aux = None
+        self.literal = None
+        if rhs.lower() in ("true", "false"):
+            self.literal = rhs.lower() == "true"
+        else:
+            try:
+                self.literal = float(rhs)
+            except ValueError:
+                base, dot, aux = rhs.partition(".")
+                if not dot or not has_key(base):
+                    raise CatalogueError("{}: {!r} is neither a number nor "
+                                         "KEY.aux".format(what, rhs))
+                self.aux = rhs
+        self.text = str(text)
+
+    def holds(self, state, read):
+        if not state.valid:
+            return False
+        rhs = self.literal if self.aux is None else read(self.aux)
+        return rhs is not None and self.oper(state.value, rhs)
 
 
 class TestEntry(object):
@@ -309,6 +386,9 @@ class TestEntry(object):
     clear_delay = 0
     latch = False
     keys = []
+    value_keys = []
+    detail_key = None
+    reflash = []
 
     def __init__(self, seconds):
         self.seconds = seconds
@@ -351,7 +431,7 @@ def expand_entry(defn):
         n = str(i + 1)
         d = dict(defn)
         d["id"] = defn["id"].replace(var, n)
-        for field in ("text", "detail"):
+        for field in ("text", "detail", "detail_text", "detail_skip"):
             if isinstance(defn.get(field), str):
                 d[field] = defn[field].replace(named, n)
         when = dict(defn["when"])
@@ -417,11 +497,13 @@ class Message(object):
         self.level = entry.level
         self.pending_since = None  # condition held, waiting out on_delay
         self.clear_since = None  # condition clear, waiting out clear_delay
+        self.reflash_held = False  # the reflash conditions held last time
+        self.detail = entry.detail
 
     def slot(self):
         return "{}|{}|{}|{}|{}".format(
             self.level, 1 if self.acked else 0, self.entry.id, self.entry.text,
-            self.entry.detail)
+            self.detail)
 
 
 class Plugin(plugin.PluginBase):
@@ -658,6 +740,8 @@ class Plugin(plugin.PluginBase):
         for m in self.messages:
             e = m.entry
             holds = self._holds(e, now)
+            self._reflash(m)
+            self._detail(m)
             if not m.active:
                 if not holds:
                     m.pending_since = None
@@ -693,6 +777,35 @@ class Plugin(plugin.PluginBase):
                     self.log.warning("CAS TEST cleared unacknowledged at the "
                                      "{:.0f} s backstop".format(e.seconds))
 
+    def _reflash(self, m):
+        """An acknowledged line flashes again, as a new onset, when its
+        ``reflash`` conditions start to hold together: FUEL n LOW at takeoff
+        power (FUELMM3; Bill, AER-8928). Only the edge counts, so a line
+        acknowledged at takeoff power stays acknowledged."""
+        if not m.entry.reflash:
+            return
+        held = all(c.holds(self.watched[c.key], self.db_read)
+                   for c in m.entry.reflash)
+        if held and not m.reflash_held and m.active and m.acked:
+            m.acked = False
+            m.onset_seq = None
+        m.reflash_held = held
+
+    def _detail(self, m):
+        """The detail line: ``detail_text`` with the detail key's value
+        while it is valid and names something (not 0, not detail_skip),
+        else the entry's own detail."""
+        e = m.entry
+        m.detail = e.detail
+        if e.detail_key is None:
+            return
+        st = self.watched[e.detail_key]
+        if not st.valid or st.value is None:
+            return
+        v = int(round(st.value))
+        if v != 0 and v != e.detail_skip:
+            m.detail = e.detail_text.replace("%v", str(v))
+
     def ordered(self):
         """Warnings, cautions, advisories; within a level unacknowledged
         first, then newest first (R2, R3), catalogue order on a tie."""
@@ -704,7 +817,7 @@ class Plugin(plugin.PluginBase):
 
     def _publish(self, now):
         unseen = [m for m in self.messages if m.active and m.onset_seq is None]
-        state = [(m.entry.id, m.level, m.acked) for m in self.ordered()]
+        state = [(m.entry.id, m.level, m.acked, m.detail) for m in self.ordered()]
         changed = bool(unseen) or state != self.published or self.jump
         self.jump = False
         nav = self.has_navfail and "CDI" in self.watched
@@ -733,7 +846,7 @@ class Plugin(plugin.PluginBase):
         # The sequence goes last, so a display that redraws on CASSEQ reads
         # every slot of the list it names.
         self.db_write("CASSEQ", self.seq)
-        self.published = [(m.entry.id, m.level, m.acked) for m in order]
+        self.published = [(m.entry.id, m.level, m.acked, m.detail) for m in order]
         self.last_publish = now
 
     def step(self, now=None, timeout=0.0):
@@ -806,8 +919,7 @@ class Plugin(plugin.PluginBase):
                 if k not in keys:
                     keys.append(k)
                     self.log.info("Watching {} for {}".format(k, e.id))
-            if e.warning_if:
-                self.value_keys.add(e.warning_if)
+            self.value_keys.update(e.value_keys)
             c = getattr(e, "condition", None)
             if c is not None and c.kind in ("value", "changed"):
                 self.value_keys.add(c.key)

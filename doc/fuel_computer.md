@@ -420,6 +420,12 @@ How large a `FUELDIFF` deserves the pilot's attention, and whether and how
 it is annunciated, are alert and threshold questions. They go to the named
 follow-on FUELC-ALRT.
 
+FUELMM4 (fix-gateway#586) adds the annunciation without choosing the
+threshold: CAS `FUEL DISAGREE` and `FUEL LOAD > TANKS`, off until the
+installer sets the magnitude and time (`doc/plugins/fuel.md`, "The
+disagreement with the tanks"). How far a sender can be trusted in flight
+is still FUELC-ALRT's question.
+
 ## 6. Range and fuel at destination (stage 2)
 
 **Recommendation: build it after the integrator, and on a new

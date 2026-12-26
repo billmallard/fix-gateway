@@ -253,4 +253,4 @@ def test_expand_key(database):
     assert database.expand_key("IAS.Vgnd") == ["IAS.Vgnd"]
     assert database.expand_key("FUELQt") == ["FUELQ1", "FUELQ2", "FUELQ3"]
     # A letter this database does not set is left alone
-    assert database.expand_key("CHTxq") == ["CHTxq"]
+    assert database.expand_key("CHTzq") == ["CHTzq"]

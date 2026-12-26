@@ -39,6 +39,16 @@ Everything else comes over RREF. SITL needs the same DATA stream. The target sta
 where it is, and `clutch.py` takes port 49001 while SITL is up. It copies each DATA
 packet to the gateway, which the switch moves to `udp_in: 49011`, and to SITL.
 
+**SITL's clock.** SITL keeps its clock by the mission time in DATA row 1. X-Plane
+stops that time while paused, and every xplane-bench session starts paused, but
+DATA keeps coming. SITL's clock then ran at a quarter of wall time. ArduPlane's
+1 Hz heartbeat came 2.6 to 5.2 s apart, older than the inner loop's 1.5 s
+(`HOLD_S`), so AP was not offered, and the offer flickered around the release
+(ILCAPS2, `doc/evidence/aer-8907-ilcaps2/`). A flight controller's clock never
+stops. So the relay sends SITL X-Plane's own time while it moves, and adds wall
+time once it has stood for 0.1 s (`clutch.SitlClock`). The gateway's copy is
+X-Plane's packet, unchanged.
+
 Nothing on the X-Plane machine changes. An external-controller session still
 points slot 42 at its own `data_out` for its launch, and the service has yielded
 by then (below). SITL learns X-Plane's address from the first DATA packet's
@@ -81,17 +91,34 @@ SITL. Take off and land by hand as usual.
   (AFC7b) and refuses to engage while ArduPlane is disarmed. Armed is harmless
   here: SITL has no throttle and no surface while the clutch is out. The bridge
   opens to the gateway only once ArduPlane is armed, so AP is never offered
-  before it can engage (the second rehearsal, below).
+  before it can engage (the second rehearsal, below). It writes every byte it
+  passes in full: a short write to the pty keeps the rest for the next one, so
+  no MAVLink frame is cut. It drops a backlog only past 64 kB, about 20 s of
+  SITL's output with nobody reading.
 - **The throttle is the pilot's, always.** The inner loop is pitch-only
   (`doc/flight_guidance.md` 4.7, SITLAP1). ALT holds with pitch alone, and a VS
   climb needs climb power from the pilot, as with a GA autopilot that has no
-  autothrottle. **With too little power, ALT trades height for airspeed.** In
-  xp3, with the throttle at idle, ArduPlane held about 100 kt and came down
-  7,300 ft with `ALT 7820` still annunciated. Only the glass's altitude alerter
-  (ALT ALERT) said so. Set the power.
-- **A press can be refused in the second after X-Plane unpauses.** The AP
-  offer drops for about a second there (xp2). The panel says "AP is not
-  available on this autopilot". Press again.
+  autothrottle. **With too little power, ALT holds the height until the speed
+  is down to the minimum, then descends at that speed, and says so** (ILALT1,
+  Bill's ruling of 2026-12-25). The guidance computer's minimum speed (FGCSPD,
+  `doc/flight_guidance.md` 9.7) is 1.3 x the profile's `IAS.Vs`, 84.5 KIAS on
+  the bench. There `APSPD` reads 1 (the `AP MIN SPEED` caution) and `APMSG`
+  "Min speed: holding 85 kt", under the unchanged `ALT` FMA. ArduPlane's own
+  floor sits under it as the backstop (`sr22.parm`): with FGCSPD off, TECS
+  holds the height to about 79 KIAS at 8,000 ft and then descends at about
+  88, with nothing annunciated. That is what xp3 flew, at the old
+  `AIRSPEED_MIN` 49: the height held from 136 to 94 KIAS, and then the
+  airplane came down 7,300 ft at 104 KIAS under `ALT 7820`, with only the
+  glass's altitude alerter (ALT ALERT) saying so. Set the power.
+- **ArduPlane reads its airspeed 11% low at 8,000 ft.** SITL's X-Plane backend
+  hands it X-Plane's indicated speed, and SITL's sensor divides that by EAS2TAS
+  as if it were true. ArduPlane's airspeed is IAS x sqrt(sigma): 0.888 of
+  X-Plane's at 7,790 ft and 0.996 at 810 ft (xp3). The gateway's `IAS` is
+  X-Plane's own and is right; only ArduPlane's thresholds move with height.
+- **A pause does not stop ArduPlane.** Its clock runs on through an X-Plane
+  pause (above), so AP stays offered through the pause and the release. Paused
+  with AP engaged, ArduPlane goes on flying an airplane that does not move.
+  Nothing has tested that case, so disconnect before you pause.
 
 **In flight:** set HDG SEL and ALT SEL, press AP, then HDG, ALT, VS or NAV on the
 Tessera. AP sends ArduPlane to GUIDED, and the clutch goes in about 0.2 s after
@@ -104,6 +131,15 @@ A pilot disconnect, a guidance monitor or a lost link all go back to MANUAL.
 `ILENG` then reads false, or `APHBEAT` stops, and the clutch comes out within
 0.5 s. X-Plane's own autopilot disconnect, on the yoke, does nothing to ours.
 
+**X-Plane's own autopilot stays off while ours is engaged** (XPAPOFF1,
+fix-gateway#715). With X-Plane not the autopilot source, the `xplane` plugin
+presses X-Plane's `servos_fdir_off` whenever `APENG` reads engaged and X-Plane's
+servos or flight director read on: at the engage, and again if either comes back
+on, from the sim's cockpit or by itself. A comeback is said on `APMSG`, "X-Plane's
+own FD came on: turned off", through the guidance computer
+(`fixgw.autopilot.say`). With ours disengaged, X-Plane's autopilot is left alone.
+In the `xplane` position none of this runs.
+
 **NAV flies our engine's plan** while `GPSSRC` is 0 (the engine, as the bench's
 `state_persist` restores it). With `GPSSRC` 1, NAV flies X-Plane's navigator
 (`EXTCRS`). Crossfill is unchanged and only feeds X-Plane's own panel. An edit
@@ -115,18 +151,20 @@ again within a second (the rehearsal, below).
 
 ## The switch
 
-Two positions. The gateway's site overlays carry them in lines tagged
-`# sitlbench`, which `sitlbench.py install` adds:
+Three positions. The gateway's site overlays carry them in lines tagged
+`# sitlbench`, which `sitlbench.py install` adds (`sitlbench.py upgrade` adds
+the `XPLANE_INNER` line to a bench installed before ATTX1):
 
-| | `ours` | `xplane` |
-|---|---|---|
-| `preferences.yaml.custom` | `GUIDANCE: true`, `MAVLINK: true` | `GUIDANCE: false`, `MAVLINK: false` |
-| `connections/xplane.yaml.custom` | `udp_in: 49011`, `autopilot: enabled: true`, `commands: false` | `udp_in: 49001`, `autopilot: enabled: true`, `commands: true` |
-| the service | the relay, SITL and the bridge running | nothing running |
-| the Tessera's AP keys | our guidance computer | X-Plane's autopilot (the `xplane` plugin's adapter) |
-| the panel's settings in X-Plane | kept in step both ways | kept in step both ways |
+| | `ours` | `xplane` | `attitude` |
+|---|---|---|---|
+| `preferences.yaml.custom` | `GUIDANCE: true`, `MAVLINK: true`, `XPLANE_INNER: false` | all three `false` | `GUIDANCE: true`, `MAVLINK: false`, `XPLANE_INNER: true` |
+| `connections/xplane.yaml.custom` | `udp_in: 49011`, `autopilot: enabled: true`, `commands: false` | `udp_in: 49001`, `autopilot: enabled: true`, `commands: true` | `udp_in: 49001`, `autopilot: enabled: false` (`commands: true`, inert) |
+| the service | the relay, SITL and the bridge running | nothing running | nothing running |
+| the Tessera's AP keys | our guidance computer | X-Plane's autopilot (the `xplane` plugin's adapter) | our guidance computer |
+| what moves the controls | ArduPlane SITL, through the clutch | X-Plane's autopilot | X-Plane's servos, flying our pitch and bank |
+| the panel's settings in X-Plane | kept in step both ways | kept in step both ways | not kept in step: the adapter is off (not yet looked at under XPSYNC1) |
 
-**The panel's settings reach X-Plane in both positions** (XPSYNC1,
+**The panel's settings reach X-Plane in `ours` and `xplane`** (XPSYNC1,
 fix-gateway#713). `ALTSEL`, `VSSEL`, `IASSEL`, `HEADBUG`, `NAV1CRS`, `NAV2CRS`
 and `BARO` are kept in step with X-Plane's dials by the `xplane` plugin's
 autopilot adapter. In `ours` it runs with `commands: false`: it reads no
@@ -138,10 +176,17 @@ X-Plane's own courses. On 2026-12-25 NAV1 sat at 241 while the glass showed
 088.
 
 Switch lines installed before XPSYNC1 have no `commands:` line, and the
-service refuses to switch them (`KeyError`). Re-run `install` in `xplane`,
-which adds the line. A gateway from before XPSYNC1 ignores `commands:` and
+service refuses to switch them (`KeyError`). `sitlbench.py upgrade` adds the
+line, as does `install` in `xplane`. A gateway from before XPSYNC1 ignores `commands:` and
 would run the whole adapter beside the guidance computer, so on such a
 gateway `ours` turns the adapter off, as it did before.
+
+**`attitude` (ATTX1; Bill, 2026-12-26).** Our guidance computer with X-Plane's
+own servos as its inner loop, at attitude level
+(`doc/plugins/guidance.md`, "X-Plane as the inner loop"). There is no SITL, no
+relay and no second clock: the gateway talks to X-Plane as in `xplane`. The
+pilot's throttle and X-Plane's own trim are live. Bill ruled the same day that
+the SITL path is parked, not deleted: `ours` stays for comparison flights.
 
 `xplane` is the bench exactly as it was before SITLBENCH1. The MAVLink overlay
 (`connections/mavlink.yaml.custom`, the inner loop on `~/sitlbench/ttyFC`) is
@@ -151,7 +196,8 @@ To flip it:
 
 ```sh
 ~/pyefis-venv/bin/python ~/sitlbench/bin/sitlbench.py switch xplane   # X-Plane's autopilot
-~/pyefis-venv/bin/python ~/sitlbench/bin/sitlbench.py switch ours     # ours
+~/pyefis-venv/bin/python ~/sitlbench/bin/sitlbench.py switch ours     # ours, on ArduPlane SITL
+~/pyefis-venv/bin/python ~/sitlbench/bin/sitlbench.py switch attitude # ours, on X-Plane's servos
 ~/pyefis-venv/bin/python ~/sitlbench/bin/sitlbench.py status
 ```
 

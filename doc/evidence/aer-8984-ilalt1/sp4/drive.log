@@ -1,0 +1,63 @@
+06:20:12Z     2.0 PROFILE: {'IAS.Vs': '65.0', 'IAS.Vs0': '60.0', 'IAS.Vne': '205.0'} | stated in guidance.yaml: none
+06:20:23Z    13.1 ok: APCAPS offers AP | ('False', '', '', '', '', 'out')
+06:20:23Z    13.1 HEAD: HEADBUG = 28
+06:20:23Z    13.1 HEAD: ALTSEL = 8000
+06:20:23Z    13.1 READY: release the bench hold, then touch /home/pyefis/bench-scratch/AER-8909/sp4/GO
+06:20:32Z    22.3 GO
+06:20:32Z    22.3 THROTTLE: 0.75, mixture 1.0, every second, sim/operation/override/override_throttles 1
+06:20:32Z    22.3 ok: the sim runs | ('False', '', '', '', '', 'out')
+06:20:32Z    22.3 HEAD: HEADBUG = 28
+06:20:32Z    22.3 HEAD: ALTSEL = 8000
+06:20:34Z    24.3 ok: APCAPS offers AP, steady | ('False', '', '', '', '', 'out')
+06:20:34Z    24.5 ok: the panel's AP on APCMD | ('False', '', '', '', '', 'out')
+06:20:34Z    24.5 PANEL: press AP (key 5) -> APCMD '1 AP'
+06:20:35Z    24.7 ok: AP engaged | ('True', 'ROL', '', 'VS', '', 'out')
+06:20:35Z    25.5 ok: clutch in | ('True', 'ROL', '', 'VS', '', 'in')
+06:20:35Z    25.5 STEP AP on the Tessera: engaged, clutch in ok {'mode': ('True', 'ROL', '', 'VS', '', 'in')}
+06:20:36Z    25.8 ok: the panel's HDG on APCMD | ('True', 'HDG', '', 'VS', '', 'in')
+06:20:36Z    25.8 PANEL: press HDG (key 7) -> APCMD '2 HDG'
+06:20:36Z    25.8 ok: HDG | ('True', 'HDG', '', 'VS', '', 'in')
+06:20:36Z    25.8 STEP HDG on the Tessera ok {'mode': ('True', 'HDG', '', 'VS', '', 'in')}
+06:20:36Z    26.0 ok: the panel's ALT on APCMD | ('True', 'HDG', '', 'ALT', '', 'in')
+06:20:36Z    26.0 PANEL: press ALT (key 8) -> APCMD '3 ALT'
+06:20:36Z    26.0 ok: ALT | ('True', 'HDG', '', 'ALT', '', 'in')
+06:20:36Z    26.0 STEP ALT on the Tessera ok {'mode': ('True', 'HDG', '', 'ALT', '', 'in')}
+06:20:58Z    48.7 ok: level in ALT | ('True', 'HDG', '', 'ALT', '', 'in')
+06:20:58Z    48.7 EVENT level {'ias': 124.81153106689453, 'alt': 7812.8779296875, 'apspd': '0', 'msg': ''}
+06:20:58Z    48.7 HEAD: ALTSEL = 10800
+06:20:58Z    48.7 HEAD: VSSEL = 700
+06:20:59Z    48.9 ok: the panel's VS on APCMD | ('True', 'HDG', '', 'VS', '', 'in')
+06:20:59Z    48.9 PANEL: press VS (key 9) -> APCMD '4 VS'
+06:20:59Z    48.9 ok: VS | ('True', 'HDG', '', 'VS', '', 'in')
+06:20:59Z    48.9 STEP VS on the Tessera ok {'mode': ('True', 'HDG', '', 'VS', '', 'in'), 'vssel': '700'}
+06:20:59Z    48.9 EVENT throttle short {'throttle': 0.25, 'ias': 124.89675903320312}
+06:21:18Z    68.4 ok: AP MIN SPEED caution (APSPD 1) | ('True', 'HDG', '', 'VS', 'Min speed: holding 85 kt', 'in')
+06:21:18Z    68.4 EVENT caution {'ias': 91.1478500366211, 'msg': 'Min speed: holding 85 kt'}
+06:21:18Z    68.4 ok: Min speed on APMSG | ('True', 'HDG', '', 'VS', 'Min speed: holding 85 kt', 'in')
+06:21:18Z    68.4 STEP the profile arms the minimum speed ok {'msg': 'Min speed: holding 85 kt', 'apspd': '1', 'ias': 91.1478500366211, 'vs': -22.34541130065918, 'vssel': '700', 'mode': ('True', 'HDG', '', 'VS', 'Min speed: holding 85 kt', 'in')}
+06:21:22Z    71.7 FRAME min_speed_holding ok
+06:21:22Z    71.8 KIOSK: Autopilot tab
+06:21:23Z    73.5 FRAME min_speed_holding_autopilot_tab ok
+06:21:23Z    73.6 KIOSK: Map tab
+06:23:25Z   195.2 STEP the hold ok {'worst_ias': 84.1, 'ias': 84.63691711425781, 'vs': -806.031005859375, 'msg': '', 'mode': 'VS'}
+06:23:25Z   195.4 FRAME min_speed_after_hold ok
+06:23:25Z   195.6 ok: the panel's ALT on APCMD | ('True', 'HDG', '', 'ALT', '', 'in')
+06:23:25Z   195.6 PANEL: press ALT (key 8) -> APCMD '5 ALT'
+06:23:25Z   195.6 ok: ALT | ('True', 'HDG', '', 'ALT', '', 'in')
+06:23:30Z   200.3 ok: the caution clears | ('True', 'HDG', '', 'ALT', 'Speed low: add power', 'in')
+06:23:48Z   218.2 ok: level in ALT | ('True', 'HDG', '', 'ALT', '', 'in')
+06:23:48Z   218.2 EVENT idle cut in ALT {'ias': 107.76536560058594, 'alt': 6135.70263671875}
+06:23:55Z   225.2 ok: Min speed in ALT | ('True', 'HDG', '', 'ALT', 'Min speed: holding 85 kt', 'in')
+06:23:55Z   225.2 STEP idle in ALT: the minimum speed held ok {'msg': 'Min speed: holding 85 kt', 'apspd': '1', 'ias': 94.12773895263672, 'mode': 'ALT'}
+06:23:58Z   228.5 FRAME idle_alt_min_speed ok
+06:23:58Z   228.6 KIOSK: Autopilot tab
+06:24:00Z   230.3 FRAME idle_alt_min_speed_autopilot_tab ok
+06:24:00Z   230.4 KIOSK: Map tab
+06:26:02Z   351.9 STEP the idle hold ok {'worst_ias': 83.2, 'ias': 84.53156280517578, 'vs': -1175.586669921875, 'lost_ft': 2508, 'msg': '', 'mode': 'ALT'}
+06:26:17Z   367.1 ok: the panel's AP on APCMD | ('False', 'HDG', '', 'ALT', 'ALT mistrack: 2577 ft off', 'in')
+06:26:17Z   367.1 PANEL: press AP (key 5) -> APCMD '6 AP'
+06:26:17Z   367.1 ok: disconnected | ('False', 'HDG', '', 'ALT', 'ALT mistrack: 2577 ft off', 'in')
+06:26:18Z   367.7 ok: clutch out | ('False', 'HDG', '', 'ALT', 'ALT mistrack: 2577 ft off', 'out')
+06:26:18Z   367.7 STEP AP on the Tessera disconnects, clutch out ok {'src': 'PILOT'}
+06:26:19Z   369.5 THROTTLE: sim/operation/override/override_throttles 0 sent
+06:26:19Z   369.5 summary: {"steps": [{"name": "AP on the Tessera: engaged, clutch in", "ok": true, "t": 25.5, "mode": ["True", "ROL", "", "VS", "", "in"]}, {"name": "HDG on the Tessera", "ok": true, "t": 25.8, "mode": ["True", "HDG", "", "VS", "", "in"]}, {"name": "ALT on the Tessera", "ok": true, "t": 26.0, "mode": ["True", "HDG", "", "ALT", "", "in"]}, {"name": "VS on the Tessera", "ok": true, "t": 48.9, "mode": ["True", "HDG", "", "VS", "", "in"], "vssel": "700"}, {"name": "the profile arms the minimum speed", "ok": true, "t": 68.4, "msg": "Min speed: holding 85 kt", "apspd": "1", "ias": 91.1478500366211, "vs": -22.34541130065918, "vssel": "700", "mode": ["True", "HDG", "", "VS", "Min speed: holding 85 kt", "in"]}, {"name": "the hold", "ok": true, "t": 195.2, "worst_ias": 84.1, "ias": 84.63691711425781, "vs": -806.031005859375, "msg": "", "mode": "VS"}, {"name": "idle in ALT: the minimum speed held", "ok": true, "t": 225.2, "msg": "Min speed: holding 85 kt", "apspd": "1", "ias": 94.12773895263672, "mode": "ALT"}, {"name": "the idle hold", "ok": true, "t": 351.9, "worst_ias": 83.2, "ias": 84.53156280517578, "vs": -1175.586669921875, "lost_ft": 2508, "msg": "", "mode": "ALT"}, {"name": "AP on the Tessera disconnects, clutch out", "ok": true, "t": 367.7, "src": "PILOT"}], "turns": [], "events": [{"name": "level", "t": 48.7, "ias": 124.81153106689453, "alt": 7812.8779296875, "apspd": "0", "msg": ""}, {"name": "throttle short", "t": 48.9, "throttle": 0.25, "ias": 124.89675903320312}, {"name": "caution", "t": 68.4, "ias": 91.1478500366211, "msg": "Min speed: holding 85 kt"}, {"name": "idle cut in ALT", "t": 218.2, "ias": 107.76536560058594, "alt": 6135.70263671875}], "frames": [{"name": "min_speed_holding", "t": 71.7, "ok": true}, {"name": "min_speed_holding_autopilot_tab", "t": 73.5, "ok": true}, {"name": "min_speed_after_hold", "t": 195.4, "ok": true}, {"name": "idle_alt_min_speed", "t": 228.5, "ok": true}, {"name": "idle_alt_min_speed_autopilot_tab", "t": 230.3, "ok": true}], "profile": {"IAS.Vs": "65.0", "IAS.Vs0": "60.0", "IAS.Vne": "205.0", "stated": []}, "clutch": {"clutch": "out", "data_age_s": 0.0, "yoke_age_s": 0.01, "ileng_age_s": 1.57, "aphbeat_age_s": 0.04, "counts": {"data": 17782, "yoke": 62916, "held": 8204, "dropped": 1706955, "passed": 73}, "dropped": ["USEL"], "events": ["06:19:52Z out (start): override_joystick 0 sent", "06:19:52Z dropped from SITL: USEL (never sent to X-Plane)", "06:20:34Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke", "06:26:17Z out (ILENG not engaged): override_joystick 0 sent"], "t": 1798266378.8771482}, "status": {"mode": "ours", "position": "ours", "session": "8b636aaea36b", "sitl": true, "params": true, "bridge": "open", "bridge_bytes": 683845, "t": 1798266379.58021}}

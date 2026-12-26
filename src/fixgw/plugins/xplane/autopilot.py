@@ -63,7 +63,7 @@ import queue
 import struct
 import time
 
-from fixgw.autopilot import Adapter, BadLine
+from fixgw.autopilot import Adapter, Notice
 from fixgw.autopilot_names import REQUESTS
 from fixgw.plugins.xplane.adapter import XplaneAdapter
 
@@ -658,7 +658,7 @@ class Autopilot(Adapter, XplaneAdapter):
 
     def _command(self, request, now):
         raw = self.raw
-        if isinstance(request, BadLine):
+        if isinstance(request, Notice):
             self._say(request.text, now)
             return
         if request not in REQUESTS:
