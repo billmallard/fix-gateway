@@ -528,9 +528,13 @@ follows:
   12 s, so a 500 fpm climb starts to round off about 100 ft below. `APALTCAP` is true from the
   start of the capture until the airplane is within 50 ft of `ALTSEL` with |VS| under 200 fpm; then
   `APVERT` is `ALT` and `APALTREF` is `ALTSEL`. The lag belongs to the inner loop and the airframe,
-  so it is a setting of the inner loop's in `guidance.yaml`, measured per airframe. AFC8b's number
-  is the SR22's under SITL, with ArduPlane on the throttle. THR0 re-measures the lag and the
-  capture overshoot pitch-only (section 4.7).
+  so **the inner loop states it** (ATTLAW1, fix-gateway#772): `CAPTURE_LAG_S` on the
+  implementation that holds the inner-loop keys, measured on its own airplane. ArduPlane's is
+  AFC8b's 5.8 s (the SR22 under SITL, ArduPlane on the throttle); X-Plane's servos, flying our
+  pitch, are within 1 deg of it in 2.5 to 3.6 s (XPB-034), so theirs is 3.0 s and tau 6 s. An
+  inner loop that states none gets 5.8 s. `capture_lag_s` in `guidance.yaml` still wins for every
+  inner loop, for an airframe measured by hand; the engage logs which applies. THR0 re-measures
+  the lag and the capture overshoot pitch-only (section 4.7).
 
   **Design state, THR0 (AER-8617, 2026-12-22; report in maos-workspace `makerplane/briefs/thr0_pitch_only_inner_loop_spike.md`).** No
   pitch-only ArduPlane configuration has a lag to set tau from. On X-Plane's SR22, with the best
@@ -676,9 +680,36 @@ altitude.
   else would disagree with the airplane.
 - **With the flight director on alone** (row FGCFD), the guidance computer computes the commands
   from its own laws: bank from the lateral target as a heading error times a gain, clamped to the
-  bank limit; pitch from the vertical target as the current pitch plus the vertical speed error over
-  the true airspeed, clamped to +/-15 deg. The same laws run while engaged, and the monitor compares
-  them with the inner loop's commands (section 7.2): a large difference means one of them is wrong.
+  bank limit, less the bank the inner loop flies past a command; pitch from the vertical target as
+  a flight path law (ATTLAW1, below), clamped to +/-15 deg. The same laws run while engaged, and
+  the monitor compares them with the inner loop's commands (section 7.2): a large difference means
+  one of them is wrong.
+- **The pitch law** (ATTLAW1, fix-gateway#772; `laws.fd_pitch`, `doc/evidence/attlaw1/`). The
+  vertical speed wanted moves toward the mode's at no more than 0.1 g, and 0.25 g in `LVL` and
+  `ALT`, which stop a climb or descent, and slows over its last second (AC 25.1329-1C CHG 2 para
+  64g(2)(d) and 64h(1)(a)2 ask for an acceptable acceleration limit and give no number; para
+  100b(5)(b) puts a pilot's recovery at about 0.5 g at most). The pitch is a trim, plus that
+  rate's flight path angle, plus 2 s of the rate the path moves at, plus 1 deg per deg of path
+  error. The error is measured from the path wanted passed through a 2.5 s lag, the response an
+  airplane can give, so it is what the airplane does that it was not expected to. The path flown
+  is `VPATH` while an inertial source writes it, else the vertical speed's: an indicator lags
+  (X-Plane's `vh_ind_fpm` by about a second), and a law closed on it alone pulls past level. The
+  trim, the angle between the pitch and the path, starts on the airplane (no step in the bars) and
+  integrates on the vertical speed, the rate the pilot selected, at 0.6 deg/s per deg of an error
+  clamped to 1 deg, only within 50 fpm of the mode's rate: it takes out the steady error a changing
+  speed or the inner loop's own error leaves, and a large change winds it no faster than a degree's
+  worth. A gate at 1 deg in place of the clamp froze a trim that started more than about 2 deg out,
+  as engaged in a pull, and `LVL` climbed away (AERO, on fix-gateway#780). `LVL` asks for
+  0 fpm until the climb or descent has stopped, not for the altitude at the press, which in ATTX1
+  asked for a climb while the airplane still went down. Engaged on an inner loop that does not
+  take `ATT`, the law only runs beside it for the comparison, and its trim follows the airplane.
+  Flown on X-Plane against ATTX1: the `LVL` recovery from -2,000 fpm peaked at +65 fpm (ATTX1
+  +1,114, then -546) and lost 176 ft (146); the rate held within 1.8% on the indicator (2.6%);
+  a new rate takes about 10 s to 90% (4.6 s, with a 15% overshoot).
+- **The bank law leaves room for the inner loop's overshoot.** An inner loop states the fraction
+  of a commanded bank it flies past it (`BANK_OVERSHOOT`), and the roll command's limit is the
+  bank limit divided by one plus that. X-Plane's servos hold about 7% past (0.7 to 1.1 deg at
+  15, 26.8 at 25 in ATTX1); they state a tenth. The targets still go at the full limit.
 - **The flight director's state** (FGCFD, AER-8622): `FD` with the autopilot off turns it on or
   off. An engage turns it on, it stays on while the autopilot is engaged ("FD stays on while AP is
   engaged"), and after any disconnect it stays on in the modes the autopilot had, its bars from our

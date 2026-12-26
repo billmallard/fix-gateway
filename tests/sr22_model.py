@@ -38,6 +38,7 @@ the model has only one. IAS is TAS over ``TAS_PER_IAS``.
 
 import math
 from fixgw import inner_loop
+from fixgw.plugins.xplane.inner import XplaneInner
 from tests.standin_inner_loop import FT_TO_M, G_MPS2, KT_TO_MPS, AttitudeFlown
 
 # Fitted (doc/evidence/attsim1/fit.py).
@@ -133,7 +134,12 @@ class SR22Fitted(AttitudeFlown):
     """``AttitudeFlown``'s requests and keys over ``Airframe``: the inner
     loop flies ``ATT`` with X-Plane's servos, and the airplane's pitch,
     speed and rate come from its lift and drag. Like X-Plane, it holds the
-    last command until it hears another or lets go."""
+    last command until it hears another or lets go. It states what
+    X-Plane's inner loop states to the guidance computer (ATTLAW1): its
+    capture lag and the bank it flies past a command."""
+
+    CAPTURE_LAG_S = XplaneInner.CAPTURE_LAG_S
+    BANK_OVERSHOOT = XplaneInner.BANK_OVERSHOOT
 
     def __init__(self, *a, **kw):
         self.air = None

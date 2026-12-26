@@ -34,7 +34,8 @@ The rules, each from the brief:
   turns the way it moved (4.3). The bank limit is the lesser of 25 deg and
   standard rate at the true airspeed.
 - **The capture** (4.4): in VS toward ``ALTSEL``, the rate commanded is the
-  lesser of ``VSSEL`` and h / tau, tau twice the inner loop's measured lag;
+  lesser of ``VSSEL`` and h / tau, tau twice the inner loop's measured lag
+  (its ``CAPTURE_LAG_S``, or ``capture_lag_s``);
   ``APALTCAP`` is true until within 50 ft at under 200 fpm, then ``ALT`` at
   ``ALTSEL``. The vertical target never passes ``ALTSEL``. A changed
   ``ALTSEL`` cancels the capture; another vertical mode is refused during it,
@@ -89,8 +90,10 @@ The rules, each from the brief:
   ``VSSEL``, as ``AP`` engages (D2; AC 25.1329-1C para 28a(1)(e)), and
   ``FD`` again turns it off. With the autopilot off the modes are taken by
   our own laws at once, and the bars are those laws' commands: bank from the
-  heading or track error, pitch from the vertical speed error over the true
-  airspeed (``laws.fd_roll``, ``laws.fd_pitch``). An inner loop that offers
+  heading or track error, pitch from a flight path law that holds the rate
+  as the speed changes (``laws.fd_roll``, ``laws.fd_pitch``; ATTLAW1). The
+  bank leaves room for what the inner loop flies past it, and the capture's
+  lag is the inner loop's own. An inner loop that offers
   ``ATT`` is sent those same commands every cycle while engaged, and flies
   them (ATTX1): there the bars and the autopilot are one law. ``AP`` with the flight
   director on engages into its modes and targets (para 27a(6)); an engage
@@ -122,6 +125,8 @@ BUILT = ("AP", "FD", "LVL", "HDG", "NAV", "VS", "ALT", "DISC")
 # The EFIS's own sensors the monitor reads (section 7.2).
 MONITORED = ("ROLL", "PITCH", "TRACK", "ALT", "VS")
 INPUTS = MONITORED + ("HEAD", "TAS", "IAS", "MAGVAR")
+# ATTLAW1: the flight path from an inertial source, when one writes it. Optional.
+PATH_KEY = "VPATH"
 TARGET_KEYS = ("HEADBUG", "ALTSEL", "VSSEL")
 # The modes whose lateral target moves by design: NAV, whose
 # intercept winds back toward the course. The moving-target rule is theirs
@@ -186,7 +191,10 @@ class Guidance(Adapter):
         self.clock = clock
         self.bank_max = float(config.get("bank_max_deg", laws.BANK_MAX_DEG))
         self.std_rate = float(config.get("standard_rate_dps", laws.STD_RATE_DPS))
-        self.tau = laws.capture_tau(float(config.get("capture_lag_s", CAPTURE_LAG_S)))
+        # ATTLAW1: the capture's lag is the inner loop's (its CAPTURE_LAG_S),
+        # unless the config states one (``tau``).
+        lag = config.get("capture_lag_s")
+        self.capture_lag = float(lag) if lag not in (None, "") else None
         self.take_s = float(config.get("take_s", TAKE_S))
         self.lvl_engages = bool(config.get("lvl_engages", True))
         self.nav_lookahead = float(config.get("nav_lookahead_s", laws.NAV_LOOKAHEAD_S))
@@ -232,6 +240,8 @@ class Guidance(Adapter):
         self.trust = {}             # key -> [timestamp, writes since valid]
         self.fd = False             # the flight director on (FDENG)
         self.fd_cmd = None          # (roll, pitch) from our own laws
+        self.vlaw = None            # ATTLAW1: (rate wanted as slewed, its path lagged, trim, at)
+        self.att_flown = False      # the inner loop offers ATT: it flies our command
         self.compare = Compare()
         self._reset_modes()
         self.engaging = None        # Pending engage
@@ -259,6 +269,7 @@ class Guidance(Adapter):
         self._open()
         self.nav_keys = self.enabled and self._nav_keys_present()
         self.speed_keys = set(k for k in SPEED_KEYS if self.enabled and self._present(k))
+        self.path_key = self.enabled and self._present(PATH_KEY)
 
     def _reset_modes(self):
         self.eng = False
@@ -327,6 +338,7 @@ class Guidance(Adapter):
         for k in TARGET_KEYS:
             i[k] = self._target(k)
         i["ok"] = all(i[k] is not None for k in MONITORED)
+        i["VPATH"] = self._valid("VPATH") if self.path_key else None
         return i
 
     def _present(self, key):
@@ -449,7 +461,10 @@ class Guidance(Adapter):
                 # ROLLIN1: a shaped roll moves every cycle, so its target
                 # goes out every cycle, from the first to the one ending it.
                 self._send_lateral(inp, now, shaped_only=True)
+        self.att_flown = self._offers_att(il)
         self.fd_cmd = self._fd_law(inp) if (self.eng or self.engaging or self.fd) else None
+        if self.fd_cmd is None:
+            self.vlaw = None        # the law starts again on the airplane
         if self.eng or self.engaging:
             self._send_attitude(il)
         if self.eng:
@@ -663,6 +678,29 @@ class Guidance(Adapter):
         says it is a simulator's (``SIMULATOR = True`` on it)."""
         return bool(getattr(holder_of(inner_loop.INNER_LOOP_KEYS), "SIMULATOR", False))
 
+    def _lag(self):
+        """(lag, whose): the capture's lag behind a moving altitude target,
+        s. The config's when it states one; else the inner loop's own, which
+        it measured on its airplane (``CAPTURE_LAG_S`` on the holder of the
+        inner-loop keys); else AFC8b's under ArduPlane."""
+        if self.capture_lag is not None:
+            return self.capture_lag, "the config's"
+        lag = getattr(holder_of(inner_loop.INNER_LOOP_KEYS), "CAPTURE_LAG_S", None)
+        if lag:
+            return float(lag), "the inner loop's"
+        return CAPTURE_LAG_S, "the default"
+
+    @property
+    def tau(self):
+        return laws.capture_tau(self._lag()[0])
+
+    def _bank_over(self):
+        """The fraction of a commanded bank the inner loop flies past it
+        (``BANK_OVERSHOOT`` on the holder of the inner-loop keys; 0 when it
+        says none)."""
+        return max(0.0, float(getattr(holder_of(inner_loop.INNER_LOOP_KEYS),
+                                      "BANK_OVERSHOOT", 0.0) or 0.0))
+
     def _refused_inputs(self, request, inp, now, inner=True):
         """``inner`` False for the flight director alone: no inner loop is
         asked, so there is nothing for the monitor to be independent of."""
@@ -694,6 +732,8 @@ class Guidance(Adapter):
         if self._sim_inner():
             self.log.info("guidance: a simulator's inner loop: the monitors compare "
                           "the simulator with itself")
+        self.log.info("guidance: capture lag %.1f s (%s); bank flown past the command %.0f%%",
+                      self._lag()[0], self._lag()[1], 100.0 * self._bank_over())
         if self.fd and not lvl:
             # Para 27a(6): into the flight director's active modes and
             # targets, the capture included; VSSEL is left as it is.
@@ -1163,6 +1203,11 @@ class Guidance(Adapter):
         self.spd_sent = self.spd_hold
         self.last_send = now
 
+    @staticmethod
+    def _offers_att(il):
+        offer = il["ILCAPS"]
+        return offer is not None and inner_loop.ATTITUDE in str(offer).split(",")
+
     def _send_attitude(self, il):
         """ATTX1: to an inner loop that offers ``ATT``, the pitch and bank
         our own laws command toward the targets just sent, every cycle: the
@@ -1171,9 +1216,7 @@ class Guidance(Adapter):
         still the mode taken. With no command (an input lost, no ``TAS``)
         none is sent: the inner loop disengages itself after
         ``inner_loop.ATT_LOSS_S``, and that is an automatic disconnect."""
-        offer = il["ILCAPS"]
-        if self.fd_cmd is None or offer is None \
-                or inner_loop.ATTITUDE not in str(offer).split(","):
+        if self.fd_cmd is None or not self.att_flown:
             return
         roll, pitch = self.fd_cmd
         self._send(Target(inner_loop.ATTITUDE, (
@@ -1399,8 +1442,50 @@ class Guidance(Adapter):
         if self.roll_ref is not None and self._rate_limited():
             roll = self.roll_ref
         want = laws.rate_to_fly(vert.verb, vert.values, inp["ALT"], self.tau)
-        pitch = laws.fd_pitch(inp["PITCH"], inp["VS"], want, inp["TAS"])
-        return round(roll, 2), round(pitch, 2)
+        if self.vert == "LVL" and not self.lvl_alt and self.spd_hold is None:
+            # LVL stops the climb or descent (4.6): 0 fpm, not a return to
+            # the altitude at the press, which asked for a climb while the
+            # airplane still went down (ATTX1).
+            want = 0.0
+        return round(roll, 2), round(self._pitch(inp, want), 2)
+
+    def _pitch(self, inp, want):
+        """ATTLAW1: the pitch for ``want`` fpm (``laws.fd_pitch``). The rate
+        flown toward moves at the normal acceleration limit, larger in LVL
+        and ALT, which stop a climb or descent, and slows as it arrives; the
+        trim integrates once it is near. The path flown is ``VPATH`` while an inertial source
+        writes it, else the vertical speed's: an indicator lags (X-Plane's
+        by about a second, ATTLAW1's first flight), and a law closed on it
+        alone overshoots a large change. The trim integrates on the vertical
+        speed, the rate the pilot selected. It starts on the airplane: the
+        path it has, and the trim of the pitch it has. Engaged on an inner
+        loop that flies its own law to the targets, this one only runs
+        beside it for the comparison (7.2): its trim then follows the
+        airplane, never winds against a pitch nobody is flying."""
+        now = self.clock()
+        vs, tas = inp["VS"], inp["TAS"]
+        air = laws.path_angle(vs, tas)
+        path = inp["VPATH"] if inp.get("VPATH") is not None else air
+        if self.vlaw is None:
+            ref = laws.rate_of(path, tas)
+            model, trim = path, inp["PITCH"] - path
+            dt = lead = 0.0
+        else:
+            ref, model, trim, at = self.vlaw
+            dt = max(0.0, now - at)
+            g = laws.ARREST_ACCEL_G if self.vert in ("LVL", "ALT") else laws.VERT_ACCEL_G
+            was = laws.path_angle(ref, tas)
+            ref = laws.rate_toward(ref, want, dt, g)
+            lead = (laws.path_angle(ref, tas) - was) / dt if dt > 0 else 0.0
+            model = laws.lag(model, laws.path_angle(ref, tas), dt, laws.PATH_LAG_S)
+        beside = (self.eng or self.engaging) and not self.att_flown
+        if beside:
+            trim = inp["PITCH"] - path
+        pitch, trim = laws.fd_pitch(trim, laws.path_angle(ref, tas), model, path, lead, dt,
+                                    integrate=abs(want - ref) < laws.PATH_NEAR_FPM and not beside,
+                                    air_deg=air)
+        self.vlaw = (ref, model, trim, now)
+        return pitch
 
     # ------------------------------------------------------------------
     # The roll command (ROLLIN1)
@@ -1413,9 +1498,11 @@ class Guidance(Adapter):
         return inp["TRACK"]
 
     def _wish(self, lat, inp):
-        """The FD law's bank toward a lateral target, unslewed."""
+        """The FD law's bank toward a lateral target, unslewed. Its limit
+        leaves room for the bank the inner loop flies past a command
+        (ATTLAW1), so the bank flown stays inside the target's."""
         deg, bank = lat.values
-        return laws.fd_roll(deg, self._now_deg(lat.verb, inp), bank)
+        return laws.fd_roll(deg, self._now_deg(lat.verb, inp), bank / (1.0 + self._bank_over()))
 
     def _rate_limited(self):
         """LVL keeps the inner loop's full roll rate (4.6): it is the

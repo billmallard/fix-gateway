@@ -22,9 +22,11 @@ guidance:
   load: GUIDANCE
   module: fixgw.plugins.guidance
   # The inner loop's lag behind a moving altitude target, s. The capture at
-  # ALT SEL starts h < |rate| * 2 * lag below it. 5.8 is AFC8b's SR22 under
-  # ArduPlane SITL; measure it per airframe.
-  capture_lag_s: 5.8
+  # ALT SEL starts h < |rate| * 2 * lag below it. By default the inner
+  # loop's own (ATTLAW1): 5.8 for ArduPlane (AFC8b's SR22 under SITL), 3.0
+  # for X-Plane's servos; 5.8 when it says none. A value here wins for
+  # every inner loop; measure it per airframe.
+  # capture_lag_s: 5.8
   # HDG banks at the lesser of this and a standard-rate turn at TAS.
   bank_max_deg: 25
   # standard_rate_dps: 3

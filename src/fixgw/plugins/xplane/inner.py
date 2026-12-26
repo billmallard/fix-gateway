@@ -155,6 +155,14 @@ class XplaneInner(InnerLoop):
     # for a monitor independent of the inner loop: X-Plane is the airplane,
     # the servos and the sensors.
     SIMULATOR = True
+    # ATTLAW1, both read off the same holder. The capture's lag: X-Plane's
+    # servos are within 1 deg of a commanded pitch in 2.5 to 3.6 s (XPB-034),
+    # not ArduPlane's 5.8. The bank: they hold 0.7 to 1.1 deg past 15 deg
+    # (XPB-034) and flew 26.8 deg on 25 (ATTX1), about 7% past; the guidance
+    # computer commands a tenth less, so the bank flown stays inside the
+    # limit.
+    CAPTURE_LAG_S = 3.0
+    BANK_OVERSHOOT = 0.1
 
     def __init__(self, parent, link, config=None, clock=time.monotonic):
         config = config or {}

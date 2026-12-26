@@ -43,7 +43,7 @@ See "X-Plane as the inner loop" below.
 
 | Option | Default | Meaning |
 |---|---|---|
-| `capture_lag_s` | 5.8 | The inner loop's lag behind a moving altitude target, s, measured per airframe. The capture's tau is twice it. 5.8 is AFC8b's SR22 under ArduPlane SITL |
+| `capture_lag_s` | the inner loop's | The inner loop's lag behind a moving altitude target, s, measured per airframe. The capture's tau is twice it. Unset, the inner loop's own `CAPTURE_LAG_S` (ATTLAW1): 5.8 for ArduPlane (AFC8b's SR22 under SITL), 3.0 for X-Plane's servos (XPB-034); 5.8 for one that states none. A value here wins for every inner loop. The engage logs which applies |
 | `bank_max_deg` | 25 | HDG banks at the lesser of this and a standard-rate turn at `TAS` |
 | `no_airspeed_bank_deg` | 15 | With `TAS` old, bad, failed or never written, the bank limit is the lesser of this and `bank_max_deg`: an unknown speed never gets the largest bank |
 | `standard_rate_dps` | 3 | The standard rate |
@@ -210,10 +210,13 @@ same targets the inner loop would be sent (brief section 5):
 - `FDROLL`: the heading or track error times 1 deg per deg, to the bank
   limit, moved at the roll rate outside LVL (above). `ROL` commands wings
   level, then the track held.
-- `FDPITCH`: `PITCH` plus the vertical speed error over `TAS`, as a flight
-  path angle, to +/-15 deg. The vertical speed wanted is `VSSEL` in `VS`,
-  the capture's falling rate, and in `ALT` the height to go over the
-  capture's tau, to at most 1,000 fpm.
+- `FDPITCH`: a flight path law (ATTLAW1; `doc/flight_guidance.md`
+  section 5), to +/-15 deg. The vertical speed wanted is `VSSEL` in `VS`,
+  the capture's falling rate, in `ALT` the height to go over the capture's
+  tau, to at most 1,000 fpm, and in `LVL` 0 fpm until the climb or descent
+  has stopped. The bars move toward it at 0.1 g (0.25 g in `LVL` and
+  `ALT`), the law reads `VPATH` for the path when an inertial source
+  writes it, and a trim takes out a steady rate error on `VS`.
 
 Without valid attitude, air data or `TAS` the bars are not written, go old
 after their 1 s tol, and `APMSG` says "FD: no command". An engage turns the
