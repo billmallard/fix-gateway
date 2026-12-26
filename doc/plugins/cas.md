@@ -117,6 +117,8 @@ the HSI does; the `NAV FAIL` alert does not (below).
 | `FUELP1` | `FUEL PRESS` | warning | `FUELP1` past an alarm point |
 | `FUELQ<t>` | `FUEL QTY <t>` | warning | Each tank below its low alarm: `FUELQ1`..`FUELQ3` with `t: 3`. A tank no source writes raises nothing |
 | `FUELQT` | `FUEL QTY TOTAL` | warning | Total fuel below its low alarm |
+| `FUELLOW<t>` | `FUEL <t> LOW`, detail `FUEL IN TANK <m>` | caution | Each tank below its `lowWarn`, the yellow band (stock 5 gal): annunciate's `FUELLOW<t>`. The detail names `FUELXFER`, the fullest other tank above its own `lowWarn`, and is empty when none is. Flashes again, once acknowledged, when `TACH1` reaches `TACH1.takeoff` with `IAS` below `IAS.Vgnd` |
+| `FUELPLOW1` | `FUEL PRESS LOW` | caution | `FUELP1` below its `lowWarn` with the engine running: annunciate's `FUELPLOW1`. Off while no `lowWarn` is set, as in the stock `default.ini` |
 | `VOLT` | `VOLTS` | warning | `VOLT` past an alarm point. The shipped `default.ini` sets none |
 | `CURRNT` | `AMPS` | warning | `CURRNT` past an alarm point. The shipped `default.ini` sets none |
 
@@ -146,7 +148,26 @@ Each alarm point that `annunciate.yaml` checks raises a warning, one line per
 key (slice 2, brief section 8). A warn point raises nothing: the gauge
 colours the warn band, and a line for every excursion into it would teach
 the pilot to dismiss the window (Bill, 2026-12-23, brief decision 3).
-Cautions at warn points can be added later.
+
+Two warn points are opted in as cautions (FUELMM3, fix-gateway#585; Bill,
+AER-8928: amber at the yellow band, red at the alarm). A tank in its yellow
+band is the sign of starvation with fuel aboard, when another tank still
+holds fuel. Low fuel pressure is the first sign of starvation on a pumped
+system. annunciate writes each to a bool key of its own (`flag_key`), so the
+alarm point keeps the annunciate bit: `FUELLOW<t>` from `FUELQ<t>.lowWarn`,
+and `FUELPLOW1` from `FUELP1.lowWarn`, with fuel pressure's engine-stopped
+bypass and start hold. The flag is false while the key is old, bad or
+failed, and while the limit is unset. So a failed or unfitted tank, and
+fuel pressure with no limit, raise nothing. At the alarm the red
+`FUEL QTY <t>` joins the amber line.
+
+The re-flash at takeoff power is for CEN12FA037: its pilot "departed with
+his flight displays indicating low fuel alerts" (NTSB SA-067, p. 3), so an
+alert acknowledged on the ramp did nothing. On the ground (`IAS` below
+`IAS.Vgnd`), `TACH1` reaching `TACH1.takeoff` makes an acknowledged
+`FUEL <t> LOW` a new onset. It flashes again, once per edge. The stock
+2200 rpm is a placeholder above a piston run-up: set it for the engine.
+Unset, nothing flashes again.
 
 CAS has no limit logic of its own. It reads the key's annunciate flag,
 which `annunciate` sets past the alarm point with its deadband, start
@@ -213,6 +234,18 @@ shows; on a warning it needs an `on_delay_reason`, because it is latency on a
 real alert) and `latch` (the line stays until acknowledged, for events that
 clear themselves at once).
 
+`detail_key` and `detail_text` (together) draw the detail from an int key:
+`detail_text` with `%v` replaced by the key's value, while the key is valid
+and reads neither 0 nor `detail_skip`. Otherwise the line shows `detail`. A
+change of detail republishes the list and keeps the acknowledge.
+`FUEL <t> LOW` uses `detail_key: FUELXFER`, `detail_text: FUEL IN TANK %v`,
+`detail_skip: "%t"`, so a line never names its own tank.
+
+`reflash` is a list of `KEY op value`, the value a number or `KEY.aux`
+(`TACH1 >= TACH1.takeoff`), read at each evaluation. When they start to hold
+together, an acknowledged line becomes a new onset and flashes again. A
+condition on an invalid key, or on an unset aux value, does not hold.
+
 An entry that breaks a rule is refused at load and the log names it:
 a `;` or `|` in its text (netfix splits on `;`, a slot on `|`), text too long
 or not upper case, an unknown field, an unknown key, a duplicate id. The rest
@@ -241,4 +274,5 @@ the missing keys.
 ## Not in this slice
 
 Sound, recall and clear, phase-of-flight re-levelling, crew-set inhibits,
-and cautions at engine warn points. See the brief, sections 8 and 12.1.
+and cautions at engine warn points other than fuel's. See the brief,
+sections 8 and 12.1.

@@ -110,6 +110,24 @@ class AnnunciateItem(object):
         # key the database defines on a count the install may not fill, as
         # FUELQT's sum leaves such a tank out (AER-5391, AER-6138).
         self.skip_unwritten = bool(itemdef.get("skip_unwritten", False))
+        # flag_key: the result goes to that bool key's value instead of this
+        # key's annunciate bit, which stays the alarm point's.  So a second
+        # level, a warn point, has a flag of its own: FUELLOWt is each
+        # tank's lowWarn, FUELPLOWe fuel pressure's (FUELMM3, AER-8928).  The
+        # flag is false while the key is old, bad or failed, and while no
+        # set point it names has a value: an unset limit raises nothing, it
+        # does not fall back to the key's Min or Max.
+        self.flag_key = itemdef.get("flag_key")
+        self.flagged = None  # the value last written to flag_key
+        if self.flag_key is not None:
+            try:
+                flag_item = plugin.db_get_item(self.flag_key)
+            except KeyError:
+                flag_item = None
+            if flag_item is None or flag_item.dtype is not bool:
+                raise ValueError(
+                    "flag_key {} for {} is not a bool key".format(self.flag_key, self.key)
+                )
         self.low_latch = False
         self.high_latch = False
 
@@ -190,13 +208,17 @@ class AnnunciateItem(object):
 
     def evaluate(self, k, x, udata):
         if self.skip_unwritten and not self.item.written:
-            self.item.annunciate = False
+            self._flag(False)
             return
-        # The start bypass clears once the value is greater than the low
-        # set point
         if "." in k:  # This is an aux value update
             tokens = k.split(".")
             x = self.plugin.db_read(tokens[0])
+        if self.flag_key is not None and (x[2] or x[3] or x[4] or not self._points_set()):
+            self.low_latch = self.high_latch = False
+            self._flag(False)
+            return
+        # The start bypass clears once the value is greater than the low
+        # set point
         if self.start_bypass_latch and self.low_set_point is not None:
             lp = self.plugin.db_read(self.low_set_point)
             if lp is None:
@@ -208,7 +230,7 @@ class AnnunciateItem(object):
         b = self.bypassed()
         # We are bypassed
         if b or self.start_bypass_latch:
-            self.item.annunciate = False
+            self._flag(False)
         else:
             lp = None
             if self.low_set_point:
@@ -231,9 +253,21 @@ class AnnunciateItem(object):
                 else:
                     self.high_latch = False
             if self.high_latch or self.low_latch:
-                self.item.annunciate = True
+                self._flag(True)
             else:
-                self.item.annunciate = False
+                self._flag(False)
+
+    def _points_set(self):
+        """True when a set point this item names has a value."""
+        return any(p is not None and self.plugin.db_read(p) is not None
+                   for p in (self.low_set_point, self.high_set_point))
+
+    def _flag(self, on):
+        if self.flag_key is None:
+            self.item.annunciate = on
+        elif on != self.flagged:
+            self.flagged = on
+            self.plugin.db_write(self.flag_key, on)
 
     def callbacks(self):
         return [self.key]
@@ -241,6 +275,8 @@ class AnnunciateItem(object):
     def __str__(self):
         s = []
         s.append(self.key)
+        if self.flag_key is not None:
+            s.append("  Flag Key: {}".format(self.flag_key))
         s.append("  Low Set Point: {}".format(self.low_set_point))
         s.append("  High Set Point: {}".format(self.high_set_point))
         s.append("  Deadband: {}".format(self.deadband))
@@ -431,8 +467,19 @@ class Plugin(plugin.PluginBase):
             # A key named with a database variable is one item per key it
             # stands for: with c: 6, CHTec is CHT11 .. CHT16, so the checks
             # follow the cylinder count (fix-gateway#199).
-            for key in database.expand_key(item["key"]):
+            # A flag_key named with the same variable expands in step:
+            # FUELQt's flag FUELLOWt is FUELLOW1 for FUELQ1.
+            keys = database.expand_key(item["key"])
+            flags = [None] * len(keys)
+            if item.get("flag_key") is not None:
+                flags = database.expand_key(item["flag_key"])
+                if len(flags) != len(keys):
+                    raise ValueError("flag_key {} does not expand with {}".format(
+                        item["flag_key"], item["key"]))
+            for key, flag in zip(keys, flags):
                 itemdef = dict(item, key=key)
+                if flag is not None:
+                    itemdef["flag_key"] = flag
                 self.items.append(
                     AnnunciateItem(self, self.config["defaults"], itemdef)
                 )

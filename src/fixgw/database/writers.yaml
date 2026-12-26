@@ -3103,9 +3103,13 @@ FUELDIFF: {units: gal, writers: [fuel]}
 FUELF1: {units: gal/hr, quality: {shadin: 'none: ZO, four digits in tenths of gal/hr (Shadin Z format, Garmin GNS 480 IM 560-0982-01 Rev L Table B-4); the Z checksum is not checked'}, writers: [canfix, shadin], sim: [demo, fgfs, xplane], readers: {fuel: 'requires: FUELFT and FUELUSED integrate it (doc/fuel_computer.md section 2)'}, on_invalid: {fuel: 'flags_output: FUELFT carries its flags, and fails while it was never written; a step with a stale end is not integrated, and a silence longer than its tol sets GAP'}}
 FUELF2: {units: gal/hr, quality: {shadin: 'none: ZM, four digits in tenths of gal/hr (Shadin Z format, Garmin GNS 480 IM 560-0982-01 Rev L Table B-4); the Z checksum is not checked'}, writers: [canfix, shadin]}
 FUELFT: {units: gal/hr, writers: [fuel]}
+FUELLOW1: {units: '', writers: [annunciate]}
+FUELLOW2: {units: '', writers: [annunciate]}
+FUELLOW3: {units: '', writers: [annunciate]}
 FUELMSG: {units: '', writers: [fuel]}
 FUELP1: {units: psi, writers: [canfix], sim: [demo, xplane]}
 FUELP2: {units: psi, writers: [canfix]}
+FUELPLOW1: {units: '', writers: [annunciate]}
 FUELQ1: {units: gal, writers: [canfix, grand_rapids_eis], sim: [demo, fgfs, xplane], readers: {compute: 'optional: sum FUELQT'}, on_invalid: {compute: 'ignores, flags_output: FUELQT leaves out an input never written; a written input''s flags pass to it'}}
 FUELQ2: {units: gal, writers: [canfix], sim: [demo, fgfs, xplane], readers: {compute: 'optional: sum FUELQT'}, on_invalid: {compute: 'ignores, flags_output: FUELQT leaves out an input never written; a written input''s flags pass to it'}}
 FUELQ3: {units: gal, writers: [canfix], readers: {compute: 'optional: sum FUELQT'}, on_invalid: {compute: 'ignores, flags_output: FUELQT leaves out an input never written; a written input''s flags pass to it'}}
@@ -3115,6 +3119,7 @@ FUELREMX: {units: gal, no_writer: 'FUELC8 (fix-gateway#483): the shadin plugin w
 FUELRNG: {units: nM, writers: [fuel]}
 FUELSTAT: {units: '', writers: [fuel]}
 FUELUSED: {units: gal, writers: [fuel]}
+FUELXFER: {units: '', writers: [compute]}
 GATEWAY_BUILD: {units: '', writers: [fixgw]}
 GATEWAY_VERSION: {units: '', writers: [fixgw]}
 GLDAPT1: {units: '', writers: [glide]}

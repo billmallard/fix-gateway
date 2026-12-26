@@ -132,6 +132,7 @@ course over ground, `TRK = DTK + clamp(k * XTK, -45, +45)`, made true with
 
 | Why | When |
 |---|---|
+| `GPS fix lost` | as `no GPS guidance`, while `GPS_FIX_TYPE`, once written, reads old, failed or below 3-D: the engine fails its guidance for that (AER-4217; FIXLATCH1) |
 | `no GPS guidance` | `GPSCRS` or `XTRACK` old, bad or failed (the engine fails them with no position, NOLEG1); `FPLSTATE` old or bad |
 | `SUSP`, `VECTORS` | `FPLSTATE` 3; `VECTORS` when `FPLPHASE` says so |
 | `OBS` | `FPLSTATE` 4 |

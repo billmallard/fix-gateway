@@ -369,7 +369,7 @@ class Guidance(Adapter):
         if state == 0:
             return None, "no active leg"
         if state not in (FPL_LEG, FPL_DIRECT) or crs is None or xtk is None:
-            return None, "no GPS guidance"
+            return None, "GPS fix lost" if self._fix_lost() else "no GPS guidance"
         if self._valid("GPSTF") == TF_FROM:
             return None, "past the last waypoint"
         if inp["MAGVAR"] is None:
@@ -378,6 +378,14 @@ class Guidance(Adapter):
         if gs is None:
             gs = inp["TAS"]
         return Nav(laws.mag_to_true(crs, inp["MAGVAR"]), float(xtk), gs), None
+
+    def _fix_lost(self):
+        """The receiver's fix type, written and now old, failed or below 3-D:
+        the engine fails its guidance for that (AER-4217). Only the words of
+        a refusal or a loss; never written, no source reports one."""
+        item = self._item("GPS_FIX_TYPE")
+        value, _ann, old, _bad, fail, _sec = item.value
+        return item.written and (old or fail or value < 3)
 
     def _inner(self):
         """What the inner loop reports, or None for a key gone old. Each

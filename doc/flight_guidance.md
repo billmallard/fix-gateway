@@ -76,8 +76,8 @@ Three things in this table are the whole design in miniature:
    response on the EFIS's own sensors, and by envelope limits that do not trust the command.
 8. **ArduPlane is the inner loop for the SITL stage** (SITLAP1, SITLNAV1). Its code of conduct
    says it is not for manned aircraft, which is not a licence limit but does mean no upstream
-   support (section 10). Whether to replace it with our own inner loop is a later decision for
-   Bill, at the real-servo stage, against AFC8b's numbers (section 11).
+   support (section 10). Bill ruled D7 on 2026-12-25: our own inner loop is built now, pitch axis
+   first, and proven in the simulator before the hardware (section 11, `doc/own_inner_loop.md`).
 
 ## 2. Where it runs
 
@@ -959,11 +959,19 @@ Until that row is done, the guidance computer drives SITL and simulators only, a
   the autopilot that moves the controls. That is a driver for decision D7, not a reason to stop
   using ArduPlane on the bench.
 
-## 11. A later decision: our own inner loop (D7)
+## 11. Our own inner loop (D7)
 
-**The question, for Bill, at the real-servo stage (AFC6b) and the hardware choice, not now:** keep
-ArduPlane as the inner loop, or build our own on its own microcontroller with its own IMU, behind
-the interface in section 3.
+**The question:** keep ArduPlane as the inner loop, or build our own on its own microcontroller with
+its own IMU, behind the interface in section 3. It was set for the real-servo stage (AFC6b).
+
+**Ruled, 2026-12-25 (Bill, in session, flying the Beelink bench; ILOOP1, fix-gateway#720):** build
+our own now, pitch axis first, and prove it in the simulator, so that hardware validation starts from
+known good software. "Yes we should start the inner loop now if that is the next step to add this
+functionality. ... We shouldn't wait for hardware validation to try to fix it." The flight that day
+showed the pitch-only failure of 4.7 on the glass: with -1,000 fpm selected, ArduPlane flew between
+about -120 and -900 fpm in waves. The design is `doc/own_inner_loop.md`. The first slice is our pitch
+with ArduPlane's roll, as one box behind the same interface (ILOOP2, fix-gateway#721). The guidance
+computer does not change. Nothing moves a servo in an aircraft before FGCDISC (9.10).
 
 What drives it:
 
@@ -1030,6 +1038,7 @@ SITLNAV1, FGCMON, FGCFD, FGCSPD, FGCDISC; FGCSRC after SITLNAV1.
 | **FGCFD** | S | The flight director alone: FD on with the autopilot off, commands from our own laws; the autopilot engaging into the FD's modes; `FD` into `APCAPS` | `FDENG` becomes independent of `APENG`; no new key | SITLAP1 |
 | **FGCSPD** (fix-gateway#623) | M | Under- and over-speed protection in VS, capture, IAS, ALT and LVL, from the configured V-speeds, cross-checked against groundspeed with wind or `AOA`, and annunciation only when they disagree (section 9.7) | Reads the V-speed configuration keys, `GS`, `WINDSPD`, `WINDDIR` and `AOA`; new CAS entries from one new key, `APSPD` | THR0, FGCMON |
 | **FGCDISC** | M | The bench gate of section 9.10 on AFC6b's bench servo: the clutch driver's two-stream release (9.5), the clutch-power sense (9.8), the out-of-trim answer D8 picks (9.9), the fail-to-release relay (9.2), and the preflight test (9.3) | Hardware on the agents' bench. Probably two keys: the clutch-power sense and the guidance heartbeat, if it goes over the bus rather than a line; each needs a 9.1 block and Bill's FIX-key ruling | AFC6b (fix-gateway#372), FGCMON |
+| **ILOOP2 to ILOOP6** | | Our own inner loop (D7): `doc/own_inner_loop.md` section 9 lists the items | | ILOOP1 |
 | **FGCSRC** | S | Retire AFC7's direct state writing once the guidance computer flies SITLAP1 and SITLNAV1 (D6), or keep it as a standalone drone-mode source | Removes `mavlink` from the `AP*` writers; the register's exclusive entry goes | SITLNAV1, D6 |
 
 ## 14. FHA rows for Safety and Compliance
@@ -1078,7 +1087,7 @@ card on that row's issue, with this section as the record.
 | D4 | What does NAV mean under an external navigator (`GPSSRC` 1)? | Fly its needle, no turn anticipation of ours, annunciated `GPS` (4.5) | SITLNAV1 |
 | D5 | The safety cues: LVL engaging the autopilot; the bank limit; the capture overshoot budget; the verification windows; the 1 s command-loss timeout; the CAS levels for `AP MISTRACK` (caution), `AP MISCOMPARE` and `AP LIMIT` (warning) | As proposed in sections 4.3, 4.4, 4.6, 7.2, 9.5, 9.6. The 1 s timeout now sits in the clutch driver (9.5) | SITLAP1 (LVL, bank, capture), FGCMON (the rest) |
 | D6 | Retire AFC7's direct state writing once the guidance computer flies both stages? | Yes: one live writer, and AFC7's drone modes reach the pilot through the guidance computer as foreign modes | FGCSRC |
-| D7 | Keep ArduPlane, or build our own inner loop? | Not now; at AFC6b, against AFC8b's numbers, like for like on the throttle (section 11) | AFC6b's hardware choice |
+| D7 | Keep ArduPlane, or build our own inner loop? | **Ruled 2026-12-25: build our own now**, pitch first, simulator only, judged like for like against ArduPlane pitch-only (section 11, `doc/own_inner_loop.md`) | ILOOP1 (fix-gateway#720) |
 | D8 | How is out-of-trim at an automatic release handled: an auto-trim servo, out-of-trim sensing with an `AP TRIM` caution, or a stated unbounded transient for a first slice? | Out-of-trim sensing with the caution (9.9). **Ruled (b)**, Bill, 2026-12-25 (fix-gateway#718); built by APTRIM1 | FGCDISC; asked by APTRIM1 |
 
 The scope ruling the backlog item names (Bill deferred the guidance computer to its own brief) is
