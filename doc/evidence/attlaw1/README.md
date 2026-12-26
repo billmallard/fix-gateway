@@ -46,7 +46,7 @@ All three ended `FINISHED`, with no `APMSG`, no `APMISTRK` and no guard trip.
 | `LVL` from ATTX1's hand-over (-9.4 deg, -1,946 fpm, 95 KIAS): peak climb after | +868 fpm, 76 ft lost | +40 fpm, 144 ft lost | +14 fpm, 188 ft lost |
 | `HDG` through 60 deg at 170 KTAS, limit 25: most bank | 26.5 deg | 24.2 deg | 24.5 deg |
 
-The model loses less height than X-Plane in both laws. It starts trimmed at the hand-over's rate; X-Plane's dive was still steepening at 0.8 g.
+The model loses less height than X-Plane under both laws (76 against 146 ft on dev's, 144 against 188 on this branch's). Why is not established; the peak climb and the bank agree with X-Plane.
 
 ## What the flights showed
 
