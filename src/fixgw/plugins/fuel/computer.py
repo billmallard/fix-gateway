@@ -19,6 +19,8 @@ What it keeps:
   tach reading decides it.
 - ``odometer``: every gallon this process has integrated, never reset.  A
   follower uses it to carry the leader's relayed state forward (section 2).
+- ``disagreeing``: FUELDISAG, FUELDIFF beyond the installer's magnitude
+  for the installer's time (FUELMM4, fix-gateway#586).
 """
 
 import math
@@ -65,11 +67,14 @@ def _no_log(_msg):
 
 class Computer:
     def __init__(self, start_rpm=500.0, tol_s=2.0, stop_s=10.0, tabs_gal=None, log=None,
-                 warn=None):
+                 warn=None, disagree_gal=None, disagree_s=0.0):
         self.start_rpm = float(start_rpm)
         self.tol_s = float(tol_s)
         self.stop_s = float(stop_s)
         self.tabs_gal = None if tabs_gal is None else float(tabs_gal)
+        # FUELMM4: None is off, as shipped.
+        self.disagree_gal = None if disagree_gal is None else float(disagree_gal)
+        self.disagree_s = float(disagree_s)
         self.log = log or _no_log
         self.warn = warn or _no_log
 
@@ -96,6 +101,8 @@ class Computer:
         # then, gaps then).
         self._relay = {}
         self._gaps = 0               # gaps this process has seen, for the relay
+        self.disagreeing = False
+        self._disagree_edge = None   # since when FUELDIFF has read the other way
 
     # ------------------------------------------------------------------
     # Integration (section 2)
@@ -351,6 +358,39 @@ class Computer:
             "FUELRNG": (rng, f_old or g_old, e_bad or g_bad, rng_fail),
             "FUELDEST": (fuel_dest, f_old or d_old, r_bad or f_bad or d_bad, dest_fail),
         }
+
+    # ------------------------------------------------------------------
+    # The disagreement with the tanks (FUELMM4, fix-gateway#586)
+    # ------------------------------------------------------------------
+    def disagree(self, now, diff):
+        """FUELDISAG's (value, old, bad, fail).  ``diff``: FUELDIFF's
+        (value, old, bad, fail).  It goes true once FUELDIFF, either way,
+        has stayed beyond disagree_gal for disagree_s, and false once it has
+        stayed within it as long, so a sender sloshing in turbulence or
+        reading off in a climb neither raises it nor flaps it.  An invalid
+        FUELDIFF clears it at once and carries its flags: neither number is
+        then a disagreement.  Fail while off (no disagree_gal)."""
+        value, old, bad, fail = diff
+        if self.disagree_gal is None or old or bad or fail:
+            self.disagreeing = False
+            self._disagree_edge = None
+            return False, old, bad, fail or self.disagree_gal is None
+        if (abs(value) > self.disagree_gal) == self.disagreeing:
+            self._disagree_edge = None
+        elif self._disagree_edge is None:
+            self._disagree_edge = now
+        if self._disagree_edge is not None and now - self._disagree_edge >= self.disagree_s:
+            self.disagreeing = not self.disagreeing
+            self._disagree_edge = None
+        return self.disagreeing, False, False, False
+
+    def load_over_tanks(self, diff):
+        """Whether a load just set reads above the tanks by more than
+        disagree_gal: FUELDIFF, both inputs valid, read right after the
+        ack.  Never refuses or changes the load (frozen decision (c))."""
+        value, old, bad, fail = diff
+        return (self.disagree_gal is not None and not (old or bad or fail)
+                and value > self.disagree_gal)
 
     # ------------------------------------------------------------------
     # Persistence (section 2)

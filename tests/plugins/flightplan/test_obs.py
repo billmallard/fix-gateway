@@ -529,8 +529,7 @@ def test_obs_survives_a_gateway_restart(database, tmp_path):
     assert saved["obs_crs"] == 270.0
     # The gateway goes down: the first plugin hears nothing more.
     pl.thread.channel.close()
-    for key, fn in (("LAT", pl.thread._on_position), ("LONG", pl.thread._on_position),
-                    ("GPS_FIX_TYPE", pl.thread._on_fix_type)):
+    for key, fn in (("LAT", pl.thread._on_position), ("LONG", pl.thread._on_position)):
         pl.db_callback_del(key, fn)
 
     database.write("FPLSTATE", 0)

@@ -256,6 +256,26 @@ cas:
     text: FUEL PRESS LOW
     when: {value: FUELPLOWe == true}
 
+  # The fuel computer against the tanks (FUELMM4, fix-gateway#586): the
+  # fuel plugin's FUELDISAG and FUELLOADHI. Off until the installer sets
+  # disagree_gal and disagree_s in connections/fuel.yaml: until then neither
+  # key is ever true. Exhaustion often follows a belief that the tanks hold
+  # more than they do (NTSB SA-067). FUEL DISAGREE: FUELREM and the tanks
+  # have differed past the magnitude for the set time; the plugin applies
+  # the time both ways, so the line neither trips nor flaps on a sloshing
+  # sender. FUEL LOAD > TANKS: the load just set reads above the tanks, a
+  # FULL after a partial fill; latched until acknowledged.
+  - id: FUELDISAG
+    level: caution
+    text: FUEL DISAGREE
+    when: {value: FUELDISAG == true}
+
+  - id: FUELLOADHI
+    level: advisory
+    text: FUEL LOAD > TANKS
+    when: {value: FUELLOADHI == true}
+    latch: true
+
   - id: VOLT
     level: warning
     text: VOLTS
