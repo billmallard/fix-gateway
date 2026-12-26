@@ -271,6 +271,145 @@ def test_sitl_stopping_releases(rig):
     assert not rig["relay"].engaged
 
 
+# ---------------------------------------------- SITL's clock (ILCAPS2) ----
+
+def _times(mission, *rows):
+    """A DATA packet: row 1 with ``mission`` as its mission time, then rows."""
+    return b"DATA*" + struct.pack("<i8f", 1, 9.0, mission, mission, mission, 0, 0, 0, 0) \
+        + b"".join(rows)
+
+
+def _mission(packet):
+    return struct.unpack_from("<f", packet, 5 + clutch.MISSION)[0]
+
+
+def test_sitl_clock_follows_xplane_while_it_moves():
+    c = clutch.SitlClock()
+    assert c.stamp(100.0, 5.0) == 100.0
+    assert c.stamp(100.02, 5.03) == pytest.approx(100.02)   # X-Plane's time, not the relay's
+    assert c.stamp(100.04, 5.04) == pytest.approx(100.04)
+
+
+def test_sitl_clock_runs_on_wall_time_through_a_pause():
+    c = clutch.SitlClock()
+    c.stamp(100.0, 0.0)
+    assert c.stamp(100.0, 0.05) == 100.0              # one repeated frame: not a pause
+    assert c.stamp(100.0, 10.0) == pytest.approx(100.0 + 10.0 - c.FROZEN_S)
+    assert c.stamp(100.0, 20.0) == pytest.approx(100.0 + 20.0 - c.FROZEN_S)
+    # released: X-Plane's time runs on from where it stopped, SITL's never
+    # goes back
+    assert c.stamp(100.02, 20.02) == pytest.approx(100.02 + 20.02 - c.FROZEN_S)
+    assert c.stamp(100.04, 20.04) == pytest.approx(100.04 + 20.02 - c.FROZEN_S)
+
+
+def test_restamp_changes_only_the_mission_time():
+    c = clutch.SitlClock()
+    aoa = struct.pack("<i8f", 18, 4.5, 0, 0, 0, 0, 0, 0, 0)
+    first = clutch.restamp(_times(50.0, aoa), c, 0.0)
+    assert first == _times(50.0, aoa)
+    later = clutch.restamp(_times(50.0, aoa), c, 8.1)
+    assert _mission(later) == pytest.approx(58.0)
+    assert later[:5 + clutch.MISSION] == first[:5 + clutch.MISSION]
+    assert later[5 + clutch.MISSION + 4:] == first[5 + clutch.MISSION + 4:]
+    assert clutch.restamp(b"RREF0abc", c, 9.0) == b"RREF0abc"
+    assert clutch.restamp(b"DATA*" + aoa, c, 9.0) == b"DATA*" + aoa   # no row 1
+
+
+def test_a_paused_xplane_reaches_sitl_with_its_clock_running(rig):
+    for i in range(12):
+        rig["send"].sendto(_times(300.0), rig["data"])
+        time.sleep(0.05)
+    time.sleep(0.2)
+    sitl = [_mission(p) for p, _ in _drain(rig["sitl"])]
+    gw = [_mission(p) for p, _ in _drain(rig["gw"])]
+    assert gw == [300.0] * 12                     # the gateway's copy as X-Plane sent it
+    assert sitl[0] == 300.0 and sitl[-1] > 300.3
+    assert sitl == sorted(sitl)
+
+
+# ------------------------------------------- the bridge's writes (ILCAPS2) ----
+
+class Pipe:
+    """A non-blocking fd's writes: ``takes`` bytes per call, None for a full
+    buffer (BlockingIOError), in turn."""
+
+    def __init__(self, takes):
+        self.takes = list(takes)
+        self.got = bytearray()
+
+    def write(self, b):
+        n = self.takes.pop(0) if self.takes else len(b)
+        if n is None:
+            raise BlockingIOError
+        self.got += b[:n]
+        return min(n, len(b))
+
+
+def test_a_short_write_keeps_the_rest():
+    p = Pipe([3, None, 2])
+    box = sb.Outbox(p.write)
+    box.put(b"\xfd\x09abcdefghij")              # 3 written, then the buffer full
+    assert bytes(p.got) == b"\xfd\x09a" and bytes(box.pending) == b"bcdefghij"
+    box.put(b"KL")                                # 2 more, then all of it
+    assert bytes(p.got) == b"\xfd\x09abcdefghijKL" and not box.pending
+    assert box.written == 14 and box.dropped == 0
+
+
+def test_a_full_buffer_waits_and_never_drops():
+    p = Pipe([None] * 3)
+    box = sb.Outbox(p.write)
+    for chunk in (b"one", b"two", b"three"):
+        box.put(chunk)
+    assert p.got == b"" and bytes(box.pending) == b"onetwothree"
+    box.flush()                                   # the reader back
+    assert bytes(p.got) == b"onetwothree" and box.dropped == 0
+
+
+def test_a_backlog_with_nobody_reading_is_dropped_whole():
+    p = Pipe([None] * 100)
+    box = sb.Outbox(p.write, limit=10)
+    box.put(b"12345678")
+    box.put(b"9abc")                              # past the limit: all of it goes
+    assert not box.pending and box.dropped == 12
+    p.takes = []                                  # the reader back
+    box.put(b"live")
+    box.flush()
+    assert bytes(p.got) == b"live"
+
+
+def test_the_bridge_delivers_every_byte_to_a_slow_reader(tmp_path, monkeypatch):
+    """SITL's stream through the real pty to a plugin that reads late and
+    slowly: what the plugin reads is the stream, byte for byte. The pty takes
+    about 16 kB, so the burst fills it three times over; SITL sends about
+    3 kB a second."""
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+    monkeypatch.setattr(sb, "SERIAL0", srv.getsockname()[1])
+    link = str(tmp_path / "ttyFC")
+    bridge = sb.Bridge(link)
+    bridge.paused = False
+    bridge.start()
+    conn, _ = srv.accept()
+    stream = bytes((i * 7 + i // 251) % 256 for i in range(48000))
+    reader = os.open(link, os.O_RDONLY | os.O_NOCTTY)
+    os.set_blocking(reader, False)
+    conn.sendall(stream)
+    time.sleep(0.5)                               # a plugin busy elsewhere
+    got = bytearray()
+    end = time.monotonic() + 20
+    while len(got) < len(stream) and time.monotonic() < end:
+        time.sleep(0.01)
+        try:
+            got += os.read(reader, 1024)
+        except BlockingIOError:
+            pass
+    os.close(reader)
+    conn.close()
+    assert len(got) == len(stream) and bytes(got) == stream
+    assert bridge.up.dropped == 0 and bridge.bytes_up == len(stream)
+
+
 # ------------------------------------------------------------ yielding ----
 
 def test_session_flying_from_health():

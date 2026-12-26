@@ -11,7 +11,8 @@ SITL up, this relay holds that port instead of the gateway:
 - every ``DATA`` packet from X-Plane goes to the gateway (moved to
   ``udp_in: 49011`` by the switch) and to SITL (``127.0.0.1:49005``, the
   AFC8b binary's port). Only DATA is copied: the gateway's RREF replies come
-  to its own socket, as before.
+  to its own socket, as before. SITL's copy carries a mission time that does
+  not stop while X-Plane is paused (``SitlClock``); the gateway's is as sent.
 - SITL learns X-Plane's address from the first DATA packet's source, so it
   sends everything to ``127.0.0.1:49000``, which this relay holds too. From
   there, ``DSEL`` and ``RREF`` go on to X-Plane, and an RREF reply comes back
@@ -75,6 +76,51 @@ def dref_name(packet):
     if len(packet) < 10 or packet[:4] != b"DREF":
         return None
     return packet[9:509].split(b"\0", 1)[0].decode("ascii", "replace")
+
+
+class SitlClock:
+    """The mission time SITL is sent in DATA row 1. SITL keeps its clock by
+    it (ArduPilot ``SIM_XPlane.cpp``, ``Times``), and X-Plane stops it while
+    paused, as xplane-bench holds every session, though DATA keeps coming.
+    SITL's clock then ran at a quarter of wall time, and ArduPlane's 1 Hz
+    heartbeat came 2.6 to 5.2 s apart: older than the inner loop's
+    ``HOLD_S``, so AP was not offered (ILCAPS2, AER-8907). A flight
+    controller's clock never stops. So the time sent is X-Plane's own while
+    it moves; once it has stood ``FROZEN_S``, wall time is added on."""
+
+    FROZEN_S = 0.1          # X-Plane's time standing this long is a pause
+
+    def __init__(self):
+        self.offset = 0.0   # wall time added, s
+        self.x = None       # X-Plane's last mission time
+        self.x_at = None    # when it last moved
+
+    def stamp(self, x, now):
+        """The mission time to send for X-Plane's ``x``, received at ``now``."""
+        if self.x is not None:
+            extra = max(0.0, now - self.x_at - self.FROZEN_S)
+            if x == self.x:
+                return x + self.offset + extra
+            self.offset += extra
+        self.x, self.x_at = x, now
+        return x + self.offset
+
+
+TIMES_ROW = 1
+MISSION = 4 + 2 * 4     # row 1's third float, after its code: SITL's data[3]
+
+
+def restamp(packet, clock, now):
+    """A DATA packet with row 1's mission time from ``clock``; any other
+    packet as it came."""
+    if packet[:4] != b"DATA":
+        return packet
+    out = bytearray(packet)
+    for at in range(5, len(out) - 35, 36):
+        if struct.unpack_from("<i", out, at)[0] == TIMES_ROW:
+            x = struct.unpack_from("<f", out, at + MISSION)[0]
+            struct.pack_into("<f", out, at + MISSION, clock.stamp(x, now))
+    return bytes(out)
 
 
 def eng_reading(reply):
@@ -180,6 +226,7 @@ class Relay:
         self.engaged = False
         self.yoke_t = None
         self.data_t = None
+        self.clock = SitlClock()
         self.counts = {"data": 0, "yoke": 0, "held": 0, "dropped": 0, "passed": 0}
         self.dropped_names = set()
         self.events = []
@@ -249,7 +296,8 @@ class Relay:
                             self.data_t = now
                             self.counts["data"] += 1
                             self.data_sock.sendto(packet, self.gateway_data)
-                            self.sitl_sock.sendto(packet, self.sitl_data)
+                            self.sitl_sock.sendto(restamp(packet, self.clock, now),
+                                                  self.sitl_data)
                     elif s is self.up_sock:
                         if packet[:4] == b"RREF":     # SITL's version request
                             self.sitl_sock.sendto(packet, self.sitl_data)
