@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 import importlib
+import logging
 import math
 
 import pytest
@@ -248,9 +249,8 @@ def test_constructor_raises_when_second_port_check_fails(monkeypatch):
     assert_write(parent, "MAVSTATE", "ERROR")
 
 
-def test_request_ids_records_failed_ack_and_helpers_close_heartbeat(caplog):
+def test_request_ids_sends_each_and_helpers_close_heartbeat():
     mav = make_mav()
-    mav.conn.ack = SimpleNamespace(command=999, result=999)
 
     mav.request_ids()
     mav.wait_heartbeat()
@@ -259,6 +259,39 @@ def test_request_ids_records_failed_ack_and_helpers_close_heartbeat(caplog):
     assert len(mav.conn.mav.sent) == 2
     assert mav.conn.heartbeat_waited is True
     assert mav.conn.closed is True
+
+
+def test_request_ids_reads_nothing_from_the_link():
+    """ILCAPS2 (AER-8907): waiting for each COMMAND_ACK threw away the
+    messages read meanwhile, and the inner loop lost a heartbeat."""
+    beat = Msg("HEARTBEAT", type=1, custom_mode=0, base_mode=128)
+    mav = make_mav(messages=[beat])
+    mav.conn.ack = SimpleNamespace(command=511, result=0)
+    reads = []
+    real = mav.conn.recv_match
+    mav.conn.recv_match = lambda **kw: reads.append(kw) or real(**kw)
+
+    mav.request_ids()
+
+    assert reads == []
+    assert mav.conn.messages == [beat]
+    assert len(mav.conn.mav.sent) == 2
+
+
+def test_process_logs_a_message_interval_ack(caplog):
+    caplog.set_level(logging.DEBUG, logger=mav_module.logger.name)
+    mav = make_mav(messages=[
+        Msg("COMMAND_ACK", command=mav_module.mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL,
+            result=mav_module.mavutil.mavlink.MAV_RESULT_ACCEPTED),
+        Msg("COMMAND_ACK", command=mav_module.mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL,
+            result=4)])
+
+    mav.process()
+    mav.process()
+
+    said = [r.getMessage() for r in caplog.records if r.levelno == logging.DEBUG]
+    assert "message interval accepted" in said
+    assert "message interval failed: result 4" in said
 
 
 def test_process_no_message_re_requests_ids_after_threshold(monkeypatch):

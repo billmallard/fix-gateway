@@ -201,19 +201,11 @@ class Mav:
                 0,  # param5: not used
                 0,  # param6: not used
             )
-            # Send the command
+            # Sent without waiting for its COMMAND_ACK: a recv_match for the
+            # ack throws away every other message it reads, the heartbeat
+            # among them: on the SITL bench the inner loop missed one every
+            # 7 to 37 s (ILCAPS2, AER-8907). process() logs the ack.
             self.conn.mav.send(message)
-            response = self.conn.recv_match(
-                type="COMMAND_ACK", timeout=0.1, blocking=True
-            )
-            if (
-                response
-                and response.command == mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL
-                and response.result == mavutil.mavlink.MAV_RESULT_ACCEPTED
-            ):
-                logger.debug(f"{msg_id} accepted")
-            else:
-                logger.debug(f"{msg_id} failed")
 
     def close(self):
         self.conn.close()
@@ -492,6 +484,12 @@ class Mav:
         elif msg_type == "PARAM_VALUE":
             if self.inner_loop:
                 self.inner_loop.param(msg.param_id, msg.param_value)
+
+        elif msg_type == "COMMAND_ACK":
+            if msg.command == mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL:
+                logger.debug("message interval %s", "accepted"
+                             if msg.result == mavutil.mavlink.MAV_RESULT_ACCEPTED
+                             else "failed: result %d" % msg.result)
 
         elif msg_type == "SERVO_OUTPUT_RAW":
             # logger.debug(f"SERVO_OUTPUT_RAW:{dir(msg)}")

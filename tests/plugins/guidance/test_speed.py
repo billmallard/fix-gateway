@@ -43,7 +43,7 @@ class SpeedFlight(Flight):
     ``aoa`` (fitted; ``aoa_bias`` a wrong vane)."""
 
     def __init__(self, database, power=0.75, wind_kt=0.0, gs=True, aoa=False,
-                 vs=VS_KT, vs0=None, vne=VNE_KT, config=None, **kw):
+                 vs=VS_KT, vs0=None, vne=VNE_KT, aoa_cal=True, config=None, **kw):
         self.wind_kt, self.gs_on, self.aoa_on = wind_kt, gs, aoa
         self.pitot = None
         self.aoa_bias = 0.0
@@ -55,9 +55,10 @@ class SpeedFlight(Flight):
             item.set_aux_value("Vs0", vs0)
         if vne is not None:
             item.set_aux_value("Vne", vne)
-        a = database.get_raw_item("AOA")
-        a.set_aux_value("0g", 0.0)
-        a.set_aux_value("Stall", 16.0)
+        if aoa_cal:
+            a = database.get_raw_item("AOA")
+            a.set_aux_value("0g", 0.0)
+            a.set_aux_value("Stall", 16.0)
         cfg = dict(CONFIG)
         cfg.update(config or {})
         super().__init__(database, config=cfg, **kw)
@@ -511,6 +512,36 @@ def test_aoa_alone_is_enough_and_a_bad_vane_is_caught(sflight):
     f.aoa_bias = -6.0                       # the vane reads low: fast
     f.step(5.0)
     assert f.apspd() == speed.MISCOMPARE and f.gc.spd_hold is None
+
+
+def test_a_shipped_aoa_calibration_is_no_second_source(sflight, database, caplog):
+    # AER-8909, sp2 on the Beelink: default.ini's AOA.0g -1 and Stall 15.5
+    # are no one's airplane. With the profile's Vs they made the AOA check
+    # run, 15% off at cruise, and the protection stood in miscompare.
+    ini = "{CONFIG}/init_data/default.ini"
+    database.load_init_file(database.shipped_init_file(ini),
+                            shipped=database.shipped_init_file(ini))
+    item = database.get_raw_item("AOA")
+    assert (item.aux["0g"], item.aux["Stall"]) == (-1.0, 15.5)
+    f = sflight(power=0.75, gs=False, aoa=True, aoa_cal=False)
+    f.triangle = False
+    f.engage()
+    f.step(5.0)
+    assert "AOA" not in f.gc.speed.estimates
+    assert f.apspd() == speed.MISCOMPARE
+    assert f.gc.spd.why == "no cross-check"
+    assert "AOA cross-check off: no AOA.0g and Stall of this airplane's" in caplog.text
+
+
+def test_the_owners_aoa_calibration_is_a_second_source(sflight, database):
+    ini = "{CONFIG}/init_data/default.ini"
+    database.load_init_file(database.shipped_init_file(ini),
+                            shipped=database.shipped_init_file(ini))
+    f = sflight(power=0.75, gs=False, aoa=True)      # 0g 0, Stall 16: written
+    f.triangle = False
+    f.engage()
+    f.step(5.0)
+    assert "AOA" in f.gc.speed.estimates
 
 
 def test_a_fast_deceleration_is_met_before_the_band_and_sent_at_once(sflight):

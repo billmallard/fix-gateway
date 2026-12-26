@@ -470,6 +470,10 @@ TURN_RATE_DEG_S_DEFAULT = 3.0
 # standard rate, bounded at 25 deg of bank (AIM 5-3-8).
 TURN_BANK_DEG_DEFAULT = 15.0
 HOLD_BANK_MAX_DEG = 25.0
+# ROLLIN1 (fix-gateway#719): the guidance computer rolls into a turn at this
+# rate (fixgw.plugins.guidance.laws.ROLL_RATE_DPS), so a fly-by turn starts
+# early by the roll-in lead (roll_in_lead_nm). 0 turns the lead off.
+ROLL_RATE_DPS_DEFAULT = 5.0
 # R = GS^2 / (G_KT2_PER_NM tan(bank)): g = 9.80665 m/s^2 in kt^2 per nm,
 # 3600^2 * 9.80665 / 1852 (FAA Order 8260.58D formula 1-2-10's 68625.4).
 G_KT2_PER_NM = 3600.0 ** 2 * 9.80665 / 1852.0
@@ -670,6 +674,26 @@ def turn_anticipation_nm(gs_kt, delta_deg, turn_bank_deg=TURN_BANK_DEG_DEFAULT):
     return min(5.0, d_ta)
 
 
+def roll_in_lead_nm(gs_kt, d_ta, turn_bank_deg=TURN_BANK_DEG_DEFAULT,
+                    roll_rate_dps=ROLL_RATE_DPS_DEFAULT):
+    """ROLLIN1: how far before the arc's start a fly-by turn starts, so an
+    airplane rolling in at ``roll_rate_dps`` joins the arc rather than
+    swinging wide of it.
+
+    Rolling from wings level to the arc's bank takes T = bank / rate, over a
+    distance L = GS * T, and the bank, so the turn rate, grows linearly over
+    it. Such a transition curve meets a circle tangent at its own end only
+    once the circle's tangent point is L / 2 along it: the path's heading
+    change over the roll-in is half the circle's over the same distance. So
+    the lead is GS * bank / (2 rate): 0.054 nm at 130 kt, 15 deg and
+    5 deg/s. Never more than ``d_ta``: a small course change is over before
+    the bank is reached. 0 with no rate."""
+    if roll_rate_dps <= 0 or d_ta <= 0:
+        return 0.0
+    lead = gs_kt / 3600.0 * turn_bank_deg / roll_rate_dps / 2.0
+    return min(d_ta, lead)
+
+
 def hold_turn_radius_nm(gs_kt, turn_rate_deg_s=TURN_RATE_DEG_S_DEFAULT):
     """Radius of a hold's turns: AIM 5-3-8, standard rate (188.5 = GS per
     nm of radius at 3 deg/s) or 25 deg of bank, whichever needs less bank,
@@ -734,6 +758,7 @@ class Engine:
         self.approach_ramp_nm = float(config.get("approach_ramp_nm", APPROACH_RAMP_NM_DEFAULT))
         self.turn_rate_deg_s = float(config.get("turn_rate_deg_s", TURN_RATE_DEG_S_DEFAULT))
         self.turn_bank_deg = float(config.get("turn_bank_deg", TURN_BANK_DEG_DEFAULT))
+        self.roll_rate_dps = float(config.get("roll_rate_dps", ROLL_RATE_DPS_DEFAULT))
         self.alert_s = float(config.get("alert_s", ALERT_S_DEFAULT))
         self.hal_nm = dict(config.get("hal_nm", HAL_NM_DEFAULT))
         # AER-6144: False when the bus cannot carry FPLSTATE = STATE_OBS. The
@@ -2240,30 +2265,32 @@ class Engine:
         return ta
 
     def _turn_arc_xtk(self, ac_lat, ac_lon):
-        """Cross-track from the fly-by arc (AER-4715), or None where it does
-        not apply: outside the turn it belongs to, or with the aircraft's
-        radial from the arc's center not between the arc's ends. Clears the
-        arc for good once the turn is over: the leg after the turn is
-        active and the aircraft is past the arc's end, or neither the
-        turn's waypoint nor the one after it is active any more."""
+        """(xtk, short): the cross-track from the fly-by arc (AER-4715), or
+        None where it does not apply: outside the turn it belongs to, or
+        with the aircraft's radial from the arc's center not between the
+        arc's ends. ``short`` is True short of the arc's start radial, in
+        the roll-in lead (ROLLIN1). Clears the arc for good once the turn is
+        over: the leg after the turn is active and the aircraft is past the
+        arc's end, or neither the turn's waypoint nor the one after it is
+        active any more."""
         arc = self._turn_arc
         if arc is None:
-            return None
+            return None, False
         before_seq = self._turning and self.act_leg == arc["leg"]
         after_seq = not self._turning and self.act_leg == arc["leg"] + 1
         if not (before_seq or after_seq):
             self._turn_arc = None
-            return None
+            return None, False
         _, to_go, xtk, _ = self._circle_geometry(
             Point(arc["lat"], arc["lon"]), arc["r_nm"], arc["cw"],
             Point(arc["exit_lat"], arc["exit_lon"]), ac_lat, ac_lon)
         if to_go < 0.0:
             if after_seq:
                 self._turn_arc = None
-            return None
+            return None, False
         if to_go > arc["r_nm"] * math.radians(arc["sweep_deg"]):
-            return None  # short of the arc's start radial
-        return xtk
+            return None, True  # short of the arc's start radial
+        return xtk, False
 
     def _next_leg_geometry(self, to, ac_lat, ac_lon, magvar_deg):
         """atd, xtk and true DTK on the leg after the TO fix `to`, flown
@@ -2574,7 +2601,10 @@ class Engine:
                 # stays one event, at turn start.
                 d_ta = self._turn_anticipation_for(to_wp, anchor, to, gs_kt)
                 alert_dist = d_ta + max(gs_kt * self.alert_s / 3600.0, 1.0)
-                if (not self._turning and 0.0 < atd <= d_ta
+                # ROLLIN1: the turn starts the roll-in lead before its arc.
+                start = d_ta + roll_in_lead_nm(gs_kt, d_ta, self.turn_bank_deg,
+                                               self.roll_rate_dps)
+                if (not self._turning and 0.0 < atd <= start
                         and self.route[self.act_leg].pt not in PT_VECTOR):
                     self._turning = True
                     self._turn_arc = self._fly_by_arc(anchor, to, d_ta)
@@ -2618,6 +2648,7 @@ class Engine:
                 self._advance_hold_or_pt(to_wp, to, alt_ft, can_exit=False)
                 anchor, atd, xtk, dtk_true = self._leg_geometry(to_wp, fr, to, ac_lat, ac_lon, magvar_deg)
 
+        leg_xtk = xtk
         if self._turning:
             # Turn start passed, bisector not yet: the course and deviation
             # are the next leg's. Everything that names the waypoint (and
@@ -2628,9 +2659,13 @@ class Engine:
         # deviation is from the turn's arc (AER-4715): the path a fly-by
         # turn flies, so a turn flown on it shows a centred CDI. The course
         # stays the next leg's.
-        arc_xtk = self._turn_arc_xtk(ac_lat, ac_lon)
+        arc_xtk, short = self._turn_arc_xtk(ac_lat, ac_lon)
         if arc_xtk is not None:
             xtk = arc_xtk
+        elif short and self._turning:
+            # ROLLIN1: between turn start and the arc's start, the roll-in
+            # lead, the path is still the leg into the fix.
+            xtk = leg_xtk
 
         self._prev_atd = atd
 

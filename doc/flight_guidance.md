@@ -244,6 +244,41 @@ logic, the FMA or the flight director. It is made concrete from the first build 
 - A CI check fails if anything under `plugins/guidance/` imports `pymavlink` or names a MAVLink
   command, an ArduPilot mode or an ArduPilot parameter.
 
+### 3.6 The attitude level (ATTX1; decision D9)
+
+Bill ruled on 2026-12-26 that the seam moves from targets to commanded pitch and bank, with room
+for an optional throttle channel later (D9). ATTX1 is the first slice of it, and ATTSEAM1
+(fix-gateway#757) is the design record that settles the rest. Until that record lands, this
+section says what is built, and no more.
+
+- **One more request, `ATT <pitch> <bank>`** (deg, nose up and right wing down positive), on the
+  existing `ILCMD` line. No key is added. An inner loop that can fly it says `ATT` in `ILCAPS`.
+- **The guidance computer sends it every 10 Hz cycle while engaged**, to an inner loop that
+  offers it and to no other. It is the flight director's command (section 5): the same laws, so
+  the bars and the autopilot are one law. The vertical law takes no throttle: pitch flies the
+  path, and the pilot owns the speed, with section 9.7's protection acting through the same
+  command.
+- **The targets still go**, and the inner loop still echoes them on `ILLAT` and `ILVERT`, so the
+  mode shown is still the mode taken (section 7.1). An attitude-level inner loop does not fly
+  them. They tell it what the command is for; ATTSEAM1 decides whether it also bounds the
+  command by them.
+- **Command loss.** An inner loop flying `ATT` that hears none for 1 s lets go, "Commands
+  stopped", and the guidance computer shows an automatic disconnect. With no command to send (an
+  input lost, no `TAS`) the guidance computer sends none: that is the same path, on purpose.
+- **What moved** (for Safety and Compliance, section 9). A target-level inner loop given
+  `VS -500 6000` does not descend through 6,000 ft even if the guidance computer goes wrong
+  afterward. An attitude-level one flies the pitch it is sent until the monitors act or the
+  command stops. ATTX1 is flown on simulators only, behind the sim-only gate of section 9.10,
+  before that review.
+- **The first implementation is X-Plane** (`src/fixgw/plugins/xplane/inner.py`, the
+  `xplane_inner` plugin): X-Plane's own servos fly the command through its flight director
+  override, and its trim runs (XPB-034 to XPB-037, `doc/evidence/attprobe1/`). It proves the
+  guidance computer's modes and laws with no ArduPlane in the path. It does not prove an
+  attitude loop of ours: that is the rescoped ILOOP2 (fix-gateway#721).
+- **ArduPlane stays a target-level inner loop** until it is given the attitude request too
+  (its GUIDED mode takes one; read in its source, not flown). The SITL bench is parked, not
+  deleted (Bill, 2026-12-26).
+
 ## 4. The modes
 
 The mode names are those of `src/fixgw/autopilot_names.py`; the guidance computer adds none.
@@ -314,6 +349,15 @@ bank angle hold, as acceptable basic modes.
 - **The roll-out needs no lead from us for HDG**: the inner loop captures the heading with no
   overshoot (AFC8b, 0 deg in three turns). It is gentle: the last 6 deg of a 25 deg-bank turn took
   more than 7 s. The FD shows that roll-out as it happens (section 5).
+- **Roll rate (ROLLIN1, fix-gateway#719).** The roll-in was not gentle: ArduPlane's heading law
+  asks 0.87 deg of bank per degree of error, clamped to the limit, so a large turn asked for the
+  whole limit at once and the SR22 rolled to it in about a second (Bill's bench flight,
+  2026-12-25). The guidance computer now holds its own roll command to 5 deg/s in ROL, HDG and NAV,
+  through every mode change and capture, and shapes the target and bank limit it sends so the
+  inner loop follows it (`doc/plugins/guidance.md`, "Roll rate"). 5 deg/s: the S-76 autopilot
+  the FAA flight-tested, in heading select (FAA-H-8083-16B p. 7-5, Figure 7-3, a sample); TERPS's
+  SOIA design assumes roll-in at 3 deg/s nominal, up to 5 (Order 8260.3G p. E-17, Appendix E
+  para 6a). Neither is a requirement; AERO reviewed the rate (AER-9017). LVL is not limited (4.6).
 
 ### 4.4 VS, ALT and the capture at ALTSEL
 
@@ -385,6 +429,9 @@ Stage 2, built in SITLNAV1 (fix-gateway#595).
   reconstruction the engine-state rule forbids (roadmap section 9, "Governing rule"). The turn lead is therefore the engine's
   (`d_ta` at its 15 deg `turn_bank_deg`), and the inner loop's late roll-in and gentle roll-out
   are absorbed by the bank margin above it (about 20 deg at 130 kt) and by the cross-track term.
+  Since ROLLIN1 the roll-in is slower by design (5 deg/s), so the engine starts the turn earlier
+  by the roll-in lead, GS x bank / (2 x rate), 0.054 nm at 130 kt, and measures the needle from
+  the leg into the fix until the arc starts (guidance rules table, row 2).
   On the stand-in at 130 kt: peak cross-track 0.10 nm through a 90 deg turn, 0.02 nm through a
   60 deg turn. The capture (armed) is within that 0.72 nm reach, closing; NAV engages at once there.
   Under `GPSSRC` 1 it is refused, "NAV refused: external navigator", and NAV engaged drops to ROL
@@ -405,6 +452,8 @@ confirmation, and works from any screen that has the head."
   asked for "no turn", until the bank is under 3 deg; then the track is held. Vertical: `VS 0`,
   then `ALT` at the altitude where the vertical speed passes zero.
 - `LVL` stays annunciated on both axes until the pilot selects another mode.
+- LVL keeps the inner loop's full roll rate: the 5 deg/s roll command of 4.3 (ROLLIN1) applies
+  to every other lateral mode, never to the recovery.
 - LVL is the one request accepted outside the engage envelope (4.2). From an unusual attitude the
   inner loop's own attitude controller does the recovery, within its roll and pitch limits; how
   well ArduPlane recovers from 60 deg of bank in the SR22 is not measured, so SITLAP1's "LVL from a
@@ -999,6 +1048,13 @@ What drives it:
   off (roll feed-forward 0.24 to 0.95, pitch 0.60 to 1.36) and AUTOTUNE fixed both axes in 3.9
   minutes. Ours would need a tuning method of comparable effort for a builder, which is real work.
 
+**The roll rate it must keep (ROLLIN1).** The guidance computer's 5 deg/s roll command reaches the
+inner loop only as a moving bank limit and, rolling back, an aim ahead on one side (4.3). So our
+inner loop must fly a lateral target at no more than a bank limit that moves every 0.1 s; bank to
+the limit for a heading error of 2 deg per degree of the limit or more; ask no more than 1 deg of
+bank per degree of error near the target; and roll at 5 deg/s or more, unlimited for LVL. The
+list is kept with the guidance plugin (`doc/plugins/guidance.md`, "Roll rate").
+
 **The yardstick.** Our inner loop replaces ArduPlane only when it matches AFC8b's numbers on the
 same X-Plane bench session: steady bank within 0.7 deg of the command and no overshoot in the three
 turns; VS within 5% climbing and 14% descending; an altitude hold within 1.1 m for 120 s; a lag no
@@ -1096,6 +1152,7 @@ card on that row's issue, with this section as the record.
 | D6 | Retire AFC7's direct state writing once the guidance computer flies both stages? | Yes: one live writer, and AFC7's drone modes reach the pilot through the guidance computer as foreign modes | FGCSRC |
 | D7 | Keep ArduPlane, or build our own inner loop? | **Ruled 2026-12-25: build our own now**, pitch first, simulator only, judged like for like against ArduPlane pitch-only (section 11, `doc/own_inner_loop.md`) | ILOOP1 (fix-gateway#720) |
 | D8 | How is out-of-trim at an automatic release handled: an auto-trim servo, out-of-trim sensing with an `AP TRIM` caution, or a stated unbounded transient for a first slice? | Out-of-trim sensing with the caution (9.9). **Ruled (b)**, Bill, 2026-12-25 (fix-gateway#718); built by APTRIM1 | FGCDISC; asked by APTRIM1 |
+| D9 | Move the inner-loop seam from targets to commanded pitch and bank? | **Ruled 2026-12-26: yes**, "and leave room for future optional throttle control" (Bill, in session). Section 3.6; the design record is ATTSEAM1 (fix-gateway#757) | ATTX1 (the first slice), ATTSEAM1 |
 
 The scope ruling the backlog item names (Bill deferred the guidance computer to its own brief) is
 this document.

@@ -275,6 +275,26 @@ cas:
     text: FUEL PRESS LOW
     when: {value: FUELPLOWe == true}
 
+  # The fuel computer against the tanks (FUELMM4, fix-gateway#586): the
+  # fuel plugin's FUELDISAG and FUELLOADHI. Off until the installer sets
+  # disagree_gal and disagree_s in connections/fuel.yaml: until then neither
+  # key is ever true. Exhaustion often follows a belief that the tanks hold
+  # more than they do (NTSB SA-067). FUEL DISAGREE: FUELREM and the tanks
+  # have differed past the magnitude for the set time; the plugin applies
+  # the time both ways, so the line neither trips nor flaps on a sloshing
+  # sender. FUEL LOAD > TANKS: the load just set reads above the tanks, a
+  # FULL after a partial fill; latched until acknowledged.
+  - id: FUELDISAG
+    level: caution
+    text: FUEL DISAGREE
+    when: {value: FUELDISAG == true}
+
+  - id: FUELLOADHI
+    level: advisory
+    text: FUEL LOAD > TANKS
+    when: {value: FUELLOADHI == true}
+    latch: true
+
   - id: VOLT
     level: warning
     text: VOLTS
@@ -284,3 +304,26 @@ cas:
     level: warning
     text: AMPS
     when: {annunciate: CURRNT}
+
+  # The display computer's own health (BOX3; host_health plugin, database/
+  # host_health.yaml). One line per display computer, x in variables.yaml.
+  # A computer that cannot report a fan speed or a temperature writes the key
+  # failed, and a value condition holds only on a valid key, so its line
+  # never shows. The fan should be turning and has not been for the plugin's
+  # fan_delay: an advisory, since the computer still works and the
+  # temperature line follows if it heats.
+  - id: DSPFANx
+    level: advisory
+    text: DISPLAY FAN
+    detail: DISPLAY COMPUTER %x
+    when: {value: DSPFANFx == true}
+
+  # Within the plugin's hot_margin of where the processor slows itself, or
+  # slowing already: the display may lag next. Held 10 s, so a temperature
+  # at the edge does not flap the line.
+  - id: DSPHOTx
+    level: caution
+    text: DISPLAY HOT
+    detail: DISPLAY COMPUTER %x
+    when: {value: DSPHOTx == true}
+    clear_delay: 10

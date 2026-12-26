@@ -42,6 +42,7 @@ Config (``connections/flightplan.yaml``)::
       restore_delay: 2.0       # a commit or command inside it wins (BRF46)
       rate_hz: 5
       turn_bank_deg: 15.0      # fly-by turns (TURN1)
+      # roll_rate_dps: 5       # the roll-in lead; the preference by default (ROLLIN2)
       turn_rate_deg_s: 3.0     # hold turns
       terminal_nm: 30
       approach_ramp_nm: 2.0
@@ -78,6 +79,7 @@ import threading
 import time
 
 import fixgw.plugin as plugin
+import fixgw.roll_rate as roll_rate
 from fixgw import command_line, geo
 from fixgw.data_root import pack_path, pack_stamp
 from fixgw.plugins.flightplan import raim_predict
@@ -208,6 +210,8 @@ class MainThread(threading.Thread):
                 "approach_ramp_nm": cfg.get("approach_ramp_nm", 2.0),
                 "turn_rate_deg_s": cfg.get("turn_rate_deg_s", 3.0),
                 "turn_bank_deg": cfg.get("turn_bank_deg", 15.0),
+                # ROLLIN2: one rate with the guidance computer's roll
+                "roll_rate_dps": roll_rate.resolve(cfg, plugin.preferences, self.log, "flightplan"),
                 "alert_s": cfg.get("alert_s", 10.0),
                 "hal_nm": cfg.get("hal_nm", {"enr": 2.0, "term": 1.0, "lnav": 0.3}),
                 "obs_available": self.state_range_gap is None,

@@ -28,6 +28,12 @@ guidance:
   # HDG banks at the lesser of this and a standard-rate turn at TAS.
   bank_max_deg: 25
   # standard_rate_dps: 3
+  # ROLLIN1: the roll command's rate in ROL, HDG and NAV, deg/s; LVL keeps
+  # the inner loop's full rate. 0: the inner loop rolls at its own rate.
+  # By default the top-level preference roll_rate_dps (preferences.yaml),
+  # which the flightplan engine's fly-by turn lead uses too (ROLLIN2). A
+  # value here wins, and is logged when it differs from it.
+  # roll_rate_dps: 5
   # A request the inner loop does not take in this long is refused.
   # take_s: 2.0
   # LVL engages the autopilot when it is off (the GFC 500's behaviour).

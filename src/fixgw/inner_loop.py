@@ -17,7 +17,9 @@ plugin's ``inner_loop: true`` role, in the tests a stand-in
   ``HDG <deg> <bank>`` or ``TRK <deg> <bank>``, degrees **true**, turning the
   short way at no more than the bank given; a vertical target, ``ALT <ft>``,
   ``VS <fpm> <ft>`` (a rate, never past the altitude given) or ``IAS <kt>``,
-  feet **indicated** on the pilot's ``BARO``.
+  feet **indicated** on the pilot's ``BARO``. And, to an inner loop that
+  offers it, ``ATT <pitch> <bank>``: the pitch and bank to fly, deg, every
+  cycle (ATTX1).
 - ``ILENG``, ``ILLAT``, ``ILVERT``, ``ILROLL``, ``ILPITCH``, ``ILCAPS`` and
   ``ILMSG``, written by the inner loop only: engaged and flying our targets,
   the targets it holds in ``ILCMD``'s form, the bank and pitch it is asking
@@ -60,10 +62,20 @@ INNER_LOOP_KEYS = "the inner-loop keys"
 ENGAGE, DISENGAGE = "ENG", "DISENG"
 LATERAL = ("HDG", "TRK")
 VERTICAL = ("ALT", "VS", "IAS")
-TARGETS = LATERAL + VERTICAL        # also ILCAPS's vocabulary, in this order
-VERBS = (ENGAGE, DISENGAGE) + TARGETS
+TARGETS = LATERAL + VERTICAL
+# ATTX1 (Bill, 2026-12-26: "move the seam to pitch and bank"): a commanded
+# pitch and bank, nose up and right wing down positive as PITCH and ROLL,
+# from the guidance computer's own laws. An inner loop that offers it flies
+# it as sent; the targets still go, and are still echoed, so it knows what
+# the command is for. A provider that does not offer it is never sent one.
+ATTITUDE = "ATT"
+CAPS = TARGETS + (ATTITUDE,)        # ILCAPS's vocabulary, in this order
+VERBS = (ENGAGE, DISENGAGE) + CAPS
 
 BANK_MAX = 60.0         # deg: a bank limit is more than 0 and at most this
+PITCH_MAX = 30.0        # deg: ATT's pitch is within this either way
+ATT_LOSS_S = 1.0        # ATT is sent every 10 Hz cycle; an inner loop flying
+                        # it that hears none for this long disengages itself
 ALT_RANGE = (-1000, 60000)      # ft, APALTREF's range
 VS_MAX = 30000          # fpm, VSSEL's range
 IAS_MAX = 999.9         # kt, IASSEL's range
@@ -82,7 +94,9 @@ MSG_MAX = 64
 class Target(collections.namedtuple("Target", "verb values")):
     """One target: ``verb`` from ``TARGETS`` and its numbers, in ILCMD's
     units (heading true, deg; bank, deg; altitude indicated, ft; rate, fpm;
-    airspeed, kt). ``str()`` is its ILCMD and ILLAT/ILVERT form."""
+    airspeed, kt). ``str()`` is its ILCMD and ILLAT/ILVERT form. ``ATT`` is
+    the one request that is not a target: a pitch and a bank, deg, flown as
+    sent (ATTX1)."""
 
     __slots__ = ()
 
@@ -90,8 +104,14 @@ class Target(collections.namedtuple("Target", "verb values")):
     def lateral(self):
         return self.verb in LATERAL
 
+    @property
+    def attitude(self):
+        return self.verb == ATTITUDE
+
     def __str__(self):
         v = self.values
+        if self.verb == ATTITUDE:
+            return "ATT %.2f %.2f" % (v[0], v[1])
         if self.verb in LATERAL:
             return "%s %.1f %g" % (self.verb, v[0], v[1])
         if self.verb == "ALT":
@@ -121,12 +141,16 @@ def target(verb, args):
     """The ``Target`` for a verb and its argument words. Raises
     ``command_line.Refused`` for a wrong count or a value out of range."""
     verb = verb.upper()
-    counts = {"HDG": 2, "TRK": 2, "ALT": 1, "VS": 2, "IAS": 1}
+    counts = {"HDG": 2, "TRK": 2, "ALT": 1, "VS": 2, "IAS": 1, ATTITUDE: 2}
     if verb not in counts:
         raise command_line.Refused(("verb", verb), "%s is not an inner-loop target" % verb)
     if len(args) != counts[verb]:
         raise command_line.Refused(("args", verb), "%s takes %d values, not %d"
                                    % (verb, counts[verb], len(args)))
+    if verb == ATTITUDE:
+        pitch = _within(_number(args[0], "pitch"), -PITCH_MAX, PITCH_MAX, "pitch")
+        bank = _within(_number(args[1], "bank"), -BANK_MAX, BANK_MAX, "bank")
+        return Target(verb, (round(pitch, 2), round(bank, 2)))
     if verb in LATERAL:
         deg = _number(args[0], "heading") % 360.0
         bank = _number(args[1], "bank")
@@ -162,7 +186,7 @@ def parse_request(line):
         if args:
             raise command_line.Refused(("args", verb), "%s takes no values" % verb)
         return seq, verb, None
-    if verb not in TARGETS:
+    if verb not in CAPS:
         raise command_line.Refused(("verb", verb), "%s is not an inner-loop request" % verb)
     return seq, verb, target(verb, args)
 
@@ -180,6 +204,9 @@ def echoes(sent, held):
         return sent is held
     if sent.verb != held.verb:
         return False
+    if sent.verb == ATTITUDE:
+        return (abs(sent.values[0] - held.values[0]) <= ECHO_DEG
+                and abs(sent.values[1] - held.values[1]) <= ECHO_DEG)
     if sent.verb in LATERAL:
         d = abs((sent.values[0] - held.values[0] + 180.0) % 360.0 - 180.0)
         return d <= ECHO_DEG and abs(sent.values[1] - held.values[1]) < 0.5
