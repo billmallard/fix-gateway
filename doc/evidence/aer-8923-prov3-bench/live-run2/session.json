@@ -1,0 +1,43 @@
+{
+ "id": "7373af321192",
+ "requester": "AVIONICS",
+ "issue": "AER-8923",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\208f4968-prov3.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1380.0,
+ "state": "finished",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49096",
+  "hold_s": 900.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "holding",
+ "submitted": "2026-12-26T05:30:25+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261226T054702Z-prov3",
+ "result": {
+  "profile": "prov3",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-8923",
+  "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261226T054702Z-prov3",
+  "controller": {
+   "kind": "external",
+   "data_out": "10.110.10.241:49096",
+   "hold_s": 900.0,
+   "data_out_slot": 42,
+   "data_rate_hz": 50
+  },
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [],
+  "outcome": "cancelled",
+  "reason": "cancelled by the requester",
+  "duration_s": 98.7
+ },
+ "blocked": null,
+ "started": "2026-12-26T05:47:02+00:00"
+}

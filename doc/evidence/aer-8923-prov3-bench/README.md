@@ -10,8 +10,35 @@ This directory holds the bench kit and its runs.
 
 ### Live X-Plane
 
-Not flown yet. The sim window is 23:00-06:00 Central, and the branch was ready at 10:00 Central on 2026-12-25. The
-kit below flies in the next window.
+**Met on 2026-12-26, session `7373af321192` (`live-run2/`).** The setup:
+
+- X-Plane 12 held paused after an air start, with the SR22 4 nm before DEANO at 7,000 ft.
+- The bench's own fixgw on dev `e7e97343`, which holds #696's merge `29799e8b`. Nothing was deployed, because the
+  nightly deploy had already brought the bench to dev.
+- The live `xplane.yaml` carries the shipped `NAVSRC` table line.
+- `hsi.py` wrote `NAVSRC` over netfix 3490 and read X-Plane's `HSI_source_select_pilot` back over RREF from
+  X-Plane itself (10.110.10.167:49000).
+
+| Step | NAVSRC | X-Plane's HSI source | Time |
+|---|---|---|---|
+| ready: netfix `@rXPHSISRC` | | `@rXPHSISRC!001` (no such key); source 0 | |
+| N0 | 0 (NAV1) | 0 | already 0 (the bench's starting value) |
+| N1 | 1 (NAV2) | 1 | 0.05 s |
+| N2 | 3 (GPS2) | 2 (X-Plane's one GPS) | 0.10 s |
+| N3 | 1 (NAV2) | 1 | 0.15 s |
+| N4 | 2 (GPS) | 2 | 0.10 s |
+| N5 | 0 (NAV1) | 0 | 0.10 s |
+| S: moved to NAV1 in the sim by a DREF, NAVSRC 2 | 2 | 0, then back on 2 | 1.2 s (the 5 s re-assert) |
+
+All 8 steps passed. N0 started where the bench already was. N5 is the NAV1 case that moves the HSI.
+
+`bench.sh down` wrote `NAVSRC` back to 0, the value from before the run, and the session was cancelled after 98.7 s.
+fixgw and pyEfis were both active afterwards. `strip.csv` holds the 5 Hz NAVSRC and HSI source trace.
+
+**Run 1 (`live-run1-claim-refused/`), session `6313806203ff`, was refused by the kit, not a result.** AER-8978 held a
+pyEfis staging claim, and the kit's `claim` check ran before it looked at fixgw. Since the bench fixgw already had the
+merge, the kit now uses the bench as it stands and deploys only when the fix is missing. A deploy would have touched
+AER-8978's staging.
 
 ### Dry run: the kit against a stand-in X-Plane, branch and dev
 
@@ -48,8 +75,8 @@ check runs in the hold, because DREF-set state moves while X-Plane is paused (AE
 - **`kit/orchestrate.sh`** runs in the agent container, which holds `XPBENCH_TOKEN`. It submits the session and waits
   for the hold. Then it stages the branch on the bench fixgw (`bench.sh up`) and starts `hsi.py`. When `hsi.py` writes
   DONE, it cancels the session, puts the bench back (`bench.sh down`, from an EXIT trap), and fetches the files.
-- **`kit/bench.sh`** runs on the Beelink. `claim` refuses another issue's staging claim. `up` runs
-  `bench-deploy --ref fix-gateway=aer-8923/navsrc-provider-table`. The bench's `xplane.yaml` and `compute.yaml` are
+- **`kit/bench.sh`** runs on the Beelink. `claim` names another issue's staging claim. `up` does nothing when the
+  bench fixgw already has `29799e8b`. Otherwise it runs the routine deploy to dev, which refuses another issue's claim. The bench's `xplane.yaml` and `compute.yaml` are
   unedited shipped copies (the getmtime test), so the branch's copies replace them on restart. `down` writes `NAVSRC`
   back from `initial.json` and runs `bench-deploy --restore=fix-gateway`.
 - **`kit/hsi.py`** writes `NAVSRC` over netfix 3490, as pyEfis's CDI button does. It reads X-Plane's
