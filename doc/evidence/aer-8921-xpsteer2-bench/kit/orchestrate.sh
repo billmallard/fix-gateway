@@ -5,9 +5,8 @@
 #   KEY=<ssh key> sh orchestrate.sh RUN            # submit, hold, run, release, follow, put back
 #   KEY=<ssh key> SID=<id> sh orchestrate.sh RUN   # an already-submitted session
 # any_time: the pass is for the autopilot epic (pyEfis#651); XPSTEER2 is not
-# in it. Run 1 used it on a session's reading (ATTWDOG1, in the epic, waits
-# on this item), not on a ruling from Bill. Without one, drop any_time and
-# fly in the night window.
+# in it, but Bill ruled on 2026-12-26 that "daytime is fine for the XPSTEER2
+# run" (AER-8921). "Bill first" still holds.
 set -u
 RUN=${1:?run name}
 D=$(cd "$(dirname "$0")" && pwd)
