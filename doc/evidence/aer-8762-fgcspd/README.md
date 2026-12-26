@@ -27,6 +27,14 @@ the low point and glided at 36.3 kt and 1,985 fpm, 1,360 ft given up in 45 s,
 the FMA `ALT` and `APALTREF` unchanged. The dip is reported as a known failure
 of the SITL leg (`tests/sitl/run.py` `KNOWN_FAILURES`).
 
+**Correction, 2026-12-26 (`doc/evidence/aer-9089-alt-idle/`).** The recovery
+above was not the protection's. At 458 s the strip's `ILVERT` goes blank: the
+pitch sat past the envelope monitor's 20 deg for 2 s, `AP LIMIT` disconnected
+the autopilot, and ArduPlane's own mode dived (2,300 fpm by 460 s). The FMA
+stays `ALT` after a disconnect, so the checks after it passed. Coupled, nose on
+the -20 deg limit, the plane holds 28 kt, so the "mushed down at 950 fpm, nose
+on the limit, speed 28 kt" run below reads as the coupled case.
+
 ![SITL: ALT at idle: IAS dips, recovers, and is held while the altitude goes](sitl/speed_alt.png)
 
 ## The stand-in (minimum 102 KIAS; cruise 110)
