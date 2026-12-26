@@ -1,0 +1,53 @@
+active
+ours
+2026-12-26T10:19:25Z submit: {
+ "id": "203d610bcf08",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-26T10:19:25Z session 203d610bcf08
+203d610bcf08
+2026-12-26T10:20:47Z holding
+started
+2026-12-26T10:21:52Z driver FAILED: APCAPS never offered AP (ILCAPS 'HDG,TRK', ILMSG 'No altitude datum yet')
+2026-12-26T10:21:52Z cancel: {
+ "id": "203d610bcf08",
+ "state": "flying"
+}
+10:20:49Z     0.1 ok: X-Plane answers RREF | {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APMSG': 'No altitude datum yet', 'xp': (False, False), 'override': 1.0, 'clutch': 'out'}
+10:21:49Z    60.2 TIMEOUT: APCAPS offers AP | {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APMSG': 'No altitude datum yet', 'xp': (False, False), 'override': 1.0, 'clutch': 'out'}
+10:21:49Z    60.2 FAILED: APCAPS never offered AP (ILCAPS 'HDG,TRK', ILMSG 'No altitude datum yet')
+10:21:49Z    60.2 summary: {"steps": [], "xp_final": [false, false]}
+{
+ "mode": "ours",
+ "position": "ours",
+ "session": "203d610bcf08",
+ "sitl": true,
+ "params": true,
+ "bridge": "open",
+ "bridge_bytes": 634510,
+ "bridge_dropped": 0,
+ "t": 1798280513.814383
+}{
+ "clutch": "out",
+ "data_age_s": 0.0,
+ "yoke_age_s": 0.02,
+ "ileng_age_s": null,
+ "aphbeat_age_s": 0.03,
+ "counts": {
+  "data": 3269,
+  "yoke": 0,
+  "held": 13072,
+  "dropped": 313728,
+  "passed": 16
+ },
+ "dropped": [
+  "USEL"
+ ],
+ "events": [
+  "08:31:40Z out (start): override_joystick 0 sent",
+  "10:20:40Z dropped from SITL: USEL (never sent to X-Plane)"
+ ],
+ "t": 1798280513.7945716
+}flythrough: 13b6d3760f0b
+2026-12-26T10:21:57Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8977/fgw/doc/evidence/aer-8977-xpapoff1/xp1

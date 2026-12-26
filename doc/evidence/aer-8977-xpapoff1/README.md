@@ -24,14 +24,51 @@ branch's adapter is meant to.
 
 ## The X-Plane session
 
-Before the session, stage the branch as the bench's fixgw and copy the driver
-to the Beelink:
+Flown 2026-12-26 on the bench gateway's own `dev` (`~/src/fix-gateway`, with
+#735's merge `bb2cd91e`; fixgw restarted at 08:31Z, after the pull). No staging
+was needed. The driver was copied to the Beelink and the session run from the
+agent container:
 
 ```sh
-ssh -i $BEELINK_SSH_KEY pyefis@10.110.10.241 'sh -s' < bench-deploy.sh -- \
-  --ref fix-gateway=aer-8977/xp-autopilot-off --owner AVIONICS --issue AER-8977
-scp -i $BEELINK_SSH_KEY drive.py pyefis@10.110.10.241:bench-scratch/AER-8977/
-KEY=$BEELINK_SSH_KEY sh orchestrate.sh xp1
+scp -i <key> drive.py pyefis@10.110.10.241:bench-scratch/AER-8977/
+KEY=<key> sh orchestrate.sh xp3
 ```
 
-Not flown yet.
+### `xp1/` and `xp2/`: did not fly (sessions `203d610bcf08`, `2094e479cfb9`)
+
+- **xp1:** the driver waited in the paused hold for `APCAPS` to offer AP, and it
+  never did. The inner loop's `ILMSG` read "No altitude datum yet": with X-Plane
+  paused, SITL has no altitude to set its datum from. The driver now waits for AP
+  only after the release, before step 3. In the hold, `override_joystick` also
+  read 1 with the clutch out, so the driver now logs it at GO and clears it.
+- **xp2:** it launched straight after another session, while the standing service
+  was still in its return delay (`position` `xplane`, SITL down). The driver now
+  waits up to 240 s for the service to fly `ours`.
+
+### `xp3/`: flown (session `2c3934d272e6`)
+
+| Step | Result |
+|---|---|
+| X-Plane's own autopilot and FD on, in HDG and ALT, ours off | servos 1, FD 2, `heading_mode` 1, clutch out |
+| The `override_joystick` probe | see XPB-033 in `src/fixgw/sim/XPLANE_BEHAVIORS.md`: with the override at 1 and the yoke ratio held at 0, the bank still followed X-Plane's FD roll command (-12 to -28 deg and back to -3, within about 3 deg) |
+| AP on ours, with X-Plane's servos and FD on | AP pressed at 104.2 s; X-Plane's servos and FD read 0 at 104.82 s (`rref.csv`), the engage itself included. No message, as designed |
+| HDG, ALT on ours | both at once |
+| HEADBUG 30 deg right on ours | heading within 5 deg of the bug in 19 s; X-Plane's servos and FD off at every one of 97 samples |
+| X-Plane's `fdir_on` pressed while ours flies | turned off again; `APMSG` "X-Plane's own FD came on: turned off"; ours stayed engaged |
+| X-Plane's `servos_on` pressed while ours flies | turned off again; `APMSG` "X-Plane's own AP and FD came on: turned off"; ours stayed engaged |
+| AP on ours (the disconnect) | `APDISCSRC` PILOT |
+
+From the engage to the disconnect (105.5 to 148 s), `rref.csv` holds 390 replies
+and none shows X-Plane's servos or FD on. The fixgw journal (`fixgw.journal`)
+has the two comebacks, at 10:37:50Z and 10:37:57Z.
+
+`summary.json` marks the two sim-side steps FAILED. That is the driver's own check
+that each press "came on", which waited for a reply showing it on. None came: the
+gateway turned each one off before X-Plane's next reply to the driver's 10 Hz
+subscription. `APMSG` and the journal are the evidence that each came on and was
+turned off. `keys.csv` covers only the hold: its recorder thread died when
+the gateway restarted for the session, and the bus reads at each step are in
+`drive.log`.
+
+At the release, before step 1, nobody was flying the SR22, and it was in a 36 to
+42 deg right bank (`rref.csv` t 55 to 58 s) until X-Plane's own autopilot came on.
