@@ -151,15 +151,24 @@ again within a second (the rehearsal, below).
 
 ## The switch
 
-Two positions. The gateway's site overlays carry them in lines tagged
-`# sitlbench`, which `sitlbench.py install` adds:
+Three positions. The gateway's site overlays carry them in lines tagged
+`# sitlbench`, which `sitlbench.py install` adds (`sitlbench.py upgrade` adds
+the `XPLANE_INNER` line to a bench installed before ATTX1):
 
-| | `ours` | `xplane` |
-|---|---|---|
-| `preferences.yaml.custom` | `GUIDANCE: true`, `MAVLINK: true` | `GUIDANCE: false`, `MAVLINK: false` |
-| `connections/xplane.yaml.custom` | `udp_in: 49011`, `autopilot: enabled: false` | `udp_in: 49001`, `autopilot: enabled: true` |
-| the service | the relay, SITL and the bridge running | nothing running |
-| the Tessera's AP keys | our guidance computer | X-Plane's autopilot (the `xplane` plugin's adapter) |
+| | `ours` | `xplane` | `attitude` |
+|---|---|---|---|
+| `preferences.yaml.custom` | `GUIDANCE: true`, `MAVLINK: true`, `XPLANE_INNER: false` | all three `false` | `GUIDANCE: true`, `MAVLINK: false`, `XPLANE_INNER: true` |
+| `connections/xplane.yaml.custom` | `udp_in: 49011`, `autopilot: enabled: false` | `udp_in: 49001`, `autopilot: enabled: true` | `udp_in: 49001`, `autopilot: enabled: false` |
+| the service | the relay, SITL and the bridge running | nothing running | nothing running |
+| the Tessera's AP keys | our guidance computer | X-Plane's autopilot (the `xplane` plugin's adapter) | our guidance computer |
+| what moves the controls | ArduPlane SITL, through the clutch | X-Plane's autopilot | X-Plane's servos, flying our pitch and bank |
+
+**`attitude` (ATTX1; Bill, 2026-12-26).** Our guidance computer with X-Plane's
+own servos as its inner loop, at attitude level
+(`doc/plugins/guidance.md`, "X-Plane as the inner loop"). There is no SITL, no
+relay and no second clock: the gateway talks to X-Plane as in `xplane`. The
+pilot's throttle and X-Plane's own trim are live. Bill ruled the same day that
+the SITL path is parked, not deleted: `ours` stays for comparison flights.
 
 `xplane` is the bench exactly as it was before SITLBENCH1. The MAVLink overlay
 (`connections/mavlink.yaml.custom`, the inner loop on `~/sitlbench/ttyFC`) is
@@ -169,7 +178,8 @@ To flip it:
 
 ```sh
 ~/pyefis-venv/bin/python ~/sitlbench/bin/sitlbench.py switch xplane   # X-Plane's autopilot
-~/pyefis-venv/bin/python ~/sitlbench/bin/sitlbench.py switch ours     # ours
+~/pyefis-venv/bin/python ~/sitlbench/bin/sitlbench.py switch ours     # ours, on ArduPlane SITL
+~/pyefis-venv/bin/python ~/sitlbench/bin/sitlbench.py switch attitude # ours, on X-Plane's servos
 ~/pyefis-venv/bin/python ~/sitlbench/bin/sitlbench.py status
 ```
 

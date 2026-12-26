@@ -231,3 +231,21 @@ def test_off_without_apeng_in_the_database():
     parent = MagicMock()
     parent.db_get_item.side_effect = KeyError("APENG")
     assert not apoff.ApOff(parent, None).enabled
+
+
+def test_nothing_is_pressed_while_xplanes_servos_are_our_inner_loop(bench):
+    """ATTX1: the guidance computer flies through X-Plane's servos
+    (fixgw.plugins.xplane.inner), so they must stay on."""
+    from fixgw.inner_loop import INNER_LOOP_KEYS
+
+    class Inner:
+        XPLANE_SERVOS = True
+    holder = Inner()
+    assert autopilot.claim(INNER_LOOP_KEYS, "xplane_inner", holder) is None
+    bench.ours(True)
+    bench.step(servos=1, fd=2)
+    bench.step(1.5)
+    assert bench.presses() == []
+    autopilot.release(INNER_LOOP_KEYS, holder)
+    bench.step(1.5)
+    assert bench.presses() == [OFF], "another inner loop: X-Plane's own is turned off"

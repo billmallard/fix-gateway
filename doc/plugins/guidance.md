@@ -27,6 +27,16 @@ It ships off (`GUIDANCE: false` in `preferences.yaml`). To fly it:
 3. Set `GUIDANCE: true` in `preferences.yaml.custom`, and turn off any other
    autopilot source: the first to open holds the autopilot keys.
 
+**On X-Plane with no ArduPlane** (ATTX1), the inner loop is X-Plane itself:
+
+1. `XPLANE: true`, `GUIDANCE: true` and `XPLANE_INNER: true` in
+   `preferences.yaml.custom`; `MAVLINK` off, or its `inner_loop:` off.
+2. The `xplane` plugin's `autopilot:` block off (`enabled: false` in
+   `connections/xplane.yaml.custom`): two autopilot sources never run.
+3. `ipaddress:` in `connections/xplane_inner.yaml.custom`, the X-Plane machine.
+
+See "X-Plane as the inner loop" below.
+
 ## Configuration
 
 `connections/guidance.yaml`:
@@ -353,6 +363,42 @@ until FGCDISC carries the switch across the interface.
 `ILCMD` carries the targets again every 0.5 s while engaged. An inner loop
 that hears nothing for 2 s disengages itself (`COMMAND_LOSS_S`): the
 bench's stand-in for the clutch driver's release (brief 9.5).
+
+## X-Plane as the inner loop (ATTX1)
+
+Bill ruled on 2026-12-26 that the inner-loop seam moves to commanded pitch and
+bank (`doc/flight_guidance.md` section 3.6, decision D9). The `xplane_inner`
+plugin (`src/fixgw/plugins/xplane/inner.py`) is the first inner loop at that
+level, for simulators only.
+
+- **What flies what.** The guidance computer sends `ATT <pitch> <bank>` on
+  `ILCMD` every 0.1 s: its own flight director command. The plugin turns
+  X-Plane's servos on, sets `override_flightdir` and writes that pitch and
+  bank to X-Plane's flight director at 20 Hz. X-Plane's servos fly it and
+  its electric trim runs (XPB-034). So the modes and the laws are ours, and
+  the attitude loop and the trim are X-Plane's.
+- **X-Plane's own modes are not flown** while the override is set, and its
+  panel may show any of them. The glass and the head show ours.
+- **The throttle is the pilot's.** Pitch flies the path; speed is the
+  pilot's, with the speed protection acting through the same command.
+- **It lets go** on `DISENG`, when commands stop (`ILCMD` for 2 s, `ATT` for
+  1 s), when X-Plane stops answering, when X-Plane's servos drop by
+  themselves, and when the plugin stops. It clears the override and turns
+  X-Plane's servos and flight director off, so the yoke is the pilot's.
+- **A gateway that dies engaged leaves X-Plane flying the last command**
+  (XPB-035). Disconnect in the sim, or start the gateway again: the plugin
+  clears the override at its start.
+- **The monitors compare the simulator with itself.** X-Plane is the
+  airplane, the servos and the sensors, so the plugin declares itself a
+  simulator's inner loop and the guidance computer does not refuse it as
+  "Monitor not independent". The status says so. `AP MISCOMPARE` proves
+  nothing on it; `AP MISTRACK` and `AP LIMIT` work as on any inner loop.
+- **X-Plane's servos oppose a hand on the yoke and trim against it**
+  (XPB-037). Disconnect first, as on any autopilot without control wheel
+  steering.
+- **`ap_off` stands down.** The `xplane` plugin's adapter that keeps
+  X-Plane's own autopilot off (XPAPOFF1) presses nothing while this plugin
+  holds the inner-loop keys.
 
 ## ArduPlane as the inner loop, as read in SITLAP1
 
