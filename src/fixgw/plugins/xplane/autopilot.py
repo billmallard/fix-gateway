@@ -52,8 +52,10 @@ and a command pressed in the sim's own cockpit is not seen over UDP, so a
 disconnect from the sim's yoke button is ``AUTO``.
 
 Targets only (XPSYNC1, fix-gateway#713): with ``commands: false`` in the
-block, the adapter keeps ``TARGETS`` in step with the sim, both ways, and does
-nothing else. It reads no ``APCMD``, presses no autopilot command and writes
+block, the adapter keeps ``TARGETS`` in step with the sim and does nothing
+else. Five go both ways; ``VSSEL`` and ``IASSEL`` (``PANEL_ONLY``) go only
+from the panel to the sim, which is set back to the panel's value if its dial
+moves by itself. It reads no ``APCMD``, presses no autopilot command and writes
 no ``AP*`` or ``FD*`` key, so another source (the guidance computer, flying
 the sim through the inner loop) can hold the autopilot keys. The heading
 bug's knob steps are its only commands: they move the dial, not the airplane.
@@ -148,6 +150,11 @@ TARGETS = (
 TARGET_KEYS = tuple(t[0] for t in TARGETS)
 # What a targets-only adapter subscribes: the dials, nothing else.
 TARGET_REFS = tuple((t[1], t[2]) for t in TARGETS)
+# Targets only, these go from the panel to the sim and never back: X-Plane may
+# move its VS and speed dials by itself (live run x1: VS to -2800 at the
+# unpause), and our guidance computer, not X-Plane, flies them. Bill,
+# 2026-12-26 (AER-8975).
+PANEL_ONLY = ("VSSEL", "IASSEL")
 
 # The heading bug is walked to the pilot's value with the cockpit's own knob
 # commands, never written: a direct write can make X-Plane's HDG mode turn the
@@ -334,6 +341,7 @@ class Autopilot(Adapter, XplaneAdapter):
         self.clock = clock
         self.commands = config.get("commands", True) is not False
         self.datarefs = DATAREFS if self.commands else TARGET_REFS
+        self.panel_only = () if self.commands else PANEL_ONLY
         self.refs = {AP_RREF_BASE + i: (name, dref)
                      for i, (name, dref) in enumerate(self.datarefs)}
         self.raw = {}
@@ -528,8 +536,11 @@ class Autopilot(Adapter, XplaneAdapter):
     # ------------------------------------------------------------------
     def _sync_from_sim(self, now):
         """A dial the pilot did not just set is copied into its FIX key."""
-        for key, name, _dref, eps, angle in TARGETS:
+        for key, name, dref, eps, angle in TARGETS:
             t = self.targets[key]
+            if key in self.panel_only:
+                self._hold_panel(key, name, dref, eps, now)
+                continue
             if key == WALK_KEY and t["pilot"]:
                 # A walk ends up to half a step off the pilot's bug, so that
                 # is the same bug. Copying the fraction back overwrote the
@@ -551,6 +562,28 @@ class Autopilot(Adapter, XplaneAdapter):
                 continue
             self.parent.db_write(key, sim)
             t["fix"], t["pilot"] = self._read(key), False
+
+    def _hold_panel(self, key, name, dref, eps, now):
+        """A panel-only target: the sim's dial is never copied to the bus.
+        A dial away from the panel's value is set back to it, once per
+        TARGET_SETTLE_S while it stays away."""
+        t = self.targets[key]
+        value = self._read(key)
+        t["fix"] = value
+        sim = self.raw[name]
+        if t["pending"] is not None:
+            if abs(sim - t["pending"][0]) < eps:
+                t["pending"] = None
+            elif now - t["pending"][1] < TARGET_SETTLE_S:
+                return              # the dial has not followed yet
+            else:
+                t["pending"] = None
+        if abs(sim - value) < eps:
+            return
+        self.log.info("xplane: autopilot: X-Plane's %s dial reads %r; the "
+                      "panel's %r is sent to it", key, sim, value)
+        self._dref(dref, value)
+        t["pending"] = (value, now)
 
     def _sync_to_sim(self, now):
         """A target the pilot changed on the bus is written to its dial."""

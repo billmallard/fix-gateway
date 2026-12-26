@@ -5,7 +5,9 @@ the xplane adapter must send no autopilot command and write no ``AP*`` or
 ``FD*`` key. It still keeps the panel's settings (the dials, the heading bug,
 both OBS courses and the altimeter) in step with X-Plane, both ways: before
 XPSYNC1 the bench turned the whole adapter off, and NAV1 flew X-Plane's
-course of 241 while the glass showed 088.
+course of 241 while the glass showed 088. The VS and speed targets go from
+the panel to X-Plane only: X-Plane moved its own VS dial to -2800 on the live
+run, and our guidance computer flies them (Bill, 2026-12-26).
 
 These run the adapter on the real database, the sim a dict of dataref values
 fed through the indices it subscribes.
@@ -39,6 +41,9 @@ SETTINGS = [
     ("BARO", "baro",
      "sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot", 30.12),
 ]
+# The settings that also come back from the sim.
+SIM_TO_BUS = [t for t in SETTINGS if t[0] not in ap.PANEL_ONLY]
+PANEL_ONLY = [t for t in SETTINGS if t[0] in ap.PANEL_ONLY]
 # What only the full adapter writes.
 AP_KEYS = contract.STATE_KEYS
 
@@ -101,9 +106,17 @@ class Sim:
 
 @pytest.fixture
 def sim(database):
+    panel_matches_dials(database)
     s = Sim(database)
     s.step()
     return s
+
+
+def panel_matches_dials(database):
+    """The panel's VS and speed already on X-Plane's dials, as after a first
+    sync: they go only from the panel to the sim."""
+    database.write("VSSEL", DIALS["vvi_dial"])
+    database.write("IASSEL", DIALS["ias_dial"])
 
 
 def test_it_subscribes_the_dials_and_nothing_else(database):
@@ -114,8 +127,47 @@ def test_it_subscribes_the_dials_and_nothing_else(database):
 
 
 def test_the_sims_settings_reach_the_bus(sim):
-    for key, name, _dref, _value in SETTINGS + [("HEADBUG", "hdg_dial", 0, 0)]:
+    for key, name, _dref, _value in SIM_TO_BUS + [("HEADBUG", "hdg_dial", 0, 0)]:
         assert sim.read(key) == pytest.approx(DIALS[name], abs=0.01), key
+
+
+def test_the_panels_vs_and_speed_reach_the_sim_at_the_start(database):
+    database.write("VSSEL", 500)
+    database.write("IASSEL", 120.0)
+    s = Sim(database)
+    s.step()
+    assert sorted(s.drefs()) == sorted([
+        ("sim/cockpit2/autopilot/airspeed_dial_kts", pytest.approx(120.0)),
+        ("sim/cockpit2/autopilot/vvi_dial_fpm", pytest.approx(500.0))])
+    assert (s.read("VSSEL"), s.read("IASSEL")) == (500, 120.0)
+
+
+@pytest.mark.parametrize("key, name, dref, value", PANEL_ONLY)
+def test_x_planes_own_vs_or_speed_dial_never_sets_the_panel(database, key,
+                                                           name, dref, value):
+    """Live run x1: X-Plane set its VS dial to -2800 by itself at the unpause.
+    The panel keeps its value and sends it back, once per settle time while
+    the dial stays away."""
+    panel_matches_dials(database)
+    database.write(key, value)
+    s = Sim(database)
+    s.state[name] = value
+    s.step()
+    assert s.drefs() == []
+    own = {"VSSEL": -2800.0, "IASSEL": 95.0}[key]
+    s.step(**{name: own})
+    assert s.read(key) == pytest.approx(value)
+    assert s.drefs() == [(dref, pytest.approx(value))]
+    for _ in range(5):                      # within the settle time: no more
+        s.step()
+    assert len(s.drefs()) == 1
+    s.step(dt=ap.TARGET_SETTLE_S)           # still away: sent once more
+    assert len(s.drefs()) == 2
+    s.step(**{name: value})                 # the dial took it
+    for _ in range(3):
+        s.step(dt=ap.TARGET_SETTLE_S)
+    assert len(s.drefs()) == 2
+    assert s.read(key) == pytest.approx(value)
 
 
 @pytest.mark.parametrize("key, name, dref, value", SETTINGS)
@@ -131,7 +183,7 @@ def test_each_panel_setting_reaches_the_sim_and_stays(sim, key, name, dref,
     assert len(sim.drefs()) == 1
 
 
-@pytest.mark.parametrize("key, name, _dref, value", SETTINGS)
+@pytest.mark.parametrize("key, name, _dref, value", SIM_TO_BUS)
 def test_a_change_in_the_sims_cockpit_comes_back(sim, key, name, _dref,
                                                  value):
     sim.step(**{name: value})

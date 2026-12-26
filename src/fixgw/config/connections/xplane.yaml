@@ -266,7 +266,9 @@ xplane:
     #                     DISC, or disc_switch) clears its APDISC alert after
     #                     this; any other waits for an acknowledgement
     #   commands: true    false: targets only (XPSYNC1). The seven settings
-    #                     above stay in step both ways, and nothing else: no
+    #                     above stay in step, and nothing else (VSSEL and
+    #                     IASSEL only from the bus to the sim: X-Plane moves
+    #                     those dials by itself; Bill, 2026-12-26): no
     #                     APCMD is read, no autopilot command pressed, no AP*
     #                     or FD* key written. For a gateway whose autopilot is
     #                     another source (the SITL bench's "ours" position,
