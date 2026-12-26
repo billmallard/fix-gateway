@@ -85,10 +85,23 @@ SITL. Take off and land by hand as usual.
 - **The throttle is the pilot's, always.** The inner loop is pitch-only
   (`doc/flight_guidance.md` 4.7, SITLAP1). ALT holds with pitch alone, and a VS
   climb needs climb power from the pilot, as with a GA autopilot that has no
-  autothrottle. **With too little power, ALT trades height for airspeed.** In
-  xp3, with the throttle at idle, ArduPlane held about 100 kt and came down
-  7,300 ft with `ALT 7820` still annunciated. Only the glass's altitude alerter
-  (ALT ALERT) said so. Set the power.
+  autothrottle. **With too little power, ALT holds the height until the speed
+  is down to the minimum, then descends at that speed, and says so** (ILALT1,
+  Bill's ruling of 2026-12-25). The guidance computer's minimum speed (FGCSPD,
+  `doc/flight_guidance.md` 9.7) is 1.3 x the profile's `IAS.Vs`, 84.5 KIAS on
+  the bench. There `APSPD` reads 1 (the `AP MIN SPEED` caution) and `APMSG`
+  "Min speed: holding 85 kt", under the unchanged `ALT` FMA. ArduPlane's own
+  floor sits under it as the backstop (`sr22.parm`): with FGCSPD off, TECS
+  holds the height to about 79 KIAS at 8,000 ft and then descends at about
+  88, with nothing annunciated. That is what xp3 flew, at the old
+  `AIRSPEED_MIN` 49: the height held from 136 to 94 KIAS, and then the
+  airplane came down 7,300 ft at 104 KIAS under `ALT 7820`, with only the
+  glass's altitude alerter (ALT ALERT) saying so. Set the power.
+- **ArduPlane reads its airspeed 11% low at 8,000 ft.** SITL's X-Plane backend
+  hands it X-Plane's indicated speed, and SITL's sensor divides that by EAS2TAS
+  as if it were true. ArduPlane's airspeed is IAS x sqrt(sigma): 0.888 of
+  X-Plane's at 7,790 ft and 0.996 at 810 ft (xp3). The gateway's `IAS` is
+  X-Plane's own and is right; only ArduPlane's thresholds move with height.
 - **A press can be refused in the second after X-Plane unpauses.** The AP
   offer drops for about a second there (xp2). The panel says "AP is not
   available on this autopilot". Press again.
