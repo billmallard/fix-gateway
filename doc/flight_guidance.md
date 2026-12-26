@@ -539,9 +539,11 @@ altitude.
   is `VPATH` while an inertial source writes it, else the vertical speed's: an indicator lags
   (X-Plane's `vh_ind_fpm` by about a second), and a law closed on it alone pulls past level. The
   trim, the angle between the pitch and the path, starts on the airplane (no step in the bars) and
-  integrates on the vertical speed, the rate the pilot selected, at 0.6 deg/s per deg, only within
-  50 fpm of the mode's rate and 1 deg of the path wanted: it takes out the steady error a changing
-  speed or the inner loop's own error leaves, and a large change does not wind it. `LVL` asks for
+  integrates on the vertical speed, the rate the pilot selected, at 0.6 deg/s per deg of an error
+  clamped to 1 deg, only within 50 fpm of the mode's rate: it takes out the steady error a changing
+  speed or the inner loop's own error leaves, and a large change winds it no faster than a degree's
+  worth. A gate at 1 deg in place of the clamp froze a trim that started more than about 2 deg out,
+  as engaged in a pull, and `LVL` climbed away (AERO, on fix-gateway#780). `LVL` asks for
   0 fpm until the climb or descent has stopped, not for the altitude at the press, which in ATTX1
   asked for a climb while the airplane still went down. Engaged on an inner loop that does not
   take `ATT`, the law only runs beside it for the comparison, and its trim follows the airplane.

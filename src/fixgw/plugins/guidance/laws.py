@@ -54,7 +54,7 @@ FD_PITCH_MAX_DEG = 15.0     # section 5: the pitch command's clamp
 # slope and VSI lags of 0 to 2 s; then flown on X-Plane (doc/evidence/attlaw1/).
 PATH_GAIN = 1.0             # deg of pitch per deg of flight path error
 PATH_TRIM_PER_S = 0.6       # the trim's rate, deg/s per deg of error
-PATH_TRIM_GATE_DEG = 1.0    # the trim integrates only with the rate this close
+PATH_TRIM_ERR_DEG = 1.0     # the trim integrates at most this much error
 PATH_TRIM_MAX_DEG = FD_PITCH_MAX_DEG    # the trim never asks past the clamp
 PATH_LAG_S = 2.5            # the error is measured from the path wanted, so lagged
 PATH_LEAD_S = 2.0           # pitch added per deg/s the path wanted moves
@@ -343,15 +343,18 @@ def fd_pitch(trim_deg, want_deg, model_deg, path_deg, lead_dps=0.0, dt_s=0.0,
     rate the pilot selected, and the trim integrates on it (``path_deg``
     when None). The trim, the angle between the pitch and the path, which
     the speed and the inner loop's own error change, integrates only while
-    ``integrate`` and within ``PATH_TRIM_GATE_DEG`` of the path wanted, at
-    ``per_s`` per degree over ``dt_s``: it takes out a steady rate error,
-    and a large change or a lagging indicator does not wind it. It does not
+    ``integrate``, at ``per_s`` per degree over ``dt_s`` of the error clamped
+    to +/-``PATH_TRIM_ERR_DEG``: it takes out a steady rate error, and a
+    large change or a lagging indicator winds it no faster than that. A gate
+    in its place froze the trim whenever it started more than about 2 deg
+    out, as in a pull, and LVL climbed away (AERO, fix-gateway#780). It does not
     move when the command is clamped and the error would push it further.
     Clamped to +/-``most``."""
     err = model_deg - path_deg
     slow = model_deg - (path_deg if air_deg is None else air_deg)
     trim = trim_deg
-    if integrate and dt_s > 0 and abs(slow) < PATH_TRIM_GATE_DEG:
+    if integrate and dt_s > 0:
+        slow = max(-PATH_TRIM_ERR_DEG, min(PATH_TRIM_ERR_DEG, slow))
         trim = max(-PATH_TRIM_MAX_DEG, min(PATH_TRIM_MAX_DEG, trim + per_s * slow * dt_s))
     lead = PATH_LEAD_S * lead_dps
     pitch = trim + want_deg + lead + gain * err

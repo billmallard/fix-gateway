@@ -452,3 +452,23 @@ def test_with_no_vpath_the_law_flies_on_the_vertical_speed_alone(database):
     f.step(20.0)
     low, high, _kt0, _kt1 = held(f, 40.0)
     assert 475 <= low and high <= 525, (low, high)
+
+
+class Pulling(Airframe):
+    """Engaged in a 1.6 g pull: the trim starts several degrees from the one
+    level flight needs, so the path error is past a degree for a while."""
+
+    N0 = 1.6
+
+
+def test_lvl_engaged_in_a_pull_levels_and_stays_level(database):
+    # AERO, fix-gateway#780: a trim that only integrated within 1 deg of the
+    # path wanted froze there, and LVL climbed away at +164 fpm.
+    f = airframe(database, alt=8000.0, tas=120.0, vs=0.0, standin=Pulling)
+    f.press("LVL")
+    f.until(lambda: f.r("APENG"), 3.0, "engaged")
+    f.step(60.0)
+    start = f.il.alt_ft
+    low, high, _kt0, _kt1 = held(f, 60.0)
+    assert -100 < low and high < 100, (low, high)
+    assert abs(f.il.alt_ft - start) < 50, f.il.alt_ft - start
