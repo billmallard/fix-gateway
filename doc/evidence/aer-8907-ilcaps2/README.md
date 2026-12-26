@@ -62,8 +62,41 @@ X-Plane the drop came 2 to 4 s after the release, and lasted 0.4 to 1 s. The
 stand-in did not reproduce that timing, so the X-Plane session decides whether
 the release does anything more.
 
-## Not shown here
+## `xp1/`: on X-Plane (Beelink, 2026-12-26, session `f3aabc846f54`)
 
-- **X-Plane itself.** The pause model is inferred from SITL's own log on the
-  bench. The X-Plane session (`orchestrate.sh`) is the proof, and its result
-  goes here.
+```sh
+KEY=<beelink key> sh doc/evidence/aer-8907-ilcaps2/orchestrate.sh xp1
+```
+
+SITLBENCH1's session and driver, on the standing service with this branch's
+`tools/sitl_bench` installed (`sitlbench.py install` from `~/bench-scratch/AER-8907/fgw`,
+then `systemctl restart sitlbench`). The bench gateway ran dev, not this branch:
+the `request_ids` fix was not flown here, only on the stand-in. Another run's pyEfis
+branch was staged on the bench, and the session ran beside it. The hold lasted
+23 s (`timeline.jsonl`), release 08:25:22Z.
+
+| | xp2 to xp4 (dev, 2026-12-25) | xp1 (this branch's relay and bridge) |
+|---|---|---|
+| AP offered in the hold | never | from 0.8 s before the release (the driver's READY at t 8.4 s) |
+| `APCAPS` after the release | `DISC` for 0.4 to 1 s, 2 to 4 s after it | AP offered in every 5 Hz `keys.csv` sample from the first offer (t 8.43 s) to the run's end (t 262 s): 0 without it |
+| the inner loop's keys at 10 Hz (`gwkeys.jsonl`) | not logged | from the first offer, 2,511 rows over 255 s: `ILENG` and `ILCAPS` never old, AP always offered |
+| SITL's heartbeat (`sitl.jsonl`, SERIAL2) | not logged | 268, longest gap 1.03 s, the hold included |
+| SITL's clock in the hold | about a third of wall time (`sitl.log`) | 9.6 s in 9.6 s of wall |
+
+The driver flew SITLBENCH1's whole sequence, and every step passed (`summary.json`):
+- AP engaged at t 14.2 s, then HDG and ALT;
+- NAV captured, 0.01 nm 45 s later;
+- the turn at B, worst 0.32 nm;
+- the edit in flight, the turn at C to X, worst 0.15 nm;
+- the disconnect, the clutch out.
+
+The bridge dropped 0 bytes (`status`). The frames are not committed: this item is not
+judged by its look.
+
+The tap started 9.8 s before the release, after the session's own fixgw restart for the
+rail cut. So the gateway side shows the last 2.5 s of the hold with the inner loop up, and
+SITL's side the last 9.8 s.
+
+After the run, the Beelink's `~/sitlbench/bin` is left on this branch's code. The copy from
+before is in `~/bench-scratch/AER-8907/sitlbench-bin.before`. After the merge, `install`
+from dev.
