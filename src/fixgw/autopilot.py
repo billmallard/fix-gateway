@@ -24,7 +24,9 @@ state mapping and request handling.
   seq and verb, or the line on the key at start) is not acted on again; a
   line that does not parse is queued as a ``BadLine``, which the adapter
   refuses on ``APMSG``;
-- ``_say``, which puts a message for the pilot on ``APMSG`` and in the log;
+- ``_say``, which puts a message for the pilot on ``APMSG`` and in the log,
+  and ``say``, which lets another plugin in the process do the same through
+  whichever source holds the keys;
 - the disconnect alert (APDISC1, AER-8181): ``APDISC`` latched with its cause
   on ``APDISCSRC``. A disengage that follows the pilot's own disconnect (the
   disconnect switch, or a disconnect the adapter sent for a request) is
@@ -240,10 +242,33 @@ class Adapter:
             release(AUTOPILOT_KEYS, self)
 
 
-class BadLine:
+class Notice:
+    """A message for the pilot, queued with the requests: the source says
+    ``text`` on APMSG and acts on nothing."""
+
+    def __init__(self, text):
+        self.text = str(text)[:MSG_MAX]
+
+
+class BadLine(Notice):
     """An APCMD write that is not ``"<seq> VERB"``: refused on APMSG, never
     acted on.  A bare verb is what a head from before AFC9 writes."""
 
     def __init__(self, line):
-        self.text = 'APCMD "{}" is not "<seq> VERB"'.format(
-            "" if line is None else str(line).strip())[:MSG_MAX]
+        super().__init__('APCMD "{}" is not "<seq> VERB"'.format(
+            "" if line is None else str(line).strip()))
+
+
+def say(text):
+    """Put ``text`` on APMSG through the source that holds the autopilot
+    keys, on that source's own loop, as it says a refusal (XPAPOFF1). A
+    plugin that is not the source never writes APMSG itself: the key has one
+    writer. Returns the source's name, or None when no source holds the
+    keys and nothing is said."""
+    with _claims_lock:
+        held = _claims.get(AUTOPILOT_KEYS)
+    if held is None:
+        return None
+    name, holder = held
+    holder.requests.put(Notice(text))
+    return name
