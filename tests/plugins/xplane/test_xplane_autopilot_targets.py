@@ -171,7 +171,7 @@ def test_no_autopilot_command_and_no_autopilot_key(sim):
 
 
 def test_the_guidance_computer_keeps_the_autopilot_keys(database):
-    """In ours the guidance computer holds the autopilot keys. The
+    """With the guidance computer holding the autopilot keys, the
     targets-only adapter neither takes them nor is turned off by them."""
     holder = object()
     assert contract.claim(contract.AUTOPILOT_KEYS, "guidance", holder) is None

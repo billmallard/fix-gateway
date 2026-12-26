@@ -348,7 +348,8 @@ def test_the_switch_round_trips(bench):
 
 
 def test_ours_loads_the_adapter_targets_only(bench):
-    """XPSYNC1 (fix-gateway#713): the block the gateway loads in ours."""
+    """XPSYNC1 (fix-gateway#713): the autopilot block the gateway loads in
+    the guidance-computer position."""
     prefs, xp = bench
     sb.write_position("ours", prefs, xp)
     block = cfg.load_file(xp)[0]["xplane"]["autopilot"]
