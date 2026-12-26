@@ -215,7 +215,8 @@ same targets the inner loop would be sent (brief section 5):
   the capture's falling rate, in `ALT` the height to go over the capture's
   tau, to at most 1,000 fpm, and in `LVL` 0 fpm until the climb or descent
   has stopped. The bars move toward it at 0.1 g (0.25 g in `LVL` and
-  `ALT`), and a trim takes out a steady rate error.
+  `ALT`), the law reads `VPATH` for the path when an inertial source
+  writes it, and a trim takes out a steady rate error on `VS`.
 
 Without valid attitude, air data or `TAS` the bars are not written, go old
 after their 1 s tol, and `APMSG` says "FD: no command". An engage turns the

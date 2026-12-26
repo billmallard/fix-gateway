@@ -528,21 +528,26 @@ altitude.
   a flight path law (ATTLAW1, below), clamped to +/-15 deg. The same laws run while engaged, and
   the monitor compares them with the inner loop's commands (section 7.2): a large difference means
   one of them is wrong.
-- **The pitch law** (ATTLAW1, fix-gateway#772; `laws.fd_pitch`). The vertical speed wanted moves
-  toward the mode's at no more than 0.1 g, and 0.25 g in `LVL` and `ALT`, which stop a climb or
-  descent (AC 25.1329-1C CHG 2 para 64g(2)(d) and 64h(1)(a)2 ask for an acceptable acceleration
-  limit and give no number; para 100b(5)(b) puts a pilot's recovery at about 0.5 g at most). The
-  pitch is a trim, plus that rate's flight path angle, plus 1 s of the rate the path moves at,
-  plus 1 deg per deg of path error. The error is measured from the path wanted passed through a
-  1.5 s lag, the response an airplane can give, so it is what the airplane does that it was not
-  expected to. The trim, the angle between the pitch and the path, starts on the airplane (no
-  step in the bars) and integrates the error at 0.6 deg/s per deg once the rate wanted has
-  arrived: it takes out the steady rate error a changing speed or the inner loop's own error
-  leaves. ATTX1 flew the old law (the current pitch plus the error) 12% short climbing while the
-  speed bled. `LVL` asks for 0 fpm until the climb or descent has stopped, not for the altitude
-  at the press, which in ATTX1 asked for a climb while the airplane still went down. Engaged on
-  an inner loop that does not take `ATT`, the law only runs beside it for the comparison, and its
-  trim follows the airplane.
+- **The pitch law** (ATTLAW1, fix-gateway#772; `laws.fd_pitch`, `doc/evidence/attlaw1/`). The
+  vertical speed wanted moves toward the mode's at no more than 0.1 g, and 0.25 g in `LVL` and
+  `ALT`, which stop a climb or descent, and slows over its last second (AC 25.1329-1C CHG 2 para
+  64g(2)(d) and 64h(1)(a)2 ask for an acceptable acceleration limit and give no number; para
+  100b(5)(b) puts a pilot's recovery at about 0.5 g at most). The pitch is a trim, plus that
+  rate's flight path angle, plus 2 s of the rate the path moves at, plus 1 deg per deg of path
+  error. The error is measured from the path wanted passed through a 2.5 s lag, the response an
+  airplane can give, so it is what the airplane does that it was not expected to. The path flown
+  is `VPATH` while an inertial source writes it, else the vertical speed's: an indicator lags
+  (X-Plane's `vh_ind_fpm` by about a second), and a law closed on it alone pulls past level. The
+  trim, the angle between the pitch and the path, starts on the airplane (no step in the bars) and
+  integrates on the vertical speed, the rate the pilot selected, at 0.6 deg/s per deg, only within
+  50 fpm of the mode's rate and 1 deg of the path wanted: it takes out the steady error a changing
+  speed or the inner loop's own error leaves, and a large change does not wind it. `LVL` asks for
+  0 fpm until the climb or descent has stopped, not for the altitude at the press, which in ATTX1
+  asked for a climb while the airplane still went down. Engaged on an inner loop that does not
+  take `ATT`, the law only runs beside it for the comparison, and its trim follows the airplane.
+  Flown on X-Plane against ATTX1: the `LVL` recovery from -2,000 fpm peaked at +65 fpm (ATTX1
+  +1,114, then -546) and lost 176 ft (146); the rate held within 1.8% on the indicator (2.6%);
+  a new rate takes about 10 s to 90% (4.6 s, with a 15% overshoot).
 - **The bank law leaves room for the inner loop's overshoot.** An inner loop states the fraction
   of a commanded bank it flies past it (`BANK_OVERSHOOT`), and the roll command's limit is the
   bank limit divided by one plus that. X-Plane's servos hold about 7% past (0.7 to 1.1 deg at
