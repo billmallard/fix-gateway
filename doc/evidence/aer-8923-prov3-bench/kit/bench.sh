@@ -3,16 +3,18 @@
 # claim: "free", or "held <issue> <repo>@<branch>" when another issue's staging
 #        claim is live (bench-deploy lets the same owner restage over it, and
 #        every AVIONICS run is the same owner, so this kit checks the issue).
-# up:    the branch staged on the bench's own fixgw (bench-deploy --ref
-#        fix-gateway=<branch>). The bench's xplane.yaml and compute.yaml are
-#        unedited shipped copies, so the branch's replace them on restart.
+# up:    the bench's own fixgw on dev with the change (29799e8b, fix-gateway#696
+#        merged and its branch deleted): the routine deploy, nothing staged.
+#        The bench's xplane.yaml and compute.yaml are unedited shipped copies,
+#        so dev's replace them on restart.
 # run:   hsi.py, detached; it writes DONE when it ends.
 # down:  STOP; NAVSRC written back from initial.json (netfix retried 60 s);
 #        bench-deploy --restore=fix-gateway, only over our own staging.
 set -u
 D=$(cd "$(dirname "$0")" && pwd)
 PY=$HOME/pyefis-venv/bin/python
-BR=aer-8923/navsrc-provider-table
+BR=aer-8923/navsrc-provider-table     # merged and deleted; kept for the record
+FIX=29799e8b                          # fix-gateway#696 merged into dev
 XP=10.110.10.167
 DEPLOY="sh $D/bench-deploy.sh"
 say() { echo "$(date -u +%FT%TZ) bench $*" | tee -a "$D/events.log"; }
@@ -31,15 +33,25 @@ claim)
     ;;
 up)
     rm -f "$D/STAGED_OK"
+    # 2026-12-26 run 1: the bench fixgw already had $FIX (the nightly deploy)
+    # while another issue held a pyEfis staging claim. Nothing to deploy then,
+    # and a deploy would touch their staging: use the bench as it stands.
+    if git -C "$HOME/src/fix-gateway" merge-base --is-ancestor "$FIX" HEAD 2>/dev/null; then
+        say "up: fixgw at $(head_now) already has $FIX; nothing deployed; $(grep -c 'NAVSRC: \[sim/cockpit2/radios/actuators/HSI_source_select_pilot' "$HOME/makerplane/fixgw/config/connections/xplane.yaml") NAVSRC dataref_writes line in the live xplane.yaml; claim: $(claim_state)"
+        echo dev > "$D/STAGED_OK"
+        exit 0
+    fi
     c=$(claim_state)
     [ "$c" = free ] || { say "up: bench claim $c: not staging"; exit 8; }
-    say "up: fixgw at $(head_now); staging $BR"
-    $DEPLOY --ref "fix-gateway=$BR" --owner AVIONICS --issue AER-8923 > "$D/deploy-up.log" 2>&1
+    say "up: fixgw at $(head_now); bringing the bench to dev (needs $FIX)"
+    $DEPLOY --owner AVIONICS --issue AER-8923 > "$D/deploy-up.log" 2>&1
     rc=$?
+    git -C "$HOME/src/fix-gateway" merge-base --is-ancestor "$FIX" HEAD 2>/dev/null \
+        || { say "up: fixgw lacks $FIX after the deploy"; [ $rc -eq 0 ] && rc=1; }
     tail -15 "$D/deploy-up.log" | tee -a "$D/events.log"
     say "up: rc=$rc; fixgw at $(head_now); $(grep -c 'NAVSRC: \[sim/cockpit2/radios/actuators/HSI_source_select_pilot' "$HOME/makerplane/fixgw/config/connections/xplane.yaml") NAVSRC dataref_writes line in the live xplane.yaml"
     [ $rc -eq 0 ] || exit $rc
-    echo "$BR" > "$D/STAGED_OK"
+    echo dev > "$D/STAGED_OK"
     ;;
 run)
     rm -f "$D/STOP" "$D/DONE" "$D/steps.jsonl" "$D/strip.csv" "$D/initial.json"
@@ -75,12 +87,13 @@ PYEOF
     fi
     # only our own staging is undone: a failed up (exit 8: another issue's
     # claim) must not restore over someone else's branch
-    if [ -f "$D/STAGED_OK" ]; then
+    if [ -f "$D/STAGED_OK" ] && [ "$(cat "$D/STAGED_OK")" != dev ]; then
         $DEPLOY --restore=fix-gateway --owner AVIONICS --issue AER-8923 > "$D/deploy-down.log" 2>&1
         say "down: bench-deploy --restore=fix-gateway rc=$?; fixgw at $(head_now); $(grep 'heads now' "$D/deploy-down.log" | tail -1)"
         rm -f "$D/STAGED_OK"
     else
-        say "down: nothing staged by this kit; no --restore"
+        rm -f "$D/STAGED_OK"
+        say "down: nothing staged by this kit (dev is the bench's own); no --restore"
     fi
     say "down: fixgw $(systemctl is-active fixgw.service), pyefis $(systemctl --user is-active pyefis.service)"
     ;;

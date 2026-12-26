@@ -1,7 +1,7 @@
 #!/bin/sh
 # AER-8923 (PROV3) session orchestrator, after XPNAV1's. Runs in the agent
 # container: it holds XPBENCH_TOKEN, and the bench service admits only the
-# QNAP. The Beelink stages the branch on its own fixgw and runs hsi.py.
+# QNAP. The Beelink brings its own fixgw to dev (with #696) and runs hsi.py.
 #   KEY=<ssh key> sh orchestrate.sh RUN            # submit, hold, stage, probe, cancel, restore
 #   KEY=<ssh key> SID=<id> sh orchestrate.sh RUN   # an already-submitted session
 # Before it: the kit is in ~/bench-scratch/aer8923 with bench-deploy.sh beside it.
@@ -44,14 +44,13 @@ while :; do
   [ "$PH" = holding ] && break
   sleep 10
 done
-say "holding: staging the branch on the bench fixgw"
+say "holding: bringing the bench fixgw to dev"
 
 # 2. stage, then hsi.py in the hold
 CLAIM=$($BL "cd $R; sh bench.sh claim")
 say "bench claim: $CLAIM"
-[ "$CLAIM" = free ] || { say "bench held: not staging"; cancel; exit 8; }
 STAGED=1
-$BL "cd $R; sh bench.sh up" 2>&1 | tee -a "$LOG"
+$BL "cd $R; sh bench.sh up" 2>&1 | tee -a "$LOG"   # exit 8 there on another issue's claim when a deploy is needed
 $BL "test -f $R/STAGED_OK" || { say "staging failed"; cancel; exit 1; }
 sleep 15                                 # fixgw restarted by the deploy
 $BL "cd $R; sh bench.sh run" 2>&1 | tee -a "$LOG"
