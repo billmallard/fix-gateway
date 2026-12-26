@@ -98,10 +98,23 @@ SITL. Take off and land by hand as usual.
 - **The throttle is the pilot's, always.** The inner loop is pitch-only
   (`doc/flight_guidance.md` 4.7, SITLAP1). ALT holds with pitch alone, and a VS
   climb needs climb power from the pilot, as with a GA autopilot that has no
-  autothrottle. **With too little power, ALT trades height for airspeed.** In
-  xp3, with the throttle at idle, ArduPlane held about 100 kt and came down
-  7,300 ft with `ALT 7820` still annunciated. Only the glass's altitude alerter
-  (ALT ALERT) said so. Set the power.
+  autothrottle. **With too little power, ALT holds the height until the speed
+  is down to the minimum, then descends at that speed, and says so** (ILALT1,
+  Bill's ruling of 2026-12-25). The guidance computer's minimum speed (FGCSPD,
+  `doc/flight_guidance.md` 9.7) is 1.3 x the profile's `IAS.Vs`, 84.5 KIAS on
+  the bench. There `APSPD` reads 1 (the `AP MIN SPEED` caution) and `APMSG`
+  "Min speed: holding 85 kt", under the unchanged `ALT` FMA. ArduPlane's own
+  floor sits under it as the backstop (`sr22.parm`): with FGCSPD off, TECS
+  holds the height to about 79 KIAS at 8,000 ft and then descends at about
+  88, with nothing annunciated. That is what xp3 flew, at the old
+  `AIRSPEED_MIN` 49: the height held from 136 to 94 KIAS, and then the
+  airplane came down 7,300 ft at 104 KIAS under `ALT 7820`, with only the
+  glass's altitude alerter (ALT ALERT) saying so. Set the power.
+- **ArduPlane reads its airspeed 11% low at 8,000 ft.** SITL's X-Plane backend
+  hands it X-Plane's indicated speed, and SITL's sensor divides that by EAS2TAS
+  as if it were true. ArduPlane's airspeed is IAS x sqrt(sigma): 0.888 of
+  X-Plane's at 7,790 ft and 0.996 at 810 ft (xp3). The gateway's `IAS` is
+  X-Plane's own and is right; only ArduPlane's thresholds move with height.
 - **A pause does not stop ArduPlane.** Its clock runs on through an X-Plane
   pause (above), so AP stays offered through the pause and the release. Paused
   with AP engaged, ArduPlane goes on flying an airplane that does not move.
@@ -117,6 +130,15 @@ panel has no DISC key: brief section 5.7), or DISC on pyEfis's autopilot panel.
 A pilot disconnect, a guidance monitor or a lost link all go back to MANUAL.
 `ILENG` then reads false, or `APHBEAT` stops, and the clutch comes out within
 0.5 s. X-Plane's own autopilot disconnect, on the yoke, does nothing to ours.
+
+**X-Plane's own autopilot stays off while ours is engaged** (XPAPOFF1,
+fix-gateway#715). With X-Plane not the autopilot source, the `xplane` plugin
+presses X-Plane's `servos_fdir_off` whenever `APENG` reads engaged and X-Plane's
+servos or flight director read on: at the engage, and again if either comes back
+on, from the sim's cockpit or by itself. A comeback is said on `APMSG`, "X-Plane's
+own FD came on: turned off", through the guidance computer
+(`fixgw.autopilot.say`). With ours disengaged, X-Plane's autopilot is left alone.
+In the `xplane` position none of this runs.
 
 **NAV flies our engine's plan** while `GPSSRC` is 0 (the engine, as the bench's
 `state_persist` restores it). With `GPSSRC` 1, NAV flies X-Plane's navigator

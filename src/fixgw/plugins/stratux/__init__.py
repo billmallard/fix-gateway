@@ -3,8 +3,9 @@ import threading
 import time
 from collections import OrderedDict
 import fixgw.plugin as plugin
+from fixgw import position
 from fixgw.plugins.stratux import fisb, gdl90, nexrad
-from fixgw.plugins.stratux.ownship import OwnshipWriter
+from fixgw.plugins.stratux.ownship import OwnshipWriter, SlotWriter
 from fixgw.plugins.stratux.status import StatusPoller
 from fixgw.plugins.stratux import traffic
 from fixgw.plugins.stratux.traffic import TrafficWriter, resolve_ownship_address
@@ -50,6 +51,7 @@ def parse_source(value, log):
 
 class MainThread(threading.Thread):
     poller = None
+    slot = None
 
     def __init__(self, parent):
         super(MainThread, self).__init__()
@@ -84,6 +86,11 @@ class MainThread(threading.Thread):
                     "(database/stratux.yaml); not writing ownship keys" % e
                 )
 
+        # The same fix into a position slot, when the config names one
+        # (STXPOS1): compute's position select takes it like any receiver's.
+        if config.get("position_slot") is not None:
+            self.slot = self.slot_writer(config)
+
         self.traffic = None
         if config.get("traffic", True):
             self.traffic = self.traffic_writer(config)
@@ -113,6 +120,24 @@ class MainThread(threading.Thread):
         if config.get("fisb", False):
             self.weather = WeatherStore(self.log)
             self.nexrad = nexrad.Mosaic(self.log)
+
+    def slot_writer(self, config):
+        """The writer of this receiver's position slot, or None when the slot
+        is misnamed, the database has none, or another source holds it.  The
+        rest of the plugin runs either way."""
+        try:
+            n = position.parse_slot(config)
+        except ValueError as e:
+            self.log.error("position: %s; not writing a position slot" % e)
+            self.parent.status["Position"] = "off: bad position_slot"
+            return None
+        refused = position.open_slot(self.parent, "stratux", n, self)
+        if refused is not None:
+            self.log.error(refused)
+            self.parent.status["Position"] = "off: " + refused.split(";")[0]
+            return None
+        self.parent.status["Position"] = "slot %d" % n
+        return SlotWriter(self.parent.db_write, n)
 
     def traffic_writer(self, config):
         """The writer of this receiver's traffic source slot (TFCNET4), or
@@ -184,6 +209,8 @@ class MainThread(threading.Thread):
         if self.poller is not None:
             self.poller.stop()
         traffic.release(self)
+        if self.slot is not None:
+            position.release_slot(self.slot.slot, self)
         self.s.close()
         self.running = False
 
@@ -275,7 +302,8 @@ class MainThread(threading.Thread):
                 self.parent.db_write("VS", vs)
         # The ownship report's ground speed goes to STXGS with the rest of
         # the report (ownship.py), never to GS: GS is the position select's,
-        # copied from one position source's slot (SRC5a, fix-gateway#313).
+        # copied from one position source's slot (SRC5a, fix-gateway#313),
+        # which with position_slot set may be this receiver's.
         elif msg[0] == fisb.UPLINK and self.weather is not None:
             uplink = fisb.parse_uplink_message(msg)
             if uplink is not None:
@@ -285,6 +313,8 @@ class MainThread(threading.Thread):
 
         if self.ownship is not None:
             self.ownship.handle(msg)
+        if self.slot is not None:
+            self.slot.handle(msg)
         if self.traffic is not None:
             self.traffic.handle(msg)
 

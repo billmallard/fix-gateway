@@ -48,8 +48,24 @@ descriptions of the entry, the range of the value, etc.
   the database records once the *time to live* has passed and clears on the next write.  The other
   is a writer that sets the flag explicitly, such as a compute function whose output was calculated
   from an input that is itself old.  An explicitly set *Old* holds until the writer clears it, the
-  same way *Bad* and *Fail* do.  A fresh write of the value does not clear it, and reading the
-  entry never clears either source.
+  same way *Bad* and *Fail* do.  The writer's own fresh write of the value does not clear it, and
+  reading the entry never clears either source.
+
+  A flag belongs to the writer that set it, and a writer hands it on with the key (WOLD1).  When a
+  different writer writes the value -- a bare value, a tuple, or ``set`` -- each of *Old*, *Bad*,
+  *Fail* and *Secondary Fail* that another value writer of the entry set is cleared, and the write
+  then applies the flags it carries.  So a simulator taking a key over from the magnetic model does
+  not inherit the model's last *Old*.  Three cases keep their flags:
+
+  - the same writer's bare writes, as above (AER-4450).  Two senders of one plugin, such as two
+    CAN-FIX nodes, are two writers;
+  - a flag set by a writer that has never written the entry's value, such as ``fixgwc flag`` or a
+    Net-FIX ``@f`` client injecting a failure.  It holds over the source's writes until it is
+    cleared;
+  - a flag set by a write from outside any plugin (database init, the ini files, a restored
+    setting).  Such a write neither clears a flag nor takes it over.
+
+  The expiry and the database's own non-finite *Bad* are not a writer's and are not affected.
 
 * Annunciate - This is a flag that would tell indicating equipment that this point needs to be
   annunciated.  This might mean that an oil pressure limit has been exceeded.  It's more appropriate

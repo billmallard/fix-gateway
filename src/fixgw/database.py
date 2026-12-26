@@ -20,6 +20,7 @@ import threading
 import time
 import copy
 import math
+import os
 import re
 from fixgw import cfg
 
@@ -169,8 +170,13 @@ class db_item(object):
         self._tol = 100  # Time to live in milliseconds.  Any older and quality is bad
         self.timestamp = time.time()
         self.aux = {}
+        # aux name -> the value a shipped init file set it to, while it still
+        # holds that value (STALLPROF1): see owner_aux.
+        self.shipped_aux = {}
         self.callbacks = []
         self.writers = []  # plugins that have written this key, in order
+        self._value_writers = set()  # those that have written its value
+        self._flag_by = {}  # "old", "bad", ... -> the writer that set it
         self.written = False  # a value or quality-flag write has happened
         self.lock = threading.Lock()
 
@@ -185,12 +191,13 @@ class db_item(object):
     # writes count; aux and annunciate do not -- aux is configuration any
     # client may set, and the annunciate plugin flags keys it does not own by
     # design.  Any such write also marks the item written; its expiry does
-    # not, so a key no source ever writes stays unwritten (AER-5391).
+    # not, so a key no source ever writes stays unwritten (AER-5391).  Returns
+    # the writer, None for an unattributed write.
     def _note_writer(self):
         self.written = True
         w = _writer()
         if w is None or w in self.writers:
-            return
+            return w
         self.writers.append(w)
         if len(self.writers) > 1:
             log.warning(
@@ -199,6 +206,34 @@ class db_item(object):
                     self.key, w, ", ".join(self.writers[:-1])
                 )
             )
+        return w
+
+    # A value write from writer w takes the key over (WOLD1, fix-gateway#592):
+    # each flag another value writer of the key set is cleared, and the write
+    # then applies its own.  A bare write keeps the writer's own flags, so a
+    # compute output from a stale input stays old (AER-4450).  A flag set by
+    # a writer that has never written the value -- fixgwc flag, Net-FIX @f --
+    # is an injected one and holds.  An unattributed write (init, ini files,
+    # state_persist) neither clears a flag nor takes the key.  The expiry and
+    # the database's own non-finite bad are not a writer's and are untouched.
+    # Caller holds the lock.
+    def _hand_over(self, w):
+        if w is None:
+            return
+        for flag, by in list(self._flag_by.items()):
+            if by != w and by in self._value_writers:
+                setattr(self, "_" + flag, False)
+                del self._flag_by[flag]
+        self._value_writers.add(w)
+
+    # Store a writer flag and who set it.  A set flag belongs to its writer;
+    # an unattributed write leaves the owner as it was.  Caller holds the lock.
+    def _set_flag(self, flag, x, w):
+        setattr(self, "_" + flag, x)
+        if not x:
+            self._flag_by.pop(flag, None)
+        elif w is not None:
+            self._flag_by[flag] = w
 
     def get_aux_list(self):
         return list(self.aux.keys())
@@ -262,6 +297,18 @@ class db_item(object):
             log.error("No aux {0} for {1}".format(name, self.description))
             raise
 
+    # The aux value when the owner set it, else None: None too while it holds
+    # the value the package's own copy of an init file gives it (default.ini's
+    # IAS.Vs = 45, an example airplane's), which may not set a limit
+    # (STALLPROF1, AER-8909).  Any other value counts, from the owner's edit
+    # of a shipped file, a file the package does not ship (the configurator's
+    # aircraft.ini) or a write.
+    def owner_aux(self, name):
+        value = self.aux.get(name)
+        if name in self.shipped_aux and self.shipped_aux[name] == value:
+            return None
+        return value
+
     def send_callbacks(self):
         self._call_each(self.key, _ITEM_VALUE)
 
@@ -317,15 +364,16 @@ class db_item(object):
     @value.setter
     def value(self, x):
         with self.lock:
-            self._note_writer()
+            w = self._note_writer()
+            if isinstance(x, tuple) and len(x) < 4:
+                raise ValueError("Tuple too small for {}".format(self.key))
+            self._hand_over(w)
             if isinstance(x, tuple):
-                if len(x) < 4:
-                    raise ValueError("Tuple too small for {}".format(self.key))
                 self._annunciate = x[1]
-                self._bad = x[2]
-                self._fail = x[3]
+                self._set_flag("bad", x[2], w)
+                self._set_flag("fail", x[3], w)
                 if len(x) >= 5:
-                    self._secfail = x[4]
+                    self._set_flag("secfail", x[4], w)
                 x = x[0]
             self._store(x)
         self.send_callbacks()
@@ -335,19 +383,15 @@ class db_item(object):
     # value and then each flag through its own setter fires the callbacks
     # between steps, so a consumer sees the new value with the previous
     # flags -- a value computed from a failed input, flagged good (AER-4470).
-    # A flag left as None keeps its current state.
+    # A flag left as None keeps its current state, after the handover.
     def set(self, value, old=None, bad=None, fail=None, secfail=None):
         with self.lock:
-            self._note_writer()
+            w = self._note_writer()
             self._store(value)
-            if old is not None:
-                self._old = bool(old)
-            if bad is not None:
-                self._bad = bool(bad)
-            if fail is not None:
-                self._fail = bool(fail)
-            if secfail is not None:
-                self._secfail = bool(secfail)
+            self._hand_over(w)
+            for flag, x in (("old", old), ("bad", bad), ("fail", fail), ("secfail", secfail)):
+                if x is not None:
+                    self._set_flag(flag, bool(x), w)
         self.send_callbacks()
 
     # Coerce, bound and store a bare value and stamp it.  Caller holds the lock.
@@ -391,7 +435,7 @@ class db_item(object):
             )
         # set the timestamp to right now
         self.timestamp = time.time()
-        # A write ends the expiry, not the writer's own old flag.
+        # A write ends the expiry, not the writer's own old flag (_hand_over).
         self._expired = False
 
     # A NaN or infinite value on a float key is not stored (NANKEY1): every
@@ -477,9 +521,9 @@ class db_item(object):
     @old.setter
     def old(self, x):
         with self.lock:
-            self._note_writer()
+            w = self._note_writer()
             last = self._old or self._expired
-            self._old = bool(x)
+            self._set_flag("old", bool(x), w)
             now = self._old or self._expired
         if now != last:
             self.send_callbacks()
@@ -493,6 +537,20 @@ class db_item(object):
         if not last:
             self.send_callbacks()
 
+    # The key's owner takes back a value it did not write (FIXLATCH1): a
+    # compute select whose slot in use never wrote the key, where only some
+    # other client did.  The item reads as a key no source has written, once
+    # its tol has run out: unwritten, old, and no writer's flag set.  Its
+    # value and its writer history stay.  Fires the callbacks.
+    def withdraw(self):
+        with self.lock:
+            self.written = False
+            self._expired = True
+            for flag in ("old", "bad", "fail", "secfail"):
+                setattr(self, "_" + flag, False)
+            self._flag_by.clear()
+        self.send_callbacks()
+
     # Clearing bad clears the writer's flag only: after a non-finite write
     # it reads True until a finite value is written.
     @property
@@ -503,9 +561,9 @@ class db_item(object):
     @bad.setter
     def bad(self, x):
         with self.lock:
-            self._note_writer()
+            w = self._note_writer()
             last = self._bad_now()
-            self._bad = bool(x)
+            self._set_flag("bad", bool(x), w)
             now = self._bad_now()
         if now != last:
             self.send_callbacks()
@@ -518,9 +576,9 @@ class db_item(object):
     @fail.setter
     def fail(self, x):
         with self.lock:
-            self._note_writer()
+            w = self._note_writer()
             last = self._fail
-            self._fail = bool(x)
+            self._set_flag("fail", bool(x), w)
         if self._fail != last:
             self.send_callbacks()
 
@@ -532,9 +590,9 @@ class db_item(object):
     @secfail.setter
     def secfail(self, x):
         with self.lock:
-            self._note_writer()
+            w = self._note_writer()
             last = self._secfail
-            self._secfail = bool(x)
+            self._set_flag("secfail", bool(x), w)
         if self._secfail != last:
             self.send_callbacks()
 
@@ -578,10 +636,8 @@ def expand_key(key):
     return [e["key"] + dot + aux for e in entries]
 
 
-# Set initial values from an initialization file: KEY = value, or
-# KEY.aux = value, one per line, # for a comment.  A key may be named with a
-# database variable, so one line sets a limit on every cylinder there is.
-def load_init_file(filename):
+def _init_lines(filename):
+    """(key, value) for each setting in an init file, keys expanded."""
     with open(filename, "r") as f:
         for line in f.readlines():
             l = line.strip()
@@ -589,7 +645,62 @@ def load_init_file(filename):
                 x = l.split("=")
                 if len(x) >= 2:
                     for key in expand_key(x[0].strip()):
-                        write(key, x[1].strip())
+                        yield key, x[1].strip()
+
+
+def shipped_init_file(name, config_dir=None):
+    """The package's own copy of an init file, or None when it ships none.
+    ``name`` is as the gateway config gives it: "{CONFIG}/init_data/
+    default.ini", or a path, which is matched by where it resolves to under
+    ``config_dir`` or the package's own config directory, however
+    default.yaml spells it (review on AER-8937, R2)."""
+    package = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config")
+    prefix = "{CONFIG}/"
+    rel = None
+    if name.startswith(prefix):
+        rel = name[len(prefix):]
+    else:
+        path = os.path.realpath(os.path.expanduser(name))
+        for d in (config_dir, package):
+            if not d:
+                continue
+            d = os.path.realpath(os.path.expanduser(d))
+            if path.startswith(d + os.sep):
+                rel = os.path.relpath(path, d)
+                break
+    if rel is None:
+        return None
+    f = os.path.normpath(os.path.join(package, rel))
+    return f if f.startswith(package + os.sep) and os.path.isfile(f) else None
+
+
+def _same(a, b):
+    try:
+        return float(a) == float(b)
+    except (TypeError, ValueError):
+        return str(a) == str(b)
+
+
+# Set initial values from an initialization file: KEY = value, or
+# KEY.aux = value, one per line, # for a comment.  A key may be named with a
+# database variable, so one line sets a limit on every cylinder there is.
+# `shipped` is the package's copy of the same file (shipped_init_file): an
+# aux line that still says what it says is marked a shipped default
+# (db_item.owner_aux), which may not set a limit.
+def load_init_file(filename, shipped=None):
+    defaults = dict(_init_lines(shipped)) if shipped else {}
+    for key, value in _init_lines(filename):
+        write(key, value)
+        if "." not in key:
+            continue
+        name, aux = key.split(".", 1)
+        item = __database.get(name)     # write() raised already if it is missing
+        if item is None:
+            continue
+        if key in defaults and _same(defaults[key], value):
+            item.shipped_aux[aux] = item.aux.get(aux)
+        else:
+            item.shipped_aux.pop(aux, None)
 
 
 def add_item(entry):

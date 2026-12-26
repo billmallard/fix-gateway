@@ -106,7 +106,7 @@ import collections
 import time
 
 from fixgw import inner_loop
-from fixgw.autopilot import STATE_KEYS, Adapter, BadLine
+from fixgw.autopilot import STATE_KEYS, Adapter, Notice
 from fixgw.autopilot_names import REQUESTS
 from fixgw.inner_loop import Target, echoes, parse_target, request_line
 from fixgw.plugins.guidance import laws
@@ -189,24 +189,28 @@ class Guidance(Adapter):
         self.lvl_engages = bool(config.get("lvl_engages", True))
         self.nav_lookahead = float(config.get("nav_lookahead_s", laws.NAV_LOOKAHEAD_S))
         self.no_airspeed_bank = float(config.get("no_airspeed_bank_deg", laws.NO_AIRSPEED_BANK_DEG))
+        # ROLLIN1: the roll command's rate outside LVL; 0 sends the mode's
+        # target as it is, and the inner loop rolls at its own rate.
+        self.roll_rate = max(0.0, float(config.get("roll_rate_dps", laws.ROLL_RATE_DPS)))
         # NAV's bank may rise to this where standard rate is less, so the
         # inner loop is allowed the bank of the engine's fly-by arc (the
         # flightplan plugin's turn_bank_deg, 15), but only as far as the
         # stall gate allows (Bill, 2026-12-22, AER-8624; reviews AER-8655
         # and AER-8656). 0, the default, keeps HDG's rule. The floor needs
-        # the stall speed stated with it, never a shipped default.
+        # a stall speed, the stated one or the profile's, never a shipped
+        # default (_stall_speed).
         self.nav_bank_floor = float(config.get("nav_bank_floor_deg", 0.0))
         # The stall speed and margin are one setting each, shared by the
         # floor's gate and the speed protection (FGCSPD), so the two agree on
         # how near the stall the airplane is. The floor's names still work.
         vs = config.get("stall_vs_kias", config.get("nav_floor_vs_kias"))
         self.nav_floor_vs = float(vs) if vs not in (None, "") else None
+        if self.nav_floor_vs is not None and self.nav_floor_vs <= 0:
+            self.log.warning("guidance: stall_vs_kias %s is not a speed: ignored", vs)
+            self.nav_floor_vs = None
         self.nav_floor_k = float(config.get("stall_k", config.get("nav_floor_k", laws.STALL_K)))
         if self.nav_bank_floor > 0:
-            if self.nav_floor_vs is None or self.nav_floor_vs <= 0:
-                self.log.warning("guidance: nav_bank_floor_deg without nav_floor_vs_kias: floor off")
-                self.nav_bank_floor = 0.0
-            elif self.nav_floor_k < laws.NAV_FLOOR_K_MIN:
+            if self.nav_floor_k < laws.NAV_FLOOR_K_MIN:
                 self.log.warning("guidance: nav_floor_k %.2f is below %.1f: floor off",
                                  self.nav_floor_k, laws.NAV_FLOOR_K_MIN)
                 self.nav_bank_floor = 0.0
@@ -216,6 +220,8 @@ class Guidance(Adapter):
         self.spd_sent = None        # spd_hold as of the last send
         self.spd_said = None        # what APMSG last said about the speed
         self.spd_off = None         # why the protection is off, logged once
+        self.spd_why = None         # why a side of it is off, this cycle
+        self.spd_sides = None       # spd_why as last logged, once an engage
         self.gate_ias = None        # the stall gate's IAS (laws.ias_for_gate)
         self.gate_t = None
         self.floor_open = False
@@ -231,7 +237,8 @@ class Guidance(Adapter):
         self.last_send = None
         self.last_write = None
         self.published = None
-        self.sent = {"lat": collections.deque(maxlen=8),
+        # A shaped roll sends the lateral target every cycle: 3 s of them.
+        self.sent = {"lat": collections.deque(maxlen=32),
                      "vert": collections.deque(maxlen=8)}
         self.monitor_lost = False
         self.echo_flag = {}
@@ -263,6 +270,9 @@ class Guidance(Adapter):
         self.last_bug = None
         self.hdg_sent = None                # magnetic deg last sent in HDG
         self.vs_zero_alt = None             # VS 0's fixed altitude
+        self.roll_ref = None                # ROLLIN1: the roll command, deg
+        self.roll_at = None
+        self.shaped = False                 # the lateral target last sent was shaped
         self.capturing = False
         self.cap_target = None
         self.cap_rate = 0
@@ -353,7 +363,7 @@ class Guidance(Adapter):
         if state == 0:
             return None, "no active leg"
         if state not in (FPL_LEG, FPL_DIRECT) or crs is None or xtk is None:
-            return None, "no GPS guidance"
+            return None, "GPS fix lost" if self._fix_lost() else "no GPS guidance"
         if self._valid("GPSTF") == TF_FROM:
             return None, "past the last waypoint"
         if inp["MAGVAR"] is None:
@@ -362,6 +372,14 @@ class Guidance(Adapter):
         if gs is None:
             gs = inp["TAS"]
         return Nav(laws.mag_to_true(crs, inp["MAGVAR"]), float(xtk), gs), None
+
+    def _fix_lost(self):
+        """The receiver's fix type, written and now old, failed or below 3-D:
+        the engine fails its guidance for that (AER-4217). Only the words of
+        a refusal or a loss; never written, no source reports one."""
+        item = self._item("GPS_FIX_TYPE")
+        value, _ann, old, _bad, fail, _sec = item.value
+        return item.written and (old or fail or value < 3)
 
     def _inner(self):
         """What the inner loop reports, or None for a key gone old. Each
@@ -416,6 +434,7 @@ class Guidance(Adapter):
             self._command(request, inp, il, now)
         if self.eng or self.engaging or self.fd:
             self._laws(inp, now)
+            self._roll(inp, now)
         if self.eng or self.engaging:
             self._verify(il, now)
             # A speed bound that starts or ends goes out this cycle, not at
@@ -424,6 +443,10 @@ class Guidance(Adapter):
             if (self.last_send is None or now - self.last_send >= SEND_S
                     or self.spd_hold != self.spd_sent):
                 self._send_targets(inp, now)
+            else:
+                # ROLLIN1: a shaped roll moves every cycle, so its target
+                # goes out every cycle, from the first to the one ending it.
+                self._send_lateral(inp, now, shaped_only=True)
         self.fd_cmd = self._fd_law(inp) if (self.eng or self.fd) else None
         if self.eng:
             self._monitor(inp, il, now)
@@ -516,7 +539,7 @@ class Guidance(Adapter):
         return tuple(r for r in REQUESTS if r in BUILT and r in caps)
 
     def _command(self, request, inp, il, now):
-        if isinstance(request, BadLine):
+        if isinstance(request, Notice):
             self._say(request.text, now)
             return
         if request not in REQUESTS:
@@ -866,36 +889,57 @@ class Guidance(Adapter):
     def _bank(self, inp):
         return laws.bank_limit(inp["TAS"], self.bank_max, self.std_rate, self.no_airspeed_bank)
 
-    def _floor_vs(self):
-        """The stall speed the floor's gate uses: the larger of the one
-        stated with the floor and the profile's ``IAS`` Vs and Vs0 (clean
-        Vs1 is the higher, so it holds in any flap setting). None, floor
-        off, when the profile has Vs0 above Vs: bad data."""
-        aux = getattr(self._item("IAS"), "aux", {}) or {}
+    def _stall_speed(self):
+        """(stall speed, why) for the floor's gate and the speed protection:
+        the larger of the stated one and the profile's ``IAS`` Vs and Vs0
+        (clean Vs1 is the higher, so it holds in any flap setting). The
+        profile's count only as the owner set them, never as the package
+        ships them (``db_item.owner_aux``: default.ini's Vs 45 is no one's
+        airplane; STALLPROF1, AER-8909). It needs a clean stall speed, the
+        stated one or the profile's Vs: Vs0 only raises it, and alone, the
+        flapped stall, would set the minimum below 1.3 x the clean stall
+        (review on AER-8937, R1). None, and why, with none, or with Vs0
+        above Vs: bad data."""
+        item = self._item("IAS")
+        aux = getattr(item, "aux", {}) or {}
+        own = getattr(item, "owner_aux", aux.get)
         vs, vs0 = aux.get("Vs"), aux.get("Vs0")
-        note = None
         if vs is not None and vs0 is not None and vs0 > vs:
-            note = "IAS.Vs0 {} above IAS.Vs {}: NAV floor off".format(vs0, vs)
-            use = None
-        else:
-            use = max([self.nav_floor_vs] + [v for v in (vs, vs0) if v is not None])
-            if use > self.nav_floor_vs:
-                note = "IAS.Vs {} above nav_floor_vs_kias {}: gate uses {}".format(
-                    vs, self.nav_floor_vs, use)
+            return None, "IAS.Vs0 {} above IAS.Vs {}".format(vs0, vs)
+        clean = [v for v in (own("Vs"), self.nav_floor_vs) if v is not None and v > 0]
+        flapped = own("Vs0")
+        flapped = flapped if flapped is not None and flapped > 0 else None
+        if not clean:
+            if flapped is not None:
+                return None, "IAS.Vs0 alone is the flapped stall; the profile sets no IAS.Vs"
+            return None, "no stall speed (stall_vs_kias unset, and the profile sets no IAS.Vs)"
+        return max(clean + ([flapped] if flapped is not None else [])), None
+
+    def _floor_vs(self):
+        """The stall speed the floor's gate uses (``_stall_speed``), with a
+        log line each time what it says about the profile changes."""
+        use, why = self._stall_speed()
+        note = None
+        if use is None:
+            note = "{}: NAV floor off".format(why)
+        elif self.nav_floor_vs is not None and use > self.nav_floor_vs:
+            note = "IAS.Vs {} above nav_floor_vs_kias {}: gate uses {}".format(
+                self._item("IAS").aux.get("Vs"), self.nav_floor_vs, use)
         if note != self.floor_note:
             self.floor_note = note
             if note:
                 self.log.warning("guidance: %s", note)
         return use
 
-    def _stall_vs(self):
-        """The stall speed the speed protection uses: the floor's gate's, the
-        larger of the stated one and the profile's. None with none stated
-        (a shipped default must never set a limit), or with the profile's
-        Vs0 above its Vs."""
-        if self.nav_floor_vs is None or self.nav_floor_vs <= 0:
-            return None
-        return self._floor_vs()
+    def _vne(self):
+        """(Vne, why) for the over-speed side: the profile's ``IAS`` Vne as
+        the owner set it, never the package's (default.ini's 140)."""
+        item = self._item("IAS")
+        aux = getattr(item, "aux", {}) or {}
+        vne = getattr(item, "owner_aux", aux.get)("Vne")
+        if vne is None or vne <= 0:
+            return None, "no Vne (the profile sets no IAS.Vne)"
+        return vne, None
 
     def _speed(self, inp, now):
         """Section 9.7: this cycle's speed verdict (``speed.Speed``). Each
@@ -905,33 +949,53 @@ class Guidance(Adapter):
         var, trk = inp["MAGVAR"], inp["TRACK"]
         if "WINDSPD" in has and "WINDDIR" in has and var is not None:
             self.speed.learn_wind(self._valid("WINDSPD"), self._valid("WINDDIR"), now)
-        ias_aux = getattr(self._item("IAS"), "aux", {}) or {}
-        aoa, aoa_aux = None, {}
+        vstall, low_why = self._stall_speed()
+        vne, high_why = self._vne()
+        off = []
+        if low_why:
+            off.append("minimum speed off: " + low_why)
+        if high_why:
+            off.append("maximum speed off: " + high_why)
+        # The AOA cross-check's calibration is this airplane's or none: a
+        # shipped AOA.0g and Stall (default.ini's -1 and 15.5) put the AOA's
+        # speed 15% off at cruise on the bench's SR22 (AER-8909, sp2), and the
+        # protection stood in miscompare from the engage to 78 KIAS.
+        aoa, aoa_0g, aoa_stall = None, None, None
         if "AOA" in has:
             aoa = self._valid("AOA")
-            aoa_aux = getattr(self._item("AOA"), "aux", {}) or {}
+            item = self._item("AOA")
+            aoa_aux = getattr(item, "aux", {}) or {}
+            own = getattr(item, "owner_aux", aoa_aux.get)
+            aoa_0g, aoa_stall = own("0g"), own("Stall")
+            if aoa is not None and (aoa_0g is None or aoa_stall is None):
+                off.append("AOA cross-check off: no AOA.0g and Stall of this airplane's")
+        self.spd_why = "; ".join(off) or None
         roll = inp["ROLL"]
         s = {"IAS": inp["IAS"], "TAS": inp["TAS"], "VS": inp["VS"],
              "GS": self._valid("GS") if "GS" in has else None,
              "TRACKM": laws.true_to_mag(trk, var) if trk is not None and var is not None else None,
-             "AOA": aoa, "AOA0G": aoa_aux.get("0g"), "AOASTALL": aoa_aux.get("Stall"),
+             "AOA": aoa, "AOA0G": aoa_0g, "AOASTALL": aoa_stall,
              "N": laws.load_factor(roll) if roll is not None else 1.0,
-             "VSTALL": self._stall_vs(), "VNE": ias_aux.get("Vne")}
+             "VSTALL": vstall, "VNE": vne}
         self.spd = self.speed.update(s, now)
 
     def _speed_say(self, now):
         """APMSG and the log, once for each change in what the speed
         protection is doing while the autopilot or flight director is on."""
         if not (self.eng or self.fd):
-            self.spd_said = None
+            self.spd_said = self.spd_sides = None
             return
         v = self.spd
+        # A side not configured: logged once for each change, saying which
+        # side and why, not on APMSG, where it would hide every engage's own
+        # news on a simulator. Both off is in the status too.
+        why = self.spd_why
+        if why != self.spd_sides:
+            self.spd_sides = why
+            if why:
+                self.log.warning("guidance: Speed protection: %s", why)
         if v is speed.OFF:
-            # Not configured: logged once and in the status, not on APMSG,
-            # where it would hide every engage's own news on a simulator.
-            if self.spd_off is None:
-                self.spd_off = "Speed protection off: no stall speed or Vne"
-                self.log.warning("guidance: %s", self.spd_off)
+            self.spd_off = "Speed protection off: " + (why or "not configured")
             self.spd_said = None
             return
         self.spd_off = None
@@ -1059,10 +1123,14 @@ class Guidance(Adapter):
             return Target("VS", (rate, limit))
         return None
 
-    def _send_lateral(self, inp, now):
+    def _send_lateral(self, inp, now, shaped_only=False):
         t = self._lateral(inp)
         if t is not None:
-            self._send(t)
+            shaped = self._shape(t, inp)
+            if shaped_only and shaped == t and not self.shaped:
+                return
+            self.shaped = shaped != t
+            self._send(shaped)
 
     def _send_vertical(self, inp, now):
         t = self._vertical(inp)
@@ -1213,7 +1281,9 @@ class Guidance(Adapter):
             return
         w = self.lat_watch
         if w is None or abs(laws.wrap180(w.deg - want)) > HDG_REWATCH_DEG:
-            self.lat_watch = Lateral(want, self._bank(inp), inp["TRACK"], now)
+            rate = self.roll_rate if self._rate_limited() else 0.0
+            self.lat_watch = Lateral(want, self._bank(inp), inp["TRACK"], now,
+                                     inp["ROLL"], rate)
             self.active["lat"] = False
             return
         w.target(want, now, moving_ok=self.lat in MOVING_TARGET_MODES)
@@ -1281,20 +1351,69 @@ class Guidance(Adapter):
     # ------------------------------------------------------------------
     def _fd_law(self, inp):
         """(roll, pitch) our own laws command toward the targets the inner
-        loop is, or would be, sent; None without the inputs to compute it."""
+        loop is, or would be, sent; None without the inputs to compute it.
+        The roll is the roll command, slewed (ROLLIN1)."""
         if not inp["ok"] or inp["TAS"] is None:
             return None
         lat, vert = self._lateral(inp), self._vertical(inp)
         if lat is None or vert is None:
             return None
-        deg, bank = lat.values
-        now_deg = inp["TRACK"]
-        if lat.verb == "HDG" and inp["HEAD"] is not None:
-            now_deg = laws.mag_to_true(inp["HEAD"], inp["MAGVAR"])
-        roll = laws.fd_roll(deg, now_deg, bank)
+        roll = self._wish(lat, inp)
+        if self.roll_ref is not None and self._rate_limited():
+            roll = self.roll_ref
         want = laws.rate_to_fly(vert.verb, vert.values, inp["ALT"], self.tau)
         pitch = laws.fd_pitch(inp["PITCH"], inp["VS"], want, inp["TAS"])
         return round(roll, 2), round(pitch, 2)
+
+    # ------------------------------------------------------------------
+    # The roll command (ROLLIN1)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _now_deg(verb, inp):
+        """The airplane's heading (true) for HDG, its track for TRK."""
+        if verb == "HDG" and inp["HEAD"] is not None:
+            return laws.mag_to_true(inp["HEAD"], inp["MAGVAR"])
+        return inp["TRACK"]
+
+    def _wish(self, lat, inp):
+        """The FD law's bank toward a lateral target, unslewed."""
+        deg, bank = lat.values
+        return laws.fd_roll(deg, self._now_deg(lat.verb, inp), bank)
+
+    def _rate_limited(self):
+        """LVL keeps the inner loop's full roll rate (4.6): it is the
+        recovery."""
+        return self.roll_rate > 0 and self.lat != "LVL"
+
+    def _roll(self, inp, now):
+        """Move the roll command toward the FD law's bank, at the roll rate
+        outside LVL. It starts at the airplane's bank."""
+        lat = self._lateral(inp)
+        if lat is None or inp["ROLL"] is None:
+            return
+        wish = self._wish(lat, inp)
+        if self.roll_ref is None:
+            self.roll_ref = float(inp["ROLL"])
+        elif not self._rate_limited():
+            self.roll_ref = wish
+        else:
+            dt = max(0.0, now - self.roll_at)
+            self.roll_ref = laws.slew(self.roll_ref, wish, self.roll_rate * dt)
+        self.roll_at = now
+
+    def _shape(self, t, inp):
+        """The lateral target as sent: shaped so the inner loop's bank moves
+        no faster than the roll command (``laws.shape_turn``), outside LVL."""
+        if not self._rate_limited() or not inp["ok"]:
+            return t
+        if self.roll_ref is None:
+            self.roll_ref, self.roll_at = float(inp["ROLL"]), self.clock()
+        now_deg = self._now_deg(t.verb, inp)
+        deg, bank = laws.shape_turn(t.values[0], t.values[1], now_deg, self.roll_ref,
+                                    self._wish(t, inp), self.roll_rate)
+        if (deg, bank) == (t.values[0] % 360.0, t.values[1]):
+            return t
+        return Target(t.verb, (round(deg, 1) % 360.0, bank))
 
     def _bars(self, il):
         """FDROLL and FDPITCH, every cycle, only from a fresh command: the

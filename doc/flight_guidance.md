@@ -76,8 +76,8 @@ Three things in this table are the whole design in miniature:
    response on the EFIS's own sensors, and by envelope limits that do not trust the command.
 8. **ArduPlane is the inner loop for the SITL stage** (SITLAP1, SITLNAV1). Its code of conduct
    says it is not for manned aircraft, which is not a licence limit but does mean no upstream
-   support (section 10). Whether to replace it with our own inner loop is a later decision for
-   Bill, at the real-servo stage, against AFC8b's numbers (section 11).
+   support (section 10). Bill ruled D7 on 2026-12-25: our own inner loop is built now, pitch axis
+   first, and proven in the simulator before the hardware (section 11, `doc/own_inner_loop.md`).
 
 ## 2. Where it runs
 
@@ -312,6 +312,15 @@ bank angle hold, as acceptable basic modes.
 - **The roll-out needs no lead from us for HDG**: the inner loop captures the heading with no
   overshoot (AFC8b, 0 deg in three turns). It is gentle: the last 6 deg of a 25 deg-bank turn took
   more than 7 s. The FD shows that roll-out as it happens (section 5).
+- **Roll rate (ROLLIN1, fix-gateway#719).** The roll-in was not gentle: ArduPlane's heading law
+  asks 0.87 deg of bank per degree of error, clamped to the limit, so a large turn asked for the
+  whole limit at once and the SR22 rolled to it in about a second (Bill's bench flight,
+  2026-12-25). The guidance computer now holds its own roll command to 5 deg/s in ROL, HDG and NAV,
+  through every mode change and capture, and shapes the target and bank limit it sends so the
+  inner loop follows it (`doc/plugins/guidance.md`, "Roll rate"). 5 deg/s: the S-76 autopilot
+  the FAA flight-tested, in heading select (FAA-H-8083-16B p. 7-5, Figure 7-3, a sample); TERPS's
+  SOIA design assumes roll-in at 3 deg/s nominal, up to 5 (Order 8260.3G p. E-17, Appendix E
+  para 6a). Neither is a requirement; AERO reviewed the rate (AER-9017). LVL is not limited (4.6).
 
 ### 4.4 VS, ALT and the capture at ALTSEL
 
@@ -383,6 +392,9 @@ Stage 2, built in SITLNAV1 (fix-gateway#595).
   reconstruction the engine-state rule forbids (roadmap section 9, "Governing rule"). The turn lead is therefore the engine's
   (`d_ta` at its 15 deg `turn_bank_deg`), and the inner loop's late roll-in and gentle roll-out
   are absorbed by the bank margin above it (about 20 deg at 130 kt) and by the cross-track term.
+  Since ROLLIN1 the roll-in is slower by design (5 deg/s), so the engine starts the turn earlier
+  by the roll-in lead, GS x bank / (2 x rate), 0.054 nm at 130 kt, and measures the needle from
+  the leg into the fix until the arc starts (guidance rules table, row 2).
   On the stand-in at 130 kt: peak cross-track 0.10 nm through a 90 deg turn, 0.02 nm through a
   60 deg turn. The capture (armed) is within that 0.72 nm reach, closing; NAV engages at once there.
   Under `GPSSRC` 1 it is refused, "NAV refused: external navigator", and NAV engaged drops to ROL
@@ -403,6 +415,8 @@ confirmation, and works from any screen that has the head."
   asked for "no turn", until the bank is under 3 deg; then the track is held. Vertical: `VS 0`,
   then `ALT` at the altitude where the vertical speed passes zero.
 - `LVL` stays annunciated on both axes until the pilot selects another mode.
+- LVL keeps the inner loop's full roll rate: the 5 deg/s roll command of 4.3 (ROLLIN1) applies
+  to every other lateral mode, never to the recovery.
 - LVL is the one request accepted outside the engage envelope (4.2). From an unusual attitude the
   inner loop's own attitude controller does the recovery, within its roll and pitch limits; how
   well ArduPlane recovers from 60 deg of bank in the SR22 is not measured, so SITLAP1's "LVL from a
@@ -787,9 +801,10 @@ floor, Vne less 10 kt, the three cautions and the 15 kt miscompare. Each is a se
 
 - **The limits.** The minimum is k x Vs x sqrt(n), n = 1/cos(bank), with the stall speed and k
   that NAV's bank floor gates on (4.5), one setting each (`stall_vs_kias`, `stall_k`, 1.3), so the
-  two agree on how near the stall the airplane is. With no stated stall speed the protection is
-  off and logs it: a shipped default must never set a limit. The maximum is the profile's `Vne`
-  less 10 kt. `AP MIN SPEED` and `AP MAX SPEED`, cautions, show within 5 kt of a limit.
+  two agree on how near the stall the airplane is. The stall speed is the larger of
+  `stall_vs_kias` and the profile's `IAS` `Vs` and `Vs0`; the maximum is the profile's `Vne` less
+  10 kt. A side with no speed is off and the log says which and why. A shipped default never sets
+  a limit: a value the package's own init file gives is ignored (STALLPROF1, AER-8909). `AP MIN SPEED` and `AP MAX SPEED`, cautions, show within 5 kt of a limit.
 - **The action.** Every cycle the vertical target is bounded by the vertical speed that takes the
   speed to the limit in 10 s on pitch at today's power: total energy at fixed power moves slowly
   beside what pitch trades, so the rate is today's plus V / g times the speed's rate now less the
@@ -931,11 +946,19 @@ Until that row is done, the guidance computer drives SITL and simulators only, a
   the autopilot that moves the controls. That is a driver for decision D7, not a reason to stop
   using ArduPlane on the bench.
 
-## 11. A later decision: our own inner loop (D7)
+## 11. Our own inner loop (D7)
 
-**The question, for Bill, at the real-servo stage (AFC6b) and the hardware choice, not now:** keep
-ArduPlane as the inner loop, or build our own on its own microcontroller with its own IMU, behind
-the interface in section 3.
+**The question:** keep ArduPlane as the inner loop, or build our own on its own microcontroller with
+its own IMU, behind the interface in section 3. It was set for the real-servo stage (AFC6b).
+
+**Ruled, 2026-12-25 (Bill, in session, flying the Beelink bench; ILOOP1, fix-gateway#720):** build
+our own now, pitch axis first, and prove it in the simulator, so that hardware validation starts from
+known good software. "Yes we should start the inner loop now if that is the next step to add this
+functionality. ... We shouldn't wait for hardware validation to try to fix it." The flight that day
+showed the pitch-only failure of 4.7 on the glass: with -1,000 fpm selected, ArduPlane flew between
+about -120 and -900 fpm in waves. The design is `doc/own_inner_loop.md`. The first slice is our pitch
+with ArduPlane's roll, as one box behind the same interface (ILOOP2, fix-gateway#721). The guidance
+computer does not change. Nothing moves a servo in an aircraft before FGCDISC (9.10).
 
 What drives it:
 
@@ -955,6 +978,13 @@ What drives it:
 - **Per-airframe tuning**, which ArduPlane's AUTOTUNE does today: AFC8b found the stock gains far
   off (roll feed-forward 0.24 to 0.95, pitch 0.60 to 1.36) and AUTOTUNE fixed both axes in 3.9
   minutes. Ours would need a tuning method of comparable effort for a builder, which is real work.
+
+**The roll rate it must keep (ROLLIN1).** The guidance computer's 5 deg/s roll command reaches the
+inner loop only as a moving bank limit and, rolling back, an aim ahead on one side (4.3). So our
+inner loop must fly a lateral target at no more than a bank limit that moves every 0.1 s; bank to
+the limit for a heading error of 2 deg per degree of the limit or more; ask no more than 1 deg of
+bank per degree of error near the target; and roll at 5 deg/s or more, unlimited for LVL. The
+list is kept with the guidance plugin (`doc/plugins/guidance.md`, "Roll rate").
 
 **The yardstick.** Our inner loop replaces ArduPlane only when it matches AFC8b's numbers on the
 same X-Plane bench session: steady bank within 0.7 deg of the command and no overshoot in the three
@@ -1002,6 +1032,7 @@ SITLNAV1, FGCMON, FGCFD, FGCSPD, FGCDISC; FGCSRC after SITLNAV1.
 | **FGCFD** | S | The flight director alone: FD on with the autopilot off, commands from our own laws; the autopilot engaging into the FD's modes; `FD` into `APCAPS` | `FDENG` becomes independent of `APENG`; no new key | SITLAP1 |
 | **FGCSPD** (fix-gateway#623) | M | Under- and over-speed protection in VS, capture, IAS, ALT and LVL, from the configured V-speeds, cross-checked against groundspeed with wind or `AOA`, and annunciation only when they disagree (section 9.7) | Reads the V-speed configuration keys, `GS`, `WINDSPD`, `WINDDIR` and `AOA`; new CAS entries from one new key, `APSPD` | THR0, FGCMON |
 | **FGCDISC** | M | The bench gate of section 9.10 on AFC6b's bench servo: the clutch driver's two-stream release (9.5), the clutch-power sense (9.8), the out-of-trim answer D8 picks (9.9), the fail-to-release relay (9.2), and the preflight test (9.3) | Hardware on the agents' bench. Probably two keys: the clutch-power sense and the guidance heartbeat, if it goes over the bus rather than a line; each needs a 9.1 block and Bill's FIX-key ruling | AFC6b (fix-gateway#372), FGCMON |
+| **ILOOP2 to ILOOP6** | | Our own inner loop (D7): `doc/own_inner_loop.md` section 9 lists the items | | ILOOP1 |
 | **FGCSRC** | S | Retire AFC7's direct state writing once the guidance computer flies SITLAP1 and SITLNAV1 (D6), or keep it as a standalone drone-mode source | Removes `mavlink` from the `AP*` writers; the register's exclusive entry goes | SITLNAV1, D6 |
 
 ## 14. FHA rows for Safety and Compliance
@@ -1050,7 +1081,7 @@ card on that row's issue, with this section as the record.
 | D4 | What does NAV mean under an external navigator (`GPSSRC` 1)? | Fly its needle, no turn anticipation of ours, annunciated `GPS` (4.5) | SITLNAV1 |
 | D5 | The safety cues: LVL engaging the autopilot; the bank limit; the capture overshoot budget; the verification windows; the 1 s command-loss timeout; the CAS levels for `AP MISTRACK` (caution), `AP MISCOMPARE` and `AP LIMIT` (warning) | As proposed in sections 4.3, 4.4, 4.6, 7.2, 9.5, 9.6. The 1 s timeout now sits in the clutch driver (9.5) | SITLAP1 (LVL, bank, capture), FGCMON (the rest) |
 | D6 | Retire AFC7's direct state writing once the guidance computer flies both stages? | Yes: one live writer, and AFC7's drone modes reach the pilot through the guidance computer as foreign modes | FGCSRC |
-| D7 | Keep ArduPlane, or build our own inner loop? | Not now; at AFC6b, against AFC8b's numbers, like for like on the throttle (section 11) | AFC6b's hardware choice |
+| D7 | Keep ArduPlane, or build our own inner loop? | **Ruled 2026-12-25: build our own now**, pitch first, simulator only, judged like for like against ArduPlane pitch-only (section 11, `doc/own_inner_loop.md`) | ILOOP1 (fix-gateway#720) |
 | D8 | How is out-of-trim at an automatic release handled: an auto-trim servo, out-of-trim sensing with an `AP TRIM` caution, or a stated unbounded transient for a first slice? | Out-of-trim sensing with the caution (9.9) | FGCDISC |
 
 The scope ruling the backlog item names (Bill deferred the guidance computer to its own brief) is

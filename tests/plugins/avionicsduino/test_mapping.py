@@ -15,14 +15,16 @@
 #  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 
 # The shipped AvionicsDuino mapfile and the mapping loader: every mapped
-# conversion, the ID 46 altitude gate, the BARO refusal, airspeed
-# smoothing and staleness.  Conversions run through the SHIPPED mapfile,
+# conversion, the ID 46 altitude gate, the BARO refusal, the position
+# slot, airspeed smoothing and staleness.  Conversions run through the SHIPPED mapfile,
 # from literal wire bytes, so a test fails if a mapfile row is wrong.
 
+import glob
 import math
 import time
 
 import pytest
+import yaml
 
 import fixgw.plugins.avionicsduino.mapping as ad_mapping
 from fixgw.plugins.avionicsduino import protocol
@@ -46,10 +48,14 @@ def shipped(options=None, smoothing_tau=0.0):
     return ad_mapping.Mapping(SHIPPED_MAP, FakeLog(), options, smoothing_tau)
 
 
-def make_mapping(tmp_path, text, options=None, smoothing_tau=0.0, log=None):
+def make_mapping(
+    tmp_path, text, options=None, smoothing_tau=0.0, log=None, position_slot=1
+):
     p = tmp_path / "map.yaml"
     p.write_text(text)
-    return ad_mapping.Mapping(str(p), log or FakeLog(), options, smoothing_tau)
+    return ad_mapping.Mapping(
+        str(p), log or FakeLog(), options, smoothing_tau, position_slot
+    )
 
 
 def feed(m, canid, data, now=None):
@@ -86,6 +92,37 @@ def test_shipped_rows_map_existing_keys_only(database):
     keys = {e["fixid"] for entries in m.input_map.values() for e in entries}
     assert keys <= set(database.listkeys())
     assert "BARO" not in keys
+
+
+def select_written_keys():
+    """The keys writers.yaml gives to a compute select alone (LAT, LONG ...)."""
+    with open("src/fixgw/database/writers.yaml") as f:
+        register = yaml.safe_load(f)
+    return {
+        key
+        for key, row in register.items()
+        if row.get("writers") == ["compute"]
+        and (row.get("selector") or {}).get("module") == "compute"
+    }
+
+
+def test_no_shipped_mapfile_writes_a_key_the_select_writes(database):
+    # AVDPOS1 (fix-gateway#687): the position select is the one writer of
+    # LAT, LONG and the rest; the board writes its configured slot.  Read
+    # as text and as loaded, every option on.
+    selected = select_written_keys()
+    assert {"LAT", "LONG", "GS", "TRACK", "GPS_SATS_VISIBLE"} <= selected
+    files = glob.glob("src/fixgw/config/avionicsduino/*.yaml")
+    assert files
+    for path in files:
+        with open(path) as f:
+            rows = yaml.safe_load(f)["inputs"]
+        assert not {r.get("fixid") for r in rows} & selected, path
+        m = ad_mapping.Mapping(
+            path, FakeLog(), {"rdam_altitude": True, "rdam_vertical_speed": True}
+        )
+        keys = {e["fixid"] for entries in m.input_map.values() for e in entries}
+        assert not keys & selected, path
 
 
 def test_shipped_mapfile_records_source_shas():
@@ -146,13 +183,15 @@ def test_accelerations_to_g_with_anorm_plus_one_in_level_flight(database):
 def test_track_plus_minus_180_to_0_360(database, wire, expected):
     m = shipped()
     feed(m, 24, f32(0.0, wire))
-    assert value(database, "TRACK") == pytest.approx(expected, abs=1e-4)
+    assert value(database, "GPS1TRACK") == pytest.approx(expected, abs=1e-4)
 
 
 def test_ground_speed_kmh_to_knots(database):
     m = shipped()
     feed(m, 30, f32(4500.0, 185.2))
-    assert value(database, "GS") == pytest.approx(100.0, abs=1e-3)
+    assert value(database, "GPS1GS") == pytest.approx(100.0, abs=1e-3)
+    # the same frame's GNSS altitude is the slot's height, never ALT
+    assert value(database, "GPS1TALT") == pytest.approx(4500.0)
 
 
 def test_utc_time_and_satellites(database):
@@ -161,15 +200,53 @@ def test_utc_time_and_satellites(database):
     assert value(database, "TIMEZH") == 15
     assert value(database, "TIMEZM") == 30
     assert value(database, "TIMEZS") == 45
-    assert value(database, "GPS_SATS_VISIBLE") == 14
+    assert value(database, "GPS1SATS_VISIBLE") == 14
 
 
 def test_latitude_longitude_doubles(database):
     m = shipped()
     feed(m, 36, protocol.struct.pack("<d", -23.5505199))
     feed(m, 37, protocol.struct.pack("<d", -46.6333094))
-    assert value(database, "LAT") == pytest.approx(-23.5505199, abs=1e-9)
-    assert value(database, "LONG") == pytest.approx(-46.6333094, abs=1e-9)
+    assert value(database, "GPS1LAT") == pytest.approx(-23.5505199, abs=1e-9)
+    assert value(database, "GPS1LONG") == pytest.approx(-46.6333094, abs=1e-9)
+
+
+# --- the position slot (AVDPOS1) ----------------------------------------
+
+
+def test_the_gps_goes_to_the_configured_slot_never_the_canonical_keys(database):
+    lat, gs = value(database, "LAT"), value(database, "GS")
+    m = ad_mapping.Mapping(SHIPPED_MAP, FakeLog(), position_slot=2)
+    feed(m, 36, protocol.struct.pack("<d", 45.0))
+    feed(m, 30, f32(0.0, 185.2))
+    assert value(database, "GPS2LAT") == pytest.approx(45.0)
+    assert value(database, "GPS2GS") == pytest.approx(100.0, abs=1e-3)
+    assert value(database, "LAT") == lat
+    assert value(database, "GS") == gs
+    assert m.has_position()
+
+
+def test_drop_position_keeps_the_other_rows(database):
+    m = shipped()
+    m.drop_position()
+    assert not m.has_position()
+    assert 36 not in m.interesting and 37 not in m.interesting
+    before = value(database, "GPS1GS")
+    feed(m, 30, f32(0.0, 185.2))
+    assert value(database, "GPS1GS") == before
+    feed(m, 20, f32(0.0, 3.5))
+    assert value(database, "PITCH") == pytest.approx(3.5)
+
+
+@pytest.mark.parametrize(
+    "key", ["LAT", "LONG", "GS", "TRACK", "TALT", "GPS_SATS_VISIBLE", "GPS2LAT"]
+)
+def test_a_position_key_is_refused_as_a_fixid(database, tmp_path, key):
+    with pytest.raises(ValueError, match="never writes {}: only compute".format(key)):
+        make_mapping(
+            tmp_path,
+            "inputs:\n  - { canid: 36, field: lat_deg, fixid: %s }\n" % key,
+        )
 
 
 def test_heading_as_is_and_wrapped(database):
@@ -323,7 +400,7 @@ def test_smoothing_applies_only_to_smooth_rows(database):
     m = shipped(smoothing_tau=0.5)
     feed(m, 30, f32(0.0, 100.0), now=1.0)
     feed(m, 30, f32(0.0, 200.0), now=1.2)
-    assert value(database, "GS") == pytest.approx(200 / 1.852, abs=1e-6)
+    assert value(database, "GPS1GS") == pytest.approx(200 / 1.852, abs=1e-6)
 
 
 def test_smooth_with_wrap360_is_refused(database, tmp_path):
@@ -409,6 +486,13 @@ def test_a_good_value_clears_fail(database):
         ("{ canid: 20, field: roll_rad, fixid: ROLL, smooth: 1 }", "true or false"),
         ("{ canid: 20, field: roll_rad, fixid: ROLL, nodes: [1] }", "Unknown key"),
         ("{ canid: 20, fixid: ROLL }", "missing"),
+        ("{ canid: 20, field: roll_rad }", "one of 'fixid' or 'position'"),
+        (
+            "{ canid: 36, field: lat_deg, fixid: ROLL, position: LAT }",
+            "one of 'fixid' or 'position'",
+        ),
+        ("{ canid: 20, field: roll_rad, position: ROLL }", "not a position key"),
+        ("{ canid: 36, field: lat_deg, position: GPS1LAT }", "not a position key"),
     ],
 )
 def test_bad_rows_are_refused(database, tmp_path, row, message):

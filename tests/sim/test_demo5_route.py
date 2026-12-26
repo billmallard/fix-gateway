@@ -39,12 +39,16 @@ def test_through_the_engine_the_course_agrees_to_half_a_degree(prof):
     cycle runs on the last position, so in a hold turn (3 deg/s) the course
     trails the reference by up to an update. The same stream through the
     engine, in step with the reference, holds the 0.5 deg the other
-    profiles use, with nothing forgiven: the wider bound is the plugin's
-    timing, not the route's geometry."""
+    profiles use, with nothing forgiven but a single row: the wider bound
+    is the plugin's timing, not the route's geometry. The single row is
+    ROLLIN1's: a turn starts the roll-in lead before its arc, where the
+    engine (sphere) and the reference (WGS-84) read the distance to the fix
+    up to 0.002 nm apart, a third of a row, so a start may fall one row
+    apart (two of this route's turns, one each way)."""
     crs = dict(next(c for c in prof.checks if c.get("key_pair") == ["FPLCRS", "REFCRS"]))
     crs["tol_deg"] = 0.5
-    del crs["tolerate_s"]
+    crs["tolerate_s"] = 0.1
     rows = engine_replay.replay(generator.generate(prof).rows)
     [res] = checks.evaluate([crs], checks.Log.from_rows(rows, checks.keys_needed([crs])))
     assert res.passed, res.detail
-    assert res.transients == 0 and res.compared > 19000
+    assert res.transients <= 2 and res.compared > 19000

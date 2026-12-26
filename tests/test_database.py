@@ -1506,15 +1506,24 @@ def test_nav_standby_focus_slots_are_the_top_two(database):
             assert database.get_raw_item(f"TSBTN{node}{slot}").dtype is bool
 
 
-def test_map_orientation_nd_and_glide_slots_are_the_top_three(database):
+def test_map_orientation_nd_and_glide_slots(database):
     # MAPORIENT1: 66 is pyEfis's map-orientation button, which the Tessera
     # map page's ORIENT key pulses; TESSND1: 67 its map-ND button, which the
-    # ND key pulses; GLIDE5: 68 its map GLIDE toggle.  68 is the top slot.
+    # ND key pulses; GLIDE5: 68 its map GLIDE toggle.
     for node in range(1, 6):
         for slot in (66, 67, 68):
             assert database.get_raw_item(f"TSBTN{node}{slot}").dtype is bool
+
+
+def test_nav_course_focus_slots_are_the_top_two(database):
+    # NAVCRS1: 69 and 70 are pyEfis's NAV1 and NAV2 course-focus buttons,
+    # which the Tessera NAV page's CRS keys pulse (TESSCRS1).  70 is the top
+    # slot.
+    for node in range(1, 6):
+        for slot in (69, 70):
+            assert database.get_raw_item(f"TSBTN{node}{slot}").dtype is bool
     with pytest.raises(KeyError):
-        database.get_raw_item("TSBTN169")
+        database.get_raw_item("TSBTN171")
 
 
 def test_map_style_radar_metar_and_traffic_keys_exist(database):
@@ -1683,7 +1692,12 @@ def _plugin(module):
         "    item.annunciate = True\n"
         "def write_as(item, v, sender):\n"
         "    with database.writing_as(sender):\n"
-        "        item.value = v\n",
+        "        item.value = v\n"
+        "def call(fn, *a, **k):\n"
+        "    return fn(*a, **k)\n"
+        "def call_as(sender, fn, *a, **k):\n"
+        "    with database.writing_as(sender):\n"
+        "        return fn(*a, **k)\n",
         g,
     )
     g["database"] = database
@@ -1802,6 +1816,131 @@ def test_compute_writing_from_inside_another_plugins_callback_is_compute(databas
     assert out.value[0] == 3.0
     assert inp.writers == ["canfix"]
     assert out.writers == ["compute"]
+
+
+# WOLD1 (fix-gateway#592, Architecture's ruling (a), 2026-12-25): a value write
+# from a different writer clears the flags another value writer set, then
+# applies its own.  The same writer keeps its flags (AER-4450), a flag from a
+# writer that never wrote the value holds, and unattributed writes neither
+# clear nor own.
+def _flags(item):
+    return item.value[2:]  # (old, bad, fail, secfail)
+
+
+def test_same_writer_bare_write_keeps_its_old_flag(database):
+    # AER-4450: a compute output recomputed fresh from a stale input.
+    item = database.get_raw_item("PITCH")
+    item.tol = 0
+    compute = _plugin("compute")
+    compute["call"](item.set, 1.0, old=True, bad=True, fail=True, secfail=True)
+    compute["write"](item, 2.0)
+    assert _flags(item) == (True, True, True, True)
+
+
+def test_another_value_writer_clears_the_previous_writers_flags(database):
+    # MAGV1: the model wrote it old, then a simulator took it with bare writes.
+    item = database.get_raw_item("PITCH")
+    item.tol = 0
+    compute, xplane = _plugin("compute"), _plugin("xplane")
+    compute["call"](item.set, 1.0, old=True, bad=True, fail=True, secfail=True)
+    cb = MagicMock()
+    item.callbacks.append(("cb", cb, None))
+    xplane["write"](item, 2.0)
+    assert _flags(item) == (False, False, False, False)
+    assert cb.call_count == 1
+    assert cb.call_args.args[1][0] == 2.0
+    assert cb.call_args.args[1][2:] == (False, False, False, False)
+    compute["write"](item, 3.0)  # and back: compute's write is clean too
+    assert _flags(item) == (False, False, False, False)
+
+
+def test_a_flag_set_through_its_setter_by_a_value_writer_goes_at_the_handover(database):
+    item = database.get_raw_item("PITCH")
+    item.tol = 0
+    compute, xplane = _plugin("compute"), _plugin("xplane")
+    compute["write"](item, 1.0)
+    for flag in ("old", "bad", "fail", "secfail"):
+        compute["call"](setattr, item, flag, True)
+    xplane["write"](item, 2.0)
+    assert _flags(item) == (False, False, False, False)
+
+
+def test_the_new_writer_applies_its_own_flags_after_the_handover(database):
+    item = database.get_raw_item("PITCH")
+    item.tol = 0
+    compute, xplane = _plugin("compute"), _plugin("xplane")
+    compute["call"](item.set, 1.0, old=True, fail=True)
+    xplane["call"](item.set, 2.0, bad=True)
+    assert _flags(item) == (False, True, False, False)
+    compute["call"](item.set, 1.0, old=True, fail=True)
+    xplane["write"](item, (2.0, False, False, True, False))  # a tuple write
+    assert _flags(item) == (False, False, True, False)
+    xplane["write"](item, 3.0)  # its own fail holds over its bare writes
+    assert _flags(item) == (False, False, True, False)
+
+
+def test_a_flag_only_writers_flag_holds_across_the_sources_writes(database):
+    # fixgwc flag and Net-FIX @f inject a failure on a key they never write.
+    item = database.get_raw_item("PITCH")
+    item.tol = 0
+    canfix, netfix = _plugin("canfix"), _plugin("netfix")
+    canfix["write"](item, 1.0)
+    netfix["call"](setattr, item, "fail", True)
+    netfix["call"](setattr, item, "old", True)
+    for v in (2.0, 3.0):
+        canfix["write"](item, v)
+        canfix["call"](item.set, v, bad=False)
+    assert _flags(item) == (True, False, True, False)
+    netfix["call"](setattr, item, "fail", False)
+    netfix["call"](setattr, item, "old", False)
+    assert _flags(item) == (False, False, False, False)
+
+
+def test_a_flag_only_writer_that_then_writes_the_value_is_a_value_writer(database):
+    item = database.get_raw_item("PITCH")
+    item.tol = 0
+    canfix, netfix = _plugin("canfix"), _plugin("netfix")
+    netfix["call"](setattr, item, "fail", True)
+    netfix["write"](item, 1.0)
+    canfix["write"](item, 2.0)
+    assert _flags(item) == (False, False, False, False)
+
+
+def test_a_handoff_between_senders_of_one_plugin_clears_the_flags(database):
+    item = database.get_raw_item("PITCH")
+    item.tol = 0
+    canfix = _plugin("canfix")
+    canfix["call_as"]("0x81", item.set, 1.0, old=True, bad=True)
+    canfix["write_as"](item, 2.0, "0x81")
+    assert _flags(item) == (True, True, False, False)  # its own, kept
+    canfix["write_as"](item, 3.0, "0x82")
+    assert _flags(item) == (False, False, False, False)
+    assert item.writers == ["canfix:0x81", "canfix:0x82"]
+
+
+def test_unattributed_writes_neither_clear_nor_own_a_flag(database):
+    item = database.get_raw_item("PITCH")
+    item.tol = 0
+    compute, xplane = _plugin("compute"), _plugin("xplane")
+    compute["call"](item.set, 1.0, old=True)
+    item.value = 2.0  # database init, the server's ini files, a test
+    _plugin("state_persist")["write"](item, 3.0)  # a restored setting
+    assert _flags(item)[0] is True
+    item.fail = True  # unowned: nobody's handover clears it
+    xplane["write"](item, 4.0)
+    assert _flags(item) == (False, False, True, False)
+
+
+def test_a_handover_leaves_a_non_finite_bad_alone(database):
+    # The database's own bad (NANKEY1) is not a writer's flag; it ends only
+    # with a finite write.
+    item = database.get_raw_item("PITCH")
+    item.tol = 0
+    _plugin("compute")["write"](item, float("nan"))
+    _plugin("xplane")["call"](item.set, float("nan"))
+    assert item.bad is True
+    _plugin("xplane")["write"](item, 1.0)
+    assert item.bad is False
 
 
 def test_no_shipped_key_text_breaks_the_netfix_report():

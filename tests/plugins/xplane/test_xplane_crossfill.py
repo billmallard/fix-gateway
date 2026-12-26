@@ -266,6 +266,8 @@ class Sim:
                     self.body("rolled_back", req.get("gen"))]
         if op == "hello":
             return [HELLO]
+        if op == "hb":
+            return []            # plugin 0.2.0 answers nothing
         raise AssertionError("unexpected request %r" % req)
 
 
@@ -1000,6 +1002,63 @@ def test_in_flight_a_plan_x_plane_holds_already_is_in_step(database):
     assert b.bus("XFSTAT") == (crossfill.IN_STEP, False)
     assert b.bus("XFMSG") == ("", False)
     assert not b.xf.held
+
+
+# --------------------------------------------------------------------------
+# The steering watchdog's heartbeat (XPSTEER2)
+# --------------------------------------------------------------------------
+WATCHDOG_HELLO = dict(HELLO, plugin="0.2.0", watchdog_ms=2000)
+
+
+def hbs(b):
+    return [r for r in b.sent if r["op"] == "hb"]
+
+
+def test_a_plugin_with_a_watchdog_hears_once_a_second_whether_we_steer(database):
+    b = Bridge(database)
+    steering = [False]
+    b.xf.steering = lambda: steering[0]
+    b.connect()
+    b.xf.handle(WATCHDOG_HELLO)
+    b.run(dt=0.0, passes=1)
+    assert hbs(b) == [{"op": "hb", "steer": 0}]
+    b.heartbeat(5)               # the plugin's beats keep the link; ours go once a second
+    assert len(hbs(b)) == 6
+    # Steering starts: said at once, not at the next second.
+    steering[0] = True
+    b.run(dt=0.1, passes=1)
+    assert hbs(b)[-1] == {"op": "hb", "steer": 1}
+    assert len(hbs(b)) == 7
+    b.run(dt=0.1, passes=5)
+    assert len(hbs(b)) == 7
+    b.heartbeat(3)
+    assert [r["steer"] for r in hbs(b)[-3:]] == [1, 1, 1]
+    steering[0] = False
+    b.run(dt=0.1, passes=1)
+    assert hbs(b)[-1] == {"op": "hb", "steer": 0}
+
+
+def test_an_older_plugin_is_sent_no_heartbeat(database):
+    """Plugin 0.1 answers an op it does not know with unknown_op."""
+    b = Bridge(database)
+    b.xf.steering = lambda: True
+    b.connect()
+    b.heartbeat(5)
+    assert hbs(b) == []
+
+
+def test_no_heartbeat_once_the_link_is_lost(database):
+    b = Bridge(database)
+    b.xf.steering = lambda: True
+    b.connect()
+    b.xf.handle(WATCHDOG_HELLO)
+    b.run(dt=0.0, passes=1)
+    assert len(hbs(b)) == 1
+    b.clock.t += crossfill.LINK_LOST_S + 0.5
+    b.xf.tick()
+    b.run(dt=1.0, passes=3)
+    assert len(hbs(b)) == 1
+    assert b.bus("XFSTAT") == (crossfill.NO_LINK, True)
 
 
 def test_every_line_the_fplx3_bench_received_is_read(database):

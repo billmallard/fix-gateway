@@ -1,0 +1,52 @@
+# Avoid editing this file
+# Future updates may include changes to this file but once you edit
+# this file it will no longer be auto-updated and you will not
+# benefit from the improvements without manual intervention
+
+# The display computer's own health (BOX3, fix-gateway#707; CAP-119). One set
+# for each display computer, x in variables.yaml. One writer: the host_health
+# plugin running on that computer (plugins/host_health), with its `box`
+# naming x. It rewrites them every interval (2 s), so a stopped plugin turns
+# them old after the tol.
+#
+# A computer that cannot report one writes it with the fail flag, never a
+# good value: neither bench computer has a fan speed sensor (AER-8974). CAS
+# raises DISPLAY FAN from DSPFANFx and DISPLAY HOT from DSPHOTx
+# (connections/cas.yaml), only while they are valid.
+
+items:
+- key: DSPTEMPx
+  description: Display computer %x processor temperature
+  type: float
+  units: degC
+  min: -50.0
+  max: 150.0
+  initial: 0.0
+  tol: 10000
+
+- key: DSPFANx
+  description: Display computer %x fan speed
+  type: int
+  units: RPM
+  min: 0
+  max: 30000
+  initial: 0
+  tol: 10000
+
+- key: DSPSLOWx
+  description: Display computer %x is slowing itself for heat now
+  type: bool
+  initial: false
+  tol: 10000
+
+- key: DSPFANFx
+  description: Display computer %x fan should be turning and is not
+  type: bool
+  initial: false
+  tol: 10000
+
+- key: DSPHOTx
+  description: Display computer %x near the temperature where it slows itself
+  type: bool
+  initial: false
+  tol: 10000

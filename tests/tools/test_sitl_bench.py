@@ -522,6 +522,37 @@ def test_the_parameters_parse():
     assert p["PTCH_RATE_FF"] == pytest.approx(1.35914)
 
 
+BENCH_VS_KT = 65.0      # the Beelink's profile, IAS.Vs (AER-8909, 2026-12-25)
+BENCH_GUARD_KT = 78.0   # xplane-bench's low-airspeed guard, 1.3 x Vs0 60
+KT = 1.943844           # m/s to kt
+
+
+def _sqrt_sigma(alt_ft):
+    """ArduPlane's airspeed over X-Plane's IAS on this bench (doc/sitl_bench.md)."""
+    return (1 - 6.8756e-6 * alt_ft) ** (4.2559 / 2)
+
+
+def test_the_guidance_minimum_acts_before_arduplanes_floor():
+    """ILALT1 (AER-8984): TECS goes to speed priority below 0.9 x AIRSPEED_MIN as
+    it reads (AP_TECS.cpp _detect_underspeed). That must sit under FGCSPD's
+    minimum, or ArduPlane descends first and nothing says "Min speed" (xp3), and
+    stay over the stall as the backstop with FGCSPD off."""
+    from fixgw.plugins.guidance import laws
+    p = dict(sb.params_of("tools/sitl_bench/sr22.parm"))
+    vmin = laws.min_speed(BENCH_VS_KT, laws.STALL_K, 1.0)
+    assert vmin == pytest.approx(84.5)
+    assert p["AIRSPEED_STALL"] * KT == pytest.approx(BENCH_VS_KT, abs=0.5)
+    for alt_ft in range(0, 10001, 1000):
+        onset = 0.9 * p["AIRSPEED_MIN"] * KT / _sqrt_sigma(alt_ft)
+        assert onset <= vmin - 3.0, alt_ft
+        assert onset >= 1.05 * BENCH_VS_KT, alt_ft
+    # at the bench's 8,000 ft the backstop is clear of the driver's guard
+    assert 0.9 * p["AIRSPEED_MIN"] * KT / _sqrt_sigma(8000) > BENCH_GUARD_KT
+    # TECS caps the descent the protection asks for: the SR22 at idle sank
+    # 1,310 fpm at 104 KIAS (xp3)
+    assert p["TECS_SINK_MAX"] * 196.85 >= 1310
+
+
 def test_the_map_writes_no_throttle_and_no_flaps():
     text = sb.read("tools/sitl_bench/xplane_plane.json")
     body = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))

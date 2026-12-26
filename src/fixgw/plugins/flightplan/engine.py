@@ -61,6 +61,14 @@
 #  The needle measures from that course line, TO/FROM follows the geometry
 #  and nothing sequences until the pilot cancels it (OBS OFF) or activates
 #  something else: Garmin's rule, Bill's ruling on packet AER-6048.
+#
+#  FUELRING4 (fix-gateway#681; pyEfis docs/fuel_range_rings.md sections 3.2
+#  and 7, Bill's ruling of 2026-12-25 on packet AER-8899) gives the plan its
+#  flight rules and its alternate (FPLCMD RULES, ALTN): the fuel plugin picks
+#  the reserve from them. The engine has no navdata, so the panel resolves
+#  the alternate's ident and sends its position, as for a direct-to. Both are
+#  persisted with the plan and cleared with it, and nothing the engine flies
+#  depends on them.
 
 import calendar
 import math
@@ -69,11 +77,17 @@ import time
 from fixgw import command_line, geo
 
 # The FPLCMD verbs, one Engine._dispatch branch each.
-VERBS = ("ACT", "DTO", "DTOX", "SUSP", "RESUME", "SCALE", "OBS", "RAIM")
+VERBS = ("ACT", "DTO", "DTOX", "SUSP", "RESUME", "SCALE", "OBS", "RAIM", "RULES", "ALTN")
 
 # The verbs that activate the plan, or a direct-to: each starts an automatic
 # RAIM prediction (RAIM3). RAIM itself changes nothing the engine flies.
 ACTIVATING_VERBS = ("ACT", "DTO", "DTOX")
+
+# --- FPLRULES (FUELRING4) -------------------------------------------------
+RULES_UNSET = 0
+RULES_VFR = 1
+RULES_IFR = 2
+RULES_WORDS = {"VFR": RULES_VFR, "IFR": RULES_IFR}
 
 # --- FPLfTYPE -------------------------------------------------------------
 TYPE_UNKNOWN = 0
@@ -456,6 +470,10 @@ TURN_RATE_DEG_S_DEFAULT = 3.0
 # standard rate, bounded at 25 deg of bank (AIM 5-3-8).
 TURN_BANK_DEG_DEFAULT = 15.0
 HOLD_BANK_MAX_DEG = 25.0
+# ROLLIN1 (fix-gateway#719): the guidance computer rolls into a turn at this
+# rate (fixgw.plugins.guidance.laws.ROLL_RATE_DPS), so a fly-by turn starts
+# early by the roll-in lead (roll_in_lead_nm). 0 turns the lead off.
+ROLL_RATE_DPS_DEFAULT = 5.0
 # R = GS^2 / (G_KT2_PER_NM tan(bank)): g = 9.80665 m/s^2 in kt^2 per nm,
 # 3600^2 * 9.80665 / 1852 (FAA Order 8260.58D formula 1-2-10's 68625.4).
 G_KT2_PER_NM = 3600.0 ** 2 * 9.80665 / 1852.0
@@ -656,6 +674,26 @@ def turn_anticipation_nm(gs_kt, delta_deg, turn_bank_deg=TURN_BANK_DEG_DEFAULT):
     return min(5.0, d_ta)
 
 
+def roll_in_lead_nm(gs_kt, d_ta, turn_bank_deg=TURN_BANK_DEG_DEFAULT,
+                    roll_rate_dps=ROLL_RATE_DPS_DEFAULT):
+    """ROLLIN1: how far before the arc's start a fly-by turn starts, so an
+    airplane rolling in at ``roll_rate_dps`` joins the arc rather than
+    swinging wide of it.
+
+    Rolling from wings level to the arc's bank takes T = bank / rate, over a
+    distance L = GS * T, and the bank, so the turn rate, grows linearly over
+    it. Such a transition curve meets a circle tangent at its own end only
+    once the circle's tangent point is L / 2 along it: the path's heading
+    change over the roll-in is half the circle's over the same distance. So
+    the lead is GS * bank / (2 rate): 0.054 nm at 130 kt, 15 deg and
+    5 deg/s. Never more than ``d_ta``: a small course change is over before
+    the bank is reached. 0 with no rate."""
+    if roll_rate_dps <= 0 or d_ta <= 0:
+        return 0.0
+    lead = gs_kt / 3600.0 * turn_bank_deg / roll_rate_dps / 2.0
+    return min(d_ta, lead)
+
+
 def hold_turn_radius_nm(gs_kt, turn_rate_deg_s=TURN_RATE_DEG_S_DEFAULT):
     """Radius of a hold's turns: AIM 5-3-8, standard rate (188.5 = GS per
     nm of radius at 3 deg/s) or 25 deg of bank, whichever needs less bank,
@@ -720,6 +758,7 @@ class Engine:
         self.approach_ramp_nm = float(config.get("approach_ramp_nm", APPROACH_RAMP_NM_DEFAULT))
         self.turn_rate_deg_s = float(config.get("turn_rate_deg_s", TURN_RATE_DEG_S_DEFAULT))
         self.turn_bank_deg = float(config.get("turn_bank_deg", TURN_BANK_DEG_DEFAULT))
+        self.roll_rate_dps = float(config.get("roll_rate_dps", ROLL_RATE_DPS_DEFAULT))
         self.alert_s = float(config.get("alert_s", ALERT_S_DEFAULT))
         self.hal_nm = dict(config.get("hal_nm", HAL_NM_DEFAULT))
         # AER-6144: False when the bus cannot carry FPLSTATE = STATE_OBS. The
@@ -727,6 +766,9 @@ class Engine:
         self.obs_available = bool(config.get("obs_available", True))
         # RAIM3: False when the database has no RAIM keys to answer on.
         self.raim_available = bool(config.get("raim_available", True))
+        # FUELRING4: False when the database has no FPLRULES/FPLALTN* keys;
+        # RULES and ALTN are then refused as an older engine refuses them.
+        self.rules_available = bool(config.get("rules_available", True))
         # The last accepted FPLCMD RAIM, for the plugin to run: a dict
         # (ident, lat, lon, slot, utc), or None. Set by handle_command only.
         self.raim_request = None
@@ -745,6 +787,11 @@ class Engine:
         # FPLAPRID) moved into the segment table in RS1.
         self.aprtype = ""
         self.dbcyc = ""
+
+        # FUELRING4: the flight's rules (RULES_*) and its alternate, a Point
+        # or None. They belong to the plan, not to what is flown.
+        self.rules = RULES_UNSET
+        self.altn = None
 
         self.mode = "NONE"       # NONE | LEG | DIRECT
         self.suspended = False
@@ -835,6 +882,10 @@ class Engine:
         path terminator is not in PT_SUPPORTED (PA4), or the segment table
         does not describe the slots (RS1, segment_integrity_reason)."""
         _check_route(waypoints, segments)
+        if not waypoints:
+            # The plan cleared: its rules and alternate go with it (FUELRING4).
+            self.rules = RULES_UNSET
+            self.altn = None
         old_route = self.route
         self.route = list(waypoints)
         self.segments = list(segments)
@@ -934,6 +985,8 @@ class Engine:
             "seq": self.seq,
             "aprtype": self.aprtype,
             "dbcyc": self.dbcyc,
+            "rules": self.rules,
+            "altn": self.altn.to_dict() if self.altn else None,
             "mode": self.mode,
             "suspended": self.suspended,
             "obs_crs": self.obs_crs,
@@ -975,6 +1028,10 @@ class Engine:
         self.seq = d.get("seq")
         self.aprtype = d.get("aprtype", "")
         self.dbcyc = d.get("dbcyc", "")
+        # A file from before FUELRING4 has no rules and no alternate.
+        self.rules = d.get("rules", RULES_UNSET)
+        altn = d.get("altn")
+        self.altn = Point.from_dict(altn) if altn else None
         self.mode = d.get("mode", "NONE")
         self.suspended = d.get("suspended", False)
         # A file from before OBS2 has no OBS course: not in OBS. Nor is a
@@ -1403,6 +1460,10 @@ class Engine:
             self._cmd_scale(arg)
         elif verb == "OBS":
             self._cmd_obs(arg, position)
+        elif verb == "RULES":
+            self._cmd_rules(args)
+        elif verb == "ALTN":
+            self._cmd_altn(args)
         else:
             raise _Reject("PARSE")
 
@@ -1805,7 +1866,7 @@ class Engine:
                 lat, lon = dto_staged[1], dto_staged[2]
             else:
                 raise _Reject(RAIM_NO_WPT_REASON)
-        self.raim_request = {"ident": ident, "lat": lat, "lon": lon, "slot": slot, "utc": utc}
+        self.raim_request = {"point": Point(lat, lon, ident), "slot": slot, "utc": utc}
 
     def _raim_slot(self, ident):
         """The slot named ident: the first from the active leg on, else the
@@ -1839,6 +1900,71 @@ class Engine:
             self.scale_manual = mapping[arg]
         else:
             raise _Reject("PARSE")
+
+    def _cmd_rules(self, args):
+        """RULES VFR|IFR (FUELRING4): the flight's rules, for the reserve.
+        Anything else is PARSE; only clearing the plan unsets them."""
+        if not self.rules_available or len(args) != 1 or args[0].upper() not in RULES_WORDS:
+            raise _Reject("PARSE")
+        self.rules = RULES_WORDS[args[0].upper()]
+
+    def _cmd_altn(self, args):
+        """ALTN <ident> <lat> <lon> (FUELRING4): the alternate, its position
+        as the panel resolved it (deg, north and east positive). A bare ALTN
+        removes it. A missing or unreadable field, or a position off the
+        globe, is PARSE and leaves the alternate as it was."""
+        if not self.rules_available:
+            raise _Reject("PARSE")
+        if not args:
+            self.altn = None
+            return
+        if len(args) != 3:
+            raise _Reject("PARSE")
+        try:
+            lat, lon = float(args[1]), float(args[2])
+        except ValueError:
+            raise _Reject("PARSE")
+        # NaN fails both comparisons, so it is refused here too.
+        if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+            raise _Reject("PARSE")
+        self.altn = Point(lat, lon, args[0])
+
+    def _destination_index(self):
+        """FPLDESTIDX (FUELRING4): the slot FPLDESTDIS measures to, or None
+        when it measures to no slot -- no plan, an off-route direct-to (its
+        fix is not in the plan), a vector leg (no distance at all), or the
+        missed being flown (the destination is behind). A plan fact: it
+        does not depend on the position being good."""
+        if not self.route:
+            return None
+        if self.mode == "DIRECT" and not self.act_leg:
+            return None
+        if self._on_vector_leg():
+            return None
+        return self._destination_slot()
+
+    def flight_outputs(self):
+        """FPLRULES, FPLALTN*, FPLALTNDIS and FPLDESTIDX (FUELRING4), with
+        their `fail` flags: the alternate's position fails with no
+        alternate, and its distance (great circle, from the destination
+        slot) with no alternate or no destination slot."""
+        dest = self._destination_index()
+        altn = self.altn
+        altn_dis = None
+        if altn is not None and dest is not None:
+            wp = self.route[dest - 1]
+            altn_dis = geo.distance_nm(wp.lat, wp.lon, altn.lat, altn.lon)
+        return {
+            "rules": self.rules,
+            "altn": altn.id if altn else "",
+            "altn_lat": altn.lat if altn else 0.0,
+            "altn_lon": altn.lon if altn else 0.0,
+            "altn_fail": altn is None,
+            "altn_dis": altn_dis if altn_dis is not None else 0.0,
+            "altn_dis_fail": altn_dis is None,
+            "dest_idx": dest or 0,
+            "dest_idx_fail": dest is None,
+        }
 
     # ------------------------------------------------------------------
     # Per-cycle guidance update
@@ -2139,30 +2265,32 @@ class Engine:
         return ta
 
     def _turn_arc_xtk(self, ac_lat, ac_lon):
-        """Cross-track from the fly-by arc (AER-4715), or None where it does
-        not apply: outside the turn it belongs to, or with the aircraft's
-        radial from the arc's center not between the arc's ends. Clears the
-        arc for good once the turn is over: the leg after the turn is
-        active and the aircraft is past the arc's end, or neither the
-        turn's waypoint nor the one after it is active any more."""
+        """(xtk, short): the cross-track from the fly-by arc (AER-4715), or
+        None where it does not apply: outside the turn it belongs to, or
+        with the aircraft's radial from the arc's center not between the
+        arc's ends. ``short`` is True short of the arc's start radial, in
+        the roll-in lead (ROLLIN1). Clears the arc for good once the turn is
+        over: the leg after the turn is active and the aircraft is past the
+        arc's end, or neither the turn's waypoint nor the one after it is
+        active any more."""
         arc = self._turn_arc
         if arc is None:
-            return None
+            return None, False
         before_seq = self._turning and self.act_leg == arc["leg"]
         after_seq = not self._turning and self.act_leg == arc["leg"] + 1
         if not (before_seq or after_seq):
             self._turn_arc = None
-            return None
+            return None, False
         _, to_go, xtk, _ = self._circle_geometry(
             Point(arc["lat"], arc["lon"]), arc["r_nm"], arc["cw"],
             Point(arc["exit_lat"], arc["exit_lon"]), ac_lat, ac_lon)
         if to_go < 0.0:
             if after_seq:
                 self._turn_arc = None
-            return None
+            return None, False
         if to_go > arc["r_nm"] * math.radians(arc["sweep_deg"]):
-            return None  # short of the arc's start radial
-        return xtk
+            return None, True  # short of the arc's start radial
+        return xtk, False
 
     def _next_leg_geometry(self, to, ac_lat, ac_lon, magvar_deg):
         """atd, xtk and true DTK on the leg after the TO fix `to`, flown
@@ -2473,7 +2601,10 @@ class Engine:
                 # stays one event, at turn start.
                 d_ta = self._turn_anticipation_for(to_wp, anchor, to, gs_kt)
                 alert_dist = d_ta + max(gs_kt * self.alert_s / 3600.0, 1.0)
-                if (not self._turning and 0.0 < atd <= d_ta
+                # ROLLIN1: the turn starts the roll-in lead before its arc.
+                start = d_ta + roll_in_lead_nm(gs_kt, d_ta, self.turn_bank_deg,
+                                               self.roll_rate_dps)
+                if (not self._turning and 0.0 < atd <= start
                         and self.route[self.act_leg].pt not in PT_VECTOR):
                     self._turning = True
                     self._turn_arc = self._fly_by_arc(anchor, to, d_ta)
@@ -2517,6 +2648,7 @@ class Engine:
                 self._advance_hold_or_pt(to_wp, to, alt_ft, can_exit=False)
                 anchor, atd, xtk, dtk_true = self._leg_geometry(to_wp, fr, to, ac_lat, ac_lon, magvar_deg)
 
+        leg_xtk = xtk
         if self._turning:
             # Turn start passed, bisector not yet: the course and deviation
             # are the next leg's. Everything that names the waypoint (and
@@ -2527,9 +2659,13 @@ class Engine:
         # deviation is from the turn's arc (AER-4715): the path a fly-by
         # turn flies, so a turn flown on it shows a centred CDI. The course
         # stays the next leg's.
-        arc_xtk = self._turn_arc_xtk(ac_lat, ac_lon)
+        arc_xtk, short = self._turn_arc_xtk(ac_lat, ac_lon)
         if arc_xtk is not None:
             xtk = arc_xtk
+        elif short and self._turning:
+            # ROLLIN1: between turn start and the arc's start, the roll-in
+            # lead, the path is still the leg into the fix.
+            xtk = leg_xtk
 
         self._prev_atd = atd
 

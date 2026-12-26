@@ -27,7 +27,7 @@ Config (``connections/guidance.yaml``)::
       nav_lookahead_s: 20     # NAV: the intercept reaches 45 deg this far ahead
       no_airspeed_bank_deg: 15  # the bank limit with no valid TAS
       nav_bank_floor_deg: 0   # NAV: bank up to this past the stall gate (off: HDG's rule)
-      stall_vs_kias:          # the clean stall speed; the floor and FGCSPD are off without it
+      stall_vs_kias:          # the clean stall speed, or the profile's IAS Vs; FGCSPD's low side and the floor are off with neither
       stall_k: 1.3            # IAS >= k * Vs * sqrt(n): NAV's gate (below 1.3, off) and FGCSPD's minimum
 """
 

@@ -38,7 +38,10 @@ gateway or in pyEfis reads a slot key except the select.
 
 Each source's connection config names its slot with `position_slot`, 1 to 3,
 default 1: `gpsd`, `mavlink` (under `options`), `navigator_adapter`,
-`garmin_gnx375` and `demo`. The sims write a slot through their key maps (d):
+`garmin_gnx375`, `avionicsduino` and `demo`. `stratux` names one the same
+way, with no default: without it, it writes no slot. The AvionicsDuino mapfile names a
+position row with `position: LAT`, written to the configured slot; a `fixid:`
+naming a group or slot key is refused at load (AVDPOS1). The sims write a slot through their key maps (d):
 the shipped `xplane.yaml` and `fix_fgfs.xml` name `GPS1LAT` and the rest, and
 naming `GPS2` keys there puts the sim in slot 2.
 
@@ -48,12 +51,25 @@ install keeps its position until its file is updated.
 
 Two sources on one slot would be two writers of every key in it. The first
 source to start takes the slot for the process (`fixgw.position.claim_slot`);
-another logs an error naming the holder and writes no position. mavlink and
-navigator_adapter keep writing their other keys; gpsd, which writes nothing
+another logs an error naming the holder and writes no position. mavlink,
+navigator_adapter and avionicsduino keep writing their other keys; gpsd, which writes nothing
 else, stops; demo refuses to start.
 
-`stratux` is not a position source: its ownship report goes to the `STX`
-block (`database/stratux.yaml`), and its ground speed to `STXGS`, never `GS`.
+`stratux` writes its ownship report to the `STX` block
+(`database/stratux.yaml`) always, and to a slot only when its config names
+one (STXPOS1, fix-gateway#685). It ships without `position_slot`; the
+commented line puts it on slot 3, last in the shipped `priority`, so
+automatic takes it only while no other receiver is healthy. A report writes
+the slot only with a fix: NIC and NACp both 1 to 11 (GDL90 3.5.1.6 Table 10).
+NIC 0 or NACp 0 writes `GPSnFIX_TYPE` 0 alone, which makes the slot
+unhealthy. Stratux sends NACp 0 without a GPS fix of its own, including the
+report it builds from our own ADS-B Out when its GPS is lost. With a fix it
+writes `GPSnLAT`, `GPSnLONG`, `GPSnGS`, `GPSnTRACK` (true track only),
+`GPSnFIX_TYPE` 2 (GDL90 does not say 2-D or 3-D) and `GPSnACCURACY_HORIZ`
+(the NACp code's EPU bound, `gdl90.NACP_EPU_M`, in feet). The 0x0B height is
+above the ellipsoid (GDL90 3.8), so it goes to `GPSnELLIPSOID_ALT`; only a
+receiver whose ForeFlight ID message sets the MSL bit gets `GPSnTALT`.
+Stratux sends the ellipsoid, so a Stratux slot in use leaves `TALT` failed.
 Dynon writes no group key: its height is the same field as its `ALT`, which
 needs Dynon's serial spec before Dynon can join (SRC5's context).
 
@@ -81,7 +97,11 @@ One compute `select` with a `group` (`connections/compute.yaml`;
   so another receiver's value is never left showing (b). A canonical key
   that has never been written stays unwritten instead, so a reader's
   "never written" substitute still works (`gdl90_out`'s `TALT` for
-  `GPS_ELLIPSOID_ALT` and its assumed accuracy).
+  `GPS_ELLIPSOID_ALT` and its assumed accuracy). One that no slot wrote,
+  only some other client on the bus (a test feed), goes back to unwritten:
+  it reads old, with no flag set, and `written` false (FIXLATCH1,
+  fix-gateway#714). The expiry of a slot key no source has written is not
+  copied either.
 
 A database without the slot keys turns the select off with an error that
 names them, and each source refuses its slot the same way. No source writes
