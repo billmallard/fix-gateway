@@ -1236,9 +1236,10 @@ budget.
 
 **The simulator exemption.** ATTX1 lets a provider that declares itself a simulator's
 (`SIMULATOR = True`) skip the "Monitor not independent" refusal (7.2), because there the airplane,
-its servos and the sensors are one program. Claude made that change; Bill did not rule it.
+its servos and the sensors are one program. Claude made that change in ATTX1 without a ruling.
 Safety and Compliance and Architecture reviewed it on fix-gateway#777 and accept it for simulators,
-on the conditions below; it needs no risk acceptance from Bill, who can still overrule it.
+on the conditions below. **Bill accepted it on 2026-12-26** (in session, after those reviews:
+"accept ... the simulator exemption"), as stated here: for simulators only, on these conditions.
 Nothing in `src/` reads `writers.yaml` at run time, and the register must not become run-time
 config (a bench edit would grant the exemption), so ATTKEYS1 makes the tie a CI check:
 
