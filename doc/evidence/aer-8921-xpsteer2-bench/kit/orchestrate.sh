@@ -4,8 +4,10 @@
 # only the QNAP. The Beelink runs xps2.py and its private gateway.
 #   KEY=<ssh key> sh orchestrate.sh RUN            # submit, hold, run, release, follow, put back
 #   KEY=<ssh key> SID=<id> sh orchestrate.sh RUN   # an already-submitted session
-# The any-time pass: Bill's session on AER-8921 (2026-12-26) cleared this run
-# for it, as the last step before ATTWDOG1 (autopilot epic) can start.
+# any_time: the pass is for the autopilot epic (pyEfis#651); XPSTEER2 is not
+# in it. Run 1 used it on a session's reading (ATTWDOG1, in the epic, waits
+# on this item), not on a ruling from Bill. Without one, drop any_time and
+# fly in the night window.
 set -u
 RUN=${1:?run name}
 D=$(cd "$(dirname "$0")" && pwd)

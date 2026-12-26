@@ -43,8 +43,11 @@ The bench was put back afterwards: the bench gateway's `GPSSRC` 0, `NAVSRC` 0 an
 ## The kit (`kit/`)
 
 `kit/xps2.yaml` is an external-controller sim-bench session (AFC8b): the air start only, 4 nm before DEANO on V27
-at 7,000 ft, X-Plane's autopilot off, no plan in X-Plane. It was flown on the bench's any-time pass, as cleared on
-AER-8921 by Bill's session.
+at 7,000 ft, X-Plane's autopilot off, no plan in X-Plane. It was flown by day on the bench's any-time pass. That pass
+is for the autopilot epic (pyEfis#651), and XPSTEER2 is not in it (CAP-205, no parent). The installing session read
+the pass as covering this run, because ATTWDOG1, which is in the epic, waits on this item, and said so on AER-8921.
+That was a reading, not a ruling from Bill. Its correction reached the issue before the session flew, and was missed
+here. The night window is where a rerun goes.
 
 - **`kit/orchestrate.sh`** runs in the agent container (it holds `XPBENCH_TOKEN`). It submits, waits for the hold,
   starts `xps2.py`, waits for READY, releases, writes GO, follows to DONE, cancels, and puts the bench back with an
