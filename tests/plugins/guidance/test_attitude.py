@@ -80,6 +80,10 @@ class Airframe(AttitudeFlown):
       LVL, and 0.04 deg a knot in its climb. So the path lags the pitch,
       and holding a rate while the speed changes takes a pitch that keeps
       moving.
+    - **The sensors.** ``VS`` is its vertical speed indicator, which lags
+      the airplane by ``VSI_LAG`` (X-Plane's ``vh_ind_fpm`` by about a
+      second in ATTLAW1's first flight), and ``VPATH`` its flight path, as
+      an inertial source writes it (``AirFlight``).
     - **The energy.** At a fixed throttle the speed seeks ``LEVEL_KT`` less
       what the climb takes, as the stand-in's ``power``: a climb slows it, a
       descent speeds it up, as ATTX1's did (0.4 kt/s at +440 fpm, 0.5 at
@@ -101,10 +105,12 @@ class Airframe(AttitudeFlown):
     CAPTURE_LAG_S = 3.0
     BANK_OVERSHOOT = 0.1
     N0 = 1.0                # the load factor it starts at
+    VSI_LAG = 1.1           # s, the vertical speed indicator behind the airplane
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self.gamma = None       # set from vs_fpm, which a test may set, at the first step
+        self.vsi = None         # the indicator's vertical speed
         self.sent = collections.deque()     # (t, pitch) on its way to the servos
 
     def _alpha_g(self):
@@ -144,6 +150,9 @@ class Airframe(AttitudeFlown):
         self.tas_kt = max(30.0, self.tas_kt + accel / KT_TO_MPS * dt)
         self.vs_fpm = v * math.sin(math.radians(self.gamma)) / FT_TO_M * 60.0
         self.alt_ft += self.vs_fpm / 60.0 * dt
+        if self.vsi is None:
+            self.vsi = self.vs_fpm
+        self.vsi += (self.vs_fpm - self.vsi) * min(1.0, dt / self.VSI_LAG)
         self.pitch_cmd = self.pitch_now     # the sensors' PITCH
 
 
@@ -287,9 +296,26 @@ def test_an_inner_loop_that_is_not_a_simulator_still_needs_one(flight, database)
 # --------------------------------------------------------------------------
 # ATTLAW1: the law on an airframe (fix-gateway#772)
 # --------------------------------------------------------------------------
-def airframe(flight, **kw):
+class AirFlight(Flight):
+    """The airframe's sensors: ``VS`` from its indicator, and ``VPATH``
+    unless ``vpath`` is False."""
+
+    def __init__(self, database, vpath=True, **kw):
+        self.vpath = vpath
+        super().__init__(database, **kw)
+
+    def write_sensors(self):
+        super().write_sensors()
+        il = self.il
+        if il.vsi is not None:
+            self.db.write("VS", round(il.vsi, 1))
+        if self.vpath and il.gamma is not None:
+            self.db.write("VPATH", round(il.gamma, 2))
+
+
+def airframe(database, **kw):
     kw.setdefault("standin", Airframe)
-    f = flight(**kw)
+    f = AirFlight(database, **kw)
     f.set("ALTSEL", 1000)               # far away: VS flies the rate
     return f
 
@@ -304,8 +330,8 @@ def held(f, seconds):
     return min(vs), max(vs), kt0, f.il.tas_kt
 
 
-def test_vs_holds_the_selected_rate_climbing_while_the_speed_falls(flight):
-    f = airframe(flight, alt=7400.0, tas=175.0)
+def test_vs_holds_the_selected_rate_climbing_while_the_speed_falls(database):
+    f = airframe(database, alt=7400.0, tas=175.0)
     f.set("ALTSEL", 9900)
     f.engage()
     f.set("VSSEL", 500)
@@ -316,8 +342,8 @@ def test_vs_holds_the_selected_rate_climbing_while_the_speed_falls(flight):
 
 
 @pytest.mark.parametrize("rate", (-500, -1000))
-def test_vs_holds_the_selected_rate_descending_while_the_speed_rises(flight, rate):
-    f = airframe(flight, alt=7800.0, tas=160.0)
+def test_vs_holds_the_selected_rate_descending_while_the_speed_rises(database, rate):
+    f = airframe(database, alt=7800.0, tas=160.0)
     f.engage()
     f.set("VSSEL", rate)
     f.step(20.0)
@@ -333,17 +359,22 @@ class Diving(Airframe):
     N0 = 0.8
 
 
-def test_lvl_from_a_steep_descent_stops_it_without_a_climb_past_300_fpm(flight):
-    f = airframe(flight, alt=8000.0, tas=95.0, vs=-1900.0, standin=Diving)
+def test_lvl_from_a_steep_descent_stops_it_without_a_climb_past_300_fpm(database):
+    f = airframe(database, alt=8000.0, tas=95.0, vs=-1900.0, standin=Diving)
     f.press("LVL")
     f.until(lambda: f.r("APENG"), 3.0, "engaged")
-    top = max(f.il.vs_fpm for _ in range(300) if f.step() or True)
+    start = f.il.alt_ft
+    top, low = -1e9, start
+    for _ in range(300):
+        f.step()
+        top, low = max(top, f.il.vs_fpm), min(low, f.il.alt_ft)
     assert top < 300, top
+    assert start - low < 160, start - low     # ATTX1: 146 ft
     assert abs(f.il.vs_fpm) < 100
 
 
-def test_a_large_rate_change_settles_without_passing_300_fpm_the_other_way(flight):
-    f = airframe(flight, alt=7800.0, tas=140.0, vs=-1000.0)
+def test_a_large_rate_change_settles_without_passing_300_fpm_the_other_way(database):
+    f = airframe(database, alt=7800.0, tas=140.0, vs=-1000.0)
     f.set("ALTSEL", 9900)
     f.engage()
     assert f.r("VSSEL") == -1000
@@ -354,8 +385,8 @@ def test_a_large_rate_change_settles_without_passing_300_fpm_the_other_way(fligh
     assert 475 <= low and high <= 525, (low, high)
 
 
-def test_the_capture_starts_on_the_inner_loops_own_lag(flight):
-    f = airframe(flight, alt=7400.0, tas=150.0)
+def test_the_capture_starts_on_the_inner_loops_own_lag(database):
+    f = airframe(database, alt=7400.0, tas=150.0)
     assert f.gc._lag() == (3.0, "the inner loop's")
     f.set("ALTSEL", 7800)
     f.engage()
@@ -372,8 +403,8 @@ def test_the_capture_starts_on_the_inner_loops_own_lag(flight):
     assert abs(f.il.alt_ft - 7800) < 10
 
 
-def test_the_capture_lag_in_the_config_wins(flight):
-    f = airframe(flight, config={"capture_lag_s": 4.0})
+def test_the_capture_lag_in_the_config_wins(database):
+    f = airframe(database, config={"capture_lag_s": 4.0})
     assert f.gc._lag() == (4.0, "the config's")
     assert f.gc.tau == 8.0
 
@@ -384,9 +415,9 @@ def test_an_inner_loop_that_states_no_lag_gets_arduplanes(flight):
     assert f.gc.tau == 11.6
 
 
-def test_hdg_banks_inside_the_limit_on_an_inner_loop_that_flies_past_it(flight):
+def test_hdg_banks_inside_the_limit_on_an_inner_loop_that_flies_past_it(database):
     # ATTX1's 178 KTAS: standard rate is past 25 deg, so the limit is 25.
-    f = airframe(flight, heading=30.0, tas=178.0)
+    f = airframe(database, heading=30.0, tas=178.0)
     f.engage()
     f.set("HEADBUG", 90)
     f.press("HDG")
@@ -400,8 +431,8 @@ def test_hdg_banks_inside_the_limit_on_an_inner_loop_that_flies_past_it(flight):
     assert 22.0 < most <= 25.0, most
 
 
-def test_alt_pressed_in_a_descent_stops_close_and_comes_back(flight):
-    f = airframe(flight, alt=7800.0, tas=150.0)
+def test_alt_pressed_in_a_descent_stops_close_and_comes_back(database):
+    f = airframe(database, alt=7800.0, tas=150.0)
     f.engage()
     f.set("VSSEL", -1000)
     f.step(30.0)
@@ -411,3 +442,13 @@ def test_alt_pressed_in_a_descent_stops_close_and_comes_back(flight):
     low = min(f.il.alt_ft for _ in range(300) if f.step() or True)
     assert ref - low < 35, ref - low      # ATTX1: 41 ft
     assert abs(f.il.alt_ft - ref) < 10
+
+
+def test_with_no_vpath_the_law_flies_on_the_vertical_speed_alone(database):
+    f = airframe(database, alt=7400.0, tas=175.0, vpath=False)
+    f.set("ALTSEL", 9900)
+    f.engage()
+    f.set("VSSEL", 500)
+    f.step(20.0)
+    low, high, _kt0, _kt1 = held(f, 40.0)
+    assert 475 <= low and high <= 525, (low, high)

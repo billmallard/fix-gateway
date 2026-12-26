@@ -125,6 +125,8 @@ BUILT = ("AP", "FD", "LVL", "HDG", "NAV", "VS", "ALT", "DISC")
 # The EFIS's own sensors the monitor reads (section 7.2).
 MONITORED = ("ROLL", "PITCH", "TRACK", "ALT", "VS")
 INPUTS = MONITORED + ("HEAD", "TAS", "IAS", "MAGVAR")
+# ATTLAW1: the flight path from an inertial source, when one writes it. Optional.
+PATH_KEY = "VPATH"
 TARGET_KEYS = ("HEADBUG", "ALTSEL", "VSSEL")
 # The modes whose lateral target moves by design: NAV, whose
 # intercept winds back toward the course. The moving-target rule is theirs
@@ -267,6 +269,7 @@ class Guidance(Adapter):
         self._open()
         self.nav_keys = self.enabled and self._nav_keys_present()
         self.speed_keys = set(k for k in SPEED_KEYS if self.enabled and self._present(k))
+        self.path_key = self.enabled and self._present(PATH_KEY)
 
     def _reset_modes(self):
         self.eng = False
@@ -335,6 +338,7 @@ class Guidance(Adapter):
         for k in TARGET_KEYS:
             i[k] = self._target(k)
         i["ok"] = all(i[k] is not None for k in MONITORED)
+        i["VPATH"] = self._valid("VPATH") if self.path_key else None
         return i
 
     def _present(self, key):
@@ -1448,32 +1452,38 @@ class Guidance(Adapter):
     def _pitch(self, inp, want):
         """ATTLAW1: the pitch for ``want`` fpm (``laws.fd_pitch``). The rate
         flown toward moves at the normal acceleration limit, larger in LVL
-        and ALT, which stop a climb or descent; the trim integrates once it
-        has arrived. It starts on the airplane: the rate it has, and the
-        trim of the pitch it has. Engaged on an inner loop that flies its own
-        law to the targets, this one only runs beside it for the comparison
-        (7.2): its trim then follows the airplane, never winds against a
-        pitch nobody is flying."""
+        and ALT, which stop a climb or descent, and slows as it arrives; the
+        trim integrates once it is near. The path flown is ``VPATH`` while an inertial source
+        writes it, else the vertical speed's: an indicator lags (X-Plane's
+        by about a second, ATTLAW1's first flight), and a law closed on it
+        alone overshoots a large change. The trim integrates on the vertical
+        speed, the rate the pilot selected. It starts on the airplane: the
+        path it has, and the trim of the pitch it has. Engaged on an inner
+        loop that flies its own law to the targets, this one only runs
+        beside it for the comparison (7.2): its trim then follows the
+        airplane, never winds against a pitch nobody is flying."""
         now = self.clock()
         vs, tas = inp["VS"], inp["TAS"]
-        path = laws.path_angle(vs, tas)
+        air = laws.path_angle(vs, tas)
+        path = inp["VPATH"] if inp.get("VPATH") is not None else air
         if self.vlaw is None:
-            ref, model, trim = float(vs), path, laws.path_trim(inp["PITCH"], vs, tas)
+            ref = laws.rate_of(path, tas)
+            model, trim = path, inp["PITCH"] - path
             dt = lead = 0.0
         else:
             ref, model, trim, at = self.vlaw
             dt = max(0.0, now - at)
             g = laws.ARREST_ACCEL_G if self.vert in ("LVL", "ALT") else laws.VERT_ACCEL_G
-            step = laws.accel_fpm_s(g) * dt
             was = laws.path_angle(ref, tas)
-            ref = want if abs(want - ref) <= step else laws.slew(ref, want, step)
+            ref = laws.rate_toward(ref, want, dt, g)
             lead = (laws.path_angle(ref, tas) - was) / dt if dt > 0 else 0.0
             model = laws.lag(model, laws.path_angle(ref, tas), dt, laws.PATH_LAG_S)
         beside = (self.eng or self.engaging) and not self.att_flown
         if beside:
-            trim = laws.path_trim(inp["PITCH"], vs, tas)
+            trim = inp["PITCH"] - path
         pitch, trim = laws.fd_pitch(trim, laws.path_angle(ref, tas), model, path, lead, dt,
-                                    integrate=ref == want and not beside)
+                                    integrate=abs(want - ref) < laws.PATH_NEAR_FPM and not beside,
+                                    air_deg=air)
         self.vlaw = (ref, model, trim, now)
         return pitch
 
