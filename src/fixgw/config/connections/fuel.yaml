@@ -29,3 +29,8 @@ fuel:
   # off in flight.
   # disagree_gal: 3.0
   # disagree_s: 120
+  # The planned cruise fuel flow (gal/hr) and true airspeed (kt). With both,
+  # FUELDEST and FUELRNG are PLANNED from these before the flight first
+  # settles; without them they fail until it does (FUELEST, FUELRING2).
+  # cruise_ff_gph: 16.7
+  # cruise_tas_kt: 159

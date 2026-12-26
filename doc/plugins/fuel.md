@@ -7,7 +7,8 @@ stage 2 the range and the fuel at the destination. The design is
 the FUELC1 brief, `doc/fuel_computer.md`, ratified by Bill on AER-7686
 (2026-12-10). The keys are FUELC2's (`database/fuel.yaml`,
 `doc/fuel_keys.md`). This is FUELC3 (fix-gateway#479, AER-8045), with stage
-2 from FUELC6 (fix-gateway#481, AER-8131).
+2 from FUELC6 (fix-gateway#481, AER-8131) and its basis from FUELRING2
+(fix-gateway#680, AER-8913; pyEfis `docs/fuel_range_rings.md`).
 
 The tank gauges (`FUELQt`, `FUELQT`) are unchanged. The plugin never writes a
 tank key, never moves `FUELREM` toward the tanks, and does not read or write
@@ -29,6 +30,8 @@ tank (`FUELQ1.Max` .. `FUELQt.Max`, usable gallons) so that `FULL` works.
 | `tabs_gal` | unset | The load `TABS` sets. Without it `TABS` is refused |
 | `disagree_gal` | unset | FUELMM4: the gallons `FUELDIFF` may read, either way, before CAS says `FUEL DISAGREE`, and the gallons a new load may read above the tanks before CAS says `FUEL LOAD > TANKS`. Unset, both are off |
 | `disagree_s` | unset | FUELMM4: the seconds `FUELDIFF` must stay beyond `disagree_gal` to raise `FUEL DISAGREE`, and within it to clear it. Needed with `disagree_gal`. A pair that is missing, not a number, or not above 0 (including `disagree_s: 0`, which would defeat the turbulence filter) is logged, and both stay off |
+| `cruise_ff_gph` | unset | The planned cruise fuel flow, gal/hr. With `cruise_tas_kt`, the PLANNED basis before the flight first settles (FUELRING2) |
+| `cruise_tas_kt` | unset | The planned cruise true airspeed, kt. Set both or neither: one alone, or either at 0 or below, is logged as an error and ignored |
 
 The number of engines is `e` and the number of tanks `t`, both in
 `database/variables.yaml`.
@@ -46,8 +49,9 @@ again after every accepted command:
 | `ENDUR` | `FUELREM / FUELFT` x 3600, s, at most 86400 | `FUELREM`'s and `FUELFT`'s flags; `bad` while `FUELFT` is 0 |
 | `FUELDIFF` | `FUELREM - FUELQT` | `fail` when either is failed or `FUELQT` was never written; otherwise both inputs' flags |
 | `FUELSTAT` | `0x01` SET, `0x02` RESTORED, `0x04` GAP | None |
-| `FUELRNG` | `ENDUR` / 3600 x `GS`, nm, at most 9999.9 (FUELC6) | `ENDUR`'s flags (so `FUELREM`'s and `FUELFT`'s, and `bad` while `FUELFT` is 0) and `GS`'s; `fail` while `GS` was never written |
-| `FUELDEST` | `FUELREM` - `FUELFT` x `FPLDESTETE` / 3600, gal, signed (FUELC6) | `FUELREM`'s, `FUELFT`'s and `FPLDESTETE`'s flags; `fail` while `FPLDESTETE` was never written, with no active plan (`FPLSTATE` 0) and in `VECTORS` (`FPLPHASE`) |
+| `FUELEST` | The basis (below): `0x01` SETTLED, `0x02` HELD, `0x04` PLANNED, `0x08` NO BASIS, one bit at a time (FUELRING2) | None |
+| `FUELRNG` | `FUELREM` / the basis's gal per nm, nm, at most 9999.9 (FUELC6, FUELRING2) | `FUELREM`'s and `FUELFT`'s flags, and on a PLANNED basis `GS`'s and `TAS`'s; `fail` with NO BASIS |
+| `FUELDEST` | `FUELREM` - `FPLDESTDIS` x the basis's gal per nm, gal, signed (FUELC6, FUELRING2) | `FUELRNG`'s, and `FPLDESTDIS`'s; `fail` with NO BASIS, while `FPLDESTDIS` was never written, with no active plan (`FPLSTATE` 0) and in `VECTORS` (`FPLPHASE`) |
 | `FUELCMDACK`, `FUELMSG` | The answer to each `FUELCMD` (below) | |
 | `FUELDISAG` | `FUELDIFF` beyond `disagree_gal`, either way, for `disagree_s` (FUELMM4, below) | `FUELDIFF`'s, and false while it has any; `fail` while off |
 | `FUELLOADHI` | True for 1 s after a load that reads above the tanks (FUELMM4, below) | None |
@@ -72,6 +76,35 @@ A reading that is old, bad, failed or never written neither begins nor ends a
 run, so a tach that fails in flight holds the run open. Beside `FUELUSED`, the
 plugin keeps R, the burn since the previous run ended, and the run gap, set by
 any gap since then. Both reset when a run ends.
+
+## The basis of the projections
+
+`FUELRNG` and `FUELDEST` charge each mile at a fuel per nm from the last
+settled stretch of flight, never at this instant's `FUELFT / GS`: that
+charged a climb's fuel per mile to every mile left and read up to 29 gal low
+one minute after takeoff (pyEfis `docs/fuel_range_rings.md` section 1). The
+rules are in `plugins/fuel/basis.py`.
+
+- **Settled**: over the last 120 s, sampled on the 1 s clock, every sample
+  fresh (`FUELFT`, `GS`, `VS`, `TRACK`), every `|VS|` under 300 fpm, every
+  flow within 10 % of the window's mean, every track within 30 deg of its
+  mean, and a mean `GS` of at least 40 kt (so a run-up or a straight taxi
+  never settles). While settled the basis is the window's mean flow over its
+  mean groundspeed: `FUELEST` SETTLED.
+- **Held**: once a basis exists, a window that is not settled (a climb, a
+  descent, a turn, a power change, a stale input) keeps the last one:
+  `FUELEST` HELD. `FUELREM` stays live, so the figures still fall.
+- **Planned**: before the first settle, with `cruise_ff_gph` and
+  `cruise_tas_kt` set, `cruise_ff_gph / (cruise_tas_kt + GS - TAS)`, the
+  plan's speed with this instant's wind component: `FUELEST` PLANNED. It needs
+  `GS` and `TAS` written and not failed, and carries their `old` and `bad`.
+- **No basis** otherwise: `FUELRNG` and `FUELDEST` `fail`.
+
+The thresholds are tuning values, checked on the FUELRING1 X-Plane recording
+(`tests/plugins/fuel/test_fuelring_replay.py`). Every node keeps its own
+basis, so a new leader has one. The end of the engine run clears it, and a
+gateway restart starts without one: PLANNED or NO BASIS until the next
+settle.
 
 ## Commands
 
@@ -293,10 +326,10 @@ The brief leaves these open. Each is a one-line change:
   `FUELREM`'s range (999.9 gal) rather than refused. `FULL` is still refused.
 - **`ENDUR` takes `FUELFT`'s flags as well as `FUELREM`'s.** An endurance
   is only as good as the flow it divides by.
-- **`FUELRNG` is `bad` while the flow is 0**, as `ENDUR` is: the range is
-  then unbounded, and 0 is not it.
+- **`FUELRNG` does not divide by this instant's flow** (FUELRING2): it is
+  `FUELREM` over the basis, so an idle engine leaves it valid.
 - **No plan and `VECTORS` are read from `FPLSTATE` and `FPLPHASE`**, the
-  engine's own state keys: in both the engine writes `FPLDESTETE` 0 and
+  engine's own state keys: in both the engine writes `FPLDESTDIS` 0 and
   unflagged, and `FUELDEST` reads `fail` rather than `FUELREM`. `FUELRNG` and
   `FUELDEST` read 0 whenever they are `fail`.
 - **`ADD` is logged** in the calibration log with its verb, so the report can
