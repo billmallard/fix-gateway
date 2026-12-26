@@ -25,6 +25,11 @@ claim_state() {
     [ -f "$f" ] || { echo free; return; }
     iss=$(sed -n 's/^issue=//p' "$f" | head -1)
     [ "$iss" = AER-8979 ] && { echo free; return; }
+    # A claim of this owner's on another repo, listed in KEEP_CLAIM (one
+    # issue id): staging fix-gateway leaves that repo's checkout alone, and
+    # down puts the claim file back as it was.
+    [ -s "$D/KEEP_CLAIM" ] && [ "$iss" = "$(cat "$D/KEEP_CLAIM")" ] \
+        && [ "$(sed -n 's/^repo=//p' "$f" | head -1)" != fix-gateway ] && { echo free; return; }
     echo "held $iss $(sed -n 's/^repo=//p' "$f" | head -1)@$(sed -n 's/^branch=//p' "$f" | head -1)"
 }
 case "$1" in
@@ -36,6 +41,10 @@ up)
     c=$(claim_state)
     [ "$c" = free ] || { say "up: bench claim $c: not staging"; exit 8; }
     [ -s "$D/STAGE_REF" ] || { say "up: no STAGE_REF"; exit 1; }
+    if [ -f "$HOME/.bench-claim" ] && [ ! -f "$D/claim.saved" ]; then
+        cp -p "$HOME/.bench-claim" "$D/claim.saved"
+        say "up: kept claim saved: $(tr '\n' ' ' < "$D/claim.saved")"
+    fi
     flock -w 900 /tmp/pyefis-bench.lock sh -c "
         [ -f '$D/tessera.yaml.custom.bak' ] || cp -p '$T' '$D/tessera.yaml.custom.bak'
         [ -f '$D/flightplan_state.json.bak' ] || cp -p '$S' '$D/flightplan_state.json.bak'
@@ -72,6 +81,11 @@ down)
         say "down: bench-deploy --restore=fix-gateway rc=$?; fixgw at $(git -C "$HOME/src/fix-gateway" log -1 --format=%h)"
         grep -A6 "heads now" "$D/deploy-down.log" | tee -a "$D/events.log"
         rm -f "$D/STAGED_OK" "$D/STAGED_ASKED"
+        if [ -f "$D/claim.saved" ] && [ ! -f "$HOME/.bench-claim" ]; then
+            cp -p "$D/claim.saved" "$HOME/.bench-claim"
+            cmp "$D/claim.saved" "$HOME/.bench-claim" && say "down: the kept claim is back: $(tr '\n' ' ' < "$HOME/.bench-claim")"
+            mv "$D/claim.saved" "$D/claim.saved.used"
+        fi
     else
         say "down: nothing staged by this kit; no --restore"
     fi

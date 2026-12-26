@@ -1,0 +1,89 @@
+active
+ours
+2026-12-26T10:19:58Z bench claim: free
+2026-12-26T10:19:58Z submit: {
+ "id": "13b6d3760f0b",
+ "position": 2,
+ "blocked_now": null
+}
+2026-12-26T10:19:58Z session 13b6d3760f0b
+203d610bcf08
+13b6d3760f0b
+2026-12-26T10:24:33Z holding: staging aer-8979/ap-trim-caution on the bench fixgw
+2026-12-26T10:24:34Z bench up: kept claim saved: owner=AVIONICS issue=AER-8978 repo=pyEfis branch=aer-8978/navcrs1-radio-course since=2026-12-26T02:19:00Z 
+# Beelink sim bench: site overlay on the shipped connections/tessera.yaml
+# (CFGOVL1, AER-8626). The shipped file stays unedited, so updates reach it.
+tessera:
+  port: /dev/tessera  # AER-6622: udev rule 70-tessera.rules (bench-only)
+  pages:
+    - file: tessera/autopilot.yaml
+2026-12-26T10:25:36Z bench up: overlay written; staging fix-gateway=aer-8979/ap-trim-caution
+  before saying what renders
+  app-started grab (SIGUSR1, GL panel blank): ~/bench-deploy-shot.png (356068 bytes)
+  WARNING: the glass changed across the SIGUSR1 grab -- look at
+  ~/bench-deploy-after.png; a black attitude panel is pyEfis#360 (restart pyEfis)
+
+=== fixgw plugins (journal of the running fixgw process) ===
+  pid 2731146, up since 2026-12-26T10:25:45Z: 7 of its journal lines read (16 for the unit)
+  OK: no plugin start failure, traceback or KeyError in this fixgw process
+
+=== heads now ===
+  pyEfis: branch=aer-8978/navcrs1-radio-course 7ceab78e nav_radio: the course through the one heading formatter, north 360 (NAVCRS1)
+  fix-gateway: branch=aer-8979/ap-trim-caution 97d1d378 Merge dev (#731 ILOOP1) into aer-8979/ap-trim-caution
+  makerplane-data: branch=dev 655a141 Merge pull request #479 from billmallard/aer-8968/fuelimb1-design-record
+
+OK: beelink STAGED on 'aer-8978/navcrs1-radio-course', pyEfis rendering; fixgw config BEHIND THE CHECKOUT: default.yaml. Not dev -- run --restore when review is done.
+2026-12-26T10:26:24Z bench up: rc=0; fixgw at 97d1d378
+2026-12-26T10:26:30Z bench run: drive.py exited
+10:26:25Z     0.0 FAILED: the standing service is not flying ours: {'mode': 'ours', 'position': 'xplane', 'session': '13b6d3760f0b', 'sitl': False, 'params': False, 'bridge': 'paused', 'bridge_bytes': 635928, 'bridge_dropped': 0, 't': 1798280736.1985452}
+10:26:25Z     0.0 summary: {"steps": [], "events": [], "frames": [], "clutch": {"clutch": "out", "data_age_s": 3.51, "yoke_age_s": 3.51, "ileng_age_s": null, "aphbeat_age_s": 0.09, "counts": {"data": 3294, "yoke": 0, "held": 13176, "dropped": 316224, "passed": 16}, "dropped": ["USEL"], "events": ["08:31:40Z out (start): override_joystick 0 sent", "10:20:40Z dropped from SITL: USEL (never sent to X-Plane)", "10:21:57Z out (stop): override_joystick 0 sent"], "t": 1798280517.8613267}, "status": {"mode": "ours", "position": "xplane", "session": "13b6d3760f0b", "sitl": false, "params": false, "bridge": "paused", "bridge_bytes": 635928, "bridge_dropped": 0, "t": 1798280736.1985452}}
+2026-12-26T10:26:30Z driver FAILED: the standing service is not flying ours: {'mode': 'ours', 'position': 'xplane', 'session': '13b6d3760f0b', 'sitl': False, 'params': False, 'bridge': 'paused', 'bridge_bytes': 635928, 'bridge_dropped': 0, 't': 1798280736.1985452}
+2026-12-26T10:26:30Z cancel: {
+ "id": "13b6d3760f0b",
+ "state": "flying"
+}
+10:26:25Z     0.0 FAILED: the standing service is not flying ours: {'mode': 'ours', 'position': 'xplane', 'session': '13b6d3760f0b', 'sitl': False, 'params': False, 'bridge': 'paused', 'bridge_bytes': 635928, 'bridge_dropped': 0, 't': 1798280736.1985452}
+10:26:25Z     0.0 summary: {"steps": [], "events": [], "frames": [], "clutch": {"clutch": "out", "data_age_s": 3.51, "yoke_age_s": 3.51, "ileng_age_s": null, "aphbeat_age_s": 0.09, "counts": {"data": 3294, "yoke": 0, "held": 13176, "dropped": 316224, "passed": 16}, "dropped": ["USEL"], "events": ["08:31:40Z out (start): override_joystick 0 sent", "10:20:40Z dropped from SITL: USEL (never sent to X-Plane)", "10:21:57Z out (stop): override_joystick 0 sent"], "t": 1798280517.8613267}, "status": {"mode": "ours", "position": "xplane", "session": "13b6d3760f0b", "sitl": false, "params": false, "bridge": "paused", "bridge_bytes": 635928, "bridge_dropped": 0, "t": 1798280736.1985452}}
+{
+ "mode": "ours",
+ "position": "ours",
+ "session": "13b6d3760f0b",
+ "sitl": true,
+ "params": true,
+ "bridge": "open",
+ "bridge_bytes": 635928,
+ "bridge_dropped": 0,
+ "t": 1798280791.6985846
+}{
+ "clutch": "out",
+ "data_age_s": 0.0,
+ "yoke_age_s": 0.03,
+ "ileng_age_s": null,
+ "aphbeat_age_s": 0.0,
+ "counts": {
+  "data": 120,
+  "yoke": 0,
+  "held": 436,
+  "dropped": 10305,
+  "passed": 2
+ },
+ "dropped": [
+  "USEL"
+ ],
+ "events": [
+  "10:26:28Z out (start): override_joystick 0 sent",
+  "10:26:28Z dropped from SITL: USEL (never sent to X-Plane)"
+ ],
+ "t": 1798280791.3066835
+}2026-12-26T10:27:24Z bench down: bench-deploy --restore=fix-gateway rc=0; fixgw at f82b6a8b
+=== heads now ===
+  pyEfis: branch=aer-8978/navcrs1-radio-course 7ceab78e nav_radio: the course through the one heading formatter, north 360 (NAVCRS1)
+  fix-gateway: branch=dev f82b6a8b Merge pull request #702 from billmallard/aer-8907/ilcaps2-heartbeat
+  makerplane-data: branch=dev 655a141 Merge pull request #479 from billmallard/aer-8968/fuelimb1-design-record
+
+OK: beelink STAGED on 'aer-8978/navcrs1-radio-course', pyEfis rendering; fixgw config BEHIND THE CHECKOUT: default.yaml. Not dev -- run --restore when review is done.
+2026-12-26T10:27:24Z bench down: the kept claim is back: owner=AVIONICS issue=AER-8978 repo=pyEfis branch=aer-8978/navcrs1-radio-course since=2026-12-26T02:19:00Z 
+restored-both
+2026-12-26T10:27:56Z bench down: fixgw active, pyefis active
+flythrough:
+2026-12-26T10:27:55Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8979/fgw/doc/evidence/aer-8979-aptrim/xp1

@@ -405,12 +405,15 @@ def release(label):
     e, trim0 = effort(), xp(XP_REFS[0])
     press("AP")
     off = until(lambda: r("APENG") == "False", 5, "disconnected")
+    # xp2: the pilot's disconnect alert clears after pilot_disc_s (5 s), so
+    # its source is read now, not after the window.
+    src = r("APDISCSRC")
     after = pitch_window(8.0)
     rise = max(p for _t, p in after) - base
     within1 = max(p for t, p in after if t - after[0][0] <= 1.0) - base
     rec = dict(label=label, effort_pct=e, trim_ratio=round(trim0, 3), pitch_before=round(base, 2),
                max_rise_8s=round(rise, 2), max_rise_1s=round(within1, 2),
-               src=r("APDISCSRC"), disconnected=off, after=after)
+               src=src, disconnected=off, after=after)
     summary["releases"].append(rec)
     say("RELEASE", label, {k: v for k, v in rec.items() if k != "after"})
     return rec
@@ -430,17 +433,26 @@ def engage_all(lvl=False):
         steady(lambda: abs(num("VS")) < 300 and abs(num("ROLL")) < 5, 3.0, 30, "LVL level")
     setting("HEADBUG", round(num("HEAD")) % 360)
     setting("ALTSEL", int(round(num("ALT") / 100.0) * 100))
-    press("HDG")
-    press("ALT")
+    # xp2: after a disconnect the flight director stays on in HDG and ALT,
+    # and AP engages into them (para 27a(6)): a press would toggle one off.
+    time.sleep(1.0)
+    if r("APLAT") != "HDG":
+        press("HDG")
+    if r("APVERT") != "ALT":
+        press("ALT")
     return until(lambda: r("APLAT") == "HDG" and r("APVERT") == "ALT", 5, "HDG and ALT")
 
 
 threading.Thread(target=recorder, daemon=True).start()
 threading.Thread(target=rref_reader, daemon=True).start()
 try:
-    st, cl = jload("status.json"), jload("clutch.json")
-    if not a.no_panel and (st.get("position") != "ours" or st.get("bridge") != "open"):
-        fail("the standing service is not flying ours: %s" % st)
+    # xp1 (2026-12-26): staged 45 s after the launch, the service was still
+    # bringing SITL up (sitl false, bridge paused). It opens the bridge only
+    # once ArduPlane is armed: wait for that.
+    if not a.no_panel and not until(
+            lambda: jload("status.json").get("position") == "ours"
+            and jload("status.json").get("bridge") == "open", 240, "the service flies ours"):
+        fail("the standing service is not flying ours: %s" % jload("status.json"))
     if not until(lambda: "AP" in r("APCAPS").split(","), 60, "APCAPS offers AP"):
         fail("APCAPS never offered AP (ILCAPS %r, ILMSG %r)" % (r("ILCAPS"), r("ILMSG")))
     if r("ILPEFF") in ("", None) or r("APTRIM") in ("", None):
