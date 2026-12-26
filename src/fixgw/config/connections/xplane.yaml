@@ -348,6 +348,18 @@ xplane:
         vfr_code: 1200
 
     # ---------------------------------------------------------------------
+    # X-Plane's trim positions (TRIMSRC1, doc/trim_keys.md). On without this
+    # block. Writes TRIMP, TRIMR and TRIMY from the sim's elevator_trim,
+    # aileron_trim and rudder_trim: the ratio times 100, percent of the
+    # travel to the stop, + nose up, + right wing down, + nose right. Held
+    # old until X-Plane answers and whenever it is silent for a second.
+    # Beside a mavlink plugin without inner_loop, which writes these keys
+    # itself, nothing is written. Do not add trim rows to datarefs:.
+    # ---------------------------------------------------------------------
+    trim:
+        enabled: true
+
+    # ---------------------------------------------------------------------
     # X-Plane as the audio panel's mixer (AUD1, database/audio_panel.yaml).
     # Goes with the audio plugin's mixer: xplane (connections/audio.yaml).
     # When AUDSEQ moves, stations 1 and 2's mic select and receiver listens

@@ -1,0 +1,23 @@
+name: trimsrc1-v27-trim-runs
+description: >
+  AER-8982 (TRIMSRC1): V27 from 3 nm before HENER at 7,000 ft, en route only,
+  so the driver presses no autopilot command after it engages. The bench's
+  probe.py runs each of X-Plane's trims stop to stop with the sim's own trim
+  commands, and puts it back.
+
+departure: KSBA
+destination: KSMX
+
+cifp:
+  cycle: "2611"
+  file: cifp/FAACIFP18-2611-V27-GVO-AVOLS
+
+aircraft: {tas_kt: 110}
+
+start: {fix: HENER, before_nm: 3.0, alt_ft: 7000, heading: on_course}
+
+route:
+  - waypoint: GVO
+  - airway: {id: V27, exit: AVOLS}
+
+end: {after_fix: DOYLE, max_s: 1500}
