@@ -15,12 +15,12 @@ autopilot.
 
 | Key | Type | tol (ms) | Writer | Meaning |
 |---|---|---|---|---|
-| `ILCMD` | str | 0 | the guidance computer (`guidance`, SITLAP1) | One request per write, `"<seq> VERB args"`: `ENG`, `DISENG`, `HDG 241.0 25`, `TRK 180.0 15`, `ALT 8500`, `VS -700 6000`, `IAS 110`. Rewritten at 2 Hz with a new seq while engaged |
+| `ILCMD` | str | 0 | the guidance computer (`guidance`, SITLAP1) | One request per write, `"<seq> VERB args"`: `ENG`, `DISENG`, `HDG 241.0 25`, `TRK 180.0 15`, `ALT 8500`, `VS -700 6000`, `IAS 110`. Rewritten at 2 Hz with a new seq while engaged. To an inner loop that offers it, `ATT -2.50 12.00` every 0.1 s (ATTX1, below) |
 | `ILENG` | bool | 1000 | the inner loop | Engaged and flying our targets, and only ours |
 | `ILLAT` | str | 1000 | the inner loop | The lateral target it is flying, in `ILCMD`'s form, or `""` |
 | `ILVERT` | str | 1000 | the inner loop | The vertical target it is flying, in `ILCMD`'s form, or `""` |
 | `ILROLL`, `ILPITCH` | float | 1000 | the inner loop | Its commanded bank and pitch, deg, in the sense of `ROLL` and `PITCH` |
-| `ILCAPS` | str | 2000 | the inner loop | What it can fly, comma-separated from `HDG,TRK,ALT,VS,IAS` |
+| `ILCAPS` | str | 2000 | the inner loop | What it can fly, comma-separated from `HDG,TRK,ALT,VS,IAS,ATT` |
 | `ILMSG` | str | 2000 | the inner loop | Why it is not flying our targets, or `""`; 64 characters at most |
 | `ILAROLL`, `ILAPITCH` | float | 1000 | the inner loop | Its own estimate of the bank and pitch, deg, in the sense of `ROLL` and `PITCH`; never written before its first reading (FGCMON) |
 | `ILDATUM` | float | 1000 | the inner loop | How far its datum offset (section 3.1) has drifted since it last stepped, or the last reading is from it, ft; 0 on the pilot's own datum (FGCMON) |
@@ -48,12 +48,33 @@ the request when it is within 20 ft of the target sent, else `ALT <ft>`, what it
 flies. Nothing in ArduPlane 4.7.2 echoes the heading, so `ILLAT` is the target sent
 (`doc/plugins/guidance.md`).
 
+## The attitude request (ATTX1)
+
+Bill ruled on 2026-12-26 that the seam moves to commanded pitch and bank (`doc/flight_guidance.md`
+section 3.6, decision D9). The first slice adds one request and no key:
+
+- **`ATT <pitch> <bank>`**: the pitch and bank to fly, deg, nose up and right wing down positive
+  as `PITCH` and `ROLL`; pitch within 30 deg and bank within 60 deg either way. It is the
+  guidance computer's own flight director command.
+- **Only to an inner loop that says `ATT` in `ILCAPS`**, every 0.1 s while engaged or engaging.
+  The targets still go, and such an inner loop holds and echoes them on `ILLAT` and `ILVERT`
+  without flying them. `ILROLL` and `ILPITCH` are the command it is flying.
+- **Command loss.** An inner loop flying `ATT` that hears none for `ATT_LOSS_S` (1 s) lets go,
+  with "Commands stopped" on `ILMSG`. `COMMAND_LOSS_S` still covers `ILCMD` as a whole.
+- **`ATT` is never echoed as a target** and is not in the echo check of section 7.1.
+
+The X-Plane inner loop (`xplane_inner`, `src/fixgw/plugins/xplane/inner.py`) is the first to
+offer it: `ILCAPS` `HDG,TRK,ALT,VS,ATT`, `ILDATUM` 0 (it holds no altitude), and `ILAROLL` and
+`ILAPITCH` from X-Plane's own attitude. The MAVLink role and the stand-in do not offer it, and
+are sent none.
+
 ## One writer each
 
 - **The inner loop.** One per process: the first implementation to open takes the
   `IL*` state keys, and a second stays off with `inner loop off: <holder> already
   writes the inner-loop keys`. The live writer is the MAVLink plugin with
-  `inner_loop: true` (`src/fixgw/plugins/mavlink/inner_loop.py`). The stand-in
+  `inner_loop: true` (`src/fixgw/plugins/mavlink/inner_loop.py`). On a simulator
+  it may be X-Plane instead (`xplane_inner`, the register's `sim` writer). The stand-in
   (`tests/standin_inner_loop.py`) is the tests' second implementation. It lives
   under `tests/`, outside the writer register's scan and outside `fixgw.sim`, the
   synthetic navigation tier, which imports nothing from the rest of fixgw.

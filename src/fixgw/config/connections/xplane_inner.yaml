@@ -1,0 +1,26 @@
+# X-Plane as the guidance computer's inner loop, at attitude level (ATTX1,
+# doc/plugins/guidance.md; src/fixgw/plugins/xplane/inner.py).
+#
+# SIMULATORS ONLY. The guidance computer's own laws command a pitch and a
+# bank (ATT on ILCMD), and X-Plane's servos fly them through its flight
+# director override (XPB-034). The attitude loop and the trim are X-Plane's.
+#
+# Load it with GUIDANCE and XPLANE on, and the xplane plugin's autopilot:
+# block off (two autopilot sources never run). The MAVLink plugin's
+# inner_loop: must be off: one inner loop writes the IL* keys.
+#
+# A gateway that dies engaged leaves X-Plane flying the last pitch and bank
+# (XPB-035): disconnect in the sim, or restart the gateway, which clears the
+# override at its start.
+# Off in the stock preferences (XPLANE_INNER: false).
+xplane_inner:
+  load: XPLANE_INNER
+  module: fixgw.plugins.xplane.inner
+  # The X-Plane machine, as in connections/xplane.yaml.
+  ipaddress: 127.0.0.1
+  # port: 49000
+  # How often the command is written to the sim, and its replies asked for.
+  # rate_hz: 20
+  # ATT older than this lets go, "Commands stopped". The guidance computer
+  # sends one every 0.1 s.
+  # att_loss_s: 1.0

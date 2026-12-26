@@ -90,7 +90,9 @@ The rules, each from the brief:
   ``FD`` again turns it off. With the autopilot off the modes are taken by
   our own laws at once, and the bars are those laws' commands: bank from the
   heading or track error, pitch from the vertical speed error over the true
-  airspeed (``laws.fd_roll``, ``laws.fd_pitch``). ``AP`` with the flight
+  airspeed (``laws.fd_roll``, ``laws.fd_pitch``). An inner loop that offers
+  ``ATT`` is sent those same commands every cycle while engaged, and flies
+  them (ATTX1): there the bars and the autopilot are one law. ``AP`` with the flight
   director on engages into its modes and targets (para 27a(6)); an engage
   turns the flight director on, it stays on while the autopilot is engaged,
   and it stays on in the same modes after a disconnect. Engaged, the bars
@@ -106,7 +108,7 @@ import collections
 import time
 
 from fixgw import inner_loop
-from fixgw.autopilot import STATE_KEYS, Adapter, BadLine
+from fixgw.autopilot import STATE_KEYS, Adapter, Notice, holder_of
 from fixgw.autopilot_names import REQUESTS
 from fixgw.inner_loop import Target, echoes, parse_target, request_line
 from fixgw.plugins.guidance import laws
@@ -189,6 +191,9 @@ class Guidance(Adapter):
         self.lvl_engages = bool(config.get("lvl_engages", True))
         self.nav_lookahead = float(config.get("nav_lookahead_s", laws.NAV_LOOKAHEAD_S))
         self.no_airspeed_bank = float(config.get("no_airspeed_bank_deg", laws.NO_AIRSPEED_BANK_DEG))
+        # ROLLIN1: the roll command's rate outside LVL; 0 sends the mode's
+        # target as it is, and the inner loop rolls at its own rate.
+        self.roll_rate = max(0.0, float(config.get("roll_rate_dps", laws.ROLL_RATE_DPS)))
         # NAV's bank may rise to this where standard rate is less, so the
         # inner loop is allowed the bank of the engine's fly-by arc (the
         # flightplan plugin's turn_bank_deg, 15), but only as far as the
@@ -234,7 +239,8 @@ class Guidance(Adapter):
         self.last_send = None
         self.last_write = None
         self.published = None
-        self.sent = {"lat": collections.deque(maxlen=8),
+        # A shaped roll sends the lateral target every cycle: 3 s of them.
+        self.sent = {"lat": collections.deque(maxlen=32),
                      "vert": collections.deque(maxlen=8)}
         self.monitor_lost = False
         self.echo_flag = {}
@@ -266,6 +272,9 @@ class Guidance(Adapter):
         self.last_bug = None
         self.hdg_sent = None                # magnetic deg last sent in HDG
         self.vs_zero_alt = None             # VS 0's fixed altitude
+        self.roll_ref = None                # ROLLIN1: the roll command, deg
+        self.roll_at = None
+        self.shaped = False                 # the lateral target last sent was shaped
         self.capturing = False
         self.cap_target = None
         self.cap_rate = 0
@@ -356,7 +365,7 @@ class Guidance(Adapter):
         if state == 0:
             return None, "no active leg"
         if state not in (FPL_LEG, FPL_DIRECT) or crs is None or xtk is None:
-            return None, "no GPS guidance"
+            return None, "GPS fix lost" if self._fix_lost() else "no GPS guidance"
         if self._valid("GPSTF") == TF_FROM:
             return None, "past the last waypoint"
         if inp["MAGVAR"] is None:
@@ -365,6 +374,14 @@ class Guidance(Adapter):
         if gs is None:
             gs = inp["TAS"]
         return Nav(laws.mag_to_true(crs, inp["MAGVAR"]), float(xtk), gs), None
+
+    def _fix_lost(self):
+        """The receiver's fix type, written and now old, failed or below 3-D:
+        the engine fails its guidance for that (AER-4217). Only the words of
+        a refusal or a loss; never written, no source reports one."""
+        item = self._item("GPS_FIX_TYPE")
+        value, _ann, old, _bad, fail, _sec = item.value
+        return item.written and (old or fail or value < 3)
 
     def _inner(self):
         """What the inner loop reports, or None for a key gone old. Each
@@ -387,7 +404,7 @@ class Guidance(Adapter):
         self.parent.db_write("ILCMD", request_line(seq, what))
         if what == inner_loop.DISENGAGE:
             self.diseng_at = self.clock()
-        if isinstance(what, Target):
+        if isinstance(what, Target) and not what.attitude:
             self.sent["lat" if what.lateral else "vert"].append((self.clock(), what))
 
     # ------------------------------------------------------------------
@@ -419,6 +436,7 @@ class Guidance(Adapter):
             self._command(request, inp, il, now)
         if self.eng or self.engaging or self.fd:
             self._laws(inp, now)
+            self._roll(inp, now)
         if self.eng or self.engaging:
             self._verify(il, now)
             # A speed bound that starts or ends goes out this cycle, not at
@@ -427,7 +445,13 @@ class Guidance(Adapter):
             if (self.last_send is None or now - self.last_send >= SEND_S
                     or self.spd_hold != self.spd_sent):
                 self._send_targets(inp, now)
-        self.fd_cmd = self._fd_law(inp) if (self.eng or self.fd) else None
+            else:
+                # ROLLIN1: a shaped roll moves every cycle, so its target
+                # goes out every cycle, from the first to the one ending it.
+                self._send_lateral(inp, now, shaped_only=True)
+        self.fd_cmd = self._fd_law(inp) if (self.eng or self.engaging or self.fd) else None
+        if self.eng or self.engaging:
+            self._send_attitude(il)
         if self.eng:
             self._monitor(inp, il, now)
         self._bars(il)
@@ -519,7 +543,7 @@ class Guidance(Adapter):
         return tuple(r for r in REQUESTS if r in BUILT and r in caps)
 
     def _command(self, request, inp, il, now):
-        if isinstance(request, BadLine):
+        if isinstance(request, Notice):
             self._say(request.text, now)
             return
         if request not in REQUESTS:
@@ -617,7 +641,15 @@ class Guidance(Adapter):
     def _independence(self):
         """The inner loop's own plugin among the monitored keys' writers:
         the monitor would compare the inner loop with itself (section 7.2,
-        review F1). Returns the first such key, or None."""
+        review F1). Returns the first such key, or None.
+
+        Not checked for an inner loop that declares itself a simulator
+        (ATTX1): there the airplane, its servos and the sensors this gateway
+        reads are one program, and nothing independent exists to find. The
+        log and the status say so, once an engage: on it the monitors
+        compare the simulator with itself."""
+        if self._sim_inner():
+            return None
         own = set(self._item("ILENG").writers)
         if not own:
             return None
@@ -625,6 +657,11 @@ class Guidance(Adapter):
             if own & set(self._item(key).writers):
                 return key
         return None
+
+    def _sim_inner(self):
+        """The inner loop that holds the inner-loop keys in this process
+        says it is a simulator's (``SIMULATOR = True`` on it)."""
+        return bool(getattr(holder_of(inner_loop.INNER_LOOP_KEYS), "SIMULATOR", False))
 
     def _refused_inputs(self, request, inp, now, inner=True):
         """``inner`` False for the flight director alone: no inner loop is
@@ -654,6 +691,9 @@ class Guidance(Adapter):
             self._say("Out of limits: use LVL", now)
             return
         self._acknowledge("cleared by a new engage")
+        if self._sim_inner():
+            self.log.info("guidance: a simulator's inner loop: the monitors compare "
+                          "the simulator with itself")
         if self.fd and not lvl:
             # Para 27a(6): into the flight director's active modes and
             # targets, the capture included; VSSEL is left as it is.
@@ -936,16 +976,25 @@ class Guidance(Adapter):
             off.append("minimum speed off: " + low_why)
         if high_why:
             off.append("maximum speed off: " + high_why)
-        self.spd_why = "; ".join(off) or None
-        aoa, aoa_aux = None, {}
+        # The AOA cross-check's calibration is this airplane's or none: a
+        # shipped AOA.0g and Stall (default.ini's -1 and 15.5) put the AOA's
+        # speed 15% off at cruise on the bench's SR22 (AER-8909, sp2), and the
+        # protection stood in miscompare from the engage to 78 KIAS.
+        aoa, aoa_0g, aoa_stall = None, None, None
         if "AOA" in has:
             aoa = self._valid("AOA")
-            aoa_aux = getattr(self._item("AOA"), "aux", {}) or {}
+            item = self._item("AOA")
+            aoa_aux = getattr(item, "aux", {}) or {}
+            own = getattr(item, "owner_aux", aoa_aux.get)
+            aoa_0g, aoa_stall = own("0g"), own("Stall")
+            if aoa is not None and (aoa_0g is None or aoa_stall is None):
+                off.append("AOA cross-check off: no AOA.0g and Stall of this airplane's")
+        self.spd_why = "; ".join(off) or None
         roll = inp["ROLL"]
         s = {"IAS": inp["IAS"], "TAS": inp["TAS"], "VS": inp["VS"],
              "GS": self._valid("GS") if "GS" in has else None,
              "TRACKM": laws.true_to_mag(trk, var) if trk is not None and var is not None else None,
-             "AOA": aoa, "AOA0G": aoa_aux.get("0g"), "AOASTALL": aoa_aux.get("Stall"),
+             "AOA": aoa, "AOA0G": aoa_0g, "AOASTALL": aoa_stall,
              "N": laws.load_factor(roll) if roll is not None else 1.0,
              "VSTALL": vstall, "VNE": vne}
         self.spd = self.speed.update(s, now)
@@ -1094,10 +1143,14 @@ class Guidance(Adapter):
             return Target("VS", (rate, limit))
         return None
 
-    def _send_lateral(self, inp, now):
+    def _send_lateral(self, inp, now, shaped_only=False):
         t = self._lateral(inp)
         if t is not None:
-            self._send(t)
+            shaped = self._shape(t, inp)
+            if shaped_only and shaped == t and not self.shaped:
+                return
+            self.shaped = shaped != t
+            self._send(shaped)
 
     def _send_vertical(self, inp, now):
         t = self._vertical(inp)
@@ -1109,6 +1162,23 @@ class Guidance(Adapter):
         self._send_vertical(inp, now)
         self.spd_sent = self.spd_hold
         self.last_send = now
+
+    def _send_attitude(self, il):
+        """ATTX1: to an inner loop that offers ``ATT``, the pitch and bank
+        our own laws command toward the targets just sent, every cycle: the
+        autopilot flies the flight director. The targets still go, so the
+        inner loop echoes what the command is for and the mode shown is
+        still the mode taken. With no command (an input lost, no ``TAS``)
+        none is sent: the inner loop disengages itself after
+        ``inner_loop.ATT_LOSS_S``, and that is an automatic disconnect."""
+        offer = il["ILCAPS"]
+        if self.fd_cmd is None or offer is None \
+                or inner_loop.ATTITUDE not in str(offer).split(","):
+            return
+        roll, pitch = self.fd_cmd
+        self._send(Target(inner_loop.ATTITUDE, (
+            max(-inner_loop.PITCH_MAX, min(inner_loop.PITCH_MAX, pitch)),
+            max(-inner_loop.BANK_MAX, min(inner_loop.BANK_MAX, roll)))))
 
     # ------------------------------------------------------------------
     # Verification: did the inner loop take it (section 7.1)
@@ -1248,7 +1318,9 @@ class Guidance(Adapter):
             return
         w = self.lat_watch
         if w is None or abs(laws.wrap180(w.deg - want)) > HDG_REWATCH_DEG:
-            self.lat_watch = Lateral(want, self._bank(inp), inp["TRACK"], now)
+            rate = self.roll_rate if self._rate_limited() else 0.0
+            self.lat_watch = Lateral(want, self._bank(inp), inp["TRACK"], now,
+                                     inp["ROLL"], rate)
             self.active["lat"] = False
             return
         w.target(want, now, moving_ok=self.lat in MOVING_TARGET_MODES)
@@ -1316,20 +1388,69 @@ class Guidance(Adapter):
     # ------------------------------------------------------------------
     def _fd_law(self, inp):
         """(roll, pitch) our own laws command toward the targets the inner
-        loop is, or would be, sent; None without the inputs to compute it."""
+        loop is, or would be, sent; None without the inputs to compute it.
+        The roll is the roll command, slewed (ROLLIN1)."""
         if not inp["ok"] or inp["TAS"] is None:
             return None
         lat, vert = self._lateral(inp), self._vertical(inp)
         if lat is None or vert is None:
             return None
-        deg, bank = lat.values
-        now_deg = inp["TRACK"]
-        if lat.verb == "HDG" and inp["HEAD"] is not None:
-            now_deg = laws.mag_to_true(inp["HEAD"], inp["MAGVAR"])
-        roll = laws.fd_roll(deg, now_deg, bank)
+        roll = self._wish(lat, inp)
+        if self.roll_ref is not None and self._rate_limited():
+            roll = self.roll_ref
         want = laws.rate_to_fly(vert.verb, vert.values, inp["ALT"], self.tau)
         pitch = laws.fd_pitch(inp["PITCH"], inp["VS"], want, inp["TAS"])
         return round(roll, 2), round(pitch, 2)
+
+    # ------------------------------------------------------------------
+    # The roll command (ROLLIN1)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _now_deg(verb, inp):
+        """The airplane's heading (true) for HDG, its track for TRK."""
+        if verb == "HDG" and inp["HEAD"] is not None:
+            return laws.mag_to_true(inp["HEAD"], inp["MAGVAR"])
+        return inp["TRACK"]
+
+    def _wish(self, lat, inp):
+        """The FD law's bank toward a lateral target, unslewed."""
+        deg, bank = lat.values
+        return laws.fd_roll(deg, self._now_deg(lat.verb, inp), bank)
+
+    def _rate_limited(self):
+        """LVL keeps the inner loop's full roll rate (4.6): it is the
+        recovery."""
+        return self.roll_rate > 0 and self.lat != "LVL"
+
+    def _roll(self, inp, now):
+        """Move the roll command toward the FD law's bank, at the roll rate
+        outside LVL. It starts at the airplane's bank."""
+        lat = self._lateral(inp)
+        if lat is None or inp["ROLL"] is None:
+            return
+        wish = self._wish(lat, inp)
+        if self.roll_ref is None:
+            self.roll_ref = float(inp["ROLL"])
+        elif not self._rate_limited():
+            self.roll_ref = wish
+        else:
+            dt = max(0.0, now - self.roll_at)
+            self.roll_ref = laws.slew(self.roll_ref, wish, self.roll_rate * dt)
+        self.roll_at = now
+
+    def _shape(self, t, inp):
+        """The lateral target as sent: shaped so the inner loop's bank moves
+        no faster than the roll command (``laws.shape_turn``), outside LVL."""
+        if not self._rate_limited() or not inp["ok"]:
+            return t
+        if self.roll_ref is None:
+            self.roll_ref, self.roll_at = float(inp["ROLL"]), self.clock()
+        now_deg = self._now_deg(t.verb, inp)
+        deg, bank = laws.shape_turn(t.values[0], t.values[1], now_deg, self.roll_ref,
+                                    self._wish(t, inp), self.roll_rate)
+        if (deg, bank) == (t.values[0] % 360.0, t.values[1]):
+            return t
+        return Target(t.verb, (round(deg, 1) % 360.0, bank))
 
     def _bars(self, il):
         """FDROLL and FDPITCH, every cycle, only from a fresh command: the

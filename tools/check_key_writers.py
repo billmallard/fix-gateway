@@ -1083,6 +1083,14 @@ def yaml_writes(path, catalog, rel):
                     if key in catalog:
                         out.append((k.start_mark.line + 1, key,
                                     "yaml:" + "/".join(trail[-2:] + [k.value])))
+        # An annunciate item's flag_key: the item writes that bool key, one
+        # per key a database variable stands for (FUELMM3, AER-8928).
+        if isinstance(node, yaml.ScalarNode) and trail[-1:] == ["flag_key"] \
+                and "annunciate" in rel:
+            for key in expand_variables(base, node.value):
+                if key in catalog:
+                    out.append((node.start_mark.line + 1, key,
+                                "yaml:" + "/".join(trail[-2:])))
     if root is not None:
         rec(root, [])
     return out

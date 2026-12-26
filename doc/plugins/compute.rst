@@ -74,6 +74,14 @@ Function catalog
 ``max``
     Largest of the ``inputs`` that have been written (e.g. hottest CHT).
 
+``fullest``
+    Which input is the fullest: the 1-based position in ``inputs`` of the
+    greatest value among those written, valid and above their own ``above``
+    aux point (default ``lowWarn``), or ``0`` when none is.  A tie goes to
+    the lower position; an input whose aux point is unset never counts.  The
+    shipped block writes ``FUELXFER`` over ``FUELQt``, the tank CAS names on
+    ``FUEL <n> LOW`` (FUELMM3, AER-8928).
+
 ``min``
     Smallest of the ``inputs``.  Unlike ``max``, it waits until every input
     has been written: the shipped ``NAV1GSV`` is ``min`` over ``NAV1DH`` and

@@ -65,6 +65,8 @@ class Fix(object):
         if "!" in r:
             return None, ""
         parts = r[2:].split(";")
+        if len(parts) < 2:  # run 2: a reply with no value field
+            return None, ""
         value = parts[1]
         flags = parts[2] if len(parts) > 2 else ""
         return value, "".join(c for c, b in zip(FLAGS, flags) if b == "1")

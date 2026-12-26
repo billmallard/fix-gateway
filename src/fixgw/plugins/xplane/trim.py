@@ -43,7 +43,8 @@ import time
 
 from fixgw.plugins.xplane.adapter import XplaneAdapter
 
-# First RREF request index; the other adapters' ranges are 2000-8000.
+# First RREF request index; the other adapters' ranges start at 2000 to 8000,
+# and 10000 (ap_off).
 TRIM_RREF_BASE = 9000
 
 # (key, dataref): X-Plane 12's DataRefs.txt gives each as a ratio, -1 to 1.

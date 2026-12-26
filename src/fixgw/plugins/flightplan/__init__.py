@@ -42,6 +42,7 @@ Config (``connections/flightplan.yaml``)::
       restore_delay: 2.0       # a commit or command inside it wins (BRF46)
       rate_hz: 5
       turn_bank_deg: 15.0      # fly-by turns (TURN1)
+      # roll_rate_dps: 5       # the roll-in lead; the preference by default (ROLLIN2)
       turn_rate_deg_s: 3.0     # hold turns
       terminal_nm: 30
       approach_ramp_nm: 2.0
@@ -78,6 +79,7 @@ import threading
 import time
 
 import fixgw.plugin as plugin
+import fixgw.roll_rate as roll_rate
 from fixgw import command_line, geo
 from fixgw.data_root import pack_path, pack_stamp
 from fixgw.plugins.flightplan import raim_predict
@@ -208,6 +210,8 @@ class MainThread(threading.Thread):
                 "approach_ramp_nm": cfg.get("approach_ramp_nm", 2.0),
                 "turn_rate_deg_s": cfg.get("turn_rate_deg_s", 3.0),
                 "turn_bank_deg": cfg.get("turn_bank_deg", 15.0),
+                # ROLLIN2: one rate with the guidance computer's roll
+                "roll_rate_dps": roll_rate.resolve(cfg, plugin.preferences, self.log, "flightplan"),
                 "alert_s": cfg.get("alert_s", 10.0),
                 "hal_nm": cfg.get("hal_nm", {"enr": 2.0, "term": 1.0, "lnav": 0.3}),
                 "obs_available": self.state_range_gap is None,
@@ -315,11 +319,13 @@ class MainThread(threading.Thread):
         # Direct-To. Gate on an actual write, not just "not old".
         self._position_seen = False
         # AER-4217: GPS_FIX_TYPE going "old" means two different things. If it
-        # has never been written this process, the installation has no
-        # fix-type source (the bench's X-Plane FMS) and the gate is skipped.
-        # If it was publishing and stopped, the receiver or its link is dead,
-        # and that is a failed input.
-        self._fix_type_seen = False
+        # reads never written, the installation has no fix-type source (the
+        # bench's X-Plane FMS) and the gate is skipped. If it was publishing
+        # and stopped, the receiver or its link is dead, and that is a failed
+        # input. The database's own written flag says which, not a latch
+        # here: compute's position select takes back a value no slot wrote
+        # (FIXLATCH1), and a latch would hold a test feed's one write as a
+        # dead receiver until a restart.
 
         # A flag change on FPLCMD is not a second command, and one on FPLSEQ
         # is not a commit: it would load whatever is half-staged in the slots
@@ -329,7 +335,6 @@ class MainThread(threading.Thread):
         self.channel.listen("FPLCMD", self._on_fplcmd)
         self.parent.db_callback_add("LAT", self._on_position)
         self.parent.db_callback_add("LONG", self._on_position)
-        self.parent.db_callback_add("GPS_FIX_TYPE", self._on_fix_type)
         if self.integrity_key:
             self.parent.db_callback_add(self.integrity_key, self._on_protection)
 
@@ -536,20 +541,12 @@ class MainThread(threading.Thread):
         self._last_update_time = now
         self._run_update_cycle(now)
 
-    def _on_fix_type(self, key, value, udata=None):
-        # Only a write is a fix-type source. The database also calls this
-        # when the key expires -- (value, annunciate, old=True, ...) -- and
-        # a never-written key expires about 3 s after startup, which would
-        # otherwise read as "was publishing and went silent" and fail every
-        # guidance output for good on an installation with no fix-type
-        # source (the bench's X-Plane FMS; AER-4464, after fix-gateway
-        # 21d06fa made every expiry notify).
-        if isinstance(value, tuple) and len(value) > 2 and value[2]:
-            return
-        self._fix_type_seen = True
-
     def _on_protection(self, key, value, udata=None):
-        # Only a write makes a protection-level source, as for the fix type.
+        # Only a write makes a protection-level source. The database also
+        # calls this when the key expires -- (value, annunciate, old=True,
+        # ...) -- and a never-written key expires about 3 s after startup,
+        # which would otherwise read as "was publishing and went silent"
+        # (AER-4464, after fix-gateway 21d06fa made every expiry notify).
         if isinstance(value, tuple) and len(value) > 2 and value[2]:
             return
         self._protection_seen = True
@@ -573,7 +570,7 @@ class MainThread(threading.Thread):
 
     def _read_integrity(self):
         fix_t = self._read_tuple("GPS_FIX_TYPE")
-        if fix_t[2] and not self._fix_type_seen:  # old -- never actively published (e.g. X-Plane's FMS)
+        if fix_t[2] and not self.parent.db_get_item("GPS_FIX_TYPE").written:  # old -- no source (X-Plane's FMS)
             fix_type_ok = None
         elif fix_t[2]:  # old -- was publishing and went silent (AER-4217)
             fix_type_ok = False

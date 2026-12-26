@@ -59,8 +59,9 @@ class FakeXPlane:
             if data and data[:4] == b"RREF" and len(data) == 413:
                 freq, index, dref = struct.unpack("<xxxxxii400s", data)
                 dref = dref.rstrip(b"\x00").decode()
-                # One dataref's, so an adapter's own subscriptions (the trim
-                # positions, on by default) do not count as re-sends.
+                # Only this test's dataref: the plugin's adapters (XPAPOFF1,
+                # and the trim positions, TRIMSRC1) subscribe their own on
+                # the same cadence.
                 if dref == DATAREF:
                     self.requests += 1
                 key = (addr, index)

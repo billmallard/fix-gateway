@@ -104,6 +104,7 @@ from fixgw import position
 from fixgw.fuel_tanks import UsableFuel
 from fixgw.plugins.xplane.adapter import Entry, OwnThread, udp
 from fixgw.plugins.xplane.adf import Adf
+from fixgw.plugins.xplane.apoff import ApOff
 from fixgw.plugins.xplane.audio import Audio, audio_enabled
 from fixgw.plugins.xplane.autopilot import Autopilot
 from fixgw.plugins.xplane.com import Com
@@ -123,6 +124,13 @@ ADAPTERS = [
     # X-Plane as the autopilot source (AFC2): requests to sim commands, state
     # and flight director back from its own RREF subscriptions.
     Entry("autopilot", udp(Autopilot)),
+    # X-Plane's own autopilot and flight director kept off while ours is
+    # engaged (XPAPOFF1). Baseline, no setting; never built with X-Plane as
+    # the autopilot source, so after that entry.
+    Entry("ap_off", lambda thread, block: ApOff(
+        thread.parent, thread._send_packet,
+        source=thread.autopilot is not None),
+        wanted=lambda block: True),
     # X-Plane as the ADF receiver (ADF1): the bearing with its flags, the
     # mode, and the frequency both ways.
     Entry("adf", udp(Adf)),

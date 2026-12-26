@@ -15,7 +15,8 @@ CI job; nothing here names ArduPilot (``tools/check_guidance_imports.py``).
 
 1. ``AP``: engaged in ``ROL`` and ``VS`` at the current rate, ``VSSEL`` synced
    (section 4.2, D2).
-2. ``HDG`` through two turns: the bug 90 deg right, then 120 deg left.
+2. ``HDG`` through two turns: the bug 90 deg right, then 120 deg left, each
+   rolled into and out of at the guidance computer's roll rate (ROLLIN1).
 3. ``ALT``: pressed 20 s into a ``VS`` -500 descent, it holds the altitude
    it had, to 10 ft, never ``ALTSEL``.
 4. ``VS`` +500 to an ``ALTSEL`` 500 ft up, with the capture (4.4): it starts
@@ -47,6 +48,7 @@ guidance plugin running on it, plus:
 """
 
 from fixgw.inner_loop import parse_target
+from fixgw.plugins.guidance import laws
 from tests.sitl import inner_loop_sequence as base
 from tests.sitl.inner_loop_sequence import FAIL, NOTE, PASS, VOID, wrap180  # noqa: F401
 
@@ -64,6 +66,12 @@ SHOWN_LAG_S = 0.5      # APENG true with ILENG not true: at most a tick or two
 MODE_LAG_S = 2.5        # a mode shown that the inner loop's target disagrees with
 TURNS = (90, -120)      # deg of bug, as SITLAP1's bench session
 BANK_EXPECT_S = 5.0     # 7.2: bank toward the target, half the limit, in 5 s
+# ROLLIN1 (fix-gateway#719): the roll rate, as the change over ROLL_WINDOW_S.
+# The command (ILROLL) leads the ramp by its limit's lead and a poll; the
+# airplane (ROLL) adds its own response.
+ROLL_WINDOW_S = 1.0
+ROLL_CMD_MAX_DPS = 1.5 * laws.ROLL_RATE_DPS
+ROLL_MAX_DPS = 2.0 * laws.ROLL_RATE_DPS
 ECHO_DEG = 1.0          # 7.1: an echo within 1 deg and 20 ft
 ECHO_FT = 20.0
 HEADING_S = 90.0        # a turn to on heading, within HEADING_DEG
@@ -94,6 +102,21 @@ LVL_BANK_DEG = 3.0      # 4.6: level is a bank under 3 deg
 LVL_FPM = 200.0
 LVL_WORSE_DEG = 10.0    # after LVL is taken, the bank never grows past this
 DISC_CLEAR_S = 8.0      # APDISC's pilot alert clears itself (pilot_disc_s 5)
+
+
+def roll_rate(samples, window=ROLL_WINDOW_S):
+    """The largest |change| per second of a bank over ``window`` or more, from
+    (t, deg) samples; None with no window's worth of them."""
+    worst, j = None, 0
+    for i, (t, deg) in enumerate(samples):
+        while j + 1 < i and t - samples[j + 1][0] >= window:
+            j += 1
+        t0, deg0 = samples[j]
+        if t - t0 < window or deg != deg or deg0 != deg0:
+            continue
+        rate = abs(deg - deg0) / (t - t0)
+        worst = rate if worst is None else max(worst, rate)
+    return None if worst is None else round(worst, 2)
 
 
 def synced(vssel, rates):
@@ -285,12 +308,19 @@ class Sequence(base.Sequence):
             sense = 1 if turn > 0 else -1
             # HEADBUG is magnetic, the inner loop's heading true (4.3).
             true_bug = (bug - self.num("MAGVAR")) % 360.0
-            echo = self.until(lambda: self.echo_hdg(true_bug), TAKE_S)
-            held = target(self.text("ILLAT"))
-            limit = held.values[1] if echo is not None else float("nan")
+            # The bank limit the mode flies at (4.3). ILLAT's limit is the
+            # roll-in's while it rolls in (ROLLIN1), so it is not read here.
+            limit = laws.bank_limit(self.num("TAS"))
+            rolls = []
+
+            def sample():
+                rolls.append((self.bus.now(), self.num("ROLL"), self.num("ILROLL")))
+
+            echo = self.until(lambda: self.echo_hdg(true_bug), TAKE_S, sample)
             self.check("%s: ILLAT is HDG %05.1f true" % (name, true_bug), echo is not None,
                        s=echo, ILLAT=self.text("ILLAT"))
-            banked = self.until(lambda: sense * self.num("ROLL") >= limit / 2.0, BANK_EXPECT_S)
+            banked = self.until(lambda: sense * self.num("ROLL") >= limit / 2.0, BANK_EXPECT_S,
+                                sample)
             self.check("%s: banks toward it, half the %.1f deg limit" % (name, limit),
                        banked is not None, s=banked, limit_s=BANK_EXPECT_S,
                        ROLL=self.num("ROLL"))
@@ -298,6 +328,7 @@ class Sequence(base.Sequence):
 
             def bound():
                 worst[0] = max(worst[0], abs(self.num("ROLL")))
+                sample()
 
             on = self.until(lambda: abs(wrap180(self.num("HEAD") - bug)) < HEADING_DEG
                             and abs(self.num("ROLL")) < HOLD_DEG, HEADING_S, bound)
@@ -306,6 +337,12 @@ class Sequence(base.Sequence):
                        ROLL=self.num("ROLL"))
             self.check("%s: bank never past the limit by 5 deg" % name,
                        worst[0] <= limit + 5.0, worst_deg=round(worst[0], 1), limit_deg=limit)
+            cmd = roll_rate([(t, c) for t, _r, c in rolls])
+            self.check("%s: commanded roll rate at most %g deg/s" % (name, ROLL_CMD_MAX_DPS),
+                       cmd is not None and cmd <= ROLL_CMD_MAX_DPS, worst_dps=cmd)
+            flown = roll_rate([(t, r) for t, r, _c in rolls])
+            self.check("%s: roll rate at most %g deg/s" % (name, ROLL_MAX_DPS),
+                       flown is not None and flown <= ROLL_MAX_DPS, worst_dps=flown)
             far = [0.0]
 
             def off():
