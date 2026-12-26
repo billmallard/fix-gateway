@@ -72,7 +72,7 @@ are sent none.
 ## The attitude keys (ATTSEAM1; proposed, not built)
 
 ATTSEAM1 (fix-gateway#757, `doc/flight_guidance.md` 3.6 and 9.11) moves the command off the `ATT`
-line into a float key per axis. **Neither key exists until Bill rules D10**; ATTKEYS1 builds them
+line into a float key per axis. **Bill ruled D10 yes on 2026-12-26**; neither key exists until ATTKEYS1 builds them
 and retires `ATT`.
 
 | Key | Type | tol (ms) | Writer | Meaning |
@@ -117,10 +117,9 @@ block (lines 656-700 at 9b44734); this document keeps no copy of it. The edits:
 - two new rows, `ILPCMD` and `ILRCMD`, each `writers: guidance` only;
 - the "Recorded here and not decided" note (1) on command loss, in the guidance-computer block
   (lines 742-751 at 9b44734): it gains the 0.3 s tol and `ATT_LOSS_S` 1.0 s on the two keys;
-- a frozen decision (g), in the words Bill rules on the D10 card: "The command is a float per axis
+- a frozen decision (g), in the words of the D10 card, accepted 2026-12-26: "The command is a float per axis
   with a tol, so its age is the database's; an axis is added as a key, never as a field in a line.
-  `ILTCMD` and `ILYCMD` are reserved for throttle and yaw (D9, D10)". If the card does not carry
-  those words, (g) is recorded under "not decided", not as frozen.
+  `ILTCMD` and `ILYCMD` are reserved for throttle and yaw (D9, D10)".
 
 ## One writer each
 
