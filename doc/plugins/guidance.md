@@ -325,8 +325,12 @@ speed decays. The protection bounds the vertical target, in `speed.py` and
   `TAS` against `GS` along `TRACK` (made magnetic) less a reference wind that
   follows `WINDSPD`/`WINDDIR` at 0.1 kt/s: the triangle computes its wind from
   `TAS`, so the live wind would absorb a pitot's error. The `AOA` source, with
-  `AOA`'s `0g` and `Stall` aux set, is Vs x sqrt(n / r), r the AOA's fraction
-  from zero lift to the stall. 15 kt (15%) apart for 2 s, no second source, or
+  `AOA`'s `0g` and `Stall` aux set by the owner, is Vs x sqrt(n / r), r the
+  AOA's fraction from zero lift to the stall. The package's own `0g` -1 and
+  `Stall` 15.5 (`default.ini`) are no one's airplane and count as unset, as
+  the shipped airspeeds do; the log says "AOA cross-check off". On the bench's
+  SR22 they put the AOA's speed more than 15% off at cruise, and the
+  protection stood in miscompare from the engage (AER-8909). 15 kt (15%) apart for 2 s, no second source, or
   no airspeed is `APSPD` 3, `AP SPD MISCOMPARE`, "Speed protection off: <why>",
   and the protection does nothing until the sources agree for 10 s. The band
   starts only when every source puts the speed in it, so a pitot reading low
