@@ -1,0 +1,358 @@
+{
+ "station": {
+  "id": "RZS",
+  "khz": 114900,
+  "lat": 34.50953333333333,
+  "lon": -119.7709888888889,
+  "decl": 14.0
+ },
+ "sync": [
+  {
+   "key": "NAV1CRS",
+   "panel": 88,
+   "xplane_after_panel": 88.0,
+   "to_sim": true,
+   "bus_held": true,
+   "sim_knob": 120,
+   "bus_after_knob": 120.0,
+   "from_sim": true
+  },
+  {
+   "key": "NAV2CRS",
+   "panel": 94,
+   "xplane_after_panel": 94.0,
+   "to_sim": true,
+   "bus_held": true,
+   "sim_knob": 130,
+   "bus_after_knob": 130.0,
+   "from_sim": true
+  },
+  {
+   "key": "HEADBUG",
+   "panel": 114,
+   "xplane_after_panel": 114.104,
+   "to_sim": true,
+   "bus_held": true,
+   "sim_knob": 140,
+   "bus_after_knob": 140.0,
+   "from_sim": true
+  },
+  {
+   "key": "ALTSEL",
+   "panel": 9000,
+   "xplane_after_panel": 9000.0,
+   "to_sim": true,
+   "bus_held": true,
+   "sim_knob": 7000,
+   "bus_after_knob": 7000.0,
+   "from_sim": true
+  },
+  {
+   "key": "VSSEL",
+   "panel": 500,
+   "xplane_after_panel": 500.0,
+   "to_sim": true,
+   "bus_held": true,
+   "sim_knob": -300,
+   "bus_after_knob": -300.0,
+   "from_sim": true
+  },
+  {
+   "key": "IASSEL",
+   "panel": 120,
+   "xplane_after_panel": 120.0,
+   "to_sim": true,
+   "bus_held": true,
+   "sim_knob": 105,
+   "bus_after_knob": 105.0,
+   "from_sim": true
+  },
+  {
+   "key": "BARO",
+   "panel": 30.12,
+   "xplane_after_panel": 30.12,
+   "to_sim": true,
+   "bus_held": true,
+   "sim_knob": 29.82,
+   "bus_after_knob": 29.81999969482422,
+   "from_sim": true
+  }
+ ],
+ "steps": [
+  {
+   "name": "both radios tuned to RZS",
+   "ok": true,
+   "t": 0.2,
+   "nav1": "114.9",
+   "nav2": "114.9",
+   "id1": "",
+   "id2": ""
+  },
+  {
+   "name": "each setting reaches X-Plane and comes back, X-Plane's autopilot off",
+   "ok": true,
+   "t": 15.1,
+   "table": {
+    "NAV1CRS": [
+     88,
+     88.0
+    ],
+    "NAV2CRS": [
+     94,
+     94.0
+    ],
+    "HEADBUG": [
+     114,
+     114.104
+    ],
+    "ALTSEL": [
+     9000,
+     9000.0
+    ],
+    "VSSEL": [
+     500,
+     500.0
+    ],
+    "IASSEL": [
+     120,
+     120.0
+    ],
+    "BARO": [
+     30.12,
+     30.12
+    ]
+   }
+  },
+  {
+   "name": "our autopilot flies HDG and ALT",
+   "ok": true,
+   "t": 26.6,
+   "aplat": "HDG",
+   "apvert": "ALT"
+  },
+  {
+   "name": "HEADBUG reaches X-Plane in flight",
+   "ok": true,
+   "t": 31.6,
+   "bug": 338,
+   "xplane": 338.0
+  },
+  {
+   "name": "BARO + 0.10 moves ALT",
+   "ok": true,
+   "t": 32.3,
+   "baro": [
+    29.92,
+    30.02
+   ],
+   "xplane_baro": 30.020000457763672,
+   "alt": [
+    7706.705078125,
+    7780.6923828125
+   ],
+   "d_alt": 74.0,
+   "d_talt": 9.3
+  },
+  {
+   "name": "NAV1 course sweep",
+   "ok": true,
+   "t": 93.4,
+   "n": 36,
+   "obs_reached": 36,
+   "side_ok": 36,
+   "tf_ok": 36,
+   "judged": 36,
+   "linear": 4,
+   "worst_cdi_err": 0.011
+  },
+  {
+   "name": "NAV2 course sweep",
+   "ok": true,
+   "t": 154.2,
+   "n": 36,
+   "obs_reached": 36,
+   "side_ok": 36,
+   "tf_ok": 36,
+   "judged": 36,
+   "linear": 4,
+   "worst_cdi_err": 0.012
+  },
+  {
+   "name": "the station crossed: TO goes FROM",
+   "ok": true,
+   "t": 315.5,
+   "course": 42,
+   "min_nm": 0.1,
+   "flip_nm": 0.15,
+   "flip_radial": 358.8
+  },
+  {
+   "name": "radial 042 outbound: FROM, the needle centred",
+   "ok": true,
+   "t": 556.1,
+   "phase": "outbound",
+   "course": 42,
+   "samples": 60,
+   "tf_ok": 60,
+   "side_ok": 60,
+   "worst_cdi": 0.05177000164985657,
+   "worst_cdi_err": 0.014
+  },
+  {
+   "name": "radial 042 inbound (course 222): TO, the needle centred",
+   "ok": true,
+   "t": 856.6,
+   "phase": "inbound",
+   "course": 222,
+   "samples": 55,
+   "tf_ok": 55,
+   "side_ok": 55,
+   "worst_cdi": 0.2802104711532593,
+   "worst_cdi_err": 0.018
+  },
+  {
+   "name": "X-Plane's autopilot never came on",
+   "ok": true,
+   "t": 856.6
+  }
+ ],
+ "sweeps": {
+  "NAV1": {
+   "n": 36,
+   "obs_reached": 36,
+   "side_ok": 36,
+   "tf_ok": 36,
+   "judged": 36,
+   "linear": 4,
+   "worst_cdi_err": 0.011
+  },
+  "NAV2": {
+   "n": 36,
+   "obs_reached": 36,
+   "side_ok": 36,
+   "tf_ok": 36,
+   "judged": 36,
+   "linear": 4,
+   "worst_cdi_err": 0.012
+  }
+ },
+ "radials": [
+  {
+   "phase": "outbound",
+   "course": 42,
+   "samples": 60,
+   "tf_ok": 60,
+   "side_ok": 60,
+   "worst_cdi": 0.05177000164985657,
+   "worst_cdi_err": 0.014
+  },
+  {
+   "phase": "inbound",
+   "course": 222,
+   "samples": 55,
+   "tf_ok": 55,
+   "side_ok": 55,
+   "worst_cdi": 0.2802104711532593,
+   "worst_cdi_err": 0.018
+  }
+ ],
+ "crossing": {
+  "course": 42,
+  "min_nm": 0.1,
+  "flip": {
+   "t": 314.7,
+   "radio": 1,
+   "course": 42,
+   "lat": 34.51194763183594,
+   "lon": -119.77032470703125,
+   "nm": 0.15,
+   "radial": 358.8,
+   "want_dev_deg": 43.2,
+   "want_cdi": 1.0,
+   "cdi": 1.0,
+   "xp_hdef": 2.5,
+   "want_tf": 2,
+   "tf": 2.0,
+   "xp_obs": 42.0,
+   "abeam": false,
+   "judged": false,
+   "side_ok": true,
+   "tf_ok": true,
+   "cdi_err": null,
+   "phase": "crossing"
+  }
+ },
+ "frames": [
+  {
+   "name": "hold_table",
+   "t": 16.3,
+   "ok": true
+  },
+  {
+   "name": "sweep_nav1_000",
+   "t": 34.9,
+   "ok": true
+  },
+  {
+   "name": "sweep_nav1_090",
+   "t": 50.1,
+   "ok": true
+  },
+  {
+   "name": "sweep_nav1_180",
+   "t": 65.1,
+   "ok": true
+  },
+  {
+   "name": "sweep_nav1_270",
+   "t": 80.3,
+   "ok": true
+  },
+  {
+   "name": "sweep_nav2_000",
+   "t": 95.4,
+   "ok": true
+  },
+  {
+   "name": "sweep_nav2_090",
+   "t": 110.5,
+   "ok": true
+  },
+  {
+   "name": "sweep_nav2_180",
+   "t": 125.7,
+   "ok": true
+  },
+  {
+   "name": "sweep_nav2_270",
+   "t": 140.9,
+   "ok": true
+  },
+  {
+   "name": "after_crossing",
+   "t": 315.5,
+   "ok": true
+  },
+  {
+   "name": "outbound",
+   "t": 556.1,
+   "ok": true
+  },
+  {
+   "name": "inbound",
+   "t": 856.6,
+   "ok": true
+  }
+ ],
+ "ap_never_on": true,
+ "status": {
+  "mode": "ours",
+  "position": "ours",
+  "session": "194c0ac733d5",
+  "sitl": true,
+  "params": true,
+  "bridge": "open",
+  "bridge_bytes": 1608778,
+  "t": 1798262916.5770128
+ }
+}
