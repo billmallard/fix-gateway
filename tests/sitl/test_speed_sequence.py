@@ -2,7 +2,10 @@
 inner loop with its speed model: the half that needs no simulator. The CI job
 flies the same sequence on ArduPlane SITL.
 """
-from fixgw.plugins.guidance import computer
+import copy
+
+from fixgw.plugins.guidance import computer, monitor
+from tests.sitl import run
 from tests.sitl import speed_sequence as seq
 from tests.sitl.standin_bus import StandInBus
 
@@ -37,3 +40,47 @@ def test_without_the_protection_the_recovery_fails(database, monkeypatch):
     results, _bus = fly()
     bad = failed(results)
     assert "VS +800 at 25%: AP MIN SPEED, and the protection holding" in bad
+
+
+def test_a_disconnect_in_the_hold_fails_it(database, monkeypatch):
+    """AP LIMIT on the way down hands the airplane to the inner loop's own
+    mode, and the FMA stays as it was: the hold says the autopilot went."""
+    monkeypatch.setattr(monitor, "ENVELOPE_PITCH_DEG", 0.5)
+    results, bus = fly()
+    off = [n for n in failed(results) if n.endswith("the autopilot engaged throughout")]
+    assert off, "\n".join(bus.lines)
+    gone = [r for r in results if r["name"] == off[0]][0]
+    assert "AP LIMIT" in gone["APMSG"][0]
+
+
+SITL_KNOWN = run.KNOWN_FAILURES[("speed", "sitl")]
+DIP = "ALT at idle: IAS never more than 5 kt under the minimum for 45 s"
+END = "ALT at idle: IAS within 3 kt of the minimum at the end"
+MISTRACK = "ALT at idle: no AP MISTRACK"
+OFF = "ALT at idle: the autopilot engaged throughout"
+
+
+def sitl_outcome(results, failing):
+    """The stand-in's checks, with those SITL fails failed."""
+    out = copy.deepcopy(results)
+    for r in out:
+        if r["name"] in failing:
+            r["result"] = seq.FAIL
+    return out
+
+
+def test_both_sitl_outcomes_of_the_idle_cut_are_known(database):
+    """SITL's plane at idle, nose on ArduPlane's pitch limit, glides under its
+    minimum. AP LIMIT disconnects it (most CI runs) or it stays coupled at 28 kt
+    with an ALT mistrack (the 2026-12-26 dev runs): both read ``known``, and
+    nothing else is excused."""
+    results, _bus = fly()
+    names = [r["name"] for r in results]
+    for failing in ((DIP, OFF), (DIP, END, MISTRACK)):
+        assert set(failing) <= set(names)
+        marked = run.mark_known(sitl_outcome(results, failing), SITL_KNOWN, seq.FAIL)
+        assert seq.verdict(marked) == seq.PASS
+        assert sorted(r["name"] for r in marked if r["result"] == run.KNOWN) == sorted(failing)
+    marked = run.mark_known(sitl_outcome(results, (DIP, "ALT at idle: the FMA still ALT")),
+                            SITL_KNOWN, seq.FAIL)
+    assert failed(marked) == ["ALT at idle: the FMA still ALT"]
