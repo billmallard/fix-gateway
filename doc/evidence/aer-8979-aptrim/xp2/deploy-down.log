@@ -1,0 +1,121 @@
+########## BENCH DEPLOY (run, bench=beelink) -- beelinkpyefis 2026-12-26T10:34:30Z ##########
+  bench lock: held by AVIONICS (flock, waited up to 900s)
+
+=== preconditions ===
+  pyEfis: branch=aer-8978/navcrs1-radio-course dirty=0
+  WARNING: pyEfis is on 'aer-8978/navcrs1-radio-course', expected 'dev'
+  fix-gateway: branch=aer-8979/ap-trim-caution dirty=0
+  WARNING: fix-gateway is on 'aer-8979/ap-trim-caution', expected 'dev'
+  makerplane-data: branch=dev dirty=0
+
+=== staging: fix-gateway -> dev ===
+  checked out dev @ f82b6a8b
+  repairing remote.origin.fetch (full branch tracking)
+  git fetch origin verified working
+  clearing claim: AVIONICS held fix-gateway@aer-8979/ap-trim-caution since 2026-12-26T10:29:00Z
+
+==================================================================
+STAGED FOR REVIEW: pyEfis is on 'aer-8978/navcrs1-radio-course' @ 7ceab78e -- NOT dev
+This is a PR under review, not the mainline. Run --restore when done.
+==================================================================
+
+=== incoming ===
+  pyEfis: FROZEN on 'aer-8978/navcrs1-radio-course' @ 7ceab78 (staged review; origin's head is now 30e696e -- restage to take it)
+  fix-gateway: behind=0
+  makerplane-data: behind=0
+
+=== pull ===
+  pyEfis: 7ceab78e (frozen on 'aer-8978/navcrs1-radio-course' -- not pulled)
+  Already up to date.
+  fix-gateway: f82b6a8b -> f82b6a8b
+  Already up to date.
+  makerplane-data: 655a141 -> 655a141
+
+=== fixgw config drift (active /home/pyefis/makerplane/fixgw/config vs checkout) ===
+  REFRESHED: database.yaml (active 1981-02-03 was an older committed version, no bench-only
+             lines) -> checkout 5a9a0b8c; backup database.yaml.bak-benchdeploy-20261226T103432Z
+  REFRESHED: database/fuel.yaml (active 1981-02-03 was an older committed version, no bench-only
+             lines) -> checkout 6e85150e; backup fuel.yaml.bak-benchdeploy-20261226T103432Z
+  REFRESHED: database/guidance.yaml (active 1981-02-03 was an older committed version, no bench-only
+             lines) -> checkout 00c17d33; backup guidance.yaml.bak-benchdeploy-20261226T103432Z
+  REFRESHED: database/inner_loop.yaml (active 1981-02-03 was an older committed version, no bench-only
+             lines) -> checkout b1256dd7; backup inner_loop.yaml.bak-benchdeploy-20261226T103432Z
+  REFRESHED: database/variables.yaml (active 1981-02-03 was an older committed version, no bench-only
+             lines) -> checkout e7e97343; backup variables.yaml.bak-benchdeploy-20261226T103432Z
+  LOCAL EDITS: connections/aircraft_page.yaml (active 2026-12-16, checkout 66ccc6d0) has 1 bench-only line(s);
+               report-only, NOT touched:
+      +   allow: ["10.110.10.0/24"]  # Beelink bench: lab VLAN only (2026-12-15)
+  REFRESHED: connections/cas.yaml (active 1981-02-03 was an older committed version, no bench-only
+             lines) -> checkout 190df723; backup cas.yaml.bak-benchdeploy-20261226T103432Z
+  REFRESHED: connections/flightplan.yaml (active 1981-02-03 was an older committed version, no bench-only
+             lines) -> checkout 932d429c; backup flightplan.yaml.bak-benchdeploy-20261226T103432Z
+  REFRESHED: connections/fuel.yaml (active 1981-02-03 was an older committed version, no bench-only
+             lines) -> checkout 2e6ee80b; backup fuel.yaml.bak-benchdeploy-20261226T103432Z
+  REFRESHED: connections/guidance.yaml (active 1981-02-03 was an older committed version, no bench-only
+             lines) -> checkout 4992f46a; backup guidance.yaml.bak-benchdeploy-20261226T103432Z
+  BEHIND THE CHECKOUT: default.yaml (active 2026-12-21, checkout 5a9a0b8c) lacks 2 line(s) the
+               checkout has, keeps 0 it dropped, and has 1 bench-only
+               line(s); report-only, NOT touched:
+      - missing, added by 43faebf8 tfcnet: internet traffic from adsb.fi (adsb.lol backup) into th...:
+      -   - TFCNET_CONFIG
+      - missing, added by 5a9a0b8c host_health: the display computer's temperature, fan and heat s...:
+      -   - HOST_HEALTH_CONFIG
+      + bench-only (no committed version has it):
+      +    - "{CONFIG}/init_data/aircraft.ini"
+  differs: init_data/custom.ini (site-local by design -- expected, never touched)
+  REFRESHED: preferences.yaml (active 1981-02-03 was an older committed version, no bench-only
+             lines) -> checkout 5a9a0b8c; backup preferences.yaml.bak-benchdeploy-20261226T103432Z
+  differs: preferences.yaml.custom (site-local by design -- expected, never touched)
+  -> anything above not marked REFRESHED was left alone for a person: back it
+     up, reconcile the bench-only lines, copy, restart fixgw and pyEfis.
+  -> BEHIND THE CHECKOUT: default.yaml. The bench runs without the lines marked -
+     and with those marked !. Back the file up, copy the checkout's over it,
+     re-apply the + lines, restart fixgw (bench_deploy.md, fixgw config drift).
+
+=== navdata update ===
+  pyefis-data: BENCH UNIT: bench_auto_accept is on in ~/.makerplane/pyefis/data.yaml; `update` and `import` accept the software notice automatically and record it as a bench accept (an explicit `accept` still asks, and records a person's accept). This must never be set on an aircraft.
+    airports-conus         current            2613
+    airspace-conus         current            2613
+    highways-conus         current            2026q3r1
+    navaids-conus          current            2613
+    obstacles-conus        current            261126
+    procedures-conus       current            2613
+    terrain-mosaic         current            2024edr5
+    terrain-us-central     current            2024edr5
+    terrain-us-east        current            2024edr5
+    terrain-us-south       current            2024edr5
+    terrain-us-west        current            2024edr5
+    water-na               current            2026q4r2
+  VERDICT: ok
+
+=== restart ===
+  fixgw config refreshed (above) -> restarting fixgw.service (system unit)
+  capture-service code unchanged ->
+  leaving svs-capture.service alone (QA's render tier)
+  pyEfis frozen, but fixgw restarted under it -> restarting pyEfis on its staged SHA
+  pyefis.service restarted; settling...
+
+=== verify ===
+  pyefis.service: active
+  fixgw.service:  active
+  svs-capture:    active (not restarted)
+  no tracebacks or missing-screen errors in the last 90s (328 journal lines read)
+  booted screen:  PFD (journal 'data-status: booting')
+  banner frame (x11grab, 9 s after restart): ~/bench-deploy-banner.png (351483 bytes)
+  flight frame (x11grab, banner cleared):   ~/bench-deploy-flight.png (326121 bytes)
+  the frames differ (the banner cleared on its own) -- look at the flight frame
+  before saying what renders
+  app-started grab (SIGUSR1, GL panel blank): ~/bench-deploy-shot.png (342259 bytes)
+  WARNING: the glass changed across the SIGUSR1 grab -- look at
+  ~/bench-deploy-after.png; a black attitude panel is pyEfis#360 (restart pyEfis)
+
+=== fixgw plugins (journal of the running fixgw process) ===
+  pid 2742966, up since 2026-12-26T10:34:41Z: 6 of its journal lines read (16 for the unit)
+  OK: no plugin start failure, traceback or KeyError in this fixgw process
+
+=== heads now ===
+  pyEfis: branch=aer-8978/navcrs1-radio-course 7ceab78e nav_radio: the course through the one heading formatter, north 360 (NAVCRS1)
+  fix-gateway: branch=dev f82b6a8b Merge pull request #702 from billmallard/aer-8907/ilcaps2-heartbeat
+  makerplane-data: branch=dev 655a141 Merge pull request #479 from billmallard/aer-8968/fuelimb1-design-record
+
+OK: beelink STAGED on 'aer-8978/navcrs1-radio-course', pyEfis rendering; fixgw config BEHIND THE CHECKOUT: default.yaml. Not dev -- run --restore when review is done.

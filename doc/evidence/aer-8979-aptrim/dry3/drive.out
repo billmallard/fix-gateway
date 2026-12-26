@@ -1,0 +1,79 @@
+10:47:08Z     0.0 ok: APCAPS offers AP | ('False', '', '', '0', '0.0', '', 'in')
+10:47:08Z     0.0 EVENT cas.yaml {'aptrim_lines': False}
+10:47:08Z     0.2 ok: X-Plane answers RREF | ('False', '', '', '0', '0.0', '', 'in')
+10:47:08Z     0.2 HEAD: HEADBUG = 90
+10:47:08Z     0.2 HEAD: ALTSEL = 8000
+10:47:08Z     0.2 READY: release the bench hold, then touch /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8979-notes/dry3/run/GO
+10:47:16Z     8.0 GO
+10:47:16Z     8.0 THROTTLE: 0.75, mixture 1.0, every second
+10:47:31Z    23.1 TIMEOUT: the sim runs | ('False', '', '', '0', '0.0', '', 'in')
+10:47:33Z    25.1 ok: APCAPS offers AP, steady | ('False', '', '', '0', '0.0', '', 'in')
+10:47:33Z    25.1 ok: AP on APCMD (no panel) | ('True', 'ROL', 'VS', '0', '0.0', '', 'in')
+10:47:33Z    25.1 ok: AP engaged | ('True', 'ROL', 'VS', '0', '0.0', '', 'in')
+10:47:33Z    25.1 HEAD: HEADBUG = 90
+10:47:33Z    25.1 HEAD: ALTSEL = 8000
+10:47:34Z    26.1 ok: HDG on APCMD (no panel) | ('True', 'HDG', 'VS', '0', '-60.0', '', 'in')
+10:47:34Z    26.1 ok: ALT on APCMD (no panel) | ('True', 'HDG', 'ALT', '0', '-60.0', '', 'in')
+10:47:34Z    26.1 ok: HDG and ALT | ('True', 'HDG', 'ALT', '0', '-60.0', '', 'in')
+10:47:34Z    26.1 STEP AP, HDG, ALT on the Tessera ok {'mode': ('True', 'HDG', 'ALT', '0', '-60.0', '', 'in')}
+10:47:39Z    31.1 ok: ALT settled | ('True', 'HDG', 'ALT', '0', '-60.0', '', 'in')
+10:47:39Z    31.1 EVENT before trimming {'trim': 0.6, 'effort': -60.0}
+10:48:05Z    56.9 ok: effort inside 3% | ('True', 'HDG', 'ALT', '0', '-2.4', '', 'in')
+10:48:20Z    72.1 ok: in trim: no AP TRIM for 15 s | ('True', 'HDG', 'ALT', '0', '-2.4', '', 'in')
+10:48:20Z    72.1 STEP 1. in trim, no AP TRIM ok {'trim': 0.12, 'effort': -2.4}
+10:48:20Z    72.1 TRIM up: ratio 0.120, ILPEFF -2.4, APTRIM 0
+10:48:21Z    73.1 TRIM up: ratio 0.310, ILPEFF -25.2, APTRIM 0
+10:48:22Z    73.8 ok: trim run nose up | trim 0.450 effort -42.0 ('True', 'HDG', 'ALT', '0', '-42.0', '', 'in')
+10:48:22Z    73.8 EVENT trim run done {'trim': 0.45, 'effort': -42.0, 'presses': 33, 'by': 'cmnd'}
+10:48:32Z    84.6 ok: AP TRIM, trim nose down | ('True', 'HDG', 'ALT', '2', '-42.0', '', 'in')
+10:48:32Z    84.6 ok: AP TRIM on the CAS list | ('True', 'HDG', 'ALT', '2', '-42.0', '', 'in')
+10:48:32Z    84.6 STEP 2. a trim run nose up raises AP TRIM, TRIM NOSE DOWN ok {'s_from_run': 12.5, 'msg': '', 'cas': [('APTRIMDN', 'AP TRIM', 'TRIM NOSE DOWN')], 'effort': -42.0, 'engaged': 'True'}
+10:48:32Z    84.6 EVENT trimming by the caution {'every_s': 0.05}
+10:48:32Z    84.6 TRIM down: ratio 0.450, ILPEFF -42.0, APTRIM 2
+10:48:33Z    85.6 TRIM down: ratio 0.250, ILPEFF -19.2, APTRIM 2
+10:48:34Z    86.6 ok: trimmed nose down until AP TRIM goes out | trim 0.070 effort 4.8 ('True', 'HDG', 'ALT', '0', '4.8', '', 'in')
+10:48:34Z    86.6 ok: off the CAS list | ('True', 'HDG', 'ALT', '0', '4.8', '', 'in')
+10:49:04Z   116.6 ok: nothing rises the other way for 30 s | ('True', 'HDG', 'ALT', '0', '4.8', '', 'in')
+10:49:04Z   116.6 STEP 3. trimming clears it ok {'s': 32.0, 'effort_at_clear': 4.8, 'trim': 0.06, 'engaged': 'True'}
+10:49:09Z   121.7 ok: ALT settled again | ('True', 'HDG', 'ALT', '0', '4.8', '', 'in')
+10:49:12Z   124.7 ok: AP on APCMD (no panel) | ('False', '', '', '0', '4.8', '', 'in')
+10:49:12Z   124.7 ok: disconnected | ('False', '', '', '0', '4.8', '', 'in')
+10:49:20Z   132.7 RELEASE after AP TRIM cleared {'label': 'after AP TRIM cleared', 'effort_pct': 4.8, 'trim_ratio': 0.06, 'pitch_before': 0.0, 'max_rise_8s': 0.0, 'max_rise_1s': 0.0, 'max_rise_2s': 0.0, 'src': 'PILOT', 'disconnected': True}
+10:49:20Z   132.7 STEP 4. a disconnect after it clears causes no pitch-up ok {'max_rise_8s': 0.0, 'effort': 4.8}
+10:49:22Z   134.7 ok: APCAPS offers AP, steady | ('False', '', '', '0', '0.0', '', 'in')
+10:49:23Z   134.8 ok: AP on APCMD (no panel) | ('True', 'ROL', 'VS', '0', '0.0', '', 'in')
+10:49:23Z   134.8 ok: AP engaged | ('True', 'ROL', 'VS', '0', '0.0', '', 'in')
+10:49:23Z   134.8 HEAD: HEADBUG = 90
+10:49:23Z   134.8 HEAD: ALTSEL = 8000
+10:49:24Z   135.8 ok: HDG on APCMD (no panel) | ('True', 'HDG', 'VS', '0', '4.8', '', 'in')
+10:49:24Z   135.8 ok: ALT on APCMD (no panel) | ('True', 'HDG', 'ALT', '0', '4.8', '', 'in')
+10:49:24Z   135.8 ok: HDG and ALT | ('True', 'HDG', 'ALT', '0', '4.8', '', 'in')
+10:49:29Z   140.8 ok: ALT settled after re-engage | ('True', 'HDG', 'ALT', '0', '4.8', '', 'in')
+10:49:29Z   140.8 TRIM up: ratio 0.060, ILPEFF 4.8, APTRIM 0
+10:49:30Z   141.8 TRIM up: ratio 0.260, ILPEFF -19.2, APTRIM 0
+10:49:31Z   142.7 ok: trim run nose up again | trim 0.440 effort -40.8 ('True', 'HDG', 'ALT', '0', '-40.8', '', 'in')
+10:49:42Z   154.1 ok: AP TRIM again | ('True', 'HDG', 'ALT', '2', '-40.8', '', 'in')
+10:50:16Z   188.3 ok: nothing rises the other way for 30 s | ('True', 'HDG', 'ALT', '0', '-0.9', '', 'in')
+10:50:16Z   188.3 STEP 3b. a brisk trim run clears it near zero, no hunting ok {'effort_at_clear': -0.9, 's': 34.1, 'trim': 0.108}
+10:50:19Z   191.3 ok: effort inside 3% | ('True', 'HDG', 'ALT', '0', '-0.9', '', 'in')
+10:50:24Z   196.3 ok: ALT settled before step 5 | ('True', 'HDG', 'ALT', '0', '-0.9', '', 'in')
+10:50:24Z   196.3 TRIM up: ratio 0.108, ILPEFF -0.9, APTRIM 0
+10:50:25Z   197.5 TRIM up: ratio 0.148, ILPEFF -5.7, APTRIM 0
+10:50:27Z   198.7 TRIM up: ratio 0.188, ILPEFF -10.5, APTRIM 0
+10:50:28Z   199.9 TRIM up: ratio 0.228, ILPEFF -15.3, APTRIM 0
+10:50:29Z   201.1 ok: trimmed to 20% nose down | trim 0.268 effort -20.1 ('True', 'HDG', 'ALT', '0', '-20.1', '', 'in')
+10:50:32Z   204.2 ok: AP on APCMD (no panel) | ('False', '', '', '0', '-20.1', '', 'in')
+10:50:32Z   204.2 ok: disconnected | ('False', '', '', '0', '-20.1', '', 'in')
+10:50:40Z   212.2 RELEASE at the raise limit, unannounced {'label': 'at the raise limit, unannounced', 'effort_pct': -20.1, 'trim_ratio': 0.268, 'pitch_before': 0.0, 'max_rise_8s': 10.07, 'max_rise_1s': 8.34, 'max_rise_2s': 10.07, 'src': 'PILOT', 'disconnected': True}
+10:50:40Z   212.4 STEP 5. a release at the raise limit: at most 5 deg in 2 s FAILED {'max_rise_1s': 8.34, 'max_rise_2s': 10.07, 'max_rise_8s': 10.07, 'effort': -20.1, 'aptrim_at_release': '0'}
+10:50:42Z   214.4 ok: APCAPS offers AP, steady | ('False', '', '', '0', '0.0', '', 'in')
+10:50:42Z   214.4 ok: LVL on APCMD (no panel) | ('True', 'LVL', 'LVL', '0', '0.0', '', 'in')
+10:50:42Z   214.4 ok: AP engaged | ('True', 'LVL', 'LVL', '0', '0.0', '', 'in')
+10:50:45Z   217.4 ok: LVL level | ('True', 'LVL', 'LVL', '0', '-20.1', '', 'in')
+10:50:45Z   217.4 HEAD: HEADBUG = 90
+10:50:45Z   217.4 HEAD: ALTSEL = 8000
+10:50:46Z   218.4 ok: HDG on APCMD (no panel) | ('True', 'HDG', 'LVL', '0', '-20.1', '', 'in')
+10:50:46Z   218.4 ok: ALT on APCMD (no panel) | ('True', 'HDG', 'ALT', '0', '-20.1', '', 'in')
+10:50:46Z   218.4 ok: HDG and ALT | ('True', 'HDG', 'ALT', '0', '-20.1', '', 'in')
+10:50:59Z   231.0 ok: effort inside 3% | ('True', 'HDG', 'ALT', '0', '-2.1', '', 'in')
+10:50:59Z   231.0 summary: {"steps": [{"name": "AP, HDG, ALT on the Tessera", "ok": true, "t": 26.1, "mode": ["True", "HDG", "ALT", "0", "-60.0", "", "in"]}, {"name": "1. in trim, no AP TRIM", "ok": true, "t": 72.1, "trim": 0.12, "effort": -2.4}, {"name": "2. a trim run nose up raises AP TRIM, TRIM NOSE DOWN", "ok": true, "t": 84.6, "s_from_run": 12.5, "msg": "", "cas": [["APTRIMDN", "AP TRIM", "TRIM NOSE DOWN"]], "effort": -42.0, "engaged": "True"}, {"name": "3. trimming clears it", "ok": true, "t": 116.6, "s": 32.0, "effort_at_clear": 4.8, "trim": 0.06, "engaged": "True"}, {"name": "4. a disconnect after it clears causes no pitch-up", "ok": true, "t": 132.7, "max_rise_8s": 0.0, "effort": 4.8}, {"name": "3b. a brisk trim run clears it near zero, no hunting", "ok": true, "t": 188.3, "effort_at_clear": -0.9, "s": 34.1, "trim": 0.108}, {"name": "5. a release at the raise limit: at most 5 deg in 2 s", "ok": false, "t": 212.4, "max_rise_1s": 8.34, "max_rise_2s": 10.07, "max_rise_8s": 10.07, "effort": -20.1, "aptrim_at_release": "0"}], "events": [{"name": "cas.yaml", "t": 0.0, "aptrim_lines": false}, {"name": "before trimming", "t": 31.1, "trim": 0.6, "effort": -60.0}, {"name": "trim run done", "t": 73.8, "trim": 0.45, "effort": -42.0, "presses": 33, "by": "cmnd"}, {"name": "trimming by the caution", "t": 84.6, "every_s": 0.05}], "frames": [], "clutch": {"clutch": "in"}, "status": {}}

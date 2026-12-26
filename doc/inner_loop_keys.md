@@ -24,6 +24,7 @@ autopilot.
 | `ILMSG` | str | 2000 | the inner loop | Why it is not flying our targets, or `""`; 64 characters at most |
 | `ILAROLL`, `ILAPITCH` | float | 1000 | the inner loop | Its own estimate of the bank and pitch, deg, in the sense of `ROLL` and `PITCH`; never written before its first reading (FGCMON) |
 | `ILDATUM` | float | 1000 | the inner loop | How far its datum offset (section 3.1) has drifted since it last stepped, or the last reading is from it, ft; 0 on the pilot's own datum (FGCMON) |
+| `ILPEFF` | float | 1000 | the inner loop | The pitch effort it is holding, percent of its pitch servo's travel from the servo's trim position, nose up positive, -100 to 100; never written by an inner loop that cannot sense it (APTRIM1) |
 
 Units at the boundary: headings are **true** (the guidance computer converts the
 pilot's magnetic bug with `MAGVAR`); altitudes are the pilot's **indicated**
@@ -41,6 +42,16 @@ every 0.5 s while engaged. An inner loop that is engaged, or asked to engage, an
 hears no `ILCMD` for `COMMAND_LOSS_S` (2 s) disengages itself, with "Commands
 stopped" on `ILMSG`: the bench's stand-in for the clutch driver's release when
 commands stop (`doc/flight_guidance.md` 9.5).
+
+**The pitch effort** (APTRIM1, section 9.9). `ILPEFF` is what a release would let
+go: the guidance computer raises `AP TRIM` from it. The MAVLink role writes
+ArduPlane's elevator output (`SERVOn_FUNCTION` 19, the lowest such output, from
+`SERVO_OUTPUT_RAW` at 5 Hz) as a percent of its travel from `SERVOn_TRIM` toward
+`SERVOn_MAX` or `SERVOn_MIN`, the sign flipped by `SERVOn_REVERSED`, so its sign is
+ArduPlane's own, nose up positive. A controller with no output 19 (elevons, a
+V-tail) writes none and logs that there is no `AP TRIM`. On an aircraft the same
+key carries the pitch servo's current or the strain on its link, scaled to the same
+range by whatever senses it (FGCDISC).
 
 **The echo** (section 7.1). `ILVERT` from the MAVLink role is ArduPlane's own
 altitude target read back (`GLOBAL_POSITION_INT.alt` + `NAV_CONTROLLER_OUTPUT.alt_error`):
@@ -126,3 +137,21 @@ before it lands.
 > reads these keys. (f) The ArduPlane implementation refuses to run while the
 > controller has a throttle output: the pilot owns the throttle (BRF33 3.4, 4.7).
 > FGC1 counts motor, ignition and starter outputs as throttle outputs too.
+
+## Proposed roadmap 9.1 amendment: `ILPEFF` (APTRIM1)
+
+For the same block. Architecture lands it (ORG-019); the key does not merge before.
+
+> **Amendment, APTRIM1 (fix-gateway#718, AER-8979).** Mints `ILPEFF`, internal to the
+> autopilot: the pitch effort the inner loop is holding.
+>
+> | Key | Meaning | Writer / derivation |
+> |---|---|---|
+> | `ILPEFF` | `float` %, the pitch effort the inner loop is holding: percent of its pitch servo's travel from the servo's trim position, nose up positive, -100 to 100; tol 1000; never written by an inner loop that cannot sense it | the inner loop only: `mavlink` with `inner_loop: true` (ArduPlane's elevator output, `SERVO_OUTPUT_RAW`, scaled by the output's `MIN`, `TRIM`, `MAX` and `REVERSED`); on an aircraft, the servo's current or link strain on the same scale (FGCDISC) |
+>
+> **Frozen decisions:** (g) Out-of-trim is sensed, not trimmed away: Bill's decision
+> D8, 2026-12-25 (fix-gateway#718), BRF33 section 9.9. The guidance computer reads
+> `ILPEFF` and writes the verdict `APTRIM`; the inner loop reports a value, never a
+> verdict (as `ILAROLL`, `ILAPITCH`, `ILDATUM`). (h) The sign is the controller's own
+> scaled output, nose up positive, so the guidance computer never learns a servo's
+> direction or travel.

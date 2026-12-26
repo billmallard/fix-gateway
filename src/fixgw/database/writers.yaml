@@ -75,6 +75,7 @@ APMISCMP: {units: '', writers: [guidance]}
 APMISTRK: {units: '', writers: [guidance]}
 APMSG: {units: '', kind: claimed, writers: [guidance], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
 APSPD: {units: '', writers: [guidance]}
+APTRIM: {units: '', writers: [guidance]}
 APVERT: {units: '', kind: claimed, writers: [guidance], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
 APVERTARM: {units: '', kind: claimed, writers: [guidance], sim: [xplane], readers: {tessera: 'optional: an autopilot mode key''s lamp; old, bad or failed shows NO DATA'}}
 AUD1ADF1: {units: '', writers: [audio], readers: {xplane: 'optional: sent to the sim''s audio panel for stations 1 and 2 (xplane/audio.py)'}, handoff: 'staging: AUDSEQ, written last'}
@@ -3268,6 +3269,7 @@ ILDATUM: {units: ft, writers: [mavlink], sim: [xplane], readers: {guidance: 'opt
 ILENG: {units: '', writers: [mavlink], sim: [xplane], readers: {guidance: 'requires: the inner loop engaged and flying our targets'}, on_invalid: {guidance: 'withholds: AP refused; engaged, an AUTO disconnect, "Inner loop lost"'}}
 ILLAT: {units: '', writers: [mavlink], sim: [xplane], readers: {guidance: 'optional: the lateral target''s echo (7.1)'}}
 ILMSG: {units: '', writers: [mavlink], sim: [xplane], readers: {guidance: 'optional: APMSG when the inner loop drops out'}}
+ILPEFF: {units: '%', writers: [mavlink], readers: {guidance: 'optional: AP TRIM, the pitch effort the inner loop holds (9.9)'}, on_invalid: {guidance: 'withholds: no AP TRIM; nothing else changes'}}
 ILPITCH: {units: deg, writers: [mavlink], sim: [xplane], readers: {guidance: 'optional: FDPITCH while engaged (section 5)'}}
 ILROLL: {units: deg, writers: [mavlink], sim: [xplane], readers: {guidance: 'optional: FDROLL while engaged (section 5)'}}
 ILVERT: {units: '', writers: [mavlink], sim: [xplane], readers: {guidance: 'optional: the vertical target''s echo (7.1)'}}

@@ -1,0 +1,242 @@
+10:29:50Z     0.0 ok: the service flies ours | ('False', '', '', '0', '0.0', '', 'out')
+10:29:50Z     0.0 ok: APCAPS offers AP | ('False', '', '', '0', '0.0', '', 'out')
+10:29:50Z     0.0 EVENT cas.yaml {'aptrim_lines': True}
+10:29:50Z     0.2 ok: X-Plane answers RREF | ('False', '', '', '0', '0.0', '', 'out')
+10:29:50Z     0.2 HEAD: HEADBUG = 28
+10:29:50Z     0.2 HEAD: ALTSEL = 8000
+10:29:50Z     0.2 READY: release the bench hold, then touch /home/pyefis/bench-scratch/aer8979/run/GO
+10:29:56Z     6.0 GO
+10:29:56Z     6.0 THROTTLE: 0.75, mixture 1.0, every second
+10:29:56Z     6.0 ok: the sim runs | ('False', '', '', '0', '0.0', '', 'out')
+10:29:58Z     8.0 ok: APCAPS offers AP, steady | ('False', '', '', '0', '0.0', '', 'out')
+10:29:58Z     8.3 ok: the panel's AP on APCMD | ('False', '', '', '0', '0.0', '', 'out')
+10:29:58Z     8.3 PANEL: press AP (key 5) -> APCMD '1 AP'
+10:29:59Z     8.7 ok: AP engaged | ('True', 'ROL', 'VS', '0', '-11.2', '', 'out')
+10:29:59Z     8.7 HEAD: HEADBUG = 29
+10:29:59Z     8.7 HEAD: ALTSEL = 7900
+10:29:59Z     8.9 ok: the panel's HDG on APCMD | ('True', 'ROL', 'VS', '0', '10.8', '', 'out')
+10:29:59Z     8.9 PANEL: press HDG (key 7) -> APCMD '2 HDG'
+10:29:59Z     9.1 ok: the panel's ALT on APCMD | ('True', 'HDG', 'ALT', '0', '20.5', '', 'out')
+10:29:59Z     9.1 PANEL: press ALT (key 8) -> APCMD '3 ALT'
+10:29:59Z     9.1 ok: HDG and ALT | ('True', 'HDG', 'ALT', '0', '20.5', '', 'out')
+10:29:59Z     9.1 STEP AP, HDG, ALT on the Tessera ok {'mode': ('True', 'HDG', 'ALT', '0', '20.5', '', 'out')}
+10:30:21Z    30.6 ok: ALT settled | ('True', 'HDG', 'ALT', '0', '6.2', '', 'in')
+10:30:21Z    30.6 EVENT before trimming {'trim': 0.0, 'effort': 6.2}
+10:30:32Z    41.6 ok: effort inside 3% | ('True', 'HDG', 'ALT', '0', '2.2', '', 'in')
+10:30:47Z    56.8 ok: in trim: no AP TRIM for 15 s | ('True', 'HDG', 'ALT', '0', '-0.5', '', 'in')
+10:30:47Z    56.8 STEP 1. in trim, no AP TRIM ok {'trim': 0.011, 'effort': -0.5}
+10:30:47Z    57.1 FRAME 1_in_trim ok
+10:30:47Z    57.1 TRIM up: ratio 0.011, ILPEFF -0.5, APTRIM 0
+10:30:48Z    58.1 TRIM up: ratio 0.018, ILPEFF -0.8, APTRIM 0
+10:30:49Z    59.1 TRIM up: ratio 0.024, ILPEFF -1.5, APTRIM 0
+10:30:50Z    60.1 TRIM up: ratio 0.031, ILPEFF -2.0, APTRIM 0
+10:30:51Z    61.1 TRIM up: ratio 0.037, ILPEFF -3.0, APTRIM 0
+10:30:52Z    62.1 TRIM up: ratio 0.043, ILPEFF -3.8, APTRIM 0
+10:30:53Z    63.1 TRIM up: ratio 0.050, ILPEFF -4.2, APTRIM 0
+10:30:54Z    64.1 TRIM up: ratio 0.056, ILPEFF -4.5, APTRIM 0
+10:30:55Z    65.1 TRIM up: ratio 0.062, ILPEFF -5.5, APTRIM 0
+10:30:56Z    66.1 TRIM up: ratio 0.070, ILPEFF -6.2, APTRIM 0
+10:30:57Z    67.1 TRIM up: ratio 0.077, ILPEFF -7.5, APTRIM 0
+10:30:58Z    68.2 TRIM up: ratio 0.082, ILPEFF -7.8, APTRIM 0
+10:30:59Z    69.2 TRIM up: ratio 0.087, ILPEFF -7.8, APTRIM 0
+10:31:00Z    70.2 TRIM up: ratio 0.094, ILPEFF -8.0, APTRIM 0
+10:31:01Z    71.2 TRIM up: ratio 0.101, ILPEFF -8.8, APTRIM 0
+10:31:02Z    72.2 TRIM up: ratio 0.106, ILPEFF -9.2, APTRIM 0
+10:31:03Z    73.2 TRIM up: ratio 0.113, ILPEFF -9.8, APTRIM 0
+10:31:04Z    74.2 TRIM up: ratio 0.119, ILPEFF -10.2, APTRIM 0
+10:31:05Z    75.2 TRIM up: ratio 0.126, ILPEFF -11.0, APTRIM 0
+10:31:06Z    76.2 TRIM up: ratio 0.133, ILPEFF -11.5, APTRIM 0
+10:31:07Z    77.2 TRIM up: ratio 0.139, ILPEFF -12.0, APTRIM 0
+10:31:08Z    78.2 TRIM up: ratio 0.146, ILPEFF -12.5, APTRIM 0
+10:31:09Z    79.2 TRIM up: ratio 0.153, ILPEFF -13.0, APTRIM 0
+10:31:10Z    80.2 TRIM up: ratio 0.159, ILPEFF -13.2, APTRIM 0
+10:31:11Z    81.2 TRIM up: ratio 0.167, ILPEFF -13.8, APTRIM 0
+10:31:12Z    82.2 TRIM up: ratio 0.174, ILPEFF -14.2, APTRIM 0
+10:31:13Z    83.2 TRIM up: ratio 0.180, ILPEFF -15.0, APTRIM 0
+10:31:14Z    84.3 TRIM up: ratio 0.187, ILPEFF -15.5, APTRIM 0
+10:31:15Z    85.3 TRIM up: ratio 0.193, ILPEFF -16.0, APTRIM 0
+10:31:16Z    86.3 TRIM up: ratio 0.198, ILPEFF -17.0, APTRIM 0
+10:31:17Z    87.3 TRIM up: ratio 0.204, ILPEFF -17.0, APTRIM 0
+10:31:18Z    88.3 TRIM up: ratio 0.210, ILPEFF -17.0, APTRIM 0
+10:31:19Z    89.3 TRIM up: ratio 0.217, ILPEFF -17.5, APTRIM 0
+10:31:20Z    90.3 TRIM up: ratio 0.225, ILPEFF -18.0, APTRIM 0
+10:31:21Z    91.3 TRIM up: ratio 0.232, ILPEFF -18.2, APTRIM 0
+10:31:22Z    92.3 TRIM up: ratio 0.238, ILPEFF -19.0, APTRIM 0
+10:31:23Z    93.3 TRIM up: ratio 0.243, ILPEFF -19.2, APTRIM 0
+10:31:24Z    94.3 TRIM up: ratio 0.250, ILPEFF -19.8, APTRIM 0
+10:31:25Z    95.3 TRIM up: ratio 0.256, ILPEFF -20.0, APTRIM 0
+10:31:26Z    96.3 TRIM up: ratio 0.264, ILPEFF -20.5, APTRIM 0
+10:31:27Z    97.3 TRIM up: ratio 0.270, ILPEFF -21.0, APTRIM 0
+10:31:28Z    98.4 TRIM up: ratio 0.277, ILPEFF -21.5, APTRIM 0
+10:31:29Z    99.4 TRIM up: ratio 0.284, ILPEFF -21.8, APTRIM 0
+10:31:30Z   100.4 TRIM up: ratio 0.291, ILPEFF -22.2, APTRIM 0
+10:31:31Z   101.4 TRIM up: ratio 0.297, ILPEFF -23.2, APTRIM 0
+10:31:32Z   102.4 TRIM up: ratio 0.303, ILPEFF -23.2, APTRIM 0
+10:31:33Z   103.4 TRIM up: ratio 0.309, ILPEFF -23.5, APTRIM 0
+10:31:34Z   104.4 TRIM up: ratio 0.316, ILPEFF -23.5, APTRIM 0
+10:31:35Z   105.4 TRIM up: ratio 0.322, ILPEFF -24.0, APTRIM 0
+10:31:36Z   106.4 TRIM up: ratio 0.332, ILPEFF -24.5, APTRIM 0
+10:31:37Z   107.4 TRIM up: ratio 0.340, ILPEFF -25.0, APTRIM 0
+10:31:38Z   108.4 TRIM up: ratio 0.345, ILPEFF -25.2, APTRIM 2
+10:31:39Z   109.4 TRIM up: ratio 0.351, ILPEFF -25.8, APTRIM 2
+10:31:40Z   110.4 TRIM up: ratio 0.358, ILPEFF -26.0, APTRIM 2
+10:31:41Z   111.4 TRIM up: ratio 0.365, ILPEFF -26.2, APTRIM 2
+10:31:42Z   112.4 TRIM up: ratio 0.371, ILPEFF -26.5, APTRIM 2
+10:31:43Z   113.4 TRIM up: ratio 0.378, ILPEFF -27.0, APTRIM 2
+10:31:44Z   114.5 TRIM up: ratio 0.386, ILPEFF -27.5, APTRIM 2
+10:31:45Z   115.5 TRIM up: ratio 0.392, ILPEFF -28.2, APTRIM 2
+10:31:46Z   116.5 TRIM up: ratio 0.399, ILPEFF -28.2, APTRIM 2
+10:31:47Z   117.5 TRIM up: ratio 0.404, ILPEFF -28.5, APTRIM 2
+10:31:48Z   118.5 TRIM up: ratio 0.410, ILPEFF -28.8, APTRIM 2
+10:31:49Z   119.5 TRIM up: ratio 0.418, ILPEFF -29.0, APTRIM 2
+10:31:50Z   120.5 TRIM up: ratio 0.424, ILPEFF -29.5, APTRIM 2
+10:31:51Z   121.5 TRIM up: ratio 0.430, ILPEFF -29.8, APTRIM 2
+10:31:52Z   122.5 TRIM up: ratio 0.435, ILPEFF -30.2, APTRIM 2
+10:31:53Z   123.5 TRIM up: ratio 0.442, ILPEFF -30.5, APTRIM 2
+10:31:54Z   124.5 TRIM up: ratio 0.448, ILPEFF -30.8, APTRIM 2
+10:31:55Z   125.5 TRIM up: ratio 0.454, ILPEFF -31.0, APTRIM 2
+10:31:56Z   126.5 TRIM up: ratio 0.460, ILPEFF -31.2, APTRIM 2
+10:31:57Z   127.5 TRIM up: ratio 0.467, ILPEFF -32.2, APTRIM 2
+10:31:58Z   128.5 TRIM up: ratio 0.474, ILPEFF -32.2, APTRIM 2
+10:31:59Z   129.5 TRIM up: ratio 0.480, ILPEFF -32.2, APTRIM 2
+10:32:00Z   130.5 TRIM up: ratio 0.487, ILPEFF -32.2, APTRIM 2
+10:32:01Z   131.6 TRIM up: ratio 0.493, ILPEFF -32.8, APTRIM 2
+10:32:02Z   132.6 TRIM up: ratio 0.500, ILPEFF -33.2, APTRIM 2
+10:32:03Z   133.6 TRIM up: ratio 0.507, ILPEFF -33.8, APTRIM 2
+10:32:04Z   134.6 TRIM up: ratio 0.514, ILPEFF -34.2, APTRIM 2
+10:32:05Z   135.6 TRIM up: ratio 0.521, ILPEFF -34.2, APTRIM 2
+10:32:07Z   136.6 TRIM up: ratio 0.529, ILPEFF -34.8, APTRIM 2
+10:32:08Z   137.6 TRIM up: ratio 0.537, ILPEFF -35.0, APTRIM 2
+10:32:09Z   138.6 TRIM up: ratio 0.544, ILPEFF -36.0, APTRIM 2
+10:32:10Z   139.6 TRIM up: ratio 0.549, ILPEFF -35.8, APTRIM 2
+10:32:11Z   140.6 TRIM up: ratio 0.556, ILPEFF -36.0, APTRIM 2
+10:32:12Z   141.6 TRIM up: ratio 0.562, ILPEFF -36.0, APTRIM 2
+10:32:13Z   142.6 TRIM up: ratio 0.569, ILPEFF -36.2, APTRIM 2
+10:32:14Z   143.6 TRIM up: ratio 0.576, ILPEFF -36.8, APTRIM 2
+10:32:15Z   144.6 TRIM up: ratio 0.582, ILPEFF -37.2, APTRIM 2
+10:32:16Z   145.6 TRIM up: ratio 0.589, ILPEFF -37.5, APTRIM 2
+10:32:17Z   146.6 TRIM up: ratio 0.596, ILPEFF -37.8, APTRIM 2
+10:32:17Z   147.2 TIMEOUT: trim run nose up | trim 0.600 effort -37.8 ('True', 'HDG', 'ALT', '2', '-37.8', '', 'in')
+10:32:17Z   147.2 EVENT trim run done {'trim': 0.6, 'effort': -37.8, 'presses': 448, 'by': 'cmnd'}
+10:32:17Z   147.2 ok: AP TRIM, trim nose down | ('True', 'HDG', 'ALT', '2', '-37.8', '', 'in')
+10:32:17Z   147.2 ok: AP TRIM on the CAS list | ('True', 'HDG', 'ALT', '2', '-37.8', '', 'in')
+10:32:17Z   147.2 STEP 2. a trim run nose up raises AP TRIM, TRIM NOSE DOWN ok {'s_from_run': 90.1, 'msg': '', 'cas': [('APTRIMDN', 'AP TRIM', 'TRIM NOSE DOWN'), ('CASTEST', 'CAS TEST', '')], 'effort': -37.8, 'engaged': 'True'}
+10:32:17Z   147.5 FRAME 2_ap_trim_nose_down ok
+10:32:17Z   147.5 EVENT trimming by the caution {'every_s': 0.2}
+10:32:17Z   147.5 TRIM down: ratio 0.600, ILPEFF -37.8, APTRIM 2
+10:32:18Z   148.5 TRIM down: ratio 0.594, ILPEFF -38.0, APTRIM 2
+10:32:19Z   149.5 TRIM down: ratio 0.587, ILPEFF -38.2, APTRIM 2
+10:32:20Z   150.5 TRIM down: ratio 0.582, ILPEFF -37.5, APTRIM 2
+10:32:21Z   151.6 TRIM down: ratio 0.576, ILPEFF -37.0, APTRIM 2
+10:32:22Z   152.6 TRIM down: ratio 0.570, ILPEFF -36.5, APTRIM 2
+10:32:24Z   153.6 TRIM down: ratio 0.563, ILPEFF -36.2, APTRIM 2
+10:32:25Z   154.6 TRIM down: ratio 0.557, ILPEFF -36.2, APTRIM 2
+10:32:26Z   155.6 TRIM down: ratio 0.550, ILPEFF -36.0, APTRIM 2
+10:32:27Z   156.6 TRIM down: ratio 0.542, ILPEFF -35.8, APTRIM 2
+10:32:28Z   157.6 TRIM down: ratio 0.535, ILPEFF -35.2, APTRIM 2
+10:32:29Z   158.6 TRIM down: ratio 0.529, ILPEFF -36.2, APTRIM 2
+10:32:30Z   159.6 TRIM down: ratio 0.523, ILPEFF -35.0, APTRIM 2
+10:32:31Z   160.6 TRIM down: ratio 0.516, ILPEFF -34.8, APTRIM 2
+10:32:32Z   161.6 TRIM down: ratio 0.509, ILPEFF -34.2, APTRIM 2
+10:32:33Z   162.7 TRIM down: ratio 0.503, ILPEFF -33.8, APTRIM 2
+10:32:34Z   163.7 TRIM down: ratio 0.496, ILPEFF -33.5, APTRIM 2
+10:32:35Z   164.7 TRIM down: ratio 0.489, ILPEFF -33.0, APTRIM 2
+10:32:36Z   165.7 TRIM down: ratio 0.483, ILPEFF -33.0, APTRIM 2
+10:32:37Z   166.7 TRIM down: ratio 0.477, ILPEFF -32.8, APTRIM 2
+10:32:38Z   167.7 TRIM down: ratio 0.470, ILPEFF -33.2, APTRIM 2
+10:32:39Z   168.7 TRIM down: ratio 0.462, ILPEFF -32.2, APTRIM 2
+10:32:40Z   169.7 TRIM down: ratio 0.457, ILPEFF -31.8, APTRIM 2
+10:32:41Z   170.7 TRIM down: ratio 0.450, ILPEFF -31.2, APTRIM 2
+10:32:42Z   171.7 TRIM down: ratio 0.444, ILPEFF -31.0, APTRIM 2
+10:32:43Z   172.7 TRIM down: ratio 0.437, ILPEFF -30.8, APTRIM 2
+10:32:44Z   173.7 TRIM down: ratio 0.431, ILPEFF -30.5, APTRIM 2
+10:32:45Z   174.8 TRIM down: ratio 0.425, ILPEFF -30.2, APTRIM 2
+10:32:46Z   175.8 TRIM down: ratio 0.418, ILPEFF -30.0, APTRIM 2
+10:32:47Z   176.8 TRIM down: ratio 0.413, ILPEFF -30.0, APTRIM 2
+10:32:48Z   177.8 TRIM down: ratio 0.407, ILPEFF -29.0, APTRIM 2
+10:32:49Z   178.8 TRIM down: ratio 0.401, ILPEFF -28.8, APTRIM 2
+10:32:50Z   179.8 TRIM down: ratio 0.394, ILPEFF -28.8, APTRIM 2
+10:32:51Z   180.8 TRIM down: ratio 0.388, ILPEFF -28.5, APTRIM 2
+10:32:52Z   181.8 TRIM down: ratio 0.380, ILPEFF -28.2, APTRIM 2
+10:32:53Z   182.8 TRIM down: ratio 0.374, ILPEFF -28.0, APTRIM 2
+10:32:54Z   183.8 TRIM down: ratio 0.367, ILPEFF -27.2, APTRIM 2
+10:32:55Z   184.8 TRIM down: ratio 0.361, ILPEFF -28.0, APTRIM 2
+10:32:56Z   185.8 TRIM down: ratio 0.353, ILPEFF -27.0, APTRIM 2
+10:32:57Z   186.9 TRIM down: ratio 0.346, ILPEFF -26.2, APTRIM 2
+10:32:58Z   187.9 TRIM down: ratio 0.339, ILPEFF -26.0, APTRIM 2
+10:32:59Z   188.9 TRIM down: ratio 0.332, ILPEFF -25.5, APTRIM 2
+10:33:00Z   189.9 TRIM down: ratio 0.325, ILPEFF -25.0, APTRIM 2
+10:33:01Z   190.9 TRIM down: ratio 0.318, ILPEFF -24.8, APTRIM 2
+10:33:02Z   191.9 TRIM down: ratio 0.312, ILPEFF -24.5, APTRIM 2
+10:33:03Z   192.9 TRIM down: ratio 0.306, ILPEFF -24.5, APTRIM 2
+10:33:04Z   193.9 TRIM down: ratio 0.299, ILPEFF -24.5, APTRIM 2
+10:33:05Z   194.9 TRIM down: ratio 0.293, ILPEFF -23.5, APTRIM 2
+10:33:06Z   195.9 TRIM down: ratio 0.287, ILPEFF -23.0, APTRIM 2
+10:33:07Z   196.9 TRIM down: ratio 0.281, ILPEFF -22.5, APTRIM 2
+10:33:08Z   197.9 TRIM down: ratio 0.275, ILPEFF -22.2, APTRIM 2
+10:33:09Z   198.9 TRIM down: ratio 0.269, ILPEFF -22.0, APTRIM 2
+10:33:10Z   199.9 TRIM down: ratio 0.261, ILPEFF -21.8, APTRIM 2
+10:33:11Z   200.9 TRIM down: ratio 0.252, ILPEFF -21.8, APTRIM 2
+10:33:12Z   201.9 TRIM down: ratio 0.245, ILPEFF -21.0, APTRIM 2
+10:33:13Z   202.9 TRIM down: ratio 0.239, ILPEFF -20.8, APTRIM 2
+10:33:14Z   203.9 TRIM down: ratio 0.233, ILPEFF -20.2, APTRIM 2
+10:33:15Z   205.0 TRIM down: ratio 0.226, ILPEFF -19.0, APTRIM 2
+10:33:16Z   206.0 TRIM down: ratio 0.220, ILPEFF -19.0, APTRIM 2
+10:33:17Z   207.0 TRIM down: ratio 0.213, ILPEFF -18.8, APTRIM 2
+10:33:18Z   208.0 TRIM down: ratio 0.206, ILPEFF -18.5, APTRIM 2
+10:33:19Z   209.0 TRIM down: ratio 0.200, ILPEFF -18.5, APTRIM 2
+10:33:20Z   210.0 TRIM down: ratio 0.192, ILPEFF -18.2, APTRIM 2
+10:33:21Z   211.0 TRIM down: ratio 0.186, ILPEFF -17.2, APTRIM 2
+10:33:22Z   212.0 TRIM down: ratio 0.179, ILPEFF -16.8, APTRIM 2
+10:33:23Z   213.0 TRIM down: ratio 0.172, ILPEFF -16.2, APTRIM 2
+10:33:24Z   214.0 TRIM down: ratio 0.165, ILPEFF -15.5, APTRIM 2
+10:33:25Z   215.0 TRIM down: ratio 0.159, ILPEFF -15.2, APTRIM 2
+10:33:26Z   216.0 TRIM down: ratio 0.152, ILPEFF -15.2, APTRIM 2
+10:33:27Z   217.0 TRIM down: ratio 0.145, ILPEFF -14.8, APTRIM 2
+10:33:28Z   218.0 TRIM down: ratio 0.138, ILPEFF -14.0, APTRIM 2
+10:33:29Z   219.1 TRIM down: ratio 0.133, ILPEFF -13.5, APTRIM 2
+10:33:30Z   220.1 TRIM down: ratio 0.126, ILPEFF -13.2, APTRIM 2
+10:33:31Z   221.1 TRIM down: ratio 0.119, ILPEFF -12.5, APTRIM 2
+10:33:32Z   222.1 TRIM down: ratio 0.112, ILPEFF -12.2, APTRIM 2
+10:33:33Z   223.1 TRIM down: ratio 0.105, ILPEFF -12.2, APTRIM 2
+10:33:34Z   224.1 TRIM down: ratio 0.100, ILPEFF -11.5, APTRIM 2
+10:33:35Z   225.1 TRIM down: ratio 0.093, ILPEFF -11.0, APTRIM 2
+10:33:36Z   226.1 TRIM down: ratio 0.087, ILPEFF -10.2, APTRIM 2
+10:33:37Z   227.1 TRIM down: ratio 0.080, ILPEFF -10.0, APTRIM 2
+10:33:38Z   228.1 TRIM down: ratio 0.074, ILPEFF -9.8, APTRIM 2
+10:33:39Z   229.1 TRIM down: ratio 0.069, ILPEFF -9.0, APTRIM 2
+10:33:40Z   230.1 TRIM down: ratio 0.062, ILPEFF -9.2, APTRIM 2
+10:33:41Z   231.1 TRIM down: ratio 0.055, ILPEFF -8.5, APTRIM 2
+10:33:42Z   232.1 TRIM down: ratio 0.049, ILPEFF -8.0, APTRIM 2
+10:33:43Z   233.1 TRIM down: ratio 0.042, ILPEFF -7.2, APTRIM 2
+10:33:44Z   234.2 TRIM down: ratio 0.035, ILPEFF -6.5, APTRIM 2
+10:33:45Z   235.2 TRIM down: ratio 0.028, ILPEFF -6.0, APTRIM 2
+10:33:46Z   236.2 TRIM down: ratio 0.021, ILPEFF -5.2, APTRIM 2
+10:33:47Z   237.2 TRIM down: ratio 0.015, ILPEFF -5.5, APTRIM 2
+10:33:48Z   238.2 TRIM down: ratio 0.010, ILPEFF -4.8, APTRIM 2
+10:33:49Z   239.2 TRIM down: ratio 0.004, ILPEFF -4.0, APTRIM 2
+10:33:50Z   240.2 TRIM down: ratio -0.004, ILPEFF -3.5, APTRIM 2
+10:33:51Z   240.6 ok: trimmed nose down until AP TRIM goes out | trim -0.006 effort -3.5 ('True', 'HDG', 'ALT', '0', '-3.5', '', 'in')
+10:33:51Z   240.6 ok: off the CAS list | ('True', 'HDG', 'ALT', '0', '-3.5', '', 'in')
+10:33:51Z   240.6 STEP 3. trimming clears it ok {'s': 93.1, 'effort': -3.5, 'trim': -0.006, 'engaged': 'True'}
+10:33:51Z   240.9 FRAME 3_cleared ok
+10:33:56Z   245.9 ok: ALT settled again | ('True', 'HDG', 'ALT', '0', '-3.5', '', 'in')
+10:33:59Z   249.1 ok: the panel's AP on APCMD | ('False', 'HDG', 'ALT', '0', '-3.2', '', 'in')
+10:33:59Z   249.1 PANEL: press AP (key 5) -> APCMD '4 AP'
+10:33:59Z   249.1 ok: disconnected | ('False', 'HDG', 'ALT', '0', '-3.2', '', 'in')
+10:34:07Z   257.1 RELEASE after AP TRIM cleared {'label': 'after AP TRIM cleared', 'effort_pct': -3.2, 'trim_ratio': -0.006, 'pitch_before': -0.89, 'max_rise_8s': 4.23, 'max_rise_1s': 1.05, 'src': '', 'disconnected': True}
+10:34:07Z   257.1 STEP 4. a disconnect after it clears causes no pitch-up FAILED {'max_rise_8s': 4.23, 'effort': -3.2}
+10:34:07Z   257.4 FRAME 4_after_disconnect ok
+10:34:09Z   259.4 ok: APCAPS offers AP, steady | ('False', 'HDG', 'ALT', '0', '0.0', '', 'out')
+10:34:09Z   259.6 ok: the panel's AP on APCMD | ('False', 'HDG', 'ALT', '0', '0.0', '', 'out')
+10:34:09Z   259.6 PANEL: press AP (key 5) -> APCMD '5 AP'
+10:34:10Z   260.2 ok: AP engaged | ('True', 'HDG', 'ALT', '0', '-6.0', '', 'out')
+10:34:10Z   260.2 HEAD: HEADBUG = 39
+10:34:10Z   260.2 HEAD: ALTSEL = 8000
+10:34:10Z   260.4 ok: the panel's HDG on APCMD | ('True', 'ROL', 'ALT', '0', '-7.5', '', 'in')
+10:34:10Z   260.4 PANEL: press HDG (key 7) -> APCMD '6 HDG'
+10:34:11Z   260.6 ok: the panel's ALT on APCMD | ('True', 'ROL', 'ALT', '0', '-8.5', '', 'in')
+10:34:11Z   260.6 PANEL: press ALT (key 8) -> APCMD '7 ALT'
+10:34:16Z   265.6 TIMEOUT: HDG and ALT | ('True', 'ROL', 'VS', '0', '6.0', '', 'in')
+10:34:16Z   265.6 FAILED: AP did not engage again after step 4: ('True', 'ROL', 'VS', '0', '6.0', '', 'in')
+10:34:16Z   265.6 summary: {"steps": [{"name": "AP, HDG, ALT on the Tessera", "ok": true, "t": 9.1, "mode": ["True", "HDG", "ALT", "0", "20.5", "", "out"]}, {"name": "1. in trim, no AP TRIM", "ok": true, "t": 56.8, "trim": 0.011, "effort": -0.5}, {"name": "2. a trim run nose up raises AP TRIM, TRIM NOSE DOWN", "ok": true, "t": 147.2, "s_from_run": 90.1, "msg": "", "cas": [["APTRIMDN", "AP TRIM", "TRIM NOSE DOWN"], ["CASTEST", "CAS TEST", ""]], "effort": -37.8, "engaged": "True"}, {"name": "3. trimming clears it", "ok": true, "t": 240.6, "s": 93.1, "effort": -3.5, "trim": -0.006, "engaged": "True"}, {"name": "4. a disconnect after it clears causes no pitch-up", "ok": false, "t": 257.1, "max_rise_8s": 4.23, "effort": -3.2}], "events": [{"name": "cas.yaml", "t": 0.0, "aptrim_lines": true}, {"name": "before trimming", "t": 30.6, "trim": 0.0, "effort": 6.2}, {"name": "trim run done", "t": 147.2, "trim": 0.6, "effort": -37.8, "presses": 448, "by": "cmnd"}, {"name": "trimming by the caution", "t": 147.5, "every_s": 0.2}], "frames": [{"name": "1_in_trim", "t": 57.1, "ok": true}, {"name": "2_ap_trim_nose_down", "t": 147.5, "ok": true}, {"name": "3_cleared", "t": 240.9, "ok": true}, {"name": "4_after_disconnect", "t": 257.4, "ok": true}], "clutch": {"clutch": "in", "data_age_s": 0.0, "yoke_age_s": 0.02, "ileng_age_s": 0.04, "aphbeat_age_s": 0.04, "counts": {"data": 14606, "yoke": 44676, "held": 13744, "dropped": 1402080, "passed": 66}, "dropped": ["USEL"], "events": ["10:28:14Z out (start): override_joystick 0 sent", "10:28:53Z dropped from SITL: USEL (never sent to X-Plane)", "10:29:58Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke", "10:33:59Z out (ILENG not engaged): override_joystick 0 sent", "10:34:09Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke"], "t": 1798281255.74641}, "status": {"mode": "ours", "position": "ours", "session": "d4303e4f84f0", "sitl": true, "params": true, "bridge": "open", "bridge_bytes": 1246350, "bridge_dropped": 0, "t": 1798281255.1589665}}

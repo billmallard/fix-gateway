@@ -55,6 +55,17 @@ its ``ahrs`` option says, and never ``ROLL`` or ``PITCH`` for them: the
 guidance computer compares the two (``AP MISCOMPARE``). ``ILDATUM`` is the
 datum offset's ``distance``, from the first offset on.
 
+**For the out-of-trim sensing** (APTRIM1, section 9.9). ``ILPEFF`` is the
+elevator output (``SERVOn_FUNCTION`` 19, the lowest such output) from
+``SERVO_OUTPUT_RAW``, as a percent of its travel from ``SERVOn_TRIM``: toward
+``SERVOn_MAX`` positive, toward ``SERVOn_MIN`` negative, the sign flipped
+when ``SERVOn_REVERSED`` is set. That is ArduPlane's own scaled elevator
+output, whose positive is nose up (``SRV_Channel::pwm_from_angle``): on
+2026-12-25 the SR22 held 1288 us against a 1500 us trim, -53%, while X-Plane's
+trim sat near full nose up. It is written while that message is fresh and
+the four parameters are read; an elevon or V-tail controller has no output
+19, so writes none, and the guidance computer has no AP TRIM.
+
 **The echo** (section 7.1), as read from ArduPlane 4.7.2 SITL in SITLAP1:
 
 - ``ILVERT`` is read back. ``NAV_CONTROLLER_OUTPUT.alt_error`` is the
@@ -114,6 +125,8 @@ ENGINE_FUNCTIONS.update({n: "a motor" for n in range(160, 180)})
 SERVOS_CHECKED = range(1, 17)       # every ArduPlane board has these
 SERVOS_ASKED = range(1, 33)         # and up to 32 where the board has them
 PARAM_ASK_S = 3.0                   # an unanswered parameter is asked again
+ELEVATOR = 19                       # SERVOn_FUNCTION: the elevator
+CALIBRATION = ("MIN", "TRIM", "MAX", "REVERSED")
 
 HOLD_S = 1.5        # ArduPlane heartbeats at 1 Hz: one may be missed
 REFRESH_S = 0.5     # an unchanged key is rewritten this often (tol 1 s)
@@ -126,6 +139,22 @@ NAV_HZ = 5          # NAV_CONTROLLER_OUTPUT is asked for this often
 
 def servo_param(n):
     return "SERVO%d_FUNCTION" % n
+
+
+def cal_param(n, what):
+    return "SERVO%d_%s" % (n, what)
+
+
+def elevator_effort(pwm, lo, trim, hi, reversed_):
+    """ILPEFF from a servo's PWM and its four parameters: percent of the
+    travel from trim, the end it moves toward 100, nose up positive."""
+    span = (hi - trim) if pwm >= trim else (trim - lo)
+    if span <= 0:
+        return None
+    pct = 100.0 * (pwm - trim) / span
+    if reversed_:
+        pct = -pct
+    return max(-100.0, min(100.0, pct))
 
 
 def mode_name(custom_mode):
@@ -206,6 +235,11 @@ class InnerLoop(Interface):
         self.servos = {}            # SERVOn -> function
         self.asked = {}             # parameter -> clock time last asked
         self.engine = []            # "SERVO3 is the throttle", ...
+        self.elevator = None        # the elevator's output number
+        self.cal = {}               # its MIN, TRIM, MAX, REVERSED
+        self.pwm = None             # its SERVO_OUTPUT_RAW, us
+        self.pwm_heard = None
+        self.no_elevator_said = False
         self._open()
 
     def fresh(self, now):
@@ -225,6 +259,7 @@ class InnerLoop(Interface):
     def connected(self):
         """A new link: the controller may have been reconfigured."""
         self.servos, self.asked, self.engine = {}, {}, []
+        self.elevator, self.cal, self.pwm = None, {}, None
 
     def heartbeat(self, custom_mode, armed):
         if not self.enabled:
@@ -294,11 +329,30 @@ class InnerLoop(Interface):
         lo, hi = inner_loop.ALT_RANGE
         return "ALT %d" % max(lo, min(hi, int(round(self.datum.indicated(flying)))))
 
+    def servo_output(self, pwms):
+        """SERVO_OUTPUT_RAW: ``pwms`` from output 1 on, us."""
+        if not self.enabled or self.elevator is None or self.elevator > len(pwms):
+            return
+        self.pwm, self.pwm_heard = pwms[self.elevator - 1], self.clock()
+
+    def _effort(self, now):
+        if self.pwm is None or now - self.pwm_heard > NAV_HOLD_S \
+                or any(w not in self.cal for w in CALIBRATION):
+            return None
+        c = self.cal
+        return elevator_effort(self.pwm, c["MIN"], c["TRIM"], c["MAX"], c["REVERSED"] >= 0.5)
+
     def param(self, name, value):
-        """One PARAM_VALUE: the servo functions are what it reads."""
+        """One PARAM_VALUE: the servo functions, and the elevator's
+        calibration, are what it reads."""
         if not self.enabled:
             return
         name = name.rstrip("\x00") if isinstance(name, str) else name.decode().rstrip("\x00")
+        if self.elevator is not None:
+            for what in CALIBRATION:
+                if name == cal_param(self.elevator, what):
+                    self.cal[what] = float(value)
+                    return
         for n in SERVOS_ASKED:
             if name == servo_param(n):
                 break
@@ -307,6 +361,7 @@ class InnerLoop(Interface):
         function = int(round(value))
         was = self.checked
         self.servos[n] = function
+        self._find_elevator()
         what = ENGINE_FUNCTIONS.get(function)
         if what is None:
             if self.checked and not was:
@@ -367,7 +422,25 @@ class InnerLoop(Interface):
         if changed and self.fresh(now):
             self._publish(now)
 
+    def _find_elevator(self):
+        elevators = sorted(n for n, f in self.servos.items() if f == ELEVATOR)
+        n = elevators[0] if elevators else None
+        if n != self.elevator:
+            self.elevator, self.cal, self.pwm = n, {}, None
+        if n is None and self.checked and not self.no_elevator_said:
+            self.no_elevator_said = True
+            self.log.warning("mavlink: inner loop: no elevator output (SERVOn_FUNCTION "
+                             "%d): no pitch effort, so no AP TRIM", ELEVATOR)
+
     def _ask_servos(self, link, now):
+        if self.elevator is not None:
+            for what in CALIBRATION:
+                name = cal_param(self.elevator, what)
+                last = self.asked.get(name)
+                if what in self.cal or (last is not None and now - last < PARAM_ASK_S):
+                    continue
+                self.asked[name] = now
+                link.param_request(name)
         for n in SERVOS_ASKED:
             name = servo_param(n)
             if n in self.servos:
@@ -553,6 +626,9 @@ class InnerLoop(Interface):
             w("ILAPITCH", round(self.att[1], 2))
         if self.datum.distance is not None:
             w("ILDATUM", round(self.datum.distance, 1))
+        effort = self._effort(now)
+        if effort is not None:
+            w("ILPEFF", round(effort, 1))
         w("ILCAPS", caps)
         w("ILMSG", msg[:inner_loop.MSG_MAX])
         self.last_write = now

@@ -1,0 +1,138 @@
+# APTRIM1 evidence (AER-8979, fix-gateway#718)
+
+AP TRIM: a caution while the autopilot holds a steady pitch effort against the
+trim (`doc/flight_guidance.md` 9.9, Bill's decision D8; `doc/plugins/guidance.md`,
+"Out-of-trim sensing").
+
+## The flight it rests on: the replay
+
+`tests/plugins/guidance/data/aptrim_sr22_20261225.csv` is the Beelink's ArduPlane
+dataflash log of 2026-12-25 (`~/sitlbench/run/logs/00000005.BIN`, X-Plane SR22 on
+the standing SITL), 1 s rows from 80 s to 1900 s, made with:
+
+```sh
+~/pyefis-venv/bin/python3 extract_replay.py ~/sitlbench/run/logs/00000005.BIN > rows.csv
+```
+
+What the rows show (the log's own time):
+
+| t (s) | What happened |
+|---|---|
+| 84.7 | GUIDED: our inner loop engaged |
+| 90 to 120 | the elevator output goes from 1500 us to 1276 us, -56% of its travel: holding nose down |
+| 300 to 1700 | cruise at 1288 us, -53% |
+| 205 to 245 | a 22 deg bank: the effort swings from -55% to +21% and back |
+| 1777.0 | MANUAL with the sim paused for a gateway restart: the release |
+| 1874.2 to 1874.7 | unpaused, GUIDED for 0.5 s, then MANUAL |
+| 1875.4 | pitch 27.9 deg, 0.7 s after the release bit |
+| 1878.6 | pitch 77.1 deg |
+
+`tests/plugins/mavlink/test_aptrim_replay.py` runs those rows through the bus's
+path, `elevator_effort` (the MAVLink inner loop's `ILPEFF`) and then `trim.Trim`
+(the guidance computer's `APTRIM`):
+
+| | |
+|---|---|
+| AP TRIM rises | 123.7 s, "trim nose down", 39 s after the engage |
+| held | to the release at 1777 s: 27 minutes before it bit |
+| the 0.5 s re-engage | raises nothing |
+| **without the turn freeze** | it goes out at 206 s in the 19 deg turn, with the airplane still out of trim, for about 40 s (two mutation runs: `tests/plugins/guidance/test_trim.py` and the replay fail on the mutant) |
+
+The issue said "about 24% nose-down elevator". That is ArduPlane's pitch
+integrator (`PIDP.I`, -23.9) on its +/-45 scale; as a share of the servo's travel
+it is 53%.
+
+## The X-Plane session: the result
+
+**xp2, session `d4303e4f84f0`, 2026-12-26 10:29Z.** The X-Plane SR22 on the standing ArduPlane SITL,
+with this branch staged on the bench gateway (97d1d378), AP, HDG and ALT pressed on the Tessera, and the
+trim run by X-Plane's own `pitch_trim_up`/`_down` commands (448 presses in the run, so the DREF fallback
+never came in). The X-Plane machine's hardware throttle axis held the throttle at about 0.586 throughout.
+
+| Step | Result |
+|---|---|
+| 1. In trim | trimmed by `ILPEFF` to -0.5% (trim ratio 0.011); no AP TRIM for 15 s. Pass |
+| 2. Trim run nose up | the effort passed 20% at about 96 s; **AP TRIM, TRIM NOSE DOWN at 108.2 s**, effort -25.2% at trim 0.34; on the CAS list (`APTRIMDN`); the autopilot stayed on. The run went on to trim 0.60, -37.8%. Pass |
+| 3. Trimmed by the caution alone | nose down, one press every 0.2 s, until it went out: **cleared at -3.5%**, trim -0.006, 93 s. Pass |
+| 4. Disconnect after it clears | AP pressed at -3.2%: pitch **+1.05 deg in 1 s, +4.2 deg in 8 s**, a slow drift (about 0.4 deg/s) on the released airplane. The 2026-12-25 release at -53% gave +27.9 deg in 0.7 s and 77 deg in 4 s. The kit's own threshold was 5 deg in 8 s, met; it scored the step FAILED because it read `APDISCSRC` 8 s after the press, when the pilot alert had already cleared (`pilot_disc_s` 5). Fixed in `drive.py` |
+| 5. A release at the 20% limit | **not flown.** The re-engage after step 4 came up in the flight director's HDG and ALT (AP engages into the FD's modes), and the kit's presses toggled them off, so it stopped. Fixed in `drive.py`; the next window's queue was full |
+
+![AP TRIM TRIM NOSE DOWN on the glass in flight: the master CAUTION lit (the right pane was on the map)](https://raw.githubusercontent.com/billmallard/fix-gateway/138edbb070f7f66d50b857dbfef8efe663f21136/doc/evidence/aer-8979-aptrim/xp2/run/2_ap_trim_nose_down.png)
+
+`xp2/run/2_ap_trim_nose_down.png`: the glass at step 2, AP / HDG / ALT 7910 on the FMA, the master CAUTION
+lit. The right pane was on the map, so the CAS line itself is in the render below and on the bus
+(`keys.csv`, `CASMSG1` = `2|0|APTRIMDN|AP TRIM|TRIM NOSE DOWN`). `3_cleared.png` is the same view after step 3.
+
+**xp1** (session `13b6d3760f0b`) stopped before flying: the driver checked the standing service about 45 s
+after the launch, while it was still bringing SITL up. It now waits up to 240 s for the bridge.
+
+**The bench was put back after each run:** fix-gateway to dev (f82b6a8b), the Tessera overlay and the plan
+state restored (`cmp`), and AER-8978's staging claim on pyEfis restored byte for byte (`KEEP_CLAIM`;
+pyEfis was never touched).
+
+## The CAS page: render
+
+![The CAS page with AP TRIM TRIM NOSE DOWN, amber](https://raw.githubusercontent.com/billmallard/fix-gateway/138edbb070f7f66d50b857dbfef8efe663f21136/doc/evidence/aer-8979-aptrim/cas_render/cas_aptrim_2.png)
+
+`cas_render/render.sh` on the Beelink: a private fixgw at this branch (CAS and netfix only, netfix 3597) and
+a private pyEfis (dev `ca53c528`, the bench's own panel config) on Xvfb :25, the CAS tab clicked, `APTRIM`
+written at 2 Hz over netfix as the guidance computer writes it. Frames at 1:1: `cas_aptrim_2.png` (AP TRIM
+TRIM NOSE DOWN), `cas_aptrim_1.png` (TRIM NOSE UP), `cas_aptrim_0.png` (gone). No sensor feeds this gateway,
+so the PFD shows its failure flags; the CAS window is the subject. The live fixgw, pyEfis and display :0
+were not touched.
+
+## Owed: the run on the revised verdict
+
+xp2 flew the verdict before Safety and Compliance's F1-F4 (commit 297cdba4). The next window flies the
+same kit with three changes (`dry3/` on the stand-in, every step through 3b passing):
+- step 3 trims with the switch held (`--press-s` 0.05), not at a 60 s pace, and passes only if the raw
+  effort at the clear is inside 5% and nothing rises the other way for 30 s (F2);
+- step 3b runs the trim back by DREF at `--fast-ratio-s` 0.1 per second, a brisk rate, with the same pass;
+- step 5 releases at the 20% raise limit and passes at **at most 5 deg of pitch rise in the first 2 s**,
+  hands off. That line is this kit's own criterion, written before the flight: AC 25.1329-1C defines a
+  minor transient in words only (para 27b(1), Appendix B). If the SR22 exceeds it, the limit comes down
+  before Bill is asked to accept it.
+
+## The X-Plane session: the kit
+
+The definition of done, flown on our autopilot: the standing ArduPlane SITL
+(`~/sitlbench`, ours) and the bench gateway with this branch staged.
+
+| File | What it is |
+|---|---|
+| `orchestrate.sh` | In the agent container (it holds `XPBENCH_TOKEN`): checks the service is on ours and the bench claim is free, submits an external-controller session with its data output at the Beelink's 49001 (the clutch relay) and its id in `~/sitlbench/flythrough`, waits for the hold, stages (`bench.sh up`), starts the driver, releases, follows, ends the session, and restores whatever happened (`bench.sh down`, an EXIT trap) |
+| `bench.sh` | On the Beelink, in `~/bench-scratch/aer8979` beside `bench-deploy.sh`: `claim`, `up` (the AUTOPILOT page first on the rail, the overlay and plan state backed up, `bench-deploy --ref fix-gateway=<branch>`), `run`, `down` (`--restore=fix-gateway` only if this kit staged; overlay and plan state put back with `cmp`) |
+| `drive.py` | The pilot's side: AP, HDG, ALT pressed on the Tessera; throttle and mixture held; the trim run by X-Plane's own trim commands; X-Plane's trim ratio and pitch read by RREF on a port of its own |
+| `profile.yaml` | SITLBENCH1's air start, 6 nm before RZS at 8,000 ft, `max_s` 1200 |
+| `fake_bench.py` | A stand-in for the dry runs: a netfix that runs the real `trim.Trim` on an effort proportional to the trim's distance from neutral, and an X-Plane that answers RREF, CMND and DREF. Plumbing only |
+
+The driver's sequence:
+
+1. AP, HDG, ALT; trimmed by `ILPEFF` to inside 3%: no AP TRIM for 15 s.
+2. **A trim run nose up in cruise** until the servo holds 40% nose down: AP TRIM,
+   TRIM NOSE DOWN, on `APTRIM` and on the CAS list. A frame.
+3. **Trimmed by the caution alone**, presses spaced so the run back takes about
+   60 s, until it goes out. A frame.
+4. **The disconnect after it clears**, AP pressed: pitch 8 s after against the 3 s
+   before; passes under 5 deg. A frame. AP, HDG, ALT again.
+5. A measurement for the limit: trimmed until the servo holds 20% nose down (the
+   raise limit) and released at once, before the hold runs out. Then LVL and ALT.
+
+If 20 trim commands do not move X-Plane's trim ratio, the driver moves the trim by
+DREF from then on and says so: that still shows the keys and the caution, not the
+SR22's own trim rate.
+
+### Dry runs on the stand-in (agent sandbox, 2026-12-25)
+
+`fake_bench.py` and `drive.py --no-panel` on loopback. Every step passed in both:
+
+| | `dry1/` (trim commands) | `dry2/` (commands ignored, DREF) |
+|---|---|---|
+| 1. in trim | effort -2.4% | effort -2.4%, after "trim commands do not move the trim: DREF from here" |
+| 2. trim run | 32 presses to -40.8%; AP TRIM on the CAS list 15.6 s after the run began | the same |
+| 3. trimmed clear | 58.5 s, cleared at -3.6% | 58.9 s, -3.6% |
+| 4. disconnect | rise 1.8 deg | 1.8 deg |
+| 5. at the limit | -20.4%, rise 8.0 deg in 1 s | -20.4%, 7.4 deg in 1 s |
+
+The stand-in's pitch numbers are its own arithmetic: they prove the measurement is
+taken, not what the SR22 does.

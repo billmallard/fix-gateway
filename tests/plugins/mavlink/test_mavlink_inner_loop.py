@@ -60,6 +60,9 @@ class Vehicle:
         self.alt_m = 8350 * FT          # where it is, ArduPlane's datum (make's own)
         self.alt_target_m = None        # the altitude target it flies
         self.deaf = False               # acknowledges an altitude and keeps the old one
+        # Every output's MIN, TRIM, MAX, REVERSED: ArduPlane's defaults,
+        # as the 2026-12-25 bench flight logged them for SERVO2.
+        self.cal = {"MIN": 1100.0, "TRIM": 1500.0, "MAX": 1900.0, "REVERSED": 0.0}
 
     # MavLink's methods
     def set_mode(self, mode):
@@ -81,9 +84,12 @@ class Vehicle:
     # What it sends back
     def answer(self, loop):
         for name in self.asked:
-            n = int(name[len("SERVO"):-len("_FUNCTION")])
-            if n in self.servos:
-                loop.param(name, float(self.servos[n]))
+            n, what = name[len("SERVO"):].split("_", 1)
+            if what == "FUNCTION":
+                if int(n) in self.servos:
+                    loop.param(name, float(self.servos[int(n)]))
+            else:
+                loop.param(name, self.cal[what])
         self.asked = []
 
     def beat(self, loop):
@@ -638,3 +644,77 @@ def test_engaged_with_no_ilcmd_for_2_s_it_goes_back_to_manual(database):
     loop.poll(vehicle)
     run(loop, vehicle, clock, inner_loop.COMMAND_LOSS_S + 0.2)
     assert loop.wanted is False
+
+
+# --------------------------------------------------------------------------
+# ILPEFF: the pitch effort held, for AP TRIM (APTRIM1, section 9.9)
+# --------------------------------------------------------------------------
+def outputs(elevator_us, n=2):
+    pwms = [1500] * 16
+    pwms[n - 1] = elevator_us
+    return pwms
+
+
+def test_the_effort_is_percent_of_travel_from_trim_nose_up_positive():
+    # The 2026-12-25 flight: 1288 us against a 1500 trim and a 1100 minimum,
+    # held nose down against X-Plane's trim near full nose up.
+    assert mil.elevator_effort(1288, 1100, 1500, 1900, False) == -53.0
+    assert mil.elevator_effort(1700, 1100, 1500, 1900, False) == 50.0
+    assert mil.elevator_effort(1288, 1100, 1500, 1900, True) == 53.0
+    # Each side scales by its own travel; past an end is the end.
+    assert mil.elevator_effort(1600, 1000, 1400, 1600, False) == 100.0
+    assert mil.elevator_effort(1200, 1000, 1400, 1600, False) == -50.0
+    assert mil.elevator_effort(2100, 1100, 1500, 1900, False) == 100.0
+    assert mil.elevator_effort(1600, 1100, 1500, 1500, False) is None
+
+
+def test_ilpeff_is_the_elevator_output_once_its_calibration_is_read(database):
+    loop, vehicle, clock, parent = make(database)
+    assert sorted(n for n in vehicle.asked if not n.endswith("FUNCTION")) == [
+        "SERVO2_MAX", "SERVO2_MIN", "SERVO2_REVERSED", "SERVO2_TRIM"]
+    loop.servo_output(outputs(1288))
+    parent.writes = []
+    vehicle.beat(loop)
+    assert "ILPEFF" not in parent.writes, "no effort before the calibration is read"
+    vehicle.answer(loop)
+    loop.servo_output(outputs(1288))
+    vehicle.beat(loop)
+    assert database.read("ILPEFF")[0] == -53.0
+    loop.servo_output(outputs(1560))
+    vehicle.beat(loop)
+    assert database.read("ILPEFF")[0] == 15.0
+    clock.t += mil.NAV_HOLD_S + 0.1
+    parent.writes = []
+    vehicle.beat(loop)
+    assert "ILPEFF" not in parent.writes, "an old output is not rewritten"
+
+
+def test_a_reversed_elevator_is_read_in_arduplanes_sense(database):
+    loop, vehicle, clock, _parent = make(database)
+    vehicle.cal["REVERSED"] = 1.0
+    vehicle.answer(loop)
+    loop.servo_output(outputs(1288))
+    vehicle.beat(loop)
+    assert database.read("ILPEFF")[0] == 53.0
+
+
+def test_the_elevator_is_the_lowest_output_set_to_function_19(database):
+    loop, vehicle, clock, _parent = make(database, servos={2: 0, 5: 19, 6: 19})
+    assert "SERVO5_TRIM" in vehicle.asked and "SERVO6_TRIM" not in vehicle.asked
+    vehicle.answer(loop)
+    loop.servo_output(outputs(1700, n=5))
+    vehicle.beat(loop)
+    assert database.read("ILPEFF")[0] == 50.0
+
+
+def test_no_elevator_output_writes_no_effort_and_refuses_nothing(database, caplog):
+    # Elevons (77, 78): no output 19, so no effort to sense.
+    caplog.set_level(logging.WARNING)
+    loop, vehicle, clock, parent = make(database, servos={2: 77, 4: 78})
+    assert not [n for n in vehicle.asked if not n.endswith("FUNCTION")]
+    loop.servo_output(outputs(1288))
+    vehicle.beat(loop)
+    assert "ILPEFF" not in parent.writes
+    assert [r for r in caplog.records if r.levelno == logging.WARNING
+            and "no elevator output" in r.getMessage()]
+    assert database.read("ILCAPS")[0] == "HDG,TRK,ALT,VS"

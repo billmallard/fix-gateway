@@ -55,14 +55,14 @@ PARAMS = os.path.join(HERE, "inner_loop.parm")
 HOME = "34.4258,-119.8403,3,250"        # KSBA, as AFC7 and SITLAP1
 
 KEYS = ("ILCMD", "ILENG", "ILLAT", "ILVERT", "ILROLL", "ILPITCH", "ILCAPS", "ILMSG",
-        "ILAROLL", "ILAPITCH", "ILDATUM",
+        "ILAROLL", "ILAPITCH", "ILDATUM", "ILPEFF",
         "ROLL", "PITCH", "TRACK", "HEAD", "ALT", "VS", "IAS")
 GUIDANCE_KEYS = ("APCMD", "HEADBUG", "ALTSEL", "VSSEL", "APENG", "APLAT", "APVERT",
                  "APVERTARM", "APALTCAP", "APALTREF", "APCAPS", "APMSG", "APDISC",
                  "APDISCSRC", "FDROLL", "FDPITCH")
 # FGCMON: recorded on every run, the guidance computer in the bus or the sequence.
 MONITOR_KEYS = ("APCMD", "APENG", "APLAT", "APVERT", "APMSG", "APMISTRK", "APMISCMP",
-                "APLIMIT", "APHBEAT", "APSPD", "GS", "TAS", "ALTSEL", "VSSEL", "APALTREF")
+                "APLIMIT", "APHBEAT", "APSPD", "APTRIM", "GS", "TAS", "ALTSEL", "VSSEL", "APALTREF")
 STICK_RIGHT = 1900      # the pilot's roll stick, PWM: FBWA banks right
 
 

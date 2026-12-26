@@ -37,6 +37,11 @@ For the monitors (FGCMON), ``ILAROLL`` and ``ILAPITCH`` are the model's own
 attitude plus ``att_error`` (roll, pitch), a wrong estimate a test plants,
 and ``ILDATUM`` is ``datum_drift``: the stand-in flies the pilot's datum, so
 it is 0 unless a test plants a drift.
+
+For the out-of-trim sensing (APTRIM1), ``ILPEFF`` is ``out_of_trim``, the
+pitch effort a test plants (percent, nose up positive), plus
+``turn_effort`` percent per g past 1 in a level turn. It is written while
+the stand-in is engaged; released, its servo sits at trim, 0.
 """
 
 import math
@@ -85,6 +90,8 @@ class StandIn(InnerLoop):
         self.att_error = (0.0, 0.0)     # planted: the estimate's error, deg
         self.datum_drift = 0.0          # planted: ILDATUM, ft
         self.power = None               # FGCSPD: None, the speed held
+        self.out_of_trim = 0.0          # planted: ILPEFF, percent (APTRIM1)
+        self.turn_effort = 0.0          # planted: percent per g past 1
         self._open()
 
     # ------------------------------------------------------------------
@@ -196,3 +203,10 @@ class StandIn(InnerLoop):
         w("ILAROLL", round(self.bank + self.att_error[0], 2))
         w("ILAPITCH", round(self.pitch + self.att_error[1], 2))
         w("ILDATUM", round(self.datum_drift, 1))
+        w("ILPEFF", round(self.effort if self.engaged else 0.0, 1))
+
+    @property
+    def effort(self):
+        """The pitch effort held: the planted out-of-trim, and a turn's."""
+        g = 1.0 / max(math.cos(math.radians(self.bank)), 0.1)
+        return max(-100.0, min(100.0, self.out_of_trim + self.turn_effort * (g - 1.0)))

@@ -181,6 +181,7 @@ plugins:
 | `ILROLL`, `ILPITCH` | float | 1000 | the inner loop | Its commanded bank and pitch, deg |
 | `ILCAPS` | str | 2000 | the inner loop | What it can fly, comma-separated |
 | `ILMSG` | str | 2000 | the inner loop | Why it is not flying our targets, or "" |
+| `ILPEFF` | float | 1000 | the inner loop | The pitch effort it is holding, % of its pitch servo's travel from trim, nose up positive (APTRIM1, section 9.9) |
 
 Each `IL*` state key has one writer, the inner-loop implementation; `ILCMD` has one, the guidance
 computer. They are internal to the autopilot: no display reads them, and the register says so. The
@@ -192,7 +193,8 @@ MAOS-DESIGN once D1 is ruled; the block text comes from this table.
 **Ruled and built.** Bill ruled D1 yes (fix-gateway#619, 2026-12-18). FGC1 defines the keys
 in `database/inner_loop.yaml`; `doc/inner_loop_keys.md` is their live table, with the
 proposed 9.1 block. The table above counts `ILROLL` and `ILPITCH` as one row: there are
-seven state keys.
+seven state keys. FGCMON added `ILAROLL`, `ILAPITCH` and `ILDATUM` for the monitors, and
+APTRIM1 `ILPEFF` for the out-of-trim sensing (section 9.9).
 
 ### 3.4 The ArduPlane implementation
 
@@ -931,6 +933,38 @@ Three answers are open, and the brief recommends the second:
 The choice is Bill's (decision D8). Whichever is chosen, FGCDISC measures the stick-force step at a
 release after a held power change.
 
+**Ruled: (b).** Bill, 2026-12-25, flying the Beelink bench: "Yes we need an AP TRIM caution"
+(fix-gateway#718, APTRIM1). That day the X-Plane SR22 on ArduPlane held 53% of its elevator
+travel nose down for 27 minutes against a trim near full nose up, and nothing told the pilot.
+The autopilot let go at a gateway restart, and the nose went from level to 27 deg up in 0.7 s
+and to 77 deg in 4 s. Built (`doc/plugins/guidance.md`, "Out-of-trim sensing"):
+
+- The inner loop reports the pitch effort it is holding, `ILPEFF` (section 3.3): percent of its
+  pitch servo's travel from trim, nose up positive. ArduPlane's elevator output on the bench;
+  servo current or link strain on an aircraft, the sensing of section 9.8, scaled the same way.
+- The guidance computer writes the verdict, `APTRIM`: 1 trim nose up, 2 trim nose down. CAS
+  raises `AP TRIM` with `TRIM NOSE UP` or `TRIM NOSE DOWN`, a caution (para 45d(2): "normally
+  a caution or warning"; Garmin's G1000 elevator mistrim is a caution, 190-00595-00 Rev. A,
+  page 323, and names the way the servo pushes, which is the way to trim).
+- Steady, not a gust or a turn: the effort filtered over 3 s, past 20% for 10 s of level flight
+  (wings within 10 deg). In a turn the verdict is frozen and the hold pauses, so turbulence's
+  bank excursions do not keep it down.
+- The pilot may have no other trim cue (a simulator yoke has no feel), so it is enough to trim
+  by: once up it follows the effort on a 0.5 s filter and clears inside 5%, with no hold, so a
+  brisk trim run is not carried past zero.
+- Lost data is not trimmed: with the effort invalid while engaged, a caution showing stays.
+- It refuses nothing and never holds a disconnect: para 45d(4) prefers the autopilot to stay
+  engaged out of trim, and the pilot is told, not locked out.
+- The limits are design choices: para 45d(2) asks for thresholds that are not a nuisance, and
+  no source gives a number. On that flight's replay it rises 39 s after the engage, 27 minutes
+  before the release. FGCDISC sets them again on the real servo.
+- Residual (Safety and Compliance review, fix-gateway#740): a release within about 11 to 20 s of a
+  power or trim change (the 3 s filter and the 10 s hold, longer for a change near the limit); a
+  standing effort below the 20% limit, never announced; a change made during a sustained turn,
+  announced only after the rollout; and an inner loop that cannot sense its effort (no elevator
+  output: elevon, V-tail), which has no AP TRIM, logged only. AP-10 credits AP TRIM only where the
+  effort is sensed. Automatic trim stays out (CAP-506).
+
 ### 9.10 The bench gate before any servo moves an aircraft
 
 Row FGCDISC demonstrates, on the bench servo AFC6b provides and with ArduPlane (or its replacement)
@@ -1094,7 +1128,7 @@ disengage with A/P disconnect switch" (page A1-7).
 | AP-7 | Speed excursion while coupled | VS or capture at the wrong power with the pilot on the throttle; **ALT or LVL hold with too little power, or none, pitching up as the speed decays**; **a blocked pitot (ADS-1) fooling the protection**; NAV's bank floor adding load factor and induced drag at low speed (ALT or LVL hold at fixed power) | Haz; Cat until FGCSPD is tested | FGCSPD with its cross-check (9.7) in VS, the capture, IAS, ALT and LVL hold, supplementary to an independent stall warning (FHA A3). For the bank floor only: it opens only above k x Vs x sqrt(n), k >= 1.3, on the larger stated Vs, with IAS valid, which bounds its contribution to 1.75% of stall speed (SITLNAV1; AER-8655). Not credited against the other mechanisms |
 | AP-8 | Altitude bust | Capture law late for the airframe's lag; `ALTSEL` changed mid-capture; **a frozen `ALT` zeroing the datum offset** | Maj | Lag-led law, target never past `ALTSEL` (4.4); the filtered offset and its miscompare (3.1) |
 | AP-9 | Uncommanded engage | A replayed request after a restart; **the software path that re-closes the clutch relay** | Maj, provisional (overpowerable servos keep it there) | AFC9: the line on `APCMD` at start is never acted on; no relay close while the switch is held (9.2) |
-| AP-10 | Transient at an automatic release, from out-of-trim | A standing pitch force from a power change, released by level 1, level 2 or the envelope monitor | Haz until D8's answer is chosen and measured | Section 9.9; FGCDISC's stick-force measurement |
+| AP-10 | Transient at an automatic release, from out-of-trim | A standing pitch force from a power or trim change, released by level 1, level 2 or the envelope monitor | Haz until D8's answer is measured | D8 ruled (b): `AP TRIM`, a caution, so the pilot trims before a release can bite (9.9, APTRIM1); not credited until FGCDISC's stick-force measurement. Residual: a release within about 11 to 20 s of a power or trim change (the 3 s filter and the 10 s hold, longer for a change near the limit); a standing effort below the 20% limit, never announced; a change made during a sustained turn, announced only after the rollout; and an inner loop that cannot sense its effort (no elevator output: elevon, V-tail), which has no AP TRIM, logged only. AP-10 credits AP TRIM only where the effort is sensed |
 | AP-12 | Autopilot engaged with its monitor lost (7.3) | An attitude or air-data input old or bad | Maj, provided the caution stays up as long as the condition | `AP MISTRACK` "Monitor lost"; the pilot as the remaining detection |
 
 There is no AP-11. Safety and Compliance listed the not-independent monitor as AP-11 only so it
@@ -1117,7 +1151,7 @@ card on that row's issue, with this section as the record.
 | D5 | The safety cues: LVL engaging the autopilot; the bank limit; the capture overshoot budget; the verification windows; the 1 s command-loss timeout; the CAS levels for `AP MISTRACK` (caution), `AP MISCOMPARE` and `AP LIMIT` (warning) | As proposed in sections 4.3, 4.4, 4.6, 7.2, 9.5, 9.6. The 1 s timeout now sits in the clutch driver (9.5) | SITLAP1 (LVL, bank, capture), FGCMON (the rest) |
 | D6 | Retire AFC7's direct state writing once the guidance computer flies both stages? | Yes: one live writer, and AFC7's drone modes reach the pilot through the guidance computer as foreign modes | FGCSRC |
 | D7 | Keep ArduPlane, or build our own inner loop? | **Ruled 2026-12-25: build our own now**, pitch first, simulator only, judged like for like against ArduPlane pitch-only (section 11, `doc/own_inner_loop.md`) | ILOOP1 (fix-gateway#720) |
-| D8 | How is out-of-trim at an automatic release handled: an auto-trim servo, out-of-trim sensing with an `AP TRIM` caution, or a stated unbounded transient for a first slice? | Out-of-trim sensing with the caution (9.9) | FGCDISC |
+| D8 | How is out-of-trim at an automatic release handled: an auto-trim servo, out-of-trim sensing with an `AP TRIM` caution, or a stated unbounded transient for a first slice? | Out-of-trim sensing with the caution (9.9). **Ruled (b)**, Bill, 2026-12-25 (fix-gateway#718); built by APTRIM1 | FGCDISC; asked by APTRIM1 |
 | D9 | Move the inner-loop seam from targets to commanded pitch and bank? | **Ruled 2026-12-26: yes**, "and leave room for future optional throttle control" (Bill, in session). Section 3.6; the design record is ATTSEAM1 (fix-gateway#757) | ATTX1 (the first slice), ATTSEAM1 |
 
 The scope ruling the backlog item names (Bill deferred the guidance computer to its own brief) is
