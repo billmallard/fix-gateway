@@ -33,10 +33,10 @@ path, `elevator_effort` (the MAVLink inner loop's `ILPEFF`) and then `trim.Trim`
 
 | | |
 |---|---|
-| AP TRIM rises | 124.7 s, "trim nose down", 40 s after the engage |
+| AP TRIM rises | 123.7 s, "trim nose down", 39 s after the engage |
 | held | to the release at 1777 s: 27 minutes before it bit |
 | the 0.5 s re-engage | raises nothing |
-| **without the turn freeze** | it goes out at 208 s in the 21 deg turn, with the airplane still out of trim, for 39 s (two mutation runs: `tests/plugins/guidance/test_trim.py` and the replay fail on the mutant) |
+| **without the turn freeze** | it goes out at 206 s in the 19 deg turn, with the airplane still out of trim, for about 40 s (two mutation runs: `tests/plugins/guidance/test_trim.py` and the replay fail on the mutant) |
 
 The issue said "about 24% nose-down elevator". That is ArduPlane's pitch
 integrator (`PIDP.I`, -23.9) on its +/-45 scale; as a share of the servo's travel

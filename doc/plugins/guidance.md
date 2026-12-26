@@ -304,26 +304,35 @@ release the nose went from level to 27 deg up in 0.7 s and to 77 deg in 4 s. In
   for `trim_hold_s` raises `APTRIM`. With the bank past 10 deg the verdict is
   frozen: a turn's nose-up effort is not out of trim (in that flight a 22 deg
   bank swung the effort 75 points), so nothing rises or clears, and the hold
-  starts again after the turn.
+  pauses (it counts level time past the limit), so the bank excursions of
+  turbulence or a NAV correction do not keep it from rising.
 - **Enough to trim by.** `APTRIM` 1 is `AP TRIM` `TRIM NOSE UP`, 2 `TRIM NOSE
   DOWN`: the way the servo pushes is the way to trim, as Garmin's G1000 elevator
   mistrim caution (190-00595-00 Rev. A, page 323). Once up it follows the
-  filtered effort each cycle and clears inside `trim_clear_pct`, with no CAS
-  hold, so the pilot trims the way it says until it goes out. Trimmed through
+  effort on a 0.5 s filter each cycle and clears inside `trim_clear_pct`, with
+  no CAS hold, so the pilot trims the way it says until it goes out, and a
+  brisk trim run is not carried past zero by the 3 s filter's lag. Trimmed through
   zero and past the limit, it rises the other way after its own hold.
   `APMSG` says it once as it rises: "AP TRIM: trim nose down, the autopilot
   holds 53% nose down".
+- **Lost data is not trimmed.** With `ILPEFF` invalid while engaged, the
+  verdict is frozen and the hold pauses: a caution showing stays.
 - **A caution, never a lockout.** It refuses no mode, holds no disconnect, and
   is 0 with the autopilot off or the flight director alone.
 - **The limits** (20%, 10 s, 5%, 3 s, 10 deg) are design choices: AC
   25.1329-1C para 45d (pages 28-29) asks for a timely alert of a sustained pitch
   command with thresholds that are not a nuisance, and names no number; nor does
-  Garmin. On the 2026-12-25 replay it rises 40 s after the engage, 27 minutes
-  before the release (`tests/plugins/mavlink/test_aptrim_replay.py`). What a 20%
-  release does is measured on X-Plane (`doc/evidence/aer-8979-aptrim/`); on an
-  aircraft FGCDISC sets them again in the servo's own units.
-- **Not covered:** a release within about 10 s of a power or trim change, before
-  the hold runs out, still lets the new force go unannounced.
+  Garmin. On the 2026-12-25 replay it rises 39 s after the engage, 27 minutes
+  before the release (`tests/plugins/mavlink/test_aptrim_replay.py`). On X-Plane
+  it rose at -25% and trimming by it alone cleared it at -3.5%
+  (`doc/evidence/aer-8979-aptrim/`); a release at the 20% limit is still to be
+  measured. On an aircraft FGCDISC sets them again in the servo's own units.
+- **Not covered:** a release within about 11 to 20 s of a power or trim change
+  (the 3 s filter and the 10 s hold, longer for a change near the limit); a
+  standing effort below the 20% limit, never announced; a change made during a
+  sustained turn, announced only after the rollout; and an inner loop that
+  cannot sense its effort (no elevator output: elevon, V-tail), which has no
+  AP TRIM, logged only. AP-10 credits AP TRIM only where the effort is sensed.
 
 ## Disengage
 

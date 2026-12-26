@@ -58,7 +58,7 @@ def test_a_turn_never_raises_it():
     assert set(run(m, 40.0, 120.0, roll=22.0)) == {trim.NONE}
 
 
-def test_in_a_turn_the_verdict_is_frozen_and_the_hold_starts_again_after():
+def test_in_a_turn_the_verdict_is_frozen_and_the_hold_pauses():
     m = trim.Trim()
     assert run(m, -30.0, 15.0)[-1] == trim.NOSE_DOWN
     # In the turn the effort goes nose up: the caution neither clears nor
@@ -68,9 +68,57 @@ def test_in_a_turn_the_verdict_is_frozen_and_the_hold_starts_again_after():
     assert run(m, 0.0, 5.0, t0=45.0)[-1] == trim.NONE
     m = trim.Trim()
     run(m, -30.0, 8.0)                          # 8 s of a 10 s hold...
-    run(m, -30.0, 5.0, roll=25.0, t0=8.0)       # ...a turn...
-    after = run(m, -30.0, 9.0, t0=13.0)         # ...and the hold starts again
-    assert set(after) == {trim.NONE}
+    assert set(run(m, -30.0, 5.0, roll=25.0, t0=8.0)) == {trim.NONE}   # ...a turn...
+    after = run(m, -30.0, 4.0, t0=13.0)         # ...and the hold goes on from 8 s
+    assert after[-1] == trim.NOSE_DOWN
+    assert after.index(trim.NOSE_DOWN) * DT < 2.5
+
+
+def test_bank_excursions_in_turbulence_do_not_keep_it_down():
+    # Safety and Compliance review F3: 53% held, a 1 s excursion to 15 deg
+    # every 8 s. When each excursion restarted the hold, it never rose in
+    # 600 s.
+    m = trim.Trim()
+    out = []
+    for i in range(int(60.0 / DT)):
+        t = i * DT
+        out.append(m.update(-53.0, 15.0 if t % 8.0 < 1.0 else 0.0, True, t))
+    assert trim.NOSE_DOWN in out
+    assert out.index(trim.NOSE_DOWN) * DT < 15.0
+
+
+def test_lost_effort_while_it_shows_is_not_read_as_trimmed():
+    # Review F1: ILPEFF going invalid must not clear the line.
+    m = trim.Trim()
+    assert run(m, -40.0, 15.0)[-1] == trim.NOSE_DOWN
+    assert set(run(m, None, 20.0, t0=15.0)) == {trim.NOSE_DOWN}
+    # Back, still out of trim: still up; trimmed: out.
+    assert run(m, -40.0, 1.0, t0=35.0)[-1] == trim.NOSE_DOWN
+    assert run(m, 0.0, 3.0, t0=36.0)[-1] == trim.NONE
+
+
+def test_lost_effort_pauses_the_hold():
+    m = trim.Trim()
+    run(m, -40.0, 8.0)
+    assert set(run(m, None, 30.0, t0=8.0)) == {trim.NONE}
+    assert run(m, -40.0, 2.5, t0=38.0)[-1] == trim.NOSE_DOWN
+
+
+@pytest.mark.parametrize("rate", [0.7, 2.0, 5.0, 10.0])
+def test_a_brisk_trim_run_clears_near_zero_and_does_not_hunt(rate):
+    # Review F2: on the 3 s filter, trimming at 10%/s cleared at +21% and
+    # rose the other way 19.5 s later. The caution follows on 0.5 s.
+    m = trim.Trim()
+    run(m, -40.0, 15.0)
+    t, raw = 15.0, -40.0
+    while m.state != trim.NONE:
+        t += DT
+        raw = min(40.0, raw + rate * DT)
+        m.update(raw, 0.0, True, t)
+        assert t < 120.0
+    assert raw < trim.CLEAR_PCT, (rate, raw)
+    # The pilot stops there: nothing rises the other way.
+    assert set(run(m, raw, 60.0, t0=t + DT)) == {trim.NONE}
 
 
 def test_it_follows_the_effort_live_and_clears_near_zero():
@@ -82,7 +130,7 @@ def test_it_follows_the_effort_live_and_clears_near_zero():
     assert out[0] == trim.NOSE_DOWN
     cleared = out.index(trim.NONE) * DT + 15.0
     effort_then = min(0.0, -40.0 + 2.0 * (cleared - 15.0))
-    assert abs(effort_then) < trim.CLEAR_PCT + 2.0 * trim.TAU_S, effort_then
+    assert abs(effort_then) < trim.CLEAR_PCT, effort_then
     assert out[-1] == trim.NONE
 
 
@@ -99,8 +147,8 @@ def test_off_or_without_an_effort_there_is_nothing_to_say():
     run(m, -40.0, 15.0)
     assert m.update(-40.0, 0.0, False, 15.0) == trim.NONE
     assert m.update(-40.0, 0.0, True, 15.1) == trim.NONE, "the hold starts again"
-    run(m, -40.0, 15.0, t0=15.2)
-    assert m.update(None, 0.0, True, 30.3) == trim.NONE
+    m = trim.Trim()
+    assert set(run(m, None, 30.0)) == {trim.NONE}, "no effort ever: nothing raised"
 
 
 # --------------------------------------------------------------------------
@@ -198,3 +246,30 @@ def test_with_no_effort_sensed_there_is_no_ap_trim_and_the_rest_flies(flight):
     assert f.r("APENG") is True
     assert f.r("APTRIM") == 0
     assert f.r("APMISTRK") is False, "an inner loop without the sense is not a lost monitor"
+
+
+class EffortDropsOut(NoEffort):
+    """Writes ILPEFF until ``silent`` is set: a sense that fails in flight."""
+
+    silent = False
+
+    def publish(self):
+        if self.silent:
+            NoEffort.publish(self)
+        else:
+            StandIn.publish(self)
+
+
+def test_an_effort_that_goes_old_while_ap_trim_shows_keeps_it_up(flight):
+    # Review F1, on the bus: ILPEFF stops (tol 1 s) with the caution up.
+    f = flight(standin=EffortDropsOut)
+    f.engage()
+    f.il.out_of_trim = -53.0
+    f.until(lambda: f.r("APTRIM") == 2, trim.RAISE_S + 3.0, "AP TRIM")
+    f.il.silent = True
+    # The database ages a key on the wall clock, and this flight runs on the
+    # stand-in's: mark it old, as its tol would after 1 s of silence.
+    f.db.get_raw_item("ILPEFF").old = True
+    f.step(10.0)
+    assert f.r("APTRIM") == 2, "lost data is not trimmed"
+    assert f.r("APENG") is True

@@ -63,8 +63,8 @@ guidance:
   # caution while the autopilot holds a steady pitch effort (ILPEFF, percent
   # of the pitch servo's travel from trim), filtered over 3 s, past
   # trim_effort_pct for trim_hold_s with the wings within 10 deg of level.
-  # It says which way to trim, follows the effort and clears inside
-  # trim_clear_pct. Design choices, not published numbers: no source gives
+  # A turn pauses the hold. It says which way to trim, follows the effort
+  # on 0.5 s and clears inside trim_clear_pct; lost data keeps it up. Design choices, not published numbers: no source gives
   # one (AC 25.1329-1C para 45d). A safety cue: FGCDISC sets them again on
   # the real servo.
   # trim_effort_pct: 20
