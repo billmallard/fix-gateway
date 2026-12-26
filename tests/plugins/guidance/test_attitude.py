@@ -2,71 +2,31 @@
 2026-12-26: the seam moves to pitch and bank; doc/flight_guidance.md
 section 3.6).
 
-The stand-in here flies the pitch and bank it is sent, with a lag, as
-X-Plane's servos do (XPB-034), and does nothing with the targets but echo
+Each test runs on two stand-ins that fly the pitch and bank they are sent,
+as X-Plane's servos do (XPB-034), and do nothing with the targets but echo
 them. So a mode test passes only if the guidance computer's own laws fly the
-airplane where the mode says.
+airplane where the mode says. ``AttitudeFlown`` has no angle of attack and
+no speed. ``SR22Fitted`` (ATTSIM1) has both, fitted to X-Plane's SR22, at
+the recordings' speed.
 """
 
-import math
+import sys
+import time
 
 import pytest
 
 from fixgw import inner_loop
 from tests.plugins.guidance.test_guidance import Flight
-from tests.standin_inner_loop import FT_TO_M, G_MPS2, KT_TO_MPS, StandIn
+from tests.sr22_model import SR22Fitted
+from tests.standin_inner_loop import AttitudeFlown, StandIn
 
 
-class AttitudeFlown(StandIn):
-    """Flies ``ATT``. Its flight path is its pitch: no angle of attack."""
-
-    CAPS = ("HDG", "TRK", "ALT", "VS", "ATT")
-    hand = True             # the sensors read its pitch engaged or not
-    TAU = 1.2               # s, the attitude's lag behind the command
-
-    def __init__(self, *a, **kw):
-        super().__init__(*a, **kw)
-        self.att = self.att_at = None
-        self.att_cmd = (0.0, 0.0)
-
-    def _act(self, request):
-        if getattr(request, "verb", None) == "ATT":
-            if self.engaged:
-                self.att, self.att_at = request.target.values, self.t
-            return
-        super()._act(request)
-        if getattr(request, "verb", None) in ("ENG", "DISENG"):
-            self.att = self.att_at = None
-
-    def step(self, dt):
-        if self.engaged and self.att_at is not None \
-                and self.t - self.att_at > inner_loop.ATT_LOSS_S:
-            self.takeover("Commands stopped")
-        super().step(dt)
-
-    def _fly(self, dt):
-        v = max(self.tas_kt * KT_TO_MPS, 1.0)
-        pitch, bank = self.att if self.att is not None else (self.pitch_cmd, self.bank)
-        self.att_cmd = (pitch, bank)
-        k = min(1.0, dt / self.TAU)
-        self.bank += (bank - self.bank) * k
-        self.heading = (self.heading + math.degrees(
-            G_MPS2 * math.tan(math.radians(self.bank)) / v) * dt) % 360.0
-        self.pitch_cmd += (pitch - self.pitch_cmd) * k      # the model's pitch
-        self.vs_fpm = v * math.tan(math.radians(self.pitch_cmd)) / FT_TO_M * 60.0
-        self.alt_ft += self.vs_fpm / 60.0 * dt
-
-    def publish(self):
-        super().publish()
-        if self.enabled and self.engaged:
-            self.parent.db_write("ILPITCH", round(self.att_cmd[0], 2))
-            self.parent.db_write("ILROLL", round(self.att_cmd[1], 2))
-
-
-@pytest.fixture
-def flight(database):
+@pytest.fixture(params=[AttitudeFlown, SR22Fitted], ids=["flown", "sr22"])
+def flight(database, request):
     def make(**kw):
-        kw.setdefault("standin", AttitudeFlown)
+        kw.setdefault("standin", request.param)
+        if request.param is SR22Fitted:
+            kw.setdefault("tas", 150.0)
         return Flight(database, **kw)
     return make
 
@@ -198,3 +158,130 @@ def test_an_inner_loop_that_is_not_a_simulator_still_needs_one(flight, database)
     f.step(0.5)
     assert f.r("APENG") is False
     assert f.r("APMSG") == "Monitor not independent: ROLL from the inner loop"
+
+
+# --------------------------------------------------------------------------
+# On the fitted SR22 alone (ATTSIM1): the recordings, and ATTLAW1's cases
+# --------------------------------------------------------------------------
+# What X-Plane's SR22 flew under ATTX1, on this law (doc/evidence/attx1/,
+# re-measured in doc/evidence/attsim1/compare.py): the rate on the altimeter,
+# which is what the law reads, the pitch, and the IAS at the step's end.
+ATTX1_DESCENT = dict(rate=-489, pitch=-2.70, ias_to=164.0)
+ATTX1_CLIMB = dict(rate=485, pitch=0.76, ias_to=145.0)
+FIT_RATE_FRAC = 0.03        # the model's rate within 3% of the recording's
+FIT_PITCH_DEG = 0.4         # its pitch within this
+FIT_IAS_KT = 8.0            # its IAS within this
+
+
+@pytest.fixture
+def sr22(database):
+    def make(**kw):
+        kw.setdefault("tas", 150.0)
+        return Flight(database, standin=SR22Fitted, **kw)
+    return make
+
+
+def fly_vs(f, sel, rate):
+    """VS at ``rate`` toward ``sel``, as ATTX1's script flew it: the rate
+    held after 90% of it, less its first quarter, until the capture; the
+    pitch over the same; the IAS when ALT is taken."""
+    f.set("ALTSEL", sel)
+    f.set("VSSEL", rate)
+    f.press("VS")
+    f.until(lambda: f.r("APVERT") == "VS", 3.0, "VS taken")
+    f.until(lambda: f.il.air.vs_fpm / rate >= 0.9, 20.0, "90% of the rate")
+    rates, pitch = [], []
+    while not f.r("APALTCAP"):
+        f.step()
+        rates.append(f.il.vs_fpm)
+        pitch.append(f.il.air.pitch)
+        assert len(rates) < 2000, "no capture"
+    f.until(lambda: f.r("APVERT") == "ALT", 120.0, "captured")
+    q = len(rates) // 4
+    return dict(rate=sum(rates[q:]) / len(rates[q:]), pitch=sum(pitch[q:]) / len(pitch[q:]),
+                ias_to=f.il.air.ias_kt)
+
+
+def test_the_model_flies_attx1s_descent_and_climb_inside_the_fit(sr22):
+    """The fit's bounds, flown closed loop on this law from ATTX1's start:
+    ALT at 7,880 ft and 140 KIAS, VS -500 to 7,400, then VS +500 to 7,800."""
+    f = sr22(alt=7880.0, tas=140.0 * 1.123)
+    f.engage()
+    f.press("ALT")
+    f.step(1.0)
+    for got, want in ((fly_vs(f, 7400, -500), ATTX1_DESCENT), (fly_vs(f, 7800, 500), ATTX1_CLIMB)):
+        assert abs(got["rate"] - want["rate"]) <= FIT_RATE_FRAC * abs(want["rate"]), got
+        assert abs(got["pitch"] - want["pitch"]) <= FIT_PITCH_DEG, got
+        assert abs(got["ias_to"] - want["ias_to"]) <= FIT_IAS_KT, got
+
+
+def test_vs_holds_the_selected_rate_within_5_percent_while_the_speed_changes(sr22):
+    """ATTLAW1's first case. It holds on this law already: X-Plane's 12%
+    short climb was the geometric rate, and the law reads the altimeter's
+    (doc/evidence/attsim1/README.md)."""
+    for rate, sel in ((500, 9000), (-500, 5000), (-1000, 3000)):
+        f = sr22(alt=7000.0, tas=160.0)
+        f.engage()
+        f.set("ALTSEL", sel)
+        f.set("VSSEL", rate)
+        f.step(10.0)
+        ias0, worst = f.il.air.ias_kt, 0.0
+        for _ in range(600):
+            f.step()
+            worst = max(worst, abs(f.il.vs_fpm - rate))
+        assert abs(f.il.air.ias_kt - ias0) > 5.0      # the speed did change
+        assert worst <= 0.05 * abs(rate), (rate, worst)
+        f.gc.close()
+        f.il.close()
+
+
+@pytest.mark.xfail(strict=True, reason="ATTLAW1 (fix-gateway#772): here +870 fpm, X-Plane "
+                                       "+1,022")
+def test_lvl_from_attx1s_hand_over_settles_without_passing_300_fpm_the_other_way(sr22):
+    """ATTLAW1's second case, from ATTX1's hand-over: pitch -9.4 deg,
+    -1,946 fpm, 95 KIAS, unguided. Strict: when ATTLAW1 passes it, the
+    marker goes."""
+    f = sr22(alt=7984.0, tas=114.6)
+    f.il.trim_to(vs_fpm=-1946.0, pitch=-9.4, bank=1.8)
+    f.write_sensors()
+    f.press("LVL")
+    most = 0.0
+    for _ in range(400):
+        f.step()
+        most = max(most, f.il.air.vs_fpm)
+    assert f.r("APENG") is True
+    assert most < 300.0, most
+
+
+@pytest.mark.xfail(strict=True, reason="ATTLAW1 (fix-gateway#772): here 26.5 deg on a 25 deg "
+                                       "limit, X-Plane 26.7")
+def test_the_bank_flown_stays_inside_the_limit(sr22):
+    """ATTLAW1's fourth case: HDG through 60 deg at 150 kt TAS, the bank
+    limit 25 deg."""
+    f = sr22(heading=30.0, tas=170.0)
+    f.engage()
+    f.set("HEADBUG", 90)
+    f.press("HDG")
+    most = 0.0
+    for _ in range(400):
+        f.step()
+        most = max(most, abs(f.il.air.bank))
+    assert most <= 25.0, most
+
+
+def test_five_minutes_of_flight_take_under_five_seconds(sr22):
+    """Faster than real time: the guidance computer and the model, 300 s of
+    a climb, a capture and a turn. Not timed under a tracer (coverage)."""
+    f = sr22(alt=7400.0)
+    f.engage()
+    f.set("ALTSEL", 7900)
+    f.set("VSSEL", 500)
+    f.set("HEADBUG", 120)
+    f.press("HDG")
+    t0 = time.perf_counter()
+    f.step(300.0)
+    took = time.perf_counter() - t0
+    assert f.r("APVERT") == "ALT" and abs(f.il.alt_ft - 7900) < 30
+    assert abs(f.il.heading - 120) < 2
+    if sys.gettrace() is None:
+        assert took < 5.0, took

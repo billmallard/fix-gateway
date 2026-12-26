@@ -239,6 +239,12 @@ logic, the FMA or the flight director. It is made concrete from the first build 
 - The guidance computer's unit tests run against a **stand-in inner loop**: a plain Python model
   (a first-order heading response at the bank limit, a rate-limited altitude) that writes the
   `IL*` keys. So a second implementation exists on day one, and every mode test passes on it.
+- At the attitude level (3.6) the mode tests of `tests/plugins/guidance/test_attitude.py` run on
+  two stand-ins that fly `ATT`: `AttitudeFlown`, with no angle of attack and no speed, and
+  `SR22Fitted` (`tests/sr22_model.py`, ATTSIM1), X-Plane's SR22 on its own servos as a point mass
+  with lift, drag, a fixed throttle and a lagging altimeter, fitted to ATTX1's and ATTPROBE1's
+  recordings (`doc/evidence/attsim1/`). It is the fast check of a law change, on every pull
+  request; X-Plane stays the confirmation.
 - The same mode tests then run against ArduPlane SITL in the CI gate (row FGCCI). A test that
   passes on one and fails on the other has found something ArduPilot-specific that leaked across,
   or a law tuned to one airframe.
