@@ -37,6 +37,17 @@ All three ended `FINISHED`, with no `APMSG`, no `APMISTRK` and no guard trip.
 | `ALT` pressed level | 18 ft low | 3 ft low |
 | `ALT` pressed at -1,000 fpm | 38 ft low; still 9 ft low 15 s later | 38 ft low; back on the reference in 14 s |
 
+### The same two cases on ATTSIM1's fitted SR22 (fix-gateway#778)
+
+`tests/sr22_model.py`, the model fitted to ATTPROBE1 and ATTX1. Its `VS` is a 1 s lagged indicator, and it writes no `VPATH`, so this law flies it on `VS` alone. These are the two cases that were strict xfails in `test_attitude.py` before this branch took `dev`.
+
+| Case | dev's law on the model | this branch on the model | X-Plane, f3 |
+|---|---|---|---|
+| `LVL` from ATTX1's hand-over (-9.4 deg, -1,946 fpm, 95 KIAS): peak climb after | +868 fpm, 76 ft lost | +40 fpm, 144 ft lost | +14 fpm, 188 ft lost |
+| `HDG` through 60 deg at 170 KTAS, limit 25: most bank | 26.5 deg | 24.2 deg | 24.5 deg |
+
+The model loses less height than X-Plane in both laws. It starts trimmed at the hand-over's rate; X-Plane's dive was still steepening at 0.8 g.
+
 ## What the flights showed
 
 1. **ATTX1's "12% short" was mostly the measurement.** The bus `VS` the law flies on is X-Plane's indicated vertical speed, `sim/flightmodel/position/vh_ind_fpm`. Truth's is `local_vy`, the geometric rate. In both flights the indicator read 27 to 53 fpm above the geometric rate, the same way climbing and descending. On its own sensor, dev's law held +487 for +500, 2.6% short, not 12%. No pitch law can see the rest: it is the difference between the two measures. The selected rate is the indicator's, as on any autopilot's VS mode, so the table judges the rate on the bus and gives truth beside it.
