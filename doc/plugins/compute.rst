@@ -74,6 +74,14 @@ Function catalog
 ``max``
     Largest of the ``inputs`` that have been written (e.g. hottest CHT).
 
+``fullest``
+    Which input is the fullest: the 1-based position in ``inputs`` of the
+    greatest value among those written, valid and above their own ``above``
+    aux point (default ``lowWarn``), or ``0`` when none is.  A tie goes to
+    the lower position; an input whose aux point is unset never counts.  The
+    shipped block writes ``FUELXFER`` over ``FUELQt``, the tank CAS names on
+    ``FUEL <n> LOW`` (FUELMM3, AER-8928).
+
 ``min``
     Smallest of the ``inputs``.  Unlike ``max``, it waits until every input
     has been written: the shipped ``NAV1GSV`` is ``min`` over ``NAV1DH`` and
@@ -247,10 +255,10 @@ Function catalog
 Nav-source selection
 ====================
 
-``select`` and ``remap`` together implement an EFIS navigation-source selector,
-so the EFIS can both *display* the selected source and *publish* its guidance to
-the keys the autopilot reads -- and, with the :doc:`xplane` plugin, drive a
-simulator's autopilot to match.
+``select`` implements an EFIS navigation-source selector, so the EFIS can both
+*display* the selected source and *publish* its guidance to the keys the
+autopilot reads -- and, with the :doc:`xplane` plugin, drive a simulator's
+autopilot to match.
 
 A single selector key, ``NAVSRC`` (``0`` = NAV1, ``1`` = NAV2, ``2`` = GPS), is
 cycled by a button on the EFIS.  ``select`` routes the chosen source's
@@ -271,17 +279,9 @@ HSI and autopilot consume::
       output: GSI
       require_leader: false
 
-``NAVSRC`` already uses X-Plane's HSI source numbering (``0`` = NAV1,
-``1`` = NAV2, ``2`` = GPS), so the ``remap`` to ``XPHSISRC`` is an identity map;
-the table is kept as the seam that collapses an optional second GPS (``3`` =
-GPS2) onto X-Plane's single GPS, for the :doc:`xplane` plugin's
-``dataref_writes`` to send out::
-
-    - function: remap
-      inputs: ["NAVSRC"]
-      output: XPHSISRC
-      table: [0, 1, 2]
-      require_leader: false
+The :doc:`xplane` plugin sends ``NAVSRC`` to X-Plane's HSI source itself, in
+X-Plane's numbering, through a table on its ``dataref_writes`` entry; compute
+makes no X-Plane copy of it (PROV3, fix-gateway#320).
 
 The per-source keys (``GPSCRS``, ``NAV1CRS``, ...) are populated by the
 :doc:`xplane` plugin's ``datarefs`` subscriptions; on a real aircraft they would

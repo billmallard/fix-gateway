@@ -271,6 +271,145 @@ def test_sitl_stopping_releases(rig):
     assert not rig["relay"].engaged
 
 
+# ---------------------------------------------- SITL's clock (ILCAPS2) ----
+
+def _times(mission, *rows):
+    """A DATA packet: row 1 with ``mission`` as its mission time, then rows."""
+    return b"DATA*" + struct.pack("<i8f", 1, 9.0, mission, mission, mission, 0, 0, 0, 0) \
+        + b"".join(rows)
+
+
+def _mission(packet):
+    return struct.unpack_from("<f", packet, 5 + clutch.MISSION)[0]
+
+
+def test_sitl_clock_follows_xplane_while_it_moves():
+    c = clutch.SitlClock()
+    assert c.stamp(100.0, 5.0) == 100.0
+    assert c.stamp(100.02, 5.03) == pytest.approx(100.02)   # X-Plane's time, not the relay's
+    assert c.stamp(100.04, 5.04) == pytest.approx(100.04)
+
+
+def test_sitl_clock_runs_on_wall_time_through_a_pause():
+    c = clutch.SitlClock()
+    c.stamp(100.0, 0.0)
+    assert c.stamp(100.0, 0.05) == 100.0              # one repeated frame: not a pause
+    assert c.stamp(100.0, 10.0) == pytest.approx(100.0 + 10.0 - c.FROZEN_S)
+    assert c.stamp(100.0, 20.0) == pytest.approx(100.0 + 20.0 - c.FROZEN_S)
+    # released: X-Plane's time runs on from where it stopped, SITL's never
+    # goes back
+    assert c.stamp(100.02, 20.02) == pytest.approx(100.02 + 20.02 - c.FROZEN_S)
+    assert c.stamp(100.04, 20.04) == pytest.approx(100.04 + 20.02 - c.FROZEN_S)
+
+
+def test_restamp_changes_only_the_mission_time():
+    c = clutch.SitlClock()
+    aoa = struct.pack("<i8f", 18, 4.5, 0, 0, 0, 0, 0, 0, 0)
+    first = clutch.restamp(_times(50.0, aoa), c, 0.0)
+    assert first == _times(50.0, aoa)
+    later = clutch.restamp(_times(50.0, aoa), c, 8.1)
+    assert _mission(later) == pytest.approx(58.0)
+    assert later[:5 + clutch.MISSION] == first[:5 + clutch.MISSION]
+    assert later[5 + clutch.MISSION + 4:] == first[5 + clutch.MISSION + 4:]
+    assert clutch.restamp(b"RREF0abc", c, 9.0) == b"RREF0abc"
+    assert clutch.restamp(b"DATA*" + aoa, c, 9.0) == b"DATA*" + aoa   # no row 1
+
+
+def test_a_paused_xplane_reaches_sitl_with_its_clock_running(rig):
+    for i in range(12):
+        rig["send"].sendto(_times(300.0), rig["data"])
+        time.sleep(0.05)
+    time.sleep(0.2)
+    sitl = [_mission(p) for p, _ in _drain(rig["sitl"])]
+    gw = [_mission(p) for p, _ in _drain(rig["gw"])]
+    assert gw == [300.0] * 12                     # the gateway's copy as X-Plane sent it
+    assert sitl[0] == 300.0 and sitl[-1] > 300.3
+    assert sitl == sorted(sitl)
+
+
+# ------------------------------------------- the bridge's writes (ILCAPS2) ----
+
+class Pipe:
+    """A non-blocking fd's writes: ``takes`` bytes per call, None for a full
+    buffer (BlockingIOError), in turn."""
+
+    def __init__(self, takes):
+        self.takes = list(takes)
+        self.got = bytearray()
+
+    def write(self, b):
+        n = self.takes.pop(0) if self.takes else len(b)
+        if n is None:
+            raise BlockingIOError
+        self.got += b[:n]
+        return min(n, len(b))
+
+
+def test_a_short_write_keeps_the_rest():
+    p = Pipe([3, None, 2])
+    box = sb.Outbox(p.write)
+    box.put(b"\xfd\x09abcdefghij")              # 3 written, then the buffer full
+    assert bytes(p.got) == b"\xfd\x09a" and bytes(box.pending) == b"bcdefghij"
+    box.put(b"KL")                                # 2 more, then all of it
+    assert bytes(p.got) == b"\xfd\x09abcdefghijKL" and not box.pending
+    assert box.written == 14 and box.dropped == 0
+
+
+def test_a_full_buffer_waits_and_never_drops():
+    p = Pipe([None] * 3)
+    box = sb.Outbox(p.write)
+    for chunk in (b"one", b"two", b"three"):
+        box.put(chunk)
+    assert p.got == b"" and bytes(box.pending) == b"onetwothree"
+    box.flush()                                   # the reader back
+    assert bytes(p.got) == b"onetwothree" and box.dropped == 0
+
+
+def test_a_backlog_with_nobody_reading_is_dropped_whole():
+    p = Pipe([None] * 100)
+    box = sb.Outbox(p.write, limit=10)
+    box.put(b"12345678")
+    box.put(b"9abc")                              # past the limit: all of it goes
+    assert not box.pending and box.dropped == 12
+    p.takes = []                                  # the reader back
+    box.put(b"live")
+    box.flush()
+    assert bytes(p.got) == b"live"
+
+
+def test_the_bridge_delivers_every_byte_to_a_slow_reader(tmp_path, monkeypatch):
+    """SITL's stream through the real pty to a plugin that reads late and
+    slowly: what the plugin reads is the stream, byte for byte. The pty takes
+    about 16 kB, so the burst fills it three times over; SITL sends about
+    3 kB a second."""
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+    monkeypatch.setattr(sb, "SERIAL0", srv.getsockname()[1])
+    link = str(tmp_path / "ttyFC")
+    bridge = sb.Bridge(link)
+    bridge.paused = False
+    bridge.start()
+    conn, _ = srv.accept()
+    stream = bytes((i * 7 + i // 251) % 256 for i in range(48000))
+    reader = os.open(link, os.O_RDONLY | os.O_NOCTTY)
+    os.set_blocking(reader, False)
+    conn.sendall(stream)
+    time.sleep(0.5)                               # a plugin busy elsewhere
+    got = bytearray()
+    end = time.monotonic() + 20
+    while len(got) < len(stream) and time.monotonic() < end:
+        time.sleep(0.01)
+        try:
+            got += os.read(reader, 1024)
+        except BlockingIOError:
+            pass
+    os.close(reader)
+    conn.close()
+    assert len(got) == len(stream) and bytes(got) == stream
+    assert bridge.up.dropped == 0 and bridge.bytes_up == len(stream)
+
+
 # ------------------------------------------------------------ yielding ----
 
 def test_session_flying_from_health():
@@ -288,6 +427,19 @@ def test_want_ours():
     assert sb.want_ours("ours", False, "abc", {"abc"}, 0.0)             # ours flies through
     assert not sb.want_ours("ours", False, None, set(), sb.RETURN_S - 1)  # just ended
     assert sb.want_ours("ours", False, None, set(), sb.RETURN_S)
+    assert not sb.want_ours("attitude", False, None, set(), None)       # no SITL for it
+
+
+def test_position_wanted():
+    pw = sb.position_wanted
+    assert pw("attitude", False, None, set(), None) == "attitude"
+    assert pw("attitude", True, None, set(), None) == "xplane"          # a dry run's hold
+    assert pw("attitude", False, "abc", set(), 0.0) == "xplane"         # a session flies
+    assert pw("attitude", False, "abc", {"abc"}, 0.0) == "attitude"     # flown through
+    assert pw("attitude", False, None, set(), sb.RETURN_S - 1) == "xplane"
+    assert pw("attitude", False, None, set(), sb.RETURN_S) == "attitude"
+    assert pw("xplane", False, "abc", {"abc"}, 0.0) == "xplane"
+    assert pw("ours", False, None, set(), None) == "ours"
 
 
 # ---------------------------------------------------------- the switch ----
@@ -328,7 +480,8 @@ def bench(tmp_path):
 def test_install_lines_load_as_xplane(bench):
     prefs, xp = bench
     assert sb.effective(prefs, xp) == sb.expected("xplane") == {
-        "GUIDANCE": False, "MAVLINK": False, "udp_in": 49001, "autopilot": True}
+        "GUIDANCE": False, "MAVLINK": False, "XPLANE_INNER": False, "udp_in": 49001,
+        "autopilot": True, "commands": True}
     x = cfg.load_file(xp)[0]["xplane"]
     assert x["ipaddress"] == "10.110.10.167" and x["crossfill"]["enabled"] is True
 
@@ -337,10 +490,75 @@ def test_the_switch_round_trips(bench):
     prefs, xp = bench
     before = sb.read(prefs + ".custom"), sb.read(xp + ".custom")
     changed = sb.write_position("ours", prefs, xp)
-    assert sorted(changed) == ["GUIDANCE", "MAVLINK", "enabled", "udp_in"]
-    assert sb.effective(prefs, xp) == {"GUIDANCE": True, "MAVLINK": True, "udp_in": 49011,
-                                       "autopilot": False}
+    assert sorted(changed) == ["GUIDANCE", "MAVLINK", "commands", "udp_in"]
+    # XPSYNC1: in ours the adapter stays on, targets only
+    assert sb.effective(prefs, xp) == {"GUIDANCE": True, "MAVLINK": True, "XPLANE_INNER": False,
+                                       "udp_in": 49011, "autopilot": True, "commands": False}
     assert sb.write_position("ours", prefs, xp) == []        # nothing to restart for
+    sb.write_position("xplane", prefs, xp)
+    assert (sb.read(prefs + ".custom"), sb.read(xp + ".custom")) == before
+
+
+def test_ours_loads_the_adapter_targets_only(bench):
+    """XPSYNC1 (fix-gateway#713): the autopilot block the gateway loads in
+    the guidance-computer position."""
+    prefs, xp = bench
+    sb.write_position("ours", prefs, xp)
+    block = cfg.load_file(xp)[0]["xplane"]["autopilot"]
+    assert block["enabled"] is True and block["commands"] is False
+
+
+# The switch lines install wrote before XPSYNC1, left in ours.
+OLD_XPLANE_BLOCK = """\
+    udp_in: 49011  # sitlbench
+    autopilot:
+        enabled: false  # sitlbench
+"""
+
+
+def test_old_switch_lines_get_the_commands_line_and_then_switch(bench):
+    prefs, xp = bench
+    sb.write_file(xp + ".custom", sb.insert_after(XPLANE_CUSTOM, "xplane:", OLD_XPLANE_BLOCK))
+    with pytest.raises(KeyError):               # the service refuses old lines
+        sb.write_position("ours", prefs, xp)
+    sb.write_file(xp + ".custom", sb.add_commands_line(sb.read(xp + ".custom")))
+    assert "        enabled: false  # sitlbench\n        commands: true  # sitlbench\n" in \
+        sb.read(xp + ".custom")
+    sb.write_position("ours", prefs, xp)
+    assert sb.effective(prefs, xp)["autopilot"] is True
+    assert sb.effective(prefs, xp)["commands"] is False
+    sb.write_position("xplane", prefs, xp)
+    assert sb.effective(prefs, xp) == sb.expected("xplane")
+
+
+def test_ours_on_a_gateway_without_targets_only_turns_the_adapter_off(bench, monkeypatch):
+    """An older fixgw would ignore commands: false and run the whole adapter
+    as a second autopilot source, so ours falls back to the adapter off."""
+    prefs, xp = bench
+    monkeypatch.setattr(sb, "targets_only", lambda: False)
+    sb.write_position("ours", prefs, xp)
+    assert sb.effective(prefs, xp)["autopilot"] is False
+    monkeypatch.setattr(sb, "targets_only", lambda: True)
+    sb.write_position("ours", prefs, xp)
+    assert sb.effective(prefs, xp)["autopilot"] is True
+    assert sb.effective(prefs, xp)["commands"] is False
+
+
+def test_this_gateway_has_targets_only():
+    assert sb.targets_only() is True
+
+
+def test_the_attitude_position_is_ours_on_xplanes_servos(bench):
+    """ATTX1: the guidance computer on, X-Plane's inner loop on, no MAVLink,
+    X-Plane's own autopilot adapter off, and the gateway on 49001 (no relay)."""
+    prefs, xp = bench
+    before = sb.read(prefs + ".custom"), sb.read(xp + ".custom")
+    changed = sb.write_position("attitude", prefs, xp)
+    assert sorted(changed) == ["GUIDANCE", "XPLANE_INNER", "enabled"]
+    assert sb.effective(prefs, xp) == {"GUIDANCE": True, "MAVLINK": False, "XPLANE_INNER": True,
+                                       "udp_in": 49001, "autopilot": False, "commands": True}
+    sb.write_position("ours", prefs, xp)
+    assert sb.effective(prefs, xp)["XPLANE_INNER"] is False
     sb.write_position("xplane", prefs, xp)
     assert (sb.read(prefs + ".custom"), sb.read(xp + ".custom")) == before
 
@@ -381,6 +599,37 @@ def test_the_parameters_parse():
     p = dict(sb.params_of("tools/sitl_bench/sitlbench.parm"))
     assert p["SERVO3_FUNCTION"] == 1.0 and p["TECS_SPDWEIGHT"] == 0.0
     assert p["PTCH_RATE_FF"] == pytest.approx(1.35914)
+
+
+BENCH_VS_KT = 65.0      # the Beelink's profile, IAS.Vs (AER-8909, 2026-12-25)
+BENCH_GUARD_KT = 78.0   # xplane-bench's low-airspeed guard, 1.3 x Vs0 60
+KT = 1.943844           # m/s to kt
+
+
+def _sqrt_sigma(alt_ft):
+    """ArduPlane's airspeed over X-Plane's IAS on this bench (doc/sitl_bench.md)."""
+    return (1 - 6.8756e-6 * alt_ft) ** (4.2559 / 2)
+
+
+def test_the_guidance_minimum_acts_before_arduplanes_floor():
+    """ILALT1 (AER-8984): TECS goes to speed priority below 0.9 x AIRSPEED_MIN as
+    it reads (AP_TECS.cpp _detect_underspeed). That must sit under FGCSPD's
+    minimum, or ArduPlane descends first and nothing says "Min speed" (xp3), and
+    stay over the stall as the backstop with FGCSPD off."""
+    from fixgw.plugins.guidance import laws
+    p = dict(sb.params_of("tools/sitl_bench/sr22.parm"))
+    vmin = laws.min_speed(BENCH_VS_KT, laws.STALL_K, 1.0)
+    assert vmin == pytest.approx(84.5)
+    assert p["AIRSPEED_STALL"] * KT == pytest.approx(BENCH_VS_KT, abs=0.5)
+    for alt_ft in range(0, 10001, 1000):
+        onset = 0.9 * p["AIRSPEED_MIN"] * KT / _sqrt_sigma(alt_ft)
+        assert onset <= vmin - 3.0, alt_ft
+        assert onset >= 1.05 * BENCH_VS_KT, alt_ft
+    # at the bench's 8,000 ft the backstop is clear of the driver's guard
+    assert 0.9 * p["AIRSPEED_MIN"] * KT / _sqrt_sigma(8000) > BENCH_GUARD_KT
+    # TECS caps the descent the protection asks for: the SR22 at idle sank
+    # 1,310 fpm at 104 KIAS (xp3)
+    assert p["TECS_SINK_MAX"] * 196.85 >= 1310
 
 
 def test_the_map_writes_no_throttle_and_no_flaps():

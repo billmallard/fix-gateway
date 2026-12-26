@@ -13,7 +13,8 @@ FUELCMD, the QVOTEn votes, GS, TAS, VS, TRACK, the flight plan engine's
 FPLDESTDIS, FPLSTATE and FPLPHASE, and on a follower the leader's relayed
 FUELUSED, FUELREM and FUELSTAT.  It writes FUELFT, FUELUSED, FUELREM, ENDUR,
 FUELDIFF, FUELSTAT, FUELEST, FUELRNG, FUELDEST (stage 2, FUELC6 and
-FUELRING2), FUELCMDACK and FUELMSG, and only on the quorum leader.  It never
+FUELRING2), FUELCMDACK and FUELMSG, and FUELMM4's FUELDISAG and FUELLOADHI,
+only on the quorum leader.  It never
 writes a tank key or FUELREMX.
 
 Config (``connections/fuel.yaml``)::
@@ -27,6 +28,8 @@ Config (``connections/fuel.yaml``)::
       tabs_gal: 30.0         # optional; TABS is refused without it
       cruise_ff_gph: 16.7    # optional, no default: the planned cruise flow
       cruise_tas_kt: 159     # optional, no default: the planned cruise TAS
+      disagree_gal: 3.0      # optional; FUELDISAG and FUELLOADHI are off without it
+      disagree_s: 120        # needed with disagree_gal
 
 With both cruise numbers set, FUELDEST and FUELRNG are PLANNED before the
 flight first settles; without them they fail until it does (FUELRING1 D2).
@@ -34,6 +37,7 @@ flight first settles; without them they fail until it does (FUELRING1 D2).
 
 import datetime
 import json
+import math
 import os
 import threading
 import time
@@ -55,6 +59,9 @@ PERSIST_S = 10.0
 #: Every engine below start_rpm for this long ends the run (section 2).
 RUN_STOP_S = 10.0
 FUELMSG_LEN = 32
+#: FUELLOADHI stays true at least this long, then the tick clears it: CAS
+#: latches its line until acknowledged (FUELMM4).
+LOAD_HI_S = 1.0
 
 
 def _flags_ok(value):
@@ -88,6 +95,7 @@ class Plugin(plugin.PluginBase):
         self.vote_stamps = {}
         self.vote_arrivals = {}      # node id -> clock time its last vote arrived
         self.old_leader = None       # the node a follower last saw leading
+        self.load_hi_at = None       # when FUELLOADHI went true
 
     # ---- start and stop -------------------------------------------------
     def run(self):
@@ -98,6 +106,7 @@ class Plugin(plugin.PluginBase):
         self.tank_keys = [f"FUELQ{n}" for n in range(1, t + 1)]
         self.vote_keys = {n: f"QVOTE{n}" for n in range(1, (database.variables.get("n") or 0) + 1)}
         tol_s = self.db_get_item("FUELF1").tol / 1000.0
+        disagree_gal, disagree_s = self._disagree_config()
         self.computer = Computer(
             start_rpm=self.config.get("start_rpm", 500),
             tol_s=tol_s,
@@ -105,6 +114,8 @@ class Plugin(plugin.PluginBase):
             tabs_gal=self.config.get("tabs_gal"),
             log=self.log.info,
             warn=self.log.warning,
+            disagree_gal=disagree_gal,
+            disagree_s=disagree_s,
             basis=self._basis(),
         )
         self._restore()
@@ -159,6 +170,24 @@ class Plugin(plugin.PluginBase):
                 "Run burn": "%.2f gal" % c.run_burn,
                 "Role": {None: "-", True: "leader", False: "follower"}[self.role]}
 
+    def _disagree_config(self):
+        """(disagree_gal, disagree_s), or (None, 0) for off: as shipped, and
+        for a magnitude or time that is missing or not a positive number,
+        which is logged.  The two numbers are the installer's (FUELMM4)."""
+        gal, secs = self.config.get("disagree_gal"), self.config.get("disagree_s")
+        if gal is None and secs is None:
+            return None, 0.0
+        try:
+            gal, secs = float(gal), float(secs)
+        except (TypeError, ValueError):
+            gal = secs = None
+        if gal is None or not (gal > 0.0 and secs > 0.0) or not math.isfinite(gal + secs):
+            self.log.error("fuel: disagree_gal and disagree_s must both be set, a positive "
+                           "number of gallons and seconds: FUEL DISAGREE and FUEL LOAD > "
+                           "TANKS are off")
+            return None, 0.0
+        return gal, secs
+
     def _listen(self, key, func):
         self.db_callback_add(key, func)
         self.callbacks.append((key, func))
@@ -194,6 +223,9 @@ class Plugin(plugin.PluginBase):
             self.log.warning("fuel: this node is now the leader: %s" % took_over)
             self.db_write("FUELMSG", took_over[:FUELMSG_LEN])
             self._persist()
+        if self.load_hi_at is not None and now - self.load_hi_at >= LOAD_HI_S:
+            self.load_hi_at = None
+            self.db_write("FUELLOADHI", False)
         if leader:
             self._publish()
         if (self.computer.last_flow > 0.0 and
@@ -331,7 +363,12 @@ class Plugin(plugin.PluginBase):
             self.log.info("fuel: refused %r: %s" % (line, msg))
             return
         self._persist()
-        self._publish()
+        diff = self._publish()["FUELDIFF"]
+        if entry is not None and self.computer.load_over_tanks(diff):
+            # Held one tick, and CAS latches it until acknowledged (FUELMM4).
+            self.log.warning("fuel: the load set reads %.1f gal above the tanks" % diff[0])
+            self.load_hi_at = self.clock()
+            self.db_write("FUELLOADHI", True)
 
     def _log_load(self, entry):
         """The calibration log (section 4): one line per fuel load."""
@@ -349,8 +386,10 @@ class Plugin(plugin.PluginBase):
         tanks = (q[0], q[2], q[3], q[4], self.db_get_item("FUELQT").written)
         with self.lock:
             out = self.computer.outputs(self._flow(), tanks, self._gs(), self._dest(), self._tas())
+            out["FUELDISAG"] = self.computer.disagree(self.clock(), out["FUELDIFF"])
         for key, (value, old, bad, fail) in out.items():
-            self.db_get_item(key).set(value, old=old, bad=bad, fail=fail)  # writes: FUELFT, FUELUSED, FUELREM, ENDUR, FUELDIFF, FUELSTAT, FUELEST, FUELRNG, FUELDEST
+            self.db_get_item(key).set(value, old=old, bad=bad, fail=fail)  # writes: FUELFT, FUELUSED, FUELREM, ENDUR, FUELDIFF, FUELSTAT, FUELEST, FUELRNG, FUELDEST, FUELDISAG
+        return out
 
     def _gs(self):
         """GS for a PLANNED basis, or None with no GS in the database."""

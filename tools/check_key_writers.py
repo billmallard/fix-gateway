@@ -353,7 +353,10 @@ CLAIMS = {
 # the holder, so two of the granted writers never write one slot in one
 # gateway.  The grant is closed, like CLAIMED_WRITERS: a new live position
 # source is a ruling.  The sims write a slot too, and are not live writers.
-SLOT_WRITERS = ("gpsd", "mavlink", "navigator_adapter")
+# avionicsduino: Bill, 2026-12-25 (fix-gateway#687, AVDPOS1), the board's GPS
+# writes the slot its connection config names.
+# stratux joined on Bill's ruling, fix-gateway#685 (STXPOS1, 2026-12-25).
+SLOT_WRITERS = ("avionicsduino", "gpsd", "mavlink", "navigator_adapter", "stratux")
 SLOT_KEYS = dict.fromkeys(SLOT_OF, SLOT_WRITERS)
 
 
@@ -412,6 +415,8 @@ def module_of(repo, rel):
         if parts[0] == "tools":
             return "tools"
         if "config" in parts:
+            if "avionicsduino" in parts:
+                return "avionicsduino"
             stem = os.path.splitext(parts[-1])[0]
             return {"map": "canfix", "two_lane_map": "canfix", "fix_fgfs": "fgfs"}.get(stem, stem)
         return parts[-2] if len(parts) > 1 else parts[0]
@@ -1050,6 +1055,8 @@ def yaml_writes(path, catalog, rel):
     except Exception:
         return []
     out = []
+    if "/config/avionicsduino/" in "/" + rel:
+        return avionicsduino_writes(root, catalog)
     canfix = "canfix" in rel
     base = path[:-len(rel)] if path.endswith(rel) else ROOT
 
@@ -1076,8 +1083,44 @@ def yaml_writes(path, catalog, rel):
                     if key in catalog:
                         out.append((k.start_mark.line + 1, key,
                                     "yaml:" + "/".join(trail[-2:] + [k.value])))
+        # An annunciate item's flag_key: the item writes that bool key, one
+        # per key a database variable stands for (FUELMM3, AER-8928).
+        if isinstance(node, yaml.ScalarNode) and trail[-1:] == ["flag_key"] \
+                and "annunciate" in rel:
+            for key in expand_variables(base, node.value):
+                if key in catalog:
+                    out.append((node.start_mark.line + 1, key,
+                                "yaml:" + "/".join(trail[-2:])))
     if root is not None:
         rec(root, [])
+    return out
+
+
+def avionicsduino_writes(root, catalog):
+    """An AvionicsDuino mapfile's `inputs` (bus -> database, AVDPOS1): a row's
+    `fixid` is a write of that key, and its `position` a write of that group
+    key in each position slot, since the connection's `position_slot` picks
+    the slot (fixgw.plugins.avionicsduino.mapping)."""
+    out = []
+    top = root.value if isinstance(root, yaml.MappingNode) else []
+    for k, v in top:
+        if k.value != "inputs" or not isinstance(v, yaml.SequenceNode):
+            continue
+        for row in v.value:
+            if not isinstance(row, yaml.MappingNode):
+                continue
+            for rk, rv in row.value:
+                if not isinstance(rv, yaml.ScalarNode):
+                    continue
+                if rk.value == "fixid":
+                    keys = [rv.value]
+                elif rk.value == "position" and rv.value in POSITION_GROUP:
+                    keys = [slot_key(n, rv.value) for n in range(1, POSITION_SLOTS + 1)]
+                else:
+                    continue
+                for key in keys:
+                    if key in catalog:
+                        out.append((rv.start_mark.line + 1, key, "yaml:inputs/" + rk.value))
     return out
 
 
@@ -1365,7 +1408,7 @@ MAPPING_READS = ("send", "dataref_writes", "gate")
 
 def yaml_reads(path, catalog, rule):
     """(line, key, how) for each key a READ_YAML file names under its trail:
-    a scalar, or a mapping key (`dataref_writes: {XPHSISRC: ...}`, `gate:
+    a scalar, or a mapping key (`dataref_writes: {NAVSRC: ...}`, `gate:
     {ROLL: {max: 10.0}}`)."""
     try:
         root = yaml.compose(read(path))
@@ -2340,17 +2383,68 @@ def factory_fields(call):
     return out
 
 
+def class_fields(cls):
+    """The field names a class declares: its annotated names, its literal
+    `__slots__`, and the `self.<name>` its `__init__` stores (CONCEPTINIT1,
+    AER-8911: most classes here set their fields in `__init__`)."""
+    out = []
+    for s in cls.body:
+        if isinstance(s, ast.AnnAssign) and isinstance(s.target, ast.Name):
+            out.append(s.target.id)
+        elif isinstance(s, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "__slots__"
+                                               for t in s.targets):
+            if isinstance(s.value, ast.Constant) and isinstance(s.value.value, str):
+                out += s.value.value.split()
+            out += [e.value for e in getattr(s.value, "elts", []) if isinstance(e, ast.Constant)]
+        elif isinstance(s, ast.FunctionDef) and s.name == "__init__":
+            for n in ast.walk(s):
+                if isinstance(n, ast.Assign):
+                    targets = n.targets
+                elif isinstance(n, (ast.AnnAssign, ast.AugAssign)):
+                    targets = [n.target]
+                else:
+                    continue
+                for t in targets:
+                    for e in (t.elts if isinstance(t, ast.Tuple) else [t]):
+                        if isinstance(e, ast.Attribute) and isinstance(e.value, ast.Name) \
+                                and e.value.id == "self":
+                            out.append(e.attr)
+    return out
+
+
 def is_waypoint_shape(fields):
     fields = set(fields)
     return bool(fields & SHAPE_IDENTS) and {"lat", "lon"} <= fields
 
 
+def scoped(node, scope=()):
+    """Every node under `node`, with the classes and functions round it."""
+    for child in ast.iter_child_nodes(node):
+        yield child, scope
+        if isinstance(child, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            yield from scoped(child, scope + (child,))
+        else:
+            yield from scoped(child, scope)
+
+
+def dict_name(scope, names):
+    """What a dict literal is named for: the class round it when that class
+    is guarded (`Point.to_dict` builds a Point), else where it is built
+    (`Engine._cmd_raim`, `<module>`)."""
+    classes = [s.name for s in scope if isinstance(s, ast.ClassDef)]
+    if classes and concept_of(classes[-1], names):
+        return classes[-1], False
+    return ".".join(s.name for s in scope) or "<module>", True
+
+
 def concept_definitions(root, names):
-    """(named, shapes): name -> sorted files defining a class (or a
+    """(named, shapes, dicts): name -> sorted files defining a class (or a
     namedtuple/TypedDict) of that name, in src/ and tools/, for each name that
-    is listed or ends with a listed name; and name -> sorted files defining one
-    whose fields make it a waypoint shape."""
-    out, shapes = defaultdict(set), defaultdict(set)
+    is listed or ends with a listed name; name -> sorted files defining one
+    whose fields make it a waypoint shape; and the names in shapes that are
+    a dict literal's, whose keys make it one (CONCEPTINIT1, AER-8911)."""
+    out, shapes, dicts = defaultdict(set), defaultdict(set), set()
+    specs = set()   # a TypedDict's field dict is the class, judged as one
     for top in ("src", "tools"):
         for path in walk(os.path.join(root, top), {".py"}):
             rel = os.path.relpath(path, root).replace(os.sep, "/")
@@ -2358,15 +2452,23 @@ def concept_definitions(root, names):
                 tree = ast.parse(read(path))
             except SyntaxError:
                 continue
-            for n in ast.walk(tree):
+            for n, scope in scoped(tree):
                 if isinstance(n, ast.ClassDef):
                     defined = [n.name]
-                    fields = [s.target.id for s in n.body
-                              if isinstance(s, ast.AnnAssign) and isinstance(s.target, ast.Name)]
+                    fields = class_fields(n)
                 elif isinstance(n, ast.Assign) and isinstance(n.value, ast.Call) and \
                         call_name(n.value) in TYPE_FACTORIES:
                     defined = [t.id for t in n.targets if isinstance(t, ast.Name)]
                     fields = factory_fields(n.value)
+                    specs.update(id(a) for a in n.value.args)
+                elif isinstance(n, ast.Dict) and id(n) not in specs:
+                    keys = [k.value for k in n.keys if isinstance(k, ast.Constant)]
+                    if is_waypoint_shape(keys):
+                        name, literal = dict_name(scope, names)
+                        shapes[name].add(rel)
+                        if literal:
+                            dicts.add(name)
+                    continue
                 else:
                     continue
                 for name in defined:
@@ -2374,18 +2476,25 @@ def concept_definitions(root, names):
                         out[name].add(rel)
                     if is_waypoint_shape(fields):
                         shapes[name].add(rel)
-    return {k: sorted(v) for k, v in out.items()}, {k: sorted(v) for k, v in shapes.items()}
+    return ({k: sorted(v) for k, v in out.items()}, {k: sorted(v) for k, v in shapes.items()},
+            dicts)
 
 
 def check_concepts(root, allowed):
     fails = []
     allowed = dict(allowed)
     exempt = allowed.pop(EXEMPT, None) or {}
-    found, shapes = concept_definitions(root, set(allowed))
+    found, shapes, dicts = concept_definitions(root, set(allowed))
     for name, files in sorted(shapes.items()):
         for f in files:
             if name in found or f in (exempt.get(name) or []):
                 continue  # the name rule judges a guarded name
+            if name in dicts:
+                fails.append("dict in %s: built in %s; its keys hold an ident and lat/lon, so it "
+                             "is a waypoint shape.  Use an existing waypoint shape; listing %s "
+                             "under `exempt` in tests/arch/concept_names.yaml is an architecture "
+                             "change (ORG-018) for review" % (name, f, name))
+                continue
             fails.append("class %s: defined in %s; its fields hold an ident and lat/lon, so it "
                          "is a waypoint shape, and concept_names.yaml does not list %s.  Use an "
                          "existing waypoint shape; listing %s in tests/arch/concept_names.yaml "

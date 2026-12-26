@@ -1,11 +1,22 @@
 # AFC8b (AER-8093): ArduPlane 4.7.2 SITL flying X-Plane 12's Laminar Cirrus SR22.
 # Loaded after Tools/autotest/models/plane.parm: --defaults plane.parm,sr22.parm
-# Speeds are m/s EAS. The xplane-bench driver hands over at 110 KIAS and trips its
-# low-airspeed guard at 1.3 x Vs0 = 78 KIAS, so the floor here sits 17 kt above it.
+# Speeds are m/s, as ArduPlane reads its airspeed. On this bench that is X-Plane's
+# IAS x sqrt(sigma): the backend passes X-Plane's indicated speed, and
+# sitl_airspeed.cpp divides it by EAS2TAS as if it were true (fb773567). It reads
+# 11% low at 8,000 ft (xp3, AER-8757: 0.888 at 7,790 ft, 0.996 at 810 ft).
+#
+# ILALT1 (AER-8984): at too little power the guidance computer's minimum speed
+# (FGCSPD, 1.3 x the profile's Vs 65 = 84.5 KIAS) acts first, and says so. TECS's
+# own floor stays under it as the backstop. TECS goes to speed priority below 0.9 x
+# AIRSPEED_MIN with its throttle demand at the limit (AP_TECS.cpp
+# _detect_underspeed), and then holds AIRSPEED_MIN. In xp3, 49 (95 kt) did that at
+# 94 KIAS and held 104, so FGCSPD never saw its band. 40 starts it at 79 KIAS at
+# 8,000 ft (81.5 at 10,000, 70 at sea level) and holds 88 KIAS at 8,000 ft. The
+# xplane-bench driver's low-airspeed guard trips at 1.3 x Vs0 = 78 KIAS.
 AIRSPEED_CRUISE   56     # 109 kt, the hand-over speed
-AIRSPEED_MIN      49     # 95 kt
+AIRSPEED_MIN      40     # 78 kt: TECS speed priority below 70 kt as it reads
 AIRSPEED_MAX      72     # 140 kt, well under Vno 178
-AIRSPEED_STALL    36     # 70 kt, Vs1 clean
+AIRSPEED_STALL    33.4   # 65 kt, the bench profile's IAS.Vs (Vs1 clean)
 SCALING_SPEED     56     # gains are scaled to cruise, not to the 15 m/s model
 # attitude limits for a GA airframe (stock: 65 deg bank, +25/-20 pitch)
 ROLL_LIMIT_DEG    30
@@ -14,7 +25,11 @@ PTCH_LIM_MIN_DEG -15
 # TECS: an SR22 at 8,000 ft and 110 KIAS climbs about 800-900 fpm at full power
 TECS_CLMB_MAX     4.0    # 787 fpm
 TECS_SINK_MIN     1.5
-TECS_SINK_MAX     6.0    # 1,181 fpm
+# ILALT1: TECS caps any descent asked for at this rate, FGCSPD's at the minimum
+# speed too. At idle the SR22 sank 1,310 fpm at 104 KIAS (xp3); 6 m/s (1,181 fpm)
+# would leave the protection short. 10 m/s is the protection's own limit (2,000 fpm)
+# and the CI harness's (tests/sitl/inner_loop.parm).
+TECS_SINK_MAX     10     # 1,969 fpm
 TECS_PITCH_MAX    12
 TECS_PITCH_MIN   -10
 TECS_TIME_CONST   7

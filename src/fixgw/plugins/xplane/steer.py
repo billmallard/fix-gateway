@@ -66,10 +66,14 @@ rest, ``masks()``) is held ``old`` and not written: no comparison reads the
 echo as X-Plane's navigator.  The plugin clears the flag with the first write
 after.
 
-**Residual.**  The flag lives in X-Plane.  If the gateway dies with it set,
-X-Plane's autopilot flies the last needle written until the flag is cleared
-by a restarted gateway or by X-Plane's own restart.  Only an in-sim component
-can clear it without the gateway.
+**A dead gateway (XPSTEER2).**  The flag lives in X-Plane, so if the gateway
+died with it set, X-Plane's autopilot would fly the last needle written.  The
+in-sim plugin xplane-fpl-bridge (0.2.0 and later) clears it: the crossfill's
+heartbeat tells it whether we steer, and it clears the flag when a link that
+said so drops or carries no line for its ``watchdog_ms`` (2 s).  **Residual:**
+with the crossfill off (``XFILL`` 0) or an older plugin there is no link or no
+heartbeat, and the flag stays set until a restarted gateway or X-Plane's own
+restart clears it.
 """
 import struct
 import time

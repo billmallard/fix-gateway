@@ -58,7 +58,10 @@ class FakeXPlane:
                 return
             if data and data[:4] == b"RREF" and len(data) == 413:
                 freq, index, dref = struct.unpack("<xxxxxii400s", data)
-                self.requests += 1
+                # Only this test's dataref: the plugin's adapters subscribe
+                # their own on the same cadence (XPAPOFF1).
+                if dref.rstrip(b"\x00").decode() == DATAREF:
+                    self.requests += 1
                 key = (addr, index)
                 if freq > 0:
                     self.subs[key] = dref.rstrip(b"\x00").decode()

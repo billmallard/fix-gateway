@@ -1,0 +1,443 @@
+22:11:38Z     0.3 ok: X-Plane answers our RREF
+22:11:38Z     0.3 ok: position on the bus
+22:11:38Z     0.3 HEAD: NAV1FREQSET = 114900
+22:11:38Z     0.3 HEAD: NAV2FREQSET = 114900
+22:11:38Z     0.5 ok: both radios on RZS
+22:11:38Z     0.5 STEP both radios tuned to RZS ok {'nav1': '114.9', 'nav2': '114.9', 'id1': 'RZS', 'id2': 'RZS'}
+22:11:38Z     0.5 HEAD: NAV1CRS = 88
+22:11:38Z     0.7 ok: NAV1CRS 88 in X-Plane
+22:11:39Z     1.7 SIM: nav1_obs = 120
+22:11:39Z     1.9 ok: X-Plane's nav1_obs 120 on the bus
+22:11:39Z     1.9 SYNC {"key": "NAV1CRS", "panel": 88, "xplane_after_panel": 88.0, "to_sim": true, "bus_held": true, "sim_knob": 120, "bus_after_knob": 120.0, "from_sim": true}
+22:11:39Z     1.9 HEAD: NAV2CRS = 94
+22:11:40Z     2.2 ok: NAV2CRS 94 in X-Plane
+22:11:41Z     3.2 SIM: nav2_obs = 130
+22:11:41Z     3.4 ok: X-Plane's nav2_obs 130 on the bus
+22:11:41Z     3.4 SYNC {"key": "NAV2CRS", "panel": 94, "xplane_after_panel": 94.0, "to_sim": true, "bus_held": true, "sim_knob": 130, "bus_after_knob": 130.0, "from_sim": true}
+22:11:41Z     3.5 HEAD: HEADBUG = 114
+22:11:49Z    12.0 ok: HEADBUG 114 in X-Plane
+22:11:50Z    13.1 SIM: hdg_dial = 140
+22:11:51Z    13.2 ok: X-Plane's hdg_dial 140 on the bus
+22:11:51Z    13.2 SYNC {"key": "HEADBUG", "panel": 114, "xplane_after_panel": 114.0, "to_sim": true, "bus_held": true, "sim_knob": 140, "bus_after_knob": 140.0, "from_sim": true}
+22:11:51Z    13.2 HEAD: ALTSEL = 9000
+22:11:51Z    13.4 ok: ALTSEL 9000 in X-Plane
+22:11:52Z    14.4 SIM: alt_dial = 7000
+22:11:52Z    14.5 ok: X-Plane's alt_dial 7000 on the bus
+22:11:52Z    14.5 SYNC {"key": "ALTSEL", "panel": 9000, "xplane_after_panel": 9000.0, "to_sim": true, "bus_held": true, "sim_knob": 7000, "bus_after_knob": 7000.0, "from_sim": true}
+22:11:52Z    14.5 HEAD: VSSEL = 500
+22:11:52Z    14.8 ok: VSSEL 500 in X-Plane
+22:11:53Z    15.8 SIM: vvi_dial = -300
+22:11:53Z    15.9 ok: X-Plane's vvi_dial -300 on the bus
+22:11:53Z    16.0 SYNC {"key": "VSSEL", "panel": 500, "xplane_after_panel": 500.0, "to_sim": true, "bus_held": true, "sim_knob": -300, "bus_after_knob": -300.0, "from_sim": true}
+22:11:53Z    16.0 HEAD: IASSEL = 120
+22:11:54Z    16.2 ok: IASSEL 120 in X-Plane
+22:11:55Z    17.2 SIM: ias_dial = 105
+22:11:55Z    17.4 ok: X-Plane's ias_dial 105 on the bus
+22:11:55Z    17.4 SYNC {"key": "IASSEL", "panel": 120, "xplane_after_panel": 120.0, "to_sim": true, "bus_held": true, "sim_knob": 105, "bus_after_knob": 105.0, "from_sim": true}
+22:11:55Z    17.4 HEAD: BARO = 30.12
+22:11:55Z    17.6 ok: BARO 30.12 in X-Plane
+22:11:56Z    18.6 SIM: baro = 29.82
+22:11:56Z    18.7 ok: X-Plane's baro 29.82 on the bus
+22:11:56Z    18.7 SYNC {"key": "BARO", "panel": 30.12, "xplane_after_panel": 30.12, "to_sim": true, "bus_held": true, "sim_knob": 29.82, "bus_after_knob": 29.81999969482422, "from_sim": true}
+22:11:56Z    18.7 HEAD: NAV1CRS = 88
+22:11:56Z    18.7 HEAD: NAV2CRS = 94
+22:11:56Z    18.7 HEAD: HEADBUG = 114
+22:11:56Z    18.7 HEAD: ALTSEL = 9000
+22:11:56Z    18.7 HEAD: VSSEL = 500
+22:11:56Z    18.7 HEAD: IASSEL = 120
+22:11:56Z    18.7 HEAD: BARO = 29.92
+22:11:59Z    21.7 STEP each setting reaches X-Plane and comes back, X-Plane's autopilot off ok {'table': {'NAV1CRS': (88, 88.0), 'NAV2CRS': (94, 94.0), 'HEADBUG': (114, 114.0), 'ALTSEL': (9000, 9000.0), 'VSSEL': (500, 500.0), 'IASSEL': (120, 120.0), 'BARO': (30.12, 30.12)}}
+22:11:59Z    21.9 HEAD: NAVSRC = 0
+22:12:00Z    23.0 READY: release the bench hold, then touch /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8975/dry3/GO
+22:12:01Z    23.2 GO
+22:12:01Z    23.2 ok: X-Plane's heading bug at 114
+22:12:01Z    23.2 STEP HEADBUG reaches X-Plane in flight ok {'bug': 114, 'xplane': 114.0}
+22:12:01Z    23.2 HEAD: BARO = 30.02
+22:12:01Z    23.4 ok: ALT moved up with BARO
+22:12:01Z    23.4 STEP BARO + 0.10 moves ALT ok {'baro': (29.92, 30.02), 'xplane_baro': 30.020000457763672, 'alt': (8000.0, 8094.00048828125), 'd_alt': 94.0, 'd_talt': 0.0}
+22:12:01Z    23.4 HEAD: BARO = 29.92
+22:12:01Z    23.6 ok: ALT back
+22:12:01Z    23.6 HEAD: NAVSRC = 0
+22:12:01Z    23.6 HEAD: NAV1CRS = 0
+22:12:01Z    23.7 ok: X-Plane's NAV1 OBS at 000
+22:12:02Z    24.4 HEAD: NAV1CRS = 10
+22:12:02Z    24.6 ok: X-Plane's NAV1 OBS at 010
+22:12:03Z    25.2 HEAD: NAV1CRS = 20
+22:12:03Z    25.4 ok: X-Plane's NAV1 OBS at 020
+22:12:03Z    26.0 HEAD: NAV1CRS = 30
+22:12:04Z    26.2 ok: X-Plane's NAV1 OBS at 030
+22:12:04Z    26.8 HEAD: NAV1CRS = 40
+22:12:04Z    27.0 ok: X-Plane's NAV1 OBS at 040
+22:12:05Z    27.6 HEAD: NAV1CRS = 50
+22:12:05Z    27.9 ok: X-Plane's NAV1 OBS at 050
+22:12:06Z    28.5 HEAD: NAV1CRS = 60
+22:12:06Z    28.7 ok: X-Plane's NAV1 OBS at 060
+22:12:07Z    29.3 HEAD: NAV1CRS = 70
+22:12:07Z    29.5 ok: X-Plane's NAV1 OBS at 070
+22:12:07Z    30.1 HEAD: NAV1CRS = 80
+22:12:08Z    30.3 ok: X-Plane's NAV1 OBS at 080
+22:12:08Z    30.9 HEAD: NAV1CRS = 90
+22:12:08Z    31.0 ok: X-Plane's NAV1 OBS at 090
+22:12:09Z    31.6 HEAD: NAV1CRS = 100
+22:12:09Z    31.8 ok: X-Plane's NAV1 OBS at 100
+22:12:10Z    32.4 HEAD: NAV1CRS = 110
+22:12:10Z    32.5 ok: X-Plane's NAV1 OBS at 110
+22:12:10Z    33.1 HEAD: NAV1CRS = 120
+22:12:11Z    33.3 ok: X-Plane's NAV1 OBS at 120
+22:12:11Z    33.9 HEAD: NAV1CRS = 130
+22:12:11Z    34.0 ok: X-Plane's NAV1 OBS at 130
+22:12:12Z    34.6 HEAD: NAV1CRS = 140
+22:12:12Z    34.8 ok: X-Plane's NAV1 OBS at 140
+22:12:13Z    35.4 HEAD: NAV1CRS = 150
+22:12:13Z    35.5 ok: X-Plane's NAV1 OBS at 150
+22:12:14Z    36.1 HEAD: NAV1CRS = 160
+22:12:14Z    36.4 ok: X-Plane's NAV1 OBS at 160
+22:12:14Z    37.0 HEAD: NAV1CRS = 170
+22:12:15Z    37.2 ok: X-Plane's NAV1 OBS at 170
+22:12:15Z    37.8 HEAD: NAV1CRS = 180
+22:12:15Z    37.9 ok: X-Plane's NAV1 OBS at 180
+22:12:16Z    38.5 HEAD: NAV1CRS = 190
+22:12:16Z    38.7 ok: X-Plane's NAV1 OBS at 190
+22:12:17Z    39.3 HEAD: NAV1CRS = 200
+22:12:17Z    39.4 ok: X-Plane's NAV1 OBS at 200
+22:12:17Z    40.0 HEAD: NAV1CRS = 210
+22:12:18Z    40.3 ok: X-Plane's NAV1 OBS at 210
+22:12:18Z    40.9 HEAD: NAV1CRS = 220
+22:12:18Z    41.1 ok: X-Plane's NAV1 OBS at 220
+22:12:19Z    41.7 HEAD: NAV1CRS = 230
+22:12:19Z    41.9 ok: X-Plane's NAV1 OBS at 230
+22:12:20Z    42.5 HEAD: NAV1CRS = 240
+22:12:20Z    42.7 ok: X-Plane's NAV1 OBS at 240
+22:12:21Z    43.3 HEAD: NAV1CRS = 250
+22:12:21Z    43.4 ok: X-Plane's NAV1 OBS at 250
+22:12:21Z    44.0 HEAD: NAV1CRS = 260
+22:12:22Z    44.2 ok: X-Plane's NAV1 OBS at 260
+22:12:22Z    44.8 HEAD: NAV1CRS = 270
+22:12:22Z    45.0 ok: X-Plane's NAV1 OBS at 270
+22:12:23Z    45.7 HEAD: NAV1CRS = 280
+22:12:23Z    45.9 ok: X-Plane's NAV1 OBS at 280
+22:12:24Z    46.5 HEAD: NAV1CRS = 290
+22:12:24Z    46.7 ok: X-Plane's NAV1 OBS at 290
+22:12:25Z    47.3 HEAD: NAV1CRS = 300
+22:12:25Z    47.5 ok: X-Plane's NAV1 OBS at 300
+22:12:25Z    48.1 HEAD: NAV1CRS = 310
+22:12:26Z    48.3 ok: X-Plane's NAV1 OBS at 310
+22:12:26Z    48.9 HEAD: NAV1CRS = 320
+22:12:26Z    49.0 ok: X-Plane's NAV1 OBS at 320
+22:12:27Z    49.6 HEAD: NAV1CRS = 330
+22:12:27Z    49.8 ok: X-Plane's NAV1 OBS at 330
+22:12:28Z    50.4 HEAD: NAV1CRS = 340
+22:12:28Z    50.5 ok: X-Plane's NAV1 OBS at 340
+22:12:29Z    51.1 HEAD: NAV1CRS = 350
+22:12:29Z    51.3 ok: X-Plane's NAV1 OBS at 350
+22:12:29Z    51.9 STEP NAV1 course sweep ok {'n': 36, 'obs_reached': 36, 'side_ok': 36, 'tf_ok': 36, 'judged': 36, 'linear': 4, 'worst_cdi_err': 0.0}
+22:12:29Z    51.9 HEAD: HEADBUG = 256
+22:12:29Z    51.9 HEAD: NAVSRC = 1
+22:12:29Z    51.9 HEAD: NAV2CRS = 0
+22:12:30Z    52.1 ok: X-Plane's NAV2 OBS at 000
+22:12:30Z    52.7 HEAD: NAV2CRS = 10
+22:12:30Z    52.8 ok: X-Plane's NAV2 OBS at 010
+22:12:31Z    53.5 HEAD: NAV2CRS = 20
+22:12:31Z    53.6 ok: X-Plane's NAV2 OBS at 020
+22:12:32Z    54.2 HEAD: NAV2CRS = 30
+22:12:32Z    54.4 ok: X-Plane's NAV2 OBS at 030
+22:12:32Z    55.0 HEAD: NAV2CRS = 40
+22:12:33Z    55.2 ok: X-Plane's NAV2 OBS at 040
+22:12:33Z    55.8 HEAD: NAV2CRS = 50
+22:12:33Z    55.9 ok: X-Plane's NAV2 OBS at 050
+22:12:34Z    56.5 HEAD: NAV2CRS = 60
+22:12:34Z    56.6 ok: X-Plane's NAV2 OBS at 060
+22:12:35Z    57.2 HEAD: NAV2CRS = 70
+22:12:35Z    57.3 ok: X-Plane's NAV2 OBS at 070
+22:12:35Z    57.9 HEAD: NAV2CRS = 80
+22:12:35Z    58.1 ok: X-Plane's NAV2 OBS at 080
+22:12:36Z    58.7 HEAD: NAV2CRS = 90
+22:12:36Z    58.8 ok: X-Plane's NAV2 OBS at 090
+22:12:37Z    59.4 HEAD: NAV2CRS = 100
+22:12:37Z    59.5 ok: X-Plane's NAV2 OBS at 100
+22:12:37Z    60.1 HEAD: NAV2CRS = 110
+22:12:38Z    60.2 ok: X-Plane's NAV2 OBS at 110
+22:12:38Z    60.8 HEAD: NAV2CRS = 120
+22:12:38Z    60.9 ok: X-Plane's NAV2 OBS at 120
+22:12:39Z    61.5 HEAD: NAV2CRS = 130
+22:12:39Z    61.7 ok: X-Plane's NAV2 OBS at 130
+22:12:40Z    62.3 HEAD: NAV2CRS = 140
+22:12:40Z    62.4 ok: X-Plane's NAV2 OBS at 140
+22:12:40Z    63.0 HEAD: NAV2CRS = 150
+22:12:40Z    63.1 ok: X-Plane's NAV2 OBS at 150
+22:12:41Z    63.7 HEAD: NAV2CRS = 160
+22:12:41Z    63.8 ok: X-Plane's NAV2 OBS at 160
+22:12:42Z    64.4 HEAD: NAV2CRS = 170
+22:12:42Z    64.5 ok: X-Plane's NAV2 OBS at 170
+22:12:42Z    65.1 HEAD: NAV2CRS = 180
+22:12:43Z    65.2 ok: X-Plane's NAV2 OBS at 180
+22:12:43Z    65.8 HEAD: NAV2CRS = 190
+22:12:43Z    65.9 ok: X-Plane's NAV2 OBS at 190
+22:12:44Z    66.5 HEAD: NAV2CRS = 200
+22:12:44Z    66.6 ok: X-Plane's NAV2 OBS at 200
+22:12:45Z    67.2 HEAD: NAV2CRS = 210
+22:12:45Z    67.4 ok: X-Plane's NAV2 OBS at 210
+22:12:45Z    68.0 HEAD: NAV2CRS = 220
+22:12:46Z    68.2 ok: X-Plane's NAV2 OBS at 220
+22:12:46Z    68.8 HEAD: NAV2CRS = 230
+22:12:46Z    69.0 ok: X-Plane's NAV2 OBS at 230
+22:12:47Z    69.6 HEAD: NAV2CRS = 240
+22:12:47Z    69.7 ok: X-Plane's NAV2 OBS at 240
+22:12:48Z    70.3 HEAD: NAV2CRS = 250
+22:12:48Z    70.5 ok: X-Plane's NAV2 OBS at 250
+22:12:49Z    71.1 HEAD: NAV2CRS = 260
+22:12:49Z    71.4 ok: X-Plane's NAV2 OBS at 260
+22:12:49Z    72.0 HEAD: NAV2CRS = 270
+22:12:50Z    72.2 ok: X-Plane's NAV2 OBS at 270
+22:12:50Z    72.8 HEAD: NAV2CRS = 280
+22:12:50Z    73.0 ok: X-Plane's NAV2 OBS at 280
+22:12:51Z    73.7 HEAD: NAV2CRS = 290
+22:12:51Z    73.9 ok: X-Plane's NAV2 OBS at 290
+22:12:52Z    74.5 HEAD: NAV2CRS = 300
+22:12:52Z    74.7 ok: X-Plane's NAV2 OBS at 300
+22:12:53Z    75.3 HEAD: NAV2CRS = 310
+22:12:53Z    75.5 ok: X-Plane's NAV2 OBS at 310
+22:12:53Z    76.1 HEAD: NAV2CRS = 320
+22:12:54Z    76.3 ok: X-Plane's NAV2 OBS at 320
+22:12:54Z    76.9 HEAD: NAV2CRS = 330
+22:12:54Z    77.0 ok: X-Plane's NAV2 OBS at 330
+22:12:55Z    77.6 HEAD: NAV2CRS = 340
+22:12:55Z    77.8 ok: X-Plane's NAV2 OBS at 340
+22:12:56Z    78.4 HEAD: NAV2CRS = 350
+22:12:56Z    78.6 ok: X-Plane's NAV2 OBS at 350
+22:12:57Z    79.2 STEP NAV2 course sweep ok {'n': 36, 'obs_reached': 36, 'side_ok': 36, 'tf_ok': 36, 'judged': 36, 'linear': 4, 'worst_cdi_err': 0.0}
+22:12:57Z    79.2 HEAD: NAVSRC = 0
+22:12:57Z    79.2 HEAD: NAV1CRS = 256
+22:12:57Z    79.4 ok: X-Plane's NAV1 OBS at 256
+22:12:57Z    79.4 HEAD: NAV2CRS = 256
+22:12:57Z    79.5 ok: X-Plane's NAV2 OBS at 256
+22:12:57Z    79.6 HEAD: HEADBUG = 256
+22:12:57Z    80.1 HEAD: HEADBUG = 256
+22:12:58Z    80.6 HEAD: HEADBUG = 256
+22:12:58Z    81.1 HEAD: HEADBUG = 256
+22:12:59Z    81.6 HEAD: HEADBUG = 256
+22:12:59Z    82.1 HEAD: HEADBUG = 256
+22:13:00Z    82.6 HEAD: HEADBUG = 256
+22:13:01Z    83.1 HEAD: HEADBUG = 256
+22:13:01Z    83.7 HEAD: HEADBUG = 256
+22:13:02Z    84.2 HEAD: HEADBUG = 256
+22:13:02Z    84.7 HEAD: HEADBUG = 256
+22:13:03Z    85.2 HEAD: HEADBUG = 256
+22:13:03Z    85.7 HEAD: HEADBUG = 256
+22:13:04Z    86.2 HEAD: HEADBUG = 256
+22:13:04Z    86.7 HEAD: HEADBUG = 256
+22:13:05Z    87.2 HEAD: HEADBUG = 256
+22:13:05Z    87.7 HEAD: HEADBUG = 256
+22:13:06Z    88.3 HEAD: HEADBUG = 256
+22:13:06Z    88.8 HEAD: HEADBUG = 256
+22:13:07Z    89.3 HEAD: HEADBUG = 256
+22:13:07Z    89.8 HEAD: HEADBUG = 256
+22:13:08Z    90.3 HEAD: HEADBUG = 256
+22:13:08Z    90.8 HEAD: HEADBUG = 256
+22:13:09Z    91.3 HEAD: HEADBUG = 256
+22:13:09Z    91.8 HEAD: HEADBUG = 256
+22:13:10Z    92.3 HEAD: HEADBUG = 256
+22:13:10Z    92.8 HEAD: HEADBUG = 256
+22:13:11Z    93.3 HEAD: HEADBUG = 256
+22:13:11Z    93.9 HEAD: HEADBUG = 256
+22:13:12Z    94.4 HEAD: HEADBUG = 256
+22:13:12Z    94.9 HEAD: HEADBUG = 256
+22:13:13Z    95.4 HEAD: HEADBUG = 256
+22:13:13Z    96.0 HEAD: HEADBUG = 256
+22:13:14Z    96.5 HEAD: HEADBUG = 256
+22:13:14Z    97.0 HEAD: HEADBUG = 256
+22:13:15Z    97.5 HEAD: HEADBUG = 256
+22:13:15Z    98.0 HEAD: HEADBUG = 256
+22:13:16Z    98.5 HEAD: HEADBUG = 256
+22:13:16Z    99.0 HEAD: HEADBUG = 256
+22:13:17Z    99.5 HEAD: HEADBUG = 256
+22:13:17Z   100.0 HEAD: HEADBUG = 256
+22:13:18Z   100.5 HEAD: HEADBUG = 256
+22:13:18Z   101.1 HEAD: HEADBUG = 256
+22:13:19Z   101.8 HEAD: HEADBUG = 256
+22:13:20Z   102.3 HEAD: HEADBUG = 256
+22:13:20Z   102.8 HEAD: HEADBUG = 256
+22:13:21Z   103.3 HEAD: HEADBUG = 256
+22:13:21Z   103.8 HEAD: HEADBUG = 256
+22:13:22Z   104.3 HEAD: HEADBUG = 256
+22:13:22Z   104.8 HEAD: HEADBUG = 256
+22:13:23Z   105.3 HEAD: HEADBUG = 256
+22:13:23Z   105.9 HEAD: HEADBUG = 256
+22:13:24Z   106.4 HEAD: HEADBUG = 256
+22:13:24Z   106.9 HEAD: HEADBUG = 256
+22:13:25Z   107.4 HEAD: HEADBUG = 256
+22:13:25Z   107.9 HEAD: HEADBUG = 256
+22:13:26Z   108.4 HEAD: HEADBUG = 256
+22:13:26Z   108.9 HEAD: HEADBUG = 256
+22:13:27Z   109.4 HEAD: HEADBUG = 256
+22:13:27Z   110.0 HEAD: HEADBUG = 256
+22:13:28Z   110.5 HEAD: HEADBUG = 256
+22:13:28Z   111.0 HEAD: HEADBUG = 256
+22:13:29Z   111.5 HEAD: HEADBUG = 256
+22:13:29Z   112.0 HEAD: HEADBUG = 256
+22:13:30Z   112.5 HEAD: HEADBUG = 256
+22:13:30Z   113.0 HEAD: HEADBUG = 256
+22:13:31Z   113.5 HEAD: HEADBUG = 256
+22:13:31Z   114.0 HEAD: HEADBUG = 256
+22:13:32Z   114.5 HEAD: HEADBUG = 256
+22:13:32Z   115.0 HEAD: HEADBUG = 256
+22:13:33Z   115.5 HEAD: HEADBUG = 256
+22:13:33Z   116.1 HEAD: HEADBUG = 256
+22:13:34Z   116.6 HEAD: HEADBUG = 256
+22:13:35Z   117.3 HEAD: HEADBUG = 256
+22:13:35Z   117.8 HEAD: HEADBUG = 256
+22:13:36Z   118.3 HEAD: HEADBUG = 256
+22:13:36Z   118.8 HEAD: HEADBUG = 256
+22:13:37Z   119.4 HEAD: HEADBUG = 256
+22:13:37Z   119.9 HEAD: HEADBUG = 256
+22:13:38Z   120.4 HEAD: HEADBUG = 256
+22:13:38Z   120.9 HEAD: HEADBUG = 256
+22:13:39Z   121.5 HEAD: HEADBUG = 256
+22:13:39Z   122.0 HEAD: HEADBUG = 256
+22:13:40Z   122.5 HEAD: HEADBUG = 256
+22:13:40Z   123.0 HEAD: HEADBUG = 256
+22:13:41Z   123.5 HEAD: HEADBUG = 256
+22:13:41Z   124.0 HEAD: HEADBUG = 256
+22:13:42Z   124.5 HEAD: HEADBUG = 256
+22:13:42Z   125.0 HEAD: HEADBUG = 256
+22:13:43Z   125.5 HEAD: HEADBUG = 256
+22:13:43Z   126.0 HEAD: HEADBUG = 256
+22:13:44Z   126.5 HEAD: HEADBUG = 256
+22:13:44Z   127.0 HEAD: HEADBUG = 256
+22:13:45Z   127.5 HEAD: HEADBUG = 256
+22:13:45Z   128.0 HEAD: HEADBUG = 256
+22:13:46Z   128.5 HEAD: HEADBUG = 256
+22:13:46Z   129.0 HEAD: HEADBUG = 256
+22:13:47Z   129.5 HEAD: HEADBUG = 256
+22:13:47Z   130.0 HEAD: HEADBUG = 256
+22:13:48Z   130.6 HEAD: HEADBUG = 256
+22:13:48Z   131.1 HEAD: HEADBUG = 256
+22:13:49Z   131.7 HEAD: HEADBUG = 256
+22:13:50Z   132.2 HEAD: HEADBUG = 256
+22:13:50Z   132.7 HEAD: HEADBUG = 256
+22:13:51Z   133.2 HEAD: HEADBUG = 256
+22:13:51Z   133.7 HEAD: HEADBUG = 256
+22:13:52Z   134.2 HEAD: HEADBUG = 256
+22:13:52Z   134.7 HEAD: HEADBUG = 256
+22:13:53Z   135.2 HEAD: HEADBUG = 256
+22:13:53Z   135.7 HEAD: HEADBUG = 256
+22:13:54Z   136.2 HEAD: HEADBUG = 256
+22:13:54Z   136.8 HEAD: HEADBUG = 256
+22:13:55Z   137.3 HEAD: HEADBUG = 256
+22:13:55Z   137.8 HEAD: HEADBUG = 256
+22:13:56Z   138.3 HEAD: HEADBUG = 256
+22:13:56Z   138.8 HEAD: HEADBUG = 256
+22:13:57Z   139.3 HEAD: HEADBUG = 256
+22:13:57Z   139.8 HEAD: HEADBUG = 256
+22:13:58Z   140.3 HEAD: HEADBUG = 256
+22:13:58Z   140.8 HEAD: HEADBUG = 256
+22:13:59Z   141.3 HEAD: HEADBUG = 256
+22:13:59Z   141.9 HEAD: HEADBUG = 256
+22:14:00Z   142.4 HEAD: HEADBUG = 256
+22:14:00Z   142.9 HEAD: HEADBUG = 256
+22:14:01Z   143.4 HEAD: HEADBUG = 256
+22:14:01Z   143.9 HEAD: HEADBUG = 256
+22:14:02Z   144.4 HEAD: HEADBUG = 256
+22:14:02Z   144.9 HEAD: HEADBUG = 256
+22:14:03Z   145.4 HEAD: HEADBUG = 256
+22:14:03Z   145.9 HEAD: HEADBUG = 256
+22:14:04Z   146.4 HEAD: HEADBUG = 256
+22:14:04Z   147.0 HEAD: HEADBUG = 256
+22:14:05Z   147.5 HEAD: HEADBUG = 256
+22:14:05Z   148.0 HEAD: HEADBUG = 256
+22:14:06Z   148.5 HEAD: HEADBUG = 256
+22:14:06Z   149.0 HEAD: HEADBUG = 256
+22:14:07Z   149.6 HEAD: HEADBUG = 256
+22:14:07Z   150.1 HEAD: HEADBUG = 256
+22:14:08Z   150.6 HEAD: HEADBUG = 256
+22:14:08Z   151.1 HEAD: HEADBUG = 256
+22:14:09Z   151.6 HEAD: HEADBUG = 256
+22:14:09Z   152.1 HEAD: HEADBUG = 256
+22:14:10Z   152.6 HEAD: HEADBUG = 256
+22:14:10Z   153.1 HEAD: HEADBUG = 256
+22:14:11Z   153.6 HEAD: HEADBUG = 256
+22:14:12Z   154.1 HEAD: HEADBUG = 256
+22:14:12Z   154.6 HEAD: HEADBUG = 256
+22:14:13Z   155.1 HEAD: HEADBUG = 256
+22:14:13Z   155.6 HEAD: HEADBUG = 256
+22:14:14Z   156.2 HEAD: HEADBUG = 256
+22:14:14Z   156.7 HEAD: HEADBUG = 256
+22:14:15Z   157.2 HEAD: HEADBUG = 256
+22:14:15Z   157.7 HEAD: HEADBUG = 256
+22:14:16Z   158.2 HEAD: HEADBUG = 256
+22:14:16Z   158.7 HEAD: HEADBUG = 256
+22:14:17Z   159.2 HEAD: HEADBUG = 256
+22:14:17Z   159.7 HEAD: HEADBUG = 256
+22:14:18Z   160.2 HEAD: HEADBUG = 256
+22:14:18Z   160.7 HEAD: HEADBUG = 256
+22:14:19Z   161.2 HEAD: HEADBUG = 256
+22:14:19Z   161.7 HEAD: HEADBUG = 256
+22:14:20Z   162.2 HEAD: HEADBUG = 256
+22:14:20Z   162.7 HEAD: HEADBUG = 256
+22:14:21Z   163.2 HEAD: HEADBUG = 256
+22:14:21Z   163.7 HEAD: HEADBUG = 256
+22:14:22Z   164.2 HEAD: HEADBUG = 256
+22:14:22Z   164.7 HEAD: HEADBUG = 256
+22:14:23Z   165.2 HEAD: HEADBUG = 256
+22:14:23Z   165.8 HEAD: HEADBUG = 256
+22:14:24Z   166.3 HEAD: HEADBUG = 256
+22:14:24Z   166.8 HEAD: HEADBUG = 256
+22:14:25Z   167.3 HEAD: HEADBUG = 256
+22:14:25Z   167.8 STEP the station crossed: TO goes FROM ok {'course': 256, 'min_nm': 0.0, 'flip_nm': 0.0, 'flip_radial': 79.5}
+22:14:25Z   167.8 HEAD: HEADBUG = 256
+22:14:27Z   169.8 HEAD: HEADBUG = 256
+22:14:29Z   171.9 HEAD: HEADBUG = 256
+22:14:31Z   174.0 HEAD: HEADBUG = 256
+22:14:33Z   176.0 HEAD: HEADBUG = 256
+22:14:35Z   178.1 HEAD: HEADBUG = 256
+22:14:37Z   180.1 HEAD: HEADBUG = 256
+22:14:39Z   182.1 HEAD: HEADBUG = 256
+22:14:42Z   184.1 HEAD: HEADBUG = 256
+22:14:44Z   186.3 HEAD: HEADBUG = 256
+22:14:46Z   188.3 HEAD: HEADBUG = 256
+22:14:48Z   190.3 HEAD: HEADBUG = 256
+22:14:50Z   192.3 HEAD: HEADBUG = 256
+22:14:52Z   194.3 HEAD: HEADBUG = 256
+22:14:54Z   196.3 HEAD: HEADBUG = 256
+22:14:56Z   198.4 HEAD: HEADBUG = 256
+22:14:58Z   200.4 HEAD: HEADBUG = 256
+22:15:00Z   202.4 HEAD: HEADBUG = 256
+22:15:02Z   204.5 HEAD: HEADBUG = 256
+22:15:04Z   206.5 HEAD: HEADBUG = 256
+22:15:06Z   208.5 HEAD: HEADBUG = 256
+22:15:08Z   210.5 HEAD: HEADBUG = 256
+22:15:10Z   212.6 HEAD: HEADBUG = 256
+22:15:12Z   214.7 HEAD: HEADBUG = 256
+22:15:14Z   216.7 HEAD: HEADBUG = 256
+22:15:16Z   218.7 STEP radial 256 outbound: FROM, the needle centred ok {'phase': 'outbound', 'course': 256, 'samples': 13, 'tf_ok': 13, 'side_ok': 13, 'worst_cdi': 0.0011801279149949552, 'worst_cdi_err': 0.0}
+22:15:16Z   218.7 HEAD: NAV1CRS = 76
+22:15:16Z   218.8 ok: X-Plane's NAV1 OBS at 076
+22:15:16Z   218.8 HEAD: HEADBUG = 76
+22:15:16Z   218.8 HEAD: HEADBUG = 76
+22:15:18Z   220.8 HEAD: HEADBUG = 76
+22:15:20Z   222.8 HEAD: HEADBUG = 76
+22:15:22Z   224.8 HEAD: HEADBUG = 76
+22:15:24Z   226.8 HEAD: HEADBUG = 76
+22:15:26Z   228.8 HEAD: HEADBUG = 76
+22:15:28Z   230.8 HEAD: HEADBUG = 76
+22:15:30Z   232.8 HEAD: HEADBUG = 76
+22:15:32Z   234.9 HEAD: HEADBUG = 76
+22:15:34Z   236.9 HEAD: HEADBUG = 76
+22:15:36Z   238.9 HEAD: HEADBUG = 76
+22:15:38Z   241.0 HEAD: HEADBUG = 76
+22:15:40Z   243.0 HEAD: HEADBUG = 76
+22:15:42Z   245.0 HEAD: HEADBUG = 76
+22:15:44Z   247.0 HEAD: HEADBUG = 76
+22:15:46Z   249.1 HEAD: HEADBUG = 76
+22:15:49Z   251.1 HEAD: HEADBUG = 76
+22:15:51Z   253.3 HEAD: HEADBUG = 76
+22:15:53Z   255.3 HEAD: HEADBUG = 76
+22:15:55Z   257.3 HEAD: HEADBUG = 76
+22:15:57Z   259.3 HEAD: HEADBUG = 76
+22:15:59Z   261.4 HEAD: HEADBUG = 76
+22:16:01Z   263.4 HEAD: HEADBUG = 76
+22:16:03Z   265.4 HEAD: HEADBUG = 76
+22:16:05Z   267.4 HEAD: HEADBUG = 76
+22:16:07Z   269.5 STEP radial 256 inbound (course 076): TO, the needle centred ok {'phase': 'inbound', 'course': 76, 'samples': 13, 'tf_ok': 13, 'side_ok': 13, 'worst_cdi': 0.0023935511708259583, 'worst_cdi_err': 0.0}
+22:16:07Z   269.5 STEP X-Plane's autopilot never came on ok {}
+22:16:07Z   269.5 summary: {"station": {"id": "RZS", "khz": 114900, "lat": 34.50953333333333, "lon": -119.7709888888889, "decl": 14.0}, "sync": [{"key": "NAV1CRS", "panel": 88, "xplane_after_panel": 88.0, "to_sim": true, "bus_held": true, "sim_knob": 120, "bus_after_knob": 120.0, "from_sim": true}, {"key": "NAV2CRS", "panel": 94, "xplane_after_panel": 94.0, "to_sim": true, "bus_held": true, "sim_knob": 130, "bus_after_knob": 130.0, "from_sim": true}, {"key": "HEADBUG", "panel": 114, "xplane_after_panel": 114.0, "to_sim": true, "bus_held": true, "sim_knob": 140, "bus_after_knob": 140.0, "from_sim": true}, {"key": "ALTSEL", "panel": 9000, "xplane_after_panel": 9000.0, "to_sim": true, "bus_held": true, "sim_knob": 7000, "bus_after_knob": 7000.0, "from_sim": true}, {"key": "VSSEL", "panel": 500, "xplane_after_panel": 500.0, "to_sim": true, "bus_held": true, "sim_knob": -300, "bus_after_knob": -300.0, "from_sim": true}, {"key": "IASSEL", "panel": 120, "xplane_after_panel": 120.0, "to_sim": true, "bus_held": true, "sim_knob": 105, "bus_after_knob": 105.0, "from_sim": true}, {"key": "BARO", "panel": 30.12, "xplane_after_panel": 30.12, "to_sim": true, "bus_held": true, "sim_knob": 29.82, "bus_after_knob": 29.81999969482422, "from_sim": true}], "steps": [{"name": "both radios tuned to RZS", "ok": true, "t": 0.5, "nav1": "114.9", "nav2": "114.9", "id1": "RZS", "id2": "RZS"}, {"name": "each setting reaches X-Plane and comes back, X-Plane's autopilot off", "ok": true, "t": 21.7, "table": {"NAV1CRS": [88, 88.0], "NAV2CRS": [94, 94.0], "HEADBUG": [114, 114.0], "ALTSEL": [9000, 9000.0], "VSSEL": [500, 500.0], "IASSEL": [120, 120.0], "BARO": [30.12, 30.12]}}, {"name": "HEADBUG reaches X-Plane in flight", "ok": true, "t": 23.2, "bug": 114, "xplane": 114.0}, {"name": "BARO + 0.10 moves ALT", "ok": true, "t": 23.4, "baro": [29.92, 30.02], "xplane_baro": 30.020000457763672, "alt": [8000.0, 8094.00048828125], "d_alt": 94.0, "d_talt": 0.0}, {"name": "NAV1 course sweep", "ok": true, "t": 51.9, "n": 36, "obs_reached": 36, "side_ok": 36, "tf_ok": 36, "judged": 36, "linear": 4, "worst_cdi_err": 0.0}, {"name": "NAV2 course sweep", "ok": true, "t": 79.2, "n": 36, "obs_reached": 36, "side_ok": 36, "tf_ok": 36, "judged": 36, "linear": 4, "worst_cdi_err": 0.0}, {"name": "the station crossed: TO goes FROM", "ok": true, "t": 167.8, "course": 256, "min_nm": 0.0, "flip_nm": 0.0, "flip_radial": 79.5}, {"name": "radial 256 outbound: FROM, the needle centred", "ok": true, "t": 218.7, "phase": "outbound", "course": 256, "samples": 13, "tf_ok": 13, "side_ok": 13, "worst_cdi": 0.0011801279149949552, "worst_cdi_err": 0.0}, {"name": "radial 256 inbound (course 076): TO, the needle centred", "ok": true, "t": 269.5, "phase": "inbound", "course": 76, "samples": 13, "tf_ok": 13, "side_ok": 13, "worst_cdi": 0.0023935511708259583, "worst_cdi_err": 0.0}, {"name": "X-Plane's autopilot never came on", "ok": true, "t": 269.5}], "sweeps": {"NAV1": {"n": 36, "obs_reached": 36, "side_ok": 36, "tf_ok": 36, "judged": 36, "linear": 4, "worst_cdi_err": 0.0}, "NAV2": {"n": 36, "obs_reached": 36, "side_ok": 36, "tf_ok": 36, "judged": 36, "linear": 4, "worst_cdi_err": 0.0}}, "radials": [{"phase": "outbound", "course": 256, "samples": 13, "tf_ok": 13, "side_ok": 13, "worst_cdi": 0.0011801279149949552, "worst_cdi_err": 0.0}, {"phase": "inbound", "course": 76, "samples": 13, "tf_ok": 13, "side_ok": 13, "worst_cdi": 0.0023935511708259583, "worst_cdi_err": 0.0}], "crossing": {"course": 256, "min_nm": 0.0, "flip": {"t": 167.3, "radio": 1, "course": 256, "lat": 34.5095329284668, "lon": -119.77098083496094, "nm": 0.0, "radial": 79.5, "want_dev_deg": 3.5, "want_cdi": 0.349, "cdi": -2.205871351179667e-06, "xp_hdef": -5.514678377949167e-06, "want_tf": 1, "tf": 2.0, "xp_obs": 256.0, "abeam": false, "judged": false, "side_ok": true, "tf_ok": false, "cdi_err": -0.349, "phase": "crossing"}}, "frames": [], "ap_never_on": true, "status": {}}

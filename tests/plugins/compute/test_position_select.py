@@ -172,6 +172,30 @@ def test_a_key_the_slot_never_wrote_stays_unwritten_if_it_never_was(db):
     fly(db, 1)
     assert db.read("POSUSED")[0] == 1
     assert not db.get_raw_item("GPS_ELLIPSOID_ALT").written
+    # Nor when the slot key expires, unwritten, while the slot is in use: the
+    # database calls back for that too (FIXLATCH1).
+    db.get_raw_item("GPS1ELLIPSOID_ALT").expire()
+    db.get_raw_item("GPS1FIX_TYPE").expire()
+    assert not db.get_raw_item("GPS_ELLIPSOID_ALT").written
+    assert db.read("GPS_FIX_TYPE")[2]  # a written slot key's expiry is copied
+
+
+def test_a_key_only_another_client_wrote_goes_back_to_unwritten(db):
+    # FIXLATCH1 (fix-gateway#714): a test feed on the bench wrote
+    # GPS_FIX_TYPE 3 straight onto the bus and stopped. Hours later X-Plane
+    # filled slot 1, which has no fix type. The select failed the feed's
+    # value, and the flight plan read a receiver that went silent.
+    db.write("GPS_FIX_TYPE", 3)
+    fly(db, 3)                       # slot 3 writes no fix type
+    assert db.read("POSUSED")[0] == 3
+    item = db.get_raw_item("GPS_FIX_TYPE")
+    assert not item.written
+    assert flags(db, "GPS_FIX_TYPE") == {"old": True, "bad": False, "fail": False}
+    # A slot that does write it is copied as before.
+    fly(db, 1)
+    db.write("POSSRC", 1)
+    assert db.read("GPS_FIX_TYPE")[0] == 3 and item.written
+    assert flags(db, "GPS_FIX_TYPE") == {"old": False, "bad": False, "fail": False}
 
 
 def test_a_never_written_selector_is_automatic(db):

@@ -19,6 +19,16 @@ fuel:
   start_rpm: 500
   # The fuel load TABS sets, in usable gallons. Without it TABS is refused.
   # tabs_gal: 30.0
+  # FUEL DISAGREE and FUEL LOAD > TANKS on CAS (FUELMM4), off until both are
+  # set. FUEL DISAGREE, a caution: FUELREM and the tank gauges (FUELDIFF)
+  # differ, either way, by more than disagree_gal for disagree_s, so a sender
+  # reading off in turbulence or a climb does not raise it. FUEL LOAD >
+  # TANKS, an advisory: a load just set reads above the tanks by more than
+  # disagree_gal (a FULL after a partial fill), until acknowledged. Neither
+  # refuses or changes the load. Set them for how far these tank senders read
+  # off in flight.
+  # disagree_gal: 3.0
+  # disagree_s: 120
   # The planned cruise fuel flow (gal/hr) and true airspeed (kt). With both,
   # FUELDEST and FUELRNG are PLANNED from these before the flight first
   # settles; without them they fail until it does (FUELEST, FUELRING2).

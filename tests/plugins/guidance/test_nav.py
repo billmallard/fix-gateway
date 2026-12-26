@@ -53,6 +53,7 @@ class NavFlight(Flight):
         self.engine = None
         self.override = {}
         self.silent = set()         # keys the harness stops writing
+        self.fix_type_ok = None     # the engine's fix-type gate (AER-4217)
         self.peaks = {}             # FPLACTLEG -> worst |XTRACK|, nm
         self.out = None
         self.route, self.seq = route, 1
@@ -87,7 +88,7 @@ class NavFlight(Flight):
             dist = self.il.tas_kt * 0.1 / 3600.0
             self.lat, self.lon = geo.destination_point(self.lat, self.lon, self.il.heading, dist)
         self.out = o = self.engine.update(self.lat, self.lon, self.il.tas_kt, self.magvar,
-                                          True, None, None, 1000.0 + self.il.t)
+                                          True, self.fix_type_ok, None, 1000.0 + self.il.t)
         keys = {"GPSSRC": 0, "GPSCRS": round(o["crs"], 1) % 360.0, "XTRACK": o["xtk"],
                 "GPSTF": o["tf"], "FPLSTATE": o["state"], "FPLPHASE": o.get("phase", ""),
                 "GS": self.il.tas_kt}
@@ -264,9 +265,12 @@ def test_fly_by_turns_follow_the_engines_arc(nav_flight):
     assert shown == {"GPS"}
     # Peak cross-track from the path or the arc, by the leg turned onto:
     # 3 after 90 deg left at B, 4 after 60 deg right at C, 5 after 90 deg
-    # right at D. Measured 0.10, 0.03 and 0.10 nm on the stand-in at 130 kt.
+    # right at D. Measured 0.10, 0.03 and 0.10 nm on the stand-in at 130 kt;
+    # 0.15, 0.07 and 0.15 since ROLLIN1 starts the turn the roll-in lead
+    # early. Inside the arc: NAV banks at standard rate, 19.7 deg here,
+    # steeper than the arc's 15 deg (doc/evidence/aer-8980-rollin1).
     for leg in (3, 4, 5):
-        assert f.peaks[leg] < 0.15, (leg, f.peaks)
+        assert f.peaks[leg] < 0.16, (leg, f.peaks)
     assert f.r("APENG") is True
 
 
@@ -332,7 +336,7 @@ def bank_sent(f):
 
 
 @pytest.mark.parametrize("config, why", [
-    ({"nav_bank_floor_deg": 15.0}, "no stall speed stated"),
+    ({"nav_bank_floor_deg": 15.0}, "no stall speed stated or in the profile"),
     (dict(SLOW_FLOOR, nav_floor_k=1.25), "k below 1.3"),
 ])
 def test_the_floor_stays_off_unless_stated_soundly(nav_flight, caplog, config, why):
@@ -348,6 +352,31 @@ def test_the_profile_stall_speed_wins_when_higher(nav_flight, database, caplog):
     f = slow_nav(nav_flight, SLOW_FLOOR)
     assert bank_sent(f) == 8.7
     assert "IAS.Vs 45.0 above nav_floor_vs_kias 37.0" in caplog.text
+
+
+def test_the_profiles_vs_alone_serves_the_floor(nav_flight, database, caplog):
+    # STALLPROF1 (AER-8909): the owner's IAS.Vs 37, no stall speed stated.
+    database.get_raw_item("IAS").set_aux_value("Vs", 37.0)
+    f = slow_nav(nav_flight, {"nav_bank_floor_deg": 15.0})
+    assert bank_sent(f) == 15.0
+    assert "floor off" not in caplog.text
+
+
+def test_the_shipped_vs_never_serves_the_floor(nav_flight, database, caplog):
+    ini = "{CONFIG}/init_data/default.ini"
+    database.load_init_file(database.shipped_init_file(ini),
+                            shipped=database.shipped_init_file(ini))
+    f = slow_nav(nav_flight, {"nav_bank_floor_deg": 15.0})
+    assert bank_sent(f) == 8.7
+    assert "no stall speed" in caplog.text and "NAV floor off" in caplog.text
+
+
+def test_the_profiles_vs0_alone_never_serves_the_floor(nav_flight, database, caplog):
+    # Review on AER-8937, R1: the flapped stall alone would open the floor low.
+    database.get_raw_item("IAS").set_aux_value("Vs0", 37.0)
+    f = slow_nav(nav_flight, {"nav_bank_floor_deg": 15.0})
+    assert bank_sent(f) == 8.7
+    assert "IAS.Vs0 alone is the flapped stall" in caplog.text and "NAV floor off" in caplog.text
 
 
 def test_vs0_above_vs_is_bad_data_and_turns_the_floor_off(nav_flight, database, caplog):
@@ -485,6 +514,29 @@ def test_lost_guidance_failed_cross_track_drops_to_rol(nav_flight):
         f.silent.add("XTRACK")
         f.db.get_raw_item("XTRACK").fail = True
     lose(f, "no GPS guidance", act)
+
+
+def test_lost_fix_type_says_so(nav_flight):
+    # FIXLATCH1: when the receiver's fix is what failed the guidance, the
+    # message says that, not "no GPS guidance".
+    f = nav_flight()
+
+    def act():
+        f.db.write("GPS_FIX_TYPE", 1)
+        f.fix_type_ok = False
+    lose(f, "GPS fix lost", act)
+
+
+def test_a_fix_type_gone_old_refuses_nav_as_a_lost_fix(nav_flight):
+    f = nav_flight()
+    f.db.write("GPS_FIX_TYPE", 3)
+    f.db.get_raw_item("GPS_FIX_TYPE").timestamp -= 10.0
+    f.fix_type_ok = False
+    f.engage()
+    f.press("NAV")
+    f.step(0.3)
+    assert f.r("APLAT") == "ROL"
+    assert f.r("APMSG") == "NAV refused: GPS fix lost"
 
 
 def test_susp_drops_to_rol(nav_flight):

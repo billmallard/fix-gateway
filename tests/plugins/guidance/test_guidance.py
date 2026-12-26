@@ -561,6 +561,16 @@ def test_a_request_not_in_apcaps_is_refused(flight):
     assert f.r("APMSG") == "APR is not available on this autopilot"
 
 
+def test_another_plugins_message_is_said_on_apmsg_while_engaged(flight):
+    """XPAPOFF1: the xplane plugin, not the source, says through it."""
+    f = flight()
+    f.engage()
+    assert autopilot.say("X-Plane's own FD came on: turned off") == "guidance"
+    f.step(0.2)
+    assert f.r("APMSG") == "X-Plane's own FD came on: turned off"
+    assert f.r("APENG") is True
+
+
 def test_the_fd_bars_are_the_inner_loops_command(flight, database):
     f = flight()
     f.set("HEADBUG", 60.0)

@@ -1,0 +1,640 @@
+{
+ "steps": [
+  {
+   "name": "X-Plane's own autopilot and FD on, ours off",
+   "ok": true,
+   "t": 60.8,
+   "hdg_mode": 1.0,
+   "clutch": "out"
+  },
+  {
+   "name": "override probe logged",
+   "ok": true,
+   "t": 102.1,
+   "o1_max_phi": 28.44,
+   "o0_max_phi": 2.43
+  },
+  {
+   "name": "engaging ours puts X-Plane's servos and FD off",
+   "ok": true,
+   "t": 104.9,
+   "before": [
+    true,
+    true
+   ],
+   "after": [
+    false,
+    false
+   ],
+   "s": 0.0,
+   "apmsg": ""
+  },
+  {
+   "name": "HDG on ours",
+   "ok": true,
+   "t": 105.1
+  },
+  {
+   "name": "ALT on ours",
+   "ok": true,
+   "t": 105.3
+  },
+  {
+   "name": "X-Plane's stay off through a heading change",
+   "ok": true,
+   "t": 129.6,
+   "samples": 97,
+   "on": [],
+   "head": 94.04084777832031,
+   "bug": 99,
+   "aplat": "HDG"
+  },
+  {
+   "name": "sim-side FD while ours flies: off again, said",
+   "ok": false,
+   "t": 136.6,
+   "s": 0.0,
+   "apmsg": "X-Plane's own FD came on: turned off",
+   "apeng": "True"
+  },
+  {
+   "name": "sim-side AP while ours flies: off again, said",
+   "ok": false,
+   "t": 143.6,
+   "s": 0.0,
+   "apmsg": "X-Plane's own AP and FD came on: turned off",
+   "apeng": "True"
+  },
+  {
+   "name": "ours disconnected, clutch out",
+   "ok": true,
+   "t": 149.4,
+   "src": "PILOT"
+  }
+ ],
+ "probe": {
+  "override_1": {
+   "rows": [
+    {
+     "t": 71.9,
+     "phi": -28.44,
+     "fd_roll": -25.77,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 92.1
+    },
+    {
+     "t": 72.4,
+     "phi": -28.34,
+     "fd_roll": -25.8,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 90.6
+    },
+    {
+     "t": 72.9,
+     "phi": -28.18,
+     "fd_roll": -25.84,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 88.8
+    },
+    {
+     "t": 73.4,
+     "phi": -27.86,
+     "fd_roll": -24.81,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 87.0
+    },
+    {
+     "t": 73.9,
+     "phi": -27.16,
+     "fd_roll": -23.25,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 85.5
+    },
+    {
+     "t": 74.4,
+     "phi": -25.94,
+     "fd_roll": -21.51,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 83.8
+    },
+    {
+     "t": 74.9,
+     "phi": -24.35,
+     "fd_roll": -19.73,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 82.2
+    },
+    {
+     "t": 75.4,
+     "phi": -22.88,
+     "fd_roll": -18.31,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 81.0
+    },
+    {
+     "t": 75.9,
+     "phi": -21.07,
+     "fd_roll": -16.71,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 79.6
+    },
+    {
+     "t": 76.4,
+     "phi": -19.3,
+     "fd_roll": -15.28,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 78.4
+    },
+    {
+     "t": 76.9,
+     "phi": -17.75,
+     "fd_roll": -14.1,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 77.5
+    },
+    {
+     "t": 77.4,
+     "phi": -16.0,
+     "fd_roll": -12.83,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 76.5
+    },
+    {
+     "t": 77.9,
+     "phi": -14.3,
+     "fd_roll": -11.65,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 75.6
+    },
+    {
+     "t": 78.4,
+     "phi": -13.04,
+     "fd_roll": -10.76,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 75.0
+    },
+    {
+     "t": 78.9,
+     "phi": -11.58,
+     "fd_roll": -9.75,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 74.2
+    },
+    {
+     "t": 79.4,
+     "phi": -10.53,
+     "fd_roll": -9.04,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 73.7
+    },
+    {
+     "t": 79.9,
+     "phi": -9.31,
+     "fd_roll": -8.18,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 73.1
+    },
+    {
+     "t": 80.4,
+     "phi": -8.42,
+     "fd_roll": -7.51,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 72.7
+    },
+    {
+     "t": 80.9,
+     "phi": -7.47,
+     "fd_roll": -6.83,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 72.2
+    },
+    {
+     "t": 81.4,
+     "phi": -6.59,
+     "fd_roll": -6.26,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 71.9
+    },
+    {
+     "t": 81.9,
+     "phi": -5.97,
+     "fd_roll": -5.84,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 71.6
+    },
+    {
+     "t": 82.4,
+     "phi": -5.32,
+     "fd_roll": -5.34,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 71.3
+    },
+    {
+     "t": 82.9,
+     "phi": -4.86,
+     "fd_roll": -5.0,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 71.1
+    },
+    {
+     "t": 83.4,
+     "phi": -4.37,
+     "fd_roll": -4.65,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 70.8
+    },
+    {
+     "t": 83.9,
+     "phi": -3.95,
+     "fd_roll": -4.29,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 70.6
+    },
+    {
+     "t": 84.4,
+     "phi": -3.67,
+     "fd_roll": -4.02,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 70.4
+    },
+    {
+     "t": 84.9,
+     "phi": -3.34,
+     "fd_roll": -3.76,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 70.3
+    },
+    {
+     "t": 85.4,
+     "phi": -3.13,
+     "fd_roll": -3.5,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 70.1
+    },
+    {
+     "t": 85.9,
+     "phi": -2.9,
+     "fd_roll": -3.21,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 70.0
+    },
+    {
+     "t": 86.4,
+     "phi": -2.66,
+     "fd_roll": -3.05,
+     "yoke_roll": 0.0,
+     "override": 1.0,
+     "servos": 1.0,
+     "hdg": 69.9
+    }
+   ],
+   "max_abs_phi": 28.44,
+   "phi_start": -28.44,
+   "phi_end": -2.66
+  },
+  "override_0": {
+   "rows": [
+    {
+     "t": 87.1,
+     "phi": -2.43,
+     "fd_roll": -2.72,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 69.7
+    },
+    {
+     "t": 87.6,
+     "phi": -2.27,
+     "fd_roll": -2.41,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 69.5
+    },
+    {
+     "t": 88.1,
+     "phi": -2.09,
+     "fd_roll": -2.26,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 69.4
+    },
+    {
+     "t": 88.6,
+     "phi": -1.98,
+     "fd_roll": -2.15,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 69.3
+    },
+    {
+     "t": 89.1,
+     "phi": -1.82,
+     "fd_roll": -1.99,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 69.2
+    },
+    {
+     "t": 89.6,
+     "phi": -1.7,
+     "fd_roll": -1.9,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 69.2
+    },
+    {
+     "t": 90.1,
+     "phi": -1.59,
+     "fd_roll": -1.77,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 69.1
+    },
+    {
+     "t": 90.6,
+     "phi": -1.51,
+     "fd_roll": -1.66,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 69.0
+    },
+    {
+     "t": 91.1,
+     "phi": -1.39,
+     "fd_roll": -1.55,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 69.0
+    },
+    {
+     "t": 91.6,
+     "phi": -1.29,
+     "fd_roll": -1.49,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 68.9
+    },
+    {
+     "t": 92.1,
+     "phi": -1.23,
+     "fd_roll": -1.42,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 68.9
+    },
+    {
+     "t": 92.6,
+     "phi": -1.16,
+     "fd_roll": -1.36,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 68.9
+    },
+    {
+     "t": 93.1,
+     "phi": -1.11,
+     "fd_roll": -1.28,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 68.8
+    },
+    {
+     "t": 93.6,
+     "phi": -1.07,
+     "fd_roll": -1.22,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 68.8
+    },
+    {
+     "t": 94.1,
+     "phi": -1.0,
+     "fd_roll": -1.16,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 68.8
+    },
+    {
+     "t": 94.6,
+     "phi": -0.96,
+     "fd_roll": -1.12,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 68.7
+    },
+    {
+     "t": 95.1,
+     "phi": -0.91,
+     "fd_roll": -1.06,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 68.7
+    },
+    {
+     "t": 95.6,
+     "phi": -0.85,
+     "fd_roll": -1.05,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 68.7
+    },
+    {
+     "t": 96.1,
+     "phi": -0.83,
+     "fd_roll": -1.03,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 68.7
+    },
+    {
+     "t": 96.6,
+     "phi": -0.81,
+     "fd_roll": -1.01,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 68.7
+    },
+    {
+     "t": 97.1,
+     "phi": -0.79,
+     "fd_roll": -0.98,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 68.7
+    },
+    {
+     "t": 97.6,
+     "phi": -0.78,
+     "fd_roll": -0.95,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 68.6
+    },
+    {
+     "t": 98.1,
+     "phi": -0.76,
+     "fd_roll": -0.92,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 68.6
+    },
+    {
+     "t": 98.6,
+     "phi": -0.77,
+     "fd_roll": -0.87,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 68.6
+    },
+    {
+     "t": 99.1,
+     "phi": -0.75,
+     "fd_roll": -0.84,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 68.6
+    },
+    {
+     "t": 99.6,
+     "phi": -0.71,
+     "fd_roll": -0.83,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 68.6
+    },
+    {
+     "t": 100.1,
+     "phi": -0.7,
+     "fd_roll": -0.81,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 68.6
+    },
+    {
+     "t": 100.6,
+     "phi": -0.71,
+     "fd_roll": -0.78,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 68.5
+    },
+    {
+     "t": 101.1,
+     "phi": -0.67,
+     "fd_roll": -0.73,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 68.5
+    },
+    {
+     "t": 101.6,
+     "phi": -0.66,
+     "fd_roll": -0.73,
+     "yoke_roll": 0.0,
+     "override": 0.0,
+     "servos": 1.0,
+     "hdg": 68.5
+    }
+   ],
+   "max_abs_phi": 2.43,
+   "phi_start": -2.43,
+   "phi_end": -0.66
+  },
+  "held_yoke": [
+   0.0,
+   0.0
+  ]
+ },
+ "override_at_go": 0.0,
+ "xp_final": [
+  false,
+  false
+ ]
+}

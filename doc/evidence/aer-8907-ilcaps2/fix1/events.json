@@ -1,0 +1,20 @@
+{
+ "events": [
+  {
+   "t": 39.204,
+   "event": "pause"
+  },
+  {
+   "t": 59.204,
+   "event": "release"
+  },
+  {
+   "t": 99.205,
+   "event": "pause"
+  },
+  {
+   "t": 119.205,
+   "event": "release"
+  }
+ ]
+}

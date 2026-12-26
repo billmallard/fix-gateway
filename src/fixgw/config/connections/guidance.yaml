@@ -22,12 +22,20 @@ guidance:
   load: GUIDANCE
   module: fixgw.plugins.guidance
   # The inner loop's lag behind a moving altitude target, s. The capture at
-  # ALT SEL starts h < |rate| * 2 * lag below it. 5.8 is AFC8b's SR22 under
-  # ArduPlane SITL; measure it per airframe.
-  capture_lag_s: 5.8
+  # ALT SEL starts h < |rate| * 2 * lag below it. By default the inner
+  # loop's own (ATTLAW1): 5.8 for ArduPlane (AFC8b's SR22 under SITL), 3.0
+  # for X-Plane's servos; 5.8 when it says none. A value here wins for
+  # every inner loop; measure it per airframe.
+  # capture_lag_s: 5.8
   # HDG banks at the lesser of this and a standard-rate turn at TAS.
   bank_max_deg: 25
   # standard_rate_dps: 3
+  # ROLLIN1: the roll command's rate in ROL, HDG and NAV, deg/s; LVL keeps
+  # the inner loop's full rate. 0: the inner loop rolls at its own rate.
+  # By default the top-level preference roll_rate_dps (preferences.yaml),
+  # which the flightplan engine's fly-by turn lead uses too (ROLLIN2). A
+  # value here wins, and is logged when it differs from it.
+  # roll_rate_dps: 5
   # A request the inner loop does not take in this long is refused.
   # take_s: 2.0
   # LVL engages the autopilot when it is off (the GFC 500's behaviour).
@@ -41,10 +49,9 @@ guidance:
   # NAV may bank to this where standard rate is less (below about 98 KTAS
   # for 15), so it can fly the engine's fly-by arc, sized at the flightplan
   # plugin's turn_bank_deg, but only while IAS >= k * Vs * sqrt(1/cos(bank)).
-  # 0: HDG's rule. It stays off unless stall_vs_kias states this
-  # airplane's clean stall speed, in the same calibration as its IAS (POH
-  # KIAS); the gate uses the larger of that and the profile's IAS Vs and
-  # Vs0. A speed gate on when NAV may add load at low speed, not stall
+  # 0: HDG's rule. Its gate uses the larger of stall_vs_kias, this
+  # airplane's clean stall speed in the same calibration as its IAS (POH
+  # KIAS), and the profile's IAS Vs and Vs0; with neither it stays off. A speed gate on when NAV may add load at low speed, not stall
   # protection: turn the floor off in icing, where the stall speed is
   # unknown. A safety cue for Bill (D5).
   # nav_bank_floor_deg: 0
@@ -53,9 +60,10 @@ guidance:
   # stall the airplane is. The speed protection holds IAS above
   # k * Vs * sqrt(n) and below the profile's IAS Vne less 10 kt in VS, the
   # capture, ALT and LVL, cross-checked against the groundspeed with wind
-  # and AOA. With no stall_vs_kias (nor Vne) it is off, and logs so: a
-  # shipped default never sets a limit. The old names nav_floor_vs_kias and
+  # and AOA. A side with no speed is off, and the log says which and why.
+  # A shipped default (default.ini's IAS.Vs 45, Vne 140) never sets a
+  # limit; the configurator's aircraft.ini does (STALLPROF1). The old names nav_floor_vs_kias and
   # nav_floor_k still work. Safety cues: Bill accepted k 1.3, Vne less 10 kt,
   # the cautions and the 15 kt miscompare (AER-8762, 2026-12-23).
-  # stall_vs_kias:          # no default: the floor and the protection are off
+  # stall_vs_kias:          # optional with a profile; with neither, both are off
   # stall_k: 1.3            # below 1.3 the floor is off

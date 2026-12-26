@@ -118,6 +118,13 @@ compute:
     - function: sum
       inputs: ["FUELQt"]
       output: FUELQT
+    # FUELXFER, the fullest tank above its own lowWarn (0 when none is), for
+    # the "fuel in another tank" detail on CAS's FUEL n LOW (FUELMM3,
+    # AER-8928). A tank never written, or old, bad or failed, is left out.
+    - function: fullest
+      inputs: ["FUELQt"]
+      above: lowWarn
+      output: FUELXFER
     # PALT, the one pressure-altitude writer (P3c): indicated altitude read
     # back to the standard setting. ADS-B traffic altitude is pressure
     # altitude, so relative altitude reads this. ALT, not TALT: pressure
@@ -401,15 +408,6 @@ compute:
       inputs: ["NAVSRC", "NAV1SUPP", "NAV2SUPP", 0.0]
       output: NAVSUPP
       unwritten: initial
-      require_leader: false
-    # NAVSRC already matches X-Plane's HSI_source_select numbering
-    # (0=NAV1, 1=NAV2, 2=GPS), so XPHSISRC is an identity map; the table is kept
-    # as the seam that collapses an optional GPS2 (3) onto X-Plane's GPS (2).
-    # The xplane plugin's dataref_writes sends XPHSISRC out as a DREF.
-    - function: remap
-      inputs: ["NAVSRC"]
-      output: XPHSISRC
-      table: [0, 1, 2]
       require_leader: false
     #   inputs: []
     #   output: x

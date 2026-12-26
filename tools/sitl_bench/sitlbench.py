@@ -11,17 +11,24 @@
   sitlbench.py release              override_joystick 0 to X-Plane (ExecStopPost)
   sitlbench.py install [--kit DIR]  copy this directory to ~/sitlbench, the unit too
 
-**The switch** has two positions, and the gateway's site overlays carry them in
-lines tagged ``# sitlbench``:
+**The switch** has three positions, and the gateway's site overlays carry them
+in lines tagged ``# sitlbench``:
 
 ==========  =================================  ==================================
 position    the bench gateway                  this service
 ==========  =================================  ==================================
 ``ours``    GUIDANCE and MAVLINK on; the       the clutch relay on udp 49001, SITL
-            xplane autopilot adapter off;      on X-Plane's data, the MAVLink
-            the xplane plugin on udp 49011     bridge to the gateway's inner loop
+            xplane autopilot adapter on        on X-Plane's data, the MAVLink
+            targets only (``commands:          bridge to the gateway's inner loop
+            false``: the dials kept in step,
+            no AP command, no AP key); the
+            xplane plugin on udp 49011
 ``xplane``  GUIDANCE and MAVLINK off; the      nothing running: the bench as it
-            adapter on; the plugin on 49001    was before SITLBENCH1
+            adapter on with its commands;      was before SITLBENCH1
+            the plugin on 49001
+``attitude``  GUIDANCE and XPLANE_INNER on,    nothing running: X-Plane's own
+            MAVLINK off; the adapter off;      servos fly the guidance computer's
+            the plugin on 49001                pitch and bank (ATTX1)
 ==========  =================================  ==================================
 
 ``switch`` writes the chosen position to ``~/sitlbench/mode``; the service
@@ -32,8 +39,8 @@ gateway's own config loader, and restarts fixgw under the bench lock.
 **Yielding.** The bench flies ``xplane`` whatever the mode while xplane-bench
 flies a session (``/health`` ``flying``), and while ``~/sitlbench/hold``
 exists (a dry run on the Beelink that needs UDP 49000, 49001 or 49005). It
-comes back to ``ours`` ``RETURN_S`` after the session ends. A session listed
-in ``~/sitlbench/flythrough`` (its id, one per line) is flown on ``ours``
+comes back to the mode ``RETURN_S`` after the session ends. A session listed
+in ``~/sitlbench/flythrough`` (its id, one per line) is flown on the mode
 instead: SITLBENCH1's own evidence sessions.
 """
 import argparse
@@ -76,26 +83,47 @@ FORCE_ARM = 21196                # MAV_CMD_COMPONENT_ARM_DISARM param2: arm in a
 TAG = "# sitlbench"
 POSITIONS = {
     # file -> {key: value} for each position; the key is the tagged line's own
-    "ours": {"prefs": {"GUIDANCE": "true", "MAVLINK": "true"},
-             "xplane": {"udp_in": "49011", "enabled": "false"}},
-    "xplane": {"prefs": {"GUIDANCE": "false", "MAVLINK": "false"},
-               "xplane": {"udp_in": "49001", "enabled": "true"}},
+    "ours": {"prefs": {"GUIDANCE": "true", "MAVLINK": "true", "XPLANE_INNER": "false"},
+             "xplane": {"udp_in": "49011", "enabled": "true", "commands": "false"}},
+    "xplane": {"prefs": {"GUIDANCE": "false", "MAVLINK": "false", "XPLANE_INNER": "false"},
+               "xplane": {"udp_in": "49001", "enabled": "true", "commands": "true"}},
+    # ATTX1 (Bill, 2026-12-26): our guidance computer with X-Plane's own
+    # servos as its inner loop, at attitude level. No SITL and no relay. The
+    # adapter stays off here (its commands line is inert).
+    "attitude": {"prefs": {"GUIDANCE": "true", "MAVLINK": "false", "XPLANE_INNER": "true"},
+                 "xplane": {"udp_in": "49001", "enabled": "false", "commands": "true"}},
 }
 
 PREFS_BLOCK = """\
   # SITLBENCH1 (AER-8757): the autopilot switch. Set by sitlbench.py switch
-  # (doc/sitl_bench.md); do not edit these two lines by hand.
+  # (doc/sitl_bench.md); do not edit these lines by hand.
   GUIDANCE: false  # sitlbench
   MAVLINK: false  # sitlbench
+  XPLANE_INNER: false  # sitlbench
+"""
+INNER_LINE = "  XPLANE_INNER: false  # sitlbench\n"
+INNER_YAML = os.path.join(CONFIG, "connections", "xplane_inner.yaml")
+INNER_OVERLAY = """\
+# ATTX1: the bench's X-Plane inner loop (the switch's "attitude" position;
+# XPLANE_INNER in preferences.yaml.custom). The X-Plane machine.
+xplane_inner:
+    ipaddress: {host}
 """
 XPLANE_BLOCK = """\
     # SITLBENCH1 (AER-8757): the autopilot switch. Set by sitlbench.py switch
     # (doc/sitl_bench.md); with SITL up, clutch.py holds 49001 and copies
-    # X-Plane's DATA here, and our guidance computer is the autopilot.
+    # X-Plane's DATA here, and our guidance computer is the autopilot. In
+    # "ours" the autopilot adapter still keeps the dials, the heading bug, the
+    # OBS courses and the altimeter setting in step with X-Plane, but sends no
+    # autopilot command and writes no AP key (commands: false, XPSYNC1).
     udp_in: 49001  # sitlbench
     autopilot:
         enabled: true  # sitlbench
+        commands: true  # sitlbench
 """
+# What install adds to switch lines from before XPSYNC1, after their
+# ``enabled:`` line.
+COMMANDS_LINE = "commands: true  # sitlbench\n"
 MAVLINK_OVERLAY = """\
 # SITLBENCH1 (AER-8757): the bench's MAVLink plugin is the guidance computer's
 # inner loop, ArduPlane SITL through sitlbench.py's bridge. It loads only in
@@ -156,16 +184,38 @@ def effective(prefs=PREFS, xplane_yaml=XPLANE_YAML):
     x = cfg.load_file(xplane_yaml)[0]["xplane"]
     return {"GUIDANCE": bool(p["enabled"].get("GUIDANCE")),
             "MAVLINK": bool(p["enabled"].get("MAVLINK")),
+            "XPLANE_INNER": bool(p["enabled"].get("XPLANE_INNER")),
             "udp_in": int(x.get("udp_in", 49001)),
-            "autopilot": bool((x.get("autopilot") or {}).get("enabled"))}
+            "autopilot": bool((x.get("autopilot") or {}).get("enabled")),
+            "commands": (x.get("autopilot") or {}).get("commands", True) is not False}
+
+
+def targets_only():
+    """Whether the gateway's xplane adapter has ``commands: false``
+    (XPSYNC1). A gateway from before it ignores the line and would run the
+    whole adapter, the autopilot source beside our guidance computer."""
+    from fixgw.plugins.xplane import autopilot
+    return hasattr(autopilot, "TARGET_REFS")
+
+
+def lines(position):
+    """The tagged lines' values for ``position``. On a gateway without
+    targets-only, ours turns the adapter off, as before XPSYNC1."""
+    v = {"prefs": dict(POSITIONS[position]["prefs"]),
+         "xplane": dict(POSITIONS[position]["xplane"])}
+    if v["xplane"]["commands"] == "false" and not targets_only():
+        v["xplane"]["enabled"] = "false"
+    return v
 
 
 def expected(position):
-    v = POSITIONS[position]
+    v = lines(position)
     return {"GUIDANCE": v["prefs"]["GUIDANCE"] == "true",
             "MAVLINK": v["prefs"]["MAVLINK"] == "true",
+            "XPLANE_INNER": v["prefs"]["XPLANE_INNER"] == "true",
             "udp_in": int(v["xplane"]["udp_in"]),
-            "autopilot": v["xplane"]["enabled"] == "true"}
+            "autopilot": v["xplane"]["enabled"] == "true",
+            "commands": v["xplane"]["commands"] == "true"}
 
 
 def write_position(position, prefs=PREFS, xplane_yaml=XPLANE_YAML):
@@ -174,8 +224,9 @@ def write_position(position, prefs=PREFS, xplane_yaml=XPLANE_YAML):
     back as it was."""
     changed = []
     saved = {}
-    for path, values in ((prefs + ".custom", POSITIONS[position]["prefs"]),
-                         (xplane_yaml + ".custom", POSITIONS[position]["xplane"])):
+    v = lines(position)
+    for path, values in ((prefs + ".custom", v["prefs"]),
+                         (xplane_yaml + ".custom", v["xplane"])):
         text = read(path)
         new, keys = set_tagged(text, values)
         if keys:
@@ -243,14 +294,21 @@ def session_flying(health):
     return str(f.get("id", "?")) if isinstance(f, dict) else str(f)
 
 
-def want_ours(mode, hold, flying, flythrough, quiet_s, return_s=RETURN_S):
-    """The position the bench should fly now. ``quiet_s`` is how long no
-    session has flown (None: none seen since the service started)."""
-    if mode != "ours" or hold:
-        return False
+def position_wanted(mode, hold, flying, flythrough, quiet_s, return_s=RETURN_S):
+    """The position the bench should fly now: the mode, but ``xplane`` under
+    a hold, while a session not listed to fly through flies, and for
+    ``return_s`` after one. ``quiet_s`` is how long no session has flown
+    (None: none seen since the service started)."""
+    if mode == "xplane" or hold:
+        return "xplane"
     if flying is not None:
-        return flying in flythrough
-    return quiet_s is None or quiet_s >= return_s
+        return mode if flying in flythrough else "xplane"
+    return mode if (quiet_s is None or quiet_s >= return_s) else "xplane"
+
+
+def want_ours(mode, hold, flying, flythrough, quiet_s, return_s=RETURN_S):
+    """Is that position ``ours``, the one this service runs SITL for?"""
+    return position_wanted(mode, hold, flying, flythrough, quiet_s, return_s) == "ours"
 
 
 class Health(threading.Thread):
@@ -277,12 +335,54 @@ class Health(threading.Thread):
 
 # ---------------------------------------------------------- the bridge ----
 
+class Outbox:
+    """Bytes for a non-blocking fd or socket, written in order and in full.
+    ``write`` writes what fits and returns the count, as ``os.write`` and
+    ``socket.send`` do; a short write keeps the rest for the next ``flush``,
+    so a MAVLink frame is never cut by the pty's buffer filling (ILCAPS2,
+    AER-8907). Only when more than ``limit`` bytes wait, the reader gone for
+    seconds, is the backlog dropped whole: the plugin's link opens on live
+    data, and its parser finds the next frame."""
+
+    LIMIT = 65536
+
+    def __init__(self, write, limit=LIMIT):
+        self.write = write
+        self.limit = limit
+        self.pending = bytearray()
+        self.written = 0
+        self.dropped = 0
+
+    def put(self, data):
+        self.pending += data
+        self.flush()
+        if len(self.pending) > self.limit:
+            self.dropped += len(self.pending)
+            self.pending.clear()
+
+    def flush(self):
+        """Write what the fd takes now."""
+        while self.pending:
+            try:
+                n = self.write(bytes(self.pending))
+            except (BlockingIOError, InterruptedError):
+                return
+            if not n:
+                return
+            del self.pending[:n]
+            self.written += n
+
+    def clear(self):
+        self.pending.clear()
+
+
 class Bridge(threading.Thread):
     """SITL's SERIAL0 (TCP) to a pty the gateway's MAVLink plugin opens as a
     serial port. The pty lives as long as this process, so a SITL restart
     behind it is not a new port for the plugin. Paused, SITL's bytes are read
     and dropped and nothing goes to SITL: the plugin's link opens on live
-    data, never on a backlog, and never before the servo functions are set."""
+    data, never on a backlog, and never before the servo functions are set.
+    Each direction goes through an ``Outbox``: no write is partial."""
 
     def __init__(self, link):
         super().__init__(daemon=True)
@@ -295,37 +395,48 @@ class Bridge(threading.Thread):
         os.symlink(os.ttyname(slave), link)
         self.paused = True
         self.sock = None
-        self.bytes_up = 0
+        self.up = Outbox(lambda b: os.write(self.master, b))
+        self.down = Outbox(lambda b: self.sock.send(b))
+
+    @property
+    def bytes_up(self):
+        return self.up.written
 
     def run(self):
         while True:
             if self.sock is None:
+                self.down.clear()
                 try:
                     self.sock = socket.create_connection(("127.0.0.1", SERIAL0), timeout=2)
                     self.sock.setblocking(False)
                 except OSError:
                     time.sleep(1)
                     continue
+            if self.paused:
+                self.up.clear()
+                self.down.clear()
+            want = ([self.master] if self.up.pending else []) + \
+                ([self.sock] if self.down.pending else [])
             try:
-                ready, _, _ = select.select([self.sock, self.master], [], [], 0.5)
+                ready, writable, _ = select.select([self.sock, self.master], want, [], 0.5)
             except (OSError, ValueError):
                 self.sock = None
                 continue
             try:
+                if self.master in writable:
+                    self.up.flush()
+                if self.sock in writable:
+                    self.down.flush()
                 if self.sock in ready:
                     data = self.sock.recv(65536)
                     if not data:
                         raise OSError("SITL closed SERIAL0")
                     if not self.paused:
-                        try:
-                            os.write(self.master, data)
-                            self.bytes_up += len(data)
-                        except BlockingIOError:
-                            pass        # nobody reading: drop, never block SITL
+                        self.up.put(data)
                 if self.master in ready:
                     data = os.read(self.master, 65536)
                     if data and not self.paused:
-                        self.sock.sendall(data)
+                        self.down.put(data)
             except OSError:
                 try:
                     self.sock.close()
@@ -450,6 +561,7 @@ class Service:
         self.relay_thread = None
         self.relay_stop = False
         self.ours = False
+        self.rest = None            # the position applied while not ours
         self.stop = False
         self.last_arm = 0.0
         self.last_try = 0.0
@@ -463,8 +575,8 @@ class Service:
     def want(self, now):
         h = self.health
         quiet = None if h.last_flying_t is None else now - h.last_flying_t
-        return want_ours(read_mode(), os.path.exists(os.path.join(BASE, "hold")),
-                         h.flying, self.flythrough(), quiet)
+        return position_wanted(read_mode(), os.path.exists(os.path.join(BASE, "hold")),
+                               h.flying, self.flythrough(), quiet)
 
     def make_relay(self):
         return clutch.Relay(XPLANE_HOST, status=os.path.join(BASE, "clutch.json"))
@@ -488,11 +600,12 @@ class Service:
         self.bridge.paused = True
         self.sitl.start()
         self.ours = True
+        self.rest = None
         say("up: ours")
 
-    def down(self, why, no_block=False):
-        """Into ``xplane``: the clutch out and SITL stopped first, freeing
-        49001 and 49005, then the gateway back on 49001."""
+    def down(self, why, no_block=False, to="xplane"):
+        """Out of ``ours``, into ``to``: the clutch out and SITL stopped
+        first, freeing 49001 and 49005, then the gateway back on 49001."""
         say("down:", why)
         self.bridge.paused = True
         self.relay_stop = True
@@ -501,7 +614,8 @@ class Service:
         self.relay = self.relay_thread = None
         self.sitl.stop()
         self.ours = False
-        apply("xplane", no_block=no_block)
+        apply(to, no_block=no_block)
+        self.rest = to
 
     def tend(self, now):
         """While ``ours``: SITL alive, its parameters set and ArduPlane armed,
@@ -544,10 +658,11 @@ class Service:
                 self.sitl.pilot = None
 
     def write_status(self):
-        st = {"mode": read_mode(), "position": "ours" if self.ours else "xplane",
+        st = {"mode": read_mode(), "position": "ours" if self.ours else (self.rest or "xplane"),
               "session": self.health.flying, "sitl": self.sitl.alive(),
               "params": self.sitl.ready, "bridge": "paused" if self.bridge.paused else "open",
-              "bridge_bytes": self.bridge.bytes_up, "t": time.time()}
+              "bridge_bytes": self.bridge.bytes_up, "bridge_dropped": self.bridge.up.dropped,
+              "t": time.time()}
         write_file(os.path.join(BASE, "status.json"), json.dumps(st, indent=1))
 
     def run(self):
@@ -557,20 +672,26 @@ class Service:
         self.health.start()
         self.bridge.start()
         time.sleep(HEALTH_S + 1)         # a first /health before deciding
-        if not self.want(time.monotonic()):
-            apply("xplane")             # the files as a killed service may have left them
+        want = self.want(time.monotonic())
+        if want != "ours":
+            apply(want)                 # the files as a killed service may have left them
+            self.rest = want
         try:
             while not self.stop:
                 now = time.monotonic()
                 try:
                     want = self.want(now)
-                    if want and not self.ours:
+                    if want == "ours" and not self.ours:
                         self.up()
-                    elif self.ours and not want:
+                    elif self.ours and want != "ours":
                         self.down("session %s" % self.health.flying
-                                  if self.health.flying else "mode %s" % read_mode())
+                                  if self.health.flying else "mode %s" % read_mode(), to=want)
                     elif self.ours:
                         self.tend(now)
+                    elif want != self.rest:
+                        apply(want)     # between xplane and attitude: no SITL either way
+                        self.rest = want
+                        say("position:", want)
                 except Exception as e:
                     say("error:", e)
                     time.sleep(10)
@@ -586,7 +707,7 @@ class Service:
 
 def cmd_switch(position):
     if position not in POSITIONS:
-        raise SystemExit("switch ours|xplane")
+        raise SystemExit("switch attitude|ours|xplane")
     os.makedirs(BASE, exist_ok=True)
     write_file(os.path.join(BASE, "mode"), position + "\n")
     active = subprocess.run(["systemctl", "is-active", "sitlbench"], capture_output=True,
@@ -625,6 +746,53 @@ def insert_after(text, anchor, block):
     raise KeyError("no %r line" % anchor)
 
 
+def add_commands_line(text):
+    """Switch lines from before XPSYNC1, with the tagged ``commands:`` line
+    added under the tagged ``enabled:`` one, at ``true``: what the adapter
+    did before. The next switch sets it for its position."""
+    lines = text.splitlines(keepends=True)
+    for i, line in enumerate(lines):
+        if re.match(r"^\s*enabled:\s*\S+\s*" + re.escape(TAG) + r"\s*$", line):
+            indent = line[:len(line) - len(line.lstrip())]
+            return "".join(lines[:i + 1]) + indent + COMMANDS_LINE + "".join(lines[i + 1:])
+    raise KeyError("no tagged enabled: line")
+
+
+def cmd_upgrade():
+    """ATTX1, on a bench installed before it: this directory to
+    ~/sitlbench/bin, the XPLANE_INNER switch line (off), the X-Plane inner
+    loop's overlay and XPSYNC1's tagged commands line. Changes nothing the gateway loads. Restart the service
+    afterwards, so it runs the new script."""
+    os.makedirs(os.path.join(BASE, "bin"), exist_ok=True)
+    for name in ("sitlbench.py", "clutch.py", "xplane_plane.json", "sitlbench.parm", "sr22.parm",
+                 "sitlbench.service"):
+        shutil.copyfile(os.path.join(HERE, name), os.path.join(BASE, "bin", name))
+    path = PREFS + ".custom"
+    text = read(path)
+    if TAG not in text:
+        raise SystemExit("%s has no switch lines: run install first" % path)
+    if "XPLANE_INNER" in text:
+        say("preferences.yaml.custom: already has the XPLANE_INNER line")
+    else:
+        lines = text.splitlines(keepends=True)
+        at = [i for i, line in enumerate(lines) if "MAVLINK:" in line and TAG in line]
+        if not at:
+            raise SystemExit("%s: no tagged MAVLINK line to put XPLANE_INNER after" % path)
+        lines.insert(at[0] + 1, INNER_LINE)
+        write_file(path, "".join(lines))
+        say("preferences.yaml.custom: XPLANE_INNER line added (off)")
+    xp = XPLANE_YAML + ".custom"
+    xtext = read(xp)
+    if not re.search(r"^\s*commands:.*" + re.escape(TAG), xtext, re.M):
+        write_file(xp, add_commands_line(xtext))
+        say("xplane.yaml.custom: commands line added (XPSYNC1)")
+    inner = INNER_YAML + ".custom"
+    if not os.path.exists(inner):
+        write_file(inner, INNER_OVERLAY.format(host=XPLANE_HOST))
+        say("connections/xplane_inner.yaml.custom written")
+    say("upgraded; the gateway loads", json.dumps(effective()))
+
+
 def cmd_install(kit):
     """This directory to ~/sitlbench/bin, the AFC8b binary and plane.parm from
     the kit (checksums checked), the tagged overlay lines (in the ``xplane``
@@ -650,6 +818,11 @@ def cmd_install(kit):
                                 (XPLANE_YAML + ".custom", "xplane:", XPLANE_BLOCK)):
         text = read(path)
         if TAG in text:
+            if block is XPLANE_BLOCK and not re.search(r"^\s*commands:.*" + re.escape(TAG),
+                                                       text, re.M):
+                write_file(path, add_commands_line(text))
+                say("%s: commands line added (XPSYNC1)" % os.path.basename(path))
+                continue
             say("%s: already has the switch lines" % os.path.basename(path))
             continue
         write_file(path, insert_after(text, anchor, block))
@@ -658,6 +831,10 @@ def cmd_install(kit):
     if not os.path.exists(mav):
         write_file(mav, MAVLINK_OVERLAY.format(tty=os.path.join(BASE, "ttyFC")))
         say("connections/mavlink.yaml.custom written")
+    inner = INNER_YAML + ".custom"
+    if not os.path.exists(inner):
+        write_file(inner, INNER_OVERLAY.format(host=XPLANE_HOST))
+        say("connections/xplane_inner.yaml.custom written")
     if not os.path.exists(os.path.join(BASE, "mode")):
         write_file(os.path.join(BASE, "mode"), "xplane\n")
     got = effective()
@@ -677,6 +854,7 @@ def main():
     sw.add_argument("position", choices=sorted(POSITIONS))
     sub.add_parser("status")
     sub.add_parser("release")
+    sub.add_parser("upgrade")
     ins = sub.add_parser("install")
     ins.add_argument("--kit", default=os.path.join(HOME, "bench-scratch", "AER-8093"))
     a = ap.parse_args()
@@ -688,6 +866,8 @@ def main():
         cmd_status()
     elif a.cmd == "release":
         cmd_release()
+    elif a.cmd == "upgrade":
+        cmd_upgrade()
     elif a.cmd == "install":
         cmd_install(a.kit)
 

@@ -52,6 +52,7 @@ Unless an entry says otherwise:
 - **Sessions:**
   - `cbbeafe57646`: the FP8 session 2 recording, 2026-10-29 05:32Z, SR22, pilotless sim bench. The trace and the bench bus log are committed in `tests/sim/fixtures/` (README there).
   - AER-809 session 1: 2026-10-28, flown by Bill at the sim. No session id. The aircraft is not recorded.
+  - `20261226T152656Z`, `20261226T154127Z`: the ATTPROBE1 hand runs, 2026-12-26 15:27Z and 15:41Z, X-Plane 12.4.4-r2, SR22, external-controller sessions near RZS at 8,000 ft with no gateway and no ArduPlane (fix-gateway#756). The ids are the xplane-bench run directories; a hand run has no service id. Probe, profile, steps and truth are in `doc/evidence/attprobe1/`.
   - `81efd51bce43`: the BRF60 override session, 2026-12-15 05:00Z, SR22, XPNavData 2611, V27 from 3 nm before HENER through VTU (AER-8096, fix-gateway#477). A probe on the Beelink read X-Plane over its own RREF socket and wrote the overrides; the probe, the profile, the steps and the truth are in `doc/evidence/aer-8096-brf60/`.
   - `a84ddb040b40`, `36d6643c5de4`, `cfcaf30dd0d4`: the BRF58 OBS sessions, 2026-12-12 05:03Z, 06:34Z and 06:46Z, SR22, XPNavData 2611 (XPB-021), V27 from 3 nm before HENER through VTU (AER-7864, fix-gateway#475). The bus of a private gateway on the Beelink beside the bench's own, from the second and third, is committed in `tests/sim/fixtures/` (README there); the hook and profile are in `doc/evidence/aer-7864-brf58/`.
 
@@ -89,6 +90,11 @@ Unless an entry says otherwise:
 | [XPB-028](#xpb-028) | OBS cancelled past the fix: X-Plane stays FROM it and does not sequence | `unknown` |
 | [XPB-029](#xpb-029) | The autopilot in NAV on GPS flies overridden GPS course and deviation, NAV steering heading, or flight director roll | `interface` |
 | [XPB-030](#xpb-030) | While `override_gps` is set, X-Plane's own GPS distance, cross-track and ident stop updating; its FMS still sequences | `interface` |
+| [XPB-033](#xpb-033) | X-Plane's own autopilot still moves the controls while `override_joystick` is 1 | `interface` |
+| [XPB-034](#xpb-034) | With its servos on, X-Plane flies a pitch and a bank written to its flight director from outside, whatever its own mode | `interface` |
+| [XPB-035](#xpb-035) | Under a flight director override, a writer that stops leaves the aircraft on the last command, and X-Plane's mode still reads as before | `interface` |
+| [XPB-036](#xpb-036) | The servo ratios can be written only with X-Plane's servos off; they then move the surfaces and add to the yoke, and the trim is the writer's | `interface` |
+| [XPB-037](#xpb-037) | X-Plane's servos cancel a yoke input and run the trim against it | `interface` |
 
 ---
 
@@ -610,6 +616,76 @@ Unless an entry says otherwise:
 - **Consequence:** `MODE GND` in flight shows ALT on the bus after the adapter's 2 s settle, with "mode request 4 not taken, the sim holds 3" in the log. GND as held on the ground is not shown on the sim bench, because its profiles start airborne.
 - **Not tested:** on the ground.
 - **Relied on by:** the `xpdr` adapter's evidence run (XPDR1).
+
+### XPB-033
+
+**X-Plane's own autopilot still moves the controls while `override_joystick` is 1.** The override takes the yoke from the hardware, not from X-Plane's servos.
+
+- **Class:** `interface` (2026-12-26, XPAPOFF1, AER-8977).
+- **Setup:** SR22, session `2c3934d272e6`, about 8,000 ft near RZS, on the standing SITL bench in the `ours` position with ours disengaged and the clutch out (`doc/evidence/aer-8977-xpapoff1/xp3/`). X-Plane's servos and flight director were turned on, in HDG and ALT, by CMND from the session driver. For 20 s the driver wrote `override_joystick` 1, `yoke_roll_ratio` 0 and `yoke_pitch_ratio` at its held value (0) at 10 Hz, and walked X-Plane's heading bug. Then it cleared the override.
+- **Observed** (`rref.csv`, 10 Hz): with the override at 1, `yoke_roll_ratio` read 0 throughout, and `servos_on` stayed 1. The bank still followed X-Plane's flight director roll command. It rolled from -12 to -28 deg as the command went to -26, then back to -3 deg as the command eased, within about 3 deg of it. With the override cleared, it tracked in the same way, -2.4 to -0.7 deg against -2.7 to -0.8. A yoke held neutral would not follow the command like that. So X-Plane's servos act on the surfaces past the yoke ratio, and the override does not stop them.
+- **Reference:** not applicable. This is how the sim's interface works, not avionics behaviour.
+- **Consequence:** on the sim bench in the `ours` position, SITL writes the yoke through `override_joystick` (doc/sitl_bench.md). If X-Plane's own servos are on at the same time, both move the airplane: the fighting Bill reported on 2026-12-25 (fix-gateway#715). The `xplane` plugin's `ap_off` adapter (XPAPOFF1) turns X-Plane's servos and flight director off while `APENG` reads engaged. In the same session, engaging ours put both off at once. They stayed off through a 30 deg heading change, and each sim-side `fdir_on` and `servos_on` was turned off again before X-Plane's next reply to a 10 Hz side subscription, with `APMSG` saying so.
+- **Not tested:** a flight director command against a held yoke. In the probe the command was the way the airplane was already turning, so the probe shows the servos acting, not which input wins when the two disagree. Pitch was not examined, nor any aircraft other than the SR22.
+- **Discriminating test:** the probe above, against a held opposite yoke (`yoke_roll_ratio` +0.3 with the command left), reading `sim/flightmodel/controls/wing1l_ail1def` alongside.
+- **Relied on by:** the `ap_off` adapter (`src/fixgw/plugins/xplane/apoff.py`, fix-gateway#735).
+
+### XPB-034
+
+**With its servos on, X-Plane flies a pitch and a bank written to its flight director from outside the sim, whatever its own vertical mode.**
+
+- **Class:** `interface` (2026-12-26, ATTPROBE1, fix-gateway#756).
+- **Setup:** X-Plane 12.4.4-r2, SR22, hand run `20261226T152656Z`, an external-controller session at 8,000 ft near RZS, 126 to 174 KIAS, the throttle fixed. A probe on the same machine read its own RREF socket at 20 Hz and wrote by DREF at 10 Hz (`doc/evidence/attprobe1/`).
+- **Observed:**
+  - `override_flightdir_ptch` with `sim/cockpit/autopilot/flight_director_pitch` at +3, -3 and 0 deg from level: the write read back on every sample, and the aircraft's pitch was within 1.0 deg of it in 2.5 to 3.6 s and within 0.5 deg in 3.9 to 5.0 s. The result was the same with X-Plane's vertical mode in ALT hold, VS and pitch sync.
+  - `override_flightdir` (both axes), bank +15 and -15 deg with pitch +2 and -2: bank within 2 deg in 1.9 to 2.2 s, held 0.7 to 1.1 deg past the command.
+  - With the servos off and the flight director on, the bars took the written pitch and the aircraft did not follow.
+  - X-Plane's electric trim ran through every step (`elevator_trim` moved, `pitch_mistrim` stayed 0).
+  - A flight path loop in the probe, on the written pitch, held -500 fpm at 99% (90% of the rate in 5.8 s), -1,000 fpm at 99% (5.6 s) and +500 fpm at 96% (3.8 s), with the throttle not touched.
+- **Reference:** not applicable (an interface fact). DataRefs.txt: "The recommended pitch from the Flight Director. Use override_flightdir".
+- **Consequence:** an inner-loop provider for X-Plane can take commanded pitch and bank with no ArduPlane in the path. It needs X-Plane's servos on, so the `ap_off` adapter (XPB-033) must not run with it.
+- **Not tested:** speeds below 125 KIAS, turbulence, another aircraft, what the G1000 drew, a long turn with a pitch change. XPB-029 has the roll flag alone, in NAV.
+- **Relied on by:** nothing yet. ATTSEAM1 (fix-gateway#757) designs the provider.
+
+### XPB-035
+
+**Under a flight director override, a writer that stops leaves the aircraft on the last command, and X-Plane's mode still reads as before.**
+
+- **Class:** `interface` (2026-12-26, ATTPROBE1, fix-gateway#756).
+- **Setup:** as XPB-034, the `loss` step. Pitch 2 deg below level was written for 5 s; then nothing was written for 20 s, with `override_flightdir_ptch` left at 1.
+- **Observed:** `flight_director_pitch` held the last written value for the 20 s. The aircraft held that pitch and descended from 7,989 to 7,863 ft at about 470 fpm. `altitude_mode` read 6 (ALT hold) throughout, as it did while the aircraft climbed at 850 fpm in XPB-034's steps.
+- **Reference:** not applicable.
+- **Consequence:** the hazard is a stuck command, as with `override_gps` (XPB-030). The writer must clear the flag when its command goes old and when it stops, and only something inside the sim can clear it after the gateway dies. X-Plane's own mode annunciation must not be read as the flown mode while the flag is set.
+- **Not tested:** longer than 20 s; the roll flag; what clears the flag across an X-Plane flight reset.
+- **Relied on by:** nothing yet (ATTSEAM1, fix-gateway#757).
+
+### XPB-036
+
+**The servo ratios can be written only with X-Plane's servos off. They then move the surfaces and add to the yoke, and the trim is the writer's.**
+
+- **Class:** `interface` (2026-12-26, ATTPROBE1, fix-gateway#756).
+- **Setup:** as XPB-034, plus hand run `20261226T154127Z`. `override_autopilot` at 1, `sim/joystick/servo_pitch_ratio` and `servo_roll_ratio` written at 10 Hz. The yoke was written through `override_joystick` (`yoke_pitch_ratio`); no hardware yoke was moved.
+- **Observed:**
+  - Servos on: `servo_pitch_ratio` read 0 whatever was written (+0.04, -0.04), and the aircraft did not respond. It also read 0 while X-Plane's own autopilot flew.
+  - Servos off: the write read back. An attitude loop in the probe on the servo ratio (rough gains) ended within 0.15 deg of +3 and -3 deg pitch steps after 10 s.
+  - Servo and yoke written together, five combinations: `total_pitch_ratio` read the sum of the two plus 0.003 each time (for example servo -0.068 and yoke +0.030 read -0.035).
+  - Servos off: `elevator_trim` did not move by itself. A write of +0.02 read back, and the loop's servo ratio moved from -0.029 to -0.045 to hold the same pitch.
+- **Reference:** not applicable. DataRefs.txt: "Servo input for pitch. For writing, turn on override_autopilot"; `total_pitch_ratio` is "sum of user yoke plus autopilot servo plus artificial stability".
+- **Consequence:** an inner loop of our own can drive X-Plane through the servo ratios with the pilot's yoke still live, which the yoke entry (`override_joystick`, doc/sitl_bench.md) does not allow. It must drive the trim itself.
+- **Not tested:** a hardware yoke with `override_joystick` at 0; `servo_heading_ratio`; where the constant 0.003 comes from.
+- **Relied on by:** nothing yet (ATTSEAM1, fix-gateway#757; the rescoped ILOOP2, fix-gateway#721).
+
+### XPB-037
+
+**X-Plane's servos cancel a yoke input and run the trim against it.**
+
+- **Class:** `interface` (2026-12-26, ATTPROBE1, fix-gateway#756).
+- **Setup:** hand run `20261226T154127Z`, the `yoke_fd` step. Servos on, the pitch held through `override_flightdir_ptch`, then `yoke_pitch_ratio` +0.04 for 5 s through `override_joystick`.
+- **Observed:** the pitch moved 0.3 deg and came back, and `total_pitch_ratio` returned to its value within the 5 s. `elevator_trim` ran from -0.062 to -0.155 in the 5 s and back in 6 s after the release. `pitch_mistrim` stayed 0.
+- **Reference:** none found for this aircraft's autopilot. It is the known hazard of holding a control against an engaged autopilot with automatic trim; no citation is claimed here.
+- **Consequence:** in X-Plane a pilot cannot fly through the engaged servos with a small input; the yoke is a position, and there is no override force. A bench flown through XPB-034's entry needs the disconnect as the pilot's way out, and its trim readings (TRIMSRC1, APTRIM1) will show X-Plane's trim moving.
+- **Not tested:** a larger input, a hardware yoke, roll.
+- **Relied on by:** nothing yet.
 
 ---
 

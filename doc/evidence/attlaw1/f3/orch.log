@@ -1,0 +1,76 @@
+b34caef015ae02e45b92e9410d64dbc109fb1ccd
+2026-12-26T20:16:56Z submit: {
+ "id": "3fa02deba7af",
+ "position": 2,
+ "blocked_now": null
+}
+2026-12-26T20:16:56Z session 3fa02deba7af
+3fa02deba7af
+2026-12-26T20:17:57Z holding
+gateway pid 2846119, tree b34caef015ae02e45b92e9410d64dbc109fb1ccd
+started
+{"apcaps": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "ilcaps": "HDG,TRK,ALT,VS,ATT", "paused": 1.0}
+2026-12-26T20:18:09Z release: {
+ "id": "3fa02deba7af",
+ "phase": "holding",
+ "released": true
+}
+2026-12-26T20:18:10Z GO written
+2026-12-26T20:18:10Z state=flying phase=flying | 2026-12-26T20:18:10Z press LVL
+2026-12-26T20:18:26Z state=flying phase=flying | 2026-12-26T20:18:10Z press LVL
+2026-12-26T20:18:42Z state=flying phase=flying | 2026-12-26T20:18:27Z press ALT
+2026-12-26T20:18:57Z state=flying phase=flying | 2026-12-26T20:18:57Z press VS
+2026-12-26T20:19:13Z state=flying phase=flying | 2026-12-26T20:18:57Z press VS
+2026-12-26T20:19:29Z state=flying phase=flying | 2026-12-26T20:18:57Z press VS
+2026-12-26T20:19:45Z state=flying phase=flying | 2026-12-26T20:18:57Z press VS
+2026-12-26T20:20:01Z state=flying phase=flying | 2026-12-26T20:18:57Z press VS
+2026-12-26T20:20:17Z state=flying phase=flying | 2026-12-26T20:18:57Z press VS
+2026-12-26T20:20:33Z state=flying phase=flying | 2026-12-26T20:20:27Z press VS
+2026-12-26T20:20:48Z state=flying phase=flying | 2026-12-26T20:20:27Z press VS
+2026-12-26T20:21:04Z state=flying phase=flying | 2026-12-26T20:20:27Z press VS
+2026-12-26T20:21:20Z state=flying phase=flying | 2026-12-26T20:21:08Z NOT within 40.0 s: 90% of the rate
+2026-12-26T20:21:36Z state=flying phase=flying | 2026-12-26T20:21:08Z NOT within 40.0 s: 90% of the rate
+2026-12-26T20:21:52Z state=flying phase=flying | 2026-12-26T20:21:47Z press HDG
+2026-12-26T20:22:07Z state=flying phase=flying | 2026-12-26T20:21:47Z press HDG
+2026-12-26T20:22:24Z state=flying phase=flying | 2026-12-26T20:21:47Z press HDG
+2026-12-26T20:22:39Z state=flying phase=flying | 2026-12-26T20:22:27Z set HEADBUG 358
+2026-12-26T20:22:55Z state=flying phase=flying | 2026-12-26T20:22:27Z set HEADBUG 358
+2026-12-26T20:23:11Z state=flying phase=flying | 2026-12-26T20:22:27Z set HEADBUG 358
+2026-12-26T20:23:27Z state=flying phase=flying | 2026-12-26T20:23:27Z set VSSEL -1000
+2026-12-26T20:23:43Z state=flying phase=flying | 2026-12-26T20:23:28Z press VS
+2026-12-26T20:23:59Z state=flying phase=flying | 2026-12-26T20:23:28Z press VS
+2026-12-26T20:24:14Z state=flying phase=flying | 2026-12-26T20:24:10Z press ALT
+2026-12-26T20:24:30Z state=flying phase=flying | 2026-12-26T20:24:27Z press AP
+2026-12-26T20:24:46Z state=flying phase=flying | 2026-12-26T20:24:40Z record {'t': 1798316680.456, 'step': 'end', 'result': 'FINISHED', 'air': {'pitch': -1.54, 'roll': 3.11, 'hdg_mag': 359.48, 'ias': 162.91, 'alt': 7080.63, 'trim': -0.13, 'servos': 
+2026-12-26T20:24:47Z flight done: ending the session
+2026-12-26T20:24:47Z cancel: {
+ "id": "3fa02deba7af",
+ "state": "flying"
+}
+2026-12-26T20:24:47Z final: {
+ "id": "3fa02deba7af",
+ "requester": "AVIONICS",
+ "issue": "AER-9083",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\b7500462-attprobe1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1680.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49032",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-26T20:16:55+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261226T201657Z-attprobe1",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-26T20:16:57+00:00"
+}
+gateway stopped
+flythrough:
+2026-12-26T20:24:52Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-9083/fgw/doc/evidence/attlaw1/f3

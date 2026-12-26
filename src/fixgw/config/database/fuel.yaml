@@ -13,8 +13,10 @@
 # (the panel, arbitrated by seq as FPLCMD is) and FUELREMX (an external fuel
 # computer's source plugin, such as shadin). No writer exists yet; each
 # key's writers.yaml row names the row that adds it. No alert, threshold,
-# reserve or colour belongs here (frozen decision (e)), so no key carries a
-# lowWarn or lowAlarm aux.
+# reserve or colour belongs to the fuel computer's block (frozen decision
+# (e)), so no key carries a lowWarn or lowAlarm aux. FUELDISAG and
+# FUELLOADHI, at the end, are FUELMM4's own block: bools for CAS, whose
+# magnitude and time are the installer's, in connections/fuel.yaml.
 #
 # tol: the fuel plugin writes its outputs on a 1 s tick even when nothing
 # changed (brief section 2), so they carry 2 s, as the engine keys do, and
@@ -141,3 +143,19 @@ items:
   units: gal
   initial: 0.0
   tol: 2000
+
+# --- FUELMM4: the disagreement with the tanks, for CAS (fix-gateway#586) ----
+# Off until the installer sets disagree_gal and disagree_s in
+# connections/fuel.yaml. The fuel plugin acts on neither: it never refuses a
+# load nor moves FUELREM (frozen decision (c)).
+- key: FUELDISAG
+  description: FUELDIFF beyond disagree_gal, either way, for disagree_s (and within it as long to clear). Carries FUELDIFF's flags, and fails while off. CAS FUEL DISAGREE
+  type: bool
+  initial: false
+  tol: 2000
+
+- key: FUELLOADHI
+  description: A fuel load just set reads above the tanks, FUELDIFF > disagree_gal with both valid. True for 1 s after the ack, and CAS latches FUEL LOAD > TANKS until acknowledged
+  type: bool
+  initial: false
+  tol: 0

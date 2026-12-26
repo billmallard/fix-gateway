@@ -41,6 +41,12 @@
 #                on_delay_reason
 #   latch        optional: the line stays until acknowledged even if the
 #                condition clears at once
+#   detail_key   optional int KEY, with detail_text such as FUEL IN TANK %v:
+#   detail_text  the detail shows the key's value while it is valid and is
+#                neither 0 nor detail_skip, else the detail above
+#   reflash      optional list of KEY op value, the value a number or KEY.aux
+#                (TACH1 >= TACH1.takeoff): an acknowledged line flashes again
+#                when they start to hold together
 #
 # A key named with a database variable makes one entry per key it stands
 # for, as in annunciate.yaml: with c: 6 in database/variables.yaml,
@@ -225,6 +231,51 @@ cas:
     text: FUEL QTY TOTAL
     when: {annunciate: FUELQT}
 
+  # A tank in its yellow band: below its lowWarn (stock 5 gal), the
+  # starvation-with-fuel-aboard signature when another tank still holds
+  # fuel (FUELMM3; Bill, AER-8928: amber at the yellow band, red at the
+  # alarm). FUELLOWt is annunciate's, false while the tank is old, bad or
+  # failed or never written, so a failed or unfitted tank never raises it.
+  # The detail names the fullest other tank above its own lowWarn
+  # (FUELXFER, compute's). An acknowledged line flashes again when the
+  # engine reaches takeoff power on the ground (TACH1.takeoff, default.ini),
+  # since CEN12FA037 departed with low-fuel alerts showing.
+  - id: FUELLOWt
+    level: caution
+    text: FUEL %t LOW
+    when: {value: FUELLOWt == true}
+    detail_key: FUELXFER
+    detail_text: FUEL IN TANK %v
+    detail_skip: "%t"
+    reflash: [TACH1 >= TACH1.takeoff, IAS < IAS.Vgnd]
+
+  # Fuel pressure below its lowWarn with the engine running (annunciate's
+  # FUELPLOWe). Off until the installer sets FUELP1.lowWarn.
+  - id: FUELPLOWe
+    level: caution
+    text: FUEL PRESS LOW
+    when: {value: FUELPLOWe == true}
+
+  # The fuel computer against the tanks (FUELMM4, fix-gateway#586): the
+  # fuel plugin's FUELDISAG and FUELLOADHI. Off until the installer sets
+  # disagree_gal and disagree_s in connections/fuel.yaml: until then neither
+  # key is ever true. Exhaustion often follows a belief that the tanks hold
+  # more than they do (NTSB SA-067). FUEL DISAGREE: FUELREM and the tanks
+  # have differed past the magnitude for the set time; the plugin applies
+  # the time both ways, so the line neither trips nor flaps on a sloshing
+  # sender. FUEL LOAD > TANKS: the load just set reads above the tanks, a
+  # FULL after a partial fill; latched until acknowledged.
+  - id: FUELDISAG
+    level: caution
+    text: FUEL DISAGREE
+    when: {value: FUELDISAG == true}
+
+  - id: FUELLOADHI
+    level: advisory
+    text: FUEL LOAD > TANKS
+    when: {value: FUELLOADHI == true}
+    latch: true
+
   - id: VOLT
     level: warning
     text: VOLTS
@@ -234,3 +285,26 @@ cas:
     level: warning
     text: AMPS
     when: {annunciate: CURRNT}
+
+  # The display computer's own health (BOX3; host_health plugin, database/
+  # host_health.yaml). One line per display computer, x in variables.yaml.
+  # A computer that cannot report a fan speed or a temperature writes the key
+  # failed, and a value condition holds only on a valid key, so its line
+  # never shows. The fan should be turning and has not been for the plugin's
+  # fan_delay: an advisory, since the computer still works and the
+  # temperature line follows if it heats.
+  - id: DSPFANx
+    level: advisory
+    text: DISPLAY FAN
+    detail: DISPLAY COMPUTER %x
+    when: {value: DSPFANFx == true}
+
+  # Within the plugin's hot_margin of where the processor slows itself, or
+  # slowing already: the display may lag next. Held 10 s, so a temperature
+  # at the edge does not flap the line.
+  - id: DSPHOTx
+    level: caution
+    text: DISPLAY HOT
+    detail: DISPLAY COMPUTER %x
+    when: {value: DSPHOTx == true}
+    clear_delay: 10

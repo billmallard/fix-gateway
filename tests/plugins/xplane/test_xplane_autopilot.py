@@ -20,6 +20,7 @@ import fixgw.plugin as plugin_base
 from fixgw import autopilot as contract
 from fixgw import autopilot_names
 from fixgw.plugins.xplane import MainThread
+from fixgw.plugins.xplane import apoff
 from fixgw.plugins.xplane import autopilot as ap
 from fixgw.plugins.xplane import steer
 
@@ -1283,7 +1284,11 @@ def test_plugin_without_the_block_has_no_adapter(database):
     th = _thread(database, autopilot=False)
     assert th.autopilot is None
     th.subscribe_datarefs(10)
-    assert len(th.sock.sendto.call_args_list) == 1
+    drefs = {struct.unpack("<4sxii400s", c.args[0])[3].rstrip(b"\x00").decode()
+             for c in th.sock.sendto.call_args_list}
+    # The plain row, and X-Plane's servos and flight director, kept off while
+    # ours flies (XPAPOFF1): none of the adapter's other datarefs.
+    assert drefs == {"sim/cockpit/radios/nav1_hdef_dot"} | set(dict(apoff.DATAREFS).values())
 
 
 def test_plugin_points_the_nav_guard_at_its_steer_adapter(database):
@@ -1293,6 +1298,21 @@ def test_plugin_points_the_nav_guard_at_its_steer_adapter(database):
     assert th.autopilot.gps_steered() is False
     th.steer.steering = True
     assert th.autopilot.gps_steered() is True
+
+
+def test_plugin_tells_the_crossfill_link_when_it_steers(database):
+    """The crossfill link reads the steer adapter's state, for the in-sim plugin's watchdog."""
+    parent = plugin_base.PluginBase("xplane", {}, {})
+    parent.config = {"udp_in": 49001, "udp_out": 49000,
+                     "crossfill": {"enabled": True}}
+    with patch("socket.socket"):
+        th = MainThread(parent)
+    link = th.adapters["crossfill"].inner
+    th.steer.steering = False
+    assert link.steering() is False
+    th.steer.steering = True
+    assert link.steering() is True
+    link.close()
 
 
 def test_adapter_stays_off_when_the_database_lacks_its_keys():

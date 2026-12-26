@@ -15,6 +15,8 @@ which inner loop flies them.
 
 import math
 
+from fixgw.inner_loop import BANK_MAX as ILBANK_MAX
+
 G_MPS2 = 9.80665
 KT_TO_MPS = 0.514444
 
@@ -43,6 +45,43 @@ NAV_ON_PATH_FRAC = 0.1      # NAV engages at once within this much of the reach
 
 FD_BANK_GAIN = 1.0          # section 5: deg of bank per deg of heading error
 FD_PITCH_MAX_DEG = 15.0     # section 5: the pitch command's clamp
+
+# ATTLAW1 (fix-gateway#772): the pitch command flies a flight path. The
+# numbers were tuned on the stand-in airframe of tests/plugins/guidance/
+# test_attitude.py, which flies as X-Plane's SR22 flew ATTX1 and ATTLAW1's
+# first flight, its vertical speed indicator's lag included, and held across
+# it with half and one and a half times its delay, lag, pitch rate and lift
+# slope and VSI lags of 0 to 2 s; then flown on X-Plane (doc/evidence/attlaw1/).
+PATH_GAIN = 1.0             # deg of pitch per deg of flight path error
+PATH_TRIM_PER_S = 0.6       # the trim's rate, deg/s per deg of error
+PATH_TRIM_ERR_DEG = 1.0     # the trim integrates at most this much error
+PATH_TRIM_MAX_DEG = FD_PITCH_MAX_DEG    # the trim never asks past the clamp
+PATH_LAG_S = 2.5            # the error is measured from the path wanted, so lagged
+PATH_LEAD_S = 2.0           # pitch added per deg/s the path wanted moves
+PATH_TAIL_S = 1.0           # the rate wanted slows over its last this long
+PATH_NEAR_FPM = 50.0        # the trim integrates only this close to the mode's rate
+# The rate wanted is reached at no more than this normal acceleration, so a
+# large error is a ramp the loop follows, not a step it overshoots. AC
+# 25.1329-1C CHG 2 sets no number (para 64g(2)(d), p. 48: "an acceptable
+# acceleration limit ... with consideration for occupant comfort"); a pilot's
+# recovery maneuver is "in the order of 0.5 g" at most (para 100b(5)(b),
+# p. 79). LVL and ALT stop a climb or descent, LVL as the recovery (4.6) and
+# ALT pressed in one ("immediately initiate a pitch change to arrest the
+# climb or descent", para 64h(1)(a)2, p. 49): they get more.
+VERT_ACCEL_G = 0.1
+ARREST_ACCEL_G = 0.25
+
+# ROLLIN1 (fix-gateway#719): the roll command's rate in ROL, HDG and NAV.
+# The S-76 autopilot the FAA's Technical Center flight-tested rolls at
+# 5 deg/s in heading select (FAA-H-8083-16B p. 7-5, Figure 7-3, a sample);
+# TERPS's SOIA design assumes roll-in at 3 deg/s nominal, up to 5, with a
+# 15 deg bank (Order 8260.3G p. E-17, Appendix E para 6a). Neither is a
+# requirement; both support 5 as a normal rate (AERO, AER-9017). LVL is not
+# limited.
+ROLL_RATE_DPS = 5.0
+ROLL_FLOOR_DEG = 0.5        # the least bank limit sent while the roll is shaped (never 0)
+ROLL_LEAD_S = 0.1           # the limit sent leads the command by a 10 Hz cycle of roll
+AIM_PER_DEG = 2.0           # an aim this many deg per deg of bank holds the bank at the limit
 HOLD_VS_MAX_FPM = 1000      # an altitude held never asks for more than this
 FPM_TO_MPS = 0.00508
 
@@ -206,6 +245,34 @@ def fd_roll(target_deg, now_deg, bank_deg, gain=FD_BANK_GAIN):
     return max(-bank_deg, min(bank_deg, gain * wrap180(target_deg - now_deg)))
 
 
+def slew(prev, want, step):
+    """``prev`` moved toward ``want`` by at most ``step``."""
+    return prev + max(-step, min(step, want - prev))
+
+
+def shape_turn(target_deg, bank_deg, now_deg, roll, wish, rate_dps=ROLL_RATE_DPS):
+    """ROLLIN1: the heading or track and the bank limit to send, so that the
+    inner loop banks no faster than the roll command ``roll`` moves.
+
+    ``wish`` is ``fd_roll``'s bank toward ``target_deg``; ``roll`` is that
+    bank slewed at ``rate_dps``. Caught up, the target goes as the mode set
+    it, at ``bank_deg``. Rolling in toward ``wish``, it goes at a limit of
+    ``roll`` plus ``ROLL_LEAD_S`` of roll, so the inner loop's own law is cut
+    off by the ramp. Rolling out or back faster than the target alone would
+    let it (``wish`` short of ``roll``, or the other way), it is an aim on
+    ``roll``'s side, ``AIM_PER_DEG`` per degree of bank ahead of
+    ``now_deg``, at the same limit: the inner loop flies the limit. That
+    limit may be past ``bank_deg`` (an engage in a steeper bank rolls out
+    from it), never past the interface's. Returns ``(deg, bank)``."""
+    lead = rate_dps * ROLL_LEAD_S
+    if abs(wish - roll) <= lead:
+        return target_deg % 360.0, bank_deg
+    bank = max(ROLL_FLOOR_DEG, abs(roll) + lead)
+    if roll * wish >= 0 and abs(wish) > abs(roll):
+        return target_deg % 360.0, round(min(bank_deg, bank), 1)
+    return (now_deg + AIM_PER_DEG * roll) % 360.0, round(min(ILBANK_MAX, bank), 1)
+
+
 def hold_rate(height_to_go_ft, tau_s, most=HOLD_VS_MAX_FPM):
     """The vertical speed that holds an altitude: the height to go over tau,
     as the capture's last phase, to at most ``most``."""
@@ -228,13 +295,73 @@ def rate_to_fly(verb, values, alt_ft, tau_s):
     return float(rate)
 
 
-def fd_pitch(pitch_deg, vs_fpm, want_fpm, tas_kt, most=FD_PITCH_MAX_DEG):
-    """The pitch to fly for ``want_fpm``: the current pitch plus the vertical
-    speed error over the true airspeed, as a flight path angle, clamped to
-    +/-``most``. Nose up positive, as ``PITCH``."""
+def path_angle(vs_fpm, tas_kt):
+    """The flight path angle, deg, of ``vs_fpm`` at ``tas_kt``."""
     v = max(float(tas_kt), 1.0) * KT_TO_MPS
-    step = math.degrees(math.atan((want_fpm - vs_fpm) * FPM_TO_MPS / v))
-    return max(-most, min(most, pitch_deg + step))
+    return math.degrees(math.asin(max(-1.0, min(1.0, vs_fpm * FPM_TO_MPS / v))))
+
+
+def accel_fpm_s(g):
+    """A normal acceleration, g, as the vertical speed's rate, fpm/s."""
+    return g * G_MPS2 / FPM_TO_MPS
+
+
+def rate_toward(ref_fpm, want_fpm, dt_s, accel_g):
+    """The rate wanted, ``ref_fpm``, moved toward the mode's ``want_fpm``: at
+    ``accel_g``, and over the last ``PATH_TAIL_S`` no faster than the gap
+    closes, so it arrives without a step in its rate (the lead's)."""
+    gap = want_fpm - ref_fpm
+    step = min(accel_fpm_s(accel_g), abs(gap) / PATH_TAIL_S) * max(0.0, dt_s)
+    if abs(gap) <= max(step, 1.0):
+        return float(want_fpm)
+    return ref_fpm + math.copysign(step, gap)
+
+
+def rate_of(path_deg, tas_kt):
+    """The vertical speed, fpm, of the flight path ``path_deg`` at ``tas_kt``."""
+    return max(float(tas_kt), 1.0) * KT_TO_MPS * math.sin(math.radians(path_deg)) / FPM_TO_MPS
+
+
+def lag(prev, want, dt_s, tau_s):
+    """``prev`` moved toward ``want`` as a first-order lag of ``tau_s``."""
+    return prev + (want - prev) * min(1.0, max(0.0, dt_s) / tau_s)
+
+
+def fd_pitch(trim_deg, want_deg, model_deg, path_deg, lead_dps=0.0, dt_s=0.0,
+             integrate=False, air_deg=None, gain=PATH_GAIN, per_s=PATH_TRIM_PER_S,
+             most=FD_PITCH_MAX_DEG):
+    """ATTLAW1: the pitch to fly the flight path ``want_deg``, and the trim
+    to keep. Returns ``(pitch, trim)``; nose up positive, as ``PITCH``.
+
+    The pitch is the trim, plus the path wanted, plus ``PATH_LEAD_S`` of the
+    rate it moves at (``lead_dps``), plus ``gain`` times the error: the path
+    flown ``path_deg`` from ``model_deg``, the path wanted as the airplane
+    can follow it (``PATH_LAG_S``, ``lag``). So the error is what the
+    airplane does that it was not expected to, not the lag every change
+    has. ``path_deg`` is the fastest measure of the path there is (``VPATH``
+    from an inertial source); ``air_deg``, the vertical speed's path, is the
+    rate the pilot selected, and the trim integrates on it (``path_deg``
+    when None). The trim, the angle between the pitch and the path, which
+    the speed and the inner loop's own error change, integrates only while
+    ``integrate``, at ``per_s`` per degree over ``dt_s`` of the error clamped
+    to +/-``PATH_TRIM_ERR_DEG``: it takes out a steady rate error, and a
+    large change or a lagging indicator winds it no faster than that. A gate
+    in its place froze the trim whenever it started more than about 2 deg
+    out, as in a pull, and LVL climbed away (AERO, fix-gateway#780). It does not
+    move when the command is clamped and the error would push it further.
+    Clamped to +/-``most``."""
+    err = model_deg - path_deg
+    slow = model_deg - (path_deg if air_deg is None else air_deg)
+    trim = trim_deg
+    if integrate and dt_s > 0:
+        slow = max(-PATH_TRIM_ERR_DEG, min(PATH_TRIM_ERR_DEG, slow))
+        trim = max(-PATH_TRIM_MAX_DEG, min(PATH_TRIM_MAX_DEG, trim + per_s * slow * dt_s))
+    lead = PATH_LEAD_S * lead_dps
+    pitch = trim + want_deg + lead + gain * err
+    if abs(pitch) > most and (trim - trim_deg) * pitch > 0:
+        trim = trim_deg         # no wind-up against the clamp
+        pitch = trim + want_deg + lead + gain * err
+    return max(-most, min(most, pitch)), trim
 
 
 # --------------------------------------------------------------------------

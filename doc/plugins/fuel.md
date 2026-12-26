@@ -28,6 +28,8 @@ tank (`FUELQ1.Max` .. `FUELQt.Max`, usable gallons) so that `FULL` works.
 | `log_file` | `{CONFIG}/fuel_log.jsonl` | The calibration log, one line per fuel load |
 | `start_rpm` | 500 | An engine run begins above it and ends when every engine has been below it for 10 s. Anything between cranking and idle |
 | `tabs_gal` | unset | The load `TABS` sets. Without it `TABS` is refused |
+| `disagree_gal` | unset | FUELMM4: the gallons `FUELDIFF` may read, either way, before CAS says `FUEL DISAGREE`, and the gallons a new load may read above the tanks before CAS says `FUEL LOAD > TANKS`. Unset, both are off |
+| `disagree_s` | unset | FUELMM4: the seconds `FUELDIFF` must stay beyond `disagree_gal` to raise `FUEL DISAGREE`, and within it to clear it. Needed with `disagree_gal`. A pair that is missing, not a number, or not above 0 (including `disagree_s: 0`, which would defeat the turbulence filter) is logged, and both stay off |
 | `cruise_ff_gph` | unset | The planned cruise fuel flow, gal/hr. With `cruise_tas_kt`, the PLANNED basis before the flight first settles (FUELRING2) |
 | `cruise_tas_kt` | unset | The planned cruise true airspeed, kt. Set both or neither: one alone, or either at 0 or below, is logged as an error and ignored |
 
@@ -51,6 +53,8 @@ again after every accepted command:
 | `FUELRNG` | `FUELREM` / the basis's gal per nm, nm, at most 9999.9 (FUELC6, FUELRING2) | `FUELREM`'s and `FUELFT`'s flags, and on a PLANNED basis `GS`'s and `TAS`'s; `fail` with NO BASIS |
 | `FUELDEST` | `FUELREM` - `FPLDESTDIS` x the basis's gal per nm, gal, signed (FUELC6, FUELRING2) | `FUELRNG`'s, and `FPLDESTDIS`'s; `fail` with NO BASIS, while `FPLDESTDIS` was never written, with no active plan (`FPLSTATE` 0) and in `VECTORS` (`FPLPHASE`) |
 | `FUELCMDACK`, `FUELMSG` | The answer to each `FUELCMD` (below) | |
+| `FUELDISAG` | `FUELDIFF` beyond `disagree_gal`, either way, for `disagree_s` (FUELMM4, below) | `FUELDIFF`'s, and false while it has any; `fail` while off |
+| `FUELLOADHI` | True for 1 s after a load that reads above the tanks (FUELMM4, below) | None |
 
 `FUELFT` is also written on every flow sample, so the flow gauge follows
 the source's rate.
@@ -236,6 +240,32 @@ Ratio (pumped + added) / FUELUSED over 3 intervals (1, 2, 4): 1.0241
 ```
 
 The report reads the log only. It writes no key and no config.
+
+## The disagreement with the tanks (FUELMM4)
+
+Exhaustion often follows a belief that the tanks hold more than they do: a
+gauge reading high, or a partial fill taken for full (NTSB SA-067). A fuel
+computer adds its own version, `FULL` pressed after a partial fill, which
+reads high in the unsafe direction. Two CAS lines, off until the installer
+sets both `disagree_gal` and `disagree_s`:
+
+- **`FUEL DISAGREE`, a caution:** `FUELDISAG`. `FUELDIFF` has read beyond
+  `disagree_gal`, either way, for `disagree_s`. It clears once `FUELDIFF`
+  has read within it as long, so a sender sloshing in turbulence or reading
+  off in a climb neither raises the line nor flaps it. While `FUELDIFF` is
+  old, bad or failed (no load, a RESTORED or GAP load, the tanks failed or
+  never written) the line is down at once: neither number is then a
+  disagreement.
+- **`FUEL LOAD > TANKS`, an advisory:** `FUELLOADHI`. Right after the ack
+  of a load (`FULL`, `TABS`, `SET`, `ADD` or `TANKS`, with or without
+  `@START`), `FUELDIFF` reads above `disagree_gal`, both inputs valid. The
+  key is true for 1 s; CAS latches the line until acknowledged. `SAME`
+  confirms a load and is not one.
+
+Neither refuses or changes the load, and nothing moves `FUELREM` toward the
+tanks (frozen decision (c)): the pilot decides, with `TANKS` or a new load.
+Set the magnitude for how far these tank senders read off in flight; the
+time for how long they stay off in turbulence and a climb.
 
 ## Restart
 

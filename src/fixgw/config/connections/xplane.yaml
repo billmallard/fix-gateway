@@ -136,7 +136,8 @@ xplane:
         EXTSEQ:    sim/cockpit/radios/gps_sequencing
         EXTOBSCRS: sim/cockpit/radios/gps_obs_degm
         # NAV1CRS and NAV2CRS (the OBS courses) are kept in step both ways by
-        # the autopilot block below, so they are not read here. With that
+        # the autopilot block below, so they are not read here; with
+        # commands: false too, as on the SITL bench's "ours". With that
         # block off, add them back as plain reads (sim to bus only):
         #   NAV1CRS: sim/cockpit/radios/nav1_obs_degm
         #   NAV2CRS: sim/cockpit/radios/nav2_obs_degm
@@ -233,12 +234,13 @@ xplane:
     tank_unusable: ~/makerplane/pyefis/config/aircraft_profile.json
 
     # FIX -> X-Plane named-dataref writes (DREF), sent on change and re-asserted
-    # every rref_resubscribe seconds and when the sim comes back. The nav-source
-    # selector's XPHSISRC (= NAVSRC via the compute plugin, identity map) drives
+    # every rref_resubscribe seconds and when the sim comes back. NAVSRC drives
     # X-Plane's pilot HSI source, so the sim's native autopilot tracks whatever
-    # source the EFIS has selected.
+    # source the EFIS has selected. [dataref, {code: value}] sends an index key
+    # in X-Plane's numbering: NAVSRC already matches HSI_source_select (0=NAV1,
+    # 1=NAV2, 2=GPS) and a second GPS (3) goes to X-Plane's one GPS (PROV3).
     dataref_writes:
-        XPHSISRC: sim/cockpit2/radios/actuators/HSI_source_select_pilot
+        NAVSRC: [sim/cockpit2/radios/actuators/HSI_source_select_pilot, {0: 0, 1: 1, 2: 2, 3: 2}]
 
     # ---------------------------------------------------------------------
     # X-Plane as the autopilot source (AFC2, doc/autopilot_keys.md). The
@@ -263,6 +265,16 @@ xplane:
     #   pilot_disc_s: 5   a disconnect the pilot made (the head's AP or
     #                     DISC, or disc_switch) clears its APDISC alert after
     #                     this; any other waits for an acknowledgement
+    #   commands: true    false: targets only (XPSYNC1). The seven settings
+    #                     above stay in step, and nothing else (VSSEL and
+    #                     IASSEL only from the bus to the sim: X-Plane moves
+    #                     those dials by itself; Bill, 2026-12-26): no
+    #                     APCMD is read, no autopilot command pressed, no AP*
+    #                     or FD* key written. For a gateway whose autopilot is
+    #                     another source (the SITL bench's "ours" position,
+    #                     doc/sitl_bench.md, where the guidance computer flies
+    #                     the sim). With the whole block off, none of the
+    #                     settings reach the sim.
     # ---------------------------------------------------------------------
     autopilot:
         enabled: true

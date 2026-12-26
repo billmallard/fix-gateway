@@ -1,0 +1,20 @@
+name: xpsync1-vor-rzs
+description: >
+  AER-8975 (XPSYNC1, fix-gateway#713). The bench in ours, the xplane
+  autopilot adapter targets only: the panel's settings checked against
+  X-Plane's dials in the hold, then the VOR test on RZS with both NAV radios
+  (the course through 360, the station crossed, a radial out and back), our
+  autopilot flying HDG and ALT. An external-controller session, X-Plane's
+  autopilot off, data output to the Beelink's 49001 (the standing clutch
+  relay). Air start 12 nm before RZS at 8,000 ft, inbound to it.
+departure: KSBA
+destination: KSMX
+cifp:
+  cycle: "2611"
+  file: cifp/FAACIFP18-2611-V27-GVO-AVOLS
+aircraft: {tas_kt: 110}
+start: {fix: RZS, before_nm: 12.0, alt_ft: 8000, heading: on_course}
+route:
+  - waypoint: RZS
+  - waypoint: GVO
+end: {max_s: 1500}

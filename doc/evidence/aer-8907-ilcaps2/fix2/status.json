@@ -1,0 +1,11 @@
+{
+ "mode": "ours",
+ "position": "xplane",
+ "session": null,
+ "sitl": false,
+ "params": false,
+ "bridge": "paused",
+ "bridge_bytes": 211353,
+ "bridge_dropped": 0,
+ "t": 1798215918.6125207
+}
