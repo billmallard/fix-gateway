@@ -1,0 +1,197 @@
+{
+ "steps": [
+  {
+   "name": "AP on the Tessera: engaged, clutch in",
+   "ok": true,
+   "t": 25.4,
+   "mode": [
+    "True",
+    "ROL",
+    "",
+    "VS",
+    "",
+    "in"
+   ]
+  },
+  {
+   "name": "HDG on the Tessera",
+   "ok": true,
+   "t": 25.6,
+   "mode": [
+    "True",
+    "HDG",
+    "",
+    "VS",
+    "",
+    "in"
+   ]
+  },
+  {
+   "name": "ALT on the Tessera",
+   "ok": true,
+   "t": 25.8,
+   "mode": [
+    "True",
+    "HDG",
+    "",
+    "ALT",
+    "",
+    "in"
+   ]
+  },
+  {
+   "name": "VS on the Tessera",
+   "ok": true,
+   "t": 45.9,
+   "mode": [
+    "True",
+    "HDG",
+    "",
+    "VS",
+    "Speed protection off: airspeed miscompare",
+    "in"
+   ],
+   "vssel": "700"
+  },
+  {
+   "name": "the profile arms the minimum speed",
+   "ok": false,
+   "t": 466.1,
+   "msg": "",
+   "apspd": "0",
+   "ias": 133.53616333007812,
+   "vs": -6.8876824378967285,
+   "vssel": "700",
+   "mode": [
+    "True",
+    "HDG",
+    "",
+    "ALT",
+    "",
+    "in"
+   ]
+  },
+  {
+   "name": "the hold",
+   "ok": true,
+   "t": 589.4,
+   "worst_ias": 134.0,
+   "ias": 140.4076690673828,
+   "vs": 4.413913249969482,
+   "msg": "",
+   "mode": "ALT"
+  },
+  {
+   "name": "idle in ALT: the minimum speed held",
+   "ok": false,
+   "t": 780.0,
+   "msg": "",
+   "apspd": "0",
+   "ias": 140.89749145507812,
+   "mode": "VS"
+  },
+  {
+   "name": "the idle hold",
+   "ok": true,
+   "t": 903.2,
+   "worst_ias": 139.1,
+   "ias": 139.67799377441406,
+   "vs": 8.223404884338379,
+   "lost_ft": -108,
+   "msg": "",
+   "mode": "VS"
+  },
+  {
+   "name": "AP on the Tessera disconnects, clutch out",
+   "ok": true,
+   "t": 919.8,
+   "src": "PILOT"
+  }
+ ],
+ "turns": [],
+ "events": [
+  {
+   "name": "level",
+   "t": 45.7,
+   "ias": 125.22166442871094,
+   "alt": 7845.65576171875,
+   "apspd": "3",
+   "msg": "Speed protection off: airspeed miscompare"
+  },
+  {
+   "name": "throttle short",
+   "t": 45.9,
+   "throttle": 0.4,
+   "ias": 125.34613800048828
+  },
+  {
+   "name": "caution",
+   "t": 346.0,
+   "ias": 124.54037475585938,
+   "msg": ""
+  },
+  {
+   "name": "idle cut in ALT",
+   "t": 599.9,
+   "ias": 139.91500854492188,
+   "alt": 10869.60546875
+  }
+ ],
+ "frames": [
+  {
+   "name": "min_speed_holding",
+   "t": 469.3,
+   "ok": true
+  },
+  {
+   "name": "min_speed_after_hold",
+   "t": 589.6,
+   "ok": true
+  },
+  {
+   "name": "idle_alt_min_speed",
+   "t": 783.2,
+   "ok": true
+  }
+ ],
+ "profile": {
+  "IAS.Vs": "65.0",
+  "IAS.Vs0": "60.0",
+  "IAS.Vne": "205.0",
+  "stated": []
+ },
+ "clutch": {
+  "clutch": "out",
+  "data_age_s": 0.0,
+  "yoke_age_s": 0.02,
+  "ileng_age_s": 1.46,
+  "aphbeat_age_s": 0.01,
+  "counts": {
+   "data": 42037,
+   "yoke": 159988,
+   "held": 8097,
+   "dropped": 4034892,
+   "passed": 184
+  },
+  "dropped": [
+   "USEL"
+  ],
+  "events": [
+   "05:31:14Z out (start): override_joystick 0 sent",
+   "05:31:14Z dropped from SITL: USEL (never sent to X-Plane)",
+   "05:31:55Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke",
+   "05:46:50Z out (ILENG not engaged): override_joystick 0 sent"
+  ],
+  "t": 1798264011.1175654
+ },
+ "status": {
+  "mode": "ours",
+  "position": "ours",
+  "session": "5a6e89c32dcc",
+  "sitl": true,
+  "params": true,
+  "bridge": "open",
+  "bridge_bytes": 1733771,
+  "t": 1798264010.5740678
+ }
+}

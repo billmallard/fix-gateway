@@ -1,0 +1,38 @@
+{"t": 0.7, "msg": "route", "fixes": ["RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS"], "start_at": "RZS"}
+{"t": 0.9, "msg": "preferences edited for this session: {'_snd_use_ip_42': '1', '_snd_ip_str_42': '10.110.10.241', '_snd_pt_str_42': '49001'}"}
+{"t": 30.2, "msg": "X-Plane flying after 29 s"}
+{"t": 51.6, "msg": "up to speed", "unpause_s": 17.1, "speed_s": 4.3}
+{"t": 52.4, "msg": "upset guard armed", "max_bank_deg": 60.0, "max_pitch_up_deg": 30.0, "max_pitch_down_deg": 25.0, "max_kias": 205.0}
+{"t": 52.4, "msg": "handed over: X-Plane autopilot off, throttle hold off, servo guard off", "data_out": "10.110.10.241:49001", "slot": 42, "data_rate_hz": 50}
+{"t": 52.5, "msg": "holding paused for the external controller", "hold_s": 900.0}
+{"t": 117.5, "msg": "released by the requester", "waited_s": 65.0}
+{"t": 118.1, "msg": "unpaused: the external controller is flying"}
+{"t": 148.6, "msg": "status", "ias": 127, "alt_ft": 7902, "hdg": 28, "trk": 40, "roll": -0.2, "vs_fpm": 730}
+{"t": 179.1, "msg": "status", "ias": 122, "alt_ft": 8254, "hdg": 28, "trk": 40, "roll": -0.1, "vs_fpm": 682}
+{"t": 209.4, "msg": "status", "ias": 125, "alt_ft": 8512, "hdg": 28, "trk": 40, "roll": -0.1, "vs_fpm": 156}
+{"t": 239.8, "msg": "status", "ias": 122, "alt_ft": 8834, "hdg": 28, "trk": 40, "roll": -0.0, "vs_fpm": 139}
+{"t": 270.3, "msg": "status", "ias": 125, "alt_ft": 9055, "hdg": 28, "trk": 40, "roll": -0.2, "vs_fpm": 270}
+{"t": 300.7, "msg": "status", "ias": 124, "alt_ft": 9320, "hdg": 28, "trk": 40, "roll": -0.2, "vs_fpm": 281}
+{"t": 331.1, "msg": "status", "ias": 124, "alt_ft": 9553, "hdg": 28, "trk": 40, "roll": -0.1, "vs_fpm": 173}
+{"t": 361.5, "msg": "status", "ias": 123, "alt_ft": 9781, "hdg": 28, "trk": 40, "roll": -0.1, "vs_fpm": 90}
+{"t": 392.0, "msg": "status", "ias": 122, "alt_ft": 10025, "hdg": 28, "trk": 40, "roll": -0.1, "vs_fpm": 485}
+{"t": 422.5, "msg": "status", "ias": 126, "alt_ft": 10175, "hdg": 28, "trk": 40, "roll": -0.1, "vs_fpm": 273}
+{"t": 453.0, "msg": "status", "ias": 126, "alt_ft": 10356, "hdg": 28, "trk": 40, "roll": -0.1, "vs_fpm": 406}
+{"t": 483.5, "msg": "status", "ias": 126, "alt_ft": 10533, "hdg": 28, "trk": 40, "roll": -0.2, "vs_fpm": 404}
+{"t": 514.1, "msg": "status", "ias": 127, "alt_ft": 10692, "hdg": 28, "trk": 40, "roll": -0.1, "vs_fpm": 364}
+{"t": 544.6, "msg": "status", "ias": 129, "alt_ft": 10814, "hdg": 28, "trk": 40, "roll": -0.2, "vs_fpm": 19}
+{"t": 575.0, "msg": "status", "ias": 135, "alt_ft": 10827, "hdg": 28, "trk": 40, "roll": -0.2, "vs_fpm": 16}
+{"t": 605.4, "msg": "status", "ias": 138, "alt_ft": 10838, "hdg": 28, "trk": 40, "roll": -0.3, "vs_fpm": 22}
+{"t": 635.9, "msg": "status", "ias": 139, "alt_ft": 10839, "hdg": 28, "trk": 40, "roll": -0.3, "vs_fpm": -1}
+{"t": 666.3, "msg": "status", "ias": 140, "alt_ft": 10845, "hdg": 28, "trk": 40, "roll": -0.3, "vs_fpm": -4}
+{"t": 696.8, "msg": "status", "ias": 140, "alt_ft": 10869, "hdg": 28, "trk": 40, "roll": -0.3, "vs_fpm": -3}
+{"t": 727.3, "msg": "status", "ias": 141, "alt_ft": 10879, "hdg": 28, "trk": 40, "roll": -0.3, "vs_fpm": 26}
+{"t": 757.8, "msg": "status", "ias": 141, "alt_ft": 10893, "hdg": 28, "trk": 40, "roll": -0.3, "vs_fpm": 3}
+{"t": 788.3, "msg": "status", "ias": 141, "alt_ft": 10907, "hdg": 28, "trk": 40, "roll": -0.3, "vs_fpm": 209}
+{"t": 818.9, "msg": "status", "ias": 141, "alt_ft": 10926, "hdg": 28, "trk": 40, "roll": -0.3, "vs_fpm": 9}
+{"t": 849.4, "msg": "status", "ias": 142, "alt_ft": 10927, "hdg": 28, "trk": 40, "roll": -0.3, "vs_fpm": 3}
+{"t": 879.8, "msg": "status", "ias": 141, "alt_ft": 10936, "hdg": 28, "trk": 40, "roll": -0.3, "vs_fpm": 216}
+{"t": 910.3, "msg": "status", "ias": 140, "alt_ft": 10940, "hdg": 28, "trk": 40, "roll": -0.3, "vs_fpm": 1}
+{"t": 940.8, "msg": "status", "ias": 141, "alt_ft": 10941, "hdg": 28, "trk": 40, "roll": -0.3, "vs_fpm": -6}
+{"t": 971.3, "msg": "status", "ias": 140, "alt_ft": 10958, "hdg": 28, "trk": 40, "roll": -0.3, "vs_fpm": -37}
+{"t": 1001.8, "msg": "status", "ias": 140, "alt_ft": 10978, "hdg": 28, "trk": 40, "roll": -0.3, "vs_fpm": 3}

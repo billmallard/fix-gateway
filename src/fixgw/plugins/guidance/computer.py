@@ -956,16 +956,25 @@ class Guidance(Adapter):
             off.append("minimum speed off: " + low_why)
         if high_why:
             off.append("maximum speed off: " + high_why)
-        self.spd_why = "; ".join(off) or None
-        aoa, aoa_aux = None, {}
+        # The AOA cross-check's calibration is this airplane's or none: a
+        # shipped AOA.0g and Stall (default.ini's -1 and 15.5) put the AOA's
+        # speed 15% off at cruise on the bench's SR22 (AER-8909, sp2), and the
+        # protection stood in miscompare from the engage to 78 KIAS.
+        aoa, aoa_0g, aoa_stall = None, None, None
         if "AOA" in has:
             aoa = self._valid("AOA")
-            aoa_aux = getattr(self._item("AOA"), "aux", {}) or {}
+            item = self._item("AOA")
+            aoa_aux = getattr(item, "aux", {}) or {}
+            own = getattr(item, "owner_aux", aoa_aux.get)
+            aoa_0g, aoa_stall = own("0g"), own("Stall")
+            if aoa is not None and (aoa_0g is None or aoa_stall is None):
+                off.append("AOA cross-check off: no AOA.0g and Stall of this airplane's")
+        self.spd_why = "; ".join(off) or None
         roll = inp["ROLL"]
         s = {"IAS": inp["IAS"], "TAS": inp["TAS"], "VS": inp["VS"],
              "GS": self._valid("GS") if "GS" in has else None,
              "TRACKM": laws.true_to_mag(trk, var) if trk is not None and var is not None else None,
-             "AOA": aoa, "AOA0G": aoa_aux.get("0g"), "AOASTALL": aoa_aux.get("Stall"),
+             "AOA": aoa, "AOA0G": aoa_0g, "AOASTALL": aoa_stall,
              "N": laws.load_factor(roll) if roll is not None else 1.0,
              "VSTALL": vstall, "VNE": vne}
         self.spd = self.speed.update(s, now)

@@ -40,7 +40,7 @@ ap.add_argument("--base", default="~/sitlbench", help="the service's directory")
 ap.add_argument("--xplane", default="10.110.10.167", help="the X-Plane machine")
 ap.add_argument("--throttle", type=float, default=0.75,
                 help="the pilot's throttle in ALT before the climb, ratio")
-ap.add_argument("--short", type=float, default=0.40,
+ap.add_argument("--short", type=float, default=0.25,
                 help="the throttle short of power for the climb, ratio")
 ap.add_argument("--vs", type=int, default=700, help="the climb, fpm")
 ap.add_argument("--hold-s", type=float, default=120.0, help="seconds to watch the hold")
@@ -166,12 +166,22 @@ def dref(name, value):
 HAND = {"throttle": a.throttle}
 
 
+# sp1 (2026-12-26): a hardware throttle axis on the X-Plane machine wrote 0.586
+# every frame, and each throttle_ratio_all write held for one truth sample
+# (0.2 s). With override_throttles set, X-Plane takes the engine's throttle
+# from ENGN_thro_use and ignores the axis; it is cleared at the end.
+OVERRIDE = "sim/operation/override/override_throttles"
+
+
 def hand_on_throttle():
     """Throttle and mixture to X-Plane once a second, as a pilot holds them;
     HAND["throttle"] is where the hand is."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    say("THROTTLE: %.2f, mixture 1.0, every second" % HAND["throttle"])
-    while True:
+    say("THROTTLE: %.2f, mixture 1.0, every second, %s 1" % (HAND["throttle"], OVERRIDE))
+    while not HAND.get("stop"):
+        sock.sendto(dref(OVERRIDE, 1), (a.xplane, 49000))
+        sock.sendto(dref("sim/flightmodel/engine/ENGN_thro_use[0]", HAND["throttle"]),
+                    (a.xplane, 49000))
         sock.sendto(dref("sim/cockpit2/engine/actuators/throttle_ratio_all", HAND["throttle"]),
                     (a.xplane, 49000))
         sock.sendto(dref("sim/cockpit2/engine/actuators/mixture_ratio_all", 1.0),
@@ -207,6 +217,21 @@ def frame(name):
     summary["frames"].append({"name": name, "t": round(time.time() - T0, 1),
                               "ok": r_.returncode == 0})
     say("FRAME", name, "ok" if r_.returncode == 0 else "failed")
+
+
+TABS = {"Map": 1283, "Autopilot": 1558}     # the right panel's tab row, y 13, 1920x1080
+
+
+def tab(name):
+    """The kiosk's right panel to a tab, by a click: APMSG shows on the
+    autopilot panel, not on the map. Back to Map after the frame."""
+    if a.no_panel:
+        return
+    env = dict(os.environ, DISPLAY=":0")
+    subprocess.run(["xdotool", "mousemove", str(TABS[name]), "13", "click", "1",
+                    "mousemove", "960", "540"], env=env)
+    say("KIOSK: %s tab" % name)
+    time.sleep(1.5)
 
 
 def press(verb):
@@ -341,6 +366,9 @@ try:
          ias=num("IAS"), vs=num("VS"), vssel=r("VSSEL"), mode=fmode())
     time.sleep(3)
     frame("min_speed_holding")
+    tab("Autopilot")
+    frame("min_speed_holding_autopilot_tab")
+    tab("Map")
     worst, t_end = num("IAS"), time.time() + a.hold_s
     while time.time() < t_end:
         if os.path.exists(STOP):
@@ -367,6 +395,9 @@ try:
          ias=num("IAS"), mode=r("APVERT"))
     time.sleep(3)
     frame("idle_alt_min_speed")
+    tab("Autopilot")
+    frame("idle_alt_min_speed_autopilot_tab")
+    tab("Map")
     worst, t_end = num("IAS"), time.time() + a.hold_s
     while time.time() < t_end:
         if os.path.exists(STOP):
@@ -384,6 +415,14 @@ try:
     out_ = until(lambda: jload("clutch.json").get("clutch") == "out", 3, "clutch out")
     step("AP on the Tessera disconnects, clutch out", off_ and out_, src=r("APDISCSRC"))
 finally:
+    # The hardware throttle back to the pilot, whatever happened.
+    HAND["stop"] = True
+    time.sleep(1.2)
+    s_ = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    for _ in range(3):
+        s_.sendto(dref(OVERRIDE, 0), (a.xplane, 49000))
+        time.sleep(0.2)
+    say("THROTTLE: %s 0 sent" % OVERRIDE)
     summary["clutch"] = jload("clutch.json")
     summary["status"] = jload("status.json")
     say("summary:", json.dumps(summary))
