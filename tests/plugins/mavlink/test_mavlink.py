@@ -2,13 +2,17 @@ from types import SimpleNamespace
 import importlib
 import logging
 import math
+import os
 
 import pytest
+import yaml
 
 import fixgw.plugin as plugin_base
 import fixgw.plugins.mavlink as mav_plugin
 
 mav_module = importlib.import_module("fixgw.plugins.mavlink.Mav")
+REGISTER = os.path.join(os.path.dirname(__file__), "..", "..", "..",
+                        "src", "fixgw", "database", "writers.yaml")
 
 
 class FakeLog:
@@ -40,6 +44,8 @@ class FakeParent:
             "WPNAME": ("HOME", False, False, False, False, False),
             "ALT": (1000.0, False, False, False, False, False),
             "TALT": (1200.0, False, False, False, False, False),
+            # No variation, so HEAD is the message's own hdg (ATTSRC2).
+            "MAGVAR": (0.0, False, False, False, False, False),
         }
 
     def db_write(self, key, value):
@@ -587,6 +593,47 @@ def test_head_mean_stays_inside_the_key_range():
     assert heads[-1] == 0.0
 
 
+def _heading(hdg_cdeg):
+    return Msg("GLOBAL_POSITION_INT", hdg=hdg_cdeg, relative_alt=0, alt=0, lat=0, lon=0)
+
+
+def test_head_is_magnetic_the_true_heading_plus_magvar(database):
+    """ArduPilot's hdg is from true north and HEAD is magnetic: MAG = TRUE +
+    VAR, MAGVAR positive west. 36.5 deg true at 11.6 deg east variation, as
+    on the X-Plane bench, is 24.9 deg magnetic; a west variation wraps past
+    north."""
+    for var, true_cdeg, mag in ((-11.6, 3650, 24.9), (15.0, 35000, 5.0), (-5.0, 300, 358.0)):
+        database.write("MAGVAR", var)
+        mav = make_mav(parent=DbParent(database), options=dict(DATA_OFF, ahrs=True))
+        run(mav, _heading(true_cdeg))
+        assert database.read("HEAD")[0] == pytest.approx(mag), var
+        assert database.get_raw_item("HEAD").bad is False
+
+
+def test_head_is_not_written_before_magvar_is(database):
+    """A true heading on a magnetic key would show the variation as heading
+    error, so without a MAGVAR there is no HEAD at all."""
+    mav = make_mav(parent=DbParent(database), options=dict(DATA_OFF, ahrs=True))
+    run(mav, _heading(9000))
+    assert not database.get_raw_item("HEAD").written
+    assert database.writers().get("HEAD", []) == []
+
+
+def test_head_is_bad_while_magvar_is_bad_or_failed(database):
+    """The variation's own flags qualify the magnetic heading; an old MAGVAR
+    is still the last position's variation and leaves HEAD good."""
+    mag = database.get_raw_item("MAGVAR")
+    head = database.get_raw_item("HEAD")
+    mav = make_mav(parent=DbParent(database), options=dict(DATA_OFF, ahrs=True))
+    for flags, bad in (({"bad": True}, True), ({"fail": True}, True),
+                       ({"old": True}, False), ({}, False)):
+        mag.set(-10.0, old=False, bad=False, fail=False)
+        mag.set(-10.0, **flags)
+        run(mav, _heading(9000))
+        assert head.value[0] == pytest.approx(80.0), flags
+        assert head.bad is bad, flags
+
+
 def _gps_raw(cog):
     return Msg("GPS_RAW_INT", cog=cog, fix_type=0, alt=0, alt_ellipsoid=0, satellites_visible=0, vel_acc=0, h_acc=0, v_acc=0)
 
@@ -832,7 +879,14 @@ def test_connect_with_ahrs_on_writes_nothing_until_a_real_message(
         key: [] for key in INIT_KEYS
     }
 
+    # The register says so too: a connect is silence, not a zero (ATTSRC2).
+    with open(REGISTER) as f:
+        reg = yaml.safe_load(f)
+    for key in ("ROLL", "PITCH", "HEAD"):
+        assert "writes_zero" not in reg[key]["on_loss"]["mavlink"], key
+
     # The first real messages are what write them.
+    database.write("MAGVAR", 0.0)
     run(
         mav,
         Msg("ATTITUDE", roll=math.radians(10.0), pitch=math.radians(-5.0), yaw=0.0),
