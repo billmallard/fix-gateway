@@ -3299,7 +3299,7 @@ MAVSTATE: {units: '', writers: [mavlink]}
 MAVWPVALID: {units: '', writers: [mavlink]}
 NAV1CDI: {units: '', writers: [sdr_vor], sim: [fgfs, xplane], readers: {compute: 'optional: select CDI'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to CDI'}}
 NAV1CDIV: {units: '', writers: [compute]}
-NAV1CRS: {units: deg, kind: setting, pyefis: [pyefis/instruments/hsi], sim: [fgfs, xplane], readers: {compute: 'optional: select COURSE', xplane: 'optional: written to the sim''s dial (autopilot.py)'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to COURSE'}, handoff: 'echo_rule: a device writes only past its eps, and holds the panel''s value until it shows it (roadmap 9.1(b))'}
+NAV1CRS: {units: deg, kind: setting, pyefis: [pyefis/instruments/hsi, pyefis/instruments/radio], sim: [fgfs, xplane], readers: {compute: 'optional: select COURSE', xplane: 'optional: written to the sim''s dial (autopilot.py)'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to COURSE'}, handoff: 'echo_rule: a device writes only past its eps, and holds the panel''s value until it shows it (roadmap 9.1(b))'}
 NAV1DH: {units: '', writers: [sdr_vor], sim: [fgfs, xplane], readers: {compute: 'requires: min NAV1GSV'}, on_invalid: {compute: 'flags_output: NAV1GSV carries the input''s old, bad and fail flags'}}
 NAV1FREQ: {units: MHz, writers: [sdr_vor], sim: [xplane], readers: {tessera: 'optional: a key''s `show` on the page'}}
 NAV1FREQSET: {units: '', readers: {sdr_vor: 'optional: the pilot''s active tune, taken on its own slot (nav_slot)', xplane: 'optional: the pilot''s request, sent to the sim (nav.py)'}}
@@ -3315,7 +3315,7 @@ NAV1TF: {units: '', writers: [sdr_vor], sim: [fgfs, xplane], readers: {compute: 
 NAV1TYPE: {units: '', writers: [sdr_vor], sim: [fgfs, xplane], readers: {compute: 'optional: select NAVTYPE'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to NAVTYPE'}}
 NAV2CDI: {units: '', writers: [sdr_vor], sim: [fgfs, xplane], readers: {compute: 'optional: select CDI'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to CDI'}}
 NAV2CDIV: {units: '', writers: [compute]}
-NAV2CRS: {units: deg, kind: setting, pyefis: [pyefis/instruments/hsi], sim: [fgfs, xplane], readers: {compute: 'optional: select COURSE', xplane: 'optional: written to the sim''s dial (autopilot.py)'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to COURSE'}, handoff: 'echo_rule: a device writes only past its eps, and holds the panel''s value until it shows it (roadmap 9.1(b))'}
+NAV2CRS: {units: deg, kind: setting, pyefis: [pyefis/instruments/hsi, pyefis/instruments/radio], sim: [fgfs, xplane], readers: {compute: 'optional: select COURSE', xplane: 'optional: written to the sim''s dial (autopilot.py)'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to COURSE'}, handoff: 'echo_rule: a device writes only past its eps, and holds the panel''s value until it shows it (roadmap 9.1(b))'}
 NAV2DH: {units: '', writers: [sdr_vor], sim: [fgfs, xplane], readers: {compute: 'requires: min NAV2GSV'}, on_invalid: {compute: 'flags_output: NAV2GSV carries the input''s old, bad and fail flags'}}
 NAV2FREQ: {units: MHz, writers: [sdr_vor], sim: [xplane], readers: {tessera: 'optional: a key''s `show` on the page'}}
 NAV2FREQSET: {units: '', readers: {sdr_vor: 'optional: the pilot''s active tune, taken on its own slot (nav_slot)', xplane: 'optional: the pilot''s request, sent to the sim (nav.py)'}}

@@ -1237,7 +1237,10 @@ def test_the_register_records_the_pyefis_item_helper_writes():
     assert pyefis["IASSEL"] == ["pyefis/instruments/airspeed", "pyefis/instruments/autopilot"]
     assert pyefis["VSSEL"] == ["pyefis/instruments/autopilot"]
     assert pyefis["HEADBUG"] == ["pyefis/instruments/autopilot", "pyefis/instruments/hsi"]
-    assert pyefis["NAV1CRS"] == pyefis["NAV2CRS"] == ["pyefis/instruments/hsi"]
+    # NAVCRS1: each nav_radio sets its own radio's course, as the HSI's CRS
+    # sets the selected one.
+    assert pyefis["NAV1CRS"] == pyefis["NAV2CRS"] == ["pyefis/instruments/hsi",
+                                                      "pyefis/instruments/radio"]
     assert pyefis["BANKBUG"] == ["pyefis/instruments/ai"]
     # X-Plane's autopilot adapter copies its dials into the same keys, from
     # its TARGETS table: a sim writer, so not a second live writer.
@@ -1247,7 +1250,7 @@ def test_the_register_records_the_pyefis_item_helper_writes():
     # ruling on the ARCHG2b packet (AER-6493); they are the panel, one writer,
     # since roadmap 9.1 counts by class (ARCHG3b), so they are off it.
     base = ckw.load_yaml(ROOT, ckw.BASELINE)
-    for k in ("FPLCMD", "HEADBUG", "IASSEL"):
+    for k in ("FPLCMD", "HEADBUG", "IASSEL", "NAV1CRS", "NAV2CRS"):
         assert len(pyefis[k]) == 2 and k not in base, k
 
 
