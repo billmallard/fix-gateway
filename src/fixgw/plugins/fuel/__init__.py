@@ -159,7 +159,7 @@ class Plugin(plugin.PluginBase):
             gal, secs = float(gal), float(secs)
         except (TypeError, ValueError):
             gal = secs = None
-        if gal is None or not (gal > 0.0 and secs >= 0.0) or not math.isfinite(gal + secs):
+        if gal is None or not (gal > 0.0 and secs > 0.0) or not math.isfinite(gal + secs):
             self.log.error("fuel: disagree_gal and disagree_s must both be set, a positive "
                            "number of gallons and seconds: FUEL DISAGREE and FUEL LOAD > "
                            "TANKS are off")
