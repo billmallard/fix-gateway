@@ -100,7 +100,10 @@ def test_fd_alone_rol_commands_wings_level_then_holds_the_track(flight):
     f.step(0.2)
     fd_on(f)
     f.step(0.1)
-    assert f.r("FDROLL") == pytest.approx(0.0, abs=0.1), "wings level"
+    # Toward wings level at the roll rate, from the bank it had (ROLLIN1).
+    assert 20.0 - 2 * laws.ROLL_RATE_DPS * 0.1 <= f.r("FDROLL") < 20.0, "rolling level"
+    f.step(20.0 / laws.ROLL_RATE_DPS)
+    assert f.r("FDROLL") == pytest.approx(0.0, abs=0.5), "wings level"
     f.until(lambda: f.gc.trk_hold is not None, 10.0, "rolled out")
     held = f.gc.trk_hold
     f.step(30.0)
@@ -117,6 +120,8 @@ def test_fd_alone_hdg_flies_the_bug_by_the_bars(flight):
     f.step(0.2)
     assert f.r("APLAT") == "HDG", "taken at once: no inner loop to take it"
     bank = laws.bank_limit(110.0)
+    assert 0.0 < f.r("FDROLL") <= 2 * laws.ROLL_RATE_DPS * 0.2, "right, at the roll rate"
+    f.step(bank / laws.ROLL_RATE_DPS)
     assert f.r("FDROLL") == pytest.approx(bank, abs=0.01), "right, to the bank limit"
     # 90 magnetic with 10 deg east variation is 100 true.
     f.until(lambda: abs(laws.wrap180(f.il.heading - 100.0)) < 2.0

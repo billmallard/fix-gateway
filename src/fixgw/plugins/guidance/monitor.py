@@ -24,7 +24,7 @@ The windows are section 7.2's proposals, from AFC8b, for decision D5:
 
 | Request | Expected within | Mistrack when |
 |---|---|---|
-| heading or track change > 5 deg | bank toward it of half the limit in 5 s | bank the wrong way for 2 s, or none toward it after 5 s |
+| heading or track change > 5 deg | bank toward it of half the limit in 5 s | bank the wrong way for 2 s, or none toward it after 5 s; both later by the time the roll rate takes to unwind a bank the other way (ROLLIN1) |
 | heading or track hold | within 5 deg | off by more than 10 deg for 10 s |
 | vertical speed | within 30% or 200 fpm after 15 s | outside for 10 s, or the wrong sign for 5 s |
 | altitude hold | within 100 ft | more than 200 ft off for 5 s |
@@ -88,11 +88,17 @@ class Timer:
 
 
 class Lateral:
-    """One lateral target, true degrees, watched from when it was set."""
+    """One lateral target, true degrees, watched from when it was set.
+    ``roll``, the bank then, and ``roll_rate``, the guidance computer's
+    (ROLLIN1): a bank away from the target is unwound at that rate first, so
+    the turn rules wait that much longer."""
 
-    def __init__(self, deg, bank, track, now):
+    def __init__(self, deg, bank, track, now, roll=0.0, roll_rate=0.0):
         self.deg, self.bank, self.at = deg, bank, now
         self.turning = abs(wrap180(deg - track)) > TURN_MIN_DEG
+        away = (roll or 0.0) * wrap180(deg - track) < 0
+        self.grace = (max(0.0, abs(roll) - LEVEL_BANK_DEG) / roll_rate
+                      if away and roll_rate > 0 else 0.0)
         self.banked = False         # banked toward it by half the limit
         self.wrong = Timer()
         self.off = Timer()
@@ -120,9 +126,9 @@ class Lateral:
             if toward and abs(roll) >= self.bank / 2.0:
                 self.banked = True
             away = roll * err < 0 and abs(roll) > LEVEL_BANK_DEG
-            if self.wrong.held(away, now) >= WRONG_WAY_S:
+            if self.wrong.held(away, now) >= WRONG_WAY_S + self.grace:
                 return "wrong", "turning the wrong way"
-            if not self.banked and now - self.at >= TURN_EXPECT_S:
+            if not self.banked and now - self.at >= TURN_EXPECT_S + self.grace:
                 return "no bank", "no bank toward the target"
             return None
         self.turning = False
@@ -142,9 +148,9 @@ class Lateral:
             return None
         toward = roll * err > 0 and abs(roll) >= LEVEL_BANK_DEG
         away = roll * err < 0 and abs(roll) > LEVEL_BANK_DEG
-        if self.wrong.held(away, now) >= WRONG_WAY_S:
+        if self.wrong.held(away, now) >= WRONG_WAY_S + self.grace:
             return "wrong", "turning the wrong way"
-        if self.idle.held(not toward, now) >= TURN_EXPECT_S:
+        if self.idle.held(not toward, now) >= TURN_EXPECT_S + self.grace:
             return "no bank", "no bank toward the target"
         return None
 

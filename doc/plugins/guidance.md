@@ -43,6 +43,7 @@ It ships off (`GUIDANCE: false` in `preferences.yaml`). To fly it:
 | `nav_bank_floor_deg` | 0 | NAV may bank up to this (capped at `bank_max_deg`) where standard rate allows less, but only as far as the stall gate below allows; 15 matches the flightplan plugin's `turn_bank_deg`, the bank the engine sizes its fly-by arcs at. 0 keeps HDG's rule. A safety cue (D5) |
 | `stall_vs_kias` | none | The airplane's clean stall speed, KIAS. Optional: the floor and the speed protection use the larger of this and the profile's `IAS` aux `Vs` and `Vs0`, and log when the profile's is larger. They need a clean stall speed, this or the profile's `Vs`: `Vs0` only raises it, and alone (the flapped stall) leaves both off. A profile with `Vs0` above `Vs` turns both off; the check is on the values as loaded, so an owner's `Vs` under the shipped `Vs0` 40 does too. A shipped default never sets a limit (see "Shipped defaults" below). `nav_floor_vs_kias`, its old name, still works |
 | `stall_k` | 1.3 | The stall margin both use: the floor's gate IAS >= k x Vs x sqrt(1/cos(bank)) (below 1.3 the floor is off), and the speed protection's minimum speed. `nav_floor_k`, its old name, still works |
+| `roll_rate_dps` | 5 | The roll command's rate in ROL, HDG and NAV, and at every mode change and capture between them (ROLLIN1, below). LVL is not limited. 0 sends each mode's target as it is, and the inner loop rolls at its own rate. The flightplan plugin's `roll_rate_dps` should match it: the engine starts a fly-by turn early by the roll-in it takes |
 | `nav_lookahead_s` | 20 | NAV's gain: the intercept reaches 45 deg at the cross-track the airplane covers in this long at its groundspeed (0.72 nm at 130 kt), and a small cross-track decays with this time constant |
 
 The bank limit, the capture's lag and overshoot budget, LVL engaging the
@@ -138,6 +139,56 @@ course over ground, `TRK = DTK + clamp(k * XTK, -45, +45)`, made true with
 | `no magnetic variation` | `MAGVAR` old, bad or failed |
 | `external navigator` | `GPSSRC` 1, until decision D4 is ruled |
 
+## Roll rate (ROLLIN1, fix-gateway#719)
+
+Bill, on the Beelink bench, 2026-12-25: "The autopilot turns are very
+abrupt." ArduPlane's GUIDED heading law asks 0.87 deg of bank per degree of
+heading error, clamped to the bank limit sent, so any turn of more than
+about 30 deg asked for the whole limit at once, and the SR22 under SITL
+rolled to it at 25 to 30 deg/s. A change of mode or a capture could swing
+the command from one side to the other in one step.
+
+So the guidance computer keeps its own roll command: the flight director
+law's bank toward the mode's target (the error times 1 deg per deg, to the
+bank limit), moved at no more than `roll_rate_dps`, 5 deg/s, from the
+airplane's bank at the engage. 5 deg/s is the heading-select roll rate of
+the S-76 autopilot the FAA's William J. Hughes Technical Center used in
+flight tests (FAA-H-8083-16B p. 7-5, Figure 7-3, marked a sample), and the
+top of the roll-in rates TERPS's SOIA design assumes (Order 8260.3G p. E-17,
+Appendix E para 6a: 3 deg/s nominal, up to 5, at a 15 deg bank). Neither is
+a requirement for a light-airplane autopilot; together they support 5 deg/s
+as a normal, conservative rate. AERO reviewed the rate and the turn lead
+(AER-9017): keep 5, do not scale it with TAS, since a constant rate already
+rolls in longer at the larger bank a higher TAS needs. The inner loop is
+then sent (`laws.shape_turn`):
+
+- **caught up** (the command within a cycle's roll of the law): the mode's
+  target at the mode's bank limit, as before;
+- **rolling in** toward the law's bank: the mode's target, at a limit of the
+  command plus a cycle's roll (0.5 deg, never under 0.5 deg), so the inner
+  loop banks as its own law asks up to the ramp and no further;
+- **rolling out or back** faster than the target alone allows (a reversal,
+  ROL taking the track it has): an aim on the command's side, 2 deg per
+  degree of the command ahead of the heading or track, at the same limit, so
+  the inner loop holds the command and comes back through level at the rate.
+
+While a roll is shaped the target goes out every 10 Hz cycle, from the
+first to the one that ends it, then at 2 Hz again. `FDROLL` is the roll
+command, so the bars move at the same rate. LVL is the recovery (brief
+4.6): its command is the law's at once and the inner loop rolls at its own
+full rate. The response check allows a turn that starts banked the other
+way the time the rate takes to unwind it (`monitor.Lateral`).
+
+**What an inner loop must meet for this** (ours, D7 and section 11 of the
+brief, as well as ArduPlane): fly the lateral target at no more than the
+bank limit sent, following a limit that moves every 0.1 s; bank to the limit
+for a heading error of 2 deg per degree of the limit or more (at least 0.5
+deg of bank per degree of error); ask no more than 1 deg of bank per degree
+of error near the target, the flight director's gain, or it steps up when
+the limit opens; and roll at 5 deg/s or more, with the rate left
+unlimited for LVL. ArduPlane asks 0.87 deg per degree (`GUIDED_P` 5000
+centidegrees per radian, its default) and the SR22 rolls at 25 to 30 deg/s.
+
 ## The flight director (FGCFD)
 
 `FDENG` is the flight director's own state, not `APENG`'s. With the
@@ -147,7 +198,8 @@ is no inner loop to take it. The bars are those laws' commands toward the
 same targets the inner loop would be sent (brief section 5):
 
 - `FDROLL`: the heading or track error times 1 deg per deg, to the bank
-  limit. `ROL` commands wings level, then the track held.
+  limit, moved at the roll rate outside LVL (above). `ROL` commands wings
+  level, then the track held.
 - `FDPITCH`: `PITCH` plus the vertical speed error over `TAS`, as a flight
   path angle, to +/-15 deg. The vertical speed wanted is `VSSEL` in `VS`,
   the capture's falling rate, and in `ALT` the height to go over the
@@ -168,7 +220,8 @@ A change of quorum leader turns it off with the autopilot.
   loop"), the mode before it restored; an engage not taken is disengaged.
   ArduPlane echoes the altitude target but not the heading (below).
 - **Flown** (brief 7.2), measured and said, never a disengage: a turn with no
-  bank toward the target in 5 s, or the wrong way for 2 s; a heading more
+  bank toward the target in 5 s, or the wrong way for 2 s, both later by the
+  time the roll rate takes to unwind a bank the other way (ROLLIN1); a heading more
   than 10 deg off for 10 s (in NAV, once its target has been steady for 10 s:
   while the intercept moves, a bank toward it is enough, and none for 5 s, or
   the wrong way for 2 s, is the mistrack; `MOVING_TARGET_MODES`,
