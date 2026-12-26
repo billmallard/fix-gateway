@@ -3099,9 +3099,11 @@ FUELCMD: {units: '', kind: command, pyefis: [pyefis/instruments/fuel_computer], 
 FUELCMDACK: {units: '', writers: [fuel]}
 FUELDEST: {units: gal, writers: [fuel]}
 FUELDIFF: {units: gal, writers: [fuel]}
+FUELDISAG: {units: '', writers: [fuel]}
 FUELF1: {units: gal/hr, quality: {shadin: 'none: ZO, four digits in tenths of gal/hr (Shadin Z format, Garmin GNS 480 IM 560-0982-01 Rev L Table B-4); the Z checksum is not checked'}, writers: [canfix, shadin], sim: [demo, fgfs, xplane], readers: {fuel: 'requires: FUELFT and FUELUSED integrate it (doc/fuel_computer.md section 2)'}, on_invalid: {fuel: 'flags_output: FUELFT carries its flags, and fails while it was never written; a step with a stale end is not integrated, and a silence longer than its tol sets GAP'}}
 FUELF2: {units: gal/hr, quality: {shadin: 'none: ZM, four digits in tenths of gal/hr (Shadin Z format, Garmin GNS 480 IM 560-0982-01 Rev L Table B-4); the Z checksum is not checked'}, writers: [canfix, shadin]}
 FUELFT: {units: gal/hr, writers: [fuel]}
+FUELLOADHI: {units: '', writers: [fuel]}
 FUELLOW1: {units: '', writers: [annunciate]}
 FUELLOW2: {units: '', writers: [annunciate]}
 FUELLOW3: {units: '', writers: [annunciate]}
