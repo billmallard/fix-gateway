@@ -216,6 +216,25 @@ def test_plugin_builds_it_and_drops_the_plain_rows(database):
     th.adapters["autopilot"].close()
 
 
+def test_x_plane_autopilot_is_still_kept_off_beside_targets_only(database):
+    """XPAPOFF1's adapter is built beside a targets-only adapter: X-Plane is
+    not the autopilot source, so its own autopilot is still kept off."""
+    parent = plugin_base.PluginBase("xplane", {}, {})
+    parent.config = {"udp_in": 49011, "udp_out": 49000,
+                     "autopilot": {"enabled": True, "commands": False}}
+    parent.log = MagicMock()
+    with patch("socket.socket"):
+        th = MainThread(parent)
+    assert "ap_off" in th.adapters
+    th.adapters["autopilot"].close()
+    contract.release_all()
+    parent.config["autopilot"] = {"enabled": True}
+    with patch("socket.socket"):
+        th = MainThread(parent)
+    assert "ap_off" not in th.adapters
+    th.adapters["autopilot"].close()
+
+
 def test_shipped_xplane_yaml_keeps_its_commands():
     cfg = yaml.safe_load(
         Path("src/fixgw/config/connections/xplane.yaml").read_text())
