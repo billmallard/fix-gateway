@@ -1,0 +1,17 @@
+{"t": 1798323362.641, "dir": "in", "line": "{\"type\":\"hello\",\"proto\":1,\"plugin\":\"0.3.0\",\"xplane\":12441,\"xplm\":440,\"aircraft\":\"Cirrus SR22.acf\",\"api\":true,\"device0\":{\"save_len\":187,\"count\":[2,0,7,0]},\"settle_ms\":4000,\"watchdog_ms\":2000,\"watchdog_fd\":1}"}
+{"t": 1798323362.641, "dir": "in", "line": "{\"type\":\"plan\",\"gen\":1,\"reason\":\"connect\",\"device\":0,\"plan\":\"I\\n1100 Version\\nCYCLE 2611 \\nADEP KTYS \\nADES KRDU \\nDESRWY RW32 \\nAPP R32 \\nAPPTRANS CONCA \\nNUMENR 2 \\n1 KTYS ADEP 979.000000 35.809376 -83.995323 \\n1 KRDU ADES 435.000000 35.877640 -78.787476 \\n\",\"entries\":{\"primary\":[{\"type\":1,\"id\":\"KTYS\",\"alt\":979,\"lat\":35.809376,\"lon\":-83.995323},{\"type\":1,\"id\":\"KRDU\",\"alt\":435,\"lat\":35.877640,\"lon\":-78.787476}],\"approach\":[{\"type\":512,\"id\":\"CONCA\",\"alt\":0,\"lat\":35.606308,\"lon\":-78.743507},{\"type\":512,\"id\":\"NOSIC\",\"alt\":0,\"lat\":35.725975,\"lon\":-78.600914},{\"type\":512,\"id\":\"RISSO\",\"alt\":0,\"lat\":35.807384,\"lon\":-78.700058},{\"type\":2048,\"id\":\"RW32\",\"alt\":475,\"lat\":35.868076,\"lon\":-78.774178},{\"type\":512,\"id\":\"KASLE\",\"alt\":0,\"lat\":35.905926,\"lon\":-78.820457},{\"type\":512,\"id\":\"DUHAM\",\"alt\":0,\"lat\":36.051655,\"lon\":-78.834511},{\"type\":512,\"id\":\"DUHAM\",\"alt\":0,\"lat\":36.051655,\"lon\":-78.834511}]},\"dest\":{\"primary\":0,\"approach\":0}}"}
+{"t": 1798323362.641, "dir": "in", "line": "{\"type\":\"active\",\"dest\":[0,0,0,0],\"count\":[2,0,7,0]}"}
+{"t": 1798323362.641, "dir": "out", "line": "{\"op\": \"hb\", \"steer\": 0, \"fd\": 0}"}
+{"t": 1798323363.042, "dir": "out", "line": "{\"op\": \"hb\", \"steer\": 0, \"fd\": 1}"}
+{"t": 1798323363.741, "dir": "in", "line": "{\"type\":\"hb\",\"seq\":8}"}
+{"t": 1798323364.141, "dir": "out", "line": "{\"op\": \"hb\", \"steer\": 0, \"fd\": 1}"}
+{"t": 1798323364.846, "dir": "in", "line": "{\"type\":\"hb\",\"seq\":9}"}
+{"t": 1798323365.247, "dir": "out", "line": "{\"op\": \"hb\", \"steer\": 0, \"fd\": 1}"}
+{"t": 1798323365.926, "dir": "in", "line": "{\"type\":\"hb\",\"seq\":10}"}
+{"t": 1798323366.327, "dir": "out", "line": "{\"op\": \"hb\", \"steer\": 0, \"fd\": 1}"}
+{"t": 1798323366.927, "dir": "in", "line": "{\"type\":\"hb\",\"seq\":11}"}
+{"t": 1798323367.327, "dir": "out", "line": "{\"op\": \"hb\", \"steer\": 0, \"fd\": 1}"}
+{"t": 1798323367.996, "dir": "in", "line": "{\"type\":\"hb\",\"seq\":12}"}
+{"t": 1798323368.397, "dir": "out", "line": "{\"op\": \"hb\", \"steer\": 0, \"fd\": 1}"}
+{"t": 1798323369.072, "dir": "in", "line": "{\"type\":\"hb\",\"seq\":13}"}
+{"t": 1798323369.473, "dir": "out", "line": "{\"op\": \"hb\", \"steer\": 0, \"fd\": 1}"}

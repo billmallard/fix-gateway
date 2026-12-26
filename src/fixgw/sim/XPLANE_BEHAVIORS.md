@@ -657,7 +657,7 @@ Unless an entry says otherwise:
 - **Reference:** not applicable.
 - **Consequence:** the hazard is a stuck command, as with `override_gps` (XPB-030). The writer must clear the flag when its command goes old and when it stops, and only something inside the sim can clear it after the gateway dies. X-Plane's own mode annunciation must not be read as the flown mode while the flag is set.
 - **Not tested:** longer than 20 s; the roll flag; what clears the flag across an X-Plane flight reset.
-- **Relied on by:** nothing yet (ATTSEAM1, fix-gateway#757).
+- **Relied on by:** the `xplane_inner` plugin (ATTX1, fix-gateway#771), which clears the override when its command goes old and when it stops; and the in-sim plugin, xplane-fpl-bridge 0.3.0, which turns X-Plane's servos off and clears it when the gateway that set it goes silent (ATTWDOG1, fix-gateway#773).
 
 ### XPB-036
 

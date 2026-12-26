@@ -32,9 +32,16 @@ director off, on ``DISENG``; when ``ILCMD`` stops for ``COMMAND_LOSS_S`` or
 ``ATT`` for ``ATT_LOSS_S`` ("Commands stopped"); when X-Plane stops
 answering; when X-Plane's servos drop by themselves; and when the plugin
 stops. X-Plane does not take a written command back by itself (XPB-035), so
-a gateway that dies engaged leaves the last pitch and bank flying until
-someone in the sim disconnects: only something inside X-Plane can clear the
-override then. **Simulators only.**
+a gateway that dies engaged would leave the last pitch and bank flying: only
+something inside X-Plane can clear the override then. That is the in-sim
+plugin, xplane-fpl-bridge 0.3.0 or later, over the ``xplane`` plugin's
+crossfill link (ATTWDOG1): its heartbeat says ``fd`` 1 while
+``fd_override`` is true here, and the plugin turns X-Plane's servos off and
+clears the override when the link drops or goes quiet for 2 s. With no
+crossfill link (no ``crossfill:`` block, or ``XFILL`` 0, which drops the
+link), or an older plugin, a dead gateway still leaves X-Plane
+flying the last command until someone in the sim disconnects. **Simulators
+only.**
 
 What it proves and what it does not: the guidance computer's modes and laws
 fly the airplane; the attitude loop and the trim are X-Plane's, not ours.
@@ -187,6 +194,14 @@ class XplaneInner(InnerLoop):
         self.clear = CLEAR_CYCLES   # a restart clears an override left set
         self.dropped = ""           # why it last let go, until the next ENG
         self._open()
+
+    @property
+    def fd_override(self):
+        """True while this inner loop sets X-Plane's flight director override
+        (from ENG until it lets go). The ``xplane`` plugin's crossfill link
+        reads it off the holder of the inner-loop keys for the in-sim
+        plugin's watchdog (ATTWDOG1)."""
+        return self.want
 
     # ------------------------------------------------------------------
     # The requests

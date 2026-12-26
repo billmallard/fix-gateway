@@ -1,0 +1,6 @@
+# @XP@ is filled in by attw.py.
+xplane_inner:
+  load: XPLANE_INNER
+  module: fixgw.plugins.xplane.inner
+  ipaddress: @XP@
+  port: 49000

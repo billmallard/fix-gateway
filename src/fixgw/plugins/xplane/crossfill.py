@@ -87,7 +87,13 @@ back.  Nothing is half-sent.
   the ``steer`` adapter holds X-Plane's ``override_gps``.  If the link then
   drops or goes silent, the plugin clears the flag, so a dead gateway does
   not leave X-Plane's autopilot flying a frozen needle.  An older plugin is
-  sent none: it would answer each one ``unknown_op``.
+  sent none: it would answer each one ``unknown_op``.  The heartbeat also
+  says ``fd`` 1 while the ``xplane_inner`` plugin holds X-Plane's flight
+  director override (ATTWDOG1, AER-9097): a plugin whose hello offers
+  ``watchdog_fd`` (0.3.0 and later) then turns X-Plane's servos off and
+  clears the override on the same loss.  With an older plugin that is
+  logged once per link, since a dead gateway would leave X-Plane flying the
+  last pitch and bank (XPB-035).
 
 The adapter is the one writer of ``XFSTAT``, ``XFMSG`` and the ``XFPL``
 block.  ``XFILL`` is the pilot's switch (0 off, 1 send, 2 both ways).  The
@@ -103,6 +109,8 @@ import threading
 import time
 
 from fixgw import geo
+from fixgw.autopilot import holder_of
+from fixgw.inner_loop import INNER_LOOP_KEYS
 from fixgw.plugins.fpl_exchange import fpl
 
 PORT = 49820
@@ -208,6 +216,12 @@ IMPORT_LOAD_S = 5.0
 EDIT_LOST = "XP EDIT LOST"
 NOT_TAKEN = "XP NOT TAKEN"
 EDIT_REFUSED = "XP EDIT REFUSED"
+
+
+def _inner_loop_holds_fd():
+    """True while the holder of the inner-loop keys says it sets X-Plane's
+    flight director override (the xplane_inner plugin, ATTWDOG1)."""
+    return bool(getattr(holder_of(INNER_LOOP_KEYS), "fd_override", False))
 
 
 class Refused(Exception):
@@ -932,6 +946,9 @@ class Crossfill:
         # True while X-Plane's autopilot flies our needle; the plugin wires
         # in the steer adapter's (XPSTEER2).
         self.steering = lambda: False
+        # True while X-Plane's servos fly the guidance computer's attitude
+        # through the flight director override (ATTWDOG1).
+        self.fd_override = _inner_loop_holds_fd
         if self.enabled and self._follow_keys_present():
             self.follow = Follow(self, config.get("follow_window_s", FOLLOW_WINDOW_S))
         self.raw_log = None
@@ -999,6 +1016,8 @@ class Crossfill:
         self.last_rx = 0.0
         self.hb_due = 0.0        # our next heartbeat (XPSTEER2) ...
         self.hb_steer = None     # ... and the steer it last said
+        self.hb_fd = None        # ... and the fd (ATTWDOG1)
+        self.fd_unwatched = False  # said once a link: the plugin cannot clear it
         self.sent = None         # the Expected of the last good push
         self.held = False        # a send waits for the ground (FPLX5a)
         self.take = None         # X-Plane's plan on the XFPL block, unanswered
@@ -1531,15 +1550,23 @@ class Crossfill:
         self._follow(now)
 
     def _heartbeat(self, now):
-        """Tell a plugin with a steering watchdog whether we steer (XPSTEER2)."""
+        """Tell a plugin with a steering watchdog whether we steer (XPSTEER2)
+        and whether we hold the flight director override (ATTWDOG1)."""
         if self.hello is None or "watchdog_ms" not in self.hello:
             return
         steer = 1 if self.steering() else 0
-        if steer == self.hb_steer and now < self.hb_due:
+        fd = 1 if self.fd_override() else 0
+        if fd and not self.hello.get("watchdog_fd") and not self.fd_unwatched:
+            self.fd_unwatched = True
+            self.log.warning(
+                "xplane: crossfill: plugin %s does not watch the flight director "
+                "override (0.3.0 does): a gateway that dies now leaves X-Plane "
+                "flying the last pitch and bank", self.hello.get("plugin", "?"))
+        if (steer, fd) == (self.hb_steer, self.hb_fd) and now < self.hb_due:
             return
-        self.hb_steer = steer
+        self.hb_steer, self.hb_fd = steer, fd
         self.hb_due = now + HB_S
-        self.send({"op": "hb", "steer": steer})
+        self.send({"op": "hb", "steer": steer, "fd": fd})
 
     # --- the active leg (FPLX5) -------------------------------------------------
     def _follow(self, now):
