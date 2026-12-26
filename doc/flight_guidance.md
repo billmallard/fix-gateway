@@ -5,6 +5,9 @@ Design only. Nothing here is built, and no key named here exists yet unless the 
 **Safety and Compliance reviewed** section 9 (disconnect and failsafe) and the FHA rows in section 14
 (AER-8414, 2026-12-18, on fix-gateway#616). Its findings F1 to F12 are folded in, each marked
 "review F<n>" where it changed the text, and the provisional severities in section 14 are its.
+**Amended** by ATTSEAM1 (AER-9084, fix-gateway#757, 2026-12-26): the attitude level of decision D9,
+in sections 3.6 and 9.11, with rows in 7.2, 13, 14 and 15. Architecture, Safety and Compliance and
+AERO review it on its PR.
 **Informed by:** the AFC8 and AFC8b spike (`makerplane/briefs/afc8_arduplane_sitl_xplane_spike.md`
 in maos-workspace), the control-head plan (`makerplane/briefs/autopilot_control_head_plan.md`,
 sections 3, 5.6a and 5.7, Bill's rulings D1-D7), crew alerting section 10
@@ -242,40 +245,152 @@ logic, the FMA or the flight director. It is made concrete from the first build 
 - A CI check fails if anything under `plugins/guidance/` imports `pymavlink` or names a MAVLink
   command, an ArduPilot mode or an ArduPilot parameter.
 
-### 3.6 The attitude level (ATTX1; decision D9)
+### 3.6 The attitude level (decision D9; ATTX1 built, ATTSEAM1 the record)
 
-Bill ruled on 2026-12-26 that the seam moves from targets to commanded pitch and bank, with room
-for an optional throttle channel later (D9). ATTX1 is the first slice of it, and ATTSEAM1
-(fix-gateway#757) is the design record that settles the rest. Until that record lands, this
-section says what is built, and no more.
+Bill ruled on 2026-12-26 that the seam moves from targets to commanded pitch and bank, "and leave
+room for future optional throttle control" (D9). D1's principle stands: the boundary is carried on
+the bus. ATTX1 (fix-gateway#771) built and flew a first slice: `ATT <pitch> <bank>` on `ILCMD`,
+flown by X-Plane's servos (`doc/evidence/attx1/`). This section is the design ATTSEAM1
+(fix-gateway#757) records for the rest. **Nothing below beyond ATTX1 is built**, and the keys it
+names wait for Bill's FIX-key ruling (D10). Background: maos-workspace
+`makerplane/briefs/autopilot_attitude_seam.md`.
 
-- **One more request, `ATT <pitch> <bank>`** (deg, nose up and right wing down positive), on the
-  existing `ILCMD` line. No key is added. An inner loop that can fly it says `ATT` in `ILCAPS`.
-- **The guidance computer sends it every 10 Hz cycle while engaged**, to an inner loop that
-  offers it and to no other. It is the flight director's command (section 5): the same laws, so
-  the bars and the autopilot are one law. The vertical law takes no throttle: pitch flies the
-  path, and the pilot owns the speed, with section 9.7's protection acting through the same
-  command.
-- **The targets still go**, and the inner loop still echoes them on `ILLAT` and `ILVERT`, so the
-  mode shown is still the mode taken (section 7.1). An attitude-level inner loop does not fly
-  them. They tell it what the command is for; ATTSEAM1 decides whether it also bounds the
-  command by them.
-- **Command loss.** An inner loop flying `ATT` that hears none for 1 s lets go, "Commands
-  stopped", and the guidance computer shows an automatic disconnect. With no command to send (an
-  input lost, no `TAS`) the guidance computer sends none: that is the same path, on purpose.
-- **What moved** (for Safety and Compliance, section 9). A target-level inner loop given
-  `VS -500 6000` does not descend through 6,000 ft even if the guidance computer goes wrong
-  afterward. An attitude-level one flies the pitch it is sent until the monitors act or the
-  command stops. ATTX1 is flown on simulators only, behind the sim-only gate of section 9.10,
-  before that review.
-- **The first implementation is X-Plane** (`src/fixgw/plugins/xplane/inner.py`, the
-  `xplane_inner` plugin): X-Plane's own servos fly the command through its flight director
-  override, and its trim runs (XPB-034 to XPB-037, `doc/evidence/attprobe1/`). It proves the
-  guidance computer's modes and laws with no ArduPlane in the path. It does not prove an
-  attitude loop of ours: that is the rescoped ILOOP2 (fix-gateway#721).
-- **ArduPlane stays a target-level inner loop** until it is given the attitude request too
-  (its GUIDED mode takes one; read in its source, not flown). The SITL bench is parked, not
-  deleted (Bill, 2026-12-26).
+**Who owns what.** One set of flight-path laws, in the guidance computer.
+
+| | Target level (today's interface) | Attitude level (the default from D9) |
+|---|---|---|
+| Guidance computer | modes, arming, captures, monitors; sends targets | the same, plus the flight-path law: each mode to a commanded pitch and bank (3.6.4) |
+| Inner loop (the provider) | target to attitude to surface, its limits, trim | commanded attitude to surface, its limits, its bounds (9.11), trim |
+
+#### 3.6.1 The command: separate float keys, at 10 Hz
+
+The attitude command moves from the `ATT` line to one float key per axis, `ILPCMD` (pitch) and
+`ILRCMD` (bank), tol 300 ms, written by the guidance computer only. `ILTCMD` (throttle) and
+`ILYCMD` (yaw) are reserved, and the inner loop reports the axes it is flying on `ILAXES`.
+`ILCMD` keeps the events: `ENG`, `DISENG` and the targets. The table is in
+`doc/inner_loop_keys.md`, "The attitude keys".
+
+Why separate floats and not one line with named fields (`ATT P=-2.5 B=12.0`):
+
+- **The command is a stream; `ILCMD` carries events.** A tol-0 line has no age of its own, so
+  ATTX1 times it in each provider (`ATT_LOSS_S`). A float with a tol goes old in the database, and
+  every reader (the provider, the monitors, a recorder) sees the same age.
+- **CAN-FIX.** D1 exists so that the inner loop can be a box on CAN-FIX (ILOOP6). A float is one
+  CAN-FIX frame. Text goes four characters to a frame (the Flight ID, CHAR[4] over two indexes:
+  `src/fixgw/plugins/canfix/xpdr.py`), so an `ATT` line is five frames, at 10 Hz.
+- **Room for an axis.** Throttle or yaw is one more key. A provider that does not know it never
+  reads it, and no grammar changes.
+- **The cost** is three keys for Bill's ruling, and pitch and bank arriving as two writes. They are
+  written in the same cycle, so a provider sees at worst one cycle's skew, 0.1 s.
+
+**Rate and age.** The guidance computer writes both keys every 10 Hz law cycle while engaged or
+engaging, and only from a cycle whose laws ran on fresh inputs. A provider flies the newest value.
+At tol (0.3 s, three cycles missed) the value is old: it flies the last one and says so on
+`ILMSG`. At `ATT_LOSS_S` (1.0 s, unchanged) it lets go, "Commands stopped". **So the worst-case age
+of a command flown is 1.0 s**, the same as the clutch driver's timeout (9.5). With no command to
+give (an input lost, no `TAS`), the guidance computer writes none, and the provider lets go: that
+is the same path on purpose.
+
+**Where each loop runs, and the budget.** The flight-path loop closes in about 1.5 s, a crossover
+near 0.66 rad/s (`doc/own_inner_loop.md` step 2, AERO 6), so a 0.3 s sensor-to-command delay costs
+it about 11 deg of its 73 deg phase margin. It may run in the gateway at 10 Hz, over a bus with
+under 50 ms of latency. The attitude loop (pitch to elevator, about 1 s, critically damped) needs
+50 Hz and a fixed step: it runs in the provider and never crosses the bus. A guidance computer
+that cannot hold 10 Hz writes no command.
+
+#### 3.6.2 Room for throttle and yaw
+
+Throttle (`ILTCMD`) and yaw (`ILYCMD`) are named and reserved. Each would have a word of its own in
+`ILCAPS` (3.6.3), an engaged state of its own in `ILAXES`, and `ENG T` and `DISENG T` of its own on
+`ILCMD`. **`ENG` alone engages pitch and roll only**. A provider that flies pitch and roll is
+complete. What `ILTCMD` carries (a lever position, or a speed for a provider with its own energy
+law) is for the item that builds it. **No law in the guidance computer may assume a throttle**:
+every mode is complete in the left column below, and an autothrottle only adds the right one.
+
+| Mode | The pilot's throttle (today) | An autothrottle (reserved) |
+|---|---|---|
+| VS, capture | Pitch flies the rate. Speed is the pilot's. FGCSPD bounds the rate through pitch (9.7) | Pitch flies the rate; throttle holds the speed |
+| ALT | Pitch holds the altitude. At too little power FGCSPD gives up height to hold the minimum speed | Pitch holds the altitude; throttle holds the speed |
+| IAS (not built; ILOOP5) | Pitch holds the speed. The power is what the pilot set | Pitch holds the speed; throttle goes to a set climb or descent power |
+| LVL | Pitch to `VS 0`, then `ALT`. The power is the pilot's | The same pitch; throttle holds the speed at engage, inside FGCSPD's limits |
+| ROL, HDG, NAV | No throttle | No throttle |
+| Throttle axis lost | | `T` leaves `ILAXES`. The mode stays on, flown as the left column, with a caution. Pitch and roll stay engaged |
+
+#### 3.6.3 Provider levels, per axis, in `ILCAPS`
+
+`ILCAPS` stays a comma-separated list. ATTX1's `ATT` word splits into one word per axis and level:
+
+| Level | Words | What the provider takes | Examples |
+|---|---|---|---|
+| Attitude (the default) | `PATT`, `RATT` | `ILPCMD`, `ILRCMD` | X-Plane's flight director entry (`xplane_inner`); ArduPlane in GUIDED through `SET_ATTITUDE_TARGET`; our own core (ILOOP2) |
+| Servo | `PSRV`, `RSRV` | a surface command: no key is minted | X-Plane's servo entry (XPB-036); a CAN-FIX smart servo |
+| Whole autopilot | `HDG`, `TRK` (roll); `ALT`, `VS`, `IAS` (pitch) | the targets on `ILCMD`, as today | ArduPlane through the MAVLink role today |
+| Reserved | `TATT`, `YATT` | `ILTCMD`, `ILYCMD` | none |
+
+- **The guidance computer picks per axis at engage**: attitude when offered, else the whole
+  autopilot. It never drives a servo-level provider: the attitude loop needs 50 Hz (3.6.1) and is
+  not in the gateway. A servo-only provider needs our core in front of it, and declaring `PSRV`
+  is how it says so. With neither level on an axis, the modes that need that axis leave `APCAPS`.
+- **The level is fixed while engaged.** A change of provider (another holder of the `IL*` claim)
+  or of the level offered on an engaged axis is an `AUTO` disconnect, "Inner loop changed". It is
+  never a hand-over mid-flight: the laws flying the airplane would change under the pilot.
+- **The pilot is told when the provider's laws fly a path.** At target level the guidance
+  computer logs it and puts it on its status. A cockpit indication is a look for Bill; none is
+  proposed for the simulator slices.
+- **The targets still go at both levels**, at 2 Hz, and are still echoed on `ILLAT` and `ILVERT`.
+  At attitude level the provider does not fly them: it holds them as its bounds (9.11).
+
+#### 3.6.4 The flight-path law in the guidance computer
+
+With an attitude-level provider engaged, each mode is a pitch and a bank from the laws the flight
+director already has (`plugins/guidance/laws.py`). **The bars and the autopilot fly one command.**
+`FDPITCH` and `FDROLL` stay `ILPITCH` and `ILROLL` (section 5), which at this level are the
+command as the provider flies it, after its own limits.
+
+| Mode | Pitch | Bank |
+|---|---|---|
+| VS | `fd_pitch` toward `VSSEL`, in flight-path terms, with the integral ATTLAW1 adds | |
+| capture | `capture_rate` (4.4), then the VS law, with tau from the provider's lag (ATTLAW1) | |
+| ALT | `rate_to_fly`: the height to go over tau, at most 1,000 fpm, then the VS law | |
+| LVL | `VS 0`, then `ALT`; the recovery's unload-roll-pull order (ATTLAW2) | to 0 at the full roll rate |
+| HDG, TRK | | `fd_roll` on the heading or track error, clamped to the bank limit, at ROLLIN2's roll rate |
+| NAV | | `nav_track` (4.5) as a track, then as TRK |
+
+Everything section 4 says of a mode, its arming, its capture and its refusals holds. What moves
+into the guidance computer with steps 1 and 2 of `doc/own_inner_loop.md` is its protections too:
+every anti-windup clamp, the ALT entry clamp, and the check that air data responds to pitch (that
+document's section 4, "Air data is checked"). With the provider flying the commanded pitch, a
+frozen static port is chased by **our** law. ATTLAW2 carries them.
+
+#### 3.6.5 The providers
+
+| Provider | Level | State |
+|---|---|---|
+| X-Plane (`xplane_inner`) | attitude, both axes | **Built** (ATTX1). The flight director entry with X-Plane's servos on; its trim runs (XPB-034 to XPB-037). It moves to the float keys with ATTKEYS1. A gateway that dies engaged leaves X-Plane flying the last command (XPB-035): ATTWDOG1 (fix-gateway#773) |
+| The stand-in (`tests/standin_inner_loop.py`) | attitude and target | ATTX1's `AttitudeFlown` flies attitude in the tests; ATTKEYS1 gives the stand-in both levels, so every mode test runs at each. ATTSIM1 (#774) adds a model with a speed |
+| ArduPlane (the MAVLink role) | target today; attitude with ATTAP1 | In GUIDED, `SET_ATTITUDE_TARGET` sets the roll and pitch ArduPlane flies and skips TECS's pitch. Read in `ArduPlane/mode_guided.cpp` (master at e99d668c), not flown: each axis falls back to ArduPlane's own GUIDED navigation `GUIDED_TIMEOUT` after the last message, 3 s by default. Our 1 s loss release (MANUAL) comes first. Refusing a throttle output, frozen decision (f), still holds |
+| Our own core (ILOOP2) | attitude, both axes | Step 3 only (`doc/own_inner_loop.md`, "Rescoped by ATTSEAM1"), through X-Plane's servo entry with the pilot's yoke live |
+
+#### 3.6.6 The `xplane` plugin's jobs, selected apart
+
+Four jobs, and **a change of autopilot provider touches only the fourth**: (1) sensors, the
+`datarefs:` rows; (2) panel sync, the seven dials both ways, which is the `autopilot:` block with
+`commands: false` (XPSYNC1, #752, open), on in every bench position (XPSYNC2 for `attitude`); (3) radios
+and navigator, the `nav`, `com`, `adf`, `xpdr`, `audio`, `steer` and `crossfill` blocks; (4) the
+provider, one of X-Plane's own autopilot (`commands: true`, the bench's `xplane`), X-Plane's servos
+as our inner loop (`xplane_inner`, `attitude`), or neither (`ours`). The claims of section 8 keep
+it to one, and the bench switch writes only job 4's lines. The pegged VOR needle of 2026-12-25 was
+job 4 switching job 2 off. XPSYNC2's guard, that X-Plane's own dials cannot move the airplane under
+the flight director override, is the check that job 2 is safe beside `xplane_inner`.
+
+#### 3.6.7 The bench
+
+- **Bill flies `attitude` by default**: our modes and laws, X-Plane's servos and trim. When our
+  own core exists (ILOOP2), it is a fourth position, `core`.
+- **`ours` (ArduPlane SITL) is parked, not deleted** (Bill, 2026-12-26). It is kept for: the
+  software twin of a flight controller, for FGCDISC's bench; FGCCI's CI gate, which runs both
+  levels once ATTAP1 lands; and the like-for-like comparison of ILOOP2 at the same seam
+  (`doc/own_inner_loop.md` section 8). It goes only if Bill rules ArduPlane out as a provider.
 
 ## 4. The modes
 
@@ -603,6 +718,7 @@ of AC 23.1311-1C para 8.3.2. Two rules follow:
 | vertical speed | within 30% or 200 fpm of the target (the larger) after 15 s | outside that for 10 s, or the wrong sign for 5 s |
 | altitude hold | within 100 ft | more than 200 ft off for 5 s |
 | any | the inner loop's commanded attitude within 5 deg of the FD law's (section 5; built in FGCFD) | more than 10 deg apart for 3 s |
+| attitude level: the command (ATTSEAM1, 9.11) | pitch and bank flown within 5 deg of `ILPCMD` and `ILRCMD`; the row above compares one law with itself and is not judged | more than 5 deg apart for 3 s |
 
 The windows come from AFC8b: steady banks within 0.7 deg of the command, VS within 5% climbing and
 14% descending with a scatter of about 72 fpm, altitude within 1.1 m in a hold, a 5.8 s lag. All
@@ -954,6 +1070,53 @@ driving it:
 Until that row is done, the guidance computer drives SITL and simulators only, and its
 `connections/guidance.yaml` says so in its header.
 
+### 9.11 What moves at the attitude level, and what replaces it (ATTSEAM1)
+
+**The property that moves.** At target level, a provider sent `VS -500 6000` does not descend
+through 6,000 ft even if the guidance computer goes wrong afterward: the limit rides in the
+target, and the provider's own law honours it (4.4). At attitude level the provider flies the
+pitch it is sent. A wrong law, a frozen input or a stuck value is followed through `ALTSEL`
+until something else acts. Two more checks go with it:
+
+- **Section 7.2's last row is empty.** It compared the inner loop's commanded attitude with the FD
+  law's, so that one of two laws being wrong would show. At attitude level they are the same law.
+- **The bars no longer cross-check the autopilot.** A wrong law moves both together (AP-5).
+
+**What replaces it**, in four parts. None is a law in the provider.
+
+1. **Bounds inside the provider, from the targets it is still sent** (3.6.3). It holds the
+   vertical target's limit altitude (`VS r a`, `ALT a`) and the lateral target's bank limit. The
+   airplane **more than 100 ft past a `VS` limit, or 200 ft from an `ALT` target** (the hold
+   row's mistrack, 7.2), still moving away, is an `AUTO` disconnect, "Past selected altitude",
+   on the provider's own air data. Both numbers are proposals for D5. A
+   bank command over the limit plus 5 deg is clipped to it, and `ILROLL` shows the clip. LVL's
+   target carries a 60 deg limit, so the recovery is never clipped. The bound is in the shared
+   `fixgw.inner_loop.InnerLoop`, so every provider has it, with the datum of 3.1.
+2. **Limits inside the provider that trust no command**: pitch -10 to +15 deg, a load factor
+   within 0.2 g of the turn's own, and +0.5 g only in its state-keyed recovery
+   (`doc/own_inner_loop.md` section 4). A step in the command is slewed, so a wrong command moves
+   the airplane no faster than a normal manoeuvre, and the monitors have time. X-Plane's
+   provider applies the same limits to what it writes.
+3. **Command loss, unchanged in its outcome.** No command for 1.0 s lets go (3.6.1). The clutch
+   driver's two streams still release in hardware (9.5). In a simulator a dead gateway is
+   ATTWDOG1's.
+4. **The monitors, re-aimed.** The response monitor gains an attitude row, replacing the empty
+   one: pitch or bank flown more than 5 deg from the command for 3 s is `AP MISTRACK` (ATTX1
+   flew within 0.2 deg on average, standard deviation 1.3 deg). The envelope monitor (9.6 item 3)
+   and the attitude comparison (item 2) are unchanged. The altitude-hold and VS rows (7.2) now
+   judge our law, not the provider's.
+
+**What is left, for Safety and Compliance.** A wrong law that stays inside the bounds and the
+limits, and close enough to the mode's response that no row trips, is flown. That is AP-2's
+"guidance computer bug" with the provider's law no longer between it and the surface. It is
+bounded in altitude by item 1 and in rate by item 2, and nothing more.
+
+**The simulator exemption.** ATTX1 lets a provider that declares itself a simulator's
+(`SIMULATOR = True`) skip the "Monitor not independent" refusal (7.2), because there the airplane,
+its servos and the sensors are one program. Claude made that change; Bill did not rule it.
+ATTKEYS1 ties it to the register: the exemption holds only for a holder that is a `sim` writer of
+the `IL*` keys in `writers.yaml`, so no provider that can drive a servo can claim it.
+
 ## 10. ArduPilot: its code of conduct, and its licence
 
 - **The code of conduct.** `CODE_OF_CONDUCT.md` in ArduPilot/ardupilot (Rev 1.0, 2 January 2018;
@@ -1067,7 +1230,12 @@ SITLNAV1, FGCMON, FGCFD, FGCSPD, FGCDISC; FGCSRC after SITLNAV1.
 | **FGCFD** | S | The flight director alone: FD on with the autopilot off, commands from our own laws; the autopilot engaging into the FD's modes; `FD` into `APCAPS` | `FDENG` becomes independent of `APENG`; no new key | SITLAP1 |
 | **FGCSPD** (fix-gateway#623) | M | Under- and over-speed protection in VS, capture, IAS, ALT and LVL, from the configured V-speeds, cross-checked against groundspeed with wind or `AOA`, and annunciation only when they disagree (section 9.7) | Reads the V-speed configuration keys, `GS`, `WINDSPD`, `WINDDIR` and `AOA`; new CAS entries from one new key, `APSPD` | THR0, FGCMON |
 | **FGCDISC** | M | The bench gate of section 9.10 on AFC6b's bench servo: the clutch driver's two-stream release (9.5), the clutch-power sense (9.8), the out-of-trim answer D8 picks (9.9), the fail-to-release relay (9.2), and the preflight test (9.3) | Hardware on the agents' bench. Probably two keys: the clutch-power sense and the guidance heartbeat, if it goes over the bus rather than a line; each needs a 9.1 block and Bill's FIX-key ruling | AFC6b (fix-gateway#372), FGCMON |
-| **ILOOP2 to ILOOP6** | | Our own inner loop (D7): `doc/own_inner_loop.md` section 9 lists the items | | ILOOP1 |
+| **ILOOP2 to ILOOP6** | | Our own inner loop (D7): `doc/own_inner_loop.md` section 9 lists the items, as rescoped by ATTSEAM1 | | ILOOP1, ATTSEAM1 |
+| **ATTKEYS1** | M | The attitude keys (3.6.1) and `ILCAPS`'s per-axis words (3.6.3); `ENG`/`DISENG` per axis; the level picked at engage, and the disconnect on a change; the bounds of 9.11 item 1 in `InnerLoop`; the attitude mistrack row (9.11 item 4); the stand-in at both levels; `xplane_inner` moved to the keys and `ATT` retired from `ILCMD`; the simulator exemption tied to the register | Three new keys (`ILPCMD`, `ILRCMD`, `ILAXES`) and two reserved, each one writer, with a roadmap 9.1 amendment (Architecture, ORG-019) | D10, ATTSEAM1 |
+| **ATTLAW1** (fix-gateway#772) | M | The vertical law tuned through an attitude loop: the rate held while the speed changes, a large error settling, the capture's lag per provider, the bank's margin | Inside `laws.py`; no key | ATTX1 |
+| **ATTLAW2** | M | Steps 1 and 2's protections into the guidance computer (3.6.4): every anti-windup clamp, the ALT entry clamp, the air-data response check, the recovery's unload-roll-pull order and its 0.5 g | Inside the guidance plugin; no key | ATTLAW1, ATTKEYS1 |
+| **ATTAP1** | M | ArduPlane as an attitude provider: `SET_ATTITUDE_TARGET` in GUIDED from the MAVLink role, its `GUIDED_TIMEOUT` fallback confirmed in SITL, the 9.11 limits, FGCCI at both levels (the descent after a hold is expected to pass at attitude level) | The MAVLink role offers `PATT,RATT`; no key | ATTKEYS1 |
+| **ATTWDOG1** (#773), **ATTSIM1** (#774), **XPSYNC2** | S, M, S | A dead gateway in the sim (3.6.5); a fast model in CI; panel sync in `attitude` (3.6.6) | Drafted; no key | ATTX1 |
 | **FGCSRC** | S | Retire AFC7's direct state writing once the guidance computer flies SITLAP1 and SITLNAV1 (D6), or keep it as a standalone drone-mode source | Removes `mavlink` from the `AP*` writers; the register's exclusive entry goes | SITLNAV1, D6 |
 
 ## 14. FHA rows for Safety and Compliance
@@ -1086,16 +1254,20 @@ disengage with A/P disconnect switch" (page A1-7).
 |---|---|---|---|---|
 | AP-1 | Loss of the autopilot, annunciated | Guidance computer stopped, inner loop or link lost, gateway hang | Min, with a visual and aural warning (APDISC1's tone; AC 25.1329-1C para 27b(2)) | `AP LINK LOST` (crew alerting 10); `AUTO` disconnect; the clutch driver's release (9.5) |
 | AP-1u | Loss of the autopilot, not annunciated | Disengaged with the alert never set; the FMA off the screen; **a hardware release the software does not see** (master switch, level 2, a relay, a wiring fault) | Maj | APDISC1's latch from the source; the FMA is required (plan 5.5); the engaged state from clutch power (9.8) |
-| AP-2 | Uncommanded or wrong control: hardover, turn the wrong way, runaway pitch, a request echoed but not flown | Guidance computer bug; inner loop fault; a wrong attitude estimate in the inner loop; **the flight controller also the EFIS's AHRS**, so no monitor is independent; servo sense reversed at installation; LVL failing to recover | Haz; Cat until limited authority is shown | Response monitor, attitude comparison, envelope monitor (9.6); the independence refusal (7.2); layers 1-3. Limited authority is credited only when FGCDISC shows the clutch breakaway force is within what a pilot can hold, and a hardover at that torque, from cruise and at Vne, is recoverable within the structural limits after a recognition time of at least 1 s (AC 25.1329-1C, page 77) |
+| AP-2 | Uncommanded or wrong control: hardover, turn the wrong way, runaway pitch, a request echoed but not flown | Guidance computer bug; inner loop fault; a wrong attitude estimate in the inner loop; **the flight controller also the EFIS's AHRS**, so no monitor is independent; servo sense reversed at installation; LVL failing to recover; **at attitude level, a wrong flight-path law flown with no provider law between it and the surface** (9.11) | Haz; Cat until limited authority is shown | Response monitor, attitude comparison, envelope monitor (9.6); at attitude level, the provider's bounds and limits and the attitude mistrack row (9.11); the independence refusal (7.2); layers 1-3. Limited authority is credited only when FGCDISC shows the clutch breakaway force is within what a pilot can hold, and a hardover at that torque, from cruise and at Vne, is recoverable within the structural limits after a recognition time of at least 1 s (AC 25.1329-1C, page 77) |
 | AP-3 | Unable to disengage with the disconnect switch | Relay or wiring fault; inner loop ignoring disengage | Min if the pilot can overcome the clutches in both axes and a disconnect is readily available in flight (the App. 1 note); otherwise as AP-2 | Master switch (9.3), credited only with its preflight test; overpowerable servos (9.4) |
 | AP-4 | FMA shows a mode not being flown | Annunciating a request; a stale state shown as current; **a new quorum leader commanding its own modes** | Maj (no App. 1 row; treated like a misleading guidance cue) | The head-asks rule; verification 7.1; stale removed (contract); a change of leader disengages (2) |
-| AP-5 | Flight director cue misleading | Bars from a stale or wrong command | Maj (App. 1, "Autopilot guidance or flight director cue on display") | Bars from the inner loop's own command; 1 s tol; FGCFD comparison |
+| AP-5 | Flight director cue misleading | Bars from a stale or wrong command; **at attitude level, a wrong law moving the bars and the autopilot together** (9.11) | Maj (App. 1, "Autopilot guidance or flight director cue on display") | Bars from the inner loop's own command; 1 s tol; FGCFD comparison, which at attitude level compares nothing; the pilot's raw data and the provider's altitude bound (9.11) |
 | AP-6 | Two guidance computers command at once | Network partition giving two quorum leaders (proposed GW-6) | As AP-2 | Leader-only commanding (section 2); GW-6 to close before two lanes fly servos |
 | AP-7 | Speed excursion while coupled | VS or capture at the wrong power with the pilot on the throttle; **ALT or LVL hold with too little power, or none, pitching up as the speed decays**; **a blocked pitot (ADS-1) fooling the protection**; NAV's bank floor adding load factor and induced drag at low speed (ALT or LVL hold at fixed power) | Haz; Cat until FGCSPD is tested | FGCSPD with its cross-check (9.7) in VS, the capture, IAS, ALT and LVL hold, supplementary to an independent stall warning (FHA A3). For the bank floor only: it opens only above k x Vs x sqrt(n), k >= 1.3, on the larger stated Vs, with IAS valid, which bounds its contribution to 1.75% of stall speed (SITLNAV1; AER-8655). Not credited against the other mechanisms |
-| AP-8 | Altitude bust | Capture law late for the airframe's lag; `ALTSEL` changed mid-capture; **a frozen `ALT` zeroing the datum offset** | Maj | Lag-led law, target never past `ALTSEL` (4.4); the filtered offset and its miscompare (3.1) |
+| AP-8 | Altitude bust | Capture law late for the airframe's lag; `ALTSEL` changed mid-capture; **a frozen `ALT` zeroing the datum offset**; **at attitude level, the target's limit no longer flown by the provider** | Maj | Lag-led law, target never past `ALTSEL` (4.4); the filtered offset and its miscompare (3.1); at attitude level, the provider's disconnect past the limit (9.11) |
 | AP-9 | Uncommanded engage | A replayed request after a restart; **the software path that re-closes the clutch relay** | Maj, provisional (overpowerable servos keep it there) | AFC9: the line on `APCMD` at start is never acted on; no relay close while the switch is held (9.2) |
 | AP-10 | Transient at an automatic release, from out-of-trim | A standing pitch force from a power change, released by level 1, level 2 or the envelope monitor | Haz until D8's answer is chosen and measured | Section 9.9; FGCDISC's stick-force measurement |
 | AP-12 | Autopilot engaged with its monitor lost (7.3) | An attitude or air-data input old or bad | Maj, provided the caution stays up as long as the condition | `AP MISTRACK` "Monitor lost"; the pilot as the remaining detection |
+
+ATTSEAM1 changes no severity. It adds the attitude-level mechanisms in bold to AP-2, AP-5 and AP-8,
+and its mitigations (9.11) are credited only with their tests in ATTKEYS1 and ATTLAW2. Safety and
+Compliance reviews both on fix-gateway#757's PR.
 
 There is no AP-11. Safety and Compliance listed the not-independent monitor as AP-11 only so it
 would not be lost, and asked for it to be folded into AP-2, where it now is.
@@ -1118,7 +1290,8 @@ card on that row's issue, with this section as the record.
 | D6 | Retire AFC7's direct state writing once the guidance computer flies both stages? | Yes: one live writer, and AFC7's drone modes reach the pilot through the guidance computer as foreign modes | FGCSRC |
 | D7 | Keep ArduPlane, or build our own inner loop? | **Ruled 2026-12-25: build our own now**, pitch first, simulator only, judged like for like against ArduPlane pitch-only (section 11, `doc/own_inner_loop.md`) | ILOOP1 (fix-gateway#720) |
 | D8 | How is out-of-trim at an automatic release handled: an auto-trim servo, out-of-trim sensing with an `AP TRIM` caution, or a stated unbounded transient for a first slice? | Out-of-trim sensing with the caution (9.9) | FGCDISC |
-| D9 | Move the inner-loop seam from targets to commanded pitch and bank? | **Ruled 2026-12-26: yes**, "and leave room for future optional throttle control" (Bill, in session). Section 3.6; the design record is ATTSEAM1 (fix-gateway#757) | ATTX1 (the first slice), ATTSEAM1 |
+| D9 | Move the inner-loop seam from targets to commanded pitch and bank? | **Ruled 2026-12-26: yes**, "and leave room for future optional throttle control" (Bill, in session). It amends D1's vocabulary, not its principle. Section 3.6; the design record is ATTSEAM1 (fix-gateway#757), with section 9.11 | ATTX1 (the first slice), ATTSEAM1 |
+| D10 | Mint `ILPCMD`, `ILRCMD` and `ILAXES`, and reserve `ILTCMD` and `ILYCMD`? (A FIX-key change) | Yes: the command is a stream with an age, one CAN-FIX frame per axis, and an axis is one more key (3.6.1) | ATTSEAM1, by card |
 
 The scope ruling the backlog item names (Bill deferred the guidance computer to its own brief) is
 this document.

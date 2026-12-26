@@ -1,7 +1,8 @@
 # The inner-loop keys (FGC1)
 
 The guidance computer flies the GA modes; an inner loop flies the targets it is
-given (`doc/flight_guidance.md` section 3). These keys are everything that passes
+given (`doc/flight_guidance.md` section 3), or, at the attitude level of decision
+D9, the pitch and bank it is given (section 3.6). These keys are everything that passes
 between them. Bill ruled that the boundary is carried on the bus (decision D1,
 fix-gateway#619, 2026-12-18), because the inner loop is a box: today ArduPlane on a
 serial link, later perhaps a microcontroller of our own on CAN-FIX.
@@ -67,6 +68,33 @@ The X-Plane inner loop (`xplane_inner`, `src/fixgw/plugins/xplane/inner.py`) is 
 offer it: `ILCAPS` `HDG,TRK,ALT,VS,ATT`, `ILDATUM` 0 (it holds no altitude), and `ILAROLL` and
 `ILAPITCH` from X-Plane's own attitude. The MAVLink role and the stand-in do not offer it, and
 are sent none.
+
+## The attitude keys (ATTSEAM1; proposed, not built)
+
+ATTSEAM1 (fix-gateway#757, `doc/flight_guidance.md` 3.6 and 9.11) moves the command off the `ATT`
+line into a float key per axis. **None of these keys exists until Bill rules D10**; ATTKEYS1
+builds them and retires `ATT`.
+
+| Key | Type | tol (ms) | Writer | Meaning |
+|---|---|---|---|---|
+| `ILPCMD` | float, deg, -30 to +30 | 300 | the guidance computer | The pitch to fly, nose up positive, as `PITCH`. Written every 10 Hz cycle while engaged or engaging, only from a cycle whose laws ran on fresh inputs |
+| `ILRCMD` | float, deg, -60 to +60 | 300 | the guidance computer | The bank to fly, right wing down positive, as `ROLL`. Written with `ILPCMD`, in the same cycle |
+| `ILAXES` | str | 1000 | the inner loop | The axes it is flying our command on now, comma-separated from `P,R,T,Y`, or `""` |
+| `ILTCMD`, `ILYCMD` | reserved | | | Throttle and yaw. Named so that no other key takes the names; not minted |
+
+On the existing keys: `ILCMD` keeps `ENG`, `DISENG` and the targets, which at attitude level are
+the provider's bounds (`doc/flight_guidance.md` 9.11); `ENG T` and `DISENG T` are reserved.
+`ILCAPS` gains `PATT`, `RATT` (attitude), `PSRV`, `RSRV` (servo, never driven by the guidance
+computer) and the reserved `TATT`, `YATT`; the target words keep their meaning, the whole-autopilot
+level, and `ATT` goes. `ILENG` is true only with `P` and `R` in `ILAXES`. `ILROLL` and `ILPITCH`
+are the command as flown, after the provider's limits, so a clip shows. A command older than its
+tol is flown as the last one, "Commands old" on `ILMSG`; at `ATT_LOSS_S` (1.0 s) the provider lets
+go, "Commands stopped": the worst-case age flown is 1.0 s.
+
+**Proposed amendment to the roadmap 9.1 block below**, for Architecture to land under ORG-019 after
+D10: add the three keys to the mint, each with its single writer; `ILCAPS`'s vocabulary as above;
+and a frozen decision (g): "The command is a float per axis with a tol, so its age is the
+database's; an axis is added as a key, never as a field in a line (D9, D10)".
 
 ## One writer each
 
