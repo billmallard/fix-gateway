@@ -1,0 +1,31 @@
+2026-12-26T22:15:24Z start pid 2863806 args {"dir": "/home/pyefis/bench-scratch/aer9097", "fgw": "/home/pyefis/bench-scratch/aer9097/fgw", "xp": "10.110.10.167", "xp_port": 49000, "rref_port": 49097, "gw_port": 3598, "bench_port": 3490, "bench": true, "throttle": true, "dry": false}
+2026-12-26T22:15:24Z bench initial {"XFILL": "2", "APENG": "False"}
+2026-12-26T22:15:24Z bench write XFILL 0 @wXFILL;0;00000
+2026-12-26T22:15:24Z STEP PASS ready: bench gateway off the bridge, X-Plane's servos off, no override {"bench_xfill": "0", "ov": 0.0, "ov_ptch": 0.0, "ov_roll": 0.0, "servos": 0.0}
+2026-12-26T22:15:24Z waiting for GO
+2026-12-26T22:15:35Z STEP PASS GO: flying {"ias": 125.04673767089844, "pitch": -19.89362335205078, "roll": 5.014814853668213}
+2026-12-26T22:15:35Z GATEWAY A pid 2864139 crossfill False
+2026-12-26T22:15:36Z ILCMD ENG @wILCMD;233241 ENG;00000
+2026-12-26T22:15:41Z STEP PASS A: engaged through xplane_inner (servos on, override set) {"ileng": "True", "servos": 1.0, "ov": 1.0, "fd_pitch": 3.0, "fd_roll": 12.0, "pitch": -0.5709102153778076, "roll": 13.266949653625488}
+2026-12-26T22:15:41Z EVENT A SIGKILL
+2026-12-26T22:15:56Z STEP PASS A: crossfill off, SIGKILL: the override and the servos stay on (the residual) {"cleared_after_s": null, "ov": 1.0, "ov_ptch": 0.0, "ov_roll": 0.0, "servos": 1.0, "ap_mode": 2.0, "pitch": 2.973977565765381, "roll": 12.002260208129883}
+2026-12-26T22:15:56Z GATEWAY A pid 2864139 gone, rc -9
+2026-12-26T22:15:56Z CMND sim/autopilot/servos_fdir_off
+2026-12-26T22:15:56Z EVENT A kit let go
+2026-12-26T22:16:01Z GATEWAY B pid 2864275 crossfill True
+2026-12-26T22:16:02Z ILCMD ENG @wILCMD;233287 ENG;00000
+2026-12-26T22:16:08Z STEP PASS B: engaged through xplane_inner (servos on, override set) {"ileng": "True", "servos": 1.0, "ov": 1.0, "fd_pitch": 3.0, "fd_roll": 12.0, "pitch": 2.872098445892334, "roll": 11.04178524017334}
+2026-12-26T22:16:08Z STEP PASS B: the plugin offers the flight director watchdog and hears hb fd 1 {"plugin": "0.3.0", "watchdog_ms": 2000, "watchdog_fd": 1, "hb_fd_seen": true}
+2026-12-26T22:16:09Z EVENT B SIGSTOP
+2026-12-26T22:16:11Z EVENT B override and servos off
+2026-12-26T22:16:24Z STEP PASS B: SIGSTOP: the override and the servos off within 2.5 s {"cleared_after_s": 1.65, "ov": 0.0, "ov_ptch": 0.0, "ov_roll": 0.0, "servos": 0.0, "ap_mode": 0.0, "pitch": -4.176145076751709, "roll": 32.00325012207031}
+2026-12-26T22:16:24Z GATEWAY B pid 2864275 gone, rc -9
+2026-12-26T22:16:29Z GATEWAY C pid 2864522 crossfill True
+2026-12-26T22:16:30Z ILCMD ENG @wILCMD;233359 ENG;00000
+2026-12-26T22:16:36Z STEP PASS C: engaged through xplane_inner (servos on, override set) {"ileng": "True", "servos": 1.0, "ov": 1.0, "fd_pitch": 3.0, "fd_roll": 12.0, "pitch": 2.3551273345947266, "roll": 8.550500869750977}
+2026-12-26T22:16:36Z STEP PASS C: the plugin offers the flight director watchdog and hears hb fd 1 {"plugin": "0.3.0", "watchdog_ms": 2000, "watchdog_fd": 1, "hb_fd_seen": true}
+2026-12-26T22:16:38Z EVENT C SIGKILL
+2026-12-26T22:16:38Z EVENT C override and servos off
+2026-12-26T22:16:53Z STEP PASS C: SIGKILL: the override and the servos off within 1.0 s {"cleared_after_s": 0.15, "ov": 0.0, "ov_ptch": 0.0, "ov_roll": 0.0, "servos": 0.0, "ap_mode": 0.0, "pitch": -7.33736515045166, "roll": 34.94062423706055}
+2026-12-26T22:16:53Z GATEWAY C pid 2864522 gone, rc -9
+2026-12-26T22:16:58Z done
