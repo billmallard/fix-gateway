@@ -94,6 +94,15 @@ start)
   phase B_wold1
   say "start done"
   ;;
+start-b)  # run 2: phase B only, nothing staged (another issue held the bench claim)
+  prov start-b
+  wait_live || exit 1
+  git -C ~/src/fix-gateway merge-base --is-ancestor $FIX HEAD || { say "B: checkout lacks WOLD1"; exit 1; }
+  flock -w 900 /tmp/pyefis-bench.lock sh -c "sudo -n systemctl restart fixgw.service"
+  say "B: fixgw restarted on $(git -C ~/src/fix-gateway rev-parse --short HEAD) (pyEfis left as it is)"
+  phase B_wold1
+  say "start-b done"
+  ;;
 stop)
   if [ -f "$D/STAGED" ]; then
     sh "$D/bench-deploy.sh" --restore=fix-gateway --owner AVIONICS --issue AER-8931 > "$D/deploy-down.log" 2>&1
