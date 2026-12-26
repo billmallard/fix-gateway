@@ -38,7 +38,8 @@ plugin, xplane-fpl-bridge 0.3.0 or later, over the ``xplane`` plugin's
 crossfill link (ATTWDOG1): its heartbeat says ``fd`` 1 while
 ``fd_override`` is true here, and the plugin turns X-Plane's servos off and
 clears the override when the link drops or goes quiet for 2 s. With no
-crossfill link, or an older plugin, a dead gateway still leaves X-Plane
+crossfill link (no ``crossfill:`` block, or ``XFILL`` 0, which drops the
+link), or an older plugin, a dead gateway still leaves X-Plane
 flying the last command until someone in the sim disconnects. **Simulators
 only.**
 

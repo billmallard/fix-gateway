@@ -11,8 +11,9 @@
 #
 # A gateway that dies engaged leaves X-Plane flying the last pitch and bank
 # (XPB-035), unless the in-sim plugin is xplane-fpl-bridge 0.3.0 or later and
-# the xplane plugin's crossfill: block is on: the plugin then turns the servos
-# off and clears the override within 2 s (ATTWDOG1). Otherwise disconnect in
+# the xplane plugin's crossfill link is up (its crossfill: block on and XFILL
+# not 0): the plugin then turns the servos off and clears the override within
+# 2 s (ATTWDOG1). Otherwise disconnect in
 # the sim, or restart the gateway, which clears the override at its start.
 # Off in the stock preferences (XPLANE_INNER: false).
 xplane_inner:
