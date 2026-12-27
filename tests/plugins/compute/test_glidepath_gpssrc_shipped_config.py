@@ -118,3 +118,41 @@ def test_glidepath_pair_is_selected_like_the_lateral_triple():
     # One writer each.
     for out in ("GPSGSI", "GPSGSV"):
         assert [f["output"] for f in _functions()].count(out) == 1
+
+
+def test_compute_starts_on_a_database_from_before_vnav2b(database, caplog):
+    # An install whose database/flightplan.yaml was edited keeps its old copy,
+    # while the unedited compute.yaml is refreshed: FPLGSI/FPLGSV are then
+    # select inputs the database lacks. compute must still start, the HSI
+    # selects after the glidepath pair must still be wired, and the internal
+    # plan's slot reads as before VNAV2b, 0 (Architecture on fix-gateway#790).
+    import logging
+
+    import fixgw.plugins.compute
+
+    items = vars(database)["__database"]
+    for key in ("FPLGSI", "FPLGSV"):
+        items.pop(key)
+    with open(COMPUTE_YAML) as f:
+        cc, meta = cfg.from_yaml(f.read(), metadata=True)
+    pl = fixgw.plugins.compute.Plugin("compute", cc["compute"], meta)
+    with caplog.at_level(logging.ERROR):
+        pl.start()
+    try:
+        db = database
+        db.write("NAVSRC", 2)
+        db.write("GPSSRC", 0)
+        _external_glidepath_active(db, 0.3)
+        assert db.read("GPSGSV")[0] == 0.0
+        assert db.read("GSV")[0] == 0.0
+        assert db.read("GSI")[0] == 0.0
+        db.write("FPLCDI", 0.4)
+        assert db.read("CDI")[0] == pytest.approx(0.4)    # a select after the pair is wired
+        db.write("NAV1GSI", -0.6)
+        db.write("NAVSRC", 0)
+        assert db.read("GSI")[0] == pytest.approx(-0.6)
+        errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+        assert any("FPLGSI" in m for m in errors)
+        assert any("FPLGSV" in m for m in errors)
+    finally:
+        pl.shutdown()
