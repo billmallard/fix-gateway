@@ -55,9 +55,9 @@ See "X-Plane as the inner loop" below.
 | `stall_k` | 1.3 | The stall margin both use: the floor's gate IAS >= k x Vs x sqrt(1/cos(bank)) (below 1.3 the floor is off), and the speed protection's minimum speed. `nav_floor_k`, its old name, still works |
 | `roll_rate_dps` | 5 | The roll command's rate in ROL, HDG and NAV, and at every mode change and capture between them (ROLLIN1, below). LVL is not limited. 0 sends each mode's target as it is, and the inner loop rolls at its own rate. The default is the top-level preference `roll_rate_dps` (`preferences.yaml`), which the flightplan engine's fly-by turn lead reads too, so the engine starts the turn early by the roll-in this rate takes (ROLLIN2). A value here wins for this plugin and is logged at startup when it differs from the preference |
 | `nav_lookahead_s` | 20 | NAV's gain: the intercept reaches 45 deg at the cross-track the airplane covers in this long at its groundspeed (0.72 nm at 130 kt), and a small cross-track decays with this time constant |
-| `trim_effort_pct` | 20 | `AP TRIM` rises when the filtered pitch effort (`ILPEFF`) has stayed past this, percent of the servo's travel from trim, for `trim_hold_s`, wings within 10 deg of level (below). A safety cue |
+| `trim_effort_pct` | 8 | `AP TRIM` rises when the filtered pitch effort (`ILPEFF`) has stayed past this, percent of the servo's travel from trim, for `trim_hold_s`, wings within 10 deg of level (below). A safety cue |
 | `trim_hold_s` | 10 | How long the effort must stay past `trim_effort_pct` |
-| `trim_clear_pct` | 5 | `AP TRIM` clears when the filtered effort is inside this |
+| `trim_clear_pct` | 3 | `AP TRIM` clears when the filtered effort is inside this |
 
 The bank limit, the capture's lag and overshoot budget, LVL engaging the
 autopilot, and the speed protection's limits are safety cues for Bill
@@ -389,17 +389,19 @@ release the nose went from level to 27 deg up in 0.7 s and to 77 deg in 4 s. In
   verdict is frozen and the hold pauses: a caution showing stays.
 - **A caution, never a lockout.** It refuses no mode, holds no disconnect, and
   is 0 with the autopilot off or the flight director alone.
-- **The limits** (20%, 10 s, 5%, 3 s, 10 deg) are design choices: AC
+- **The limits** (8%, 10 s, 3%, 3 s, 10 deg) are design choices: AC
   25.1329-1C para 45d (pages 28-29) asks for a timely alert of a sustained pitch
   command with thresholds that are not a nuisance, and names no number; nor does
-  Garmin. On the 2026-12-25 replay it rises 39 s after the engage, 27 minutes
+  Garmin. On the 2026-12-25 replay it rises 36 s after the engage, 27 minutes
   before the release (`tests/plugins/mavlink/test_aptrim_replay.py`). On X-Plane
   it rose at -25% and trimming by it alone cleared it at -3.5%
-  (`doc/evidence/aer-8979-aptrim/`); a release at the 20% limit is still to be
-  measured. On an aircraft FGCDISC sets them again in the servo's own units.
+  (`doc/evidence/aer-8979-aptrim/`). A release hands off pitched the SR22's nose up
+  13.5 deg in 2 s at 20% and 2.3 deg at 4%, about 0.7 deg per point (xp3), so the
+  raise limit is 8%, which keeps an unannounced release near 5 deg in 2 s, and the
+  clear limit 3%, inside the steady-trim noise (about 2%).
 - **Not covered:** a release within about 11 to 20 s of a power or trim change
   (the 3 s filter and the 10 s hold, longer for a change near the limit); a
-  standing effort below the 20% limit, never announced; a change made during a
+  standing effort below the 8% limit, never announced; a change made during a
   sustained turn, announced only after the rollout; and an inner loop that
   cannot sense its effort (no elevator output: elevon, V-tail), which has no
   AP TRIM, logged only. AP-10 credits AP TRIM only where the effort is sensed.

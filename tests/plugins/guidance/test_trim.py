@@ -42,11 +42,11 @@ def test_a_steady_effort_past_the_limit_raises_it_after_the_hold_and_says_which_
 
 def test_an_effort_below_the_limit_never_raises_it():
     m = trim.Trim()
-    assert set(run(m, -19.0, 120.0)) == {trim.NONE}
+    assert set(run(m, -7.5, 120.0)) == {trim.NONE}
 
 
 def test_a_gust_never_raises_it():
-    # 60% for a second in each ten: filtered, it never holds past 20% for 10 s.
+    # 60% for a second in each ten: filtered, it never holds past the limit for 10 s.
     m = trim.Trim()
     gusts = run(m, lambda t: -60.0 if t % 10.0 < 1.0 else 0.0, 120.0)
     assert set(gusts) == {trim.NONE}
@@ -168,8 +168,9 @@ def test_out_of_trim_raises_ap_trim_and_the_autopilot_stays_on(flight):
     f.il.out_of_trim = -53.0        # the 2026-12-25 cruise
     f.until(lambda: f.r("APTRIM") == 2, trim.RAISE_S + 3.0, "AP TRIM, trim nose down")
     assert f.r("APENG") is True
+    # The 3 s filter is still settling on the step when the hold runs out.
     assert f.r("APMSG") in ("AP TRIM: trim nose down, the autopilot holds %d%% nose down" % p
-                            for p in (52, 53))
+                            for p in range(48, 54))
     assert f.gc.status["trim"] == [f.r("APMSG")]
     assert (f.r("APMISTRK"), f.r("APMISCMP"), f.r("APLIMIT")) == (False, False, False)
 

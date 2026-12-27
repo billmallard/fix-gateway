@@ -45,7 +45,12 @@ servo's travel from its trim position, nose up positive).
   never delays a disconnect. With the autopilot off there is nothing to say,
   and an inner loop that never reports an effort raises nothing.
 
-The limits are design choices, not published numbers. AC 25.1329-1C para
+The limits are design choices, not published numbers. The raise limit is
+set from a measured release: on X-Plane's SR22 a release hands off at 20%
+pitched the nose up 13.5 deg in 2 s, and at 4% 2.3 deg, about 0.7 deg per
+point (APTRIM1 xp3, 2026-12-27). 8% keeps an unannounced release near the
+5 deg in 2 s this design takes as minor; 3% clears inside the steady-trim
+noise (about 2% standard deviation) without flickering off at 8%. AC 25.1329-1C para
 45d(3)(b) (page 28) asks for a timely alert of a sustained pitch command and
 para 45d(2) for thresholds that are not a nuisance, and names no values.
 Each is a ``connections/guidance.yaml`` option; FGCDISC sets them again on
@@ -54,9 +59,9 @@ the real servo, in its own units.
 
 NONE, NOSE_UP, NOSE_DOWN = 0, 1, 2      # APTRIM: the way to trim
 
-RAISE_PCT = 20.0    # the filtered effort past this, held RAISE_S, raises it
+RAISE_PCT = 8.0     # the filtered effort past this, held RAISE_S, raises it
 RAISE_S = 10.0
-CLEAR_PCT = 5.0     # and inside this, on the follow filter, clears it
+CLEAR_PCT = 3.0     # and inside this, on the follow filter, clears it
 TAU_S = 3.0         # the effort's filter, for raising
 FOLLOW_TAU_S = 0.5  # the effort's filter once the caution is up
 TURN_DEG = 10.0     # a bank past this is a turn: the verdict is frozen
