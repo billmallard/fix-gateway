@@ -65,6 +65,7 @@ teardown() {
   drop_flythrough
   scp -o BatchMode=yes -i "$K" -q -r "pyefis@10.110.10.241:$R/$RUN/*" "$OUTD/" 2>&1 | tee -a "$LOG"
   scp -o BatchMode=yes -i "$K" -q "pyefis@10.110.10.241:$R/$RUN.out" "$OUTD/" 2>&1 | tee -a "$LOG"
+  scp -o BatchMode=yes -i "$K" -q "pyefis@10.110.10.241:$R/$RUN.probe.out" "$OUTD/" 2>/dev/null
   $BL "journalctl -u sitlbench --since '-3 hours' --no-pager" > "$OUTD/sitlbench.journal" 2>&1
   $BL "journalctl -u fixgw --since '-3 hours' --no-pager | grep -i 'x-plane' | tail -50" > "$OUTD/fixgw.journal" 2>&1
   say "collected into $OUTD"
@@ -72,7 +73,7 @@ teardown() {
 trap teardown EXIT
 
 # 3. the driver, detached (';' not '&&' before setsid: AER-7529)
-$BL "cd $R; mkdir -p $RUN; setsid nohup ~/pyefis-venv/bin/python drive.py $RUN --go-file $RUN/GO > $RUN.out 2>&1 < /dev/null & echo started" | tee -a "$LOG"
+$BL "cd $R; mkdir -p $RUN; setsid nohup ~/pyefis-venv/bin/python drive.py $RUN --go-file $RUN/GO ${DRIVE_ARGS:-} > $RUN.out 2>&1 < /dev/null & echo started" | tee -a "$LOG"
 
 # 4. wait for READY (the standing chain has X-Plane's data, armed, AP offered)
 n=0
@@ -95,6 +96,11 @@ $BL "cat $R/$RUN/READY; echo; tail -3 $R/$RUN.out" | tee -a "$LOG"
 # 5. release, then GO
 say "release: $(curl -s -m 20 -X POST -H "$H" "$B/sessions/$SID/release")"
 $BL "touch $R/$RUN/GO"
+# The branch's own mavlink plugin beside the flight, on SITL's spare port
+# (probe.py): the bench gateway's mavlink is the inner loop only.
+if [ -n "${PROBE_S:-}" ]; then
+  $BL "cd $R; setsid nohup ~/pyefis-venv/bin/python probe.py ~/src/fix-gateway $RUN/probe $PROBE_S > $RUN.probe.out 2>&1 < /dev/null & echo probe started" | tee -a "$LOG"
+fi
 say "GO written"
 
 # 6. follow until the session ends or the driver is done
@@ -102,7 +108,7 @@ while :; do
   S=$(get); ST=$(echo "$S" | field state)
   say "state=$ST phase=$(echo "$S" | field phase) | $($BL "tail -1 $R/$RUN/drive.log")"
   [ "$ST" = flying ] || break
-  if $BL "test -f $R/$RUN/summary.json"; then
+  if $BL "test -f $R/$RUN/summary.json" && { [ -z "${PROBE_S:-}" ] || $BL "test -f $R/$RUN/probe/summary.json"; }; then
     say "driver done: ending the session"; cancel
     break
   fi
