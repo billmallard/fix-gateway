@@ -262,9 +262,9 @@ room for future optional throttle control" (D9). D1's principle stands: the boun
 the bus. ATTX1 (fix-gateway#771) built and flew a first slice: `ATT <pitch> <bank>` on `ILCMD`,
 flown by X-Plane's servos (`doc/evidence/attx1/`). This section is the design ATTSEAM1
 (fix-gateway#757) records for the rest. **ATTKEYS1 built the keys and the levels** (3.6.1, 3.6.3,
-the per-key simulator exemption of 9.11) and retired `ATT`; the flight-path law's protections
-(3.6.4, ATTLAW2), the provider's bounds and limits (9.11, ATTBOUND1) and ArduPlane at attitude
-level (ATTAP1) are not built. Background: maos-workspace
+the per-key simulator exemption of 9.11) and retired `ATT`; **ATTBOUND1 built the provider's
+bounds and limits** (9.11) and the attitude mistrack row (7.2); the flight-path law's protections
+(3.6.4, ATTLAW2) and ArduPlane at attitude level (ATTAP1) are not built. Background: maos-workspace
 `makerplane/briefs/autopilot_attitude_seam.md`.
 
 **Who owns what.** One set of flight-path laws, in the guidance computer.
@@ -407,7 +407,10 @@ differs from `ILPCMD`. With the provider flying the commanded pitch, a frozen st
 chased by **our** law, so ATTLAW2 **adds** the air-data response check of that document's
 section 4 to the guidance computer; the provider keeps its own (9.11). ATTLAW2 carries all of
 these. Because the shaping is ours, a provider limit clips only a wrong command, and every clip is
-logged and shown on `ILMSG`.
+logged. As built by ATTBOUND1 (9.11 item 2), a command outside a limit is also shown on `ILMSG`;
+a rate clip is shown there only once ATTLAW2 has moved the shaping inside the provider's band.
+Until then the guidance computer's ALT and LVL arrest is held at that band, 0.2 g
+(`laws.ARREST_ACCEL_G`), so its trim does not wind against a clipped pitch.
 
 #### 3.6.5 The providers
 
@@ -618,7 +621,12 @@ confirmation, and works from any screen that has the head."
   recommendation is the GFC 500's behaviour; it is a safety cue, so decision D5.
 - Lateral: `TRK` re-taken from the current track at every 2 Hz send, so the inner loop is always
   asked for "no turn", until the bank is under 3 deg; then the track is held. Vertical: `VS 0`,
-  then `ALT` at the altitude where the vertical speed passes zero.
+  then `ALT` at the altitude where the vertical speed passes zero. `VS 0`'s limit is fixed at the
+  press, never re-taken from the airplane: re-taken, it followed a climb up and never stopped it
+  (SITLAP1's SITL rehearsal, 3.1's F10). At target level it is the altitude at the press. At
+  attitude level, where our law flies 0 fpm and does not come back (ATTX1) and the target is the
+  provider's bound (9.11), it is the altitude where our 0.2 g arrest is expected to stop:
+  `|vs| x lag + vs^2 / 2a`, with the inner loop's capture lag (`laws.arrest_ft`; ATTBOUND1).
 - `LVL` stays annunciated on both axes until the pilot selects another mode.
 - LVL keeps the inner loop's full roll rate: the 5 deg/s roll command of 4.3 (ROLLIN1) applies
   to every other lateral mode, never to the recovery.
@@ -804,7 +812,7 @@ of AC 23.1311-1C para 8.3.2. Two rules follow:
 | vertical speed | within 30% or 200 fpm of the target (the larger) after 15 s | outside that for 10 s, or the wrong sign for 5 s |
 | altitude hold | within 100 ft | more than 200 ft off for 5 s |
 | any | the inner loop's commanded attitude within 5 deg of the FD law's (section 5; built in FGCFD) | more than 10 deg apart for 3 s |
-| attitude level, per axis: the command as flown (ATTSEAM1, 9.11 item 4) | pitch or bank within 3 deg of `ILPITCH` or `ILROLL` passed through `(s+1)^-2`; the row above compares one law with itself and is not judged on that axis | more than 5 deg off for 3 s; replayed on ATTX1, it would not have tripped |
+| attitude level, per axis: the command as flown (ATTSEAM1, 9.11 item 4) | pitch or bank within 3 deg of `ILPITCH` or `ILROLL` passed through `(s+1)^-2`; the row above compares one law with itself and is not judged on that axis | more than 5 deg off for 3 s, judged against the band between the command and its `(s+1)^-2` response; replayed on ATTX1, never more than 5 deg outside it (built by ATTBOUND1, 9.11 item 4) |
 
 The windows come from AFC8b: steady banks within 0.7 deg of the command, VS within 5% climbing and
 14% descending with a scatter of about 72 fpm, altitude within 1.1 m in a hold, a 5.8 s lag. All
@@ -1217,75 +1225,136 @@ acts. Two more checks go with it:
 
 **What replaces it**, in four parts. None is a law in the provider. Items 1 and 2 are
 **requirements on every attitude-level provider, firmware included** (ILOOP6); for the
-gateway-hosted ones they are written once, in `fixgw.inner_loop.InnerLoop`. They protect against a
-wrong law, not a wrong target: a guidance computer that sends a wrong limit defeats them, as it
-did at target level.
+gateway-hosted ones they are written once, in `fixgw.inner_loop.Bounds`, which
+`InnerLoop._bounded` runs for X-Plane's provider and the stand-ins (**built by ATTBOUND1**; a test
+for each bound and limit in `tests/test_inner_loop_bounds.py`, end to end in
+`tests/plugins/guidance/test_bounds.py`). They protect against a wrong law, not a wrong target: a
+guidance computer that sends a wrong limit defeats them, as it did at target level. Each applies
+only on an axis the provider flies at attitude level.
 
 1. **Bounds, from the targets the provider is still sent** (3.6.3). All numbers are proposals for
-   D5, and each trip is an `AUTO` disconnect.
-   - *Altitude.* More than **100 ft past a `VS` limit, or 200 ft from an `ALT` target** (the hold
-     row's mistrack, 7.2), still moving away: "Past selected altitude".
-   - *Rate.* The vertical speed more than 1,000 fpm from the held `VS` target's rate for 10 s:
-     "Rate far from target". It closes the case of a `VS` toward a distant `ALTSEL`.
-   - *Lateral.* Banked more than 5 deg away from the held `HDG` or `TRK` target, with the error
-     growing by more than 10 deg over 5 s: "Turning away from target". 7.2's wrong-way row is a
-     caution at 2 s; this is the release behind it.
-   - *Bank.* A command is clipped to `min(|cmd|, limit + 3 deg)`, continuous at the limit (ATTX1 flew
-     1.7 deg past a 25 deg limit; XPB-034). In LVL, whose target carries a 60 deg limit, a bank
-     command steeper than the current bank, or of the other sign, by more than 3 deg is clipped
-     to the current bank, and a pitch command away from the normal range is clipped likewise: a
-     real recovery only reduces both, so it is never clipped.
+   D5, and each trip lets go of both axes, which the guidance computer shows as an `AUTO`
+   disconnect with the reason on `APMSG`.
+   - *Altitude.* More than **100 ft past a `VS` limit** in the direction of its rate, **or 200 ft
+     from an `ALT` target or a `VS 0`'s limit** (the hold row's mistrack, 7.2), still moving away
+     at more than 50 fpm: "Past selected altitude". `VS 0` holds its limit as `ALT` holds its
+     altitude, so it takes `ALT`'s band. LVL's `VS 0` limit at attitude level is where our arrest
+     is expected to stop (4.6), and the airplanes differ from that estimate by more than 100 ft:
+     from ATTX1's hand-over, ATTSIM1's SR22 stopped 70 ft past it and ATTLAW1's stand-in 13 ft
+     short. A wrong law that keeps LVL descending is released 200 ft past it. **The bound judges a
+     vertical target from 3 s after it changes, plus the time to stop the rate the airplane had
+     then at 0.1 g**: when FGCSPD hands `ALT` back after a glide at idle, the airplane is far below
+     it and still descending, and the law needs that long to turn it round (a test flies it).
+   - *Rate.* The vertical speed more than 1,000 fpm from what the held `VS` target asks for 10 s:
+     "Rate far from target". What it asks is its rate, or less within reach of its limit
+     (`|limit - h| / 5 s`, `doc/own_inner_loop.md` step 1), so levelling at the limit is not a
+     rate error. It closes the case of a `VS` toward a distant `ALTSEL`.
+   - *Lateral.* Banked more than 5 deg away from the held `HDG` or `TRK` target for 5 s, with the
+     error from it grown by more than 10 deg over those 5 s: "Turning away from target". The
+     heading judges `HDG` and the track `TRK`, both against the target as it is now, so a target
+     that moves is not a turn away. 7.2's wrong-way row is a caution at 2 s; this is the release
+     behind it. A bug turned the other way mid-turn leaves the airplane banked away while it rolls
+     through (4 s at 5 deg/s from 25 deg), with the heading still moving away by under 10 deg: a
+     test holds that case.
+   - *Bank.* A command is clipped to `min(|cmd|, limit + 3 deg)`, continuous at the limit (ATTX1
+     flew 1.7 deg past a 25 deg limit; XPB-034). **LVL's target carries the mode's normal bank
+     limit, not 60 deg** as this section said before ATTBOUND1 (`computer.py` `_lateral`), so that
+     clip holds in LVL too. A provider cannot see the mode, so "never steeper" is keyed on its own
+     state instead: **banked past the target's limit, or in the state-keyed recovery of item 2, a
+     command of the other sign is held within 3 deg of level.** A real recovery only reduces the
+     bank, so it is never clipped. A bank command that grows moves no faster than 10 deg/s, twice
+     ROLLIN1's 5 deg/s; one that falls is not slowed. The pitch half of LVL's rule, "a pitch
+     command away from the normal range", needs no rule of its own: item 2's pitch limits already
+     hold every command inside that range.
    - *Speed bounds.* While FGCSPD flies a bound (9.7), the vertical target the guidance computer
-     sends carries the bounded rate and the far end of `ALT_RANGE` as its limit, so the altitude
-     and rate bounds do not release an airplane that is giving up height to hold its minimum speed
-     (AERO). The speed bound's own annunciation ("Min speed: holding 78 kt") stands for it. An
-     ATTSIM1 test: ALT at idle settles at the minimum speed with no disconnect.
-   - *Air data.* The bounds use the provider's own altitude, with its own air-data response check
-     and, where fitted, the GPS vertical cross-check (`doc/own_inner_loop.md` section 4): a frozen
-     static port flagged valid would otherwise freeze the bound with the law. How independent that
-     altitude is of the bus `ALT` differs: X-Plane's is the same program's; ArduPlane's is its own
-     barometer, through the offset of 3.1; our core's is its own air data on an aircraft, X-Plane's
-     on the bench. On an airplane with one static system none of them is independent of the port,
-     and only the response check sees a frozen one.
+     sends carries the bounded rate and the far end of `ALT_RANGE` as its limit (FGCSPD's
+     `_protect`, built before ATTBOUND1), so the altitude and rate bounds do not release an
+     airplane that is giving up height to hold its minimum speed (AERO). The speed bound's own
+     annunciation ("Min speed: holding 78 kt") stands for it. On ATTSIM1, with the throttle cut
+     to idle in ALT, the airplane settles at the minimum speed and glides with no disconnect and
+     no bound tripped (`test_alt_at_idle_on_attsim1_settles_at_the_minimum_speed_with_no_disconnect`;
+     the model's idle is no thrust, an assumption, since the recordings never moved the throttle).
+   - *Air data.* The bounds use the provider's own altitude and vertical speed (X-Plane's: the
+     pilot's altimeter and VSI, `altitude_ft_pilot` and `vvi_fpm_pilot`, on its own subscription),
+     with its own air-data response check: **pitch moved more than 3 deg and the vertical speed,
+     either way, less than half of `TAS sin(d theta)` within 5 s is "Air data lost"**. Either way,
+     because from a pull or a push the rate goes on the old way for a while, and it counts the
+     rate's largest move since the reference, because it may be back where it was by the time the
+     pitch has moved (the 1.6 g LVL case). A frozen static port flagged valid would otherwise
+     freeze the bound with the law; ATTSIM1 flies that case to the release. The GPS vertical
+     cross-check (`doc/own_inner_loop.md` section 4) is for a provider with a GPS of its own, so
+     none of the gateway-hosted ones has it. How independent that altitude is of the bus `ALT`
+     differs: X-Plane's is the same program's; ArduPlane's is its own barometer, through the
+     offset of 3.1; our core's is its own air data on an aircraft, X-Plane's on the bench. On an
+     airplane with one static system none of them is independent of the port, and only the
+     response check sees a frozen one.
 2. **Limits that trust no command**: pitch -10 to +15 deg; a load factor within 0.2 g of
    `1/cos(phi)` up to the 60 deg bank where `q_turn` goes to 0; and in the state-keyed recovery
-   (`doc/own_inner_loop.md` section 4), +0.5 / -0.3 g about 1 g wings-level, so the guidance
-   computer's unload at a steep bank is not fought. A step in the command is slewed, so a wrong
-   command moves the airplane no faster than a normal manoeuvre, and the monitors have time.
-   X-Plane's provider applies the same limits to what it writes. One consequence: an LVL pressed
-   inside the engage envelope (ATTX1's, from -9 deg and -1,900 fpm) is held to 0.2 g, about 5 s to
-   level, where ATTX1 pulled 0.5 g and took 4 s. 0.5 g for every LVL press would need the guidance
-   computer to tell the provider it is in a recovery: a D5 question for Bill.
+   (`doc/own_inner_loop.md` section 4: pitch outside -10 to +15 deg or bank over 45 deg, until
+   both are inside -8 to +13 and 40 deg for 2 s), +0.5 / -0.3 g about 1 g wings-level, with no pull
+   past 1 g while the bank is over 30 deg, so the guidance computer's unload at a steep bank is
+   not fought. As built, a load factor is a pitch rate on the command, `q = dn g / TAS` (the
+   Euler rate; about 1.5 deg/s at 0.2 g and 145 KTAS), so a step in the command is slewed, a wrong
+   command moves the airplane no faster than a normal manoeuvre, and the monitors have time. From
+   an attitude outside the limits the command starts at the attitude and moves toward them at
+   the recovery's rate, never held at the limit on the way. X-Plane's provider applies the same
+   limits to what it writes. **Clips:** each is logged; a command outside a limit (bank, pitch) is
+   also said on `ILMSG`. A rate clip is only logged: until ATTLAW2 moves the guidance computer's
+   own shaping inside these limits (3.6.4), a normal arrest can touch them. **The guidance
+   computer's arrest in ALT and LVL moved from 0.25 g to the 0.2 g band** (`laws.ARREST_ACCEL_G`):
+   at 0.25 g the provider clipped it and the law's trim wound against a pitch the airplane was
+   not flying, and LVL from ATTX1's hand-over on ATTSIM1 rose to +334 fpm, past ATTLAW1's 300.
+   The consequence, measured on the stand-ins: an LVL pressed inside the engage envelope (ATTX1's,
+   from -9 deg and -1,900 fpm) loses 161 ft on ATTLAW1's stand-in and **249 ft on ATTSIM1's SR22**,
+   where ATTX1 pulled 0.5 g in X-Plane and lost 146; ALT pressed in a -1,000 fpm descent stops
+   45 ft past, where it stopped 35 ft past at 0.25 g and ATTX1 41 ft. 0.5 g for every LVL press would need the guidance computer to tell the provider it is
+   in a recovery: a D5 question for Bill.
 3. **Command loss, unchanged in its outcome.** No command for 1.0 s lets go (3.6.1). The clutch
    driver's two streams still release in hardware (9.5). In a simulator a dead gateway is
    ATTWDOG1's.
-4. **The monitors, re-aimed.** The response monitor gains an attitude row (7.2): per axis, the
-   attitude flown against the command as flown (`ILPITCH`, `ILROLL`, after the provider's clip),
-   passed through the required response `(s+1)^-2` (3.6.1). Replayed on ATTX1's recording
-   (`doc/evidence/attx1/flight/truth.jsonl.gz`, 20 Hz), no run more than 5 deg off lasted over
-   0.8 s, so it would not have tripped. Against the raw command, LVL's recovery sat over 5 deg for
-   5.0 s and would have. The envelope monitor (9.6 item 3) and the attitude comparison (item 2)
-   are unchanged. The altitude-hold, VS and wrong-way rows, computed from the targets and not
-   from the law's output, now judge our law, and they are what still catches a wrong law moving
-   the bars while engaged.
+4. **The monitors, re-aimed.** The response monitor gains an attitude row (7.2,
+   `monitor.Response`, built by ATTBOUND1): per axis flown at attitude level, the attitude flown
+   against the command as flown (`ILPITCH`, `ILROLL`, after the provider's clip) and that command
+   passed through the required response `(s+1)^-2` (3.6.1), a mistrack at more than 5 deg for
+   3 s. **As built, the attitude is judged against the band between the command and its required
+   response**, not the response alone: 3.6.1 makes `(s+1)^-2` the slowest a provider may be, and
+   judged against the response alone a provider faster than it was flagged (a stand-in that
+   answers in a cycle sat 8 deg ahead of it on a 5 deg/s roll; X-Plane's roll ran ahead of it by
+   more than 5 deg for 1.45 s at both HDG roll-ins). The FGCFD row is not judged on such an axis:
+   there it compares one law with itself. Replayed on ATTX1's recording
+   (`doc/evidence/attx1/flight/truth.jsonl.gz`, 20 Hz), the attitude never left the band by more
+   than 5 deg, so it does not trip. Against the raw command, LVL's recovery sat over 5 deg off for
+   5.0 s and would have tripped (both are tests). The envelope monitor (9.6 item 3) and the attitude
+   comparison (item 2) are unchanged. The altitude-hold, VS and wrong-way rows, computed from the
+   targets and not from the law's output, now judge our law, and they are what still catches a
+   wrong law moving the bars while engaged.
 
 **What is left, for Safety and Compliance.** A wrong law that stays inside the bounds and limits,
 and close enough to the mode's response that no row trips, is flown: AP-2's "guidance computer
-bug" with the provider's law no longer between it and the surface. The two worst cases, as
-estimates from the reviews on fix-gateway#777, which ATTBOUND1 measures on ATTSIM1's model:
+bug" with the provider's law no longer between it and the surface. The two worst cases, **measured
+by ATTBOUND1 on ATTSIM1's model** (`doc/evidence/attbound1/`, `residual.py`): the pitch law replaced
+by one asking -10 deg, flown through the provider's limits until a bound lets go; then the model
+flying the last command through the recognition time (X-Plane holds what it was last written), and
+a 0.25 g pull-out from the rate reached. **Both are worse than the estimates from the reviews on
+fix-gateway#777**, mostly because the airplane's pitch lags the command (2.1 s on X-Plane's SR22),
+which the estimates left out.
 
-- **From ALT hold at about 145 KTAS**, a law slewing to -10 deg at 0.2 g reaches the 200 ft bound
-  in about 8 s. With the recognition time (about 42 ft a second at about 2,550 fpm) and a 0.25 g
-  pull-out (about 110 ft), the loss is about 350 ft with 1 s of recognition and 440 ft with 3 s,
-  ending in an out-of-trim release (AP-10). The first caution is the hold row's, at 200 ft for 5 s.
-- **In VS toward a distant `ALTSEL`**, the same law descends at the pitch limit's rate, about
-  2,900 fpm at cruise power, until the rate bound releases it about 13 s in (the error passes 1,000 fpm about 3 s in), some
-  400 ft below the path it should have flown, before the pull-out. The speed rises on the pilot's power, and the over-speed protection
-  is FGCSPD, in the same guidance computer as the wrong law.
+- **From ALT hold at 145 KTAS and 8,000 ft**, the altitude bound lets go after **11.6 s**, 206 ft
+  below, descending at about 2,650 fpm (155 KIAS, -9.7 deg). The loss is **about 420 ft with 1 s of
+  recognition and 520 ft with 3 s** (estimated 8 s, 350 ft and 440 ft), ending in an out-of-trim
+  release (AP-10). The first caution is the hold row's, at 200 ft for 5 s.
+- **In VS toward a distant `ALTSEL`** (-500 or -1,000 fpm toward 3,000 ft from 8,000), the rate
+  error passes 1,000 fpm about 6 s in and the rate bound lets go **16.1 s** in, **320 to 370 ft below
+  the path** it should have flown, descending at about 2,900 fpm (177 to 184 KIAS). With the
+  recognition time and the pull-out, **560 to 610 ft below the path with 1 s and 630 to 690 ft with
+  3 s** (estimated 13 s, 3 s and about 400 ft before the pull-out). The speed rises on the pilot's
+  power, past the model's fitted 140 KIAS, and the over-speed protection is FGCSPD, in the same
+  guidance computer as the wrong law.
 
-For D5: a bust at FGCSPD's 2,000 fpm, released at 100 ft with a 0.25 g pull-out, totals about
-200 ft with a 1 s recognition time and about 270 ft with 3 s (AERO), against the capture's 50 ft
-budget.
+The bounds that set these are D5's: a shorter rate time, or a smaller altitude band, shortens both
+at the cost of releasing more real manoeuvres. For D5: a bust at FGCSPD's 2,000 fpm, released at
+100 ft with a 0.25 g pull-out, totals about 200 ft with a 1 s recognition time and about 270 ft with
+3 s (AERO), against the capture's 50 ft budget.
 
 **The simulator exemption.** ATTX1 lets a provider that declares itself a simulator's
 (`SIMULATOR = True`) skip the "Monitor not independent" refusal (7.2), because there the airplane,

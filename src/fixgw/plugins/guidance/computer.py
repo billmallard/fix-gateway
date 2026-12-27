@@ -61,7 +61,9 @@ The rules, each from the brief:
   then held; 0 fpm toward the altitude at the press, then the altitude
   where the climb or descent stopped. The 0 fpm target is fixed at the
   press: re-taken from the airplane, it followed a climb up (the SITL
-  rehearsal, AER-8434), the F10 pattern of section 3.1.
+  rehearsal, AER-8434), the F10 pattern of section 3.1. At attitude level
+  it is where our own arrest is expected to stop, as the provider's
+  altitude bound (9.11; ATTBOUND1).
   ``LVL`` stays on both axes until the pilot picks another mode.
 - **A press toggles**: the active lateral mode cancels to ROL, the active
   vertical mode to the engage default.
