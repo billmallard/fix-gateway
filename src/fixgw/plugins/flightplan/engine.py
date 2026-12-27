@@ -75,6 +75,7 @@ import math
 import time
 
 from fixgw import command_line, geo
+from fixgw.plugins.flightplan import vertical as vnav
 
 # The FPLCMD verbs, one Engine._dispatch branch each.
 VERBS = ("ACT", "DTO", "DTOX", "SUSP", "RESUME", "SCALE", "OBS", "RAIM", "RULES", "ALTN")
@@ -769,6 +770,10 @@ class Engine:
         # FUELRING4: False when the database has no FPLRULES/FPLALTN* keys;
         # RULES and ALTN are then refused as an older engine refuses them.
         self.rules_available = bool(config.get("rules_available", True))
+        # VNAV2b: the approach service level and the vertical deviation. The
+        # plugin gives it the loaded approach's coded path (set_vertical_path);
+        # vertical_levels caps the levels it may offer.
+        self.vertical = vnav.Vertical(config.get("vertical_levels", vnav.VERTICAL_LEVELS))
         # The last accepted FPLCMD RAIM, for the plugin to run: a dict
         # (ident, lat, lon, slot, utc), or None. Set by handle_command only.
         self.raim_request = None
@@ -1007,6 +1012,7 @@ class Engine:
             "turning": self._turning,
             "turn_arc": self._turn_arc,
             "df_turn": self._df_turn,
+            "vlevel_held": self.vertical.held,
         }
 
     def restore_from_dict(self, d):
@@ -1062,6 +1068,9 @@ class Engine:
         # A file from before AER-4541 has no DF turn, and no DF_TURN phase
         # either: its DF flies the line from the FROM point, as it did then.
         self._df_turn = d.get("df_turn")
+        # VNAV2b: the level held when the file was written; a file from
+        # before it holds none, and the next activation latches one.
+        self.vertical.held = d.get("vlevel_held")
         if self._leg_phase == LEGPHASE_DF_TURN and self._df_turn is None:
             self._leg_phase = None
         self._prev_atd = None
@@ -1970,7 +1979,7 @@ class Engine:
     # Per-cycle guidance update
     # ------------------------------------------------------------------
     def update(self, ac_lat, ac_lon, gs_kt, magvar_deg, position_ok, fix_type_ok, accuracy_nm, now, alt_ft=None,
-               position_time=None, integrity_monitored=False):
+               position_time=None, integrity_monitored=False, vertical_inputs=None):
         """Recompute all engine outputs for one position/timer cycle.
 
         fix_type_ok: True/False/None (None = the fix-type key is not
@@ -1990,6 +1999,8 @@ class Engine:
         for "now". The staleness bound runs from this time, so a position
         that is still flagged good but has not been refreshed fails after
         POSITION_TIMEOUT_S like any other.
+        vertical_inputs: the VPL and the geometric altitude, a
+        vertical.Inputs (VNAV2b); None reads as neither written.
 
         Returns a dict of output values (see OUTPUT_KEYS below) plus an
         optional "msg" key (only present when there is a new FPLMSG to post).
@@ -2005,10 +2016,13 @@ class Engine:
             ac_lat, ac_lon = self._last_lat, self._last_lon
 
         stale = self._last_good_time is None or (now - self._last_good_time) > POSITION_TIMEOUT_S
+        vin = vertical_inputs if vertical_inputs is not None else vnav.Inputs()
         if stale or fix_type_ok is False:
             out = self._fail_outputs()
             self._add_hold_entry(out, magvar_deg)
             out["integmon"] = integrity_monitored is True
+            # No position, or no 3-D fix: a held level is flagged (cause 1).
+            self._add_vertical(out, False, None, vin, failed=True)
             return out
 
         out = self._compute_guidance(ac_lat, ac_lon, gs_kt, magvar_deg, alt_ft)
@@ -2022,9 +2036,50 @@ class Engine:
             out["phase"] = "PTURN"    # PA13 -- flying a PI procedure turn
         out["susp_map"] = self._suspended_at_map()
         out["integmon"] = integrity_monitored is True
+        self._add_vertical(out, fix_type_ok, self._dist_to_map_nm(ac_lat, ac_lon), vin)
         if self._pending_msg is not None:
             out["msg"] = self._pending_msg
         return out
+
+    # ------------------------------------------------------------------
+    # Vertical guidance (VNAV2b)
+    # ------------------------------------------------------------------
+    def set_vertical_path(self, path, restoring=False):
+        """The loaded approach's coded vertical path (vertical.CodedPath),
+        or None. A different approach releases the held level; a restore
+        keeps it."""
+        self.vertical.set_path(path, keep_held=restoring)
+
+    def _add_vertical(self, out, fix_type_ok, dist_to_map_nm, vin, failed=False):
+        faf_idx, map_idx = self._faf_map_idx()
+        on_final = faf_idx is not None and faf_idx <= self.act_leg <= map_idx
+        v = self.vertical.update(out["apr"], on_final, self.aprtype, out["integ"], fix_type_ok, dist_to_map_nm,
+                                 vin, failed=failed)
+        out.update({"aprlvl": v["level"], "vmode": v["vmode"], "vdev": v["vdev"], "vdevfs": v["vdevfs"],
+                    "vdevv": v["vdevv"], "vflgc": v["vflgc"], "gsi": v["gsi"], "gsv": v["gsv"]})
+
+    def _dist_to_map_nm(self, ac_lat, ac_lon):
+        """Along the plan to the MAP: along-track on the active leg, then
+        the legs to the MAP. Straight to the MAP with no active leg (an
+        armed plan not yet flown). None past the MAP, or with no MAP."""
+        faf_idx, map_idx = self._faf_map_idx()
+        if map_idx is None:
+            return None
+        mp = self.route[map_idx - 1]
+        if not self.act_leg:
+            return geo.distance_nm(ac_lat, ac_lon, mp.lat, mp.lon)
+        if self.act_leg > map_idx:
+            return None
+        to = self.route[self.act_leg - 1]
+        fr = self.from_point
+        if fr is None:
+            dist = geo.distance_nm(ac_lat, ac_lon, to.lat, to.lon)
+        else:
+            dist = max(0.0, geo.along_track_distance_to_waypoint_nm(fr.lat, fr.lon, to.lat, to.lon, ac_lat, ac_lon))
+        for i in range(self.act_leg, map_idx):
+            a, b = self.route[i - 1], self.route[i]
+            dist += geo.distance_nm(a.lat, a.lon, b.lat, b.lon)
+        return dist
 
     def _add_hold_entry(self, out, magvar_deg):
         """The next hold's entry (HOLDENT1), after this cycle's sequencing:
