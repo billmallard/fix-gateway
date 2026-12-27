@@ -7,7 +7,8 @@ tests/fixtures/cifp/FAACIFP18): GEARE (IAF) - BEFOR (FAF) - LANDD (step-down)
 coded on the legs into LANDD and RW28, then the missed approach to GANLE.
 Its W continuation reads "ALPV       ALNAV/VNAV ALNAV". The fixes are laid on
 the equator, eastbound, so every distance is exact: GEARE 15 nm before the
-MAP, BEFOR 5 nm, LANDD 2 nm, GANLE 3 nm past it."""
+MAP, BEFOR 5 nm, LANDD 2 nm, GANLE 3 nm past it. RW28's threshold is
+565 ft (5.68 on its PG record), so the TCH is 40 ft, as in its FAS block."""
 
 import sqlite3
 
@@ -18,6 +19,8 @@ from fixgw.plugins.flightplan.vertical import CodedPath
 CYCLE = "2612"
 MAP_ALT_FT = 605.0
 ANGLE_DEG = 3.0
+THRESHOLD_ELEV_FT = 565
+TCH_FT = MAP_ALT_FT - THRESHOLD_ELEV_FT
 #: Distance of each fix before the MAP, nm (negative: past it).
 FIXES = (("GEARE", 15.0), ("BEFOR", 5.0), ("LANDD", 2.0), ("RW28", 0.0), ("GANLE", -3.0))
 MAP_LON = 1.0   # deg; the MAP sits at (0, MAP_LON)
@@ -52,10 +55,11 @@ def segments():
     ]
 
 
-def coded_path(lnav_vnav=True, lnav=True):
-    """The CodedPath the pack lookup gives for this approach."""
+def coded_path(lnav_vnav=True, lnav=True, tch_ft=TCH_FT):
+    """The CodedPath the pack lookup gives for this approach. tch_ft None
+    is a pack from before AER-9164."""
     return CodedPath(angle_deg=ANGLE_DEG, map_id="RW28", map_alt_ft=MAP_ALT_FT,
-                     lnav_vnav=lnav_vnav, lnav=lnav)
+                     lnav_vnav=lnav_vnav, lnav=lnav, tch_ft=tch_ft)
 
 
 SCHEMA = """
@@ -64,29 +68,36 @@ CREATE TABLE procedures (id INTEGER PRIMARY KEY, airport TEXT NOT NULL, kind TEX
 CREATE TABLE transitions (id INTEGER PRIMARY KEY, proc_id INTEGER NOT NULL, role TEXT NOT NULL, ident TEXT);
 CREATE TABLE legs (transition_id INTEGER NOT NULL, seq INTEGER NOT NULL, path_term TEXT NOT NULL,
     fix_id TEXT, fix_lat REAL, fix_lon REAL, alt_desc TEXT, alt1_ft INTEGER, alt2_ft INTEGER,
-    flags INTEGER NOT NULL {angle});
+    flags INTEGER NOT NULL {angle}{elev});
 {levels}
 """
 
 
 def write_pack(path, airport="KSSF", cycle=CYCLE, angle=-3.00, levels=(("LPV", 1), ("LNAV/VNAV", 1), ("LNAV", 1)),
-               with_vertical=True, map_offset_nm=0.0, extra_airport=None):
+               with_vertical=True, map_offset_nm=0.0, extra_airport=None, threshold_elev=THRESHOLD_ELEV_FT,
+               with_threshold=True):
     """A procedures.sqlite holding the approach. with_vertical False is a
     pack from before VNAV2b: no vertical_angle_deg column, no
-    service_levels table. extra_airport adds the same ident and MAP at a
-    second airport (an ambiguous match)."""
+    service_levels table. with_threshold False is a pack from before
+    AER-9164: no threshold_elev_ft column. threshold_elev is RW28's, on its
+    leg (None: blank). extra_airport adds the same ident and MAP at a second
+    airport (an ambiguous match)."""
     con = sqlite3.connect(path)
+    elev_col = ", threshold_elev_ft INTEGER" if with_threshold else ""
     con.executescript(SCHEMA.replace("{angle}", ", vertical_angle_deg REAL" if with_vertical else "").replace(
+        "{elev}", elev_col).replace(
         "{levels}", "CREATE TABLE service_levels (proc_id INTEGER NOT NULL, level TEXT NOT NULL, "
                     "authorized INTEGER NOT NULL);" if with_vertical else ""))
     for apt in (airport,) + ((extra_airport,) if extra_airport else ()):
-        _add_approach(con, apt, cycle, angle, levels, with_vertical, map_offset_nm)
+        _add_approach(con, apt, cycle, angle, levels, with_vertical, map_offset_nm,
+                      threshold_elev if with_threshold else False)
     con.commit()
     con.close()
     return str(path)
 
 
-def _add_approach(con, airport, cycle, angle, levels, with_vertical, map_offset_nm):
+def _add_approach(con, airport, cycle, angle, levels, with_vertical, map_offset_nm, threshold_elev):
+    """threshold_elev False: the pack has no threshold_elev_ft column."""
     cur = con.execute("INSERT INTO procedures (airport, kind, ident, runway, approach_type, cycle) "
                       "VALUES (?, 'approach', 'R28', 'RW28', 'RNAV', ?)", (airport, cycle))
     proc_id = cur.lastrowid
@@ -112,6 +123,9 @@ def _add_approach(con, airport, cycle, angle, levels, with_vertical, map_offset_
         if with_vertical:
             cols += ", vertical_angle_deg"
             vals.append(ang)
+        if threshold_elev is not False:
+            cols += ", threshold_elev_ft"
+            vals.append(threshold_elev if fix == "RW28" else None)
         con.execute(f"INSERT INTO legs ({cols}) VALUES ({', '.join('?' * len(vals))})", vals)
     if with_vertical:
         for level, ok in levels:

@@ -21,6 +21,26 @@ def test_the_kssf_r28_shape_gives_its_coded_path(tmp_path):
     assert reason is None
     assert path == fx.coded_path()
     assert (path.angle_deg, path.map_alt_ft, path.lnav_vnav, path.lnav) == (3.0, 605.0, True, True)
+    assert path.tch_ft == 40.0              # 605 coded at RW28, less its 565 ft threshold
+
+
+def test_a_pack_from_before_the_threshold_elevation_gives_no_tch(tmp_path):
+    path, reason = look_up(fx.write_pack(tmp_path / "p.sqlite", with_threshold=False))
+    assert reason is None
+    assert path == fx.coded_path(tch_ft=None)
+
+
+def test_a_blank_threshold_elevation_gives_no_tch(tmp_path):
+    path, _ = look_up(fx.write_pack(tmp_path / "p.sqlite", threshold_elev=None))
+    assert path == fx.coded_path(tch_ft=None)
+
+
+def test_a_tch_no_designer_may_publish_gives_no_tch(tmp_path):
+    # PFTO RNV-A implies 0 ft and KRUG R30 611 ft in CIFP 2613; the bounds
+    # are 10 and 75 ft (Order 8260.58D table 1-3-1).
+    for elev, tch in ((605, None), (596, None), (595, 10.0), (530, 75.0), (529, None), (-6, None)):
+        path, _ = look_up(fx.write_pack(tmp_path / f"p{elev}.sqlite", threshold_elev=elev))
+        assert path.tch_ft == tch, elev
 
 
 def test_an_approach_not_authorizing_lnav_vnav_says_so(tmp_path):
