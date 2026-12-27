@@ -1,0 +1,94 @@
+{
+ "steps": [
+  {
+   "name": "AP, HDG, ALT on the Tessera",
+   "ok": true,
+   "t": 10.3,
+   "mode": [
+    "True",
+    "HDG",
+    "ALT",
+    "0",
+    "36.2",
+    "",
+    "in"
+   ]
+  },
+  {
+   "name": "1. in trim, no AP TRIM",
+   "ok": true,
+   "t": 218.8,
+   "trim": -0.119,
+   "effort": -1.2
+  },
+  {
+   "name": "1b. in-trim cruise 600 s: no AP TRIM",
+   "ok": true,
+   "t": 819.1,
+   "raises": 0,
+   "peak_raw_effort": 2.8,
+   "trim": -0.119
+  }
+ ],
+ "events": [
+  {
+   "name": "cas.yaml",
+   "t": 0.0,
+   "aptrim_lines": true
+  },
+  {
+   "name": "speed settled",
+   "t": 107.1,
+   "ok": true,
+   "ias": 161.7327117919922
+  },
+  {
+   "name": "before trimming",
+   "t": 107.1,
+   "trim": 0.0,
+   "effort": -8.5
+  }
+ ],
+ "frames": [
+  {
+   "name": "1_in_trim",
+   "t": 219.1,
+   "ok": true
+  }
+ ],
+ "releases": [],
+ "clutch": {
+  "clutch": "in",
+  "data_age_s": 0.0,
+  "yoke_age_s": 0.02,
+  "ileng_age_s": 0.02,
+  "aphbeat_age_s": 0.02,
+  "counts": {
+   "data": 40171,
+   "yoke": 149372,
+   "held": 11308,
+   "dropped": 3856392,
+   "passed": 177
+  },
+  "dropped": [
+   "USEL"
+  ],
+  "events": [
+   "14:08:05Z out (start): override_joystick 0 sent",
+   "14:08:46Z dropped from SITL: USEL (never sent to X-Plane)",
+   "14:09:53Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke"
+  ],
+  "t": 1798381403.3385472
+ },
+ "status": {
+  "mode": "ours",
+  "position": "ours",
+  "session": "f62204d922c3",
+  "sitl": true,
+  "params": true,
+  "bridge": "open",
+  "bridge_bytes": 6582081,
+  "bridge_dropped": 0,
+  "t": 1798381403.4698334
+ }
+}

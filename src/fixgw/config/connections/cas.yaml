@@ -145,6 +145,25 @@ cas:
     when: {value: APSPD == 3}
     clear_delay: 5
 
+  # Out-of-trim sensing (APTRIM1, doc/flight_guidance.md 9.9, Bill's
+  # decision D8; APTRIM from the guidance plugin). The autopilot is holding
+  # a steady pitch force that any release, the pilot's or an automatic one,
+  # lets go at once. A caution: the autopilot stays on, and the detail says
+  # which way to trim, the way the servo is pushing (Garmin's elevator
+  # mistrim caution means the same). The line follows the effort and goes
+  # as the pilot trims, so it can be trimmed by alone: no clear_delay.
+  - id: APTRIMUP
+    level: caution
+    text: AP TRIM
+    detail: TRIM NOSE UP
+    when: {value: APTRIM == 1}
+
+  - id: APTRIMDN
+    level: caution
+    text: AP TRIM
+    detail: TRIM NOSE DOWN
+    when: {value: APTRIM == 2}
+
   # 30 s for a heading source to come up at power-up before HDG FAIL; once
   # it has been valid, a loss shows at once.
   - id: HDGFAIL

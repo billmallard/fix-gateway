@@ -21,6 +21,10 @@
 #            datum's drift, values the guidance computer's monitors compare
 #            with the EFIS's (sections 3.1, 9.6). Never written before the
 #            inner loop has its first real reading.
+#   Trim     ILPEFF (tol 1000; APTRIM1, AER-8979). The inner loop only: the
+#            pitch effort it is holding, for the guidance computer's
+#            out-of-trim sensing (AP TRIM, section 9.9). Never written by an
+#            inner loop that cannot sense it.
 #
 # Headings are true and altitudes are the pilot's indicated altitude on BARO
 # (section 3.1): the inner loop converts to its own datum, the guidance
@@ -121,5 +125,21 @@ items:
   min: 0.0
   max: 100000.0
   units: ft
+  initial: 0.0
+  tol: 1000
+
+# --- Trim (the inner loop only; APTRIM1, AER-8979) ---------------------------
+# Section 9.9, Bill's decision D8: the pitch effort the inner loop is
+# holding, percent of its pitch servo's travel from the servo's trim
+# position, nose up positive. -100 and 100 are the servo's ends. ArduPlane's
+# elevator output on the bench; on an aircraft, servo current or link strain,
+# scaled to the same range. A standing effort is a force that a release lets
+# go at once: the guidance computer raises AP TRIM from it.
+- key: ILPEFF
+  description: Pitch effort the inner loop is holding, percent of its pitch servo's travel from trim, nose up positive
+  type: float
+  min: -100.0
+  max: 100.0
+  units: '%'
   initial: 0.0
   tol: 1000

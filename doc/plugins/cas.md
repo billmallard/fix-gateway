@@ -105,6 +105,7 @@ the HSI does; the `NAV FAIL` alert does not (below).
 | `APSPDLO` | `AP MIN SPEED` | caution | `APSPD` 1: the guidance computer's speed protection is near or holding the minimum speed. Clears 5 s after |
 | `APSPDHI` | `AP MAX SPEED` | caution | `APSPD` 2: the same at the maximum speed. Clears 5 s after |
 | `APSPDMIS` | `AP SPD MISCOMPARE` | caution | `APSPD` 3: the airspeed is not trusted (it disagrees with the groundspeed with wind or AOA, or nothing checks it), so the protection does nothing. Clears 5 s after |
+| `APTRIMUP`, `APTRIMDN` | `AP TRIM`, detail `TRIM NOSE UP` or `TRIM NOSE DOWN` | caution | `APTRIM` 1 or 2: the autopilot holds a steady pitch force against the trim, and the detail is the way to trim (APTRIM1, `doc/plugins/guidance.md`). Clears at once as the pilot trims: no hold |
 | `NAVFAIL` | `NAV FAIL` | caution | Lateral guidance lost on a nav source that had it earlier in this run |
 | `FUELQ<n>ND` | `FUEL QTY <n> NO DATA` | caution | `FUELQ<n>` not written 30 s after start, for tanks listed in `fuel_no_data_tanks` only |
 | `MAGOLD` | `MAG MODEL OLD`, detail `MAGNETIC VARIATION OUT OF DATE` | caution | `MAGMODEL`'s annunciate flag: the magnetic model is past its validity |

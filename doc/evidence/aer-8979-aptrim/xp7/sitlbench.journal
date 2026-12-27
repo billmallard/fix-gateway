@@ -1,0 +1,94 @@
+Dec 27 13:26:03 beelinkpyefis python[2860018]: Config overlay applied: '/home/pyefis/makerplane/fixgw/config/preferences.yaml.custom'
+Dec 27 13:26:03 beelinkpyefis python[2860018]: Config overlay applied: '/home/pyefis/makerplane/fixgw/config/connections/xplane.yaml.custom'; it replaces these lists in full: xplane.recv.3, xplane.recv.4, xplane.recv.17, xplane.recv.18, xplane.recv.20
+Dec 27 13:26:03 beelinkpyefis python[2860018]: sitlbench: switch to ours: MAVLINK, XPLANE_INNER, udp_in, enabled, commands
+Dec 27 13:26:03 beelinkpyefis sudo[2993151]:   pyefis : PWD=/ ; USER=root ; COMMAND=/usr/bin/systemctl restart fixgw
+Dec 27 13:26:03 beelinkpyefis sudo[2993151]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=1000)
+Dec 27 13:26:06 beelinkpyefis sudo[2993151]: pam_unix(sudo:session): session closed for user root
+Dec 27 13:26:06 beelinkpyefis python[2860018]: sitlbench: fixgw restarted
+Dec 27 13:26:06 beelinkpyefis python[2860018]: clutch: 13:26:06Z out (start): override_joystick 0 sent
+Dec 27 13:26:06 beelinkpyefis python[2860018]: sitlbench: SITL: /home/pyefis/sitlbench/arduplane -w --defaults /home/pyefis/sitlbench/bin/plane.parm,/home/pyefis/sitlbench/bin/sr22.parm -I 40 --model xplane:127.0.0.1
+Dec 27 13:26:06 beelinkpyefis python[2860018]: sitlbench: up: ours
+Dec 27 13:37:50 beelinkpyefis python[2860018]: clutch: 13:37:50Z dropped from SITL: USEL (never sent to X-Plane)
+Dec 27 13:37:53 beelinkpyefis python[2860018]: sitlbench: pilot link up
+Dec 27 13:37:53 beelinkpyefis python[2860018]: sitlbench: parameters set and read back: sitlbench.parm
+Dec 27 13:37:54 beelinkpyefis python[2860018]: sitlbench: ArduPlane disarmed: arming
+Dec 27 13:37:55 beelinkpyefis python[2860018]: sitlbench: armed; bridge open: the gateway's inner loop has SITL
+Dec 27 13:38:56 beelinkpyefis python[2860018]: clutch: 13:38:56Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke
+Dec 27 13:46:02 beelinkpyefis python[2860018]: clutch: 13:46:02Z out (ILENG not engaged): override_joystick 0 sent
+Dec 27 13:46:12 beelinkpyefis python[2860018]: clutch: 13:46:12Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke
+Dec 27 13:47:43 beelinkpyefis python[2860018]: clutch: 13:47:43Z out (ILENG not engaged): override_joystick 0 sent
+Dec 27 13:47:53 beelinkpyefis python[2860018]: clutch: 13:47:53Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke
+Dec 27 13:48:19 beelinkpyefis python[2860018]: clutch: 13:48:19Z out (SITL stopped writing): override_joystick 0 sent
+Dec 27 13:48:28 beelinkpyefis python[2860018]: sitlbench: down: mode ours
+Dec 27 13:48:28 beelinkpyefis python[2860018]: clutch: 13:48:28Z out (stop): override_joystick 0 sent
+Dec 27 13:48:38 beelinkpyefis python[2860018]: Config overlay applied: '/home/pyefis/makerplane/fixgw/config/preferences.yaml.custom'
+Dec 27 13:48:38 beelinkpyefis python[2860018]: Config overlay applied: '/home/pyefis/makerplane/fixgw/config/connections/xplane.yaml.custom'; it replaces these lists in full: xplane.recv.3, xplane.recv.4, xplane.recv.17, xplane.recv.18, xplane.recv.20
+Dec 27 13:48:38 beelinkpyefis python[2860018]: sitlbench: switch to xplane: GUIDANCE, MAVLINK, udp_in, commands
+Dec 27 13:49:09 beelinkpyefis sudo[3002733]:   pyefis : PWD=/ ; USER=root ; COMMAND=/usr/bin/systemctl restart fixgw
+Dec 27 13:49:09 beelinkpyefis sudo[3002733]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=1000)
+Dec 27 13:49:14 beelinkpyefis sudo[3002733]: pam_unix(sudo:session): session closed for user root
+Dec 27 13:49:14 beelinkpyefis python[2860018]: sitlbench: fixgw restarted
+Dec 27 13:50:22 beelinkpyefis python[2860018]: Config overlay applied: '/home/pyefis/makerplane/fixgw/config/preferences.yaml.custom'
+Dec 27 13:50:22 beelinkpyefis python[2860018]: Config overlay applied: '/home/pyefis/makerplane/fixgw/config/connections/xplane.yaml.custom'; it replaces these lists in full: xplane.recv.3, xplane.recv.4, xplane.recv.17, xplane.recv.18, xplane.recv.20
+Dec 27 13:50:22 beelinkpyefis python[2860018]: sitlbench: switch to attitude: GUIDANCE, XPLANE_INNER, enabled
+Dec 27 13:50:22 beelinkpyefis sudo[3003211]:   pyefis : PWD=/ ; USER=root ; COMMAND=/usr/bin/systemctl restart fixgw
+Dec 27 13:50:22 beelinkpyefis sudo[3003211]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=1000)
+Dec 27 13:50:24 beelinkpyefis sudo[3003211]: pam_unix(sudo:session): session closed for user root
+Dec 27 13:50:24 beelinkpyefis python[2860018]: sitlbench: fixgw restarted
+Dec 27 13:50:24 beelinkpyefis python[2860018]: sitlbench: position: attitude
+Dec 27 13:50:34 beelinkpyefis python[2860018]: Config overlay applied: '/home/pyefis/makerplane/fixgw/config/preferences.yaml.custom'
+Dec 27 13:50:34 beelinkpyefis python[2860018]: Config overlay applied: '/home/pyefis/makerplane/fixgw/config/connections/xplane.yaml.custom'; it replaces these lists in full: xplane.recv.3, xplane.recv.4, xplane.recv.17, xplane.recv.18, xplane.recv.20
+Dec 27 13:50:34 beelinkpyefis python[2860018]: sitlbench: switch to ours: MAVLINK, XPLANE_INNER, udp_in, enabled, commands
+Dec 27 13:50:34 beelinkpyefis sudo[3003425]:   pyefis : PWD=/ ; USER=root ; COMMAND=/usr/bin/systemctl restart fixgw
+Dec 27 13:50:34 beelinkpyefis sudo[3003425]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=1000)
+Dec 27 13:50:36 beelinkpyefis sudo[3003425]: pam_unix(sudo:session): session closed for user root
+Dec 27 13:50:36 beelinkpyefis python[2860018]: sitlbench: fixgw restarted
+Dec 27 13:50:36 beelinkpyefis python[2860018]: clutch: 13:50:36Z out (start): override_joystick 0 sent
+Dec 27 13:50:36 beelinkpyefis python[2860018]: sitlbench: SITL: /home/pyefis/sitlbench/arduplane -w --defaults /home/pyefis/sitlbench/bin/plane.parm,/home/pyefis/sitlbench/bin/sr22.parm -I 40 --model xplane:127.0.0.1
+Dec 27 13:50:36 beelinkpyefis python[2860018]: sitlbench: up: ours
+Dec 27 13:51:31 beelinkpyefis python[2860018]: clutch: 13:51:31Z dropped from SITL: USEL (never sent to X-Plane)
+Dec 27 13:51:34 beelinkpyefis python[2860018]: sitlbench: pilot link up
+Dec 27 13:51:34 beelinkpyefis python[2860018]: sitlbench: parameters set and read back: sitlbench.parm
+Dec 27 13:51:35 beelinkpyefis python[2860018]: sitlbench: ArduPlane disarmed: arming
+Dec 27 13:51:36 beelinkpyefis python[2860018]: sitlbench: armed; bridge open: the gateway's inner loop has SITL
+Dec 27 13:52:37 beelinkpyefis python[2860018]: clutch: 13:52:37Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke
+Dec 27 14:02:34 beelinkpyefis python[2860018]: clutch: 14:02:34Z out (ILENG not engaged): override_joystick 0 sent
+Dec 27 14:02:44 beelinkpyefis python[2860018]: clutch: 14:02:44Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke
+Dec 27 14:05:20 beelinkpyefis python[2860018]: clutch: 14:05:20Z out (ILENG not engaged): override_joystick 0 sent
+Dec 27 14:05:29 beelinkpyefis python[2860018]: clutch: 14:05:29Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke
+Dec 27 14:06:08 beelinkpyefis python[2860018]: clutch: 14:06:08Z out (SITL stopped writing): override_joystick 0 sent
+Dec 27 14:06:18 beelinkpyefis python[2860018]: sitlbench: down: mode ours
+Dec 27 14:06:18 beelinkpyefis python[2860018]: clutch: 14:06:18Z out (stop): override_joystick 0 sent
+Dec 27 14:06:28 beelinkpyefis python[2860018]: Config overlay applied: '/home/pyefis/makerplane/fixgw/config/preferences.yaml.custom'
+Dec 27 14:06:28 beelinkpyefis python[2860018]: Config overlay applied: '/home/pyefis/makerplane/fixgw/config/connections/xplane.yaml.custom'; it replaces these lists in full: xplane.recv.3, xplane.recv.4, xplane.recv.17, xplane.recv.18, xplane.recv.20
+Dec 27 14:06:28 beelinkpyefis python[2860018]: sitlbench: switch to xplane: GUIDANCE, MAVLINK, udp_in, commands
+Dec 27 14:07:03 beelinkpyefis sudo[3016251]:   pyefis : PWD=/ ; USER=root ; COMMAND=/usr/bin/systemctl restart fixgw
+Dec 27 14:07:03 beelinkpyefis sudo[3016251]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=1000)
+Dec 27 14:07:08 beelinkpyefis sudo[3016251]: pam_unix(sudo:session): session closed for user root
+Dec 27 14:07:08 beelinkpyefis python[2860018]: sitlbench: fixgw restarted
+Dec 27 14:08:02 beelinkpyefis python[2860018]: Config overlay applied: '/home/pyefis/makerplane/fixgw/config/preferences.yaml.custom'
+Dec 27 14:08:02 beelinkpyefis python[2860018]: Config overlay applied: '/home/pyefis/makerplane/fixgw/config/connections/xplane.yaml.custom'; it replaces these lists in full: xplane.recv.3, xplane.recv.4, xplane.recv.17, xplane.recv.18, xplane.recv.20
+Dec 27 14:08:02 beelinkpyefis python[2860018]: sitlbench: switch to ours: GUIDANCE, MAVLINK, udp_in, commands
+Dec 27 14:08:02 beelinkpyefis sudo[3017050]:   pyefis : PWD=/ ; USER=root ; COMMAND=/usr/bin/systemctl restart fixgw
+Dec 27 14:08:02 beelinkpyefis sudo[3017050]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=1000)
+Dec 27 14:08:05 beelinkpyefis sudo[3017050]: pam_unix(sudo:session): session closed for user root
+Dec 27 14:08:05 beelinkpyefis python[2860018]: sitlbench: fixgw restarted
+Dec 27 14:08:05 beelinkpyefis python[2860018]: clutch: 14:08:05Z out (start): override_joystick 0 sent
+Dec 27 14:08:05 beelinkpyefis python[2860018]: sitlbench: SITL: /home/pyefis/sitlbench/arduplane -w --defaults /home/pyefis/sitlbench/bin/plane.parm,/home/pyefis/sitlbench/bin/sr22.parm -I 40 --model xplane:127.0.0.1
+Dec 27 14:08:05 beelinkpyefis python[2860018]: sitlbench: up: ours
+Dec 27 14:08:46 beelinkpyefis python[2860018]: clutch: 14:08:46Z dropped from SITL: USEL (never sent to X-Plane)
+Dec 27 14:08:51 beelinkpyefis python[2860018]: sitlbench: pilot link up
+Dec 27 14:08:52 beelinkpyefis python[2860018]: sitlbench: parameters set and read back: sitlbench.parm
+Dec 27 14:08:53 beelinkpyefis python[2860018]: sitlbench: ArduPlane disarmed: arming
+Dec 27 14:08:54 beelinkpyefis python[2860018]: sitlbench: armed; bridge open: the gateway's inner loop has SITL
+Dec 27 14:09:53 beelinkpyefis python[2860018]: clutch: 14:09:53Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke
+Dec 27 14:23:27 beelinkpyefis python[2860018]: clutch: 14:23:27Z out (SITL stopped writing): override_joystick 0 sent
+Dec 27 14:23:36 beelinkpyefis python[2860018]: sitlbench: down: mode ours
+Dec 27 14:23:36 beelinkpyefis python[2860018]: clutch: 14:23:36Z out (stop): override_joystick 0 sent
+Dec 27 14:23:46 beelinkpyefis python[2860018]: Config overlay applied: '/home/pyefis/makerplane/fixgw/config/preferences.yaml.custom'
+Dec 27 14:23:46 beelinkpyefis python[2860018]: Config overlay applied: '/home/pyefis/makerplane/fixgw/config/connections/xplane.yaml.custom'; it replaces these lists in full: xplane.recv.3, xplane.recv.4, xplane.recv.17, xplane.recv.18, xplane.recv.20
+Dec 27 14:23:46 beelinkpyefis python[2860018]: sitlbench: switch to xplane: GUIDANCE, MAVLINK, udp_in, commands
+Dec 27 14:24:19 beelinkpyefis sudo[3026947]:   pyefis : PWD=/ ; USER=root ; COMMAND=/usr/bin/systemctl restart fixgw
+Dec 27 14:24:19 beelinkpyefis sudo[3026947]: pam_unix(sudo:session): session opened for user root(uid=0) by (uid=1000)
+Dec 27 14:24:23 beelinkpyefis sudo[3026947]: pam_unix(sudo:session): session closed for user root
+Dec 27 14:24:23 beelinkpyefis python[2860018]: sitlbench: fixgw restarted

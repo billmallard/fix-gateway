@@ -1,0 +1,102 @@
+active
+ours
+2026-12-27T10:49:02Z bench claim: free
+2026-12-27T10:49:02Z submit: {
+ "id": "7be10556fe25",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-27T10:49:02Z session 7be10556fe25
+7be10556fe25
+2026-12-27T10:50:04Z holding: staging aer-8979/ap-trim-caution on the bench fixgw
+# Beelink sim bench: site overlay on the shipped connections/tessera.yaml
+# (CFGOVL1, AER-8626). The shipped file stays unedited, so updates reach it.
+tessera:
+  port: /dev/tessera  # AER-6622: udev rule 70-tessera.rules (bench-only)
+  pages:
+    - file: tessera/autopilot.yaml
+2026-12-27T10:50:06Z bench up: overlay written; staging fix-gateway=aer-8979/ap-trim-caution
+  before saying what renders
+  app-started grab (SIGUSR1, GL panel blank): ~/bench-deploy-shot.png (508043 bytes)
+  WARNING: the glass changed across the SIGUSR1 grab -- look at
+  ~/bench-deploy-after.png; a black attitude panel is pyEfis#360 (restart pyEfis)
+
+=== fixgw plugins (journal of the running fixgw process) ===
+  pid 2970303, up since 2026-12-27T10:50:14Z: 9 of its journal lines read (20 for the unit)
+  OK: no plugin start failure, traceback or KeyError in this fixgw process
+
+=== heads now ===
+  pyEfis: branch=dev 194a07c1 Merge pull request #1031 from billmallard/aer-8978/navcrs1-radio-course
+  fix-gateway: branch=aer-8979/ap-trim-caution c8de6970 guidance: AP TRIM raises at 8%, clears at 3%, from a measured release (AER-8979)
+  makerplane-data: branch=dev e3b1d5f Merge pull request #486 from billmallard/aer-9010/navcrs1-twin
+
+OK: beelink on latest dev, pyEfis rendering; fixgw config BEHIND THE CHECKOUT: default.yaml.
+2026-12-27T10:50:54Z bench up: rc=0; fixgw at c8de6970
+2026-12-27T10:51:00Z bench run: drive.py 2970849
+{"APCAPS": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "ILCAPS": "HDG,TRK,ALT,VS", "ILPEFF": "0.0", "APTRIM": "0", "ALT": "7986.91357421875", "IAS": "92.42243194580078"}
+10:50:55Z     0.2 HEAD: HEADBUG = 28
+10:50:55Z     0.2 HEAD: ALTSEL = 8000
+10:50:55Z     0.2 READY: release the bench hold, then touch /home/pyefis/bench-scratch/aer8979/run/GO
+2026-12-27T10:50:59Z release: {
+ "id": "7be10556fe25",
+ "phase": "holding",
+ "released": true
+}
+2026-12-27T10:50:59Z GO written
+2026-12-27T10:50:59Z state=flying phase=holding | 10:51:01Z     6.0 ok: APCAPS offers AP | ('False', '', '', '0', '0.0', '', 'out')
+2026-12-27T10:51:20Z state=flying phase=flying | 10:51:20Z    24.8 EVENT before trimming {'trim': 0.0, 'effort': 2.5}
+2026-12-27T10:51:41Z state=flying phase=flying | 10:51:42Z    47.4 TRIM up: ratio 0.109, ILPEFF -11.2, APTRIM 0
+2026-12-27T10:52:02Z state=flying phase=flying | 10:52:03Z    68.4 TRIM down: ratio 0.602, ILPEFF -40.5, APTRIM 2
+2026-12-27T10:52:22Z state=flying phase=flying | 10:52:24Z    88.8 TRIM down: ratio 0.081, ILPEFF -14.0, APTRIM 2
+2026-12-27T10:52:43Z state=flying phase=flying | 10:52:31Z    95.9 ok: off the CAS list | ('True', 'HDG', 'ALT', '0', '-2.0', '', 'in')
+2026-12-27T10:53:04Z state=flying phase=flying | 10:53:01Z   126.3 FRAME 3_cleared ok
+2026-12-27T10:53:25Z state=flying phase=flying | 10:53:21Z   146.7 ok: HDG and ALT | ('True', 'HDG', 'ALT', '0', '-15.0', '', 'in')
+2026-12-27T10:53:45Z state=flying phase=flying | 10:53:47Z   172.2 TRIM up: ratio 0.247, ILPEFF -23.8, APTRIM 0
+2026-12-27T10:54:06Z state=flying phase=flying | 10:54:00Z   185.2 ok: AP TRIM again | ('True', 'HDG', 'ALT', '2', '-40.2', 'AP TRIM: trim nose down, the autopilot holds 25% nose down', 'in')
+2026-12-27T10:54:27Z state=flying phase=flying | 10:54:00Z   185.2 ok: AP TRIM again | ('True', 'HDG', 'ALT', '2', '-40.2', 'AP TRIM: trim nose down, the autopilot holds 25% nose down', 'in')
+2026-12-27T10:54:48Z state=flying phase=flying | 10:54:49Z   233.8 TRIM up: ratio -0.149, ILPEFF 0.8, APTRIM 0
+2026-12-27T10:55:09Z state=flying phase=flying | 10:55:10Z   255.5 TRIM up: ratio -0.052, ILPEFF -5.0, APTRIM 0
+2026-12-27T10:55:29Z state=flying phase=flying | 10:55:24Z   269.0 ok: disconnected | ('False', 'HDG', 'ALT', '0', '-8.0', '', 'in')
+2026-12-27T10:55:50Z state=flying phase=flying | 10:55:35Z   279.8 ok: AP engaged | ('True', 'LVL', 'LVL', '0', '-10.0', '', 'in')
+2026-12-27T10:56:11Z state=flying phase=flying | 10:55:59Z   304.4 summary: {"steps": [{"name": "AP, HDG, ALT on the Tessera", "ok": true, "t": 10.1, "mode": ["True", "HDG", "ALT", "0", "30.2", "", "in"]}, {"name": "1. in trim, no AP TRIM", "ok": true, "t": 43.0, "trim": 0.0, "effort": -3.0}, {"name": "2. a trim run nose up raises AP TRIM, TRIM NOSE DOWN", "ok": true, "t": 67.1, "s_from_run": 23.8, "msg": "AP TRIM: trim nose down, the autopilot holds 24% nose down", "cas": [["APTRIMDN", "AP TRIM", "TRIM NOSE DOWN"], ["CASTEST", "CAS TEST", ""]], "effort": -40.5, "engaged": "True"}, {"name": "3. trimming clears it", "ok": true, "t": 126.1, "s": 58.7, "effort_at_clear": -2.0, "trim": -0.102, "engaged": "True"}, {"name": "4. a disconnect after it clears causes no pitch-up", "ok": true, "t": 142.6, "max_rise_2s": 1.12, "max_rise_8s": 2.48, "effort": -2.0}, {"name": "3b. a brisk trim run clears it near zero, no hunting", "ok": true, "t": 223.3, "effort_at_clear": 1.2, "s": 38.1, "trim": -0.161}, {"name": "5. a release at the raise limit: at most 5 deg in 2 s", "ok": true, "t": 277.0, "max_rise_1s": 2.35, "max_rise_2s": 4.17, "max_rise_8s": 11.64, "effort": -8.2, "aptrim_at_release": "0"}], "events": [{"name": "cas.yaml", "t": 0.0, "aptrim_lines": true}, {"name": "before trimming", "t": 24.8, "trim": 0.0, "effort": 2.5}, {"name": "trim run done", "t": 67.1, "trim": 0.628, "effort": -40.5, "presses": 466, "by": "cmnd"}, {"name": "trimming by the caution", "t": 67.4, "every_s": 0.05}], "frames": [{"name": "1_in_trim", "t": 43.3, "ok": true}, {"name": "2_ap_trim_nose_down", "t": 67.4, "ok": true}, {"name": "3_cleared", "t": 126.3, "ok": true}, {"name": "4_after_disconnect", "t": 142.8, "ok": true}, {"name": "5_end", "t": 304.4, "ok": true}], "clutch": {"clutch": "in", "data_age_s": 0.0, "yoke_age_s": 0.02, "ileng_age_s": 0.04, "aphbeat_age_s": 0.09, "counts": {"data": 17111, "yoke": 52676, "held": 15764, "dropped": 1642560, "passed": 74}, "dropped": ["USEL"], "events": ["10:49:05Z out (start): override_joystick 0 sent", "10:49:55Z dropped from SITL: USEL (never sent to X-Plane)", "10:51:03Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke", "10:53:10Z out (ILENG not engaged): override_joystick 0 sent", "10:53:20Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke", "10:55:24Z out (ILENG not engaged): override_joystick 0 sent", "10:55:34Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke"], "t": 1798368959.0059125}, "status": {"mode": "ours", "position": "ours", "session": "7be10556fe25", "sitl": true, "params": true, "bridge": "open", "bridge_bytes": 1905577, "bridge_dropped": 0, "t": 1798368958.9908712}}
+2026-12-27T10:56:11Z driver done: ending the session
+2026-12-27T10:56:11Z cancel: {
+ "id": "7be10556fe25",
+ "state": "flying"
+}
+2026-12-27T10:56:11Z final: {
+ "id": "7be10556fe25",
+ "requester": "AVIONICS",
+ "issue": "AER-8979",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\9eed27ce-aptrim1-standing-sr22.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 2580.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49001",
+  "hold_s": 900.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": false,
+ "submitted": "2026-12-27T10:49:02+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261227T104906Z-aptrim1-standing-sr22",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-27T10:49:06+00:00"
+}
+2026-12-27T10:57:06Z bench down: bench-deploy --restore=fix-gateway rc=0; fixgw at 19e73b7d
+=== heads now ===
+  pyEfis: branch=dev 194a07c1 Merge pull request #1031 from billmallard/aer-8978/navcrs1-radio-course
+  fix-gateway: branch=dev 19e73b7d Merge pull request #704 from billmallard/aer-8913/fuelest-settled-basis
+  makerplane-data: branch=dev e3b1d5f Merge pull request #486 from billmallard/aer-9010/navcrs1-twin
+
+OK: beelink on latest dev, pyEfis rendering; fixgw config BEHIND THE CHECKOUT: default.yaml.
+restored-both
+2026-12-27T10:57:38Z bench down: fixgw active, pyefis active
+flythrough:
+tar: events.log: time stamp 2026-12-27 10:57:38 is 0.529483017 s in the future
+2026-12-27T10:57:37Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8979/fgw/doc/evidence/aer-8979-aptrim/xp4

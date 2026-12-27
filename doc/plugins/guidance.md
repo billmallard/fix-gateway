@@ -55,6 +55,9 @@ See "X-Plane as the inner loop" below.
 | `stall_k` | 1.3 | The stall margin both use: the floor's gate IAS >= k x Vs x sqrt(1/cos(bank)) (below 1.3 the floor is off), and the speed protection's minimum speed. `nav_floor_k`, its old name, still works |
 | `roll_rate_dps` | 5 | The roll command's rate in ROL, HDG and NAV, and at every mode change and capture between them (ROLLIN1, below). LVL is not limited. 0 sends each mode's target as it is, and the inner loop rolls at its own rate. The default is the top-level preference `roll_rate_dps` (`preferences.yaml`), which the flightplan engine's fly-by turn lead reads too, so the engine starts the turn early by the roll-in this rate takes (ROLLIN2). A value here wins for this plugin and is logged at startup when it differs from the preference |
 | `nav_lookahead_s` | 20 | NAV's gain: the intercept reaches 45 deg at the cross-track the airplane covers in this long at its groundspeed (0.72 nm at 130 kt), and a small cross-track decays with this time constant |
+| `trim_effort_pct` | 5 | `AP TRIM` rises when the filtered pitch effort (`ILPEFF`) has stayed past this, percent of the servo's travel from trim, for `trim_hold_s`, wings within 10 deg of level (below). A safety cue |
+| `trim_hold_s` | 10 | How long the effort must stay past `trim_effort_pct` |
+| `trim_clear_pct` | 2.5 | `AP TRIM` clears when the follow-filtered effort has been inside this for 1 s |
 
 The bank limit, the capture's lag and overshoot budget, LVL engaging the
 autopilot, and the speed protection's limits are safety cues for Bill
@@ -273,6 +276,7 @@ the brief's proposals, for decision D5 (`monitor.py`).
 | `APLIMIT` | `AP LIMIT`, `HANDS ON THE CONTROLS` | warning, latched | bank past `bank_max_deg` + 10 deg, or pitch past 20 deg, for 2 s | `AUTO` disengage, and `APHBEAT` stops until the disconnect is acknowledged |
 | `APSPD` 1, 2 | `AP MIN SPEED`, `AP MAX SPEED` | caution, held 5 s | the speed protection (below) near or holding a limit, with the autopilot or flight director on | the bound on the vertical speed; nothing disengages |
 | `APSPD` 3 | `AP SPD MISCOMPARE` | caution, held 5 s | the airspeed not trusted: the sources apart, no second source, or no airspeed | nothing: the protection does nothing either |
+| `APTRIM` 1, 2 | `AP TRIM`, `TRIM NOSE UP` or `TRIM NOSE DOWN` | caution, not held | the autopilot holding a steady pitch effort (below) | nothing: no mode refused, no disconnect held |
 
 **Recovering** (brief 4.6). LVL, or `AP` engaged outside the envelope (it
 engages to 45 deg of bank), starts outside it, and the limit would disengage
@@ -351,6 +355,63 @@ speed decays. The protection bounds the vertical target, in `speed.py` and
 - It is supplementary to the independent stall warning, never the only one,
   refuses no mode and disengages nothing. Its verdicts are in the status
   (`Speed`) and the log.
+
+## Out-of-trim sensing (APTRIM1)
+
+Brief section 9.9, Bill's decision D8 (fix-gateway#718, 2026-12-25). There is
+no pitch trim servo and the pilot owns the throttle and the trim, so the pitch
+servo holds every power or trim change as a standing force, and any release
+lets it go at once. On 2026-12-25 the X-Plane SR22 on ArduPlane held 53% of its
+elevator travel nose down for 27 minutes against a trim near full nose up; at a
+release the nose went from level to 27 deg up in 0.7 s and to 77 deg in 4 s. In
+`trim.py` and `Guidance._watch_trim`:
+
+- **The input** is `ILPEFF`, the pitch effort the inner loop is holding (percent
+  of its servo's travel from trim, nose up positive; `doc/inner_loop_keys.md`),
+  from its second write on. With none, there is no `AP TRIM` and nothing else
+  changes: an inner loop that cannot sense it is not a lost monitor.
+- **Steady, not a gust or a turn.** Filtered over 3 s; past `trim_effort_pct`
+  for `trim_hold_s` raises `APTRIM`. With the bank past 10 deg the verdict is
+  frozen: a turn's nose-up effort is not out of trim (in that flight a 22 deg
+  bank swung the effort 75 points), so nothing rises or clears, and the hold
+  pauses (it counts level time past the limit), so the bank excursions of
+  turbulence or a NAV correction do not keep it from rising.
+- **Enough to trim by.** `APTRIM` 1 is `AP TRIM` `TRIM NOSE UP`, 2 `TRIM NOSE
+  DOWN`: the way the servo pushes is the way to trim, as Garmin's G1000 elevator
+  mistrim caution (190-00595-00 Rev. A, page 323). Once up it follows the
+  effort on a 0.5 s filter each cycle and clears after 1 s inside `trim_clear_pct` (a gust's swing through the band is not trimmed: Safety F5), with
+  no CAS hold, so the pilot trims the way it says until it goes out, and a
+  brisk trim run is not carried past zero by the 3 s filter's lag. Trimmed through
+  zero and past the limit, it rises the other way after its own hold.
+  `APMSG` says it once as it rises: "AP TRIM: trim nose down, the autopilot
+  holds 53% nose down".
+- **Lost data is not trimmed.** With `ILPEFF` invalid while engaged, the
+  verdict is frozen and the hold pauses: a caution showing stays.
+- **A caution, never a lockout.** It refuses no mode, holds no disconnect, and
+  is 0 with the autopilot off or the flight director alone.
+- **The limits** (5%, 10 s, 2.5% for 1 s, 3 s, 10 deg, 10 s settle) are design
+  choices: AC 25.1329-1C para 45d (pages 28-29) asks for a timely alert of a
+  sustained pitch command with thresholds that are not a nuisance, and names
+  no number; nor does Garmin. Measured against Safety and Compliance's line,
+  set before the flights: 4 s hands off, at most 5 deg and 0.25 g (AC
+  25.1329-1C: 1 s to recognize, 3 s to react in cruise). On X-Plane's SR22 a
+  release hands off pitched the nose up 4.2 deg in 4 s at 4%, 7.5 at 8% and
+  24.0 at 20%, about 1 deg per point (APTRIM1 xp3, xp4), so 5%; Bill chose it
+  on the card of 2026-12-27. On the 2026-12-25 replay it rises 33 s after the
+  engage, 27 minutes before the release
+  (`tests/plugins/mavlink/test_aptrim_replay.py`). The flights and their
+  numbers are in `doc/evidence/aer-8979-aptrim/`.
+- **Not at the engage.** For 10 s after an engage the hold waits: on X-Plane
+  the inner loop pulled out of the release's dive at 35% for 4 s, a maneuver,
+  not a trim.
+- **Not covered:** a release within about 11 to 20 s of a power or trim change
+  (the 3 s filter and the 10 s hold, longer for a change near the limit), or
+  within about 20 s of an engage (the 10 s settle first); a standing effort
+  below the 5% limit, never announced (a release just under it is about 5 deg
+  nose up at 4 s on the SR22); a change made during a sustained turn,
+  announced only after the rollout; and an inner loop that cannot sense its
+  effort (no elevator output: elevon, V-tail), which has no AP TRIM, logged
+  only. AP-10 credits AP TRIM only where the effort is sensed.
 
 ## Disengage
 
