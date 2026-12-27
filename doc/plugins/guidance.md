@@ -218,8 +218,10 @@ same targets the inner loop would be sent (brief section 5):
   the capture's falling rate, in `ALT` the height to go over the capture's
   tau, to at most 1,000 fpm, and in `LVL` 0 fpm until the climb or descent
   has stopped. The bars move toward it at 0.1 g (0.25 g in `LVL` and
-  `ALT`), the law reads `VPATH` for the path when an inertial source
-  writes it, and a trim takes out a steady rate error on `VS`.
+  `ALT`, 0.2 g while the speed protection flies a bound, and the
+  recovery's +0.5 / -0.3 g outside the engage envelope: ATTLAW2, below),
+  the law reads `VPATH` for the path when an inertial source writes it,
+  and a trim takes out a steady rate error on `VS`.
 
 Without valid attitude, air data or `TAS` the bars are not written, go old
 after their 1 s tol, and `APMSG` says "FD: no command". An engage turns the
@@ -467,6 +469,47 @@ loop at that level, on both axes (`PATT,RATT`), for simulators only.
 - **`ap_off` stands down.** The `xplane` plugin's adapter that keeps
   X-Plane's own autopilot off (XPAPOFF1) presses nothing while this plugin
   holds the inner-loop keys.
+
+## The law's protections at attitude level (ATTLAW2)
+
+At attitude level the inner loop flies the pitch our law sends, so the
+protections that lived with the law in the inner loop are the guidance
+computer's (`doc/flight_guidance.md` 3.6.4; `doc/own_inner_loop.md`
+sections 3 and 4). In `laws.py`, `monitor.py` and `computer.py`:
+
+- **Anti-windup.** While the command is held at a limit, ours (+/-15 deg)
+  or the inner loop's, the trim and the rate wanted stop in the direction
+  that drives further into it and stay free the other way. The inner
+  loop's limit is seen on `ILPITCH`, the command as flown: a pitch past
+  every command just sent is a clip, the trim is back-calculated to it, and
+  the clip is logged once ("the inner loop clips the pitch command by
+  -2.1 deg"). So the law leaves a limit as soon as it asks less: VS 0 after
+  a climb against a 4 deg clip stops in 4 s and 29 ft, where the trim wound
+  to the clamp took 12.7 s and 126 ft.
+- **The slews.** The rate wanted moves at 0.1 g, 0.25 g in `LVL` and `ALT`,
+  0.2 g while FGCSPD flies a bound, and in the recovery band at +0.5 /
+  -0.3 g. The band is keyed on the airplane: in from a pitch outside -10 to
+  +15 deg or a bank past 45 deg, out after 2 s inside -8 to +13 deg and
+  40 deg. The recovery's rate is kept until its slew arrives, so the bars
+  do not step at the band's edge.
+- **Unload, roll level, then pull.** In the band, or in `LVL`, banked past
+  30 deg the law follows the path the airplane has and adds no pull; `LVL`
+  rolls level at the full rate, and the pull starts under 30 deg. From 45 deg
+  of bank and -1,500 fpm on ATTSIM1's SR22 that held 1.02 g while banked
+  (1.26 g before), for 43 ft more height lost.
+- **ALT's entry clamp.** Entered with a rate toward the target, ALT asks
+  toward it no more than the rate wanted at the switch, falling from there.
+  The ALT law shares the capture's tau, so today the clamp binds only if
+  the two part (3.6.4's tau_h of 5 s would).
+- **Air data lost.** Engaged at attitude level, a pitch move of more than
+  3 deg that VS answers with less than half of `TAS x sin(move)` stops the
+  command: an `AUTO` disconnect, "Air data lost". A blocked static port
+  freezes `ALT` and reads `VS` 0, flagged good, and our law would chase it to
+  the pitch clamp. Each part of the move is given 2.5 s to answer, and the
+  move is measured over 5 to 15 s, because the law's trim chases at no more
+  than 0.6 deg/s. Not judged: the first 2.5 s after the engage, a window
+  that starts with VS changing faster than 0.15 g, and any bank past
+  30 deg. The status keeps the last loss and the clips.
 
 ## ArduPlane as the inner loop, as read in SITLAP1
 
