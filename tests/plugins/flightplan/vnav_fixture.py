@@ -54,7 +54,7 @@ def segments():
 
 def coded_path(lnav_vnav=True, lnav=True):
     """The CodedPath the pack lookup gives for this approach."""
-    return CodedPath(angle_deg=ANGLE_DEG, map_id="RW28", map_lat=0.0, map_lon=MAP_LON, map_alt_ft=MAP_ALT_FT,
+    return CodedPath(angle_deg=ANGLE_DEG, map_id="RW28", map_alt_ft=MAP_ALT_FT,
                      lnav_vnav=lnav_vnav, lnav=lnav)
 
 

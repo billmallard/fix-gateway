@@ -125,7 +125,9 @@ def _lookup(con, route, seg, faf, map_, dbcyc):
     first = i - (len(want) - 1)
     if first < 0 or [(leg[0] or "") for leg in legs[first:i + 1]] != want:
         return None, LEGS_DIFFER
-    _, lat, lon, alt_desc, alt_ft, angle = legs[i]
+    alt_desc, alt_ft, angle = legs[i][3:]
+    # makerplane-data stores a coded " 000" (866 legs in 2613, nearly all
+    # MAP legs) as 0.0: no descent path, as a blank is.
     if angle is None or not ANGLE_MIN_DEG <= -angle <= ANGLE_MAX_DEG:
         return None, NO_ANGLE
     if alt_ft is None or (alt_desc or "@").strip() not in ("", "@"):
@@ -133,6 +135,6 @@ def _lookup(con, route, seg, faf, map_, dbcyc):
     authorized = {level for level, ok in con.execute(
         "SELECT level, authorized FROM service_levels WHERE proc_id = ?", (proc_id,)) if ok}
     return CodedPath(
-        angle_deg=-float(angle), map_id=map_wp.id, map_lat=lat, map_lon=lon, map_alt_ft=float(alt_ft),
+        angle_deg=-float(angle), map_id=map_wp.id, map_alt_ft=float(alt_ft),
         lnav_vnav="LNAV/VNAV" in authorized, lnav="LNAV" in authorized,
     ), None

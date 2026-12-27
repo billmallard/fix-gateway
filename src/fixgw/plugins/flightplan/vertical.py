@@ -32,10 +32,6 @@ LEVEL_LNAV_VNAV = "LNAV/VNAV"
 #: adds LP+V and LPV.
 VERTICAL_LEVELS = (LEVEL_LNAV_VNAV, LEVEL_LNAV_PLUS_V)
 
-# FPLAPR's values (engine.APR_*), which this module reads.
-APR_ARMED = 1
-APR_ACTIVE = 2
-
 VMODE_NONE = ""
 VMODE_GP = "GP"
 
@@ -72,15 +68,13 @@ class CodedPath:
     """The loaded approach's final vertical path, from the procedures pack.
 
     angle_deg: the coded vertical angle, positive (3.00 for a coded -3.00).
-    map_lat/map_lon: the MAP, a runway threshold. map_alt_ft: the MSL
+    map_id: the MAP, a runway threshold. map_alt_ft: the MSL
     altitude coded at it, the threshold plus the threshold crossing height,
     which the path passes through. lnav_vnav/lnav: whether the approach
     authorizes those levels (its SBAS level-of-service record)."""
 
     angle_deg: float
     map_id: str
-    map_lat: float
-    map_lon: float
     map_alt_ft: float
     lnav_vnav: bool
     lnav: bool
@@ -152,11 +146,11 @@ class Vertical:
         return lateral
 
     # -- one cycle --------------------------------------------------------
-    def update(self, apr, on_final, aprtype, integ, fix_ok, dist_to_map_nm, inputs, failed=False):
+    def update(self, armed, active, on_final, aprtype, integ, fix_ok, dist_to_map_nm, inputs, failed=False):
         """The eight outputs for this cycle, as a dict.
 
-        apr: FPLAPR as the engine set it this cycle (0 none, 1 armed, 2
-        active, 3 missed). on_final: the active leg is between the FAF and
+        armed/active: FPLAPR as the engine set it this cycle is 1 or 2
+        (neither: no approach, or the missed approach). on_final: the active leg is between the FAF and
         the MAP. A level is latched on the first active cycle. It is held
         while the approach stays active, and through a lateral integrity
         loss on the final segment, which drops FPLAPR back to armed (FP2).
@@ -167,12 +161,12 @@ class Vertical:
         dist_to_map_nm: along the plan to the MAP, or None when there is
         none to measure."""
         if not failed:
-            if not (apr == APR_ACTIVE or (apr == APR_ARMED and not integ and on_final)):
+            if not (active or (armed and not integ and on_final)):
                 self.held = None
-            elif apr == APR_ACTIVE and self.held is None:
+            elif active and self.held is None:
                 self.held = self.offer(aprtype, integ, fix_ok, inputs)
 
-        if apr not in (APR_ARMED, APR_ACTIVE):
+        if not (armed or active):
             level = LEVEL_NONE
         elif self.held is not None:
             level = self.held

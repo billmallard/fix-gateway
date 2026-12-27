@@ -2053,8 +2053,8 @@ class Engine:
     def _add_vertical(self, out, fix_type_ok, dist_to_map_nm, vin, failed=False):
         faf_idx, map_idx = self._faf_map_idx()
         on_final = faf_idx is not None and faf_idx <= self.act_leg <= map_idx
-        v = self.vertical.update(out["apr"], on_final, self.aprtype, out["integ"], fix_type_ok, dist_to_map_nm,
-                                 vin, failed=failed)
+        v = self.vertical.update(out["apr"] == APR_ARMED, out["apr"] == APR_ACTIVE, on_final, self.aprtype,
+                                 out["integ"], fix_type_ok, dist_to_map_nm, vin, failed=failed)
         out.update({"aprlvl": v["level"], "vmode": v["vmode"], "vdev": v["vdev"], "vdevfs": v["vdevfs"],
                     "vdevv": v["vdevv"], "vflgc": v["vflgc"], "gsi": v["gsi"], "gsv": v["gsv"]})
 

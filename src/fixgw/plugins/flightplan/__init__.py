@@ -104,7 +104,7 @@ from fixgw.plugins.flightplan.engine import (
 from fixgw.raim import pack as gnss_pack
 from fixgw.request_channel import RequestChannel
 
-GPS_ACCURACY_FT_PER_NM = 6076.12
+GPS_ACCURACY_FT_PER_NM = vnav.FT_PER_NM
 
 #: Accuracy keys (HFOM and kin): never a protection level, so never the
 #: gate's integrity_key.  An install's connections/flightplan.yaml from

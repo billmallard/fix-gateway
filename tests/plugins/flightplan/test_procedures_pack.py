@@ -69,6 +69,8 @@ def test_slots_that_differ_from_the_pack_legs_give_no_path(tmp_path):
 
 def test_no_coded_angle_gives_no_path(tmp_path):
     assert look_up(fx.write_pack(tmp_path / "p.sqlite", angle=None)) == (None, pp.NO_ANGLE)
+    # A coded " 000", which the pack stores as 0.0 (makerplane-data#490).
+    assert look_up(fx.write_pack(tmp_path / "z.sqlite", angle=0.0)) == (None, pp.NO_ANGLE)
 
 
 def test_a_map_that_is_not_a_runway_gives_no_path(tmp_path):
