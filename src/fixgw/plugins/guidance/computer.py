@@ -348,6 +348,7 @@ class Guidance(Adapter):
         self.nav_trk = None                 # true deg last sent in GPS or VOR
         self.nav_src = None                 # Nav.src NAV was pressed on
         self.station = None                 # VOR: the station passage (station.py)
+        self.flag_for = None                # the station flag clock last said
         self.trk_hold = None                # true deg; None while re-taking
         self.turn_dir = None
         self.last_bug = None
@@ -1145,20 +1146,26 @@ class Guidance(Adapter):
             self._set_lat(nav.mode, inp, now)
 
     def _flag_said(self, nav, now):
-        """A flag flown through is said on APMSG from its start, kept there
-        while it lasts, and cleared when the signal is good again; a loss
-        replaces it (Safety and Compliance, AER-9200: the coupling is dead
-        reckoning on the course while it shows)."""
+        """A flag flown through is said on APMSG once per flag clock (the
+        station's, which runs until the signal has been good for 3 s), kept
+        there while it is the message shown, and cleared when that clock
+        clears; a loss replaces it (Safety and Compliance, AER-9200: the
+        coupling is dead reckoning on the course while it shows). It never
+        overwrites another message, a speed caution above all: it waits for
+        APMSG to be empty and then shows again (AER-9205)."""
         text = "NAV{} flagged: holding course".format(nav.src[1] + 1)
-        if nav.flag:
-            if self.msg != text:
-                self.log.warning("guidance: %s", text)
-                self.status["nav"].append(text)
-                self._say(text, now)
-            else:
-                self.msg_until = now + autopilot.MSG_HOLD_S
-        elif self.msg == text:
-            self.msg = ""
+        clock = self.station.flag_at
+        if clock is None:
+            if self.flag_for is not None and self.msg == text:
+                self.msg = ""
+            self.flag_for = None
+            return
+        if self.flag_for != clock:
+            self.flag_for = clock
+            self.log.warning("guidance: %s", text)
+            self.status["nav"].append(text)
+        if self.msg in ("", text):
+            self.msg, self.msg_until = text, now + autopilot.MSG_HOLD_S
 
     def _capture(self, inp, now):
         rate, _limit, armed = self._vs_target(inp)

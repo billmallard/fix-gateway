@@ -202,9 +202,11 @@ scale, positive with the course to the right), `CDIV`, `TOFROM` and
   starts again only after the signal has been good for 3 s, so a flag that
   flickers is lost on the clock of its first flag (Safety and Compliance,
   AER-9200: one good cycle in every 2 s had defeated both limits). While a
-  flag is flown through, `APMSG` says "NAV<n> flagged: holding course" from
-  its start; it clears when the signal is good again, and "NAV lost: ..."
-  replaces it. A changed source, a retuned radio, a localizer or no `COURSE`
+  flag is flown through, `APMSG` says "NAV<n> flagged: holding course", once
+  per flag clock; it clears when the clock does (3 s of good signal), and
+  "NAV lost: ..." replaces it. It never overwrites another message: a speed
+  caution or any other stays its full 10 s, and the flag text comes back
+  after it while the flag is still flown through (AER-9205). A changed source, a retuned radio, a localizer or no `COURSE`
   drop it at once. **Without DME, a lost signal on the TO side with the
   needle centred cannot be told from the cone**: that course is held for up
   to `vor_cone_s` before NAV is lost, with the flag said all the while. ROL

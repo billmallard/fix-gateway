@@ -415,9 +415,49 @@ def test_a_flag_flown_through_is_said_and_cleared_when_good(vor_flight):
     assert f.r("APLAT") == "VOR"
     assert f.r("APMSG") == "NAV1 flagged: holding course"
     del f.override["CDIV"]
-    f.step(1.0)
+    f.step(1.0)                 # good, but not yet for 3 s: still said
+    assert f.r("APMSG") == "NAV1 flagged: holding course"
+    f.step(2.5)
     assert f.r("APMSG") == ""
     assert f.r("APLAT") == "VOR"
+
+
+def test_a_flag_flown_through_never_hides_another_message(vor_flight):
+    """Safety and Compliance, AER-9205: re-said every cycle, the flag text
+    erased a speed caution in 0.1 s. Another message stays its full time;
+    the flag text comes back after it, while the flag is still flown."""
+    from fixgw import autopilot
+    f = vor_flight(x=0.02)
+    f.engage()
+    f.nav()
+    f.step(5.0)
+    f.override["CDIV"] = 0          # centred, TO: flown through up to 60 s
+    f.step(1.0)
+    assert f.r("APMSG") == "NAV1 flagged: holding course"
+    f.gc._say("Speed low: add power", f.il.t)
+    shown = 0
+    for _ in range(int(autopilot.MSG_HOLD_S / 0.1) - 2):
+        f.step()
+        shown += f.r("APMSG") == "Speed low: add power"
+    assert shown >= int(autopilot.MSG_HOLD_S / 0.1) - 3
+    f.step(1.0)
+    assert f.r("APLAT") == "VOR"
+    assert f.r("APMSG") == "NAV1 flagged: holding course"
+
+
+def test_a_flickering_flag_is_said_once_per_flag_clock(vor_flight):
+    f = vor_flight(x=0.02)
+    f.engage()
+    f.nav()
+    f.step(5.0)
+    for _ in range(8):              # 1.5 s flagged, 0.2 s good, 13.6 s
+        f.override["CDIV"] = 0
+        f.step(1.5)
+        del f.override["CDIV"]
+        f.step(0.2)
+    assert f.r("APLAT") == "VOR"
+    said = [t for t in f.gc.status["nav"] if t == "NAV1 flagged: holding course"]
+    assert len(said) == 1
 
 
 def test_a_supplemental_receiver_is_coupled_and_said(vor_flight):
