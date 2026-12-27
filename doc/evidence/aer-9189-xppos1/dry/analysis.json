@@ -1,0 +1,28 @@
+{
+ "record_only": {
+  "seconds": 30.0,
+  "track_deg": 2.5,
+  "bus_rpos": {
+   "fixes": 481,
+   "on_float32_grid": 0.0,
+   "lat_steps_nonzero": 480,
+   "lat_step_min_m": 0.47713,
+   "lat_step_median_m": 3.6903,
+   "lat_unchanged_fixes": 0,
+   "xtrack_jump_max_m": 0.0,
+   "xtrack_jumps_over_0.3m": 0,
+   "xtrack_span_m": 0.0
+  },
+  "f32_rref": {
+   "fixes": 559,
+   "on_float32_grid": 1.0,
+   "lat_steps_nonzero": 558,
+   "lat_step_min_m": 3.38541,
+   "lat_step_median_m": 3.8086,
+   "lat_unchanged_fixes": 0,
+   "xtrack_jump_max_m": 0.5544,
+   "xtrack_jumps_over_0.3m": 128,
+   "xtrack_span_m": 0.704
+  }
+ }
+}
