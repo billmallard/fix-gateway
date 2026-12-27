@@ -23,9 +23,10 @@ and its capture from below; three HDG turns, +60, -90 and +90 deg; ALT for
 
 It writes READY once both gateways offer AP with X-Plane's data fresh,
 waits for DIR/GO (the session released), flies, and writes DONE. DIR/STOP
-ends it early. The throttle is the pilot's hardware axis; if it reads below
-0.3 at GO (idle: AER-9147), it is held at 0.586 under override_throttles, the
-mixture left alone, and handed back at the end. ``--short`` is a rehearsal's:
+ends it early. The throttle is the pilot's hardware axis when it reads 0.55
+to 0.62 at GO, where ATTX1 flew it; otherwise it is held at 0.586 under
+override_throttles, the mixture left alone, and handed back at the end. The
+axis has read idle (AER-9147) and full (session s1, 207 KIAS in VS -1,000). ``--short`` is a rehearsal's:
 LVL, ALT 5 s and DISC on each side.
 """
 import argparse
@@ -45,7 +46,7 @@ attx1_flight.KEYS = attx1_flight.KEYS + ("ILPCMD", "ILRCMD", "ILPEFF", "APTRIM",
                                          "ILAROLL")
 
 THROTTLE = 0.586
-IDLE = 0.3
+AXIS_OK = (0.55, 0.62)      # the axis where ATTX1 flew it; else the throttle is held
 OV_THR = "sim/operation/override/override_throttles"
 PORTS = (("A", "attitude", 3491), ("B", "core", 3492))
 
@@ -72,6 +73,23 @@ class Side(Flight):
         cleared = self.wait(lambda: self.v().get("ov_ap", 1) < 0.5, 5.0, "override_autopilot cleared")
         self.hold(2.0)
         self.record(step, verb=verb, disengaged_after_s=off, sim_released_after_s=cleared)
+
+    def alt_hold(self, secs=30.0):
+        """ATTX1's ALT step, without pressing ALT while ALT is active: a press
+        of the active mode cancels it to the engage default, VS 0 (session
+        s1 lost its -500 and +500 steps to that)."""
+        if self.bus.get("APVERT") != "ALT":
+            return super().alt_hold(secs)
+        self.tag("alt")
+        ref = self.v().get("alt", 0)
+        lo = hi = ref
+        end = time.time() + secs
+        while time.time() < end:
+            a = self.v().get("alt", ref)
+            lo, hi = min(lo, a), max(hi, a)
+            time.sleep(0.1)
+        self.record("alt", taken_after_s=0.0, at_press_ft=round(ref), low_ft=round(lo), high_ft=round(hi),
+                    altref=self.bus.get("APALTREF"))
 
     def steps(self, short=False):
         self.lvl()
@@ -192,7 +210,7 @@ def main():
             break
         time.sleep(0.1)
     thr0 = sim.get().get("thr", 0.0)
-    held = thr0 < IDLE
+    held = not AXIS_OK[0] <= thr0 <= AXIS_OK[1]
     hand = threading.Event()
     thr = threading.Thread(target=hand_on_throttle, args=(sim, hand), daemon=True)
     if held:
