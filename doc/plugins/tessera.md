@@ -546,7 +546,8 @@ radio.
 
 The page and the seven-page rail, as the firmware's own renderer draws it
 (`images/tessera/README.md` has the commands). Left, both radios receiving a
-station; right, NAV2 on a channel with no station, its IDENT blank:
+station, NAV1 CRS 077 and NAV2 CRS north, 360; right, NAV2 on a channel with
+no station, its IDENT blank:
 
 ![The NAV page and the rail](images/tessera/nav_page.png)
 

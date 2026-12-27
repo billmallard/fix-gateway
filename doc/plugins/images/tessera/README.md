@@ -353,8 +353,10 @@ Image.open('out/com_page.ppm').save('com_page.png')"
 `nav_page.png` is the shipped `config/tessera/nav.yaml` with the seven-page
 rail and the NAV button lit, two 1024x600 renders side by side (8 px white
 gutter): left, both radios receiving a station (sample values); right, NAV2
-on a channel with no station, `NAV2ID` empty and bad, so IDENT is blank. Drawn
-by the same renderer and rail patch, built with gcc on the Beelink.
+on a channel with no station, `NAV2ID` empty and bad, so IDENT is blank. NAV1
+CRS reads 077 and NAV2 CRS 360, north as pyEfis reads it (TESSCRS1, AER-9149).
+Drawn by the same renderer and rail patch, built with gcc on the Beelink; the
+same build redraws `dev`'s page pixel-identical to the image before TESSCRS1.
 
 ```sh
 # After steps 1 to 5 and the rail patch above, from a fix-gateway checkout:
@@ -365,7 +367,7 @@ page = Page.load('src/fixgw/config/tessera/nav.yaml')
 def layout(v, bad=()):
     read = lambda k: (v[k], False, False, k in bad, False, False)
     return protocol.layout_payload(page.buttons(read))
-v = dict(NAV1FREQ=113.8, NAV1STDFREQ=114.9, NAV1ID='GVO', NAV2FREQ=110.3, NAV2STDFREQ=108.0, NAV2ID='IGVO')
+v = dict(NAV1FREQ=113.8, NAV1STDFREQ=114.9, NAV1ID='GVO', NAV2FREQ=110.3, NAV2STDFREQ=108.0, NAV2ID='IGVO', NAV1CRS=77.0, NAV2CRS=0.0)
 open('$D/nav_page.json', 'w').write(layout(v))
 v.update(NAV2FREQ=108.05, NAV2ID='')
 open('$D/nav_no_station.json', 'w').write(layout(v, bad=('NAV2ID',)))
