@@ -44,8 +44,16 @@ ap.add_argument("--xp", required=True)
 ap.add_argument("--xp-port", type=int, default=49000)
 ap.add_argument("--udp-in", type=int, default=49034)   # the bench fixgw has 49001/49011
 ap.add_argument("--max-s", type=float, default=1800)
+ap.add_argument("--direction-only", action="store_true",
+                help="the commands only, on a released sim: no DREF stops, no "
+                     "silence, and no upset stop (the bench's own guards stand)")
+ap.add_argument("--go", default="",
+                help="wait for this file before the axes (written at the release)")
+ap.add_argument("--cmd-s", type=float, default=3.0,
+                help="seconds of each trim command")
 a = ap.parse_args()
 a.src, a.out = os.path.abspath(a.src), os.path.abspath(a.out)
+a.go = os.path.abspath(a.go) if a.go else ""
 os.makedirs(a.out, exist_ok=True)
 STOP = os.path.join(a.out, "STOP")
 logf = open(os.path.join(a.out, "probe.log"), "a", buffering=1)
@@ -148,6 +156,8 @@ def fresh():
 
 
 def upset():
+    if a.direction_only:
+        return False
     return abs(rd("PITCH")[0]) > 15 or abs(rd("VS")[0]) > 1500
 
 
@@ -160,10 +170,11 @@ AXES = (("TRIMP", "sim/cockpit2/controls/elevator_trim",
          "sim/flight_controls/rudder_trim_right", "sim/flight_controls/rudder_trim_left"))
 
 
-def run(key, command, sign, limit_s=3.0):
+def run(key, command, sign, limit_s=None):
     """Press ``command`` at 10 Hz for ``limit_s``, or until ``key`` reaches
     the stop on ``sign``'s side. Returns (start, end, monotonic, why)."""
     global phase
+    limit_s = a.cmd_s if limit_s is None else limit_s
     phase = command.rsplit("/", 1)[1]
     start = rd(key)[0]
     prev, t_start, mono = start, time.time(), True
@@ -218,6 +229,10 @@ try:
         else:
             ok_since = None
         time.sleep(0.05)
+    if a.go:
+        phase = "wait go"
+        while tick() and not os.path.exists(a.go):
+            time.sleep(0.02)
     if tick():
         step("keys fresh with the sim flying", fresh(),
              start={k: rd(k)[0] for k in trim.KEYS})
@@ -235,7 +250,7 @@ try:
                 if why == "upset":
                     upset_seen = True
                     break
-            if not upset_seen:
+            if not upset_seen and not a.direction_only:
                 for ratio in (1.0, -1.0):
                     got = to_stop(key, path, ratio)
                     step(f"{key} at the {ratio:+.0f} stop by DREF",
@@ -254,7 +269,7 @@ try:
         # cancelled, and X-Plane sends it nothing for 4 s. The keys must go
         # old within FRESH_S of the last reply, and fresh again once the
         # replies return.
-        if tick():
+        if tick() and not a.direction_only:
             phase = "silent"
             # The plugin re-sends its subscriptions every 5 s, which could
             # land inside the window (run 2): held off until it ends.

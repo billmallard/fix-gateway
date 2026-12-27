@@ -1,0 +1,13 @@
+2026-12-27T10:34:56Z probe: fix-gateway a4ba29911df917f8d0b814843e66fd896aea60be from /home/pyefis/bench-scratch/aer8982/fgw/src/fixgw/plugins/xplane xplane udp_in 49034 -> 10.110.10.167:49000
+2026-12-27T10:35:05Z PASS keys fresh with the sim flying {"start": {"TRIMP": 0.0, "TRIMR": 0.0, "TRIMY": 0.0}}
+2026-12-27T10:35:07Z PASS TRIMP pitch_trim_up {"key": "TRIMP", "start": 0.0, "end": 1.22, "monotonic": true, "why": "time"}
+2026-12-27T10:35:08Z PASS TRIMP pitch_trim_down {"key": "TRIMP", "start": 1.22, "end": -0.9, "monotonic": true, "why": "time"}
+2026-12-27T10:35:10Z PASS TRIMP restored {"key": "TRIMP", "want": 0.0, "got": 0.0}
+2026-12-27T10:35:12Z PASS TRIMR aileron_trim_right {"key": "TRIMR", "start": 0.0, "end": 2.21, "monotonic": true, "why": "time"}
+2026-12-27T10:35:13Z PASS TRIMR aileron_trim_left {"key": "TRIMR", "start": 2.21, "end": 0.05, "monotonic": true, "why": "time"}
+2026-12-27T10:35:15Z PASS TRIMR restored {"key": "TRIMR", "want": 0.0, "got": 0.0}
+2026-12-27T10:35:17Z PASS TRIMY rudder_trim_right {"key": "TRIMY", "start": 0.0, "end": 1.94, "monotonic": true, "why": "time"}
+2026-12-27T10:35:18Z PASS TRIMY rudder_trim_left {"key": "TRIMY", "start": 1.94, "end": 0.08, "monotonic": true, "why": "time"}
+2026-12-27T10:35:20Z PASS TRIMY restored {"key": "TRIMY", "want": 0.0, "got": 0.0}
+2026-12-27T10:35:56Z PASS keys old after the session {"waited_s": 0.0}
+2026-12-27T10:35:57Z probe: stopped

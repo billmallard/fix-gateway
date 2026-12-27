@@ -1,0 +1,22 @@
+2026-12-27T10:22:27Z probe: fix-gateway a4ba29911df917f8d0b814843e66fd896aea60be from /home/pyefis/bench-scratch/aer8982/fgw/src/fixgw/plugins/xplane xplane udp_in 49034 -> 10.110.10.167:49000
+2026-12-27T10:22:32Z PASS keys fresh with the sim flying {"start": {"TRIMP": 0.0, "TRIMR": 0.0, "TRIMY": 0.0}}
+2026-12-27T10:22:35Z FAIL TRIMP pitch_trim_up {"key": "TRIMP", "start": 0.0, "end": 0.0, "monotonic": true, "why": "time"}
+2026-12-27T10:22:38Z FAIL TRIMP pitch_trim_down {"key": "TRIMP", "start": 0.0, "end": 0.0, "monotonic": true, "why": "time"}
+2026-12-27T10:22:40Z PASS TRIMP at the +1 stop by DREF {"key": "TRIMP", "want": 100.0, "got": 100.0}
+2026-12-27T10:22:43Z PASS TRIMP at the -1 stop by DREF {"key": "TRIMP", "want": -100.0, "got": -100.0}
+2026-12-27T10:22:45Z PASS TRIMP restored {"key": "TRIMP", "want": 0.0, "got": 0.0}
+2026-12-27T10:22:48Z FAIL TRIMR aileron_trim_right {"key": "TRIMR", "start": 0.0, "end": 0.0, "monotonic": true, "why": "time"}
+2026-12-27T10:22:51Z FAIL TRIMR aileron_trim_left {"key": "TRIMR", "start": 0.0, "end": 0.0, "monotonic": true, "why": "time"}
+2026-12-27T10:22:53Z PASS TRIMR at the +1 stop by DREF {"key": "TRIMR", "want": 100.0, "got": 100.0}
+2026-12-27T10:22:55Z PASS TRIMR at the -1 stop by DREF {"key": "TRIMR", "want": -100.0, "got": -100.0}
+2026-12-27T10:22:57Z PASS TRIMR restored {"key": "TRIMR", "want": 0.0, "got": 0.0}
+2026-12-27T10:23:00Z FAIL TRIMY rudder_trim_right {"key": "TRIMY", "start": 0.0, "end": 0.0, "monotonic": true, "why": "time"}
+2026-12-27T10:23:03Z FAIL TRIMY rudder_trim_left {"key": "TRIMY", "start": 0.0, "end": 0.0, "monotonic": true, "why": "time"}
+2026-12-27T10:23:05Z PASS TRIMY at the +1 stop by DREF {"key": "TRIMY", "want": 100.0, "got": 100.0}
+2026-12-27T10:23:07Z PASS TRIMY at the -1 stop by DREF {"key": "TRIMY", "want": -100.0, "got": -100.0}
+2026-12-27T10:23:09Z PASS TRIMY restored {"key": "TRIMY", "want": 0.0, "got": 0.0}
+2026-12-27T10:23:13Z PASS keys old when the sim goes silent {"after_s": 0.97}
+2026-12-27T10:23:15Z PASS keys fresh when the sim answers again {"values": {"TRIMP": 0.0, "TRIMR": 0.0, "TRIMY": 0.0}}
+2026-12-27T10:23:39Z probe: fix-gateway a4ba29911df917f8d0b814843e66fd896aea60be from /home/pyefis/bench-scratch/aer8982/fgw/src/fixgw/plugins/xplane xplane udp_in 49034 -> 10.110.10.167:49000
+2026-12-27T10:23:39Z PASS keys old after the session {"waited_s": 0.0}
+2026-12-27T10:23:39Z probe: stopped
