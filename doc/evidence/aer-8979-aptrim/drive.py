@@ -461,8 +461,8 @@ try:
             lambda: jload("status.json").get("position") == "ours"
             and jload("status.json").get("bridge") == "open", 240, "the service flies ours"):
         fail("the standing service is not flying ours: %s" % jload("status.json"))
-    if not until(lambda: "AP" in r("APCAPS").split(","), 60, "APCAPS offers AP"):
-        fail("APCAPS never offered AP (ILCAPS %r, ILMSG %r)" % (r("ILCAPS"), r("ILMSG")))
+    # Since ILALT1 the inner loop has no altitude datum in the paused hold,
+    # so AP is offered only after the release (sitlbench_driver_waits).
     if r("ILPEFF") in ("", None) or r("APTRIM") in ("", None):
         fail("no ILPEFF or APTRIM on the bus: is the branch staged? %r %r"
              % (r("ILPEFF"), r("APTRIM")))
@@ -483,6 +483,8 @@ try:
     threading.Thread(target=hand_on_throttle, daemon=True).start()
     alt0 = num("ALT")
     until(lambda: abs(num("ALT") - alt0) > 5 or abs(num("VS")) > 50, 15, "the sim runs")
+    if not until(lambda: "AP" in r("APCAPS").split(","), 90, "APCAPS offers AP"):
+        fail("APCAPS never offered AP (ILCAPS %r, ILMSG %r)" % (r("ILCAPS"), r("ILMSG")))
 
     # 1. AP, HDG, ALT; then in trim by the servo's effort.
     if not engage_all():
