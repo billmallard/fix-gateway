@@ -15,16 +15,17 @@ bus goes to its own ``fix.jsonl`` at 5 Hz.
 The steps, on each side (doc/own_inner_loop.md section 8; ILOOP2's
 definition of done): LVL, ALT for 20 s; VS -1,000 for 1,000 ft and its
 capture from above; ALT for 60 s, then VS -500 for 500 ft (the descent after
-60 s level, THR0's failure) and its capture from above; VS +500 for 1,500 ft
+60 s level, THR0's failure) and its capture from above; VS +500 for 1,000 ft
 and its capture from below; three HDG turns, +60, -90 and +90 deg; ALT for
-20 s; DISC. Net, no altitude is lost, so both sides start at 8,000 ft.
+20 s; DISC. Net, each side loses 500 ft, so the core side flies about 500 ft
+lower.
 
     python iloop2_flight.py --out DIR --src TREE/src [--xp HOST] [--short]
 
 It writes READY once both gateways offer AP with X-Plane's data fresh,
 waits for DIR/GO (the session released), flies, and writes DONE. DIR/STOP
 ends it early. The throttle is the pilot's hardware axis when it reads 0.55
-to 0.62 at GO, where ATTX1 flew it; otherwise it is held at 0.586 under
+to 0.62 at GO, where ATTX1 flew it; otherwise it is held at 0.70 under
 override_throttles, the mixture left alone, and handed back at the end. The
 axis has read idle (AER-9147) and full (session s1, 207 KIAS in VS -1,000). ``--short`` is a rehearsal's:
 LVL, ALT 5 s and DISC on each side.
@@ -45,7 +46,7 @@ from attx1_flight import Abort, Flight                  # noqa: E402
 attx1_flight.KEYS = attx1_flight.KEYS + ("ILPCMD", "ILRCMD", "ILPEFF", "APTRIM", "ILAPITCH",
                                          "ILAROLL")
 
-THROTTLE = 0.586
+THROTTLE = 0.70             # held: 0.586 held gave about 125 KIAS level (s2), 0.586 on the axis 150-160
 AXIS_OK = (0.55, 0.62)      # the axis where ATTX1 flew it; else the throttle is held
 OV_THR = "sim/operation/override/override_throttles"
 PORTS = (("A", "attitude", 3491), ("B", "core", 3492))
@@ -100,7 +101,7 @@ class Side(Flight):
         self.vs_capture("descend_1000", -1000, -1000)
         self.alt_hold(60.0)
         self.vs_capture("descend_500_after_level", -500, -500)
-        self.vs_capture("climb_500", +1500, +500, limit_s=300.0)
+        self.vs_capture("climb_500", +1000, +500, limit_s=240.0)
         self.hdg("turn_right_60", +60)
         self.hdg("turn_left_90", -90)
         self.hdg("turn_right_90", +90)
