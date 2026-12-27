@@ -103,6 +103,34 @@ steady-trim noise (standard deviation 1.6 to 2.3% in xp3), so a caution at 8% do
 Step 4's line moved from 8 s to the same 2 s before xp4: the 8 s window took in the released airplane's
 slow phugoid. The 8 s numbers stay in the table.
 
+## At 5% / 2.5%, Bill's choice (xp5, xp6, xp7, 2026-12-27)
+
+Bill chose about 5% on the card of 2026-12-27 (`1b93767f`), after xp4's release at 8% gave 7.5 deg at 4 s
+against Safety and Compliance's pre-flight line: **4 s hands off, at most 5 deg of pitch rise and 0.25 g
+of extra normal acceleration** (fix-gateway#740, 2026-12-26 10:54Z). The verdict also gained a 1 s clear
+dwell (Safety F5) and a 10 s settle after an engage (xp4's logged engage pull-out). Daytime sessions under
+`any_time` (the autopilot epic), the service switched from `attitude` to `ours` and back each time.
+
+| Step | xp5 | xp6 | xp7 (cruise only) |
+|---|---|---|---|
+| 1. In trim | pass | failed on the kit (below) | trimmed to -1.2% after the speed settled at 162 kt |
+| 1b. In-trim cruise | 1 raise: the SR22 was still accelerating 137 to 160 kt after the release, the effort drifted to -6.5% with it (a real out-of-trim); X-Plane's trim then moved nose down by a hand that was not the driver's, and it cleared | rose while the speed settled; kit fault below | **600 s, no raise**, peak raw effort 2.8% |
+| 2. Trim run nose up | AP TRIM, TRIM NOSE DOWN | the same | |
+| 3. Trimmed by it, switch held | cleared at 0.0% | cleared at +0.5% | |
+| 4. Disconnect after the clear | -0.03 deg in 4 s, 0.02 g | -0.04 deg in 4 s, 0.04 g | |
+| 3b. Brisk trim run back | turned round twice, cleared at +1.8% | turned round once, cleared at -3.0% | |
+| 5. Release at the raise limit, hands off | overshot to -7.0%: 6.4 deg, 0.37 g in 4 s (did not test 5%) | **-4.8%: +1.35 deg in 1 s, +2.5 in 2 s, +4.25 deg and 0.226 g in 4 s (+6.3 in 8 s). Pass** | |
+
+Kit faults found and fixed on the way:
+- a daytime session needs `any_time: true` in the request;
+- step 5's 0.3 s presses overshot the release effort; it now steps once each 1.5 s near it;
+- the cruise trimmed while the speed was still changing; it now waits for the speed;
+- trim-to-zero aimed at 3%, between the 2.5% clear and the 5% raise, so a caution already up rightly
+  stayed up; it now aims inside 1%.
+
+The X-Plane trim movement in xp5 (74.6 to 78.0 s, nose down in steps, 6 s after the caution showed, stopping
+near the clear) came from neither the driver nor fix-gateway (no trim writer); who made it is not known.
+
 ## The X-Plane session: the kit
 
 The definition of done, flown on our autopilot: the standing ArduPlane SITL

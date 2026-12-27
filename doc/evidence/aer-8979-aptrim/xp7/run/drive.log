@@ -1,0 +1,32 @@
+14:09:45Z     0.0 ok: the service flies ours | ('False', '', '', '0', '0.0', '', 'out')
+14:09:45Z     0.0 EVENT cas.yaml {'aptrim_lines': True}
+14:09:45Z     0.0 ok: X-Plane answers RREF | ('False', '', '', '0', '0.0', '', 'out')
+14:09:45Z     0.0 HEAD: HEADBUG = 28
+14:09:45Z     0.0 HEAD: ALTSEL = 8000
+14:09:45Z     0.0 READY: release the bench hold, then touch /home/pyefis/bench-scratch/aer8979/run/GO
+14:09:51Z     6.0 GO
+14:09:51Z     6.0 THROTTLE: 0.75, mixture 1.0, every second
+14:09:51Z     6.0 ok: the sim runs | ('False', '', '', '0', '0.0', '', 'out')
+14:09:51Z     6.0 ok: APCAPS offers AP | ('False', '', '', '0', '0.0', '', 'out')
+14:09:53Z     8.1 ok: APCAPS offers AP, steady | ('False', '', '', '0', '0.0', '', 'out')
+14:09:53Z     8.3 ok: the panel's AP on APCMD | ('False', '', '', '0', '0.0', '', 'out')
+14:09:53Z     8.3 PANEL: press AP (key 5) -> APCMD '1 AP'
+14:09:53Z     8.5 ok: AP engaged | ('True', 'ROL', 'VS', '0', '66.2', '', 'out')
+14:09:53Z     8.5 HEAD: HEADBUG = 29
+14:09:53Z     8.5 HEAD: ALTSEL = 7900
+14:09:54Z     9.7 ok: the panel's HDG on APCMD | ('True', 'HDG', 'VS', '0', '29.0', '', 'in')
+14:09:54Z     9.7 PANEL: press HDG (key 7) -> APCMD '2 HDG'
+14:09:54Z     9.7 ok: the panel's ALT on APCMD | ('True', 'HDG', 'VS', '0', '29.0', '', 'in')
+14:09:54Z     9.7 PANEL: press ALT (key 8) -> APCMD '3 ALT'
+14:09:55Z    10.3 ok: HDG and ALT | ('True', 'HDG', 'ALT', '0', '36.2', '', 'in')
+14:09:55Z    10.3 STEP AP, HDG, ALT on the Tessera ok {'mode': ('True', 'HDG', 'ALT', '0', '36.2', '', 'in')}
+14:10:09Z    24.5 ok: ALT settled | ('True', 'HDG', 'ALT', '0', '3.2', '', 'in')
+14:11:32Z   107.1 ok: IAS within 2 kt over 20 s | ('True', 'HDG', 'ALT', '2', '-8.5', '', 'in')
+14:11:32Z   107.1 EVENT speed settled {'ok': True, 'ias': 161.7327117919922}
+14:11:32Z   107.1 EVENT before trimming {'trim': 0.0, 'effort': -8.5}
+14:13:08Z   203.6 ok: effort inside 2% for 5 s | ('True', 'HDG', 'ALT', '0', '-1.0', '', 'in')
+14:13:23Z   218.8 ok: in trim: no AP TRIM for 15 s | ('True', 'HDG', 'ALT', '0', '-1.2', '', 'in')
+14:13:23Z   218.8 STEP 1. in trim, no AP TRIM ok {'trim': -0.119, 'effort': -1.2}
+14:13:24Z   219.1 FRAME 1_in_trim ok
+14:23:24Z   819.1 STEP 1b. in-trim cruise 600 s: no AP TRIM ok {'raises': 0, 'peak_raw_effort': 2.8, 'trim': -0.119}
+14:23:24Z   819.1 summary: {"steps": [{"name": "AP, HDG, ALT on the Tessera", "ok": true, "t": 10.3, "mode": ["True", "HDG", "ALT", "0", "36.2", "", "in"]}, {"name": "1. in trim, no AP TRIM", "ok": true, "t": 218.8, "trim": -0.119, "effort": -1.2}, {"name": "1b. in-trim cruise 600 s: no AP TRIM", "ok": true, "t": 819.1, "raises": 0, "peak_raw_effort": 2.8, "trim": -0.119}], "events": [{"name": "cas.yaml", "t": 0.0, "aptrim_lines": true}, {"name": "speed settled", "t": 107.1, "ok": true, "ias": 161.7327117919922}, {"name": "before trimming", "t": 107.1, "trim": 0.0, "effort": -8.5}], "frames": [{"name": "1_in_trim", "t": 219.1, "ok": true}], "clutch": {"clutch": "in", "data_age_s": 0.0, "yoke_age_s": 0.02, "ileng_age_s": 0.02, "aphbeat_age_s": 0.02, "counts": {"data": 40171, "yoke": 149372, "held": 11308, "dropped": 3856392, "passed": 177}, "dropped": ["USEL"], "events": ["14:08:05Z out (start): override_joystick 0 sent", "14:08:46Z dropped from SITL: USEL (never sent to X-Plane)", "14:09:53Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke"], "t": 1798381403.3385472}, "status": {"mode": "ours", "position": "ours", "session": "f62204d922c3", "sitl": true, "params": true, "bridge": "open", "bridge_bytes": 6582081, "bridge_dropped": 0, "t": 1798381403.4698334}}
