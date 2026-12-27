@@ -241,8 +241,10 @@ logic, the FMA or the flight director. It is made concrete from the first build 
 - The guidance computer's unit tests run against a **stand-in inner loop**: a plain Python model
   (a first-order heading response at the bank limit, a rate-limited altitude) that writes the
   `IL*` keys. So a second implementation exists on day one, and every mode test passes on it.
-- At the attitude level (3.6) the mode tests of `tests/plugins/guidance/test_attitude.py` run on
-  two stand-ins that fly `ATT`: `AttitudeFlown`, with no angle of attack and no speed, and
+- Every mode test in `tests/plugins/guidance/` runs at both levels (3.6.3, ATTKEYS1): the stand-in
+  flying the targets, and the same stand-in flying `ILPCMD` and `ILRCMD`. At the attitude level
+  the mode tests of `tests/plugins/guidance/test_attitude.py` run on two more: `AttitudeFlown`,
+  with no angle of attack and no speed, and
   `SR22Fitted` (`tests/sr22_model.py`, ATTSIM1), X-Plane's SR22 on its own servos as a point mass
   with lift, drag, a fixed throttle and a lagging altimeter, fitted to ATTX1's and ATTPROBE1's
   recordings (`doc/evidence/attsim1/`). It is the fast check of a law change, on every pull
@@ -259,8 +261,10 @@ Bill ruled on 2026-12-26 that the seam moves from targets to commanded pitch and
 room for future optional throttle control" (D9). D1's principle stands: the boundary is carried on
 the bus. ATTX1 (fix-gateway#771) built and flew a first slice: `ATT <pitch> <bank>` on `ILCMD`,
 flown by X-Plane's servos (`doc/evidence/attx1/`). This section is the design ATTSEAM1
-(fix-gateway#757) records for the rest. **Nothing below beyond ATTX1 is built**, and the keys it
-names are ruled (D10, 2026-12-26) and not yet built: ATTKEYS1 mints them. Background: maos-workspace
+(fix-gateway#757) records for the rest. **ATTKEYS1 built the keys and the levels** (3.6.1, 3.6.3,
+the per-key simulator exemption of 9.11) and retired `ATT`; the flight-path law's protections
+(3.6.4, ATTLAW2), the provider's bounds and limits (9.11, ATTBOUND1) and ArduPlane at attitude
+level (ATTAP1) are not built. Background: maos-workspace
 `makerplane/briefs/autopilot_attitude_seam.md`.
 
 **Who owns what.** One set of flight-path laws, in the guidance computer.
@@ -704,7 +708,8 @@ altitude.
   as engaged in a pull, and `LVL` climbed away (AERO, on fix-gateway#780). `LVL` asks for
   0 fpm until the climb or descent has stopped, not for the altitude at the press, which in ATTX1
   asked for a climb while the airplane still went down. Engaged on an inner loop that does not
-  take `ATT`, the law only runs beside it for the comparison, and its trim follows the airplane.
+  fly our pitch (target level on pitch), the law only runs beside it for the comparison, and its
+  trim follows the airplane.
   Flown on X-Plane against ATTX1: the `LVL` recovery from -2,000 fpm peaked at +65 fpm (ATTX1
   +1,114, then -546) and lost 176 ft (146); the rate held within 1.8% on the indicator (2.6%);
   a new rate takes about 10 s to 90% (4.6 s, with a 15% overshoot).
@@ -1286,11 +1291,13 @@ config (a bench edit would grant the exemption), so ATTKEYS1 makes the tie a CI 
 
 - **Per monitored key, not the whole check.** The refusal is waived for a monitored key only
   where that key's own writer is a `sim` writer (`ROLL` from `xplane`). A simulator provider
-  beside a non-sim attitude source is still checked. Today's code (`computer.py` `_sim_inner`)
-  skips the whole check on the class attribute; ATTKEYS1 narrows it.
+  beside a non-sim attitude source is still checked. Built by ATTKEYS1 (`computer.py`
+  `_independence`): at run time a key is waived when the inner loop declares itself a simulator
+  and every writer of that key in the database is the inner loop's own plugin.
 - **A `tests/arch` check.** Every class that sets `SIMULATOR = True` lives in a module the
   register lists only as `sim:` on the keys it writes, in no `writers:` list, and that opens no
-  serial, CAN or MAVLink output. The run time keeps the class attribute.
+  serial, CAN or MAVLink output (`tests/arch/test_simulator_exemption.py`, ATTKEYS1). The run
+  time keeps the class attribute.
 - **The log line and status text stay**, so the skip is never silent.
 
 ## 10. ArduPilot: its code of conduct, and its licence
