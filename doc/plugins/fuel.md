@@ -55,6 +55,7 @@ again after every accepted command:
 | `FUELCMDACK`, `FUELMSG` | The answer to each `FUELCMD` (below) | |
 | `FUELDISAG` | `FUELDIFF` beyond `disagree_gal`, either way, for `disagree_s` (FUELMM4, below) | `FUELDIFF`'s, and false while it has any; `fail` while off |
 | `FUELLOADHI` | True for 1 s after a load that reads above the tanks (FUELMM4, below) | None |
+| `FUELNOLOAD` | No load set once an engine run has begun since the gateway started (FUELMM7, below) | None |
 
 `FUELFT` is also written on every flow sample, so the flow gauge follows
 the source's rate.
@@ -266,6 +267,24 @@ Neither refuses or changes the load, and nothing moves `FUELREM` toward the
 tanks (frozen decision (c)): the pilot decides, with `TANKS` or a new load.
 Set the magnitude for how far these tank senders read off in flight; the
 time for how long they stay off in turbulence and a climb.
+
+## No load once the engine runs (FUELMM7)
+
+With no load, `FUELREM`, `ENDUR`, `FUELRNG` and `FUELDEST` read `fail`, and
+after a restart `FUELREM` reads `bad` until the pilot confirms it. Both show
+as a failed number on the EMS page, which a pilot on the PFD may not look
+at. Two CAS advisories, on whenever the plugin is:
+
+- **`FUEL LOAD NOT SET`:** `FUELNOLOAD`. No load (`FUELSTAT` SET clear), and
+  an engine run has been in progress since the gateway started, by the run
+  rule above (a fresh `TACHe` above `start_rpm`). Not on the ramp before
+  the start, where the load is normally set. A load clears it; a run that
+  ends without one does not. With no tach on the bus no run begins, and the
+  line never shows.
+- **`FUEL LOAD UNVERIFIED`:** CAS reads `FUELSTAT & 3 == 3`, a restored load
+  (SET and RESTORED) not yet confirmed, engine running or not. `SAME` or a
+  new load clears it. A restored state with no load in it never raises this
+  line; it raises `FUEL LOAD NOT SET` once the engine runs.
 
 ## Restart
 

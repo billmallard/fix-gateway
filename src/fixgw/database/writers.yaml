@@ -3128,6 +3128,7 @@ FUELLOW1: {units: '', writers: [annunciate]}
 FUELLOW2: {units: '', writers: [annunciate]}
 FUELLOW3: {units: '', writers: [annunciate]}
 FUELMSG: {units: '', writers: [fuel]}
+FUELNOLOAD: {units: '', writers: [fuel]}
 FUELP1: {units: psi, writers: [canfix], sim: [demo, xplane]}
 FUELP2: {units: psi, writers: [canfix]}
 FUELPLOW1: {units: '', writers: [annunciate]}
