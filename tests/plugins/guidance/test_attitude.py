@@ -837,9 +837,9 @@ class FrozenStatic(AirFlight):
 
 @pytest.mark.parametrize("vpath", (False, True), ids=["baro", "vpath"])
 def test_a_frozen_static_port_stops_the_command_air_data_lost(database, vpath):
-    """3.6.4: at attitude level our own law chases a frozen static, so the
-    guidance computer adds the inner loop's response check. Read raw, the
-    law took the descent at -500 fpm to the pitch clamp, -15 deg and 3,400
+    """3.6.4: at attitude level the guidance computer's law chases a frozen
+    static, so it adds the inner loop's response check. Read raw, the law
+    took the descent at -500 fpm to the pitch clamp, -15 deg and 3,400
     fpm down, and stayed engaged."""
     f = FrozenStatic(database, standin=Airframe, alt=7800.0, tas=140.0, vpath=vpath)
     f.set("ALTSEL", 1000)
