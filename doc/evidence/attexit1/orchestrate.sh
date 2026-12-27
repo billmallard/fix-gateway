@@ -38,6 +38,17 @@ $BL "test -f $R/fgw/HEAD_SHA && cat $R/fgw/HEAD_SHA && test -f $R/plan.json && c
   || { say "no tree or plan on the Beelink"; exit 1; }
 T0=$(date -u +%s)
 
+# 0. the standing service in attitude. After a session it can sit in its
+# return delay in the xplane position (X-Plane's own autopilot, commands on);
+# e2 was submitted into it and flew nothing of the guidance computer's.
+n=0
+until $BL "grep -q '\"position\": \"attitude\"' ~/sitlbench/status.json && grep -q 'XPLANE_INNER: true' ~/makerplane/fixgw/config/preferences.yaml.custom"; do
+  n=$((n+1))
+  [ $n -gt 60 ] && { say "the standing service is not in attitude after 600 s: $($BL 'cat ~/sitlbench/status.json')"; exit 1; }
+  sleep 10
+done
+say "sitlbench in attitude"
+
 # 1. the bench lock and the plan
 $BL "cd $R; rm -rf $RUN; mkdir -p $RUN; setsid nohup timeout 3000 flock -w 900 /tmp/pyefis-bench.lock sh fgw/doc/evidence/attexit1/bench_hold.sh $RUN plan.json > $RUN/bench_hold.out 2>&1 < /dev/null & echo hold asked" | tee -a "$LOG"
 n=0
@@ -52,6 +63,11 @@ started=""
 teardown() {
   $BL "touch $R/$RUN/STOP" 2>/dev/null
   if [ -n "${SID:-}" ]; then
+    # the sid stays in flythrough until the session has ended: removed while
+    # it still flies, the standing service switches to xplane and sits in its
+    # return delay (e1 did that to e2)
+    m=0
+    while [ "$(get | field state)" = flying ] && [ $m -lt 30 ]; do m=$((m+1)); sleep 5; done
     $BL "sed -i '/^$SID\$/d' ~/sitlbench/flythrough; echo flythrough: \$(cat ~/sitlbench/flythrough)" | tee -a "$LOG"
   fi
   m=0
