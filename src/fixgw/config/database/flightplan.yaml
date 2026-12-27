@@ -820,8 +820,8 @@ items:
   tol: 5000
 
 # The navigator's own glidepath, so GPSGSI/GPSGSV follow GPSSRC like the needle
-# does (AER-5145, fix-gateway#137). The internal plan has no vertical guidance:
-# compute selects the constant 0 for it. Same sign as GPSGSI (positive = below
+# does (AER-5145, fix-gateway#137). Under the internal plan compute selects
+# FPLGSI/FPLGSV (VNAV2b, below). Same sign as GPSGSI (positive = below
 # the glidepath, diamond up). EXTGSF is the raw flag (1 = no valid glidepath);
 # EXTGSV is its compute inversion.
 - key: EXTGSI
@@ -842,6 +842,76 @@ items:
 
 - key: EXTGSV
   description: External navigator glidepath valid (1=glidepath present)
+  type: float
+  min: 0.0
+  max: 1.0
+  initial: 0.0
+  tol: 5000
+
+# --- Vertical guidance (VNAV2a keys, ratified by Bill 2026-12-23, card
+# ca0ca127 on AER-8753; built by VNAV2b, fix-gateway#663) -------------------
+# The flight plan engine's vertical half, one writer: the approach service
+# level and one vertical deviation. doc/vertical_guidance_keys.md and roadmap
+# 9.1 "Vertical guidance outputs". Hold and flag (Bill, 2026-12-15, AIM
+# 1-1-18.d.2): the level is latched at activation and held, and lost
+# integrity sets FPLVFLGC and clears FPLVDEVV, never the level. FPLGSI/FPLGSV
+# are the internal-plan slot of compute's GPSGSI/GPSGSV select.
+- key: FPLAPRLVL
+  description: "Approach service level: LPV, LP+V, LP, LNAV/VNAV, LNAV+V, LNAV or empty. The best available while armed, latched at activation and held until the missed approach or a reload"
+  type: str
+  initial: ""
+  tol: 5000
+
+- key: FPLVMODE
+  description: "What the vertical deviation measures from: GP (the approach glidepath of FPLAPRLVL), VPATH (an en-route descent path, reserved) or empty (no vertical path)"
+  type: str
+  initial: ""
+  tol: 5000
+
+- key: FPLVDEV
+  description: "Vertical deviation from the FPLVMODE path, positive = above the path. 0 with no path"
+  type: float
+  min: -20000.0
+  max: 20000.0
+  units: ft
+  initial: 0.0
+  tol: 5000
+
+- key: FPLVDEVFS
+  description: "Full-scale vertical deviation: the FPLVDEV that puts the needle at its stop. On GP, +-0.25 x the glidepath angle about the GPIP, clamped 492 ft outer and 49 ft (LPV) or 148 ft inner. 0 with no path"
+  type: float
+  min: 0.0
+  max: 5000.0
+  units: ft
+  initial: 0.0
+  tol: 5000
+
+- key: FPLVDEVV
+  description: "Vertical deviation valid (1) or not (0). 0 with no path or a vertical flag"
+  type: float
+  min: 0.0
+  max: 1.0
+  initial: 0.0
+  tol: 5000
+
+- key: FPLVFLGC
+  description: "Vertical flag cause, 0 = no flag: 1 no 3-D fix, 2 lateral integrity lost, 3 no VPL, 4 VPL over VAL, 5 altitude input lost, 6 other. Non-zero only on a held vertical level"
+  type: int
+  min: 0
+  max: 6
+  initial: 0
+  tol: 5000
+
+- key: FPLGSI
+  description: "Internal plan glidepath deviation: -FPLVDEV / FPLVDEVFS, clamped, positive = below the glidepath, while FPLVMODE = GP. 0 otherwise"
+  type: float
+  min: -1.0
+  max: 1.0
+  initial: 0.0
+  tol: 5000
+
+- key: FPLGSV
+  description: "Internal plan glidepath valid: FPLVDEVV while FPLVMODE = GP. 0 otherwise"
   type: float
   min: 0.0
   max: 1.0

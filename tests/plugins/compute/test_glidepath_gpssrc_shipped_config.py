@@ -2,7 +2,7 @@
 
 The lateral triple (GPSCRS/GPSCDI/GPSTF) is selected on GPSSRC, but the vertical
 pair took X-Plane's own GPS glidepath unconditionally. With GPSSRC 0 (pyEFIS's
-internal plan, which has no vertical guidance) the HSI still drew X-Plane's
+internal plan, which had no vertical guidance then) the HSI still drew X-Plane's
 glidepath diamond as though it belonged to the selected source. Sim-bench session
 8f9eb80b0daa (2026-11-07, fp8-ksmx-rnav30-missed) logged GSV 1.0 / GSI 0.0 all the
 way through the missed approach and the hold.
@@ -64,6 +64,25 @@ def test_internal_plan_hides_the_external_glidepath(plugin):
     assert db.read("GSV")[0] == 0.0          # no GS diamond
     assert db.read("GPSGSI")[0] == 0.0
     assert db.read("GSI")[0] == 0.0
+
+
+def test_internal_plan_shows_the_flight_plan_engines_glidepath(plugin):
+    # VNAV2b (fix-gateway#663): the internal-plan slot is FPLGSI/FPLGSV, the
+    # flight plan engine's approach glidepath, and never the navigator's.
+    db = plugin
+    db.write("NAVSRC", 2)
+    db.write("GPSSRC", 0)
+    _external_glidepath_active(db, 0.3)
+    db.write("FPLGSI", -0.4)
+    db.write("FPLGSV", 1.0)
+    assert db.read("GPSGSI")[0] == pytest.approx(-0.4)
+    assert db.read("GSI")[0] == pytest.approx(-0.4)
+    assert db.read("GSV")[0] == 1.0
+    db.write("FPLGSV", 0.0)                  # a vertical flag
+    assert db.read("GSV")[0] == 0.0
+    db.write("GPSSRC", 1)                    # the external navigator's own
+    assert db.read("GSI")[0] == pytest.approx(0.3)
+    assert db.read("GSV")[0] == 1.0
 
 
 def test_external_navigator_shows_its_glidepath(plugin):
