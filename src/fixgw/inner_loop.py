@@ -435,12 +435,15 @@ class InnerLoop:
             self.acted.append((command_line.parse(line)[0], str(line).split()[1:]))
         except command_line.Refused:
             pass
-        self.att_lock = threading.Lock()
-        self.att_pitch = None           # the last good ILPCMD since ENG
-        self.att_pair = None            # (pitch, bank), taken on ILRCMD
-        self.att_heard = {}             # key -> when last written good
-        self.att_why = ""               # _attitude's last why, for the log
-        self.att_listening = False
+        # The attitude command's state, under names of its own: a subclass
+        # may use att_* for its own attitude (the MAVLink role's att_heard
+        # is a clock time).
+        self._cmd_lock = threading.Lock()
+        self._cmd_pitch = None          # the last good ILPCMD since ENG
+        self._cmd_pair = None           # (pitch, bank), taken on ILRCMD
+        self._cmd_heard = {}            # key -> when last written good
+        self._cmd_why = ""              # _attitude's last why, for the log
+        self._cmd_listening = False
         self.channel = RequestChannel(self.parent)
         self.channel.listen("ILCMD", self._on_request)
         if levels(",".join(self.CAPS)).attitude:
@@ -448,9 +451,9 @@ class InnerLoop:
 
     def _listen_attitude(self):
         """Listen on the attitude command, once."""
-        if self.att_listening:
+        if self._cmd_listening:
             return
-        self.att_listening = True
+        self._cmd_listening = True
         # By name, as ILCMD: the writer register credits the read so.
         self.channel.listen("ILPCMD", self._on_pitch_command)
         self.channel.listen("ILRCMD", self._on_bank_command)
@@ -516,9 +519,9 @@ class InnerLoop:
         if verb in (ENGAGE, DISENGAGE):
             # In write order, on the writer's thread: a pair written after
             # this ENG, in the same cycle, is kept.
-            with self.att_lock:
-                self.att_pitch = self.att_pair = None
-                self.att_heard = {}
+            with self._cmd_lock:
+                self._cmd_pitch = self._cmd_pair = None
+                self._cmd_heard = {}
         self.requests.put(Request(seq, verb, tgt))
 
     def _good(self, key):
@@ -529,25 +532,25 @@ class InnerLoop:
         """One ILPCMD write, on the writer's thread: held for the pair."""
         if not self._good("ILPCMD"):
             return
-        with self.att_lock:
-            self.att_pitch = max(-PITCH_MAX, min(PITCH_MAX, float(value)))
-            self.att_heard["ILPCMD"] = self._now()
+        with self._cmd_lock:
+            self._cmd_pitch = max(-PITCH_MAX, min(PITCH_MAX, float(value)))
+            self._cmd_heard["ILPCMD"] = self._now()
 
     def _on_bank_command(self, value):
         """One ILRCMD write: the pair is taken now, with the pitch held."""
         if not self._good("ILRCMD"):
             return
-        with self.att_lock:
-            self.att_heard["ILRCMD"] = self._now()
-            if self.att_pitch is not None:
-                self.att_pair = (self.att_pitch, max(-BANK_MAX, min(BANK_MAX, float(value))))
+        with self._cmd_lock:
+            self._cmd_heard["ILRCMD"] = self._now()
+            if self._cmd_pitch is not None:
+                self._cmd_pair = (self._cmd_pitch, max(-BANK_MAX, min(BANK_MAX, float(value))))
 
     def _attitude(self, since, now):
         """The ``Attitude`` to fly at ``now``, engaged at attitude level
         since ``since``, on ``_now``'s clock. Before the first pair, none:
         the subclass holds the attitude it had, for ``ATT_LOSS_S`` at most."""
-        with self.att_lock:
-            pair, heard = self.att_pair, dict(self.att_heard)
+        with self._cmd_lock:
+            pair, heard = self._cmd_pair, dict(self._cmd_heard)
         if pair is None:
             a = Attitude(None, None, NO_COMMAND if now - since > ATT_LOSS_S else "")
         else:
@@ -556,8 +559,8 @@ class InnerLoop:
                 a = Attitude(None, None, STOPPED)
             else:
                 a = Attitude(pair[0], pair[1], OLD if age > ATT_OLD_S else "")
-        if a.why != self.att_why:
-            self.att_why = a.why
+        if a.why != self._cmd_why:
+            self._cmd_why = a.why
             if a.why == OLD:
                 self.log.warning("%s: inner loop: %s: flying the last", self.NAME, OLD)
             elif not a.why and pair is not None:

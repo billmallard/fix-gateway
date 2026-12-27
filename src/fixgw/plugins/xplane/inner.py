@@ -56,8 +56,12 @@ fly the airplane; the attitude loop and the trim are X-Plane's, not ours.
 ``AP MISCOMPARE`` compares the simulator with itself. The guidance
 computer's independence check ("Monitor not independent") would refuse
 every engage for that, so this inner loop declares itself a simulator
-(``SIMULATOR``), and the guidance computer does not make the check and says
-so in its log and status. No inner loop that drives a servo may declare it.
+(``SIMULATOR``). The guidance computer then waives the check per key
+(section 9.11): for a monitored key that this plugin alone writes, the
+simulator's own sensor, and not for one another plugin writes as well. It
+says so in its log and status. No inner loop that drives a servo may declare
+it, and ``tests/arch/test_simulator_exemption.py`` holds the flag to a
+``sim:`` writer with no aircraft output.
 
 The ``xplane`` plugin's ``ap_off`` adapter (XPAPOFF1) turns X-Plane's servos
 off while ``APENG`` reads engaged. It must be off with this plugin: this
