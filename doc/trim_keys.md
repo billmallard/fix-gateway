@@ -33,6 +33,15 @@ and cannot clear an old, bad or fail flag a source set. A writer that stops
 without setting old is still not caught: the keys have no `tol`, because the
 mavlink plugin's TRIM mode writes them only on change.
 
+## The takeoff range
+
+Each key carries two aux, `takeoffLow` and `takeoffHigh`: the takeoff trim
+range, on the key's own scale (TRIMIND1, pyEfis#1019). They are aircraft
+data, set from the aircraft profile (the configurator writes
+`TRIMP.takeoffLow` and `TRIMP.takeoffHigh` into `aircraft.ini`), as the
+V-speeds are on `IAS`. Nothing ships a value. Unset, pyEfis's trim indicator
+draws no takeoff band. No engine reads them.
+
 ## Writers
 
 - **`xplane` (the sim bench).** X-Plane is the trim system, and the adapter
