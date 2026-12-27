@@ -301,7 +301,11 @@ Why separate floats and not one line with named fields (`ATT P=-2.5 B=12.0`):
 engaging, and only from a cycle in which every input the law reads was sampled no more than
 **0.2 s** before the write, measured from the value's own timestamp, not its key's tol: `VS` and
 `TAS` have a tol of 2 s, and a law on a 1.9 s old `VS` has no phase margin left (AERO). A provider
-flies the newest value.
+flies the newest value. As built (ATTKEYS1, with AERO's review on fix-gateway#792), the 0.2 s holds
+for the feedback states: `ROLL`, `PITCH`, `ALT`, `VS`, `HEAD` in HDG, `VPATH` while the law reads it,
+and `IAS` while a speed bound is flown or NAV's bank floor is open. `TRACK` (GPS track, which may
+come at 1 Hz, on the outer loop on bank) and `TAS` (a gain) need only be written within
+`ATT_LOSS_S`. The navigator's course and cross-track keep their own validity (4.5).
 At tol (0.3 s, three cycles missed) the value is old: it flies the last one and says so on
 `ILMSG`. At `ATT_LOSS_S` (1.0 s, unchanged) it lets go, "Commands stopped". **So the worst-case age
 of a command flown is 1.0 s**, the same as the clutch driver's timeout (9.5). The tol gives every

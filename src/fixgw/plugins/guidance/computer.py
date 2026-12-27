@@ -143,11 +143,16 @@ INPUTS = MONITORED + ("HEAD", "TAS", "IAS", "MAGVAR")
 # ATTLAW1: the flight path from an inertial source, when one writes it. Optional.
 PATH_KEY = "VPATH"
 TARGET_KEYS = ("HEADBUG", "ALTSEL", "VSSEL")
-# Section 3.6.1: the inputs of the attitude command's own laws, each sampled
-# within inner_loop.LAW_AGE_S of a write, and HEAD in HDG and VPATH while the
-# law reads them. The navigator's course and cross-track feed NAV's slower
-# loop and keep their own validity (4.5); MAGVAR is not a measurement.
-LAW_KEYS = ("ROLL", "PITCH", "TRACK", "ALT", "VS", "TAS")
+# Section 3.6.1, with AERO's review of fix-gateway#792: the attitude
+# command's feedback states, each written within inner_loop.LAW_AGE_S; HEAD
+# in HDG and VPATH while the law reads them, and IAS while it shapes the
+# command (a speed bound flown, or NAV's bank floor open). TRACK and TAS need
+# only be alive, written within inner_loop.ATT_LOSS_S: GPS track may come at
+# 1 Hz and feeds the outer loop on bank, and TAS is a gain. The navigator's
+# course and cross-track keep their own validity (4.5); MAGVAR is not a
+# measurement.
+LAW_KEYS = ("ROLL", "PITCH", "ALT", "VS")
+LIVE_KEYS = ("TRACK", "TAS")
 # The modes whose lateral target moves by design: NAV, whose
 # intercept winds back toward the course. The moving-target rule is theirs
 # alone; HDG keeps the hold rule (Bill, AER-8623, 2026-12-22).
@@ -1289,15 +1294,18 @@ class Guidance(Adapter):
         flight director. The targets still go, so the inner loop echoes what
         the command is for and the mode shown is still the mode taken.
 
-        Written only from a cycle in which every input of the law was
-        sampled within ``inner_loop.LAW_AGE_S``. With no command (an input
-        lost or old, no ``TAS``) none is written: the inner loop lets go
-        after ``inner_loop.ATT_LOSS_S``, and that is an automatic
-        disconnect."""
+        Written only from a cycle in which every feedback state of the law
+        was written within ``inner_loop.LAW_AGE_S`` and ``TRACK`` and
+        ``TAS`` within ``inner_loop.ATT_LOSS_S`` (``LAW_KEYS``,
+        ``LIVE_KEYS``). With no
+        command (an input lost or old, no ``TAS``) none is written: the
+        inner loop lets go after ``inner_loop.ATT_LOSS_S``, and that is an
+        automatic disconnect."""
         if self.levels is None or not self.levels.attitude or self.fd_cmd is None:
             return
-        age, key = self._law_age(inp, now)
-        if age > inner_loop.LAW_AGE_S:
+        stale = self._stale_input(inp, now)
+        if stale is not None:
+            key, age = stale
             if self.law_stale != key:
                 self.law_stale = key
                 self.log.warning("guidance: no attitude command: %s is %.2f s old", key, age)
@@ -1310,25 +1318,34 @@ class Guidance(Adapter):
         w("ILPCMD", max(-inner_loop.PITCH_MAX, min(inner_loop.PITCH_MAX, pitch)))
         w("ILRCMD", max(-inner_loop.BANK_MAX, min(inner_loop.BANK_MAX, roll)))
 
-    def _law_age(self, inp, now):
-        """(age, key): the oldest input of the attitude command's laws this
-        cycle, s, measured from the value's own write, not its key's tol:
-        ``VS`` and ``TAS`` have a tol of 2 s (3.6.1). The later of the
-        database's age and the time since this computer first saw that
-        write, so a test's clock and the gateway's both count."""
-        keys = list(LAW_KEYS)
-        if self.lat == "HDG" and inp["HEAD"] is not None:
-            keys.append("HEAD")
-        if inp.get("VPATH") is not None:
-            keys.append(PATH_KEY)
-        ages = []
-        for key in keys:
+    def _stale_input(self, inp, now):
+        """(key, age) for the first input of the attitude command's laws
+        past its bound this cycle, or None. The age is measured from the
+        value's own write, not its key's tol: ``VS`` and ``TAS`` have a tol
+        of 2 s (3.6.1). It is the later of the database's age and the time
+        since this computer first saw that write, so a test's clock and the
+        gateway's both count."""
+        ages = {}
+        for key in LAW_KEYS + LIVE_KEYS + ("HEAD", "IAS") + ((PATH_KEY,) if self.path_key else ()):
+            # Every candidate each cycle, so a write is seen when it comes,
+            # even of a key that counts only now.
             item = self._item(key)
             seen = self.stamps.get(key)
             if seen is None or seen[0] != item.timestamp:
                 seen = self.stamps[key] = (item.timestamp, now)
-            ages.append((max(now - seen[1], item.age / 1000.0), key))
-        return max(ages)
+            ages[key] = max(now - seen[1], item.age / 1000.0)
+        keys = [(k, inner_loop.LAW_AGE_S) for k in LAW_KEYS]
+        if self.lat == "HDG" and inp["HEAD"] is not None:
+            keys.append(("HEAD", inner_loop.LAW_AGE_S))
+        if inp.get("VPATH") is not None:
+            keys.append((PATH_KEY, inner_loop.LAW_AGE_S))
+        if self.spd_hold or (self.lat == "GPS" and inp.get("NAVFLOOR", 0.0) > 0):
+            keys.append(("IAS", inner_loop.LAW_AGE_S))
+        keys += [(k, inner_loop.ATT_LOSS_S) for k in LIVE_KEYS]
+        for key, bound in keys:
+            if ages[key] > bound:
+                return key, ages[key]
+        return None
 
     # ------------------------------------------------------------------
     # Verification: did the inner loop take it (section 7.1)

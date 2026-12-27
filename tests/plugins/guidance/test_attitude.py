@@ -314,12 +314,62 @@ def test_a_late_input_that_comes_back_in_time_keeps_the_autopilot(flight):
     f = flight()
     f.engage()
     f.step(1.0)
-    f.frozen = {"TAS"}
-    f.step(0.5)
+    f.frozen = {"VS"}
+    said = set()
+    for _ in range(6):              # 0.6 s: old to the inner loop, not lost
+        f.step()
+        said.add(f.r("ILMSG"))
+    assert "Commands old" in said
     f.frozen = set()
     f.step(2.0)
     assert f.r("APENG") is True and f.il.engaged
     assert f.r("ILMSG") == ""
+
+
+def test_a_1_hz_track_keeps_the_command(flight):
+    """AERO on fix-gateway#792: TRACK is GPS ground track, which a receiver
+    may write at 1 Hz. It feeds the outer loop on bank, so it need only be
+    alive (ATT_LOSS_S), not within 0.2 s, or every lateral mode would drop
+    on a 1 Hz receiver."""
+    f = flight()
+    f.engage()
+    n = len(f.cmds)
+    for i in range(100):            # 10 s of ROL, TRACK written once a second
+        f.frozen = set() if i % 10 == 0 else {"TRACK"}
+        f.step()
+        assert f.r("ILMSG") == "", i
+    assert f.r("APENG") is True
+    assert len(f.cmds) - n >= 2 * 99          # a pair every cycle
+
+
+def test_a_track_silent_past_1_s_stops_the_command(flight):
+    f = flight()
+    f.engage()
+    f.step(0.5)
+    f.frozen = {"TRACK"}
+    f.step(inner_loop.ATT_LOSS_S + 1.5)
+    assert f.r("APENG") is False
+    assert f.r("APMSG") == "Commands stopped"
+
+
+def test_ias_counts_only_while_it_shapes_the_command(flight):
+    """AERO on fix-gateway#792: IAS is a feedback state while the speed
+    protection flies a bound, or while NAV's stall-limited bank floor is
+    open; otherwise a stale IAS does not withhold the command."""
+    f = flight()
+    f.engage()
+    f.step(0.5)
+    f.frozen = {"IAS"}
+    f.step(0.5)
+    inp, now = f.gc._inputs(), f.il.t
+    assert f.gc._stale_input(inp, now) is None
+    f.gc.spd_hold = "min"
+    assert f.gc._stale_input(inp, now)[0] == "IAS"
+    f.gc.spd_hold = None
+    f.gc.lat, inp["NAVFLOOR"] = "GPS", 15.0
+    assert f.gc._stale_input(inp, now)[0] == "IAS"
+    inp["NAVFLOOR"] = 0.0
+    assert f.gc._stale_input(inp, now) is None
 
 
 # --------------------------------------------------------------------------
