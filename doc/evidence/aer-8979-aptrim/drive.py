@@ -60,6 +60,10 @@ ap.add_argument("--press-s", type=float, default=0.05,
                 help="trim presses this often: held switch (xp2 at 0.2 s gave 0.007/s)")
 ap.add_argument("--fast-ratio-s", type=float, default=0.1,
                 help="step 3b's trim run back, ratio per second, by DREF")
+ap.add_argument("--pass-g", type=float, default=0.25,
+                help="step 5: at most this much extra normal acceleration in 4 s (Safety's line)")
+ap.add_argument("--pass-rise-4s", type=float, default=5.0,
+                help="step 5 passes with at most this pitch rise in 4 s, hands off (Safety's line)")
 ap.add_argument("--pass-rise-2s", type=float, default=5.0,
                 help="step 5 passes with at most this pitch rise in the first 2 s (own criterion)")
 ap.add_argument("--no-panel", action="store_true",
@@ -75,7 +79,8 @@ LOG = open(os.path.join(OUT, "drive.log"), "a", buffering=1)
 PANEL_KEYS = {"AP": 5, "HDG": 7, "ALT": 8, "LVL": 12}     # tessera/autopilot.yaml
 TRIM_UP, TRIM_DOWN = "sim/flight_controls/pitch_trim_up", "sim/flight_controls/pitch_trim_down"
 XP_REFS = ("sim/cockpit2/controls/elevator_trim", "sim/flightmodel/position/theta",
-           "sim/flightmodel/position/phi", "sim/time/paused")
+           "sim/flightmodel/position/phi", "sim/time/paused",
+           "sim/flightmodel/forces/g_nrml")     # normal load factor, g (Safety's 0.25 g)
 
 
 def say(*x):
@@ -380,6 +385,34 @@ def trim_toward(pred, cmd, every, limit, what):
     return False
 
 
+def trim_by_caution(every, limit, what):
+    """Trim the way AP TRIM says, one press each ``every`` s, until it goes
+    out: nose down on 2, nose up on 1. With the clear dwell a brisk run
+    overshoots and the caution turns round; a pilot follows it, slowing
+    each time it turns (one press in two, then one in four)."""
+    end, last_log, shown, skip, n = time.time() + limit, 0.0, None, 1, 0
+    while time.time() < end:
+        check_stop()
+        v = r("APTRIM")
+        if v == "0":
+            say("ok:", what, "| trim %.3f effort %s" % (xp(XP_REFS[0]), r("ILPEFF")), fmode())
+            return True
+        if v != shown:
+            if shown is not None:
+                skip *= 2
+                event("AP TRIM turned round", now=v, presses_per=skip)
+            shown = v
+        n += 1
+        if n % skip == 0:
+            trim_step(TRIM_DOWN if v == "2" else TRIM_UP)
+        if time.time() - last_log >= 1.0:
+            last_log = time.time()
+            say("TRIM by caution: APTRIM %s, ratio %.3f, ILPEFF %s" % (v, xp(XP_REFS[0]), r("ILPEFF")))
+        time.sleep(every)
+    say("TIMEOUT:", what, fmode())
+    return False
+
+
 def trim_to_zero(limit=120.0):
     """Trim by the servo's effort until it is inside 3% for 3 s: nose-down
     effort is a trim too nose up, so trim down, and the other way."""
@@ -396,10 +429,11 @@ def trim_to_zero(limit=120.0):
 
 
 def pitch_window(seconds):
-    """X-Plane's pitch over ``seconds`` at 10 Hz: [(t, theta)]."""
+    """X-Plane's pitch and normal g over ``seconds`` at 10 Hz: [(t, theta, g)]."""
     out, end = [], time.time() + seconds
     while time.time() < end:
-        out.append((round(time.time() - T0, 2), round(xp(XP_REFS[1]), 2)))
+        out.append((round(time.time() - T0, 2), round(xp(XP_REFS[1]), 2),
+                    round(xp(XP_REFS[4]), 3)))
         time.sleep(0.1)
     return out
 
@@ -407,7 +441,9 @@ def pitch_window(seconds):
 def release(label):
     """AP pressed while engaged; the pitch 3 s before and 8 s after."""
     before = pitch_window(3.0)
-    base = sum(p for _t, p in before) / len(before)
+    base = sum(p for _t, p, _g in before) / len(before)
+    gs = [g for _t, _p, g in before if g == g]
+    g0 = sum(gs) / len(gs) if gs else float("nan")
     e, trim0 = effort(), xp(XP_REFS[0])
     press("AP")
     off = until(lambda: r("APENG") == "False", 5, "disconnected")
@@ -415,12 +451,16 @@ def release(label):
     # its source is read now, not after the window.
     src = r("APDISCSRC")
     after = pitch_window(8.0)
-    rise = max(p for _t, p in after) - base
-    within1 = max(p for t, p in after if t - after[0][0] <= 1.0) - base
-    within2 = max(p for t, p in after if t - after[0][0] <= 2.0) - base
+    rise = max(p for _t, p, _g in after) - base
+    within1 = max(p for t, p, _g in after if t - after[0][0] <= 1.0) - base
+    within2 = max(p for t, p, _g in after if t - after[0][0] <= 2.0) - base
+    within4 = max(p for t, p, _g in after if t - after[0][0] <= 4.0) - base
+    g4 = [abs(g - g0) for t, _p, g in after if t - after[0][0] <= 4.0 and g == g]
+    peak_g = max(g4) if g4 else float("nan")
     rec = dict(label=label, effort_pct=e, trim_ratio=round(trim0, 3), pitch_before=round(base, 2),
                max_rise_8s=round(rise, 2), max_rise_1s=round(within1, 2),
-               max_rise_2s=round(within2, 2),
+               max_rise_2s=round(within2, 2), max_rise_4s=round(within4, 2),
+               peak_extra_g_4s=round(peak_g, 3),
                src=src, disconnected=off, after=after)
     summary["releases"].append(rec)
     say("RELEASE", label, {k: v for k, v in rec.items() if k != "after"})
@@ -518,8 +558,7 @@ try:
     every = a.press_s
     event("trimming by the caution", every_s=round(every, 2))
     t_trim = time.time()
-    cleared = trim_toward(lambda: r("APTRIM") == "0", TRIM_DOWN, every, 240,
-                          "trimmed nose down until AP TRIM goes out")
+    cleared = trim_by_caution(every, 240, "trimmed by AP TRIM until it goes out")
     off_cas = until(lambda: not on_cas("APTRIMDN"), 3, "off the CAS list")
     e_clear = effort()
     stays = steady(lambda: r("APTRIM") == "0", 30.0, 32.0, "nothing rises the other way for 30 s")
@@ -546,12 +585,18 @@ try:
     trim_toward(lambda: effort() <= -a.run_pct, TRIM_UP, a.press_s, 90, "trim run nose up again")
     until(lambda: r("APTRIM") == "2", 25, "AP TRIM again")
     t_fast, last = time.time(), time.time()
-    while r("APTRIM") != "0" and time.time() - t_fast < 60:
+    rate, shown = a.fast_ratio_s, "2"
+    while r("APTRIM") != "0" and time.time() - t_fast < 90:
         check_stop()
         now = time.time()
+        v = r("APTRIM")
+        if v != shown:              # turned round: follow it, at half the rate
+            shown, rate = v, rate / 2.0
+            event("AP TRIM turned round in 3b", now=v, ratio_s=rate)
         ratio = xp(XP_REFS[0])
         if ratio == ratio:
-            dref(XP_REFS[0], max(-1.0, ratio - a.fast_ratio_s * (now - last)))
+            step_ = rate * (now - last) * (-1.0 if v == "2" else 1.0)
+            dref(XP_REFS[0], max(-1.0, min(1.0, ratio + step_)))
         last = now
         time.sleep(0.1)
     e_fast = effort()
@@ -567,9 +612,15 @@ try:
     trim_toward(lambda: effort() <= -a.release_pct, TRIM_UP, 0.3, 60,
                 "trimmed to %.0f%% nose down" % a.release_pct)
     rec = release("at the raise limit, unannounced")
-    step("5. a release at the raise limit: at most %.0f deg in 2 s" % a.pass_rise_2s,
-         rec["disconnected"] and rec["max_rise_2s"] <= a.pass_rise_2s,
+    # Safety and Compliance's line (fix-gateway#740, 2026-12-26 10:54Z): 4 s
+    # hands off (AC 25.1329-1C: 1 s to recognize, 3 s to react in cruise),
+    # at most 5 deg of pitch rise and 0.25 g of extra normal acceleration.
+    step("5. a release at the raise limit: at most %.0f deg and %.2f g in 4 s"
+         % (a.pass_rise_4s, a.pass_g),
+         rec["disconnected"] and rec["max_rise_4s"] <= a.pass_rise_4s
+         and rec["peak_extra_g_4s"] <= a.pass_g,
          max_rise_1s=rec["max_rise_1s"], max_rise_2s=rec["max_rise_2s"],
+         max_rise_4s=rec["max_rise_4s"], peak_extra_g_4s=rec["peak_extra_g_4s"],
          max_rise_8s=rec["max_rise_8s"],
          effort=rec["effort_pct"], aptrim_at_release=r("APTRIM"))
     if not engage_all(lvl=True):

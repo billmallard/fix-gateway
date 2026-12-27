@@ -38,6 +38,9 @@ servo's travel from its trim position, nose up positive).
   pushing, which is the way to trim: holding nose down is "trim nose down".
   Garmin's G1000 elevator mistrim caution means the same (190-00595-00 Rev.
   A, page 323).
+- **A gust is not trimmed.** It clears only after the follow filter has
+  stayed inside ``CLEAR_PCT`` for ``CLEAR_DWELL_S`` (review F5: without the
+  dwell, gusts in the elevator put the line out while still out of trim).
 - **Lost data is not trimmed.** With the effort invalid while engaged, the
   verdict is frozen and the hold pauses: a caution showing stays (review
   F1: clearing on a dropout looked exactly like trimming it out).
@@ -64,6 +67,7 @@ RAISE_S = 10.0
 CLEAR_PCT = 3.0     # and inside this, on the follow filter, clears it
 TAU_S = 3.0         # the effort's filter, for raising
 FOLLOW_TAU_S = 0.5  # the effort's filter once the caution is up
+CLEAR_DWELL_S = 1.0  # inside CLEAR_PCT this long before it clears
 TURN_DEG = 10.0     # a bank past this is a turn: the verdict is frozen
 
 
@@ -75,9 +79,11 @@ class Trim:
     """One monitor, with its two filters and its hold."""
 
     def __init__(self, raise_pct=RAISE_PCT, raise_s=RAISE_S, clear_pct=CLEAR_PCT,
-                 tau_s=TAU_S, turn_deg=TURN_DEG, follow_tau_s=FOLLOW_TAU_S):
+                 tau_s=TAU_S, turn_deg=TURN_DEG, follow_tau_s=FOLLOW_TAU_S,
+                 clear_dwell_s=CLEAR_DWELL_S):
         self.raise_pct, self.raise_s, self.clear_pct = raise_pct, raise_s, clear_pct
         self.tau, self.follow_tau, self.turn_deg = tau_s, follow_tau_s, turn_deg
+        self.clear_dwell = clear_dwell_s
         self.reset()
 
     def reset(self):
@@ -85,6 +91,7 @@ class Trim:
         self.follow = None          # filtered over follow_tau, percent
         self.t = None
         self.held_s = 0.0           # level time past RAISE_PCT, paused in a turn
+        self.inside_since = None    # when the follow filter came inside CLEAR_PCT
         self.state = NONE
 
     def update(self, effort, roll, engaged, now):
@@ -108,9 +115,16 @@ class Trim:
             # A turn, or no bank to tell: frozen, the hold paused.
             return self.state
         if self.state != NONE:
+            # Clears only after CLEAR_DWELL_S inside, so a gust's swing
+            # through the band does not read as trimmed (Safety and
+            # Compliance F5); a brisk overshoot flips the way instead.
             if abs(self.follow) < self.clear_pct:
-                self.state, self.held_s = NONE, 0.0
+                if self.inside_since is None:
+                    self.inside_since = now
+                if now - self.inside_since >= self.clear_dwell:
+                    self.state, self.held_s, self.inside_since = NONE, 0.0, None
             else:
+                self.inside_since = None
                 self.state = way(self.follow)
             return self.state
         if abs(self.effort) < self.raise_pct:

@@ -379,7 +379,7 @@ release the nose went from level to 27 deg up in 0.7 s and to 77 deg in 4 s. In
 - **Enough to trim by.** `APTRIM` 1 is `AP TRIM` `TRIM NOSE UP`, 2 `TRIM NOSE
   DOWN`: the way the servo pushes is the way to trim, as Garmin's G1000 elevator
   mistrim caution (190-00595-00 Rev. A, page 323). Once up it follows the
-  effort on a 0.5 s filter each cycle and clears inside `trim_clear_pct`, with
+  effort on a 0.5 s filter each cycle and clears after 1 s inside `trim_clear_pct` (a gust's swing through the band is not trimmed: Safety F5), with
   no CAS hold, so the pilot trims the way it says until it goes out, and a
   brisk trim run is not carried past zero by the 3 s filter's lag. Trimmed through
   zero and past the limit, it rises the other way after its own hold.

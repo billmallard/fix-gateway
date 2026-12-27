@@ -1145,7 +1145,7 @@ and to 77 deg in 4 s. Built (`doc/plugins/guidance.md`, "Out-of-trim sensing"):
   (wings within 10 deg). In a turn the verdict is frozen and the hold pauses, so turbulence's
   bank excursions do not keep it down.
 - The pilot may have no other trim cue (a simulator yoke has no feel), so it is enough to trim
-  by: once up it follows the effort on a 0.5 s filter and clears inside 3%, with no hold, so a
+  by: once up it follows the effort on a 0.5 s filter and clears after 1 s inside 3%, with no CAS hold, so a gust does not read as trimmed and a
   brisk trim run is not carried past zero.
 - Lost data is not trimmed: with the effort invalid while engaged, a caution showing stays.
 - It refuses nothing and never holds a disconnect: para 45d(4) prefers the autopilot to stay

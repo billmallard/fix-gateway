@@ -107,17 +107,24 @@ def test_lost_effort_pauses_the_hold():
 @pytest.mark.parametrize("rate", [0.7, 2.0, 5.0, 10.0])
 def test_a_brisk_trim_run_clears_near_zero_and_does_not_hunt(rate):
     # Review F2: on the 3 s filter, trimming at 10%/s cleared at +21% and
-    # rose the other way 19.5 s later. The caution follows on 0.5 s.
+    # rose the other way 19.5 s later. The caution follows on 0.5 s. With
+    # the 1 s clear dwell (F5) a brisk run overshoots and the caution turns
+    # round instead of clearing; the pilot trims the way it says, and
+    # halves the rate each time it turns, as a person does.
     m = trim.Trim()
     run(m, -40.0, 15.0)
-    t, raw = 15.0, -40.0
+    t, raw, shown, r = 15.0, -40.0, trim.NOSE_DOWN, rate
     while m.state != trim.NONE:
+        if m.state != shown:
+            shown, r = m.state, r / 2.0
         t += DT
-        raw = min(40.0, raw + rate * DT)
+        raw += (r if m.state == trim.NOSE_DOWN else -r) * DT
         m.update(raw, 0.0, True, t)
         assert t < 120.0
-    assert raw < trim.CLEAR_PCT, (rate, raw)
-    # The pilot stops there: nothing rises the other way.
+    # The pilot trims on through the 1 s dwell, so a brisk run ends a
+    # little past the band (Safety's own run of the dwell: -6% at 10%/s).
+    assert abs(raw) < 2.0 * trim.CLEAR_PCT, (rate, raw)
+    # The pilot stops there: nothing rises either way.
     assert set(run(m, raw, 60.0, t0=t + DT)) == {trim.NONE}
 
 
@@ -134,12 +141,14 @@ def test_it_follows_the_effort_live_and_clears_near_zero():
     assert out[-1] == trim.NONE
 
 
-def test_overtrimmed_through_zero_it_clears_and_needs_the_hold_again():
+def test_overtrimmed_through_zero_it_turns_round():
+    # With the clear dwell, a trim run straight through zero says the other
+    # way at once rather than going dark: the pilot is still out of trim.
     m = trim.Trim()
     run(m, -40.0, 15.0)
-    out = run(m, 30.0, 16.0, t0=15.0)
-    assert trim.NONE in out, "cleared on the way through zero"
-    assert out[-1] == trim.NOSE_UP, "and raised the other way after its own hold"
+    out = run(m, 30.0, 3.0, t0=15.0)
+    assert trim.NONE not in out
+    assert out[-1] == trim.NOSE_UP
 
 
 def test_off_or_without_an_effort_there_is_nothing_to_say():
@@ -274,3 +283,19 @@ def test_an_effort_that_goes_old_while_ap_trim_shows_keeps_it_up(flight):
     f.step(10.0)
     assert f.r("APTRIM") == 2, "lost data is not trimmed"
     assert f.r("APENG") is True
+
+
+def test_a_gusty_standing_effort_keeps_the_caution_up():
+    # Review F5: gusts swinging the elevator through the clear band must not
+    # put the line out while the airplane is still out of trim.
+    import random
+    rng = random.Random(7)
+    m = trim.Trim()
+    assert run(m, -15.0, 15.0)[-1] == trim.NOSE_DOWN
+    dark, gust = 0, 0.0
+    for i in range(int(300.0 / DT)):
+        if i % 10 == 0:                     # 1 s-correlated, sd 6 points
+            gust = rng.gauss(0.0, 6.0)
+        if m.update(-15.0 + gust, 0.0, True, 15.0 + i * DT) == trim.NONE:
+            dark += 1
+    assert dark * DT < 10.0, "dark %.1f s of 300 with the effort at -15%%" % (dark * DT)
