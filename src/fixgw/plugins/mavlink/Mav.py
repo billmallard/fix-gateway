@@ -353,8 +353,7 @@ class Mav:
             self._own_alt_m = msg.alt / 1000.0  # int32_t mm to m
             self._own_alt_at = time.monotonic()
             if self._ahrs:
-                head = self.avg_angle("HEAD", msg.hdg / 100, 2)
-                self.parent.db_write("HEAD", head)  # uint16_t cdeg
+                self._write_head(self.avg_angle("HEAD", msg.hdg / 100, 2))  # uint16_t cdeg
                 self.parent.db_write(
                     "AGL", round(msg.relative_alt / 304.8, 2)
                 )  # int32_t mm to ft
@@ -796,6 +795,20 @@ class Mav:
         if len(self._data[item]) > self._max_average:
             self._data[item].pop(0)
         return round(statistics.mean(self._data[item]), decimals)
+
+    def _write_head(self, true_deg):
+        # GLOBAL_POSITION_INT.hdg is ArduPilot's EKF yaw, from true north;
+        # HEAD is magnetic, as every other source writes it (ATTSRC2,
+        # fix-gateway#724). MAGVAR is positive west, so MAG = TRUE + VAR.
+        # Before any MAGVAR, nothing: a true heading on HEAD reads the
+        # variation as heading error. A bad or failed MAGVAR makes HEAD bad;
+        # an old one is still the last position's variation, and is used.
+        magvar = self.parent.db_get_item("MAGVAR")
+        if not magvar.written:
+            return
+        var, _, _, bad, fail, _ = magvar.value
+        head = round((true_deg + var) % 360, 2) % 360
+        self.parent.db_get_item("HEAD").set(head, bad=bool(bad or fail))
 
     def avg_angle(self, item, value, decimals):
         # The mean on the circle, so 359 and 1 average to 0, not 180.

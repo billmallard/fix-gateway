@@ -1,0 +1,20 @@
+name: attsrc2-standing-sr22
+description: >
+  AER-9061 (ATTSRC2). mavlink's HEAD is magnetic: ArduPilot SITL's true
+  heading plus MAGVAR, read against X-Plane's own magnetic heading on three
+  headings 90 deg apart, ours flying HDG and ALT. On the standing service
+  (SITLBENCH1), this branch staged as the bench gateway. An
+  external-controller session, data output to the Beelink's 49001 (the
+  standing clutch relay). Air start 6 nm before RZS at 8,000 ft, SITLNAV1's.
+departure: KSBA
+destination: KSMX
+cifp:
+  cycle: "2611"
+  file: cifp/FAACIFP18-2611-V27-GVO-AVOLS
+aircraft: {tas_kt: 110}
+start: {fix: RZS, before_nm: 6.0, alt_ft: 8000, heading: on_course}
+route:
+  - waypoint: RZS
+  - waypoint: GVO
+  - airway: {id: V27, exit: AVOLS}
+end: {max_s: 600}

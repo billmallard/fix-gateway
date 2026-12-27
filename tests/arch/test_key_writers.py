@@ -136,7 +136,9 @@ def test_the_declaration_records_what_arch2_found():
                if "GPS1ACCURACY_HORIZ" in tok("GPS1LAT", "quality", m)}
     assert has_acc == {"gpsd", "mavlink", "demo", "stratux"}
     assert tok("IAS", "on_loss", "rpi_virtualwire") == ["holds_last"]
-    assert "writes_zero" in tok("PITCH", "on_loss", "mavlink")
+    # ARCH2's mavlink "writes_zero" went with SRC3; the cell said so until
+    # ATTSRC2 (fix-gateway#724).
+    assert tok("PITCH", "on_loss", "mavlink") == ["silence"]
     assert tok("ALT", "on_loss", "onspeed") == ["fail"]
     assert tok("ALT", "quality", "canfix") == ["passthrough"]
 
