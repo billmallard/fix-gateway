@@ -744,6 +744,18 @@ def _same_leg(a, b):
     return _same_fix(a, b) and _leg_path_key(a) == _leg_path_key(b)
 
 
+def _path_to_fix_key(w):
+    """What the engine flies into a slot's fix before a hold or procedure
+    turn there has started: a pattern leg is reached by the same great
+    circle a TF is, and the circuit is begun only at the fix
+    (_start_pattern). So, until then, the course reversal and the plain fix
+    are the same leg (NOPT1, pyEfis #1055: "Cleared Straight In" turns the
+    reversal back into the plain fix, and the reverse brings it back)."""
+    if w.pt in (PT_HOLD | PT_PROC_TURN):
+        return ("TF", w.flags & (FLAG_FLYOVER | FLAG_MAP))
+    return _leg_path_key(w)
+
+
 def _check_route(waypoints, segments):
     reason = unsupported_leg_reason(waypoints)
     if reason is None:
@@ -929,6 +941,14 @@ class Engine:
         if self.mode == "LEG":
             at_fix = [j for j in at_fix if from_kept(j)]
         legs = [j for j in at_fix if _same_leg(self.route[j - 1], old_to)]
+        if not legs and self._leg_phase is None and (
+                old_to.pt in (PT_HOLD | PT_PROC_TURN)
+                or any(self.route[j - 1].pt in (PT_HOLD | PT_PROC_TURN) for j in at_fix)):
+            # A course reversal not yet begun, coded away or back in: the
+            # path into the fix is unchanged, and what happens at the fix
+            # is decided there.
+            legs = [j for j in at_fix
+                    if _path_to_fix_key(self.route[j - 1]) == _path_to_fix_key(old_to)]
         if self.mode == "DIRECT" and len(legs) > 1:
             # The slot before is not part of a direct-to, but it still says
             # which of two copies of the fix the pilot went direct to.
