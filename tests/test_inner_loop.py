@@ -54,8 +54,13 @@ def tgt(text):
 # --------------------------------------------------------------------------
 def test_inner_loop_yaml_defines_exactly_the_interface():
     items = {i["key"]: i for i in yaml.safe_load(YAML.read_text())["items"]}
-    assert tuple(items) == (inner_loop.CMD_KEY,) + inner_loop.STATE_KEYS
+    assert tuple(items) == (inner_loop.CMD_KEY,) + inner_loop.ATT_KEYS + inner_loop.STATE_KEYS
     assert items["ILCMD"]["tol"] == 0
+    # ATTKEYS1 (D10): a float per axis, with an age of its own.
+    for key, most in (("ILPCMD", inner_loop.PITCH_MAX), ("ILRCMD", inner_loop.BANK_MAX)):
+        assert items[key]["type"] == "float", key
+        assert items[key]["tol"] == inner_loop.ATT_OLD_S * 1000, key
+        assert (items[key]["min"], items[key]["max"]) == (-most, most), key
     for key in ("ILENG", "ILLAT", "ILVERT", "ILROLL", "ILPITCH"):
         assert items[key]["tol"] == 1000, key
     for key in ("ILCAPS", "ILMSG"):
@@ -63,7 +68,7 @@ def test_inner_loop_yaml_defines_exactly_the_interface():
 
 
 def test_the_shipped_database_has_the_inner_loop_keys(database):
-    for key in (inner_loop.CMD_KEY,) + inner_loop.STATE_KEYS:
+    for key in (inner_loop.CMD_KEY,) + inner_loop.ATT_KEYS + inner_loop.STATE_KEYS:
         database.get_raw_item(key)
 
 
@@ -92,6 +97,7 @@ def test_a_request_parses_and_prints_in_ilcmd_form(line, seq, verb, text):
     "ENG", "1", "x HDG 90 25", "1 ROL 10", "1 ENG now", "1 HDG 90",
     "1 HDG 90 0", "1 HDG 90 61", "1 HDG nan 25", "1 ALT 70000",
     "1 VS 40000 5000", "1 VS -500", "1 IAS -5",
+    "1 ATT -2.50 12.00",                # retired by ATTKEYS1: ILPCMD and ILRCMD
 ])
 def test_a_bad_request_is_refused(line):
     with pytest.raises(command_line.Refused):

@@ -97,14 +97,24 @@ The rules, each from the brief:
   heading or track error, pitch from a flight path law that holds the rate
   as the speed changes (``laws.fd_roll``, ``laws.fd_pitch``; ATTLAW1). The
   bank leaves room for what the inner loop flies past it, and the capture's
-  lag is the inner loop's own. An inner loop that offers
-  ``ATT`` is sent those same commands every cycle while engaged, and flies
-  them (ATTX1): there the bars and the autopilot are one law. ``AP`` with the flight
+  lag is the inner loop's own. ``AP`` with the flight
   director on engages into its modes and targets (para 27a(6)); an engage
   turns the flight director on, it stays on while the autopilot is engaged,
   and it stays on in the same modes after a disconnect. Engaged, the bars
   are the inner loop's commands, and the same laws run beside them: more
   than 10 deg apart for 3 s is a mistrack (section 7.2's last row).
+- **The attitude level** (section 3.6; ATTKEYS1, D10). The level of each
+  axis is picked at engage from ``ILCAPS``: attitude where ``PATT`` or
+  ``RATT`` is offered, else the inner loop's own law to the targets. At
+  attitude level the same laws' pitch and bank go on ``ILPCMD`` and
+  ``ILRCMD`` every cycle while engaged or engaging, ``ILPCMD`` first, and
+  the inner loop flies them: there the bars and the autopilot are one law.
+  A command is written only from inputs sampled within ``LAW_AGE_S``; with
+  none, the inner loop lets go after ``ATT_LOSS_S``, an automatic
+  disconnect. The targets still go, so the mode shown is still the mode
+  taken. A change of the level offered on an engaged axis, or of the inner
+  loop that holds the keys, is an automatic disconnect, "Inner loop
+  changed": never a hand-over in flight.
 - **Only the quorum leader** reads requests, commands and writes.
 
 Nothing here names the inner loop's own modes, commands or parameters:
@@ -117,7 +127,7 @@ import time
 from fixgw import inner_loop
 from fixgw.autopilot import STATE_KEYS, Adapter, Notice, holder_of
 from fixgw.autopilot_names import REQUESTS
-from fixgw.inner_loop import Target, echoes, parse_target, request_line
+from fixgw.inner_loop import ATTITUDE, Target, echoes, parse_target, request_line
 from fixgw.plugins.guidance import laws
 from fixgw.plugins.guidance.monitor import (Compare, Envelope, Lateral, Miscompare,
                                             Recovery, Vertical)
@@ -133,6 +143,16 @@ INPUTS = MONITORED + ("HEAD", "TAS", "IAS", "MAGVAR")
 # ATTLAW1: the flight path from an inertial source, when one writes it. Optional.
 PATH_KEY = "VPATH"
 TARGET_KEYS = ("HEADBUG", "ALTSEL", "VSSEL")
+# Section 3.6.1, with AERO's review of fix-gateway#792: the attitude
+# command's feedback states, each written within inner_loop.LAW_AGE_S; HEAD
+# in HDG and VPATH while the law reads them, and IAS while it shapes the
+# command (a speed bound flown, or NAV's bank floor open). TRACK and TAS need
+# only be alive, written within inner_loop.ATT_LOSS_S: GPS track may come at
+# 1 Hz and feeds the outer loop on bank, and TAS is a gain. The navigator's
+# course and cross-track keep their own validity (4.5); MAGVAR is not a
+# measurement.
+LAW_KEYS = ("ROLL", "PITCH", "ALT", "VS")
+LIVE_KEYS = ("TRACK", "TAS")
 # The modes whose lateral target moves by design: NAV, whose
 # intercept winds back toward the course. The moving-target rule is theirs
 # alone; HDG keeps the hold rule (Bill, AER-8623, 2026-12-22).
@@ -187,8 +207,8 @@ class Guidance(Adapter):
 
     NAME = "guidance"
     PROVIDES = STATE_KEYS
-    NEEDS = ((inner_loop.CMD_KEY,) + inner_loop.STATE_KEYS + INPUTS + TARGET_KEYS
-             + MONITOR_KEYS)
+    NEEDS = ((inner_loop.CMD_KEY,) + inner_loop.ATT_KEYS + inner_loop.STATE_KEYS + INPUTS
+             + TARGET_KEYS + MONITOR_KEYS)
 
     def __init__(self, parent, config=None, clock=time.monotonic):
         config = config or {}
@@ -253,7 +273,10 @@ class Guidance(Adapter):
         self.fd = False             # the flight director on (FDENG)
         self.fd_cmd = None          # (roll, pitch) from our own laws
         self.vlaw = None            # ATTLAW1: (rate wanted as slewed, its path lagged, trim, at)
-        self.att_flown = False      # the inner loop offers ATT: it flies our command
+        self.levels = None          # inner_loop.Levels picked at engage
+        self.il_holder = None       # the inner loop that held the keys then
+        self.stamps = {}            # law key -> (timestamp, when first seen)
+        self.law_stale = None       # the law input too old for a command, logged once
         self.compare = Compare()
         self._reset_modes()
         self.engaging = None        # Pending engage
@@ -430,7 +453,7 @@ class Guidance(Adapter):
         self.parent.db_write("ILCMD", request_line(seq, what))
         if what == inner_loop.DISENGAGE:
             self.diseng_at = self.clock()
-        if isinstance(what, Target) and not what.attitude:
+        if isinstance(what, Target):
             self.sent["lat" if what.lateral else "vert"].append((self.clock(), what))
 
     # ------------------------------------------------------------------
@@ -446,6 +469,7 @@ class Guidance(Adapter):
                 self.log.info("guidance: no longer the quorum leader: silent")
                 self._reset_modes()
                 self.engaging = None
+                self.levels = self.il_holder = None
                 self.fd = False
             self.leader = False
             for _ in self._drain():
@@ -475,12 +499,11 @@ class Guidance(Adapter):
                 # ROLLIN1: a shaped roll moves every cycle, so its target
                 # goes out every cycle, from the first to the one ending it.
                 self._send_lateral(inp, now, shaped_only=True)
-        self.att_flown = self._offers_att(il)
         self.fd_cmd = self._fd_law(inp) if (self.eng or self.engaging or self.fd) else None
         if self.fd_cmd is None:
             self.vlaw = None        # the law starts again on the airplane
         if self.eng or self.engaging:
-            self._send_attitude(il)
+            self._send_attitude(inp, now)
         if self.eng:
             self._monitor(inp, il, now)
         self._watch_trim(inp, il, now)
@@ -503,6 +526,12 @@ class Guidance(Adapter):
             return
         if self.eng and ileng is False:
             self._auto_disconnect(il["ILMSG"] or "Inner loop disengaged", now)
+            return
+        if self.engaging is not None and il["ILCAPS"]:
+            # Picked at engage, and fixed once engaged (3.6.3).
+            self._pick_levels(il)
+        elif self.eng and self._inner_changed(il):
+            self._auto_disconnect("Inner loop changed", now, send=True)
             return
         if not ileng or self.eng or self.engaging:
             self.orphan_said = False
@@ -534,8 +563,37 @@ class Guidance(Adapter):
         self._stop()
         self._disengaged(now)
 
+    def _pick_levels(self, il):
+        levels = inner_loop.levels(il["ILCAPS"])
+        if levels != self.levels:
+            self.log.info("guidance: inner loop levels: %s", levels)
+        self.levels = levels
+        self.il_holder = holder_of(inner_loop.INNER_LOOP_KEYS)
+
+    def _inner_changed(self, il):
+        """Another inner loop holds the keys, or the one engaged offers
+        another level on an axis than at engage (3.6.3). An ``ILCAPS`` gone
+        old or empty is not a change: the inner loop's loss is said by
+        ``ILENG``."""
+        if self.levels is None:
+            return False
+        if holder_of(inner_loop.INNER_LOOP_KEYS) is not self.il_holder:
+            self.log.warning("guidance: another inner loop holds the inner-loop keys")
+            return True
+        if il["ILCAPS"] and inner_loop.levels(il["ILCAPS"]) != self.levels:
+            self.log.warning("guidance: the inner loop now offers %s, not %s",
+                             inner_loop.levels(il["ILCAPS"]), self.levels)
+            return True
+        return False
+
+    def _flies_pitch(self):
+        """Engaged or engaging on an inner loop that flies our pitch."""
+        return (bool(self.eng or self.engaging) and self.levels is not None
+                and self.levels.pitch == ATTITUDE)
+
     def _stop(self):
         self.engaging = None
+        self.levels = self.il_holder = None
         self.lat_watch = self.vert_watch = None
         self.recovery = None
         self.envelope = None
@@ -673,19 +731,27 @@ class Guidance(Adapter):
         the monitor would compare the inner loop with itself (section 7.2,
         review F1). Returns the first such key, or None.
 
-        Not checked for an inner loop that declares itself a simulator
-        (ATTX1): there the airplane, its servos and the sensors this gateway
-        reads are one program, and nothing independent exists to find. The
-        log and the status say so, once an engage: on it the monitors
-        compare the simulator with itself."""
-        if self._sim_inner():
-            return None
+        Waived per key for an inner loop that declares itself a simulator
+        (ATTX1; section 9.11, accepted by Bill 2026-12-26): a key written by
+        that simulator's plugin alone is the simulator's own sensor, since
+        the airplane, its servos and those sensors are one program. A key
+        another plugin writes as well is checked as for any inner loop. The
+        writers are the database's, at run time; which plugins may declare
+        themselves a simulator is a CI check on the register
+        (``tests/arch/test_simulator_exemption.py``). The log and the status
+        say so, once an engage: on it the monitors compare the simulator
+        with itself."""
         own = set(self._item("ILENG").writers)
         if not own:
             return None
+        sim = self._sim_inner()
         for key in MONITORED:
-            if own & set(self._item(key).writers):
-                return key
+            writers = set(self._item(key).writers)
+            if not own & writers:
+                continue
+            if sim and writers <= own:
+                continue        # the simulator's own sensor, this key alone (9.11)
+            return key
         return None
 
     def _sim_inner(self):
@@ -744,6 +810,8 @@ class Guidance(Adapter):
             self._say("Out of limits: use LVL", now)
             return
         self._acknowledge("cleared by a new engage")
+        self.levels = None
+        self._pick_levels(il)
         if self._sim_inner():
             self.log.info("guidance: a simulator's inner loop: the monitors compare "
                           "the simulator with itself")
@@ -1218,25 +1286,66 @@ class Guidance(Adapter):
         self.spd_sent = self.spd_hold
         self.last_send = now
 
-    @staticmethod
-    def _offers_att(il):
-        offer = il["ILCAPS"]
-        return offer is not None and inner_loop.ATTITUDE in str(offer).split(",")
+    def _send_attitude(self, inp, now):
+        """Section 3.6.1: to an inner loop engaged at attitude level on
+        either axis, the pitch and bank our own laws command toward the
+        targets just sent, every cycle, ``ILPCMD`` first: the inner loop
+        takes the pair on the ``ILRCMD`` write. The autopilot flies the
+        flight director. The targets still go, so the inner loop echoes what
+        the command is for and the mode shown is still the mode taken.
 
-    def _send_attitude(self, il):
-        """ATTX1: to an inner loop that offers ``ATT``, the pitch and bank
-        our own laws command toward the targets just sent, every cycle: the
-        autopilot flies the flight director. The targets still go, so the
-        inner loop echoes what the command is for and the mode shown is
-        still the mode taken. With no command (an input lost, no ``TAS``)
-        none is sent: the inner loop disengages itself after
-        ``inner_loop.ATT_LOSS_S``, and that is an automatic disconnect."""
-        if self.fd_cmd is None or not self.att_flown:
+        Written only from a cycle in which every feedback state of the law
+        was written within ``inner_loop.LAW_AGE_S`` and ``TRACK`` and
+        ``TAS`` within ``inner_loop.ATT_LOSS_S`` (``LAW_KEYS``,
+        ``LIVE_KEYS``). With no
+        command (an input lost or old, no ``TAS``) none is written: the
+        inner loop lets go after ``inner_loop.ATT_LOSS_S``, and that is an
+        automatic disconnect."""
+        if self.levels is None or not self.levels.attitude or self.fd_cmd is None:
             return
+        stale = self._stale_input(inp, now)
+        if stale is not None:
+            key, age = stale
+            if self.law_stale != key:
+                self.law_stale = key
+                self.log.warning("guidance: no attitude command: %s is %.2f s old", key, age)
+            return
+        if self.law_stale is not None:
+            self.law_stale = None
+            self.log.info("guidance: attitude commands again")
         roll, pitch = self.fd_cmd
-        self._send(Target(inner_loop.ATTITUDE, (
-            max(-inner_loop.PITCH_MAX, min(inner_loop.PITCH_MAX, pitch)),
-            max(-inner_loop.BANK_MAX, min(inner_loop.BANK_MAX, roll)))))
+        w = self.parent.db_write
+        w("ILPCMD", max(-inner_loop.PITCH_MAX, min(inner_loop.PITCH_MAX, pitch)))
+        w("ILRCMD", max(-inner_loop.BANK_MAX, min(inner_loop.BANK_MAX, roll)))
+
+    def _stale_input(self, inp, now):
+        """(key, age) for the first input of the attitude command's laws
+        past its bound this cycle, or None. The age is measured from the
+        value's own write, not its key's tol: ``VS`` and ``TAS`` have a tol
+        of 2 s (3.6.1). It is the later of the database's age and the time
+        since this computer first saw that write, so a test's clock and the
+        gateway's both count."""
+        ages = {}
+        for key in LAW_KEYS + LIVE_KEYS + ("HEAD", "IAS") + ((PATH_KEY,) if self.path_key else ()):
+            # Every candidate each cycle, so a write is seen when it comes,
+            # even of a key that counts only now.
+            item = self._item(key)
+            seen = self.stamps.get(key)
+            if seen is None or seen[0] != item.timestamp:
+                seen = self.stamps[key] = (item.timestamp, now)
+            ages[key] = max(now - seen[1], item.age / 1000.0)
+        keys = [(k, inner_loop.LAW_AGE_S) for k in LAW_KEYS]
+        if self.lat == "HDG" and inp["HEAD"] is not None:
+            keys.append(("HEAD", inner_loop.LAW_AGE_S))
+        if inp.get("VPATH") is not None:
+            keys.append((PATH_KEY, inner_loop.LAW_AGE_S))
+        if self.spd_hold or (self.lat == "GPS" and inp.get("NAVFLOOR", 0.0) > 0):
+            keys.append(("IAS", inner_loop.LAW_AGE_S))
+        keys += [(k, inner_loop.ATT_LOSS_S) for k in LIVE_KEYS]
+        for key, bound in keys:
+            if ages[key] > bound:
+                return key, ages[key]
+        return None
 
     # ------------------------------------------------------------------
     # Verification: did the inner loop take it (section 7.1)
@@ -1498,7 +1607,7 @@ class Guidance(Adapter):
             ref = laws.rate_toward(ref, want, dt, g)
             lead = (laws.path_angle(ref, tas) - was) / dt if dt > 0 else 0.0
             model = laws.lag(model, laws.path_angle(ref, tas), dt, laws.PATH_LAG_S)
-        beside = (self.eng or self.engaging) and not self.att_flown
+        beside = (self.eng or self.engaging) and not self._flies_pitch()
         if beside:
             trim = inp["PITCH"] - path
         pitch, trim = laws.fd_pitch(trim, laws.path_angle(ref, tas), model, path, lead, dt,

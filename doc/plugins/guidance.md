@@ -428,26 +428,28 @@ until FGCDISC carries the switch across the interface.
 that hears nothing for 2 s disengages itself (`COMMAND_LOSS_S`): the
 bench's stand-in for the clutch driver's release (brief 9.5).
 
-## X-Plane as the inner loop (ATTX1)
+## X-Plane as the inner loop (ATTX1, ATTKEYS1)
 
 Bill ruled on 2026-12-26 that the inner-loop seam moves to commanded pitch and
-bank (`doc/flight_guidance.md` section 3.6, decision D9). The `xplane_inner`
-plugin (`src/fixgw/plugins/xplane/inner.py`) is the first inner loop at that
-level, for simulators only.
+bank (`doc/flight_guidance.md` section 3.6, decisions D9 and D10). The
+`xplane_inner` plugin (`src/fixgw/plugins/xplane/inner.py`) is the first inner
+loop at that level, on both axes (`PATT,RATT`), for simulators only.
 
-- **What flies what.** The guidance computer sends `ATT <pitch> <bank>` on
-  `ILCMD` every 0.1 s: its own flight director command. The plugin turns
-  X-Plane's servos on, sets `override_flightdir` and writes that pitch and
-  bank to X-Plane's flight director at 20 Hz. X-Plane's servos fly it and
-  its electric trim runs (XPB-034). So the modes and the laws are ours, and
-  the attitude loop and the trim are X-Plane's.
+- **What flies what.** The guidance computer writes its own flight director
+  command on `ILPCMD` and `ILRCMD` every 0.1 s (`doc/inner_loop_keys.md`,
+  "The attitude keys"). The plugin turns X-Plane's servos on, sets
+  `override_flightdir` and writes that pitch and bank to X-Plane's flight
+  director at 20 Hz. X-Plane's servos fly it and its electric trim runs
+  (XPB-034). So the modes and the laws are ours, and the attitude loop and
+  the trim are X-Plane's.
 - **X-Plane's own modes are not flown** while the override is set, and its
   panel may show any of them. The glass and the head show ours.
 - **The throttle is the pilot's.** Pitch flies the path; speed is the
   pilot's, with the speed protection acting through the same command.
-- **It lets go** on `DISENG`, when commands stop (`ILCMD` for 2 s, `ATT` for
-  1 s), when X-Plane stops answering, when X-Plane's servos drop by
-  themselves, and when the plugin stops. It clears the override and turns
+- **It lets go** on `DISENG`, when commands stop (`ILCMD` for 2 s, either
+  of `ILPCMD` and `ILRCMD` for 1 s; at 0.3 s it flies the last pair and says
+  "Commands old"), when X-Plane stops answering, when X-Plane's servos drop
+  by themselves, and when the plugin stops. It clears the override and turns
   X-Plane's servos and flight director off, so the yoke is the pilot's.
 - **A gateway that dies engaged leaves X-Plane flying the last command**
   (XPB-035). Disconnect in the sim, or start the gateway again: the plugin
@@ -455,7 +457,9 @@ level, for simulators only.
 - **The monitors compare the simulator with itself.** X-Plane is the
   airplane, the servos and the sensors, so the plugin declares itself a
   simulator's inner loop and the guidance computer does not refuse it as
-  "Monitor not independent". The status says so. `AP MISCOMPARE` proves
+  "Monitor not independent" for a monitored key that X-Plane alone writes.
+  A key another plugin writes as well is still checked (9.11). The status
+  says so. `AP MISCOMPARE` proves
   nothing on it; `AP MISTRACK` and `AP LIMIT` work as on any inner loop.
 - **X-Plane's servos oppose a hand on the yoke and trim against it**
   (XPB-037). Disconnect first, as on any autopilot without control wheel

@@ -116,8 +116,9 @@ class NavFlight(Flight):
 
 
 @pytest.fixture
-def nav_flight(database):
+def nav_flight(database, level):
     def make(route=None, **kw):
+        kw.setdefault("level", level)
         return NavFlight(database, route or route_two_turns(), **kw)
     return make
 

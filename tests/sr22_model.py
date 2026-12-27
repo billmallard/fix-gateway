@@ -7,7 +7,7 @@ two recordings: ATTPROBE1's flight 1 and ATTX1's flight
 (``doc/evidence/attsim1/``, where ``fit.py`` derives every number below and
 ``README.md`` sets the model against both recordings).
 
-It is the second stand-in for an inner loop that offers ``ATT``: what
+It is the second stand-in for an inner loop at attitude level: what
 ``AttitudeFlown`` lacks is an angle of attack and a speed, so a law that
 flies a rate while the speed changes, or that trades the two, can be wrong
 here as it is in X-Plane. It is a test fixture, not a flight model, and not
@@ -37,7 +37,6 @@ the model has only one. IAS is TAS over ``TAS_PER_IAS``.
 """
 
 import math
-from fixgw import inner_loop
 from fixgw.plugins.xplane.inner import XplaneInner
 from tests.standin_inner_loop import FT_TO_M, G_MPS2, KT_TO_MPS, AttitudeFlown
 
@@ -132,7 +131,7 @@ class Airframe:
 
 class SR22Fitted(AttitudeFlown):
     """``AttitudeFlown``'s requests and keys over ``Airframe``: the inner
-    loop flies ``ATT`` with X-Plane's servos, and the airplane's pitch,
+    loop flies ``ILPCMD`` and ``ILRCMD`` with X-Plane's servos, and the airplane's pitch,
     speed and rate come from its lift and drag. Like X-Plane, it holds the
     last command until it hears another or lets go. It states what
     X-Plane's inner loop states to the guidance computer (ATTLAW1): its
@@ -174,10 +173,7 @@ class SR22Fitted(AttitudeFlown):
         self._sync()
 
     def step(self, dt):
-        if self.engaged and self.att_at is not None \
-                and self.t - self.att_at > inner_loop.ATT_LOSS_S:
-            self.takeover("Commands stopped")
-        super(AttitudeFlown, self).step(dt)
+        super().step(dt)
         if not self.engaged:            # the pilot's hands: the last attitude
             self.air.step(dt)
             self._sync()

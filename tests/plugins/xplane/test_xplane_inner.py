@@ -1,5 +1,5 @@
-"""X-Plane as the inner loop at attitude level (ATTX1;
-src/fixgw/plugins/xplane/inner.py; XPB-034 and XPB-035).
+"""X-Plane as the inner loop at attitude level (ATTX1, on the keys of
+ATTKEYS1; src/fixgw/plugins/xplane/inner.py; XPB-034 and XPB-035).
 
 The inner loop runs on the real database with a fake clock and a stand-in for
 its UDP link: an X-Plane whose servos come on when asked, and whose override
@@ -7,8 +7,10 @@ flag reads back what is written.
 """
 
 import logging
+import math
 
 import fixgw.plugin as plugin_base
+from fixgw import inner_loop
 from fixgw.plugins.xplane import crossfill, inner
 from fixgw.plugins.xplane.inner import (FD_PITCH, FD_ROLL, OVERRIDE, SERVOS_OFF, SERVOS_ON,
                                         XplaneInner)
@@ -73,10 +75,16 @@ class Bench:
         self.seq += 1
         self.db.write("ILCMD", "%d %s" % (self.seq, text))
 
-    def fly(self, seconds, pitch=2.0, bank=10.0):
-        """Commands as the guidance computer sends them: ATT every 0.1 s."""
+    def command(self, pitch=2.0, bank=10.0, keys=("ILPCMD", "ILRCMD")):
+        """One cycle's command as the guidance computer writes it: ILPCMD,
+        then ILRCMD."""
+        for key in keys:
+            self.db.write(key, pitch if key == "ILPCMD" else bank)
+
+    def fly(self, seconds, pitch=2.0, bank=10.0, keys=("ILPCMD", "ILRCMD")):
+        """Commands every 0.1 s, on ``keys`` only."""
         for _ in range(int(round(seconds / 0.1))):
-            self.send("ATT %g %g" % (pitch, bank))
+            self.command(pitch, bank, keys)
             self.step(0.1)
 
     def r(self, key):
@@ -90,15 +98,15 @@ class Bench:
         assert self.r("ILENG") is True
 
 
-def test_it_offers_att_and_the_targets_it_echoes(database):
+def test_it_offers_the_attitude_on_both_axes_and_the_targets_it_echoes(database):
     b = Bench(database)
-    assert b.r("ILCAPS") == "HDG,TRK,ALT,VS,ATT"
+    assert b.r("ILCAPS") == "HDG,TRK,ALT,VS,PATT,RATT"
     assert b.r("ILENG") is False
     assert b.r("ILAPITCH") == 1.5 and b.r("ILAROLL") == -4.0
     assert b.r("ILDATUM") == 0.0
 
 
-def test_eng_turns_the_servos_on_and_holds_the_attitude_until_the_first_att(database):
+def test_eng_turns_the_servos_on_and_holds_the_attitude_until_the_first_command(database):
     b = Bench(database)
     b.send("ENG")
     b.step(0.1)
@@ -109,7 +117,7 @@ def test_eng_turns_the_servos_on_and_holds_the_attitude_until_the_first_att(data
     assert b.r("ILPITCH") == 1.5 and b.r("ILROLL") == -4.0
 
 
-def test_att_is_written_to_the_flight_director_and_reported_as_the_command(database):
+def test_the_command_is_written_to_the_flight_director_and_reported_as_flown(database):
     b = Bench(database)
     b.engage()
     b.fly(0.5, pitch=-2.5, bank=12.0)
@@ -126,7 +134,7 @@ def test_the_targets_are_held_and_echoed_not_flown(database):
     b.send("ALT 6000")
     b.fly(0.2)
     assert b.r("ILVERT") == "ALT 6000"
-    assert b.link.d[FD_PITCH] == 2.0        # the ATT, whatever the target says
+    assert b.link.d[FD_PITCH] == 2.0        # the command, whatever the target says
 
 
 def test_diseng_clears_the_override_and_turns_the_servos_off(database):
@@ -141,16 +149,107 @@ def test_diseng_clears_the_override_and_turns_the_servos_off(database):
     assert b.r("ILMSG") == ""
 
 
-def test_att_stopping_lets_go_with_commands_stopped(database):
+def test_the_command_stopping_lets_go_with_commands_stopped(database):
     """XPB-035: X-Plane would fly the last command for ever."""
     b = Bench(database)
     b.engage()
-    for _ in range(8):                      # the targets go on; ATT does not
+    for _ in range(8):                      # the targets go on; the command does not
         b.send("TRK 90.0 20")
         b.step(0.2)
     assert b.r("ILENG") is False
     assert b.r("ILMSG") == "Commands stopped"
     assert b.link.d[OVERRIDE] == 0 and b.link.cmds[-1] == SERVOS_OFF
+
+
+def run_one_key(b, key, seconds):
+    """Both keys, then ``key`` alone, the targets going on: (ILMSG while
+    engaged, the time it let go after the other key stopped)."""
+    said, gone = set(), None
+    for i in range(int(round(seconds / 0.1))):
+        b.command(pitch=-1.0, bank=5.0, keys=(key,))
+        if i % 5 == 0:
+            b.send("TRK 90.0 20")
+        b.step(0.1)
+        if b.r("ILENG"):
+            said.add(b.r("ILMSG"))
+        elif gone is None:
+            gone = (i + 1) * 0.1
+    return said, gone
+
+
+def test_either_key_stopping_alone_lets_go_of_both_axes(database):
+    """Section 3.6.1: old at the tol, flown as the last pair and said; let go
+    at ATT_LOSS_S. ENG engages pitch and roll together, so one key stopped
+    lets go of both."""
+    for stays in ("ILPCMD", "ILRCMD"):
+        b = Bench(database)
+        b.engage()
+        said, gone = run_one_key(b, stays, 2.0)
+        assert "Commands old" in said, stays
+        assert inner_loop.ATT_LOSS_S - 0.15 <= gone <= inner_loop.ATT_LOSS_S + 0.25, (stays, gone)
+        assert b.r("ILMSG") == "Commands stopped"
+        assert b.link.d[OVERRIDE] == 0 and b.link.cmds[-1] == SERVOS_OFF
+        b.il.close()
+
+
+def test_an_old_command_is_flown_as_the_last_pair(database):
+    b = Bench(database)
+    b.engage()
+    b.fly(0.3, pitch=-3.0, bank=8.0)
+    b.step(0.5)                             # no command for 0.5 s: old, not lost
+    assert b.r("ILENG") is True
+    assert b.r("ILMSG") == "Commands old"
+    assert b.link.d[FD_PITCH] == -3.0 and b.link.d[FD_ROLL] == 8.0
+    b.fly(0.2, pitch=-1.0, bank=4.0)        # fresh again
+    assert b.r("ILMSG") == ""
+    assert b.link.d[FD_PITCH] == -1.0
+
+
+def test_the_pair_is_taken_on_the_bank_write(database):
+    """A provider that sees only the ILPCMD half flies the previous pair."""
+    b = Bench(database)
+    b.engage()
+    b.fly(0.2, pitch=2.0, bank=10.0)
+    b.db.write("ILPCMD", 6.0)               # the pitch half alone
+    b.step(0.1)
+    assert (b.link.d[FD_PITCH], b.link.d[FD_ROLL]) == (2.0, 10.0)
+    assert (b.r("ILPITCH"), b.r("ILROLL")) == (2.0, 10.0)
+    b.db.write("ILRCMD", -5.0)              # the bank: now the pair
+    b.step(0.1)
+    assert (b.link.d[FD_PITCH], b.link.d[FD_ROLL]) == (6.0, -5.0)
+
+
+def test_a_command_that_reads_bad_counts_as_old(database):
+    """The database refuses a non-finite write and flags the key bad
+    (NANKEY1); a write flagged bad is not heard either."""
+    b = Bench(database)
+    b.engage()
+    b.fly(0.2, pitch=2.0, bank=10.0)
+    for i in range(15):
+        if i % 2:
+            b.db.write("ILPCMD", math.nan)
+        else:
+            b.db.get_raw_item("ILPCMD").set(7.0, bad=True)     # one update
+        b.db.write("ILRCMD", -5.0)
+        b.step(0.1)
+    assert b.r("ILENG") is False
+    assert b.r("ILMSG") == "Commands stopped"
+    assert b.link.d.get(FD_PITCH) != 7.0
+
+
+def test_a_command_from_before_eng_is_never_flown(database):
+    b = Bench(database)
+    b.command(pitch=9.0, bank=30.0)         # left on the bus
+    b.send("ENG")
+    b.step(0.1)
+    assert (b.link.d[FD_PITCH], b.link.d[FD_ROLL]) == (1.5, -4.0)   # the attitude held
+
+
+def test_the_rate_is_never_below_10_hz():
+    """ILPITCH and ILROLL at 10 Hz or faster: the guidance computer's
+    anti-windup reads them (3.6.1)."""
+    assert inner.Plugin("xplane_inner", {"rate_hz": 5}, {}).rate_hz == 10
+    assert inner.Plugin("xplane_inner", {}, {}).rate_hz == inner.RATE_HZ
 
 
 def test_every_command_stopping_lets_go(database):
@@ -162,7 +261,7 @@ def test_every_command_stopping_lets_go(database):
     assert b.link.d[OVERRIDE] == 0
 
 
-def test_an_engage_with_no_att_lets_go(database):
+def test_an_engage_with_no_command_lets_go(database):
     b = Bench(database)
     b.send("ENG")
     for _ in range(12):
@@ -213,7 +312,7 @@ def test_eng_with_no_x_plane_is_refused(database):
     assert SERVOS_ON not in b.link.cmds
 
 
-def test_att_with_no_eng_is_not_flown(database):
+def test_a_command_with_no_eng_is_not_flown(database):
     b = Bench(database)
     b.fly(0.5)
     assert FD_PITCH not in b.link.d
