@@ -394,12 +394,22 @@ class WrongBars(StandIn):
             self.parent.db_write("ILROLL", round(self.roll_cmd + 15.0, 2))
 
 
-def test_the_inner_loops_command_far_from_the_fd_law_is_a_mistrack(flight):
+def wrong_bars_said(level):
+    """What sees WrongBars: FGCFD's comparison at target level; at attitude
+    level that row compares one law with itself, and the attitude row sees
+    the airplane 15 deg off the command it reports (9.11 item 4)."""
+    if level == "attitude":
+        return lambda m: m.startswith("ROL mistrack: bank ") and m.endswith(" from its command")
+    return lambda m: m == "ROL mistrack: roll command 15 deg from the FD law's"
+
+
+def test_the_inner_loops_command_far_from_the_fd_law_is_a_mistrack(flight, level):
     f = flight(standin=WrongBars)
     f.press("AP")
     f.until(lambda: f.r("APENG"), 3.0, "engaged")
     f.until(lambda: f.gc.status["mistracks"], 5.0, "a mistrack")
-    assert f.gc.status["mistracks"] == ["ROL mistrack: roll command 15 deg from the FD law's"]
+    assert len(f.gc.status["mistracks"]) == 1, f.gc.status["mistracks"]
+    assert wrong_bars_said(level)(f.gc.status["mistracks"][0]), f.gc.status["mistracks"]
     assert f.r("APENG") is True, "a mistrack never disengages (7.2)"
 
 
