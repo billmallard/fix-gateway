@@ -32,8 +32,14 @@ fly them itself. The pair, its age and the release are the shared
 ``InnerLoop``'s: an old command is flown as the last one, with "Commands
 old" on ``ILMSG``.
 
+Every command goes through the bounds and limits of section 9.11, the
+shared ``InnerLoop._bounded``, on X-Plane's own altimeter, VSI, heading,
+track and TAS: a command is clipped to the pitch, bank and load-factor
+limits, and a bound that trips lets go of both axes with its reason on
+``ILMSG``.
+
 It lets go, with the override cleared and X-Plane's servos and flight
-director off, on ``DISENG``; when ``ILCMD`` stops for ``COMMAND_LOSS_S``, or
+director off, on ``DISENG``; when a bound trips; when ``ILCMD`` stops for ``COMMAND_LOSS_S``, or
 either command key for ``ATT_LOSS_S`` ("Commands stopped"); when no command
 comes within ``ATT_LOSS_S`` of ``ENG``; when X-Plane stops answering; when
 X-Plane's servos drop by themselves; and when the plugin stops. X-Plane
@@ -73,8 +79,9 @@ import struct
 import time
 
 import fixgw.plugin as plugin
-from fixgw.inner_loop import (BANK_MAX, COMMAND_LOSS_S, DISENGAGE, ENGAGE, OLD, PITCH_ATT,
-                              PITCH_MAX, ROLL_ATT, BadRequest, InnerLoop)
+from fixgw.inner_loop import (ATTITUDE, BANK_MAX, COMMAND_LOSS_S, DISENGAGE, ENGAGE, OLD,
+                              PITCH_ATT, PITCH_MAX, ROLL_ATT, BadRequest, InnerLoop, Levels,
+                              Own)
 
 OVERRIDE = "sim/operation/override/override_flightdir"
 OVERRIDES = (OVERRIDE, "sim/operation/override/override_flightdir_ptch",
@@ -84,11 +91,19 @@ FD_ROLL = "sim/cockpit/autopilot/flight_director_roll"
 SERVOS_ON = "sim/autopilot/servos_on"
 SERVOS_OFF = "sim/autopilot/servos_fdir_off"
 
-# What this plugin reads back, on its own subscription.
+# What this plugin reads back, on its own subscription: the attitude, the
+# servos, and the provider's own state for the bounds of section 9.11 (the
+# pilot's altimeter and VSI, true heading and track, TAS in m/s).
 DREFS = (("pitch", "sim/flightmodel/position/theta"),
          ("roll", "sim/flightmodel/position/phi"),
          ("servos", "sim/cockpit2/autopilot/servos_on"),
-         ("override", OVERRIDE))
+         ("override", OVERRIDE),
+         ("alt", "sim/cockpit2/gauges/indicators/altitude_ft_pilot"),
+         ("vs", "sim/cockpit2/gauges/indicators/vvi_fpm_pilot"),
+         ("heading", "sim/flightmodel/position/psi"),
+         ("track", "sim/flightmodel/position/hpath"),
+         ("tas", "sim/flightmodel/position/true_airspeed"))
+MPS_PER_KT = 0.514444
 
 RATE_HZ = 20
 RATE_MIN_HZ = 10        # ILPITCH and ILROLL at 10 Hz or faster (3.6.1)
@@ -234,6 +249,7 @@ class XplaneInner(InnerLoop):
             self.att_old = False
             self.hold = (_clamp(x["pitch"], PITCH_MAX), _clamp(x["roll"], BANK_MAX))
             self.was_on, self.off_at, self.asked = False, None, None
+            self._bounds_start(self.own(x), now, Levels(ATTITUDE, ATTITUDE))
             return
         if request.verb not in self.CAPS:
             self._say("%s is not available on this inner loop" % request.verb, now)
@@ -287,7 +303,12 @@ class XplaneInner(InnerLoop):
         if a.release:
             return self._release(a.why, now)
         self.att_old = a.why == OLD
-        pitch, bank = (a.pitch, a.bank) if a.pitch is not None else self.hold
+        if a.pitch is not None:
+            pitch, bank, why = self._bounded(a, self.lat, self.vert, self.own(x), now)
+            if why:
+                return self._release(why, now)
+        else:
+            pitch, bank = self.hold
         self.cmd = (pitch, bank)
         self.link.dref(OVERRIDE, 1)
         self.link.dref(FD_PITCH, pitch)
@@ -307,6 +328,15 @@ class XplaneInner(InnerLoop):
             if now - self.since > ENGAGE_S:
                 return self._release("X-Plane servos did not engage", now)
         self.engaged = servos and x.get("override", 0.0) > 0.5
+
+    @staticmethod
+    def own(x):
+        """X-Plane's own state for the bounds (section 9.11): the same
+        program's as the bus's, so not independent of it, and on the bench
+        only a frozen VSI the response check would see."""
+        tas = x.get("tas")
+        return Own(x.get("alt"), x.get("vs"), x.get("heading"), x.get("track"),
+                   x.get("pitch"), x.get("roll"), None if tas is None else tas / MPS_PER_KT)
 
     # ------------------------------------------------------------------
     # The keys
