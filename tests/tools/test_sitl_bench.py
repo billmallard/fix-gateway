@@ -559,7 +559,7 @@ def test_attitude_on_a_gateway_without_targets_only_turns_the_adapter_off(bench,
     assert sb.effective(prefs, xp)["commands"] is False
 
 
-def test_a_position_with_our_guidance_never_loads_xplanes_commands():
+def test_no_position_with_the_guidance_computer_loads_xplanes_commands():
     """Wherever the guidance computer holds the AP keys, the adapter is off
     or targets only: never a second autopilot source."""
     for position, v in sb.POSITIONS.items():
