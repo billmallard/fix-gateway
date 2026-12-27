@@ -1,0 +1,11 @@
+1798387376.265 start  {'fgw': '1a402ed2b022396d3d4e4086881f6957d2415fe8'}
+1798387376.823 00 panel on the NAV page PASS {'page': 'NAV', 'connected': True, 'tiles': {5: '360', 11: '360'}}
+1798387377.04 press  {'key': 'NAV1 CRS', 'key_id': 5}
+1798387378.592 A1 crs focus PASS {'pulsed': 'TSBTN169', 'course': 0.0, 'tile': '360'}
+1798387379.361 B11 inner detent +1 PASS {'course': 1.0, 'want': 1, 'tile': '001', 'other': 0.0}
+1798387380.13 B12 outer detent +10 PASS {'course': 11.0, 'want': 11, 'tile': '011', 'other': 0.0}
+1798387380.346 press  {'key': 'NAV2 CRS', 'key_id': 11}
+1798387381.898 A2 crs focus PASS {'pulsed': 'TSBTN170', 'course': 0.0, 'tile': '360'}
+1798387382.667 B21 inner detent +1 PASS {'course': 1.0, 'want': 1, 'tile': '001', 'other': 11.0}
+1798387383.435 B22 outer detent +10 PASS {'course': 11.0, 'want': 11, 'tile': '011', 'other': 11.0}
+1798387383.651 done  {'passed': 7, 'failed': 0}
