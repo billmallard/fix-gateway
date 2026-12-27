@@ -712,10 +712,12 @@ class CannotClimb(StandIn):
         return 0.4 if self.n % 2 else -0.4     # VS reads +0, -0, +0, ...
 
     def _pitch_attitude(self, dt):
-        # At attitude level: the nose comes up as commanded, and the
-        # airplane does not climb.
+        # At attitude level: the nose comes up as commanded, but no more
+        # than 2 deg, and the airplane does not climb. A nose 3 deg up with
+        # no climb is the guidance computer's air data lost (ATTLAW2).
         alt = self.alt_ft
         super()._pitch_attitude(dt)
+        self.pitch_cmd = max(-2.0, min(2.0, self.pitch_cmd))
         self.vs_fpm, self.alt_ft = self._rate_wanted(), alt
 
 

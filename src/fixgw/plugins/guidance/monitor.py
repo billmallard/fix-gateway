@@ -1,9 +1,11 @@
 #  SPDX-License-Identifier: GPL-2.0-or-later
 #
 #  Is the airplane doing what the inner loop was asked? (SITLAP1, AER-8434;
-#  FGCMON, AER-8623; doc/flight_guidance.md sections 4.6, 7.2 and 9.6.)
+#  FGCMON, AER-8623; doc/flight_guidance.md sections 4.6, 7.2 and 9.6;
+#  the air-data check, ATTLAW2, AER-9183, section 3.6.4.)
 
-"""The three monitors of section 9.6, and LVL's recovery, measured.
+"""The three monitors of section 9.6, LVL's recovery, measured, and the
+air-data response check (``AirData``, 3.6.4).
 
 - **The response check** (7.2, ``Lateral`` and ``Vertical``) reads only the
   EFIS's own sensors (``ROLL``, ``TRACK``, ``ALT``, ``VS``), never the inner
@@ -31,7 +33,10 @@ The windows are section 7.2's proposals, from AFC8b, for decision D5:
 | any (FGCFD) | the inner loop's command within 5 deg of the FD law's | more than 10 deg apart for 3 s |
 """
 
-from fixgw.plugins.guidance.laws import wrap180
+import collections
+import math
+
+from fixgw.plugins.guidance.laws import FPM_TO_MPS, G_MPS2, KT_TO_MPS, wrap180
 
 TURN_MIN_DEG = 5.0
 TURN_EXPECT_S = 5.0
@@ -70,6 +75,15 @@ ENVELOPE_S = 2.0
 AWAY_DEG = 3.0          # recovering: further from level than the best reached
 AWAY_S = 2.0
 RECOVER_S = 10.0        # recovering: inside the envelope within this
+
+# ATTLAW2: the air-data response check (doc/own_inner_loop.md section 4, S&C 3).
+AIR_WINDOW_S = 5.0      # the vertical speed answers a pitch move within this
+AIR_HISTORY_S = 15.0    # and the move is measured over up to this
+AIR_PITCH_DEG = 3.0     # a pitch move this large
+AIR_FRAC = 0.5          # with less than this of TAS x sin(move) is air data lost
+AIR_ANSWER_S = 2.5      # a move counts once this old: the path and the indicator lag
+AIR_BANK_DEG = 30.0     # banked past this, a pitch move is the turn's, not the path's
+AIR_STEADY_G = 0.15     # a window starts in steady flight: VS changing by less than this
 
 
 class Timer:
@@ -307,3 +321,73 @@ class Envelope:
             return "bank %.0f deg, pitch %.0f deg" % (roll, pitch)
         return None
 
+
+class AirData:
+    """ATTLAW2: the air-data response check, the guidance computer's beside
+    the inner loop's (``doc/own_inner_loop.md`` section 4, S&C 3;
+    ``doc/flight_guidance.md`` 3.6.4). A blocked static port is neither old
+    nor bad: the altitude freezes and VS reads 0, and at attitude level our
+    own law chases it. So when the pitch has moved more than
+    ``AIR_PITCH_DEG`` and VS less than ``AIR_FRAC`` of ``TAS x sin(move)``,
+    air data counts as lost.
+
+    - **Each part of the move is given time to answer**: it counts once it
+      is ``AIR_ANSWER_S`` old, so the path (about 0.6 s behind the pitch at
+      cruise) and the indicator (about 1 s) have answered it.
+    - **The move is measured over ``AIR_WINDOW_S`` to ``AIR_HISTORY_S``.**
+      The law chases a frozen static with its trim, at most 0.6 deg/s
+      (``laws.PATH_TRIM_PER_S``): under 3 deg in any 5 s, so a 5 s window
+      alone let it fly to the pitch clamp unseen.
+    - **A window starts in steady flight**, with VS changing by less than
+      ``AIR_STEADY_G``. The pitch an unload from a pull gives back is the
+      angle of attack's, not the path's (10 deg a g at 105 KTAS in ATTX1).
+      From steady flight a pitch move held 2.5 s is a path change, or a load
+      factor that changes the path faster still. For the same reason the
+      first ``AIR_ANSWER_S`` after the engage, ``at``, are not judged: LVL
+      engaged in a 1.6 g pull gives back 4 deg of pitch at a steady path
+      while it unloads (ATTLAW1's case).
+    - **No window spans a bank past ``AIR_BANK_DEG``**: there the pitch
+      carries the turn's load factor at a steady path.
+
+    ``PITCH`` is the EFIS's attitude, which no air pressure moves."""
+
+    def __init__(self, at):
+        self.at = at
+        self.samples = collections.deque()      # [t, pitch, vs, steady or None]
+        self.judged = 0                         # samples whose steadiness is known
+
+    def check(self, pitch, vs, tas, roll, now):
+        """None, or the text of a loss."""
+        if now - self.at < AIR_ANSWER_S - 1e-6:
+            return None
+        s = self.samples
+        if abs(roll) > AIR_BANK_DEG:
+            s.clear()
+            self.judged = 0
+            return None
+        s.append([now, pitch, vs, None])
+        while now - s[0][0] > AIR_HISTORY_S + 1e-6:
+            s.popleft()
+            self.judged = max(0, self.judged - 1)
+        steady = AIR_STEADY_G * G_MPS2 / FPM_TO_MPS
+        while self.judged < len(s) and now - s[self.judged][0] >= 1.0 - 1e-6:
+            s[self.judged][3] = abs(vs - s[self.judged][2]) <= steady
+            self.judged += 1
+        if tas is None:
+            return None
+        answered = next((p for t, p, _v, _s in reversed(s) if now - t >= AIR_ANSWER_S - 1e-6),
+                        None)
+        if answered is None:
+            return None
+        for t0, p0, v0, calm in s:
+            if now - t0 < AIR_WINDOW_S - 1e-6:
+                break
+            move = answered - p0
+            if not calm or abs(move) <= AIR_PITCH_DEG or abs(pitch - p0) <= AIR_PITCH_DEG:
+                continue
+            want = tas * KT_TO_MPS * math.sin(math.radians(abs(move))) / FPM_TO_MPS
+            moved = (vs - v0) * (1.0 if move > 0 else -1.0)
+            if moved < AIR_FRAC * want:
+                return "pitch %+.0f deg in %.0f s, VS %+.0f fpm" % (
+                    pitch - p0, now - t0, vs - v0)
+        return None

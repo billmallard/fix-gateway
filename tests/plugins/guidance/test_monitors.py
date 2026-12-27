@@ -518,3 +518,49 @@ def test_planted_faults_reach_the_cas_window_at_their_levels(flight, database):
         cas_step()
     assert (3, False, "APLIMIT", "AP LIMIT") in lines(database)
     assert f.r("APENG") is False
+
+
+# --------------------------------------------------------------------------
+# ATTLAW2: the air-data response check (doc/own_inner_loop.md section 4)
+# --------------------------------------------------------------------------
+def fly_air(check, seconds, at, pitch, vs, tas=140.0, roll=0.0):
+    """``pitch`` and ``vs`` functions of the time since ``at``; the first
+    loss's text and time, or (None, None)."""
+    for i in range(int(round(seconds / 0.1))):
+        t = at + i * 0.1
+        why = check.check(pitch(t - at), vs(t - at), tas, roll, t)
+        if why:
+            return why, t - at
+    return None, None
+
+
+def test_a_frozen_static_chased_slowly_is_air_data_lost():
+    """The law's trim chases at 0.6 deg/s at most: under 3 deg in any 5 s,
+    which a 5 s window alone never saw."""
+    from fixgw.plugins.guidance.monitor import AirData
+    check = AirData(at=0.0)
+    why, t = fly_air(check, 30.0, 10.0, lambda t: -2.0 - 0.56 * t, lambda t: 0.0)
+    assert why is not None and "VS +0 fpm" in why
+    assert t < 12.0, t
+
+
+def test_a_pitch_the_path_answers_is_not_air_data_lost():
+    from fixgw.plugins.guidance.monitor import AirData
+    # +4 deg of pitch at 140 KTAS: about 990 fpm, after a 2 s lag.
+    check = AirData(at=0.0)
+
+    def vs(t):
+        return 990.0 * max(0.0, min(1.0, (t - 2.0) / 2.0))
+    assert fly_air(check, 30.0, 5.0, lambda t: 4.0 * min(1.0, t), vs) == (None, None)
+
+
+def test_a_turns_pitch_and_an_unload_are_not_judged():
+    from fixgw.plugins.guidance.monitor import AirData
+    # Banked past 30 deg the pitch carries the turn's load factor.
+    check = AirData(at=0.0)
+    assert fly_air(check, 30.0, 5.0, lambda t: 6.0, lambda t: 0.0, roll=45.0) == (None, None)
+    # The first 2.5 s after the engage are not judged, and a window must
+    # start with VS steady: an unload gives back pitch at a steady path.
+    check = AirData(at=0.0)
+    assert fly_air(check, 12.0, 0.0, lambda t: 4.0 - 4.0 * min(1.0, t / 2.0),
+                   lambda t: 700.0 * min(1.0, t / 1.0) if t < 2.0 else 300.0) == (None, None)
