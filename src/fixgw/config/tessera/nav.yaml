@@ -14,12 +14,20 @@
 # value on the showing screen, so the standby frequency must be on it (its
 # nav_radio).  The rail gives the knob to NAV1 standby.
 #
+# CRS is the radio's course, NAVnCRS, the setting pyEfis's nav_radio and
+# the HSI's CRS edit write (NAVCRS1); the page never writes it.  A tap on
+# NAVn CRS gives pyEfis's knob to that course, inner knob 1 degree, outer
+# ring 10, push direct to the station, as on the HSI.  TSBTN169 and TSBTN170
+# are pyEfis's nav1- and nav2-crs-focus buttons, and as for the standby
+# frequency the radio's nav_radio must be on the showing screen.  It reads
+# as the glass reads it, north 360 (`format: heading`).
+#
 # IDENT is the ident the receiver decodes, NAVnID.  While no station is
 # received the receiver writes it empty and bad, and the key is blank, as on
 # pyEfis's nav_radio: no station is not a failure.  A receiver that does not
 # decode (the SDR VOR) never writes it, so it stays old and blank.
 #
-# Course and OBS are the HSI's; ident audio is the audio panel's.
+# Ident audio is the audio panel's.
 name: NAV
 focus: TSBTN164
 keys:
@@ -27,8 +35,10 @@ keys:
   - {id: 2, label: FLIP-FLOP, icon: loop, press: {command: NAVCMD1, verb: SWAP}}
   - {id: 3, label: NAV1 STANDBY, show: NAV1STDFREQ, format: "{:.2f}", press: {pulse: TSBTN164}}
   - {id: 4, label: IDENT, show: NAV1ID, blank_if_empty: true}
+  - {id: 5, label: NAV1 CRS, show: NAV1CRS, format: heading, press: {pulse: TSBTN169}}
   - {id: 7, label: NAV2 ACTIVE, show: NAV2FREQ, format: "{:.2f}"}
   - {id: 8, label: FLIP-FLOP, icon: loop, press: {command: NAVCMD2, verb: SWAP}}
   - {id: 9, label: NAV2 STANDBY, show: NAV2STDFREQ, format: "{:.2f}", press: {pulse: TSBTN165}}
   - {id: 10, label: IDENT, show: NAV2ID, blank_if_empty: true}
+  - {id: 11, label: NAV2 CRS, show: NAV2CRS, format: heading, press: {pulse: TSBTN170}}
   - {id: 18, label: MENU, icon: settings, press: {pulse: SYSMENU}}

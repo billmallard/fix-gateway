@@ -17,8 +17,9 @@ from tests.standin_inner_loop import StandIn
 
 
 @pytest.fixture
-def flight(database):
+def flight(database, level):
     def make(**kw):
+        kw.setdefault("level", level)
         return Flight(database, **kw)
     return make
 
@@ -73,6 +74,7 @@ class ServoReversed(StandIn):
     only the response check sees it."""
 
     BANK_GAIN = -1.0
+    BANK_FLOWN = -1.0
 
     def _fly(self, dt):
         super()._fly(dt)
@@ -104,7 +106,7 @@ def test_ap_mistrack_clears_when_the_airplane_flies_the_target_again(flight):
     f.engage()
     f.press("HDG")
     f.until(lambda: f.r("APMISTRK"), 8.0, "AP MISTRACK")
-    f.il.BANK_GAIN = 1.0            # the inner loop starts turning
+    f.il.BANK_GAIN = f.il.BANK_FLOWN = 1.0      # the inner loop starts turning
     f.until(lambda: not f.r("APMISTRK"), 5.0, "AP MISTRACK cleared")
     assert f.r("APENG") is True
 
@@ -121,6 +123,7 @@ class Laggard(StandIn):
     1 deg/s, it settles about 11 deg behind, banked toward it."""
 
     BANK_GAIN = 0.5
+    BANK_FLOWN = 0.5
 
 
 def slide_bug(f, rate_dps, seconds, watch):
@@ -417,11 +420,12 @@ def test_ap_engaged_at_40_deg_rolling_out_slowly_is_not_ap_limit(flight):
 
 
 class Diverges(StandIn):
-    """Takes LVL and rolls further over."""
+    """Takes LVL and rolls further over, 2 deg/s, whatever it is asked."""
 
     def _fly(self, dt):
+        bank = self.bank
         super()._fly(dt)
-        self.bank += 2.0 * dt + self.ROLL_RATE * dt * (1 if self.bank > 0 else -1)
+        self.bank = bank + 2.0 * dt * (1 if bank > 0 else -1)
 
 
 def test_lvl_whose_recovery_diverges_is_ap_limit(flight):
@@ -435,9 +439,17 @@ def test_lvl_whose_recovery_diverges_is_ap_limit(flight):
     assert f.r("APMSG").startswith("AP LIMIT: recovery diverging")
 
 
+class RollsSlowly(StandIn):
+    """Rolls no faster than 1 deg/s, at either level."""
+
+    def _fly(self, dt):
+        bank = self.bank
+        super()._fly(dt)
+        self.bank = bank + max(-dt, min(dt, self.bank - bank))
+
+
 def test_lvl_that_is_not_inside_the_envelope_in_10_s_is_ap_limit(flight):
-    f = flight()
-    f.il.ROLL_RATE = 1.0            # 55 to 35 deg takes 20 s
+    f = flight(standin=RollsSlowly)  # 55 to 35 deg takes 20 s
     f.il.bank = 55.0
     f.write_sensors()
     f.write_sensors()

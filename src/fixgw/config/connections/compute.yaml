@@ -297,21 +297,23 @@ compute:
       output: GPSTF
       require_leader: false
     # The GPS glidepath follows GPSSRC like the lateral triple (AER-5145,
-    # fix-gateway#137). The internal plan publishes no vertical guidance, so
-    # its slot is the constant 0.0: GPSSRC=0 drives GPSGSV to 0 and the HSI
-    # shows no glidepath, instead of the external navigator's glidepath as
-    # though it belonged to the plan. EXTGSV is the navigator's flag inverted.
+    # fix-gateway#137). The internal plan's slot is the flight plan engine's
+    # FPLGSI/FPLGSV (VNAV2b, fix-gateway#663): its approach glidepath, 0 and
+    # not valid with none, so the HSI never shows the external navigator's
+    # glidepath as though it belonged to the plan. Only the GP path reaches
+    # here, never VPATH (roadmap 9.1 frozen decision (d)). EXTGSV is the
+    # navigator's flag inverted.
     - function: remap
       inputs: ["EXTGSF"]
       output: EXTGSV
       table: [1, 0]
       require_leader: false
     - function: select
-      inputs: ["GPSSRC", 0.0, "EXTGSI"]
+      inputs: ["GPSSRC", "FPLGSI", "EXTGSI"]
       output: GPSGSI
       require_leader: false
     - function: select
-      inputs: ["GPSSRC", 0.0, "EXTGSV"]
+      inputs: ["GPSSRC", "FPLGSV", "EXTGSV"]
       output: GPSGSV
       require_leader: false
     # EFIS nav-source selector: NAVSRC (0=NAV1, 1=NAV2, 2=GPS) routes the

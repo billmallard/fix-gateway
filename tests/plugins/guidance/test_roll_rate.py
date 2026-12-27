@@ -27,10 +27,13 @@ RATE_MAX = RATE + RATE * laws.ROLL_LEAD_S + laws.ROLL_FLOOR_DEG + 0.01
 
 
 class Brisk(StandIn):
-    """The stand-in with ArduPlane's heading law and the SR22's roll."""
+    """The stand-in with ArduPlane's heading law and the SR22's roll. At
+    attitude level the same brisk roll: the bank follows the command with a
+    quarter of a second's lag, not the stand-in's 1.2 s."""
 
     ROLL_RATE = 30.0
     BANK_GAIN = 0.87
+    TAU = 0.25
 
 
 def wrap(deg):
@@ -67,8 +70,8 @@ class Trace:
         return max(abs(xs[i + n] - xs[i]) / window_s for i in range(len(xs) - n))
 
 
-def hdg_flight(database, heading=0.0, config=None, standin=Brisk):
-    f = Flight(database, heading=heading, standin=standin, config=config)
+def hdg_flight(database, level, heading=0.0, config=None, standin=Brisk):
+    f = Flight(database, heading=heading, standin=standin, config=config, level=level)
     f.set("HEADBUG", heading)
     f.engage()
     f.press("HDG")
@@ -77,8 +80,8 @@ def hdg_flight(database, heading=0.0, config=None, standin=Brisk):
     return f
 
 
-def test_a_90_deg_hdg_turn_rolls_in_and_out_at_the_roll_rate(database):
-    f = hdg_flight(database)
+def test_a_90_deg_hdg_turn_rolls_in_and_out_at_the_roll_rate(database, level):
+    f = hdg_flight(database, level)
     t = Trace(f)
     f.set("HEADBUG", 90.0)
     t.until(lambda: abs(wrap(f.il.heading - 90.0)) < 1.0 and abs(f.il.bank) < 1.0, 90.0)
@@ -94,9 +97,9 @@ def test_a_90_deg_hdg_turn_rolls_in_and_out_at_the_roll_rate(database):
     assert f.r("APMISTRK") is False and not f.gc.status["mistracks"]
 
 
-def test_without_the_roll_rate_the_same_turn_steps_to_the_limit(database):
+def test_without_the_roll_rate_the_same_turn_steps_to_the_limit(database, level):
     """The baseline: roll_rate_dps 0 is the computer before ROLLIN1."""
-    f = hdg_flight(database, config={"roll_rate_dps": 0})
+    f = hdg_flight(database, level, config={"roll_rate_dps": 0})
     t = Trace(f)
     f.set("HEADBUG", 90.0)
     t.step(3.0)
@@ -104,10 +107,10 @@ def test_without_the_roll_rate_the_same_turn_steps_to_the_limit(database):
     assert t.worst_rate(t.bank) > 2 * RATE
 
 
-def test_a_reversal_unwinds_through_level_with_no_jump(database):
+def test_a_reversal_unwinds_through_level_with_no_jump(database, level):
     """The bug turned to the other side mid-turn: the bank comes back through
     level at the roll rate, never at once, and is not a mistrack."""
-    f = hdg_flight(database)
+    f = hdg_flight(database, level)
     t = Trace(f)
     f.set("HEADBUG", 90.0)
     t.until(lambda: f.il.bank > laws.bank_limit(110.0) - 0.5, 10.0)
@@ -120,10 +123,10 @@ def test_a_reversal_unwinds_through_level_with_no_jump(database):
     assert f.r("APMISTRK") is False and not f.gc.status["mistracks"]
 
 
-def test_a_small_mode_change_does_not_jump_the_bank(database):
+def test_a_small_mode_change_does_not_jump_the_bank(database, level):
     """HDG to ROL in a turn: ROL takes the track it has, which asks no bank
     at once; the roll-out is at the roll rate."""
-    f = hdg_flight(database)
+    f = hdg_flight(database, level)
     t = Trace(f)
     f.set("HEADBUG", 90.0)
     t.until(lambda: f.il.bank > 10.0, 10.0)
@@ -135,8 +138,8 @@ def test_a_small_mode_change_does_not_jump_the_bank(database):
     assert t.worst_rate(t.bank) <= RATE_MAX
 
 
-def test_engaged_in_a_bank_ap_rolls_level_at_the_roll_rate(database):
-    f = Flight(database, heading=100.0, standin=Brisk)
+def test_engaged_in_a_bank_ap_rolls_level_at_the_roll_rate(database, level):
+    f = Flight(database, heading=100.0, standin=Brisk, level=level)
     f.il.bank = 20.0
     f.write_sensors()
     f.write_sensors()
@@ -148,9 +151,9 @@ def test_engaged_in_a_bank_ap_rolls_level_at_the_roll_rate(database):
     assert t.worst_rate(t.bank) <= RATE_MAX
 
 
-def test_lvl_keeps_the_inner_loops_full_rate(database):
+def test_lvl_keeps_the_inner_loops_full_rate(database, level):
     """LVL is the recovery (4.6): the guidance computer puts no roll rate on it."""
-    f = hdg_flight(database)
+    f = hdg_flight(database, level)
     t = Trace(f)
     f.set("HEADBUG", 90.0)
     t.until(lambda: f.il.bank > laws.bank_limit(110.0) - 0.5, 10.0)
@@ -162,8 +165,8 @@ def test_lvl_keeps_the_inner_loops_full_rate(database):
     assert abs(f.il.bank) < 1.0
 
 
-def test_the_flight_director_alone_shows_the_slewed_roll(database):
-    f = Flight(database, heading=0.0, standin=Brisk)
+def test_the_flight_director_alone_shows_the_slewed_roll(database, level):
+    f = Flight(database, heading=0.0, standin=Brisk, level=level)
     f.set("HEADBUG", 0.0)
     f.press("FD")
     f.step(0.3)

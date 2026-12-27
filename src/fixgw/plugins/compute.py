@@ -1793,6 +1793,22 @@ class Plugin(plugin.PluginBase):
                                 function["output"], ", ".join(shown))
                             selected.add(function["output"])  # said already
                             continue
+                    else:
+                        # A source key the database lacks (an edited, older
+                        # database beside a refreshed compute.yaml) reads as
+                        # the constant 0, which is what that slot read before
+                        # the key existed, and is said once. Left as a key,
+                        # its callback raised KeyError and every function
+                        # after it went unwired (VNAV2b, fix-gateway#790).
+                        options = function["inputs"][1:]
+                        missing = missing_keys(self, [k for k in options if isinstance(k, str)])
+                        if missing:
+                            self.log.error(
+                                "compute: select %s reads 0 for %s: the database has no such key "
+                                "(merge the database/*.yaml.dist beside an edited copy)",
+                                function["output"], ", ".join(missing))
+                            function = dict(function, inputs=function["inputs"][:1] + [
+                                0.0 if k in missing else k for k in options])
                     f = aggregate_functions[fname](
                         function["inputs"],
                         function["output"],

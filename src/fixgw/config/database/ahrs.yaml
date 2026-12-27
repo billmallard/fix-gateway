@@ -357,7 +357,7 @@ items:
   tol: 2000
 
 # GPSGSI/GPSGSV are compute's GPSSRC selects (AER-5145): the external
-# navigator's EXTGSI/EXTGSV, or no glidepath under the internal plan.
+# navigator's EXTGSI/EXTGSV, or the internal plan's FPLGSI/FPLGSV (VNAV2b).
 - key: GPSGSI
   description: GPS Vertical Deviation (glidepath)
   type: float

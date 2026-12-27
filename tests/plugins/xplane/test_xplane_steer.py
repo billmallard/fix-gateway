@@ -228,6 +228,45 @@ def test_stop_clears_the_flag(bench):
     assert not bench.steer.steering
 
 
+def test_a_pass_after_stop_sends_nothing(bench):
+    """The loop's last pass may run after the caller's stop() (AER-9173)."""
+    bench.steer.start()
+    bench.poll()
+    bench.steer.stop()
+    bench.drefs()
+    bench.poll(dt=1.0)
+    assert bench.drefs() == []
+
+
+def test_stop_during_a_pass_sends_the_clear_last(bench):
+    """stop() runs on the caller's thread while the loop may be mid-pass.  A
+    pass that read good guidance before the stop must not land its set after
+    the stop's clears: X-Plane would keep flying a frozen needle (AER-9173)."""
+    bench.steer.start()
+    in_pass = threading.Event()
+    release = threading.Event()
+    send = bench.steer.send
+
+    def slow_send(packet):
+        if not in_pass.is_set():
+            in_pass.set()
+            release.wait(5.0)               # the loop thread is preempted here
+        send(packet)
+    bench.steer.send = slow_send
+    bench.clock.t += 0.1
+    loop = threading.Thread(target=bench.steer.poll, daemon=True)
+    loop.start()
+    assert in_pass.wait(5.0)
+    stopper = threading.Thread(target=bench.steer.stop, daemon=True)
+    stopper.start()
+    stopper.join(0.2)                       # stop() goes as far as it can
+    release.set()
+    loop.join(5.0)
+    stopper.join(5.0)
+    assert bench.drefs()[-3:] == [(OVERRIDE, 0.0)] * 3
+    assert not bench.steer.steering
+
+
 def test_start_clears_a_flag_left_set_by_an_earlier_run(bench):
     _set(bench.db, "GPSSRC", 1)
     bench.steer.start()

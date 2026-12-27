@@ -645,7 +645,8 @@ Unless an entry says otherwise:
 - **Reference:** not applicable (an interface fact). DataRefs.txt: "The recommended pitch from the Flight Director. Use override_flightdir".
 - **Consequence:** an inner-loop provider for X-Plane can take commanded pitch and bank with no ArduPlane in the path. It needs X-Plane's servos on, so the `ap_off` adapter (XPB-033) must not run with it.
 - **Not tested:** speeds below 125 KIAS, turbulence, another aircraft, what the G1000 drew, a long turn with a pitch change. XPB-029 has the roll flag alone, in NAV.
-- **Relied on by:** nothing yet. ATTSEAM1 (fix-gateway#757) designs the provider.
+- **Update (2026-12-27, XPSYNC2, fix-gateway#776):** X-Plane's own heading and vertical modes, with their dials moved, do not steer the aircraft under the override. Session `8acb21eb8d42`, the same SR22 and air start, 100 to 111 KIAS, the throttle held at 0.586. The `xplane_inner` plugin flew the guidance computer's LVL and ALT, then HDG, with `override_flightdir` set and X-Plane's servos on. X-Plane's HDG and VS commands were pressed from outside (`heading_mode` 0 to 1, `altitude_mode` 3 to 4). Then the heading dial went 90 deg off the nose, the VS dial to +1,500 fpm and the altitude dial 1,500 ft up. Over 40 s the bank stayed within 0.2 deg, the heading within 0.2 deg and the altitude within 1 ft. In a 60 deg turn flown by the guidance computer's HDG (most bank 17 deg), the altitude dial went 1,500 ft down and the VS dial to -1,500 fpm: the altitude stayed within 1.5 ft. Kit and record: `doc/evidence/aer-9147-xpsync2/`.
+- **Relied on by:** the `xplane_inner` plugin (ATTX1, fix-gateway#771); the bench's `attitude` position, which keeps X-Plane's dials in step with the panel's while X-Plane's servos fly the override (XPSYNC2, fix-gateway#776).
 
 ### XPB-035
 

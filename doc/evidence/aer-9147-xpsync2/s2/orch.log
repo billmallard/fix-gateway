@@ -1,0 +1,72 @@
+a4f907edbf0bf71b84f0c7fe628b92bd0459923e
+2026-12-27T15:52:46Z submit: {
+ "id": "71371905efa0",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-27T15:52:46Z session 71371905efa0
+71371905efa0
+2026-12-27T15:53:50Z holding
+gateway pid 3038930, tree a4f907edbf0bf71b84f0c7fe628b92bd0459923e
+started
+{"apcaps": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "table": "PASS", "paused": 1.0}
+2026-12-27T15:54:03Z release: {
+ "id": "71371905efa0",
+ "phase": "holding",
+ "released": true
+}
+2026-12-27T15:54:03Z GO written
+2026-12-27T15:54:04Z state=flying phase=holding | 2026-12-27T15:54:03Z press LVL
+2026-12-27T15:54:20Z state=flying phase=flying | 2026-12-27T15:54:03Z press LVL
+2026-12-27T15:54:37Z state=flying phase=flying | 2026-12-27T15:54:20Z press ALT
+2026-12-27T15:54:53Z state=flying phase=flying | 2026-12-27T15:54:43Z record level_dials {"after_s": 0.4, "rows": {"HEADBUG": {"panel": 123, "bus": 123.0, "xplane": 123.0, "ok": true}, "VSSEL": {"panel": 1500, "bus": 1500.0, "xplane": 1500.0, "ok": 
+2026-12-27T15:55:10Z state=flying phase=flying | 2026-12-27T15:54:43Z record level_dials {"after_s": 0.4, "rows": {"HEADBUG": {"panel": 123, "bus": 123.0, "xplane": 123.0, "ok": true}, "VSSEL": {"panel": 1500, "bus": 1500.0, "xplane": 1500.0, "ok": 
+2026-12-27T15:55:26Z state=flying phase=flying | 2026-12-27T15:55:26Z throttle handed back (sim/operation/override/override_throttles 0)
+2026-12-27T15:55:42Z state=finished phase=flying | 2026-12-27T15:55:26Z throttle handed back (sim/operation/override/override_throttles 0)
+2026-12-27T15:55:42Z final: {
+ "id": "71371905efa0",
+ "requester": "AVIONICS",
+ "issue": "AER-9147",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\cd2e56c6-attprobe1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1680.0,
+ "state": "finished",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49032",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-27T15:52:44+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261227T155246Z-attprobe1",
+ "result": {
+  "profile": "attprobe1",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-9147",
+  "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261227T155246Z-attprobe1",
+  "controller": {
+   "kind": "external",
+   "data_out": "10.110.10.241:49032",
+   "hold_s": 600.0,
+   "data_out_slot": 42,
+   "data_rate_hz": 50
+  },
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [],
+  "outcome": "aborted",
+  "reason": "bank beyond limit (61 deg, limit 60)",
+  "duration_s": 158.5
+ },
+ "blocked": null,
+ "started": "2026-12-27T15:52:46+00:00"
+}
+gateway stopped
+flythrough:
+2026-12-27T15:55:49Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/xpsync2-fgw/doc/evidence/aer-9147-xpsync2/s2
