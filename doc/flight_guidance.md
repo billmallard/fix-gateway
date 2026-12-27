@@ -699,7 +699,10 @@ altitude.
   error. The error is measured from the path wanted passed through a 2.5 s lag, the response an
   airplane can give, so it is what the airplane does that it was not expected to. The path flown
   is `VPATH` while an inertial source writes it, else the vertical speed's: an indicator lags
-  (X-Plane's `vh_ind_fpm` by about a second), and a law closed on it alone pulls past level. The
+  (X-Plane's `vh_ind_fpm` by about a second), and a law closed on it alone pulls past level.
+  `VPATH` is against the ground (`atan2(VS, GS)`) and the law against the air, so with a valid
+  `GS` the path flown is `GS * tan(VPATH)` at the true airspeed (ATTLAW3): read raw, a 45 kt
+  headwind started the trim degrees out, and `LVL` from ATTX1's dive climbed to +624 fpm. The
   trim, the angle between the pitch and the path, starts on the airplane (no step in the bars) and
   integrates on the vertical speed, the rate the pilot selected, at 0.6 deg/s per deg of an error
   clamped to 1 deg, only within 50 fpm of the mode's rate: it takes out the steady error a changing

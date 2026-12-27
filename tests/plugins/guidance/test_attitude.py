@@ -450,10 +450,14 @@ def test_five_minutes_of_flight_take_under_five_seconds(sr22):
 # --------------------------------------------------------------------------
 class AirFlight(Flight):
     """The airframe's sensors: ``VS`` from its indicator, and ``VPATH``
-    unless ``vpath`` is False."""
+    unless ``vpath`` is False. ``VPATH`` is against the ground, as
+    ``database/ahrs.yaml`` has it: in a ``headwind`` of that many knots
+    (negative a tailwind) it is ``atan2(VS, GS)``, and ``GS`` is written
+    beside it (ATTLAW3)."""
 
-    def __init__(self, database, vpath=True, **kw):
+    def __init__(self, database, vpath=True, headwind=None, **kw):
         self.vpath = vpath
+        self.headwind = headwind
         super().__init__(database, **kw)
 
     def write_sensors(self):
@@ -461,8 +465,15 @@ class AirFlight(Flight):
         il = self.il
         if il.vsi is not None:
             self.db.write("VS", round(il.vsi, 1))
-        if self.vpath and il.gamma is not None:
+        if not self.vpath or il.gamma is None:
+            return
+        if self.headwind is None:
             self.db.write("VPATH", round(il.gamma, 2))
+            return
+        g = math.radians(il.gamma)
+        gs = il.tas_kt * math.cos(g) - self.headwind
+        self.db.write("GS", round(gs, 1))
+        self.db.write("VPATH", round(math.degrees(math.atan2(il.tas_kt * math.sin(g), gs)), 2))
 
 
 def airframe(database, **kw):
@@ -523,6 +534,36 @@ def test_lvl_from_a_steep_descent_stops_it_without_a_climb_past_300_fpm(database
     assert top < 300, top
     assert start - low < 160, start - low     # ATTX1: 146 ft
     assert abs(f.il.vs_fpm) < 100
+
+
+# ATTLAW3: a 30 kt wind, on the nose and behind, and 45 kt on the nose.
+# VPATH is against the ground, the law's path against the air; read raw, LVL
+# from the dive climbed to +301 fpm in the 30 kt headwind and +624 in the
+# 45 (AERO's probe, fix-gateway#780: +365 and +555), against +10 in still air.
+WINDS = pytest.mark.parametrize("headwind", (30.0, -30.0, 45.0),
+                                ids=["head30", "tail30", "head45"])
+
+
+@WINDS
+def test_lvl_from_a_steep_descent_in_wind_stops_without_a_climb_past_300_fpm(database, headwind):
+    f = airframe(database, alt=8000.0, tas=95.0, vs=-1900.0, standin=Diving,
+                 headwind=headwind)
+    f.press("LVL")
+    f.until(lambda: f.r("APENG"), 3.0, "engaged")
+    top = max(f.il.vs_fpm for _ in range(300) if f.step() or True)
+    assert top < 300, top
+    assert abs(f.il.vs_fpm) < 100
+
+
+@WINDS
+def test_vs_holds_the_selected_rate_in_wind(database, headwind):
+    f = airframe(database, alt=7400.0, tas=175.0, headwind=headwind)
+    f.set("ALTSEL", 9900)
+    f.engage()
+    f.set("VSSEL", 500)
+    f.step(20.0)
+    low, high, _kt0, _kt1 = held(f, 40.0)
+    assert 475 <= low and high <= 525, (low, high)
 
 
 def test_a_large_rate_change_settles_without_passing_300_fpm_the_other_way(database):
