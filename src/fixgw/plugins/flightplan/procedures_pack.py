@@ -20,7 +20,11 @@ The pack columns (makerplane-data, AER-9154): ``legs.vertical_angle_deg``
 (ARINC 424 5.70, as coded, negative descending) and the
 ``service_levels(proc_id, level, authorized)`` table from the approach's
 SBAS level-of-service continuation. A pack without them is an older pack:
-no path.
+no path. ``legs.threshold_elev_ft`` (ARINC 424 5.68, AER-9164) on the runway
+leg gives the threshold crossing height, the MAP's coded altitude less the
+elevation, which places the GPIP. A pack without it, a NULL, or a TCH that
+is not plausible gives the path with no TCH: the full scale is then
+measured to the threshold, as before AER-9165.
 """
 
 import os
@@ -39,6 +43,14 @@ MAP_MATCH_NM = 0.05
 #: A coded vertical angle outside this is not a final approach path.
 ANGLE_MIN_DEG = 1.0
 ANGLE_MAX_DEG = 8.0
+#: The TCHs a procedure designer may publish, ft: at least a 10 ft wheel
+#: crossing height (the least, over a displaced threshold), at most a 50 ft
+#: one over height group 4's 25 ft glidepath-to-wheel height (Order
+#: 8260.58D para 1-3-1.f(2)(b) and table 1-3-1). Outside them the coded
+#: altitude or elevation is in error (CIFP 2613 has 0 ft at PFTO RNV-A and
+#: 473 to 611 ft at three others, makerplane-data docs/threshold_elevation.md).
+TCH_MIN_FT = 10.0
+TCH_MAX_FT = 75.0
 
 NO_APPROACH = "no coded approach"
 NO_PACK = "no procedures pack"
@@ -104,13 +116,14 @@ def _lookup(con, route, seg, faf, map_, dbcyc):
         return None, OLD_PACK
     map_wp = route[map_ - 1]
     want = [route[k - 1].id for k in range(faf, map_ + 1)]
+    elev_col = "threshold_elev_ft" if "threshold_elev_ft" in _columns(con, "legs") else "NULL"
     matches = []
     rows = con.execute(
         "SELECT p.id, t.id FROM procedures p JOIN transitions t ON t.proc_id = p.id "
         "WHERE p.kind = 'approach' AND p.ident = ? AND p.cycle = ?", (seg.pid, dbcyc))
     for proc_id, trans_id in rows.fetchall():
         legs = con.execute(
-            "SELECT fix_id, fix_lat, fix_lon, alt_desc, alt1_ft, vertical_angle_deg FROM legs "
+            f"SELECT fix_id, fix_lat, fix_lon, alt_desc, alt1_ft, vertical_angle_deg, {elev_col} FROM legs "
             "WHERE transition_id = ? ORDER BY seq", (trans_id,)).fetchall()
         for i, leg in enumerate(legs):
             if (leg[0] or "") != map_wp.id or leg[1] is None or leg[2] is None:
@@ -125,16 +138,19 @@ def _lookup(con, route, seg, faf, map_, dbcyc):
     first = i - (len(want) - 1)
     if first < 0 or [(leg[0] or "") for leg in legs[first:i + 1]] != want:
         return None, LEGS_DIFFER
-    alt_desc, alt_ft, angle = legs[i][3:]
+    alt_desc, alt_ft, angle, elev_ft = legs[i][3:]
     # makerplane-data stores a coded " 000" (866 legs in 2613, nearly all
     # MAP legs) as 0.0: no descent path, as a blank is.
     if angle is None or not ANGLE_MIN_DEG <= -angle <= ANGLE_MAX_DEG:
         return None, NO_ANGLE
     if alt_ft is None or (alt_desc or "@").strip() not in ("", "@"):
         return None, NO_MAP_ALT
+    tch_ft = None
+    if elev_ft is not None and TCH_MIN_FT <= alt_ft - elev_ft <= TCH_MAX_FT:
+        tch_ft = float(alt_ft - elev_ft)
     authorized = {level for level, ok in con.execute(
         "SELECT level, authorized FROM service_levels WHERE proc_id = ?", (proc_id,)) if ok}
     return CodedPath(
         angle_deg=-float(angle), map_id=map_wp.id, map_alt_ft=float(alt_ft),
-        lnav_vnav="LNAV/VNAV" in authorized, lnav="LNAV" in authorized,
+        lnav_vnav="LNAV/VNAV" in authorized, lnav="LNAV" in authorized, tch_ft=tch_ft,
     ), None

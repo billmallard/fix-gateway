@@ -665,7 +665,9 @@ class MainThread(threading.Thread):
         path, reason = procedures_pack.coded_path(pack_file, e.route, e.segments, e.dbcyc)
         e.set_vertical_path(path, restoring=restoring)
         if path is not None:
-            self.vertical_status = f"{path.map_id} {path.angle_deg:.2f} deg"
+            scale = (f"TCH {path.tch_ft:.0f} ft" if path.tch_ft is not None
+                     else "no TCH: full scale to the threshold")
+            self.vertical_status = f"{path.map_id} {path.angle_deg:.2f} deg, {scale}"
         else:
             self.vertical_status = reason
         if path is None and reason != procedures_pack.NO_APPROACH:

@@ -567,6 +567,18 @@ level-of-service continuation). Anything that does not match exactly, a
 pack without those columns, or a MAP that is not a runway gives no path, and
 `get_status()` names why under "Vertical". A path is never guessed.
 
+**The full scale** (`FPLVDEVFS`) is angular about the GPIP, `d x tan(0.25 x
+GPA)` clamped 492.13 ft outer and 147.64 ft inner
+([vertical_guidance_keys.md](vertical_guidance_keys.md) section 4), with `d`
+measured to the GPIP, `TCH / tan(GPA)` beyond the threshold (AER-9165). The
+TCH is the altitude coded at the MAP less the runway leg's
+`threshold_elev_ft` (ARINC 424 5.68, makerplane-data AER-9164): 40 ft at
+KSSF RW28, which puts its GPIP 763 ft beyond the threshold. A TCH outside
+10 to 75 ft, the range a designer may publish (Order 8260.58D para
+1-3-1.f(2)(b) and table 1-3-1), is a coding error and is not used; CIFP 2613
+has at least four. `get_status()` shows the TCH under "Vertical", or "no TCH: full
+scale to the threshold".
+
 **The level.**
 
 - *Offered while armed:* `LNAV/VNAV` when the approach authorizes it, the VPL
@@ -588,12 +600,16 @@ pack without those columns, or a MAP that is not a runway gives no path, and
 - `vertical_levels` in `connections/flightplan.yaml` caps the levels offered;
   `[]` is lateral only.
 
-**Not covered.** The full scale measures `d` to the threshold, not to the
-GPIP beyond it, because the pack gives no threshold elevation to place the
-GPIP: inside 6.2 nm and outside the inner clamp the needle is up to
-`TCH / tan(GPA) / d` more sensitive than DO-229's (6.8% at 1.86 nm for a
-40 ft TCH on 3.00 deg). A MAP that is not at the runway threshold gets no
-vertical path.
+**Not covered.** With no TCH (a pack built before AER-9164, a blank
+threshold elevation, or a TCH outside 10 to 75 ft) the full scale measures
+`d` to the threshold, as before AER-9165: inside 6.2 nm and outside the
+inner clamp the needle is then up to `TCH / tan(GPA) / d` more sensitive
+than DO-229's (6.8% at 1.86 nm for a 40 ft TCH on 3.00 deg). The first
+packs with the column are those built after makerplane-data AER-9164
+reaches `main`. The TCH comes from the coded MAP altitude, not the FAS
+block's `tch`, because the path the deviation is measured from runs through
+that altitude; LP and LPV, which fly the FAS block, are VNAV2c's. A MAP
+that is not at the runway threshold gets no vertical path.
 
 ## Flight rules and the alternate (FUELRING4)
 

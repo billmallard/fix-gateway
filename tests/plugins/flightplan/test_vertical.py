@@ -8,14 +8,17 @@ and held, lost integrity raises the vertical flag, and the level never
 changes on its own.
 
 The golden numbers are worked by hand from the fixture's path (3.00 deg
-through 605 ft MSL at RW28, vnav_fixture.py) and VNAV2a section 4's full
-scale (d x tan 0.75 deg about the GPIP, clamped 492.13 ft outer and
-147.64 ft inner):
+through 605 ft MSL at RW28, a 40 ft TCH over its 565 ft threshold,
+vnav_fixture.py) and VNAV2a section 4's full scale (d x tan 0.75 deg, d to
+the GPIP, clamped 492.13 ft outer and 147.64 ft inner). The GPIP is
+40 / tan 3.00 deg = 763.25 ft beyond the threshold (AER-9165):
 
-    d (nm before RW28)   path (ft MSL)   full scale (ft)
-    8.0                  3152.49         636.33 -> 492.13 (outer clamp)
-    4.0                  1878.74         318.16 (angular)
-    1.0                   923.44          79.54 -> 147.64 (inner clamp)
+    nm before RW28   path (ft MSL)   d (ft)     full scale (ft)
+    8.0              3152.49         49372.21   646.32 -> 492.13 (outer clamp)
+    4.0              1878.74         25067.73   328.15 (angular)
+    1.0               923.44          6839.37    89.53 -> 147.64 (inner clamp)
+
+A pack with no TCH measures d to the threshold: 318.16 ft at 4.0 nm.
 """
 
 import pytest
@@ -89,8 +92,8 @@ def test_lnav_vnav_golden_points_armed_active_and_close_in():
     assert out["act_leg"] == 3          # past the FAF, TO = LANDD
     assert out["aprlvl"] == "LNAV/VNAV"
     assert out["vdev"] == pytest.approx(-78.74, abs=0.05)
-    assert out["vdevfs"] == pytest.approx(318.16, abs=0.05)
-    assert out["gsi"] == pytest.approx(78.74 / 318.16, abs=1e-3)    # below: positive, diamond up
+    assert out["vdevfs"] == pytest.approx(328.15, abs=0.05)
+    assert out["gsi"] == pytest.approx(78.74 / 328.15, abs=1e-3)    # below: positive, diamond up
     assert (out["vdevv"], out["gsv"], out["vflgc"]) == (1.0, 1.0, 0)
 
     # 1 nm out, 200 ft high: inner clamp, needle pinned.
@@ -110,9 +113,43 @@ def test_lnav_plus_v_golden_point_when_the_approach_does_not_authorize_lnav_vnav
     assert out["aprlvl"] == "LNAV+V"
     assert out["vmode"] == "GP"
     assert out["vdev"] == pytest.approx(-78.74, abs=0.05)
-    assert out["vdevfs"] == pytest.approx(318.16, abs=0.05)
-    assert out["gsi"] == pytest.approx(78.74 / 318.16, abs=1e-3)
+    assert out["vdevfs"] == pytest.approx(328.15, abs=0.05)
+    assert out["gsi"] == pytest.approx(78.74 / 328.15, abs=1e-3)
     assert (out["vdevv"], out["gsv"], out["vflgc"]) == (1.0, 1.0, 0)
+
+
+def test_the_full_scale_is_measured_to_the_gpip_beyond_the_threshold():
+    # AER-9165: d runs to the GPIP, 40 / tan 3.00 deg = 763.25 ft beyond
+    # RW28. At 2.5 nm: (15190.30 + 763.25) x tan 0.75 deg = 208.84 ft. To
+    # the threshold it would be 198.85 ft, the needle 5.0% more sensitive.
+    assert vertical.gpip_beyond_map_ft(fx.coded_path()) == pytest.approx(763.25, abs=0.01)
+    f = Flight()
+    f.activate(inputs(1800.0))
+    out = f.at(2.5, inputs(1451.09))       # the path at 2.5 nm, 1401.09 ft, plus 50
+    assert out["act_leg"] == 3             # TO = LANDD
+    assert out["vdev"] == pytest.approx(50.0, abs=0.05)
+    assert out["vdevfs"] == pytest.approx(208.84, abs=0.05)
+    assert out["gsi"] == pytest.approx(-50.0 / 208.84, abs=1e-3)
+
+
+def test_a_pack_with_no_tch_measures_the_full_scale_to_the_threshold():
+    # A pack from before AER-9164, or a TCH not plausible: d to the
+    # threshold, as before AER-9165. The path itself does not move.
+    assert vertical.gpip_beyond_map_ft(fx.coded_path(tch_ft=None)) == 0.0
+    f = Flight(path=fx.coded_path(tch_ft=None))
+    out = f.activate(inputs(1800.0))
+    assert out["vdev"] == pytest.approx(-78.74, abs=0.05)
+    assert out["vdevfs"] == pytest.approx(318.16, abs=0.05)
+    out = f.at(2.5, inputs(1451.09))
+    assert out["vdev"] == pytest.approx(50.0, abs=0.05)
+    assert out["vdevfs"] == pytest.approx(198.85, abs=0.05)
+    # The clamps hold either way: 8 nm is outside, 1 nm inside.
+    for path in (fx.coded_path(), fx.coded_path(tch_ft=None)):
+        f = Flight(path=path)
+        assert f.at(8.0, inputs(3152.49))["vdevfs"] == pytest.approx(492.13, abs=0.01)
+        f.activate(inputs(1800.0))
+        f.at(2.5, inputs(1100.0))
+        assert f.at(1.0, inputs(923.44))["vdevfs"] == pytest.approx(147.64, abs=0.01)
 
 
 def test_lnav_plus_v_is_offered_when_the_vpl_is_over_the_lnav_vnav_val():

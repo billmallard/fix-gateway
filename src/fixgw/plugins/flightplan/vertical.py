@@ -71,13 +71,25 @@ class CodedPath:
     map_id: the MAP, a runway threshold. map_alt_ft: the MSL
     altitude coded at it, the threshold plus the threshold crossing height,
     which the path passes through. lnav_vnav/lnav: whether the approach
-    authorizes those levels (its SBAS level-of-service record)."""
+    authorizes those levels (its SBAS level-of-service record). tch_ft:
+    the threshold crossing height, which places the GPIP, or None when the
+    pack gives none (a pack from before AER-9164, or a TCH it codes that is
+    not plausible)."""
 
     angle_deg: float
     map_id: str
     map_alt_ft: float
     lnav_vnav: bool
     lnav: bool
+    tch_ft: float = None
+
+
+def gpip_beyond_map_ft(path):
+    """How far the GPIP lies beyond the MAP, the threshold: TCH / tan(GPA).
+    0.0 without a TCH, which measures the full scale to the threshold."""
+    if path.tch_ft is None:
+        return 0.0
+    return path.tch_ft / math.tan(math.radians(path.angle_deg))
 
 
 @dataclass(frozen=True)
@@ -94,7 +106,8 @@ class Inputs:
 
 
 def full_scale_ft(dist_ft, angle_deg):
-    """FPLVDEVFS on the glidepath: angular about the GPIP, clamped."""
+    """FPLVDEVFS on the glidepath: angular about the GPIP, clamped. dist_ft:
+    the horizontal distance to the GPIP."""
     angular = max(0.0, dist_ft) * math.tan(math.radians(FS_ANGLE_FRACTION * angle_deg))
     return min(FS_OUTER_FT, max(FS_INNER_FT, angular))
 
@@ -183,7 +196,7 @@ class Vertical:
         geometry = path is not None and dist_to_map_nm is not None
         if geometry:
             dist_ft = dist_to_map_nm * FT_PER_NM
-            out["vdevfs"] = full_scale_ft(dist_ft, path.angle_deg)
+            out["vdevfs"] = full_scale_ft(max(0.0, dist_ft) + gpip_beyond_map_ft(path), path.angle_deg)
             if inputs.alt_ft is not None:
                 out["vdev"] = inputs.alt_ft - path_alt_ft(path, dist_ft)
 

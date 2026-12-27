@@ -41,7 +41,7 @@ def plugin(database, tmp_path):
 
 def test_the_commit_looks_up_the_coded_path(database, plugin):
     assert plugin.thread.engine.vertical.path == fx.coded_path()
-    assert plugin.get_status()["Vertical"] == "RW28 3.00 deg"
+    assert plugin.get_status()["Vertical"] == "RW28 3.00 deg, TCH 40 ft"
 
 
 def test_lnav_vnav_reaches_the_bus_and_holds_with_a_flag(database, plugin):
