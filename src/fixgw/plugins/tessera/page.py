@@ -177,6 +177,17 @@ ENTRY_DROP_S = 10.0
 # s the code sent shows before the report: the transponder adapter's settle
 # time (doc/transponder_keys.md), so a refused code shows the old one again.
 SETTLE_S = 2.0
+# `format: heading` shows a heading, course or bearing as pyEfis does
+# (pyefis.common.heading, BRF6): the nearest degree, three digits, and north
+# reads 360 (Bill, 2026-12-25), so the head and the glass show one number.
+HEADING_FORMAT = "heading"
+
+
+def heading_digits(deg):
+    """``deg`` as three digits, 001 to 360: 0.2 and 359.6 read "360"."""
+    return "%03d" % (int(round(float(deg))) % 360 or 360)
+
+
 # The labels of the entry key while digits are entered, and while the code
 # sent waits for the report.
 ENTRY_LABEL, SENT_LABEL = "ENTER CODE", "CODE SENT"
@@ -709,8 +720,10 @@ class Key:
             except (KeyError, ValueError, TypeError, OverflowError):
                 pass
         try:
+            if self.format == HEADING_FORMAT:
+                return heading_digits(value)
             return self.format.format(value)
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError):
             return str(value)
 
     def writes(self, read, station=1, shown=None):

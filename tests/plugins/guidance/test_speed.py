@@ -95,8 +95,9 @@ class SpeedFlight(Flight):
 
 
 @pytest.fixture
-def sflight(database):
+def sflight(database, level):
     def make(**kw):
+        kw.setdefault("level", level)
         return SpeedFlight(database, **kw)
     return make
 

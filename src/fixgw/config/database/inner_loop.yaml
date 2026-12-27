@@ -13,6 +13,14 @@
 #            ALT <ft>, VS <fpm> <ft>, IAS <kt>. The guidance computer only.
 #            tol 0: a request is an event. Rewritten at 2 Hz with a new seq
 #            while engaged.
+#   Command  ILPCMD, ILRCMD (tol 300; ATTKEYS1, Bill's ruling D10, card
+#            64651fa7 on AER-9084): the pitch and bank to fly, a float per
+#            axis, for an inner loop that flies attitude (PATT, RATT in
+#            ILCAPS). The guidance computer only, every 10 Hz cycle while
+#            engaged or engaging, ILPCMD first: the inner loop takes the pair
+#            on the ILRCMD write. A float with a tol goes old in the database,
+#            so every reader sees the same age (section 3.6.1). ILTCMD
+#            (throttle) and ILYCMD (yaw) are reserved, in prose only.
 #   State    ILENG, ILLAT, ILVERT, ILROLL, ILPITCH (tol 1000), ILCAPS, ILMSG
 #            (tol 2000). The inner loop only (one writer), rewritten at least
 #            once per tol while it has news, so a quiet inner loop goes old.
@@ -43,9 +51,32 @@ items:
   initial: ""
   tol: 0
 
+# --- Command (guidance computer only; tol 300; ATTKEYS1) --------------------
+# In the sense of PITCH and ROLL (ahrs.yaml): nose up and right wing down are
+# positive. The tol is a D5 proposal (doc/flight_guidance.md 3.6.1): three
+# 10 Hz cycles missed. An inner loop flies an old command as the last one and
+# lets go of both axes when either key has not been written for 1.0 s.
+- key: ILPCMD
+  description: Pitch attitude the guidance computer commands an attitude-level inner loop to fly
+  type: float
+  min: -30.0
+  max: 30.0
+  units: deg
+  initial: 0.0
+  tol: 300
+
+- key: ILRCMD
+  description: Bank angle the guidance computer commands an attitude-level inner loop to fly, written after ILPCMD
+  type: float
+  min: -60.0
+  max: 60.0
+  units: deg
+  initial: 0.0
+  tol: 300
+
 # --- State (the inner loop only) -------------------------------------------
 - key: ILENG
-  description: Inner loop engaged and flying the guidance computer's targets, and only those
+  description: Inner loop engaged on pitch and roll, each at the level the guidance computer picked, on its commands or targets only
   type: bool
   initial: false
   tol: 1000
@@ -62,10 +93,13 @@ items:
   initial: ""
   tol: 1000
 
-# Commanded attitude, absolute, in the sense of ROLL and PITCH (ahrs.yaml):
-# right wing down and nose up are positive.
+# The attitude as flown, absolute, in the sense of ROLL and PITCH (ahrs.yaml):
+# right wing down and nose up are positive. After the inner loop's own
+# limits, so a clip shows (ATTKEYS1, D10). At attitude level it writes them
+# every cycle it flies, at 10 Hz or faster: the guidance computer's
+# anti-windup reads them (doc/flight_guidance.md 3.6.4).
 - key: ILROLL
-  description: Bank angle the inner loop is asking its own controller for
+  description: Bank angle the inner loop flies as commanded, after its own limits
   type: float
   min: -180.0
   max: 180.0
@@ -74,7 +108,7 @@ items:
   tol: 1000
 
 - key: ILPITCH
-  description: Pitch attitude the inner loop is asking its own controller for
+  description: Pitch attitude the inner loop flies as commanded, after its own limits
   type: float
   min: -90.0
   max: 90.0
@@ -83,7 +117,7 @@ items:
   tol: 1000
 
 - key: ILCAPS
-  description: "Targets the inner loop can fly, comma-separated from HDG, TRK, ALT, VS, IAS (\"\" none)"
+  description: "What the inner loop can fly, comma-separated from HDG, TRK, ALT, VS, IAS, PATT, RATT (\"\" none)"
   type: str
   initial: ""
   tol: 2000

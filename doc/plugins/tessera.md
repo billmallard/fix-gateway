@@ -227,7 +227,7 @@ keys:
 | `id` | 1 to 18, once each. |
 | `label` | The text under the key, up to 24 characters. |
 | `show` | A FIX key whose value is the key's centre text. |
-| `format` | A Python format for `show`, default `{}`. The panel shows 7 characters at most. |
+| `format` | A Python format for `show`, default `{}`. The panel shows 7 characters at most. `heading` shows a heading, course or bearing as pyEfis does (`pyefis.common.heading`, BRF6): the nearest degree in three digits, north reads 360, so 0.2 and 359.6 both read `360`. |
 | `enum` | Text for each whole-number value of `show`, as `{0: VLOC1, 1: VLOC2, 2: GPS, 3: GPS2}` names NAVSRC. A value is looked up by its nearest whole number; one with no name is shown through `format`. |
 | `text` | Fixed centre text instead of `show`. |
 | `icon` | A symbol instead of a value, with no `show` or `text`. One of the names the firmware draws (`ui.cpp` `fallback_icon`): `settings` (a gear), `ok`, `close`, `home`, `folder`, `download`, `refresh`, `play`, `pause`, `stop`, `plus`, `minus`, `loop`, `list`, `upload`, `bolt`, `bell`, `wifi`, `trash`, `edit`. The firmware draws any other name as a tick, so the plugin refuses it. |
@@ -541,16 +541,18 @@ radio.
 | 2, 8: FLIP-FLOP | the loop icon | writes `"<seq> SWAP"` to `NAVCMDn`: the radio swaps active and standby |
 | 3, 9: NAVn STANDBY | `NAVnSTDFREQ`, MHz | pulses `TSBTN164` (NAV1) or `TSBTN165` (NAV2): pyEfis's knob takes that standby frequency, outer ring MHz, inner knob 50 kHz |
 | 4, 10: IDENT | `NAVnID`, the ident the receiver decodes | nothing |
-| 5, 6, 11, 12 | spare | |
+| 5, 11: NAVn CRS | `NAVnCRS`, the radio's course, degrees (`format: heading`) | pulses `TSBTN169` (NAV1) or `TSBTN170` (NAV2): pyEfis's knob takes that course, inner knob 1 degree, outer ring 10, push direct to the station |
+| 6, 12 | spare | |
 
 The page and the seven-page rail, as the firmware's own renderer draws it
 (`images/tessera/README.md` has the commands). Left, both radios receiving a
-station; right, NAV2 on a channel with no station, its IDENT blank:
+station, NAV1 CRS 077 and NAV2 CRS north, 360; right, NAV2 on a channel with
+no station, its IDENT blank:
 
 ![The NAV page and the rail](images/tessera/nav_page.png)
 
 - **The page writes only `NAVCMDn` and the focus pulses.** It never writes a
-  frequency: the knob's tune goes to the radio as `NAVnSTDFREQSET`, from
+  frequency or a course: the knob's tune goes to the radio as `NAVnSTDFREQSET`, from
   pyEfis, and shows when the radio reports it. A tune made in the sim or on
   the glass shows the same way. FLIP-FLOP takes seq one past the seq of the
   command on the bus, as on the COM page, so the head and pyEfis's
@@ -563,14 +565,22 @@ station; right, NAV2 on a channel with no station, its IDENT blank:
   it. TSBTN164 and 165 came with this page (`s` went to 65; it is 66 since
   the map page's ORIENT). A pyEfis without the buttons has no binding on these keys, and a
   press there does nothing on the glass.
+- **CRS is the radio's course (TESSCRS1).** It shows `NAVnCRS`, the setting
+  pyEfis's `nav_radio` CRS box and the HSI's CRS edit write (NAVCRS1), whatever
+  source the HSI is on, so a course can be set or preset on either radio from
+  the head. A tap pulses pyEfis's `nav1-crs-focus` or `nav2-crs-focus` button
+  (`focus: NAV1CRS`, `NAV2CRS`), and the knob sets the course as on the glass,
+  turned and shown as it is written. As for the standby frequency, pyEfis
+  gives the knob only to a `nav_radio` on the showing screen. It reads as the
+  glass reads it, north 360 (`format: heading`), and a failed course is
+  dashes. `NAVnCRS` has `tol: 0`, so it never goes old.
 - **IDENT is blank while no station is received.** The receiver writes
   `NAVnID` empty and bad then (NAVR1), and that is not a failure, so the key
   is blank rather than red dashes, as pyEfis's `nav_radio` blanks its ident.
   The key's `blank_if_empty: true` does this; a failed ident, or a bad one
   that is not empty, is still dashes. A receiver that does not decode the
   ident (the SDR VOR) never writes it, so IDENT stays blank in amber.
-- **Out:** course and OBS (the HSI owns them) and ident audio (the audio
-  page's NAV 1 and NAV 2 keys).
+- **Out:** ident audio (the audio page's NAV 1 and NAV 2 keys).
 
 On the sim bench X-Plane is the receiver (`xplane.rst`, "nav"), and its
 `navn_nav_id` stands in for the decode.

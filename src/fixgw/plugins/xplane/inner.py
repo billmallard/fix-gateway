@@ -16,23 +16,29 @@ does. Load it beside ``xplane`` and ``guidance``::
       module: fixgw.plugins.xplane.inner
       ipaddress: 127.0.0.1    # the X-Plane machine
       # port: 49000
-      # rate_hz: 20
+      # rate_hz: 20           # 10 to 50: ILPITCH and ILROLL go at this rate
 
 It is an inner-loop implementation (``fixgw.inner_loop``): it takes the
-``IL*`` keys with the one-writer claim, reads ``ILCMD``, and offers ``ATT``.
-Engaged, it turns X-Plane's servos on, sets ``override_flightdir`` and
-writes ``flight_director_pitch`` and ``flight_director_roll`` from the last
-``ATT`` at ``rate_hz``. X-Plane's servos fly that attitude and its electric
-trim runs, whatever X-Plane's own mode says (XPB-034). The targets on
-``ILCMD`` are held and echoed on ``ILLAT`` and ``ILVERT``: they are what the
-command is for, and this inner loop does not fly them itself.
+``IL*`` keys with the one-writer claim, reads ``ILCMD``, and offers ``PATT``
+and ``RATT``, the attitude level on both axes (ATTKEYS1, D10). Engaged, it
+turns X-Plane's servos on, sets ``override_flightdir`` and writes
+``flight_director_pitch`` and ``flight_director_roll`` from the last pair of
+``ILPCMD`` and ``ILRCMD`` at ``rate_hz``, and writes that pair back on
+``ILPITCH`` and ``ILROLL``, the command as flown. X-Plane's servos fly that
+attitude and its electric trim runs, whatever X-Plane's own mode says
+(XPB-034). The targets on ``ILCMD`` are held and echoed on ``ILLAT`` and
+``ILVERT``: they are what the command is for, and this inner loop does not
+fly them itself. The pair, its age and the release are the shared
+``InnerLoop``'s: an old command is flown as the last one, with "Commands
+old" on ``ILMSG``.
 
 It lets go, with the override cleared and X-Plane's servos and flight
-director off, on ``DISENG``; when ``ILCMD`` stops for ``COMMAND_LOSS_S`` or
-``ATT`` for ``ATT_LOSS_S`` ("Commands stopped"); when X-Plane stops
-answering; when X-Plane's servos drop by themselves; and when the plugin
-stops. X-Plane does not take a written command back by itself (XPB-035), so
-a gateway that dies engaged would leave the last pitch and bank flying: only
+director off, on ``DISENG``; when ``ILCMD`` stops for ``COMMAND_LOSS_S``, or
+either command key for ``ATT_LOSS_S`` ("Commands stopped"); when no command
+comes within ``ATT_LOSS_S`` of ``ENG``; when X-Plane stops answering; when
+X-Plane's servos drop by themselves; and when the plugin stops. X-Plane
+does not take a written command back by itself (XPB-035), so a gateway
+that dies engaged would leave the last pitch and bank flying: only
 something inside X-Plane can clear the override then. That is the in-sim
 plugin, xplane-fpl-bridge 0.3.0 or later, over the ``xplane`` plugin's
 crossfill link (ATTWDOG1): its heartbeat says ``fd`` 1 while
@@ -50,8 +56,12 @@ fly the airplane; the attitude loop and the trim are X-Plane's, not ours.
 ``AP MISCOMPARE`` compares the simulator with itself. The guidance
 computer's independence check ("Monitor not independent") would refuse
 every engage for that, so this inner loop declares itself a simulator
-(``SIMULATOR``), and the guidance computer does not make the check and says
-so in its log and status. No inner loop that drives a servo may declare it.
+(``SIMULATOR``). The guidance computer then waives the check per key
+(section 9.11): for a monitored key that this plugin alone writes, the
+simulator's own sensor, and not for one another plugin writes as well. It
+says so in its log and status. No inner loop that drives a servo may declare
+it, and ``tests/arch/test_simulator_exemption.py`` holds the flag to a
+``sim:`` writer with no aircraft output.
 
 The ``xplane`` plugin's ``ap_off`` adapter (XPAPOFF1) turns X-Plane's servos
 off while ``APENG`` reads engaged. It must be off with this plugin: this
@@ -63,8 +73,8 @@ import struct
 import time
 
 import fixgw.plugin as plugin
-from fixgw.inner_loop import (ATT_LOSS_S, ATTITUDE, BANK_MAX, COMMAND_LOSS_S, DISENGAGE,
-                              ENGAGE, PITCH_MAX, BadRequest, InnerLoop)
+from fixgw.inner_loop import (BANK_MAX, COMMAND_LOSS_S, DISENGAGE, ENGAGE, OLD, PITCH_ATT,
+                              PITCH_MAX, ROLL_ATT, BadRequest, InnerLoop)
 
 OVERRIDE = "sim/operation/override/override_flightdir"
 OVERRIDES = (OVERRIDE, "sim/operation/override/override_flightdir_ptch",
@@ -81,6 +91,7 @@ DREFS = (("pitch", "sim/flightmodel/position/theta"),
          ("override", OVERRIDE))
 
 RATE_HZ = 20
+RATE_MIN_HZ = 10        # ILPITCH and ILROLL at 10 Hz or faster (3.6.1)
 LINK_LOSS_S = 1.0       # no reply from X-Plane for this long: not flying
 RESUBSCRIBE_S = 5.0     # X-Plane drops a subscriber across a restart
 ENGAGE_S = 1.5          # X-Plane's servos and the override must read on by then
@@ -154,7 +165,7 @@ class XplaneInner(InnerLoop):
     a ``Link``, or a test's stand-in for one; ``clock`` a monotonic clock in
     seconds. ``tick`` runs one cycle."""
 
-    CAPS = ("HDG", "TRK", "ALT", "VS", ATTITUDE)
+    CAPS = ("HDG", "TRK", "ALT", "VS", PITCH_ATT, ROLL_ATT)
     # The xplane plugin's ap_off adapter reads this off the holder of the
     # inner-loop keys, and leaves X-Plane's servos on.
     XPLANE_SERVOS = True
@@ -178,14 +189,12 @@ class XplaneInner(InnerLoop):
         self.NAME = parent.name
         self.link = link
         self.clock = clock
-        self.att_loss_s = float(config.get("att_loss_s", ATT_LOSS_S))
         self.want = False           # asked to engage, and not yet let go
         self.engaged = False        # X-Plane's servos on and flying our command
         self.since = None           # when ENG was taken
         self.heard = None           # the last ILCMD of any kind
-        self.att = None             # the last ATT: (pitch, bank)
-        self.att_at = None
-        self.hold = (0.0, 0.0)      # the attitude at ENG, flown until the first ATT
+        self.att_old = False        # the command is old: flown as the last
+        self.hold = (0.0, 0.0)      # the attitude at ENG, flown until the first command
         self.cmd = (0.0, 0.0)       # what is being written
         self.lat = self.vert = None
         self.was_on = False
@@ -194,6 +203,9 @@ class XplaneInner(InnerLoop):
         self.clear = CLEAR_CYCLES   # a restart clears an override left set
         self.dropped = ""           # why it last let go, until the next ENG
         self._open()
+
+    def _now(self):
+        return self.clock()
 
     @property
     def fd_override(self):
@@ -218,7 +230,8 @@ class XplaneInner(InnerLoop):
                 self._say("ENG refused: no X-Plane", now)
                 return
             self.want, self.since, self.dropped = True, now, ""
-            self.att = self.att_at = self.lat = self.vert = None
+            self.lat = self.vert = None
+            self.att_old = False
             self.hold = (_clamp(x["pitch"], PITCH_MAX), _clamp(x["roll"], BANK_MAX))
             self.was_on, self.off_at, self.asked = False, None, None
             return
@@ -226,10 +239,8 @@ class XplaneInner(InnerLoop):
             self._say("%s is not available on this inner loop" % request.verb, now)
             return
         if not self.want:
-            return                  # a target or a command with no ENG: not ours to fly
-        if request.verb == ATTITUDE:
-            self.att, self.att_at = request.target.values, now
-        elif request.target.lateral:
+            return                  # a target with no ENG: not ours to hold
+        if request.target.lateral:
             self.lat = request.target
         else:
             self.vert = request.target
@@ -239,8 +250,8 @@ class XplaneInner(InnerLoop):
         off, so X-Plane reads the pilot's yoke."""
         if self.want or self.engaged:
             self.link.cmnd(SERVOS_OFF)
-        self.want = self.engaged = False
-        self.att = self.att_at = self.lat = self.vert = None
+        self.want = self.engaged = self.att_old = False
+        self.lat = self.vert = None
         self.clear = CLEAR_CYCLES
         if why:
             self.dropped = why
@@ -272,11 +283,11 @@ class XplaneInner(InnerLoop):
             return self._release("X-Plane link lost", now)
         if now - self.heard > COMMAND_LOSS_S:
             return self._release("Commands stopped", now)
-        if self.att is not None and now - self.att_at > self.att_loss_s:
-            return self._release("Commands stopped", now)
-        if self.att is None and now - self.since > COMMAND_LOSS_S:
-            return self._release("No attitude command", now)
-        pitch, bank = self.att if self.att is not None else self.hold
+        a = self._attitude(self.since, now)
+        if a.release:
+            return self._release(a.why, now)
+        self.att_old = a.why == OLD
+        pitch, bank = (a.pitch, a.bank) if a.pitch is not None else self.hold
         self.cmd = (pitch, bank)
         self.link.dref(OVERRIDE, 1)
         self.link.dref(FD_PITCH, pitch)
@@ -304,11 +315,15 @@ class XplaneInner(InnerLoop):
         msg = self._said(now) or self.dropped
         if not fresh and not msg:
             msg = "No X-Plane"
+        if self.engaged and self.att_old and not msg:
+            msg = OLD
         on = self.engaged
         w = self.parent.db_write
         w("ILENG", on)
         w("ILLAT", str(self.lat) if on and self.lat else "")
         w("ILVERT", str(self.vert) if on and self.vert else "")
+        # The command as flown, every cycle (3.6.1): the guidance
+        # computer's anti-windup reads it.
         w("ILROLL", round(self.cmd[1] if on else 0.0, 2))
         w("ILPITCH", round(self.cmd[0] if on else 0.0, 2))
         w("ILCAPS", ",".join(self.CAPS) if fresh else "")
@@ -332,7 +347,7 @@ class Plugin(plugin.PluginBase):
         super().__init__(name, config, config_meta)
         self.inner = None
         self.link = None
-        self.rate_hz = max(5, min(50, int(config.get("rate_hz", RATE_HZ))))
+        self.rate_hz = max(RATE_MIN_HZ, min(50, int(config.get("rate_hz", RATE_HZ))))
 
     def worker_setup(self):
         host = self.config.get("ipaddress")

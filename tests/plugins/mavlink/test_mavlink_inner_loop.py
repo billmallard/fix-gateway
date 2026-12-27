@@ -260,6 +260,26 @@ def test_eng_is_guided_and_ileng_follows_the_heartbeat(database):
     assert database.read("ILMSG")[0] == ""
 
 
+def test_eng_after_its_own_attitude_is_still_taken(database):
+    """The shared InnerLoop's attitude-command state (ATTKEYS1) must not
+    take a name this role uses for its own attitude: after an ATTITUDE
+    message, ENG raised a TypeError and ILENG never went true."""
+    loop, vehicle, clock, _parent = make(database)
+    loop.attitude(0.05, 0.02)
+    send(database, "ENG")
+    loop.poll(vehicle)
+    clock.t += 0.5
+    vehicle.beat(loop)
+    assert database.read("ILENG")[0] is True
+    send(database, "DISENG")
+    loop.poll(vehicle)
+    send(database, "ENG")
+    loop.poll(vehicle)
+    clock.t += 0.5
+    vehicle.beat(loop)
+    assert database.read("ILENG")[0] is True
+
+
 def test_eng_disarmed_is_refused_and_nothing_is_armed(database):
     loop, vehicle, _clock, _parent = make(database, armed=False)
     send(database, "ENG")

@@ -58,6 +58,11 @@ Config (``connections/flightplan.yaml``)::
         plan_speed_kt: 120     # ETAs below 30 kt of groundspeed (on the ground)
         mask_deg: 5.0
         baro: false            # baro aiding assumed (TSO-C129); off is the cautious side
+      # VNAV2b: the approach service level and the vertical deviation
+      vertical_levels: [LNAV/VNAV, LNAV+V]   # the cap; [] is lateral only
+      vertical_altitude_key: TALT            # geometric MSL altitude the path is measured against
+      vpl_key: GPS_PROTECTION_VERT           # the vertical protection level (HPL1)
+      procedures_pack: ""      # default <data root>/procedures/current/procedures.sqlite
 
 RAIM3 (AER-8027) predicts fault-detection availability from the gnss pack
 (:mod:`fixgw.plugins.flightplan.raim_predict`): on request (``FPLCMD RAIM``,
@@ -71,6 +76,14 @@ FUELRING4 (fix-gateway#681) adds the plan's flight rules and alternate
 (``FPLCMD RULES``/``ALTN``, published as ``FPLRULES``, ``FPLALTN``,
 ``FPLALTNLAT``/``FPLALTNLON`` and ``FPLALTNDIS``) and the destination slot,
 ``FPLDESTIDX``, for the fuel plugin's reserve.
+
+VNAV2b (fix-gateway#663) adds the vertical half
+(:mod:`fixgw.plugins.flightplan.vertical`): ``FPLAPRLVL``, ``FPLVMODE``,
+``FPLVDEV``, ``FPLVDEVFS``, ``FPLVDEVV``, ``FPLVFLGC``, ``FPLGSI`` and
+``FPLGSV``, for LNAV/VNAV and LNAV+V on the approach's coded vertical angle.
+The path comes from the procedures pack
+(:mod:`fixgw.plugins.flightplan.procedures_pack`), looked up on every
+accepted commit and on restore. A database without the keys turns it off.
 """
 
 import json
@@ -82,7 +95,8 @@ import fixgw.plugin as plugin
 import fixgw.roll_rate as roll_rate
 from fixgw import command_line, geo
 from fixgw.data_root import pack_path, pack_stamp
-from fixgw.plugins.flightplan import raim_predict
+from fixgw.plugins.flightplan import procedures_pack, raim_predict
+from fixgw.plugins.flightplan import vertical as vnav
 from fixgw.plugins.flightplan.engine import (
     ACTIVATING_VERBS, APR_ARMED, APR_NONE, PROC_FIELDS, SEGKIND_AIRWAY, SEGKIND_WAYPOINT, STATE_OBS, Engine,
     RouteRejected, Segment, Waypoint,
@@ -90,7 +104,7 @@ from fixgw.plugins.flightplan.engine import (
 from fixgw.raim import pack as gnss_pack
 from fixgw.request_channel import RequestChannel
 
-GPS_ACCURACY_FT_PER_NM = 6076.12
+GPS_ACCURACY_FT_PER_NM = vnav.FT_PER_NM
 
 #: Accuracy keys (HFOM and kin): never a protection level, so never the
 #: gate's integrity_key.  An install's connections/flightplan.yaml from
@@ -106,6 +120,8 @@ RAIM_KEYS = ("RAIMPRED", "RAIMPREDID", "RAIMPREDT", "RAIMPREDOUT", "RAIMAUTO", "
 #: FUELRING4's keys: the flight rules, the alternate and the destination
 #: slot. A database without them turns RULES and ALTN off.
 FLIGHT_KEYS = ("FPLRULES", "FPLALTN", "FPLALTNLAT", "FPLALTNLON", "FPLALTNDIS", "FPLDESTIDX")
+#: VNAV2b's output keys. A database without them turns vertical guidance off.
+VERTICAL_KEYS = ("FPLAPRLVL", "FPLVMODE", "FPLVDEV", "FPLVDEVFS", "FPLVDEVV", "FPLVFLGC", "FPLGSI", "FPLGSV")
 #: get_status()'s words for the last automatic prediction.
 RAIM_STATUS_WORDS = {raim_predict.RAIM_NONE: "no plan", raim_predict.RAIM_COMPUTING: "computing",
                      raim_predict.RAIM_AVAILABLE: "available", raim_predict.RAIM_UNAVAILABLE: "unavailable:",
@@ -195,6 +211,11 @@ class MainThread(threading.Thread):
             self.log.warning("flightplan: no FPLRULES/FPLALTN keys in the database, so the flight rules "
                              "and the alternate are off (FPLCMD RULES and ALTN answer 'PARSE'). The "
                              "installed database/flightplan.yaml predates FUELRING4; merge the .dist beside it")
+        self.vertical_keys = _has_keys(parent, VERTICAL_KEYS)
+        if not self.vertical_keys:
+            self.log.warning("flightplan: no FPLAPRLVL/FPLVDEV keys in the database, so vertical guidance is "
+                             "off. The installed database/flightplan.yaml predates VNAV2b; merge the .dist "
+                             "beside it")
         if self.state_range_gap is not None:
             self.log.error(
                 f"flightplan: the database declares FPLSTATE {self.state_range_gap}, "
@@ -217,8 +238,19 @@ class MainThread(threading.Thread):
                 "obs_available": self.state_range_gap is None,
                 "raim_available": self.raim_keys,
                 "rules_available": self.flight_keys,
+                "vertical_levels": cfg.get("vertical_levels", list(vnav.VERTICAL_LEVELS))
+                if self.vertical_keys else [],
             }
         )
+        # VNAV2b: the inputs of the vertical half. As integrity_key: a VPL
+        # that was never written means the source has no vertical integrity
+        # data, and the approach gets its lateral level only.
+        self.vpl_key = self._known_key(cfg.get("vpl_key", "GPS_PROTECTION_VERT") or None, "vpl_key")
+        self.vertical_altitude_key = self._known_key(cfg.get("vertical_altitude_key", "TALT") or None,
+                                                     "vertical_altitude_key")
+        self._procedures_pack_cfg = cfg.get("procedures_pack") or ""
+        self._vpl_seen = False
+        self.vertical_status = "no approach"
 
         # RAIM3: predictions run on their own thread (_raim_loop), because a
         # long route is a few hundred of them. A trigger leaves a job here,
@@ -337,6 +369,8 @@ class MainThread(threading.Thread):
         self.parent.db_callback_add("LONG", self._on_position)
         if self.integrity_key:
             self.parent.db_callback_add(self.integrity_key, self._on_protection)
+        if self.vpl_key:
+            self.parent.db_callback_add(self.vpl_key, self._on_vpl)
 
     # ------------------------------------------------------------------
     # DB helpers
@@ -434,6 +468,7 @@ class MainThread(threading.Thread):
         # unanswered is that commit's refusal to the pyEfis FPL page (G61).
         if dropped:
             self.parent.db_write("FPLMSG", dropped)
+        self._look_up_vertical_path()
         # The outputs now, not on the next position write: a kept leg has
         # moved slot, and FPLACTLEG must not name the old slot in the new
         # route.
@@ -551,6 +586,12 @@ class MainThread(threading.Thread):
             return
         self._protection_seen = True
 
+    def _on_vpl(self, key, value, udata=None):
+        # As _on_protection: an expiry is not a write.
+        if isinstance(value, tuple) and len(value) > 2 and value[2]:
+            return
+        self._vpl_seen = True
+
     def _known_key(self, key, what):
         # A database from before HPL1 (an edited install copy) lacks the new
         # keys: run as if nothing writes them, and say so once.
@@ -596,6 +637,41 @@ class MainThread(threading.Thread):
                 accuracy_nm = acc_t[0] / GPS_ACCURACY_FT_PER_NM
         return fix_type_ok, accuracy_nm, False
 
+    def _read_vertical_inputs(self):
+        """VNAV2b's inputs: the VPL (never written, invalid or a value in
+        ft) and the geometric altitude (None while old, bad or failed)."""
+        vpl, vpl_ft = vnav.VPL_NEVER, None
+        if self.vpl_key and self._vpl_seen:
+            vpl_t = self._read_tuple(self.vpl_key)
+            if _quality_ok(vpl_t):
+                vpl, vpl_ft = vnav.VPL_OK, vpl_t[0]
+            else:
+                vpl = vnav.VPL_INVALID
+        alt_ft = None
+        if self.vertical_altitude_key:
+            alt_t = self._read_tuple(self.vertical_altitude_key)
+            if _quality_ok(alt_t) and self.parent.db_get_item(self.vertical_altitude_key).written:
+                alt_ft = alt_t[0]
+        return vnav.Inputs(vpl=vpl, vpl_ft=vpl_ft, alt_ft=alt_ft)
+
+    def _look_up_vertical_path(self, restoring=False):
+        """The loaded approach's coded path from the procedures pack, given
+        to the engine. Read on every accepted commit and on restore: the
+        pack is a file, and a commit is rare."""
+        if not self.vertical_keys:
+            return
+        e = self.engine
+        pack_file = pack_path(procedures_pack.PROCEDURES_PACK, self._procedures_pack_cfg)
+        path, reason = procedures_pack.coded_path(pack_file, e.route, e.segments, e.dbcyc)
+        e.set_vertical_path(path, restoring=restoring)
+        if path is not None:
+            self.vertical_status = f"{path.map_id} {path.angle_deg:.2f} deg"
+        else:
+            self.vertical_status = reason
+        if path is None and reason != procedures_pack.NO_APPROACH:
+            self.log.info(f"flightplan: no coded vertical path for the loaded approach ({reason}): "
+                          f"lateral levels only")
+
     def _read_altitude(self):
         # PA13: None (never terminates a CA/FA/HA leg) when the configured
         # source is disabled or hasn't actively published yet -- the same
@@ -616,7 +692,8 @@ class MainThread(threading.Thread):
         alt_ft = self._read_altitude()
 
         out = self.engine.update(lat_t[0], lon_t[0], gs, magvar, position_ok, fix_type_ok, accuracy_nm, now, alt_ft,
-                                 position_time=self._position_time(), integrity_monitored=monitored)
+                                 position_time=self._position_time(), integrity_monitored=monitored,
+                                 vertical_inputs=self._read_vertical_inputs())
         self._write_outputs(out)
         self._write_flight()
         self._write_turn_ta(self.engine.turn_anticipations(gs, magvar), out["act_leg"], now)
@@ -773,8 +850,23 @@ class MainThread(threading.Thread):
         self._setval("FPLALERT", out["alert"])
         self._write_turn(out["turn"])
         self._write_hold_entry(out)
+        self._write_vertical(out)
         if out.get("msg"):
             self.parent.db_write("FPLMSG", out["msg"])
+
+    def _write_vertical(self, out):
+        """VNAV2b's eight keys, every cycle (tol 5000). Validity is a key of
+        its own (FPLVDEVV/FPLGSV), so the values carry no flags."""
+        if not self.vertical_keys:
+            return
+        self._setval("FPLAPRLVL", out["aprlvl"])
+        self._setval("FPLVMODE", out["vmode"])
+        self._setval("FPLVDEV", out["vdev"])
+        self._setval("FPLVDEVFS", out["vdevfs"])
+        self._setval("FPLVDEVV", out["vdevv"])
+        self._setval("FPLVFLGC", out["vflgc"])
+        self._setval("FPLGSI", out["gsi"])
+        self._setval("FPLGSV", out["gsv"])
 
     # ------------------------------------------------------------------
     # RAIM prediction (RAIM3)
@@ -978,6 +1070,7 @@ class MainThread(threading.Thread):
             self._republish_route()
         finally:
             self._restoring = False
+        self._look_up_vertical_path(restoring=True)
         self._last_persisted = self.engine.to_persisted_dict()
         self.log.info(f"flightplan: restored plan '{self.engine.route_name}' from {self.state_file}")
         if self.engine.mode != "NONE":
@@ -1044,6 +1137,7 @@ class Plugin(plugin.PluginBase):
             "State": self.thread.engine.mode,
             "ActiveLeg": self.thread.engine.act_leg,
             "RAIM": self.thread.raim_status,
+            "Vertical": self.thread.vertical_status,
             "Database": (
                 "OK" if self.thread.state_range_gap is None
                 else f"FPLSTATE {self.thread.state_range_gap}: OBS unavailable"

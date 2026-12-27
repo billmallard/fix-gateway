@@ -1,0 +1,5 @@
+2026-12-27T16:02:18Z start: staged fix-gateway aer-9149/tessera-nav-crs at 1a402ed2b022396d3d4e4086881f6957d2415fe8, pyEfis dev at 005c7db0b17eaf23146ab671c1b04c6f73dbd528
+2026-12-27T16:02:56Z start: rail cut to NAV; fixgw active, pyefis active
+2026-12-27T16:03:03Z start: crs.py exit 0
+2026-12-27T16:03:03Z stop: tessera.yaml restored
+2026-12-27T16:03:55Z stop: restore fix-gateway rc=0 (dev 47e86bb9), fixgw active, pyefis active, pages 7; 7 PASS, 0 FAIL
