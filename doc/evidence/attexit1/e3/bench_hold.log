@@ -1,0 +1,4 @@
+2026-12-27T22:04:58Z lock held
+2026-12-27T22:05:03Z fixgw up with the plan
+2026-12-27T22:19:28Z flight ended: bench_hold.log bench_hold.out DONE fix.jsonl flight.log flight.out fpl.before.json GO LOCKED READY steps.jsonl sync.jsonl truth.jsonl 
+2026-12-27T22:19:37Z fixgw up with the bench's own plan
