@@ -27,8 +27,9 @@ position    the bench gateway                  this service
             adapter on with its commands;      was before SITLBENCH1
             the plugin on 49001
 ``attitude``  GUIDANCE and XPLANE_INNER on,    nothing running: X-Plane's own
-            MAVLINK off; the adapter off;      servos fly the guidance computer's
-            the plugin on 49001                pitch and bank (ATTX1)
+            MAVLINK off; the adapter on        servos fly the guidance computer's
+            targets only, as in ``ours``;      pitch and bank (ATTX1)
+            the plugin on 49001
 ==========  =================================  ==================================
 
 ``switch`` writes the chosen position to ``~/sitlbench/mode``; the service
@@ -89,9 +90,9 @@ POSITIONS = {
                "xplane": {"udp_in": "49001", "enabled": "true", "commands": "true"}},
     # ATTX1 (Bill, 2026-12-26): our guidance computer with X-Plane's own
     # servos as its inner loop, at attitude level. No SITL and no relay. The
-    # adapter stays off here (its commands line is inert).
+    # adapter runs targets only, as in ours (XPSYNC2, fix-gateway#776).
     "attitude": {"prefs": {"GUIDANCE": "true", "MAVLINK": "false", "XPLANE_INNER": "true"},
-                 "xplane": {"udp_in": "49001", "enabled": "false", "commands": "true"}},
+                 "xplane": {"udp_in": "49001", "enabled": "true", "commands": "false"}},
 }
 
 PREFS_BLOCK = """\
@@ -113,9 +114,10 @@ XPLANE_BLOCK = """\
     # SITLBENCH1 (AER-8757): the autopilot switch. Set by sitlbench.py switch
     # (doc/sitl_bench.md); with SITL up, clutch.py holds 49001 and copies
     # X-Plane's DATA here, and our guidance computer is the autopilot. In
-    # "ours" the autopilot adapter still keeps the dials, the heading bug, the
-    # OBS courses and the altimeter setting in step with X-Plane, but sends no
-    # autopilot command and writes no AP key (commands: false, XPSYNC1).
+    # "ours" and "attitude" the autopilot adapter still keeps the dials, the
+    # heading bug, the OBS courses and the altimeter setting in step with
+    # X-Plane, but sends no autopilot command and writes no AP key
+    # (commands: false, XPSYNC1 and XPSYNC2).
     udp_in: 49001  # sitlbench
     autopilot:
         enabled: true  # sitlbench
@@ -200,7 +202,8 @@ def targets_only():
 
 def lines(position):
     """The tagged lines' values for ``position``. On a gateway without
-    targets-only, ours turns the adapter off, as before XPSYNC1."""
+    targets-only, ours and attitude turn the adapter off, as before XPSYNC1
+    and XPSYNC2."""
     v = {"prefs": dict(POSITIONS[position]["prefs"]),
          "xplane": dict(POSITIONS[position]["xplane"])}
     if v["xplane"]["commands"] == "false" and not targets_only():
