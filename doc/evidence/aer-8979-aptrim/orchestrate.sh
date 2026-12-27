@@ -52,7 +52,7 @@ say "bench claim: $CLAIM"
 $BL "echo fix-gateway=$BR > $R/STAGE_REF; rm -rf $R/run"
 
 if [ -z "${SID:-}" ]; then
-  REQ=$(python3 -c "import json; print(json.dumps({'profile_yaml': open('$D/profile.yaml').read(), 'issue': 'AER-8979', 'aircraft': 'sr22', 'controller': {'kind': 'external', 'data_out': '10.110.10.241:49001', 'hold_s': 900}}))")
+  REQ=$(python3 -c "import json; print(json.dumps({'profile_yaml': open('$D/profile.yaml').read(), 'issue': 'AER-8979', 'aircraft': 'sr22', 'controller': {'kind': 'external', 'data_out': '10.110.10.241:49001', 'hold_s': 900}, 'any_time': True}))")
   OUT=$(curl -s -m 20 -X POST -H "$H" -H 'Content-Type: application/json' "$B/sessions" -d "$REQ")
   say "submit: $OUT"
   SID=$(echo "$OUT" | field id)

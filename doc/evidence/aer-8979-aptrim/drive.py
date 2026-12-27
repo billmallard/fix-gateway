@@ -533,6 +533,17 @@ try:
         fail("AP did not engage: %s" % (fmode(),))
     step("AP, HDG, ALT on the Tessera", True, mode=fmode())
     steady(lambda: abs(num("VS")) < 200, 5.0, 60, "ALT settled")
+    # xp5: trimmed at 137 kt while still accelerating to 160 kt after the
+    # release, so the cruise caught a real speed change. Wait for the speed.
+    ias = []
+
+    def ias_settled():
+        ias.append((time.time(), num("IAS")))
+        ias[:] = [(t, v) for t, v in ias if time.time() - t <= 20.0]
+        return (len(ias) > 50 and ias[-1][0] - ias[0][0] >= 19.0
+                and abs(ias[-1][1] - ias[0][1]) < 2.0)
+    event("speed settled", ok=steady(ias_settled, 1.0, 240, "IAS within 2 kt over 20 s"),
+          ias=num("IAS"))
     event("before trimming", trim=round(xp(XP_REFS[0]), 3), effort=effort())
     in_trim = trim_to_zero()
     no_caution = steady(lambda: r("APTRIM") == "0" and not on_cas("APTRIMDN")
@@ -628,8 +639,25 @@ try:
 
     # 5. The limit: released at about --release-pct nose down, at once,
     #    before the hold runs out (an unannounced release at the limit).
-    trim_toward(lambda: effort() <= -a.release_pct, TRIM_UP, 0.3, 60,
-                "trimmed to %.0f%% nose down" % a.release_pct)
+    # xp5: 0.3 s presses overshot 5% to 7%. Coarse to within 1.5 points,
+    # then one press each 1.5 s, until the 1 s mean effort reaches it.
+    trim_toward(lambda: effort() <= -(a.release_pct - 1.5), TRIM_UP, 0.3, 60,
+                "trimmed to within 1.5 of %.0f%%" % a.release_pct)
+
+    def mean_effort(n=5):
+        v = []
+        for _ in range(n):
+            e = effort()
+            if e == e:
+                v.append(e)
+            time.sleep(0.2)
+        return sum(v) / len(v) if v else float("nan")
+    t_fine = time.time()
+    while mean_effort() > -a.release_pct and time.time() - t_fine < 45:
+        check_stop()
+        trim_step(TRIM_UP)
+        time.sleep(0.5)
+    event("at the release effort", effort=effort(), mean=round(mean_effort(), 2))
     rec = release("at the raise limit, unannounced")
     # Safety and Compliance's line (fix-gateway#740, 2026-12-26 10:54Z): 4 s
     # hands off (AC 25.1329-1C: 1 s to recognize, 3 s to react in cruise),
