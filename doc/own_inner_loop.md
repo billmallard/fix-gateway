@@ -11,6 +11,44 @@ step to add this functionality. ... We shouldn't wait for hardware validation to
 (`doc/flight_guidance.md` 9.10) stays in front of that, and applies to this box's firmware as it
 does to ArduPlane's.
 
+## Rescoped by ATTSEAM1 (2026-12-26)
+
+Bill ruled on 2026-12-26 that the seam moves to commanded pitch and bank (decision D9,
+`doc/flight_guidance.md` 3.6). ATTSEAM1 (fix-gateway#757) rescopes this record. Where the sections
+below disagree with this one, this one holds.
+
+- **Steps 1 and 2 of section 3 move to the guidance computer.** The target-to-rate law and the
+  rate-to-pitch law, with its flight-path integral, are the guidance computer's laws, so the bars
+  and the autopilot are one law (3.6.4). Step 2 moves in its absolute form, so its gain stays
+  ours whoever the provider is (`doc/flight_guidance.md` 3.6.4). ATTLAW1 (fix-gateway#772) tunes
+  them; ATTLAW2 moves their protections: every anti-windup clamp (back-calculated from `ILPITCH`
+  across the bus), the ALT entry clamp, step 1's slews, and the recovery's unload-roll-pull order.
+  It **adds** section 4's air-data response check to the guidance computer; the core keeps its own
+  (below). Their text stays here as the design those rows build from.
+- **The core is step 3, in pitch and in roll**: a commanded attitude to a surface, its limits
+  (section 4's table, the AOA limit), its recovery limits, the bumpless engage, and `ILPEFF` for
+  `AP TRIM` (section 5). It reads `ILPCMD` and `ILRCMD` and offers `PATT,RATT`. The turn-rate law
+  of section 6 (AERO 12a) moves to the guidance computer as written, replacing `fd_roll`'s fixed
+  gain; the core keeps only the aileron law and the clamped `q_turn` and `de_turn`. Section 4's
+  recovery band is +0.5 / -0.3 g about 1 g wings-level, and the normal band is about
+  `1/cos(phi)` only up to the 60 deg where `q_turn` goes to 0 (AERO on #777).
+- **Both axes in the first slice, and no ArduPlane delegate.** The core drives X-Plane's servo
+  entry, which takes a write only with X-Plane's servos off and then adds to the pilot's yoke
+  (XPB-036). So nothing of X-Plane's or ArduPlane's can fly the other axis beside it. The roll
+  half is section 6's step-3 shape, small once the heading law has moved, so ILOOP4 folds into
+  ILOOP2. The relay, the per-axis pass and the `ilpitch` position of section 1 go; the bench
+  gains a `core` position.
+- **The trim is ours to report, not to run.** Under the servo entry X-Plane's trim does not move
+  by itself (XPB-036). The core flies against the standing force and reports it on `ILPEFF`,
+  which is the aircraft's case too: no trim servo (D8, 9.9).
+- **Sensor losses** (section 4). Unchanged, except that a lost altitude or vertical speed also
+  stops the guidance computer's command. The core keeps its air-data checks, the blend and the
+  response check, because the altitude and rate bounds of `doc/flight_guidance.md` 9.11 use its
+  own air data. It still disengages at once on "Air data lost": it cannot hold them blind.
+- **The tests.** CI flies the core through `ctypes` on ATTSIM1's model (fix-gateway#774), not
+  JSBSim's c172, which stays for ILOOP3's second airframe. Section 8's session compares the core
+  with X-Plane's servos (`attitude`) and, after ATTAP1, with ArduPlane at the same seam.
+
 ## 0. What the pilot sees
 
 The pilot holds 8,000 ft at cruise power, sets ALT SEL to 7,000 and VS -1,000, and presses VS. The
@@ -351,16 +389,16 @@ the box and the EFIS share one AHRS is review F1's case again (S&C 11).
 
 ## 9. The build, split into items
 
+As rescoped by ATTSEAM1 (above). The proposed texts are on each issue, for Bill; all stay
+`needs-Bill`.
+
 | Item | Size | What | Depends on |
 |---|---|---|---|
-| **ILOOP2** (fix-gateway#721) | M | The C pitch core and its unit tests; the host on `InnerLoop` over netfix, with the two-way freshness claim; the ArduPlane lateral delegate; the relay's per-axis pass; the `ilpitch` switch position; the register's `sim` row after Architecture's 9.1 amendment; the JSBSim CI run; the section 8 session against ArduPlane; the SR22's minimum-drag speed for FGCSPD | ILOOP1, APTRIM1 (#718) for `ILPEFF` |
-| **ILOOP3** | M | The tune sequence (section 7) at two speeds, and a second airframe tuned by it alone | ILOOP2 |
-| **ILOOP4** | M | Roll on our core (section 6), which retires the delegate | ILOOP2, ROLLIN1 |
-| **ILOOP5** | S | IAS on pitch as a mode (section 3) | ILOOP2, FGCSPD |
-| **ILOOP6** | M | The core on its own microcontroller, with host firmware and CAN-FIX; the firmware's home | AFC6b's hardware choice; FGCDISC before any servo moves an aircraft |
-
-ILOOP3 to ILOOP6 are drafted in maos-workspace `makerplane/BACKLOG.md` as `needs-Bill`. If the JSBSim
-CI run takes ILOOP2 past M, it splits out as an item of its own.
+| **ILOOP2** (fix-gateway#721) | M | The C core, step 3 in pitch and roll, with section 4's limits and its unit tests; the host on `InnerLoop` over netfix, with the two-way freshness claim, offering `PATT,RATT`; X-Plane's servo entry with the yoke live; the `core` switch position; the register's `sim` row after Architecture's 9.1 amendment; CI on ATTSIM1's model; the section 8 session against `attitude`; the SR22's minimum-drag speed for FGCSPD | ATTKEYS1, ATTSIM1 (#774), APTRIM1 (#718) for `ILPEFF` |
+| **ILOOP3** (#754) | M | The tune sequence (section 7) for step 3 only, pitch and roll doublets at two speeds, and a second airframe tuned by it alone | ILOOP2 |
+| **ILOOP4** (#760) | | **Folded into ILOOP2**: with the heading law in the guidance computer, roll on our core is step 3's aileron twin, and the servo entry needs both axes at once | |
+| **ILOOP5** (#761) | S | IAS as a guidance-computer law, section 3's FLC, flown through any attitude provider; not in the core | ATTKEYS1, ATTLAW1 (#772), FGCSPD |
+| **ILOOP6** (#762) | M | Unchanged: the core on its own microcontroller, with host firmware and CAN-FIX. `ILPCMD` and `ILRCMD` cross it a frame each; the CAN-FIX ids of the `IL*` keys are canfix-spec's | AFC6b's hardware choice; FGCDISC before any servo moves an aircraft |
 
 **FHA rows** (S&C, section 14 of the brief). No severity changes. An inner loop of our own changes
 who owns the software fault, not how bad the outcome is. When the rows land in pyEfis with FGCMON,

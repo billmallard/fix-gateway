@@ -138,7 +138,9 @@ def test_fd_alone_vs_flies_the_selected_rate(flight):
     assert f.r("APVERT") == "VS"
     f.set("VSSEL", 700)
     f.step(0.2)
-    assert f.r("FDPITCH") > f.r("PITCH") + 2.0, "nose up for the climb"
+    # Nose up at once, without the step: ATTLAW1's bars move toward a new
+    # rate at its acceleration limit.
+    assert f.r("FDPITCH") > f.r("PITCH") + 0.5, "nose up for the climb"
     f.until(lambda: abs(f.il.vs_fpm - 700.0) < 50.0, 20.0, "700 fpm")
     f.step(20.0)
     assert abs(f.il.vs_fpm - 700.0) < 50.0

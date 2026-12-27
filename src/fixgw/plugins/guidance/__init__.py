@@ -18,7 +18,7 @@ Config (``connections/guidance.yaml``)::
     guidance:
       load: GUIDANCE
       module: fixgw.plugins.guidance
-      capture_lag_s: 5.8      # the inner loop's measured altitude lag
+      capture_lag_s:          # the altitude lag; unset, the inner loop's own (ATTLAW1)
       bank_max_deg: 25        # HDG: the lesser of this and standard rate
       standard_rate_dps: 3
       take_s: 2.0             # a request not taken in this is refused

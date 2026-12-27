@@ -1,0 +1,83 @@
+2026-12-26T22:14:21Z submit: {
+ "id": "0371b6f1e6c0",
+ "position": 2,
+ "blocked_now": null
+}
+2026-12-26T22:14:21Z session 0371b6f1e6c0
+0371b6f1e6c0
+2026-12-26T22:15:23Z holding: starting attw.py
+2026-12-26T22:15:29Z bench run: attw.py 2863806
+2026-12-26T22:15:24Z start pid 2863806 args {"dir": "/home/pyefis/bench-scratch/aer9097", "fgw": "/home/pyefis/bench-scratch/aer9097/fgw", "xp": "10.110.10.167", "xp_port": 49000, "rref_port": 49097, "gw_port": 3598, "bench_port": 3490, "bench": true, "throttle": true, "dry": false}
+2026-12-26T22:15:24Z bench initial {"XFILL": "2", "APENG": "False"}
+2026-12-26T22:15:24Z bench write XFILL 0 @wXFILL;0;00000
+2026-12-26T22:15:24Z STEP PASS ready: bench gateway off the bridge, X-Plane's servos off, no override {"bench_xfill": "0", "ov": 0.0, "ov_ptch": 0.0, "ov_roll": 0.0, "servos": 0.0}
+2026-12-26T22:15:24Z waiting for GO
+2026-12-26T22:15:29Z bench run: attw.py 2863806
+2026-12-26T22:15:29Z release: {
+ "id": "0371b6f1e6c0",
+ "phase": "holding",
+ "released": true
+}
+2026-12-26T22:15:30Z GO written
+2026-12-26T22:15:30Z state=flying phase=flying | 2026-12-26T22:15:29Z bench run: attw.py 2863806
+2026-12-26T22:15:46Z state=flying phase=flying | 2026-12-26T22:15:41Z EVENT A SIGKILL
+2026-12-26T22:16:02Z state=flying phase=flying | 2026-12-26T22:16:01Z GATEWAY B pid 2864275 crossfill True
+2026-12-26T22:16:18Z state=flying phase=flying | 2026-12-26T22:16:11Z EVENT B override and servos off
+2026-12-26T22:16:34Z state=flying phase=flying | 2026-12-26T22:16:30Z ILCMD ENG @wILCMD;233359 ENG;00000
+2026-12-26T22:16:49Z state=flying phase=flying | 2026-12-26T22:16:38Z EVENT C override and servos off
+2026-12-26T22:17:05Z state=flying phase=flying | 2026-12-26T22:16:58Z done
+2026-12-26T22:17:06Z cancel: {
+ "id": "0371b6f1e6c0",
+ "state": "flying"
+}
+2026-12-26T22:17:16Z final: {
+ "id": "0371b6f1e6c0",
+ "requester": "AVIONICS",
+ "issue": "AER-9097",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\7d847fcb-attw.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1800.0,
+ "state": "finished",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49098",
+  "hold_s": 900.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-26T22:14:20+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261226T221422Z-attw",
+ "result": {
+  "profile": "attw",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-9097",
+  "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261226T221422Z-attw",
+  "controller": {
+   "kind": "external",
+   "data_out": "10.110.10.241:49098",
+   "hold_s": 900.0,
+   "data_out_slot": 42,
+   "data_rate_hz": 50
+  },
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [],
+  "outcome": "cancelled",
+  "reason": "cancelled by the requester",
+  "duration_s": 163.1
+ },
+ "blocked": null,
+ "started": "2026-12-26T22:14:22+00:00"
+}
+2026-12-26T22:17:20Z bench down: servos_fdir_off and the overrides 0 sent
+2026-12-26T22:17:26Z bench down: bench XFILL back to 2: @wXFILL;2;00000
+2026-12-26T22:17:28Z bench down: bench now 
+2026-12-26T22:17:28Z bench down: done
+flythrough:
+2026-12-26T22:17:28Z fetched into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-9097/fgw/doc/evidence/aer-9097-attwdog1-bench/kit/../live-run1
+flythrough:

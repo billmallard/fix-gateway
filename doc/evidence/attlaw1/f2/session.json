@@ -1,0 +1,44 @@
+{
+ "id": "f530e7a173dd",
+ "requester": "AVIONICS",
+ "issue": "AER-9083",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\8288c5be-attprobe1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1680.0,
+ "state": "finished",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49032",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-26T19:52:57+00:00",
+ "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261226T195300Z-attprobe1",
+ "result": {
+  "profile": "attprobe1",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-9083",
+  "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261226T195300Z-attprobe1",
+  "controller": {
+   "kind": "external",
+   "data_out": "10.110.10.241:49032",
+   "hold_s": 600.0,
+   "data_out_slot": 42,
+   "data_rate_hz": 50
+  },
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [],
+  "outcome": "cancelled",
+  "reason": "cancelled by the requester",
+  "duration_s": 469.0
+ },
+ "blocked": null,
+ "started": "2026-12-26T19:53:00+00:00"
+}

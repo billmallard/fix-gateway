@@ -1,0 +1,23 @@
+# AER-9097 (ATTWDOG1) ONLY: a private gateway beside the bench's own, against
+# the live X-Plane: netfix 3598, the xplane plugin (for its crossfill link,
+# in cases B and C) and xplane_inner. attw.py writes ILCMD over netfix as the
+# guidance computer would. Nothing on the bench gateway's config changes.
+includes:
+  NETFIX_CONFIG: connections/attw_netfix.yaml
+  XPLANE_CONFIG: connections/attw_xplane.yaml
+  XPLANE_INNER_CONFIG: connections/attw_inner.yaml
+enabled:
+  NETFIX: true
+  XPLANE: true
+  XPLANE_INNER: true
+  GUIDANCE: false
+  FLIGHTPLAN: false
+  COMPUTE: false
+  SYSTEM: false
+  ANNUNCIATE: false
+  DEMO: false
+  STATE_PERSIST: false
+  CAS: false
+  AUDIO: false
+  TESSERA: false
+  HOST_HEALTH: false

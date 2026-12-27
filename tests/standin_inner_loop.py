@@ -46,6 +46,7 @@ the stand-in is engaged; released, its servo sits at trim, 0.
 
 import math
 
+from fixgw import inner_loop
 from fixgw.inner_loop import BadRequest, COMMAND_LOSS_S, DISENGAGE, ENGAGE, InnerLoop
 
 G_MPS2 = 9.80665
@@ -210,3 +211,49 @@ class StandIn(InnerLoop):
         """The pitch effort held: the planted out-of-trim, and a turn's."""
         g = 1.0 / max(math.cos(math.radians(self.bank)), 0.1)
         return max(-100.0, min(100.0, self.out_of_trim + self.turn_effort * (g - 1.0)))
+
+
+class AttitudeFlown(StandIn):
+    """Flies ``ATT``. Its flight path is its pitch: no angle of attack."""
+
+    CAPS = ("HDG", "TRK", "ALT", "VS", "ATT")
+    hand = True             # the sensors read its pitch engaged or not
+    TAU = 1.2               # s, the attitude's lag behind the command
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.att = self.att_at = None
+        self.att_cmd = (0.0, 0.0)
+
+    def _act(self, request):
+        if getattr(request, "verb", None) == "ATT":
+            if self.engaged:
+                self.att, self.att_at = request.target.values, self.t
+            return
+        super()._act(request)
+        if getattr(request, "verb", None) in ("ENG", "DISENG"):
+            self.att = self.att_at = None
+
+    def step(self, dt):
+        if self.engaged and self.att_at is not None \
+                and self.t - self.att_at > inner_loop.ATT_LOSS_S:
+            self.takeover("Commands stopped")
+        super().step(dt)
+
+    def _fly(self, dt):
+        v = max(self.tas_kt * KT_TO_MPS, 1.0)
+        pitch, bank = self.att if self.att is not None else (self.pitch_cmd, self.bank)
+        self.att_cmd = (pitch, bank)
+        k = min(1.0, dt / self.TAU)
+        self.bank += (bank - self.bank) * k
+        self.heading = (self.heading + math.degrees(
+            G_MPS2 * math.tan(math.radians(self.bank)) / v) * dt) % 360.0
+        self.pitch_cmd += (pitch - self.pitch_cmd) * k      # the model's pitch
+        self.vs_fpm = v * math.tan(math.radians(self.pitch_cmd)) / FT_TO_M * 60.0
+        self.alt_ft += self.vs_fpm / 60.0 * dt
+
+    def publish(self):
+        super().publish()
+        if self.enabled and self.engaged:
+            self.parent.db_write("ILPITCH", round(self.att_cmd[0], 2))
+            self.parent.db_write("ILROLL", round(self.att_cmd[1], 2))

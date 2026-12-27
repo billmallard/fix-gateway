@@ -9,7 +9,7 @@ flag reads back what is written.
 import logging
 
 import fixgw.plugin as plugin_base
-from fixgw.plugins.xplane import inner
+from fixgw.plugins.xplane import crossfill, inner
 from fixgw.plugins.xplane.inner import (FD_PITCH, FD_ROLL, OVERRIDE, SERVOS_OFF, SERVOS_ON,
                                         XplaneInner)
 
@@ -247,3 +247,24 @@ def test_a_second_inner_loop_stays_off(database):
     b = Bench(database)
     other = XplaneInner(Parent("xplane_inner2"), FakeLink(lambda: b.t), clock=lambda: b.t)
     assert other.enabled is False
+
+
+def test_the_crossfill_heartbeat_sees_the_override_held(database):
+    """The in-sim plugin's flight director watchdog (ATTWDOG1) is armed from
+    ENG until this inner loop lets go, through the inner-loop claim."""
+    b = Bench(database)
+    assert b.il.fd_override is False
+    assert crossfill._inner_loop_holds_fd() is False
+    b.send("ENG")
+    b.step(DT)
+    assert crossfill._inner_loop_holds_fd() is True     # writing the override already
+    b.fly(0.3)
+    assert crossfill._inner_loop_holds_fd() is True
+    b.send("DISENG")
+    b.step(0.1)
+    assert crossfill._inner_loop_holds_fd() is False
+    b.engage()
+    b.link.alive = False                                # it lets go by itself too
+    b.step(inner.LINK_LOSS_S + 0.2)
+    assert b.r("ILENG") is False
+    assert crossfill._inner_loop_holds_fd() is False

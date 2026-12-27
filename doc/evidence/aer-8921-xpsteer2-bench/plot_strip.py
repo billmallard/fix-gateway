@@ -1,0 +1,89 @@
+"""plot_strip.py -- XPSTEER2 strip (AER-8921): flag, needle and roll around
+each case's signal, from a run's strip.csv (X-Plane's own datarefs at 10 Hz).
+
+  python3 plot_strip.py live-run1 xps2_strip.png
+"""
+import csv
+import json
+import os
+import sys
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+
+RUN, OUT = sys.argv[1], sys.argv[2]
+BLUE, ORANGE = "#2a78d6", "#eb6834"          # categorical slots 1 and 2 (validated)
+INK, INK2, GRID, SURFACE = "#0b0b0b", "#52514e", "#e4e3df", "#fcfcfb"
+CASES = [
+    ("A", "A: crossfill off, SIGKILL\n(no heartbeat: the flag stays)"),
+    ("B", "B: crossfill on, SIGSTOP\n(link open, silent)"),
+    ("C", "C: crossfill on, SIGKILL\n(link dropped)"),
+]
+PRE, POST = 10.0, 15.0
+
+rows = list(csv.DictReader(open(os.path.join(RUN, "strip.csv"))))
+
+
+def f(r, k):
+    try:
+        return float(r[k])
+    except (TypeError, ValueError):
+        return None
+
+
+def last_line_before(case, t_sig):
+    """The gateway's last line to the plugin before the signal (raw log)."""
+    path = os.path.join(RUN, "raw-%s.jsonl" % case)
+    if not os.path.exists(path):
+        return None
+    ts = [json.loads(line)["t"] for line in open(path)]
+    out = [json.loads(line) for line in open(path)]
+    ts = [r["t"] for r in out if r["dir"] == "out" and r["t"] < t_sig]
+    return ts[-1] if ts else None
+
+
+plt.rcParams.update({"font.size": 10, "text.color": INK, "axes.labelcolor": INK2,
+                     "xtick.color": INK2, "ytick.color": INK2, "axes.edgecolor": GRID})
+fig, ax = plt.subplots(3, 3, figsize=(15, 8.4), sharex=True, sharey="row", facecolor=SURFACE)
+for col, (case, title) in enumerate(CASES):
+    sig = [r for r in rows if r["case"] == case and r["event"].startswith("SIG")][0]
+    t0 = float(sig["t"])
+    win = [r for r in rows if t0 - PRE <= float(r["t"]) <= t0 + POST and r["case"] == case]
+    t = [float(r["t"]) - t0 for r in win]
+    ov = [f(r, "ov") for r in win]
+    hdef = [f(r, "gps_hdef") for r in win]
+    true = [None if f(r, "true_cdi") is None else f(r, "true_cdi") * 2.5 for r in win]
+    roll = [f(r, "roll") for r in win]
+    ax[0][col].step(t, ov, where="post", color=BLUE, lw=2)
+    ax[1][col].plot(t, hdef, color=BLUE, lw=2, label="X-Plane's needle (gps_hdef_dot)")
+    ax[1][col].plot(t, true, color=ORANGE, lw=2, ls=(0, (4, 3)),
+                    label="the needle for the kit's leg, live")
+    ax[2][col].plot(t, roll, color=BLUE, lw=2)
+    ax[0][col].set_title(title, fontsize=11, loc="left", color=INK)
+    clear = next((float(r["t"]) - t0 for r in win if float(r["t"]) > t0 and f(r, "ov") == 0), None)
+    note = "flag 0 at +%.2f s" % clear if clear is not None else "flag still 1 at +%.0f s" % POST
+    last = last_line_before(case, t0)
+    if last is not None:
+        note += "\nlast line from the gateway: %.2f s before" % (t0 - last)
+    ax[0][col].text(0.98, 0.55, note, transform=ax[0][col].transAxes, ha="right", va="center",
+                    fontsize=9, color=INK2)
+    for r in range(3):
+        a = ax[r][col]
+        a.set_facecolor(SURFACE)
+        a.axvline(0, color=INK2, lw=1, ls=":")
+        a.grid(True, color=GRID, lw=0.8)
+        for s in ("top", "right"):
+            a.spines[s].set_visible(False)
+    ax[2][col].set_xlabel("s from the signal")
+ax[0][0].set_ylabel("override_gps")
+ax[0][0].set_yticks([0, 1])
+ax[0][0].set_ylim(-0.15, 1.25)
+ax[1][0].set_ylabel("needle, dots")
+ax[2][0].set_ylabel("roll, deg")
+ax[1][2].legend(loc="lower right", fontsize=8.5, frameon=False)
+fig.suptitle("XPSTEER2 on X-Plane 12, xplane-fpl-bridge 0.2.0, session 84a15579ff29 (2026-12-26): "
+             "a steering gateway dies three ways", x=0.01, ha="left", fontsize=12, color=INK)
+fig.tight_layout(rect=(0, 0, 1, 0.96))
+fig.savefig(OUT, dpi=110, facecolor=SURFACE)
+print("wrote", OUT)

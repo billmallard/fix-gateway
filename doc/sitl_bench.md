@@ -158,10 +158,32 @@ the `XPLANE_INNER` line to a bench installed before ATTX1):
 | | `ours` | `xplane` | `attitude` |
 |---|---|---|---|
 | `preferences.yaml.custom` | `GUIDANCE: true`, `MAVLINK: true`, `XPLANE_INNER: false` | all three `false` | `GUIDANCE: true`, `MAVLINK: false`, `XPLANE_INNER: true` |
-| `connections/xplane.yaml.custom` | `udp_in: 49011`, `autopilot: enabled: false` | `udp_in: 49001`, `autopilot: enabled: true` | `udp_in: 49001`, `autopilot: enabled: false` |
+| `connections/xplane.yaml.custom` | `udp_in: 49011`, `autopilot: enabled: true`, `commands: false` | `udp_in: 49001`, `autopilot: enabled: true`, `commands: true` | `udp_in: 49001`, `autopilot: enabled: false` (`commands: true`, inert) |
 | the service | the relay, SITL and the bridge running | nothing running | nothing running |
 | the Tessera's AP keys | our guidance computer | X-Plane's autopilot (the `xplane` plugin's adapter) | our guidance computer |
 | what moves the controls | ArduPlane SITL, through the clutch | X-Plane's autopilot | X-Plane's servos, flying our pitch and bank |
+| the panel's settings in X-Plane | kept in step; VS and speed from the panel only | kept in step both ways | not kept in step: the adapter is off (not yet looked at under XPSYNC1) |
+
+**The panel's settings reach X-Plane in `ours` and `xplane`** (XPSYNC1,
+fix-gateway#713). `ALTSEL`, `VSSEL`, `IASSEL`, `HEADBUG`, `NAV1CRS`, `NAV2CRS`
+and `BARO` are kept in step with X-Plane's dials by the `xplane` plugin's
+autopilot adapter. In `ours` it runs with `commands: false`: it reads no
+`APCMD`, presses no autopilot command and writes no `AP*` or `FD*` key, so
+the guidance computer keeps them. `VSSEL` and `IASSEL` go from the panel to
+X-Plane only, and X-Plane's dial is set back to the panel's value if it moves
+by itself: on the first live run X-Plane set its own VS dial to -2800 at the
+unpause, which a VS press would then have flown (Bill, 2026-12-26). Its only
+commands are the heading knob's
+steps, which move X-Plane's bug and nothing else: X-Plane's autopilot servos
+stay off. Until XPSYNC1, `ours` turned the adapter off, and the radios flew
+X-Plane's own courses. On 2026-12-25 NAV1 sat at 241 while the glass showed
+088.
+
+Switch lines installed before XPSYNC1 have no `commands:` line, and the
+service refuses to switch them (`KeyError`). `sitlbench.py upgrade` adds the
+line, as does `install` in `xplane`. A gateway from before XPSYNC1 ignores `commands:` and
+would run the whole adapter beside the guidance computer, so on such a
+gateway `ours` turns the adapter off, as it did before.
 
 **`attitude` (ATTX1; Bill, 2026-12-26).** Our guidance computer with X-Plane's
 own servos as its inner loop, at attitude level

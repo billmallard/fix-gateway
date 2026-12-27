@@ -1,0 +1,72 @@
+[
+ {
+  "key": "NAV1CRS",
+  "panel": 88,
+  "xplane_after_panel": 88.0,
+  "to_sim": true,
+  "bus_held": true,
+  "sim_knob": 120,
+  "bus_after_knob": 120.0,
+  "from_sim": true
+ },
+ {
+  "key": "NAV2CRS",
+  "panel": 94,
+  "xplane_after_panel": 94.0,
+  "to_sim": true,
+  "bus_held": true,
+  "sim_knob": 130,
+  "bus_after_knob": 130.0,
+  "from_sim": true
+ },
+ {
+  "key": "HEADBUG",
+  "panel": 114,
+  "xplane_after_panel": 114.0,
+  "to_sim": true,
+  "bus_held": true,
+  "sim_knob": 140,
+  "bus_after_knob": 140.0,
+  "from_sim": true
+ },
+ {
+  "key": "ALTSEL",
+  "panel": 9000,
+  "xplane_after_panel": 9000.0,
+  "to_sim": true,
+  "bus_held": true,
+  "sim_knob": 7000,
+  "bus_after_knob": 7000.0,
+  "from_sim": true
+ },
+ {
+  "key": "VSSEL",
+  "panel": 500,
+  "xplane_after_panel": 500.0,
+  "to_sim": true,
+  "bus_held": true,
+  "sim_knob": -300,
+  "bus_after_knob": -300.0,
+  "from_sim": true
+ },
+ {
+  "key": "IASSEL",
+  "panel": 120,
+  "xplane_after_panel": 120.0,
+  "to_sim": true,
+  "bus_held": true,
+  "sim_knob": 105,
+  "bus_after_knob": 105.0,
+  "from_sim": true
+ },
+ {
+  "key": "BARO",
+  "panel": 30.12,
+  "xplane_after_panel": 30.12,
+  "to_sim": true,
+  "bus_held": true,
+  "sim_knob": 29.82,
+  "bus_after_knob": 29.81999969482422,
+  "from_sim": true
+ }
+]

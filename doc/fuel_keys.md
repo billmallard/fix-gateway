@@ -19,7 +19,8 @@ FUELC2 minted the keys with `no_writer` in `src/fixgw/database/writers.yaml`,
 naming the row that adds each writer. FUELC3 (fix-gateway#479) added the
 `fuel` plugin (`doc/plugins/fuel.md`) as the writer of its stage 1 keys, and
 FUELC6 (fix-gateway#481) as the writer of `FUELRNG` and `FUELDEST`; both
-removed their keys' `no_writer`. FUELC4 (pyEfis#814) did the same for
+removed their keys' `no_writer`. FUELRING2 (fix-gateway#680) added
+`FUELEST` with its writer. FUELC4 (pyEfis#814) did the same for
 `FUELCMD`, whose writer is the panel module named in the register's `pyefis`
 list. The rest still name their row:
 
@@ -28,6 +29,7 @@ list. The rest still name their row:
 | FUELC3 | fix-gateway#479 | The `fuel` plugin: every stage 1 key except `FUELCMD` and `FUELREMX` | Landed |
 | FUELC4 | pyEfis#814 | `FUELCMD`, from the panel's fuel-load control (`pyefis/instruments/fuel_computer`) | Landed |
 | FUELC6 | fix-gateway#481 | `FUELRNG` and `FUELDEST`, the `fuel` plugin's stage 2 | Landed |
+| FUELRING2 | fix-gateway#680 | `FUELEST`, the basis of `FUELRNG` and `FUELDEST` | Landed |
 | FUELC8 | fix-gateway#483 | `FUELREMX`, from the `shadin` plugin | `no_writer` |
 
 A key with no writer reads its initial value, and a key with a `tol` goes
@@ -52,12 +54,17 @@ install its keys read the same way until it is turned on.
 
 ## Stage 2
 
-Ratified with stage 1 and built after it (brief section 6).
+Ratified with stage 1 and built after it (brief section 6). FUELRING2
+(pyEfis `docs/fuel_range_rings.md` sections 1.4 and 7, ratified by Bill
+2026-12-24) changed what `FUELRNG` and `FUELDEST` charge each mile: the fuel
+per nm of the basis `FUELEST` names, not this instant's `FUELFT / GS`, which
+read up to 29 gal low in a climb (brief section 6).
 
 | Key | Type | Units | Range | Initial | tol (ms) | Writer | Meaning |
 |---|---|---|---|---|---|---|---|
-| `FUELRNG` | float | nM | 0.0 to 9999.9 | 0.0 | 2000 | fuel plugin (FUELC6) | Range at the current flow and groundspeed: `ENDUR / 3600 * GS`. It inherits the flags of `FUELREM`, `FUELFT` and `GS`. |
-| `FUELDEST` | float | gal | -999.9 to 999.9 | 0.0 | 2000 | fuel plugin (FUELC6) | Fuel remaining at the destination: `FUELREM - FUELFT * FPLDESTETE / 3600`. `fail` with no active plan. It inherits the flags of every input. |
+| `FUELEST` | int | - | 0 to 15 | 8 | 2000 | fuel plugin (FUELRING2) | Basis bitfield, exactly one bit set: `0x01` SETTLED (from the last 2 min of settled flight), `0x02` HELD (a settled basis, held while not settled), `0x04` PLANNED (the configured cruise numbers, before the first settle), `0x08` NO BASIS. |
+| `FUELRNG` | float | nM | 0.0 to 9999.9 | 0.0 | 2000 | fuel plugin (FUELC6) | Range: `FUELREM` over the basis's fuel per nm. `fail` with NO BASIS. It inherits the flags of `FUELREM` and `FUELFT`, and on a PLANNED basis those of `GS` and `TAS`. |
+| `FUELDEST` | float | gal | -999.9 to 999.9 | 0.0 | 2000 | fuel plugin (FUELC6) | Fuel remaining at the destination: `FUELREM - FPLDESTDIS *` the basis's fuel per nm. `fail` with no active plan, in `VECTORS` and with NO BASIS. It inherits the flags of every input. |
 
 ## FUELMM4: the disagreement with the tanks, for CAS
 
@@ -89,6 +96,8 @@ revisit any of them:
   keys, turns them `old` when the plugin stops. `FUELCMD`, `FUELCMDACK` and
   `FUELMSG` are events and carry 0, as `FPLCMD`, `FPLCMDACK` and `FPLMSG` do.
 - **`FUELSTAT` 0 to 7**: the three bits the block defines.
+- **`FUELEST` 0 to 15, initial 8** (FUELRING2): the four bits, and NO BASIS
+  until the plugin first writes it.
 - **`FUELCMDACK`** carries `FPLCMDACK`'s 32-bit range.
 - **`FUELRNG` 0.0 to 9999.9 nM**, the range of `FPLREMDIS`.
 - **`FUELDEST` -999.9 to 999.9 gal**, signed as the block says, with
