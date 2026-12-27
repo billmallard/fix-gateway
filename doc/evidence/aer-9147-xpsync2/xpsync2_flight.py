@@ -126,12 +126,22 @@ class Sync(Flight):
         return {k: v.get(k) for k in ("servos", "ov_fd", "ov_fd_p", "ov_fd_r", "hmode", "amode",
                                       "ap_mode", "fd_mode")}
 
+    def engaged(self, step):
+        """A step is judged only with our autopilot flying. s2 (2026-12-27): a
+        restart of the bench's own fixgw cleared the override (its standing
+        xplane_inner does that at start) and X-Plane's servos went off; the
+        airplane then flew by itself."""
+        v = self.sim.get()
+        if self.bus.get("APENG") != "True" or v.get("servos", 0) < 0.5 or v.get("ov_fd", 0) < 0.5:
+            raise Abort("%s: our autopilot is not flying: %s %s" % (step, self.state(), self.modes()))
+
     def watch(self, secs, ref_alt, ref_hdg, until=None):
         """Worst deviations over ``secs`` (or until ``until()``)."""
         w = {"most_bank": 0.0, "alt_lo": 0.0, "alt_hi": 0.0, "vs_lo": 0.0, "vs_hi": 0.0,
              "hdg_dev": 0.0}
         end = time.time() + secs
         while time.time() < end:
+            self.engaged(self.sim.tag.get("step", "?"))
             v = self.v()
             w["most_bank"] = max(w["most_bank"], abs(v.get("roll", 0.0)))
             da = v.get("alt", ref_alt) - ref_alt
@@ -147,6 +157,7 @@ class Sync(Flight):
 
     def level(self):
         self.tag("level")
+        self.engaged("level")
         v0 = self.v()
         alt0, hdg0 = v0.get("alt", 0.0), v0.get("hdg_mag", 0.0)
         before = self.modes()
@@ -169,6 +180,7 @@ class Sync(Flight):
 
     def turn(self):
         self.tag("turn")
+        self.engaged("turn")
         v0 = self.v()
         alt0 = v0.get("alt", 0.0)
         h0 = self.val("HEAD", float)
