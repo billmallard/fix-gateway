@@ -50,12 +50,17 @@ KNOWN_FAILURES = {
     ),
     ("speed", "sitl"): (
         dict(segment="ALT at idle",
-             checks=("IAS never more than",),
-             why="SITL's plane loses about 16 kt in 4 s from its 42 kt cruise with the lever "
-                 "at idle (0.2 g), and ArduPlane takes about 3 s to pitch into the descent "
-                 "the protection asks for within 1 s, so the speed dips to 25-26 kt, about "
-                 "10 kt under the 35.3 kt minimum, and is back above it within about 11 s "
-                 "(FGCSPD, AER-8762). A GA airplane at an L/D of 10 slows at 0.1 g"),
+             checks=("IAS never more than", "IAS within", "no AP MISTRACK",
+                     "the autopilot engaged throughout"),
+             why="SITL's plane cannot hold its 35.3 kt minimum at idle within ArduPlane's "
+                 "-20 deg pitch limit: nose on the limit it glides at 28 kt and 970 fpm, "
+                 "and 36 kt takes about -37 deg. The cut dips it to 25-26 kt (0.2 g; a GA "
+                 "airplane at an L/D of 10 slows at 0.1 g). Then one of two: the pitch "
+                 "sits past the guidance computer's 20 deg envelope for 2 s, AP LIMIT "
+                 "disconnects, and ArduPlane's own mode dives the speed back (most runs; "
+                 "FGCSPD's recovery, AER-8762); or it stays inside, the autopilot holds 28 "
+                 "kt, and ArduPlane's altitude target falls behind the VS ramp, an ALT "
+                 "mistrack (2 of 45 CI runs, 2026-12-25 and 26, AER-9089)"),
     ),
 }
 

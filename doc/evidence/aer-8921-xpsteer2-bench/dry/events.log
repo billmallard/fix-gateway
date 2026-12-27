@@ -1,0 +1,33 @@
+2026-12-26T18:25:08Z start pid 2823127 args {"dir": "/home/pyefis/bench-scratch/aer8921/dryrun", "fgw": "/home/pyefis/bench-scratch/aer8921/fgw", "xp": "127.0.0.1", "xp_port": 49000, "rref_port": 49097, "gw_port": 3598, "bench_port": 3490, "bench": false, "throttle": false, "dry": true}
+2026-12-26T18:25:08Z CMND sim/autopilot/servos_on
+2026-12-26T18:25:08Z CMND sim/autopilot/heading_sync
+2026-12-26T18:25:09Z CMND sim/autopilot/heading
+2026-12-26T18:25:09Z CMND sim/autopilot/altitude_hold
+2026-12-26T18:25:09Z STEP PASS ready: bench gateway off the needle and the bridge, X-Plane coupled HDG/ALT, HSI on GPS {"bench_now": {}, "ov": 0.0, "servos": 1.0, "hsi_source": 2.0}
+2026-12-26T18:25:17Z STEP PASS GO: flying {"ias": 110.0, "roll": 0.0}
+2026-12-26T18:25:17Z GATEWAY A pid 2823148 crossfill False
+2026-12-26T18:25:18Z LEG through 34.47737 -119.70336, true course 300.0, mag 312.0
+2026-12-26T18:25:18Z CMND sim/autopilot/NAV
+2026-12-26T18:25:28Z STEP PASS A: steering, NAV on our needle {"captured": true, "nav_status": 2.0, "ov": 1.0, "gps_hdef": 0.7505000233650208, "written_cdi": 0.3000064658557957, "roll": 0.0}
+2026-12-26T18:25:28Z EVENT A SIGKILL
+2026-12-26T18:25:43Z STEP PASS A: crossfill off, SIGKILL: override_gps stays 1 (the residual) {"cleared_after_s": null, "ov": 1.0, "gps_hdef": 0.7505000233650208, "nav_status": 2.0, "roll": 0.0}
+2026-12-26T18:25:43Z GATEWAY A pid 2823148 gone, rc -9
+2026-12-26T18:25:43Z EVENT A kit wrote override_gps 0
+2026-12-26T18:25:43Z GATEWAY B pid 2823263 crossfill True
+2026-12-26T18:25:44Z LEG through 34.48421 -119.71773, true course 300.0, mag 312.0
+2026-12-26T18:25:55Z STEP PASS B: steering, NAV on our needle {"captured": true, "nav_status": 2.0, "ov": 1.0, "gps_hdef": 0.75, "written_cdi": 0.2998373375439516, "roll": 0.0}
+2026-12-26T18:25:55Z STEP PASS B: the plugin offers the watchdog and hears hb steer 1 {"plugin": "0.2.0-fake", "watchdog_ms": 2000}
+2026-12-26T18:25:56Z EVENT B SIGSTOP
+2026-12-26T18:25:58Z EVENT B override_gps 0
+2026-12-26T18:26:11Z STEP PASS B: SIGSTOP: override_gps 0 within 2.5 s {"cleared_after_s": 1.66, "ov": 0.0, "gps_hdef": 0.7494999766349792, "nav_status": 2.0, "roll": 0.0}
+2026-12-26T18:26:11Z GATEWAY B pid 2823263 gone, rc -9
+2026-12-26T18:26:11Z GATEWAY C pid 2823384 crossfill True
+2026-12-26T18:26:12Z LEG through 34.49132 -119.73268, true course 300.0, mag 312.0
+2026-12-26T18:26:23Z STEP PASS C: steering, NAV on our needle {"captured": true, "nav_status": 2.0, "ov": 1.0, "gps_hdef": 0.75, "written_cdi": 0.3000813573011853, "roll": 0.0}
+2026-12-26T18:26:23Z STEP PASS C: the plugin offers the watchdog and hears hb steer 1 {"plugin": "0.2.0-fake", "watchdog_ms": 2000}
+2026-12-26T18:26:24Z EVENT C SIGKILL
+2026-12-26T18:26:24Z EVENT C override_gps 0
+2026-12-26T18:26:39Z STEP PASS C: SIGKILL: override_gps 0 within 1.0 s {"cleared_after_s": 0.1, "ov": 0.0, "gps_hdef": 0.750249981880188, "nav_status": 2.0, "roll": 0.0}
+2026-12-26T18:26:39Z GATEWAY C pid 2823384 gone, rc -9
+2026-12-26T18:26:39Z CMND sim/autopilot/heading
+2026-12-26T18:26:39Z done

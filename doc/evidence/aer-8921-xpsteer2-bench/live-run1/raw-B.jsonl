@@ -1,0 +1,26 @@
+{"t": 1798309720.388, "dir": "in", "line": "{\"type\":\"hello\",\"proto\":1,\"plugin\":\"0.2.0\",\"xplane\":12441,\"xplm\":440,\"aircraft\":\"Cirrus SR22.acf\",\"api\":true,\"device0\":{\"save_len\":37,\"count\":[0,0,0,0]},\"settle_ms\":4000,\"watchdog_ms\":2000}"}
+{"t": 1798309720.389, "dir": "in", "line": "{\"type\":\"plan\",\"gen\":0,\"reason\":\"connect\",\"device\":0,\"plan\":\"I\\n1100 Version\\nCYCLE 2611 \\nNUMENR 0 \\n\",\"entries\":{\"primary\":[],\"approach\":[]},\"dest\":{\"primary\":0,\"approach\":0}}"}
+{"t": 1798309720.389, "dir": "in", "line": "{\"type\":\"active\",\"dest\":[0,0,0,0],\"count\":[0,0,0,0]}"}
+{"t": 1798309720.389, "dir": "out", "line": "{\"op\": \"hb\", \"steer\": 0}"}
+{"t": 1798309720.99, "dir": "out", "line": "{\"op\": \"hb\", \"steer\": 1}"}
+{"t": 1798309721.458, "dir": "in", "line": "{\"type\":\"hb\",\"seq\":9}"}
+{"t": 1798309722.059, "dir": "out", "line": "{\"op\": \"hb\", \"steer\": 1}"}
+{"t": 1798309722.513, "dir": "in", "line": "{\"type\":\"hb\",\"seq\":10}"}
+{"t": 1798309723.113, "dir": "out", "line": "{\"op\": \"hb\", \"steer\": 1}"}
+{"t": 1798309723.602, "dir": "in", "line": "{\"type\":\"hb\",\"seq\":11}"}
+{"t": 1798309724.203, "dir": "out", "line": "{\"op\": \"hb\", \"steer\": 1}"}
+{"t": 1798309724.701, "dir": "in", "line": "{\"type\":\"hb\",\"seq\":12}"}
+{"t": 1798309725.302, "dir": "out", "line": "{\"op\": \"hb\", \"steer\": 1}"}
+{"t": 1798309725.753, "dir": "in", "line": "{\"type\":\"hb\",\"seq\":13}"}
+{"t": 1798309726.353, "dir": "out", "line": "{\"op\": \"hb\", \"steer\": 1}"}
+{"t": 1798309726.829, "dir": "in", "line": "{\"type\":\"hb\",\"seq\":14}"}
+{"t": 1798309727.43, "dir": "out", "line": "{\"op\": \"hb\", \"steer\": 1}"}
+{"t": 1798309727.915, "dir": "in", "line": "{\"type\":\"hb\",\"seq\":15}"}
+{"t": 1798309728.516, "dir": "out", "line": "{\"op\": \"hb\", \"steer\": 1}"}
+{"t": 1798309728.999, "dir": "in", "line": "{\"type\":\"hb\",\"seq\":16}"}
+{"t": 1798309729.6, "dir": "out", "line": "{\"op\": \"hb\", \"steer\": 1}"}
+{"t": 1798309730.059, "dir": "in", "line": "{\"type\":\"hb\",\"seq\":17}"}
+{"t": 1798309730.66, "dir": "out", "line": "{\"op\": \"hb\", \"steer\": 1}"}
+{"t": 1798309731.141, "dir": "in", "line": "{\"type\":\"hb\",\"seq\":18}"}
+{"t": 1798309731.743, "dir": "out", "line": "{\"op\": \"hb\", \"steer\": 1}"}
+{"t": 1798309732.219, "dir": "in", "line": "{\"type\":\"hb\",\"seq\":19}"}

@@ -175,6 +175,9 @@ class InnerLoop(Interface):
 
     NAME = "mavlink"
     CAPS = ("HDG", "TRK", "ALT", "VS")
+    # The guidance computer's capture starts on this (ATTLAW1): ArduPlane's
+    # lag behind a moving altitude target, AFC8b's SR22 under SITL.
+    CAPTURE_LAG_S = 5.8
 
     def __init__(self, parent, config=None, clock=time.monotonic):
         self.parent = parent

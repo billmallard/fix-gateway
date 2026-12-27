@@ -1,0 +1,29 @@
+# @XP@, @CROSSFILL@ and @RAWLOG@ are filled in by attw.py for each case.
+# Only the crossfill link matters here: no sensor rows, every adapter but
+# ap_off off.
+xplane:
+  load: XPLANE
+  module: fixgw.plugins.xplane
+  ipaddress: @XP@
+  udp_in: 49123
+  udp_out: 49000
+  send_interval: 0.1
+  rref_resubscribe: 5.0
+  dataref_hz: 10
+  datarefs:
+    IAS: sim/flightmodel/position/indicated_airspeed
+  autopilot:
+    enabled: false
+  adf:
+    enabled: false
+  com:
+    enabled: false
+  nav:
+    enabled: false
+  xpdr:
+    enabled: false
+  audio:
+    enabled: false
+  crossfill:
+    enabled: @CROSSFILL@
+    raw_log: @RAWLOG@

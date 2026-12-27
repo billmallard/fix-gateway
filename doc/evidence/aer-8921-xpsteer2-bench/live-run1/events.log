@@ -1,0 +1,47 @@
+2026-12-26T18:27:55Z start pid 2823623 args {"dir": "/home/pyefis/bench-scratch/aer8921", "fgw": "/home/pyefis/bench-scratch/aer8921/fgw", "xp": "10.110.10.167", "xp_port": 49000, "rref_port": 49097, "gw_port": 3598, "bench_port": 3490, "bench": true, "throttle": true, "dry": false}
+2026-12-26T18:27:56Z bench initial {"GPSSRC": "0", "NAVSRC": "0.0", "XFILL": "2", "FPLSTATE": "3"}
+2026-12-26T18:27:56Z bench write GPSSRC 1 @wGPSSRC;1;00000
+2026-12-26T18:27:56Z bench write XFILL 0 @wXFILL;0;00000
+2026-12-26T18:27:56Z bench write NAVSRC 2 @wNAVSRC;2.0;00000
+2026-12-26T18:27:56Z CMND sim/autopilot/servos_on
+2026-12-26T18:27:56Z CMND sim/autopilot/heading_sync
+2026-12-26T18:27:56Z CMND sim/autopilot/heading
+2026-12-26T18:27:56Z CMND sim/autopilot/altitude_hold
+2026-12-26T18:27:56Z STEP PASS ready: bench gateway off the needle and the bridge, X-Plane coupled HDG/ALT, HSI on GPS {"bench_now": {"GPSSRC": "1", "XFILL": "0", "NAVSRC": "2.0"}, "ov": 0.0, "servos": 1.0, "hsi_source": 2.0}
+2026-12-26T18:27:56Z waiting for GO
+2026-12-26T18:28:00Z bench run: xps2.py 2823623
+2026-12-26T18:28:12Z STEP PASS GO: flying {"ias": 122.24905395507812, "roll": -0.38151976466178894}
+2026-12-26T18:28:12Z GATEWAY A pid 2824008 crossfill False
+2026-12-26T18:28:13Z LEG through 34.30608 -119.48799, true course 84.8, mag 73.2
+2026-12-26T18:28:14Z CMND sim/autopilot/NAV
+2026-12-26T18:28:24Z STEP PASS A: steering, NAV on our needle {"captured": true, "nav_status": 2.0, "ov": 1.0, "gps_hdef": 0.6412500143051147, "written_cdi": 0.25646933780720554, "roll": 2.9254884719848633}
+2026-12-26T18:28:24Z EVENT A SIGKILL
+2026-12-26T18:28:39Z STEP PASS A: crossfill off, SIGKILL: override_gps stays 1 (the residual) {"cleared_after_s": null, "ov": 1.0, "gps_hdef": 0.6412500143051147, "nav_status": 2.0, "roll": 0.03882256895303726}
+2026-12-26T18:28:39Z GATEWAY A pid 2824008 gone, rc -9
+2026-12-26T18:28:39Z EVENT A kit wrote override_gps 0
+2026-12-26T18:28:39Z GATEWAY B pid 2824402 crossfill True
+2026-12-26T18:28:40Z LEG through 34.30386 -119.46982, true course 103.2, mag 91.6
+2026-12-26T18:28:40Z CMND sim/autopilot/NAV
+2026-12-26T18:28:51Z STEP PASS B: steering, NAV on our needle {"captured": true, "nav_status": 2.0, "ov": 1.0, "gps_hdef": 0.628000020980835, "written_cdi": 0.2489037195239605, "roll": 2.328218936920166}
+2026-12-26T18:28:51Z STEP PASS B: the plugin offers the watchdog and hears hb steer 1 {"plugin": "0.2.0", "watchdog_ms": 2000}
+2026-12-26T18:28:52Z EVENT B SIGSTOP
+2026-12-26T18:28:53Z EVENT B override_gps 0
+2026-12-26T18:29:07Z STEP PASS B: SIGSTOP: override_gps 0 within 2.5 s {"cleared_after_s": 1.25, "ov": 0.0, "gps_hdef": -0.0, "nav_status": 0.0, "roll": 0.018590759485960007}
+2026-12-26T18:29:07Z GATEWAY B pid 2824402 gone, rc -9
+2026-12-26T18:29:07Z GATEWAY C pid 2825024 crossfill True
+2026-12-26T18:29:08Z LEG through 34.29593 -119.44973, true course 118.4, mag 106.8
+2026-12-26T18:29:08Z CMND sim/autopilot/NAV
+2026-12-26T18:29:18Z STEP PASS C: steering, NAV on our needle {"captured": true, "nav_status": 2.0, "ov": 1.0, "gps_hdef": 0.6215000152587891, "written_cdi": 0.24613339379527954, "roll": 2.264604091644287}
+2026-12-26T18:29:18Z STEP PASS C: the plugin offers the watchdog and hears hb steer 1 {"plugin": "0.2.0", "watchdog_ms": 2000}
+2026-12-26T18:29:20Z EVENT C SIGKILL
+2026-12-26T18:29:20Z EVENT C override_gps 0
+2026-12-26T18:29:35Z STEP PASS C: SIGKILL: override_gps 0 within 1.0 s {"cleared_after_s": 0.05, "ov": 0.0, "gps_hdef": -0.0, "nav_status": 0.0, "roll": 0.00835167896002531}
+2026-12-26T18:29:35Z GATEWAY C pid 2825024 gone, rc -9
+2026-12-26T18:29:35Z done
+2026-12-26T18:29:53Z bench down: bench GPSSRC back to 0: @wGPSSRC;0;00000
+2026-12-26T18:29:55Z bench down: bench NAVSRC back to 0.0: @wNAVSRC;0.0;00000
+2026-12-26T18:30:05Z bench down: bench XFILL back to 2: @wXFILL;2;00000
+2026-12-26T18:30:07Z bench down: bench now @rGPSSRC;0;00000
+2026-12-26T18:30:09Z bench down: bench now @rNAVSRC;0.0;00000
+2026-12-26T18:30:11Z bench down: bench now @rXFILL;2;00000
+2026-12-26T18:30:11Z bench down: done

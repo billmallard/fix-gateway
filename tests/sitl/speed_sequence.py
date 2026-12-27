@@ -19,7 +19,8 @@ sequence fits ArduPlane SITL's small plane and the stand-in.
    1) within ``SLOW_S``, and the protection holding (``APMSG`` "Min speed")
    by then; for ``HOLD_S`` after, IAS never more than ``DIP_KT`` under the
    minimum, and within ``SETTLE_KT`` of it at the end; the FMA still ``VS``;
-   no ``AP MISTRACK``. Then cruise power and ``ALT``.
+   no ``AP MISTRACK``; the autopilot engaged throughout. Then cruise power
+   and ``ALT``.
 3. **ALT hold at idle (engine out).** ``ALT``, then the lever to 0. The same
    checks over ``GLIDE_HOLD_S``, in ``ALT``, and the altitude given up: at least ``GLIDE_FT`` below
    the altitude held, with ``APALTREF`` unchanged.
@@ -51,16 +52,18 @@ ENGAGE_S = 3.0
 CRUISE_S = 20.0         # level at the harness's lever, to measure the cruise IAS
 MARGIN_KT = 6.5         # the minimum speed this far under the cruise IAS.
                         # SITL's plane stalls at about 25 kt and glides at idle
-                        # at no more than about 36 kt (nose at ArduPlane's -20
-                        # deg limit). At 8 kt under its 42 kt cruise the 8 kt
-                        # dip of an idle cut reached the stall in one CI run in
-                        # four; at 6.5 the minimum (35.3) clears both ends
+                        # at 28 kt with its nose at ArduPlane's -20 deg limit;
+                        # 36 kt takes about -37 deg, past the guidance
+                        # computer's 20 deg envelope (AER-9089). At 8 kt under
+                        # its 42 kt cruise the 8 kt dip of an idle cut reached
+                        # the stall in one CI run in four
 CLIMB_LOW_PCT = 25.0    # the lever for a climb it cannot hold (at 15% the cut
                         # alone dipped SITL's plane 11 kt in 4 s)
 CLIMB_FPM = 800
 SLOW_S = 120.0          # to slow into the caution and be held
 HOLD_S = 90.0           # the protection holding, in VS
-GLIDE_HOLD_S = 45.0     # and in ALT at idle, where SITL's plane loses 1,400 ft
+GLIDE_HOLD_S = 45.0     # and in ALT at idle, where SITL's plane loses 700 ft
+                        # coupled (1,400 ft once AP LIMIT hands it to ArduPlane)
 DIP_KT = 5.0            # IAS never more than this under the minimum while held:
                         # the caution band's width. SITL's plane loses 12 kt in
                         # 3 s on a lever cut, and ArduPlane's pitch response
@@ -222,11 +225,16 @@ class Sequence:
             return None
         worst = [self.r("IAS")]
         mistrack = []
+        off = []
 
         def watch():
             worst[0] = min(worst[0], self.r("IAS"))
             if self.r("APMISTRK") and not mistrack:
                 mistrack.append(self.r("APMSG"))
+            # A disconnect leaves the FMA as it was and hands the airplane to
+            # the inner loop's own mode: the checks after it judge that mode
+            if self.r("APENG") is not True and not off:
+                off.append(self.r("APMSG"))
 
         alt0 = self.r("ALT")
         self.hold(hold_s, watch)
@@ -239,6 +247,7 @@ class Sequence:
         self.check("%s: the FMA still %s" % (name, mode), self.r("APVERT") == mode,
                    APVERT=self.r("APVERT"))
         self.check("%s: no AP MISTRACK" % name, not mistrack, APMSG=mistrack[:1])
+        self.check("%s: the autopilot engaged throughout" % name, not off, APMSG=off[:1])
         return alt0
 
     def vs_low_power(self):
