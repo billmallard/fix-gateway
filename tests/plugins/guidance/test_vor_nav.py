@@ -223,13 +223,57 @@ def test_a_flag_is_flown_through_for_2_s_away_from_the_station_60_s_near_it():
     assert st.update(5.1, 0.0, None, 1, "no signal") == "no signal"
 
 
+def flicker(st, t0, dev, tf, until, flag_s=1.5, good_s=0.2, dt=0.1):
+    """A flag on for flag_s, good for good_s, again and again from t0, the
+    needle at dev: the time NAV is lost, or None by ``until``."""
+    t = t0
+    while t < until:
+        end = t + flag_s
+        while t < end:
+            if st.update(t, 0.0, None, tf, "no signal"):
+                return t
+            t += dt
+        end = t + good_s
+        while t < end:
+            st.update(t, 0.0, dev, tf, None)
+            t += dt
+    return None
+
+
+@pytest.mark.parametrize("dev, tf, by", [
+    (4.0, 1, 4.0),          # TO, off centre: a lost signal, 2 s
+    (6.0, 2, 4.0),          # FROM: 2 s
+    (0.5, 1, 61.0),         # TO, centred: the cone's 60 s, from the first flag
+])
+def test_a_flickering_flag_is_lost_on_the_clock_of_its_first_flag(dev, tf, by):
+    """Safety and Compliance, AER-9200: a flag good for one cycle in every
+    2 s once beat both limits; it was never lost, held on the bare course."""
+    st = Station()
+    for i in range(30):
+        st.update(0.1 * i, 0.0, dev, tf, None)
+    lost = flicker(st, 3.0, dev, tf, until=400.0)
+    assert lost is not None and lost - 3.0 <= by
+
+
+def test_the_flag_clock_starts_again_only_after_3_s_of_good_signal():
+    st = Station()
+    for i in range(30):
+        st.update(0.1 * i, 0.0, 4.0, 1, None)
+    assert st.update(3.0, 0.0, None, 1, "x") is None
+    assert st.update(4.5, 0.0, None, 1, "x") is None
+    for i in range(36):         # 3.5 s good: the clock is cleared
+        st.update(4.6 + 0.1 * i, 0.0, 4.0, 1, None)
+    assert st.update(8.2, 0.0, None, 1, "x") is None
+    assert st.update(10.0, 0.0, None, 1, "x") is None
+    assert st.update(10.3, 0.0, None, 1, "x") == "x"
+
+
 # --------------------------------------------------------------------------
 # The first step: the true reason, never the GPS plan
 # --------------------------------------------------------------------------
 @pytest.mark.parametrize("override, why", [
     ({"NAVTYPE": 2}, "NAV refused: NAV1 is a localizer, no approach mode"),
     ({"NAVTYPE": 0}, "NAV refused: no VOR on NAV1"),
-    ({"NAVSUPP": 1}, "NAV refused: NAV1 is a supplemental receiver"),
     ({"CDIV": 0}, "NAV refused: no NAV1 signal"),
     ({"TOFROM": 0}, "NAV refused: no NAV1 signal"),
 ])
@@ -334,6 +378,58 @@ def test_a_flag_away_from_the_station_drops_to_rol_after_2_s(vor_flight):
     f.step(1.0)
     assert f.r("APLAT") == "ROL"
     assert f.r("APMSG") == "NAV lost: no NAV1 signal"
+
+
+def test_a_flickering_flag_drops_vor_to_rol_through_the_guidance_computer(vor_flight):
+    """Safety and Compliance, AER-9200: off centre, a flag on 1.5 s and off
+    0.2 s is NAV lost by 4 s after the first flag, said on APMSG, ROL shown;
+    while flown through it is said as flagged."""
+    f = vor_flight(x=-0.7, heading=30.0)
+    f.engage()
+    f.nav()
+    f.step(1.0)
+    t0, said, lost = f.il.t, set(), None
+    while f.il.t - t0 < 20.0 and lost is None:
+        for value, secs in ((0, 1.5), (1, 0.2)):
+            f.override["CDIV"] = value
+            for _ in range(int(round(secs / 0.1))):
+                f.step()
+                said.add(f.r("APMSG"))
+                if f.r("APLAT") == "ROL":
+                    lost = f.il.t
+                    break
+            if lost is not None:
+                break
+    assert lost is not None and lost - t0 <= 4.0
+    assert f.r("APMSG") == "NAV lost: no NAV1 signal"
+    assert "NAV1 flagged: holding course" in said
+
+
+def test_a_flag_flown_through_is_said_and_cleared_when_good(vor_flight):
+    f = vor_flight(x=0.02)
+    f.engage()
+    f.nav()
+    f.step(5.0)
+    f.override["CDIV"] = 0
+    f.step(1.0)
+    assert f.r("APLAT") == "VOR"
+    assert f.r("APMSG") == "NAV1 flagged: holding course"
+    del f.override["CDIV"]
+    f.step(1.0)
+    assert f.r("APMSG") == ""
+    assert f.r("APLAT") == "VOR"
+
+
+def test_a_supplemental_receiver_is_coupled_and_said(vor_flight):
+    """Bill, AER-6245: no adapter refuses coupling on NAVSUPP 1; until
+    SDRVOR4's caution exists the press says so."""
+    f = vor_flight(x=0.05, heading=0.0)
+    f.override["NAVSUPP"] = 1
+    f.engage()
+    f.press("NAV")
+    f.step(0.3)
+    assert f.r("APMSG") == "NAV1 is supplemental: not a certified receiver"
+    f.until(lambda: f.r("APLAT") == "VOR", 2.0, "VOR shown")
 
 
 def test_a_flag_under_2_s_is_flown_through(vor_flight):

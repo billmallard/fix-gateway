@@ -16,8 +16,10 @@ once it is steady on the other side:
 - **The cone is cued** while TO by the needle moving faster than
   ``cone_rate`` deg/s, or by its time to go, deviation / rate, under
   ``TO_GO_S`` while it grows: parallel to the course a fixed cross-track
-  is a deviation that grows as 1 / distance, so the time to go is the time
-  to the station, whatever the cross-track. TO/FROM changing cues it too.
+  is a deviation that grows as 1 / distance, so on a track parallel to the
+  course the time to go is the time to the station, whatever the
+  cross-track. (It also fires on a capture overshoot, where holding the
+  course is benign: AERO's review, AER-9199.) TO/FROM changing cues it too.
 - **The hold ends** once neither cue has held for ``settle_s`` with the
   signal good, or ``cone_s`` after it began, or after TO/FROM changed.
 - **After a passage** (TO/FROM changed) the law's gain grows from 0 with the
@@ -28,8 +30,11 @@ once it is steady on the other side:
   the angular law steepens toward the station and keeps the needle so near
   the centre that neither cue may come before the cone, and with no DME
   nothing else tells the cone from a lost signal there. Any other flag is
-  flown through for ``grace_s``, the 2 s a GPS key's tol allows. Past that
-  it is NAV lost, as on a GPS: never a held stale course.
+  flown through for ``grace_s``, the 2 s a GPS key's tol allows. The flag's
+  clock starts again only after the signal has stayed good for ``settle_s``:
+  a flag that flickers, good for a cycle in every 2 s, runs on the clock of
+  its first flag and is lost on time (Safety and Compliance, AER-9200). Past
+  that it is NAV lost, as on a GPS: never a held stale course.
 
 No bus and no clock: ``update`` is given the time.
 """
@@ -62,7 +67,8 @@ class Station:
         self.hold = None                    # when the hold began
         self.near = False                   # the hold was cued by the station
         self.calm = None                    # since when the needle is steady
-        self.flag_at = None
+        self.flag_at = None                 # when the flag's clock started
+        self.good_at = None                 # since when the signal is good
         self.dev = None                     # the last good deviation, deg
         self.passed = None                  # when TO/FROM last changed
 
@@ -91,6 +97,7 @@ class Station:
         if flag:
             self.seen.clear()
             self.calm = None
+            self.good_at = None
             if self.flag_at is None:
                 self.flag_at = now
             if self.hold is None:
@@ -98,9 +105,14 @@ class Station:
                 self.near = (self.tf == 1 and self.dev is not None
                              and abs(self.dev) <= CENTRED_DEG)
             if self.near:
-                return flag if now - self.hold > self.cone_s else None
+                # From the hold or the flag's clock, whichever began first: a
+                # flicker that outlives one hold never starts a fresh cone_s.
+                return flag if now - min(self.hold, self.flag_at) > self.cone_s else None
             return flag if now - self.flag_at > self.grace_s else None
-        self.flag_at = None
+        if self.good_at is None:
+            self.good_at = now
+        if self.flag_at is not None and now - self.good_at >= self.settle_s:
+            self.flag_at = None
         if self.crs is None or abs(laws.wrap180(crs - self.crs)) > 0.5:
             self.seen.clear()       # a new course: a new needle
         self.crs, self.dev = crs, dev

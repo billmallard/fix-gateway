@@ -170,35 +170,55 @@ scale, positive with the course to the right), `CDIV`, `TOFROM` and
   course made true with `MAGVAR`. The inner loop flies it as a course over
   ground, so the wind correction is its own. One degree is a smaller
   cross-track nearer the station, so the law is gentle far out and steep
-  near it: at 130 kt its time constant is 20 s, the GPS law's, at about
-  2.2 nm, and shorter inside. The station passage below takes over there.
+  near it: its time constant is distance / (3 x GS), 20 s, the GPS law's, at
+  about 2.2 nm at 130 kt (2.5 nm at 150 kt), and shorter inside. The station
+  passage below takes over there. CDI saturates at 10 deg, so the law asks
+  30 deg at most and the 45 deg clamp never binds.
 - **Engage and arm.** Pressed within 1 deg of the course, or with the needle
   off its peg (under 0.95 of full scale) and the law's intercept no steeper
   than the one the airplane flies, closing, NAV engages at once; elsewhere it
-  arms over ROL, HDG or LVL (`APLATARM` `VOR`) and captures there.
+  arms over ROL, HDG or LVL (`APLATARM` `VOR`) and captures there. The
+  capture is bumpless (no step in the track asked), but with no DME it has no
+  turn lead: a cut steeper than 45 deg inside about 4 nm overshoots, about
+  0.24 nm for a perpendicular cut at 4 nm (AERO's review, AER-9199), and then
+  tracks.
 - **Station passage** (`station.py`). Near the station the needle swings and,
   in the cone, means nothing, so NAV holds the course over ground. The hold
   starts while TO when the needle moves faster than 0.5 deg/s, when its time
-  to go (deviation over its rate, while growing) is under 20 s, when TO/FROM
+  to go (deviation over its rate, while growing; the time to the station on a
+  track parallel to the course, and a brief benign hold on a capture
+  overshoot) is under 20 s, when TO/FROM
   changes, or when a flag comes with the needle inside quarter scale (the
   angular law keeps the needle so near the centre that no other cue may come
   first). It ends when none of those has held for 3 s with the signal good,
   or `vor_cone_s` after it began. After a TO/FROM change the gain grows from
   0 as time since / 20 s: outbound the distance is about GS x that time, so
-  the time constant stays at 20 s until the full gain is reached.
+  the time constant stays at 20 s until the full gain is reached. The hold
+  flies the live `COURSE`, so turning the OBS during it turns the airplane:
+  that is how the outbound course is set at station passage.
 - **Loss.** A flag (`CDIV` not 1, `TOFROM` 0, `CDI` invalid) is flown through
   in a hold up to `vor_cone_s` from its start, and elsewhere for 2 s, the tol
-  of a GPS key; past that `VOR` drops to `ROL` as `GPS` does. A changed
-  source, a retuned radio, a localizer or no `COURSE` drop it at once.
-  **Without DME, a lost signal on the TO side with the needle centred cannot
-  be told from the cone**: that course is held for up to `vor_cone_s` before
-  NAV is lost. ROL would hold the same track; the difference is that the
-  message comes up to 60 s later. A safety cue for review.
+  of a GPS key; past that `VOR` drops to `ROL` as `GPS` does. The flag's clock
+  starts again only after the signal has been good for 3 s, so a flag that
+  flickers is lost on the clock of its first flag (Safety and Compliance,
+  AER-9200: one good cycle in every 2 s had defeated both limits). While a
+  flag is flown through, `APMSG` says "NAV<n> flagged: holding course" from
+  its start; it clears when the signal is good again, and "NAV lost: ..."
+  replaces it. A changed source, a retuned radio, a localizer or no `COURSE`
+  drop it at once. **Without DME, a lost signal on the TO side with the
+  needle centred cannot be told from the cone**: that course is held for up
+  to `vor_cone_s` before NAV is lost, with the flag said all the while. ROL
+  would hold nearly the same track. Safety and Compliance found 60 s
+  acceptable with the flag said (AER-9200); a cone longer than 60 s, high
+  above a station, costs a nuisance NAV loss, never a silent one.
+- **A supplemental receiver** (`NAVSUPP` 1, the SDR VOR) is coupled: Bill,
+  AER-6245, "no adapter ever refuses NAV, LOC or APR coupling on `NAVSUPP` =
+  1". Until SDRVOR4's caution exists the press says "NAV<n> is supplemental:
+  not a certified receiver" on `APMSG`.
 
 | Why (VOR) | When |
 |---|---|
 | `NAV<n> is a localizer, no approach mode` | `NAVTYPE` 2 or 3: coupled approaches are CAP-503's |
-| `NAV<n> is a supplemental receiver` | `NAVSUPP` 1: the SDR VOR is day VFR awareness only (SDRVOR3) |
 | `no VOR on NAV<n>` | `NAVTYPE` 0 or old: nothing tuned, or not a VOR |
 | `no NAV<n> course` | `COURSE` old, bad or failed |
 | `no NAV<n> signal` | a flag past the time above |

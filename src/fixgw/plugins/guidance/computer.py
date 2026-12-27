@@ -60,9 +60,11 @@ The rules, each from the brief:
   ``NAVSRC``. With NAV1 or NAV2 there it flies that radio's ``COURSE`` and
   ``CDI``, shown ``VOR``, by an angular law (``laws.vor_track``), holding
   the course through the station (``station.py``); never the GPS plan. A
-  localizer, a supplemental receiver, no VOR tuned or no course refuse or
-  drop it, and so do a changed source and a retuned radio, "NAV lost: nav
-  source changed" or "NAV lost: NAV1 retuned".
+  localizer, no VOR tuned or no course refuse or drop it, and so do a
+  changed source and a retuned radio, "NAV lost: nav source changed" or
+  "NAV lost: NAV1 retuned". A flag flown through is said while it lasts,
+  "NAV1 flagged: holding course"; a supplemental receiver is coupled and
+  said at the press (Bill, AER-6245).
 - **LVL** (4.6) engages the autopilot if it is off and is never refused for
   being out of limits: the track re-taken until the bank is under 3 deg,
   then held; 0 fpm toward the altitude at the press, then the altitude
@@ -131,7 +133,7 @@ Nothing here names the inner loop's own modes, commands or parameters:
 import collections
 import time
 
-from fixgw import inner_loop
+from fixgw import autopilot, inner_loop
 from fixgw.autopilot import STATE_KEYS, Adapter, Notice, holder_of
 from fixgw.autopilot_names import REQUESTS
 from fixgw.inner_loop import ATTITUDE, Target, echoes, parse_target, request_line
@@ -457,8 +459,9 @@ class Guidance(Adapter):
 
     def _vor(self, inp, radio):
         """VORNAV1: the NAVSRC select's outputs, for the radio on the HSI.
-        A localizer, a supplemental receiver or a radio with no VOR tuned
-        is refused; a flagged signal is returned with ``flag`` set, for the
+        A localizer or a radio with no VOR tuned is refused; a supplemental
+        receiver is not (Bill, AER-6245: no adapter refuses coupling on
+        ``NAVSUPP`` 1), it is said on APMSG at the press; a flagged signal is returned with ``flag`` set, for the
         station passage to judge. Each key by name, for the register's scan."""
         name = "NAV{}".format(radio + 1)
         if not self.vor_keys:
@@ -467,8 +470,6 @@ class Guidance(Adapter):
         if kind in (NAV_LOC, NAV_BC):
             # Coupled approaches are CAP-503's: never the GPS plan instead.
             return None, "{} is a localizer, no approach mode".format(name)
-        if self._present("NAVSUPP") and self._valid("NAVSUPP") == 1:
-            return None, "{} is a supplemental receiver".format(name)
         if kind != NAV_VOR:
             return None, "no VOR on {}".format(name)
         if inp["MAGVAR"] is None:
@@ -485,6 +486,11 @@ class Guidance(Adapter):
         dev = None if cdi is None else laws.vor_deviation(cdi)
         return Nav("VOR", laws.mag_to_true(crs, inp["MAGVAR"]), dev, None, src,
                    None if tf is None else int(round(tf)), flag), None
+
+    def _supplemental(self):
+        """The receiver on the HSI says it is supplemental (``NAVSUPP`` 1,
+        the SDR VOR). Optional: a database without the key has none."""
+        return self._present("NAVSUPP") and self._valid("NAVSUPP") == 1
 
     def _freq(self, radio):
         """The radio's active frequency, MHz, or None when not reported.
@@ -847,6 +853,10 @@ class Guidance(Adapter):
             self._say("NAV refused: {}".format(why), now)
             return
         self.nav_src = nav.src
+        if nav.mode == "VOR" and self._supplemental():
+            # Until SDRVOR4's caution exists, the press says so (AER-9200).
+            self._say("NAV{} is supplemental: not a certified receiver".format(
+                nav.src[1] + 1), now)
         if self._nav_captures(nav, inp):
             self._set_lat(nav.mode, inp, now)
         else:
@@ -1111,6 +1121,8 @@ class Guidance(Adapter):
             why = self.station.update(now, nav.dtk, nav.xtk, nav.tf, nav.flag)
             if why is not None:
                 nav = None
+            else:
+                self._flag_said(nav, now)
         elif nav is not None and nav.flag:
             nav, why = None, nav.flag
         if nav is None:
@@ -1131,6 +1143,22 @@ class Guidance(Adapter):
                           "deg" if nav.mode == "VOR" else "nm",
                           "course" if nav.mode == "VOR" else "path")
             self._set_lat(nav.mode, inp, now)
+
+    def _flag_said(self, nav, now):
+        """A flag flown through is said on APMSG from its start, kept there
+        while it lasts, and cleared when the signal is good again; a loss
+        replaces it (Safety and Compliance, AER-9200: the coupling is dead
+        reckoning on the course while it shows)."""
+        text = "NAV{} flagged: holding course".format(nav.src[1] + 1)
+        if nav.flag:
+            if self.msg != text:
+                self.log.warning("guidance: %s", text)
+                self.status["nav"].append(text)
+                self._say(text, now)
+            else:
+                self.msg_until = now + autopilot.MSG_HOLD_S
+        elif self.msg == text:
+            self.msg = ""
 
     def _capture(self, inp, now):
         rate, _limit, armed = self._vs_target(inp)
