@@ -41,7 +41,8 @@ X-Plane's behaviour. With `--no-cmnd` it ignores the commands.
 |---|---|---|---|
 | `run1/` | `43ab26553372` | 2026-12-26 05:01 | Cut short. The session errored after 95 s, `autopilot did not couple: servos=1.0 hmode=1.0`, which every profile session hit that night. What it showed: X-Plane answered from 05:02:38. `TRIMP` read 23.9 in cruise, the SR22's nose-up cruise trim. Under `aileron_trim_right`, `TRIMR` went from 0 to 11.54 in about 8 s, rising the whole time. At about 05:03:19 the sim went silent and all three keys read old within a second. Every step after that failed on a silent sim. |
 
-That run had the old probe: a 30 s wait, then each command run stop to stop.
+| `run2/` | `b2682e3c9fa4` | 2026-12-27 05:00 | Failed, and not on the keys. The session errored after 118 s, `autopilot did not couple: servos=0.0 hmode=1.0`. When the trim keys went fresh at 05:01:27, X-Plane's autopilot was off, all three trims read 0, and the SR22 was already diving: pitch -8.4 deg, VS -1,000 fpm, getting steeper. The probe's upset guard (VS past 1,500 fpm) stopped each axis at once, and the trim was put back each time. Under `pitch_trim_up`, in the 1.4 s before the guard tripped, `TRIMP` went from 0 to 1.34, nose-up as commanded. The silence step failed: the plugin's own 5 s re-subscribe landed inside its window, so the replies never stopped. The probe now holds that re-subscribe off. At the session's end, at 05:02:08, all three keys read old. |
+Run 1 had the old probe: a 30 s wait, then each command run stop to stop.
 
 ## Output
 

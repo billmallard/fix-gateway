@@ -251,12 +251,16 @@ try:
             step(f"{key} restored", abs(rd(key)[0] - ratio0 * trim.SCALE) < 2,
                  key=key, want=round(ratio0 * trim.SCALE, 2), got=round(rd(key)[0], 2))
         # The sim goes silent for this gateway: its subscriptions are
-        # cancelled, and X-Plane sends it nothing until the plugin's next
-        # re-subscribe (5 s). The keys must go old within FRESH_S of the last
-        # reply, and fresh again once the replies return.
+        # cancelled, and X-Plane sends it nothing for 4 s. The keys must go
+        # old within FRESH_S of the last reply, and fresh again once the
+        # replies return.
         if tick():
             phase = "silent"
-            xpl.thread.subscribe_datarefs(0)
+            # The plugin re-sends its subscriptions every 5 s, which could
+            # land inside the window (run 2): held off until it ends.
+            resubscribe = xpl.thread.subscribe_datarefs
+            xpl.thread.subscribe_datarefs = lambda freq: None
+            resubscribe(0)
             t_cut = time.time()
             went_old = None
             while tick() and time.time() - t_cut < 4.0:
@@ -266,7 +270,8 @@ try:
             step("keys old when the sim goes silent", went_old is not None,
                  after_s=None if went_old is None else round(went_old, 2))
             phase = "resubscribed"
-            xpl.thread.subscribe_datarefs(xpl.thread.dataref_hz)
+            del xpl.thread.subscribe_datarefs
+            resubscribe(xpl.thread.dataref_hz)
             dwell(2.0)
             step("keys fresh when the sim answers again", fresh(),
                  values={k: rd(k)[0] for k in trim.KEYS})
