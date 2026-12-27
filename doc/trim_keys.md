@@ -24,6 +24,15 @@ A writer holds the keys old while it has no fresh measurement, and writes
 them failed when the measurement is not a number. A display shows old or
 failed trim as such, never as a frozen pointer.
 
+## The takeoff range
+
+Each key carries two aux, `takeoffLow` and `takeoffHigh`: the takeoff trim
+range, on the key's own scale (TRIMIND1, pyEfis#1019). They are aircraft
+data, set from the aircraft profile (the configurator writes
+`TRIMP.takeoffLow` and `TRIMP.takeoffHigh` into `aircraft.ini`), as the
+V-speeds are on `IAS`. Nothing ships a value. Unset, pyEfis's trim indicator
+draws no takeoff band. No engine reads them.
+
 ## Writers
 
 - **`xplane` (the sim bench).** X-Plane is the trim system, and the adapter

@@ -11,6 +11,9 @@
 # the travel from neutral to the stop on that side, -100 to 100, as CAN-FIX's
 # Trim Control Position (786-788): + nose up, + right wing down, + nose right.
 # A trim switch is a request, CAN-FIX's Trim Switches (258, FIX id TRIMSW).
+# takeoffLow and takeoffHigh: the takeoff trim range on the same scale, from
+# the aircraft profile (aircraft.ini, TRIMIND1); no shipped default, and unset
+# means no takeoff band on pyEfis's trim indicator.
 items:
 # Written by the xplane plugin (the sim's trim) and the mavlink plugin
 # without inner_loop (its servo outputs; the trim buttons' setting in TRIM mode):
@@ -20,16 +23,19 @@ items:
   min: -100
   max: 100
   initial: 0
+  aux: [takeoffLow,takeoffHigh]
 - key: TRIMR
   description: Roll Trim
   type: float
   min: -100
   max: 100
   initial: 0
+  aux: [takeoffLow,takeoffHigh]
 - key: TRIMY
   description: Yaw Trim
   type: float
   min: -100
   max: 100
   initial: 0
+  aux: [takeoffLow,takeoffHigh]
 
