@@ -869,6 +869,7 @@ def test_lvl_from_45_deg_of_bank_nose_low_unloads_rolls_level_then_pulls(sr22):
     f.il.trim_to(vs_fpm=-1500.0, pitch=-8.0, bank=45.0)
     f.write_sensors()
     f.press("LVL")
+    n0 = len(f.cmds)
     banked, most, t0, level = 0.0, 0.0, f.il.t, None
     for _ in range(200):
         f.step()
@@ -879,6 +880,10 @@ def test_lvl_from_45_deg_of_bank_nose_low_unloads_rolls_level_then_pulls(sr22):
         if level is None and abs(air.vs_fpm) < 100 and abs(air.bank) < 3:
             level = f.il.t - t0
     assert banked < 1.05, banked
+    # The pull comes in over the lead's time: on X-Plane the 0.25 g slew
+    # switched on as the wings passed 30 deg and stepped the command +3.6 deg.
+    sent = [v for k, v, _t in f.cmds[n0:] if k == "ILPCMD"]
+    assert max(abs(a - b) for a, b in zip(sent, sent[1:])) < 0.5
     assert level is not None and level < 15.0, level
     assert most < 300.0, most
     assert f.r("APENG") is True and f.r("APLAT") == "LVL"

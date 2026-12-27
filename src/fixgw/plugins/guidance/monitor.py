@@ -36,7 +36,7 @@ The windows are section 7.2's proposals, from AFC8b, for decision D5:
 import collections
 import math
 
-from fixgw.plugins.guidance.laws import FPM_TO_MPS, G_MPS2, KT_TO_MPS, wrap180
+from fixgw.plugins.guidance.laws import FPM_TO_MPS, G_MPS2, path_angle, wrap180
 
 TURN_MIN_DEG = 5.0
 TURN_EXPECT_S = 5.0
@@ -329,7 +329,10 @@ class AirData:
     nor bad: the altitude freezes and VS reads 0, and at attitude level our
     own law chases it. So when the pitch has moved more than
     ``AIR_PITCH_DEG`` and VS less than ``AIR_FRAC`` of ``TAS x sin(move)``,
-    air data counts as lost.
+    air data counts as lost. VS is taken as the flight path it gives at the
+    TAS of its moment, so a climb that holds its rate while the speed bleeds
+    off, with the nose rising, is not a loss (FGCSPD's capture at too little
+    power, on the stand-in).
 
     - **Each part of the move is given time to answer**: it counts once it
       is ``AIR_ANSWER_S`` old, so the path (about 0.6 s behind the pitch at
@@ -353,7 +356,7 @@ class AirData:
 
     def __init__(self, at):
         self.at = at
-        self.samples = collections.deque()      # [t, pitch, vs, steady or None]
+        self.samples = collections.deque()      # [t, pitch, path, vs, steady or None]
         self.judged = 0                         # samples whose steadiness is known
 
     def check(self, pitch, vs, tas, roll, now):
@@ -365,29 +368,30 @@ class AirData:
             s.clear()
             self.judged = 0
             return None
-        s.append([now, pitch, vs, None])
+        path = path_angle(vs, tas) if tas else None
+        s.append([now, pitch, path, vs, None])
         while now - s[0][0] > AIR_HISTORY_S + 1e-6:
             s.popleft()
             self.judged = max(0, self.judged - 1)
         steady = AIR_STEADY_G * G_MPS2 / FPM_TO_MPS
         while self.judged < len(s) and now - s[self.judged][0] >= 1.0 - 1e-6:
-            s[self.judged][3] = abs(vs - s[self.judged][2]) <= steady
+            s[self.judged][4] = abs(vs - s[self.judged][3]) <= steady
             self.judged += 1
-        if tas is None:
+        if path is None:
             return None
-        answered = next((p for t, p, _v, _s in reversed(s) if now - t >= AIR_ANSWER_S - 1e-6),
+        answered = next((p for t, p, _g, _v, _s in reversed(s) if now - t >= AIR_ANSWER_S - 1e-6),
                         None)
         if answered is None:
             return None
-        for t0, p0, v0, calm in s:
+        for t0, p0, g0, v0, calm in s:
             if now - t0 < AIR_WINDOW_S - 1e-6:
                 break
             move = answered - p0
-            if not calm or abs(move) <= AIR_PITCH_DEG or abs(pitch - p0) <= AIR_PITCH_DEG:
+            if not calm or g0 is None or abs(move) <= AIR_PITCH_DEG or abs(pitch - p0) <= AIR_PITCH_DEG:
                 continue
-            want = tas * KT_TO_MPS * math.sin(math.radians(abs(move))) / FPM_TO_MPS
-            moved = (vs - v0) * (1.0 if move > 0 else -1.0)
-            if moved < AIR_FRAC * want:
+            # TAS x sin(move) of VS, as a flight path: the move itself.
+            moved = (path - g0) * (1.0 if move > 0 else -1.0)
+            if moved < AIR_FRAC * abs(move):
                 return "pitch %+.0f deg in %.0f s, VS %+.0f fpm" % (
                     pitch - p0, now - t0, vs - v0)
         return None

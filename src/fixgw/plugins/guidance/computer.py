@@ -283,6 +283,7 @@ class Guidance(Adapter):
         # ATTLAW2: the protections that moved with the law (3.6.4).
         self.band = laws.RecoveryBand()     # the recovery, keyed on the state
         self.slew_g = None          # the recovery's (up, down) g, held until the slew arrives
+        self.pull_in = 1.0          # after an unload, the slew's share, rising over PATH_LEAD_S
         self.entry = None           # ALT's entry clamp: (target, clamp fpm or None)
         self.att_sent = collections.deque(maxlen=2)     # the last ILPCMD written
         self.clip = 0.0             # the inner loop's clip this cycle, deg
@@ -1676,7 +1677,13 @@ class Guidance(Adapter):
                 # No pull while banked: the path the airplane has (ATTLAW2).
                 ref, model, lead = laws.rate_of(path, tas), path, 0.0
                 moved = None
+                self.pull_in = 0.0
             else:
+                # The pull comes in over the lead's time, so the lead does
+                # not step the command as the wings pass 30 deg (X-Plane: +3.6
+                # deg in one cycle at 0.25 g, flight b1).
+                self.pull_in = min(1.0, self.pull_in + dt / laws.PATH_LEAD_S)
+                up, down = up * max(self.pull_in, 0.05), down * max(self.pull_in, 0.05)
                 ref = laws.rate_toward(ref0, want, dt, up, down)
                 lead = (laws.path_angle(ref, tas) - laws.path_angle(ref0, tas)) / dt if dt > 0 else 0.0
                 model = laws.lag(model0, laws.path_angle(ref, tas), dt, laws.PATH_LAG_S)
