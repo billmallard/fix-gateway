@@ -1,7 +1,7 @@
 # Our own inner loop, pitch axis first (ILOOP1)
 
-**Status:** design record, 2026-12-25, AVIONICS (AER-8981, fix-gateway#720). Design only: nothing
-here is built. **Reviewed** on fix-gateway#731 at `b3501ea4`, and every finding is folded in:
+**Status:** design record, 2026-12-25, AVIONICS (AER-8981, fix-gateway#720). **ILOOP2 built the
+core and the box** (fix-gateway#721, AER-9184): see "As built" below. **Reviewed** on fix-gateway#731 at `b3501ea4`, and every finding is folded in:
 AERO, the control laws (12 findings, marked "AERO n"); Safety and Compliance, the failure cases (12,
 "S&C n"); Architecture, the interface (7, "Arch n").
 **Ruling:** decision D7 of `doc/flight_guidance.md` section 15, brought forward from AFC6b. Bill,
@@ -48,6 +48,37 @@ below disagree with this one, this one holds.
 - **The tests.** CI flies the core through `ctypes` on ATTSIM1's model (fix-gateway#774), not
   JSBSim's c172, which stays for ILOOP3's second airframe. Section 8's session compares the core
   with X-Plane's servos (`attitude`) and, after ATTAP1, with ArduPlane at the same seam.
+
+## As built (ILOOP2, 2026-12-27)
+
+- **The core** is `ilcore/` at the top level: step 3 in pitch and roll, section 4's limits, the
+  recovery, the AOA limit, the losses, the response check, the bumpless engage, anti-windup on every
+  clamp, and `ILPEFF`. Its README gives the numbers and where each comes from.
+- **The box** is `fixgw.ilbox`, a process of its own (`python -m fixgw.ilbox`). `IlBox` is an
+  `InnerLoop` that offers `PATT,RATT`. It runs on a parent backed by netfix, with the core through
+  ctypes, and drives X-Plane's servo entry with the pilot's yoke live (XPB-036). A yoke held off
+  centre freezes the integrators. The register lists it as a `sim` writer, `ilbox`.
+- **One writer, both ways.** `InnerLoop._open` stays off while another writer has written an `IL*`
+  state key within its tol. The box's netfix parent records any other writer's write, and the box
+  stops with "Second inner loop" when it hears one.
+- **The bench** gains `core` (`tools/sitl_bench/sitlbench.py`). The service runs the box there.
+- **CI** builds the core and runs its vectors (`make -C ilcore all check`). `tests/ilbox/` flies the
+  guidance computer's own modes through the real box and core. The plant is ATTSIM1's SR22 flown from
+  its surfaces: a short period and roll mode fitted to X-Plane's servo entry
+  (`tests/sr22_surface.py`, `doc/evidence/iloop2/fit_surface.py`).
+- **Where it departs from this record, or leaves something open:**
+  - The guidance computer reads an inner loop's `CAPTURE_LAG_S`, `BANK_OVERSHOOT` and `SIMULATOR`
+    off the claim in its own process. Across netfix it reads none of them, so with the box it flies
+    its defaults: a 5.8 s capture lag and no bank overshoot. The box needs no simulator waiver: its
+    `ILAROLL` and `ILAPITCH` come in under another writer than `ROLL` and `PITCH`. On the bench that
+    independence holds only in name (S&C 11).
+  - The AOA limit is built and tested, but it is off on the bench, which has no calibrated vane.
+  - The sensor timeout stays at 0.2 s. The session's frame-gap log is the evidence for it
+    (`doc/evidence/iloop2/`).
+  - LVL from 26 deg nose down takes about 15 s on the model, against ArduPlane's 12. The core holds
+    the recovery's load factor. The rate command comes from the guidance computer's 0.1 g slew, and
+    the recovery's own slew is ATTLAW2's.
+  - The minimum-drag speed for FGCSPD is measured separately (a fixed-power glide sweep).
 
 ## 0. What the pilot sees
 
