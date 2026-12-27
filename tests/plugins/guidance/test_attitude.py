@@ -1,6 +1,6 @@
-"""The guidance computer over an inner loop that offers ``ATT`` (ATTX1; Bill,
-2026-12-26: the seam moves to pitch and bank; doc/flight_guidance.md
-section 3.6).
+"""The guidance computer over an inner loop at attitude level (ATTX1, on the
+keys of ATTKEYS1; Bill, 2026-12-26: the seam moves to pitch and bank, D9,
+D10; doc/flight_guidance.md section 3.6).
 
 Each test runs on two stand-ins that fly the pitch and bank they are sent,
 as X-Plane's servos do (XPB-034), and do nothing with the targets but echo
@@ -125,23 +125,34 @@ def flight(database, request):
     return make
 
 
-def att_lines(f):
-    return [line for line in f.lines if line.split()[1:2] == ["ATT"]]
+def pairs(f):
+    """The commands as written, (pitch, bank), one per ILRCMD write."""
+    out, pitch = [], None
+    for key, value, _t in f.cmds:
+        if key == "ILPCMD":
+            pitch = value
+        else:
+            out.append((pitch, value))
+    return out
 
 
-def test_att_goes_every_cycle_to_an_inner_loop_that_offers_it(flight):
+def test_the_command_goes_every_cycle_pitch_first(flight):
     f = flight()
     f.engage()
-    n = len(att_lines(f))
+    n = len(f.cmds)
     f.step(2.0)
-    assert 19 <= len(att_lines(f)) - n <= 21
+    new = f.cmds[n:]
+    assert 19 <= len(new) // 2 <= 21
+    assert [k for k, _v, _t in new] == ["ILPCMD", "ILRCMD"] * (len(new) // 2)
+    assert all(a[2] == b[2] for a, b in zip(new[::2], new[1::2]))     # one cycle each
+    assert not any("ATT" in line for line in f.lines)                   # retired from ILCMD
 
 
-def test_att_never_goes_to_an_inner_loop_that_does_not_offer_it(flight):
+def test_no_command_goes_to_an_inner_loop_at_target_level(flight):
     f = flight(standin=StandIn)
     f.engage()
     f.step(2.0)
-    assert att_lines(f) == []
+    assert f.cmds == []
 
 
 def test_the_targets_still_go_and_the_mode_shown_is_the_mode_taken(flight):
@@ -215,15 +226,15 @@ def test_the_bars_are_the_command_the_inner_loop_flies(flight):
     f.engage()
     f.set("VSSEL", 400)
     f.step(5.0)
-    line = att_lines(f)[-1].split()
-    assert abs(f.r("FDPITCH") - float(line[2])) < 0.5
-    assert abs(f.r("FDROLL") - float(line[3])) < 0.5
+    pitch, bank = pairs(f)[-1]
+    assert abs(f.r("FDPITCH") - pitch) < 0.5
+    assert abs(f.r("FDROLL") - bank) < 0.5
 
 
 def test_no_command_lets_the_inner_loop_go_and_that_is_an_automatic_disconnect(flight, database):
     f = flight()
     f.engage()
-    f.sensors = False               # the EFIS's sensors stop: no law, no ATT
+    f.sensors = False               # the EFIS's sensors stop: no law, no command
     for key in ("ROLL", "PITCH", "TRACK", "ALT", "VS", "TAS"):
         database.get_raw_item(key).fail = True
     f.step(inner_loop.ATT_LOSS_S + 0.6)
@@ -252,6 +263,63 @@ def test_an_inner_loop_that_is_not_a_simulator_still_needs_one(flight, database)
     f.step(0.5)
     assert f.r("APENG") is False
     assert f.r("APMSG") == "Monitor not independent: ROLL from the inner loop"
+
+
+def test_a_simulator_beside_another_attitude_source_is_still_refused(flight, database):
+    """Section 9.11: the waiver is per key. A ROLL that a second plugin
+    writes as well is not the simulator's own, and is checked."""
+    f = flight()
+    database.get_raw_item("ILENG").writers.append("xplane")
+    database.get_raw_item("ROLL").writers.extend(["xplane", "ahrs"])
+    f.il.SIMULATOR = True
+    f.press("AP")
+    f.step(0.5)
+    assert f.r("APENG") is False
+    assert f.r("APMSG") == "Monitor not independent: ROLL from the inner loop"
+
+
+def test_a_simulators_waiver_covers_only_the_keys_it_writes_alone(flight, database):
+    f = flight()
+    database.get_raw_item("ILENG").writers.append("xplane")
+    database.get_raw_item("ROLL").writers.append("xplane")
+    database.get_raw_item("ALT").writers.extend(["adc", "xplane"])
+    f.il.SIMULATOR = True
+    f.press("AP")
+    f.step(0.5)
+    assert f.r("APMSG") == "Monitor not independent: ALT from the inner loop"
+
+
+def test_an_input_older_than_0_2_s_stops_the_command_and_the_inner_loop_lets_go(flight):
+    """Section 3.6.1: a command only from inputs sampled within 0.2 s, from
+    the value's own write. VS has a tol of 2 s, so the database still calls
+    it good; the inner loop flies the last pair, says the command is old,
+    and lets go at 1 s, an automatic disconnect."""
+    f = flight()
+    f.engage()
+    f.step(1.0)
+    f.frozen = {"VS"}
+    t0, said = f.il.t, set()
+    for _ in range(20):
+        f.step()
+        said.add(f.r("ILMSG") if f.r("ILENG") else None)
+    late = [t for k, _v, t in f.cmds if k == "ILRCMD" and t > t0 + inner_loop.LAW_AGE_S + 0.05]
+    assert late == []
+    assert "Commands old" in said
+    assert f.r("APENG") is False
+    assert f.r("APDISCSRC") == "AUTO"
+    assert f.r("APMSG") == "Commands stopped"
+
+
+def test_a_late_input_that_comes_back_in_time_keeps_the_autopilot(flight):
+    f = flight()
+    f.engage()
+    f.step(1.0)
+    f.frozen = {"TAS"}
+    f.step(0.5)
+    f.frozen = set()
+    f.step(2.0)
+    assert f.r("APENG") is True and f.il.engaged
+    assert f.r("ILMSG") == ""
 
 
 # --------------------------------------------------------------------------
