@@ -33,6 +33,7 @@ Items are declared in YAML. A representative one:
 | `initial` | value set at startup |
 | `tol` | **time-to-live in ms**: if not rewritten within `tol`, the item goes `old` (see below). `0`, the default, disables staleness |
 | `aux` | named side-parameters attached to this key (see *Aux values*) |
+| `sources` | optional, on a measured key: the plugins that measure it (`sources: [xplane, mavlink, canfix, rpi_mcp3008]` on the trim keys). The key reads `old` until one of them writes its value, so a key no sensor feeds never reads valid at its `initial`. A write from any other writer (a panel button through netfix, an init file) is stored, but does not make the key fresh and cannot clear a flag a source set. A sender's writes (`canfix:0x81`) count as their plugin's |
 
 ## Quality flags — the honesty of a value
 
@@ -53,7 +54,10 @@ automatically, a display can flag a dead sensor **without any explicit
 unplugged CAN node, a hung serial link — all surface the same honest way.
 
 *(Writing a value refreshes the timestamp and clears a `tol` expiry. An `old`
-that the source set itself stays until that source clears it. A routing plugin
+that the source set itself stays until that source clears it. On a key with
+`sources`, a write from a writer that is not one of them never clears an
+`old`, `bad` or `fail` a source set, and never ends the `old` of a key no
+source has written yet. A routing plugin
 that keeps re-copying a value can still mask a source's staleness unless it
 copies the flags too — a real consideration when writing derived keys.)*
 

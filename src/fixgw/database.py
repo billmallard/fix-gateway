@@ -178,6 +178,13 @@ class db_item(object):
         self._value_writers = set()  # those that have written its value
         self._flag_by = {}  # "old", "bad", ... -> the writer that set it
         self.written = False  # a value or quality-flag write has happened
+        # A measured key names the plugins that measure it (AER-9166):
+        # ``sources`` in its database entry, None for any other
+        # key.  Such a key reads old until a source has written its value,
+        # and a write from anyone else (a panel button through netfix, an
+        # init file) neither ends that nor clears a flag a source set.
+        self.sources = None
+        self._unsourced = False  # a measured key no source has written yet
         self.lock = threading.Lock()
 
     # initialize the auxiliary data dictionary.  aux should be a comma delimited
@@ -226,9 +233,29 @@ class db_item(object):
                 del self._flag_by[flag]
         self._value_writers.add(w)
 
+    # A writer that is not one of a measured key's sources, an unattributed
+    # write included.  False for a key with no sources.
+    def _outsider(self, w):
+        return self.sources is not None and (
+            w is None or w.split(":")[0] not in self.sources
+        )
+
+    # A value write: an outsider's stores the value and takes nothing over;
+    # a source's takes the key over (_hand_over) and ends _unsourced.  Caller
+    # holds the lock.
+    def _take(self, w):
+        if self._outsider(w):
+            return
+        self._hand_over(w)
+        self._unsourced = False
+
     # Store a writer flag and who set it.  A set flag belongs to its writer;
-    # an unattributed write leaves the owner as it was.  Caller holds the lock.
+    # an unattributed write leaves the owner as it was.  An outsider to a
+    # measured key may set a flag (an injected one) and clear its own, but
+    # not clear another's.  Caller holds the lock.
     def _set_flag(self, flag, x, w):
+        if not x and self._outsider(w) and self._flag_by.get(flag) not in (None, w):
+            return
         setattr(self, "_" + flag, x)
         if not x:
             self._flag_by.pop(flag, None)
@@ -348,6 +375,7 @@ class db_item(object):
             old = (
                 self._old
                 or self._expired
+                or self._unsourced
                 or (self.tol != 0 and self.age > self.tol)
             )
             return (
@@ -367,7 +395,7 @@ class db_item(object):
             w = self._note_writer()
             if isinstance(x, tuple) and len(x) < 4:
                 raise ValueError("Tuple too small for {}".format(self.key))
-            self._hand_over(w)
+            self._take(w)
             if isinstance(x, tuple):
                 self._annunciate = x[1]
                 self._set_flag("bad", x[2], w)
@@ -388,7 +416,7 @@ class db_item(object):
         with self.lock:
             w = self._note_writer()
             self._store(value)
-            self._hand_over(w)
+            self._take(w)
             for flag, x in (("old", old), ("bad", bad), ("fail", fail), ("secfail", secfail)):
                 if x is not None:
                     self._set_flag(flag, bool(x), w)
@@ -516,15 +544,15 @@ class db_item(object):
     @property
     def old(self):
         with self.lock:
-            return self._old or self._expired
+            return self._old or self._expired or self._unsourced
 
     @old.setter
     def old(self, x):
         with self.lock:
             w = self._note_writer()
-            last = self._old or self._expired
+            last = self._old or self._expired or self._unsourced
             self._set_flag("old", bool(x), w)
-            now = self._old or self._expired
+            now = self._old or self._expired or self._unsourced
         if now != last:
             self.send_callbacks()
 
@@ -532,7 +560,7 @@ class db_item(object):
     # callbacks once, on the transition; the next write clears it.
     def expire(self):
         with self.lock:
-            last = self._old or self._expired
+            last = self._old or self._expired or self._unsourced
             self._expired = True
         if not last:
             self.send_callbacks()
@@ -546,6 +574,7 @@ class db_item(object):
         with self.lock:
             self.written = False
             self._expired = True
+            self._unsourced = self.sources is not None
             for flag in ("old", "bad", "fail", "secfail"):
                 setattr(self, "_" + flag, False)
             self._flag_by.clear()
@@ -722,6 +751,17 @@ def add_item(entry):
     # An index key names its values in the catalog (BRF38): max is the
     # highest of them, inclusive.  Kept for readers; never enforced here.
     newitem.values = entry.get("values", None)
+    sources = entry.get("sources", None)
+    if sources is not None:
+        if isinstance(sources, list) and sources and all(
+            isinstance(x, str) for x in sources
+        ):
+            newitem.sources = frozenset(sources)
+        else:
+            log.error(
+                "{}: sources should be a list of plugin names, not {!r}; "
+                "ignored".format(entry["key"], sources)
+            )
     if entry["key"] == "LEADER":
         # Always set the fixid LEADER to True on startup
         # The quorum plugin will ensure the correct value gets set
@@ -731,6 +771,7 @@ def add_item(entry):
         newitem.value = entry.get("initial", None)
     newitem.init_aux(entry.get("aux", []))
     newitem.written = False  # the initial value is not a write
+    newitem._unsourced = newitem.sources is not None
     __database[entry["key"]] = newitem
     return newitem
 
