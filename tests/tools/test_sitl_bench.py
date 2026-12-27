@@ -544,19 +544,46 @@ def test_ours_on_a_gateway_without_targets_only_turns_the_adapter_off(bench, mon
     assert sb.effective(prefs, xp)["commands"] is False
 
 
+def test_attitude_on_a_gateway_without_targets_only_turns_the_adapter_off(bench, monkeypatch):
+    """XPSYNC2: beside X-Plane's inner loop, an older fixgw's whole adapter
+    would press X-Plane's autopilot commands under our flight director, so
+    attitude falls back to the adapter off, as before."""
+    prefs, xp = bench
+    monkeypatch.setattr(sb, "targets_only", lambda: False)
+    sb.write_position("attitude", prefs, xp)
+    assert sb.effective(prefs, xp)["autopilot"] is False
+    assert sb.effective(prefs, xp)["XPLANE_INNER"] is True
+    monkeypatch.setattr(sb, "targets_only", lambda: True)
+    sb.write_position("attitude", prefs, xp)
+    assert sb.effective(prefs, xp)["autopilot"] is True
+    assert sb.effective(prefs, xp)["commands"] is False
+
+
+def test_no_position_with_the_guidance_computer_loads_xplanes_commands():
+    """Wherever the guidance computer holds the AP keys, the adapter is off
+    or targets only: never a second autopilot source."""
+    for position, v in sb.POSITIONS.items():
+        if v["prefs"]["GUIDANCE"] == "true":
+            assert v["xplane"]["enabled"] == "false" or v["xplane"]["commands"] == "false", \
+                position
+
+
 def test_this_gateway_has_targets_only():
     assert sb.targets_only() is True
 
 
 def test_the_attitude_position_is_ours_on_xplanes_servos(bench):
     """ATTX1: the guidance computer on, X-Plane's inner loop on, no MAVLink,
-    X-Plane's own autopilot adapter off, and the gateway on 49001 (no relay)."""
+    and the gateway on 49001 (no relay). XPSYNC2 (fix-gateway#776): X-Plane's
+    autopilot adapter on, targets only, as in ours."""
     prefs, xp = bench
     before = sb.read(prefs + ".custom"), sb.read(xp + ".custom")
     changed = sb.write_position("attitude", prefs, xp)
-    assert sorted(changed) == ["GUIDANCE", "XPLANE_INNER", "enabled"]
+    assert sorted(changed) == ["GUIDANCE", "XPLANE_INNER", "commands"]
     assert sb.effective(prefs, xp) == {"GUIDANCE": True, "MAVLINK": False, "XPLANE_INNER": True,
-                                       "udp_in": 49001, "autopilot": False, "commands": True}
+                                       "udp_in": 49001, "autopilot": True, "commands": False}
+    block = cfg.load_file(xp)[0]["xplane"]["autopilot"]
+    assert block["enabled"] is True and block["commands"] is False
     sb.write_position("ours", prefs, xp)
     assert sb.effective(prefs, xp)["XPLANE_INNER"] is False
     sb.write_position("xplane", prefs, xp)
