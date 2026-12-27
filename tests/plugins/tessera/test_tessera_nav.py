@@ -4,8 +4,9 @@ One page for both NAV radios (doc/nav_radio_keys.md, NAVR1), a row each, laid
 out as the COM page.  Every value is the radio's report; a press only asks:
 FLIP-FLOP writes "<seq> SWAP" to NAVCMDn, and NAVn STANDBY pulses pyEfis's
 nav-standby-focus button, which gives the knob to that standby frequency.
-IDENT is the decoded ident, blank while no station is received.  The page
-never writes a frequency.  The plugin runs on its own thread with the real
+IDENT is the decoded ident, blank while no station is received.  NAVn CRS
+shows the radio's course, NAVnCRS, and a tap pulses pyEfis's nav-crs-focus
+button (TESSCRS1).  The page never writes a frequency or a course.  The plugin runs on its own thread with the real
 database and real pyserial, talking to panel.py over a pty.
 """
 
@@ -31,16 +32,18 @@ PAGE = "src/fixgw/config/tessera/nav.yaml"
 # The shipped page, key by key, for radio 1 in row 1 (keys 1 to 6); radio 2 is
 # the same keys down, in row 2 (keys 7 to 12): (key id in row 1, label, the
 # key shown, its text for the value FRESH gives it).  Pinned by hand, so a
-# reshuffle shows up here.  Keys 5 and 6 of each row are spare.
+# reshuffle shows up here.  Key 6 of each row is spare.
 SHOWN = [
     (1, "NAV{} ACTIVE", "NAV{}FREQ", "113.80"),
     (3, "NAV{} STANDBY", "NAV{}STDFREQ", "114.90"),
     (4, "IDENT", "NAV{}ID", "GVO"),
+    (5, "NAV{} CRS", "NAV{}CRS", "077"),
 ]
 FRESH = {
     "NAV{}FREQ": 113.8,
     "NAV{}STDFREQ": 114.9,
     "NAV{}ID": "GVO",
+    "NAV{}CRS": 77.0,
 }
 ROW = 6  # keys per row
 
@@ -66,6 +69,10 @@ def ident(n):
     return key(n, 4)
 
 
+def course(n):
+    return key(n, 5)
+
+
 def report(database, n, **changes):
     """The radio's report: every shown key written fresh, the ident bad when
     empty, as a receiver writes it while no station is received."""
@@ -89,12 +96,17 @@ def test_shipped_page_has_exactly_the_keys_we_specify(database):
     assert presses == {
         flip_flop(1): ("command", "NAVCMD1", "SWAP"),
         standby(1): ("pulse", "TSBTN164", None),
+        course(1): ("pulse", "TSBTN169", None),
         flip_flop(2): ("command", "NAVCMD2", "SWAP"),
         standby(2): ("pulse", "TSBTN165", None),
+        course(2): ("pulse", "TSBTN170", None),
         18: ("pulse", "SYSMENU", None),
     }
-    # Row 3 is spare bar MENU, and keys 5 and 6 of each radio's row.
-    assert sorted(k.id for k in page.keys) == [1, 2, 3, 4, 7, 8, 9, 10, 18]
+    # Row 3 is spare bar MENU, and key 6 of each radio's row.
+    assert sorted(k.id for k in page.keys) == [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 18]
+    # The courses read as pyEfis reads them, north 360.
+    assert {k.id: k.format for k in page.keys if k.show and "CRS" in k.show} == {
+        course(1): "heading", course(2): "heading"}
     # Only the idents are blank while empty; a frequency of 0 is a value.
     assert [k.id for k in page.keys if k.blank_if_empty] == [ident(1), ident(2)]
     # The rail gives the knob to NAV1 standby; a tap on NAV2 STANDBY moves it.
@@ -107,24 +119,28 @@ def test_shipped_page_has_exactly_the_keys_we_specify(database):
 
 def test_the_page_writes_only_the_swaps_the_focus_buttons_and_the_menu():
     """The radio's report is the only source of the values: no frequency,
-    no request key, no course."""
+    no request key.  The course is shown, never written: pyEfis's knob
+    writes it."""
     page = Page.load(PAGE)
     assert page.written_keys() == sorted(
-        ["NAVCMD1", "NAVCMD2", "TSBTN164", "TSBTN165", "SYSMENU"]
+        ["NAVCMD1", "NAVCMD2", "TSBTN164", "TSBTN165", "TSBTN169", "TSBTN170",
+         "SYSMENU"]
     )
     assert not set(page.written_keys()) & set(page.shown_keys())
     named = set(page.named_keys())
     for n in (1, 2):
-        for name in ("NAV%dFREQSET", "NAV%dSTDFREQSET", "NAV%dCRS"):
+        for name in ("NAV%dFREQSET", "NAV%dSTDFREQSET"):
             assert name % n not in named
+        assert "NAV%dCRS" % n in page.shown_keys()
 
 
 def test_every_key_shows_the_radios_report(rig, database):
     report(database, 1)
-    report(database, 2, NAV2FREQ=110.3, NAV2STDFREQ=108.0, NAV2ID="IGVO")
+    report(database, 2, NAV2FREQ=110.3, NAV2STDFREQ=108.0, NAV2ID="IGVO",
+           NAV2CRS=200.0)
     p, panel = rig(page=PAGE)
     assert accepted(p, panel)
-    texts = {2: {"113.80": "110.30", "114.90": "108.00", "GVO": "IGVO"}}
+    texts = {2: {"113.80": "110.30", "114.90": "108.00", "GVO": "IGVO", "077": "200"}}
     for n in (1, 2):
         for i, label, _name, text in SHOWN:
             t = tile(panel, key(n, i))
@@ -192,6 +208,64 @@ def test_a_tap_on_standby_gives_the_knob_to_it(rig, database, n):
     wait_until(lambda: ("ok", standby(n)) in panel.feedback)
     focus = "TSBTN16{}".format(3 + n)
     assert rec.calls == [(focus, True), (focus, False)]
+
+
+@pytest.mark.parametrize("n", [1, 2])
+def test_a_tap_on_crs_gives_the_knob_to_that_course(rig, database, n):
+    """TESSCRS1: NAVn CRS pulses pyEfis's navn-crs-focus button (TSBTN169,
+    TSBTN170) and writes nothing else, the course least of all."""
+    report(database, 1)
+    report(database, 2)
+    rec = Recorder()
+    for name in ("TSBTN164", "TSBTN165", "TSBTN169", "TSBTN170",
+                 "NAV1CRS", "NAV2CRS"):
+        database.callback_add("test", name, rec, None)
+    p, panel = rig(page=PAGE)
+    assert accepted(p, panel)
+    assert panel.press(course(n))
+    wait_until(lambda: ("ok", course(n)) in panel.feedback)
+    focus = "TSBTN{}".format(168 + n)
+    assert rec.calls == [(focus, True), (focus, False)]
+
+
+@pytest.mark.parametrize("n", [1, 2])
+def test_the_knobs_course_shows_in_its_row(rig, database, n):
+    """pyEfis's knob (or the HSI's CRS, or the sim) writes NAVnCRS; the
+    page shows it in that radio's row only."""
+    report(database, 1)
+    report(database, 2)
+    p, panel = rig(page=PAGE)
+    assert accepted(p, panel)
+    database.write("NAV{}CRS".format(n), 45.0)
+    wait_until(lambda: tile(panel, course(n))["gauge"]["t"] == "045")
+    assert tile(panel, course(n))["color"] == VALUE_COLOR
+    assert tile(panel, course(3 - n))["gauge"]["t"] == "077"
+
+
+@pytest.mark.parametrize(
+    "deg, text",
+    [(0.0, "360"), (0.2, "360"), (359.6, "360"), (0.6, "001"), (5.0, "005"),
+     (77.4, "077"), (359.4, "359")],
+)
+def test_the_course_reads_as_on_the_glass(rig, database, deg, text):
+    """pyEfis's one heading formatter (BRF6): the nearest degree, three
+    digits, north 360, so the head and the radio show one number."""
+    report(database, 1, NAV1CRS=deg)
+    report(database, 2)
+    p, panel = rig(page=PAGE)
+    assert accepted(p, panel)
+    assert tile(panel, course(1))["gauge"]["t"] == text
+
+
+def test_a_failed_course_is_dashes(rig, database):
+    report(database, 1)
+    report(database, 2)
+    p, panel = rig(page=PAGE)
+    assert accepted(p, panel)
+    database.get_raw_item("NAV1CRS").set(77.0, fail=True)
+    wait_until(lambda: tile(panel, course(1))["gauge"]["t"] == BAD_TEXT)
+    assert tile(panel, course(1))["color"] == BAD_COLOR
+    assert tile(panel, course(2))["gauge"]["t"] == "077"
 
 
 def test_a_rail_tap_gives_the_knob_to_nav1_standby(rig, database):
