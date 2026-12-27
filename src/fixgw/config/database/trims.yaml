@@ -11,6 +11,13 @@
 # the travel from neutral to the stop on that side, -100 to 100, as CAN-FIX's
 # Trim Control Position (786-788): + nose up, + right wing down, + nose right.
 # A trim switch is a request, CAN-FIX's Trim Switches (258, FIX id TRIMSW).
+#
+# sources: the plugins that measure the trim (AER-9166).  Each key
+# reads old until one of them writes it, so an airplane with no trim sensor
+# shows no trim, not a valid neutral one.  A write from anything else -- the
+# panel's trim buttons through netfix -- is stored but does not make the key
+# fresh, nor clear a flag a source set.  canfix and rpi_mcp3008 are the two
+# sensor routes in doc/trim_keys.md.
 items:
 # Written by the xplane plugin (the sim's trim) and the mavlink plugin
 # without inner_loop (its servo outputs; the trim buttons' setting in TRIM mode):
@@ -20,16 +27,19 @@ items:
   min: -100
   max: 100
   initial: 0
+  sources: [xplane, mavlink, canfix, rpi_mcp3008]
 - key: TRIMR
   description: Roll Trim
   type: float
   min: -100
   max: 100
   initial: 0
+  sources: [xplane, mavlink, canfix, rpi_mcp3008]
 - key: TRIMY
   description: Yaw Trim
   type: float
   min: -100
   max: 100
   initial: 0
+  sources: [xplane, mavlink, canfix, rpi_mcp3008]
 
