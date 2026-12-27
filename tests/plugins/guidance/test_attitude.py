@@ -1,6 +1,6 @@
-"""The guidance computer over an inner loop that offers ``ATT`` (ATTX1; Bill,
-2026-12-26: the seam moves to pitch and bank; doc/flight_guidance.md
-section 3.6).
+"""The guidance computer over an inner loop at attitude level (ATTX1, on the
+keys of ATTKEYS1; Bill, 2026-12-26: the seam moves to pitch and bank, D9,
+D10; doc/flight_guidance.md section 3.6).
 
 Each test runs on two stand-ins that fly the pitch and bank they are sent,
 as X-Plane's servos do (XPB-034), and do nothing with the targets but echo
@@ -125,23 +125,34 @@ def flight(database, request):
     return make
 
 
-def att_lines(f):
-    return [line for line in f.lines if line.split()[1:2] == ["ATT"]]
+def pairs(f):
+    """The commands as written, (pitch, bank), one per ILRCMD write."""
+    out, pitch = [], None
+    for key, value, _t in f.cmds:
+        if key == "ILPCMD":
+            pitch = value
+        else:
+            out.append((pitch, value))
+    return out
 
 
-def test_att_goes_every_cycle_to_an_inner_loop_that_offers_it(flight):
+def test_the_command_goes_every_cycle_pitch_first(flight):
     f = flight()
     f.engage()
-    n = len(att_lines(f))
+    n = len(f.cmds)
     f.step(2.0)
-    assert 19 <= len(att_lines(f)) - n <= 21
+    new = f.cmds[n:]
+    assert 19 <= len(new) // 2 <= 21
+    assert [k for k, _v, _t in new] == ["ILPCMD", "ILRCMD"] * (len(new) // 2)
+    assert all(a[2] == b[2] for a, b in zip(new[::2], new[1::2]))     # one cycle each
+    assert not any("ATT" in line for line in f.lines)                   # retired from ILCMD
 
 
-def test_att_never_goes_to_an_inner_loop_that_does_not_offer_it(flight):
+def test_no_command_goes_to_an_inner_loop_at_target_level(flight):
     f = flight(standin=StandIn)
     f.engage()
     f.step(2.0)
-    assert att_lines(f) == []
+    assert f.cmds == []
 
 
 def test_the_targets_still_go_and_the_mode_shown_is_the_mode_taken(flight):
@@ -215,15 +226,15 @@ def test_the_bars_are_the_command_the_inner_loop_flies(flight):
     f.engage()
     f.set("VSSEL", 400)
     f.step(5.0)
-    line = att_lines(f)[-1].split()
-    assert abs(f.r("FDPITCH") - float(line[2])) < 0.5
-    assert abs(f.r("FDROLL") - float(line[3])) < 0.5
+    pitch, bank = pairs(f)[-1]
+    assert abs(f.r("FDPITCH") - pitch) < 0.5
+    assert abs(f.r("FDROLL") - bank) < 0.5
 
 
 def test_no_command_lets_the_inner_loop_go_and_that_is_an_automatic_disconnect(flight, database):
     f = flight()
     f.engage()
-    f.sensors = False               # the EFIS's sensors stop: no law, no ATT
+    f.sensors = False               # the EFIS's sensors stop: no law, no command
     for key in ("ROLL", "PITCH", "TRACK", "ALT", "VS", "TAS"):
         database.get_raw_item(key).fail = True
     f.step(inner_loop.ATT_LOSS_S + 0.6)
@@ -252,6 +263,113 @@ def test_an_inner_loop_that_is_not_a_simulator_still_needs_one(flight, database)
     f.step(0.5)
     assert f.r("APENG") is False
     assert f.r("APMSG") == "Monitor not independent: ROLL from the inner loop"
+
+
+def test_a_simulator_beside_another_attitude_source_is_still_refused(flight, database):
+    """Section 9.11: the waiver is per key. A ROLL that a second plugin
+    writes as well is not the simulator's own, and is checked."""
+    f = flight()
+    database.get_raw_item("ILENG").writers.append("xplane")
+    database.get_raw_item("ROLL").writers.extend(["xplane", "ahrs"])
+    f.il.SIMULATOR = True
+    f.press("AP")
+    f.step(0.5)
+    assert f.r("APENG") is False
+    assert f.r("APMSG") == "Monitor not independent: ROLL from the inner loop"
+
+
+def test_a_simulators_waiver_covers_only_the_keys_it_writes_alone(flight, database):
+    f = flight()
+    database.get_raw_item("ILENG").writers.append("xplane")
+    database.get_raw_item("ROLL").writers.append("xplane")
+    database.get_raw_item("ALT").writers.extend(["adc", "xplane"])
+    f.il.SIMULATOR = True
+    f.press("AP")
+    f.step(0.5)
+    assert f.r("APMSG") == "Monitor not independent: ALT from the inner loop"
+
+
+def test_an_input_older_than_0_2_s_stops_the_command_and_the_inner_loop_lets_go(flight):
+    """Section 3.6.1: a command only from inputs sampled within 0.2 s, from
+    the value's own write. VS has a tol of 2 s, so the database still calls
+    it good; the inner loop flies the last pair, says the command is old,
+    and lets go at 1 s, an automatic disconnect."""
+    f = flight()
+    f.engage()
+    f.step(1.0)
+    f.frozen = {"VS"}
+    t0, said = f.il.t, set()
+    for _ in range(20):
+        f.step()
+        said.add(f.r("ILMSG") if f.r("ILENG") else None)
+    late = [t for k, _v, t in f.cmds if k == "ILRCMD" and t > t0 + inner_loop.LAW_AGE_S + 0.05]
+    assert late == []
+    assert "Commands old" in said
+    assert f.r("APENG") is False
+    assert f.r("APDISCSRC") == "AUTO"
+    assert f.r("APMSG") == "Commands stopped"
+
+
+def test_a_late_input_that_comes_back_in_time_keeps_the_autopilot(flight):
+    f = flight()
+    f.engage()
+    f.step(1.0)
+    f.frozen = {"VS"}
+    said = set()
+    for _ in range(6):              # 0.6 s: old to the inner loop, not lost
+        f.step()
+        said.add(f.r("ILMSG"))
+    assert "Commands old" in said
+    f.frozen = set()
+    f.step(2.0)
+    assert f.r("APENG") is True and f.il.engaged
+    assert f.r("ILMSG") == ""
+
+
+def test_a_1_hz_track_keeps_the_command(flight):
+    """AERO on fix-gateway#792: TRACK is GPS ground track, which a receiver
+    may write at 1 Hz. It feeds the outer loop on bank, so it need only be
+    alive (ATT_LOSS_S), not within 0.2 s, or every lateral mode would drop
+    on a 1 Hz receiver."""
+    f = flight()
+    f.engage()
+    n = len(f.cmds)
+    for i in range(100):            # 10 s of ROL, TRACK written once a second
+        f.frozen = set() if i % 10 == 0 else {"TRACK"}
+        f.step()
+        assert f.r("ILMSG") == "", i
+    assert f.r("APENG") is True
+    assert len(f.cmds) - n >= 2 * 99          # a pair every cycle
+
+
+def test_a_track_silent_past_1_s_stops_the_command(flight):
+    f = flight()
+    f.engage()
+    f.step(0.5)
+    f.frozen = {"TRACK"}
+    f.step(inner_loop.ATT_LOSS_S + 1.5)
+    assert f.r("APENG") is False
+    assert f.r("APMSG") == "Commands stopped"
+
+
+def test_ias_counts_only_while_it_shapes_the_command(flight):
+    """AERO on fix-gateway#792: IAS is a feedback state while the speed
+    protection flies a bound, or while NAV's stall-limited bank floor is
+    open; otherwise a stale IAS does not withhold the command."""
+    f = flight()
+    f.engage()
+    f.step(0.5)
+    f.frozen = {"IAS"}
+    f.step(0.5)
+    inp, now = f.gc._inputs(), f.il.t
+    assert f.gc._stale_input(inp, now) is None
+    f.gc.spd_hold = "min"
+    assert f.gc._stale_input(inp, now)[0] == "IAS"
+    f.gc.spd_hold = None
+    f.gc.lat, inp["NAVFLOOR"] = "GPS", 15.0
+    assert f.gc._stale_input(inp, now)[0] == "IAS"
+    inp["NAVFLOOR"] = 0.0
+    assert f.gc._stale_input(inp, now) is None
 
 
 # --------------------------------------------------------------------------
@@ -382,10 +500,14 @@ def test_five_minutes_of_flight_take_under_five_seconds(sr22):
 # --------------------------------------------------------------------------
 class AirFlight(Flight):
     """The airframe's sensors: ``VS`` from its indicator, and ``VPATH``
-    unless ``vpath`` is False."""
+    unless ``vpath`` is False. ``VPATH`` is against the ground, as
+    ``database/ahrs.yaml`` has it: in a ``headwind`` of that many knots
+    (negative a tailwind) it is ``atan2(VS, GS)``, and ``GS`` is written
+    beside it (ATTLAW3)."""
 
-    def __init__(self, database, vpath=True, **kw):
+    def __init__(self, database, vpath=True, headwind=None, **kw):
         self.vpath = vpath
+        self.headwind = headwind
         super().__init__(database, **kw)
 
     def write_sensors(self):
@@ -393,8 +515,15 @@ class AirFlight(Flight):
         il = self.il
         if il.vsi is not None:
             self.db.write("VS", round(il.vsi, 1))
-        if self.vpath and il.gamma is not None:
+        if not self.vpath or il.gamma is None:
+            return
+        if self.headwind is None:
             self.db.write("VPATH", round(il.gamma, 2))
+            return
+        g = math.radians(il.gamma)
+        gs = il.tas_kt * math.cos(g) - self.headwind
+        self.db.write("GS", round(gs, 1))
+        self.db.write("VPATH", round(math.degrees(math.atan2(il.tas_kt * math.sin(g), gs)), 2))
 
 
 def airframe(database, **kw):
@@ -455,6 +584,36 @@ def test_lvl_from_a_steep_descent_stops_it_without_a_climb_past_300_fpm(database
     assert top < 300, top
     assert start - low < 160, start - low     # ATTX1: 146 ft
     assert abs(f.il.vs_fpm) < 100
+
+
+# ATTLAW3: a 30 kt wind, on the nose and behind, and 45 kt on the nose.
+# VPATH is against the ground, the law's path against the air; read raw, LVL
+# from the dive climbed to +301 fpm in the 30 kt headwind and +624 in the
+# 45 (AERO's probe, fix-gateway#780: +365 and +555), against +10 in still air.
+WINDS = pytest.mark.parametrize("headwind", (30.0, -30.0, 45.0),
+                                ids=["head30", "tail30", "head45"])
+
+
+@WINDS
+def test_lvl_from_a_steep_descent_in_wind_stops_without_a_climb_past_300_fpm(database, headwind):
+    f = airframe(database, alt=8000.0, tas=95.0, vs=-1900.0, standin=Diving,
+                 headwind=headwind)
+    f.press("LVL")
+    f.until(lambda: f.r("APENG"), 3.0, "engaged")
+    top = max(f.il.vs_fpm for _ in range(300) if f.step() or True)
+    assert top < 300, top
+    assert abs(f.il.vs_fpm) < 100
+
+
+@WINDS
+def test_vs_holds_the_selected_rate_in_wind(database, headwind):
+    f = airframe(database, alt=7400.0, tas=175.0, headwind=headwind)
+    f.set("ALTSEL", 9900)
+    f.engage()
+    f.set("VSSEL", 500)
+    f.step(20.0)
+    low, high, _kt0, _kt1 = held(f, 40.0)
+    assert 475 <= low and high <= 525, (low, high)
 
 
 def test_a_large_rate_change_settles_without_passing_300_fpm_the_other_way(database):

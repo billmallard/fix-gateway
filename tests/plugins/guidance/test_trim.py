@@ -172,8 +172,9 @@ def test_off_or_without_an_effort_there_is_nothing_to_say():
 # On the bus
 # --------------------------------------------------------------------------
 @pytest.fixture
-def flight(database):
+def flight(database, level):
     def make(**kw):
+        kw.setdefault("level", level)
         return Flight(database, **kw)
     return make
 

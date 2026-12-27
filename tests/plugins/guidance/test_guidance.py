@@ -12,7 +12,7 @@ import logging
 import pytest
 
 import fixgw.plugin as plugin_base
-from fixgw import autopilot
+from fixgw import autopilot, inner_loop
 from fixgw.plugins.guidance import computer as gc
 from fixgw.plugins.guidance.computer import Guidance
 from tests.standin_inner_loop import StandIn
@@ -33,12 +33,14 @@ class Flight:
     stepped together on the stand-in's clock."""
 
     def __init__(self, database, heading=0.0, alt=5000.0, vs=0.0, tas=110.0,
-                 magvar=0.0, standin=StandIn, config=None, sensors=True):
+                 magvar=0.0, standin=StandIn, config=None, sensors=True, level=None):
         self.db = database
         self.magvar = magvar
-        self.il = standin(Parent("standin"), heading=heading, alt_ft=alt, tas_kt=tas)
+        self.il = standin(Parent("standin"), heading=heading, alt_ft=alt, tas_kt=tas,
+                          level=level)
         self.il.vs_fpm = vs
         self.sensors = sensors
+        self.frozen = set()         # sensor keys a test has stopped writing
         self.write_sensors()
         self.write_sensors()        # the first-message rule: two writes
         self.il.publish()
@@ -46,12 +48,21 @@ class Flight:
         assert self.gc.enabled
         self.lines = []             # every ILCMD the guidance computer wrote
         database.callback_add("test", "ILCMD", lambda k, v, u: self.lines.append(v[0]), None)
+        self.cmds = []              # every ILPCMD and ILRCMD: (key, value, model time)
+        for key in ("ILPCMD", "ILRCMD"):
+            database.callback_add("test", key,
+                                  lambda k, v, u: self.cmds.append((k, v[0], self.il.t)), None)
         self.step(0.2)              # the computer sees each input written twice
 
     def write_sensors(self):
         if not self.sensors:
             return
-        il, w = self.il, self.db.write
+        il = self.il
+
+        def w(key, value):
+            if key not in self.frozen:
+                self.db.write(key, value)
+
         w("ROLL", round(il.bank, 2))
         hand = getattr(il, "hand", False)       # hand-flown to the bars (FGCFD)
         w("PITCH", round(il.pitch_cmd if il.engaged or hand else 0.0, 2))
@@ -98,8 +109,9 @@ class Flight:
 
 
 @pytest.fixture
-def flight(database):
+def flight(database, level):
     def make(**kw):
+        kw.setdefault("level", level)
         return Flight(database, **kw)
     return make
 
@@ -173,6 +185,62 @@ def test_an_engage_the_inner_loop_never_takes_is_refused_and_disengaged(flight):
     assert f.r("APENG") is False
     assert f.r("APMSG").startswith("AP not taken")
     assert any(line.endswith("DISENG") for line in f.lines)
+
+
+# --------------------------------------------------------------------------
+# The level of each axis, picked at engage and fixed (section 3.6.3)
+# --------------------------------------------------------------------------
+def test_the_level_of_each_axis_is_picked_at_engage(flight, level):
+    f = flight()
+    f.engage()
+    assert f.gc.levels == (level, level)
+    attitude = level == inner_loop.ATTITUDE
+    n = len(f.cmds)
+    f.step(1.0)
+    assert (len(f.cmds) > n) is attitude        # the command goes only at attitude level
+
+
+def other_level_caps(f, level):
+    words = ("PATT", "RATT")
+    if level == inner_loop.ATTITUDE:
+        return tuple(c for c in f.il.CAPS if c not in words)
+    return f.il.CAPS + words
+
+
+def test_a_level_changed_on_an_engaged_axis_is_an_automatic_disconnect(flight, level):
+    """Never a hand-over in flight: the laws flying the airplane would change
+    under the pilot."""
+    f = flight()
+    f.engage()
+    f.step(1.0)
+    f.il.offer(other_level_caps(f, level))
+    f.step(0.3)
+    assert f.r("APENG") is False
+    assert f.r("APDISC") is True and f.r("APDISCSRC") == "AUTO"
+    assert f.r("APMSG") == "Inner loop changed"
+    assert any(line.endswith("DISENG") for line in f.lines)
+
+
+def test_another_inner_loop_taking_the_keys_is_an_automatic_disconnect(flight):
+    f = flight()
+    f.engage()
+    autopilot.release(inner_loop.INNER_LOOP_KEYS, f.il)
+    autopilot.claim(inner_loop.INNER_LOOP_KEYS, "other", object())
+    f.step(0.3)
+    assert f.r("APENG") is False
+    assert f.r("APDISCSRC") == "AUTO"
+    assert f.r("APMSG") == "Inner loop changed"
+
+
+def test_the_level_offered_while_disengaged_may_change(flight, level):
+    f = flight()
+    f.il.offer(other_level_caps(f, level))
+    f.step(0.3)
+    f.engage()
+    other = inner_loop.TARGET if level == inner_loop.ATTITUDE else inner_loop.ATTITUDE
+    assert f.gc.levels == (other, other)
+    f.step(2.0)
+    assert f.r("APENG") is True
 
 
 # --------------------------------------------------------------------------
@@ -268,12 +336,14 @@ def test_a_heading_the_inner_loop_never_takes_is_refused_and_not_shown(flight):
 
 class EchoesButWontTurn(StandIn):
     """Echoes every target and never banks: AFC8's param3 = 0 heading,
-    ACCEPTED and flown at 0.3 deg."""
+    ACCEPTED and flown at 0.3 deg. At attitude level, a bank command
+    echoed as flown and never flown."""
 
     BANK_GAIN = 0.0
+    BANK_FLOWN = 0.0
 
 
-def test_a_heading_echoed_but_never_flown_is_a_mistrack(flight):
+def test_a_heading_echoed_but_never_flown_is_a_mistrack(flight, level):
     f = flight(standin=EchoesButWontTurn)
     f.set("HEADBUG", 90.0)
     f.engage()
@@ -281,9 +351,14 @@ def test_a_heading_echoed_but_never_flown_is_a_mistrack(flight):
     f.until(lambda: f.r("APLAT") == "HDG", 3.0)
     f.until(lambda: "HDG mistrack: no bank toward the target" in f.gc.status["mistracks"],
             7.0, "a mistrack")
-    # FGCFD: the inner loop's 0 deg roll command against the FD law's bank
-    # limit is said first, at 3 s (section 7.2's last row).
-    assert f.gc.status["mistracks"][0] == "HDG mistrack: roll command 17 deg from the FD law's"
+    if level == inner_loop.TARGET:
+        # FGCFD: the inner loop's 0 deg roll command against the FD law's
+        # bank limit is said first, at 3 s (section 7.2's last row).
+        assert f.gc.status["mistracks"][0] == "HDG mistrack: roll command 17 deg from the FD law's"
+    else:
+        # At attitude level that row is empty: the command flown is the FD
+        # law's (section 9.11). The response check alone sees it.
+        assert f.gc.status["mistracks"][0] == "HDG mistrack: no bank toward the target"
     assert f.r("APENG") is True, "a mistrack never disengages (7.2)"
 
 
@@ -381,7 +456,7 @@ def test_vs_with_vssel_unset_is_refused(flight, database):
 # --------------------------------------------------------------------------
 # LVL (section 4.6)
 # --------------------------------------------------------------------------
-def test_lvl_engages_from_a_bank_and_levels_on_both_axes(flight):
+def test_lvl_engages_from_a_bank_and_levels_on_both_axes(flight, level):
     f = flight(vs=-900.0)
     f.il.bank = 40.0
     f.write_sensors()
@@ -394,10 +469,18 @@ def test_lvl_engages_from_a_bank_and_levels_on_both_axes(flight):
     assert f.state() == (True, "LVL", "LVL")
     assert f.il.vert.verb == "ALT"
     assert f.gc.status["lvl"], "the recovery is measured (4.6)"
-    # Measured from when the inner loop took LVL, a step after the press;
-    # the stand-in rolls at its ROLL_RATE, 5 deg/s.
-    assert f.gc.status["lvl"][0].startswith("LVL: level from 39 deg bank, 0 deg pitch in ")
-    assert f.gc.status["lvl"][0].endswith("slowest roll toward level 5.0 deg/s")
+    if level == inner_loop.TARGET:
+        # Measured from when the inner loop took LVL, a step after the press;
+        # the stand-in rolls at its ROLL_RATE, 5 deg/s.
+        assert f.gc.status["lvl"][0].startswith("LVL: level from 39 deg bank, 0 deg pitch in ")
+        assert f.gc.status["lvl"][0].endswith("slowest roll toward level 5.0 deg/s")
+    else:
+        # At attitude level the bank follows the command with the stand-in's
+        # lag, faster at first: it has already rolled some way when LVL is
+        # taken, and it is level within 4 s.
+        said = f.gc.status["lvl"][0]
+        assert said.startswith("LVL: level from 3"), said
+        assert float(said.split(" in ")[1].split(" s")[0]) < 4.0, said
 
 
 def test_lvl_can_be_kept_off_when_the_autopilot_is(flight):
@@ -464,10 +547,12 @@ def test_a_change_of_leader_disengages_as_a_lane_change(flight):
     f.engage()
     f.gc.parent.quorum.leader = False
     try:
-        f.step(0.5)                 # silent: no command, no write
-        n = len(f.lines)
-        f.step(0.5)
-        assert len(f.lines) == n
+        # Silent: no command, no write. Shorter than ATT_LOSS_S, so an inner
+        # loop at attitude level has not let go by itself yet.
+        f.step(0.3)
+        n, m = len(f.lines), len(f.cmds)
+        f.step(0.4)
+        assert (len(f.lines), len(f.cmds)) == (n, m)
     finally:
         f.gc.parent.quorum.leader = True
     f.step(0.2)
@@ -626,6 +711,13 @@ class CannotClimb(StandIn):
     def _rate_wanted(self):
         self.n += 1
         return 0.4 if self.n % 2 else -0.4     # VS reads +0, -0, +0, ...
+
+    def _pitch_attitude(self, dt):
+        # At attitude level: the nose comes up as commanded, and the
+        # airplane does not climb.
+        alt = self.alt_ft
+        super()._pitch_attitude(dt)
+        self.vs_fpm, self.alt_ft = self._rate_wanted(), alt
 
 
 def test_a_mistrack_is_said_once_not_on_every_wobble_of_its_number(flight, caplog):

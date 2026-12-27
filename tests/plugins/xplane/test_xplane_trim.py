@@ -199,3 +199,62 @@ def test_no_other_adapter_shares_its_indices(database):
     th.trim.start()
     indices = [i for i, _d in th.subscriptions()]
     assert len(indices) == len(set(indices))
+
+
+# AER-9166 (F2 of the trim indicator's safety review): the panel's trim
+# buttons write these keys through netfix.  A press while the adapter holds
+# a key old used to take the key over (WOLD1) and clear that old, so a
+# silent sim's trim read valid at the pressed value.  The keys name their
+# sources (database/trims.yaml), and netfix is not one of them.
+
+
+class _Sock:
+    def sendall(self, data):
+        pass
+
+    def shutdown(self, how):
+        pass
+
+
+def _netfix():
+    import fixgw.plugins.netfix as netfix
+
+    nf = netfix.Plugin("netfix", {"type": "server", "host": "127.0.0.1",
+                                  "port": 0, "buffer_size": 1024}, None)
+    return netfix.Connection(nf, _Sock(), ("127.0.0.1", 1))
+
+
+@pytest.mark.parametrize("sentence", ["TRIMP;0.0;0000", "@wTRIMP;0.0"])
+def test_a_button_press_does_not_make_a_silent_sims_trim_fresh(sim, sentence):
+    sim.reply(TRIMP=0.23)
+    sim.silent(trim.FRESH_S + 0.1)
+    assert sim.bus("TRIMP") == (23.0, True, False, False)
+    _netfix().handle_request(sentence)          # the centre third of the gauge
+    assert sim.bus("TRIMP") == (0.0, True, False, False)
+    sim.reply(TRIMP=0.23)                       # the sim answers again
+    assert sim.bus("TRIMP") == (23.0, False, False, False)
+
+
+def test_a_button_press_does_not_clear_the_adapters_fail(sim):
+    sim.reply(TRIMP=float("nan"))
+    assert sim.bus("TRIMP") == (0.0, False, False, True)
+    _netfix().handle_request("TRIMP;0.1;0000")
+    assert sim.bus("TRIMP") == (0.1, False, False, True)
+
+
+def test_a_button_press_before_the_sim_answers_leaves_the_key_old(sim):
+    _netfix().handle_request("TRIMP;0.1;0000")
+    assert sim.bus("TRIMP") == (0.1, True, False, False)
+
+
+def test_the_panels_write_reply_tells_it_the_key_is_old(sim):
+    """pyEfis writes with @w and takes its own copy's flags from the reply
+    (fixgw.netfix.db), so the reply must carry the old."""
+    sim.reply(TRIMP=0.23)
+    sim.silent(trim.FRESH_S + 0.1)
+    conn = _netfix()
+    conn.handle_request("@wTRIMP;0.0")
+    replies = []
+    while not conn.queue.empty():
+        replies.append(conn.queue.get().decode())
+    assert replies == ["@wTRIMP;0.0;01000\n"]

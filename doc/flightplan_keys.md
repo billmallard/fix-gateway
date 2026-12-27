@@ -1,4 +1,4 @@
-# Flight plan FIX keys (FP1, PA3, PA4, PA13, RS1, TURN3, HOLDENT1, OBS2, EFB4, FPLX4, FPLX6, RAIM3, FUELRING4)
+# Flight plan FIX keys (FP1, PA3, PA4, PA13, RS1, TURN3, HOLDENT1, OBS2, EFB4, FPLX4, FPLX6, RAIM3, FUELRING4, VNAV2b)
 
 Spec: [fix-gateway#22](https://github.com/billmallard/fix-gateway/issues/22)
 (FP1), [fix-gateway#27](https://github.com/billmallard/fix-gateway/issues/27)
@@ -533,6 +533,84 @@ to 0N 0E. `WPNAME`/`WPFROM`/`WPNEXT` read `""` with no waypoint and carry no
 flag. Value and flags land in one database write, so a subscriber never sees
 the placeholder under the previous cycle's valid flag.
 
+## Vertical guidance (VNAV2b)
+
+The keys are VNAV2a's, ratified by Bill on 2026-12-23
+([`vertical_guidance_keys.md`](vertical_guidance_keys.md), roadmap 9.1
+"Vertical guidance outputs"); that document holds their meanings, the
+full-scale rule and the flag causes. VNAV2b (fix-gateway#663) builds the two
+levels that need only the approach's coded vertical angle, LNAV/VNAV and the
+advisory LNAV+V, in `plugins/flightplan/vertical.py`. LP and LPV are VNAV2c's.
+
+| Key | Type | VNAV2b writes |
+|---|---|---|
+| `FPLAPRLVL` | str | `LNAV/VNAV`, `LNAV+V`, `LNAV` or `""` |
+| `FPLVMODE` | str | `GP` on a vertical level while `FPLAPR` is 1 or 2, else `""` |
+| `FPLVDEV` | float ft | TALT less the path's altitude at the aircraft's distance along the plan to the MAP; positive above |
+| `FPLVDEVFS` | float ft | `d tan(0.25 x angle)`, clamped 147.64 to 492.13 ft |
+| `FPLVDEVV` | float 0/1 | 1 while `GP` and no cause holds |
+| `FPLVFLGC` | int | the first cause that holds, only on a held level |
+| `FPLGSI` / `FPLGSV` | float | `-FPLVDEV/FPLVDEVFS` clamped, and `FPLVDEVV`, while `GP`; 0 otherwise |
+
+**Where the path comes from.** The engine reads makerplane-data's
+procedures pack itself (CAP-213 section 6), at
+`<data root>/procedures/current/procedures.sqlite` or the `procedures_pack`
+setting, on every accepted commit and on restore. The route on the bus names
+no airport, so the approach is found by the approach segment's `FPLSfPID`,
+the plan's `FPLDBCYC`, and the MAP slot's ident and position (within
+0.05 nm). The pack's legs from the FAF to the MAP must then equal the slots
+one for one. The path is the vertical angle coded on the leg into the MAP,
+through the altitude coded at the MAP, which must be a runway fix (its coded
+altitude is the threshold plus the threshold crossing height). The levels the
+approach authorizes come from the pack's `service_levels` table (CIFP's SBAS
+level-of-service continuation). Anything that does not match exactly, a
+pack without those columns, or a MAP that is not a runway gives no path, and
+`get_status()` names why under "Vertical". A path is never guessed.
+
+**The full scale** (`FPLVDEVFS`) is angular about the GPIP, `d x tan(0.25 x
+GPA)` clamped 492.13 ft outer and 147.64 ft inner
+([vertical_guidance_keys.md](vertical_guidance_keys.md) section 4), with `d`
+measured to the GPIP, `TCH / tan(GPA)` beyond the threshold (AER-9165). The
+TCH is the altitude coded at the MAP less the runway leg's
+`threshold_elev_ft` (ARINC 424 5.68, makerplane-data AER-9164): 40 ft at
+KSSF RW28, which puts its GPIP 763 ft beyond the threshold. A TCH outside
+10 to 75 ft, the range a designer may publish (Order 8260.58D para
+1-3-1.f(2)(b) and table 1-3-1), is a coding error and is not used; CIFP 2613
+has at least four. `get_status()` shows the TCH under "Vertical", or "no TCH: full
+scale to the threshold".
+
+**The level.**
+
+- *Offered while armed:* `LNAV/VNAV` when the approach authorizes it, the VPL
+  (`GPS_PROTECTION_VERT`) is live and at most 164.04 ft (50 m, AIM 1-1-18.d.1),
+  `FPLINTEG` holds, the fix is 3-D and TALT is live. Otherwise `LNAV+V`, on
+  an approach with LNAV minima, a coded path and a live VPL of any size.
+  Otherwise `LNAV` on an RNAV or GPS approach, `""` on any other.
+- *A source with no vertical integrity data gets the lateral level only.* No
+  shipped writer has a VPL yet (VNAV4 adds the sim sources), so on every
+  bench today `FPLAPRLVL` reads `LNAV` and `FPLVMODE` `""`.
+- *Latched* on the first cycle with `FPLAPR` = 2. *Held* while the approach
+  stays active, and through a lateral integrity loss on the final segment,
+  which drops `FPLAPR` back to 1 (the vertical flag rises with it, cause 2).
+  A failed cycle (no position, no 3-D fix) neither latches nor releases.
+  *Released* at the missed approach, with no approach armed, when the
+  approach is armed for another reason (the pilot re-arms it), or when a
+  commit loads a different approach. A restart keeps it (`vlevel_held` in
+  the state file).
+- `vertical_levels` in `connections/flightplan.yaml` caps the levels offered;
+  `[]` is lateral only.
+
+**Not covered.** With no TCH (a pack built before AER-9164, a blank
+threshold elevation, or a TCH outside 10 to 75 ft) the full scale measures
+`d` to the threshold, as before AER-9165: inside 6.2 nm and outside the
+inner clamp the needle is then up to `TCH / tan(GPA) / d` more sensitive
+than DO-229's (6.8% at 1.86 nm for a 40 ft TCH on 3.00 deg). The first
+packs with the column are those built after makerplane-data AER-9164
+reaches `main`. The TCH comes from the coded MAP altitude, not the FAS
+block's `tch`, because the path the deviation is measured from runs through
+that altitude; LP and LPV, which fly the FAS block, are VNAV2c's. A MAP
+that is not at the runway threshold gets no vertical path.
+
 ## Flight rules and the alternate (FUELRING4)
 
 Spec: [fix-gateway#681](https://github.com/billmallard/fix-gateway/issues/681);
@@ -603,7 +681,7 @@ selects into `COURSE`/`CDI`/`TOFROM` for the HSI:
 | `EXTGSI` | float | -1..+1, positive = below the glidepath | external navigator plugin | External navigator vertical deviation |
 | `EXTGSF` | float | 0/1, 1 = no valid glidepath | external navigator plugin | External navigator glidepath flag |
 | `EXTGSV` | float | 0/1 | compute `remap` of `EXTGSF` | External navigator glidepath valid |
-| `GPSGSI` / `GPSGSV` | (existing) | | compute `select` on `GPSSRC` | `{0, EXTGSI}`, `{0, EXTGSV}` |
+| `GPSGSI` / `GPSGSV` | (existing) | | compute `select` on `GPSSRC` | `{FPLGSI, EXTGSI}`, `{FPLGSV, EXTGSV}` (VNAV2b; the constant 0 before it) |
 
 On the bench, `xplane.yaml`'s nav RREF rows now write `EXTCRS`/`EXTCDI`
 (previously `GPSCRS`/`GPSCDI` directly) so X-Plane's FMS is the external
@@ -630,9 +708,9 @@ the bench `XTRACK` reads 0 with `GPSSRC` = 1. `GPSBRGT`/`GPSBRG` still use
 internal plan's waypoint; that is a noted follow-on.
 
 `GPSGSI`/`GPSGSV`, the GPS glidepath, follow `GPSSRC` too (AER-5145,
-fix-gateway#137). The internal plan publishes no vertical guidance, so its
-slot is the constant 0: with `GPSSRC` = 0 the HSI shows no glidepath.
-Before this, X-Plane's rows wrote `GPSGSI`/`GPSGSF` directly, and the HSI
+fix-gateway#137). The internal plan's slot was the constant 0 until VNAV2b
+made it the engine's `FPLGSI`/`FPLGSV` (next section): with `GPSSRC` = 0 the
+HSI shows the plan's approach glidepath, or none. Before AER-5145, X-Plane's rows wrote `GPSGSI`/`GPSGSF` directly, and the HSI
 drew X-Plane's glidepath diamond under the internal plan as though it were
 the plan's. X-Plane and FlightGear now write `EXTGSI`/`EXTGSF`; `GPSGSF` is
 deprecated and unwritten. `garmin_gnx375` and `navigator_adapter` write no

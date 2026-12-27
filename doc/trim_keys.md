@@ -24,6 +24,24 @@ A writer holds the keys old while it has no fresh measurement, and writes
 them failed when the measurement is not a number. A display shows old or
 failed trim as such, never as a frozen pointer.
 
+Each key names its sources in `database/trims.yaml`: `xplane`, `mavlink`,
+`canfix` and `rpi_mcp3008` (AER-9166). Until one of them writes a key, it
+reads old, so a gateway with no trim writer gives a trim indicator nothing
+to show, not a valid pointer at neutral. A write from anything else, the
+panel's trim buttons included, is stored but leaves the key old if it was,
+and cannot clear an old, bad or fail flag a source set. A writer that stops
+without setting old is still not caught: the keys have no `tol`, because the
+mavlink plugin's TRIM mode writes them only on change.
+
+## The takeoff range
+
+Each key carries two aux, `takeoffLow` and `takeoffHigh`: the takeoff trim
+range, on the key's own scale (TRIMIND1, pyEfis#1019). They are aircraft
+data, set from the aircraft profile (the configurator writes
+`TRIMP.takeoffLow` and `TRIMP.takeoffHigh` into `aircraft.ini`), as the
+V-speeds are on `IAS`. Nothing ships a value. Unset, pyEfis's trim indicator
+draws no takeoff band. No engine reads them.
+
 ## Writers
 
 - **`xplane` (the sim bench).** X-Plane is the trim system, and the adapter
@@ -60,10 +78,14 @@ they do:
 
 - **Beside X-Plane:** a press changes the key for at most one reply interval
   (0.1 s at the shipped `dataref_hz`). Then the sim's next reply writes the
-  sim's trim back. Nothing reaches the sim, and the indicator stays truthful.
-  Trim with the sim's own trim controls.
+  sim's trim back. Nothing reaches the sim. Trim with the sim's own trim
+  controls. While the sim is silent the adapter holds the key old, and a
+  press does not clear that: the value changes, the key stays old.
+- **With no trim writer at all:** a press stores the value, and the key
+  stays old.
 - **Beside the legacy mavlink plugin:** as before. The setting is the stick
-  input it sends in TRIM mode.
+  input it sends in TRIM mode. The key reads old until the plugin itself
+  first writes it.
 
 ## A real trim position sensor
 
@@ -75,9 +97,11 @@ calibrated so that 0 is neutral and each stop is 100 on its own side.
   maps each onto its key. That makes `canfix` a live writer in
   `src/fixgw/database/writers.yaml`, and the sim's writer stays in the `sim`
   column, standing in for it on the bench.
-- **On an analog input** (the `mcp3008` plugin, for example): the input
+- **On an analog input** (the `rpi_mcp3008` plugin, for example): the input
   plugin scales the voltage between the measured stops onto -100 to 100.
 
-Either way the writer holds the key old when the sensor goes quiet. A sensor
+A writer on any other plugin must be added to the keys' `sources`, or
+the keys stay old. Either way the writer holds the key old when the sensor
+goes quiet. A sensor
 that cannot see its stops cannot give percent of travel, and must not write
 these keys.

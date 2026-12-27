@@ -17,6 +17,9 @@ What it keeps:
   ended, and whether a gap fell inside it (section 2).
 - ``running``: whether an engine run is in progress; None until a fresh
   tach reading decides it.
+- ``ran``: an engine run has been in progress since this process started.
+  With no load set it is FUELNOLOAD, CAS's FUEL LOAD NOT SET (FUELMM7,
+  fix-gateway#589).
 - ``odometer``: every gallon this process has integrated, never reset.  A
   follower uses it to carry the leader's relayed state forward (section 2).
 - ``disagreeing``: FUELDISAG, FUELDIFF beyond the installer's magnitude
@@ -88,6 +91,7 @@ class Computer:
         self.run_burn = 0.0
         self.run_gap = False
         self.running = None
+        self.ran = False
         self.odometer = 0.0
         self.last_flow = 0.0
 
@@ -171,6 +175,7 @@ class Computer:
             self._stopped_since = None
             if not self.running:
                 self.running = True
+                self.ran = True
                 self.log("fuel: engine run began; R holds %.2f gal since the last run" %
                          self.run_burn)
         elif all_below:
@@ -202,6 +207,7 @@ class Computer:
             self.run_gap = True
             self.log("fuel: an engine was running at the first tach reading; R carries on, "
                      "with the run gap set")
+            self.ran = True
         self.running = running
 
     def start_refusal(self, tachs):
@@ -363,6 +369,9 @@ class Computer:
             "FUELDIFF": (rem - q_val, q_old, r_bad or q_bad,
                          r_fail or q_fail or not q_written),
             "FUELSTAT": (self.status, False, False, False),
+            # FUELMM7: no load set once an engine run has begun.  The run
+            # is this computer's own (section 2), so CAS does not judge it.
+            "FUELNOLOAD": (self.ran and not self.status & SET, False, False, False),
             "FUELEST": (est, False, False, False),
             # FUELREM's flags and FUELFT's, and on a PLANNED basis GS's and
             # TAS's.

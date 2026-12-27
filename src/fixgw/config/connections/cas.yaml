@@ -23,6 +23,8 @@
 #                                      line stays at least 1 s after the flag
 #                                      clears
 #                  value: KEY op LIT   e.g. "APDISC == true", only while valid
+#                  value: KEY & M op LIT  the same on an int KEY's bits M,
+#                                      e.g. "FUELSTAT & 3 == 3"
 #                  never_written: KEY  not written grace seconds (default 30)
 #                                      after start
 #                  nav_lost: true      lateral guidance lost on a nav source
@@ -294,6 +296,26 @@ cas:
     text: FUEL LOAD > TANKS
     when: {value: FUELLOADHI == true}
     latch: true
+
+  # The fuel computer's load not to be trusted once the engine runs (FUELMM7,
+  # fix-gateway#589; level and text as drafted, Bill 2026-12-25). With no
+  # load, FUELREM, ENDUR, FUELRNG and FUELDEST read fail, and a pilot on the
+  # PFD may not look at the EMS page (NTSB SA-067). FUEL LOAD NOT SET: the
+  # fuel plugin's FUELNOLOAD, no load once an engine run has begun by its own
+  # run rule. FUEL LOAD UNVERIFIED: FUELSTAT SET and RESTORED, a load
+  # carried across a gateway restart and not yet confirmed (drafted as FUEL
+  # LOAD UNCONFIRMED, 21 characters, one over the window line's 20). Each clears on a
+  # load or SAME. FUELSTAT and FUELNOLOAD carry a tol, so with the fuel
+  # plugin off neither is valid and neither line shows.
+  - id: FUELNOLOAD
+    level: advisory
+    text: FUEL LOAD NOT SET
+    when: {value: FUELNOLOAD == true}
+
+  - id: FUELUNCONF
+    level: advisory
+    text: FUEL LOAD UNVERIFIED
+    when: {value: FUELSTAT & 3 == 3}
 
   - id: VOLT
     level: warning

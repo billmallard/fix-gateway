@@ -159,3 +159,10 @@ items:
   type: bool
   initial: false
   tol: 0
+
+# --- FUELMM7: no fuel load once the engine runs, for CAS (fix-gateway#589) --
+- key: FUELNOLOAD
+  description: No fuel load set (FUELSTAT SET clear) and an engine run has been in progress since the gateway started, by the fuel computer's own run from TACHe. CAS FUEL LOAD NOT SET
+  type: bool
+  initial: false
+  tol: 2000

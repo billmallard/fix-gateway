@@ -123,7 +123,8 @@ def test_shipped_catalogue_loads_without_refusals(database):
         + ["CHT1{}".format(n) for n in range(1, 7)]
         + ["EGT1{}".format(n) for n in range(1, 7)]
         + ["FUELP1", "FUELQ1", "FUELQ2", "FUELQ3", "FUELQT", "FUELLOW1",
-           "FUELLOW2", "FUELLOW3", "FUELPLOW1", "FUELDISAG", "FUELLOADHI", "VOLT",
+           "FUELLOW2", "FUELLOW3", "FUELPLOW1", "FUELDISAG", "FUELLOADHI", "FUELNOLOAD",
+           "FUELUNCONF", "VOLT",
            "CURRNT", "DSPFAN1", "DSPFAN2", "DSPHOT1", "DSPHOT2"])
 
 
@@ -782,6 +783,36 @@ def test_value_condition_only_on_a_valid_key(database):
     assert "DISC" not in ids(database)
 
 
+def test_a_masked_value_compares_only_the_bits_it_names(database):
+    """FUELMM7: ``KEY & mask op literal`` on an int key's bits, so FUEL LOAD
+    UNVERIFIED holds on SET and RESTORED whatever GAP reads."""
+    entry = {"id": "UNCONF", "level": "advisory", "text": "UNCONF",
+             "when": {"value": "FUELSTAT & 3 == 3"}}
+    p = make(database, [entry])
+    for stat, shown in ((0, False), (1, False), (2, False), (3, True),
+                        (4, False), (5, False), (7, True), (3, True), (1, False)):
+        fresh(database, "FUELSTAT", stat)
+        step(p, 0.1)
+        assert ("UNCONF" in ids(database)) is shown, stat
+    fresh(database, "FUELSTAT", 3)
+    step(p, 0.1)
+    database.get_raw_item("FUELSTAT").old = True
+    step(p, 0.1)
+    assert "UNCONF" not in ids(database)
+
+
+def test_a_hex_mask_and_another_operator_parse(database):
+    entry = {"id": "GAP", "level": "advisory", "text": "GAP",
+             "when": {"value": "FUELSTAT & 0x04 != 0"}}
+    p = make(database, [entry])
+    fresh(database, "FUELSTAT", 5)
+    step(p, 0.1)
+    assert "GAP" in ids(database)
+    fresh(database, "FUELSTAT", 3)
+    step(p, 0.1)
+    assert "GAP" not in ids(database)
+
+
 def test_a_short_blip_between_cycles_still_raises(database):
     """Changes are applied one at a time on the plugin thread, so a flag
     that sets and clears between two cycles still raises its line."""
@@ -854,6 +885,12 @@ def test_never_written_ignores_the_keys_own_expiry(database):
      "do not combine"),
     ({"when": {"annunciate": "OILP1", "grace": 5}}, "grace applies"),
     ({"level": "warning", "on_delay": 2}, "on_delay_reason"),
+    ({"when": {"value": "HEAD & 1 == 1"}}, "not an int"),
+    ({"when": {"value": "HIDEBUTTON & 1 == 1"}}, "not an int"),
+    ({"when": {"value": "FUELSTAT & x == 1"}}, "whole number"),
+    ({"when": {"value": "FUELSTAT & 0 == 0"}}, "above 0"),
+    ({"when": {"value": "FUELSTAT & 1 =="}}, "KEY op literal"),
+    ({"when": {"value": "FUELSTAT | 1 == 1"}}, "KEY op literal"),
 ])
 def test_bad_entry_is_refused_and_named_and_the_rest_load(database, caplog,
                                                           change, reason):

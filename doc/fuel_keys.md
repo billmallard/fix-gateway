@@ -79,6 +79,18 @@ load and never moves `FUELREM` (frozen decision (c)).
 | `FUELDISAG` | bool | - | - | False | 2000 | fuel plugin (FUELMM4) | `FUELDIFF`, either way, beyond `disagree_gal` for `disagree_s`; false again once within it as long. It carries `FUELDIFF`'s flags (false while they are set), and **fails** while the alert is off. CAS `FUEL DISAGREE`, a caution. |
 | `FUELLOADHI` | bool | - | - | False | 0 | fuel plugin (FUELMM4) | A load just set reads above the tanks: `FUELDIFF > disagree_gal` right after the ack, both inputs valid. True for 1 s, an event; CAS latches `FUEL LOAD > TANKS`, an advisory, until acknowledged. |
 
+## FUELMM7: no fuel load once the engine runs, for CAS
+
+FUELMM7's own (fix-gateway#589). One bool for CAS. The engine run is the
+fuel computer's own, from `TACHe` (`doc/fuel_computer.md` section 2), so the
+fuel plugin, not CAS, says when one has begun. The other FUELMM7 line, a
+restored load not yet confirmed, reads `FUELSTAT` directly (CAS `FUELSTAT & 3
+== 3`) and needs no key.
+
+| Key | Type | Units | Range | Initial | tol (ms) | Writer | Meaning |
+|---|---|---|---|---|---|---|---|
+| `FUELNOLOAD` | bool | - | - | False | 2000 | fuel plugin (FUELMM7) | No load set (`FUELSTAT` SET clear) and an engine run has been in progress since the gateway started. False again on a load; a run that ends does not clear it. Never true with no fresh tach reading. CAS `FUEL LOAD NOT SET`, an advisory. |
+
 `FPLDESTDIS` and `FPLDESTETE`, the flight plan engine's distance and time to
 the destination, are in the same ratified block. FUELC5 (fix-gateway#480) put them in
 `database/flightplan.yaml` with the engine code that writes them; their row is

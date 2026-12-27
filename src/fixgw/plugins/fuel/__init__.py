@@ -13,8 +13,8 @@ FUELCMD, the QVOTEn votes, GS, TAS, VS, TRACK, the flight plan engine's
 FPLDESTDIS, FPLSTATE and FPLPHASE, and on a follower the leader's relayed
 FUELUSED, FUELREM and FUELSTAT.  It writes FUELFT, FUELUSED, FUELREM, ENDUR,
 FUELDIFF, FUELSTAT, FUELEST, FUELRNG, FUELDEST (stage 2, FUELC6 and
-FUELRING2), FUELCMDACK and FUELMSG, and FUELMM4's FUELDISAG and FUELLOADHI,
-only on the quorum leader.  It never
+FUELRING2), FUELCMDACK and FUELMSG, FUELMM4's FUELDISAG and FUELLOADHI,
+and FUELMM7's FUELNOLOAD, only on the quorum leader.  It never
 writes a tank key or FUELREMX.
 
 Config (``connections/fuel.yaml``)::
@@ -388,7 +388,7 @@ class Plugin(plugin.PluginBase):
             out = self.computer.outputs(self._flow(), tanks, self._gs(), self._dest(), self._tas())
             out["FUELDISAG"] = self.computer.disagree(self.clock(), out["FUELDIFF"])
         for key, (value, old, bad, fail) in out.items():
-            self.db_get_item(key).set(value, old=old, bad=bad, fail=fail)  # writes: FUELFT, FUELUSED, FUELREM, ENDUR, FUELDIFF, FUELSTAT, FUELEST, FUELRNG, FUELDEST, FUELDISAG
+            self.db_get_item(key).set(value, old=old, bad=bad, fail=fail)  # writes: FUELFT, FUELUSED, FUELREM, ENDUR, FUELDIFF, FUELSTAT, FUELNOLOAD, FUELEST, FUELRNG, FUELDEST, FUELDISAG
         return out
 
     def _gs(self):

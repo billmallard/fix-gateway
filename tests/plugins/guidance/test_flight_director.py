@@ -60,9 +60,10 @@ class HandFlown(StandIn):
 
 
 @pytest.fixture
-def flight(database):
+def flight(database, level):
     def make(**kw):
         kw.setdefault("standin", HandFlown)
+        kw.setdefault("level", level)
         return Flight(database, **kw)
     return make
 
