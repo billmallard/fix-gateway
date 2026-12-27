@@ -43,6 +43,7 @@ teardown() {
     $BL "sh $R/fgw/doc/evidence/aer-9148-vornav1/glass.sh stop $R/$RUN/glass" | tee -a "$LOG"
     $BL "touch $R/$RUN/STOP; sleep 2; kill \$(cat $R/$RUN/home/gateway.pid) 2>/dev/null; sleep 2; ps -p \$(cat $R/$RUN/home/gateway.pid) >/dev/null && echo 'gateway still up' || echo 'gateway stopped'" | tee -a "$LOG"
   fi
+  $BL "touch $R/$RUN.lock/RELEASE" 2>/dev/null
   $BL "sed -i '/^$SID\$/d' ~/sitlbench/flythrough; echo flythrough: \$(cat ~/sitlbench/flythrough)" | tee -a "$LOG"
   scp -o BatchMode=yes -i "$K" -q -r "pyefis@10.110.10.241:$R/$RUN/*" "$OUTD/" 2>&1 | tee -a "$LOG"
   scp -o BatchMode=yes -i "$K" -q "pyefis@10.110.10.241:$R/$RUN/home/gateway.log" "$OUTD/" 2>&1 | tee -a "$LOG"
@@ -70,6 +71,18 @@ while $BL "ss -ltnu | grep -E ':(3491|49032) ' >/dev/null"; do
   say "ports 3491/49032 held by another process: waiting"
   sleep 10
 done
+
+# 1c. hold the bench lock for the flight (v2 lost its servos when another
+# run's bench-deploy restarted the bench fixgw, whose standing xplane_inner
+# writes X-Plane's override to 0 as it starts). bench-deploy waits on it.
+$BL "mkdir -p $R/$RUN.lock; rm -f $R/$RUN.lock/LOCKED; setsid nohup flock -w 300 /tmp/pyefis-bench.lock sh -c 'touch $R/$RUN.lock/LOCKED; while [ ! -f $R/$RUN/DONE ] && [ ! -f $R/$RUN/STOP ] && [ ! -f $R/$RUN.lock/RELEASE ]; do sleep 1; done' > $R/$RUN.lock/out 2>&1 < /dev/null & echo lock holder started" | tee -a "$LOG"
+n=0
+until $BL "test -f $R/$RUN.lock/LOCKED"; do
+  n=$((n+1))
+  [ $n -gt 30 ] && { say "no bench lock in 300 s"; cancel; exit 1; }
+  sleep 10
+done
+say "bench lock held"
 
 # 2. the gateway and the flight, detached (';' not '&&' before setsid: AER-7529)
 started=1
