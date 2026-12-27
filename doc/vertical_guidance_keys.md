@@ -214,7 +214,14 @@ section 9.1, as Bill ratified it on 2026-12-23.
 
 ## 8. What each later item builds
 
-- **VNAV2b** (LNAV/VNAV and LNAV+V): all eight keys in `database/flightplan.yaml`;
+- **VNAV2b** (LNAV/VNAV and LNAV+V), built in fix-gateway#663: see
+  `doc/flightplan_keys.md`, "Vertical guidance (VNAV2b)". Two readings of
+  this brief it settles: `FPLVFLGC` stays non-zero through a lateral
+  integrity loss on final although the engine then sets `FPLAPR` back to 1
+  (section 3's "the vertical flag rises with it"), and the geometric altitude
+  is `TALT`. The pack had no coded vertical angle and no level-of-service
+  record, contrary to "already holds" in CAP-213 and the brief, so VNAV2b
+  reads columns makerplane-data adds (AER-9154). As drafted: all eight keys in `database/flightplan.yaml`;
   the `GP` path from the coded vertical angle; the `GPSGSI`/`GPSGSV` select change;
   the hold-and-flag tests; the FHA row in pyEfis `docs/safety/fha_avionics_stack.md`
   ("a deviation shown valid with integrity lost"). It names the geometric
