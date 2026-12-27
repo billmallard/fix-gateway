@@ -355,8 +355,7 @@ class Mav:
             self._own_alt_m = msg.alt / 1000.0  # int32_t mm to m
             self._own_alt_at = time.monotonic()
             if self._ahrs:
-                head = self.avg_angle("HEAD", msg.hdg / 100, 2)
-                self.parent.db_write("HEAD", head)  # uint16_t cdeg
+                self._write_head(self.avg_angle("HEAD", msg.hdg / 100, 2))  # uint16_t cdeg
                 self.parent.db_write(
                     "AGL", round(msg.relative_alt / 304.8, 2)
                 )  # int32_t mm to ft
@@ -599,6 +598,14 @@ class Mav:
         # Seems like we would need another value to set by operator
         # Maybe a fly by wire button?
 
+        # The inner loop (FGC1) flies ArduPlane in GUIDED and leaves it in
+        # MANUAL, which this plugin calls TRIM. Neither is the trim system:
+        # TRIMP, TRIMR and TRIMY are the trim's measured position (TRIMSRC1),
+        # written by the sim or a sensor, so they are not ArduPlane's servo
+        # outputs here, nor stick input sent to it in MANUAL.
+        if self.inner_loop:
+            return
+
         adj_req = self.parent.db_read("MAVREQADJ")[0]
 
         if not self._apAdjust and adj_req:
@@ -801,6 +808,20 @@ class Mav:
         if len(self._data[item]) > self._max_average:
             self._data[item].pop(0)
         return round(statistics.mean(self._data[item]), decimals)
+
+    def _write_head(self, true_deg):
+        # GLOBAL_POSITION_INT.hdg is ArduPilot's EKF yaw, from true north;
+        # HEAD is magnetic, as every other source writes it (ATTSRC2,
+        # fix-gateway#724). MAGVAR is positive west, so MAG = TRUE + VAR.
+        # Before any MAGVAR, nothing: a true heading on HEAD reads the
+        # variation as heading error. A bad or failed MAGVAR makes HEAD bad;
+        # an old one is still the last position's variation, and is used.
+        magvar = self.parent.db_get_item("MAGVAR")
+        if not magvar.written:
+            return
+        var, _, _, bad, fail, _ = magvar.value
+        head = round((true_deg + var) % 360, 2) % 360
+        self.parent.db_get_item("HEAD").set(head, bad=bool(bad or fail))
 
     def avg_angle(self, item, value, decimals):
         # The mean on the circle, so 359 and 1 average to 0, not 180.

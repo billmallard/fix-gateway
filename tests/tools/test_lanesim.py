@@ -139,6 +139,9 @@ def ticks(start, end, rate=10.0):
 
 
 def test_mavlink_encoding_decodes_to_truth(database):
+    # The truth's heading is true; the plugin makes HEAD magnetic with
+    # MAGVAR, positive west (ATTSRC2).
+    database.write("MAGVAR", -10.0)
     lane = MavLane()
     em = emulator("mavlink", steady())
     seen = set()
@@ -150,7 +153,7 @@ def test_mavlink_encoding_decodes_to_truth(database):
     assert value(database, "ROLL") == pytest.approx(12.3, abs=0.01)
     assert value(database, "PITCH") == pytest.approx(-3.4, abs=0.01)
     assert value(database, "YAW") == pytest.approx(250.0 - 360.0, abs=0.01)
-    assert value(database, "HEAD") == pytest.approx(250.0, abs=0.01)
+    assert value(database, "HEAD") == pytest.approx(240.0, abs=0.01)
     assert value(database, "IAS") == pytest.approx(104.6, abs=0.01)
     assert value(database, "VS") == pytest.approx(-350.0, abs=1)
     assert value(database, "ALT") == pytest.approx(indicated(database, 6230.0), abs=0.01)

@@ -1,0 +1,11 @@
+{"t": 1798367705.8143473, "step": "keys fresh with the sim flying", "result": "PASS", "start": {"TRIMP": 0.0, "TRIMR": 0.0, "TRIMY": 0.0}}
+{"t": 1798367707.342887, "step": "TRIMP pitch_trim_up", "result": "PASS", "key": "TRIMP", "start": 0.0, "end": 1.22, "monotonic": true, "why": "time"}
+{"t": 1798367708.8630738, "step": "TRIMP pitch_trim_down", "result": "PASS", "key": "TRIMP", "start": 1.22, "end": -0.9, "monotonic": true, "why": "time"}
+{"t": 1798367710.8770714, "step": "TRIMP restored", "result": "PASS", "key": "TRIMP", "want": 0.0, "got": 0.0}
+{"t": 1798367712.3986063, "step": "TRIMR aileron_trim_right", "result": "PASS", "key": "TRIMR", "start": 0.0, "end": 2.21, "monotonic": true, "why": "time"}
+{"t": 1798367713.919394, "step": "TRIMR aileron_trim_left", "result": "PASS", "key": "TRIMR", "start": 2.21, "end": 0.05, "monotonic": true, "why": "time"}
+{"t": 1798367715.9332557, "step": "TRIMR restored", "result": "PASS", "key": "TRIMR", "want": 0.0, "got": 0.0}
+{"t": 1798367717.4521437, "step": "TRIMY rudder_trim_right", "result": "PASS", "key": "TRIMY", "start": 0.0, "end": 1.94, "monotonic": true, "why": "time"}
+{"t": 1798367718.972058, "step": "TRIMY rudder_trim_left", "result": "PASS", "key": "TRIMY", "start": 1.94, "end": 0.08, "monotonic": true, "why": "time"}
+{"t": 1798367720.9854677, "step": "TRIMY restored", "result": "PASS", "key": "TRIMY", "want": 0.0, "got": 0.0}
+{"t": 1798367756.9732938, "step": "keys old after the session", "result": "PASS", "waited_s": 0.0}

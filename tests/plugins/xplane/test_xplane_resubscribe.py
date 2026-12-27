@@ -40,7 +40,7 @@ class FakeXPlane:
     def __init__(self, port, value):
         self.value = value
         self.subs = {}                       # (addr, index) -> dref
-        self.requests = 0
+        self.requests = 0                    # subscribe packets for DATAREF
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind(("127.0.0.1", port))
         self.sock.settimeout(0.02)
@@ -58,13 +58,15 @@ class FakeXPlane:
                 return
             if data and data[:4] == b"RREF" and len(data) == 413:
                 freq, index, dref = struct.unpack("<xxxxxii400s", data)
-                # Only this test's dataref: the plugin's adapters subscribe
-                # their own on the same cadence (XPAPOFF1).
-                if dref.rstrip(b"\x00").decode() == DATAREF:
+                dref = dref.rstrip(b"\x00").decode()
+                # Only this test's dataref: the plugin's adapters (XPAPOFF1,
+                # and the trim positions, TRIMSRC1) subscribe their own on
+                # the same cadence.
+                if dref == DATAREF:
                     self.requests += 1
                 key = (addr, index)
                 if freq > 0:
-                    self.subs[key] = dref.rstrip(b"\x00").decode()
+                    self.subs[key] = dref
                 else:
                     self.subs.pop(key, None)
             for (addr, index), dref in list(self.subs.items()):

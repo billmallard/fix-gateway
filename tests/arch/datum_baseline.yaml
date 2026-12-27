@@ -21,5 +21,5 @@ ALT: {avionicsduino: indicated, canfix: indicated, demo: msl, dynon: indicated, 
 GPS_ACCURACY_HORIZ: {demo: assumed, gpsd: unstated, mavlink: unstated, stratux: p95}
 GPS_ACCURACY_SPEED: {gpsd: unstated, mavlink: unstated}
 GPS_ACCURACY_VERTICAL: {gpsd: unstated, mavlink: unstated}
-HEAD: {avionicsduino: magnetic, canfix: magnetic, demo: unrecorded, dynon: magnetic, fgfs: magnetic, mavlink: 'true', rpi_bno055: magnetic, stratux: unrecorded, xplane: magnetic}
+HEAD: {avionicsduino: magnetic, canfix: magnetic, demo: unrecorded, dynon: magnetic, fgfs: magnetic, mavlink: magnetic, rpi_bno055: magnetic, stratux: unrecorded, xplane: magnetic}
 TRACK: {avionicsduino: 'true', demo: unrecorded, fgfs: 'true', gpsd: 'true', mavlink: 'true', navigator_adapter: 'true', stratux: 'true', xplane: 'true'}

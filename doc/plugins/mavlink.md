@@ -65,6 +65,14 @@ does not move `TALT`.
   `SCALED_PRESSURE`, the plugin does not write `ALT`. It never writes the GPS
   height there. Unwritten, `ALT` goes old on its own tol, and the tape shows
   that.
+- **`HEAD` is magnetic.** `GLOBAL_POSITION_INT.hdg` is ArduPilot's EKF yaw,
+  from true north, so the plugin adds `MAGVAR` (positive west, MAG = TRUE +
+  VAR), as every other heading source's key is magnetic (ATTSRC2,
+  fix-gateway#724). Until `MAGVAR` is first written, by compute's `magvar` from
+  the position or by a simulator, `HEAD` is not written. While `MAGVAR` is bad
+  or failed, `HEAD` is bad. An old `MAGVAR` is the last position's variation,
+  and is used. Before ATTSRC2 the true heading went on `HEAD` unchanged, off by
+  the variation.
 - **A connect writes no data key.** `ROLL`, `PITCH`, `HEAD`, `AGL` and `VS`
   are written only from the messages that carry them (`ATTITUDE`,
   `GLOBAL_POSITION_INT`, `VFR_HUD`). Until the first one arrives after a

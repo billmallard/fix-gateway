@@ -1,0 +1,19 @@
+{"t": 1798366952.808682, "step": "keys fresh with the sim flying", "result": "PASS", "start": {"TRIMP": 0.0, "TRIMR": 0.0, "TRIMY": 0.0}}
+{"t": 1798366955.874981, "step": "TRIMP pitch_trim_up", "result": "FAIL", "key": "TRIMP", "start": 0.0, "end": 0.0, "monotonic": true, "why": "time"}
+{"t": 1798366958.9612894, "step": "TRIMP pitch_trim_down", "result": "FAIL", "key": "TRIMP", "start": 0.0, "end": 0.0, "monotonic": true, "why": "time"}
+{"t": 1798366960.98691, "step": "TRIMP at the +1 stop by DREF", "result": "PASS", "key": "TRIMP", "want": 100.0, "got": 100.0}
+{"t": 1798366963.012215, "step": "TRIMP at the -1 stop by DREF", "result": "PASS", "key": "TRIMP", "want": -100.0, "got": -100.0}
+{"t": 1798366965.0341523, "step": "TRIMP restored", "result": "PASS", "key": "TRIMP", "want": 0.0, "got": 0.0}
+{"t": 1798366968.090078, "step": "TRIMR aileron_trim_right", "result": "FAIL", "key": "TRIMR", "start": 0.0, "end": 0.0, "monotonic": true, "why": "time"}
+{"t": 1798366971.1610382, "step": "TRIMR aileron_trim_left", "result": "FAIL", "key": "TRIMR", "start": 0.0, "end": 0.0, "monotonic": true, "why": "time"}
+{"t": 1798366973.1852858, "step": "TRIMR at the +1 stop by DREF", "result": "PASS", "key": "TRIMR", "want": 100.0, "got": 100.0}
+{"t": 1798366975.2071507, "step": "TRIMR at the -1 stop by DREF", "result": "PASS", "key": "TRIMR", "want": -100.0, "got": -100.0}
+{"t": 1798366977.2289703, "step": "TRIMR restored", "result": "PASS", "key": "TRIMR", "want": 0.0, "got": 0.0}
+{"t": 1798366980.2936938, "step": "TRIMY rudder_trim_right", "result": "FAIL", "key": "TRIMY", "start": 0.0, "end": 0.0, "monotonic": true, "why": "time"}
+{"t": 1798366983.3729362, "step": "TRIMY rudder_trim_left", "result": "FAIL", "key": "TRIMY", "start": 0.0, "end": 0.0, "monotonic": true, "why": "time"}
+{"t": 1798366985.39305, "step": "TRIMY at the +1 stop by DREF", "result": "PASS", "key": "TRIMY", "want": 100.0, "got": 100.0}
+{"t": 1798366987.4100406, "step": "TRIMY at the -1 stop by DREF", "result": "PASS", "key": "TRIMY", "want": -100.0, "got": -100.0}
+{"t": 1798366989.426301, "step": "TRIMY restored", "result": "PASS", "key": "TRIMY", "want": 0.0, "got": 0.0}
+{"t": 1798366993.4400485, "step": "keys old when the sim goes silent", "result": "PASS", "after_s": 0.97}
+{"t": 1798366995.4559724, "step": "keys fresh when the sim answers again", "result": "PASS", "values": {"TRIMP": 0.0, "TRIMR": 0.0, "TRIMY": 0.0}}
+{"t": 1798367019.1297808, "step": "keys old after the session", "result": "PASS", "waited_s": 0.0}
