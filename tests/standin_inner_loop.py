@@ -42,12 +42,22 @@ For the out-of-trim sensing (APTRIM1), ``ILPEFF`` is ``out_of_trim``, the
 pitch effort a test plants (percent, nose up positive), plus
 ``turn_effort`` percent per g past 1 in a level turn. It is written while
 the stand-in is engaged; released, its servo sits at trim, 0.
+
+**Both levels** (ATTKEYS1; doc/flight_guidance.md 3.6.3). ``level`` is
+``"target"``, the default, or ``"attitude"``: then it offers ``PATT`` and
+``RATT`` as well, flies ``ILPCMD`` and ``ILRCMD`` through
+``InnerLoop._attitude`` (the pair taken on the ``ILRCMD`` write, the age
+and the release shared with every gateway-hosted provider), and holds the
+targets without flying them. The attitude follows the command with a
+first-order lag, ``TAU``, and the flight path is the pitch: no angle of
+attack. Every mode test runs at both levels.
 """
 
 import math
 
-from fixgw import inner_loop
-from fixgw.inner_loop import BadRequest, COMMAND_LOSS_S, DISENGAGE, ENGAGE, InnerLoop
+from fixgw.inner_loop import (ATTITUDE, BANK_MAX, COMMAND_LOSS_S, DISENGAGE, ENGAGE, OLD,
+                              PITCH_ATT, PITCH_MAX, ROLL_ATT, TARGET, BadRequest, InnerLoop,
+                              levels)
 
 G_MPS2 = 9.80665
 KT_TO_MPS = 0.514444
@@ -61,13 +71,19 @@ def wrap180(deg):
 class StandIn(InnerLoop):
     """The stand-in inner loop. ``caps`` is what it says it can fly
     (``ILCAPS``); by default what the ArduPlane implementation flies, so a
-    mode test sees the same offer from both."""
+    mode test sees the same offer from both, and at ``level`` "attitude"
+    ``PATT`` and ``RATT`` besides."""
 
     NAME = "standin"
     CAPS = ("HDG", "TRK", "ALT", "VS")
+    LEVEL = TARGET
+    hand = False            # the sensors read its pitch only while engaged
+    TAU = 1.2               # s, the attitude's lag behind the command
 
     ROLL_RATE = 5.0         # deg/s toward the bank wanted
     BANK_GAIN = 1.0         # deg of bank per deg of heading error
+    BANK_FLOWN = 1.0        # at attitude level, deg of bank flown per deg
+                            # commanded: 1 is a sound servo (a fault model's)
     ALT_GAIN = 4.0          # fpm per ft of altitude error, in ALT
     VS_ACCEL = 300.0        # fpm/s toward the rate wanted
     VS_HOLD_MAX = 1000.0    # fpm, the most ALT asks for
@@ -75,11 +91,19 @@ class StandIn(InnerLoop):
     LEVEL_KT = 150.0        # the level speed at full power
 
     def __init__(self, parent, heading=0.0, alt_ft=0.0, tas_kt=110.0,
-                 caps=None, clock_t=0.0):
+                 caps=None, clock_t=0.0, level=None):
         self.parent = parent
         self.log = parent.log
+        if level is not None:
+            self.LEVEL = level
         if caps is not None:
             self.CAPS = tuple(caps)
+        elif self.LEVEL == ATTITUDE:
+            self.CAPS = tuple(c for c in self.CAPS if c not in (PITCH_ATT, ROLL_ATT)) \
+                + (PITCH_ATT, ROLL_ATT)
+        self.levels = levels(",".join(self.CAPS))
+        if self.levels.pitch == ATTITUDE:
+            self.hand = True    # its pitch is the airplane's, engaged or not
         self.t = clock_t
         self.heading, self.alt_ft, self.tas_kt = heading % 360.0, float(alt_ft), tas_kt
         self.bank = self.vs_fpm = 0.0
@@ -93,7 +117,21 @@ class StandIn(InnerLoop):
         self.power = None               # FGCSPD: None, the speed held
         self.out_of_trim = 0.0          # planted: ILPEFF, percent (APTRIM1)
         self.turn_effort = 0.0          # planted: percent per g past 1
+        self.since = None               # model time of the last ENG
+        self.att = None                 # the attitude command flown: (pitch, bank)
+        self.att_cmd = (0.0, 0.0)       # what it flies at attitude level, as flown
+        self.att_old = False            # the command is old: flown as the last
         self._open()
+
+    def _now(self):
+        return self.t
+
+    def offer(self, caps):
+        """What it offers from now on (``ILCAPS``): a test's change of
+        level. It flies the new level from its next ENG."""
+        self.CAPS = tuple(caps)
+        if levels(",".join(self.CAPS)).attitude:
+            self._listen_attitude()
 
     # ------------------------------------------------------------------
     # The requests
@@ -103,10 +141,14 @@ class StandIn(InnerLoop):
             self._say(request.text, self.t)
             return
         if request.verb == ENGAGE:
-            self.engaged, self.foreign = True, ""
+            self.engaged, self.foreign, self.since = True, "", self.t
+            self.levels = levels(",".join(self.CAPS))
+            self.att, self.att_old = None, False
+            self.att_cmd = (self.pitch_cmd, self.bank)      # held until the first command
             return
         if request.verb == DISENGAGE:
             self.engaged, self.lat, self.vert = False, None, None
+            self.att, self.att_old = None, False
             return
         if request.verb not in self.CAPS:
             self._say("%s is not available on this inner loop" % request.verb, self.t)
@@ -119,6 +161,7 @@ class StandIn(InnerLoop):
     def takeover(self, text):
         """A mode the guidance computer did not set."""
         self.engaged, self.lat, self.vert, self.foreign = False, None, None, text
+        self.att, self.att_old = None, False
 
     # ------------------------------------------------------------------
     # The model
@@ -131,11 +174,55 @@ class StandIn(InnerLoop):
         if self.engaged and self.heard is not None \
                 and self.t - self.heard > COMMAND_LOSS_S:
             self.takeover("Commands stopped")
+        if self.engaged and self.levels.attitude:
+            a = self._attitude(self.since, self.t)
+            if a.release:
+                self.takeover(a.why)
+            elif a.pitch is not None:
+                self.att, self.att_old = (a.pitch, a.bank), a.why == OLD
         if self.engaged:
             self._fly(dt)
         self.publish()
 
     def _fly(self, dt):
+        if self.levels.roll == ATTITUDE:
+            self._roll_attitude(dt)
+        else:
+            self._roll_target(dt)
+        if self.levels.pitch == ATTITUDE:
+            self._pitch_attitude(dt)
+        else:
+            self._pitch_target(dt)
+
+    def _turn(self, dt):
+        v = max(self.tas_kt * KT_TO_MPS, 1.0)
+        self.heading = (self.heading + math.degrees(
+            G_MPS2 * math.tan(math.radians(self.bank)) / v) * dt) % 360.0
+
+    def _roll_attitude(self, dt):
+        """The bank follows ILRCMD with a lag; before the first command, it
+        holds the bank it had."""
+        bank = self.att[1] if self.att is not None else self.att_cmd[1]
+        bank = max(-BANK_MAX, min(BANK_MAX, bank))
+        self.att_cmd = (self.att_cmd[0], bank)
+        self.roll_cmd = bank
+        self.bank += (self.BANK_FLOWN * bank - self.bank) * min(1.0, dt / self.TAU)
+        self._turn(dt)
+
+    def _pitch_attitude(self, dt):
+        """The pitch follows ILPCMD with a lag, and the flight path is the
+        pitch; before the first command, it holds the pitch it had."""
+        v = max(self.tas_kt * KT_TO_MPS, 1.0)
+        pitch = self.att[0] if self.att is not None else self.att_cmd[0]
+        pitch = max(-PITCH_MAX, min(PITCH_MAX, pitch))
+        self.att_cmd = (pitch, self.att_cmd[1])
+        self.pitch_cmd += (pitch - self.pitch_cmd) * min(1.0, dt / self.TAU)  # the model's pitch
+        self.vs_fpm = v * math.tan(math.radians(self.pitch_cmd)) / FT_TO_M * 60.0
+        self.alt_ft += self.vs_fpm / 60.0 * dt
+        if self.power is not None:
+            self._speed(dt)
+
+    def _roll_target(self, dt):
         if self.lat is not None:
             deg, limit = self.lat.values
             want = max(-limit, min(limit, self.BANK_GAIN * wrap180(deg - self.heading)))
@@ -144,10 +231,10 @@ class StandIn(InnerLoop):
         self.roll_cmd = want
         roll = self.ROLL_RATE * dt
         self.bank += max(-roll, min(roll, want - self.bank))
-        v = max(self.tas_kt * KT_TO_MPS, 1.0)
-        self.heading = (self.heading + math.degrees(
-            G_MPS2 * math.tan(math.radians(self.bank)) / v) * dt) % 360.0
+        self._turn(dt)
 
+    def _pitch_target(self, dt):
+        v = max(self.tas_kt * KT_TO_MPS, 1.0)
         rate = self._rate_wanted()
         dv = self.VS_ACCEL * dt
         self.vs_fpm += max(-dv, min(dv, rate - self.vs_fpm))
@@ -166,8 +253,9 @@ class StandIn(InnerLoop):
 
     @property
     def pitch(self):
-        """The model's pitch: what it asks for, while it flies."""
-        return self.pitch_cmd if self.engaged else 0.0
+        """The model's pitch: what it asks for, while it flies; at attitude
+        level, the airplane's, engaged or not."""
+        return self.pitch_cmd if self.engaged or self.hand else 0.0
 
     def _hold(self, alt):
         return max(-self.VS_HOLD_MAX, min(self.VS_HOLD_MAX, self.ALT_GAIN * (alt - self.alt_ft)))
@@ -197,10 +285,13 @@ class StandIn(InnerLoop):
         w("ILENG", self.engaged)
         w("ILLAT", str(self.lat) if self.engaged and self.lat else "")
         w("ILVERT", str(self.vert) if self.engaged and self.vert else "")
-        w("ILROLL", round(self.roll_cmd if self.engaged else 0.0, 2))
-        w("ILPITCH", round(self.pitch_cmd if self.engaged else 0.0, 2))
+        # At attitude level, the command as flown, every cycle (3.6.1).
+        roll = self.att_cmd[1] if self.levels.roll == ATTITUDE else self.roll_cmd
+        pitch = self.att_cmd[0] if self.levels.pitch == ATTITUDE else self.pitch_cmd
+        w("ILROLL", round(roll if self.engaged else 0.0, 2))
+        w("ILPITCH", round(pitch if self.engaged else 0.0, 2))
         w("ILCAPS", ",".join(self.CAPS))
-        w("ILMSG", msg)
+        w("ILMSG", msg or (OLD if self.engaged and self.att_old else ""))
         w("ILAROLL", round(self.bank + self.att_error[0], 2))
         w("ILAPITCH", round(self.pitch + self.att_error[1], 2))
         w("ILDATUM", round(self.datum_drift, 1))
@@ -214,46 +305,8 @@ class StandIn(InnerLoop):
 
 
 class AttitudeFlown(StandIn):
-    """Flies ``ATT``. Its flight path is its pitch: no angle of attack."""
+    """The stand-in at attitude level, ``StandIn(level="attitude")``: it
+    flies ``ILPCMD`` and ``ILRCMD``. Its flight path is its pitch: no angle
+    of attack."""
 
-    CAPS = ("HDG", "TRK", "ALT", "VS", "ATT")
-    hand = True             # the sensors read its pitch engaged or not
-    TAU = 1.2               # s, the attitude's lag behind the command
-
-    def __init__(self, *a, **kw):
-        super().__init__(*a, **kw)
-        self.att = self.att_at = None
-        self.att_cmd = (0.0, 0.0)
-
-    def _act(self, request):
-        if getattr(request, "verb", None) == "ATT":
-            if self.engaged:
-                self.att, self.att_at = request.target.values, self.t
-            return
-        super()._act(request)
-        if getattr(request, "verb", None) in ("ENG", "DISENG"):
-            self.att = self.att_at = None
-
-    def step(self, dt):
-        if self.engaged and self.att_at is not None \
-                and self.t - self.att_at > inner_loop.ATT_LOSS_S:
-            self.takeover("Commands stopped")
-        super().step(dt)
-
-    def _fly(self, dt):
-        v = max(self.tas_kt * KT_TO_MPS, 1.0)
-        pitch, bank = self.att if self.att is not None else (self.pitch_cmd, self.bank)
-        self.att_cmd = (pitch, bank)
-        k = min(1.0, dt / self.TAU)
-        self.bank += (bank - self.bank) * k
-        self.heading = (self.heading + math.degrees(
-            G_MPS2 * math.tan(math.radians(self.bank)) / v) * dt) % 360.0
-        self.pitch_cmd += (pitch - self.pitch_cmd) * k      # the model's pitch
-        self.vs_fpm = v * math.tan(math.radians(self.pitch_cmd)) / FT_TO_M * 60.0
-        self.alt_ft += self.vs_fpm / 60.0 * dt
-
-    def publish(self):
-        super().publish()
-        if self.enabled and self.engaged:
-            self.parent.db_write("ILPITCH", round(self.att_cmd[0], 2))
-            self.parent.db_write("ILROLL", round(self.att_cmd[1], 2))
+    LEVEL = ATTITUDE
