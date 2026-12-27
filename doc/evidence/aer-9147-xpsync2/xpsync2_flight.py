@@ -65,6 +65,12 @@ SETTINGS = {
 }
 HOLD_TABLE = {"NAV1CRS": 88, "NAV2CRS": 94, "HEADBUG": 114, "ALTSEL": 9000, "VSSEL": 500,
               "IASSEL": 130, "BARO": 29.92}
+# s1 (2026-12-27): the X-Plane machine's hardware throttle sat at idle (0.07)
+# and the SR22 slowed to the bench's 78 kt guard in ALT. As AER-8909's kit,
+# the throttle is held at ATTX1's 0.586 under override_throttles, once a
+# second, and handed back at the end.
+THROTTLE = 0.586
+OV_THR = "sim/operation/override/override_throttles"
 XP_HDG = "sim/autopilot/heading"         # X-Plane's own HDG mode
 XP_VS = "sim/autopilot/alt_vs"           # X-Plane's own VS mode
 
@@ -72,6 +78,18 @@ XP_VS = "sim/autopilot/alt_vs"           # X-Plane's own VS mode
 def diff(a, b, angle):
     d = a - b
     return (d + 180.0) % 360.0 - 180.0 if angle else d
+
+
+def hand_on_throttle(sim, stop):
+    while not stop.is_set():
+        sim.dref(OV_THR, 1)
+        sim.dref("sim/flightmodel/engine/ENGN_thro_use[0]", THROTTLE)
+        sim.dref("sim/cockpit2/engine/actuators/throttle_ratio_all", THROTTLE)
+        sim.dref("sim/cockpit2/engine/actuators/mixture_ratio_all", 1.0)
+        stop.wait(1.0)
+    for _ in range(3):
+        sim.dref(OV_THR, 0)
+        time.sleep(0.2)
 
 
 class Sync(Flight):
@@ -267,6 +285,9 @@ def main():
             return 1
         time.sleep(0.2)
     flight.log("GO")
+    hand = threading.Event()
+    thr = threading.Thread(target=hand_on_throttle, args=(sim, hand), daemon=True)
+    thr.start()
     end = time.time() + 60
     while time.time() < end:
         v = sim.get()
@@ -277,6 +298,9 @@ def main():
         flight.run()
     finally:
         flight.stop.set()
+        hand.set()
+        thr.join(3.0)
+        flight.log("throttle handed back (%s 0)" % OV_THR)
         time.sleep(1.0)
         stop.set()
         mark("DONE", json.dumps(flight.results[-1] if flight.results else {}))
