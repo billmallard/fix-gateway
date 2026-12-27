@@ -1,0 +1,260 @@
+#  SPDX-License-Identifier: GPL-2.0-or-later
+"""The box's host: one writer both ways, X-Plane's servo entry, and the
+netfix parent (ILOOP2, fix-gateway#721; doc/own_inner_loop.md section 1)."""
+
+import logging
+import time
+
+import pytest
+
+from fixgw import inner_loop
+from fixgw.ilbox.host import OVERRIDE, SERVO_P, SERVO_R
+from fixgw.ilbox.netfix_parent import BUS, NetfixParent
+from fixgw.plugins.xplane.inner import XplaneInner
+from tests.core_flown import CoreFlown
+from tests.plugins.guidance.test_guidance import Flight, Parent
+
+
+@pytest.fixture
+def flight(database):
+    made = []
+
+    def make(**kw):
+        kw.setdefault("tas", 160.0)
+        kw.setdefault("alt", 7000.0)
+        f = Flight(database, standin=CoreFlown, **kw)
+        made.append(f)
+        return f
+    yield make
+    for f in made:
+        f.gc.close()
+        f.il.close()
+
+
+# --------------------------------------------------------------------------
+# X-Plane's servo entry (XPB-036)
+# --------------------------------------------------------------------------
+def test_engaged_it_drives_the_servo_entry_and_let_go_it_clears_it(flight):
+    f = flight()
+    f.engage()
+    f.step(1.0)
+    link = f.il.link
+    assert link.override == 1.0
+    assert f.r("ILENG") is True
+    assert f.r("ILCAPS") == "HDG,TRK,ALT,VS,PATT,RATT"
+    f.press("DISC")
+    f.step(1.0)
+    assert f.r("ILENG") is False
+    assert link.override == 0.0 and link.servo == [0.0, 0.0]
+    assert f.r("ILPEFF") == 0.0
+
+
+def test_it_turns_x_planes_own_servos_off_before_it_flies(flight):
+    f = flight()
+    f.il.link.servos_on = True
+    f.engage()
+    f.step(1.0)
+    assert f.il.link.servos_on is False
+    assert f.r("ILENG") is True
+
+
+def test_x_planes_servos_that_stay_on_are_a_release(flight):
+    f = flight()
+    link = f.il.link
+    link.cmnd = lambda name: None           # X-Plane ignores the servos-off command
+    link.servos_on = True
+    f.press("AP")
+    f.step(3.0)
+    assert f.r("ILENG") is False
+    assert "X-Plane servos stayed on" in (f.r("ILMSG") + f.il.box.dropped)
+
+
+def test_x_plane_going_silent_lets_go(flight):
+    f = flight()
+    f.engage()
+    f.step(1.0)
+    f.il.link.silent = True
+    f.step(2.0)
+    assert f.il.box.engaged is False
+    # The core's sensor timeout (0.2 s) comes before the link's (1 s).
+    assert f.il.box.dropped == "Pitch sensor lost"
+
+
+def test_eng_with_no_x_plane_is_refused(flight):
+    f = flight()
+    f.il.link.silent = True
+    f.il.link.at = None
+    f.il.link.v = {}
+    f.press("AP")
+    f.step(1.0)
+    assert f.r("ILENG") is False
+
+
+def test_a_sim_pause_holds_everything_and_drops_nothing(flight):
+    f = flight()
+    f.engage()
+    f.step(1.0)
+    link = f.il.link
+    f.il.paused = True                      # the clock runs, X-Plane's does not
+    f.step(0.1)                             # the frame before the pause, taken
+    de = list(link.servo)
+    f.step(0.5)                             # inside ILPCMD's tol: the commands keep coming
+    assert f.r("ILENG") is True
+    assert link.servo == pytest.approx(de, abs=1e-6)
+
+
+# --------------------------------------------------------------------------
+# One writer, both ways
+# --------------------------------------------------------------------------
+def test_a_gateway_inner_loop_does_not_open_while_another_writes_the_keys(database):
+    """The in-gateway half of the claim: X-Plane's inner loop stays off
+    while the box's writes are fresh in the database."""
+    netfix = _as_plugin("netfix")
+    netfix(database.write, "ILPITCH", 1.5)
+    assert database.get_raw_item("ILPITCH").writers == ["netfix"]
+    xp = XplaneInner(Parent("xplane_inner"), link=_NoLink())
+    assert xp.enabled is False
+
+
+def test_a_gateway_inner_loop_opens_once_the_others_writes_are_old(database, monkeypatch):
+    _as_plugin("netfix")(database.write, "ILENG", False)
+    later = time.time() + 5.0
+    monkeypatch.setattr(inner_loop.time, "time", lambda: later)
+    xp = XplaneInner(Parent("xplane_inner"), link=_NoLink())
+    assert xp.enabled is True
+    xp.close()
+
+
+def _as_plugin(module):
+    """A call made from a module of ``fixgw.plugins.<module>``: the
+    database credits its writes to that plugin (database._writer)."""
+    g = {"__name__": "fixgw.plugins." + module}
+    exec("def call(fn, *a):\n    return fn(*a)\n", g)
+    return g["call"]
+
+
+class _NoLink:
+    v, at = {}, None
+
+    def poll(self):
+        pass
+
+    def dref(self, *a):
+        pass
+
+    def cmnd(self, *a):
+        pass
+
+
+class FakeClient:
+    """``fixgw.netfix.Client``'s calls, over a dict, with the gateway's
+    sentences pushed by the test."""
+
+    TYPES = {"ILENG": "bool", "ILCMD": "str", "ILCAPS": "str", "ILMSG": "str",
+             "ILLAT": "str", "ILVERT": "str"}
+
+    def __init__(self):
+        self.values, self.writes, self.cb, self.subs = {}, [], None, []
+
+    def getReport(self, key):
+        dtype = self.TYPES.get(key, "float")
+        tol = 0 if key in ("ILCMD",) else 1000
+        return [key, "desc", dtype, "0", "1", "", str(tol), ""]
+
+    def read(self, key):
+        return (key, self.values.get(key, "0"), "")
+
+    def setDataCallback(self, func):
+        self.cb = func
+
+    def subscribe(self, key):
+        self.subs.append(key)
+
+    def write(self, key, value, flags=""):
+        self.writes.append((key, value))
+
+    def push(self, key, value, flags=""):
+        """``flags`` as the client hands them on: the letters set."""
+        self.cb([key, str(value), flags])
+
+
+def parent_on(client, clock=time.time):
+    keys = ("ILCMD",) + inner_loop.ATT_KEYS + inner_loop.STATE_KEYS
+    p = NetfixParent(client, keys, watch=inner_loop.STATE_KEYS, log=logging.getLogger("t"),
+                     clock=clock)
+    p.open()
+    return p
+
+
+def test_the_parent_subscribes_and_writes_through_to_the_gateway():
+    c = FakeClient()
+    p = parent_on(c)
+    assert set(c.subs) == set(p.keys)
+    p.db_write("ILENG", True)
+    p.db_write("ILPITCH", 2.5)
+    assert c.writes == [("ILENG", "1"), ("ILPITCH", 2.5)]
+    assert p.db_read("ILENG")[0] is True
+    assert p.db_get_item("ILENG").writers == []     # its own write is nobody else's
+    assert p.db_get_item("ILENG").tol == 1000
+
+
+def test_a_sentence_bringing_back_its_own_value_is_not_another_writer():
+    c = FakeClient()
+    p = parent_on(c)
+    p.db_write("ILPITCH", 2.5)
+    c.push("ILPITCH", "2.5", "o")              # the old flag, set as the tol ran out
+    assert p.db_read("ILPITCH")[2] is True
+    assert p.foreign is None
+    assert p.db_get_item("ILPITCH").writers == []
+
+
+def test_another_writers_value_marks_it_and_fires_the_callbacks():
+    c = FakeClient()
+    p = parent_on(c)
+    heard = []
+    p.db_callback_add("ILCMD", lambda k, v, u: heard.append(v[0]))
+    c.push("ILCMD", "7 ENG")
+    assert heard == ["7 ENG"]
+    assert p.foreign is None                    # ILCMD is the guidance computer's
+    p.db_write("ILPITCH", 2.5)
+    c.push("ILPITCH", "-1.0")
+    assert p.foreign == "ILPITCH"
+    assert BUS in p.db_get_item("ILPITCH").writers
+
+
+def test_the_box_does_not_open_beside_a_live_inner_loop():
+    """The box's half of the claim: a state key heard within its tol."""
+    c = FakeClient()
+    p = parent_on(c)
+    c.push("ILENG", "1")                        # heard during the listen
+    log = logging.getLogger("t")
+    p.log = log
+    from fixgw.ilbox.host import IlBox
+    from tests.core_flown import ModelLink
+    box = IlBox(p, ModelLink(None), core=None)
+    assert box.enabled is False
+
+
+def test_a_second_inner_loop_heard_while_running_stops_the_box_for_good(flight):
+    f = flight()
+    f.engage()
+    f.step(1.0)
+    f.il.box.parent.foreign = "ILPITCH"         # what the netfix parent sets
+    f.step(0.5)
+    assert f.il.box.quiet is True
+    assert f.il.box.engaged is False
+    assert f.il.link.override == 0.0
+    f.il.box.parent.foreign = None
+    f.press("AP")
+    f.step(1.0)
+    assert f.il.box.engaged is False            # until it is started again
+
+
+def test_the_box_writes_its_keys_by_literal_name():
+    """The writer register's scan credits a writer only by the literal key
+    (tools/check_key_writers.py)."""
+    import inspect
+    from fixgw.ilbox import host
+    src = inspect.getsource(host)
+    for key in inner_loop.STATE_KEYS:
+        assert 'w("%s"' % key in src, key
