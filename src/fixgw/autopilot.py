@@ -98,6 +98,13 @@ def release(group, holder):
             del _claims[group]
 
 
+def holder_of(group):
+    """The source holding ``group``, or None."""
+    with _claims_lock:
+        held = _claims.get(group)
+        return None if held is None else held[1]
+
+
 def release_all():
     """Forget every claim: for tests, which open many sources in one
     process."""

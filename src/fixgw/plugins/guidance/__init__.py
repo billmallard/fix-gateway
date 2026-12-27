@@ -18,7 +18,7 @@ Config (``connections/guidance.yaml``)::
     guidance:
       load: GUIDANCE
       module: fixgw.plugins.guidance
-      capture_lag_s: 5.8      # the inner loop's measured altitude lag
+      capture_lag_s:          # the altitude lag; unset, the inner loop's own (ATTLAW1)
       bank_max_deg: 25        # HDG: the lesser of this and standard rate
       standard_rate_dps: 3
       take_s: 2.0             # a request not taken in this is refused
@@ -34,6 +34,7 @@ Config (``connections/guidance.yaml``)::
 import time
 
 import fixgw.plugin as plugin
+import fixgw.roll_rate as roll_rate
 from fixgw.plugins.guidance.computer import Guidance
 
 TICK_S = 0.1        # section 2: the laws run at 10 Hz
@@ -45,7 +46,11 @@ class Plugin(plugin.PluginBase):
         self.computer = None
 
     def worker_setup(self):
-        self.computer = Guidance(self, self.config)
+        # ROLLIN2: the roll rate is shared with the flightplan engine's turn lead
+        config = dict(self.config)
+        config["roll_rate_dps"] = roll_rate.resolve(
+            self.config, plugin.preferences, self.log, "guidance")
+        self.computer = Guidance(self, config)
         if not self.computer.enabled:
             raise plugin.PluginFail("guidance: off (see the line above)")
         self.log.info("guidance: on; simulators and SITL only until the "
@@ -79,4 +84,6 @@ class Plugin(plugin.PluginBase):
             "Last capture": (c.status["captures"] or ["none"])[-1],
             "Last NAV loss": (c.status["nav"] or ["none"])[-1],
             "Speed": c.spd_off or (c.status["speed"] or ["none"])[-1],
+            "Monitor": ("not independent: a simulator's inner loop" if c._sim_inner()
+                        else "independent of the inner loop"),
         }

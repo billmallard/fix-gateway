@@ -27,13 +27,23 @@ It ships off (`GUIDANCE: false` in `preferences.yaml`). To fly it:
 3. Set `GUIDANCE: true` in `preferences.yaml.custom`, and turn off any other
    autopilot source: the first to open holds the autopilot keys.
 
+**On X-Plane with no ArduPlane** (ATTX1), the inner loop is X-Plane itself:
+
+1. `XPLANE: true`, `GUIDANCE: true` and `XPLANE_INNER: true` in
+   `preferences.yaml.custom`; `MAVLINK` off, or its `inner_loop:` off.
+2. The `xplane` plugin's `autopilot:` block off (`enabled: false` in
+   `connections/xplane.yaml.custom`): two autopilot sources never run.
+3. `ipaddress:` in `connections/xplane_inner.yaml.custom`, the X-Plane machine.
+
+See "X-Plane as the inner loop" below.
+
 ## Configuration
 
 `connections/guidance.yaml`:
 
 | Option | Default | Meaning |
 |---|---|---|
-| `capture_lag_s` | 5.8 | The inner loop's lag behind a moving altitude target, s, measured per airframe. The capture's tau is twice it. 5.8 is AFC8b's SR22 under ArduPlane SITL |
+| `capture_lag_s` | the inner loop's | The inner loop's lag behind a moving altitude target, s, measured per airframe. The capture's tau is twice it. Unset, the inner loop's own `CAPTURE_LAG_S` (ATTLAW1): 5.8 for ArduPlane (AFC8b's SR22 under SITL), 3.0 for X-Plane's servos (XPB-034); 5.8 for one that states none. A value here wins for every inner loop. The engage logs which applies |
 | `bank_max_deg` | 25 | HDG banks at the lesser of this and a standard-rate turn at `TAS` |
 | `no_airspeed_bank_deg` | 15 | With `TAS` old, bad, failed or never written, the bank limit is the lesser of this and `bank_max_deg`: an unknown speed never gets the largest bank |
 | `standard_rate_dps` | 3 | The standard rate |
@@ -43,7 +53,7 @@ It ships off (`GUIDANCE: false` in `preferences.yaml`). To fly it:
 | `nav_bank_floor_deg` | 0 | NAV may bank up to this (capped at `bank_max_deg`) where standard rate allows less, but only as far as the stall gate below allows; 15 matches the flightplan plugin's `turn_bank_deg`, the bank the engine sizes its fly-by arcs at. 0 keeps HDG's rule. A safety cue (D5) |
 | `stall_vs_kias` | none | The airplane's clean stall speed, KIAS. Optional: the floor and the speed protection use the larger of this and the profile's `IAS` aux `Vs` and `Vs0`, and log when the profile's is larger. They need a clean stall speed, this or the profile's `Vs`: `Vs0` only raises it, and alone (the flapped stall) leaves both off. A profile with `Vs0` above `Vs` turns both off; the check is on the values as loaded, so an owner's `Vs` under the shipped `Vs0` 40 does too. A shipped default never sets a limit (see "Shipped defaults" below). `nav_floor_vs_kias`, its old name, still works |
 | `stall_k` | 1.3 | The stall margin both use: the floor's gate IAS >= k x Vs x sqrt(1/cos(bank)) (below 1.3 the floor is off), and the speed protection's minimum speed. `nav_floor_k`, its old name, still works |
-| `roll_rate_dps` | 5 | The roll command's rate in ROL, HDG and NAV, and at every mode change and capture between them (ROLLIN1, below). LVL is not limited. 0 sends each mode's target as it is, and the inner loop rolls at its own rate. The flightplan plugin's `roll_rate_dps` should match it: the engine starts a fly-by turn early by the roll-in it takes |
+| `roll_rate_dps` | 5 | The roll command's rate in ROL, HDG and NAV, and at every mode change and capture between them (ROLLIN1, below). LVL is not limited. 0 sends each mode's target as it is, and the inner loop rolls at its own rate. The default is the top-level preference `roll_rate_dps` (`preferences.yaml`), which the flightplan engine's fly-by turn lead reads too, so the engine starts the turn early by the roll-in this rate takes (ROLLIN2). A value here wins for this plugin and is logged at startup when it differs from the preference |
 | `nav_lookahead_s` | 20 | NAV's gain: the intercept reaches 45 deg at the cross-track the airplane covers in this long at its groundspeed (0.72 nm at 130 kt), and a small cross-track decays with this time constant |
 
 The bank limit, the capture's lag and overshoot budget, LVL engaging the
@@ -200,10 +210,13 @@ same targets the inner loop would be sent (brief section 5):
 - `FDROLL`: the heading or track error times 1 deg per deg, to the bank
   limit, moved at the roll rate outside LVL (above). `ROL` commands wings
   level, then the track held.
-- `FDPITCH`: `PITCH` plus the vertical speed error over `TAS`, as a flight
-  path angle, to +/-15 deg. The vertical speed wanted is `VSSEL` in `VS`,
-  the capture's falling rate, and in `ALT` the height to go over the
-  capture's tau, to at most 1,000 fpm.
+- `FDPITCH`: a flight path law (ATTLAW1; `doc/flight_guidance.md`
+  section 5), to +/-15 deg. The vertical speed wanted is `VSSEL` in `VS`,
+  the capture's falling rate, in `ALT` the height to go over the capture's
+  tau, to at most 1,000 fpm, and in `LVL` 0 fpm until the climb or descent
+  has stopped. The bars move toward it at 0.1 g (0.25 g in `LVL` and
+  `ALT`), the law reads `VPATH` for the path when an inertial source
+  writes it, and a trim takes out a steady rate error on `VS`.
 
 Without valid attitude, air data or `TAS` the bars are not written, go old
 after their 1 s tol, and `APMSG` says "FD: no command". An engage turns the
@@ -353,6 +366,42 @@ until FGCDISC carries the switch across the interface.
 `ILCMD` carries the targets again every 0.5 s while engaged. An inner loop
 that hears nothing for 2 s disengages itself (`COMMAND_LOSS_S`): the
 bench's stand-in for the clutch driver's release (brief 9.5).
+
+## X-Plane as the inner loop (ATTX1)
+
+Bill ruled on 2026-12-26 that the inner-loop seam moves to commanded pitch and
+bank (`doc/flight_guidance.md` section 3.6, decision D9). The `xplane_inner`
+plugin (`src/fixgw/plugins/xplane/inner.py`) is the first inner loop at that
+level, for simulators only.
+
+- **What flies what.** The guidance computer sends `ATT <pitch> <bank>` on
+  `ILCMD` every 0.1 s: its own flight director command. The plugin turns
+  X-Plane's servos on, sets `override_flightdir` and writes that pitch and
+  bank to X-Plane's flight director at 20 Hz. X-Plane's servos fly it and
+  its electric trim runs (XPB-034). So the modes and the laws are ours, and
+  the attitude loop and the trim are X-Plane's.
+- **X-Plane's own modes are not flown** while the override is set, and its
+  panel may show any of them. The glass and the head show ours.
+- **The throttle is the pilot's.** Pitch flies the path; speed is the
+  pilot's, with the speed protection acting through the same command.
+- **It lets go** on `DISENG`, when commands stop (`ILCMD` for 2 s, `ATT` for
+  1 s), when X-Plane stops answering, when X-Plane's servos drop by
+  themselves, and when the plugin stops. It clears the override and turns
+  X-Plane's servos and flight director off, so the yoke is the pilot's.
+- **A gateway that dies engaged leaves X-Plane flying the last command**
+  (XPB-035). Disconnect in the sim, or start the gateway again: the plugin
+  clears the override at its start.
+- **The monitors compare the simulator with itself.** X-Plane is the
+  airplane, the servos and the sensors, so the plugin declares itself a
+  simulator's inner loop and the guidance computer does not refuse it as
+  "Monitor not independent". The status says so. `AP MISCOMPARE` proves
+  nothing on it; `AP MISTRACK` and `AP LIMIT` work as on any inner loop.
+- **X-Plane's servos oppose a hand on the yoke and trim against it**
+  (XPB-037). Disconnect first, as on any autopilot without control wheel
+  steering.
+- **`ap_off` stands down.** The `xplane` plugin's adapter that keeps
+  X-Plane's own autopilot off (XPAPOFF1) presses nothing while this plugin
+  holds the inner-loop keys.
 
 ## ArduPlane as the inner loop, as read in SITLAP1
 

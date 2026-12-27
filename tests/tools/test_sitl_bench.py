@@ -427,6 +427,19 @@ def test_want_ours():
     assert sb.want_ours("ours", False, "abc", {"abc"}, 0.0)             # ours flies through
     assert not sb.want_ours("ours", False, None, set(), sb.RETURN_S - 1)  # just ended
     assert sb.want_ours("ours", False, None, set(), sb.RETURN_S)
+    assert not sb.want_ours("attitude", False, None, set(), None)       # no SITL for it
+
+
+def test_position_wanted():
+    pw = sb.position_wanted
+    assert pw("attitude", False, None, set(), None) == "attitude"
+    assert pw("attitude", True, None, set(), None) == "xplane"          # a dry run's hold
+    assert pw("attitude", False, "abc", set(), 0.0) == "xplane"         # a session flies
+    assert pw("attitude", False, "abc", {"abc"}, 0.0) == "attitude"     # flown through
+    assert pw("attitude", False, None, set(), sb.RETURN_S - 1) == "xplane"
+    assert pw("attitude", False, None, set(), sb.RETURN_S) == "attitude"
+    assert pw("xplane", False, "abc", {"abc"}, 0.0) == "xplane"
+    assert pw("ours", False, None, set(), None) == "ours"
 
 
 # ---------------------------------------------------------- the switch ----
@@ -467,7 +480,8 @@ def bench(tmp_path):
 def test_install_lines_load_as_xplane(bench):
     prefs, xp = bench
     assert sb.effective(prefs, xp) == sb.expected("xplane") == {
-        "GUIDANCE": False, "MAVLINK": False, "udp_in": 49001, "autopilot": True}
+        "GUIDANCE": False, "MAVLINK": False, "XPLANE_INNER": False, "udp_in": 49001,
+        "autopilot": True, "commands": True}
     x = cfg.load_file(xp)[0]["xplane"]
     assert x["ipaddress"] == "10.110.10.167" and x["crossfill"]["enabled"] is True
 
@@ -476,10 +490,75 @@ def test_the_switch_round_trips(bench):
     prefs, xp = bench
     before = sb.read(prefs + ".custom"), sb.read(xp + ".custom")
     changed = sb.write_position("ours", prefs, xp)
-    assert sorted(changed) == ["GUIDANCE", "MAVLINK", "enabled", "udp_in"]
-    assert sb.effective(prefs, xp) == {"GUIDANCE": True, "MAVLINK": True, "udp_in": 49011,
-                                       "autopilot": False}
+    assert sorted(changed) == ["GUIDANCE", "MAVLINK", "commands", "udp_in"]
+    # XPSYNC1: in ours the adapter stays on, targets only
+    assert sb.effective(prefs, xp) == {"GUIDANCE": True, "MAVLINK": True, "XPLANE_INNER": False,
+                                       "udp_in": 49011, "autopilot": True, "commands": False}
     assert sb.write_position("ours", prefs, xp) == []        # nothing to restart for
+    sb.write_position("xplane", prefs, xp)
+    assert (sb.read(prefs + ".custom"), sb.read(xp + ".custom")) == before
+
+
+def test_ours_loads_the_adapter_targets_only(bench):
+    """XPSYNC1 (fix-gateway#713): the autopilot block the gateway loads in
+    the guidance-computer position."""
+    prefs, xp = bench
+    sb.write_position("ours", prefs, xp)
+    block = cfg.load_file(xp)[0]["xplane"]["autopilot"]
+    assert block["enabled"] is True and block["commands"] is False
+
+
+# The switch lines install wrote before XPSYNC1, left in ours.
+OLD_XPLANE_BLOCK = """\
+    udp_in: 49011  # sitlbench
+    autopilot:
+        enabled: false  # sitlbench
+"""
+
+
+def test_old_switch_lines_get_the_commands_line_and_then_switch(bench):
+    prefs, xp = bench
+    sb.write_file(xp + ".custom", sb.insert_after(XPLANE_CUSTOM, "xplane:", OLD_XPLANE_BLOCK))
+    with pytest.raises(KeyError):               # the service refuses old lines
+        sb.write_position("ours", prefs, xp)
+    sb.write_file(xp + ".custom", sb.add_commands_line(sb.read(xp + ".custom")))
+    assert "        enabled: false  # sitlbench\n        commands: true  # sitlbench\n" in \
+        sb.read(xp + ".custom")
+    sb.write_position("ours", prefs, xp)
+    assert sb.effective(prefs, xp)["autopilot"] is True
+    assert sb.effective(prefs, xp)["commands"] is False
+    sb.write_position("xplane", prefs, xp)
+    assert sb.effective(prefs, xp) == sb.expected("xplane")
+
+
+def test_ours_on_a_gateway_without_targets_only_turns_the_adapter_off(bench, monkeypatch):
+    """An older fixgw would ignore commands: false and run the whole adapter
+    as a second autopilot source, so ours falls back to the adapter off."""
+    prefs, xp = bench
+    monkeypatch.setattr(sb, "targets_only", lambda: False)
+    sb.write_position("ours", prefs, xp)
+    assert sb.effective(prefs, xp)["autopilot"] is False
+    monkeypatch.setattr(sb, "targets_only", lambda: True)
+    sb.write_position("ours", prefs, xp)
+    assert sb.effective(prefs, xp)["autopilot"] is True
+    assert sb.effective(prefs, xp)["commands"] is False
+
+
+def test_this_gateway_has_targets_only():
+    assert sb.targets_only() is True
+
+
+def test_the_attitude_position_is_ours_on_xplanes_servos(bench):
+    """ATTX1: the guidance computer on, X-Plane's inner loop on, no MAVLink,
+    X-Plane's own autopilot adapter off, and the gateway on 49001 (no relay)."""
+    prefs, xp = bench
+    before = sb.read(prefs + ".custom"), sb.read(xp + ".custom")
+    changed = sb.write_position("attitude", prefs, xp)
+    assert sorted(changed) == ["GUIDANCE", "XPLANE_INNER", "enabled"]
+    assert sb.effective(prefs, xp) == {"GUIDANCE": True, "MAVLINK": False, "XPLANE_INNER": True,
+                                       "udp_in": 49001, "autopilot": False, "commands": True}
+    sb.write_position("ours", prefs, xp)
+    assert sb.effective(prefs, xp)["XPLANE_INNER"] is False
     sb.write_position("xplane", prefs, xp)
     assert (sb.read(prefs + ".custom"), sb.read(xp + ".custom")) == before
 

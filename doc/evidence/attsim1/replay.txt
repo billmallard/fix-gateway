@@ -1,0 +1,8 @@
+ATTX1: the guidance computer's law            pitch, deg rms 0.31, worst 2.93
+ATTX1: the guidance computer's law            IAS, kt    rms 2.23, worst 5.79
+ATTX1: the guidance computer's law            rate, fpm  rms 65.92, worst 603.53
+ATTX1: the guidance computer's law            bank, deg  rms 0.44, worst 1.42
+ATTPROBE1: the probe's vertical speed loop    pitch, deg rms 0.35, worst 0.47
+ATTPROBE1: the probe's vertical speed loop    IAS, kt    rms 2.34, worst 3.79
+ATTPROBE1: the probe's vertical speed loop    rate, fpm  rms 93.45, worst 121.89
+ATTPROBE1: the probe's vertical speed loop    bank, deg  rms 0.11, worst 0.19

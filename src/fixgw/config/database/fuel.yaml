@@ -112,11 +112,22 @@ items:
   initial: 0.0
   tol: 2000
 
-# --- Stage 2: the fuel plugin (FUELC6) ---------------------------------------
-# FPLDESTDIS and FPLDESTETE, the flight plan engine's half of stage 2, are
-# in flightplan.yaml (FUELC5).
+# --- Stage 2: the fuel plugin (FUELC6, FUELRING2) ----------------------------
+# FPLDESTDIS, the flight plan engine's half of stage 2, is in
+# flightplan.yaml (FUELC5).  FUELRING2 (fix-gateway#680; pyEfis
+# docs/fuel_range_rings.md section 7, ratified by Bill 2026-12-24) changed
+# FUELRNG and FUELDEST to charge the miles at the fuel per nm of the basis
+# FUELEST names, and added FUELEST.
+- key: FUELEST
+  description: "Fuel projection basis bitfield, exactly one bit set (0x01 SETTLED = from the last 2 min of settled flight / 0x02 HELD = a settled basis, held while not settled / 0x04 PLANNED = the configured cruise numbers, before the first settle / 0x08 NO BASIS = FUELRNG and FUELDEST fail)"
+  type: int
+  min: 0
+  max: 15
+  initial: 8
+  tol: 2000
+
 - key: FUELRNG
-  description: Range at the current flow and groundspeed, ENDUR / 3600 * GS. Inherits the flags of FUELREM, FUELFT and GS
+  description: Range, FUELREM over the fuel per nm of the basis FUELEST names. Fail with NO BASIS, and inherits the flags of FUELREM and FUELFT, and of GS and TAS on a PLANNED basis
   type: float
   min: 0.0
   max: 9999.9
@@ -125,7 +136,7 @@ items:
   tol: 2000
 
 - key: FUELDEST
-  description: Fuel remaining at the destination, FUELREM - FUELFT * FPLDESTETE / 3600. Fail with no active plan, and inherits the flags of every input
+  description: Fuel remaining at the destination, FUELREM - FPLDESTDIS times the fuel per nm of the basis FUELEST names. Fail with no active plan, in VECTORS and with NO BASIS, and inherits the flags of every input
   type: float
   min: -999.9
   max: 999.9

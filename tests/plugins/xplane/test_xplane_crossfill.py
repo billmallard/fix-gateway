@@ -25,6 +25,7 @@ entry 0 and no call puts it back reliably.  Every other test is on the ground.
 """
 
 import json
+import logging
 import socket
 import threading
 import time
@@ -1021,13 +1022,13 @@ def test_a_plugin_with_a_watchdog_hears_once_a_second_whether_we_steer(database)
     b.connect()
     b.xf.handle(WATCHDOG_HELLO)
     b.run(dt=0.0, passes=1)
-    assert hbs(b) == [{"op": "hb", "steer": 0}]
+    assert hbs(b) == [{"op": "hb", "steer": 0, "fd": 0}]
     b.heartbeat(5)               # the plugin's beats keep the link; ours go once a second
     assert len(hbs(b)) == 6
     # Steering starts: said at once, not at the next second.
     steering[0] = True
     b.run(dt=0.1, passes=1)
-    assert hbs(b)[-1] == {"op": "hb", "steer": 1}
+    assert hbs(b)[-1] == {"op": "hb", "steer": 1, "fd": 0}
     assert len(hbs(b)) == 7
     b.run(dt=0.1, passes=5)
     assert len(hbs(b)) == 7
@@ -1035,7 +1036,59 @@ def test_a_plugin_with_a_watchdog_hears_once_a_second_whether_we_steer(database)
     assert [r["steer"] for r in hbs(b)[-3:]] == [1, 1, 1]
     steering[0] = False
     b.run(dt=0.1, passes=1)
-    assert hbs(b)[-1] == {"op": "hb", "steer": 0}
+    assert hbs(b)[-1] == {"op": "hb", "steer": 0, "fd": 0}
+
+
+# The flight director watchdog rides the same heartbeat (ATTWDOG1)
+FD_HELLO = dict(WATCHDOG_HELLO, plugin="0.3.0", watchdog_fd=1)
+
+
+def test_the_heartbeat_says_when_the_inner_loop_holds_the_flight_director(database, caplog):
+    b = Bridge(database)
+    fd = [False]
+    b.xf.fd_override = lambda: fd[0]
+    b.connect()
+    b.xf.handle(FD_HELLO)
+    b.run(dt=0.0, passes=1)
+    assert hbs(b) == [{"op": "hb", "steer": 0, "fd": 0}]
+    # xplane_inner engages: said at once, then once a second.
+    fd[0] = True
+    b.run(dt=0.1, passes=1)
+    assert hbs(b)[-1] == {"op": "hb", "steer": 0, "fd": 1}
+    n = len(hbs(b))
+    b.run(dt=0.1, passes=5)
+    assert len(hbs(b)) == n
+    b.heartbeat(3)
+    assert [r["fd"] for r in hbs(b)[-3:]] == [1, 1, 1]
+    # It lets go: said at once.
+    fd[0] = False
+    b.run(dt=0.1, passes=1)
+    assert hbs(b)[-1] == {"op": "hb", "steer": 0, "fd": 0}
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING
+                and "flight director" in r.getMessage()]
+
+
+def test_a_plugin_that_cannot_clear_the_flight_director_is_logged_once(database, caplog):
+    """Plugin 0.2.0 watches only override_gps: a dead gateway would leave
+    X-Plane flying the last pitch and bank (XPB-035)."""
+    b = Bridge(database)
+    b.xf.fd_override = lambda: True
+    b.connect()
+    b.xf.handle(WATCHDOG_HELLO)
+    with caplog.at_level(logging.WARNING):
+        b.run(dt=0.0, passes=1)
+        b.heartbeat(3)
+    assert hbs(b)[-1] == {"op": "hb", "steer": 0, "fd": 1}
+    said = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING
+            and "flight director" in r.getMessage()]
+    assert len(said) == 1
+    assert "plugin 0.2.0" in said[0] and "last pitch and bank" in said[0]
+
+
+def test_by_default_the_heartbeat_asks_the_holder_of_the_inner_loop_keys(database):
+    b = Bridge(database)
+    assert b.xf.fd_override is crossfill._inner_loop_holds_fd
+    assert crossfill._inner_loop_holds_fd() is False      # no inner loop at all
 
 
 def test_an_older_plugin_is_sent_no_heartbeat(database):

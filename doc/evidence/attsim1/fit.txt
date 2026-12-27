@@ -1,0 +1,19 @@
+LIFT_K                 0.00237426
+ALPHA0_DEG               -3.95012
+lift_rms_n              0.0153639
+THRUST_A                  94.9509
+DRAG_B                0.000123843
+DRAG_C                    942.636
+accel_rms_mps2          0.0307459
+TAS_PER_IAS               1.12303
+samples                     17003
+PITCH_TAU_S                   2.1
+delay_s                         0
+ROLL_WN                      1.25
+ROLL_ZETA                     0.6
+BANK_PAST                    0.03
+roll_rms_deg             0.941587
+roll_peak_misses_deg +0.5 +0.7 -0.3 -0.3
+mistrim_tau_s                   4
+mistrim_deg_per_kt              0
+level speed at n = 1: 171.1 kt TAS

@@ -80,7 +80,7 @@ flightplan:
   restore_delay: 2.0        # seconds before restoring the persisted plan
   rate_hz: 5                # LAT/LONG-driven guidance update rate cap
   turn_bank_deg: 15.0       # fly-by turn radius, for d_ta and the arc (TURN1)
-  roll_rate_dps: 5.0        # turn start leads the arc by the roll-in at this rate (ROLLIN1)
+  # roll_rate_dps: 5        # the roll-in lead's rate; default the preference (ROLLIN2)
   turn_rate_deg_s: 3.0      # hold turns: standard rate, at most 25 deg of bank
   terminal_nm: 30           # ENR/TERM threshold, distance from dep/dest
   approach_ramp_nm: 2.0     # LNAV ramp starts this far before the FAF
@@ -244,7 +244,10 @@ listed in full, with types/ranges/writers, in `doc/flightplan_keys.md`
   the roll-in as the arc does, so it starts half the roll-in early and
   joins the arc (0.054 nm at 130 kt). From turn start to the arc's start
   the needle is from the leg into the fix, the path still flown.
-  `roll_rate_dps: 0` starts the turn at the arc. A turn over
+  The rate is the top-level preference `roll_rate_dps` (`preferences.yaml`,
+  default 5), the one the guidance computer rolls at (ROLLIN2); a
+  `roll_rate_dps` in `connections/flightplan.yaml` wins and is logged at
+  startup when it differs from it. A rate of 0 starts the turn at the arc. A turn over
   120 deg is flown as a fly-over instead (TURN2, AER-4760): no turn start
   and no arc; it sequences abeam the fix and `FPLXTK` is from the next
   leg's line, as at a coded fly-over fix. An aircraft that turns back
