@@ -76,6 +76,7 @@ heartbeat, and the flag stays set until a restarted gateway or X-Plane's own
 restart clears it.
 """
 import struct
+import threading
 import time
 
 from fixgw.plugins.xplane.adapter import XplaneAdapter
@@ -130,6 +131,10 @@ class Steer(XplaneAdapter):
         # A flag an earlier run left set is cleared at start.
         self.clear_until = None
         self.started = False        # the plugin's loop ran start()
+        # stop() runs on the caller's thread while the loop may be mid-pass;
+        # the lock keeps that pass's set from landing after the clears.
+        self.lock = threading.Lock()
+        self.stopped = False
         self.enabled = self._keys_present()
 
     def _keys_present(self):
@@ -177,6 +182,11 @@ class Steer(XplaneAdapter):
         self.clear_until = self.clock() + CLEAR_REPEAT_S
 
     def poll(self):
+        with self.lock:
+            if not self.stopped:
+                self._poll()
+
+    def _poll(self):
         now = self.clock()
         guidance = self._guidance()
         if guidance is not None and not self.steering:
@@ -216,10 +226,12 @@ class Steer(XplaneAdapter):
         """Give the needle back.  Three copies: there is no later pass to
         repeat a lost one.  A plugin that never started (refused beside
         ``demo``) sends nothing: it never steered, and its socket is closed."""
-        if not self.started:
-            return
-        if self.steering:
-            self.log.info("xplane: GPS steering off: the plugin stops")
-        self.steering = False
-        for _ in range(3):
-            self.send(_dref(OVERRIDE_DREF, 0))
+        with self.lock:
+            if not self.started or self.stopped:
+                return
+            self.stopped = True
+            if self.steering:
+                self.log.info("xplane: GPS steering off: the plugin stops")
+            self.steering = False
+            for _ in range(3):
+                self.send(_dref(OVERRIDE_DREF, 0))
