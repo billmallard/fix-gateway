@@ -92,7 +92,34 @@ def test_x_plane_going_silent_lets_go(flight):
     f.il.link.silent = True
     f.step(2.0)
     assert f.il.box.engaged is False
-    # The core's sensor timeout (0.2 s) comes before the link's (1 s).
+    # No frames, no simulator clock: the link's loss (1 s) lets go.
+    assert f.il.box.dropped == "X-Plane link lost"
+
+
+def test_a_frozen_simulator_is_no_sensor_loss(flight):
+    """Session s1: X-Plane froze for 0.69 s of wall time and 0.06 s of its
+    own. Frames late on the wall clock, with the simulator's clock stopped
+    too, are no loss: the airplane did not move."""
+    f = flight()
+    f.engage()
+    f.step(1.0)
+    f.il.paused = True                      # wall time runs, X-Plane's clock does not
+    f.il.link.silent = True                 # and no frames come
+    f.step(0.7)
+    f.il.link.silent = False
+    f.il.paused = False
+    f.step(1.0)
+    assert f.r("ILENG") is True and f.il.box.engaged
+
+
+def test_frames_lost_while_the_simulator_moves_are_a_sensor_loss(flight):
+    """The simulator's clock moved 0.3 s between two frames the core saw:
+    it flew blind that long, past the 0.2 s timeout."""
+    f = flight()
+    f.engage()
+    f.step(1.0)
+    f.il.link.simt += 0.3
+    f.step(0.1)
     assert f.il.box.dropped == "Pitch sensor lost"
 
 

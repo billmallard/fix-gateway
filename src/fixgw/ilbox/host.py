@@ -163,12 +163,18 @@ class XplaneServos:
                 % (n, pct(0.5), pct(0.99), pct(0.999), order[-1][0] * 10, over))
 
     def sim_dt(self):
+        """X-Plane's clock since the last call, from the newest frame: the
+        core's step, at most ``DT_MAX``. ``sim_jump`` keeps it unclamped:
+        how far the simulator moved between the frames the core saw, which
+        is the sensors' age on the simulator's clock."""
+        self.sim_jump = 0.0
         t = self.v.get("simt")
         if t is None:
             return 0.0
         last, self.simt = self.simt, t
         if last is None or t <= last:
             return 0.0
+        self.sim_jump = t - last
         return min(DT_MAX, t - last)
 
     def dref(self, name, value):
@@ -319,9 +325,13 @@ class IlBox(InnerLoop):
             self.core.step(engage=0)
             self.engaged = False
             return
-        # The poll stamps a packet after this cycle's ``now``: an age just
-        # below 0 is a fresh packet, never a bad one.
-        age = max(0.0, now - self.link.at)
+        # The sensors' age on the simulator's clock (doc/own_inner_loop.md
+        # section 2): how far X-Plane moved between the frames the core saw.
+        # A frozen simulator moves nothing, so its stall is not a loss: in
+        # session s1 X-Plane froze for 0.69 s of wall time and 0.06 s of its
+        # own, and a wall-clock age let go. A dead X-Plane is the link's
+        # loss above, on the wall clock.
+        age = max(0.0, getattr(self.link, "sim_jump", 0.0))
         hands = abs(x.get("yoke_p", 0.0)) > HANDS or abs(x.get("yoke_r", 0.0)) > HANDS
         out = self.core.step(
             dt=dt, engage=1, pitch_cmd=pitch, bank_cmd=bank,

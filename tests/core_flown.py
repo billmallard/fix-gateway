@@ -66,8 +66,14 @@ class ModelLink:
         self.at = self.owner.t
 
     def sim_dt(self):
-        last, self._simt_read = self._simt_read, self.simt
-        return 0.0 if last is None else max(0.0, self.simt - last)
+        """As ``XplaneServos.sim_dt``: from the newest frame's clock."""
+        self.sim_jump = 0.0
+        t = self.v.get("simt")
+        last, self._simt_read = self._simt_read, t
+        if t is None or last is None or t <= last:
+            return 0.0
+        self.sim_jump = t - last
+        return t - last
 
     def dref(self, name, value):
         if name == OVERRIDE:
