@@ -106,7 +106,7 @@ def test_ap_mistrack_clears_when_the_airplane_flies_the_target_again(flight):
     f.engage()
     f.press("HDG")
     f.until(lambda: f.r("APMISTRK"), 8.0, "AP MISTRACK")
-    f.il.BANK_GAIN = 1.0            # the inner loop starts turning
+    f.il.BANK_GAIN = f.il.BANK_FLOWN = 1.0      # the inner loop starts turning
     f.until(lambda: not f.r("APMISTRK"), 5.0, "AP MISTRACK cleared")
     assert f.r("APENG") is True
 
