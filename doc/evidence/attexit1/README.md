@@ -4,7 +4,7 @@ Backlog item ATTEXIT1 (fix-gateway#784). Bill ruled that a replay of his 2026-12
 test for the attitude seam. This directory holds the agent flights. Bill's own flight from the Tessera is
 still to come.
 
-![e4: the ground track against the plan, and altitude, vertical speed, cross-track and bank against time](https://raw.githubusercontent.com/billmallard/fix-gateway/EVIDENCE_SHA/doc/evidence/attexit1/e4/plot.png)
+![e4: the ground track against the plan, and altitude, vertical speed, cross-track and bank against time](https://raw.githubusercontent.com/billmallard/fix-gateway/ce3acee7f3a62f32fb3b709810c8490c441eaa6c/doc/evidence/attexit1/e4/plot.png)
 
 *e4, 2026-12-27: the ground track against the plan (left). Altitude, vertical speed, cross-track and bank
 over time (right). Dashed lines are the panel's selections.*
