@@ -69,6 +69,22 @@ def test_x_planes_servos_that_stay_on_are_a_release(flight):
     assert "X-Plane servos stayed on" in (f.r("ILMSG") + f.il.box.dropped)
 
 
+def test_a_packet_stamped_after_the_cycle_began_is_fresh(flight):
+    """The poll stamps a packet after the cycle's own time: a negative age
+    (the bench rehearsal's "Pitch sensor lost" at every engage)."""
+    f = flight()
+    link = f.il.link
+    real = link.poll
+
+    def late():
+        real()
+        link.at = f.il.t + 0.001
+    link.poll = late
+    f.engage()
+    f.step(1.0)
+    assert f.r("ILENG") is True
+
+
 def test_x_plane_going_silent_lets_go(flight):
     f = flight()
     f.engage()
@@ -206,6 +222,35 @@ def test_a_sentence_bringing_back_its_own_value_is_not_another_writer():
     assert p.db_read("ILPITCH")[2] is True
     assert p.foreign is None
     assert p.db_get_item("ILPITCH").writers == []
+
+
+def test_a_key_going_old_is_no_write_and_a_fresh_one_after_it_is():
+    """A restarted box hears its own last values go old: that is no other
+    inner loop (the bench rehearsal). A write clears the old flag, so a
+    fresh sentence after an old one is a write, even of the same value."""
+    c = FakeClient()
+    c.values["ILCAPS"] = "HDG,TRK,ALT,VS,PATT,RATT"
+    p = parent_on(c)
+    c.push("ILCAPS", "HDG,TRK,ALT,VS,PATT,RATT", "o")
+    assert p.foreign is None and p.db_get_item("ILCAPS").writers == []
+    c.push("ILCAPS", "HDG,TRK,ALT,VS,PATT,RATT", "")
+    assert p.foreign == "ILCAPS"
+
+
+def test_the_same_value_written_again_is_heard_each_time():
+    """ILRCMD 0.0, every cycle in level flight: each one is a write (the
+    bench rehearsal's "Commands stopped" when they were taken for flag
+    changes). A flag changed on the same value is not."""
+    c = FakeClient()
+    p = parent_on(c)
+    stamps = []
+    p.db_callback_add("ILRCMD", lambda k, v, u: stamps.append(p.db_get_item("ILRCMD").timestamp))
+    for _ in range(3):
+        c.push("ILRCMD", "0.0")
+        time.sleep(0.002)
+    assert len(set(stamps)) == 3
+    c.push("ILRCMD", "0.0", "b")                # bad set by a plugin: a flag change
+    assert stamps[-1] == stamps[-2]
 
 
 def test_another_writers_value_marks_it_and_fires_the_callbacks():

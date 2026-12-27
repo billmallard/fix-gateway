@@ -46,6 +46,7 @@ so ``AP MISCOMPARE`` is tested only by an injected fault (``pitch_bias``;
 doc/own_inner_loop.md section 8, S&C 11).
 """
 
+import collections
 import math
 import socket
 import struct
@@ -84,6 +85,9 @@ RESUBSCRIBE_S = 5.0
 ENGAGE_S = 1.5          # X-Plane's servos must be off, and the override on, by then
 SERVO_ASK_S = 0.5
 CLEAR_CYCLES = 10       # the override and the ratios are written back to 0 this many cycles
+PUBLISH_EVERY = 3       # the IL* keys go every third 50 Hz cycle, about 17 Hz (3.6.1 asks
+                        # 10 Hz or faster), and at once when ILENG or ILMSG changes: each
+                        # write crosses netfix
 DT_MAX = 0.1            # a longer step of the simulator's clock is taken as this
 HANDS = 0.05            # a yoke this far off centre: the pilot is on the controls
 
@@ -91,7 +95,10 @@ HANDS = 0.05            # a yoke this far off centre: the pilot is on the contro
 class XplaneServos:
     """The box's own UDP socket to X-Plane: RREF in, DREF and CMND out.
     ``sim_dt()`` is how far X-Plane's clock moved since it was last asked:
-    0 while paused, so the core neither integrates nor times out."""
+    0 while paused, so the core neither integrates nor times out.
+    ``gaps`` counts the time between packets in 10 ms bins: the frame-gap
+    distribution that sets the core's sensor timeout (doc/own_inner_loop.md
+    section 2); ``gap_summary()`` says it in a line."""
 
     def __init__(self, host, port=49000, hz=RATE_HZ, clock=time.monotonic):
         self.addr, self.hz, self.clock = (host, int(port)), int(hz), clock
@@ -100,6 +107,7 @@ class XplaneServos:
         self.sock.setblocking(False)
         self.v, self.at, self.subscribed = {}, None, None
         self.simt = None
+        self.gaps = collections.Counter()
 
     def _send(self, packet):
         try:
@@ -131,7 +139,28 @@ class XplaneServos:
                 i, value = struct.unpack("<if", body[8 * k:8 * k + 8])
                 if 0 <= i < len(DREFS):
                     self.v[DREFS[i][0]] = value
+            if self.at is not None:
+                self.gaps[int((now - self.at) * 100)] += 1
             self.at = now
+
+    def gap_summary(self):
+        """The frame gaps so far: count, median, 99th and 99.9th percentile,
+        the largest, and how many passed 0.2 s."""
+        n = sum(self.gaps.values())
+        if not n:
+            return "no frames"
+        order = sorted(self.gaps.items())
+
+        def pct(q):
+            seen = 0
+            for b, c in order:
+                seen += c
+                if seen >= q * n:
+                    return b * 10
+            return order[-1][0] * 10
+        over = sum(c for b, c in order if b >= 20)
+        return ("frames %d; gap median %d ms, p99 %d, p99.9 %d, most %d; %d at or over 200 ms"
+                % (n, pct(0.5), pct(0.99), pct(0.999), order[-1][0] * 10, over))
 
     def sim_dt(self):
         t = self.v.get("simt")
@@ -186,6 +215,8 @@ class IlBox(InnerLoop):
         self.dropped = ""
         self.quiet = False          # a second inner loop was heard: write nothing
         self.pitch_bias = 0.0       # a planted error on ILAPITCH (the miscompare test)
+        self.cycle = 0
+        self.said_last = None       # (ILENG, ILMSG) as last published
         self._open()
 
     def _now(self):
@@ -288,7 +319,9 @@ class IlBox(InnerLoop):
             self.core.step(engage=0)
             self.engaged = False
             return
-        age = now - self.link.at
+        # The poll stamps a packet after this cycle's ``now``: an age just
+        # below 0 is a fresh packet, never a bad one.
+        age = max(0.0, now - self.link.at)
         hands = abs(x.get("yoke_p", 0.0)) > HANDS or abs(x.get("yoke_r", 0.0)) > HANDS
         out = self.core.step(
             dt=dt, engage=1, pitch_cmd=pitch, bank_cmd=bank,
@@ -299,6 +332,11 @@ class IlBox(InnerLoop):
             aoa=0.0, aoa_age=-1.0, aoa_agrees=0,
             de_now=x.get("servo_p", 0.0), da_now=x.get("servo_r", 0.0), override=int(hands))
         if not out.engaged:
+            i = self.core.inputs
+            self.log.warning("%s: inner loop: the core let go: sensor age %.3f s, dt %.3f, pitch %.2f "
+                             "bank %.2f q %.2f p %.2f, IAS %.1f TAS %.1f, alt %.0f vs %.0f",
+                             self.NAME, age, dt, i.theta, i.phi, i.q, i.p, i.ias_kt, i.tas_kt,
+                             i.alt_ft, i.vs_fpm)
             return self._release(self.core.reason_text(out.reason) or "Core off", now)
         self.out = out
         self.link.dref(OVERRIDE, 1)
@@ -332,6 +370,10 @@ class IlBox(InnerLoop):
         on = self.engaged and self.out is not None
         if on and not msg:
             msg = OLD if self.att_old else self._status()
+        self.cycle += 1
+        if (on, msg) == self.said_last and self.cycle % PUBLISH_EVERY:
+            return
+        self.said_last = (on, msg)
         w = self.parent.db_write
         w("ILENG", on)
         w("ILLAT", str(self.lat) if on and self.lat else "")

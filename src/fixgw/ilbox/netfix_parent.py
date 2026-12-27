@@ -12,14 +12,19 @@ reads and writes, kept from the gateway by netfix subscriptions.
 
 - **What the box writes** goes to the gateway and into the mirror at once.
   The netfix server never echoes a client's own write back to it.
-- **What the box hears** is someone else's write. Each one updates the
-  mirror, stamps it on this machine's clock, records ``"bus"`` among the
-  key's writers, and fires the key's callbacks. A sentence that brings back
-  the value the box last wrote is a flag change (an old flag set as a tol
-  runs out, or a flag a gateway plugin changed inside the box's write), not
-  a write by anyone: it updates the flags and nothing else. So a second
-  writer that writes exactly the box's value goes unseen until it writes
-  another, which every inner loop's ``ILPITCH`` and ``ILROLL`` soon do.
+- **What the box hears** is the gateway's copy changing: a write, or a flag
+  change. The gateway sends both alike, so ``_is_write`` tells them apart.
+  A sentence with the old flag set is never a write (a write clears it), so
+  a restarted box that hears its own last values go old hears no other
+  inner loop. A fresh sentence after an old one is a write. Otherwise a new
+  value is a write; the same value with other flags is a flag change (a
+  gateway plugin changing a flag inside the box's own write); and the same
+  value with the same flags is the same write again: the guidance computer
+  writes ``ILRCMD`` 0.0 every cycle in level flight, and each one counts.
+  A write updates the mirror, stamps it on this machine's clock, records
+  ``"bus"`` among the key's writers, and fires the key's callbacks. A flag
+  change updates the flags and fires the callbacks, and ``RequestChannel``
+  drops it by its unchanged stamp.
 - **A key's tol and type** come from its netfix report, once, at connect.
 
 So ``InnerLoop._unheld`` reads the same "who wrote it, and when" here as in
@@ -53,6 +58,19 @@ def _wire(value):
     if isinstance(value, bool):
         return "1" if value else "0"
     return value
+
+
+def _is_write(was, now):
+    """Whether a sentence that turned the mirror's ``was`` into ``now``
+    (value, annunciate, old, bad, fail, secfail) is a write, not a flag
+    change (the module's docstring)."""
+    if now[2]:
+        return False            # old: a write clears it
+    if was[2]:
+        return True             # old, now fresh: only a write does that
+    if now[0] != was[0]:
+        return True
+    return now[1:] == was[1:]   # the same write again, or a flag changed
 
 
 class Item:
@@ -132,8 +150,7 @@ class NetfixParent:
             return
         with self.lock:
             value = self._value(item, x[1], x[2] if len(x) > 2 else "")
-            # The box's own value coming back is a flag change, not a write.
-            write = item.mine is None or value[0] != item.mine
+            write = _is_write(item.value, value)
             item.value = value
             if write:
                 item.timestamp = self.clock()

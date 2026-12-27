@@ -25,6 +25,7 @@ from fixgw.ilbox.host import RATE_HZ, IlBox, XplaneServos
 from fixgw.ilbox.netfix_parent import NetfixParent
 
 RECONNECT_S = 2.0
+GAPS_S = 60.0           # the frame-gap distribution goes to the log this often
 
 
 def main(argv=None):
@@ -71,10 +72,15 @@ def main(argv=None):
         log.info("ilbox: flying X-Plane at %s through its servo entry, beside the gateway at %s",
                  args.xplane, args.gateway)
         period = 1.0 / RATE_HZ
+        said = time.monotonic()
         while not stop.is_set() and client.isConnected() and not box.quiet:
             start = time.monotonic()
             box.tick()
+            if start - said >= GAPS_S:
+                log.info("ilbox: X-Plane %s", link.gap_summary())
+                said = start
             stop.wait(max(0.0, period - (time.monotonic() - start)))
+        log.info("ilbox: X-Plane %s", link.gap_summary())
         quiet = box.quiet
         box.close()
         link.close()
