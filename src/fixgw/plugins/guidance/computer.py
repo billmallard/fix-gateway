@@ -130,7 +130,7 @@ from fixgw.autopilot_names import REQUESTS
 from fixgw.inner_loop import ATTITUDE, Target, echoes, parse_target, request_line
 from fixgw.plugins.guidance import laws
 from fixgw.plugins.guidance.monitor import (Compare, Envelope, Lateral, Miscompare,
-                                            Recovery, Vertical)
+                                            Recovery, Response, Vertical)
 from fixgw.plugins.guidance import speed
 from fixgw.plugins.guidance import trim
 
@@ -278,6 +278,7 @@ class Guidance(Adapter):
         self.stamps = {}            # law key -> (timestamp, when first seen)
         self.law_stale = None       # the law input too old for a command, logged once
         self.compare = Compare()
+        self.response = None        # 7.2's attitude row, at attitude level
         self._reset_modes()
         self.engaging = None        # Pending engage
         self.leader = None
@@ -296,7 +297,8 @@ class Guidance(Adapter):
         self.overshoot = None
         self.envelope = None
         self.miscompare = Miscompare()
-        self.active = {"lat": False, "vert": False, "compare": False, "miscompare": False}
+        self.active = {"lat": False, "vert": False, "compare": False, "miscompare": False,
+                       "response": False}
         self.limit = False          # AP LIMIT: held until acknowledged
         self.hbeat = None
         self.status = {"mistracks": [], "lvl": [], "captures": [],
@@ -599,6 +601,7 @@ class Guidance(Adapter):
         self.recovery = None
         self.envelope = None
         self.miscompare = Miscompare()
+        self.response = None
         self.monitor_lost = False
         self.echo_flag = {}
         self.active = dict.fromkeys(self.active, False)
@@ -1443,6 +1446,7 @@ class Guidance(Adapter):
         self._watch_lateral(inp, now)
         self._watch_vertical(inp, now)
         self._compare(il, now)
+        self._watch_response(inp, il, now)
         # A target that stops echoing while engaged is a mistrack (7.1).
         for axis, name in (("lat", self.lat_shown), ("vert", self.vert_shown)):
             if getattr(self, axis + "_pending") is not None:
@@ -1550,9 +1554,32 @@ class Guidance(Adapter):
             self.compare = Compare()
             self.active["compare"] = False
             return
-        why = self.compare.check(il["ILROLL"], il["ILPITCH"],
-                                 self.fd_cmd[0], self.fd_cmd[1], now)
+        # Not on an axis flown at attitude level: there ILROLL or ILPITCH is
+        # the FD law's own command, clipped, and the attitude row judges it.
+        lvl = self.levels
+        fd_roll = il["ILROLL"] if lvl is not None and lvl.roll == ATTITUDE else self.fd_cmd[0]
+        fd_pitch = il["ILPITCH"] if lvl is not None and lvl.pitch == ATTITUDE else self.fd_cmd[1]
+        why = self.compare.check(il["ILROLL"], il["ILPITCH"], fd_roll, fd_pitch, now)
         self.active["compare"] = self.compare.flagged     # AP MISTRACK while apart
+        if why:
+            axis, text = why
+            self._mistrack(self.lat_shown if axis == "lat" else self.vert_shown, text, now)
+
+    def _watch_response(self, inp, il, now):
+        """Section 7.2's attitude row (9.11 item 4): on each axis the inner
+        loop flies at attitude level, the EFIS's attitude against its
+        command as flown through ``(s+1)^-2``."""
+        lvl = self.levels
+        axes = () if lvl is None else tuple(
+            a for a, level in (("lat", lvl.roll), ("vert", lvl.pitch)) if level == ATTITUDE)
+        if not axes or il["ILROLL"] is None or il["ILPITCH"] is None:
+            self.response = None
+            self.active["response"] = False
+            return
+        if self.response is None:
+            self.response = Response(inp["ROLL"], inp["PITCH"], now)
+        why = self.response.check(axes, il["ILROLL"], il["ILPITCH"], inp["ROLL"], inp["PITCH"], now)
+        self.active["response"] = self.response.active
         if why:
             axis, text = why
             self._mistrack(self.lat_shown if axis == "lat" else self.vert_shown, text, now)
@@ -1718,7 +1745,8 @@ class Guidance(Adapter):
             self.limit = False      # acknowledged: the heartbeat resumes
         mistrack = self.eng and (
             self.monitor_lost or self.active["lat"] or self.active["vert"]
-            or self.active["compare"] or True in self.echo_flag.values())
+            or self.active["compare"] or self.active["response"]
+            or True in self.echo_flag.values())
         return (bool(mistrack), bool(self.eng and self.active["miscompare"]), self.limit)
 
     def _heartbeat(self):
