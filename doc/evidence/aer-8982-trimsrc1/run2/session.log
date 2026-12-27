@@ -1,0 +1,12 @@
+2026-12-27T05:00:06Z start: probe pid 2915558 fix-gateway f15402b302fc50a7ee260065abba3e39f6eb9043
+2026-12-27T05:02:09Z stop: probe stopped by itself
+2026-12-27T05:02:09Z probe: 2026-12-27T05:01:27Z PASS keys fresh with the sim flying {"start": {"TRIMP": 0.0, "TRIMR": 0.0, "TRIMY": 0.0}}
+2026-12-27T05:02:09Z probe: 2026-12-27T05:01:29Z FAIL TRIMP pitch_trim_up {"key": "TRIMP", "start": 0.0, "end": 1.34, "monotonic": true, "why": "upset"}
+2026-12-27T05:02:09Z probe: 2026-12-27T05:01:31Z PASS TRIMP restored {"key": "TRIMP", "want": 0.0, "got": 0.0}
+2026-12-27T05:02:09Z probe: 2026-12-27T05:01:31Z FAIL TRIMR aileron_trim_right {"key": "TRIMR", "start": 0.0, "end": 0.0, "monotonic": true, "why": "upset"}
+2026-12-27T05:02:09Z probe: 2026-12-27T05:01:33Z PASS TRIMR restored {"key": "TRIMR", "want": 0.0, "got": 0.0}
+2026-12-27T05:02:09Z probe: 2026-12-27T05:01:33Z FAIL TRIMY rudder_trim_right {"key": "TRIMY", "start": 0.0, "end": 0.0, "monotonic": true, "why": "upset"}
+2026-12-27T05:02:09Z probe: 2026-12-27T05:01:35Z PASS TRIMY restored {"key": "TRIMY", "want": 0.0, "got": 0.0}
+2026-12-27T05:02:09Z probe: 2026-12-27T05:01:39Z FAIL keys old when the sim goes silent {"after_s": null}
+2026-12-27T05:02:09Z probe: 2026-12-27T05:01:41Z PASS keys fresh when the sim answers again {"values": {"TRIMP": 0.0, "TRIMR": 0.0, "TRIMY": 0.0}}
+2026-12-27T05:02:09Z probe: 2026-12-27T05:02:08Z PASS keys old after the session {"waited_s": 0.0}
