@@ -17,13 +17,17 @@ plugin's ``inner_loop: true`` role, in the tests a stand-in
   ``HDG <deg> <bank>`` or ``TRK <deg> <bank>``, degrees **true**, turning the
   short way at no more than the bank given; a vertical target, ``ALT <ft>``,
   ``VS <fpm> <ft>`` (a rate, never past the altitude given) or ``IAS <kt>``,
-  feet **indicated** on the pilot's ``BARO``. And, to an inner loop that
-  offers it, ``ATT <pitch> <bank>``: the pitch and bank to fly, deg, every
-  cycle (ATTX1).
+  feet **indicated** on the pilot's ``BARO``.
+- ``ILPCMD`` and ``ILRCMD``, written by the guidance computer only, to an
+  inner loop that flies attitude (``PATT`` and ``RATT`` in ``ILCAPS``;
+  ATTKEYS1, Bill's ruling D10): the pitch and bank to fly, deg, a float per
+  axis, every 10 Hz cycle, ``ILPCMD`` first. The inner loop takes the pair
+  on the ``ILRCMD`` write (section 3.6.1).
 - ``ILENG``, ``ILLAT``, ``ILVERT``, ``ILROLL``, ``ILPITCH``, ``ILCAPS`` and
-  ``ILMSG``, written by the inner loop only: engaged and flying our targets,
-  the targets it holds in ``ILCMD``'s form, the bank and pitch it is asking
-  its own controller for, what it can fly, and why it is not flying ours.
+  ``ILMSG``, written by the inner loop only: pitch and roll engaged, each at
+  the level the guidance computer picked, on our commands or targets only;
+  the targets it holds in ``ILCMD``'s form; the bank and pitch as flown,
+  after its own limits; what it can fly; and why it is not flying ours.
 - ``ILAROLL``, ``ILAPITCH`` and ``ILDATUM``, written by the inner loop only,
   for the guidance computer's monitors (FGCMON, sections 3.1 and 9.6): its
   own estimate of the bank and pitch, and how far its altitude datum offset
@@ -49,12 +53,14 @@ import collections
 import math
 import queue
 import threading
+import time
 
 from fixgw import command_line
 from fixgw.autopilot import claim, release
 from fixgw.request_channel import RequestChannel
 
 CMD_KEY = "ILCMD"
+ATT_KEYS = ("ILPCMD", "ILRCMD")     # the attitude command, pitch then bank
 STATE_KEYS = ("ILENG", "ILLAT", "ILVERT", "ILROLL", "ILPITCH", "ILCAPS",
               "ILMSG", "ILAROLL", "ILAPITCH", "ILDATUM", "ILPEFF")
 INNER_LOOP_KEYS = "the inner-loop keys"
@@ -63,19 +69,24 @@ ENGAGE, DISENGAGE = "ENG", "DISENG"
 LATERAL = ("HDG", "TRK")
 VERTICAL = ("ALT", "VS", "IAS")
 TARGETS = LATERAL + VERTICAL
-# ATTX1 (Bill, 2026-12-26: "move the seam to pitch and bank"): a commanded
-# pitch and bank, nose up and right wing down positive as PITCH and ROLL,
-# from the guidance computer's own laws. An inner loop that offers it flies
-# it as sent; the targets still go, and are still echoed, so it knows what
-# the command is for. A provider that does not offer it is never sent one.
-ATTITUDE = "ATT"
-CAPS = TARGETS + (ATTITUDE,)        # ILCAPS's vocabulary, in this order
-VERBS = (ENGAGE, DISENGAGE) + CAPS
+# Section 3.6.3 (ATTKEYS1, D10): the attitude level, one word per axis. An
+# inner loop that offers it takes ILPCMD (pitch) or ILRCMD (bank); the
+# targets still go, and are still echoed, as its bounds. TATT and YATT are
+# not words until ILTCMD and ILYCMD exist: no word without a key.
+PITCH_ATT, ROLL_ATT = "PATT", "RATT"
+CAPS = TARGETS + (PITCH_ATT, ROLL_ATT)      # ILCAPS's vocabulary, in this order
+VERBS = (ENGAGE, DISENGAGE) + TARGETS       # ILCMD's
+ATTITUDE, TARGET = "attitude", "target"     # the levels of an axis
 
-BANK_MAX = 60.0         # deg: a bank limit is more than 0 and at most this
-PITCH_MAX = 30.0        # deg: ATT's pitch is within this either way
-ATT_LOSS_S = 1.0        # ATT is sent every 10 Hz cycle; an inner loop flying
-                        # it that hears none for this long disengages itself
+BANK_MAX = 60.0         # deg: a bank limit is more than 0 and at most this;
+                        # ILRCMD is within this either way
+PITCH_MAX = 30.0        # deg: ILPCMD is within this either way
+ATT_OLD_S = 0.3         # ILPCMD and ILRCMD's tol: older, the command is
+                        # flown as the last one, with "Commands old"
+ATT_LOSS_S = 1.0        # either key not written for this long: the inner
+                        # loop lets go of both axes, "Commands stopped"
+LAW_AGE_S = 0.2         # the guidance computer writes a command only from
+                        # inputs sampled no longer ago than this (3.6.1)
 ALT_RANGE = (-1000, 60000)      # ft, APALTREF's range
 VS_MAX = 30000          # fpm, VSSEL's range
 IAS_MAX = 999.9         # kt, IASSEL's range
@@ -94,9 +105,7 @@ MSG_MAX = 64
 class Target(collections.namedtuple("Target", "verb values")):
     """One target: ``verb`` from ``TARGETS`` and its numbers, in ILCMD's
     units (heading true, deg; bank, deg; altitude indicated, ft; rate, fpm;
-    airspeed, kt). ``str()`` is its ILCMD and ILLAT/ILVERT form. ``ATT`` is
-    the one request that is not a target: a pitch and a bank, deg, flown as
-    sent (ATTX1)."""
+    airspeed, kt). ``str()`` is its ILCMD and ILLAT/ILVERT form."""
 
     __slots__ = ()
 
@@ -104,14 +113,8 @@ class Target(collections.namedtuple("Target", "verb values")):
     def lateral(self):
         return self.verb in LATERAL
 
-    @property
-    def attitude(self):
-        return self.verb == ATTITUDE
-
     def __str__(self):
         v = self.values
-        if self.verb == ATTITUDE:
-            return "ATT %.2f %.2f" % (v[0], v[1])
         if self.verb in LATERAL:
             return "%s %.1f %g" % (self.verb, v[0], v[1])
         if self.verb == "ALT":
@@ -141,16 +144,12 @@ def target(verb, args):
     """The ``Target`` for a verb and its argument words. Raises
     ``command_line.Refused`` for a wrong count or a value out of range."""
     verb = verb.upper()
-    counts = {"HDG": 2, "TRK": 2, "ALT": 1, "VS": 2, "IAS": 1, ATTITUDE: 2}
+    counts = {"HDG": 2, "TRK": 2, "ALT": 1, "VS": 2, "IAS": 1}
     if verb not in counts:
         raise command_line.Refused(("verb", verb), "%s is not an inner-loop target" % verb)
     if len(args) != counts[verb]:
         raise command_line.Refused(("args", verb), "%s takes %d values, not %d"
                                    % (verb, counts[verb], len(args)))
-    if verb == ATTITUDE:
-        pitch = _within(_number(args[0], "pitch"), -PITCH_MAX, PITCH_MAX, "pitch")
-        bank = _within(_number(args[1], "bank"), -BANK_MAX, BANK_MAX, "bank")
-        return Target(verb, (round(pitch, 2), round(bank, 2)))
     if verb in LATERAL:
         deg = _number(args[0], "heading") % 360.0
         bank = _number(args[1], "bank")
@@ -186,7 +185,7 @@ def parse_request(line):
         if args:
             raise command_line.Refused(("args", verb), "%s takes no values" % verb)
         return seq, verb, None
-    if verb not in CAPS:
+    if verb not in TARGETS:
         raise command_line.Refused(("verb", verb), "%s is not an inner-loop request" % verb)
     return seq, verb, target(verb, args)
 
@@ -204,9 +203,6 @@ def echoes(sent, held):
         return sent is held
     if sent.verb != held.verb:
         return False
-    if sent.verb == ATTITUDE:
-        return (abs(sent.values[0] - held.values[0]) <= ECHO_DEG
-                and abs(sent.values[1] - held.values[1]) <= ECHO_DEG)
     if sent.verb in LATERAL:
         d = abs((sent.values[0] - held.values[0] + 180.0) % 360.0 - 180.0)
         return d <= ECHO_DEG and abs(sent.values[1] - held.values[1]) < 0.5
@@ -216,6 +212,32 @@ def echoes(sent, held):
         return (abs(sent.values[0] - held.values[0]) < 1
                 and abs(sent.values[1] - held.values[1]) <= ECHO_FT)
     return abs(sent.values[0] - held.values[0]) < 1.0
+
+
+class Levels(collections.namedtuple("Levels", "pitch roll")):
+    """The level an inner loop offers on each axis, ``ATTITUDE``,
+    ``TARGET`` or None (neither), from its ``ILCAPS`` (section 3.6.3).
+    Attitude when its word is offered, else the whole autopilot's targets.
+    The guidance computer picks them at engage and holds them while
+    engaged: a change is an automatic disconnect, never a hand-over."""
+
+    __slots__ = ()
+
+    @property
+    def attitude(self):
+        """Either axis flies the attitude command."""
+        return ATTITUDE in self
+
+    def __str__(self):
+        return "pitch %s, roll %s" % (self.pitch or "none", self.roll or "none")
+
+
+def levels(offer):
+    """The ``Levels`` an ``ILCAPS`` text offers."""
+    words = set(str(offer or "").split(","))
+    pitch = ATTITUDE if PITCH_ATT in words else (TARGET if words & set(VERTICAL) else None)
+    roll = ATTITUDE if ROLL_ATT in words else (TARGET if words & set(LATERAL) else None)
+    return Levels(pitch, roll)
 
 
 # --------------------------------------------------------------------------
@@ -345,17 +367,48 @@ class BadRequest(collections.namedtuple("BadRequest", "text")):
     __slots__ = ()
 
 
+class Attitude(collections.namedtuple("Attitude", "pitch bank why")):
+    """The attitude command to fly this cycle (``InnerLoop._attitude``):
+    ``pitch`` and ``bank``, deg, or None for none yet; ``why`` is "" for a
+    fresh command, ``OLD`` for one flown as the last, and the reason to let
+    go of both axes when ``pitch`` is None and ``why`` is set."""
+
+    __slots__ = ()
+
+    @property
+    def release(self):
+        return self.pitch is None and bool(self.why)
+
+
+OLD = "Commands old"
+STOPPED = "Commands stopped"
+NO_COMMAND = "No attitude command"
+
+
 class InnerLoop:
     """An inner-loop implementation. A subclass sets ``NAME``, the plugin
-    name its log lines start with, and ``CAPS``, the targets it can fly in
-    ``TARGETS`` order. It sets ``parent`` (db_read / db_get_item /
-    db_callback_add / db_callback_del) and ``log``, then calls ``_open``.
+    name its log lines start with, and ``CAPS``, what it can fly in ``CAPS``
+    order: targets, and ``PATT`` and ``RATT`` for the attitude level. It sets
+    ``parent`` (db_read / db_get_item / db_callback_add / db_callback_del)
+    and ``log``, then calls ``_open``.
 
     ``_open`` checks the keys, takes the process-wide claim on them (one
     inner loop writes them; a second stays off and says who holds them), and
     listens on ILCMD: each write is one ``Request`` on ``requests``. What is
     on ILCMD at start is never acted on, and a line already acted on (the
-    same seq and text) is not acted on again."""
+    same seq and text) is not acted on again.
+
+    **The attitude command** (section 3.6.1), for a subclass that offers
+    ``PATT`` or ``RATT``: it also listens on ILPCMD and ILRCMD, and takes the
+    pair on the ILRCMD write, with the last good ILPCMD heard since ENG, so a
+    half-written pair is never flown. ``_attitude`` is what to fly each
+    cycle, from the keys' age on the subclass's clock (``_now``): the newest
+    pair; past ``ATT_OLD_S`` on either key, the same pair, "Commands old";
+    past ``ATT_LOSS_S`` on either key, let go of both axes, "Commands
+    stopped". A write flagged bad or failed is not heard, so it counts as
+    old, and a non-finite one is refused by the database (NANKEY1). ENG and
+    DISENG drop the pair: a command from before an engage is never flown.
+    The age is computed here once, for every gateway-hosted provider."""
 
     NAME = None
     CAPS = ()
@@ -382,12 +435,37 @@ class InnerLoop:
             self.acted.append((command_line.parse(line)[0], str(line).split()[1:]))
         except command_line.Refused:
             pass
+        self.att_lock = threading.Lock()
+        self.att_pitch = None           # the last good ILPCMD since ENG
+        self.att_pair = None            # (pitch, bank), taken on ILRCMD
+        self.att_heard = {}             # key -> when last written good
+        self.att_why = ""               # _attitude's last why, for the log
+        self.att_listening = False
         self.channel = RequestChannel(self.parent)
         self.channel.listen("ILCMD", self._on_request)
+        if levels(",".join(self.CAPS)).attitude:
+            self._listen_attitude()
+
+    def _listen_attitude(self):
+        """Listen on the attitude command, once."""
+        if self.att_listening:
+            return
+        self.att_listening = True
+        # By name, as ILCMD: the writer register credits the read so.
+        self.channel.listen("ILPCMD", self._on_pitch_command)
+        self.channel.listen("ILRCMD", self._on_bank_command)
+
+    def _now(self):
+        """The clock the keys' age is measured on, s. A subclass with a
+        clock of its own (a test's, a model's) returns it."""
+        return time.monotonic()
 
     def _keys_present(self):
         missing = []
-        for key in (CMD_KEY,) + STATE_KEYS:
+        keys = (CMD_KEY,) + STATE_KEYS
+        if levels(",".join(self.CAPS)).attitude:
+            keys += ATT_KEYS
+        for key in keys:
             try:
                 self.parent.db_get_item(key)
             except KeyError:
@@ -435,7 +513,56 @@ class InnerLoop:
             if key in self.acted:
                 return
             self.acted.append(key)
+        if verb in (ENGAGE, DISENGAGE):
+            # In write order, on the writer's thread: a pair written after
+            # this ENG, in the same cycle, is kept.
+            with self.att_lock:
+                self.att_pitch = self.att_pair = None
+                self.att_heard = {}
         self.requests.put(Request(seq, verb, tgt))
+
+    def _good(self, key):
+        _v, _ann, _old, bad, fail, _sec = self.parent.db_get_item(key).value
+        return not (bad or fail)
+
+    def _on_pitch_command(self, value):
+        """One ILPCMD write, on the writer's thread: held for the pair."""
+        if not self._good("ILPCMD"):
+            return
+        with self.att_lock:
+            self.att_pitch = max(-PITCH_MAX, min(PITCH_MAX, float(value)))
+            self.att_heard["ILPCMD"] = self._now()
+
+    def _on_bank_command(self, value):
+        """One ILRCMD write: the pair is taken now, with the pitch held."""
+        if not self._good("ILRCMD"):
+            return
+        with self.att_lock:
+            self.att_heard["ILRCMD"] = self._now()
+            if self.att_pitch is not None:
+                self.att_pair = (self.att_pitch, max(-BANK_MAX, min(BANK_MAX, float(value))))
+
+    def _attitude(self, since, now):
+        """The ``Attitude`` to fly at ``now``, engaged at attitude level
+        since ``since``, on ``_now``'s clock. Before the first pair, none:
+        the subclass holds the attitude it had, for ``ATT_LOSS_S`` at most."""
+        with self.att_lock:
+            pair, heard = self.att_pair, dict(self.att_heard)
+        if pair is None:
+            a = Attitude(None, None, NO_COMMAND if now - since > ATT_LOSS_S else "")
+        else:
+            age = max(now - heard.get(k, since) for k in ATT_KEYS)
+            if age > ATT_LOSS_S:
+                a = Attitude(None, None, STOPPED)
+            else:
+                a = Attitude(pair[0], pair[1], OLD if age > ATT_OLD_S else "")
+        if a.why != self.att_why:
+            self.att_why = a.why
+            if a.why == OLD:
+                self.log.warning("%s: inner loop: %s: flying the last", self.NAME, OLD)
+            elif not a.why and pair is not None:
+                self.log.info("%s: inner loop: commands again", self.NAME)
+        return a
 
     def pending(self):
         return self.enabled and not self.requests.empty()
