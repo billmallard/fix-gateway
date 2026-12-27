@@ -317,6 +317,15 @@ def rate_toward(ref_fpm, want_fpm, dt_s, accel_g):
     return ref_fpm + math.copysign(step, gap)
 
 
+def air_path(path_deg, gs_kt, tas_kt):
+    """The flight path against the air, deg, of ``path_deg`` against the
+    ground at ``gs_kt`` (``VPATH``, ``atan2(VS, GS)``): its vertical speed,
+    ``GS * tan(VPATH)``, at ``tas_kt`` (ATTLAW3). In a 30 kt headwind at 95
+    KTAS a ground path of -14 deg is -10 against the air."""
+    vs_fpm = float(gs_kt) * KT_TO_MPS * math.tan(math.radians(path_deg)) / FPM_TO_MPS
+    return path_angle(vs_fpm, tas_kt)
+
+
 def rate_of(path_deg, tas_kt):
     """The vertical speed, fpm, of the flight path ``path_deg`` at ``tas_kt``."""
     return max(float(tas_kt), 1.0) * KT_TO_MPS * math.sin(math.radians(path_deg)) / FPM_TO_MPS
