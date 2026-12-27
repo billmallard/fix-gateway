@@ -433,7 +433,11 @@ wanted, slewed, as `ref`), its lead and the error from its lagged path, not step
   wanted follows the path the airplane has. LVL counts as well because an LVL pressed at exactly
   45 deg of bank, the engage envelope's edge, is outside the band and pulled 1.26 g at 40 deg. On
   ATTSIM1's SR22 from 45 deg and -1,500 fpm the unload holds 1.02 g while banked. It costs 43 ft
-  more height, 189 against 146.
+  more height, 189 against 146. **On X-Plane** (`doc/evidence/attlaw2/`, from 44 deg and -1,400 fpm)
+  `dev` pulled 1.64 g while banked and climbed to +431 fpm; this law commanded the nose down until
+  30 deg, peaked at 1.29 g, the moment X-Plane's servos came on holding the pitch, and levelled with no
+  climb, for 140 ft lost against 54. The 1 g rule is not met there: that peak is the provider's to cap
+  (9.11 item 2, ATTBOUND1). Commanding the 1 g path harder moved it only to 1.27 g.
 - **The entry clamp** is built as step 1 states it. The ALT law as built is the flight director's
   `hold_rate`, on the capture's tau to at most 1,000 fpm, not this table's `tau_h` 5 s and 500 fpm.
   With one tau for both, the capture hands over at the rate ALT asks, so the clamp does not bind

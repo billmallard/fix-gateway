@@ -1,0 +1,57 @@
+43a94f852326000089df09f173619d8144227db8
+0f49308c40d3c71a2d942feed2dcdd8bcbbbda6b
+2026-12-27T22:55:52Z submit: {
+ "id": "7c5011156944",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-27T22:55:52Z session 7c5011156944
+7c5011156944
+2026-12-27T22:56:55Z holding
+gateway pid 3157986, tree 0f49308c40d3c71a2d942feed2dcdd8bcbbbda6b
+started
+lock asked
+{"apcaps": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "ilcaps": "HDG,TRK,ALT,VS,PATT,RATT", "paused": 1.0, "thr": 1.0}
+2026-12-27T22:57:07Z bench lock held
+2026-12-27T22:57:07Z release: {
+ "id": "7c5011156944",
+ "phase": "holding",
+ "released": true
+}
+2026-12-27T22:57:07Z GO written
+2026-12-27T22:57:08Z state=flying phase=flying | 2026-12-27T22:57:08Z press LVL
+2026-12-27T22:57:24Z state=flying phase=flying | 2026-12-27T22:57:08Z press LVL
+2026-12-27T22:57:40Z state=flying phase=flying | 2026-12-27T22:57:32Z press LVL
+2026-12-27T22:57:55Z state=flying phase=flying | 2026-12-27T22:57:47Z record {'t': 1798412267.161, 'step': 'end', 'result': 'FINISHED', 'air': {'pitch': -2.27, 'roll': 4.61, 'hdg_mag': 56.7, 'ias': 158.04, 'alt': 7739.55, 'trim': -0.11, 'servos': 0.
+2026-12-27T22:57:56Z flight done: ending the session
+2026-12-27T22:57:56Z cancel: {
+ "id": "7c5011156944",
+ "state": "flying"
+}
+2026-12-27T22:57:56Z final: {
+ "id": "7c5011156944",
+ "requester": "AVIONICS",
+ "issue": "AER-9183",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\b4258f4e-attprobe1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1680.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49032",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-27T22:55:52+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261227T225555Z-attprobe1",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-27T22:55:55+00:00"
+}
+gateway stopped
+flythrough:
+2026-12-27T22:58:02Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/attlaw2-runs/d1

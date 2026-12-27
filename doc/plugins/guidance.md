@@ -496,7 +496,9 @@ sections 3 and 4). In `laws.py`, `monitor.py` and `computer.py`:
   30 deg the law follows the path the airplane has and adds no pull; `LVL`
   rolls level at the full rate, and the pull starts under 30 deg. From 45 deg
   of bank and -1,500 fpm on ATTSIM1's SR22 that held 1.02 g while banked
-  (1.26 g before), for 43 ft more height lost.
+  (1.26 g before), for 43 ft more height lost. On X-Plane, 1.29 g against
+  `dev`'s 1.64, with no climb after where `dev` climbed to +431 fpm; the
+  peak is X-Plane's servos coming on (`doc/evidence/attlaw2/`).
 - **ALT's entry clamp.** Entered with a rate toward the target, ALT asks
   toward it no more than the rate wanted at the switch, falling from there.
   The ALT law shares the capture's tau, so today the clamp binds only if
