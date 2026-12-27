@@ -83,7 +83,7 @@ def diff(a, b, angle):
 
 
 def hand_on_throttle(sim, stop):
-    """The hardware axis at idle: hold ATTX1's throttle, mixture left alone
+    """The hardware axis at a stop: hold ATTX1's throttle, mixture left alone
     (ATTKEYS1 k1: full rich at 8,000 ft cost about 30 kt)."""
     while not stop.is_set():
         sim.dref(OV_THR, 1)
@@ -241,6 +241,9 @@ class Exit(Flight):
         self.press("VS")
         took = self.wait(lambda: self.bus.get("APVERT") == "VS", 5.0, "VS taken")
         t90 = self.wait(lambda: self.vs() / rate >= 0.9, 40.0, "90% of the rate")
+        # the window opens 5 s after the bus VS reaches 90%: it lags the truth
+        # by about a second (e3's -500 window opened on the bus still at -419)
+        b90 = self.wait(lambda: (self.fnum("VS") or 0.0) / rate >= 0.9, 20.0, "90% of the rate on the bus")
         settle_at = time.time() + 5.0
         bus_rates, truth_rates, cap_at = [], [], None
         t0 = time.time()
@@ -272,7 +275,7 @@ class Exit(Flight):
         tr = truth_rates or [0.0]
         lo, hi = sorted((rate * 0.9, rate * 1.1))
         within = bool(bus_rates) and all(lo <= x <= hi for x in bus_rates)
-        self.record(step, altsel=sel, from_ft=round(a0), rate=rate, taken_after_s=took, t90_s=t90,
+        self.record(step, altsel=sel, from_ft=round(a0), rate=rate, taken_after_s=took, t90_s=t90, bus_t90_after_s=b90,
                     bus_mean=round(sum(br) / len(br)), bus_min=round(min(br)), bus_max=round(max(br)),
                     bus_n=len(bus_rates), within_10pct=within,
                     truth_mean=round(sum(tr) / len(tr)), truth_min=round(min(tr)), truth_max=round(max(tr)),
@@ -436,7 +439,11 @@ def main():
         if v and sim.age() < 1.0 and v.get("paused", 1) < 0.5 and "pitch" in v:
             break
         time.sleep(0.1)
-    hold = (sim.get().get("thr") or 0.0) < 0.3
+    # The hardware axis at a stop is no pilot's setting: idle slowed XPSYNC2 s1
+    # into the low-speed guard, and full (1.0, e3) ran the SR22 into the speed
+    # protection's 195 kt in the -1,000 descent. Then ATTX1's 0.586 is held.
+    thr0 = sim.get().get("thr") or 0.0
+    hold = thr0 < 0.3 or thr0 > 0.8
     flight.log("GO", "thr %.3f" % (sim.get().get("thr") or -1), "throttle held" if hold else "hardware throttle")
     hand = threading.Event()
     thr = threading.Thread(target=hand_on_throttle, args=(sim, hand), daemon=True)
