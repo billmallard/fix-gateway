@@ -545,6 +545,7 @@ def test_apcaps_is_stage_2_and_fd_against_the_inner_loops_offer(flight, database
     f.step(0.6)
     assert f.r("APCAPS") == "AP,FD,LVL,NAV,VS,ALT,DISC"
     f.gc.nav_keys = False           # a database with no navigator keys
+    f.gc.vor_keys = False           # and no VOR keys (VORNAV1)
     f.step(0.6)
     assert f.r("APCAPS") == "AP,FD,LVL,VS,ALT,DISC"
     database.get_raw_item("ILENG").timestamp -= 5.0

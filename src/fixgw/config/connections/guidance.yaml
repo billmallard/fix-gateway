@@ -44,6 +44,11 @@ guidance:
   # NAV's gain: its intercept reaches 45 deg at the cross-track covered in
   # this long at the groundspeed (0.72 nm at 130 kt).
   # nav_lookahead_s: 20
+  # NAV on a VOR (VORNAV1): deg of intercept per deg off the course, with no
+  # DME (30 deg at full scale), and the longest course held through the
+  # station's cone, flag included (station.py).
+  # vor_gain: 3.0
+  # vor_cone_s: 60
   # With no valid TAS, HDG and NAV bank at most this (never bank_max_deg).
   # no_airspeed_bank_deg: 15
   # NAV may bank to this where standard rate is less (below about 98 KTAS

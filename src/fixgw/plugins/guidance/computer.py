@@ -56,6 +56,13 @@ The rules, each from the brief:
   SUSP (VECTORS included), OBS, no active leg; FROM, past the last
   waypoint; no ``MAGVAR``. Never a held stale course. Under ``GPSSRC`` 1
   (an external navigator) NAV is refused until decision D4 is ruled.
+- **NAV on a VOR** (VORNAV1): NAV follows the source on the HSI,
+  ``NAVSRC``. With NAV1 or NAV2 there it flies that radio's ``COURSE`` and
+  ``CDI``, shown ``VOR``, by an angular law (``laws.vor_track``), holding
+  the course through the station (``station.py``); never the GPS plan. A
+  localizer, a supplemental receiver, no VOR tuned or no course refuse or
+  drop it, and so do a changed source and a retuned radio, "NAV lost: nav
+  source changed" or "NAV lost: NAV1 retuned".
 - **LVL** (4.6) engages the autopilot if it is off and is never refused for
   being out of limits: the track re-taken until the bank is under 3 deg,
   then held; 0 fpm toward the altitude at the press, then the altitude
@@ -123,6 +130,7 @@ from fixgw.plugins.guidance.monitor import (Compare, Envelope, Lateral, Miscompa
                                             Recovery, Vertical)
 from fixgw.plugins.guidance import speed
 from fixgw.plugins.guidance import trim
+from fixgw.plugins.guidance.station import CONE_S, Station
 
 # What stages 1 and 2 and FGCFD fly (section 6), in REQUESTS order.
 BUILT = ("AP", "FD", "LVL", "HDG", "NAV", "VS", "ALT", "DISC")
@@ -136,7 +144,10 @@ TARGET_KEYS = ("HEADBUG", "ALTSEL", "VSSEL")
 # The modes whose lateral target moves by design: NAV, whose
 # intercept winds back toward the course. The moving-target rule is theirs
 # alone; HDG keeps the hold rule (Bill, AER-8623, 2026-12-22).
-MOVING_TARGET_MODES = ("GPS",)
+MOVING_TARGET_MODES = ("GPS", "VOR")
+# The lateral modes NAV produces (section 4.5): GPS on the flight plan, VOR
+# on a VOR radio (VORNAV1).
+NAV_MODES = ("GPS", "VOR")
 # The monitors' verdicts and the heartbeat (FGCMON), the speed
 # protection's (FGCSPD) and the out-of-trim sensing's (APTRIM1);
 # database/guidance.yaml.
@@ -150,7 +161,12 @@ HBEAT_MAX = 2147483647
 # is not offered, and the rest flies.
 NAV_KEYS = ("GPSSRC", "GPSCRS", "XTRACK", "GPSTF", "FPLSTATE", "FPLPHASE", "GS")
 FPL_LEG, FPL_DIRECT, FPL_SUSP, FPL_OBS = 1, 2, 3, 4      # FPLSTATE
-TF_FROM = 2                                             # GPSTF
+TF_TO, TF_FROM = 1, 2                                   # GPSTF, TOFROM
+# VORNAV1: the source on the HSI and the NAVSRC select's outputs. Optional:
+# without them NAV flies the GPS, as before NAVSRC was read.
+VOR_KEYS = ("NAVSRC", "COURSE", "CDI", "CDIV", "TOFROM", "NAVTYPE")
+NAVSRC_RADIOS = (0, 1)                                  # NAV1, NAV2; 2, 3 are GPS
+NAV_VOR, NAV_LOC, NAV_BC = 1, 2, 3                      # NAVTYPE
 
 TAKE_S = 2.0            # section 7.1: two heartbeats, four sends
 SEND_S = 0.5            # section 2: requests at 2 Hz
@@ -166,9 +182,18 @@ HDG_REWATCH_DEG = 5.0   # a heading sent this far from the last is a new turn
 DISENG_GRACE_S = 3.0    # after a DISENG, the inner loop's ILENG may lag this long
 
 Snapshot = collections.namedtuple("Snapshot", "mode trk_hold turn_dir vs_zero_alt")
-# NAV's guidance this cycle: desired track, true deg; cross-track, nm right
-# of the path; groundspeed, kt (TAS when GS is invalid).
-Nav = collections.namedtuple("Nav", "dtk xtk gs")
+# NAV's guidance this cycle. ``mode`` GPS or VOR; ``dtk`` the desired track
+# or the VOR course, true deg; ``xtk`` nm right of the path on a GPS, deg
+# right of the course on a VOR; ``gs`` kt (TAS when GS is invalid), GPS only.
+# ``src`` names the source (the mode, and the radio's slot and frequency),
+# so a change of either while NAV flies is seen. A VOR's ``tf`` is TO/FROM,
+# and ``flag`` why its signal is not good this cycle, or None: flown through
+# only as the station passage allows (station.py).
+Nav = collections.namedtuple("Nav", "mode dtk xtk gs src tf flag")
+
+
+def gps_nav(dtk, xtk, gs):
+    return Nav("GPS", dtk, xtk, gs, ("GPS", None, None), None, None)
 
 
 class Pending:
@@ -204,6 +229,10 @@ class Guidance(Adapter):
         self.take_s = float(config.get("take_s", TAKE_S))
         self.lvl_engages = bool(config.get("lvl_engages", True))
         self.nav_lookahead = float(config.get("nav_lookahead_s", laws.NAV_LOOKAHEAD_S))
+        # VORNAV1: the angular law's gain, and the station passage's longest
+        # hold (station.py).
+        self.vor_gain = float(config.get("vor_gain", laws.VOR_GAIN))
+        self.vor_cone_s = float(config.get("vor_cone_s", CONE_S))
         self.no_airspeed_bank = float(config.get("no_airspeed_bank_deg", laws.NO_AIRSPEED_BANK_DEG))
         # ROLLIN1: the roll command's rate outside LVL; 0 sends the mode's
         # target as it is, and the inner loop rolls at its own rate.
@@ -281,6 +310,7 @@ class Guidance(Adapter):
                        "trim": []}
         self._open()
         self.nav_keys = self.enabled and self._nav_keys_present()
+        self.vor_keys = self.enabled and self._vor_keys_present()
         self.speed_keys = set(k for k in SPEED_KEYS if self.enabled and self._present(k))
         self.path_key = self.enabled and self._present(PATH_KEY)
 
@@ -289,8 +319,10 @@ class Guidance(Adapter):
         self.lat = self.vert = ""           # the modes commanded
         self.lat_shown = self.vert_shown = ""
         self.lat_pending = self.vert_pending = None
-        self.lat_arm = ""                   # "GPS" while NAV is armed
-        self.nav_trk = None                 # true deg last sent in GPS
+        self.lat_arm = ""                   # "GPS" or "VOR" while NAV is armed
+        self.nav_trk = None                 # true deg last sent in GPS or VOR
+        self.nav_src = None                 # Nav.src NAV was pressed on
+        self.station = None                 # VOR: the station passage (station.py)
         self.trk_hold = None                # true deg; None while re-taking
         self.turn_dir = None
         self.last_bug = None
@@ -373,9 +405,73 @@ class Guidance(Adapter):
                              ", ".join(missing))
         return not missing
 
+    def _vor_keys_present(self):
+        missing = [k for k in VOR_KEYS if not self._present(k)]
+        if missing and len(missing) < len(VOR_KEYS):
+            self.log.warning("guidance: NAV on a VOR not offered: the database has no %s",
+                             ", ".join(missing))
+        return not missing
+
+    def _radio(self):
+        """The VOR radio on the HSI, 0 (NAV1) or 1 (NAV2), or None for the
+        GPS: ``NAVSRC`` 2 or 3, or never written (its initial is GPS)."""
+        if not self._present("NAVSRC"):
+            return None
+        src = self._target("NAVSRC")
+        if src is None:
+            return None
+        src = int(round(src))
+        return src if src in NAVSRC_RADIOS else None
+
     def _nav(self, inp):
-        """NAV's guidance (section 4.5), as ``(Nav, None)``, or ``(None, why)``
-        when there is none to fly. Each key by name, for the register's scan."""
+        """NAV's guidance (section 4.5) from the source on the HSI, as
+        ``(Nav, None)``, or ``(None, why)`` when there is none to fly."""
+        radio = self._radio()
+        if radio is not None:
+            return self._vor(inp, radio)
+        return self._gps(inp)
+
+    def _vor(self, inp, radio):
+        """VORNAV1: the NAVSRC select's outputs, for the radio on the HSI.
+        A localizer, a supplemental receiver or a radio with no VOR tuned
+        is refused; a flagged signal is returned with ``flag`` set, for the
+        station passage to judge. Each key by name, for the register's scan."""
+        name = "NAV{}".format(radio + 1)
+        if not self.vor_keys:
+            return None, "no VOR guidance on this installation"
+        kind = self._valid("NAVTYPE")
+        if kind in (NAV_LOC, NAV_BC):
+            # Coupled approaches are CAP-503's: never the GPS plan instead.
+            return None, "{} is a localizer, no approach mode".format(name)
+        if self._present("NAVSUPP") and self._valid("NAVSUPP") == 1:
+            return None, "{} is a supplemental receiver".format(name)
+        if kind != NAV_VOR:
+            return None, "no VOR on {}".format(name)
+        if inp["MAGVAR"] is None:
+            return None, "no magnetic variation"
+        crs = self._valid("COURSE")
+        if crs is None:
+            return None, "no {} course".format(name)
+        freq = self._freq(radio)
+        src = ("VOR", radio, round(freq, 2) if freq else None)
+        cdi, valid, tf = self._valid("CDI"), self._valid("CDIV"), self._valid("TOFROM")
+        flag = None
+        if cdi is None or valid != 1 or tf not in (TF_TO, TF_FROM):
+            flag = "no {} signal".format(name)
+        dev = None if cdi is None else laws.vor_deviation(cdi)
+        return Nav("VOR", laws.mag_to_true(crs, inp["MAGVAR"]), dev, None, src,
+                   None if tf is None else int(round(tf)), flag), None
+
+    def _freq(self, radio):
+        """The radio's active frequency, MHz, or None when not reported.
+        Each key by name, for the register's scan."""
+        if radio == 0:
+            return self._valid("NAV1FREQ") if self._present("NAV1FREQ") else None
+        return self._valid("NAV2FREQ") if self._present("NAV2FREQ") else None
+
+    def _gps(self, inp):
+        """The GPSSRC select's outputs and the engine's state. Each key by
+        name, for the register's scan."""
         if not self.nav_keys:
             return None, "no navigator"
         if self._target("GPSSRC") == 1:
@@ -398,7 +494,34 @@ class Guidance(Adapter):
         gs = self._valid("GS")
         if gs is None:
             gs = inp["TAS"]
-        return Nav(laws.mag_to_true(crs, inp["MAGVAR"]), float(xtk), gs), None
+        return gps_nav(laws.mag_to_true(crs, inp["MAGVAR"]), float(xtk), gs), None
+
+    def _nav_captures(self, nav, inp):
+        if nav.mode == "VOR":
+            return laws.vor_captures(-nav.xtk / laws.VOR_FULL_SCALE_DEG, inp["TRACK"],
+                                     nav.dtk, self.vor_gain)
+        return laws.nav_captures(nav.xtk, inp["TRACK"], nav.dtk, nav.gs, self.nav_lookahead)
+
+    def _nav_track(self, nav, now):
+        """The track NAV sends this cycle, true deg."""
+        if nav.mode == "VOR":
+            st = self.station
+            if st is None or st.holding or nav.xtk is None:
+                return nav.dtk % 360.0
+            return laws.vor_track(nav.dtk, nav.xtk, st.gain(self.vor_gain, now))
+        return laws.nav_track(nav.dtk, nav.xtk, nav.gs, self.nav_lookahead)
+
+    def _source_changed(self, nav):
+        """Why NAV may not go on with ``nav``: another source than the one
+        NAV was pressed on, or its radio retuned. None when it may."""
+        was = self.nav_src
+        if was is None or nav.src == was:
+            return None
+        if was[:2] == nav.src[:2]:
+            if was[2] is None or nav.src[2] is None:
+                return None     # a frequency not reported is no retune
+            return "NAV{} retuned".format(nav.src[1] + 1)
+        return "nav source changed"
 
     def _fix_lost(self):
         """The receiver's fix type, written and now old, failed or below 3-D:
@@ -567,7 +690,7 @@ class Guidance(Adapter):
                 caps |= {"AP", "FD", "LVL", "VS", "ALT"}
                 if "HDG" in can:
                     caps.add("HDG")
-                if "TRK" in can and self.nav_keys:
+                if "TRK" in can and (self.nav_keys or self.vor_keys):
                     caps.add("NAV")
         return tuple(r for r in REQUESTS if r in BUILT and r in caps)
 
@@ -649,8 +772,9 @@ class Guidance(Adapter):
     def _nav_request(self, inp, now):
         """Section 4.5: a press of NAV. Active, it cancels to ROL; armed, it
         disarms. Otherwise it engages at once where an armed NAV would
-        capture (near the path), and arms elsewhere."""
-        if self.lat == "GPS":
+        capture (near the path), and arms elsewhere, on the source the HSI
+        shows: GPS, or VOR (VORNAV1)."""
+        if self.lat in NAV_MODES:
             self._set_lat("ROL", inp, now)
             return
         if self.lat_arm:
@@ -658,14 +782,19 @@ class Guidance(Adapter):
             self.log.info("guidance: NAV disarmed")
             return
         nav, why = self._nav(inp)
+        if nav is not None and nav.flag:
+            nav, why = None, nav.flag
         if nav is None:
             self._say("NAV refused: {}".format(why), now)
             return
-        if laws.nav_captures(nav.xtk, inp["TRACK"], nav.dtk, nav.gs, self.nav_lookahead):
-            self._set_lat("GPS", inp, now)
+        self.nav_src = nav.src
+        if self._nav_captures(nav, inp):
+            self._set_lat(nav.mode, inp, now)
         else:
-            self.lat_arm = "GPS"
-            self.log.info("guidance: NAV armed, %.2f nm from the path", nav.xtk)
+            self.lat_arm = nav.mode
+            self.log.info("guidance: NAV armed, %.2f %s from the %s", nav.xtk,
+                          "deg" if nav.mode == "VOR" else "nm",
+                          "course" if nav.mode == "VOR" else "path")
 
     def _independence(self):
         """The inner loop's own plugin among the monitored keys' writers:
@@ -800,8 +929,9 @@ class Guidance(Adapter):
         if before is None:
             before = self._snapshot("lat")
         self.lat, self.trk_hold, self.turn_dir = mode, None, None
-        if mode in ("GPS", "LVL"):
+        if mode in NAV_MODES + ("LVL",):
             self.lat_arm = ""
+        self.station = Station(cone_s=self.vor_cone_s) if mode == "VOR" else None
         if mode == "HDG":
             self.last_bug = inp["HEADBUG"]
             self.hdg_sent = None
@@ -869,7 +999,7 @@ class Guidance(Adapter):
         LVL's 0 fpm, the capture."""
         if not inp["ok"]:
             return
-        if self.lat == "GPS" or self.lat_arm:
+        if self.lat in NAV_MODES or self.lat_arm:
             self._nav_laws(inp, now)
         if self.lat in ("ROL", "LVL") and self.trk_hold is None \
                 and abs(inp["ROLL"]) < 3.0:
@@ -892,10 +1022,30 @@ class Guidance(Adapter):
     def _nav_laws(self, inp, now):
         """NAV with no guidance drops to ROL, wings level holding the track,
         never a held stale course (4.5); armed, it disarms. Armed with
-        guidance, it captures within reach of the path, closing."""
+        guidance, it captures within reach of the path, closing. Another
+        source on the HSI, or its radio retuned, is a loss too (VORNAV1); on
+        a VOR a flag is flown through only as the station passage allows."""
         nav, why = self._nav(inp)
+        radio = self._radio()
+        now_src = ("GPS", None) if radio is None else ("VOR", radio)
+        if self.nav_src is not None and now_src != self.nav_src[:2]:
+            nav, why = None, "nav source changed"
+        if nav is not None:
+            why = self._source_changed(nav)
+            if why is None and nav.src[2] is not None:
+                self.nav_src = nav.src
+            elif why is not None:
+                nav = None
+        if self.lat == "VOR" and self.station is None:
+            self.station = Station(cone_s=self.vor_cone_s)     # restored to VOR
+        if nav is not None and self.lat == "VOR":
+            why = self.station.update(now, nav.dtk, nav.xtk, nav.tf, nav.flag)
+            if why is not None:
+                nav = None
+        elif nav is not None and nav.flag:
+            nav, why = None, nav.flag
         if nav is None:
-            if self.lat == "GPS":
+            if self.lat in NAV_MODES:
                 text = "NAV lost: {}".format(why)
                 self.log.warning("guidance: %s: ROL", text)
                 self.status["nav"].append(text)
@@ -907,10 +1057,11 @@ class Guidance(Adapter):
                 self.lat_arm = ""
                 self._say("NAV disarmed: {}".format(why), now)
             return
-        if self.lat_arm and self.lat_pending is None and laws.nav_captures(
-                nav.xtk, inp["TRACK"], nav.dtk, nav.gs, self.nav_lookahead):
-            self.log.info("guidance: NAV captured %.2f nm from the path", nav.xtk)
-            self._set_lat("GPS", inp, now)
+        if self.lat_arm and self.lat_pending is None and self._nav_captures(nav, inp):
+            self.log.info("guidance: NAV captured %.2f %s from the %s", nav.xtk,
+                          "deg" if nav.mode == "VOR" else "nm",
+                          "course" if nav.mode == "VOR" else "path")
+            self._set_lat(nav.mode, inp, now)
 
     def _capture(self, inp, now):
         rate, _limit, armed = self._vs_target(inp)
@@ -1141,11 +1292,12 @@ class Guidance(Adapter):
             hdg, self.turn_dir = laws.heading_to_fly(bug, head, self.turn_dir)
             self.hdg_sent = hdg
             return Target("HDG", (round(laws.mag_to_true(hdg, var), 1) % 360.0, bank))
-        if self.lat == "GPS":
+        if self.lat in NAV_MODES:
             nav, _why = self._nav(inp)
-            if nav is None:
+            if nav is None or nav.mode != self.lat \
+                    or (nav.flag and (self.station is None or not self.station.holding)):
                 return None     # _nav_laws drops to ROL this cycle
-            self.nav_trk = round(laws.nav_track(nav.dtk, nav.xtk, nav.gs, self.nav_lookahead), 1) % 360.0
+            self.nav_trk = round(self._nav_track(nav, self.clock()), 1) % 360.0
             return Target("TRK", (self.nav_trk, max(bank, inp.get("NAVFLOOR", 0.0))))
         return None
 
@@ -1369,7 +1521,7 @@ class Guidance(Adapter):
             want = self.trk_hold
         elif self.lat == "HDG" and self.hdg_sent is not None and inp["MAGVAR"] is not None:
             want = laws.mag_to_true(self.hdg_sent, inp["MAGVAR"])
-        elif self.lat == "GPS" and self.nav_trk is not None:
+        elif self.lat in NAV_MODES and self.nav_trk is not None:
             want = self.nav_trk
         else:
             return
