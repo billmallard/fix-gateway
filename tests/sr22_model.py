@@ -30,8 +30,13 @@ What it is:
   DRAG_C * n**2 / V**2 - g sin(gamma)``.
 
 What it is not: the altitude band (one density, the recordings' 7,200 to
-8,100 ft), the throttle (``power`` is not read), wind, sideslip, a stall, a
-second airframe. The altitude is the altimeter's: the recordings' altimeter
+8,100 ft), wind, sideslip, a stall, a second airframe. **The throttle** is
+the recordings' 0.58 unless a test sets the stand-in's ``power`` (0 idle to
+1 full, ATTBOUND1): then the thrust is ``THRUST_A`` scaled by ``power`` over
+``THROTTLE_FIT``, so idle is no thrust at all. The recordings never moved
+the throttle: that scaling is an assumption, not a fit, and it is what
+lets "ALT at idle" (9.11) be flown here. At idle the model glides at about
+630 fpm at 78 kt. The altitude is the altimeter's: the recordings' altimeter
 and their geometric height parted by up to 60 fpm in X-Plane's weather, and
 the model has only one. IAS is TAS over ``TAS_PER_IAS``.
 """
@@ -48,6 +53,7 @@ BANK_PAST = 0.03                # the bank settles this fraction past the comman
 LIFT_K = 0.002374               # n per (m/s)^2 per radian of alpha
 ALPHA0_DEG = -3.95              # pitch less flight path at zero lift
 THRUST_A = 94.95                # m^2/s^3: power over mass, throttle 0.58
+THROTTLE_FIT = 0.58             # the throttle THRUST_A was fitted at
 DRAG_B = 1.238e-4               # 1/m: parasite
 DRAG_C = 942.6                  # m^3/s^4: induced, at n = 1
 TAS_PER_IAS = 1.123             # the recordings' 7,200 to 8,100 ft
@@ -71,6 +77,7 @@ class Airframe:
         self.heading, self.alt_ft = heading % 360.0, float(alt_ft)
         self.alt_ind = self.alt_ft - self.vs_fpm / 60.0 * ALT_LAG_S    # in step
         self.cmd = (self.pitch, self.bank / (1.0 + BANK_PAST))
+        self.power = None               # the throttle, 0 to 1; None: THROTTLE_FIT
 
     @staticmethod
     def level_alpha(v, n=1.0):
@@ -121,7 +128,8 @@ class Airframe:
         v, gamma, n = self.v, self.gamma, self.load
         phi = math.radians(self.bank)
         self.gamma += G_MPS2 / v * (n * math.cos(phi) - math.cos(gamma)) * h
-        self.v = max(20.0, v + (THRUST_A / v - DRAG_B * v * v - DRAG_C * n * n / (v * v)
+        thrust = THRUST_A if self.power is None else THRUST_A * self.power / THROTTLE_FIT
+        self.v = max(20.0, v + (thrust / v - DRAG_B * v * v - DRAG_C * n * n / (v * v)
                                 - G_MPS2 * math.sin(gamma)) * h)
         self.heading = (self.heading + math.degrees(
             G_MPS2 * n * math.sin(phi) / (v * math.cos(gamma))) * h) % 360.0
@@ -173,6 +181,7 @@ class SR22Fitted(AttitudeFlown):
         self._sync()
 
     def step(self, dt):
+        self.air.power = self.power
         super().step(dt)
         if not self.engaged:            # the pilot's hands: the last attitude
             self.air.step(dt)
