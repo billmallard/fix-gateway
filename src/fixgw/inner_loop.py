@@ -392,9 +392,11 @@ class InnerLoop:
     ``parent`` (db_read / db_get_item / db_callback_add / db_callback_del)
     and ``log``, then calls ``_open``.
 
-    ``_open`` checks the keys, takes the process-wide claim on them (one
-    inner loop writes them; a second stays off and says who holds them), and
-    listens on ILCMD: each write is one ``Request`` on ``requests``. What is
+    ``_open`` checks the keys, stays off while another writer has written
+    one of the state keys within its tol (an inner loop in another process,
+    over netfix, in either direction: ILOOP2), takes the process-wide claim
+    on them (one inner loop writes them; a second stays off and says who
+    holds them), and listens on ILCMD: each write is one ``Request`` on ``requests``. What is
     on ILCMD at start is never acted on, and a line already acted on (the
     same seq and text) is not acted on again.
 
@@ -423,7 +425,7 @@ class InnerLoop:
     def _open(self):
         self.msg, self.msg_until = "", 0.0
         self.requests = queue.Queue()
-        self.enabled = self._keys_present() and self._claim()
+        self.enabled = self._keys_present() and self._unheld() and self._claim()
         if not self.enabled:
             return
         self.acted = collections.deque(maxlen=ACTED_MAX)
@@ -479,6 +481,40 @@ class InnerLoop:
                            ", ".join(missing))
             return False
         return True
+
+    def _unheld(self):
+        """No other writer has written an ``IL*`` state key within its tol
+        (ILOOP2; doc/own_inner_loop.md section 1, S&C 1 and Arch 1). The
+        claim below is a dict in this process, which cannot see an inner
+        loop that writes over netfix; this sees one in either direction.
+        ``ILCMD`` is not counted: the inner loop reads it. Each state key has
+        a tol, and every inner loop rewrites it within that tol, so a fresh
+        value from another writer is another inner loop, live."""
+        found = self._foreign_writer()
+        if found is not None:
+            self.log.error("%s: inner loop off: %s wrote %s within its tol: "
+                           "another inner loop is live", self.NAME, *found)
+            return False
+        return True
+
+    def _foreign_writer(self):
+        """(writer, key) for the first state key another writer wrote
+        within its tol, or None. The writers and the time are the
+        database's (a netfix parent's mirror keeps both for what it hears
+        from the bus)."""
+        now = time.time()
+        # This implementation's own names: its config name, and the plugin
+        # the database credits its writes to (fixgw.plugins.<plugin>...).
+        module = type(self).__module__.split(".")
+        own = {self.NAME, module[2] if module[:2] == ["fixgw", "plugins"] and len(module) > 2 else None}
+        for key in STATE_KEYS:
+            item = self.parent.db_get_item(key)
+            others = [w for w in getattr(item, "writers", ()) or ()
+                      if str(w).split(":")[0] not in own]
+            tol = (getattr(item, "tol", 0) or 0) / 1000.0
+            if others and tol > 0 and now - item.timestamp <= tol:
+                return others[-1], key
+        return None
 
     def _claim(self):
         holder = claim(INNER_LOOP_KEYS, self.NAME, self)
