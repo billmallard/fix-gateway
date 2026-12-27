@@ -68,6 +68,9 @@ SYNC = {
     "BARO": ("baro", 0.006, False),
     "FPLCRS": ("gps_crs", 1.0, True),
 }
+# NAV on the GPS source annunciates GPS on APLAT and APLATARM (flight_guidance.md
+# 4, "Engage and arm"); e1 waited for "NAV" and missed a capture it had.
+NAV = "GPS"
 SYNC_GRACE_S = 3.0          # a setting just written may take this long to reach the dial
 THROTTLE = 0.586
 OV_THR = "sim/operation/override/override_throttles"
@@ -199,7 +202,7 @@ class Exit(Flight):
         self.tag("nav")
         xtk0 = self.fnum("FPLXTK")
         self.press("NAV")
-        armed = self.wait(lambda: self.bus.get("APLATARM") == "NAV" or self.bus.get("APLAT") == "NAV",
+        armed = self.wait(lambda: self.bus.get("APLATARM") == NAV or self.bus.get("APLAT") == NAV,
                           5.0, "NAV armed")
         most = [0.0]
 
@@ -207,7 +210,7 @@ class Exit(Flight):
             v = self.v()
             self.engaged("nav")
             most[0] = max(most[0], abs(v.get("roll", 0)))
-            return self.bus.get("APLAT") == "NAV"
+            return self.bus.get("APLAT") == NAV
         took = self.wait(cap, 420.0, "NAV captured")
         if took is None:
             raise Abort("NAV did not capture: %s" % self.state())
@@ -244,7 +247,7 @@ class Exit(Flight):
         while time.time() - t0 < limit_s:
             v = self.v()
             self.engaged(step)
-            if self.bus.get("APLAT") != "NAV":
+            if self.bus.get("APLAT") != NAV:
                 raise Abort("%s: NAV dropped to %s" % (step, self.bus.get("APLAT")))
             if self.bus.get("APALTCAP") == "True" and cap_at is None:
                 cap_at = (round(time.time() - t0, 1), round(v.get("alt", 0)))
@@ -301,7 +304,7 @@ class Exit(Flight):
         while time.time() - t0 < limit_s:
             v = self.v()
             self.engaged("legs")
-            if self.bus.get("APLAT") != "NAV":
+            if self.bus.get("APLAT") != NAV:
                 raise Abort("legs: NAV dropped to %s: %s" % (self.bus.get("APLAT"), self.state()))
             lg, x = self.leg(), self.fnum("FPLXTK")
             if lg != last_leg:
