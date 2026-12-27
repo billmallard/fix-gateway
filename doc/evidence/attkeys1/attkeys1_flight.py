@@ -7,11 +7,14 @@ two changes:
 - the bus log adds ILPCMD and ILRCMD, the command as the guidance computer
   wrote it, beside ILPITCH and ILROLL, the command as X-Plane's inner loop
   flew it;
-- the throttle is held at ATTX1's 0.586 under override_throttles, once a
-  second, and handed back at the end: the X-Plane machine's hardware axis may
-  sit at idle (AER-9147 s1, XPSYNC2's kit).
+- with ``--hold-throttle``, the throttle is held at ATTX1's 0.586 under
+  override_throttles, once a second, and handed back at the end, for when the
+  X-Plane machine's hardware axis sits at idle (AER-9147 s1, XPSYNC2's kit).
+  k1 flew with it and ran about 30 kt slower than ATTX1 at the same throttle
+  ratio: it also sets the mixture full rich, at 8,000 ft. ATTX1 and ATTLAW1
+  flew on the hardware axis, so k2 does too.
 
-    python attkeys1_flight.py --out DIR --src TREE/src [--xp HOST] [--netfix-port N]
+    python attkeys1_flight.py --out DIR --src TREE/src [--hold-throttle] [--xp HOST]
 
 It writes READY once the gateway offers AP with X-Plane's data fresh, waits
 for DIR/GO (the session released), waits for the sim to run, flies the steps,
@@ -55,6 +58,7 @@ def main():
     ap.add_argument("--xp-port", type=int, default=49000)
     ap.add_argument("--netfix-port", type=int, default=3491)
     ap.add_argument("--src", required=True, help="the fix-gateway tree's src")
+    ap.add_argument("--hold-throttle", action="store_true")
     a = ap.parse_args()
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
@@ -105,10 +109,11 @@ def main():
             mark("FAILED", "stopped before GO")
             return 1
         time.sleep(0.2)
-    flight.log("GO")
+    flight.log("GO", "throttle held" if a.hold_throttle else "hardware throttle")
     hand = threading.Event()
     thr = threading.Thread(target=hand_on_throttle, args=(sim, hand), daemon=True)
-    thr.start()
+    if a.hold_throttle:
+        thr.start()
     end = time.time() + 60
     while time.time() < end:
         v = sim.get()
@@ -120,8 +125,9 @@ def main():
     finally:
         flight.stop.set()
         hand.set()
-        thr.join(3.0)
-        flight.log("throttle handed back (%s 0)" % OV_THR)
+        if a.hold_throttle:
+            thr.join(3.0)
+            flight.log("throttle handed back (%s 0)" % OV_THR)
         time.sleep(1.0)
         stop.set()
         mark("DONE", json.dumps(flight.results[-1] if flight.results else {}))

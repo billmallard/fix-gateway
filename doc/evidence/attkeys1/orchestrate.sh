@@ -7,6 +7,7 @@
 # standing service stays in its attitude position and restarts nothing.
 #   KEY=<beelink key> sh orchestrate.sh RUN
 #   SID=<id> KEY=<key> sh orchestrate.sh RUN      # an already-submitted session
+#   FLIGHT_ARGS=--hold-throttle KEY=<key> sh orchestrate.sh RUN
 # Before: this tree at ~/bench-scratch/AER-9145/fgw on the Beelink (push.sh).
 set -u
 RUN=${1:?run name, e.g. f1}
@@ -62,7 +63,7 @@ say "holding"
 
 # 2. the gateway and the flight, detached (';' not '&&' before setsid: AER-7529)
 started=1
-$BL "cd $R; rm -rf $RUN; mkdir -p $RUN; sh fgw/doc/evidence/attkeys1/gateway.sh fgw $RUN/home; setsid nohup ~/pyefis-venv/bin/python fgw/doc/evidence/attkeys1/attkeys1_flight.py --out $RUN --src fgw/src > $RUN/flight.out 2>&1 < /dev/null & echo started" | tee -a "$LOG"
+$BL "cd $R; rm -rf $RUN; mkdir -p $RUN; sh fgw/doc/evidence/attkeys1/gateway.sh fgw $RUN/home; setsid nohup ~/pyefis-venv/bin/python fgw/doc/evidence/attkeys1/attkeys1_flight.py --out $RUN --src fgw/src ${FLIGHT_ARGS:-} > $RUN/flight.out 2>&1 < /dev/null & echo started" | tee -a "$LOG"
 
 # 2b. hold the bench lock for the flight, so no bench-deploy restarts the
 # bench's fixgw mid-flight: its standing xplane_inner writes the override to 0
