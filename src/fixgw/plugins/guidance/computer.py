@@ -328,6 +328,7 @@ class Guidance(Adapter):
         self.altref = None
         self.lvl_alt = False                # LVL past 0 fpm, holding altref
         self.lvl_from = None                # LVL's 0 fpm target: ALT at the press
+        self.lvl_stop = None                # ... at attitude level: where its arrest stops
 
     # ------------------------------------------------------------------
     # The bus
@@ -832,7 +833,7 @@ class Guidance(Adapter):
         self.lat = self.lat_shown = "LVL" if lvl else "ROL"
         if lvl:
             self.vert = self.vert_shown = "LVL"
-            self.lvl_from = laws.round_to(inp["ALT"], 1)
+            self._lvl_press(inp)
             self.recovery = True        # measured from when LVL is taken
         else:
             self._engage_vertical(inp, now, shown=True)
@@ -890,7 +891,7 @@ class Guidance(Adapter):
             self.cap_target = None
         self.vert, self.lvl_alt = mode, False
         if mode == "LVL":
-            self.lvl_from = laws.round_to(inp["ALT"], 1)
+            self._lvl_press(inp)
         if mode == "VS":
             self.vs_zero_alt = None
         elif mode == "ALT":
@@ -915,6 +916,13 @@ class Guidance(Adapter):
             self.capturing, self.cap_target = False, None
         else:
             self._set_vert("VS", inp, now)
+
+    def _lvl_press(self, inp):
+        """LVL's 0 fpm limit, taken once at the press: the altitude then,
+        and, for an inner loop at attitude level, the altitude where our own
+        arrest stops the climb or descent (``laws.arrest_ft``)."""
+        self.lvl_from = laws.round_to(inp["ALT"], 1)
+        self.lvl_stop = laws.round_to(inp["ALT"] + laws.arrest_ft(inp["VS"], self._lag()[0]), 1)
 
     def _vs_target(self, inp):
         """(rate, limit, armed) for VS: ``VSSEL``, toward ``ALTSEL`` when it
@@ -1257,7 +1265,12 @@ class Guidance(Adapter):
         if self.vert == "ALT" or (self.vert == "LVL" and self.lvl_alt):
             return Target("ALT", (self.altref,))
         if self.vert == "LVL":
-            return Target("VS", (0, self.lvl_from))
+            # Fixed at the press, never re-taken from the airplane: a target
+            # that follows a climb never stops it (the SITL rehearsal,
+            # AER-8434; 3.1's F10). At attitude level our law flies 0 fpm and
+            # does not come back (ATTX1), and the target is the provider's
+            # bound (9.11), so it is where our arrest stops.
+            return Target("VS", (0, self.lvl_stop if self._flies_pitch() else self.lvl_from))
         if self.vert == "VS":
             rate, limit, _armed = self._vs_target(inp)
             if self.capturing:
