@@ -352,6 +352,7 @@ class Guidance(Adapter):
             i[k] = self._target(k)
         i["ok"] = all(i[k] is not None for k in MONITORED)
         i["VPATH"] = self._valid("VPATH") if self.path_key else None
+        i["GS"] = self._valid("GS") if self.path_key and "GS" in self.speed_keys else None
         return i
 
     def _present(self, key):
@@ -1468,7 +1469,10 @@ class Guidance(Adapter):
         flown toward moves at the normal acceleration limit, larger in LVL
         and ALT, which stop a climb or descent, and slows as it arrives; the
         trim integrates once it is near. The path flown is ``VPATH`` while an inertial source
-        writes it, else the vertical speed's: an indicator lags (X-Plane's
+        writes it, else the vertical speed's. ``VPATH`` is against the ground
+        (``atan2(VS, GS)``) and the law against the air, so with a valid ``GS``
+        it is taken back to the air (ATTLAW3), or a wind starts the trim
+        degrees out. An indicator lags (X-Plane's
         by about a second, ATTLAW1's first flight), and a law closed on it
         alone overshoots a large change. The trim integrates on the vertical
         speed, the rate the pilot selected. It starts on the airplane: the
@@ -1480,6 +1484,8 @@ class Guidance(Adapter):
         vs, tas = inp["VS"], inp["TAS"]
         air = laws.path_angle(vs, tas)
         path = inp["VPATH"] if inp.get("VPATH") is not None else air
+        if inp.get("VPATH") is not None and inp.get("GS") is not None:
+            path = laws.air_path(path, inp["GS"], tas)      # ATTLAW3
         if self.vlaw is None:
             ref = laws.rate_of(path, tas)
             model, trim = path, inp["PITCH"] - path
