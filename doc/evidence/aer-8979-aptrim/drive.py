@@ -54,7 +54,7 @@ ap.add_argument("--rref-port", type=int, default=49079, help="the driver's own R
 ap.add_argument("--throttle", type=float, default=0.75)
 ap.add_argument("--run-pct", type=float, default=40.0,
                 help="the trim run nose up stops when the servo holds this much nose down")
-ap.add_argument("--release-pct", type=float, default=8.0,
+ap.add_argument("--release-pct", type=float, default=5.0,
                 help="step 5 releases at this effort nose down")
 ap.add_argument("--press-s", type=float, default=0.05,
                 help="trim presses this often: held switch (xp2 at 0.2 s gave 0.007/s)")
@@ -66,6 +66,8 @@ ap.add_argument("--pass-rise-4s", type=float, default=5.0,
                 help="step 5 passes with at most this pitch rise in 4 s, hands off (Safety's line)")
 ap.add_argument("--pass-rise-2s", type=float, default=5.0,
                 help="step 5 passes with at most this pitch rise in the first 2 s (own criterion)")
+ap.add_argument("--cruise-s", type=float, default=300.0,
+                help="step 1b: in-trim cruise in ALT, every AP TRIM raise counted (nuisance)")
 ap.add_argument("--no-panel", action="store_true",
                 help="dry run: APCMD over netfix, as the panel writes it, no frames")
 a = ap.parse_args()
@@ -538,6 +540,23 @@ try:
     step("1. in trim, no AP TRIM", in_trim and no_caution, trim=round(xp(XP_REFS[0]), 3),
          effort=effort())
     frame("1_in_trim")
+
+    # 1b. Nuisance: a long in-trim cruise in ALT, nobody touching the trim;
+    #     every AP TRIM raise is counted (Safety and Compliance, for 5%).
+    t_c, raises, last_v, peak = time.time(), 0, "0", 0.0
+    while time.time() - t_c < a.cruise_s:
+        check_stop()
+        v = r("APTRIM")
+        e = effort()
+        if e == e:
+            peak = max(peak, abs(e))
+        if v != "0" and last_v == "0":
+            raises += 1
+            event("nuisance: AP TRIM rose in cruise", aptrim=v, effort=e)
+        last_v = v
+        time.sleep(0.2)
+    step("1b. in-trim cruise %.0f s: no AP TRIM" % a.cruise_s, raises == 0,
+         raises=raises, peak_raw_effort=round(peak, 1), trim=round(xp(XP_REFS[0]), 3))
 
     # 2. A trim run nose up in cruise: the servo holds nose down.
     t_run, n0, e0 = time.time(), TRIM["count"], effort()

@@ -1141,25 +1141,31 @@ and to 77 deg in 4 s. Built (`doc/plugins/guidance.md`, "Out-of-trim sensing"):
   raises `AP TRIM` with `TRIM NOSE UP` or `TRIM NOSE DOWN`, a caution (para 45d(2): "normally
   a caution or warning"; Garmin's G1000 elevator mistrim is a caution, 190-00595-00 Rev. A,
   page 323, and names the way the servo pushes, which is the way to trim).
-- Steady, not a gust or a turn: the effort filtered over 3 s, past 8% for 10 s of level flight
-  (wings within 10 deg). In a turn the verdict is frozen and the hold pauses, so turbulence's
-  bank excursions do not keep it down.
-- The pilot may have no other trim cue (a simulator yoke has no feel), so it is enough to trim
-  by: once up it follows the effort on a 0.5 s filter and clears after 1 s inside 3%, with no CAS hold, so a gust does not read as trimmed and a
-  brisk trim run is not carried past zero.
+- Steady, not a gust or a turn: the effort filtered over 3 s, past 5% for 10 s of level flight
+  (wings within 10 deg). In a turn the verdict is frozen and the hold pauses, so turbulence's bank
+  excursions do not keep it down. For 10 s after an engage the hold waits: the inner loop is
+  capturing.
+- The pilot may have no other trim cue (a simulator yoke has no feel), so it is enough to trim by:
+  once up it follows the effort on a 0.5 s filter and clears after 1 s inside 2.5%, with no CAS
+  hold, so a gust does not read as trimmed and a brisk trim run turns it round rather than putting
+  it out.
 - Lost data is not trimmed: with the effort invalid while engaged, a caution showing stays.
 - It refuses nothing and never holds a disconnect: para 45d(4) prefers the autopilot to stay
   engaged out of trim, and the pilot is told, not locked out.
-- The limits are design choices: para 45d(2) asks for thresholds that are not a nuisance, and
-  no source gives a number. The 8% raise limit is measured: on X-Plane's SR22 a release hands off
-  pitched the nose up 13.5 deg in 2 s at 20% and 2.3 deg at 4% (APTRIM1 xp3). On that flight's replay it rises 36 s after the engage, 27 minutes
-  before the release. FGCDISC sets them again on the real servo.
+- The limits are design choices: para 45d(2) asks for thresholds that are not a nuisance, and no
+  source gives a number. Measured against Safety and Compliance's line, set before the flights: 4
+  s hands off, at most 5 deg and 0.25 g (AC 25.1329-1C: 1 s to recognize, 3 s to react in cruise).
+  On X-Plane's SR22 a release hands off pitched the nose up 4.2 deg in 4 s at 4%, 7.5 at 8% and
+  24.0 at 20%, about 1 deg per point (APTRIM1 xp3, xp4), so 5%; Bill chose it on the card of
+  2026-12-27. On that flight's replay it rises 33 s after the engage, 27 minutes before the
+  release. FGCDISC sets them again on the real servo.
 - Residual (Safety and Compliance review, fix-gateway#740): a release within about 11 to 20 s of a
-  power or trim change (the 3 s filter and the 10 s hold, longer for a change near the limit); a
-  standing effort below the 8% limit, never announced; a change made during a sustained turn,
-  announced only after the rollout; and an inner loop that cannot sense its effort (no elevator
-  output: elevon, V-tail), which has no AP TRIM, logged only. AP-10 credits AP TRIM only where the
-  effort is sensed. Automatic trim stays out (CAP-506).
+  power or trim change (the 3 s filter and the 10 s hold, longer for a change near the limit), or
+  within about 20 s of an engage (the 10 s settle first); a standing effort below the 5% limit,
+  never announced (a release just under it is about 5 deg nose up at 4 s on the SR22); a change
+  made during a sustained turn, announced only after the rollout; and an inner loop that cannot
+  sense its effort (no elevator output: elevon, V-tail), which has no AP TRIM, logged only. AP-10
+  credits AP TRIM only where the effort is sensed. Automatic trim stays out (CAP-506).
 
 ### 9.10 The bench gate before any servo moves an aircraft
 
@@ -1433,7 +1439,7 @@ disengage with A/P disconnect switch" (page A1-7).
 | AP-7 | Speed excursion while coupled | VS or capture at the wrong power with the pilot on the throttle; **ALT or LVL hold with too little power, or none, pitching up as the speed decays**; **a blocked pitot (ADS-1) fooling the protection**; NAV's bank floor adding load factor and induced drag at low speed (ALT or LVL hold at fixed power) | Haz; Cat until FGCSPD is tested | FGCSPD with its cross-check (9.7) in VS, the capture, IAS, ALT and LVL hold, supplementary to an independent stall warning (FHA A3). For the bank floor only: it opens only above k x Vs x sqrt(n), k >= 1.3, on the larger stated Vs, with IAS valid, which bounds its contribution to 1.75% of stall speed (SITLNAV1; AER-8655). Not credited against the other mechanisms |
 | AP-8 | Altitude bust | Capture law late for the airframe's lag; `ALTSEL` changed mid-capture; **a frozen `ALT` zeroing the datum offset**; **at attitude level, the target's limit no longer flown by the provider**; **at attitude level, a frozen static port chased by our law** | Maj; at attitude level Maj only with an air-data response check credited, otherwise Haz (Safety and Compliance, #777) | Lag-led law, target never past `ALTSEL` (4.4); the filtered offset and its miscompare (3.1); at attitude level, a bust bounded at 100 ft (VS) or 200 ft (ALT) and ending in an `AUTO` release (AP-10), with the provider's and the guidance computer's air-data response checks (9.11, ATTLAW2) |
 | AP-9 | Uncommanded engage | A replayed request after a restart; **the software path that re-closes the clutch relay** | Maj, provisional (overpowerable servos keep it there) | AFC9: the line on `APCMD` at start is never acted on; no relay close while the switch is held (9.2) |
-| AP-10 | Transient at an automatic release, from out-of-trim | A standing pitch force from a power or trim change, released by level 1, level 2 or the envelope monitor; at attitude level also by a law input lost for 1 s and by the provider's bounds (9.11) | Haz until D8's answer is measured | D8 ruled (b): `AP TRIM`, a caution, so the pilot trims before a release can bite (9.9, APTRIM1); not credited until FGCDISC's stick-force measurement. Residual: a release within about 11 to 20 s of a power or trim change (the 3 s filter and the 10 s hold, longer for a change near the limit); a standing effort below the 8% limit, never announced; a change made during a sustained turn, announced only after the rollout; and an inner loop that cannot sense its effort (no elevator output: elevon, V-tail), which has no AP TRIM, logged only. AP-10 credits AP TRIM only where the effort is sensed |
+| AP-10 | Transient at an automatic release, from out-of-trim | A standing pitch force from a power or trim change, released by level 1, level 2 or the envelope monitor; at attitude level also by a law input lost for 1 s and by the provider's bounds (9.11) | Haz until D8's answer is measured | D8 ruled (b): `AP TRIM`, a caution, so the pilot trims before a release can bite (9.9, APTRIM1); not credited until FGCDISC's stick-force measurement. Residual: a release within about 11 to 20 s of a power or trim change (the 3 s filter and the 10 s hold, longer for a change near the limit), or within about 20 s of an engage (the 10 s settle first); a standing effort below the 5% limit, never announced (a release just under it is about 5 deg nose up at 4 s on the SR22); a change made during a sustained turn, announced only after the rollout; and an inner loop that cannot sense its effort (no elevator output: elevon, V-tail), which has no AP TRIM, logged only. AP-10 credits AP TRIM only where the effort is sensed |
 | AP-12 | Autopilot engaged with its monitor lost (7.3) | An attitude or air-data input old or bad | Maj, provided the caution stays up as long as the condition | `AP MISTRACK` "Monitor lost"; the pilot as the remaining detection |
 
 ATTSEAM1 changes no severity, with Safety and Compliance's condition on AP-8. It adds the

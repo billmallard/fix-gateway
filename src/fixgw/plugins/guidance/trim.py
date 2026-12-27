@@ -41,6 +41,8 @@ servo's travel from its trim position, nose up positive).
 - **A gust is not trimmed.** It clears only after the follow filter has
   stayed inside ``CLEAR_PCT`` for ``CLEAR_DWELL_S`` (review F5: without the
   dwell, gusts in the elevator put the line out while still out of trim).
+- **Not at the engage.** For ``ENGAGE_SETTLE_S`` after an engage the hold
+  does not count: the inner loop is capturing, and its effort is a maneuver.
 - **Lost data is not trimmed.** With the effort invalid while engaged, the
   verdict is frozen and the hold pauses: a caution showing stays (review
   F1: clearing on a dropout looked exactly like trimming it out).
@@ -49,11 +51,13 @@ servo's travel from its trim position, nose up positive).
   and an inner loop that never reports an effort raises nothing.
 
 The limits are design choices, not published numbers. The raise limit is
-set from a measured release: on X-Plane's SR22 a release hands off at 20%
-pitched the nose up 13.5 deg in 2 s, and at 4% 2.3 deg, about 0.7 deg per
-point (APTRIM1 xp3, 2026-12-27). 8% keeps an unannounced release near the
-5 deg in 2 s this design takes as minor; 3% clears inside the steady-trim
-noise (about 2% standard deviation) without flickering off at 8%. AC 25.1329-1C para
+set from measured releases against Safety and Compliance's line, set before
+the flights: 4 s hands off, at most 5 deg and 0.25 g (AC 25.1329-1C: 1 s to
+recognize, 3 s to react in cruise). On X-Plane's SR22 a release hands off
+pitched the nose up 4.2 deg in 4 s at 4%, 7.5 at 8% and 24.0 at 20%, about
+1 deg per point (APTRIM1 xp3, xp4, 2026-12-27), so 5%. Bill chose 5% on the
+card of 2026-12-27. The clear limit is half of it, and the 1 s dwell keeps
+the steady-trim noise (about 2% standard deviation) from clearing it. AC 25.1329-1C para
 45d(3)(b) (page 28) asks for a timely alert of a sustained pitch command and
 para 45d(2) for thresholds that are not a nuisance, and names no values.
 Each is a ``connections/guidance.yaml`` option; FGCDISC sets them again on
@@ -62,12 +66,13 @@ the real servo, in its own units.
 
 NONE, NOSE_UP, NOSE_DOWN = 0, 1, 2      # APTRIM: the way to trim
 
-RAISE_PCT = 8.0     # the filtered effort past this, held RAISE_S, raises it
+RAISE_PCT = 5.0     # the filtered effort past this, held RAISE_S, raises it
 RAISE_S = 10.0
-CLEAR_PCT = 3.0     # and inside this, on the follow filter, clears it
+CLEAR_PCT = 2.5     # and inside this, on the follow filter, clears it
 TAU_S = 3.0         # the effort's filter, for raising
 FOLLOW_TAU_S = 0.5  # the effort's filter once the caution is up
 CLEAR_DWELL_S = 1.0  # inside CLEAR_PCT this long before it clears
+ENGAGE_SETTLE_S = 10.0  # the hold does not count this long after an engage
 TURN_DEG = 10.0     # a bank past this is a turn: the verdict is frozen
 
 
@@ -80,10 +85,11 @@ class Trim:
 
     def __init__(self, raise_pct=RAISE_PCT, raise_s=RAISE_S, clear_pct=CLEAR_PCT,
                  tau_s=TAU_S, turn_deg=TURN_DEG, follow_tau_s=FOLLOW_TAU_S,
-                 clear_dwell_s=CLEAR_DWELL_S):
+                 clear_dwell_s=CLEAR_DWELL_S, engage_settle_s=ENGAGE_SETTLE_S):
         self.raise_pct, self.raise_s, self.clear_pct = raise_pct, raise_s, clear_pct
         self.tau, self.follow_tau, self.turn_deg = tau_s, follow_tau_s, turn_deg
         self.clear_dwell = clear_dwell_s
+        self.engage_settle = engage_settle_s
         self.reset()
 
     def reset(self):
@@ -92,6 +98,7 @@ class Trim:
         self.t = None
         self.held_s = 0.0           # level time past RAISE_PCT, paused in a turn
         self.inside_since = None    # when the follow filter came inside CLEAR_PCT
+        self.engaged_at = None      # the first cycle engaged
         self.state = NONE
 
     def update(self, effort, roll, engaged, now):
@@ -103,6 +110,8 @@ class Trim:
             return NONE
         dt = 0.0 if self.t is None else max(0.0, now - self.t)
         self.t = now
+        if self.engaged_at is None:
+            self.engaged_at = now
         if effort is None:
             # Lost data: frozen, the hold paused. Never read as trimmed.
             return self.state
@@ -130,7 +139,12 @@ class Trim:
         if abs(self.effort) < self.raise_pct:
             self.held_s = 0.0
             return NONE
-        self.held_s += dt
+        if now - self.engaged_at < self.engage_settle:
+            # Just engaged: the inner loop is still capturing, and its effort
+            # is a maneuver, not a trim (xp4: a 35% pull-out for 4 s from the
+            # release's dive). The filter runs; the hold waits.
+            return NONE
+        self.held_s += min(dt, 1.0)
         if self.held_s >= self.raise_s:
             self.state = way(self.effort)
         return self.state

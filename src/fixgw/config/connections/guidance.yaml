@@ -74,9 +74,10 @@ guidance:
   # A turn pauses the hold. It says which way to trim, follows the effort
   # on 0.5 s and clears inside trim_clear_pct; lost data keeps it up.
   # Design choices, not published numbers: no source gives one (AC
-  # 25.1329-1C para 45d). 8% is set from a measured release (X-Plane SR22,
-  # about 0.7 deg of pitch in 2 s per point). A safety cue: FGCDISC sets
-  # them again on the real servo.
-  # trim_effort_pct: 8
+  # 25.1329-1C para 45d). 5% is set from measured releases (X-Plane SR22,
+  # about 1 deg of pitch at 4 s per point, against Safety and Compliance's
+  # 5 deg in 4 s); Bill chose it, 2026-12-27. The hold waits 10 s after an
+  # engage. A safety cue: FGCDISC sets them again on the real servo.
+  # trim_effort_pct: 5
   # trim_hold_s: 10
-  # trim_clear_pct: 3
+  # trim_clear_pct: 2.5

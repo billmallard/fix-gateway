@@ -33,7 +33,7 @@ path, `elevator_effort` (the MAVLink inner loop's `ILPEFF`) and then `trim.Trim`
 
 | | |
 |---|---|
-| AP TRIM rises | 120.7 s, "trim nose down", 36 s after the engage (8% limit; 123.7 s at 20%) |
+| AP TRIM rises | 117.6 s, "trim nose down", 33 s after the engage (5% limit; 120.7 s at 8%, 123.7 s at 20%) |
 | held | to the release at 1777 s: 27 minutes before it bit |
 | the 0.5 s re-engage | raises nothing |
 | **without the turn freeze** | it goes out at 206 s in the 19 deg turn, with the airplane still out of trim, and at the 8% limit shows TRIM NOSE UP, the wrong way, from 221 to 229 s (two mutation runs: `tests/plugins/guidance/test_trim.py` and the replay fail on the mutant) |
