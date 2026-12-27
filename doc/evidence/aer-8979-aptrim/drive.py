@@ -68,6 +68,8 @@ ap.add_argument("--pass-rise-2s", type=float, default=5.0,
                 help="step 5 passes with at most this pitch rise in the first 2 s (own criterion)")
 ap.add_argument("--cruise-s", type=float, default=300.0,
                 help="step 1b: in-trim cruise in ALT, every AP TRIM raise counted (nuisance)")
+ap.add_argument("--cruise-only", action="store_true",
+                help="stop after step 1b (the nuisance cruise)")
 ap.add_argument("--no-panel", action="store_true",
                 help="dry run: APCMD over netfix, as the panel writes it, no frames")
 a = ap.parse_args()
@@ -416,17 +418,24 @@ def trim_by_caution(every, limit, what):
 
 
 def trim_to_zero(limit=120.0):
-    """Trim by the servo's effort until it is inside 3% for 3 s: nose-down
-    effort is a trim too nose up, so trim down, and the other way."""
+    """Trim by the servo's effort until its 1 s mean is inside 1% and stays
+    inside 2% for 5 s. (xp6: aiming at 3% left it between the 2.5% clear and
+    the 5% raise, and a caution already up rightly stayed up.)"""
     t_end = time.time() + limit
     while time.time() < t_end:
-        e = effort()
-        if e == e and abs(e) <= 3.0 and steady(lambda: abs(effort()) <= 3.0, 3.0, 5.0,
-                                               "effort inside 3%"):
+        check_stop()
+        v = []
+        for _ in range(5):
+            e = effort()
+            if e == e:
+                v.append(e)
+            time.sleep(0.2)
+        m = sum(v) / len(v) if v else float("nan")
+        if m == m and abs(m) <= 1.0 and steady(lambda: abs(effort()) <= 2.0, 5.0, 8.0,
+                                               "effort inside 2% for 5 s"):
             return True
-        if e == e and abs(e) > 3.0:
-            trim_step(TRIM_DOWN if e < 0 else TRIM_UP)
-        time.sleep(0.4 if e == e and abs(e) > 10 else 1.0)
+        if m == m and abs(m) > 1.0:
+            trim_step(TRIM_DOWN if m < 0 else TRIM_UP)
     return False
 
 
@@ -568,6 +577,9 @@ try:
         time.sleep(0.2)
     step("1b. in-trim cruise %.0f s: no AP TRIM" % a.cruise_s, raises == 0,
          raises=raises, peak_raw_effort=round(peak, 1), trim=round(xp(XP_REFS[0]), 3))
+    if a.cruise_only:
+        open(os.path.join(OUT, "DONE"), "w").write("cruise only\n")
+        raise SystemExit("cruise only: done")
 
     # 2. A trim run nose up in cruise: the servo holds nose down.
     t_run, n0, e0 = time.time(), TRIM["count"], effort()

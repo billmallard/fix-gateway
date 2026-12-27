@@ -66,7 +66,7 @@ up)
 run)
     rm -f "$D/run/STOP" "$D/run/READY" "$D/run/GO" "$D/run/DONE" "$D/run/FAILED"
     mkdir -p "$D/run"
-    setsid sh -c "echo \$\$ > '$D/drive.pid'; cd '$D'; exec '$PY' '$D/drive.py' '$D/run' --go-file '$D/run/GO'" \
+    setsid sh -c "echo \$\$ > '$D/drive.pid'; cd '$D'; exec '$PY' '$D/drive.py' '$D/run' --go-file '$D/run/GO' \$(cat '$D/DRIVE_ARGS' 2>/dev/null)" \
         > "$D/drive.out" 2>&1 < /dev/null &
     sleep 5
     alive "$D/drive.pid" || { say "run: drive.py exited"; tail -5 "$D/drive.out"; exit 1; }
