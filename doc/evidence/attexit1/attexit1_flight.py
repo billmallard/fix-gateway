@@ -407,7 +407,13 @@ def main():
             mark("FAILED", "stopped before READY")
             return 1
         v = sim.get()
-        if v and sim.age() < 2.0 and flight.bus.get("FPLSTATE") is not None:
+        if v and sim.age() < 2.0 and "APCAPS" in flight.bus and "PATT" not in (flight.bus.get("ILCAPS") or ""):
+            if time.time() - t0 > 60:
+                # e2: the gateway in the xplane position, X-Plane's own autopilot
+                mark("FAILED", "the inner loop offers no attitude level (ILCAPS %r, APCAPS %r): "
+                     "the bench is not in attitude" % (flight.bus.get("ILCAPS"), flight.bus.get("APCAPS")))
+                return 1
+        elif v and sim.age() < 2.0 and flight.bus.get("FPLSTATE") is not None:
             mark("READY", json.dumps({"apcaps": flight.bus.get("APCAPS"), "ilcaps": flight.bus.get("ILCAPS"),
                                       "fplstate": flight.bus.get("FPLSTATE"), "leg": flight.bus.get("FPLACTLEG"),
                                       "gpssrc": flight.bus.get("GPSSRC"), "paused": v.get("paused"),
