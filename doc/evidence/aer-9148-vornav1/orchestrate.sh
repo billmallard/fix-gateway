@@ -62,6 +62,15 @@ while :; do
 done
 say "holding"
 
+# 1b. another kit's private gateway may still hold netfix 3491 or UDP 49032
+n=0
+while $BL "ss -ltnu | grep -E ':(3491|49032) ' >/dev/null"; do
+  n=$((n+1))
+  [ $n -gt 12 ] && { say "ports 3491/49032 still held after 120 s"; cancel; exit 1; }
+  say "ports 3491/49032 held by another process: waiting"
+  sleep 10
+done
+
 # 2. the gateway and the flight, detached (';' not '&&' before setsid: AER-7529)
 started=1
 $BL "cd $R; rm -rf $RUN; mkdir -p $RUN; sh fgw/doc/evidence/aer-9148-vornav1/gateway.sh fgw $RUN/home; sh fgw/doc/evidence/aer-9148-vornav1/glass.sh start $RUN/glass; setsid nohup ~/pyefis-venv/bin/python fgw/doc/evidence/aer-9148-vornav1/vornav1_flight.py --out $RUN --src fgw/src --glass :27 > $RUN/flight.out 2>&1 < /dev/null & echo started" | tee -a "$LOG"
