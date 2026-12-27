@@ -81,17 +81,27 @@ TRIM NOSE DOWN), `cas_aptrim_1.png` (TRIM NOSE UP), `cas_aptrim_0.png` (gone). N
 so the PFD shows its failure flags; the CAS window is the subject. The live fixgw, pyEfis and display :0
 were not touched.
 
-## Owed: the run on the revised verdict
+## The runs on the revised verdict (xp3, xp4, 2026-12-27)
 
-xp2 flew the verdict before Safety and Compliance's F1-F4 (commit 297cdba4). The next window flies the
-same kit with three changes (`dry3/` on the stand-in, every step through 3b passing):
-- step 3 trims with the switch held (`--press-s` 0.05), not at a 60 s pace, and passes only if the raw
-  effort at the clear is inside 5% and nothing rises the other way for 30 s (F2);
-- step 3b runs the trim back by DREF at `--fast-ratio-s` 0.1 per second, a brisk rate, with the same pass;
-- step 5 releases at the 20% raise limit and passes at **at most 5 deg of pitch rise in the first 2 s**,
-  hands off. That line is this kit's own criterion, written before the flight: AC 25.1329-1C defines a
-  minor transient in words only (para 27b(1), Appendix B). If the SR22 exceeds it, the limit comes down
-  before Bill is asked to accept it.
+Both on the standing ArduPlane SITL with this branch staged, the service switched from its `attitude`
+position to `ours` for the session and back after (`MODE_BEFORE`), the trim by X-Plane's own commands
+(held switch, `--press-s` 0.05) and, in step 3b, by DREF at 0.1 trim ratio per second.
+
+| Step | xp3 (limits 20% / 5%) | xp4 (limits 8% / 3%) |
+|---|---|---|
+| 1. In trim | -3.2%, no AP TRIM 15 s | -3.0%, no AP TRIM 15 s |
+| 2. Trim run nose up | AP TRIM, TRIM NOSE DOWN (APMSG "holds 35%") | AP TRIM, TRIM NOSE DOWN (APMSG "holds 24%") |
+| 3. Trimmed by it, switch held | cleared at -4.0%, nothing for 30 s | cleared at -2.0%, nothing for 30 s |
+| 4. Disconnect after the clear | -4.2%: +1.37 deg 1 s, +2.34 deg 2 s, +6.28 deg 8 s (failed the kit's then 8 s line) | -2.0%: **+0.64 deg 1 s, +1.12 deg 2 s**, +2.48 deg 8 s. Pass |
+| 3b. Brisk trim run back | cleared at -1.5%, no hunting | cleared at +1.2%, no hunting |
+| 5. Release at the raise limit, hands off | **-20.0%: +7.24 deg 1 s, +13.5 deg 2 s, +34.7 deg 8 s.** Failed the 5 deg in 2 s line | **-8.2%: +2.35 deg 1 s, +4.17 deg 2 s**, +11.6 deg 8 s. Pass |
+
+xp3's step 5 is why the limits moved: about 0.7 deg of pitch in 2 s per point of released effort, so 8%
+keeps an unannounced release near the 5 deg in 2 s line this design takes as minor (set before the
+flight; AC 25.1329-1C defines a minor transient in words only). The clear limit went to 3%, inside the
+steady-trim noise (standard deviation 1.6 to 2.3% in xp3), so a caution at 8% does not flicker off.
+Step 4's line moved from 8 s to the same 2 s before xp4: the 8 s window took in the released airplane's
+slow phugoid. The 8 s numbers stay in the table.
 
 ## The X-Plane session: the kit
 
