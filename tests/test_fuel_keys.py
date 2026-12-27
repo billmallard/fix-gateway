@@ -45,10 +45,14 @@ FUELMM4 = {
     "FUELDISAG": ("bool", None, None, "", False, 2000, "FUELMM4"),
     "FUELLOADHI": ("bool", None, None, "", False, 0, "FUELMM4"),
 }
-CONTRACT = {**STAGE1, **STAGE2, **FUELMM4}
+# FUELMM7 (fix-gateway#589): CAS's FUEL LOAD NOT SET, its own block.
+FUELMM7 = {
+    "FUELNOLOAD": ("bool", None, None, "", False, 2000, "FUELMM7"),
+}
+CONTRACT = {**STAGE1, **STAGE2, **FUELMM4, **FUELMM7}
 WRITER = {"FUELC3": "fuel plugin", "FUELC4": "panel", "FUELC6": "fuel plugin",
           "FUELC8": "external fuel computer", "FUELMM4": "fuel plugin",
-          "FUELRING2": "fuel plugin"}
+          "FUELMM7": "fuel plugin", "FUELRING2": "fuel plugin"}
 
 
 def yaml_items():
@@ -101,9 +105,11 @@ def test_the_tank_and_flow_keys_are_used_not_redefined(database):
 
 # FUELC3 (fix-gateway#479) added the fuel plugin as the writer of its stage 1
 # keys, FUELC6 (fix-gateway#481) of FUELRNG and FUELDEST, FUELMM4 of its
-# keys, and FUELRING2 (fix-gateway#680) of FUELEST; FUELC4 (pyEfis#814)
-# landed FUELCMD's; every other key still names the row that adds its writer.
-LANDED = {"FUELC3": "fuel", "FUELC6": "fuel", "FUELMM4": "fuel", "FUELRING2": "fuel"}
+# keys, FUELMM7 of FUELNOLOAD, and FUELRING2 (fix-gateway#680) of FUELEST;
+# FUELC4 (pyEfis#814) landed FUELCMD's; every other key still names the row
+# that adds its writer.
+LANDED = {"FUELC3": "fuel", "FUELC6": "fuel", "FUELMM4": "fuel", "FUELMM7": "fuel",
+          "FUELRING2": "fuel"}
 # FUELC4 (pyEfis#814) landed FUELCMD's writer on the panel: the pyEfis module
 # that writes it, which pyEfis's own writer check holds to this list.
 PANEL_LANDED = {"FUELC4": ["pyefis/instruments/fuel_computer"]}

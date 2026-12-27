@@ -121,6 +121,8 @@ the HSI does; the `NAV FAIL` alert does not (below).
 | `FUELPLOW1` | `FUEL PRESS LOW` | caution | `FUELP1` below its `lowWarn` with the engine running: annunciate's `FUELPLOW1`. Off while no `lowWarn` is set, as in the stock `default.ini` |
 | `FUELDISAG` | `FUEL DISAGREE` | caution | `FUELDISAG` true: the fuel computer's `FUELREM` and the tank gauges have differed by more than the fuel plugin's `disagree_gal` for its `disagree_s` (FUELMM4). Off until both are set |
 | `FUELLOADHI` | `FUEL LOAD > TANKS` | advisory | `FUELLOADHI` true: a fuel load just set reads above the tanks by more than `disagree_gal`. Latched until acknowledged. Off until both are set |
+| `FUELNOLOAD` | `FUEL LOAD NOT SET` | advisory | `FUELNOLOAD` true: no fuel load set once an engine run has begun, by the fuel computer's own run rule (FUELMM7). Clears on a load. Off with the fuel plugin off |
+| `FUELUNCONF` | `FUEL LOAD UNVERIFIED` | advisory | `FUELSTAT & 3 == 3`: a load carried across a gateway restart, SET and RESTORED, not yet confirmed (FUELMM7). Clears on `SAME` or a new load. Off with the fuel plugin off |
 | `VOLT` | `VOLTS` | warning | `VOLT` past an alarm point. The shipped `default.ini` sets none |
 | `CURRNT` | `AMPS` | warning | `CURRNT` past an alarm point. The shipped `default.ini` sets none |
 
@@ -215,6 +217,7 @@ and gets none of these lines until the entries are copied in.
 | `invalid: KEY` | KEY is old, bad or failed. With `after_valid: true`, only once KEY has been written valid in this run. With `grace: s`, a KEY not yet valid holds off for s seconds after start, so a source still starting up does not alert at every power-up |
 | `annunciate: KEY` | KEY's annunciate flag is set and KEY is valid. A failed value is published as 0, below every low limit, and is not an exceedance. The line stays at least 1 s after the flag clears |
 | `value: KEY op LITERAL` | The comparison holds and KEY is valid, e.g. `APDISC == true`. Operators `< <= == != > >=` |
+| `value: KEY & MASK op LITERAL` | The same on an int KEY's bits MASK (decimal or `0x`), e.g. `FUELSTAT & 3 == 3`. Refused on a key that is not an int |
 | `never_written: KEY` | KEY has had no write `grace` seconds (default 30) after start. Its own expiry is not a write, and nor is a value from an ini file |
 | `nav_lost: true` | `NAVFAIL` is true and the selected `NAVSRC` had valid guidance earlier in this run |
 

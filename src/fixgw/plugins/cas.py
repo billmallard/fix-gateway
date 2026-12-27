@@ -32,6 +32,8 @@ Conditions:
   annunciate: KEY     the key's annunciate flag, only while the key is valid:
                       a failed value is not past its limit (brief 5.1, 2).
   value: KEY op LIT   a comparison, only while the key is valid.
+  value: KEY & M op LIT  the same on an int key's bits M: FUELSTAT & 3 == 3,
+                      a load set and not yet confirmed (FUELMM7).
   never_written: KEY  the key has not been written ``grace`` seconds after
                       start. Reads ``db_item.written``, which only the
                       gateway sees (brief 9.1).
@@ -211,15 +213,26 @@ class Condition(object):
             raise CatalogueError("grace and after_valid do not combine")
         self.key = None
         self.keys = []
+        self.mask = None  # value: KEY & mask op literal
         if self.kind == "nav_lost":
             if when["nav_lost"] is not True:
                 raise CatalogueError("nav_lost must be true")
             self.keys = list(NAV_KEYS)
         elif self.kind == "value":
             tokens = str(when["value"]).split()
+            if len(tokens) == 5 and tokens[1] == "&":
+                try:
+                    self.mask = int(tokens[2], 0)
+                except ValueError:
+                    raise CatalogueError("mask {!r} must be a whole number"
+                                         .format(tokens[2]))
+                if self.mask <= 0:
+                    raise CatalogueError("mask must be above 0")
+                tokens = [tokens[0]] + tokens[3:]
             if len(tokens) != 3 or tokens[1] not in OPERATORS:
                 raise CatalogueError(
-                    "value must read 'KEY op literal', e.g. 'APDISC == true'"
+                    "value must read 'KEY op literal', e.g. 'APDISC == true', "
+                    "or 'KEY & mask op literal' on an int key"
                 )
             self.key, op, literal = tokens
             self.oper = OPERATORS[op]
@@ -238,6 +251,8 @@ class Condition(object):
         """Coerce the literal to the key's type once, at load."""
         if self.kind != "value":
             return
+        if self.mask is not None and item.dtype is not int:
+            raise CatalogueError("{} is not an int: & needs one".format(self.key))
         if item.dtype is bool:
             if self.literal.lower() not in ("true", "false"):
                 raise CatalogueError("{} is a bool: compare with true or false"
@@ -728,7 +743,11 @@ class Plugin(plugin.PluginBase):
             before = self.changed_from.get(entry.id, st.last_valid)
             self.changed_from[entry.id] = st.last_valid
             return st.last_valid != before
-        return st.valid and c.oper(st.value, c.literal)
+        if not st.valid:
+            return False
+        if c.mask is not None:
+            return c.oper(int(st.value) & c.mask, c.literal)
+        return c.oper(st.value, c.literal)
 
     def _evaluate(self, now, polled=True):
         # NAV state is judged only on a fresh read of all its inputs: a
