@@ -1,0 +1,64 @@
+36425a8ab83d14c4348a1893442f8b012a81a127
+2026-12-28T16:33:02Z session 1bf70a916608
+1bf70a916608
+1bf70a916608
+2026-12-28T16:33:04Z holding
+lock holder started
+2026-12-28T16:33:06Z bench lock held
+gateway pid 3384582, tree 36425a8ab83d14c4348a1893442f8b012a81a127
+3:  FixPort: 3491
+glass: Xvfb 3384593, pyEfis on :28, pyEfis a6983824edd578679d6699959e1059900553bc44
+started
+{"apcaps": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "sim": {"alt": 9486.4833984375, "ias": 89.97488403320312, "pitch": -8.755900382995605}}
+2026-12-28T16:33:11Z release: {
+ "id": "1bf70a916608",
+ "phase": "holding",
+ "released": true
+}
+2026-12-28T16:33:12Z GO written
+2026-12-28T16:33:13Z state=flying phase=holding | 2026-12-28T16:33:12Z press LVL
+2026-12-28T16:33:30Z state=flying phase=flying | 2026-12-28T16:33:27Z press ALT
+2026-12-28T16:33:46Z state=flying phase=flying | 2026-12-28T16:33:39Z recording stopped 0
+2026-12-28T16:33:47Z flight done: ending the session
+2026-12-28T16:33:47Z cancel: {
+ "id": "1bf70a916608",
+ "state": "flying"
+}
+2026-12-28T16:33:47Z final: {
+ "id": "1bf70a916608",
+ "requester": "AVIONICS",
+ "issue": "AER-9260",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\addca5ae-vslim1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1380.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49032",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-28T16:31:42+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261228T163143Z-vslim1",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-28T16:31:43+00:00"
+}
+glass: stopped; display :28 gone
+gateway stopped
+flythrough:
+2026-12-28T16:33:59Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-9260/fgw/doc/evidence/vslim1/s2
+2026-12-28T16:37:52Z no bench lock in 300 s
+2026-12-28T16:37:52Z cancel: {
+ "id": "1bf70a916608",
+ "state": "finished"
+}
+Warning: Identity file /tmp/paperclip-run-aer-9260-ab5ca871-5a5-uBxfAn/bk not accessible: No such file or directory.
+scp: Connection closed
+Warning: Identity file /tmp/paperclip-run-aer-9260-ab5ca871-5a5-uBxfAn/bk not accessible: No such file or directory.
+scp: Connection closed
+2026-12-28T16:37:54Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-9260/fgw/doc/evidence/vslim1/s2

@@ -456,6 +456,66 @@ def test_vs_with_vssel_unset_is_refused(flight, database):
 
 
 # --------------------------------------------------------------------------
+# The vertical-speed limits (VSLIM1; section 9.11 item 2)
+# --------------------------------------------------------------------------
+@pytest.mark.parametrize("entered, held, said", [
+    (-6000, -2500, "VS limited to 2,500 fpm down"),
+    (-2501, -2500, "VS limited to 2,500 fpm down"),
+    (4001, 4000, "VS limited to 4,000 fpm up"),
+    (30000, 4000, "VS limited to 4,000 fpm up"),
+])
+def test_a_vssel_past_either_limit_is_written_back_at_it_and_said(flight, entered, held, said):
+    """An extreme entry is never carried: the key holds the limit, the
+    target sent is the limit's, and the pilot is told."""
+    f = flight(alt=6000.0)
+    f.set("ALTSEL", 30000 if held > 0 else 1000)
+    f.engage()                      # in VS, at the current rate
+    f.set("VSSEL", entered)
+    f.step(1.0)                     # two sends
+    assert f.r("VSSEL") == held
+    assert f.r("APMSG") == said
+    assert f.il.vert.verb == "VS" and f.il.vert.values[0] == held
+    assert all(abs(int(line.split()[2])) <= abs(held) for line in f.lines if " VS " in line)
+
+
+def test_a_vssel_inside_the_limits_is_never_written(flight):
+    f = flight(alt=6000.0)
+    f.engage()
+    for rate in (-2500, 4000, -100):
+        f.set("VSSEL", rate)
+        f.step(0.5)
+        assert f.r("VSSEL") == rate
+        assert not str(f.r("APMSG")).startswith("VS limited")
+
+
+def test_an_entry_past_the_limit_is_held_with_the_autopilot_off(flight):
+    f = flight(alt=6000.0)
+    f.set("VSSEL", -9000)
+    f.step(0.2)
+    assert f.r("VSSEL") == -2500
+    assert f.r("APMSG") == "VS limited to 2,500 fpm down"
+
+
+def test_a_vs_engage_past_the_limit_engages_at_it_and_says_so(flight):
+    f = flight(vs=-3180.0, alt=9000.0)
+    f.engage()
+    assert f.r("VSSEL") == -2500
+    assert f.il.vert.values == (-2500, -1000)
+    assert f.r("APMSG") == "VS limited to 2,500 fpm down"
+
+
+def test_every_vertical_target_is_held_inside_the_limits(flight):
+    """The speed protection's bound and any later mode's rate pass the same
+    hold as the selection (``_limit_target``)."""
+    f = flight()
+    lt = f.gc._limit_target
+    assert lt(inner_loop.Target("VS", (-3000, -1000))) == inner_loop.Target("VS", (-2500, -1000))
+    assert lt(inner_loop.Target("VS", (5000, 60000))) == inner_loop.Target("VS", (4000, 60000))
+    for t in (inner_loop.Target("VS", (-2500, -1000)), inner_loop.Target("ALT", (5000,)), None):
+        assert lt(t) == t
+
+
+# --------------------------------------------------------------------------
 # LVL (section 4.6)
 # --------------------------------------------------------------------------
 def test_lvl_engages_from_a_bank_and_levels_on_both_axes(flight, level):

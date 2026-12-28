@@ -226,7 +226,10 @@ ECHO = {
                      # the guidance computer sets VSSEL to the current rate on three
                      # requests only, AP pressed to engage, VS pressed in VS and ALT
                      # pressed in ALT hold (the engage default, D2; SITLAP1, Elon on
-                     # AER-8535); a test holds it to zero writes otherwise
+                     # AER-8535), and FD pressed (FGCFD); and writes a VSSEL entered
+                     # past the vertical-speed limits back at the limit (VSLIM1, Bill
+                     # on fix-gateway#813: "not possible to enter an extreme number");
+                     # a test holds it to zero writes otherwise
 }
 # Where a writer's value comes from (PROV1, ORG-020): its own sensor, or
 # another device's value passed on, which a redundant lane must not count as

@@ -88,8 +88,15 @@ ATT_LOSS_S = 1.0        # either key not written for this long: the inner
 LAW_AGE_S = 0.2         # the guidance computer writes a command only from
                         # inputs sampled no longer ago than this (3.6.1)
 ALT_RANGE = (-1000, 60000)      # ft, APALTREF's range
-VS_MAX = 30000          # fpm, VSSEL's range
+VS_MAX = 30000          # fpm, VSSEL's range: the grammar's, not a limit
 IAS_MAX = 999.9         # kt, IASSEL's range
+# VSLIM1 (section 9.11 item 2): the most a vertical speed may be, down and
+# up, fpm. Bill's defaults (2026-12-28: "2,500 fpm down and 4,000 fpm up",
+# the climb for jets) until the aircraft profile states the airplane's
+# (VSLIM2). The guidance computer holds what it selects and sends inside
+# them; an inner loop refuses a VS target outside them and, at attitude
+# level, holds its own vertical speed inside them (``Bounds``).
+VS_LIMITS = (-2500, 4000)
 
 ECHO_DEG = 1.0          # section 7.1: an echo within 1 deg and 20 ft
 ECHO_FT = 20.0
@@ -389,13 +396,23 @@ ROLL_SLEW = 10.0                # deg/s: a bank command grows no faster
 SLOW_TAS_KT = 50.0              # the pitch rates are taken at no less than this
 PITCH_STEP_DEG = 1.5            # a pitch command may lead the slew by this: the
                                 # law's lead steps it about 1 deg at a rate change
+VS_LIMIT_MARGIN_FPM = 250.0     # the provider's rate limit is VS_LIMITS plus this, so
+                                # the guidance computer's law flying a selection at
+                                # the limit is not clipped
+SPEED_YIELD_KT = 1.0            # the descent limit yields while the TAS is more than
+                                # this below the highest since its clip began: a sink
+                                # the nose did not make (a wave, at the speed bound's
+                                # minimum); a rate threshold leaked a slow, steady bleed
+                                # (S&C and AERO on #827)
+SPEED_YIELD_S = 2.0             # the clip's episode ends once the command has been
+                                # back above the limit this long
 FPM_PER_KT = 101.269
 
 # Said on ILMSG when they clip: a command outside a limit is a wrong one. A
 # rate clip is only logged: the guidance computer's own shaping (an ALT or
 # LVL arrest at 0.25 g) can pass the 0.2 g band until ATTLAW2 moves it
 # inside (section 3.6.4).
-LIMIT_CLIPS = ("bank", "pitch")
+LIMIT_CLIPS = ("bank", "pitch", "descent rate", "climb rate")
 
 PAST_ALTITUDE = "Past selected altitude"
 RATE_FAR = "Rate far from target"
@@ -494,10 +511,25 @@ class Bounds:
       exit until the command has caught up. From an attitude outside the limits
       the command starts at the attitude and moves toward them, never held
       at the limit on the way.
+    - **Vertical speed** (VSLIM1). The command within the pitch that flies
+      ``vs_limits`` plus ``VS_LIMIT_MARGIN_FPM`` at the angle of attack the
+      airplane has now (its pitch less its path, from its own VS and TAS),
+      inside ``PITCH_LIMITS``. A clip, never a release: the slews above
+      still move the command, so it never pulls faster than the band or the
+      recovery, nor at all past ``UNLOAD_BANK`` in a recovery, and a dive
+      pressed into LVL is only pulled toward the limit, never let go. The
+      descent limit yields while the TAS is more than ``SPEED_YIELD_KT``
+      below the highest it has been since the clip began: a wrong law's dive
+      gains speed, and a sink the nose did not make (a downdraft, flown at
+      the speed bound's minimum) must not be met by a pull that bleeds it.
+      The episode ends once the command has been back above the limit for
+      ``SPEED_YIELD_S``; a clip that resumes after a yield inside it is
+      logged, not said.
     """
 
-    def __init__(self, pitch, bank, now, pitch_axis=True, roll_axis=True):
+    def __init__(self, pitch, bank, now, pitch_axis=True, roll_axis=True, vs_limits=VS_LIMITS):
         self.pitch_axis, self.roll_axis = pitch_axis, roll_axis
+        self.vs_limits = (float(vs_limits[0]), float(vs_limits[1]))
         self.out = (float(pitch), float(bank))      # the command as last flown
         self.track_p = float(pitch)                 # the pitch slew's own place
         self.at = now
@@ -514,6 +546,9 @@ class Bounds:
         self.air = None             # the air-data check, from the first cycle
         self.recovering = False
         self.inside_since = None
+        self.clip_peak = None       # the highest TAS since the descent clip began
+        self.clip_out = None        # since when the command is back above the limit
+        self.clip_yielded = False   # the descent clip yielded in this episode
 
     # ------------------------------------------------------------------
     # The bounds (item 1)
@@ -657,11 +692,63 @@ class Bounds:
             want = grown
         return want
 
-    def _pitch(self, pitch, own, recovering, band, dt, clipped):
+    def _yield(self, below, own, now):
+        """True while the descent clip yields to the speed: ``below`` is the
+        command under the limit's pitch this cycle. The reference is the
+        highest TAS since the clip's episode began, so a slow, steady bleed
+        trips it as surely as a fast one."""
+        if not below:
+            if self.clip_peak is not None:
+                if self.clip_out is None:
+                    self.clip_out = now
+                elif now - self.clip_out >= SPEED_YIELD_S - 1e-6:
+                    self.clip_peak, self.clip_out, self.clip_yielded = None, None, False
+            return False
+        self.clip_out = None
+        self.clip_peak = own.tas if self.clip_peak is None else max(self.clip_peak, own.tas)
+        if self.clip_peak - own.tas > SPEED_YIELD_KT:
+            self.clip_yielded = True
+            return True
+        return False
+
+    def _rate_pitch(self, own):
+        """(lo, hi): the pitch that flies ``vs_limits`` plus the margin,
+        down and up, at the angle of attack the airplane has now; None
+        without its own VS, pitch and TAS. The rate is ``geo`` where the
+        provider has one: a VSI lags (X-Plane's by about 1 s), and a lagged
+        rate reads the path high as the nose goes down."""
+        vs = own.geo if own.geo is not None else own.vs
+        if vs is None or own.pitch is None or own.tas is None:
+            return None
+        v = max(SLOW_TAS_KT, own.tas) * FPM_PER_KT
+
+        def path(fpm):
+            return math.degrees(math.asin(max(-1.0, min(1.0, fpm / v))))
+        alpha = own.pitch - path(vs)
+        down, up = self.vs_limits
+        return (alpha + path(down - VS_LIMIT_MARGIN_FPM), alpha + path(up + VS_LIMIT_MARGIN_FPM))
+
+    def _pitch(self, pitch, own, recovering, band, dt, clipped, now):
         lo, hi = PITCH_LIMITS
         want = max(lo, min(hi, pitch))
         if want != pitch:
             clipped.append("pitch")
+        rate = self._rate_pitch(own)
+        if rate is not None:
+            # Inside the pitch limits whatever the estimate: the rate limit
+            # never asks for more than they allow. A command already moving
+            # the nose back toward the limit (LVL pressed in a dive) is a
+            # slower recovery, not a wrong command: logged, not said.
+            below = want < rate[0]
+            if self._yield(below, own, now):
+                clipped.append("descent rate, yielding to the speed")
+            elif below:
+                clipped.append("descent rate, after yielding" if self.clip_yielded
+                               else "descent rate" if pitch < own.pitch else "descent rate, recovering")
+                want = min(hi, rate[0])
+            elif want > rate[1]:
+                clipped.append("climb rate" if pitch > own.pitch else "climb rate, recovering")
+                want = max(lo, rate[1])
         tas = max(SLOW_TAS_KT, own.tas if own.tas is not None else SLOW_TAS_KT)
         q = math.degrees(9.80665 / (tas * 0.514444)) * dt     # deg per g this cycle
         up, down = N_RECOVERY if band else N_BAND
@@ -693,7 +780,7 @@ class Bounds:
         # back-calculation stepped the command 2.7 deg at a time.
         self.band_held = recovering or (self.band_held and self.slewing)
         clipped = []
-        p = (self._pitch(pitch, own, recovering, self.band_held, dt, clipped)
+        p = (self._pitch(pitch, own, recovering, self.band_held, dt, clipped, now)
              if self.pitch_axis else pitch)
         self.slewing = "pitch rate" in clipped
         b = self._bank(bank, lat, own, recovering, dt, clipped) if self.roll_axis else bank
@@ -771,6 +858,10 @@ class InnerLoop:
     # ``BANK_OVERSHOOT``, the fraction of a commanded bank it flies past it.
     CAPTURE_LAG_S = None
     BANK_OVERSHOOT = 0.0
+    # VSLIM1: the vertical-speed limits, (down, up) fpm. A ``VS`` target
+    # outside them is refused, as a line that does not parse is, and at
+    # attitude level the bounds hold the provider's own rate inside them.
+    VS_LIMITS = VS_LIMITS
 
     def _open(self):
         self.msg, self.msg_until = "", 0.0
@@ -892,6 +983,10 @@ class InnerLoop:
         """One ILCMD write, on the writer's thread."""
         try:
             seq, verb, tgt = parse_request(line)
+            down, up = self.VS_LIMITS
+            if verb == "VS" and not down <= tgt.values[0] <= up:
+                raise command_line.Refused(("args", "rate"), "rate %d past %d to %d"
+                                           % (tgt.values[0], down, up))
         except command_line.Refused as exc:
             self.log.warning("%s: inner loop: ILCMD %s", self.NAME, exc.text)
             self.requests.put(BadRequest(('ILCMD "%s": %s' % (
@@ -959,7 +1054,8 @@ class InnerLoop:
         at attitude level."""
         self._bounds = Bounds(own.pitch or 0.0, own.bank or 0.0, now,
                               pitch_axis=axes.pitch == ATTITUDE,
-                              roll_axis=axes.roll == ATTITUDE)
+                              roll_axis=axes.roll == ATTITUDE,
+                              vs_limits=self.VS_LIMITS)
         self._bounds_said = ()
 
     def _bounded(self, a, lat, vert, own, now):

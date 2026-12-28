@@ -11,7 +11,7 @@ AC 23-17C delay for this regime: **3 s**. Loss is below the held altitude or the
 | Recognition | at | then | 1 s, 0.25 g | 1 s, 0.5 g | 3 s, 0.25 g | 3 s, 0.5 g |
 |---|---|---|---|---|---|---|
 | alert: none before the release | - | - | - | - | - | - |
-| release: Past selected altitude | 10.6 s | 246 ft, -2650 fpm, -9.7 deg | 418 | 355 | 517 | 450 |
+| release: Past selected altitude | 10.6 s | 247 ft, -2650 fpm, -9.7 deg | 418 | 355 | 517 | 450 |
 | assumed: VSI 500 fpm off the mode's rate | 3.5 s | 17 ft, -819 fpm, -3.8 deg | 57 | 45 | 147 | 116 |
 | assumed: pitch 5 deg from where it was | 4.5 s | 34 ft, -1164 fpm, -5.1 deg | 96 | 76 | 203 | 161 |
 | assumed: 100 ft off the altitude or path | 7.0 s | 101 ft, -2066 fpm, -8.2 deg | 231 | 184 | 337 | 279 |
@@ -24,11 +24,11 @@ AC 23-17C delay for this regime: **3 s**. Loss is below the held altitude or the
 
 | Recognition | at | then | 1 s, 0.25 g | 1 s, 0.5 g | 3 s, 0.25 g | 3 s, 0.5 g |
 |---|---|---|---|---|---|---|
-| alert: AP MISTRACK | 12.2 s | 299 ft, -2856 fpm, -9.9 deg | 482 | 410 | 565 | 492 |
-| release: Rate far from target | 15.0 s | 410 ft, -2914 fpm, -10.0 deg | 599 | 525 | 683 | 607 |
+| alert: AP MISTRACK | 12.2 s | 296 ft, -2765 fpm, -9.6 deg | 466 | 400 | 542 | 476 |
+| release: Rate far from target | 15.0 s | 402 ft, -2771 fpm, -9.6 deg | 572 | 506 | 649 | 582 |
 | assumed: VSI 500 fpm off the mode's rate | 3.3 s | 18 ft, -1312 fpm, -5.7 deg | 82 | 58 | 177 | 131 |
-| assumed: pitch 5 deg from where it was | 4.9 s | 47 ft, -1885 fpm, -7.6 deg | 157 | 115 | 254 | 195 |
-| assumed: 100 ft off the altitude or path | 6.8 s | 100 ft, -2427 fpm, -9.0 deg | 249 | 191 | 338 | 272 |
+| assumed: pitch 5 deg from where it was | 4.9 s | 47 ft, -1885 fpm, -7.6 deg | 157 | 115 | 253 | 195 |
+| assumed: 100 ft off the altitude or path | 6.8 s | 100 ft, -2427 fpm, -9.0 deg | 249 | 191 | 334 | 270 |
 
 ## 3. VS -1,000 toward 3,000 ft, 145 KTAS (descent)
 
@@ -38,11 +38,11 @@ AC 23-17C delay for this regime: **3 s**. Loss is below the held altitude or the
 
 | Recognition | at | then | 1 s, 0.25 g | 1 s, 0.5 g | 3 s, 0.25 g | 3 s, 0.5 g |
 |---|---|---|---|---|---|---|
-| alert: AP MISTRACK | 12.5 s | 272 ft, -2930 fpm, -10.0 deg | 454 | 379 | 522 | 446 |
-| release: Rate far from target | 14.9 s | 350 ft, -2966 fpm, -10.0 deg | 536 | 460 | 605 | 527 |
-| assumed: VSI 500 fpm off the mode's rate | 3.2 s | 18 ft, -1819 fpm, -7.3 deg | 115 | 75 | 198 | 139 |
-| assumed: pitch 5 deg from where it was | 6.1 s | 79 ft, -2583 fpm, -9.3 deg | 232 | 169 | 304 | 234 |
-| assumed: 100 ft off the altitude or path | 6.9 s | 100 ft, -2681 fpm, -9.5 deg | 261 | 195 | 331 | 261 |
+| alert: AP MISTRACK | 12.5 s | 263 ft, -2768 fpm, -9.5 deg | 424 | 358 | 483 | 417 |
+| release: Rate far from target | 14.9 s | 333 ft, -2769 fpm, -9.4 deg | 495 | 429 | 555 | 488 |
+| assumed: VSI 500 fpm off the mode's rate | 3.2 s | 18 ft, -1819 fpm, -7.3 deg | 115 | 75 | 197 | 139 |
+| assumed: pitch 5 deg from where it was | 6.3 s | 84 ft, -2598 fpm, -9.3 deg | 235 | 173 | 299 | 234 |
+| assumed: 100 ft off the altitude or path | 6.9 s | 100 ft, -2655 fpm, -9.4 deg | 255 | 192 | 317 | 252 |
 
 ## 4. LVL from ATTX1's hand-over, the law asking -10 deg
 

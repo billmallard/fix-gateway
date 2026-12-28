@@ -51,7 +51,7 @@ contract generalises it to GA modes.
 
 | Key | Type | Units | Range | Initial | tol (ms) | Writer | Meaning |
 |---|---|---|---|---|---|---|---|
-| `VSSEL` | int | ft/min | -30000 to 30000 | 0 | 0 | pilot | Vertical speed target for VS mode. Mirrors CAN-FIX 459 Selected Vertical Speed |
+| `VSSEL` | int | ft/min | -30000 to 30000 | 0 | 0 | pilot | Vertical speed target for VS mode. Mirrors CAN-FIX 459 Selected Vertical Speed. The guidance computer writes a value past the vertical-speed limits back at the limit (VSLIM1; `doc/flight_guidance.md` 4.4) |
 | `IASSEL` | float | knots | 0.0 to 999.9 | 0.0 | 0 | pilot | Airspeed target for IAS mode. 0 means not set. Mirrors CAN-FIX 460 Selected Airspeed |
 
 The other two targets already exist, and this contract uses them as they are:

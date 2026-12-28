@@ -421,3 +421,22 @@ def test_the_standin_can_offer_ias(database):
     loop, _parent = standin(database, caps=("HDG", "TRK", "ALT", "VS", "IAS"))
     loop.step(0.1)
     assert database.read("ILCAPS")[0] == "HDG,TRK,ALT,VS,IAS"
+
+
+def test_a_vs_target_past_the_limits_is_refused_on_ilmsg(database):
+    """VSLIM1: the grammar takes 30,000 fpm either way; an inner loop takes
+    no rate past ``VS_LIMITS``, so a wrong target is never flown, at either
+    level."""
+    loop, _parent = standin(database, alt_ft=5000.0)
+    send(database, "ENG")
+    send(database, Target("VS", (-2501, 1000)))
+    loop.step(0.1)
+    assert database.read("ILMSG")[0] == 'ILCMD "2 VS -2501 1000": rate -2501 past -2500 to 4000'
+    assert database.read("ILVERT")[0] == ""
+    send(database, Target("VS", (4001, 9000)))
+    loop.step(0.1)
+    assert database.read("ILMSG")[0].endswith("rate 4001 past -2500 to 4000")
+    for ok in (Target("VS", (-2500, 1000)), Target("VS", (4000, 9000))):
+        send(database, ok)
+        loop.step(0.1)
+        assert database.read("ILVERT")[0] == str(ok)

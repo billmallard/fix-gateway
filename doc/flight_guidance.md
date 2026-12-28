@@ -654,6 +654,12 @@ follows:
   guidance computer that stops mid-capture leaves the inner loop holding `ALTSEL`, not climbing.
 - **Overshoot budget: 50 ft** (proposal, D5). AFC8b's capture with no rate limit overshot 4.6 m
   (15 ft) and settled 3.3 m high; the exponential law should do better. SITLAP1 measures it.
+- **A selected rate is held inside the airplane's limits** (VSLIM1, 9.11 item 2): 2,500 fpm down
+  and 4,000 fpm up until the aircraft profile states its own (VSLIM2). A `VSSEL` past either,
+  from any writer and with the autopilot on or off, is written back at the limit and said, "VS
+  limited to 2,500 fpm down", so an extreme entry is never carried and the box shows what is
+  flown (Bill, 2026-12-28: "We should validate user input so it's not possible to enter an
+  extreme number"). A VS engage at a rate past them engages at the limit, said the same way.
 - **Changing `VSSEL` during a capture does not stop the capture** (64g(2)(c)). Changing `ALTSEL`
   during a capture (64g(2)(g)) cancels it: the mode returns to `VS` toward the new `ALTSEL`, with a
   flash on the FMA, or to `ALT` at the current altitude when the new `ALTSEL` is behind. Selecting
@@ -1343,8 +1349,9 @@ for each bound and limit in `tests/test_inner_loop_bounds.py`, end to end in
 `tests/plugins/guidance/test_bounds.py`). They protect against a wrong law, not a wrong target: a
 guidance computer that sends a wrong limit defeats them, as it did at target level. Each applies
 only on an axis the provider flies at attitude level. **Our core's box (ILOOP2, `fixgw.ilbox`) does not run them yet**: its
-C core holds item 2's limits and its own air-data check, but item 1's altitude, rate and lateral
-bounds are owed to it (BACKLOG ILBOUND1), and before ILOOP6 they belong in the core itself.
+C core holds item 2's pitch, bank and load-factor limits and its own air-data check, but item 1's
+altitude, rate and lateral bounds are owed to it (BACKLOG ILBOUND1), and so is item 2's
+vertical-speed limit (VSLIM1); before ILOOP6 they belong in the core itself.
 
 1. **Bounds, from the targets the provider is still sent** (3.6.3). All numbers are proposals for
    D5, and each trip lets go of both axes, which the guidance computer shows as an `AUTO`
@@ -1439,7 +1446,68 @@ bounds are owed to it (BACKLOG ILBOUND1), and before ILOOP6 they belong in the c
    rule that the provider's limits enclose the law's shaping. From an attitude outside the limits
    the command starts at the attitude and moves toward them at the recovery's rate, never held
    at the limit on the way. X-Plane's provider applies the same
-   limits to what it writes. **Clips:** each is logged; a command outside a limit (bank, pitch) is
+   limits to what it writes.
+
+   **A vertical-speed limit beside the pitch limits** (VSLIM1, fix-gateway#813). The pitch limits
+   alone let the rate grow with the speed: -10 deg is about 2,550 fpm at 145 KTAS and 4,400 at
+   250. Bill, 2026-12-28: the guidance layer "should never be able to send a command like a 6,000
+   ft/min descent", with 2,500 fpm down and 4,000 up as the defaults (the climb for jets), and
+   the limit "in both places as a second layer of safety", because a limit in the guidance
+   computer alone does not cover a bug in the same computer. So there are two layers, from one
+   pair of values (`fixgw.inner_loop.VS_LIMITS`, until VSLIM2 brings the profile's):
+   - *The guidance computer* holds what it selects and sends inside them: `VSSEL` written back at
+     the limit and said (4.4), a VS engage at the limit, and every vertical target, the speed
+     protection's bound included (`computer.py` `_limit_target`; FGCSPD asks for at most 2,000
+     fpm, so with the defaults it is never held).
+   - *Every gateway-hosted provider* refuses a `VS` target past them, at either level, as it
+     refuses a line that does not parse (`InnerLoop._on_request`, said on `ILMSG`).
+   - *At attitude level, the provider's own rate* (`Bounds._pitch`): the pitch command is held
+     within the pitch that flies the limits **plus 250 fpm** at the angle of attack the airplane
+     has now (its pitch less its path, from its own TAS and its inertial rate `geo`, else its
+     VSI: a VSI lags, and a lagged rate reads the path high as the nose goes down). The margin
+     leaves the guidance computer's own law flying a selection at the limit unclipped (its
+     overshoot at 2,500 fpm was 75 fpm on ATTSIM1's SR22). **A clip, never a release**, inside
+     the pitch limits: the slews still move the command, so it pulls no faster than the band or
+     the recovery's rates, and not at all past 30 deg of bank in a recovery. A dive pressed into
+     LVL is pulled toward the limit, never let go: from -4,500 fpm at -15 deg on ATTSIM1 it
+     recovers as it did before, losing the same 265 ft. A clip of a command pushing the nose
+     further down is said on `ILMSG` ("Command clipped: descent rate"); one already raising it,
+     a recovery slower than the limit, is only logged. **The clip limits the altitude's rate, not
+     the air path's angle** (AERO on AER-9280): in vertical air the angle-of-attack estimate is off
+     by the air's movement, but the clip flies that estimate plus the limit's path, so the inertial
+     rate it holds is the limit whatever the air does. **The descent limit yields while the TAS is
+     more than 1 kt below the highest it has been since the clip began**: a wrong law's dive gains
+     speed, while a sink the nose did not make (a downdraft, flown at FGCSPD's minimum speed) must
+     not be met by a pull that bleeds the speed further. The first build keyed the yield on 1 kt
+     in 2 s, a rate of 0.5 kt/s, and a slower steady bleed never tripped it: in a 2,000 fpm
+     downdraft at 95 KTAS the clip held -2,755 fpm and the speed fell to 67 kt (Safety and
+     Compliance on AER-9279, AERO on AER-9280, both by sim). Keyed on the speed at the clip's start,
+     the same sim holds within 1.7 kt of 95 kt in downdrafts of 2,000 to 3,500 fpm. The episode
+     ends once the command has been back above the limit for 2 s, and a clip that resumes after a
+     yield inside it is logged, not said (said 9 to 27 times in 2 minutes before). The climb limit
+     needs no yield: it lowers the nose.
+   - *Measured* (`tests/plugins/guidance/test_bounds.py`): the pitch law replaced by one asking
+     -10 deg in VS -500 toward a distant `ALTSEL`, at 250 KTAS on the stand-in and 190 on ATTSIM1,
+     peaks at 2,750 and 2,766 fpm, **inside the item's stated margin of 300 fpm past the limit**,
+     and the rate bound lets go as before; on `dev` the stand-in reached 4,446 fpm. ALT at idle
+     on ATTSIM1 and the healthy LVL from ATTX1's hand-over are not clipped. **In X-Plane**
+     (`doc/evidence/vslim1/`, s6), `VSSEL` -2,500 flew -2,463 to -2,536 fpm, and -6,000 entered was
+     held at -2,500 on the bus, said, and flown at -2,471 to -2,535, with no clip and no release.
+   - *Not covered.* **No rate-bound release for a wrong law under a selection of about -1,750 to
+     -2,500 fpm** (Safety and Compliance on AER-9279): it is clipped near -2,750, under 1,000 fpm
+     from the selection, so the rate bound never trips, and the airplane flies up to about 1,000
+     fpm deeper than selected until the altitude bound or the pilot acts; the clip is said on
+     `ILMSG`. The 250 fpm margin is measured on two models; VSLIM2 re-measures it with the
+     profile's limits, at the airframe's top descent TAS. A frozen inertial reference reads the path as level, and the limit then lets
+     the pitch down to the pitch limits only; the air-data check is what sees that. A real
+     emergency descent flown by hand is not limited: nothing is engaged. One flown on the
+     autopilot is, by design, at 2,500 fpm; the pilot disconnects for more. **A capture from the
+     limit fails on X-Plane's SR22** (BACKLOG CAPRATE1): it passed `ALTSEL` by 125 ft against 4.4's
+     50 ft budget and the rate bound released it, on `dev` as on this branch. VSLIM1 leaves that
+     rate selectable (`dev` took 30,000 fpm); it did not make the capture worse. Safety and
+     Compliance's condition for the flight-test plan: before an attitude-level provider flies an
+     aircraft, CAPRATE1 has landed or selections are held to the highest rate shown to capture
+     within 50 ft. **Clips:** each is logged; a command outside a limit (bank, pitch) is
    also said on `ILMSG`. A rate clip is only logged: until ATTLAW2 moves the guidance computer's
    own shaping inside these limits (3.6.4), a normal arrest can touch them. **The guidance
    computer's arrest in ALT and LVL moved from 0.25 g to the 0.2 g band** (`laws.ARREST_ACCEL_G`):
@@ -1491,10 +1559,13 @@ second earlier, and the losses changed by under 10 ft.
   recognition and 520 ft with 3 s** (estimated 8 s, 350 ft and 440 ft), ending in an out-of-trim
   release (AP-10). The first caution is the hold row's, at 200 ft for 5 s.
 - **In VS toward a distant `ALTSEL`** (-500 or -1,000 fpm toward 3,000 ft from 8,000), the rate
-  error passes 1,000 fpm about 5 s in and the rate bound lets go **15.0 s** in, **320 to 370 ft below
-  the path** it should have flown, descending at about 2,900 fpm (177 to 183 KIAS). With the
-  recognition time and the pull-out, **560 to 610 ft below the path with 1 s and 630 to 690 ft with
-  3 s** (estimated 13 s, 3 s and about 400 ft before the pull-out). The speed rises on the pilot's
+  error passes 1,000 fpm about 5 s in and the rate bound lets go **15.0 s** in, **300 to 360 ft below
+  the path** it should have flown, descending at about 2,770 fpm, held there by VSLIM1's limit
+  (176 to 183 KIAS). With the recognition time and the pull-out, **510 to 580 ft below the path
+  with 1 s and 570 to 660 ft with 3 s** (estimated 13 s, 3 s and about 400 ft before the
+  pull-out; before VSLIM1 the rate reached about 2,960 to 3,000 fpm, and 550 to 610 and 620 to 690
+  ft). The ALT and LVL cases below did not move with the limit: at 145 KTAS and 95 KIAS their rate
+  stays under it until the release. The speed rises on the pilot's
   power, past the model's fitted 140 KIAS, and the over-speed protection is FGCSPD, in the same
   guidance computer as the wrong law.
 
@@ -1529,7 +1600,7 @@ nothing changed but the approach stand-ins' throttle, trimmed for each case:
 | Case, at the AC's delay | From what the system says today | From an assumed VSI 500 fpm off | From an assumed pitch 5 deg off |
 |---|---|---|---|
 | ALT hold, 145 KTAS, 3 s | 517 ft (the release; no alert first) | 147 ft, not credited in cruise | 203 ft, not credited in cruise |
-| VS -500, 145 KTAS, 3 s | 565 ft (`AP MISTRACK` at 12.2 s) | 177 ft | 254 ft |
+| VS -500, 145 KTAS, 3 s | 542 ft (`AP MISTRACK` at 12.2 s; 565 before VSLIM1's limit) | 177 ft | 253 ft |
 | ALT at 95 KIAS, as at an MDA, 1 s | 402 ft (the release; no alert first) | 58 ft | 49 ft |
 | VS -500 at 95 KIAS, as on a path, 1 s | 419 ft (`AP MISTRACK` at 12.6 s) | 82 ft | 68 ft |
 | LVL, law at -10 deg, bounds alone, 1 s | 644 ft (the release) | 322 ft from "no recovery 3 s after the press", not credited | |
@@ -1835,7 +1906,7 @@ disengage with A/P disconnect switch" (page A1-7).
 |---|---|---|---|---|
 | AP-1 | Loss of the autopilot, annunciated | Guidance computer stopped, inner loop or link lost, gateway hang; **at attitude level, a law input lost for 1 s** (3.6.1) | Min, with a visual and aural warning (APDISC1's tone; AC 25.1329-1C para 27b(2)) | `AP LINK LOST` (crew alerting 10); `AUTO` disconnect; the clutch driver's release (9.5) |
 | AP-1u | Loss of the autopilot, not annunciated | Disengaged with the alert never set; the FMA off the screen; **a hardware release the software does not see** (master switch, level 2, a relay, a wiring fault) | Maj | APDISC1's latch from the source; the FMA is required (plan 5.5); the engaged state from clutch power (9.8) |
-| AP-2 | Uncommanded or wrong control: hardover, turn the wrong way, runaway pitch, a request echoed but not flown | Guidance computer bug; inner loop fault; a wrong attitude estimate in the inner loop; **the flight controller also the EFIS's AHRS**, so no monitor is independent; servo sense reversed at installation; LVL failing to recover; **at attitude level, a wrong flight-path law flown with no provider law between it and the surface, in pitch or as a wrong-way turn** (9.11) | Haz; Cat until limited authority is shown | Response monitor, attitude comparison, envelope monitor (9.6); at attitude level, the provider's altitude, rate and lateral bounds and its limits, and the attitude mistrack row (9.11); the independence refusal (7.2); layers 1-3. Limited authority is credited only when FGCDISC shows the clutch breakaway force is within what a pilot can hold, and a hardover at that torque, from cruise and at Vne, is recoverable within the structural limits after a recognition time of at least 1 s (AC 25.1329-1C, page 77) |
+| AP-2 | Uncommanded or wrong control: hardover, turn the wrong way, runaway pitch, a request echoed but not flown | Guidance computer bug; inner loop fault; a wrong attitude estimate in the inner loop; **the flight controller also the EFIS's AHRS**, so no monitor is independent; servo sense reversed at installation; LVL failing to recover; **at attitude level, a wrong flight-path law flown with no provider law between it and the surface, in pitch or as a wrong-way turn** (9.11) | Haz; Cat until limited authority is shown | Response monitor, attitude comparison, envelope monitor (9.6); at attitude level, the provider's altitude, rate and lateral bounds and its limits, and the attitude mistrack row (9.11); the vertical-speed limits held twice, by the guidance computer on what it selects and sends and by the provider, which refuses a `VS` target past them and at attitude level holds its own rate within 300 fpm of them (VSLIM1, 9.11 item 2); the independence refusal (7.2); layers 1-3. Limited authority is credited only when FGCDISC shows the clutch breakaway force is within what a pilot can hold, and a hardover at that torque, from cruise and at Vne, is recoverable within the structural limits after a recognition time of at least 1 s (AC 25.1329-1C, page 77) |
 | AP-3 | Unable to disengage with the disconnect switch | Relay or wiring fault; inner loop ignoring disengage | Min if the pilot can overcome the clutches in both axes and a disconnect is readily available in flight (the App. 1 note); otherwise as AP-2 | Master switch (9.3), credited only with its preflight test; overpowerable servos (9.4) |
 | AP-4 | FMA shows a mode not being flown | Annunciating a request; a stale state shown as current; **a new quorum leader commanding its own modes** | Maj (no App. 1 row; treated like a misleading guidance cue) | The head-asks rule; verification 7.1; stale removed (contract); a change of leader disengages (2) |
 | AP-5 | Flight director cue misleading | Bars from a stale or wrong command; **at attitude level, a wrong law moving the bars and the autopilot together** (9.11) | Maj (App. 1, "Autopilot guidance or flight director cue on display") | Bars from the inner loop's own command; 1 s tol; FGCFD comparison at target level only; at attitude level, while engaged, the target-referenced response rows (7.2: wrong-way bank, VS of the wrong sign, the hold window), and with the flight director alone the pilot, as before |

@@ -42,6 +42,12 @@ The rules, each from the brief:
   except ``ALT``.
 - **ALT** holds the current indicated altitude to 10 ft as ``APALTREF``,
   never ``ALTSEL``.
+- **The vertical-speed limits** (VSLIM1; 9.11 item 2):
+  ``inner_loop.VS_LIMITS``, 2,500 fpm down and 4,000 up until the aircraft
+  profile states the airplane's. A ``VSSEL`` outside them is written back at
+  the limit, and a VS engage at a rate past them engages at the limit, each
+  said on ``APMSG`` ("VS limited to 2,500 fpm down"). Every vertical target
+  sent, the speed protection's included, is held inside them.
 - **NAV** (4.5) flies the navigator the HSI shows, through the ``GPSSRC``
   select outputs ``GPSCRS`` and ``XTRACK``: a course over ground
   ``TRK = DTK + clamp(k * XTK, -45, +45)``, made true with ``MAGVAR``, at the
@@ -319,6 +325,9 @@ class Guidance(Adapter):
         self.floor_open = False
         self.floor_note = None      # the last profile complaint logged
         self.pilot_disc_s = float(config.get("pilot_disc_s", self.pilot_disc_s))
+        # VSLIM1: (down, up) fpm. The inner loop holds the same, on its own.
+        self.vs_limits = inner_loop.VS_LIMITS
+        self.vs_clipped = None      # a target's rate held at a limit, logged once
         self.trust = {}             # key -> [timestamp, writes since valid]
         self.fd = False             # the flight director on (FDENG)
         self.fd_cmd = None          # (roll, pitch) from our own laws
@@ -646,6 +655,7 @@ class Guidance(Adapter):
         handover = self.leader is False
         self.leader = True
         inp = self._inputs()
+        self._limit_selection(inp, now)
         inp["NAVFLOOR"] = self._nav_floor(inp, now)
         self._speed(inp, now)
         il = self._inner()
@@ -1099,9 +1109,37 @@ class Guidance(Adapter):
         self.vert_pending = Pending(mode, now, self.take_s, before)
         self._send_vertical(inp, now)
 
+    def _vs_limited(self, rate):
+        """``rate`` held inside the vertical-speed limits (VSLIM1)."""
+        down, up = self.vs_limits
+        return max(down, min(up, rate))
+
+    def _say_limited(self, rate, now):
+        self._say("VS limited to {:,d} fpm {}".format(abs(int(rate)), "up" if rate > 0 else "down"),
+                  now)
+
+    def _limit_selection(self, inp, now):
+        """VSLIM1: a ``VSSEL`` outside the limits, whoever set it, is written
+        back at the limit and said, so an extreme entry is never carried
+        (Bill, 2026-12-28) and the box shows the rate flown."""
+        sel = inp["VSSEL"]
+        if sel is None:
+            return
+        held = self._vs_limited(int(sel))
+        if held != sel:
+            self.log.warning("guidance: VSSEL %d is outside the limits: %d", sel, held)
+            self.parent.db_write("VSSEL", held)
+            inp["VSSEL"] = held
+            self._say_limited(held, now)
+
     def _engage_vertical(self, inp, now, shown=False):
-        """D2: VS at the current rate to 100 fpm, synced to VSSEL."""
+        """D2: VS at the current rate to 100 fpm, synced to VSSEL, and no
+        more than the limits (VSLIM1)."""
         rate = laws.round_to(inp["VS"], laws.VS_ROUND_FPM)
+        held = self._vs_limited(rate)
+        if held != rate:
+            rate = held
+            self._say_limited(rate, now)
         if inp["VSSEL"] != rate:
             # The guidance computer writes a pilot setting here, as the
             # X-Plane source does: an echo cell in the register.
@@ -1470,7 +1508,23 @@ class Guidance(Adapter):
         return None
 
     def _vertical(self, inp):
-        return self._protect(self._mode_vertical(inp), inp)
+        return self._limit_target(self._protect(self._mode_vertical(inp), inp))
+
+    def _limit_target(self, t):
+        """VSLIM1: a vertical target's rate inside the limits, whatever
+        asked for it (the selection is already held so, the speed
+        protection's bound is not). Logged once while it lasts."""
+        if t is None or t.verb != "VS":
+            self.vs_clipped = None
+            return t
+        rate = int(self._vs_limited(t.values[0]))
+        if rate == t.values[0]:
+            self.vs_clipped = None
+            return t
+        if self.vs_clipped is None:
+            self.log.warning("guidance: VS %d held at the limit, %d", t.values[0], rate)
+        self.vs_clipped = rate
+        return Target("VS", (rate, t.values[1]))
 
     def _protect(self, t, inp):
         """Section 9.7: the mode's vertical target, bounded by the speed

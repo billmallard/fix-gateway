@@ -148,6 +148,76 @@ def test_a_bank_past_the_limit_is_clipped_and_the_autopilot_stays(database):
 
 
 # --------------------------------------------------------------------------
+# The vertical-speed limit (VSLIM1; 9.11 item 2)
+# --------------------------------------------------------------------------
+STATED_MARGIN_FPM = 300.0   # past the limit, at most: the provider's 250 and the lag
+
+
+def deepest_until_off(f, limit_s):
+    """Step until the autopilot lets go: the deepest rate the airplane
+    flew (its own, not the VSI's) and every ILMSG seen."""
+    deepest, said, t = 0.0, set(), 0.0
+    while f.r("APENG"):
+        f.step()
+        t += 0.1
+        air = getattr(f.il, "air", None)
+        deepest = min(deepest, air.vs_fpm if air is not None else f.il.vs_fpm)
+        said.add(f.r("ILMSG"))
+        assert t < limit_s, "never released"
+    return deepest, said
+
+
+@pytest.mark.parametrize("standin, tas", [(AttitudeFlown, 250.0), (SR22Fitted, 190.0)])
+def test_a_law_diving_at_high_speed_does_not_pass_the_descent_limit(database, standin, tas):
+    """The pitch law asking -10 deg in VS -500 toward a distant ALTSEL, 250
+    KTAS on the stand-in (about 4,400 fpm at -10 deg; it reached 4,446 before
+    VSLIM1) and 190 on ATTSIM1's SR22 (its VSI lags). The provider holds its
+    own rate within the stated margin past 2,500 fpm, and says why, until
+    the rate bound lets go as before."""
+    f = Flight(database, standin=standin, tas=tas, alt=8000.0, level=ATTITUDE)
+    f.engage()
+    f.set("ALTSEL", 3000)
+    f.set("VSSEL", -500)
+    f.step(5.0)
+    f.gc._pitch = lambda inp, want: -10.0
+    deepest, said = deepest_until_off(f, 40.0)
+    disconnected(f, "Rate far from target")
+    assert -2500.0 - STATED_MARGIN_FPM < deepest < -2500.0, deepest
+    assert "Command clipped: descent rate" in said
+
+
+def test_a_vs_selected_at_the_limit_is_flown_with_no_clip(database):
+    f = sr22(database)
+    f.engage()
+    f.set("ALTSEL", 3000)
+    f.set("VSSEL", -2500)
+    said = set()
+    for _ in range(400):
+        f.step()
+        said.add(f.r("ILMSG"))
+    assert f.r("APENG") is True
+    assert -2650.0 < f.il.air.vs_fpm < -2400.0, f.il.air.vs_fpm
+    assert not any(m.startswith("Command clipped") for m in said), said
+
+
+def test_lvl_pressed_in_a_dive_past_the_limit_recovers_and_is_not_released(database):
+    """-4,500 fpm at -15 deg and 160 KTAS: LVL's recovery pulls the nose up
+    as it did before VSLIM1; the limit only joins it, and says nothing."""
+    f = sr22(database, tas=160.0)
+    f.il.trim_to(vs_fpm=-4500.0, pitch=-15.0, bank=0.0)
+    f.write_sensors()
+    f.press("LVL")
+    f.until(lambda: f.r("APENG"), 3.0, "engaged")
+    said = set()
+    for _ in range(300):
+        f.step()
+        said.add(f.r("ILMSG"))
+        assert f.r("APENG") is True, f.r("APMSG")
+    assert abs(f.il.air.vs_fpm) < 150.0, f.il.air.vs_fpm
+    assert "Command clipped: descent rate" not in said
+
+
+# --------------------------------------------------------------------------
 # The speed bound (9.11 item 1, "Speed bounds"): ALT at idle on ATTSIM1
 # --------------------------------------------------------------------------
 def test_alt_at_idle_on_attsim1_settles_at_the_minimum_speed_with_no_disconnect(database):
@@ -173,7 +243,8 @@ def test_alt_at_idle_on_attsim1_settles_at_the_minimum_speed_with_no_disconnect(
     # target at, and with that cap it bled to 65 kt (AERO, AER-9204).
     assert -1250.0 < f.il.vs_fpm < -1000.0, f.il.vs_fpm
     assert f.r("APVERT") == "ALT" and f.gc.altref == held
-    assert not said & {"Past selected altitude", "Rate far from target", "Air data lost"}
+    assert not said & {"Past selected altitude", "Rate far from target", "Air data lost",
+                       "Command clipped: descent rate"}
 
 
 # --------------------------------------------------------------------------
@@ -191,9 +262,14 @@ def test_lvl_at_attitude_level_is_bounded_where_its_arrest_stops(database):
     f.until(lambda: f.r("APENG"), 3.0, "engaged")
     stop = f.il.vert.values[1]
     assert f.il.vert.values[0] == 0 and 7984 - 230 < stop < 7984 - 120, stop
-    low = min(f.il.air.alt_ft for _ in range(400) if f.step() or True)
+    low, said = 1e9, set()
+    for _ in range(400):
+        f.step()
+        low = min(low, f.il.air.alt_ft)
+        said.add(f.r("ILMSG"))
     assert f.r("APENG") is True
     assert stop - 100.0 < low < stop, (low, stop)     # 70 ft past it: the model lags more
+    assert "Command clipped: descent rate" not in said      # VSLIM1's limit: not touched
 
 
 def test_a_law_that_keeps_lvl_descending_is_released(database):

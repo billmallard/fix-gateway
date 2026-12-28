@@ -1,0 +1,28 @@
+2026-12-28T16:47:53Z READY AP,FD,LVL,HDG,NAV,VS,ALT,DISC
+2026-12-28T16:48:04Z GO
+2026-12-28T16:48:04Z recording /home/pyefis/bench-scratch/AER-9260/s6/frames/flight.mp4
+2026-12-28T16:48:04Z record {'t': 1798476484.782, 'step': 'preflight', 'offered_after_s': 0.0, 'inputs': {'ROLL': ['1.5970127582550049', ''], 'PITCH': ['-11.789636611938477', ''], 'TRACK': ['40.335853576660156', ''], 'ALT': ['12472.8330078125', ''], 'VS': ['-1565.1116943359375', ''], 'HEAD': ['28.398807525634766', ''], 'TAS': ['116.48621460942077', ''], 'IAS': ['91.09835052490234', ''], 'MAGVAR': ['-11.704915046691895', '']}, 'ilcaps': 'HDG,TRK,ALT,VS,PATT,RATT', 'apcaps': 'AP,FD,LVL,HDG,NAV,VS,ALT,DISC', 'air': {'pitch': -12.06, 'roll': 1.72, 'hdg_mag': 28.42, 'ias': 91.27, 'alt': 12472.13, 'trim': 0.0, 'servos': 0.0, 'ov_fd': 0.0, 'thr': 0.62}, 'vs': -2525, 'state': {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APVERTARM': '', 'APALTCAP': 'False', 'APMSG': '', 'ILENG': 'False', 'ILMSG': '', 'APMISTRK': 'False', 'APDISC': 'False', 'APDISCSRC': ''}}
+2026-12-28T16:48:14Z record {'t': 1798476494.83, 'step': 'settle', 'pitch': -6.0, 'roll': 1.6, 'vs_true': -1850, 'vsi': '-1984.5477294921875', 'air': {'pitch': -5.98, 'roll': 1.65, 'hdg_mag': 31.74, 'ias': 120.4, 'alt': 12062.97, 'trim': 0.0, 'servos': 0.0, 'ov_fd': 0.0, 'thr': 0.62}, 'vs': -1850, 'state': {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APVERTARM': '', 'APALTCAP': 'False', 'APMSG': '', 'ILENG': 'False', 'ILMSG': '', 'APMISTRK': 'False', 'APDISC': 'False', 'APDISCSRC': ''}}
+2026-12-28T16:48:14Z press AP
+2026-12-28T16:48:15Z record {'t': 1798476495.24, 'step': 'ap', 'engaged_after_s': 0.4, 'apvert': 'VS', 'vssel': '-2000', 'apmsg': '', 'air': {'pitch': -6.58, 'roll': 2.08, 'hdg_mag': 31.73, 'ias': 121.17, 'alt': 12049.17, 'trim': 0.03, 'servos': 1.0, 'ov_fd': 1.0, 'thr': 0.62}, 'vs': -1852, 'state': {'APENG': 'True', 'APLAT': 'ROL', 'APVERT': 'VS', 'APVERTARM': '', 'APALTCAP': 'False', 'APMSG': '', 'ILENG': 'True', 'ILMSG': '', 'APMISTRK': 'False', 'APDISC': 'False', 'APDISCSRC': ''}}
+2026-12-28T16:48:15Z FRAME 0-ap ok VS -2000 
+2026-12-28T16:48:15Z set ALTSEL 8000
+2026-12-28T16:48:15Z set VSSEL -2500
+2026-12-28T16:48:17Z at VSSEL entered -2500 on the bus -2500.0 APMSG 
+2026-12-28T16:48:27Z FRAME at-2-flown ok VS -2500 
+2026-12-28T16:48:44Z press ALT
+2026-12-28T16:49:00Z record {'t': 1798476540.06, 'step': 'at', 'entered': -2500, 'vssel_on_bus': -2500.0, 'apmsg_after_entry': '', 'altsel': 8000, 'from_ft': 12037, 'taken_after_s': 0.0, 't90_s': 2.1, 'rate_min': -2536, 'rate_max': -2463, 'rate_mean': -2515, 'ilvert': ['ALT 10860', 'VS -2500 8000'], 'apmsgs': [], 'ilmsgs': [], 'ias_max': 156.2, 'capture_started': None, 'captured': True, 'undershoot_ft': 0, 'alt_pressed_for_speed': False, 'air': {'pitch': 2.56, 'roll': -0.56, 'hdg_mag': 32.26, 'ias': 146.63, 'alt': 10710.69, 'trim': -0.02, 'servos': 1.0, 'ov_fd': 1.0, 'thr': 0.62}, 'vs': 894, 'state': {'APENG': 'True', 'APLAT': 'ROL', 'APVERT': 'ALT', 'APVERTARM': '', 'APALTCAP': 'False', 'APMSG': '', 'ILENG': 'True', 'ILMSG': '', 'APMISTRK': 'False', 'APDISC': 'False', 'APDISCSRC': ''}}
+2026-12-28T16:49:00Z FRAME at-3-captured ok ALT -2500 
+2026-12-28T16:49:00Z set ALTSEL 6700
+2026-12-28T16:49:00Z set VSSEL -6000
+2026-12-28T16:49:01Z past VSSEL entered -6000 on the bus -2500.0 APMSG VS limited to 2,500 fpm down
+2026-12-28T16:49:02Z FRAME past-1-entered ok ALT -2500 VS limited to 2,500 fpm down
+2026-12-28T16:49:02Z press VS
+2026-12-28T16:49:28Z FRAME past-2-flown ok VS -2500 
+2026-12-28T16:49:45Z press ALT
+2026-12-28T16:50:00Z record {'t': 1798476600.909, 'step': 'past', 'entered': -6000, 'vssel_on_bus': -2500.0, 'apmsg_after_entry': 'VS limited to 2,500 fpm down', 'altsel': 6700, 'from_ft': 10715, 'taken_after_s': 0.4, 't90_s': 17.7, 'rate_min': -2535, 'rate_max': -2471, 'rate_mean': -2525, 'ilvert': ['ALT 9580', 'VS -2500 6700'], 'apmsgs': [], 'ilmsgs': [], 'ias_max': 159.2, 'capture_started': None, 'captured': True, 'undershoot_ft': 0, 'alt_pressed_for_speed': False, 'air': {'pitch': 2.33, 'roll': -0.61, 'hdg_mag': 32.31, 'ias': 150.15, 'alt': 9422.35, 'trim': -0.04, 'servos': 1.0, 'ov_fd': 1.0, 'thr': 0.62}, 'vs': 875, 'state': {'APENG': 'True', 'APLAT': 'ROL', 'APVERT': 'ALT', 'APVERTARM': '', 'APALTCAP': 'False', 'APMSG': 'ALT mistrack: 208 ft off', 'ILENG': 'True', 'ILMSG': '', 'APMISTRK': 'False', 'APDISC': 'False', 'APDISCSRC': ''}}
+2026-12-28T16:50:01Z FRAME past-3-captured ok ALT -2500 ALT mistrack: 208 ft off
+2026-12-28T16:50:01Z press DISC
+2026-12-28T16:50:03Z record {'t': 1798476603.44, 'step': 'disc', 'verb': 'DISC', 'disengaged_after_s': 0.2, 'sim_released_after_s': 0.0, 'air': {'pitch': 2.38, 'roll': 3.25, 'hdg_mag': 32.59, 'ias': 145.91, 'alt': 9460.12, 'trim': -0.04, 'servos': 0.0, 'ov_fd': 0.0, 'thr': 0.62}, 'vs': 860, 'state': {'APENG': 'False', 'APLAT': 'ROL', 'APVERT': 'ALT', 'APVERTARM': '', 'APALTCAP': 'False', 'APMSG': 'ALT mistrack: 208 ft off', 'ILENG': 'False', 'ILMSG': '', 'APMISTRK': 'False', 'APDISC': 'True', 'APDISCSRC': 'PILOT'}}
+2026-12-28T16:50:03Z record {'t': 1798476603.44, 'step': 'end', 'result': 'FINISHED', 'air': {'pitch': 2.38, 'roll': 3.25, 'hdg_mag': 32.59, 'ias': 145.91, 'alt': 9460.12, 'trim': -0.04, 'servos': 0.0, 'ov_fd': 0.0, 'thr': 0.62}, 'vs': 860, 'state': {'APENG': 'False', 'APLAT': 'ROL', 'APVERT': 'ALT', 'APVERTARM': '', 'APALTCAP': 'False', 'APMSG': 'ALT mistrack: 208 ft off', 'ILENG': 'False', 'ILMSG': '', 'APMISTRK': 'False', 'APDISC': 'True', 'APDISCSRC': 'PILOT'}}
+2026-12-28T16:50:04Z recording stopped 0
