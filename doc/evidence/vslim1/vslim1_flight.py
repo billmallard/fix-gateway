@@ -48,7 +48,11 @@ DESCENT_THROTTLE = 0.45
 LIMIT = -2500
 PAST = -6000
 DROP_FT = 1500
-PRE_ENGAGE_S = 8.0
+PRE_ENGAGE_S = 10.0
+SETTLE_PITCH = -3.0
+OV_JOY = "sim/operation/override/override_joystick"
+YOKE_P = "sim/joystick/yoke_pitch_ratio"
+YOKE_R = "sim/joystick/yoke_roll_ratio"
 IAS_MAX = 180.0         # the SR22's Vne is 200 KIAS: ALT is pressed past this
 
 attx1_flight.KEYS = attx1_flight.KEYS + ("GS",)
@@ -108,6 +112,41 @@ class LimitFlight(Flight):
         for _ in range(3):
             s.dref("sim/operation/override/override_throttles", 0)
             time.sleep(0.2)
+
+    def settle(self):
+        """The hand on the yoke for PRE_ENGAGE_S after the air start: pitch to
+        SETTLE_PITCH and wings level by a P-D loop (the ATTLAW2 kit's roll
+        loop), so X-Plane's VSI catches up (AIRLAG1) without the SR22 diving
+        into a bench guard (s4). The yoke is let go in the pass that presses AP."""
+        self.tag("settle")
+        s = self.sim
+        prev, t_prev = None, None
+        end = time.time() + PRE_ENGAGE_S
+        try:
+            while time.time() < end:
+                v = self.v()
+                now = time.time()
+                p, r = v.get("pitch", 0.0), v.get("roll", 0.0)
+                if prev is None:
+                    q = pr = 0.0
+                else:
+                    dt = max(now - t_prev, 1e-3)
+                    q, pr = (p - prev[0]) / dt, (r - prev[1]) / dt
+                prev, t_prev = (p, r), now
+                yp = max(-0.5, min(0.5, -0.03 * (p - SETTLE_PITCH) - 0.03 * q))
+                yr = max(-0.3, min(0.3, -0.015 * r - 0.01 * pr))
+                s.dref(OV_JOY, 1)
+                s.dref(YOKE_P, yp)
+                s.dref(YOKE_R, yr)
+                time.sleep(0.05)
+        finally:
+            for _ in range(3):
+                s.dref(YOKE_P, 0.0)
+                s.dref(YOKE_R, 0.0)
+                s.dref(OV_JOY, 0)
+        v = self.v()
+        self.record("settle", pitch=round(v.get("pitch", 0), 1), roll=round(v.get("roll", 0), 1),
+                    vs_true=round(self.vs(v)), vsi=self.bus.get("VS"))
 
     # ---- the steps -----------------------------------------------------------
     def descend(self, step, entered):
@@ -183,8 +222,7 @@ class LimitFlight(Flight):
             # X-Plane's VSI starts far behind the path at the air start, and
             # an engage then is released "Air data lost" (AIRLAG1; s3): let it
             # catch up first.
-            self.tag("settle")
-            self.hold(PRE_ENGAGE_S)
+            self.settle()
             self.tag("ap")
             self.press("AP")
             took = self.wait(lambda: self.bus.get("APENG") == "True", 5.0, "engaged by AP")
