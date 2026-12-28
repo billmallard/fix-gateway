@@ -78,7 +78,10 @@ active at its new slot, mid-hold included. Inserting a waypoint, an airway,
 an approach or a hold ahead of the aircraft does not lose guidance. If the
 edit removes or changes that leg, nothing is active until the pilot
 activates a leg again, and `FPLMSG` says why: `ACTIVE LEG REMOVED`,
-`ACTIVE LEG CHANGED` or `ACTIVE LEG AMBIGUOUS`.
+`ACTIVE LEG CHANGED` or `ACTIVE LEG AMBIGUOUS`. A course reversal (a hold or
+procedure turn) at the fix ahead can be coded away before its circuit
+starts, as pyEfis's Cleared Straight In does, and the leg is kept: the
+aircraft reaches the fix on the same line either way.
 
 ### Leg types
 

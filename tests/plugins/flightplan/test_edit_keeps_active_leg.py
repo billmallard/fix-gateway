@@ -290,6 +290,70 @@ def test_an_off_route_direct_to_is_kept_through_any_commit():
     assert update(e, 0.0, lat=0.15, t=1001.0)["wp_name"] == "OFF"
 
 
+# --- a course reversal coded away (NOPT1, pyEfis #1055) ------------------
+# The KTYS RNAV 23L shape: the approach's first slot is a hold in lieu of a
+# procedure turn at the IAF (the transition's IF merged into its HF), and
+# "Cleared Straight In" on the FPL page re-commits that slot as the plain
+# fix. Until the circuit has begun, the path into the fix is the same.
+
+PROC = engine.FLAG_FROM_PROCEDURE
+HF_B = wp("B", 0.0, pt="HF", crs=90.0, dst=4.0, turn="L", flags=engine.FLAG_IAF | PROC)
+PI_B = wp("B", 0.0, pt="PI", crs=90.0, dst=10.0, turn="L", flags=engine.FLAG_IAF | PROC)
+TF_B = wp("B", 0.0, pt="TF", flags=engine.FLAG_IAF | PROC)
+FAF_C = wp("C", 0.5, flags=engine.FLAG_FAF | PROC)
+
+
+@pytest.mark.parametrize("reversal", [HF_B, PI_B], ids=["HF", "PI"])
+@pytest.mark.parametrize("verb", ["DTO 1", "ACT 1"])
+def test_straight_in_before_the_reversal_keeps_the_leg_and_sequences_at_the_fix(reversal, verb):
+    e = active([reversal, FAF_C], verb, -0.3, at_lat=0.1)
+    mode, fr = e.mode, (e.from_point.lat, e.from_point.lon)
+    before = update(e, -0.2, lat=0.07, t=1001.0)
+    assert load(e, [TF_B, FAF_C], "T", 2) is None
+    after = update(e, -0.2, lat=0.07, t=1002.0)
+    assert (e.mode, after["act_leg"], after["wp_name"]) == (mode, 1, "B")
+    assert (e.from_point.lat, e.from_point.lon) == fr
+    assert guidance(after) == guidance(before)
+    # At the fix the plan goes on to C: no circuit.
+    for t, lon in enumerate((-0.1, -0.01, 0.0005, 0.01), start=1003):
+        out = update(e, lon, lat=0.1 * (-lon) / 0.3 if lon < 0 else 0.0, t=float(t))
+    assert (out["act_leg"], out["wp_name"]) == (2, "C") and out.get("phase") != "HOLD"
+
+
+def test_straight_in_after_a_from_fix_keeps_the_leg():
+    e = active([A, HF_B, FAF_C], "ACT 2", -0.25)
+    assert load(e, [A, TF_B, FAF_C], "T", 2) is None
+    assert (e.mode, e.act_leg, e.route[1].pt) == ("LEG", 2, "TF")
+
+
+def test_the_untouched_reversal_is_entered_at_the_fix():
+    e = active([A, HF_B, FAF_C], "ACT 2", -0.25)
+    out = update(e, 0.0005, t=1001.0)
+    assert (out["act_leg"], out["phase"]) == (2, "HOLD")
+
+
+def test_loading_the_reversal_back_keeps_the_leg_and_enters_it():
+    e = active([A, TF_B, FAF_C], "ACT 2", -0.25)
+    assert load(e, [A, HF_B, FAF_C], "T", 2) is None
+    assert (e.mode, e.act_leg) == ("LEG", 2)
+    out = update(e, 0.0005, t=1001.0)
+    assert (out["act_leg"], out["phase"]) == (2, "HOLD")
+
+
+def test_straight_in_once_the_circuit_has_begun_drops_the_leg():
+    # Out of NOPT1's scope: an HF ends by itself at the next inbound pass.
+    e = active([A, HF_B, FAF_C], "ACT 2", -0.25)
+    update(e, 0.0005, t=1001.0)
+    assert e._leg_phase is not None
+    assert load(e, [A, TF_B, FAF_C], "T", 2) == engine.ACTIVE_LEG_CHANGED_REASON
+
+
+def test_a_reversal_recoded_fly_over_is_still_a_new_leg():
+    e = active([A, HF_B, FAF_C], "ACT 2", -0.25)
+    flyover = wp("B", 0.0, flags=engine.FLAG_IAF | PROC | engine.FLAG_FLYOVER)
+    assert load(e, [A, flyover, FAF_C], "T", 2) == engine.ACTIVE_LEG_CHANGED_REASON
+
+
 # --- a fly-by turn in progress ------------------------------------------
 
 def _in_the_turn():
