@@ -490,6 +490,20 @@ wanted, slewed, as `ref`), its lead and the error from its lagged path, not step
   was. With `VPATH` and `GS` it is caught 4.6 s in. The flap (3 and 6 deg zero-lift shifts), the
   idle deceleration to under 95 KTAS and the nose-high LVL stay engaged.
 
+  **With the flight director on alone the same check runs (FDAIR1, from Safety and Compliance's
+  review of #801).** The bars come from the same law, so over a frozen static they chase it as the
+  law does engaged. A pilot who follows them flies the same dive, and the frozen altimeter and VSI
+  agree with it. A loss stops writing `FDPITCH` and `FDROLL`, which go old as they do with no
+  command, puts "Air data lost" on `APMSG`, and keeps the flight director's modes. The bars stay
+  away until `FD` is pressed off and on, or an engage is taken, whose own check then judges afresh.
+  An automatic disconnect for air data lost leaves the flight director on without its bars in the
+  same way. After any other disconnect the flight director goes on with the autopilot's check, its
+  history and all, rather than starting afresh in the transient a disconnect often brings. While the bars are away "Air data lost" stays on `APMSG` whenever nothing newer is
+  said. Over the airframe stand-in flown to the bars, a frozen static at -500 fpm took the pilot to
+  -15 deg of pitch and 3,400 fpm down before; now the bars go 3.5 s in on `ANORM` and 1.0 s on the
+  flight path, no later than the autopilot's disconnect (3.6 s and 1.1 s). The flap and idle
+  deceleration cases, flown to the bars on ATTSIM1's SR22, keep them.
+
 #### 3.6.5 The providers
 
 | Provider | Level | State |
@@ -839,7 +853,8 @@ altitude.
   (`doc/autopilot_keys.md`, "Stale is removed, not frozen").
 - AC 25.1329-1C para 28a(1)(c) (page 18): "Failure of a selected FD should be clearly
   annunciated." A selected flight director whose commands go old shows the head's "no autopilot
-  data" state, and `APMSG` says "FD: no command".
+  data" state, and `APMSG` says "FD: no command". Bars taken away for air data lost (3.6.4,
+  FDAIR1) show the same state, and `APMSG` says "Air data lost".
 
 ## 6. An honest `APCAPS`
 

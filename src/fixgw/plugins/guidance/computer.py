@@ -132,7 +132,9 @@ The rules, each from the brief:
   speed bound and the recovery's +0.5 / -0.3 g outside the engage envelope;
   unload, roll level, then pull, banked past 30 deg in LVL or the recovery;
   ALT's entry clamp; and the air-data response check, which disconnects
-  with "Air data lost" while our law flies the pitch.
+  with "Air data lost" while our law flies the pitch. With the flight
+  director on alone the same check takes its bars away, with "Air data
+  lost", and keeps its modes (FDAIR1).
 - **Only the quorum leader** reads requests, commands and writes.
 
 Nothing here names the inner loop's own modes, commands or parameters:
@@ -332,6 +334,8 @@ class Guidance(Adapter):
         self.clip_seen = collections.deque()    # (at, ILPITCH) while one clip lasts
         self.first_cmd_at = None    # when this engagement's first ILPCMD went
         self.air = None             # AirData while engaged at attitude level in pitch
+        self.fd_air = None          # FDAIR1: AirData while the flight director is on alone
+        self.fd_air_lost = False    # ... and air data lost: no bars until FD off or an engage
         self.levels = None          # inner_loop.Levels picked at engage
         self.il_holder = None       # the inner loop that held the keys then
         self.stamps = {}            # law key -> (timestamp, when first seen)
@@ -634,6 +638,7 @@ class Guidance(Adapter):
                 self.engaging = None
                 self.levels = self.il_holder = None
                 self.fd = False
+                self.fd_air, self.fd_air_lost = None, False
             self.leader = False
             for _ in self._drain():
                 pass
@@ -649,6 +654,10 @@ class Guidance(Adapter):
             self._command(request, inp, il, now)
         if self.eng and self._flies_pitch():
             self._watch_air_data(inp, now)
+        if self.fd and not (self.eng or self.engaging):
+            self._watch_fd_air_data(inp, now)
+        else:
+            self.fd_air = None
         if self.eng or self.engaging or self.fd:
             self._laws(inp, now)
             self._roll(inp, now)
@@ -665,6 +674,8 @@ class Guidance(Adapter):
                 # goes out every cycle, from the first to the one ending it.
                 self._send_lateral(inp, now, shaped_only=True)
         self.fd_cmd = self._fd_law(inp) if (self.eng or self.engaging or self.fd) else None
+        if self.fd_air_lost and not (self.eng or self.engaging):
+            self.fd_cmd = None      # FDAIR1: no bars, and nothing wound on the frozen VS
         if self.fd_cmd is None:
             self.vlaw = None        # the law starts again on the airplane
         if self.eng or self.engaging:
@@ -764,6 +775,10 @@ class Guidance(Adapter):
         self.envelope = None
         self.miscompare = Miscompare()
         self.response = None
+        # FDAIR1: the flight director left on goes on with the check, its
+        # history and all, not afresh at a disconnect, which a transient
+        # often brings.
+        self.fd_air = self.air if self.fd else None
         self.air = None
         self.att_sent.clear()
         self.clip_seen.clear()
@@ -1028,12 +1043,14 @@ class Guidance(Adapter):
             return
         self._reset_modes()
         self.fd = True
+        self.fd_air, self.fd_air_lost = None, False
         self.lat = self.lat_shown = "ROL"
         self._engage_vertical(inp, now, shown=True)
         self.log.info("guidance: FD on")
 
     def _fd_off(self):
         self.fd = False
+        self.fd_air, self.fd_air_lost = None, False
         self._reset_modes()
         self.recovery = self.overshoot = None
         self.log.info("guidance: FD off")
@@ -1617,6 +1634,7 @@ class Guidance(Adapter):
                 self.engaging = None
                 self.eng = True
                 self.fd = True          # FD comes on with the autopilot
+                self.fd_air_lost = False    # FDAIR1: the autopilot's check judges afresh
                 self.lat_shown, self.vert_shown = self.lat, self.vert
                 self.lat_pending = self.vert_pending = None
             elif now >= self.engaging.deadline:
@@ -1698,29 +1716,63 @@ class Guidance(Adapter):
         and on the status; the inner loop keeps its own (9.11). Air data lost
         stops the command: an automatic disconnect, "Air data lost", as the
         inner loop's own check does (``doc/own_inner_loop.md`` section 4: no
-        hold attitude is safe at every power). Each key by name, for the
-        register's scan."""
+        hold attitude is safe at every power). The flight director stays on
+        without its bars (FDAIR1). Each key by name, for the register's
+        scan."""
         if not inp["ok"]:
             return
         if self.air is None:
             self.air = AirData(now)
-        geo = None
-        if inp.get("VPATH") is not None and inp.get("GS") is not None:
-            geo = (float(inp["GS"]) * laws.KT_TO_MPS * math.tan(math.radians(inp["VPATH"]))
-                   / laws.FPM_TO_MPS)
-        anorm = self._valid("ANORM") if self.anorm_key else None
-        why = self.air.check(inp["VS"], now, geo=geo, anorm=anorm, roll=inp["ROLL"],
-                             pitch=inp["PITCH"])
-        said = self.air.source or "off: no VPATH with GS, and no ANORM"
-        if said != self.air_said:
-            self.air_said = said
-            self.log.info("guidance: air-data check %s", said if self.air.source is None
-                          else "on " + ("the flight path" if said == "path" else "ANORM"))
+        why = self._air_check(self.air, inp, now)
         if why is None:
             return
         self.log.warning("guidance: air data lost: %s", why)
         self.status["air"].append(why)
         self._auto_disconnect("Air data lost", now, send=True)
+        self.fd_air_lost = self.fd
+
+    def _watch_fd_air_data(self, inp, now):
+        """FDAIR1: the same check while the flight director is on alone. Its
+        bars chase a frozen static as the law does engaged, and a pilot who
+        follows them flies the same dive, which the frozen altimeter and VSI
+        agree with. Air data lost takes the bars away (``FDPITCH`` and
+        ``FDROLL`` go old, as with no command) and says "Air data lost"; the
+        modes stay. They come back with FD off and on, or an engage taken,
+        whose own check then judges afresh. After a disconnect it goes on
+        with the autopilot's (``_stop``). While an engage is pending the
+        bars come back and neither check runs, for the take time only: the
+        engaged check judges once it is taken, and an engage not taken
+        leaves the loss held, so the bars go again."""
+        if not inp["ok"] or self.fd_air_lost:
+            return
+        if self.fd_air is None:
+            self.fd_air = AirData(now)
+        elif self.fd_air.last is not None and now <= self.fd_air.last:
+            return      # handed over this cycle, already judged
+        why = self._air_check(self.fd_air, inp, now)
+        if why is None:
+            return
+        self.log.warning("guidance: air data lost, flight director bars removed: %s", why)
+        self.status["air"].append(why)
+        self.fd_air_lost = True
+        self._say("Air data lost", now)
+
+    def _air_check(self, air, inp, now):
+        """``air.check`` on this cycle's inputs, its reference logged as it
+        changes: None, or the text of a loss."""
+        geo = None
+        if inp.get("VPATH") is not None and inp.get("GS") is not None:
+            geo = (float(inp["GS"]) * laws.KT_TO_MPS * math.tan(math.radians(inp["VPATH"]))
+                   / laws.FPM_TO_MPS)
+        anorm = self._valid("ANORM") if self.anorm_key else None
+        why = air.check(inp["VS"], now, geo=geo, anorm=anorm, roll=inp["ROLL"],
+                        pitch=inp["PITCH"])
+        said = air.source or "off: no VPATH with GS, and no ANORM"
+        if said != self.air_said:
+            self.air_said = said
+            self.log.info("guidance: air-data check %s", said if air.source is None
+                          else "on " + ("the flight path" if said == "path" else "ANORM"))
+        return why
 
     def _watch_envelope(self, inp, now):
         """Section 9.6 item 3. True when it tripped and disengaged."""
@@ -2173,6 +2225,8 @@ class Guidance(Adapter):
         msg = self.msg
         if not msg and "AP" not in caps and il["ILMSG"]:
             msg = il["ILMSG"]
+        if not msg and self.fd and not self.eng and self.fd_air_lost:
+            msg = "Air data lost"   # FDAIR1: up while the bars are away, below any other
         if not msg and self.fd and not self.eng and self.fd_cmd is None:
             msg = "FD: no command"
         on = self.eng or self.fd
