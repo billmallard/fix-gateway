@@ -674,7 +674,7 @@ Unless an entry says otherwise:
 - **Reference:** not applicable. DataRefs.txt: "Servo input for pitch. For writing, turn on override_autopilot"; `total_pitch_ratio` is "sum of user yoke plus autopilot servo plus artificial stability".
 - **Consequence:** an inner loop of our own can drive X-Plane through the servo ratios with the pilot's yoke still live, which the yoke entry (`override_joystick`, doc/sitl_bench.md) does not allow. It must drive the trim itself.
 - **Not tested:** a hardware yoke with `override_joystick` at 0; `servo_heading_ratio`; where the constant 0.003 comes from.
-- **Relied on by:** nothing yet (ATTSEAM1, fix-gateway#757; the rescoped ILOOP2, fix-gateway#721).
+- **Relied on by:** our own inner loop's box (`fixgw.ilbox`, ILOOP2, fix-gateway#721), which turns X-Plane's servos off, sets `override_autopilot` and writes its core's elevator and aileron to the servo ratios; it reads `servo_pitch_ratio` back as the servo's position at engage, and treats the pilot's yoke off centre as the pilot on the controls.
 
 ### XPB-037
 

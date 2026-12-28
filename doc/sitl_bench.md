@@ -151,18 +151,18 @@ again within a second (the rehearsal, below).
 
 ## The switch
 
-Three positions. The gateway's site overlays carry them in lines tagged
+Four positions. The gateway's site overlays carry them in lines tagged
 `# sitlbench`, which `sitlbench.py install` adds (`sitlbench.py upgrade` adds
 the `XPLANE_INNER` line to a bench installed before ATTX1):
 
-| | `ours` | `xplane` | `attitude` |
-|---|---|---|---|
-| `preferences.yaml.custom` | `GUIDANCE: true`, `MAVLINK: true`, `XPLANE_INNER: false` | all three `false` | `GUIDANCE: true`, `MAVLINK: false`, `XPLANE_INNER: true` |
-| `connections/xplane.yaml.custom` | `udp_in: 49011`, `autopilot: enabled: true`, `commands: false` | `udp_in: 49001`, `autopilot: enabled: true`, `commands: true` | `udp_in: 49001`, `autopilot: enabled: true`, `commands: false` |
-| the service | the relay, SITL and the bridge running | nothing running | nothing running |
-| the Tessera's AP keys | our guidance computer | X-Plane's autopilot (the `xplane` plugin's adapter) | our guidance computer |
-| what moves the controls | ArduPlane SITL, through the clutch | X-Plane's autopilot | X-Plane's servos, flying our pitch and bank |
-| the panel's settings in X-Plane | kept in step; VS and speed from the panel only | kept in step both ways | as in `ours` (XPSYNC2) |
+| | `ours` | `xplane` | `attitude` | `core` |
+|---|---|---|---|---|
+| `preferences.yaml.custom` | `GUIDANCE: true`, `MAVLINK: true`, `XPLANE_INNER: false` | all three `false` | `GUIDANCE: true`, `MAVLINK: false`, `XPLANE_INNER: true` | `GUIDANCE: true`, `MAVLINK: false`, `XPLANE_INNER: false` |
+| `connections/xplane.yaml.custom` | `udp_in: 49011`, `autopilot: enabled: true`, `commands: false` | `udp_in: 49001`, `autopilot: enabled: true`, `commands: true` | `udp_in: 49001`, `autopilot: enabled: true`, `commands: false` | as in `attitude` |
+| the service | the relay, SITL and the bridge running | nothing running | nothing running | the box (`python -m fixgw.ilbox`) running |
+| the Tessera's AP keys | our guidance computer | X-Plane's autopilot (the `xplane` plugin's adapter) | our guidance computer | our guidance computer |
+| what moves the controls | ArduPlane SITL, through the clutch | X-Plane's autopilot | X-Plane's servos, flying our pitch and bank | our own core, through X-Plane's servo entry, adding to the pilot's yoke |
+| the panel's settings in X-Plane | kept in step; VS and speed from the panel only | kept in step both ways | as in `ours` (XPSYNC2) | as in `attitude` |
 
 **The panel's settings reach X-Plane in every position** (XPSYNC1,
 fix-gateway#713; XPSYNC2, fix-gateway#776, for `attitude`). `ALTSEL`, `VSSEL`, `IASSEL`, `HEADBUG`, `NAV1CRS`, `NAV2CRS`
@@ -194,6 +194,17 @@ relay and no second clock: the gateway talks to X-Plane as in `xplane`. The
 pilot's throttle and X-Plane's own trim are live. Bill ruled the same day that
 the SITL path is parked, not deleted: `ours` stays for comparison flights.
 
+**`core` (ILOOP2, fix-gateway#721).** Our guidance computer with our own inner loop: the box,
+`fixgw.ilbox`, a process the service runs beside the gateway, over its netfix (`doc/own_inner_loop.md`,
+"As built"). It turns X-Plane's servos off, sets `override_autopilot` and writes its core's elevator
+and aileron to X-Plane's servo ratios, which add to the pilot's yoke (XPB-036): the pilot can always
+overpower it, and a yoke held off centre freezes its integrators. X-Plane's trim stays where the
+pilot left it; the core flies against that force and `AP TRIM` reads it (`ILPEFF`). The box builds
+its core with the Beelink's `cc` into `~/sitlbench/ilcore` and logs to `~/sitlbench/run/box.log`,
+with X-Plane's frame gaps every minute. It lets go before the service applies any other position,
+and the service starts it again if it stops by itself. Across netfix the guidance computer reads no
+attribute off the box, so it flies its default capture lag (5.8 s) in `core`.
+
 `xplane` is the bench exactly as it was before SITLBENCH1. The MAVLink overlay
 (`connections/mavlink.yaml.custom`, the inner loop on `~/sitlbench/ttyFC`) is
 loaded only while `MAVLINK` is on.
@@ -204,6 +215,7 @@ To flip it:
 ~/pyefis-venv/bin/python ~/sitlbench/bin/sitlbench.py switch xplane   # X-Plane's autopilot
 ~/pyefis-venv/bin/python ~/sitlbench/bin/sitlbench.py switch ours     # ours, on ArduPlane SITL
 ~/pyefis-venv/bin/python ~/sitlbench/bin/sitlbench.py switch attitude # ours, on X-Plane's servos
+~/pyefis-venv/bin/python ~/sitlbench/bin/sitlbench.py switch core     # ours, on our own core
 ~/pyefis-venv/bin/python ~/sitlbench/bin/sitlbench.py status
 ```
 
@@ -212,7 +224,8 @@ lines and checks them through the gateway's own config loader. A file that would
 not load as the position wants is put back as it was. Then fixgw restarts under
 the bench lock. pyEfis reconnects by itself: after a bare fixgw restart on
 2026-12-23, both of its netfix sockets were on the new gateway within 25 s. With the service stopped,
-`switch` applies the `xplane` lines itself. Stopping the service
+`switch` applies the `xplane` lines itself (for `ours` and `core`, which need the service) or the
+position's own. Stopping the service
 (`sudo systemctl stop sitlbench`) also puts the bench on `xplane`.
 
 The switch back to X-Plane's autopilot is kept for comparison flights until Bill
