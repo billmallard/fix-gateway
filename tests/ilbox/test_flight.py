@@ -208,29 +208,32 @@ def test_less_power_in_alt_holds_the_height_and_ilpeff_moves_nose_up(flight):
     assert f.r("ILPEFF") > eff0 + 0.5
 
 
-def test_lvl_from_26_deg_nose_down_levels_inside_the_recovery_band(flight):
-    """The 2026-12-25 case. The core's part: the pitch flown slewed at the
-    recovery's +0.5 g, so the load stays near 1.5 g, and the airplane is
-    level. On this model it is level (under 200 fpm) in about 15 s, where
-    ArduPlane took about 12: the rate command comes from the guidance
-    computer's 0.1 g slew, and its recovery slew is ATTLAW2's (section 4;
-    doc/flight_guidance.md 3.6.4). The peak, 1.57 g on this model, is the
-    response to a shaped command, which is annunciated, never a loop."""
+def test_lvl_from_26_deg_nose_down_misses_the_12_s_and_half_g_row_on_this_model(flight):
+    """The 2026-12-25 case, against section 11's row: level in about 12 s
+    with no more than +0.5 g. On this model the core misses both, and this
+    test holds what it does, not the row. The peak, about 1.57 g at 5 s, comes
+    while the core is still in its recovery, its pitch loop catching up its
+    own ramp (the command slews at 0.5 g / TAS; the measured load is never
+    fed back). The time, about 15 s, is the guidance computer's: its command
+    slews at 0.1 g once the core leaves the recovery, and that slew is
+    ATTLAW2's (section 4; doc/flight_guidance.md 3.6.4)."""
     f = flight(tas=150.0)
     f.il.trim_to(vs_fpm=-6700.0)            # nose 26 deg down
     f.write_sensors()
     assert f.il.air.pitch < -25.0
-    most, t, level_at = 0.0, 0.0, None
+    most, most_at, t, level_at = 0.0, 0.0, 0.0, None
     f.press("LVL")
     while t < 30.0:
         f.step()
         t += DT
-        most = max(most, f.il.air.load)
+        if f.il.air.load > most:
+            most, most_at = f.il.air.load, t
         if level_at is None and abs(f.il.vs_fpm) < 200.0:
             level_at = t
     assert f.r("APENG") and f.r("ILENG")
     assert level_at is not None and level_at < 20.0, level_at
     assert most <= 1.6, most
+    assert most_at < 8.0, most_at           # in the core's recovery, not the 0.1 g slew
     assert abs(f.il.vs_fpm) < 200.0
 
 

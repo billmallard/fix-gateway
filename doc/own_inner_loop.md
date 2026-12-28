@@ -75,13 +75,24 @@ below disagree with this one, this one holds.
   - The AOA limit is built and tested, but it is off on the bench, which has no calibrated vane.
   - The session's frame-gap log (`doc/evidence/iloop2/`) supports the 0.2 s timeout: about 43,000
     frames, p99.9 60 ms, one gap of 280 ms.
-  - LVL from 26 deg nose down takes about 15 s on the model, against ArduPlane's 12. The core holds
-    the recovery's load factor. The rate command comes from the guidance computer's 0.1 g slew, and
-    the recovery's own slew is ATTLAW2's.
-  - The minimum-drag speed for FGCSPD, from a glide sweep at idle on X-Plane's SR22
+  - **LVL from 26 deg nose down misses section 11's row on the model:** level (under 200 fpm) in
+    14.9 s against about 12, with a 1.57 g peak against +0.5 g. The core shapes its pitch command at
+    the recovery's 0.5 g / TAS, but nothing feeds the measured load back, so the band is not held.
+    The 0.07 g over it is the core's: it comes at 5.2 s, while the core is still in its recovery
+    (pitch -11 deg, 183 KTAS), its pitch loop catching up its own ramp. The extra time is the
+    guidance computer's: its command starts at -15 deg, clipped to -10, and once the core leaves the
+    recovery near -8 deg the last 2,400 fpm comes off at its 0.1 g slew. That slew, and the 12 s row,
+    are ATTLAW2's. 1.57 g is well inside the SR22's 3.8 g limit load; it is a miss of the
+    yardstick, not a hazard. `test_lvl_from_26_deg_nose_down_misses_the_12_s_and_half_g_row_on_this_model`
+    holds what the model does, not the row.
+  - The minimum-drag speed for FGCSPD, from a glide sweep at idle on **X-Plane's SR22 model**
     (`doc/evidence/iloop2/`): from 80 to 100 KIAS the glide only steepens with speed, so the
-    minimum is at or below about 80 KIAS, and an FGCSPD floor of 80 KIAS or more is above it. The
-    bench's 78 kt guard leaves the minimum itself unbracketed.
+    model's minimum is at or below about 80 KIAS, and a floor of 80 KIAS or more is above it, for
+    that model at the weight it flew (not recorded). It does not carry to the aircraft: the real
+    SR22's minimum-drag speed at idle is the POH best glide, 88 KIAS at 3,400 lb, and X-Plane's
+    model glides worse and has its minimum lower. AERO 5's floor for the aircraft is no lower than
+    the POH best glide (weight-scaled), and a floor at it is only neutrally stable, so it is a
+    minimum, not a target.
   - The sensor timeout is 0.2 s on the simulator's clock, not the wall clock. In session s1 an
     X-Plane freeze (0.69 s of wall time, 0.06 s of its own) tripped a wall-clock age.
 

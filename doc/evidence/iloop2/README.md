@@ -61,11 +61,22 @@ session, releases it and collects the record.
 - **The turns'** bank is measured against `ILRCMD`, the command the guidance computer wrote. The
   guidance computer commands about 10% less bank to X-Plane's servos, because they fly past a command
   (`BANK_OVERSHOOT`), and the full limit to the box, which reports no overshoot.
-- **The 60 s hold on the core side.** For 25 s the core held the indicated altitude within 0.5 ft.
-  Then, at 53 s, it fell 4.5 ft in about 3 s while the geometric vertical speed stayed at -137 fpm,
-  and the core took 15 s to recover, at most 5.3 ft (1.6 m) low. The shape points to a step in
-  X-Plane's pressure field rather than the loop, but one flight cannot prove it. It is outside the
-  1.1 m yardstick, and it is the one row the core did not meet.
+- **The ALT holds** are the truth's indicated altitude (`h_ind`, 20 Hz) against `APALTREF`, the
+  altitude the law holds, to 0.1 ft.
+- **The 60 s hold on the core side** went 5.3 ft (1.6 m) low, outside the 1.1 m yardstick: the one
+  row the core side did not meet. It was a step in X-Plane's pressure field, not the inner loop.
+  The truth's `local_vy`, integrated through the hold and differenced against `h_ind`, shows it
+  (AERO's check, AER-9208). For the first 27 s the indicated altitude held within 0.5 ft while the
+  airplane sank 137 fpm geometrically: the pressure field was moving the altimeter at +137 fpm
+  equivalent. At the event that offset rate went to about -85 fpm within about 1 s, and stayed
+  there for the rest of the hold. The guidance computer's pitch command did not change until the
+  indicated altitude had already started down, and through the pull and the return the pitch
+  followed `ILPCMD` within 0.25 deg. The 4.6 ft excursion and the 15 s back are the guidance
+  computer's ALT law answering a ramp disturbance, the same law on both sides. The attitude side's
+  60 s hold saw a steady +42 fpm drift and no step, so the two holds are not comparable. The same
+  drift explains the 4 to 16% gap between the bus VS and the geometric rate. In real air a
+  horizontal pressure gradient at 150 kt is worth a few fpm, not 140. A next session should set
+  X-Plane's weather static and uniform, so that the 1.1 m rows test the loops.
 
 ## Frame gaps and the sensor timeout
 
@@ -115,14 +126,26 @@ and pitch-only path control is speed-stable there (AERO 5). The minimum itself i
 bench's 78 kt low-airspeed guard ends a session below that. The +0.5 deg point had not quite settled
 (1.7 kt of spread), and g1's -1.0 deg point sits 0.3 deg off g3's at the same pitch, which shows how
 repeatable one point is. **For FGCSPD:** a floor in VS, ALT and the capture of 80 KIAS or more is no
-lower than this airframe's minimum-drag speed at idle. ATTSIM1's cruise-power drag polar would put
+lower than **X-Plane's SR22 model's** minimum-drag speed at idle, at the weight it flew. That weight
+is not in the record (`sim/flightmodel/weight/m_total` was not logged), and the minimum-drag speed
+goes as the square root of the weight. AERO's fit of `tan(glide) = A V^2 + B / V^2` to these seven
+points (0.18 deg rms, inside the repeatability) puts the model's minimum near 68 KIAS (64 to 71),
+an extrapolation below the data. **It does not carry to the aircraft.** The real SR22's minimum-drag
+speed at idle is the POH best glide, 88 KIAS at 3,400 lb (8.8:1, cited in
+`doc/evidence/aer-8478-glide3-xplane/`). The model glides worse (7.0 to 9.0 deg here, about 6.3 to
+8.1:1) and has its minimum lower. At 80 KIAS a real SR22 at gross is below its minimum-drag speed,
+the case AERO 5 exists to stop. So FGCSPD's floor for the aircraft is no lower than the POH best
+glide, weight-scaled, and a floor at it is only neutrally stable: a minimum, not a target. ATTSIM1's cruise-power drag polar would put
 the minimum at about 91 KIAS, but that fit holds only for its cruise data. g2 ended at GO, with the
 sim still paused (fixed). The X-Plane trim was wherever the session left it, and the servos flew the
 pitch.
 
 ## What was not tested
 
-LVL from 26 deg nose down and at 45 deg of bank, the pilot's yoke held against the box, a power cut,
+Section 11's ALT row asks for a 120 s hold, judged over 0 to 120 s and 60 to 120 s. The session
+flew holds of 20, 60 and 20 s, so that row was flown short of its wording. LVL from 26 deg nose
+down misses section 11's row on the model (14.9 s and 1.57 g against about 12 s and +0.5 g; see
+`doc/own_inner_loop.md`, "As built"). LVL from 26 deg nose down and at 45 deg of bank, the pilot's yoke held against the box, a power cut,
 the injected faults (a pitch bias, a frozen static) and engaging in a climb were all tested only on the
 model in CI (`tests/ilbox/`). None of them was flown on X-Plane here. Also untested: a hardware yoke
 (the yoke was not touched), the AOA limit (no calibrated vane on the bench), a second airframe

@@ -61,8 +61,9 @@ never skips, when there is no compiler. `tests/ilbox/` flies the core through ct
   period and roll mode are fitted to X-Plane's servo entry (`doc/evidence/iloop2/fit_surface.py`).
   A 3 deg pitch step reaches 90% in 2.1 to 3.6 s from 105 to 185 KTAS. A 15 deg bank step reaches
   90% in 1.6 to 2.1 s, with at most 5% overshoot. ILOOP3's tune sequence replaces them.
-- **The surfaces' rate,** 0.5 of travel a second, stands for a GA servo (about 2 s end to end). It
-  is a proposal, not a measured servo.
+- **The surfaces' rate,** 0.5 of travel a second, stands for a GA servo: 2 s from centre to a stop,
+  4 s from stop to stop. It is a proposal, not a measured servo. No case here is limited by it: the
+  largest elevator rate in LVL from 26 deg nose down is about 0.04 of travel a second.
 - **`aoa_deg_per_unit`** (14) is a placeholder. The bench has no calibrated vane, so the AOA limit is
   off there (the host passes no vane), and only the tests exercise it.
 - **The sensor timeout** of 0.2 s is the design's starting value. The box logs X-Plane's frame-gap
