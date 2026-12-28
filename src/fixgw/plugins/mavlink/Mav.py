@@ -280,7 +280,10 @@ class Mav:
             if self._accel:
                 self.parent.db_write("ALAT", round(msg.yacc / 1000, 4))
                 self.parent.db_write("ALONG", round(msg.xacc / 1000, 4))
-                self.parent.db_write("ANORM", round(msg.zacc / 1000, 4))
+                # ArduPilot's body z points down, so a level airframe reads
+                # zacc about -1000 mG. ANORM is the load factor, +1 g level,
+                # as the other writers put it (ANORMSIGN1).
+                self.parent.db_write("ANORM", round(-msg.zacc / 1000, 4))
         elif msg_type == "ATTITUDE":
             if self._ahrs:
                 self.parent.db_write("ROLL", round(math.degrees(msg.roll), 2))

@@ -348,6 +348,22 @@ def test_process_vfr_hud_writes_speed_and_vertical_speed_paths():
     assert_write(low_parent, "TAS", 0)
 
 
+def test_a_level_airframe_writes_anorm_as_plus_one_g():
+    # ArduPilot's body axes are forward-right-down, so at rest or in level
+    # flight SCALED_IMU reads zacc about -1000 mG. ANORM is the normal load
+    # factor, +1 g level, as avionicsduino writes it and as guidance's
+    # air-data check and compute's AOA read it (ANORMSIGN1, fix-gateway#812).
+    parent = FakeParent()
+    mav = make_mav(parent=parent, messages=[
+        Msg("SCALED_IMU", xacc=0, yacc=0, zacc=-1000),
+        Msg("SCALED_IMU", xacc=0, yacc=0, zacc=-2000),
+    ])
+    mav.process()
+    assert_write(parent, "ANORM", 1.0)
+    mav.process()
+    assert_write(parent, "ANORM", 2.0)
+
+
 def test_process_sensor_attitude_gps_position_pressure_and_servo_messages(monkeypatch):
     parent = FakeParent()
     parent.values["BARO"] = (29.92126, False, False, False, False, False)
@@ -380,7 +396,7 @@ def test_process_sensor_attitude_gps_position_pressure_and_servo_messages(monkey
 
     assert_write(parent, "ALAT", -2.222)
     assert_write(parent, "ALONG", 1.111)
-    assert_write(parent, "ANORM", 3.333)
+    assert_write(parent, "ANORM", -3.333)
     assert_write(parent, "ROLL", 28.65)
     assert_write(parent, "ROT", ("rot", 20.0, 28.65))
     assert_write(parent, "PITCH", -14.32)
