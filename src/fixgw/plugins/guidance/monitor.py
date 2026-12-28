@@ -352,8 +352,11 @@ class AirData:
       (S&C on #801: 0.009 g at 10 deg of climb and 3 kt/s). With neither, no check (``check`` says
       so with None and ``source`` None).
     - **The reference is lagged as an indicator lags** (``AIR_VSI_LAG_S``),
-      and ``AIR_SLOP_S`` of its rate is allowed besides, so a pull is not a
-      disagreement while the VSI catches up.
+      and ``AIR_SLOP_S`` of its rate at each end of the window is allowed
+      besides, so a pull is not a disagreement while the VSI catches up: an
+      indicator lagging by other than ``AIR_VSI_LAG_S`` is off by that
+      difference times the rate, at the window's start as at its end (a
+      window starting in LVL's pull disconnected one indicator with no lag).
     - **Pitch is not an input.** An earlier form judged a pitch move against
       VS, and pitch is the path plus the angle of attack: it disconnected on a
       flap extension and a deceleration at a held altitude, and after a
@@ -365,7 +368,7 @@ class AirData:
     def __init__(self, at):
         self.at = at
         self.source = None
-        self.samples = collections.deque()      # (t, vs, reference lagged)
+        self.samples = collections.deque()      # (t, vs, reference lagged, its rate)
         self.ref = self.lagged = self.rate = 0.0
         self.last = None
         self.bad_since = None
@@ -401,19 +404,19 @@ class AirData:
         self.rate = (self.lagged - was) / dt if dt > 0 else 0.0
         self.ref = ref
         s = self.samples
-        s.append((now, vs, self.lagged))
+        s.append((now, vs, self.lagged, self.rate))
         while now - s[0][0] > AIR_HISTORY_S + 1e-6:
             s.popleft()
         if now - self.at < AIR_SETTLE_S - 1e-6:
             return None
         bias = AIR_BIAS_G * G_MPS2 / FPM_TO_MPS if source == "ANORM" else 0.0
         worst = None
-        for t0, v0, r0 in s:
+        for t0, v0, r0, rate0 in s:
             w = now - t0
             if w < AIR_WINDOW_S - 1e-6:
                 break
             off = (vs - v0) - (self.lagged - r0)
-            tol = AIR_AGREE_FPM + bias * w + AIR_SLOP_S * abs(self.rate)
+            tol = AIR_AGREE_FPM + bias * w + AIR_SLOP_S * (abs(self.rate) + abs(rate0))
             if abs(off) > tol and (worst is None or abs(off) - tol > worst[0]):
                 worst = (abs(off) - tol, w, vs - v0, self.lagged - r0)
         if worst is None:

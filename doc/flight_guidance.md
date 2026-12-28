@@ -420,11 +420,15 @@ wanted, slewed, as `ref`), its lead and the error from its lagged path, not step
   command a provider may fly) is the provider's clip, and the trim is back-calculated to it at once.
   The window is that long because ArduPlane's echo comes at 5 Hz and up to 1 s old: judged against
   the last two commands, an echo 0.3 s late read as a clip and the law limit-cycled (AERO on #801).
-  Only a gap held on two cycles running is a limit. A gap that closes is the provider slewing toward
-  the command, as ILOOP2's core does in its recovery from the airplane's pitch: there the trim is not
-  moved, and the rate wanted only stops going further in. Back-calculated to that slew, LVL from
-  26 deg nose down wound the trim 8 deg toward the dive and took 24 s to level on ILOOP2's core,
-  against 10 s now.
+  Only a limit moves the trim. A clip is one when it has held over 0.3 s, with `ILPITCH` itself
+  moving toward the commands at less than 0.5 deg/s. Otherwise the provider is slewing toward the
+  command, as ILOOP2's core does in its recovery from the airplane's pitch, or ATTBOUND1's 0.2 g slew.
+  There the trim is not moved, and the rate wanted only stops going further in. The rule is judged
+  on `ILPITCH`'s own motion over a span that holds a fresh 5 Hz echo, because an echo unchanged
+  between cycles reads as held. `ILPITCH` is not judged for 1 s after an engagement's first command,
+  since until then it may be the provider's pre-engage value. Back-calculated to a slew, LVL from
+  26 deg nose down wound the trim toward the dive: 24 s to level on ILOOP2's core, and 33 s with a
+  5 Hz echo (AERO, AER-9216), against 10 s now.
   This is the guidance computer's form of "`theta_I` back-calculated
   from `ILPITCH`". Step 1's bounds, the `|a - h| / tau` bound and the entry clamp, act on the rate
   wanted before the slew. The trim integrates only within 50 fpm of the rate wanted, so they wind
@@ -465,7 +469,8 @@ wanted, slewed, as `ref`), its lead and the error from its lagged path, not step
     of `VPATH` and `GS` where both are written (the simulators), or else `ANORM` integrated as
     `g cos(theta) (n cos(phi) - cos(theta))`, with the pitch for the path so that no air data
     enters it. The reference is lagged 1 s as the VSI lags. The two agree within 300 fpm, plus
-    0.02 g of accelerometer bias over the window, plus 1 s of the reference's rate. A disagreement
+    0.02 g of accelerometer bias over the window, plus 1 s of the reference's rate at each end of
+    the window, for an indicator lagging by other than 1 s. A disagreement
     held 1 s is air data lost.
   - **With neither reference there is no check.** That is said in the log and on the plugin's
     status, and the provider keeps its own (9.11). No guarded input remains: a change of angle

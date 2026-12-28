@@ -296,6 +296,8 @@ class Guidance(Adapter):
         self.entry = None           # ALT's entry clamp: (target, clamp fpm or None)
         self.att_sent = collections.deque()     # (at, ILPCMD) written within ECHO_S
         self.clip = 0.0             # the inner loop's clip this cycle, deg
+        self.clip_seen = collections.deque()    # (at, ILPITCH) while one clip lasts
+        self.first_cmd_at = None    # when this engagement's first ILPCMD went
         self.air = None             # AirData while engaged at attitude level in pitch
         self.levels = None          # inner_loop.Levels picked at engage
         self.il_holder = None       # the inner loop that held the keys then
@@ -628,6 +630,8 @@ class Guidance(Adapter):
         self.miscompare = Miscompare()
         self.air = None
         self.att_sent.clear()
+        self.clip_seen.clear()
+        self.clip, self.first_cmd_at = 0.0, None
         self.monitor_lost = False
         self.echo_flag = {}
         self.active = dict.fromkeys(self.active, False)
@@ -1346,6 +1350,8 @@ class Guidance(Adapter):
         roll, pitch = self.fd_cmd
         w = self.parent.db_write
         pitch = max(-inner_loop.PITCH_MAX, min(inner_loop.PITCH_MAX, pitch))
+        if not self.att_sent:
+            self.first_cmd_at = now
         self.att_sent.append((now, pitch))
         while now - self.att_sent[0][0] > ECHO_S + 1e-6:
             self.att_sent.popleft()
@@ -1777,24 +1783,42 @@ class Guidance(Adapter):
         provider's limits are across the bus from the trim (3.6.4). Each clip
         is logged once, from its start.
 
-        Only a gap seen on two cycles running, and not closing by
-        ``laws.CLIP_CLOSING_DEG`` a cycle, is a limit. One that closes is the
-        inner loop slewing toward the command (its recovery starts at the
-        airplane's pitch), and on its first cycle a gap cannot be told from
-        one: the trim is not moved, and the rate wanted still stops going
-        further into it (``_clipped_way``). Back-
-        calculated, LVL from 26 deg nose down on ILOOP2's core wound the trim
-        8 deg toward the dive and took 24 s to level, not 15."""
-        clip = laws.clipped(self._valid("ILPITCH"), [p for _t, p in self.att_sent])
-        held = (clip * self.clip > 0
-                and abs(clip) > abs(self.clip) - laws.CLIP_CLOSING_DEG)
+        Only a limit moves the trim. A clip is one when it has held over
+        ``laws.CLIP_HELD_S``, with ``ILPITCH`` itself moving toward the
+        commands at less than ``laws.CLIP_CLOSING_DPS``. Otherwise the inner
+        loop is slewing toward the command (its recovery starts at the
+        airplane's pitch), and the trim is not moved; the rate wanted still
+        stops going further into it (``_clipped_way``). Judged on
+        ``ILPITCH``'s own motion over a span that holds a fresh 5 Hz echo,
+        because an echo unchanged between cycles reads as held. Back-
+        calculated to a slew, LVL from 26 deg nose down on ILOOP2's core
+        wound the trim toward the dive and took 24 s to level, and 33 s with
+        a 5 Hz echo (AERO, AER-9216). ``ILPITCH`` is not judged for
+        ``ECHO_S`` after an engagement's first command: until then it may
+        still be the provider's pre-engage value."""
+        flown = self._valid("ILPITCH")
+        clip = 0.0
+        if self.first_cmd_at is not None and now - self.first_cmd_at >= ECHO_S - 1e-6:
+            clip = laws.clipped(flown, [p for _t, p in self.att_sent])
         if clip and not self.clip:
             text = "the inner loop clips the pitch command by %+.1f deg" % clip
             self.log.warning("guidance: %s: the trim follows it", text)
             self.status["clips"].append(text)
+        seen = self.clip_seen
+        if not clip or clip * self.clip <= 0:
+            seen.clear()
         self.clip = clip
-        if not held:
+        if not clip:
             return trim
+        seen.append((now, flown))
+        while len(seen) > 1 and now - seen[1][0] >= laws.CLIP_HELD_S - 1e-6:
+            seen.popleft()
+        span = now - seen[0][0]
+        if span < laws.CLIP_HELD_S - 1e-6:
+            return trim
+        toward = (flown - seen[0][1]) * (-1.0 if clip > 0 else 1.0)
+        if toward >= laws.CLIP_CLOSING_DPS * span:
+            return trim                 # slewing toward the command
         return max(-laws.PATH_TRIM_MAX_DEG, min(laws.PATH_TRIM_MAX_DEG, trim + clip))
 
     # ------------------------------------------------------------------

@@ -945,7 +945,7 @@ def test_a_late_echo_is_not_a_clip(database):
     ``ECHO_S``."""
     from fixgw.plugins.guidance.computer import ECHO_S
     assert ECHO_S == inner_loop.ATT_LOSS_S
-    for lag in (0.0, 0.3, 0.6):
+    for lag in (0.0, 0.3, 0.5, 0.6):
         LateEcho.LAG = lag
         f = Flight(database, standin=LateEcho, alt=5000.0, tas=110.0)
         f.set("ALTSEL", 9900)
@@ -1008,3 +1008,79 @@ def test_lvl_from_nose_high_and_slow_stays_engaged_as_the_speed_builds(sr22):
         f.step()
     assert f.r("APENG") is True, (f.r("APMSG"), f.gc.status["air"])
     assert abs(f.il.air.vs_fpm) < 100
+
+
+class SlewLimit(AttitudeFlown):
+    """A provider that slews its command, then limits it (AERO's probe on
+    AER-9216): the pitch it flies, and reports on ``ILPITCH``, starts at the
+    airplane's and moves toward ``ILPCMD`` at ``SLEW_G`` of normal
+    acceleration at its TAS, then holds ``LIMIT`` (none when None)."""
+
+    SLEW_G = 0.5
+    LIMIT = None
+
+    def _pitch_attitude(self, dt):
+        if self.att is None:
+            self._flown = None
+        else:
+            if getattr(self, "_flown", None) is None:
+                self._flown = self.pitch_cmd
+            want = self.att[0]
+            if self.LIMIT is not None:
+                want = max(-self.LIMIT, min(self.LIMIT, want))
+            rate = math.degrees(self.SLEW_G * G_MPS2 / max(self.tas_kt * KT_TO_MPS, 1.0))
+            self._flown += max(-rate * dt, min(rate * dt, want - self._flown))
+            self.att = (self._flown, self.att[1])
+        super()._pitch_attitude(dt)
+
+
+class SlewLate(LateEcho, SlewLimit):
+    """``SlewLimit`` with ArduPlane's echo: 5 Hz, ``LAG`` seconds old."""
+
+
+def dive(database, standin, pitch=-26.0, tas=150.0):
+    f = Flight(database, standin=standin, alt=9000.0, tas=tas)
+    v = tas * KT_TO_MPS
+    f.il.pitch_cmd = pitch
+    f.il.vs_fpm = v * math.tan(math.radians(pitch)) / FT_TO_M * 60.0
+    f.write_sensors()
+    f.write_sensors()
+    return f
+
+
+@pytest.mark.parametrize("echo", ("10hz", "5hz", "5hz_late"))
+def test_lvl_on_a_slewing_provider_winds_no_trim(database, echo):
+    """AERO on AER-9216: a provider that slews toward the command from the
+    airplane's pitch is not a limit. Read as one, LVL from 26 deg nose down
+    wound the trim to -15 deg and took 33 s to level with a 5 Hz echo; and
+    a stale echo at the engage read as a +15 deg clip."""
+    standin = SlewLimit if echo == "10hz" else SlewLate
+    SlewLate.LAG = 0.3 if echo == "5hz_late" else 0.0
+    f = dive(database, standin)
+    f.press("LVL")
+    t0, level = f.il.t, None
+    for _ in range(300):
+        f.step()
+        if level is None and abs(f.il.vs_fpm) < 200.0:
+            level = f.il.t - t0
+    assert f.r("APENG") is True, (f.r("APMSG"), f.gc.status["air"])
+    assert level is not None and level < 15.0, level
+    assert abs(f.gc.vlaw[2]) < 1.0, f.gc.vlaw[2]
+
+
+def test_a_slew_into_a_limit_is_still_a_clip_at_5_hz(database):
+    """AERO's Q1: ATTBOUND1's 0.2 g slew into a pitch limit, echoed at 5 Hz.
+    The limit is still back-calculated: VS 0 after the climb stops promptly."""
+    SlewLate.LAG = 0.0
+    standin = type("SlewInto4", (SlewLate,), {"SLEW_G": 0.2, "LIMIT": 4.0})
+    f = Flight(database, standin=standin, alt=5000.0, tas=110.0)
+    f.set("ALTSEL", 9900)
+    f.engage()
+    f.set("VSSEL", 1500)
+    f.step(30.0)
+    assert f.gc.status["clips"]
+    f.set("VSSEL", 0)
+    start = f.il.alt_ft
+    f.until(lambda: f.il.vs_fpm < 100.0, 7.0, "the climb stopped")
+    top = max(f.il.alt_ft for _ in range(100) if f.step() or True)
+    assert top - start < 60.0, top - start

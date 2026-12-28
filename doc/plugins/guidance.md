@@ -482,8 +482,10 @@ sections 3 and 4). In `laws.py`, `monitor.py` and `computer.py`:
   that drives further into it and stay free the other way. The inner
   loop's limit is seen on `ILPITCH`, the command as flown: a pitch past
   every command sent in the last 1 s (a provider's echo may be that old),
-  held on two cycles running and not closing, is a clip (a closing gap is
-  the provider slewing toward the command, and moves no trim), the trim is back-calculated to it, and
+  held over 0.3 s with `ILPITCH` closing on the commands at under
+  0.5 deg/s, is a clip. A closing gap is the provider slewing toward the
+  command, and moves no trim; nor does `ILPITCH` in the first 1 s after
+  the engagement's first command. the trim is back-calculated to it, and
   the clip is logged once ("the inner loop clips the pitch command by
   -2.1 deg"). So the law leaves a limit as soon as it asks less: VS 0 after
   a climb against a 4 deg clip stops in 4 s and 29 ft, where the trim wound
@@ -512,7 +514,8 @@ sections 3 and 4). In `laws.py`, `monitor.py` and `computer.py`:
   else `ANORM` integrated (`g cos(pitch) (n cos(bank) - cos(pitch))`),
   lagged 1 s as the VSI lags. Disagreeing by more than 300 fpm, plus
   0.02 g of accelerometer bias over the window, plus 1 s of the
-  reference's rate, for 1 s is an `AUTO` disconnect, "Air data lost". A
+  reference's rate at each end of the window, for 1 s is an `AUTO`
+  disconnect, "Air data lost". A
   blocked static port freezes `ALT` and reads `VS` 0, flagged good, and our
   law would chase it to the pitch clamp. A change of angle of attack (flap,
   speed) moves neither vertical speed, so it is never a loss. With neither
