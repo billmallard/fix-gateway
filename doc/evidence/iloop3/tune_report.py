@@ -55,12 +55,16 @@ def table(r):
     rep = r.get("report") or {}
     if rep:
         st = rep.get("pitch_step", {})
-        out += ["", "- The pitch step on the fit: in to 5%% in %s s, 90%% in %s s, %s%% over; share %s." % (
+        out += ["", "- The pitch step on the fit: in to 5%% in %s s, 90%% in %s s, %s%% over; share %s%s." % (
             g(st.get("settle_s"), "%.2f"), g(st.get("rise90_s"), "%.2f"),
-            g(100 * st.get("overshoot", 0), "%.1f"), g(st.get("share"), "%.3f")),
+            g(100 * st.get("overshoot", 0), "%.1f"), g(st.get("share"), "%.3f"),
+            "; **target not met**" if st.get("target_met") is False else ""),
             "- The loop's delay %s s; gain margin %s at V_ref and %s at Vno." % (
             g(rep.get("loop_delay_s"), "%.3f"), g(rep.get("gain_margin_v_ref"), "%.2f"),
             g(rep.get("gain_margin_fast"), "%.2f")),
+            "- More delay the loop takes at Vno before it goes unstable: %s s on the schedule, "
+            "%s s at the clamp's end." % (g(rep.get("delay_margin_fast_s"), "%.3f"),
+                                          g(rep.get("delay_margin_fast_at_s_max_s"), "%.3f")),
             "- The clamp on s: %s from the margin, %s needed at the lowest speed%s." % (
             g(rep.get("s_max_from_margin"), "%.2f"), g(rep.get("s_needed_at_v_low"), "%.2f"),
             ": **short**" if rep.get("clamp_short") else "")]

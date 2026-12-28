@@ -162,6 +162,26 @@ below disagree with this one, this one holds.
   - **The second airframe is JSBSim's `c172p`**, not `c172x`. `c172x`'s elevator actuator models
     a 0.05 rad (2.9 deg) hysteresis, so a 0.03 input moved nothing. JSBSim is LGPL-2.1-or-later and
     joins the `sim` extra for the tests; fixgw never imports it.
+- **AERO's review (AER-9287, pass) corrects the record in two places:**
+  - **The clamp on `s` keeps half a gain margin that is really a delay margin.** Above the short
+    period the rate feedback holds the loop's phase near -90 deg, so without delay there would be
+    no gain margin at all; the 5.8 at Vno on X-Plane's SR22 exists only because of the 0.03 s loop
+    delay. At the clamp's end at Vno (a pitot reading low there) the loop goes unstable with 27 ms
+    more delay than modelled; on the schedule, with 116 ms. The record's `report` now gives both
+    (`delay_margin_fast_s`, `delay_margin_fast_at_s_max_s`), and says when the pitch target was not
+    met. That is enough for X-Plane, where the fit measures the box's whole round trip to a 20 ms
+    grid. **It is not enough for any other host or a real servo:** before these gains fly one,
+    `set_gains` must set the clamp with a delay-margin floor (AERO proposes at least 50 ms), and
+    ILOOP4/6 sizes it to the servo. On the c172 the elevator at Vy came out 42% off the schedule,
+    and this margin moves one for one with it. A softer pitch share (0.6) would clear the clamp's
+    shortfall at a cost of 1.5 s to 95% and 8.7% overshoot; that is left for a later item.
+  - **`k_turn` leaves out the pitch damping.** `-M_alpha / (M_de n_alpha)` is the elevator for the
+    turn's extra angle of attack only. A steady turn also pitches at `q_turn`, and `M_q q_turn` needs
+    elevator too: about 40% of the turn's elevator on t3's fits. The fitted `M_q` lumps in
+    `M_alphadot`, which a steady turn does not see, so AERO estimates `k_turn` supplies 60 to 75% of
+    what a turn needs, and `de_I` carries the rest, erring to a sink on the roll-in. The model test
+    of `k_turn` checks the same formula, so it cannot see this. Adding the damping term is a later
+    item.
 - **The fit, against a model whose coefficients are known** (ATTSIM1's SR22 from its surfaces,
   `tests/ilbox/test_tune.py`): the roll mode comes out within 5%, and `M_de` and `M_alpha` within
   10%. `Z_alpha`, which sets `k_turn`, comes out within 15%, and the VSI's lag within 10%. `M_q`
@@ -328,7 +348,8 @@ wind, 8,000 ft, 145 KTAS, 3,400 lb), and ILOOP2 tunes them (section 7).
      ILOOP2 tests both cases.
    - `s = (V_ref / IAS)^2` scales with dynamic pressure, with `V_ref` in KIAS (125 KIAS for the
      SR22's cruise). Its clamp comes from the airframe, not a fixed 0.5 to 2: the upper end is at most
-     half the pitch loop's gain margin at the fastest speed flown (6 dB), measured by ILOOP3 (AERO 10).
+     half the pitch loop's gain margin at the fastest speed flown (6 dB) (AERO 10). ILOOP3 computes it from the
+     fit, extrapolated to Vno by dynamic pressure; it does not measure it (see "As built (ILOOP3)").
      A pitot reading low over-gains the loop, so ILOOP2 shows the loop stable at each end of the
      clamp across the speed range. Where it is not, the clamp narrows or the schedule moves to a
      cross-checked TAS (S&C 5).

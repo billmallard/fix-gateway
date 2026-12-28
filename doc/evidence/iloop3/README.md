@@ -50,6 +50,9 @@ held for each flight. In every run the hardware throttle axis read 1.0, so the t
   - The pitch loop it set, on the fit: within 5% of a step in 0.89 s, with 4.8% overshoot.
   - Gain margin 5.7 at the reference speed and 5.8 at Vno. Half of it at Vno allows `s` up to
     1.57, against 2.08 needed at 90 KIAS: the clamp is short (`doc/own_inner_loop.md`).
+  - That gain margin is really a delay margin (AERO's review, AER-9287). At Vno the loop takes
+    116 ms more delay than modelled on the schedule, and 27 ms at the clamp's end. That is enough
+    on X-Plane, and not for another host or a servo (`doc/own_inner_loop.md`, "As built (ILOOP3)").
 - **The schedule** held at Vy, against dynamic pressure: the elevator 0.89, the pitch stiffness
   1.11, the aileron 1.02.
 - **Each input** drew enough response on its first try at the reference speed: 0.03 of travel in

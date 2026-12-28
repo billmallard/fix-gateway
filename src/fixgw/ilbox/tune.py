@@ -387,11 +387,12 @@ def pitch_gains(fit, delay_s=0.0, settle_s=PITCH_SETTLE_S, ti_s=PITCH_TI_S):
         k_q = max((2.0 * PITCH_ZETA * w + m_q) / m_d, 0.0)
         fig = step_figures(*pitch_step(fit, k_t, k_q, k_t / ti_s, 1.0, delay_s))
         fig["share"] = float(f)
-        if fig["settle_s"] <= settle_s and fig["overshoot"] <= PITCH_BAND:
+        fig["target_met"] = fig["settle_s"] <= settle_s and fig["overshoot"] <= PITCH_BAND
+        if fig["target_met"]:
             return k_t, k_q, k_t / ti_s, fig
         if best is None or fig["settle_s"] < best[3]["settle_s"]:
             best = (k_t, k_q, k_t / ti_s, fig)
-    return best
+    return best             # the closest it came; the record says the target was not met
 
 
 def roll_gains(fit, settle_s=ROLL_SETTLE_S, zeta=ROLL_ZETA, ti_s=ROLL_TI_S):
@@ -439,6 +440,29 @@ def loop_margin(fit, k_t, k_q, k_ti, s=1.0, delay_s=0.0):
             mag = abs(L[i - 1]) + f * (abs(L[i]) - abs(L[i - 1]))
             return 1.0 / mag, float(w[i - 1] + f * (w[i] - w[i - 1]))
     return math.inf, math.nan
+
+
+def delay_margin(fit, k_t, k_q, k_ti, s=1.0, delay_s=0.0):
+    """How much more delay than ``delay_s`` the pitch loop takes before it
+    goes unstable: the phase margin over the gain-crossover frequency, s.
+    In this loop the rate feedback holds the phase near -90 deg above the
+    short period, so the gain margin exists only because of the delay, and
+    this is the margin that matters (AERO on #829)."""
+    m_a, m_q, m_d, z_a = fit["m_alpha"], fit["m_q"], fit["m_de"], fit["z_alpha"]
+    w = np.logspace(-1, 3, 6000)
+    jw = 1j * w
+    q_de = m_d * (jw + z_a) / ((jw + z_a) * (jw - m_q) - m_a)
+    L = s * ((k_t + k_ti / jw) * q_de / jw + k_q * q_de) * np.exp(-jw * delay_s)
+    mag = np.abs(L)
+    over = np.where(mag >= 1.0)[0]
+    if not over.size:
+        return math.inf
+    i = over[-1]                    # the last crossing of 1, from above
+    if i + 1 >= w.size:
+        return 0.0
+    ph = float(np.angle(L[i]))      # wrapped to (-pi, pi]
+    pm = ph + math.pi if ph < 0 else ph - math.pi
+    return max(pm, 0.0) / float(w[i])
 
 
 def closed_poles(fit, k_t, k_q, k_ti, s=1.0):
@@ -490,6 +514,10 @@ def set_gains(fit1, roll1, v_low_kias, v_fast_kias, fit2=None, roll2=None, step_
     report = {"loop_delay_s": delay, "pitch_step": step,
               "gain_margin_v_ref": loop_margin(fit1, k_t, k_q, k_ti, 1.0, delay)[0],
               "gain_margin_fast": gm_fast,
+              # More delay than modelled that the loop takes at Vno, on the
+              # schedule and at the clamp's end (a pitot reading low there).
+              "delay_margin_fast_s": delay_margin(fast, k_t, k_q, k_ti, s_fast, delay),
+              "delay_margin_fast_at_s_max_s": delay_margin(fast, k_t, k_q, k_ti, max(s_max, 1.0), delay),
               "phase_crossover_rad_s": w180, "s_max_from_margin": s_max_gm,
               "s_needed_at_v_low": s_need, "clamp_short": s_max_gm < s_need,
               "pitch_at_v_ref": _poles(closed_poles(fit1, k_t, k_q, k_ti)),

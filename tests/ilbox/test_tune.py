@@ -31,7 +31,10 @@ from tests.standin_inner_loop import G_MPS2, KT_TO_MPS
 
 
 def truth_at(tas_kt):
-    """The SR22 model's own coefficients at ``tas_kt``, in the fit's terms."""
+    """The SR22 model's own coefficients at ``tas_kt``, in the fit's terms.
+    ``k_turn`` here is the same stiffness-only formula as ``tune.turn_gain``,
+    so it checks the fit, not what a turn needs: the pitch damping's share
+    is left out of both (AERO on #829)."""
     v = tas_kt * KT_TO_MPS
     w, u = (v / V0) ** 2, v / V0
     z_alpha = G_MPS2 * LIFT_K * v           # dgamma/dt per radian of alpha, wings level
@@ -316,3 +319,19 @@ def test_an_airframe_rolling_off_hands_off_still_tunes():
     roll = [row for row in seq.trace if row[1] in ("settle", "roll at v_ref")]
     assert max(abs(row[3]) for row in roll) < 15.0
     assert dict(seq.result["phases"])["pitch at v_ref"] < 10.0
+
+
+def test_the_delay_margin_is_the_extra_delay_that_makes_the_loop_marginal():
+    """AERO on #829: at the clamp's end at Vno the gain margin is a delay
+    margin. Adding the reported extra delay leaves the loop at a gain
+    margin of 1."""
+    r = sr22_tuned()
+    p, rep = r["params"], r["report"]
+    f = r["fits"]["pitch_v_ref"]
+    fast = tune.at_speed(f, SR22_V_FAST, f["tas_kt"] * SR22_V_FAST / p["v_ref_kias"])
+    extra = rep["delay_margin_fast_at_s_max_s"]
+    assert 0.0 < extra < rep["delay_margin_fast_s"]
+    gm, _w = tune.loop_margin(fast, p["k_t"], p["k_q"], p["k_ti"], p["s_max"],
+                              rep["loop_delay_s"] + extra)
+    assert gm == pytest.approx(1.0, abs=0.08)
+    assert rep["pitch_step"]["target_met"] is True
