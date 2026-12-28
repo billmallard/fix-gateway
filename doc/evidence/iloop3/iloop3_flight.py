@@ -60,6 +60,31 @@ BOX_READY_S = 60.0
 PORTS = iloop2_flight.PORTS
 
 
+def trim(a, tries=3):
+    """The attitude side holds the airplane level on X-Plane's servos for
+    ``TRIM_S`` without a break, so X-Plane's electric trim runs; then lets
+    go. An LVL pressed at the air start's hand-over can be released "Air
+    data lost" a few seconds in (AIRLAG1): then it is pressed again, on an
+    airplane by then flying steadier."""
+    for n in range(1, tries + 1):
+        a.lvl()
+        if a.bus.get("APVERT") != "ALT":
+            a.press("ALT")
+        end, held = time.time() + TRIM_S, True
+        while time.time() < end:
+            a.v()
+            if a.bus.get("APENG") != "True":
+                held = False
+                break
+            time.sleep(0.2)
+        a.record("trim", attempt=n, held=held, apmsg=a.bus.get("APMSG"))
+        if held:
+            a.disconnect("trimmed", "DISC")
+            return n
+        a.log("trim: let go (%s); again" % a.bus.get("APMSG"))
+    raise Abort("the attitude side could not hold the airplane for %.0f s" % TRIM_S)
+
+
 class CoreSide(Side):
     """The core side, which takes the airplane from the attitude side with no
     gap: its LVL engages the box while X-Plane's servos still fly, the box
@@ -156,9 +181,7 @@ def main():
     try:
         # 1. Trim, on X-Plane's servos.
         A.preflight()
-        A.lvl()
-        A.alt_hold(TRIM_S)
-        A.disconnect("trimmed", "DISC")
+        result["trim_attempts"] = trim(A)
         # 2. Tune, from no gains, through X-Plane's servo entry.
         A.tag("tune")
         A.log("tune: starting")
