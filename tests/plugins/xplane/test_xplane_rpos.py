@@ -248,3 +248,36 @@ def test_the_request_is_resent_and_cancelled_at_stop():
         t.join(2.0)
         t.close()
         xp.stop()
+
+
+def test_a_sim_that_comes_up_late_is_not_warned_about(caplog):
+    # On the bench (2026-12-28) the gateway asked for RPOS 50 s before X-Plane
+    # came up, and the sim's first packet drew "no RPOS position for 50 s".
+    xp = plugin({"rpos_hz": 20})
+    xp._rpos_since = 0.0                # requested at start, sim not up
+    sent = []
+    xp.send_rpos = sent.append
+    with caplog.at_level(logging.WARNING, logger="test.xplane"):
+        xp.heard(50.0)                  # the sim's first packet
+        xp.check_rpos(50.0)
+        xp.heard(51.0)
+        xp.check_rpos(51.0)
+    assert quiet_warnings(caplog) == []
+    assert sent == [20]                 # asked again the moment the sim is up
+    with caplog.at_level(logging.WARNING, logger="test.xplane"):
+        xp.heard(51.8)                  # still talking, RPOS still silent
+        xp.heard(52.5)
+        xp.check_rpos(52.5)
+    assert len(quiet_warnings(caplog)) == 1
+
+
+def test_a_sim_back_after_a_gap_is_asked_again():
+    xp = plugin({"rpos_hz": 20})
+    xp._rpos_since = 0.0
+    sent = []
+    xp.send_rpos = sent.append
+    xp.heard(1.0)
+    xp.heard(1.5)                       # steady stream: no re-request
+    xp.heard(10.0)                      # back after 8.5 s of silence
+    assert sent == [20, 20]
+    assert xp._rpos_since == 10.0
