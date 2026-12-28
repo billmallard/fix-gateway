@@ -97,8 +97,11 @@ CLIP_TOL_DEG = 0.1
 # A clip is a limit, and the trim is back-calculated to it, only when it has
 # held over CLIP_HELD_S with ILPITCH moving toward the commands at less than
 # CLIP_CLOSING_DPS: otherwise the inner loop is slewing toward the command.
-# The span covers a fresh echo at 5 Hz (AERO on #801, AER-9216).
-CLIP_HELD_S = 0.3
+# The span covers a fresh echo at 5 Hz with one echo lost, or at 2 Hz: ArduPlane
+# re-writes its last NAV_CONTROLLER_OUTPUT, so a lost one holds ILPITCH 0.4 s
+# (AERO on #801, AER-9216 and AER-9219: at 0.3 s, 1 echo in 3 lost took LVL
+# from 26 deg to 27 s and wound the trim 12 deg).
+CLIP_HELD_S = 0.5
 CLIP_CLOSING_DPS = 0.5
 # The ALT entry clamp (own_inner_loop step 1, AERO 8): it ends this close.
 ENTRY_DONE_FT = ALT_ROUND_FT

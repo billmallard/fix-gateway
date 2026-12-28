@@ -482,7 +482,7 @@ sections 3 and 4). In `laws.py`, `monitor.py` and `computer.py`:
   that drives further into it and stay free the other way. The inner
   loop's limit is seen on `ILPITCH`, the command as flown: a pitch past
   every command sent in the last 1 s (a provider's echo may be that old),
-  held over 0.3 s with `ILPITCH` closing on the commands at under
+  held over 0.5 s with `ILPITCH` closing on the commands at under
   0.5 deg/s, is a clip. A closing gap is the provider slewing toward the
   command, and moves no trim; nor does `ILPITCH` in the first 1 s after
   the engagement's first command. the trim is back-calculated to it, and

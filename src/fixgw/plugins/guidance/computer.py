@@ -1789,8 +1789,9 @@ class Guidance(Adapter):
         loop is slewing toward the command (its recovery starts at the
         airplane's pitch), and the trim is not moved; the rate wanted still
         stops going further into it (``_clipped_way``). Judged on
-        ``ILPITCH``'s own motion over a span that holds a fresh 5 Hz echo,
-        because an echo unchanged between cycles reads as held. Back-
+        ``ILPITCH``'s own motion over a span that holds a fresh echo at 5 Hz
+        with one lost, because an echo unchanged between cycles reads as
+        held. Back-
         calculated to a slew, LVL from 26 deg nose down on ILOOP2's core
         wound the trim toward the dive and took 24 s to level, and 33 s with
         a 5 Hz echo (AERO, AER-9216). ``ILPITCH`` is not judged for

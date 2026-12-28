@@ -420,12 +420,12 @@ wanted, slewed, as `ref`), its lead and the error from its lagged path, not step
   command a provider may fly) is the provider's clip, and the trim is back-calculated to it at once.
   The window is that long because ArduPlane's echo comes at 5 Hz and up to 1 s old: judged against
   the last two commands, an echo 0.3 s late read as a clip and the law limit-cycled (AERO on #801).
-  Only a limit moves the trim. A clip is one when it has held over 0.3 s, with `ILPITCH` itself
+  Only a limit moves the trim. A clip is one when it has held over 0.5 s, with `ILPITCH` itself
   moving toward the commands at less than 0.5 deg/s. Otherwise the provider is slewing toward the
   command, as ILOOP2's core does in its recovery from the airplane's pitch, or ATTBOUND1's 0.2 g slew.
   There the trim is not moved, and the rate wanted only stops going further in. The rule is judged
-  on `ILPITCH`'s own motion over a span that holds a fresh 5 Hz echo, because an echo unchanged
-  between cycles reads as held. `ILPITCH` is not judged for 1 s after an engagement's first command,
+  on `ILPITCH`'s own motion over a span that holds a fresh echo at 5 Hz with one lost, or at 2 Hz,
+  because an echo unchanged between cycles reads as held. `ILPITCH` is not judged for 1 s after an engagement's first command,
   since until then it may be the provider's pre-engage value. Back-calculated to a slew, LVL from
   26 deg nose down wound the trim toward the dive: 24 s to level on ILOOP2's core, and 33 s with a
   5 Hz echo (AERO, AER-9216), against 10 s now.

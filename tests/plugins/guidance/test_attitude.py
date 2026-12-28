@@ -747,9 +747,14 @@ def test_a_provider_clip_winds_nothing_and_the_law_leaves_it_at_once(database, c
     f.set("ALTSEL", 9900)
     f.engage()
     f.set("VSSEL", 1500)                # about 7.7 deg: past the clip
-    f.step(30.0)
+    f.step(25.0)
+    n = len(f.cmds)
+    f.step(5.0)
     assert f.r("ILPITCH") == 4.0
-    assert pairs(f)[-1][0] < 4.0 + 0.5, pairs(f)[-1]
+    # The command over the limit, over the last 5 s: a sawtooth as each
+    # clip re-arms (AERO on AER-9219), not a wind-up.
+    over = [v - 4.0 for k, v, _t in f.cmds[n:] if k == "ILPCMD"]
+    assert sum(over) / len(over) < 0.75 and max(over) < 1.5, (sum(over) / len(over), max(over))
     assert "the inner loop clips the pitch command" in caplog.text
     f.set("VSSEL", 0)
     start, t0 = f.il.alt_ft, f.il.t
@@ -923,16 +928,18 @@ class LateEcho(AttitudeFlown):
     5 Hz, ``LAG`` seconds old, with no limit at all (AERO on #801)."""
 
     LAG = 0.3
+    DROP = 0                # every DROP-th echo lost, the last one kept (0: none)
 
     def publish(self):
         super().publish()
         if not hasattr(self, "_hist"):
-            self._hist, self._next, self._echo = collections.deque(), 0.0, None
+            self._hist, self._next, self._echo, self._n = collections.deque(), 0.0, None, 0
         self._hist.append((self.t, self.att_cmd[0] if self.engaged else 0.0))
         if self.t >= self._next:
             self._next = self.t + 0.2
+            self._n += 1
             old = [p for (t, p) in self._hist if t <= self.t - self.LAG]
-            if old:
+            if old and not (self.DROP and self._n % self.DROP == 0):
                 self._echo = old[-1]
         if self._echo is not None and self.engaged:
             self.parent.db_write("ILPITCH", round(self._echo, 2))
@@ -1048,7 +1055,7 @@ def dive(database, standin, pitch=-26.0, tas=150.0):
     return f
 
 
-@pytest.mark.parametrize("echo", ("10hz", "5hz", "5hz_late"))
+@pytest.mark.parametrize("echo", ("10hz", "5hz", "5hz_late", "5hz_lost"))
 def test_lvl_on_a_slewing_provider_winds_no_trim(database, echo):
     """AERO on AER-9216: a provider that slews toward the command from the
     airplane's pitch is not a limit. Read as one, LVL from 26 deg nose down
@@ -1056,6 +1063,7 @@ def test_lvl_on_a_slewing_provider_winds_no_trim(database, echo):
     a stale echo at the engage read as a +15 deg clip."""
     standin = SlewLimit if echo == "10hz" else SlewLate
     SlewLate.LAG = 0.3 if echo == "5hz_late" else 0.0
+    SlewLate.DROP = 3 if echo == "5hz_lost" else 0
     f = dive(database, standin)
     f.press("LVL")
     t0, level = f.il.t, None
@@ -1071,7 +1079,7 @@ def test_lvl_on_a_slewing_provider_winds_no_trim(database, echo):
 def test_a_slew_into_a_limit_is_still_a_clip_at_5_hz(database):
     """AERO's Q1: ATTBOUND1's 0.2 g slew into a pitch limit, echoed at 5 Hz.
     The limit is still back-calculated: VS 0 after the climb stops promptly."""
-    SlewLate.LAG = 0.0
+    SlewLate.LAG, SlewLate.DROP = 0.0, 0
     standin = type("SlewInto4", (SlewLate,), {"SLEW_G": 0.2, "LIMIT": 4.0})
     f = Flight(database, standin=standin, alt=5000.0, tas=110.0)
     f.set("ALTSEL", 9900)
