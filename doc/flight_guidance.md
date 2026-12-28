@@ -1340,8 +1340,11 @@ bounds are owed to it (BACKLOG ILBOUND1), and before ILOOP6 they belong in the c
    - *Rate.* The vertical speed more than 1,000 fpm from what the held `VS` target asks for 10 s:
      "Rate far from target". What it asks is its rate, or less within reach of its limit
      (`|limit - h| / 5 s`, `doc/own_inner_loop.md` step 1), so levelling at the limit is not a
-     rate error. It closes the case of a `VS` toward a distant `ALTSEL`. **The 10 s does not run
-     while the error closes at 100 fpm/s (0.05 g) or faster**, and what the target asks is no more
+     rate error. It closes the case of a `VS` toward a distant `ALTSEL`. **The 10 s is paused, not
+     reset, while the error closes at 100 fpm/s (0.05 g) or faster**, and resets only once the
+     rate is back inside 1,000 fpm (reset while closing, a rate swinging at 0.1 g around -2,500 fpm
+     against VS -500 closed for part of each swing and was never released; paused, it is released
+     after 14.3 s: Safety and Compliance on AER-9203), and what the target asks is no more
      than the pitch limits can fly at the provider's TAS. Once ATTLAW2 lifted `rate_to_fly`'s 1,000
      fpm cap, VS 0 to 4,000 at 110 KTAS (21 s at the law's 0.1 g, about 2,950 fpm at +15 deg) was
      released after 10 s while the law flew it correctly. Timing from the target's change instead

@@ -459,9 +459,10 @@ class Bounds:
     - **Rate.** The vertical speed ``RATE_OFF_FPM`` from what the held
       ``VS`` target asks for ``RATE_OFF_S``: its rate, or less near its
       limit, as a target-level provider flies it, and no more than the
-      pitch limits fly at this TAS: ``RATE_FAR``. Not timed while the
-      error closes at ``RATE_CLOSING_FPM_S`` or faster, so a law flying a
-      large change at 0.1 g is not released on the way.
+      pitch limits fly at this TAS: ``RATE_FAR``. The time is paused, not
+      reset, while the error closes at ``RATE_CLOSING_FPM_S`` or faster, so a
+      law flying a large change at 0.1 g is not released on the way, and a
+      rate swinging far off the target still is.
     - **Lateral.** Banked more than ``AWAY_BANK_DEG`` away from the held
       ``HDG`` or ``TRK`` target for ``AWAY_S``, the error from it having
       grown by more than ``AWAY_GROW_DEG`` over that time:
@@ -502,7 +503,8 @@ class Bounds:
         self.at = now
         self.vert = None            # the vertical target last judged
         self.vert_judged = now      # when the altitude bound judges it from
-        self.rate_off = None        # since when the rate is far from the target
+        self.rate_off = None        # s timed far from the target, not closing
+        self.rate_last = None       # the last cycle that was timed
         self.rate_hist = collections.deque()    # (time, rate error) over RATE_CLOSING_S
         self.band_held = False      # the recovery's rates, held until the slew arrives
         self.slewing = False        # the last pitch command was rate-clipped
@@ -535,7 +537,7 @@ class Bounds:
 
     def _rate(self, vert, own, now):
         if vert is None or vert.verb != "VS" or own.alt is None or own.vs is None:
-            self.rate_off = None
+            self.rate_off = self.rate_last = None
             self.rate_hist.clear()
             return ""
         rate, limit = vert.values
@@ -558,15 +560,22 @@ class Bounds:
         t0, e0 = hist[0]
         closing = (e0 - err) / (now - t0) if now - t0 >= RATE_CLOSING_S - 1e-6 else None
         # Closing on the target as a law flies a large change (VS 0 to 4,000
-        # at 0.1 g takes 21 s) is not timed; a rate that stays off, or goes
-        # further off, is, from its first second. Timing from the target's
-        # change instead released a wrong law in LVL 2.6 s later.
-        if err <= RATE_OFF_FPM or (closing is not None and closing >= RATE_CLOSING_FPM_S):
-            self.rate_off = None
+        # at 0.1 g takes 21 s) pauses the 10 s; it resets only once the rate
+        # is back inside. Reset while closing, a rate oscillating far off the
+        # target closed for part of each swing and was never released (S&C on
+        # AER-9203). A rate that stays off, or goes further off, is timed from
+        # its first second: timing from the target's change released a wrong
+        # law in LVL 2.6 s later.
+        if err <= RATE_OFF_FPM:
+            self.rate_off = self.rate_last = None
             return ""
         if self.rate_off is None:
-            self.rate_off = now
-        return RATE_FAR if now - self.rate_off >= RATE_OFF_S else ""
+            self.rate_off = 0.0
+        elif self.rate_last is not None:
+            self.rate_off += now - self.rate_last
+        timed = closing is None or closing < RATE_CLOSING_FPM_S
+        self.rate_last = now if timed else None
+        return RATE_FAR if self.rate_off >= RATE_OFF_S - 1e-6 else ""
 
     def _lateral(self, lat, own, now):
         if lat is None or lat.verb not in ("HDG", "TRK") or own.bank is None:

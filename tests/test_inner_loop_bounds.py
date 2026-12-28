@@ -155,6 +155,18 @@ def test_a_large_change_flown_closing_is_not_timed():
     assert t == pytest.approx(SETTLED + 10.1, abs=0.15)
 
 
+def test_a_rate_swinging_far_off_is_released_closing_only_pauses_the_time():
+    """S&C on AER-9203: -2,500 +/- 300 fpm against VS -500, swinging at
+    0.1 g. It closes for part of each swing; reset there, the 10 s never
+    ran out. Paused there, it does."""
+    w = 193.0 / 300.0                       # rad/s: a 300 fpm swing at 0.1 g
+    b = flying_far()
+    out, t = fly(b, 40.0, vert=FAR, t0=SETTLED,
+                 each=lambda t: own(alt=6000.0, vs=-2500.0 + 300.0 * math.sin(w * (t - SETTLED))))
+    assert out.why == RATE_FAR
+    assert SETTLED + 10.0 < t < SETTLED + 25.0, t
+
+
 def test_a_rate_going_further_off_is_timed_from_its_first_second():
     """LVL's VS 0 from -1,946 fpm with a law diving on: no grace for the
     target's change (Safety and Compliance, C2: arming it made LVL later)."""
