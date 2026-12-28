@@ -706,10 +706,7 @@ def test_the_tick_rate_and_send_rate_are_the_briefs():
 
 class CannotClimb(StandIn):
     """Takes every target and holds its altitude: the pitch-only rehearsal's
-    airplane, short of power. At attitude level the nose comes up as
-    commanded and the rate does not move at all, with no speed to bleed:
-    to the provider's own air-data check (9.11) that is a frozen static
-    port, and it lets go."""
+    airplane, short of power."""
 
     n = 0
 
@@ -735,11 +732,11 @@ def test_a_mistrack_is_said_once_not_on_every_wobble_of_its_number(flight, caplo
         f.step(40.0)
     said = [r.getMessage() for r in caplog.records if "mistrack" in r.getMessage()]
     if level == inner_loop.ATTITUDE:
-        # The nose up with no climb is air data lost to the provider (9.11),
-        # which lets go before the VS window's 15 s.
-        gone = [r.getMessage() for r in caplog.records if "disconnected" in r.getMessage()]
-        assert said == [] and gone == ["guidance: autopilot disconnected: Air data lost"]
-        return
+        # Its nose stops at 2 deg under a command that goes on up: the
+        # attitude row says so once (9.11 item 4), beside the rate's once.
+        row = [m for m in said if m.endswith("from its command")]
+        assert len(row) == 1, said
+        said = [m for m in said if m not in row]
     assert len(said) == 1 and said[0].startswith("guidance: VS mistrack: ")
     assert f.r("APENG") is True
 

@@ -91,16 +91,10 @@ def test_a_turn_the_wrong_way_with_the_right_command_raises_ap_mistrack(flight):
     assert not [m for m in f.gc.status["mistracks"] if "FD law" in m], f.gc.status["mistracks"]
     assert f.r("APENG") is True
 
-def test_a_vs_the_airplane_cannot_fly_raises_ap_mistrack(flight, level):
+def test_a_vs_the_airplane_cannot_fly_raises_ap_mistrack(flight):
     f = flight(standin=CannotClimb)
     f.engage()
     f.set("VSSEL", 700)             # in VS (D2), the rate follows VSSEL
-    if level == "attitude":
-        # Its nose comes up and the rate does not move: to the provider's
-        # air-data check (9.11) a frozen static port, an automatic disconnect.
-        f.until(lambda: not f.r("APENG"), 40.0, "released")
-        assert f.r("APMSG") == "Air data lost" and f.r("APDISCSRC") == "AUTO"
-        return
     f.until(lambda: f.r("APMISTRK"), 40.0, "AP MISTRACK")
     assert f.r("APMSG").startswith("VS mistrack")
     assert f.r("APENG") is True
