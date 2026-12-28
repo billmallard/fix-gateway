@@ -1,0 +1,12 @@
+2026-12-28 18:31:03,266 ilbox INFO ilbox: the core is built; simulators only; gains {"k_t": 0.13170515055611634, "k_q": 0.017752312908740905, "k_ti": 0.032926287639029085, "k_turn": 0.17240919447360442, "k_phi": 0.021629510782849044, "k_p": 0.0, "k_pi": 0.0004325902156569809, "v_ref_kias": 129.8613895933711, "s_min": 0.5382865877340901, "s_max": 1.573103355166779}
+2026-12-28 18:31:04,783 ilbox INFO ilbox: flying X-Plane at 10.110.10.167 through its servo entry, beside the gateway at 127.0.0.1:3492
+2026-12-28 18:32:04,784 ilbox INFO ilbox: X-Plane frames 2094; gap median 20 ms, p99 60, p99.9 80, most 120; 0 at or over 200 ms
+2026-12-28 18:33:04,797 ilbox INFO ilbox: X-Plane frames 4282; gap median 20 ms, p99 40, p99.9 80, most 120; 0 at or over 200 ms
+2026-12-28 18:34:04,797 ilbox INFO ilbox: X-Plane frames 6454; gap median 20 ms, p99 40, p99.9 60, most 120; 0 at or over 200 ms
+2026-12-28 18:35:04,800 ilbox INFO ilbox: X-Plane frames 8579; gap median 20 ms, p99 40, p99.9 60, most 120; 0 at or over 200 ms
+2026-12-28 18:36:04,818 ilbox INFO ilbox: X-Plane frames 10718; gap median 20 ms, p99 40, p99.9 60, most 120; 0 at or over 200 ms
+2026-12-28 18:37:04,828 ilbox INFO ilbox: X-Plane frames 12898; gap median 20 ms, p99 40, p99.9 60, most 120; 0 at or over 200 ms
+2026-12-28 18:38:04,849 ilbox INFO ilbox: X-Plane frames 14999; gap median 20 ms, p99 40, p99.9 60, most 120; 0 at or over 200 ms
+2026-12-28 18:39:04,853 ilbox INFO ilbox: X-Plane frames 17159; gap median 20 ms, p99 40, p99.9 60, most 120; 0 at or over 200 ms
+2026-12-28 18:40:04,858 ilbox INFO ilbox: X-Plane frames 19214; gap median 20 ms, p99 40, p99.9 60, most 120; 0 at or over 200 ms
+2026-12-28 18:40:47,615 ilbox INFO ilbox: X-Plane frames 20679; gap median 20 ms, p99 40, p99.9 60, most 120; 0 at or over 200 ms

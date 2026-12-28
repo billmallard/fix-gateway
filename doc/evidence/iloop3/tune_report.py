@@ -2,8 +2,8 @@
 """ILOOP3: a tune record (``python -m fixgw.ilbox --tune``) as a table, and
 its trace as a strip chart.
 
-    python tune_report.py RUN/tune.json > RUN/tune.md
-    python tune_report.py RUN/tune.json --png RUN/tune.png
+    python tune_report.py RUN/tune.json.gz > RUN/tune.md
+    python tune_report.py RUN/tune.json.gz --png RUN/tune.png
 
 The table: the phases and their times, each input (its amplitude, the peak
 rate it drew, whether it was fitted), each fit's coefficients and r-squared,
@@ -12,6 +12,7 @@ margins, the clamp on ``s``, the closed loops at Vy). The chart: pitch, bank,
 the surfaces and IAS against time, the phases shaded.
 """
 import argparse
+import gzip
 import json
 
 FITS = (("pitch_v_ref", ("m_alpha", "m_q", "m_de", "z_alpha", "vsi_lag_s", "delay_s",
@@ -104,7 +105,7 @@ def main():
     ap.add_argument("record")
     ap.add_argument("--png")
     a = ap.parse_args()
-    r = json.load(open(a.record))
+    r = json.load((gzip.open if a.record.endswith(".gz") else open)(a.record, "rt"))
     if a.png:
         strips(r, a.png)
     else:

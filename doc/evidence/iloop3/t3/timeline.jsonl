@@ -1,0 +1,37 @@
+{"t": 0.7, "msg": "route", "fixes": ["RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS"], "start_at": "RZS"}
+{"t": 1.0, "msg": "preferences edited for this session: {'_snd_use_ip_42': '1', '_snd_ip_str_42': '10.110.10.241', '_snd_pt_str_42': '49032'}"}
+{"t": 30.5, "msg": "X-Plane flying after 30 s"}
+{"t": 56.7, "msg": "up to speed", "unpause_s": 18.8, "speed_s": 7.1}
+{"t": 57.5, "msg": "upset guard armed", "max_bank_deg": 60.0, "max_pitch_up_deg": 30.0, "max_pitch_down_deg": 25.0, "max_kias": 205.0}
+{"t": 57.5, "msg": "handed over: X-Plane autopilot off, throttle hold off, servo guard off", "data_out": "10.110.10.241:49032", "slot": 42, "data_rate_hz": 50}
+{"t": 57.5, "msg": "holding paused for the external controller", "hold_s": 600.0}
+{"t": 74.5, "msg": "released by the requester", "waited_s": 17.0}
+{"t": 75.0, "msg": "unpaused: the external controller is flying"}
+{"t": 105.5, "msg": "status", "ias": 114, "alt_ft": 7931, "hdg": 42, "trk": 54, "roll": 0.3, "vs_fpm": 17}
+{"t": 136.0, "msg": "status", "ias": 124, "alt_ft": 7931, "hdg": 43, "trk": 54, "roll": -0.2, "vs_fpm": 0}
+{"t": 166.5, "msg": "status", "ias": 128, "alt_ft": 7931, "hdg": 43, "trk": 54, "roll": -0.3, "vs_fpm": 0}
+{"t": 197.0, "msg": "status", "ias": 130, "alt_ft": 7943, "hdg": 50, "trk": 61, "roll": -0.1, "vs_fpm": 22}
+{"t": 227.4, "msg": "status", "ias": 101, "alt_ft": 8451, "hdg": 50, "trk": 61, "roll": -0.0, "vs_fpm": 569}
+{"t": 258.0, "msg": "status", "ias": 100, "alt_ft": 8675, "hdg": 50, "trk": 62, "roll": 1.1, "vs_fpm": 459}
+{"t": 288.4, "msg": "status", "ias": 103, "alt_ft": 8842, "hdg": 50, "trk": 62, "roll": 0.1, "vs_fpm": -569}
+{"t": 319.0, "msg": "status", "ias": 120, "alt_ft": 8771, "hdg": 51, "trk": 62, "roll": -0.2, "vs_fpm": 4}
+{"t": 349.5, "msg": "status", "ias": 143, "alt_ft": 8433, "hdg": 51, "trk": 62, "roll": -0.5, "vs_fpm": -993}
+{"t": 379.9, "msg": "status", "ias": 158, "alt_ft": 7925, "hdg": 51, "trk": 63, "roll": -0.7, "vs_fpm": -998}
+{"t": 410.5, "msg": "status", "ias": 148, "alt_ft": 7799, "hdg": 51, "trk": 62, "roll": -0.7, "vs_fpm": 17}
+{"t": 440.9, "msg": "status", "ias": 140, "alt_ft": 7800, "hdg": 51, "trk": 62, "roll": -0.5, "vs_fpm": 1}
+{"t": 471.3, "msg": "status", "ias": 137, "alt_ft": 7800, "hdg": 51, "trk": 62, "roll": -0.5, "vs_fpm": 1}
+{"t": 501.8, "msg": "status", "ias": 144, "alt_ft": 7621, "hdg": 51, "trk": 62, "roll": -0.5, "vs_fpm": -495}
+{"t": 532.3, "msg": "status", "ias": 150, "alt_ft": 7367, "hdg": 51, "trk": 62, "roll": -0.6, "vs_fpm": -498}
+{"t": 562.8, "msg": "status", "ias": 144, "alt_ft": 7300, "hdg": 51, "trk": 62, "roll": -0.6, "vs_fpm": 11}
+{"t": 593.2, "msg": "status", "ias": 130, "alt_ft": 7481, "hdg": 51, "trk": 62, "roll": -0.4, "vs_fpm": 483}
+{"t": 623.7, "msg": "status", "ias": 119, "alt_ft": 7729, "hdg": 50, "trk": 62, "roll": -0.2, "vs_fpm": 488}
+{"t": 654.4, "msg": "status", "ias": 111, "alt_ft": 7979, "hdg": 50, "trk": 62, "roll": -0.1, "vs_fpm": 491}
+{"t": 684.9, "msg": "status", "ias": 106, "alt_ft": 8232, "hdg": 50, "trk": 62, "roll": -0.1, "vs_fpm": 493}
+{"t": 715.3, "msg": "status", "ias": 115, "alt_ft": 8301, "hdg": 50, "trk": 62, "roll": -0.2, "vs_fpm": -13}
+{"t": 745.7, "msg": "status", "ias": 122, "alt_ft": 8301, "hdg": 106, "trk": 117, "roll": 4.8, "vs_fpm": -1}
+{"t": 776.1, "msg": "status", "ias": 126, "alt_ft": 8300, "hdg": 59, "trk": 70, "roll": -21.6, "vs_fpm": 0}
+{"t": 806.5, "msg": "status", "ias": 129, "alt_ft": 8300, "hdg": 21, "trk": 33, "roll": -1.3, "vs_fpm": 1}
+{"t": 837.0, "msg": "status", "ias": 129, "alt_ft": 8301, "hdg": 101, "trk": 113, "roll": 10.8, "vs_fpm": 16}
+{"t": 867.4, "msg": "status", "ias": 130, "alt_ft": 8300, "hdg": 111, "trk": 123, "roll": -0.3, "vs_fpm": 0}
+{"t": 887.4, "msg": "session end", "outcome": "cancelled", "reason": "cancelled by the requester"}
+{"t": 892.7, "msg": "preferences restored from snapshot"}
