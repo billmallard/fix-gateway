@@ -24,12 +24,15 @@ law's output, so they judge a wrong law at either level. Both are said once on `
   moved 0.3 deg or more against it over that second, and not before the rate away has first been
   under 300 fpm since the target was set.
 - **LVL's arrest**: from 500 fpm or more at the press, 200 fpm less than the worst since, within 4 s
-  of the bank coming under 30 deg.
+  of the bank coming under 30 deg, held so for 1 s. Held off while the pitch moves toward level
+  (0.3 deg over 1 s) and the rate no longer grows 150 fpm a second, but not past 7 s; an arrest that
+  grows back past the worst is judged again.
 
 ## On the model (ATTSIM1's fitted SR22)
 
 APMEAS1's script re-run with the caution in, `ac23_17c_loss_after.md` (APMEAS1's own table before it
-is `../apmeas1/ac23_17c_loss.md`). The caution comes at or a little before the "VSI 500" rows:
+is `../apmeas1/ac23_17c_loss.md`). **In calm air** the caution comes at or a little before the "VSI
+500" rows:
 
 | Case, -10 deg law | Caution | Loss from it, AC delay, 0.25 g | "VSI 500" row | Before APMON1 |
 |---|---|---|---|---|
@@ -43,17 +46,30 @@ is `../apmeas1/ac23_17c_loss.md`). The caution comes at or a little before the "
 
 The tests for each of these cases fail on clean `dev` (31cedbb7): "not within 4 s: AP MISTRACK".
 
-**Turbulence and the wrong laws, `sweep.md`** (`sweep.py`): 32 flights of 10 min in a first-order
-Dryden-like vertical gust through the model's lift, at four intensities (99th-percentile load 0.13
-to 0.46 g), ALT and VS at 145 KTAS and 95 KIAS. At the shipped values: **no trip in 320 min**.
-Without the pitch gate, 0 to 132 trips per 20 min cell, up to one every 9 s in moderate turbulence
-at 145 KTAS. 250 fpm with a 0.5 s hold would say each wrong law 0.4 s sooner and trips twice in the
-moderate cells. The gate changes no wrong law's time. A law within about 1 deg of the pitch that
-trimmed the case (VS -500 at -2 or -3 deg, trimmed at -2.5) is not caught, and need not be: it
-flies close to the target.
+**Turbulence and the wrong laws, `sweep.md`** (`sweep.py`): 32 flights of 10 min in MIL-F-8785C's
+second-order vertical gust (`test_divergence.Turbulent`, after AERO's review: the first-order form
+first used under-priced the 1 s change by about 20%) through the model's lift. Four cells by sigma
+and scale: 0.77 and 1.54 m/s over 152 m (low altitude, 0.1 x W20 at 15 and 30 kt), 1.5 and 3.0 m/s
+over 533 m. By peak load (0.15 to 0.63 g at the 99th percentile) that is **light to low-moderate**,
+not moderate. ALT and VS at 145 KTAS and 95 KIAS. At the shipped values: **no trip in 320 min**.
+Without the pitch gate, 3 to 169 trips per 20 min cell, up to one every 7 s. 250 fpm with a 0.5 s
+hold would say each calm-air wrong law 0.4 s sooner and trips 6 times. A pause in place of a reset
+of the holds (at 0ae750ce, since removed) moved no time, calm or turbulent. A law within about 1 deg
+of the pitch that trimmed the case is not caught, and need not be: it flies close to the target.
 
-**Nuisance cases flown in the tests**, none raising it: moderate turbulence in ALT and in VS (300 s
-each); VS -500 to -1,500 to -300 to 0 to -800 at both speeds; captures from 1,000 fpm down and up; ALT
+**A wrong law in turbulence** (`sweep.md`'s last table; `turbulence_loss.md`, Safety and
+Compliance's probe). Out of ALT the -10 deg law was said at 2.0 to 11.8 s across six seeds a level
+(medians 4.2 to 8.0 s). A gust can hold the airplane up against the law, and nothing diverges on
+the sensors until it lets go; in the two late seeds traced the caution came within about a second of
+the sink starting to grow. The loss from the caution is larger than calm air's: twice it passed
+500 ft in 4 of 18 cruise seeds (to 584 ft) and 200 ft in 6 of 18 approach seeds (to 318 ft). In LVL
+from ATTX1's hand-over (the tests' LVL probe, 24 seeds a level): 69 of 72 -10 deg laws said, 63 at
+4.0 s and the rest by 10 s, three released by the system first; no healthy LVL of 72 said.
+
+**Nuisance cases flown in the tests**, none raising it: sigma 3 m/s turbulence in ALT and in VS (300 s
+each); sustained drafts of +/-5 and +/-8 m/s ramped over 1 s and 4 s and held 30 s, in ALT and VS at
+both speeds (AERO); the max-speed protection handing back to VS -2,000 1,500 fpm short, at both
+levels (AERO); healthy LVLs in sigma 3 m/s turbulence, 12 seeds; VS -500 to -1,500 to -300 to 0 to -800 at both speeds; captures from 1,000 fpm down and up; ALT
 pressed at +1,500, -1,500 and -2,000 fpm; the throttle to full and to 0.3 in ALT; FGCSPD at idle in
 ALT, giving up height and climbing back; LVL from ATTX1's hand-over, from it at 60 deg of bank,
 from -3,000 fpm at 45 deg, from +2,000 and from -700 fpm; and at both inner-loop levels, a target
@@ -102,14 +118,18 @@ counts 3 s; so they are not the AC 23-17C figure, and they are larger than the m
 
 - **Crediting the caution** (9.12): its own failure is not covered (no pre-engagement or continuous
   self-check, AC 23-17C para 3b(4)); the monitors still run in the guidance computer's gateway (9.6).
-- **Turbulence on X-Plane.** The 320 min are the model's gust through the model's law. The pitch gate
-  rests on a correct law pitching against a gust within a second, and X-Plane's SR22 pitches with a
-  gust on its own. No X-Plane flight here was in turbulence.
+- **Turbulence on X-Plane** (Safety and Compliance C4). The 320 min are the model's gust through the
+  model's law. The model's gust does not pitch the airplane; X-Plane's does. No X-Plane flight here
+  was in turbulence.
+- **The loss in turbulence** (C1): not under the limitation in every light and low-altitude moderate
+  seed (above). The caution says the divergence when it happens; it cannot see a law a gust is
+  hiding.
 - **A law that sinks under 300 fpm**, or one that pitches the right way too weakly, is left to the
   hold row and the bounds. A -1 deg law out of ALT at 145 KTAS sank at under 200 fpm and was 149 ft
   below after 120 s, with no caution and no release.
-- **LVL**: only a law that keeps the descent from reducing at all is caught, at 4 s; LVL low is
-  still not supported (9.12).
+- **LVL**: only a law that keeps the descent from reducing is caught, at 4 s in calm air; one an
+  up-draft eases is caught only if the descent grows back past its worst, or is left to the release.
+  LVL low is still not supported (9.12).
 - **One CAS line for every response row**: a divergence while an earlier `AP MISTRACK` is up and
   acknowledged sounds nothing new.
 - **A coded vertical path**: no mode flies one yet (section 12).
@@ -123,10 +143,16 @@ counts 3 s; so they are not the AC 23-17C figure, and they are larger than the m
 PYTHONPATH=.:src python3 doc/evidence/apmeas1/ac23_17c_loss.py doc/evidence/apmon1/ac23_17c_loss_after.md
 # the sweep: record in parallel (a few minutes on a quiet host, 30 min loaded), then the table
 for j in "turb:0.77:152:low-altitude light" "turb:1.5:533:light" "turb:1.54:152:low-altitude moderate" \
-         "turb:3.0:533:moderate" wrong; do
+         "turb:3.0:533:moderate" wrong "wrongturb:1.5:533:light" \
+         "wrongturb:1.54:152:low-altitude moderate" "wrongturb:3.0:533:moderate"; do
   PYTHONPATH=.:src python3 doc/evidence/apmon1/sweep.py record /tmp/apmon1 "$j" &
 done; wait
 PYTHONPATH=.:src python3 doc/evidence/apmon1/sweep.py table /tmp/apmon1 doc/evidence/apmon1/sweep.md
+# the loss from the caution in turbulence (one process per level), then its table
+for l in calm light low-altitude-moderate moderate; do
+  PYTHONPATH=.:src python3 doc/evidence/apmon1/turbulence_loss.py $l > /tmp/apmon1/tl_$l.jsonl &
+done; wait
+PYTHONPATH=.:src python3 doc/evidence/apmon1/turbulence_loss.py --table /tmp/apmon1/tl_*.jsonl
 # a flight, from the agent container (XPBENCH_TOKEN), the bench free:
 KEY=<beelink key file> sh doc/evidence/apmon1/push.sh
 KEY=<beelink key file> sh doc/evidence/apmon1/orchestrate.sh m4

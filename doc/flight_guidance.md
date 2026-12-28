@@ -930,7 +930,7 @@ of AC 23.1311-1C para 8.3.2. Two rules follow:
 | vertical speed | within 30% or 200 fpm of the target (the larger) after 15 s | outside that for 10 s, or the wrong sign for 5 s |
 | altitude hold | within 100 ft | more than 200 ft off for 5 s |
 | vertical target, early (APMON1): ALT, LVL holding its altitude, and VS, `VS 0` included | the rate away from the held altitude, or from the target's rate, closing | more than 300 fpm away and grown by 100 fpm over the last 1 s, for 0.7 s; or more than 300 fpm away and not closed by 50 fpm over the last 1 s, for 3 s. Neither while the pitch has moved 0.3 deg or more against it over that second, nor before the rate away has first been under 300 fpm since the target was set (a target never reached is the rows above). Held until under 300 fpm. "ALT mistrack: diverging -786 fpm, check pitch" |
-| LVL's arrest (APMON1; 4.6), from a climb or descent of 500 fpm or more at the press | 200 fpm less than the worst since the press, within 4 s of the bank coming under 30 deg | not so reduced: "LVL mistrack: descent not reducing, check pitch", said once |
+| LVL's arrest (APMON1; 4.6), from a climb or descent of 500 fpm or more at the press | 200 fpm less than the worst since the press, within 4 s of the bank coming under 30 deg, and held so for 1 s | not so reduced at 4 s, nor while the pitch is moving toward level (0.3 deg over 1 s) with the rate no longer growing 150 fpm a second, which holds it off to 7 s; judged again if an arrest grows back past the worst: "LVL mistrack: descent not reducing, check pitch", said once |
 | any | the inner loop's commanded attitude within 5 deg of the FD law's (section 5; built in FGCFD) | more than 10 deg apart for 3 s |
 | attitude level, per axis: the command as flown (ATTSEAM1, 9.11 item 4) | pitch or bank within 3 deg of `ILPITCH` or `ILROLL` passed through `(s+1)^-2`; the row above compares one law with itself and is not judged on that axis | more than 5 deg off for 3 s, judged against the band between the command and its `(s+1)^-2` response; replayed on ATTX1, never more than 5 deg outside it (built by ATTBOUND1, 9.11 item 4) |
 
@@ -961,11 +961,13 @@ judge a wrong law at either level.
   target, and a rate away that a disturbance gave it is closed again. An ALT press in a climb, a
   capture, a VS change and a recovery all close it. A wrong law grows it (-10 deg: about 250 fpm/s),
   or settles into a steady rate away (-2 deg out of ALT: 500 fpm, not growing).
-- **Why the pitch gate.** On the rate alone, turbulence tripped the row up to twice a minute in light
-  turbulence on ATTSIM1's model, and up to every 9 s in moderate. A correct law fights a gust, so its
-  pitch moves against the rate away; a wrong law's pitch moves with it, or holds. With the gate,
-  320 min of modelled turbulence up to moderate (0.46 g at the 99th percentile) gave no trip, and
-  no wrong law was said later (`doc/evidence/apmon1/sweep.md`).
+- **Why the pitch gate.** On the rate alone, in MIL-F-8785C's vertical gust on ATTSIM1's model, the
+  row tripped up to 3 times a minute in light turbulence and up to every 7 s in low-moderate. A
+  correct law fights a gust, so its pitch moves against the rate away; a wrong law's pitch moves
+  with it, or holds. With the gate, 320 min of light to low-moderate turbulence (sigma 0.77 to
+  3.0 m/s; up to 0.63 g at the 99th percentile) gave no trip, and no calm-air wrong law was said
+  later (`doc/evidence/apmon1/sweep.md`). A pause in place of a reset of the two holds was tried
+  for turbulence and moved no time.
 - **Flown on X-Plane** (runs m2 and m3): a -10 deg law planted out of ALT was said at 3.5 and 3.6 s,
   9 and 10 ft below, and pyEfis showed the `AP MISTRACK` line, the caution marker and the message.
   ALT pressed at -1,800 fpm, flaps 50% and back at 104 KIAS, throttle changes and three VS changes
@@ -979,7 +981,7 @@ judge a wrong law at either level.
 - **On a coded vertical path** the row applies to the path's own rate when a mode that flies one is
   built (`APR`, `GP`; section 12). There is none yet.
 
-| APMEAS1's case (-10 deg law) | Caution at | Below the target then | Mode's existing first alert |
+| APMEAS1's case (-10 deg law), calm air | Caution at | Below the target then | Mode's existing first alert |
 |---|---|---|---|
 | ALT hold, 145 KTAS | 3.4 s | 16 ft | none before the release at 10.6 s |
 | VS -500, 145 KTAS | 3.3 s | 18 ft | 12.2 s |
@@ -994,6 +996,14 @@ for about 2 s (the pitch lags the command by 2.1 s on X-Plane's SR22, and the VS
 is said at 4.0 s, 203 ft below the press: from it, the loss is 368 ft at 1 s and 0.25 g, against
 644 ft from the release. A law that arrests part of the descent (-2.5 or -5 deg) is not caught by it,
 and is left to the bounds (9.11). LVL low is still not supported (9.12).
+
+**In turbulence** (the reviews of fix-gateway#847; `doc/evidence/apmon1/`), the times above are calm
+air's. A gust can hold the airplane up against a wrong law, and nothing on the sensors diverges until
+it lets go: out of ALT the -10 deg law was said at 2.0 to 11.8 s across light to low-moderate seeds
+(medians 4.2 to 8.0 s); in the two late seeds traced, within about a second of the sink starting
+to grow once the gust let go. In
+LVL, 69 of 72 turbulent -10 deg laws were said (63 at 4.0 s) and three released first; no healthy
+LVL of 72 was said. A single 200 fpm dip no longer counts as the arrest (AERO, C1).
 
 The moving-target row came from the X-Plane soak (FGCMON, run xp2): NAV wound its intercept track
 back toward the course at about 1 deg/s, the airplane followed 9 to 11 deg behind in a steady bank
@@ -1673,10 +1683,13 @@ a trimmed throttle, with no flaps and at the fit's 8,000 ft.
 **With APMON1's caution** (fix-gateway#815, `doc/evidence/apmon1/ac23_17c_loss_after.md`, the same
 script re-run): the system now says each case within 3.2 to 4.0 s, so its "alert" rows sit at or a
 little before the "VSI 500" rows, and the loss from them is a measurement of the system rather than
-an assumption about the pilot: 141 ft in cruise ALT, 177 to 197 ft in descent, 51 to 75 ft on the
-approach stand-ins, at a 0.25 g pull-out. Twice those are 282, 354 to 394 and 102 to 150 ft, under
-APMUH1's 500 and 200 ft. LVL stays at 368 ft (736 doubled). What crediting the caution still needs
-is in 9.12.
+an assumption about the pilot: in calm air on the model, 141 ft in cruise ALT, 177 to 197 ft in
+descent, 51 to 75 ft on the approach stand-ins, at a 0.25 g pull-out. Twice those are 282, 354 to 394
+and 102 to 150 ft, under APMUH1's 500 and 200 ft. **In turbulence they are not all under it**
+(`doc/evidence/apmon1/turbulence_loss.md`, six seeds a level): out of ALT at 145 KTAS twice the
+loss reached 482 ft in light and 584 ft in low-moderate (4 of 18 seeds over 500), and at 95 KIAS
+242, 300 and 318 ft (6 of 18 over 200). LVL stays at 368 ft in calm air (736 doubled). What crediting
+the caution still needs is in 9.12.
 
 **Safety and Compliance's verdict** (AER-9203, at fix-gateway#805 `c46da8f9`): pass for the
 gateway-hosted providers, no number moved, because nothing here flies an aircraft. Its sensitivity
@@ -1782,7 +1795,7 @@ earliest cue Safety and Compliance accepted in its review of that work (fix-gate
 (fix-gateway#815, `doc/evidence/apmon1/`), measured, not assumed; it is not yet credited (below).
 The twice columns take twice the loss.
 
-| Use, limitation | Case | From the release | From a credited recognition | Twice that | From APMON1's caution | Twice that | Supported? |
+| Use, limitation | Case | From the release | From a credited recognition | Twice that | From APMON1's caution, calm air | Twice that | Supported? |
 |---|---|---|---|---|---|---|---|
 | Cruise, 500 ft | ALT hold, 145 KTAS, 3 s | 520 ft | 517 ft: the release; nothing was annunciated before it, and AC 25.1329-1C para 100b(3)(c)1 credits cruise recognition to an altitude alert, which ALT has not got | 1,034 ft | 141 ft, at 3.4 s, 16 ft below | 282 ft | **On the caution, once credited**; not on a pilot's scan |
 | Descent, 500 ft | VS -500 and -1,000 toward a distant `ALTSEL`, 145 KTAS, 3 s | 630 to 690 ft | 177 to 198 ft, from the VSI 500 fpm off the selected rate, 3.2 to 3.3 s in (para 100b(3)(c)2) | 354 to 396 ft | 177 to 197 ft, at 3.2 to 3.3 s | 354 to 394 ft | Yes, on the pilot's scan; and on the caution, once credited |
@@ -1793,13 +1806,18 @@ The twice columns take twice the loss.
 **What that means.** Before APMON1 no use was supported on what the system annunciated: in ALT and
 in LVL nothing was said before the release (ALT at 10.6 to 11.3 s, LVL at 6.1 to 10.0 s). With its
 caution, every ALT and VS row has a recognition the system gives within 3.2 to 3.8 s, and twice the
-loss from it is under the limitation on this model: cruise ALT included, which had no supported row
-before. LVL is not supported, at 736 ft doubled. **So the 200 ft and 500 ft figures stand as the
-published limitation, and are still not demonstrated**: the caution is measured on the stand-in
-model and is not yet credited, for the reasons below.
+loss from it is under the limitation **in calm air on this model**: cruise ALT included, which had no
+supported row before. **In modelled light to low-moderate turbulence it is not**: twice the loss
+from the caution passed 500 ft in 4 of 18 cruise ALT seeds (to 584 ft) and 200 ft in 6 of 18
+approach seeds (to 318 ft), the caution coming later where a gust held the airplane up and the sink
+then growing faster (9.11). LVL is not supported, at 736 ft doubled in calm air. **So the 200 ft and
+500 ft figures stand as the published limitation, and are still not demonstrated**: the caution is
+measured on the stand-in model, is not yet credited, and does not carry them in turbulence.
 
-**What crediting APMON1's caution still needs** (Safety and Compliance's conditions on APMEAS1, a to
-c, and B3):
+Safety and Compliance's review of fix-gateway#847 accepts the thresholds and the level: the existing
+`AP MISTRACK` caution, with the CAS caution tone repeating until acknowledged, meeting APMEAS1's
+condition (c) with no voice. **What crediting APMON1's caution still needs** (that review's C1 to C5;
+APMEAS1's conditions a to c and B3):
 
 - **(a) Its own failure covered.** Not built. The caution runs in the guidance computer, on the same
   `ALT`, `VS` and `PITCH` the other rows read, with no pre-engagement or continuous self-check of
@@ -1819,10 +1837,27 @@ c, and B3):
   `AP MISTRACK` is still up and acknowledged sounds nothing new. Whether that is enough, or the
   divergence needs its own line and a voice, is Safety and Compliance's call; a new line is crew
   alerting's catalogue and a 9.1 amendment.
-- **B3. Its trip rate in turbulence, on the bench.** The 320 min of turbulence behind the
-  thresholds are the model's gust through the model's law. The pitch gate rests on a correct law
-  pitching against a gust within a second; X-Plane's SR22, with its own pitch response to a gust,
-  is the next measure of that.
+- **C1. Detection and loss in turbulence.** Twice the loss from the caution under 500 ft in cruise
+  and 200 ft on approach in every light and low-altitude moderate seed, with no nuisance trip; it is
+  not, today (above). A pause in place of a reset of the holds moved no time: the late cautions are
+  a gust holding the airplane up, not a timer. Moderate turbulence on approach may not be supportable
+  at 200 ft, which would be a stated limitation for Bill.
+- **C2. A self-check** (a, above), drafted as its own backlog item: continuous, saying when the rows
+  cannot judge while engaged; and before engagement, a synthetic divergence through the rows to
+  `APMISTRK` without sounding.
+- **C3. A new cause sounds again** (c, above): a response row that starts while `AP MISTRACK` is up
+  and acknowledged must sound the tone again; and a credited approach use needs the panel's CAS
+  aural configured, said in the limitation.
+- **C4. B3 on X-Plane.** The -10 deg law out of ALT, and the nuisance cases, in X-Plane's own
+  turbulence: the caution time and the trip rate. The model's gust does not pitch the airplane; a
+  real one does, which opens the gate more often (AERO) and moves the gate's pitch reference.
+  AERO lists the go-around, the climb after takeoff and a trim runaway for the same bench run.
+- **C5. A coded vertical path near the ground** (`APR`, `GP`): the level is reviewed again; a
+  caution tone may not be enough there.
+- **(b), the sensor side.** The gate reads the EFIS's `PITCH`. A drifting pitch source that the inner
+  loop also flies would show the nose rising against a sink that a wrong attitude causes, and hold
+  the row off; whether the air-data check or the attitude comparison covers that, per inner loop, is
+  owed (Safety and Compliance).
 
 **Before the 200 ft figure is treated as demonstrated**, all of these are shown:
 
