@@ -83,6 +83,14 @@ def test_vs_past_1000_fpm_is_flown_until_the_bound_toward_its_limit():
     assert laws.rate_to_fly("ALT", (9000,), 5000.0, 6.0) == laws.HOLD_VS_MAX_FPM
 
 
+def test_alt_at_attitude_level_holds_on_twice_the_flight_path_loops_lag():
+    # ALTTAU1: tau_h is ours, 2 x PATH_LAG_S, whatever the provider's lag.
+    assert laws.ALT_TAU_S == 2.0 * laws.PATH_LAG_S == 5.0
+    assert laws.alt_rate(20.0) == pytest.approx(240.0)
+    assert laws.alt_rate(-200.0) == -500.0
+    assert laws.alt_rate(2000.0) == 500.0
+
+
 def test_the_recovery_moves_the_rate_wanted_at_its_own_g_each_way():
     up, down = laws.accel_fpm_s(0.5), laws.accel_fpm_s(0.3)
     assert laws.rate_toward(-3000.0, 0.0, 0.1, 0.5, 0.3) == pytest.approx(-3000.0 + 0.1 * up)

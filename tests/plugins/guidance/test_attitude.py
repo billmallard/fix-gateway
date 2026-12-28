@@ -789,24 +789,19 @@ def test_the_pitch_clamp_winds_nothing_and_the_law_leaves_it_at_once(database):
     assert pairs(f)[-1][0] < laws.FD_PITCH_MAX_DEG - 2.0, pairs(f)[-1]
 
 
-def test_the_alt_entry_clamp_never_speeds_the_capture_up(database, monkeypatch):
-    """``doc/own_inner_loop.md`` step 1, AERO 8. Under 3.6.4's ALT law,
-    tau_h 5 s, beside a capture on a 5.8 s lag (tau 11.6 s), ALT asks for
-    more than the capture was flying where it hands over. Read raw, the rate
-    wanted rose from 157 to 233 fpm at the switch, and VS from 177 to 271.
-    (The ALT law as built shares the capture's tau, so there the clamp binds
-    only if the two part.)"""
-    plain = laws.rate_to_fly
-
-    def tau_h(verb, values, alt, tau):
-        return plain(verb, values, alt, 5.0 if verb == "ALT" else tau)
-    monkeypatch.setattr(laws, "rate_to_fly", tau_h)
+def test_the_alt_entry_clamp_never_speeds_the_capture_up(database):
+    """``doc/own_inner_loop.md`` step 1, AERO 8. ALT's tau_h, 5 s (ALTTAU1),
+    beside a capture on a 5.8 s lag (tau 11.6 s): ALT asks for more than the
+    capture was flying where it hands over. Read raw, under the plain law
+    the rate wanted rose from 157 to 233 fpm at the switch, and VS from 177
+    to 271."""
     f = airframe(database, alt=7400.0, tas=150.0, config={"capture_lag_s": 5.8})
     f.set("ALTSEL", 7800)
     f.engage()
     f.set("VSSEL", 500)
     f.until(lambda: f.r("APVERT") == "ALT", 120.0, "captured")
     vs0, ref0 = f.il.vs_fpm, f.gc.vlaw[0]
+    assert laws.alt_rate(7800 - f.il.alt_ft) > ref0 + 10.0     # the clamp binds
     vs, ref = [], []
     for _ in range(300):
         f.step()
@@ -815,6 +810,64 @@ def test_the_alt_entry_clamp_never_speeds_the_capture_up(database, monkeypatch):
     assert max(ref) <= ref0 + 1.0, (ref0, max(ref))
     assert max(vs) <= vs0 + 5.0, (vs0, max(vs))
     assert abs(f.il.alt_ft - 7800) < 10
+
+
+# --------------------------------------------------------------------------
+# ALTTAU1 (AER-9254): ALT at attitude level holds on tau_h, 5 s, to 500 fpm
+# (3.6.4's ALT row), on ATTSIM1's SR22
+# --------------------------------------------------------------------------
+@pytest.mark.parametrize("lag", [None, 5.8], ids=["xplane", "arduplane"])
+def test_a_capture_hands_over_to_alt_and_passes_the_altitude_by_20_ft_at_most(sr22, lag):
+    """Climbs at 500 and 1,000 fpm and descents at 500 to 1,500, captured on
+    X-Plane's lag (3 s, tau 6 s) and on ArduPlane's (5.8 s, tau 11.6 s), then
+    held for 60 s. Read raw: 10.1 ft past at most, at -1,500 on X-Plane's."""
+    config = {} if lag is None else {"capture_lag_s": lag}
+    for rate in (500, 1000, -500, -1000, -1500):
+        sel = 7000 + (800 if rate > 0 else -800)
+        f = sr22(alt=7000.0, config=config)
+        f.engage()
+        f.set("ALTSEL", sel)
+        f.set("VSSEL", rate)
+        f.until(lambda: f.r("APVERT") == "ALT", 300.0, "captured")
+        past = 0.0
+        for _ in range(600):
+            f.step()
+            past = max(past, (f.il.air.alt_ft - sel) * (1 if rate > 0 else -1))
+        assert past <= 20.0, (lag, rate, past)
+        assert abs(f.il.alt_ft - sel) < 10, (lag, rate, f.il.alt_ft)
+        f.gc.close()
+        f.il.close()
+
+
+def test_alt_takes_back_a_200_ft_displacement_at_500_fpm_without_passing_20_ft(sr22):
+    """The airplane moved 200 ft off the altitude ALT holds, up and down:
+    ALT flies back at 500 fpm at most, on the VS it reads (the law's own
+    rate wanted never passes 500), and past the altitude by no more than a
+    tenth of the displacement. On the capture's tau it flew back at over
+    900 fpm (dev, read raw: 933 and 913). The height itself, which the VSI
+    lags, peaks 1% over (505 fpm read raw)."""
+    for dh in (200.0, -200.0):
+        f = sr22(alt=7500.0)
+        f.engage()
+        f.press("ALT")
+        f.step(20.0)
+        ref = f.r("APALTREF")
+        f.il.air.alt_ft += dh
+        f.il.air.alt_ind += dh          # the altimeter with it, so no rate spike
+        f.il._sync()
+        fastest = wanted = past = 0.0
+        for _ in range(900):
+            f.step()
+            fastest = max(fastest, abs(f.il.vs_fpm))
+            wanted = max(wanted, abs(f.gc.vlaw[0]))
+            past = max(past, (ref - f.il.air.alt_ft) * (1 if dh > 0 else -1))
+        assert f.r("APENG") is True and f.r("APVERT") == "ALT"
+        assert wanted <= 500.0 + 1e-6, (dh, wanted)
+        assert fastest <= 500.0, (dh, fastest)
+        assert abs(f.il.air.vs_fpm) < 50.0 and abs(f.il.alt_ft - ref) < 10, (dh, f.il.alt_ft)
+        assert past <= 0.1 * abs(dh), (dh, past)
+        f.gc.close()
+        f.il.close()
 
 
 def test_a_speed_bound_is_reached_at_0_2_g(database):

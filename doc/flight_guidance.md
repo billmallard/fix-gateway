@@ -455,12 +455,18 @@ wanted, slewed, as `ref`), its lead and the error from its lagged path, not step
   30 deg, peaked at 1.29 g, the moment X-Plane's servos came on holding the pitch, and levelled with no
   climb, for 140 ft lost against 54. The 1 g rule is not met there: that peak is the provider's to cap
   (9.11 item 2, ATTBOUND1). Commanding the 1 g path harder moved it only to 1.27 g.
-- **The entry clamp** is built as step 1 states it. The ALT law as built is the flight director's
-  `hold_rate`, on the capture's tau to at most 1,000 fpm, not this table's `tau_h` 5 s and 500 fpm.
-  With one tau for both, the capture hands over at the rate ALT asks, so the clamp does not bind
-  today. Under the table's ALT law it holds the hand-over at 177 fpm, where the plain law rose to 271
-  (`test_the_alt_entry_clamp_never_speeds_the_capture_up`). Whether ALT moves to `tau_h` is AERO's
-  call, not this item's.
+- **The entry clamp** is built as step 1 states it. It holds the hand-over at 177 fpm, where the
+  plain law rose to 271 (`test_the_alt_entry_clamp_never_speeds_the_capture_up`).
+- **ALT's law is this table's** (ALTTAU1, AER-9254, from AERO's item 4 on #801):
+  `laws.alt_rate`, `tau_h` = `CAPTURE_TAU_PER_LAG x PATH_LAG_S`, 5 s, to at most 500 fpm. The
+  flight-path loop is ours, so `tau_h` is twice its lag whatever the provider, damping 0.71. ATTLAW2
+  had kept the flight director's `hold_rate`, on the capture's tau from the provider's lag (11.6 s
+  on ArduPlane's 5.8) to at most 1,000 fpm; with one tau for both the entry clamp never bound. It
+  binds now, at every capture on a provider whose lag is over 2.5 s. On ATTSIM1's SR22 a 200 ft
+  displacement comes back at 496 to 498 fpm on `VS` (933 and 913 on the capture's tau), 5 to 6 ft
+  past, in about 26 s instead of 17; captures at 500 to 1,500 fpm pass the altitude by 2.3 to 10.1
+  ft on X-Plane's lag and ArduPlane's. The comparison law beside a target-level provider keeps
+  `hold_rate` on the capture's tau, the law that provider is modelled as flying (7.2).
 - **The air-data response check** stops the command with an `AUTO` disconnect, "Air data lost".
   It does not use section 4's form, pitch against VS, for Safety and Compliance's review on #801:
   - **Pitch is the path plus the angle of attack.** Section 4's 5 s window missed the law's own
@@ -826,7 +832,8 @@ altitude.
   off. An engage turns it on, it stays on while the autopilot is engaged ("FD stays on while AP is
   engaged"), and after any disconnect it stays on in the modes the autopilot had, its bars from our
   own laws. The gains: 1 deg of bank per deg of heading error; in `ALT`, the height to go over the
-  capture's tau, to at most 1,000 fpm (`laws.fd_roll`, `laws.fd_pitch`, `laws.rate_to_fly`).
+  capture's tau, to at most 1,000 fpm (`laws.fd_roll`, `laws.fd_pitch`, `laws.rate_to_fly`);
+  engaged at attitude level, 3.6.4's `tau_h`, 5 s, to 500 fpm (ALTTAU1).
 - **Stale is removed, not frozen**: `FDROLL`/`FDPITCH` keep their 1 s tol, and the guidance
   computer writes them only from fresh `IL*` keys. When the inner loop goes quiet the bars go
   (`doc/autopilot_keys.md`, "Stale is removed, not frozen").
@@ -1660,6 +1667,7 @@ SITLNAV1, FGCMON, FGCFD, FGCSPD, FGCDISC; FGCSRC after SITLNAV1.
 | **ATTBOUND1** | M | 9.11 items 1, 2 and 4 in `InnerLoop` and in `xplane_inner`: the altitude, rate, lateral and bank bounds, the speed-bound target, the provider's air-data response check, the limits with both load-factor bands, the attitude mistrack row against the modelled response; the two worst cases of 9.11's residual measured on ATTSIM1's model | Inside the inner-loop interface module and the guidance plugin; no key | ATTKEYS1, ATTSIM1 |
 | **ATTLAW1** (fix-gateway#772) | M | The vertical law tuned through an attitude loop: the rate held while the speed changes, a large error settling, the capture's lag per provider, the bank's margin; each provider's response checked against 3.6.1's requirement; the laws of 3.6.4's VS, ALT and HDG rows | Inside `laws.py`; no key | ATTX1 |
 | **ATTLAW2** | M | Steps 1 and 2's protections into the guidance computer (3.6.4): every anti-windup clamp, with `theta_I` back-calculated from `ILPITCH`; the ALT entry clamp; step 1's slews; the air-data response check, added beside the provider's; the recovery's unload-roll-pull order and its band | Inside the guidance plugin; no key | ATTLAW1, ATTKEYS1 |
+| **ALTTAU1** (AER-9254) | S | ALT's hold at attitude level on `tau_h`, twice the flight-path loop's lag (5 s), to 500 fpm (3.6.4); the target-level comparison law unchanged | Inside the guidance plugin; no key | ATTLAW2 |
 | **ATTAP1** | M | ArduPlane as an attitude provider: `SET_ATTITUDE_TARGET` in GUIDED from the MAVLink role, its `GUIDED_TIMEOUT` fallback confirmed in SITL, the 9.11 limits, FGCCI at both levels (the descent after a hold is expected to pass at attitude level) | The MAVLink role offers `PATT,RATT`; no key | ATTKEYS1 |
 | **ATTWDOG1** (#773), **ATTSIM1** (#774), **XPSYNC2** | S, M, S | A dead gateway in the sim (3.6.5); a fast model in CI; panel sync in `attitude` (3.6.6) | Drafted; no key | ATTX1 |
 | **FGCSRC** | S | Retire AFC7's direct state writing once the guidance computer flies SITLAP1 and SITLNAV1 (D6), or keep it as a standalone drone-mode source | Removes `mavlink` from the `AP*` writers; the register's exclusive entry goes | SITLNAV1, D6 |
