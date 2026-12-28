@@ -54,12 +54,20 @@ automatically, a display can flag a dead sensor **without any explicit
 unplugged CAN node, a hung serial link — all surface the same honest way.
 
 *(Writing a value refreshes the timestamp and clears a `tol` expiry. An `old`
-that the source set itself stays until that source clears it. On a key with
+that the source set itself stays until that source clears it. A value write
+from one plugin clears a flag that another plugin which writes the key's value
+set; a flag set by a writer that never writes the value (a debug client's
+flag command) holds. On a key with
 `sources`, a write from a writer that is not one of them never clears an
 `old`, `bad` or `fail` a source set, and never ends the `old` of a key no
 source has written yet. A routing plugin
 that keeps re-copying a value can still mask a source's staleness unless it
 copies the flags too — a real consideration when writing derived keys.)*
+
+A NaN or infinite value written to a `float` key is not stored: the key keeps
+its last value and reads `bad` until a finite value is written, and the log
+says so once. A NaN or infinite aux is refused the same way, and the key reads
+`bad` until that aux is written a finite value or `None`.
 
 ## Aux values — the side-parameters
 
@@ -147,6 +155,7 @@ See **[[Configuration]]** for how these files are wired together.
 | Radios / nav | `COMACTFREQ1`, `COMCMD1`, `NAV1FREQ`, `NAV1CRS`, `NAV1CDI`, `NAVSRC`, `COURSE`, `CDI`, `GSI` |
 | Autopilot / flight director | `APENG`, `FDENG`, `APLAT`, `APVERT`, `FDPITCH`, `FDROLL`, `VSSEL`, `IASSEL` |
 | Flight plan | `FPL1ID`…`FPL100ID`, `FPLCMD`, `FPLCRS`, `FPLCDI`, `WPNAME` — see [[Flight Plan Engine]] |
+| Position source slots | `GPS1LAT`…`GPS3ELLIPSOID_ALT` (each position source's own copy), `POSSRC`, `POSUSED` — see [[Architecture]] → *The compute plugin* |
 | GNSS integrity | `GPS_FIX_TYPE`, `GPS_ACCURACY_HORIZ`, `GPS_PROTECTION_HORIZ`, `GPS_PROTECTION_VERT` (protection levels, ft, from a receiver's integrity monitor) |
 | Audio panel | `AUDCMD`, `AUDhMIC`, `AUDhCOM1`, `AUDhVOL`, `AUDhAUX`, `AUDMODE`, `AUDAUXDUCK`, `AUDSEQ`, `AUDPATH` — see [`doc/audio_panel_keys.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/audio_panel_keys.md) |
 | Moving map | `MAPRANGE`, `MAPDCLTR`, `MAPORIENT`, `MAPAIRPORTS`, `MAPAIRSPACE`, `MAPSTYLE`, `MAPRADAR`, `MAPMETAR`, `MAPTRAFFIC` — see [`doc/map_keys.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/map_keys.md) |
