@@ -141,5 +141,5 @@ enabled:
 # them into preferences.yaml.custom from the aircraft profile. Each unset,
 # not a number or outside its range is the default shown, logged at
 # startup, so neither is ever wider than these.
-# ap_max_descent_fpm: 2500   # 500 to 2500
+# ap_max_descent_fpm: 2500   # 2000 to 2500
 # ap_max_climb_fpm: 4000     # 500 to 4000

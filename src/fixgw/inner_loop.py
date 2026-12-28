@@ -101,8 +101,11 @@ VS_LIMITS = (-2500, 4000)
 # writes them among the top-level preferences (VSLIM2): (preference, least,
 # most), each a positive magnitude, fpm, down then up. One missing, not a
 # number or outside its range is VSLIM1's default, so a bad file never
-# widens a limit past it.
-VS_LIMIT_PREFS = (("ap_max_descent_fpm", 500, 2500), ("ap_max_climb_fpm", 500, 4000))
+# widens a limit past it. The descent floor is 2,000 (Safety and
+# Compliance, AER-9308): below it, ``_limit_target`` would cap FGCSPD's
+# idle underspeed-protection descent, so a lower floor needs an exemption
+# there and in the VS refusal first.
+VS_LIMIT_PREFS = (("ap_max_descent_fpm", 2000, 2500), ("ap_max_climb_fpm", 500, 4000))
 
 ECHO_DEG = 1.0          # section 7.1: an echo within 1 deg and 20 ft
 ECHO_FT = 20.0

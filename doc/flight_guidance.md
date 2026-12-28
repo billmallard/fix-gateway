@@ -1460,10 +1460,11 @@ vertical-speed limit (VSLIM1); before ILOOP6 they belong in the core itself.
    `ap_max_descent_fpm` and `ap_max_climb_fpm`, positive magnitudes that makerplane-data's
    config-pull writes into `preferences.yaml.custom` (VSLIM2), read once at startup by
    `inner_loop.resolve_vs_limits` as `(-ap_max_descent_fpm, ap_max_climb_fpm)`. Each one unset,
-   not a number, or outside 500 to 2,500 (down) or 500 to 4,000 (up) is the default above,
+   not a number, or outside 2,000 to 2,500 (down; below 2,000 the limit would cap FGCSPD's idle
+   underspeed descent, Safety and Compliance on AER-9308) or 500 to 4,000 (up) is the default above,
    `fixgw.inner_loop.VS_LIMITS`, with a warning, so no file can widen a limit past it. The
    guidance computer and each enabled gateway-hosted provider log the pair in effect and where
-   each came from ("guidance: VS limits 1,500 fpm down (profile), 4,000 fpm up (default)"). A
+   each came from ("guidance: VS limits 2,200 fpm down (profile), 4,000 fpm up (default)"). A
    connection file cannot set them. The ILOOP box, a process of its own over netfix, loads no
    preferences and keeps the defaults; the guidance computer's narrower pair still holds what
    it is sent:
