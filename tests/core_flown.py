@@ -20,8 +20,11 @@ servos, which take the servo entry away; ``frozen_static`` holds the
 altimeter and the VSI where they are, as a blocked static port does.
 """
 
+import functools
+
 from fixgw.ilbox.core import Core, load
 from fixgw.ilbox.host import IlBox, OVERRIDE, SERVO_P, SERVO_R, SERVOS_OFF
+from fixgw.ilbox.tune import TuneSequence
 from tests.sr22_surface import SurfaceAirframe
 from tests.standin_inner_loop import KT_TO_MPS
 
@@ -180,3 +183,36 @@ class CoreFlown:
 
     def close(self):
         self.box.close()
+
+
+def fly_tune(air, core, vy_kias, v_low_kias, v_fast_kias, limit_s=600.0):
+    """The tune sequence (``fixgw.ilbox.tune``) flown on ``air`` (a
+    ``SurfaceAirframe``, or anything with its attributes) by ``core``, at the
+    box's step, hands off: the sequence, finished or stopped."""
+    seq = TuneSequence(core, vy_kias, v_low_kias, v_fast_kias)
+    t = 0.0
+    while not seq.done and t < limit_s:
+        x = {"pitch": air.pitch, "roll": air.bank, "q": air.q, "p": air.p, "ias": air.ias_kt,
+             "tas_ms": air.tas_kt * KT_TO_MPS, "alt": air.alt_ind, "vs": air.vsi_fpm}
+        out = seq.step(x, STEP_S)
+        if out is None:
+            break
+        air.surfaces(*out)
+        air.step(STEP_S)
+        t += STEP_S
+    return seq
+
+
+# The SR22's speeds for the sequence (KIAS): Vy, the lowest the core flies
+# (1.3 Vs1), and Vno, from the SR22 POH. In the model's IAS
+# (``tests/sr22_model.py``, TAS over 1.123).
+SR22_VY, SR22_V_LOW, SR22_V_FAST = 101.0, 90.0, 177.0
+
+
+@functools.lru_cache(maxsize=None)
+def sr22_tuned():
+    """The tune sequence's result on ATTSIM1's SR22 from its surfaces,
+    trimmed at the flight tests' 160 KTAS, from scratch: once per run."""
+    seq = fly_tune(SurfaceAirframe(tas_kt=160.0, alt_ft=7000.0), Core(dll()),
+                   SR22_VY, SR22_V_LOW, SR22_V_FAST)
+    return seq.result
