@@ -341,7 +341,10 @@ class AirData:
       as ``g cos(path) (n cos(bank) - cos(path))``, with ``AIR_BIAS_G`` of
       bias allowed over the window. The path there is taken as the pitch, so
       no air data enters the reference: a blocked pitot's TAS did, through
-      ``VS / TAS``. The angle of attack costs under 0.01 g at 10 deg of climb. With neither, no check (``check`` says
+      ``VS / TAS``. For a body-axis accelerometer in steady flight
+      ``ANORM = cos(pitch)``, so the angle of attack costs nothing; what is
+      left out is ``sin(pitch)`` times the acceleration along the body axis
+      (S&C on #801: 0.009 g at 10 deg of climb and 3 kt/s). With neither, no check (``check`` says
       so with None and ``source`` None).
     - **The reference is lagged as an indicator lags** (``AIR_VSI_LAG_S``),
       and ``AIR_SLOP_S`` of its rate is allowed besides, so a pull is not a
