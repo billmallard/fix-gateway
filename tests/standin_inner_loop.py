@@ -122,6 +122,7 @@ class StandIn(InnerLoop):
         self.att = None                 # the attitude command flown: (pitch, bank)
         self.att_cmd = (0.0, 0.0)       # what it flies at attitude level, as flown
         self.att_old = False            # the command is old: flown as the last
+        self.load = 1.0                 # the normal load factor its rate of climb and bank make (ANORM)
         self._open()
 
     def _now(self):
@@ -192,9 +193,22 @@ class StandIn(InnerLoop):
                     self.takeover(why)
                 else:
                     self.att, self.att_old = (pitch, bank), a.why == OLD
+        vs0 = self.vs_fpm
         if self.engaged:
             self._fly(dt)
+        self._load_from(vs0, dt)
         self.publish()
+
+    def _load_from(self, vs0, dt):
+        """The normal load factor a body-axis accelerometer reads: cos(pitch)
+        in unaccelerated flight, and n cos(bank) = cos(pitch) + a / (g
+        cos(pitch)) with a the vertical acceleration. Its path is not its
+        pitch (VS is V tan(pitch)), so the pitch, which the sensors read,
+        sets it."""
+        if dt > 0:
+            a = (self.vs_fpm - vs0) * FT_TO_M / 60.0 / dt
+            c = math.cos(math.radians(self.pitch))
+            self.load = (c + a / (G_MPS2 * c)) / max(math.cos(math.radians(self.bank)), 0.1)
 
     def _fly(self, dt):
         if self.levels.roll == ATTITUDE:

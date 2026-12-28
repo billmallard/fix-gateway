@@ -1,0 +1,22 @@
+fixgw[2484305]: WARNING:20261225-20:08:40:fixgw.guidance - guidance: autopilot disconnected: Inner loop lost
+fixgw[2555845]: WARNING:20261225-20:10:39:fixgw.guidance - guidance: LVL mistrack: pitch command 15 deg from the FD law's
+fixgw[2555845]: WARNING:20261225-20:10:42:fixgw.guidance - guidance: LVL mistrack: target not echoed
+fixgw[2555845]: WARNING:20261225-20:13:35:fixgw.guidance - guidance: VS mistrack: target not echoed
+fixgw[2555845]: WARNING:20261225-20:13:36:fixgw.guidance - guidance: VS mistrack: -15 fpm, not -1000
+fixgw[2555845]: WARNING:20261225-20:13:41:fixgw.guidance - guidance: VS mistrack: target not echoed
+fixgw[2555845]: WARNING:20261225-20:14:06:fixgw.guidance - guidance: VS mistrack: target not echoed
+fixgw[2555845]: WARNING:20261225-20:14:08:fixgw.guidance - guidance: VS mistrack: -1 fpm, not -1000
+fixgw[2555845]: WARNING:20261225-20:17:30:fixgw.guidance - guidance: autopilot disconnected: Commands stopped
+fixgw[2558776]: WARNING:20261225-20:18:12:fixgw.guidance - guidance: Speed protection off: airspeed miscompare
+fixgw[2558776]: WARNING:20261225-20:18:18:fixgw.guidance - guidance: HDG mistrack: no bank toward the target
+fixgw[2558776]: WARNING:20261225-20:19:35:fixgw.guidance - guidance: VS mistrack: +68 fpm, not -500
+fixgw[2558776]: WARNING:20261225-20:20:01:fixgw.guidance - guidance: VS mistrack: target not echoed
+fixgw[2558776]: WARNING:20261225-20:20:07:fixgw.guidance - guidance: VS mistrack: target not echoed
+fixgw[2558776]: WARNING:20261225-20:20:12:fixgw.guidance - guidance: VS mistrack: target not echoed
+fixgw[2558776]: WARNING:20261225-20:20:15:fixgw.guidance - guidance: VS mistrack: target not echoed
+fixgw[2558776]: WARNING:20261225-20:20:21:fixgw.guidance - guidance: VS mistrack: target not echoed
+fixgw[2558776]: WARNING:20261225-20:26:43:fixgw.guidance - guidance: HDG mistrack: no bank toward the target
+fixgw[2558776]: WARNING:20261225-20:37:28:fixgw.guidance - guidance: HDG mistrack: 13 deg off
+fixgw[2558776]: WARNING:20261225-20:42:54:fixgw.guidance - guidance: NAV lost: no active leg: ROL
+fixgw[2558776]: WARNING:20261225-21:15:19:fixgw.guidance - guidance: NAV lost: SUSP: ROL
+fixgw[2558776]: WARNING:20261225-21:47:02:fixgw.guidance - guidance: autopilot disconnected: Inner loop lost

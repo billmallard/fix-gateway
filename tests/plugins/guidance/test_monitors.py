@@ -198,6 +198,41 @@ def test_the_same_capture_judged_by_the_hold_rule_was_xp2s_trip():
     assert replay_capture(monitor.Lateral(101.0, 25.0, 101.0, 0.0), False) == ("off", "11 deg off")
 
 
+def lateral_turn(change, bank_flown, limit=25.0):
+    """A heading change of ``change`` deg from track 100, flown at a steady
+    ``bank_flown`` toward it for 6 s while the track has not yet closed."""
+    w = monitor.Lateral(100.0 + change, limit, 100.0, 0.0)
+    why = None
+    for i in range(61):
+        why = why or w.check(bank_flown, 100.0 + change * 0.1 * i / 60.0, i * 0.1)
+    return why
+
+
+def test_a_10_deg_change_flown_at_the_laws_bank_is_not_ap_mistrack():
+    """HDGMON1: the law banks 1 deg per deg, so 10 deg is flown at about 10
+    (ATTEXIT1 e4: 9.5 deg toward the bug, then a false mistrack)."""
+    assert lateral_turn(10.0, 9.5) is None
+
+
+def test_a_10_deg_change_flown_at_under_half_the_laws_bank_is_ap_mistrack():
+    assert lateral_turn(10.0, 4.0) == ("no bank", "no bank toward the target")
+
+
+def test_a_10_deg_change_with_no_bank_is_ap_mistrack():
+    assert lateral_turn(10.0, 0.0) == ("no bank", "no bank toward the target")
+
+
+def test_a_large_change_still_wants_half_the_limit():
+    """60 deg: the law commands the 25 deg limit, so 12.5 is the floor, as before."""
+    assert lateral_turn(60.0, 12.0) == ("no bank", "no bank toward the target")
+    assert lateral_turn(60.0, 13.0) is None
+
+
+def test_a_left_change_is_judged_the_same_way():
+    assert lateral_turn(-10.0, -9.5) is None
+    assert lateral_turn(-10.0, 9.5) == ("wrong", "turning the wrong way")
+
+
 def test_a_moving_target_with_no_bank_toward_it_is_ap_mistrack():
     w = monitor.Lateral(90.0, 25.0, 90.0, 0.0)
     t, deg, why = 0.0, 90.0, None
@@ -534,3 +569,62 @@ def test_planted_faults_reach_the_cas_window_at_their_levels(flight, database):
         cas_step()
     assert (3, False, "APLIMIT", "AP LIMIT") in lines(database)
     assert f.r("APENG") is False
+
+
+# --------------------------------------------------------------------------
+# ATTLAW2: the air-data response check (doc/own_inner_loop.md section 4)
+# --------------------------------------------------------------------------
+def fly_air(check, seconds, vs, at=0.0, **ref):
+    """``vs`` and each reference (``geo``, fpm; ``anorm``, g) functions of
+    the time; the first loss's text and time, or (None, None)."""
+    for i in range(int(round(seconds / 0.1))):
+        t = at + i * 0.1
+        why = check.check(vs(t), t, **{k: f(t) for k, f in ref.items()})
+        if why:
+            return why, t
+    return None, None
+
+
+def test_a_frozen_static_is_caught_against_the_flight_path():
+    from fixgw.plugins.guidance.monitor import AirData
+    # Descending at -500 fpm; at 20 s the static freezes: VS 0, while the
+    # law's chase steepens the real descent at 100 fpm/s.
+    real = lambda t: -500.0 - (100.0 * (t - 20.0) if t > 20.0 else 0.0)      # noqa: E731
+    vs = lambda t: -500.0 if t < 20.0 else 0.0                               # noqa: E731
+    why, t = fly_air(AirData(at=0.0), 40.0, vs, geo=real)
+    assert why is not None and "flight path" in why
+    assert 20.0 < t < 23.0, t
+
+
+def test_a_frozen_static_is_caught_against_the_accelerometer():
+    from fixgw.plugins.guidance.monitor import AirData
+    # The same, with the chase as 0.05 g of pull downward from 20 s.
+    anorm = lambda t: 1.0 if t < 20.0 else 0.95                              # noqa: E731
+    vs = lambda t: -500.0 if t < 20.0 else 0.0                               # noqa: E731
+    why, t = fly_air(AirData(at=0.0), 40.0, vs, anorm=anorm)
+    assert why is not None and "accelerometer" in why
+    assert 20.0 < t < 26.0, t
+
+
+def test_a_vs_the_reference_agrees_with_is_not_air_data_lost():
+    from fixgw.plugins.guidance.monitor import AirData
+    # A 0.25 g push from +1,000 fpm to level, the VSI 1 s behind; then
+    # 30 s of level flight on an accelerometer 0.02 g off.
+    def real(t):
+        return max(0.0, 1000.0 - 482.0 * max(0.0, t - 5.0))
+    lagged = [1000.0]
+
+    def vsi(t):
+        lagged[0] += (real(t) - lagged[0]) * 0.1 / 1.1
+        return lagged[0]
+    assert fly_air(AirData(at=0.0), 40.0, vsi, geo=real) == (None, None)
+    accel = lambda t: 1.02 + (-0.25 if 5.0 <= t < 7.07 else 0.0)             # noqa: E731
+    lagged[0] = 1000.0
+    assert fly_air(AirData(at=0.0), 40.0, vsi, anorm=accel) == (None, None)
+
+
+def test_with_no_reference_there_is_no_check():
+    from fixgw.plugins.guidance.monitor import AirData
+    check = AirData(at=0.0)
+    assert fly_air(check, 30.0, lambda t: 0.0 if t > 10 else -500.0) == (None, None)
+    assert check.source is None

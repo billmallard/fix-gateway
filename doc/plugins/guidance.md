@@ -55,6 +55,8 @@ See "X-Plane as the inner loop" below.
 | `stall_k` | 1.3 | The stall margin both use: the floor's gate IAS >= k x Vs x sqrt(1/cos(bank)) (below 1.3 the floor is off), and the speed protection's minimum speed. `nav_floor_k`, its old name, still works |
 | `roll_rate_dps` | 5 | The roll command's rate in ROL, HDG and NAV, and at every mode change and capture between them (ROLLIN1, below). LVL is not limited. 0 sends each mode's target as it is, and the inner loop rolls at its own rate. The default is the top-level preference `roll_rate_dps` (`preferences.yaml`), which the flightplan engine's fly-by turn lead reads too, so the engine starts the turn early by the roll-in this rate takes (ROLLIN2). A value here wins for this plugin and is logged at startup when it differs from the preference |
 | `nav_lookahead_s` | 20 | NAV's gain: the intercept reaches 45 deg at the cross-track the airplane covers in this long at its groundspeed (0.72 nm at 130 kt), and a small cross-track decays with this time constant |
+| `vor_gain` | 3.0 | NAV on a VOR (below): deg of intercept per deg off the course, 30 deg at full scale |
+| `vor_cone_s` | 60 | NAV on a VOR: the longest the course is held through the station, a flag in the cone included; 60 s is 2.2 nm at 130 kt |
 | `trim_effort_pct` | 5 | `AP TRIM` rises when the filtered pitch effort (`ILPEFF`) has stayed past this, percent of the servo's travel from trim, for `trim_hold_s`, wings within 10 deg of level (below). A safety cue |
 | `trim_hold_s` | 10 | How long the effort must stay past `trim_effort_pct` |
 | `trim_clear_pct` | 2.5 | `AP TRIM` clears when the follow-filtered effort has been inside this for 1 s |
@@ -79,7 +81,7 @@ protection's were accepted as proposed on the FGCSPD card (AER-8762,
 | `VS` | `VS`, `ALT` armed when `ALTSEL` is ahead | `VS <VSSEL> <ALTSEL, or the end of the range>`; the rate follows `VSSEL` | neither AP nor FD on; `VSSEL` 0 or never written; during a capture |
 | capture | `APALTCAP` true, then `ALT`, `APALTREF` = `ALTSEL` | `VS <min(VSSEL, h / tau)> <ALTSEL>`, starting at h < VSSEL * tau, ending within 50 ft at under 200 fpm | |
 | `ALT` | `ALT`, `APALTREF` the current altitude to 10 ft | `ALT <that>` | neither AP nor FD on |
-| `NAV` | `GPS`; armed, `APLATARM` `GPS` over the lateral mode flown | `TRK <GPSCRS made true + intercept> <bank limit>`, the intercept atan(`XTRACK` / reach) clamped to 45 deg, toward the path | neither AP nor FD on; no guidance (below); `GPSSRC` 1, "NAV refused: external navigator" (decision D4) |
+| `NAV` | `GPS`, or `VOR` with a VOR radio on the HSI (`NAVSRC` 0 or 1); armed, `APLATARM` `GPS` or `VOR` over the lateral mode flown | `TRK <GPSCRS made true + intercept> <bank limit>`, the intercept atan(`XTRACK` / reach) clamped to 45 deg, toward the path; on a VOR `TRK <COURSE made true + intercept>`, the intercept 3 deg per deg off the course, clamped to 45 | neither AP nor FD on; no guidance (below); `GPSSRC` 1, "NAV refused: external navigator" (decision D4) |
 | `LVL` | `LVL` / `LVL` | engages if off; `TRK` re-taken until level, then held; `VS 0 <ALT at the press>`, then `ALT` where the vertical speed passes under 100 fpm | (never out of limits) an input of the monitor is invalid or not independent |
 | `DISC` | disengaged, `APDISC` `PILOT`; with the alert latched, acknowledges it | `DISENG` | never |
 
@@ -87,7 +89,7 @@ A press of the active mode cancels it: lateral to `ROL`, vertical to the
 engage default (`VS` at the current rate). A new `ALTSEL` during a capture
 cancels it. `APCAPS` is `AP,FD,LVL,HDG,NAV,VS,ALT,DISC` against an inner loop
 that offers `HDG,TRK,ALT,VS` (D3, and FGCFD's `FD`), less what the inner loop does not offer,
-less `NAV` in a database with no navigator keys, and `DISC` alone while the
+less `NAV` in a database with neither the navigator keys nor the VOR keys, and `DISC` alone while the
 inner loop is silent.
 
 ## NAV (stage 2, brief section 4.5)
@@ -151,6 +153,80 @@ course over ground, `TRK = DTK + clamp(k * XTK, -45, +45)`, made true with
 | `past the last waypoint` | `GPSTF` FROM: the last leg flown past its fix, or a direct-to past its fix |
 | `no magnetic variation` | `MAGVAR` old, bad or failed |
 | `external navigator` | `GPSSRC` 1, until decision D4 is ruled |
+| `nav source changed` | `NAVSRC` moved to another radio or between a radio and the GPS while NAV flies or is armed (VORNAV1) |
+
+## NAV on a VOR (VORNAV1, fix-gateway#717)
+
+NAV follows the source on the HSI, `NAVSRC`. With the GPS there (2 or 3, or
+never written, its initial) it flies the plan as above. With NAV1 or NAV2
+there (0 or 1) it flies that radio's course and needle, shown `VOR`, from the
+`NAVSRC` select's outputs: `COURSE` (the OBS, magnetic), `CDI` (10 deg full
+scale, positive with the course to the right), `CDIV`, `TOFROM` and
+`NAVTYPE`. It never flies the GPS plan while a radio is on the HSI. Bill,
+2026-12-25: NAV refused a VOR course for a GPS reason.
+
+- **The law is angular.** No key carries a DME distance, so the intercept is
+  `vor_gain` deg per deg off the course, clamped to 45 deg, added to the
+  course made true with `MAGVAR`. The inner loop flies it as a course over
+  ground, so the wind correction is its own. One degree is a smaller
+  cross-track nearer the station, so the law is gentle far out and steep
+  near it: its time constant is distance / (3 x GS), 20 s, the GPS law's, at
+  about 2.2 nm at 130 kt (2.5 nm at 150 kt), and shorter inside. The station
+  passage below takes over there. CDI saturates at 10 deg, so the law asks
+  30 deg at most and the 45 deg clamp never binds.
+- **Engage and arm.** Pressed within 1 deg of the course, or with the needle
+  off its peg (under 0.95 of full scale) and the law's intercept no steeper
+  than the one the airplane flies, closing, NAV engages at once; elsewhere it
+  arms over ROL, HDG or LVL (`APLATARM` `VOR`) and captures there. The
+  capture is bumpless (no step in the track asked), but with no DME it has no
+  turn lead: a cut steeper than 45 deg inside about 4 nm overshoots, about
+  0.24 nm for a perpendicular cut at 4 nm (AERO's review, AER-9199), and then
+  tracks.
+- **Station passage** (`station.py`). Near the station the needle swings and,
+  in the cone, means nothing, so NAV holds the course over ground. The hold
+  starts while TO when the needle moves faster than 0.5 deg/s, when its time
+  to go (deviation over its rate, while growing; the time to the station on a
+  track parallel to the course, and a brief benign hold on a capture
+  overshoot) is under 20 s, when TO/FROM
+  changes, or when a flag comes with the needle inside quarter scale (the
+  angular law keeps the needle so near the centre that no other cue may come
+  first). It ends when none of those has held for 3 s with the signal good,
+  or `vor_cone_s` after it began. After a TO/FROM change the gain grows from
+  0 as time since / 20 s: outbound the distance is about GS x that time, so
+  the time constant stays at 20 s until the full gain is reached. The hold
+  flies the live `COURSE`, so turning the OBS during it turns the airplane:
+  that is how the outbound course is set at station passage.
+- **Loss.** A flag (`CDIV` not 1, `TOFROM` 0, `CDI` invalid) is flown through
+  in a hold up to `vor_cone_s` from its start, and elsewhere for 2 s, the tol
+  of a GPS key; past that `VOR` drops to `ROL` as `GPS` does. The flag's clock
+  starts again only after the signal has been good for 3 s, so a flag that
+  flickers is lost on the clock of its first flag (Safety and Compliance,
+  AER-9200: one good cycle in every 2 s had defeated both limits). While a
+  flag is flown through, `APMSG` says "NAV<n> flagged: holding course", once
+  per flag clock; it clears when the clock does (3 s of good signal), and
+  "NAV lost: ..." replaces it. It never overwrites another message: a speed
+  caution or any other stays its full 10 s, and the flag text comes back
+  after it while the flag is still flown through (AER-9205). A changed source, a retuned radio, a localizer or no `COURSE`
+  drop it at once. **Without DME, a lost signal on the TO side with the
+  needle centred cannot be told from the cone**: that course is held for up
+  to `vor_cone_s` before NAV is lost, with the flag said all the while. ROL
+  would hold nearly the same track. Safety and Compliance found 60 s
+  acceptable with the flag said (AER-9200); a cone longer than 60 s, high
+  above a station, costs a nuisance NAV loss, never a silent one.
+- **A supplemental receiver** (`NAVSUPP` 1, the SDR VOR) is coupled: Bill,
+  AER-6245, "no adapter ever refuses NAV, LOC or APR coupling on `NAVSUPP` =
+  1". Until SDRVOR4's caution exists the press says "NAV<n> is supplemental:
+  not a certified receiver" on `APMSG`.
+
+| Why (VOR) | When |
+|---|---|
+| `NAV<n> is a localizer, no approach mode` | `NAVTYPE` 2 or 3: coupled approaches are CAP-503's |
+| `no VOR on NAV<n>` | `NAVTYPE` 0 or old: nothing tuned, or not a VOR |
+| `no NAV<n> course` | `COURSE` old, bad or failed |
+| `no NAV<n> signal` | a flag past the time above |
+| `NAV<n> retuned` | `NAV<n>FREQ` changed while NAV flies or is armed |
+| `no magnetic variation` | `MAGVAR` old, bad or failed |
+| `no VOR guidance on this installation` | the database lacks a key of `NAVSRC`, `COURSE`, `CDI`, `CDIV`, `TOFROM`, `NAVTYPE` |
 
 ## Roll rate (ROLLIN1, fix-gateway#719)
 
@@ -218,8 +294,11 @@ same targets the inner loop would be sent (brief section 5):
   the capture's falling rate, in `ALT` the height to go over the capture's
   tau, to at most 1,000 fpm, and in `LVL` 0 fpm until the climb or descent
   has stopped. The bars move toward it at 0.1 g (0.2 g in `LVL` and
-  `ALT`, the attitude-level provider's band; 0.25 g before ATTBOUND1), the law reads `VPATH` for the path when an inertial source
-  writes it, and a trim takes out a steady rate error on `VS`.
+  `ALT`, the attitude-level provider's band, 0.25 g before ATTBOUND1; 0.2 g
+  while the speed protection flies a bound, and the recovery's +0.5 / -0.3 g
+  outside the engage envelope: ATTLAW2, below), the law reads `VPATH` for the
+  path when an inertial source writes it, and a trim takes out a steady rate
+  error on `VS`.
 
 Without valid attitude, air data or `TAS` the bars are not written, go old
 after their 1 s tol, and `APMSG` says "FD: no command". An engage turns the
@@ -467,6 +546,58 @@ loop at that level, on both axes (`PATT,RATT`), for simulators only.
 - **`ap_off` stands down.** The `xplane` plugin's adapter that keeps
   X-Plane's own autopilot off (XPAPOFF1) presses nothing while this plugin
   holds the inner-loop keys.
+
+## The law's protections at attitude level (ATTLAW2)
+
+At attitude level the inner loop flies the pitch our law sends, so the
+protections that lived with the law in the inner loop are the guidance
+computer's (`doc/flight_guidance.md` 3.6.4; `doc/own_inner_loop.md`
+sections 3 and 4). In `laws.py`, `monitor.py` and `computer.py`:
+
+- **Anti-windup.** While the command is held at a limit, ours (+/-15 deg)
+  or the inner loop's, the trim and the rate wanted stop in the direction
+  that drives further into it and stay free the other way. The inner
+  loop's limit is seen on `ILPITCH`, the command as flown: a pitch past
+  every command sent in the last 1 s (a provider's echo may be that old),
+  held over 0.5 s with `ILPITCH` closing on the commands at under
+  0.5 deg/s, is a clip. A closing gap is the provider slewing toward the
+  command, and moves no trim; nor does `ILPITCH` in the first 1 s after
+  the engagement's first command. the trim is back-calculated to it, and
+  the clip is logged once ("the inner loop clips the pitch command by
+  -2.1 deg"). So the law leaves a limit as soon as it asks less: VS 0 after
+  a climb against a 4 deg clip stops in 4 s and 29 ft, where the trim wound
+  to the clamp took 12.7 s and 126 ft.
+- **The slews.** The rate wanted moves at 0.1 g, 0.25 g in `LVL` and `ALT`,
+  0.2 g while FGCSPD flies a bound, and in the recovery band at +0.5 /
+  -0.3 g. The band is keyed on the airplane: in from a pitch outside -10 to
+  +15 deg or a bank past 45 deg, out after 2 s inside -8 to +13 deg and
+  40 deg. The recovery's rate is kept until its slew arrives, so the bars
+  do not step at the band's edge.
+- **Unload, roll level, then pull.** In the band, or in `LVL`, banked past
+  30 deg the law follows the path the airplane has and adds no pull (it does
+  not bound the load factor at 1 g); `LVL`
+  rolls level at the full rate, and the pull starts under 30 deg. From 45 deg
+  of bank and -1,500 fpm on ATTSIM1's SR22 that held 1.02 g while banked
+  (1.26 g before), for 43 ft more height lost. On X-Plane, 1.29 g against
+  `dev`'s 1.64, with no climb after where `dev` climbed to +431 fpm; the
+  peak is X-Plane's servos coming on (`doc/evidence/attlaw2/`).
+- **ALT's entry clamp.** Entered with a rate toward the target, ALT asks
+  toward it no more than the rate wanted at the switch, falling from there.
+  The ALT law shares the capture's tau, so today the clamp binds only if
+  the two part (3.6.4's tau_h of 5 s would).
+- **Air data lost.** Engaged at attitude level, the change of `VS` over
+  each window of 5 to 15 s is compared with the change of a vertical speed
+  no air pressure moves. That is `GS x tan(VPATH)` where both are written,
+  else `ANORM` integrated (`g cos(pitch) (n cos(bank) - cos(pitch))`),
+  lagged 1 s as the VSI lags. Disagreeing by more than 300 fpm, plus
+  0.02 g of accelerometer bias over the window, plus 1 s of the
+  reference's rate at each end of the window, for 1 s is an `AUTO`
+  disconnect, "Air data lost". A
+  blocked static port freezes `ALT` and reads `VS` 0, flagged good, and our
+  law would chase it to the pitch clamp. A change of angle of attack (flap,
+  speed) moves neither vertical speed, so it is never a loss. With neither
+  reference there is no check: the log and the status say so. The status
+  keeps the check's reference, the last loss and the clips.
 
 ## ArduPlane as the inner loop, as read in SITLAP1
 

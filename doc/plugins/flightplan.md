@@ -304,7 +304,13 @@ listed in full, with types/ranges/writers, in `doc/flightplan_keys.md`
   the slot before it, and the same path into it: the path terminator (`IF`
   and `TF` count as one, so a plain waypoint the editor merges into a
   procedure's `IF` stays the same leg), the course, turn direction and arc
-  that terminator is flown from, and the fly-over and MAP flags. Altitude,
+  that terminator is flown from, and the fly-over and MAP flags. One
+  exception (NOPT1, pyEfis #1055): before a hold or procedure turn at the
+  TO fix has begun its circuit, it is reached on the same line as a plain
+  fix, so a commit that re-codes it as the plain `TF` fix ("Cleared Straight
+  In" on the FPL page), or the plain fix back as the reversal, keeps the
+  leg; the engine then sequences on at the fix, or enters the circuit
+  there. Once the circuit has begun, the change drops the leg. Altitude,
   speed, a hold's leg length and the other flags are read from the route
   every cycle, so an edit to them applies to the leg being flown. Everything
   about how far along the leg the aircraft is goes with it: a hold's phase,

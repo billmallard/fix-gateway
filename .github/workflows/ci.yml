@@ -90,6 +90,12 @@ jobs:
     # (doc/flight_guidance.md 3.5).
     - name: Nothing ArduPilot-specific crosses the inner-loop interface
       run: python tools/check_guidance_imports.py
+    # ILOOP2 (AER-9184): our own inner loop's C core builds with -std=c99 -Wall
+    # -Wextra -Werror -pedantic and passes its own vectors. A missing compiler fails
+    # here, never skips (doc/own_inner_loop.md section 2); tests/ilbox then flies it
+    # through ctypes, built with the same flags.
+    - name: Build the inner-loop core and run its vectors
+      run: make -C ilcore all check
     - name: Lint with flake8
       run: |
         # stop the build if there are Python syntax errors or undefined names

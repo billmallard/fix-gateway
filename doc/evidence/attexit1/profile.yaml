@@ -1,0 +1,22 @@
+name: attexit1
+description: 'ATTEXIT1 (fix-gateway#784). An external-controller session: the air start only.
+  The bench gateway flies the SR22 in the attitude position, commanded by attexit1_flight.py
+  over netfix. Air start 6 nm before JOBOT at 6,000 ft on the GLAXI-JOBOT course (102 true),
+  about 5 nm left of the plan''s first leg, JOBOT-ALDOH. Terrain under the route is below
+  3,000 ft. The route only places the air start.
+
+  '
+departure: KSVH
+destination: KSVH
+aircraft:
+  tas_kt: 150
+start:
+  fix: JOBOT
+  before_nm: 6.0
+  alt_ft: 6000
+  heading: on_course
+route:
+- waypoint: GLAXI
+- waypoint: JOBOT
+end:
+  max_s: 1500

@@ -1,9 +1,11 @@
 #  SPDX-License-Identifier: GPL-2.0-or-later
 #
 #  Is the airplane doing what the inner loop was asked? (SITLAP1, AER-8434;
-#  FGCMON, AER-8623; doc/flight_guidance.md sections 4.6, 7.2 and 9.6.)
+#  FGCMON, AER-8623; doc/flight_guidance.md sections 4.6, 7.2 and 9.6;
+#  the air-data check, ATTLAW2, AER-9183, section 3.6.4.)
 
-"""The three monitors of section 9.6, and LVL's recovery, measured.
+"""The three monitors of section 9.6, LVL's recovery, measured, and the
+air-data response check (``AirData``, 3.6.4).
 
 - **The response check** (7.2, ``Lateral`` and ``Vertical``) reads only the
   EFIS's own sensors (``ROLL``, ``TRACK``, ``ALT``, ``VS``), never the inner
@@ -24,7 +26,7 @@ The windows are section 7.2's proposals, from AFC8b, for decision D5:
 
 | Request | Expected within | Mistrack when |
 |---|---|---|
-| heading or track change > 5 deg | bank toward it of half the limit in 5 s | bank the wrong way for 2 s, or none toward it after 5 s; both later by the time the roll rate takes to unwind a bank the other way (ROLLIN1) |
+| heading or track change > 5 deg | bank toward it of half the law's bank for the change (HDGMON1) in 5 s | bank the wrong way for 2 s, or none toward it after 5 s; both later by the time the roll rate takes to unwind a bank the other way (ROLLIN1) |
 | heading or track hold | within 5 deg | off by more than 10 deg for 10 s |
 | vertical speed | within 30% or 200 fpm after 15 s | outside for 10 s, or the wrong sign for 5 s |
 | altitude hold | within 100 ft | more than 200 ft off for 5 s |
@@ -35,9 +37,10 @@ At attitude level the FGCFD row compares one law with itself, so it is not
 judged on an axis flown at that level; the attitude row is.
 """
 
+import collections
 import math
 
-from fixgw.plugins.guidance.laws import wrap180
+from fixgw.plugins.guidance.laws import FD_BANK_GAIN, FPM_TO_MPS, G_MPS2, wrap180
 
 TURN_MIN_DEG = 5.0
 TURN_EXPECT_S = 5.0
@@ -81,6 +84,18 @@ AWAY_DEG = 3.0          # recovering: further from level than the best reached
 AWAY_S = 2.0
 RECOVER_S = 10.0        # recovering: inside the envelope within this
 
+# ATTLAW2: the air-data response check (doc/own_inner_loop.md section 4, S&C 3),
+# on a vertical speed no air pressure moves (Safety and Compliance's review of
+# fix-gateway#801, option a).
+AIR_WINDOW_S = 5.0      # the shortest window judged
+AIR_HISTORY_S = 15.0    # and the longest
+AIR_AGREE_FPM = 300.0   # the two changes of VS agree within this
+AIR_BIAS_G = 0.02       # and, on an integrated accelerometer, this bias over the window
+AIR_VSI_LAG_S = 1.0     # the reference lagged as an indicator lags (X-Plane's: 1.1 s)
+AIR_SLOP_S = 1.0        # and this much of its rate allowed for an indicator's other lag
+AIR_HOLD_S = 1.0        # the disagreement holds this long
+AIR_SETTLE_S = 1.0      # nothing is judged this soon after the engage
+
 
 class Timer:
     """How long a condition has held."""
@@ -106,10 +121,15 @@ class Lateral:
     def __init__(self, deg, bank, track, now, roll=0.0, roll_rate=0.0):
         self.deg, self.bank, self.at = deg, bank, now
         self.turning = abs(wrap180(deg - track)) > TURN_MIN_DEG
+        # HDGMON1 (Bill, 2026-12-28): half the bank the law commands for this
+        # change, not half the limit. The law banks FD_BANK_GAIN deg per deg of
+        # error, so a 10 deg change is flown at 10 deg and never reached half
+        # of a 25 deg limit (ATTEXIT1 e4: banked 9.5 deg toward it, mistrack).
+        self.expect = min(bank, FD_BANK_GAIN * abs(wrap180(deg - track))) / 2.0
         away = (roll or 0.0) * wrap180(deg - track) < 0
         self.grace = (max(0.0, abs(roll) - LEVEL_BANK_DEG) / roll_rate
                       if away and roll_rate > 0 else 0.0)
-        self.banked = False         # banked toward it by half the limit
+        self.banked = False         # banked toward it by self.expect
         self.wrong = Timer()
         self.off = Timer()
         self.idle = Timer()         # moving target: not banked toward it
@@ -133,7 +153,7 @@ class Lateral:
             return self._moving(roll, err, now)
         if self.turning and abs(err) > HOLD_NEAR_DEG:
             toward = roll * err > 0
-            if toward and abs(roll) >= self.bank / 2.0:
+            if toward and abs(roll) >= self.expect:
                 self.banked = True
             away = roll * err < 0 and abs(roll) > LEVEL_BANK_DEG
             if self.wrong.held(away, now) >= WRONG_WAY_S + self.grace:
@@ -368,3 +388,102 @@ class Envelope:
             return "bank %.0f deg, pitch %.0f deg" % (roll, pitch)
         return None
 
+
+class AirData:
+    """ATTLAW2: the air-data response check, the guidance computer's beside
+    the inner loop's (``doc/own_inner_loop.md`` section 4, S&C 3;
+    ``doc/flight_guidance.md`` 3.6.4). A blocked static port is neither old
+    nor bad: the altitude freezes and VS reads 0, and at attitude level our
+    own law chases it. So the change of ``VS`` over each window of
+    ``AIR_WINDOW_S`` to ``AIR_HISTORY_S`` is compared with the change of a
+    vertical speed no air pressure moves. Disagreeing by more than
+    ``AIR_AGREE_FPM`` for ``AIR_HOLD_S`` is air data lost.
+
+    - **The reference**, by preference: the geometric vertical speed of the
+      flight path against the ground, ``GS x tan(VPATH)``, where it is written
+      (the simulators); else the normal accelerometer, ``ANORM``, integrated
+      as ``g cos(path) (n cos(bank) - cos(path))``, with ``AIR_BIAS_G`` of
+      bias allowed over the window. The path there is taken as the pitch, so
+      no air data enters the reference: a blocked pitot's TAS did, through
+      ``VS / TAS``. For a body-axis accelerometer in steady flight
+      ``ANORM = cos(pitch)``, so the angle of attack costs nothing; what is
+      left out is ``sin(pitch)`` times the acceleration along the body axis
+      (S&C on #801: 0.009 g at 10 deg of climb and 3 kt/s). With neither, no check (``check`` says
+      so with None and ``source`` None).
+    - **The reference is lagged as an indicator lags** (``AIR_VSI_LAG_S``),
+      and ``AIR_SLOP_S`` of its rate at each end of the window is allowed
+      besides, so a pull is not a disagreement while the VSI catches up: an
+      indicator lagging by other than ``AIR_VSI_LAG_S`` is off by that
+      difference times the rate, at the window's start as at its end (a
+      window starting in LVL's pull disconnected one indicator with no lag).
+    - **Pitch is not an input.** An earlier form judged a pitch move against
+      VS, and pitch is the path plus the angle of attack: it disconnected on a
+      flap extension and a deceleration at a held altitude, and after a
+      nose-high LVL recovery as the speed built (S&C and AERO on #801). A
+      change of angle of attack at a steady path moves neither VS.
+
+    ``at`` is the engage; the first ``AIR_SETTLE_S`` are not judged."""
+
+    def __init__(self, at):
+        self.at = at
+        self.source = None
+        self.samples = collections.deque()      # (t, vs, reference lagged, its rate)
+        self.ref = self.lagged = self.rate = 0.0
+        self.last = None
+        self.bad_since = None
+
+    def _reset(self, source):
+        self.source = source
+        self.samples.clear()
+        self.ref = self.lagged = self.rate = 0.0
+        self.last = None
+        self.bad_since = None
+
+    def check(self, vs, now, geo=None, anorm=None, roll=0.0, pitch=0.0):
+        """None, or the text of a loss. ``geo`` the geometric VS, fpm;
+        ``anorm`` the normal load factor, g; ``roll`` and ``pitch`` deg."""
+        source = "path" if geo is not None else ("ANORM" if anorm is not None else None)
+        if source != self.source:
+            self._reset(source)
+        if source is None:
+            return None
+        dt = 0.0 if self.last is None else max(0.0, now - self.last)
+        self.last = now
+        if source == "path":
+            ref = geo
+        else:
+            g = math.radians(pitch)
+            accel = G_MPS2 * math.cos(g) * (anorm * math.cos(math.radians(roll)) - math.cos(g))
+            ref = self.ref + accel / FPM_TO_MPS * dt
+        was = self.lagged
+        if not self.samples:
+            self.lagged = ref
+        else:
+            self.lagged += (ref - self.lagged) * min(1.0, dt / AIR_VSI_LAG_S)
+        self.rate = (self.lagged - was) / dt if dt > 0 else 0.0
+        self.ref = ref
+        s = self.samples
+        s.append((now, vs, self.lagged, self.rate))
+        while now - s[0][0] > AIR_HISTORY_S + 1e-6:
+            s.popleft()
+        if now - self.at < AIR_SETTLE_S - 1e-6:
+            return None
+        bias = AIR_BIAS_G * G_MPS2 / FPM_TO_MPS if source == "ANORM" else 0.0
+        worst = None
+        for t0, v0, r0, rate0 in s:
+            w = now - t0
+            if w < AIR_WINDOW_S - 1e-6:
+                break
+            off = (vs - v0) - (self.lagged - r0)
+            tol = AIR_AGREE_FPM + bias * w + AIR_SLOP_S * (abs(self.rate) + abs(rate0))
+            if abs(off) > tol and (worst is None or abs(off) - tol > worst[0]):
+                worst = (abs(off) - tol, w, vs - v0, self.lagged - r0)
+        if worst is None:
+            self.bad_since = None
+            return None
+        if self.bad_since is None:
+            self.bad_since = now
+        if now - self.bad_since < AIR_HOLD_S - 1e-6:
+            return None
+        return "VS %+.0f fpm in %.0f s, %s %+.0f" % (
+            worst[2], worst[1], "flight path" if source == "path" else "accelerometer", worst[3])

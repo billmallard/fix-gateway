@@ -590,6 +590,63 @@ def test_the_attitude_position_is_ours_on_xplanes_servos(bench):
     assert (sb.read(prefs + ".custom"), sb.read(xp + ".custom")) == before
 
 
+def test_the_core_position_is_attitude_without_xplanes_inner_loop(bench):
+    """ILOOP2: the guidance computer on, no inner loop in the gateway (the
+    box runs beside it, over netfix), no MAVLink, the gateway on 49001, the
+    adapter targets only."""
+    prefs, xp = bench
+    before = sb.read(prefs + ".custom"), sb.read(xp + ".custom")
+    sb.write_position("core", prefs, xp)
+    assert sb.effective(prefs, xp) == {"GUIDANCE": True, "MAVLINK": False, "XPLANE_INNER": False,
+                                       "udp_in": 49001, "autopilot": True, "commands": False}
+    assert sorted(sb.write_position("attitude", prefs, xp)) == ["XPLANE_INNER"]
+    sb.write_position("xplane", prefs, xp)
+    assert (sb.read(prefs + ".custom"), sb.read(xp + ".custom")) == before
+
+
+def test_the_box_runs_only_in_core_and_lets_go_before_the_gateway_changes(monkeypatch):
+    """The service starts the box on entering core, stops it before any
+    other position is applied, and tends it while in core."""
+    events = []
+
+    class FakeBox:
+        def start(self):
+            events.append("box start")
+
+        def stop(self):
+            events.append("box stop")
+
+        def tend(self, now):
+            events.append("box tend")
+
+        def alive(self):
+            return False
+    svc = sb.Service.__new__(sb.Service)
+    svc.box, svc.ours, svc.rest = FakeBox(), False, "attitude"
+    monkeypatch.setattr(sb, "apply", lambda position, **kw: events.append("apply " + position))
+    for want in ("core", "core", "attitude"):
+        svc.settle(want, 0.0)
+    assert events == ["box stop", "apply core", "box start", "box tend",
+                      "box stop", "apply attitude"]
+
+
+def test_a_box_that_refused_waits_before_it_is_started_again(monkeypatch):
+    box = sb.Box(base="/nonexistent")
+    started = []
+    monkeypatch.setattr(box, "start", lambda: started.append(1))
+
+    class Done:
+        returncode = 2
+
+        def poll(self):
+            return 2
+    box.proc = Done()
+    box.tend(100.0)
+    assert started == [] and box.next_try == 100.0 + sb.BOX_REFUSED_S
+    box.tend(100.0 + sb.BOX_REFUSED_S)
+    assert started == [1]
+
+
 def test_a_file_without_the_lines_is_refused(bench, tmp_path):
     prefs, xp = bench
     sb.write_file(prefs + ".custom", PREFS_CUSTOM)

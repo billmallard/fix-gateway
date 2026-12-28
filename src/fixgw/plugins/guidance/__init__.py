@@ -83,6 +83,9 @@ class Plugin(plugin.PluginBase):
             "Last LVL": (c.status["lvl"] or ["none"])[-1],
             "Last capture": (c.status["captures"] or ["none"])[-1],
             "Last NAV loss": (c.status["nav"] or ["none"])[-1],
+            "Air-data check": c.air_said or "not engaged at attitude level",
+            "Last air data lost": (c.status["air"] or ["none"])[-1],
+            "Inner loop clips": len(c.status["clips"]),
             "Speed": c.spd_off or (c.status["speed"] or ["none"])[-1],
             "Monitor": ("not independent: a simulator's inner loop" if c._sim_inner()
                         else "independent of the inner loop"),
