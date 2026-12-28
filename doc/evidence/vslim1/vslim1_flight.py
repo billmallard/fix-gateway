@@ -48,6 +48,7 @@ DESCENT_THROTTLE = 0.45
 LIMIT = -2500
 PAST = -6000
 DROP_FT = 1500
+PRE_ENGAGE_S = 8.0
 IAS_MAX = 180.0         # the SR22's Vne is 200 KIAS: ALT is pressed past this
 
 attx1_flight.KEYS = attx1_flight.KEYS + ("GS",)
@@ -179,6 +180,11 @@ class LimitFlight(Flight):
             self.hand.set()
             self.record_start()
             self.preflight()
+            # X-Plane's VSI starts far behind the path at the air start, and
+            # an engage then is released "Air data lost" (AIRLAG1; s3): let it
+            # catch up first.
+            self.tag("settle")
+            self.hold(PRE_ENGAGE_S)
             self.tag("ap")
             self.press("AP")
             took = self.wait(lambda: self.bus.get("APENG") == "True", 5.0, "engaged by AP")
