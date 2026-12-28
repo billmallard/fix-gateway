@@ -104,6 +104,12 @@ def main():
             mark("FAILED", "stopped before GO")
             return 1
         time.sleep(0.2)
+    end = time.time() + 60                  # the release unpauses the sim a moment after GO
+    while time.time() < end:
+        v = sim.get()
+        if v and sim.age() < 1.0 and v.get("paused", 1) < 0.5:
+            break
+        time.sleep(0.1)
     points, why = [], "finished"
     hand = threading.Event()
 
