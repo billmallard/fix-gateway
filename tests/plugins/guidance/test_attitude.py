@@ -18,7 +18,9 @@ import time
 import pytest
 
 from fixgw import inner_loop
+from fixgw.plugins.guidance import laws
 from tests.plugins.guidance.test_guidance import Flight
+from tests.plugins.guidance.test_speed import SpeedFlight, climb_at_low_power
 from tests.sr22_model import SR22Fitted
 from tests.standin_inner_loop import FT_TO_M, G_MPS2, KT_TO_MPS, AttitudeFlown, StandIn
 
@@ -96,12 +98,16 @@ class Airframe(AttitudeFlown):
         self.pitch_now += max(-self.PITCH_RATE, min(self.PITCH_RATE, q)) * dt
         self._air(dt)
 
+    def _load_from(self, vs0, dt):
+        pass                # _air sets it from the wing, as an accelerometer reads it
+
     def _air(self, dt):
         v = max(self.tas_kt * KT_TO_MPS, 1.0)
         self.heading = (self.heading + math.degrees(
             G_MPS2 * math.tan(math.radians(self.bank)) / v) * dt) % 360.0
         alpha = self.pitch_now - self.gamma
         n = (alpha - self.ALPHA_0) / self._alpha_g()
+        self.load = n
         g = math.radians(self.gamma)
         self.gamma += math.degrees(G_MPS2 / v * (n * math.cos(math.radians(self.bank))
                                                  - math.cos(g))) * dt
@@ -715,3 +721,374 @@ def test_lvl_engaged_in_a_pull_levels_and_stays_level(database):
     low, high, _kt0, _kt1 = held(f, 60.0)
     assert -100 < low and high < 100, (low, high)
     assert abs(f.il.alt_ft - start) < 50, f.il.alt_ft - start
+
+
+# --------------------------------------------------------------------------
+# ATTLAW2: the law's protections, moved from the inner loop (3.6.4)
+# --------------------------------------------------------------------------
+class Clipping(AttitudeFlown):
+    """An inner loop that flies no more than ``LIMIT`` deg of pitch, and
+    says so on ``ILPITCH``, the command as flown (3.6.1): a provider's own
+    limit (9.11 item 2), across the bus from the guidance computer's trim."""
+
+    LIMIT = 4.0
+
+    def _pitch_attitude(self, dt):
+        if self.att is not None:
+            self.att = (max(-self.LIMIT, min(self.LIMIT, self.att[0])), self.att[1])
+        super()._pitch_attitude(dt)
+
+
+def test_a_provider_clip_winds_nothing_and_the_law_leaves_it_at_once(database, caplog):
+    """3.6.4: theta_I back-calculated from ILPITCH. Read raw, the trim wound
+    up against the clip to the pitch clamp (+15 deg sent, 4 flown), and VS 0
+    took 12.7 s and 126 ft to stop the climb."""
+    f = Flight(database, standin=Clipping, alt=5000.0, tas=110.0)
+    f.set("ALTSEL", 9900)
+    f.engage()
+    f.set("VSSEL", 1500)                # about 7.7 deg: past the clip
+    f.step(25.0)
+    n = len(f.cmds)
+    f.step(5.0)
+    assert f.r("ILPITCH") == 4.0
+    # The command over the limit, over the last 5 s: a sawtooth as each
+    # clip re-arms (AERO on AER-9219), not a wind-up.
+    over = [v - 4.0 for k, v, _t in f.cmds[n:] if k == "ILPCMD"]
+    assert sum(over) / len(over) < 0.75 and max(over) < 1.5, (sum(over) / len(over), max(over))
+    assert "the inner loop clips the pitch command" in caplog.text
+    f.set("VSSEL", 0)
+    start, t0 = f.il.alt_ft, f.il.t
+    f.until(lambda: f.il.vs_fpm < 100.0, 6.0, "the climb stopped")
+    top = max(f.il.alt_ft for _ in range(100) if f.step() or True)
+    assert top - start < 50.0, top - start
+    assert f.r("APENG") is True
+
+
+def test_the_pitch_clamp_winds_nothing_and_the_law_leaves_it_at_once(database):
+    """ATTLAW1's own clamp, +/-15 deg (``laws.fd_pitch``), held with a rate
+    past it. The trim stops in the direction that drives further in, and so
+    does the rate wanted: read raw, it ran on to the 4,000 fpm selected while
+    the clamp flew 2,950, and VS 0 waited 5 s for it to come back. (Before
+    that, VS 4,000 flew 1,000 fpm: the bound toward the limit was compared
+    with ALT's 1,000 fpm cap, ``laws.rate_to_fly``.)"""
+    f = Flight(database, standin=AttitudeFlown, alt=5000.0, tas=110.0)
+    f.set("ALTSEL", 19900)
+    f.engage()
+    trim0 = f.gc.vlaw[2]
+    f.set("VSSEL", 4000)                # 15 deg flies about 2,950 fpm here
+    f.step(30.0)
+    assert pairs(f)[-1][0] > laws.FD_PITCH_MAX_DEG - 1.0, pairs(f)[-1]
+    assert f.gc.vlaw[0] - f.il.vs_fpm < 300.0, (f.gc.vlaw[0], f.il.vs_fpm)
+    assert abs(f.gc.vlaw[2] - trim0) < 1.0, f.gc.vlaw[2] - trim0
+    f.set("VSSEL", 0)
+    f.step(1.0)
+    assert pairs(f)[-1][0] < laws.FD_PITCH_MAX_DEG - 2.0, pairs(f)[-1]
+
+
+def test_the_alt_entry_clamp_never_speeds_the_capture_up(database, monkeypatch):
+    """``doc/own_inner_loop.md`` step 1, AERO 8. Under 3.6.4's ALT law,
+    tau_h 5 s, beside a capture on a 5.8 s lag (tau 11.6 s), ALT asks for
+    more than the capture was flying where it hands over. Read raw, the rate
+    wanted rose from 157 to 233 fpm at the switch, and VS from 177 to 271.
+    (The ALT law as built shares the capture's tau, so there the clamp binds
+    only if the two part.)"""
+    plain = laws.rate_to_fly
+
+    def tau_h(verb, values, alt, tau):
+        return plain(verb, values, alt, 5.0 if verb == "ALT" else tau)
+    monkeypatch.setattr(laws, "rate_to_fly", tau_h)
+    f = airframe(database, alt=7400.0, tas=150.0, config={"capture_lag_s": 5.8})
+    f.set("ALTSEL", 7800)
+    f.engage()
+    f.set("VSSEL", 500)
+    f.until(lambda: f.r("APVERT") == "ALT", 120.0, "captured")
+    vs0, ref0 = f.il.vs_fpm, f.gc.vlaw[0]
+    vs, ref = [], []
+    for _ in range(300):
+        f.step()
+        vs.append(f.il.vs_fpm)
+        ref.append(f.gc.vlaw[0])
+    assert max(ref) <= ref0 + 1.0, (ref0, max(ref))
+    assert max(vs) <= vs0 + 5.0, (vs0, max(vs))
+    assert abs(f.il.alt_ft - 7800) < 10
+
+
+def test_a_speed_bound_is_reached_at_0_2_g(database):
+    """S&C 8 on #731: the rate wanted moves at 0.2 g while FGCSPD flies a
+    bound, not the normal 0.1 g (read raw: 193 fpm/s at most)."""
+    f = SpeedFlight(database, power=0.55, level="attitude")
+    climb_at_low_power(f)
+    f.until(lambda: f.gc.spd_hold == "min", 120.0, "the protection holding")
+    most, prev = 0.0, f.gc.vlaw[0]
+    for _ in range(600):
+        f.step()
+        if f.gc.spd_hold:
+            most = max(most, abs(f.gc.vlaw[0] - prev) / 0.1)
+        prev = f.gc.vlaw[0]
+    assert laws.accel_fpm_s(0.15) < most <= laws.accel_fpm_s(0.2) + 1.0, most
+
+
+class FrozenStatic(AirFlight):
+    """The static port blocked: from ``freeze()`` the altitude holds where it
+    was and VS reads 0, written fresh and flagged good (S&C 3)."""
+
+    blocked = None
+
+    def freeze(self):
+        self.blocked = round(self.il.alt_ft, 1)
+
+    def write_sensors(self):
+        super().write_sensors()
+        if self.blocked is not None:
+            self.db.write("ALT", self.blocked)
+            self.db.write("VS", 0.0)
+
+
+@pytest.mark.parametrize("ref", ("ANORM", "path"))
+def test_a_frozen_static_port_stops_the_command_air_data_lost(database, ref):
+    """3.6.4: at attitude level the guidance computer's law chases a frozen
+    static, so it adds the inner loop's response check, against the
+    accelerometer or, with VPATH and GS, the flight path. Read raw, the law
+    took the descent at -500 fpm to the pitch clamp, -15 deg and 3,400
+    fpm down, and stayed engaged."""
+    f = FrozenStatic(database, standin=Airframe, alt=7800.0, tas=140.0, vpath=ref == "path",
+                     headwind=0.0 if ref == "path" else None)
+    f.set("ALTSEL", 1000)
+    f.engage()
+    f.set("VSSEL", -500)
+    f.step(25.0)
+    pitch0 = f.il.pitch_now
+    assert f.gc.air_said == ref
+    f.freeze()
+    low = pitch0
+    for _ in range(150):
+        f.step()
+        low = min(low, f.il.pitch_now)
+        if not f.r("APENG"):
+            break
+    assert f.r("APENG") is False, "not within 15 s"
+    assert f.r("APDISC") is True and f.r("APDISCSRC") == "AUTO"
+    assert f.r("APMSG") == "Air data lost"
+    assert pitch0 - low < 3.5, (pitch0, low)
+    f.step()
+    assert f.il.engaged is False            # DISENG sent: the command stops
+
+
+def test_lvl_from_45_deg_of_bank_nose_low_unloads_rolls_level_then_pulls(sr22):
+    """``doc/own_inner_loop.md`` section 4: no load factor over 1 g while the
+    bank is over 30 deg. Read raw, LVL pulled 1.26 g at 40 deg of bank."""
+    f = sr22(alt=8000.0, tas=150.0)
+    f.il.trim_to(vs_fpm=-1500.0, pitch=-8.0, bank=45.0)
+    f.write_sensors()
+    f.press("LVL")
+    n0 = len(f.cmds)
+    banked, most, t0, level = 0.0, 0.0, f.il.t, None
+    for _ in range(200):
+        f.step()
+        air = f.il.air
+        if abs(air.bank) > 30.0:
+            banked = max(banked, air.load)
+        most = max(most, air.vs_fpm)
+        if level is None and abs(air.vs_fpm) < 100 and abs(air.bank) < 3:
+            level = f.il.t - t0
+    assert banked < 1.05, banked
+    # The pull comes in over the lead's time: on X-Plane the 0.25 g slew
+    # switched on as the wings passed 30 deg and stepped the command +3.6 deg.
+    sent = [v for k, v, _t in f.cmds[n0:] if k == "ILPCMD"]
+    assert max(abs(a - b) for a, b in zip(sent, sent[1:])) < 0.5
+    assert level is not None and level < 15.0, level
+    assert most < 300.0, most
+    assert f.r("APENG") is True and f.r("APLAT") == "LVL"
+
+
+def test_the_recovery_band_pulls_at_0_5_g(sr22):
+    """``doc/own_inner_loop.md`` section 4: outside the engage envelope the
+    rate wanted moves at the recovery's +0.5 g (965 fpm/s), not LVL's
+    0.25 g; and it keeps that rate until it arrives, so the lead does not
+    step at the band's edge."""
+    f = sr22(alt=8000.0, tas=150.0)
+    f.il.trim_to(vs_fpm=-3000.0, pitch=-15.0)
+    f.write_sensors()
+    f.press("LVL")
+    f.until(lambda: f.r("APENG"), 3.0, "engaged")
+    most, n, prev = 0.0, 0.0, f.gc.vlaw[0]
+    for _ in range(200):
+        f.step()
+        most = max(most, (f.gc.vlaw[0] - prev) / 0.1)
+        n = max(n, f.il.air.load)
+        prev = f.gc.vlaw[0]
+    assert laws.accel_fpm_s(0.4) < most <= laws.accel_fpm_s(0.5) + 1.0, most
+    assert n < 1.6, n
+    assert abs(f.il.air.vs_fpm) < 100
+    assert not f.gc.band.on and f.gc.slew_g is None
+
+
+class LateEcho(AttitudeFlown):
+    """``ILPITCH`` as ArduPlane's ``NAV_CONTROLLER_OUTPUT`` gives it: at
+    5 Hz, ``LAG`` seconds old, with no limit at all (AERO on #801)."""
+
+    LAG = 0.3
+    DROP = 0                # every DROP-th echo lost, the last one kept (0: none)
+
+    def publish(self):
+        super().publish()
+        if not hasattr(self, "_hist"):
+            self._hist, self._next, self._echo, self._n = collections.deque(), 0.0, None, 0
+        self._hist.append((self.t, self.att_cmd[0] if self.engaged else 0.0))
+        if self.t >= self._next:
+            self._next = self.t + 0.2
+            self._n += 1
+            old = [p for (t, p) in self._hist if t <= self.t - self.LAG]
+            if old and not (self.DROP and self._n % self.DROP == 0):
+                self._echo = old[-1]
+        if self._echo is not None and self.engaged:
+            self.parent.db_write("ILPITCH", round(self._echo, 2))
+
+
+def test_a_late_echo_is_not_a_clip(database):
+    """AERO on #801: judged against the last two commands only, an echo
+    0.3 s late read as a clip, and the law limit-cycled between -9 and +15
+    deg without reaching VS 1,000. Now against every command of the last
+    ``ECHO_S``."""
+    from fixgw.plugins.guidance.computer import ECHO_S
+    assert ECHO_S == inner_loop.ATT_LOSS_S
+    for lag in (0.0, 0.3, 0.5, 0.6):
+        LateEcho.LAG = lag
+        f = Flight(database, standin=LateEcho, alt=5000.0, tas=110.0)
+        f.set("ALTSEL", 9900)
+        f.engage()
+        f.set("VSSEL", 0)
+        f.step(10.0)
+        f.set("VSSEL", 1000)
+        f.step(40.0)
+        assert abs(f.il.vs_fpm - 1000) < 50, (lag, f.il.vs_fpm)
+        assert not f.gc.status["clips"], lag
+        f.gc.close()
+        f.il.close()
+
+
+def alt_hold(sr22, tas):
+    f = sr22(alt=7800.0, tas=tas)
+    f.engage()
+    f.press("ALT")
+    f.step(20.0)
+    assert f.gc.air_said == "ANORM"
+    return f
+
+
+@pytest.mark.parametrize("shift", (3.0, 6.0))
+def test_a_flap_extension_in_alt_is_not_air_data_lost(sr22, monkeypatch, shift):
+    """Safety and Compliance on #801: flap as a zero-lift shift over 6 s, true
+    air data. Judged on pitch against VS, a 3 deg shift disconnected 8.8 s
+    in: the nose came down at a steady path."""
+    import tests.sr22_model as model
+    f = alt_hold(sr22, 115.0)
+    a0 = model.ALPHA0_DEG
+    for i in range(600):
+        monkeypatch.setattr(model, "ALPHA0_DEG", a0 - shift * min(1.0, i / 60.0))
+        f.step()
+        assert f.r("APENG"), (i / 10, f.r("APMSG"), f.gc.status["air"])
+
+
+def test_an_idle_deceleration_in_alt_is_not_air_data_lost(sr22, monkeypatch):
+    """Safety and Compliance on #801: judged on pitch against VS, power to
+    near idle from 160 KTAS disconnected at 85 KTAS: the nose rose with the
+    angle of attack at a held altitude."""
+    import tests.sr22_model as model
+    f = alt_hold(sr22, 160.0)
+    monkeypatch.setattr(model, "THRUST_A", 5.0)
+    for i in range(900):
+        f.step()
+        assert f.r("APENG"), (i / 10, f.il.air.tas_kt, f.gc.status["air"])
+    assert f.il.air.tas_kt < 95.0
+
+
+def test_lvl_from_nose_high_and_slow_stays_engaged_as_the_speed_builds(sr22):
+    """AERO on #801: from 50 deg of bank, +1,500 fpm, pitch +18 at 100 KTAS,
+    the pitch-based check disconnected 21 s after the press, 5 s after level,
+    as the angle of attack fell with the speed."""
+    f = sr22(alt=8000.0, tas=100.0)
+    f.il.trim_to(vs_fpm=1500.0, pitch=18.0, bank=50.0)
+    f.write_sensors()
+    f.press("LVL")
+    for _ in range(400):
+        f.step()
+    assert f.r("APENG") is True, (f.r("APMSG"), f.gc.status["air"])
+    assert abs(f.il.air.vs_fpm) < 100
+
+
+class SlewLimit(AttitudeFlown):
+    """A provider that slews its command, then limits it (AERO's probe on
+    AER-9216): the pitch it flies, and reports on ``ILPITCH``, starts at the
+    airplane's and moves toward ``ILPCMD`` at ``SLEW_G`` of normal
+    acceleration at its TAS, then holds ``LIMIT`` (none when None)."""
+
+    SLEW_G = 0.5
+    LIMIT = None
+
+    def _pitch_attitude(self, dt):
+        if self.att is None:
+            self._flown = None
+        else:
+            if getattr(self, "_flown", None) is None:
+                self._flown = self.pitch_cmd
+            want = self.att[0]
+            if self.LIMIT is not None:
+                want = max(-self.LIMIT, min(self.LIMIT, want))
+            rate = math.degrees(self.SLEW_G * G_MPS2 / max(self.tas_kt * KT_TO_MPS, 1.0))
+            self._flown += max(-rate * dt, min(rate * dt, want - self._flown))
+            self.att = (self._flown, self.att[1])
+        super()._pitch_attitude(dt)
+
+
+class SlewLate(LateEcho, SlewLimit):
+    """``SlewLimit`` with ArduPlane's echo: 5 Hz, ``LAG`` seconds old."""
+
+
+def dive(database, standin, pitch=-26.0, tas=150.0):
+    f = Flight(database, standin=standin, alt=9000.0, tas=tas)
+    v = tas * KT_TO_MPS
+    f.il.pitch_cmd = pitch
+    f.il.vs_fpm = v * math.tan(math.radians(pitch)) / FT_TO_M * 60.0
+    f.write_sensors()
+    f.write_sensors()
+    return f
+
+
+@pytest.mark.parametrize("echo", ("10hz", "5hz", "5hz_late", "5hz_lost"))
+def test_lvl_on_a_slewing_provider_winds_no_trim(database, echo):
+    """AERO on AER-9216: a provider that slews toward the command from the
+    airplane's pitch is not a limit. Read as one, LVL from 26 deg nose down
+    wound the trim to -15 deg and took 33 s to level with a 5 Hz echo; and
+    a stale echo at the engage read as a +15 deg clip."""
+    standin = SlewLimit if echo == "10hz" else SlewLate
+    SlewLate.LAG = 0.3 if echo == "5hz_late" else 0.0
+    SlewLate.DROP = 3 if echo == "5hz_lost" else 0
+    f = dive(database, standin)
+    f.press("LVL")
+    t0, level = f.il.t, None
+    for _ in range(300):
+        f.step()
+        if level is None and abs(f.il.vs_fpm) < 200.0:
+            level = f.il.t - t0
+    assert f.r("APENG") is True, (f.r("APMSG"), f.gc.status["air"])
+    assert level is not None and level < 15.0, level
+    assert abs(f.gc.vlaw[2]) < 1.0, f.gc.vlaw[2]
+
+
+def test_a_slew_into_a_limit_is_still_a_clip_at_5_hz(database):
+    """AERO's Q1: ATTBOUND1's 0.2 g slew into a pitch limit, echoed at 5 Hz.
+    The limit is still back-calculated: VS 0 after the climb stops promptly."""
+    SlewLate.LAG, SlewLate.DROP = 0.0, 0
+    standin = type("SlewInto4", (SlewLate,), {"SLEW_G": 0.2, "LIMIT": 4.0})
+    f = Flight(database, standin=standin, alt=5000.0, tas=110.0)
+    f.set("ALTSEL", 9900)
+    f.engage()
+    f.set("VSSEL", 1500)
+    f.step(30.0)
+    assert f.gc.status["clips"]
+    f.set("VSSEL", 0)
+    start = f.il.alt_ft
+    f.until(lambda: f.il.vs_fpm < 100.0, 7.0, "the climb stopped")
+    top = max(f.il.alt_ft for _ in range(100) if f.step() or True)
+    assert top - start < 60.0, top - start

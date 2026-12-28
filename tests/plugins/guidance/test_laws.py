@@ -69,3 +69,59 @@ def test_round_to():
     assert laws.round_to(6123.0, 10) == 6120
     assert laws.round_to(480.0, 100) == 500
     assert laws.round_to(-449.0, 100) == -400
+
+
+# --------------------------------------------------------------------------
+# ATTLAW2: the protections that moved with the law (3.6.4)
+# --------------------------------------------------------------------------
+def test_vs_past_1000_fpm_is_flown_until_the_bound_toward_its_limit():
+    # ALT's 1,000 fpm cap is not the bound |a - h| / tau toward a VS limit.
+    assert laws.rate_to_fly("VS", (2000, 20000), 5000.0, 6.0) == 2000.0
+    assert laws.rate_to_fly("VS", (2000, 5150), 5000.0, 6.0) == pytest.approx(1500.0)
+    assert laws.rate_to_fly("VS", (-1500, 1000), 5000.0, 6.0) == -1500.0
+    assert laws.rate_to_fly("VS", (500, 4900), 5000.0, 6.0) == -1000.0     # behind it: hold
+    assert laws.rate_to_fly("ALT", (9000,), 5000.0, 6.0) == laws.HOLD_VS_MAX_FPM
+
+
+def test_the_recovery_moves_the_rate_wanted_at_its_own_g_each_way():
+    up, down = laws.accel_fpm_s(0.5), laws.accel_fpm_s(0.3)
+    assert laws.rate_toward(-3000.0, 0.0, 0.1, 0.5, 0.3) == pytest.approx(-3000.0 + 0.1 * up)
+    assert laws.rate_toward(3000.0, 0.0, 0.1, 0.5, 0.3) == pytest.approx(3000.0 - 0.1 * down)
+    assert laws.rate_toward(3000.0, 0.0, 0.1, 0.5) == pytest.approx(3000.0 - 0.1 * up)
+
+
+def test_a_clip_is_a_pitch_flown_past_every_command_just_sent():
+    assert laws.clipped(4.0, [5.5, 6.0]) == pytest.approx(-1.5)
+    assert laws.clipped(-8.0, [-11.0, -12.0]) == pytest.approx(3.0)
+    assert laws.clipped(5.7, [5.5, 6.0]) == 0.0         # one on its way
+    assert laws.clipped(6.05, [5.5, 6.0]) == 0.0        # ILPITCH is written to 0.01
+    assert laws.clipped(None, [5.5]) == 0.0
+    assert laws.clipped(4.0, []) == 0.0
+
+
+def test_the_alt_entry_clamp_starts_at_the_entry_rate_and_only_falls():
+    # 3.6.4's ALT law asks 456 fpm 38 ft out; the capture was flying 200.
+    rate, clamp = laws.entry_clamp(200.0, 38.0, 456.0)
+    assert (rate, clamp) == (200.0, 200.0)
+    rate, clamp = laws.entry_clamp(clamp, 15.0, 180.0)
+    assert (rate, clamp) == (180.0, 180.0)
+    rate, clamp = laws.entry_clamp(clamp, 12.0, 300.0)       # a gust: never back up
+    assert (rate, clamp) == (180.0, 180.0)
+    assert laws.entry_clamp(150.0, 30.0, 60.0) == (60.0, laws.CAPTURE_FLOOR_FPM)
+    assert laws.entry_clamp(clamp, 8.0, 96.0) == (96.0, None)        # there: ended
+    assert laws.entry_clamp(clamp, 30.0, -200.0) == (-200.0, None)   # asked away: ended
+    assert laws.entry_clamp(None, 30.0, 300.0) == (300.0, None)
+
+
+def test_the_recovery_band_is_keyed_on_the_state():
+    band = laws.RecoveryBand()
+    assert band.update(20.0, -5.0, 0.0) is False         # a VS change lagged: no recovery
+    assert band.update(46.0, -5.0, 1.0) is True          # past 45 deg of bank
+    assert band.update(38.0, -9.0, 2.0) is True          # inside the entry, not the exit
+    assert band.update(38.0, -7.0, 3.0) is True
+    assert band.update(38.0, -7.0, 4.9) is True
+    assert band.update(38.0, -7.0, 5.0) is False         # 2 s inside the exit limits
+    assert band.update(0.0, 16.0, 6.0) is True           # nose high
+    assert band.update(0.0, 14.0, 7.0) is True           # out of the exit's 13 deg
+    assert band.update(0.0, 12.0, 8.0) is True
+    assert band.update(0.0, 12.0, 10.0) is False

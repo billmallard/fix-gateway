@@ -77,6 +77,41 @@ PATH_NEAR_FPM = 50.0        # the trim integrates only this close to the mode's 
 VERT_ACCEL_G = 0.1
 ARREST_ACCEL_G = 0.25
 
+# ATTLAW2 (AER-9183): the protections that moved with the law from the
+# inner loop (doc/flight_guidance.md 3.6.4; doc/own_inner_loop.md sections 3
+# and 4). A speed bound from FGCSPD is reached at 0.2 g (S&C 8 on #731).
+SPEED_ACCEL_G = 0.2
+# The recovery, keyed on the airplane's state, not the mode: it starts
+# outside the engage envelope (4.2) and ends once back inside a smaller one
+# for RECOVERY_EXIT_S. In it the rate wanted moves at +0.5 / -0.3 g, "in the
+# order of 0.5 g" at most for a recovery (AC 25.1329-1C para 100b(5)(b)); a
+# load factor below zero is hazardous (its Appendix A, para 4b(3)).
+RECOVERY_PITCH = (-10.0, 15.0)
+RECOVERY_BANK_DEG = 45.0
+RECOVERY_EXIT_PITCH = (-8.0, 13.0)
+RECOVERY_EXIT_BANK_DEG = 40.0
+RECOVERY_EXIT_S = 2.0
+RECOVERY_UP_G = 0.5
+RECOVERY_DOWN_G = 0.3
+# No added pull while banked past this in a recovery: unload, roll level,
+# then pull, the standard nose-low order (own_inner_loop section 4).
+UNLOAD_BANK_DEG = 30.0
+# ILPITCH further than this from every command just sent is the inner loop's
+# own limit, and the trim is back-calculated to it (3.6.4). ILPITCH is
+# written to 0.01 deg.
+CLIP_TOL_DEG = 0.1
+# A clip is a limit, and the trim is back-calculated to it, only when it has
+# held over CLIP_HELD_S with ILPITCH moving toward the commands at less than
+# CLIP_CLOSING_DPS: otherwise the inner loop is slewing toward the command.
+# The span covers a fresh echo at 5 Hz with one echo lost, or at 2 Hz: ArduPlane
+# re-writes its last NAV_CONTROLLER_OUTPUT, so a lost one holds ILPITCH 0.4 s
+# (AERO on #801, AER-9216 and AER-9219: at 0.3 s, 1 echo in 3 lost took LVL
+# from 26 deg to 27 s and wound the trim 12 deg).
+CLIP_HELD_S = 0.5
+CLIP_CLOSING_DPS = 0.5
+# The ALT entry clamp (own_inner_loop step 1, AERO 8): it ends this close.
+ENTRY_DONE_FT = ALT_ROUND_FT
+
 # ROLLIN1 (fix-gateway#719): the roll command's rate in ROL, HDG and NAV.
 # The S-76 autopilot the FAA's Technical Center flight-tested rolls at
 # 5 deg/s in heading select (FAA-H-8083-16B p. 7-5, Figure 7-3, a sample);
@@ -334,14 +369,18 @@ def rate_to_fly(verb, values, alt_ft, tau_s):
     """The vertical speed an inner-loop vertical target asks for now. ``ALT``
     holds its altitude. ``VS`` flies its rate toward its limit and never past
     it: once holding the limit asks for less than the rate, it holds the
-    limit, as the inner loop does (``fixgw.inner_loop``)."""
+    limit, as the inner loop does (``fixgw.inner_loop``). That bound,
+    ``|a - h| / tau``, is not ALT's ``HOLD_VS_MAX_FPM``: compared capped, a
+    VS over 1,000 fpm flew 1,000 however far its limit (ATTLAW2)."""
     if verb == "ALT":
         return hold_rate(values[0] - alt_ft, tau_s)
     rate, limit = values
     gap = limit - alt_ft
-    hold = hold_rate(gap, tau_s)
-    if rate == 0 or gap * rate <= 0 or abs(hold) < abs(rate):
-        return hold
+    if rate == 0 or gap * rate <= 0:
+        return hold_rate(gap, tau_s)
+    bound = gap / tau_s * 60.0
+    if abs(bound) < abs(rate):
+        return bound
     return float(rate)
 
 
@@ -356,12 +395,14 @@ def accel_fpm_s(g):
     return g * G_MPS2 / FPM_TO_MPS
 
 
-def rate_toward(ref_fpm, want_fpm, dt_s, accel_g):
+def rate_toward(ref_fpm, want_fpm, dt_s, accel_g, down_g=None):
     """The rate wanted, ``ref_fpm``, moved toward the mode's ``want_fpm``: at
-    ``accel_g``, and over the last ``PATH_TAIL_S`` no faster than the gap
-    closes, so it arrives without a step in its rate (the lead's)."""
+    ``accel_g``, or ``down_g`` when it falls, and over the last
+    ``PATH_TAIL_S`` no faster than the gap closes, so it arrives without a
+    step in its rate (the lead's)."""
     gap = want_fpm - ref_fpm
-    step = min(accel_fpm_s(accel_g), abs(gap) / PATH_TAIL_S) * max(0.0, dt_s)
+    g = accel_g if gap > 0 or down_g is None else down_g
+    step = min(accel_fpm_s(g), abs(gap) / PATH_TAIL_S) * max(0.0, dt_s)
     if abs(gap) <= max(step, 1.0):
         return float(want_fpm)
     return ref_fpm + math.copysign(step, gap)
@@ -421,6 +462,66 @@ def fd_pitch(trim_deg, want_deg, model_deg, path_deg, lead_dps=0.0, dt_s=0.0,
         trim = trim_deg         # no wind-up against the clamp
         pitch = trim + want_deg + lead + gain * err
     return max(-most, min(most, pitch)), trim
+
+
+def clipped(flown, sent, tol=CLIP_TOL_DEG):
+    """ATTLAW2: how far the inner loop flies the pitch, ``flown``
+    (``ILPITCH``), past every command in ``sent``, the last ones written:
+    its own limit, which the trim is back-calculated to (3.6.4). ``sent``
+    holds more than one so that a command on its way is not a clip. 0 when
+    ``flown`` lies among them, or within ``tol``."""
+    if flown is None or not sent:
+        return 0.0
+    lo, hi = min(sent), max(sent)
+    if flown > hi + tol:
+        return flown - hi
+    if flown < lo - tol:
+        return flown - lo
+    return 0.0
+
+
+def entry_clamp(clamp, height_to_go_ft, want_fpm, floor=CAPTURE_FLOOR_FPM):
+    """ATTLAW2: ALT's rate wanted, ``want_fpm``, under its entry clamp
+    (``doc/own_inner_loop.md`` step 1, AERO 8). Entered with a rate toward the
+    target, the rate toward it starts at the entry rate, ``clamp``, and only
+    falls, so the capture's last feet never speed up at the switch; never
+    under ``floor``, the capture's own. Returns ``(rate, clamp)``, the clamp
+    None once it has ended: within ``ENTRY_DONE_FT``, or asked away."""
+    if clamp is None:
+        return want_fpm, None
+    if abs(height_to_go_ft) <= ENTRY_DONE_FT or want_fpm * height_to_go_ft <= 0:
+        return want_fpm, None
+    clamp = min(clamp, max(floor, abs(want_fpm)))
+    return math.copysign(min(abs(want_fpm), clamp), want_fpm), clamp
+
+
+class RecoveryBand:
+    """ATTLAW2: the recovery, keyed on the airplane's state as the inner
+    loop's was (``doc/own_inner_loop.md`` section 4): in from a pitch outside
+    ``RECOVERY_PITCH`` or a bank past ``RECOVERY_BANK_DEG``, out once the
+    pitch has been inside ``RECOVERY_EXIT_PITCH`` and the bank under
+    ``RECOVERY_EXIT_BANK_DEG`` for ``RECOVERY_EXIT_S``. A VS change that the
+    airplane lags never opens it."""
+
+    def __init__(self):
+        self.on = False
+        self.inside = None          # since when back inside the exit limits
+
+    def update(self, roll, pitch, now):
+        lo, hi = RECOVERY_PITCH
+        if not lo <= pitch <= hi or abs(roll) > RECOVERY_BANK_DEG:
+            self.on, self.inside = True, None
+            return self.on
+        if not self.on:
+            return False
+        lo, hi = RECOVERY_EXIT_PITCH
+        if not lo <= pitch <= hi or abs(roll) >= RECOVERY_EXIT_BANK_DEG:
+            self.inside = None
+        elif self.inside is None:
+            self.inside = now
+        elif now - self.inside >= RECOVERY_EXIT_S:
+            self.on, self.inside = False, None
+        return self.on
 
 
 # --------------------------------------------------------------------------

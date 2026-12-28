@@ -124,6 +124,13 @@ The rules, each from the brief:
   taken. A change of the level offered on an engaged axis, or of the inner
   loop that holds the keys, is an automatic disconnect, "Inner loop
   changed": never a hand-over in flight.
+- **The law's protections** (3.6.4, ATTLAW2), moved with it from the inner
+  loop: anti-windup against our clamp and the inner loop's, its clip seen
+  on ``ILPITCH`` and the trim back-calculated to it; the slews, 0.2 g for a
+  speed bound and the recovery's +0.5 / -0.3 g outside the engage envelope;
+  unload, roll level, then pull, banked past 30 deg in LVL or the recovery;
+  ALT's entry clamp; and the air-data response check, which disconnects
+  with "Air data lost" while our law flies the pitch.
 - **Only the quorum leader** reads requests, commands and writes.
 
 Nothing here names the inner loop's own modes, commands or parameters:
@@ -131,6 +138,7 @@ Nothing here names the inner loop's own modes, commands or parameters:
 """
 
 import collections
+import math
 import time
 
 from fixgw import autopilot, inner_loop
@@ -138,8 +146,8 @@ from fixgw.autopilot import STATE_KEYS, Adapter, Notice, holder_of
 from fixgw.autopilot_names import REQUESTS
 from fixgw.inner_loop import ATTITUDE, Target, echoes, parse_target, request_line
 from fixgw.plugins.guidance import laws
-from fixgw.plugins.guidance.monitor import (Compare, Envelope, Lateral, Miscompare,
-                                            Recovery, Vertical)
+from fixgw.plugins.guidance.monitor import (AirData, Compare, Envelope, Lateral,
+                                            Miscompare, Recovery, Vertical)
 from fixgw.plugins.guidance import speed
 from fixgw.plugins.guidance import trim
 from fixgw.plugins.guidance.station import CONE_S, Station
@@ -152,6 +160,13 @@ MONITORED = ("ROLL", "PITCH", "TRACK", "ALT", "VS")
 INPUTS = MONITORED + ("HEAD", "TAS", "IAS", "MAGVAR")
 # ATTLAW1: the flight path from an inertial source, when one writes it. Optional.
 PATH_KEY = "VPATH"
+# ATTLAW2: the air-data check's reference where no VPATH is written. Optional.
+ANORM_KEY = "ANORM"
+# ATTLAW2: ILPITCH is judged against every command written this long ago:
+# the oldest command a provider may still fly (3.6.1), and ArduPlane's
+# NAV_CONTROLLER_OUTPUT echo comes at 5 Hz, up to 1 s old (AERO on #801: a
+# 0.3 s late echo read as a clip and the law limit-cycled).
+ECHO_S = inner_loop.ATT_LOSS_S
 TARGET_KEYS = ("HEADBUG", "ALTSEL", "VSSEL")
 # Section 3.6.1, with AERO's review of fix-gateway#792: the attitude
 # command's feedback states, each written within inner_loop.LAW_AGE_S; HEAD
@@ -304,6 +319,17 @@ class Guidance(Adapter):
         self.fd = False             # the flight director on (FDENG)
         self.fd_cmd = None          # (roll, pitch) from our own laws
         self.vlaw = None            # ATTLAW1: (rate wanted as slewed, its path lagged, trim, at)
+        # ATTLAW2: the protections that moved with the law (3.6.4).
+        self.band = laws.RecoveryBand()     # the recovery, keyed on the state
+        self.slew_g = None          # the recovery's (up, down) g, held until the slew arrives
+        self.slew_aim = None        # the mode and target it was held for
+        self.pull_in = 1.0          # after an unload, the slew's share, rising over PATH_LEAD_S
+        self.entry = None           # ALT's entry clamp: (target, clamp fpm or None)
+        self.att_sent = collections.deque()     # (at, ILPCMD) written within ECHO_S
+        self.clip = 0.0             # the inner loop's clip this cycle, deg
+        self.clip_seen = collections.deque()    # (at, ILPITCH) while one clip lasts
+        self.first_cmd_at = None    # when this engagement's first ILPCMD went
+        self.air = None             # AirData while engaged at attitude level in pitch
         self.levels = None          # inner_loop.Levels picked at engage
         self.il_holder = None       # the inner loop that held the keys then
         self.stamps = {}            # law key -> (timestamp, when first seen)
@@ -332,12 +358,14 @@ class Guidance(Adapter):
         self.hbeat = None
         self.status = {"mistracks": [], "lvl": [], "captures": [],
                        "miscompares": [], "limits": [], "nav": [], "speed": [],
-                       "trim": []}
+                       "trim": [], "air": [], "clips": []}
         self._open()
         self.nav_keys = self.enabled and self._nav_keys_present()
         self.vor_keys = self.enabled and self._vor_keys_present()
         self.speed_keys = set(k for k in SPEED_KEYS if self.enabled and self._present(k))
         self.path_key = self.enabled and self._present(PATH_KEY)
+        self.anorm_key = self.enabled and self._present(ANORM_KEY)
+        self.air_said = None        # the air-data check's reference, as last logged
 
     def _reset_modes(self):
         self.eng = False
@@ -614,6 +642,8 @@ class Guidance(Adapter):
         self._watch_inner(il, inp, now, handover)
         for request in self._drain():
             self._command(request, inp, il, now)
+        if self.eng and self._flies_pitch():
+            self._watch_air_data(inp, now)
         if self.eng or self.engaging or self.fd:
             self._laws(inp, now)
             self._roll(inp, now)
@@ -728,6 +758,10 @@ class Guidance(Adapter):
         self.recovery = None
         self.envelope = None
         self.miscompare = Miscompare()
+        self.air = None
+        self.att_sent.clear()
+        self.clip_seen.clear()
+        self.clip, self.first_cmd_at = 0.0, None
         self.monitor_lost = False
         self.echo_flag = {}
         self.active = dict.fromkeys(self.active, False)
@@ -1502,7 +1536,13 @@ class Guidance(Adapter):
             self.log.info("guidance: attitude commands again")
         roll, pitch = self.fd_cmd
         w = self.parent.db_write
-        w("ILPCMD", max(-inner_loop.PITCH_MAX, min(inner_loop.PITCH_MAX, pitch)))
+        pitch = max(-inner_loop.PITCH_MAX, min(inner_loop.PITCH_MAX, pitch))
+        if not self.att_sent:
+            self.first_cmd_at = now
+        self.att_sent.append((now, pitch))
+        while now - self.att_sent[0][0] > ECHO_S + 1e-6:
+            self.att_sent.popleft()
+        w("ILPCMD", pitch)
         w("ILRCMD", max(-inner_loop.BANK_MAX, min(inner_loop.BANK_MAX, roll)))
 
     def _stale_input(self, inp, now):
@@ -1631,6 +1671,38 @@ class Guidance(Adapter):
                 self.echo_flag[axis] = True
                 self._mistrack(name, "target not echoed", now)
 
+    def _watch_air_data(self, inp, now):
+        """ATTLAW2: the air-data response check (``monitor.AirData``), while
+        our own law flies the pitch: ``VS`` against the geometric vertical
+        speed of ``VPATH`` and ``GS`` where they are written, else against
+        ``ANORM`` integrated. With neither, no check, said once in the log
+        and on the status; the inner loop keeps its own (9.11). Air data lost
+        stops the command: an automatic disconnect, "Air data lost", as the
+        inner loop's own check does (``doc/own_inner_loop.md`` section 4: no
+        hold attitude is safe at every power). Each key by name, for the
+        register's scan."""
+        if not inp["ok"]:
+            return
+        if self.air is None:
+            self.air = AirData(now)
+        geo = None
+        if inp.get("VPATH") is not None and inp.get("GS") is not None:
+            geo = (float(inp["GS"]) * laws.KT_TO_MPS * math.tan(math.radians(inp["VPATH"]))
+                   / laws.FPM_TO_MPS)
+        anorm = self._valid("ANORM") if self.anorm_key else None
+        why = self.air.check(inp["VS"], now, geo=geo, anorm=anorm, roll=inp["ROLL"],
+                             pitch=inp["PITCH"])
+        said = self.air.source or "off: no VPATH with GS, and no ANORM"
+        if said != self.air_said:
+            self.air_said = said
+            self.log.info("guidance: air-data check %s", said if self.air.source is None
+                          else "on " + ("the flight path" if said == "path" else "ANORM"))
+        if why is None:
+            return
+        self.log.warning("guidance: air data lost: %s", why)
+        self.status["air"].append(why)
+        self._auto_disconnect("Air data lost", now, send=True)
+
     def _watch_envelope(self, inp, now):
         """Section 9.6 item 3. True when it tripped and disengaged."""
         if self.envelope is None:
@@ -1753,12 +1825,28 @@ class Guidance(Adapter):
         if self.roll_ref is not None and self._rate_limited():
             roll = self.roll_ref
         want = laws.rate_to_fly(vert.verb, vert.values, inp["ALT"], self.tau)
+        if vert.verb == "ALT":
+            want = self._entry(vert.values[0], want, inp)
+        else:
+            self.entry = None
         if self.vert == "LVL" and not self.lvl_alt and self.spd_hold is None:
             # LVL stops the climb or descent (4.6): 0 fpm, not a return to
             # the altitude at the press, which asked for a climb while the
             # airplane still went down (ATTX1).
             want = 0.0
         return round(roll, 2), round(self._pitch(inp, want), 2)
+
+    def _entry(self, target, want, inp):
+        """ATTLAW2: ALT's rate wanted under its entry clamp
+        (``laws.entry_clamp``). A new ALT target is an entry; the clamp
+        starts at the rate wanted then, when that is toward the target."""
+        h = target - inp["ALT"]
+        if self.entry is None or self.entry[0] != target:
+            ref = self.vlaw[0] if self.vlaw is not None else inp["VS"]
+            self.entry = (target, abs(ref) if ref * h > 0 else None)
+        rate, clamp = laws.entry_clamp(self.entry[1], h, want)
+        self.entry = (target, clamp)
+        return rate
 
     def _pitch(self, inp, want):
         """ATTLAW1: the pitch for ``want`` fpm (``laws.fd_pitch``). The rate
@@ -1775,33 +1863,151 @@ class Guidance(Adapter):
         path it has, and the trim of the pitch it has. Engaged on an inner
         loop that flies its own law to the targets, this one only runs
         beside it for the comparison (7.2): its trim then follows the
-        airplane, never winds against a pitch nobody is flying."""
+        airplane, never winds against a pitch nobody is flying.
+
+        ATTLAW2 (3.6.4): the protections that moved with the law. The rate
+        moves at the speed bound's 0.2 g while one is flown, and at the
+        recovery's +0.5 / -0.3 g in the recovery band (``laws.RecoveryBand``)
+        until that slew arrives. In the band or in LVL, banked past 30 deg,
+        it follows the path the airplane has, so the law adds no pull until
+        the wings come back: unload, roll level, then pull. At attitude level, a pitch
+        the inner loop flies past every command just sent is its own limit,
+        and the trim is back-calculated to it (``laws.clipped``), so nothing
+        winds against it and the law leaves it as soon as it asks less."""
         now = self.clock()
         vs, tas = inp["VS"], inp["TAS"]
         air = laws.path_angle(vs, tas)
         path = inp["VPATH"] if inp.get("VPATH") is not None else air
         if inp.get("VPATH") is not None and inp.get("GS") is not None:
             path = laws.air_path(path, inp["GS"], tas)      # ATTLAW3
+        band = self.band.update(inp["ROLL"], inp["PITCH"], now)
+        # LVL is the recovery wherever it is pressed (4.6): its order holds
+        # from 45 deg of bank, on the band's edge, as well as inside it.
+        unload = (band or self.vert == "LVL") and abs(inp["ROLL"]) > laws.UNLOAD_BANK_DEG
+        beside = (self.eng or self.engaging) and not self._flies_pitch()
         if self.vlaw is None:
             ref = laws.rate_of(path, tas)
             model, trim = path, inp["PITCH"] - path
             dt = lead = 0.0
+            moved = None
         else:
-            ref, model, trim, at = self.vlaw
+            ref0, model0, trim, at = self.vlaw
             dt = max(0.0, now - at)
-            g = laws.ARREST_ACCEL_G if self.vert in ("LVL", "ALT") else laws.VERT_ACCEL_G
-            was = laws.path_angle(ref, tas)
-            ref = laws.rate_toward(ref, want, dt, g)
-            lead = (laws.path_angle(ref, tas) - was) / dt if dt > 0 else 0.0
-            model = laws.lag(model, laws.path_angle(ref, tas), dt, laws.PATH_LAG_S)
-        beside = (self.eng or self.engaging) and not self._flies_pitch()
+            up, down = self._accel(band, ref0, want)
+            if unload:
+                # No pull while banked: the path the airplane has (ATTLAW2).
+                ref, model, lead = laws.rate_of(path, tas), path, 0.0
+                moved = None
+                self.pull_in = 0.0
+            else:
+                # The pull comes in over the lead's time, so the lead does
+                # not step the command as the wings pass 30 deg (X-Plane: +3.6
+                # deg in one cycle at 0.25 g, flight b1).
+                self.pull_in = min(1.0, self.pull_in + dt / laws.PATH_LEAD_S)
+                up, down = up * max(self.pull_in, 0.05), down * max(self.pull_in, 0.05)
+                ref = laws.rate_toward(ref0, want, dt, up, down)
+                lead = (laws.path_angle(ref, tas) - laws.path_angle(ref0, tas)) / dt if dt > 0 else 0.0
+                model = laws.lag(model0, laws.path_angle(ref, tas), dt, laws.PATH_LAG_S)
+                moved = (ref0, model0)
         if beside:
             trim = inp["PITCH"] - path
-        pitch, trim = laws.fd_pitch(trim, laws.path_angle(ref, tas), model, path, lead, dt,
-                                    integrate=abs(want - ref) < laws.PATH_NEAR_FPM and not beside,
-                                    air_deg=air)
-        self.vlaw = (ref, model, trim, now)
+        elif self._flies_pitch():
+            trim = self._back_calc(trim, now)
+
+        def law(ref, model, lead):
+            return laws.fd_pitch(trim, laws.path_angle(ref, tas), model, path, lead, dt,
+                                 integrate=(abs(want - ref) < laws.PATH_NEAR_FPM
+                                            and not beside and not unload),
+                                 air_deg=air)
+        pitch, new_trim = law(ref, model, lead)
+        into = self._clipped_way(pitch)
+        if into and moved is not None and not beside:
+            # ATTLAW2, anti-windup: the rate wanted stops where it would
+            # drive the command further into a clip, ours or the inner loop's,
+            # and stays free the other way. Its lagged path follows it, so
+            # never passes it.
+            ref0, model0 = moved
+            if (ref - ref0) * into > 0:
+                ref, lead = ref0, 0.0
+                model = laws.lag(model0, laws.path_angle(ref, tas), dt, laws.PATH_LAG_S)
+                pitch, new_trim = law(ref, model, lead)
+        self.vlaw = (ref, model, new_trim, now)
         return pitch
+
+    def _clipped_way(self, pitch):
+        """ATTLAW2: +1 or -1 while the pitch command is held at a limit at
+        the top or the bottom, ours (``laws.FD_PITCH_MAX_DEG``) or the inner
+        loop's (``ILPITCH`` this cycle, ``_back_calc``); else 0."""
+        if abs(pitch) >= laws.FD_PITCH_MAX_DEG - 1e-6:
+            return 1 if pitch > 0 else -1
+        if self.clip:
+            return -1 if self.clip > 0 else 1
+        return 0
+
+    def _accel(self, band, ref, want):
+        """ATTLAW2: the (up, down) normal acceleration, g, the rate wanted
+        moves at this cycle. The recovery's is held until its slew arrives,
+        so the lead does not step at the band's edge."""
+        # A new mode or target is a new slew, at its own rate (AERO on #801).
+        aim = (self.vert, self.lvl_alt, self.altref, self.capturing, self._target("VSSEL"))
+        if band:
+            self.slew_g, self.slew_aim = (laws.RECOVERY_UP_G, laws.RECOVERY_DOWN_G), aim
+        elif self.slew_g is not None and (abs(want - ref) < 1.0 or aim != self.slew_aim):
+            self.slew_g = None
+        if self.slew_g is not None:
+            return self.slew_g
+        if self.spd_hold:
+            g = laws.SPEED_ACCEL_G
+        elif self.vert in ("LVL", "ALT"):
+            g = laws.ARREST_ACCEL_G
+        else:
+            g = laws.VERT_ACCEL_G
+        return g, g
+
+    def _back_calc(self, trim, now):
+        """ATTLAW2: the trim back-calculated to the pitch the inner loop
+        flies, ``ILPITCH``, when that is past every command just sent: the
+        provider's limits are across the bus from the trim (3.6.4). Each clip
+        is logged once, from its start.
+
+        Only a limit moves the trim. A clip is one when it has held over
+        ``laws.CLIP_HELD_S``, with ``ILPITCH`` itself moving toward the
+        commands at less than ``laws.CLIP_CLOSING_DPS``. Otherwise the inner
+        loop is slewing toward the command (its recovery starts at the
+        airplane's pitch), and the trim is not moved; the rate wanted still
+        stops going further into it (``_clipped_way``). Judged on
+        ``ILPITCH``'s own motion over a span that holds a fresh echo at 5 Hz
+        with one lost, because an echo unchanged between cycles reads as
+        held. Back-
+        calculated to a slew, LVL from 26 deg nose down on ILOOP2's core
+        wound the trim toward the dive and took 24 s to level, and 33 s with
+        a 5 Hz echo (AERO, AER-9216). ``ILPITCH`` is not judged for
+        ``ECHO_S`` after an engagement's first command: until then it may
+        still be the provider's pre-engage value."""
+        flown = self._valid("ILPITCH")
+        clip = 0.0
+        if self.first_cmd_at is not None and now - self.first_cmd_at >= ECHO_S - 1e-6:
+            clip = laws.clipped(flown, [p for _t, p in self.att_sent])
+        if clip and not self.clip:
+            text = "the inner loop clips the pitch command by %+.1f deg" % clip
+            self.log.warning("guidance: %s: the trim follows it", text)
+            self.status["clips"].append(text)
+        seen = self.clip_seen
+        if not clip or clip * self.clip <= 0:
+            seen.clear()
+        self.clip = clip
+        if not clip:
+            return trim
+        seen.append((now, flown))
+        while len(seen) > 1 and now - seen[1][0] >= laws.CLIP_HELD_S - 1e-6:
+            seen.popleft()
+        span = now - seen[0][0]
+        if span < laws.CLIP_HELD_S - 1e-6:
+            return trim
+        toward = (flown - seen[0][1]) * (-1.0 if clip > 0 else 1.0)
+        if toward >= laws.CLIP_CLOSING_DPS * span:
+            return trim                 # slewing toward the command
+        return max(-laws.PATH_TRIM_MAX_DEG, min(laws.PATH_TRIM_MAX_DEG, trim + clip))
 
     # ------------------------------------------------------------------
     # The roll command (ROLLIN1)

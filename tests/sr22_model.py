@@ -157,6 +157,18 @@ class SR22Fitted(AttitudeFlown):
         if self.air is not None:
             self.trim_to(vs_fpm=fpm)
 
+    @property
+    def load(self):
+        """The aerodynamic normal load factor, as an accelerometer reads it."""
+        return self.air.load if self.air is not None else 1.0
+
+    @load.setter
+    def load(self, n):
+        pass                # the airframe's own
+
+    def _load_from(self, vs0, dt):
+        pass
+
     def _sync(self):
         air = self.air
         self.pitch_cmd, self.bank = air.pitch, air.bank       # the harness reads these

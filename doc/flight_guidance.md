@@ -262,9 +262,9 @@ room for future optional throttle control" (D9). D1's principle stands: the boun
 the bus. ATTX1 (fix-gateway#771) built and flew a first slice: `ATT <pitch> <bank>` on `ILCMD`,
 flown by X-Plane's servos (`doc/evidence/attx1/`). This section is the design ATTSEAM1
 (fix-gateway#757) records for the rest. **ATTKEYS1 built the keys and the levels** (3.6.1, 3.6.3,
-the per-key simulator exemption of 9.11) and retired `ATT`; the flight-path law's protections
-(3.6.4, ATTLAW2), the provider's bounds and limits (9.11, ATTBOUND1) and ArduPlane at attitude
-level (ATTAP1) are not built. Background: maos-workspace
+the per-key simulator exemption of 9.11) and retired `ATT`; **ATTLAW2 built the flight-path
+law's protections** (3.6.4, "As built"); the provider's bounds and limits (9.11, ATTBOUND1) and
+ArduPlane at attitude level (ATTAP1) are not built. Background: maos-workspace
 `makerplane/briefs/autopilot_attitude_seam.md`.
 
 **Who owns what.** One set of flight-path laws, in the guidance computer.
@@ -408,6 +408,77 @@ chased by **our** law, so ATTLAW2 **adds** the air-data response check of that d
 section 4 to the guidance computer; the provider keeps its own (9.11). ATTLAW2 carries all of
 these. Because the shaping is ours, a provider limit clips only a wrong command, and every clip is
 logged and shown on `ILMSG`.
+
+**As built (ATTLAW2).** The law is ATTLAW1's (`laws.fd_pitch`): a trim, the path wanted (the rate
+wanted, slewed, as `ref`), its lead and the error from its lagged path, not step 2's
+`theta_I + K_g (gamma_c - gamma)`. So the protections land on those states
+(`doc/plugins/guidance.md`, "The law's protections at attitude level"):
+
+- **Anti-windup.** The clamps that can hold the command are ours (+/-15 deg) and the provider's,
+  seen on `ILPITCH`. While either holds it, the trim and the rate wanted stop in the direction that
+  drives further in. A pitch flown past every command sent in the last 1 s (`ATT_LOSS_S`, the oldest
+  command a provider may fly) is the provider's clip, and the trim is back-calculated to it at once.
+  The window is that long because ArduPlane's echo comes at 5 Hz and up to 1 s old: judged against
+  the last two commands, an echo 0.3 s late read as a clip and the law limit-cycled (AERO on #801).
+  Only a limit moves the trim. A clip is one when it has held over 0.5 s, with `ILPITCH` itself
+  moving toward the commands at less than 0.5 deg/s. Otherwise the provider is slewing toward the
+  command, as ILOOP2's core does in its recovery from the airplane's pitch, or ATTBOUND1's 0.2 g slew.
+  There the trim is not moved, and the rate wanted only stops going further in. The rule is judged
+  on `ILPITCH`'s own motion over a span that holds a fresh echo at 5 Hz with one lost, or at 2 Hz,
+  because an echo unchanged between cycles reads as held. `ILPITCH` is not judged for 1 s after an engagement's first command,
+  since until then it may be the provider's pre-engage value. Back-calculated to a slew, LVL from
+  26 deg nose down wound the trim toward the dive: 24 s to level on ILOOP2's core, and 33 s with a
+  5 Hz echo (AERO, AER-9216), against 10 s now.
+  This is the guidance computer's form of "`theta_I` back-calculated
+  from `ILPITCH`". Step 1's bounds, the `|a - h| / tau` bound and the entry clamp, act on the rate
+  wanted before the slew. The trim integrates only within 50 fpm of the rate wanted, so they wind
+  nothing. Read on the stand-ins, the trim wound to the clamp against a 4 deg clip. VS 0 then took
+  12.7 s and 126 ft to stop the climb, against 4.1 s and 29 ft with the back-calculation.
+- **The `|a - h| / tau` bound** was compared with ALT's 1,000 fpm cap, so any VS over 1,000 fpm
+  flew 1,000 however far its limit. It now compares the bound itself.
+- **The slews.** 0.1 g, LVL's and ALT's 0.25 g (ATTLAW1), 0.2 g for an FGCSPD bound, and +0.5 /
+  -0.3 g in the recovery band, keyed on the state as `doc/own_inner_loop.md` section 4 keys it. The
+  recovery's rate is kept until its slew arrives, or until the mode or its target changes. ATTLAW1's lead is 2 s of the path wanted's rate,
+  so dropping to 0.25 g mid-slew would step the command by several degrees; section 4's "`theta_I`
+  set to the `theta_c` the recovery was flying" has no lead to meet.
+- **Unload, roll level, then pull** applies in the band and in LVL, banked past 30 deg: the rate
+  wanted follows the path the airplane has, so the law adds no pull. It does not bound the load
+  factor at 1 g: held at a steady angle of attack, n grows as V^2 in a long roll-out. LVL counts as well because an LVL pressed at exactly
+  45 deg of bank, the engage envelope's edge, is outside the band and pulled 1.26 g at 40 deg. On
+  ATTSIM1's SR22 from 45 deg and -1,500 fpm the unload holds 1.02 g while banked. It costs 43 ft
+  more height, 189 against 146. **On X-Plane** (`doc/evidence/attlaw2/`, from 44 deg and -1,400 fpm)
+  `dev` pulled 1.64 g while banked and climbed to +431 fpm; this law commanded the nose down until
+  30 deg, peaked at 1.29 g, the moment X-Plane's servos came on holding the pitch, and levelled with no
+  climb, for 140 ft lost against 54. The 1 g rule is not met there: that peak is the provider's to cap
+  (9.11 item 2, ATTBOUND1). Commanding the 1 g path harder moved it only to 1.27 g.
+- **The entry clamp** is built as step 1 states it. The ALT law as built is the flight director's
+  `hold_rate`, on the capture's tau to at most 1,000 fpm, not this table's `tau_h` 5 s and 500 fpm.
+  With one tau for both, the capture hands over at the rate ALT asks, so the clamp does not bind
+  today. Under the table's ALT law it holds the hand-over at 177 fpm, where the plain law rose to 271
+  (`test_the_alt_entry_clamp_never_speeds_the_capture_up`). Whether ALT moves to `tau_h` is AERO's
+  call, not this item's.
+- **The air-data response check** stops the command with an `AUTO` disconnect, "Air data lost".
+  It does not use section 4's form, pitch against VS, for Safety and Compliance's review on #801:
+  - **Pitch is the path plus the angle of attack.** Section 4's 5 s window missed the law's own
+    chase, whose trim moves the pitch at 0.6 deg/s at most. A longer window then read a change of
+    angle of attack at a steady path as a frozen static: a flap extension and an idle
+    deceleration in ALT, and a nose-high LVL recovery as the speed built, all disconnected on
+    ATTSIM1's SR22 with true air data.
+  - **So the check is inertial.** The change of `VS` over each window of 5 to 15 s is compared
+    with the change of a vertical speed no air pressure moves. That is the geometric vertical speed
+    of `VPATH` and `GS` where both are written (the simulators), or else `ANORM` integrated as
+    `g cos(theta) (n cos(phi) - cos(theta))`, with the pitch for the path so that no air data
+    enters it. The reference is lagged 1 s as the VSI lags. The two agree within 300 fpm, plus
+    0.02 g of accelerometer bias over the window, plus 1 s of the reference's rate at each end of
+    the window, for an indicator lagging by other than 1 s. A disagreement
+    held 1 s is air data lost.
+  - **With neither reference there is no check.** That is said in the log and on the plugin's
+    status, and the provider keeps its own (9.11). No guarded input remains: a change of angle
+    of attack moves neither vertical speed, and nor does a turn.
+
+  A frozen static at -500 fpm is caught 3.5 s in on `ANORM`, with the pitch 2.9 deg past where it
+  was. With `VPATH` and `GS` it is caught 4.6 s in. The flap (3 and 6 deg zero-lift shifts), the
+  idle deceleration to under 95 KTAS and the nose-high LVL stay engaged.
 
 #### 3.6.5 The providers
 
