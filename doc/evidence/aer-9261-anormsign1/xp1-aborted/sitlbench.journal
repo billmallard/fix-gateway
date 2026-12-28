@@ -1,0 +1,7 @@
+Dec 28 16:02:35 beelinkpyefis python[3230407]: Config overlay applied: '/home/pyefis/makerplane/fixgw/config/preferences.yaml.custom'
+Dec 28 16:02:35 beelinkpyefis python[3230407]: Config overlay applied: '/home/pyefis/makerplane/fixgw/config/connections/xplane.yaml.custom'; it replaces these lists in full: xplane.recv.3, xplane.recv.4, xplane.recv.17, xplane.recv.18, xplane.recv.20
+Dec 28 16:02:35 beelinkpyefis python[3230407]: sitlbench: switch to ours: MAVLINK, XPLANE_INNER, udp_in
+Dec 28 16:07:35 beelinkpyefis python[3230407]: sitlbench: error: fixgw restart: exit 1
+Dec 28 16:07:46 beelinkpyefis python[3230407]: Config overlay applied: '/home/pyefis/makerplane/fixgw/config/preferences.yaml.custom'
+Dec 28 16:07:46 beelinkpyefis python[3230407]: Config overlay applied: '/home/pyefis/makerplane/fixgw/config/connections/xplane.yaml.custom'; it replaces these lists in full: xplane.recv.3, xplane.recv.4, xplane.recv.17, xplane.recv.18, xplane.recv.20
+Dec 28 16:07:46 beelinkpyefis python[3230407]: sitlbench: relay: [Errno 98] Address already in use - restarting fixgw
