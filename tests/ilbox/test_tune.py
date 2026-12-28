@@ -234,10 +234,11 @@ def test_the_boxs_tune_driver_flies_it_and_writes_a_record_the_box_can_fly(tmp_p
 def test_a_fit_aside_keeps_the_airplane_flying_until_it_is_done(monkeypatch):
     """In real time a fit takes seconds: the surfaces go on as they were
     through the free response, every step, until the fit comes back."""
-    gate = threading.Event()
+    gate, started = threading.Event(), threading.Event()
     real = tune.fit_roll
 
     def slow(samples):
+        started.set()
         gate.wait(10.0)
         return real(samples)
     monkeypatch.setattr(tune, "fit_roll", slow)
@@ -251,10 +252,9 @@ def test_a_fit_aside_keeps_the_airplane_flying_until_it_is_done(monkeypatch):
         air.surfaces(*out)
         air.step(STEP_S)
         return out
-    while seq.phase != "roll at v_ref":
+    while not started.is_set():                                 # to the first roll fit
         step()
-    while seq.t < 2.0 + 7 * tune.ROLL_DT_S + tune.FREE_S + 1.0:   # past the first roll input
-        step()
+        assert seq.t < 60.0
     held = [step() for _ in range(100)]                         # the fit is out
     assert seq.phase == "roll at v_ref" and seq.core.params.k_phi == 0.0
     assert all(o is not None for o in held)
@@ -292,3 +292,27 @@ def test_with_hold_the_box_flies_until_x_planes_servos_take_it(tmp_path):
     assert rec["hand_over"].startswith("X-Plane's servos took it after 1")
     assert abs(link.air.pitch - seen["pitch"]) < 1.0 and abs(link.air.bank) < 1.0
     assert link.writes[-3:] == [(SERVO_P, 0.0), (SERVO_R, 0.0), (OVERRIDE, 0.0)]
+
+
+def rolling_off(air, p_dps=1.5):
+    """``air`` left hands off rolling away at ``p_dps``, as X-Plane's SR22 did
+    once its own servos let go (session t1, ``doc/evidence/iloop3/``): a
+    steady roll moment the pilot's trim does not hold."""
+    v = air.v
+    w, u = (v / V0) ** 2, v / V0
+    air.l_0 = -u * L_P * p_dps / w
+    air.p = p_dps
+    return air
+
+
+def test_an_airframe_rolling_off_hands_off_still_tunes():
+    """Session t1 stopped on the bank guard: hands off, X-Plane's SR22 rolled
+    right at 1.5 deg/s, and the roll inputs, flown open loop and made bigger
+    try by try, took 13 s. One balanced roll input and a short free response
+    get the wings held on the roll's fit within about 5 s."""
+    air = rolling_off(SurfaceAirframe(tas_kt=160.0, alt_ft=7000.0))
+    seq = fly_tune(air, Core(dll()), SR22_VY, SR22_V_LOW, SR22_V_FAST)
+    assert seq.result["status"] == "done", seq.result.get("why")
+    roll = [row for row in seq.trace if row[1] in ("settle", "roll at v_ref")]
+    assert max(abs(row[3]) for row in roll) < 15.0
+    assert dict(seq.result["phases"])["pitch at v_ref"] < 10.0

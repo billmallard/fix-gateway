@@ -9,7 +9,9 @@ gateways can all read it at once. The surfaces are the servo ratios while
 X-Plane's own servos (``servos_on``) fly the flight director's pitch and bank
 (``xplane_inner`` writes them), here with our core on ILOOP2's gains standing
 in for X-Plane's autopilot, and its electric trim runs: when they go off, the
-airplane is left trimmed where it was. A rehearsal's stand-in, nothing more.
+airplane is left trimmed in pitch where it was, and rolling away at about
+1.5 deg/s, as X-Plane's SR22 did in session t1. A rehearsal's stand-in,
+nothing more.
 
     PYTHONPATH=<tree>:<tree>/src python3 standin_xp.py PORT [TAS_KT]
 """
@@ -85,6 +87,9 @@ while True:
             elif c.endswith(b"servos_fdir_off") or c.endswith(b"servos_off_any"):
                 if d["sim/cockpit2/autopilot/servos_on"] > 0.5:
                     air.trim_here()         # the electric trim ran with the servos
+                    # and it rolls away hands off, as X-Plane's SR22 did (t1)
+                    u = air.v / 70.0
+                    air.l_0 = 2.368 * u * 1.5 / (u * u)
                 d["sim/cockpit2/autopilot/servos_on"] = 0.0
                 d["sim/cockpit/autopilot/autopilot_mode"] = 0.0
     servos = d["sim/cockpit2/autopilot/servos_on"] > 0.5

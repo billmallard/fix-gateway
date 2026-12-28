@@ -52,7 +52,9 @@ import iloop2_flight                                    # noqa: E402
 from attx1_flight import Abort                          # noqa: E402
 from iloop2_flight import AXIS_OK, THROTTLE, Side, connect, hand_on_throttle  # noqa: E402
 
-TRIM_S = 40.0               # ALT on X-Plane's servos: its electric trim runs
+TRIM_S = 40.0               # ALT on X-Plane's servos: its electric trim runs,
+TRIM_MAX_S = 180.0          # and on until the speed has settled (the tune's reference),
+STEADY_S, STEADY_KT = 15.0, 1.5     # under 1.5 kt in 15 s, or this long at most
 SPEEDS = ("--vy", "101", "--v-low", "90", "--v-fast", "177")   # SR22 POH, KIAS
 TUNE_LIMIT_S = 600.0
 HOLD_S = 60.0               # the box holds after the sequence until X-Plane's servos take it
@@ -62,22 +64,29 @@ PORTS = iloop2_flight.PORTS
 
 def trim(a, tries=3):
     """The attitude side holds the airplane level on X-Plane's servos for
-    ``TRIM_S`` without a break, so X-Plane's electric trim runs; then lets
-    go. An LVL pressed at the air start's hand-over can be released "Air
+    ``TRIM_S`` without a break, so X-Plane's electric trim runs, and on until
+    the speed has settled at the power held; then lets go. An LVL pressed at the air start's hand-over can be released "Air
     data lost" a few seconds in (AIRLAG1): then it is pressed again, on an
     airplane by then flying steadier."""
     for n in range(1, tries + 1):
         a.lvl()
         if a.bus.get("APVERT") != "ALT":
             a.press("ALT")
-        end, held = time.time() + TRIM_S, True
-        while time.time() < end:
-            a.v()
+        t0, held, ias = time.time(), True, []
+        while True:
+            v = a.v()
             if a.bus.get("APENG") != "True":
                 held = False
                 break
+            now = time.time()
+            ias.append((now, v.get("ias", 0.0)))
+            ias = [x for x in ias if now - x[0] <= STEADY_S]
+            steady = now - t0 >= STEADY_S and abs(ias[-1][1] - ias[0][1]) < STEADY_KT
+            if now - t0 >= TRIM_S and (steady or now - t0 >= TRIM_MAX_S):
+                break
             time.sleep(0.2)
-        a.record("trim", attempt=n, held=held, apmsg=a.bus.get("APMSG"))
+        a.record("trim", attempt=n, held=held, apmsg=a.bus.get("APMSG"),
+                 held_s=round(time.time() - t0, 1), ias_steady=held and steady)
         if held:
             a.disconnect("trimmed", "DISC")
             return n

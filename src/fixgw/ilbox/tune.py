@@ -13,7 +13,7 @@ starts from nothing but the pilot's trim and three speeds from the
 airframe's profile, and needs no gain from anyone:
 
 1. **At the reference speed** (where the pilot trimmed it), hands off: a
-   roll 3-2-1-1 on the aileron, then a pitch 3-2-1-1 on the elevator with
+   roll 1-2-1 on the aileron, then a pitch 3-2-1-1 on the elevator with
    the core holding the wings level on the roll's fit. Each is flown open
    loop about the trim and followed by the airplane's own free response. A
    response too small to fit is flown again at twice the input.
@@ -72,12 +72,16 @@ PITCH_TI_S = 4.0            # the integrators: slower than the loop, so that the
 ROLL_TI_S = 50.0            # only trim it (ILOOP2's tuned ratio, kept)
 GM_SHARE = 0.5              # a low pitot may take at most half the gain margin (6 dB)
 
-# The inputs: a 3-2-1-1 of unit DT, amplitude in travel.
+# The inputs, amplitude in travel. Pitch: a 3-2-1-1 of unit PITCH_DT_S,
+# with PITCH_FREE_S of free response, long enough for the path to show.
+# Roll: a 1-2-1 of unit ROLL_DT_S, which leaves the bank about where it
+# found it, and a short free response, because the roll mode is quick and
+# an airframe left hands off rolls away (X-Plane's SR22 at 1.5 deg/s, t1).
 PITCH_DT_S, ROLL_DT_S = 0.4, 0.5
-PITCH_AMP0, ROLL_AMP0, AMP_MAX = 0.03, 0.02, 0.24
+PITCH_AMP0, ROLL_AMP0, AMP_MAX = 0.03, 0.06, 0.24
 PITCH_Q_ENOUGH = 3.0        # deg/s peak: a response big enough to fit
-ROLL_P_ENOUGH = 5.0
-FREE_S = 6.0                # the free response after each input
+ROLL_P_ENOUGH = 4.0
+PITCH_FREE_S, ROLL_FREE_S = 6.0, 2.0
 SETTLE_S = 2.0
 HOLD_S = 6.0                # the core holds the airplane this long between inputs
 
@@ -114,15 +118,27 @@ def _arrays(samples):
     return {k: np.array([getattr(s, k) for s in samples], dtype=float) for k in Sample.__slots__}
 
 
-def doublet_3211(t, unit, amp):
-    """The 3-2-1-1 input at ``t`` s from its start, or None once over."""
+def _steps(t, unit, amp, pattern):
     k = t / unit
     if k < 0:
         return 0.0
-    for end, sign in ((3, 1), (5, -1), (6, 1), (7, -1)):
+    end = 0
+    for n, sign in pattern:
+        end += n
         if k < end:
             return sign * amp
     return None
+
+
+def doublet_3211(t, unit, amp):
+    """The 3-2-1-1 input at ``t`` s from its start, or None once over."""
+    return _steps(t, unit, amp, ((3, 1), (2, -1), (1, 1), (1, -1)))
+
+
+def doublet_121(t, unit, amp):
+    """The 1-2-1 input at ``t`` s from its start, or None once over: no net
+    area, so the rate it leaves is the airframe's own."""
+    return _steps(t, unit, amp, ((1, 1), (2, -1), (1, 1)))
 
 
 # ----------------------------------------------------------------------
@@ -170,17 +186,18 @@ def _r2(y, fit):
     return 1.0 - np.sum((y - fit) ** 2) / ss if ss > 0 else 0.0
 
 
-def _sim_pitch(c, de, dt, v_fpm):
-    """The pitch model flown on ``de`` (deviations from the start): q,
-    theta and the VSI, each a deviation. ``d_0 + d_1 t`` is a drift of the
-    flight path that the surfaces did not cause: an airframe that starts in
-    its phugoid, its speed still moving its lift."""
+def _sim_pitch(c, de, dt, v_fpm, q_0=0.0):
+    """The pitch model flown on ``de`` (deviations from the start) from the
+    pitch rate ``q_0``: q itself, and theta and the VSI as deviations. ``d_0
+    + d_1 t`` is a drift of the flight path that the surfaces did not cause:
+    an airframe that starts in its phugoid, its speed still moving its
+    lift."""
     m_a, m_q, m_d, z_a, tau_v, m_0, a_0, d_0, d_1 = c
     n = de.size
-    q = np.zeros(n)
+    q = np.full(n, float(q_0))
     th = np.zeros(n)
     vs = np.zeros(n)
-    a, qq, t, v, tt = a_0, 0.0, 0.0, 0.0, 0.0
+    a, qq, t, v, tt = a_0, float(q_0), 0.0, 0.0, 0.0
     tau_v = max(tau_v, 0.02)
     for i in range(1, n):
         h = dt[i]
@@ -203,7 +220,10 @@ def fit_pitch(samples):
     a = _arrays(samples)
     t = a["t"] - a["t"][0]
     dt = np.diff(t, prepend=t[0])
-    q, th, vs = a["q"] - a["q"][0], a["theta"] - a["theta"][0], a["vs"] - a["vs"][0]
+    # The rate as it is, the attitude and the VSI as moved since the start:
+    # an airframe already pitching (or rolling, below) keeps its rate in the
+    # attitude it integrates to.
+    q, th, vs = a["q"], a["theta"] - a["theta"][0], a["vs"] - a["vs"][0]
     de = a["de"] - a["de"][0]
     v_fpm = float(np.mean(a["tas"])) * KT_MPS * FPM_PER_MPS
     sq, st, sv = (max(float(np.std(y)), f) for y, f in ((q, 0.3), (th, 0.2), (vs, 20.0)))
@@ -220,13 +240,13 @@ def fit_pitch(samples):
         u = _delayed(de, k)
 
         def resid(c):
-            sq_, st_, sv_ = _sim_pitch(c, u, dt, v_fpm)
+            sq_, st_, sv_ = _sim_pitch(c, u, dt, v_fpm, q[0])
             return np.concatenate([(sq_ - q) / sq, (st_ - th) / st, (sv_ - vs) / sv])
         c, cost = _lm(resid, (m_a, m_q, m_d, 1.5, 0.5, 0.0, 0.0, 0.0, 0.0))
         if best is None or cost < best[1]:
             best = (c, cost, k)
     c, _cost, k = best
-    sq_, st_, sv_ = _sim_pitch(c, _delayed(de, k), dt, v_fpm)
+    sq_, st_, sv_ = _sim_pitch(c, _delayed(de, k), dt, v_fpm, q[0])
     step = float(np.median(dt[1:]))
     return {"m_alpha": float(c[0]), "m_q": float(c[1]), "m_de": float(c[2]),
             "z_alpha": float(c[3]), "vsi_lag_s": float(max(c[4], 0.02)), "m_0": float(c[5]), "alpha_0": float(c[6]),
@@ -236,12 +256,12 @@ def fit_pitch(samples):
             "tas_kt": float(np.mean(a["tas"])), "samples": len(samples)}
 
 
-def _sim_roll(c, da, dt):
+def _sim_roll(c, da, dt, p_0=0.0):
     l_p, l_d, l_0 = c
     n = da.size
-    p = np.zeros(n)
+    p = np.full(n, float(p_0))
     ph = np.zeros(n)
-    pp = f = 0.0
+    pp, f = float(p_0), 0.0
     for i in range(1, n):
         h = dt[i]
         f += pp * h
@@ -255,7 +275,7 @@ def fit_roll(samples):
     a = _arrays(samples)
     t = a["t"] - a["t"][0]
     dt = np.diff(t, prepend=t[0])
-    p, ph = a["p"] - a["p"][0], a["phi"] - a["phi"][0]
+    p, ph = a["p"], a["phi"] - a["phi"][0]
     da = a["da"] - a["da"][0]
     sp, sf = max(float(np.std(p)), 0.3), max(float(np.std(ph)), 0.2)
     pd = np.gradient(a["p"], t)
@@ -265,13 +285,13 @@ def fit_roll(samples):
         u = _delayed(da, k)
 
         def resid(c):
-            sp_, sf_ = _sim_roll(c, u, dt)
+            sp_, sf_ = _sim_roll(c, u, dt, p[0])
             return np.concatenate([(sp_ - p) / sp, (sf_ - ph) / sf])
         c, cost = _lm(resid, (-2.0, l_d0, 0.0))
         if best is None or cost < best[1]:
             best = (c, cost, k)
     c, _cost, k = best
-    sp_, sf_ = _sim_roll(c, _delayed(da, k), dt)
+    sp_, sf_ = _sim_roll(c, _delayed(da, k), dt, p[0])
     step = float(np.median(dt[1:]))
     return {"l_p": float(c[0]), "l_da": float(c[1]), "l_0": float(c[2]), "delay_s": k * step,
             "r2_p": _r2(p, sp_), "r2_phi": _r2(ph, sf_), "ias_kt": float(np.mean(a["ias"])),
@@ -657,12 +677,15 @@ class TuneSequence:
         until the response is big enough to fit, and its fit. ``hold``: the
         core holds the other axis through it; ``between``: the core holds
         both at ``pitch_c`` between tries (otherwise hands off)."""
-        unit, amp, enough = ((PITCH_DT_S, PITCH_AMP0, PITCH_Q_ENOUGH) if axis == "pitch"
-                             else (ROLL_DT_S, ROLL_AMP0, ROLL_P_ENOUGH))
+        if axis == "pitch":
+            shape, unit, amp, enough = doublet_3211, PITCH_DT_S, PITCH_AMP0, PITCH_Q_ENOUGH
+            seconds = 7 * unit + PITCH_FREE_S
+        else:
+            shape, unit, amp, enough = doublet_121, ROLL_DT_S, ROLL_AMP0, ROLL_P_ENOUGH
+            seconds = 4 * unit + ROLL_FREE_S
         while True:
             def u(t, a=amp):
-                return doublet_3211(t, unit, a)
-            seconds = 7 * unit + FREE_S
+                return shape(t, unit, a)
             de0, da0 = self._de, self._da
             if axis == "pitch":
                 got = yield from self._open(seconds, de0, da0, pitch_in=u, hold=hold, pitch_c=pitch_c)
