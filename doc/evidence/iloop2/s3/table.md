@@ -7,9 +7,9 @@
 | capture, from above | 50 ft, no rise | 5 ft over; VS rose 0 fpm at ALT | 5 ft over; VS rose 0 fpm at ALT |
 | `VS` +500 (climb_500) | within 5%, lag 5.8 s | bus +492 (+485 to +495), -1.6%; truth +420; lag 5.5 s; IAS 149-118; no mistrack | bus +492 (+481 to +496), -1.5%; truth +537; lag 5.2 s; IAS 150-120; no mistrack |
 | capture, from below | 50 ft, no rise | 6 ft over; VS rose 0 fpm at ALT | 6 ft over; VS rose 0 fpm at ALT |
-| ALT 20 s after LVL | 1.1 m (4 ft) | 0 ft low, 1 ft high | 1 ft low, 0 ft high |
-| ALT 60 s, before the descent | 1.1 m (4 ft) | 1 ft low, 0 ft high | 4 ft low, 1 ft high |
-| ALT 20 s at the end | 1.1 m (4 ft) | 0 ft low, 0 ft high | 0 ft low, 0 ft high |
+| ALT 20 s after LVL | 1.1 m (3.6 ft) | 0.3 ft low, 1.1 ft high of APALTREF 7780 | 0.0 ft low, 1.4 ft high of APALTREF 7300 |
+| ALT 60 s, before the descent | 1.1 m (3.6 ft) | 0.6 ft low, 0.0 ft high of APALTREF 6800 | 5.3 ft low, 0.2 ft high of APALTREF 6300 **outside** |
+| ALT 20 s at the end | 1.1 m (3.6 ft) | 0.0 ft low, 0.0 ft high of APALTREF 7300 | 0.1 ft low, 0.1 ft high of APALTREF 6800 |
 | `HDG` turn_right_60 | 0.7 deg, no overshoot, 50 ft | command 20.0 deg: bank within 0.09 deg of it; most 21.3; 0.0 deg past the bug; altitude spread 3 ft; on the bug in 31.9 s | command 22.1 deg: bank within 0.41 deg of it; most 22.5; 0.0 deg past the bug; altitude spread 4 ft; on the bug in 29.8 s |
 | `HDG` turn_left_90 | 0.7 deg, no overshoot, 50 ft | command 20.7 deg: bank within 0.23 deg of it; most 22.2; 0.0 deg past the bug; altitude spread 5 ft; on the bug in 49.2 s | command 22.8 deg: bank within 0.42 deg of it; most 23.1; 0.0 deg past the bug; altitude spread 6 ft; on the bug in 45.7 s |
 | `HDG` turn_right_90 | 0.7 deg, no overshoot, 50 ft | command 20.9 deg: bank within 1.51 deg of it; most 22.7; 0.0 deg past the bug; altitude spread 3 ft; on the bug in 43.3 s | command 23.1 deg: bank within 0.55 deg of it; most 23.6; 0.0 deg past the bug; altitude spread 5 ft; on the bug in 39.5 s |

@@ -19,6 +19,8 @@ From the run's truth (attprobe.Sim, 20 Hz, each row tagged ``A:<step>`` or
   ALT; and the most the indicated |VS| rose above its value at the switch
   to ALT, in the 10 s after. Yardstick: 50 ft or less, no rise.
 - **Mistrack:** any APMISTRK on the bus in a VS step.
+- **ALT holds:** the truth's indicated altitude (h_ind) over each hold, to
+  0.1 ft, its most below and above APALTREF. Yardstick: 1.1 m (3.6 ft).
 - **Turns:** while the bank command (ILRCMD) sat at its most for 5 s or
   more, the truth bank's largest distance from it; the heading past the
   bug the way the turn went, once within 10 deg of it; the altitude's
@@ -35,6 +37,7 @@ FPM = 196.850394
 SIDES = (("A", "attitude", "X-Plane's servos (`attitude`)"), ("B", "core", "our core (`core`)"))
 VS_STEPS = (("descend_1000", -1000), ("descend_500_after_level", -500), ("climb_500", 500))
 TURNS = ("turn_right_60", "turn_left_90", "turn_right_90")
+ALT_BAND_FT = 1.1 / 0.3048
 
 
 def rows(path):
@@ -156,6 +159,27 @@ def lvl(s):
             "lost": eng["alt"] - min(r["alt"] for r in after)}
 
 
+def alt_hold(s, i):
+    """The i-th ALT hold: the truth's indicated altitude (h_ind, 20 Hz) over
+    the hold's tagged rows, against APALTREF (the altitude the law holds, from
+    the step record), not the altitude when ALT was pressed."""
+    holds, cur = [], None
+    for r in s.truth:
+        if r["step"] == s.tag + ":alt":
+            if cur is None:
+                cur = []
+                holds.append(cur)
+            cur.append(r)
+        else:
+            cur = None
+    recs = s.steps.get("alt") or []
+    if i >= len(holds) or i >= len(recs) or num(recs[i].get("altref")) is None:
+        return None
+    ref = num(recs[i]["altref"])
+    alts = [r["alt"] for r in holds[i]]
+    return {"ref": ref, "low": max(0.0, ref - min(alts)), "high": max(0.0, max(alts) - ref)}
+
+
 def fmt(x, f="%+d"):
     return "n/a" if x is None else f % x
 
@@ -191,13 +215,10 @@ def main():
     for i, name in enumerate(("ALT 20 s after LVL", "ALT 60 s, before the descent", "ALT 20 s at the end")):
         cells = []
         for s in sides:
-            alts = s.steps.get("alt") or []
-            if i < len(alts):
-                a = alts[i]
-                cells.append("%d ft low, %d ft high" % (a["at_press_ft"] - a["low_ft"], a["high_ft"] - a["at_press_ft"]))
-            else:
-                cells.append("n/a")
-        print("| %s | 1.1 m (4 ft) | %s |" % (name, " | ".join(cells)))
+            r = alt_hold(s, i)
+            cells.append("n/a" if not r else "%.1f ft low, %.1f ft high of APALTREF %d%s" % (
+                r["low"], r["high"], r["ref"], " **outside**" if max(r["low"], r["high"]) > ALT_BAND_FT else ""))
+        print("| %s | 1.1 m (%.1f ft) | %s |" % (name, ALT_BAND_FT, " | ".join(cells)))
     for step in TURNS:
         cells = []
         for s in sides:
