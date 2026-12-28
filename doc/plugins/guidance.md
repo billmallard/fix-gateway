@@ -481,8 +481,9 @@ sections 3 and 4). In `laws.py`, `monitor.py` and `computer.py`:
   or the inner loop's, the trim and the rate wanted stop in the direction
   that drives further into it and stay free the other way. The inner
   loop's limit is seen on `ILPITCH`, the command as flown: a pitch past
-  every command sent in the last 1 s (a provider's echo may be that old)
-  is a clip, the trim is back-calculated to it, and
+  every command sent in the last 1 s (a provider's echo may be that old),
+  held on two cycles running and not closing, is a clip (a closing gap is
+  the provider slewing toward the command, and moves no trim), the trim is back-calculated to it, and
   the clip is logged once ("the inner loop clips the pitch command by
   -2.1 deg"). So the law leaves a limit as soon as it asks less: VS 0 after
   a climb against a 4 deg clip stops in 4 s and 29 ft, where the trim wound

@@ -1775,14 +1775,25 @@ class Guidance(Adapter):
         """ATTLAW2: the trim back-calculated to the pitch the inner loop
         flies, ``ILPITCH``, when that is past every command just sent: the
         provider's limits are across the bus from the trim (3.6.4). Each clip
-        is logged once, from its start."""
+        is logged once, from its start.
+
+        Only a gap seen on two cycles running, and not closing by
+        ``laws.CLIP_CLOSING_DEG`` a cycle, is a limit. One that closes is the
+        inner loop slewing toward the command (its recovery starts at the
+        airplane's pitch), and on its first cycle a gap cannot be told from
+        one: the trim is not moved, and the rate wanted still stops going
+        further into it (``_clipped_way``). Back-
+        calculated, LVL from 26 deg nose down on ILOOP2's core wound the trim
+        8 deg toward the dive and took 24 s to level, not 15."""
         clip = laws.clipped(self._valid("ILPITCH"), [p for _t, p in self.att_sent])
+        held = (clip * self.clip > 0
+                and abs(clip) > abs(self.clip) - laws.CLIP_CLOSING_DEG)
         if clip and not self.clip:
             text = "the inner loop clips the pitch command by %+.1f deg" % clip
             self.log.warning("guidance: %s: the trim follows it", text)
             self.status["clips"].append(text)
         self.clip = clip
-        if not clip:
+        if not held:
             return trim
         return max(-laws.PATH_TRIM_MAX_DEG, min(laws.PATH_TRIM_MAX_DEG, trim + clip))
 

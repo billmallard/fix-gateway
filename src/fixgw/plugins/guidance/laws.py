@@ -94,6 +94,9 @@ UNLOAD_BANK_DEG = 30.0
 # own limit, and the trim is back-calculated to it (3.6.4). ILPITCH is
 # written to 0.01 deg.
 CLIP_TOL_DEG = 0.1
+# A clip whose gap closes this much a cycle is the inner loop slewing toward
+# the command, not a limit: the trim is not back-calculated to it.
+CLIP_CLOSING_DEG = 0.05
 # The ALT entry clamp (own_inner_loop step 1, AERO 8): it ends this close.
 ENTRY_DONE_FT = ALT_ROUND_FT
 

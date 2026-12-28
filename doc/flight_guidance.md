@@ -420,6 +420,11 @@ wanted, slewed, as `ref`), its lead and the error from its lagged path, not step
   command a provider may fly) is the provider's clip, and the trim is back-calculated to it at once.
   The window is that long because ArduPlane's echo comes at 5 Hz and up to 1 s old: judged against
   the last two commands, an echo 0.3 s late read as a clip and the law limit-cycled (AERO on #801).
+  Only a gap held on two cycles running is a limit. A gap that closes is the provider slewing toward
+  the command, as ILOOP2's core does in its recovery from the airplane's pitch: there the trim is not
+  moved, and the rate wanted only stops going further in. Back-calculated to that slew, LVL from
+  26 deg nose down wound the trim 8 deg toward the dive and took 24 s to level on ILOOP2's core,
+  against 10 s now.
   This is the guidance computer's form of "`theta_I` back-calculated
   from `ILPITCH`". Step 1's bounds, the `|a - h| / tau` bound and the entry clamp, act on the rate
   wanted before the slew. The trim integrates only within 50 fpm of the rate wanted, so they wind
