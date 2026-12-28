@@ -352,6 +352,356 @@ class DatumOffset:
 
 
 # --------------------------------------------------------------------------
+# The bounds and limits of an attitude-level provider (section 9.11)
+# --------------------------------------------------------------------------
+# Item 1, the bounds, from the targets the provider is still sent. Each trip
+# lets go of both axes, which the guidance computer shows as an AUTO
+# disconnect. All numbers are proposals for decision D5.
+PAST_LIMIT_FT = 100.0   # altitude: past a VS target's limit by this,
+FROM_ALT_FT = 200.0     # or this far from an ALT target or a VS 0's limit
+                        # (7.2's hold row),
+AWAY_FPM = 50.0         # still moving away at more than this, judged from
+ARREST_LAG_S = 3.0      # this long after the vertical target changes, plus
+ARREST_FPM_S = 193.0    # the time to stop the rate it had then at this
+                        # (0.1 g): a target that comes back far away (ALT
+                        # after the speed bound's glide) is not a bust
+RATE_OFF_FPM = 1000.0   # rate: this far from what the held VS target asks,
+RATE_OFF_S = 10.0       # for this long
+RATE_CLOSING_FPM_S = 100.0  # not timed while the error closes this fast (0.05 g),
+RATE_CLOSING_S = 1.0        # over this long
+RATE_TAU_S = 5.0        # what a VS target asks near its limit: the gap over
+                        # this (doc/own_inner_loop.md section 3, step 1)
+AWAY_BANK_DEG = 5.0     # lateral: banked this far away from the target,
+AWAY_GROW_DEG = 10.0    # the error growing by this,
+AWAY_S = 5.0            # over this long, banked away throughout
+BANK_MARGIN_DEG = 3.0   # bank: a command at most the limit plus this
+# Item 2, the limits that trust no command.
+PITCH_LIMITS = (-10.0, 15.0)    # deg
+N_BAND = (0.2, 0.2)             # g up and down, about the turn's 1/cos(bank)
+N_RECOVERY = (0.5, 0.3)         # g up and down about 1 g, in a recovery
+RECOVERY_BANK = 45.0            # the recovery starts outside PITCH_LIMITS or past this bank,
+RECOVERY_OUT = (-8.0, 13.0)     # and ends once inside these
+RECOVERY_OUT_BANK = 40.0        # and this
+RECOVERY_OUT_S = 2.0            # for this long
+UNLOAD_BANK = 30.0              # in a recovery, no pull past 1 g beyond this bank
+ROLL_SLEW = 10.0                # deg/s: a bank command grows no faster
+                                # (the guidance computer's roll is 5, ROLLIN1)
+SLOW_TAS_KT = 50.0              # the pitch rates are taken at no less than this
+PITCH_STEP_DEG = 1.5            # a pitch command may lead the slew by this: the
+                                # law's lead steps it about 1 deg at a rate change
+FPM_PER_KT = 101.269
+
+# Said on ILMSG when they clip: a command outside a limit is a wrong one. A
+# rate clip is only logged: the guidance computer's own shaping (an ALT or
+# LVL arrest at 0.25 g) can pass the 0.2 g band until ATTLAW2 moves it
+# inside (section 3.6.4).
+LIMIT_CLIPS = ("bank", "pitch")
+
+PAST_ALTITUDE = "Past selected altitude"
+RATE_FAR = "Rate far from target"
+TURNING_AWAY = "Turning away from target"
+AIR_DATA_LOST = "Air data lost"
+
+
+class Own(collections.namedtuple("Own", "alt vs heading track pitch bank tas geo",
+                                  defaults=(None,))):
+    """The provider's own state, from its own sensors, never the bus's
+    (section 9.11, item 1, "Air data"): altitude, ft indicated on the
+    pilot's ``BARO``; vertical speed, fpm, from the same air data; heading
+    and track, deg true; pitch and bank, deg; TAS, kt; and ``geo``, a
+    vertical speed no air pressure moves (inertial or GPS), fpm, the
+    air-data check's reference. A value the provider cannot read is None,
+    and the bound that needs it is not judged."""
+
+    __slots__ = ()
+
+
+class Bounded(collections.namedtuple("Bounded", "pitch bank why clipped")):
+    """``Bounds.fly``'s answer: the command to fly, the reason to let go of
+    both axes (``""`` for none) and the names of the limits that clipped the
+    command this cycle."""
+
+    __slots__ = ()
+
+
+def _sign(x):
+    return (x > 0) - (x < 0)
+
+
+def _wrap180(deg):
+    return (deg + 180.0) % 360.0 - 180.0
+
+
+def _slew(prev, want, up, down):
+    return prev + max(-down, min(up, want - prev))
+
+
+class Bounds:
+    """Section 9.11 items 1 and 2, for one engagement of an attitude-level
+    provider. A wrong law, not a wrong target, is what they catch: the
+    guidance computer's targets are still sent, and here they bound the
+    pitch and bank it commands, as a target-level provider's own law did.
+
+    ``pitch`` and ``bank`` are the attitude at engage: the command is slewed
+    from there. ``pitch_axis`` and ``roll_axis`` say which axes are flown at
+    attitude level; the other axis's bounds are not judged (its provider
+    flies its targets). ``fly`` takes each cycle's command, the targets held
+    (``Target`` or None) and the provider's ``Own`` state, and returns a
+    ``Bounded``.
+
+    - **Altitude.** More than ``PAST_LIMIT_FT`` past a ``VS`` target's limit
+      in the direction of its rate, or ``FROM_ALT_FT`` from an ``ALT``
+      target or a ``VS 0``'s limit, which it holds, still moving away:
+      ``PAST_ALTITUDE``. Judged from ``ARREST_LAG_S`` after the target
+      changes, plus the time to stop the rate it had then at
+      ``ARREST_FPM_S``: the speed bound hands ALT back with the airplane
+      far below it and still descending.
+    - **Rate.** The vertical speed ``RATE_OFF_FPM`` from what the held
+      ``VS`` target asks for ``RATE_OFF_S``: its rate, or less near its
+      limit, as a target-level provider flies it, and no more than the
+      pitch limits fly at this TAS: ``RATE_FAR``. The time is paused, not
+      reset, while the error closes at ``RATE_CLOSING_FPM_S`` or faster, so a
+      law flying a large change at 0.1 g is not released on the way, and a
+      rate swinging far off the target still is.
+    - **Lateral.** Banked more than ``AWAY_BANK_DEG`` away from the held
+      ``HDG`` or ``TRK`` target for ``AWAY_S``, the error from it having
+      grown by more than ``AWAY_GROW_DEG`` over that time:
+      ``TURNING_AWAY``. Heading for ``HDG``, track for ``TRK``, measured
+      against the target as it is now.
+    - **Air data.** The provider's own VS against its own ``geo``, through
+      the same check the guidance computer runs beside it
+      (``fixgw.plugins.guidance.monitor.AirData``, ATTLAW2): the two
+      changes of VS over 5 to 15 s disagreeing by more than 300 fpm for 1 s
+      is ``AIR_DATA_LOST``. A frozen static port flagged valid would
+      otherwise freeze the bounds with the law. Pitch is not an input: a
+      pitch-against-VS check tripped on a deceleration and after a
+      nose-high LVL as the angle of attack changed (S&C and AERO on #801).
+      With no ``geo``, no check.
+    - **Bank.** The command at most the lateral target's limit plus
+      ``BANK_MARGIN_DEG``, continuous at the limit. Past the limit, or in a
+      recovery, a command of the other sign is held within
+      ``BANK_MARGIN_DEG`` of level: a real recovery only reduces the bank.
+      A growing bank command moves no faster than ``ROLL_SLEW``; a falling
+      one is not slowed.
+    - **Pitch.** The command within ``PITCH_LIMITS``, and moved no faster
+      than the pitch rate of ``N_BAND`` at this TAS (``q = dn g / TAS``, on
+      the command); the command may lead that slew by ``PITCH_STEP_DEG``,
+      the law's own lead step. In a recovery (pitch outside ``PITCH_LIMITS`` or a bank
+      past ``RECOVERY_BANK``, until both are inside ``RECOVERY_OUT`` and
+      ``RECOVERY_OUT_BANK`` for ``RECOVERY_OUT_S``) the rates are
+      ``N_RECOVERY``'s, and no faster nose up at all past ``UNLOAD_BANK``:
+      unload, roll level, then pull. The recovery's rates hold past its
+      exit until the command has caught up. From an attitude outside the limits
+      the command starts at the attitude and moves toward them, never held
+      at the limit on the way.
+    """
+
+    def __init__(self, pitch, bank, now, pitch_axis=True, roll_axis=True):
+        self.pitch_axis, self.roll_axis = pitch_axis, roll_axis
+        self.out = (float(pitch), float(bank))      # the command as last flown
+        self.track_p = float(pitch)                 # the pitch slew's own place
+        self.at = now
+        self.vert = None            # the vertical target last judged
+        self.vert_judged = now      # when the altitude bound judges it from
+        self.rate_off = None        # s timed far from the target, not closing
+        self.rate_last = None       # the last cycle that was timed
+        self.rate_hist = collections.deque()    # (time, rate error) over RATE_CLOSING_S
+        self.band_held = False      # the recovery's rates, held until the slew arrives
+        self.slewing = False        # the last pitch command was rate-clipped
+        self.away_since = None      # since when banked away from the target
+        self.lat_verb = None
+        self.track = collections.deque()    # (time, heading, track)
+        self.air = None             # the air-data check, from the first cycle
+        self.recovering = False
+        self.inside_since = None
+
+    # ------------------------------------------------------------------
+    # The bounds (item 1)
+    # ------------------------------------------------------------------
+    def _altitude(self, vert, own, now):
+        if vert is None or vert.verb not in ("ALT", "VS") or own.alt is None or own.vs is None:
+            return ""
+        if vert != self.vert:
+            self.vert = vert
+            self.vert_judged = now + ARREST_LAG_S + abs(own.vs) / ARREST_FPM_S
+        if now < self.vert_judged:
+            return ""
+        rate, limit = (0, vert.values[0]) if vert.verb == "ALT" else vert.values
+        off = own.alt - limit
+        # VS 0 holds its limit as ALT holds its altitude, and is judged so:
+        # LVL's is where its arrest is expected to stop, and the airplanes
+        # differ from that by more than 100 ft (ATTSIM1's SR22 went 70 ft past
+        # it from ATTX1's hand-over).
+        past = abs(off) > FROM_ALT_FT if rate == 0 else off * _sign(rate) > PAST_LIMIT_FT
+        return PAST_ALTITUDE if past and own.vs * _sign(off) > AWAY_FPM else ""
+
+    def _rate(self, vert, own, now):
+        if vert is None or vert.verb != "VS" or own.alt is None or own.vs is None:
+            self.rate_off = self.rate_last = None
+            self.rate_hist.clear()
+            return ""
+        rate, limit = vert.values
+        gap = limit - own.alt
+        if gap * rate <= 0:
+            want = 0.0          # at or past the limit: the altitude bound's
+        else:
+            want = _sign(rate) * min(abs(rate), abs(gap) / RATE_TAU_S * 60.0)
+        if own.tas is not None:
+            # No more than the pitch limits can fly: VS 4,000 at 110 kt is
+            # about 2,950 fpm at +15 deg, flown right.
+            v = own.tas * FPM_PER_KT
+            lo, hi = PITCH_LIMITS
+            want = max(v * math.sin(math.radians(lo)), min(v * math.sin(math.radians(hi)), want))
+        err = abs(own.vs - want)
+        hist = self.rate_hist
+        hist.append((now, err))
+        while len(hist) > 1 and hist[1][0] <= now - RATE_CLOSING_S:
+            hist.popleft()
+        t0, e0 = hist[0]
+        closing = (e0 - err) / (now - t0) if now - t0 >= RATE_CLOSING_S - 1e-6 else None
+        # Closing on the target as a law flies a large change (VS 0 to 4,000
+        # at 0.1 g takes 21 s) pauses the 10 s; it resets only once the rate
+        # is back inside. Reset while closing, a rate oscillating far off the
+        # target closed for part of each swing and was never released (S&C on
+        # AER-9203). A rate that stays off, or goes further off, is timed from
+        # its first second: timing from the target's change released a wrong
+        # law in LVL 2.6 s later.
+        if err <= RATE_OFF_FPM:
+            self.rate_off = self.rate_last = None
+            return ""
+        if self.rate_off is None:
+            self.rate_off = 0.0
+        elif self.rate_last is not None:
+            self.rate_off += now - self.rate_last
+        timed = closing is None or closing < RATE_CLOSING_FPM_S
+        self.rate_last = now if timed else None
+        return RATE_FAR if self.rate_off >= RATE_OFF_S - 1e-6 else ""
+
+    def _lateral(self, lat, own, now):
+        if lat is None or lat.verb not in ("HDG", "TRK") or own.bank is None:
+            self.away_since, self.lat_verb = None, None
+            self.track.clear()
+            return ""
+        x = own.heading if lat.verb == "HDG" else own.track
+        if x is None:
+            return ""
+        if lat.verb != self.lat_verb:
+            self.lat_verb, self.away_since = lat.verb, None
+            self.track.clear()
+        self.track.append((now, x))
+        while len(self.track) > 1 and self.track[1][0] <= now - AWAY_S:
+            self.track.popleft()
+        err = _wrap180(lat.values[0] - x)
+        away = own.bank * err < 0 and abs(own.bank) > AWAY_BANK_DEG
+        if not away:
+            self.away_since = None
+            return ""
+        if self.away_since is None:
+            self.away_since = now
+        then_t, then_x = self.track[0]
+        if now - self.away_since < AWAY_S or then_t > now - AWAY_S:
+            return ""
+        grown = abs(err) - abs(_wrap180(lat.values[0] - then_x))
+        return TURNING_AWAY if grown > AWAY_GROW_DEG else ""
+
+    def _air_data(self, own, now):
+        if own.vs is None or own.geo is None:
+            return ""
+        if self.air is None:
+            # One check, the guidance computer's, imported here because the
+            # guidance package imports this module.
+            from fixgw.plugins.guidance.monitor import AirData
+            self.air = AirData(now)
+        why = self.air.check(own.vs, now, geo=own.geo)
+        return AIR_DATA_LOST if why else ""
+
+    # ------------------------------------------------------------------
+    # The limits (item 2)
+    # ------------------------------------------------------------------
+    def _recovery(self, own, now):
+        if own.pitch is None or own.bank is None:
+            return self.recovering
+        lo, hi = PITCH_LIMITS
+        if not lo <= own.pitch <= hi or abs(own.bank) > RECOVERY_BANK:
+            self.recovering, self.inside_since = True, None
+        elif self.recovering:
+            lo, hi = RECOVERY_OUT
+            if lo <= own.pitch <= hi and abs(own.bank) < RECOVERY_OUT_BANK:
+                if self.inside_since is None:
+                    self.inside_since = now
+                if now - self.inside_since >= RECOVERY_OUT_S:
+                    self.recovering, self.inside_since = False, None
+            else:
+                self.inside_since = None
+        return self.recovering
+
+    def _bank(self, bank, lat, own, recovering, dt, clipped):
+        limit = (lat.values[1] if lat is not None and lat.verb in ("HDG", "TRK")
+                 else BANK_MAX) + BANK_MARGIN_DEG
+        lo, hi = -limit, limit
+        b = own.bank
+        if b is not None and (abs(b) > limit - BANK_MARGIN_DEG or recovering):
+            lo = max(lo, min(0.0, b) - BANK_MARGIN_DEG)
+            hi = min(hi, max(0.0, b) + BANK_MARGIN_DEG)
+        want = max(lo, min(hi, bank))
+        if want != bank:
+            clipped.append("bank")
+        prev = self.out[1]
+        if want * prev < 0:
+            prev = 0.0          # through level: the fall to 0 is not slowed
+        if abs(want) > abs(prev):
+            step = ROLL_SLEW * dt
+            grown = prev + max(-step, min(step, want - prev))
+            if grown != want:
+                clipped.append("roll rate")
+            want = grown
+        return want
+
+    def _pitch(self, pitch, own, recovering, band, dt, clipped):
+        lo, hi = PITCH_LIMITS
+        want = max(lo, min(hi, pitch))
+        if want != pitch:
+            clipped.append("pitch")
+        tas = max(SLOW_TAS_KT, own.tas if own.tas is not None else SLOW_TAS_KT)
+        q = math.degrees(9.80665 / (tas * 0.514444)) * dt     # deg per g this cycle
+        up, down = N_RECOVERY if band else N_BAND
+        if recovering and own.bank is not None and abs(own.bank) > UNLOAD_BANK:
+            up = 0.0
+        # The slew tracks the command at the band's rate; the command may
+        # lead it by PITCH_STEP_DEG, so the law's own lead is not a clip.
+        self.track_p = _slew(self.track_p, want, up * q, down * q)
+        out = max(self.track_p - (PITCH_STEP_DEG if down else 0.0),
+                  min(self.track_p + (PITCH_STEP_DEG if up else 0.0), want))
+        if out != want:
+            clipped.append("pitch rate")
+        return out
+
+    def fly(self, pitch, bank, lat, vert, own, now):
+        dt = max(0.0, now - self.at)
+        self.at = now
+        why = ""
+        if self.pitch_axis:
+            why = (self._altitude(vert, own, now) or self._rate(vert, own, now)
+                   or self._air_data(own, now))
+        if self.roll_axis:
+            why = why or self._lateral(lat, own, now)
+        recovering = self._recovery(own, now)
+        # The recovery's rates are held past its exit until the command has
+        # caught up, as the guidance computer holds its own recovery slew
+        # (3.6.4: the provider's limits enclose the law's shaping). Dropping
+        # to the normal band mid-slew clipped the law's slew, and its
+        # back-calculation stepped the command 2.7 deg at a time.
+        self.band_held = recovering or (self.band_held and self.slewing)
+        clipped = []
+        p = (self._pitch(pitch, own, recovering, self.band_held, dt, clipped)
+             if self.pitch_axis else pitch)
+        self.slewing = "pitch rate" in clipped
+        b = self._bank(bank, lat, own, recovering, dt, clipped) if self.roll_axis else bank
+        self.out = (p, b)
+        return Bounded(p, b, why, tuple(clipped))
+
+
+# --------------------------------------------------------------------------
 # An implementation's request plumbing
 # --------------------------------------------------------------------------
 class Request(collections.namedtuple("Request", "seq verb target")):
@@ -602,6 +952,35 @@ class InnerLoop:
             elif not a.why and pair is not None:
                 self.log.info("%s: inner loop: commands again", self.NAME)
         return a
+
+    def _bounds_start(self, own, now, axes):
+        """A new engagement: the bounds and limits of section 9.11 from the
+        attitude ``own`` has now, on the axes ``axes`` (a ``Levels``) flies
+        at attitude level."""
+        self._bounds = Bounds(own.pitch or 0.0, own.bank or 0.0, now,
+                              pitch_axis=axes.pitch == ATTITUDE,
+                              roll_axis=axes.roll == ATTITUDE)
+        self._bounds_said = ()
+
+    def _bounded(self, a, lat, vert, own, now):
+        """The ``Attitude`` ``a`` through the bounds and limits (section
+        9.11): ``(pitch, bank, why)``, ``why`` the reason to let go of both
+        axes or ``""``. Every limit that starts to clip is logged once until
+        the command is inside it again, and said on ILMSG if it is one of
+        ``LIMIT_CLIPS``. The same
+        code for every gateway-hosted provider."""
+        b = self._bounds.fly(a.pitch, a.bank, lat, vert, own, now)
+        fresh = tuple(c for c in b.clipped if c not in self._bounds_said)
+        said = tuple(c for c in fresh if c in LIMIT_CLIPS)
+        if said:
+            self._say("Command clipped: " + ", ".join(said), now)
+        if len(said) < len(fresh):
+            self.log.info("%s: inner loop: command clipped: %s", self.NAME,
+                          ", ".join(c for c in fresh if c not in said))
+        self._bounds_said = b.clipped
+        if b.why:
+            self._say(b.why, now)       # the reason, over any clip said
+        return b.pitch, b.bank, b.why
 
     def pending(self):
         return self.enabled and not self.requests.empty()

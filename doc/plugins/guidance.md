@@ -293,11 +293,12 @@ same targets the inner loop would be sent (brief section 5):
   section 5), to +/-15 deg. The vertical speed wanted is `VSSEL` in `VS`,
   the capture's falling rate, in `ALT` the height to go over the capture's
   tau, to at most 1,000 fpm, and in `LVL` 0 fpm until the climb or descent
-  has stopped. The bars move toward it at 0.1 g (0.25 g in `LVL` and
-  `ALT`, 0.2 g while the speed protection flies a bound, and the
-  recovery's +0.5 / -0.3 g outside the engage envelope: ATTLAW2, below),
-  the law reads `VPATH` for the path when an inertial source writes it,
-  and a trim takes out a steady rate error on `VS`.
+  has stopped. The bars move toward it at 0.1 g (0.2 g in `LVL` and
+  `ALT`, the attitude-level provider's band, 0.25 g before ATTBOUND1; 0.2 g
+  while the speed protection flies a bound, and the recovery's +0.5 / -0.3 g
+  outside the engage envelope: ATTLAW2, below), the law reads `VPATH` for the
+  path when an inertial source writes it, and a trim takes out a steady rate
+  error on `VS`.
 
 Without valid attitude, air data or `TAS` the bars are not written, go old
 after their 1 s tol, and `APMSG` says "FD: no command". An engage turns the

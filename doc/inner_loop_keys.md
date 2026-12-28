@@ -94,6 +94,13 @@ AER-9084: "Two keys: ILPCMD and ILRCMD are minted, (g) is frozen"). ATTX1 flew a
   database refuses a non-finite one (NANKEY1). `ENG` and `DISENG` drop the pair, so a command from
   before an engage is never flown. Engaged with no command yet, the provider holds the attitude it
   had, for `ATT_LOSS_S` at most: "No attitude command". `COMMAND_LOSS_S` still covers `ILCMD`.
+- **The bounds and limits, once** (`fixgw.inner_loop.Bounds`, through `InnerLoop._bounded`;
+  `doc/flight_guidance.md` 9.11, ATTBOUND1). Every pair goes through them, on the provider's own
+  altitude, vertical speed, heading, track, attitude and TAS: pitch -10 to +15 deg, the bank to
+  the lateral target's limit plus 3 deg, and the load-factor bands as a pitch rate on the command.
+  A command outside a limit is clipped and said on `ILMSG` ("Command clipped: bank"). The
+  altitude, rate, lateral and air-data bounds let go of both axes, with the reason on `ILMSG`:
+  "Past selected altitude", "Rate far from target", "Turning away from target", "Air data lost".
 - **What it reports.** `ILROLL` and `ILPITCH` are the pair as flown, after its limits, every cycle,
   at 10 Hz or faster: the guidance computer's anti-windup reads them (3.6.4, ATTLAW2).
 

@@ -48,7 +48,8 @@ the stand-in is engaged; released, its servo sits at trim, 0.
 ``RATT`` as well, flies ``ILPCMD`` and ``ILRCMD`` through
 ``InnerLoop._attitude`` (the pair taken on the ``ILRCMD`` write, the age
 and the release shared with every gateway-hosted provider), and holds the
-targets without flying them. The attitude follows the command with a
+targets without flying them, as its bounds: the command goes through
+``InnerLoop._bounded`` (section 9.11) on the model's own state. The attitude follows the command with a
 first-order lag, ``TAU``, and the flight path is the pitch: no angle of
 attack. Every mode test runs at both levels.
 """
@@ -57,7 +58,7 @@ import math
 
 from fixgw.inner_loop import (ATTITUDE, BANK_MAX, COMMAND_LOSS_S, DISENGAGE, ENGAGE, OLD,
                               PITCH_ATT, PITCH_MAX, ROLL_ATT, TARGET, BadRequest, InnerLoop,
-                              levels)
+                              Own, levels)
 
 G_MPS2 = 9.80665
 KT_TO_MPS = 0.514444
@@ -127,6 +128,19 @@ class StandIn(InnerLoop):
     def _now(self):
         return self.t
 
+    def own(self):
+        """Its own state for the bounds (section 9.11): the model's. No
+        wind, so the track is the heading; the air-data check's reference
+        is the model's own vertical speed (``geo_fpm``)."""
+        return Own(self.alt_ft, self.vs_fpm, self.heading, self.heading,
+                   self.pitch_cmd, self.bank, self.tas_kt, self.geo_fpm)
+
+    @property
+    def geo_fpm(self):
+        """The vertical speed no air pressure moves: here the model's, the
+        same as its VS. A test freezes the VS alone to block the static."""
+        return self.vs_fpm
+
     def offer(self, caps):
         """What it offers from now on (``ILCAPS``): a test's change of
         level. It flies the new level from its next ENG."""
@@ -146,6 +160,7 @@ class StandIn(InnerLoop):
             self.levels = levels(",".join(self.CAPS))
             self.att, self.att_old = None, False
             self.att_cmd = (self.pitch_cmd, self.bank)      # held until the first command
+            self._bounds_start(self.own(), self.t, self.levels)
             return
         if request.verb == DISENGAGE:
             self.engaged, self.lat, self.vert = False, None, None
@@ -180,7 +195,11 @@ class StandIn(InnerLoop):
             if a.release:
                 self.takeover(a.why)
             elif a.pitch is not None:
-                self.att, self.att_old = (a.pitch, a.bank), a.why == OLD
+                pitch, bank, why = self._bounded(a, self.lat, self.vert, self.own(), self.t)
+                if why:
+                    self.takeover(why)
+                else:
+                    self.att, self.att_old = (pitch, bank), a.why == OLD
         vs0 = self.vs_fpm
         if self.engaged:
             self._fly(dt)

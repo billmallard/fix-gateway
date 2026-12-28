@@ -9,6 +9,7 @@ planted blocked pitot reaches the wind too. A pitot blocked with the static
 port clear (FHA ADS-1) reads high in a climb and low in a descent.
 """
 
+import logging
 import math
 
 import pytest
@@ -440,11 +441,22 @@ def descend_with_a_blocked_pitot(f):
     return seen
 
 
-def test_a_blocked_pitot_in_a_descent_is_caught_not_acted_on(sflight):
+def test_a_blocked_pitot_in_a_descent_is_caught_not_acted_on(sflight, level, caplog):
     # Cruise power, 85 kt true, descending: the blocked pitot reads lower at
     # each foot, through the minimum speed within about 30 ft.
     f = sflight(power=0.5, tas=85.0, wind_kt=15.0)
-    seen = descend_with_a_blocked_pitot(f)
+    with caplog.at_level(logging.WARNING):
+        seen = descend_with_a_blocked_pitot(f)
+    if level == "attitude":
+        # The attitude-level law takes TAS from the same pitot as a gain:
+        # reading low, it flies about 2,500 fpm for the 1,000 selected, and
+        # the provider's rate bound lets go (9.11; a finding for ATTLAW2).
+        gone = [r.getMessage() for r in caplog.records if "disconnected" in r.getMessage()]
+        assert f.r("APENG") is False
+        assert gone == ["guidance: autopilot disconnected: Rate far from target"], gone
+        assert not seen["hold"] and not seen["low"]
+        assert f.apspd() == speed.MISCOMPARE
+        return
     assert f.ias < VMIN - 20, "the pitot reads well under the minimum"
     assert f.il.tas_kt > VMIN, "the airplane is not slow"
     assert not seen["hold"], "the protection must never pitch down on the pitot alone"

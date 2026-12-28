@@ -3,7 +3,10 @@ ATTKEYS1; src/fixgw/plugins/xplane/inner.py; XPB-034 and XPB-035).
 
 The inner loop runs on the real database with a fake clock and a stand-in for
 its UDP link: an X-Plane whose servos come on when asked, and whose override
-flag reads back what is written.
+flag reads back what is written. Its airplane sits still at 150 KTAS: the
+command goes through the bounds and limits of section 9.11 (ATTBOUND1), so a
+step in it is slewed at the 0.2 g band's pitch rate, about 1.5 deg/s there,
+and a growing bank at 10 deg/s.
 """
 
 import logging
@@ -29,7 +32,9 @@ class FakeLink:
 
     def __init__(self, clock):
         self.clock = clock
-        self.v = {"pitch": 1.5, "roll": -4.0, "servos": 0.0, "override": 0.0}
+        self.v = {"pitch": 1.5, "roll": -4.0, "servos": 0.0, "override": 0.0,
+                  "alt": 6500.0, "vs": 0.0, "heading": 90.0, "track": 90.0,
+                  "tas": 150.0 * inner.MPS_PER_KT, "vy": 0.0}
         self.at = None
         self.alive = True           # X-Plane answers
         self.servos_work = True     # servos_on takes
@@ -82,20 +87,26 @@ class Bench:
             self.db.write(key, pitch if key == "ILPCMD" else bank)
 
     def fly(self, seconds, pitch=2.0, bank=10.0, keys=("ILPCMD", "ILRCMD")):
-        """Commands every 0.1 s, on ``keys`` only."""
-        for _ in range(int(round(seconds / 0.1))):
+        """Commands every 0.1 s, on ``keys`` only, and the lateral target
+        again every 0.5 s, as the guidance computer sends it at 2 Hz."""
+        for i in range(int(round(seconds / 0.1))):
             self.command(pitch, bank, keys)
+            if i % 5 == 4:
+                self.send("TRK 90.0 20")
             self.step(0.1)
 
     def r(self, key):
         return self.db.read(key)[0]
 
     def engage(self):
+        """Engaged, flying 2 deg and 10 deg, slewed there from the attitude
+        at ENG."""
         self.send("ENG")
         self.send("TRK 90.0 20")
         self.send("VS -500 6000")
-        self.fly(0.3)
+        self.fly(2.0)
         assert self.r("ILENG") is True
+        assert (self.r("ILPITCH"), self.r("ILROLL")) == (2.0, 10.0)
 
 
 def test_it_offers_the_attitude_on_both_axes_and_the_targets_it_echoes(database):
@@ -120,7 +131,7 @@ def test_eng_turns_the_servos_on_and_holds_the_attitude_until_the_first_command(
 def test_the_command_is_written_to_the_flight_director_and_reported_as_flown(database):
     b = Bench(database)
     b.engage()
-    b.fly(0.5, pitch=-2.5, bank=12.0)
+    b.fly(4.0, pitch=-2.5, bank=12.0)
     assert b.link.d[FD_PITCH] == -2.5 and b.link.d[FD_ROLL] == 12.0
     assert b.r("ILPITCH") == -2.5 and b.r("ILROLL") == 12.0
     assert b.link.d[OVERRIDE] == 1
@@ -195,14 +206,14 @@ def test_either_key_stopping_alone_lets_go_of_both_axes(database):
 def test_an_old_command_is_flown_as_the_last_pair(database):
     b = Bench(database)
     b.engage()
-    b.fly(0.3, pitch=-3.0, bank=8.0)
+    b.fly(4.0, pitch=-3.0, bank=8.0)
     b.step(0.5)                             # no command for 0.5 s: old, not lost
     assert b.r("ILENG") is True
     assert b.r("ILMSG") == "Commands old"
     assert b.link.d[FD_PITCH] == -3.0 and b.link.d[FD_ROLL] == 8.0
-    b.fly(0.2, pitch=-1.0, bank=4.0)        # fresh again
+    b.fly(0.2, pitch=-2.9, bank=4.0)        # fresh again
     assert b.r("ILMSG") == ""
-    assert b.link.d[FD_PITCH] == -1.0
+    assert b.link.d[FD_PITCH] == -2.9
 
 
 def test_the_pair_is_taken_on_the_bank_write(database):
@@ -214,9 +225,11 @@ def test_the_pair_is_taken_on_the_bank_write(database):
     b.step(0.1)
     assert (b.link.d[FD_PITCH], b.link.d[FD_ROLL]) == (2.0, 10.0)
     assert (b.r("ILPITCH"), b.r("ILROLL")) == (2.0, 10.0)
-    b.db.write("ILRCMD", -5.0)              # the bank: now the pair
+    b.db.write("ILRCMD", 9.0)               # the bank: now the pair
     b.step(0.1)
-    assert (b.link.d[FD_PITCH], b.link.d[FD_ROLL]) == (6.0, -5.0)
+    assert b.link.d[FD_ROLL] == 9.0
+    # 6 deg asked: it leads the slew by PITCH_STEP_DEG at most (9.11 item 2).
+    assert 3.4 < b.link.d[FD_PITCH] <= 3.65
 
 
 def test_a_command_that_reads_bad_counts_as_old(database):
@@ -367,3 +380,69 @@ def test_the_crossfill_heartbeat_sees_the_override_held(database):
     b.step(inner.LINK_LOSS_S + 0.2)
     assert b.r("ILENG") is False
     assert crossfill._inner_loop_holds_fd() is False
+
+
+# --------------------------------------------------------------------------
+# The bounds and limits (section 9.11; ATTBOUND1)
+# --------------------------------------------------------------------------
+def test_it_reads_its_own_state_for_the_bounds():
+    names = dict(inner.DREFS)
+    assert names["alt"] == "sim/cockpit2/gauges/indicators/altitude_ft_pilot"
+    assert names["vs"] == "sim/cockpit2/gauges/indicators/vvi_fpm_pilot"
+    assert names["heading"] == "sim/flightmodel/position/psi"
+    assert names["track"] == "sim/flightmodel/position/hpath"
+    assert names["tas"] == "sim/flightmodel/position/true_airspeed"
+    assert names["vy"] == "sim/flightmodel/position/local_vy"
+    own = XplaneInner.own({"alt": 6500.0, "vs": -300.0, "heading": 91.0, "track": 93.0,
+                           "pitch": 1.0, "roll": 2.0, "tas": 77.1666, "vy": -1.524})
+    assert own[:7] == (6500.0, -300.0, 91.0, 93.0, 1.0, 2.0, own.tas)
+    assert abs(own.geo + 300.0) < 0.01
+    assert abs(own.tas - 150.0) < 0.01
+
+
+def test_a_bank_past_the_limit_is_clipped_and_said(database):
+    b = Bench(database)
+    b.engage()
+    b.fly(4.0, pitch=2.0, bank=40.0)        # TRK 90.0 20: 23 at most
+    assert b.link.d[FD_ROLL] == 23.0
+    assert b.r("ILROLL") == 23.0
+    assert b.r("ILMSG") == "Command clipped: bank"
+    assert b.r("ILENG") is True
+
+
+def test_a_pitch_past_the_limit_is_clipped(database):
+    b = Bench(database)
+    b.engage()
+    b.fly(12.0, pitch=-20.0)
+    assert b.link.d[FD_PITCH] == -10.0
+    assert b.r("ILPITCH") == -10.0
+
+
+def test_past_the_selected_altitude_lets_go(database):
+    """VS -500 6000, and X-Plane's own altimeter 150 ft below it, still
+    descending: the provider lets go, servos off, with the reason. A target
+    is judged from 3 s after it is first held (the arrest's time)."""
+    b = Bench(database)
+    b.engage()
+    b.fly(1.5)
+    b.link.v.update(alt=5850.0, vs=-800.0)
+    b.fly(0.3)
+    assert b.r("ILENG") is False
+    assert b.r("ILMSG") == "Past selected altitude"
+    assert b.link.cmds[-1] == SERVOS_OFF and b.link.d[OVERRIDE] == 0
+
+
+def test_a_frozen_vsi_is_air_data_lost(database):
+    """X-Plane's inertial vertical velocity goes to -1,500 fpm while its VSI
+    stays at 0: the two disagree, and it lets go."""
+    b = Bench(database)
+    b.engage()
+    for i in range(80):
+        b.link.v["vy"] = -min(1500.0, 300.0 * i * 0.1) * inner.M_PER_FT / 60.0
+        if i % 5 == 0:
+            b.send("TRK 90.0 20")
+        b.fly(0.1)
+        if not b.r("ILENG"):
+            break
+    assert b.r("ILENG") is False
+    assert b.r("ILMSG") == "Air data lost"

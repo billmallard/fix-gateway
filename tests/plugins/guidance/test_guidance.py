@@ -411,7 +411,7 @@ def test_a_new_altsel_during_the_capture_cancels_it(flight):
     f.set("VSSEL", 800)
     f.until(lambda: f.r("APALTCAP"), 120.0, "capture")
     f.set("ALTSEL", 7000)
-    f.step(0.5)
+    f.step(0.6)                     # the next 2 Hz send, whatever its phase
     assert f.r("APALTCAP") is False
     assert f.r("APVERT") == "VS" and f.r("APVERTARM") == "ALT"
     assert f.il.vert.values == (800, 7000)
@@ -724,13 +724,19 @@ class CannotClimb(StandIn):
         self.vs_fpm, self.alt_ft = self._rate_wanted(), alt
 
 
-def test_a_mistrack_is_said_once_not_on_every_wobble_of_its_number(flight, caplog):
+def test_a_mistrack_is_said_once_not_on_every_wobble_of_its_number(flight, caplog, level):
     f = flight(standin=CannotClimb)
     f.engage()
     f.set("VSSEL", 500)
     with caplog.at_level(logging.WARNING):
         f.step(40.0)
     said = [r.getMessage() for r in caplog.records if "mistrack" in r.getMessage()]
+    if level == inner_loop.ATTITUDE:
+        # Its nose stops at 2 deg under a command that goes on up: the
+        # attitude row says so once (9.11 item 4), beside the rate's once.
+        row = [m for m in said if m.endswith("from its command")]
+        assert len(row) == 1, said
+        said = [m for m in said if m not in row]
     assert len(said) == 1 and said[0].startswith("guidance: VS mistrack: ")
     assert f.r("APENG") is True
 

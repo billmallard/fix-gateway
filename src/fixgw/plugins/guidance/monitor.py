@@ -31,6 +31,10 @@ The windows are section 7.2's proposals, from AFC8b, for decision D5:
 | vertical speed | within 30% or 200 fpm after 15 s | outside for 10 s, or the wrong sign for 5 s |
 | altitude hold | within 100 ft | more than 200 ft off for 5 s |
 | any (FGCFD) | the inner loop's command within 5 deg of the FD law's | more than 10 deg apart for 3 s |
+| attitude level, per axis (``Response``; ATTBOUND1, 9.11 item 4) | within 3 deg of the band between the command as flown and its ``(s+1)^-2`` response | more than 5 deg off it for 3 s |
+
+At attitude level the FGCFD row compares one law with itself, so it is not
+judged on an axis flown at that level; the attitude row is.
 """
 
 import collections
@@ -60,6 +64,10 @@ ALT_OFF_FT = 200.0
 ALT_OFF_S = 5.0
 COMPARE_OFF_DEG = 10.0
 COMPARE_OFF_S = 3.0
+RESPONSE_TAU_S = 1.0    # (s+1)^-2: two lags of this, the response every
+                        # attitude provider must meet (3.6.1)
+RESPONSE_OFF_DEG = 5.0
+RESPONSE_OFF_S = 3.0
 
 LEVEL_BANK_DEG = 3.0    # section 4.6: level is a bank under this
 LEVEL_PITCH_DEG = 5.0
@@ -226,6 +234,57 @@ class Compare:
         if roll >= pitch:
             return "lat", "roll command %.0f deg from the FD law's" % roll
         return "vert", "pitch command %.0f deg from the FD law's" % pitch
+
+
+class Response:
+    """Section 7.2's attitude row (9.11 item 4), for the axes an inner loop
+    flies at attitude level: the EFIS's attitude against the command as
+    flown (``ILPITCH``, ``ILROLL``, after the provider's clip) and its
+    required response ``(s+1)^-2``. 3.6.1 makes that response the slowest a
+    provider may be, so the attitude is judged against the band between the
+    two: a provider faster than it (X-Plane's roll, a stand-in that answers
+    in a cycle) is inside, and one that does not fly what it says it flies
+    is outside. A wrong law flown well is the target rows' to catch. Starts
+    on the attitude flown, so an engage is no step. Said once per axis until
+    it is back inside."""
+
+    def __init__(self, roll, pitch, now):
+        self.model = {"lat": [roll, roll], "vert": [pitch, pitch]}
+        self.at = now
+        self.off = {"lat": Timer(), "vert": Timer()}
+        self.flagged = {"lat": False, "vert": False}
+
+    def expected(self, axis):
+        """The required response's attitude now."""
+        return self.model[axis][1]
+
+    def check(self, axes, il_roll, il_pitch, roll, pitch, now):
+        """``axes``, the axes flown at attitude level ("lat", "vert").
+        None, or (axis, text) for a mistrack."""
+        k = 1.0 - math.exp(-max(0.0, now - self.at) / RESPONSE_TAU_S)
+        self.at = now
+        why = None
+        for axis, cmd, flown in (("lat", il_roll, roll), ("vert", il_pitch, pitch)):
+            m = self.model[axis]
+            m[0] += k * (cmd - m[0])
+            m[1] += k * (m[0] - m[1])
+            if axis not in axes:
+                continue
+            lo, hi = min(cmd, m[1]), max(cmd, m[1])
+            off = max(0.0, lo - flown, flown - hi)
+            if self.off[axis].held(off > RESPONSE_OFF_DEG, now) < RESPONSE_OFF_S:
+                if off <= RESPONSE_OFF_DEG:
+                    self.flagged[axis] = False
+                continue
+            if not self.flagged[axis] and why is None:
+                self.flagged[axis] = True
+                why = axis, "%s %.0f deg from its command" % (
+                    "bank" if axis == "lat" else "pitch", off)
+        return why
+
+    @property
+    def active(self):
+        return any(self.flagged.values())
 
 
 class Recovery:

@@ -588,7 +588,9 @@ def test_lvl_from_a_steep_descent_stops_it_without_a_climb_past_300_fpm(database
         f.step()
         top, low = max(top, f.il.vs_fpm), min(low, f.il.alt_ft)
     assert top < 300, top
-    assert start - low < 160, start - low     # ATTX1: 146 ft
+    # ATTX1 lost 146 ft pulling 0.5 g. The provider's normal band holds LVL
+    # inside the engage envelope to 0.2 g (9.11 item 2; ATTBOUND1): 161 ft.
+    assert start - low < 170, start - low
     assert abs(f.il.vs_fpm) < 100
 
 
@@ -689,7 +691,9 @@ def test_alt_pressed_in_a_descent_stops_close_and_comes_back(database):
     f.until(lambda: f.r("APVERT") == "ALT", 3.0, "ALT taken")
     ref = f.r("APALTREF")
     low = min(f.il.alt_ft for _ in range(300) if f.step() or True)
-    assert ref - low < 35, ref - low      # ATTX1: 41 ft
+    # ATTX1: 41 ft. The arrest at the provider's 0.2 g band, not 0.25 g
+    # (9.11 item 2; ATTBOUND1): 45 ft.
+    assert ref - low < 50, ref - low
     assert abs(f.il.alt_ft - ref) < 10
 
 

@@ -16,6 +16,7 @@ which inner loop flies them.
 import math
 
 from fixgw.inner_loop import BANK_MAX as ILBANK_MAX
+from fixgw.inner_loop import N_BAND as ILN_BAND
 
 G_MPS2 = 9.80665
 KT_TO_MPS = 0.514444
@@ -73,9 +74,22 @@ PATH_NEAR_FPM = 50.0        # the trim integrates only this close to the mode's 
 # recovery maneuver is "in the order of 0.5 g" at most (para 100b(5)(b),
 # p. 79). LVL and ALT stop a climb or descent, LVL as the recovery (4.6) and
 # ALT pressed in one ("immediately initiate a pitch change to arrest the
-# climb or descent", para 64h(1)(a)2, p. 49): they get more.
+# climb or descent", para 64h(1)(a)2, p. 49): they get more, but no more
+# than an attitude-level provider's normal band (section 9.11 item 2,
+# ``inner_loop.N_BAND``, ATTBOUND1): a faster arrest is clipped there, and
+# the trim then winds against a pitch the airplane is not flying (LVL from
+# ATTX1's hand-over rose past 300 fpm at 0.25 g). A recovery at 0.5 g needs
+# the provider told it is one: a D5 question for Bill (9.11).
 VERT_ACCEL_G = 0.1
-ARREST_ACCEL_G = 0.25
+ARREST_ACCEL_G = min(0.25, ILN_BAND[0])
+
+
+def arrest_ft(vs_fpm, lag_s, g=ARREST_ACCEL_G):
+    """How far a climb or descent at ``vs_fpm`` goes on before the arrest
+    stops it, ft, signed as the rate: the airplane's lag behind the command,
+    then ``v^2 / 2a`` at ``g``. LVL's limit at attitude level (9.11)."""
+    v = (vs_fpm or 0.0) / 60.0
+    return v * lag_s + v * abs(v) / (2.0 * g * G_MPS2 / 0.3048)
 
 # ATTLAW2 (AER-9183): the protections that moved with the law from the
 # inner loop (doc/flight_guidance.md 3.6.4; doc/own_inner_loop.md sections 3

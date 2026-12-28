@@ -11,7 +11,7 @@ heartbeat ``APHBEAT`` the clutch driver watches.
 import pytest
 
 from fixgw.plugins.guidance import monitor
-from tests.plugins.guidance.test_flight_director import WrongBars
+from tests.plugins.guidance.test_flight_director import WrongBars, wrong_bars_said
 from tests.plugins.guidance.test_guidance import CannotClimb, EchoesButWontTurn, Flight
 from tests.standin_inner_loop import StandIn
 
@@ -269,13 +269,13 @@ def test_the_hold_rule_applies_once_the_target_has_been_steady_10_s():
     assert t - stopped >= monitor.TARGET_STEADY_S + monitor.HOLD_OFF_S - settle - 0.5, t - stopped
 
 
-def test_the_inner_loops_command_far_from_the_fd_law_raises_ap_mistrack(flight):
+def test_the_inner_loops_command_far_from_the_fd_law_raises_ap_mistrack(flight, level):
     """FGCFD's comparison (section 7.2's last row) is a mistrack, so it is
     AP MISTRACK on CAS while it holds (section 9.6), and the autopilot stays on."""
     f = flight(standin=WrongBars)
     f.engage()
     f.until(lambda: f.r("APMISTRK"), 6.0, "AP MISTRACK")
-    assert f.r("APMSG") == "ROL mistrack: roll command 15 deg from the FD law's"
+    assert wrong_bars_said(level)(f.r("APMSG")), f.r("APMSG")
     assert f.r("APENG") is True
     f.il.__class__ = StandIn        # the bars agree again
     f.until(lambda: not f.r("APMISTRK"), 3.0, "AP MISTRACK cleared")
@@ -380,9 +380,19 @@ def test_an_altitude_datum_drifted_100_ft_is_ap_miscompare(flight):
 # --------------------------------------------------------------------------
 # AP LIMIT (section 9.6 item 3), a warning: disengage, heartbeat stopped
 # --------------------------------------------------------------------------
+def toward_the_bug(f):
+    """Engaged in HDG toward a bug 120 deg right: a hardover to the right
+    then rolls toward the target, so the envelope monitor, and not an
+    attitude-level provider's lateral bound (9.11), is what releases it."""
+    f.set("HEADBUG", 120.0)
+    f.engage()
+    f.press("HDG")
+    f.until(lambda: f.r("APLAT") == "HDG", 3.0, "HDG")
+
+
 def test_a_hardover_past_the_limit_for_2_s_is_ap_limit(flight):
     f = flight(standin=Hardover)
-    f.engage()
+    toward_the_bug(f)
     f.il.hard = 50.0
     f.until(lambda: f.il.bank > 35.0, 10.0, "past 35 deg")
     f.step(monitor.ENVELOPE_S - 0.3)
@@ -396,7 +406,7 @@ def test_a_hardover_past_the_limit_for_2_s_is_ap_limit(flight):
 
 def test_ap_limit_stops_the_heartbeat_until_the_disconnect_is_acknowledged(flight):
     f = flight(standin=Hardover)
-    f.engage()
+    toward_the_bug(f)
     beat = f.r("APHBEAT")
     f.step(1.0)
     assert f.r("APHBEAT") == beat + 10, "bumped once a cycle, at 10 Hz"
@@ -423,7 +433,7 @@ def test_a_pitch_outside_20_deg_for_2_s_is_ap_limit(flight):
 
 def test_a_bank_inside_the_limit_plus_10_is_not_ap_limit(flight):
     f = flight(standin=Hardover)
-    f.engage()
+    toward_the_bug(f)
     f.il.hard = 34.0
     f.step(8.0)
     assert f.r("APENG") is True and f.r("APLIMIT") is False
@@ -542,7 +552,7 @@ def test_planted_faults_reach_the_cas_window_at_their_levels(flight, database):
         f.step()
         step(cas, 0.1)
 
-    f.engage()
+    toward_the_bug(f)
     f.il.att_error = (8.0, 0.0)
     for _ in range(30):
         cas_step()

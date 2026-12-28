@@ -13,6 +13,7 @@ at the inner loop's full rate.
 
 import pytest
 
+from fixgw import inner_loop
 from fixgw.plugins.guidance import laws
 from tests.standin_inner_loop import StandIn
 
@@ -98,11 +99,18 @@ def test_a_90_deg_hdg_turn_rolls_in_and_out_at_the_roll_rate(database, level):
 
 
 def test_without_the_roll_rate_the_same_turn_steps_to_the_limit(database, level):
-    """The baseline: roll_rate_dps 0 is the computer before ROLLIN1."""
+    """The baseline: roll_rate_dps 0 is the computer before ROLLIN1. At
+    attitude level the provider's own limit (9.11 item 2) holds a growing
+    bank to its slew, twice the roll rate: the step is the guidance
+    computer's, the slew the provider's."""
     f = hdg_flight(database, level, config={"roll_rate_dps": 0})
     t = Trace(f)
     f.set("HEADBUG", 90.0)
     t.step(3.0)
+    if level == "attitude":
+        assert t.worst_step(t.cmd) == pytest.approx(inner_loop.ROLL_SLEW * DT, abs=0.02)
+        assert t.worst_rate(t.cmd) > 1.5 * RATE
+        return
     assert t.worst_step(t.cmd) >= laws.bank_limit(110.0) - 0.5
     assert t.worst_rate(t.bank) > 2 * RATE
 
