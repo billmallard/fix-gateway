@@ -291,7 +291,10 @@ class Diverge:
         -1 downward; ``pitch`` the EFIS's, or None for no pitch gate."""
         h = self.history
         h.append((now, away, pitch))
-        while now - h[0][0] > DIVERGE_GROW_S + 1e-6:
+        # The reference is the newest sample at least DIVERGE_GROW_S old: on
+        # a cycle that jitters, the oldest one kept inside the window is never
+        # quite that old (X-Plane run m1, doc/evidence/apmon1/).
+        while len(h) > 1 and now - h[1][0] >= DIVERGE_GROW_S - 1e-6:
             h.popleft()
         if self.on:
             self.on = away > DIVERGE_FPM

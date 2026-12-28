@@ -181,6 +181,19 @@ def test_a_rate_away_growing_is_diverging_after_0_7_s():
     assert t == pytest.approx(1.9, abs=0.15)
 
 
+@pytest.mark.parametrize("period, jitter", [(0.1, 0.02), (0.2, 0.05)], ids=["10 Hz", "5 Hz"])
+def test_a_rate_away_growing_is_diverging_on_a_cycle_that_jitters(period, jitter):
+    """The gateway's cycle is the wall clock's: a window whose oldest sample
+    had to be a full second old never filled on X-Plane (run m1)."""
+    rng = random.Random(3)
+    d, t, said = Diverge(), 0.0, None
+    while t < 10.0 and said is None:
+        if d.check(250.0 * t, -1.0, 0.0, t):
+            said = t
+        t += period + rng.uniform(-jitter, jitter)
+    assert said == pytest.approx(1.9, abs=period + jitter)
+
+
 def test_a_rate_away_closing_is_never_diverging():
     assert feed(Diverge(), lambda t: max(0.0, 2000.0 - 200.0 * t), 15.0) is None
 
