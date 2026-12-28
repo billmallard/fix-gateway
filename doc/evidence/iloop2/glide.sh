@@ -5,6 +5,7 @@
 # X-Plane alone: no gateway. The session is listed in ~/sitlbench/flythrough,
 # so the standing service restarts nothing.
 #   KEY=<beelink key> sh glide.sh RUN
+#   GLIDE_ARGS="--pitches 0,0.5,-1" KEY=<key> sh glide.sh RUN
 # Before: this tree at ~/bench-scratch/AER-9184/fgw on the Beelink (push.sh).
 set -u
 RUN=${1:?run name, e.g. g1}
@@ -45,7 +46,7 @@ while :; do
   sleep 10
 done
 say "holding"
-$BL "cd $R; rm -rf $RUN; mkdir -p $RUN; setsid nohup ~/pyefis-venv/bin/python fgw/doc/evidence/iloop2/glide.py --out $RUN > $RUN/glide.out 2>&1 < /dev/null & echo started" | tee -a "$LOG"
+$BL "cd $R; rm -rf $RUN; mkdir -p $RUN; setsid nohup ~/pyefis-venv/bin/python fgw/doc/evidence/iloop2/glide.py --out $RUN ${GLIDE_ARGS:-} > $RUN/glide.out 2>&1 < /dev/null & echo started" | tee -a "$LOG"
 n=0
 until $BL "test -f $R/$RUN/READY"; do
   n=$((n+1)); [ $n -gt 30 ] && { say "no READY"; cancel; exit 1; }

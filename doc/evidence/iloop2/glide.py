@@ -12,7 +12,7 @@ to the glide angle against IAS, and its vertex is the answer. The power is
 fixed (idle), so this is the speed of least drag at that power, which is
 what pitch-only path control needs above it.
 
-    python glide.py --out DIR [--xp HOST]
+    python glide.py --out DIR [--xp HOST] [--pitches 0,0.5,-1]
 
 It writes READY once X-Plane answers, waits for DIR/GO (the session
 released), flies, and writes DONE with the result. DIR/STOP ends it early.
@@ -69,7 +69,10 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--xp", default="10.110.10.167")
     ap.add_argument("--xp-port", type=int, default=49000)
+    ap.add_argument("--pitches", default=",".join(str(p) for p in PITCHES),
+                    help="deg, flown in this order (the bench's 78 kt guard ends a session)")
     a = ap.parse_args()
+    pitches = [float(x) for x in a.pitches.split(",")]
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
 
@@ -116,11 +119,11 @@ def main():
             if v.get("servos", 0) < 0.5:
                 sim.cmnd("sim/autopilot/servos_on")
             hand.wait(0.1)
-    pitch = [PITCHES[0]]
+    pitch = [pitches[0]]
     th = threading.Thread(target=hold, args=(pitch,), daemon=True)
     th.start()
     try:
-        for p in PITCHES:
+        for p in pitches:
             pitch[0] = p
             with sim.lock:
                 sim.tag = {"step": "glide", "pitch_cmd": p}
