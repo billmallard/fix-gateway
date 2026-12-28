@@ -1467,7 +1467,7 @@ class Guidance(Adapter):
         if t is None or (v.ceiling is None and v.floor is None) or not (self.eng or self.fd):
             return t
         alt = inp["ALT"]
-        want = laws.rate_to_fly(t.verb, t.values, alt, self.tau)
+        want = self._rate_to_fly(t, alt)
         if v.ceiling is not None and want > v.ceiling:
             rate, self.spd_hold = v.ceiling, "min"
         elif v.floor is not None and want < v.floor:
@@ -1866,7 +1866,7 @@ class Guidance(Adapter):
         roll = self._wish(lat, inp)
         if self.roll_ref is not None and self._rate_limited():
             roll = self.roll_ref
-        want = laws.rate_to_fly(vert.verb, vert.values, inp["ALT"], self.tau)
+        want = self._rate_to_fly(vert, inp["ALT"])
         if vert.verb == "ALT":
             want = self._entry(vert.values[0], want, inp)
         else:
@@ -1877,6 +1877,15 @@ class Guidance(Adapter):
             # airplane still went down (ATTX1).
             want = 0.0
         return round(roll, 2), round(self._pitch(inp, want), 2)
+
+    def _rate_to_fly(self, t, alt):
+        """The vertical speed the target ``t`` asks for now. At attitude
+        level ALT holds on our own flight-path loop's tau (ALTTAU1,
+        ``laws.alt_rate``); otherwise, and for VS, ``laws.rate_to_fly`` on
+        the capture's, the law the provider flies the targets with."""
+        if t.verb == "ALT" and self._flies_pitch():
+            return laws.alt_rate(t.values[0] - alt)
+        return laws.rate_to_fly(t.verb, t.values, alt, self.tau)
 
     def _entry(self, target, want, inp):
         """ATTLAW2: ALT's rate wanted under its entry clamp
