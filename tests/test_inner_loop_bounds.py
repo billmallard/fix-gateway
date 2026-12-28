@@ -418,6 +418,124 @@ def test_the_recovery_ends_2_s_inside_its_exit():
 
 
 # --------------------------------------------------------------------------
+# Item 2: the vertical-speed limits (VSLIM1)
+# --------------------------------------------------------------------------
+FAST = 250.0                    # KTAS: -10 deg is about 4,400 fpm here
+
+
+def path_deg(fpm, tas_kt=FAST):
+    return math.degrees(math.asin(fpm / (tas_kt * inner_loop.FPM_PER_KT)))
+
+
+DOWN = inner_loop.VS_LIMITS[0] - inner_loop.VS_LIMIT_MARGIN_FPM
+UP = inner_loop.VS_LIMITS[1] + inner_loop.VS_LIMIT_MARGIN_FPM
+
+
+def test_the_limits_are_bills_defaults():
+    assert inner_loop.VS_LIMITS == (-2500, 4000)
+
+
+def test_a_dive_at_250_kt_is_held_at_the_descent_limit():
+    """A command of -10 deg at 250 KTAS, level with 2 deg of angle of
+    attack: held at the pitch that flies the limit plus the margin, inside
+    the pitch limits, and said."""
+    b = Bounds(2.0, 0.0, 0.0)
+    out, t = fly(b, 15.0, pitch=-10.0, state=own(pitch=2.0, tas=FAST))
+    assert out.pitch == pytest.approx(2.0 + path_deg(DOWN), abs=1e-6)
+    assert "descent rate" in out.clipped and "descent rate" in inner_loop.LIMIT_CLIPS
+    assert t is None, "a clip, never a release"
+
+
+def test_a_climb_at_250_kt_is_held_at_the_climb_limit():
+    b = Bounds(2.0, 0.0, 0.0)
+    out, _t = fly(b, 15.0, pitch=15.0, state=own(pitch=2.0, tas=FAST))
+    assert out.pitch == pytest.approx(2.0 + path_deg(UP), abs=1e-6)
+    assert "climb rate" in out.clipped and "climb rate" in inner_loop.LIMIT_CLIPS
+
+
+def test_the_limit_is_taken_at_the_angle_of_attack_the_airplane_has():
+    """Descending at 1,000 fpm with the nose 3 deg up of the path: the
+    command may go 3 deg above the limit's path, not to it."""
+    alpha = 3.0
+    state = own(vs=-1000.0, pitch=path_deg(-1000.0) + alpha, tas=FAST)
+    b = Bounds(state.pitch, 0.0, 0.0)
+    out, _t = fly(b, 15.0, pitch=-10.0, state=state)
+    assert out.pitch == pytest.approx(alpha + path_deg(DOWN), abs=1e-6)
+
+
+def test_the_guidance_computers_law_at_the_limit_is_not_clipped():
+    """Flying the 2,500 fpm selection, with its normal overshoot, inside the
+    margin: the command passes untouched."""
+    for fpm in (-2500.0, -2700.0, 4000.0, 4200.0):
+        state = own(vs=fpm, pitch=path_deg(fpm) + 1.0, tas=FAST)
+        b = Bounds(state.pitch, 0.0, 0.0)
+        out, _t = fly(b, 2.0, pitch=state.pitch, state=state)
+        assert out.clipped == () and out.pitch == pytest.approx(state.pitch), fpm
+
+
+def test_a_recovery_toward_the_limit_is_logged_not_said():
+    """Past the limit at -4,000 fpm, a command already raising the nose
+    (LVL pressed in a dive) is raised to the limit's pitch, at the band's
+    rate, and logged only; one pushing the nose further down is said."""
+    state = own(vs=-4000.0, pitch=-8.0, tas=FAST)
+    floor = -8.0 - path_deg(-4000.0) + path_deg(DOWN)
+    b = Bounds(-8.0, 0.0, 0.0)
+    out, _t = fly(b, 0.1, pitch=-7.5, state=state)
+    assert out.clipped[0] == "descent rate, recovering"
+    assert "descent rate, recovering" not in inner_loop.LIMIT_CLIPS
+    out, _t = fly(b, 20.0, pitch=-7.5, state=state, t0=0.1)
+    assert out.pitch == pytest.approx(floor, abs=1e-6)
+    b = Bounds(-8.0, 0.0, 0.0)
+    out, _t = fly(b, 0.1, pitch=-9.0, state=state)
+    assert out.clipped[0] == "descent rate"
+
+
+def test_the_rate_is_the_inertial_one_where_there_is_one():
+    """A VSI that lags still reads level as the airplane passes the limit:
+    the provider's inertial rate is the one judged."""
+    state = own(vs=0.0, geo=-4000.0, pitch=-8.0, tas=FAST)
+    b = Bounds(-8.0, 0.0, 0.0)
+    out, _t = fly(b, 20.0, pitch=-9.0, state=state)
+    assert out.pitch == pytest.approx(-8.0 - path_deg(-4000.0) + path_deg(DOWN), abs=1e-6)
+
+
+def test_with_no_airspeed_or_rate_only_the_pitch_limits():
+    for state in (own(pitch=2.0, tas=None), own(pitch=2.0, vs=None, tas=FAST)):
+        b = Bounds(2.0, 0.0, 0.0)
+        out, _t = fly(b, 30.0, pitch=-12.0, state=state)
+        assert out.pitch == pytest.approx(-10.0) and "descent rate" not in out.clipped
+
+
+def test_the_rate_limit_never_passes_the_pitch_limits():
+    """Slow, the limits' path is past the pitch limits: they hold."""
+    b = Bounds(0.0, 0.0, 0.0)
+    out, _t = fly(b, 30.0, pitch=-12.0, state=own(pitch=0.0, tas=90.0))
+    assert out.pitch == pytest.approx(-10.0) and "descent rate" not in out.clipped
+    state = own(vs=-10000.0, pitch=0.0, tas=FAST)      # the floor's estimate above +15
+    b = Bounds(0.0, 0.0, 0.0)
+    out, _t = fly(b, 60.0, pitch=0.0, state=state)
+    assert out.pitch == pytest.approx(15.0)
+
+
+def test_the_descent_limit_yields_to_a_falling_speed():
+    """A downdraft at the speed bound's minimum: sinking at 3,500 fpm with
+    the nose where the guidance computer holds the speed. While the speed
+    falls the command is flown as sent; once it holds, the limit is back."""
+    b = Bounds(-2.0, 0.0, 0.0)
+    out, _t = fly(b, 10.0, pitch=-4.0, each=lambda t: own(vs=-3500.0, pitch=-2.0, tas=80.0 - 0.6 * t))
+    assert out.pitch == pytest.approx(-4.0) and out.clipped == ("descent rate, yielding to the speed",)
+    out, _t = fly(b, 10.0, pitch=-4.0, state=own(vs=-3500.0, pitch=-2.0, tas=74.0), t0=10.0)
+    assert out.pitch > -2.0 and "descent rate, recovering" not in out.clipped
+
+
+def test_the_limits_are_the_providers_to_set():
+    b = Bounds(2.0, 0.0, 0.0, vs_limits=(-1500, 2000))
+    out, _t = fly(b, 15.0, pitch=-10.0, state=own(pitch=2.0, tas=FAST))
+    assert out.pitch == pytest.approx(2.0 + path_deg(-1500 - inner_loop.VS_LIMIT_MARGIN_FPM),
+                                      abs=1e-6)
+
+
+# --------------------------------------------------------------------------
 # Per axis
 # --------------------------------------------------------------------------
 def test_an_axis_flown_at_target_level_is_not_bounded():
