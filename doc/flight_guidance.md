@@ -1465,11 +1465,16 @@ vertical-speed limit (VSLIM1); before ILOOP6 they belong in the core itself.
      -10 deg in VS -500 toward a distant `ALTSEL`, at 250 KTAS on the stand-in and 190 on ATTSIM1,
      peaks at 2,750 and 2,766 fpm, **inside the item's stated margin of 300 fpm past the limit**,
      and the rate bound lets go as before; on `dev` the stand-in reached 4,446 fpm. ALT at idle
-     on ATTSIM1 and the healthy LVL from ATTX1's hand-over are not clipped.
+     on ATTSIM1 and the healthy LVL from ATTX1's hand-over are not clipped. **In X-Plane**
+     (`doc/evidence/vslim1/`, s6), `VSSEL` -2,500 flew -2,463 to -2,536 fpm, and -6,000 entered was
+     held at -2,500 on the bus, said, and flown at -2,471 to -2,535, with no clip and no release.
    - *Not covered.* A frozen inertial reference reads the path as level, and the limit then lets
      the pitch down to the pitch limits only; the air-data check is what sees that. A real
      emergency descent flown by hand is not limited: nothing is engaged. One flown on the
-     autopilot is, by design, at 2,500 fpm; the pilot disconnects for more. **Clips:** each is logged; a command outside a limit (bank, pitch) is
+     autopilot is, by design, at 2,500 fpm; the pilot disconnects for more. **A capture from the
+     limit fails on X-Plane's SR22** (BACKLOG CAPRATE1): it passed `ALTSEL` by 125 ft against 4.4's
+     50 ft budget and the rate bound released it, on `dev` as on this branch. VSLIM1 makes that
+     rate selectable; it did not make the capture worse. **Clips:** each is logged; a command outside a limit (bank, pitch) is
    also said on `ILMSG`. A rate clip is only logged: until ATTLAW2 moves the guidance computer's
    own shaping inside these limits (3.6.4), a normal arrest can touch them. **The guidance
    computer's arrest in ALT and LVL moved from 0.25 g to the 0.2 g band** (`laws.ARREST_ACCEL_G`):
