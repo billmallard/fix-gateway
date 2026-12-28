@@ -1600,13 +1600,13 @@ earliest cue Safety and Compliance accepted in its review of that work (fix-gate
 |---|---|---|---|---|---|
 | Cruise, 500 ft | ALT hold, 145 KTAS, 3 s | 520 ft | 517 ft: the release; nothing is annunciated before it, and AC 25.1329-1C para 100b(3)(c)1 credits cruise recognition to an altitude alert, which ALT has not got | 1,034 ft | **No** |
 | Descent, 500 ft | VS -500 and -1,000 toward a distant `ALTSEL`, 145 KTAS, 3 s | 630 to 690 ft | 177 to 198 ft, from the VSI 500 fpm off the selected rate, 3.2 to 3.3 s in (para 100b(3)(c)2) | 354 to 396 ft | Yes, on the pilot's scan only; `AP MISTRACK` comes at about 12 s (1,044 to 1,130 ft doubled) |
-| Approach, 200 ft | ALT at 95 KIAS, as at an MDA, 1 s | 412 ft (the release) | 52 ft, from the VSI 500 fpm off, 3.7 s in | 104 ft | Yes, on the pilot's scan only, which Safety and Compliance accepts for the method and not for a single pilot (below) |
-| Approach, 200 ft | VS -500 at 95 KIAS, as on a 3 deg path, 1 s | 589 ft (the release) | 82 ft, from the VSI 500 fpm off, 3.4 s in | 164 ft | As the row above |
+| Approach, 200 ft | ALT at 95 KIAS, as at an MDA, 1 s | 402 ft (the release) | 58 ft, from the VSI 500 fpm off, 4.0 s in | 116 ft | Yes, on the pilot's scan only, which Safety and Compliance accepts for the method and not for a single pilot (below) |
+| Approach, 200 ft | VS -500 at 95 KIAS, as on a path, 1 s | 535 ft (the release) | 82 ft, from the VSI 500 fpm off, 4.0 s in | 164 ft | As the row above |
 | Manoeuvring, 500 ft | LVL from ATTX1's hand-over, bounds alone, 1 s | 650 ft | 644 ft: the release; no pilot cue is credited to a pilot who has just pressed LVL | 1,288 ft | **No**; a healthy LVL from there loses 249 ft by itself |
 
 **What that means.** On what the system annunciates today, no use is supported: in ALT and in LVL
-nothing is said before the release (ALT at 10.6 to 11.0 s, LVL at 6.1 to 10.0 s). Descent and the
-approach stand-ins are supported only by a pilot who sees the VSI 500 fpm off within about 3.5 s.
+nothing is said before the release (ALT at 10.6 to 11.3 s, LVL at 6.1 to 10.0 s). Descent and the
+approach stand-ins are supported only by a pilot who sees the VSI 500 fpm off within about 3 to 4 s.
 Cruise ALT and LVL are not supported at all. So the 200 ft and 500 ft figures stand as the published
 limitation, and are **not demonstrated**. What is short is an early warning, not a faster release
 (APMEAS1's finding), and that warning is APMON1 (fix-gateway#815).
@@ -1616,7 +1616,7 @@ limitation, and are **not demonstrated**. What is short is an early warning, not
 1. **The loss on approach, on the provider that will fly the aircraft,** in approach configuration
    and at approach speed, near the ground, with the most critical wrong law for the monitor that
    catches it (not only -10 deg slewed at 0.2 g). The stand-in rows above are ALT and VS at 95 KIAS
-   at 8,000 ft with no flaps.
+   on a trimmed throttle at 8,000 ft with no flaps.
 2. **A credited recognition that is the system's, not the scan's.** A single pilot levelling at an
    MDA is looking outside, so on approach the recognition is APMON1's caution, aural as well as
    visual, at its measured time; and the caution's own failure is covered as AC 23-17C para 3b(4)
