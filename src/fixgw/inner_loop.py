@@ -399,9 +399,13 @@ PITCH_STEP_DEG = 1.5            # a pitch command may lead the slew by this: the
 VS_LIMIT_MARGIN_FPM = 250.0     # the provider's rate limit is VS_LIMITS plus this, so
                                 # the guidance computer's law flying a selection at
                                 # the limit is not clipped
-SPEED_YIELD_KT = 1.0            # the descent limit yields while the TAS has fallen
-SPEED_YIELD_S = 2.0             # by more than this over this long: a sink the nose
-                                # did not make (a wave, at the speed bound's minimum)
+SPEED_YIELD_KT = 1.0            # the descent limit yields while the TAS is more than
+                                # this below the highest since its clip began: a sink
+                                # the nose did not make (a wave, at the speed bound's
+                                # minimum); a rate threshold leaked a slow, steady bleed
+                                # (S&C and AERO on #827)
+SPEED_YIELD_S = 2.0             # the clip's episode ends once the command has been
+                                # back above the limit this long
 FPM_PER_KT = 101.269
 
 # Said on ILMSG when they clip: a command outside a limit is a wrong one. A
@@ -514,10 +518,13 @@ class Bounds:
       still move the command, so it never pulls faster than the band or the
       recovery, nor at all past ``UNLOAD_BANK`` in a recovery, and a dive
       pressed into LVL is only pulled toward the limit, never let go. The
-      descent limit yields while the TAS has fallen by more than
-      ``SPEED_YIELD_KT`` over ``SPEED_YIELD_S``: a wrong law's dive gains
-      speed, and a sink the nose did not make (a downdraft, flown at the
-      speed bound's minimum) must not be met by a pull that bleeds it.
+      descent limit yields while the TAS is more than ``SPEED_YIELD_KT``
+      below the highest it has been since the clip began: a wrong law's dive
+      gains speed, and a sink the nose did not make (a downdraft, flown at
+      the speed bound's minimum) must not be met by a pull that bleeds it.
+      The episode ends once the command has been back above the limit for
+      ``SPEED_YIELD_S``; a clip that resumes after a yield inside it is
+      logged, not said.
     """
 
     def __init__(self, pitch, bank, now, pitch_axis=True, roll_axis=True, vs_limits=VS_LIMITS):
@@ -539,7 +546,9 @@ class Bounds:
         self.air = None             # the air-data check, from the first cycle
         self.recovering = False
         self.inside_since = None
-        self.tas_hist = collections.deque()     # (time, TAS) over SPEED_YIELD_S
+        self.clip_peak = None       # the highest TAS since the descent clip began
+        self.clip_out = None        # since when the command is back above the limit
+        self.clip_yielded = False   # the descent clip yielded in this episode
 
     # ------------------------------------------------------------------
     # The bounds (item 1)
@@ -683,17 +692,24 @@ class Bounds:
             want = grown
         return want
 
-    def _slowing(self, own, now):
-        """The TAS has fallen by more than ``SPEED_YIELD_KT`` over the last
-        ``SPEED_YIELD_S``."""
-        hist = self.tas_hist
-        if own.tas is None:
-            hist.clear()
+    def _yield(self, below, own, now):
+        """True while the descent clip yields to the speed: ``below`` is the
+        command under the limit's pitch this cycle. The reference is the
+        highest TAS since the clip's episode began, so a slow, steady bleed
+        trips it as surely as a fast one."""
+        if not below:
+            if self.clip_peak is not None:
+                if self.clip_out is None:
+                    self.clip_out = now
+                elif now - self.clip_out >= SPEED_YIELD_S - 1e-6:
+                    self.clip_peak, self.clip_out, self.clip_yielded = None, None, False
             return False
-        hist.append((now, own.tas))
-        while len(hist) > 1 and hist[1][0] <= now - SPEED_YIELD_S:
-            hist.popleft()
-        return max(tas for _t, tas in hist) - own.tas > SPEED_YIELD_KT
+        self.clip_out = None
+        self.clip_peak = own.tas if self.clip_peak is None else max(self.clip_peak, own.tas)
+        if self.clip_peak - own.tas > SPEED_YIELD_KT:
+            self.clip_yielded = True
+            return True
+        return False
 
     def _rate_pitch(self, own):
         """(lo, hi): the pitch that flies ``vs_limits`` plus the margin,
@@ -723,11 +739,12 @@ class Bounds:
             # never asks for more than they allow. A command already moving
             # the nose back toward the limit (LVL pressed in a dive) is a
             # slower recovery, not a wrong command: logged, not said.
-            slowing = self._slowing(own, now)
-            if want < rate[0] and slowing:
+            below = want < rate[0]
+            if self._yield(below, own, now):
                 clipped.append("descent rate, yielding to the speed")
-            elif want < rate[0]:
-                clipped.append("descent rate" if pitch < own.pitch else "descent rate, recovering")
+            elif below:
+                clipped.append("descent rate, after yielding" if self.clip_yielded
+                               else "descent rate" if pitch < own.pitch else "descent rate, recovering")
                 want = min(hi, rate[0])
             elif want > rate[1]:
                 clipped.append("climb rate" if pitch > own.pitch else "climb rate, recovering")

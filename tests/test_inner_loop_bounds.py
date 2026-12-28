@@ -517,15 +517,43 @@ def test_the_rate_limit_never_passes_the_pitch_limits():
     assert out.pitch == pytest.approx(15.0)
 
 
-def test_the_descent_limit_yields_to_a_falling_speed():
+@pytest.mark.parametrize("bleed", [0.6, 0.4, 0.2])
+def test_the_descent_limit_yields_to_a_falling_speed(bleed):
     """A downdraft at the speed bound's minimum: sinking at 3,500 fpm with
-    the nose where the guidance computer holds the speed. While the speed
-    falls the command is flown as sent; once it holds, the limit is back."""
+    the nose where the guidance computer holds the speed. Once the speed is
+    1 kt below where it was when the clip began, the command is flown as
+    sent, however slowly it bleeds: at 0.4 and 0.2 kt/s a 2 s window never
+    tripped and the clip pulled to +4.5 deg (S&C and AERO on #827)."""
     b = Bounds(-2.0, 0.0, 0.0)
-    out, _t = fly(b, 10.0, pitch=-4.0, each=lambda t: own(vs=-3500.0, pitch=-2.0, tas=80.0 - 0.6 * t))
+    out, _t = fly(b, 20.0, pitch=-4.0, each=lambda t: own(vs=-3500.0, pitch=-2.0, tas=80.0 - bleed * t))
     assert out.pitch == pytest.approx(-4.0) and out.clipped == ("descent rate, yielding to the speed",)
-    out, _t = fly(b, 10.0, pitch=-4.0, state=own(vs=-3500.0, pitch=-2.0, tas=74.0), t0=10.0)
-    assert out.pitch > -2.0 and "descent rate, recovering" not in out.clipped
+    assert "descent rate, yielding to the speed" not in inner_loop.LIMIT_CLIPS
+
+
+def test_a_dive_that_gains_speed_never_yields():
+    """A wrong law's dive: the speed rises under the clip, and the clip
+    holds."""
+    state = lambda t: own(vs=-3500.0, pitch=-2.0, tas=150.0 + 0.5 * t)
+    b = Bounds(-2.0, 0.0, 0.0)
+    out, _t = fly(b, 20.0, pitch=-9.0, each=state)
+    assert out.clipped == ("descent rate",)
+    assert out.pitch > -2.0
+
+
+def test_a_clip_that_resumes_after_a_yield_is_logged_not_said():
+    """The speed falls 2 kt (yield), comes back (the clip resumes), all in
+    one episode: logged. Back above the limit for 2 s ends the episode, and
+    the next clip is said again."""
+    b = Bounds(-2.0, 0.0, 0.0)
+    fly(b, 1.0, pitch=-4.0, state=own(vs=-3500.0, pitch=-2.0, tas=80.0))
+    out, _t = fly(b, 1.0, pitch=-4.0, state=own(vs=-3500.0, pitch=-2.0, tas=78.0), t0=1.0)
+    assert out.clipped[0] == "descent rate, yielding to the speed"
+    out, _t = fly(b, 1.0, pitch=-4.0, state=own(vs=-3500.0, pitch=-2.0, tas=79.5), t0=2.0)
+    assert out.clipped[0] == "descent rate, after yielding"
+    assert "descent rate, after yielding" not in inner_loop.LIMIT_CLIPS
+    fly(b, 2.5, pitch=20.0, state=own(vs=-3500.0, pitch=-2.0, tas=79.5), t0=3.0)     # above the limit
+    out, _t = fly(b, 0.1, pitch=-4.0, state=own(vs=-3500.0, pitch=-2.0, tas=79.5), t0=5.5)
+    assert out.clipped[0] == "descent rate"
 
 
 def test_the_limits_are_the_providers_to_set():
