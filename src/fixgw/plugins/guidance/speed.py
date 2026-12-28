@@ -37,6 +37,12 @@ vertical target it sends (``computer.Guidance._protect``).
   blocked pitot (about 30 kt per 300 ft of climb at 100 kt) and fast enough
   for a wind that changes with altitude. It cannot see an error that was
   there before it first learned the wind; AOA can.
+- **The flight-path law's gain** (TASGAIN1). At attitude level the law
+  turns a rate into a flight path with ``TAS``. While the cross-check reads
+  miscompare it takes the TAS the ground vector implies with the reference
+  wind instead (``Speed.law_tas``), so a pitot reading 0 does not make
+  1,000 fpm a dive. With no ground vector, it takes the last TAS no source
+  disagreed with.
 - **The bounds** come from ``laws.speed_rate``: the vertical speed that takes
   the speed to the limit over 10 s at today's power. The ceiling may be a
   descent: at idle the airplane gives up altitude to hold the minimum speed
@@ -91,6 +97,8 @@ class Speed:
         self.integral = 0.0         # kt s of speed error inside the band
         self.int_t = None
         self.estimates = {}         # source -> IAS it implies, last cycle
+        self.tas_ground = None      # the TAS the ground vector implies, last cycle
+        self.tas_agreed = None      # the last TAS no second source was apart from
 
     def learn_wind(self, wind_kt, wind_from_mag, now):
         """Follow the triangle's wind, slowly. Call each cycle with a valid
@@ -116,11 +124,13 @@ class Speed:
         """{source: (IAS it implies, apart)} for each second source available."""
         out = {}
         ias, tas = s["IAS"], s["TAS"]
+        self.tas_ground = None
         if self.ref is not None and s["GS"] is not None and s["TRACKM"] is not None \
                 and tas is not None:
             # A pitot reading 0 is the widest disagreement, not a missing one.
             spd, frm = laws.wind_of(self.ref)
             tas_g = laws.air_from_ground(s["GS"], s["TRACKM"], spd, frm)
+            self.tas_ground = tas_g
             scale = ias / tas if tas > 0 else 1.0
             out["ground"] = (tas_g * scale, abs(tas - tas_g) > GROUND_APART_KT)
         if s["AOA"] is not None and s["AOA0G"] is not None and s["AOASTALL"] is not None \
@@ -160,6 +170,7 @@ class Speed:
                 self.miscompare = True
         else:
             self.apart_since = None
+            self.tas_agreed = s["TAS"]
             if self.together_since is None:
                 self.together_since = now
             if self.miscompare and now - self.together_since >= AGREE_S:
@@ -206,3 +217,19 @@ class Speed:
         rate = laws.speed_rate(s["VS"], ias, self.ias_rate, limit, s["TAS"], self.tau)
         rate += KI_FPM_PER_KTS * self.integral
         return max(-laws.SPEED_VS_MAX_FPM, min(laws.SPEED_VS_MAX_FPM, rate))
+
+    def law_tas(self, tas):
+        """The true airspeed the flight-path law may take as its gain
+        (TASGAIN1): ``tas`` unless the airspeed cross-check reads
+        miscompare, then the TAS the ground vector implies with the
+        reference wind, or with no ground vector the last TAS no second
+        source was apart from. The ground's follows the airplane: in the
+        blocked-pitot descent the airplane went from 85 to 133 KTAS, and
+        the held TAS stayed at 81."""
+        if not self.miscompare or tas is None:
+            return tas
+        if self.tas_ground is not None:
+            return self.tas_ground
+        if self.tas_agreed is not None:
+            return self.tas_agreed
+        return tas

@@ -1212,6 +1212,18 @@ floor, Vne less 10 kt, the three cautions and the 15 kt miscompare. Each is a se
   maximum. The cost is a real under-speed caught late by the second source's error, at most 15 kt.
 - **What it cannot see:** a pitot already wrong before the reference wind was first learned, and
   an error that grows slower than 0.1 kt/s. AOA shares neither blind spot.
+- **The flight-path law's gain (TASGAIN1).** At attitude level the law (3.6.4) turns a rate into a
+  flight path with `TAS`. While the cross-check reads miscompare, it takes the TAS the ground vector
+  implies with the reference wind instead (`speed.Speed.law_tas`). With no ground vector it takes
+  the last `TAS` no second source was apart from. Measured on the blocked-pitot descent (85 KTAS,
+  -1,000 fpm, power held): on the pitot's own TAS, which fell to 0, the law flew -2,575 fpm and the
+  rate bound released "Rate far from target". On the ground's TAS it flew -1,004 to -1,032 fpm,
+  and on the held TAS -1,000 to -1,011 fpm (2 s samples). The steady rate barely depends on the
+  gain, because the law compares a path angle wanted with one measured at the same TAS. The
+  pitot's 0 failed by saturating that angle. The ground's TAS is the default because it follows the airplane: here 85 to 133 KTAS,
+  against a held 81 kt that leaves the loop gain 64% high. The reference wind still follows the
+  triangle's at 0.1 kt/s, so the ground's TAS drifts by at most that rate. Until the miscompare
+  latches, 2 s after the sources first read 15 kt apart, the law takes the pitot's TAS.
 - `APSPD` carries the verdict (0 normal or off, 1 low, 2 high, 3 not trusted) for the three CAS
   lines, as FGCMON's verdicts do: one new key, against the row's "no new FIX key", with its 9.1
   block. It refuses no mode and disengages nothing.
@@ -1641,7 +1653,9 @@ couples in an aircraft**, for D5 and Bill:
   VS and could raise a nuisance "Air data lost". It is measured on a provider that models flaps
   (X-Plane's SR22), or shown not to trip. ATTSIM1 has no flaps.
 - **On ATTLAW2:** the law's TAS gain is bounded or taken from a source the pitot does not feed, with
-  a blocked-pitot test that stays inside the rate bound with no release.
+  a blocked-pitot test that stays inside the rate bound with no release. **Built by TASGAIN1**
+  (9.7, "The flight-path law's gain"): the ground vector's TAS while the cross-check reads
+  miscompare.
 
 Two notes from the same review, no change: a vertical target whose value changes every cycle is
 never judged by the altitude bound (no ALT mode does that today; one that does needs a test), and a
