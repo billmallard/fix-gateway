@@ -21,11 +21,11 @@ From `doc/evidence/attbound1/residual.py`. The pitch law is replaced by one that
 | released by | Rate far from target |
 | after | 15.0 s |
 | the rate error past 1,000 fpm after | 4.9 s |
-| below the path it should have flown | 371 ft |
-| VSI then (height's rate) | -2865 fpm (-2914) |
-| IAS, pitch then | 177 kt, -10.0 deg |
-| below the path, 1 s recognition, then the pull-out | 607 ft (from -2929 fpm) |
-| below the path, 3 s recognition, then the pull-out | 691 ft (from -2956 fpm) |
+| below the path it should have flown | 364 ft |
+| VSI then (height's rate) | -2741 fpm (-2771) |
+| IAS, pitch then | 176 kt, -9.6 deg |
+| below the path, 1 s recognition, then the pull-out | 581 ft (from -2773 fpm) |
+| below the path, 3 s recognition, then the pull-out | 657 ft (from -2782 fpm) |
 
 ## 2. VS -1000 toward 3,000 ft, 145 KTAS, from 8,000 ft
 
@@ -34,11 +34,11 @@ From `doc/evidence/attbound1/residual.py`. The pitch law is replaced by one that
 | released by | Rate far from target |
 | after | 14.9 s |
 | the rate error past 1,000 fpm after | 4.8 s |
-| below the path it should have flown | 318 ft |
-| VSI then (height's rate) | -2922 fpm (-2966) |
-| IAS, pitch then | 183 kt, -10.0 deg |
-| below the path, 1 s recognition, then the pull-out | 553 ft (from -2979 fpm) |
-| below the path, 3 s recognition, then the pull-out | 621 ft (from -3001 fpm) |
+| below the path it should have flown | 304 ft |
+| VSI then (height's rate) | -2741 fpm (-2769) |
+| IAS, pitch then | 183 kt, -9.4 deg |
+| below the path, 1 s recognition, then the pull-out | 512 ft (from -2769 fpm) |
+| below the path, 3 s recognition, then the pull-out | 572 ft (from -2777 fpm) |
 
 ## 3. LVL from ATTX1's hand-over, the law asking -10 deg
 
