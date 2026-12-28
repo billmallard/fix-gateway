@@ -722,6 +722,19 @@ class MainThread(threading.Thread):
             except Exception as e:
                 self.log.warning("xplane: db_write %s=%r failed (%s)", key, value, e)
 
+    def heard(self, now):
+        """A packet from the sim. After a silence the sim is (back) up: the
+        dataref writes go out again, and RPOS is asked for at once and timed
+        from now. X-Plane forgets the request when it restarts, and the
+        silence before the sim came up is not RPOS's (2026-12-28 on the bench:
+        "no RPOS position for 50 s" on the sim's first packet, then "back")."""
+        if self._last_rx is None or now - self._last_rx > RECONNECT_SILENCE:
+            self.reassert_drefs()
+            if self.rpos_slot is not None and self._rpos_since is not None:
+                self.send_rpos(self.rpos_hz)
+                self._rpos_since = now
+        self._last_rx = now
+
     def check_rpos(self, now):
         """Say once when RPOS has gone silent while the sim still sends the
         rest: another program on this X-Plane took the stream or stopped it.
@@ -730,7 +743,7 @@ class MainThread(threading.Thread):
             return
         if self._last_rx is None or now - self._last_rx > RPOS_SILENCE:
             return                   # the sim is silent too: not RPOS's doing
-        heard = self._rpos_rx if self._rpos_rx is not None else self._rpos_since
+        heard = max(t for t in (self._rpos_rx, self._rpos_since) if t is not None)
         if now - heard > RPOS_SILENCE:
             self._rpos_quiet = True
             self.log.warning(
@@ -913,11 +926,7 @@ class MainThread(threading.Thread):
                 except OSError as e:
                     self.log.warning("xplane: recv error (%s)", e)
                     continue
-                now = time.monotonic()
-                if (self._last_rx is None
-                        or now - self._last_rx > RECONNECT_SILENCE):
-                    self.reassert_drefs()       # the sim is (back) up
-                self._last_rx = now
+                self.heard(time.monotonic())
                 if data[:4] == HEADER:          # "DATA" — indexed rows
                     self._ingest_packet(data)
                 elif data[:4] == RREF_HEADER:   # "RREF" — subscribed datarefs
