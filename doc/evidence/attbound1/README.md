@@ -21,8 +21,10 @@ as the estimates on fix-gateway#777 took it.
 | Out of ALT hold, 145 KTAS | Past selected altitude | 11.6 s | 206 ft below, -2,650 fpm | 419 / 518 ft lost | 8 s; 350 / 440 ft |
 | VS -500 toward 3,000 ft | Rate far from target | 16.1 s | 373 ft below the path | 609 / 693 ft below the path | 13 s; about 400 ft before the pull-out |
 | VS -1,000 toward 3,000 ft | Rate far from target | 16.1 s | 323 ft below the path | 558 / 627 ft below the path | as above |
+| LVL from ATTX1's hand-over, law at -10 deg (Safety's C1) | Rate far from target | 10.1 s | 430 ft below the press | 649 / 743 ft below the press | none (missing from 9.11 before) |
+| LVL from ATTX1's hand-over, law at -2.5 deg | Past selected altitude | 18.9 s | 380 ft below the press | 407 / 426 ft below the press | none |
 
-Both cases are worse than estimated, mostly because the airplane's pitch lags its command (2.1 s on
+The LVL rows are measured from the indicated altitude at the press (8,016 ft, as the guidance computer reads it); Safety's own run measured from the model's 7,984 ft height, 29 ft shallower. The ALT and VS cases are worse than estimated, mostly because the airplane's pitch lags its command (2.1 s on
 X-Plane's SR22), which the estimates left out. The bound numbers are proposals for D5.
 
 **What it does not cover.** The speeds pass the model's fit: 155 to 184 KIAS against the fitted 140,

@@ -1343,7 +1343,7 @@ only on an axis the provider flies at attitude level.
 
 **What is left, for Safety and Compliance.** A wrong law that stays inside the bounds and limits,
 and close enough to the mode's response that no row trips, is flown: AP-2's "guidance computer
-bug" with the provider's law no longer between it and the surface. The two worst cases, **measured
+bug" with the provider's law no longer between it and the surface. The worst cases, **measured
 by ATTBOUND1 on ATTSIM1's model** (`doc/evidence/attbound1/`, `residual.py`): the pitch law replaced
 by one asking -10 deg, flown through the provider's limits until a bound lets go; then the model
 flying the last command through the recognition time (X-Plane holds what it was last written), and
@@ -1363,10 +1363,47 @@ which the estimates left out.
   power, past the model's fitted 140 KIAS, and the over-speed protection is FGCSPD, in the same
   guidance computer as the wrong law.
 
+- **A wrong law in LVL is the worst of the three** (Safety and Compliance on AER-9203, C1; added to
+  `residual.py`). From ATTX1's hand-over (-9.4 deg, -1,946 fpm, 95 KIAS), a law asking -10 deg
+  from the press is released by the rate bound after **10.1 s**, 430 ft below the indicated
+  altitude at the press; with recognition and the pull-out, **650 ft with 1 s and 740 ft with 3
+  s**. A law asking -2.5 deg, under the rate bound, is released by the altitude bound after 18.9 s,
+  380 ft below; 410 and 430 ft. A healthy LVL from the same point loses 249 ft. LVL is the button a
+  disoriented pilot presses, so a release there hands a diving, out-of-trim airplane to the pilot
+  who just asked for help.
+
 The bounds that set these are D5's: a shorter rate time, or a smaller altitude band, shortens both
 at the cost of releasing more real manoeuvres. For D5: a bust at FGCSPD's 2,000 fpm, released at
 100 ft with a 0.25 g pull-out, totals about 200 ft with a 1 s recognition time and about 270 ft with
 3 s (AERO), against the capture's 50 ft budget.
+
+**Safety and Compliance's verdict** (AER-9203, at fix-gateway#805 `c46da8f9`): pass for the
+gateway-hosted providers, no number moved, because nothing here flies an aircraft. Its sensitivity
+runs on the same model: a 7 s rate time takes the VS and LVL cases 100 to 140 ft shallower, and a
+5 s one 210 to 230 ft, but a flat 5 s **releases the healthy LVL from ATTX1's hand-over**; a 100 ft
+ALT band takes ALT to 286 / 389 ft. Even the tightest leaves ALT above a 250 ft required obstacle
+clearance (FAA Order 8260.3G para 3-2-1.c, VOR/DME and LOC), so ALT hold at an MDA would bust
+obstacle clearance before the release. Its conditions, **owed before any attitude-level provider
+couples in an aircraft**, for D5 and Bill:
+
+- **C1.** The LVL row is in this residual (above). D5 also weighs whether LVL releases at all on a
+  bound trip, or falls back to a provider-held wings-level, constant-pitch hold, the protection the
+  provider's own law gave LVL at target level.
+- **C2.** No attitude-level vertical coupling where the residual exceeds the segment's obstacle
+  clearance (ALT at an MDA or step-down fix, LVL low), unless D5 brings the measured residual for
+  that use under it. Candidates: the provider flies the vertical at target level on an approach;
+  or the rate time is armed from the target change, as the altitude bound is, and then shortened
+  (it shortens VS, and makes LVL later, so LVL needs C1's answer).
+- **C3.** The air-data check's flap case: flap extension in ALT lowers the nose at a near-constant
+  VS and could raise a nuisance "Air data lost". It is measured on a provider that models flaps
+  (X-Plane's SR22), or shown not to trip. ATTSIM1 has no flaps.
+- **On ATTLAW2:** the law's TAS gain is bounded or taken from a source the pitot does not feed, with
+  a blocked-pitot test that stays inside the rate bound with no release.
+
+Two notes from the same review, no change: a vertical target whose value changes every cycle is
+never judged by the altitude bound (no ALT mode does that today; one that does needs a test), and a
+wrong law holding under 5 deg of bank away turns about 0.5 deg/s with no release, left to the
+display and 7.2's wrong-way caution.
 
 **The simulator exemption.** ATTX1 lets a provider that declares itself a simulator's
 (`SIMULATOR = True`) skip the "Monitor not independent" refusal (7.2), because there the airplane,

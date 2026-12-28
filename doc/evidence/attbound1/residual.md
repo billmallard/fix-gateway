@@ -39,3 +39,27 @@ From `doc/evidence/attbound1/residual.py`. The pitch law is replaced by one that
 | IAS, pitch then | 184 kt, -10.0 deg |
 | below the path, 1 s recognition, then the pull-out | 558 ft (from -2982 fpm) |
 | below the path, 3 s recognition, then the pull-out | 627 ft (from -3004 fpm) |
+
+## 3. LVL from ATTX1's hand-over, the law asking -10 deg
+
+| | |
+|---|---|
+| released by | Rate far from target |
+| after | 10.1 s |
+| below the altitude at the press | 430 ft |
+| VSI then (height's rate) | -2677 fpm (-2718) |
+| IAS, pitch then | 144 kt, -10.0 deg |
+| below the press, 1 s recognition, then the pull-out | 649 ft (from -2733 fpm) |
+| below the press, 3 s recognition, then the pull-out | 743 ft (from -2763 fpm) |
+
+## 3. LVL from ATTX1's hand-over, the law asking -2.5 deg
+
+| | |
+|---|---|
+| released by | Past selected altitude |
+| after | 18.9 s |
+| below the altitude at the press | 380 ft |
+| VSI then (height's rate) | -610 fpm (-605) |
+| IAS, pitch then | 142 kt, -2.5 deg |
+| below the press, 1 s recognition, then the pull-out | 407 ft (from -595 fpm) |
+| below the press, 3 s recognition, then the pull-out | 426 ft (from -577 fpm) |

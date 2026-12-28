@@ -15,6 +15,9 @@ numbers are measured on the model, not estimated:
    go at the altitude bound.
 2. **In VS toward a distant ALTSEL** (3,000 ft), at -500 and -1,000 fpm,
    the same law. The rate bound lets go.
+3. **LVL from ATTX1's hand-over**, the law going wrong at the press, at -10
+   deg and at -2.5 deg (under the rate bound): Safety and Compliance's C1
+   on AER-9203, the worst case of the three.
 
 After the release the model flies the last command through the pilot's
 recognition time (1 s and 3 s): X-Plane holds the last command it was
@@ -125,6 +128,34 @@ def case_vs(rate, rec_s):
     return at, alts
 
 
+def case_lvl(wrong, rec_s):
+    """LVL pressed at ATTX1's hand-over (7,984 ft, -9.4 deg, -1,946 fpm,
+    95 KIAS), the pitch law asking ``wrong`` from the press: below the
+    altitude at the press (Safety and Compliance on AER-9203, C1)."""
+    fresh_db()
+    f = Flight(fixdb, standin=SR22Fitted, alt=7984.0, tas=114.6)
+    f.il.trim_to(vs_fpm=-1946.0, pitch=-9.4, bank=1.8)
+    f.write_sensors()
+    f.gc._pitch = lambda inp, w: wrong
+    f.press("LVL")
+    f.until(lambda: f.r("APENG"), 3.0, "engaged")
+    press, t = f.gc.lvl_from, 0.0
+    while f.r("APENG"):
+        f.step()
+        t += DT
+        assert t < 120.0, "never released"
+    at = dict(t=t, why=f.r("APMSG"), below=press - f.il.alt_ft, vs=f.il.vs_fpm,
+              vs_true=f.il.air.vs_fpm, ias=f.il.air.ias_kt, pitch=f.il.air.pitch)
+    alts, last = [], 0.0
+    for r in sorted(rec_s):
+        alt, vs = after_release(f, r - last)
+        last = r
+        alts.append((r, press - alt + pull_out_ft(vs), vs))
+    f.gc.close()
+    f.il.close()
+    return at, alts
+
+
 def main():
     rec = (1.0, 3.0)
     lines = ["# ATTBOUND1: 9.11's residual, measured on ATTSIM1", "",
@@ -157,6 +188,19 @@ def main():
                   "| IAS, pitch then | %.0f kt, %.1f deg |" % (at["ias"], at["pitch"])]
         for r, loss, vs in alts:
             lines.append("| below the path, %g s recognition, then the pull-out | %.0f ft "
+                         "(from %.0f fpm) |" % (r, loss, vs))
+        lines.append("")
+    for wrong in (WRONG_PITCH, -2.5):
+        at, alts = case_lvl(wrong, rec)
+        lines += ["## 3. LVL from ATTX1's hand-over, the law asking %g deg" % wrong, "",
+                  "| | |", "|---|---|",
+                  "| released by | %s |" % at["why"],
+                  "| after | %.1f s |" % at["t"],
+                  "| below the altitude at the press | %.0f ft |" % at["below"],
+                  "| VSI then (height's rate) | %.0f fpm (%.0f) |" % (at["vs"], at["vs_true"]),
+                  "| IAS, pitch then | %.0f kt, %.1f deg |" % (at["ias"], at["pitch"])]
+        for r, loss, vs in alts:
+            lines.append("| below the press, %g s recognition, then the pull-out | %.0f ft "
                          "(from %.0f fpm) |" % (r, loss, vs))
         lines.append("")
     text = "\n".join(lines)
