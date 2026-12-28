@@ -33,6 +33,15 @@ def flight(database):
 # --------------------------------------------------------------------------
 # X-Plane's servo entry (XPB-036)
 # --------------------------------------------------------------------------
+def test_it_declares_only_that_it_is_a_simulator(flight):
+    """ILMON1 (section 9.13): the core holds item 2's pitch, bank and load
+    limits but not the vertical-speed limit, and not item 1's bounds, so it
+    declares neither BOUNDS nor LIMITS; its sensors are X-Plane's."""
+    f = flight()
+    f.step(0.5)
+    assert f.r("ILMON") == "SIM"
+
+
 def test_engaged_it_drives_the_servo_entry_and_let_go_it_clears_it(flight):
     f = flight()
     f.engage()

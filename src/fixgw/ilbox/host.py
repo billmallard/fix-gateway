@@ -53,7 +53,7 @@ import struct
 import time
 
 from fixgw.inner_loop import (BANK_MAX, COMMAND_LOSS_S, DISENGAGE, ENGAGE, OLD, PITCH_ATT,
-                              PITCH_MAX, ROLL_ATT, BadRequest, InnerLoop)
+                              PITCH_MAX, ROLL_ATT, SIM, BadRequest, InnerLoop)
 from fixgw.ilbox import core as ilcore
 
 OVERRIDE = "sim/operation/override/override_autopilot"
@@ -201,6 +201,12 @@ class IlBox(InnerLoop):
 
     NAME = "ilbox"
     CAPS = ("HDG", "TRK", "ALT", "VS", PITCH_ATT, ROLL_ATT)
+    # ILMON1 (section 9.13): a simulator's, on the bench. Not BOUNDS: 9.11
+    # item 1 is owed to the core (ILBOUND1). Not LIMITS: the core holds item
+    # 2's pitch, bank and load-factor limits but not its vertical-speed limit
+    # (VSLIM1). Not OWNATT or OWNADC: its sensors are X-Plane's. Across
+    # netfix ILMON is the only form of this the guidance computer can read.
+    MON_WORDS = (SIM,)
 
     def __init__(self, parent, link, core, clock=time.monotonic):
         self.parent = parent
@@ -392,6 +398,7 @@ class IlBox(InnerLoop):
         w("ILROLL", round(self.out.bank_flown if on else 0.0, 2))
         w("ILPITCH", round(self.out.pitch_flown if on else 0.0, 2))
         w("ILCAPS", ",".join(self.CAPS) if fresh else "")
+        w("ILMON", ",".join(self.MON_WORDS))
         w("ILMSG", msg)
         if fresh and "roll" in x and "pitch" in x:
             w("ILAROLL", round(x["roll"], 2))

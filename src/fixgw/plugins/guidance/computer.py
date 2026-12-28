@@ -159,6 +159,7 @@ from fixgw.plugins.guidance import laws
 from fixgw.plugins.guidance.monitor import (AirData, Compare, Envelope, Lateral,
                                             Miscompare, Recovery, Response, Vertical)
 from fixgw.plugins.guidance import speed
+from fixgw.plugins.guidance import tiers
 from fixgw.plugins.guidance import trim
 from fixgw.plugins.guidance.station import CONE_S, Station
 
@@ -274,6 +275,11 @@ class Guidance(Adapter):
         lag = config.get("capture_lag_s")
         self.capture_lag = float(lag) if lag not in (None, "") else None
         self.take_s = float(config.get("take_s", TAKE_S))
+        # ILMON1 (section 9.13): the installation's monitoring tier, once,
+        # from the config; what the inner loop declares is held against it
+        # at each engage, and what is short is said (tiers.py).
+        self.tier = tiers.tier(config.get("monitoring_tier"))
+        self.mon_status = None      # the status line from the last engage
         self.lvl_engages = bool(config.get("lvl_engages", True))
         self.nav_lookahead = float(config.get("nav_lookahead_s", laws.NAV_LOOKAHEAD_S))
         # VORNAV1: the angular law's gain, and the station passage's longest
@@ -617,7 +623,16 @@ class Guidance(Adapter):
                 "ILROLL": v("ILROLL"), "ILPITCH": v("ILPITCH"),
                 "ILCAPS": v("ILCAPS"), "ILMSG": v("ILMSG"),
                 "ILAROLL": t("ILAROLL"), "ILAPITCH": t("ILAPITCH"),
-                "ILDATUM": v("ILDATUM"), "ILPEFF": t("ILPEFF")}
+                "ILDATUM": v("ILDATUM"), "ILPEFF": t("ILPEFF"),
+                "ILMON": self._optional_valid("ILMON")}
+
+    def _optional_valid(self, key):
+        """``_valid``, and None where the database has no such key: one
+        loaded from before the key existed declares nothing."""
+        try:
+            return self._valid(key)
+        except KeyError:
+            return None
 
     def _send(self, what):
         line = self._read("ILCMD")
@@ -958,6 +973,19 @@ class Guidance(Adapter):
                 continue        # the simulator's own sensor, this key alone (9.11)
             return key
         return None
+
+    def _hold_to_tier(self, il, now):
+        """ILMON1 (section 9.13): at an engage, what the inner loop declares
+        held against the tier, at the levels picked. Engaged either way; what
+        is short is said once, on APMSG, and logged with what is only
+        recommended. Nothing here refuses: section 7.2's refusal is apart."""
+        words = inner_loop.declared(il["ILMON"])
+        self.mon_status = tiers.status(self.tier, words, self.levels)
+        self.log.info("guidance: monitoring tier %s", self.mon_status)
+        text = tiers.message(self.tier, words, self.levels)
+        if text:
+            self.log.warning("guidance: %s", text)
+            self._say(text, now)
 
     def _sim_inner(self):
         """The inner loop that holds the inner-loop keys in this process
@@ -1691,6 +1719,7 @@ class Guidance(Adapter):
                 self.fd_air_lost = False    # FDAIR1: the autopilot's check judges afresh
                 self.lat_shown, self.vert_shown = self.lat, self.vert
                 self.lat_pending = self.vert_pending = None
+                self._hold_to_tier(il, now)
             elif now >= self.engaging.deadline:
                 what = self.engaging.what
                 why = il["ILMSG"] or ("not taken by the inner loop")

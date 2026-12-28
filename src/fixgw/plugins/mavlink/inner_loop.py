@@ -212,6 +212,15 @@ class InnerLoop(Interface):
         self.parent = parent
         self.log = parent.log
         self.clock = clock
+        # ILMON1 (section 9.13): ArduPlane's attitude and air data are its
+        # own IMU's and barometer's, unless this plugin also writes them to
+        # the bus as the display's (its ``ahrs`` option: ROLL, PITCH, VS and
+        # ALT). Not BOUNDS or LIMITS: those are 9.11's attitude-level items,
+        # and ArduPlane flies targets. Not INERTIALV: nothing here checks its
+        # barometer against its EKF's rate. Not OWNSTATIC: where its
+        # barometer's port is open is the installation's, unknown here.
+        ahrs = bool((config or {}).get("ahrs", False))
+        self.MON_WORDS = () if ahrs else (inner_loop.OWN_ATT, inner_loop.OWN_ADC)
         self.mode = None            # custom_mode of the last heartbeat
         self.armed = False
         self.heard = None
@@ -633,5 +642,6 @@ class InnerLoop(Interface):
         if effort is not None:
             w("ILPEFF", round(effort, 1))
         w("ILCAPS", caps)
+        w("ILMON", ",".join(self.MON_WORDS))
         w("ILMSG", msg[:inner_loop.MSG_MAX])
         self.last_write = now

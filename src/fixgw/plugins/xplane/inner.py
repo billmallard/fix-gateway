@@ -79,9 +79,9 @@ import struct
 import time
 
 import fixgw.plugin as plugin
-from fixgw.inner_loop import (ATTITUDE, BANK_MAX, COMMAND_LOSS_S, DISENGAGE, ENGAGE, OLD,
-                              PITCH_ATT, PITCH_MAX, ROLL_ATT, BadRequest, InnerLoop, Levels,
-                              Own)
+from fixgw.inner_loop import (ATTITUDE, BANK_MAX, BOUNDS, COMMAND_LOSS_S, DISENGAGE, ENGAGE,
+                              INERTIAL_V, LIMITS, OLD, PITCH_ATT, PITCH_MAX, ROLL_ATT, SIM,
+                              BadRequest, InnerLoop, Levels, Own)
 
 OVERRIDE = "sim/operation/override/override_flightdir"
 OVERRIDES = (OVERRIDE, "sim/operation/override/override_flightdir_ptch",
@@ -184,6 +184,11 @@ class XplaneInner(InnerLoop):
     seconds. ``tick`` runs one cycle."""
 
     CAPS = ("HDG", "TRK", "ALT", "VS", PITCH_ATT, ROLL_ATT)
+    # ILMON1 (section 9.13): 9.11's bounds and limits through the shared
+    # ``_bounded``, its air-data check against X-Plane's inertial ``local_vy``,
+    # and a simulator's. Not OWNATT or OWNADC: its attitude, altimeter and
+    # VSI are the same program's as the ``xplane`` plugin's ROLL, ALT and VS.
+    MON_WORDS = (BOUNDS, LIMITS, INERTIAL_V, SIM)
     # The xplane plugin's ap_off adapter reads this off the holder of the
     # inner-loop keys, and leaves X-Plane's servos on.
     XPLANE_SERVOS = True
@@ -361,6 +366,7 @@ class XplaneInner(InnerLoop):
         w("ILROLL", round(self.cmd[1] if on else 0.0, 2))
         w("ILPITCH", round(self.cmd[0] if on else 0.0, 2))
         w("ILCAPS", ",".join(self.CAPS) if fresh else "")
+        w("ILMON", ",".join(self.MON_WORDS))
         w("ILMSG", msg)
         if fresh and "roll" in x and "pitch" in x:
             w("ILAROLL", round(x["roll"], 2))
