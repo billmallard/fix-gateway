@@ -68,11 +68,10 @@ class SurfaceAirframe(Airframe):
         self.q += (w * (M_ALPHA * self.alpha_deg + M_DE * self.de + self.m_0) + u * M_Q * self.q) * h
         self.p += (w * (L_DA * self.da + self.l_0) + u * L_P * self.p) * h
         # Euler rates from the body rates, in a coordinated turn: the turn's
-        # own pitch rate is psi_dot sin(phi), so a level turn needs q.
+        # own pitch rate is psi_dot sin(phi), so a level turn needs q:
+        # theta_dot = q cos(phi) - r sin(phi), with r = psi_dot cos(phi).
         psi_dot = G_MPS2 * n * math.sin(phi) / (v * math.cos(gamma))
-        cphi = max(0.05, math.cos(phi))
-        self.pitch += (self.q - math.degrees(psi_dot) * math.sin(phi)) / cphi * h \
-            if abs(self.bank) < 87.0 else self.q * h
+        self.pitch += (self.q - math.degrees(psi_dot) * math.sin(phi)) * math.cos(phi) * h
         self.bank += self.p * h
         self.gamma += G_MPS2 / v * (n * math.cos(phi) - math.cos(gamma)) * h
         self.v = max(20.0, v + (self.power * THRUST_A / v - DRAG_B * v * v - DRAG_C * n * n / (v * v)
