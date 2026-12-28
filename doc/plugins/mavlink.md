@@ -13,7 +13,7 @@ the keys in [`doc/autopilot_keys.md`](../autopilot_keys.md).
 | `groundspeed` | `true` | `GS`, from `VFR_HUD` |
 | `gps` | `true` | `LAT`, `LONG`, `TALT` and the `GPS_*` quality keys |
 | `ahrs` | `true` | attitude, `HEAD`, `TRACK`, `TAS`, `VS`, `AGL`, and `ALT` when `pressure` is on too |
-| `accel` | `true` | `ALAT`, `ALONG`, `ANORM`, from `SCALED_IMU` |
+| `accel` | `true` | `ALAT`, `ALONG`, `ANORM`, from `SCALED_IMU`; `ANORM` is the load factor, +1 g level, so the plugin negates ArduPilot's `zacc` (its z axis points down, about -1000 mG level) |
 | `pressure` | `true` | `AIRPRESS` and `DIFFAIRPRESS`, from `SCALED_PRESSURE` |
 | `pascal_offset` | `2800` | Pa added to the static pressure, a calibration for a sensor that reads the change well but the absolute value poorly |
 | `autopilot` | `true` | the autopilot state keys, and `APCMD` requests |
