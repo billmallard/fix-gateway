@@ -90,6 +90,9 @@ xplane:
         # ALT is not read here: alt_ft_msl is true altitude, whatever the
         # altimeter setting. ALT is the indicated altitude, read under
         # datarefs: below (PROV2).
+        # GPS1LAT and GPS1LONG here are float32, on a 0.4-0.7 m grid: with
+        # rpos_hz on (below) RPOS writes them instead and these two slots are
+        # not read. They stay for rpos_hz: 0.
         20: [GPS1LAT, GPS1LONG, _, AGL, _, _, _, _]
 
     # ---------------------------------------------------------------------
@@ -125,6 +128,7 @@ xplane:
         ALT:     sim/cockpit2/gauges/indicators/altitude_ft_pilot
         # Geometric height above MSL (metres) for TALT, the SVS camera height
         # (TALTSRC1, AER-6458), through position slot 1 like LAT and LONG.
+        # Not read while rpos_hz is on: RPOS carries the same elevation.
         GPS1TALT: [sim/flightmodel/position/elevation, 3.28084]
         # Turn rate in deg/s for the turn coordinator: the body yaw rate,
         # which DataRefs.txt gives in deg/sec (Rrad is the rad/s twin).
@@ -223,6 +227,19 @@ xplane:
         OILT1:  ["sim/cockpit2/engine/indicators/oil_temperature_deg_C[0]", 0.555556, -17.7778]
     # RREF stream rate (Hz).
     dataref_hz: 10
+
+    # Position from X-Plane's RPOS message (XPPOS1, fix-gateway#793), at this
+    # rate in Hz. RPOS carries longitude, latitude and elevation as doubles,
+    # where row 20 and the datarefs carry float32 (0.42 m of latitude, about
+    # 0.7 m of longitude in the US, which the SVS runway and the map showed as
+    # steps on short final). It writes GPS1LAT, GPS1LONG and GPS1TALT (feet
+    # from metres); row 20's latitude and longitude slots and the GPS1TALT
+    # dataref above are then not read, and the log says so at start. Re-sent
+    # on rref_resubscribe, stopped when fixgw stops. 0 turns it off and puts
+    # position back on row 20 and the dataref. GPS1GS and GPS1TRACK stay on
+    # rows 3 and 18: each already has one path. 20 Hz is about the bench's
+    # Data Output rate.
+    rpos_hz: 20
 
     # X-Plane's fuel_quantity[n] is what is in the tank, and FUELQn reads
     # usable fuel (FUELQn.Max = capacity - unusable), so each tank's unusable

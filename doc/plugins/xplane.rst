@@ -95,6 +95,10 @@ Configuration
     # restart.  A repeat subscription is a no-op to a running X-Plane.
     rref_resubscribe: 5.0
 
+    # Position from X-Plane's RPOS message, in double precision, at this rate
+    # in Hz.  0 or absent: off.  See "RPOS -- position in double precision".
+    rpos_hz: 20
+
     # The aircraft profile whose per-tank unusable fuel comes off every
     # FUELQn this plugin writes.  Absent: tank contents are written unchanged.
     tank_unusable: ~/makerplane/pyefis/config/aircraft_profile.json
@@ -213,6 +217,40 @@ pair.
 
 Matched by capture in X-Plane 12: row 4 is ``[Mach, _, VVI, ?, g_nrml,
 -g_axil, g_side, _]``, so ``ALAT`` is slot 6.
+
+RPOS -- position in double precision (X-Plane to FIX)
+-----------------------------------------------------
+
+Row 20 and the RREF datarefs carry latitude and longitude as 32-bit floats.  A
+float32 holds a latitude in the contiguous US to 0.42 m and a longitude to
+about 0.7 m, so position read that way moves on that grid, not along the
+aircraft's path.  On short final the SVS runway stepped with it (pyEfis
+#1049), and the map and the flight plan's cross-track distance carry the same
+steps.
+
+With ``rpos_hz`` set, the plugin requests X-Plane's ``RPOS`` message at that
+rate (XPPOS1, fix-gateway#793).  ``RPOS`` carries longitude, latitude and
+elevation above MSL (metres) as doubles, then height above ground, pitch, true
+heading, roll, the velocity east, up and south, and the three body rates as
+floats.  The plugin writes position slot 1 from the doubles: ``GPS1LAT``,
+``GPS1LONG`` and ``GPS1TALT`` (feet), in double precision through to the bus.
+Compute's position select copies them into ``LAT``, ``LONG`` and ``TALT`` as
+before.
+
+* **One path.**  Row 20's latitude and longitude slots and the ``GPS1TALT``
+  dataref are then not read; the plugin names them in one warning at start, as
+  it does for a slot a dataref reads.  The shipped config keeps them, so
+  ``rpos_hz: 0`` puts position back on them.
+* **Kept alive like RREF.**  The request is re-sent every ``rref_resubscribe``
+  seconds, so an X-Plane started late or restarted streams again, and
+  ``rpos_hz`` 0 is sent when fixgw stops.
+* **Slot 1 only.**  If another source holds position slot 1, ``RPOS`` is not
+  requested.
+* **Not read from it:** attitude (the DATA rows carry it), and ``GPS1GS`` and
+  ``GPS1TRACK``, which rows 3 and 18 already write by one path each.
+
+The shipped config sets 20 Hz, about the rate X-Plane sends Data Output to the
+bench.
 
 dataref_writes -- DREF writes (FIX to X-Plane)
 ----------------------------------------------

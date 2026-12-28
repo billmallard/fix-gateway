@@ -48,6 +48,11 @@ Config schema (``connections/xplane.yaml``):
         datarefs:
             ALT: sim/cockpit2/gauges/indicators/altitude_ft_pilot
 
+        # Position from X-Plane's RPOS message, in double precision (XPPOS1).
+        # Writes GPS1LAT, GPS1LONG and GPS1TALT; a row slot or dataref that
+        # names one of them is not also written. 0 or absent: off.
+        rpos_hz: 20
+
         # FIX -> X-Plane. Same format. (Optional; omit for read-only.)
         send:
             25: [THR1, _, _, _, _, _, _, _]              # throttle command
@@ -199,6 +204,21 @@ TALT_DATAREF = ("sim/flightmodel/position/elevation", 3.28084)
 # X-Plane's HSI source so the native autopilot follows). Same UDP socket / dest
 # as RREF, so it needs no extra reachability beyond the proven read path.
 DREF_HEADER = b"DREF"
+
+# RPOS: the sim's own position message (XPPOS1, fix-gateway#793). A request is
+# "RPOS" + null + the rate in Hz as a null-padded string ("0" stops it); the
+# reply goes to the sender's address and port, as RREF's does. The reply is a
+# 5-byte header (X-Plane 12 sends "RPOS4") and then longitude, latitude and
+# elevation (m MSL) as doubles, followed by height above ground, pitch, true
+# heading, roll, the velocity east, up and south, and the three body rates as
+# floats. A DATA row or a dataref carries latitude and longitude as float32,
+# on a grid of 0.42 m north-south and about 0.7 m east-west in the contiguous
+# US; RPOS carries them in double precision.
+RPOS_HEADER = b"RPOS"
+RPOS_REPLY = struct.Struct("<ddd10f")
+FEET_PER_METRE = 1.0 / 0.3048
+# The position slot keys RPOS writes, by the field they come from.
+RPOS_FIELDS = (("LAT", 1), ("LONG", 0), ("TALT", 2))
 
 # A gap this long in the sim's stream means it went away and came back (a
 # flight reload, a restart, a pause); the writes go out again at once rather
@@ -358,6 +378,11 @@ class MainThread(threading.Thread):
         self.dataref_map = _build_dataref_map(cfg.get("datarefs", {}))
         self._redirect_position()
         self._drop_doubled_slots()
+        # RPOS rate (Hz); 0, the default, leaves position to the rows and
+        # datarefs. On, it writes position slot 1's LAT, LONG and TALT.
+        self.rpos_hz = float(cfg.get("rpos_hz", 0) or 0)
+        self.rpos_slot = 1 if self.rpos_hz > 0 else None
+        self._drop_rpos_paths()
         self._ensure_talt()
         self.dataref_hz = int(cfg.get("dataref_hz", 10))
         # X-Plane's fuel_quantity[n] is the tank's contents; FUELQn reads
@@ -443,6 +468,38 @@ class MainThread(threading.Thread):
                 "xplane: recv: slots ignored, their keys are read by dataref: "
                 "%s", ", ".join(dropped))
 
+    def rpos_keys(self):
+        """The keys RPOS writes, by the field they come from: ``{key:
+        field}``, empty while RPOS is off."""
+        if self.rpos_slot is None:
+            return {}
+        return {position.slot_key(self.rpos_slot, name): field
+                for name, field in RPOS_FIELDS}
+
+    def _drop_rpos_paths(self):
+        """A key RPOS writes has one path, RPOS (XPDUP1 again): a row slot or
+        dataref that also names it would put the float32 grid back between
+        the double-precision fixes. Said in one warning, as for a slot a
+        dataref reads; the shipped config keeps row 20 and the elevation
+        dataref for an install that turns RPOS off, so it says it too."""
+        keys = self.rpos_keys()
+        if not keys:
+            return
+        dropped = []
+        for index, slots in self.recv_map.items():
+            for slot_i, key in enumerate(slots):
+                if key in keys:
+                    slots[slot_i] = None
+                    dropped.append("{} (row {} slot {})".format(key, index, slot_i))
+        for index, (key, dref, _scale) in list(self.dataref_map.items()):
+            if key in keys:
+                del self.dataref_map[index]
+                dropped.append("{} (datarefs: {})".format(key, dref))
+        if dropped:
+            self.log.warning(
+                "xplane: position from RPOS at %g Hz; not also written from "
+                "%s", self.rpos_hz, ", ".join(dropped))
+
     def _redirect_position(self):
         """The sim writes position into a slot, GPS1LAT and the rest, which
         compute's position select copies into LAT and LONG (SRC5a). A map
@@ -482,8 +539,10 @@ class MainThread(threading.Thread):
             "xplane.yaml (doc/plugins/xplane.rst)", dref)
 
     def position_slots(self):
-        """The position slots the maps write, by the slot keys they name."""
+        """The position slots the maps and RPOS write, by the slot keys they
+        name."""
         keys = {key for key, _dref, _scale in self.dataref_map.values()}
+        keys.update(self.rpos_keys())
         for slots in self.recv_map.values():
             keys.update(key for key in slots if key)
         return sorted({n for n in range(1, position.SLOTS + 1)
@@ -492,6 +551,8 @@ class MainThread(threading.Thread):
     def drop_slot(self, n):
         """Write nothing to slot ``n``: another source holds it."""
         keys = set(position.slot_keys(n).values())
+        if self.rpos_slot == n:
+            self.rpos_slot = None
         for slots in self.recv_map.values():
             for slot_i, key in enumerate(slots):
                 if key in keys:
@@ -505,6 +566,7 @@ class MainThread(threading.Thread):
         maps the slot's LAT but nothing to its TALT, so position and its
         height arrive together."""
         mapped = {key for key, _dref, _scale in self.dataref_map.values()}
+        mapped.update(self.rpos_keys())
         for slots in self.recv_map.values():
             mapped.update(key for key in slots if key)
         for n in range(1, position.SLOTS + 1):
@@ -522,6 +584,7 @@ class MainThread(threading.Thread):
         that write keys another source may share (the NAV radios): every path
         a NAV slot key can arrive by."""
         keys = {key for key, _dref, _scale in self.dataref_map.values()}
+        keys.update(self.rpos_keys())
         for slots in self.recv_map.values():
             keys.update(key for key in slots if key)
         for adapter in self.adapters.values():
@@ -617,6 +680,34 @@ class MainThread(threading.Thread):
     def subscribe_datarefs(self, freq):
         for index, dref in self.subscriptions():
             self._send_rref(freq, index, dref)
+
+    # ------------------------------------------------------------------
+    # X-Plane position (RPOS)
+    # ------------------------------------------------------------------
+    def send_rpos(self, freq):
+        """Request RPOS at ``freq`` Hz, or stop it with 0."""
+        packet = struct.pack(
+            "<4sx10s", RPOS_HEADER, "{:g}".format(freq).encode("ascii"))
+        try:
+            self.sock.sendto(packet, (self.xplane_ip, self.udp_out))
+        except OSError as e:
+            self.log.warning("xplane: RPOS request send failed (%s)", e)
+
+    def _ingest_rpos(self, data):
+        if self.rpos_slot is None:
+            return
+        if len(data) < HEADER_LEN + RPOS_REPLY.size:
+            self.log.error("xplane: short RPOS packet, length %d", len(data))
+            return
+        fields = RPOS_REPLY.unpack_from(data, HEADER_LEN)
+        for key, field in self.rpos_keys().items():
+            value = fields[field]
+            if field == 2:
+                value *= FEET_PER_METRE
+            try:
+                self.parent.db_write(key, value)
+            except Exception as e:
+                self.log.warning("xplane: db_write %s=%r failed (%s)", key, value, e)
 
     def _send_packet(self, packet):
         """The UDP adapters' CMND and DREF packets, to X-Plane."""
@@ -773,7 +864,11 @@ class MainThread(threading.Thread):
         subscribing = bool(self.subscriptions())
         if subscribing:
             self.subscribe_datarefs(self.dataref_hz)
-        resending = subscribing or bool(self.dref_writes)
+        # X-Plane forgets the RPOS request when it restarts, as it does RREF.
+        positioning = self.rpos_slot is not None
+        if positioning:
+            self.send_rpos(self.rpos_hz)
+        resending = subscribing or positioning or bool(self.dref_writes)
         # Wall clock, not loop passes: every received packet is a pass, so a
         # pass count shrinks the interval as the link gets busier.
         next_resub = time.monotonic() + self.rref_resubscribe
@@ -795,6 +890,8 @@ class MainThread(threading.Thread):
                     self._ingest_packet(data)
                 elif data[:4] == RREF_HEADER:   # "RREF" — subscribed datarefs
                     self._ingest_rref(data)
+                elif data[:4] == RPOS_HEADER:   # "RPOS" — position, doubles
+                    self._ingest_rpos(data)
             if self.send_map:
                 self.senddata()
             if self.dref_writes:
@@ -804,6 +901,8 @@ class MainThread(threading.Thread):
             if resending and time.monotonic() >= next_resub:
                 if subscribing:
                     self.subscribe_datarefs(self.dataref_hz)   # survive X-Plane restart
+                if positioning:
+                    self.send_rpos(self.rpos_hz)
                 self.reassert_drefs()     # sent on the next pass
                 next_resub = time.monotonic() + self.rref_resubscribe
 
@@ -816,6 +915,8 @@ class MainThread(threading.Thread):
                 self.subscribe_datarefs(0)   # freq 0 cancels the subscriptions
             except Exception:
                 pass
+        if self.rpos_slot is not None and not self.sock_closed:
+            self.send_rpos(0)
         try:
             self.sock.close()
         except Exception:
