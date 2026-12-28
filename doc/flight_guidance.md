@@ -798,7 +798,7 @@ of AC 23.1311-1C para 8.3.2. Two rules follow:
 
 | Request | Expected within | Mistrack when |
 |---|---|---|
-| heading or track change > 5 deg | bank toward the target of at least half the limit within 5 s | bank the wrong way for 2 s, or no bank toward it after 5 s |
+| heading or track change > 5 deg | bank toward the target of at least half the bank the law commands for the change (1 deg per deg, up to the limit; section 5) within 5 s. Bill, 2026-12-28 (HDGMON1): half the limit was never reached on a change under about twice that, flown correctly (ATTEXIT1) | bank the wrong way for 2 s, or no bank toward it after 5 s |
 | heading or track hold | within 5 deg of the target | off by more than 10 deg for 10 s |
 | NAV's moving target (its intercept winding back toward the course): moved more than 2 deg, until it has stayed within 2 deg for 10 s | banked toward it, at least 3 deg | bank the wrong way for 2 s, or not banked toward it for 5 s; the hold row applies only once it is steady. HDG is unchanged (Bill, AER-8623, 2026-12-22) |
 | vertical speed | within 30% or 200 fpm of the target (the larger) after 15 s | outside that for 10 s, or the wrong sign for 5 s |

@@ -24,14 +24,14 @@ The windows are section 7.2's proposals, from AFC8b, for decision D5:
 
 | Request | Expected within | Mistrack when |
 |---|---|---|
-| heading or track change > 5 deg | bank toward it of half the limit in 5 s | bank the wrong way for 2 s, or none toward it after 5 s; both later by the time the roll rate takes to unwind a bank the other way (ROLLIN1) |
+| heading or track change > 5 deg | bank toward it of half the law's bank for the change (HDGMON1) in 5 s | bank the wrong way for 2 s, or none toward it after 5 s; both later by the time the roll rate takes to unwind a bank the other way (ROLLIN1) |
 | heading or track hold | within 5 deg | off by more than 10 deg for 10 s |
 | vertical speed | within 30% or 200 fpm after 15 s | outside for 10 s, or the wrong sign for 5 s |
 | altitude hold | within 100 ft | more than 200 ft off for 5 s |
 | any (FGCFD) | the inner loop's command within 5 deg of the FD law's | more than 10 deg apart for 3 s |
 """
 
-from fixgw.plugins.guidance.laws import wrap180
+from fixgw.plugins.guidance.laws import FD_BANK_GAIN, wrap180
 
 TURN_MIN_DEG = 5.0
 TURN_EXPECT_S = 5.0
@@ -96,10 +96,15 @@ class Lateral:
     def __init__(self, deg, bank, track, now, roll=0.0, roll_rate=0.0):
         self.deg, self.bank, self.at = deg, bank, now
         self.turning = abs(wrap180(deg - track)) > TURN_MIN_DEG
+        # HDGMON1 (Bill, 2026-12-28): half the bank the law commands for this
+        # change, not half the limit. The law banks FD_BANK_GAIN deg per deg of
+        # error, so a 10 deg change is flown at 10 deg and never reached half
+        # of a 25 deg limit (ATTEXIT1 e4: banked 9.5 deg toward it, mistrack).
+        self.expect = min(bank, FD_BANK_GAIN * abs(wrap180(deg - track))) / 2.0
         away = (roll or 0.0) * wrap180(deg - track) < 0
         self.grace = (max(0.0, abs(roll) - LEVEL_BANK_DEG) / roll_rate
                       if away and roll_rate > 0 else 0.0)
-        self.banked = False         # banked toward it by half the limit
+        self.banked = False         # banked toward it by self.expect
         self.wrong = Timer()
         self.off = Timer()
         self.idle = Timer()         # moving target: not banked toward it
@@ -123,7 +128,7 @@ class Lateral:
             return self._moving(roll, err, now)
         if self.turning and abs(err) > HOLD_NEAR_DEG:
             toward = roll * err > 0
-            if toward and abs(roll) >= self.bank / 2.0:
+            if toward and abs(roll) >= self.expect:
                 self.banked = True
             away = roll * err < 0 and abs(roll) > LEVEL_BANK_DEG
             if self.wrong.held(away, now) >= WRONG_WAY_S + self.grace:
