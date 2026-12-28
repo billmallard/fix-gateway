@@ -1,8 +1,8 @@
 name: vslim1
 description: 'VSLIM1 (fix-gateway#813). An external-controller session: the air start only.
   The guidance computer flies X-Plane''s SR22 through the X-Plane inner loop: VS at the
-  2,500 fpm descent limit toward an ALTSEL 1,000 ft below, then VSSEL entered at 6,000
-  fpm down, written back at the limit and flown. Air start at 9,500 ft on VORNAV1''s
+  2,500 fpm descent limit toward an ALTSEL 1,500 ft below, then VSSEL entered at 6,000
+  fpm down, written back at the limit and flown. AP engaged at the air start''s hand-over, about -3,000 fpm at 12,500 ft, VS held at the limit. Air start at 12,500 ft on VORNAV1''s
   route (the San Rafael Mountains near the track top out under 7,000 ft); the route only
   places the air start.
 
@@ -17,7 +17,7 @@ aircraft:
 start:
   fix: RZS
   before_nm: 10.0
-  alt_ft: 9500
+  alt_ft: 12500
   heading: on_course
 route:
 - waypoint: RZS

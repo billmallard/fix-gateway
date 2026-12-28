@@ -13,8 +13,11 @@ orchestrate.sh, truth from this script's own RREF socket at 20 Hz
 offers AP with X-Plane's data fresh, waits for DIR/GO (the session released),
 then:
 
-  lvl, alt   LVL, then ALT: the air start's hand-over.
-  at         VSSEL -2,500 (the limit) toward an ALTSEL 1,000 ft below, VS
+  ap         AP pressed at the air start's hand-over (-9 deg, about -1,900
+             fpm): ROL and VS at the current rate, no recovery pull. (LVL
+             there was released by "Air data lost" in s1 and s2, on dev as
+             on the branch: see the README.)
+  at         VSSEL -2,500 (the limit) toward an ALTSEL 1,500 ft below, VS
              pressed, flown to the capture and 15 s of ALT.
   past       VSSEL entered at -6,000: the guidance computer writes it back
              at -2,500 and says so on APMSG. VS pressed, flown the same way.
@@ -41,10 +44,10 @@ import attx1_flight                                     # noqa: E402
 from attx1_flight import Abort, Flight                  # noqa: E402
 
 THROTTLE = 0.62
-DESCENT_THROTTLE = 0.30
+DESCENT_THROTTLE = 0.45
 LIMIT = -2500
 PAST = -6000
-DROP_FT = 1000
+DROP_FT = 1500
 IAS_MAX = 180.0         # the SR22's Vne is 200 KIAS: ALT is pressed past this
 
 attx1_flight.KEYS = attx1_flight.KEYS + ("GS",)
@@ -120,7 +123,8 @@ class LimitFlight(Flight):
         if entered != LIMIT:
             self.frame("%s-1-entered" % step)
         self.thr = DESCENT_THROTTLE
-        self.press("VS")
+        if self.bus.get("APVERT") != "VS":
+            self.press("VS")     # in VS already, a press would reset VSSEL to the rate flown
         took = self.wait(lambda: self.bus.get("APVERT") == "VS", 5.0, "VS taken")
         if took is None:
             raise Abort("VS not taken: %s" % self.state())
@@ -175,11 +179,14 @@ class LimitFlight(Flight):
             self.hand.set()
             self.record_start()
             self.preflight()
-            self.lvl()
-            self.alt_hold(10.0)
+            self.tag("ap")
+            self.press("AP")
+            took = self.wait(lambda: self.bus.get("APENG") == "True", 5.0, "engaged by AP")
+            self.record("ap", engaged_after_s=took, apvert=self.bus.get("APVERT"),
+                        vssel=self.bus.get("VSSEL"), apmsg=self.bus.get("APMSG"))
             if self.bus.get("APENG") != "True":
                 raise Abort("not engaged after the hand-over: %s" % self.state())
-            self.frame("0-alt")
+            self.frame("0-ap")
             self.descend("at", LIMIT)
             self.descend("past", PAST)
             self.disconnect("disc", "DISC")
