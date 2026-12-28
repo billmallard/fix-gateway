@@ -21,8 +21,9 @@ gateway offers AP with X-Plane's data fresh, waits for DIR/GO, then:
   vs         ALTSEL 4,000 ft below; VS -500 for 20 s, -1,500 for 20 s,
              -500 for 15 s; then ALT for 20 s.                  (nuisance)
   wrong      in ALT, the pitch law replaced by one asking -10 deg
-             (DIR/WRONG, read by inject.py). The caution is waited for, a
-             frame of the glass taken, and 3 s later (AC 23-17C's delay in
+             (DIR/WRONG, read by inject.py). The caution is waited for,
+             frames of the glass taken on another thread (the PFD, the CAS
+             tab, the Autopilot tab), and 3 s later (AC 23-17C's delay in
              cruise) the law is put back and DISC pressed; then the yoke
              pulls out to +2 deg for 15 s.
   end
@@ -58,6 +59,10 @@ CAUTION_S = 8.0         # waited for; APMON1's target is 4 s
 DELAY_S = 3.0           # AC 23-17C's recognition delay in cruise
 PULL_PITCH = 2.0
 DIVERGENCE = ("diverging", "not reducing")
+# The private pyEfis's right-hand tabs (1920x1080): CAS lists the line,
+# Autopilot shows APMSG on its message line.
+CAS_TAB = (1622, 13)
+AP_TAB = (1558, 13)
 
 attx1_flight.KEYS = attx1_flight.KEYS + ("CASTOP", "CASCNT")      # GS: vslim1_flight's
 attprobe.DREFS = attprobe.DREFS + [("flap", FLAP)]
@@ -83,6 +88,22 @@ class MonFlight(LimitFlight):
             if each:
                 each()
             time.sleep(0.1)
+
+    def click(self, xy):
+        if self.glass:
+            os.system("DISPLAY=%s xdotool mousemove %d %d click 1" % (self.glass, xy[0], xy[1]))
+
+    def caution_frames(self):
+        """The glass at the caution, off the flight's thread: the PFD, then
+        the CAS tab's line and the Autopilot tab's message."""
+        time.sleep(0.5)
+        self.frame("3-caution")
+        self.click(CAS_TAB)
+        time.sleep(0.7)
+        self.frame("3b-cas-tab")
+        self.click(AP_TAB)
+        time.sleep(0.7)
+        self.frame("3c-autopilot-tab")
 
     def quiet(self, step):
         return [s for s in self.said if s[0] == step]
@@ -183,8 +204,8 @@ class MonFlight(LimitFlight):
                     caution = (round(time.time() - t0, 1), round((ref or 0) - v.get("alt", 0)), round(self.vs(v)),
                                self.bus.get("APMSG"))
                     self.log("wrong: AP MISTRACK", caution)
-                    self.frame("3-caution")
                     said = time.time()
+                    threading.Thread(target=self.caution_frames, daemon=True).start()
                 if said is not None and time.time() - said >= DELAY_S:
                     break
                 if self.bus.get("APENG") != "True":
