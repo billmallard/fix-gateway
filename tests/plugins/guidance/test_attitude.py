@@ -98,12 +98,16 @@ class Airframe(AttitudeFlown):
         self.pitch_now += max(-self.PITCH_RATE, min(self.PITCH_RATE, q)) * dt
         self._air(dt)
 
+    def _load_from(self, vs0, dt):
+        pass                # _air sets it from the wing, as an accelerometer reads it
+
     def _air(self, dt):
         v = max(self.tas_kt * KT_TO_MPS, 1.0)
         self.heading = (self.heading + math.degrees(
             G_MPS2 * math.tan(math.radians(self.bank)) / v) * dt) % 360.0
         alpha = self.pitch_now - self.gamma
         n = (alpha - self.ALPHA_0) / self._alpha_g()
+        self.load = n
         g = math.radians(self.gamma)
         self.gamma += math.degrees(G_MPS2 / v * (n * math.cos(math.radians(self.bank))
                                                  - math.cos(g))) * dt
@@ -835,18 +839,21 @@ class FrozenStatic(AirFlight):
             self.db.write("VS", 0.0)
 
 
-@pytest.mark.parametrize("vpath", (False, True), ids=["baro", "vpath"])
-def test_a_frozen_static_port_stops_the_command_air_data_lost(database, vpath):
+@pytest.mark.parametrize("ref", ("ANORM", "path"))
+def test_a_frozen_static_port_stops_the_command_air_data_lost(database, ref):
     """3.6.4: at attitude level the guidance computer's law chases a frozen
-    static, so it adds the inner loop's response check. Read raw, the law
+    static, so it adds the inner loop's response check, against the
+    accelerometer or, with VPATH and GS, the flight path. Read raw, the law
     took the descent at -500 fpm to the pitch clamp, -15 deg and 3,400
     fpm down, and stayed engaged."""
-    f = FrozenStatic(database, standin=Airframe, alt=7800.0, tas=140.0, vpath=vpath)
+    f = FrozenStatic(database, standin=Airframe, alt=7800.0, tas=140.0, vpath=ref == "path",
+                     headwind=0.0 if ref == "path" else None)
     f.set("ALTSEL", 1000)
     f.engage()
     f.set("VSSEL", -500)
     f.step(25.0)
     pitch0 = f.il.pitch_now
+    assert f.gc.air_said == ref
     f.freeze()
     low = pitch0
     for _ in range(150):
@@ -857,7 +864,7 @@ def test_a_frozen_static_port_stops_the_command_air_data_lost(database, vpath):
     assert f.r("APENG") is False, "not within 15 s"
     assert f.r("APDISC") is True and f.r("APDISCSRC") == "AUTO"
     assert f.r("APMSG") == "Air data lost"
-    assert pitch0 - low < 5.0, (pitch0, low)
+    assert pitch0 - low < 3.5, (pitch0, low)
     f.step()
     assert f.il.engaged is False            # DISENG sent: the command stops
 
@@ -909,3 +916,95 @@ def test_the_recovery_band_pulls_at_0_5_g(sr22):
     assert n < 1.6, n
     assert abs(f.il.air.vs_fpm) < 100
     assert not f.gc.band.on and f.gc.slew_g is None
+
+
+class LateEcho(AttitudeFlown):
+    """``ILPITCH`` as ArduPlane's ``NAV_CONTROLLER_OUTPUT`` gives it: at
+    5 Hz, ``LAG`` seconds old, with no limit at all (AERO on #801)."""
+
+    LAG = 0.3
+
+    def publish(self):
+        super().publish()
+        if not hasattr(self, "_hist"):
+            self._hist, self._next, self._echo = collections.deque(), 0.0, None
+        self._hist.append((self.t, self.att_cmd[0] if self.engaged else 0.0))
+        if self.t >= self._next:
+            self._next = self.t + 0.2
+            old = [p for (t, p) in self._hist if t <= self.t - self.LAG]
+            if old:
+                self._echo = old[-1]
+        if self._echo is not None and self.engaged:
+            self.parent.db_write("ILPITCH", round(self._echo, 2))
+
+
+def test_a_late_echo_is_not_a_clip(database):
+    """AERO on #801: judged against the last two commands only, an echo
+    0.3 s late read as a clip, and the law limit-cycled between -9 and +15
+    deg without reaching VS 1,000. Now against every command of the last
+    ``ECHO_S``."""
+    from fixgw.plugins.guidance.computer import ECHO_S
+    assert ECHO_S == inner_loop.ATT_LOSS_S
+    for lag in (0.0, 0.3, 0.6):
+        LateEcho.LAG = lag
+        f = Flight(database, standin=LateEcho, alt=5000.0, tas=110.0)
+        f.set("ALTSEL", 9900)
+        f.engage()
+        f.set("VSSEL", 0)
+        f.step(10.0)
+        f.set("VSSEL", 1000)
+        f.step(40.0)
+        assert abs(f.il.vs_fpm - 1000) < 50, (lag, f.il.vs_fpm)
+        assert not f.gc.status["clips"], lag
+        f.gc.close()
+        f.il.close()
+
+
+def alt_hold(sr22, tas):
+    f = sr22(alt=7800.0, tas=tas)
+    f.engage()
+    f.press("ALT")
+    f.step(20.0)
+    assert f.gc.air_said == "ANORM"
+    return f
+
+
+@pytest.mark.parametrize("shift", (3.0, 6.0))
+def test_a_flap_extension_in_alt_is_not_air_data_lost(sr22, monkeypatch, shift):
+    """Safety and Compliance on #801: flap as a zero-lift shift over 6 s, true
+    air data. Judged on pitch against VS, a 3 deg shift disconnected 8.8 s
+    in: the nose came down at a steady path."""
+    import tests.sr22_model as model
+    f = alt_hold(sr22, 115.0)
+    a0 = model.ALPHA0_DEG
+    for i in range(600):
+        monkeypatch.setattr(model, "ALPHA0_DEG", a0 - shift * min(1.0, i / 60.0))
+        f.step()
+        assert f.r("APENG"), (i / 10, f.r("APMSG"), f.gc.status["air"])
+
+
+def test_an_idle_deceleration_in_alt_is_not_air_data_lost(sr22, monkeypatch):
+    """Safety and Compliance on #801: judged on pitch against VS, power to
+    near idle from 160 KTAS disconnected at 85 KTAS: the nose rose with the
+    angle of attack at a held altitude."""
+    import tests.sr22_model as model
+    f = alt_hold(sr22, 160.0)
+    monkeypatch.setattr(model, "THRUST_A", 5.0)
+    for i in range(900):
+        f.step()
+        assert f.r("APENG"), (i / 10, f.il.air.tas_kt, f.gc.status["air"])
+    assert f.il.air.tas_kt < 95.0
+
+
+def test_lvl_from_nose_high_and_slow_stays_engaged_as_the_speed_builds(sr22):
+    """AERO on #801: from 50 deg of bank, +1,500 fpm, pitch +18 at 100 KTAS,
+    the pitch-based check disconnected 21 s after the press, 5 s after level,
+    as the angle of attack fell with the speed."""
+    f = sr22(alt=8000.0, tas=100.0)
+    f.il.trim_to(vs_fpm=1500.0, pitch=18.0, bank=50.0)
+    f.write_sensors()
+    f.press("LVL")
+    for _ in range(400):
+        f.step()
+    assert f.r("APENG") is True, (f.r("APMSG"), f.gc.status["air"])
+    assert abs(f.il.air.vs_fpm) < 100

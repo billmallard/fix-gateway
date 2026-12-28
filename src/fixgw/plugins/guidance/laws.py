@@ -87,7 +87,7 @@ RECOVERY_EXIT_BANK_DEG = 40.0
 RECOVERY_EXIT_S = 2.0
 RECOVERY_UP_G = 0.5
 RECOVERY_DOWN_G = 0.3
-# No pull over 1 g while banked past this in a recovery: unload, roll level,
+# No added pull while banked past this in a recovery: unload, roll level,
 # then pull, the standard nose-low order (own_inner_loop section 4).
 UNLOAD_BANK_DEG = 30.0
 # ILPITCH further than this from every command just sent is the inner loop's

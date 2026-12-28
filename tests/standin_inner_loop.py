@@ -121,6 +121,7 @@ class StandIn(InnerLoop):
         self.att = None                 # the attitude command flown: (pitch, bank)
         self.att_cmd = (0.0, 0.0)       # what it flies at attitude level, as flown
         self.att_old = False            # the command is old: flown as the last
+        self.load = 1.0                 # the normal load factor its rate of climb and bank make (ANORM)
         self._open()
 
     def _now(self):
@@ -180,9 +181,20 @@ class StandIn(InnerLoop):
                 self.takeover(a.why)
             elif a.pitch is not None:
                 self.att, self.att_old = (a.pitch, a.bank), a.why == OLD
+        vs0 = self.vs_fpm
         if self.engaged:
             self._fly(dt)
+        self._load_from(vs0, dt)
         self.publish()
+
+    def _load_from(self, vs0, dt):
+        """The load factor its climb, the climb's change and its bank need:
+        n cos(bank) = cos(path) + a / (g cos(path)), a the vertical acceleration."""
+        if dt > 0:
+            a = (self.vs_fpm - vs0) * FT_TO_M / 60.0 / dt
+            v = max(self.tas_kt * KT_TO_MPS, 1.0)
+            c = math.cos(math.asin(max(-1.0, min(1.0, self.vs_fpm * FT_TO_M / 60.0 / v))))
+            self.load = (c + a / (G_MPS2 * c)) / max(math.cos(math.radians(self.bank)), 0.1)
 
     def _fly(self, dt):
         if self.levels.roll == ATTITUDE:

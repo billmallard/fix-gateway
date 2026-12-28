@@ -36,7 +36,7 @@ The windows are section 7.2's proposals, from AFC8b, for decision D5:
 import collections
 import math
 
-from fixgw.plugins.guidance.laws import FPM_TO_MPS, G_MPS2, path_angle, wrap180
+from fixgw.plugins.guidance.laws import FPM_TO_MPS, G_MPS2, wrap180
 
 TURN_MIN_DEG = 5.0
 TURN_EXPECT_S = 5.0
@@ -76,14 +76,17 @@ AWAY_DEG = 3.0          # recovering: further from level than the best reached
 AWAY_S = 2.0
 RECOVER_S = 10.0        # recovering: inside the envelope within this
 
-# ATTLAW2: the air-data response check (doc/own_inner_loop.md section 4, S&C 3).
-AIR_WINDOW_S = 5.0      # the vertical speed answers a pitch move within this
-AIR_HISTORY_S = 15.0    # and the move is measured over up to this
-AIR_PITCH_DEG = 3.0     # a pitch move this large
-AIR_FRAC = 0.5          # with less than this of TAS x sin(move) is air data lost
-AIR_ANSWER_S = 2.5      # a move counts once this old: the path and the indicator lag
-AIR_BANK_DEG = 30.0     # banked past this, a pitch move is the turn's, not the path's
-AIR_STEADY_G = 0.15     # a window starts in steady flight: VS changing by less than this
+# ATTLAW2: the air-data response check (doc/own_inner_loop.md section 4, S&C 3),
+# on a vertical speed no air pressure moves (Safety and Compliance's review of
+# fix-gateway#801, option a).
+AIR_WINDOW_S = 5.0      # the shortest window judged
+AIR_HISTORY_S = 15.0    # and the longest
+AIR_AGREE_FPM = 300.0   # the two changes of VS agree within this
+AIR_BIAS_G = 0.02       # and, on an integrated accelerometer, this bias over the window
+AIR_VSI_LAG_S = 1.0     # the reference lagged as an indicator lags (X-Plane's: 1.1 s)
+AIR_SLOP_S = 1.0        # and this much of its rate allowed for an indicator's other lag
+AIR_HOLD_S = 1.0        # the disagreement holds this long
+AIR_SETTLE_S = 1.0      # nothing is judged this soon after the engage
 
 
 class Timer:
@@ -327,71 +330,90 @@ class AirData:
     the inner loop's (``doc/own_inner_loop.md`` section 4, S&C 3;
     ``doc/flight_guidance.md`` 3.6.4). A blocked static port is neither old
     nor bad: the altitude freezes and VS reads 0, and at attitude level our
-    own law chases it. So when the pitch has moved more than
-    ``AIR_PITCH_DEG`` and VS less than ``AIR_FRAC`` of ``TAS x sin(move)``,
-    air data counts as lost. VS is taken as the flight path it gives at the
-    TAS of its moment, so a climb that holds its rate while the speed bleeds
-    off, with the nose rising, is not a loss (FGCSPD's capture at too little
-    power, on the stand-in).
+    own law chases it. So the change of ``VS`` over each window of
+    ``AIR_WINDOW_S`` to ``AIR_HISTORY_S`` is compared with the change of a
+    vertical speed no air pressure moves. Disagreeing by more than
+    ``AIR_AGREE_FPM`` for ``AIR_HOLD_S`` is air data lost.
 
-    - **Each part of the move is given time to answer**: it counts once it
-      is ``AIR_ANSWER_S`` old, so the path (about 0.6 s behind the pitch at
-      cruise) and the indicator (about 1 s) have answered it.
-    - **The move is measured over ``AIR_WINDOW_S`` to ``AIR_HISTORY_S``.**
-      The law chases a frozen static with its trim, at most 0.6 deg/s
-      (``laws.PATH_TRIM_PER_S``): under 3 deg in any 5 s, so a 5 s window
-      alone let it fly to the pitch clamp unseen.
-    - **A window starts in steady flight**, with VS changing by less than
-      ``AIR_STEADY_G``. The pitch an unload from a pull gives back is the
-      angle of attack's, not the path's (10 deg a g at 105 KTAS in ATTX1).
-      From steady flight a pitch move held 2.5 s is a path change, or a load
-      factor that changes the path faster still. For the same reason the
-      first ``AIR_ANSWER_S`` after the engage, ``at``, are not judged: LVL
-      engaged in a 1.6 g pull gives back 4 deg of pitch at a steady path
-      while it unloads (ATTLAW1's case).
-    - **No window spans a bank past ``AIR_BANK_DEG``**: there the pitch
-      carries the turn's load factor at a steady path.
+    - **The reference**, by preference: the geometric vertical speed of the
+      flight path against the ground, ``GS x tan(VPATH)``, where it is written
+      (the simulators); else the normal accelerometer, ``ANORM``, integrated
+      as ``g cos(path) (n cos(bank) - cos(path))``, with ``AIR_BIAS_G`` of
+      bias allowed over the window. The path there is taken as the pitch, so
+      no air data enters the reference: a blocked pitot's TAS did, through
+      ``VS / TAS``. The angle of attack costs under 0.01 g at 10 deg of climb. With neither, no check (``check`` says
+      so with None and ``source`` None).
+    - **The reference is lagged as an indicator lags** (``AIR_VSI_LAG_S``),
+      and ``AIR_SLOP_S`` of its rate is allowed besides, so a pull is not a
+      disagreement while the VSI catches up.
+    - **Pitch is not an input.** An earlier form judged a pitch move against
+      VS, and pitch is the path plus the angle of attack: it disconnected on a
+      flap extension and a deceleration at a held altitude, and after a
+      nose-high LVL recovery as the speed built (S&C and AERO on #801). A
+      change of angle of attack at a steady path moves neither VS.
 
-    ``PITCH`` is the EFIS's attitude, which no air pressure moves."""
+    ``at`` is the engage; the first ``AIR_SETTLE_S`` are not judged."""
 
     def __init__(self, at):
         self.at = at
-        self.samples = collections.deque()      # [t, pitch, path, vs, steady or None]
-        self.judged = 0                         # samples whose steadiness is known
+        self.source = None
+        self.samples = collections.deque()      # (t, vs, reference lagged)
+        self.ref = self.lagged = self.rate = 0.0
+        self.last = None
+        self.bad_since = None
 
-    def check(self, pitch, vs, tas, roll, now):
-        """None, or the text of a loss."""
-        if now - self.at < AIR_ANSWER_S - 1e-6:
+    def _reset(self, source):
+        self.source = source
+        self.samples.clear()
+        self.ref = self.lagged = self.rate = 0.0
+        self.last = None
+        self.bad_since = None
+
+    def check(self, vs, now, geo=None, anorm=None, roll=0.0, pitch=0.0):
+        """None, or the text of a loss. ``geo`` the geometric VS, fpm;
+        ``anorm`` the normal load factor, g; ``roll`` and ``pitch`` deg."""
+        source = "path" if geo is not None else ("ANORM" if anorm is not None else None)
+        if source != self.source:
+            self._reset(source)
+        if source is None:
             return None
+        dt = 0.0 if self.last is None else max(0.0, now - self.last)
+        self.last = now
+        if source == "path":
+            ref = geo
+        else:
+            g = math.radians(pitch)
+            accel = G_MPS2 * math.cos(g) * (anorm * math.cos(math.radians(roll)) - math.cos(g))
+            ref = self.ref + accel / FPM_TO_MPS * dt
+        was = self.lagged
+        if not self.samples:
+            self.lagged = ref
+        else:
+            self.lagged += (ref - self.lagged) * min(1.0, dt / AIR_VSI_LAG_S)
+        self.rate = (self.lagged - was) / dt if dt > 0 else 0.0
+        self.ref = ref
         s = self.samples
-        if abs(roll) > AIR_BANK_DEG:
-            s.clear()
-            self.judged = 0
-            return None
-        path = path_angle(vs, tas) if tas else None
-        s.append([now, pitch, path, vs, None])
+        s.append((now, vs, self.lagged))
         while now - s[0][0] > AIR_HISTORY_S + 1e-6:
             s.popleft()
-            self.judged = max(0, self.judged - 1)
-        steady = AIR_STEADY_G * G_MPS2 / FPM_TO_MPS
-        while self.judged < len(s) and now - s[self.judged][0] >= 1.0 - 1e-6:
-            s[self.judged][4] = abs(vs - s[self.judged][3]) <= steady
-            self.judged += 1
-        if path is None:
+        if now - self.at < AIR_SETTLE_S - 1e-6:
             return None
-        answered = next((p for t, p, _g, _v, _s in reversed(s) if now - t >= AIR_ANSWER_S - 1e-6),
-                        None)
-        if answered is None:
-            return None
-        for t0, p0, g0, v0, calm in s:
-            if now - t0 < AIR_WINDOW_S - 1e-6:
+        bias = AIR_BIAS_G * G_MPS2 / FPM_TO_MPS if source == "ANORM" else 0.0
+        worst = None
+        for t0, v0, r0 in s:
+            w = now - t0
+            if w < AIR_WINDOW_S - 1e-6:
                 break
-            move = answered - p0
-            if not calm or g0 is None or abs(move) <= AIR_PITCH_DEG or abs(pitch - p0) <= AIR_PITCH_DEG:
-                continue
-            # TAS x sin(move) of VS, as a flight path: the move itself.
-            moved = (path - g0) * (1.0 if move > 0 else -1.0)
-            if moved < AIR_FRAC * abs(move):
-                return "pitch %+.0f deg in %.0f s, VS %+.0f fpm" % (
-                    pitch - p0, now - t0, vs - v0)
-        return None
+            off = (vs - v0) - (self.lagged - r0)
+            tol = AIR_AGREE_FPM + bias * w + AIR_SLOP_S * abs(self.rate)
+            if abs(off) > tol and (worst is None or abs(off) - tol > worst[0]):
+                worst = (abs(off) - tol, w, vs - v0, self.lagged - r0)
+        if worst is None:
+            self.bad_since = None
+            return None
+        if self.bad_since is None:
+            self.bad_since = now
+        if now - self.bad_since < AIR_HOLD_S - 1e-6:
+            return None
+        return "VS %+.0f fpm in %.0f s, %s %+.0f" % (
+            worst[2], worst[1], "flight path" if source == "path" else "accelerometer", worst[3])

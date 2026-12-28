@@ -129,6 +129,7 @@ Nothing here names the inner loop's own modes, commands or parameters:
 """
 
 import collections
+import math
 import time
 
 from fixgw import inner_loop
@@ -149,6 +150,13 @@ MONITORED = ("ROLL", "PITCH", "TRACK", "ALT", "VS")
 INPUTS = MONITORED + ("HEAD", "TAS", "IAS", "MAGVAR")
 # ATTLAW1: the flight path from an inertial source, when one writes it. Optional.
 PATH_KEY = "VPATH"
+# ATTLAW2: the air-data check's reference where no VPATH is written. Optional.
+ANORM_KEY = "ANORM"
+# ATTLAW2: ILPITCH is judged against every command written this long ago:
+# the oldest command a provider may still fly (3.6.1), and ArduPlane's
+# NAV_CONTROLLER_OUTPUT echo comes at 5 Hz, up to 1 s old (AERO on #801: a
+# 0.3 s late echo read as a clip and the law limit-cycled).
+ECHO_S = inner_loop.ATT_LOSS_S
 TARGET_KEYS = ("HEADBUG", "ALTSEL", "VSSEL")
 # Section 3.6.1, with AERO's review of fix-gateway#792: the attitude
 # command's feedback states, each written within inner_loop.LAW_AGE_S; HEAD
@@ -283,9 +291,10 @@ class Guidance(Adapter):
         # ATTLAW2: the protections that moved with the law (3.6.4).
         self.band = laws.RecoveryBand()     # the recovery, keyed on the state
         self.slew_g = None          # the recovery's (up, down) g, held until the slew arrives
+        self.slew_aim = None        # the mode and target it was held for
         self.pull_in = 1.0          # after an unload, the slew's share, rising over PATH_LEAD_S
         self.entry = None           # ALT's entry clamp: (target, clamp fpm or None)
-        self.att_sent = collections.deque(maxlen=2)     # the last ILPCMD written
+        self.att_sent = collections.deque()     # (at, ILPCMD) written within ECHO_S
         self.clip = 0.0             # the inner loop's clip this cycle, deg
         self.air = None             # AirData while engaged at attitude level in pitch
         self.levels = None          # inner_loop.Levels picked at engage
@@ -321,6 +330,8 @@ class Guidance(Adapter):
         self.nav_keys = self.enabled and self._nav_keys_present()
         self.speed_keys = set(k for k in SPEED_KEYS if self.enabled and self._present(k))
         self.path_key = self.enabled and self._present(PATH_KEY)
+        self.anorm_key = self.enabled and self._present(ANORM_KEY)
+        self.air_said = None        # the air-data check's reference, as last logged
 
     def _reset_modes(self):
         self.eng = False
@@ -1335,7 +1346,9 @@ class Guidance(Adapter):
         roll, pitch = self.fd_cmd
         w = self.parent.db_write
         pitch = max(-inner_loop.PITCH_MAX, min(inner_loop.PITCH_MAX, pitch))
-        self.att_sent.append(pitch)
+        self.att_sent.append((now, pitch))
+        while now - self.att_sent[0][0] > ECHO_S + 1e-6:
+            self.att_sent.popleft()
         w("ILPCMD", pitch)
         w("ILRCMD", max(-inner_loop.BANK_MAX, min(inner_loop.BANK_MAX, roll)))
 
@@ -1467,15 +1480,30 @@ class Guidance(Adapter):
 
     def _watch_air_data(self, inp, now):
         """ATTLAW2: the air-data response check (``monitor.AirData``), while
-        our own law flies the pitch. Air data lost stops the command: an
-        automatic disconnect, "Air data lost", as the inner loop's own check
-        does (``doc/own_inner_loop.md`` section 4: no hold attitude is safe
-        at every power)."""
+        our own law flies the pitch: ``VS`` against the geometric vertical
+        speed of ``VPATH`` and ``GS`` where they are written, else against
+        ``ANORM`` integrated. With neither, no check, said once in the log
+        and on the status; the inner loop keeps its own (9.11). Air data lost
+        stops the command: an automatic disconnect, "Air data lost", as the
+        inner loop's own check does (``doc/own_inner_loop.md`` section 4: no
+        hold attitude is safe at every power). Each key by name, for the
+        register's scan."""
         if not inp["ok"]:
             return
         if self.air is None:
             self.air = AirData(now)
-        why = self.air.check(inp["PITCH"], inp["VS"], inp["TAS"], inp["ROLL"], now)
+        geo = None
+        if inp.get("VPATH") is not None and inp.get("GS") is not None:
+            geo = (float(inp["GS"]) * laws.KT_TO_MPS * math.tan(math.radians(inp["VPATH"]))
+                   / laws.FPM_TO_MPS)
+        anorm = self._valid("ANORM") if self.anorm_key else None
+        why = self.air.check(inp["VS"], now, geo=geo, anorm=anorm, roll=inp["ROLL"],
+                             pitch=inp["PITCH"])
+        said = self.air.source or "off: no VPATH with GS, and no ANORM"
+        if said != self.air_said:
+            self.air_said = said
+            self.log.info("guidance: air-data check %s", said if self.air.source is None
+                          else "on " + ("the flight path" if said == "path" else "ANORM"))
         if why is None:
             return
         self.log.warning("guidance: air data lost: %s", why)
@@ -1727,9 +1755,11 @@ class Guidance(Adapter):
         """ATTLAW2: the (up, down) normal acceleration, g, the rate wanted
         moves at this cycle. The recovery's is held until its slew arrives,
         so the lead does not step at the band's edge."""
+        # A new mode or target is a new slew, at its own rate (AERO on #801).
+        aim = (self.vert, self.lvl_alt, self.altref, self.capturing, self._target("VSSEL"))
         if band:
-            self.slew_g = (laws.RECOVERY_UP_G, laws.RECOVERY_DOWN_G)
-        elif self.slew_g is not None and abs(want - ref) < 1.0:
+            self.slew_g, self.slew_aim = (laws.RECOVERY_UP_G, laws.RECOVERY_DOWN_G), aim
+        elif self.slew_g is not None and (abs(want - ref) < 1.0 or aim != self.slew_aim):
             self.slew_g = None
         if self.slew_g is not None:
             return self.slew_g
@@ -1746,7 +1776,7 @@ class Guidance(Adapter):
         flies, ``ILPITCH``, when that is past every command just sent: the
         provider's limits are across the bus from the trim (3.6.4). Each clip
         is logged once, from its start."""
-        clip = laws.clipped(self._valid("ILPITCH"), list(self.att_sent))
+        clip = laws.clipped(self._valid("ILPITCH"), [p for _t, p in self.att_sent])
         if clip and not self.clip:
             text = "the inner loop clips the pitch command by %+.1f deg" % clip
             self.log.warning("guidance: %s: the trim follows it", text)

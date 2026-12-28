@@ -74,6 +74,8 @@ class Flight:
         # IAS is TAS at the stand-in's sea level unless a test sets ``ias``.
         w("IAS", il.tas_kt if getattr(self, "ias", None) is None else self.ias)
         w("MAGVAR", self.magvar)
+        if hasattr(il, "load"):
+            w("ANORM", round(il.load, 3))       # its accelerometer (ATTLAW2's air-data check)
 
     def step(self, seconds=DT):
         for _ in range(max(1, int(round(seconds / DT)))):
