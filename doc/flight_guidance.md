@@ -1201,7 +1201,8 @@ floor, Vne less 10 kt, the three cautions and the 15 kt miscompare. Each is a se
   not the live wind: `WINDSPD` comes from the wind triangle, which is computed from `TAS`, so the
   live wind absorbs a pitot's error and the check would always agree. The reference follows the
   triangle's wind at no more than 0.1 kt/s, slow beside a blocked pitot (about 30 kt per 300 ft of
-  climb at 100 kt) and fast enough for a wind that changes with altitude. The `AOA` source, where
+  climb at 100 kt) and fast enough for a wind that changes with altitude. It is held while the
+  sources are apart or in miscompare (TASGAIN1). The `AOA` source, where
   `AOA`'s `0g` and `Stall` are set, is the airspeed lift implies: Vs x sqrt(n / r), r the AOA's
   fraction of the way from zero lift to the stall. More than 15 kt (15% for AOA) apart for 2 s is
   `AP SPD MISCOMPARE`, a caution, and the protection does nothing until they agree for 10 s. With
@@ -1212,6 +1213,32 @@ floor, Vne less 10 kt, the three cautions and the 15 kt miscompare. Each is a se
   maximum. The cost is a real under-speed caught late by the second source's error, at most 15 kt.
 - **What it cannot see:** a pitot already wrong before the reference wind was first learned, and
   an error that grows slower than 0.1 kt/s. AOA shares neither blind spot.
+- **The held reference wind is a trade (TASGAIN1, Safety and Compliance on fix-gateway#845).**
+  Before it was held, the reference kept following the triangle's wind through a miscompare. It
+  therefore walked onto a pitot error that was not getting worse. With a pitot a constant 40 kt
+  low in VS 0 at 6,000 ft, the miscompare cleared at 270 s. The minimum-speed ceiling then flew
+  -350 fpm for the rest of the 15 min, about 3,570 ft lost, still engaged, while the pilot's ASI
+  read the same 78 kt and agreed with "Speed low". Held, the reference keeps the miscompare
+  latched and the altitude stays within 50 ft (`test_speed.py`,
+  `test_a_constant_pitot_error_stays_caught`). The cost is a real wind shear of more than 15 kt
+  along the track during a miscompare, or one that starts one. That keeps the protection off and
+  annunciated, "Speed protection off: airspeed miscompare", until the pitot and the ground agree
+  against the held wind again, possibly for the rest of the flight. That is the fail-safe side: the
+  protection is supplementary to the stall warning (FHA A3) and never a lockout. The flight-path
+  law's gain error in that state is the shear over TAS, 20% for 20 kt at 100 kt. Not built: AOA
+  agreeing with the pitot for 10 s, a wind-free check, could re-seed the reference.
+- **The flight-path law's gain (TASGAIN1).** At attitude level the law (3.6.4) turns a rate into a
+  flight path with `TAS`. While the cross-check reads miscompare, it takes the TAS the ground vector
+  implies with the reference wind instead (`speed.Speed.law_tas`). With no ground vector it takes
+  the last `TAS` no second source was apart from. Measured on the blocked-pitot descent (85 KTAS,
+  -1,000 fpm, power held): on the pitot's own TAS, which fell to 0, the law flew -2,575 fpm and the
+  rate bound released "Rate far from target". On the ground's TAS it flew -1,004 to -1,032 fpm,
+  and on the held TAS -1,000 to -1,011 fpm (2 s samples). The steady rate barely depends on the
+  gain, because the law compares a path angle wanted with one measured at the same TAS. The
+  pitot's 0 failed by saturating that angle. The ground's TAS is the default because it follows the airplane: here 85 to 133 KTAS,
+  against a held 81 kt that leaves the loop gain 64% high. The reference wind still follows the
+  triangle's at 0.1 kt/s, so the ground's TAS drifts by at most that rate. Until the miscompare
+  latches, 2 s after the sources first read 15 kt apart, the law takes the pitot's TAS.
 - `APSPD` carries the verdict (0 normal or off, 1 low, 2 high, 3 not trusted) for the three CAS
   lines, as FGCMON's verdicts do: one new key, against the row's "no new FIX key", with its 9.1
   block. It refuses no mode and disengages nothing.
@@ -1641,7 +1668,9 @@ couples in an aircraft**, for D5 and Bill:
   VS and could raise a nuisance "Air data lost". It is measured on a provider that models flaps
   (X-Plane's SR22), or shown not to trip. ATTSIM1 has no flaps.
 - **On ATTLAW2:** the law's TAS gain is bounded or taken from a source the pitot does not feed, with
-  a blocked-pitot test that stays inside the rate bound with no release.
+  a blocked-pitot test that stays inside the rate bound with no release. **Built by TASGAIN1**
+  (9.7, "The flight-path law's gain"): the ground vector's TAS while the cross-check reads
+  miscompare.
 
 Two notes from the same review, no change: a vertical target whose value changes every cycle is
 never judged by the altitude bound (no ALT mode does that today; one that does needs a test), and a
