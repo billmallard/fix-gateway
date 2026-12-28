@@ -57,7 +57,7 @@ attack. Every mode test runs at both levels.
 import math
 
 from fixgw.inner_loop import (ATTITUDE, BANK_MAX, BOUNDS, COMMAND_LOSS_S, DISENGAGE, ENGAGE,
-                              INERTIAL_V, LIMITS, OLD, PITCH_ATT, PITCH_MAX, ROLL_ATT, SIM,
+                              INERTIAL_V, LIMITS, OLD, OWN_ATT, PITCH_ATT, PITCH_MAX, ROLL_ATT, SIM,
                               TARGET, BadRequest, InnerLoop, Own, levels)
 
 G_MPS2 = 9.80665
@@ -145,13 +145,16 @@ class StandIn(InnerLoop):
     @property
     def MON_WORDS(self):
         """ILMON1 (section 9.13): a model, so a simulator's; flying attitude,
-        9.11's bounds and limits through the shared ``_bounded``, with the
-        air-data check against the model's own rate (``geo_fpm``). A test
-        plants another declaration with ``mon``: ``()`` declares nothing."""
+        9.11's bounds and limits through the shared ``_bounded``, its own
+        attitude (``ILAROLL`` and ``ILAPITCH`` are its own state plus a
+        planted ``att_error``, apart from the sensors a test writes, so the
+        two can disagree), and the air-data check against the model's own
+        rate (``geo_fpm``). A test plants another declaration with ``mon``:
+        ``()`` declares nothing."""
         if self.mon is not None:
             return tuple(self.mon)
         if levels(",".join(self.CAPS)).attitude:
-            return (BOUNDS, LIMITS, INERTIAL_V, SIM)
+            return (BOUNDS, LIMITS, OWN_ATT, INERTIAL_V, SIM)
         return (SIM,)
 
     def offer(self, caps):

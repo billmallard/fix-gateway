@@ -922,7 +922,8 @@ of AC 23.1311-1C para 8.3.2. Two rules follow:
   each engage, against the writers the gateway has loaded, not a runtime guess. It sees the
   single-AHRS case only where the provider's own plugin writes the display's keys; a provider that
   reads the display's AHRS off the bus passes it. What a provider declares of its own attitude is
-  on `ILMON` (`OWNATT`, 9.13), and this refusal is unchanged by it until Bill rules.
+  on `ILMON` (`OWNATT`, 9.13). Bill extended this refusal on 2026-12-28 (AER-9300): at attitude
+  level, outside a simulator's provider, one that does not declare `OWNATT` is refused too (9.13).
 - **The monitors ignore a value written before its source's first real message.** The `mavlink`
   plugin writes a valid 0 to `ROLL` and `PITCH` on every connect (`on_loss` `writes_zero` in the
   register). Without this rule, a monitor reads a level airplane after a reconnect, until the first
@@ -1831,7 +1832,7 @@ it brings, comma-separated, from this vocabulary (`fixgw.inner_loop.MON`):
 | Provider | `ILMON` | Why not the rest |
 |---|---|---|
 | X-Plane's (`xplane_inner`) | `BOUNDS,LIMITS,INERTIALV,SIM` | its attitude, altimeter and VSI are the same program's as the `xplane` plugin's `ROLL`, `ALT` and `VS` |
-| The stand-ins at attitude level | `BOUNDS,LIMITS,INERTIALV,SIM` | a model: the air-data check's reference is the model's own rate |
+| The stand-ins at attitude level | `BOUNDS,LIMITS,OWNATT,INERTIALV,SIM` | a model: its own attitude is its state plus a planted error, apart from the sensors a test writes; the air-data check's reference is the model's own rate |
 | The stand-ins at target level | `SIM` | 9.11's items are attitude-level requirements |
 | Our core's box (`ilbox`, bench) | `SIM` | the C core holds item 2's pitch, bank and load-factor limits but not its vertical-speed limit (VSLIM1), and not item 1 (ILBOUND1); its sensors are X-Plane's |
 | ArduPlane (the MAVLink role) | `OWNATT,OWNADC`, each dropped where the plugin writes the display's keys: both with `ahrs` (`ROLL`, `PITCH`, `ALT`, `VS`), `OWNADC` with `airspeed` (`IAS`) or `pressure` (`AIRPRESS`) | it flies targets, so 9.11's items do not apply; nothing in it checks the barometer against its EKF's rate; where its barometer's port is open is the installation's |
@@ -1860,69 +1861,64 @@ and says so (below), and flies the Soft IFR heights until then. The tiers change
 the same monitors run in every tier. Hard IFR stays selectable, so a builder sees on the bench what
 a provider is short of (Product, AER-9312).
 
-**At engage, as built: engage and say so.** Bill's default, 2026-12-28: "engage and say so would be
-my reaction until proven otherwise. The FAA might disagree." When an `AP` or `LVL` engage is taken,
-the guidance computer holds `ILMON` against the tier at the levels it picked (`tiers.py`,
-`Guidance._hold_to_tier`) and engages either way. What is short is said once, on `APMSG`, and
-logged; what is only recommended is logged and on the plugin status, not said:
+**At engage: two refusals, and engage and say so for the rest.** Bill ruled on AER-9300,
+2026-12-28, after Architecture, Safety and Compliance and Product reviewed this section: refuse the
+two cases below, and keep his default for every other cell ("engage and say so would be my reaction
+until proven otherwise. The FAA might disagree."). When an `AP` or `LVL` is pressed, the guidance
+computer picks the levels and holds `ILMON` against them before it sends `ENG`
+(`Guidance._contract_refusal`):
+
+| On an axis flown at attitude level, a provider that | Is | `APMSG` |
+|---|---|---|
+| declares no `BOUNDS` or no `LIMITS` | refused | "Inner loop has no bounds or limits" (or the one it lacks) |
+| declares both, but no `OWNATT` | refused: 7.2's refusal, extended | "Monitor not independent: inner loop attitude not its own" |
+
+- **Why the first.** 9.11 makes the bounds and limits requirements on every attitude-level provider,
+  because at that level nothing else stands between a wrong law and the surface. Measured (below), a
+  wrong law in LVL on such a provider gets no alert and no release within 60 s, about 3,000 ft, and
+  the loss from the first alert rises 33 to 245 ft in every other case. AC 23-17C para 3b(4), for
+  crediting a monitor, has its alternate means 2 and 3 inhibit engagement until the monitor's check
+  passes. Safety and Compliance (AER-9311): catastrophic in instrument conditions, and no published
+  height mitigates it.
+- **Why the second.** 7.2's refusal sees the single-AHRS case of AC 23.1311-1C para 8.3.2 only where
+  the provider's own plugin writes the display's `ROLL` and `PITCH`. A provider that reads them off
+  the bus passed it, and then the autopilot, the flight director and the monitors all agree with a
+  display AHRS that fails while reading valid: a coherent wrong picture, with only the standby to
+  show it. The writer check stays beside it: the check is evidence, the word a claim until ILMON2.
+  Not extended at target level: a target-level provider's attitude loop is its own; ILMON2 tests that.
+- **The exemption is the provider's, not the config's.** Both refusals are waived only for a
+  simulator's provider, `SIMULATOR` on the holder of the inner-loop keys (9.11, `_sim_inner`). Never
+  the config's `monitoring_tier: sim`, which is one line in `guidance.yaml`, and never the bus word
+  `SIM`, which anything could write. A Sim tier with a provider that is not a simulator's is refused
+  as any other installation would be.
+- **No fallback to target level.** The attitude-level providers hold their targets as bounds and
+  do not fly them (`xplane_inner`, `ilbox`), so flying such an axis at target level would engage a
+  provider that is not flying. The whole `AP` or `LVL` is refused instead.
+- **What it costs.** No shipped aircraft configuration: `xplane_inner` is a simulator's, and
+  ArduPlane flies targets (with `ahrs` on, 7.2 already refuses it). **Our core's box (`ilbox`) can
+  no longer fly attitude level on the bench**: it runs over netfix with no `SIMULATOR` and declares
+  only `SIM`. It flies again once its core holds 9.11's item 1 (ILBOUND1) and the vertical-speed
+  limit (VSLIM1) and it declares them, which it owes before ILOOP6 anyway. Its tests fly the core
+  through the guidance computer with a declaration planted on the test fixture
+  (`tests/core_flown.py` `PLANTED`), and `test_the_shipped_box_is_refused` holds the box as built.
+- On `dev` an undeclared attitude-level provider engaged with nothing said
+  (`test_an_undeclared_provider_at_attitude_level_is_refused` fails there).
+
+Every other shortfall engages, and is said once on `APMSG` and logged; what is only recommended is
+logged and on the plugin status, not said:
 
 | Tier, and what is short | `APMSG`, once at the engage |
 |---|---|
-| Soft IFR: a provider at attitude level with no bounds or limits declared | "Soft IFR not met: inner loop has no bounds or limits" (or the one it lacks) |
+| Soft IFR: a simulator's provider at attitude level with no bounds or limits (the only one not refused) | "Soft IFR not met: inner loop has no bounds or limits" (or the one it lacks) |
 | Hard IFR, today (no lane key) | "Hard IFR not met: no second lane", then what the provider lacks, "+N" past 64 characters |
 | Sim: a provider that does not declare `SIM` | "Sim tier: inner loop is not a simulator's" |
 | any tier met | nothing |
 
 The plugin status carries the full line ("Monitoring tier": the tier, met or what is short, what was
-declared, what is recommended and not brought) until the next engage. On `dev` an undeclared
-provider engaged at attitude level with nothing said (`test_an_undeclared_provider_at_attitude_level_engages_and_says_soft_ifr_is_short`
-fails there, `APMSG` empty). **The refusal of 7.2, "Monitor not independent", is apart from this and
-unchanged.** Where the words go on the glass beyond `APMSG`'s line, and whether one stays up, is a
-look for Bill; none is proposed.
-
-**Where engage and say so should not hold: the proposal for Bill** (cards on AER-9300). Each
-missing capability lowers the installation to the tier it does meet, and the tier changes only the
-height the pilot applies, so for every cell but one an annunciation carries the consequence and a
-refusal adds nothing the published height does not. The one: **an axis at attitude level on a
-provider that declares no `BOUNDS` and `LIMITS`, outside Sim.** 9.11 makes them requirements on
-every attitude-level provider, because at that level nothing else stands between a wrong law and
-the surface. Measured (below), a wrong law in LVL on such a provider gets no alert and no release
-within 60 s, about 3,000 ft, and the loss from the first alert rises 33 to 245 ft in every other
-case. AC 23-17C para 3b(4), for crediting a monitor, has its means 2 and 3 inhibit engagement until
-the monitor's check passes. The proposal: refuse the attitude level there, flying the axis at
-target level where the provider offers it, else refusing `AP` and `LVL` ("Inner loop has no
-bounds"). Safety and Compliance agrees (AER-9311): the LVL case is catastrophic in instrument
-conditions, no published height mitigates it, and the refusal costs no shipped configuration
-anything (`xplane_inner` declares both words; `ilbox` is a simulator's and ArduPlane flies targets).
-
-Two cells go with it, from the same review:
-
-- **The exemption keys on the provider, not on the config.** "Outside Sim" must not mean "the
-  config says `monitoring_tier: sim`": one line in `guidance.yaml` would switch the refusal off on
-  an airplane. As the waiver never reads the bus word `SIM`, it does not read the config word
-  either: it keys on 9.11's evidence, `SIMULATOR` on the holder of the inner-loop keys
-  (`_sim_inner`). A provider in another process gets no exemption, and that has one cost:
-  our core's box (`ilbox`, over netfix, no `SIMULATOR`) declares neither word, so with the refusal
-  built it could not fly attitude level on the bench until its core has 9.11's item 1 (ILBOUND1)
-  and the vertical-speed limit (VSLIM1), which it owes before ILOOP6 anyway. A Sim tier
-  with a provider that is not a simulator's is held to Soft IFR, says "Sim tier: inner loop is not
-  a simulator's", and takes the refusal like any Soft IFR installation.
-- **The 8.3.2 gap.** 7.2's refusal sees the single-AHRS case only where the provider's own plugin
-  writes the display's `ROLL` and `PITCH`. A provider that reads them off the bus passes it, and
-  then the autopilot, the flight director and the monitors all agree with a display AHRS that
-  fails while reading valid: a coherent wrong picture, with only the standby to show it. Safety
-  and Compliance recommends extending the refusal: `AP` and `LVL` refused when a provider outside
-  the simulator exemption, flying either axis at attitude level, does not declare `OWNATT`. It
-  keeps the writer check beside it (the check is evidence, the word a claim until ILMON2), and it
-  costs no shipped configuration anything (`xplane_inner` is a simulator's, ArduPlane flies targets
-  and 7.2 already refuses it with `ahrs` on). Not extended at target level: a target-level
-  provider's attitude loop is its own; ILMON2 tests that.
-
-None of these is built until Bill rules. The 8.3.2 refusal stands as it is until then. A provider
-that withdraws a word while engaged is for ILMON2's scope: it says so on `ILMSG`, and once the
-refusal exists its attitude-level axis falls back to target level, or disconnects where none is
-offered. Every cell and its FAA source goes into APTRACE1's matrix (pyEfis `docs/safety/`). The
-refusal must be a refusal, not a message: `APMSG` holds one line, and a later one overwrites it.
+declared, what is recommended and not brought) until the next engage. Where the words go on the
+glass beyond `APMSG`'s line, and whether one stays up, is a look for Bill; none is proposed. A
+provider that withdraws a word while engaged is ILMON2's scope: it says so on `ILMSG`, and its axis
+disconnects. Every cell and its FAA source goes into APTRACE1's matrix (pyEfis `docs/safety/`).
 
 **The minimum use height per tier**, documentation and not enforced, like 9.12: the heights below
 which the pilot disengages, from the loss in a malfunction counted by AC 23-17C's method (its
@@ -1938,8 +1934,8 @@ delay, the fault flying on, and a 0.25 g pull-out. Twice the loss is AC 25.1329-
 | Tier | Approach: loss, twice it | All other operations: worst loss, twice it | Supports, AGL |
 |---|---|---|---|
 | Sim | | | not applicable |
-| Soft IFR, met (bounds and limits in the provider) | ALT and VS: 402 to 419 ft, 804 to 838 | 644 ft (LVL; ALT in cruise 517, VS 483 to 542), 1,289 | **900 ft on approach coupled to a path or altitude; LVL 1,300 ft; 1,300 ft otherwise**, until APMON1's caution is measured |
-| Soft IFR, not met (a provider that brings nothing) | 452 to 628 ft, 903 to 1,256 | LVL: no cue within 60 s, more than 2,970 ft; ALT 762, 1,525 | **no height established: do not engage at attitude level**; the cost of not meeting the tier, not a usable minimum |
+| Soft IFR, met (bounds and limits in the provider) | ALT and VS: 402 to 419 ft, 804 to 838 | 644 ft (LVL; ALT in cruise 517, VS 483 to 542), 1,289 | 900 ft on approach coupled to a path or altitude; LVL 1,300 ft; 1,300 ft otherwise. **Held, not published** (below) |
+| Soft IFR, not met (a provider that brings nothing) | 452 to 628 ft, 903 to 1,256 | LVL: no cue within 60 s, more than 2,970 ft; ALT 762, 1,525 | no height established; such a provider is refused at attitude level (above). The cost of not meeting the tier, not a usable minimum |
 | Hard IFR | not measured: no lane model | not measured | **not established; Soft IFR's heights apply until the second lane exists** |
 
 - LVL on approach was not measured at approach speed: the 644 ft is at 145 KTAS, so the approach
@@ -1954,7 +1950,9 @@ delay, the fault flying on, and a 0.25 g pull-out. Twice the loss is AC 25.1329-
   in 9.11: with it in, it releases at 6.1 s for a reason that is not the fault (463 ft).
 - Where a tier is not met, the heights of the tier the installation does meet apply. An undeclared
   provider at attitude level meets none: that is the case the refusal above is for.
-- The figures are proposals for Bill to publish, as he published 9.12's. The same table goes into
+- **Not published yet.** Bill, 2026-12-28 (AER-9300): hold the Soft IFR heights until APMON1's
+  early caution is measured. The table above is the measured basis, not a limitation. Once the
+  script re-runs from that caution, the figures go to Bill again, and on his word into
   the pilot-facing autopilot page (pyEfis `docs/wiki/Autopilot.md`, "Limitations"), worded as
   guidance for a personal minimum from a measured malfunction loss, not an approved limitation,
   with its basis on one line: planning figures from a model (SR22, cruise configuration, no flaps,

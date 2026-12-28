@@ -33,13 +33,40 @@ def flight(database):
 # --------------------------------------------------------------------------
 # X-Plane's servo entry (XPB-036)
 # --------------------------------------------------------------------------
-def test_it_declares_only_that_it_is_a_simulator(flight):
+class ShippedBox(CoreFlown):
+    """The box with its own declaration, none planted."""
+
+    PLANTED = None
+
+
+@pytest.fixture
+def shipped(database):
+    f = Flight(database, standin=ShippedBox, tas=160.0, alt=7000.0)
+    yield f
+    f.gc.close()
+    f.il.close()
+
+
+def test_it_declares_only_that_it_is_a_simulator(shipped):
     """ILMON1 (section 9.13): the core holds item 2's pitch, bank and load
     limits but not the vertical-speed limit, and not item 1's bounds, so it
     declares neither BOUNDS nor LIMITS; its sensors are X-Plane's."""
-    f = flight()
+    f = shipped
     f.step(0.5)
     assert f.r("ILMON") == "SIM"
+
+
+def test_the_shipped_box_is_refused(shipped):
+    """Bill, 2026-12-28 (AER-9300): an attitude-level provider with no bounds
+    is refused outside a simulator's provider, and the box sets no
+    ``SIMULATOR``. It flies attitude level again once its core holds 9.11's
+    items (ILBOUND1, VSLIM1) and it declares them."""
+    f = shipped
+    f.press("AP")
+    f.step(2.0)
+    assert f.r("APENG") is False
+    assert f.r("APMSG") == "Inner loop has no bounds or limits"
+    assert f.il.box.engaged is False
 
 
 def test_engaged_it_drives_the_servo_entry_and_let_go_it_clears_it(flight):

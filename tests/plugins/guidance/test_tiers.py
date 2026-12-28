@@ -1,10 +1,11 @@
 """The monitoring tiers at engage (ILMON1; doc/flight_guidance.md 9.13).
 
 What the inner loop declares on ``ILMON`` is held against the installation's
-``monitoring_tier`` when an engage is taken. The autopilot engages either
-way, and what the tier is short is said once on ``APMSG`` (Bill's default,
-2026-12-28: "engage and say so"). A provider that declares nothing brings
-nothing.
+``monitoring_tier`` when an engage is taken. A provider that declares nothing
+brings nothing. On an axis at attitude level, outside a simulator's provider,
+one with no bounds and limits, or no attitude of its own, is refused (Bill,
+2026-12-28). Every other shortfall engages and is said once on ``APMSG``
+(his default: "engage and say so").
 """
 
 import pytest
@@ -38,37 +39,102 @@ class OwnSensors(AttitudeFlown):
 
 
 class BoundsOnly(AttitudeFlown):
-    """Bounds and limits, no simulator: an aircraft's provider."""
+    """Bounds and limits, no attitude of its own and no simulator: an
+    aircraft's provider flying on the display's AHRS."""
 
     MON_WORDS = ("BOUNDS", "LIMITS")
 
 
-def engaged(database, standin, tier=None, verb="AP"):
+class SimNoBounds(AttitudeFlown):
+    """A simulator's provider (``SIMULATOR``) that brings no bounds."""
+
+    SIMULATOR = True
+    MON_WORDS = ("SIM",)
+
+
+def flown(database, standin, tier=None):
     config = {} if tier is None else {"monitoring_tier": tier}
-    f = Flight(database, alt=6000.0, standin=standin, config=config)
+    return Flight(database, alt=6000.0, standin=standin, config=config)
+
+
+def engaged(database, standin, tier=None, verb="AP"):
+    f = flown(database, standin, tier)
     f.engage(verb)
     return f
 
 
-def test_an_undeclared_provider_at_attitude_level_engages_and_says_soft_ifr_is_short(database):
-    f = engaged(database, Undeclared)
+def refused(database, standin, tier=None, verb="AP"):
+    f = flown(database, standin, tier)
+    f.press(verb)
+    f.step(2.0)
+    assert f.r("APENG") is False
+    assert not any(" ENG" in line for line in f.lines), f.lines
+    return f.r("APMSG")
+
+
+# --------------------------------------------------------------------------
+# The refusals (Bill, 2026-12-28, on AER-9300)
+# --------------------------------------------------------------------------
+def test_an_undeclared_provider_at_attitude_level_is_refused(database):
+    """On dev it engaged, with nothing said."""
+    assert refused(database, Undeclared) == "Inner loop has no bounds or limits"
+
+
+def test_the_same_is_refused_on_lvl(database):
+    assert refused(database, Undeclared, verb="LVL") == "Inner loop has no bounds or limits"
+
+
+def test_a_provider_missing_one_word_is_refused_for_that_word(database):
+    class NoLimits(AttitudeFlown):
+        MON_WORDS = ("BOUNDS", "OWNATT")
+    assert refused(database, NoLimits) == "Inner loop has no limits"
+
+
+def test_a_provider_on_the_displays_attitude_is_refused_as_not_independent(database):
+    assert refused(database, BoundsOnly) == (
+        "Monitor not independent: inner loop attitude not its own")
+
+
+def test_the_sim_tier_does_not_exempt_a_provider_that_is_not_a_simulator(database):
+    """The config's tier line is no exemption: one line would switch the
+    refusal off on an airplane."""
+    assert refused(database, Undeclared, tier="sim") == "Inner loop has no bounds or limits"
+
+
+def test_nor_one_on_the_displays_attitude(database):
+    assert refused(database, BoundsOnly, tier="sim") == (
+        "Monitor not independent: inner loop attitude not its own")
+
+
+def test_a_simulators_provider_is_exempt_and_said(database):
+    f = engaged(database, SimNoBounds)
     assert f.r("APENG") is True
     assert f.r("APMSG") == "Soft IFR not met: inner loop has no bounds or limits"
-    assert f.gc.mon_status.startswith("Soft IFR: not met: no bounds, limits; declared nothing")
 
 
-def test_the_same_is_said_on_lvl(database):
-    f = engaged(database, Undeclared, verb="LVL")
+def test_a_refused_engage_can_be_followed_by_a_good_one(database):
+    f = flown(database, AttitudeFlown)
+    f.il.mon = ()                   # planted: declares nothing
+    f.step(0.5)
+    f.press("AP")
+    f.step(1.0)
+    assert f.r("APENG") is False
+    assert f.r("APMSG") == "Inner loop has no bounds or limits"
+    f.il.mon = None                 # as built
+    f.step(0.5)
+    f.engage()
     assert f.r("APENG") is True
-    assert f.r("APMSG") == "Soft IFR not met: inner loop has no bounds or limits"
 
 
-def test_a_provider_with_its_bounds_and_limits_meets_soft_ifr_and_nothing_is_said(database):
+# --------------------------------------------------------------------------
+# Engage and say so (Bill's default for every other cell)
+# --------------------------------------------------------------------------
+def test_a_provider_that_meets_soft_ifr_engages_and_nothing_is_said(database):
     f = engaged(database, AttitudeFlown, tier="soft_ifr")
     assert f.r("APENG") is True
     assert f.r("APMSG") == ""
-    assert f.gc.mon_status.startswith("Soft IFR: met; declared BOUNDS,INERTIALV,LIMITS,SIM")
-    assert "recommended, not brought: own attitude, own air data" in f.gc.mon_status
+    assert f.gc.mon_status.startswith("Soft IFR: met; declared BOUNDS,INERTIALV,LIMITS,OWNATT,SIM")
+    assert "recommended, not brought: own air data" in f.gc.mon_status
 
 
 def test_soft_ifr_asks_nothing_of_a_provider_that_flies_targets(database):
@@ -80,7 +146,7 @@ def test_soft_ifr_asks_nothing_of_a_provider_that_flies_targets(database):
 def test_hard_ifr_says_the_second_lane_first_and_what_the_provider_does_not_bring(database):
     f = engaged(database, AttitudeFlown, tier="hard_ifr")
     assert f.r("APENG") is True
-    assert f.r("APMSG") == "Hard IFR not met: no second lane, own attitude, own air data"
+    assert f.r("APMSG") == "Hard IFR not met: no second lane, own air data"
 
 
 def test_hard_ifr_with_everything_declared_is_short_only_of_the_lane(database):
@@ -88,12 +154,12 @@ def test_hard_ifr_with_everything_declared_is_short_only_of_the_lane(database):
     assert f.r("APMSG") == "Hard IFR not met: no second lane"
 
 
-def test_an_undeclared_provider_in_hard_ifr_is_said_within_apmsg(database):
-    f = engaged(database, Undeclared, tier="hard_ifr")
-    msg = f.r("APMSG")
+def test_a_long_shortfall_fits_apmsg():
+    msg = tiers.message(tiers.HARD_IFR, frozenset(), ATT)
     assert msg == "Hard IFR not met: no second lane, bounds, limits, +3"
     assert len(msg) <= 64
-    assert "own attitude, own air data, inertial check" in f.gc.mon_status
+    assert "own attitude, own air data, inertial check" in tiers.status(
+        tiers.HARD_IFR, frozenset(), ATT)
 
 
 def test_the_sim_tier_asks_nothing_of_a_simulator(database):
@@ -102,8 +168,10 @@ def test_the_sim_tier_asks_nothing_of_a_simulator(database):
     assert f.gc.mon_status.startswith("Sim: met")
 
 
-def test_the_sim_tier_says_a_provider_that_is_not_a_simulator(database):
-    f = engaged(database, BoundsOnly, tier="sim")
+def test_the_sim_tier_says_a_target_level_provider_that_is_not_a_simulator(database):
+    class AircraftTargets(StandIn):
+        MON_WORDS = ("OWNATT",)
+    f = engaged(database, AircraftTargets, tier="sim")
     assert f.r("APENG") is True
     assert f.r("APMSG") == "Sim tier: inner loop is not a simulator's"
 
@@ -139,10 +207,10 @@ def test_what_each_tier_asks():
 
 def test_the_stand_ins_declare_what_they_run(database):
     """A model is a simulator's; at attitude level it runs 9.11's bounds and
-    limits through the shared ``_bounded``, with its air-data check against
-    the model's own rate."""
+    limits through the shared ``_bounded``, flies on an attitude of its own,
+    and checks its air data against the model's own rate."""
     f = Flight(database, standin=StandIn)
     assert f.r("ILMON") == "SIM"
     f.il.offer(("HDG", "TRK", "ALT", "VS", "PATT", "RATT"))
     f.step(0.2)
-    assert f.r("ILMON") == "BOUNDS,LIMITS,INERTIALV,SIM"
+    assert f.r("ILMON") == "BOUNDS,LIMITS,OWNATT,INERTIALV,SIM"

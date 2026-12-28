@@ -86,7 +86,10 @@ The rules, each from the brief:
   and ``VS``, from the EFIS's own sensors. ``AP``, ``LVL`` and every mode
   change are refused while one is old, bad, failed or not yet confirmed by a
   second write (the first-message rule), and while any of them has the inner
-  loop's own plugin among its writers ("Monitor not independent"). Engaged,
+  loop's own plugin among its writers ("Monitor not independent"), and on
+  an axis at attitude level while the inner loop declares on ``ILMON`` no
+  bounds and limits, or no attitude of its own, unless it is a simulator's
+  (ILMON1, section 9.13; Bill, 2026-12-28). Engaged,
   a lost input is said on ``APMSG``, raises ``AP MISTRACK`` ("Monitor
   lost"), and the autopilot stays on.
 - **The monitors as alerts** (FGCMON; 7.2, 9.5, 9.6): ``APMISTRK``,
@@ -987,6 +990,29 @@ class Guidance(Adapter):
             self.log.warning("guidance: %s", text)
             self._say(text, now)
 
+    def _contract_refusal(self, il):
+        """ILMON1 (section 9.13; Bill, 2026-12-28, on AER-9300): the text an
+        ``AP`` or ``LVL`` is refused with, or "". On an axis flown at
+        attitude level a provider must declare 9.11's bounds and limits
+        (``BOUNDS``, ``LIMITS``), and its own attitude (``OWNATT``): with
+        neither, nothing stands between a wrong law, or a display AHRS that
+        fails reading valid, and the surface (AC 23.1311-1C para 8.3.2 for
+        the second, which extends 7.2's refusal). Every tier, the Sim tier
+        included: the exemption is the provider's ``SIMULATOR`` (9.11), never
+        the config's tier or the bus word ``SIM``. No fallback to target
+        level: the attitude-level providers hold their targets as bounds and
+        do not fly them."""
+        if self.levels is None or not self.levels.attitude or self._sim_inner():
+            return ""
+        words = inner_loop.declared(il["ILMON"])
+        lacks = [name for word, name in ((inner_loop.BOUNDS, "bounds"),
+                                         (inner_loop.LIMITS, "limits")) if word not in words]
+        if lacks:
+            return "Inner loop has no " + " or ".join(lacks)
+        if inner_loop.OWN_ATT not in words:
+            return "Monitor not independent: inner loop attitude not its own"
+        return ""
+
     def _sim_inner(self):
         """The inner loop that holds the inner-loop keys in this process
         says it is a simulator's (``SIMULATOR = True`` on it)."""
@@ -1042,9 +1068,15 @@ class Guidance(Adapter):
                         or abs(inp["PITCH"]) > ENGAGE_PITCH_DEG):
             self._say("Out of limits: use LVL", now)
             return
-        self._acknowledge("cleared by a new engage")
         self.levels = None
         self._pick_levels(il)
+        why = self._contract_refusal(il)
+        if why:
+            self.levels = None
+            self.log.warning("guidance: %s refused: %s", request, why)
+            self._say(why, now)
+            return
+        self._acknowledge("cleared by a new engage")
         if self._sim_inner():
             self.log.info("guidance: a simulator's inner loop: the monitors compare "
                           "the simulator with itself")

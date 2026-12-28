@@ -14,8 +14,10 @@ no protection: the guidance computer runs the same monitors in every tier.
 At engage the guidance computer holds what the inner loop declares on
 ``ILMON`` (``fixgw.inner_loop.MON``) against the tier and says what is short,
 once, on ``APMSG`` ("engage and say so", Bill's default, 2026-12-28). A
-provider that declares nothing brings nothing. The refusal of section 7.2
-("Monitor not independent") is apart from this and unchanged.
+provider that declares nothing brings nothing. Two cases are refused instead,
+in ``Guidance._contract_refusal`` and not here (Bill, 2026-12-28, AER-9300):
+an attitude-level axis on a provider without bounds and limits, or without an
+attitude of its own, unless the provider is a simulator's.
 
 - **Sim**: nothing is asked. A provider that does not declare ``SIM`` is
   said ("Sim tier: inner loop is not a simulator's").
