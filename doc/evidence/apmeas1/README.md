@@ -42,17 +42,19 @@ Loss in ft at the bottom of the pull-out, at the AC's delay for the regime (3 s 
 1 s approach and manoeuvring). "x2" is twice the loss. The *assumed* rows carry Safety and
 Compliance's verdict (below).
 
+Re-run with VSLIM1's vertical-speed limit in (fix-gateway#827): the 145 KTAS VS rows are 1 to 39 ft shallower, the provider holding the rate near 2,770 fpm where it reached 2,860 to 2,970; nothing else moved by more than 1 ft. The rows below are after VSLIM1 (before: 565 / 683 / 522 ft at 3 s and 0.25 g).
+
 | Case | Recognition claimed | at | Loss, 0.25 g | x2 | Loss, 0.5 g | x2 |
 |---|---|---|---|---|---|---|
 | ALT hold, 145 KTAS (3 s) | the release (no alert comes first) | 10.6 s | 517 | 1,034 | 450 | 900 |
 | | *assumed, refused in cruise ALT:* VSI 500 fpm off | 3.5 s | 147 | 294 | 116 | 232 |
 | | *assumed, refused in cruise ALT:* pitch 5 deg off | 4.5 s | 203 | 406 | 161 | 322 |
-| VS -500, 145 KTAS (3 s) | `AP MISTRACK`, the first alert | 12.2 s | 565 | 1,130 | 492 | 984 |
-| | the release | 15.0 s | 683 | 1,366 | 607 | 1,214 |
+| VS -500, 145 KTAS (3 s) | `AP MISTRACK`, the first alert | 12.2 s | 542 | 1,084 | 476 | 952 |
+| | the release | 15.0 s | 649 | 1,298 | 582 | 1,164 |
 | | *assumed:* VSI 500 fpm off | 3.3 s | 177 | 354 | 131 | 262 |
-| | *assumed:* pitch 5 deg off | 4.9 s | 254 | 508 | 195 | 390 |
-| VS -1,000, 145 KTAS (3 s) | `AP MISTRACK` | 12.5 s | 522 | 1,044 | 446 | 892 |
-| | *assumed:* VSI 500 fpm off | 3.2 s | 198 | 396 | 139 | 278 |
+| | *assumed:* pitch 5 deg off | 4.9 s | 253 | 506 | 195 | 390 |
+| VS -1,000, 145 KTAS (3 s) | `AP MISTRACK` | 12.5 s | 483 | 966 | 417 | 834 |
+| | *assumed:* VSI 500 fpm off | 3.2 s | 197 | 394 | 139 | 278 |
 | **Approach stand-in:** ALT at 95 KIAS, throttle 0.30 (1 s) | the release (no alert comes first) | 11.3 s | 402 | 804 | 345 | 690 |
 | | *assumed:* VSI 500 fpm off | 4.0 s | 58 | 116 | 47 | 94 |
 | | *assumed:* pitch 5 deg off | 3.7 s | 49 | 98 | 39 | 78 |
@@ -97,7 +99,7 @@ Against the limitation of APMUH1 (200 ft AGL on approach, 500 ft AGL otherwise):
 
 1. **On what the system itself says today, no use is supported.** In ALT and in LVL nothing is
    annunciated before the release. In VS, `AP MISTRACK` comes at about 12 s, 3 s before the
-   release. Counted from those, the loss is about 350 to 680 ft.
+   release. Counted from those, the loss is about 350 to 650 ft (680 before VSLIM1).
 2. **On a pilot who sees the VSI 500 fpm off, descent and the approach stand-ins are supported on
    this model; cruise ALT is not.** Approach: 58 to 82 ft at 0.25 g, so 116 to 164 ft doubled,
    under 200. Descent: 177 to 198 ft, so 354 to 396 ft doubled, under 500. Cruise ALT has no

@@ -1600,7 +1600,7 @@ nothing changed but the approach stand-ins' throttle, trimmed for each case:
 | Case, at the AC's delay | From what the system says today | From an assumed VSI 500 fpm off | From an assumed pitch 5 deg off |
 |---|---|---|---|
 | ALT hold, 145 KTAS, 3 s | 517 ft (the release; no alert first) | 147 ft, not credited in cruise | 203 ft, not credited in cruise |
-| VS -500, 145 KTAS, 3 s | 565 ft (`AP MISTRACK` at 12.2 s) | 177 ft | 254 ft |
+| VS -500, 145 KTAS, 3 s | 542 ft (`AP MISTRACK` at 12.2 s; 565 before VSLIM1's limit) | 177 ft | 253 ft |
 | ALT at 95 KIAS, as at an MDA, 1 s | 402 ft (the release; no alert first) | 58 ft | 49 ft |
 | VS -500 at 95 KIAS, as on a path, 1 s | 419 ft (`AP MISTRACK` at 12.6 s) | 82 ft | 68 ft |
 | LVL, law at -10 deg, bounds alone, 1 s | 644 ft (the release) | 322 ft from "no recovery 3 s after the press", not credited | |
