@@ -30,7 +30,10 @@ What it is:
   DRAG_C * n**2 / V**2 - g sin(gamma)``.
 
 What it is not: the altitude band (one density, the recordings' 7,200 to
-8,100 ft), wind, sideslip, a stall, a second airframe. **The throttle** is
+8,100 ft), wind, sideslip, a stall, a second airframe. A test may plant a
+vertical gust, ``gust`` (m/s, up; APMON1's turbulence): it adds its angle to
+the angle of attack, and the lift does the rest. It never moves the height
+by itself. **The throttle** is
 the recordings' 0.58 unless a test sets the stand-in's ``power`` (0 idle to
 1 full, ATTBOUND1): then the thrust runs linearly from ``IDLE_THRUST_A`` at
 idle to ``THRUST_A`` at ``THROTTLE_FIT``, and on past it. Idle is negative:
@@ -82,6 +85,7 @@ class Airframe:
         self.alt_ind = self.alt_ft - self.vs_fpm / 60.0 * ALT_LAG_S    # in step
         self.cmd = (self.pitch, self.bank / (1.0 + BANK_PAST))
         self.power = None               # the throttle, 0 to 1; None: THROTTLE_FIT
+        self.gust = 0.0                 # a planted vertical gust, m/s up
 
     @staticmethod
     def level_alpha(v, n=1.0):
@@ -106,7 +110,7 @@ class Airframe:
 
     @property
     def alpha_deg(self):
-        return self.pitch - math.degrees(self.gamma)
+        return self.pitch - math.degrees(self.gamma) + math.degrees(math.atan2(self.gust, self.v))
 
     @property
     def load(self):
