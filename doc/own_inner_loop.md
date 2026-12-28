@@ -25,8 +25,8 @@ below disagree with this one, this one holds.
   across the bus), the ALT entry clamp, step 1's slews, and the recovery's unload-roll-pull order.
   It **adds** section 4's air-data response check to the guidance computer; the core keeps its own
   (below). Their text stays here as the design those rows build from. **ATTLAW2 built them**, on
-  ATTLAW1's law rather than step 2's form, with a longer window for the response check: 3.6.4, "As
-  built".
+  ATTLAW1's law rather than step 2's form, and the response check compares VS with an inertial or
+  geometric vertical speed rather than with the pitch: 3.6.4, "As built".
 - **The core is step 3, in pitch and in roll**: a commanded attitude to a surface, its limits
   (section 4's table, the AOA limit), its recovery limits, the bumpless engage, and `ILPEFF` for
   `AP TRIM` (section 5). It reads `ILPCMD` and `ILRCMD` and offers `PATT,RATT`. The turn-rate law
