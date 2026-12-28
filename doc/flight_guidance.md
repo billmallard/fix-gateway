@@ -1501,6 +1501,39 @@ at the cost of releasing more real manoeuvres. For D5: a bust at FGCSPD's 2,000 
 100 ft with a 0.25 g pull-out, totals about 200 ft with a 1 s recognition time and about 270 ft with
 3 s (AERO), against the capture's 50 ft budget.
 
+**The same cases by AC 23-17C's count (APMEAS1, `doc/evidence/apmeas1/`).** The figures above let
+the wrong law fly until a bound releases it and then add the pilot's time. AC 23-17C counts from
+the pilot's recognition, "through a deviation of the airplane from the intended flight path,
+abnormal control movements, or by a reliable failure warning system", plus 3 s in climb, cruise and
+descent or 1 s in manoeuvring and approach, and makes the loss the basis of the minimum approach
+altitude. It sets no obstacle-clearance line; its one height rule, for coupled ILS approaches, is
+Figure 1's continuation (the wheels above a line "sloping upward at 29:1 from a point 15 feet above
+the runway threshold"), which takes over when `APR`/`GP` exists. Re-counted on the same model, with
+nothing changed but the approach stand-ins' throttle, trimmed for each case:
+
+| Case, at the AC's delay | From what the system says today | From an assumed VSI 500 fpm off | From an assumed pitch 5 deg off |
+|---|---|---|---|
+| ALT hold, 145 KTAS, 3 s | 517 ft (the release; no alert first) | 147 ft, not credited in cruise | 203 ft, not credited in cruise |
+| VS -500, 145 KTAS, 3 s | 565 ft (`AP MISTRACK` at 12.2 s) | 177 ft | 254 ft |
+| ALT at 95 KIAS, as at an MDA, 1 s | 402 ft (the release; no alert first) | 58 ft | 49 ft |
+| VS -500 at 95 KIAS, as on a path, 1 s | 419 ft (`AP MISTRACK` at 12.6 s) | 82 ft | 68 ft |
+| LVL, law at -10 deg, bounds alone, 1 s | 644 ft (the release) | 322 ft from "no recovery 3 s after the press", not credited | |
+
+At a 0.25 g pull-out; the 0.5 g figures (AC 25.1329-1C para 100b(5)(b)) are in the evidence. Read
+against APMUH1's limitation, 200 ft AGL on approach and 500 ft AGL otherwise, with twice the loss
+(AC 25.1329-1C para 101b(4)(d)4(bb), for a system "not failure protected (that is, not
+fail-passive)", a transport rule taken for scale): **nothing is supported on what the system
+annunciates today**, and **on a pilot who sees the VSI 500 fpm off, 116 to 164 ft on approach and
+354 to 396 ft in descent are supported; nothing in cruise ALT**. Safety and Compliance credits that
+recognition in descent and, for the method only, on the approach stand-ins (AC 25.1329-1C para
+100b(3)(c)), and refuses it in cruise ALT, where the method credits an altitude alerter and ALT has
+none, and in LVL. Descent does not hold at 5 deg of pitch (508 ft). What is short is the warning: a
+caution 3 to 4 s in would be the AC's "reliable failure warning" and would put those losses on a
+measurement, provided its own failure is covered (AC 23-17C para 3b(4)), it is measured against
+the wrong law most critical for it, and it sounds on approach; in cruise ALT it must be a rate or
+trend caution. LVL is not supported low on any row. The approach rows are the stand-in at 95 KIAS on
+a trimmed throttle, with no flaps and at the fit's 8,000 ft.
+
 **Safety and Compliance's verdict** (AER-9203, at fix-gateway#805 `c46da8f9`): pass for the
 gateway-hosted providers, no number moved, because nothing here flies an aircraft. Its sensitivity
 runs on the same model: a 7 s rate time takes the VS and LVL cases 100 to 140 ft shallower, and a
@@ -1513,9 +1546,9 @@ couples in an aircraft**, for D5 and Bill:
 - **C1.** The LVL row is in this residual (above). D5 also weighs whether LVL releases at all on a
   bound trip, or falls back to a provider-held wings-level, constant-pitch hold, the protection the
   provider's own law gave LVL at target level.
-- **C2.** No attitude-level vertical coupling where the residual exceeds the segment's obstacle
-  clearance (ALT at an MDA or step-down fix, LVL low), unless D5 brings the measured residual for
-  that use under it. Candidates: the provider flies the vertical at target level on an approach;
+- **C2.** No attitude-level vertical coupling where twice the loss, counted from a credited
+  recognition, exceeds APMUH1's limitation for that use (ALT at an MDA or step-down fix, LVL low),
+  unless D5 brings the measured loss under it. Candidates: the provider flies the vertical at target level on an approach;
   or the rate time is armed from the target change, as the altitude bound is, and then shortened
   (it shortens VS, and makes LVL later, so LVL needs C1's answer).
 - **C3.** The air-data check's flap case: flap extension in ALT lowers the nose at a near-constant
