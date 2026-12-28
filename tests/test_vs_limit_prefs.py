@@ -29,6 +29,23 @@ def said(caplog, level):
     return [r.getMessage() for r in caplog.records if r.levelno == level]
 
 
+class Lines:
+    """A log that keeps what it is told, by level. ``resolve_vs_limits``
+    takes its log as an argument, so these tests read its lines from here,
+    not from ``caplog``. On CI, late in a full xdist run, ``caplog`` lost
+    some of its records mid-call (AER-9307): the checks for a line failed,
+    and a check for no warning would have passed on nothing."""
+
+    def __init__(self):
+        self.lines = {logging.INFO: [], logging.WARNING: []}
+
+    def info(self, msg):
+        self.lines[logging.INFO].append(msg)
+
+    def warning(self, msg):
+        self.lines[logging.WARNING].append(msg)
+
+
 @pytest.mark.parametrize("prefs, limits, line", [
     ({"ap_max_descent_fpm": 2200, "ap_max_climb_fpm": 1200}, (-2200, 1200),
      "who: VS limits 2,200 fpm down (profile), 1,200 fpm up (profile)"),
@@ -47,11 +64,10 @@ def said(caplog, level):
     ({"ap_max_descent_fpm": "2200", "ap_max_climb_fpm": 1250.5}, (-2200, 1250.5),
      "who: VS limits 2,200 fpm down (profile), 1,250.5 fpm up (profile)"),
 ])
-def test_the_limits_in_effect_and_the_line_that_reports_them(caplog, prefs, limits, line):
-    caplog.set_level(logging.INFO, logger=LOG.name)
-    assert resolve_vs_limits(prefs, LOG, "who") == limits
-    assert said(caplog, logging.INFO) == [line]
-    assert said(caplog, logging.WARNING) == []
+def test_the_limits_in_effect_and_the_line_that_reports_them(prefs, limits, line):
+    log = Lines()
+    assert resolve_vs_limits(prefs, log, "who") == limits
+    assert log.lines == {logging.INFO: [line], logging.WARNING: []}
 
 
 @pytest.mark.parametrize("name, raw", [
@@ -71,26 +87,28 @@ def test_the_limits_in_effect_and_the_line_that_reports_them(caplog, prefs, limi
     ("ap_max_climb_fpm", "1,200"),
     ("ap_max_climb_fpm", {"fpm": 1200}),
 ])
-def test_a_value_it_will_not_take_is_the_default_with_a_warning(caplog, name, raw):
-    caplog.set_level(logging.INFO, logger=LOG.name)
+def test_a_value_it_will_not_take_is_the_default_with_a_warning(name, raw):
+    log = Lines()
     other = "ap_max_climb_fpm" if name == "ap_max_descent_fpm" else "ap_max_descent_fpm"
     good = 1000 if other == "ap_max_climb_fpm" else 2200
-    down, up = resolve_vs_limits({name: raw, other: good}, LOG, "who")
+    down, up = resolve_vs_limits({name: raw, other: good}, log, "who")
     if name == "ap_max_descent_fpm":
         assert (down, up) == (-2500, 1000)
     else:
         assert (down, up) == (-2200, 4000)
-    warned = said(caplog, logging.WARNING)
+    warned = log.lines[logging.WARNING]
     assert len(warned) == 1 and warned[0].startswith("who: preference %s %r" % (name, raw))
-    assert said(caplog, logging.INFO)[0].count("(default)") == 1
+    assert len(log.lines[logging.INFO]) == 1
+    assert log.lines[logging.INFO][0].count("(default)") == 1
 
 
 @pytest.mark.parametrize("raw", [None, "", "  "])
-def test_a_blank_value_is_unset_and_not_warned(caplog, raw):
-    caplog.set_level(logging.INFO, logger=LOG.name)
+def test_a_blank_value_is_unset_and_not_warned(raw):
+    log = Lines()
     assert resolve_vs_limits({"ap_max_descent_fpm": raw, "ap_max_climb_fpm": raw},
-                             LOG, "who") == inner_loop.VS_LIMITS
-    assert said(caplog, logging.WARNING) == []
+                             log, "who") == inner_loop.VS_LIMITS
+    assert log.lines[logging.WARNING] == []
+    assert len(log.lines[logging.INFO]) == 1
 
 
 def test_no_file_ever_widens_a_limit_past_vslim1s_defaults():
