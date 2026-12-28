@@ -29,7 +29,8 @@ both write attitude (see [[Configuration]]). The plugin refuses to start while
 | `recv` | `{}` | Data Output rows to keys |
 | `datarefs` | `{}` | named datarefs to keys |
 | `dataref_hz` | `10` | dataref update rate requested |
-| `rref_resubscribe` | `5.0` s | how often the dataref requests and the `dataref_writes` values are resent, so they survive an X-Plane restart |
+| `rref_resubscribe` | `5.0` s | how often the dataref requests, the RPOS request and the `dataref_writes` values are resent, so they survive an X-Plane restart |
+| `rpos_hz` | `0` (off; `0` in the shipped file) | position from X-Plane's RPOS message in double precision, at this rate in Hz, below |
 | `dataref_writes` | `{}` | keys written back to datarefs |
 | `send`, `send_interval` | `{}`, `0.1` s | keys sent as Data rows (commented out in the shipped file) |
 | `tank_unusable` | off (the aircraft profile, `~/makerplane/pyefis/config/aircraft_profile.json`, in the shipped file) | X-Plane reports a tank's whole contents; with this set, each tank's unusable fuel from the profile comes off before `FUELQn` is written, so `FUELQn` reads usable fuel (never below 0). A tank the profile gives no unusable fuel, or no file there, is written unchanged. `true` is the default path |
@@ -40,6 +41,7 @@ both write attitude (see [[Configuration]]). The plugin refuses to start while
 | `xpdr` | off (`enabled: false` in the shipped file) | X-Plane as the transponder, below |
 | `audio` | off unless `preferences.yaml.custom` has `audio_mixer: xplane` | X-Plane as the audio panel's mixer, below |
 | `crossfill` | off (`enabled: false` in the shipped file) | the loaded flight plan sent to X-Plane's navigator, below |
+| `trim` | on unless the block says `enabled: false` (`enabled: true` in the shipped file) | X-Plane's trim positions, below |
 
 ## Data Output rows (`recv`)
 
@@ -48,12 +50,20 @@ file, laid out for X-Plane 12:
 
 ```yaml
 recv:
-  3:  [IAS, _, TAS, GS, _, _, _, _]
+  3:  [IAS, _, TAS, GPS1GS, _, _, _, _]
   17: [PITCH, ROLL, _, _, HEAD, MAGVAR, _, _]
-  20: [LAT, LONG, _, AGL, _, _, _, _]
+  20: [GPS1LAT, GPS1LONG, _, AGL, _, _, _, _]
 ```
 
-It also maps rows 4 (`VS`, `ALAT`) and 18 (`AOA`, `TRACK`, `VPATH`).
+It also maps rows 4 (`VS`, `ALAT`) and 18 (`AOA`, `GPS1TRACK`, `VPATH`).
+The sim's position, height, ground speed and track go to position slot 1
+(`GPS1LAT` and the rest), and compute's position select copies one slot into
+`LAT`, `LONG`, `TALT`, `GS` and `TRACK` (see [[Architecture]] → *The compute
+plugin*). Naming `GPS2` keys instead puts the sim in slot 2. A row or dataref
+that still names `LAT` or another canonical position key, as a file edited
+before the slots existed does, is written to slot 1, with one warning. If another
+source already holds the slot, the plugin logs an error and writes no
+position to it.
 Row 20's MSL slot is not mapped: it is true altitude, whatever the altimeter
 setting. `ALT` comes from a named dataref instead, below. So does `ROT`, from
 `sim/flightmodel/position/R` in deg/s: row 16's rates are labelled rad/s, and a
@@ -89,10 +99,10 @@ TO/FROM and tuned navaid type (`NAV1TYPE`/`NAV2TYPE`: 1 VOR, 2 localizer, 0
 anything else), the VOR bearings, `ALT`, the indicated altitude, from
 `sim/cockpit2/gauges/indicators/altitude_ft_pilot` (at the pilot-side baro
 setting, which the autopilot block keeps in step with `BARO`, so the altimeter
-setting moves the tape), and `TALT`, the MSL height, from
-`sim/flightmodel/position/elevation`. A config that maps `LAT` but nothing to
-`TALT`, such as one copied from an older release, gets that subscription added
-by the plugin, which logs that it did. The OBS courses (`NAV1CRS`, `NAV2CRS`)
+setting moves the tape), and `GPS1TALT`, the MSL height, from
+`sim/flightmodel/position/elevation`. A config that maps a slot's `LAT` but
+nothing to its `TALT`, such as one copied from an older release, gets that
+subscription added by the plugin, which logs that it did. The OBS courses (`NAV1CRS`, `NAV2CRS`)
 and `HEADBUG` are not read here: the autopilot block keeps them in step with
 the sim. With that block off, add them back here as plain reads, one way only.
 
@@ -103,6 +113,28 @@ It also maps engine 1's gauges: `TACH1`, `MAP1`, `OILP1`, `OILT1`, `CHT11` to
 shipped `OILT1` row converts degF to degC, because X-Plane's oil temperature
 dataref is in the aircraft's own unit and the SR22's is degF. For an aircraft
 whose oil temperature is in degC, use the plain dataref.
+
+## Position in double precision (`rpos_hz`)
+
+Row 20 and the datarefs carry latitude and longitude as 32-bit floats, which
+in the contiguous US moves the position on a grid of about 0.42 m north-south
+and 0.7 m east-west. With `rpos_hz` above 0, the plugin requests X-Plane's
+`RPOS` message at that rate and writes `GPS1LAT`, `GPS1LONG` and `GPS1TALT`
+(feet, from metres) from its double-precision fields.
+
+- Row 20's latitude and longitude slots and the `GPS1TALT` dataref are then
+  not read; one warning at start names them. `GPS1GS` and `GPS1TRACK` stay on
+  rows 3 and 18.
+- The request is resent every `rref_resubscribe` seconds, and at once when
+  X-Plane is heard again after a silence. When the plugin stops it sends rate
+  0, which stops the stream.
+- RPOS is requested only while the plugin holds position slot 1.
+- **One gateway per X-Plane.** X-Plane keeps one RPOS stream: the latest
+  request takes it, and a rate-0 request from anyone stops it. Two gateways
+  with `rpos_hz` set on one sim take position from each other. When RPOS
+  stops for 2 s while X-Plane still sends its other data, the plugin logs a
+  warning once, and again when it is back. The shipped file leaves it off; set
+  it only in the gateway that feeds the display.
 
 ## Writing back (`dataref_writes`)
 
@@ -125,18 +157,25 @@ it. An edited `xplane.yaml` that still names the retired `XPHSISRC` sends
 
 There is no setting for this. While `GPSSRC` is 0, the plugin sets X-Plane's
 `sim/operation/override/override_gps` and writes the [[Flight Plan Engine]]'s
-`FPLCRS` and `FPLCDI` into X-Plane's GPS course and deviation, so the sim's
-autopilot in NAV on GPS flies the panel's needle. It is a course and a
-deviation only: no roll steering.
+`FPLCRS`, `FPLCDI` and `FPLTF` into X-Plane's GPS course, deviation and
+TO/FROM, so the sim's autopilot in NAV on GPS flies the panel's needle. It is
+a course and a deviation only: no roll steering. An `FPLTF` that is old, bad
+or failed is written as TO, so an armed NAV can still capture.
 
 - X-Plane gets its own navigator back when `GPSSRC` goes to 1, when
   `FPLCRS` or `FPLCDI` is old, bad or failed, when no leg is active
-  (`FPLSTATE` 0), and when the plugin stops. The release is resent for 1 s.
+  (`FPLSTATE` 0), and when the plugin stops. The release is resent for 1 s,
+  and is also sent for 1 s when the plugin starts, so a flag an earlier run
+  left set is cleared.
 - While X-Plane is steered, its GPS datarefs read back an echo. So the keys
   read from them (`EXTCRS`, `EXTCDI`, `EXTTF` and the rest) are held `old`
   and not written, until 1 s after the release.
-- If the gateway dies while steering, X-Plane flies the last needle written
-  until a restarted gateway, or an X-Plane restart, clears it.
+- If the gateway dies while steering, the in-sim plugin
+  [xplane-fpl-bridge](https://github.com/billmallard/xplane-fpl-bridge) 0.2.0
+  or later clears the flag when the crossfill link that said it was steering
+  goes quiet (below). With crossfill off, `XFILL` 0 or an older in-sim plugin,
+  X-Plane flies the last needle written until a restarted gateway, or an
+  X-Plane restart, clears it.
 
 ## Autopilot (`autopilot`)
 
@@ -180,6 +219,19 @@ keys: `APENG`, `FDENG`, `YDENG`, the lateral and vertical modes (`APLAT`,
   (`database/autopilot.yaml`).
 - `raw_log: <path>` appends every change of its datarefs to a file, as JSON
   lines.
+- `commands: false` (default `true`) keeps only the settings above in step
+  and does nothing else: it reads no `APCMD`, presses no autopilot command
+  and writes no `AP*` or `FD*` key, so another autopilot source (the
+  `guidance` plugin, [[Plugins]]) can hold the autopilot keys. `VSSEL` and
+  `IASSEL` then go only from the bus to the sim, which is set back to the
+  bus's value if its dial moves by itself.
+
+When X-Plane is not the autopilot source (this block off, or
+`commands: false`) and another source reports the autopilot engaged
+(`APENG`), the plugin presses X-Plane's `servos_fdir_off` whenever X-Plane's
+own servos or flight director read on, once a second until they read off,
+so the two autopilots never fly at once. It presses nothing while
+`xplane_inner` uses X-Plane's servos as the inner loop.
 
 The key contract is in
 [`doc/autopilot_keys.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/autopilot_keys.md).
@@ -297,6 +349,22 @@ do not add transponder rows to `datarefs:` or `dataref_writes:`.
   refused with a warning.
 - The bus shows what the sim reports. A code or mode with a request on its
   way keeps its value until the sim shows it, or for 2 s.
+
+## Trim positions (`trim`)
+
+```yaml
+trim:
+  enabled: true            # on without the block; false turns it off
+```
+
+The plugin writes the trim positions from X-Plane's `elevator_trim`,
+`aileron_trim` and `rudder_trim` datarefs: `TRIMP` (+ nose up), `TRIMR`
+(+ right wing down) and `TRIMY` (+ nose right), each the sim's ratio times
+100, so 100 and -100 are the stops and 0 is neutral. The keys are held `old`
+until X-Plane first answers and whenever it has been silent for 1 s, and a
+value that is not a number is written `fail`. While a `mavlink` plugin
+without `inner_loop` is loaded it writes these keys itself, and this adapter
+writes nothing, said once in the log. Do not add trim rows to `datarefs:`.
 
 ## Audio panel mixer (`audio`)
 

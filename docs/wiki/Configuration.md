@@ -182,7 +182,8 @@ to the shipped files still reach you.
 ## Runtime state vs. configuration
 
 Most values are *sensed* (written by a source every cycle). A few are *pilot
-selections* — e.g. `NAVSRC` (the EFIS nav-source selector). Those aren't sensed,
+selections* — e.g. `NAVSRC` (the EFIS nav-source selector) or `POSSRC` (the
+position source, automatic or a pinned slot). Those aren't sensed,
 so left alone they reset to their `init_data` default on every start. The
 `state_persist` plugin (on in the shipped config; `STATE_PERSIST: false` turns it off) remembers the last value of
 selected keys across restarts, so a selection survives a reboot:
@@ -194,6 +195,7 @@ state_persist:
   keys:              # keys whose last value should persist
     - NAVSRC
     - GPSSRC
+    - POSSRC
     - MAPDCLTR         # ...and the other moving-map keys, then XFILL and PITCHSET
   # state_file: "{CONFIG}/persist_state.json"   # optional; default shown
   # restore_delay: 2.0                           # seconds after start

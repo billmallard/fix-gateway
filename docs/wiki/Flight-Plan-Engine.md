@@ -29,6 +29,7 @@ Plugin reference:
 | `restore_delay` | `2.0` s | delay before the saved plan is restored at start |
 | `rate_hz` | `5` | cap on position-driven guidance updates; `0` or less means no cap |
 | `turn_bank_deg` | `15.0` | bank angle that sizes fly-by turns |
+| `roll_rate_dps` | the top-level preference `roll_rate_dps`, else `5` | roll-in rate, deg/s, that a fly-by turn's start leads by (see *Fly-by turns*); `0` is no lead. Set it as the preference, which the `guidance` plugin reads too; a value here wins and is logged when it differs |
 | `turn_rate_deg_s` | `3.0` | turn rate for hold turns (capped at 25 deg of bank) |
 | `terminal_nm` | `30` | ENR/TERM boundary: distance from the departure or destination airport, and the approach arming distance to the MAP |
 | `approach_ramp_nm` | `2.0` | the CDI scale ramps from 1.0 to 0.3 nm over this distance before the FAF |
@@ -37,6 +38,10 @@ Plugin reference:
 | `stand_in_key` | `GPS_ACCURACY_HORIZ` | horizontal accuracy key, in feet, checked against the HAL while no protection level has been written; `""` turns it off |
 | `hal_nm` | `{enr: 2.0, term: 1.0, lnav: 0.3}` | horizontal alert limit per phase |
 | `altitude_key` | `ALT` | altitude, in feet, that ends CA, FA and HA legs; `""` means those legs never end |
+| `vertical_levels` | `[LNAV/VNAV, LNAV+V]` | the vertical levels the engine may offer (see *Vertical guidance*); `[]` is lateral only |
+| `vertical_altitude_key` | `TALT` | geometric MSL altitude, in feet, the vertical path is measured against |
+| `vpl_key` | `GPS_PROTECTION_VERT` | vertical protection level key, in feet |
+| `procedures_pack` | `""`: `<data root>/procedures/current/procedures.sqlite` | makerplane-data procedures pack the coded vertical path is read from |
 | `raim` | see below | RAIM prediction: `pack` (default the updater's `<data root>/gnss/current/gnss.json`), `window_min` (`15`, either side of the ETA), `max_age_days` (`90`), `plan_speed_kt` (`120`, used below 30 kt of groundspeed), `mask_deg` (`5.0`), `baro` (`false`) |
 
 ## The route
@@ -173,8 +178,11 @@ At a fly-by waypoint the engine starts the turn early, so the aircraft rolls out
 on the next leg instead of overshooting it.
 
 - Turn radius `R = GS² / (g · tan(turn_bank_deg))`.
-- Turn starts `d = R · tan(Δ/2)` before the fix, where Δ is the course change,
-  capped at 5 nm.
+- The arc starts `d = R · tan(Δ/2)` before the fix, where Δ is the course
+  change, capped at 5 nm.
+- The turn starts earlier by the roll-in lead, `GS · turn_bank_deg /
+  (2 · roll_rate_dps)` (0.054 nm at 130 kt, 15 deg and 5 deg/s), never more
+  than `d`; until the arc starts the cross-track is still the leg's.
 - From the turn start, the desired track and cross-track come from the arc
   joining the two legs, and switch to the next leg at the end of the arc.
 
@@ -230,6 +238,33 @@ the gate uses the accuracy stand-in, `GPS_ACCURACY_HORIZ`. When that is
 missing, stale or turned off too, `FPLINTEG` stays true and `FPLMSG` reads
 `NO INTEGRITY DATA` once per activation. The X-Plane plugin writes neither.
 
+## Vertical guidance
+
+On an approach the engine writes an approach service level, and at LNAV/VNAV
+or LNAV+V a vertical deviation from the approach's coded vertical angle, read
+from the procedures pack (`procedures_pack`).
+
+- `FPLAPRLVL` is `LNAV` on an RNAV (GPS) approach. It is `LNAV/VNAV` where the
+  approach authorizes it and the vertical protection level (`vpl_key`) is
+  within 50 m, or else `LNAV+V`, advisory, on the coded path. Either needs a
+  protection level that has been written and is good, lateral integrity, a
+  3-D fix and a good `vertical_altitude_key`, and a level in
+  `vertical_levels`. While the approach is armed it shows the best level
+  available; it is latched when the approach goes active and held until the
+  missed approach or a reload. **No shipped plugin writes
+  `GPS_PROTECTION_VERT`, so as shipped an RNAV approach reads `LNAV` and has
+  no glidepath.**
+- At a vertical level `FPLVMODE` is `GP`, and `FPLVDEV` is the altitude above
+  the path. `FPLVDEVFS`, the deviation at full scale, is +/-0.25 x the
+  glidepath angle about the glidepath intercept point, clamped between 148 ft
+  and 492 ft. `FPLGSI` = `-FPLVDEV / FPLVDEVFS`, clamped to -1..+1.
+- After activation a lost input never drops the level: `FPLVFLGC` names the
+  cause (1 no 3-D fix, 2 lateral integrity lost, 3 no VPL, 4 VPL over the
+  alert limit, 5 altitude input lost, 6 other) and `FPLVDEVV` and `FPLGSV` go
+  to 0.
+
+Details: [`doc/vertical_guidance_keys.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/vertical_guidance_keys.md).
+
 ## RAIM prediction
 
 The engine predicts whether GPS fault detection (RAIM) will be available,
@@ -268,6 +303,8 @@ the answer is "no data", never "available". Details:
 | `FPLHOLDSLOT`, `FPLHOLDENT`, `FPLHOLDCOMMIT` | the next hold's slot and its entry (`DIRECT`/`TEARDROP`/`PARALLEL`), predicted before the fix, committed (true) once flown |
 | `FPLMSG`, `FPLCMDACK`, `FPLLDSEQ` | messages, command acknowledgement, loaded route number |
 | `RAIMPRED`, `RAIMPREDID`, `RAIMPREDT`, `RAIMPREDOUT` | the requested RAIM prediction (0 none, 1 computing, 2 available, 3 unavailable, 4 no data), its waypoint and time, and its first outage |
+| `FPLAPRLVL`, `FPLVMODE`, `FPLVDEV`, `FPLVDEVFS`, `FPLVDEVV`, `FPLVFLGC` | approach service level, vertical mode, vertical deviation (ft, positive above the path), its full scale, its validity and the vertical flag cause (see *Vertical guidance*) |
+| `FPLGSI`, `FPLGSV` | the internal plan's glidepath deviation (-1..+1, positive below) and its validity, for the `GPSSRC` select |
 | `RAIMAUTO`, `RAIMDATAAGE` | the automatic RAIM prediction for the plan, and the age of the almanac it uses in days (failed with no pack) |
 
 ## Internal plan or external navigator
@@ -282,16 +319,17 @@ the X-Plane GPS on the bench). The shipped `compute` config selects:
 | `GPSCDI` | `FPLCDI` | `EXTCDI` |
 | `GPSTF` | `FPLTF` | `EXTTF` |
 | `XTRACK` | `FPLXTK` | `EXTXTK` |
-| `GPSGSI` | 0 (no glidepath) | `EXTGSI` |
-| `GPSGSV` | 0 (no glidepath) | `EXTGSV` (`EXTGSF` inverted) |
+| `GPSGSI` | `FPLGSI` | `EXTGSI` |
+| `GPSGSV` | `FPLGSV` | `EXTGSV` (`EXTGSF` inverted) |
 
 An external navigator has no active leg while its TO/FROM is off: with
 `GPSSRC` = 1, `GPSCRS`, `GPSCDI` and `XTRACK` are failed while `EXTTF` is 0
 or failed.
 
 `NAVSRC` = 2 then routes the GPS keys into `COURSE`, `CDI`, `TOFROM`, `GSI`
-and `GSV`, which the HSI reads. The internal plan has no vertical guidance, so
-with `GPSSRC` = 0 the HSI shows no glidepath. `GPSBRG`, the GPS bearing pointer, always points at the internal
+and `GSV`, which the HSI reads. With `GPSSRC` = 0 the HSI shows a glidepath
+only while the engine flies an approach at LNAV/VNAV or LNAV+V (see *Vertical
+guidance*); otherwise `FPLGSV` is 0 and it shows none. `GPSBRG`, the GPS bearing pointer, always points at the internal
 plan's `WPLAT`/`WPLON`. `state_persist` saves `GPSSRC` across restarts.
 
 ## Persistence

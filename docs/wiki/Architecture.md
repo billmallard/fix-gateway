@@ -71,7 +71,9 @@ When you genuinely need more than one source for a value, give each source its
 own key and choose between them with a `compute` **`select`**, driven by a
 selector key — the way `NAVSRC` picks NAV1, NAV2 or GPS (section 4). The chosen
 value lands in one canonical key with its source's quality flags.
-Deliberate selection, not accidental collision.
+Deliberate selection, not accidental collision. Position and traffic are
+wired this way in the shipped config: each source writes its own numbered
+slot, and a select copies one slot into the canonical keys (section 4).
 
 The pilot settings (`ALTSEL`, `VSSEL`, `IASSEL`, `HEADBUG`, `NAV1CRS`,
 `NAV2CRS`, `BARO`) are the one exception: the panel and an external device may
@@ -117,12 +119,29 @@ changes. Examples in use:
   on `GPSSRC` picks the GPS source itself — see **[[Flight Plan Engine]]**.
   A `select` may list a `valid:` key per source: while that source is
   selected and its key reads 0 or is failed, the output fails;
+- `select` with a `group:` — copies one whole source slot, values and flags,
+  into a block of canonical keys. The **position select** copies slot 1, 2
+  or 3 (`GPS1LAT`…, each position source writing the slot its
+  `position_slot` names) into `LAT`, `LONG`, `TALT`, `GS`, `TRACK` and the
+  `GPS_*` quality keys, so a fix always comes from one receiver. `POSSRC`
+  1-3 pins a slot; 0, the default, is automatic: the first healthy slot in
+  `priority` order (1, 2, 3), healthy while its `LAT` and `LONG` are good and
+  any fix type it writes is 2-D or better, moving off an unhealthy slot at
+  once and back to a better one only after it has stayed healthy for
+  `settle` (10 s). `POSUSED` is the slot in use; CAS raises GPS SOURCE
+  CHANGED, an advisory, on each change, and `state_persist` keeps `POSSRC`.
+  The **traffic select** does the same for the `TFC` block, from slot
+  `TFS1` (a receiver: `stratux` or `demo`) and `TFS2` (`tfcnet`), on
+  `TFCSEL` and `TFCUSED`; a slot is live while its `COUNT` is good, and the
+  two sources are never merged. Reference:
+  [`doc/position_source.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/position_source.md);
 - `wind_triangle` — `WINDSPD`/`WINDDIR` from `GS` along `TRACKM` less `TAS`
   along `HEAD`, then `wind_components` resolves `HWIND`/`XWIND` against
   `HEAD`. A `gate:` sets limits on other keys; the shipped one closes on
   `ROLL` over 10 deg, `ALAT` over 0.05 g (smoothed 2 s), `TAS` under 40 kt or
   `GS` under 10 kt. While it is closed the wind holds its last good value,
   flagged `bad`, and stays `bad` for `settle` (5 s) after it opens;
+  `WINDHELD` is true while the held wind is the one published;
 - `xpdr_special` — `XPDRSPECIAL` from `XPDRCODE`: 0 none, 1 7500, 2
   7600-7677, 3 7700-7776, 4 7777, with the code's flags.
 
