@@ -579,10 +579,13 @@ def test_only_sdr_vor_names_a_supplemental_slot_key():
     # connection config but sdr_vor's names them. The database definition,
     # compute's select and the key writer register's record of that select
     # (a design record the gateway never loads) are the only other mentions.
+    # The select's output, NAVSUPP, is for readers (the HSI, and the guidance
+    # computer's notice at a NAV press, VORNAV1: Bill, AER-6245), so it is not
+    # a slot key and is not matched here.
     import pathlib
     import re
 
-    pattern = re.compile(r"NAV\S{0,6}SUPP|\"supp\"")
+    pattern = re.compile(r"NAV(?!SUPP)\S{1,6}SUPP|\"supp\"")
     allowed = {
         "src/fixgw/plugins/sdr_vor/__init__.py",
         "src/fixgw/config/connections/sdr_vor.yaml",
