@@ -1338,7 +1338,13 @@ only on an axis the provider flies at attitude level.
    - *Rate.* The vertical speed more than 1,000 fpm from what the held `VS` target asks for 10 s:
      "Rate far from target". What it asks is its rate, or less within reach of its limit
      (`|limit - h| / 5 s`, `doc/own_inner_loop.md` step 1), so levelling at the limit is not a
-     rate error. It closes the case of a `VS` toward a distant `ALTSEL`.
+     rate error. It closes the case of a `VS` toward a distant `ALTSEL`. **The 10 s does not run
+     while the error closes at 100 fpm/s (0.05 g) or faster**, and what the target asks is no more
+     than the pitch limits can fly at the provider's TAS. Once ATTLAW2 lifted `rate_to_fly`'s 1,000
+     fpm cap, VS 0 to 4,000 at 110 KTAS (21 s at the law's 0.1 g, about 2,950 fpm at +15 deg) was
+     released after 10 s while the law flew it correctly. Timing from the target's change instead
+     (Safety's C2 candidate) fixed that but released a wrong law in LVL 2.6 s later and 120 ft
+     deeper, so a rate that stays off or goes further off is timed from its first second.
    - *Lateral.* Banked more than 5 deg away from the held `HDG` or `TRK` target for 5 s, with the
      error from it grown by more than 10 deg over those 5 s: "Turning away from target". The
      heading judges `HDG` and the track `TRK`, both against the target as it is now, so a target
@@ -1374,12 +1380,14 @@ only on an axis the provider flies at attitude level.
      measurement.
    - *Air data.* The bounds use the provider's own altitude and vertical speed (X-Plane's: the
      pilot's altimeter and VSI, `altitude_ft_pilot` and `vvi_fpm_pilot`, on its own subscription),
-     with its own air-data response check: **pitch moved more than 3 deg and the vertical speed,
-     either way, less than half of `TAS sin(d theta)` within 5 s is "Air data lost"**. Either way,
-     because from a pull or a push the rate goes on the old way for a while, and it counts the
-     rate's largest move since the reference, because it may be back where it was by the time the
-     pitch has moved (the 1.6 g LVL case). A frozen static port flagged valid would otherwise
-     freeze the bound with the law; ATTSIM1 flies that case to the release. The GPS vertical
+     with its own air-data check, **the same check the guidance computer runs beside it**
+     (`monitor.AirData`, ATTLAW2): the provider's VS against a vertical speed no air pressure moves
+     (X-Plane's inertial `local_vy`; a stand-in's model rate), the two changes over 5 to 15 s
+     disagreeing by more than 300 fpm for 1 s being "Air data lost". It replaced the first build's
+     pitch-against-VS form, which ATTLAW2's tests showed trips as the angle of attack changes (a
+     nose-high LVL as the speed built, released 8 s in) and which S&C and AERO had already
+     rejected for the guidance computer's check on #801. A frozen static port flagged valid would
+     otherwise freeze the bound with the law; ATTSIM1 flies that case to the release. The GPS vertical
      cross-check (`doc/own_inner_loop.md` section 4) is for a provider with a GPS of its own, so
      none of the gateway-hosted ones has it. How independent that altitude is of the bus `ALT`
      differs: X-Plane's is the same program's; ArduPlane's is its own barometer, through the
@@ -1394,10 +1402,16 @@ only on an axis the provider flies at attitude level.
    past 1 g while the bank is over 30 deg, so the guidance computer's unload at a steep bank is
    not fought. As built, each is a pitch rate on the command, `q = dn g / TAS` (the Euler rate,
    so it bounds the vertical acceleration `h'' = V theta'`, in the same unit as the guidance
-   computer's `ARREST_ACCEL_G` at any bank; about 1.5 deg/s at 0.2 g and 145 KTAS), so a step in the command is slewed, a wrong
-   command moves the airplane no faster than a normal manoeuvre, and the monitors have time. From
-   an attitude outside the limits the command starts at the attitude and moves toward them at
-   the recovery's rate, never held at the limit on the way. X-Plane's provider applies the same
+   computer's `ARREST_ACCEL_G` at any bank; about 1.5 deg/s at 0.2 g and 145 KTAS), so a step in
+   the command is slewed, a wrong command moves the airplane no faster than a normal manoeuvre,
+   and the monitors have time. **The command may lead the slew by 1.5 deg**: the law's own lead
+   steps its command about 1 deg when a rate change starts, and ATTLAW2's anti-windup read a pure
+   slew's lag as a clip. **The recovery's rates are held past its exit until the command has
+   caught up**, as the guidance computer holds its own recovery slew: dropping to 0.2 g mid-slew
+   clipped the law, and its anti-windup stepped the command 2.7 deg at a time. Both keep 3.6.4's
+   rule that the provider's limits enclose the law's shaping. From an attitude outside the limits
+   the command starts at the attitude and moves toward them at the recovery's rate, never held
+   at the limit on the way. X-Plane's provider applies the same
    limits to what it writes. **Clips:** each is logged; a command outside a limit (bank, pitch) is
    also said on `ILMSG`. A rate clip is only logged: until ATTLAW2 moves the guidance computer's
    own shaping inside these limits (3.6.4), a normal arrest can touch them. **The guidance
@@ -1441,13 +1455,17 @@ a 0.25 g pull-out from the rate reached. **Both are worse than the estimates fro
 fix-gateway#777**, mostly because the airplane's pitch lags the command (2.1 s on X-Plane's SR22),
 which the estimates left out.
 
-- **From ALT hold at 145 KTAS and 8,000 ft**, the altitude bound lets go after **11.6 s**, 206 ft
-  below, descending at about 2,650 fpm (155 KIAS, -9.7 deg). The loss is **about 420 ft with 1 s of
+These are after ATTLAW2 merged. Before it, at `c46da8f9`, ALT released at 11.6 s and VS at 16.1 s.
+The slew's 1.5 deg step lets the wrong law start about a second sooner, so each bound trips about a
+second earlier, and the losses changed by under 10 ft.
+
+- **From ALT hold at 145 KTAS and 8,000 ft**, the altitude bound lets go after **10.6 s**, 205 ft
+  below, descending at about 2,650 fpm (154 KIAS, -9.7 deg). The loss is **about 420 ft with 1 s of
   recognition and 520 ft with 3 s** (estimated 8 s, 350 ft and 440 ft), ending in an out-of-trim
   release (AP-10). The first caution is the hold row's, at 200 ft for 5 s.
 - **In VS toward a distant `ALTSEL`** (-500 or -1,000 fpm toward 3,000 ft from 8,000), the rate
-  error passes 1,000 fpm about 6 s in and the rate bound lets go **16.1 s** in, **320 to 370 ft below
-  the path** it should have flown, descending at about 2,900 fpm (177 to 184 KIAS). With the
+  error passes 1,000 fpm about 5 s in and the rate bound lets go **15.0 s** in, **320 to 370 ft below
+  the path** it should have flown, descending at about 2,900 fpm (177 to 183 KIAS). With the
   recognition time and the pull-out, **560 to 610 ft below the path with 1 s and 630 to 690 ft with
   3 s** (estimated 13 s, 3 s and about 400 ft before the pull-out). The speed rises on the pilot's
   power, past the model's fitted 140 KIAS, and the over-speed protection is FGCSPD, in the same
@@ -1455,10 +1473,14 @@ which the estimates left out.
 
 - **A wrong law in LVL is the worst of the three** (Safety and Compliance on AER-9203, C1; added to
   `residual.py`). From ATTX1's hand-over (-9.4 deg, -1,946 fpm, 95 KIAS), a law asking -10 deg
-  from the press is released by the rate bound after **10.1 s**, 430 ft below the indicated
-  altitude at the press; with recognition and the pull-out, **650 ft with 1 s and 740 ft with 3
-  s**. A law asking -2.5 deg, under the rate bound, is released by the altitude bound after 18.9 s,
-  380 ft below; 410 and 430 ft. A healthy LVL from the same point loses 249 ft. LVL is the button a
+  from the press is released after **6.1 s**, 252 ft below the indicated altitude at the press,
+  **460 / 560 ft** with recognition and the pull-out. But the release is the guidance computer's
+  accelerometer air-data check (ATTLAW2), not a bound, and on air data that is healthy: that
+  check takes the path as the pitch, so in a dive at a held pitch it sees no vertical
+  acceleration while the VS goes on building with the speed (a finding for ATTLAW2). The
+  provider's own bounds alone release it on the rate after 10.1 s, 430 ft below, **650 / 740
+  ft**, and that is the figure to plan on. A law asking -2.5 deg, under the rate bound, is
+  released by the altitude bound after 20.6 s, 380 ft below; 410 and 430 ft. A healthy LVL from the same point loses 249 ft. LVL is the button a
   disoriented pilot presses, so a release there hands a diving, out-of-trim airplane to the pilot
   who just asked for help.
 

@@ -7,59 +7,59 @@ From `doc/evidence/attbound1/residual.py`. The pitch law is replaced by one that
 | | |
 |---|---|
 | released by | Past selected altitude |
-| after | 11.6 s |
-| below the held altitude | 206 ft |
-| VSI then (height's rate) | -2504 fpm (-2649) |
-| IAS, pitch then | 155 kt, -9.7 deg |
-| total loss, 1 s recognition, then the pull-out | 419 ft (from -2711 fpm) |
-| total loss, 3 s recognition, then the pull-out | 518 ft (from -2789 fpm) |
+| after | 10.6 s |
+| below the held altitude | 205 ft |
+| VSI then (height's rate) | -2508 fpm (-2650) |
+| IAS, pitch then | 154 kt, -9.7 deg |
+| total loss, 1 s recognition, then the pull-out | 418 ft (from -2711 fpm) |
+| total loss, 3 s recognition, then the pull-out | 517 ft (from -2788 fpm) |
 
 ## 2. VS -500 toward 3,000 ft, 145 KTAS, from 8,000 ft
 
 | | |
 |---|---|
 | released by | Rate far from target |
-| after | 16.1 s |
-| the rate error past 1,000 fpm after | 6.0 s |
-| below the path it should have flown | 373 ft |
-| VSI then (height's rate) | -2867 fpm (-2916) |
+| after | 15.0 s |
+| the rate error past 1,000 fpm after | 4.9 s |
+| below the path it should have flown | 371 ft |
+| VSI then (height's rate) | -2865 fpm (-2914) |
 | IAS, pitch then | 177 kt, -10.0 deg |
-| below the path, 1 s recognition, then the pull-out | 609 ft (from -2931 fpm) |
-| below the path, 3 s recognition, then the pull-out | 693 ft (from -2958 fpm) |
+| below the path, 1 s recognition, then the pull-out | 607 ft (from -2929 fpm) |
+| below the path, 3 s recognition, then the pull-out | 691 ft (from -2956 fpm) |
 
 ## 2. VS -1000 toward 3,000 ft, 145 KTAS, from 8,000 ft
 
 | | |
 |---|---|
 | released by | Rate far from target |
-| after | 16.1 s |
-| the rate error past 1,000 fpm after | 6.0 s |
-| below the path it should have flown | 323 ft |
-| VSI then (height's rate) | -2925 fpm (-2970) |
-| IAS, pitch then | 184 kt, -10.0 deg |
-| below the path, 1 s recognition, then the pull-out | 558 ft (from -2982 fpm) |
-| below the path, 3 s recognition, then the pull-out | 627 ft (from -3004 fpm) |
+| after | 14.9 s |
+| the rate error past 1,000 fpm after | 4.8 s |
+| below the path it should have flown | 318 ft |
+| VSI then (height's rate) | -2922 fpm (-2966) |
+| IAS, pitch then | 183 kt, -10.0 deg |
+| below the path, 1 s recognition, then the pull-out | 553 ft (from -2979 fpm) |
+| below the path, 3 s recognition, then the pull-out | 621 ft (from -3001 fpm) |
 
 ## 3. LVL from ATTX1's hand-over, the law asking -10 deg
 
 | | |
 |---|---|
-| released by | Rate far from target |
-| after | 10.1 s |
-| below the altitude at the press | 430 ft |
-| VSI then (height's rate) | -2677 fpm (-2718) |
-| IAS, pitch then | 144 kt, -10.0 deg |
-| below the press, 1 s recognition, then the pull-out | 649 ft (from -2733 fpm) |
-| below the press, 3 s recognition, then the pull-out | 743 ft (from -2763 fpm) |
+| released by | Air data lost |
+| after | 6.1 s |
+| below the altitude at the press | 252 ft |
+| VSI then (height's rate) | -2615 fpm (-2660) |
+| IAS, pitch then | 130 kt, -10.0 deg |
+| below the press, 1 s recognition, then the pull-out | 463 ft (from -2675 fpm) |
+| below the press, 3 s recognition, then the pull-out | 556 ft (from -2704 fpm) |
 
 ## 3. LVL from ATTX1's hand-over, the law asking -2.5 deg
 
 | | |
 |---|---|
 | released by | Past selected altitude |
-| after | 18.9 s |
+| after | 20.6 s |
 | below the altitude at the press | 380 ft |
-| VSI then (height's rate) | -610 fpm (-605) |
-| IAS, pitch then | 142 kt, -2.5 deg |
-| below the press, 1 s recognition, then the pull-out | 407 ft (from -595 fpm) |
-| below the press, 3 s recognition, then the pull-out | 426 ft (from -577 fpm) |
+| VSI then (height's rate) | -599 fpm (-595) |
+| IAS, pitch then | 143 kt, -2.5 deg |
+| below the press, 1 s recognition, then the pull-out | 406 ft (from -586 fpm) |
+| below the press, 3 s recognition, then the pull-out | 425 ft (from -569 fpm) |

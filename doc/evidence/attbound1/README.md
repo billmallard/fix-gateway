@@ -18,11 +18,14 @@ as the estimates on fix-gateway#777 took it.
 
 | Case | Released by | After | At the release | Total, 1 s / 3 s recognition | Estimate (9.11 before) |
 |---|---|---|---|---|---|
-| Out of ALT hold, 145 KTAS | Past selected altitude | 11.6 s | 206 ft below, -2,650 fpm | 419 / 518 ft lost | 8 s; 350 / 440 ft |
-| VS -500 toward 3,000 ft | Rate far from target | 16.1 s | 373 ft below the path | 609 / 693 ft below the path | 13 s; about 400 ft before the pull-out |
-| VS -1,000 toward 3,000 ft | Rate far from target | 16.1 s | 323 ft below the path | 558 / 627 ft below the path | as above |
-| LVL from ATTX1's hand-over, law at -10 deg (Safety's C1) | Rate far from target | 10.1 s | 430 ft below the press | 649 / 743 ft below the press | none (missing from 9.11 before) |
-| LVL from ATTX1's hand-over, law at -2.5 deg | Past selected altitude | 18.9 s | 380 ft below the press | 407 / 426 ft below the press | none |
+| Out of ALT hold, 145 KTAS | Past selected altitude | 10.6 s | 205 ft below, -2,650 fpm | 418 / 517 ft lost | 8 s; 350 / 440 ft |
+| VS -500 toward 3,000 ft | Rate far from target | 15.0 s | 371 ft below the path | 607 / 691 ft below the path | 13 s; about 400 ft before the pull-out |
+| VS -1,000 toward 3,000 ft | Rate far from target | 14.9 s | 318 ft below the path | 553 / 621 ft below the path | as above |
+| LVL from ATTX1's hand-over, law at -10 deg (Safety's C1) | Air data lost (the guidance computer's ATTLAW2 check, see below) | 6.1 s | 252 ft below the press | 463 / 556 ft below the press | none (missing from 9.11 before) |
+| the same, the provider's bounds alone | Rate far from target | 10.1 s | 430 ft below the press | 649 / 744 ft below the press | |
+| LVL from ATTX1's hand-over, law at -2.5 deg | Past selected altitude | 20.6 s | 380 ft below the press | 406 / 425 ft below the press | none |
+
+Measured after ATTLAW2 (#801) was merged in. The LVL -10 deg case is released first by the guidance computer's accelerometer air-data check, on air data that is healthy: that check takes the path as the pitch, so in a dive at a held pitch it sees no vertical acceleration while the VS goes on building with the speed (a finding for ATTLAW2). The bounds-alone row is the same flight with that check stubbed out, and is the one to plan on.
 
 The LVL rows are measured from the indicated altitude at the press (8,016 ft, as the guidance computer reads it); Safety's own run measured from the model's 7,984 ft height, 29 ft shallower. The ALT and VS cases are worse than estimated, mostly because the airplane's pitch lags its command (2.1 s on
 X-Plane's SR22), which the estimates left out. The bound numbers are proposals for D5.
