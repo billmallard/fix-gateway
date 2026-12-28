@@ -298,14 +298,18 @@ def rate_to_fly(verb, values, alt_ft, tau_s):
     """The vertical speed an inner-loop vertical target asks for now. ``ALT``
     holds its altitude. ``VS`` flies its rate toward its limit and never past
     it: once holding the limit asks for less than the rate, it holds the
-    limit, as the inner loop does (``fixgw.inner_loop``)."""
+    limit, as the inner loop does (``fixgw.inner_loop``). That bound,
+    ``|a - h| / tau``, is not ALT's ``HOLD_VS_MAX_FPM``: compared capped, a
+    VS over 1,000 fpm flew 1,000 however far its limit (ATTLAW2)."""
     if verb == "ALT":
         return hold_rate(values[0] - alt_ft, tau_s)
     rate, limit = values
     gap = limit - alt_ft
-    hold = hold_rate(gap, tau_s)
-    if rate == 0 or gap * rate <= 0 or abs(hold) < abs(rate):
-        return hold
+    if rate == 0 or gap * rate <= 0:
+        return hold_rate(gap, tau_s)
+    bound = gap / tau_s * 60.0
+    if abs(bound) < abs(rate):
+        return bound
     return float(rate)
 
 

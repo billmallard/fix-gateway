@@ -168,6 +168,10 @@ def test_alt_at_idle_on_attsim1_settles_at_the_minimum_speed_with_no_disconnect(
     assert worst > VMIN - 3.0, worst
     assert abs(f.il.tas_kt - VMIN) < 2.0, f.il.tas_kt
     assert f.il.alt_ft < start - 1000, "it glides"
+    # The model's idle is fitted to the POH's 8.8:1: holding 78 kt takes
+    # more than the 1,000 fpm that rate_to_fly once capped a far-limit VS
+    # target at, and with that cap it bled to 65 kt (AERO, AER-9204).
+    assert -1250.0 < f.il.vs_fpm < -1000.0, f.il.vs_fpm
     assert f.r("APVERT") == "ALT" and f.gc.altref == held
     assert not said & {"Past selected altitude", "Rate far from target", "Air data lost"}
 
