@@ -20,8 +20,8 @@ G = 9.80665
 KT = 0.514444
 
 
-def own(alt=6000.0, vs=0.0, heading=90.0, track=None, pitch=0.0, bank=0.0, tas=150.0):
-    return Own(alt, vs, heading, heading if track is None else track, pitch, bank, tas)
+def own(alt=6000.0, vs=0.0, heading=90.0, track=None, pitch=0.0, bank=0.0, tas=150.0, geo=None):
+    return Own(alt, vs, heading, heading if track is None else track, pitch, bank, tas, geo)
 
 
 def fly(b, seconds, pitch=0.0, bank=0.0, lat=None, vert=None, state=None, t0=0.0, each=None):
@@ -112,20 +112,59 @@ def test_a_target_that_comes_back_far_away_is_judged_after_the_arrest():
 # --------------------------------------------------------------------------
 # Item 1: rate
 # --------------------------------------------------------------------------
-def test_a_rate_1000_fpm_off_for_10_s_releases():
-    far = Target("VS", (-500, -1000))
+FAR = Target("VS", (-500, -1000))
+
+
+def flying_far():
+    """Bounds that have flown VS -500 toward a far limit for 10 s."""
     b = Bounds(0.0, 0.0, 0.0)
-    out, t = fly(b, 12.0, vert=far, state=own(alt=6000.0, vs=-1600.0))
+    fly(b, SETTLED, vert=FAR, state=own(alt=6000.0, vs=-500.0))
+    return b
+
+
+def test_a_rate_1000_fpm_off_for_10_s_releases():
+    b = flying_far()
+    out, t = fly(b, 12.0, vert=FAR, state=own(alt=6000.0, vs=-1600.0), t0=SETTLED)
     assert out.why == RATE_FAR
-    assert t == pytest.approx(10.1)         # the first cycle off is 0.1
+    assert t == pytest.approx(SETTLED + 10.1)   # the first cycle off is 0.1
 
 
 def test_a_rate_that_comes_back_inside_restarts_the_10_s():
-    far = Target("VS", (-500, -1000))
+    b = flying_far()
+    t0 = SETTLED
+    fly(b, 9.0, vert=FAR, state=own(vs=-1600.0), t0=t0)
+    fly(b, 0.2, vert=FAR, state=own(vs=-1400.0), t0=t0 + 9.0)
+    assert fly(b, 9.0, vert=FAR, state=own(vs=-1600.0), t0=t0 + 9.2)[1] is None
+
+
+def test_a_large_change_flown_closing_is_not_timed():
+    """VS 0 to 4,000 at 110 kt: a law reaches it at 0.1 g (193 fpm/s), and
+    the pitch limit holds it to about 2,950 fpm. An airplane closing on it
+    3 s late is not released; one that stays level is, 10 s after the first
+    cycle off and not closing."""
+    up = Target("VS", (4000, 19900))
+    cap = 110.0 * inner_loop.FPM_PER_KT * math.sin(math.radians(15.0))
+
+    def follow(t):
+        return own(alt=5000.0, vs=min(cap, 193.0 * max(0.0, t - SETTLED - 3.0)), tas=110.0)
+    b = settled(Target("VS", (0, 5000)), 5000.0)
+    assert fly(b, 40.0, vert=up, t0=SETTLED, each=follow)[1] is None
+    b = settled(Target("VS", (0, 5000)), 5000.0)
+    out, t = fly(b, 40.0, vert=up, t0=SETTLED, state=own(alt=5000.0, vs=0.0, tas=110.0))
+    assert out.why == RATE_FAR
+    assert t == pytest.approx(SETTLED + 10.1, abs=0.15)
+
+
+def test_a_rate_going_further_off_is_timed_from_its_first_second():
+    """LVL's VS 0 from -1,946 fpm with a law diving on: no grace for the
+    target's change (Safety and Compliance, C2: arming it made LVL later)."""
+    hold = Target("VS", (0, 7800))
     b = Bounds(0.0, 0.0, 0.0)
-    fly(b, 9.0, vert=far, state=own(vs=-1600.0))
-    fly(b, 0.2, vert=far, state=own(vs=-1400.0), t0=9.0)
-    assert fly(b, 9.0, vert=far, state=own(vs=-1600.0), t0=9.2)[1] is None
+    fly(b, SETTLED, vert=Target("VS", (-1900, -1000)), state=own(alt=8000.0, vs=-1946.0))
+    out, t = fly(b, 15.0, vert=hold, t0=SETTLED,
+                 each=lambda t: own(alt=8000.0, vs=-1946.0 - 80.0 * (t - SETTLED)))
+    assert out.why == RATE_FAR
+    assert t == pytest.approx(SETTLED + 10.1, abs=0.15)
 
 
 def test_near_its_limit_a_vs_target_asks_less_and_is_judged_so():
@@ -197,42 +236,43 @@ def test_trk_judges_the_track_and_hdg_the_heading():
 
 
 # --------------------------------------------------------------------------
-# Item 1: the provider's own air-data response check
+# Item 1: the provider's own air-data check (the guidance computer's AirData)
 # --------------------------------------------------------------------------
-def pitched(vs_of_t):
-    """The pitch steps from 0 to -5 deg at 1 s; the rate as given."""
-    return lambda t: own(pitch=0.0 if t < 1.0 else -5.0, vs=vs_of_t(t))
+def descending(vs_of_t, geo_of_t, pitch_of_t=lambda t: 0.0):
+    return lambda t: own(pitch=pitch_of_t(t), vs=vs_of_t(t), geo=geo_of_t(t))
 
 
-def test_a_pitch_move_the_rate_does_not_answer_is_air_data_lost():
+def ramp(t):
+    """A descent started at 1 s: 0 to -1,500 fpm at 300 fpm/s."""
+    return -min(1500.0, 300.0 * max(0.0, t - 1.0))
+
+
+def test_a_frozen_static_port_is_air_data_lost():
+    """The inertial rate goes to -1,500 fpm; the baro VS stays at 0."""
     b = Bounds(0.0, 0.0, 0.0)
-    out, t = fly(b, 8.0, each=pitched(lambda t: 0.0))      # a frozen static port
+    out, t = fly(b, 12.0, each=descending(lambda t: 0.0, ramp))
     assert out.why == AIR_DATA_LOST
-    assert 6.0 < t <= 6.2
+    assert t < 8.0, t
 
 
-def test_a_rate_that_answers_holds():
-    # 5 deg at 150 kt answers with about 1,300 fpm; half of it within 5 s.
+def test_air_data_that_agrees_holds():
     b = Bounds(0.0, 0.0, 0.0)
-    assert fly(b, 20.0, each=pitched(lambda t: max(-1300.0, -400.0 * max(0.0, t - 1.5))))[1] \
-        is None
+    assert fly(b, 20.0, each=descending(ramp, ramp))[1] is None
 
 
-def test_a_rate_still_going_the_old_way_holds():
-    """From a pull, the rate goes on up while the pitch comes down, and is
-    back where it was by the time the pitch has moved 3 deg: it moved, so
-    the air data is alive (the 1.6 g LVL case, ATTLAW1's stand-in)."""
-    def vs(t):
-        return 600.0 * math.sin(math.pi * t / 2.0) if t < 2.0 else 0.0
+def test_pitch_is_not_an_input():
+    """A deceleration at a held altitude: the nose rises 0.6 deg/s while
+    both rates stay at 0. The pitch-against-VS form released this (S&C and
+    AERO on #801); the inertial one does not."""
     b = Bounds(0.0, 0.0, 0.0)
-    out, t = fly(b, 12.0, each=lambda t: own(pitch=4.0 - 1.0 * min(t, 4.0), vs=vs(t)))
+    out, t = fly(b, 20.0, each=descending(lambda t: 0.0, lambda t: 0.0,
+                                          lambda t: min(12.0, 0.6 * t)))
     assert t is None, out
 
 
-def test_a_slow_pitch_drift_at_a_steady_rate_holds():
-    """The speed falling in ALT: the pitch rises 0.3 deg/s, the rate stays."""
+def test_with_no_inertial_reference_there_is_no_check():
     b = Bounds(0.0, 0.0, 0.0)
-    assert fly(b, 30.0, each=lambda t: own(pitch=0.3 * t, vs=0.0))[1] is None
+    assert fly(b, 20.0, each=lambda t: own(vs=0.0, pitch=-5.0))[1] is None
 
 
 # --------------------------------------------------------------------------
@@ -278,14 +318,41 @@ def test_the_pitch_limits():
     assert fly(b, 30.0, pitch=-25.0, t0=20.0)[0].pitch == -10.0
 
 
+STEP = inner_loop.PITCH_STEP_DEG
+
+
 def test_the_normal_band_is_0_2_g_of_pitch_rate():
+    """A step leads the slew by ``PITCH_STEP_DEG`` at most; the slew moves
+    at 0.2 g of pitch rate."""
     b = Bounds(0.0, 0.0, 0.0)
     out, _t = fly(b, 1.0, pitch=8.0, state=own(tas=150.0))
-    assert out.pitch == pytest.approx(q_band(0.2), rel=1e-6)
+    assert out.pitch == pytest.approx(q_band(0.2) + STEP, rel=1e-6)
     assert "pitch rate" in out.clipped
     b = Bounds(0.0, 0.0, 0.0)
     out, _t = fly(b, 1.0, pitch=-8.0, state=own(tas=100.0))
-    assert out.pitch == pytest.approx(-q_band(0.2, 100.0), rel=1e-6)
+    assert out.pitch == pytest.approx(-q_band(0.2, 100.0) - STEP, rel=1e-6)
+
+
+def test_the_laws_own_lead_step_is_not_a_clip():
+    """The guidance computer's lead steps its command about 1 deg when a
+    rate change starts (ATTLAW1): a slew alone read that as a clip."""
+    b = Bounds(0.0, 0.0, 0.0)
+    out, _t = fly(b, 0.1, pitch=1.2, state=own(tas=110.0))
+    assert out.pitch == 1.2 and "pitch rate" not in out.clipped
+
+
+def test_the_recovery_rates_hold_until_the_command_has_caught_up():
+    """The guidance computer holds its recovery slew until it arrives
+    (ATTLAW2); dropping to 0.2 g at the state's exit clipped it."""
+    b = Bounds(-15.0, 0.0, 0.0)
+    fly(b, 0.5, pitch=12.0, state=own(pitch=-15.0))
+    fly(b, 2.5, pitch=12.0, state=own(pitch=-5.0), t0=0.5)
+    assert not b.recovering and b.band_held
+    out, _t = fly(b, 0.1, pitch=12.0, state=own(pitch=-5.0), t0=3.0)
+    assert out.pitch - b.out[0] == 0.0
+    before = out.pitch
+    out, _t = fly(b, 0.1, pitch=12.0, state=own(pitch=-5.0), t0=3.1)
+    assert out.pitch - before == pytest.approx(q_band(0.5) * 0.1, rel=1e-6)
 
 
 def test_in_a_recovery_the_band_is_0_5_up_and_0_3_down():
@@ -293,10 +360,10 @@ def test_in_a_recovery_the_band_is_0_5_up_and_0_3_down():
     the attitude and comes up at 0.5 g, never held at -10 on the way."""
     b = Bounds(-15.0, 0.0, 0.0)
     out, _t = fly(b, 1.0, pitch=0.0, state=own(pitch=-15.0))
-    assert out.pitch == pytest.approx(-15.0 + q_band(0.5), rel=1e-6)
+    assert out.pitch == pytest.approx(-15.0 + q_band(0.5) + STEP, rel=1e-6)
     b = Bounds(18.0, 0.0, 0.0)
     out, _t = fly(b, 1.0, pitch=0.0, state=own(pitch=18.0))
-    assert out.pitch == pytest.approx(18.0 - q_band(0.3), rel=1e-6)
+    assert out.pitch == pytest.approx(18.0 - q_band(0.3) - STEP, rel=1e-6)
 
 
 def test_in_a_recovery_past_30_deg_of_bank_no_pull():
@@ -304,9 +371,9 @@ def test_in_a_recovery_past_30_deg_of_bank_no_pull():
     command does not rise until the bank is under 30."""
     b = Bounds(-15.0, 50.0, 0.0)
     out, _t = fly(b, 2.0, pitch=0.0, bank=0.0, state=own(pitch=-15.0, bank=50.0))
-    assert out.pitch == -15.0
+    assert out.pitch == -15.0                   # no step nose up either
     out, _t = fly(b, 1.0, pitch=0.0, bank=0.0, state=own(pitch=-15.0, bank=25.0), t0=2.0)
-    assert out.pitch == pytest.approx(-15.0 + q_band(0.5), rel=1e-6)
+    assert out.pitch == pytest.approx(-15.0 + q_band(0.5) + STEP, rel=1e-6)
 
 
 def test_the_recovery_ends_2_s_inside_its_exit():
