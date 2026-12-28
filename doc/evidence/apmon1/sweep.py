@@ -9,7 +9,9 @@ from the repository root. ``record`` flies each job on ATTSIM1's fitted SR22
 at 10 Hz to ``CACHE/<job>.jsonl``: a job is ``turb:<sigma m/s>:<scale m>:<name>``
 (ALT and VS -500 at 145 KTAS and 95 KIAS, two seeds, 600 s each, in
 ``test_divergence.Turbulent``'s gust) or ``wrong`` (the pitch law replaced by
-one asking -10 to -1.5 deg, out of ALT and in VS, as APMEAS1's cases). Run
+one asking -10 to -1.5 deg, out of ALT and in VS, as APMEAS1's cases) or
+``wrongturb:<sigma>:<scale>:<name>`` (the -10 and -3 deg laws out of ALT in
+that turbulence, six seeds: the case both reviews of fix-gateway#847 probed). Run
 the jobs in parallel, one process each; about 30 min.
 
 ``table`` replays every recorded flight through ``monitor.Diverge`` itself,
@@ -33,9 +35,12 @@ VARIANTS = [
     ("no pitch gate", {"DIVERGE_PITCH_DEG": math.inf}),
     ("250 fpm, 0.5 s", {"DIVERGE_FPM": 250.0, "DIVERGE_S": 0.5}),
     ("0.5 deg gate", {"DIVERGE_PITCH_DEG": 0.5}),
+    ("pause 0.5 s", {"DIVERGE_GAP_S": 0.5}),
+    ("pause 1 s", {"DIVERGE_GAP_S": 1.0}),
 ]
-JOBS = ["turb:0.77:152:low-altitude light", "turb:1.5:533:light",
-        "turb:1.54:152:low-altitude moderate", "turb:3.0:533:moderate", "wrong"]
+TURBS = ["0.77:152:low-altitude light", "1.5:533:light", "1.54:152:low-altitude moderate",
+         "3.0:533:moderate"]
+JOBS = ["turb:" + t for t in TURBS] + ["wrong"] + ["wrongturb:" + t for t in TURBS[1:]]
 
 
 def record(cache, job):
@@ -84,6 +89,19 @@ def record(cache, job):
                         f.step(20.0)
                         fly(f, 600.0, out, dict(kind="turb", label=label, mode=mode,
                                                 tas=round(tas), seed=seed))
+        elif job.startswith("wrongturb:"):
+            _, sigma, scale, label = job.split(":")
+            for law in (-10.0, -3.0):
+                for case, tas in (("ALT 145 KTAS", 145.0), ("ALT 95 KIAS", APPROACH_TAS)):
+                    for seed in range(1, 7):
+                        Turbulent.sigma, Turbulent.scale_m, Turbulent.seed = (
+                            float(sigma), float(scale), seed)
+                        f = flight(tas, None if tas == 145.0 else trim_power(tas, 0.0), Turbulent)
+                        f.press("ALT")
+                        f.step(10.0)
+                        f.gc._pitch = lambda inp, want, p=law: p
+                        fly(f, 40.0, out, dict(kind="wrongturb", label=label, case=case, law=law,
+                                               seed=seed))
         else:
             for law in (-10.0, -5.0, -3.0, -2.0, -1.5):
                 for label, mode, tas, rate in (("ALT 145 KTAS", "ALT", 145.0, 0),
@@ -143,6 +161,7 @@ def table(cache):
             flights += [json.loads(line) for line in f]
     turb = [x for x in flights if x["kind"] == "turb"]
     wrong = [x for x in flights if x["kind"] == "wrong"]
+    wturb = [x for x in flights if x["kind"] == "wrongturb"]
     out = ["# APMON1: the divergence row against turbulence and wrong laws", "",
            "From `doc/evidence/apmon1/sweep.py`, on ATTSIM1's fitted SR22. Each count is the "
            "row alone (`monitor.Diverge`), replayed over the recorded flight.", ""]
@@ -175,6 +194,25 @@ def table(cache):
                 first, _ = replay(x["rows"], o)
                 cells.append("-" if first is None else "%.1f" % first)
             out.append("| %s | %+.1f (%+.1f) | %s |" % (x["label"], x["law"], x["trim"], " | ".join(cells)))
+        out.append("")
+    if wturb:
+        out += ["## Wrong laws in turbulence: the first trip, s after the law goes wrong", "",
+                "Out of ALT, six seeds per cell, 40 s flown or to the release. Each cell is the "
+                "median and the latest of the seeds that tripped, and how many did not trip "
+                "before the release.", "",
+                "| Case | Law | Turbulence | %s |" % " | ".join(n for n, _ in VARIANTS),
+                "|---|---|---|%s" % ("---|" * len(VARIANTS))]
+        cells = collections.OrderedDict()
+        for x in wturb:
+            cells.setdefault((x["case"], x["law"], x["label"]), []).append(x)
+        for (case, law, label), xs in cells.items():
+            row = []
+            for _, o in VARIANTS:
+                ts = sorted(t for t in (replay(x["rows"], o)[0] for x in xs) if t is not None)
+                missed = len(xs) - len(ts)
+                row.append(("%.1f, %.1f" % (ts[len(ts) // 2], ts[-1]) if ts else "-")
+                           + (", %d missed" % missed if missed else ""))
+            out.append("| %s | %+.0f | %s | %s |" % (case, law, label, " | ".join(row)))
         out.append("")
     return "\n".join(out)
 

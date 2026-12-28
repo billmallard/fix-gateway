@@ -81,6 +81,10 @@ DIVERGE_S = 0.7
 DIVERGE_CLOSE_FPM = 50.0
 DIVERGE_STEADY_S = 3.0
 DIVERGE_PITCH_DEG = 0.3
+# A failing sample pauses the two holds rather than resetting them, while
+# it fails for no longer than this (Safety and Compliance and AERO on
+# fix-gateway#847: in turbulence one gated or noisy sample restarted them).
+DIVERGE_GAP_S = 0.0
 # APMON1, LVL: a climb or descent of at least ARREST_MIN_FPM at the press
 # that is not ARREST_FPM less than the worst since within ARREST_S, counted
 # from the bank under ARREST_BANK_DEG (LVL rolls level before it pulls,
@@ -90,6 +94,19 @@ ARREST_MIN_FPM = 500.0
 ARREST_FPM = 200.0
 ARREST_S = 4.0
 ARREST_BANK_DEG = 30.0
+# The reduction counts as the arrest only once it has held this long: one
+# sample under it was a gust dip in AERO's review of fix-gateway#847, and a
+# wrong law then went on descending with nothing said.
+ARREST_HOLD_S = 1.0
+# The pull holds it off no later than this from the bank under
+# ARREST_BANK_DEG: a provider clipping a wrong law's descent raises the nose
+# too, and a healthy recovery in a down-draft was reducing by 6.6 s in the
+# turbulence of doc/evidence/apmon1/.
+ARREST_PULL_S = 7.0
+# Nor while the climb or descent is still growing this much over the last
+# DIVERGE_GROW_S: a pull that is not slowing it is a provider's clip, not a
+# recovery (doc/evidence/apmon1/).
+ARREST_PULL_GROW_FPM = 150.0
 COMPARE_OFF_DEG = 10.0
 COMPARE_OFF_S = 3.0
 RESPONSE_TAU_S = 1.0    # (s+1)^-2: two lags of this, the response every
@@ -138,6 +155,31 @@ class Timer:
         if self.since is None:
             self.since = now
         return now - self.since
+
+
+class Held:
+    """How long a condition has held, through gaps of up to ``gap`` s: a
+    shorter gap pauses the count, a longer one resets it. With ``gap`` 0 it is
+    ``Timer``."""
+
+    def __init__(self, gap):
+        self.gap = gap
+        self.total = 0.0
+        self.last = None            # (t, cond) of the sample before
+        self.off = None             # when the condition last stopped holding
+
+    def held(self, cond, now):
+        last, self.last = self.last, (now, cond)
+        if cond:
+            self.off = None
+            if last is not None and last[1]:
+                self.total += now - last[0]
+            return self.total
+        if self.off is None:
+            self.off = now
+        if now - self.off >= self.gap - 1e-9:
+            self.total = 0.0
+        return 0.0
 
 
 class Lateral:
@@ -282,8 +324,8 @@ class Diverge:
 
     def __init__(self):
         self.history = collections.deque()      # (t, rate away, pitch)
-        self.growing = Timer()
-        self.steady = Timer()
+        self.growing = Held(DIVERGE_GAP_S)
+        self.steady = Held(DIVERGE_GAP_S)
         self.on = False
 
     def check(self, away, sense, pitch, now):
@@ -315,10 +357,19 @@ class Arrest:
     """APMON1, LVL (4.6): the climb or descent at the press is being
     arrested. ``vs`` at the press; from the moment the bank is under
     ``ARREST_BANK_DEG`` (LVL rolls level before it pulls), it must be
-    ``ARREST_FPM`` less than the worst since the press within ``ARREST_S``.
-    A rate under
-    ``ARREST_MIN_FPM`` at the press is not judged. Said once; ``active``
-    until the rate is that much less."""
+    ``ARREST_FPM`` less than the worst since the press within ``ARREST_S``,
+    and it counts as arrested once it has stayed that much less for
+    ``ARREST_HOLD_S``: a dip that comes back is not an arrest. At the time,
+    a rate that is not that much less is said; one that is, but has not yet
+    held, is waited for, and so is one while the pitch has moved
+    ``DIVERGE_PITCH_DEG`` toward level over the last ``DIVERGE_GROW_S`` and
+    the rate has not grown ``ARREST_PULL_GROW_FPM`` over it (a correct
+    recovery in a down-draft is still pulling and slowing the descent; a
+    wrong law holds its pitch, or the provider's clip raises it while the
+    descent goes on growing), until ``ARREST_PULL_S``. An arrest whose rate grows back past the worst is judged again
+    (an up-draft that eased a wrong law, AERO on fix-gateway#847). A rate
+    under ``ARREST_MIN_FPM`` at the press is not judged. Said once;
+    ``active`` until the arrest has held."""
 
     def __init__(self, vs, now):
         self.vs0 = vs
@@ -327,21 +378,47 @@ class Arrest:
         self.judged = abs(vs) >= ARREST_MIN_FPM
         self.arrested = False
         self.active = False
+        self.under = Timer()        # how long the rate has been ARREST_FPM under the worst
+        self.history = collections.deque()      # (t, pitch, vs)
 
-    def check(self, roll, vs, now):
-        """None, or the text of a recovery that is not happening."""
-        if not self.judged or self.arrested:
+    def pulling(self, pitch, vs, now):
+        """The pitch has moved toward level, against the climb or descent,
+        by DIVERGE_PITCH_DEG over the last DIVERGE_GROW_S, and the climb or
+        descent has not grown by ARREST_PULL_GROW_FPM over it."""
+        if pitch is None:
+            return False
+        h = self.history
+        h.append((now, pitch, vs))
+        while len(h) > 1 and now - h[1][0] >= DIVERGE_GROW_S - 1e-6:
+            h.popleft()
+        up = 1.0 if self.vs0 < 0 else -1.0
+        grown = -up * (vs - h[0][2])
+        return up * (pitch - h[0][1]) > DIVERGE_PITCH_DEG and grown < ARREST_PULL_GROW_FPM
+
+    def check(self, roll, vs, now, pitch=None):
+        """None, or the text of a recovery that is not happening. ``pitch``,
+        the EFIS's, holds it off while the recovery is pulling."""
+        if not self.judged:
             return None
+        pulling = self.pulling(pitch, vs, now)
+        if self.arrested:
+            if vs * self.vs0 > 0 and abs(vs) > self.worst:
+                self.arrested = False       # grown back past the worst: judged again
+                self.under = Timer()
+            else:
+                return None
         if vs * self.vs0 > 0:
             self.worst = max(self.worst, abs(vs))
-        if abs(vs) <= self.worst - ARREST_FPM or vs * self.vs0 <= 0:
+        reduced = abs(vs) <= self.worst - ARREST_FPM or vs * self.vs0 <= 0
+        if self.under.held(reduced, now) >= ARREST_HOLD_S - 1e-6:
             self.arrested, self.active = True, False     # not judged again
             return None
         if self.at is None:
             if abs(roll) >= ARREST_BANK_DEG:
                 return None
             self.at = now
-        if self.active or now - self.at < ARREST_S - 1e-6:
+        late = now - self.at >= ARREST_PULL_S - 1e-6
+        if self.active or reduced or (pulling and not late) or now - self.at < ARREST_S - 1e-6:
             return None
         self.active = True
         return "%s not reducing, check pitch" % ("descent" if self.vs0 < 0 else "climb")

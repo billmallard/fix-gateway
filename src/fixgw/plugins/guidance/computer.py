@@ -1912,7 +1912,7 @@ class Guidance(Adapter):
             self.vert_watch = None
             if self.arrest is None:
                 self.arrest = Arrest(inp["VS"], now)
-            why = self.arrest.check(inp["ROLL"], inp["VS"], now)
+            why = self.arrest.check(inp["ROLL"], inp["VS"], now, inp["PITCH"])
             self.active["vert"] = self.arrest.active
             if why:
                 self._mistrack(self.vert_shown, why, now)
@@ -1922,6 +1922,8 @@ class Guidance(Adapter):
             self.active["vert"] = False
             return
         why = w.check(inp["ALT"], inp["VS"], now, inp["PITCH"])
+        if why is None and w.flagged == "diverging":
+            w.flagged = None        # a later divergence on the same target is said again
         self.active["vert"] = why is not None
         if why and w.flagged != why[0]:
             w.flagged = why[0]

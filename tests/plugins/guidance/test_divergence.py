@@ -108,9 +108,9 @@ def test_a_law_diving_in_vs_is_cautioned_within_4_s(database, rate, tas, power):
     assert "diverging from %+d, check pitch" % rate in f.r("APMSG")
 
 
-def lvl_from_attx1(database, pitch=None):
+def lvl_from_attx1(database, pitch=None, standin=SR22Fitted):
     """LVL pressed at ATTX1's hand-over: -9.4 deg, -1,946 fpm, 95 KIAS."""
-    f = Flight(database, standin=SR22Fitted, alt=7984.0, tas=114.6)
+    f = Flight(database, standin=standin, alt=7984.0, tas=114.6)
     f.il.trim_to(vs_fpm=-1946.0, pitch=-9.4, bank=1.8)
     f.write_sensors()
     if pitch is not None:
@@ -252,6 +252,25 @@ def test_an_arrest_counts_from_the_worst_rate_and_waits_for_the_roll():
     assert a.arrested and not a.active
 
 
+def test_a_dip_under_the_worst_that_comes_back_is_not_an_arrest():
+    """AERO's review of fix-gateway#847: a gust dip 200 fpm under the worst
+    latched the arrest, and the wrong law went on descending unsaid."""
+    a = Arrest(-2000.0, 0.0)
+    rates = [-2000.0 - 50.0 * i for i in range(10)] + [-2200.0] * 3 + [-2600.0 - 20.0 * i for i in range(47)]
+    said = [i / 10.0 for i, vs in enumerate(rates) if a.check(0.0, vs, i / 10.0)]
+    assert said == [pytest.approx(monitor.ARREST_S)]
+    assert not a.arrested
+
+
+def test_an_arrest_still_dipping_at_the_time_is_waited_for():
+    """Reduced, but not yet held for 1 s, at 4 s: not said, and arrested
+    once it holds."""
+    a = Arrest(-2000.0, 0.0)
+    rates = [-2400.0] * 35 + [-2100.0] * 20
+    said = [i for i, vs in enumerate(rates) if a.check(0.0, vs, i / 10.0)]
+    assert said == [] and a.arrested
+
+
 def test_an_arrest_from_a_small_rate_is_not_judged():
     a = Arrest(-400.0, 0.0)
     assert all(a.check(0.0, -400.0, t / 10.0) is None for t in range(100))
@@ -276,24 +295,62 @@ def test_a_target_never_reached_is_the_window_rows_not_diverging(database):
 # --------------------------------------------------------------------------
 # Nuisance: none of these may say it
 # --------------------------------------------------------------------------
+def dryden_w_gain(dt, T, n=50000):
+    """The scale that gives ``Turbulent``'s discrete filter a unit standard
+    deviation at this step and time constant, measured once."""
+    key = (round(dt, 4), round(T, 2))
+    if key not in _GAIN:
+        rng, x1, x2, acc = random.Random(0), 0.0, 0.0, 0.0
+        for i in range(n + 5000):
+            x1, x2, y = _dryden_step(x1, x2, rng.gauss(0.0, 1.0), dt, T)
+            if i >= 5000:
+                acc += y * y
+        _GAIN[key] = 1.0 / math.sqrt(acc / n)
+    return _GAIN[key]
+
+
+_GAIN = {}
+
+
+def _dryden_step(x1, x2, noise, dt, T):
+    """One step of ``(1 + sqrt3 T s) / (1 + T s)^2`` on white noise."""
+    x1 += dt / T * (noise / math.sqrt(dt) - x1)
+    old = x2
+    x2 += dt / T * (x1 - x2)
+    return x1, x2, x2 + math.sqrt(3.0) * T * (x2 - old) / dt
+
+
 class Turbulent(SR22Fitted):
-    """The fitted SR22 in a vertical gust: a first-order Dryden-like process
-    of ``sigma`` m/s over the scale length ``scale_m`` (MIL-F-8785C's 1,750
-    ft above 2,000 ft), seeded."""
+    """The fitted SR22 in a vertical gust: MIL-F-8785C's Dryden vertical
+    spectrum, ``(1 + sqrt3 (L/V) s) / (1 + (L/V) s)^2``, at ``sigma`` m/s over
+    the scale length ``scale_m`` (1,750 ft above 2,000 ft; the height at low
+    altitude), seeded. AERO's review of fix-gateway#847: the first-order form
+    under-prices the change over 1 s by about 20%, the band the divergence row
+    reads, and invents slow drafts. ``draft`` adds a sustained vertical wind,
+    m/s against the model's time."""
 
     sigma = 3.0
     scale_m = 533.0
     seed = 1
+    draft = None
 
     def __init__(self, *a, **kw):
         self.rng = random.Random(self.seed)
-        self.w = 0.0
+        self.x1 = self.x2 = 0.0
+        self.k = None
         super().__init__(*a, **kw)
 
     def step(self, dt):
-        e = math.exp(-dt * self.air.v / self.scale_m)
-        self.w = self.w * e + self.sigma * math.sqrt(1.0 - e * e) * self.rng.gauss(0.0, 1.0)
-        self.air.gust = self.w
+        w = 0.0
+        if self.sigma:
+            T = self.scale_m / self.air.v
+            if self.k is None:
+                self.k = self.sigma * dryden_w_gain(dt, T)
+            self.x1, self.x2, y = _dryden_step(self.x1, self.x2, self.rng.gauss(0.0, 1.0), dt, T)
+            w = self.k * y
+        if self.draft is not None:
+            w += self.draft(self.t)
+        self.air.gust = w
         super().step(dt)
 
 
@@ -308,9 +365,9 @@ def turbulent_flight(f, seconds):
 
 @pytest.mark.parametrize("mode", ["ALT", "VS -500"])
 def test_moderate_turbulence_is_not_diverging(database, mode):
-    """sigma 3 m/s at 145 KTAS: 0.4 g at the 99th percentile, about 300 fpm
-    of VSI scatter. The rate row alone, without the pitch gate, tripped here
-    every 9 to 13 s (doc/evidence/apmon1/sweep.md)."""
+    """sigma 3 m/s over 533 m at 145 KTAS, MIL-F-8785C's vertical gust: about
+    0.5 g at the 99th percentile. The rate row alone, without the pitch gate,
+    trips here (doc/evidence/apmon1/sweep.md)."""
     f = sr22(database, standin=Turbulent)
     if mode == "ALT":
         alt_hold(f)
@@ -400,6 +457,109 @@ def test_a_healthy_lvl_is_not_diverging(database, pitch, vs, bank):
     f.press("LVL")
     f.until(lambda: f.r("APENG"), 3.0, "engaged")
     f.step(20.0)
+    assert not diverging(f), diverging(f)
+
+
+def one_minus_cosine(peak, ramp_s, start_s, hold_s):
+    """A sustained vertical wind: up to ``peak`` m/s over ``ramp_s``, held
+    ``hold_s``, and off over ``ramp_s``."""
+    def w(t):
+        x = t - start_s
+        if x <= 0.0 or x >= 2.0 * ramp_s + hold_s:
+            return 0.0
+        if x < ramp_s:
+            return peak * 0.5 * (1.0 - math.cos(math.pi * x / ramp_s))
+        if x <= ramp_s + hold_s:
+            return peak
+        return peak * 0.5 * (1.0 + math.cos(math.pi * (x - ramp_s - hold_s) / ramp_s))
+    return w
+
+
+@pytest.mark.parametrize("tas", [145.0, APPROACH_TAS], ids=["145 KTAS", "95 KIAS"])
+@pytest.mark.parametrize("mode", ["ALT", "VS -500"])
+@pytest.mark.parametrize("ramp_s", [1.0, 4.0])
+@pytest.mark.parametrize("peak", [5.0, -5.0, 8.0, -8.0])
+def test_a_sustained_draft_is_not_diverging(database, peak, ramp_s, mode, tas):
+    """AERO's review of fix-gateway#847: 1,000 and 1,600 fpm drafts, up and
+    down, ramped in over 1 s and 4 s and held 30 s. A correct law fights
+    them, and its pitch says so. (A window row may say an airplane that the
+    draft keeps off its rate; that is a true mistrack.)"""
+    class Draft(Turbulent):
+        sigma = 0.0
+    f = sr22(database, tas, trim_power(tas, 0.0 if mode == "ALT" else -500) if tas != 145.0 else None,
+             standin=Draft)
+    if mode == "ALT":
+        alt_hold(f)
+    else:
+        f.engage()
+        f.set("ALTSEL", 2000)
+        f.set("VSSEL", -500)
+        f.step(20.0)
+    f.il.draft = one_minus_cosine(peak, ramp_s, f.il.t + 1.0, 30.0)
+    f.step(2.0 * ramp_s + 40.0)
+    assert f.r("APENG") is True, f.r("APMSG")
+    assert not diverging(f), diverging(f)
+
+
+def test_a_second_divergence_on_the_same_target_is_said_again(database):
+    f = Flight(database, standin=Runaway, alt=5000.0)
+    f.engage()
+    f.press("ALT")
+    f.step(5.0)
+    f.il.runaway = True
+    caution_after(f, 3.0)
+    f.il.runaway = False
+    f.until(lambda: not f.gc.active["vert"], 30.0, "the divergence over")
+    f.step(5.0)
+    f.il.runaway = True
+    f.step(3.0)
+    assert len([m for m in f.gc.status["mistracks"] if "diverging" in m]) == 2, f.gc.status["mistracks"]
+
+
+def test_the_max_speed_protection_handing_back_to_vs_is_not_diverging(database, level):
+    """AERO's review of fix-gateway#847: FGCSPD holding 150 kt in a VS -2,000
+    descent, then the power back. The mode's target is judged again from a
+    new watch, which is not established until the rate has come within 300
+    fpm of it, so the hand-back cannot trip the steady arm."""
+    f = SpeedFlight(database, power=0.95, tas=140.0, level=level)
+    f.engage()
+    f.set("ALTSEL", 1000)
+    f.set("VSSEL", -2000)
+    f.until(lambda: f.gc.spd_hold == "max", 120.0, "the protection holding")
+    f.step(30.0)
+    f.il.power = 0.0
+    f.until(lambda: f.gc.spd_hold is None, 300.0, "VS again")
+    f.step(40.0)
+    assert not diverging(f), diverging(f)
+
+
+ATTX1_SEEDS = range(1, 13)
+
+
+@pytest.mark.parametrize("seed", ATTX1_SEEDS)
+def test_a_law_diving_in_lvl_is_said_in_moderate_turbulence(database, seed):
+    """AERO's review of fix-gateway#847, condition C1: in MIL-F-8785C's gust
+    the first 200 fpm dip latched the arrest, and the -10 deg law went on
+    unsaid. Each seed is now cautioned, or released by the system with its
+    own warning, before nothing is said: 8 of these 12 at 4.0 s, two later
+    (an up-draft eased the descent, which then grew back), and two released
+    first (doc/evidence/apmon1/README.md)."""
+    class Moderate(Turbulent):
+        sigma, scale_m = 3.0, 533.0
+    Moderate.seed = seed
+    f = lvl_from_attx1(database, WRONG_PITCH, standin=Moderate)
+    f.until(lambda: diverging(f) or not f.r("APENG"), 15.0, "caution or release")
+    if diverging(f):
+        assert f.r("APENG") is True, "the caution comes while engaged"
+
+
+@pytest.mark.parametrize("seed", ATTX1_SEEDS)
+def test_a_healthy_lvl_in_moderate_turbulence_is_not_cautioned(database, seed):
+    class Moderate(Turbulent):
+        sigma, scale_m = 3.0, 533.0
+    Moderate.seed = seed
+    f = lvl_from_attx1(database, standin=Moderate)
+    f.step(15.0)
     assert not diverging(f), diverging(f)
 
 
