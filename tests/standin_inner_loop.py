@@ -130,9 +130,16 @@ class StandIn(InnerLoop):
 
     def own(self):
         """Its own state for the bounds (section 9.11): the model's. No
-        wind, so the track is the heading."""
+        wind, so the track is the heading; the air-data check's reference
+        is the model's own vertical speed (``geo_fpm``)."""
         return Own(self.alt_ft, self.vs_fpm, self.heading, self.heading,
-                   self.pitch_cmd, self.bank, self.tas_kt)
+                   self.pitch_cmd, self.bank, self.tas_kt, self.geo_fpm)
+
+    @property
+    def geo_fpm(self):
+        """The vertical speed no air pressure moves: here the model's, the
+        same as its VS. A test freezes the VS alone to block the static."""
+        return self.vs_fpm
 
     def offer(self, caps):
         """What it offers from now on (``ILCAPS``): a test's change of

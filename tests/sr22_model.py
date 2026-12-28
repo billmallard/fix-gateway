@@ -164,6 +164,11 @@ class SR22Fitted(AttitudeFlown):
         """The VSI, as the sensors read it; ``air.vs_fpm`` is the height's rate."""
         return self.air.vsi_fpm if self.air is not None else 0.0
 
+    @property
+    def geo_fpm(self):
+        """The height's own rate, which the VSI lags: the inertial reference."""
+        return self.air.vs_fpm if self.air is not None else 0.0
+
     @vs_fpm.setter
     def vs_fpm(self, fpm):
         """A test that sets the rate (``Flight(vs=...)``) starts trimmed on it."""

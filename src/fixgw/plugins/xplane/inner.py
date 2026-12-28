@@ -93,7 +93,8 @@ SERVOS_OFF = "sim/autopilot/servos_fdir_off"
 
 # What this plugin reads back, on its own subscription: the attitude, the
 # servos, and the provider's own state for the bounds of section 9.11 (the
-# pilot's altimeter and VSI, true heading and track, TAS in m/s).
+# pilot's altimeter and VSI, true heading and track, TAS in m/s, and the
+# inertial vertical velocity, m/s, the air-data check's reference).
 DREFS = (("pitch", "sim/flightmodel/position/theta"),
          ("roll", "sim/flightmodel/position/phi"),
          ("servos", "sim/cockpit2/autopilot/servos_on"),
@@ -102,8 +103,10 @@ DREFS = (("pitch", "sim/flightmodel/position/theta"),
          ("vs", "sim/cockpit2/gauges/indicators/vvi_fpm_pilot"),
          ("heading", "sim/flightmodel/position/psi"),
          ("track", "sim/flightmodel/position/hpath"),
-         ("tas", "sim/flightmodel/position/true_airspeed"))
+         ("tas", "sim/flightmodel/position/true_airspeed"),
+         ("vy", "sim/flightmodel/position/local_vy"))
 MPS_PER_KT = 0.514444
+M_PER_FT = 0.3048
 
 RATE_HZ = 20
 RATE_MIN_HZ = 10        # ILPITCH and ILROLL at 10 Hz or faster (3.6.1)
@@ -334,9 +337,10 @@ class XplaneInner(InnerLoop):
         """X-Plane's own state for the bounds (section 9.11): the same
         program's as the bus's, so not independent of it, and on the bench
         only a frozen VSI the response check would see."""
-        tas = x.get("tas")
+        tas, vy = x.get("tas"), x.get("vy")
         return Own(x.get("alt"), x.get("vs"), x.get("heading"), x.get("track"),
-                   x.get("pitch"), x.get("roll"), None if tas is None else tas / MPS_PER_KT)
+                   x.get("pitch"), x.get("roll"), None if tas is None else tas / MPS_PER_KT,
+                   None if vy is None else vy / M_PER_FT * 60.0)
 
     # ------------------------------------------------------------------
     # The keys

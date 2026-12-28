@@ -34,7 +34,7 @@ class FakeLink:
         self.clock = clock
         self.v = {"pitch": 1.5, "roll": -4.0, "servos": 0.0, "override": 0.0,
                   "alt": 6500.0, "vs": 0.0, "heading": 90.0, "track": 90.0,
-                  "tas": 150.0 * inner.MPS_PER_KT}
+                  "tas": 150.0 * inner.MPS_PER_KT, "vy": 0.0}
         self.at = None
         self.alive = True           # X-Plane answers
         self.servos_work = True     # servos_on takes
@@ -228,7 +228,8 @@ def test_the_pair_is_taken_on_the_bank_write(database):
     b.db.write("ILRCMD", 9.0)               # the bank: now the pair
     b.step(0.1)
     assert b.link.d[FD_ROLL] == 9.0
-    assert 2.0 < b.link.d[FD_PITCH] <= 2.15     # 6 deg, slewed (9.11 item 2)
+    # 6 deg asked: it leads the slew by PITCH_STEP_DEG at most (9.11 item 2).
+    assert 3.4 < b.link.d[FD_PITCH] <= 3.65
 
 
 def test_a_command_that_reads_bad_counts_as_old(database):
@@ -391,9 +392,11 @@ def test_it_reads_its_own_state_for_the_bounds():
     assert names["heading"] == "sim/flightmodel/position/psi"
     assert names["track"] == "sim/flightmodel/position/hpath"
     assert names["tas"] == "sim/flightmodel/position/true_airspeed"
+    assert names["vy"] == "sim/flightmodel/position/local_vy"
     own = XplaneInner.own({"alt": 6500.0, "vs": -300.0, "heading": 91.0, "track": 93.0,
-                           "pitch": 1.0, "roll": 2.0, "tas": 77.1666})
-    assert own == inner_loop.Own(6500.0, -300.0, 91.0, 93.0, 1.0, 2.0, own.tas)
+                           "pitch": 1.0, "roll": 2.0, "tas": 77.1666, "vy": -1.524})
+    assert own[:7] == (6500.0, -300.0, 91.0, 93.0, 1.0, 2.0, own.tas)
+    assert abs(own.geo + 300.0) < 0.01
     assert abs(own.tas - 150.0) < 0.01
 
 
@@ -430,12 +433,16 @@ def test_past_the_selected_altitude_lets_go(database):
 
 
 def test_a_frozen_vsi_is_air_data_lost(database):
-    """Pitch down 5 deg, X-Plane's VSI frozen at 0: no response within 5 s."""
+    """X-Plane's inertial vertical velocity goes to -1,500 fpm while its VSI
+    stays at 0: the two disagree, and it lets go."""
     b = Bench(database)
     b.engage()
-    b.link.v["pitch"] = -3.5
-    b.fly(4.9, pitch=-3.0)
-    assert b.r("ILENG") is True
-    b.fly(0.5, pitch=-3.0)
+    for i in range(80):
+        b.link.v["vy"] = -min(1500.0, 300.0 * i * 0.1) * inner.M_PER_FT / 60.0
+        if i % 5 == 0:
+            b.send("TRK 90.0 20")
+        b.fly(0.1)
+        if not b.r("ILENG"):
+            break
     assert b.r("ILENG") is False
     assert b.r("ILMSG") == "Air data lost"
