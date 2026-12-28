@@ -118,11 +118,57 @@ def test_rpos_takes_position_slot_1_and_gives_it_up_with_it():
     xp.parent.db_write.assert_not_called()
 
 
-def test_the_shipped_config_reads_position_from_rpos():
+def test_the_shipped_config_leaves_rpos_off():
+    # X-Plane keeps one RPOS stream, and private gateways copy the shipped
+    # config: on there, each would take position from the bench's gateway.
     cfg = shipped()
-    assert cfg["rpos_hz"] > 0
+    assert cfg["rpos_hz"] == 0
     xp = plugin(cfg)
-    assert set(xp.rpos_keys()) == {"GPS1LAT", "GPS1LONG", "GPS1TALT"}
+    assert xp.rpos_keys() == {}
+    xp._ingest_packet(data_packet(20, 39.25, -77.98, 600.0, 100.0))
+    assert writes(xp, "GPS1LAT") == [pytest.approx(39.25)]
+
+
+def quiet_warnings(caplog):
+    return [r.getMessage() for r in caplog.records
+            if r.levelno == logging.WARNING and "no RPOS position" in r.getMessage()]
+
+
+def test_rpos_silent_while_the_sim_talks_is_said_once(caplog):
+    xp = plugin({"rpos_hz": 20})
+    xp._rpos_since = 100.0
+    with caplog.at_level(logging.WARNING, logger="test.xplane"):
+        xp._last_rx = 101.9
+        xp.check_rpos(101.9)            # inside the 2 s allowance
+        assert quiet_warnings(caplog) == []
+        xp._last_rx = 102.5
+        xp.check_rpos(102.5)            # RREF still arriving, no RPOS yet
+        xp._last_rx = 104.0
+        xp.check_rpos(104.0)
+    [line] = quiet_warnings(caplog)
+    assert "one RPOS stream" in line
+
+
+def test_rpos_back_is_said_and_a_later_silence_warns_again(caplog):
+    xp = plugin({"rpos_hz": 20})
+    xp._rpos_since = 0.0
+    with caplog.at_level(logging.WARNING, logger="test.xplane"):
+        xp._last_rx = 5.0
+        xp.check_rpos(5.0)
+        xp._ingest_rpos(rpos_packet(LON, LAT, ELE_M))
+        assert any("RPOS position is back" in r.getMessage() for r in caplog.records)
+        xp._last_rx = xp._rpos_rx + 3.0
+        xp.check_rpos(xp._rpos_rx + 3.0)
+    assert len(quiet_warnings(caplog)) == 2
+
+
+def test_a_silent_sim_is_not_blamed_on_rpos(caplog):
+    xp = plugin({"rpos_hz": 20})
+    xp._rpos_since = 0.0
+    xp._last_rx = 1.0                   # nothing at all from the sim since
+    with caplog.at_level(logging.WARNING, logger="test.xplane"):
+        xp.check_rpos(30.0)
+    assert quiet_warnings(caplog) == []
 
 
 # ----------------------------------------------------------------------
