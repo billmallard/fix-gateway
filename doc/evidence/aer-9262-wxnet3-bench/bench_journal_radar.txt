@@ -1,0 +1,44 @@
+2026-12-28T16:12:31+00:00 beelinkpyefis systemd[1]: Started fixgw.service - FIX Gateway (CAN-FIX bus).
+2026-12-28T16:17:50+00:00 beelinkpyefis systemd[1]: Started fixgw.service - FIX Gateway (CAN-FIX bus).
+2026-12-28T16:18:02+00:00 beelinkpyefis fixgw[3379011]: WARNING:20261228-16:18:02:fixgw.wx_online - radar: fetch failed ([Errno 101] Network is unreachable); keeping what is held until it ages out
+2026-12-28T16:19:32+00:00 beelinkpyefis systemd[1]: Started fixgw.service - FIX Gateway (CAN-FIX bus).
+2026-12-28T16:19:44+00:00 beelinkpyefis fixgw[3381487]: WARNING:20261228-16:19:44:fixgw.wx_online - radar: fetch failed ([Errno 101] Network is unreachable); keeping what is held until it ages out
+2026-12-28T16:30:22+00:00 beelinkpyefis systemd[1]: Started fixgw.service - FIX Gateway (CAN-FIX bus).
+2026-12-28T16:30:34+00:00 beelinkpyefis fixgw[3383723]: WARNING:20261228-16:30:34:fixgw.wx_online - radar: fetch failed ([Errno 101] Network is unreachable); keeping what is held until it ages out
+2026-12-28T16:31:51+00:00 beelinkpyefis systemd[1]: Started fixgw.service - FIX Gateway (CAN-FIX bus).
+2026-12-28T16:32:03+00:00 beelinkpyefis fixgw[3384064]: WARNING:20261228-16:32:03:fixgw.wx_online - radar: fetch failed ([Errno 101] Network is unreachable); keeping what is held until it ages out
+2026-12-28T16:33:58+00:00 beelinkpyefis systemd[1]: Started fixgw.service - FIX Gateway (CAN-FIX bus).
+2026-12-28T16:35:23+00:00 beelinkpyefis systemd[1]: Started fixgw.service - FIX Gateway (CAN-FIX bus).
+2026-12-28T16:37:25+00:00 beelinkpyefis systemd[1]: Started fixgw.service - FIX Gateway (CAN-FIX bus).
+2026-12-28T16:38:10+00:00 beelinkpyefis systemd[1]: Started fixgw.service - FIX Gateway (CAN-FIX bus).
+2026-12-28T16:39:41+00:00 beelinkpyefis systemd[1]: Started fixgw.service - FIX Gateway (CAN-FIX bus).
+2026-12-28T16:40:22+00:00 beelinkpyefis systemd[1]: Started fixgw.service - FIX Gateway (CAN-FIX bus).
+2026-12-28T16:41:48+00:00 beelinkpyefis systemd[1]: Started fixgw.service - FIX Gateway (CAN-FIX bus).
+2026-12-28T16:42:00+00:00 beelinkpyefis fixgw[3389878]: WARNING:20261228-16:42:00:fixgw.wx_online - radar: fetch failed ([Errno 101] Network is unreachable); keeping what is held until it ages out
+2026-12-28T16:43:09+00:00 beelinkpyefis systemd[1]: Started fixgw.service - FIX Gateway (CAN-FIX bus).
+2026-12-28T16:45:40+00:00 beelinkpyefis systemd[1]: Started fixgw.service - FIX Gateway (CAN-FIX bus).
+2026-12-28T16:46:53+00:00 beelinkpyefis systemd[1]: Started fixgw.service - FIX Gateway (CAN-FIX bus).
+2026-12-28T16:47:04+00:00 beelinkpyefis fixgw[3392590]: WARNING:20261228-16:47:04:fixgw.wx_online - radar: fetch failed ([Errno 101] Network is unreachable); keeping what is held until it ages out
+2026-12-28T16:50:25+00:00 beelinkpyefis systemd[1]: Started fixgw.service - FIX Gateway (CAN-FIX bus).
+2026-12-28T16:51:13+00:00 beelinkpyefis systemd[1]: Started fixgw.service - FIX Gateway (CAN-FIX bus).
+2026-12-28T16:53:43+00:00 beelinkpyefis systemd[1]: Started fixgw.service - FIX Gateway (CAN-FIX bus).
+2026-12-28T16:55:37+00:00 beelinkpyefis systemd[1]: Started fixgw.service - FIX Gateway (CAN-FIX bus).
+2026-12-28T17:05:40+00:00 beelinkpyefis fixgw[3397390]: WARNING:20261228-17:05:40:fixgw.wx_online - radar: fetch failed (HTTP 404); keeping what is held until it ages out
+2026-12-28T17:25:54+00:00 beelinkpyefis fixgw[3397390]: WARNING:20261228-17:25:54:fixgw.wx_online - radar: fetch failed ([Errno 101] Network is unreachable); keeping what is held until it ages out
+2026-12-28T17:27:22+00:00 beelinkpyefis systemd[1]: Started fixgw.service - FIX Gateway (CAN-FIX bus).
+2026-12-28T17:42:35+00:00 beelinkpyefis fixgw[3402057]: WARNING:20261228-17:42:35:fixgw.wx_online - radar: fetch failed (timed out (tried 129.186.90.1: timed out; 2610:130:108:480::81ba:5a01: [Errno 101] Network is unreachable)); retrying in 15 s, keeping what is held until it ages out
+2026-12-28T17:42:59+00:00 beelinkpyefis fixgw[3402057]: WARNING:20261228-17:42:59:fixgw.wx_online - radar: fetching again after 1 failed try, 326 s since the last success
+2026-12-28T17:53:01+00:00 beelinkpyefis fixgw[3402057]: WARNING:20261228-17:53:01:fixgw.wx_online - radar: fetch failed (timed out (tried 129.186.90.1: timed out; 2610:130:108:480::81ba:5a01: [Errno 101] Network is unreachable)); retrying in 15 s, keeping what is held until it ages out
+2026-12-28T17:53:18+00:00 beelinkpyefis fixgw[3402057]: WARNING:20261228-17:53:18:fixgw.wx_online - radar: fetching again after 1 failed try, 326 s since the last success
+2026-12-28T17:58:27+00:00 beelinkpyefis fixgw[3402057]: WARNING:20261228-17:58:27:fixgw.wx_online - radar: fetch failed (timed out (tried 129.186.90.1: timed out; 2610:130:108:480::81ba:5a01: [Errno 101] Network is unreachable)); retrying in 15 s, keeping what is held until it ages out
+2026-12-28T17:59:24+00:00 beelinkpyefis fixgw[3402057]: WARNING:20261228-17:59:24:fixgw.wx_online - radar: fetching again after 2 failed tries, 366 s since the last success
+2026-12-28T18:00:23+00:00 beelinkpyefis systemd[1]: Started fixgw.service - FIX Gateway (CAN-FIX bus).
+2026-12-28T18:02:22+00:00 beelinkpyefis systemd[1]: Started fixgw.service - FIX Gateway (CAN-FIX bus).
+2026-12-28T18:02:34+00:00 beelinkpyefis fixgw[3407018]: WARNING:20261228-18:02:34:fixgw.wx_online - radar: fetch failed (timed out (tried 129.186.90.1: timed out; 2610:130:108:480::81ba:5a01: [Errno 101] Network is unreachable)); retrying in 15 s, keeping what is held until it ages out
+2026-12-28T18:03:34+00:00 beelinkpyefis fixgw[3407018]: WARNING:20261228-18:03:34:fixgw.wx_online - radar: fetching after 2 failed tries since the start
+2026-12-28T18:13:41+00:00 beelinkpyefis fixgw[3407018]: WARNING:20261228-18:13:41:fixgw.wx_online - radar: fetch failed (timed out (tried 129.186.90.1: timed out; 2610:130:108:480::81ba:5a01: [Errno 101] Network is unreachable)); retrying in 15 s, keeping what is held until it ages out
+2026-12-28T18:14:03+00:00 beelinkpyefis fixgw[3407018]: WARNING:20261228-18:14:03:fixgw.wx_online - radar: fetching again after 1 failed try, 326 s since the last success
+2026-12-28T18:16:13+00:00 beelinkpyefis systemd[1]: Started fixgw.service - FIX Gateway (CAN-FIX bus).
+2026-12-28T18:18:07+00:00 beelinkpyefis systemd[1]: Started fixgw.service - FIX Gateway (CAN-FIX bus).
+2026-12-28T18:18:19+00:00 beelinkpyefis fixgw[3415744]: WARNING:20261228-18:18:19:fixgw.wx_online - radar: fetch failed (timed out (tried 129.186.90.1: timed out; 2610:130:108:480::81ba:5a01: [Errno 101] Network is unreachable)); retrying in 15 s, keeping what is held until it ages out
+2026-12-28T18:19:23+00:00 beelinkpyefis fixgw[3415744]: WARNING:20261228-18:19:23:fixgw.wx_online - radar: fetching after 2 failed tries since the start
