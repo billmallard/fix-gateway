@@ -66,9 +66,14 @@ nothing trimming it away. The pull-out is a constant load factor, not flown.
   stand-in (ATTX1: 146 at 0.5 g) and 249 ft on ATTSIM1, and ALT pressed at -1,000 fpm stops 45 ft
   past (35 at 0.25 g; ATTX1: 41). Two test bounds moved, to 170 ft and 50 ft, with that reason
   written beside them.
-- **ATTSIM1's throttle** (`tests/sr22_model.py`). The thrust scales with the stand-in's `power` over
-  the fitted 0.58, so idle is no thrust. That is an assumption, because the recordings never moved
-  the throttle.
+- **ATTSIM1's throttle** (`tests/sr22_model.py`). The thrust runs linearly from a negative idle
+  thrust, fitted so the model's best glide is the SR22 POH's 8.8:1 (AERO, AER-9204), to the fitted
+  thrust at the recordings' 0.58. The line between is an assumption, because the recordings never
+  moved the throttle. With zero-thrust idle the model glided at 14.4:1, which hid the next item.
+- **`laws.rate_to_fly`** capped a `VS` target's rate at ALT's 1,000 fpm hold limit however far the
+  limit was. At the POH's idle, holding 78 kt takes about 1,100 fpm, so the law flew 1,000 and the
+  speed bled to 65 kt with nothing tripped (the idle test fails that way on the old function). The
+  bound is now `|a - h| / tau`, uncapped, copied from ATTLAW2's #801, which fixes the same thing.
 
 ## Existing tests that changed at attitude level, and why
 

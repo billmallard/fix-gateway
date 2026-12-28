@@ -1272,8 +1272,16 @@ only on an axis the provider flies at attitude level.
      airplane that is giving up height to hold its minimum speed (AERO). The speed bound's own
      annunciation ("Min speed: holding 78 kt") stands for it. On ATTSIM1, with the throttle cut
      to idle in ALT, the airplane settles at the minimum speed and glides with no disconnect and
-     no bound tripped (`test_alt_at_idle_on_attsim1_settles_at_the_minimum_speed_with_no_disconnect`;
-     the model's idle is no thrust, an assumption, since the recordings never moved the throttle).
+     no bound tripped (`test_alt_at_idle_on_attsim1_settles_at_the_minimum_speed_with_no_disconnect`).
+     The model's idle is a windmilling prop's negative thrust, fitted to the SR22 POH's 8.8:1 best
+     glide; the line from idle to the recordings' throttle is an assumption, since they never moved
+     it. Holding 78 kt then takes about 1,100 fpm. **That exposed a defect in `laws.rate_to_fly`**,
+     found by AERO (AER-9204): it capped a `VS` target's rate at ALT's 1,000 fpm hold limit however
+     far away the limit was, so the law flew 1,000 fpm, the speed bled to 65 kt (1.1 Vs) and nothing
+     tripped. The bound is now `|a - h| / tau` uncapped, the form ATTLAW2 (#801) also builds. The
+     test's IAS is the model's TAS (`SpeedFlight` writes IAS = TAS at "sea level"): 78 kt there is
+     about 69.5 KIAS in the model's own 8,000 ft terms, so the test is not a stall-margin
+     measurement.
    - *Air data.* The bounds use the provider's own altitude and vertical speed (X-Plane's: the
      pilot's altimeter and VSI, `altitude_ft_pilot` and `vvi_fpm_pilot`, on its own subscription),
      with its own air-data response check: **pitch moved more than 3 deg and the vertical speed,
@@ -1288,13 +1296,15 @@ only on an axis the provider flies at attitude level.
      offset of 3.1; our core's is its own air data on an aircraft, X-Plane's on the bench. On an
      airplane with one static system none of them is independent of the port, and only the
      response check sees a frozen one.
-2. **Limits that trust no command**: pitch -10 to +15 deg; a load factor within 0.2 g of
-   `1/cos(phi)` up to the 60 deg bank where `q_turn` goes to 0; and in the state-keyed recovery
+2. **Limits that trust no command**: pitch -10 to +15 deg; 0.2 g of vertical acceleration, which
+   is `0.2 / cos(phi)` of load factor about the turn's `1/cos(phi)` (0.22 g at 25 deg of bank, 0.28
+   at 45), up to the 60 deg bank where `q_turn` goes to 0; and in the state-keyed recovery
    (`doc/own_inner_loop.md` section 4: pitch outside -10 to +15 deg or bank over 45 deg, until
    both are inside -8 to +13 and 40 deg for 2 s), +0.5 / -0.3 g about 1 g wings-level, with no pull
    past 1 g while the bank is over 30 deg, so the guidance computer's unload at a steep bank is
-   not fought. As built, a load factor is a pitch rate on the command, `q = dn g / TAS` (the
-   Euler rate; about 1.5 deg/s at 0.2 g and 145 KTAS), so a step in the command is slewed, a wrong
+   not fought. As built, each is a pitch rate on the command, `q = dn g / TAS` (the Euler rate,
+   so it bounds the vertical acceleration `h'' = V theta'`, in the same unit as the guidance
+   computer's `ARREST_ACCEL_G` at any bank; about 1.5 deg/s at 0.2 g and 145 KTAS), so a step in the command is slewed, a wrong
    command moves the airplane no faster than a normal manoeuvre, and the monitors have time. From
    an attitude outside the limits the command starts at the attitude and moves toward them at
    the recovery's rate, never held at the limit on the way. X-Plane's provider applies the same
@@ -1324,7 +1334,9 @@ only on an axis the provider flies at attitude level.
    there it compares one law with itself. Replayed on ATTX1's recording
    (`doc/evidence/attx1/flight/truth.jsonl.gz`, 20 Hz), the attitude never left the band by more
    than 5 deg, so it does not trip. Against the raw command, LVL's recovery sat over 5 deg off for
-   5.0 s and would have tripped (both are tests). The envelope monitor (9.6 item 3) and the attitude
+   5.0 s and would have tripped (both are tests). For D5 (AERO): 5 deg of pitch is about 1,300 fpm at 145 kt, which the VS and
+   hold rows catch sooner, so this row is for a provider that does not fly what it says. On
+   pitch it could take 3 deg if the bench shows X-Plane's pitch tracking well inside that. The envelope monitor (9.6 item 3) and the attitude
    comparison (item 2) are unchanged. The altitude-hold, VS and wrong-way rows, computed from the
    targets and not from the law's output, now judge our law, and they are what still catches a
    wrong law moving the bars while engaged.
