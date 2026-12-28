@@ -775,6 +775,10 @@ class Guidance(Adapter):
         self.envelope = None
         self.miscompare = Miscompare()
         self.response = None
+        # FDAIR1: the flight director left on goes on with the check, its
+        # history and all, not afresh at a disconnect, which a transient
+        # often brings.
+        self.fd_air = self.air if self.fd else None
         self.air = None
         self.att_sent.clear()
         self.clip_seen.clear()
@@ -1734,11 +1738,14 @@ class Guidance(Adapter):
         agree with. Air data lost takes the bars away (``FDPITCH`` and
         ``FDROLL`` go old, as with no command) and says "Air data lost"; the
         modes stay. They come back with FD off and on, or an engage taken,
-        whose own check then judges afresh."""
+        whose own check then judges afresh. After a disconnect it goes on
+        with the autopilot's (``_stop``)."""
         if not inp["ok"] or self.fd_air_lost:
             return
         if self.fd_air is None:
             self.fd_air = AirData(now)
+        elif self.fd_air.last is not None and now <= self.fd_air.last:
+            return      # handed over this cycle, already judged
         why = self._air_check(self.fd_air, inp, now)
         if why is None:
             return

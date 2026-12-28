@@ -1168,6 +1168,37 @@ def test_after_the_autopilots_air_data_disconnect_the_fd_shows_no_bars(database)
     assert not f.gc.fd_air_lost
 
 
+def test_after_a_pilots_disconnect_the_fd_goes_on_with_the_autopilots_check(database):
+    """FDAIR1: the check is handed over at a disconnect, not started again:
+    started afresh, it judges nothing for its settling time and its
+    shortest window, and its lagged reference starts on the path while the
+    VSI is still catching up. Frozen while engaged and disconnected 2 s
+    later, the bars go when the autopilot would have disconnected."""
+    kw = dict(alt=7800.0, tas=140.0, vpath=False)
+    ap = FrozenStatic(database, standin=Airframe, **kw)
+    ap.set("ALTSEL", 1000)
+    ap.engage()
+    t_ap, _ = frozen_catch(ap, "ANORM", lambda: not ap.r("APENG"))
+    ap.gc.close()
+    ap.il.close()
+
+    f = FrozenStatic(database, standin=BarsFlownAirframe, **kw)
+    f.set("ALTSEL", 1000)
+    f.engage()
+    f.set("VSSEL", -500)
+    f.step(25.0)
+    f.freeze()
+    f.step(2.0)
+    f.press("DISC")
+    t = 2.0
+    while not f.gc.fd_air_lost:
+        assert t < t_ap + 0.5, (t, t_ap)
+        f.step()
+        t += 0.1
+        assert f.r("FDENG") is True
+    assert f.r("APDISCSRC") == "PILOT"
+
+
 def fd_alt_hold(database, tas):
     f = Flight(database, standin=BarsFlownSR22, alt=7800.0, tas=tas)
     fd_alone(f)
