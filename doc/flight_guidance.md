@@ -610,6 +610,22 @@ Stage 2, built in SITLNAV1 (fix-gateway#595).
   the deviation converted to a cross-track by distance where DME exists, and an angular law where
   it does not. It comes with the later stage (section 12), because its capture and station
   passage cases are the approach work's too.
+- **As built, en route `VOR` (VORNAV1, AER-9148, fix-gateway#717; `doc/plugins/guidance.md`, "NAV
+  on a VOR").** Brought forward from section 12 after Bill, on the bench 2026-12-25, found NAV
+  refused with a VOR on the HSI for a GPS reason. NAV now follows `NAVSRC`: the GPS flies the plan
+  as above, a VOR radio flies its `COURSE` and `CDI`, shown `VOR`, and the GPS plan is never flown
+  while a radio is on the HSI. A localizer is refused ("no approach mode", CAP-503); a supplemental
+  receiver (`NAVSUPP`, SDRVOR3) is coupled and said at the press (Bill, AER-6245). No key carries a DME distance, so the law is
+  angular: 3 deg of intercept per deg off the course, clamped to 45, as a course over ground, so
+  the wind correction is the inner loop's. Near the station NAV holds the course: cued by the
+  needle's rate, by its time to go, by TO/FROM changing, or by a flag with the needle centred; after
+  a passage the gain grows with the time flown outbound, so the law's time constant stays at the
+  GPS law's 20 s. A changed source, a retuned radio, or a flag past 2 s away from the station drop
+  to ROL with `APMSG`; a flag that flickers is lost on the clock of its first flag. The one held
+  course without guidance is the cone: a flag with the needle centred on the TO side is held for up
+  to 60 s, because without DME it cannot be told from a lost signal there, and `APMSG` says
+  "NAV1 flagged: holding course" while any flag is flown through (Safety and Compliance,
+  AER-9200). Localizer and glideslope stay with the coupled approaches of section 12.
 
 ### 4.6 LVL
 

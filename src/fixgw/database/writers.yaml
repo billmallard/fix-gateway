@@ -168,9 +168,9 @@ CASMSG8: {units: '', writers: [cas]}
 CASMSG9: {units: '', writers: [cas]}
 CASSEQ: {units: '', writers: [cas]}
 CASTOP: {units: '', writers: [cas]}
-CDI: {units: '', quality: {compute: 'passthrough: the chosen source''s flags'}, on_loss: {compute: 'follows: a failed or never-written source fails the output'}, writers: [compute], selector: {module: compute, by: NAVSRC, sources: [NAV1CDI, NAV2CDI, GPSCDI]}}
+CDI: {units: '', quality: {compute: 'passthrough: the chosen source''s flags'}, on_loss: {compute: 'follows: a failed or never-written source fails the output'}, writers: [compute], selector: {module: compute, by: NAVSRC, sources: [NAV1CDI, NAV2CDI, GPSCDI]}, readers: {guidance: 'requires: NAV''s VOR deviation, 10 deg full scale (4.5, VORNAV1)'}, on_invalid: {guidance: 'withholds: a flag, flown through only near the station (station.py), else NAV lost after 2 s'}}
 CDISCALE: {units: nM, writers: [flightplan]}
-CDIV: {units: '', writers: [compute], selector: {module: compute, by: NAVSRC, sources: [NAV1CDIV, NAV2CDIV, 1.0]}}
+CDIV: {units: '', writers: [compute], selector: {module: compute, by: NAVSRC, sources: [NAV1CDIV, NAV2CDIV, 1.0]}, readers: {guidance: 'requires: NAV on a VOR flies only a received signal (4.5, VORNAV1)'}, on_invalid: {guidance: 'withholds: a flag, flown through only near the station (station.py), else NAV lost after 2 s'}}
 CHT11: {units: degC, writers: [canfix, grand_rapids_eis], sim: [demo, fgfs, xplane], readers: {compute: 'optional: max CHTMAX1'}, on_invalid: {compute: 'ignores, flags_output: CHTMAX1 leaves out an input never written; a written input''s flags pass to it'}}
 CHT12: {units: degC, writers: [canfix, grand_rapids_eis], sim: [demo, xplane], readers: {compute: 'optional: max CHTMAX1'}, on_invalid: {compute: 'ignores, flags_output: CHTMAX1 leaves out an input never written; a written input''s flags pass to it'}}
 CHT13: {units: degC, writers: [canfix, grand_rapids_eis], sim: [demo, xplane], readers: {compute: 'optional: max CHTMAX1'}, on_invalid: {compute: 'ignores, flags_output: CHTMAX1 leaves out an input never written; a written input''s flags pass to it'}}
@@ -210,7 +210,7 @@ COMSTDNAME1: {units: '', sim: [xplane]}
 COMSTDNAME2: {units: '', sim: [xplane]}
 COMSTDRX1: {units: '', no_writer: 'a real COM radio''s lamp: no shipped radio plugin reports it (X-Plane has none); pyEfis''s com_radio shows it'}
 COMSTDRX2: {units: '', no_writer: 'a real COM radio''s lamp: no shipped radio plugin reports it (X-Plane has none); pyEfis''s com_radio shows it'}
-COURSE: {units: deg, quality: {compute: 'passthrough: the chosen source''s flags'}, on_loss: {compute: 'follows: a failed or never-written source fails the output'}, writers: [compute], selector: {module: compute, by: NAVSRC, sources: [NAV1CRS, NAV2CRS, GPSCRS]}}
+COURSE: {units: deg, quality: {compute: 'passthrough: the chosen source''s flags'}, on_loss: {compute: 'follows: a failed or never-written source fails the output'}, writers: [compute], selector: {module: compute, by: NAVSRC, sources: [NAV1CRS, NAV2CRS, GPSCRS]}, readers: {guidance: 'requires: NAV''s VOR course with a radio on the HSI (doc/flight_guidance.md 4.5, VORNAV1)'}, on_invalid: {guidance: 'withholds: NAV refused, or dropped to ROL wings level, "no NAV<n> course"; never a held stale course'}}
 CURRNT: {units: amps, writers: [avionicsduino, canfix], sim: [demo]}
 DALT: {units: ft, datum: 'density altitude: altd from PALT and OAT', writers: [compute], readers: {glide: 'requires: true airspeed at best glide, Vg / sqrt(sigma), with sigma from it'}, on_invalid: {glide: 'flags_output: old, bad, failed or never written sets GLDSTAT NO AIR DATA and fails every ring and list key'}}
 DEMOLIVE: {units: '', sim: [demo]}
@@ -3325,7 +3325,7 @@ NAV1CDI: {units: '', writers: [sdr_vor], sim: [fgfs, xplane], readers: {compute:
 NAV1CDIV: {units: '', writers: [compute]}
 NAV1CRS: {units: deg, kind: setting, pyefis: [pyefis/instruments/hsi, pyefis/instruments/radio], sim: [fgfs, xplane], readers: {compute: 'optional: select COURSE', xplane: 'optional: written to the sim''s dial (autopilot.py)'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to COURSE'}, handoff: 'echo_rule: a device writes only past its eps, and holds the panel''s value until it shows it (roadmap 9.1(b))'}
 NAV1DH: {units: '', writers: [sdr_vor], sim: [fgfs, xplane], readers: {compute: 'requires: min NAV1GSV'}, on_invalid: {compute: 'flags_output: NAV1GSV carries the input''s old, bad and fail flags'}}
-NAV1FREQ: {units: MHz, writers: [sdr_vor], sim: [xplane], readers: {tessera: 'optional: a key''s `show` on the page'}}
+NAV1FREQ: {units: MHz, writers: [sdr_vor], sim: [xplane], readers: {guidance: 'optional: NAV on NAV1 drops to ROL when it is retuned (VORNAV1)', tessera: 'optional: a key''s `show` on the page'}, on_invalid: {guidance: 'ignores: old or never written, no retune is seen'}}
 NAV1FREQSET: {units: '', readers: {sdr_vor: 'optional: the pilot''s active tune, taken on its own slot (nav_slot)', xplane: 'optional: the pilot''s request, sent to the sim (nav.py)'}}
 NAV1GSF: {units: '', writers: [sdr_vor], sim: [fgfs, xplane], readers: {compute: 'requires: remap NAV1GSNF'}, on_invalid: {compute: 'flags_output: NAV1GSNF carries the input''s old, bad and fail flags'}}
 NAV1GSI: {units: '', writers: [canfix], sim: [fgfs, xplane], readers: {compute: 'optional: select GSI'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to GSI'}}
@@ -3341,7 +3341,7 @@ NAV2CDI: {units: '', writers: [sdr_vor], sim: [fgfs, xplane], readers: {compute:
 NAV2CDIV: {units: '', writers: [compute]}
 NAV2CRS: {units: deg, kind: setting, pyefis: [pyefis/instruments/hsi, pyefis/instruments/radio], sim: [fgfs, xplane], readers: {compute: 'optional: select COURSE', xplane: 'optional: written to the sim''s dial (autopilot.py)'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to COURSE'}, handoff: 'echo_rule: a device writes only past its eps, and holds the panel''s value until it shows it (roadmap 9.1(b))'}
 NAV2DH: {units: '', writers: [sdr_vor], sim: [fgfs, xplane], readers: {compute: 'requires: min NAV2GSV'}, on_invalid: {compute: 'flags_output: NAV2GSV carries the input''s old, bad and fail flags'}}
-NAV2FREQ: {units: MHz, writers: [sdr_vor], sim: [xplane], readers: {tessera: 'optional: a key''s `show` on the page'}}
+NAV2FREQ: {units: MHz, writers: [sdr_vor], sim: [xplane], readers: {guidance: 'optional: NAV on NAV2 drops to ROL when it is retuned (VORNAV1)', tessera: 'optional: a key''s `show` on the page'}, on_invalid: {guidance: 'ignores: old or never written, no retune is seen'}}
 NAV2FREQSET: {units: '', readers: {sdr_vor: 'optional: the pilot''s active tune, taken on its own slot (nav_slot)', xplane: 'optional: the pilot''s request, sent to the sim (nav.py)'}}
 NAV2GSF: {units: '', writers: [sdr_vor], sim: [fgfs, xplane], readers: {compute: 'requires: remap NAV2GSNF'}, on_invalid: {compute: 'flags_output: NAV2GSNF carries the input''s old, bad and fail flags'}}
 NAV2GSI: {units: '', sim: [fgfs, xplane], readers: {compute: 'optional: select GSI'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to GSI'}}
@@ -3356,9 +3356,9 @@ NAV2TYPE: {units: '', writers: [sdr_vor], sim: [fgfs, xplane], readers: {compute
 NAVCMD1: {units: '', kind: command, writers: [tessera], pyefis: [pyefis/instruments/radio], readers: {sdr_vor: 'optional: the pilot''s command; SWAP exchanges its own active and standby', xplane: 'optional: the pilot''s command; SWAP is sent to the sim (nav.py)'}}
 NAVCMD2: {units: '', kind: command, writers: [tessera], pyefis: [pyefis/instruments/radio], readers: {sdr_vor: 'optional: the pilot''s command; SWAP exchanges its own active and standby', xplane: 'optional: the pilot''s command; SWAP is sent to the sim (nav.py)'}}
 NAVFAIL: {units: '', writers: [cas]}
-NAVSRC: {units: '', pyefis: [pyefis/instruments/hsi], readers: {xplane: 'optional: dataref_writes, the sim''s HSI source in X-Plane''s numbering (PROV3)'}}
-NAVSUPP: {units: '', writers: [compute], selector: {module: compute, by: NAVSRC, sources: [NAV1SUPP, NAV2SUPP, 0.0]}}
-NAVTYPE: {units: '', writers: [compute], selector: {module: compute, by: NAVSRC, sources: [NAV1TYPE, NAV2TYPE, 0.0]}}
+NAVSRC: {units: '', pyefis: [pyefis/instruments/hsi], readers: {guidance: 'optional: NAV follows the source on the HSI, a radio (0, 1) or the GPS (4.5, VORNAV1)', xplane: 'optional: dataref_writes, the sim''s HSI source in X-Plane''s numbering (PROV3)'}, on_invalid: {guidance: 'uses_value: never written is the GPS, its initial; a change while NAV flies drops it to ROL'}}
+NAVSUPP: {units: '', writers: [compute], selector: {module: compute, by: NAVSRC, sources: [NAV1SUPP, NAV2SUPP, 0.0]}, readers: {guidance: 'optional: NAV on a supplemental receiver says so on APMSG at the press, and couples (VORNAV1; Bill, AER-6245)'}, on_invalid: {guidance: 'ignores: old or never written, the source is taken as certified'}}
+NAVTYPE: {units: '', writers: [compute], selector: {module: compute, by: NAVSRC, sources: [NAV1TYPE, NAV2TYPE, 0.0]}, readers: {guidance: 'requires: NAV flies a VOR only; a localizer is refused, no approach mode (4.5, VORNAV1)'}, on_invalid: {guidance: 'withholds: NAV refused, or dropped to ROL, "no VOR on NAV<n>"'}}
 OAT: {units: degC, quality: {canfix: 'passthrough: the CAN-FIX sender''s quality and failure flags; read from Static Air Temperature (0x407), not Total Air Temperature (0x406) (BRF44)'}, writers: [avionicsduino, canfix, grand_rapids_eis, rpi_virtualwire], sim: [demo, fgfs], readers: {compute: 'requires: altd DALT'}, on_invalid: {compute: 'flags_output: DALT carries the input''s old, bad and fail flags'}}
 OATW: {units: warninglevel, writers: [rpi_virtualwire]}
 OILP1: {units: psi, writers: [canfix, grand_rapids_eis], sim: [demo, fgfs, xplane]}
@@ -5134,7 +5134,7 @@ TFS2_SRC: {units: '', kind: slot, writers: [stratux, tfcnet], sim: [demo], reade
 TIMEZH: {units: '', writers: [avionicsduino]}
 TIMEZM: {units: '', writers: [avionicsduino]}
 TIMEZS: {units: '', writers: [avionicsduino]}
-TOFROM: {units: '', writers: [compute], selector: {module: compute, by: NAVSRC, sources: [NAV1TF, NAV2TF, GPSTF]}}
+TOFROM: {units: '', writers: [compute], selector: {module: compute, by: NAVSRC, sources: [NAV1TF, NAV2TF, GPSTF]}, readers: {guidance: 'requires: NAV on a VOR: a flag at 0, and station passage where it changes (4.5, VORNAV1)'}, on_invalid: {guidance: 'withholds: a flag, flown through only near the station (station.py), else NAV lost after 2 s'}}
 TRACK: {units: deg, quality: {compute: 'passthrough: the selected slot''s flags (SRC5a)'}, on_loss: {compute: 'follows: a key the slot never wrote fails, or stays unwritten if it never was'}, writers: [compute], selector: {module: compute, by: POSSRC, sources: [GPS1TRACK, GPS2TRACK, GPS3TRACK]}, readers: {gdl90_out: optional, compute: 'requires: wrap360 TRACKM', flightplan: 'optional: a coded DF''s turn (AER-6294)', glide: 'requires: the turn onto each radial and airport starts from it (true)', guidance: 'requires: the response monitor (doc/flight_guidance.md 7.2), from the EFISs own sensors', fuel: 'requires: the basis''s settle test, the track within 30 deg (FUELRING2)'}, on_invalid: {fuel: 'withholds: the window starts over, so a settled basis is held (HELD) and no new one settles', gdl90_out: 'not_available: track type "not valid"', compute: 'flags_output: TRACKM carries the input''s old, bad and fail flags', flightplan: 'ignores: ACT onto a coded DF is refused, ACT N/A NO TRACK', glide: 'flags_output: old, bad, failed or never written sets GLDSTAT NO POSITION and fails every ring and list key', guidance: 'withholds: AP, LVL and every mode change refused ("No attitude"); engaged, "Monitor lost" on APMSG and the autopilot stays on'}}
 TRACKM: {units: deg, writers: [compute], sim: [fgfs], readers: {compute: 'requires: wind_triangle WINDSPD WINDDIR'}, on_invalid: {compute: 'flags_output: WINDSPD and WINDDIR carry the input''s old, bad and fail flags'}}
 TRIMP: {units: '', writers: [mavlink], sim: [xplane]}

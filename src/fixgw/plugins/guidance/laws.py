@@ -43,6 +43,12 @@ NAV_LOOKAHEAD_S = 20.0      # k: the intercept reaches 45 deg this far ahead
 NAV_GS_FLOOR_KT = 60.0      # a slow or missing GS never makes k steep
 NAV_ON_PATH_FRAC = 0.1      # NAV engages at once within this much of the reach
 
+# VORNAV1 (fix-gateway#717): NAV on a VOR, with no distance to the station.
+VOR_FULL_SCALE_DEG = 10.0   # CDI 1.0, as the sources write it (sdr_vor, xplane)
+VOR_GAIN = 3.0              # deg of intercept per deg of deviation: 30 at full scale
+VOR_ALIVE_CDI = 0.95        # a needle at or past this is pegged: no capture
+VOR_ON_COURSE_DEG = 1.0     # NAV engages at once within this, whatever the track
+
 FD_BANK_GAIN = 1.0          # section 5: deg of bank per deg of heading error
 FD_PITCH_MAX_DEG = 15.0     # section 5: the pitch command's clamp
 
@@ -206,6 +212,50 @@ def nav_captures(xtk_nm, track_true, dtk_true, gs_kt, lookahead_s=NAV_LOOKAHEAD_
         return True
     closing = wrap180(track_true - dtk_true) * xtk_nm < 0
     return closing and abs(xtk_nm) <= reach
+
+
+def vor_deviation(cdi):
+    """The angle off a VOR course, deg, positive right of it (``XTRACK``'s
+    sense), from the needle: ``CDI`` is positive with the course to the
+    right, so the airplane is left of it."""
+    return -float(cdi) * VOR_FULL_SCALE_DEG
+
+
+def vor_intercept(dev_deg, gain=VOR_GAIN):
+    """Section 4.5's angular law, for a VOR with no DME: the angle added to
+    the course, deg, toward it, ``gain`` deg per deg off it, clamped to 45.
+    The cross-track one degree stands for grows with the distance, so the
+    law is gentle far out and steep near the station, where the station
+    passage holds the course instead (``Station``)."""
+    return -max(-INTERCEPT_MAX_DEG, min(INTERCEPT_MAX_DEG, gain * dev_deg))
+
+
+def vor_track(crs_true, dev_deg, gain=VOR_GAIN):
+    """The course over ground NAV sends on a VOR: ``TRK = CRS + intercept``."""
+    return (crs_true + vor_intercept(dev_deg, gain)) % 360.0
+
+
+def vor_captures(cdi, track_true, crs_true, gain=VOR_GAIN):
+    """NAV armed on a VOR: capture once the needle is off its peg and the
+    law's intercept is no steeper than the one the pilot set up, closing.
+    Always within ``VOR_ON_COURSE_DEG``: on the course, whatever the track."""
+    if abs(cdi) >= VOR_ALIVE_CDI:
+        return False
+    dev = vor_deviation(cdi)
+    if abs(dev) <= VOR_ON_COURSE_DEG:
+        return True
+    cut = wrap180(track_true - crs_true)
+    return cut * dev < 0 and abs(vor_intercept(dev, gain)) <= abs(cut)
+
+
+def vor_gain_after_passage(gain, since_s, tau_s=NAV_LOOKAHEAD_S):
+    """The angular law's gain ``since_s`` after station passage. Outbound the
+    distance is about GS x since_s, and the law's time constant is distance /
+    (GS x gain), so a gain of since_s / tau_s keeps it at ``tau_s``, the GPS
+    law's, until the full gain is reached."""
+    if since_s is None:
+        return gain
+    return min(gain, max(0.0, since_s) / tau_s)
 
 
 def round_to(value, step):
