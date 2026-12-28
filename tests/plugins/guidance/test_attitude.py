@@ -789,24 +789,19 @@ def test_the_pitch_clamp_winds_nothing_and_the_law_leaves_it_at_once(database):
     assert pairs(f)[-1][0] < laws.FD_PITCH_MAX_DEG - 2.0, pairs(f)[-1]
 
 
-def test_the_alt_entry_clamp_never_speeds_the_capture_up(database, monkeypatch):
-    """``doc/own_inner_loop.md`` step 1, AERO 8. Under 3.6.4's ALT law,
-    tau_h 5 s, beside a capture on a 5.8 s lag (tau 11.6 s), ALT asks for
-    more than the capture was flying where it hands over. Read raw, the rate
-    wanted rose from 157 to 233 fpm at the switch, and VS from 177 to 271.
-    (The ALT law as built shares the capture's tau, so there the clamp binds
-    only if the two part.)"""
-    plain = laws.rate_to_fly
-
-    def tau_h(verb, values, alt, tau):
-        return plain(verb, values, alt, 5.0 if verb == "ALT" else tau)
-    monkeypatch.setattr(laws, "rate_to_fly", tau_h)
+def test_the_alt_entry_clamp_never_speeds_the_capture_up(database):
+    """``doc/own_inner_loop.md`` step 1, AERO 8. ALT's tau_h, 5 s (ALTTAU1),
+    beside a capture on a 5.8 s lag (tau 11.6 s): ALT asks for more than the
+    capture was flying where it hands over. Read raw, under the plain law
+    the rate wanted rose from 157 to 233 fpm at the switch, and VS from 177
+    to 271."""
     f = airframe(database, alt=7400.0, tas=150.0, config={"capture_lag_s": 5.8})
     f.set("ALTSEL", 7800)
     f.engage()
     f.set("VSSEL", 500)
     f.until(lambda: f.r("APVERT") == "ALT", 120.0, "captured")
     vs0, ref0 = f.il.vs_fpm, f.gc.vlaw[0]
+    assert laws.alt_rate(7800 - f.il.alt_ft) > ref0 + 10.0     # the clamp binds
     vs, ref = [], []
     for _ in range(300):
         f.step()
@@ -815,6 +810,64 @@ def test_the_alt_entry_clamp_never_speeds_the_capture_up(database, monkeypatch):
     assert max(ref) <= ref0 + 1.0, (ref0, max(ref))
     assert max(vs) <= vs0 + 5.0, (vs0, max(vs))
     assert abs(f.il.alt_ft - 7800) < 10
+
+
+# --------------------------------------------------------------------------
+# ALTTAU1 (AER-9254): ALT at attitude level holds on tau_h, 5 s, to 500 fpm
+# (3.6.4's ALT row), on ATTSIM1's SR22
+# --------------------------------------------------------------------------
+@pytest.mark.parametrize("lag", [None, 5.8], ids=["xplane", "arduplane"])
+def test_a_capture_hands_over_to_alt_and_passes_the_altitude_by_20_ft_at_most(sr22, lag):
+    """Climbs at 500 and 1,000 fpm and descents at 500 to 1,500, captured on
+    X-Plane's lag (3 s, tau 6 s) and on ArduPlane's (5.8 s, tau 11.6 s), then
+    held for 60 s. Read raw: 10.1 ft past at most, at -1,500 on X-Plane's."""
+    config = {} if lag is None else {"capture_lag_s": lag}
+    for rate in (500, 1000, -500, -1000, -1500):
+        sel = 7000 + (800 if rate > 0 else -800)
+        f = sr22(alt=7000.0, config=config)
+        f.engage()
+        f.set("ALTSEL", sel)
+        f.set("VSSEL", rate)
+        f.until(lambda: f.r("APVERT") == "ALT", 300.0, "captured")
+        past = 0.0
+        for _ in range(600):
+            f.step()
+            past = max(past, (f.il.air.alt_ft - sel) * (1 if rate > 0 else -1))
+        assert past <= 20.0, (lag, rate, past)
+        assert abs(f.il.alt_ft - sel) < 10, (lag, rate, f.il.alt_ft)
+        f.gc.close()
+        f.il.close()
+
+
+def test_alt_takes_back_a_200_ft_displacement_at_500_fpm_without_passing_20_ft(sr22):
+    """The airplane moved 200 ft off the altitude ALT holds, up and down:
+    ALT flies back at 500 fpm at most, on the VS it reads (the law's own
+    rate wanted never passes 500), and past the altitude by no more than a
+    tenth of the displacement. On the capture's tau it flew back at over
+    900 fpm (dev, read raw: 933 and 913). The height itself, which the VSI
+    lags, peaks 1% over (505 fpm read raw)."""
+    for dh in (200.0, -200.0):
+        f = sr22(alt=7500.0)
+        f.engage()
+        f.press("ALT")
+        f.step(20.0)
+        ref = f.r("APALTREF")
+        f.il.air.alt_ft += dh
+        f.il.air.alt_ind += dh          # the altimeter with it, so no rate spike
+        f.il._sync()
+        fastest = wanted = past = 0.0
+        for _ in range(900):
+            f.step()
+            fastest = max(fastest, abs(f.il.vs_fpm))
+            wanted = max(wanted, abs(f.gc.vlaw[0]))
+            past = max(past, (ref - f.il.air.alt_ft) * (1 if dh > 0 else -1))
+        assert f.r("APENG") is True and f.r("APVERT") == "ALT"
+        assert wanted <= 500.0 + 1e-6, (dh, wanted)
+        assert fastest <= 500.0, (dh, fastest)
+        assert abs(f.il.air.vs_fpm) < 50.0 and abs(f.il.alt_ft - ref) < 10, (dh, f.il.alt_ft)
+        assert past <= 0.1 * abs(dh), (dh, past)
+        f.gc.close()
+        f.il.close()
 
 
 def test_a_speed_bound_is_reached_at_0_2_g(database):
@@ -1019,6 +1072,222 @@ def test_lvl_from_nose_high_and_slow_stays_engaged_as_the_speed_builds(sr22):
         f.step()
     assert f.r("APENG") is True, (f.r("APMSG"), f.gc.status["air"])
     assert abs(f.il.air.vs_fpm) < 100
+
+
+# --------------------------------------------------------------------------
+# FDAIR1: the flight director alone, on the same check
+# --------------------------------------------------------------------------
+def fd_bars(il):
+    """(FDPITCH, FDROLL) as a pilot reads them: None unless the flight
+    director is on and both were written since the stand-in last looked.
+    Faster than real time, a bar no longer written is not yet old on the
+    database's clock, so its writes are what count."""
+    db = il.parent
+    stamps = tuple(db.db_get_item(k).timestamp for k in ("FDPITCH", "FDROLL"))
+    seen, il._bar_stamps = getattr(il, "_bar_stamps", None), stamps
+    if stamps == seen or not db.db_get_item("FDROLL").written:
+        return None
+    eng, pitch, roll = (db.db_get_item(k).value[0] for k in ("FDENG", "FDPITCH", "FDROLL"))
+    return (pitch, roll) if eng else None
+
+
+def bars_written(f, seconds):
+    """How many cycles in ``seconds`` wrote FDPITCH."""
+    n = 0
+    for _ in range(int(round(seconds / 0.1))):
+        stamp = f.db.get_raw_item("FDPITCH").timestamp
+        f.step()
+        n += f.db.get_raw_item("FDPITCH").timestamp != stamp
+    return n
+
+
+class BarsFlownAirframe(Airframe):
+    """``Airframe`` with the autopilot off, flown by a pilot who follows the
+    bars as its servos follow ``ILPCMD`` and ``ILRCMD``: the same delay, lag
+    and rate. With no bars, hands off: it flies on as it was."""
+
+    hand = True
+    _on_bars = False
+
+    def _air(self, dt):
+        bars = None if (self.engaged or self._on_bars) else fd_bars(self)
+        if bars is None:
+            return super()._air(dt)
+        self.att, self._on_bars = bars, True
+        try:
+            self._fly(dt)
+        finally:
+            self.att, self._on_bars = None, False
+
+
+class BarsFlownSR22(SR22Fitted):
+    """``SR22Fitted`` with the autopilot off, flown to the bars as its
+    servos fly a command; with no bars, the last attitude held."""
+
+    def step(self, dt):
+        bars = None if self.engaged else fd_bars(self)
+        if bars is not None:
+            self.air.command(*bars)
+        super().step(dt)
+
+
+def fd_alone(f):
+    f.press("FD")
+    f.until(lambda: f.r("FDENG"), 1.0, "FD on")
+    assert f.r("APENG") is False
+
+
+def frozen_catch(f, ref, gone):
+    """Seconds from a frozen static, at -500 fpm 25 s in, until ``gone()``;
+    and the pitch lost meanwhile."""
+    f.set("VSSEL", -500)
+    f.step(25.0)
+    assert f.gc.air_said == ref
+    pitch0 = low = f.il.pitch_now
+    f.freeze()
+    t = 0.0
+    while not gone():
+        assert t < 15.0, "not within 15 s"
+        f.step()
+        t += 0.1
+        low = min(low, f.il.pitch_now)
+    return t, pitch0 - low
+
+
+@pytest.mark.parametrize("ref", ("ANORM", "path"))
+def test_fd_alone_takes_its_bars_away_on_a_frozen_static_as_fast_as_the_autopilot(database, ref):
+    """FDAIR1 (S&C on #801): with the flight director alone the bars chased
+    a frozen static as the law does engaged, and a pilot who followed them
+    flew the same dive. Read raw, the bars took a pilot to the pitch clamp
+    and the FD stayed on with them. Now they go as soon as the autopilot
+    would disconnect, the modes stay, and APMSG says why."""
+    kw = dict(alt=7800.0, tas=140.0, vpath=ref == "path",
+              headwind=0.0 if ref == "path" else None)
+    ap = FrozenStatic(database, standin=Airframe, **kw)
+    ap.set("ALTSEL", 1000)
+    ap.engage()
+    t_ap, _ = frozen_catch(ap, ref, lambda: not ap.r("APENG"))
+    ap.gc.close()
+    ap.il.close()
+
+    f = FrozenStatic(database, standin=BarsFlownAirframe, **kw)
+    f.set("ALTSEL", 1000)
+    fd_alone(f)
+    t_fd, lost = frozen_catch(f, ref, lambda: f.gc.fd_air_lost)
+    assert t_fd <= t_ap + 1e-6, (t_fd, t_ap)
+    assert lost < 3.5, lost
+    assert bars_written(f, 1.2) == 0, "no bar written since: they go old, as with no command"
+    assert (f.r("FDENG"), f.r("APENG")) == (True, False)
+    assert (f.r("APLAT"), f.r("APVERT")) == ("ROL", "VS"), "the modes stay"
+    assert f.r("APMSG") == "Air data lost"
+    assert f.gc.status["air"]
+
+
+def test_the_bars_stay_away_until_fd_off_and_on_and_the_message_stays_up(database):
+    """FDAIR1: the loss is held for the flight director, as an autopilot
+    disconnect is: the bars do not come back on their own while the static
+    is still blocked, and "Air data lost" outlasts a said message's time,
+    below any newer one. FD off and on starts afresh."""
+    f = FrozenStatic(database, standin=BarsFlownAirframe, alt=7800.0, tas=140.0, vpath=False)
+    f.set("ALTSEL", 1000)
+    fd_alone(f)
+    frozen_catch(f, "ANORM", lambda: f.gc.fd_air_lost)
+    assert bars_written(f, 30.0) == 0
+    assert f.r("APMSG") == "Air data lost"
+    f.gc._say("A newer message", f.gc.clock())
+    f.step()
+    assert f.r("APMSG") == "A newer message"
+    f.press("FD")
+    f.until(lambda: not f.r("FDENG"), 1.0, "FD off")
+    fd_alone(f)
+    assert bars_written(f, 1.0) == 10
+    assert not f.gc.fd_air_lost and f.r("APMSG") != "Air data lost"
+
+
+def test_after_the_autopilots_air_data_disconnect_the_fd_shows_no_bars(database):
+    """FDAIR1: the autopilot's own check disconnects and the flight director
+    stays on in its modes (section 5). Its bars, from the same law on the
+    same frozen static, stay away with it; an engage taken clears it."""
+    f = FrozenStatic(database, standin=BarsFlownAirframe, alt=7800.0, tas=140.0, vpath=False)
+    f.set("ALTSEL", 1000)
+    f.engage()
+    frozen_catch(f, "ANORM", lambda: not f.r("APENG"))
+    assert f.gc.fd_air_lost
+    assert bars_written(f, 1.2) == 0
+    assert (f.r("FDENG"), f.r("APENG"), f.r("APVERT")) == (True, False, "VS")
+    assert f.r("APMSG") == "Air data lost"
+    f.press("AP")
+    f.until(lambda: f.r("APENG"), 3.0, "engaged")
+    assert not f.gc.fd_air_lost
+
+
+def test_after_a_pilots_disconnect_the_fd_goes_on_with_the_autopilots_check(database):
+    """FDAIR1: the check is handed over at a disconnect, not started again:
+    started afresh, it judges nothing for its settling time and its
+    shortest window, and its lagged reference starts on the path while the
+    VSI is still catching up. Frozen while engaged and disconnected 2 s
+    later, the bars go when the autopilot would have disconnected."""
+    kw = dict(alt=7800.0, tas=140.0, vpath=False)
+    ap = FrozenStatic(database, standin=Airframe, **kw)
+    ap.set("ALTSEL", 1000)
+    ap.engage()
+    t_ap, _ = frozen_catch(ap, "ANORM", lambda: not ap.r("APENG"))
+    ap.gc.close()
+    ap.il.close()
+
+    f = FrozenStatic(database, standin=BarsFlownAirframe, **kw)
+    f.set("ALTSEL", 1000)
+    f.engage()
+    f.set("VSSEL", -500)
+    f.step(25.0)
+    f.freeze()
+    f.step(2.0)
+    f.press("DISC")
+    t = 2.0
+    while not f.gc.fd_air_lost:
+        assert t < t_ap + 0.5, (t, t_ap)
+        f.step()
+        t += 0.1
+        assert f.r("FDENG") is True
+    assert f.r("APDISCSRC") == "PILOT"
+
+
+def fd_alt_hold(database, tas):
+    f = Flight(database, standin=BarsFlownSR22, alt=7800.0, tas=tas)
+    fd_alone(f)
+    f.press("ALT")
+    f.step(20.0)
+    assert f.gc.air_said == "ANORM"
+    assert f.r("APVERT") == "ALT" and f.il.engaged is False
+    return f
+
+
+def bars_kept(f, i):
+    assert not f.gc.fd_air_lost, (i / 10, f.gc.status["air"])
+    assert bars_written(f, 0.1) == 1, i / 10
+
+
+@pytest.mark.parametrize("shift", (3.0, 6.0))
+def test_fd_alone_keeps_its_bars_through_a_flap_extension_in_alt(database, monkeypatch, shift):
+    """FDAIR1: S&C's flap case on #801, hand-flown to the bars with true air
+    data: the nose comes down at a steady path, and that is no loss."""
+    import tests.sr22_model as model
+    f = fd_alt_hold(database, 115.0)
+    a0 = model.ALPHA0_DEG
+    for i in range(600):
+        monkeypatch.setattr(model, "ALPHA0_DEG", a0 - shift * min(1.0, i / 60.0))
+        bars_kept(f, i)
+
+
+def test_fd_alone_keeps_its_bars_through_an_idle_deceleration_in_alt(database, monkeypatch):
+    """FDAIR1: S&C's deceleration case on #801, hand-flown to the bars:
+    power to near idle from 160 KTAS, the nose rising at a held altitude."""
+    import tests.sr22_model as model
+    f = fd_alt_hold(database, 160.0)
+    monkeypatch.setattr(model, "THRUST_A", 5.0)
+    for i in range(900):
+        bars_kept(f, i)
+    assert f.il.air.tas_kt < 95.0
 
 
 class SlewLimit(AttitudeFlown):

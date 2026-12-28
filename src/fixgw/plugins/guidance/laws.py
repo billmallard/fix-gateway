@@ -82,6 +82,12 @@ PATH_NEAR_FPM = 50.0        # the trim integrates only this close to the mode's 
 # the provider told it is one: a D5 question for Bill (9.11).
 VERT_ACCEL_G = 0.1
 ARREST_ACCEL_G = min(0.25, ILN_BAND[0])
+# ALTTAU1 (AER-9254): ALT's hold at attitude level, 3.6.4's ALT row. Its tau
+# is twice the flight-path loop's lag, which is ours, not the capture's from
+# the provider's: damping 0.71 whatever flies the pitch (AERO on #801, item
+# 4). Flown to at most ALT_HOLD_FPM.
+ALT_TAU_S = CAPTURE_TAU_PER_LAG * PATH_LAG_S
+ALT_HOLD_FPM = 500
 
 
 def arrest_ft(vs_fpm, lag_s, g=ARREST_ACCEL_G):
@@ -377,6 +383,14 @@ def hold_rate(height_to_go_ft, tau_s, most=HOLD_VS_MAX_FPM):
     as the capture's last phase, to at most ``most``."""
     rate = height_to_go_ft / tau_s * 60.0
     return max(-most, min(most, rate))
+
+
+def alt_rate(height_to_go_ft):
+    """ALTTAU1: the vertical speed ALT holds its altitude with at attitude
+    level, the height to go over ``ALT_TAU_S`` to at most ``ALT_HOLD_FPM``.
+    At target level the comparison law keeps ``hold_rate`` on the capture's
+    tau, as the provider flies it."""
+    return hold_rate(height_to_go_ft, ALT_TAU_S, ALT_HOLD_FPM)
 
 
 def rate_to_fly(verb, values, alt_ft, tau_s):

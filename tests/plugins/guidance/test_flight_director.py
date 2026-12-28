@@ -40,6 +40,15 @@ class HandFlown(StandIn):
         return None if (not item.written or old or bad or fail) else value
 
     def _hand(self, dt):
+        """Its accelerometer reads the pull the hands fly, as engaged
+        (``_load_from``): at 1 g the guidance computer's air-data check,
+        which runs with the flight director alone (FDAIR1), read a climb
+        with no pull as a frozen static."""
+        vs0 = self.vs_fpm
+        self._fly_hand(dt)
+        self._load_from(vs0, dt)
+
+    def _fly_hand(self, dt):
         v = max(self.tas_kt * KT_TO_MPS, 1.0)
         if not self.pitch_set:
             self.pitch_cmd = math.degrees(math.atan(self.vs_fpm / 60.0 * FT_TO_M / v))

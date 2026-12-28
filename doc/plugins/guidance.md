@@ -292,7 +292,8 @@ same targets the inner loop would be sent (brief section 5):
 - `FDPITCH`: a flight path law (ATTLAW1; `doc/flight_guidance.md`
   section 5), to +/-15 deg. The vertical speed wanted is `VSSEL` in `VS`,
   the capture's falling rate, in `ALT` the height to go over the capture's
-  tau, to at most 1,000 fpm, and in `LVL` 0 fpm until the climb or descent
+  tau, to at most 1,000 fpm (engaged at attitude level, over 5 s to at most
+  500 fpm, below), and in `LVL` 0 fpm until the climb or descent
   has stopped. The bars move toward it at 0.1 g (0.2 g in `LVL` and
   `ALT`, the attitude-level provider's band, 0.25 g before ATTBOUND1; 0.2 g
   while the speed protection flies a bound, and the recovery's +0.5 / -0.3 g
@@ -583,8 +584,13 @@ sections 3 and 4). In `laws.py`, `monitor.py` and `computer.py`:
   peak is X-Plane's servos coming on (`doc/evidence/attlaw2/`).
 - **ALT's entry clamp.** Entered with a rate toward the target, ALT asks
   toward it no more than the rate wanted at the switch, falling from there.
-  The ALT law shares the capture's tau, so today the clamp binds only if
-  the two part (3.6.4's tau_h of 5 s would).
+  It binds at the hand-over from any capture whose tau is over ALT's.
+- **ALT's own tau** (ALTTAU1). At attitude level ALT flies the height to go
+  over `laws.ALT_TAU_S`, twice the flight-path loop's lag (5 s), to at most
+  500 fpm (`laws.alt_rate`; `doc/flight_guidance.md` 3.6.4), not the
+  capture's tau from the provider's lag. A 200 ft displacement comes back
+  at 500 fpm, not 1,000. Beside a target-level provider the comparison law
+  keeps the capture's tau.
 - **Air data lost.** Engaged at attitude level, the change of `VS` over
   each window of 5 to 15 s is compared with the change of a vertical speed
   no air pressure moves. That is `GS x tan(VPATH)` where both are written,
@@ -597,7 +603,13 @@ sections 3 and 4). In `laws.py`, `monitor.py` and `computer.py`:
   law would chase it to the pitch clamp. A change of angle of attack (flap,
   speed) moves neither vertical speed, so it is never a loss. With neither
   reference there is no check: the log and the status say so. The status
-  keeps the check's reference, the last loss and the clips.
+  keeps the check's reference, the last loss and the clips. With the
+  flight director on alone the same check runs (FDAIR1): a loss stops
+  writing `FDPITCH` and `FDROLL`, says "Air data lost" on `APMSG`, and
+  keeps the modes. The bars stay away, after an automatic disconnect for
+  air data lost too, until `FD` is pressed off and on or an engage is
+  taken. After any other disconnect the check goes on from the
+  autopilot's, not afresh.
 
 ## ArduPlane as the inner loop, as read in SITLAP1
 
