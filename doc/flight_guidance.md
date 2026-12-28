@@ -1582,6 +1582,105 @@ config (a bench edit would grant the exemption), so ATTKEYS1 makes the tie a CI 
   time keeps the class attribute.
 - **The log line and status text stay**, so the skip is never silent.
 
+### 9.12 Limitations: the minimum use heights (APMUH1)
+
+**The limitation.** Disengage the autopilot below **200 ft AGL during approach operations** and
+below **500 ft AGL during all other operations**. Bill's ruling, 2026-12-28 (fix-gateway#814):
+"Discontinuing autopilot use below 200' agl on approach and 500' agl in all other conditions is also
+reasonable and should be documented, but not enforced by the code." It is a limitation for the
+pilot, not a lockout. "All other operations" includes the climb after takeoff: the autopilot is not
+engaged below 500 ft AGL (AC 25.1329-1C para 110b(1) states the takeoff figure as an engagement
+height). **No code enforces it:** the guidance computer reads no height above the ground, refuses no
+engage and releases nothing on height. The same text is in the pilot-facing autopilot page, pyEfis
+`docs/wiki/Autopilot.md`, "Limitations". "Approach" today means VS, ALT or NAV flown on an approach
+segment: the guidance computer has no coupled approach mode yet (`APR`, `GS`, `GP`; section 12).
+
+**Why a published height.** A certified autopilot states the heights below which it is not used, and
+takes them from the altitude lost in a malfunction:
+
+- AC 23-17C, Systems and Equipment Guide for Certification of Part 23 Airplanes and Airships,
+  2011-11-17, the section on 23.1329, para 3b(3) (pages 255-256): "Altitude losses resulting from
+  the simulated malfunctions are to be measured accurately and presented in the limitations section
+  of the AFM or approved manual material." Its NOTE: the approach loss "provides the basis for
+  establishing the minimum approach altitude during autopilot-coupled approaches", measured "from
+  the altitude at which the malfunction is induced to the lowest altitude observed during the
+  recovery maneuver".
+- The same AC, para 2b(1) and 2b(2) (page 253), sets the recognition delays: three seconds
+  "following pilot recognition of an autopilot system malfunction, through a deviation of the
+  airplane from the intended flight path, abnormal control movements, or by a reliable failure
+  warning system in the climb, cruise, and descent flight regimes", and one second "in maneuvering
+  and approach flight regimes".
+- For a coupled ILS, Figure 1's continuation, para b (page 261), sets the height instead: the lowest
+  test altitude from which the wheels stay above a line "sloping upward at 29:1 from a point 15 feet
+  above the runway threshold" "is considered the minimum height for use". It applies when `APR` with
+  `GS` or `GP` is built, not today.
+- AC 25.1329-1C Chg 2 (2026-02-13), para 110a and 110b (page 88): a minimum use height, where one is
+  needed, goes in the AFM limitations section; otherwise the height loss goes in the procedures
+  section, as a height loss in cruise and a minimum use height or height loss on approach. Para
+  101b(4)(d)4(bb) (page 84), for a system that is "not failure protected (that is, not
+  fail-passive)", which this one is: the approach minimum use height is the greater of 50 ft and
+  "two times the height loss". That is a transport rule, taken here for scale.
+- For comparison, the Garmin GFC 500 in a Textron 172 (AFMS 190-02291-02 Rev. 9, section 2,
+  Limitations, page 2-1): "The autopilot must be disengaged below 200 feet AGL during approach
+  operations and below 800 feet AGL during all other operations."
+
+None of these binds an Experimental airplane. They are the method a certification would use, and the
+figures below are read against it.
+
+**The measured basis, as it stands.** The heights are Bill's. What has been measured does **not yet
+support them**, and this table says where. It is the stand-in model (ATTSIM1's fitted SR22, no
+flaps, at 7,200 to 8,100 ft), with the pitch law replaced by one asking -10 deg, and a 0.25 g
+pull-out. "From the release" is 9.11's count above (`doc/evidence/attbound1/residual.py`): the fault
+flies until a bound lets go, then the delay. "From a credited recognition" is AC 23-17C's count,
+APMEAS1 (fix-gateway#816, `doc/evidence/apmeas1/`), at the AC's delay for the regime, from the
+earliest cue Safety and Compliance accepted in its review of that work (fix-gateway#817,
+2026-12-28). The last column takes twice the loss.
+
+| Use, limitation | Case | From the release | From a credited recognition | Twice that | Supported? |
+|---|---|---|---|---|---|
+| Cruise, 500 ft | ALT hold, 145 KTAS, 3 s | 520 ft | 517 ft: the release; nothing is annunciated before it, and AC 25.1329-1C para 100b(3)(c)1 credits cruise recognition to an altitude alert, which ALT has not got | 1,034 ft | **No** |
+| Descent, 500 ft | VS -500 and -1,000 toward a distant `ALTSEL`, 145 KTAS, 3 s | 630 to 690 ft | 177 to 198 ft, from the VSI 500 fpm off the selected rate, 3.2 to 3.3 s in (para 100b(3)(c)2) | 354 to 396 ft | Yes, on the pilot's scan only; `AP MISTRACK` comes at about 12 s (1,044 to 1,130 ft doubled) |
+| Approach, 200 ft | ALT at 95 KIAS, as at an MDA, 1 s | 402 ft (the release) | 58 ft, from the VSI 500 fpm off, 4.0 s in | 116 ft | Yes, on the pilot's scan only, which Safety and Compliance accepts for the method and not for a single pilot (below) |
+| Approach, 200 ft | VS -500 at 95 KIAS, as on a path, 1 s | 535 ft (the release) | 82 ft, from the VSI 500 fpm off, 4.0 s in | 164 ft | As the row above |
+| Manoeuvring, 500 ft | LVL from ATTX1's hand-over, bounds alone, 1 s | 650 ft | 644 ft: the release; no pilot cue is credited to a pilot who has just pressed LVL | 1,288 ft | **No**; a healthy LVL from there loses 249 ft by itself |
+
+**What that means.** On what the system annunciates today, no use is supported: in ALT and in LVL
+nothing is said before the release (ALT at 10.6 to 11.3 s, LVL at 6.1 to 10.0 s). Descent and the
+approach stand-ins are supported only by a pilot who sees the VSI 500 fpm off within about 3 to 4 s.
+Cruise ALT and LVL are not supported at all. So the 200 ft and 500 ft figures stand as the published
+limitation, and are **not demonstrated**. What is short is an early warning, not a faster release
+(APMEAS1's finding), and that warning is APMON1 (fix-gateway#815).
+
+**Before the 200 ft figure is treated as demonstrated**, all of these are shown:
+
+1. **The loss on approach, on the provider that will fly the aircraft,** in approach configuration
+   and at approach speed, near the ground, with the most critical wrong law for the monitor that
+   catches it (not only -10 deg slewed at 0.2 g). The stand-in rows above are ALT and VS at 95 KIAS
+   on a trimmed throttle at 8,000 ft with no flaps.
+2. **A credited recognition that is the system's, not the scan's.** A single pilot levelling at an
+   MDA is looking outside, so on approach the recognition is APMON1's caution, aural as well as
+   visual, at its measured time; and the caution's own failure is covered as AC 23-17C para 3b(4)
+   (pages 256-258) asks before it credits a monitor: a fault analysis of "a monitor failure,
+   combined with an autopilot malfunction" (para 3b(4)(a)2.(aa)), and a pre-engagement check of the
+   monitor, which all three of its alternate means call mandatory, with engagement inhibited until
+   the check passes (means 2 and 3; a pilot-activated check earns no credit without a lockout, means
+   1). Beyond the method, the caution also checks itself continuously in flight, since a monitor
+   that fails after engagement is the case a pre-engagement check cannot see.
+3. **Twice that loss at or under 200 ft,** so a loss of 100 ft or less; and once a coupled approach
+   with a vertical path exists, the 29:1 line of AC 23-17C Figure 1's continuation in its place.
+
+The 500 ft figure needs the same in cruise ALT, where the warning must be a rate or trend caution
+(an altitude alert at 100 ft gives 337 ft, 674 ft doubled), and an answer for LVL, which no pilot
+cue can carry (ATTUSE1's C1). No climb is measured: every 9.11 case is a nose-down wrong law. In the
+climb after takeoff, where the 500 ft figure is the engagement height (AC 25.1329-1C para 110b(1))
+and AC 23-17C para 3f(3)(a) asks for the climb's loss as well, the critical fault is nose-up, and
+what it costs is the margin to the stall rather than height: the airplane is still climbing when the
+speed runs out. The stand-in model has no stall, so that case needs a model with one, or the X-Plane
+bench, and is measured as speed and stall margin at the release or at a credited recognition,
+against the minimum-speed bound (backlog APMEAS2, drafted). Closing any of these by changing a bound
+or a law is ATTUSE1's, not this section's. The traceability matrix of APTRACE1 (pyEfis#1065, pyEfis
+`docs/safety/`) carries a minimum-use-height row that points here.
+
 ## 10. ArduPilot: its code of conduct, and its licence
 
 - **The code of conduct.** `CODE_OF_CONDUCT.md` in ArduPilot/ardupilot (Rev 1.0, 2 January 2018;
@@ -1785,6 +1884,15 @@ this document.
   1 s recognition time for a hardover (page 77). The paragraphs Safety and Compliance's review
   added were re-read against the document for this revision. **Fetched from faa.gov for this brief; it is not in the maos-workspace
   corpus**, and should be added.
+- AC 25.1329-1C Chg 2, 2026-02-13 (in the corpus), for 9.12: paragraphs 100b(3)(c) (page 77),
+  101b(4)(d)4(bb) (page 84), 110a and 110b (page 88).
+- AC 23-17C, Systems and Equipment Guide for Certification of Part 23 Airplanes and Airships,
+  2011-11-17, the section on 23.1329: paragraphs 2b(1) and 2b(2) (page 253), 3b(3) and its NOTE
+  (pages 255-256), 3b(4) (pages 256-258), 3f(3)(a) (page 259), and Figure 1's continuation, para b
+  (page 261). **Fetched from faa.gov (`AC_23-17C.pdf`) for 9.12; it is not in the maos-workspace
+  corpus.**
+- Garmin AFMS 190-02291-02 Rev. 9, GFC 500 Autopilot in Textron 172 Series, section 2, page 2-1
+  (static.garmin.com), for 9.12's comparison only.
 - AC 23.1309-1E, Appendix 1, pages A1-6 and A1-7 (in the corpus).
 - AC 23.1311-1C, paragraph 8.3.2 (in the corpus).
 - ArduPilot `CODE_OF_CONDUCT.md`, Rev 1.0, last changed in commit 7ceb7c31, read 2026-12-18;
