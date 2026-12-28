@@ -48,6 +48,9 @@ DESCENT_THROTTLE = 0.45
 LIMIT = -2500
 PAST = -6000
 DROP_FT = 1500
+FAR_FT = 4000           # --no-capture: ALTSEL this far below, never reached
+FLOWN_S = 25.0          # --no-capture: this long in VS, then ALT
+CAPTURE = True
 PRE_ENGAGE_S = 10.0
 SETTLE_PITCH = -3.0
 OV_JOY = "sim/operation/override/override_joystick"
@@ -151,10 +154,11 @@ class LimitFlight(Flight):
     # ---- the steps -----------------------------------------------------------
     def descend(self, step, entered):
         """VSSEL ``entered`` toward an ALTSEL DROP_FT below, VS pressed, to
-        the capture and 15 s of ALT."""
+        the capture and 15 s of ALT; with ``--no-capture``, toward an ALTSEL
+        far below for FLOWN_S at the rate, then ALT."""
         self.tag(step, vs_entered=entered)
         a0 = self.v().get("alt", 0)
-        sel = int(round((a0 - DROP_FT) / 100.0)) * 100
+        sel = int(round((a0 - (DROP_FT if CAPTURE else FAR_FT)) / 100.0)) * 100
         self.set("ALTSEL", sel)
         self.set("VSSEL", entered)
         time.sleep(1.5)
@@ -185,6 +189,9 @@ class LimitFlight(Flight):
                 cap_at = (round(time.time() - t0, 1), round(v.get("alt", 0)))
             if b.get("APVERT") == "ALT":
                 break
+            if not CAPTURE and t90 is not None and time.time() - t0 > FLOWN_S and b.get("APVERT") == "VS":
+                self.press("ALT")
+                self.wait(lambda: self.bus.get("APVERT") == "ALT", 5.0, "ALT taken")
             if v.get("ias", 0) > IAS_MAX and not fast:
                 fast = True
                 self.log(step, "IAS", round(v["ias"]), "past", IAS_MAX, ": ALT")
@@ -257,7 +264,11 @@ def main():
     ap.add_argument("--netfix-port", type=int, default=3491)
     ap.add_argument("--src", required=True, help="the fix-gateway tree's src")
     ap.add_argument("--glass", default=None, help="the private pyEfis's X display, e.g. :28")
+    ap.add_argument("--no-capture", action="store_true",
+                    help="each VS step ends with ALT, not a capture at ALTSEL")
     a = ap.parse_args()
+    global CAPTURE
+    CAPTURE = not a.no_capture
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
     sys.path.insert(0, os.path.abspath(a.src))

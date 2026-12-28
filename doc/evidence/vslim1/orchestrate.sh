@@ -87,7 +87,7 @@ say "bench lock held"
 
 # 2. the gateway and the flight, detached (';' not '&&' before setsid: AER-7529)
 started=1
-$BL "cd $R; rm -rf $RUN; mkdir -p $RUN; sh fgw/doc/evidence/vslim1/gateway.sh fgw $RUN/home; sh fgw/doc/evidence/vslim1/glass.sh start $RUN/glass; setsid nohup ~/pyefis-venv/bin/python fgw/doc/evidence/vslim1/vslim1_flight.py --out $RUN --src fgw/src --glass :28 > $RUN/flight.out 2>&1 < /dev/null & echo started" | tee -a "$LOG"
+$BL "cd $R; rm -rf $RUN; mkdir -p $RUN; sh fgw/doc/evidence/vslim1/gateway.sh fgw $RUN/home; sh fgw/doc/evidence/vslim1/glass.sh start $RUN/glass; setsid nohup ~/pyefis-venv/bin/python fgw/doc/evidence/vslim1/vslim1_flight.py --out $RUN --src fgw/src --glass :28 ${FLIGHT_ARGS:-} > $RUN/flight.out 2>&1 < /dev/null & echo started" | tee -a "$LOG"
 
 # 3. READY: X-Plane's data on the private gateway, AP offered
 n=0
