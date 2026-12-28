@@ -310,7 +310,7 @@ def turbulent_flight(f, seconds):
 def test_moderate_turbulence_is_not_diverging(database, mode):
     """sigma 3 m/s at 145 KTAS: 0.4 g at the 99th percentile, about 300 fpm
     of VSI scatter. The rate row alone, without the pitch gate, tripped here
-    about once every 10 s (doc/evidence/apmon1/README.md)."""
+    every 9 to 13 s (doc/evidence/apmon1/sweep.md)."""
     f = sr22(database, standin=Turbulent)
     if mode == "ALT":
         alt_hold(f)
