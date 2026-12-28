@@ -1320,7 +1320,9 @@ gateway-hosted ones they are written once, in `fixgw.inner_loop.Bounds`, which
 for each bound and limit in `tests/test_inner_loop_bounds.py`, end to end in
 `tests/plugins/guidance/test_bounds.py`). They protect against a wrong law, not a wrong target: a
 guidance computer that sends a wrong limit defeats them, as it did at target level. Each applies
-only on an axis the provider flies at attitude level.
+only on an axis the provider flies at attitude level. **Our core's box (ILOOP2, `fixgw.ilbox`) does not run them yet**: its
+C core holds item 2's limits and its own air-data check, but item 1's altitude, rate and lateral
+bounds are owed to it (BACKLOG ILBOUND1), and before ILOOP6 they belong in the core itself.
 
 1. **Bounds, from the targets the provider is still sent** (3.6.3). All numbers are proposals for
    D5, and each trip lets go of both axes, which the guidance computer shows as an `AUTO`
