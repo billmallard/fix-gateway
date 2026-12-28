@@ -35,8 +35,6 @@ VARIANTS = [
     ("no pitch gate", {"DIVERGE_PITCH_DEG": math.inf}),
     ("250 fpm, 0.5 s", {"DIVERGE_FPM": 250.0, "DIVERGE_S": 0.5}),
     ("0.5 deg gate", {"DIVERGE_PITCH_DEG": 0.5}),
-    ("pause 0.5 s", {"DIVERGE_GAP_S": 0.5}),
-    ("pause 1 s", {"DIVERGE_GAP_S": 1.0}),
 ]
 TURBS = ["0.77:152:low-altitude light", "1.5:533:light", "1.54:152:low-altitude moderate",
          "3.0:533:moderate"]

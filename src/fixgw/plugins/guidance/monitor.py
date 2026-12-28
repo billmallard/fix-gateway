@@ -81,10 +81,6 @@ DIVERGE_S = 0.7
 DIVERGE_CLOSE_FPM = 50.0
 DIVERGE_STEADY_S = 3.0
 DIVERGE_PITCH_DEG = 0.3
-# A failing sample pauses the two holds rather than resetting them, while
-# it fails for no longer than this (Safety and Compliance and AERO on
-# fix-gateway#847: in turbulence one gated or noisy sample restarted them).
-DIVERGE_GAP_S = 0.0
 # APMON1, LVL: a climb or descent of at least ARREST_MIN_FPM at the press
 # that is not ARREST_FPM less than the worst since within ARREST_S, counted
 # from the bank under ARREST_BANK_DEG (LVL rolls level before it pulls,
@@ -155,31 +151,6 @@ class Timer:
         if self.since is None:
             self.since = now
         return now - self.since
-
-
-class Held:
-    """How long a condition has held, through gaps of up to ``gap`` s: a
-    shorter gap pauses the count, a longer one resets it. With ``gap`` 0 it is
-    ``Timer``."""
-
-    def __init__(self, gap):
-        self.gap = gap
-        self.total = 0.0
-        self.last = None            # (t, cond) of the sample before
-        self.off = None             # when the condition last stopped holding
-
-    def held(self, cond, now):
-        last, self.last = self.last, (now, cond)
-        if cond:
-            self.off = None
-            if last is not None and last[1]:
-                self.total += now - last[0]
-            return self.total
-        if self.off is None:
-            self.off = now
-        if now - self.off >= self.gap - 1e-9:
-            self.total = 0.0
-        return 0.0
 
 
 class Lateral:
@@ -324,8 +295,8 @@ class Diverge:
 
     def __init__(self):
         self.history = collections.deque()      # (t, rate away, pitch)
-        self.growing = Held(DIVERGE_GAP_S)
-        self.steady = Held(DIVERGE_GAP_S)
+        self.growing = Timer()
+        self.steady = Timer()
         self.on = False
 
     def check(self, away, sense, pitch, now):
