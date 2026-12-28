@@ -167,6 +167,21 @@ def test_a_rate_swinging_far_off_is_released_closing_only_pauses_the_time():
     assert SETTLED + 10.0 < t < SETTLED + 25.0, t
 
 
+def test_a_wrong_law_wandering_200_fpm_is_released():
+    """AERO on AER-9204: VS -1,000 toward 3,000 ft at 150 KTAS, a wrong law
+    at -2,400 fpm wandering +/- 200 fpm with a 6 s period (about +/- 0.75
+    deg of pitch). Reset while closing, it ran to the altitude bound 5,100
+    ft down; paused, the rate bound releases it."""
+    down = Target("VS", (-1000, 3000))
+    b = Bounds(0.0, 0.0, 0.0)
+    fly(b, SETTLED, vert=down, state=own(alt=8000.0, vs=-1000.0))
+    out, t = fly(b, 40.0, vert=down, t0=SETTLED, each=lambda t: own(
+        alt=8000.0 - 2400.0 / 60.0 * (t - SETTLED),
+        vs=-2400.0 + 200.0 * math.sin(2.0 * math.pi * (t - SETTLED) / 6.0)))
+    assert out.why == RATE_FAR
+    assert SETTLED + 10.0 < t < SETTLED + 20.0, t
+
+
 def test_a_rate_going_further_off_is_timed_from_its_first_second():
     """LVL's VS 0 from -1,946 fpm with a law diving on: no grace for the
     target's change (Safety and Compliance, C2: arming it made LVL later)."""
