@@ -1,0 +1,65 @@
+022030ac6116829fca4af351bb361dbf01efc4ce
+2026-12-28T17:56:37Z submit: {
+ "id": "abbc0bb0d0ba",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-28T17:56:38Z session abbc0bb0d0ba
+abbc0bb0d0ba
+2026-12-28T17:57:54Z holding
+attitude gateway pid 3404434, netfix 3491, udp_in 49032, tree 022030ac6116829fca4af351bb361dbf01efc4ce
+core gateway pid 3404452, netfix 3492, udp_in 49033, tree 022030ac6116829fca4af351bb361dbf01efc4ce
+started
+lock asked
+{"A": {"apcaps": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "ilcaps": "HDG,TRK,ALT,VS,PATT,RATT"}, "paused": 1.0}
+2026-12-28T17:58:02Z bench lock held
+2026-12-28T17:58:02Z release: {
+ "id": "abbc0bb0d0ba",
+ "phase": "holding",
+ "released": true
+}
+2026-12-28T17:58:02Z GO written
+2026-12-28T17:58:03Z state=flying phase=holding | 
+2026-12-28T17:58:19Z state=flying phase=flying | 
+2026-12-28T17:58:35Z state=flying phase=flying | 
+2026-12-28T17:58:51Z state=flying phase=flying | 
+2026-12-28T17:59:07Z state=flying phase=flying | 
+2026-12-28T17:59:23Z state=flying phase=flying | 
+2026-12-28T17:59:39Z state=flying phase=flying | 
+2026-12-28T17:59:55Z state=flying phase=flying | 
+2026-12-28T18:00:12Z state=flying phase=flying | 
+2026-12-28T18:00:12Z flight done: ending the session
+2026-12-28T18:00:12Z cancel: {
+ "id": "abbc0bb0d0ba",
+ "state": "flying"
+}
+2026-12-28T18:00:12Z final: {
+ "id": "abbc0bb0d0ba",
+ "requester": "AVIONICS",
+ "issue": "AER-9263",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\2f7adae1-iloop3.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 2580.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49032",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-28T17:56:36+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261228T175639Z-iloop3",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-28T17:56:39+00:00"
+}
+home_core/tune.pid stopped
+home_attitude/gateway.pid stopped
+home_core/gateway.pid stopped
+flythrough:
+scp: bench-scratch/AER-9263/t1/home_core/box.log: No such file or directory
+2026-12-28T18:00:22Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-9263/fgw/doc/evidence/iloop3/t1
