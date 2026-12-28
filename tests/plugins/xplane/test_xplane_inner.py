@@ -12,6 +12,8 @@ and a growing bank at 10 deg/s.
 import logging
 import math
 
+import pytest
+
 import fixgw.plugin as plugin_base
 from fixgw import inner_loop
 from fixgw.plugins.xplane import crossfill, inner
@@ -411,11 +413,27 @@ def test_a_bank_past_the_limit_is_clipped_and_said(database):
 
 
 def test_a_pitch_past_the_limit_is_clipped(database):
+    """At 120 KTAS, where VSLIM1's descent limit is past -10 deg: the pitch
+    limit holds."""
     b = Bench(database)
+    b.link.v["tas"] = 120.0 * inner.MPS_PER_KT
     b.engage()
     b.fly(12.0, pitch=-20.0)
     assert b.link.d[FD_PITCH] == -10.0
     assert b.r("ILPITCH") == -10.0
+
+
+def test_a_dive_past_the_descent_limit_is_clipped(database):
+    """VSLIM1: at 150 KTAS level, 1.5 deg nose up, the pitch that flies
+    2,500 fpm down plus the 250 fpm margin is above -10 deg, and X-Plane is
+    written that, not the command."""
+    b = Bench(database)
+    b.engage()
+    b.fly(12.0, pitch=-20.0)
+    v = 150.0 * inner_loop.FPM_PER_KT
+    want = 1.5 + math.degrees(math.asin((inner_loop.VS_LIMITS[0] - inner_loop.VS_LIMIT_MARGIN_FPM) / v))
+    assert b.link.d[FD_PITCH] == pytest.approx(want, abs=0.01)
+    assert b.r("ILPITCH") == pytest.approx(want, abs=0.01)
 
 
 def test_past_the_selected_altitude_lets_go(database):
