@@ -152,7 +152,7 @@ def table(cache):
                 "%d flights, %.0f min in all; two seeds of 600 s per cell. The load is the "
                 "99th percentile of |n - 1| over the cell." % (len(turb), minutes), "",
                 "| Turbulence | Mode | Speed | p99 load | %s |" % " | ".join(n for n, _ in VARIANTS),
-                "|---|---|---|---|%s" % "---|" * len(VARIANTS)]
+                "|---|---|---|---|%s" % ("---|" * len(VARIANTS))]
         cells = collections.OrderedDict()
         for x in turb:
             cells.setdefault((x["label"], x["mode"], x["tas"]), []).append(x)
@@ -168,7 +168,7 @@ def table(cache):
                 "The law's pitch, and in brackets the pitch that trimmed the case before it. "
                 "`-`: no trip in the 60 s flown or before the release.", "",
                 "| Case | Law (trim) | %s |" % " | ".join(n for n, _ in VARIANTS),
-                "|---|---|%s" % "---|" * len(VARIANTS)]
+                "|---|---|%s" % ("---|" * len(VARIANTS))]
         for x in wrong:
             cells = []
             for _, o in VARIANTS:

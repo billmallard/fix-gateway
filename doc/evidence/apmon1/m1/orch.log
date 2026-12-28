@@ -1,0 +1,69 @@
+53a941e534d00354f56799532b5b5b2686e50c7c
+2026-12-28T22:32:11Z submit: {
+ "id": "64b08b09f787",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-28T22:32:12Z session 64b08b09f787
+64b08b09f787
+2026-12-28T22:33:17Z holding
+lock holder started
+2026-12-28T22:33:19Z bench lock held
+gateway pid 3460400, tree 53a941e534d00354f56799532b5b5b2686e50c7c
+3:  FixPort: 3491
+glass: Xvfb 3460412, pyEfis on :28, pyEfis b55cb9f08652310e60f3c75f73e1969bd6735397
+started
+{"apcaps": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "sim": {"alt": 12475.5791015625, "ias": 90.36712646484375, "pitch": -11.460665702819824}}
+2026-12-28T22:33:24Z release: {
+ "id": "64b08b09f787",
+ "phase": "holding",
+ "released": true
+}
+2026-12-28T22:33:25Z GO written
+2026-12-28T22:33:26Z state=flying phase=flying | 2026-12-28T22:33:25Z record {'t': 1798497205.774, 'step': 'preflight', 'offered_after_s': 0.0, 'inputs': {'ROLL': ['1.547114372253418', ''], 'PITCH': ['-12.915184020996094', ''], 'TRACK': ['40.3762550
+2026-12-28T22:33:43Z state=flying phase=flying | 2026-12-28T22:33:36Z press ALT
+2026-12-28T22:34:00Z state=flying phase=flying | 2026-12-28T22:33:36Z press ALT
+2026-12-28T22:34:17Z state=flying phase=flying | 2026-12-28T22:34:12Z record {'t': 1798497252.336, 'step': 'slow', 'after_s': 10.0, 'ias': 101, 'divergence': [], 'air': {'pitch': 3.62, 'roll': -0.26, 'hdg_mag': 31.52, 'ias': 101.03, 'alt': 12015.85,
+2026-12-28T22:34:35Z state=flying phase=flying | 2026-12-28T22:34:12Z record {'t': 1798497252.336, 'step': 'slow', 'after_s': 10.0, 'ias': 101, 'divergence': [], 'air': {'pitch': 3.62, 'roll': -0.26, 'hdg_mag': 31.52, 'ias': 101.03, 'alt': 12015.85,
+2026-12-28T22:34:51Z state=flying phase=flying | 2026-12-28T22:34:42Z FRAME 2-flaps ok ALT -1900 
+2026-12-28T22:35:09Z state=flying phase=flying | 2026-12-28T22:35:02Z record {'t': 1798497302.806, 'step': 'flaps', 'flap': 0.0, 'divergence': [], 'air': {'pitch': 4.48, 'roll': -0.03, 'hdg_mag': 31.51, 'ias': 104.46, 'alt': 11996.31, 'trim': 0.18, 
+2026-12-28T22:35:26Z state=flying phase=flying | 2026-12-28T22:35:23Z set VSSEL -500
+2026-12-28T22:35:44Z state=flying phase=flying | 2026-12-28T22:35:43Z set VSSEL -1500
+2026-12-28T22:36:02Z state=flying phase=flying | 2026-12-28T22:35:43Z set VSSEL -1500
+2026-12-28T22:36:21Z state=flying phase=flying | 2026-12-28T22:36:18Z press ALT
+2026-12-28T22:36:38Z state=flying phase=flying | 2026-12-28T22:36:39Z wrong: planted -10.0 deg at 11270.0 ft
+2026-12-28T22:36:56Z state=flying phase=flying | 2026-12-28T22:36:47Z press DISC
+2026-12-28T22:37:14Z state=flying phase=flying | 2026-12-28T22:37:03Z recording stopped 0
+2026-12-28T22:37:15Z flight done: ending the session
+2026-12-28T22:37:15Z cancel: {
+ "id": "64b08b09f787",
+ "state": "flying"
+}
+2026-12-28T22:37:15Z final: {
+ "id": "64b08b09f787",
+ "requester": "AVIONICS",
+ "issue": "AER-9301",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\db2118a5-apmon1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1500.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49032",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-28T22:32:11+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261228T223212Z-apmon1",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-28T22:32:12+00:00"
+}
+glass: stopped; display :28 gone
+gateway stopped
+flythrough:
+2026-12-28T22:37:28Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-9301/fgw/doc/evidence/apmon1/m1
