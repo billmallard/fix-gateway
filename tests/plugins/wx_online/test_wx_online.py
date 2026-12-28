@@ -6,6 +6,8 @@ responses in data/ (make_fixtures.py), or failing as told.
 """
 
 import calendar
+import errno
+import functools
 import io
 import os
 import socket
@@ -17,6 +19,7 @@ import numpy as np
 import pytest
 
 import fixgw.plugins.stratux as stratux
+import fixgw.plugins.wx_online as wx_online
 from fixgw.plugins.stratux import nexrad, weather
 from fixgw.plugins.wx_online import Plugin, awc, radar
 from tests.plugins.wx_online import png
@@ -296,6 +299,148 @@ def test_stop_unregisters(clean_registry):
     p.stop()
     assert weather._stores == [] and nexrad._mosaics == []
     assert weather.station_reply("KORD", clock.t) is None
+
+
+# --- retrying a failed fetch (WXNET3) ----------------------------------------
+
+
+def _warnings(p):
+    return [c.args[0] for c in p.log.warning.call_args_list]
+
+
+def _box(clock):
+    return nexrad.box_reply((34.0, -98.0, 36.0, -96.0), clock.t)
+
+
+def _radar_tries(opener):
+    return [u for u, _h in opener.requests].count(radar.CURRENT_JSON)
+
+
+def test_a_failure_then_a_success_inside_the_period_keeps_fetching(clean_registry):
+    p, opener, clock = make({"text": False})
+    p.worker_setup()
+    p.poll()
+    clock.advance(300)
+    opener.fail = {radar.CURRENT_JSON}
+    p.poll()
+    assert p.radar_feed.failing
+    assert _warnings(p) == ["radar: fetch failed (no route to host); retrying in 15 s, "
+                            "keeping what is held until it ages out"]
+    opener.fail = set()
+    clock.advance(14)
+    p.poll()
+    assert _radar_tries(opener) == 2
+    clock.advance(1)
+    p.poll()
+    # tried again 15 s after the failure, not a period later
+    assert _radar_tries(opener) == 3
+    assert not p.radar_feed.failing
+    assert _box(clock)["internet"] == {"last_fetch": weather._iso(clock.t), "fetching": True}
+    assert _warnings(p)[1] == "radar: fetching again after 1 failed try, 315 s since the last success"
+    assert p.radar_feed.retries == 1
+
+
+def test_a_first_ever_failure_recovers_without_waiting_a_period(clean_registry):
+    p, opener, clock = make({"text": False})
+    opener.fail = {radar.CURRENT_JSON}
+    p.worker_setup()
+    p.poll()
+    assert _box(clock)["internet"] == {"last_fetch": None, "fetching": False}
+    opener.fail = set()
+    clock.advance(15)
+    p.poll()
+    assert _box(clock)["internet"] == {"last_fetch": weather._iso(clock.t), "fetching": True}
+    assert len(_box(clock)["blocks"]) > 0
+    assert _warnings(p)[-1] == "radar: fetching after 1 failed try since the start"
+
+
+def test_retries_stay_inside_the_period_and_never_follow_a_success(clean_registry):
+    p, opener, clock = make({"text": False})
+    opener.fail = True
+    p.worker_setup()
+    start = clock.mono
+    tries = []
+    for _ in range(700):
+        if clock.mono - start == 315:
+            opener.fail = set()
+        n = _radar_tries(opener)
+        p.poll()
+        if _radar_tries(opener) > n:
+            tries.append(clock.mono - start)
+        clock.advance(1)
+    # 15, 30 and 60 s after each failure, then the next period; after the
+    # success at 315 s, a full period
+    assert tries == [0, 15, 45, 105, 300, 315, 615]
+    # one warning for the outage, one for the recovery
+    assert len(_warnings(p)) == 2
+    assert "retrying in 15 s" in _warnings(p)[0]
+
+
+def test_a_short_period_keeps_only_the_retries_that_fit(clean_registry):
+    p, opener, clock = make({"radar": False, "metar_s": 60})
+    opener.fail = {awc.METARS}
+    p.worker_setup()
+    start = clock.mono
+    tries = []
+    for _ in range(130):
+        n = [u for u, _h in opener.requests].count(awc.METARS)
+        p.poll()
+        if [u for u, _h in opener.requests].count(awc.METARS) > n:
+            tries.append(clock.mono - start)
+        clock.advance(1)
+    # 45 + 60 s would start after the period ends: the next try is the period's
+    assert tries == [0, 15, 45, 60, 75, 105, 120]
+
+
+class AddressSocket:
+    """A socket whose connect to IPv4 times out and to IPv6 has no route,
+    as on the bench with a radar host ignoring a SYN."""
+
+    def __init__(self, family, _kind, _proto):
+        self.family = family
+
+    def settimeout(self, _t):
+        pass
+
+    def close(self):
+        pass
+
+    def connect(self, _addr):
+        if self.family == socket.AF_INET:
+            raise TimeoutError("timed out")
+        raise OSError(errno.ENETUNREACH, "Network is unreachable")
+
+
+def _resolve(host, port, *_a):
+    return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.10", port)),
+            (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2001:db8::10", port, 0, 0))]
+
+
+def test_an_ipv4_timeout_beside_an_unroutable_ipv6_reads_as_a_timeout(monkeypatch, clean_registry):
+    monkeypatch.setattr(wx_online, "connect", functools.partial(
+        wx_online.connect, resolve=_resolve, new_socket=AddressSocket))
+    p, opener, clock = make({"text": False})
+    # the shipped opener, down to the socket connects
+    p.fetcher.opener = wx_online._urlopen
+    p.worker_setup()
+    p.poll()
+    assert p.radar_feed.failing
+    assert _warnings(p) == [
+        "radar: fetch failed (timed out (tried 192.0.2.10: timed out; 2001:db8::10: "
+        "[Errno 101] Network is unreachable)); retrying in 15 s, keeping what is held "
+        "until it ages out"]
+
+
+def test_a_host_with_no_route_at_all_reads_as_unreachable():
+    def no_route(family, _kind, _proto):
+        s = AddressSocket(family, _kind, _proto)
+        s.connect = lambda _a: (_ for _ in ()).throw(
+            OSError(errno.ENETUNREACH, "Network is unreachable"))
+        return s
+
+    with pytest.raises(wx_online.ConnectError) as e:
+        wx_online.connect(("x", 443), 10, resolve=_resolve, new_socket=no_route)
+    assert str(e.value).startswith("[Errno 101] Network is unreachable (tried 192.0.2.10:")
 
 
 # --- one weather source per installation ------------------------------------
