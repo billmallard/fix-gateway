@@ -1739,7 +1739,10 @@ class Guidance(Adapter):
         ``FDROLL`` go old, as with no command) and says "Air data lost"; the
         modes stay. They come back with FD off and on, or an engage taken,
         whose own check then judges afresh. After a disconnect it goes on
-        with the autopilot's (``_stop``)."""
+        with the autopilot's (``_stop``). While an engage is pending the
+        bars come back and neither check runs, for the take time only: the
+        engaged check judges once it is taken, and an engage not taken
+        leaves the loss held, so the bars go again."""
         if not inp["ok"] or self.fd_air_lost:
             return
         if self.fd_air is None:
