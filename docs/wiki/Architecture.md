@@ -141,6 +141,7 @@ changes. Examples in use:
   `ROLL` over 10 deg, `ALAT` over 0.05 g (smoothed 2 s), `TAS` under 40 kt or
   `GS` under 10 kt. While it is closed the wind holds its last good value,
   flagged `bad`, and stays `bad` for `settle` (5 s) after it opens;
+  `WINDHELD` is true while the held wind is the one published;
 - `xpdr_special` — `XPDRSPECIAL` from `XPDRCODE`: 0 none, 1 7500, 2
   7600-7677, 3 7700-7776, 4 7777, with the code's flags.
 
