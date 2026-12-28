@@ -50,7 +50,8 @@ Config schema (``connections/xplane.yaml``):
 
         # Position from X-Plane's RPOS message, in double precision (XPPOS1).
         # Writes GPS1LAT, GPS1LONG and GPS1TALT; a row slot or dataref that
-        # names one of them is not also written. 0 or absent: off.
+        # names one of them is not also written. 0 or absent: off. X-Plane
+        # keeps one RPOS stream, so set it in one gateway per X-Plane.
         rpos_hz: 20
 
         # FIX -> X-Plane. Same format. (Optional; omit for read-only.)
@@ -217,6 +218,11 @@ DREF_HEADER = b"DREF"
 RPOS_HEADER = b"RPOS"
 RPOS_REPLY = struct.Struct("<ddd10f")
 FEET_PER_METRE = 1.0 / 0.3048
+# X-Plane keeps one RPOS stream: the latest request takes it from whoever had
+# it, and a rate-0 request from anyone stops it (measured on X-Plane 12,
+# 2026-12-28, AER-9189). With the sim still talking, RPOS silent this long
+# means another program on the same X-Plane took or stopped it.
+RPOS_SILENCE = 2.0
 # The position slot keys RPOS writes, by the field they come from.
 RPOS_FIELDS = (("LAT", 1), ("LONG", 0), ("TALT", 2))
 
@@ -400,6 +406,9 @@ class MainThread(threading.Thread):
         self._dref_last = {}
         self._dref_unlisted = set()
         self._last_rx = None
+        self._rpos_rx = None          # monotonic time of the last RPOS reply
+        self._rpos_since = None       # when RPOS was first requested
+        self._rpos_quiet = False      # said once per silence
         # Re-send subscriptions every rref_resubscribe seconds so they survive
         # an X-Plane (re)start or a lost subscribe packet. X-Plane treats a
         # repeat subscription to the same index as a no-op. Kept unconditional
@@ -699,6 +708,10 @@ class MainThread(threading.Thread):
         if len(data) < HEADER_LEN + RPOS_REPLY.size:
             self.log.error("xplane: short RPOS packet, length %d", len(data))
             return
+        self._rpos_rx = time.monotonic()
+        if self._rpos_quiet:
+            self._rpos_quiet = False
+            self.log.warning("xplane: RPOS position is back")
         fields = RPOS_REPLY.unpack_from(data, HEADER_LEN)
         for key, field in self.rpos_keys().items():
             value = fields[field]
@@ -708,6 +721,24 @@ class MainThread(threading.Thread):
                 self.parent.db_write(key, value)
             except Exception as e:
                 self.log.warning("xplane: db_write %s=%r failed (%s)", key, value, e)
+
+    def check_rpos(self, now):
+        """Say once when RPOS has gone silent while the sim still sends the
+        rest: another program on this X-Plane took the stream or stopped it.
+        GPS1LAT and the rest go old until this plugin's next re-request."""
+        if self.rpos_slot is None or self._rpos_since is None or self._rpos_quiet:
+            return
+        if self._last_rx is None or now - self._last_rx > RPOS_SILENCE:
+            return                   # the sim is silent too: not RPOS's doing
+        heard = self._rpos_rx if self._rpos_rx is not None else self._rpos_since
+        if now - heard > RPOS_SILENCE:
+            self._rpos_quiet = True
+            self.log.warning(
+                "xplane: no RPOS position for %.0f s while X-Plane still sends "
+                "its other data. X-Plane keeps one RPOS stream: another program "
+                "on it (a second fixgw with rpos_hz set) has taken it or "
+                "stopped it. Set rpos_hz in one gateway per X-Plane",
+                now - heard)
 
     def _send_packet(self, packet):
         """The UDP adapters' CMND and DREF packets, to X-Plane."""
@@ -868,6 +899,7 @@ class MainThread(threading.Thread):
         positioning = self.rpos_slot is not None
         if positioning:
             self.send_rpos(self.rpos_hz)
+            self._rpos_since = time.monotonic()
         resending = subscribing or positioning or bool(self.dref_writes)
         # Wall clock, not loop passes: every received packet is a pass, so a
         # pass count shrinks the interval as the link gets busier.
@@ -892,6 +924,8 @@ class MainThread(threading.Thread):
                     self._ingest_rref(data)
                 elif data[:4] == RPOS_HEADER:   # "RPOS" — position, doubles
                     self._ingest_rpos(data)
+            if positioning:
+                self.check_rpos(time.monotonic())
             if self.send_map:
                 self.senddata()
             if self.dref_writes:

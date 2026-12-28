@@ -96,8 +96,9 @@ Configuration
     rref_resubscribe: 5.0
 
     # Position from X-Plane's RPOS message, in double precision, at this rate
-    # in Hz.  0 or absent: off.  See "RPOS -- position in double precision".
-    rpos_hz: 20
+    # in Hz.  0 or absent: off.  One gateway per X-Plane only.  See "RPOS --
+    # position in double precision".
+    rpos_hz: 0
 
     # The aircraft profile whose per-tank unusable fuel comes off every
     # FUELQn this plugin writes.  Absent: tank contents are written unchanged.
@@ -239,8 +240,8 @@ before.
 
 * **One path.**  Row 20's latitude and longitude slots and the ``GPS1TALT``
   dataref are then not read; the plugin names them in one warning at start, as
-  it does for a slot a dataref reads.  The shipped config keeps them, so
-  ``rpos_hz: 0`` puts position back on them.
+  it does for a slot a dataref reads.  The shipped config keeps them, so they
+  carry position whenever ``rpos_hz`` is 0.
 * **Kept alive like RREF.**  The request is re-sent every ``rref_resubscribe``
   seconds, so an X-Plane started late or restarted streams again, and
   ``rpos_hz`` 0 is sent when fixgw stops.
@@ -249,8 +250,19 @@ before.
 * **Not read from it:** attitude (the DATA rows carry it), and ``GPS1GS`` and
   ``GPS1TRACK``, which rows 3 and 18 already write by one path each.
 
-The shipped config sets 20 Hz, about the rate X-Plane sends Data Output to the
-bench.
+* **One gateway per X-Plane.**  X-Plane keeps a single RPOS stream.  The
+  latest request takes it from whoever had it, and a rate-0 request from
+  anyone stops it, even from a program that never asked for it (measured on
+  X-Plane 12, 2026-12-28, ``doc/evidence/aer-9189-xppos1/two/``).  Two
+  gateways with ``rpos_hz`` set on one sim take position from each other at
+  each re-request, and one stopping cuts the other off until its next
+  re-request.  When RPOS falls silent while the sim still sends its other
+  data, the plugin says so once, and again when it is back.
+
+The shipped config leaves it off (``rpos_hz: 0``), because private gateways
+and test kits copy the shipped config and would take the stream from the
+gateway feeding the glass.  Set it in that one gateway; 20 Hz is about the
+rate X-Plane sends Data Output to the bench.
 
 dataref_writes -- DREF writes (FIX to X-Plane)
 ----------------------------------------------

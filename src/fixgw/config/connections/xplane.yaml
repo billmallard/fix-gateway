@@ -91,8 +91,8 @@ xplane:
         # altimeter setting. ALT is the indicated altitude, read under
         # datarefs: below (PROV2).
         # GPS1LAT and GPS1LONG here are float32, on a 0.4-0.7 m grid: with
-        # rpos_hz on (below) RPOS writes them instead and these two slots are
-        # not read. They stay for rpos_hz: 0.
+        # rpos_hz set (below) RPOS writes them instead and these two slots
+        # are not read.
         20: [GPS1LAT, GPS1LONG, _, AGL, _, _, _, _]
 
     # ---------------------------------------------------------------------
@@ -237,9 +237,15 @@ xplane:
     # dataref above are then not read, and the log says so at start. Re-sent
     # on rref_resubscribe, stopped when fixgw stops. 0 turns it off and puts
     # position back on row 20 and the dataref. GPS1GS and GPS1TRACK stay on
-    # rows 3 and 18: each already has one path. 20 Hz is about the bench's
-    # Data Output rate.
-    rpos_hz: 20
+    # rows 3 and 18: each already has one path.
+    #
+    # Off here: X-Plane keeps ONE RPOS stream. The latest request takes it
+    # from whoever had it, and a rate-0 request from anyone stops it
+    # (measured on X-Plane 12, 2026-12-28). Two gateways with rpos_hz set on
+    # one X-Plane take position from each other every few seconds, and one
+    # stopping cuts the other off. Set it in exactly one gateway per X-Plane,
+    # the one feeding the glass (20 is about the bench's Data Output rate).
+    rpos_hz: 0
 
     # X-Plane's fuel_quantity[n] is what is in the tank, and FUELQn reads
     # usable fuel (FUELQn.Max = capacity - unusable), so each tank's unusable
