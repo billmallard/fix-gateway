@@ -18,7 +18,8 @@ netfix 3492). The attitude side is the pilot's hands here, not a comparison:
    on the sequence's gains (``--hold``) until X-Plane's servos come on: the
    attitude side takes it (LVL), so it is never left with no one flying it.
    The attitude side holds ALT while the box starts on the record
-   (``--params``) beside the core side's gateway.
+   (``--params``) beside the core side's gateway, and the core side's LVL
+   takes the airplane from it with no gap (``CoreSide``).
 4. **The steps** on the core side, the box flying the sequence's gains:
    ILOOP2's (``../iloop2/iloop2_flight.py``): LVL, ALT 20 s, VS -1,000 and
    its capture from above, ALT 60 s, VS -500 and its capture, VS +500 and its
@@ -59,6 +60,26 @@ BOX_READY_S = 60.0
 PORTS = iloop2_flight.PORTS
 
 
+class CoreSide(Side):
+    """The core side, which takes the airplane from the attitude side with no
+    gap: its LVL engages the box while X-Plane's servos still fly, the box
+    turns them off as it takes the servo entry, and the attitude side lets go
+    by itself ("X-Plane autopilot disconnected"), or is disconnected here.
+    Engaged on an airplane flown steadily, the guidance computer's air-data
+    check starts clean: one engaged in a transient trips on the indicator's
+    lag (AIRLAG1, maos-workspace BACKLOG)."""
+
+    handing = None              # the attitude side, until the hand-over is done
+
+    def lvl(self):
+        super().lvl()
+        a, self.handing = self.handing, None
+        if a is not None:
+            a.record("handed_over", apeng=a.bus.get("APENG"), apmsg=a.bus.get("APMSG"))
+            if a.bus.get("APENG") == "True":
+                a.press("DISC")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
@@ -92,7 +113,9 @@ def main():
             return 1
     sim = attprobe.Sim(a.xp, a.xp_port, os.path.join(out, "truth.jsonl"))
     threading.Thread(target=sim.run, args=(stop,), daemon=True).start()
-    A, B = (Side(sim, fixes[name], os.path.join(out, side), name) for name, side, _p in PORTS)
+    (na, sa, _pa), (nb, sb, _pb) = PORTS
+    A = Side(sim, fixes[na], os.path.join(out, sa), na)
+    B = CoreSide(sim, fixes[nb], os.path.join(out, sb), nb)
     for s in (A, B):
         threading.Thread(target=s.poll_bus, daemon=True).start()
 
@@ -179,8 +202,8 @@ def main():
         if A.wait(lambda: "AP" in (B.bus.get("APCAPS") or "").split(",")
                   and "PATT" in (B.bus.get("ILCAPS") or ""), BOX_READY_S, "the box on the core side") is None:
             raise Abort("the box did not come up: %s" % B.state())
-        A.disconnect("to_core", "DISC")
-        # 4. The steps, on the sequence's gains.
+        # 4. The steps, on the sequence's gains: B's LVL takes the airplane from A.
+        B.handing = A
         B.preflight()
         result["core"] = B.fly(a.short)
     except Abort as e:
