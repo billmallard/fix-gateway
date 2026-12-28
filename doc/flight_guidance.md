@@ -491,7 +491,8 @@ wanted, slewed, as `ref`), its lead and the error from its lagged path, not step
   command, puts "Air data lost" on `APMSG`, and keeps the flight director's modes. The bars stay
   away until `FD` is pressed off and on, or an engage is taken, whose own check then judges afresh.
   An automatic disconnect for air data lost leaves the flight director on without its bars in the
-  same way. While the bars are away "Air data lost" stays on `APMSG` whenever nothing newer is
+  same way. After any other disconnect the flight director goes on with the autopilot's check, its
+  history and all, rather than starting afresh in the transient a disconnect often brings. While the bars are away "Air data lost" stays on `APMSG` whenever nothing newer is
   said. Over the airframe stand-in flown to the bars, a frozen static at -500 fpm took the pilot to
   -15 deg of pitch and 3,400 fpm down before; now the bars go 3.5 s in on `ANORM` and 1.0 s on the
   flight path, no later than the autopilot's disconnect (3.6 s and 1.1 s). The flap and idle

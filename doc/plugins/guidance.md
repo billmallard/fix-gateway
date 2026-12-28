@@ -602,7 +602,8 @@ sections 3 and 4). In `laws.py`, `monitor.py` and `computer.py`:
   writing `FDPITCH` and `FDROLL`, says "Air data lost" on `APMSG`, and
   keeps the modes. The bars stay away, after an automatic disconnect for
   air data lost too, until `FD` is pressed off and on or an engage is
-  taken.
+  taken. After any other disconnect the check goes on from the
+  autopilot's, not afresh.
 
 ## ArduPlane as the inner loop, as read in SITLAP1
 
