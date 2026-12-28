@@ -17,7 +17,8 @@ from that line is its cross-track. Reported: the smallest and median non-zero
 north-south step of latitude between consecutive fixes, the largest
 fix-to-fix cross-track jump, how many fix-to-fix cross-track jumps exceed
 0.3 m, and the share of fixes a float32 holds exactly. Flown east or west,
-latitude is the cross-track axis, so its smallest step is the resolution.
+latitude is mostly cross-track; the smallest gap between two different
+latitude step sizes is the position's resolution (0.42 m on the float32 grid).
 """
 import argparse
 import json
@@ -93,6 +94,13 @@ def on_f32_grid(fixes):
     return round(sum(1 for _t, la, lo in fixes if f(la) == la and f(lo) == lo) / len(fixes), 4)
 
 
+def resolution(steps):
+    """Smallest positive gap between distinct step sizes, metres (to 1 um)."""
+    sizes = sorted(set(round(x, 6) for x in steps))
+    gaps = [b - a for a, b in zip(sizes, sizes[1:]) if b - a > 0]
+    return round(min(gaps), 6) if gaps else None
+
+
 def stats(fixes, pts, xt):
     dlat = [abs(b[2] - a[2]) for a, b in zip(pts, pts[1:])]
     nz = sorted(x for x in dlat if x > 0)
@@ -104,6 +112,10 @@ def stats(fixes, pts, xt):
         "lat_step_min_m": round(nz[0], 5) if nz else None,
         "lat_step_median_m": round(statistics.median(nz), 4) if nz else None,
         "lat_unchanged_fixes": sum(1 for x in dlat if x == 0),
+        # The resolution: the smallest gap between two different step sizes.
+        # Steps on the float32 grid come only in whole multiples of it.
+        "lat_step_sizes_distinct": len(set(round(x, 6) for x in nz)),
+        "lat_step_resolution_m": resolution(nz),
         "xtrack_jump_max_m": round(max(jumps), 4) if jumps else None,
         "xtrack_jumps_over_0.3m": sum(1 for j in jumps if j > 0.3),
         "xtrack_span_m": round(max(x for _t, x in xt) - min(x for _t, x in xt), 3) if xt else None,

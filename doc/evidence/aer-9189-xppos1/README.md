@@ -27,9 +27,53 @@ level, then 60 s straight at -700 fpm, which stands in for a final approach's
 descent. Then DISC.
 
 `analyze.py` reports, per segment and per series: the share of fixes a
-float32 holds exactly, the smallest and median non-zero latitude step, and
-the cross-track from a line fitted to the bus track (largest fix-to-fix jump,
-jumps over 0.3 m, span). With `--png` it plots both cross-tracks.
+float32 holds exactly, the latitude steps (smallest, median, how many
+distinct sizes, and the smallest gap between two sizes, which is the
+resolution), and the cross-track from a line fitted to the bus track (largest
+fix-to-fix jump, jumps over 0.3 m, span). With `--png` it plots both
+cross-tracks.
+
+## Flight f1 (session `bc9b94df0df0`, 2026-12-28 05:11-05:16Z)
+
+X-Plane 12, SR22, this tree (3352534f) as the private gateway. X-Plane
+answered the RPOS request on the first try: `GPS1LAT` read
+`34.43386764571115` in the hold. The gateway logged once at start:
+
+```
+xplane: position from RPOS at 20 Hz; not also written from GPS1TALT (datarefs: sim/flightmodel/position/elevation), GPS1LAT (datarefs: sim/flightmodel/position/latitude), GPS1LONG (datarefs: sim/flightmodel/position/longitude)
+```
+
+The guidance computer flew HDG 090 magnetic (true track 102 deg, variation
+-11.7 deg): 60 s level at 7,810 ft, most bank 0.8 deg, then 60 s at about
+-700 fpm, most bank 1.0 deg. About 17.5 fixes a second in each series.
+
+| 60 s level | float32 (RREF) | bus (RPOS) |
+|---|---|---|
+| fixes on the float32 grid | 100 % | 0 % |
+| distinct latitude step sizes | 3 | 1,046 |
+| latitude resolution (smallest gap between step sizes) | 0.423 m | under 1 um (the metric's floor) |
+| largest fix-to-fix cross-track jump | 0.505 m | 0.059 m |
+| cross-track jumps over 0.3 m | 129 | 0 |
+
+| 60 s at -700 fpm | float32 (RREF) | bus (RPOS) |
+|---|---|---|
+| fixes on the float32 grid | 100 % | 0 % |
+| distinct latitude step sizes | 4 | 1,045 |
+| latitude resolution | 0.423 m | under 1 um |
+| largest fix-to-fix cross-track jump | 0.451 m | 0.011 m |
+| cross-track jumps over 0.3 m | 120 | 0 |
+
+The smallest latitude step itself (bus 0.996 m level, 1.066 m descending) is
+the aircraft's motion: on a true track of 102 deg the airplane moves about
+1 m south between fixes. The float32 steps come only in whole multiples of
+0.423 m (0.846, 1.270, ...); the bus's are all different. Compute's `LAT`
+carried the same strings as `GPS1LAT` on all 3,933 writes, none on the
+float32 grid.
+
+![f1: cross-track of the float32 path (red) against the RPOS bus path (blue), level then descending](f1/xtrack.png)
+
+Not flown: an approach to a runway. The -700 fpm leg stands in for a final
+approach's descent; the grid does not depend on height or runway.
 
 ## Dry run (`dry/`, 2026-12-27, no sim)
 
@@ -52,8 +96,8 @@ xplane: position from RPOS at 20 Hz; not also written from GPS1TALT (datarefs: s
 The fake saw the request at 20 Hz, re-sent every 5 s (`rref_resubscribe`),
 and a rate-0 request when the gateway was stopped with SIGTERM.
 
-This proves the kit and the plugin's wire format against the protocol as
-documented, not against X-Plane. The flight is still owed.
+This proved the kit before the flight; f1 above is the evidence against
+X-Plane.
 
 ![dry run: cross-track of the float32 path against the RPOS bus path](dry/dry.png)
 
