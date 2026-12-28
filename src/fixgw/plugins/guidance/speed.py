@@ -35,8 +35,10 @@ vertical target it sends (``computer.Guidance._protect``).
   takes up a pitot's error, and the check would always agree. The reference
   follows the triangle's wind at no more than 0.1 kt/s, slow beside a
   blocked pitot (about 30 kt per 300 ft of climb at 100 kt) and fast enough
-  for a wind that changes with altitude. It cannot see an error that was
-  there before it first learned the wind; AOA can.
+  for a wind that changes with altitude. It is held while the sources are
+  apart or in miscompare (TASGAIN1), or it walks onto a constant pitot error
+  and clears the miscompare. It cannot see an error that was there before it
+  first learned the wind; AOA can.
 - **The flight-path law's gain** (TASGAIN1). At attitude level the law
   turns a rate into a flight path with ``TAS``. While the cross-check reads
   miscompare it takes the TAS the ground vector implies with the reference
@@ -102,9 +104,17 @@ class Speed:
 
     def learn_wind(self, wind_kt, wind_from_mag, now):
         """Follow the triangle's wind, slowly. Call each cycle with a valid
-        wind (bad, including the triangle's held wind, is None)."""
+        wind (bad, including the triangle's held wind, is None). Held while
+        the sources are apart or in miscompare (TASGAIN1): the triangle's
+        wind then carries the pitot's error, and following it walked the
+        reference onto a pitot 40 kt low in about 4 min, cleared the
+        miscompare and let the protection fly the airplane down."""
         if wind_kt is None or wind_from_mag is None:
             return
+        if self.miscompare or self.apart_since is not None:
+            if self.ref is not None:
+                self.ref_t = now        # no jump when it follows again
+                return
         dt = 0.0 if self.ref_t is None else now - self.ref_t
         self.ref = laws.wind_toward(self.ref, wind_kt, wind_from_mag, dt, WIND_SLEW_KTS)
         self.ref_t = now

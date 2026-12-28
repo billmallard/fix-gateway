@@ -1201,7 +1201,8 @@ floor, Vne less 10 kt, the three cautions and the 15 kt miscompare. Each is a se
   not the live wind: `WINDSPD` comes from the wind triangle, which is computed from `TAS`, so the
   live wind absorbs a pitot's error and the check would always agree. The reference follows the
   triangle's wind at no more than 0.1 kt/s, slow beside a blocked pitot (about 30 kt per 300 ft of
-  climb at 100 kt) and fast enough for a wind that changes with altitude. The `AOA` source, where
+  climb at 100 kt) and fast enough for a wind that changes with altitude. It is held while the
+  sources are apart or in miscompare (TASGAIN1). The `AOA` source, where
   `AOA`'s `0g` and `Stall` are set, is the airspeed lift implies: Vs x sqrt(n / r), r the AOA's
   fraction of the way from zero lift to the stall. More than 15 kt (15% for AOA) apart for 2 s is
   `AP SPD MISCOMPARE`, a caution, and the protection does nothing until they agree for 10 s. With
@@ -1212,6 +1213,20 @@ floor, Vne less 10 kt, the three cautions and the 15 kt miscompare. Each is a se
   maximum. The cost is a real under-speed caught late by the second source's error, at most 15 kt.
 - **What it cannot see:** a pitot already wrong before the reference wind was first learned, and
   an error that grows slower than 0.1 kt/s. AOA shares neither blind spot.
+- **The held reference wind is a trade (TASGAIN1, Safety and Compliance on fix-gateway#845).**
+  Before it was held, the reference kept following the triangle's wind through a miscompare. It
+  therefore walked onto a pitot error that was not getting worse. With a pitot a constant 40 kt
+  low in VS 0 at 6,000 ft, the miscompare cleared at 270 s. The minimum-speed ceiling then flew
+  -350 fpm for the rest of the 15 min, about 3,570 ft lost, still engaged, while the pilot's ASI
+  read the same 78 kt and agreed with "Speed low". Held, the reference keeps the miscompare
+  latched and the altitude stays within 50 ft (`test_speed.py`,
+  `test_a_constant_pitot_error_stays_caught`). The cost is a real wind shear of more than 15 kt
+  along the track during a miscompare, or one that starts one. That keeps the protection off and
+  annunciated, "Speed protection off: airspeed miscompare", until the pitot and the ground agree
+  against the held wind again, possibly for the rest of the flight. That is the fail-safe side: the
+  protection is supplementary to the stall warning (FHA A3) and never a lockout. The flight-path
+  law's gain error in that state is the shear over TAS, 20% for 20 kt at 100 kt. Not built: AOA
+  agreeing with the pitot for 10 s, a wind-free check, could re-seed the reference.
 - **The flight-path law's gain (TASGAIN1).** At attitude level the law (3.6.4) turns a rate into a
   flight path with `TAS`. While the cross-check reads miscompare, it takes the TAS the ground vector
   implies with the reference wind instead (`speed.Speed.law_tas`). With no ground vector it takes

@@ -47,6 +47,7 @@ class SpeedFlight(Flight):
                  vs=VS_KT, vs0=None, vne=VNE_KT, aoa_cal=True, config=None, **kw):
         self.wind_kt, self.gs_on, self.aoa_on = wind_kt, gs, aoa
         self.pitot = None
+        self.ias_bias = 0.0             # a pitot reading this many kt low, constantly
         self.aoa_bias = 0.0
         self.triangle = True
         item = database.get_raw_item("IAS")
@@ -67,7 +68,7 @@ class SpeedFlight(Flight):
 
     def sensed_ias(self):
         if self.pitot is None:
-            return self.il.tas_kt
+            return max(0.0, self.il.tas_kt - self.ias_bias)
         return blocked_pitot_ias(self.pitot[0], self.pitot[1], self.il.alt_ft)
 
     def write_sensors(self):
@@ -544,6 +545,37 @@ def test_the_gain_is_the_pitots_while_the_check_agrees():
     s.tas_ground = None
     assert s.law_tas(100.0) == 90.0
     assert s.law_tas(None) is None
+
+
+def test_a_constant_pitot_error_stays_caught(sflight, level):
+    # A pitot reading 40 kt low and staying there (an obstruction or a leak),
+    # VS 0 at 6,000 ft. The triangle's wind carries the error: a reference
+    # that kept following it walked onto the pitot in about 4 min, cleared
+    # the miscompare, and the minimum-speed ceiling flew the airplane down
+    # 3,570 ft in 15 min (Safety and Compliance on #845). Held while apart or
+    # in miscompare, it never clears. The error comes in at 2 kt/s: a step
+    # enters LOW for a moment on the speed's lead first (FGCSPD).
+    f = sflight(power=0.6, tas=110.0, wind_kt=15.0, alt=6000.0)
+    f.engage()
+    f.set("ALTSEL", 1000)
+    f.set("VSSEL", 0)
+    f.step(10.0)
+    while f.ias_bias < 40.0:
+        f.ias_bias = min(40.0, f.ias_bias + 0.2)
+        f.step()
+    f.until(lambda: f.apspd() == speed.MISCOMPARE, 5.0, "caught")
+    low = held = False
+    alt_off = 0.0
+    for _ in range(9000):           # 15 min
+        f.step()
+        assert f.apspd() == speed.MISCOMPARE, "cleared at %.0f s" % f.il.t
+        low |= f.apspd() == speed.LOW
+        held |= f.gc.spd_hold is not None
+        alt_off = max(alt_off, abs(f.il.alt_ft - 6000.0))
+    assert not low and not held
+    assert alt_off < 50.0, alt_off
+    assert abs(f.gc.speed.tas_ground - f.il.tas_kt) < 2.0
+    assert f.r("APENG") is True
 
 
 def test_with_no_second_source_it_does_nothing_and_says_so(sflight):
