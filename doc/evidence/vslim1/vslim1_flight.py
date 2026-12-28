@@ -14,7 +14,7 @@ offers AP with X-Plane's data fresh, waits for DIR/GO (the session released),
 then:
 
   lvl, alt   LVL, then ALT: the air start's hand-over.
-  at         VSSEL -2,500 (the limit) toward an ALTSEL 1,500 ft below, VS
+  at         VSSEL -2,500 (the limit) toward an ALTSEL 1,000 ft below, VS
              pressed, flown to the capture and 15 s of ALT.
   past       VSSEL entered at -6,000: the guidance computer writes it back
              at -2,500 and says so on APMSG. VS pressed, flown the same way.
@@ -44,7 +44,7 @@ THROTTLE = 0.62
 DESCENT_THROTTLE = 0.30
 LIMIT = -2500
 PAST = -6000
-DROP_FT = 1500
+DROP_FT = 1000
 IAS_MAX = 180.0         # the SR22's Vne is 200 KIAS: ALT is pressed past this
 
 attx1_flight.KEYS = attx1_flight.KEYS + ("GS",)
@@ -177,6 +177,8 @@ class LimitFlight(Flight):
             self.preflight()
             self.lvl()
             self.alt_hold(10.0)
+            if self.bus.get("APENG") != "True":
+                raise Abort("not engaged after the hand-over: %s" % self.state())
             self.frame("0-alt")
             self.descend("at", LIMIT)
             self.descend("past", PAST)
