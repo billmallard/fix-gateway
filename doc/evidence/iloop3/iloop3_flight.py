@@ -7,11 +7,12 @@ ILOOP2's two private gateways (``../iloop2/gateway.sh``): ``attitude``
 (xplane_inner, netfix 3491) and ``core`` (no inner loop in the gateway,
 netfix 3492). The attitude side is the pilot's hands here, not a comparison:
 
-1. **Trim.** The attitude side engages (LVL, then ALT for ``TRIM_S``), so that
-   X-Plane's electric trim runs with its servos (XPB-036), and disconnects:
-   the airplane is left trimmed hands off, at cruise.
-2. **Tune.** ``python -m fixgw.ilbox --tune`` flies the sequence through
-   X-Plane's servo entry, from no gains, and writes its record
+1. **Trim.** The attitude side engages (LVL, then ALT for ``TRIM_S`` and
+   until the speed settles), so that X-Plane's electric trim runs with its
+   servos (XPB-036).
+2. **Tune.** ``python -m fixgw.ilbox --tune`` takes the airplane from X-Plane's
+   servos (it turns them off; the attitude side lets go by itself) and flies
+   the sequence through X-Plane's servo entry, from no gains, and writes its record
    (``tune.json``). Its speeds are the SR22's: Vy 101 KIAS, the core's
    lowest 90 (1.3 Vs1) and Vno 177.
 3. **Catch.** Once the record is written the box holds the airplane at Vy
@@ -65,8 +66,10 @@ PORTS = iloop2_flight.PORTS
 def trim(a, tries=3):
     """The attitude side holds the airplane level on X-Plane's servos for
     ``TRIM_S`` without a break, so X-Plane's electric trim runs, and on until
-    the speed has settled at the power held; then lets go. An LVL pressed at the air start's hand-over can be released "Air
-    data lost" a few seconds in (AIRLAG1): then it is pressed again, on an
+    the speed has settled at the power held, and stays engaged: the tune
+    takes the airplane from it with no gap, as the core side does. An LVL
+    pressed at the air start's hand-over can be released "Air data lost" a
+    few seconds in (AIRLAG1): then it is pressed again, on an
     airplane by then flying steadier."""
     for n in range(1, tries + 1):
         a.lvl()
@@ -88,8 +91,7 @@ def trim(a, tries=3):
         a.record("trim", attempt=n, held=held, apmsg=a.bus.get("APMSG"),
                  held_s=round(time.time() - t0, 1), ias_steady=held and steady)
         if held:
-            a.disconnect("trimmed", "DISC")
-            return n
+            return n            # still engaged: the tune takes the airplane from it
         a.log("trim: let go (%s); again" % a.bus.get("APMSG"))
     raise Abort("the attitude side could not hold the airplane for %.0f s" % TRIM_S)
 
@@ -200,6 +202,11 @@ def main():
                                     env=env, stdout=log, stderr=subprocess.STDOUT)
             with open(os.path.join(home, "tune.pid"), "w") as f:
                 f.write("%d\n" % tune.pid)
+            # The box turns X-Plane's servos off as it takes the servo entry,
+            # and the attitude side lets go by itself.
+            if A.wait(lambda: A.bus.get("APENG") != "True", 10.0, "the attitude side let go") is None:
+                A.press("DISC")
+            A.record("trimmed", apmsg=A.bus.get("APMSG"))
             # The record comes first; the box then holds the airplane until
             # X-Plane's servos take it (the catch below), or exits if it stopped.
             deadline = time.time() + TUNE_LIMIT_S

@@ -91,8 +91,15 @@ GUARD_BANK_DEG = 30.0
 HANDS = 0.05                # a yoke this far off centre: the pilot has taken it
 
 # The transit to the second speed: pitch alone, at the core's gains.
-TRANSIT_GAIN = 0.15         # deg of pitch per s, per kt off the speed asked
-TRANSIT_RATE = 1.0          # deg/s at most
+# The pitch follows the speed's error, and its integral, so that the phugoid
+# is damped: with the pitch held, dV/dt is about -g dtheta (0.33 kt/s per
+# deg), which puts the speed loop at 0.15 rad/s and damping 0.9 whatever the
+# airframe's drag. An integral alone (session t2) left X-Plane's SR22
+# swinging 89 to 111 KIAS every 32 s, undamped.
+TRANSIT_KV = 0.8            # deg of pitch per kt off the speed asked
+TRANSIT_KI = 0.07           # deg/s of pitch per kt
+TRANSIT_RATE = 1.5          # deg/s at most
+TRANSIT_PITCH = (-8.0, 13.0)
 TRANSIT_S = 150.0           # longest
 SPEED_BAND_KT = 2.0
 STEADY_S = 8.0
@@ -613,8 +620,24 @@ class TuneSequence:
         x0 = self._x
         theta0 = x0["pitch"]
         pitch_c = theta0 if pitch_c is None else pitch_c
-        t0, out = self.t, []
-        de, da = de0, da0
+        t0 = self.t
+        # With the pitch open, the core's air-data response check (a pitch
+        # move with no VS to match) would judge the input, not the air data:
+        # on the c172 at Vy it let go in the 3-2-1-1. It is off for the input,
+        # and back for every hold.
+        rc = self.core.params.rc_pitch_deg
+        if hold == "roll":
+            self.core.params.rc_pitch_deg = 180.0
+        try:
+            out = yield from self._flown(seconds, de0, da0, pitch_in, roll_in, hold, pitch_c, more,
+                                         theta0, t0)
+        finally:
+            self.core.params.rc_pitch_deg = rc
+        self.core.step(engage=0)
+        return out
+
+    def _flown(self, seconds, de0, da0, pitch_in, roll_in, hold, pitch_c, more, theta0, t0):
+        out = []
         while self.t - t0 < seconds - 1e-9 or (more is not None and more()):
             t = self.t - t0
             if hold is not None:
@@ -629,7 +652,6 @@ class TuneSequence:
                 raise Abort("bank %.1f deg" % x["roll"])
             if not self.v_low <= x["ias"] <= self.v_fast:
                 raise Abort("IAS %.0f kt outside %.0f to %.0f" % (x["ias"], self.v_low, self.v_fast))
-        self.core.step(engage=0)
         return out
 
     def _core(self, pitch_c, bank_c=0.0):
@@ -655,14 +677,21 @@ class TuneSequence:
             out = self._core(pitch_c)
 
     def _transit(self, v_kias):
-        """Pitch alone to ``v_kias``, on the core: the pitch command moves
-        with the speed's error until the speed has held its band."""
-        theta_c = self._x["pitch"]
+        """Pitch alone to ``v_kias``, on the core: the pitch command follows
+        the speed's error and its integral, at no more than ``TRANSIT_RATE``,
+        until the speed has held its band. The integral stops while the
+        command is at a limit."""
+        theta_i = theta_c = self._x["pitch"]
+        lo, hi = TRANSIT_PITCH
         t0 = steady = self.t
         while True:
             err = self._x["ias"] - v_kias
-            rate = max(-TRANSIT_RATE, min(TRANSIT_RATE, TRANSIT_GAIN * err))
-            theta_c = max(-8.0, min(13.0, theta_c + rate * self._dt))
+            want = theta_i + TRANSIT_KV * err
+            if lo < want < hi:
+                theta_i += TRANSIT_KI * err * self._dt
+            want = max(lo, min(hi, want))
+            step = TRANSIT_RATE * self._dt
+            theta_c += max(-step, min(step, want - theta_c))
             if abs(err) > SPEED_BAND_KT:
                 steady = self.t
             if self.t - steady >= STEADY_S:
@@ -743,8 +772,9 @@ class TuneSequence:
     def _run(self):
         yield None
         x = self._x
-        if abs(x["roll"]) > 5.0 or abs(x["q"]) > 2.0:
-            raise Abort("not trimmed: bank %.1f deg, pitch rate %.1f deg/s" % (x["roll"], x["q"]))
+        if abs(x["roll"]) > 10.0 or abs(x["q"]) > 2.0 or abs(x["p"]) > 5.0:
+            raise Abort("not trimmed: bank %.1f deg, pitch rate %.1f deg/s, roll rate %.1f deg/s"
+                        % (x["roll"], x["q"], x["p"]))
         if x["ias"] <= self.v2 + 2 * SPEED_BAND_KT:
             raise Abort("start at the reference speed, above Vy (IAS %.0f)" % x["ias"])
         self.result["v1_trim"] = {"ias_kt": x["ias"], "pitch": x["pitch"]}
