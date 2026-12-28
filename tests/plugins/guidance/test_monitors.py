@@ -192,6 +192,41 @@ def test_the_same_capture_judged_by_the_hold_rule_was_xp2s_trip():
     assert replay_capture(monitor.Lateral(101.0, 25.0, 101.0, 0.0), False) == ("off", "11 deg off")
 
 
+def lateral_turn(change, bank_flown, limit=25.0):
+    """A heading change of ``change`` deg from track 100, flown at a steady
+    ``bank_flown`` toward it for 6 s while the track has not yet closed."""
+    w = monitor.Lateral(100.0 + change, limit, 100.0, 0.0)
+    why = None
+    for i in range(61):
+        why = why or w.check(bank_flown, 100.0 + change * 0.1 * i / 60.0, i * 0.1)
+    return why
+
+
+def test_a_10_deg_change_flown_at_the_laws_bank_is_not_ap_mistrack():
+    """HDGMON1: the law banks 1 deg per deg, so 10 deg is flown at about 10
+    (ATTEXIT1 e4: 9.5 deg toward the bug, then a false mistrack)."""
+    assert lateral_turn(10.0, 9.5) is None
+
+
+def test_a_10_deg_change_flown_at_under_half_the_laws_bank_is_ap_mistrack():
+    assert lateral_turn(10.0, 4.0) == ("no bank", "no bank toward the target")
+
+
+def test_a_10_deg_change_with_no_bank_is_ap_mistrack():
+    assert lateral_turn(10.0, 0.0) == ("no bank", "no bank toward the target")
+
+
+def test_a_large_change_still_wants_half_the_limit():
+    """60 deg: the law commands the 25 deg limit, so 12.5 is the floor, as before."""
+    assert lateral_turn(60.0, 12.0) == ("no bank", "no bank toward the target")
+    assert lateral_turn(60.0, 13.0) is None
+
+
+def test_a_left_change_is_judged_the_same_way():
+    assert lateral_turn(-10.0, -9.5) is None
+    assert lateral_turn(-10.0, 9.5) == ("wrong", "turning the wrong way")
+
+
 def test_a_moving_target_with_no_bank_toward_it_is_ap_mistrack():
     w = monitor.Lateral(90.0, 25.0, 90.0, 0.0)
     t, deg, why = 0.0, 90.0, None

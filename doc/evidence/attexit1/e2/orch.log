@@ -1,0 +1,58 @@
+68303c92de98b7875d48c3ed89c359d78e464b18
+16e89b5d evidence: ATTEXIT1 kit, the 2026-12-25 flight flown again by the bench gateway in attitude (AER-9185)
+hold asked
+2026-12-27T22:00:45Z bench lock held, plan in: 2026-12-27T22:00:33Z lock held
+2026-12-27T22:00:36Z fixgw up with the plan
+2026-12-27T22:00:46Z submit: {
+ "id": "413cae0eb280",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-27T22:00:46Z session 413cae0eb280
+413cae0eb280
+2026-12-27T22:02:04Z holding
+started
+{"apcaps": "AP,FD,LVL,HDG,NAV,APR,IAS,VNAV,VS,ALT,DISC", "ilcaps": "", "fplstate": "1", "leg": "2", "gpssrc": "0", "paused": 1.0, "thr": 1.0}
+2026-12-27T22:02:07Z release: {
+ "id": "413cae0eb280",
+ "phase": "holding",
+ "released": true
+}
+2026-12-27T22:02:08Z GO written
+2026-12-27T22:02:10Z state=flying phase=flying | 2026-12-27T22:02:09Z press LVL
+2026-12-27T22:02:27Z state=flying phase=flying | 2026-12-27T22:02:25Z record {'t': 1798408945.802, 'step': 'sync', 'failures': [], 'result': 'PASS', 'air': {'pitch': 0.79, 'roll': 0.11, 'hdg_mag': 111.7, 'ias': 143.3, 'alt': 5793.41, 'trim': -0.03, 'servos': 1.0, 'ov_f
+2026-12-27T22:02:28Z flight done: ending the session
+2026-12-27T22:02:28Z cancel: {
+ "id": "413cae0eb280",
+ "state": "flying"
+}
+2026-12-27T22:02:28Z final: {
+ "id": "413cae0eb280",
+ "requester": "AVIONICS",
+ "issue": "AER-9185",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\0faa4e67-attexit1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 2280.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49001",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-27T22:00:46+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261227T220048Z-attexit1",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-27T22:00:48+00:00"
+}
+flythrough:
+2026-12-27T22:00:33Z lock held
+2026-12-27T22:00:36Z fixgw up with the plan
+2026-12-27T22:02:27Z flight ended: bench_hold.log bench_hold.out DONE fix.jsonl flight.log flight.out fpl.before.json GO LOCKED READY steps.jsonl sync.jsonl truth.jsonl 
+2026-12-27T22:02:33Z fixgw up with the bench's own plan
+2026-12-27T22:02:40Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-9185/fgw/doc/evidence/attexit1/e2

@@ -108,7 +108,9 @@ engine refused, and a display draws none of it (procedures brief guardrail
 gateway) treats the slots as loaded, as before the key existed.
 
 **An accepted commit keeps the active leg if it still has it** (HOLDFIX0,
-AER-6165): the same TO fix, after the same FROM fix, on the same path. The
+AER-6165): the same TO fix, after the same FROM fix, on the same path (a
+hold or procedure turn not yet begun is on the same path as its plain fix:
+NOPT1). The
 leg moves to its new slot with its phase and hold state, and `FPLACTLEG`
 follows in the same callback. A commit without it drops the activation and
 posts `ACTIVE LEG REMOVED`, `ACTIVE LEG CHANGED` or `ACTIVE LEG AMBIGUOUS` to

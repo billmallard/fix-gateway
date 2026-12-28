@@ -6,12 +6,12 @@
 """The standing ArduPlane SITL on the Beelink, and the bench's autopilot switch.
 
   sitlbench.py run                  the service (sitlbench.service)
-  sitlbench.py switch ours|xplane   which autopilot the bench flies on
+  sitlbench.py switch POSITION      which autopilot the bench flies on
   sitlbench.py status               the switch, the service, SITL and the clutch
   sitlbench.py release              override_joystick 0 to X-Plane (ExecStopPost)
   sitlbench.py install [--kit DIR]  copy this directory to ~/sitlbench, the unit too
 
-**The switch** has three positions, and the gateway's site overlays carry them
+**The switch** has four positions, and the gateway's site overlays carry them
 in lines tagged ``# sitlbench``:
 
 ==========  =================================  ==================================
@@ -30,6 +30,12 @@ position    the bench gateway                  this service
             MAVLINK off; the adapter on        servos fly the guidance computer's
             targets only, as in ``ours``;      pitch and bank (ATTX1)
             the plugin on 49001
+``core``    GUIDANCE on, MAVLINK and           our own inner loop's box
+            XPLANE_INNER off; the adapter      (``python -m fixgw.ilbox``, ILOOP2)
+            as in ``attitude``; the plugin     over the gateway's netfix: our core
+            on 49001                           flies the guidance computer's pitch
+                                               and bank through X-Plane's servo
+                                               entry, the pilot's yoke live
 ==========  =================================  ==================================
 
 ``switch`` writes the chosen position to ``~/sitlbench/mode``; the service
@@ -93,7 +99,15 @@ POSITIONS = {
     # adapter runs targets only, as in ours (XPSYNC2, fix-gateway#776).
     "attitude": {"prefs": {"GUIDANCE": "true", "MAVLINK": "false", "XPLANE_INNER": "true"},
                  "xplane": {"udp_in": "49001", "enabled": "true", "commands": "false"}},
+    # ILOOP2 (Bill, 2026-12-26: "accept the ILOOP2 rewrite"): our guidance
+    # computer with our own inner loop, the box this service runs beside the
+    # gateway. No inner loop in the gateway, no SITL, no relay.
+    "core": {"prefs": {"GUIDANCE": "true", "MAVLINK": "false", "XPLANE_INNER": "false"},
+             "xplane": {"udp_in": "49001", "enabled": "true", "commands": "false"}},
 }
+BOX_PYTHON = os.path.join(HOME, "pyefis-venv", "bin", "python")
+BOX_RETRY_S = 5.0       # after the box stops by itself
+BOX_REFUSED_S = 30.0    # after it refuses: another inner loop live (2, 3) or no core (4)
 
 PREFS_BLOCK = """\
   # SITLBENCH1 (AER-8757): the autopilot switch. Set by sitlbench.py switch
@@ -554,12 +568,61 @@ def params_of(path):
 
 # ---------------------------------------------------------- the service ----
 
+class Box:
+    """Our own inner loop's box (ILOOP2): ``python -m fixgw.ilbox`` with the
+    gateway's own fixgw, over its netfix, flying X-Plane through its servo
+    entry. It builds the core into ``~/sitlbench/ilcore`` with the Beelink's
+    cc. Started on entering ``core`` and stopped (it lets go first) on
+    leaving it; started again if it stops by itself, at once after a crash
+    and after ``BOX_REFUSED_S`` when it refused to run."""
+
+    def __init__(self, base=None):
+        self.base = base or BASE
+        self.proc = None
+        self.next_try = 0.0
+
+    def start(self):
+        run = os.path.join(self.base, "run")
+        os.makedirs(run, exist_ok=True)
+        cmd = [BOX_PYTHON, "-m", "fixgw.ilbox", "--xplane", XPLANE_HOST,
+               "--gateway", "127.0.0.1:3490"]
+        env = dict(os.environ, ILCORE_CACHE=os.path.join(self.base, "ilcore"))
+        say("box:", " ".join(cmd))
+        self.log = open(os.path.join(run, "box.log"), "a")
+        self.proc = subprocess.Popen(cmd, cwd=run, stdout=self.log, stderr=subprocess.STDOUT,
+                                     env=env, start_new_session=True)
+
+    def alive(self):
+        return self.proc is not None and self.proc.poll() is None
+
+    def stop(self):
+        if self.proc is not None and self.proc.poll() is None:
+            os.killpg(self.proc.pid, signal.SIGTERM)
+            try:
+                self.proc.wait(10)
+            except subprocess.TimeoutExpired:
+                os.killpg(self.proc.pid, signal.SIGKILL)
+        self.proc = None
+
+    def tend(self, now):
+        if self.alive():
+            return
+        if self.proc is not None:
+            rc = self.proc.returncode
+            say("box stopped by itself, exit", rc)
+            self.next_try = now + (BOX_REFUSED_S if rc in (2, 3, 4) else BOX_RETRY_S)
+            self.proc = None
+        if now >= self.next_try:
+            self.start()
+
+
 class Service:
     def __init__(self):
         os.makedirs(BASE, exist_ok=True)
         self.health = Health()
         self.bridge = Bridge(os.path.join(BASE, "ttyFC"))
         self.sitl = Sitl()
+        self.box = Box()
         self.relay = None
         self.relay_thread = None
         self.relay_stop = False
@@ -587,6 +650,7 @@ class Service:
     def up(self):
         """Into ``ours``: the gateway moves off 49001 first, so the relay can
         take it, then SITL comes up behind the paused bridge."""
+        self.box.stop()
         apply("ours")
         self.relay_stop = False
         try:
@@ -619,6 +683,8 @@ class Service:
         self.ours = False
         apply(to, no_block=no_block)
         self.rest = to
+        if to == "core":
+            self.box.start()
 
     def tend(self, now):
         """While ``ours``: SITL alive, its parameters set and ArduPlane armed,
@@ -660,8 +726,23 @@ class Service:
                 say("arm:", e)
                 self.sitl.pilot = None
 
+    def settle(self, want, now):
+        """Between xplane, attitude and core: no SITL either way. The box
+        lets go before the gateway changes under it, starts on entering
+        core, and is tended while there."""
+        if want != self.rest:
+            self.box.stop()
+            apply(want)
+            self.rest = want
+            if want == "core":
+                self.box.start()
+            say("position:", want)
+        elif self.rest == "core":
+            self.box.tend(now)
+
     def write_status(self):
         st = {"mode": read_mode(), "position": "ours" if self.ours else (self.rest or "xplane"),
+              "box": self.box.alive(),
               "session": self.health.flying, "sitl": self.sitl.alive(),
               "params": self.sitl.ready, "bridge": "paused" if self.bridge.paused else "open",
               "bridge_bytes": self.bridge.bytes_up, "bridge_dropped": self.bridge.up.dropped,
@@ -679,6 +760,8 @@ class Service:
         if want != "ours":
             apply(want)                 # the files as a killed service may have left them
             self.rest = want
+            if want == "core":
+                self.box.start()
         try:
             while not self.stop:
                 now = time.monotonic()
@@ -691,16 +774,15 @@ class Service:
                                   if self.health.flying else "mode %s" % read_mode(), to=want)
                     elif self.ours:
                         self.tend(now)
-                    elif want != self.rest:
-                        apply(want)     # between xplane and attitude: no SITL either way
-                        self.rest = want
-                        say("position:", want)
+                    else:
+                        self.settle(want, now)
                 except Exception as e:
                     say("error:", e)
                     time.sleep(10)
                 self.write_status()
                 time.sleep(1.0)
         finally:
+            self.box.stop()
             if self.ours:
                 self.down("service stopping", no_block=True)
             self.write_status()
@@ -710,7 +792,7 @@ class Service:
 
 def cmd_switch(position):
     if position not in POSITIONS:
-        raise SystemExit("switch attitude|ours|xplane")
+        raise SystemExit("switch %s" % "|".join(sorted(POSITIONS)))
     os.makedirs(BASE, exist_ok=True)
     write_file(os.path.join(BASE, "mode"), position + "\n")
     active = subprocess.run(["systemctl", "is-active", "sitlbench"], capture_output=True,
@@ -719,9 +801,10 @@ def cmd_switch(position):
         say("mode %s: the service applies it" % position)
     else:
         say("mode %s; the service is %s, so applying it here" % (position, active or "absent"))
-        apply("xplane" if position == "ours" else position)
-        if position == "ours":
-            say("start the service to fly ours: sudo systemctl start sitlbench")
+        # ours and core need this service: SITL and the relay, or the box
+        apply("xplane" if position in ("ours", "core") else position)
+        if position in ("ours", "core"):
+            say("start the service to fly %s: sudo systemctl start sitlbench" % position)
 
 
 def cmd_status():

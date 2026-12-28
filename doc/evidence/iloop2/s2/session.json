@@ -1,0 +1,44 @@
+{
+ "id": "e76cf610a4b3",
+ "requester": "AVIONICS",
+ "issue": "AER-9184",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\ea63d42c-iloop2.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 2580.0,
+ "state": "finished",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49032",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-27T23:26:35+00:00",
+ "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261227T232638Z-iloop2",
+ "result": {
+  "profile": "iloop2",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-9184",
+  "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261227T232638Z-iloop2",
+  "controller": {
+   "kind": "external",
+   "data_out": "10.110.10.241:49032",
+   "hold_s": 600.0,
+   "data_out_slot": 42,
+   "data_rate_hz": 50
+  },
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [],
+  "outcome": "aborted",
+  "reason": "low airspeed",
+  "duration_s": 475.2
+ },
+ "blocked": null,
+ "started": "2026-12-27T23:26:38+00:00"
+}

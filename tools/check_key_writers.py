@@ -109,7 +109,10 @@ BINDINGS = {"BugBinding"}
 WRITES_COMMENT = re.compile(r"#\s*writes:\s*(.*)$")
 
 # ---- writer categories (fix-gateway module -> category) ------------------
-SIM = {"xplane", "fgfs", "demo", "data_playback", "test", "sim", "flown_baseline"}
+# ilbox: our own inner loop's box on the simulator bench (ILOOP2): its sensors
+# and its surfaces are X-Plane's, so it can fly only a simulator. It leaves this
+# set, and needs a new pass, when ILOOP6 puts it on its own hardware.
+SIM = {"xplane", "fgfs", "demo", "data_playback", "test", "sim", "flown_baseline", "ilbox"}
 RELAY = {"netfix", "command", "state_persist", "db_persister", "data_recorder",
          "client", "server", "database", "plugins", "tools"}
 COMPUTE = {"compute", "quorum", "cas", "annunciate", "flightplan", "system",

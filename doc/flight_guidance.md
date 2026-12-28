@@ -477,7 +477,7 @@ wanted, slewed, as `ref`), its lead and the error from its lagged path, not step
 | X-Plane (`xplane_inner`) | attitude, both axes | **Built** (ATTX1). The flight director entry with X-Plane's servos on; its trim runs (XPB-034 to XPB-037). It moves to the float keys with ATTKEYS1. A gateway that dies engaged leaves X-Plane flying the last command (XPB-035): ATTWDOG1 (fix-gateway#773) |
 | The stand-in (`tests/standin_inner_loop.py`) | attitude and target | ATTX1's `AttitudeFlown` flies attitude in the tests; ATTKEYS1 gives the stand-in both levels, so every mode test runs at each. ATTSIM1 (#774) adds a model with a speed |
 | ArduPlane (the MAVLink role) | target today; attitude with ATTAP1 | In GUIDED, `SET_ATTITUDE_TARGET` sets the roll and pitch ArduPlane flies and skips TECS's pitch. Read in `ArduPlane/mode_guided.cpp` (master at e99d668c), not flown: each axis falls back to ArduPlane's own GUIDED navigation `GUIDED_TIMEOUT` after the last message, 3 s by default. Our 1 s loss release (MANUAL) comes first, but it is a gateway write: it covers a live gateway that stops commanding. A dead gateway is level 1's (9.5); in SITL nothing releases, and ATTAP1 records what ArduPlane flies after `GUIDED_TIMEOUT`, uncredited. Refusing a throttle output, frozen decision (f), still holds |
-| Our own core (ILOOP2) | attitude, both axes | Step 3 only (`doc/own_inner_loop.md`, "Rescoped by ATTSEAM1"), through X-Plane's servo entry with the pilot's yoke live |
+| Our own core (ILOOP2) | attitude, both axes | **Built** (ILOOP2, fix-gateway#721): step 3 only (`doc/own_inner_loop.md`, "Rescoped by ATTSEAM1" and "As built"), the C core in `ilcore/` behind the box `fixgw.ilbox`, a process of its own over netfix, through X-Plane's servo entry with the pilot's yoke live. The bench's `core` position |
 
 #### 3.6.6 The `xplane` plugin's jobs, selected apart
 
@@ -497,8 +497,10 @@ the flight director override, is the check that job 2 is safe beside `xplane_inn
 
 #### 3.6.7 The bench
 
-- **Bill flies `attitude` by default**: our modes and laws, X-Plane's servos and trim. When our
-  own core exists (ILOOP2), it is a fourth position, `core`.
+- **Bill flies `attitude` by default**: our modes and laws, X-Plane's servos and trim. Our own
+  core (ILOOP2) is a fourth position, `core`: our modes and laws, our core, X-Plane's servo entry,
+  and the pilot's yoke live and adding. X-Plane's trim stays where the pilot left it, and `AP TRIM`
+  reads the core's effort.
 - **`ours` (ArduPlane SITL) is parked, not deleted** (Bill, 2026-12-26). It is kept for: the
   software twin of a flight controller, for FGCDISC's bench; FGCCI's CI gate, which runs both
   levels once ATTAP1 lands; and the like-for-like comparison of ILOOP2 at the same seam
@@ -859,7 +861,7 @@ of AC 23.1311-1C para 8.3.2. Two rules follow:
 
 | Request | Expected within | Mistrack when |
 |---|---|---|
-| heading or track change > 5 deg | bank toward the target of at least half the limit within 5 s | bank the wrong way for 2 s, or no bank toward it after 5 s |
+| heading or track change > 5 deg | bank toward the target of at least half the bank the law commands for the change (1 deg per deg, up to the limit; section 5) within 5 s. Bill, 2026-12-28 (HDGMON1): half the limit was never reached on a change under about twice that, flown correctly (ATTEXIT1) | bank the wrong way for 2 s, or no bank toward it after 5 s |
 | heading or track hold | within 5 deg of the target | off by more than 10 deg for 10 s |
 | NAV's moving target (its intercept winding back toward the course): moved more than 2 deg, until it has stayed within 2 deg for 10 s | banked toward it, at least 3 deg | bank the wrong way for 2 s, or not banked toward it for 5 s; the hold row applies only once it is steady. HDG is unchanged (Bill, AER-8623, 2026-12-22) |
 | vertical speed | within 30% or 200 fpm of the target (the larger) after 15 s | outside that for 10 s, or the wrong sign for 5 s |
