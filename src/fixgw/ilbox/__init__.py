@@ -10,7 +10,10 @@ the microcontroller it becomes (ILOOP6) will talk over CAN-FIX.
 - ``netfix_parent``: the gateway's database across netfix, as a plugin's.
 - ``host``: ``IlBox``, the inner-loop implementation, and ``XplaneServos``,
   X-Plane's servo entry (XPB-036).
-- ``python -m fixgw.ilbox``: the box on the bench (the switch's ``core``).
+- ``tune``: the tune sequence (ILOOP3, fix-gateway#754), which fits an
+  airframe from doublets and sets the core's gains.
+- ``python -m fixgw.ilbox``: the box on the bench (the switch's ``core``);
+  ``--tune`` flies the sequence, ``--params`` flies the box on its record.
 
 The gateway never imports this package. Simulators only.
 """

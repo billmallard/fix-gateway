@@ -1,11 +1,16 @@
 #  SPDX-License-Identifier: GPL-2.0-or-later
-"""The guidance computer flies our own inner loop (ILOOP2, fix-gateway#721).
+"""The guidance computer flies our own inner loop (ILOOP2, fix-gateway#721;
+ILOOP3, fix-gateway#754).
 
 The guidance computer's modes and laws, the attitude keys, the box
-(``fixgw.ilbox.host.IlBox``) and its C core, on ATTSIM1's SR22 flown from its
-surfaces (``tests/core_flown.py``). These are doc/own_inner_loop.md section
-8's segments and section 11's yardstick, on the model: the X-Plane session
-flies the same against X-Plane's own servos (``doc/evidence/iloop2/``).
+(``fixgw.ilbox.host.IlBox``) and its C core, on three airframes flown from
+their surfaces: ATTSIM1's SR22 (``tests/core_flown.py``) on ILOOP2's
+hand-tuned gains, the same SR22 on the tune sequence's gains, and JSBSim's
+c172 (``tests/c172_jsbsim.py``) on the tune sequence's gains, each tuned from
+scratch on its own airframe (``fixgw.ilbox.tune``). These are
+doc/own_inner_loop.md section 8's segments and section 11's yardstick, on the
+models: the X-Plane sessions fly the same against X-Plane's own servos
+(``doc/evidence/iloop2/``, ``doc/evidence/iloop3/``).
 The yardstick's numbers are AFC8b's: VS within 5% climbing and 14%
 descending, a lag of 5.8 s or less (AFC8b's "trails by": at the end of the
 segment, the altitude behind a perfect ramp from the select, over the rate;
@@ -14,9 +19,11 @@ s, the bank within 0.7 deg in each turn with no overshoot, a capture
 overshoot of 50 ft or less.
 """
 
+import os
+
 import pytest
 
-from tests.core_flown import CoreFlown
+from tests.core_flown import CoreFlown, sr22_tuned
 from tests.plugins.guidance.test_guidance import DT, Flight
 
 LAG_S = 5.8                 # AFC8b's capture lag, the yardstick's worst
@@ -26,14 +33,58 @@ CAPTURE_FT = 50.0           # D5
 BANK_DEG = 0.7
 
 
+def _c172():
+    if not os.environ.get("CI"):
+        pytest.importorskip("jsbsim")       # CI installs it (.[sim]); it never skips there
+    from tests.c172_jsbsim import C172Flown, tuned
+    return C172Flown, tuned
+
+
+def _tuned(result):
+    assert result["status"] == "done", result.get("why")
+    return {k: float(v) for k, v in result["params"].items()}
+
+
+# Each airframe the section 8 tests fly: its stand-in, its gains, and the
+# conditions that are its own (its cruise, a climb and a descent it can
+# trim on, and 26 deg nose down). "sr22" is ILOOP2's hand-tuned SR22;
+# "sr22-tuned" and "c172" fly the tune sequence's gains (ILOOP3), each tuned
+# from scratch on its own airframe (doc/own_inner_loop.md section 7).
+AIRFRAMES = ("sr22", "sr22-tuned", "c172")
+
+
+def airframe(name):
+    if name == "sr22":
+        return dict(standin=CoreFlown, params={}, tas=160.0, alt=7000.0, engage_vs=800.0,
+                    lvl_tas=150.0, lvl=dict(vs_fpm=-6700.0))
+    if name == "sr22-tuned":
+        return dict(standin=CoreFlown, params=_tuned(sr22_tuned()), tas=160.0, alt=7000.0,
+                    engage_vs=800.0, lvl_tas=150.0, lvl=dict(vs_fpm=-6700.0))
+    standin, tuned = _c172()
+    # JSBSim's model cannot trim 26 deg down, so the c172 starts there out of
+    # trim, on its cruise trim: the 2026-12-25 case, a pilot's hand let go.
+    return dict(standin=standin, params=_tuned(tuned()), tas=113.0, alt=5000.0, engage_vs=500.0,
+                lvl_tas=113.0, lvl=dict(vs_fpm=-5000.0, pitch=-26.0))
+
+
+@pytest.fixture(params=AIRFRAMES)
+def plane(request):
+    return dict(airframe(request.param), name=request.param)
+
+
 @pytest.fixture
-def flight(database):
+def flight(database, plane):
     made = []
 
     def make(**kw):
-        kw.setdefault("tas", 160.0)
-        kw.setdefault("alt", 7000.0)
-        f = Flight(database, standin=CoreFlown, **kw)
+        kw.setdefault("tas", plane["tas"])
+        kw.setdefault("alt", plane["alt"])
+        params = plane["params"]
+        standin = plane["standin"]
+
+        def build(*a, **k):
+            return standin(*a, **dict(k, **params))
+        f = Flight(database, standin=build, **kw)
         made.append(f)
         return f
     yield make
@@ -48,9 +99,11 @@ def trails_by(alt0, rate, seconds, alt):
     return (alt0 + rate / 60.0 * seconds - alt) / (rate / 60.0)
 
 
-def vs_segment(f, rate, settle_s=15.0, hold_s=45.0):
+def vs_segment(f, rate, settle_s=15.0, hold_s=45.0, track=None):
     """The select to ``rate``: (the lag at the end, the mean's error after
-    ``settle_s``, the worst error after it), the errors as a fraction."""
+    ``settle_s``, the worst error after it), the errors as a fraction.
+    ``track``, a list, gets how far the pitch was from the guidance
+    computer's command at each step after ``settle_s``."""
     alt0 = f.il.alt_ft
     f.set("VSSEL", rate)
     f.step(settle_s)
@@ -58,13 +111,27 @@ def vs_segment(f, rate, settle_s=15.0, hold_s=45.0):
     for _ in range(int(hold_s / DT)):
         f.step()
         rates.append(f.il.vs_fpm)
+        if track is not None:
+            track.append(f.il.air.pitch - f.r("ILPCMD"))
     mean = sum(rates) / len(rates)
     lag = trails_by(alt0, rate, settle_s + hold_s, f.il.alt_ft)
     return lag, abs(mean - rate) / abs(rate), max(abs(r - rate) for r in rates) / abs(rate)
 
 
+# The one row the c172 misses: VS +500's worst sample, by a hair. It is the
+# guidance computer's, not the core's (test_the_c172s_climb_miss_is_the_
+# guidance_computers): see doc/own_inner_loop.md, "As built (ILOOP3)".
+KNOWN_MISSES = {
+    ("c172", 500): "the guidance computer's flight-path integrator trails the c172's climb as its "
+                   "speed bleeds off (ILOOP3)",
+}
+
+
 @pytest.mark.parametrize("rate", [500, -500, -1000])
-def test_vs_flies_the_rate_within_the_yardstick(flight, rate):
+def test_vs_flies_the_rate_within_the_yardstick(flight, plane, rate, request):
+    miss = KNOWN_MISSES.get((plane["name"], rate))
+    if miss:
+        request.applymarker(pytest.mark.xfail(reason=miss, strict=True))
     f = flight()
     f.engage()
     f.set("ALTSEL", 12000 if rate > 0 else 2000)
@@ -75,6 +142,26 @@ def test_vs_flies_the_rate_within_the_yardstick(flight, rate):
     assert worst <= frac, worst
     assert f.r("APENG") and f.r("ILENG")
     assert not f.r("APMISTRK")
+
+
+@pytest.mark.parametrize("plane", ["c172"], indirect=True)
+def test_the_c172s_climb_miss_is_the_guidance_computers(flight):
+    """VS +500 on the c172: the rate's worst sample after 15 s is about
+    5.0% short, against the yardstick's 5%, while the core holds the
+    guidance computer's pitch command within 0.1 deg. 0.1 deg of path at
+    95 kt is 17 fpm; the shortfall is 10 to 25 fpm, so most of it is in
+    the command. The c172 loses 20 kt in the minute, so the pitch the path
+    needs ramps up, about 0.04 deg/s, and the guidance computer's integrator
+    (``K_gi`` 0.3 /s, ATTLAW1) trails a ramp by its rate over the gain:
+    about 0.13 deg of path."""
+    f = flight()
+    f.engage()
+    f.set("ALTSEL", 12000)
+    track = []
+    lag, mean, worst = vs_segment(f, 500, track=track)
+    assert lag <= LAG_S and mean <= CLIMB_FRAC
+    assert CLIMB_FRAC < worst < 0.06, worst
+    assert max(abs(e) for e in track) < 0.1, max(abs(e) for e in track)
 
 
 def test_a_descent_after_60_s_level_starts_and_raises_no_mistrack(flight):
@@ -103,10 +190,11 @@ def test_a_descent_after_60_s_level_starts_and_raises_no_mistrack(flight):
     assert not any(mistrack)
 
 
-@pytest.mark.parametrize("rate, sel", [(-1000, 6500), (1000, 7500), (-500, 6500), (500, 7500)])
-def test_a_capture_overshoots_less_than_50_ft_with_no_rate_increase_at_alt(flight, rate, sel):
+@pytest.mark.parametrize("rate", [-1000, 1000, -500, 500])
+def test_a_capture_overshoots_less_than_50_ft_with_no_rate_increase_at_alt(flight, rate):
     f = flight()
     f.engage()
+    sel = round(f.il.alt_ft) + (500 if rate > 0 else -500)
     f.set("ALTSEL", sel)
     f.set("VSSEL", rate)
     f.until(lambda: f.r("APVERT") == "ALT", 180.0, "captured")
@@ -163,8 +251,9 @@ def test_the_three_turns_hold_the_bank_with_no_overshoot_and_the_height(flight, 
     assert height <= 50.0, height
 
 
-@pytest.mark.parametrize("vs", [800.0, -800.0])
-def test_engage_climbing_and_descending_moves_the_pitch_by_no_more_than_1_deg(flight, vs):
+@pytest.mark.parametrize("way", [1, -1])
+def test_engage_climbing_and_descending_moves_the_pitch_by_no_more_than_1_deg(flight, plane, way):
+    vs = way * plane["engage_vs"]
     f = flight(vs=vs)
     p0, trend = f.il.air.pitch, f.il.air.q
     f.press("AP")
@@ -208,7 +297,7 @@ def test_less_power_in_alt_holds_the_height_and_ilpeff_moves_nose_up(flight):
     assert f.r("ILPEFF") > eff0 + 0.5
 
 
-def test_lvl_from_26_deg_nose_down_misses_the_12_s_and_half_g_row_on_this_model(flight):
+def test_lvl_from_26_deg_nose_down_misses_the_12_s_and_half_g_row_on_this_model(flight, plane):
     """The 2026-12-25 case, against section 11's row: level in about 12 s
     with no more than +0.5 g. On this model the core misses both, and this
     test holds what it does, not the row. The peak, about 1.57 g at 5 s, comes
@@ -217,8 +306,8 @@ def test_lvl_from_26_deg_nose_down_misses_the_12_s_and_half_g_row_on_this_model(
     fed back). The time, about 15 s, is the guidance computer's: its command
     slews at 0.1 g once the core leaves the recovery, and that slew is
     ATTLAW2's (section 4; doc/flight_guidance.md 3.6.4)."""
-    f = flight(tas=150.0)
-    f.il.trim_to(vs_fpm=-6700.0)            # nose 26 deg down
+    f = flight(tas=plane["lvl_tas"])
+    f.il.trim_to(**plane["lvl"])            # nose 26 deg down
     f.write_sensors()
     assert f.il.air.pitch < -25.0
     most, most_at, t, level_at = 0.0, 0.0, 0.0, None

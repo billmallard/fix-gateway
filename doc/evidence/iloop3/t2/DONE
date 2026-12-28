@@ -1,0 +1,1 @@
+{"throttle_axis": 1.0, "held": true, "trim_attempts": 2, "tune": {"status": "stopped", "why": "did not settle at 101 KIAS in 150 s (IAS 102)", "seconds": 172.7, "params": null, "fit_seconds": [0.08, 1.73], "hand_over": null}, "abort": "the tune stopped short: did not settle at 101 KIAS in 150 s (IAS 102)"}

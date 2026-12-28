@@ -1,7 +1,8 @@
 # Our own inner loop, pitch axis first (ILOOP1)
 
 **Status:** design record, 2026-12-25, AVIONICS (AER-8981, fix-gateway#720). **ILOOP2 built the
-core and the box** (fix-gateway#721, AER-9184): see "As built" below. **Reviewed** on fix-gateway#731 at `b3501ea4`, and every finding is folded in:
+core and the box** (fix-gateway#721, AER-9184): see "As built" below. **ILOOP3 built the tune
+sequence** (fix-gateway#754, AER-9263): see "As built (ILOOP3)". **Reviewed** on fix-gateway#731 at `b3501ea4`, and every finding is folded in:
 AERO, the control laws (12 findings, marked "AERO n"); Safety and Compliance, the failure cases (12,
 "S&C n"); Architecture, the interface (7, "Arch n").
 **Ruling:** decision D7 of `doc/flight_guidance.md` section 15, brought forward from AFC6b. Bill,
@@ -97,6 +98,123 @@ below disagree with this one, this one holds.
     minimum, not a target.
   - The sensor timeout is 0.2 s on the simulator's clock, not the wall clock. In session s1 an
     X-Plane freeze (0.69 s of wall time, 0.06 s of its own) tripped a wall-clock age.
+
+## As built (ILOOP3, 2026-12-28)
+
+- **The sequence** is `fixgw.ilbox.tune`, inside the box (section 7). `python -m fixgw.ilbox
+  --tune OUT --vy --v-low --v-fast` flies it on X-Plane, and `--params OUT` flies the box on its
+  record. It starts from no gains: it zeroes every step-3 gain before it flies. It needs the pilot's
+  trim, hands off, at the reference speed, and three speeds from the profile: about Vy, the lowest
+  the core flies (1.3 Vs1) and the fastest (Vno).
+  1. At the reference speed it flies a 1-2-1 roll input open loop, with 2 s of free response,
+     and fits the roll mode (`dp/dt = L_p p + L_da da`). The 1-2-1 has no net area, so it leaves
+     the bank about where it found it. Next it flies a 3-2-1-1 pitch input with 6 s of free
+     response, while the core holds the wings level on the roll gains just found. Hands off,
+     X-Plane's SR22 rolled away at 1.5 deg/s (session t1). The pitch fit is the short period with
+     the flight path (`dq/dt = M_alpha alpha + M_q q + M_de de`, `dalpha/dt = q - Z_alpha
+     alpha`), the VSI as a first-order lag, and a drift of the path, linear in time, that the
+     surfaces did not cause. A response too small to fit is flown again at twice the input.
+  2. Each fit is output error. The model is flown on the recorded surfaces, from the rate the
+     airframe already had, against the recorded rate, attitude and VSI. The surface's delay is
+     found on a grid. On a real-time host the fit runs aside, and the airplane flies on as it was
+     until the fit returns (0.3 to 12 s in the rehearsals).
+  3. On the first gains it reaches Vy on pitch alone, and flies both inputs again there, each with
+     the core holding the other axis. The pitch follows the speed's error and its integral, which
+     damps the phugoid whatever the drag. With the integral alone, X-Plane's SR22 swung 89 to 111
+     KIAS every 32 s (session t2).
+  4. It sets the gains from the reference speed's fits, and the clamp on `s` from the pitch loop's
+     gain margin at Vno. It holds on them for 6 s, at Vy. That took 1.8 sim-minutes on X-Plane's
+     SR22, 1.9 on the SR22 model and 1.8 on the c172; AFC8b's AUTOTUNE took 3.9. With `--hold` the box then holds the
+     airplane until another autopilot takes it, so it is never left hands off.
+- **The targets** are the method's, the same for every airframe:
+  - **The pitch loop** settles to within 5% of a step in 1 s, with no more than 5% overshoot.
+  - **The roll loop** has a damping ratio of 0.8 and settles to 2% in 2 s. An airframe that damps
+    its own roll more than that gets no `k_p`, and its slower root is put at the target.
+  - **The integrators** are 4 s (pitch) and 50 s (roll) slower than their proportional gains.
+  - **`k_turn`** is the elevator that holds a turn's extra lift. In the steady state that is
+    `-M_alpha / (M_de n_alpha)`, with `n_alpha = Z_alpha V / g`.
+  - **The clamp on `s`** keeps half the pitch loop's gain margin at Vno (AERO 10). The loop's
+    delay is the fit's plus a step and a half of the host's 50 Hz step.
+- **Where it departs from section 7:**
+  - **The pitch target is not a critically damped pair.** Over the short period the path barely
+    moves, so the airframe's own stiffness (`-M_alpha`) resists a change of pitch until the path
+    follows. Only the share `m_de k_t / (m_de k_t - M_alpha)` of a step comes at the short
+    period's pace; the rest comes at the path's. ILOOP2's hand gains put about 60% of a step on the
+    SR22 model at the fast pace. A first version of the rule, which placed a critically damped
+    pair, put 18% there on the c172, which is twice as stiff. That c172 overshot level by 3.5 deg
+    in LVL from 26 deg nose down, and the core let go on "Air data lost". So the rule searches
+    the share, with the short-period pair damped at 0.7, for the least gain that meets the step
+    target. It lands at 0.73 on the c172 and 0.75 on the SR22 model.
+  - **The pitch integrator is 4 s, not ILOOP2's 8.** At 8 s the c172's climb at VS +500 held its
+    pitch 0.14 deg below the command, because the elevator its trim needs ramps as the speed bleeds
+    off. At 4 s that error is 0.04 deg.
+  - **The clamp falls short on both airframes.** Half the margin at Vno allows `s` up to 1.51 on
+    both. The slowest speed flown needs 2.54 (SR22 model) and 2.83 (c172). Per AERO 10 and S&C 5
+    the clamp narrows, so the loop is under-gained below `V_ref / sqrt(s_max)`: 117 KIAS on the
+    SR22 model and 85 KIAS on the c172. Every section 8 test passes with it; the record says
+    `clamp_short`.
+  - **The path drift is in the fit because a rehearsal needed it.** Over UDP against a stand-in
+    X-Plane, the sequence started just after X-Plane's own servos had let go, in a phugoid. The
+    fit without the drift put `Z_alpha` at a fifth of the model's, and `k_turn` came out 3.6 times
+    too high. With it, the same recording fits within 10% (`doc/evidence/iloop3/`). Starting each
+    fit from the rate the airframe already had took a stand-in rolling off at 1.5 deg/s from a
+    roll fit of r-squared 0.76 to 0.999.
+  - **The second airframe is JSBSim's `c172p`**, not `c172x`. `c172x`'s elevator actuator models
+    a 0.05 rad (2.9 deg) hysteresis, so a 0.03 input moved nothing. JSBSim is LGPL-2.1-or-later and
+    joins the `sim` extra for the tests; fixgw never imports it.
+- **AERO's review (AER-9287, pass) corrects the record in two places:**
+  - **The clamp on `s` keeps half a gain margin that is really a delay margin.** Above the short
+    period the rate feedback holds the loop's phase near -90 deg, so without delay there would be
+    no gain margin at all; the 5.8 at Vno on X-Plane's SR22 exists only because of the 0.03 s loop
+    delay. At the clamp's end at Vno (a pitot reading low there) the loop goes unstable with 27 ms
+    more delay than modelled; on the schedule, with 116 ms. The record's `report` now gives both
+    (`delay_margin_fast_s`, `delay_margin_fast_at_s_max_s`), and says when the pitch target was not
+    met. That is enough for X-Plane, where the fit measures the box's whole round trip to a 20 ms
+    grid. **It is not enough for any other host or a real servo:** before these gains fly one,
+    `set_gains` must set the clamp with a delay-margin floor (AERO proposes at least 50 ms), and
+    ILOOP4/6 sizes it to the servo. On the c172 the elevator at Vy came out 42% off the schedule,
+    and this margin moves one for one with it. A softer pitch share (0.6) would clear the clamp's
+    shortfall at a cost of 1.5 s to 95% and 8.7% overshoot; that is left for a later item.
+  - **`k_turn` leaves out the pitch damping.** `-M_alpha / (M_de n_alpha)` is the elevator for the
+    turn's extra angle of attack only. A steady turn also pitches at `q_turn`, and `M_q q_turn` needs
+    elevator too: about 40% of the turn's elevator on t3's fits. The fitted `M_q` lumps in
+    `M_alphadot`, which a steady turn does not see, so AERO estimates `k_turn` supplies 60 to 75% of
+    what a turn needs, and `de_I` carries the rest, erring to a sink on the roll-in. The model test
+    of `k_turn` checks the same formula, so it cannot see this. Adding the damping term is a later
+    item.
+- **The fit, against a model whose coefficients are known** (ATTSIM1's SR22 from its surfaces,
+  `tests/ilbox/test_tune.py`): the roll mode comes out within 5%, and `M_de` and `M_alpha` within
+  10%. `Z_alpha`, which sets `k_turn`, comes out within 15%, and the VSI's lag within 10%. `M_q`
+  is the weakest, about a third high: the fit trades it against `Z_alpha`, and the loop's damping
+  goes with their sum. The schedule held between the two speeds within 10% on the model, as it must
+  (the model scales so). On the c172 the elevator was 42% more effective at Vy than dynamic
+  pressure says, probably the propeller's slipstream at climb power. The narrowed clamp took 28%
+  off the schedule there, so the loop at Vy flies within about 5% of its gain at the reference
+  speed. The record's `report` gives the closed loop at Vy on the Vy fit: damping 0.67, gain
+  margin 4.3.
+- **Section 8 on the models** (`tests/ilbox/test_flight.py`, which now flies three airframes):
+  - ILOOP2's hand-tuned SR22 passes, as before.
+  - The SR22 model tuned by the sequence passes all 19 tests.
+  - JSBSim's c172 tuned by the sequence passes 18 of 19. **The miss is VS +500's worst sample:
+    5.0% short, against the yardstick's 5%** (the mean is 2.5%, and the lag is within 5.8 s). It
+    is the guidance computer's, not the core's: the core holds the guidance computer's pitch
+    command within 0.1 deg through the segment, and 0.1 deg of path at 95 kt is 17 fpm. The
+    c172 loses 20 kt in that minute, so the pitch the path needs ramps up about 0.04 deg/s. The
+    guidance computer's flight-path integrator (`K_gi` 0.3 /s, ATTLAW1) trails a ramp by its rate
+    over the gain: about 0.13 deg of path, 22 fpm. The yardstick test holds it as a strict
+    `xfail`, and `test_the_c172s_climb_miss_is_the_guidance_computers` holds the attribution.
+- **On X-Plane's SR22** (`doc/evidence/iloop3/`), tuned from scratch in session t3, in 106 s:
+  - `k_t` 0.132, `k_q` 0.0178, `k_turn` 0.172, `k_phi` 0.0216, `k_p` 0 (X-Plane's SR22 damps its
+    own roll), `v_ref` 129.9 KIAS.
+  - On those gains the core flew ILOOP2's section 8 steps, and every row met its yardstick. VS
+    -1,000 and VS -500 after 60 s level each came within 0.7%; VS +500 was 2.2% short, with a lag
+    of 5.7 s against 5.8. Each capture overshot by 5 to 6 ft. The ALT holds stayed within 1.3 ft
+    against 3.6, and the turns' bank within 0.43 deg. No `ILMSG`.
+  - Sessions t1 and t2 stopped on the sequence's own guard or limit, and each changed the method.
+    t1 hit the bank guard (the 1-2-1 roll input, above). t2's transit to Vy swung undamped (the
+    speed law, above).
+  - On X-Plane the elevator is 1.6 times as effective as in CI's surface model, the aileron 2.6
+    times, and the roll damping 3.4 times. That model's roll fit had an r-squared of 0.43.
 
 ## 0. What the pilot sees
 
@@ -230,7 +348,8 @@ wind, 8,000 ft, 145 KTAS, 3,400 lb), and ILOOP2 tunes them (section 7).
      ILOOP2 tests both cases.
    - `s = (V_ref / IAS)^2` scales with dynamic pressure, with `V_ref` in KIAS (125 KIAS for the
      SR22's cruise). Its clamp comes from the airframe, not a fixed 0.5 to 2: the upper end is at most
-     half the pitch loop's gain margin at the fastest speed flown (6 dB), measured by ILOOP3 (AERO 10).
+     half the pitch loop's gain margin at the fastest speed flown (6 dB) (AERO 10). ILOOP3 computes it from the
+     fit, extrapolated to Vno by dynamic pressure; it does not measure it (see "As built (ILOOP3)").
      A pitot reading low over-gains the loop, so ILOOP2 shows the loop stable at each end of the
      clamp across the speed range. Where it is not, the clamp narrows or the schedule moves to a
      cross-checked TAS (S&C 5).
