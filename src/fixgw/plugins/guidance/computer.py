@@ -1744,6 +1744,18 @@ class Guidance(Adapter):
             lat_ok = self._echoed("lat", il["ILLAT"], now, since)
             vert_ok = self._echoed("vert", il["ILVERT"], now, since)
             if il["ILENG"] and lat_ok and vert_ok:
+                # ILMON1: the last gate before engaged. The levels are picked
+                # again while engaging (_watch_inner), so an ILCAPS that gains
+                # PATT or RATT after the press is held to the contract here.
+                why = self._contract_refusal(il)
+                if why:
+                    what = self.engaging.what
+                    self.log.warning("guidance: %s refused at engage: %s", what, why)
+                    self._send(inner_loop.DISENGAGE)
+                    self._stop()
+                    self.levels = None
+                    self._say(why, now)
+                    return
                 self.log.info("guidance: %s: engaged", self.engaging.what)
                 self.engaging = None
                 self.eng = True

@@ -112,6 +112,21 @@ def test_a_simulators_provider_is_exempt_and_said(database):
     assert f.r("APMSG") == "Soft IFR not met: inner loop has no bounds or limits"
 
 
+def test_an_offer_that_gains_attitude_while_engaging_is_refused(database):
+    """Safety and Compliance's probe (AER-9321): the levels are picked again
+    in the engaging window, so the contract is held again before engaged."""
+    f = flown(database, UndeclaredTargets)
+    f.step(0.5)
+    caps = tuple(f.il.CAPS)
+    f.press("AP")
+    f.step(0.1)                     # engaging at target level
+    f.il.offer(caps + ("PATT", "RATT"))
+    f.step(3.0)
+    assert not (f.r("APENG") and f.gc.levels is not None and f.gc.levels.attitude)
+    assert f.r("APENG") is False
+    assert f.r("APMSG") == "Inner loop has no bounds or limits"
+
+
 def test_a_refused_engage_can_be_followed_by_a_good_one(database):
     f = flown(database, AttitudeFlown)
     f.il.mon = ()                   # planted: declares nothing
