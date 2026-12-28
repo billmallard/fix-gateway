@@ -1,0 +1,64 @@
+1dd8b56188ad921363e004fc2ffcbbc645edfff4
+2026-12-28T16:46:46Z submit: {
+ "id": "b2929c74596e",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-28T16:46:46Z session b2929c74596e
+b2929c74596e
+2026-12-28T16:47:47Z holding
+lock holder started
+2026-12-28T16:47:49Z bench lock held
+gateway pid 3392924, tree 1dd8b56188ad921363e004fc2ffcbbc645edfff4
+3:  FixPort: 3491
+glass: Xvfb 3392935, pyEfis on :28, pyEfis a6983824edd578679d6699959e1059900553bc44
+started
+{"apcaps": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "sim": {"alt": 12475.0302734375, "ias": 90.49972534179688, "pitch": -11.5764799118042}}
+2026-12-28T16:48:04Z release: {
+ "id": "b2929c74596e",
+ "phase": "holding",
+ "released": true
+}
+2026-12-28T16:48:04Z GO written
+2026-12-28T16:48:05Z state=flying phase=flying | 2026-12-28T16:48:04Z record {'t': 1798476484.782, 'step': 'preflight', 'offered_after_s': 0.0, 'inputs': {'ROLL': ['1.5970127582550049', ''], 'PITCH': ['-11.789636611938477', ''], 'TRACK': ['40.335853
+2026-12-28T16:48:20Z state=flying phase=flying | 2026-12-28T16:48:17Z at VSSEL entered -2500 on the bus -2500.0 APMSG 
+2026-12-28T16:48:36Z state=flying phase=flying | 2026-12-28T16:48:27Z FRAME at-2-flown ok VS -2500 
+2026-12-28T16:48:52Z state=flying phase=flying | 2026-12-28T16:48:44Z press ALT
+2026-12-28T16:49:08Z state=flying phase=flying | 2026-12-28T16:49:02Z press VS
+2026-12-28T16:49:25Z state=flying phase=flying | 2026-12-28T16:49:02Z press VS
+2026-12-28T16:49:41Z state=flying phase=flying | 2026-12-28T16:49:28Z FRAME past-2-flown ok VS -2500 
+2026-12-28T16:49:57Z state=flying phase=flying | 2026-12-28T16:49:45Z press ALT
+2026-12-28T16:50:13Z state=flying phase=flying | 2026-12-28T16:50:04Z recording stopped 0
+2026-12-28T16:50:13Z flight done: ending the session
+2026-12-28T16:50:13Z cancel: {
+ "id": "b2929c74596e",
+ "state": "flying"
+}
+2026-12-28T16:50:13Z final: {
+ "id": "b2929c74596e",
+ "requester": "AVIONICS",
+ "issue": "AER-9260",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\9a8e68ee-vslim1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1380.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49032",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-28T16:46:45+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261228T164646Z-vslim1",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-28T16:46:46+00:00"
+}
+glass: stopped; display :28 gone
+gateway stopped
+flythrough:
+2026-12-28T16:50:23Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-9260/fgw/doc/evidence/vslim1/s6
