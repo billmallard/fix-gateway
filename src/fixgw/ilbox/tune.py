@@ -550,6 +550,23 @@ class TuneSequence:
                            x["ias"], x["vs"], out[0], out[1]))
         return out
 
+    def hand_over(self, x, dt, pitch_c):
+        """Once the sequence is done: the core, on the gains it set, holds
+        ``pitch_c`` and the wings level, a step at a time, until the host
+        hands the airplane to the next pilot. The surfaces, or None once the
+        core has let go."""
+        if not self.done or self.result.get("status") != "done":
+            return None
+        if dt <= 0.0:
+            return self._de, self._da
+        self._x, self._dt = x, dt
+        try:
+            out = self._core(pitch_c)
+        except Abort:
+            return None
+        self._de, self._da = out
+        return out
+
     def _finish(self, status, why):
         self.core.step(engage=0)
         self.done = True

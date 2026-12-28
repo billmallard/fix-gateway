@@ -1,0 +1,29 @@
+name: iloop3
+description: 'ILOOP3 (fix-gateway#754). An external-controller session: the air start only.
+  Two private gateways on the Beelink. X-Plane''s own servos trim the airplane at cruise;
+  then our own inner loop''s tune sequence flies doublets through X-Plane''s servo entry,
+  from no gains, and sets the core''s gains; then the core flies section 8''s steps on them.
+  Air start 6 nm before RZS at 8,000 ft (terrain under the area is below 4,700 ft); the
+  route only places the air start.
+
+  '
+departure: KSBA
+destination: KSMX
+cifp:
+  cycle: '2611'
+  file: cifp/FAACIFP18-2611-V27-GVO-AVOLS
+aircraft:
+  tas_kt: 110
+start:
+  fix: RZS
+  before_nm: 6.0
+  alt_ft: 8000
+  heading: on_course
+route:
+- waypoint: RZS
+- waypoint: GVO
+- airway:
+    id: V27
+    exit: AVOLS
+end:
+  max_s: 1800

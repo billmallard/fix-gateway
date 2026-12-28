@@ -266,3 +266,29 @@ def test_a_fit_aside_keeps_the_airplane_flying_until_it_is_done(monkeypatch):
     assert seq.phase == "pitch at v_ref"
     assert seq.core.params.k_phi > 0.0
     assert seq.result["fit_seconds"][0] >= 2.0
+
+
+def test_with_hold_the_box_flies_until_x_planes_servos_take_it(tmp_path):
+    """The hand-over: the record is written at once, and the core holds
+    the airplane on the sequence's gains until X-Plane's servos come on,
+    so it is never left with no one flying it."""
+    out = tmp_path / "tune.json"
+    link = TunedLink(SurfaceAirframe(tas_kt=160.0, alt_ft=7000.0))
+    seen = {}
+    poll = link.poll
+
+    def poll_and_take():
+        poll()
+        if out.exists() and "at" not in seen:
+            seen["at"], seen["pitch"] = link.t, link.air.pitch
+        if "at" in seen and link.t - seen["at"] >= 10.0:
+            link.servos_on = True               # the next pilot engages
+    link.poll = poll_and_take
+    args = argparse.Namespace(xplane="model", xplane_port=0, tune=str(out), vy=SR22_VY,
+                              v_low=SR22_V_LOW, v_fast=SR22_V_FAST, fit_aside=False, hold=60.0)
+    assert box_main.tune(args, Core(dll()), threading.Event(), logging.getLogger("test"),
+                         link=link, clock=lambda: link.t, wait=lambda s: None) == 0
+    rec = json.loads(out.read_text())
+    assert rec["hand_over"].startswith("X-Plane's servos took it after 1")
+    assert abs(link.air.pitch - seen["pitch"]) < 1.0 and abs(link.air.bank) < 1.0
+    assert link.writes[-3:] == [(SERVO_P, 0.0), (SERVO_R, 0.0), (OVERRIDE, 0.0)]

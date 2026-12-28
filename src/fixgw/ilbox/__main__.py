@@ -15,7 +15,10 @@ core's parameters); without it, on ILOOP2's proposals for the SR22.
 scratch, at once: the airplane trimmed hands off at its reference speed, and
 X-Plane's servo entry free. It talks to no gateway and writes no key, so
 nothing else may be flying X-Plane. It writes the record, every step of the
-trace included, to the file, and lets go. Exit status: 0 stopped (or, with
+trace included, to the file, and lets go; with ``--hold S`` it first holds the
+attitude it ended at, on its own gains, until X-Plane's own servos come on (the
+next pilot has the airplane) or for S s, so the airplane is never left with
+no one flying it. Exit status: 0 stopped (or, with
 ``--tune``, the sequence finished), 2 another inner loop was live at start, 3
 one was heard while running, 4 the core would not build, 5 the sequence
 stopped short (the record says why).
@@ -25,6 +28,7 @@ import argparse
 import json
 import logging
 import math
+import os
 import signal
 import sys
 import threading
@@ -41,6 +45,58 @@ from fixgw.ilbox.tune import TuneSequence, jsonable, params_of
 RECONNECT_S = 2.0
 GAPS_S = 60.0           # the frame-gap distribution goes to the log this often
 FIRST_FRAME_S = 30.0    # --tune waits this long for X-Plane
+
+
+def _save(path, record):
+    """The record, written whole: a reader never sees half of it."""
+    with open(path + ".tmp", "w") as f:
+        json.dump(jsonable(record), f, indent=1)
+    os.replace(path + ".tmp", path)
+
+
+def _clear(link, wait, period):
+    """The servo entry handed back: the ratios to 0 and the override off."""
+    for _ in range(10):
+        link.dref(SERVO_P, 0)
+        link.dref(SERVO_R, 0)
+        link.dref(OVERRIDE, 0)
+        wait(period)
+
+
+def hand_over(link, seq, seconds, stop, clock, wait):
+    """After the sequence: the core holds the pitch it ended at and the wings
+    level, on the sequence's gains, until X-Plane's own servos come on (the
+    next pilot has the airplane), for at most ``seconds``; then the servo
+    entry is handed back. What ended it."""
+    period = 1.0 / RATE_HZ
+    t0 = clock()
+    pitch_c = link.v.get("pitch", 0.0)
+    why = "held %.0f s, no one took it" % seconds
+    try:
+        while not stop.is_set():
+            start = clock()
+            if start - t0 >= seconds:
+                break
+            link.poll()
+            x = link.v
+            if link.at is None or start - link.at > LINK_LOSS_S:
+                why = "X-Plane link lost"
+                break
+            if x.get("servos", 0.0) > 0.5:
+                why = "X-Plane's servos took it after %.1f s" % (start - t0)
+                break
+            out = seq.hand_over(x, link.sim_dt(), pitch_c)
+            if out is None:
+                why = "the core let go"
+                break
+            link.dref(OVERRIDE, 1)
+            link.dref(SERVO_P, out[0])
+            link.dref(SERVO_R, out[1])
+            wait(max(0.0, period - (clock() - start)))
+    finally:
+        seq.core.step(engage=0)
+        _clear(link, wait, period)
+    return why
 
 
 def tune(args, core, stop, log, link=None, clock=time.monotonic, wait=None):
@@ -88,22 +144,26 @@ def tune(args, core, stop, log, link=None, clock=time.monotonic, wait=None):
             link.dref(SERVO_R, out[1])
             wait(max(0.0, period - (clock() - start)))
     finally:
-        for _ in range(10):
-            link.dref(SERVO_P, 0)
-            link.dref(SERVO_R, 0)
-            link.dref(OVERRIDE, 0)
-            wait(period)
+        hold = getattr(args, "hold", 0.0) or 0.0
+        holding = seq.result.get("status") == "done" and hold > 0 and not stop.is_set()
+        if not holding:
+            _clear(link, wait, period)
         log.info("ilbox: tune: X-Plane %s", link.gap_summary())
-        link.close()
     r = seq.result
     if not seq.done:
         r["status"], r["why"] = "stopped", why or "stopped by a signal"
     r["trace_fields"] = ["t", "phase", "pitch", "roll", "q", "p", "ias", "vs", "de", "da"]
     r["trace"] = seq.trace
-    with open(args.tune, "w") as f:
-        json.dump(jsonable(r), f, indent=1)
-    log.info("ilbox: tune: %s%s in %.0f s; %s", r["status"], ": " + r.get("why", "") if r.get("why") else "",
-             seq.t, json.dumps(jsonable(r.get("params"))))
+    try:
+        _save(args.tune, r)
+        log.info("ilbox: tune: %s%s in %.0f s; %s", r["status"], ": " + r.get("why", "") if r.get("why") else "",
+                 seq.t, json.dumps(jsonable(r.get("params"))))
+    finally:
+        if holding:
+            r["hand_over"] = hand_over(link, seq, hold, stop, clock, wait)
+            log.info("ilbox: tune: hand-over: %s", r["hand_over"])
+            _save(args.tune, r)
+        link.close()
     return 0 if r["status"] == "done" else 5
 
 
@@ -117,6 +177,8 @@ def main(argv=None):
     ap.add_argument("--vy", type=float, help="--tune: the second speed, about Vy, KIAS")
     ap.add_argument("--v-low", type=float, help="--tune: the slowest the core flies, KIAS")
     ap.add_argument("--v-fast", type=float, help="--tune: the fastest the core flies, KIAS")
+    ap.add_argument("--hold", type=float, default=0.0, metavar="S",
+                    help="--tune: once done, hold the airplane up to S s, until X-Plane's servos take it")
     ap.add_argument("--log-level", default="INFO")
     args = ap.parse_args(argv)
     if args.tune and not all(v and math.isfinite(v) for v in (args.vy, args.v_low, args.v_fast)):
