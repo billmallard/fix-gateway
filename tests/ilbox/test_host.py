@@ -8,7 +8,6 @@ import time
 import pytest
 
 from fixgw import inner_loop
-from fixgw.ilbox.host import OVERRIDE, SERVO_P, SERVO_R
 from fixgw.ilbox.netfix_parent import BUS, NetfixParent
 from fixgw.plugins.xplane.inner import XplaneInner
 from tests.core_flown import CoreFlown
