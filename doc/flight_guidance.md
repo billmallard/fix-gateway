@@ -655,7 +655,9 @@ follows:
 - **Overshoot budget: 50 ft** (proposal, D5). AFC8b's capture with no rate limit overshot 4.6 m
   (15 ft) and settled 3.3 m high; the exponential law should do better. SITLAP1 measures it.
 - **A selected rate is held inside the airplane's limits** (VSLIM1, 9.11 item 2): 2,500 fpm down
-  and 4,000 fpm up until the aircraft profile states its own (VSLIM2). A `VSSEL` past either,
+  and 4,000 fpm up unless the aircraft profile states its own (VSLIM2), which fix-gateway reads
+  from the top-level preferences `ap_max_descent_fpm` and `ap_max_climb_fpm` (VSLIM2b, 9.11
+  item 2). A `VSSEL` past either,
   from any writer and with the autopilot on or off, is written back at the limit and said, "VS
   limited to 2,500 fpm down", so an extreme entry is never carried and the box shows what is
   flown (Bill, 2026-12-28: "We should validate user input so it's not possible to enter an
@@ -1454,7 +1456,17 @@ vertical-speed limit (VSLIM1); before ILOOP6 they belong in the core itself.
    ft/min descent", with 2,500 fpm down and 4,000 up as the defaults (the climb for jets), and
    the limit "in both places as a second layer of safety", because a limit in the guidance
    computer alone does not cover a bug in the same computer. So there are two layers, from one
-   pair of values (`fixgw.inner_loop.VS_LIMITS`, until VSLIM2 brings the profile's):
+   pair of values. **Where the pair comes from** (VSLIM2b): the aircraft profile's
+   `ap_max_descent_fpm` and `ap_max_climb_fpm`, positive magnitudes that makerplane-data's
+   config-pull writes into `preferences.yaml.custom` (VSLIM2), read once at startup by
+   `inner_loop.resolve_vs_limits` as `(-ap_max_descent_fpm, ap_max_climb_fpm)`. Each one unset,
+   not a number, or outside 500 to 2,500 (down) or 500 to 4,000 (up) is the default above,
+   `fixgw.inner_loop.VS_LIMITS`, with a warning, so no file can widen a limit past it. The
+   guidance computer and each enabled gateway-hosted provider log the pair in effect and where
+   each came from ("guidance: VS limits 1,500 fpm down (profile), 4,000 fpm up (default)"). A
+   connection file cannot set them. The ILOOP box, a process of its own over netfix, loads no
+   preferences and keeps the defaults; the guidance computer's narrower pair still holds what
+   it is sent:
    - *The guidance computer* holds what it selects and sends inside them: `VSSEL` written back at
      the limit and said (4.4), a VS engage at the limit, and every vertical target, the speed
      protection's bound included (`computer.py` `_limit_target`; FGCSPD asks for at most 2,000
