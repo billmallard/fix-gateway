@@ -383,7 +383,8 @@ VS, ALT and the capture is no lower than it, for every provider (AERO 5 on #731)
 - **The targets still go at both levels**, at 2 Hz, and are still echoed on `ILLAT` and `ILVERT`.
   At attitude level the provider does not fly them: it holds them as its bounds (9.11).
 - **What it brings of its own monitoring is declared beside it, on `ILMON`** (ILMON1, 9.13), not
-  in `ILCAPS`: a change there would be a disconnect, and those words fly nothing.
+  in `ILCAPS`: those words fly nothing, and `ILCAPS` is written empty while a provider's feed is
+  not fresh, where a declaration of what it is built with must not vanish.
 
 #### 3.6.4 The flight-path law in the guidance computer
 
@@ -1815,12 +1816,13 @@ it brings, comma-separated, from this vocabulary (`fixgw.inner_loop.MON`):
 - **`SIM` grants nothing.** The exemption of 9.11 stays on the class attribute (`SIMULATOR`) tied to
   the register by `tests/arch/test_simulator_exemption.py`. A word on the bus could be written by
   anything, so the waiver never reads it.
-- **Why a key of its own and not `ILCAPS` words** (a FIX-key contract change, so Architecture rules
-  it as a 9.1 amendment): a change of `ILCAPS` on an engaged axis is an `AUTO` disconnect, "Inner
-  loop changed" (3.6.3), and a provider that loses a sensor of its own should be said, not let go;
-  `ILCAPS` is parsed for the levels and for `APCAPS`, and words that fly nothing do not belong in an
-  offer; and the guidance computer can read a provider in another process (our core's box over
-  netfix, ILOOP2) only from the bus, never from its class.
+- **Why a key of its own and not `ILCAPS` words** (a FIX-key contract change; Architecture ruled
+  for the key on AER-9310, roadmap 9.1 by MAOS-DESIGN#77): words added to `ILCAPS` would change an
+  existing key's vocabulary under its name, where a new key leaves every `ILCAPS` reader as it was;
+  the providers write `ILCAPS` empty while their feed is not fresh (`xplane_inner`, `ilbox`), and a
+  declaration of what a provider is built with must not vanish with it; and the guidance computer
+  can read a provider in another process (our core's box over netfix, ILOOP2) only from the bus,
+  never from its class.
 
 **What each shipped provider declares** (a test for each: `tests/plugins/xplane/test_xplane_inner.py`,
 `tests/ilbox/test_host.py`, `tests/plugins/mavlink/test_mavlink_inner_loop.py`,
