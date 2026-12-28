@@ -47,6 +47,7 @@ class SpeedFlight(Flight):
                  vs=VS_KT, vs0=None, vne=VNE_KT, aoa_cal=True, config=None, **kw):
         self.wind_kt, self.gs_on, self.aoa_on = wind_kt, gs, aoa
         self.pitot = None
+        self.ias_bias = 0.0             # a pitot reading this many kt low, constantly
         self.aoa_bias = 0.0
         self.triangle = True
         item = database.get_raw_item("IAS")
@@ -67,7 +68,7 @@ class SpeedFlight(Flight):
 
     def sensed_ias(self):
         if self.pitot is None:
-            return self.il.tas_kt
+            return max(0.0, self.il.tas_kt - self.ias_bias)
         return blocked_pitot_ias(self.pitot[0], self.pitot[1], self.il.alt_ft)
 
     def write_sensors(self):
@@ -433,12 +434,19 @@ def descend_with_a_blocked_pitot(f):
     f.until(lambda: vert(f).values[0] == -1000, 3.0, "VS -1000")
     f.step(5.0)
     f.block_pitot()
-    seen = {"hold": False, "low": False}
+    seen = {"hold": False, "low": False, "vs": []}
     for _ in range(600):
         f.step()
         seen["hold"] |= f.gc.spd_hold is not None
         seen["low"] |= f.apspd() == speed.LOW
+        seen["vs"].append(f.il.vs_fpm)
     return seen
+
+
+def held_within(seen, want, frac):
+    """The vertical speed flown, every cycle, within ``frac`` of ``want``."""
+    worst = max(seen["vs"], key=lambda v: abs(v - want))
+    return abs(worst - want) <= frac * abs(want), worst
 
 
 def test_a_blocked_pitot_in_a_descent_is_caught_not_acted_on(sflight, level, caplog):
@@ -447,16 +455,13 @@ def test_a_blocked_pitot_in_a_descent_is_caught_not_acted_on(sflight, level, cap
     f = sflight(power=0.5, tas=85.0, wind_kt=15.0)
     with caplog.at_level(logging.WARNING):
         seen = descend_with_a_blocked_pitot(f)
-    if level == "attitude":
-        # The attitude-level law takes TAS from the same pitot as a gain:
-        # reading low, it flies about 2,500 fpm for the 1,000 selected, and
-        # the provider's rate bound lets go (9.11; a finding for ATTLAW2).
-        gone = [r.getMessage() for r in caplog.records if "disconnected" in r.getMessage()]
-        assert f.r("APENG") is False
-        assert gone == ["guidance: autopilot disconnected: Rate far from target"], gone
-        assert not seen["hold"] and not seen["low"]
-        assert f.apspd() == speed.MISCOMPARE
-        return
+    # At attitude level the law's gain is TAS. While the cross-check reads
+    # miscompare it is the ground vector's, not the pitot's (TASGAIN1): on
+    # the pitot's own TAS, falling to 0, it flew 2,500 fpm for the 1,000
+    # selected and the provider's rate bound let go.
+    ok, worst = held_within(seen, -1000, 0.2)
+    assert ok, "flew %.0f fpm for -1000" % worst
+    assert f.r("APENG") is True
     assert f.ias < VMIN - 20, "the pitot reads well under the minimum"
     assert f.il.tas_kt > VMIN, "the airplane is not slow"
     assert not seen["hold"], "the protection must never pitch down on the pitot alone"
@@ -501,6 +506,76 @@ def test_mutant_a_live_wind_absorbs_the_pitot_and_the_check_agrees(sflight, monk
     f = sflight(power=0.5, tas=85.0, wind_kt=15.0)
     seen = descend_with_a_blocked_pitot(f)
     assert seen["hold"]
+
+
+@pytest.mark.parametrize("level", ["attitude"])
+def test_mutant_the_pitots_own_tas_as_the_gain_dives(sflight, monkeypatch, caplog):
+    # TASGAIN1 removed: the law takes the blocked pitot's TAS as its gain,
+    # dives and is let go. The test above can fail.
+    monkeypatch.setattr(speed.Speed, "law_tas", lambda self, tas: tas)
+    f = sflight(power=0.5, tas=85.0, wind_kt=15.0)
+    with caplog.at_level(logging.WARNING):
+        seen = descend_with_a_blocked_pitot(f)
+    ok, worst = held_within(seen, -1000, 0.2)
+    assert not ok and worst < -2000, worst
+    assert "autopilot disconnected: Rate far from target" in caplog.text
+
+
+def test_with_no_ground_vector_the_gain_is_the_last_agreed_tas(sflight):
+    # AOA the only second source: the blocked pitot is caught on it, and the
+    # law's gain is the last TAS AOA agreed with, so the rate still holds.
+    f = sflight(power=0.5, tas=85.0, gs=False, aoa=True)
+    f.triangle = False
+    seen = descend_with_a_blocked_pitot(f)
+    assert f.apspd() == speed.MISCOMPARE
+    assert f.gc.speed.tas_ground is None
+    assert f.gc.speed.law_tas(f.ias) == f.gc.speed.tas_agreed
+    assert abs(f.gc.speed.tas_agreed - 85.0) < 25.0
+    ok, worst = held_within(seen, -1000, 0.2)
+    assert ok, "flew %.0f fpm for -1000" % worst
+    assert not seen["hold"]
+
+
+def test_the_gain_is_the_pitots_while_the_check_agrees():
+    s = speed.Speed()
+    s.tas_ground, s.tas_agreed = 120.0, 90.0
+    assert s.law_tas(100.0) == 100.0
+    s.miscompare = True
+    assert s.law_tas(100.0) == 120.0
+    s.tas_ground = None
+    assert s.law_tas(100.0) == 90.0
+    assert s.law_tas(None) is None
+
+
+def test_a_constant_pitot_error_stays_caught(sflight, level):
+    # A pitot reading 40 kt low and staying there (an obstruction or a leak),
+    # VS 0 at 6,000 ft. The triangle's wind carries the error: a reference
+    # that kept following it walked onto the pitot in about 4 min, cleared
+    # the miscompare, and the minimum-speed ceiling flew the airplane down
+    # 3,570 ft in 15 min (Safety and Compliance on #845). Held while apart or
+    # in miscompare, it never clears. The error comes in at 2 kt/s: a step
+    # enters LOW for a moment on the speed's lead first (FGCSPD).
+    f = sflight(power=0.6, tas=110.0, wind_kt=15.0, alt=6000.0)
+    f.engage()
+    f.set("ALTSEL", 1000)
+    f.set("VSSEL", 0)
+    f.step(10.0)
+    while f.ias_bias < 40.0:
+        f.ias_bias = min(40.0, f.ias_bias + 0.2)
+        f.step()
+    f.until(lambda: f.apspd() == speed.MISCOMPARE, 5.0, "caught")
+    low = held = False
+    alt_off = 0.0
+    for _ in range(9000):           # 15 min
+        f.step()
+        assert f.apspd() == speed.MISCOMPARE, "cleared at %.0f s" % f.il.t
+        low |= f.apspd() == speed.LOW
+        held |= f.gc.spd_hold is not None
+        alt_off = max(alt_off, abs(f.il.alt_ft - 6000.0))
+    assert not low and not held
+    assert alt_off < 50.0, alt_off
+    assert abs(f.gc.speed.tas_ground - f.il.tas_kt) < 2.0
+    assert f.r("APENG") is True
 
 
 def test_with_no_second_source_it_does_nothing_and_says_so(sflight):

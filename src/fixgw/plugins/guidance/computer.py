@@ -2048,7 +2048,8 @@ class Guidance(Adapter):
         and the trim is back-calculated to it (``laws.clipped``), so nothing
         winds against it and the law leaves it as soon as it asks less."""
         now = self.clock()
-        vs, tas = inp["VS"], inp["TAS"]
+        # TASGAIN1: the gain is a speed the cross-check can defend.
+        vs, tas = inp["VS"], self.speed.law_tas(inp["TAS"])
         air = laws.path_angle(vs, tas)
         path = inp["VPATH"] if inp.get("VPATH") is not None else air
         if inp.get("VPATH") is not None and inp.get("GS") is not None:
