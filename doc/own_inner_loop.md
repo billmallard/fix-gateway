@@ -73,12 +73,17 @@ below disagree with this one, this one holds.
     `ILAROLL` and `ILAPITCH` come in under another writer than `ROLL` and `PITCH`. On the bench that
     independence holds only in name (S&C 11).
   - The AOA limit is built and tested, but it is off on the bench, which has no calibrated vane.
-  - The sensor timeout stays at 0.2 s. The session's frame-gap log is the evidence for it
-    (`doc/evidence/iloop2/`).
+  - The session's frame-gap log (`doc/evidence/iloop2/`) supports the 0.2 s timeout: about 43,000
+    frames, p99.9 60 ms, one gap of 280 ms.
   - LVL from 26 deg nose down takes about 15 s on the model, against ArduPlane's 12. The core holds
     the recovery's load factor. The rate command comes from the guidance computer's 0.1 g slew, and
     the recovery's own slew is ATTLAW2's.
-  - The minimum-drag speed for FGCSPD is measured separately (a fixed-power glide sweep).
+  - The minimum-drag speed for FGCSPD, from a glide sweep at idle on X-Plane's SR22
+    (`doc/evidence/iloop2/`): from 80 to 100 KIAS the glide only steepens with speed, so the
+    minimum is at or below about 80 KIAS, and an FGCSPD floor of 80 KIAS or more is above it. The
+    bench's 78 kt guard leaves the minimum itself unbracketed.
+  - The sensor timeout is 0.2 s on the simulator's clock, not the wall clock. In session s1 an
+    X-Plane freeze (0.69 s of wall time, 0.06 s of its own) tripped a wall-clock age.
 
 ## 0. What the pilot sees
 

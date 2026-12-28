@@ -94,13 +94,31 @@ X-Plane's frame gaps every minute (`*/core/box.log`).
   down to the guard. That is AERO 5's pitch-only case, and FGCSPD's floor is meant to stop it. s3 held
   0.70 and climbed 1,000 ft.
 
-## The minimum-drag speed
+## The minimum-drag speed (for FGCSPD's floor)
 
-`glide.py` / `glide.sh` (session `g1`): idle held, X-Plane's servos flying fixed pitch attitudes,
-wings level, each settled glide averaged, and a parabola fitted to the glide angle against IAS.
-The result is in `g1/`. For comparison, ATTSIM1's fitted drag polar puts the minimum-drag speed at
-`(DRAG_C / DRAG_B)^(1/4)` = 52.5 m/s, about 102 KTAS or 91 KIAS at the fit's altitudes. That figure
-is at cruise power; the sweep is at idle.
+`glide.py` / `glide.sh`: the throttle held at idle, X-Plane's servos flying fixed pitch attitudes
+(wings level), each glide averaged over 15 s after 35 s to settle.
+
+| Run | Pitch, deg | IAS, kt | Glide angle, deg | Vertical speed, fpm |
+|---|---|---|---|---|
+| `g3/` | +0.5 | 79.5 | -7.03 | -1,173 |
+| `g3/` | 0.0 | 79.9 | -7.42 | -1,227 |
+| `g3/` | -1.0 | 83.3 | -7.61 | -1,285 |
+| `g1/` | -1.0 | 84.4 | -7.32 | -1,291 |
+| `g1/` | -2.5 | 88.5 | -7.97 | -1,441 |
+| `g1/` | -4.0 | 94.3 | -8.44 | -1,588 |
+| `g1/` | -5.5 | 100.3 | -9.04 | -1,764 |
+
+**From 80 to 100 KIAS the idle glide only steepens with speed.** So X-Plane's SR22 has its
+minimum-drag speed at idle at or below about 80 KIAS. Over that range a speed loss lowers the drag,
+and pitch-only path control is speed-stable there (AERO 5). The minimum itself is not bracketed: the
+bench's 78 kt low-airspeed guard ends a session below that. The +0.5 deg point had not quite settled
+(1.7 kt of spread), and g1's -1.0 deg point sits 0.3 deg off g3's at the same pitch, which shows how
+repeatable one point is. **For FGCSPD:** a floor in VS, ALT and the capture of 80 KIAS or more is no
+lower than this airframe's minimum-drag speed at idle. ATTSIM1's cruise-power drag polar would put
+the minimum at about 91 KIAS, but that fit holds only for its cruise data. g2 ended at GO, with the
+sim still paused (fixed). The X-Plane trim was wherever the session left it, and the servos flew the
+pitch.
 
 ## What was not tested
 
@@ -119,5 +137,5 @@ python3 analyze.py s3 > s3/table.md
 # a session, from the agent container, with the bench free:
 KEY=<beelink key> sh push.sh
 KEY=<beelink key> sh orchestrate.sh s4
-KEY=<beelink key> sh glide.sh g2
+GLIDE_ARGS="--pitches 0.5,0,-1" KEY=<beelink key> sh glide.sh g4
 ```
