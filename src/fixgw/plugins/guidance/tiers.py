@@ -18,7 +18,7 @@ provider that declares nothing brings nothing. The refusal of section 7.2
 ("Monitor not independent") is apart from this and unchanged.
 
 - **Sim**: nothing is asked. A provider that does not declare ``SIM`` is
-  said ("Sim tier: inner loop not a simulator's").
+  said ("Sim tier: inner loop is not a simulator's").
 - **Soft IFR**: on an axis flown at attitude level, 9.11's bounds and limits
   (``BOUNDS``, ``LIMITS``). Its own attitude, air data and inertial check
   are recommended: logged and on the status, not said.
@@ -41,6 +41,7 @@ SAID = ((LANE, "second lane"), (BOUNDS, "bounds"), (LIMITS, "limits"),
         (OWN_ATT, "own attitude"), (OWN_ADC, "own air data"),
         (INERTIAL_V, "inertial check"), (OWN_STATIC, "own static"))
 MSG_MAX = 64            # APMSG's
+NOT_SIM = "Sim tier: inner loop is not a simulator's"
 
 
 def tier(config_value):
@@ -80,11 +81,16 @@ def message(name, words, levels):
     ends ", +N" where APMSG has no room for the rest; the status has it
     all."""
     if name == SIM_TIER:
-        return "" if SIM in words else "Sim tier: inner loop not a simulator's"
+        return "" if SIM in words else NOT_SIM
     missing = short(name, words, levels)[0]
     if not missing:
         return ""
     said = dict(SAID)
+    if name == SOFT_IFR:
+        # Only BOUNDS and LIMITS are asked: say whose they are (Product,
+        # AER-9312), since a pilot reads "no bounds" as the guidance
+        # computer's.
+        return "Soft IFR not met: inner loop has no " + " or ".join(said[w] for w in missing)
     head = "%s not met: no " % NAMES[name]
     for n in range(len(missing), 0, -1):
         text = head + ", ".join(said[w] for w in missing[:n])
@@ -101,7 +107,7 @@ def status(name, words, levels):
     missing, recommended = short(name, words, levels)
     said = dict(SAID)
     if name == SIM_TIER:
-        verdict = "met" if SIM in words else "inner loop not a simulator's"
+        verdict = "met" if SIM in words else "inner loop is not a simulator's"
     elif missing:
         verdict = "not met: no " + ", ".join(said[w] for w in missing)
     else:

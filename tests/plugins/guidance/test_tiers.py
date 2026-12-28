@@ -53,14 +53,14 @@ def engaged(database, standin, tier=None, verb="AP"):
 def test_an_undeclared_provider_at_attitude_level_engages_and_says_soft_ifr_is_short(database):
     f = engaged(database, Undeclared)
     assert f.r("APENG") is True
-    assert f.r("APMSG") == "Soft IFR not met: no bounds, limits"
+    assert f.r("APMSG") == "Soft IFR not met: inner loop has no bounds or limits"
     assert f.gc.mon_status.startswith("Soft IFR: not met: no bounds, limits; declared nothing")
 
 
 def test_the_same_is_said_on_lvl(database):
     f = engaged(database, Undeclared, verb="LVL")
     assert f.r("APENG") is True
-    assert f.r("APMSG") == "Soft IFR not met: no bounds, limits"
+    assert f.r("APMSG") == "Soft IFR not met: inner loop has no bounds or limits"
 
 
 def test_a_provider_with_its_bounds_and_limits_meets_soft_ifr_and_nothing_is_said(database):
@@ -105,7 +105,12 @@ def test_the_sim_tier_asks_nothing_of_a_simulator(database):
 def test_the_sim_tier_says_a_provider_that_is_not_a_simulator(database):
     f = engaged(database, BoundsOnly, tier="sim")
     assert f.r("APENG") is True
-    assert f.r("APMSG") == "Sim tier: inner loop not a simulator's"
+    assert f.r("APMSG") == "Sim tier: inner loop is not a simulator's"
+
+
+def test_soft_ifr_names_what_the_inner_loop_lacks():
+    assert tiers.message(tiers.SOFT_IFR, {"LIMITS"}, ATT) == "Soft IFR not met: inner loop has no bounds"
+    assert tiers.message(tiers.SOFT_IFR, {"BOUNDS"}, ATT) == "Soft IFR not met: inner loop has no limits"
 
 
 def test_the_tier_is_read_once_and_a_wrong_one_stops_the_start():

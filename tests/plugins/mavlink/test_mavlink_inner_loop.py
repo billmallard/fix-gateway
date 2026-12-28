@@ -181,13 +181,18 @@ def test_it_reads_every_servo_function_before_it_flies(database):
 
 
 def test_it_declares_its_own_attitude_and_air_data_unless_it_writes_the_displays(database):
-    """ILMON1 (section 9.13): ArduPlane's IMU and barometer are its own; with
-    the plugin's ``ahrs`` option on they are the display's too, and nothing
-    is declared. Never BOUNDS or LIMITS: it flies targets."""
+    """ILMON1 (section 9.13): ArduPlane's IMU and barometer are its own,
+    unless the plugin also writes them as the display's: ``ahrs`` (ROLL,
+    PITCH, ALT, VS) takes both words away, ``airspeed`` (IAS) or
+    ``pressure`` (AIRPRESS) the air data's. Never BOUNDS or LIMITS: it flies
+    targets."""
     make(database)
     assert database.read("ILMON")[0] == "OWNATT,OWNADC"
-    loop = mil.InnerLoop(Recorder(), {"ahrs": True}, clock=Clock())
-    assert loop.MON_WORDS == ()
+    words = {}
+    for options in ({"ahrs": True}, {"airspeed": True}, {"pressure": True}, {"gps": True}):
+        words[tuple(options)] = mil.InnerLoop(Recorder(), options, clock=Clock()).MON_WORDS
+    assert words == {("ahrs",): (), ("airspeed",): ("OWNATT",), ("pressure",): ("OWNATT",),
+                     ("gps",): ("OWNATT", "OWNADC")}
 
 
 def test_until_the_datum_is_taken_ilcaps_offers_no_vertical_target(database):

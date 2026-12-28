@@ -1834,16 +1834,19 @@ it brings, comma-separated, from this vocabulary (`fixgw.inner_loop.MON`):
 | The stand-ins at attitude level | `BOUNDS,LIMITS,INERTIALV,SIM` | a model: the air-data check's reference is the model's own rate |
 | The stand-ins at target level | `SIM` | 9.11's items are attitude-level requirements |
 | Our core's box (`ilbox`, bench) | `SIM` | the C core holds item 2's pitch, bank and load-factor limits but not its vertical-speed limit (VSLIM1), and not item 1 (ILBOUND1); its sensors are X-Plane's |
-| ArduPlane (the MAVLink role) | `OWNATT,OWNADC`; nothing with the plugin's `ahrs` option on | it flies targets, so 9.11's items do not apply; nothing in it checks the barometer against its EKF's rate; where its barometer's port is open is the installation's |
+| ArduPlane (the MAVLink role) | `OWNATT,OWNADC`, each dropped where the plugin writes the display's keys: both with `ahrs` (`ROLL`, `PITCH`, `ALT`, `VS`), `OWNADC` with `airspeed` (`IAS`) or `pressure` (`AIRPRESS`) | it flies targets, so 9.11's items do not apply; nothing in it checks the barometer against its EKF's rate; where its barometer's port is open is the installation's |
 
 **The tiers.** The tier is a property of the installation, set once in the guidance plugin's
 config (`monitoring_tier: sim | soft_ifr | hard_ifr`, `soft_ifr` when absent, anything else stops
 the start). It is not a switch in flight: the system does not know the weather. It sets how low
 the autopilot is used, not how low an approach is flown: "pilots do hand-fly approaches to 200'"
-(Bill, 2026-12-28). Named as the personas name them; Bill turned the airline order round, so the
-best-equipped installation earns the ordinary figure and a lesser one flies higher, as a personal
-minimum ("Hard IFR is an honest 200' decision height approach. Soft IFR could be going missed at
-800' voluntarily").
+(Bill, 2026-12-28). "Soft IFR" is Bill's word (2026-12-28; `makerplane/product/PERSONAS.md` says
+"Night or light IFR"). He turned the airline order round, so the best-equipped installation earns
+the ordinary figure and a lesser one flies higher, as a personal minimum ("Hard IFR is an honest
+200' decision height approach. Soft IFR could be going missed at 800' voluntarily"). Against the
+personas (Product, AER-9312): **Sim** is the flight simulator pilot (P9); **Soft IFR** is every
+one-gateway installation, so P1 (RV-8 day VFR), P2 (night or light IFR) and P4 (Saberwing light
+IFR), a day VFR airplane included; **Hard IFR** is P3 and P5, once the two-lane build exists.
 
 | Tier | Gateway | The provider must bring | Recommended | The last monitor |
 |---|---|---|---|---|
@@ -1853,7 +1856,9 @@ minimum ("Hard IFR is an honest 200' decision height approach. Soft IFR could be
 
 The guidance computer reads no lane state: the lanes are CERT13b to CERT13e's, and this item adds
 no lane mechanism. So a Hard IFR installation is short of its second lane until a lane key exists,
-and says so (below). The tiers change no protection: the same monitors run in every tier.
+and says so (below), and flies the Soft IFR heights until then. The tiers change no protection:
+the same monitors run in every tier. Hard IFR stays selectable, so a builder sees on the bench what
+a provider is short of (Product, AER-9312).
 
 **At engage, as built: engage and say so.** Bill's default, 2026-12-28: "engage and say so would be
 my reaction until proven otherwise. The FAA might disagree." When an `AP` or `LVL` engage is taken,
@@ -1863,9 +1868,9 @@ logged; what is only recommended is logged and on the plugin status, not said:
 
 | Tier, and what is short | `APMSG`, once at the engage |
 |---|---|
-| Soft IFR: a provider at attitude level with no bounds or limits declared | "Soft IFR not met: no bounds, limits" |
+| Soft IFR: a provider at attitude level with no bounds or limits declared | "Soft IFR not met: inner loop has no bounds or limits" (or the one it lacks) |
 | Hard IFR, today (no lane key) | "Hard IFR not met: no second lane", then what the provider lacks, "+N" past 64 characters |
-| Sim: a provider that does not declare `SIM` | "Sim tier: inner loop not a simulator's" |
+| Sim: a provider that does not declare `SIM` | "Sim tier: inner loop is not a simulator's" |
 | any tier met | nothing |
 
 The plugin status carries the full line ("Monitoring tier": the tier, met or what is short, what was
@@ -1886,12 +1891,43 @@ within 60 s, about 3,000 ft, and the loss from the first alert rises 33 to 245 f
 case. AC 23-17C para 3b(4), for crediting a monitor, has its means 2 and 3 inhibit engagement until
 the monitor's check passes. The proposal: refuse the attitude level there, flying the axis at
 target level where the provider offers it, else refusing `AP` and `LVL` ("Inner loop has no
-bounds"). Not built until Bill rules. The 8.3.2 refusal stands until he rules otherwise. Every cell
-and its FAA source goes into APTRACE1's matrix (pyEfis `docs/safety/`).
+bounds"). Safety and Compliance agrees (AER-9311): the LVL case is catastrophic in instrument
+conditions, no published height mitigates it, and the refusal costs no shipped configuration
+anything (`xplane_inner` declares both words; `ilbox` is a simulator's and ArduPlane flies targets).
+
+Two cells go with it, from the same review:
+
+- **The exemption keys on the provider, not on the config.** "Outside Sim" must not mean "the
+  config says `monitoring_tier: sim`": one line in `guidance.yaml` would switch the refusal off on
+  an airplane. As the waiver never reads the bus word `SIM`, it does not read the config word
+  either: it keys on 9.11's evidence, `SIMULATOR` on the holder of the inner-loop keys
+  (`_sim_inner`). A provider in another process gets no exemption, and that has one cost:
+  our core's box (`ilbox`, over netfix, no `SIMULATOR`) declares neither word, so with the refusal
+  built it could not fly attitude level on the bench until its core has 9.11's item 1 (ILBOUND1)
+  and the vertical-speed limit (VSLIM1), which it owes before ILOOP6 anyway. A Sim tier
+  with a provider that is not a simulator's is held to Soft IFR, says "Sim tier: inner loop is not
+  a simulator's", and takes the refusal like any Soft IFR installation.
+- **The 8.3.2 gap.** 7.2's refusal sees the single-AHRS case only where the provider's own plugin
+  writes the display's `ROLL` and `PITCH`. A provider that reads them off the bus passes it, and
+  then the autopilot, the flight director and the monitors all agree with a display AHRS that
+  fails while reading valid: a coherent wrong picture, with only the standby to show it. Safety
+  and Compliance recommends extending the refusal: `AP` and `LVL` refused when a provider outside
+  the simulator exemption, flying either axis at attitude level, does not declare `OWNATT`. It
+  keeps the writer check beside it (the check is evidence, the word a claim until ILMON2), and it
+  costs no shipped configuration anything (`xplane_inner` is a simulator's, ArduPlane flies targets
+  and 7.2 already refuses it with `ahrs` on). Not extended at target level: a target-level
+  provider's attitude loop is its own; ILMON2 tests that.
+
+None of these is built until Bill rules. The 8.3.2 refusal stands as it is until then. A provider
+that withdraws a word while engaged is for ILMON2's scope: it says so on `ILMSG`, and once the
+refusal exists its attitude-level axis falls back to target level, or disconnects where none is
+offered. Every cell and its FAA source goes into APTRACE1's matrix (pyEfis `docs/safety/`). The
+refusal must be a refusal, not a message: `APMSG` holds one line, and a later one overwrites it.
 
 **The minimum use height per tier**, documentation and not enforced, like 9.12: the heights below
-which the pilot disengages, from the loss in a malfunction counted by AC 23-17C's method on each
-tier's configuration, so a pilot can set a personal minimum from it. The pilot may hand-fly below
+which the pilot disengages, from the loss in a malfunction counted by AC 23-17C's method (its
+recognition delays; the 0.25 g pull-out is APMEAS1's, not the AC's) on each tier's configuration,
+so a pilot can set a personal minimum from it. The pilot may hand-fly below
 any of them. `doc/evidence/ilmon1/tier_loss.py` re-runs APMEAS1's cases per tier on ATTSIM1's
 fitted SR22, counted from **the first thing the system says or does** (an `AP MISTRACK` alert or a
 release), not from a pilot's scan, which 9.12 does not credit to a single pilot; then the regime's
@@ -1902,10 +1938,15 @@ delay, the fault flying on, and a 0.25 g pull-out. Twice the loss is AC 25.1329-
 | Tier | Approach: loss, twice it | All other operations: worst loss, twice it | Supports, AGL |
 |---|---|---|---|
 | Sim | | | not applicable |
-| Soft IFR, met (bounds and limits in the provider) | 402 to 419 ft, 804 to 838 | 644 ft (LVL; ALT in cruise 517, VS 483 to 542), 1,289 | **900 ft on approach, 1,300 ft otherwise**, until APMON1's caution is measured |
-| Soft IFR, not met (a provider that brings nothing) | 452 to 628 ft, 903 to 1,256 | LVL: no cue within 60 s, more than 2,970 ft; ALT 762, 1,525 | 1,300 ft on approach; **none otherwise** |
-| Hard IFR | not measured: no lane model | not measured | APMUH1's 200 ft on approach and 500 ft otherwise (9.12), the target, not demonstrated |
+| Soft IFR, met (bounds and limits in the provider) | ALT and VS: 402 to 419 ft, 804 to 838 | 644 ft (LVL; ALT in cruise 517, VS 483 to 542), 1,289 | **900 ft on approach coupled to a path or altitude; LVL 1,300 ft; 1,300 ft otherwise**, until APMON1's caution is measured |
+| Soft IFR, not met (a provider that brings nothing) | 452 to 628 ft, 903 to 1,256 | LVL: no cue within 60 s, more than 2,970 ft; ALT 762, 1,525 | **no height established: do not engage at attitude level**; the cost of not meeting the tier, not a usable minimum |
+| Hard IFR | not measured: no lane model | not measured | **not established; Soft IFR's heights apply until the second lane exists** |
 
+- LVL on approach was not measured at approach speed: the 644 ft is at 145 KTAS, so the approach
+  height covers ALT and VS coupled only, and LVL keeps 1,300 ft (Safety and Compliance). A 95 KIAS
+  LVL case is one more row in the script.
+- APMUH1's 200 ft on approach and 500 ft otherwise (9.12) are Hard IFR's design target, in prose
+  and not in the table: a number in a limitations table is read as a usable figure (Product).
 - The Soft IFR figures are from what the system annunciates **today**. APMON1's early caution is
   what Soft IFR's pilot is to monitor with; once it is built, the script re-runs from it and the
   figures come down. They are on the stand-in model, cruise configuration, no flaps, at 8,000 ft.
@@ -1914,11 +1955,19 @@ delay, the fault flying on, and a 0.25 g pull-out. Twice the loss is AC 25.1329-
 - Where a tier is not met, the heights of the tier the installation does meet apply. An undeclared
   provider at attitude level meets none: that is the case the refusal above is for.
 - The figures are proposals for Bill to publish, as he published 9.12's. The same table goes into
-  the pilot-facing autopilot page (pyEfis `docs/wiki/Autopilot.md`, "Limitations").
+  the pilot-facing autopilot page (pyEfis `docs/wiki/Autopilot.md`, "Limitations"), worded as
+  guidance for a personal minimum from a measured malfunction loss, not an approved limitation,
+  with its basis on one line: planning figures from a model (SR22, cruise configuration, no flaps,
+  8,000 ft), not demonstrated, counted from the first alert or release, and coming down once
+  APMON1's caution is measured. "Soft IFR not met" there points to its row (Product).
 
 **Not covered.** A declaration is a claim; ILMON2 proves it. A provider whose monitoring changes in
 flight (a sensor of its own lost) is judged at the next engage only; it says so on `ILMSG` itself.
-Hard IFR's lane, and so its row, waits on CERT13's lanes. No climb case (APMEAS2).
+Hard IFR's lane, and so its row, waits on CERT13's lanes. No climb case (APMEAS2). On the SITL
+bench ArduPlane's IMU and barometer are X-Plane's, so the MAVLink role's `OWNATT,OWNADC` is true
+there only in name and it does not declare `SIM`; a `sitl` option that declares `SIM` and drops the
+`OWN*` words would make the bench honest (Safety and Compliance, a follow-on; no airplane is
+affected).
 
 ## 10. ArduPilot: its code of conduct, and its licence
 
