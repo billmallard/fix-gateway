@@ -43,9 +43,10 @@ The rules, each from the brief:
 - **ALT** holds the current indicated altitude to 10 ft as ``APALTREF``,
   never ``ALTSEL``.
 - **The vertical-speed limits** (VSLIM1; 9.11 item 2):
-  ``inner_loop.VS_LIMITS``, 2,500 fpm down and 4,000 up until the aircraft
-  profile states the airplane's. A ``VSSEL`` outside them is written back at
-  the limit, and a VS engage at a rate past them engages at the limit, each
+  the aircraft profile's ``ap_max_descent_fpm`` and ``ap_max_climb_fpm``
+  from the top-level preferences (VSLIM2b), each else
+  ``inner_loop.VS_LIMITS``, 2,500 fpm down and 4,000 up. A ``VSSEL``
+  outside them is written back at the limit, and a VS engage at a rate past them engages at the limit, each
   said on ``APMSG`` ("VS limited to 2,500 fpm down"). Every vertical target
   sent, the speed protection's included, is held inside them.
 - **NAV** (4.5) flies the navigator the HSI shows, through the ``GPSSRC``
@@ -151,7 +152,7 @@ import collections
 import math
 import time
 
-from fixgw import autopilot, inner_loop
+from fixgw import autopilot, inner_loop, plugin
 from fixgw.autopilot import STATE_KEYS, Adapter, Notice, holder_of
 from fixgw.autopilot_names import REQUESTS
 from fixgw.inner_loop import ATTITUDE, Target, echoes, parse_target, request_line
@@ -326,7 +327,8 @@ class Guidance(Adapter):
         self.floor_note = None      # the last profile complaint logged
         self.pilot_disc_s = float(config.get("pilot_disc_s", self.pilot_disc_s))
         # VSLIM1: (down, up) fpm. The inner loop holds the same, on its own.
-        self.vs_limits = inner_loop.VS_LIMITS
+        # The profile's, from the preferences (VSLIM2b), never a connection's.
+        self.vs_limits = inner_loop.resolve_vs_limits(plugin.preferences, self.log, "guidance")
         self.vs_clipped = None      # a target's rate held at a limit, logged once
         self.trust = {}             # key -> [timestamp, writes since valid]
         self.fd = False             # the flight director on (FDENG)

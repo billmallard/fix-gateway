@@ -55,7 +55,7 @@ import queue
 import threading
 import time
 
-from fixgw import command_line
+from fixgw import command_line, plugin
 from fixgw.autopilot import claim, release
 from fixgw.request_channel import RequestChannel
 
@@ -97,6 +97,12 @@ IAS_MAX = 999.9         # kt, IASSEL's range
 # them; an inner loop refuses a VS target outside them and, at attitude
 # level, holds its own vertical speed inside them (``Bounds``).
 VS_LIMITS = (-2500, 4000)
+# VSLIM2b: the aircraft profile's limits, as makerplane-data's config-pull
+# writes them among the top-level preferences (VSLIM2): (preference, least,
+# most), each a positive magnitude, fpm, down then up. One missing, not a
+# number or outside its range is VSLIM1's default, so a bad file never
+# widens a limit past it.
+VS_LIMIT_PREFS = (("ap_max_descent_fpm", 500, 2500), ("ap_max_climb_fpm", 500, 4000))
 
 ECHO_DEG = 1.0          # section 7.1: an echo within 1 deg and 20 ft
 ECHO_FT = 20.0
@@ -139,6 +145,33 @@ def _number(word, what):
     if not math.isfinite(x):
         raise command_line.Refused(("args", what), "%s %r is not a number" % (what, word))
     return x
+
+
+def resolve_vs_limits(preferences, log, who):
+    """The vertical-speed limits in effect, ``(down, up)`` fpm: the
+    profile's ``ap_max_descent_fpm`` and ``ap_max_climb_fpm`` from the
+    top-level ``preferences``, each else VSLIM1's default. Logs, as ``who``,
+    one line naming each limit and where it came from, and a warning for a
+    value it would not take."""
+    limits, said = [], []
+    for (name, least, most), default, way in zip(VS_LIMIT_PREFS, (-VS_LIMITS[0], VS_LIMITS[1]),
+                                                 ("down", "up")):
+        raw = (preferences or {}).get(name)
+        value, source = default, "default"
+        if raw is not None and str(raw).strip() != "":
+            try:
+                x = None if isinstance(raw, bool) else float(raw)
+            except (TypeError, ValueError):
+                x = None
+            if x is not None and math.isfinite(x) and least <= x <= most:
+                value, source = x, "profile"
+            else:
+                log.warning("{0}: preference {1} {2!r} is not a rate of {3} to {4} fpm; "
+                            "using {5:,g}".format(who, name, raw, least, most, default))
+        limits.append(value)
+        said.append("{0:,g} fpm {1} ({2})".format(value, way, source))
+    log.info("{0}: VS limits {1}".format(who, ", ".join(said)))
+    return (-limits[0], limits[1])
 
 
 def _within(x, lo, hi, what):
@@ -861,6 +894,7 @@ class InnerLoop:
     # VSLIM1: the vertical-speed limits, (down, up) fpm. A ``VS`` target
     # outside them is refused, as a line that does not parse is, and at
     # attitude level the bounds hold the provider's own rate inside them.
+    # ``_open`` sets the profile's on an enabled provider (VSLIM2b).
     VS_LIMITS = VS_LIMITS
 
     def _open(self):
@@ -869,6 +903,7 @@ class InnerLoop:
         self.enabled = self._keys_present() and self._unheld() and self._claim()
         if not self.enabled:
             return
+        self.VS_LIMITS = resolve_vs_limits(plugin.preferences, self.log, "%s: inner loop" % self.NAME)
         self.acted = collections.deque(maxlen=ACTED_MAX)
         self.acted_lock = threading.Lock()
         # ILCMD by name, not CMD_KEY: the writer register's scan credits a
