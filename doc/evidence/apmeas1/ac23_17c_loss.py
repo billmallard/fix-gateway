@@ -33,14 +33,22 @@ constant load factor from the rate reached, ``vs^2 / (2 n g)``, at 0.25 g
 acceleration in the order of 0.5 g is considered the maximum for this type
 of maneuver").
 
+The approach stand-ins (7 and 8) fly at 95 KIAS on the model's own
+conversion, on the throttle that trims each case (level for ALT, -500 fpm
+for VS) from the model's speed equation, as AERO re-ran them. The cruise
+and descent cases keep the fit's 0.58.
+
 Nothing here changes a bound, a law or a caution. No simulator was flown.
 """
 
+import math
 import sys
 
 import fixgw.database as fixdb  # noqa: E402
 from tests.plugins.guidance.test_guidance import DT, Flight  # noqa: E402
-from tests.sr22_model import SR22Fitted  # noqa: E402
+from tests.sr22_model import (DRAG_B, DRAG_C, IDLE_THRUST_A, TAS_PER_IAS,  # noqa: E402
+                              THROTTLE_FIT, THRUST_A, SR22Fitted)
+from tests.standin_inner_loop import G_MPS2, KT_TO_MPS  # noqa: E402
 
 sys.path.insert(0, "doc/evidence/attbound1")
 import residual  # noqa: E402
@@ -50,7 +58,19 @@ WRONG_PITCH = -10.0
 TAIL_S = 3.5            # flown past the release, for the 3 s delay
 DELAYS = (1.0, 3.0)
 PULLS = (0.25, 0.5)
-APPROACH_TAS = 114.6    # 95 KIAS on the model at its fitted 8,000 ft
+APPROACH_KIAS = 95.0    # X-Plane's IAS at ATTX1's hand-over
+APPROACH_TAS = APPROACH_KIAS * TAS_PER_IAS      # on the model at its fitted 8,000 ft
+
+
+def trim_power(tas, vs_fpm):
+    """The throttle that holds ``tas`` on ``vs_fpm`` at 1 g along the path,
+    from the model's speed equation. The line from idle to the fit's 0.58 is
+    the model's assumption, not a fit."""
+    v = tas * KT_TO_MPS
+    gamma = math.asin(vs_fpm * 0.3048 / 60.0 / v)
+    n = math.cos(gamma)
+    thrust = v * (DRAG_B * v * v + DRAG_C * n * n / (v * v) + G_MPS2 * math.sin(gamma))
+    return (thrust - IDLE_THRUST_A) / (THRUST_A - IDLE_THRUST_A) * THROTTLE_FIT
 
 
 def pull_out_ft(vs_fpm, g):
@@ -129,9 +149,10 @@ def wrong(f, pitch=WRONG_PITCH):
     f.gc._pitch = lambda inp, w: pitch
 
 
-def case_alt(tas):
+def case_alt(tas, power=None):
     residual.fresh_db()
     f = Flight(fixdb, standin=SR22Fitted, alt=8000.0, tas=tas)
+    f.il.power = power
     f.engage()
     f.press("ALT")
     f.step(10.0)
@@ -143,9 +164,10 @@ def case_alt(tas):
     return tr
 
 
-def case_vs(rate, tas):
+def case_vs(rate, tas, power=None):
     residual.fresh_db()
     f = Flight(fixdb, standin=SR22Fitted, alt=8000.0, tas=tas)
+    f.il.power = power
     f.engage()
     f.set("ALTSEL", 3000)
     f.set("VSSEL", rate)
@@ -202,6 +224,7 @@ def table(title, tr, kind, regime):
            "AC 23-17C delay for this regime: **%s**. Loss is below %s, in ft, at the bottom "
            "of the pull-out." % (regime, "the altitude at the press" if kind == "lvl"
                                  else "the held altitude or the path it should have flown"), "",
+           "%.0f model KIAS when the law goes wrong." % tr.rows[0]["ias"], "",
            "| Recognition | at | then | 1 s, 0.25 g | 1 s, 0.5 g | 3 s, 0.25 g | 3 s, 0.5 g |",
            "|---|---|---|---|---|---|---|"]
     for name, t in events(tr, kind):
@@ -241,10 +264,13 @@ def main():
                    "1 s (manoeuvring)")
     lines += table("6. LVL from ATTX1's hand-over, the law asking -2.5 deg",
                    case_lvl(-2.5), "lvl", "1 s (manoeuvring)")
-    lines += table("7. Approach stand-in: ALT hold at 95 KIAS, as at an MDA",
-                   case_alt(APPROACH_TAS), "alt", "1 s (approach)")
-    lines += table("8. Approach stand-in: VS -500 at 95 KIAS, as on a 3 deg path",
-                   case_vs(-500, APPROACH_TAS), "vs", "1 s (approach)")
+    p_alt, p_vs = trim_power(APPROACH_TAS, 0.0), trim_power(APPROACH_TAS, -500.0)
+    lines += table("7. Approach stand-in: ALT hold at %g KIAS, as at an MDA, throttle %.2f"
+                   % (APPROACH_KIAS, p_alt),
+                   case_alt(APPROACH_TAS, p_alt), "alt", "1 s (approach)")
+    lines += table("8. Approach stand-in: VS -500 at %g KIAS, as on a path, throttle %.2f"
+                   % (APPROACH_KIAS, p_vs),
+                   case_vs(-500, APPROACH_TAS, p_vs), "vs", "1 s (approach)")
     text = "\n".join(lines)
     print(text)
     if len(sys.argv) > 1:
