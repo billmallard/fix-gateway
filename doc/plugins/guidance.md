@@ -597,7 +597,12 @@ sections 3 and 4). In `laws.py`, `monitor.py` and `computer.py`:
   law would chase it to the pitch clamp. A change of angle of attack (flap,
   speed) moves neither vertical speed, so it is never a loss. With neither
   reference there is no check: the log and the status say so. The status
-  keeps the check's reference, the last loss and the clips.
+  keeps the check's reference, the last loss and the clips. With the
+  flight director on alone the same check runs (FDAIR1): a loss stops
+  writing `FDPITCH` and `FDROLL`, says "Air data lost" on `APMSG`, and
+  keeps the modes. The bars stay away, after an automatic disconnect for
+  air data lost too, until `FD` is pressed off and on or an engage is
+  taken.
 
 ## ArduPlane as the inner loop, as read in SITLAP1
 
