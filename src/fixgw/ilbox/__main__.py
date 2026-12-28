@@ -50,7 +50,8 @@ def tune(args, core, stop, log, link=None, clock=time.monotonic, wait=None):
     unless a test gives its own."""
     link = link or XplaneServos(args.xplane, args.xplane_port)
     wait = wait or stop.wait
-    seq = TuneSequence(core, args.vy, args.v_low, args.v_fast)
+    seq = TuneSequence(core, args.vy, args.v_low, args.v_fast,
+                       fit_aside=getattr(args, "fit_aside", True))
     period = 1.0 / RATE_HZ
     t0 = clock()
     asked = flying = None

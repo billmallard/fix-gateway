@@ -13,23 +13,27 @@ starts from nothing but the pilot's trim and three speeds from the
 airframe's profile, and needs no gain from anyone:
 
 1. **At the reference speed** (where the pilot trimmed it), hands off: a
-   pitch 3-2-1-1 on the elevator and a roll 3-2-1-1 on the aileron, each
-   flown open loop about the trim and followed by the airplane's own free
-   response. A response too small to fit is flown again at twice the input.
+   roll 3-2-1-1 on the aileron, then a pitch 3-2-1-1 on the elevator with
+   the core holding the wings level on the roll's fit. Each is flown open
+   loop about the trim and followed by the airplane's own free response. A
+   response too small to fit is flown again at twice the input.
 2. **The fit.** Pitch: a short period with the flight path,
    ``dq/dt = M_alpha alpha + M_q q + M_de de``, ``dalpha/dt = q - Z_alpha alpha``,
-   and the VSI as a first-order lag of the path; roll,
+   the VSI as a first-order lag of the path, and a drift of the path that
+   the surfaces did not cause (an airframe still in its phugoid); roll,
    ``dp/dt = L_p p + L_da da``. Each is an output-error fit (the model flown
    on the recorded surfaces against the recorded rates, attitude and VSI),
    with the surface's delay found on a grid. ``M_alpha`` and ``Z_alpha`` give
    the turn's feed-forward, ``k_turn``.
-3. **The gains**, from the fit at the reference speed: the pitch loop
-   critically damped and settled in about ``PITCH_SETTLE_S``, the roll loop
-   at ``ROLL_ZETA`` settled in about ``ROLL_SETTLE_S``, and each integrator
-   ``TI_S`` slower. With them the core holds the airplane from here on.
+3. **The gains**, from the fit at the reference speed: the pitch loop in to
+   ``PITCH_BAND`` of a step in ``PITCH_SETTLE_S`` with no more overshoot
+   than that, the roll loop at ``ROLL_ZETA`` settled in about
+   ``ROLL_SETTLE_S``, and each integrator ``*_TI_S`` slower. With them the
+   core holds the airplane from here on.
 4. **At the second speed** (about Vy), reached by pitch alone on the new
-   gains, the doublets and the fits again. Normalised by dynamic pressure,
-   they say how far the schedule ``s = (v_ref / IAS)^2`` holds.
+   gains, the inputs and the fits again, each with the core holding the
+   other axis. Normalised by dynamic pressure, they say how far the
+   schedule ``s = (v_ref / IAS)^2`` holds.
 5. **The clamp on ``s``** (AERO 10): from the gain margin of the pitch loop
    at the fastest speed flown, with the fitted delay, so that a pitot
    reading low cannot take away more than half of it (6 dB).
@@ -49,6 +53,7 @@ comes after FGCDISC and needs a safety pilot.
 """
 
 import math
+import threading
 
 import numpy as np
 
@@ -167,18 +172,21 @@ def _r2(y, fit):
 
 def _sim_pitch(c, de, dt, v_fpm):
     """The pitch model flown on ``de`` (deviations from the start): q,
-    theta and the VSI, each a deviation."""
-    m_a, m_q, m_d, z_a, tau_v, m_0, a_0 = c
+    theta and the VSI, each a deviation. ``d_0 + d_1 t`` is a drift of the
+    flight path that the surfaces did not cause: an airframe that starts in
+    its phugoid, its speed still moving its lift."""
+    m_a, m_q, m_d, z_a, tau_v, m_0, a_0, d_0, d_1 = c
     n = de.size
     q = np.zeros(n)
     th = np.zeros(n)
     vs = np.zeros(n)
-    a, qq, t, v = a_0, 0.0, 0.0, 0.0
+    a, qq, t, v, tt = a_0, 0.0, 0.0, 0.0, 0.0
     tau_v = max(tau_v, 0.02)
     for i in range(1, n):
         h = dt[i]
+        tt += h
         qd = m_a * a + m_q * qq + m_d * de[i] + m_0
-        ad = qq - z_a * a
+        ad = qq - z_a * a - (d_0 + d_1 * tt)
         qq += qd * h
         a += ad * h
         t += q[i - 1] * h
@@ -214,7 +222,7 @@ def fit_pitch(samples):
         def resid(c):
             sq_, st_, sv_ = _sim_pitch(c, u, dt, v_fpm)
             return np.concatenate([(sq_ - q) / sq, (st_ - th) / st, (sv_ - vs) / sv])
-        c, cost = _lm(resid, (m_a, m_q, m_d, 1.5, 0.5, 0.0, 0.0))
+        c, cost = _lm(resid, (m_a, m_q, m_d, 1.5, 0.5, 0.0, 0.0, 0.0, 0.0))
         if best is None or cost < best[1]:
             best = (c, cost, k)
     c, _cost, k = best
@@ -222,6 +230,7 @@ def fit_pitch(samples):
     step = float(np.median(dt[1:]))
     return {"m_alpha": float(c[0]), "m_q": float(c[1]), "m_de": float(c[2]),
             "z_alpha": float(c[3]), "vsi_lag_s": float(max(c[4], 0.02)), "m_0": float(c[5]), "alpha_0": float(c[6]),
+            "path_drift": [float(c[7]), float(c[8])],
             "delay_s": k * step, "r2_q": _r2(q, sq_), "r2_theta": _r2(th, st_),
             "r2_vs": _r2(vs, sv_), "ias_kt": float(np.mean(a["ias"])),
             "tas_kt": float(np.mean(a["tas"])), "samples": len(samples)}
@@ -493,10 +502,17 @@ class TuneSequence:
     ``core`` is a ``fixgw.ilbox.core.Core``: the sequence sets its gains as
     it learns them, and flies it between the inputs. ``vy_kias`` is the
     second speed, ``v_low_kias`` and ``v_fast_kias`` the slowest and
-    fastest the airplane flies on the core (the schedule's ends)."""
+    fastest the airplane flies on the core (the schedule's ends).
 
-    def __init__(self, core, vy_kias, v_low_kias, v_fast_kias):
+    ``fit_aside``: each fit runs on a thread of its own, and the sequence
+    goes on flying as it did through the free response until the fit is
+    done. A host flying a simulator in real time needs it: a fit takes
+    seconds, and the surfaces must not stand still meanwhile. Without it
+    (the tests, on a model's clock) the fit takes no simulated time."""
+
+    def __init__(self, core, vy_kias, v_low_kias, v_fast_kias, fit_aside=False):
         self.core = core
+        self.fit_aside = fit_aside
         self.v2, self.v_low, self.v_fast = float(vy_kias), float(v_low_kias), float(v_fast_kias)
         self.t = 0.0
         self.phase = "start"
@@ -548,11 +564,13 @@ class TuneSequence:
         self.result["phases"].append((name, round(self.t, 2)))
 
     # The pieces --------------------------------------------------------
-    def _open(self, seconds, de0, da0, pitch_in=None, roll_in=None, hold=None, pitch_c=None):
+    def _open(self, seconds, de0, da0, pitch_in=None, roll_in=None, hold=None, pitch_c=None,
+              more=None):
         """One axis open loop, at ``de0`` or ``da0`` plus an input, for
         ``seconds``, and the other held by the core at ``pitch_c`` and wings
         level (``hold`` "pitch" or "roll"), or both open (``hold`` None); the
-        samples, the first at the input's start. The core lets go at the end,
+        samples, the first at the input's start. ``more()``, while true, keeps
+        it going past ``seconds``. The core lets go at the end,
         so that its next hold starts bumpless from the surfaces as flown."""
         self.core.step(engage=0)
         x0 = self._x
@@ -560,7 +578,7 @@ class TuneSequence:
         pitch_c = theta0 if pitch_c is None else pitch_c
         t0, out = self.t, []
         de, da = de0, da0
-        while self.t - t0 < seconds - 1e-9:
+        while self.t - t0 < seconds - 1e-9 or (more is not None and more()):
             t = self.t - t0
             if hold is not None:
                 core_de, core_da = self._core(pitch_c)
@@ -643,7 +661,8 @@ class TuneSequence:
                 yield from self._hold(HOLD_S, pitch_c)
             else:
                 yield from self._open(SETTLE_S, self._de, self._da, hold=hold, pitch_c=pitch_c)
-        fit = fit_pitch(got) if axis == "pitch" else fit_roll(got)
+        fit = yield from self._fit(fit_pitch if axis == "pitch" else fit_roll, got,
+                                   hold=hold, pitch_c=pitch_c)
         fit["amp"], fit["peak"] = amp, peak
         self.result[axis + "_inputs"].append({"amp": amp, "peak": peak, "fitted": True})
         r2 = min(fit["r2_q"], fit["r2_theta"]) if axis == "pitch" else min(fit["r2_p"], fit["r2_phi"])
@@ -655,6 +674,27 @@ class TuneSequence:
         if axis == "roll" and not fit["l_da"] > 0:
             raise Abort("the roll fit has no aileron (L_da %.2f)" % fit["l_da"])
         return fit
+
+    def _fit(self, fit, samples, **flying):
+        """``fit(samples)``, aside on a thread while the airplane flies on as
+        it was (``_open``'s ``flying``), or at once."""
+        if not self.fit_aside:
+            return fit(samples)
+        got = {}
+
+        def run():
+            try:
+                got["fit"] = fit(samples)
+            except Exception as exc:        # noqa: BLE001 -- the sequence stops on it
+                got["error"] = exc
+        aside = threading.Thread(target=run, name="tune-fit", daemon=True)
+        aside.start()
+        t0 = self.t
+        yield from self._open(0.0, self._de, self._da, more=aside.is_alive, **flying)
+        self.result.setdefault("fit_seconds", []).append(round(self.t - t0, 2))
+        if "error" in got:
+            raise Abort("the fit failed: %r" % got["error"])
+        return got["fit"]
 
     def _set(self, params):
         for k, v in params.items():

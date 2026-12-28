@@ -60,7 +60,10 @@ never skips, when there is no compiler. `tests/ilbox/` flies the core through ct
   0.0005) were tuned on ATTSIM1's SR22 flown from its surfaces (`tests/sr22_surface.py`). Its short
   period and roll mode are fitted to X-Plane's servo entry (`doc/evidence/iloop2/fit_surface.py`).
   A 3 deg pitch step reaches 90% in 2.1 to 3.6 s from 105 to 185 KTAS. A 15 deg bank step reaches
-  90% in 1.6 to 2.1 s, with at most 5% overshoot. ILOOP3's tune sequence replaces them.
+  90% in 1.6 to 2.1 s, with at most 5% overshoot. ILOOP3's tune sequence (`fixgw.ilbox.tune`, in
+  the box, not here) sets them for an airframe from its own response, with `k_turn`, `v_ref_kias`
+  and the clamp on `s`; the box flies its record with `--params`. These defaults stay as the
+  bench's when no record is given.
 - **The surfaces' rate,** 0.5 of travel a second, stands for a GA servo: 2 s from centre to a stop,
   4 s from stop to stop. It is a proposal, not a measured servo. No case here is limited by it: the
   largest elevator rate in LVL from 26 deg nose down is about 0.04 of travel a second.

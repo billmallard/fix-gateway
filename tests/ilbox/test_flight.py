@@ -121,8 +121,10 @@ def vs_segment(f, rate, settle_s=15.0, hold_s=45.0, track=None):
 # The one row the c172 misses: VS +500's worst sample, by a hair. It is the
 # guidance computer's, not the core's (test_the_c172s_climb_miss_is_the_
 # guidance_computers): see doc/own_inner_loop.md, "As built (ILOOP3)".
-KNOWN_MISSES = {("c172", 500): "the guidance computer's flight-path integrator trails the c172's "
-                                "climb as its speed bleeds off (ILOOP3)"}
+KNOWN_MISSES = {
+    ("c172", 500): "the guidance computer's flight-path integrator trails the c172's climb as its "
+                   "speed bleeds off (ILOOP3)",
+}
 
 
 @pytest.mark.parametrize("rate", [500, -500, -1000])

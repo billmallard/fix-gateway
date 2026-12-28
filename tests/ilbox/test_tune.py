@@ -15,6 +15,7 @@ import json
 import logging
 import math
 import threading
+import time
 
 import pytest
 
@@ -25,7 +26,7 @@ from fixgw.ilbox.host import OVERRIDE, SERVO_P, SERVO_R
 from tests.core_flown import (SR22_V_FAST, SR22_V_LOW, SR22_VY, STEP_S, ModelLink, dll, fly_tune,
                               sr22_tuned)
 from tests.sr22_model import LIFT_K
-from tests.sr22_surface import L_DA, L_P, M_ALPHA, M_DE, V0, SurfaceAirframe
+from tests.sr22_surface import L_DA, L_P, M_ALPHA, M_DE, M_Q, V0, SurfaceAirframe
 from tests.standin_inner_loop import G_MPS2, KT_TO_MPS
 
 
@@ -36,7 +37,7 @@ def truth_at(tas_kt):
     z_alpha = G_MPS2 * LIFT_K * v           # dgamma/dt per radian of alpha, wings level
     n_alpha_deg = LIFT_K * v * v / math.degrees(1.0)
     return {"m_alpha": w * M_ALPHA, "m_de": w * M_DE, "z_alpha": z_alpha, "l_da": w * L_DA,
-            "l_p": u * L_P, "k_turn": -M_ALPHA / (M_DE * n_alpha_deg)}
+            "l_p": u * L_P, "m_q": u * M_Q, "k_turn": -M_ALPHA / (M_DE * n_alpha_deg)}
 
 
 def test_the_sequence_finishes_from_no_gains_in_about_autotunes_time():
@@ -61,34 +62,35 @@ def test_it_starts_from_no_gain_of_anyones():
 
 def test_the_fit_finds_the_sr22_models_own_coefficients():
     """The model's coefficients are known, so the fit can be checked.
-    The roll mode comes out within a few percent and the elevator and the
-    pitch stiffness within about a tenth. The path's lift, ``z_alpha``, is
-    the weakest: within a fifth at the reference speed, where it sets
-    ``k_turn``, and about a third high at Vy, where the climb's speed is
-    still bleeding off. The tolerances are what the fit achieves, stated,
-    not a target."""
+    The roll mode, the elevator and the pitch stiffness come out within a
+    tenth, and the path's lift, ``z_alpha``, which sets ``k_turn``, within
+    15%. ``m_q`` is the weakest, within half: the fit trades it against
+    ``z_alpha``, and the loop's damping goes with their sum. The tolerances
+    are what the fit achieves, stated, not a target."""
     fits = sr22_tuned()["fits"]
-    for name, z_tol in (("pitch_v_ref", 0.25), ("pitch_vy", 0.40)):
+    for name in ("pitch_v_ref", "pitch_vy"):
         f = fits[name]
         t = truth_at(f["tas_kt"])
-        assert f["r2_q"] > 0.9 and f["r2_theta"] > 0.9 and f["r2_vs"] > 0.9
-        assert f["m_de"] == pytest.approx(t["m_de"], rel=0.15), name
-        assert f["m_alpha"] == pytest.approx(t["m_alpha"], rel=0.15), name
-        assert f["z_alpha"] == pytest.approx(t["z_alpha"], rel=z_tol), name
+        assert f["r2_q"] > 0.9 and f["r2_theta"] > 0.99 and f["r2_vs"] > 0.99
+        assert f["m_de"] == pytest.approx(t["m_de"], rel=0.10), name
+        assert f["m_alpha"] == pytest.approx(t["m_alpha"], rel=0.10), name
+        assert f["z_alpha"] == pytest.approx(t["z_alpha"], rel=0.15), name
+        assert f["m_q"] == pytest.approx(t["m_q"], rel=0.5), name
+        assert f["vsi_lag_s"] == pytest.approx(1.0, rel=0.1), name     # ALT_LAG_S
     for name in ("roll_v_ref", "roll_vy"):
         f = fits[name]
         t = truth_at(f["tas_kt"])
         assert f["l_da"] == pytest.approx(t["l_da"], rel=0.05), name
         assert f["l_p"] == pytest.approx(t["l_p"], rel=0.10), name
     f = fits["pitch_v_ref"]
-    assert tune.turn_gain(f) == pytest.approx(truth_at(f["tas_kt"])["k_turn"], rel=0.25)
+    assert tune.turn_gain(f) == pytest.approx(truth_at(f["tas_kt"])["k_turn"], rel=0.15)
 
 
 def test_the_schedule_holds_on_the_sr22_model_between_the_two_speeds():
     """The model's moments go with TAS squared, as the schedule assumes:
     the fits at the two speeds agree once moved by dynamic pressure."""
     rep = sr22_tuned()["report"]
-    assert rep["pitch_at_v2"]["m_de_over_schedule"] == pytest.approx(1.0, abs=0.2)
+    assert rep["pitch_at_v2"]["m_de_over_schedule"] == pytest.approx(1.0, abs=0.1)
     assert rep["roll_at_v2"]["l_da_over_schedule"] == pytest.approx(1.0, abs=0.1)
 
 
@@ -207,8 +209,10 @@ class TunedLink(ModelLink):
 def test_the_boxs_tune_driver_flies_it_and_writes_a_record_the_box_can_fly(tmp_path):
     link = TunedLink(SurfaceAirframe(tas_kt=160.0, alt_ft=7000.0))
     out = tmp_path / "tune.json"
+    # The fits in line: on a model run as fast as it goes, a fit aside
+    # would take an unknown share of the flight (test_a_fit_aside_...).
     args = argparse.Namespace(xplane="model", xplane_port=0, tune=str(out), vy=SR22_VY,
-                              v_low=SR22_V_LOW, v_fast=SR22_V_FAST)
+                              v_low=SR22_V_LOW, v_fast=SR22_V_FAST, fit_aside=False)
     status = box_main.tune(args, Core(dll()), threading.Event(), logging.getLogger("test"),
                            link=link, clock=lambda: link.t, wait=lambda s: None)
     assert status == 0
@@ -225,3 +229,40 @@ def test_the_boxs_tune_driver_flies_it_and_writes_a_record_the_box_can_fly(tmp_p
     assert core.params.k_t == pytest.approx(rec["params"]["k_t"], rel=1e-6)
     with pytest.raises(ValueError):
         tune.params_of(dict(rec, status="stopped", why="bank 30.0 deg"))
+
+
+def test_a_fit_aside_keeps_the_airplane_flying_until_it_is_done(monkeypatch):
+    """In real time a fit takes seconds: the surfaces go on as they were
+    through the free response, every step, until the fit comes back."""
+    gate = threading.Event()
+    real = tune.fit_roll
+
+    def slow(samples):
+        gate.wait(10.0)
+        return real(samples)
+    monkeypatch.setattr(tune, "fit_roll", slow)
+    air = SurfaceAirframe(tas_kt=160.0, alt_ft=7000.0)
+    seq = tune.TuneSequence(Core(dll()), SR22_VY, SR22_V_LOW, SR22_V_FAST, fit_aside=True)
+
+    def step():
+        x = {"pitch": air.pitch, "roll": air.bank, "q": air.q, "p": air.p, "ias": air.ias_kt,
+             "tas_ms": air.tas_kt * KT_TO_MPS, "alt": air.alt_ind, "vs": air.vsi_fpm}
+        out = seq.step(x, STEP_S)
+        air.surfaces(*out)
+        air.step(STEP_S)
+        return out
+    while seq.phase != "roll at v_ref":
+        step()
+    while seq.t < 2.0 + 7 * tune.ROLL_DT_S + tune.FREE_S + 1.0:   # past the first roll input
+        step()
+    held = [step() for _ in range(100)]                         # the fit is out
+    assert seq.phase == "roll at v_ref" and seq.core.params.k_phi == 0.0
+    assert all(o is not None for o in held)
+    gate.set()
+    end = time.monotonic() + 60.0                                # the fit's own time, on the wall
+    while seq.phase == "roll at v_ref" and time.monotonic() < end:
+        step()
+        time.sleep(0.002)
+    assert seq.phase == "pitch at v_ref"
+    assert seq.core.params.k_phi > 0.0
+    assert seq.result["fit_seconds"][0] >= 2.0
