@@ -41,6 +41,21 @@ The inner loop never clipped a command for the rate (no "Command clipped" on `IL
 
 The selection at the limit in s5 flew the same: -2,510 to -2,537 fpm for 30 s.
 
+## The speed yield, after review (`downdraft_sim.py`)
+
+Safety and Compliance (AER-9279) and AERO (AER-9280) both found that the first build's yield, 1 kt in 2 s, was a rate threshold that a slow steady bleed never tripped. It now yields while the TAS is more than 1 kt below the highest since the clip began. AERO's sim, run on both:
+
+| Downdraft | f6d213f5 (rate yield): lowest TAS, times said | This branch: lowest TAS, times said |
+|---|---|---|
+| none | 95.0 kt, 0 | 95.0 kt, 0 |
+| 2,000 fpm | 67.3 kt, 9 | 94.2 kt, 1 |
+| 2,500 fpm | 51.1 kt, 27 | 93.3 kt, 1 |
+| 3,500 fpm | 50.9 kt, 26 | 93.3 kt, 1 |
+
+```sh
+python3 doc/evidence/vslim1/downdraft_sim.py src
+```
+
 ## Findings outside this item
 
 - **AIRLAG1** (backlog, drafted the same day from NOPT1): LVL pressed at the air start's hand-over was released "Air data lost" in s1, s2 and on `dev` in d1, and AP pressed before the VSI caught up in s3. s2 shows the provider's copy of the check trips as well as the guidance computer's. Added to the AIRLAG1 row.
@@ -54,7 +69,7 @@ The selection at the limit in s5 flew the same: -2,510 to -2,537 fpm for 30 s.
 
 ## Files
 
-- `profile.yaml`, `push.sh`, `gateway.sh`, `glass.sh`, `orchestrate.sh` and `vslim1_flight.py` are the kit.
+- `profile.yaml`, `push.sh`, `gateway.sh`, `glass.sh`, `orchestrate.sh` and `vslim1_flight.py` are the kit. `downdraft_sim.py` is AERO's review sim.
 - Each run directory holds `truth.jsonl.gz` (X-Plane at 20 Hz, tagged with the step), `fix.jsonl.gz` (the bus at 5 Hz), `steps.jsonl`, `flight.log`, `gateway.log`, `orch.log`, `session.json`, `timeline.jsonl` and `frames/` (the private pyEfis, with `flight.mp4`). `at.jsonl` and `past.jsonl` are the VS steps at 5 Hz.
 
 ## Regenerate

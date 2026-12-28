@@ -1457,10 +1457,20 @@ vertical-speed limit (VSLIM1); before ILOOP6 they belong in the core itself.
      LVL is pulled toward the limit, never let go: from -4,500 fpm at -15 deg on ATTSIM1 it
      recovers as it did before, losing the same 265 ft. A clip of a command pushing the nose
      further down is said on `ILMSG` ("Command clipped: descent rate"); one already raising it,
-     a recovery slower than the limit, is only logged. **The descent limit yields while the TAS
-     falls by more than 1 kt over 2 s**: a wrong law's dive gains speed, while a sink the nose did
-     not make (a downdraft, flown at FGCSPD's minimum speed) must not be met by a pull that bleeds
-     the speed further. The climb limit needs no yield: it lowers the nose.
+     a recovery slower than the limit, is only logged. **The clip limits the altitude's rate, not
+     the air path's angle** (AERO on AER-9280): in vertical air the angle-of-attack estimate is off
+     by the air's movement, but the clip flies that estimate plus the limit's path, so the inertial
+     rate it holds is the limit whatever the air does. **The descent limit yields while the TAS is
+     more than 1 kt below the highest it has been since the clip began**: a wrong law's dive gains
+     speed, while a sink the nose did not make (a downdraft, flown at FGCSPD's minimum speed) must
+     not be met by a pull that bleeds the speed further. The first build keyed the yield on 1 kt
+     in 2 s, a rate of 0.5 kt/s, and a slower steady bleed never tripped it: in a 2,000 fpm
+     downdraft at 95 KTAS the clip held -2,755 fpm and the speed fell to 67 kt (Safety and
+     Compliance on AER-9279, AERO on AER-9280, both by sim). Keyed on the speed at the clip's start,
+     the same sim holds within 1.7 kt of 95 kt in downdrafts of 2,000 to 3,500 fpm. The episode
+     ends once the command has been back above the limit for 2 s, and a clip that resumes after a
+     yield inside it is logged, not said (said 9 to 27 times in 2 minutes before). The climb limit
+     needs no yield: it lowers the nose.
    - *Measured* (`tests/plugins/guidance/test_bounds.py`): the pitch law replaced by one asking
      -10 deg in VS -500 toward a distant `ALTSEL`, at 250 KTAS on the stand-in and 190 on ATTSIM1,
      peaks at 2,750 and 2,766 fpm, **inside the item's stated margin of 300 fpm past the limit**,
@@ -1468,13 +1478,21 @@ vertical-speed limit (VSLIM1); before ILOOP6 they belong in the core itself.
      on ATTSIM1 and the healthy LVL from ATTX1's hand-over are not clipped. **In X-Plane**
      (`doc/evidence/vslim1/`, s6), `VSSEL` -2,500 flew -2,463 to -2,536 fpm, and -6,000 entered was
      held at -2,500 on the bus, said, and flown at -2,471 to -2,535, with no clip and no release.
-   - *Not covered.* A frozen inertial reference reads the path as level, and the limit then lets
+   - *Not covered.* **No rate-bound release for a wrong law under a selection of about -1,750 to
+     -2,500 fpm** (Safety and Compliance on AER-9279): it is clipped near -2,750, under 1,000 fpm
+     from the selection, so the rate bound never trips, and the airplane flies up to about 1,000
+     fpm deeper than selected until the altitude bound or the pilot acts; the clip is said on
+     `ILMSG`. The 250 fpm margin is measured on two models; VSLIM2 re-measures it with the
+     profile's limits, at the airframe's top descent TAS. A frozen inertial reference reads the path as level, and the limit then lets
      the pitch down to the pitch limits only; the air-data check is what sees that. A real
      emergency descent flown by hand is not limited: nothing is engaged. One flown on the
      autopilot is, by design, at 2,500 fpm; the pilot disconnects for more. **A capture from the
      limit fails on X-Plane's SR22** (BACKLOG CAPRATE1): it passed `ALTSEL` by 125 ft against 4.4's
-     50 ft budget and the rate bound released it, on `dev` as on this branch. VSLIM1 makes that
-     rate selectable; it did not make the capture worse. **Clips:** each is logged; a command outside a limit (bank, pitch) is
+     50 ft budget and the rate bound released it, on `dev` as on this branch. VSLIM1 leaves that
+     rate selectable (`dev` took 30,000 fpm); it did not make the capture worse. Safety and
+     Compliance's condition for the flight-test plan: before an attitude-level provider flies an
+     aircraft, CAPRATE1 has landed or selections are held to the highest rate shown to capture
+     within 50 ft. **Clips:** each is logged; a command outside a limit (bank, pitch) is
    also said on `ILMSG`. A rate clip is only logged: until ATTLAW2 moves the guidance computer's
    own shaping inside these limits (3.6.4), a normal arrest can touch them. **The guidance
    computer's arrest in ALT and LVL moved from 0.25 g to the 0.2 g band** (`laws.ARREST_ACCEL_G`):
