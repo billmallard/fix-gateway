@@ -28,7 +28,7 @@ cancel() { say "cancel: $(curl -s -m 20 -X POST -H "$H" "$B/sessions/$SID/cancel
 
 $BL "test -f $R/fgw/HEAD_SHA && cat $R/fgw/HEAD_SHA" | tee -a "$LOG" || { say "no tree on the Beelink"; exit 1; }
 if [ -z "${SID:-}" ]; then
-  REQ=$(python3 -c "import json; print(json.dumps({'profile_yaml': open('$D/profile.yaml').read(), 'issue': 'AER-9380', 'aircraft': 'sr22', 'any_time': True, 'controller': {'kind': 'external', 'data_out': '10.110.10.241:49032', 'hold_s': 600}}))")
+  REQ=$(python3 -c "import json; print(json.dumps({'profile_yaml': open('$D/profile.yaml').read(), 'issue': 'AER-9380', 'aircraft': 'sr22', 'any_time': True, 'controller': {'kind': 'external', 'data_out': '10.110.10.241:49032', 'hold_s': 1500}}))")
   OUT=$(curl -s -m 20 -X POST -H "$H" -H 'Content-Type: application/json' "$B/sessions" -d "$REQ")
   say "submit: $OUT"
   SID=$(echo "$OUT" | field id)
@@ -75,11 +75,13 @@ done
 # 1c. hold the bench lock for the flight (v2 lost its servos when another
 # run's bench-deploy restarted the bench fixgw, whose standing xplane_inner
 # writes X-Plane's override to 0 as it starts). bench-deploy waits on it.
-$BL "mkdir -p $R/$RUN.lock; rm -f $R/$RUN.lock/LOCKED; setsid nohup flock -w 300 /tmp/pyefis-bench.lock sh -c 'touch $R/$RUN.lock/LOCKED; while [ ! -f $R/$RUN/DONE ] && [ ! -f $R/$RUN/STOP ] && [ ! -f $R/$RUN.lock/RELEASE ]; do sleep 1; done' > $R/$RUN.lock/out 2>&1 < /dev/null & echo lock holder started" | tee -a "$LOG"
+# 900 s: a sibling's flight hold restarts the bench fixgw before it lets go
+# (AER-9376's GOMISS1 on 2026-12-29), so wait it out; the session holds 1500 s.
+$BL "mkdir -p $R/$RUN.lock; rm -f $R/$RUN.lock/LOCKED; setsid nohup flock -w 900 /tmp/pyefis-bench.lock sh -c 'touch $R/$RUN.lock/LOCKED; while [ ! -f $R/$RUN/DONE ] && [ ! -f $R/$RUN/STOP ] && [ ! -f $R/$RUN.lock/RELEASE ]; do sleep 1; done' > $R/$RUN.lock/out 2>&1 < /dev/null & echo lock holder started" | tee -a "$LOG"
 n=0
 until $BL "test -f $R/$RUN.lock/LOCKED"; do
   n=$((n+1))
-  [ $n -gt 30 ] && { say "no bench lock in 300 s"; cancel; exit 1; }
+  [ $n -gt 90 ] && { say "no bench lock in 900 s"; cancel; exit 1; }
   sleep 10
 done
 say "bench lock held"
