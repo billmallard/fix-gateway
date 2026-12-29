@@ -133,7 +133,7 @@ class IasFlight(vslim1_flight.LimitFlight):
                     worst_off_kt=round(max(abs(r["ias"] - kt) for r in judged), 2),
                     mean_kt=round(sum(r["ias"] for r in judged) / len(judged), 2),
                     bus_worst_off_kt=round(max(abs(x - kt) for x in bus), 2) if bus else None,
-                    settle_worst_kt=round(max(abs(r["ias"] - kt) for r in rows if not r["judged"]), 2),
+                    settle_worst_kt=round(max([abs(r["ias"] - kt) for r in rows if not r["judged"]] or [0.0]), 2),
                     vs_min=min(r["vs"] for r in judged), vs_max=max(r["vs"] for r in judged),
                     pitch_max=max(r["pitch"] for r in judged),
                     ias_min=min(r["ias"] for r in judged),

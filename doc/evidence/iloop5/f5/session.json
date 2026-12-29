@@ -1,0 +1,24 @@
+{
+ "id": "f5548afa90bb",
+ "requester": "AVIONICS",
+ "issue": "AER-9382",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\0d255b93-iloop5.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1680.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49032",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-29T17:55:22+00:00",
+ "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261229T175523Z-iloop5",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-29T17:55:23+00:00"
+}

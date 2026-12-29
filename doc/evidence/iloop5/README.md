@@ -12,6 +12,7 @@ Each step was judged for 30 s, starting 30 s after the `IASSEL` change; the clim
 | f4 | up | 0.70 | 120 | **1.89 kt** | 119.47 | +21 to +140 |
 | f4 | down | 0.70 | 110 | 0.47 kt | 110.13 | +251 to +296 |
 | f4 | climb | **1.0 (full)** | 110 | 1.10 kt | 109.53 | +1,047 to +1,182 |
+| f5 | hold, up, down, climb | as f4 | 110, 120, 110, 110 | 0.76, 1.89, 0.47, 1.10 kt | on the head after review (924a3ec4) |
 | f3 | hold | 0.70 | 120 | 0.35 kt | 120.09 | +172 to +207 |
 | f3 | up | 0.70 | 130 | 5.56 kt (not met; below) | 125.95 | -15 to -8 |
 | f3 | down | 0.70 | 120 | 0.33 kt | 120.09 | +138 to +171 |
@@ -27,6 +28,8 @@ The IAS after each step, every 10 s (kt / fpm):
 
 **A step up toward a level speed is slow, by design.** With `ALT SEL` above (6,000 ft), IAS never descends (`doc/flight_guidance.md` 4.7). So a faster speed comes only from the power's excess, in level flight. In f4, 110 to 120 took about 40 s to come within 1 kt. In f3, 130 needed a descent at 0.70 throttle, where the SR22 levels near 127 kt. It flew level at 126 kt and never reached 130: "not met", as the mode is built. With no `ALT SEL` ahead, IAS dips the nose for speed, as the model test does (`tests/plugins/guidance/test_ias.py`). A step down trades speed for height and is quick.
 
+**The power back after the climb (f5, AERO's case (a)).** After the full-throttle climb, the throttle went to 0.60, still in IAS 110 with `ALT SEL` above. At 10,800 ft that power cannot climb at 110 kt. IAS held about level (-40 fpm), and the speed bled 110 to 99.1 kt over 60 s, still falling about 0.07 kt/s, with nothing said (`APSPD` 0, `APMSG` empty). The pitch never reached its clamp. This is not the integral's windup AERO asked about: the integral cannot act at the `ALT SEL` bound. It is the design rule again. Below the level speed at the power set, IAS gives up the speed rather than descend away from `ALT SEL`, until FGCSPD's band (96 kt here) says "Speed low: add power" and bounds it. Whether IAS should then dip, or say so earlier, is open with AERO. (The step's summary line crashed in the kit on an empty settle window; `cut.jsonl` has the samples, and the kit is fixed.)
+
 ## Runs
 
 | Run | What happened |
@@ -35,6 +38,7 @@ The IAS after each step, every 10 s (kt / fpm):
 | `f2/` | Lost to that new wait: its `pgrep` matched its own remote shell and waited out the 600 s hold (`orch.out`). Fixed with a bracketed pattern |
 | `f3/` | FINISHED: 120, 130, 120, then 110 at full throttle |
 | `f4/` | FINISHED: 110, 120, 110, then 110 at full throttle |
+| `f5/` | The same on the head after review, then the power back to 0.60 (`cut`); the kit's summary of that step crashed, its samples are in `cut.jsonl` |
 
 ## Setup
 
