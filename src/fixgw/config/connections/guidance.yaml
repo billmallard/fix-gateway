@@ -27,6 +27,14 @@ guidance:
   # for X-Plane's servos; 5.8 when it says none. A value here wins for
   # every inner loop; measure it per airframe.
   # capture_lag_s: 5.8
+  # ILMON1: the installation's monitoring tier, sim, soft_ifr or hard_ifr
+  # (doc/flight_guidance.md 9.13), set once for the aircraft. At each engage
+  # what the inner loop declares on ILMON is held against it, and what is
+  # short is said on APMSG. It sets the minimum use heights the pilot
+  # applies, not what is protected: in every tier, Sim included, AP is
+  # refused on an attitude-level inner loop with no bounds and limits or no
+  # attitude of its own, unless it is a simulator's.
+  # monitoring_tier: soft_ifr
   # HDG banks at the lesser of this and a standard-rate turn at TAS.
   bank_max_deg: 25
   # standard_rate_dps: 3

@@ -35,6 +35,7 @@ import time
 
 import fixgw.plugin as plugin
 import fixgw.roll_rate as roll_rate
+from fixgw.plugins.guidance import tiers
 from fixgw.plugins.guidance.computer import Guidance
 
 TICK_S = 0.1        # section 2: the laws run at 10 Hz
@@ -89,4 +90,6 @@ class Plugin(plugin.PluginBase):
             "Speed": c.spd_off or (c.status["speed"] or ["none"])[-1],
             "Monitor": ("not independent: a simulator's inner loop" if c._sim_inner()
                         else "independent of the inner loop"),
+            "Monitoring tier": c.mon_status or "%s: not engaged since start" % (
+                tiers.NAMES[c.tier]),
         }

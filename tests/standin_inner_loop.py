@@ -56,9 +56,9 @@ attack. Every mode test runs at both levels.
 
 import math
 
-from fixgw.inner_loop import (ATTITUDE, BANK_MAX, COMMAND_LOSS_S, DISENGAGE, ENGAGE, OLD,
-                              PITCH_ATT, PITCH_MAX, ROLL_ATT, TARGET, BadRequest, InnerLoop,
-                              Own, levels)
+from fixgw.inner_loop import (ATTITUDE, BANK_MAX, BOUNDS, COMMAND_LOSS_S, DISENGAGE, ENGAGE,
+                              INERTIAL_V, LIMITS, OLD, OWN_ATT, PITCH_ATT, PITCH_MAX, ROLL_ATT, SIM,
+                              TARGET, BadRequest, InnerLoop, Own, levels)
 
 G_MPS2 = 9.80665
 KT_TO_MPS = 0.514444
@@ -92,7 +92,7 @@ class StandIn(InnerLoop):
     LEVEL_KT = 150.0        # the level speed at full power
 
     def __init__(self, parent, heading=0.0, alt_ft=0.0, tas_kt=110.0,
-                 caps=None, clock_t=0.0, level=None):
+                 caps=None, clock_t=0.0, level=None, mon=None):
         self.parent = parent
         self.log = parent.log
         if level is not None:
@@ -105,6 +105,7 @@ class StandIn(InnerLoop):
         self.levels = levels(",".join(self.CAPS))
         if self.levels.pitch == ATTITUDE:
             self.hand = True    # its pitch is the airplane's, engaged or not
+        self.mon = mon          # ILMON as a test plants it; None, as built
         self.t = clock_t
         self.heading, self.alt_ft, self.tas_kt = heading % 360.0, float(alt_ft), tas_kt
         self.bank = self.vs_fpm = 0.0
@@ -140,6 +141,21 @@ class StandIn(InnerLoop):
         """The vertical speed no air pressure moves: here the model's, the
         same as its VS. A test freezes the VS alone to block the static."""
         return self.vs_fpm
+
+    @property
+    def MON_WORDS(self):
+        """ILMON1 (section 9.13): a model, so a simulator's; flying attitude,
+        9.11's bounds and limits through the shared ``_bounded``, its own
+        attitude (``ILAROLL`` and ``ILAPITCH`` are its own state plus a
+        planted ``att_error``, apart from the sensors a test writes, so the
+        two can disagree), and the air-data check against the model's own
+        rate (``geo_fpm``). A test plants another declaration with ``mon``:
+        ``()`` declares nothing."""
+        if self.mon is not None:
+            return tuple(self.mon)
+        if levels(",".join(self.CAPS)).attitude:
+            return (BOUNDS, LIMITS, OWN_ATT, INERTIAL_V, SIM)
+        return (SIM,)
 
     def offer(self, caps):
         """What it offers from now on (``ILCAPS``): a test's change of
@@ -329,6 +345,7 @@ class StandIn(InnerLoop):
         w("ILAPITCH", round(self.pitch + self.att_error[1], 2))
         w("ILDATUM", round(self.datum_drift, 1))
         w("ILPEFF", round(self.effort if self.engaged else 0.0, 1))
+        w("ILMON", ",".join(self.MON_WORDS))
 
     @property
     def effort(self):

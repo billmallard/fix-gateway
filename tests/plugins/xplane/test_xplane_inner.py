@@ -111,6 +111,14 @@ class Bench:
         assert (self.r("ILPITCH"), self.r("ILROLL")) == (2.0, 10.0)
 
 
+def test_it_declares_the_bounds_limits_and_inertial_check_it_runs_and_that_it_is_a_simulator(database):
+    """ILMON1 (section 9.13): not OWNATT or OWNADC, since its attitude,
+    altimeter and VSI are the same program's as the bus's."""
+    b = Bench(database)
+    assert b.r("ILMON") == "BOUNDS,LIMITS,INERTIALV,SIM"
+    assert inner_loop.declared(b.r("ILMON")) == {"BOUNDS", "LIMITS", "INERTIALV", "SIM"}
+
+
 def test_it_offers_the_attitude_on_both_axes_and_the_targets_it_echoes(database):
     b = Bench(database)
     assert b.r("ILCAPS") == "HDG,TRK,ALT,VS,PATT,RATT"

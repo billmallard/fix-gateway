@@ -38,6 +38,10 @@ plugin's ``inner_loop: true`` role, in the tests a stand-in
   pitch servo's travel from the servo's trim position, nose up positive.
   ArduPlane's elevator output on the bench; on an aircraft, servo current or
   link strain. Never written by an inner loop that cannot sense it.
+- ``ILMON``, written by the inner loop only (ILMON1, section 9.13): what it
+  brings of its own monitoring, comma-separated words of ``MON``. The
+  guidance computer holds it against the installation's monitoring tier at
+  engage. None written is none brought.
 
 Nothing ArduPilot-specific is in this module, and a test fails if anything
 here, in the stand-in or under ``plugins/guidance/`` names one
@@ -62,7 +66,7 @@ from fixgw.request_channel import RequestChannel
 CMD_KEY = "ILCMD"
 ATT_KEYS = ("ILPCMD", "ILRCMD")     # the attitude command, pitch then bank
 STATE_KEYS = ("ILENG", "ILLAT", "ILVERT", "ILROLL", "ILPITCH", "ILCAPS",
-              "ILMSG", "ILAROLL", "ILAPITCH", "ILDATUM", "ILPEFF")
+              "ILMSG", "ILAROLL", "ILAPITCH", "ILDATUM", "ILPEFF", "ILMON")
 INNER_LOOP_KEYS = "the inner-loop keys"
 
 ENGAGE, DISENGAGE = "ENG", "DISENG"
@@ -77,6 +81,18 @@ PITCH_ATT, ROLL_ATT = "PATT", "RATT"
 CAPS = TARGETS + (PITCH_ATT, ROLL_ATT)      # ILCAPS's vocabulary, in this order
 VERBS = (ENGAGE, DISENGAGE) + TARGETS       # ILCMD's
 ATTITUDE, TARGET = "attitude", "target"     # the levels of an axis
+# Section 9.13 (ILMON1): what a provider declares about its own monitoring,
+# on ILMON, a key beside ILCAPS. BOUNDS and LIMITS: it runs 9.11's items 1
+# and 2 itself. OWNATT: its attitude is from sensors of its own, not the
+# source that writes the display's. OWNADC: its altitude and vertical speed
+# are from an air-data transducer of its own. OWNSTATIC: that transducer is
+# on a static source of its own, not the airplane's one static line.
+# INERTIALV: it checks its air data against a vertical speed no air pressure
+# moves. SIM: it is a simulator's. A provider that writes nothing on ILMON
+# brings nothing.
+BOUNDS, LIMITS, OWN_ATT, OWN_ADC, OWN_STATIC, INERTIAL_V, SIM = (
+    "BOUNDS", "LIMITS", "OWNATT", "OWNADC", "OWNSTATIC", "INERTIALV", "SIM")
+MON = (BOUNDS, LIMITS, OWN_ATT, OWN_ADC, OWN_STATIC, INERTIAL_V, SIM)    # ILMON's vocabulary
 
 BANK_MAX = 60.0         # deg: a bank limit is more than 0 and at most this;
                         # ILRCMD is within this either way
@@ -281,6 +297,13 @@ def levels(offer):
     pitch = ATTITUDE if PITCH_ATT in words else (TARGET if words & set(VERTICAL) else None)
     roll = ATTITUDE if ROLL_ATT in words else (TARGET if words & set(LATERAL) else None)
     return Levels(pitch, roll)
+
+
+def declared(text):
+    """The words of ``MON`` an ``ILMON`` text declares (section 9.13). None,
+    "" or a word outside the vocabulary declares nothing: a provider is
+    credited only with what it says in words the guidance computer knows."""
+    return frozenset(w for w in str(text or "").split(",") if w in MON)
 
 
 # --------------------------------------------------------------------------
@@ -887,6 +910,10 @@ class InnerLoop:
 
     NAME = None
     CAPS = ()
+    # ILMON1 (section 9.13): what it brings of its own monitoring, from
+    # ``MON``, written on ILMON by name in the subclass's own file. Only what
+    # is true of it as built: none declared is none credited.
+    MON_WORDS = ()
     # What the guidance computer reads off the holder of the inner-loop keys
     # (ATTLAW1), each measured on the inner loop's own airplane:
     # ``CAPTURE_LAG_S``, its lag behind a moving altitude target, s (None:

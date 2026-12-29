@@ -33,6 +33,10 @@
 #            pitch effort it is holding, for the guidance computer's
 #            out-of-trim sensing (AP TRIM, section 9.9). Never written by an
 #            inner loop that cannot sense it.
+#   Contract ILMON (tol 2000; ILMON1). The inner loop only: what it brings
+#            of its own monitoring, held by the guidance computer against
+#            the installation's monitoring tier at engage (section 9.13).
+#            Nothing written is nothing brought.
 #
 # Headings are true and altitudes are the pilot's indicated altitude on BARO
 # (section 3.1): the inner loop converts to its own datum, the guidance
@@ -177,3 +181,10 @@ items:
   units: '%'
   initial: 0.0
   tol: 1000
+
+# --- Contract (inner loop only; tol 2000; ILMON1, section 9.13) -------------
+- key: ILMON
+  description: "What the inner loop brings of its own monitoring, comma-separated from BOUNDS, LIMITS, OWNATT, OWNADC, OWNSTATIC, INERTIALV, SIM (\"\" none)"
+  type: str
+  initial: ""
+  tol: 2000

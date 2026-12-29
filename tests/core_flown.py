@@ -107,6 +107,15 @@ class CoreFlown:
     hand = True             # its pitch is the airplane's, engaged or not
     paused = False          # X-Plane paused: its clock and the model stand still
 
+    # ILMON1 (doc/flight_guidance.md 9.13): the box as built declares only
+    # SIM, and the guidance computer refuses it at attitude level (Bill,
+    # 2026-12-28: no bounds, no attitude of its own). These tests fly the
+    # core's mechanics through the guidance computer, so the declaration a
+    # conforming box would make is PLANTED on it here, never in the box.
+    # A subclass with ``PLANTED = None`` keeps the box's own
+    # (test_the_shipped_box_is_refused).
+    PLANTED = ("BOUNDS", "LIMITS", "OWNATT", "SIM")
+
     def __init__(self, parent, heading=0.0, alt_ft=0.0, tas_kt=150.0, level=None, power=1.0,
                  **params):
         self.t = 0.0
@@ -114,6 +123,8 @@ class CoreFlown:
         self.link = ModelLink(self)
         self.core = Core(dll(), **params)
         self.box = IlBox(parent, self.link, self.core, clock=lambda: self.t)
+        if self.PLANTED is not None:
+            self.box.MON_WORDS = tuple(self.PLANTED)
         self.link.poll()
 
     # The stand-in's attributes, read by the harness

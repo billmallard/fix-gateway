@@ -180,6 +180,21 @@ def test_it_reads_every_servo_function_before_it_flies(database):
     assert database.read("ILCAPS")[0] == "HDG,TRK,ALT,VS"
 
 
+def test_it_declares_its_own_attitude_and_air_data_unless_it_writes_the_displays(database):
+    """ILMON1 (section 9.13): ArduPlane's IMU and barometer are its own,
+    unless the plugin also writes them as the display's: ``ahrs`` (ROLL,
+    PITCH, ALT, VS) takes both words away, ``airspeed`` (IAS) or
+    ``pressure`` (AIRPRESS) the air data's. Never BOUNDS or LIMITS: it flies
+    targets."""
+    make(database)
+    assert database.read("ILMON")[0] == "OWNATT,OWNADC"
+    words = {}
+    for options in ({"ahrs": True}, {"airspeed": True}, {"pressure": True}, {"gps": True}):
+        words[tuple(options)] = mil.InnerLoop(Recorder(), options, clock=Clock()).MON_WORDS
+    assert words == {("ahrs",): (), ("airspeed",): ("OWNATT",), ("pressure",): ("OWNATT",),
+                     ("gps",): ("OWNATT", "OWNADC")}
+
+
 def test_until_the_datum_is_taken_ilcaps_offers_no_vertical_target(database):
     # SITLAP1 rehearsal 6: APCAPS offered AP a second after the link opened,
     # and the engage was refused for want of the altitude datum.
