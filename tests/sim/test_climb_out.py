@@ -113,21 +113,22 @@ def test_the_reference_flies_the_ca_from_the_threshold_and_the_next_leg_direct(t
 # -- the flight ---------------------------------------------------------------------
 def test_the_climb_out_climbs_to_its_altitude_then_sequences(run):
     """From 311 ft over the threshold at the profile's 700 fpm, the CA ends
-    on 3,000 ft (2,689 ft / 700 fpm = 230.5 s), and only then does GVO
-    become the TO fix."""
+    20 ft short of 3,000 ft (CALEG1: 2,669 ft / 700 fpm = 228.8 s), and only
+    then does GVO become the TO fix."""
     assert run.timeline[0]["cmd"] == "1 ACT 3"
     seq = [e for e in run.timeline if e["what"] == "sequence"]
     assert (seq[0]["from"], seq[0]["to"]) == ("", "GVO")
-    assert seq[0]["t"] == pytest.approx(230.5, abs=0.4)
+    assert seq[0]["t"] == pytest.approx(228.8, abs=0.4)
     rows = dict(run.rows)
     before, at = rows[round(seq[0]["t"] - 0.2, 3)], rows[seq[0]["t"]]
     assert (before["REFPT"], before["REFWPT"]) == ("CA", "")
-    assert before["ALT"] < 3000.0 <= at["ALT"] + 1e-6
+    assert before["ALT"] < 3000.0 - refnav.ALT_BAND_FT <= at["ALT"] + 1e-6
     assert before["VS"] == pytest.approx(700.0)
     assert (at["REFPT"], at["REFWPT"]) == ("DF", "GVO")
-    # on the runway's course until then, and level at 3,000 after it
+    # on the runway's course until then, and level at 3,000 once the last
+    # 20 ft are climbed (1.7 s at 700 fpm)
     assert max(abs(r["REFXTK"]) for t, r in run.rows if t < seq[0]["t"]) < 0.001
-    assert all(r["ALT"] == pytest.approx(3000.0) for t, r in run.rows if t > seq[0]["t"])
+    assert all(r["ALT"] == pytest.approx(3000.0) for t, r in run.rows if t > seq[0]["t"] + 2.0)
 
 
 def test_a_start_at_or_above_the_climb_altitude_is_refused(tmp_path):

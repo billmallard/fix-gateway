@@ -1,0 +1,23 @@
+name: caleg1
+description: 'CALEG1 (fix-gateway#849). An external-controller session: the air start only.
+  A private gateway flies X-Plane''s SR22 through the X-Plane inner loop, NAV on the
+  KSVH RNAV 10 missed approach (its coded altitudes raised 3,500 ft, plan.py) with the
+  CA''s altitude selected, commanded by caleg1_flight.py over netfix. Air start 0.5 nm
+  before TEMKY at 4,000 ft on the final course; terrain under the missed approach is
+  below 3,000 ft (the Brushy Mountains, west of SANFI). The route only places the air start.
+
+  '
+departure: KSVH
+destination: KSVH
+aircraft:
+  tas_kt: 120
+start:
+  fix: TEMKY
+  before_nm: 0.5
+  alt_ft: 4000
+  heading: on_course
+route:
+- waypoint: UVAXE
+- waypoint: TEMKY
+end:
+  max_s: 600
