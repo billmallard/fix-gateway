@@ -15,9 +15,9 @@ released), then:
   ap      the yoke held 10 s (AIRLAG1), let go, AP pressed: ROL and VS at
           the current rate. ALTSEL set far above, so ALT is armed and IAS
           never descends.
-  hold    IASSEL 120, IAS pressed: 45 s to settle, 30 s judged.
-  up      IASSEL 130: 30 s, then 30 s judged.
-  down    IASSEL 120: 30 s, then 30 s judged.
+  hold    IASSEL 110 (120 in f3), IAS pressed: 45 s to settle, 30 s judged.
+  up      10 kt more: 30 s, then 30 s judged.
+  down    10 kt less: 30 s, then 30 s judged.
   climb   the throttle to full, IASSEL 110: 30 s, then 60 s judged.
   disc    ALT, the throttle back, DISC.
 
@@ -44,7 +44,12 @@ from attx1_flight import Abort                          # noqa: E402
 
 THROTTLE = 0.70         # held: 140-167 KIAS through ILOOP2's steps (AER-9184)
 FULL = 1.0
-HOLD_KT, UP_KT, CLIMB_KT = 120, 130, 110
+# f3 flew 120, 130, 120: at 0.70 the SR22 levels near 127 kt, and with ALT SEL
+# above IAS never descends (by design), so 130 held level at 126. From f4 the
+# steps are 110, 120, 110, each a climb at this power.
+HOLD_KT = int(os.environ.get("ILOOP5_HOLD_KT", 110))
+UP_KT = HOLD_KT + 10
+CLIMB_KT = 110
 FIRST_SETTLE_S = 45.0
 SETTLE_S = 30.0         # the done-when: within 2 kt after 30 s
 JUDGE_S = 30.0
