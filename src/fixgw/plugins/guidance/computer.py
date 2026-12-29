@@ -49,7 +49,8 @@ The rules, each from the brief:
   inside the protection's limits less their cautions ("IAS limited to 83
   kt"); with ``ALT`` armed the rate never goes away from ``ALTSEL``, and the
   capture is VS's. Refused, or dropped to VS at the rate it last held its
-  speed at ("IAS lost: airspeed miscompare"), whenever the protection's
+  speed at, never more than the rate now ("IAS lost: airspeed
+  miscompare"), whenever the protection's
   cross-check cannot confirm the airspeed: IAS flies the pitot.
 - **The vertical-speed limits** (VSLIM1; 9.11 item 2):
   the aircraft profile's ``ap_max_descent_fpm`` and ``ap_max_climb_fpm``
@@ -1314,7 +1315,11 @@ class Guidance(Adapter):
                 # the same power that rate holds the speed, where the rate
                 # now is what the law asked of a pitot already going wrong
                 # (a blocked pitot climbing read 13 kt high in the 8 s the
-                # miscompare takes, and the rate had grown by 250 fpm).
+                # miscompare takes, and the rate had grown by 250 fpm). But
+                # never more climb or descent than the airplane has now: a
+                # held rate of the other sign, or larger, is a stale one, and
+                # +1,200 held from before a power cut stalled the airplane at
+                # idle with the protection off (Safety and Compliance, C1).
                 text = "IAS lost: {}".format(why)
                 self.log.warning("guidance: %s", text)
                 self.status["speed"].append(text)
@@ -1324,12 +1329,21 @@ class Guidance(Adapter):
                     # MISCOMPARE (APSPD) says the rest, so the protection's
                     # own line does not cover it this cycle.
                     self.spd_said = "Speed protection off: {}".format(self.spd.why)
-                self._engage_vertical(inp, now, fpm=self.ias_held_vs)
+                self._engage_vertical(inp, now, fpm=self._fallback_rate(inp))
             else:
                 self._ias_law(inp, now)
         if self.vert in ("VS", "IAS") and self.vert_shown == self.vert and self.vert_pending is None:
             self._capture(inp, now)
         self._watch_overshoot(inp, now)
+
+    def _fallback_rate(self, inp):
+        """ILOOP5: the rate VS takes at IAS lost, fpm: the rate IAS last held
+        its speed at, when it has the sign of the rate now and is no larger;
+        else the rate now (None: ``_engage_vertical``'s own)."""
+        held, vs = self.ias_held_vs, inp["VS"]
+        if held is None or vs is None or held * vs <= 0 or abs(held) > abs(vs):
+            return None
+        return held
 
     def _ias_armed(self, inp):
         """ILOOP5: in IAS, ``ALT`` is armed toward ``ALTSEL`` when it is set
@@ -1381,8 +1395,10 @@ class Guidance(Adapter):
         target = self._ias_target(inp, now)
         if abs(inp["IAS"] - target) <= IAS_HELD_KT and self.speed.apart_since is None:
             self.ias_held_vs = inp["VS"]
+        clipped = self._clipped_way(self.fd_cmd[1]) if self.fd_cmd is not None else 0
         self.ias_fpm = self.ias_hold.rate(inp["VS"], inp["IAS"], self.speed.ias_rate, target,
-                                          inp["TAS"], now, lo, hi, held=bool(self.spd_hold))
+                                          inp["TAS"], now, lo, hi, held=bool(self.spd_hold),
+                                          clipped=clipped)
 
     def _nav_laws(self, inp, now):
         """NAV with no guidance drops to ROL, wings level holding the track,

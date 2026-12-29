@@ -808,10 +808,10 @@ altitude.
 - **As built (ILOOP5, AER-9382, fix-gateway#761).** IAS is the guidance computer's own law, not
   ArduPlane's: offered only over an inner loop that flies our pitch (`PATT`) and holds an `IAS`
   target as its bound, as X-Plane's and the bench box do. The rate is FGCSPD's energy law toward
-  `IASSEL` over 10 s, with an integral for drag (`speed.Hold`), and the flight-path law (3.6.4)
+  `IASSEL` over 10 s, with an integral for the inner loop's tracking (`speed.Hold`), and the flight-path law (3.6.4)
   flies it. `IASSEL` is held inside FGCSPD's limits less their cautions, and IAS is refused, or
-  dropped to VS at the rate it last held its speed at, whenever FGCSPD's cross-check cannot
-  confirm the airspeed (9.7). With `ALT` armed the rate never goes away from `ALTSEL`; the
+  dropped to VS at the rate it last held its speed at (never more climb or descent than the
+  airplane has then), whenever FGCSPD's cross-check cannot confirm the airspeed (9.7). With `ALT` armed the rate never goes away from `ALTSEL`; the
   capture is 4.4's. Through ArduPlane it stays out: `GUIDED_CHANGE_SPEED` is TECS's own law, and
   nothing here would cross-check its pitot (`doc/plugins/guidance.md`, "IAS").
 - **FGCCI flies the failing case** (THR0a, fix-gateway#654): its inner-loop sequence holds `ALT`
@@ -1274,7 +1274,11 @@ floor, Vne less 10 kt, the three cautions and the 15 kt miscompare. Each is a se
   (`doc/evidence/aer-9089-alt-idle/`). A real airframe at an L/D of 10 slows at about 0.1 g and
   glides at a few degrees nose down; the X-Plane SR22 is where that dip should be measured. IAS (ILOOP5, 4.7) holds `IASSEL`
   inside the same limits, less the 5 kt cautions, and flies only while the cross-check below
-  confirms the airspeed.
+  confirms the airspeed. What the cross-check cannot see is lost as real speed under IAS, where
+  under VS it leaves the speed alone: an error up to the miscompare's 15 kt (15% against AOA),
+  and, without AOA, a drift of 0.1 kt/s or less, which never latches (Safety and Compliance,
+  C2 on fix-gateway#856). The independent stall warning (FHA A3) and the pilot are the layers
+  behind it; the 15 deg pitch limit is not one.
 - **The cross-check.** The ground source is `TAS` against the ground vector less a reference wind,
   not the live wind: `WINDSPD` comes from the wind triangle, which is computed from `TAS`, so the
   live wind absorbs a pitot's error and the check would always agree. The reference follows the

@@ -276,9 +276,10 @@ def test_a_blocked_pitot_in_an_ias_climb_drops_it_to_vs(database):
     """A pitot blocked with the static clear reads high in a climb: IAS on
     it alone pitches up toward a real stall. The cross-check's miscompare
     takes the mode away and says why, to VS at the rate IAS flew while on
-    its speed, which at the same power holds it. The 5 kt lost is the 8 s
-    before the miscompare holds (on the model: 99.6 kt at 12 deg, against
-    the mutant's 90.4 at its 15 deg limit)."""
+    its speed, which at the same power holds it. The 5 kt lost here is this
+    case's 8 s before the miscompare holds, not a bound: an error under the
+    miscompare's 15 kt is never caught (on the model: 99.6 kt at 12 deg,
+    against the mutant's 90.4 at its 15 deg limit)."""
     f = ias_flight(database, tas=115.0)
     lowest, highest = blocked_in_a_climb(f)
     assert f.r("APVERT") == "VS"
@@ -299,3 +300,62 @@ def test_mutant_ias_held_on_the_pitot_alone_pins_the_nose_up(database, monkeypat
     assert f.r("APVERT") == "IAS"
     assert highest >= laws.FD_PITCH_MAX_DEG - 0.1, highest
     assert lowest < 95.0, lowest
+
+
+# --------------------------------------------------------------------------
+# After review (AERO and Safety and Compliance on fix-gateway#856)
+# --------------------------------------------------------------------------
+def test_the_integral_stops_against_a_pitch_clip():
+    h = speed.Hold()
+    for i in range(400):            # 2.4 kt fast and steady, the pitch at its top
+        h.rate(500.0, 90.4, 0.0, 88.0, 90.4, 0.1 * i, -2500, 4000, clipped=1)
+    assert h.integral == 0.0
+    for i in range(400, 800):       # the other way it still integrates
+        h.rate(500.0, 87.0, 0.0, 88.0, 87.0, 0.1 * i, -2500, 4000, clipped=1)
+    assert h.integral < 0.0
+
+
+def test_a_speed_held_at_the_pitch_clamp_winds_nothing_for_a_power_cut(database):
+    """AERO's probe: IAS 88 from 105 kt at the recordings' throttle sits on
+    the 15 deg clamp a few knots fast. Wound there, the integral held 500
+    fpm, and a power cut to 0.4 took the speed 8 kt under the selection."""
+    f = ias_flight(database, tas=105.0)
+    f.set("ALTSEL", 14000)
+    f.engage()
+    press_ias(f, 88)
+    clamped = 0
+    for _ in range(600):
+        f.step()
+        clamped += f.gc.fd_cmd is not None and f.gc.fd_cmd[1] >= laws.FD_PITCH_MAX_DEG - 0.01
+    assert clamped > 100, "the pitch sat on its clamp"
+    assert laws.IAS_KI_FPM_PER_KTS * f.gc.ias_hold.integral < 50.0
+    f.il.power = 0.4
+    lowest = ias(f)
+    for _ in range(900):
+        f.step()
+        lowest = min(lowest, ias(f))
+    assert lowest >= 88.0 - HOLD_KT, lowest
+
+
+def test_a_stale_held_rate_is_never_flown_after_a_power_cut(database):
+    """Safety and Compliance's C1: IAS 105 in a climb holds 1,200 fpm; idle
+    for 60 s flies the minimum's bound at -1,100 fpm; then a 25 kt wind shift
+    with the pitot right puts the cross-check apart and IAS is lost. The
+    rate held before the cut, +1,200 at idle with the protection off, took
+    the true speed to 52.7 kt. The rate now is flown instead."""
+    f = ias_flight(database, tas=115.0)
+    f.set("ALTSEL", 14000)
+    f.engage()
+    press_ias(f, 105)
+    f.step(40.0)
+    assert f.gc.ias_held_vs > 1000
+    f.il.power = 0.0
+    f.step(60.0)
+    f.wind_kt = 25.0
+    lowest = f.il.tas_kt
+    f.until(lambda: f.r("APVERT") == "VS", 60.0, "IAS lost")
+    assert f.r("VSSEL") <= 0, "no climb commanded at idle"
+    for _ in range(600):
+        f.step()
+        lowest = min(lowest, f.il.tas_kt)
+    assert lowest >= 78.0 - 5.0, lowest

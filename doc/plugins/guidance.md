@@ -106,9 +106,13 @@ and the bench box (`ilbox`) offer it.
 - **The law** is the speed protection's (`laws.speed_rate`) toward the
   target over 10 s (`laws.IAS_TAU_S`), in `speed.Hold`: the vertical speed
   now plus V / g times the speed's rate now less the rate wanted. The
-  speed's rate damps it. An integral takes out the knot or two drag leaves
-  (5 fpm per kt s, at most 500 fpm, within 5 kt, and only while the speed
-  closes at less than half the law's rate). The rate wanted then goes to
+  speed's rate damps it. Flown as commanded it has no standing error, drag
+  included (AERO on fix-gateway#856). An integral takes out what the inner
+  loop leaves by not flying the rate commanded (5 fpm per kt s, at most 500
+  fpm, within 5 kt, and only while the speed closes at less than half the
+  law's rate). It stops against the VS limits and a clip of the pitch
+  command. Wound at the 15 deg clamp, a power cut took the speed 4.2 kt
+  under the selection; frozen there, 0.8 kt. The rate wanted then goes to
   the flight-path law (ATTLAW1) at 0.1 g, as VS's does.
 - **The limits.** The speed flown is `IASSEL` held inside the protection's
   minimum plus 5 kt and its maximum less 5 kt, so IAS never flies in a
@@ -132,8 +136,21 @@ and the bench box (`ilbox`) offer it.
   Dropped, it says "IAS lost: airspeed miscompare" and goes to `VS` at the
   rate IAS flew while last within 2 kt of its speed with the sources
   agreeing, which at the same power holds that speed, with `VSSEL` set to
-  it. On the model's blocked pitot that kept 99.6 kt at 12 deg of pitch,
-  against the mutant's 90.4 kt at 15 deg.
+  it, but never at more climb or descent than the airplane has now: a held
+  rate of the other sign or larger is stale, and the rate now is flown. On
+  the model's blocked pitot the held rate kept 99.6 kt at 12 deg of pitch,
+  against the mutant's 90.4 kt at 15 deg. After a power cut to idle, the
+  rate held before it (+1,200 fpm) stalled the airplane at 52.7 kt with
+  the protection off; the rate now (-1,100) kept 78.0 kt.
+  **What the cross-check cannot catch is lost as real speed under IAS**
+  (Safety and Compliance on fix-gateway#856, C2): an error up to the
+  miscompare's threshold (15 kt against the ground vector, 15% against
+  AOA) is never seen, and without AOA a drift of 0.1 kt/s or less never
+  latches, because the reference wind follows it. Under VS such an error
+  leaves the speed alone; under IAS every knot of it is a knot of true
+  speed lost. The last layers are the independent stall warning (FHA A3)
+  and the pilot. The 15 deg pitch limit is not one: a stale rate reached
+  it at idle at 52.7 kt in review.
 - **Not judged by a mistrack row.** Section 7.2 has no IAS row yet: the
   monitors judge the attitude (9.11 item 4), the envelope and the limits.
 

@@ -566,7 +566,7 @@ SPEED_BANK_MAX_DEG = 60.0   # n is taken at no more bank than this
 # 25.1329-1C CHG 2 para 64e (p. 47): the mode should "acquire and maintain a
 # selected airspeed". Proposals for AERO's review.
 IAS_TAU_S = SPEED_TAU_S     # the speed error is taken out over this
-IAS_KI_FPM_PER_KTS = 5.0    # the integral: fpm per kt of error per second
+IAS_KI_FPM_PER_KTS = 5.0    # the integral, for the inner loop's tracking: fpm per kt s
 IAS_KI_MAX_FPM = 500.0      # and the most it adds either way
 IAS_KI_BAND_KT = 5.0        # it integrates only this close to the target,
 IAS_KI_CLOSING = 0.5        # and closing at less than this of the law's rate

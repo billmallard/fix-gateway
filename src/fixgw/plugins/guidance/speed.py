@@ -277,29 +277,34 @@ class Hold:
     in it, so it is damped: a rate taken from the speed error alone swings
     undamped against the airplane's own trade of speed for height.
 
-    Drag grows with speed, which the energy balance leaves out, so the law
-    alone holds a knot or two off. An integral of the error, only within
+    Flown as commanded, the law has no standing error: drag is inside the
+    excess power it measures (AERO on fix-gateway#856). A standing error
+    comes from the inner loop not flying the rate commanded: the path law's
+    tracking, servo authority. An integral of the error, only within
     ``laws.IAS_KI_BAND_KT`` of the target and at most ``laws.IAS_KI_MAX_FPM``,
-    takes it out. It integrates only while the speed closes on the target at
-    less than ``laws.IAS_KI_CLOSING`` of the rate the law asks (the error
+    takes that out. It integrates only while the speed closes on the target
+    at less than ``laws.IAS_KI_CLOSING`` of the rate the law asks (the error
     over ``laws.IAS_TAU_S``): a standing error, not one the law is already
     taking out. Wound on the way in, it took a power-up climb 1.9 kt past
     the target. It stops in the direction that drives further into a bound
-    (``lo``, ``hi``) or while ``held`` (a speed bound flown), and stays free
-    the other way."""
+    (``lo``, ``hi``) or into a clip of the pitch command (``clipped``, +1 at
+    the top, -1 at the bottom), or while ``held`` (a speed bound flown), and
+    stays free the other way. Wound at the 15 deg clamp it held 500 fpm, and
+    a power cut then took the speed 8 kt under the selection (AERO)."""
 
     def __init__(self):
         self.integral = 0.0         # kt s
         self.at = None
 
-    def rate(self, vs_fpm, ias_kt, ias_rate_kts, target_kt, tas_kt, now, lo, hi, held=False):
+    def rate(self, vs_fpm, ias_kt, ias_rate_kts, target_kt, tas_kt, now, lo, hi, held=False,
+             clipped=0):
         """The rate wanted now, fpm, inside ``lo`` to ``hi``."""
         dt = 0.0 if self.at is None else max(0.0, now - self.at)
         self.at = now
         err = ias_kt - target_kt
         base = laws.speed_rate(vs_fpm, ias_kt, ias_rate_kts, target_kt, tas_kt, laws.IAS_TAU_S)
         out = base + laws.IAS_KI_FPM_PER_KTS * self.integral
-        into = (out >= hi and err > 0) or (out <= lo and err < 0)
+        into = ((out >= hi or clipped > 0) and err > 0) or ((out <= lo or clipped < 0) and err < 0)
         closing = -ias_rate_kts if err > 0 else ias_rate_kts
         standing = closing < laws.IAS_KI_CLOSING * abs(err) / laws.IAS_TAU_S
         if dt > 0 and abs(err) < laws.IAS_KI_BAND_KT and standing and not held and not into:

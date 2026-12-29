@@ -19,6 +19,8 @@ released), then:
   up      10 kt more: 30 s, then 30 s judged.
   down    10 kt less: 30 s, then 30 s judged.
   climb   the throttle to full, IASSEL 110: 30 s, then 60 s judged.
+  cut     the throttle back to 0.60, still IAS 110: 60 s, its lowest
+          speed recorded (AERO's case (a), from f5).
   disc    ALT, the throttle back, DISC.
 
 "Judged" is the most X-Plane's indicated airspeed is off IASSEL over the
@@ -54,6 +56,8 @@ FIRST_SETTLE_S = 45.0
 SETTLE_S = 30.0         # the done-when: within 2 kt after 30 s
 JUDGE_S = 30.0
 CLIMB_JUDGE_S = 60.0
+CUT = 0.60              # AERO's case (a): the throttle after the climb
+CUT_S = 60.0
 ABOVE_FT = 6000         # ALTSEL this far above the start: armed, never reached
 IAS_LOW = 95.0          # the bench's guard is 78 KIAS: give up before it
 
@@ -132,6 +136,8 @@ class IasFlight(vslim1_flight.LimitFlight):
                     settle_worst_kt=round(max(abs(r["ias"] - kt) for r in rows if not r["judged"]), 2),
                     vs_min=min(r["vs"] for r in judged), vs_max=max(r["vs"] for r in judged),
                     pitch_max=max(r["pitch"] for r in judged),
+                    ias_min=min(r["ias"] for r in judged),
+                    pitch_at_clamp_s=round(0.2 * sum(r["pitch"] >= 14.9 for r in rows), 1),
                     alt_from=rows[0]["alt"], alt_to=rows[-1]["alt"],
                     thr=sorted({r["thr"] for r in judged}),
                     all_coupled=all(r["coupled"] for r in judged),
@@ -159,6 +165,11 @@ class IasFlight(vslim1_flight.LimitFlight):
             self.fly("down", HOLD_KT, SETTLE_S, JUDGE_S)
             self.thr = FULL
             self.fly("climb", CLIMB_KT, SETTLE_S, CLIMB_JUDGE_S)
+            # AERO on fix-gateway#856, case (a): the power back after the
+            # climb, still in IAS with ALT armed: an integral wound in the
+            # climb would take the speed under the selection here.
+            self.thr = CUT
+            self.fly("cut", CLIMB_KT, 0.0, CUT_S)
             self.tag("alt")
             self.press("ALT")
             self.wait(lambda: self.bus.get("APVERT") == "ALT", 5.0, "ALT taken")
