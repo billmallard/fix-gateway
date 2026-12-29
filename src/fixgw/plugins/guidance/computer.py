@@ -991,8 +991,9 @@ class Guidance(Adapter):
             self._say(text, now)
 
     def _contract_refusal(self, il):
-        """ILMON1 (section 9.13; Bill, 2026-12-28, on AER-9300): the text an
-        ``AP`` or ``LVL`` is refused with, or "". On an axis flown at
+        """ILMON1 (section 9.13; Bill, 2026-12-28, on AER-9300): why an
+        ``AP`` or ``LVL`` is refused, in the pilot's words, said after "AP
+        refused: " (AER-9326), or "". On an axis flown at
         attitude level a provider must declare 9.11's bounds and limits
         (``BOUNDS``, ``LIMITS``), and its own attitude (``OWNATT``): with
         neither, nothing stands between a wrong law, or a display AHRS that
@@ -1008,9 +1009,10 @@ class Guidance(Adapter):
         lacks = [name for word, name in ((inner_loop.BOUNDS, "bounds"),
                                          (inner_loop.LIMITS, "limits")) if word not in words]
         if lacks:
-            return "Inner loop has no " + " or ".join(lacks)
+            self.log.warning("guidance: the inner loop declares no %s", " or ".join(lacks))
+            return tiers.NO_LIMITS
         if inner_loop.OWN_ATT not in words:
-            return "Monitor not independent: inner loop attitude not its own"
+            return tiers.NO_ATTITUDE
         return ""
 
     def _sim_inner(self):
@@ -1074,7 +1076,7 @@ class Guidance(Adapter):
         if why:
             self.levels = None
             self.log.warning("guidance: %s refused: %s", request, why)
-            self._say(why, now)
+            self._say("{} refused: {}".format(request, why), now)
             return
         self._acknowledge("cleared by a new engage")
         if self._sim_inner():
@@ -1754,7 +1756,7 @@ class Guidance(Adapter):
                     self._send(inner_loop.DISENGAGE)
                     self._stop()
                     self.levels = None
-                    self._say(why, now)
+                    self._say("{} refused: {}".format(what, why), now)
                     return
                 self.log.info("guidance: %s: engaged", self.engaging.what)
                 self.engaging = None

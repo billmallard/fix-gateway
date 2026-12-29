@@ -77,39 +77,40 @@ def refused(database, standin, tier=None, verb="AP"):
 # --------------------------------------------------------------------------
 def test_an_undeclared_provider_at_attitude_level_is_refused(database):
     """On dev it engaged, with nothing said."""
-    assert refused(database, Undeclared) == "Inner loop has no bounds or limits"
+    assert refused(database, Undeclared) == "AP refused: servo controller has no limits of its own"
 
 
 def test_the_same_is_refused_on_lvl(database):
-    assert refused(database, Undeclared, verb="LVL") == "Inner loop has no bounds or limits"
+    assert refused(database, Undeclared, verb="LVL") == (
+        "LVL refused: servo controller has no limits of its own")
 
 
 def test_a_provider_missing_one_word_is_refused_for_that_word(database):
     class NoLimits(AttitudeFlown):
         MON_WORDS = ("BOUNDS", "OWNATT")
-    assert refused(database, NoLimits) == "Inner loop has no limits"
+    assert refused(database, NoLimits) == "AP refused: servo controller has no limits of its own"
 
 
 def test_a_provider_on_the_displays_attitude_is_refused_as_not_independent(database):
     assert refused(database, BoundsOnly) == (
-        "Monitor not independent: inner loop attitude not its own")
+        "AP refused: servo controller has no attitude sensor of its own")
 
 
 def test_the_sim_tier_does_not_exempt_a_provider_that_is_not_a_simulator(database):
     """The config's tier line is no exemption: one line would switch the
     refusal off on an airplane."""
-    assert refused(database, Undeclared, tier="sim") == "Inner loop has no bounds or limits"
+    assert refused(database, Undeclared, tier="sim") == "AP refused: servo controller has no limits of its own"
 
 
 def test_nor_one_on_the_displays_attitude(database):
     assert refused(database, BoundsOnly, tier="sim") == (
-        "Monitor not independent: inner loop attitude not its own")
+        "AP refused: servo controller has no attitude sensor of its own")
 
 
 def test_a_simulators_provider_is_exempt_and_said(database):
     f = engaged(database, SimNoBounds)
     assert f.r("APENG") is True
-    assert f.r("APMSG") == "Soft IFR not met: inner loop has no bounds or limits"
+    assert f.r("APMSG") == "AP on: servo controller has no limits of its own"
 
 
 def test_an_offer_that_gains_attitude_while_engaging_is_refused(database):
@@ -124,7 +125,7 @@ def test_an_offer_that_gains_attitude_while_engaging_is_refused(database):
     f.step(3.0)
     assert not (f.r("APENG") and f.gc.levels is not None and f.gc.levels.attitude)
     assert f.r("APENG") is False
-    assert f.r("APMSG") == "Inner loop has no bounds or limits"
+    assert f.r("APMSG") == "AP refused: servo controller has no limits of its own"
 
 
 def test_a_refused_engage_can_be_followed_by_a_good_one(database):
@@ -134,7 +135,7 @@ def test_a_refused_engage_can_be_followed_by_a_good_one(database):
     f.press("AP")
     f.step(1.0)
     assert f.r("APENG") is False
-    assert f.r("APMSG") == "Inner loop has no bounds or limits"
+    assert f.r("APMSG") == "AP refused: servo controller has no limits of its own"
     f.il.mon = None                 # as built
     f.step(0.5)
     f.engage()
@@ -161,19 +162,19 @@ def test_soft_ifr_asks_nothing_of_a_provider_that_flies_targets(database):
 def test_hard_ifr_says_the_second_lane_first_and_what_the_provider_does_not_bring(database):
     f = engaged(database, AttitudeFlown, tier="hard_ifr")
     assert f.r("APENG") is True
-    assert f.r("APMSG") == "Hard IFR not met: no second lane, own air data"
+    assert f.r("APMSG") == "AP on, not Hard IFR equipped: no backup computer, own air data"
 
 
 def test_hard_ifr_with_everything_declared_is_short_only_of_the_lane(database):
     f = engaged(database, OwnSensors, tier="hard_ifr")
-    assert f.r("APMSG") == "Hard IFR not met: no second lane"
+    assert f.r("APMSG") == "AP on, not Hard IFR equipped: no backup computer"
 
 
 def test_a_long_shortfall_fits_apmsg():
     msg = tiers.message(tiers.HARD_IFR, frozenset(), ATT)
-    assert msg == "Hard IFR not met: no second lane, bounds, limits, +3"
+    assert msg == "AP on, not Hard IFR equipped: no backup computer, +4"
     assert len(msg) <= 64
-    assert "own attitude, own air data, inertial check" in tiers.status(
+    assert "own attitude sensor, own air data, air data cross-check" in tiers.status(
         tiers.HARD_IFR, frozenset(), ATT)
 
 
@@ -188,12 +189,12 @@ def test_the_sim_tier_says_a_target_level_provider_that_is_not_a_simulator(datab
         MON_WORDS = ("OWNATT",)
     f = engaged(database, AircraftTargets, tier="sim")
     assert f.r("APENG") is True
-    assert f.r("APMSG") == "Sim tier: inner loop is not a simulator's"
+    assert f.r("APMSG") == "AP on: config says simulator, servo controller is real"
 
 
 def test_soft_ifr_names_what_the_inner_loop_lacks():
-    assert tiers.message(tiers.SOFT_IFR, {"LIMITS"}, ATT) == "Soft IFR not met: inner loop has no bounds"
-    assert tiers.message(tiers.SOFT_IFR, {"BOUNDS"}, ATT) == "Soft IFR not met: inner loop has no limits"
+    assert tiers.message(tiers.SOFT_IFR, {"LIMITS"}, ATT) == "AP on: servo controller has no limits of its own"
+    assert tiers.message(tiers.SOFT_IFR, {"BOUNDS"}, ATT) == "AP on: servo controller has no limits of its own"
 
 
 def test_the_tier_is_read_once_and_a_wrong_one_stops_the_start():

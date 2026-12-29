@@ -1870,8 +1870,13 @@ computer picks the levels and holds `ILMON` against them before it sends `ENG`
 
 | On an axis flown at attitude level, a provider that | Is | `APMSG` |
 |---|---|---|
-| declares no `BOUNDS` or no `LIMITS` | refused | "Inner loop has no bounds or limits" (or the one it lacks) |
-| declares both, but no `OWNATT` | refused: 7.2's refusal, extended | "Monitor not independent: inner loop attitude not its own" |
+| declares no `BOUNDS` or no `LIMITS` | refused | "AP refused: servo controller has no limits of its own" (which is missing is logged) |
+| declares both, but no `OWNATT` | refused: 7.2's refusal, extended | "AP refused: servo controller has no attitude sensor of its own" |
+
+"LVL refused: ..." for a press of `LVL`. **The words are the pilot's, not the design's** (Bill,
+2026-12-29, AER-9326, after his plain-words ruling of 2026-12-28 for GOMISS1 and NOPT2): the message
+line names the box as the pilot knows it, the servo controller, says what is missing and what it
+means, and carries no "inner loop", "lane", "tier" or "bounds".
 
 - **Why the first.** 9.11 makes the bounds and limits requirements on every attitude-level provider,
   because at that level nothing else stands between a wrong law and the surface. Measured (below), a
@@ -1909,9 +1914,9 @@ logged and on the plugin status, not said:
 
 | Tier, and what is short | `APMSG`, once at the engage |
 |---|---|
-| Soft IFR: a simulator's provider at attitude level with no bounds or limits (the only one not refused) | "Soft IFR not met: inner loop has no bounds or limits" (or the one it lacks) |
-| Hard IFR, today (no lane key) | "Hard IFR not met: no second lane", then what the provider lacks, "+N" past 64 characters |
-| Sim: a provider that does not declare `SIM` | "Sim tier: inner loop is not a simulator's" |
+| Soft IFR: a simulator's provider at attitude level with no bounds or limits (the only one not refused) | "AP on: servo controller has no limits of its own" |
+| Hard IFR, today (no lane key) | "AP on, not Hard IFR equipped: no backup computer", then what the provider lacks ("servo limits", "own attitude sensor", "own air data", "air data cross-check"), "+N" past 64 characters |
+| Sim: a provider that does not declare `SIM` | "AP on: config says simulator, servo controller is real" |
 | any tier met | nothing |
 
 The plugin status carries the full line ("Monitoring tier": the tier, met or what is short, what was

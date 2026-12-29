@@ -65,7 +65,7 @@ def test_the_shipped_box_is_refused(shipped):
     f.press("AP")
     f.step(2.0)
     assert f.r("APENG") is False
-    assert f.r("APMSG") == "Inner loop has no bounds or limits"
+    assert f.r("APMSG") == "AP refused: servo controller has no limits of its own"
     assert f.il.box.engaged is False
 
 

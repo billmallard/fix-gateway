@@ -13,14 +13,16 @@ no protection: the guidance computer runs the same monitors in every tier.
 
 At engage the guidance computer holds what the inner loop declares on
 ``ILMON`` (``fixgw.inner_loop.MON``) against the tier and says what is short,
-once, on ``APMSG`` ("engage and say so", Bill's default, 2026-12-28). A
+once, on ``APMSG`` ("engage and say so", Bill's default, 2026-12-28), in
+the pilot's words: the servo controller, a backup computer, its limits; no
+"inner loop", "lane" or "tier" on the message line (Bill, 2026-12-29). A
 provider that declares nothing brings nothing. Two cases are refused instead,
 in ``Guidance._contract_refusal`` and not here (Bill, 2026-12-28, AER-9300):
 an attitude-level axis on a provider without bounds and limits, or without an
 attitude of its own, unless the provider is a simulator's.
 
 - **Sim**: nothing is asked. A provider that does not declare ``SIM`` is
-  said ("Sim tier: inner loop is not a simulator's").
+  said ("AP on: config says simulator, servo controller is real").
 - **Soft IFR**: on an axis flown at attitude level, 9.11's bounds and limits
   (``BOUNDS``, ``LIMITS``). Its own attitude, air data and inertial check
   are recommended: logged and on the status, not said.
@@ -39,11 +41,16 @@ LANE = "LANE"           # not an ILMON word: the installation's, not the provide
 
 # What the pilot reads for each, in the order said: the lane first, since
 # no Hard IFR installation has one yet.
-SAID = ((LANE, "second lane"), (BOUNDS, "bounds"), (LIMITS, "limits"),
-        (OWN_ATT, "own attitude"), (OWN_ADC, "own air data"),
-        (INERTIAL_V, "inertial check"), (OWN_STATIC, "own static"))
+# The pilot's words (Bill, 2026-12-29, AER-9326: plain words, no
+# architecture names on the message line): the box is the servo controller,
+# the second lane a backup computer, BOUNDS and LIMITS together its limits.
+SAID = ((LANE, "backup computer"), (BOUNDS, "servo limits"), (LIMITS, "servo limits"),
+        (OWN_ATT, "own attitude sensor"), (OWN_ADC, "own air data"),
+        (INERTIAL_V, "air data cross-check"), (OWN_STATIC, "own static port"))
 MSG_MAX = 64            # APMSG's
-NOT_SIM = "Sim tier: inner loop is not a simulator's"
+NO_LIMITS = "servo controller has no limits of its own"
+NO_ATTITUDE = "servo controller has no attitude sensor of its own"
+NOT_SIM = "AP on: config says simulator, servo controller is real"
 
 
 def tier(config_value):
@@ -87,35 +94,43 @@ def message(name, words, levels):
     missing = short(name, words, levels)[0]
     if not missing:
         return ""
-    said = dict(SAID)
     if name == SOFT_IFR:
-        # Only BOUNDS and LIMITS are asked: say whose they are (Product,
-        # AER-9312), since a pilot reads "no bounds" as the guidance
-        # computer's.
-        return "Soft IFR not met: inner loop has no " + " or ".join(said[w] for w in missing)
-    head = "%s not met: no " % NAMES[name]
-    for n in range(len(missing), 0, -1):
-        text = head + ", ".join(said[w] for w in missing[:n])
-        if n < len(missing):
-            text += ", +%d" % (len(missing) - n)
+        # Only BOUNDS and LIMITS are asked, and only a simulator's box gets
+        # here without them: the others are refused (computer.py).
+        return "AP on: " + NO_LIMITS
+    labels = _labels(missing)
+    head = "AP on, not Hard IFR equipped: no "
+    for n in range(len(labels), 0, -1):
+        text = head + ", ".join(labels[:n])
+        if n < len(labels):
+            text += ", +%d" % (len(labels) - n)
         if len(text) <= MSG_MAX:
             return text
-    return (head + "%d items" % len(missing))[:MSG_MAX]
+    return (head + "%d items" % len(labels))[:MSG_MAX]
+
+
+def _labels(words):
+    """The pilot's words for ``words``, in order, each once (BOUNDS and
+    LIMITS are both "servo limits")."""
+    said, out = dict(SAID), []
+    for w in words:
+        if said[w] not in out:
+            out.append(said[w])
+    return out
 
 
 def status(name, words, levels):
     """The status line: the tier, met or what is short, and what the
     provider declared."""
     missing, recommended = short(name, words, levels)
-    said = dict(SAID)
     if name == SIM_TIER:
-        verdict = "met" if SIM in words else "inner loop is not a simulator's"
+        verdict = "met" if SIM in words else "the servo controller is not a simulator's"
     elif missing:
-        verdict = "not met: no " + ", ".join(said[w] for w in missing)
+        verdict = "not met: no " + ", ".join(_labels(missing))
     else:
         verdict = "met"
     text = "%s: %s; declared %s" % (NAMES[name], verdict,
                                   ",".join(sorted(words)) or "nothing")
     if recommended and name != SIM_TIER:
-        text += "; recommended, not brought: " + ", ".join(said[w] for w in recommended)
+        text += "; recommended, not brought: " + ", ".join(_labels(recommended))
     return text
