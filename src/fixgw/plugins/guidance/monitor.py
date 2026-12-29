@@ -597,10 +597,16 @@ class AirData:
       That is 0.03 to 0.06 g in a takeoff's climb-out or a go-around (2 m/s/s
       at 11 deg of pitch: AIRLAG1), past the bias allowed, so where the
       longitudinal accelerometer ``along`` (``ALONG``: forward, ``sin(pitch)``
-      at rest) is given the vertical acceleration is taken whole,
-      ``g (along sin(pitch) + n cos(pitch) cos(bank) - 1)``; with ``along``
-      at ``sin(pitch)`` the two forms are the same. With neither reference,
-      no check (``check`` says so with None and ``source`` None).
+      at rest) is given the vertical acceleration is taken with the ball
+      centred, ``g (along sin(pitch) + n cos(pitch) cos(bank) - 1)``; with
+      ``along`` at ``sin(pitch)`` the two forms are the same. Both leave out
+      the lateral term, ``ALAT sin(bank) cos(pitch)``: in a steady straight
+      slip they read ``-g sin(bank)**2 cos(pitch)**2`` that is not there, and
+      a slip held 12 deg wing low or more trips the check with true air data
+      (Safety and Compliance on #857; dev the same). ALAT is not taken until
+      its writers agree on what it is (stratux writes a slip proxy). With
+      neither reference, no check (``check`` says so with None and
+      ``source`` None).
     - **The reference starts on the indicator's own reading** (AIRLAG1).
       Started on the flight path with no rate, it read an indicator still
       catching up as a disagreement: X-Plane's VSI 680 fpm off the path

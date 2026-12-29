@@ -712,8 +712,9 @@ def test_a_takeoff_and_a_go_around_on_anorm_and_along_are_not_air_data_lost(lag)
     left out: ``sin(pitch)`` times it, 0.03 to 0.06 g in a climb-out or a
     go-around against the 0.02 g allowed, and with a 3 s VSI each takeoff
     here tripped from a start on the roll. With ``ALONG`` the vertical
-    acceleration is whole, and from a start each 0.5 s none trip with the
-    VSI 1 to 3 s behind."""
+    acceleration is taken with the ball centred (the phases are wings
+    level), and from a start each 0.5 s none trip with the VSI 1 to 3 s
+    behind."""
     from fixgw.plugins.guidance.monitor import AirData
     phases = [airlag.takeoff(**kw) for kw in TAKEOFFS.values()]
     phases += [airlag.go_around(**kw) for kw in GO_AROUNDS.values()]

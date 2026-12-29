@@ -56,7 +56,10 @@ output of `PYTHONPATH=src:. python3 doc/evidence/airlag1/sweep_phases.py [--alon
 - **The trips left on `ANORM` alone in a takeoff or a go-around** come from starts on the roll or
   before the go-around as well as in the transient. The reference leaves out `sin(pitch)` times
   the acceleration along the body, 0.03 to 0.06 g here, against the 0.02 g of bias allowed. With
-  `ALONG` the vertical acceleration is taken whole, and none trip at any VSI lag from 1 to 3 s.
+  `ALONG` the vertical acceleration is taken with the ball centred, and none trip at any VSI lag
+  from 1 to 3 s. The lateral term, `ALAT sin(bank) cos(pitch)`, is still left out: a straight
+  slip held 12 deg wing low or more trips the check with true air data, on dev as here (Safety
+  and Compliance's probe on #857).
   Through the guidance computer with the flight director alone and a 3 s VSI
   (`test_fd_alone_keeps_its_bars_through_a_takeoff_and_a_go_around`), the bars stay with `ALONG`
   written. With it left out, the takeoff lost them at 34.1 s and the go-around at 12.0 s.
