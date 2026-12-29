@@ -120,7 +120,10 @@ and the bench box (`ilbox`) offer it.
   `ALTSEL`: at too little power for the climb the speed falls to the
   protection's minimum, which may then descend. The capture is VS's, from
   the rate the airplane has when it starts. With no `ALTSEL` ahead IAS
-  trades height either way.
+  trades height either way. So with `ALTSEL` above, a step up toward the
+  level speed comes from the power's excess alone: 110 to 120 kt took
+  about 40 s on X-Plane's SR22 at a 0.70 throttle, and a speed past the
+  level speed is not reached (`doc/evidence/iloop5/`).
 - **Only on a confirmed airspeed.** IAS flies the pitot, and a blocked one
   reads high in a climb: held on it alone the law pitches to its 15 deg
   limit and stays there (`tests/plugins/guidance/test_ias.py`, the mutant).
