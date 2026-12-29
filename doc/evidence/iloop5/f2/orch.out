@@ -1,0 +1,63 @@
+86c465fcd4e846b0e7413442688127a55e1ddccc
+2026-12-29T16:51:34Z submit: {
+ "id": "d67ac64f8b51",
+ "position": 4,
+ "blocked_now": null
+}
+2026-12-29T16:51:35Z session d67ac64f8b51
+4276c912c119
+db3edcd05f67
+beb04b49cdb2
+d67ac64f8b51
+2026-12-29T17:22:07Z holding
+2026-12-29T17:22:08Z another private gateway is up: waiting (3686315 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:22:20Z another private gateway is up: waiting (3686428 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:22:32Z another private gateway is up: waiting (3686596 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:22:44Z another private gateway is up: waiting (3686713 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:22:55Z another private gateway is up: waiting (3686900 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:23:06Z another private gateway is up: waiting (3687067 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:23:18Z another private gateway is up: waiting (3687184 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:23:29Z another private gateway is up: waiting (3687298 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:23:41Z another private gateway is up: waiting (3687462 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:23:52Z another private gateway is up: waiting (3687652 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:24:04Z another private gateway is up: waiting (3687772 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:24:15Z another private gateway is up: waiting (3687936 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:24:27Z another private gateway is up: waiting (3688053 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:24:38Z another private gateway is up: waiting (3688217 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:24:50Z another private gateway is up: waiting (3688348 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:25:01Z another private gateway is up: waiting (3688531 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:25:12Z another private gateway is up: waiting (3688700 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:25:23Z another private gateway is up: waiting (3688813 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:25:34Z another private gateway is up: waiting (3688926 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:25:46Z another private gateway is up: waiting (3689093 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:25:56Z another private gateway is up: waiting (3689267 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:26:08Z another private gateway is up: waiting (3689392 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:26:19Z another private gateway is up: waiting (3689558 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:26:29Z another private gateway is up: waiting (3689671 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:26:40Z another private gateway is up: waiting (3689839 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:26:51Z another private gateway is up: waiting (3689966 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:27:02Z another private gateway is up: waiting (3690146 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:27:13Z another private gateway is up: waiting (3690311 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:27:24Z another private gateway is up: waiting (3690424 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:27:35Z another private gateway is up: waiting (3690537 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:27:46Z another private gateway is up: waiting (3690704 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:27:57Z another private gateway is up: waiting (3690882 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:28:08Z another private gateway is up: waiting (3691002 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:28:19Z another private gateway is up: waiting (3691166 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:28:29Z another private gateway is up: waiting (3691279 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:28:40Z another private gateway is up: waiting (3691396 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:28:51Z another private gateway is up: waiting (3691574 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:29:02Z another private gateway is up: waiting (3691754 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:29:13Z another private gateway is up: waiting (3691867 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:29:24Z another private gateway is up: waiting (3692032 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:29:35Z another private gateway is up: waiting (3692145 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:29:46Z another private gateway is up: waiting (3692312 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:29:57Z another private gateway is up: waiting (3692490 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:30:08Z another private gateway is up: waiting (3692615 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:30:20Z another private gateway is up: waiting (3692779 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:30:30Z another private gateway is up: waiting (3692893 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:30:41Z another private gateway is up: waiting (3693010 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:30:53Z another private gateway is up: waiting (3693192 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:31:04Z another private gateway is up: waiting (3693368 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:31:15Z another private gateway is up: waiting (3693482 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)
+2026-12-29T17:31:26Z another private gateway is up: waiting (3693648 bash -c pgrep -af 'import fixgw.server as s' | cut -c1-120)

@@ -76,10 +76,10 @@ done
 # during the flight clears X-Plane's flight director override as its
 # xplane_inner closes, and the coupled flight drops ("Inner loop disengaged").
 n=0
-while $BL "pgrep -f 'import fixgw.server as s' >/dev/null"; do
+while $BL "pgrep -f '[i]mport fixgw.server as s' >/dev/null"; do
   n=$((n+1))
   [ $n -gt 60 ] && { say "another private gateway still up after 600 s"; cancel; exit 1; }
-  say "another private gateway is up: waiting ($($BL "pgrep -af 'import fixgw.server as s' | cut -c1-120"))"
+  say "another private gateway is up: waiting ($($BL "pgrep -af '[i]mport fixgw.server as s' | cut -c1-120"))"
   sleep 10
 done
 
