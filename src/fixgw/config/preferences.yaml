@@ -134,3 +134,12 @@ enabled:
 # roll_rate_dps in connections/guidance.yaml or connections/flightplan.yaml
 # overrides it for that plugin, logged at startup when it differs from this.
 # roll_rate_dps: 5
+
+# The autopilot's vertical-speed limits, fpm, positive magnitudes (VSLIM2b):
+# the guidance computer holds what it selects and sends inside them, and the
+# inner loop refuses a VS target past them. pyefis-data config-pull writes
+# them into preferences.yaml.custom from the aircraft profile. Each unset,
+# not a number or outside its range is the default shown, logged at
+# startup, so neither is ever wider than these.
+# ap_max_descent_fpm: 2500   # 2000 to 2500
+# ap_max_climb_fpm: 4000     # 500 to 4000
