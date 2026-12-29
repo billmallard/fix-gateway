@@ -359,3 +359,77 @@ def test_a_stale_held_rate_is_never_flown_after_a_power_cut(database):
         f.step()
         lowest = min(lowest, f.il.tas_kt)
     assert lowest >= 78.0 - 5.0, lowest
+
+
+# --------------------------------------------------------------------------
+# The power cue (AERO's option (2) on fix-gateway#856)
+# --------------------------------------------------------------------------
+def cue_said(f):
+    return [t for t in f.gc.status["speed"] if t.startswith("IAS: ")]
+
+
+def test_power_back_in_a_climb_holds_level_and_says_add_power(database):
+    """f5's case on the model: IAS 110 climbing, then too little power to
+    climb at 110 with ALT SEL above. IAS holds the altitude, the speed goes,
+    and "IAS: add power" is said once, well before the protection's band."""
+    f = ias_flight(database, power=0.4, tas=110.0)
+    f.set("ALTSEL", 14000)
+    f.engage()
+    press_ias(f, 110)
+    f.step(40.0)
+    assert cue_said(f) == []
+    f.il.power = 0.25
+    f.until(lambda: cue_said(f), 120.0, "the cue")
+    assert f.r("APMSG") == "IAS: add power"
+    assert ias(f) > 78.0 + 5.0 + 5.0, "said before the protection's band"
+    assert 110.0 - ias(f) >= laws.IAS_SHORT_KT
+    f.step(60.0)
+    assert cue_said(f) == ["IAS: add power"], "once"
+    f.il.power = 0.4
+    f.until(lambda: abs(ias(f) - 110.0) <= 2.0, 180.0, "back on speed")
+    f.step(0.5)
+    assert f.gc.ias_cue is None
+
+
+def test_an_ordinary_level_acceleration_says_nothing(database):
+    """110 to 120 at a power that levels near 125 kt: the ALT SEL rule holds
+    the rate while the speed gains at the power's excess, closing faster
+    than the cue's 0.1 kt/s: no cue."""
+    f = ias_flight(database, power=0.35, tas=110.0)
+    f.set("ALTSEL", 14000)
+    f.engage()
+    press_ias(f, 110)
+    f.step(40.0)
+    f.set("IASSEL", 120)
+    f.step(120.0)
+    assert cue_said(f) == []
+    assert abs(ias(f) - 120.0) <= 2.0
+
+
+def test_cruise_power_with_alt_sel_below_says_reduce_power(database):
+    """AERO's case (c): cruise power, ALT SEL below, IAS 120. IAS holds the
+    altitude rather than climb away, the speed runs up, and "IAS: reduce
+    power" is said once; the protection's maximum still bounds it."""
+    f = ias_flight(database, tas=120.0)
+    f.set("ALTSEL", 3000)
+    f.engage()
+    press_ias(f, 120)
+    f.until(lambda: cue_said(f), 120.0, "the cue")
+    assert cue_said(f) == ["IAS: reduce power"]
+    assert ias(f) - 120.0 >= laws.IAS_SHORT_KT
+    assert f.il.air.vs_fpm < 150.0, "not climbing away from ALT SEL"
+
+
+def test_the_cue_never_covers_a_speed_protection_caution(database):
+    """Idle, ALT SEL above: the cue comes first; once the protection's band
+    is entered its line is the one on APMSG, and the cue is not said again."""
+    f = ias_flight(database, power=0.0, tas=125.0)
+    f.set("ALTSEL", 9000)
+    f.engage()
+    press_ias(f, 110)
+    f.until(lambda: f.gc.spd_hold == "min", 120.0, "the minimum held")
+    f.step(1.0)
+    assert f.r("APMSG").startswith("Min speed") or f.r("APMSG").startswith("Speed low")
+    assert cue_said(f) in ([], ["IAS: add power"])
+    f.step(30.0)
+    assert not f.r("APMSG").startswith("IAS:")

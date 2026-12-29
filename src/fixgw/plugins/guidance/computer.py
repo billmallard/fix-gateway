@@ -47,7 +47,8 @@ The rules, each from the brief:
   the speed protection's energy law (``speed.Hold``), offered only over an
   inner loop that flies our pitch and offers ``IAS``. The speed is held
   inside the protection's limits less their cautions ("IAS limited to 83
-  kt"); with ``ALT`` armed the rate never goes away from ``ALTSEL``, and the
+  kt"); with ``ALT`` armed the rate never goes away from ``ALTSEL``, a speed
+  that costs is said ("IAS: add power", "IAS: reduce power"), and the
   capture is VS's. Refused, or dropped to VS at the rate it last held its
   speed at, never more than the rate now ("IAS lost: airspeed
   miscompare"), whenever the protection's
@@ -437,6 +438,8 @@ class Guidance(Adapter):
         self.ias_fpm = None                 # ... the rate it wants this cycle
         self.ias_said = None                # ... the limit last said
         self.ias_held_vs = None             # ... VS while last on its speed, fpm
+        self.ias_short = None               # ... (side, since) the ALT SEL rule has cost speed
+        self.ias_cue = None                 # ... the power cue said, until it clears
 
     # ------------------------------------------------------------------
     # The bus
@@ -1212,6 +1215,7 @@ class Guidance(Adapter):
         elif mode == "IAS":
             self.ias_sel, self.ias_hold, self.ias_said = inp["IASSEL"], speed.Hold(), None
             self.ias_held_vs = None
+            self.ias_short = self.ias_cue = None
             self._ias_law(inp, now)
         if not (self.eng or self.engaging):
             self.vert_shown = mode
@@ -1399,6 +1403,46 @@ class Guidance(Adapter):
         self.ias_fpm = self.ias_hold.rate(inp["VS"], inp["IAS"], self.speed.ias_rate, target,
                                           inp["TAS"], now, lo, hi, held=bool(self.spd_hold),
                                           clipped=clipped)
+        self._ias_power_cue(inp, target, now)
+
+    def _ias_power_cue(self, inp, target, now):
+        """AERO's option (2) on fix-gateway#856: the ALT SEL rule holds the
+        altitude and lets the speed go, and the pilot is told what to do,
+        once: "IAS: add power" slow with ALT SEL above, "IAS: reduce power"
+        fast with it below. Said only while the rule is holding the rate,
+        the speed ``laws.IAS_SHORT_KT`` or more short on that side and
+        closing at under ``laws.IAS_SHORT_CLOSING_KTS``, for
+        ``laws.IAS_SHORT_S``: a level acceleration still gaining at the
+        power's rate is not one. Never over a speed protection caution
+        (#803's masking): it waits while one is up. Cleared once the speed
+        is back within ``IAS_HELD_KT``, or the rule lets go."""
+        wanted, ias = self.ias_hold.wanted, inp["IAS"]
+        holding, side = False, None
+        if self._ias_armed(inp) and wanted is not None:
+            above = inp["ALTSEL"] > inp["ALT"]
+            holding = wanted < 0 if above else wanted > 0
+            short = target - ias if above else ias - target
+            closing = self.speed.ias_rate if above else -self.speed.ias_rate
+            if holding and short >= laws.IAS_SHORT_KT and closing < laws.IAS_SHORT_CLOSING_KTS:
+                side = "add" if above else "reduce"
+        if not holding or abs(ias - target) <= IAS_HELD_KT:
+            if self.ias_cue is not None and self.msg == self.ias_cue:
+                self.msg = ""
+            self.ias_cue = None
+        if side is None:
+            self.ias_short = None
+            return
+        if self.ias_short is None or self.ias_short[0] != side:
+            self.ias_short = (side, now)
+        text = "IAS: {} power".format(side)
+        if (self.ias_cue == text or now - self.ias_short[1] < laws.IAS_SHORT_S - 1e-6
+                or self.spd.state in (speed.LOW, speed.HIGH) or self.spd_hold):
+            return
+        self.ias_cue = text
+        self.log.warning("guidance: %s: IAS %.0f kt held by ALT SEL, %.0f kt selected",
+                         text, ias, target)
+        self.status["speed"].append(text)
+        self._say(text, now)
 
     def _nav_laws(self, inp, now):
         """NAV with no guidance drops to ROL, wings level holding the track,

@@ -811,8 +811,9 @@ altitude.
   `IASSEL` over 10 s, with an integral for the inner loop's tracking (`speed.Hold`), and the flight-path law (3.6.4)
   flies it. `IASSEL` is held inside FGCSPD's limits less their cautions, and IAS is refused, or
   dropped to VS at the rate it last held its speed at (never more climb or descent than the
-  airplane has then), whenever FGCSPD's cross-check cannot confirm the airspeed (9.7). With `ALT` armed the rate never goes away from `ALTSEL`; the
-  capture is 4.4's. Through ArduPlane it stays out: `GUIDED_CHANGE_SPEED` is TECS's own law, and
+  airplane has then), whenever FGCSPD's cross-check cannot confirm the airspeed (9.7). With `ALT` armed the rate never goes away from `ALTSEL`, and a speed that rule costs is said
+  ("IAS: add power", "IAS: reduce power"; AERO's option (2), the thresholds in `laws.IAS_SHORT_*`
+  for Safety and Compliance); the capture is 4.4's. Through ArduPlane it stays out: `GUIDED_CHANGE_SPEED` is TECS's own law, and
   nothing here would cross-check its pitot (`doc/plugins/guidance.md`, "IAS").
 - **FGCCI flies the failing case** (THR0a, fix-gateway#654): its inner-loop sequence holds `ALT`
   for 60 s and then descends at 500 fpm. The stand-in passes it. On ArduPlane SITL it is a known

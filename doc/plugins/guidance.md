@@ -127,7 +127,15 @@ and the bench box (`ilbox`) offer it.
   trades height either way. So with `ALTSEL` above, a step up toward the
   level speed comes from the power's excess alone: 110 to 120 kt took
   about 40 s on X-Plane's SR22 at a 0.70 throttle, and a speed past the
-  level speed is not reached (`doc/evidence/iloop5/`).
+  level speed is not reached (`doc/evidence/iloop5/`). The pilot is told:
+  "IAS: add power" slow with `ALTSEL` above, "IAS: reduce power" fast with
+  it below (AERO's option (2) on fix-gateway#856). It is said once, when
+  the `ALTSEL` rule is holding the rate, the speed is 3 kt or more short on
+  that side, and it closes at under 0.1 kt/s for 10 s. So an ordinary level
+  acceleration, gaining at the power's rate, says nothing. It never covers
+  a speed protection caution, and it clears once the speed is back within
+  2 kt or the rule lets go. On the model, the power back from a climb said
+  it 14 s in at 103 kt, 15 kt above the protection's band.
 - **Only on a confirmed airspeed.** IAS flies the pitot, and a blocked one
   reads high in a climb: held on it alone the law pitches to its 15 deg
   limit and stays there (`tests/plugins/guidance/test_ias.py`, the mutant).

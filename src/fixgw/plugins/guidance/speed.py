@@ -295,6 +295,7 @@ class Hold:
     def __init__(self):
         self.integral = 0.0         # kt s
         self.at = None
+        self.wanted = None          # the last rate asked before the bounds, fpm
 
     def rate(self, vs_fpm, ias_kt, ias_rate_kts, target_kt, tas_kt, now, lo, hi, held=False,
              clipped=0):
@@ -311,4 +312,5 @@ class Hold:
             most = laws.IAS_KI_MAX_FPM / laws.IAS_KI_FPM_PER_KTS
             self.integral = max(-most, min(most, self.integral + err * dt))
             out = base + laws.IAS_KI_FPM_PER_KTS * self.integral
+        self.wanted = out
         return max(lo, min(hi, out))
