@@ -13,7 +13,8 @@ offers AP with X-Plane's data fresh and the plan is on the CA, waits for
 DIR/GO, then:
 
   ap     the yoke held SETTLE_S, then AP: ROL and VS at the current rate.
-  climb  ALTSEL the CA's altitude, VSSEL CLIMB_FPM, NAV pressed. Flown until
+  climb  ALTSEL the CA's altitude, VSSEL CLIMB_FPM, NAV pressed (GPSSRC 0
+         written first, as the bench's state_persist restores it). Flown until
          the CA ends, or LEVEL_WAIT_S after ALT captures (the bug: it never
          ends), then until the track has turned TURNED_DEG toward SANFI.
   disc   DISC.
@@ -47,7 +48,7 @@ TURN_WAIT_S = 120.0
 IAS_MIN = 95.0          # VSSEL halves below this
 
 attx1_flight.KEYS = attx1_flight.KEYS + ("GS", "LAT", "LONG", "FPLACTLEG", "FPLMSG", "FPLSTATE", "FPLCRS",
-                                         "FPLXTK", "FPLTURN", "FPLPHASE")
+                                         "FPLXTK", "FPLTURN", "FPLPHASE", "GPSSRC", "GPSCRS", "XTRACK")
 vslim1_flight.SETTLE_PITCH = 2.0
 
 
@@ -70,8 +71,7 @@ class MissedFlight(vslim1_flight.LimitFlight):
         if self.bus.get("APVERT") != "VS":
             self.press("VS")
         self.press("NAV")
-        self.wait(lambda: self.bus.get("APLAT") == "NAV", 120.0, "NAV captured")
-        rows, cap_t, seq, trk0, turned, slow = [], None, None, None, None, False
+        rows, cap_t, seq, trk0, turned, slow, nav_t = [], None, None, None, None, False, None
         t0 = time.time()
         while True:
             v = self.v()
@@ -88,6 +88,9 @@ class MissedFlight(vslim1_flight.LimitFlight):
             if v.get("ias", 999) < IAS_MIN and not slow:
                 slow = True
                 self.set("VSSEL", CLIMB_FPM // 2)
+            if nav_t is None and b.get("APLAT") == "NAV":
+                nav_t = now
+                self.log("NAV captured at", now, "s, xtk", b.get("FPLXTK"))
             if cap_t is None and b.get("APVERT") == "ALT":
                 cap_t = now
                 self.thr = THROTTLE
@@ -121,7 +124,7 @@ class MissedFlight(vslim1_flight.LimitFlight):
                 f.write(json.dumps(r) + "\n")
         before = [r for r in rows if seq is None or r["t"] < seq["t"]]
         level = [r for r in before if r["APVERT"] == "ALT" and r["ALT"] is not None]
-        self.record("climb", ca_alt=CA_ALT, alt_captured_at_s=cap_t, ca_ended=seq, turned=turned,
+        self.record("climb", ca_alt=CA_ALT, nav_captured_at_s=nav_t, alt_captured_at_s=cap_t, ca_ended=seq, turned=turned,
                     level_alt_min=min((r["ALT"] for r in level), default=None),
                     level_alt_max=max((r["ALT"] for r in level), default=None),
                     level_s_before_end=round(len(level) * 0.2, 1),
@@ -129,12 +132,17 @@ class MissedFlight(vslim1_flight.LimitFlight):
                                         and r["ROLL"] is not None), default=None),
                     turns=sorted({r["FPLTURN"] for r in rows if r["FPLTURN"]}),
                     msgs=sorted({r["FPLMSG"] for r in rows if r["FPLMSG"]}),
-                    slowed=slow, result="PASS" if seq and turned else "FAIL")
-        self.verdict = "PASS" if seq and turned else "FAIL"
+                    slowed=slow, result="PASS" if seq and turned and nav_t is not None else "FAIL")
+        self.verdict = "PASS" if seq and turned and nav_t is not None else "FAIL"
 
     def run(self):
         try:
             self.hand.set()
+            # GPSSRC 0, the internal plan: the bench's state_persist restores
+            # it, and this gateway has none. Unwritten, compute's GPS select
+            # never routes FPLCRS to GPSCRS and NAV is refused "no GPS
+            # guidance" (c2).
+            self.set("GPSSRC", 0)
             self.preflight()
             self.record("plan", leg=self.leg(), state=self.bus.get("FPLSTATE"), msg=self.bus.get("FPLMSG"),
                         crs=self.bus.get("FPLCRS"), xtk=self.bus.get("FPLXTK"))
