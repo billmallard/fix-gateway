@@ -177,6 +177,8 @@ INPUTS = MONITORED + ("HEAD", "TAS", "IAS", "MAGVAR")
 PATH_KEY = "VPATH"
 # ATTLAW2: the air-data check's reference where no VPATH is written. Optional.
 ANORM_KEY = "ANORM"
+# AIRLAG1: with it, the acceleration along the body that ANORM alone leaves out. Optional.
+ALONG_KEY = "ALONG"
 # ATTLAW2: ILPITCH is judged against every command written this long ago:
 # the oldest command a provider may still fly (3.6.1), and ArduPlane's
 # NAV_CONTROLLER_OUTPUT echo comes at 5 Hz, up to 1 s old (AERO on #801: a
@@ -394,6 +396,7 @@ class Guidance(Adapter):
         self.speed_keys = set(k for k in SPEED_KEYS if self.enabled and self._present(k))
         self.path_key = self.enabled and self._present(PATH_KEY)
         self.anorm_key = self.enabled and self._present(ANORM_KEY)
+        self.along_key = self.enabled and self._present(ALONG_KEY)
         self.air_said = None        # the air-data check's reference, as last logged
 
     def _reset_modes(self):
@@ -1845,7 +1848,8 @@ class Guidance(Adapter):
         """ATTLAW2: the air-data response check (``monitor.AirData``), while
         our own law flies the pitch: ``VS`` against the geometric vertical
         speed of ``VPATH`` and ``GS`` where they are written, else against
-        ``ANORM`` integrated. With neither, no check, said once in the log
+        ``ANORM`` integrated, with ``ALONG`` where it is valid (AIRLAG1).
+        With neither, no check, said once in the log
         and on the status; the inner loop keeps its own (9.11). Air data lost
         stops the command: an automatic disconnect, "Air data lost", as the
         inner loop's own check does (``doc/own_inner_loop.md`` section 4: no
@@ -1898,8 +1902,9 @@ class Guidance(Adapter):
             geo = (float(inp["GS"]) * laws.KT_TO_MPS * math.tan(math.radians(inp["VPATH"]))
                    / laws.FPM_TO_MPS)
         anorm = self._valid("ANORM") if self.anorm_key else None
+        along = self._valid("ALONG") if self.along_key else None
         why = air.check(inp["VS"], now, geo=geo, anorm=anorm, roll=inp["ROLL"],
-                        pitch=inp["PITCH"])
+                        pitch=inp["PITCH"], along=along)
         said = air.source or "off: no VPATH with GS, and no ANORM"
         if said != self.air_said:
             self.air_said = said

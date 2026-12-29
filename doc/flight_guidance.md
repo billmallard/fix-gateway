@@ -481,10 +481,39 @@ wanted, slewed, as `ref`), its lead and the error from its lagged path, not step
     with the change of a vertical speed no air pressure moves. That is the geometric vertical speed
     of `VPATH` and `GS` where both are written (the simulators), or else `ANORM` integrated as
     `g cos(theta) (n cos(phi) - cos(theta))`, with the pitch for the path so that no air data
-    enters it. The reference is lagged 1 s as the VSI lags. The two agree within 300 fpm, plus
-    0.02 g of accelerometer bias over the window, plus 1 s of the reference's rate at each end of
-    the window, for an indicator lagging by other than 1 s. A disagreement
+    enters it. Where `ALONG` is valid the vertical acceleration is taken with the ball centred,
+    `g (ALONG sin(theta) + n cos(theta) cos(phi) - 1)` (AIRLAG1). Both forms leave out the lateral
+    term, `ALAT sin(phi) cos(theta)`. In a steady straight slip they read a vertical acceleration of
+    `-g sin(phi)^2 cos(theta)^2` that is not there. A slip held 12 deg wing low or more, as on a
+    crosswind final with the flight director alone, trips the check with true air data, as it did
+    before AIRLAG1 (Safety and Compliance on #857). `ALAT` is not taken until its writers agree on
+    what it is: stratux writes `-sin(slip angle)`, a proxy. `ANORM` alone leaves out
+    `sin(theta)` times the acceleration along the body. That is 0.03 to 0.06 g in a takeoff's
+    climb-out or a go-around, past the bias allowed, and both lost the flight director's bars on
+    a stand-in with a 3 s VSI. The reference is lagged 1 s as the VSI lags. The two agree within
+    300 fpm, plus 0.02 g of accelerometer bias over the window, plus 1 s of the reference's rate
+    at each end of the window, for an indicator lagging by other than 1 s. A disagreement
     held 1 s is air data lost.
+  - **The lagged reference starts on the indicator's own reading** (AIRLAG1). It used to start on
+    the flight path with no rate, and so read an indicator still catching up as a disagreement.
+    X-Plane's VSI was 680 fpm off the path as NOPT1's air start unpaused, and every counted NOPT1
+    flight disconnected "Air data lost" in LVL's recovery with true air data. Replayed from a
+    start each second of f3, 5 of 641 starts tripped; started on the indicator, none do. Any
+    engage in a pull or a pushover did the same with a 1 s VSI. On the flight path that is the
+    whole indicator's state. On `ANORM` the integral has no level of its own to start from, so
+    no window starts in the first 3 s, while the lagged reference settles as the indicator does.
+    A static frozen before the engage is caught at 6.0 s on the flight path, as before, and at
+    12.6 s on `ANORM`, 3.2 s later than before. One that freezes engaged is caught as before.
+    The provider's copy (9.11) starts on its own VS too, and logs the check's numbers when it
+    lets go.
+  - **An indicator slower than about 2 s is past the check's allowance** in a sharp change of
+    rate. On the SR22 model with the autopilot settled, a pilot's pitch trim driving the nose
+    3 or 6 deg off at 2 or 6 deg/s trips nothing with the VSI 1 or 1.5 s behind (X-Plane's
+    measures 0.9 to 1.1 s). With a 2 s VSI the 6 deg kick at 6 deg/s trips, and with 3 s the
+    3 deg ones do. An engage in a 750 fpm/s pushover or LVL's 0.5 g pull trips from nearly any
+    start with a 2 or 3 s VSI, as it did before AIRLAG1. The allowance is 1 s of the reference's
+    rate at each end of the window, and the 1 s model has settled while a slower indicator is
+    still moving. It has not been widened (`doc/evidence/airlag1/`).
   - **With neither reference there is no check.** That is said in the log and on the plugin's
     status, and the provider keeps its own (9.11). No guarded input remains: a change of angle
     of attack moves neither vertical speed, and nor does a turn.

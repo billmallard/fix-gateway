@@ -135,7 +135,8 @@ AIR_BIAS_G = 0.02       # and, on an integrated accelerometer, this bias over th
 AIR_VSI_LAG_S = 1.0     # the reference lagged as an indicator lags (X-Plane's: 1.1 s)
 AIR_SLOP_S = 1.0        # and this much of its rate allowed for an indicator's other lag
 AIR_HOLD_S = 1.0        # the disagreement holds this long
-AIR_SETTLE_S = 1.0      # nothing is judged this soon after the engage
+AIR_SETTLE_S = 3.0      # on ANORM, no window starts this soon after the reference
+                        # does: the indicator's lag is not known until then (AIRLAG1)
 
 
 class Timer:
@@ -592,9 +593,31 @@ class AirData:
       no air data enters the reference: a blocked pitot's TAS did, through
       ``VS / TAS``. For a body-axis accelerometer in steady flight
       ``ANORM = cos(pitch)``, so the angle of attack costs nothing; what is
-      left out is ``sin(pitch)`` times the acceleration along the body axis
-      (S&C on #801: 0.009 g at 10 deg of climb and 3 kt/s). With neither, no check (``check`` says
-      so with None and ``source`` None).
+      left out is ``sin(pitch)`` times the acceleration along the body axis.
+      That is 0.03 to 0.06 g in a takeoff's climb-out or a go-around (2 m/s/s
+      at 11 deg of pitch: AIRLAG1), past the bias allowed, so where the
+      longitudinal accelerometer ``along`` (``ALONG``: forward, ``sin(pitch)``
+      at rest) is given the vertical acceleration is taken with the ball
+      centred, ``g (along sin(pitch) + n cos(pitch) cos(bank) - 1)``; with
+      ``along`` at ``sin(pitch)`` the two forms are the same. Both leave out
+      the lateral term, ``ALAT sin(bank) cos(pitch)``: in a steady straight
+      slip they read ``-g sin(bank)**2 cos(pitch)**2`` that is not there, and
+      a slip held 12 deg wing low or more trips the check with true air data
+      (Safety and Compliance on #857; dev the same). ALAT is not taken until
+      its writers agree on what it is (stratux writes a slip proxy). With
+      neither reference, no check (``check`` says so with None and
+      ``source`` None).
+    - **The reference starts on the indicator's own reading** (AIRLAG1).
+      Started on the flight path with no rate, it read an indicator still
+      catching up as a disagreement: X-Plane's VSI 680 fpm off the path
+      after NOPT1's air start disconnected LVL with true air data, and so
+      does any engage in a pull. On the flight path that is the whole
+      indicator's state, so the first window starts there. On ``ANORM`` the
+      integrated reference has no level of its own to start from, so how
+      far the indicator is behind is not known; no window starts in the
+      first ``AIR_SETTLE_S``, while the lagged reference settles as the
+      indicator does. A static frozen before the engage is caught that much
+      later there; one that freezes engaged, as before.
     - **The reference is lagged as an indicator lags** (``AIR_VSI_LAG_S``),
       and ``AIR_SLOP_S`` of its rate at each end of the window is allowed
       besides, so a pull is not a disagreement while the VSI catches up: an
@@ -607,26 +630,29 @@ class AirData:
       nose-high LVL recovery as the speed built (S&C and AERO on #801). A
       change of angle of attack at a steady path moves neither VS.
 
-    ``at`` is the engage; the first ``AIR_SETTLE_S`` are not judged."""
+    ``at`` is the engage; ``since`` the reference's start, the first
+    sample since the engage or since the reference changed."""
 
     def __init__(self, at):
         self.at = at
         self.source = None
         self.samples = collections.deque()      # (t, vs, reference lagged, its rate)
         self.ref = self.lagged = self.rate = 0.0
-        self.last = None
+        self.last = self.since = None
         self.bad_since = None
 
     def _reset(self, source):
         self.source = source
         self.samples.clear()
         self.ref = self.lagged = self.rate = 0.0
-        self.last = None
+        self.last = self.since = None
         self.bad_since = None
 
-    def check(self, vs, now, geo=None, anorm=None, roll=0.0, pitch=0.0):
+    def check(self, vs, now, geo=None, anorm=None, roll=0.0, pitch=0.0, along=None):
         """None, or the text of a loss. ``geo`` the geometric VS, fpm;
-        ``anorm`` the normal load factor, g; ``roll`` and ``pitch`` deg."""
+        ``anorm`` the normal load factor and ``along`` the longitudinal
+        accelerometer, g (``along`` None: not written); ``roll`` and
+        ``pitch`` deg."""
         source = "path" if geo is not None else ("ANORM" if anorm is not None else None)
         if source != self.source:
             self._reset(source)
@@ -634,15 +660,20 @@ class AirData:
             return None
         dt = 0.0 if self.last is None else max(0.0, now - self.last)
         self.last = now
+        if not self.samples:
+            self.since = now
         if source == "path":
             ref = geo
         else:
-            g = math.radians(pitch)
-            accel = G_MPS2 * math.cos(g) * (anorm * math.cos(math.radians(roll)) - math.cos(g))
-            ref = self.ref + accel / FPM_TO_MPS * dt
+            g, r = math.radians(pitch), math.radians(roll)
+            if along is None:
+                accel = G_MPS2 * math.cos(g) * (anorm * math.cos(r) - math.cos(g))
+            else:
+                accel = G_MPS2 * (along * math.sin(g) + anorm * math.cos(g) * math.cos(r) - 1.0)
+            ref = (self.ref if self.samples else vs) + accel / FPM_TO_MPS * dt
         was = self.lagged
         if not self.samples:
-            self.lagged = ref
+            self.lagged = vs        # the indicator's own reading (AIRLAG1)
         else:
             self.lagged += (ref - self.lagged) * min(1.0, dt / AIR_VSI_LAG_S)
         self.rate = (self.lagged - was) / dt if dt > 0 else 0.0
@@ -651,11 +682,12 @@ class AirData:
         s.append((now, vs, self.lagged, self.rate))
         while now - s[0][0] > AIR_HISTORY_S + 1e-6:
             s.popleft()
-        if now - self.at < AIR_SETTLE_S - 1e-6:
-            return None
+        first = max(self.at, self.since) + (AIR_SETTLE_S if source == "ANORM" else 0.0) - 1e-6
         bias = AIR_BIAS_G * G_MPS2 / FPM_TO_MPS if source == "ANORM" else 0.0
         worst = None
         for t0, v0, r0, rate0 in s:
+            if t0 < first:
+                continue
             w = now - t0
             if w < AIR_WINDOW_S - 1e-6:
                 break

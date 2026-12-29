@@ -172,7 +172,7 @@ DIRECTION_KEYS = {"HEAD", "TRACK"} | {k for k, c in SLOT_OF.items() if c == "TRA
 STATISTIC_KEYS = {"GPS_ACCURACY_HORIZ", "GPS_ACCURACY_VERTICAL", "GPS_ACCURACY_SPEED"}
 STATISTIC_KEYS |= {k for k, c in SLOT_OF.items() if c in STATISTIC_KEYS}
 # A sign that differs between writers turns the reading upside down (ANORMSIGN1).
-ACCEL_KEYS = {"ANORM"}
+ACCEL_KEYS = {"ANORM", "ALONG"}
 COLUMNS = ("datum", "quality", "on_loss", "rate_hz", "echo", "origin")
 
 # A cell is "<token>[, <token>...][: note]".
@@ -186,6 +186,9 @@ DATUMS = {
     # normal acceleration: the load factor on the body normal axis, +1 g in
     # level flight, whatever sign the sensor's own axis reads (ANORMSIGN1)
     "load_factor",
+    # longitudinal acceleration: the specific force on the body's forward
+    # axis, +sin(pitch) g at rest and more accelerating (AIRLAG1)
+    "body_forward",
     # the statistic of an accuracy key: a 95 % bound, one sigma, a constant
     # the writer assumes, or a source that does not say
     "p95", "one_sigma", "assumed", "unstated",
@@ -1834,7 +1837,7 @@ def dump_register(reg):
         "#   kind      `setting` on the pilot settings of roadmap 9.1, which the panel",
         "#             and external devices may both write (ARCHG3b); `command` on",
         "#             its command channels, which `seq` arbitrates (AER-7036)",
-        "#   datum     altitude, position, heading, track, accuracy and ANORM keys: the datum",
+        "#   datum     altitude, position, heading, track, accuracy, ANORM and ALONG keys: the datum",
         "#             (or, for accuracy, the statistic) each writer puts on the bus.",
         "#             A mapping is per writer, and where they differ the key is wrong",
         "#             today (tests/arch/datum_baseline.yaml); `unrecorded` means",

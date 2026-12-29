@@ -548,8 +548,10 @@ class Bounds:
       the same check the guidance computer runs beside it
       (``fixgw.plugins.guidance.monitor.AirData``, ATTLAW2): the two
       changes of VS over 5 to 15 s disagreeing by more than 300 fpm for 1 s
-      is ``AIR_DATA_LOST``. A frozen static port flagged valid would
-      otherwise freeze the bounds with the law. Pitch is not an input: a
+      is ``AIR_DATA_LOST``, its numbers in ``air_why`` for the log. A
+      frozen static port flagged valid would otherwise freeze the bounds
+      with the law. Its reference starts on the provider's own VS
+      (AIRLAG1). Pitch is not an input: a
       pitch-against-VS check tripped on a deceleration and after a
       nose-high LVL as the angle of attack changed (S&C and AERO on #801).
       With no ``geo``, no check.
@@ -603,6 +605,7 @@ class Bounds:
         self.lat_verb = None
         self.track = collections.deque()    # (time, heading, track)
         self.air = None             # the air-data check, from the first cycle
+        self.air_why = ""           # its text when it last judged a loss
         self.recovering = False
         self.inside_since = None
         self.clip_peak = None       # the highest TAS since the descent clip began
@@ -707,6 +710,7 @@ class Bounds:
             from fixgw.plugins.guidance.monitor import AirData
             self.air = AirData(now)
         why = self.air.check(own.vs, now, geo=own.geo)
+        self.air_why = why or ""
         return AIR_DATA_LOST if why else ""
 
     # ------------------------------------------------------------------
@@ -1140,6 +1144,10 @@ class InnerLoop:
                           ", ".join(c for c in fresh if c not in said))
         self._bounds_said = b.clipped
         if b.why:
+            if b.why == AIR_DATA_LOST:
+                # The check's own numbers, which ILMSG has no room for (AIRLAG1).
+                self.log.warning("%s: inner loop: air data lost: %s", self.NAME,
+                                 self._bounds.air_why)
             self._say(b.why, now)       # the reason, over any clip said
         return b.pitch, b.bank, b.why
 

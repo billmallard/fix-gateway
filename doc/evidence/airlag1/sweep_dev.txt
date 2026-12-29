@@ -1,0 +1,27 @@
+engage in a pushover, VSI 1 s, path: 34 of 60 starts trip
+engage in a pushover, VSI 1 s, ANORM: 24 of 60 starts trip
+engage in a pull, VSI 1 s, path: 36 of 60 starts trip
+engage in a pull, VSI 1 s, ANORM: 28 of 60 starts trip
+takeoff 5.5 kt/s, VSI 1 s, ANORM alone: 4 of 80 starts trip
+takeoff 6 kt/s, 2 deg, VSI 1 s, ANORM alone: 4 of 80 starts trip
+takeoff 5 kt/s, 10 deg climb, VSI 1 s, ANORM alone: 10 of 80 starts trip
+go-around 1.5 m/s/s, VSI 1 s, ANORM alone: 3 of 80 starts trip
+go-around 2 m/s/s, -4 to +7 deg, VSI 1 s, ANORM alone: 20 of 80 starts trip
+engage in a pushover, VSI 2 s, path: 60 of 60 starts trip
+engage in a pushover, VSI 2 s, ANORM: 26 of 60 starts trip
+engage in a pull, VSI 2 s, path: 60 of 60 starts trip
+engage in a pull, VSI 2 s, ANORM: 31 of 60 starts trip
+takeoff 5.5 kt/s, VSI 2 s, ANORM alone: 9 of 80 starts trip
+takeoff 6 kt/s, 2 deg, VSI 2 s, ANORM alone: 8 of 80 starts trip
+takeoff 5 kt/s, 10 deg climb, VSI 2 s, ANORM alone: 44 of 80 starts trip
+go-around 1.5 m/s/s, VSI 2 s, ANORM alone: 7 of 80 starts trip
+go-around 2 m/s/s, -4 to +7 deg, VSI 2 s, ANORM alone: 21 of 80 starts trip
+engage in a pushover, VSI 3 s, path: 60 of 60 starts trip
+engage in a pushover, VSI 3 s, ANORM: 60 of 60 starts trip
+engage in a pull, VSI 3 s, path: 60 of 60 starts trip
+engage in a pull, VSI 3 s, ANORM: 60 of 60 starts trip
+takeoff 5.5 kt/s, VSI 3 s, ANORM alone: 36 of 80 starts trip
+takeoff 6 kt/s, 2 deg, VSI 3 s, ANORM alone: 37 of 80 starts trip
+takeoff 5 kt/s, 10 deg climb, VSI 3 s, ANORM alone: 54 of 80 starts trip
+go-around 1.5 m/s/s, VSI 3 s, ANORM alone: 10 of 80 starts trip
+go-around 2 m/s/s, -4 to +7 deg, VSI 3 s, ANORM alone: 24 of 80 starts trip
