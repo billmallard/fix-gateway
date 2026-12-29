@@ -10,7 +10,7 @@
 # doc/map_keys.md): a press pulses the button's slot, TSBTN153 to 163, so
 # pyEfis stays the one writer of the key and the head and the glass toggle
 # alike.  A key shows the map key, never the press: STYLE names MAPSTYLE as
-# STD or NAV, and each layer key is a lamp (`from`, AUD2), lit while its
+# STD, NAV or VFR (CHARTSTYLE1: the VFR chart), and each layer key is a lamp (`from`, AUD2), lit while its
 # layer is on, so it follows the glass's own layer panel.  A lamp's centre
 # names the layer in what fits inside a lit ring as the firmware's renderer
 # draws it (NAVAID ran into the ring, NAVS does not), and its label says ON
@@ -33,7 +33,7 @@ keys:
   - {id: 1, label: MAP RANGE, show: MAPRANGE, format: "{:.0f} NM", press: {pulse: TSBTN139}}  # map-range-focus
   - {id: 2, label: RANGE, text: "-", press: {pulse: TSBTN137}}          # map-range-down
   - {id: 3, label: RANGE, text: "+", press: {pulse: TSBTN138}}          # map-range-up
-  - {id: 4, label: STYLE, show: MAPSTYLE, enum: {0: STD, 1: NAV}, press: {pulse: TSBTN159}}  # map-style
+  - {id: 4, label: STYLE, show: MAPSTYLE, enum: {0: STD, 1: NAV, 2: VFR}, press: {pulse: TSBTN159}}  # map-style
   - {id: 5, text: RADAR, press: {pulse: TSBTN160, from: MAPRADAR}}      # map-radar
   - {id: 6, text: METAR, press: {pulse: TSBTN161, from: MAPMETAR}}      # map-metar
   - {id: 7, text: APT, press: {pulse: TSBTN153, from: MAPAIRPORTS}}     # map-airports

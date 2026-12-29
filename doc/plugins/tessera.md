@@ -126,8 +126,8 @@ RADAR and METAR, in place of the DECLUTTER key it had:
   is a lamp on its key (`press: {pulse: TSBTN153, from: MAPAIRPORTS}`): lit,
   a full green ring over ON, while the layer is on, and an empty ring over OFF
   while it is off. It changes when pyEfis writes the key, so it follows the
-  glass's own layer panel, whoever pressed. STYLE shows `MAPSTYLE` as STD or
-  NAV, the glass STYLE button's words, ORIENT shows `MAPORIENT` as TRK UP
+  glass's own layer panel, whoever pressed. STYLE shows `MAPSTYLE` as STD,
+  NAV or VFR, the glass STYLE button's words, ORIENT shows `MAPORIENT` as TRK UP
   (0) or N UP (1), and ND shows `MAPNDMODE` as OFF (0), ARC (1, `expanded`)
   or CTR (2, `ctr`).
 - **ORIENT turns only a map that follows `MAPORIENT`.** pyEfis's moving map
