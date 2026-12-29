@@ -458,9 +458,11 @@ def test_past_the_selected_altitude_lets_go(database):
     assert b.link.cmds[-1] == SERVOS_OFF and b.link.d[OVERRIDE] == 0
 
 
-def test_a_frozen_vsi_is_air_data_lost(database):
+def test_a_frozen_vsi_is_air_data_lost(database, caplog):
     """X-Plane's inertial vertical velocity goes to -1,500 fpm while its VSI
-    stays at 0: the two disagree, and it lets go."""
+    stays at 0: the two disagree, and it lets go. The check's numbers go to
+    the log as a warning (AIRLAG1: Bill's bench release left only "Air data
+    lost")."""
     b = Bench(database)
     b.engage()
     for i in range(80):
@@ -472,3 +474,5 @@ def test_a_frozen_vsi_is_air_data_lost(database):
             break
     assert b.r("ILENG") is False
     assert b.r("ILMSG") == "Air data lost"
+    said = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any("inner loop: air data lost: VS +0 fpm in" in m for m in said), said

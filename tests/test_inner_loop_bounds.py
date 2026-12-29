@@ -302,6 +302,34 @@ def test_with_no_inertial_reference_there_is_no_check():
     assert fly(b, 20.0, each=lambda t: own(vs=0.0, pitch=-5.0))[1] is None
 
 
+def test_an_engage_in_nopt1_f3s_air_start_holds():
+    """AIRLAG1: VSLIM1's s2 press released "Air data lost" by this copy of
+    the check 5 to 6 s into LVL's recovery from the air start. NOPT1 f3's
+    recording, X-Plane's VSI against its inertial rate: an engage each
+    second of the first 40 s, each flown 30 s, none trips; the provider's
+    reference starts on its own VS."""
+    from tests.plugins.guidance.test_monitors import f3_rows
+    rows = f3_rows()
+    for start in range(40):
+        b, at = None, None
+        for t, vsi, path in rows:
+            if t < start or t > start + 30.0:
+                continue
+            if b is None:
+                b, at = Bounds(0.0, 0.0, t), t
+            out = b.fly(0.0, 0.0, None, None, own(vs=vsi, geo=path), t)
+            assert out.why != AIR_DATA_LOST, (start, t, b.air_why)
+
+
+def test_a_loss_keeps_the_checks_numbers():
+    """The text the check gives, for the provider's log (ILMSG has room only
+    for "Air data lost")."""
+    b = Bounds(0.0, 0.0, 0.0)
+    out, _t = fly(b, 12.0, each=descending(lambda t: 0.0, ramp))
+    assert out.why == AIR_DATA_LOST
+    assert b.air_why.startswith("VS +0 fpm in ") and "flight path -" in b.air_why, b.air_why
+
+
 # --------------------------------------------------------------------------
 # Item 2: bank
 # --------------------------------------------------------------------------

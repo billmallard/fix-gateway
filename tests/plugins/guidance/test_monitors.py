@@ -8,9 +8,13 @@ CAS raises its lines from: ``APMISTRK``, ``APMISCMP``, ``APLIMIT``; and the
 heartbeat ``APHBEAT`` the clutch driver watches.
 """
 
+import math
+import os
+
 import pytest
 
 from fixgw.plugins.guidance import monitor
+from tests.plugins.guidance import airlag
 from tests.plugins.guidance.test_flight_director import WrongBars, wrong_bars_said
 from tests.plugins.guidance.test_guidance import CannotClimb, EchoesButWontTurn, Flight
 from tests.standin_inner_loop import StandIn
@@ -622,3 +626,169 @@ def test_with_no_reference_there_is_no_check():
     check = AirData(at=0.0)
     assert fly_air(check, 30.0, lambda t: 0.0 if t > 10 else -500.0) == (None, None)
     assert check.source is None
+
+
+# --------------------------------------------------------------------------
+# AIRLAG1: the reference starts on the indicator (fix-gateway#832)
+# --------------------------------------------------------------------------
+F3_CSV = os.path.join(os.path.dirname(__file__), "data", "nopt1_f3_vsi.csv")
+
+
+def f3_rows():
+    """NOPT1 f3's first 120 s after the air start: (t, vs_ind, path)."""
+    with open(F3_CSV) as f:
+        rows = [line.split(",") for line in f if line[0].isdigit()]
+    return [(float(t), float(v), float(p)) for t, v, p in rows]
+
+
+def test_nopt1_f3s_air_start_is_not_air_data_lost_from_any_start():
+    """Every counted NOPT1 flight disconnected "Air data lost" in LVL's
+    recovery from the air start with true air data. Started on the flight
+    path with no rate, the check read X-Plane's VSI, 680 fpm off the path
+    as it unpaused, as a disagreement: replayed from a start each second
+    of f3's 10 minutes, 5 of 641 starts tripped, all in that transient.
+    Started on the indicator's reading, none do."""
+    from fixgw.plugins.guidance.monitor import AirData
+    rows = f3_rows()
+    assert rows[0][1] - rows[0][2] > 600, "the VSI off the path at the unpause"
+    tripped = []
+    for start in [i * 0.5 for i in range(121)]:
+        check = None
+        for t, vsi, path in rows:
+            if t < start or t > start + 30.0:
+                continue
+            check = check or AirData(at=t)
+            why = check.check(vsi, t, geo=path)
+            if why:
+                tripped.append((start, t, why))
+                break
+    assert not tripped, tripped
+
+
+@pytest.mark.parametrize("ref", ("path", "ANORM"))
+@pytest.mark.parametrize("vs_of_t", (airlag.pushover, airlag.pull), ids=("pushover", "pull"))
+def test_an_engage_in_a_pushover_or_a_pull_is_not_air_data_lost_from_any_start(ref, vs_of_t):
+    """ILOOP3's rehearsal: an engage in a 750 fpm/s pushover tripped from any
+    start 1 to 3.5 s into it, the VSI a 1 s lag; and LVL's 0.5 g pull from
+    3,000 fpm down. Started on the indicator, none trip; on ``ANORM``, whose
+    integral has no level to start from, no window starts in the first
+    ``AIR_SETTLE_S``."""
+    from fixgw.plugins.guidance.monitor import AirData
+    rows = airlag.sensors(airlag.manoeuvre(vs_of_t), lag=1.0)
+    tripped = [(s / 4.0, airlag.judge(AirData, rows, s / 4.0, ref))
+               for s in range(28, 72)]
+    assert not [x for x in tripped if x[1]], [x for x in tripped if x[1]]
+
+
+@pytest.mark.parametrize("ref, within", (("path", 6.0 + 1e-6), ("ANORM", 12.6 + 1e-6)))
+def test_a_static_frozen_before_the_engage_is_still_caught(ref, within):
+    """Frozen at the engage, VS 0 while the law's chase steepens the descent
+    from -500 fpm at 100 fpm/s: on the flight path as soon as before (6.0
+    s); on ``ANORM`` ``AIR_SETTLE_S`` later (9.4 s before)."""
+    from fixgw.plugins.guidance.monitor import AIR_SETTLE_S, AirData
+    assert AIR_SETTLE_S == 3.0
+    real = lambda t: -500.0 - 100.0 * t                                      # noqa: E731
+    ref_of_t = dict(geo=real) if ref == "path" else dict(anorm=lambda t: 0.95)
+    why, t = fly_air(AirData(at=0.0), 40.0, lambda t: 0.0, **ref_of_t)
+    assert why is not None and t <= within, (why, t)
+
+
+TAKEOFFS = {
+    "5.5 kt/s": dict(),
+    "6 kt/s, 2 deg on the ground": dict(accel_kts=6.0, ground_pitch=2.0),
+    "5 kt/s, a 10 deg climb": dict(accel_kts=5.0, climb_deg=10.0),
+}
+GO_AROUNDS = {
+    "1.5 m/s/s to 5 deg": dict(),
+    "2 m/s/s from -4 to 7 deg": dict(path0=-4.0, climb_deg=7.0, accel=2.0),
+}
+
+
+@pytest.mark.parametrize("lag", (1.0, 2.0, 3.0))
+def test_a_takeoff_and_a_go_around_on_anorm_and_along_are_not_air_data_lost(lag):
+    """Safety and Compliance on #826: FDAIR1 runs the check with the flight
+    director alone, in phases the autopilot's never ran in, with no ground
+    or phase gate. On ``ANORM`` alone the acceleration along the body is
+    left out: ``sin(pitch)`` times it, 0.03 to 0.06 g in a climb-out or a
+    go-around against the 0.02 g allowed, and with a 3 s VSI each takeoff
+    here tripped from a start on the roll. With ``ALONG`` the vertical
+    acceleration is whole, and from a start each 0.5 s none trip with the
+    VSI 1 to 3 s behind."""
+    from fixgw.plugins.guidance.monitor import AirData
+    phases = [airlag.takeoff(**kw) for kw in TAKEOFFS.values()]
+    phases += [airlag.go_around(**kw) for kw in GO_AROUNDS.values()]
+    for name, prof in zip(list(TAKEOFFS) + list(GO_AROUNDS), phases):
+        rows = airlag.sensors(prof, lag)
+        for s in range(0, 60):
+            assert airlag.judge(AirData, rows, s / 2.0, "ANORM") is None, (name, lag, s / 2.0)
+
+
+def test_a_takeoff_and_a_go_around_on_anorm_alone_with_a_1_s_vsi_are_not_air_data_lost():
+    """Without ``ALONG``, the takeoffs and the 1.5 m/s/s go-around keep the
+    check with the VSI 1 s behind, from a start each 0.5 s."""
+    from fixgw.plugins.guidance.monitor import AirData
+    for name, prof in [(n, airlag.takeoff(**kw)) for n, kw in TAKEOFFS.items()] + [
+            ("go-around", airlag.go_around())]:
+        rows = airlag.sensors(prof, 1.0)
+        for s in range(0, 60):
+            got = airlag.judge(AirData, rows, s / 2.0, "ANORM", use_along=False)
+            assert got is None, (name, s / 2.0, got)
+
+
+def test_along_at_sin_pitch_is_the_anorm_alone_form():
+    """``ALONG`` reads ``sin(pitch)`` with no acceleration along the body:
+    the two forms of the vertical acceleration are then the same."""
+    from fixgw.plugins.guidance.monitor import AirData
+    a, b = AirData(at=0.0), AirData(at=0.0)
+    for i in range(300):
+        t, pitch, roll, n = i * 0.1, 8.0 * math.sin(i / 40.0), 20.0 * math.sin(i / 25.0), 1.1
+        a.check(0.0, t, anorm=n, roll=roll, pitch=pitch)
+        b.check(0.0, t, anorm=n, roll=roll, pitch=pitch, along=math.sin(math.radians(pitch)))
+        assert abs(a.ref - b.ref) < 1e-6
+
+
+def trimmed(kick, rate, at, lag, ref, hold=3.0, seconds=40.0):
+    """The SR22 model held by its servos at 140 KTAS, level, engaged at 0;
+    from ``at`` the pilot's pitch trim drives the pitch ``kick`` deg off the
+    held command at ``rate`` deg/s, holds it ``hold`` s, and the servo takes
+    it back. The VSI ``lag`` s behind. The first loss, or None."""
+    from fixgw.plugins.guidance.monitor import AirData
+    from tests.sr22_model import Airframe
+    air = Airframe(tas_kt=140.0, vs_fpm=0.0)
+    p0, check, vsi, t = air.pitch, AirData(at=0.0), air.vs_fpm, 0.0
+    off_at = at + abs(kick) / rate
+    prev = (air.v * math.cos(air.gamma), air.v * math.sin(air.gamma))
+    while t < seconds:
+        if at <= t < off_at:
+            air.pitch += math.copysign(rate, kick) * 0.1
+        air.command(air.pitch if at <= t < off_at + hold else p0, 0.0)
+        air.step(0.1)
+        t += 0.1
+        vx, vz = air.v * math.cos(air.gamma), air.v * math.sin(air.gamma)
+        ax, az = (vx - prev[0]) / 0.1, (vz - prev[1]) / 0.1
+        prev = (vx, vz)
+        vsi += (air.vs_fpm - vsi) * (1.0 - math.exp(-0.1 / lag))
+        th = math.radians(air.pitch)
+        n = (-ax * math.sin(th) + (az + airlag.G) * math.cos(th)) / airlag.G
+        why = (check.check(vsi, t, geo=air.vs_fpm) if ref == "path"
+               else check.check(vsi, t, anorm=n, pitch=air.pitch))
+        if why:
+            return t, why
+    return None
+
+
+@pytest.mark.parametrize("ref", ("path", "ANORM"))
+def test_a_pilots_pitch_trim_engaged_is_not_air_data_lost(ref):
+    """Bill flying the bench, 2026-12-29: pitch trim moved with the autopilot
+    engaged released "Air data lost" by the provider's check. Settled 20 s
+    and 2 s after the engage, nose up and nose down, 3 and 6 deg at 2 and 6
+    deg/s (to 1,500 fpm of change), with the VSI 1 or 1.5 s behind (X-Plane's
+    measures 0.9 to 1.1 s in NOPT1 f3): none trip. With a 2 s VSI the 6 deg
+    kick at 6 deg/s trips, and with 3 s the 3 deg ones: an indicator that
+    slow is past the 1 s of rate allowed at each end of a window."""
+    for lag in (1.0, 1.5):
+        for at in (2.0, 20.0):
+            for kick in (3.0, -3.0, 6.0, -6.0):
+                for rate in (2.0, 6.0):
+                    got = trimmed(kick, rate, at, lag, ref)
+                    assert got is None, (lag, at, kick, rate, got)

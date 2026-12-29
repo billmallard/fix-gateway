@@ -1290,6 +1290,48 @@ def test_fd_alone_keeps_its_bars_through_an_idle_deceleration_in_alt(database, m
     assert f.il.air.tas_kt < 95.0
 
 
+class Scripted(Flight):
+    """``Flight`` with its sensors written from a phase of
+    ``tests/plugins/guidance/airlag.py`` instead of the stand-in's airplane,
+    one row a cycle: ``PITCH``, ``VS`` (its VSI), ``ANORM`` and ``ALONG``
+    from a body-axis accelerometer, ``TAS`` and ``ALT``. The stand-in flies
+    nothing: the flight director is on alone."""
+
+    def __init__(self, database, rows, **kw):
+        self.rows, self.i, self.alt = rows, 0, 1000.0
+        super().__init__(database, alt=1000.0, tas=60.0, **kw)
+
+    def write_sensors(self):
+        t, vsi, path, anorm, along, pitch = self.rows[min(self.i, len(self.rows) - 1)]
+        self.i += 1
+        self.alt += path / 600.0
+        kt = max(30.0, getattr(self, "kt", 60.0))
+        for key, value in (("ROLL", 0.0), ("PITCH", round(pitch, 2)), ("TRACK", 0.0),
+                           ("HEAD", 0.0), ("ALT", round(self.alt, 1)), ("VS", round(vsi, 1)),
+                           ("TAS", kt), ("IAS", kt), ("MAGVAR", 0.0),
+                           ("ANORM", round(anorm, 3)), ("ALONG", round(along, 3))):
+            self.db.write(key, value)
+
+
+@pytest.mark.parametrize("phase", ("takeoff", "go-around"))
+def test_fd_alone_keeps_its_bars_through_a_takeoff_and_a_go_around(database, phase):
+    """AIRLAG1, from Safety and Compliance on #826: FDAIR1 runs the check
+    with the flight director alone through a takeoff, the roll at 5.5 kt/s
+    and the rotation with the VSI 3 s behind, and a go-around at 2 m/s/s,
+    on ``ANORM`` and ``ALONG`` integrated: the bars stay. On ``ANORM``
+    alone both lost them, the acceleration along the body left out."""
+    from tests.plugins.guidance import airlag
+    prof = airlag.takeoff() if phase == "takeoff" else airlag.go_around(
+        path0=-4.0, climb_deg=7.0, accel=2.0)
+    rows = airlag.sensors(prof, 3.0)
+    f = Scripted(database, [rows[0]] * 20 + rows)
+    fd_alone(f)
+    assert f.gc.air_said == "ANORM"
+    for i in range(len(rows) - 30):
+        f.kt = prof[min(len(prof) - 1, max(0, f.i - 20))][1] / airlag.KT
+        bars_kept(f, i)
+
+
 class SlewLimit(AttitudeFlown):
     """A provider that slews its command, then limits it (AERO's probe on
     AER-9216): the pitch it flies, and reports on ``ILPITCH``, starts at the
