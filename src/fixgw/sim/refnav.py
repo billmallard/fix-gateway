@@ -21,7 +21,7 @@ Behaviour, as a navigator built to TSO-C129/C146 and DO-229 would show it:
   from the previous fix, ``DF`` from the position where the leg became
   active, ``CA`` along its coded course from the end of the previous leg
   (the runway threshold, when a climb-out opens the route) and ends when
-  the altitude is reached.
+  the altitude is reached, to within ``ALT_BAND_FT`` (CALEG1).
 - A ``DF`` with a coded turn direction (``L``/``R``) starts with a turn that
   way, from where the leg became active, on the track the aircraft arrived
   on, until the aircraft can fly straight to the fix (AER-4541). FAA Order
@@ -105,6 +105,11 @@ REVERSAL_LEAD_CAP_NM = 5.0
 # ROLLIN1: the guidance computer's roll rate, which a fly-by turn's start
 # leads (the engine's ROLL_RATE_DPS_DEFAULT; a test holds the two equal).
 ROLL_RATE_DPS = 5.0
+# CALEG1 (fix-gateway#849): a CA ends this far short of its altitude. No
+# navigator guide or FAA text sets a band; 14 CFR 43 App. E Table I allows
+# the altimeter 20 ft from sea level to 1,000 ft, its smallest figure (the
+# engine's ALT_TERM_BAND_FT; a test holds the two equal).
+ALT_BAND_FT = 20.0
 
 
 class ReferenceError_(Exception):
@@ -670,7 +675,7 @@ class ReferenceNavigator:
         if self._turn is not None:
             return self._turn_done(t, lat, lon)
         if leg.pt == "CA":
-            if alt_ft is not None and alt_ft >= leg.alt_ft:
+            if alt_ft is not None and alt_ft >= leg.alt_ft - ALT_BAND_FT:
                 self._sequence(t, (lat, lon), track_true, gs_kt)
                 return True
             return False

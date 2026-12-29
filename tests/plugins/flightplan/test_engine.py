@@ -1817,6 +1817,11 @@ def _capture(start_ft, level_ft, n=60):
     return [level_ft + (start_ft - level_ft) * math.exp(-i / 10.0) for i in range(n)] + [level_ft] * 30
 
 
+def test_the_engine_and_the_reference_share_one_altitude_band():
+    from fixgw.sim import refnav
+    assert engine.ALT_TERM_BAND_FT == refnav.ALT_BAND_FT
+
+
 @pytest.mark.parametrize("pt", ["CA", "FA"])
 def test_an_altitude_leg_ends_when_the_airplane_levels_just_short_of_its_altitude(pt):
     # CALEG1 (fix-gateway#849): "course 096 until 2,000 ft" with 2,000
