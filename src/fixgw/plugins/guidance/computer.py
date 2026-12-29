@@ -157,7 +157,7 @@ from fixgw.autopilot import STATE_KEYS, Adapter, Notice, holder_of
 from fixgw.autopilot_names import REQUESTS
 from fixgw.inner_loop import ATTITUDE, Target, echoes, parse_target, request_line
 from fixgw.plugins.guidance import laws
-from fixgw.plugins.guidance.monitor import (AirData, Compare, Envelope, Lateral,
+from fixgw.plugins.guidance.monitor import (AirData, Arrest, Compare, Envelope, Lateral,
                                             Miscompare, Recovery, Response, Vertical)
 from fixgw.plugins.guidance import speed
 from fixgw.plugins.guidance import trim
@@ -367,6 +367,7 @@ class Guidance(Adapter):
         self.diseng_at = None
         self.orphan_said = False
         self.lat_watch = self.vert_watch = None
+        self.arrest = None                  # APMON1: LVL's arrest, judged
         self.recovery = None
         self.overshoot = None
         self.envelope = None
@@ -783,6 +784,7 @@ class Guidance(Adapter):
         self.engaging = None
         self.levels = self.il_holder = None
         self.lat_watch = self.vert_watch = None
+        self.arrest = None                  # APMON1: LVL's arrest, judged
         self.recovery = None
         self.envelope = None
         self.miscompare = Miscompare()
@@ -1886,6 +1888,8 @@ class Guidance(Adapter):
     def _watch_vertical(self, inp, now):
         if self.vert_pending is not None or self.capturing:
             return
+        if self.vert != "LVL":
+            self.arrest = None
         if self.spd_hold:
             # The speed protection flies a bound, not the mode's target: it
             # says so on APMSG and CAS, and the mode is judged again after.
@@ -1905,11 +1909,23 @@ class Guidance(Adapter):
                 self.vert_watch = Vertical(None, self.altref, now)
                 self.active["vert"] = False
                 return
+        elif self.vert == "LVL":
+            # APMON1: LVL's 0 fpm, judged as an arrest from the press.
+            self.vert_watch = None
+            if self.arrest is None:
+                self.arrest = Arrest(inp["VS"], now)
+            why = self.arrest.check(inp["ROLL"], inp["VS"], now, inp["PITCH"])
+            self.active["vert"] = self.arrest.active
+            if why:
+                self._mistrack(self.vert_shown, why, now)
+            return
         else:
             self.vert_watch = None
             self.active["vert"] = False
             return
-        why = w.check(inp["ALT"], inp["VS"], now)
+        why = w.check(inp["ALT"], inp["VS"], now, inp["PITCH"])
+        if why is None and w.flagged == "diverging":
+            w.flagged = None        # a later divergence on the same target is said again
         self.active["vert"] = why is not None
         if why and w.flagged != why[0]:
             w.flagged = why[0]

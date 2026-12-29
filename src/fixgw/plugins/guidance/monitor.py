@@ -2,7 +2,8 @@
 #
 #  Is the airplane doing what the inner loop was asked? (SITLAP1, AER-8434;
 #  FGCMON, AER-8623; doc/flight_guidance.md sections 4.6, 7.2 and 9.6;
-#  the air-data check, ATTLAW2, AER-9183, section 3.6.4.)
+#  the air-data check, ATTLAW2, AER-9183, section 3.6.4; the early
+#  divergence rows, APMON1, fix-gateway#815.)
 
 """The three monitors of section 9.6, LVL's recovery, measured, and the
 air-data response check (``AirData``, 3.6.4).
@@ -30,6 +31,8 @@ The windows are section 7.2's proposals, from AFC8b, for decision D5:
 | heading or track hold | within 5 deg | off by more than 10 deg for 10 s |
 | vertical speed | within 30% or 200 fpm after 15 s | outside for 10 s, or the wrong sign for 5 s |
 | altitude hold | within 100 ft | more than 200 ft off for 5 s |
+| vertical target, early (APMON1, ``Diverge``) | the rate away from the target closing | over 300 fpm away and growing 100 fpm a second for 0.7 s, or not closing for 3 s; not while the pitch moves against it, nor before the target is first reached |
+| LVL's arrest (APMON1, ``Arrest``) | 200 fpm less than the worst since the press within 4 s of the bank under 30 deg | not so |
 | any (FGCFD) | the inner loop's command within 5 deg of the FD law's | more than 10 deg apart for 3 s |
 | attitude level, per axis (``Response``; ATTBOUND1, 9.11 item 4) | within 3 deg of the band between the command as flown and its ``(s+1)^-2`` response | more than 5 deg off it for 3 s |
 
@@ -62,6 +65,44 @@ VS_TOL_FRAC = 0.30
 VS_TOL_FPM = 200.0
 ALT_OFF_FT = 200.0
 ALT_OFF_S = 5.0
+# APMON1: the early divergence row (7.2; 9.11 and 9.12), for Safety and
+# Compliance's review. Away from the mode's target faster than DIVERGE_FPM
+# and, over the last DIVERGE_GROW_S, either still growing by
+# DIVERGE_GROW_FPM for DIVERGE_S, or not closing by DIVERGE_CLOSE_FPM for
+# DIVERGE_STEADY_S: a correct hold, a capture and a target change all close
+# it. Not while the pitch has moved DIVERGE_PITCH_DEG against it over the
+# same window: a correct law fighting a gust (the turbulence sweep in
+# doc/evidence/apmon1/). Judged only once the rate away has been under
+# DIVERGE_FPM since the target was set: one never reached is the window rows'.
+DIVERGE_FPM = 300.0
+DIVERGE_GROW_S = 1.0
+DIVERGE_GROW_FPM = 100.0
+DIVERGE_S = 0.7
+DIVERGE_CLOSE_FPM = 50.0
+DIVERGE_STEADY_S = 3.0
+DIVERGE_PITCH_DEG = 0.3
+# APMON1, LVL: a climb or descent of at least ARREST_MIN_FPM at the press
+# that is not ARREST_FPM less than the worst since within ARREST_S, counted
+# from the bank under ARREST_BANK_DEG (LVL rolls level before it pulls,
+# 3.6.4). A healthy LVL's descent grows for about 2 s first: the pitch lags
+# the command and the VSI the height.
+ARREST_MIN_FPM = 500.0
+ARREST_FPM = 200.0
+ARREST_S = 4.0
+ARREST_BANK_DEG = 30.0
+# The reduction counts as the arrest only once it has held this long: one
+# sample under it was a gust dip in AERO's review of fix-gateway#847, and a
+# wrong law then went on descending with nothing said.
+ARREST_HOLD_S = 1.0
+# The pull holds it off no later than this from the bank under
+# ARREST_BANK_DEG: a provider clipping a wrong law's descent raises the nose
+# too, and a healthy recovery in a down-draft was reducing by 6.6 s in the
+# turbulence of doc/evidence/apmon1/.
+ARREST_PULL_S = 7.0
+# Nor while the climb or descent is still growing this much over the last
+# DIVERGE_GROW_S: a pull that is not slowing it is a provider's clip, not a
+# recovery (doc/evidence/apmon1/).
+ARREST_PULL_GROW_FPM = 150.0
 COMPARE_OFF_DEG = 10.0
 COMPARE_OFF_S = 3.0
 RESPONSE_TAU_S = 1.0    # (s+1)^-2: two lags of this, the response every
@@ -193,8 +234,35 @@ class Vertical:
         self.off = Timer()
         self.sign = Timer()
         self.flagged = None
+        self.diverge = Diverge()
+        self.established = False    # the rate away under DIVERGE_FPM since the target was set
 
-    def check(self, alt, vs, now):
+    def sense(self, alt, vs):
+        """+1 where away from the target is up, -1 where it is down: above
+        or below the held altitude in a hold, faster or slower than the
+        target's rate in VS."""
+        if self.alt is not None:
+            return -1.0 if alt < self.alt else 1.0
+        return -1.0 if vs < self.rate else 1.0
+
+    def check(self, alt, vs, now, pitch=None):
+        """None, or (kind, text) for a mistrack. The window rows first: the
+        divergence row is the earliest, and the later rows still say theirs.
+        ``pitch``, the EFIS's, gates the divergence row (``Diverge``)."""
+        sense = self.sense(alt, vs)
+        away = sense * (vs - (self.rate if self.alt is None else 0.0))
+        # A target not yet reached (a VS the airplane cannot fly, an ALT press
+        # still arresting) is the window rows' to judge, not a divergence.
+        self.established = self.established or away < DIVERGE_FPM
+        diverging = self.established and self.diverge.check(away, sense, pitch, now)
+        why = self._window(alt, vs, now)
+        if why is not None or not diverging:
+            return why
+        if self.alt is not None:
+            return "diverging", "diverging %+.0f fpm, check pitch" % vs
+        return "diverging", "%+.0f fpm diverging from %+d, check pitch" % (vs, self.rate)
+
+    def _window(self, alt, vs, now):
         if self.alt is not None:
             if self.off.held(abs(alt - self.alt) > ALT_OFF_FT, now) >= ALT_OFF_S:
                 return "off", "%.0f ft off" % abs(alt - self.alt)
@@ -208,6 +276,123 @@ class Vertical:
         if self.off.held(abs(vs - self.rate) > tol, now) >= VS_OFF_S:
             return "off", "%+.0f fpm, not %+d" % (vs, self.rate)
         return None
+
+
+class Diverge:
+    """APMON1's divergence row: a rate away from the mode's target over
+    ``DIVERGE_FPM`` that has grown by ``DIVERGE_GROW_FPM`` over the last
+    ``DIVERGE_GROW_S``, both for ``DIVERGE_S``; or one that has not closed by
+    ``DIVERGE_CLOSE_FPM`` over it, for ``DIVERGE_STEADY_S``, a wrong law
+    that settles into a steady rate away. No correct hold asks for a rate
+    away, and one a disturbance gave it is closed again: a correct law
+    shrinks the rate away, a wrong one grows or keeps it. A law that is
+    pitching against it, ``DIVERGE_PITCH_DEG`` over the window, is correcting
+    a disturbance and is not judged: in turbulence the rate away comes and
+    goes while the pitch fights it, and a wrong law's pitch moves with the
+    divergence or not at all. Held until the rate away is back under
+    ``DIVERGE_FPM``. Only the EFIS's ``ALT``, ``VS`` and ``PITCH`` are read,
+    never the law's command, so it judges a wrong law at either level."""
+
+    def __init__(self):
+        self.history = collections.deque()      # (t, rate away, pitch)
+        self.growing = Timer()
+        self.steady = Timer()
+        self.on = False
+
+    def check(self, away, sense, pitch, now):
+        """True while diverging. ``sense`` +1 when the divergence is upward,
+        -1 downward; ``pitch`` the EFIS's, or None for no pitch gate."""
+        h = self.history
+        h.append((now, away, pitch))
+        # The reference is the newest sample at least DIVERGE_GROW_S old: on
+        # a cycle that jitters, the oldest one kept inside the window is never
+        # quite that old (X-Plane run m1, doc/evidence/apmon1/).
+        while len(h) > 1 and now - h[1][0] >= DIVERGE_GROW_S - 1e-6:
+            h.popleft()
+        if self.on:
+            self.on = away > DIVERGE_FPM
+            return self.on
+        full = now - h[0][0] >= DIVERGE_GROW_S - 1e-6
+        change = away - h[0][1]
+        against = (pitch is not None and h[0][2] is not None
+                   and sense * (h[0][2] - pitch) > DIVERGE_PITCH_DEG)
+        fast = away > DIVERGE_FPM and full and not against
+        if (self.growing.held(fast and change > DIVERGE_GROW_FPM, now) >= DIVERGE_S - 1e-6
+                or self.steady.held(fast and change > -DIVERGE_CLOSE_FPM, now)
+                >= DIVERGE_STEADY_S - 1e-6):
+            self.on = True
+        return self.on
+
+
+class Arrest:
+    """APMON1, LVL (4.6): the climb or descent at the press is being
+    arrested. ``vs`` at the press; from the moment the bank is under
+    ``ARREST_BANK_DEG`` (LVL rolls level before it pulls), it must be
+    ``ARREST_FPM`` less than the worst since the press within ``ARREST_S``,
+    and it counts as arrested once it has stayed that much less for
+    ``ARREST_HOLD_S``: a dip that comes back is not an arrest. At the time,
+    a rate that is not that much less is said; one that is, but has not yet
+    held, is waited for, and so is one while the pitch has moved
+    ``DIVERGE_PITCH_DEG`` toward level over the last ``DIVERGE_GROW_S`` and
+    the rate has not grown ``ARREST_PULL_GROW_FPM`` over it (a correct
+    recovery in a down-draft is still pulling and slowing the descent; a
+    wrong law holds its pitch, or the provider's clip raises it while the
+    descent goes on growing), until ``ARREST_PULL_S``. An arrest whose rate grows back past the worst is judged again
+    (an up-draft that eased a wrong law, AERO on fix-gateway#847). A rate
+    under ``ARREST_MIN_FPM`` at the press is not judged. Said once;
+    ``active`` until the arrest has held."""
+
+    def __init__(self, vs, now):
+        self.vs0 = vs
+        self.worst = abs(vs)
+        self.at = None              # the pull's start: the bank under ARREST_BANK_DEG
+        self.judged = abs(vs) >= ARREST_MIN_FPM
+        self.arrested = False
+        self.active = False
+        self.under = Timer()        # how long the rate has been ARREST_FPM under the worst
+        self.history = collections.deque()      # (t, pitch, vs)
+
+    def pulling(self, pitch, vs, now):
+        """The pitch has moved toward level, against the climb or descent,
+        by DIVERGE_PITCH_DEG over the last DIVERGE_GROW_S, and the climb or
+        descent has not grown by ARREST_PULL_GROW_FPM over it."""
+        if pitch is None:
+            return False
+        h = self.history
+        h.append((now, pitch, vs))
+        while len(h) > 1 and now - h[1][0] >= DIVERGE_GROW_S - 1e-6:
+            h.popleft()
+        up = 1.0 if self.vs0 < 0 else -1.0
+        grown = -up * (vs - h[0][2])
+        return up * (pitch - h[0][1]) > DIVERGE_PITCH_DEG and grown < ARREST_PULL_GROW_FPM
+
+    def check(self, roll, vs, now, pitch=None):
+        """None, or the text of a recovery that is not happening. ``pitch``,
+        the EFIS's, holds it off while the recovery is pulling."""
+        if not self.judged:
+            return None
+        pulling = self.pulling(pitch, vs, now)
+        if self.arrested:
+            if vs * self.vs0 > 0 and abs(vs) > self.worst:
+                self.arrested = False       # grown back past the worst: judged again
+                self.under = Timer()
+            else:
+                return None
+        if vs * self.vs0 > 0:
+            self.worst = max(self.worst, abs(vs))
+        reduced = abs(vs) <= self.worst - ARREST_FPM or vs * self.vs0 <= 0
+        if self.under.held(reduced, now) >= ARREST_HOLD_S - 1e-6:
+            self.arrested, self.active = True, False     # not judged again
+            return None
+        if self.at is None:
+            if abs(roll) >= ARREST_BANK_DEG:
+                return None
+            self.at = now
+        late = now - self.at >= ARREST_PULL_S - 1e-6
+        if self.active or reduced or (pulling and not late) or now - self.at < ARREST_S - 1e-6:
+            return None
+        self.active = True
+        return "%s not reducing, check pitch" % ("descent" if self.vs0 < 0 else "climb")
 
 
 class Compare:
