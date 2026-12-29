@@ -12,7 +12,7 @@ Each step was judged for 30 s, starting 30 s after the `IASSEL` change; the clim
 | f4 | up | 0.70 | 120 | **1.89 kt** | 119.47 | +21 to +140 |
 | f4 | down | 0.70 | 110 | 0.47 kt | 110.13 | +251 to +296 |
 | f4 | climb | **1.0 (full)** | 110 | 1.10 kt | 109.53 | +1,047 to +1,182 |
-| f5 | hold, up, down, climb | as f4 | 110, 120, 110, 110 | 0.76, 1.89, 0.47, 1.10 kt | on the head after review (924a3ec4) |
+| f5 | hold, up, down, climb, on the head after review (924a3ec4) | as f4 | 110, 120, 110, 110 | 0.76, 1.89, 0.47, 1.10 kt | as f4 | as f4 |
 | f3 | hold | 0.70 | 120 | 0.35 kt | 120.09 | +172 to +207 |
 | f3 | up | 0.70 | 130 | 5.56 kt (not met; below) | 125.95 | -15 to -8 |
 | f3 | down | 0.70 | 120 | 0.33 kt | 120.09 | +138 to +171 |
