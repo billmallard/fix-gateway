@@ -88,7 +88,7 @@ class MissedFlight(vslim1_flight.LimitFlight):
             if v.get("ias", 999) < IAS_MIN and not slow:
                 slow = True
                 self.set("VSSEL", CLIMB_FPM // 2)
-            if nav_t is None and b.get("APLAT") == "NAV":
+            if nav_t is None and b.get("APLAT") == "GPS":      # NAV on the GPS
                 nav_t = now
                 self.log("NAV captured at", now, "s, xtk", b.get("FPLXTK"))
             if cap_t is None and b.get("APVERT") == "ALT":
