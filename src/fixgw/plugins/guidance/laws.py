@@ -572,12 +572,14 @@ IAS_KI_BAND_KT = 5.0        # it integrates only this close to the target,
 IAS_KI_CLOSING = 0.5        # and closing at less than this of the law's rate
 # AERO on fix-gateway#856, option (2): with ALT armed, IAS holds the altitude
 # and lets the speed go, and says so ("IAS: add power", "IAS: reduce power")
-# once the ALT SEL rule holds the rate, the speed is this far short on that
-# side, closing slower than this, for this long. AERO's proposal from the
+# once the ALT SEL rule holds the rate and the speed is this far short on
+# that side, and over a window this long it closed less than this rate times
+# the window (Safety and Compliance, C3: judged over the window). AERO's proposal from the
 # X-Plane flights; for Safety and Compliance's review.
 IAS_SHORT_KT = 3.0
 IAS_SHORT_CLOSING_KTS = 0.1
 IAS_SHORT_S = 10.0
+IAS_SHORT_TAU_S = 2.0       # the shortfall the window reads is smoothed over this
 
 
 def load_factor(bank_deg):

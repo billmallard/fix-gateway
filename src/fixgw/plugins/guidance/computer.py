@@ -438,7 +438,8 @@ class Guidance(Adapter):
         self.ias_fpm = None                 # ... the rate it wants this cycle
         self.ias_said = None                # ... the limit last said
         self.ias_held_vs = None             # ... VS while last on its speed, fpm
-        self.ias_short = None               # ... (side, since) the ALT SEL rule has cost speed
+        self.ias_short = None               # ... (side, since, kt short) the cue's window
+        self.ias_short_f = None             # ... (side, kt short, at) the shortfall, smoothed
         self.ias_cue = None                 # ... the power cue said, until it clears
 
     # ------------------------------------------------------------------
@@ -1215,7 +1216,7 @@ class Guidance(Adapter):
         elif mode == "IAS":
             self.ias_sel, self.ias_hold, self.ias_said = inp["IASSEL"], speed.Hold(), None
             self.ias_held_vs = None
-            self.ias_short = self.ias_cue = None
+            self.ias_short = self.ias_cue = self.ias_short_f = None
             self._ias_law(inp, now)
         if not (self.eng or self.engaging):
             self.vert_shown = mode
@@ -1409,33 +1410,50 @@ class Guidance(Adapter):
         """AERO's option (2) on fix-gateway#856: the ALT SEL rule holds the
         altitude and lets the speed go, and the pilot is told what to do,
         once: "IAS: add power" slow with ALT SEL above, "IAS: reduce power"
-        fast with it below. Said only while the rule is holding the rate,
-        the speed ``laws.IAS_SHORT_KT`` or more short on that side and
-        closing at under ``laws.IAS_SHORT_CLOSING_KTS``, for
-        ``laws.IAS_SHORT_S``: a level acceleration still gaining at the
-        power's rate is not one. Never over a speed protection caution
-        (#803's masking): it waits while one is up. Cleared once the speed
-        is back within ``IAS_HELD_KT``, or the rule lets go."""
+        fast with it below. A window opens when the rule is holding the rate
+        and the speed is first ``laws.IAS_SHORT_KT`` short on that side. The
+        cue is said once the window is ``laws.IAS_SHORT_S`` old, the speed is
+        still that short, and it has closed less than
+        ``laws.IAS_SHORT_CLOSING_KTS`` times the window over it: judged over
+        the window, not cycle by cycle, so a noisy needle does not restart it
+        (Safety and Compliance, C3: a 1 s rate gate never fired with 0.5 kt
+        of needle noise). A window that closed more is a recovery, and opens
+        again from there; a level acceleration gaining at the power's rate is
+        one. It closes only when the speed is back within ``IAS_HELD_KT`` or
+        ALT is no longer armed. Never said over a speed protection caution
+        (#803's masking): it waits while one is up."""
         wanted, ias = self.ias_hold.wanted, inp["IAS"]
-        holding, side = False, None
-        if self._ias_armed(inp) and wanted is not None:
-            above = inp["ALTSEL"] > inp["ALT"]
-            holding = wanted < 0 if above else wanted > 0
-            short = target - ias if above else ias - target
-            closing = self.speed.ias_rate if above else -self.speed.ias_rate
-            if holding and short >= laws.IAS_SHORT_KT and closing < laws.IAS_SHORT_CLOSING_KTS:
-                side = "add" if above else "reduce"
-        if not holding or abs(ias - target) <= IAS_HELD_KT:
+        armed = self._ias_armed(inp)
+        if not armed or abs(ias - target) <= IAS_HELD_KT:
             if self.ias_cue is not None and self.msg == self.ias_cue:
                 self.msg = ""
-            self.ias_cue = None
-        if side is None:
-            self.ias_short = None
+            self.ias_cue = self.ias_short = self.ias_short_f = None
             return
+        above = inp["ALTSEL"] > inp["ALT"]
+        side = "add" if above else "reduce"
+        raw = target - ias if above else ias - target
+        # The shortfall the window reads, through a first-order lag of
+        # laws.IAS_SHORT_TAU_S: two single samples 10 s apart carried the
+        # needle's noise into the 1 kt they are judged on.
+        prev = self.ias_short_f
+        if prev is None or prev[0] != side:
+            short = raw
+        else:
+            short = laws.lag(prev[1], raw, now - prev[2], laws.IAS_SHORT_TAU_S)
+        self.ias_short_f = (side, short, now)
         if self.ias_short is None or self.ias_short[0] != side:
-            self.ias_short = (side, now)
+            holding = wanted is not None and (wanted < 0 if above else wanted > 0)
+            if holding and short >= laws.IAS_SHORT_KT:
+                self.ias_short = (side, now, short)     # the window opens
+            return
+        _side, since, short0 = self.ias_short
+        if now - since < laws.IAS_SHORT_S - 1e-6:
+            return
+        if short0 - short >= laws.IAS_SHORT_CLOSING_KTS * (now - since):
+            self.ias_short = (side, now, short)         # recovering: again from here
+            return
         text = "IAS: {} power".format(side)
-        if (self.ias_cue == text or now - self.ias_short[1] < laws.IAS_SHORT_S - 1e-6
+        if (short < laws.IAS_SHORT_KT or self.ias_cue == text
                 or self.spd.state in (speed.LOW, speed.HIGH) or self.spd_hold):
             return
         self.ias_cue = text

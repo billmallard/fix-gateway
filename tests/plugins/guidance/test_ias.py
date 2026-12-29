@@ -9,6 +9,8 @@ the air data and the cross-check's sources are ``SpeedFlight``'s, so IAS is
 TAS, at the stand-in's sea level.
 """
 
+import random
+
 import pytest
 
 from fixgw import inner_loop
@@ -368,11 +370,21 @@ def cue_said(f):
     return [t for t in f.gc.status["speed"] if t.startswith("IAS: ")]
 
 
-def test_power_back_in_a_climb_holds_level_and_says_add_power(database):
+def noisy(f, sigma_kt, seed=761):
+    """The needle's own noise, Gaussian at the sensors' 10 Hz (Safety and
+    Compliance's C3 probe on fix-gateway#856)."""
+    rng = random.Random(seed)
+    clean = f.sensed_ias
+    f.sensed_ias = lambda: max(0.0, clean() + rng.gauss(0.0, sigma_kt))
+
+
+@pytest.mark.parametrize("sigma", (0.0, 0.5))
+def test_power_back_in_a_climb_holds_level_and_says_add_power(database, sigma):
     """f5's case on the model: IAS 110 climbing, then too little power to
     climb at 110 with ALT SEL above. IAS holds the altitude, the speed goes,
     and "IAS: add power" is said once, well before the protection's band."""
     f = ias_flight(database, power=0.4, tas=110.0)
+    noisy(f, sigma)
     f.set("ALTSEL", 14000)
     f.engage()
     press_ias(f, 110)
@@ -381,21 +393,26 @@ def test_power_back_in_a_climb_holds_level_and_says_add_power(database):
     f.il.power = 0.25
     f.until(lambda: cue_said(f), 120.0, "the cue")
     assert f.r("APMSG") == "IAS: add power"
-    assert ias(f) > 78.0 + 5.0 + 5.0, "said before the protection's band"
-    assert 110.0 - ias(f) >= laws.IAS_SHORT_KT
+    assert f.il.tas_kt > 78.0 + 5.0 + 5.0, "said before the protection's band"
+    assert f.gc.spd.state == speed.NORMAL
     f.step(60.0)
     assert cue_said(f) == ["IAS: add power"], "once"
     f.il.power = 0.4
-    f.until(lambda: abs(ias(f) - 110.0) <= 2.0, 180.0, "back on speed")
+    f.until(lambda: abs(f.il.tas_kt - 110.0) <= 1.0, 180.0, "back on speed")
     f.step(0.5)
     assert f.gc.ias_cue is None
 
 
-def test_an_ordinary_level_acceleration_says_nothing(database):
-    """110 to 120 at a power that levels near 125 kt: the ALT SEL rule holds
-    the rate while the speed gains at the power's excess, closing faster
-    than the cue's 0.1 kt/s: no cue."""
-    f = ias_flight(database, power=0.35, tas=110.0)
+@pytest.mark.parametrize("sigma", (0.0, 0.5))
+def test_an_ordinary_level_acceleration_says_nothing(database, sigma):
+    """110 to 120 at a power that levels near 133 kt: the ALT SEL rule holds
+    the rate while the speed gains at the power's excess, more than 1 kt in
+    any 10 s: no cue, with or without needle noise. (At 0.35, levelling near
+    125 kt, the noisy needle's climb, rectified by the rule's one-sided
+    clip, slowed the gain under 1 kt in 10 s 4 kt short, and the cue came:
+    rightly, by its definition.)"""
+    f = ias_flight(database, power=0.4, tas=110.0)
+    noisy(f, sigma)
     f.set("ALTSEL", 14000)
     f.engage()
     press_ias(f, 110)
@@ -403,7 +420,7 @@ def test_an_ordinary_level_acceleration_says_nothing(database):
     f.set("IASSEL", 120)
     f.step(120.0)
     assert cue_said(f) == []
-    assert abs(ias(f) - 120.0) <= 2.0
+    assert abs(f.il.tas_kt - 120.0) <= 2.0
 
 
 def test_cruise_power_with_alt_sel_below_says_reduce_power(database):

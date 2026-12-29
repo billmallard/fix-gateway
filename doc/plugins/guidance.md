@@ -129,13 +129,17 @@ and the bench box (`ilbox`) offer it.
   about 40 s on X-Plane's SR22 at a 0.70 throttle, and a speed past the
   level speed is not reached (`doc/evidence/iloop5/`). The pilot is told:
   "IAS: add power" slow with `ALTSEL` above, "IAS: reduce power" fast with
-  it below (AERO's option (2) on fix-gateway#856). It is said once, when
-  the `ALTSEL` rule is holding the rate, the speed is 3 kt or more short on
-  that side, and it closes at under 0.1 kt/s for 10 s. So an ordinary level
-  acceleration, gaining at the power's rate, says nothing. It never covers
-  a speed protection caution, and it clears once the speed is back within
-  2 kt or the rule lets go. On the model, the power back from a climb said
-  it 14 s in at 103 kt, 15 kt above the protection's band.
+  it below (AERO's option (2) on fix-gateway#856). A 10 s window opens
+  when the `ALTSEL` rule is holding the rate and the speed is first 3 kt
+  short on that side. The cue is said once, at the window's end, if the
+  speed is still 3 kt short and has closed less than 1 kt over it, read
+  through a 2 s smoothing. So it is judged over the window, not cycle by
+  cycle, and a noisy needle does not restart it (Safety and Compliance,
+  C3). An ordinary level acceleration, gaining at the power's rate, says
+  nothing. It never covers a speed protection caution, and it clears once
+  the speed is back within 2 kt or `ALT` is no longer armed. On the model,
+  the power back from a climb said it at 101 to 103 kt true with 0 to 2 kt
+  of needle noise, about 15 kt above the protection's band.
 - **Only on a confirmed airspeed.** IAS flies the pitot, and a blocked one
   reads high in a climb: held on it alone the law pitches to its 15 deg
   limit and stays there (`tests/plugins/guidance/test_ias.py`, the mutant).
