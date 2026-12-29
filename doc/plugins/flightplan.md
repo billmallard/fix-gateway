@@ -233,6 +233,12 @@ listed in full, with types/ranges/writers, in `doc/flightplan_keys.md`
   altitude data (guardrail 1's "never invent" extended to altitude). The
   new FROM point is the aircraft's own position at that moment (no fix to
   hand off to), so the sequencing message reads `"SEQ ALT -> <next ident>"`.
+  The altitude counts as reached 20 ft short of the constraint, below it for
+  a climb and above it for a descent, for `CA`, `FA` and the `HA` hold alike
+  (CALEG1, fix-gateway#849). An autopilot leveled at the coded altitude can
+  settle a few feet short of it, and without the band the leg would never
+  end. 20 ft is the altimeter's own allowed scale error near sea level
+  (14 CFR 43 App. E Table I).
 - **Sequencing** (AER-4675, Bill's ruling on AER-4671): a fly-by fix is two
   events. At turn start, `d_ta = R_turn * tan(delta/2)` before the fix
   (`R_turn = GS_kt^2 / (68625.4 tan 15 deg)` nm, a nominal 15 deg bank

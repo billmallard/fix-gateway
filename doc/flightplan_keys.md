@@ -444,7 +444,8 @@ An `HM` coded as the plan's last slot has nothing to sequence onto: there
 hold goes on. A later commit that adds a leg after the hold lets `RESUME` arm
 as normal (HOLDFIX4).
 `HF` and `PI` never need this -- they exit automatically after one
-circuit/turn; `HA` exits automatically once the coded altitude is reached.
+circuit/turn; `HA` exits automatically once the coded altitude is reached,
+to within 20 ft (CALEG1, as `CA`/`FA`; see `doc/plugins/flightplan.md`).
 
 **`OBS <deg>` (OBS2, AER-6084)** enters GPS OBS mode on the TO waypoint
 with this magnetic course (0..360, decimals allowed, 360 read as 0), or

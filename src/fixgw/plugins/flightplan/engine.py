@@ -150,6 +150,16 @@ PT_HOLD = frozenset({"HM", "HF", "HA"})   # hold: manual / single-circuit / to-a
 PT_PROC_TURN = frozenset({"PI"})          # 45/180 procedure turn
 PT_TIER2 = PT_ARC | PT_ALT_TERM | PT_HOLD | PT_PROC_TURN
 
+# CALEG1 (fix-gateway#849): a CA/FA leg or an HA hold counts its altitude
+# reached this far short of it. An autopilot told to level at the coded
+# altitude can settle a few feet short; with no band the leg never ends and
+# NAV flies its course on. Neither the Garmin GTN Xi nor the Avidyne IFD5XX
+# pilot's guide publishes a band, and AC 20-138D and FAA-H-8083-16B name the
+# legs without one. 20 ft is the altimeter's own allowed scale error from
+# sea level to 1,000 ft, the smallest anywhere in 14 CFR 43 App. E Table I
+# (30 ft at 2,000-3,000 ft). Climbing at 500 fpm it starts the turn 2.4 s early.
+ALT_TERM_BAND_FT = 20.0
+
 # Every path terminator this engine will load.
 PT_SUPPORTED = PT_TIER1 | PT_VECTOR | PT_TIER2
 
@@ -289,7 +299,8 @@ def _parse_alt_constraint(alt_desc):
     """Parse FPLfALT's packed guide notation into (threshold_ft,
     at_or_above) -- the termination test for an altitude-terminated leg
     (CA/FA) or an HA hold: "reached" is alt_ft >= threshold if
-    at_or_above else alt_ft <= threshold. None if alt_desc does not carry
+    at_or_above else alt_ft <= threshold, to within ALT_TERM_BAND_FT
+    (_alt_reached_wp). None if alt_desc does not carry
     a form this engine can evaluate (including "" -- a CA/FA/HA leg with
     no altitude at all has no way to terminate, which unsupported_leg_reason
     treats as incomplete data, not a free pass). "B lo,hi" (between) uses
@@ -320,7 +331,9 @@ def _alt_reached_wp(w, alt_ft):
     if parsed is None:
         return False
     threshold, at_or_above = parsed
-    return alt_ft >= threshold if at_or_above else alt_ft <= threshold
+    if at_or_above:
+        return alt_ft >= threshold - ALT_TERM_BAND_FT
+    return alt_ft <= threshold + ALT_TERM_BAND_FT
 
 
 def segment_integrity_reason(waypoints, segments):

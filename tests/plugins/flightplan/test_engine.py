@@ -1787,6 +1787,58 @@ def test_fa_leg_flies_to_fix_then_holds_course_to_altitude():
     assert done.get("msg") == "SEQ ALT -> B"
 
 
+def _fly_alt_leg_level(pt, alt, levels_ft):
+    """A CA or FA leg coded ``alt``, flown with the airplane leveling off
+    along ``levels_ft`` (an autopilot capture, one sample a second). The
+    FA is flown past its fix first. Returns the last update."""
+    e = engine.Engine()
+    fix_lat, fix_lon = geo.destination_point(0.0, 0.0, 90.0, 10.0)
+    route = [wp("A", 0.0, 0.0), engine.Waypoint("LEG", fix_lat, fix_lon, pt=pt, crs=90.0, alt=alt),
+             wp("B", 0.0, nm_to_deg_lon(30.0))]
+    load(e, route, "T", 1)
+    e.handle_command("1 ACT 2", (0.0, 0.0, True))
+    t = 1000.0
+    if pt == "FA":
+        e.update(*geo.destination_point(fix_lat, fix_lon, 90.0, 0.05), 120.0, 0.0, True, None, None, t,
+                 alt_ft=levels_ft[0])
+        assert e._leg_phase == engine.LEGPHASE_FA_COURSE
+    lat, lon = geo.destination_point(fix_lat, fix_lon, 90.0, 1.0)
+    for alt_ft in levels_ft:
+        t += 1.0
+        out = e.update(lat, lon, 120.0, 0.0, True, None, None, t, alt_ft=alt_ft)
+        if out["act_leg"] == 3:
+            break
+    return out
+
+
+def _capture(start_ft, level_ft, n=60):
+    """A capture's altitudes: from ``start_ft`` toward ``level_ft`` on a
+    10 s time constant, never reaching it, then held there."""
+    return [level_ft + (start_ft - level_ft) * math.exp(-i / 10.0) for i in range(n)] + [level_ft] * 30
+
+
+@pytest.mark.parametrize("pt", ["CA", "FA"])
+def test_an_altitude_leg_ends_when_the_airplane_levels_just_short_of_its_altitude(pt):
+    # CALEG1 (fix-gateway#849): "course 096 until 2,000 ft" with 2,000
+    # selected. The capture from below settles 10 to 20 ft short, and with
+    # no band the leg never ended: NAV flew the course on.
+    for alt, start, level in (("+2000", 1500.0, 1990.0), ("+2000", 1500.0, 1980.0),
+                              ("-2000", 2500.0, 2010.0), ("-2000", 2500.0, 2020.0)):
+        out = _fly_alt_leg_level(pt, alt, _capture(start, level))
+        assert out["act_leg"] == 3, (alt, level)
+        assert out.get("msg") == "SEQ ALT -> B"
+
+
+@pytest.mark.parametrize("pt", ["CA", "FA"])
+def test_an_altitude_leg_leveled_well_short_of_its_altitude_does_not_end(pt):
+    # The band is the altimeter's error near sea level, not a way to turn
+    # early: an airplane leveled 30 ft or more short is still short.
+    for alt, start, level in (("+2000", 1500.0, 1970.0), ("+2000", 1500.0, 1900.0),
+                              ("-2000", 2500.0, 2030.0), ("-2000", 2500.0, 2100.0)):
+        out = _fly_alt_leg_level(pt, alt, _capture(start, level))
+        assert out["act_leg"] == 2, (alt, level)
+
+
 # --- HM/HF/HA holds and PI procedure turns: outbound/inbound state machine -
 
 
@@ -1894,6 +1946,19 @@ def test_ha_hold_repeats_until_altitude_then_exits():
     above = _fly_circuit(e, 1010.0, alt_ft=3200.0)
     assert above["act_leg"] == 3
     assert above.get("msg") == "SEQ HOLD -> B"
+
+
+def test_ha_hold_exits_leveled_just_short_of_its_altitude_and_not_well_short():
+    # CALEG1: the HA hold's altitude has the CA/FA band, climbing and
+    # descending.
+    for alt, level, exits in (("+3000", 2980.0, True), ("+3000", 2970.0, False),
+                              ("-3000", 3020.0, True), ("-3000", 3030.0, False)):
+        e = engine.Engine()
+        load(e, _hold_route("HA", alt=alt), "T", 1)
+        e.handle_command("1 ACT 2", (0.0, -nm_to_deg_lon(20.0), True))
+        e.update(0.0, nm_to_deg_lon(0.05), 120.0, 0.0, True, None, None, 1000.0, alt_ft=level)
+        out = _fly_circuit(e, 1001.0, alt_ft=level)
+        assert out["act_leg"] == (3 if exits else 2), (alt, level)
 
 
 # --- Hold entries and the racetrack (fix-gateway#45) -----------------------
