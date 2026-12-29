@@ -1860,7 +1860,7 @@ loss from it is under the limitation **in calm air on this model**: cruise ALT i
 supported row before. **In modelled light to low-moderate turbulence it is not**: twice the loss
 from the caution passed 500 ft in 4 of 18 cruise ALT seeds (to 584 ft) and 200 ft in 6 of 18
 approach seeds (to 318 ft), the caution coming later where a gust held the airplane up and the sink
-then growing faster (9.11). LVL is not supported, at 736 ft doubled in calm air. **So the 200 ft and
+then growing faster (9.11). LVL is not supported, at 736 ft doubled in calm air and 1,376 ft in modelled moderate turbulence (worst of 20 seeds; ILMON1, `doc/evidence/ilmon1/tier_loss.md`). **So the 200 ft and
 500 ft figures stand as the published limitation, and are still not demonstrated**: the caution is
 measured on the stand-in model, is not yet credited, and does not carry them in turbulence.
 
@@ -2100,31 +2100,34 @@ delay, the fault flying on, and a 0.25 g pull-out. Twice the loss is AC 25.1329-
 101b(4)(d)4(bb)'s rule, taken for scale as in 9.12. Full tables:
 `doc/evidence/ilmon1/tier_loss.md`.
 
-| Tier | Approach: loss, twice it | All other operations: worst loss, twice it | Supports, AGL |
-|---|---|---|---|
-| Sim | | | not applicable |
-| Soft IFR, met (bounds and limits in the provider) | ALT and VS: 51 to 75 ft, 103 to 149; in modelled turbulence ALT to 159 ft, 318 | 368 ft (LVL; ALT in cruise 141, VS 177 to 197), 735; in turbulence cruise ALT to 292 ft, 584 | **400 ft on approach coupled to a path or altitude, 800 ft otherwise** (200 ft on approach in calm air). **Held, not published** (below) |
-| Soft IFR, not met (a provider that brings nothing) | 99 to 105 ft, 198 to 210 | LVL 368 ft, 735; ALT 215, 430 | no height established; such a provider is refused at attitude level (above). The cost of not meeting the tier, not a usable minimum |
-| Hard IFR | not measured: no lane model | not measured | **not established; Soft IFR's heights apply until the second lane exists** |
+| Tier | Approach, ALT or VS coupled: twice the loss | All other operations, ALT and VS: twice the loss | LVL: twice the loss | Supports, AGL |
+|---|---|---|---|---|
+| Sim | | | | not applicable |
+| Soft IFR, met (bounds and limits in the provider) | calm 103 to 149 ft; worst in turbulence 357 ft | calm 283 to 393 ft; worst in turbulence 686 ft | calm 735 ft; worst in turbulence 1,376 ft | **400 ft on approach, ALT or VS coupled; 700 ft otherwise, ALT and VS; 1,400 ft for LVL**, each the worst of 20 seeds a level in modelled light to moderate turbulence. **Held, not published** (below) |
+| Soft IFR, not met (a provider that brings nothing) | calm 198 to 210 ft | calm 423 to 435 ft | calm 735 ft | no height: such a provider is refused at attitude level (above). The cost of not meeting the tier, not a minimum |
+| Hard IFR | not measured: no lane model | not measured | not measured | **not established; Soft IFR's heights apply until the second lane exists** |
 
 - **Re-run from APMON1's early caution** (fix-gateway#847, `AP MISTRACK` on divergence), which
-  `tier_loss.py` counts as the first cue with no change: on `dev` after #847 and #843 it comes 3.2
-  to 4.0 s into each case in calm air. Before it, the first cue was the release or the old
-  mistrack, 6 to 15 s in, and the figures were 900 ft on approach and 1,300 ft otherwise. On a
-  provider that brings nothing the caution comes sooner (2.1 to 2.4 s), because the unbounded dive
-  grows faster.
-- **Turbulence** is APMON1's own probe (`doc/evidence/apmon1/turbulence_loss.md`, MIL-F-8785C
-  vertical gusts, six seeds per level, ALT only): in light to moderate turbulence the caution came
-  as late as 11.8 s, and twice the loss reached 584 ft in cruise ALT and 318 ft on the approach
-  stand-in. So 200 ft on approach holds in calm air only; **400 ft** covers every modelled seed.
-  LVL's 735 ft (calm) sets 800 ft for all other operations, above every turbulent cruise seed. LVL
-  and VS were not run in turbulence.
+  `tier_loss.py` counts as the first cue: in calm air it comes 3.2 to 4.0 s into each case. Before
+  it, the first cue was the release or the old mistrack, 6 to 15 s in, and the figures were 900 ft
+  on approach and 1,300 ft otherwise.
+- **Every case is flown in turbulence** (Safety and Compliance on fix-gateway#850): MIL-F-8785C's
+  vertical gust as APMON1 merged it (`test_divergence.Turbulent`), at four levels (calm, light,
+  low-altitude moderate, moderate), 20 seeds a level, all in `tier_loss.py` and its table. **A
+  figure is the worst seed of every case it covers, at every level, up to the next 100 ft**;
+  doubling is the margin, so no percentile is added on top. The worst seed of a sample grows with
+  the sample: six seeds gave 318 ft on approach and 584 ft in cruise, twenty give 357 and 686.
+- **LVL has its own figure.** With the law wrong, LVL pressed from ATTX1's hand-over (-1,946 fpm,
+  114.6 KTAS at 7,984 ft) loses up to 688 ft in modelled moderate turbulence before the pull-out
+  ends: 1,376 ft doubled, against ALT and VS's 686. A pilot presses LVL in an upset, so the figure
+  says LVL pressed below it may not recover in time with the law wrong; a healthy LVL from there
+  loses 249 ft by itself (9.11). Folding LVL into "otherwise" would raise every ALT and VS figure
+  700 ft for one mode. LVL was not measured at approach speed.
 - **The caution is measured, not credited.** Crediting it needs its own failure covered (a
-  self-check, APMON2), X-Plane turbulence (APMON3) and the rest of 9.12's list; until then the
-  figures rest on a caution whose latent failure would put the loss back on the release rows.
-- LVL on approach was not measured at approach speed: the 368 ft is at 145 KTAS, so the approach
-  height covers ALT and VS coupled only, and LVL keeps 800 ft. A 95 KIAS LVL case is one more row
-  in the script.
+  self-check, APMON2), X-Plane turbulence (APMON3) and the rest of 9.12's list. The figures assume
+  the caution works: with it failed and nothing said, the loss is back on the release, about 900 ft
+  on approach and 1,300 ft otherwise in calm air (the run before APMON1). Both are above the 200 ft
+  and 500 ft limitation the pilot page carries today.
 - APMUH1's 200 ft on approach and 500 ft otherwise (9.12) are Hard IFR's design target, in prose
   and not in the table: a number in a limitations table is read as a usable figure (Product).
 - The figures are on the stand-in model, cruise configuration, no flaps, at 8,000 ft.
