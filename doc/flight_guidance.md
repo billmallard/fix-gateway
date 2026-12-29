@@ -2103,30 +2103,42 @@ delay, the fault flying on, and a 0.25 g pull-out. Twice the loss is AC 25.1329-
 | Tier | Approach: loss, twice it | All other operations: worst loss, twice it | Supports, AGL |
 |---|---|---|---|
 | Sim | | | not applicable |
-| Soft IFR, met (bounds and limits in the provider) | ALT and VS: 402 to 419 ft, 804 to 838 | 644 ft (LVL; ALT in cruise 517, VS 483 to 542), 1,289 | 900 ft on approach coupled to a path or altitude; LVL 1,300 ft; 1,300 ft otherwise. **Held, not published** (below) |
-| Soft IFR, not met (a provider that brings nothing) | 452 to 628 ft, 903 to 1,256 | LVL: no cue within 60 s, more than 2,970 ft; ALT 762, 1,525 | no height established; such a provider is refused at attitude level (above). The cost of not meeting the tier, not a usable minimum |
+| Soft IFR, met (bounds and limits in the provider) | ALT and VS: 51 to 75 ft, 103 to 149; in modelled turbulence ALT to 159 ft, 318 | 368 ft (LVL; ALT in cruise 141, VS 177 to 197), 735; in turbulence cruise ALT to 292 ft, 584 | **400 ft on approach coupled to a path or altitude, 800 ft otherwise** (200 ft on approach in calm air). **Held, not published** (below) |
+| Soft IFR, not met (a provider that brings nothing) | 99 to 105 ft, 198 to 210 | LVL 368 ft, 735; ALT 215, 430 | no height established; such a provider is refused at attitude level (above). The cost of not meeting the tier, not a usable minimum |
 | Hard IFR | not measured: no lane model | not measured | **not established; Soft IFR's heights apply until the second lane exists** |
 
-- LVL on approach was not measured at approach speed: the 644 ft is at 145 KTAS, so the approach
-  height covers ALT and VS coupled only, and LVL keeps 1,300 ft (Safety and Compliance). A 95 KIAS
-  LVL case is one more row in the script.
+- **Re-run from APMON1's early caution** (fix-gateway#847, `AP MISTRACK` on divergence), which
+  `tier_loss.py` counts as the first cue with no change: on `dev` after #847 and #843 it comes 3.2
+  to 4.0 s into each case in calm air. Before it, the first cue was the release or the old
+  mistrack, 6 to 15 s in, and the figures were 900 ft on approach and 1,300 ft otherwise. On a
+  provider that brings nothing the caution comes sooner (2.1 to 2.4 s), because the unbounded dive
+  grows faster.
+- **Turbulence** is APMON1's own probe (`doc/evidence/apmon1/turbulence_loss.md`, MIL-F-8785C
+  vertical gusts, six seeds per level, ALT only): in light to moderate turbulence the caution came
+  as late as 11.8 s, and twice the loss reached 584 ft in cruise ALT and 318 ft on the approach
+  stand-in. So 200 ft on approach holds in calm air only; **400 ft** covers every modelled seed.
+  LVL's 735 ft (calm) sets 800 ft for all other operations, above every turbulent cruise seed. LVL
+  and VS were not run in turbulence.
+- **The caution is measured, not credited.** Crediting it needs its own failure covered (a
+  self-check, APMON2), X-Plane turbulence (APMON3) and the rest of 9.12's list; until then the
+  figures rest on a caution whose latent failure would put the loss back on the release rows.
+- LVL on approach was not measured at approach speed: the 368 ft is at 145 KTAS, so the approach
+  height covers ALT and VS coupled only, and LVL keeps 800 ft. A 95 KIAS LVL case is one more row
+  in the script.
 - APMUH1's 200 ft on approach and 500 ft otherwise (9.12) are Hard IFR's design target, in prose
   and not in the table: a number in a limitations table is read as a usable figure (Product).
-- The Soft IFR figures are from what the system annunciates **today**. APMON1's early caution is
-  what Soft IFR's pilot is to monitor with; once it is built, the script re-runs from it and the
-  figures come down. They are on the stand-in model, cruise configuration, no flaps, at 8,000 ft.
+- The figures are on the stand-in model, cruise configuration, no flaps, at 8,000 ft.
 - The LVL rows have the guidance computer's air-data check out, as Safety and Compliance planned on
-  in 9.11: with it in, it releases at 6.1 s for a reason that is not the fault (463 ft).
+  in 9.11: with it in, it releases for a reason that is not the fault.
 - Where a tier is not met, the heights of the tier the installation does meet apply. An undeclared
   provider at attitude level meets none: that is the case the refusal above is for.
 - **Not published yet.** Bill, 2026-12-28 (AER-9300): hold the Soft IFR heights until APMON1's
-  early caution is measured. The table above is the measured basis, not a limitation. Once the
-  script re-runs from that caution, the figures go to Bill again, and on his word into
-  the pilot-facing autopilot page (pyEfis `docs/wiki/Autopilot.md`, "Limitations"), worded as
-  guidance for a personal minimum from a measured malfunction loss, not an approved limitation,
-  with its basis on one line: planning figures from a model (SR22, cruise configuration, no flaps,
-  8,000 ft), not demonstrated, counted from the first alert or release, and coming down once
-  APMON1's caution is measured. "Soft IFR not met" there points to its row (Product).
+  early caution is measured. It is now measured (this re-run), so the figures go to Bill again,
+  after Safety and Compliance's review, and on his word into the pilot-facing autopilot page (pyEfis
+  `docs/wiki/Autopilot.md`), worded as guidance for a personal minimum from a measured malfunction
+  loss, not an approved limitation, with its basis on one line: planning figures from a model
+  (SR22, cruise configuration, no flaps, 8,000 ft), not demonstrated, counted from the caution,
+  which is not yet credited. "Soft IFR not met" there points to its row (Product).
 
 **Not covered.** A declaration is a claim; ILMON2 proves it. A provider whose monitoring changes in
 flight (a sensor of its own lost) is judged at the next engage only; it says so on `ILMSG` itself.
