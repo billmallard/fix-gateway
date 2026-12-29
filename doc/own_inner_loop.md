@@ -375,7 +375,10 @@ number. ILOOP2 reads the SR22's from a fixed-power glide sweep, not from the POH
 `ALT`: VS is `VS r ALTSEL`; the capture is a falling `VS` and then `ALT` (4.4); ALT is `ALT`; and LVL
 is `VS 0` and then `ALT` (4.6). **IAS fits** as a second step-1 law, `IAS v`: `gamma_c = gamma - K_v
 (v - IAS) / g`, a GA FLC with a speed time constant of `1 / K_v`. It joins `ILCAPS` and `APCAPS`
-only as its own item (ILOOP5), behind FGCSPD's limits and their cross-check (9.7).
+only as its own item (ILOOP5), behind FGCSPD's limits and their cross-check (9.7). As built
+(ILOOP5, fix-gateway#761) it is the guidance computer's, on FGCSPD's energy law, which carries
+the speed's rate and so is damped; the `K_v (v - IAS)` form above has no term in the speed's rate
+(`doc/flight_guidance.md` 4.7).
 
 ## 4. Limits, recovery, and what happens when a sensor goes
 

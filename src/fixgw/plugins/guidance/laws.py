@@ -561,6 +561,26 @@ SPEED_TAU_S = 10.0          # the protection takes a speed error out over this
 SPEED_VS_MAX_FPM = 2000     # the most the protection asks for either way
 SPEED_BANK_MAX_DEG = 60.0   # n is taken at no more bank than this
 
+# ILOOP5 (fix-gateway#761): IAS on pitch, the GA FLC of
+# doc/own_inner_loop.md section 3, on the protection's energy law. AC
+# 25.1329-1C CHG 2 para 64e (p. 47): the mode should "acquire and maintain a
+# selected airspeed". Proposals for AERO's review.
+IAS_TAU_S = SPEED_TAU_S     # the speed error is taken out over this
+IAS_KI_FPM_PER_KTS = 5.0    # the integral, for the inner loop's tracking: fpm per kt s
+IAS_KI_MAX_FPM = 500.0      # and the most it adds either way
+IAS_KI_BAND_KT = 5.0        # it integrates only this close to the target,
+IAS_KI_CLOSING = 0.5        # and closing at less than this of the law's rate
+# AERO on fix-gateway#856, option (2): with ALT armed, IAS holds the altitude
+# and lets the speed go, and says so ("IAS: add power", "IAS: reduce power")
+# once the ALT SEL rule holds the rate and the speed is this far short on
+# that side, and over a window this long it closed less than this rate times
+# the window (Safety and Compliance, C3: judged over the window). AERO's proposal from the
+# X-Plane flights; for Safety and Compliance's review.
+IAS_SHORT_KT = 3.0
+IAS_SHORT_CLOSING_KTS = 0.1
+IAS_SHORT_S = 10.0
+IAS_SHORT_TAU_S = 2.0       # the shortfall the window reads is smoothed over this
+
 
 def load_factor(bank_deg):
     """n in a level coordinated turn, 1/cos(bank)."""

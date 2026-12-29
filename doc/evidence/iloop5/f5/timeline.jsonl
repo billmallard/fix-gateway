@@ -1,0 +1,21 @@
+{"t": 0.9, "msg": "route", "fixes": ["RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS"], "start_at": "RZS"}
+{"t": 1.3, "msg": "preferences edited for this session: {'_snd_use_ip_42': '1', '_snd_ip_str_42': '10.110.10.241', '_snd_pt_str_42': '49032'}"}
+{"t": 35.5, "msg": "X-Plane flying after 34 s"}
+{"t": 59.8, "msg": "up to speed", "unpause_s": 19.7, "speed_s": 4.2}
+{"t": 60.6, "msg": "upset guard armed", "max_bank_deg": 60.0, "max_pitch_up_deg": 30.0, "max_pitch_down_deg": 25.0, "max_kias": 205.0}
+{"t": 60.6, "msg": "handed over: X-Plane autopilot off, throttle hold off, servo guard off", "data_out": "10.110.10.241:49032", "slot": 42, "data_rate_hz": 50}
+{"t": 60.8, "msg": "holding paused for the external controller", "hold_s": 600.0}
+{"t": 74.8, "msg": "released by the requester", "waited_s": 14.0}
+{"t": 75.4, "msg": "unpaused: the external controller is flying"}
+{"t": 105.8, "msg": "status", "ias": 125, "alt_ft": 8172, "hdg": 31, "trk": 43, "roll": -0.3, "vs_fpm": 1464}
+{"t": 136.3, "msg": "status", "ias": 110, "alt_ft": 8477, "hdg": 31, "trk": 43, "roll": -0.1, "vs_fpm": 340}
+{"t": 166.7, "msg": "status", "ias": 111, "alt_ft": 8618, "hdg": 31, "trk": 43, "roll": -0.1, "vs_fpm": 65}
+{"t": 197.1, "msg": "status", "ias": 119, "alt_ft": 8630, "hdg": 31, "trk": 43, "roll": -0.1, "vs_fpm": 84}
+{"t": 227.6, "msg": "status", "ias": 117, "alt_ft": 8743, "hdg": 31, "trk": 43, "roll": -0.2, "vs_fpm": 755}
+{"t": 258.1, "msg": "status", "ias": 110, "alt_ft": 8960, "hdg": 31, "trk": 43, "roll": -0.1, "vs_fpm": 295}
+{"t": 288.6, "msg": "status", "ias": 114, "alt_ft": 9148, "hdg": 31, "trk": 43, "roll": -0.0, "vs_fpm": 1069}
+{"t": 319.0, "msg": "status", "ias": 109, "alt_ft": 9821, "hdg": 31, "trk": 43, "roll": -0.1, "vs_fpm": 1157}
+{"t": 349.4, "msg": "status", "ias": 110, "alt_ft": 10395, "hdg": 31, "trk": 43, "roll": -0.1, "vs_fpm": 1110}
+{"t": 379.9, "msg": "status", "ias": 104, "alt_ft": 10878, "hdg": 31, "trk": 43, "roll": -0.1, "vs_fpm": 114}
+{"t": 410.4, "msg": "status", "ias": 101, "alt_ft": 10880, "hdg": 31, "trk": 43, "roll": -0.0, "vs_fpm": -3}
+{"t": 439.3, "msg": "session end", "outcome": "cancelled", "reason": "cancelled by the requester"}

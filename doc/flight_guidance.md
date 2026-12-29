@@ -304,7 +304,7 @@ engaging, and only from a cycle in which every input the law reads was sampled n
 `TAS` have a tol of 2 s, and a law on a 1.9 s old `VS` has no phase margin left (AERO). A provider
 flies the newest value. As built (ATTKEYS1, with AERO's review on fix-gateway#792), the 0.2 s holds
 for the feedback states: `ROLL`, `PITCH`, `ALT`, `VS`, `HEAD` in HDG, `VPATH` while the law reads it,
-and `IAS` while a speed bound is flown or NAV's bank floor is open. `TRACK` (GPS track, which may
+and `IAS` while a speed bound is flown, in IAS (ILOOP5), or while NAV's bank floor is open. `TRACK` (GPS track, which may
 come at 1 Hz, on the outer loop on bank) and `TAS` (a gain) need only be written within
 `ATT_LOSS_S`. The navigator's course and cross-track keep their own validity (4.5).
 At tol (0.3 s, three cycles missed) the value is old: it flies the last one and says so on
@@ -351,7 +351,7 @@ VS, ALT and the capture is no lower than it, for every provider (AERO 5 on #731)
 |---|---|---|
 | VS, capture | Pitch flies the rate. Speed is the pilot's. FGCSPD bounds the rate through pitch (9.7) | Pitch flies the rate; throttle holds the speed |
 | ALT | Pitch holds the altitude. At too little power FGCSPD gives up height to hold the minimum speed | Pitch holds the altitude; throttle holds the speed |
-| IAS (not built; ILOOP5) | Pitch holds the speed. The power is what the pilot set | Pitch holds the speed; throttle goes to a set climb or descent power |
+| IAS (ILOOP5) | Pitch holds the speed. The power is what the pilot set | Pitch holds the speed; throttle goes to a set climb or descent power |
 | LVL | Pitch to `VS 0`, then `ALT`. The power is the pilot's | The same pitch; throttle to a configured recovery power inside FGCSPD's limits, idle in the high-speed band |
 | ROL, HDG, NAV | No throttle | No throttle |
 | Throttle axis lost | | Throttle disengages alone. The mode stays on, flown as the left column, with a caution. Pitch and roll stay engaged |
@@ -586,7 +586,7 @@ The mode names are those of `src/fixgw/autopilot_names.py`; the guidance compute
 | `ALT` | `ALT`, `APALTREF` the held altitude | `ALT` at the current indicated altitude, to the nearest 10 ft | held within 1.1 m for 120 s | `ALT` old or bad |
 | `VS` | `VS`, with `ALT` armed toward `ALTSEL` | `VS` at `VSSEL`, limit `ALTSEL` when it lies ahead | +476 fpm for +500 (sd 72); -863 for -1,000 (sd 73) | `VSSEL` 0, or `VS` old or bad |
 | capture at `ALTSEL` | `APALTCAP` true, then `ALT` | a falling `VS`, then `ALT` (4.4) | lag 5.8 s descending; ALT-capture overshoot 4.6 m with no rate limit | |
-| `IAS` | `IAS`, with `ALT` armed | `IAS` at `IASSEL` | **not probed** | not in `APCAPS` until probed (4.7) |
+| `IAS` | `IAS`, with `ALT` armed | `IAS` at `IASSEL` inside the speed limits; at attitude level only, the pitch our own law's (4.7, ILOOP5) | not on ArduPlane | `IASSEL` 0; the airspeed not confirmed by the speed protection (9.7); not in `APCAPS` without `PATT` and `IAS` in `ILCAPS`, a stall speed and a second source |
 | `LVL` | `LVL` / `LVL` | engage if off; `TRK` re-taken from the current track until the bank is under 3 deg; `VS 0`, then `ALT` | | never refused while the inner loop is engaged or can engage |
 | `TRK` | | | | deferred (D6): not in `APCAPS` |
 | `APR`, `VNAV` | | | | later stage (section 12): not in `APCAPS` |
@@ -834,6 +834,16 @@ altitude.
   held a 10 kt step within 0.12 m/s on the SR22. It still stays out of `APCAPS`: the mode switch is
   a parameter write in flight, it is a different TECS mode from the VS and ALT the guidance
   computer flies, and FGCSPD's protection does not exist yet (section 6).
+- **As built (ILOOP5, AER-9382, fix-gateway#761).** IAS is the guidance computer's own law, not
+  ArduPlane's: offered only over an inner loop that flies our pitch (`PATT`) and holds an `IAS`
+  target as its bound, as X-Plane's and the bench box do. The rate is FGCSPD's energy law toward
+  `IASSEL` over 10 s, with an integral for the inner loop's tracking (`speed.Hold`), and the flight-path law (3.6.4)
+  flies it. `IASSEL` is held inside FGCSPD's limits less their cautions, and IAS is refused, or
+  dropped to VS at the rate it last held its speed at (never more climb or descent than the
+  airplane has then), whenever FGCSPD's cross-check cannot confirm the airspeed (9.7). With `ALT` armed the rate never goes away from `ALTSEL`, and a speed that rule costs is said
+  ("IAS: add power", "IAS: reduce power"; AERO's option (2), the thresholds in `laws.IAS_SHORT_*`
+  for Safety and Compliance); the capture is 4.4's. Through ArduPlane it stays out: `GUIDED_CHANGE_SPEED` is TECS's own law, and
+  nothing here would cross-check its pitot (`doc/plugins/guidance.md`, "IAS").
 - **FGCCI flies the failing case** (THR0a, fix-gateway#654): its inner-loop sequence holds `ALT`
   for 60 s and then descends at 500 fpm. The stand-in passes it. On ArduPlane SITL it is a known
   failure, reported in the CI job and not failing it, so the gate states ArduPlane's limit and a
@@ -902,7 +912,7 @@ altitude.
 
 1. **What the guidance computer has built and enabled** (per stage, below).
 2. **What the inner loop says it can fly** (`ILCAPS`): `HDG` needs `HDG`; `NAV` needs `TRK`; `ALT`,
-   `VS` and `LVL` need `ALT` and `VS`; `IAS` needs `IAS`.
+   `VS` and `LVL` need `ALT` and `VS`; `IAS` needs `IAS` and `PATT` (4.7).
 3. **What the installation feeds**: `NAV` only with a navigator on the bus; nothing at all with
    `ILCAPS` old.
 
@@ -911,7 +921,7 @@ altitude.
 | 1 (SITLAP1) | `AP,LVL,HDG,ALT,VS,DISC` |
 | 2 (SITLNAV1) | adds `NAV` |
 | FGCFD | adds `FD` |
-| THR0 passed, and IAS built | adds `IAS` |
+| ILOOP5 | adds `IAS` over an inner loop at attitude level in pitch, with a stall speed and a second source of airspeed |
 | later stage (section 12) | `APR`, `VNAV` |
 
 `TRK` stays out while D6 defers it, and `YD` while there is no yaw axis. The head greys every other
@@ -1292,8 +1302,13 @@ floor, Vne less 10 kt, the three cautions and the 15 kt miscompare. Each is a se
   autopilot and ArduPlane's own mode dived; in the runs where the pitch stays inside the envelope
   the autopilot holds 28 kt and ArduPlane's altitude target falls behind the VS ramp
   (`doc/evidence/aer-9089-alt-idle/`). A real airframe at an L/D of 10 slows at about 0.1 g and
-  glides at a few degrees nose down; the X-Plane SR22 is where that dip should be measured. IAS is not yet a mode (4.7); when it is, `IASSEL`
-  is held inside the same limits.
+  glides at a few degrees nose down; the X-Plane SR22 is where that dip should be measured. IAS (ILOOP5, 4.7) holds `IASSEL`
+  inside the same limits, less the 5 kt cautions, and flies only while the cross-check below
+  confirms the airspeed. What the cross-check cannot see is lost as real speed under IAS, where
+  under VS it leaves the speed alone: an error up to the miscompare's 15 kt (15% against AOA),
+  and, without AOA, a drift of 0.1 kt/s or less, which never latches (Safety and Compliance,
+  C2 on fix-gateway#856). The independent stall warning (FHA A3) and the pilot are the layers
+  behind it; the 15 deg pitch limit is not one.
 - **The cross-check.** The ground source is `TAS` against the ground vector less a reference wind,
   not the live wind: `WINDSPD` comes from the wind triangle, which is computed from `TAS`, so the
   live wind absorbs a pitot's error and the check would always agree. The reference follows the

@@ -1,0 +1,28 @@
+name: iloop5
+description: 'ILOOP5 (fix-gateway#761). An external-controller session: the air start only.
+  The guidance computer flies X-Plane''s SR22 in IAS through the X-Plane inner loop: 120 kt held,
+  10 kt steps up and down at a fixed throttle, then 110 kt in a climb at full power. Air start at
+  8,500 ft on VORNAV1''s route (the San Rafael Mountains near the track top out under 7,000 ft);
+  the route only places the air start.
+
+  '
+departure: KSBA
+destination: KSMX
+cifp:
+  cycle: '2611'
+  file: cifp/FAACIFP18-2611-V27-GVO-AVOLS
+aircraft:
+  tas_kt: 130
+start:
+  fix: RZS
+  before_nm: 10.0
+  alt_ft: 8500
+  heading: on_course
+route:
+- waypoint: RZS
+- waypoint: GVO
+- airway:
+    id: V27
+    exit: AVOLS
+end:
+  max_s: 900

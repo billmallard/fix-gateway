@@ -81,6 +81,7 @@ protection's were accepted as proposed on the FGCSPD card (AER-8762,
 | `VS` | `VS`, `ALT` armed when `ALTSEL` is ahead | `VS <VSSEL> <ALTSEL, or the end of the range>`; the rate follows `VSSEL`, held inside the vertical-speed limits (the aircraft profile's `ap_max_descent_fpm` and `ap_max_climb_fpm` from the preferences, else 2,500 fpm down, 4,000 up; a `VSSEL` past them is written back at the limit, "VS limited to 2,500 fpm down") | neither AP nor FD on; `VSSEL` 0 or never written; during a capture |
 | capture | `APALTCAP` true, then `ALT`, `APALTREF` = `ALTSEL` | `VS <min(VSSEL, h / tau)> <ALTSEL>`, starting at h < VSSEL * tau, ending within 50 ft at under 200 fpm | |
 | `ALT` | `ALT`, `APALTREF` the current altitude to 10 ft | `ALT <that>` | neither AP nor FD on |
+| `IAS` | `IAS`, `ALT` armed when `ALTSEL` is set and more than 50 ft away | `IAS <IASSEL held inside the speed limits, to the knot>`, the pitch our own law's (below); the capture as from `VS` | neither AP nor FD on; `IASSEL` 0 or never written ("IAS refused: no airspeed set"); the speed protection unable to confirm the airspeed ("IAS refused: no cross-check", "... airspeed miscompare", "... no airspeed", "... no minimum speed"); during a capture |
 | `NAV` | `GPS`, or `VOR` with a VOR radio on the HSI (`NAVSRC` 0 or 1); armed, `APLATARM` `GPS` or `VOR` over the lateral mode flown | `TRK <GPSCRS made true + intercept> <bank limit>`, the intercept atan(`XTRACK` / reach) clamped to 45 deg, toward the path; on a VOR `TRK <COURSE made true + intercept>`, the intercept 3 deg per deg off the course, clamped to 45 | neither AP nor FD on; no guidance (below); `GPSSRC` 1, "NAV refused: external navigator" (decision D4) |
 | `LVL` | `LVL` / `LVL` | engages if off; `TRK` re-taken until level, then held; `VS 0 <ALT at the press>`, then `ALT` where the vertical speed passes under 100 fpm | (never out of limits) an input of the monitor is invalid or not independent |
 | `DISC` | disengaged, `APDISC` `PILOT`; with the alert latched, acknowledges it | `DISENG` | never |
@@ -90,7 +91,80 @@ engage default (`VS` at the current rate). A new `ALTSEL` during a capture
 cancels it. `APCAPS` is `AP,FD,LVL,HDG,NAV,VS,ALT,DISC` against an inner loop
 that offers `HDG,TRK,ALT,VS` (D3, and FGCFD's `FD`), less what the inner loop does not offer,
 less `NAV` in a database with neither the navigator keys nor the VOR keys, and `DISC` alone while the
-inner loop is silent.
+inner loop is silent. `IAS` joins it (ILOOP5) only over an inner loop that
+flies our pitch (`PATT`) and offers `IAS`, with a stall speed set and `GS` or
+`AOA` in the database: `AP,FD,LVL,HDG,NAV,IAS,VS,ALT,DISC`.
+
+## IAS (ILOOP5, fix-gateway#761)
+
+IAS holds `IASSEL` on pitch at the power the pilot set: a GA flight level
+change, `doc/own_inner_loop.md` section 3, flown by the guidance computer's
+own law through any inner loop at attitude level. The inner loop holds the
+`IAS <kt>` target and echoes it, as any target; X-Plane's (`xplane_inner`)
+and the bench box (`ilbox`) offer it.
+
+- **The law** is the speed protection's (`laws.speed_rate`) toward the
+  target over 10 s (`laws.IAS_TAU_S`), in `speed.Hold`: the vertical speed
+  now plus V / g times the speed's rate now less the rate wanted. The
+  speed's rate damps it. Flown as commanded it has no standing error, drag
+  included (AERO on fix-gateway#856). An integral takes out what the inner
+  loop leaves by not flying the rate commanded (5 fpm per kt s, at most 500
+  fpm, within 5 kt, and only while the speed closes at less than half the
+  law's rate). It stops against the VS limits and a clip of the pitch
+  command. Wound at the 15 deg clamp, a power cut took the speed 4.2 kt
+  under the selection; frozen there, 0.8 kt. The rate wanted then goes to
+  the flight-path law (ATTLAW1) at 0.1 g, as VS's does.
+- **The limits.** The speed flown is `IASSEL` held inside the protection's
+  minimum plus 5 kt and its maximum less 5 kt, so IAS never flies in a
+  caution band; the minimum rises with the bank. A selection outside is
+  flown at the limit, said once ("IAS limited to 83 kt") and never written
+  back. The rate is inside the vertical-speed limits, and the protection's
+  bounds act on it as on every mode.
+- **Toward `ALTSEL`.** With `ALT` armed the rate never goes away from
+  `ALTSEL`: at too little power for the climb the speed falls to the
+  protection's minimum, which may then descend. The capture is VS's, from
+  the rate the airplane has when it starts. With no `ALTSEL` ahead IAS
+  trades height either way. So with `ALTSEL` above, a step up toward the
+  level speed comes from the power's excess alone: 110 to 120 kt took
+  about 40 s on X-Plane's SR22 at a 0.70 throttle, and a speed past the
+  level speed is not reached (`doc/evidence/iloop5/`). The pilot is told:
+  "IAS: add power" slow with `ALTSEL` above, "IAS: reduce power" fast with
+  it below (AERO's option (2) on fix-gateway#856). A 10 s window opens
+  when the `ALTSEL` rule is holding the rate and the speed is first 3 kt
+  short on that side. The cue is said once, at the window's end, if the
+  speed is still 3 kt short and has closed less than 1 kt over it, read
+  through a 2 s smoothing. So it is judged over the window, not cycle by
+  cycle, and a noisy needle does not restart it (Safety and Compliance,
+  C3). An ordinary level acceleration, gaining at the power's rate, says
+  nothing. It never covers a speed protection caution, and it clears once
+  the speed is back within 2 kt or `ALT` is no longer armed. On the model,
+  the power back from a climb said it at 101 to 103 kt true with 0 to 2 kt
+  of needle noise, about 15 kt above the protection's band.
+- **Only on a confirmed airspeed.** IAS flies the pitot, and a blocked one
+  reads high in a climb: held on it alone the law pitches to its 15 deg
+  limit and stays there (`tests/plugins/guidance/test_ias.py`, the mutant).
+  So IAS is refused, and dropped, whenever the speed protection could not
+  act: a miscompare, no second source, no airspeed, or no minimum speed.
+  Dropped, it says "IAS lost: airspeed miscompare" and goes to `VS` at the
+  rate IAS flew while last within 2 kt of its speed with the sources
+  agreeing, which at the same power holds that speed, with `VSSEL` set to
+  it, but never at more climb or descent than the airplane has now: a held
+  rate of the other sign or larger is stale, and the rate now is flown. On
+  the model's blocked pitot the held rate kept 99.6 kt at 12 deg of pitch,
+  against the mutant's 90.4 kt at 15 deg. After a power cut to idle, the
+  rate held before it (+1,200 fpm) stalled the airplane at 52.7 kt with
+  the protection off; the rate now (-1,100) kept 78.0 kt.
+  **What the cross-check cannot catch is lost as real speed under IAS**
+  (Safety and Compliance on fix-gateway#856, C2): an error up to the
+  miscompare's threshold (15 kt against the ground vector, 15% against
+  AOA) is never seen, and without AOA a drift of 0.1 kt/s or less never
+  latches, because the reference wind follows it. Under VS such an error
+  leaves the speed alone; under IAS every knot of it is a knot of true
+  speed lost. The last layers are the independent stall warning (FHA A3)
+  and the pilot. The 15 deg pitch limit is not one: a stale rate reached
+  it at idle at 52.7 kt in review.
+- **Not judged by a mistrack row.** Section 7.2 has no IAS row yet: the
+  monitors judge the attitude (9.11 item 4), the envelope and the limits.
 
 ## NAV (stage 2, brief section 4.5)
 

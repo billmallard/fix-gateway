@@ -73,7 +73,8 @@ class StandIn(InnerLoop):
     """The stand-in inner loop. ``caps`` is what it says it can fly
     (``ILCAPS``); by default what the ArduPlane implementation flies, so a
     mode test sees the same offer from both, and at ``level`` "attitude"
-    ``PATT`` and ``RATT`` besides."""
+    ``IAS``, ``PATT`` and ``RATT`` besides, as X-Plane's inner loop offers
+    them."""
 
     NAME = "standin"
     CAPS = ("HDG", "TRK", "ALT", "VS")
@@ -100,8 +101,9 @@ class StandIn(InnerLoop):
         if caps is not None:
             self.CAPS = tuple(caps)
         elif self.LEVEL == ATTITUDE:
-            self.CAPS = tuple(c for c in self.CAPS if c not in (PITCH_ATT, ROLL_ATT)) \
-                + (PITCH_ATT, ROLL_ATT)
+            # IAS too, as the attitude-level providers offer it (ILOOP5).
+            self.CAPS = tuple(c for c in self.CAPS if c not in ("IAS", PITCH_ATT, ROLL_ATT)) \
+                + ("IAS", PITCH_ATT, ROLL_ATT)
         self.levels = levels(",".join(self.CAPS))
         if self.levels.pitch == ATTITUDE:
             self.hand = True    # its pitch is the airplane's, engaged or not

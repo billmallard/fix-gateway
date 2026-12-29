@@ -121,7 +121,7 @@ def test_it_declares_the_bounds_limits_and_inertial_check_it_runs_and_that_it_is
 
 def test_it_offers_the_attitude_on_both_axes_and_the_targets_it_echoes(database):
     b = Bench(database)
-    assert b.r("ILCAPS") == "HDG,TRK,ALT,VS,PATT,RATT"
+    assert b.r("ILCAPS") == "HDG,TRK,ALT,VS,IAS,PATT,RATT"
     assert b.r("ILENG") is False
     assert b.r("ILAPITCH") == 1.5 and b.r("ILAROLL") == -4.0
     assert b.r("ILDATUM") == 0.0
@@ -343,13 +343,15 @@ def test_a_command_with_no_eng_is_not_flown(database):
     assert SERVOS_ON not in b.link.cmds
 
 
-def test_ias_is_not_offered(database):
+def test_an_ias_target_is_held_and_echoed(database):
+    """ILOOP5: IAS is the guidance computer's law; the inner loop holds the
+    target as its bound and echoes it, as any other."""
     b = Bench(database)
     b.engage()
     b.send("IAS 110")
     b.fly(0.2)
-    assert b.r("ILMSG") == "IAS is not available on this inner loop"
-    assert b.r("ILVERT") == "VS -500 6000"
+    assert b.r("ILVERT") == "IAS 110"
+    assert b.r("ILMSG") == ""
 
 
 def test_close_lets_go(database):
