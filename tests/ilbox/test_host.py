@@ -76,7 +76,7 @@ def test_engaged_it_drives_the_servo_entry_and_let_go_it_clears_it(flight):
     link = f.il.link
     assert link.override == 1.0
     assert f.r("ILENG") is True
-    assert f.r("ILCAPS") == "HDG,TRK,ALT,VS,PATT,RATT"
+    assert f.r("ILCAPS") == "HDG,TRK,ALT,VS,IAS,PATT,RATT"
     f.press("DISC")
     f.step(1.0)
     assert f.r("ILENG") is False
@@ -291,11 +291,11 @@ def test_a_key_going_old_is_no_write_and_a_fresh_one_after_it_is():
     inner loop (the bench rehearsal). A write clears the old flag, so a
     fresh sentence after an old one is a write, even of the same value."""
     c = FakeClient()
-    c.values["ILCAPS"] = "HDG,TRK,ALT,VS,PATT,RATT"
+    c.values["ILCAPS"] = "HDG,TRK,ALT,VS,IAS,PATT,RATT"
     p = parent_on(c)
-    c.push("ILCAPS", "HDG,TRK,ALT,VS,PATT,RATT", "o")
+    c.push("ILCAPS", "HDG,TRK,ALT,VS,IAS,PATT,RATT", "o")
     assert p.foreign is None and p.db_get_item("ILCAPS").writers == []
-    c.push("ILCAPS", "HDG,TRK,ALT,VS,PATT,RATT", "")
+    c.push("ILCAPS", "HDG,TRK,ALT,VS,IAS,PATT,RATT", "")
     assert p.foreign == "ILCAPS"
 
 

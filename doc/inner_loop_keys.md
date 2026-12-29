@@ -78,8 +78,8 @@ AER-9084: "Two keys: ILPCMD and ILRCMD are minted, (g) is frozen"). ATTX1 flew a
 - **The command.** At attitude level the guidance computer writes its own laws' pitch and bank (the
   flight director's) on `ILPCMD`, then `ILRCMD`, every 10 Hz cycle while engaged or engaging. It
   writes them only from a cycle in which each feedback state of those laws (`ROLL`, `PITCH`, `ALT`,
-  `VS`; `HEAD` in HDG and `VPATH` while the law reads them; `IAS` while a speed bound is flown or
-  NAV's bank floor is open) was written no more than `LAW_AGE_S` (0.2 s) before, and `TRACK` and
+  `VS`; `HEAD` in HDG and `VPATH` while the law reads them; `IAS` while a speed bound is flown, in
+  IAS, or while NAV's bank floor is open) was written no more than `LAW_AGE_S` (0.2 s) before, and `TRACK` and
   `TAS` within `ATT_LOSS_S` (1.0 s), measured from the value's own write, not its key's tol. `TRACK`
   is GPS track, which may come at 1 Hz, and `TAS` is a gain (AERO, on fix-gateway#792). The targets
   still go on `ILCMD`, and are still echoed on `ILLAT` and `ILVERT`, so the mode shown is still the

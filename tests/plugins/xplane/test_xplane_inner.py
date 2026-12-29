@@ -121,7 +121,7 @@ def test_it_declares_the_bounds_limits_and_inertial_check_it_runs_and_that_it_is
 
 def test_it_offers_the_attitude_on_both_axes_and_the_targets_it_echoes(database):
     b = Bench(database)
-    assert b.r("ILCAPS") == "HDG,TRK,ALT,VS,PATT,RATT"
+    assert b.r("ILCAPS") == "HDG,TRK,ALT,VS,IAS,PATT,RATT"
     assert b.r("ILENG") is False
     assert b.r("ILAPITCH") == 1.5 and b.r("ILAROLL") == -4.0
     assert b.r("ILDATUM") == 0.0

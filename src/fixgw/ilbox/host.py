@@ -200,7 +200,8 @@ class IlBox(InnerLoop):
     ``tick`` runs one cycle."""
 
     NAME = "ilbox"
-    CAPS = ("HDG", "TRK", "ALT", "VS", PITCH_ATT, ROLL_ATT)
+    # IAS (ILOOP5): held and echoed as any target; the guidance computer flies it.
+    CAPS = ("HDG", "TRK", "ALT", "VS", "IAS", PITCH_ATT, ROLL_ATT)
     # ILMON1 (section 9.13): a simulator's, on the bench. Not BOUNDS: 9.11
     # item 1 is owed to the core (ILBOUND1). Not LIMITS: the core holds item
     # 2's pitch, bank and load-factor limits but not its vertical-speed limit

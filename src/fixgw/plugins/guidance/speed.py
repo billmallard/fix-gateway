@@ -243,3 +243,67 @@ class Speed:
         if self.tas_agreed is not None:
             return self.tas_agreed
         return tas
+
+
+# --------------------------------------------------------------------------
+# IAS on pitch (ILOOP5, fix-gateway#761; doc/own_inner_loop.md section 3)
+# --------------------------------------------------------------------------
+def cannot_hold(v):
+    """Why IAS cannot be flown on the verdict ``v``, or None. The mode flies
+    the pitot, so it needs what the protection needs to act: a minimum
+    speed, and the airspeed confirmed by a second source. A blocked pitot
+    reads high in a climb, and a mode held on it alone would pitch up toward
+    a real stall (section 9.7, review F7)."""
+    if v.state == MISCOMPARE:
+        return v.why
+    if v.vmin is None:
+        return "no minimum speed"
+    return None
+
+
+def ias_limits(v, margin_kt=laws.SPEED_MARGIN_KT):
+    """(lowest, highest) speed IAS may fly on the verdict ``v``, kt, each
+    None with no limit on that side: inside the cautions, so IAS never flies
+    in a band the protection would act in. The minimum rises with the bank."""
+    lo = v.vmin + margin_kt if v.vmin is not None else None
+    hi = v.vmax - margin_kt if v.vmax is not None else None
+    return lo, hi
+
+
+class Hold:
+    """The vertical speed that holds an indicated airspeed on pitch, at the
+    power the pilot set: the protection's energy law (``laws.speed_rate``)
+    toward the selected speed, over ``laws.IAS_TAU_S``. The speed's rate is
+    in it, so it is damped: a rate taken from the speed error alone swings
+    undamped against the airplane's own trade of speed for height.
+
+    Drag grows with speed, which the energy balance leaves out, so the law
+    alone holds a knot or two off. An integral of the error, only within
+    ``laws.IAS_KI_BAND_KT`` of the target and at most ``laws.IAS_KI_MAX_FPM``,
+    takes it out. It integrates only while the speed closes on the target at
+    less than ``laws.IAS_KI_CLOSING`` of the rate the law asks (the error
+    over ``laws.IAS_TAU_S``): a standing error, not one the law is already
+    taking out. Wound on the way in, it took a power-up climb 1.9 kt past
+    the target. It stops in the direction that drives further into a bound
+    (``lo``, ``hi``) or while ``held`` (a speed bound flown), and stays free
+    the other way."""
+
+    def __init__(self):
+        self.integral = 0.0         # kt s
+        self.at = None
+
+    def rate(self, vs_fpm, ias_kt, ias_rate_kts, target_kt, tas_kt, now, lo, hi, held=False):
+        """The rate wanted now, fpm, inside ``lo`` to ``hi``."""
+        dt = 0.0 if self.at is None else max(0.0, now - self.at)
+        self.at = now
+        err = ias_kt - target_kt
+        base = laws.speed_rate(vs_fpm, ias_kt, ias_rate_kts, target_kt, tas_kt, laws.IAS_TAU_S)
+        out = base + laws.IAS_KI_FPM_PER_KTS * self.integral
+        into = (out >= hi and err > 0) or (out <= lo and err < 0)
+        closing = -ias_rate_kts if err > 0 else ias_rate_kts
+        standing = closing < laws.IAS_KI_CLOSING * abs(err) / laws.IAS_TAU_S
+        if dt > 0 and abs(err) < laws.IAS_KI_BAND_KT and standing and not held and not into:
+            most = laws.IAS_KI_MAX_FPM / laws.IAS_KI_FPM_PER_KTS
+            self.integral = max(-most, min(most, self.integral + err * dt))
+            out = base + laws.IAS_KI_FPM_PER_KTS * self.integral
+        return max(lo, min(hi, out))

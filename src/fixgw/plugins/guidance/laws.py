@@ -561,6 +561,16 @@ SPEED_TAU_S = 10.0          # the protection takes a speed error out over this
 SPEED_VS_MAX_FPM = 2000     # the most the protection asks for either way
 SPEED_BANK_MAX_DEG = 60.0   # n is taken at no more bank than this
 
+# ILOOP5 (fix-gateway#761): IAS on pitch, the GA FLC of
+# doc/own_inner_loop.md section 3, on the protection's energy law. AC
+# 25.1329-1C CHG 2 para 64e (p. 47): the mode should "acquire and maintain a
+# selected airspeed". Proposals for AERO's review.
+IAS_TAU_S = SPEED_TAU_S     # the speed error is taken out over this
+IAS_KI_FPM_PER_KTS = 5.0    # the integral: fpm per kt of error per second
+IAS_KI_MAX_FPM = 500.0      # and the most it adds either way
+IAS_KI_BAND_KT = 5.0        # it integrates only this close to the target,
+IAS_KI_CLOSING = 0.5        # and closing at less than this of the law's rate
+
 
 def load_factor(bank_deg):
     """n in a level coordinated turn, 1/cos(bank)."""

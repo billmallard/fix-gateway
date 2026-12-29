@@ -16,7 +16,8 @@ it is flying, never from what was asked.
 
 Stage 1 flies AP, ROL, HDG, VS, ALT, the capture at ``ALTSEL``, LVL and DISC
 (decision D3); FGCFD adds FD, stage 2 adds NAV (SITLNAV1) (``APCAPS``
-``AP,FD,LVL,HDG,NAV,VS,ALT,DISC``). The monitor's alerts are FGCMON's.
+``AP,FD,LVL,HDG,NAV,VS,ALT,DISC``), and ILOOP5 IAS at attitude level. The
+monitor's alerts are FGCMON's.
 
 The rules, each from the brief:
 
@@ -42,6 +43,14 @@ The rules, each from the brief:
   except ``ALT``.
 - **ALT** holds the current indicated altitude to 10 ft as ``APALTREF``,
   never ``ALTSEL``.
+- **IAS** (ILOOP5, 4.7) holds ``IASSEL`` on pitch at the pilot's power, on
+  the speed protection's energy law (``speed.Hold``), offered only over an
+  inner loop that flies our pitch and offers ``IAS``. The speed is held
+  inside the protection's limits less their cautions ("IAS limited to 83
+  kt"); with ``ALT`` armed the rate never goes away from ``ALTSEL``, and the
+  capture is VS's. Refused, or dropped to VS at the rate it last held its
+  speed at ("IAS lost: airspeed miscompare"), whenever the protection's
+  cross-check cannot confirm the airspeed: IAS flies the pitot.
 - **The vertical-speed limits** (VSLIM1; 9.11 item 2):
   the aircraft profile's ``ap_max_descent_fpm`` and ``ap_max_climb_fpm``
   from the top-level preferences (VSLIM2b), each else
@@ -167,8 +176,8 @@ from fixgw.plugins.guidance import tiers
 from fixgw.plugins.guidance import trim
 from fixgw.plugins.guidance.station import CONE_S, Station
 
-# What stages 1 and 2 and FGCFD fly (section 6), in REQUESTS order.
-BUILT = ("AP", "FD", "LVL", "HDG", "NAV", "VS", "ALT", "DISC")
+# What stages 1 and 2, FGCFD and ILOOP5 fly (section 6), in REQUESTS order.
+BUILT = ("AP", "FD", "LVL", "HDG", "NAV", "IAS", "VS", "ALT", "DISC")
 
 # The EFIS's own sensors the monitor reads (section 7.2).
 MONITORED = ("ROLL", "PITCH", "TRACK", "ALT", "VS")
@@ -182,11 +191,11 @@ ANORM_KEY = "ANORM"
 # NAV_CONTROLLER_OUTPUT echo comes at 5 Hz, up to 1 s old (AERO on #801: a
 # 0.3 s late echo read as a clip and the law limit-cycled).
 ECHO_S = inner_loop.ATT_LOSS_S
-TARGET_KEYS = ("HEADBUG", "ALTSEL", "VSSEL")
+TARGET_KEYS = ("HEADBUG", "ALTSEL", "VSSEL", "IASSEL")
 # Section 3.6.1, with AERO's review of fix-gateway#792: the attitude
 # command's feedback states, each written within inner_loop.LAW_AGE_S; HEAD
 # in HDG and VPATH while the law reads them, and IAS while it shapes the
-# command (a speed bound flown, or NAV's bank floor open). TRACK and TAS need
+# command (a speed bound flown, IAS, or NAV's bank floor open). TRACK and TAS need
 # only be alive, written within inner_loop.ATT_LOSS_S: GPS track may come at
 # 1 Hz and feeds the outer loop on bank, and TAS is a gain. The navigator's
 # course and cross-track keep their own validity (4.5); MAGVAR is not a
@@ -232,6 +241,7 @@ ENGAGE_PITCH_DEG = 20.0
 LEVEL_VS_FPM = 100.0    # LVL: the climb or descent has stopped
 HDG_REWATCH_DEG = 5.0   # a heading sent this far from the last is a new turn
 DISENG_GRACE_S = 3.0    # after a DISENG, the inner loop's ILENG may lag this long
+IAS_HELD_KT = 2.0       # ILOOP5: IAS is on its speed this close, with the sources agreeing
 
 Snapshot = collections.namedtuple("Snapshot", "mode trk_hold turn_dir vs_zero_alt")
 # NAV's guidance this cycle. ``mode`` GPS or VOR; ``dtk`` the desired track
@@ -421,6 +431,11 @@ class Guidance(Adapter):
         self.lvl_alt = False                # LVL past 0 fpm, holding altref
         self.lvl_from = None                # LVL's 0 fpm target: ALT at the press
         self.lvl_stop = None                # ... at attitude level: where its arrest stops
+        self.ias_sel = None                 # ILOOP5: IASSEL as last set, kt
+        self.ias_hold = None                # ... its law (speed.Hold)
+        self.ias_fpm = None                 # ... the rate it wants this cycle
+        self.ias_said = None                # ... the limit last said
+        self.ias_held_vs = None             # ... VS while last on its speed, fpm
 
     # ------------------------------------------------------------------
     # The bus
@@ -845,7 +860,20 @@ class Guidance(Adapter):
                     caps.add("HDG")
                 if "TRK" in can and (self.nav_keys or self.vor_keys):
                     caps.add("NAV")
+                if self._ias_offered(can):
+                    caps.add("IAS")
         return tuple(r for r in REQUESTS if r in BUILT and r in caps)
+
+    def _ias_offered(self, can):
+        """ILOOP5: IAS is our own law, so only over an inner loop that flies
+        our pitch (``PATT``) and holds an ``IAS`` target as its bound, and
+        only where the speed protection can stand behind it: a minimum speed
+        and a second source of airspeed in the database (section 9.7). A
+        provider that flies its own speed law to an ``IAS`` target is not
+        offered it: nothing here would cross-check its pitot."""
+        return ("IAS" in can and inner_loop.PITCH_ATT in can
+                and self._stall_speed()[0] is not None
+                and bool(self.speed_keys & {"GS", "AOA"}))
 
     def _command(self, request, inp, il, now):
         if isinstance(request, Notice):
@@ -921,6 +949,17 @@ class Guidance(Adapter):
                 self._engage_vertical(inp, now)
             else:
                 self._set_vert("ALT", inp, now)
+        elif request == "IAS":
+            if self.vert == "IAS":
+                self._engage_vertical(inp, now)
+            elif not inp["IASSEL"]:
+                self._say("IAS refused: no airspeed set", now)
+            else:
+                why = speed.cannot_hold(self.spd)
+                if why:
+                    self._say("IAS refused: {}".format(why), now)
+                else:
+                    self._set_vert("IAS", inp, now)
 
     def _nav_request(self, inp, now):
         """Section 4.5: a press of NAV. Active, it cancels to ROL; armed, it
@@ -1169,6 +1208,10 @@ class Guidance(Adapter):
             self.vs_zero_alt = None
         elif mode == "ALT":
             self.altref = laws.round_to(inp["ALT"], laws.ALT_ROUND_FT)
+        elif mode == "IAS":
+            self.ias_sel, self.ias_hold, self.ias_said = inp["IASSEL"], speed.Hold(), None
+            self.ias_held_vs = None
+            self._ias_law(inp, now)
         if not (self.eng or self.engaging):
             self.vert_shown = mode
             return
@@ -1198,10 +1241,10 @@ class Guidance(Adapter):
             inp["VSSEL"] = held
             self._say_limited(held, now)
 
-    def _engage_vertical(self, inp, now, shown=False):
+    def _engage_vertical(self, inp, now, shown=False, fpm=None):
         """D2: VS at the current rate to 100 fpm, synced to VSSEL, and no
-        more than the limits (VSLIM1)."""
-        rate = laws.round_to(inp["VS"], laws.VS_ROUND_FPM)
+        more than the limits (VSLIM1). ``fpm``: at that rate instead."""
+        rate = laws.round_to(inp["VS"] if fpm is None else fpm, laws.VS_ROUND_FPM)
         held = self._vs_limited(rate)
         if held != rate:
             rate = held
@@ -1263,9 +1306,83 @@ class Guidance(Adapter):
                 self.log.info("guidance: %s", text)
                 self.status["lvl"].append(text)
                 self.recovery = None
-        if self.vert == "VS" and self.vert_shown == "VS" and self.vert_pending is None:
+        if self.vert == "IAS" and not self.capturing:
+            why = speed.cannot_hold(self.spd)
+            if why:
+                # Never IAS on an airspeed the protection cannot confirm. VS
+                # flies the path, at the rate IAS last flew on its speed: at
+                # the same power that rate holds the speed, where the rate
+                # now is what the law asked of a pitot already going wrong
+                # (a blocked pitot climbing read 13 kt high in the 8 s the
+                # miscompare takes, and the rate had grown by 250 fpm).
+                text = "IAS lost: {}".format(why)
+                self.log.warning("guidance: %s", text)
+                self.status["speed"].append(text)
+                self._say(text, now)
+                if self.spd.state == speed.MISCOMPARE:
+                    # The mode's loss is what the pilot reads; CAS's AP SPD
+                    # MISCOMPARE (APSPD) says the rest, so the protection's
+                    # own line does not cover it this cycle.
+                    self.spd_said = "Speed protection off: {}".format(self.spd.why)
+                self._engage_vertical(inp, now, fpm=self.ias_held_vs)
+            else:
+                self._ias_law(inp, now)
+        if self.vert in ("VS", "IAS") and self.vert_shown == self.vert and self.vert_pending is None:
             self._capture(inp, now)
         self._watch_overshoot(inp, now)
+
+    def _ias_armed(self, inp):
+        """ILOOP5: in IAS, ``ALT`` is armed toward ``ALTSEL`` when it is set
+        and the airplane is not already at it (section 4.1's IAS row)."""
+        sel = inp["ALTSEL"]
+        return sel is not None and abs(sel - inp["ALT"]) > CAPTURE_DONE_FT
+
+    def _ias_target(self, inp, now=None):
+        """ILOOP5: the speed IAS flies, kt: ``IASSEL`` held inside the speed
+        protection's limits and their cautions (``speed.ias_limits``; 9.7),
+        to the knot. A selection outside them is flown at the limit and said
+        once, "IAS limited to 83 kt", never written back: the minimum moves
+        with the bank."""
+        sel = inp["IASSEL"]
+        if sel:
+            self.ias_sel = sel
+        lo, hi = speed.ias_limits(self.spd)
+        kt = self.ias_sel
+        side = None
+        if lo is not None and kt < lo:
+            kt, side = lo, "min"
+        elif hi is not None and kt > hi:
+            kt, side = hi, "max"
+        kt = int(math.ceil(kt) if side == "min" else math.floor(kt) if side == "max" else round(kt))
+        if now is not None and side != self.ias_said:
+            self.ias_said = side
+            if side:
+                text = "IAS limited to {:d} kt".format(kt)
+                self.log.warning("guidance: IASSEL %g kt outside the speed limits: %s", sel, text)
+                self._say(text, now)
+        return kt
+
+    def _ias_law(self, inp, now):
+        """ILOOP5: the vertical speed IAS wants this cycle (``speed.Hold``),
+        inside the vertical-speed limits, and never away from ``ALTSEL`` when
+        ``ALT`` is armed: a mode set toward an altitude changes altitude
+        toward it (AC 25.1329-1C para 64f, p. 47), as VS never passes it. At
+        too little power for the climb, the speed falls to the protection's
+        minimum, which may then descend (9.7)."""
+        if inp["IAS"] is None or inp["TAS"] is None or inp["VS"] is None:
+            self.ias_fpm = None
+            return
+        lo, hi = self.vs_limits
+        if self._ias_armed(inp):
+            if inp["ALTSEL"] > inp["ALT"]:
+                lo = max(lo, 0.0)
+            else:
+                hi = min(hi, 0.0)
+        target = self._ias_target(inp, now)
+        if abs(inp["IAS"] - target) <= IAS_HELD_KT and self.speed.apart_since is None:
+            self.ias_held_vs = inp["VS"]
+        self.ias_fpm = self.ias_hold.rate(inp["VS"], inp["IAS"], self.speed.ias_rate, target,
+                                          inp["TAS"], now, lo, hi, held=bool(self.spd_hold))
 
     def _nav_laws(self, inp, now):
         """NAV with no guidance drops to ROL, wings level holding the track,
@@ -1336,7 +1453,13 @@ class Guidance(Adapter):
             self.msg, self.msg_until = text, now + autopilot.MSG_HOLD_S
 
     def _capture(self, inp, now):
-        rate, _limit, armed = self._vs_target(inp)
+        """Section 4.4, from VS or IAS. From IAS the rate is the airplane's,
+        then the capture's own (``cap_rate``)."""
+        if self.vert == "IAS":
+            armed = self._ias_armed(inp)
+            rate = self.cap_rate if self.capturing else laws.round_to(inp["VS"], 1)
+        else:
+            rate, _limit, armed = self._vs_target(inp)
         sel = inp["ALTSEL"]
         if self.capturing:
             if sel != self.cap_target:
@@ -1611,15 +1734,18 @@ class Guidance(Adapter):
             rate, self.spd_hold = v.floor, "max"
         else:
             return t
-        goal = t.values[0] if t.verb == "ALT" else t.values[1]
+        if t.verb == "IAS":
+            goal = inp["ALTSEL"] if self._ias_armed(inp) else None
+        else:
+            goal = t.values[0] if t.verb == "ALT" else t.values[1]
         lo, hi = inner_loop.ALT_RANGE
         rate = int(round(rate))
         if rate > 0:
-            limit = goal if goal > alt else hi
+            limit = goal if goal is not None and goal > alt else hi
         else:
             # Never 0: "VS 0" holds its limit, which here may be far below.
             rate = min(rate, -1)
-            limit = goal if goal < alt else lo
+            limit = goal if goal is not None and goal < alt else lo
         return Target("VS", (rate, int(limit)))
 
     def _mode_vertical(self, inp):
@@ -1640,6 +1766,13 @@ class Guidance(Adapter):
                 rate = laws.capture_rate(self.cap_target - inp["ALT"], rate, self.tau)
                 limit = self.cap_target
             return Target("VS", (rate, limit))
+        if self.vert == "IAS":
+            if self.capturing:
+                rate = laws.capture_rate(self.cap_target - inp["ALT"], self.cap_rate, self.tau)
+                return Target("VS", (rate, self.cap_target))
+            if self.ias_sel is None:
+                return None
+            return Target("IAS", (self._ias_target(inp),))
         return None
 
     def _send_lateral(self, inp, now, shaped_only=False):
@@ -1721,7 +1854,7 @@ class Guidance(Adapter):
             keys.append(("HEAD", inner_loop.LAW_AGE_S))
         if inp.get("VPATH") is not None:
             keys.append((PATH_KEY, inner_loop.LAW_AGE_S))
-        if self.spd_hold or (self.lat == "GPS" and inp.get("NAVFLOOR", 0.0) > 0):
+        if self.spd_hold or self.vert == "IAS" or (self.lat == "GPS" and inp.get("NAVFLOOR", 0.0) > 0):
             keys.append(("IAS", inner_loop.LAW_AGE_S))
         keys += [(k, inner_loop.ATT_LOSS_S) for k in LIVE_KEYS]
         for key, bound in keys:
@@ -2084,6 +2217,8 @@ class Guidance(Adapter):
         the capture's, the law the provider flies the targets with."""
         if t.verb == "ALT" and self._flies_pitch():
             return laws.alt_rate(t.values[0] - alt)
+        if t.verb == "IAS":
+            return self.ias_fpm or 0.0      # ILOOP5: _ias_law's, this cycle
         return laws.rate_to_fly(t.verb, t.values, alt, self.tau)
 
     def _entry(self, target, want, inp):
@@ -2200,7 +2335,8 @@ class Guidance(Adapter):
         moves at this cycle. The recovery's is held until its slew arrives,
         so the lead does not step at the band's edge."""
         # A new mode or target is a new slew, at its own rate (AERO on #801).
-        aim = (self.vert, self.lvl_alt, self.altref, self.capturing, self._target("VSSEL"))
+        aim = (self.vert, self.lvl_alt, self.altref, self.capturing, self._target("VSSEL"),
+               self.ias_sel)
         if band:
             self.slew_g, self.slew_aim = (laws.RECOVERY_UP_G, laws.RECOVERY_DOWN_G), aim
         elif self.slew_g is not None and (abs(want - ref) < 1.0 or aim != self.slew_aim):
@@ -2381,6 +2517,8 @@ class Guidance(Adapter):
         armed = ""
         if on and self.vert_shown == "VS" and not self.capturing and inp["ok"]:
             armed = "ALT" if self._vs_target(dict(inp))[2] else ""
+        elif on and self.vert_shown == "IAS" and not self.capturing and inp["ok"]:
+            armed = "ALT" if self._ias_armed(inp) else ""
         state = (self.eng, self.fd, self.lat_shown if on else "",
                  self.vert_shown if on else "", armed,
                  bool(on and self.capturing), caps, msg,

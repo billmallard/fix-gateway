@@ -183,7 +183,8 @@ class XplaneInner(InnerLoop):
     a ``Link``, or a test's stand-in for one; ``clock`` a monotonic clock in
     seconds. ``tick`` runs one cycle."""
 
-    CAPS = ("HDG", "TRK", "ALT", "VS", PITCH_ATT, ROLL_ATT)
+    # IAS (ILOOP5): held and echoed as any target; the guidance computer flies it.
+    CAPS = ("HDG", "TRK", "ALT", "VS", "IAS", PITCH_ATT, ROLL_ATT)
     # ILMON1 (section 9.13): 9.11's bounds and limits through the shared
     # ``_bounded``, its air-data check against X-Plane's inertial ``local_vy``,
     # and a simulator's. Not OWNATT or OWNADC: its attitude, altimeter and
