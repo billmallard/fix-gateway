@@ -72,6 +72,17 @@ while $BL "ss -ltnu | grep -E ':(3491|49032) ' >/dev/null"; do
   sleep 10
 done
 
+# 1b'. no other kit's private gateway still up (f1, AER-9382): one that stops
+# during the flight clears X-Plane's flight director override as its
+# xplane_inner closes, and the coupled flight drops ("Inner loop disengaged").
+n=0
+while $BL "pgrep -f 'import fixgw.server as s' >/dev/null"; do
+  n=$((n+1))
+  [ $n -gt 60 ] && { say "another private gateway still up after 600 s"; cancel; exit 1; }
+  say "another private gateway is up: waiting ($($BL "pgrep -af 'import fixgw.server as s' | cut -c1-120"))"
+  sleep 10
+done
+
 # 1c. hold the bench lock for the flight (v2 lost its servos when another
 # run's bench-deploy restarted the bench fixgw, whose standing xplane_inner
 # writes X-Plane's override to 0 as it starts). bench-deploy waits on it.
