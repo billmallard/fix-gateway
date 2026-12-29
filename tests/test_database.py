@@ -1532,7 +1532,7 @@ def test_map_style_radar_metar_and_traffic_keys_exist(database):
     # initial is pyEfis's default: MAP_STYLES[0] "standard", nexrad and
     # flight_category off, traffic on.
     style = database.get_raw_item("MAPSTYLE")
-    assert (style.dtype, style.min, style.max, style.value[0]) == (int, 0, 1, 0)
+    assert (style.dtype, style.min, style.max, style.value[0]) == (int, 0, 2, 0)
     layers = {k: database.get_raw_item(k) for k in ("MAPRADAR", "MAPMETAR", "MAPTRAFFIC")}
     assert {k: i.dtype for k, i in layers.items()} == dict.fromkeys(layers, bool)
     assert {k: i.value[0] for k, i in layers.items()} == {

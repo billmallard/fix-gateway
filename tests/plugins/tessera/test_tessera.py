@@ -644,8 +644,9 @@ def test_a_layer_lamp_follows_its_key_not_the_press(rig, database):
 
 
 def test_the_style_key_names_the_map_style(rig, database):
-    """TESS9: key 4 shows MAPSTYLE as STD (0, standard) or NAV (1, nav
-    only), pyEfis's map-style button's own words, and is never lit."""
+    """TESS9: key 4 shows MAPSTYLE as STD (0, standard), NAV (1, nav
+    only) or VFR (2, the VFR chart, CHARTSTYLE1), pyEfis's map-style
+    button's own words, and is never lit."""
     database.write("MAPSTYLE", 0)
     p, panel = rig(page=SHIPPED_MAP)
     assert accepted(p, panel)
@@ -653,6 +654,8 @@ def test_the_style_key_names_the_map_style(rig, database):
     assert tile(panel, 4)["gauge"] == {"p": 0, "t": "STD"}
     database.write("MAPSTYLE", 1)
     wait_until(lambda: tile(panel, 4)["gauge"] == {"p": 0, "t": "NAV"})
+    database.write("MAPSTYLE", 2)
+    wait_until(lambda: tile(panel, 4)["gauge"] == {"p": 0, "t": "VFR"})
     assert panel.rebuilds == 1
 
 

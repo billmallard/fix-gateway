@@ -18,7 +18,7 @@ TESSERA = Path("src/fixgw/config/tessera")
 SPIKE_PAGE = Path("tests/plugins/tessera/spike_page.yaml")
 
 # The keys BRF38 gave names, and the max each now has.
-BRF38_MAX = {"MAPDCLTR": 4, "MAPORIENT": 1, "MAPNDMODE": 2, "MAPSTYLE": 1, "NAVSRC": 3}
+BRF38_MAX = {"MAPDCLTR": 4, "MAPORIENT": 1, "MAPNDMODE": 2, "MAPSTYLE": 2, "NAVSRC": 3}
 
 
 def catalog_entries():

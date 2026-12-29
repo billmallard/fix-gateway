@@ -118,12 +118,14 @@ items:
 # the same writers, so the Tessera map page can carry a one-tap button for
 # each.  MAPSTYLE is an index into pyEfis's map_layers.MAP_STYLES; each
 # initial is pyEfis's default: standard style, radar and METAR off, traffic on.
+# 2, VFR, is the standard map with the VFR chart drawn (CHARTSTYLE1); a map
+# with no chart to draw steps over it.
 - key: MAPSTYLE
-  description: "Moving map style (0=standard, 1=nav only)"
+  description: "Moving map style (0=standard, 1=nav only, 2=VFR chart)"
   type: int
   min: 0
-  max: 1
-  values: {0: "standard", 1: "nav only"}   # pyEfis map_layers.MAP_STYLES
+  max: 2
+  values: {0: "standard", 1: "nav only", 2: "vfr"}   # pyEfis map_layers.MAP_STYLES
   units: index
   initial: 0
   tol: 0
