@@ -169,6 +169,7 @@ jobs:
           src/pyefis/instruments/map/layers/flight_plan.py
           src/pyefis/instruments/hsi/__init__.py
           src/pyefis/instruments/autopilot/__init__.py
+          src/pyefis/instruments/leg_line/wording.py
           tests/flightplan/test_refusal.py
           tests/flightplan/test_engine_enums.py
           tests/instruments/hsi/test_source_enums.py
