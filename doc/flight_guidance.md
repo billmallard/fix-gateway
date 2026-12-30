@@ -718,6 +718,14 @@ Stage 2, built in SITLNAV1 (fix-gateway#595).
   would turn onto the leg; `NAV` with the airplane already near the leg engages at once.
 - **Loss of guidance** (`FPLCRS` or `FPLXTK` old or bad, `SUSP`, `VECTORS`, OBS, end of plan) drops
   to `ROL`, wings level holding the track, with `APMSG` saying why. Never a held stale course.
+- **The MAP's suspend is the one `SUSP` flown** (GOMISS3, fix-gateway#863; Bill's option 2 on
+  GOMISS1, pyEfis `docs/going_missed_spike.md`). With `FPLSUSPMAP` 1 NAV flies FROM the MAP on the
+  final course's extension, the path the needle already reads there (guidance rules table, MAP
+  row), and stays on through Fly the missed, so it flies the missed's first leg from where the
+  engine starts it. Before, the suspend dropped NAV to wings level before the pilot acted, and a
+  NAV press made late after Fly the missed armed on a turn it was no longer closing on and waited
+  (GOMISS1 n1). The pilot's `SUSP` and vectors are still a loss, and HDG takes over at a press
+  (hazards GM-2, GM-3).
 - **Which navigator: decision D4.** The guidance computer reads the `GPSSRC` select outputs
   (`GPSCRS`, `XTRACK`), not `FPL*` directly, so NAV follows whichever navigator the HSI shows
   (`doc/flightplan_keys.md`, "GPSSRC"). With `GPSSRC` 0 it has the engine's arc and next-leg

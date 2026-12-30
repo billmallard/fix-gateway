@@ -3103,8 +3103,8 @@ FPLS9TRN: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightpl
 FPLSEGCNT: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan], readers: {flightplan: optional}, handoff: 'staging: FPLSEQ, written last'}
 FPLSEGREM: {units: nM, writers: [flightplan]}
 FPLSEQ: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan], readers: {fpl_exchange: 'optional: the loaded plan, offered to the EFB', flightplan: 'optional: the route block''s commit', xplane: 'optional: present, or the crossfill is off (crossfill.py)'}}
-FPLSTATE: {units: '', writers: [flightplan], readers: {fuel: 'requires: FUELDEST, failed with no active plan (0 NONE)', guidance: 'requires: NAV only on an active LEG or DIRECT; SUSP, OBS and NONE refuse or drop it (4.5)'}, on_invalid: {fuel: 'uses_value: the engine writes it unflagged; never written, FPLDESTDIS is never written either and FUELDEST fails', guidance: 'withholds: NAV refused, or dropped to ROL wings level, "no GPS guidance"'}}
-FPLSUSPMAP: {units: '', writers: [flightplan]}
+FPLSTATE: {units: '', writers: [flightplan], readers: {fuel: 'requires: FUELDEST, failed with no active plan (0 NONE)', guidance: 'requires: NAV only on an active LEG or DIRECT, or the MAP''s suspend (FPLSUSPMAP 1); any other SUSP, OBS and NONE refuse or drop it (4.5)'}, on_invalid: {fuel: 'uses_value: the engine writes it unflagged; never written, FPLDESTDIS is never written either and FUELDEST fails', guidance: 'withholds: NAV refused, or dropped to ROL wings level, "no GPS guidance"'}}
+FPLSUSPMAP: {units: '', writers: [flightplan], readers: {guidance: 'optional: 1 lets NAV fly the MAP''s suspend and its FROM (GOMISS3, 4.5)'}, on_invalid: {guidance: 'withholds: old, bad or never written, the MAP''s suspend refuses or drops NAV as any SUSP does'}}
 FPLTF: {units: '', writers: [flightplan], readers: {compute: 'optional: select GPSTF'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to GPSTF'}}
 FPLTURN: {units: '', writers: [flightplan]}
 FPLVDEV: {units: ft, writers: [flightplan]}
