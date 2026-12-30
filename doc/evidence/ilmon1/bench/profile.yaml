@@ -1,0 +1,29 @@
+name: ilmon1
+description: 'ILMON1 (fix-gateway#820). An external-controller session: the air start only.
+  The guidance computer flies X-Plane''s SR22 through the X-Plane inner loop. AP is engaged
+  on the provider as built (Soft IFR met, nothing said), then pressed on planted
+  declarations: none (refused, no limits), no attitude sensor (refused), and in the Hard
+  IFR setting (engaged, said). Hand-flown level between the presses. Air start at 12,500
+  ft on VORNAV1''s route; the route only places the air start.
+
+  '
+departure: KSBA
+destination: KSMX
+cifp:
+  cycle: '2611'
+  file: cifp/FAACIFP18-2611-V27-GVO-AVOLS
+aircraft:
+  tas_kt: 110
+start:
+  fix: RZS
+  before_nm: 10.0
+  alt_ft: 12500
+  heading: on_course
+route:
+- waypoint: RZS
+- waypoint: GVO
+- airway:
+    id: V27
+    exit: AVOLS
+end:
+  max_s: 600

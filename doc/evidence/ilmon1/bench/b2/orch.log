@@ -1,0 +1,61 @@
+c4b1e39b7fc2cf22fd01728fbfeaf7a37b7b47e0
+2026-12-30T13:55:10Z submit: {
+ "id": "5d15286e3e64",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-30T13:55:10Z session 5d15286e3e64
+5d15286e3e64
+2026-12-30T13:56:22Z holding
+lock holder started
+2026-12-30T13:56:23Z bench lock held
+gateway pid 3932672, tree c4b1e39b7fc2cf22fd01728fbfeaf7a37b7b47e0
+3:  FixPort: 3491
+glass: Xvfb 3932685, pyEfis on :28, pyEfis 88be3bb42b6ff297a402e8d2b2acd19d415bce4f
+started
+{"apcaps": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "ilmon": "BOUNDS,LIMITS,INERTIALV,SIM", "sim": {"alt": 12474.763671875, "ias": 90.63915252685547, "pitch": -11.589112281799316}}
+2026-12-30T13:56:38Z release: {
+ "id": "5d15286e3e64",
+ "phase": "holding",
+ "released": true
+}
+2026-12-30T13:56:38Z GO written
+2026-12-30T13:56:39Z state=flying phase=flying | 2026-12-30T13:56:40Z record {'t': 1798639000.809, 'step': 'preflight', 'offered_after_s': 0.0, 'inputs': {'ROLL': ['1.4660155773162842', ''], 'PITCH': ['-12.640558242797852', ''], 'TRACK': ['40.350498
+2026-12-30T13:56:55Z state=flying phase=flying | 2026-12-30T13:56:53Z press DISC
+2026-12-30T13:57:11Z state=flying phase=flying | 2026-12-30T13:57:09Z record {'t': 1798639029.318, 'step': 'none', 'verb': 'AP', 'engaged': False, 'apmsg': 'Monitor not independent: ROLL from the inner loop', 'ilmon': '', 'expected': {'engaged': Fal
+2026-12-30T13:57:26Z state=flying phase=flying | 2026-12-30T13:57:21Z record {'t': 1798639041.215, 'step': 'none-lvl', 'verb': 'LVL', 'engaged': False, 'apmsg': 'Monitor not independent: ROLL from the inner loop', 'ilmon': '', 'expected': {'engaged'
+2026-12-30T13:57:42Z state=flying phase=flying | 2026-12-30T13:57:37Z record {'t': 1798639057.328, 'step': 'noatt', 'verb': 'AP', 'engaged': False, 'apmsg': 'Monitor not independent: ROLL from the inner loop', 'ilmon': 'BOUNDS,LIMITS,INERTIALV', 'ex
+2026-12-30T13:57:58Z state=flying phase=flying | 2026-12-30T13:57:54Z recording stopped 0
+2026-12-30T13:57:59Z flight done: ending the session
+2026-12-30T13:57:59Z cancel: {
+ "id": "5d15286e3e64",
+ "state": "flying"
+}
+2026-12-30T13:57:59Z final: {
+ "id": "5d15286e3e64",
+ "requester": "AVIONICS",
+ "issue": "AER-9300",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\676fe185-ilmon1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1380.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49032",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-30T13:55:11+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261230T135512Z-ilmon1",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-30T13:55:12+00:00"
+}
+glass: stopped; display :28 gone
+gateway stopped
+flythrough:
+2026-12-30T13:58:08Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-9300/fgw/doc/evidence/ilmon1/bench/b2
