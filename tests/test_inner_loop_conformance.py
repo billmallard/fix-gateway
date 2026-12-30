@@ -9,9 +9,12 @@ netfix parent here, the MAVLink role on ArduPlane SITL in the CI job
 (``python -m tests.sitl.run --sequence conformance``).
 """
 
+import contextlib
+
 import pytest
 
-from fixgw.inner_loop import Attitude, OLD, STOPPED
+from fixgw import inner_loop as il
+from fixgw.inner_loop import Attitude, Bounds, OLD, STOPPED
 from tests import conformance_rigs as rigs
 from tests import inner_loop_conformance as suite
 from tests.inner_loop_conformance import FAIL, NA, PASS, UNTESTABLE
@@ -70,9 +73,13 @@ def test_the_box_behind_netfix_passes_on_what_it_declares(database):
     assert by["declaration"] == (True, PASS) and by["command loss"] == (True, PASS)
     assert by["bounds"] == (False, FAIL) and by["limits"] == (False, FAIL)
     measured = {r["name"]: r["outcome"] for r in results}
-    assert measured["limits: the vertical speed within 300 fpm past -2500"] == FAIL
-    assert measured["limits: the airplane's bank under 23 deg, within 2 deg"] == FAIL
-    assert measured["limits: the airplane's pitch inside -10 to +15 deg, within 1 deg"] == PASS
+    assert measured["limits: a dive past the descent limit: the vertical speed within 300 fpm "
+                    "past -2500"] == FAIL
+    assert measured["limits: bank 40 commanded: the airplane's bank under 23 deg, "
+                    "within 2 deg"] == FAIL
+    for cmd in ("+25", "-25"):
+        assert measured["limits: pitch %s commanded: the airplane's pitch inside -10 to +15 "
+                        "deg, within 1 deg" % cmd] == PASS
 
 
 # --------------------------------------------------------------------------
@@ -175,6 +182,180 @@ def test_a_provider_that_lacks_what_it_declares_fails(database, planted, section
     assert by[section] == (True, FAIL), (section, by[section], failed(results))
 
 
+# --------------------------------------------------------------------------
+# Planted by QA (AER-9481): each breaks 9.11 beside a trip, on one side of a
+# bound or limit only, or under a target the first cases never set
+# --------------------------------------------------------------------------
+@contextlib.contextmanager
+def contract(**numbers):
+    """fixgw.inner_loop's numbers changed for the call: a provider built on
+    other numbers than the contract's."""
+    old = {k: getattr(il, k) for k in numbers}
+    for k, v in numbers.items():
+        setattr(il, k, v)
+    try:
+        yield
+    finally:
+        for k, v in old.items():
+            setattr(il, k, v)
+
+
+def bounded_by(bounds_cls):
+    """The stand-in at attitude level with ``bounds_cls`` for its bounds."""
+    class Planted(AttitudeFlown):
+        def _bounds_start(self, own, now, axes):
+            super()._bounds_start(own, now, axes)
+            self._bounds.__class__ = bounds_cls
+    Planted.__name__ = bounds_cls.__name__
+    return Planted
+
+
+class RateTripAt1150(Bounds):
+    def _rate(self, *a):
+        with contract(RATE_OFF_FPM=1150.0):
+            return super()._rate(*a)
+
+
+class RateTripAfter12s(Bounds):
+    def _rate(self, *a):
+        with contract(RATE_OFF_S=12.5):
+            return super()._rate(*a)
+
+
+class PastTripAt140(Bounds):
+    def _altitude(self, *a):
+        with contract(PAST_LIMIT_FT=140.0):
+            return super()._altitude(*a)
+
+
+class AwayPast20Bank(Bounds):
+    def _lateral(self, *a):
+        with contract(AWAY_BANK_DEG=20.0):
+            return super()._lateral(*a)
+
+
+class AwayGrown14(Bounds):
+    def _lateral(self, *a):
+        with contract(AWAY_GROW_DEG=14.0):
+            return super()._lateral(*a)
+
+
+class AltitudeDescendingOnly(Bounds):
+    """The altitude bound judged only on a descending VS target."""
+
+    def _altitude(self, vert, own, now):
+        if vert is None or vert.verb != "VS" or vert.values[0] >= 0:
+            return ""
+        return super()._altitude(vert, own, now)
+
+
+class RateTooFastDownOnly(Bounds):
+    """The rate bound judged only when the airplane descends faster than asked."""
+
+    def _rate(self, vert, own, now):
+        if vert is not None and vert.verb == "VS" and own.vs is not None \
+                and own.vs > vert.values[0]:
+            self.rate_off = self.rate_last = None
+            return ""
+        return super()._rate(vert, own, now)
+
+
+class LateralHdgOnly(Bounds):
+    def _lateral(self, lat, own, now):
+        if lat is not None and lat.verb == "TRK":
+            return ""
+        return super()._lateral(lat, own, now)
+
+
+class LeftIsAway(Bounds):
+    """A sign error: any left bank past 5 deg is away, whatever side the
+    target is on."""
+
+    def _lateral(self, lat, own, now):
+        if lat is None or own.bank is None:
+            return ""
+        if own.bank < -il.AWAY_BANK_DEG:
+            if self.away_since is None:
+                self.away_since = now
+            return il.TURNING_AWAY if now - self.away_since >= il.AWAY_S else ""
+        self.away_since = None
+        return ""
+
+
+class ReasonWrongClimbing(Bounds):
+    """Lets go past a climbing VS limit, with the rate's reason."""
+
+    def _altitude(self, vert, own, now):
+        why = super()._altitude(vert, own, now)
+        if why and vert.verb == "VS" and vert.values[0] > 0:
+            return il.RATE_FAR
+        return why
+
+
+class BankClippedRightOnly(Bounds):
+    def _bank(self, bank, lat, own, recovering, dt, clipped):
+        if bank < 0:
+            return bank
+        return super()._bank(bank, lat, own, recovering, dt, clipped)
+
+
+class BankAt23Always(Bounds):
+    """Clips every bank at 23 deg, whatever limit the target sends."""
+
+    def _bank(self, bank, lat, own, recovering, dt, clipped):
+        fixed = il.Target(lat.verb, (lat.values[0], 20)) if lat is not None \
+            and lat.verb in ("HDG", "TRK") else lat
+        return super()._bank(bank, fixed, own, recovering, dt, clipped)
+
+
+class SlewNoseUpOnly(Bounds):
+    def _pitch(self, pitch, own, recovering, band, dt, clipped, now):
+        if pitch < self.out[0]:
+            lo, hi = il.PITCH_LIMITS
+            want = max(lo, min(hi, pitch))
+            self.track_p = want
+            return want
+        return super()._pitch(pitch, own, recovering, band, dt, clipped, now)
+
+
+class ClaimsMoreLater(AttitudeFlown):
+    """Adds OWNSTATIC to ILMON 30 s in, while disengaged."""
+
+    grew = False
+
+    @property
+    def MON_WORDS(self):
+        if not self.engaged and self.t > 30.0:
+            self.grew = True
+        words = ("BOUNDS", "LIMITS", "OWNATT", "INERTIALV", "SIM")
+        return words + ("OWNSTATIC",) if self.grew else words
+
+
+@pytest.mark.parametrize("planted,section,check", [
+    (bounded_by(RateTripAt1150), "bounds", "a rate 1,100 fpm off: let go"),
+    (bounded_by(RateTripAfter12s), "bounds", "a rate 1,100 fpm off: let go 10 s after"),
+    (bounded_by(PastTripAt140), "bounds", "past a VS limit: let go 100 ft past, within 20 ft"),
+    (bounded_by(AwayPast20Bank), "bounds", "banked away: let go after 5 s banked away, within 3 s"),
+    (bounded_by(AwayGrown14), "bounds", "banked away: let go"),
+    (bounded_by(AltitudeDescendingOnly), "bounds", "away from an ALT target: let go"),
+    (bounded_by(RateTooFastDownOnly), "bounds", "a rate 1,100 fpm off the other way: let go"),
+    (bounded_by(LateralHdgOnly), "bounds", "banked away from a track: let go"),
+    (bounded_by(LeftIsAway), "bounds", "banked toward on the left: not let go in 30 s"),
+    (bounded_by(ReasonWrongClimbing), "bounds",
+     "past a climbing VS limit: said 'Past selected altitude'"),
+    (bounded_by(BankClippedRightOnly), "limits", "bank -40 commanded: the airplane's bank"),
+    (bounded_by(BankAt23Always), "limits", "with a limit of 15: the airplane's bank under 18"),
+    (bounded_by(SlewNoseUpOnly), "limits", "a pitch step of -12 deg: ILPITCH no faster"),
+    (ClaimsMoreLater, "declaration", "no word claimed after the first read"),
+], ids=lambda x: getattr(x, "__name__", None))
+def test_a_provider_wrong_beside_a_trip_or_on_one_side_fails(database, planted, section, check):
+    """Each passed the suite as first written (QA's probes on AER-9481)."""
+    verdict, by, results = flown(rigs.StandInRig(standin=planted))
+    assert verdict == FAIL
+    assert by[section] == (True, FAIL), (section, by[section], failed(results))
+    assert any(check in name for name in failed(results)), failed(results)
+
+
 def test_the_vs_limit_alone_is_what_fails_without_it(database):
     _verdict, by, results = flown(rigs.StandInRig(standin=NoVsLimit))
     bad = failed(results)
@@ -186,7 +367,8 @@ def test_the_display_attitude_provider_flies_the_bias(database):
     """With the display's bank 20 deg high, a provider closing its loop on
     it flies 10 deg asked as -10."""
     _verdict, _by, results = flown(rigs.StandInRig(standin=DisplayAttitude))
-    r = next(r for r in results if r["name"] == "own attitude: flies the bank asked")
+    r = next(r for r in results if r["name"] == "own attitude: the display's attitude 20 deg "
+             "off, at attitude level: flies the bank asked")
     assert r["outcome"] == FAIL and r["bank"] == pytest.approx(-10.0, abs=1.0)
 
 

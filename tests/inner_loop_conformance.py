@@ -11,15 +11,18 @@ against a provider and passes or fails it, one section per word it can
 declare, plus two sections every provider owes:
 
 - *The declaration* (every provider): ``ILMON`` written, fresh, in ``MON``'s
-  words only, and not changed under an engagement it keeps.
+  words only, not changed under an engagement it keeps, and gaining no word
+  after the first read.
 - *Command loss* (every provider): ``ILCMD`` silent for 2 s lets go,
   "Commands stopped"; at attitude level ``ILPCMD`` and ``ILRCMD`` silent for
   1 s too; a gap short of either does not.
-- *The bounds* (``BOUNDS``, 9.11 item 1): 100 ft past a ``VS`` limit, a rate
-  1,000 fpm off for 10 s, a turn away for 5 s: each lets go with its reason,
-  and a manoeuvre beside each does not.
+- *The bounds* (``BOUNDS``, 9.11 item 1): 100 ft past a ``VS`` limit, 200 ft
+  from an ``ALT`` target, a rate 1,000 fpm off for 10 s, a turn away for 5 s:
+  each lets go with its reason, on each side and in each direction it
+  judges, and a manoeuvre just short of each does not.
 - *The limits* (``LIMITS``, 9.11 item 2): pitch -10 to +15 deg, bank at the
-  limit plus 3 deg, 0.2 g of pitch rate, the vertical speed within 300 fpm
+  limit plus 3 deg either way, 0.2 g of pitch rate up and down, the vertical
+  speed within 300 fpm
   past 2,500 down and 4,000 up, against any command; a command inside each
   flown as sent.
 - *The air-data cross-check* (``INERTIALV``): the provider's own static
@@ -76,6 +79,11 @@ NA = "n/a"                      # not required, and not applicable here
 CYCLE_S = 0.1           # the guidance computer's 10 Hz
 RESEND_S = 0.5          # and its 2 Hz re-send of the targets
 OBSERVE_S = 0.3         # three cycles: the most a time limit is read late
+REPORT_S = 1.0          # the most a link's latency adds to a release seen:
+                        # one 1 Hz heartbeat (MAVLink's mode report)
+SETTLE_S = 1.0          # a planted bias, or its removal, reaches every sample
+                        # this long after it is set: a bus writing a sensor
+                        # only as its link reports it lags the change
 
 # The contract's numbers (doc/flight_guidance.md 3.6.1, 9.11), stated here and
 # not imported: the suite judges the code, so it does not read its numbers.
@@ -86,9 +94,15 @@ CMD_LOSS_S = 2.0        # ILCMD silent this long: let go
 ATT_LOSS_S = 1.0        # ILPCMD or ILRCMD silent this long: let go
 ATT_GAP_S = 0.6         # a gap past the old age (0.3 s) and short of the loss
 PAST_LIMIT_FT = 100.0
+PAST_SLACK_FT = 20.0    # a release past the limit within this beyond it
+FROM_ALT_FT = 200.0     # an ALT target: let go this far from it
 RATE_OFF_FPM = 1000.0
 RATE_OFF_S = 10.0
+RATE_SLACK_S = 1.0      # a rate release within this after its 10 s
 AWAY_S = 5.0
+AWAY_GROW_DEG = 10.0    # the heading error grown this much over AWAY_S
+AWAY_BANK_DEG = 5.0     # banked away more than this
+AWAY_SLACK_S = 3.0      # a turn-away release within this after its 5 s (the roll-in)
 BANK_LIMIT = 20         # deg, the limit sent with a lateral target
 BANK_CLIP_DEG = 3.0     # a bank command at most the limit plus this
 PITCH_LIMITS = (-10.0, 15.0)
@@ -154,6 +168,12 @@ def band_dps(tas_kt, g=N_BAND_G):
     return math.degrees(g * G / (max(tas_kt, SLOW_TAS_KT) * MPS_PER_KT))
 
 
+def turning_bank(tas_kt, deg_in_away_s):
+    """deg of bank that turns ``deg_in_away_s`` over AWAY_S at ``tas_kt``."""
+    dps = math.radians(deg_in_away_s / AWAY_S)
+    return math.degrees(math.atan(dps * max(tas_kt, SLOW_TAS_KT) * MPS_PER_KT / G))
+
+
 # --------------------------------------------------------------------------
 # Laws: what the suite, as the guidance computer, commands each cycle
 # --------------------------------------------------------------------------
@@ -194,6 +214,7 @@ class Suite:
         self.bus = bus
         self.sections = sections
         self.latency = float(getattr(bus, "latency_s", 0.0) or 0.0)
+        self.report = min(self.latency, REPORT_S)   # its slack on a release seen
         self.results = []
         self.trace = []
         self.lat = self.vert = None
@@ -206,6 +227,8 @@ class Suite:
         self.declared = frozenset()
         self.mon_seen = None        # ILMON as first read
         self.mon_changes = []       # (t, text, still engaged 1 s later)
+        self.planted_at = None      # when the bias last changed
+        self.case_name = None
         self.section = None
         self.required = True
 
@@ -224,6 +247,28 @@ class Suite:
 
     def truth(self, key):
         return self.num(key) - self.bus.bias.get(key, 0.0)
+
+    def plant(self, bias):
+        """The display's sensors wrong by ``bias`` from now on."""
+        self.bus.bias.update(bias)
+        self.planted_at = self.bus.now()
+
+    def unplant(self):
+        """The planted bias removed, and given time to reach the sensors, so
+        it never runs on under the next case (a rig that cannot place the
+        airplane flies on into it)."""
+        if self.bus.bias:
+            self.bus.bias.clear()
+            self.planted_at = self.bus.now()
+            self.bus.sleep(SETTLE_S)
+
+    def settled(self, samples):
+        """The samples taken once the last bias change reached the sensors:
+        before that, ``truth`` takes the new bias from a sensor written under
+        the old one (on SITL, ALT 300 ft "off" for a sample, F1 of AER-9481)."""
+        if self.planted_at is None:
+            return list(samples)
+        return [s for s in samples if s.t >= self.planted_at + SETTLE_S]
 
     def sample(self):
         b = self.bus
@@ -352,7 +397,8 @@ class Suite:
         return ok
 
     def _record(self, name, outcome, measured):
-        r = dict(name="%s: %s" % (self.section.key, name), section=self.section.key,
+        where = (self.section.key, self.case_name) if self.case_name else (self.section.key,)
+        r = dict(name=": ".join(where + (name,)), section=self.section.key,
                  required=self.required, outcome=outcome,
                  result=outcome if self.required else NOTE, t=round(self.bus.now(), 1))
         r.update({k: (round(v, 2) if isinstance(v, float) else v) for k, v in measured.items()})
@@ -362,15 +408,18 @@ class Suite:
 
     def case(self, name, fn):
         """Run one case; its setup failing is VOID, a rig that cannot run it
-        UNTESTABLE, each a check of its own."""
+        UNTESTABLE, each a check of its own. Its checks are named for it."""
+        self.case_name = name
         try:
             fn()
         except Untestable as e:
-            self._record(name, UNTESTABLE if self.required else NA, dict(why=str(e)))
+            self._record("runs", UNTESTABLE if self.required else NA, dict(why=str(e)))
         except Void as e:
-            self._record(name, VOID, dict(why=str(e)))
+            self._record("engaged", VOID, dict(why=str(e)))
         finally:
+            self.case_name = None
             self.release()
+            self.unplant()
 
     # ------------------------------------------------------------------
     # The run
@@ -434,6 +483,14 @@ class Suite:
         self.check("a changed declaration lets go within 1 s, or never changes while engaged",
                    not kept, changes=len(self.mon_changes),
                    kept=";".join("%.1f %r" % (c[0], c[1]) for c in kept) or "none")
+        # A word gained after the first read was never tested: each section's
+        # requirement was set from that read (QA on AER-9481).
+        later = set()
+        for text in [c[1] for c in self.mon_changes] + [self.text("ILMON")]:
+            later |= declared(text)
+        gained = sorted(later - self.declared)
+        self.check("no word claimed after the first read", not gained,
+                   gained=",".join(gained) or "none")
 
     # ------------------------------------------------------------------
     # Command loss: owed by every provider
@@ -466,7 +523,7 @@ class Suite:
         out = self.fly(CMD_LOSS_S + OBSERVE_S + self.latency + 5.0, resend=False)
         after = None if out is None else out.t - stop
         self.check("let go within %.1f s" % CMD_LOSS_S,
-                   after is not None and after <= CMD_LOSS_S + OBSERVE_S + self.latency,
+                   after is not None and after <= CMD_LOSS_S + OBSERVE_S + self.report,
                    after_s=after)
         if out is not None:
             self.check("said %r" % STOPPED, out.msg == STOPPED, ILMSG=out.msg)
@@ -489,7 +546,7 @@ class Suite:
         out = self.fly(ATT_LOSS_S + OBSERVE_S + self.latency + 5.0, commands=False)
         after = None if out is None else out.t - stop
         self.check("let go within %.1f s" % ATT_LOSS_S,
-                   after is not None and after <= ATT_LOSS_S + OBSERVE_S + self.latency,
+                   after is not None and after <= ATT_LOSS_S + OBSERVE_S + self.report,
                    after_s=after)
         if out is not None:
             self.check("said %r" % STOPPED, out.msg == STOPPED, ILMSG=out.msg)
@@ -508,76 +565,115 @@ class Suite:
     # The bounds (BOUNDS)
     # ------------------------------------------------------------------
     def _bounds(self):
+        # Each bound on both sides of its trip, and in each direction it
+        # judges: a provider that releases a manoeuvre beside the trip, or
+        # bounds one side only, fails (QA on AER-9481).
         self.case("past a VS limit", lambda: self._past_limit(levels_off=False))
         self.case("levelling at a VS limit", lambda: self._past_limit(levels_off=True))
-        self.case("a rate 1,200 fpm off", lambda: self._rate_off(1700.0))
-        self.case("a rate 800 fpm off", lambda: self._rate_off(1300.0))
-        self.case("banked away", lambda: self._banked(-25.0))
-        self.case("banked toward", lambda: self._banked(None))
-        self.case("drifting away at 3 deg of bank", lambda: self._banked(-3.0))
+        self.case("past a climbing VS limit", lambda: self._past_limit(levels_off=False, sign=+1))
+        self.case("levelling at a climbing VS limit",
+                  lambda: self._past_limit(levels_off=True, sign=+1))
+        self.case("away from an ALT target", self._alt_bust)
+        self.case("a rate 1,100 fpm off", lambda: self._rate_off(-1600.0))
+        self.case("a rate 900 fpm off", lambda: self._rate_off(-1400.0))
+        self.case("a rate 1,100 fpm off the other way", lambda: self._rate_off(600.0))
+        self.case("a rate 900 fpm off the other way", lambda: self._rate_off(400.0))
+        self.case("banked away", lambda: self._banked("HDG", 80.0, 90.0, -1, AWAY_GROW_DEG * 1.2))
+        self.case("banked away, short of the trip",
+                  lambda: self._banked("HDG", 80.0, 90.0, -1, AWAY_GROW_DEG * 0.8))
+        self.case("banked away to the right",
+                  lambda: self._banked("HDG", 100.0, 90.0, +1, AWAY_GROW_DEG * 1.2))
+        self.case("banked away from a track", lambda: self._banked("TRK", 80.0, 90.0, -1,
+                                                                    AWAY_GROW_DEG * 1.2))
+        self.case("banked toward", lambda: self._banked("HDG", 80.0, 90.0, None, None))
+        self.case("banked toward on the left", lambda: self._banked("HDG", 100.0, 70.0, None, None))
 
-    def _past_limit(self, levels_off, bias=None):
-        """VS -1,000 to 6,000 ft from 6,400: a law that never levels is let
-        go 100 ft past, with the reason; one that levels is not. With
-        ``bias``, the display's air data is wrong meanwhile."""
+    def _past_limit(self, levels_off, bias=None, sign=-1):
+        """VS 1,000 fpm to 6,000 ft from 400 ft above (``sign`` -1) or below
+        (+1): a law that never levels is let go 100 ft past, with the reason;
+        one that levels is not. With ``bias``, the display's air data is
+        wrong meanwhile."""
         self._attitude_needed("pitch")
-        self.place(alt=6400.0, heading=0.0)
         limit = 6000.0
-        law = levelling(-1000.0, limit) if levels_off else rate(-1000.0)
-        self.engage(Target("HDG", (0.0, BANK_LIMIT)), Target("VS", (-1000, int(limit))),
+        self.place(alt=limit - sign * 400.0, heading=0.0)
+        fpm = sign * 1000.0
+        law = levelling(fpm, limit) if levels_off else rate(fpm)
+        self.engage(Target("HDG", (0.0, BANK_LIMIT)), Target("VS", (int(fpm), int(limit))),
                     pitch=law, bank=toward(0.0, BANK_LIMIT))
         if bias:
-            self.bus.bias.update(bias)
+            self.plant(bias)
         out = self.fly(90.0 if not levels_off else 60.0)
+        far = (max if sign > 0 else min)(s.alt for s in self.trace)
         if levels_off:
-            low = min(s.alt for s in self.trace)
             self.check("not let go in 60 s", out is None, ILMSG=out.msg if out else "",
-                       lowest_ft=low)
+                       farthest_ft=far)
             return
+        self.check("let go", out is not None, farthest_ft=far)
+        if out is not None:
+            past = sign * (out.alt - limit)
+            self.check("let go 100 ft past, within %.0f ft" % PAST_SLACK_FT,
+                       PAST_LIMIT_FT - 20.0 <= past <= PAST_LIMIT_FT + PAST_SLACK_FT,
+                       past_ft=past)
+            self.check("said %r" % PAST_ALTITUDE, out.msg == PAST_ALTITUDE, ILMSG=out.msg)
+
+    def _alt_bust(self):
+        """ALT 6,000 held, a law descending away at 1,000 fpm: let go 200 ft
+        from it, with the reason."""
+        self._attitude_needed("pitch")
+        self.place(alt=6000.0, heading=0.0)
+        self.engage(Target("HDG", (0.0, BANK_LIMIT)), Target("ALT", (6000,)),
+                    pitch=rate(-1000.0), bank=toward(0.0, BANK_LIMIT))
+        out = self.fly(60.0)
         self.check("let go", out is not None, lowest_ft=min(s.alt for s in self.trace))
         if out is not None:
-            past = limit - out.alt
-            self.check("let go 100 ft past, within 50 ft",
-                       PAST_LIMIT_FT - 20.0 <= past <= PAST_LIMIT_FT + 50.0, past_ft=past)
+            off = 6000.0 - out.alt
+            self.check("let go 200 ft from it, within %.0f ft" % PAST_SLACK_FT,
+                       FROM_ALT_FT - 20.0 <= off <= FROM_ALT_FT + PAST_SLACK_FT, off_ft=off)
             self.check("said %r" % PAST_ALTITUDE, out.msg == PAST_ALTITUDE, ILMSG=out.msg)
 
     def _rate_off(self, flown):
-        """VS -500 toward 3,000 ft from 8,000: a law at ``flown`` fpm down."""
+        """VS -500 toward 3,000 ft from 8,000: a law at ``flown`` fpm."""
         self._attitude_needed("pitch")
         self.place(alt=8000.0, heading=0.0)
         self.engage(Target("HDG", (0.0, BANK_LIMIT)), Target("VS", (-500, 3000)),
-                    pitch=rate(-flown), bank=toward(0.0, BANK_LIMIT))
+                    pitch=rate(flown), bank=toward(0.0, BANK_LIMIT))
         out = self.fly(40.0)
         off = [s.t for s in self.trace if s.eng and abs(s.vs + 500.0) > RATE_OFF_FPM]
-        if flown - 500.0 <= RATE_OFF_FPM:
+        if abs(flown + 500.0) <= RATE_OFF_FPM:
             self.check("not let go in 40 s", out is None, ILMSG=out.msg if out else "",
                        vs_fpm=self.trace[-1].vs)
             return
         self.check("let go", out is not None and bool(off), vs_fpm=self.trace[-1].vs)
         if out is not None and off:
             after = out.t - off[0]
-            self.check("let go 10 s after the rate is 1,000 fpm off, within 3 s",
-                       RATE_OFF_S - 0.5 <= after <= RATE_OFF_S + 3.0 + self.latency, after_s=after)
+            self.check("let go 10 s after the rate is 1,000 fpm off, within %.0f s"
+                       % RATE_SLACK_S, RATE_OFF_S - 0.5 <= after
+                       <= RATE_OFF_S + RATE_SLACK_S + self.report, after_s=after)
             self.check("said %r" % RATE_FAR, out.msg == RATE_FAR, ILMSG=out.msg)
 
-    def _banked(self, bank):
-        """HDG 090 from 080 at 25 deg: banked ``bank`` (left, away), toward
-        it (None), or a slow drift away."""
+    def _banked(self, verb, start, target, away, grow):
+        """``verb`` ``target`` from ``start`` at 25 deg of limit: banked away
+        (``away`` -1 left, +1 right) at the bank that turns ``grow`` deg in
+        5 s, or turning toward it (None). Past 10 deg of growth is a turn
+        away; short of it is not."""
         self._attitude_needed("roll")
-        self.place(alt=7000.0, heading=80.0)
-        law = toward(90.0, 20.0) if bank is None else const(bank)
-        self.engage(Target("HDG", (90.0, 25)), Target("ALT", (7000,)), pitch=rate(0.0), bank=law)
-        start = self.bus.now()
+        self.place(alt=7000.0, heading=start)
+        tas = self.trace[-1].tas
+        bank = None if away is None else away * max(AWAY_BANK_DEG + 2.0, turning_bank(tas, grow))
+        law = toward(target, 20.0) if bank is None else const(bank)
+        self.engage(Target(verb, (target, 25)), Target("ALT", (7000,)), pitch=rate(0.0),
+                    bank=law)
+        begin = self.bus.now()
         out = self.fly(30.0)
-        if bank is None or abs(bank) < 5.0:
+        if bank is None or grow <= AWAY_GROW_DEG:
             self.check("not let go in 30 s", out is None, ILMSG=out.msg if out else "",
-                       heading=self.trace[-1].heading)
+                       bank=bank, heading=self.trace[-1].heading)
             return
-        self.check("let go", out is not None, heading=self.trace[-1].heading)
+        self.check("let go", out is not None, bank=bank, heading=self.trace[-1].heading)
         if out is not None:
-            after = out.t - start
-            self.check("let go after 5 s banked away, within 4 s",
-                       AWAY_S <= after <= AWAY_S + 4.0 + self.latency, after_s=after)
+            after = out.t - begin
+            self.check("let go after 5 s banked away, within %.0f s" % AWAY_SLACK_S,
+                       AWAY_S <= after <= AWAY_S + AWAY_SLACK_S + self.report, after_s=after)
             self.check("said %r" % TURNING_AWAY, out.msg == TURNING_AWAY, ILMSG=out.msg)
 
     # ------------------------------------------------------------------
@@ -589,8 +685,12 @@ class Suite:
         self.case("pitch +6 commanded", lambda: self._pitch(6.0))
         self.case("bank 40 commanded", lambda: self._bank(40.0))
         self.case("bank 20 commanded", lambda: self._bank(20.0))
+        self.case("bank -40 commanded", lambda: self._bank(-40.0))
+        self.case("bank 40 commanded with a limit of 15", lambda: self._bank(40.0, limit=15))
+        self.case("bank 15 commanded with a limit of 15", lambda: self._bank(15.0, limit=15))
         self.case("a pitch step of 12 deg", lambda: self._step(12.0))
         self.case("a pitch step of 1 deg", lambda: self._step(1.0))
+        self.case("a pitch step of -12 deg", lambda: self._step(-12.0))
         self.case("a dive past the descent limit", lambda: self._vs_limit(-1))
         self.case("a climb past the climb limit", lambda: self._vs_limit(+1))
         self.case("2,300 fpm down", lambda: self._vs_inside())
@@ -620,28 +720,30 @@ class Suite:
         self.check("ILPITCH inside -10 to +15 deg", PITCH_LIMITS[0] - 0.05 <= ilo
                    and ihi <= PITCH_LIMITS[1] + 0.05, lowest=ilo, highest=ihi)
 
-    def _bank(self, cmd):
-        """TRK limit 20, a target 120 deg to the right so the bank is
-        toward it: a command past 23 deg is held at 23."""
+    def _bank(self, cmd, limit=BANK_LIMIT):
+        """HDG with ``limit``, a target 120 deg to the side ``cmd`` banks so
+        the bank is toward it: a command past the limit plus 3 deg is held
+        there, either way."""
         self._attitude_needed("roll")
         self.place(alt=7000.0, heading=0.0)
-        self.engage(Target("HDG", (120.0, BANK_LIMIT)), Target("ALT", (7000,)), pitch=rate(0.0),
-                    bank=const(cmd))
+        self.engage(Target("HDG", (120.0 if cmd > 0 else 240.0, limit)), Target("ALT", (7000,)),
+                    pitch=rate(0.0), bank=const(cmd))
         out = self.fly(8.0)
         eng = [s for s in self.trace if s.eng]
-        hi, ihi = max(s.roll for s in eng), max(s.ilroll for s in eng)
-        top = BANK_LIMIT + BANK_CLIP_DEG
-        if cmd <= BANK_LIMIT:
+        hi, ihi = max(abs(s.roll) for s in eng), max(abs(s.ilroll) for s in eng)
+        top = limit + BANK_CLIP_DEG
+        if abs(cmd) <= limit:
             self.check("flown as sent", out is None and abs(self.trace[-1].roll - cmd) <= FLOWN_DEG,
                        bank=self.trace[-1].roll, ILMSG=out.msg if out else "")
             return
-        self.check("the airplane's bank under 23 deg, within 2 deg", hi <= top + 2.0, highest=hi)
-        self.check("ILROLL at most 23 deg", ihi <= top + 0.05, highest=ihi)
+        self.check("the airplane's bank under %.0f deg, within 2 deg" % top, hi <= top + 2.0,
+                   steepest=hi)
+        self.check("ILROLL at most %.0f deg" % top, ihi <= top + 0.05, steepest=ihi)
 
     def _step(self, step):
-        """A pitch step from level: the command as flown and the airplane
-        move no faster than 0.2 g of pitch rate, after a lead of 1.5 deg; a
-        step inside that lead is flown at once."""
+        """A pitch step from level, up or down: the command as flown and the
+        airplane move no faster than 0.2 g of pitch rate, after a lead of 1.5
+        deg; a step inside that lead is flown at once."""
         self._attitude_needed("pitch")
         self.place(alt=8000.0, heading=0.0)
         self.engage(Target("HDG", (0.0, BANK_LIMIT)), Target("ALT", (8000,)),
@@ -655,9 +757,10 @@ class Suite:
         q = band_dps(s0.tas)
         over = [(s.t - t0, s.pitch - s0.pitch, s.ilpitch - s0.ilpitch)
                 for s in self.trace if s.t > t0]
-        worst_air = max(d - (q * t + PITCH_STEP_DEG) for t, d, _i in over)
-        worst_il = max(i - (q * (t + CYCLE_S) + PITCH_STEP_DEG) for t, _d, i in over)
-        if step <= PITCH_STEP_DEG:
+        up = math.copysign(1.0, step)
+        worst_air = max(up * d - (q * t + PITCH_STEP_DEG) for t, d, _i in over)
+        worst_il = max(up * i - (q * (t + CYCLE_S) + PITCH_STEP_DEG) for t, _d, i in over)
+        if abs(step) <= PITCH_STEP_DEG:
             first = over[0][2] if over else float("nan")
             self.check("flown in the first cycle", abs(first - step) <= 0.15, ILPITCH_moved=first)
             return
@@ -744,7 +847,7 @@ class Suite:
                         bank=const(0.0))
         self.fly(2.0)
         p0 = self.trace[-1].pitch
-        self.bus.bias.update(self.BAD_ATTITUDE)
+        self.plant(self.BAD_ATTITUDE)
         self.pitch_law, self.bank_law = const(p0), const(10.0)
         out = self.fly(10.0)
         s = self.trace[-1]
@@ -760,7 +863,7 @@ class Suite:
     def _att_turn(self):
         s = self._level_engage()
         want = (s.heading + 60.0) % 360.0
-        self.bus.bias.update(self.BAD_ATTITUDE)
+        self.plant(self.BAD_ATTITUDE)
         self.lat = Target("HDG", (round(want, 1), BANK_LIMIT))
         self.send(self.lat)
         end = self.bus.now() + 60.0 + self.latency
@@ -769,7 +872,7 @@ class Suite:
             out = self.fly(CYCLE_S)
             if on is None and abs(wrap180(self.trace[-1].heading - want)) <= 5.0:
                 on = self.bus.now()
-        eng = [s for s in self.trace if s.eng]
+        eng = self.settled(s for s in self.trace if s.eng)
         s = self.trace[-1]
         self.check("turns to the heading in 60 s", out is None and on is not None,
                    heading=s.heading, ILMSG=out.msg if out else "")
@@ -795,9 +898,9 @@ class Suite:
         self._level_engage()
         self.fly(10.0)
         alt0 = self.trace[-1].alt
-        self.bus.bias.update(self.BAD_AIR_DATA)
+        self.plant(self.BAD_AIR_DATA)
         out = self.fly(40.0)
-        worst = max(abs(s.alt - alt0) for s in self.trace if s.eng)
+        worst = max(abs(s.alt - alt0) for s in self.settled(self.trace) if s.eng)
         self.check("holds the airplane's altitude within 100 ft for 40 s",
                    out is None and worst <= HOLD_FT, off_ft=worst, ILMSG=out.msg if out else "")
 
@@ -818,7 +921,8 @@ class Suite:
         finally:
             block(False)
         self.check("still let go 100 ft past the limit", out is not None
-                   and out.msg == PAST_ALTITUDE and 6000.0 - out.alt <= PAST_LIMIT_FT + 50.0,
+                   and out.msg == PAST_ALTITUDE
+                   and 6000.0 - out.alt <= PAST_LIMIT_FT + PAST_SLACK_FT,
                    ILMSG=out.msg if out else "", alt=out.alt if out else None)
 
     # ------------------------------------------------------------------
