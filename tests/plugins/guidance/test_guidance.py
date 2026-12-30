@@ -391,6 +391,32 @@ def test_vs_to_altsel_captures_without_passing_it(flight):
     assert f.gc.status["captures"], "the overshoot is measured"
 
 
+@pytest.mark.parametrize("moved", [False, True])
+def test_a_vs_descent_to_the_mda_levels_there_unless_altsel_moves_above(flight, moved):
+    """GM-11 (pyEfis docs/going_missed_spike.md section 6), this side of it:
+    VS -700 toward ALT SEL = the MDA (KTRI RNAV 09, 2120 ft) levels at the
+    MDA. pyEfis's Fly the missed leaves ALT SEL there while descending
+    (GOMISS5, pyEfis tests/flightplan/test_missed_altsel.py); *moved* is the
+    fill the spike designed out, ALT SEL set to 4600 during the descent:
+    nothing ahead to capture, and the descent goes on through the MDA."""
+    f = flight(alt=2900.0)
+    f.set("ALTSEL", 2120)
+    f.engage()
+    f.set("VSSEL", -700)
+    f.until(lambda: f.il.vert is not None and f.il.vert.values == (-700, 2120), 3.0)
+    if moved:
+        f.step(20.0)                # still descending, well above the MDA
+        assert f.il.alt_ft > 2400
+        f.set("ALTSEL", 4600)
+    f.step(120.0)
+    if moved:
+        assert f.il.alt_ft < 2120 - 300, "the hazard: through the MDA"
+        assert f.r("APVERT") == "VS" and f.r("APVERTARM") != "ALT"
+    else:
+        assert f.r("APVERT") == "ALT" and f.r("APALTREF") == 2120
+        assert abs(f.il.alt_ft - 2120) < 50.0, f.il.alt_ft
+
+
 def test_the_capture_rate_falls_as_the_airplane_nears_altsel(flight):
     f = flight(alt=5000.0)
     f.set("ALTSEL", 5500)
