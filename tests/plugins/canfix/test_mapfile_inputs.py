@@ -155,6 +155,7 @@ def test_bad_parse(plugin,database):
     # Ensure the data is valid before using it
     # I found, and fixed, such a bug when writing a test
     # This test ensures we do not have regressions
+    """FIXGW-CANFIX-002 | Bad parse."""
     try:
         # Send Parameter set for VS
         cur_vs = database.read("VS")[0]

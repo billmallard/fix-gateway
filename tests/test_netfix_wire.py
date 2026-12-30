@@ -28,6 +28,7 @@ def db_tuple(v):
 
 @pytest.mark.parametrize("v", S2C, ids=ids(S2C))
 def test_codec_server_to_client(v):
+    """FIXGW-NET-009 | Codec server to client."""
     assert wire.server_sentence(v["key"], db_tuple(v)) == v["sentence"] + "\n"
     key, value, field = wire.split_data(v["sentence"])
     assert (key, value) == (v["key"], v["value"])
@@ -36,6 +37,7 @@ def test_codec_server_to_client(v):
 
 @pytest.mark.parametrize("v", C2S, ids=ids(C2S))
 def test_codec_client_to_server(v):
+    """FIXGW-NET-009 | Codec client to server."""
     x = wire.split_data(v["sentence"])
     assert x[0] == v["key"]
     assert wire.client_flags(x[2] if len(x) > 2 else "") == tuple(
@@ -45,12 +47,14 @@ def test_codec_client_to_server(v):
 
 @pytest.mark.parametrize("v", CANONICAL, ids=ids(CANONICAL))
 def test_codec_encodes_the_canonical_client_sentence(v):
+    """FIXGW-NET-009 | Codec encodes the canonical client sentence."""
     value = v["sentence"].split(";")[1]
     assert wire.client_sentence(v["key"], value, v["flags"]) == v["sentence"] + "\n"
 
 
 @pytest.mark.parametrize("sentence", VECTORS["ignored"])
 def test_codec_refuses_a_sentence_the_spec_ignores(sentence):
+    """FIXGW-NET-009 | Codec refuses a sentence the spec ignores."""
     with pytest.raises(ValueError):
         wire.split_data(sentence)
 
@@ -61,6 +65,7 @@ def test_client_flags_other_characters_leave_the_flag_as_it_is():
 
 @pytest.mark.parametrize("v", S2C, ids=ids(S2C))
 def test_client_decodes_server_sentences(v):
+    """FIXGW-NET-009 | Client decodes server sentences."""
     assert netfix.decodeDataString(v["sentence"]) == (v["key"], v["value"], v["flags"])
     assert netfix.decodeDataString("@r" + v["sentence"])[1:] == (v["value"], v["flags"])
 
@@ -95,6 +100,7 @@ def test_client_writes_the_canonical_sentence(v):
 
 
 def test_line_reader_joins_a_character_split_across_two_reads():
+    """FIXGW-NET-009 | Line reader joins a character split across two reads."""
     reader = wire.LineReader()
     raw = "ACID;café;0000\n".encode()
     cut = raw.index(b"\xc3") + 1  # between the two bytes of the e-acute
@@ -103,6 +109,7 @@ def test_line_reader_joins_a_character_split_across_two_reads():
 
 
 def test_line_reader_one_byte_at_a_time():
+    """FIXGW-NET-009 | Line reader one byte at a time."""
     reader = wire.LineReader()
     raw = "TIMEZ;12:00 °Z\nBARO;29.92\n\nACID;N1".encode()
     out = []
@@ -113,6 +120,7 @@ def test_line_reader_one_byte_at_a_time():
 
 
 def test_line_reader_drops_only_the_sentence_that_is_not_utf8():
+    """FIXGW-NET-009 | Line reader drops only the sentence that is not utf8."""
     bad = []
     reader = wire.LineReader(bad.append)
     assert reader.feed(b"BARO;29.92\nACID;\xff\nENC1;3\n") == ["BARO;29.92", "ENC1;3"]

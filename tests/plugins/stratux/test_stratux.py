@@ -205,6 +205,7 @@ class TestGdl90Codec(unittest.TestCase):
         self.assertEqual(decoded, payload)
 
     def test_crc_mismatch_returns_empty(self):
+        """FIXGW-STRATUX-001 | Crc mismatch returns empty."""
         payload = bytes([0x4C, 0x00, 0x00, 0x00])
         framed = bytearray(_frame(payload))
         # Corrupt one CRC byte
@@ -244,28 +245,34 @@ class TestStratuxAhrs(unittest.TestCase):
         self.thread.dispatch(msg)
 
     def test_pitch(self):
+        """FIXGW-STRATUX-004 | Pitch."""
         self._dispatch(_build_ahrs(pitch_10=150))
         self.assertAlmostEqual(_db("PITCH"), 15.0, places=3)
 
     def test_roll_negative(self):
+        """FIXGW-STRATUX-004 | Roll negative."""
         self._dispatch(_build_ahrs(roll_10=-300))
         self.assertAlmostEqual(_db("ROLL"), -30.0, places=3)
 
     def test_heading(self):
+        """FIXGW-STRATUX-004 | Heading."""
         self._dispatch(_build_ahrs(heading_10=900))
         self.assertAlmostEqual(_db("HEAD"), 90.0, places=3)
 
     def test_vertical_speed(self):
+        """FIXGW-STRATUX-004 | Vertical speed."""
         self._dispatch(_build_ahrs(vs=500))
         self.assertEqual(_db("VS"), 500)
 
     def test_alat_zero_slipskid(self):
         # No slip → ALAT = -sin(0) = 0
+        """FIXGW-STRATUX-004 | Alat zero slipskid."""
         self._dispatch(_build_ahrs(slipskid_10=0))
         self.assertAlmostEqual(_db("ALAT"), 0.0, places=5)
 
     def test_alat_sign(self):
         # slipskid = 30° → ALAT = -sin(30°) = -0.5
+        """FIXGW-STRATUX-004 | Alat sign."""
         self._dispatch(_build_ahrs(slipskid_10=300))
         self.assertAlmostEqual(_db("ALAT"), -0.5, places=3)
 
@@ -275,6 +282,7 @@ class TestStratuxAhrs(unittest.TestCase):
     # (makeAHRSGDL90Report, stratux main/gps.go).  An invalid field is not
     # written, so the key ages old instead of reading roll 3276.7.
     def test_invalid_fields_are_not_written(self):
+        """FIXGW-STRATUX-002 | Invalid fields are not written."""
         self._dispatch(_build_ahrs(roll_10=-300, pitch_10=50, heading_10=900,
                                    slipskid_10=300, alt_offset=6500, vs=500))
         self._dispatch(_frame(struct.pack(">B3x9H", 0x4C, *([0x7FFF] * 7), 0xFFFF, 0x7FFF)))
@@ -286,6 +294,7 @@ class TestStratuxAhrs(unittest.TestCase):
         self.assertEqual(_db("VS"), 500)
 
     def test_one_invalid_field_leaves_the_others(self):
+        """FIXGW-STRATUX-002 | One invalid field leaves the others."""
         self._dispatch(_build_ahrs(roll_10=-300, vs=500))
         self._dispatch(_build_ahrs(roll_10=0x7FFF, pitch_10=-20, vs=-200))
         self.assertAlmostEqual(_db("ROLL"), -30.0, places=3)
@@ -294,15 +303,18 @@ class TestStratuxAhrs(unittest.TestCase):
 
     def test_altitude_is_unsigned_above_27767_ft(self):
         # The field is uint16 pressure altitude + 5000; FL300 is 35000.
+        """FIXGW-STRATUX-004 | Altitude is unsigned above 27767 ft."""
         self._dispatch(_frame(struct.pack(">B3x7hHh", 0x4C, 0, 0, 0, 0, 0, 10, 0x7FFF, 35000, 0)))
         self.assertEqual(_db("ALT"), 30000)
 
     def test_altitude_offset_is_5000_ft(self):
         # Stratux packs uint16(alt + 5000.5), a truncation: 1500 ft is 6500.
+        """FIXGW-STRATUX-004 | Altitude offset is 5000 ft."""
         self._dispatch(_build_ahrs(alt_offset=6500))
         self.assertEqual(_db("ALT"), 1500)
 
     def test_short_message_writes_nothing(self):
+        """FIXGW-STRATUX-001 | Short message writes nothing."""
         self._dispatch(_build_ahrs(roll_10=-300))
         self.thread.dispatch(bytes([0x4C, 0x45, 0x01, 0x01, 0x00, 0x00]))
         self.assertAlmostEqual(_db("ROLL"), -30.0, places=3)
@@ -371,6 +383,7 @@ def test_main_thread_initializes_socket_and_stop(monkeypatch, capsys):
 
 
 def test_run_decodes_ahrs_ownship_and_skips_invalid_frames(monkeypatch):
+    """FIXGW-STRATUX-001 | Run decodes ahrs ownship and skips invalid frames."""
     database.init(io.StringIO(DB_CONFIG))
     fake_socket = FakeSocket(
         [
@@ -441,6 +454,7 @@ def _run_packets(monkeypatch, config, packets):
 def test_source_drops_attitude_from_another_sender(monkeypatch):
     # A second GDL90 sender on the receiver's Wi-Fi must not move the
     # attitude display once source names the receiver (AER-5467).
+    """FIXGW-STRATUX-003 | Source drops attitude from another sender."""
     thread, parent = _run_packets(
         monkeypatch,
         {"source": "192.168.10.1"},
@@ -460,6 +474,7 @@ def test_source_drops_attitude_from_another_sender(monkeypatch):
 
 
 def test_source_accepts_the_named_sender(monkeypatch):
+    """FIXGW-STRATUX-003 | Source accepts the named sender."""
     thread, _parent = _run_packets(
         monkeypatch,
         {"source": "192.168.10.1"},
@@ -472,6 +487,7 @@ def test_source_accepts_the_named_sender(monkeypatch):
 
 def test_no_source_accepts_any_sender(monkeypatch):
     # The key is optional: an existing stratux.yaml behaves as before.
+    """FIXGW-STRATUX-003 | No source accepts any sender."""
     thread, _parent = _run_packets(
         monkeypatch, {}, [(_build_ahrs(roll_10=-300), INTRUDER_ADDR)]
     )
@@ -483,6 +499,7 @@ def test_no_source_accepts_any_sender(monkeypatch):
 @pytest.mark.parametrize("value", ["stratux.local", "192.168.10", "fe80::1", 5])
 def test_invalid_source_drops_everything(monkeypatch, value):
     # A typo must not turn the filter off.
+    """FIXGW-STRATUX-003 | Invalid source drops everything."""
     thread, parent = _run_packets(
         monkeypatch,
         {"source": value},

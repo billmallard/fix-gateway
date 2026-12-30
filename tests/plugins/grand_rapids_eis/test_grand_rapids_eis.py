@@ -90,6 +90,7 @@ ENGINEMONITOR_4000 = bytes.fromhex(
 
 
 def test_main_thread_parses_2004_frames_and_bad_length(monkeypatch, capsys):
+    """FIXGW-GRTEIS-001 | Main thread parses 2004 frames and bad length."""
     fake_serial = FakeSerial([b"bad", frame_2004()])
     monkeypatch.setattr(eis.serial, "Serial", lambda *_args, **_kwargs: fake_serial)
     parent = FakeParent(2004)
@@ -141,6 +142,7 @@ def test_main_thread_parses_4000_frames_negative_oat_and_unsupported_model(monke
 
 
 def test_main_thread_2004_negative_oat_and_4000_bad_frame_normal_oat(monkeypatch, capsys):
+    """FIXGW-GRTEIS-001 | Main thread 2004 negative oat and 4000 bad frame normal oat."""
     fake_serial = FakeSerial([frame_2004(oat=200)])
     monkeypatch.setattr(eis.serial, "Serial", lambda *_args, **_kwargs: fake_serial)
     parent = FakeParent(2004)
@@ -184,6 +186,7 @@ def run_4000(monkeypatch, frames, model=4000):
 def test_a_frame_with_a_wrong_checksum_writes_nothing(monkeypatch, capsys, model):
     # A corrupted byte (here CHT1, 212 F becoming 1236 F) must not reach the
     # bus: the 4000/6000 frame carries a checksum (GRT forum t=430).
+    """FIXGW-GRTEIS-001 | A frame with a wrong checksum writes nothing."""
     bad = bytearray(frame_4000())
     bad[2] ^= 0x04
     writes = run_4000(monkeypatch, [bytes(bad)], model)
@@ -193,6 +196,7 @@ def test_a_frame_with_a_wrong_checksum_writes_nothing(monkeypatch, capsys, model
 
 
 def test_a_frame_with_a_good_checksum_is_written(monkeypatch):
+    """FIXGW-GRTEIS-001 | A frame with a good checksum is written."""
     writes = run_4000(monkeypatch, [frame_4000()])
     assert ("CHT11", 100) in writes
 
@@ -200,6 +204,7 @@ def test_a_frame_with_a_good_checksum_is_written(monkeypatch):
 def test_the_checksum_rule_holds_on_a_published_frame(monkeypatch):
     # EngineMonitor's frame was written by a third party against a real EIS
     # 4000, so it checks the rule, not just this file's helper.
+    """FIXGW-GRTEIS-001 | The checksum rule holds on a published frame."""
     assert len(ENGINEMONITOR_4000) == 73
     assert checksum_4000(ENGINEMONITOR_4000) == ENGINEMONITOR_4000[69] == 0x62
     writes = run_4000(monkeypatch, [ENGINEMONITOR_4000])
@@ -210,6 +215,7 @@ def test_the_checksum_rule_holds_on_a_published_frame(monkeypatch):
 @pytest.mark.parametrize("model, frame", [(2004, frame_2004), (4000, frame_4000)])
 def test_baro_field_is_hundredths_of_an_inhg(monkeypatch, model, frame):
     # BARO is in inHg; the EIS sends 29.92 as 2992 (EISBARO1).
+    """FIXGW-GRTEIS-002 | Baro field is hundredths of an inhg."""
     monkeypatch.setattr(eis.serial, "Serial", lambda *_args, **_kwargs: FakeSerial([frame(baro=2992)]))
     parent = FakeParent(model)
     thread = eis.MainThread(parent)
@@ -229,6 +235,7 @@ def test_baro_set_on_the_panel_holds_until_the_eis_knob_moves(monkeypatch, model
     # The plugin sends nothing to the EIS: a panel setting must outlast an
     # unchanged EIS frame, and the EIS's knob still wins when it moves
     # (roadmap 9.1(b), ARCHG3c).
+    """FIXGW-GRTEIS-002 | Baro set on the panel holds until the eis knob moves."""
     frames = [frame(baro=2992), frame(baro=2992), frame(baro=2995)]
     monkeypatch.setattr(eis.serial, "Serial", lambda *_args, **_kwargs: FakeSerial(frames))
     parent = FakeParent(model)

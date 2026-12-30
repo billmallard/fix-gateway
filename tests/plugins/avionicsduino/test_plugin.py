@@ -74,6 +74,7 @@ def send_tick(bus, tick, t, without=()):
 
 
 def test_sim_frames_land_in_the_database(plugin, database):
+    """FIXGW-AVDUINO-004 | Sim frames land in the database."""
     t = 10.0  # heading 120 magnetic, track 115 true
     for tick in range(4):
         send_tick(plugin.bus, tick, t)
@@ -104,6 +105,7 @@ def test_sim_frames_land_in_the_database(plugin, database):
 
 
 def test_alt_and_vs_stay_untouched_by_default(plugin, database):
+    """FIXGW-AVDUINO-005 | Alt and vs stay untouched by default."""
     alt, vs, baro = (database.read(k)[0] for k in ("ALT", "VS", "BARO"))
     send(plugin.bus, 46, protocol.encode(46, {
         "qnh_cinhg": 3012, "qnh_alt_ft": 4500, "density_alt_ft": 5200, "baro_vs_fpm": 700,
@@ -119,6 +121,7 @@ def test_alt_and_vs_stay_untouched_by_default(plugin, database):
 
 
 def test_alt_and_vs_options_on(database):
+    """FIXGW-AVDUINO-005 | Alt and vs options on."""
     pl = make_plugin("rdam_altitude: true\nrdam_vertical_speed: true\n")
     pl.start()
     bus = can.Bus("tcan_avionicsduino", interface="virtual")
@@ -138,6 +141,7 @@ def test_alt_and_vs_options_on(database):
 
 
 def test_a_node_that_goes_quiet_marks_its_keys_old(plugin, database):
+    """FIXGW-AVDUINO-002 | A node that goes quiet marks its keys old."""
     send_tick(plugin.bus, 0, 0.0)
     wait_until(lambda: database.read("HEAD")[0] == pytest.approx(90.0, abs=1e-3))
     head = database.get_raw_item("HEAD")
@@ -161,6 +165,7 @@ def test_a_node_that_goes_quiet_marks_its_keys_old(plugin, database):
 
 
 def test_ignored_and_invalid_frames(plugin, database):
+    """FIXGW-AVDUINO-003 | Ignored and invalid frames."""
     send(plugin.bus, 20, protocol.encode(20, {"roll_rad": 0.1, "pitch_deg": 1.0}), extended=True)
     send(plugin.bus, 11, bytes(8))  # no layout
     send(plugin.bus, 1000, bytes(8))  # no layout
@@ -207,6 +212,7 @@ def test_the_plugin_never_transmits(database):
 
 
 def test_fuzz_soak_never_kills_the_thread(plugin, database):
+    """FIXGW-AVDUINO-003 | Fuzz soak never kills the thread."""
     rng = random.Random(42)
     for _ in range(500):
         canid, data = sim.fuzz_frame(rng)

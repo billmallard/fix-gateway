@@ -164,6 +164,7 @@ def test_nan_decodes_as_nan():
 
 
 def test_short_payload_is_a_decode_error():
+    """FIXGW-AVDUINO-003 | Short payload is a decode error."""
     with pytest.raises(protocol.DecodeError):
         protocol.decode(20, F_0_5)
     with pytest.raises(protocol.DecodeError):
@@ -171,6 +172,7 @@ def test_short_payload_is_a_decode_error():
 
 
 def test_unknown_id_is_a_key_error():
+    """FIXGW-AVDUINO-003 | Unknown id is a key error."""
     with pytest.raises(KeyError):
         protocol.decode(11, bytes(8))
 

@@ -30,6 +30,8 @@ jobs:
       # Needed to save data for comment
       pull-requests: write
       contents: write
+      # CERT9b: the hazard-path report reads the previous run's test-results artifact.
+      actions: read
     steps:
     - uses: actions/checkout@v6
       with:
@@ -172,6 +174,7 @@ jobs:
           tests/flightplan/test_engine_enums.py
           tests/instruments/hsi/test_source_enums.py
           tests/instruments/autopilot/test_mode_enums.py
+          docs/safety/fha_avionics_stack.md
         sparse-checkout-cone-mode: false
     - name: Every FPLMSG code and enum value the engine can write has its pyEfis entry
       env:
@@ -186,6 +189,14 @@ jobs:
         _pyefis/tests/flightplan/test_engine_enums.py
         _pyefis/tests/instruments/hsi/test_source_enums.py
         _pyefis/tests/instruments/autopilot/test_mode_enums.py
+    # CERT9b: doc/safety/hazard_paths.yaml cites rows of pyEfis's hazard assessment.
+    # Every cited row must be one, and every gateway row (GW-n) must be placed. The
+    # main pytest step skips the module (no checkout); no --cov here, so the suite's
+    # coverage data, which the hazard-path report reads, is left as it was.
+    - name: Every hazard row the gateway's hazard-path list cites is in pyEfis's assessment
+      env:
+        FIXGW_PYEFIS_FHA: ${{ github.workspace }}/_pyefis/docs/safety/fha_avionics_stack.md
+      run: pytest -p no:cacheprovider -o addopts="-ra" tests/test_hazard_paths_fha.py
     # MAGVAR2b (AER-7919): the magmodel pack, mp-magmodel/1, is written by
     # makerplane-data's builder (packtools/magmodel.py) and read by fixgw.magmodel.
     # This builds it with makerplane-data's own code, from the NCEI zip that repo
@@ -215,10 +226,40 @@ jobs:
         REF: ${{ github.head_ref || github.ref_name }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: |
+        # CERT9b: --docs reads the requirement IDs doc/pfd_path_requirements.md defines.
         python tools/verification_report.py collect --junit reports/junit.xml --tests tests \
-          --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --ref "$REF" \
+          --docs doc --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --ref "$REF" \
           --run-url "$RUN_URL" --out reports/verification.json
         python tools/verification_report.py summary reports/verification.json >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Hazard-path coverage from requirement-tagged tests (a report, not a gate)
+      # CERT9b, as pyEfis's CERT9 step: statement and branch coverage on the modules
+      # doc/safety/hazard_paths.yaml lists, from the tests that cite a requirement ID,
+      # read from this run's per-test coverage contexts. continue-on-error: it gates
+      # nothing (the project owner's decision of 2026-12-24). CIFAST: only where the
+      # run collects coverage (a promotion push and the nightly dispatch on dev), never
+      # on a PR. It names what changed since the last report from the same branch, read
+      # from the newest earlier non-PR run that kept one; with none found it says so.
+      if: always() && steps.pytest.outcome != 'skipped' && steps.tier.outputs.cov == 'true'
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REF: ${{ github.ref_name }}
+      run: |
+        prev=""
+        for id in $(gh run list -R "$GITHUB_REPOSITORY" -w ci.yml -b "$REF" --status completed -L 15 \
+            --json databaseId,event -q ".[] | select(.event != \"pull_request\" and .databaseId != $GITHUB_RUN_ID) | .databaseId"); do
+          rm -rf reports/previous
+          if gh run download "$id" -R "$GITHUB_REPOSITORY" -n test-results -D reports/previous 2>/dev/null \
+              && [ -f reports/previous/hazard_coverage.json ]; then
+            prev="--previous reports/previous/hazard_coverage.json"; break
+          fi
+        done
+        rm -rf reports/previous
+        [ -n "$prev" ] || echo "::notice::no earlier hazard-path report on $REF to compare with"
+        python tools/hazard_coverage.py report --paths doc/safety/hazard_paths.yaml \
+          --coverage .coverage --record reports/verification.json --out reports/hazard_coverage.json $prev
+        python tools/hazard_coverage.py summary reports/hazard_coverage.json >> "$GITHUB_STEP_SUMMARY"
 
     # TV15: pyEfis's evidence page renders dev's record and fails on first person or a
     # board id anywhere on it (its `check-text`). Same rule, here where the text is
@@ -244,6 +285,7 @@ jobs:
         path: |
           reports/junit.xml
           reports/verification.json
+          reports/hazard_coverage.json
           reports/tested-env.txt
         retention-days: 90
 

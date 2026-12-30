@@ -160,31 +160,38 @@ class TestDynonParser(unittest.TestCase):
 
     def test_pitch_positive(self):
         # pitch_10 = 120 → pitch = 12.0°
+        """FIXGW-DYNON-003 | Pitch positive."""
         self.thread._parse(_build_msg(pitch_10=120))
         self.assertAlmostEqual(_db("PITCH"), 12.0, places=5)
 
     def test_pitch_negative(self):
+        """FIXGW-DYNON-003 | Pitch negative."""
         self.thread._parse(_build_msg(pitch_10=-55))
         self.assertAlmostEqual(_db("PITCH"), -5.5, places=5)
 
     def test_roll_positive(self):
+        """FIXGW-DYNON-003 | Roll positive."""
         self.thread._parse(_build_msg(roll_10=300))
         self.assertAlmostEqual(_db("ROLL"), 30.0, places=5)
 
     def test_roll_negative(self):
+        """FIXGW-DYNON-003 | Roll negative."""
         self.thread._parse(_build_msg(roll_10=-150))
         self.assertAlmostEqual(_db("ROLL"), -15.0, places=5)
 
     def test_heading(self):
+        """FIXGW-DYNON-003 | Heading."""
         self.thread._parse(_build_msg(yaw=90))
         self.assertEqual(_db("HEAD"), 90)
 
     def test_airspeed_conversion(self):
         # speed_10ms = 515 → 51.5 m/s → round(51.5 * 0.194384) = 100 kt
+        """FIXGW-DYNON-003 | Airspeed conversion."""
         self.thread._parse(_build_msg(speed_10ms=515))
         self.assertEqual(_db("TAS"), 100)
 
     def test_airspeed_zero(self):
+        """FIXGW-DYNON-003 | Airspeed zero."""
         self.thread._parse(_build_msg(speed_10ms=0))
         self.assertEqual(_db("TAS"), 0)
 
@@ -192,6 +199,7 @@ class TestDynonParser(unittest.TestCase):
         # alt_m = 304 → round(304 * 3.28084) = 997 ft; status bit0=0
         # TALT is the position receiver's MSL height, and this field is the
         # indicated altitude, so it goes to ALT only (TALTSRC1, AER-6458).
+        """FIXGW-DYNON-003 | Altitude status0 goes to alt not talt."""
         self.thread._parse(_build_msg(alt_m=304, status_hex="000000"))
         expected_ft = round(304 * 3.28084)
         self.assertEqual(_db("ALT"), expected_ft)
@@ -199,39 +207,46 @@ class TestDynonParser(unittest.TestCase):
 
     def test_altitude_status1_goes_to_palt(self):
         # status bit0=1 → pressure altitude path
+        """FIXGW-DYNON-003 | Altitude status1 goes to palt."""
         self.thread._parse(_build_msg(alt_m=1000, status_hex="000001"))
         expected_ft = round(1000 * 3.28084)
         self.assertEqual(_db("PALT"), expected_ft)
 
     def test_rot_written_when_status0(self):
         # rot_vs_10 = 20 → ROT = 2.0 deg/s
+        """FIXGW-DYNON-003 | Rot written when status0."""
         self.thread._parse(_build_msg(rot_vs_10=20, status_hex="000000"))
         self.assertAlmostEqual(_db("ROT"), 2.0, places=5)
 
     def test_vs_written_when_status1(self):
         # rot_vs_10 = 100 → vs = 100/10 * 60 = 600 fpm; single-sample average = 600
+        """FIXGW-DYNON-003 | Vs written when status1."""
         self.thread._parse(_build_msg(rot_vs_10=100, status_hex="000001"))
         self.assertEqual(_db("VS"), 600)
 
     def test_lateral_accel(self):
         # alat_100 = 50 → ALAT = 0.50
+        """FIXGW-DYNON-003 | Lateral accel."""
         self.thread._parse(_build_msg(alat_100=50))
         self.assertAlmostEqual(_db("ALAT"), 0.50, places=5)
 
     def test_wrong_length_ignored(self):
         # A 10-byte message should produce a warning, not an exception
+        """FIXGW-DYNON-001 | Wrong length ignored."""
         self.thread._parse(bytearray(b"tooshort"))
         # Value remains at DB default (0)
         self.assertAlmostEqual(_db("PITCH"), 0.0, places=5)
 
     def test_vario_averaging(self):
         # Send 3 status=1 messages with different VS values; average should be the mean
+        """FIXGW-DYNON-003 | Vario averaging."""
         for rot_vs in [100, 200, 300]:  # 600, 1200, 1800 fpm
             self.thread._parse(_build_msg(rot_vs_10=rot_vs, status_hex="000001"))
         expected = round((600 + 1200 + 1800) / 3)
         self.assertEqual(_db("VS"), expected)
 
     def test_vario_history_is_limited_to_128_samples(self):
+        """FIXGW-DYNON-003 | Vario history is limited to 128 samples."""
         for i in range(130):
             self.thread._parse(_build_msg(rot_vs_10=i, status_hex="000001"))
 
@@ -266,6 +281,7 @@ class TestDynonParser(unittest.TestCase):
         self.assertAlmostEqual(_db("PITCH"), 7.5, places=5)
 
     def test_run_logs_serial_errors(self):
+        """FIXGW-DYNON-002 | Run logs serial errors."""
         class FakeSerial:
             def __init__(self, owner):
                 self.owner = owner
@@ -293,6 +309,7 @@ class TestDynonParser(unittest.TestCase):
         # BUS1 (AER-6931): the read error left the previous chunk in s, so the
         # loop parsed it a second time, or raised UnboundLocalError when the
         # first read failed.
+        """FIXGW-DYNON-002 | A failed read parses nothing."""
         class FakeSerial:
             in_waiting = 53
 

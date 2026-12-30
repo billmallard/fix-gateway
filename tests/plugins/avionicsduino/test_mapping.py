@@ -149,6 +149,7 @@ def test_every_live_key_ages_within_twice_its_source_period(database):
     # Staleness rides on each key's database tol, like canaerospace.  A key
     # with tol 0 would never go old; one with tol under two frame periods
     # would flicker old on a healthy bus.
+    """FIXGW-AVDUINO-002 | Every live key ages within twice its source period."""
     m = shipped({"rdam_altitude": True, "rdam_vertical_speed": True})
     for canid, entries in m.input_map.items():
         period_ms = 1000.0 / protocol.LAYOUTS[canid].rate_hz
@@ -159,6 +160,7 @@ def test_every_live_key_ages_within_twice_its_source_period(database):
 
 
 def test_roll_radians_to_degrees_pitch_as_is(database):
+    """FIXGW-AVDUINO-004 | Roll radians to degrees pitch as is."""
     m = shipped()
     feed(m, 20, f32(math.radians(-25.0), 3.5))
     assert value(database, "ROLL") == pytest.approx(-25.0, abs=1e-4)
@@ -166,6 +168,7 @@ def test_roll_radians_to_degrees_pitch_as_is(database):
 
 
 def test_accelerations_to_g_with_anorm_plus_one_in_level_flight(database):
+    """FIXGW-AVDUINO-004 | Accelerations to g with anorm plus one in level flight."""
     m = shipped()
     # Level flight: accZ (body z, down) reads -g.  A right-positive
     # specific force of 0.1 g on y.
@@ -250,6 +253,7 @@ def test_a_position_key_is_refused_as_a_fixid(database, tmp_path, key):
 
 
 def test_heading_as_is_and_wrapped(database):
+    """FIXGW-AVDUINO-004 | Heading as is and wrapped."""
     m = shipped()
     feed(m, 28, f32(271.25))
     assert value(database, "HEAD") == pytest.approx(271.25, abs=1e-4)
@@ -274,6 +278,7 @@ def test_raw_magnetometer_microtesla_to_gauss(database):
 
 
 def test_ias_tas_kmh_to_knots_unsmoothed_by_default(database):
+    """FIXGW-AVDUINO-004 | Ias tas kmh to knots unsmoothed by default."""
     m = shipped()
     feed(m, 48, i16(185, 200, 20, 270))
     assert value(database, "IAS") == pytest.approx(185 / 1.852, abs=1e-4)
@@ -306,6 +311,7 @@ def test_unmapped_ids_write_nothing(database):
 
 
 def test_id46_writes_nothing_by_default(database):
+    """FIXGW-AVDUINO-005 | Id46 writes nothing by default."""
     m = shipped()
     alt, vs, baro = value(database, "ALT"), value(database, "VS"), value(database, "BARO")
     feed(m, 46, i16(3012, 4500, 5200, -500))
@@ -315,6 +321,7 @@ def test_id46_writes_nothing_by_default(database):
 
 
 def test_id46_altitude_option(database):
+    """FIXGW-AVDUINO-005 | Id46 altitude option."""
     m = shipped({"rdam_altitude": True})
     vs = value(database, "VS")
     feed(m, 46, i16(3012, 4500, 5200, -500))
@@ -323,6 +330,7 @@ def test_id46_altitude_option(database):
 
 
 def test_id46_vertical_speed_option(database):
+    """FIXGW-AVDUINO-005 | Id46 vertical speed option."""
     m = shipped({"rdam_vertical_speed": True})
     alt = value(database, "ALT")
     feed(m, 46, i16(3012, 4500, 5200, -500))
@@ -331,6 +339,7 @@ def test_id46_vertical_speed_option(database):
 
 
 def test_id46_never_writes_baro_even_with_both_options(database):
+    """FIXGW-AVDUINO-005 | Id46 never writes baro even with both options."""
     m = shipped({"rdam_altitude": True, "rdam_vertical_speed": True})
     baro = value(database, "BARO")
     feed(m, 46, i16(3012, 4500, 5200, -500))
@@ -339,6 +348,7 @@ def test_id46_never_writes_baro_even_with_both_options(database):
 
 
 def test_a_baro_row_is_refused_at_load(database, tmp_path):
+    """FIXGW-AVDUINO-005 | A baro row is refused at load."""
     with pytest.raises(ValueError, match="never writes BARO"):
         make_mapping(
             tmp_path,
@@ -355,6 +365,7 @@ def test_unknown_option_is_refused(database):
 
 
 def test_smoothing_is_a_first_order_low_pass(database):
+    """FIXGW-AVDUINO-004 | Smoothing is a first order low pass."""
     tau = 0.5
     m = shipped(smoothing_tau=tau)
     t0 = 1000.0
@@ -390,6 +401,7 @@ def test_smoothing_takes_out_the_whole_kmh_steps(database):
 
 
 def test_smoothing_restarts_after_a_gap(database):
+    """FIXGW-AVDUINO-004 | Smoothing restarts after a gap."""
     m = shipped(smoothing_tau=0.5)
     feed(m, 48, i16(100, 110, 0, 0), now=10.0)
     feed(m, 48, i16(200, 210, 0, 0), now=10.0 + ad_mapping.SMOOTH_RESET_S + 0.1)
@@ -404,6 +416,7 @@ def test_smoothing_applies_only_to_smooth_rows(database):
 
 
 def test_smooth_with_wrap360_is_refused(database, tmp_path):
+    """FIXGW-AVDUINO-004 | Smooth with wrap360 is refused."""
     with pytest.raises(ValueError, match="wrap360"):
         make_mapping(
             tmp_path,
@@ -422,6 +435,7 @@ def test_negative_smoothing_tau_is_refused(database):
 
 
 def test_a_quiet_node_goes_old_within_its_tol_and_recovers(database):
+    """FIXGW-AVDUINO-002 | A quiet node goes old within its tol and recovers."""
     m = shipped()
     feed(m, 20, f32(0.1, 1.0))
     roll = database.get_raw_item("ROLL")
@@ -439,6 +453,7 @@ def test_a_quiet_node_goes_old_within_its_tol_and_recovers(database):
 
 
 def test_a_quiet_node_takes_only_its_own_keys_old(database):
+    """FIXGW-AVDUINO-002 | A quiet node takes only its own keys old."""
     m = shipped()
     roll = database.get_raw_item("ROLL")
     head = database.get_raw_item("HEAD")
@@ -455,6 +470,7 @@ def test_a_quiet_node_takes_only_its_own_keys_old(database):
 
 
 def test_non_finite_values_are_not_written(database):
+    """FIXGW-AVDUINO-001 | Non finite values are not written."""
     m = shipped()
     feed(m, 20, f32(0.2, 4.0))
     feed(m, 20, bytes.fromhex("0000c07f") + f32(float("inf")))

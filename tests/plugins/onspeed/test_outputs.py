@@ -90,6 +90,7 @@ def _writes(plugin, monkeypatch, *lines):
 
 
 def test_default_config_writes_only_aoa(db, monkeypatch):
+    """FIXGW-ONSPEED-005 | Default config writes only aoa."""
     p = _plugin()
     assert set(_writes(p, monkeypatch, V1, V2, V5)) == {"AOA", "AOA.Warn"}
     assert database.writers() == {"AOA": ["onspeed"]}
@@ -97,6 +98,7 @@ def test_default_config_writes_only_aoa(db, monkeypatch):
 
 
 def test_shipped_config_turns_no_output_on():
+    """FIXGW-ONSPEED-005 | Shipped config turns no output on."""
     conf = cfg.from_yaml(os.path.join(CONFIG, "connections", "onspeed.yaml"))
     section = conf["onspeed"]
     for option, _keys in onspeed.OUTPUT_GROUPS:
@@ -108,6 +110,7 @@ def test_shipped_config_turns_no_output_on():
 
 @pytest.mark.parametrize("value", [False, "false", "no", "off", "0", None, ""])
 def test_a_false_like_value_does_not_turn_an_output_on(value):
+    """FIXGW-ONSPEED-005 | A false like value does not turn an output on."""
     assert onspeed.output_keys({"attitude": value}) == []
 
 
@@ -121,6 +124,7 @@ def test_a_true_like_value_turns_an_output_on(value):
     [("attitude", {"PITCH", "ROLL"}), ("airspeed", {"IAS"}), ("altitude", {"ALT"})],
 )
 def test_each_option_turns_on_only_its_keys(db, monkeypatch, option, keys):
+    """FIXGW-ONSPEED-005 | Each option turns on only its keys."""
     p = _plugin(**{option: True})
     assert set(_writes(p, monkeypatch, V1)) == {"AOA", "AOA.Warn"} | keys
     assert set(database.writers()) == {"AOA"} | keys
@@ -153,6 +157,7 @@ def test_value_and_flags_arrive_in_one_update(db):
 
 def test_alt_at_standard_baro_is_pressure_altitude(db):
     # BARO untouched reads its schema initial, 29.92: 1.2 ft off 29.92126.
+    """FIXGW-ONSPEED-004 | Alt at standard baro is pressure altitude."""
     _fed(_plugin(altitude=True), V1)
     value, old, bad, fail = _read("ALT")
     assert value == pytest.approx(4500 - airdata.baro_offset_ft(29.92))
@@ -164,6 +169,7 @@ def test_alt_at_standard_baro_is_pressure_altitude(db):
 def test_alt_round_trips_through_compute_palt(db, baro):
     # compute's PALT, fed this ALT and BARO, gives back OnSpeed's pressure
     # altitude: the two plugins share one formula, run in opposite directions.
+    """FIXGW-ONSPEED-004 | Alt round trips through compute palt."""
     database.write("BARO", baro)
     _fed(_plugin(altitude=True), V1)
 
@@ -180,12 +186,14 @@ def test_alt_round_trips_through_compute_palt(db, baro):
 def test_alt_offset_against_the_rule_of_thumb(db):
     # Independent of the formula: near sea level an inch of mercury is about
     # 900 to 950 ft, and a higher setting reads higher.
+    """FIXGW-ONSPEED-004 | Alt offset against the rule of thumb."""
     database.write("BARO", 30.92)
     _fed(_plugin(altitude=True), _frame(palt=0))
     assert 900 < _read("ALT")[0] < 950
 
 
 def test_a_baro_change_shows_on_the_next_frame(db):
+    """FIXGW-ONSPEED-004 | A baro change shows on the next frame."""
     p = _fed(_plugin(altitude=True), V1)
     first = _read("ALT")[0]
     database.write("BARO", 30.42)
@@ -200,6 +208,7 @@ def test_a_baro_change_shows_on_the_next_frame(db):
     ids=["baro-bad", "baro-failed", "baro-low", "baro-high"],
 )
 def test_unusable_baro_flags_alt_bad(db, baro):
+    """FIXGW-ONSPEED-004 | Unusable baro flags alt bad."""
     database.write("BARO", baro)
     _fed(_plugin(altitude=True), V1)
     value, old, bad, fail = _read("ALT")
@@ -208,6 +217,7 @@ def test_unusable_baro_flags_alt_bad(db, baro):
 
 
 def test_alt_bad_clears_when_baro_is_fixed(db):
+    """FIXGW-ONSPEED-004 | Alt bad clears when baro is fixed."""
     database.write("BARO", (29.92, False, True, False))
     p = _fed(_plugin(altitude=True), V1)
     assert _read("ALT")[2] is True
@@ -227,6 +237,7 @@ def test_alt_bad_clears_when_baro_is_fixed(db):
 )
 def test_out_of_range_value_is_clamped_and_bad(db, raw, key, limit):
     # The database clamps silently; a clamped value must not read as good.
+    """FIXGW-ONSPEED-003 | Out of range value is clamped and bad."""
     p = _fed(_plugin(**ALL), _frame(**raw))
     assert _read(key) == (limit, False, True, False)
     p.thread.feed(V1 + CRLF)
@@ -249,6 +260,7 @@ def test_uncalibrated_box_still_publishes_outputs(db):
 
 
 def test_rejected_frame_writes_no_output(db):
+    """FIXGW-ONSPEED-001 | Rejected frame writes no output."""
     p = _fed(_plugin(**ALL), V1)
     before = list(db.calls)
     p.thread.feed(V4 + CRLF)
@@ -259,6 +271,7 @@ def test_rejected_frame_writes_no_output(db):
 
 
 def test_outputs_go_old_on_their_own_tol(db, monkeypatch):
+    """FIXGW-ONSPEED-002 | Outputs go old on their own tol."""
     _fed(_plugin(**ALL), V1)
     now = database.time.time()
     monkeypatch.setattr(database.time, "time", lambda: now + 0.4)
@@ -272,6 +285,7 @@ def test_outputs_go_old_on_their_own_tol(db, monkeypatch):
 
 
 def test_port_failure_fails_every_output_and_a_frame_clears_it(db):
+    """FIXGW-ONSPEED-002 | Port failure fails every output and a frame clears it."""
     p = _fed(_plugin(**ALL), V1)
     p.thread._port_failed("unplugged")
     for key in ("AOA", "PITCH", "ROLL", "IAS", "ALT"):
@@ -282,6 +296,7 @@ def test_port_failure_fails_every_output_and_a_frame_clears_it(db):
 
 
 def test_port_failure_leaves_outputs_that_are_off_alone(db):
+    """FIXGW-ONSPEED-002 | Port failure leaves outputs that are off alone."""
     p = _fed(_plugin(airspeed=True), V1)
     p.thread._port_failed("unplugged")
     assert database.read("IAS")[4] is True
@@ -306,6 +321,7 @@ def test_missing_key_turns_that_output_off_and_keeps_aoa(caplog):
 
 
 def test_missing_baro_turns_alt_off(caplog):
+    """FIXGW-ONSPEED-004 | Missing baro turns alt off."""
     database.init(io.StringIO(_db_config(("AOA", "IAS", "ALT"))))
     caplog.set_level("ERROR")
     p = _fed(_plugin(airspeed=True, altitude=True), V1, V1)
