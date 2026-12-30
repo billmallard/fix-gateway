@@ -80,6 +80,7 @@ OBSERVE_S = 0.3         # three cycles: the most a time limit is read late
 # The contract's numbers (doc/flight_guidance.md 3.6.1, 9.11), stated here and
 # not imported: the suite judges the code, so it does not read its numbers.
 CAPS_WAIT_S = 60.0      # the provider makes its offer on ILCAPS within this
+CAPS_STEADY_S = 5.0     # and holds it this long before the suite starts
 ENGAGE_S = 3.0
 CMD_LOSS_S = 2.0        # ILCMD silent this long: let go
 ATT_LOSS_S = 1.0        # ILPCMD or ILRCMD silent this long: let go
@@ -198,6 +199,7 @@ class Suite:
         self.lat = self.vert = None
         self.pitch_law = self.bank_law = None
         self.engaged_by_us = False
+        self.released_at = None
         self.sent_at = None
         self.att_at = None
         self.offer = ""             # ILCAPS as first read
@@ -296,6 +298,14 @@ class Suite:
     def engage(self, lat, vert, pitch=None, bank=None):
         """ENG with the targets, and the laws from the next cycle; Void when
         ILENG is not true within ENGAGE_S."""
+        # Two link latencies after a release before the next ENG: a provider
+        # behind a link reports its own release a heartbeat late (on SITL a
+        # provider read the mode change of its own "Commands stopped" as a
+        # foreign one and dropped an ENG sent within that heartbeat; ILMON3).
+        if self.released_at is not None and self.latency > 0:
+            wait = self.released_at + 2.0 * self.latency - self.bus.now()
+            if wait > 0:
+                self.bus.sleep(wait)
         self.lat, self.vert = lat, vert
         self.pitch_law, self.bank_law = pitch, bank
         self.send("ENG")
@@ -317,6 +327,7 @@ class Suite:
             end = self.bus.now() + ENGAGE_S + self.latency
             while bool(self.bus.read("ILENG")) and self.bus.now() < end:
                 self.bus.sleep(CYCLE_S)
+            self.released_at = self.bus.now()
         self.engaged_by_us = False
         self.lat = self.vert = None
 
@@ -328,6 +339,7 @@ class Suite:
             s = self.cycle(resend, commands)
             if not s.eng:
                 self.engaged_by_us = False
+                self.released_at = s.t
                 return s
         return None
 
@@ -366,9 +378,16 @@ class Suite:
     def run(self):
         # A provider may make its offer only once its link is up and its own
         # checks pass (the MAVLink role reads its outputs first): wait for it.
+        # The offer settles first: the MAVLink role adds ALT and VS only once
+        # its altitude datum is acquired, a second or two after HDG and TRK.
         start = self.bus.now()
-        while not (self.bus.valid("ILMON") and self.bus.valid("ILCAPS") and self.text("ILCAPS")) \
-                and self.bus.now() - start < CAPS_WAIT_S:
+        offer, since = None, start
+        while self.bus.now() - start < CAPS_WAIT_S:
+            now, caps = self.bus.now(), self.text("ILCAPS")
+            if caps != offer:
+                offer, since = caps, now
+            if caps and self.bus.valid("ILMON") and now - since >= CAPS_STEADY_S + self.latency:
+                break
             self.bus.sleep(CYCLE_S)
         if not self.text("ILCAPS"):
             self.section, self.required = DECLARATION, True
