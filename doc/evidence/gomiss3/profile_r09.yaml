@@ -1,0 +1,22 @@
+name: gomiss3-r09
+description: 'GOMISS3 (fix-gateway#863, AER-9472). An external-controller session: the air start only.
+  The bench gateway flies the SR22 in the attitude position, commanded by gomiss3_flight.py
+  over netfix, on the KTRI RNAV (GPS) RWY 9 that the pyEfis FPL page loads. Air start 6 nm
+  before CODAM (the FAF) at 3,400 ft on the BOYVA-CODAM course (096 M). The route only
+  places the air start.
+
+  '
+departure: KTRI
+destination: KTRI
+aircraft:
+  tas_kt: 120
+start:
+  fix: CODAM
+  before_nm: 6.0
+  alt_ft: 3400
+  heading: on_course
+route:
+- waypoint: BOYVA
+- waypoint: CODAM
+end:
+  max_s: 2100

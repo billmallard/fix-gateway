@@ -1,0 +1,22 @@
+name: gomiss3-r05
+description: 'GOMISS3 (fix-gateway#863, AER-9472). An external-controller session: the air start only.
+  The bench gateway flies the SR22 in the attitude position, commanded by gomiss3_flight.py
+  over netfix, on the KTRI RNAV (GPS) RWY 5 that the pyEfis FPL page loads. Air start 5 nm
+  before AYABU (the FAF) at 3,400 ft on the HOSEM-AYABU course (050 M). The route only
+  places the air start.
+
+  '
+departure: KTRI
+destination: KTRI
+aircraft:
+  tas_kt: 120
+start:
+  fix: AYABU
+  before_nm: 5.0
+  alt_ft: 3400
+  heading: on_course
+route:
+- waypoint: HOSEM
+- waypoint: AYABU
+end:
+  max_s: 2100
