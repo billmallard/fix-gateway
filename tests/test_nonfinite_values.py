@@ -235,7 +235,9 @@ def test_int_bool_and_str_keys_are_unchanged(db):
 
 
 def test_finite_clamping_is_unchanged(db):
-    """FIXGW-DB-007 | Finite clamping is unchanged."""
+    """Gap G1 in doc/pfd_path_requirements.md, not a requirement: a finite value past a
+    bound is stored at the bound with bad clear. A fix that flags it turns the first two
+    asserts red."""
     database.write("OILP1", 500.0)
     assert _flags("OILP1") == (120.0, False)
     database.write("OILP1", -5.0)

@@ -9,7 +9,7 @@ plugins that write attitude, heading, air data and slip into it. They cover the 
 Each requirement states what the code does on `dev` today and is proved by the tests
 that cite its ID. No requirement here changes gateway behaviour. Where the behaviour
 is a known weakness, it is written down under "Known gaps" at the end, not as a
-requirement, so a test never pins a weakness in place.
+requirement, and no test that cites a requirement asserts it.
 
 The hazard assessment these trace to is pyEfis `docs/safety/fha_avionics_stack.md`,
 rows GW-1 to GW-7 (section 3.3) and the PFD rows they reach. The modules on this path,
@@ -51,7 +51,7 @@ beyond a start and a stop, and two of its behaviours are gaps (G6, G7).
 - **FIXGW-DB-004:** A value write ends the expiry. It does not clear an old flag the writer set itself: that flag holds across the writer's writes until the writer clears it.
 - **FIXGW-DB-005:** In the shipped database every key the primary flight display shows has a `tol` above 0, and each one reads old after it. Pilot settings and events (`BARO` among them) have `tol` 0.
 - **FIXGW-DB-006:** A value written with its flags is one update: the value and every flag given change together, and the callbacks fire once, after. A flag not given keeps its state. A consumer never sees the new value with the previous flags.
-- **FIXGW-DB-007:** A finite value outside a key's `min` or `max` is stored as that bound. Its flags are not changed by it (gap G1).
+- **FIXGW-DB-007:** A finite value outside a key's `min` or `max` is stored as that bound, never past it.
 - **FIXGW-DB-008:** A NaN or an infinity written to a float key, through any writer path, is not stored. The key keeps its last finite value and that value's time stamp, so it also goes old on its `tol`, and it reads bad until a finite value is written. Clearing bad by hand does not end it, and a writer's own bad survives the finite write. The callbacks fire with the bad flag, and one log line marks each episode. `int`, `bool` and `str` keys are unchanged by this rule.
 - **FIXGW-DB-009:** A NaN or an infinity written to an aux value (a limit) is not stored. The aux keeps its last value and the key reads bad until that aux is written a finite value or `None`.
 - **FIXGW-DB-010:** A value write by one writer clears each flag another value writer of the key set, then applies its own. A flag set by a writer that has never written the value (an injected flag) holds across the value writer's writes. A write from outside any plugin neither clears a flag nor takes the key. The database's own non-finite bad is never cleared by a handover.
@@ -140,14 +140,18 @@ beyond a start and a stop, and two of its behaviours are gaps (G6, G7).
 ## Known gaps
 
 Behaviour on this path that the hazard assessment would call a weakness. None is a
-requirement and no test pins it. Each is for its own backlog item.
+requirement, and no test that cites a requirement asserts one. Where a test does assert
+the behaviour today, it cites no ID, its name starts with the gap, and the gap below
+names it, so the fix knows which assertion to turn round. Each gap is for its own
+backlog item.
 
-- **G1. A clamped value reads valid.** FIXGW-DB-007 stores an out-of-range value at its bound with clean flags. Only `onspeed` flags it (FIXGW-ONSPEED-003).
+- **G1. A clamped value reads valid.** FIXGW-DB-007 stores an out-of-range value at its bound, and the database sets no flag on it. Only `onspeed` flags it (FIXGW-ONSPEED-003). Asserted by `tests/test_nonfinite_values.py::test_finite_clamping_is_unchanged`.
 - **G2. No CAN-FIX node filter.** `canfix/map.yaml` takes a parameter from any node (GW-3). The two-lane map is the shipped answer for two lanes; a single-lane panel with a second sender has only the warning (FIXGW-DB-011).
 - **G3. Most sources set no flag on loss.** `canfix` (bus error), `rpi_bno055`, `rpi_bmp085`, `grand_rapids_eis` (serial error) and `avionicsduino` (bus error) end their thread; `mavlink`, `stratux` and `dynon` stop writing. Their keys go old on `tol` only (FIXGW-DB-002). Only `onspeed` sets fail on port loss.
-- **G4. Sources that write no validity.** `mavlink`, `stratux`, `dynon`, `avionicsduino`, `rpi_bno055` and `grand_rapids_eis` write their primary flight values clean whatever the sensor's state. `rpi_bno055` puts its calibration status in separate keys, never on the values. `mavlink` writes `IAS` and `TAS` 0, clean, below its minimum airspeed.
-- **G5. Stratux `ALT` is pressure altitude.** It is written to `ALT` with no `BARO` correction and no flag, where `mavlink` and `onspeed` write indicated altitude; the reference of its `HEAD` is not recorded.
+- **G4. Sources that write no validity.** `mavlink`, `stratux`, `dynon`, `avionicsduino`, `rpi_bno055` and `grand_rapids_eis` write their primary flight values clean whatever the sensor's state. `rpi_bno055` puts its calibration status in separate keys, never on the values. `mavlink` writes `IAS` and `TAS` 0, clean, below its minimum airspeed (asserted by `tests/plugins/mavlink/test_mavlink.py::test_gap_g4_below_min_airspeed_ias_tas_and_gs_are_written_0_and_clean`). `mavlink` also keeps applying an old `MAGVAR` to `HEAD` with `HEAD` clean; the variation moves slowly with distance, so the error is small (asserted by `::test_gap_g4_an_old_magvar_leaves_head_good`).
+- **G5. `ALT` not referenced to the `BARO` the tape shows.** Three sources write `ALT` clean at a setting other than `BARO`. `stratux` writes pressure altitude. `grand_rapids_eis` writes at the EIS's own altimeter setting. `avionicsduino` with `rdam_altitude` writes at the QNH the RDAM's display last sent. At 29.42 inHg a pressure altitude reads about 500 ft high, persistently. `mavlink`, `onspeed` and `rpi_bmp085` correct to `BARO`. The reference of the Stratux `HEAD` is not recorded either.
 - **G6. `rpi_bmp085` ignores `BARO`'s flags.** A `BARO` that is old, bad or failed still corrects `ALT`, and `ALT` is written clean.
 - **G7. Start-up smoothing written as valid.** `rpi_bmp085` (`ALT`) and `rpi_virtualwire` (`IAS`) smooth from 0, so their first values after a start, a restart in flight included, are pulled toward 0 and written clean: the first 120 kt message writes `IAS` 24. `dynon` keeps its vertical speed history across an outage.
 - **G8. `dynon` dies on a malformed field.** A non-numeric field raises in the parser and ends the thread, after earlier keys of that frame are written.
 - **G9. `grand_rapids_eis` 2004 frames are not checked.** The checksum rule for the 2004 frame is not published and is not checked, and `BARO` has no plausibility check.
+- **G10. Stratux takes attitude from any host by default.** The shipped `connections/stratux.yaml` sets `source: ""`, so once the plugin is loaded it writes `PITCH`, `ROLL`, `HEAD` and `ALT`, clean, from any sender on the network (GW-3). The plugin is off by default. FIXGW-STRATUX-003 states the filter, and does not endorse the empty default.

@@ -313,7 +313,8 @@ def test_process_no_message_re_requests_ids_after_threshold(monkeypatch):
 
 
 def test_process_vfr_hud_writes_speed_and_vertical_speed_paths():
-    """FIXGW-MAV-006 | Process vfr hud writes speed and vertical speed paths."""
+    """FIXGW-MAV-006 | VFR_HUD airspeed, ground speed and climb are written in knots and
+    feet per minute."""
     parent = FakeParent()
     mav = make_mav(
         parent=parent,
@@ -333,6 +334,11 @@ def test_process_vfr_hud_writes_speed_and_vertical_speed_paths():
     assert_write(parent, "TAS", 38.88)
     assert_write(parent, "VS", 246)
 
+
+def test_gap_g4_below_min_airspeed_ias_tas_and_gs_are_written_0_and_clean():
+    """Gap G4 in doc/pfd_path_requirements.md, not a requirement: below min_airspeed the
+    plugin writes IAS, TAS and the ground speed as 0, with no flag. A fix that flags
+    them turns this test red, and the test goes with it."""
     low_parent = FakeParent()
     low_mav = make_mav(
         parent=low_parent,
@@ -647,18 +653,30 @@ def test_head_is_not_written_before_magvar_is(database):
 
 
 def test_head_is_bad_while_magvar_is_bad_or_failed(database):
-    """FIXGW-MAV-002 | The variation's own flags qualify the magnetic heading; an old MAGVAR
-    is still the last position's variation and leaves HEAD good."""
+    """FIXGW-MAV-002 | The variation's own flags qualify the magnetic heading: a bad or
+    failed MAGVAR makes HEAD bad, a clean one leaves it good."""
     mag = database.get_raw_item("MAGVAR")
     head = database.get_raw_item("HEAD")
     mav = make_mav(parent=DbParent(database), options=dict(DATA_OFF, ahrs=True))
-    for flags, bad in (({"bad": True}, True), ({"fail": True}, True),
-                       ({"old": True}, False), ({}, False)):
+    for flags, bad in (({"bad": True}, True), ({"fail": True}, True), ({}, False)):
         mag.set(-10.0, old=False, bad=False, fail=False)
         mag.set(-10.0, **flags)
         run(mav, _heading(9000))
         assert head.value[0] == pytest.approx(80.0), flags
         assert head.bad is bad, flags
+
+
+def test_gap_g4_an_old_magvar_leaves_head_good(database):
+    """Gap G4 in doc/pfd_path_requirements.md, not a requirement: an old MAGVAR is still
+    the last position's variation, so it is applied and HEAD stays good. A fix that
+    flags HEAD on an old variation turns this test red, and the test goes with it."""
+    mag = database.get_raw_item("MAGVAR")
+    head = database.get_raw_item("HEAD")
+    mav = make_mav(parent=DbParent(database), options=dict(DATA_OFF, ahrs=True))
+    mag.set(-10.0, old=True, bad=False, fail=False)
+    run(mav, _heading(9000))
+    assert head.value[0] == pytest.approx(80.0)
+    assert head.bad is False
 
 
 def _gps_raw(cog):

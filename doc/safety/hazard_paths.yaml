@@ -34,8 +34,8 @@ modules:
     why: Every source writes through it, and it logs a source whose thread dies. That source's values then freeze, the frozen-value mechanism of the PFD rows, caught only by their time-to-live.
 
   - path: src/fixgw/plugins/netfix/__init__.py
-    rows: [GW-1, GW-2, GW-3]
-    why: The server pyEfis reads every value and flag through. It drops a client that stops reading rather than block a writer, accepts a reconnect straight away, and listens on loopback only in the shipped configuration, so no other host can write a primary flight key.
+    rows: [GW-1, GW-2, GW-3, PFD-2, PFD-4, PFD-6, PFD-8]
+    why: The server pyEfis reads every value and flag through, the expiry included; a flag it failed to deliver shows a failed or old value as valid. It drops a client that stops reading rather than block a writer, accepts a reconnect straight away, and listens on loopback only in the shipped configuration, so no other host can write a primary flight key.
 
   - path: src/fixgw/netfix/wire.py
     rows: [PFD-2, PFD-4, PFD-6, PFD-8]
@@ -70,8 +70,8 @@ modules:
     why: Parses and checks each OnSpeed sentence, rejecting a damaged one whole.
 
   - path: src/fixgw/plugins/stratux/__init__.py
-    rows: [PFD-2, PFD-4, PFD-8, PFD-10, PFD-12]
-    why: The Stratux AHRS message, written field by field, invalid fields skipped, other senders filtered by source.
+    rows: [GW-3, PFD-2, PFD-4, PFD-8, PFD-10, PFD-12]
+    why: The Stratux AHRS message, written field by field, invalid fields skipped, other senders filtered by source. The shipped source is empty, so any host on the network is taken (GW-3, gap G10).
 
   - path: src/fixgw/plugins/stratux/gdl90.py
     rows: [PFD-2, PFD-4, PFD-8]
@@ -94,15 +94,15 @@ modules:
     why: Maps decoded values to keys, converts units, skips a non-finite value and refuses a BARO row.
 
   - path: src/fixgw/plugins/grand_rapids_eis/__init__.py
-    rows: [PFD-4]
-    why: ALT and BARO from a GRT EIS engine monitor, with the 4000 and 6000 frame checksum.
+    rows: [GW-3, PFD-4]
+    why: ALT and BARO from a GRT EIS engine monitor, with the 4000 and 6000 frame checksum. It is a deliberate second writer of BARO, beside the pyEfis baro knob (GW-3).
 
   - path: src/fixgw/plugins/rpi_bno055/__init__.py
     rows: [GW-5, GW-7, PFD-2, PFD-8, PFD-12]
     why: Attitude, heading and slip from a BNO055, and the one place the pitch offset PITCHSET is applied (GW-5, fix H6); a non-finite offset is not applied (GW-7).
 
   - path: src/fixgw/plugins/rpi_bmp085/__init__.py
-    rows: [PFD-4, ADS-1]
+    rows: [PFD-4]
     why: Altitude from a BMP085 static pressure sensor, corrected by BARO.
 
   - path: src/fixgw/plugins/rpi_virtualwire/__init__.py
@@ -114,9 +114,10 @@ modules:
 # placed deliberately.
 not_listed:
   - path: src/fixgw/plugins/compute.py
-    rows: [GW-4]
-    reason: Derived values (GW-4), among them the computed wind (PFD-16) and the position selector's track and ground speed. No attitude, heading, altitude, airspeed, vertical speed, slip or turn-rate key is computed in the shipped configuration. Its requirements are the next slice.
+    rows: [GW-4, PFD-8]
+    reason: Derived values (GW-4), among them the computed wind (PFD-16) and the position selector's track and ground speed. No attitude, heading, altitude, airspeed, vertical speed, slip or turn-rate key is computed in the shipped configuration, but its magvar function writes the MAGVAR that mavlink adds to HEAD (FIXGW-MAV-002), so a wrong or stale position is a heading error (PFD-8). Its requirements are the next slice, magvar and the position selector that feeds it first.
   - path: src/fixgw/plugins/state_persist
+    rows: [GW-5, GW-7]
     reason: Restores saved settings once at start. Its one primary-flight effect is the pitch offset (GW-5), applied by rpi_bno055, listed; a stored NaN it restores is refused by the database (FIXGW-DB-008).
   - path: src/fixgw/plugins/xplane
     reason: A simulator (writers.yaml lists it under sim). It stands in for a live source on a bench and never flies.
