@@ -2024,7 +2024,7 @@ it brings, comma-separated, from this vocabulary (`fixgw.inner_loop.MON`):
   party's that does not know it, is a provider with no monitoring of its own.
 - **Only what is true as built.** A word is declared only when the provider does all of it (`LIMITS`
   is all of item 2, the vertical-speed limit included). Proving a declaration true is the
-  conformance suite's (ILMON2, fix-gateway#821), not this item's.
+  conformance suite's (ILMON2, below), not this item's.
 - **`SIM` grants nothing.** The exemption of 9.11 stays on the class attribute (`SIMULATOR`) tied to
   the register by `tests/arch/test_simulator_exemption.py`. A word on the bus could be written by
   anything, so the waiver never reads it.
@@ -2100,8 +2100,10 @@ means, and carries no "inner loop", "lane", "tier" or "bounds".
   the provider's own plugin writes the display's `ROLL` and `PITCH`. A provider that reads them off
   the bus passed it, and then the autopilot, the flight director and the monitors all agree with a
   display AHRS that fails while reading valid: a coherent wrong picture, with only the standby to
-  show it. The writer check stays beside it: the check is evidence, the word a claim until ILMON2.
-  Not extended at target level: a target-level provider's attitude loop is its own; ILMON2 tests that.
+  show it. The writer check stays beside it: the check is evidence, and the word is shown by
+  ILMON2's `OWNATT` section (below), on the rig. Not extended at target level: a target-level
+  provider's attitude loop is its own, and the same section flies a turn on it with the display's
+  attitude wrong.
 - **The exemption is the provider's, not the config's.** Both refusals are waived only for a
   simulator's provider, `SIMULATOR` on the holder of the inner-loop keys (9.11, `_sim_inner`). Never
   the config's `monitoring_tier: sim`, which is one line in `guidance.yaml`, and never the bus word
@@ -2133,8 +2135,9 @@ logged and on the plugin status, not said:
 The plugin status carries the full line ("Monitoring tier": the tier, met or what is short, what was
 declared, what is recommended and not brought) until the next engage. Where the words go on the
 glass beyond `APMSG`'s line, and whether one stays up, is a look for Bill; none is proposed. A
-provider that withdraws a word while engaged is ILMON2's scope: it says so on `ILMSG`, and its axis
-disconnects. Every cell and its FAA source goes into APTRACE1's matrix (pyEfis `docs/safety/`).
+provider that withdraws a word while engaged lets go within 1 s, with the reason on `ILMSG`
+(ILMON2's declaration section holds it to that); the guidance computer does not yet act on a
+changed `ILMON` itself (below). Every cell and its FAA source goes into APTRACE1's matrix (pyEfis `docs/safety/`).
 
 **The minimum use height per tier**, documentation and not enforced, like 9.12: the heights below
 which the pilot disengages, from the loss in a malfunction counted by AC 23-17C's method (its
@@ -2196,8 +2199,36 @@ delay, the fault flying on, and a 0.25 g pull-out. Twice the loss is AC 25.1329-
   today is one-gateway, so for every installation they replace 9.12's 200 ft and 500 ft, which stay
   Hard IFR's target.
 
-**Not covered.** A declaration is a claim; ILMON2 proves it. A provider whose monitoring changes in
-flight (a sensor of its own lost) is judged at the next engage only; it says so on `ILMSG` itself.
+**The conformance suite (ILMON2, fix-gateway#821).** A declaration is a claim until a provider passes
+`tests/inner_loop_conformance.py`, one section per word and two every provider owes (the
+declaration, and command loss, 3.6.1 and item 3 of 9.11). It plays the guidance computer through
+the bus only (`ILCMD`, `ILPCMD`, `ILRCMD` out; the `IL*` keys and the display's sensors in), so the
+same cases run on a provider in the gateway, behind netfix, or behind MAVLink on SITL. Each
+bound trips and its near miss does not; each limit holds against a command far past it, and a
+command inside it is flown as sent; command loss lets go in its time and a shorter gap does not; an
+own-sensor word is shown by failing the display's copy of that sensor while it reads valid and
+seeing the provider still fly. A section owed that fails, or that cannot run on the rig, fails the
+provider; a section not owed is measured and reported, not counted. The page for an author outside
+the project is `doc/inner_loop_conformance.md`; the reports are in `doc/evidence/ilmon2/`:
+
+| Provider | Declares | Verdict | Measured, not declared |
+|---|---|---|---|
+| X-Plane's (`xplane_inner`) | `BOUNDS,LIMITS,INERTIALV,SIM` | pass | own attitude and air data pass on the rig, which fails only the display's copy |
+| The stand-ins, attitude / target level | `BOUNDS,LIMITS,OWNATT,INERTIALV,SIM` / `SIM` | pass | |
+| Our core's box (`ilbox`), behind its netfix parent | `SIM` | pass | bounds fail (no release: ILBOUND1); limits fail on the vertical speed (-2,913 fpm: VSLIM1) and the bank (40 deg flown on a 20 deg limit), the pitch limits hold; air-data check passes |
+| ArduPlane (the MAVLink role), on SITL in CI | `OWNATT,OWNADC` | the CI job's (`sitl-conformance`) | |
+
+What the suite cannot show: that a provider's own sensor is independent of the display's on an
+aircraft. It fails the sensor only on the display's copy, so a pass says the provider does not fly
+on the display's keys, not where its own sensor's air or attitude comes from. That is the
+installation's, and certifying it is out of the suite's scope.
+
+**Not covered.** A provider whose monitoring changes in flight (a sensor of its own lost) is
+judged at the next engage only; it must let go itself (the suite holds it to 1 s). The guidance
+computer acting on a fresh changed `ILMON` (never on a stale one, Safety and Compliance), and
+closing the window in which a contract refused at the last gate has had `ENG` (up to `take_s`,
+AER-9321), are run-time changes to the guidance computer and not in the suite; both are a
+follow-on.
 Hard IFR's lane, and so its row, waits on CERT13's lanes. No climb case (APMEAS2). On the SITL
 bench ArduPlane's IMU and barometer are X-Plane's, so the MAVLink role's `OWNATT,OWNADC` is true
 there only in name and it does not declare `SIM`; a `sitl` option that declares `SIM` and drops the
