@@ -1860,7 +1860,7 @@ loss from it is under the limitation **in calm air on this model**: cruise ALT i
 supported row before. **In modelled light to low-moderate turbulence it is not**: twice the loss
 from the caution passed 500 ft in 4 of 18 cruise ALT seeds (to 584 ft) and 200 ft in 6 of 18
 approach seeds (to 318 ft), the caution coming later where a gust held the airplane up and the sink
-then growing faster (9.11). LVL is not supported, at 736 ft doubled in calm air and 1,376 ft in modelled moderate turbulence (worst of 20 seeds; ILMON1, `doc/evidence/ilmon1/tier_loss.md`). **So the 200 ft and
+then growing faster (9.11). LVL is not supported, at 736 ft doubled in calm air and 1,487 ft in modelled moderate turbulence (99th percentile of 300 seeds; ILMON1, `doc/evidence/ilmon1/tier_loss.md`). **So the 200 ft and
 500 ft figures stand as the published limitation, and are still not demonstrated**: the caution is
 measured on the stand-in model, is not yet credited, and does not carry them in turbulence.
 
@@ -2103,7 +2103,7 @@ delay, the fault flying on, and a 0.25 g pull-out. Twice the loss is AC 25.1329-
 | Tier | Approach, ALT or VS coupled: twice the loss | All other operations, ALT and VS: twice the loss | LVL: twice the loss | Supports, AGL |
 |---|---|---|---|---|
 | Sim | | | | not applicable |
-| Soft IFR, met (bounds and limits in the provider) | calm 103 to 149 ft; worst in turbulence 357 ft | calm 283 to 393 ft; worst in turbulence 686 ft | calm 735 ft; worst in turbulence 1,376 ft | **400 ft on approach, ALT or VS coupled; 700 ft otherwise, ALT and VS; 1,400 ft for LVL**, each the worst of 20 seeds a level in modelled light to moderate turbulence. **Held, not published** (below) |
+| Soft IFR, met (bounds and limits in the provider) | calm 103 to 149 ft; 99th percentile in moderate turbulence 460 ft | calm 283 to 393 ft; 99th percentile 787 ft | calm 735 ft; 99th percentile 1,487 ft | **500 ft on approach, ALT or VS coupled; 800 ft otherwise, ALT and VS; 1,500 ft for LVL**, each the 99th percentile of twice the loss over 300 seeds of modelled moderate turbulence. **Held, not published** (below) |
 | Soft IFR, not met (a provider that brings nothing) | calm 198 to 210 ft | calm 423 to 435 ft | calm 735 ft | no height: such a provider is refused at attitude level (above). The cost of not meeting the tier, not a minimum |
 | Hard IFR | not measured: no lane model | not measured | not measured | **not established; Soft IFR's heights apply until the second lane exists** |
 
@@ -2112,14 +2112,18 @@ delay, the fault flying on, and a 0.25 g pull-out. Twice the loss is AC 25.1329-
   it, the first cue was the release or the old mistrack, 6 to 15 s in, and the figures were 900 ft
   on approach and 1,300 ft otherwise.
 - **Every case is flown in turbulence** (Safety and Compliance on fix-gateway#850): MIL-F-8785C's
-  vertical gust as APMON1 merged it (`test_divergence.Turbulent`), at four levels (calm, light,
-  low-altitude moderate, moderate), 20 seeds a level, all in `tier_loss.py` and its table. **A
-  figure is the worst seed of every case it covers, at every level, up to the next 100 ft**;
-  doubling is the margin, so no percentile is added on top. The worst seed of a sample grows with
-  the sample: six seeds gave 318 ft on approach and 584 ft in cruise, twenty give 357 and 686.
+  vertical gust as APMON1 merged it (`test_divergence.Turbulent`), calm, light, low-altitude
+  moderate and moderate, 100 seeds a level and 300 at moderate, all in `tier_loss.py`. **A figure
+  is the 99th percentile of twice the loss at the worst level, over 300 seeds, the largest over the
+  cases it covers, up to the next 100 ft.** Doubling is the margin. The worst of N seeds is not a
+  bound: it grows with N (cruise ALT: 686 ft doubled at 20 seeds, 997 ft at 300), so a stated
+  percentile replaces it. In plain words, about one wrong-law event in a hundred in modelled
+  moderate turbulence loses more than half the figure, and none of the 300 lost more than the
+  figure itself: the largest losses are 255, 498 and 787 ft against 500, 800 and 1,500. The
+  percentile is a risk level, and so Bill's to accept.
 - **LVL has its own figure.** With the law wrong, LVL pressed from ATTX1's hand-over (-1,946 fpm,
-  114.6 KTAS at 7,984 ft) loses up to 688 ft in modelled moderate turbulence before the pull-out
-  ends: 1,376 ft doubled, against ALT and VS's 686. A pilot presses LVL in an upset, so the figure
+  114.6 KTAS at 7,984 ft) loses up to 787 ft in modelled moderate turbulence before the pull-out
+  ends; its 99th percentile is 1,487 ft doubled, against 787 ft doubled for ALT and VS. A pilot presses LVL in an upset, so the figure
   says LVL pressed below it may not recover in time with the law wrong; a healthy LVL from there
   loses 249 ft by itself (9.11). Folding LVL into "otherwise" would raise every ALT and VS figure
   700 ft for one mode. LVL was not measured at approach speed.

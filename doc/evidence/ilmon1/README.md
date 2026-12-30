@@ -8,13 +8,14 @@ configuration. No simulator session was flown.
 PYTHONPATH=.:src python3 doc/evidence/ilmon1/tier_loss.py doc/evidence/ilmon1/tier_loss.md
 ```
 
-From the repository root, about 7 minutes. The tables are in `tier_loss.md`.
+From the repository root, about 3,000 flights on 6 processes (`WORKERS`), 25 to 50 minutes. The tables are in `tier_loss.md`.
 
 - **Soft IFR, met:** the provider runs 9.11's bounds and limits (`BOUNDS`, `LIMITS`), as every
   gateway-hosted attitude-level provider does. Every case is flown at four levels of MIL-F-8785C
-  vertical turbulence (APMON1's `test_divergence.Turbulent`): calm (one flight), light,
-  low-altitude moderate and moderate, 20 seeds each. The heights are the worst seed of every case
-  a figure covers, doubled, up to the next 100 ft (Safety and Compliance on fix-gateway#850).
+  vertical turbulence (APMON1's `test_divergence.Turbulent`): calm (one flight), light and
+  low-altitude moderate (100 seeds each) and moderate (300). Each height is the 99th percentile of
+  twice the loss at the worst level, the largest over the cases it covers, up to the next 100 ft
+  (Safety and Compliance's H5 on fix-gateway#850). The worst of N seeds is not a bound.
 - **Soft IFR, not met:** the provider's bounds and limits taken out, in calm air. A cost, not a
   minimum: such a provider is refused at attitude level, so no height is given.
 - **Hard IFR** is not run: the second lane is CERT13's and is not modelled.
