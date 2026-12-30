@@ -18,7 +18,9 @@ fails when a checked file
 Code, strings and comments are all read: a comment that names GUIDED is the
 start of a law tuned to ArduPlane. The checked files are everything under
 ``src/fixgw/plugins/guidance/``, the interface (``src/fixgw/inner_loop.py``),
-the stand-in inner loop (``tests/standin_inner_loop.py``) and the SITL
+the stand-in inner loop (``tests/standin_inner_loop.py``), the conformance
+suite every provider is run against (``tests/inner_loop_conformance.py``,
+ILMON2) and the SITL
 harness's sequences (``tests/sitl/*_sequence.py``, FGCCI), which must run
 unchanged on any inner loop.
 
@@ -32,7 +34,7 @@ import re
 import sys
 
 GUIDANCE_DIR = "src/fixgw/plugins/guidance"
-FILES = ("src/fixgw/inner_loop.py", "tests/standin_inner_loop.py")
+FILES = ("src/fixgw/inner_loop.py", "tests/standin_inner_loop.py", "tests/inner_loop_conformance.py")
 SEQUENCE_DIR = "tests/sitl"
 
 BANNED_IMPORTS = ("pymavlink", "mavutil", "fixgw.plugins.mavlink")

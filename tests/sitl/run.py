@@ -3,11 +3,11 @@
 #  FGCCI (fix-gateway#620): the SITL harness's entry point, for the CI job and
 #  by hand. tests/sitl/README.md has the commands. FGCCI2 (fix-gateway#629)
 #  adds the guidance computer's sequence. THR0a (fix-gateway#654) adds the
-#  known failures.
+#  known failures. ILMON2 (fix-gateway#821) adds the conformance suite.
 #
 """Fly one sequence on one inner loop and say whether it passed.
 
-usage: python -m tests.sitl.run [--sequence inner_loop|guidance|monitor|speed] [--inner-loop sitl|standin]
+usage: python -m tests.sitl.run [--sequence inner_loop|guidance|monitor|speed|conformance] [--inner-loop sitl|standin]
                                 [--out DIR] [--cache DIR] [--instance N]
                                 [--throttle PCT] [--timeout S] [--summary FILE]
 
@@ -31,7 +31,7 @@ import sys
 import threading
 import time
 
-SEQUENCES = ("inner_loop", "guidance", "monitor", "speed")
+SEQUENCES = ("inner_loop", "guidance", "monitor", "speed", "conformance")
 KNOWN = "known"
 
 # What an inner loop is known not to fly, kept in the gate so that it fails
@@ -141,7 +141,7 @@ def main(argv=None):
             bus = StandInBus(guidance=guidance)
         if error is None:
             bus.say("sequence %s on %s" % (a.sequence, a.inner_loop))
-            # A sequence that writes strips is given the output directory.
+            # A sequence that writes strips or a report is given the output directory.
             if getattr(sequence, "STRIPS", False):
                 results = sequence.run(bus, out)
             else:

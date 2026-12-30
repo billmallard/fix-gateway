@@ -193,8 +193,10 @@ class StandIn(InnerLoop):
             self.vert = request.target
 
     def takeover(self, text):
-        """A mode the guidance computer did not set."""
+        """A mode the guidance computer did not set. Its text is the newest
+        on ILMSG: a message still held from before is dropped."""
         self.engaged, self.lat, self.vert, self.foreign = False, None, None, text
+        self.msg = ""
         self.att, self.att_old = None, False
 
     # ------------------------------------------------------------------
