@@ -32,8 +32,10 @@ How to read them:
 
 - A section is required when its word is declared, and always for the declaration and command
   loss. "no, measured" is a section run where it can be and not counted: it shows what declaring
-  the word would take. The box's measured bounds and limits are what 9.11 says it owes
-  (ILBOUND1, VSLIM1).
+  the word would take. The box's measured bounds and vertical-speed limit are what 9.11 says it
+  owes (ILBOUND1, VSLIM1). Its bank row (40 deg flown on a 20 deg limit) is a finding of this
+  suite: the core clamps the bank at a fixed 60 deg, not at the target's limit plus 3 deg, and
+  ILBOUND1 now owes that clip too.
 - "n/a" is a section that cannot run on that rig and is not owed there (the bounds on a provider
   that flies only targets; `OWNSTATIC` everywhere, since no rig can block every transducer on the
   airplane's static line).
@@ -41,3 +43,8 @@ How to read them:
   says only that the provider does not fly on the display's keys: the rig fails the sensor on the
   display's copy alone. Their attitude and air data are X-Plane's, the same program's as the
   display's, which is why neither declares the words.
+- What any pass on an own-sensor word means, for every provider here: the provider does not fly on
+  the display's keys while its own sensor is healthy. It does not show that its sensor is
+  independent of the display's on an aircraft, which is the installation's, nor what it flies on
+  once its own sensor fails, since the rig cannot fail it. A provider that falls back to the
+  display's keys then passes. Certifying hardware is out of scope (`doc/flight_guidance.md` 9.13).

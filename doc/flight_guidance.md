@@ -1489,9 +1489,11 @@ for each bound and limit in `tests/test_inner_loop_bounds.py`, end to end in
 `tests/plugins/guidance/test_bounds.py`). They protect against a wrong law, not a wrong target: a
 guidance computer that sends a wrong limit defeats them, as it did at target level. Each applies
 only on an axis the provider flies at attitude level. **Our core's box (ILOOP2, `fixgw.ilbox`) does not run them yet**: its
-C core holds item 2's pitch, bank and load-factor limits and its own air-data check, but item 1's
-altitude, rate and lateral bounds are owed to it (BACKLOG ILBOUND1), and so is item 2's
-vertical-speed limit (VSLIM1); before ILOOP6 they belong in the core itself.
+C core holds item 2's pitch and load-factor limits and its own air-data check, and clamps the bank
+at a fixed 60 deg, not at the target's limit plus 3 deg (ILMON2 measured 40 deg flown on a 20 deg
+limit). Item 1's altitude, rate and lateral bounds are owed to it (BACKLOG ILBOUND1), and so are
+item 2's per-target bank clip (ILBOUND1) and its vertical-speed limit (VSLIM1); before ILOOP6 they
+belong in the core itself.
 
 1. **Bounds, from the targets the provider is still sent** (3.6.3). All numbers are proposals for
    D5, and each trip lets go of both axes, which the guidance computer shows as an `AUTO`
@@ -2045,7 +2047,7 @@ it brings, comma-separated, from this vocabulary (`fixgw.inner_loop.MON`):
 | X-Plane's (`xplane_inner`) | `BOUNDS,LIMITS,INERTIALV,SIM` | its attitude, altimeter and VSI are the same program's as the `xplane` plugin's `ROLL`, `ALT` and `VS` |
 | The stand-ins at attitude level | `BOUNDS,LIMITS,OWNATT,INERTIALV,SIM` | a model: its own attitude is its state plus a planted error, apart from the sensors a test writes; the air-data check's reference is the model's own rate |
 | The stand-ins at target level | `SIM` | 9.11's items are attitude-level requirements |
-| Our core's box (`ilbox`, bench) | `SIM` | the C core holds item 2's pitch, bank and load-factor limits but not its vertical-speed limit (VSLIM1), and not item 1 (ILBOUND1); its sensors are X-Plane's |
+| Our core's box (`ilbox`, bench) | `SIM` | the C core holds item 2's pitch and load-factor limits and a fixed 60 deg bank clamp, but not item 2's per-target bank clip (ILBOUND1) or its vertical-speed limit (VSLIM1), and not item 1 (ILBOUND1); its sensors are X-Plane's |
 | ArduPlane (the MAVLink role) | `OWNATT,OWNADC`, each dropped where the plugin writes the display's keys: both with `ahrs` (`ROLL`, `PITCH`, `ALT`, `VS`), `OWNADC` with `airspeed` (`IAS`) or `pressure` (`AIRPRESS`) | it flies targets, so 9.11's items do not apply; nothing in it checks the barometer against its EKF's rate; where its barometer's port is open is the installation's |
 
 **The tiers.** The tier is a property of the installation, set once in the guidance plugin's
@@ -2215,13 +2217,16 @@ the project is `doc/inner_loop_conformance.md`; the reports are in `doc/evidence
 |---|---|---|---|
 | X-Plane's (`xplane_inner`) | `BOUNDS,LIMITS,INERTIALV,SIM` | pass | own attitude and air data pass on the rig, which fails only the display's copy |
 | The stand-ins, attitude / target level | `BOUNDS,LIMITS,OWNATT,INERTIALV,SIM` / `SIM` | pass | |
-| Our core's box (`ilbox`), behind its netfix parent | `SIM` | pass | bounds fail (no release: ILBOUND1); limits fail on the vertical speed (-2,913 fpm: VSLIM1) and the bank (40 deg flown on a 20 deg limit), the pitch limits hold; air-data check passes |
+| Our core's box (`ilbox`), behind its netfix parent | `SIM` | pass | bounds fail (no release: ILBOUND1); limits fail on the vertical speed (-2,913 fpm: VSLIM1) and the bank (40 deg flown on a 20 deg limit: the core's fixed 60 deg clamp, ILBOUND1), the pitch limits hold; air-data check passes |
 | ArduPlane (the MAVLink role), on SITL in CI | `OWNATT,OWNADC` | the CI job's (`sitl-conformance`) | |
 
 What the suite cannot show: that a provider's own sensor is independent of the display's on an
 aircraft. It fails the sensor only on the display's copy, so a pass says the provider does not fly
-on the display's keys, not where its own sensor's air or attitude comes from. That is the
-installation's, and certifying it is out of the suite's scope.
+on the display's keys, not where its own sensor's air or attitude comes from. Nor does it show
+what the provider flies on once its own sensor fails: the rig keeps that sensor healthy, so a
+provider that falls back to the display's keys then passes, and is again exposed to the wrong
+picture the word rules out. That is the installation's and the provider's author's, and
+certifying it is out of the suite's scope.
 
 **Not covered.** A provider whose monitoring changes in flight (a sensor of its own lost) is
 judged at the next engage only; it must let go itself (the suite holds it to 1 s). The guidance

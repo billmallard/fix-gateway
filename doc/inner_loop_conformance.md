@@ -11,7 +11,10 @@ declares (ILMON2, fix-gateway#821).
 The suite does not certify hardware. It shows that the provider behaves as its
 declaration says on the rig it is run on. Whether its own sensors are
 independent of the display's on an aircraft is the installation's, and the
-suite cannot see it: it fails a sensor only on the display's copy.
+suite cannot see it: it fails a sensor only on the display's copy. Nor can it
+see what your provider flies on once its own sensor fails, since the rig keeps
+that sensor healthy: a provider that falls back to the display's keys then
+passes, and is exposed again to the wrong picture the word rules out.
 
 ## What it tests
 
@@ -36,6 +39,15 @@ provider owes:
 The bounds and limits are attitude-level requirements: a provider that flies
 only targets owes them only if it declares them, and then fails them, since
 they cannot run on it.
+
+**A cross-check fails `OWNATT` today.** A provider that flies its own
+attitude and also compares it with the display's, letting go on a miscompare,
+lets go in the own-attitude section, and that section passes only with no
+release. That provider is the better design: it alone would also catch the
+display's attitude failing. No shipped provider cross-checks. Accepting such a
+release, with its reason reported, is a follow-on (BACKLOG ILMON4): it must
+still fail a provider that flies the display's keys and lets go only on the
+bias's step.
 
 **The verdict.** PASS only when every section owed passed. A section owed that
 fails, or that cannot run on your rig (no hook for the sensor it needs), is a

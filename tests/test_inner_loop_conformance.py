@@ -62,14 +62,16 @@ def test_x_planes_provider_passes_on_all_it_declares(database):
 def test_the_box_behind_netfix_passes_on_what_it_declares(database):
     """The box declares only SIM: it owes the declaration and command loss,
     which it passes over its netfix parent. What it does not declare is
-    measured as 9.11 says: no bounds (ILBOUND1) and no vertical-speed limit
-    (VSLIM1), its pitch limits held."""
+    measured: no bounds (ILBOUND1), no vertical-speed limit (VSLIM1), and
+    the bank clamped at the core's fixed 60 deg, not the target's limit plus
+    3 deg (ILBOUND1); its pitch limits held."""
     verdict, by, results = flown(rigs.BoxRig())
     assert verdict == PASS, failed(results)
     assert by["declaration"] == (True, PASS) and by["command loss"] == (True, PASS)
     assert by["bounds"] == (False, FAIL) and by["limits"] == (False, FAIL)
     measured = {r["name"]: r["outcome"] for r in results}
     assert measured["limits: the vertical speed within 300 fpm past -2500"] == FAIL
+    assert measured["limits: the airplane's bank under 23 deg, within 2 deg"] == FAIL
     assert measured["limits: the airplane's pitch inside -10 to +15 deg, within 1 deg"] == PASS
 
 
