@@ -6,6 +6,38 @@ leg already behind" missed approaches, m1 (KTRI RNAV (GPS) RWY 9) and t1
 NAV engaged on final and never pressed again. The baseline is GOMISS1's runs
 of the same approaches on `dev` (pyEfis `docs/evidence/gomiss1/`, AER-9376).
 
+## The runs
+
+Flown on the Beelink on 2026-12-30 with the autopilot epic's any-time pass,
+fix-gateway staged at 388ca7e3 (this branch), pyEfis `dev` at d8668f03 for
+the FPL page. Both sessions ended `finished`; neither had a disconnect.
+
+| Run | Session | Approach | Pilot actions | From the MAP's suspend to Fly the missed | After Fly the missed |
+|---|---|---|---|---|---|
+| `m1/` | `cb2c848c21fe`, 22:31Z | KTRI RNAV (GPS) RWY 9, LNAV MDA 2,120 | 5, the last at 14.4 s | 14.4 s; lateral mode `GPS` throughout, no `APMSG`; heading 095-096 M | the climb leg (to 2,000) ended at once; the right turn began 2.9 s after the press, 0.57 nm past the MAP, at 2,201 ft; `GPS` throughout; the hold at BOYVA entered coupled at 391 s |
+| `t1/` | `a94f3cd27a70`, 22:47Z | KTRI RNAV (GPS) RWY 5, LNAV MDA 1,998 | 5, the last at 14.4 s | 14.6 s; `GPS` throughout, no `APMSG`; heading 048-050 M | straight on to BUYBA (heading 049-050 M for 120 s, no bank past 5 deg); `GPS` throughout; the hold entered coupled at 358 s |
+
+Against GOMISS1 on `dev` (the same approaches, Bill's presses): m1 took 8
+actions and t1 7, NAV dropped to ROL wings level at the suspend ("NAV lost:
+SUSP") in both, and NAV had to be pressed again after Fly the missed. Here
+NAV is never pressed after final.
+
+Not changed here, and the same as GOMISS1's m1: at full power and 700 fpm
+the airplane accelerates (165 kt in the turn), so the right turn is wide and
+overshoots the line to BOYVA by about 20 deg before it settles (hazard GM-14,
+`timeline.png`). The climb rate is the pilot's; GOMISS7 and IAS mode address it.
+
+`analyze.py`'s line "NAV flying a missed leg from" is GOMISS1's measure (a
+leg past slot 3); on KTRI 05, whose approach has a step-down fix, it reads
+1.1 s, before Fly the missed. The GOMISS3 summary is the measure to read.
+
+Each run directory holds `actions.jsonl`, `legs.jsonl` (from the start of the
+approach), `steps.jsonl`, `page.jsonl`, `fix.jsonl.gz` (the bus at 5 Hz),
+`truth.jsonl.gz` (X-Plane at 20 Hz), `session.json`, four frames of the FPL
+page in `shots/`, and `timeline.md` / `timeline.png`.
+
+![m1: altitude, IAS and heading for 300 s from the decision; level and straight through the suspend, the right turn at Fly the missed](m1/timeline.png)
+
 ## How it is flown
 
 The kit is GOMISS1's, adapted:

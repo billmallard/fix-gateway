@@ -148,8 +148,18 @@ def nm(a, b):
 
 def suspend_summary(acts, bus, truth):
     """GOMISS3: NAV through the MAP's suspend, and the turn after Fly the missed."""
-    t_map = next((b["t"] for b in bus if num(b.get("FPLSUSPMAP"), 0) == 1), None)
     fly = next((a for a in acts if a["action"] == "Fly the missed"), None)
+    # The flight's own suspend: the last change of FPLSUSPMAP to 1 before
+    # Fly the missed (the bench's plan from before the flight may read 1 at
+    # the start of the bus record).
+    t_map, prev = None, None
+    for b in bus:
+        if fly is not None and b["t"] > fly["t"]:
+            break
+        cur = num(b.get("FPLSUSPMAP"), 0) == 1
+        if cur and prev is False:
+            t_map = b["t"]
+        prev = cur
     if t_map is None or fly is None:
         return ["", "- GOMISS3: no MAP suspend or no Fly the missed in this run."]
     t_fly = fly["t"]
