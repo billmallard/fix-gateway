@@ -1235,7 +1235,8 @@ def test_the_register_records_the_pyefis_item_helper_writes():
     # `dev` through fixbridge's _set, a BugBinding and `# writes:`.
     reg = ckw.load_yaml(ROOT, ckw.REGISTER)
     pyefis = {k: e["pyefis"] for k, e in reg.items() if e.get("pyefis")}
-    assert pyefis["ALTSEL"] == ["pyefis/instruments/altimeter"]
+    # GOMISS5 (pyEfis#1158): Fly the missed sets the missed approach altitude.
+    assert pyefis["ALTSEL"] == ["pyefis/instruments/altimeter", "pyefis/instruments/flight_plan"]
     assert pyefis["IASSEL"] == ["pyefis/instruments/airspeed", "pyefis/instruments/autopilot"]
     assert pyefis["VSSEL"] == ["pyefis/instruments/autopilot"]
     assert pyefis["HEADBUG"] == ["pyefis/instruments/autopilot", "pyefis/instruments/hsi"]
