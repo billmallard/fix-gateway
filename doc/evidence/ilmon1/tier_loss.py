@@ -132,39 +132,110 @@ def cases():
     )
 
 
-def height(losses, uses):
-    """Twice the largest loss among ``uses``, up to the next 100 ft; None
-    where a case has no cue at all."""
-    got = [v for u, v in losses if u in uses]
-    if not got or any(v is None for v in got):
-        return None
-    return int(math.ceil(2 * max(got) / 100.0) * 100)
+# Turbulence (Safety and Compliance on fix-gateway#850, H5): MIL-F-8785C's
+# vertical gust as merged by APMON1 (tests/plugins/guidance/test_divergence.py
+# ``Turbulent``), at turbulence_loss.py's levels. A figure is the 99th
+# percentile of twice the loss at the worst level, over SEEDS seeds there:
+# the worst of N seeds is not a bound, it grows with N.
+LEVELS = (("calm", 0.0, 533.0), ("light", 1.5, 533.0),
+          ("low-altitude moderate", 1.54, 152.0), ("moderate", 3.0, 533.0))
+SEEDS = {"calm": 1, "light": 100, "low-altitude moderate": 100, "moderate": 300}
+PERCENTILE = 99
+WORKERS = 6
+# Which figure each case sets: approach (ALT and VS coupled), all other
+# operations (ALT and VS), and LVL on its own (a pilot presses it in an upset).
+FIGURE = {"approach": "approach", "cruise": "otherwise", "descent": "otherwise",
+          "manoeuvring": "LVL"}
+
+
+def _fly(task):
+    """One turbulent flight: (case index, level, seed, cue, twice the loss)."""
+    from tests.plugins.guidance.test_divergence import Turbulent
+    i, level, seed = task
+    _n, sigma, scale = [lv for lv in LEVELS if lv[0] == level][0]
+    _name, _use, delay, case = cases()[i]
+    ap.SR22Fitted = Turbulent
+    Turbulent.sigma, Turbulent.scale_m, Turbulent.seed = sigma, scale, seed
+    tr = run(case, True)
+    t, _what = first_cue(tr)
+    return i, level, seed, t, None if t is None else 2 * tr.loss(t, delay, PULL_G)
+
+
+def flights():
+    """{(case index, level): [(seed, cue, twice the loss)]}, all levels."""
+    import multiprocessing
+    tasks = [(i, name, seed) for i in range(len(cases())) for name, _s, _l in LEVELS
+             for seed in range(1, SEEDS[name] + 1)]
+    out = {}
+    with multiprocessing.get_context("fork").Pool(WORKERS) as pool:
+        for i, level, seed, t, x2 in pool.imap_unordered(_fly, tasks, chunksize=4):
+            out.setdefault((i, level), []).append((seed, t, x2))
+    return out
+
+
+def percentile(values, q):
+    """Nearest rank."""
+    v = sorted(values)
+    return v[max(0, int(math.ceil(q / 100.0 * len(v))) - 1)]
+
+
+def up100(ft):
+    return int(math.ceil(ft / 100.0) * 100)
 
 
 def main():
     lines = ["# ILMON1: the wrong-law loss per monitoring tier", "",
              "From `doc/evidence/ilmon1/tier_loss.py`, on ATTSIM1's fitted SR22. Loss in ft "
              "below the held altitude or path at the bottom of a %.2f g pull-out, counted from "
-             "the first alert or release, at AC 23-17C's delay for the regime." % PULL_G, ""]
-    heights = {}
-    for title, bounds in (("Soft IFR, met: the provider runs its bounds and limits", True),
-                          ("Soft IFR, not met: the provider declares and runs nothing", False)):
-        lines += ["## " + title, "",
-                  "| Case | Use | First cue | Delay | Loss | x2 |", "|---|---|---|---|---|---|"]
-        losses = []
-        for name, use, delay, case in cases():
-            text, loss = row(name, use, delay, run(case, bounds))
-            lines.append(text)
-            losses.append((use, loss))
-        lines.append("")
-        heights[title] = (height(losses, ("approach",)),
-                          height(losses, ("cruise", "descent", "manoeuvring")))
-    lines += ["## The heights twice those losses support", "",
-              "| Configuration | Approach | All other operations |", "|---|---|---|"]
-    for title, (appr, other) in heights.items():
-        lines.append("| %s | %s | %s |" % (
-            title, "%d ft" % appr if appr else "none: no cue",
-            "%d ft" % other if other else "none: no cue"))
+             "the first alert or release (APMON1's caution is `AP MISTRACK`), at AC 23-17C's "
+             "delay for the regime. Turbulence is MIL-F-8785C's vertical gust (APMON1's "
+             "`Turbulent`); seeds a level: %s." % (
+                 PULL_G, ", ".join("%s %d" % (n, SEEDS[n]) for n, _s, _l in LEVELS)), "",
+             "## Soft IFR, met: the provider runs its bounds and limits", "",
+             "Twice the loss: the %dth percentile / the worst flight, per level." % PERCENTILE,
+             "", "| Case | Use | Delay | " + " | ".join(n for n, _s, _l in LEVELS) + " |",
+             "|---|---|---|" + "---|" * len(LEVELS)]
+    got = flights()
+    figures = {}
+    for i, (name, use, delay, _case) in enumerate(cases()):
+        cells = []
+        for level, _s, _l in LEVELS:
+            rows = got[(i, level)]
+            x2s = [x for _seed, _t, x in rows if x is not None]
+            if len(x2s) < len(rows):
+                cells.append("no cue in %d of %d" % (len(rows) - len(x2s), len(rows)))
+                figures.setdefault(FIGURE[use], []).append((None, None, rows))
+                continue
+            p = percentile(x2s, PERCENTILE)
+            cells.append("%.0f / %.0f" % (p, max(x2s)) if len(x2s) > 1 else "%.0f" % p)
+            figures.setdefault(FIGURE[use], []).append((p, level, rows))
+        lines.append("| %s | %s | %g s | %s |" % (name, use, delay, " | ".join(cells)))
+    lines += ["", "## The heights those losses support", "",
+              "Each figure: the largest %dth percentile of twice the loss over the cases and "
+              "levels it covers, up to the next 100 ft. Doubling is the margin (AC 25.1329-1C "
+              "para 101b(4)(d)4(bb), for scale)." % PERCENTILE, "",
+              "| Figure | %dth percentile, twice the loss | Height AGL | Flights over the "
+              "height, doubled | Largest single loss |" % PERCENTILE, "|---|---|---|---|---|"]
+    for fig, label in (("approach", "Approach, ALT or VS coupled"),
+                       ("otherwise", "All other operations, ALT and VS"),
+                       ("LVL", "LVL (from a steep descent)")):
+        entries = figures.get(fig, [])
+        if not entries or any(p is None for p, _l, _r in entries):
+            lines.append("| %s | a flight with no cue | none established | | |" % label)
+            continue
+        p = max(e[0] for e in entries)
+        h = up100(p)
+        all_x2 = [x for _p, _l, rows in entries for _s, _t, x in rows]
+        over = sum(1 for x in all_x2 if x > h)
+        lines.append("| %s | %.0f ft | %d ft | %d of %d | %.0f ft |" % (
+            label, p, h, over, len(all_x2), max(all_x2) / 2.0))
+    lines += ["", "## Soft IFR, not met: the provider declares and runs nothing (calm air)", "",
+              "**A cost, not a minimum**: such a provider is refused at attitude level "
+              "(design 9.13), so no height is given for it.", "",
+              "| Case | Use | First cue | Delay | Loss | x2 |", "|---|---|---|---|---|---|"]
+    for name, use, delay, case in cases():
+        text, _loss = row(name, use, delay, run(case, False))
+        lines.append(text)
     lines.append("")
     text = "\n".join(lines)
     print(text)
