@@ -14,7 +14,8 @@ holds one of these words, what a box that is not a simulator's would declare:
 While the file named by ``ILMON1_TIER`` holds a tier name, the guidance
 computer holds the declaration against that tier at the engage in place of
 its config's (``soft_ifr``, the default). Otherwise everything is the tree's
-own. Used only by this kit, in a private gateway beside the bench's.
+own, except that 7.2's writer check is taken as passed while a plant is on
+(below). Used only by this kit, in a private gateway beside the bench's.
 """
 import logging
 import os
@@ -53,6 +54,22 @@ inner.XplaneInner.MON_WORDS = property(
 inner.XplaneInner.SIMULATOR = property(
     lambda self: (_plant() or (BUILT_WORDS, BUILT_SIM))[1])
 
+# X-Plane's provider writes under the same plugin as the display's ROLL and
+# PITCH (the xplane plugin), so with SIMULATOR off 7.2's writer check refuses
+# it first ("Monitor not independent: ROLL from the inner loop"; run b2). A
+# box that is not a simulator's reads the display's attitude over the bus,
+# written by another plugin, and passes that check. While a plant is on, the
+# writer check is taken as passed, so the ILMON1 refusal is the one judged.
+independence = computer.Guidance._independence
+
+
+def independent(self):
+    if _plant() is not None:
+        return None
+    return independence(self)
+
+
+computer.Guidance._independence = independent
 hold = computer.Guidance._hold_to_tier
 
 
