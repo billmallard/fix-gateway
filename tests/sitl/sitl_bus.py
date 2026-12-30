@@ -55,7 +55,7 @@ PARAMS = os.path.join(HERE, "inner_loop.parm")
 HOME = "34.4258,-119.8403,3,250"        # KSBA, as AFC7 and SITLAP1
 
 KEYS = ("ILCMD", "ILENG", "ILLAT", "ILVERT", "ILROLL", "ILPITCH", "ILCAPS", "ILMSG",
-        "ILAROLL", "ILAPITCH", "ILDATUM", "ILPEFF",
+        "ILAROLL", "ILAPITCH", "ILDATUM", "ILPEFF", "ILMON",
         "ROLL", "PITCH", "TRACK", "HEAD", "ALT", "VS", "IAS")
 GUIDANCE_KEYS = ("APCMD", "HEADBUG", "ALTSEL", "VSSEL", "APENG", "APLAT", "APVERT",
                  "APVERTARM", "APALTCAP", "APALTREF", "APCAPS", "APMSG", "APDISC",
@@ -107,6 +107,12 @@ def fetch(cache, say=print):
 
 
 class SitlBus:
+    name = "the MAVLink role on ArduPlane SITL"
+    simulated = True        # the conformance suite's SIM section: SITL's plane model
+    # The conformance suite's slack on each time limit: ILENG follows
+    # ArduPlane's mode only as its 1 Hz heartbeat reports it.
+    latency_s = 1.5
+
     def __init__(self, out, cache, instance=12, throttle=50.0, guidance=False, takeoff_m=400):
         self.out = os.path.abspath(out)
         os.makedirs(self.out, exist_ok=True)

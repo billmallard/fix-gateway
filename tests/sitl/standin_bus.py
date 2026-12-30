@@ -43,6 +43,10 @@ class Parent(plugin_base.PluginBase):
 
 
 class StandInBus:
+    name = "standin"
+    simulated = True        # the conformance suite's SIM section: a model
+    latency_s = 0.0
+
     def __init__(self, heading=40.0, alt_ft=3000.0, tas_kt=110.0, log=None, standin=StandIn,
                  guidance=False, guidance_config=None):
         self.log = log or logging.getLogger("sitl.standin")
