@@ -53,6 +53,7 @@ def non_loopback_address():
 
 
 def test_shipped_netfix_host_is_loopback():
+    """FIXGW-NET-008 | Shipped netfix host is loopback."""
     conf, _ = shipped_netfix(3490)
     assert conf["host"] == "127.0.0.1"
 
@@ -81,6 +82,7 @@ def shipped_plugin(database):
 
 
 def test_shipped_netfix_accepts_loopback_and_refuses_other_interfaces(shipped_plugin, database):
+    """FIXGW-NET-008 | Shipped netfix accepts loopback and refuses other interfaces."""
     port = shipped_plugin
     # Loopback still works: pyEfis on the same host is unaffected.
     c = socket.create_connection(("127.0.0.1", port), timeout=1.0)

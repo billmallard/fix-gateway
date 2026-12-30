@@ -76,6 +76,7 @@ def make_mapping():
 
 
 def test_main_thread_counts_parse_value_errors_and_non_parameters(monkeypatch):
+    """FIXGW-CANFIX-002 | Main thread counts parse value errors and non parameters."""
     interesting_msg = can.Message(arbitration_id=0x180, is_extended_id=False)
     interesting_msg.data = bytearray([0, 0, 0])
     non_parameter_msg = can.Message(arbitration_id=0x180, is_extended_id=False)
@@ -204,6 +205,7 @@ def test_input_function_logs_aux_write_errors(monkeypatch):
 
 
 def test_input_function_counts_missing_parameter_fields(monkeypatch):
+    """FIXGW-CANFIX-002 | Input function counts missing parameter fields."""
     m = make_mapping()
     db_item = FakeDBItem("ALT")
     monkeypatch.setattr(mapping.database, "get_raw_item", lambda key: db_item)

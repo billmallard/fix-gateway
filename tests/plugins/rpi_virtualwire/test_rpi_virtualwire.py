@@ -97,6 +97,7 @@ def radio(database, monkeypatch):
 
 
 def test_silence_writes_nothing_and_ias_ages_old(radio):
+    """FIXGW-VWIRE-001 | Silence writes nothing and ias ages old."""
     radio.rx.send("120.0, 15.0")
     radio.poll(1)
     assert radio.db.read("IAS")[2] is False
@@ -125,6 +126,7 @@ def test_silence_writes_nothing_and_ias_ages_old(radio):
 
 
 def test_garbled_or_sentinel_message_flags_without_a_value_write(radio):
+    """FIXGW-VWIRE-001 | Garbled or sentinel message flags without a value write."""
     radio.rx.send("120.0, 15.0")
     radio.poll(1)
     radio.writes.clear()

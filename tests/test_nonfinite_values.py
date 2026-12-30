@@ -91,6 +91,7 @@ def _flags(key):
 
 @pytest.mark.parametrize("key", ["OILP1", "PITCHSET"])
 def test_a_non_finite_value_keeps_the_last_finite_one_and_reads_bad(db, key):
+    """FIXGW-DB-008 | A non finite value keeps the last finite one and reads bad."""
     for x in NON_FINITE:
         database.write(key, 4.5)
         assert _flags(key) == (4.5, False)
@@ -102,6 +103,7 @@ def test_a_non_finite_value_keeps_the_last_finite_one_and_reads_bad(db, key):
 def test_an_unbounded_float_item_takes_the_same_rule(db):
     # Every shipped float key has bounds (add_item refuses a missing one), but
     # the rule does not rest on them.
+    """FIXGW-DB-008 | An unbounded float item takes the same rule."""
     item = database.db_item("FREE", "float")
     item.value = 42.0
     for x in NON_FINITE:
@@ -110,6 +112,7 @@ def test_an_unbounded_float_item_takes_the_same_rule(db):
 
 
 def test_an_infinity_on_a_bounded_key_is_no_longer_clamped_to_good(db):
+    """FIXGW-DB-008 | An infinity on a bounded key is no longer clamped to good."""
     database.write("OILP1", 42.0)
     database.write("OILP1", float("inf"))
     assert _flags("OILP1") == (42.0, True)     # not (120.0, False)
@@ -119,6 +122,7 @@ def test_an_infinity_on_a_bounded_key_is_no_longer_clamped_to_good(db):
 
 @pytest.mark.parametrize("path", ["value", "tuple", "set"])
 def test_every_item_write_refuses_it(db, path):
+    """FIXGW-DB-008 | Every item write refuses it."""
     item = database.get_raw_item("OILP1")
     item.value = 42.0
     if path == "value":
@@ -132,6 +136,7 @@ def test_every_item_write_refuses_it(db, path):
 
 
 def test_a_refused_write_fires_the_callbacks_with_the_bad_flag(db):
+    """FIXGW-DB-008 | A refused write fires the callbacks with the bad flag."""
     seen = []
     database.callback_add("t", "OILP1", lambda k, v, u: seen.append(v), None)
     database.write("OILP1", 42.0)
@@ -143,6 +148,7 @@ def test_a_refused_write_fires_the_callbacks_with_the_bad_flag(db):
 def test_a_refused_write_does_not_stamp_the_value(db):
     # The value kept is the old one, so its age is the old one's: a key
     # with a time to live also goes old if no finite value follows.
+    """FIXGW-DB-008 | A refused write does not stamp the value."""
     item = database.get_raw_item("OILP1")
     item.value = 42.0
     item.timestamp -= 5.0
@@ -155,6 +161,7 @@ def test_a_refused_write_does_not_stamp_the_value(db):
 
 
 def test_the_next_finite_write_clears_the_bad_it_set(db):
+    """FIXGW-DB-008 | The next finite write clears the bad it set."""
     database.write("OILP1", 42.0)
     database.write("OILP1", float("nan"))
     database.write("OILP1", 43.0)
@@ -162,6 +169,7 @@ def test_the_next_finite_write_clears_the_bad_it_set(db):
 
 
 def test_a_finite_write_that_clamps_still_clears_it(db):
+    """FIXGW-DB-008 | A finite write that clamps still clears it."""
     database.write("OILP1", float("nan"))
     database.write("OILP1", 500.0)
     assert _flags("OILP1") == (120.0, False)
@@ -169,6 +177,7 @@ def test_a_finite_write_that_clamps_still_clears_it(db):
 
 def test_clearing_bad_by_hand_does_not_end_the_episode(db):
     # The value is still the stale one, so only a finite value ends it.
+    """FIXGW-DB-008 | Clearing bad by hand does not end the episode."""
     item = database.get_raw_item("OILP1")
     database.write("OILP1", float("nan"))
     item.bad = False
@@ -180,6 +189,7 @@ def test_clearing_bad_by_hand_does_not_end_the_episode(db):
 
 
 def test_a_writers_own_bad_flag_survives_the_finite_write(db):
+    """FIXGW-DB-008 | A writers own bad flag survives the finite write."""
     item = database.get_raw_item("OILP1")
     item.set(42.0, bad=True)
     database.write("OILP1", float("nan"))
@@ -190,6 +200,7 @@ def test_a_writers_own_bad_flag_survives_the_finite_write(db):
 
 
 def test_one_log_line_per_episode(db, caplog):
+    """FIXGW-DB-008 | One log line per episode."""
     with caplog.at_level(logging.WARNING, logger="database"):
         for _ in range(5):
             database.write("OILP1", float("nan"))
@@ -208,6 +219,7 @@ def test_one_log_line_per_episode(db, caplog):
 
 
 def test_int_bool_and_str_keys_are_unchanged(db):
+    """FIXGW-DB-008 | Int bool and str keys are unchanged."""
     with pytest.raises(ValueError):
         database.write("COUNT", "nan")
     with pytest.raises(ValueError):
@@ -223,6 +235,7 @@ def test_int_bool_and_str_keys_are_unchanged(db):
 
 
 def test_finite_clamping_is_unchanged(db):
+    """FIXGW-DB-007 | Finite clamping is unchanged."""
     database.write("OILP1", 500.0)
     assert _flags("OILP1") == (120.0, False)
     database.write("OILP1", -5.0)
@@ -238,6 +251,7 @@ def test_finite_clamping_is_unchanged(db):
 
 @pytest.mark.parametrize("aux", ["lowAlarm", "highAlarm", "lowWarn"])
 def test_a_non_finite_aux_keeps_its_last_finite_value_and_the_item_reads_bad(db, aux):
+    """FIXGW-DB-009 | A non finite aux keeps its last finite value and the item reads bad."""
     before = database.read("OILP1." + aux)
     for x in NON_FINITE:
         database.write("OILP1." + aux, x)
@@ -246,6 +260,7 @@ def test_a_non_finite_aux_keeps_its_last_finite_value_and_the_item_reads_bad(db,
 
 
 def test_an_unset_aux_stays_unset(db):
+    """FIXGW-DB-009 | An unset aux stays unset."""
     database.write("OILP1.lowWarn", "None")
     database.write("OILP1.lowWarn", float("nan"))
     assert database.read("OILP1.lowWarn") is None
@@ -253,6 +268,7 @@ def test_an_unset_aux_stays_unset(db):
 
 
 def test_a_refused_aux_fires_the_item_callbacks_not_the_aux_ones(db):
+    """FIXGW-DB-009 | A refused aux fires the item callbacks not the aux ones."""
     seen = []
     database.callback_add("t", "OILP1", lambda k, v, u: seen.append((k, v)), None)
     database.write("OILP1.lowAlarm", float("nan"))
@@ -261,6 +277,7 @@ def test_a_refused_aux_fires_the_item_callbacks_not_the_aux_ones(db):
 
 
 def test_only_that_aux_written_finite_or_none_clears_it(db):
+    """FIXGW-DB-009 | Only that aux written finite or none clears it."""
     item = database.get_raw_item("OILP1")
     database.write("OILP1.lowAlarm", float("nan"))
     database.write("OILP1.highAlarm", float("nan"))
@@ -300,6 +317,7 @@ def _replies(conn):
 
 @pytest.mark.parametrize("text", NON_FINITE_TEXT)
 def test_netfix_w_write(db, text):
+    """FIXGW-DB-008 | Netfix w write."""
     conn = _netfix_connection()
     conn.handle_request("@wOILP1;42.0")
     _replies(conn)
@@ -311,6 +329,7 @@ def test_netfix_w_write(db, text):
 
 @pytest.mark.parametrize("text", NON_FINITE_TEXT)
 def test_netfix_value_sentence(db, text):
+    """FIXGW-DB-008 | Netfix value sentence."""
     conn = _netfix_connection()
     conn.handle_request("@sOILP1")
     conn.handle_request("OILP1;42.0;0000")
@@ -325,6 +344,7 @@ def test_netfix_value_sentence(db, text):
 
 @pytest.mark.parametrize("text", NON_FINITE_TEXT)
 def test_netfix_w_aux_write(db, text):
+    """FIXGW-DB-009 | Netfix w aux write."""
     conn = _netfix_connection()
     conn.handle_request("@wOILP1.lowAlarm;" + text)
     assert database.read("OILP1.lowAlarm") == 25.0
@@ -336,6 +356,7 @@ def test_netfix_w_aux_write(db, text):
 # a hand-edited file can also hold the text.
 @pytest.mark.parametrize("saved", ["NaN", "Infinity", "-Infinity", '"-nan"', '"inf"'])
 def test_state_persist_restore(db, tmp_path, saved):
+    """FIXGW-DB-008 | State persist restore."""
     state_file = tmp_path / "persist_state.json"
     state_file.write_text('{"PITCHSET": %s}' % saved)
     database.write("PITCHSET", 2.5)
@@ -350,6 +371,7 @@ def test_state_persist_restore_of_an_aux(db, tmp_path):
     # be subscribed to, so no shipped config can persist one.  Its restore
     # still goes through the guarded write, shown here with the restore list
     # set directly.
+    """FIXGW-DB-009 | State persist restore of an aux."""
     pl = state_persist.Plugin("state_persist", {"state_file": str(tmp_path / "s.json"),
                                                 "keys": []}, {})
     pl.thread._to_restore = {"OILP1.lowAlarm": float("nan")}
@@ -360,6 +382,7 @@ def test_state_persist_restore_of_an_aux(db, tmp_path):
 
 @pytest.mark.parametrize("x", NON_FINITE)
 def test_plugin_db_write(db, x):
+    """FIXGW-DB-008 | Plugin db write."""
     p = plugin.PluginBase("test", {}, {})
     p.db_write("OILP1", 42.0)
     p.db_write("OILP1", x)
@@ -369,6 +392,7 @@ def test_plugin_db_write(db, x):
 
 
 def test_init_file_aux(db, tmp_path):
+    """FIXGW-DB-009 | Init file aux."""
     ini = tmp_path / "limits.ini"
     ini.write_text("OILP1.lowAlarm = nan\nOILP1.highAlarm = inf\n")
     database.load_init_file(str(ini))

@@ -313,6 +313,7 @@ def test_process_no_message_re_requests_ids_after_threshold(monkeypatch):
 
 
 def test_process_vfr_hud_writes_speed_and_vertical_speed_paths():
+    """FIXGW-MAV-006 | Process vfr hud writes speed and vertical speed paths."""
     parent = FakeParent()
     mav = make_mav(
         parent=parent,
@@ -365,6 +366,7 @@ def test_a_level_airframe_writes_anorm_as_plus_one_g():
 
 
 def test_process_sensor_attitude_gps_position_pressure_and_servo_messages(monkeypatch):
+    """FIXGW-MAV-006 | Process sensor attitude gps position pressure and servo messages."""
     parent = FakeParent()
     parent.values["BARO"] = (29.92126, False, False, False, False, False)
     monkeypatch.setattr(mav_module, "rot", lambda speed, roll: ("rot", speed, roll))
@@ -447,6 +449,7 @@ def _tas_writes(parent):
 
 
 def test_tas_is_true_airspeed_at_the_static_pressure():
+    """FIXGW-MAV-004 | Tas is true airspeed at the static pressure."""
     parent = FakeParent()
     mav = make_mav(
         parent=parent,
@@ -463,6 +466,7 @@ def test_tas_is_true_airspeed_at_the_static_pressure():
 
 
 def test_tas_equals_ias_at_sea_level_standard():
+    """FIXGW-MAV-004 | Tas equals ias at sea level standard."""
     parent = FakeParent()
     mav = make_mav(
         parent=parent,
@@ -480,6 +484,7 @@ def test_tas_equals_ias_at_sea_level_standard():
 def test_tas_without_a_pressure_uses_the_gps_altitude():
     # With the pressure stream off, the MSL height stands in for pressure
     # altitude: off by the day's pressure, a few hundred ft, about 1% of TAS.
+    """FIXGW-MAV-004 | Tas without a pressure uses the gps altitude."""
     parent = FakeParent()
     mav = make_mav(
         parent=parent,
@@ -496,6 +501,7 @@ def test_tas_without_a_pressure_uses_the_gps_altitude():
 
 
 def test_tas_prefers_the_static_pressure_to_the_gps_altitude():
+    """FIXGW-MAV-004 | Tas prefers the static pressure to the gps altitude."""
     parent = FakeParent()
     parent.values["BARO"] = (29.92126, False, False, False, False, False)
     mav = make_mav(
@@ -513,6 +519,7 @@ def test_tas_prefers_the_static_pressure_to_the_gps_altitude():
 
 
 def test_tas_is_not_written_before_an_altitude_is_known():
+    """FIXGW-MAV-004 | Tas is not written before an altitude is known."""
     parent = FakeParent()
     mav = make_mav(
         parent=parent,
@@ -528,6 +535,7 @@ def test_rot_is_the_turn_rate_for_the_bank_in_degrees():
     # pymavlink 2.4.42 rate_of_turn(speed, bank) takes m/s and degrees. Fed
     # the roll in radians it read about 57x low (SRC1, AER-6405). At 30 deg
     # and 100 kt the coordinated rate is g tan(bank) / V, about 6.3 deg/s.
+    """FIXGW-MAV-005 | Rot is the turn rate for the bank in degrees."""
     parent = FakeParent()
     tas_ms = 100 / 1.9438445
     bank = math.radians(30)
@@ -550,6 +558,7 @@ def test_rot_is_the_turn_rate_for_the_bank_in_degrees():
 def test_rot_uses_true_airspeed():
     # The coordinated rate is g tan(bank) / TAS; at 8000 ft, 100 kt
     # indicated is 112.8 kt true, so IAS read the rate 13% high (BRF44).
+    """FIXGW-MAV-005 | Rot uses true airspeed."""
     parent = FakeParent()
     tas_ms = _kt_to_ms(100 / math.sqrt(SIGMA_8000))
     bank = math.radians(30)
@@ -571,6 +580,7 @@ def test_rot_uses_true_airspeed():
 def test_head_averages_across_north_not_to_the_reciprocal():
     # HEAD is a running mean of up to 15 samples. An arithmetic mean of 359
     # and 1 is 180; on the circle it is 0 (SRC1, AER-6405).
+    """FIXGW-MAV-002 | Head averages across north not to the reciprocal."""
     parent = FakeParent()
     mav = make_mav(
         parent=parent,
@@ -592,6 +602,7 @@ def test_head_averages_across_north_not_to_the_reciprocal():
 
 def test_head_mean_stays_inside_the_key_range():
     # A mean a hair under 360 rounds to 360.0, which is north again: 0.0.
+    """FIXGW-MAV-002 | Head mean stays inside the key range."""
     parent = FakeParent()
     mav = make_mav(
         parent=parent,
@@ -614,7 +625,7 @@ def _heading(hdg_cdeg):
 
 
 def test_head_is_magnetic_the_true_heading_plus_magvar(database):
-    """ArduPilot's hdg is from true north and HEAD is magnetic: MAG = TRUE +
+    """FIXGW-MAV-002 | ArduPilot's hdg is from true north and HEAD is magnetic: MAG = TRUE +
     VAR, MAGVAR positive west. 36.5 deg true at 11.6 deg east variation, as
     on the X-Plane bench, is 24.9 deg magnetic; a west variation wraps past
     north."""
@@ -627,7 +638,7 @@ def test_head_is_magnetic_the_true_heading_plus_magvar(database):
 
 
 def test_head_is_not_written_before_magvar_is(database):
-    """A true heading on a magnetic key would show the variation as heading
+    """FIXGW-MAV-002 | A true heading on a magnetic key would show the variation as heading
     error, so without a MAGVAR there is no HEAD at all."""
     mav = make_mav(parent=DbParent(database), options=dict(DATA_OFF, ahrs=True))
     run(mav, _heading(9000))
@@ -636,7 +647,7 @@ def test_head_is_not_written_before_magvar_is(database):
 
 
 def test_head_is_bad_while_magvar_is_bad_or_failed(database):
-    """The variation's own flags qualify the magnetic heading; an old MAGVAR
+    """FIXGW-MAV-002 | The variation's own flags qualify the magnetic heading; an old MAGVAR
     is still the last position's variation and leaves HEAD good."""
     mag = database.get_raw_item("MAGVAR")
     head = database.get_raw_item("HEAD")
@@ -864,6 +875,7 @@ def test_connect_with_data_options_off_leaves_attitude_and_altitude_alone(
     # AER-6068: as the autopilot only, data options off, the plugin is not the
     # attitude or altitude source, and a connect must not blank another
     # source's values or become a second writer of its keys.
+    """FIXGW-MAV-001 | Connect with data options off leaves attitude and altitude alone."""
     for n, key in enumerate(INIT_KEYS, start=1):
         database.write(key, 10 * n + 0.5)
     before = {key: database.read(key) for key in INIT_KEYS}
@@ -883,6 +895,7 @@ def test_connect_with_ahrs_on_writes_nothing_until_a_real_message(
     # SRC3 (AER-6542): a zero written on connect is a wings-level, 0 ft
     # attitude that reads valid until the first real message. The values
     # from before the connect stay as they were and age old on their tol.
+    """FIXGW-MAV-001 | Connect with ahrs on writes nothing until a real message."""
     for key in INIT_KEYS:
         database.write(key, 12.5)
     before = {key: database.read(key) for key in INIT_KEYS}
@@ -975,6 +988,7 @@ def test_talt_follows_the_gps_switch_like_lat_and_long(database):
 
 
 def test_alt_is_indicated_from_pressure_and_baro_and_talt_is_msl(database):
+    """FIXGW-MAV-003 | Alt is indicated from pressure and baro and talt is msl."""
     mav = airdata_mav(database)
     # The calibration offset applies to ALT as it does to AIRPRESS.
     mav._pascal_offset = 100
@@ -1061,6 +1075,7 @@ def test_talt_goes_bad_without_a_3d_fix(database):
 def test_no_pressure_leaves_alt_unwritten(database):
     # The pressure option off, or on with no SCALED_PRESSURE yet: ALT is
     # left for its tol to age, never filled in with the GPS height.
+    """FIXGW-MAV-003 | No pressure leaves alt unwritten."""
     for options in (dict(DATA_OFF, ahrs=True, gps=True),
                     dict(DATA_OFF, ahrs=True, pressure=True, gps=True)):
         mav = airdata_mav(database, options)
@@ -1077,6 +1092,7 @@ def test_no_pressure_leaves_alt_unwritten(database):
 def test_alt_without_ahrs_is_another_sources(database):
     # As the autopilot only, data options off (AER-6068), the plugin does not own
     # ALT, even with pressure on.
+    """FIXGW-MAV-003 | Alt without ahrs is another sources."""
     mav = airdata_mav(database, dict(DATA_OFF, pressure=True))
     run(mav, pressure(ISA_5000_HPA))
     assert database.read("AIRPRESS")[0] == pytest.approx(84307.0)
@@ -1084,6 +1100,7 @@ def test_alt_without_ahrs_is_another_sources(database):
 
 
 def test_alt_is_bad_while_baro_is_unusable_or_alt_out_of_range(database):
+    """FIXGW-MAV-003 | Alt is bad while baro is unusable or alt out of range."""
     mav = airdata_mav(database)
     database.write("BARO", 20.0)  # in BARO's range, but no real setting
     run(mav, pressure(ISA_5000_HPA))

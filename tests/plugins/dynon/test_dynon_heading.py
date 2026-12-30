@@ -12,6 +12,7 @@ from .test_dynon import _build_msg
 
 
 def test_heading_goes_to_head_on_the_shipped_database(database):
+    """FIXGW-DYNON-003 | Heading goes to head on the shipped database."""
     plugin = Plugin("dynon-test", {"port": "/dev/null"}, {})
     plugin.log = MagicMock()
     yaw_before = database.read("YAW")[0]
