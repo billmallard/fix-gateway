@@ -26,10 +26,10 @@ provider owes:
 
 | Section | Owed when | Passes when |
 |---|---|---|
-| The declaration | always | `ILMON` is written, fresh, in the vocabulary's words only (`fixgw.inner_loop.MON`); a word withdrawn while engaged lets go within 1 s |
-| Command loss | always | `ILCMD` silent for 2 s lets go with "Commands stopped"; at attitude level `ILPCMD` and `ILRCMD` silent for 1 s too; `ILCMD` every 1.5 s, or a 0.6 s gap in the attitude command, does not |
-| The bounds | `BOUNDS` | 9.11 item 1: 100 ft past a `VS` limit, a rate 1,000 fpm off for 10 s, banked away for 5 s: each lets go with its reason ("Past selected altitude", "Rate far from target", "Turning away from target"); a level-off at the limit, a rate 800 fpm off, a turn toward the target and a 3 deg drift away do not |
-| The limits | `LIMITS` | 9.11 item 2: pitch held in -10 to +15 deg, bank at the target's limit plus 3 deg, the pitch command slewed at 0.2 g after a 1.5 deg lead, the vertical speed held within 300 fpm past 2,500 fpm down and 4,000 up, each against a command far past it, without a release; commands inside each flown as sent |
+| The declaration | always | `ILMON` is written, fresh, in the vocabulary's words only (`fixgw.inner_loop.MON`); a word withdrawn while engaged lets go within 1 s; no word is added after the suite's first read, which set what each section owes |
+| Command loss | always | `ILCMD` silent for 2 s lets go with "Commands stopped", within 0.3 s plus, behind a link, one 1 s heartbeat; at attitude level `ILPCMD` and `ILRCMD` silent for 1 s too; `ILCMD` every 1.5 s, or a 0.6 s gap in the attitude command, does not |
+| The bounds | `BOUNDS` | 9.11 item 1, each on both sides of its trip and in each direction: 100 ft past a descending or a climbing `VS` limit, or 200 ft from an `ALT` target, lets go within 20 ft of it; a rate 1,100 fpm too fast or too slow lets go 10 s after it is 1,000 fpm off, within 1 s; banked away on either side from an `HDG` or a `TRK` target, at the bank that turns 12 deg in 5 s, lets go within 3 s of the 5 s. Each says its reason ("Past selected altitude", "Rate far from target", "Turning away from target"). A level-off at either limit, a rate 900 fpm off either way, a bank away that turns 8 deg in 5 s, and a turn toward the target on either side do not |
+| The limits | `LIMITS` | 9.11 item 2: pitch held in -10 to +15 deg, bank at the target's limit plus 3 deg (either way, at a limit of 20 and of 15), the pitch command slewed at 0.2 g after a 1.5 deg lead (up and down), the vertical speed held within 300 fpm past 2,500 fpm down and 4,000 up, each against a command far past it, without a release; commands inside each flown as sent |
 | The air-data cross-check | `INERTIALV` | with its own static frozen in a 1,500 fpm descent it lets go, "Air data lost"; unfrozen, the same descent does not |
 | Its own attitude | `OWNATT` | with the display's `ROLL` 20 deg and `PITCH` 10 deg wrong while reading valid, it flies the attitude asked (or completes a turn, at target level) and `ILAROLL`/`ILAPITCH` agree with the airplane |
 | Its own air data | `OWNADC` | with the display's `ALT` 300 ft and `VS` 500 fpm wrong while reading valid, it still lets go 100 ft past a `VS` limit (attitude level) or holds the airplane's altitude within 100 ft for 40 s (target level) |
@@ -80,7 +80,10 @@ is untestable there:
 
 The bus writes the display's sensors from the airplane, as the display's own
 would, by a writer that is not your provider. The suite judges the airplane
-by them, less the bias it planted. Your provider must not write them.
+by them, less the bias it planted. Your provider must not write them. A bus
+that writes a sensor only as its link reports it (SITL's) lags a change of
+the bias: the suite judges no sample within 1 s of one, and removes a bias at
+the end of the case that planted it.
 
 Three rigs ship, each a working example (`tests/conformance_rigs.py`): the
 stand-in, X-Plane's provider on a model of X-Plane, and the box behind its
@@ -115,7 +118,15 @@ starts it and writes the display's sensors.
 provider, and on providers planted to declare what they lack (no bounds, no
 vertical-speed limit, an attitude loop closed on the display's `ROLL`, no
 air-data check, no release on command loss, an unknown word, a word no rig can
-show, a word withdrawn while engaged), each of which must fail. Write your own
+show, a word withdrawn while engaged), each of which must fail. Fourteen more,
+QA's, are each wrong beside a trip (a rate trip at 1,150 fpm, a 12.5 s rate
+timer, an altitude trip 140 ft past), on one side of a bound or limit only
+(the altitude bound on a descent only, the rate bound only when too fast, the
+lateral bound on `HDG` only, a sign error that calls any left bank away, the
+bank clipped on the right only, the pitch slewed nose-up only), or otherwise
+off what the first cases set (a turn away judged past 20 deg of bank, or once
+grown 14 deg; a bank capped at 23 deg whatever the limit; the rate's reason
+past a climbing limit; a word added between engagements). Write your own
 provider's planted failure the same way: a suite that passes everything has
 shown nothing.
 
