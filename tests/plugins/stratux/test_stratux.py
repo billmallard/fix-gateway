@@ -208,6 +208,7 @@ def _make_thread():
     thread.ownship = None
     parent.db_write = lambda key, val: database.write(key, val)
     parent.db_read = database.read
+    parent.db_get_item = database.get_raw_item
     return thread
 
 
@@ -385,6 +386,15 @@ class TestStratuxAhrs(unittest.TestCase):
         self._dispatch(_build_ahrs(alt_offset=6500))
         self.assertEqual(database.read("ALT")[2:5], (False, False, False))
 
+    def test_alt_keeps_its_annunciate_bit(self):
+        # An ALT alert set by another plugin must not flicker off with each
+        # AHRS message.
+        """FIXGW-STRATUX-005 | Alt keeps its annunciate bit."""
+        database.get_raw_item("ALT").annunciate = True
+        for _ in range(3):
+            self._dispatch(_build_ahrs(alt_offset=6500))
+            self.assertTrue(database.read("ALT")[1])
+
     def test_no_baro_key_flags_alt_bad(self):
         """FIXGW-STRATUX-005 | No baro key flags alt bad."""
         database.init(io.StringIO(DB_CONFIG.replace("- key: BARO", "- key: XBARO")))
@@ -517,6 +527,7 @@ def _run_packets(monkeypatch, config, packets):
     parent.status = {}
     parent.db_write = lambda key, value: database.write(key, value)
     parent.db_read = database.read
+    parent.db_get_item = database.get_raw_item
     monkeypatch.setattr(stratux.socket, "socket", lambda *_args: fake_socket)
     thread = MainThread(parent)
     original_recvfrom = fake_socket.recvfrom

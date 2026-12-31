@@ -206,7 +206,9 @@ class MainThread(threading.Thread):
         except KeyError:
             baro = None
         alt, bad = airdata.altitude_at_baro(altitude, eis_baro, baro)
-        self.parent.db_write("ALT", (alt, False, bad, False))
+        # set() leaves ALT's annunciate bit alone; a 4-tuple write would
+        # clear it on every frame.
+        self.parent.db_get_item("ALT").set(alt, bad=bad, fail=False)
 
     def stop(self):
         self.getout = True

@@ -21,6 +21,18 @@ class FakeLog:
     pass
 
 
+class FakeItem:
+    """A database item whose set() is recorded as the write tuple it
+    stands for, (value, annunciate, bad, fail); annunciate is left alone,
+    so it is recorded False."""
+
+    def __init__(self, parent, key):
+        self.parent, self.key = parent, key
+
+    def set(self, value, old=None, bad=None, fail=None):
+        self.parent.db_write(self.key, (value, False, bool(bad), bool(fail)))
+
+
 class FakeParent:
     def __init__(self, model):
         self.config = {"port": "/dev/eis", "model": model}
@@ -29,6 +41,9 @@ class FakeParent:
 
     def db_write(self, key, value):
         self.writes.append((key, value))
+
+    def db_get_item(self, key):
+        return FakeItem(self, key)
 
     def db_read(self, key):
         # BARO as the database reads it: the last value written, with its
