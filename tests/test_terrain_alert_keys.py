@@ -4,7 +4,9 @@
 # The `database` fixture loads the shipped database.yaml, so every test here
 # reads the keys as the default configuration defines them. No key has a
 # writer yet: each register row names the row that adds it (TERR4, TERR5,
-# TERR9). doc/terrain_alert_keys.md is the contract in prose; a test keeps
+# TERR9). Architecture's review (AER-9591) changed the brief's block, and
+# MAOS-DESIGN#79 records it: no TERRDSNK, TERRSTAT 0x400, TERRINH one writer.
+# doc/terrain_alert_keys.md is the contract in prose; a test keeps
 # its table and the yaml in step.
 import os
 import re
@@ -23,10 +25,9 @@ import check_key_writers as ckw  # noqa: E402
 PLUGIN = "terrain_alert plugin"
 # key: (type, min, max, units, initial, tol, writer, the rows that add it)
 CONTRACT = {
-    "TERRSTAT": ("int", 0, 1023, "", 0, 3000, PLUGIN, ["TERR4"]),
+    "TERRSTAT": ("int", 0, 2047, "", 0, 3000, PLUGIN, ["TERR4"]),
     "TERRFLTA": ("int", 0, 2, "", 0, 3000, PLUGIN, ["TERR4"]),
     "TERRSINK": ("int", 0, 2, "", 0, 3000, PLUGIN, ["TERR4"]),
-    "TERRDSNK": ("int", 0, 1, "", 0, 3000, PLUGIN, ["TERR5"]),
     "TERRPDA": ("int", 0, 1, "", 0, 3000, PLUGIN, ["TERR5"]),
     "TERRVOICE": ("int", 0, 9999, "", 0, 3000, PLUGIN, ["TERR4"]),
     "TERRCALL": ("int", 0, 9999, "", 0, 3000, PLUGIN, ["TERR5"]),
@@ -34,16 +35,16 @@ CONTRACT = {
     "TERRPHASE": ("int", 0, 3, "", 0, 3000, PLUGIN, ["TERR4"]),
     "TERRBRG": ("float", 0.0, 359.9, "deg", 0.0, 3000, PLUGIN, ["TERR4"]),
     "TERRDIS": ("float", 0.0, 999.9, "nM", 0.0, 3000, PLUGIN, ["TERR4"]),
-    # The pilot settings: the panel writes them, as CASACK; the plugin
-    # also clears TERRINH at every start (brief section 2.5).
-    "TERRINH": ("bool", None, None, "", False, 0, "panel", ["TERR9", "TERR4"]),
+    # The pilot settings: the panel writes them, as CASACK (one writer
+    # class, frozen decision (a)).
+    "TERRINH": ("bool", None, None, "", False, 0, "panel", ["TERR9"]),
     "TERRCALLSET": ("int", 0, 9999, "ft", 500, 0, "panel", ["TERR9"]),
 }
 
 # The block's TERRSTAT bits, in order (brief section 3).
 STAT_BITS = ["NO POSITION", "NO HEIGHT", "POOR ACCURACY", "NO VS",
              "NO TERRAIN", "NO AIRPORTS", "NO OBSTACLES", "INHIBITED",
-             "ON GROUND", "TEST"]
+             "ON GROUND", "TEST", "NEAR RUNWAY"]
 
 
 def yaml_items():
@@ -91,7 +92,7 @@ def test_keys_load_with_their_type_range_units_and_default(database):
 # top level is clamped by the database, so a reader never sees a level the
 # block lacks.
 def test_a_level_past_the_top_is_clamped(database):
-    for key in ("TERRFLTA", "TERRSINK", "TERRDSNK", "TERRPDA", "TERRPHASE"):
+    for key in ("TERRFLTA", "TERRSINK", "TERRPDA", "TERRPHASE"):
         top = CONTRACT[key][2]
         database.write(key, top + 1)
         assert database.read(key)[0] == top, key
@@ -104,6 +105,24 @@ def test_terrstat_names_every_bit_in_order(database):
     for n, name in enumerate(STAT_BITS):
         assert "0x%02X %s" % (1 << n, name) in desc, name
     assert 1 << len(STAT_BITS) == CONTRACT["TERRSTAT"][2] + 1
+
+
+# Frozen decision (g): Mode 3 waits for an envelope (D8), so TERRDSNK is
+# not minted.
+def test_mode_3_is_not_minted(database):
+    assert "TERRDSNK" not in database.listkeys()
+
+
+# Frozen decision (a): TERRINH is clear at every start because it starts
+# false and nothing persists it, so no shipped persister may list it.
+def test_no_shipped_persister_lists_terrinh():
+    conn = Path("src/fixgw/config/connections")
+    keys = yaml.safe_load((conn / "state_persist.yaml").read_text())[
+        "state_persist"]["keys"]
+    assert "MAPGLIDE" in keys and "TERRINH" not in keys
+    for f in sorted(conn.rglob("*")):
+        if f.is_file():
+            assert "TERRINH" not in f.read_text(errors="replace"), f
 
 
 # Frozen decision (f): no threshold, so no key carries an aux.
@@ -120,8 +139,8 @@ def test_every_key_is_registered_with_the_rows_that_add_its_writer():
         assert not any(e.get(f) for f in ckw.REGISTER_LISTS), key
         note = e["no_writer"]
         assert note.startswith(spec[7][0] + " "), key
-        for row in spec[7][1:]:
-            assert " %s " % row in note, key
+    # The plugin never writes TERRINH (frozen decision (a)).
+    assert "TERR4" not in reg["TERRINH"]["no_writer"]
     extra = {k for k in reg if k.startswith("TERR")} - set(CONTRACT)
     assert not extra
 

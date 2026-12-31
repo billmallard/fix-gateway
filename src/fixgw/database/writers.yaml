@@ -3398,9 +3398,8 @@ TERRCALL: {units: '', no_writer: 'TERR5 (fix-gateway#886, the terrain_alert plug
 TERRCALLSEQ: {units: '', no_writer: 'TERR5 (fix-gateway#886, the terrain_alert plugin) writes it; TERR2 mints the key ahead of its writer (roadmap 9.1 "Terrain alerting")'}
 TERRCALLSET: {units: ft, no_writer: 'TERR9 (the pyEfis callout setting, a pilot setting) writes it; TERR2 mints the key ahead of its writer (roadmap 9.1 "Terrain alerting")'}
 TERRDIS: {units: nM, no_writer: 'TERR4 (fix-gateway#885, the terrain_alert plugin) writes it; TERR2 mints the key ahead of its writer (roadmap 9.1 "Terrain alerting")'}
-TERRDSNK: {units: '', no_writer: 'TERR5 (fix-gateway#886) writes it only once D8 gives Mode 3 an envelope, which no public source has (pyEfis docs/terrain_alerting.md D8); TERR2 mints the key ahead of its writer (roadmap 9.1 "Terrain alerting")'}
 TERRFLTA: {units: '', no_writer: 'TERR4 (fix-gateway#885, the terrain_alert plugin) writes it; TERR2 mints the key ahead of its writer (roadmap 9.1 "Terrain alerting")'}
-TERRINH: {units: '', no_writer: 'TERR9 (the pyEfis guarded inhibit, a pilot setting on the CASACK pattern) and TERR4 (the plugin clears it at every start) write it; TERR2 mints the key ahead of its writer (roadmap 9.1 "Terrain alerting")'}
+TERRINH: {units: '', no_writer: 'TERR9 (the pyEfis guarded inhibit, a pilot setting on the CASACK pattern) writes it; the plugin never does, and no persister lists it (roadmap 9.1 frozen decision (a)); TERR2 mints the key ahead of its writer (roadmap 9.1 "Terrain alerting")'}
 TERRPDA: {units: '', no_writer: 'TERR5 (fix-gateway#886, the terrain_alert plugin) writes it; TERR2 mints the key ahead of its writer (roadmap 9.1 "Terrain alerting")'}
 TERRPHASE: {units: '', no_writer: 'TERR4 (fix-gateway#885, the terrain_alert plugin) writes it; TERR2 mints the key ahead of its writer (roadmap 9.1 "Terrain alerting")'}
 TERRSINK: {units: '', no_writer: 'TERR4 (fix-gateway#885, the terrain_alert plugin) writes it; TERR2 mints the key ahead of its writer (roadmap 9.1 "Terrain alerting")'}

@@ -3,7 +3,11 @@
 Spec: pyEfis `docs/terrain_alerting.md` (TAWS1, AER-8686), section 3, the
 proposed roadmap section 9.1 block "Terrain alerting". The TAWS2 spike
 (fix-gateway#876, `doc/terrain_alert_spike.md`) left the block unchanged.
-Bill approved D1 to D13 as TAWS2 recommended (AER-9545, 2026-12-31). Backlog
+Bill approved D1 to D13 as TAWS2 recommended (AER-9545, 2026-12-31).
+Architecture's review (AER-9591) changed three things, and MAOS-DESIGN#79 is
+the block as proposed for Bill's ratification: `TERRDSNK` (Mode 3) is left out
+until D8 gives it an envelope, `TERRSTAT` gains `0x400` NEAR RUNWAY, and
+`TERRINH` has one writer, the panel. Backlog
 item TERR2 (fix-gateway#883, AER-9583), capability CAP-405, epic pyEfis#1185.
 "Brief section N" below is a section of `docs/terrain_alerting.md`.
 
@@ -26,13 +30,18 @@ backlog row adds it:
 
 | Row | Repo | Adds the writer of |
 |---|---|---|
-| TERR4 | fix-gateway (#885) | The `terrain_alert` plugin: `TERRSTAT`, `TERRFLTA`, `TERRSINK`, `TERRVOICE`, `TERRPHASE`, `TERRBRG`, `TERRDIS`, and the clear of `TERRINH` at every start |
-| TERR5 | fix-gateway (#886) | The same plugin: `TERRPDA`, `TERRCALL`, `TERRCALLSEQ`, and `TERRDSNK` only if D8 gives Mode 3 an envelope |
+| TERR4 | fix-gateway (#885) | The `terrain_alert` plugin: `TERRSTAT`, `TERRFLTA`, `TERRSINK`, `TERRVOICE`, `TERRPHASE`, `TERRBRG`, `TERRDIS` |
+| TERR5 | fix-gateway (#886) | The same plugin: `TERRPDA`, `TERRCALL`, `TERRCALLSEQ` |
 | TERR9 | pyEfis | `TERRINH` (the guarded inhibit) and `TERRCALLSET` (the callout setting), pilot settings on the `CASACK` pattern |
 
 TERR8 (pyEfis, the phrase player) reads `TERRVOICE`, `TERRCALL` and
 `TERRCALLSEQ` and writes no key. TERR7 (fix-gateway, the CAS catalogue
 entries) reads the level keys and `TERRSTAT` and writes none.
+
+The plugin never writes `TERRINH`. It is clear at every gateway start
+because the database starts it `false` and nothing persists it: no
+`state_persist` list may name it (frozen decision (a)). TERR9 must keep the
+panel from writing it back on a reconnect.
 
 The plugin ships off (D13) until TERR5 and TERR11's flight evidence are in,
 so on a stock install every key reads its initial value and the computed
@@ -43,10 +52,9 @@ the gateway computed.
 
 | Key | Type | Units | Range | Initial | tol (ms) | Writer | Meaning |
 |---|---|---|---|---|---|---|---|
-| `TERRSTAT` | int | - | 0 to 1023 | 0 | 3000 | terrain_alert plugin (TERR4) | Status bitfield: `0x01` NO POSITION (`LAT`, `LONG`, `TRACK` or `GS` not fresh), `0x02` NO HEIGHT (`TALT` not fresh), `0x04` POOR ACCURACY (`GPS_ACCURACY_HORIZ` above the limit), `0x08` NO VS (Mode 1 only), `0x10` NO TERRAIN (unknown terrain in the search area), `0x20` NO AIRPORTS, `0x40` NO OBSTACLES, `0x80` INHIBITED (`TERRINH` set), `0x100` ON GROUND (not yet airborne this run), `0x200` TEST. Rewritten every tick. Brief section 2.3 says which bit makes which function unavailable. |
+| `TERRSTAT` | int | - | 0 to 2047 | 0 | 3000 | terrain_alert plugin (TERR4) | Status bitfield: `0x01` NO POSITION (`LAT`, `LONG`, `TRACK` or `GS` not fresh), `0x02` NO HEIGHT (`TALT` not fresh), `0x04` POOR ACCURACY (`GPS_ACCURACY_HORIZ` above the limit), `0x08` NO VS (Mode 1 only), `0x10` NO TERRAIN (unknown terrain in the search area), `0x20` NO AIRPORTS, `0x40` NO OBSTACLES, `0x80` INHIBITED (`TERRINH` set), `0x100` ON GROUND (not yet airborne this run), `0x200` TEST, `0x400` NEAR RUNWAY (FLTA off within the near-runway distance of a usable threshold in the takeoff or landing phase, D6). Rewritten every tick. Brief section 2.3 says which bit makes which function unavailable. |
 | `TERRFLTA` | int | - | 0 to 2 | 0 | 3000 | terrain_alert plugin (TERR4) | Forward-looking terrain alert (and obstacle, by D9): 0 none, 1 caution, 2 warning. |
-| `TERRSINK` | int | - | 0 to 2 | 0 | 3000 | terrain_alert plugin (TERR4) | Excessive descent rate (Mode 1): 0 none, 1 "Sink Rate", 2 "Pull-Up". |
-| `TERRDSNK` | int | - | 0 to 1 | 0 | 3000 | terrain_alert plugin (TERR5) | Altitude loss after takeoff (Mode 3): 0 none, 1 "Don't Sink". Left out by D8 until an envelope exists, so it may never be written. |
+| `TERRSINK` | int | - | 0 to 2 | 0 | 3000 | terrain_alert plugin (TERR4) | Excessive descent rate (Mode 1): 0 none, 1 "Sink Rate", 2 "Pull-Up". Written only once D5 gives Mode 1 a source. |
 | `TERRPDA` | int | - | 0 to 1 | 0 | 3000 | terrain_alert plugin (TERR5) | Premature descent: 0 none, 1 "Too Low". |
 | `TERRVOICE` | int | - | 0 to 9999 | 0 | 3000 | terrain_alert plugin (TERR4) | The phrase id that should be sounding now, 0 none, already resolved by the internal priority (brief section 2.4). |
 | `TERRCALL` | int | - | 0 to 9999 | 0 | 3000 | terrain_alert plugin (TERR5) | The last callout's phrase id (for example 500). |
@@ -54,7 +62,7 @@ the gateway computed.
 | `TERRPHASE` | int | - | 0 to 3 | 0 | 3000 | terrain_alert plugin (TERR4) | Phase of flight: 0 unknown, 1 takeoff, 2 cruise, 3 landing. |
 | `TERRBRG` | float | deg | 0.0 to 359.9 | 0.0 | 3000 | terrain_alert plugin (TERR4) | **True** bearing to the cell behind the highest `TERRFLTA` alert, for the display to mark it (D11). `fail` when there is none. |
 | `TERRDIS` | float | nM | 0.0 to 999.9 | 0.0 | 3000 | terrain_alert plugin (TERR4) | Distance to that cell. `fail` when there is none. |
-| `TERRINH` | bool | - | - | false | 0 | panel (TERR9) | Pilot inhibit of the FLTA and PDA alerts (and obstacle alerts, if any). Not Mode 1, Mode 3 or the callout. Cleared by the plugin at every gateway start. |
+| `TERRINH` | bool | - | - | false | 0 | panel (TERR9) | Pilot inhibit of the FLTA and PDA alerts (and obstacle alerts, if any). Not Mode 1 or the callout. Clear at every gateway start: it starts `false` and nothing persists it. |
 | `TERRCALLSET` | int | ft | 0 to 9999 | 500 | 0 | panel (TERR9) | Callout height above the threshold (landing phase) or terrain (otherwise); 0 = off. |
 
 ## Choices this row made
@@ -70,11 +78,11 @@ any of them:
   and a CAS entry on `TERRSTAT` invalid raises `TERR FAIL`. The two pilot
   settings carry 0, as `CASACK` and the map toggles do: a setting does not
   age.
-- **Ranges.** `TERRSTAT` 0 to 1023, the ten bits the block defines. Each
+- **Ranges.** `TERRSTAT` 0 to 2047, the eleven bits the block defines. Each
   level key's maximum is its highest level, so a writer bug that writes a
   level the block lacks is clamped to the range, not passed on. Phrase ids
-  0 to 9999: the id table is TERR4's and TERR8's (D4), and a callout id
-  names its height. `TERRCALLSEQ` has `CASSEQ`'s range. Distance 0.0 to
+  0 to 9999: the ids are the table below, and a callout id names its
+  height. `TERRCALLSEQ` has `CASSEQ`'s range. Distance 0.0 to
   999.9 nM, as the glide keys use. Callout height 0 to 9999 ft: the
   selections offered are TERR9's.
 - **Initial values** are zero, `false` and 500. The computed ones mean
@@ -87,19 +95,40 @@ any of them:
   writer's row, TERR9, as `MAPGLIDE`'s was GLIDE5's. `TERRINH` is never
   persisted.
 
+## Phrase ids
+
+This is the one table of the phrase ids `TERRVOICE` and `TERRCALL` carry
+(frozen decision (g)). TERR4, the first row that writes them, fills it with
+D4's phrases. The engine and the pyEfis phrase player (TERR8) both cite this
+table, and neither keeps its own copy.
+
+| Id | Phrase | Written by |
+|---|---|---|
+| 0 | none | - |
+
+No other id is defined yet.
+
 ## Frozen decisions
 
-From the proposed block, to be ratified with it:
+From the proposed block (MAOS-DESIGN#79), to be ratified with it:
 
 - (a) Every computed key has exactly one writer, the `terrain_alert` plugin.
-  The two pilot settings are written by displays, as `CASACK` is.
+  The two pilot settings have one writer class, the panel, as `CASACK` has.
+  The plugin never writes `TERRINH`. Its clear at every start is the key's
+  initial value, and no persister may list it.
 - (b) Height is `TALT`, never `ALT`.
 - (c) An alert is never computed from a stale input. An unavailable function
   sets its `TERRSTAT` bit, and its level key reads 0 with `TERRSTAT` saying
-  why.
+  why. A function that is silent by design (inhibited, on the ground, near
+  the runway) also reads 0 with its `TERRSTAT` bit set, so a level of 0 with
+  no bit set always means "computed, and clear".
 - (d) Level keys, not a bitfield, because CAS compares values and has no bit
   test.
 - (e) The callout is an event with a sequence, like `CASSEQ`: the aural host
   plays each `TERRCALLSEQ` once.
 - (f) No threshold, phrase text or colour belongs to this block. They are
   configuration and decisions.
+- (g) The phrase ids of `TERRVOICE` and `TERRCALL` have one table, the one
+  above, filled by the first row that writes them (TERR4). A key for a
+  function no row builds is not minted: Mode 3 (`TERRDSNK`) waits for an
+  envelope (D8), and adding it then is a new key, not a change.
