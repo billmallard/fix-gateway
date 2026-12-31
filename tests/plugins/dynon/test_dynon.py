@@ -252,6 +252,18 @@ class TestDynonParser(unittest.TestCase):
 
         self.assertEqual(len(self.thread._vario_values), 128)
 
+    def test_vario_average_starts_again_after_vs_went_old(self):
+        """FIXGW-DYNON-004 | Vario average starts again after vs went old."""
+        for _ in range(3):  # a 1200 fpm climb
+            self.thread._parse(_build_msg(rot_vs_10=200, status_hex="000001"))
+        database.get_raw_item("VS").timestamp -= 3.0  # past its 2000 ms tol
+        self.assertTrue(database.read("VS")[2])
+
+        # Level after the outage: not 900, the climb averaged in.
+        self.thread._parse(_build_msg(rot_vs_10=0, status_hex="000001"))
+        self.assertEqual(_db("VS"), 0)
+        self.assertFalse(database.read("VS")[2])
+
     def test_run_reads_serial_data_until_newline(self):
         class FakeSerial:
             def __init__(self, owner):
