@@ -1,0 +1,120 @@
+params: {"caution_s": 60.0, "warning_s": 40.0, "v_caution_s": 12.0, "v_warning_s": 5.0, "half_width0_nm": 0.05, "half_width_slope": 0.05, "half_width_max_nm": 0.5, "turn_paths": "arc+straight", "max_turn_rate_dps": 8.0, "turn_window_s": 1.0, "ds_nm": 0.015, "dw_nm": 0.015, "level_vs_fpm": 200.0, "climb_credit": true, "climb_credit_s": Infinity, "rtc": {"cruise": [250.0, 200.0], "takeoff": [100.0, 100.0], "landing": [150.0, 100.0]}, "traffic_area_nm": 5.0, "terminal_height_ft": 1000.0, "rtc_where": "point", "rtc_taper_nm": 0.0, "inhibit_nm": 1.0, "inhibit_phases": ["landing", "takeoff"], "runway_clip_nm": 0.0, "runway_clip_len_nm": 0.0, "sampling": "postmax", "min_gs_kt": 30.0}
+A    500 fpm, 100 kt                              PASS  {'warn_hat': 239.6, 'first_alert_hat': 297.9, 'recovered_ft': 214.5, 'margin_e': 13.6, 'margin_f': 252.1, 'margin_recovery': 14.5}
+A    500 fpm, 150 kt                              PASS  {'warn_hat': 239.6, 'first_alert_hat': 297.9, 'recovered_ft': 214.5, 'margin_e': 13.6, 'margin_f': 252.1, 'margin_recovery': 14.5}
+A    500 fpm, 200 kt                              PASS  {'warn_hat': 239.6, 'first_alert_hat': 297.9, 'recovered_ft': 214.5, 'margin_e': 13.6, 'margin_f': 252.1, 'margin_recovery': 14.5}
+A    1000 fpm, 100 kt                             PASS  {'warn_hat': 283.3, 'first_alert_hat': 400.0, 'recovered_ft': 231.0, 'margin_e': 29.3, 'margin_f': 200.0, 'margin_recovery': 31.0}
+A    1000 fpm, 150 kt                             PASS  {'warn_hat': 283.3, 'first_alert_hat': 400.0, 'recovered_ft': 231.0, 'margin_e': 29.3, 'margin_f': 200.0, 'margin_recovery': 31.0}
+A    1000 fpm, 200 kt                             PASS  {'warn_hat': 283.3, 'first_alert_hat': 400.0, 'recovered_ft': 231.0, 'margin_e': 29.3, 'margin_f': 200.0, 'margin_recovery': 31.0}
+A    2000 fpm, 100 kt                             PASS  {'warn_hat': 358.3, 'first_alert_hat': 591.7, 'recovered_ft': 244.9, 'margin_e': 41.3, 'margin_f': 208.3, 'margin_recovery': 44.9}
+A    2000 fpm, 150 kt                             PASS  {'warn_hat': 358.3, 'first_alert_hat': 591.7, 'recovered_ft': 245.0, 'margin_e': 41.3, 'margin_f': 208.3, 'margin_recovery': 45.0}
+A    2000 fpm, 200 kt                             PASS  {'warn_hat': 358.3, 'first_alert_hat': 591.7, 'recovered_ft': 245.1, 'margin_e': 41.3, 'margin_f': 208.3, 'margin_recovery': 45.1}
+B    100 kt 5340 ft no alert                      PASS  {'first_alert_s_before_cell': None, 'first_warning_s_before_cell': None, 'level_seen': 0, 'phase': None}
+B    100 kt 5290 ft no alert                      PASS  {'first_alert_s_before_cell': None, 'first_warning_s_before_cell': None, 'level_seen': 0, 'phase': None}
+B    100 kt 5240 ft must alert                    PASS  {'first_alert_s_before_cell': 59.7, 'first_warning_s_before_cell': 39.5, 'level_seen': 2, 'phase': 'cruise'}
+B    100 kt 5190 ft must alert                    PASS  {'first_alert_s_before_cell': 59.7, 'first_warning_s_before_cell': 39.5, 'level_seen': 2, 'phase': 'cruise'}
+B    150 kt 5340 ft no alert                      PASS  {'first_alert_s_before_cell': None, 'first_warning_s_before_cell': None, 'level_seen': 0, 'phase': None}
+B    150 kt 5290 ft no alert                      PASS  {'first_alert_s_before_cell': None, 'first_warning_s_before_cell': None, 'level_seen': 0, 'phase': None}
+B    150 kt 5240 ft must alert                    PASS  {'first_alert_s_before_cell': 59.7, 'first_warning_s_before_cell': 39.7, 'level_seen': 2, 'phase': 'cruise'}
+B    150 kt 5190 ft must alert                    PASS  {'first_alert_s_before_cell': 59.7, 'first_warning_s_before_cell': 39.7, 'level_seen': 2, 'phase': 'cruise'}
+B    200 kt 5340 ft no alert                      PASS  {'first_alert_s_before_cell': None, 'first_warning_s_before_cell': None, 'level_seen': 0, 'phase': None}
+B    200 kt 5290 ft no alert                      PASS  {'first_alert_s_before_cell': None, 'first_warning_s_before_cell': None, 'level_seen': 0, 'phase': None}
+B    200 kt 5240 ft must alert                    PASS  {'first_alert_s_before_cell': 60.0, 'first_warning_s_before_cell': 39.7, 'level_seen': 2, 'phase': 'cruise'}
+B    200 kt 5190 ft must alert                    PASS  {'first_alert_s_before_cell': 60.0, 'first_warning_s_before_cell': 39.7, 'level_seen': 2, 'phase': 'cruise'}
+E    500 fpm, 90 kt                               PASS  {'warn_hat': 139.6, 'first_alert_hat': 197.9, 'warn_rwy_nm': 3.52, 'phase': 'landing', 'recovered_ft': 131.2, 'margin_e': 30.6, 'margin_f': 102.1, 'margin_recovery': 31.2}
+E    500 fpm, 120 kt                              PASS  {'warn_hat': 139.6, 'first_alert_hat': 197.9, 'warn_rwy_nm': 3.06, 'phase': 'landing', 'recovered_ft': 131.2, 'margin_e': 30.6, 'margin_f': 102.1, 'margin_recovery': 31.2}
+E    500 fpm, 150 kt                              PASS  {'warn_hat': 139.6, 'first_alert_hat': 197.9, 'warn_rwy_nm': 2.6, 'phase': 'landing', 'recovered_ft': 131.2, 'margin_e': 30.6, 'margin_f': 102.1, 'margin_recovery': 31.2}
+E    750 fpm, 90 kt                               PASS  {'warn_hat': 162.5, 'first_alert_hat': 250.0, 'warn_rwy_nm': 4.03, 'phase': 'landing', 'recovered_ft': 148.9, 'margin_e': 48.5, 'margin_f': 75.0, 'margin_recovery': 48.9}
+E    750 fpm, 120 kt                              PASS  {'warn_hat': 162.5, 'first_alert_hat': 250.0, 'warn_rwy_nm': 3.73, 'phase': 'landing', 'recovered_ft': 148.9, 'margin_e': 48.5, 'margin_f': 75.0, 'margin_recovery': 48.9}
+E    750 fpm, 150 kt                              PASS  {'warn_hat': 162.5, 'first_alert_hat': 250.0, 'warn_rwy_nm': 3.44, 'phase': 'landing', 'recovered_ft': 148.9, 'margin_e': 48.5, 'margin_f': 75.0, 'margin_recovery': 48.9}
+E    1000 fpm, 90 kt                              PASS  {'warn_hat': 183.3, 'first_alert_hat': 300.0, 'warn_rwy_nm': 4.28, 'phase': 'landing', 'recovered_ft': 164.4, 'margin_e': 62.3, 'margin_f': 50.0, 'margin_recovery': 64.4}
+E    1000 fpm, 120 kt                             PASS  {'warn_hat': 183.3, 'first_alert_hat': 300.0, 'warn_rwy_nm': 4.07, 'phase': 'landing', 'recovered_ft': 164.4, 'margin_e': 62.3, 'margin_f': 50.0, 'margin_recovery': 64.4}
+E    1000 fpm, 150 kt                             PASS  {'warn_hat': 183.3, 'first_alert_hat': 300.0, 'warn_rwy_nm': 3.86, 'phase': 'landing', 'recovered_ft': 164.4, 'margin_e': 62.3, 'margin_f': 50.0, 'margin_recovery': 64.4}
+F    120 kt 650 ft no alert                       PASS  {'first_alert_s_before_cell': None, 'first_warning_s_before_cell': None, 'level_seen': 0, 'phase': None}
+F    140 kt 650 ft no alert                       PASS  {'first_alert_s_before_cell': None, 'first_warning_s_before_cell': None, 'level_seen': 0, 'phase': None}
+F    160 kt 650 ft no alert                       PASS  {'first_alert_s_before_cell': None, 'first_warning_s_before_cell': None, 'level_seen': 0, 'phase': None}
+F    120 kt 600 ft may alert                      PASS  {'first_alert_s_before_cell': None, 'first_warning_s_before_cell': None, 'level_seen': 0, 'phase': None}
+F    140 kt 600 ft may alert                      PASS  {'first_alert_s_before_cell': None, 'first_warning_s_before_cell': None, 'level_seen': 0, 'phase': None}
+F    160 kt 600 ft may alert                      PASS  {'first_alert_s_before_cell': None, 'first_warning_s_before_cell': None, 'level_seen': 0, 'phase': None}
+F    100 kt 550 ft must alert                     PASS  {'first_alert_s_before_cell': 59.7, 'first_warning_s_before_cell': 39.5, 'level_seen': 2, 'phase': 'landing'}
+F    120 kt 550 ft must alert                     PASS  {'first_alert_s_before_cell': 59.8, 'first_warning_s_before_cell': 39.8, 'level_seen': 2, 'phase': 'landing'}
+F    140 kt 550 ft must alert                     PASS  {'first_alert_s_before_cell': 60.0, 'first_warning_s_before_cell': 40.0, 'level_seen': 2, 'phase': 'landing'}
+F    160 kt 550 ft must alert                     PASS  {'first_alert_s_before_cell': 59.8, 'first_warning_s_before_cell': 39.8, 'level_seen': 2, 'phase': 'cruise'}
+G    200 kt, 10000 ft cell 30 nm, 9000 ft         PASS  {'alert_s_before_cell': 39.7, 'phase': 'cruise', 'cell_clearance_ft': 352.1, 'margin': 352.1}
+G    250 kt, 10000 ft cell 30 nm, 9000 ft         PASS  {'alert_s_before_cell': 39.8, 'phase': 'cruise', 'cell_clearance_ft': 695.1, 'margin': 695.1}
+G    150 kt, 2000 ft cell 10 nm, 1500 ft          PASS  {'alert_s_before_cell': 39.7, 'phase': 'cruise', 'cell_clearance_ft': 517.7, 'margin': 517.7}
+G    200 kt, 2000 ft cell 10 nm, 1500 ft          PASS  {'alert_s_before_cell': 39.7, 'phase': 'cruise', 'cell_clearance_ft': 852.1, 'margin': 852.1}
+G    250 kt, 2000 ft cell 10 nm, 1500 ft          PASS  {'alert_s_before_cell': 39.8, 'phase': 'cruise', 'cell_clearance_ft': 1195.1, 'margin': 1195.1}
+G    100 kt, 600 ft cell 5 nm, 500 ft             PASS  {'alert_s_before_cell': 39.5, 'phase': 'cruise', 'cell_clearance_ft': 580.8, 'margin': 580.8}
+G    120 kt, 600 ft cell 5 nm, 500 ft             PASS  {'alert_s_before_cell': 39.8, 'phase': 'cruise', 'cell_clearance_ft': 721.1, 'margin': 721.1}
+G    140 kt, 600 ft cell 5 nm, 500 ft             PASS  {'alert_s_before_cell': 40.0, 'phase': 'cruise', 'cell_clearance_ft': 856.8, 'margin': 856.8}
+G    100 kt, 600 ft cell 4 nm, 200 ft             PASS  {'alert_s_before_cell': 39.5, 'phase': 'cruise', 'cell_clearance_ft': 280.8, 'margin': 280.8}
+G    120 kt, 600 ft cell 4 nm, 200 ft             PASS  {'alert_s_before_cell': 39.8, 'phase': 'cruise', 'cell_clearance_ft': 421.1, 'margin': 421.1}
+G    140 kt, 600 ft cell 4 nm, 200 ft             PASS  {'alert_s_before_cell': 40.0, 'phase': 'cruise', 'cell_clearance_ft': 556.8, 'margin': 556.8}
+G    160 kt, 600 ft cell 4 nm, 200 ft             PASS  {'alert_s_before_cell': 39.7, 'phase': 'cruise', 'cell_clearance_ft': 684.7, 'margin': 684.7}
+G    160 kt, 600 ft cell 5 nm, 500 ft             PASS  {'alert_s_before_cell': 39.7, 'phase': 'cruise', 'cell_clearance_ft': 984.7, 'margin': 984.7}
+G    200 kt, 10000 ft cell 30 nm, 9000 ft, -200 ft error PASS  {'alert_s_before_cell': 39.7, 'phase': 'cruise', 'cell_clearance_ft': 152.1, 'margin': 152.1}
+G    250 kt, 10000 ft cell 30 nm, 9000 ft, -200 ft error PASS  {'alert_s_before_cell': 39.8, 'phase': 'cruise', 'cell_clearance_ft': 495.1, 'margin': 495.1}
+G    150 kt, 2000 ft cell 10 nm, 1500 ft, -200 ft error PASS  {'alert_s_before_cell': 39.7, 'phase': 'cruise', 'cell_clearance_ft': 317.7, 'margin': 317.7}
+G    200 kt, 2000 ft cell 10 nm, 1500 ft, -200 ft error PASS  {'alert_s_before_cell': 39.7, 'phase': 'cruise', 'cell_clearance_ft': 652.1, 'margin': 652.1}
+G    250 kt, 2000 ft cell 10 nm, 1500 ft, -200 ft error PASS  {'alert_s_before_cell': 39.8, 'phase': 'cruise', 'cell_clearance_ft': 995.1, 'margin': 995.1}
+G    100 kt, 600 ft cell 5 nm, 500 ft, -200 ft error PASS  {'alert_s_before_cell': 39.5, 'phase': 'cruise', 'cell_clearance_ft': 380.8, 'margin': 380.8}
+G    120 kt, 600 ft cell 5 nm, 500 ft, -200 ft error PASS  {'alert_s_before_cell': 39.8, 'phase': 'cruise', 'cell_clearance_ft': 521.1, 'margin': 521.1}
+G    140 kt, 600 ft cell 5 nm, 500 ft, -200 ft error PASS  {'alert_s_before_cell': 40.0, 'phase': 'cruise', 'cell_clearance_ft': 656.8, 'margin': 656.8}
+G    100 kt, 600 ft cell 4 nm, 200 ft, -200 ft error PASS  {'alert_s_before_cell': 39.5, 'phase': 'cruise', 'cell_clearance_ft': 80.8, 'margin': 80.8}
+G    120 kt, 600 ft cell 4 nm, 200 ft, -200 ft error PASS  {'alert_s_before_cell': 39.8, 'phase': 'cruise', 'cell_clearance_ft': 221.1, 'margin': 221.1}
+G    140 kt, 600 ft cell 4 nm, 200 ft, -200 ft error PASS  {'alert_s_before_cell': 40.0, 'phase': 'cruise', 'cell_clearance_ft': 356.8, 'margin': 356.8}
+G    160 kt, 600 ft cell 4 nm, 200 ft, -200 ft error PASS  {'alert_s_before_cell': 39.7, 'phase': 'cruise', 'cell_clearance_ft': 484.7, 'margin': 484.7}
+G    160 kt, 600 ft cell 5 nm, 500 ft, -200 ft error PASS  {'alert_s_before_cell': 39.7, 'phase': 'cruise', 'cell_clearance_ft': 784.7, 'margin': 784.7}
+4.2  2000 fpm to 500 ft, 100 kt                   PASS  {'first_alert_hat': None, 'margin': 91.7}
+4.2  2000 fpm to 500 ft, 150 kt                   PASS  {'first_alert_hat': None, 'margin': 91.7}
+4.2  2000 fpm to 500 ft, 200 kt                   PASS  {'first_alert_hat': None, 'margin': 91.7}
+4.3  1000 fpm to 250 ft on final, 90 kt           PASS  {'first_alert_hat': None, 'margin': 45.8}
+4.3  1000 fpm to 250 ft on final, 120 kt          PASS  {'first_alert_hat': None, 'margin': 45.8}
+4.3  1000 fpm to 250 ft on final, 150 kt          PASS  {'first_alert_hat': None, 'margin': 45.8}
+72 of 72 lines pass
+B+   150 kt 5340 ft, VS reading -200 fpm, no alert PASS  {'first_alert_s_before_cell': None, 'first_warning_s_before_cell': None, 'level_seen': 0, 'phase': None, 'ok': True}
+B+   150 kt 5290 ft, VS reading -200 fpm, no alert PASS  {'first_alert_s_before_cell': None, 'first_warning_s_before_cell': None, 'level_seen': 0, 'phase': None, 'ok': True}
+B+   150 kt 5240 ft, VS reading -200 fpm, must alert PASS  {'first_alert_s_before_cell': 59.7, 'first_warning_s_before_cell': 39.7, 'level_seen': 2, 'phase': 'cruise', 'ok': True}
+B+   150 kt 5190 ft, VS reading -200 fpm, must alert PASS  {'first_alert_s_before_cell': 59.7, 'first_warning_s_before_cell': 39.7, 'level_seen': 2, 'phase': 'cruise', 'ok': True}
+B+   150 kt 5340 ft, VS reading +200 fpm, no alert PASS  {'first_alert_s_before_cell': None, 'first_warning_s_before_cell': None, 'level_seen': 0, 'phase': None, 'ok': True}
+B+   150 kt 5290 ft, VS reading +200 fpm, no alert PASS  {'first_alert_s_before_cell': None, 'first_warning_s_before_cell': None, 'level_seen': 0, 'phase': None, 'ok': True}
+B+   150 kt 5240 ft, VS reading +200 fpm, must alert PASS  {'first_alert_s_before_cell': 59.7, 'first_warning_s_before_cell': 39.7, 'level_seen': 2, 'phase': 'cruise', 'ok': True}
+B+   150 kt 5190 ft, VS reading +200 fpm, must alert PASS  {'first_alert_s_before_cell': 59.7, 'first_warning_s_before_cell': 39.7, 'level_seen': 2, 'phase': 'cruise', 'ok': True}
+T    arc+straight search, 3 deg/s turn, box on the turn PASS  {'first_alert_s': 0.0, 'alerted': True, 'ok': True, 'expected': 'alert'}
+T    arc+straight search, 3 deg/s turn, box straight ahead PASS  {'first_alert_s': 0.0, 'alerted': True, 'ok': True, 'expected': 'alert'}
+T    arc+straight search, 6 deg/s turn, box on the turn PASS  {'first_alert_s': 0.0, 'alerted': True, 'ok': True, 'expected': 'alert'}
+T    arc+straight search, 6 deg/s turn, box straight ahead PASS  {'first_alert_s': 0.0, 'alerted': True, 'ok': True, 'expected': 'alert'}
+T    arc search, 3 deg/s turn, box on the turn    PASS  {'first_alert_s': 0.0, 'alerted': True, 'ok': True, 'expected': 'alert'}
+T    arc search, 3 deg/s turn, box straight ahead PASS  {'first_alert_s': None, 'alerted': False, 'ok': True, 'expected': 'no alert'}
+T    arc search, 6 deg/s turn, box on the turn    PASS  {'first_alert_s': 0.0, 'alerted': True, 'ok': True, 'expected': 'alert'}
+T    arc search, 6 deg/s turn, box straight ahead PASS  {'first_alert_s': None, 'alerted': False, 'ok': True, 'expected': 'no alert'}
+bound A 500 fpm                  v_warning_s min    3.28
+bound A 500 fpm                  v_caution_s max    41.98
+bound A 1000 fpm                 v_warning_s min    3.28
+bound A 1000 fpm                 v_caution_s max    23.99
+bound A 2000 fpm                 v_warning_s min    3.8
+bound A 2000 fpm                 v_caution_s max    18.0
+bound E 500 fpm                  v_warning_s min    1.27
+bound E 500 fpm                  v_caution_s max    23.99
+bound E 750 fpm                  v_warning_s min    1.27
+bound E 750 fpm                  v_caution_s max    18.0
+bound E 1000 fpm                 v_warning_s min    1.5
+bound E 1000 fpm                 v_caution_s max    14.99
+bound 4.2                        v_caution_s max    14.75
+bound 4.3                        v_caution_s max    14.75
+bound G 200 kt 10000/9000        warning_s min      30.16
+bound G 250 kt 10000/9000        warning_s min      24.21
+bound G 150 kt 2000/1500         warning_s min      20.51
+bound G 250 kt 2000/1500         warning_s min      12.95
+bound G 100 kt 600/500           warning_s min      7.0
+bound G 140 kt 600/500           warning_s min      5.78
+bound G 100 kt 600/200           warning_s min      24.12
+bound G 160 kt 600/200           warning_s min      15.51
+bound G 200 kt 10000/9000 -200   warning_s min      35.55
+bound G 250 kt 10000/9000 -200   warning_s min      28.94
+bound G 150 kt 2000/1500 -200    warning_s min      28.03
+bound G 250 kt 2000/1500 -200    warning_s min      17.3
+bound G 100 kt 600/500 -200      warning_s min      18.25
+bound G 140 kt 600/500 -200      warning_s min      13.86
+bound G 100 kt 600/200 -200      warning_s min      35.37
+bound G 160 kt 600/200 -200      warning_s min      22.95

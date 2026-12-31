@@ -1,0 +1,1029 @@
+{
+ "params": {
+  "caution_s": 60.0,
+  "warning_s": 40.0,
+  "v_caution_s": 12.0,
+  "v_warning_s": 5.0,
+  "half_width0_nm": 0.05,
+  "half_width_slope": 0.05,
+  "half_width_max_nm": 0.5,
+  "turn_paths": "arc+straight",
+  "max_turn_rate_dps": 8.0,
+  "turn_window_s": 1.0,
+  "ds_nm": 0.015,
+  "dw_nm": 0.015,
+  "level_vs_fpm": 200.0,
+  "climb_credit": true,
+  "climb_credit_s": Infinity,
+  "rtc": {
+   "cruise": [
+    250.0,
+    200.0
+   ],
+   "takeoff": [
+    100.0,
+    100.0
+   ],
+   "landing": [
+    150.0,
+    100.0
+   ]
+  },
+  "traffic_area_nm": 5.0,
+  "terminal_height_ft": 1000.0,
+  "rtc_where": "point",
+  "rtc_taper_nm": 0.0,
+  "inhibit_nm": 1.0,
+  "inhibit_phases": [
+   "landing",
+   "takeoff"
+  ],
+  "runway_clip_nm": 0.0,
+  "runway_clip_len_nm": 0.0,
+  "sampling": "postmax",
+  "min_gs_kt": 30.0
+ },
+ "g_reading": "warning",
+ "lines": [
+  {
+   "table": "A",
+   "line": "500 fpm, 100 kt",
+   "warn_hat": 239.6,
+   "first_alert_hat": 297.9,
+   "recovered_ft": 214.5,
+   "ok": true,
+   "margin_e": 13.6,
+   "margin_f": 252.1,
+   "margin_recovery": 14.5
+  },
+  {
+   "table": "A",
+   "line": "500 fpm, 150 kt",
+   "warn_hat": 239.6,
+   "first_alert_hat": 297.9,
+   "recovered_ft": 214.5,
+   "ok": true,
+   "margin_e": 13.6,
+   "margin_f": 252.1,
+   "margin_recovery": 14.5
+  },
+  {
+   "table": "A",
+   "line": "500 fpm, 200 kt",
+   "warn_hat": 239.6,
+   "first_alert_hat": 297.9,
+   "recovered_ft": 214.5,
+   "ok": true,
+   "margin_e": 13.6,
+   "margin_f": 252.1,
+   "margin_recovery": 14.5
+  },
+  {
+   "table": "A",
+   "line": "1000 fpm, 100 kt",
+   "warn_hat": 283.3,
+   "first_alert_hat": 400.0,
+   "recovered_ft": 231.0,
+   "ok": true,
+   "margin_e": 29.3,
+   "margin_f": 200.0,
+   "margin_recovery": 31.0
+  },
+  {
+   "table": "A",
+   "line": "1000 fpm, 150 kt",
+   "warn_hat": 283.3,
+   "first_alert_hat": 400.0,
+   "recovered_ft": 231.0,
+   "ok": true,
+   "margin_e": 29.3,
+   "margin_f": 200.0,
+   "margin_recovery": 31.0
+  },
+  {
+   "table": "A",
+   "line": "1000 fpm, 200 kt",
+   "warn_hat": 283.3,
+   "first_alert_hat": 400.0,
+   "recovered_ft": 231.0,
+   "ok": true,
+   "margin_e": 29.3,
+   "margin_f": 200.0,
+   "margin_recovery": 31.0
+  },
+  {
+   "table": "A",
+   "line": "2000 fpm, 100 kt",
+   "warn_hat": 358.3,
+   "first_alert_hat": 591.7,
+   "recovered_ft": 244.9,
+   "ok": true,
+   "margin_e": 41.3,
+   "margin_f": 208.3,
+   "margin_recovery": 44.9
+  },
+  {
+   "table": "A",
+   "line": "2000 fpm, 150 kt",
+   "warn_hat": 358.3,
+   "first_alert_hat": 591.7,
+   "recovered_ft": 245.0,
+   "ok": true,
+   "margin_e": 41.3,
+   "margin_f": 208.3,
+   "margin_recovery": 45.0
+  },
+  {
+   "table": "A",
+   "line": "2000 fpm, 200 kt",
+   "warn_hat": 358.3,
+   "first_alert_hat": 591.7,
+   "recovered_ft": 245.1,
+   "ok": true,
+   "margin_e": 41.3,
+   "margin_f": 208.3,
+   "margin_recovery": 45.1
+  },
+  {
+   "table": "B",
+   "line": "100 kt 5340 ft no alert",
+   "first_alert_s_before_cell": null,
+   "first_warning_s_before_cell": null,
+   "level_seen": 0,
+   "phase": null,
+   "ok": true
+  },
+  {
+   "table": "B",
+   "line": "100 kt 5290 ft no alert",
+   "first_alert_s_before_cell": null,
+   "first_warning_s_before_cell": null,
+   "level_seen": 0,
+   "phase": null,
+   "ok": true
+  },
+  {
+   "table": "B",
+   "line": "100 kt 5240 ft must alert",
+   "first_alert_s_before_cell": 59.7,
+   "first_warning_s_before_cell": 39.5,
+   "level_seen": 2,
+   "phase": "cruise",
+   "ok": true
+  },
+  {
+   "table": "B",
+   "line": "100 kt 5190 ft must alert",
+   "first_alert_s_before_cell": 59.7,
+   "first_warning_s_before_cell": 39.5,
+   "level_seen": 2,
+   "phase": "cruise",
+   "ok": true
+  },
+  {
+   "table": "B",
+   "line": "150 kt 5340 ft no alert",
+   "first_alert_s_before_cell": null,
+   "first_warning_s_before_cell": null,
+   "level_seen": 0,
+   "phase": null,
+   "ok": true
+  },
+  {
+   "table": "B",
+   "line": "150 kt 5290 ft no alert",
+   "first_alert_s_before_cell": null,
+   "first_warning_s_before_cell": null,
+   "level_seen": 0,
+   "phase": null,
+   "ok": true
+  },
+  {
+   "table": "B",
+   "line": "150 kt 5240 ft must alert",
+   "first_alert_s_before_cell": 59.7,
+   "first_warning_s_before_cell": 39.7,
+   "level_seen": 2,
+   "phase": "cruise",
+   "ok": true
+  },
+  {
+   "table": "B",
+   "line": "150 kt 5190 ft must alert",
+   "first_alert_s_before_cell": 59.7,
+   "first_warning_s_before_cell": 39.7,
+   "level_seen": 2,
+   "phase": "cruise",
+   "ok": true
+  },
+  {
+   "table": "B",
+   "line": "200 kt 5340 ft no alert",
+   "first_alert_s_before_cell": null,
+   "first_warning_s_before_cell": null,
+   "level_seen": 0,
+   "phase": null,
+   "ok": true
+  },
+  {
+   "table": "B",
+   "line": "200 kt 5290 ft no alert",
+   "first_alert_s_before_cell": null,
+   "first_warning_s_before_cell": null,
+   "level_seen": 0,
+   "phase": null,
+   "ok": true
+  },
+  {
+   "table": "B",
+   "line": "200 kt 5240 ft must alert",
+   "first_alert_s_before_cell": 60.0,
+   "first_warning_s_before_cell": 39.7,
+   "level_seen": 2,
+   "phase": "cruise",
+   "ok": true
+  },
+  {
+   "table": "B",
+   "line": "200 kt 5190 ft must alert",
+   "first_alert_s_before_cell": 60.0,
+   "first_warning_s_before_cell": 39.7,
+   "level_seen": 2,
+   "phase": "cruise",
+   "ok": true
+  },
+  {
+   "table": "E",
+   "line": "500 fpm, 90 kt",
+   "warn_hat": 139.6,
+   "first_alert_hat": 197.9,
+   "warn_rwy_nm": 3.52,
+   "phase": "landing",
+   "recovered_ft": 131.2,
+   "ok": true,
+   "margin_e": 30.6,
+   "margin_f": 102.1,
+   "margin_recovery": 31.2
+  },
+  {
+   "table": "E",
+   "line": "500 fpm, 120 kt",
+   "warn_hat": 139.6,
+   "first_alert_hat": 197.9,
+   "warn_rwy_nm": 3.06,
+   "phase": "landing",
+   "recovered_ft": 131.2,
+   "ok": true,
+   "margin_e": 30.6,
+   "margin_f": 102.1,
+   "margin_recovery": 31.2
+  },
+  {
+   "table": "E",
+   "line": "500 fpm, 150 kt",
+   "warn_hat": 139.6,
+   "first_alert_hat": 197.9,
+   "warn_rwy_nm": 2.6,
+   "phase": "landing",
+   "recovered_ft": 131.2,
+   "ok": true,
+   "margin_e": 30.6,
+   "margin_f": 102.1,
+   "margin_recovery": 31.2
+  },
+  {
+   "table": "E",
+   "line": "750 fpm, 90 kt",
+   "warn_hat": 162.5,
+   "first_alert_hat": 250.0,
+   "warn_rwy_nm": 4.03,
+   "phase": "landing",
+   "recovered_ft": 148.9,
+   "ok": true,
+   "margin_e": 48.5,
+   "margin_f": 75.0,
+   "margin_recovery": 48.9
+  },
+  {
+   "table": "E",
+   "line": "750 fpm, 120 kt",
+   "warn_hat": 162.5,
+   "first_alert_hat": 250.0,
+   "warn_rwy_nm": 3.73,
+   "phase": "landing",
+   "recovered_ft": 148.9,
+   "ok": true,
+   "margin_e": 48.5,
+   "margin_f": 75.0,
+   "margin_recovery": 48.9
+  },
+  {
+   "table": "E",
+   "line": "750 fpm, 150 kt",
+   "warn_hat": 162.5,
+   "first_alert_hat": 250.0,
+   "warn_rwy_nm": 3.44,
+   "phase": "landing",
+   "recovered_ft": 148.9,
+   "ok": true,
+   "margin_e": 48.5,
+   "margin_f": 75.0,
+   "margin_recovery": 48.9
+  },
+  {
+   "table": "E",
+   "line": "1000 fpm, 90 kt",
+   "warn_hat": 183.3,
+   "first_alert_hat": 300.0,
+   "warn_rwy_nm": 4.28,
+   "phase": "landing",
+   "recovered_ft": 164.4,
+   "ok": true,
+   "margin_e": 62.3,
+   "margin_f": 50.0,
+   "margin_recovery": 64.4
+  },
+  {
+   "table": "E",
+   "line": "1000 fpm, 120 kt",
+   "warn_hat": 183.3,
+   "first_alert_hat": 300.0,
+   "warn_rwy_nm": 4.07,
+   "phase": "landing",
+   "recovered_ft": 164.4,
+   "ok": true,
+   "margin_e": 62.3,
+   "margin_f": 50.0,
+   "margin_recovery": 64.4
+  },
+  {
+   "table": "E",
+   "line": "1000 fpm, 150 kt",
+   "warn_hat": 183.3,
+   "first_alert_hat": 300.0,
+   "warn_rwy_nm": 3.86,
+   "phase": "landing",
+   "recovered_ft": 164.4,
+   "ok": true,
+   "margin_e": 62.3,
+   "margin_f": 50.0,
+   "margin_recovery": 64.4
+  },
+  {
+   "table": "F",
+   "line": "120 kt 650 ft no alert",
+   "first_alert_s_before_cell": null,
+   "first_warning_s_before_cell": null,
+   "level_seen": 0,
+   "phase": null,
+   "ok": true
+  },
+  {
+   "table": "F",
+   "line": "140 kt 650 ft no alert",
+   "first_alert_s_before_cell": null,
+   "first_warning_s_before_cell": null,
+   "level_seen": 0,
+   "phase": null,
+   "ok": true
+  },
+  {
+   "table": "F",
+   "line": "160 kt 650 ft no alert",
+   "first_alert_s_before_cell": null,
+   "first_warning_s_before_cell": null,
+   "level_seen": 0,
+   "phase": null,
+   "ok": true
+  },
+  {
+   "table": "F",
+   "line": "120 kt 600 ft may alert",
+   "first_alert_s_before_cell": null,
+   "first_warning_s_before_cell": null,
+   "level_seen": 0,
+   "phase": null,
+   "ok": true
+  },
+  {
+   "table": "F",
+   "line": "140 kt 600 ft may alert",
+   "first_alert_s_before_cell": null,
+   "first_warning_s_before_cell": null,
+   "level_seen": 0,
+   "phase": null,
+   "ok": true
+  },
+  {
+   "table": "F",
+   "line": "160 kt 600 ft may alert",
+   "first_alert_s_before_cell": null,
+   "first_warning_s_before_cell": null,
+   "level_seen": 0,
+   "phase": null,
+   "ok": true
+  },
+  {
+   "table": "F",
+   "line": "100 kt 550 ft must alert",
+   "first_alert_s_before_cell": 59.7,
+   "first_warning_s_before_cell": 39.5,
+   "level_seen": 2,
+   "phase": "landing",
+   "ok": true
+  },
+  {
+   "table": "F",
+   "line": "120 kt 550 ft must alert",
+   "first_alert_s_before_cell": 59.8,
+   "first_warning_s_before_cell": 39.8,
+   "level_seen": 2,
+   "phase": "landing",
+   "ok": true
+  },
+  {
+   "table": "F",
+   "line": "140 kt 550 ft must alert",
+   "first_alert_s_before_cell": 60.0,
+   "first_warning_s_before_cell": 40.0,
+   "level_seen": 2,
+   "phase": "landing",
+   "ok": true
+  },
+  {
+   "table": "F",
+   "line": "160 kt 550 ft must alert",
+   "first_alert_s_before_cell": 59.8,
+   "first_warning_s_before_cell": 39.8,
+   "level_seen": 2,
+   "phase": "cruise",
+   "ok": true
+  },
+  {
+   "table": "G",
+   "line": "200 kt, 10000 ft cell 30 nm, 9000 ft",
+   "alert_s_before_cell": 39.7,
+   "phase": "cruise",
+   "cell_clearance_ft": 352.1,
+   "ok": true,
+   "margin": 352.1
+  },
+  {
+   "table": "G",
+   "line": "250 kt, 10000 ft cell 30 nm, 9000 ft",
+   "alert_s_before_cell": 39.8,
+   "phase": "cruise",
+   "cell_clearance_ft": 695.1,
+   "ok": true,
+   "margin": 695.1
+  },
+  {
+   "table": "G",
+   "line": "150 kt, 2000 ft cell 10 nm, 1500 ft",
+   "alert_s_before_cell": 39.7,
+   "phase": "cruise",
+   "cell_clearance_ft": 517.7,
+   "ok": true,
+   "margin": 517.7
+  },
+  {
+   "table": "G",
+   "line": "200 kt, 2000 ft cell 10 nm, 1500 ft",
+   "alert_s_before_cell": 39.7,
+   "phase": "cruise",
+   "cell_clearance_ft": 852.1,
+   "ok": true,
+   "margin": 852.1
+  },
+  {
+   "table": "G",
+   "line": "250 kt, 2000 ft cell 10 nm, 1500 ft",
+   "alert_s_before_cell": 39.8,
+   "phase": "cruise",
+   "cell_clearance_ft": 1195.1,
+   "ok": true,
+   "margin": 1195.1
+  },
+  {
+   "table": "G",
+   "line": "100 kt, 600 ft cell 5 nm, 500 ft",
+   "alert_s_before_cell": 39.5,
+   "phase": "cruise",
+   "cell_clearance_ft": 580.8,
+   "ok": true,
+   "margin": 580.8
+  },
+  {
+   "table": "G",
+   "line": "120 kt, 600 ft cell 5 nm, 500 ft",
+   "alert_s_before_cell": 39.8,
+   "phase": "cruise",
+   "cell_clearance_ft": 721.1,
+   "ok": true,
+   "margin": 721.1
+  },
+  {
+   "table": "G",
+   "line": "140 kt, 600 ft cell 5 nm, 500 ft",
+   "alert_s_before_cell": 40.0,
+   "phase": "cruise",
+   "cell_clearance_ft": 856.8,
+   "ok": true,
+   "margin": 856.8
+  },
+  {
+   "table": "G",
+   "line": "100 kt, 600 ft cell 4 nm, 200 ft",
+   "alert_s_before_cell": 39.5,
+   "phase": "cruise",
+   "cell_clearance_ft": 280.8,
+   "ok": true,
+   "margin": 280.8
+  },
+  {
+   "table": "G",
+   "line": "120 kt, 600 ft cell 4 nm, 200 ft",
+   "alert_s_before_cell": 39.8,
+   "phase": "cruise",
+   "cell_clearance_ft": 421.1,
+   "ok": true,
+   "margin": 421.1
+  },
+  {
+   "table": "G",
+   "line": "140 kt, 600 ft cell 4 nm, 200 ft",
+   "alert_s_before_cell": 40.0,
+   "phase": "cruise",
+   "cell_clearance_ft": 556.8,
+   "ok": true,
+   "margin": 556.8
+  },
+  {
+   "table": "G",
+   "line": "160 kt, 600 ft cell 4 nm, 200 ft",
+   "alert_s_before_cell": 39.7,
+   "phase": "cruise",
+   "cell_clearance_ft": 684.7,
+   "ok": true,
+   "margin": 684.7
+  },
+  {
+   "table": "G",
+   "line": "160 kt, 600 ft cell 5 nm, 500 ft",
+   "alert_s_before_cell": 39.7,
+   "phase": "cruise",
+   "cell_clearance_ft": 984.7,
+   "ok": true,
+   "margin": 984.7
+  },
+  {
+   "table": "G",
+   "line": "200 kt, 10000 ft cell 30 nm, 9000 ft, -200 ft error",
+   "alert_s_before_cell": 39.7,
+   "phase": "cruise",
+   "cell_clearance_ft": 152.1,
+   "ok": true,
+   "margin": 152.1
+  },
+  {
+   "table": "G",
+   "line": "250 kt, 10000 ft cell 30 nm, 9000 ft, -200 ft error",
+   "alert_s_before_cell": 39.8,
+   "phase": "cruise",
+   "cell_clearance_ft": 495.1,
+   "ok": true,
+   "margin": 495.1
+  },
+  {
+   "table": "G",
+   "line": "150 kt, 2000 ft cell 10 nm, 1500 ft, -200 ft error",
+   "alert_s_before_cell": 39.7,
+   "phase": "cruise",
+   "cell_clearance_ft": 317.7,
+   "ok": true,
+   "margin": 317.7
+  },
+  {
+   "table": "G",
+   "line": "200 kt, 2000 ft cell 10 nm, 1500 ft, -200 ft error",
+   "alert_s_before_cell": 39.7,
+   "phase": "cruise",
+   "cell_clearance_ft": 652.1,
+   "ok": true,
+   "margin": 652.1
+  },
+  {
+   "table": "G",
+   "line": "250 kt, 2000 ft cell 10 nm, 1500 ft, -200 ft error",
+   "alert_s_before_cell": 39.8,
+   "phase": "cruise",
+   "cell_clearance_ft": 995.1,
+   "ok": true,
+   "margin": 995.1
+  },
+  {
+   "table": "G",
+   "line": "100 kt, 600 ft cell 5 nm, 500 ft, -200 ft error",
+   "alert_s_before_cell": 39.5,
+   "phase": "cruise",
+   "cell_clearance_ft": 380.8,
+   "ok": true,
+   "margin": 380.8
+  },
+  {
+   "table": "G",
+   "line": "120 kt, 600 ft cell 5 nm, 500 ft, -200 ft error",
+   "alert_s_before_cell": 39.8,
+   "phase": "cruise",
+   "cell_clearance_ft": 521.1,
+   "ok": true,
+   "margin": 521.1
+  },
+  {
+   "table": "G",
+   "line": "140 kt, 600 ft cell 5 nm, 500 ft, -200 ft error",
+   "alert_s_before_cell": 40.0,
+   "phase": "cruise",
+   "cell_clearance_ft": 656.8,
+   "ok": true,
+   "margin": 656.8
+  },
+  {
+   "table": "G",
+   "line": "100 kt, 600 ft cell 4 nm, 200 ft, -200 ft error",
+   "alert_s_before_cell": 39.5,
+   "phase": "cruise",
+   "cell_clearance_ft": 80.8,
+   "ok": true,
+   "margin": 80.8
+  },
+  {
+   "table": "G",
+   "line": "120 kt, 600 ft cell 4 nm, 200 ft, -200 ft error",
+   "alert_s_before_cell": 39.8,
+   "phase": "cruise",
+   "cell_clearance_ft": 221.1,
+   "ok": true,
+   "margin": 221.1
+  },
+  {
+   "table": "G",
+   "line": "140 kt, 600 ft cell 4 nm, 200 ft, -200 ft error",
+   "alert_s_before_cell": 40.0,
+   "phase": "cruise",
+   "cell_clearance_ft": 356.8,
+   "ok": true,
+   "margin": 356.8
+  },
+  {
+   "table": "G",
+   "line": "160 kt, 600 ft cell 4 nm, 200 ft, -200 ft error",
+   "alert_s_before_cell": 39.7,
+   "phase": "cruise",
+   "cell_clearance_ft": 484.7,
+   "ok": true,
+   "margin": 484.7
+  },
+  {
+   "table": "G",
+   "line": "160 kt, 600 ft cell 5 nm, 500 ft, -200 ft error",
+   "alert_s_before_cell": 39.7,
+   "phase": "cruise",
+   "cell_clearance_ft": 784.7,
+   "ok": true,
+   "margin": 784.7
+  },
+  {
+   "table": "4.2",
+   "line": "2000 fpm to 500 ft, 100 kt",
+   "first_alert_hat": null,
+   "ok": true,
+   "margin": 91.7
+  },
+  {
+   "table": "4.2",
+   "line": "2000 fpm to 500 ft, 150 kt",
+   "first_alert_hat": null,
+   "ok": true,
+   "margin": 91.7
+  },
+  {
+   "table": "4.2",
+   "line": "2000 fpm to 500 ft, 200 kt",
+   "first_alert_hat": null,
+   "ok": true,
+   "margin": 91.7
+  },
+  {
+   "table": "4.3",
+   "line": "1000 fpm to 250 ft on final, 90 kt",
+   "first_alert_hat": null,
+   "ok": true,
+   "margin": 45.8
+  },
+  {
+   "table": "4.3",
+   "line": "1000 fpm to 250 ft on final, 120 kt",
+   "first_alert_hat": null,
+   "ok": true,
+   "margin": 45.8
+  },
+  {
+   "table": "4.3",
+   "line": "1000 fpm to 250 ft on final, 150 kt",
+   "first_alert_hat": null,
+   "ok": true,
+   "margin": 45.8
+  }
+ ],
+ "extras": [
+  {
+   "table": "B+",
+   "line": "150 kt 5340 ft, VS reading -200 fpm, no alert",
+   "first_alert_s_before_cell": null,
+   "first_warning_s_before_cell": null,
+   "level_seen": 0,
+   "phase": null,
+   "ok": true
+  },
+  {
+   "table": "B+",
+   "line": "150 kt 5290 ft, VS reading -200 fpm, no alert",
+   "first_alert_s_before_cell": null,
+   "first_warning_s_before_cell": null,
+   "level_seen": 0,
+   "phase": null,
+   "ok": true
+  },
+  {
+   "table": "B+",
+   "line": "150 kt 5240 ft, VS reading -200 fpm, must alert",
+   "first_alert_s_before_cell": 59.7,
+   "first_warning_s_before_cell": 39.7,
+   "level_seen": 2,
+   "phase": "cruise",
+   "ok": true
+  },
+  {
+   "table": "B+",
+   "line": "150 kt 5190 ft, VS reading -200 fpm, must alert",
+   "first_alert_s_before_cell": 59.7,
+   "first_warning_s_before_cell": 39.7,
+   "level_seen": 2,
+   "phase": "cruise",
+   "ok": true
+  },
+  {
+   "table": "B+",
+   "line": "150 kt 5340 ft, VS reading +200 fpm, no alert",
+   "first_alert_s_before_cell": null,
+   "first_warning_s_before_cell": null,
+   "level_seen": 0,
+   "phase": null,
+   "ok": true
+  },
+  {
+   "table": "B+",
+   "line": "150 kt 5290 ft, VS reading +200 fpm, no alert",
+   "first_alert_s_before_cell": null,
+   "first_warning_s_before_cell": null,
+   "level_seen": 0,
+   "phase": null,
+   "ok": true
+  },
+  {
+   "table": "B+",
+   "line": "150 kt 5240 ft, VS reading +200 fpm, must alert",
+   "first_alert_s_before_cell": 59.7,
+   "first_warning_s_before_cell": 39.7,
+   "level_seen": 2,
+   "phase": "cruise",
+   "ok": true
+  },
+  {
+   "table": "B+",
+   "line": "150 kt 5190 ft, VS reading +200 fpm, must alert",
+   "first_alert_s_before_cell": 59.7,
+   "first_warning_s_before_cell": 39.7,
+   "level_seen": 2,
+   "phase": "cruise",
+   "ok": true
+  },
+  {
+   "table": "T",
+   "line": "arc+straight search, 3 deg/s turn, box on the turn",
+   "first_alert_s": 0.0,
+   "alerted": true,
+   "ok": true,
+   "expected": "alert"
+  },
+  {
+   "table": "T",
+   "line": "arc+straight search, 3 deg/s turn, box straight ahead",
+   "first_alert_s": 0.0,
+   "alerted": true,
+   "ok": true,
+   "expected": "alert"
+  },
+  {
+   "table": "T",
+   "line": "arc+straight search, 6 deg/s turn, box on the turn",
+   "first_alert_s": 0.0,
+   "alerted": true,
+   "ok": true,
+   "expected": "alert"
+  },
+  {
+   "table": "T",
+   "line": "arc+straight search, 6 deg/s turn, box straight ahead",
+   "first_alert_s": 0.0,
+   "alerted": true,
+   "ok": true,
+   "expected": "alert"
+  },
+  {
+   "table": "T",
+   "line": "arc search, 3 deg/s turn, box on the turn",
+   "first_alert_s": 0.0,
+   "alerted": true,
+   "ok": true,
+   "expected": "alert"
+  },
+  {
+   "table": "T",
+   "line": "arc search, 3 deg/s turn, box straight ahead",
+   "first_alert_s": null,
+   "alerted": false,
+   "ok": true,
+   "expected": "no alert"
+  },
+  {
+   "table": "T",
+   "line": "arc search, 6 deg/s turn, box on the turn",
+   "first_alert_s": 0.0,
+   "alerted": true,
+   "ok": true,
+   "expected": "alert"
+  },
+  {
+   "table": "T",
+   "line": "arc search, 6 deg/s turn, box straight ahead",
+   "first_alert_s": null,
+   "alerted": false,
+   "ok": true,
+   "expected": "no alert"
+  }
+ ],
+ "bounds": [
+  {
+   "line": "A 500 fpm",
+   "what": "v_warning_s min",
+   "value": 3.28
+  },
+  {
+   "line": "A 500 fpm",
+   "what": "v_caution_s max",
+   "value": 41.98
+  },
+  {
+   "line": "A 1000 fpm",
+   "what": "v_warning_s min",
+   "value": 3.28
+  },
+  {
+   "line": "A 1000 fpm",
+   "what": "v_caution_s max",
+   "value": 23.99
+  },
+  {
+   "line": "A 2000 fpm",
+   "what": "v_warning_s min",
+   "value": 3.8
+  },
+  {
+   "line": "A 2000 fpm",
+   "what": "v_caution_s max",
+   "value": 18.0
+  },
+  {
+   "line": "E 500 fpm",
+   "what": "v_warning_s min",
+   "value": 1.27
+  },
+  {
+   "line": "E 500 fpm",
+   "what": "v_caution_s max",
+   "value": 23.99
+  },
+  {
+   "line": "E 750 fpm",
+   "what": "v_warning_s min",
+   "value": 1.27
+  },
+  {
+   "line": "E 750 fpm",
+   "what": "v_caution_s max",
+   "value": 18.0
+  },
+  {
+   "line": "E 1000 fpm",
+   "what": "v_warning_s min",
+   "value": 1.5
+  },
+  {
+   "line": "E 1000 fpm",
+   "what": "v_caution_s max",
+   "value": 14.99
+  },
+  {
+   "line": "4.2",
+   "what": "v_caution_s max",
+   "value": 14.75
+  },
+  {
+   "line": "4.3",
+   "what": "v_caution_s max",
+   "value": 14.75
+  },
+  {
+   "line": "G 200 kt 10000/9000",
+   "what": "warning_s min",
+   "value": 30.16
+  },
+  {
+   "line": "G 250 kt 10000/9000",
+   "what": "warning_s min",
+   "value": 24.21
+  },
+  {
+   "line": "G 150 kt 2000/1500",
+   "what": "warning_s min",
+   "value": 20.51
+  },
+  {
+   "line": "G 250 kt 2000/1500",
+   "what": "warning_s min",
+   "value": 12.95
+  },
+  {
+   "line": "G 100 kt 600/500",
+   "what": "warning_s min",
+   "value": 7.0
+  },
+  {
+   "line": "G 140 kt 600/500",
+   "what": "warning_s min",
+   "value": 5.78
+  },
+  {
+   "line": "G 100 kt 600/200",
+   "what": "warning_s min",
+   "value": 24.12
+  },
+  {
+   "line": "G 160 kt 600/200",
+   "what": "warning_s min",
+   "value": 15.51
+  },
+  {
+   "line": "G 200 kt 10000/9000 -200",
+   "what": "warning_s min",
+   "value": 35.55
+  },
+  {
+   "line": "G 250 kt 10000/9000 -200",
+   "what": "warning_s min",
+   "value": 28.94
+  },
+  {
+   "line": "G 150 kt 2000/1500 -200",
+   "what": "warning_s min",
+   "value": 28.03
+  },
+  {
+   "line": "G 250 kt 2000/1500 -200",
+   "what": "warning_s min",
+   "value": 17.3
+  },
+  {
+   "line": "G 100 kt 600/500 -200",
+   "what": "warning_s min",
+   "value": 18.25
+  },
+  {
+   "line": "G 140 kt 600/500 -200",
+   "what": "warning_s min",
+   "value": 13.86
+  },
+  {
+   "line": "G 100 kt 600/200 -200",
+   "what": "warning_s min",
+   "value": 35.37
+  },
+  {
+   "line": "G 160 kt 600/200 -200",
+   "what": "warning_s min",
+   "value": 22.95
+  }
+ ]
+}
