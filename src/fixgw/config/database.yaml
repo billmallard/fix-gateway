@@ -42,6 +42,10 @@ entries:
 # Engine-out glide reach keys (GLIDE2): the ring, the reachable airports
 # and GLDSTAT. Before custom.yaml for the same reason.
 - include: database/glide.yaml
+# Terrain alerting keys (TERR2): the status, one level key per alert, the
+# phrase and callout keys, and the two pilot settings. Before custom.yaml
+# for the same reason.
+- include: database/terrain_alert.yaml
 # Transponder control keys (XPDR1): the transponder's report, XPDRSPECIAL
 # and the XPDRCMD channel. Before custom.yaml for the same reason.
 - include: database/transponder.yaml

@@ -1,0 +1,61 @@
+# Terrain alerting FIX key contract (TERR2, AER-9583, fix-gateway#883;
+# pyEfis docs/terrain_alerting.md, TAWS1, section 3, the proposed roadmap
+# section 9.1 block "Terrain alerting"; TAWS2 fix-gateway#876 left it
+# unchanged; D1 to D13 approved by Bill on AER-9545, 2026-12-31; CAP-405).
+#
+# Forward-looking terrain alerts, descent-rate alerts, premature-descent
+# alerts and the altitude callout, computed by one fix-gateway plugin,
+# terrain_alert (TERR4, TERR5), from TALT, VS, position and the terrain and
+# airport packs.  The displays draw and sound them and compute nothing.
+#
+# One writer per computed key (frozen decision (a)): the terrain_alert
+# plugin.  TERRINH and TERRCALLSET are pilot settings written by the
+# displays (TERR9), as CASACK is, and the plugin also clears TERRINH at
+# start.  No writer exists yet; each key's writers.yaml row names the row
+# that adds it.  No threshold, phrase text or colour belongs here (frozen
+# decision (f)), so no key carries an aux.
+#
+# Level keys, not a bitfield (frozen decision (d)): CAS compares values and
+# has no bit test, so each function publishes 0 none, 1 caution, 2 warning.
+# An unavailable function reads 0 with TERRSTAT saying why (decision (c)).
+#
+# tol: the plugin rewrites every computed key on its tick, so all carry
+# 3000 and go old within 3 s of the plugin stopping (brief section 2.6).
+# The two pilot settings carry 0, as CASACK and the map toggles do.
+#
+# Included before custom.yaml, like glide.yaml, so a user definition there
+# still wins.  See doc/terrain_alert_keys.md for every key's meaning.
+
+items:
+
+# --- Status ---------------------------------------------------------------
+- key: TERRSTAT
+  description: "Terrain alerting status bitfield (0x01 NO POSITION / 0x02 NO HEIGHT / 0x04 POOR ACCURACY / 0x08 NO VS / 0x10 NO TERRAIN / 0x20 NO AIRPORTS / 0x40 NO OBSTACLES / 0x80 INHIBITED / 0x100 ON GROUND / 0x200 TEST). A function whose input bit is set is unavailable and its level reads 0"
+  type: int
+  min: 0
+  max: 1023
+  initial: 0
+  tol: 3000
+
+# --- One level key per function: 0 none, 1 caution, 2 warning -------------
+- {key: TERRFLTA, description: "Forward-looking terrain alert level (0 none / 1 caution / 2 warning)", type: int, min: 0, max: 2, initial: 0, tol: 3000}
+- {key: TERRSINK, description: "Excessive descent rate alert level (0 none / 1 Sink Rate / 2 Pull-Up)", type: int, min: 0, max: 2, initial: 0, tol: 3000}
+- {key: TERRDSNK, description: "Altitude loss after takeoff alert level (0 none / 1 Don't Sink)", type: int, min: 0, max: 1, initial: 0, tol: 3000}
+- {key: TERRPDA, description: "Premature descent alert level (0 none / 1 Too Low)", type: int, min: 0, max: 1, initial: 0, tol: 3000}
+
+# --- What the aural host plays --------------------------------------------
+- {key: TERRVOICE, description: "Terrain alert phrase id that should be sounding now, resolved by priority (0 none)", type: int, min: 0, max: 9999, initial: 0, tol: 3000}
+- {key: TERRCALL, description: "Last altitude callout phrase id (0 none)", type: int, min: 0, max: 9999, initial: 0, tol: 3000}
+- {key: TERRCALLSEQ, description: "Altitude callout sequence, bumped once per callout after TERRCALL is written", type: int, min: 0, max: 2147483647, initial: 0, tol: 3000}
+
+# --- Phase and the alerting cell ------------------------------------------
+- {key: TERRPHASE, description: "Terrain alerting phase of flight (0 unknown / 1 takeoff / 2 cruise / 3 landing)", type: int, min: 0, max: 3, initial: 0, tol: 3000}
+# Each fail while no TERRFLTA alert stands.
+- {key: TERRBRG, description: "True bearing to the terrain cell behind the highest forward-looking alert", type: float, min: 0.0, max: 359.9, units: deg, initial: 0.0, tol: 3000}
+- {key: TERRDIS, description: "Distance to the terrain cell behind the highest forward-looking alert", type: float, min: 0.0, max: 999.9, units: nM, initial: 0.0, tol: 3000}
+
+# --- Pilot settings, written by the displays (the CASACK pattern) ---------
+# TERRINH is cleared by the plugin at every gateway start, so it never
+# survives a restart in flight unnoticed (brief section 2.5).
+- {key: TERRINH, description: "Pilot inhibit of the forward-looking and premature descent terrain alerts", type: bool, initial: false, tol: 0}
+- {key: TERRCALLSET, description: "Altitude callout height above the threshold or terrain (0 off)", type: int, min: 0, max: 9999, units: ft, initial: 500, tol: 0}
