@@ -1,0 +1,6 @@
+pack procedures-conus cycle 2613 schema_version 4
+blocks: 4915 {'LP': 719, 'LPV': 4196}
+re-compute to the published CRC from their columns: 4915
+fail: 0
+straight-in LP/LPV with usable limits (fas_supported): 4915 {'LP': 719, 'LPV': 4196}
+service_levels table: False (without it the engine offers no LP or LPV)

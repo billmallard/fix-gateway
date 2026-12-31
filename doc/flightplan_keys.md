@@ -536,21 +536,22 @@ to 0N 0E. `WPNAME`/`WPFROM`/`WPNEXT` read `""` with no waypoint and carry no
 flag. Value and flags land in one database write, so a subscriber never sees
 the placeholder under the previous cycle's valid flag.
 
-## Vertical guidance (VNAV2b)
+## Vertical guidance (VNAV2b, VNAV2c)
 
 The keys are VNAV2a's, ratified by Bill on 2026-12-23
 ([`vertical_guidance_keys.md`](vertical_guidance_keys.md), roadmap 9.1
 "Vertical guidance outputs"); that document holds their meanings, the
 full-scale rule and the flag causes. VNAV2b (fix-gateway#663) builds the two
 levels that need only the approach's coded vertical angle, LNAV/VNAV and the
-advisory LNAV+V, in `plugins/flightplan/vertical.py`. LP and LPV are VNAV2c's.
+advisory LNAV+V, in `plugins/flightplan/vertical.py`. VNAV2c (fix-gateway#664)
+adds LP and LPV from the approach's FAS data block (below, "LP and LPV").
 
-| Key | Type | VNAV2b writes |
+| Key | Type | VNAV2b and VNAV2c write |
 |---|---|---|
-| `FPLAPRLVL` | str | `LNAV/VNAV`, `LNAV+V`, `LNAV` or `""` |
+| `FPLAPRLVL` | str | `LPV`, `LP`, `LNAV/VNAV`, `LNAV+V`, `LNAV` or `""` (never `LP+V`: not built) |
 | `FPLVMODE` | str | `GP` on a vertical level while `FPLAPR` is 1 or 2, else `""` |
-| `FPLVDEV` | float ft | TALT less the path's altitude at the aircraft's distance along the plan to the MAP; positive above |
-| `FPLVDEVFS` | float ft | `d tan(0.25 x angle)`, clamped 147.64 to 492.13 ft |
+| `FPLVDEV` | float ft | TALT less the path's altitude at the aircraft's distance along the plan to the MAP; on LPV, the aircraft's height above the FAS glidepath in 3-D, from `GPS_ELLIPSOID_ALT`; positive above |
+| `FPLVDEVFS` | float ft | `d tan(0.25 x angle)`, clamped 147.64 (LPV 49.21) to 492.13 ft |
 | `FPLVDEVV` | float 0/1 | 1 while `GP` and no cause holds |
 | `FPLVFLGC` | int | the first cause that holds, only on a held level |
 | `FPLGSI` / `FPLGSV` | float | `-FPLVDEV/FPLVDEVFS` clamped, and `FPLVDEVV`, while `GP`; 0 otherwise |
@@ -601,7 +602,9 @@ scale to the threshold".
   commit loads a different approach. A restart keeps it (`vlevel_held` in
   the state file).
 - `vertical_levels` in `connections/flightplan.yaml` caps the levels offered;
-  `[]` is lateral only.
+  `[]` is lateral only. The shipped list is `[LPV, LP, LNAV/VNAV, LNAV+V]`;
+  an installed copy edited before VNAV2c keeps its own list, so it offers no
+  LP or LPV until `LPV` and `LP` are added (the `.dist` beside it has them).
 
 **Not covered.** With no TCH (a pack built before AER-9164, a blank
 threshold elevation, or a TCH outside 10 to 75 ft) the full scale measures
@@ -613,6 +616,63 @@ reaches `main`. The TCH comes from the coded MAP altitude, not the FAS
 block's `tch`, because the path the deviation is measured from runs through
 that altitude; LP and LPV, which fly the FAS block, are VNAV2c's. A MAP
 that is not at the runway threshold gets no vertical path.
+
+### LP and LPV (VNAV2c)
+
+**The block.** The same lookup that finds the coded path reads the
+approach's row in the pack's `fas_blocks` table (makerplane-data AER-5623,
+`docs/fas_blocks.md`). It is taken only when exactly one block belongs to
+the approach, its runway is the MAP slot's, its LTP lies within 0.05 nm of
+the MAP, it is a straight-in LP or LPV block with a plausible angle and
+alert limits, and the approach's level-of-service record authorizes its
+level. **Its CRC is re-checked on every load** (`plugins/flightplan/fas.py`):
+the engine encodes the 288-bit block from the decoded columns it flies, not
+from the record's text, and compares the CRC-32Q with the one the FAA
+published. A block that fails is refused, named in `get_status()` under
+"Vertical" and logged as a warning; the approach then offers what its coded
+path offers. makerplane-data checks the same CRC at build, so a failure here
+means the pack's columns changed or were decoded at the wrong scale. The
+three FAA blocks in makerplane-data's fixture (KSSF R28, PAMR R08-Y with its
+off-grid LTP longitude, PAMR R08-Z) re-compute from their columns.
+
+**The gate, while armed.** `LPV` is offered on an LPV block when the HPL
+(`GPS_PROTECTION_HORIZ`, live and valid) is at most the block's HAL, the VPL
+(`GPS_PROTECTION_VERT`) at most its VAL, `FPLINTEG` holds, the fix is 3-D
+and `GPS_ELLIPSOID_ALT` is live. `LP` is offered on an LP block on the HPL
+alone. An accuracy stand-in (`GPS_ACCURACY_HORIZ`, `FPLINTMON` false) is
+never a protection level, so **a source with no protection level gets no LP
+or LPV**. Short of the gate, an LPV approach offers LNAV/VNAV, LNAV+V or LNAV
+as before; an LP approach never offers LP below its HAL, and LP is never a
+step down from LPV (AIM 5-4-5.m).
+
+**After activation** the level is held, as for the other levels. On a held
+LP or LPV level the engine's lateral gate uses the block's HAL in place of
+the LNAV HAL (VNAV2a section 3), so an HPL over 40 m raises LOI, drops
+`FPLAPR` to 1 on the final (FP2) and, on LPV, flags cause 2. On LPV, a VPL
+over the block's VAL flags cause 4, a VPL lost cause 3, a lost
+`GPS_ELLIPSOID_ALT` cause 5, and a block that a restart can no longer find
+cause 6. LPV never becomes LP or LNAV on its own.
+
+**The deviation.** The block's glidepath is a straight line in space: from
+the GPIP, which lies TCH / tan(GPA) beyond the LTP toward the FPAP in the
+LTP's local level plane, rising at the GPA in the vertical plane of the
+final approach course (LTP to FPAP). The engine measures the aircraft
+against it in Earth-centred coordinates on WGS-84: `d` is the horizontal
+distance to the GPIP along the course, and `FPLVDEV` the height above the
+line at `d`, in the LTP's vertical. Because the line does not follow the
+earth, an aircraft on it is `(d - G)^2 / 2R` higher above the ellipsoid than
+a flat "threshold + d tan(GPA)" would put it, 13 ft at 4 nm. The LTP height
+is above the ellipsoid, so the aircraft's height is `GPS_ELLIPSOID_ALT`
+(`fas_altitude_key`), never MSL and never barometric. The deviation needs no
+plan distance: it is measured from the aircraft's own position.
+
+**Not covered.** The lateral half of LP and LPV is unchanged: `FPLCDI`
+stays linear on `CDISCALE` (0.3 nm on final), where a WAAS navigator scales
+it angularly from the block's course width. `LP+V` is not built. The
+straight-line reading of the glidepath is this engine's reading of the
+block's definition (LTP, FPAP, GPA, TCH, no curvature term); DO-229, which
+defines the deviation, is RTCA's and not public. No shipped source writes
+`GPS_PROTECTION_HORIZ`/`_VERT` yet, so every bench reads `LNAV` until VNAV4.
 
 ## Flight rules and the alternate (FUELRING4)
 
@@ -724,7 +784,10 @@ glidepath, so with them `GSV` stays 0.
 `FPLINTEG`'s gate (brief section 3.3) reads `GPS_FIX_TYPE` (below a 3-D fix
 -> guidance `fail`) and a horizontal bound (above the phase's horizontal
 alert limit -> `FPLINTEG = false`), in **feet**, converted to nm against the
-HAL table `{enr: 2.0, term: 1.0, lnav: 0.3}`.
+HAL table `{enr: 2.0, term: 1.0, lnav: 0.3}`. While an LP or LPV level is
+held on an active approach, the HAL is the FAS block's instead (40 m, 0.0216
+nm, for every FAA block; AIM 2026-07-09 1-1-18.d.1), VNAV2c (next section
+but one).
 
 **Since HPL1 (fix-gateway#317) the bound is a protection level.** Integrity
 is a protection level against the alert limit (AC 20-138D Change 2,
