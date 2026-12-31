@@ -46,10 +46,13 @@ def route_two_turns():
 class NavFlight(Flight):
     """The stand-in's airplane at a position, the engine navigating from it,
     and the guidance computer flying the engine's guidance. ``override``
-    replaces a key the harness writes (a state the engine is not put in)."""
+    replaces a key the harness writes (a state the engine is not put in).
+    ``start`` (lat, lon) and ``segments`` put it on a procedure; with
+    ``engine_alt`` the engine reads the stand-in's altitude (a CA leg)."""
 
     def __init__(self, database, route, act=2, start_nm=2.0, offset_nm=0.0,
-                 heading=90.0, magvar=0.0, tas=TAS, **kw):
+                 heading=90.0, magvar=0.0, tas=TAS, start=None, segments=None,
+                 engine_alt=False, **kw):
         self.engine = None
         self.override = {}
         self.silent = set()         # keys the harness stops writing
@@ -57,11 +60,12 @@ class NavFlight(Flight):
         self.peaks = {}             # FPLACTLEG -> worst |XTRACK|, nm
         self.out = None
         self.route, self.seq = route, 1
-        lat, lon = east(start_nm)
+        self.engine_alt = engine_alt
+        lat, lon = east(start_nm) if start is None else start
         self.lat, self.lon = geo.destination_point(lat, lon, 0.0, offset_nm)
         super().__init__(database, heading=heading, tas=tas, magvar=magvar, **kw)
         self.engine = engine.Engine()
-        load(self.engine, route, "T", self.seq)
+        load(self.engine, route, "T", self.seq, segments)
         self.command("ACT %d" % act)
         self.write_sensors()
         self.write_sensors()
@@ -88,10 +92,11 @@ class NavFlight(Flight):
             dist = self.il.tas_kt * 0.1 / 3600.0
             self.lat, self.lon = geo.destination_point(self.lat, self.lon, self.il.heading, dist)
         self.out = o = self.engine.update(self.lat, self.lon, self.il.tas_kt, self.magvar,
-                                          True, self.fix_type_ok, None, 1000.0 + self.il.t)
+                                          True, self.fix_type_ok, None, 1000.0 + self.il.t,
+                                          alt_ft=self.il.alt_ft if self.engine_alt else None)
         keys = {"GPSSRC": 0, "GPSCRS": round(o["crs"], 1) % 360.0, "XTRACK": o["xtk"],
                 "GPSTF": o["tf"], "FPLSTATE": o["state"], "FPLPHASE": o.get("phase", ""),
-                "GS": self.il.tas_kt}
+                "FPLSUSPMAP": o["susp_map"], "GS": self.il.tas_kt}
         keys.update(self.override)
         for key, value in keys.items():
             if key in self.silent:

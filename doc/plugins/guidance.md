@@ -211,6 +211,17 @@ course over ground, `TRK = DTK + clamp(k * XTK, -45, +45)`, made true with
   cancels it to ROL, or disarms it; LVL disarms it.
 - **A plan edit or a direct-to** reaches NAV as a new desired track and
   cross-track from the engine, and is flown at once, without leaving `GPS`.
+- **The missed approach point's suspend is flown** (GOMISS3,
+  fix-gateway#863). With `FPLSUSPMAP` 1 NAV stays on, FROM the MAP on the
+  final course's extension, as the needle reads, and a press there engages
+  or arms on it. Fly the missed (`FPLCMD RESUME`) then makes the first
+  missed leg active and NAV flies it from where the engine starts it: a CA
+  holds the runway course to its altitude, a coded DF turn starts where
+  the airplane is. Nothing turns before the press. The pilot's `SUSP` and
+  vectors still refuse or drop NAV, and HDG takes over at a press. The
+  flightplan plugin writes `FPLSUSPMAP` 1 before `FPLSTATE` and `FPLTF`,
+  and 0 after them, and NAV reads it before and after them, so a cycle
+  read across either change never sees the SUSP or the FROM without it.
 - **Loss of guidance** drops `GPS` to `ROL`, wings level holding the track
   the airplane has, with `APMSG` "NAV lost: <why>"; an armed NAV disarms
   with "NAV disarmed: <why>". The same reasons refuse a press, "NAV refused:
@@ -221,10 +232,10 @@ course over ground, `TRK = DTK + clamp(k * XTK, -45, +45)`, made true with
 |---|---|
 | `GPS fix lost` | as `no GPS guidance`, while `GPS_FIX_TYPE`, once written, reads old, failed or below 3-D: the engine fails its guidance for that (AER-4217; FIXLATCH1) |
 | `no GPS guidance` | `GPSCRS` or `XTRACK` old, bad or failed (the engine fails them with no position, NOLEG1); `FPLSTATE` old or bad |
-| `SUSP`, `VECTORS` | `FPLSTATE` 3; `VECTORS` when `FPLPHASE` says so |
+| `SUSP`, `VECTORS` | `FPLSTATE` 3 with `FPLSUSPMAP` not 1 (the MAP's suspend is flown; the key old, bad or absent reads as not 1); `VECTORS` when `FPLPHASE` says so |
 | `OBS` | `FPLSTATE` 4 |
 | `no active leg` | `FPLSTATE` 0 |
-| `past the last waypoint` | `GPSTF` FROM: the last leg flown past its fix, or a direct-to past its fix |
+| `past the last waypoint` | `GPSTF` FROM: the last leg flown past its fix, or a direct-to past its fix; not while `FPLSUSPMAP` is 1, where FROM the MAP is the path |
 | `no magnetic variation` | `MAGVAR` old, bad or failed |
 | `external navigator` | `GPSSRC` 1, until decision D4 is ruled |
 | `nav source changed` | `NAVSRC` moved to another radio or between a radio and the GPS while NAV flies or is armed (VORNAV1) |

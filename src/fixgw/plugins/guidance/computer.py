@@ -72,7 +72,9 @@ The rules, each from the brief:
   Refused, or dropped to ROL wings level with ``APMSG`` "NAV lost: ...", with
   no guidance: ``GPSCRS``, ``XTRACK`` or ``FPLSTATE`` old, bad or failed;
   SUSP (VECTORS included), OBS, no active leg; FROM, past the last
-  waypoint; no ``MAGVAR``. Never a held stale course. Under ``GPSSRC`` 1
+  waypoint; no ``MAGVAR``. Never a held stale course. The MAP's suspend
+  (``FPLSUSPMAP`` 1) is the one SUSP flown: FROM the MAP on the final
+  course's extension, and on through Fly the missed (GOMISS3). Under ``GPSSRC`` 1
   (an external navigator) NAV is refused until decision D4 is ruled.
 - **NAV on a VOR** (VORNAV1): NAV follows the source on the HSI,
   ``NAVSRC``. With NAV1 or NAV2 there it flies that radio's ``COURSE`` and
@@ -589,17 +591,26 @@ class Guidance(Adapter):
         if self._target("GPSSRC") == 1:
             # D4: what NAV means under an external navigator is Bill's.
             return None, "external navigator"
+        # GOMISS3: the MAP's suspend is flown, FROM the MAP on the final
+        # course's extension, and NAV stays on through Fly the missed.
+        # FPLSUSPMAP is read before and after the rest: the engine writes it
+        # first as it rises and last as it falls, so a cycle read across
+        # either change sees it set (_map_suspend).
+        at_map = self._map_suspend()
         state = self._valid("FPLSTATE")
         crs, xtk = self._valid("GPSCRS"), self._valid("XTRACK")
-        if state == FPL_SUSP:
+        tf = self._valid("GPSTF")
+        at_map = self._map_suspend() or at_map
+        if state == FPL_SUSP and not at_map:
             return None, "VECTORS" if self._valid("FPLPHASE") == "VECTORS" else "SUSP"
         if state == FPL_OBS:
             return None, "OBS"
         if state == 0:
             return None, "no active leg"
-        if state not in (FPL_LEG, FPL_DIRECT) or crs is None or xtk is None:
+        flown = (FPL_LEG, FPL_DIRECT, FPL_SUSP) if at_map else (FPL_LEG, FPL_DIRECT)
+        if state not in flown or crs is None or xtk is None:
             return None, "GPS fix lost" if self._fix_lost() else "no GPS guidance"
-        if self._valid("GPSTF") == TF_FROM:
+        if tf == TF_FROM and not at_map:
             return None, "past the last waypoint"
         if inp["MAGVAR"] is None:
             return None, "no magnetic variation"
@@ -607,6 +618,12 @@ class Guidance(Adapter):
         if gs is None:
             gs = inp["TAS"]
         return gps_nav(laws.mag_to_true(crs, inp["MAGVAR"]), float(xtk), gs), None
+
+    def _map_suspend(self):
+        """The plan is suspended at the MAP, the suspend Fly the missed
+        ends (``FPLSUSPMAP`` 1), not the pilot's SUSP or vectors. Optional:
+        a database without the key, or the key old, reads as a SUSP."""
+        return self._present("FPLSUSPMAP") and self._valid("FPLSUSPMAP") == 1
 
     def _nav_captures(self, nav, inp):
         if nav.mode == "VOR":

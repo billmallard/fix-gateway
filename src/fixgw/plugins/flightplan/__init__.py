@@ -822,8 +822,13 @@ class MainThread(threading.Thread):
         wp_fail = out.get("wp_fail", False)
         fr_fail = out.get("fr_fail", False)
 
+        # GOMISS3: FPLSUSPMAP goes 1 before FPLSTATE and FPLTF move into the
+        # MAP's suspend, and 0 after they have moved out of it, so a reader
+        # between two of these writes never sees the SUSP or the FROM
+        # without it (the guidance computer's NAV).
+        if out["susp_map"]:
+            self._setval("FPLSUSPMAP", out["susp_map"])
         self._setval("FPLSTATE", out["state"])
-        self._setval("FPLSUSPMAP", out["susp_map"])
         self._setval("FPLACTLEG", out["act_leg"])
         self._setval("FPLPHASE", out["phase"])
         self._setval("FPLAPR", out["apr"])
@@ -835,6 +840,8 @@ class MainThread(threading.Thread):
         self._setval("FPLXTK", out["xtk"], fail=fail, bad=bad)
         self._setval("FPLCDI", out["cdi"], fail=fail, bad=bad)
         self._setval("FPLTF", out["tf"], fail=fail, bad=bad)
+        if not out["susp_map"]:
+            self._setval("FPLSUSPMAP", out["susp_map"])
         self._setval("FPLFRLAT", out["fr_lat"], fail=fr_fail)
         self._setval("FPLFRLON", out["fr_lon"], fail=fr_fail)
         self._setval("WPFROM", out["wp_from"])
