@@ -239,18 +239,30 @@ class TestDynonParser(unittest.TestCase):
 
     def test_vario_averaging(self):
         # Send 3 status=1 messages with different VS values; average should be the mean
-        """FIXGW-DYNON-003 | Vario averaging."""
+        """FIXGW-DYNON-004 | Vario averaging."""
         for rot_vs in [100, 200, 300]:  # 600, 1200, 1800 fpm
             self.thread._parse(_build_msg(rot_vs_10=rot_vs, status_hex="000001"))
         expected = round((600 + 1200 + 1800) / 3)
         self.assertEqual(_db("VS"), expected)
 
     def test_vario_history_is_limited_to_128_samples(self):
-        """FIXGW-DYNON-003 | Vario history is limited to 128 samples."""
+        """FIXGW-DYNON-004 | Vario history is limited to 128 samples."""
         for i in range(130):
             self.thread._parse(_build_msg(rot_vs_10=i, status_hex="000001"))
 
         self.assertEqual(len(self.thread._vario_values), 128)
+
+    def test_vario_average_starts_again_after_vs_went_old(self):
+        """FIXGW-DYNON-004 | Vario average starts again after vs went old."""
+        for _ in range(3):  # a 1200 fpm climb
+            self.thread._parse(_build_msg(rot_vs_10=200, status_hex="000001"))
+        database.get_raw_item("VS").timestamp -= 3.0  # past its 2000 ms tol
+        self.assertTrue(database.read("VS")[2])
+
+        # Level after the outage: not 900, the climb averaged in.
+        self.thread._parse(_build_msg(rot_vs_10=0, status_hex="000001"))
+        self.assertEqual(_db("VS"), 0)
+        self.assertFalse(database.read("VS")[2])
 
     def test_run_reads_serial_data_until_newline(self):
         class FakeSerial:
