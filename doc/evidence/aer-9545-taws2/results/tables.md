@@ -119,6 +119,10 @@
 | 150 kt 5290 ft, VS reading +200 fpm, no alert | pass | no alert |
 | 150 kt 5240 ft, VS reading +200 fpm, must alert | pass | first alert 59.7 s before the cell, warning 39.7 s before (cruise) |
 | 150 kt 5190 ft, VS reading +200 fpm, must alert | pass | first alert 59.7 s before the cell, warning 39.7 s before (cruise) |
+| mesa runway at 1,000 ft, level at 300 ft toward the escarpment | pass | warning 39.6 s before the wall; dropped: never |
+| mesa runway at 1,000 ft, level at 700 ft toward the escarpment | pass | warning 39.6 s before the wall; dropped: never |
+| mesa runway at 1,000 ft, level at 900 ft toward the escarpment | pass | warning 39.6 s before the wall; dropped: never |
+| helipad 0.3 nm beside the track, ridge 2 nm on | pass | helipad read as a runway: False; first alert 59.8 s before the cell, warning 39.5 s before (cruise) |
 | arc+straight search, 3 deg/s turn, box on the turn | pass | alerted 0.0 s after the box was placed, 30 s out (expected: alert) |
 | arc+straight search, 3 deg/s turn, box straight ahead | pass | alerted 0.0 s after the box was placed, 30 s out (expected: alert) |
 | arc+straight search, 6 deg/s turn, box on the turn | pass | alerted 0.0 s after the box was placed, 30 s out (expected: alert) |

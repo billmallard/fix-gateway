@@ -68,6 +68,12 @@ def main():
         for r in d["extras"]:
             if r["table"] == "B+":
                 m = detail("B", r)
+            elif r["table"] == "R":
+                if "helipad_read_as_runway" in r:
+                    m = "helipad read as a runway: %s; %s" % (r["helipad_read_as_runway"], detail("B", r))
+                else:
+                    m = "warning %s s before the wall; dropped: %s" % (r["warning_s_before_wall"],
+                                                                     r["dropped_s_before_wall"] or "never")
             else:
                 m = ("alerted %s s after the box was placed, 30 s out" % r["first_alert_s"]) if r["alerted"] else "no alert"
                 m += " (expected: %s)" % r["expected"]

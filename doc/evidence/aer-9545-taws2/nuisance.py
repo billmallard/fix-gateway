@@ -200,6 +200,8 @@ def replay(track, terr, runways, params, obstacles=None, rtc_check=True):
     last_t = -1e9
     cost = []
     level_s = [0.0, 0.0, 0.0]
+    prev_level = 0
+    ended = dict(ring=0, other=0)       # how alerts end (Safety and Compliance R4)
     for (t, lat, lon, trk, gs, vs, h) in track:
         if t - last_t < 0.249:          # 4 Hz, whatever the log's rate
             continue
@@ -209,6 +211,9 @@ def replay(track, terr, runways, params, obstacles=None, rtc_check=True):
         cost.append(time.perf_counter() - t0)
         ticks += 1
         level_s[r.level] += 0.25
+        if prev_level > 0 and r.level == 0:
+            ended["ring" if r.why == "inhibited near runway" else "other"] += 1
+        prev_level = r.level
         if not r.available and r.why == "unknown terrain":
             unavailable += 1
         if r.level > 0:
@@ -227,7 +232,7 @@ def replay(track, terr, runways, params, obstacles=None, rtc_check=True):
     for e in events:
         e["dur"] = round(e.pop("end") - e["start"], 2)
     return dict(ticks=ticks, unavailable=unavailable, events=events,
-                caution_s=level_s[1], warning_s=level_s[2],
+                caution_s=level_s[1], warning_s=level_s[2], ended=ended,
                 cautions=sum(1 for e in events if e["max"] == 1),
                 warnings=sum(1 for e in events if e["max"] == 2),
                 cost_ms=(round(1000 * float(np.median(cost)), 2) if cost else None,

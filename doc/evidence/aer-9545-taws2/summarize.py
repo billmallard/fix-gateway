@@ -101,7 +101,7 @@ def main():
             for v, r in c["results"].items():
                 keep = dict(cautions=r["cautions"], warnings=r["warnings"], caution_s=r.get("caution_s"),
                             warning_s=r.get("warning_s"), unavailable_s=0.25 * r["unavailable"],
-                            ticks=r["ticks"], cost_ms=r["cost_ms"])
+                            ticks=r["ticks"], cost_ms=r["cost_ms"], ended=r.get("ended"))
                 if v in ("base", "base+obst"):
                     keep["events"] = r["events"]
                 res[v] = keep

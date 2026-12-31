@@ -77,7 +77,8 @@ class Params:
     rtc_where: str = "point"          # "point": the RTC of the phase where the conflict lies
     rtc_taper_nm: float = 0.0         # landing: RTC tapers linearly to 0 inside this
     inhibit_nm: float = 1.0           # no FLTA inside this of the nearest threshold ...
-    inhibit_phases: tuple = ("landing", "takeoff")   # ... in these phases
+    inhibit_phases: tuple = ("landing", "takeoff")   # ... in these phases ...
+    inhibit_floor_ft: float = 50.0    # ... and never below the threshold by more than this (R2)
     runway_clip_nm: float = 0.0       # terrain within this of a runway's centre line
     runway_clip_len_nm: float = 0.0   # ... out to this past each threshold, is the threshold
     sampling: str = "postmax"         # or "bilinear"
@@ -149,9 +150,15 @@ class Runways:
         import sqlite3
 
         con = sqlite3.connect("file:%s?mode=ro" % path, uri=True)
+        # Landing sites an airplane can use only (Safety and Compliance R3,
+        # AER-9566): the pack has no site type, so helipads (runway ids
+        # H1, H2, ...), water lanes and roof-top pads are left out by id and
+        # surface.
         q = ("SELECT e.lat, e.lon, e.elev_ft, e.true_alignment_deg, a.icao || ' ' || e.end_id "
              "FROM runway_ends e JOIN airports a ON a.site_no = e.site_no "
-             "WHERE e.lat IS NOT NULL AND e.lon IS NOT NULL AND e.elev_ft IS NOT NULL")
+             "JOIN runways r ON r.site_no = e.site_no AND r.rwy_id = e.rwy_id "
+             "WHERE e.lat IS NOT NULL AND e.lon IS NOT NULL AND e.elev_ft IS NOT NULL "
+             "AND r.rwy_id NOT GLOB 'H[0-9]*' AND COALESCE(r.surface, '') NOT IN ('WATER', 'ROOF-TOP')")
         args = ()
         if bbox:
             q += " AND e.lat BETWEEN ? AND ? AND e.lon BETWEEN ? AND ?"
@@ -321,7 +328,8 @@ class Engine:
         descending = vs < -p.level_vs_fpm
         col = 1 if descending else 0
         rtc = p.rtc[phase][col]
-        if ri is not None and p.inhibit_nm and rd <= p.inhibit_nm and phase in p.inhibit_phases:
+        if (ri is not None and p.inhibit_nm and rd <= p.inhibit_nm and phase in p.inhibit_phases
+                and self.hr >= -p.inhibit_floor_ft):
             res.why = "inhibited near runway"
             return res
         if phase == "landing" and ri is not None:

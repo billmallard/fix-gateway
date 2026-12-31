@@ -38,6 +38,7 @@
    "landing",
    "takeoff"
   ],
+  "inhibit_floor_ft": 50.0,
   "runway_clip_nm": 0.0,
   "runway_clip_len_nm": 0.0,
   "sampling": "postmax",
@@ -808,6 +809,37 @@
    "level_seen": 2,
    "phase": "cruise",
    "ok": true
+  },
+  {
+   "table": "R",
+   "line": "mesa runway at 1,000 ft, level at 300 ft toward the escarpment",
+   "warning_s_before_wall": 39.6,
+   "dropped_s_before_wall": null,
+   "ok": true
+  },
+  {
+   "table": "R",
+   "line": "mesa runway at 1,000 ft, level at 700 ft toward the escarpment",
+   "warning_s_before_wall": 39.6,
+   "dropped_s_before_wall": null,
+   "ok": true
+  },
+  {
+   "table": "R",
+   "line": "mesa runway at 1,000 ft, level at 900 ft toward the escarpment",
+   "warning_s_before_wall": 39.6,
+   "dropped_s_before_wall": null,
+   "ok": true
+  },
+  {
+   "table": "R",
+   "line": "helipad 0.3 nm beside the track, ridge 2 nm on",
+   "first_alert_s_before_cell": 59.8,
+   "first_warning_s_before_cell": 39.5,
+   "level_seen": 2,
+   "phase": "cruise",
+   "ok": true,
+   "helipad_read_as_runway": false
   },
   {
    "table": "T",

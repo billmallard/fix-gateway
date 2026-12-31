@@ -343,6 +343,57 @@ def lines(params, g_reading="warning"):
     return out
 
 
+def mesa(params, alt):
+    """Safety and Compliance's probe 2 (AER-9566): a runway on a mesa, its
+    threshold at 1,000 ft, the escarpment 0.4 nm short of it; level at
+    ``alt`` toward the wall at 100 kt.  The warning must stand until the
+    wall."""
+    terr = Synth(0.0, [(19.6, 25.0, 2.0, 1000.0)])
+    eng = Engine(terr, runway_at(20.0, elev=1000.0), params)
+    eng.airborne = True
+    v = 100.0 / 3600.0
+    n, t, warned, dropped = 16.0, 0.0, None, None
+    while n < 19.6:
+        r = eng.update(t, LAT0 + n / 60.0, LON0, 0.0, 100.0, 0.0, alt)
+        if r.level == WARNING and warned is None:
+            warned = round((19.6 - n) / v, 1)
+        if warned is not None and r.level < WARNING and dropped is None:
+            dropped = round((19.6 - n) / v, 1)
+        n += v * DT
+        t += DT
+    return dict(warning_s_before_wall=warned, dropped_s_before_wall=dropped,
+                ok=warned is not None and dropped is None)
+
+
+def helipad(params):
+    """A helipad 0.3 nm beside the track, 2 nm short of a ridge the aircraft
+    flies level into, read through ``Runways.from_pack``: it must not open a
+    near-runway ring (R3)."""
+    import sqlite3
+    import tempfile
+
+    d = tempfile.mkdtemp()
+    db = os.path.join(d, "airports.sqlite")
+    con = sqlite3.connect(db)
+    con.executescript(
+        "CREATE TABLE airports (site_no TEXT, icao TEXT, lat REAL, lon REAL, elev_ft REAL);"
+        "CREATE TABLE runways (site_no TEXT, rwy_id TEXT, surface TEXT);"
+        "CREATE TABLE runway_ends (site_no TEXT, rwy_id TEXT, end_id TEXT, true_alignment_deg REAL,"
+        " lat REAL, lon REAL, elev_ft REAL);")
+    hl = LAT0 + 18.0 / 60.0
+    ho = LON0 + 0.3 / (60.0 * math.cos(math.radians(LAT0)))
+    con.execute("INSERT INTO airports VALUES ('1', 'HOSP', ?, ?, 0)", (hl, ho))
+    con.execute("INSERT INTO runways VALUES ('1', 'H1', 'CONC')")
+    con.execute("INSERT INTO runway_ends VALUES ('1', 'H1', 'H1', 0, ?, ?, 0)", (hl, ho))
+    con.commit()
+    con.close()
+    rw = Runways.from_pack(db)
+    r = level_cell(params, 100.0, 500.0, 300.0, True, runways=rw, cell_n=(20.0, 21.0), base=0.0)
+    r["helipad_read_as_runway"] = len(rw.lat) > 0
+    r["ok"] = r["ok"] and not r["helipad_read_as_runway"]
+    return r
+
+
 def extras(params):
     """Checks beside the tables: Table B flown at +/-200 fpm (the edge of
     App. 3 para. 1.3's level flight), and turning flight."""
@@ -351,6 +402,9 @@ def extras(params):
         for alt, must in ((5340.0, False), (5290.0, False), (5240.0, True), (5190.0, True)):
             r = table_b(params, 150.0, alt, must, vs_bias=vs)
             out.append(("B+", "150 kt %d ft, VS reading %+d fpm, %s" % (alt, vs, "must alert" if must else "no alert"), r))
+    for alt in (300.0, 700.0, 900.0):
+        out.append(("R", "mesa runway at 1,000 ft, level at %d ft toward the escarpment" % alt, mesa(params, alt)))
+    out.append(("R", "helipad 0.3 nm beside the track, ridge 2 nm on", helipad(params)))
     for mode in ("arc+straight", "arc"):
         p = replace(params, turn_paths=mode)
         for rate in (3.0, 6.0):

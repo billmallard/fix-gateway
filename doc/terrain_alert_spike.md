@@ -31,8 +31,9 @@ public C151c line as this record models it", nothing more.
   descent at least 3.8 s (Table A), the caution's descent at most 14.75 s (the
   normal level-offs of App. 3 paras. 4.2 and 4.3). Section 2.
 - **Every Class C table line passes:** 72 of 72 (Tables A, B, E, F, G with and
-  without the altitude error, and the two nuisance level-offs), plus 16 checks
-  beside them (turning flight, vertical speed at the edge of "level"). No two
+  without the altitude error, and the two nuisance level-offs), plus 20 checks
+  beside them (turning flight, vertical speed at the edge of "level", and
+  Safety and Compliance's mesa and helipad cases). No two
   lines conflict once the clearance is taken where the conflict lies, not
   where the aircraft is. Section 3.
 - **False alarms, 128 cases, 17.9 hours on real terrain.** With the
@@ -56,6 +57,10 @@ public C151c line as this record models it", nothing more.
   the obstacle file lists tethered aerostats at 15,000 ft MSL, which must be
   left out. Section 6.
 - **Cost:** one update at 4 Hz beside the running gateway takes a median 2.5 ms and at worst 11.7 ms on the Beelink, about 1 % of one core and 43 MB. On the Pi 5 a median 1.2 ms and 0.6 % of a core, but one cold first update took 213 ms, close to the 250 ms tick. Section 7.
+- **Safety and Compliance passed it with conditions** (AER-9566, section 7a).
+  Two found real faults in the near-runway logic (no height floor; helipads
+  counted as runways); both are fixed in the prototype and section 4 was
+  rerun. The rest are in the build rows.
 - **Decisions D1 to D13** are updated in section 9 and go to Bill on one card.
   **Build rows** TERR2 to TERR10 are revised and two added (section 10),
   drafted `needs-Bill`.
@@ -101,7 +106,14 @@ Per update, at 4 Hz:
 8. **Unknown is not clear.** A void post or a missing tile anywhere in the
    caution search makes the function unavailable for that update, as the
    brief's section 2.3 rules.
-9. **On the ground** (below 35 kt and within 75 ft of the nearest threshold)
+9. **Near the runway** (TSO-C151c App. 1 Table 3.1.1 Note 3) the function is
+   off within 1 nm of the nearest threshold in the landing and takeoff phases,
+   but never with the aircraft more than 50 ft below that threshold, so a
+   warning toward an escarpment short of a mesa-top runway stands (Safety and
+   Compliance's R2). Only landing sites an airplane can use count as runways:
+   helipads, water lanes and roof-top pads are left out (R3; section 5 says
+   why that takes a rule on the runway id).
+10. **On the ground** (below 35 kt and within 75 ft of the nearest threshold)
    the function is off until airborne (above 50 kt and 100 ft above it), the
    example in App. 1 para. 10.4.
 
@@ -127,6 +139,7 @@ by bisection in [`tso_tables.py`](evidence/aer-9545-taws2/tso_tables.py)
 | Level flight | within 200 fpm | - | App. 3 para. 1.3's definition; needed for Table B (section 2.2) | - |
 | Traffic area | 5 nm, RTC where the conflict lies | - | Table F at 160 kt (section 2.3) | - |
 | Width | 0.05 nm + 0.05 nm/nm, at most 0.5 nm | none from the tables | nuisance (section 4) | - |
+| Near-runway inhibit | within 1 nm, landing and takeoff, not below the threshold by more than 50 ft | none from the tables (Table F's cell is 2 nm out) | nuisance (section 4); the floor from Safety and Compliance's mesa case (section 3 extras) | - |
 
 ### 2.1 Which reading of Table G
 
@@ -173,7 +186,7 @@ least 5.2 nm, which only moves the problem to the next faster speed.
 
 ## 3. Every table line
 
-From [`results/tables.md`](evidence/aer-9545-taws2/results/tables.md), rendered from `results/tables.json`. Flown from the first alert of either level instead (`results/tables_any.txt`), all 72 lines pass too.
+From [`results/tables.md`](evidence/aer-9545-taws2/results/tables.md), rendered from `results/tables.json`. Flown from the first alert of either level instead (`results/tables_any.txt`), all 72 lines pass too. The four "R" checks are Safety and Compliance's (section 7a): the mesa-top runway with an escarpment short of it, and a helipad beside the track. The bounds were found before the R2 and R3 changes, which no table line exercises.
 
 72 of 72 lines pass (Table G escape flown from the first warning).
 
@@ -296,6 +309,10 @@ From [`results/tables.md`](evidence/aer-9545-taws2/results/tables.md), rendered 
 | 150 kt 5290 ft, VS reading +200 fpm, no alert | pass | no alert |
 | 150 kt 5240 ft, VS reading +200 fpm, must alert | pass | first alert 59.7 s before the cell, warning 39.7 s before (cruise) |
 | 150 kt 5190 ft, VS reading +200 fpm, must alert | pass | first alert 59.7 s before the cell, warning 39.7 s before (cruise) |
+| mesa runway at 1,000 ft, level at 300 ft toward the escarpment | pass | warning 39.6 s before the wall; dropped: never |
+| mesa runway at 1,000 ft, level at 700 ft toward the escarpment | pass | warning 39.6 s before the wall; dropped: never |
+| mesa runway at 1,000 ft, level at 900 ft toward the escarpment | pass | warning 39.6 s before the wall; dropped: never |
+| helipad 0.3 nm beside the track, ridge 2 nm on | pass | helipad read as a runway: False; first alert 59.8 s before the cell, warning 39.5 s before (cruise) |
 | arc+straight search, 3 deg/s turn, box on the turn | pass | alerted 0.0 s after the box was placed, 30 s out (expected: alert) |
 | arc+straight search, 3 deg/s turn, box straight ahead | pass | alerted 0.0 s after the box was placed, 30 s out (expected: alert) |
 | arc+straight search, 6 deg/s turn, box on the turn | pass | alerted 0.0 s after the box was placed, 30 s out (expected: alert) |
@@ -340,7 +357,6 @@ From [`results/tables.md`](evidence/aer-9545-taws2/results/tables.md), rendered 
 | G 100 kt 600/200 -200 | warning_s min | 35.37 |
 | G 160 kt 600/200 -200 | warning_s min | 22.95 |
 
-
 ## 4. False alarms in normal flying
 
 [`nuisance.py`](evidence/aer-9545-taws2/nuisance.py) flies 128 cases, 17.9
@@ -383,14 +399,14 @@ one thing:
 
 | Kind | Cases | Hours | base | base+obst | none | landonly | inhibit05 | taper2 | arc | narrow | wide | c45 | bilinear | climb5 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| pattern | 36 | 3.0 | 1 / 5 (6) | 1 / 5 (6) | 7 / 66 (36) | 1 / 64 (34) | 24 / 41 (36) | 1 / 5 (6) | 0 / 5 (5) | 1 / 5 (6) | 1 / 5 (6) | 0 / 5 (5) | 1 / 5 (6) | 2 / 5 (7) |
+| pattern | 36 | 3.0 | 1 / 5 (6) | 1 / 5 (6) | 7 / 66 (36) | 1 / 64 (34) | 25 / 41 (36) | 1 / 5 (6) | 0 / 5 (5) | 1 / 5 (6) | 1 / 5 (6) | 0 / 5 (5) | 1 / 5 (6) | 2 / 5 (7) |
 | circling | 10 | 0.3 | 0 / 0 (0) | 0 / 0 (0) | 2 / 13 (10) | 0 / 14 (9) | 2 / 15 (10) | 0 / 0 (0) | 0 / 0 (0) | 0 / 0 (0) | 0 / 0 (0) | 0 / 0 (0) | 0 / 0 (0) | 0 / 0 (0) |
 | low approach | 14 | 1.2 | 0 / 8 (4) | 0 / 8 (4) | 2 / 16 (14) | 0 / 22 (14) | 7 / 9 (10) | 0 / 8 (4) | 0 / 8 (4) | 0 / 8 (4) | 0 / 10 (6) | 0 / 8 (4) | 0 / 8 (4) | 0 / 10 (6) |
-| valley | 10 | 1.0 | 11 / 30 (10) | 13 / 30 (10) | 11 / 25 (10) | 11 / 29 (10) | 11 / 26 (10) | 12 / 30 (10) | 13 / 31 (10) | 14 / 30 (10) | 12 / 26 (10) | 5 / 41 (9) | 14 / 30 (10) | 10 / 29 (10) |
+| valley | 10 | 1.0 | 11 / 28 (10) | 13 / 28 (10) | 11 / 24 (10) | 11 / 27 (10) | 11 / 25 (10) | 12 / 28 (10) | 13 / 29 (10) | 15 / 28 (10) | 14 / 25 (10) | 6 / 39 (9) | 14 / 28 (10) | 10 / 26 (10) |
 | level-off | 20 | 2.0 | 0 / 0 (0) | 0 / 0 (0) | 0 / 0 (0) | 0 / 0 (0) | 0 / 0 (0) | 0 / 0 (0) | 0 / 0 (0) | 0 / 0 (0) | 0 / 0 (0) | 0 / 0 (0) | 0 / 0 (0) | 0 / 0 (0) |
 | approach | 24 | 5.3 | 1 / 0 (1) | 1 / 0 (1) | 1 / 0 (1) | 1 / 0 (1) | 1 / 0 (1) | 1 / 0 (1) | 1 / 0 (1) | 1 / 0 (1) | 1 / 0 (1) | 1 / 0 (1) | 1 / 0 (1) | 1 / 0 (1) |
 | recording | 14 | 5.2 | 0 / 0 (0) | 0 / 0 (0) | 1 / 0 (1) | 0 / 0 (0) | 1 / 0 (1) | 0 / 0 (0) | 0 / 0 (0) | 0 / 0 (0) | 0 / 0 (0) | 0 / 0 (0) | 0 / 0 (0) | 0 / 0 (0) |
-| **all** | 128 | 17.9 | **13 / 43 (21)** | **15 / 43 (21)** | **24 / 120 (72)** | **13 / 129 (68)** | **46 / 91 (68)** | **14 / 43 (21)** | **14 / 44 (20)** | **16 / 43 (21)** | **14 / 41 (23)** | **6 / 54 (19)** | **16 / 43 (21)** | **13 / 44 (24)** |
+| **all** | 128 | 17.9 | **13 / 41 (21)** | **15 / 41 (21)** | **24 / 119 (72)** | **13 / 127 (68)** | **47 / 90 (68)** | **14 / 41 (21)** | **14 / 42 (20)** | **17 / 41 (21)** | **16 / 40 (23)** | **7 / 52 (19)** | **16 / 41 (21)** | **13 / 41 (24)** |
 
 Cell: caution events / warning events (cases with any alert).  An event is an alert with no 5 s gap; its level is the highest it reached.
 
@@ -401,12 +417,12 @@ Cell: caution events / warning events (cases with any alert).  An event is an al
 | pattern | 0.6 % | 0.6 % | 35.0 % | 7.3 % | 13.1 % | 0.6 % | 0.6 % | 0.6 % | 0.6 % | 0.6 % | 0.6 % | 0.7 % | 0.0 % |
 | circling | 0.0 % | 0.0 % | 71.9 % | 15.7 % | 22.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | low approach | 16.5 % | 16.5 % | 37.9 % | 24.9 % | 20.7 % | 16.4 % | 16.5 % | 16.1 % | 17.2 % | 16.2 % | 16.4 % | 17.5 % | 0.0 % |
-| valley | 55.2 % | 55.2 % | 63.5 % | 59.1 % | 61.3 % | 55.1 % | 52.7 % | 52.3 % | 59.9 % | 47.0 % | 54.3 % | 57.4 % | 0.0 % |
+| valley | 57.3 % | 57.3 % | 64.2 % | 60.6 % | 62.0 % | 57.3 % | 54.7 % | 54.1 % | 62.2 % | 49.3 % | 56.2 % | 59.6 % | 0.0 % |
 | level-off | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
-| approach | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.2 % |
+| approach | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | recording | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 
-Unavailable: share with unknown terrain in the search. The recordings and the approaches were run again for `base`, `base+obst`, `wide` and `none` with every tile they cross; the other variants' recording runs were made with a few tiles missing on the analysis machine (up to half of some runs unavailable), so read those cells as a lower bound. The 0.2 % for approaches is the KEGE LDA runs' first seconds north of 40 N, a tile not copied to the analysis machine; the Beelink has it.
+Unavailable: share with unknown terrain in the search. All columns were run after Safety and Compliance's R2 and R3 changes, with every tile the cases cross.
 
 **What each remaining alert is, under `base`:**
 
@@ -430,10 +446,10 @@ Unavailable: share with unknown terrain in the search. The recordings and the ap
   the FAF.
 - **X-Plane recordings: none** in 5.2 hours.
 - **Valley flying: all 10 cases alert,** for about half of the time flown
-  (55 % at `base`). At 1,000 ft above the floor the walls stand higher than
+  (57 % at `base`). At 1,000 ft above the floor the walls stand higher than
   the aircraft, and wherever the valley bends the search meets them, ahead or
-  inside the sweep. No variant fixes it: the narrowest sweep brings 55 % to
-  52 %, the 45 s caution to 47 %, arc-only to 53 %. This is not a tuning fault.
+  inside the sweep. No variant fixes it: the narrowest sweep brings 57 % to
+  54 %, the 45 s caution to 49 %, arc-only to 55 %. This is not a tuning fault.
   Flying below the surrounding terrain is exactly what a forward-looking
   terrain alert exists to flag; the TSO's Class C RTC (250 ft) and its tests
   assume flight above the terrain. For a backcountry pilot the honest options
@@ -458,9 +474,16 @@ Unavailable: share with unknown terrain in the search. The recordings and the ap
   approach cases; the narrow one removes none.
 - **The four-post maximum against `glide`'s bilinear sample:** the same cases
   alert and the same warnings; bilinear counted three more caution
-  events in valleys, while its alert time there was lower (54.3 % against
-  55.2 %): the same alerting broken into more pieces. Keep the maximum;
+  events in valleys, while its alert time there was lower (56.2 % against
+  57.3 %): the same alerting broken into more pieces. Keep the maximum;
   it is the safe side and what App. 1 para. 2.17 calls a terrain cell.
+- **How alerts end** (Safety and Compliance's R4): of 220 times an alert
+  went away under `base`, 48 were the aircraft entering the near-runway ring
+  rather than the geometry clearing. 41 of those are the Johnson Creek paths
+  that fly into the canyon; the other seven are at Thomas Creek and Johnson
+  Creek in the valley cases (each beside a strip) and one at KSZP. None is a
+  warning withdrawn from an aircraft below the field: the R2 floor prevents
+  that, and the mesa case in section 3 pins it.
 - **Climb carried 5 s** adds one circuit caution (a climb toward rising
   terrain judged as if it stopped climbing). Keep the whole-search climb.
 
@@ -469,7 +492,7 @@ Unavailable: share with unknown terrain in the search. The recordings and the ap
 [`dsm_runways.py`](evidence/aer-9545-taws2/dsm_runways.py) ran over every
 runway end in the airport pack (cycle 2613) whose tiles the Beelink has
 installed: 11,839 ends, the contiguous US to 49 N. Output:
-[`dsm_conus.log`](evidence/aer-9545-taws2/results/dsm_conus.log).
+[`dsm_conus.txt`](evidence/aer-9545-taws2/results/dsm_conus.txt) (per end: `dsm_conus.json.gz`).
 
 **On the runway the surface model is the ground.** The pack at the threshold,
 minus the published threshold elevation:
@@ -527,6 +550,14 @@ alert's job (D7).
   overwater leg far enough out to reach an all-sea square would. This is a pack fault, not an engine one: the ocean record belongs to
   makerplane-data's terrain build (AVIONICS-DATA's), and section 10 drafts the
   row.
+- **Helipads look like runways.** The airport pack (cycle 2613) has no site
+  type column. 6,220 helipad ends carry coordinates (runway ids `H1`, `H2`,
+  ...), along with water lanes (434 ends) and roof-top pads (159). Read as
+  runways, each sets the landing phase for 5 nm round itself and opens the
+  1 nm off-ring, over hospital roofs and ridge-top pads (Safety and
+  Compliance, AER-9566, Q2 b). The prototype now leaves them out by runway id
+  and surface. TERR3 should read a site type instead, which means the pack
+  carries one.
 - **A void inside the search** would make the whole update unavailable, not
   just the cell. With GLO-30 that is rare enough not to matter near runways;
   elsewhere it was not surveyed.
@@ -592,6 +623,40 @@ A 4 Hz tick leaves 250 ms. Warm, the worst update used under 5 % of it on
 either bench. Results: `results/timing_*.json`, with each bench's load before and
 after in `results/timing_*_load.txt`.
 
+## 7a. Safety and Compliance's review (AER-9566)
+
+**Verdict: pass with conditions**, at head `0c8e1d29`, with two probes rerun by
+the reviewer. In short:
+
+- **Table G from the warning** is the right reading. The 4.4 s margin is
+  really a reaction-time margin: at 40 s a pilot can take about 5 s to react
+  and still clear. **The exposure is the climb**: at 5 degrees the two worst
+  -200 ft rows fail even with a 1 s reaction, at 4 degrees four of five. The
+  40 s stays (it is the TSO's model); the pilot material and the hazard rows
+  change (R6, R7).
+- **The near-runway inhibit is acceptable in principle, not as first built.**
+  It had no height floor: an airplane below a mesa-top runway got a caution,
+  a warning, then silence 21.4 s before the escarpment. And every helipad was
+  a runway. **Both are fixed in the prototype** (R2, R3; section 1 item 9,
+  section 3 extras, section 5), and section 4 was rerun with them.
+- **Valley flying** makes TRA-4's "systematic" nuisance case measured, and
+  turns the inhibit from a slip into expected use, so TRA-2(f) changes (R7).
+- **Default-on waits** for TERR5 or Bill's explicit acceptance of the
+  short-final gap (R8).
+
+The conditions, and where each now lives:
+
+| | Condition | Where |
+|---|---|---|
+| R1 | Fill the Pi 5 cost; fix the link to the gitignored survey log | This record (done) |
+| R2 | No inhibit below the threshold (less a `TALT` allowance); the mesa case as a unit test; rerun the nuisance set | Prototype and section 4 (done); TERR4's done-when |
+| R3 | Only usable landing sites set the phase and the ring; a helipad test | Prototype (done, by runway id); TERR3 and TERR4 |
+| R4 | Count warnings that end by entering the ring against those the geometry clears; a pinned case over a field heading for a ridge 1.5 nm on | Section 4 (the count); TERR4 |
+| R5 | Name the vertical speed consumed; tables and replays with noise on vertical speed and track; no chatter at the 200 fpm edge | TERR4 |
+| R6 | Pilot material: a prompt pull to 6 degrees is assumed, so with less climb act on the caution and turn; off within 1 nm; valley flying alerts | TERR9 |
+| R7 | The brief's FHA rows: TRA-4 measured; TRA-2(f) as expected use; new causes TRA-2(i) inhibit below the threshold or withdrawing a warning, (j) a ring from a non-runway site, (k) climb below the escape model | TERR8 (where the FHA rows land) |
+| R8 | Accident reconstructions, a mountain-route availability count, and TERR5 or Bill's acceptance before default-on | TERR11, D13 |
+
 ## 8. Out of this spike, and what each would take
 
 - **Excessive descent rate (Mode 1, D5).** TSO-C151c App. 2 Figure 1 is a
@@ -634,16 +699,25 @@ brief's recommendation and what this spike changes.
 - **D10, the sound order against CAS:** terrain warning above every CAS tone.
   Unchanged; not exercised here.
 - **D13, default:** off in the stock config until sim evidence is in.
-  Unchanged, and reinforced by section 4: valley flying alerts.
+  Unchanged, and reinforced by section 4: valley flying alerts. Safety and
+  Compliance adds (R8): turning it on by default also waits for the premature
+  descent alert (TERR5), or for Bill to accept that short final has no
+  terrain alert until then.
 
 **Changed or newly informed by the measurements.**
 
+- **Climb (new, from the review).** The warning's timing assumes a prompt
+  pull to a 6 degree climb, the TSO's escape. An airplane that cannot climb
+  at 6 degrees (1,070 fpm at 100 kt; loaded, at high density altitude) gets
+  its warning too late for it. The design keeps the TSO model; the pilot
+  material says to act on the caution and turn. A look-ahead scaled to the
+  airplane's own climb would be a later decision for Bill.
 - **D6, the numbers no source gives:** recommend the measured set: caution
   60 s ahead, warning 40 s (the tables need at least 35.6 s), a descent carried
   12 s for the caution and 5 s for the warning (bounds 14.75 s and 3.8 s), level
   flight within 200 fpm, the clearance taken where the conflict lies, a 5 nm
-  traffic area, the function off within 1 nm of the nearest threshold while
-  landing or taking off, and a sweep 0.05 nm wide each side plus 5 % of the
+  traffic area, the function off within 1 nm of the nearest usable runway
+  threshold while landing or taking off (never below it), and a sweep 0.05 nm wide each side plus 5 % of the
   distance ahead. The on-ground test of App. 1 para. 10.4 worked as written.
 - **D9, obstacles:** recommend folding DOF tops into the terrain, as the brief
   said; section 6 measured what it adds.
@@ -654,7 +728,10 @@ brief's recommendation and what this spike changes.
   start, shown as a standing advisory, and **not** cleared at landing, so a
   pilot hopping strips in one canyon is not made to re-inhibit at each stop.
   The cost is that it can outlive the valley; the standing advisory is what
-  keeps that visible.
+  keeps that visible, and Safety and Compliance asks that it sit on the
+  primary display, not only in a CAS list that can scroll. One more option
+  they raise for Bill: clear it automatically once the airplane has been well
+  above the highest terrain in the search for some minutes.
 - **D5, excessive descent rate:** still out. What a source would take is in
   section 8: buy DO-161A or DO-367, or find a vector copy of TSO-C151c.
 - **D7, premature descent:** still deferred, and now load-bearing: inside
@@ -672,14 +749,16 @@ changed them; two are new.
 | Row | Repo | What changed from the brief |
 |---|---|---|
 | TERR2 | fix-gateway | Unchanged: the keys, once ratified |
-| TERR3 | fix-gateway | The shared path sampler returns the **four-post maximum** (the cell), not `glide`'s bilinear value, and takes a swept area (points plus a half-width per point), as `flta.py` does. Runway-end query includes alignment and the far end's elevation |
-| TERR4 | fix-gateway | The engine at this record's numbers (section 2), with: the RTC taken where the conflict lies; level flight within 200 fpm projected level; the near-runway inhibit within 1 nm in landing and takeoff; arc plus straight paths. Tests: every line of section 3 as a unit test (they run in about a minute here), the extras, and a nuisance replay of section 4's circuits, circling, level-offs and approaches that must stay at today's counts. Mode 1 only if D5 gets a source |
+| TERR3 | fix-gateway | The shared path sampler returns the **four-post maximum** (the cell), not `glide`'s bilinear value, and takes a swept area (points plus a half-width per point), as `flta.py` does. Runway-end query includes alignment and the far end's elevation, and returns only landing sites an airplane can use (R3: a site type if the pack gains one, else the runway-id and surface rule) |
+| TERR4 | fix-gateway | The engine at this record's numbers (section 2), with: the RTC taken where the conflict lies; level flight within 200 fpm projected level; the near-runway inhibit within 1 nm in landing and takeoff; arc plus straight paths; no inhibit below the threshold (R2). Tests: every line of section 3 as a unit test (they run in about a minute here), the extras (the mesa and helipad cases among them), R4's pinned case over a field toward a ridge, R5's noise runs and the vertical speed source named, and a nuisance replay of section 4's circuits, circling, level-offs and approaches that must stay at today's counts. Mode 1 only if D5 gets a source |
 | TERR5 | fix-gateway | PDA now carries the last mile alone (the inhibit). Its negative tests gain section 4's circuits and circling as replays |
 | TERR6 | fix-gateway | DOF tops folded in as terrain, leaving out type `BALLOON` (section 6) |
-| TERR7 to TERR9 | fix-gateway, pyEfis | Unchanged. TERR9's pilot material adds: off inside 1 nm of the runway; valley flying below the ridges alerts, so use the inhibit; offshore beyond the last land tile it says unavailable |
+| TERR7 | fix-gateway | Unchanged |
+| TERR8 | pyEfis | Lands the brief's FHA rows with R7's changes: TRA-4 measured, TRA-2(f) as expected use, new causes TRA-2(i), (j), (k) |
+| TERR9 | pyEfis | Pilot material adds: a prompt pull to 6 degrees is assumed, so with less climb act on the caution and turn (R6); off inside 1 nm of the runway; valley flying below the ridges alerts, so use the inhibit; offshore beyond the last land tile it says unavailable. The inhibit's advisory on the primary display |
 | TERR10 | pyEfis | Adds the synthetic-vision half: the alerting cell drawn in the SVS scene as on the map. pyEfis#86 closes into it |
 | TERROCEAN1 (new) | makerplane-data | The terrain build writes `.region_ocean.json` listing every all-sea tile of each installed region, so `glide` (and TERR4) read the open sea as 0 ft rather than unknown. Owner AVIONICS-DATA |
-| TERR11 (new) | fix-gateway | Before TERR4 turns on by default (D13): a sim-bench run of Table A, B and G cases flown in X-Plane against the plugin, and Bill's bench flight. Stage 4 of the epic, as a row |
+| TERR11 (new) | fix-gateway | Before TERR4 turns on by default (D13): a sim-bench run of Table A, B and G cases flown in X-Plane against the plugin, two or three NTSB GA terrain-impact reconstructions, a mountain-route availability count, and Bill's bench flight; and TERR5 merged or Bill's acceptance of the short-final gap (R8). Stage 4 of the epic, as a row |
 
 ## 11. What was not covered
 
@@ -739,7 +818,7 @@ python3 nuisance.py --data $DATA --recordings recordings \
     --variants none,landonly,inhibit05,taper2,arc,narrow,wide,c45,bilinear,climb5 --json variants.json
 python3 summarize.py base.json variants.json --md results/nuisance.md --compact results/nuisance.json
 python3 plot_case.py --data $DATA --case "pattern KEGE 25 left" --out kege.png
-python3 dsm_runways.py --data $DATA --json dsm.json > results/dsm_conus.log   # section 5
+python3 dsm_runways.py --data $DATA --json dsm.json > results/dsm_conus.txt   # section 5
 python3 make_timing_tracks.py --data $DATA                      # writes timing_tracks.csv.gz
 python3 timing.py --data $DATA --minutes 10 --track-s 60 --gateway-pid $(pgrep -f bin/fixgw | head -1) \
     --json timing.json                                          # section 7, on each bench
