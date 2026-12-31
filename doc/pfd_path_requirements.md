@@ -37,9 +37,7 @@ may cite several. Safety and Compliance reviews these requirements.
 | `GRTEIS` | `src/fixgw/plugins/grand_rapids_eis/` |
 | `BNO` | `src/fixgw/plugins/rpi_bno055/` |
 | `VWIRE` | `src/fixgw/plugins/rpi_virtualwire/` |
-
-`rpi_bmp085` is on the path and has no requirement: none of its behaviour is tested
-beyond a start and a stop, and two of its behaviours are gaps (G6, G7).
+| `BMP` | `src/fixgw/plugins/rpi_bmp085/` |
 
 ---
 
@@ -112,6 +110,7 @@ beyond a start and a stop, and two of its behaviours are gaps (G6, G7).
 - **FIXGW-DYNON-001:** A frame that is not 52 bytes is dropped.
 - **FIXGW-DYNON-002:** A serial error is logged and the plugin reads on, and a failed read parses nothing again. A port that does not open ends the plugin with no write.
 - **FIXGW-DYNON-003:** The frame's fields are scaled to the keys' units, the status bit routes altitude to `ALT` or `PALT` and turn rate or vertical speed accordingly, and heading goes to `HEAD`.
+- **FIXGW-DYNON-004:** Vertical speed is the mean of the last 128 samples, and the mean starts again from the next sample once `VS` has gone old, so no sample from before an outage is in it.
 
 ### AvionicsDuino (`avionicsduino`)
 
@@ -134,6 +133,11 @@ beyond a start and a stop, and two of its behaviours are gaps (G6, G7).
 ### Raspberry Pi virtual wire airspeed (`rpi_virtualwire`)
 
 - **FIXGW-VWIRE-001:** A silent radio writes nothing, so `IAS` goes old on its `tol`, and the next message brings it back. A garbled message, or the sender's no-reading value, writes no `IAS` and flags its warning key.
+- **FIXGW-VWIRE-002:** `IAS` is smoothed, 0.8 of the last value and 0.2 of the new one, and the first message after a start, or after `IAS` has gone old, writes its own airspeed.
+
+### Raspberry Pi BMP085 (`rpi_bmp085`, altitude)
+
+- **FIXGW-BMP-001:** The sensor's altitude is smoothed, 0.8 of the last value and 0.2 of the new one, and the first sample after a start is written as it is, corrected by `BARO`.
 
 ---
 
@@ -151,7 +155,6 @@ backlog item.
 - **G4. Sources that write no validity.** `mavlink`, `stratux`, `dynon`, `avionicsduino`, `rpi_bno055` and `grand_rapids_eis` write their primary flight values clean whatever the sensor's state. `rpi_bno055` puts its calibration status in separate keys, never on the values. `mavlink` writes `IAS` and `TAS` 0, clean, below its minimum airspeed (asserted by `tests/plugins/mavlink/test_mavlink.py::test_gap_g4_below_min_airspeed_ias_tas_and_gs_are_written_0_and_clean`). `mavlink` also keeps applying an old `MAGVAR` to `HEAD` with `HEAD` clean; the variation moves slowly with distance, so the error is small (asserted by `::test_gap_g4_an_old_magvar_leaves_head_good`).
 - **G5. `ALT` not referenced to the `BARO` the tape shows.** Three sources write `ALT` clean at a setting other than `BARO`. `stratux` writes pressure altitude. `grand_rapids_eis` writes at the EIS's own altimeter setting. `avionicsduino` with `rdam_altitude` writes at the QNH the RDAM's display last sent. At 29.42 inHg a pressure altitude reads about 500 ft high, persistently. `mavlink`, `onspeed` and `rpi_bmp085` correct to `BARO`. The reference of the Stratux `HEAD` is not recorded either.
 - **G6. `rpi_bmp085` ignores `BARO`'s flags.** A `BARO` that is old, bad or failed still corrects `ALT`, and `ALT` is written clean.
-- **G7. Start-up smoothing written as valid.** `rpi_bmp085` (`ALT`) and `rpi_virtualwire` (`IAS`) smooth from 0, so their first values after a start, a restart in flight included, are pulled toward 0 and written clean: the first 120 kt message writes `IAS` 24. `dynon` keeps its vertical speed history across an outage.
 - **G8. `dynon` dies on a malformed field.** A non-numeric field raises in the parser and ends the thread, after earlier keys of that frame are written.
 - **G9. `grand_rapids_eis` 2004 frames are not checked.** The checksum rule for the 2004 frame is not published and is not checked, and `BARO` has no plausibility check.
 - **G10. Stratux takes attitude from any host by default.** The shipped `connections/stratux.yaml` sets `source: ""`, so once the plugin is loaded it writes `PITCH`, `ROLL`, `HEAD` and `ALT`, clean, from any sender on the network (GW-3). The plugin is off by default. FIXGW-STRATUX-003 states the filter, and does not endorse the empty default.
