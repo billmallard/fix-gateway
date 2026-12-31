@@ -2,6 +2,7 @@ import pytest
 
 import fixgw.plugin as plugin_base
 import fixgw.plugins.grand_rapids_eis as eis
+from fixgw import airdata
 
 
 class FakeSerial:
@@ -28,6 +29,24 @@ class FakeParent:
 
     def db_write(self, key, value):
         self.writes.append((key, value))
+
+    def db_read(self, key):
+        # BARO as the database reads it: the last value written, with its
+        # flags when it was written as a tuple.
+        for k, v in reversed(self.writes):
+            if k == key:
+                return as_read(v)
+        raise KeyError(key)
+
+
+def as_read(written):
+    """A database read of a written value: a write tuple is (value,
+    annunciate, bad, fail), a read is (value, annunciate, old, bad, fail,
+    secfail)."""
+    if isinstance(written, tuple):
+        value, ann, bad, fail = written
+        return (value, ann, False, bad, fail, False)
+    return (written, False, False, False, False, False)
 
 
 def put(frame, offset, value, size=2):
@@ -135,7 +154,8 @@ def test_main_thread_parses_4000_frames_negative_oat_and_unsupported_model(monke
     assert ("EGT16", 500) in parent.writes
     assert ("VOLT", 12.8) in parent.writes
     assert ("OAT", -48) in parent.writes
-    assert ("ALT", 4321) in parent.writes
+    alt = [v for k, v in parent.writes if k == "ALT"]
+    assert alt == [(pytest.approx(4321), False, False, False)]
 
     eis.MainThread(FakeParent(1234))
     assert "Unsupported EIS model" in capsys.readouterr().out
@@ -289,3 +309,97 @@ def test_plugin_lifecycle_status_and_failure(monkeypatch):
     failing.thread.alive = True
     with pytest.raises(plugin_base.PluginFail):
         failing.stop()
+
+
+def run_frames(monkeypatch, model, frames, on_frame):
+    """Run the thread over frames; on_frame(db, n) runs after frame n's
+    last write, with db the keys as written (BARO and ALT as tuples)."""
+    monkeypatch.setattr(eis.serial, "Serial", lambda *_args, **_kwargs: FakeSerial(frames))
+    parent = FakeParent(model)
+    thread = eis.MainThread(parent)
+    db, count = {}, [0]
+
+    def db_write(key, value):
+        parent.writes.append((key, value))
+        db[key] = value
+        if key == "H2OT1":
+            count[0] += 1
+            on_frame(db, count[0])
+            thread.getout = count[0] == len(frames)
+
+    def db_read(key):
+        if key not in db:
+            raise KeyError(key)
+        return as_read(db[key])
+
+    parent.db_write = db_write
+    parent.db_read = db_read
+    thread.run()
+    return parent.writes
+
+
+ALTITUDE_OFFSET = {2004: 12, 4000: 32}
+
+
+@pytest.mark.parametrize("model, frame", [(2004, frame_2004), (4000, frame_4000)])
+def test_alt_follows_baro(monkeypatch, model, frame):
+    # The EIS reads its altitude at its own setting, sent in the same frame.
+    # ALT is what the tape shows: while BARO is the EIS's setting it is the
+    # EIS's reading; once the pilot sets the panel, ALT follows the panel
+    # (ALTDATUM1, fix-gateway#875).
+    """FIXGW-GRTEIS-003 | Alt follows baro."""
+
+    def at(alt, baro):
+        f = bytearray(frame(baro=baro))
+        put(f, ALTITUDE_OFFSET[model], alt)
+        if model == 4000:
+            f[69] = checksum_4000(f)
+        return bytes(f)
+
+    seen = []
+
+    def on_frame(db, n):
+        seen.append(db["ALT"])
+        if n == 1:
+            db["BARO"] = 29.42  # the pilot sets the panel's altimeter
+
+    run_frames(monkeypatch, model, [at(4500, 3012), at(4500, 3012), at(4500, 3012)], on_frame)
+
+    assert seen[0] == (pytest.approx(4500), False, False, False)
+    # 30.12 on the EIS, 29.42 on the panel: about 650 ft lower.
+    expected = 4500 + airdata.baro_offset_ft(30.12) - airdata.baro_offset_ft(29.42)
+    assert seen[1] == seen[2] == (pytest.approx(expected), False, False, False)
+    assert 600 < 4500 - expected < 700
+
+
+@pytest.mark.parametrize("model, frame", [(2004, frame_2004), (4000, frame_4000)])
+def test_an_eis_with_no_setting_flags_alt_bad(monkeypatch, model, frame):
+    # A baro field outside 25 to 33 inHg leaves the EIS's datum unknown: ALT
+    # is written uncorrected and bad, and the next good frame clears it.
+    """FIXGW-GRTEIS-003 | An eis with no setting flags alt bad."""
+    seen = []
+    run_frames(monkeypatch, model, [frame(baro=0), frame(baro=2992)],
+               lambda db, n: seen.append(db["ALT"]))
+    alt = 4321 if model == 4000 else 1234
+    assert seen[0] == (alt, False, True, False)
+    assert seen[1] == (pytest.approx(alt), False, False, False)
+
+
+@pytest.mark.parametrize("model, frame", [(2004, frame_2004), (4000, frame_4000)])
+def test_unusable_baro_flags_alt_bad(monkeypatch, model, frame):
+    """FIXGW-GRTEIS-003 | Unusable baro flags alt bad."""
+    seen = []
+
+    def on_frame(db, n):
+        seen.append(db["ALT"][2])
+        if n == 5:
+            return
+        db["BARO"] = [
+            (29.92, False, True, False),
+            (29.92, False, False, True),
+            (24.0, False, False, False),
+            (29.92, False, False, False),
+        ][n - 1]
+
+    run_frames(monkeypatch, model, [frame(baro=2992)] * 5, on_frame)
+    assert seen == [False, True, True, True, False]
