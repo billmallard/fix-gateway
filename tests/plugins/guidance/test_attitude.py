@@ -374,6 +374,9 @@ def test_ias_counts_only_while_it_shapes_the_command(flight):
     f.gc.spd_hold = None
     f.gc.lat, inp["NAVFLOOR"] = "GPS", 15.0
     assert f.gc._stale_input(inp, now)[0] == "IAS"
+    # VORFRESH1: NAV on a VOR opens the same floor (_lateral), so the same gate.
+    f.gc.lat = "VOR"
+    assert f.gc._stale_input(inp, now)[0] == "IAS"
     inp["NAVFLOOR"] = 0.0
     assert f.gc._stale_input(inp, now) is None
 

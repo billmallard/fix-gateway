@@ -1952,7 +1952,7 @@ class Guidance(Adapter):
             keys.append(("HEAD", inner_loop.LAW_AGE_S))
         if inp.get("VPATH") is not None:
             keys.append((PATH_KEY, inner_loop.LAW_AGE_S))
-        if self.spd_hold or self.vert == "IAS" or (self.lat == "GPS" and inp.get("NAVFLOOR", 0.0) > 0):
+        if self.spd_hold or self.vert == "IAS" or (self.lat in NAV_MODES and inp.get("NAVFLOOR", 0.0) > 0):
             keys.append(("IAS", inner_loop.LAW_AGE_S))
         keys += [(k, inner_loop.ATT_LOSS_S) for k in LIVE_KEYS]
         for key, bound in keys:
