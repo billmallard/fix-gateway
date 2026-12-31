@@ -7,8 +7,11 @@ match the slots. Anything else gives no path: the approach is then flown
 laterally, as before VNAV2b, never on a guessed path.
 """
 
+import pytest
+
 import fixgw.plugins.flightplan.procedures_pack as pp
 
+from . import kssf_fas as kf
 from . import vnav_fixture as fx
 
 
@@ -105,3 +108,71 @@ def test_a_plan_with_no_coded_approach_gives_no_path(tmp_path):
     segs = fx.segments()
     segs[0].pid = ""
     assert look_up(pack, segments=segs) == (None, pp.NO_APPROACH)
+
+
+# ---------------------------------------------------------------------------
+# VNAV2c: the FAS data block (KSSF R28's real block, kssf_fas.py)
+# ---------------------------------------------------------------------------
+def fas_look_up(pack_file):
+    return pp.look_up(pack_file, kf.route(), kf.segments(), kf.CYCLE)
+
+
+def test_the_kssf_r28_fas_block_is_found_and_its_crc_passes(tmp_path):
+    found = fas_look_up(kf.write_pack(tmp_path / "p.sqlite"))
+    assert found.fas_reason is None
+    assert found.fas == pp.fas_path(kf.KSSF_FAS)
+    assert (found.fas.level, found.fas.ref_path_ident, found.fas.angle_deg, found.fas.tch_ft) == ("LPV", "W28A", 3.0, 40.0)
+    assert (found.fas.hal_m, found.fas.val_m, found.fas.ltp_height_m) == (40.0, 50.0, 146.7)
+    assert found.path is not None and found.reason is None
+
+
+@pytest.mark.parametrize("column, value", [("glidepath_angle_deg", 3.1), ("val_m", 60.0), ("ltp_lat", 29.3356),
+                                           ("crc", "A433594D")])
+def test_a_block_with_a_bad_crc_is_refused_and_the_coded_path_is_kept(tmp_path, column, value):
+    pack = kf.write_pack(tmp_path / "p.sqlite", fas_rows=(dict(kf.KSSF_FAS, **{column: value}),))
+    found = fas_look_up(pack)
+    assert (found.fas, found.fas_reason) == (None, pp.FAS_BAD_CRC)
+    assert found.path is not None
+
+
+def test_a_pack_from_before_fas_blocks_gives_no_block(tmp_path):
+    found = fas_look_up(kf.write_pack(tmp_path / "p.sqlite", with_fas=False))
+    assert (found.fas, found.fas_reason) == (None, pp.NO_FAS)
+    assert found.path is not None
+
+
+def test_an_approach_with_no_block_gives_none(tmp_path):
+    found = fas_look_up(kf.write_pack(tmp_path / "p.sqlite", fas_rows=()))
+    assert (found.fas, found.fas_reason) == (None, pp.NO_FAS)
+
+
+def test_lpv_not_authorized_gives_no_block(tmp_path):
+    pack = kf.write_pack(tmp_path / "p.sqlite", levels=(("LPV", 0), ("LNAV/VNAV", 1), ("LNAV", 1)))
+    assert fas_look_up(pack).fas_reason == pp.FAS_NOT_AUTHORIZED
+
+
+def test_two_blocks_on_one_approach_are_not_guessed_at(tmp_path):
+    pack = kf.write_pack(tmp_path / "p.sqlite", fas_rows=(kf.KSSF_FAS, dict(kf.KSSF_FAS, route_indicator="Z")))
+    assert fas_look_up(pack).fas_reason == pp.FAS_TWICE
+
+
+def test_a_block_for_another_runway_or_threshold_is_refused(tmp_path):
+    # The PAMR R08-Y block (CRC good) attached to KSSF R28.
+    pack = kf.write_pack(tmp_path / "p.sqlite", fas_rows=(kf.PAMR_LPV_FAS,))
+    assert fas_look_up(pack).fas_reason == pp.FAS_NOT_AT_MAP
+
+
+def test_the_fas_block_does_not_need_the_coded_path(tmp_path):
+    # No coded vertical angle: no LNAV/VNAV path, but LPV still has its block.
+    found = fas_look_up(kf.write_pack(tmp_path / "p.sqlite", angle=None))
+    assert (found.path, found.reason) == (None, pp.NO_ANGLE)
+    assert found.fas is not None
+
+
+def test_an_lp_block_needs_no_glidepath_but_an_lpv_block_does():
+    assert pp.fas_supported(kf.LP_02A_FAS)                      # GPA and TCH coded 0
+    assert pp.fas_supported(kf.KSSF_FAS)
+    assert not pp.fas_supported(dict(kf.KSSF_FAS, glidepath_angle_deg=0.0))
+    assert not pp.fas_supported(dict(kf.KSSF_FAS, val_m=0.0))
+    assert not pp.fas_supported(dict(kf.KSSF_FAS, operation_type=1))
+    assert not pp.fas_supported(dict(kf.KSSF_FAS, approach_type="GLS"))

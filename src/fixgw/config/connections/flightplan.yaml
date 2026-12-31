@@ -50,14 +50,17 @@ flightplan:
     plan_speed_kt: 120
     mask_deg: 5.0
     baro: false
-  # VNAV2b: the approach service level and the vertical deviation for
-  # LNAV/VNAV and LNAV+V, on the approach's coded vertical angle, read from
-  # makerplane-data's procedures pack (doc/vertical_guidance_keys.md). A
-  # source with no vertical protection level gets the lateral level only:
-  # no writer on dev has one yet, so FPLAPRLVL reads LNAV on an RNAV
+  # VNAV2b/VNAV2c: the approach service level and the vertical deviation,
+  # read from makerplane-data's procedures pack
+  # (doc/vertical_guidance_keys.md): LNAV/VNAV and LNAV+V on the approach's
+  # coded vertical angle, LP and LPV from its FAS data block (CRC re-checked
+  # on load). A source with no vertical protection level gets the lateral
+  # level only, and LP and LPV need a horizontal one inside the block's HAL:
+  # no writer on dev has either yet, so FPLAPRLVL reads LNAV on an RNAV
   # approach until one does. vertical_levels caps what is offered; [] is
   # lateral only.
-  vertical_levels: [LNAV/VNAV, LNAV+V]
+  vertical_levels: [LPV, LP, LNAV/VNAV, LNAV+V]
   vertical_altitude_key: TALT     # geometric MSL altitude (GALT1), never baro
+  fas_altitude_key: GPS_ELLIPSOID_ALT   # LPV: height above the ellipsoid, the FAS block's datum
   vpl_key: GPS_PROTECTION_VERT
   procedures_pack: ""             # default <data root>/procedures/current/procedures.sqlite

@@ -58,9 +58,10 @@ Config (``connections/flightplan.yaml``)::
         plan_speed_kt: 120     # ETAs below 30 kt of groundspeed (on the ground)
         mask_deg: 5.0
         baro: false            # baro aiding assumed (TSO-C129); off is the cautious side
-      # VNAV2b: the approach service level and the vertical deviation
-      vertical_levels: [LNAV/VNAV, LNAV+V]   # the cap; [] is lateral only
-      vertical_altitude_key: TALT            # geometric MSL altitude the path is measured against
+      # VNAV2b/VNAV2c: the approach service level and the vertical deviation
+      vertical_levels: [LPV, LP, LNAV/VNAV, LNAV+V]   # the cap; [] is lateral only
+      vertical_altitude_key: TALT            # geometric MSL altitude the coded path is measured against
+      fas_altitude_key: GPS_ELLIPSOID_ALT    # height above the ellipsoid the FAS glidepath is measured against
       vpl_key: GPS_PROTECTION_VERT           # the vertical protection level (HPL1)
       procedures_pack: ""      # default <data root>/procedures/current/procedures.sqlite
 
@@ -81,7 +82,10 @@ VNAV2b (fix-gateway#663) adds the vertical half
 (:mod:`fixgw.plugins.flightplan.vertical`): ``FPLAPRLVL``, ``FPLVMODE``,
 ``FPLVDEV``, ``FPLVDEVFS``, ``FPLVDEVV``, ``FPLVFLGC``, ``FPLGSI`` and
 ``FPLGSV``, for LNAV/VNAV and LNAV+V on the approach's coded vertical angle.
-The path comes from the procedures pack
+VNAV2c (fix-gateway#664) adds LP and LPV from the approach's FAS data block,
+its CRC re-checked on load, offered only while GPS_PROTECTION_HORIZ and
+GPS_PROTECTION_VERT are inside the block's HAL and VAL. The path and the
+block come from the procedures pack
 (:mod:`fixgw.plugins.flightplan.procedures_pack`), looked up on every
 accepted commit and on restore. A database without the keys turns it off.
 """
@@ -238,7 +242,7 @@ class MainThread(threading.Thread):
                 "obs_available": self.state_range_gap is None,
                 "raim_available": self.raim_keys,
                 "rules_available": self.flight_keys,
-                "vertical_levels": cfg.get("vertical_levels", list(vnav.VERTICAL_LEVELS))
+                "vertical_levels": cfg.get("vertical_levels", list(vnav.LEVELS))
                 if self.vertical_keys else [],
             }
         )
@@ -248,6 +252,10 @@ class MainThread(threading.Thread):
         self.vpl_key = self._known_key(cfg.get("vpl_key", "GPS_PROTECTION_VERT") or None, "vpl_key")
         self.vertical_altitude_key = self._known_key(cfg.get("vertical_altitude_key", "TALT") or None,
                                                      "vertical_altitude_key")
+        # VNAV2c: the FAS block's LTP height is above the ellipsoid, so LPV
+        # is measured against the GPS height above it, never MSL.
+        self.fas_altitude_key = self._known_key(cfg.get("fas_altitude_key", "GPS_ELLIPSOID_ALT") or None,
+                                                "fas_altitude_key")
         self._procedures_pack_cfg = cfg.get("procedures_pack") or ""
         self._vpl_seen = False
         self.vertical_status = "no approach"
@@ -637,9 +645,11 @@ class MainThread(threading.Thread):
                 accuracy_nm = acc_t[0] / GPS_ACCURACY_FT_PER_NM
         return fix_type_ok, accuracy_nm, False
 
-    def _read_vertical_inputs(self):
-        """VNAV2b's inputs: the VPL (never written, invalid or a value in
-        ft) and the geometric altitude (None while old, bad or failed)."""
+    def _read_vertical_inputs(self, hpl_ft=None):
+        """The vertical half's inputs: the VPL (never written, invalid or a
+        value in ft), the geometric altitude and the height above the
+        ellipsoid (None while old, bad, failed or never written), and
+        hpl_ft, the live protection level the integrity gate read, if any."""
         vpl, vpl_ft = vnav.VPL_NEVER, None
         if self.vpl_key and self._vpl_seen:
             vpl_t = self._read_tuple(self.vpl_key)
@@ -652,27 +662,44 @@ class MainThread(threading.Thread):
             alt_t = self._read_tuple(self.vertical_altitude_key)
             if _quality_ok(alt_t) and self.parent.db_get_item(self.vertical_altitude_key).written:
                 alt_ft = alt_t[0]
-        return vnav.Inputs(vpl=vpl, vpl_ft=vpl_ft, alt_ft=alt_ft)
+        ell_ft = None
+        if self.fas_altitude_key:
+            ell_t = self._read_tuple(self.fas_altitude_key)
+            if _quality_ok(ell_t) and self.parent.db_get_item(self.fas_altitude_key).written:
+                ell_ft = ell_t[0]
+        return vnav.Inputs(vpl=vpl, vpl_ft=vpl_ft, alt_ft=alt_ft, hpl_ft=hpl_ft, ell_alt_ft=ell_ft)
 
     def _look_up_vertical_path(self, restoring=False):
-        """The loaded approach's coded path from the procedures pack, given
-        to the engine. Read on every accepted commit and on restore: the
-        pack is a file, and a commit is rare."""
+        """The loaded approach's coded path and FAS block from the
+        procedures pack, given to the engine. Read on every accepted commit
+        and on restore: the pack is a file, and a commit is rare. The FAS
+        block's CRC is re-checked here, each time it is loaded."""
         if not self.vertical_keys:
             return
         e = self.engine
         pack_file = pack_path(procedures_pack.PROCEDURES_PACK, self._procedures_pack_cfg)
-        path, reason = procedures_pack.coded_path(pack_file, e.route, e.segments, e.dbcyc)
-        e.set_vertical_path(path, restoring=restoring)
+        found = procedures_pack.look_up(pack_file, e.route, e.segments, e.dbcyc)
+        path, reason, fas = found.path, found.reason, found.fas
+        e.set_vertical_path(path, restoring=restoring, fas=fas)
         if path is not None:
             scale = (f"TCH {path.tch_ft:.0f} ft" if path.tch_ft is not None
                      else "no TCH: full scale to the threshold")
             self.vertical_status = f"{path.map_id} {path.angle_deg:.2f} deg, {scale}"
         else:
             self.vertical_status = reason
+        if fas is not None:
+            self.vertical_status += f"; {fas.level} {fas.ref_path_ident} {fas.angle_deg:.2f} deg"
+        elif found.fas_reason not in (reason, procedures_pack.NO_FAS):
+            self.vertical_status += f"; {found.fas_reason}"
         if path is None and reason != procedures_pack.NO_APPROACH:
             self.log.info(f"flightplan: no coded vertical path for the loaded approach ({reason}): "
-                          f"lateral levels only")
+                          f"no LNAV/VNAV or LNAV+V")
+        if found.fas_reason == procedures_pack.FAS_BAD_CRC:
+            self.log.warning("flightplan: the loaded approach's FAS data block fails its CRC: "
+                             "LP and LPV are refused")
+        elif fas is None and found.fas_reason not in (procedures_pack.NO_APPROACH, procedures_pack.NO_FAS):
+            self.log.info(f"flightplan: no FAS block for the loaded approach ({found.fas_reason}): "
+                          f"no LP or LPV")
 
     def _read_altitude(self):
         # PA13: None (never terminates a CA/FA/HA leg) when the configured
@@ -695,7 +722,10 @@ class MainThread(threading.Thread):
 
         out = self.engine.update(lat_t[0], lon_t[0], gs, magvar, position_ok, fix_type_ok, accuracy_nm, now, alt_ft,
                                  position_time=self._position_time(), integrity_monitored=monitored,
-                                 vertical_inputs=self._read_vertical_inputs())
+                                 vertical_inputs=self._read_vertical_inputs(
+                                     accuracy_nm * GPS_ACCURACY_FT_PER_NM
+                                     if monitored and accuracy_nm is not None and accuracy_nm != float("inf")
+                                     else None))
         self._write_outputs(out)
         self._write_flight()
         self._write_turn_ta(self.engine.turn_anticipations(gs, magvar), out["act_leg"], now)
