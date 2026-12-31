@@ -41,6 +41,7 @@ includes:
   RTL_433_CONFIG: connections/rtl_433.yaml
   SDR_VOR_CONFIG: connections/sdr_vor.yaml
   KNOBSTER_CONFIG: connections/knobster.yaml
+  HIDMAP_CONFIG: connections/hidmap.yaml
   STATE_PERSIST_CONFIG: connections/state_persist.yaml
   FLIGHTPLAN_CONFIG: connections/flightplan.yaml
   NAVIGATOR_CONFIG: connections/navigator_adapter.yaml
@@ -100,6 +101,7 @@ enabled:
   FLIGHTPLAN: true
   STATE_PERSIST: true
   KNOBSTER: false
+  HIDMAP: false
   NAVIGATOR: false
   GARMIN_GNX375: false
   CANAEROSPACE: false

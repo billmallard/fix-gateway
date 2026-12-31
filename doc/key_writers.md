@@ -67,7 +67,8 @@ A key written under a computed name (`db_write(self.key, v)`) is not seen. Write
 the key as a literal, a module constant or one of the tables above, so the
 record can name it. Unseen today, among others: `rais` (keys from the RAIS server's own
 configuration), the config-named keys of `rpi_bmp085`, `rpi_button`,
-`rpi_mcp3008` and `rpi_rotary_encoder`, and `knobster`, `megasquirt`, `mgl`,
+`rpi_mcp3008` and `rpi_rotary_encoder`, the profile-named keys of `hidmap`, and
+`knobster`, `megasquirt`, `mgl`,
 `rtl_433` and the keys a `tessera` page file pulses or sets (its autopilot
 requests, `APCMD`, are declared at the write).
 

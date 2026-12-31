@@ -1,0 +1,1 @@
+crw------- 1 root root 240, 0 Dec 14 15:43 /dev/hidraw0
