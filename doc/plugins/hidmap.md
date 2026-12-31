@@ -135,7 +135,11 @@ held, with no long press, closes the device, and looks for it again every
 `reconnect_interval` seconds. It needs no restart when the device returns.
 
 A report that is not the size the profile gives, or has a report ID the profile
-does not describe, is dropped and counted. `fixgwc status` shows `Connected`,
+does not describe, is dropped and counted. A short report may never get that far: the
+Beelink's kernel (7.0) drops a report shorter than the device's descriptor
+says, and logs `Event data for report 0 was too short` in `dmesg`. A report
+that is too long, or a profile `size` that does not match the device, reaches
+the plugin and is dropped there. `fixgwc status` shows `Connected`,
 `Device`, `Connections`, `Reports`, `Dropped reports`, `Last drop` (the reason
 for the last one), `Writes` and `Last error`.
 

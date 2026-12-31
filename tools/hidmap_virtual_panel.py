@@ -21,7 +21,8 @@ per line, from stdin:
     release B     button B up
     select P      selector to position P (1 to 3)
     raw HEX       send these bytes as one report, as given (a malformed
-                  report when it is not 2 bytes)
+                  report when it is not 2 bytes; the kernel itself drops one
+                  that is shorter)
     unplug        destroy the device, as a USB unplug does
     plug          create it again
     sleep S       wait S seconds
@@ -96,6 +97,10 @@ class Panel:
             self.live = False
 
     def report(self, dial):
+        # While unplugged a press or select only changes the panel's state;
+        # plug sends it.
+        if not self.live:
+            return
         byte1 = self.buttons | (1 << (self.position - 1)) << 2
         self.send(input_event(struct.pack("<bB", dial, byte1)))
 
