@@ -44,7 +44,7 @@ def sensor(monkeypatch):
     module = importlib.reload(importlib.import_module("fixgw.plugins.rpi_bmp085"))
     monkeypatch.setattr(module.time, "sleep", lambda _s: None)
 
-    def run(feet):
+    def run(feet, baro=29.92):
         state.feet = list(feet)
         alts = []
 
@@ -57,7 +57,7 @@ def sensor(monkeypatch):
             log=logging.getLogger("test.rpi_bmp085"),
             config={},
             db_write=db_write,
-            db_read=lambda key: (29.92, False, False, False, False, False),
+            db_read=lambda key: (baro, False, False, False, False, False),
         )
         thread = module.MainThread(parent)
         thread.run()
@@ -72,3 +72,10 @@ def test_the_first_altitude_after_a_start_is_the_sample(sensor):
     assert alts[0] == pytest.approx(8000)
     # Later samples are smoothed: 0.8 of the last value, 0.2 of the new.
     assert alts[1] == pytest.approx(8020)
+
+
+def test_the_first_altitude_is_corrected_by_baro(sensor):
+    """FIXGW-BMP-001 | The first altitude is corrected by baro."""
+    # 0.5 inHg above standard reads 500 ft higher, from the first write.
+    alts = sensor([8000], baro=30.42)
+    assert alts[0] == pytest.approx(8500)

@@ -239,14 +239,14 @@ class TestDynonParser(unittest.TestCase):
 
     def test_vario_averaging(self):
         # Send 3 status=1 messages with different VS values; average should be the mean
-        """FIXGW-DYNON-003 | Vario averaging."""
+        """FIXGW-DYNON-004 | Vario averaging."""
         for rot_vs in [100, 200, 300]:  # 600, 1200, 1800 fpm
             self.thread._parse(_build_msg(rot_vs_10=rot_vs, status_hex="000001"))
         expected = round((600 + 1200 + 1800) / 3)
         self.assertEqual(_db("VS"), expected)
 
     def test_vario_history_is_limited_to_128_samples(self):
-        """FIXGW-DYNON-003 | Vario history is limited to 128 samples."""
+        """FIXGW-DYNON-004 | Vario history is limited to 128 samples."""
         for i in range(130):
             self.thread._parse(_build_msg(rot_vs_10=i, status_hex="000001"))
 
