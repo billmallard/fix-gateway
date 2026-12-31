@@ -1,0 +1,114 @@
+{
+ "host": "pyefis",
+ "machine": "aarch64",
+ "python": "3.13.5",
+ "numpy": "2.4.6",
+ "obstacles": false,
+ "paced": true,
+ "params": {
+  "caution_s": 60.0,
+  "warning_s": 40.0,
+  "v_caution_s": 12.0,
+  "v_warning_s": 5.0,
+  "half_width0_nm": 0.05,
+  "half_width_slope": 0.05,
+  "half_width_max_nm": 0.5,
+  "turn_paths": "arc+straight",
+  "max_turn_rate_dps": 8.0,
+  "turn_window_s": 1.0,
+  "ds_nm": 0.015,
+  "dw_nm": 0.015,
+  "level_vs_fpm": 200.0,
+  "climb_credit": true,
+  "climb_credit_s": Infinity,
+  "rtc": {
+   "cruise": [
+    250.0,
+    200.0
+   ],
+   "takeoff": [
+    100.0,
+    100.0
+   ],
+   "landing": [
+    150.0,
+    100.0
+   ]
+  },
+  "traffic_area_nm": 5.0,
+  "terminal_height_ft": 1000.0,
+  "rtc_where": "point",
+  "rtc_taper_nm": 0.0,
+  "inhibit_nm": 1.0,
+  "inhibit_phases": [
+   "landing",
+   "takeoff"
+  ],
+  "runway_clip_nm": 0.0,
+  "runway_clip_len_nm": 0.0,
+  "sampling": "postmax",
+  "min_gs_kt": 30.0
+ },
+ "updates": 2400,
+ "wall_s": 600.1,
+ "passes": 2,
+ "wall_ms": {
+  "p50": 1.24,
+  "p95": 3.02,
+  "p99": 6.55,
+  "max": 212.99
+ },
+ "cpu_ms": {
+  "p50": 1.24,
+  "p99": 4.37,
+  "mean": 1.4
+ },
+ "first_pass_ms": {
+  "p50": 1.27,
+  "max": 212.99
+ },
+ "later_pass_ms": {
+  "p50": 1.02,
+  "max": 2.35
+ },
+ "core_pct_at_4hz": 0.56,
+ "rss_kb_max": 43600,
+ "loadavg_end": [
+  "2.12",
+  "2.24",
+  "2.02"
+ ],
+ "gateway_cpu_pct": 14.5,
+ "per_case": {
+  "pattern KEGE 25 left": {
+   "n": 670,
+   "p50": 0.92,
+   "p99": 2.3,
+   "max": 212.99
+  },
+  "valley Middle Fork Salmon at 2U8 1000 ft": {
+   "n": 480,
+   "p50": 1.49,
+   "p99": 8.07,
+   "max": 75.01
+  },
+  "approach KMRY LOC RWY 28L, MDA 1860 to MDA, no FTE": {
+   "n": 481,
+   "p50": 1.17,
+   "p99": 6.81,
+   "max": 9.55
+  },
+  "level-off Colorado W of KEGE 2000 fpm 150 kt": {
+   "n": 480,
+   "p50": 1.37,
+   "p99": 4.35,
+   "max": 8.59
+  },
+  "X-Plane sba_xp1": {
+   "n": 289,
+   "p50": 2.3,
+   "p99": 7.11,
+   "max": 31.67
+  }
+ }
+}

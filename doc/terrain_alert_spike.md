@@ -55,7 +55,7 @@ public C151c line as this record models it", nothing more.
 - **Obstacles folded in add almost nothing** (two cautions in one valley), but
   the obstacle file lists tethered aerostats at 15,000 ft MSL, which must be
   left out. Section 6.
-- **Cost:** one update at 4 Hz beside the running gateway takes a median 2.5 ms and at worst 11.7 ms on the Beelink, about 1 % of one core and 43 MB. <<PICOST>> Section 7.
+- **Cost:** one update at 4 Hz beside the running gateway takes a median 2.5 ms and at worst 11.7 ms on the Beelink, about 1 % of one core and 43 MB. On the Pi 5 a median 1.2 ms and 0.6 % of a core, but one cold first update took 213 ms, close to the 250 ms tick. Section 7.
 - **Decisions D1 to D13** are updated in section 9 and go to Bill on one card.
   **Build rows** TERR2 to TERR10 are revised and two added (section 10),
   drafted `needs-Bill`.
@@ -572,10 +572,24 @@ cache.
 |---|---|---|---|---|---|---|---|---|---|---|
 | Beelink (N150) | terrain | 2,400 | 2.5 ms | 4.8 ms | 5.6 ms | 11.7 ms | 3.8 ms | 1.0 % | 43 MB | 10.7 % |
 | Beelink | terrain + obstacles | 1,200 | 2.9 ms | 3.7 ms | 4.0 ms | 12.4 ms | - | 0.9 % | 40 MB | 10.7 % |
-<<PIROWS>>
+| Pi 5 | terrain | 2,400 | 1.2 ms | 3.0 ms | 6.6 ms | 213 ms | 2.4 ms | 0.6 % | 44 MB | 14.5 % |
+| Pi 5 | terrain + obstacles | 1,200 | 1.2 ms | 2.1 ms | 3.3 ms | 15.9 ms | - | 0.5 % | 40 MB | 13.3 % |
 
-A 4 Hz tick leaves 250 ms; the worst update used under 5 % of it on the
-Beelink. Results: `results/timing_*.json`, with each bench's load before and
+**The Pi 5 run did not hold the bench lock.** Its lock had a queue of sibling
+display-timing jobs waiting up to six hours, and this timing restarts
+nothing, drives no capture and writes no checkout. It ran beside one of those
+jobs (a probe at 109 % of a core), with load 2.1 to 2.2, and the Pi reported
+its soft temperature limit active as the run began (`vcgencmd get_throttled`
+0xe0008; 0xe0000 at the end). Read its numbers as taken under contention.
+
+**One cold update took 213 ms on the Pi**, the first update of the first
+track, when the first tile was mapped and its pages read from disk. Every
+update after the tiles were warm stayed under 2.4 ms. 213 ms still fits the
+250 ms tick, but with little room: TERR4 should touch the tiles round the
+aircraft at start, and log any tick that overruns.
+
+A 4 Hz tick leaves 250 ms. Warm, the worst update used under 5 % of it on
+either bench. Results: `results/timing_*.json`, with each bench's load before and
 after in `results/timing_*_load.txt`.
 
 ## 8. Out of this spike, and what each would take
@@ -610,7 +624,7 @@ brief's recommendation and what this spike changes.
 **No thought needed: the measurements agree with the brief.**
 
 - **D1, where it runs:** a leader-only fix-gateway plugin. Unchanged. Measured
-  cost (section 7) is a fraction of a percent of one core on both benches.
+  cost (section 7) is about 1 % of one core or less on both benches.
 - **D2, the envelope:** adopt TSO-C151c Appendix 3 (Class C), labelled
   superseded. Unchanged, and now shown buildable: every Class C table line
   passes at one set of numbers.
