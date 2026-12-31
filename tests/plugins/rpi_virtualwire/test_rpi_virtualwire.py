@@ -76,6 +76,7 @@ def radio(database, monkeypatch):
         log=logging.getLogger("test.rpi_virtualwire"),
         config={"rxpin": 23, "bps": 2000},
         db_write=db_write,
+        db_read=database.read,
     )
     thread = module.MainThread(parent)
 
@@ -145,3 +146,32 @@ def test_garbled_or_sentinel_message_flags_without_a_value_write(radio):
     assert sorted(radio.writes) == ["IASW", "OAT", "OATW"]
     assert radio.db.read("IASW")[0] == 2
     assert radio.db.read("OATW")[0] == 3
+
+
+def test_the_first_message_after_a_start_writes_its_airspeed(radio):
+    """FIXGW-VWIRE-002 | The first message after a start writes its airspeed."""
+    # The filter started at 0, so this wrote IAS 24, clean (SRCSEED1).
+    radio.rx.send("120.0, 15.0")
+    radio.poll(1)
+    assert radio.db.read("IAS")[0] == 120
+    assert radio.db.read("IAS")[2] is False
+
+    # Later messages are smoothed: 0.8 of the last value, 0.2 of the new.
+    radio.rx.send("130.0, 15.0")
+    radio.poll(1)
+    assert radio.db.read("IAS")[0] == 122
+
+
+def test_the_first_message_after_ias_went_old_writes_its_airspeed(radio):
+    """FIXGW-VWIRE-002 | The first message after IAS went old writes its airspeed."""
+    radio.rx.send("120.0, 15.0")
+    radio.poll(1)
+    tol = radio.db.get_raw_item("IAS").tol / 1000.0
+    radio.poll(round(tol / POLL) + 1)
+    assert radio.db.read("IAS")[2] is True
+
+    # Not 108, pulled toward the airspeed from before the silence.
+    radio.rx.send("60.0, 15.0")
+    radio.poll(1)
+    assert radio.db.read("IAS")[0] == 60
+    assert radio.db.read("IAS")[2] is False
