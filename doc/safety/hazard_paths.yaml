@@ -59,7 +59,7 @@ modules:
 
   - path: src/fixgw/airdata.py
     rows: [PFD-4, PFD-14]
-    why: The BARO offset and its plausibility bound, pressure altitude and the ISA true airspeed, shared by mavlink and onspeed. A wrong offset is a misset altitude with clean flags.
+    why: The BARO offset and its plausibility bound, pressure altitude, the re-reading of a source's altitude at BARO, and the ISA true airspeed, shared by mavlink, onspeed, stratux, avionicsduino and grand_rapids_eis. A wrong offset is a misset altitude with clean flags.
 
   - path: src/fixgw/plugins/onspeed/__init__.py
     rows: [PFD-2, PFD-4, PFD-6]
@@ -71,7 +71,7 @@ modules:
 
   - path: src/fixgw/plugins/stratux/__init__.py
     rows: [GW-3, PFD-2, PFD-4, PFD-8, PFD-10, PFD-12]
-    why: The Stratux AHRS message, written field by field, invalid fields skipped, other senders filtered by source. The shipped source is empty, so any host on the network is taken (GW-3, gap G10).
+    why: The Stratux AHRS message, written field by field, invalid fields skipped, other senders filtered by source, its pressure altitude read at BARO and flagged bad on an unusable BARO. The shipped source is empty, so any host on the network is taken (GW-3, gap G10).
 
   - path: src/fixgw/plugins/stratux/gdl90.py
     rows: [PFD-2, PFD-4, PFD-8]
@@ -91,11 +91,11 @@ modules:
 
   - path: src/fixgw/plugins/avionicsduino/mapping.py
     rows: [PFD-2, PFD-4, PFD-6, PFD-8, PFD-10, PFD-12, PFD-14]
-    why: Maps decoded values to keys, converts units, skips a non-finite value and refuses a BARO row.
+    why: Maps decoded values to keys, converts units, skips a non-finite value, refuses a BARO row, and reads ALT at BARO from the QNH in its frame, flagged bad when that QNH or BARO is unusable.
 
   - path: src/fixgw/plugins/grand_rapids_eis/__init__.py
     rows: [GW-3, PFD-4]
-    why: ALT and BARO from a GRT EIS engine monitor, with the 4000 and 6000 frame checksum. It is a deliberate second writer of BARO, beside the pyEfis baro knob (GW-3).
+    why: ALT and BARO from a GRT EIS engine monitor, with the 4000 and 6000 frame checksum, ALT read at BARO from the EIS setting in its frame. It is a deliberate second writer of BARO, beside the pyEfis baro knob (GW-3).
 
   - path: src/fixgw/plugins/rpi_bno055/__init__.py
     rows: [GW-5, GW-7, PFD-2, PFD-8, PFD-12]

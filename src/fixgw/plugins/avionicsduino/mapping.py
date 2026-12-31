@@ -24,6 +24,7 @@ import math
 import os
 
 import fixgw.database as database
+from fixgw import airdata
 from fixgw import cfg
 from fixgw import position
 
@@ -51,6 +52,18 @@ OPTIONS = ("rdam_altitude", "rdam_vertical_speed")
 # pilot's altimeter setting; ID 46 carries the RDAM's own QNH, which pyEfis
 # cannot set (briefs/avionicsduino_compatibility.md, obstacle 1).
 FORBIDDEN_FIXIDS = {"BARO"}
+
+# Keys read at an altimeter setting.  A row writing one names, with
+# `datum:`, the field of the same frame that carries the setting the node
+# read it at, in hundredths of an inHg; the value is then re-read at BARO,
+# the setting the tape shows (ALTDATUM1, fix-gateway#875).  ID 46's altitude
+# is at the RDAM's own QNH, which pyEfis cannot set.  A row without one (an
+# edited mapfile from before) is not refused, which would stop the board's
+# attitude too: its datum is unknown, so the key is written bad.
+DATUM_FIXIDS = {"ALT"}
+
+# The datum of a row that names none.
+NO_DATUM = ""
 
 # The position keys are never a `fixid` either (AVDPOS1, fix-gateway#687).
 # Only compute's position select writes LAT, LONG and the rest; the board's
@@ -80,6 +93,7 @@ _KNOWN_INPUT_KEYS = {
     "converter",
     "smooth",
     "requires",
+    "datum",
 }
 
 
@@ -290,6 +304,37 @@ class Mapping(object):
                     True,
                 )
             )
+        datum = data.get("datum")
+        if fixid in DATUM_FIXIDS and datum is None:
+            datum = NO_DATUM
+            if self.log:
+                self.log.warning(
+                    "canid {} writes {} with no 'datum', the field holding "
+                    "the setting it is read at: {} is written bad".format(
+                        canid, fixid, fixid
+                    )
+                )
+        elif datum is not None:
+            if fixid not in DATUM_FIXIDS:
+                raise ValueError(
+                    cfg.message(
+                        "datum is only for {}".format(", ".join(sorted(DATUM_FIXIDS))),
+                        meta[index],
+                        "datum",
+                        True,
+                    )
+                )
+            if datum not in protocol.LAYOUTS[canid].fields:
+                raise ValueError(
+                    cfg.message(
+                        "canid {} has no field '{}'; it has {}".format(
+                            canid, datum, ", ".join(protocol.LAYOUTS[canid].fields)
+                        ),
+                        meta[index],
+                        "datum",
+                        True,
+                    )
+                )
         item = self._resolve_item(fixid)
         if item is None:
             return None
@@ -309,6 +354,7 @@ class Mapping(object):
             "converter": CONVERTERS[converter],
             "smooth": smooth,
             "requires": requires,
+            "datum": datum,
             "state": None,  # (value, monotonic time) of the last smoothed write
         }
 
@@ -334,6 +380,17 @@ class Mapping(object):
         entry["state"] = (value, now)
         return value
 
+    def _at_baro(self, value, values, datum):
+        # The node's own setting is 0 with no display to send it (RDAM
+        # V1.2): its datum is then unknown, and the value goes out bad.
+        if datum == NO_DATUM:
+            return value, True
+        try:
+            baro = database.read("BARO")
+        except KeyError:
+            baro = None
+        return airdata.altitude_at_baro(value, values[datum] / 100.0, baro)
+
     def inputMap(self, canid, values, now):
         """Write one decoded frame's fields into the mapped FIX items.
 
@@ -351,13 +408,19 @@ class Mapping(object):
                 continue
             value = value * entry["scale"] + entry["offset"]
             value = entry["converter"](value)
+            bad = None
+            if entry["datum"] is not None:
+                value, bad = self._at_baro(value, values, entry["datum"])
             if entry["smooth"] and self.smoothing_tau > 0:
                 value = self._smooth(entry, value, now)
             item = entry["item"]
             try:
                 if item.fail:
                     item.fail = False
-                item.value = value
+                if bad is None:
+                    item.value = value
+                else:
+                    item.set(value, bad=bad)
                 self.write_count += 1
             except ValueError:
                 self.invalid_count += 1

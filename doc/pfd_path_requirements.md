@@ -31,10 +31,10 @@ may cite several. Safety and Compliance reviews these requirements.
 | `CANFIX` | `src/fixgw/plugins/canfix/` |
 | `MAV` | `src/fixgw/plugins/mavlink/`, `src/fixgw/airdata.py` |
 | `ONSPEED` | `src/fixgw/plugins/onspeed/`, `src/fixgw/airdata.py` |
-| `STRATUX` | `src/fixgw/plugins/stratux/` (attitude and air data only) |
+| `STRATUX` | `src/fixgw/plugins/stratux/` (attitude and air data only), `src/fixgw/airdata.py` |
 | `DYNON` | `src/fixgw/plugins/dynon/` |
-| `AVDUINO` | `src/fixgw/plugins/avionicsduino/` |
-| `GRTEIS` | `src/fixgw/plugins/grand_rapids_eis/` |
+| `AVDUINO` | `src/fixgw/plugins/avionicsduino/`, `src/fixgw/airdata.py` |
+| `GRTEIS` | `src/fixgw/plugins/grand_rapids_eis/`, `src/fixgw/airdata.py` |
 | `BNO` | `src/fixgw/plugins/rpi_bno055/` |
 | `VWIRE` | `src/fixgw/plugins/rpi_virtualwire/` |
 | `BMP` | `src/fixgw/plugins/rpi_bmp085/` |
@@ -104,6 +104,7 @@ may cite several. Safety and Compliance reviews these requirements.
 - **FIXGW-STRATUX-002:** A field the Stratux sends as invalid is not written, so its key goes old on its `tol`; the valid fields of the same message are still written.
 - **FIXGW-STRATUX-003:** With `source` set, datagrams from any other sender are dropped; a `source` that is not an IPv4 address drops every datagram and is logged.
 - **FIXGW-STRATUX-004:** Pitch, roll, heading, slip, pressure altitude and vertical speed are scaled from the GDL 90 fields to the keys' units.
+- **FIXGW-STRATUX-005:** `ALT` is indicated altitude: the AHRS message's pressure altitude less the `BARO` offset, so compute's `PALT` gives the pressure altitude back. It reads bad while `BARO` is missing, bad, failed or outside 25 to 33 inHg, and then carries the pressure altitude uncorrected.
 
 ### Dynon (`dynon`)
 
@@ -119,11 +120,13 @@ may cite several. Safety and Compliance reviews these requirements.
 - **FIXGW-AVDUINO-003:** An unknown, extended, error or remote frame, or one shorter than its layout, writes nothing, and no frame stops the plugin's thread.
 - **FIXGW-AVDUINO-004:** Values are converted to the keys' units (roll radians to degrees, accelerations to g, heading wrapped to 0 to 360, airspeeds to knots), and an optional airspeed smoothing restarts after a gap.
 - **FIXGW-AVDUINO-005:** The plugin never writes `BARO`, and it writes `ALT` and `VS` only when its options say so.
+- **FIXGW-AVDUINO-006:** `ALT` is read at `BARO`: ID 46's altitude, read at the QNH in the same frame, is moved by the difference of the two settings' offsets. It reads bad, uncorrected, while that QNH is 0 or outside 25 to 33 inHg, or the mapfile row names no `datum`, and bad while `BARO` is missing, bad, failed or outside 25 to 33 inHg. A `datum` on any key but `ALT`, or naming a field the frame does not have, is refused at load.
 
 ### Grand Rapids EIS (`grand_rapids_eis`, altitude and baro)
 
 - **FIXGW-GRTEIS-001:** A 4000 or 6000 frame whose checksum does not match, and any frame of the wrong length, writes nothing.
 - **FIXGW-GRTEIS-002:** `BARO` is read in hundredths of an inHg, and it is written only when the EIS value moves, so a setting made on the panel holds until the EIS knob moves.
+- **FIXGW-GRTEIS-003:** `ALT` is read at `BARO`: the frame's altitude, read at the EIS's own setting in the same frame, is moved by the difference of the two settings' offsets, so it follows a setting made on the panel. It reads bad, uncorrected, while the EIS setting is outside 25 to 33 inHg, and bad while `BARO` is missing, bad, failed or outside 25 to 33 inHg.
 
 ### Raspberry Pi BNO055 (`rpi_bno055`)
 
@@ -153,8 +156,8 @@ backlog item.
 - **G2. No CAN-FIX node filter.** `canfix/map.yaml` takes a parameter from any node (GW-3). The two-lane map is the shipped answer for two lanes; a single-lane panel with a second sender has only the warning (FIXGW-DB-011).
 - **G3. Most sources set no flag on loss.** `canfix` (bus error), `rpi_bno055`, `rpi_bmp085`, `grand_rapids_eis` (serial error) and `avionicsduino` (bus error) end their thread; `mavlink`, `stratux` and `dynon` stop writing. Their keys go old on `tol` only (FIXGW-DB-002). Only `onspeed` sets fail on port loss.
 - **G4. Sources that write no validity.** `mavlink`, `stratux`, `dynon`, `avionicsduino`, `rpi_bno055` and `grand_rapids_eis` write their primary flight values clean whatever the sensor's state. `rpi_bno055` puts its calibration status in separate keys, never on the values. `mavlink` writes `IAS` and `TAS` 0, clean, below its minimum airspeed (asserted by `tests/plugins/mavlink/test_mavlink.py::test_gap_g4_below_min_airspeed_ias_tas_and_gs_are_written_0_and_clean`). `mavlink` also keeps applying an old `MAGVAR` to `HEAD` with `HEAD` clean; the variation moves slowly with distance, so the error is small (asserted by `::test_gap_g4_an_old_magvar_leaves_head_good`).
-- **G5. `ALT` not referenced to the `BARO` the tape shows.** Three sources write `ALT` clean at a setting other than `BARO`. `stratux` writes pressure altitude. `grand_rapids_eis` writes at the EIS's own altimeter setting. `avionicsduino` with `rdam_altitude` writes at the QNH the RDAM's display last sent. At 29.42 inHg a pressure altitude reads about 500 ft high, persistently. `mavlink`, `onspeed` and `rpi_bmp085` correct to `BARO`. The reference of the Stratux `HEAD` is not recorded either.
 - **G6. `rpi_bmp085` ignores `BARO`'s flags.** A `BARO` that is old, bad or failed still corrects `ALT`, and `ALT` is written clean.
 - **G8. `dynon` dies on a malformed field.** A non-numeric field raises in the parser and ends the thread, after earlier keys of that frame are written.
 - **G9. `grand_rapids_eis` 2004 frames are not checked.** The checksum rule for the 2004 frame is not published and is not checked, and `BARO` has no plausibility check.
 - **G10. Stratux takes attitude from any host by default.** The shipped `connections/stratux.yaml` sets `source: ""`, so once the plugin is loaded it writes `PITCH`, `ROLL`, `HEAD` and `ALT`, clean, from any sender on the network (GW-3). The plugin is off by default. FIXGW-STRATUX-003 states the filter, and does not endorse the empty default.
+- **G11. The reference of the Stratux `HEAD` is not recorded.** `writers.yaml` gives `stratux` `HEAD` the datum `unrecorded`: whether the AHRS heading is magnetic or true is not stated by its source. (Split from the old G5, whose `ALT` half ALTDATUM1 closed: FIXGW-STRATUX-005, FIXGW-AVDUINO-006, FIXGW-GRTEIS-003.)

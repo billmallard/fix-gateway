@@ -29,7 +29,7 @@ import yaml
 
 import fixgw.plugin as plugin_base
 import fixgw.plugins.avionicsduino
-from fixgw import cfg
+from fixgw import airdata, cfg
 from fixgw.plugins.avionicsduino import protocol
 from fixgw.tools import avionicsduino_sim as sim
 from tests.waiting import wait_until
@@ -131,7 +131,9 @@ def test_alt_and_vs_options_on(database):
         send(bus, 46, protocol.encode(46, {
             "qnh_cinhg": 3012, "qnh_alt_ft": 4500, "density_alt_ft": 5200, "baro_vs_fpm": 700,
         }))
-        wait_until(lambda: database.read("ALT")[0] == 4500)
+        # ALT is the RDAM's 4500 ft at QNH 30.12, re-read at BARO (ALTDATUM1).
+        alt = 4500 + airdata.baro_offset_ft(30.12) - airdata.baro_offset_ft(baro)
+        wait_until(lambda: database.read("ALT")[0] == pytest.approx(alt))
         assert database.read("VS")[0] == 700
         assert database.read("BARO")[0] == baro
         assert pl.get_status()["RDAM Altitude"] == "on"

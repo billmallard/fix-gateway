@@ -18,6 +18,7 @@ import pytest
 
 import fixgw.database as database
 import fixgw.plugin as plugin_base
+from fixgw import airdata
 import fixgw.plugins.stratux as stratux
 from fixgw.plugins.stratux import gdl90 as gdl90mod
 from fixgw.plugins.stratux import MainThread, Plugin
@@ -72,6 +73,13 @@ entries:
   units: ft
   initial: 0.0
   tol: 2000
+- key: BARO
+  description: Altimeter Setting
+  type: float
+  min: 0.0
+  max: 35.0
+  units: inHg
+  initial: 29.92
 - key: VS
   description: Vertical Speed
   type: int
@@ -100,6 +108,17 @@ entries:
   description: DB load sentinel
   type: str
   initial: "Loaded"
+"""
+
+
+PALT_ENTRY = """- key: PALT
+  description: Pressure Altitude
+  type: float
+  min: -1500.0
+  max: 60000.0
+  units: ft
+  initial: 0.0
+  tol: 2000
 """
 
 
@@ -188,11 +207,19 @@ def _make_thread():
     thread.traffic = None
     thread.ownship = None
     parent.db_write = lambda key, val: database.write(key, val)
+    parent.db_read = database.read
+    parent.db_get_item = database.get_raw_item
     return thread
 
 
 def _db(key):
     return database.read(key)[0]
+
+
+def _at_baro(palt, baro=29.92):
+    """ALT for a Stratux pressure altitude, read at BARO (schema initial
+    29.92, 1.2 ft off 29.92126)."""
+    return palt - airdata.baro_offset_ft(baro)
 
 
 # ── GDL90 codec tests ────────────────────────────────────────────────────────
@@ -290,7 +317,7 @@ class TestStratuxAhrs(unittest.TestCase):
         self.assertAlmostEqual(_db("PITCH"), 5.0, places=3)
         self.assertAlmostEqual(_db("HEAD"), 90.0, places=3)
         self.assertAlmostEqual(_db("ALAT"), -0.5, places=3)
-        self.assertEqual(_db("ALT"), 1500)
+        self.assertAlmostEqual(_db("ALT"), _at_baro(1500), places=6)
         self.assertEqual(_db("VS"), 500)
 
     def test_one_invalid_field_leaves_the_others(self):
@@ -305,13 +332,75 @@ class TestStratuxAhrs(unittest.TestCase):
         # The field is uint16 pressure altitude + 5000; FL300 is 35000.
         """FIXGW-STRATUX-004 | Altitude is unsigned above 27767 ft."""
         self._dispatch(_frame(struct.pack(">B3x7hHh", 0x4C, 0, 0, 0, 0, 0, 10, 0x7FFF, 35000, 0)))
-        self.assertEqual(_db("ALT"), 30000)
+        self.assertAlmostEqual(_db("ALT"), _at_baro(30000), places=6)
 
     def test_altitude_offset_is_5000_ft(self):
         # Stratux packs uint16(alt + 5000.5), a truncation: 1500 ft is 6500.
         """FIXGW-STRATUX-004 | Altitude offset is 5000 ft."""
         self._dispatch(_build_ahrs(alt_offset=6500))
-        self.assertEqual(_db("ALT"), 1500)
+        self.assertAlmostEqual(_db("ALT"), _at_baro(1500), places=6)
+
+    # The field is pressure altitude, at 29.92; ALT is what the tape shows,
+    # at BARO (ALTDATUM1, fix-gateway#875).  At 29.42 a pressure altitude
+    # read as ALT is about 470 ft high.
+    def test_alt_follows_baro(self):
+        """FIXGW-STRATUX-005 | Alt follows baro."""
+        for baro in (28.50, 29.42, 29.92126, 30.12, 31.00):
+            database.write("BARO", baro)
+            self._dispatch(_build_ahrs(alt_offset=6500))
+            value, _ann, old, bad, fail, _sec = database.read("ALT")
+            self.assertAlmostEqual(value, _at_baro(1500, baro), places=6)
+            self.assertEqual((old, bad, fail), (False, False, False))
+        database.write("BARO", 29.42)
+        self._dispatch(_build_ahrs(alt_offset=6500))
+        self.assertTrue(1000 < _db("ALT") < 1050)
+
+    def test_alt_round_trips_through_compute_palt(self):
+        """FIXGW-STRATUX-005 | Alt round trips through compute palt."""
+        from fixgw.plugins import compute
+
+        class Parent:
+            db_get_item = staticmethod(database.get_raw_item)
+            db_read = staticmethod(database.read)
+
+        database.init(io.StringIO(DB_CONFIG.replace("- key: ZZLOADER", PALT_ENTRY + "- key: ZZLOADER")))
+        database.write("BARO", 30.12)
+        self._dispatch(_build_ahrs(alt_offset=9500))
+        func = compute.altPressure(["BARO", "ALT"], "PALT", False)
+        func("BARO", database.read("BARO"), Parent())
+        func("ALT", database.read("ALT"), Parent())
+        self.assertAlmostEqual(_db("PALT"), 4500, places=6)
+
+    def test_unusable_baro_flags_alt_bad(self):
+        """FIXGW-STRATUX-005 | Unusable baro flags alt bad."""
+        for baro in ((29.92, False, True, False), (29.92, False, False, True)):
+            database.write("BARO", baro)
+            self._dispatch(_build_ahrs(alt_offset=6500))
+            self.assertEqual(database.read("ALT")[2:5], (False, True, False))
+        for setting in (0.0, 24.0, 34.0):
+            database.write("BARO", (setting, False, False, False))
+            self._dispatch(_build_ahrs(alt_offset=6500))
+            self.assertEqual(database.read("ALT")[0], 1500)
+            self.assertEqual(database.read("ALT")[2:5], (False, True, False))
+        database.write("BARO", (30.12, False, False, False))
+        self._dispatch(_build_ahrs(alt_offset=6500))
+        self.assertEqual(database.read("ALT")[2:5], (False, False, False))
+
+    def test_alt_keeps_its_annunciate_bit(self):
+        # An ALT alert set by another plugin must not flicker off with each
+        # AHRS message.
+        """FIXGW-STRATUX-005 | Alt keeps its annunciate bit."""
+        database.get_raw_item("ALT").annunciate = True
+        for _ in range(3):
+            self._dispatch(_build_ahrs(alt_offset=6500))
+            self.assertTrue(database.read("ALT")[1])
+
+    def test_no_baro_key_flags_alt_bad(self):
+        """FIXGW-STRATUX-005 | No baro key flags alt bad."""
+        database.init(io.StringIO(DB_CONFIG.replace("- key: BARO", "- key: XBARO")))
+        self._dispatch(_build_ahrs(alt_offset=6500))
+        self.assertEqual(database.read("ALT")[0], 1500)
+        self.assertTrue(database.read("ALT")[3])
 
     def test_short_message_writes_nothing(self):
         """FIXGW-STRATUX-001 | Short message writes nothing."""
@@ -396,6 +485,7 @@ def test_run_decodes_ahrs_ownship_and_skips_invalid_frames(monkeypatch):
     parent.log = MagicMock()
     parent.config = {}
     parent.db_write = lambda key, value: database.write(key, value)
+    parent.db_read = database.read
     # This database has no TFC block, so the traffic writer stays off.
     parent.db_get_item = database.get_raw_item
     monkeypatch.setattr(stratux.socket, "socket", lambda *_args: fake_socket)
@@ -415,7 +505,7 @@ def test_run_decodes_ahrs_ownship_and_skips_invalid_frames(monkeypatch):
     assert _db("ROLL") == 10.0
     assert _db("PITCH") == -5.0
     assert _db("HEAD") == 123.4
-    assert _db("ALT") == 1000
+    assert _db("ALT") == pytest.approx(_at_baro(1000))
     assert _db("VS") == -123
     assert not database.get_raw_item("GS").written
     assert _db("IAS") == 0
@@ -436,6 +526,8 @@ def _run_packets(monkeypatch, config, packets):
     parent.config = dict(config, traffic=False, ownship=False, status=False)
     parent.status = {}
     parent.db_write = lambda key, value: database.write(key, value)
+    parent.db_read = database.read
+    parent.db_get_item = database.get_raw_item
     monkeypatch.setattr(stratux.socket, "socket", lambda *_args: fake_socket)
     thread = MainThread(parent)
     original_recvfrom = fake_socket.recvfrom

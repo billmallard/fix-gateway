@@ -28,6 +28,32 @@ def baro_offset_ft(setting):
     return 145442.2 * (1 - (setting / 29.92126) ** 0.190261)
 
 
+# The setting a pressure altitude is read at: baro_offset_ft of it is 0.
+STANDARD_INHG = 29.92126
+
+
+def altitude_at_baro(alt_ft, setting, baro):
+    """(ALT, bad) for an altitude a source read at its own altimeter setting
+    in inHg (STANDARD_INHG for a pressure altitude), re-read at BARO, the
+    setting the tape shows (ALTDATUM1, fix-gateway#875).
+
+    baro is BARO's database read, (value, annunciate, old, bad, fail,
+    secfail), or None when the database has no BARO.  BARO is a setting with
+    no tol, so old is not looked at.  ALT is bad while BARO is missing, bad,
+    failed or implausible; and when the source's own setting is implausible
+    its datum is not known, so the altitude is passed through uncorrected
+    and bad.
+    """
+    if not baro_plausible(setting):
+        return alt_ft, True
+    if baro is None:
+        return alt_ft, True
+    value, _ann, _old, bad, fail, _sec = baro
+    if not baro_plausible(value):
+        return alt_ft, True
+    return alt_ft + baro_offset_ft(setting) - baro_offset_ft(value), bool(bad or fail)
+
+
 # Pascals in one inch of mercury (3386.39 at 0 C), defined from the ISA
 # sea level so that 29.92126 inHg is exactly 101325 Pa.
 PA_PER_INHG = 101325.0 / 29.92126

@@ -27,6 +27,7 @@ import pytest
 import yaml
 
 import fixgw.plugins.avionicsduino.mapping as ad_mapping
+from fixgw import airdata
 from fixgw.plugins.avionicsduino import protocol
 
 SHIPPED_MAP = "src/fixgw/config/avionicsduino/ahrs21_rm3_rdam12.yaml"
@@ -325,7 +326,7 @@ def test_id46_altitude_option(database):
     m = shipped({"rdam_altitude": True})
     vs = value(database, "VS")
     feed(m, 46, i16(3012, 4500, 5200, -500))
-    assert value(database, "ALT") == pytest.approx(4500)
+    assert value(database, "ALT") == pytest.approx(at_baro(4500, 30.12, 29.92))
     assert value(database, "VS") == vs
 
 
@@ -353,6 +354,91 @@ def test_a_baro_row_is_refused_at_load(database, tmp_path):
         make_mapping(
             tmp_path,
             "inputs:\n  - { canid: 46, field: qnh_cinhg, fixid: BARO, scale: 0.01 }\n",
+        )
+
+
+def at_baro(alt, qnh, baro):
+    return alt + airdata.baro_offset_ft(qnh) - airdata.baro_offset_ft(baro)
+
+
+# ID 46's altitude is at the RDAM's own QNH, sent in the same frame; ALT is
+# what the tape shows, at BARO (ALTDATUM1, fix-gateway#875).
+
+
+def test_id46_alt_follows_baro(database):
+    """FIXGW-AVDUINO-006 | Id46 alt follows baro."""
+    m = shipped({"rdam_altitude": True})
+    for baro in (28.50, 29.42, 29.92, 30.12, 31.00):
+        database.write("BARO", baro)
+        feed(m, 46, i16(3012, 4500, 5200, -500))
+        alt, _ann, old, bad, fail, _sec = database.read("ALT")
+        assert alt == pytest.approx(at_baro(4500, 30.12, baro))
+        assert (old, bad, fail) == (False, False, False)
+    # QNH equal to BARO: the RDAM's own reading.
+    database.write("BARO", 30.12)
+    feed(m, 46, i16(3012, 4500, 5200, -500))
+    assert value(database, "ALT") == pytest.approx(4500)
+    # 30.12 on the RDAM, 29.42 on the panel: about 650 ft lower.
+    database.write("BARO", 29.42)
+    feed(m, 46, i16(3012, 4500, 5200, -500))
+    assert 600 < 4500 - value(database, "ALT") < 700
+
+
+def test_id46_with_no_qnh_flags_alt_bad(database):
+    # With pyEfis as the display nothing sends the RDAM a QNH, and it reads
+    # 0: the altitude's datum is unknown.  The next frame with one clears it.
+    """FIXGW-AVDUINO-006 | Id46 with no qnh flags alt bad."""
+    m = shipped({"rdam_altitude": True})
+    feed(m, 46, i16(0, 4500, 5200, -500))
+    assert database.read("ALT")[0] == pytest.approx(4500)
+    assert database.read("ALT")[2:5] == (False, True, False)
+    feed(m, 46, i16(2992, 4500, 5200, -500))
+    assert database.read("ALT")[2:5] == (False, False, False)
+
+
+def test_id46_unusable_baro_flags_alt_bad(database):
+    """FIXGW-AVDUINO-006 | Id46 unusable baro flags alt bad."""
+    m = shipped({"rdam_altitude": True})
+    for baro in ((29.92, False, True, False), (29.92, False, False, True), (24.0, False, False, False)):
+        database.write("BARO", baro)
+        feed(m, 46, i16(3012, 4500, 5200, -500))
+        assert database.read("ALT")[2:5] == (False, True, False)
+    database.write("BARO", (29.92, False, False, False))
+    feed(m, 46, i16(3012, 4500, 5200, -500))
+    assert database.read("ALT")[2:5] == (False, False, False)
+
+
+def test_an_alt_row_with_no_datum_writes_alt_bad(database, tmp_path):
+    # A mapfile edited before datum: existed is not refused, which would
+    # stop the board's attitude as well; its ALT is written bad.
+    """FIXGW-AVDUINO-006 | An alt row with no datum writes alt bad."""
+    log = FakeLog()
+    m = make_mapping(
+        tmp_path,
+        "inputs:\n  - { canid: 46, field: qnh_alt_ft, fixid: ALT }\n"
+        "  - { canid: 46, field: baro_vs_fpm, fixid: VS }\n",
+        log=log,
+    )
+    database.write("BARO", 30.12)
+    feed(m, 46, i16(3012, 4500, 5200, -500))
+    assert database.read("ALT")[0] == pytest.approx(4500)
+    assert database.read("ALT")[2:5] == (False, True, False)
+    assert database.read("VS")[0] == -500
+    assert database.read("VS")[3] is False
+    assert any("no 'datum'" in w for w in log.warnings)
+
+
+def test_a_datum_on_another_key_or_field_is_refused(database, tmp_path):
+    """FIXGW-AVDUINO-006 | A datum on another key or field is refused."""
+    with pytest.raises(ValueError, match="datum is only for ALT"):
+        make_mapping(
+            tmp_path,
+            "inputs:\n  - { canid: 46, field: baro_vs_fpm, fixid: VS, datum: qnh_cinhg }\n",
+        )
+    with pytest.raises(ValueError, match="has no field 'qnh'"):
+        make_mapping(
+            tmp_path,
+            "inputs:\n  - { canid: 46, field: qnh_alt_ft, fixid: ALT, datum: qnh }\n",
         )
 
 

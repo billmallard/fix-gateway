@@ -114,11 +114,13 @@ inputs:
   # --- RDAM V1.2 --------------------------------------------------------
   # ID 46, 5 Hz.  The altitude is computed at the QNH the RDAM last got
   # from ITS OWN display over ESP-NOW; with pyEfis as the display nothing
-  # sends one, and the RDAM starts from 0, not 29.92.  Off unless the
-  # connection sets rdam_altitude: true.  The vertical speed is a
+  # sends one, and the RDAM starts from 0, not 29.92.  datum: names that
+  # QNH, so ALT is re-read at BARO, and written bad while the QNH is 0 or
+  # implausible (ALTDATUM1).  Off unless the connection sets
+  # rdam_altitude: true.  The vertical speed is a
   # difference of pressure altitude, so it does not depend on QNH; it is
   # still off unless rdam_vertical_speed: true.
-  - { canid: 46, field: qnh_alt_ft, fixid: ALT, requires: rdam_altitude }
+  - { canid: 46, field: qnh_alt_ft, fixid: ALT, datum: qnh_cinhg, requires: rdam_altitude }
   - { canid: 46, field: baro_vs_fpm, fixid: VS, requires: rdam_vertical_speed }
   # ID 46 QNH: NEVER BARO (refused at load).  BARO is the pilot's setting.
   # ID 46 density altitude: compute's altd block owns DALT.

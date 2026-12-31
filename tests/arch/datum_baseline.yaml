@@ -17,7 +17,10 @@ AGL: {canfix: above_ground, mavlink: above_home}
 # joins three listed keys, each with a datum the key already had: ALT
 # (indicated), HEAD (magnetic) and TRACK (true, through the position slots).
 # A sanctioned addition (Bill, card fa574af5 on AER-8910, 2026-12-25).
-ALT: {avionicsduino: indicated, canfix: indicated, demo: msl, dynon: indicated, fgfs: indicated, grand_rapids_eis: indicated, mavlink: indicated, onspeed: indicated, rpi_bmp085: indicated, stratux: pressure, xplane: indicated}
+# stratux: pressure to indicated (ALTDATUM1, fix-gateway#875): its pressure
+# altitude is re-read at BARO, as mavlink's and onspeed's are.  Only demo's
+# msl keeps ALT here.
+ALT: {avionicsduino: indicated, canfix: indicated, demo: msl, dynon: indicated, fgfs: indicated, grand_rapids_eis: indicated, mavlink: indicated, onspeed: indicated, rpi_bmp085: indicated, stratux: indicated, xplane: indicated}
 GPS_ACCURACY_HORIZ: {demo: assumed, gpsd: unstated, mavlink: unstated, stratux: p95}
 GPS_ACCURACY_SPEED: {gpsd: unstated, mavlink: unstated}
 GPS_ACCURACY_VERTICAL: {gpsd: unstated, mavlink: unstated}
