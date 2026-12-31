@@ -3,7 +3,7 @@ import threading
 import time
 from collections import OrderedDict
 import fixgw.plugin as plugin
-from fixgw import position
+from fixgw import airdata, position
 from fixgw.plugins.stratux import fisb, gdl90, nexrad
 from fixgw.plugins.stratux.ownship import OwnshipWriter, SlotWriter
 from fixgw.plugins.stratux.status import StatusPoller
@@ -295,9 +295,11 @@ class MainThread(threading.Thread):
             if slipskid != AHRS_INVALID:
                 self.parent.db_write("ALAT", -math.sin(slipskid / 10.0 * math.pi / 180))
             # Pressure altitude, unsigned, plus 5000 ft: Stratux packs
-            # uint16(alt + 5000.5), and the cast truncates.
+            # uint16(alt + 5000.5), and the cast truncates.  It is read
+            # against 29.92 (the BMP's BaroPressureAltitude), and ALT is
+            # read at BARO (ALTDATUM1).
             if palt != PALT_INVALID:
-                self.parent.db_write("ALT", palt - 5000)
+                self.write_altitude(palt - 5000)
             if vs != AHRS_INVALID:
                 self.parent.db_write("VS", vs)
         # The ownship report's ground speed goes to STXGS with the rest of
@@ -317,6 +319,14 @@ class MainThread(threading.Thread):
             self.slot.handle(msg)
         if self.traffic is not None:
             self.traffic.handle(msg)
+
+    def write_altitude(self, palt):
+        try:
+            baro = self.parent.db_read("BARO")
+        except KeyError:
+            baro = None
+        alt, bad = airdata.altitude_at_baro(palt, airdata.STANDARD_INHG, baro)
+        self.parent.db_write("ALT", (alt, False, bad, False))
 
     def stop(self):
         self.getout = True
