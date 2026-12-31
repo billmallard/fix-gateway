@@ -81,6 +81,7 @@ sim = [
 [project.scripts]
 fixgw = "fixgw.server:main"
 fixgwc = "fixgw.client:main"
+fixgw-hidmap = "fixgw.plugins.hidmap.dump:main"
 
 [project.urls]
 Homepage = "https://makerplane.org/"

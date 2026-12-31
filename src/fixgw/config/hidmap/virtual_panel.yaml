@@ -1,0 +1,43 @@
+# HID profile for the virtual panel in tools/hidmap_virtual_panel.py, a Linux
+# uhid device with a dial, two buttons and a three-position selector. It is
+# the bench's test device and a worked example: copy it, change the IDs and
+# fields to your controller's (fixgw-hidmap dump shows them), and point
+# connections/hidmap.yaml at your copy. doc/plugins/hidmap.md has the format.
+device:
+  vendor_id: 0x1209
+  product_id: 0x0001
+  # serial: "A1B2"     # optional: only the unit with this serial number
+  # interface: 0       # optional: one interface of a composite device
+reports:
+  # The panel does not number its reports, so id is 0 (the default) and
+  # size counts every byte.
+  - id: 0
+    size: 2
+    entries:
+      # The dial: byte 0 is a signed step count. pyEfis reads ENC3 as its
+      # encoder, a delta per write, as from the Knobster.
+      - encoder: ENC3
+        byte: 0
+        bits: 8
+        scale: 1
+        direction: 1
+      # Button 1 is the encoder push (pyEfis encoder_button).
+      - button: BTN3
+        byte: 1
+        bit: 0
+      - button: BTN4
+        byte: 1
+        bit: 1
+        # long_press_key: BTN5
+        # long_press_time: 1.0
+      # The selector's three positions are one-hot bits 2-4 of byte 1, so
+      # the field values are 1, 2 and 4. Any other value (between detents)
+      # writes nothing.
+      - selector: ANLG1
+        byte: 1
+        bit: 2
+        bits: 3
+        positions:
+          1: 0.0
+          2: 0.5
+          4: 1.0
