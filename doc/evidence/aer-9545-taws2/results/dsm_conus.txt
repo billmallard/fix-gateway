@@ -1,0 +1,6 @@
+runway ends with tiles: 11839 (unknown at threshold: 0)
+threshold, bilinear - published: median -4 ft, p5 -8, p95 1, p99 8, |x|>50: 0.2 %
+threshold, cell max - published: median -3 ft, p5 -7, p95 3, p99 16, |x|>50: 0.2 %
+final 0.1-1.0 nm, highest surface above the threshold: median 29 ft, p95 128, p99 267
+3 deg path, 0.3-1.0 nm out: least clearance median 143 ft, p5 87; under 150 ft: 69.4 %; under 100 ft: 8.3 %; under 0 (the surface pierces the path): 0.8 %
+ends with a void post within 1 nm: 8
