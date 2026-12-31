@@ -41,7 +41,8 @@ PLUGIN_CONFIG = {"restore_delay": 0.0, "rate_hz": 5, "turn_rate_deg_s": 3.0, "te
 
 OUT_KEYS = ("FPLSTATE", "FPLACTLEG", "FPLPHASE", "FPLAPR", "CDISCALE", "FPLCRS", "FPLXTK", "FPLCDI",
             "FPLTF", "WPFROM", "WPNEXT", "WPNAME", "WPDIS", "FPLACTSEG", "FPLMSG", "FPLCMDACK",
-            "FPLINTEG", "RAIMAUTO")
+            "FPLINTEG", "RAIMAUTO", "FPLAPRLVL", "FPLVMODE", "FPLVDEV", "FPLVDEVFS", "FPLVDEVV", "FPLVFLGC",
+            "FPLGSI", "FPLGSV")
 TICK_S = 1.0     # the plugin thread's sleep between timer cycles
 
 
