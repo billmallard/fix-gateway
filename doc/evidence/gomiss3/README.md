@@ -9,8 +9,13 @@ of the same approaches on `dev` (pyEfis `docs/evidence/gomiss1/`, AER-9376).
 ## The runs
 
 Flown on the Beelink on 2026-12-30 with the autopilot epic's any-time pass,
-fix-gateway staged at 388ca7e3 (this branch), pyEfis `dev` at d8668f03 for
-the FPL page. Both sessions ended `finished`; neither had a disconnect.
+fix-gateway staged at 388ca7e3 (this branch), pyEfis `dev` at b81ac406 for
+the FPL page (the SHA `push.sh` wrote to the Beelink's `HEAD_SHA` at
+22:20Z). That tree has GOMISS2's MAP strip words (pyEfis#1163), so the
+frames read `MAP: STRAIGHT AHEAD 096°`, but not GOMISS5's ALT SEL fill
+(pyEfis#1175, merged after these flights). The leg line (pyEfis#1169) is a
+PFD instrument and was on no screen: only the FPL page was rendered. Both
+sessions ended `finished`; neither had a disconnect.
 
 | Run | Session | Approach | Pilot actions | From the MAP's suspend to Fly the missed | After Fly the missed |
 |---|---|---|---|---|---|
