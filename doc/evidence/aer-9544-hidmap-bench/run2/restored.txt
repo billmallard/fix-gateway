@@ -1,0 +1,6 @@
+active
+active
+preferences restored
+default.yaml restored
+-rw-rw-r-- 1 pyefis pyefis  956 Feb  3  1981 /home/pyefis/makerplane/fixgw/config/connections/hidmap.yaml
+-rw-rw-r-- 1 pyefis pyefis 1483 Feb  3  1981 /home/pyefis/makerplane/fixgw/config/hidmap/virtual_panel.yaml
