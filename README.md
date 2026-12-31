@@ -20,6 +20,14 @@ FIX-Gateway is the **central avionics data broker** for the MakerPlane and MAOS 
 
 Think of it as an avionics middleware bus: any sensor, protocol, or simulator can publish data to one standard parameter namespace, and any display or system can subscribe without knowing where the data came from.
 
+## Test evidence
+
+[testing.aerocommons.org](https://testing.aerocommons.org/) publishes the results of the automated tests CI runs on FIX-Gateway and pyEfis: each requirement, the tests that cite it, their last result, and the hazard assessment the requirements trace to. It is generated from the CI test records of the `dev` branch.
+
+FIX-Gateway's requirement IDs (`FIXGW-<AREA>-<NNN>`, defined in [doc/pfd_path_requirements.md](doc/pfd_path_requirements.md)) cover only the primary flight data path: the FIX database, the Net-FIX server pyEfis reads it through, and the source plugins that write attitude, heading, air data and slip. The rest of the gateway has tests but no requirement IDs yet.
+
+It is evidence, not a certification: no authority has reviewed or approved this software or these tests.
+
 ## Architecture
 
 ```
