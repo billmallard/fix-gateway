@@ -12,7 +12,7 @@ VNAV2a section 4's, D x tan 0.75 deg clamped 492.13 ft outer and, for
 LPV, 49.21 ft (15 m) inner:
 
     D before GPIP   path (ft, ellipsoid)   full scale (ft)
-    9.0             3417.7                 715.9 -> 492.13 (outer clamp)
+    9.0             3416.8                 715.9 -> 492.13 (outer clamp)
     4.0             1768.3                 318.16 (angular)
     1.0              800.4                  79.54 (angular)
     0.3              576.9                  23.86 -> 49.21 (inner clamp)
