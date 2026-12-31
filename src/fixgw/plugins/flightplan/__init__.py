@@ -338,6 +338,11 @@ class MainThread(threading.Thread):
         # makes the check and the restore one step against a commit landing
         # on the writer's thread in between; re-entrant because the
         # republish fires this thread's own FPLSEQ callback.
+        # FPLTHREAD1: it is the engine's one lock. A commit, a command, a
+        # guidance cycle and the persisted snapshot each hold it; without it
+        # a cycle on the 1 Hz thread or a LAT/LONG writer's thread landed
+        # inside load_route, between the new route and the active leg's move
+        # onto it. Taken before _persist_lock and _raim_lock, never after.
         self._bus_intent_before_restore = False
         self._restore_lock = threading.RLock()
         # LAT/LONG default to 0.0 and are not flagged "old" until their tol
@@ -518,15 +523,18 @@ class MainThread(threading.Thread):
             return
         verb = command_line.verb(cmd_str)
         with self._restore_lock:
-            position = self._position_tuple()
-            dto = self._read_dto_staging()
-            ack, msg = self.engine.handle_command(cmd_str, position, dto)
-            request = self.engine.raim_request
-            # Only an activating command is plan intent: a RAIM request or a
-            # CDI scale changes no plan, so it does not stand the restore
-            # down (FPLREQ1).
-            if ack > 0 and verb in ACTIVATING_VERBS and not self._restore_done:
-                self._bus_intent_before_restore = True
+            self._handle_command(cmd_str, verb)
+
+    def _handle_command(self, cmd_str, verb):
+        position = self._position_tuple()
+        dto = self._read_dto_staging()
+        ack, msg = self.engine.handle_command(cmd_str, position, dto)
+        request = self.engine.raim_request
+        # Only an activating command is plan intent: a RAIM request or a
+        # CDI scale changes no plan, so it does not stand the restore
+        # down (FPLREQ1).
+        if ack > 0 and verb in ACTIVATING_VERBS and not self._restore_done:
+            self._bus_intent_before_restore = True
         if request is not None:
             # Computing before the ack, so a head that reads RAIMPRED on the
             # ack never sees the previous answer as this one's.
@@ -684,6 +692,10 @@ class MainThread(threading.Thread):
         return None if alt_t[2] else alt_t[0]
 
     def _run_update_cycle(self, now=None):
+        with self._restore_lock:
+            self._update_cycle(now)
+
+    def _update_cycle(self, now):
         now = now if now is not None else time.time()
         lat_t = self._read_tuple("LAT")
         lon_t = self._read_tuple("LONG")
@@ -1090,7 +1102,7 @@ class MainThread(threading.Thread):
             return
         # The snapshot is taken inside the lock too, so the caller that
         # writes last also wrote the newest state.
-        with self._persist_lock:
+        with self._restore_lock, self._persist_lock:
             snapshot = self.engine.to_persisted_dict()
             if snapshot == self._last_persisted:
                 return
