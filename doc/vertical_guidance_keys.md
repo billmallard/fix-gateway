@@ -231,6 +231,14 @@ section 9.1, as Bill ratified it on 2026-12-23.
 - **VNAV2c** (LP and LPV): the `GP` path from the FAS block (LTP, GPA, TCH; the
   LTP height is ellipsoidal, so `GPS_ELLIPSOID_ALT` is used directly), the
   on-load CRC re-check, the HAL/VAL gate on the HPL1 keys, causes 3 and 4.
+  Built in fix-gateway#664: see `doc/flightplan_keys.md`, "LP and LPV
+  (VNAV2c)". Two readings of this brief it settles. Section 3 says an HPL past
+  LPV's 40 m HAL raises the lateral flag "as today"; the engine's lateral gate
+  used the LNAV HAL (0.3 nm) on every approach until VNAV2c, which makes it
+  the FAS block's HAL while LP or LPV is held. The same sentence names cause 3
+  for the vertical flag that rises with it; section 5's order (the first cause
+  that holds wins) gives cause 2, lateral integrity lost, and the engine
+  follows section 5.
 - **VNAV3** (pyEfis#619): the look, including how `LNAV+V` differs from `LPV` and
   whether `FPLAPR` = 1 with `FPLVMODE` = `GP` draws a preview diamond. Bill's, by
   its card.

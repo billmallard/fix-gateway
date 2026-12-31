@@ -796,9 +796,10 @@ class Engine:
         # RULES and ALTN are then refused as an older engine refuses them.
         self.rules_available = bool(config.get("rules_available", True))
         # VNAV2b: the approach service level and the vertical deviation. The
-        # plugin gives it the loaded approach's coded path (set_vertical_path);
-        # vertical_levels caps the levels it may offer.
-        self.vertical = vnav.Vertical(config.get("vertical_levels", vnav.VERTICAL_LEVELS))
+        # plugin gives it the loaded approach's coded path and FAS block
+        # (set_vertical_path); vertical_levels caps the levels it may offer.
+        self.vertical = vnav.Vertical(config.get("vertical_levels", vnav.LEVELS))
+        self._fas_hal_nm = None       # this cycle's lateral HAL of a held LP/LPV level
         # The last accepted FPLCMD RAIM, for the plugin to run: a dict
         # (ident, lat, lon, slot, utc), or None. Set by handle_command only.
         self.raim_request = None
@@ -2058,6 +2059,8 @@ class Engine:
             self._add_vertical(out, False, None, vin, failed=True)
             return out
 
+        self._fas_hal_nm = self.vertical.lateral_hal_nm()
+
         out = self._compute_guidance(ac_lat, ac_lon, gs_kt, magvar_deg, alt_ft)
         self._add_hold_entry(out, magvar_deg)
         self._compute_phase_and_integrity(out, ac_lat, ac_lon, accuracy_nm)
@@ -2069,7 +2072,7 @@ class Engine:
             out["phase"] = "PTURN"    # PA13 -- flying a PI procedure turn
         out["susp_map"] = self._suspended_at_map()
         out["integmon"] = integrity_monitored is True
-        self._add_vertical(out, fix_type_ok, self._dist_to_map_nm(ac_lat, ac_lon), vin)
+        self._add_vertical(out, fix_type_ok, self._dist_to_map_nm(ac_lat, ac_lon), vin, position=(ac_lat, ac_lon))
         if self._pending_msg is not None:
             out["msg"] = self._pending_msg
         return out
@@ -2077,17 +2080,17 @@ class Engine:
     # ------------------------------------------------------------------
     # Vertical guidance (VNAV2b)
     # ------------------------------------------------------------------
-    def set_vertical_path(self, path, restoring=False):
-        """The loaded approach's coded vertical path (vertical.CodedPath),
-        or None. A different approach releases the held level; a restore
-        keeps it."""
-        self.vertical.set_path(path, keep_held=restoring)
+    def set_vertical_path(self, path, restoring=False, fas=None):
+        """The loaded approach's coded vertical path (vertical.CodedPath)
+        and FAS block (vertical.FasPath, VNAV2c), each or both None. A
+        different approach releases the held level; a restore keeps it."""
+        self.vertical.set_path(path, keep_held=restoring, fas=fas)
 
-    def _add_vertical(self, out, fix_type_ok, dist_to_map_nm, vin, failed=False):
+    def _add_vertical(self, out, fix_type_ok, dist_to_map_nm, vin, failed=False, position=None):
         faf_idx, map_idx = self._faf_map_idx()
         on_final = faf_idx is not None and faf_idx <= self.act_leg <= map_idx
         v = self.vertical.update(out["apr"] == APR_ARMED, out["apr"] == APR_ACTIVE, on_final, self.aprtype,
-                                 out["integ"], fix_type_ok, dist_to_map_nm, vin, failed=failed)
+                                 out["integ"], fix_type_ok, dist_to_map_nm, vin, failed=failed, position=position)
         out.update({"aprlvl": v["level"], "vmode": v["vmode"], "vdev": v["vdev"], "vdevfs": v["vdevfs"],
                     "vdevv": v["vdevv"], "vflgc": v["vflgc"], "gsi": v["gsi"], "gsv": v["gsv"]})
 
@@ -2921,10 +2924,14 @@ class Engine:
             phase_label = base_phase
             scale = base_scale
 
-        # Integrity gate: horizontal accuracy above the phase's HAL.
+        # Integrity gate: horizontal accuracy above the phase's HAL. On the
+        # approach, a held LP or LPV level uses its FAS block's HAL (VNAV2c;
+        # VNAV2a section 3), 40 m where the LNAV HAL is 0.3 nm.
         integ = True
         if accuracy_nm is not None:
             hal = self.hal_nm.get(phase_key, HAL_NM_DEFAULT[phase_key])
+            if phase_key == "lnav" and self._fas_hal_nm is not None:
+                hal = min(hal, self._fas_hal_nm)
             if accuracy_nm > hal:
                 integ = False
                 phase_label = "LOI"
