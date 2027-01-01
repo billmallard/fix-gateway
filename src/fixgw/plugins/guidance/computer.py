@@ -228,6 +228,8 @@ HBEAT_MAX = 2147483647
 # is not offered, and the rest flies.
 NAV_KEYS = ("GPSSRC", "GPSCRS", "XTRACK", "GPSTF", "FPLSTATE", "FPLPHASE", "GS")
 FPL_LEG, FPL_DIRECT, FPL_SUSP, FPL_OBS = 1, 2, 3, 4      # FPLSTATE
+PHASE_HEADING = "HEADING"                               # FPLPHASE on a coded heading leg (MISSHDG1)
+TURNS = {"R": 1, "L": -1}                               # FPLTURN
 TF_TO, TF_FROM = 1, 2                                   # GPSTF, TOFROM
 # VORNAV1: the source on the HSI and the NAVSRC select's outputs. Optional:
 # without them NAV flies the GPS, as before NAVSRC was read.
@@ -256,8 +258,11 @@ Snapshot = collections.namedtuple("Snapshot", "mode trk_hold turn_dir vs_zero_al
 # ``src`` names the source (the mode, and the radio's slot and frequency),
 # so a change of either while NAV flies is seen. A VOR's ``tf`` is TO/FROM,
 # and ``flag`` why its signal is not good this cycle, or None: flown through
-# only as the station passage allows (station.py).
-Nav = collections.namedtuple("Nav", "mode dtk xtk gs src tf flag")
+# only as the station passage allows (station.py). ``heading`` (MISSHDG1):
+# the engine's leg is a coded heading, ``dtk`` that heading made true and
+# ``xtk`` None; ``turn`` +1 or -1 while its coded turn is owed, else None.
+Nav = collections.namedtuple("Nav", "mode dtk xtk gs src tf flag heading turn",
+                             defaults=(False, None))
 
 
 def gps_nav(dtk, xtk, gs):
@@ -420,6 +425,8 @@ class Guidance(Adapter):
         self.lat_pending = self.vert_pending = None
         self.lat_arm = ""                   # "GPS" or "VOR" while NAV is armed
         self.nav_trk = None                 # true deg last sent in GPS or VOR
+        self.nav_heading = False            # ... a coded heading, sent as HDG (MISSHDG1)
+        self.hdg_said = None                # ... the heading last said on APMSG
         self.nav_src = None                 # Nav.src NAV was pressed on
         self.station = None                 # VOR: the station passage (station.py)
         self.flag_for = None                # the station flag clock last said
@@ -607,6 +614,8 @@ class Guidance(Adapter):
             return None, "OBS"
         if state == 0:
             return None, "no active leg"
+        if state == FPL_LEG and self._valid("FPLPHASE") == PHASE_HEADING:
+            return self._heading_leg(inp, crs)
         flown = (FPL_LEG, FPL_DIRECT, FPL_SUSP) if at_map else (FPL_LEG, FPL_DIRECT)
         if state not in flown or crs is None or xtk is None:
             return None, "GPS fix lost" if self._fix_lost() else "no GPS guidance"
@@ -618,6 +627,23 @@ class Guidance(Adapter):
         if gs is None:
             gs = inp["TAS"]
         return gps_nav(laws.mag_to_true(crs, inp["MAGVAR"]), float(xtk), gs), None
+
+    def _heading_leg(self, inp, crs):
+        """MISSHDG1: the engine's active leg is a heading the procedure codes
+        (``FPLPHASE`` HEADING), ``GPSCRS`` that heading, magnetic, and
+        ``FPLTURN`` its coded turn while that is owed. There is no path, so
+        ``XTRACK`` is not read. The engine ends the leg where the heading
+        meets the next course, and the course is flown from there."""
+        if crs is None:
+            return None, "GPS fix lost" if self._fix_lost() else "no GPS guidance"
+        if inp["MAGVAR"] is None:
+            return None, "no magnetic variation"
+        gs = self._valid("GS")
+        if gs is None:
+            gs = inp["TAS"]
+        turn = TURNS.get(self._valid("FPLTURN")) if self._present("FPLTURN") else None
+        return Nav("GPS", laws.mag_to_true(crs, inp["MAGVAR"]), None, gs, ("GPS", None, None),
+                   None, None, True, turn), None
 
     def _map_suspend(self):
         """The plan is suspended at the MAP, the suspend Fly the missed
@@ -1009,7 +1035,8 @@ class Guidance(Adapter):
             # Until SDRVOR4's caution exists, the press says so (AER-9200).
             self._say("NAV{} is supplemental: not a certified receiver".format(
                 nav.src[1] + 1), now)
-        if self._nav_captures(nav, inp):
+        if nav.heading or self._nav_captures(nav, inp):
+            # A heading leg has no path to arm on: NAV flies it at once.
             self._set_lat(nav.mode, inp, now)
         else:
             self.lat_arm = nav.mode
@@ -1522,11 +1549,26 @@ class Guidance(Adapter):
                 self.lat_arm = ""
                 self._say("NAV disarmed: {}".format(why), now)
             return
-        if self.lat_arm and self.lat_pending is None and self._nav_captures(nav, inp):
+        if nav.heading:
+            self._heading_said(nav, inp, now)
+        else:
+            self.hdg_said = None
+        if self.lat_arm and self.lat_pending is None and not nav.heading \
+                and self._nav_captures(nav, inp):
             self.log.info("guidance: NAV captured %.2f %s from the %s", nav.xtk,
                           "deg" if nav.mode == "VOR" else "nm",
                           "course" if nav.mode == "VOR" else "path")
             self._set_lat(nav.mode, inp, now)
+
+    def _heading_said(self, nav, inp, now):
+        """MISSHDG1: NAV flying a coded heading is said once per heading leg
+        while NAV is on, "NAV: heading 340", and never over another message."""
+        hdg = int(round(laws.true_to_mag(nav.dtk, inp["MAGVAR"]))) % 360 or 360
+        if self.lat != "GPS" or self.hdg_said == hdg:
+            return
+        self.hdg_said = hdg
+        if not self.msg:
+            self._say("NAV: heading {:03d}".format(hdg), now)
 
     def _flag_said(self, nav, now):
         """A flag flown through is said on APMSG once per flag clock (the
@@ -1790,6 +1832,15 @@ class Guidance(Adapter):
             if nav is None or nav.mode != self.lat \
                     or (nav.flag and (self.station is None or not self.station.holding)):
                 return None     # _nav_laws drops to ROL this cycle
+            self.nav_heading = nav.heading
+            if nav.heading:
+                # MISSHDG1: a coded heading, flown as HDG is, the coded way
+                # round while the engine says that turn is owed.
+                var = inp["MAGVAR"]
+                head = inp["HEAD"] if inp["HEAD"] is not None else laws.true_to_mag(inp["TRACK"], var)
+                hdg, _turn = laws.heading_to_fly(laws.true_to_mag(nav.dtk, var), head, nav.turn)
+                self.nav_trk = round(laws.mag_to_true(hdg, var), 1) % 360.0
+                return Target("HDG", (self.nav_trk, max(bank, inp.get("NAVFLOOR", 0.0))))
             self.nav_trk = round(self._nav_track(nav, self.clock()), 1) % 360.0
             return Target("TRK", (self.nav_trk, max(bank, inp.get("NAVFLOOR", 0.0))))
         return None
@@ -1948,7 +1999,7 @@ class Guidance(Adapter):
                 seen = self.stamps[key] = (item.timestamp, now)
             ages[key] = max(now - seen[1], item.age / 1000.0)
         keys = [(k, inner_loop.LAW_AGE_S) for k in LAW_KEYS]
-        if self.lat == "HDG" and inp["HEAD"] is not None:
+        if (self.lat == "HDG" or (self.lat == "GPS" and self.nav_heading)) and inp["HEAD"] is not None:
             keys.append(("HEAD", inner_loop.LAW_AGE_S))
         if inp.get("VPATH") is not None:
             keys.append((PATH_KEY, inner_loop.LAW_AGE_S))
@@ -2179,15 +2230,20 @@ class Guidance(Adapter):
             want = self.nav_trk
         else:
             return
+        # MISSHDG1: a coded heading is judged against the heading flown, not
+        # the track, so a crosswind's drift is not read as a mistrack.
+        flown = inp["TRACK"]
+        if self.lat == "GPS" and self.nav_heading and inp["HEAD"] is not None:
+            flown = laws.mag_to_true(inp["HEAD"], inp["MAGVAR"])
         w = self.lat_watch
         if w is None or abs(laws.wrap180(w.deg - want)) > HDG_REWATCH_DEG:
             rate = self.roll_rate if self._rate_limited() else 0.0
-            self.lat_watch = Lateral(want, self._bank(inp), inp["TRACK"], now,
+            self.lat_watch = Lateral(want, self._bank(inp), flown, now,
                                      inp["ROLL"], rate)
             self.active["lat"] = False
             return
         w.target(want, now, moving_ok=self.lat in MOVING_TARGET_MODES)
-        why = w.check(inp["ROLL"], inp["TRACK"], now)
+        why = w.check(inp["ROLL"], flown, now)
         self.active["lat"] = why is not None
         if why and w.flagged != why[0]:
             w.flagged = why[0]
