@@ -804,7 +804,12 @@ another message. The wording on the FMA and the HSI is MISSHDG2's: a display rea
 once, because there is no path to arm on. An armed NAV stays armed and does not capture a heading
 leg, so a pilot flying HDG with NAV armed is never turned onto the coded heading without a press.
 The lateral monitor (7.2) judges the heading flown against the heading, not the track, so a
-crosswind's drift is not read as a mistrack.
+crosswind's drift is not read as a mistrack. NAV requires `FPLTURN` on a heading leg: old, bad or
+never written, NAV is refused or dropped ("no coded turn"), never turned the short way. The
+engine writes `FPLTURN` before `FPLPHASE` rises to `HEADING`, and lets `FPLPHASE` leave `HEADING`
+only after the next course and cross-track are written; NAV reads `FPLPHASE` before and after the
+course keys, as it reads `FPLSUSPMAP` (Architecture, AER-9639). With no `FPLTURN` in the database
+every heading leg stays `VECTORS`.
 
 **Where the leg ends.** A `VA` ends at its altitude, as a `CA` does, and the `CF` is then flown
 from wherever the aircraft is. A `VI` ends where its track meets the `CF`'s course:
