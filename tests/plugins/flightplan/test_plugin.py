@@ -58,6 +58,7 @@ def write_route(database, waypoints, name="TEST", seq=1, segments=None, **proven
         database.write(f"FPL{i}CTRLAT", w.ctrlat)
         database.write(f"FPL{i}CTRLON", w.ctrlon)
         database.write(f"FPL{i}TURN", w.turn)
+        database.write(f"FPL{i}CRSVAR", w.crsvar)
     for k, seg in enumerate(segments, start=1):
         database.write(f"FPLS{k}KIND", seg.kind)
         database.write(f"FPLS{k}ID", seg.id)
@@ -123,6 +124,35 @@ def test_route_block_loads_pa13_arc_and_turn_fields(database, tmp_path):
     loaded = pl.thread.engine.route[1]
     assert loaded.pt == "RF" and loaded.turn == "R"
     assert loaded.ctrlat == pytest.approx(34.0) and loaded.ctrlon == pytest.approx(-120.0)
+
+
+def test_route_block_loads_the_charted_variation_and_flies_it(database, tmp_path):
+    # CRSVAR2: KHKY's CF to RW24, charted 6.0 W, live 7.8 W. The course is
+    # made true with 6.0 (235.0) and put out true plus the live 7.8.
+    pl = flightplan.Plugin("flightplan", make_config(tmp_path), {})
+    tawba, rw24 = (35.786575, -81.305625), (35.74498333, -81.37956111)
+    write_route(database, [engine.Waypoint("TAWBA", *tawba, pt="IF"),
+                           engine.Waypoint("RW24", *rw24, pt="CF", crs=241.0, crsvar="6.0")])
+    assert [w.crsvar for w in pl.thread.engine.route] == ["", "6.0"]
+    on_course = geo.destination_point(*rw24, 55.0, 2.0)
+    database.write("GPS_FIX_TYPE", 3)
+    database.write("LAT", on_course[0])
+    database.write("LONG", on_course[1])
+    database.write("GS", 120.0)
+    database.write("MAGVAR", 7.8)
+    database.write("FPLCMD", "1 ACT 2")
+    pl.thread._run_update_cycle()
+    assert database.read("FPLCRS")[0] == pytest.approx(242.8, abs=0.1)
+    assert database.read("FPLXTK")[0] == pytest.approx(0.0, abs=0.005)
+
+
+def test_route_with_a_variation_it_cannot_read_is_rejected(database, tmp_path):
+    pl = flightplan.Plugin("flightplan", make_config(tmp_path), {})
+    write_route(database, [engine.Waypoint("A", 0.0, 0.0), engine.Waypoint("B", 0.0, 1.0)], name="GOOD", seq=1)
+    write_route(database, [engine.Waypoint("A", 0.0, 0.0),
+                           engine.Waypoint("B", 0.0, 1.0, pt="CF", crs=90.0, crsvar="W006")], name="BAD", seq=2)
+    assert pl.thread.engine.route_name == "GOOD"
+    assert database.read("FPLMSG")[0] == "BADVAR CF B"
 
 
 def test_ca_leg_terminates_on_the_alt_key_via_the_real_wire(database, tmp_path):
@@ -391,7 +421,7 @@ def test_persistence_restore_republishes_route_block_and_fplseq(database, tmp_pa
     e = engine.Engine()
     route = [
         engine.Waypoint("A", 1.0, 2.0),
-        engine.Waypoint("B", 3.0, 4.0, pt="CF", crs=45.0, flags=engine.FLAG_FAF),
+        engine.Waypoint("B", 3.0, 4.0, pt="CF", crs=45.0, crsvar="-15.0", flags=engine.FLAG_FAF),
     ]
     load(e, route, "RESTORED", 42, dbcyc="2609")
     e.handle_command("1 ACT 2", (1.0, 2.0, True))
@@ -407,6 +437,7 @@ def test_persistence_restore_republishes_route_block_and_fplseq(database, tmp_pa
     assert database.read("FPL2ID")[0] == "B"
     assert database.read("FPL2PT")[0] == "CF"
     assert database.read("FPL2CRS")[0] == pytest.approx(45.0)
+    assert database.read("FPL2CRSVAR")[0] == "-15.0"
     assert database.read("FPL2FLAGS")[0] == engine.FLAG_FAF
     assert database.read("FPL2SGI")[0] == 2
     assert database.read("FPLSEGCNT")[0] == 2

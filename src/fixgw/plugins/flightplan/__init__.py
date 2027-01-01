@@ -215,6 +215,13 @@ class MainThread(threading.Thread):
             self.log.warning("flightplan: no FPLRULES/FPLALTN keys in the database, so the flight rules "
                              "and the alternate are off (FPLCMD RULES and ALTN answer 'PARSE'). The "
                              "installed database/flightplan.yaml predates FUELRING4; merge the .dist beside it")
+        # CRSVAR2: without FPLfCRSVAR every coded course is made true with the
+        # live MAGVAR, as before it.
+        self.crsvar_keys = _has_keys(parent, ["FPL1CRSVAR"])
+        if not self.crsvar_keys:
+            self.log.warning("flightplan: no FPLfCRSVAR keys in the database, so coded courses are made "
+                             "true with the live MAGVAR. The installed database/flightplan.yaml predates "
+                             "CRSVAR2; merge the .dist beside it")
         self.vertical_keys = _has_keys(parent, VERTICAL_KEYS)
         if not self.vertical_keys:
             self.log.warning("flightplan: no FPLAPRLVL/FPLVDEV keys in the database, so vertical guidance is "
@@ -432,6 +439,7 @@ class MainThread(threading.Thread):
                     ctrlat=self._read(f"FPL{i}CTRLAT"),
                     ctrlon=self._read(f"FPL{i}CTRLON"),
                     turn=self._read(f"FPL{i}TURN"),
+                    crsvar=self._read(f"FPL{i}CRSVAR") if self.crsvar_keys else "",
                 )
             )
         # FPLSEGCNT is range-clamped by the database to the slot count, and
@@ -504,6 +512,8 @@ class MainThread(threading.Thread):
             self.parent.db_write(f"FPL{i}CTRLAT", wp.ctrlat)
             self.parent.db_write(f"FPL{i}CTRLON", wp.ctrlon)
             self.parent.db_write(f"FPL{i}TURN", wp.turn)
+            if self.crsvar_keys:
+                self.parent.db_write(f"FPL{i}CRSVAR", wp.crsvar)
         self.parent.db_write("FPLCOUNT", len(self.engine.route))
         self.parent.db_write("FPLNAME", self.engine.route_name)
         for k, seg in enumerate(self.engine.segments, start=1):
