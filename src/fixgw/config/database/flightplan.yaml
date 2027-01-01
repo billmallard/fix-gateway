@@ -178,7 +178,7 @@ items:
 # charted in. A string, because 0.0 is a value (the agonic line's airports
 # are coded E0000) and a float has nothing left to mean "none".
 - key: FPLfCRSVAR
-  description: 'Flight plan slot %f magnetic variation FPLfCRS was charted in, degrees, positive west like MAGVAR, as a decimal ("6.0", "-15.0"); "" = none, and the course is made true with the live MAGVAR. The engine makes every coded course true with it (CF/CA/FA, holds, procedure turns) and puts out FPLCRS true plus the live MAGVAR as before. Text that is not a number in -180..180 rejects the route (BADVAR)'
+  description: 'Flight plan slot %f magnetic variation FPLfCRS was charted in, degrees, positive west like MAGVAR, as a decimal ("6.0", "-15.0"), or "" for none, when the course is made true with the live MAGVAR. The engine makes every coded course true with it (CF/CA/FA, holds, procedure turns) and puts out FPLCRS true plus the live MAGVAR as before. Text that is not a number in -180..180 rejects the route (BADVAR)'
   type: str
   initial: ""
   tol: 0
