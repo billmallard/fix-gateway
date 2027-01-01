@@ -2140,38 +2140,7 @@ def test_hold_as_the_last_slot_keeps_flying_the_racetrack():
     assert e._leg_phase == engine.LEGPHASE_TURN_OUT
 
 
-def test_pi_outbound_target_offsets_45_degrees_by_turn_direction():
-    e = engine.Engine()
-    to_wp_r = hold_wp("PT", 0.0, 0.0, crs=90.0, dst=5.0, turn="R", pt="PI")
-    target_r = e._hold_outbound_target(to_wp_r, 0.0)
-    assert geo.bearing_deg(0.0, 0.0, target_r.lat, target_r.lon) == pytest.approx(315.0, abs=1e-6)
-
-    to_wp_l = hold_wp("PT", 0.0, 0.0, crs=90.0, dst=5.0, turn="L", pt="PI")
-    target_l = e._hold_outbound_target(to_wp_l, 0.0)
-    assert geo.bearing_deg(0.0, 0.0, target_l.lat, target_l.lon) == pytest.approx(225.0, abs=1e-6)
-
-
-def test_pi_procedure_turn_exits_automatically_after_one_turn():
-    e = engine.Engine()
-    route = [
-        wp("A", 0.0, -nm_to_deg_lon(20.0)),
-        hold_wp("PT", 0.0, 0.0, crs=90.0, dst=5.0, turn="R", pt="PI"),
-        wp("B", 0.0, nm_to_deg_lon(20.0)),
-    ]
-    load(e, route, "T", 1)
-    e.handle_command("1 ACT 2", (0.0, -nm_to_deg_lon(20.0), True))
-    entry = e.update(0.0, nm_to_deg_lon(0.05), 120.0, 0.0, True, None, None, 1000.0)
-    assert entry.get("phase") == "PTURN"
-
-    to_wp = hold_wp("PT", 0.0, 0.0, crs=90.0, dst=5.0, turn="R", pt="PI")
-    target = e._hold_outbound_target(to_wp, 0.0)
-    past_lat, past_lon = geo.destination_point(target.lat, target.lon, geo.bearing_deg(0.0, 0.0, target.lat, target.lon), 0.05)
-    e.update(past_lat, past_lon, 120.0, 0.0, True, None, None, 1001.0)
-    assert e._leg_phase == engine.LEGPHASE_INBOUND
-
-    out = e.update(0.0, nm_to_deg_lon(0.05), 120.0, 0.0, True, None, None, 1002.0)
-    assert out["act_leg"] == 3
-    assert out.get("msg") == "SEQ PT -> B"
+# A PI procedure turn is flown in test_procedure_turn.py (PTURN1).
 
 
 # --- Persistence round-trip includes the Tier-2 sub-leg state --------------

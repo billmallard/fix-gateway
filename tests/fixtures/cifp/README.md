@@ -37,7 +37,7 @@ CIFP line/column derivation of every decoded value):
 | `AF` arc | 09J VOR-A, `TOMDY` transition | a navaid-centred DME arc (SSI VOR, 7.0nm) |
 | `CA` altitude-terminated | KSBA ILS RWY 07, missed approach | real climb course (074.6 deg) and altitude (700 ft) |
 | `HM` hold | KSBA ILS RWY 07, missed approach (GOLET) | real inbound course (307 deg) and turn direction |
-| `PI` procedure turn | 09J VOR-A, `SSI` transition | real outbound course (172.1 deg) and leg length (10.0nm) |
+| `PI` procedure turn | 09J VOR-A, `SSI` transition | real outbound course of the 45 deg leg (172.1 deg) and "remain within" distance (10.0nm) |
 
 ## Regenerating or extending
 

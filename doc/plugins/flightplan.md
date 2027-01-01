@@ -171,9 +171,17 @@ listed in full, with types/ranges/writers, in `doc/flightplan_keys.md`
   direction, converted to arc length by the radius — the same role
   along-track distance plays for a straight leg.
 - **Holds and procedure turns (PA13)**: `HM`/`HF`/`HA` and `PI` fly to the
-  fix like any other leg. A `PI` then flies an outbound leg (`FPLfDST` nm
-  on the reciprocal of `FPLfCRS` ±45°) and an inbound leg back into the fix
-  (the same course-anchor trick `CF`/`CA` use). When the slot before it
+  fix like any other leg. A `PI` then flies the charted 45/180 procedure
+  turn (PTURN1): outbound on the reciprocal of the inbound course, the 45°
+  leg on `FPLfCRS`, the 180° back in the `FPLfTURN` direction, and 45° back
+  to the inbound course. `FPLfCRS` is the coded *outbound* course of the 45°
+  leg, as ARINC 424 codes it, not the inbound course. The inbound course is
+  the `CF`'s to the same fix after it (or the first `CF` up to the MAP), else
+  it follows from the 45° offset. When that `CF` is the next slot, the turn
+  ends on it at the intercept; otherwise the `PI` flies back to its fix.
+  `FPLfDST` is the charted "remain within" distance, not a leg length:
+  outbound is two minutes at the ground speed when the turn starts,
+  shortened so the whole turn stays 0.5 nm inside it. When the slot before it
   ends at the same fix (`TF X` then `HM X`, the usual missed-approach
   coding), the fix is already reached as the hold goes active, so the
   pattern starts at once.

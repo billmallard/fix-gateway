@@ -213,6 +213,22 @@ HOLD_ENTRY_LEG_S = 60.0
 # start radial (an entry that reaches the fix at an angle), so only a
 # remaining sweep beyond this is "past the end of the turn".
 HOLD_TURN_AHEAD_MAX_DEG = 270.0
+# --- PI procedure turn (PTURN1) ---------------------------------------------
+# AIM 5-4-9 a.1: where the turn starts and its rate are the pilot's choice,
+# "limited by the charted remain within xx NM distance". These are the usual
+# timings, at the GS the turn is started at; the outbound one is shortened so
+# the whole turn stays PT_MARGIN_NM inside the coded distance. A 5 nm distance,
+# charted for Category A and helicopters only (FAA-H-8083-16B ch. 4), does not
+# hold a turn at 200 kt: the smallest turn is flown.
+PT_OUTBOUND_S = 120.0
+PT_45_LEG_S = 60.0
+PT_MARGIN_NM = 0.5
+PT_MIN_GS_KT = 60.0   # floor for the GS the turn is sized from
+PT_OFFSET_DEG = 45.0
+# A CF course further than this from the one the PI's own coding gives is not
+# the course this turn joins. The widest in CIFP cycle 2613 is 12.3 deg.
+PT_INBOUND_TOLERANCE_DEG = 15.0
+
 HOLD_MIN_NM = 0.1   # floor for the turn radius and entry leg at a near-zero GS
 
 
@@ -446,11 +462,19 @@ LEGPHASE_INBOUND = "INBOUND"
 LEGPHASE_FA_COURSE = "FA_COURSE"
 # A hold (fix-gateway#45) also has a parallel/teardrop entry leg and the
 # two 180 deg turns of its racetrack: fix -> [ENTRY -> INBOUND -> fix] ->
-# TURN_OUT -> OUTBOUND -> TURN_IN -> INBOUND -> fix -> TURN_OUT ... A PI
-# procedure turn still flies only OUTBOUND -> INBOUND.
+# TURN_OUT -> OUTBOUND -> TURN_IN -> INBOUND -> fix -> TURN_OUT ...
 LEGPHASE_ENTRY = "ENTRY"
 LEGPHASE_TURN_OUT = "TURN_OUT"
 LEGPHASE_TURN_IN = "TURN_IN"
+# A PI (PTURN1) flies the charted 45/180 turn: fix -> OUTBOUND on the
+# reciprocal of the inbound course -> PT_OUT on the coded course, 45 deg off
+# it -> PT_REVERSE, the 180 back in the coded direction -> PT_IN, 45 deg to
+# the inbound course -> INBOUND (or the CF to the same fix that follows).
+LEGPHASE_PT_OUT = "PT_OUT"
+LEGPHASE_PT_REVERSE = "PT_REVERSE"
+LEGPHASE_PT_IN = "PT_IN"
+LEGPHASES_PT = frozenset({LEGPHASE_OUTBOUND, LEGPHASE_PT_OUT, LEGPHASE_PT_REVERSE,
+                          LEGPHASE_PT_IN, LEGPHASE_INBOUND})
 LEGPHASES_PATTERN = frozenset({LEGPHASE_ENTRY, LEGPHASE_TURN_OUT, LEGPHASE_OUTBOUND,
                                LEGPHASE_TURN_IN, LEGPHASE_INBOUND})
 # A DF whose turn direction is coded (AER-4541) starts with a turn that way:
@@ -843,6 +867,7 @@ class Engine:
         self._hold_entry = None
         self._hold_r_nm = None
         self._hold_entry_nm = None
+        self._pt_gs_kt = None   # the GS a PI's turn is sized from, fixed as the turn starts (PTURN1)
         # The coded turn that opens a DF (AER-4541), fixed when the DF leg
         # starts: its circle and the tangent point it leaves the circle at.
         # Kept after the turn, as the anchor of the line to the fix.
@@ -1043,6 +1068,7 @@ class Engine:
             "hold_entry": self._hold_entry,
             "hold_r_nm": self._hold_r_nm,
             "hold_entry_nm": self._hold_entry_nm,
+            "pt_gs_kt": self._pt_gs_kt,
             "turning": self._turning,
             "turn_arc": self._turn_arc,
             "df_turn": self._df_turn,
@@ -1095,6 +1121,9 @@ class Engine:
         self._hold_entry = d.get("hold_entry")
         self._hold_r_nm = d.get("hold_r_nm")
         self._hold_entry_nm = d.get("hold_entry_nm")
+        # A file from before PTURN1 has none: the turn is sized from the GS
+        # on the next cycle.
+        self._pt_gs_kt = d.get("pt_gs_kt")
         self._turning = d.get("turning", False)
         # A file from before AER-4715 has no arc: the rest of that turn
         # measures cross-track from the next leg's line, as it did then.
@@ -1206,6 +1235,7 @@ class Engine:
         self._hold_entry = None
         self._hold_r_nm = None
         self._hold_entry_nm = None
+        self._pt_gs_kt = None
         self._df_turn = None
 
     @staticmethod
@@ -1301,7 +1331,8 @@ class Engine:
             or (to_wp.pt in (PT_HOLD | PT_PROC_TURN) and self._leg_phase == LEGPHASE_INBOUND)
         )
         if uses_course_anchor:
-            true_course = geo.wrap360(to_wp.crs - magvar_deg)
+            course = self._pt_inbound_mag(to_wp) if to_wp.pt in PT_PROC_TURN else to_wp.crs
+            true_course = geo.wrap360(course - magvar_deg)
             # A hold's inbound course is built on WGS-84 like the rest of
             # its racetrack (_hold_geometry), so the turn inbound ends on
             # it rather than up to 0.006 nm beside it.
@@ -1422,19 +1453,106 @@ class Engine:
         return self._circle_geometry(at(turn_end, side_true, r), r, clockwise, turn_end,
                                      ac_lat, ac_lon, HOLD_TURN_AHEAD_MAX_DEG, geo.destination_point_wgs84)
 
-    def _hold_outbound_target(self, to_wp, magvar_deg):
-        """The synthetic endpoint of a PI procedure turn's outbound leg
-        (PA13): dst nm from the fix, on the reciprocal of the coded inbound
-        course offset a further +-45 deg (turn "R" offsets right, matching
-        the published outbound track a 45/180 procedure turn flies before
-        reversing to intercept the inbound course). A hold's outbound leg
-        is _hold_geometry's."""
-        inbound_true = geo.wrap360(to_wp.crs - magvar_deg)
-        outbound_true = geo.wrap360(inbound_true + 180.0)
-        if to_wp.pt in PT_PROC_TURN:
-            outbound_true = geo.wrap360(outbound_true + (45.0 if to_wp.turn == "R" else -45.0))
-        lat, lon = geo.destination_point(to_wp.lat, to_wp.lon, outbound_true, to_wp.dst)
-        return Point(lat, lon)
+    def _pt_inbound_mag(self, to_wp):
+        """The magnetic course a PI procedure turn comes back in on. The
+        PI's own coded course is not it: ARINC 424 codes the outbound course
+        of the 45 deg leg (the charted "106" of 106/286), and the turn
+        direction of the 180 that follows. It is the course of the CF to the
+        same fix after it, or of the first CF after it, up to the MAP.
+        Without one, the coded 45 deg offset gives it."""
+        coded = geo.wrap360(to_wp.crs + 180.0 + (PT_OFFSET_DEG if to_wp.turn == "R" else -PT_OFFSET_DEG))
+        ahead = []
+        for w in self.route[self.act_leg:] if self.act_leg else []:
+            if w.pt == "CF" and _course_change_deg(coded, w.crs) <= PT_INBOUND_TOLERANCE_DEG:
+                ahead.append(w)
+            if w.flags & FLAG_MAP:
+                break
+        cf = next((w for w in ahead if _same_fix(w, to_wp)), ahead[0] if ahead else None)
+        return cf.crs if cf is not None else coded
+
+    def _pt_corner_lead_nm(self, gs_kt, delta_deg):
+        """How far before a corner of the procedure turn the next part
+        becomes active, so the turn rolls out on it."""
+        d_ta = turn_anticipation_nm(gs_kt, delta_deg, self.turn_bank_deg)
+        return d_ta + roll_in_lead_nm(gs_kt, d_ta, self.turn_bank_deg, self.roll_rate_dps)
+
+    def _pt_points(self, to_wp, magvar_deg):
+        """The corners of a PI procedure turn, fixed to the ground and sized
+        from _pt_gs_kt: a dict of the turn start, the 180's start,
+        center and end, the intercept of the inbound course, and the 180's
+        radius and the corner lead.
+
+        Worked in a plane at the fix, x along the outbound course and y to
+        its right, then put on WGS-84 by bearing and distance."""
+        gs = self._pt_gs_kt
+        outbound_true = geo.wrap360(self._pt_inbound_mag(to_wp) - magvar_deg + 180.0)
+        off = (to_wp.crs - magvar_deg - outbound_true + 180.0) % 360.0 - 180.0
+        a = math.radians(off)
+        side = 1.0 if to_wp.turn == "R" else -1.0
+        r = hold_turn_radius_nm(gs, self.turn_rate_deg_s)
+        lead = self._pt_corner_lead_nm(gs, abs(off))
+        # The 180 uses up 2r/tan of the 45 deg leg's offset: enough leg must
+        # be left after it to roll out before the intercept.
+        leg = max(gs * PT_45_LEG_S / 3600.0, 2.0 * r / math.tan(abs(a)) + 1.5 * lead)
+        ax, ay = math.cos(a), math.sin(a)
+        cx, cy = leg * ax - side * r * ay, leg * ay + side * r * ax
+        ex, ey = 2.0 * cx - leg * ax, 2.0 * cy - leg * ay
+        # Farthest the turn start can be with every point of the turn inside
+        # the coded distance. 0 deg of the sweep is the 180's start.
+        limit = to_wp.dst - PT_MARGIN_NM
+        room = math.inf
+        for deg in range(0, 181, 5):
+            t = side * math.radians(deg)
+            dx, dy = leg * ax - cx, leg * ay - cy
+            x = cx + dx * math.cos(t) - dy * math.sin(t)
+            y = cy + dx * math.sin(t) + dy * math.cos(t)
+            room = min(room, math.sqrt(limit * limit - y * y) - x if limit > abs(y) else -math.inf)
+        # Never less than the corner lead: a coded distance too short for any
+        # turn at this speed gets the smallest one.
+        start = max(lead, min(gs * PT_OUTBOUND_S / 3600.0, room))
+
+        def at(x, y):
+            return Point(*geo.destination_point_wgs84(
+                to_wp.lat, to_wp.lon, geo.wrap360(outbound_true + math.degrees(math.atan2(y, x))),
+                math.hypot(x, y)))
+
+        return {
+            "turn_start": at(start, 0.0),
+            "reverse_start": at(start + leg * ax, leg * ay),
+            "center": at(start + cx, cy),
+            "reverse_end": at(start + ex, ey),
+            "intercept": at(start + ex - ey * ax / ay, 0.0),
+            "radius": r,
+            "lead": lead,
+        }
+
+    def _pt_geometry(self, to_wp, ac_lat, ac_lon, magvar_deg):
+        """Anchor, atd, xtk and true DTK on a procedure turn before its
+        inbound leg (which is the CF course anchor, _leg_from_anchor)."""
+        p = self._pt_points(to_wp, magvar_deg)
+        if self._leg_phase == LEGPHASE_PT_REVERSE:
+            return self._circle_geometry(p["center"], p["radius"], to_wp.turn == "R", p["reverse_end"],
+                                         ac_lat, ac_lon, HOLD_TURN_AHEAD_MAX_DEG, geo.destination_point_wgs84)
+        anchor, target = {
+            LEGPHASE_OUTBOUND: (Point(to_wp.lat, to_wp.lon, to_wp.id), p["turn_start"]),
+            LEGPHASE_PT_OUT: (p["turn_start"], p["reverse_start"]),
+            LEGPHASE_PT_IN: (p["reverse_end"], p["intercept"]),
+        }[self._leg_phase]
+        atd, xtk, dtk_true = self._line_geometry(anchor, target, ac_lat, ac_lon)
+        return anchor, atd, xtk, dtk_true
+
+    def _pt_lead_nm(self, to_wp, magvar_deg):
+        """The distance to go at which the active part of a procedure turn
+        ends: the corner lead at its two 45 deg corners, else 0."""
+        if to_wp.pt in PT_PROC_TURN and self._leg_phase in (LEGPHASE_OUTBOUND, LEGPHASE_PT_IN):
+            return self._pt_points(to_wp, magvar_deg)["lead"]
+        return 0.0
+
+    def _pt_joins_next(self, to_wp):
+        """True when the slot after a PI is the CF to the same fix: the turn
+        ends on that leg at the intercept, not at the fix."""
+        nxt = self.route[self.act_leg] if 0 < self.act_leg < self.count else None
+        return nxt is not None and nxt.pt == "CF" and _same_fix(nxt, to_wp)
 
     def _leg_geometry(self, to_wp, fr, to, ac_lat, ac_lon, magvar_deg):
         if to_wp.pt == "DF" and self._leg_phase == LEGPHASE_DF_TURN:
@@ -1443,11 +1561,8 @@ class Engine:
             return self._arc_geometry(to_wp, ac_lat, ac_lon)
         if to_wp.pt in PT_HOLD and self._leg_phase in (LEGPHASES_PATTERN - {LEGPHASE_INBOUND}):
             return self._hold_geometry(to_wp, ac_lat, ac_lon, magvar_deg)
-        if to_wp.pt in PT_PROC_TURN and self._leg_phase == LEGPHASE_OUTBOUND:
-            anchor = Point(to_wp.lat, to_wp.lon, to_wp.id)
-            target = self._hold_outbound_target(to_wp, magvar_deg)
-            atd, xtk, dtk_true = self._line_geometry(anchor, target, ac_lat, ac_lon)
-            return anchor, atd, xtk, dtk_true
+        if to_wp.pt in PT_PROC_TURN and self._leg_phase in (LEGPHASES_PT - {LEGPHASE_INBOUND}):
+            return self._pt_geometry(to_wp, ac_lat, ac_lon, magvar_deg)
         anchor = self._leg_from_anchor(to_wp, fr, to, magvar_deg)
         atd, xtk, dtk_true = self._line_geometry(anchor, to, ac_lat, ac_lon)
         return anchor, atd, xtk, dtk_true
@@ -2438,6 +2553,7 @@ class Engine:
         radius and entry leg from this cycle's GS."""
         self._prev_atd = None
         if to_wp.pt not in PT_HOLD:
+            self._pt_gs_kt = max(PT_MIN_GS_KT, self._cycle_gs_kt)   # until the next cycle
             self._leg_phase = LEGPHASE_OUTBOUND
             return
         inbound_true = geo.wrap360(to_wp.crs - self._cycle_magvar_deg)
@@ -2523,8 +2639,10 @@ class Engine:
         """Phase transition for HM/HF/HA/PI once the current sub-leg's
         endpoint is reached (PA13).
 
-        A PI: None -> OUTBOUND on first reaching the fix, OUTBOUND ->
-        INBOUND once the outbound leg is flown, then exit at the fix.
+        A PI (PTURN1): None -> OUTBOUND on first reaching the fix, then
+        PT_OUT -> PT_REVERSE -> PT_IN. At the intercept it exits to the CF to
+        the same fix when that is the next slot; otherwise it flies INBOUND
+        and exits at the fix.
 
         A hold (fix-gateway#45): on first reaching the fix, the entry
         (_start_pattern) -- direct goes straight into TURN_OUT, parallel and
@@ -2537,12 +2655,23 @@ class Engine:
         armed it (_on_hm_hold/_cmd_resume), HA exits once alt_ft has reached
         the coded altitude. can_exit is False for a hold/PT coded as the last
         slot, which has nothing to exit to."""
-        nxt = {
-            LEGPHASE_ENTRY: LEGPHASE_INBOUND,
-            LEGPHASE_TURN_OUT: LEGPHASE_OUTBOUND,
-            LEGPHASE_OUTBOUND: LEGPHASE_TURN_IN if to_wp.pt in PT_HOLD else LEGPHASE_INBOUND,
-            LEGPHASE_TURN_IN: LEGPHASE_INBOUND,
-        }
+        if to_wp.pt in PT_HOLD:
+            nxt = {
+                LEGPHASE_ENTRY: LEGPHASE_INBOUND,
+                LEGPHASE_TURN_OUT: LEGPHASE_OUTBOUND,
+                LEGPHASE_OUTBOUND: LEGPHASE_TURN_IN,
+                LEGPHASE_TURN_IN: LEGPHASE_INBOUND,
+            }
+        else:
+            nxt = {
+                LEGPHASE_OUTBOUND: LEGPHASE_PT_OUT,
+                LEGPHASE_PT_OUT: LEGPHASE_PT_REVERSE,
+                LEGPHASE_PT_REVERSE: LEGPHASE_PT_IN,
+                LEGPHASE_PT_IN: LEGPHASE_INBOUND,
+            }
+            if can_exit and self._leg_phase == LEGPHASE_PT_IN and self._pt_joins_next(to_wp):
+                self._sequence(to)
+                return
         if self._leg_phase is None:
             self._start_pattern(to_wp, self._arrival_track_true(self.from_point, to))
             return
@@ -2649,6 +2778,11 @@ class Engine:
         self._cycle_gs_kt, self._cycle_magvar_deg = gs_kt, magvar_deg
         if to_wp.pt in PT_HOLD and self._leg_phase in LEGPHASES_PATTERN:
             self._ensure_hold_dims(gs_kt)   # restored mid-hold from a pre-#45 state file
+        if to_wp.pt in PT_PROC_TURN and (self._leg_phase == LEGPHASE_OUTBOUND or (
+                self._leg_phase in LEGPHASES_PT and self._pt_gs_kt is None)):
+            # Live until the turn starts: a headwind into the fix is a
+            # tailwind outbound, and the turn has to fit the GS it is flown at.
+            self._pt_gs_kt = max(PT_MIN_GS_KT, gs_kt)
         obs = self.obs_crs is not None
         if obs:
             # OBS2: the course line through the TO waypoint, whatever the
@@ -2701,7 +2835,7 @@ class Engine:
                     self._turn_arc = self._fly_by_arc(anchor, to, d_ta)
                 alert = not self._turning and 0.0 <= atd <= alert_dist
                 reached = (
-                    atd <= 0.0
+                    atd <= self._pt_lead_nm(to_wp, magvar_deg)
                     or (self._turning and self._past_turn_bisector(anchor, to, ac_lat, ac_lon))
                     or (not self._turning and atd <= d_ta)
                     or self._turned_back_short(to_wp, anchor, to, gs_kt, ac_lat, ac_lon)
@@ -2735,7 +2869,7 @@ class Engine:
             # the racetrack) rather than freezing on arrival, the same
             # "nothing after it" backstop _resume_from_vectors already has
             # for a vector leg with no next slot.
-            if atd <= 0.0:
+            if atd <= self._pt_lead_nm(to_wp, magvar_deg):
                 self._advance_hold_or_pt(to_wp, to, alt_ft, can_exit=False)
                 anchor, atd, xtk, dtk_true = self._leg_geometry(to_wp, fr, to, ac_lat, ac_lon, magvar_deg)
 
@@ -2817,7 +2951,7 @@ class Engine:
         }
         if to_wp.pt in PT_HOLD and self._leg_phase in LEGPHASES_PATTERN:
             result["hold"] = True
-        elif to_wp.pt in PT_PROC_TURN and self._leg_phase in (LEGPHASE_OUTBOUND, LEGPHASE_INBOUND):
+        elif to_wp.pt in PT_PROC_TURN and self._leg_phase in LEGPHASES_PT:
             result["pturn"] = True
         return result
 

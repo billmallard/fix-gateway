@@ -49,8 +49,8 @@ their zero value -- nothing changes for that case.
 | `FPL1..100 LAT` / `LON` | float | +-90 / +-180 deg | editor | Slot position |
 | `FPL1..100 TYPE` | int | 0..6 (0 unknown, 1 airport, 2 VOR, 3 NDB, 4 fix, 5 user, 6 map point) | editor | Slot type |
 | `FPL1..100 PT` | str | ARINC 424 2-char path terminator (`TF`/`IF`/`CF`/`DF`/`CA`/`RF`/`AF`/`HM`/...); `"TF"` initial | editor | Path terminator -- geometry this leg flies |
-| `FPL1..100 CRS` | float | 0..359.9 deg magnetic | editor | Leg course (`CF`/`CA`/`FC`/`VA`/`VM`/`VI`, and (PA13) the inbound course to the fix for `HM`/`HF`/`HA`/`PI`) |
-| `FPL1..100 DST` | float | 0..999.9 nm | editor | Leg distance. Tier 1: unused by the great-circle terminators. PA13: an `RF`/`AF` arc's radius, or a hold/procedure-turn's outbound leg length -- both required, never defaulted |
+| `FPL1..100 CRS` | float | 0..359.9 deg magnetic | editor | Leg course (`CF`/`CA`/`FC`/`VA`/`VM`/`VI`, and (PA13) the inbound course to the fix for `HM`/`HF`/`HA`. For `PI` (PTURN1) the outbound course of the procedure turn's 45 deg leg, as ARINC 424 codes it: 106 for a charted 106/286) |
+| `FPL1..100 DST` | float | 0..999.9 nm | editor | Leg distance. Tier 1: unused by the great-circle terminators. PA13: an `RF`/`AF` arc's radius, a hold's outbound leg length, or (PTURN1) a procedure turn's "remain within" distance from the fix -- all required, never defaulted |
 | `FPL1..100 ALT` | str | packed, guide notation: `""` none, `"+3500"` at-or-above, `"-3500"` at-or-below, `"B2900,4000"` between, `"@3500"` at | editor | Altitude constraint. PA13: also the termination test for `CA`/`FA`/`HA` |
 | `FPL1..100 SPD` | int | 0..400 kt, 0 = none | editor | Speed constraint |
 | `FPL1..100 SGI` | int | 1..`FPLSEGCNT` for a slot in use (0 only past `FPLCOUNT`); database range 0..100 | editor | Index of the segment this slot belongs to (RS1, replaces PA3's `FPLfSEG`) |
@@ -137,8 +137,8 @@ circular arc around `FPLfCTRLAT`/`CTRLON` at radius `FPLfDST`. `HM`/`HF`/`HA`
 fly an AIM entry (direct, teardrop or parallel) and then the racetrack:
 two standard-rate half circles and the outbound and inbound legs, the
 outbound leg ending at `FPLfDST` along-track from the fix
-(fix-gateway#45); `PI` flies an outbound/inbound pair of straight legs
-around the fix (both inbound legs use the same course-anchor trick as
+(fix-gateway#45); `PI` flies the charted 45/180 procedure turn (PTURN1)
+inside `FPLfDST` of the fix (both inbound legs use the same course-anchor trick as
 `CF`); `FA` flies to its fix
 like `DF`, then continues on `FPLfCRS` past it like `CA`. Loading a route
 with any other path terminator (still unsupported after PA13: `FC`, the `V`
