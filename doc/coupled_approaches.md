@@ -13,7 +13,8 @@ changed the text:
 Safety and Compliance re-read the fold at `0e86f6f1` (AER-9648). Its items A to F are folded too,
 marked "S&C re-read A" and so on.
 
-**Bill's calls before the build** are in section 13, and go to him on one card.
+**Bill ruled all six calls of section 13 on 2027-01-01**, each as recommended (card on AER-9629,
+"accept all three" relayed in session). The text below is written as ruled.
 **Simulator only**, like everything in the guidance computer: FGCDISC's bench gate
 (`doc/flight_guidance.md` 9.10) stays in front of any servo.
 
@@ -43,7 +44,7 @@ drawn with the states below set by hand (`doc/evidence/aprils1/`, "Pictures").
 | Nothing. The turn inbound brings the localizer needle off its peg, agreeing with GPS | `LOC` boxed and flashing for 10 s. `ALT 3800`; `GS` armed | "LOC captured: HSI to NAV1" (with the automatic switch, call 3) | The localizer: a course over ground from its needle, the gain set by the distance to the threshold (section 3) |
 | Nothing. The glideslope needle comes down to centre | `LOC`; `GS` boxed and flashing | | The glideslope: a vertical speed that follows the path, from its needle and the distance (section 4) |
 | Sets ALT SEL to the missed approach altitude, 3,000 | `LOC`; `GS` | | Unchanged: ALT SEL does not capture while `GS` flies |
-| Reaches the published minimum use height, coupled | unchanged | "AP: minimum use height", with the caution, **if Bill rules it annunciated** (call 2) | Unchanged: nothing disconnects on height (Bill, 2026-12-28) |
+| Reaches the published minimum use height, coupled | unchanged | "AP: minimum use height", with the caution (call 2, ruled annunciated) | Unchanged: nothing disconnects on height (Bill, 2026-12-28) |
 | Thumbs the disconnect switch and lands, or goes missed | `AP` flashes, then clears (APDISC1) | | Nothing |
 
 What goes wrong, and what the pilot sees then (rows 5 to 8 of the picture):
@@ -413,7 +414,7 @@ airplane on or turning to the final course.
     it". That is the GFC 500's reversion on a manual switch (G5 guide section 3.3.5.4, p. 61: ROL when
     the "active navigation source manually switched"), with the arm kept.
   - A move to any other source drops it as VORNAV1 does.
-- **Call 3: the automatic switch at `LOC` capture.** With the call ruled yes, the guidance computer
+- **Call 3, ruled yes: the automatic switch at `LOC` capture.** The guidance computer
   captures `LOC` on the armed radio while the HSI still shows GPS. In the same cycle it writes
   `NAVSRC` to that radio once, and says "LOC captured: HSI to NAV1".
   - **Precedent:** the TXi with a GFC 500 or 600 (190-01717-10 Rev. U p. 3-7, note 3: "The TXi CDI
@@ -455,7 +456,7 @@ airplane on or turning to the final course.
   - In the airplane the check is the frequency: `NAV<n>ID` has no live writer.
   - The opposite-end localizer on the same frequency is caught by the GPS agreement alone. Without
     that gate S&C would not recommend yes.
-- **Without the switch** (call 3 ruled no), the second picture's message is "APR: select NAV1 on the
+- **Without the switch** (had call 3 been ruled no; kept for the picture), the second picture's message is "APR: select NAV1 on the
   HSI for LOC", said when the armed localizer's needle comes alive.
 
 ## 6. Loss, flags and retunes: warnings, not lockouts
@@ -495,7 +496,7 @@ lost (Arch 8).
   - **`APR LOST` repeats until acknowledged**, and sounds as a new cause while an acknowledged
     `AP MISTRACK` is still up (9.12's C3). AC 25.1329-1C para 45c (p. 27): "an appropriate aural and/or
     visual alert should be provided". The strip's 10 s box and flash (para 44d(2)) is the visual.
-  - **Call 4, the floor.** The reverted `VS` levels at the published minimum use height above the
+  - **Call 4, ruled yes: the floor.** The reverted `VS` levels at the published minimum use height above the
     threshold when it reaches that height from above. Below that height it does nothing, and it never
     climbs. It uses the threshold elevation that APRFACTS1 publishes anyway. S&C recommends it: a
     level-off at a known height starts a missed approach rather than surprising the pilot. Whether the
@@ -516,7 +517,7 @@ in this priority, and a change of value sounds as a new cause (9.12's C3):
 | approach mode lost | section 6's reversions | repeats until acknowledged (S&C 1b) |
 | glideslope against the height | the needle's height off the path against baro altitude less (threshold elevation + TCH + D tan(angle)), apart by more than 1/2 of full scale for 5 s (S&C 5) | catches a stuck needle that is still being rewritten, a false path, or another runway's glideslope |
 | localizer against GPS | APRFACTS1's cross-track and the localizer's estimate apart by more than one displayed dot for 10 s | catches a wrong localizer, a wrong course or a false capture |
-| minimum use height | section 8, only if call 2 is annunciated | APRMUHA1 |
+| minimum use height | section 8 (call 2, ruled annunciated) | APRMUHA1 |
 
 - **The approach-mode-lost value clears** at its acknowledgement or at the next capture, whichever
   comes first, so it never masks the values below it on a re-armed approach (S&C re-read D). Test:
@@ -725,27 +726,30 @@ Each is one repo and one PR, and none is larger than M.
 6. APRXP1.
 7. APRMUH1.
 
-Then APRBC1 and APRGP1. APRLOCFRQ1 can land any time, ahead of the frequency check. APRMUHA1 only if
+Then APRBC1 and APRGP1; APRVOICE1 after APRMON1. APRLOCFRQ1 can land any time, ahead of the frequency check. APRMUHA1 only if
 call 2 is annunciated.
 
 | Row | Repo | Size | What | Architecture | Depends on |
 |---|---|---|---|---|---|
-| **APRFACTS1** | fix-gateway | M | The loaded approach's final facts from the engine's existing `look_up` (section 2's table): the threshold distance, the FAF's distance, the cross-track from the final course, the final course, the vertical angle, the threshold elevation and TCH, the localizer ident, and the frequency key, empty for now | New keys written by the flightplan plugin, each one writer, each failed with the look-up, with a roadmap 9.1 block (Architecture drafts, ORG-019). **New FIX keys: Bill's ruling, call 6**. Absorbs the first draft's APRLOCID1 and the key half of APRMUHA1 | call 6 |
+| **APRFACTS1** | fix-gateway | M | The loaded approach's final facts from the engine's existing `look_up` (section 2's table): the threshold distance, the FAF's distance, the cross-track from the final course, the final course, the vertical angle, the threshold elevation and TCH, the localizer ident, and the frequency key, empty for now | New keys written by the flightplan plugin, each one writer, each failed with the look-up, with a roadmap 9.1 block (Architecture drafts, ORG-019). **New FIX keys: ruled yes, call 6**. Absorbs the first draft's APRLOCID1 and the key half of APRMUHA1 | none |
 | **APRLOCFRQ1** | makerplane-data | S | The procedures pack carries the localizer's frequency | A pack column; the engine reads it in the `OLD_PACK` pattern | none |
 | **APRLOC1** | fix-gateway | M | `NAV` on a front-course localizer flies `LOC`. It has: the law, with T's rule and ramp, and its fallback; the integral; the capture, its lead and the GPS agreement; the reverse-sense refusal; the course check; the flags and the retune (3, 6). Also the ILS test fixture (10.2), and the restriction to ILS and LOC. **Keeps the refusal "is a localizer, no approach mode" in service; APRMON1 lifts it** (S&C re-read E) | Inside the guidance plugin. Reads the per-radio `NAV<n>*` keys (guidance reader cells in `writers.yaml`), `FPLAPRTYPE`, `FPLAPR`, `FPLCRS` and APRFACTS1's keys when present. No staged slot key. No new key | this record |
-| **APRMON1** | fix-gateway | M | 6.4's verdict key and its CAS lines: below glideslope, glideslope against the height, localizer against GPS, and the approach-mode-lost value for APRGS1 to raise. The lateral and above-path `AP MISTRACK` causes. Lifts APRLOC1's refusal, so `NAV` flies `LOC` from here | One new key in `database/guidance.yaml` in `APSPD`'s shape, one writer, with `cas.yaml` lines (crew alerting's catalogue, 9.1 block). **Bill's ruling, call 6** | APRFACTS1, APRLOC1, call 6 |
-| **APRGS1** | fix-gateway | M | `APR` in `BUILT` and `APCAPS`. `GS` armed (4.1), captured from below and from above (4.2), and tracked (4.3). The ALT SEL rule. The reversions to `VS`, with the approach-mode-lost value raised. **Call 4's floor, if ruled yes.** The SITL `approach` sequence | Inside the guidance plugin. `APVERTARM` carries `GS` (in the vocabulary). `APCAPS` offers `APR`, which the head lights already. `VSSEL`'s echo cell gains the reversion occasions, and `ALTSEL`'s reader cell gains "not while GS flies" (Arch 8). Without APRFACTS1: no capture from above, said | APRMON1 |
-| **APRXFER1** | fix-gateway | S | GPS to localizer (5): `LOC` armed on the approach radio while GPS flies, and the pilot's switch as a hand-over. **The automatic switch only if call 3 is yes** | If call 3 is yes: the guidance computer writes `NAVSRC` in the `on_request` shape, with a zero-writes test. A roadmap 9.1 amendment adds `NAVSRC` to the closed list of writable pilot settings (Architecture, ORG-019) | APRGS1, call 3 |
+| **APRMON1** | fix-gateway | M | 6.4's verdict key and its CAS lines: below glideslope, glideslope against the height, localizer against GPS, and the approach-mode-lost value for APRGS1 to raise. The lateral and above-path `AP MISTRACK` causes. Lifts APRLOC1's refusal, so `NAV` flies `LOC` from here | One new key in `database/guidance.yaml` in `APSPD`'s shape, one writer, with `cas.yaml` lines (crew alerting's catalogue, 9.1 block). **Ruled, call 6** | APRFACTS1, APRLOC1 |
+| **APRGS1** | fix-gateway | M | `APR` in `BUILT` and `APCAPS`. `GS` armed (4.1), captured from below and from above (4.2), and tracked (4.3). The ALT SEL rule. The reversions to `VS`, with the approach-mode-lost value raised. **Call 4's floor (ruled yes).** The SITL `approach` sequence | Inside the guidance plugin. `APVERTARM` carries `GS` (in the vocabulary). `APCAPS` offers `APR`, which the head lights already. `VSSEL`'s echo cell gains the reversion occasions, and `ALTSEL`'s reader cell gains "not while GS flies" (Arch 8). Without APRFACTS1: no capture from above, said | APRMON1 |
+| **APRXFER1** | fix-gateway | S | GPS to localizer (5): `LOC` armed on the approach radio while GPS flies, and the pilot's switch as a hand-over. **The automatic switch (call 3, ruled yes)** | The guidance computer writes `NAVSRC` in the `on_request` shape, with a zero-writes test. A roadmap 9.1 amendment adds `NAVSRC` to the closed list of writable pilot settings (Architecture, ORG-019) | APRGS1 |
 | **APRXP1** | fix-gateway | M | The X-Plane kit and evidence of 10.4, items a to h | Evidence only; no runtime change | APRXFER1 |
 | **APRMUH1** | fix-gateway | M | The coupled-approach minimum use height by AC 23-17C's 29:1 method, on the stand-in and on X-Plane. Recognition is at the below-glideslope caution's measured time, at both 1.5 s and 5 s of persistence. 9.12's table gains the row | Evidence, and `doc/flight_guidance.md` 9.12. No key | APRGS1 |
-| **APRMUHA1** | fix-gateway | S | The minimum-use-height value of 6.4's key and its CAS line (8), **only if call 2 is annunciated** | Inside the guidance plugin, on APRMON1's key and APRFACTS1's elevation. No pyEfis part (Arch 6) | APRMON1, call 2 |
+| **APRMUHA1** | fix-gateway | S | The minimum-use-height value of 6.4's key and its CAS line (8) (call 2, ruled annunciated) | Inside the guidance plugin, on APRMON1's key and APRFACTS1's elevation. No pyEfis part (Arch 6) | APRMON1 |
 | **APRBC1** | fix-gateway | S | Back course (9.3), with its own distance rule and floor | Inside the guidance plugin. No key | APRXP1 |
 | **APRGP1** | fix-gateway | M | `GPS` and `GP` on LPV and LNAV/VNAV (9.1) | Inside the guidance plugin. Reads `FPLVMODE`, `FPLVDEV`, `FPLVDEVFS`, `FPLVDEVV` and `FPLAPRLVL`. No key | APRGS1, call 1 |
+| **APRVOICE1** | pyEfis | S | The "Glideslope" voice (call 5, ruled yes) on the below-glideslope value of 6.4's key, in the CAS voice path | A phrase in crew alerting's catalogue; reads the verdict key. No new key | APRMON1 |
 | **APRWIKI1** | pyEfis | S | The pilot's Autopilot page: APR, LOC, GS, the switch, the reversions, the cautions and the limitation | Docs only | APRGS1 |
 
 ## 13. Bill's calls before the build
 
-| # | Call | Recommendation | Source |
+All six ruled by Bill on 2027-01-01, each as recommended (the card on AER-9629).
+
+| # | Call | Recommendation (ruled) | Source |
 |---|---|---|---|
 | 1 | Build the ILS first, or GPS approaches (LPV) with it? | The ILS first, then GP reusing its vertical law. This record designs both | the item |
 | 2 | The minimum use height while coupled: documented only, as today, or also annunciated? | Annunciated: a caution with no disconnect. Documented only leaves a Cat row mitigated only by a written limitation, with no test | the item; S&C 7, 15 |
