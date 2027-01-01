@@ -164,8 +164,10 @@ reader raises when it is built or queried.
   from its side. Both repos pin the fixtures' hash.
 - **Terrain** is the installed GLO-30 tree. Each tile is mapped read-only as
   a big-endian `>i2` memmap and never decoded, so it shares the page cache
-  pyEfis's SVS fills. Samples are bilinear between the four posts round the
-  point, as the SVS samples. A void post (-32768) is unknown.
+  pyEfis's SVS fills. The plugin's samples are bilinear between the four
+  posts round the point, as the SVS samples. (The alert engine reads the
+  highest of the four instead, `TerrainSampler.cell_max`, and over a swept
+  area, `swept_max`.) A void post (-32768) is unknown.
   
   A tile the tree lacks is open ocean, height 0, only when GLIDE-OCEAN's
   record (`terrain/tiles/.region_ocean.json`) lists it for an installed
