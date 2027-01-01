@@ -50,6 +50,13 @@ GUST_TAU_S = 4.0
 NEEDLE_DELAY_S = 0.5     # radio, bus and the law's sample, together
 
 
+def bank_limit(tas_kt, cap=25.0, rate_dps=3.0):
+    """HDG's bank limit: the lesser of ``cap`` and a standard-rate turn
+    (guidance ``laws.bank_limit``)."""
+    v = tas_kt * KT_TO_FPS
+    return min(cap, math.degrees(math.atan(v * math.radians(rate_dps) / G)))
+
+
 def wrap180(a):
     return (a + 180.0) % 360.0 - 180.0
 
@@ -82,7 +89,7 @@ class Radio:
 
 
 class Plane:
-    def __init__(self, x, y, trk, z, tas_kt, wind_cross_kt=0.0, bank_max=20.0,
+    def __init__(self, x, y, trk, z, tas_kt, wind_cross_kt=0.0, bank_max=None,
                  roll_rate=5.0, gust_kt=0.0, seed=0, bank_lag_s=0.7, trk_gain=1.0):
         self.bank_lag_s, self.trk_gain = bank_lag_s, trk_gain
         self.rnd = random.Random(seed)
@@ -93,7 +100,8 @@ class Plane:
         self.wind = wind_cross_kt * KT_TO_FPS              # blowing toward +y
         self.bank = 0.0
         self.roll_cmd = 0.0
-        self.bank_max, self.roll_rate = bank_max, roll_rate
+        self.bank_max = bank_limit(tas_kt) if bank_max is None else bank_max
+        self.roll_rate = roll_rate
         self.vs = 0.0
         self.vs_cmd_f = 0.0
 
@@ -164,7 +172,7 @@ def lat_captures(cdi, cut_deg, gs_fps, d_est_ft, half_w, plane):
     if d_est_ft is None:
         return abs(cdi) <= 0.67
     xtk = abs(cdi) * math.tan(math.radians(half_w)) * d_est_ft
-    r = gs_fps ** 2 / (G * math.tan(math.radians(15.0)))
+    r = gs_fps ** 2 / (G * math.tan(math.radians(min(15.0, plane.bank_max))))
     lead = r * (1 - math.cos(math.radians(abs(cut_deg)))) + gs_fps * 15.0 / 5.0 / 2.0 * math.sin(math.radians(abs(cut_deg)))
     return xtk <= lead
 
@@ -178,6 +186,8 @@ def fly_lateral(law, radio, start_nm=9.0, offset_nm=1.2, cut=30.0, tas=100.0, wi
     p = Plane(-start_nm * FT_PER_NM, offset_nm * FT_PER_NM, -cut, 0.0, tas, wind,
               gust_kt=gust_kt, seed=seed, **(plane or {}))
     ant = radio.ant_ft if ant_assumed is None else ant_assumed
+    # The width the law believes follows from the antenna it believes.
+    half_w_law = max(1.5, min(3.0, math.degrees(math.atan2(350.0, ant))))
     captured, t, trace = False, 0.0, []
     peak_past, rms, n = 0.0, 0.0, 0
     near = {"worst": 0.0, "bank2": 0.0, "n": 0, "rev": 0, "last": 0}
@@ -186,10 +196,10 @@ def fly_lateral(law, radio, start_nm=9.0, offset_nm=1.2, cut=30.0, tas=100.0, wi
     while p.x < -end_nm * FT_PER_NM and t < 1500:
         seen.append(radio.cdi(p.x, p.y))
         cdi = seen[max(0, len(seen) - 1 - int(round(delay_s / DT)))]
-        d_true = ant - p.x
-        d_est = d_true * (1.0 + d_err) if use_distance else None
+        d_law = ant - p.x          # the distance the law believes: ``ant`` may be assumed
+        d_est = d_law * (1.0 + d_err) if use_distance else None
         if not captured:
-            captured = lat_captures(cdi, wrap180(p.track), p.gs_fps, d_est, radio.half_w, p)
+            captured = lat_captures(cdi, wrap180(p.track), p.gs_fps, d_est, half_w_law, p)
         if captured:
             # The law's intercept is + left of the course; the track toward
             # the course is to the right, -y.
@@ -297,7 +307,8 @@ def main():
     laws_ = [("vor: VORNAV1 as built", law_vor),
              ("angular: 15 deg per full scale", make_angular(15.0)),
              ("distance: T 20 s, 12 s inside the FAF", make_distance(radio.half_w)),
-             ("distance: T 20 s, 8 s inside the FAF", make_distance(radio.half_w, t_near=8.0))]
+             ("distance: T 20 s, 8 s inside the FAF", make_distance(radio.half_w, t_near=8.0)),
+             ("distance: T 20 s, 16 s inside the FAF", make_distance(radio.half_w, t_near=16.0))]
     cases = [
         ("calm, 30 deg cut, 100 KTAS", {}),
         ("gusts 3 kt sd", {"gust_kt": 3.0}),

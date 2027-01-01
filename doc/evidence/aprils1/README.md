@@ -6,7 +6,7 @@ flown by the guidance computer, which has no approach mode yet.
 ## The study: `approach_sim.py`, `results.md`, `lateral_laws.png`
 
 A point mass at a fixed true airspeed, banking at 5 deg/s through a 0.7 s lag toward 1 deg of bank
-per deg of track error, with an ideal localizer (700 ft wide at the threshold, the antenna 7,000 ft
+per deg of track error, up to the guidance computer's standard-rate bank limit, with an ideal localizer (700 ft wide at the threshold, the antenna 7,000 ft
 past it) and glideslope (3 deg, full scale 0.7 deg, the antenna 1,000 ft past the threshold). The
 law reads the needle 0.5 s late. Gusts are first-order lateral noise with a 4 s correlation; a beam
 bend is a sine along the course. Each gusty case is the 95th percentile of 40 seeds.
@@ -16,6 +16,13 @@ a fixed angular gain on the localizer's own scale, and the needle made a cross-t
 to the antenna, then the GPS law, with T 20 s outside the FAF and 12 s or 8 s inside. It then flies
 the distance law with the distance and the antenna's position wrong, and the glideslope capture
 from below.
+
+**Corrected after AERO's review (fix-gateway#904, AER-9643, finding 9):** the capture now uses the
+course width the law believes (from the assumed antenna), not the true radio's; the bank limit is
+standard rate (about 15 deg at 100 KTAS), not 20 deg, which raised the 90 deg cut's overshoot from
+0.29 to 0.62 of full scale; the distance the law believes is named `d_law`. AERO's four review
+scripts, posted on the PR, add the Annex 10 Cat I bend envelope, needle noise, the integral and a
+vertical gust, and import this file unchanged.
 
 **Limits.** It is not a flight model. The roll response is quicker than X-Plane's SR22's, the
 vertical axis has no gust, and the radio has no noise beyond the bend. It sizes gains for AERO's
