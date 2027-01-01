@@ -181,7 +181,10 @@ listed in full, with types/ranges/writers, in `doc/flightplan_keys.md`
   measured from the turn's arc. Where the heading will not meet the course
   before its fix (meeting it past the fix, diverging, too wide, or against
   the `CF`'s coded turn), judged on a track steady for 3 s within 30 deg of
-  the heading (reaching the course past its fix at once), the leg becomes `VECTORS` for good (the `HDG_NO_INTC` leg
+  the heading, or on the mean of a track settled over 10 s (5 deg between
+  its halves) whatever its wobble or drift, and, 120 s into the hold
+  with no judgement, on a leg that has not closed on its course in 20 s
+  (reaching the course past its fix at once), the leg becomes `VECTORS` for good (the `HDG_NO_INTC` leg
   phase), with `FPLMSG` `"HDG 340 NO INTERCEPT BZM: PAST FIX"`; nothing is
   sequenced on a guess, and `ACT` or `RESUME` takes it on as off any vector
   leg. The leg sequences with `FPLMSG` `"SEQ HDG 340 -> BZM"`. Every other

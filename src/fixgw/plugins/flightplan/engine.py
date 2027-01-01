@@ -159,6 +159,17 @@ HDG_TURNS = frozenset({"", "L", "R", "E"})
 HDG_STEADY_S = 3.0
 HDG_STEADY_DEG = 2.0
 HDG_DRIFT_MAX_DEG = 30.0
+# A track that is not that quiet (chop, a loose heading hold, a drift over
+# 30 deg) is judged from its mean once it has settled: the circular means of
+# the last two HDG_SETTLED_S / 2 halves within HDG_SETTLED_DEG, which a turn
+# at 3 deg/s never is (Safety and Compliance, AER-9651, R1).
+HDG_SETTLED_S = 10.0
+HDG_SETTLED_DEG = 5.0
+# And in any case: HDG_JUDGE_MAX_S into the heading leg's hold, a leg that
+# has not closed on its course at all over the last HDG_CLOSING_S is judged
+# DIVERGING, settled or not.
+HDG_JUDGE_MAX_S = 120.0
+HDG_CLOSING_S = 20.0
 # The coded turn is owed (FPLTURN) while the heading is more than this the
 # coded way round from the track. Nearer, the short way is the coded way
 # whatever the drift (180 less HDG_DRIFT_MAX_DEG).
@@ -790,6 +801,13 @@ def hold_turn_radius_nm(gs_kt, turn_rate_deg_s=TURN_RATE_DEG_S_DEFAULT):
     return max(HOLD_MIN_NM, r_rate, bank_turn_radius_nm(gs_kt, HOLD_BANK_MAX_DEG))
 
 
+def _circular_mean(degs):
+    """The mean of a set of directions, deg [0, 360)."""
+    s = sum(math.sin(math.radians(d)) for d in degs)
+    c = sum(math.cos(math.radians(d)) for d in degs)
+    return math.degrees(math.atan2(s, c)) % 360.0
+
+
 def _course_change_deg(course_a, course_b):
     diff = (course_b - course_a + 180.0) % 360.0 - 180.0
     return abs(diff)
@@ -943,6 +961,8 @@ class Engine:
         self._cycle_now = None
         self._hdg_tracks = []
         self._hdg_prev_xtk = None
+        self._hdg_xtks = []         # (time, |cross-track| from the course joined)
+        self._hdg_hold_since = None  # when HDG_HOLD was first seen on this leg
 
         self.scale_manual = None  # None (AUTO) or 0.3/1.0/2.0
 
@@ -1316,6 +1336,8 @@ class Engine:
         self._df_turn = None
         self._hdg_tracks = []
         self._hdg_prev_xtk = None
+        self._hdg_xtks = []
+        self._hdg_hold_since = None
 
     @staticmethod
     def _df_coded_turn(wp):
@@ -3174,20 +3196,50 @@ class Engine:
         if owed <= HDG_TURN_OWED_DEG or owed >= 360.0 - HDG_DRIFT_MAX_DEG:
             self._leg_phase = LEGPHASE_HDG_HOLD
 
-    def _track_steady(self, track, heading_true):
-        """True once the track has held within HDG_STEADY_DEG for
-        HDG_STEADY_S, within HDG_DRIFT_MAX_DEG of the heading: the heading is
-        being flown, and where it meets the course can be judged."""
+    def _judged_track(self, track, heading_true):
+        """The track to judge the intercept from, or None while the
+        aircraft may still be turning to the heading: the track now, once it
+        has held within HDG_STEADY_DEG for HDG_STEADY_S within
+        HDG_DRIFT_MAX_DEG of the heading; else the mean of the last half of
+        HDG_SETTLED_S once the means of its two halves agree within
+        HDG_SETTLED_DEG, whatever the wobble or the drift."""
         now = self._cycle_now
         if track is None or now is None:
             self._hdg_tracks = []
-            return False
-        self._hdg_tracks = [(t, k) for t, k in self._hdg_tracks if 0.0 <= now - t <= HDG_STEADY_S + 1.0]
+            return None
+        keep = max(HDG_STEADY_S, HDG_SETTLED_S) + 1.0
+        self._hdg_tracks = [(t, k) for t, k in self._hdg_tracks if 0.0 <= now - t <= keep]
         self._hdg_tracks.append((now, track))
-        span = now - self._hdg_tracks[0][0]
-        spread = max(abs((k - track + 180.0) % 360.0 - 180.0) for _, k in self._hdg_tracks)
+        quiet = [k for t, k in self._hdg_tracks if now - t <= HDG_STEADY_S]
+        spread = max(abs((k - track + 180.0) % 360.0 - 180.0) for k in quiet)
         drift = abs((track - heading_true + 180.0) % 360.0 - 180.0)
-        return span >= HDG_STEADY_S and spread <= HDG_STEADY_DEG and drift <= HDG_DRIFT_MAX_DEG
+        if now - self._hdg_tracks[0][0] >= HDG_STEADY_S and spread <= HDG_STEADY_DEG and drift <= HDG_DRIFT_MAX_DEG:
+            return track
+        if now - self._hdg_tracks[0][0] < HDG_SETTLED_S:
+            return None
+        half = HDG_SETTLED_S / 2.0
+        early = [k for t, k in self._hdg_tracks if half < now - t <= HDG_SETTLED_S]
+        late = [k for t, k in self._hdg_tracks if now - t <= half]
+        if not early or not late:
+            return None
+        a, b = _circular_mean(early), _circular_mean(late)
+        return b if abs((b - a + 180.0) % 360.0 - 180.0) <= HDG_SETTLED_DEG else None
+
+    def _not_closing(self, xtk):
+        """HDG_JUDGE_MAX_S into the heading leg's hold, True when the
+        cross-track from the course joined is no smaller than HDG_CLOSING_S
+        ago: the backstop that ends a leg no track judgement has."""
+        now = self._cycle_now
+        if now is None:
+            return False
+        if self._leg_phase == LEGPHASE_HDG_HOLD and self._hdg_hold_since is None:
+            self._hdg_hold_since = now
+        self._hdg_xtks = [(t, x) for t, x in self._hdg_xtks if 0.0 <= now - t <= HDG_CLOSING_S]
+        self._hdg_xtks.append((now, abs(xtk)))
+        if self._hdg_hold_since is None or now - self._hdg_hold_since < HDG_JUDGE_MAX_S:
+            return False
+        then, was = self._hdg_xtks[0]
+        return now - then >= HDG_CLOSING_S - 1.0 and abs(xtk) >= was
 
     def _heading_join(self, heading_true, track, ac_lat, ac_lon, gs_kt, magvar_deg):
         """Where the heading meets the next slot's CF course, this cycle.
@@ -3199,10 +3251,12 @@ class Engine:
         the course). The turn's arc is then fixed, and the needle is
         measured from it (AER-4715). A reason (HDG_PAST_FIX, ...) once the
         heading will not meet the course before its fix: judged from a
-        steady track (_track_steady), or at once on reaching the course past
+        judged track (_judged_track), or at once on reaching the course past
         its fix. None to
-        go on flying the heading. Before the track is steady the
-        intercept is predicted along the heading, and only starts a turn."""
+        go on flying the heading. Before the track is judged the
+        intercept is predicted along the heading, and only starts a turn;
+        HDG_JUDGE_MAX_S into the hold, a leg not closing on the course is
+        DIVERGING whatever the track (_not_closing)."""
         cf = self.route[self.act_leg]
         fix = Point.from_waypoint(cf)
         course_true = geo.wrap360(cf.crs - magvar_deg)
@@ -3210,8 +3264,10 @@ class Engine:
         to_fix = geo.along_track_distance_to_waypoint_nm(back.lat, back.lon, fix.lat, fix.lon, ac_lat, ac_lon)
         xtk = geo.cross_track_nm(back.lat, back.lon, fix.lat, fix.lon, ac_lat, ac_lon)
         prev, self._hdg_prev_xtk = self._hdg_prev_xtk, xtk
-        steady = self._track_steady(track, heading_true)
-        trk = track if steady else heading_true
+        judged_track = self._judged_track(track, heading_true)
+        steady = judged_track is not None
+        trk = judged_track if steady else heading_true
+        stalled = self._not_closing(xtk)
         delta = (course_true - trk + 180.0) % 360.0 - 180.0     # + is a right turn onto the course
         crossed = prev is not None and (prev > 0.0) != (xtk > 0.0)
         if crossed or (abs(xtk) <= HDG_JOIN_NM and abs(delta) <= HDG_JOIN_MAX_DEG):
@@ -3239,6 +3295,8 @@ class Engine:
             d_ta = turn_anticipation_nm(gs_kt, delta, self.turn_bank_deg)
             if to_fix - along * math.cos(math.radians(delta)) <= 0.0:
                 why = HDG_PAST_FIX      # the track meets the course past the fix
+        if stalled and not steady:
+            return HDG_DIVERGING       # no track judgement, and not closing on the course
         if why is not None:
             return why if steady else None
         start = d_ta + roll_in_lead_nm(gs_kt, d_ta, self.turn_bank_deg, self.roll_rate_dps)

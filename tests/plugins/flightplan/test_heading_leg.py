@@ -229,13 +229,6 @@ def test_diverging_is_judged_only_on_a_steady_track():
     assert leg.e._leg_phase == engine.LEGPHASE_HDG_NO_INTC
 
 
-def test_a_steady_track_outside_the_drift_bound_is_never_judged():
-    # Still turning to the heading, as far as the engine can tell: 60 deg
-    # off it, nothing is judged and nothing is turned.
-    leg = Leg(start=south_of_the_course(3.0, 8.0), track=(HEADING_TRUE - 160.0) % 360.0)
-    assert leg.fly(10.0)["phase"] == "HEADING"
-
-
 def test_after_no_intercept_the_pilot_activates_the_course():
     leg = Leg(start=south_of_the_course(-3.0, 8.0), track=HEADING_TRUE)
     leg.fly(5.0)
@@ -290,3 +283,57 @@ def test_a_va_holds_the_heading_to_its_altitude_then_joins():
 def test_a_va_with_no_altitude_stays_vectors():
     wps, segments = khky(pt="VA", alt="")
     assert Leg(wps, segments).fly(2.0, HEADING_TRUE)["phase"] == "VECTORS"
+
+
+# --------------------------------------------------------------------------
+# A track that is never quiet is judged too (Safety and Compliance, R1)
+# --------------------------------------------------------------------------
+def fly_wobbling(leg, seconds, centre, wobble=1.5, period_s=2.0, dt=1.0):
+    """Fly ``seconds`` along ``centre`` plus or minus ``wobble`` deg,
+    alternating every ``period_s / 2``: light chop, or a loose heading hold."""
+    out = leg.out
+    for n in range(int(round(seconds / dt))):
+        side = 1.0 if int(n * dt / (period_s / 2.0)) % 2 == 0 else -1.0
+        out = leg.fly(dt, (centre + side * wobble) % 360.0)
+        if out["phase"] == "VECTORS":
+            return out, n * dt
+    return out, None
+
+
+def test_a_wobbling_diverging_track_is_judged_within_the_settling_time():
+    # Safety's probe: 2 nm north of the course, 6 nm short of BZM, on the
+    # heading away from it, the track 1.5 deg either side at 1 Hz. On the
+    # steady-only rule this flew 600 s, 20 nm, with no message.
+    leg = Leg(start=south_of_the_course(-2.0, 6.0), track=HEADING_TRUE)
+    out, at = fly_wobbling(leg, 60.0, HEADING_TRUE)
+    assert out["phase"] == "VECTORS" and at is not None and at <= engine.HDG_SETTLED_S + 2.0, at
+    assert leg.e._leg_phase == engine.LEGPHASE_HDG_NO_INTC
+
+
+def test_a_settled_track_drifting_over_30_deg_is_judged():
+    # About 40 kt across at 80 kt: the track settles 35 deg off the heading.
+    leg = Leg(start=south_of_the_course(-2.0, 6.0), track=(HEADING_TRUE + 35.0) % 360.0)
+    out = leg.fly(engine.HDG_SETTLED_S + 2.0)
+    assert out["phase"] == "VECTORS"
+
+
+def test_a_track_still_turning_is_never_judged():
+    # Turning at 3 deg/s: the halves never agree, so no verdict mid-turn.
+    leg = Leg(start=south_of_the_course(-2.0, 6.0), track=HEADING_TRUE)
+    for n in range(40):
+        out = leg.fly(1.0, (HEADING_TRUE + 3.0 * n) % 360.0)
+        assert out["phase"] == "HEADING", n
+
+
+def test_a_leg_never_judged_and_not_closing_is_ended_by_the_backstop():
+    # A slow circle (1 deg/s) never settles; past HDG_JUDGE_MAX_S and not
+    # closing on the course, it is DIVERGING.
+    leg = Leg(start=south_of_the_course(-3.0, 8.0), track=HEADING_TRUE)
+    at = None
+    for n in range(int(engine.HDG_JUDGE_MAX_S + 60)):
+        out = leg.fly(1.0, (HEADING_TRUE + 1.0 * n) % 360.0)
+        if out["phase"] == "VECTORS":
+            at = n
+            break
+    assert at is not None and at <= engine.HDG_JUDGE_MAX_S + engine.HDG_CLOSING_S + 5, at
+    assert out["msg"] == "HDG 340 NO INTERCEPT BZM: DIVERGING"
