@@ -8,8 +8,8 @@ reach, nearest first.  The spec is pyEfis ``docs/glide_guidance.md``
 are GLIDE2's (``database/glide.yaml``, ``doc/glide_keys.md``); how to run it
 is ``doc/plugins/glide.md``.  The arithmetic is
 :mod:`fixgw.plugins.glide.reach` and the pack readers
-:mod:`fixgw.plugins.glide.packs`; this module feeds them what the bus says
-and writes what they return.
+:mod:`fixgw.pack_readers`, shared with the terrain alert engine; this
+module feeds them what the bus says and writes what they return.
 
 It reads LAT, LONG, TRACK, TALT, DALT, MAGVAR, WINDSPD, WINDDIR, WINDHELD
 and IAS's ``Vg`` aux, and writes only the GLD* keys, once a second, and only on the
@@ -63,7 +63,7 @@ import fixgw.plugin as plugin
 import fixgw.quorum as quorum
 from fixgw.plugins.flightplan.engine import Point
 from fixgw.plugins.glide import reach
-from fixgw.plugins.glide.packs import AirportReader, TerrainSampler
+from fixgw.pack_readers import AirportReader, TerrainSampler
 
 TICK_S = 1.0
 STEP_NM = 0.25

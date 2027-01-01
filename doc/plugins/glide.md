@@ -144,7 +144,9 @@ the page cache holds the tiles, took 166 ms.
 
 ## The readers
 
-`plugins/glide/packs.py`. Neither reader raises when it is built or queried.
+`fixgw/pack_readers.py`, shared with the terrain alert engine since TERR3
+(`plugins/glide/packs.py` is the same module under its old name). Neither
+reader raises when it is built or queried.
 
 - **Airports** are the ones pyEfis's `WaypointIndex.nearest()` lists, read by
   the same rules, so each `GLDAPT<j>` resolves as a Direct-To target on the
