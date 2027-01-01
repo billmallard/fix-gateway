@@ -48,9 +48,10 @@ the quorum plugin has voted once):
    cruise 250 ft level, 200 ft descending; landing 150 and 100 ft (a path
    point within 5 nm of the runway being approached, below 1,000 ft above
    it); takeoff 100 ft.
-6. **Holds** each level 3 s after its condition last held, so a margin that
-   crosses its threshold slowly under sensor noise does not chatter. The
-   ring, the ground and unknown terrain end it at once.
+6. **Holds** each level 3 s after its condition last held, so it does not
+   flicker while a pull-up levels the projected path onto the clearance
+   (without it the TSO lines lose and regain a level 8 times at sensor
+   noise). The ring, the ground and unknown terrain end it at once.
 7. **Writes** every key below.
 
 The phase is Class C's (App. 3 para. 1.1), from the nearest usable runway

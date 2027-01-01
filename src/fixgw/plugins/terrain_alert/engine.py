@@ -32,10 +32,11 @@ The search, per update:
   RTC whatever the aircraft's phase now (spike section 2.3).
 * **Alert.**  A caution when the projected clearance is at or below the RTC
   anywhere within 60 s ahead; a warning within 40 s.  Each level stands 3 s
-  after its condition last held, so a margin that crosses its threshold
-  slowly under sensor noise does not chatter (Safety and Compliance R5);
-  entering the near-runway ring, the ground or unknown terrain ends it at
-  once.
+  after its condition last held, so it does not flicker while a pull-up
+  levels the projected path onto the clearance (without it the table lines
+  lose and regain a level 3 times exact, 8 at sensor noise: Safety and
+  Compliance R5); entering the near-runway ring, the ground or unknown
+  terrain ends it at once.
 * **Near the runway** the function is off within 1 nm of the nearest usable
   threshold in the landing and takeoff phases (App. 1 Table 3.1.1 Note 3),
   but never with the aircraft more than 50 ft below that threshold (Safety
