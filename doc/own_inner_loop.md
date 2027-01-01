@@ -196,7 +196,7 @@ below disagree with this one, this one holds.
 - **Section 8 on the models** (`tests/ilbox/test_flight.py`, which now flies three airframes):
   - ILOOP2's hand-tuned SR22 passes, as before.
   - The SR22 model tuned by the sequence passes all 19 tests.
-  - JSBSim's c172 tuned by the sequence passes 18 of 19. **The miss is VS +500's worst sample:
+  - JSBSim's c172 tuned by the sequence passes 18 of 19 (19 since ILBOUND1's lead step in the core's pitch slew: VS +500's worst sample is now 4.9%, inside the 5% by a tenth). **The miss is VS +500's worst sample:
     5.0% short, against the yardstick's 5%** (the mean is 2.5%, and the lag is within 5.8 s). It
     is the guidance computer's, not the core's: the core holds the guidance computer's pitch
     command within 0.1 deg through the segment, and 0.1 deg of path at 95 kt is 17 fpm. The
