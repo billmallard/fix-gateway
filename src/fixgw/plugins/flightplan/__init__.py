@@ -737,7 +737,8 @@ class MainThread(threading.Thread):
                                  vertical_inputs=self._read_vertical_inputs(
                                      accuracy_nm * GPS_ACCURACY_FT_PER_NM
                                      if monitored and accuracy_nm is not None and accuracy_nm != float("inf")
-                                     else None))
+                                     else None),
+                                 track_true=self._read_track())
         self._write_outputs(out)
         self._write_flight()
         self._write_turn_ta(self.engine.turn_anticipations(gs, magvar), out["act_leg"], now)
@@ -878,7 +879,9 @@ class MainThread(threading.Thread):
         if self._intmon_out:
             self._setval("FPLINTMON", out["integmon"])
         self._setval("CDISCALE", out["cdiscale"])
-        self._setval("FPLCRS", out["crs"], fail=fail, bad=bad)
+        # MISSHDG1: on a heading leg the course is the coded heading, good
+        # while the path keys are failed (there is no path).
+        self._setval("FPLCRS", out["crs"], fail=fail and not out.get("crs_valid", False), bad=bad)
         self._setval("FPLXTK", out["xtk"], fail=fail, bad=bad)
         self._setval("FPLCDI", out["cdi"], fail=fail, bad=bad)
         self._setval("FPLTF", out["tf"], fail=fail, bad=bad)

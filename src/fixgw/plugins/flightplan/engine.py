@@ -140,6 +140,42 @@ PT_TIER1 = frozenset({"IF", "TF", "CF", "DF"})
 # heading for it.
 PT_VECTOR = frozenset({"VA", "VM", "FM", "VI"})
 
+# MISSHDG1 (fix-gateway#899): a heading the procedure codes, and whose end it
+# codes too, is flown. In a missed approach a VI or a VA followed by a CF is a
+# heading leg (_heading_leg): turn the coded way to the coded heading, hold
+# it, and join the CF where the heading meets its course (a VI) or at the
+# altitude (a VA). 1,121 of the 1,134 heading legs in cycle 2613's missed
+# approaches are a VI then a CF. Every other vector leg -- a VM or FM, which
+# end on ATC's word, a heading leg followed by anything else, and every
+# heading leg outside a missed approach -- stays guardrail 4's VECTORS.
+PT_HEADING = frozenset({"VI", "VA"})
+# The coded turn directions a heading leg may carry: "" and "E" (either) are
+# the short way. Anything else leaves the leg VECTORS, never a guessed turn.
+HDG_TURNS = frozenset({"", "L", "R", "E"})
+# The track is steady enough to judge the intercept from once it has stayed
+# within HDG_STEADY_DEG for HDG_STEADY_S, within HDG_DRIFT_MAX_DEG of the
+# heading: the drift of 25 kt of wind at 60 kt is 25 deg. Before that the
+# airplane is still turning to the heading, and nothing is judged from it.
+HDG_STEADY_S = 3.0
+HDG_STEADY_DEG = 2.0
+HDG_DRIFT_MAX_DEG = 30.0
+# The coded turn is owed (FPLTURN) while the heading is more than this the
+# coded way round from the track. Nearer, the short way is the coded way
+# whatever the drift (180 less HDG_DRIFT_MAX_DEG).
+HDG_TURN_OWED_DEG = 180.0 - HDG_DRIFT_MAX_DEG
+# Within this of the course, on an intercept of at most HDG_JOIN_MAX_DEG, the
+# heading leg has met the course: NAV's intercept is then at most 23 deg at
+# 130 kt, with no overshoot. 35 of cycle 2613's VI legs are within 5 deg of
+# their CF's course, most straight on from the runway (KABE ILS 06: heading
+# 063, then 063 to MUDRE), and the heading would never cross it.
+HDG_JOIN_NM = 0.3
+HDG_JOIN_MAX_DEG = 45.0
+# The widest coded intercept in cycle 2613's missed approaches is 150 deg
+# (KANB ILS 05: heading 110, then 260); 10 deg more for the drift. Past it
+# the heading leg does not join, and says so. Up to it the turn onto the
+# course is flown fly-by, MAX_FLYBY_TURN_DEG or not (_heading_join).
+HDG_INTERCEPT_MAX_DEG = 160.0
+
 # --- Tier-2 leg-type support (PA13) --------------------------------------
 # Measured over FAACIFP18 (procedures_and_airways_plan.md section 2): holds
 # are 16,915 approach legs (13%) and arcs 2,603 (2%) -- real, not Tier 1,
@@ -482,6 +518,13 @@ LEGPHASES_PATTERN = frozenset({LEGPHASE_ENTRY, LEGPHASE_TURN_OUT, LEGPHASE_OUTBO
 # arrived on, until the tangent from it points at the fix. Then the leg is
 # the great circle from that tangent point (_df_turn_start).
 LEGPHASE_DF_TURN = "DF_TURN"
+# A heading leg (MISSHDG1): None while the coded turn to the heading is still
+# owed, HDG_HOLD once the track is within the short way of it (it is never
+# owed again, so a drift or an overshoot past the heading never reads as a
+# 330 deg turn), and HDG_NO_INTC once the heading was found not to meet the
+# course: from then on the leg is VECTORS, until the pilot activates a leg.
+LEGPHASE_HDG_HOLD = "HDG_HOLD"
+LEGPHASE_HDG_NO_INTC = "HDG_NO_INTC"
 
 # FPLfTURN values a DF may carry (AER-4541). A DF's turn direction is
 # optional: "" is the short way, and so is "E" (ARINC 424 "either", coded on
@@ -563,6 +606,13 @@ ACT_DF_TURNED_DEG = 90.0
 ACT_DF_TURNED_REASON = "ACT N/A TURNED"
 ACT_DF_NO_TRACK_REASON = "ACT N/A NO TRACK"
 ACT_DF_TOO_CLOSE_REASON = "ACT N/A TOO CLOSE"
+# MISSHDG1: why a heading leg will not meet the course it joins (FPLMSG,
+# "HDG 340 NO INTERCEPT BZM: PAST FIX"). The leg then reads VECTORS.
+HDG_NO_INTERCEPT_MSG = "HDG {hdg:03.0f} NO INTERCEPT {fix}: {why}"
+HDG_PAST_FIX = "PAST FIX"          # abeam the fix, or the track meets the course past it
+HDG_DIVERGING = "DIVERGING"        # the track is parallel to the course or leads away from it
+HDG_TOO_WIDE = "TOO WIDE"          # past HDG_INTERCEPT_MAX_DEG
+HDG_WRONG_TURN = "WRONG TURN"      # the turn onto the course is not the CF's coded one
 
 
 class Waypoint:
@@ -882,6 +932,14 @@ class Engine:
         self._last_gs_kt = 0.0
         self._cycle_magvar_deg = 0.0
         self._cycle_dtk_true = None
+        # MISSHDG1: this cycle's true ground track (None when not good) and
+        # time, and on a heading leg the recent (time, track) pairs and the
+        # last cross-track from the course it joins. Not persisted: each
+        # takes a few seconds to rebuild.
+        self._cycle_track = None
+        self._cycle_now = None
+        self._hdg_tracks = []
+        self._hdg_prev_xtk = None
 
         self.scale_manual = None  # None (AUTO) or 0.3/1.0/2.0
 
@@ -1214,10 +1272,26 @@ class Engine:
         4) -- derived fresh from route data every call, not a persisted
         flag, so a pilot RESUME (which moves act_leg off the vector leg,
         see _resume_from_vectors) is never fought by a stale flag on the
-        next cycle."""
+        next cycle. A heading leg (MISSHDG1) is flown, not a vector leg,
+        until it is found not to meet its course."""
         if not (1 <= self.act_leg <= self.count):
             return False
-        return self.route[self.act_leg - 1].pt in PT_VECTOR
+        if self.route[self.act_leg - 1].pt not in PT_VECTOR:
+            return False
+        return not self._heading_leg(self.act_leg) or self._leg_phase == LEGPHASE_HDG_NO_INTC
+
+    def _heading_leg(self, slot):
+        """True for a slot the engine flies as a heading leg (MISSHDG1): a
+        VI, or a VA with an altitude it can end at, in a missed-approach
+        segment, with a CF after it and a turn direction it can read."""
+        if not (1 <= slot < self.count):
+            return False
+        wp = self.route[slot - 1]
+        if wp.pt not in PT_HEADING or wp.turn not in HDG_TURNS or self.route[slot].pt != "CF":
+            return False
+        if wp.pt == "VA" and _parse_alt_constraint(wp.alt) is None:
+            return False
+        return 1 <= wp.sgi <= len(self.segments) and self.segments[wp.sgi - 1].kind == SEGKIND_MISSED
 
     def _on_hm_hold(self):
         """True while the active leg is a published HM hold actually being
@@ -1237,6 +1311,8 @@ class Engine:
         self._hold_entry_nm = None
         self._pt_gs_kt = None
         self._df_turn = None
+        self._hdg_tracks = []
+        self._hdg_prev_xtk = None
 
     @staticmethod
     def _df_coded_turn(wp):
@@ -2146,7 +2222,7 @@ class Engine:
     # Per-cycle guidance update
     # ------------------------------------------------------------------
     def update(self, ac_lat, ac_lon, gs_kt, magvar_deg, position_ok, fix_type_ok, accuracy_nm, now, alt_ft=None,
-               position_time=None, integrity_monitored=False, vertical_inputs=None):
+               position_time=None, integrity_monitored=False, vertical_inputs=None, track_true=None):
         """Recompute all engine outputs for one position/timer cycle.
 
         fix_type_ok: True/False/None (None = the fix-type key is not
@@ -2168,6 +2244,8 @@ class Engine:
         POSITION_TIMEOUT_S like any other.
         vertical_inputs: the VPL and the geometric altitude, a
         vertical.Inputs (VNAV2b); None reads as neither written.
+        track_true: the true ground track, or None when it is not good
+        (MISSHDG1): a heading leg judges where it meets its course from it.
 
         Returns a dict of output values (see OUTPUT_KEYS below) plus an
         optional "msg" key (only present when there is a new FPLMSG to post).
@@ -2175,6 +2253,7 @@ class Engine:
         self._pending_msg = None
         if gs_kt is not None:
             self._last_gs_kt = gs_kt
+        self._cycle_track, self._cycle_now = track_true, now
 
         if position_ok:
             self._last_good_time = now if position_time is None else position_time
@@ -2203,6 +2282,8 @@ class Engine:
             out["phase"] = "HOLD"     # PA13 -- flying a published HM/HF/HA circuit
         elif out.pop("pturn", False):
             out["phase"] = "PTURN"    # PA13 -- flying a PI procedure turn
+        elif out.pop("heading", False):
+            out["phase"] = "HEADING"  # MISSHDG1 -- flying a coded heading to its course
         out["susp_map"] = self._suspended_at_map()
         out["integmon"] = integrity_monitored is True
         self._add_vertical(out, fix_type_ok, self._dist_to_map_nm(ac_lat, ac_lon), vin, position=(ac_lat, ac_lon))
@@ -2349,8 +2430,8 @@ class Engine:
         (brief 3.3.1 row 3); None for every other fix. Coded fly-over fixes
         and Tier-2 transitions are fly-over by the procedure, not by the
         engine, and keep sequencing abeam only (row 4, row 7)."""
-        if to_wp.pt in PT_TIER2 or to_wp.flags & FLAG_FLYOVER:
-            return None
+        if to_wp.pt in PT_TIER2 or to_wp.pt in PT_VECTOR or to_wp.flags & FLAG_FLYOVER:
+            return None     # a heading leg's turn onto its course (MISSHDG1) is its own
         next_wp = self.route[self.act_leg] if 0 < self.act_leg < self.count else None
         if (next_wp is None or next_wp.pt in PT_TIER2 or next_wp.pt in PT_VECTOR
                 or self._df_coded_turn(next_wp)):
@@ -2457,7 +2538,9 @@ class Engine:
         if self.mode == "NONE" or not self.act_leg or self.to_point is None:
             return ta
         arc = self._turn_arc
-        if arc is not None:
+        if arc is not None and self.route[arc["leg"] - 1].pt not in PT_VECTOR:
+            # A heading leg's turn onto its course (MISSHDG1) is at no fix:
+            # its slot's position is only a point on the heading.
             half = math.radians(arc["sweep_deg"]) / 2.0
             ta[arc["leg"] - 1] = arc["r_nm"] * math.tan(half)
         gs_kt = gs_kt or 0.0
@@ -2536,12 +2619,15 @@ class Engine:
 
     def _sequence(self, reached_to):
         prev_from = self._active_leg_arrival_from()
+        old_wp = self.route[self.act_leg - 1]
         self.from_point = reached_to
         self.act_leg += 1
         new_to = Point.from_waypoint(self.route[self.act_leg - 1])
         self.to_point = new_to
         self.mode = "LEG"
-        label = reached_to.id or "ALT"  # PA13: CA/FA-course terminate at the aircraft's position, no ident
+        # PA13: CA/FA-course terminate at the aircraft's position, no ident;
+        # MISSHDG1: a heading leg where it meets its course or its altitude.
+        label = reached_to.id or ("HDG %03.0f" % old_wp.crs if old_wp.pt in PT_HEADING else "ALT")
         self._pending_msg = f"SEQ {label} -> {new_to.id}"
         self._prev_atd = None
         self._turning = False
@@ -2783,6 +2869,13 @@ class Engine:
         if self._on_vector_leg():
             self.suspended = True
             return self._vector_guidance()
+        if self.act_leg and self._heading_leg(self.act_leg) and not self._turning:
+            # MISSHDG1: the heading is flown until it meets its course, when
+            # the turn onto it is flown below as any fly-by turn.
+            self._cycle_gs_kt, self._cycle_magvar_deg = gs_kt, magvar_deg
+            out = self._heading_leg_cycle(ac_lat, ac_lon, gs_kt, magvar_deg, alt_ft)
+            if out is not None:
+                return out
 
         fr = self.from_point
         to = self.to_point
@@ -3010,6 +3103,174 @@ class Engine:
             "fr_fail": fr is None,
             "turn": "",
             "vectors": True,
+        }
+
+    # ------------------------------------------------------------------
+    # Heading legs (MISSHDG1)
+    # ------------------------------------------------------------------
+    def _heading_leg_cycle(self, ac_lat, ac_lon, gs_kt, magvar_deg, alt_ft):
+        """One cycle on a heading leg before the turn onto its course: the
+        heading's output, or None once the leg has sequenced or the turn onto
+        the course has started, for _compute_guidance to fly on as any leg.
+        A pilot SUSP holds it: the heading is still published, and nothing
+        ends the leg until RESUME."""
+        wp = self.route[self.act_leg - 1]
+        heading_true = geo.wrap360(wp.crs - magvar_deg)
+        track = self._cycle_track
+        self._heading_turn_done(wp, heading_true, track)
+        if not self.suspended:
+            if wp.pt == "VA":
+                # A VA ends at its altitude, wherever that is, like a CA.
+                if alt_ft is not None and _alt_reached_wp(wp, alt_ft):
+                    self._sequence(Point(ac_lat, ac_lon))
+                    return None
+            else:
+                why = self._heading_join(heading_true, track, ac_lat, ac_lon, gs_kt, magvar_deg)
+                if why is True:
+                    return None
+                if why:
+                    cf = self.route[self.act_leg]
+                    self._leg_phase = LEGPHASE_HDG_NO_INTC
+                    self._pending_msg = HDG_NO_INTERCEPT_MSG.format(hdg=wp.crs, fix=cf.id, why=why)[:64]
+                    self.suspended = True
+                    return self._vector_guidance()
+        return self._heading_guidance(wp)
+
+    def _heading_turn_done(self, wp, heading_true, track):
+        """Latch LEGPHASE_HDG_HOLD once the coded turn to the heading is no
+        longer owed: no coded direction, or the track within the short way of
+        the heading (HDG_TURN_OWED_DEG the coded way round, or
+        HDG_DRIFT_MAX_DEG past it). With no track nothing is judged."""
+        if self._leg_phase is not None or track is None:
+            return
+        if wp.turn == "R":
+            owed = (heading_true - track) % 360.0
+        elif wp.turn == "L":
+            owed = (track - heading_true) % 360.0
+        else:
+            owed = 0.0
+        if owed <= HDG_TURN_OWED_DEG or owed >= 360.0 - HDG_DRIFT_MAX_DEG:
+            self._leg_phase = LEGPHASE_HDG_HOLD
+
+    def _track_steady(self, track, heading_true):
+        """True once the track has held within HDG_STEADY_DEG for
+        HDG_STEADY_S, within HDG_DRIFT_MAX_DEG of the heading: the heading is
+        being flown, and where it meets the course can be judged."""
+        now = self._cycle_now
+        if track is None or now is None:
+            self._hdg_tracks = []
+            return False
+        self._hdg_tracks = [(t, k) for t, k in self._hdg_tracks if 0.0 <= now - t <= HDG_STEADY_S + 1.0]
+        self._hdg_tracks.append((now, track))
+        span = now - self._hdg_tracks[0][0]
+        spread = max(abs((k - track + 180.0) % 360.0 - 180.0) for _, k in self._hdg_tracks)
+        drift = abs((track - heading_true + 180.0) % 360.0 - 180.0)
+        return span >= HDG_STEADY_S and spread <= HDG_STEADY_DEG and drift <= HDG_DRIFT_MAX_DEG
+
+    def _heading_join(self, heading_true, track, ac_lat, ac_lon, gs_kt, magvar_deg):
+        """Where the heading meets the next slot's CF course, this cycle.
+
+        True once the leg has ended: the aircraft crossed the course, is on
+        it (HDG_JOIN_NM), or has reached the start of the fly-by turn onto
+        it, with the turn lead any fly-by turn takes (turn_anticipation_nm
+        and roll_in_lead_nm at the GS now, from the point the track meets
+        the course). The turn's arc is then fixed, and the needle is
+        measured from it (AER-4715). A reason (HDG_PAST_FIX, ...) once the
+        heading will not meet the course before its fix: judged from a
+        steady track (_track_steady), or at once on reaching the course past
+        its fix. None to
+        go on flying the heading. Before the track is steady the
+        intercept is predicted along the heading, and only starts a turn."""
+        cf = self.route[self.act_leg]
+        fix = Point.from_waypoint(cf)
+        course_true = geo.wrap360(cf.crs - magvar_deg)
+        back = Point(*geo.destination_point(fix.lat, fix.lon, geo.wrap360(course_true + 180.0), CF_VIRTUAL_FROM_NM))
+        to_fix = geo.along_track_distance_to_waypoint_nm(back.lat, back.lon, fix.lat, fix.lon, ac_lat, ac_lon)
+        xtk = geo.cross_track_nm(back.lat, back.lon, fix.lat, fix.lon, ac_lat, ac_lon)
+        prev, self._hdg_prev_xtk = self._hdg_prev_xtk, xtk
+        steady = self._track_steady(track, heading_true)
+        trk = track if steady else heading_true
+        delta = (course_true - trk + 180.0) % 360.0 - 180.0     # + is a right turn onto the course
+        crossed = prev is not None and (prev > 0.0) != (xtk > 0.0)
+        if crossed or (abs(xtk) <= HDG_JOIN_NM and abs(delta) <= HDG_JOIN_MAX_DEG):
+            # On the course: joined, unless that is beyond its fix. Being
+            # abeam-past the fix elsewhere says nothing: on an intercept over
+            # 90 deg the track runs back along the course as it closes
+            # (KHSA ILS 18 starts 4 nm past STENN's abeam and meets its
+            # course 2 nm before STENN).
+            if to_fix <= 0.0:
+                return HDG_PAST_FIX
+            self._sequence(Point(ac_lat, ac_lon))
+            return True
+        why = None
+        if xtk * math.sin(math.radians(delta)) <= 0.0:
+            why = HDG_DIVERGING
+        elif abs(delta) > HDG_INTERCEPT_MAX_DEG:
+            why = HDG_TOO_WIDE
+        elif cf.turn in ("L", "R") and (cf.turn == "R") != (delta > 0.0):
+            why = HDG_WRONG_TURN
+        else:
+            along = abs(xtk / math.sin(math.radians(delta)))    # to where the track meets the course
+            # Flown fly-by at any intercept up to HDG_INTERCEPT_MAX_DEG:
+            # MAX_FLYBY_TURN_DEG is a limit on turns at a fix, and flown over,
+            # a 125 deg intercept at 130 kt overshot the course by 0.9 nm.
+            d_ta = turn_anticipation_nm(gs_kt, delta, self.turn_bank_deg)
+            if to_fix - along * math.cos(math.radians(delta)) <= 0.0:
+                why = HDG_PAST_FIX      # the track meets the course past the fix
+        if why is not None:
+            return why if steady else None
+        start = d_ta + roll_in_lead_nm(gs_kt, d_ta, self.turn_bank_deg, self.roll_rate_dps)
+        if d_ta > 0.0 and along <= start:
+            # The turn starts: the leg is the line along the track to the
+            # point it meets the course, turned at like a fly-by fix.
+            meet = Point(*geo.destination_point(ac_lat, ac_lon, trk, along))
+            self.from_point = Point(*geo.destination_point(ac_lat, ac_lon, geo.wrap360(trk + 180.0), 1.0))
+            self.to_point = meet
+            self._turning = True
+            self._turn_arc = self._fly_by_arc(self.from_point, meet, d_ta)
+            self._prev_atd = None
+            return True
+        return None
+
+    def _heading_guidance(self, wp):
+        """Output on a heading leg (MISSHDG1): FPLCRS is the coded heading,
+        magnetic, and FPLPHASE is HEADING; FPLTURN is the coded turn while it
+        is owed. There is no path, so the cross-track, needle, TO/FROM and
+        distances are flagged failed (crs_valid keeps FPLCRS good), and no
+        fix: the slot's position is only a point on the heading, so the
+        waypoint and FROM positions are flagged failed too (NULLWP1)."""
+        fr = self.from_point
+        nxt = self.route[self.act_leg]
+        return {
+            "state": self._display_state(),
+            "act_leg": self.act_leg,
+            "crs": wp.crs % 360.0,
+            "xtk": 0.0,
+            "cdi": 0.0,
+            "tf": TF_OFF,
+            "fr_lat": fr.lat if fr else 0.0,
+            "fr_lon": fr.lon if fr else 0.0,
+            "wp_from": fr.id if fr else "",
+            "wp_next": nxt.id,
+            "wp_lat": 0.0,
+            "wp_lon": 0.0,
+            "wp_name": "",
+            "wp_dis": 0.0,
+            "wp_ete": 0,
+            "rem_dis": 0.0,
+            "rem_ete": 0,
+            "dest_dis": 0.0,
+            "dest_ete": 0,
+            "dest_fail": True,
+            "act_seg": self._segment_index(self.act_leg),
+            "seg_rem": 0.0,
+            "alert": False,
+            "fail": True,
+            "crs_valid": True,
+            "wp_fail": True,
+            "fr_fail": True,
+            "turn": wp.turn if self._leg_phase is None and wp.turn in ("L", "R") else "",
+            "heading": True,
         }
 
     def _compute_phase_and_integrity(self, out, ac_lat, ac_lon, accuracy_nm):
