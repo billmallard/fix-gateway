@@ -1,0 +1,22 @@
+name: misshdg1-khky-i24
+description: 'MISSHDG1 (fix-gateway#899, AER-9630). An external-controller session: the air start only.
+  The bench gateway flies the SR22 in the attitude position, commanded by misshdg1_flight.py
+  over netfix, on the KHKY ILS RWY 24 that the pyEfis FPL page loads (transition BZM, Cleared
+  Straight In). Air start 6 nm before TAWBA (the FAF) at 2,700 ft on the MIRTY-TAWBA course
+  (241 M). The route only places the air start.
+
+  '
+departure: KHKY
+destination: KHKY
+aircraft:
+  tas_kt: 120
+start:
+  fix: TAWBA
+  before_nm: 6.0
+  alt_ft: 2700
+  heading: on_course
+route:
+- waypoint: MIRTY
+- waypoint: TAWBA
+end:
+  max_s: 2100
