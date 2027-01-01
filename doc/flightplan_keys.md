@@ -1,4 +1,4 @@
-# Flight plan FIX keys (FP1, PA3, PA4, PA13, RS1, TURN3, HOLDENT1, OBS2, EFB4, FPLX4, FPLX6, RAIM3, FUELRING4, VNAV2b)
+# Flight plan FIX keys (FP1, PA3, PA4, PA13, RS1, TURN3, HOLDENT1, OBS2, EFB4, FPLX4, FPLX6, RAIM3, FUELRING4, VNAV2b, CRSVAR2)
 
 Spec: [fix-gateway#22](https://github.com/billmallard/fix-gateway/issues/22)
 (FP1), [fix-gateway#27](https://github.com/billmallard/fix-gateway/issues/27)
@@ -57,6 +57,7 @@ their zero value -- nothing changes for that case.
 | `FPL1..100 FLAGS` | int | bitfield: `0x01` fly-over, `0x02` IAF, `0x04` FAF, `0x08` MAP, `0x10` MAHP, `0x20` from a coded procedure | editor | Leg flags (replaces FP1's `FPLfROLE`) |
 | `FPL1..100 CTRLAT` / `CTRLON` | float | +-90 / +-180 deg | editor | Arc center point (PA13, `RF`/`AF` only) |
 | `FPL1..100 TURN` | str | `"L"`/`"R"`/`""` | editor | Turn direction (PA13, required for `RF`/`AF`/`HM`/`HF`/`HA`/`PI`). Optional on a `DF` (AER-4541): `L`/`R` is the way the turn onto it is flown; `""`, or `"E"` (ARINC "either"), the short way; any other value is `BADTURN` |
+| `FPL1..100 CRSVAR` | str | `""` none, else a decimal in -180..180 deg, positive west like `MAGVAR` (`"6.0"`, `"-15.0"`, `"0.0"`) | editor | The magnetic variation `FPLfCRS` was charted in (CRSVAR2, below). `""`: the course is made true with the live `MAGVAR`, as before the key. Any other text is `BADVAR` |
 | `FPL1..100 TA` | float | 0..5 nm | **engine** | Fly-by turn anticipation at this slot's fix (TURN3, below). 0 = no arc |
 | `FPLCOUNT` | int | 0..100 | editor | Slots in use |
 | `FPLNAME` | str | <=32 chars, no `;` | editor | Route name |
@@ -151,6 +152,38 @@ incomplete data** -- an `RF` with no turn direction, an `HM` with no leg
 length, a `CA` with no altitude constraint -- rejecting the whole route the
 same way (`BADTURN`/`BADRADIUS`/`BADCENTER`/`BADALT`/`BADLEGLEN`) rather than
 inventing a value the coded data never carried.
+
+**A coded course is made true with the variation it was charted in
+(CRSVAR2, fix-gateway#898).** `FPLfCRS` is magnetic, in the variation the
+procedure was charted with, and the live `MAGVAR` at the airplane differs
+from it, by more than 2 deg on 609 of the 2,272 CIFP 2613 finals
+(makerplane-data#534). On the KHKY ILS RWY 24 the coded 241.0 was charted at
+6.0 W. Made true with the live 7.8 W, the final ran 0.11 nm off the line
+from TAWBA to the runway. So the editor stages `FPLfCRSVAR`, the charted
+variation, on each coded slot. For a leg with a recommended navaid in the
+pack, it is that navaid's station declination (`legs.recd_navaid_variation`),
+otherwise the airport's (`airport_variation`). The value belongs to the
+slot, not to the procedure: a VOR final follows the VOR's declination, not
+the airport's (makerplane-data `docs/course_variation.md`). The engine makes
+every coded course true with it: a `CF`/`CA`/`FA` course, a hold's inbound
+course (the racetrack and the entry it picks), and a `PI` procedure turn's
+45 deg leg and the inbound course it comes back on (the `CF` it reads that
+course from brings that `CF`'s variation). With `""` it uses the live
+`MAGVAR`, exactly as before the key. An older editor, an older pack, a
+pilot-built hold and the OBS course all fall in this case: they are in the
+live variation. `0.0` is a value, not none: the agonic line's airports are
+coded `E0000`. Text that is not a number in -180..180 rejects the whole commit
+as `BADVAR <PT> <ident>` (guardrail 1). A commit that gives the active leg
+another variation changes its path, as a new course would (HOLDFIX0).
+
+**The HSI may then read a degree or two off the charted course, and that is
+right.** The engine's outputs (`FPLCRS` and the keys that follow it, `GPSCRS`
+through the `GPSSRC` select) stay true plus the live `MAGVAR`. The guidance
+computer and an autopilot take the live `MAGVAR` off again to fly them, so
+putting out the charted number would turn the course flown by the
+difference and bring the error back. On the KHKY final the HSI reads 242.8
+where the chart says 241. The FPL page and the leg line show `FPLfCRS`, the
+charted number.
 
 **A `DF`'s coded turn direction (AER-4541).** A `DF` whose `FPLfTURN` is
 `L` or `R` starts with a turn that way, from where the leg begins: a circle
@@ -486,7 +519,7 @@ sequence to, and the box stays on the fix.
 |---|---|---|---|
 | `FPLCMD` | str | editor, HSI (seq-arbitrated, card `bc9865d2`) | The command string |
 | `FPLCMDACK` | int | engine | `= seq` on success, `-seq` on rejection |
-| `FPLMSG` | str | engine | Last message / rejection reason. Commands: `NO PLAN`, `BAD SLOT`, `NO POSITION`, `PARSE`, a sequence trace like `SEQ GVO -> RZS` (or, PA13, `SEQ ALT -> <ident>` when a `CA`/`FA` leg terminates on altitude with no fix of its own), or (PA4, off a vector leg) `RESUME NAV -> <ident>` / `NO NEXT LEG`, or (PA13, on a flying `HM` hold) `HOLD EXIT ARMED`, or `NO NEXT LEG` when that hold is the last slot, or (OBS2) `OBS <deg>` / `OBS OFF` / `NOT IN OBS` / `IN OBS` and the `OBS N/A ...` refusals above, or (AER-6294) `ACT N/A TURNED` / `ACT N/A NO TRACK` / `ACT N/A TOO CLOSE` for an `ACT` onto a coded `DF` whose turn cannot be flown as ruled (the `DF` section), or (RAIM3) `RAIM N/A NO WPT` / `RAIM N/A BAD TIME` / `RAIM N/A DATABASE`, and the automatic prediction's advisories `RAIM NOT AVAILABLE AT FAF ETA` / `... AT DEST ETA` / `... EN ROUTE >5 MIN` (the RAIM prediction section). An accepted commit that drops the active leg (HOLDFIX0): `ACTIVE LEG REMOVED` / `ACTIVE LEG CHANGED` / `ACTIVE LEG AMBIGUOUS`, written after `FPLLDSEQ`. Route loads (PA4/PA13, guardrail 1): `"UNSUPP <PT> <ident>"` for an unrecognized terminator, or `"BADTURN <PT> <ident>"` / `"BADRADIUS <PT> <ident>"` / `"BADCENTER <PT> <ident>"` / `"BADALT <PT> <ident>"` / `"BADLEGLEN <PT> <ident>"` for a recognized Tier-2 type missing the fields its geometry needs, or (RS1) one of the `SEG...` reasons in the segment table section -- either way the whole route is rejected, not just that leg. A new code needs plain words in pyEfis (`pyefis/flightplan/refusal.py`) first: CI runs pyEfis's `test_refusal.py` against this engine and fails on a code with none (AER-6212) |
+| `FPLMSG` | str | engine | Last message / rejection reason. Commands: `NO PLAN`, `BAD SLOT`, `NO POSITION`, `PARSE`, a sequence trace like `SEQ GVO -> RZS` (or, PA13, `SEQ ALT -> <ident>` when a `CA`/`FA` leg terminates on altitude with no fix of its own), or (PA4, off a vector leg) `RESUME NAV -> <ident>` / `NO NEXT LEG`, or (PA13, on a flying `HM` hold) `HOLD EXIT ARMED`, or `NO NEXT LEG` when that hold is the last slot, or (OBS2) `OBS <deg>` / `OBS OFF` / `NOT IN OBS` / `IN OBS` and the `OBS N/A ...` refusals above, or (AER-6294) `ACT N/A TURNED` / `ACT N/A NO TRACK` / `ACT N/A TOO CLOSE` for an `ACT` onto a coded `DF` whose turn cannot be flown as ruled (the `DF` section), or (RAIM3) `RAIM N/A NO WPT` / `RAIM N/A BAD TIME` / `RAIM N/A DATABASE`, and the automatic prediction's advisories `RAIM NOT AVAILABLE AT FAF ETA` / `... AT DEST ETA` / `... EN ROUTE >5 MIN` (the RAIM prediction section). An accepted commit that drops the active leg (HOLDFIX0): `ACTIVE LEG REMOVED` / `ACTIVE LEG CHANGED` / `ACTIVE LEG AMBIGUOUS`, written after `FPLLDSEQ`. Route loads (PA4/PA13, guardrail 1): `"UNSUPP <PT> <ident>"` for an unrecognized terminator, or `"BADTURN <PT> <ident>"` / `"BADRADIUS <PT> <ident>"` / `"BADCENTER <PT> <ident>"` / `"BADALT <PT> <ident>"` / `"BADLEGLEN <PT> <ident>"` for a recognized Tier-2 type missing the fields its geometry needs, or (CRSVAR2) `"BADVAR <PT> <ident>"` for an `FPLfCRSVAR` that is not a number in -180..180, or (RS1) one of the `SEG...` reasons in the segment table section -- either way the whole route is rejected, not just that leg. A new code needs plain words in pyEfis (`pyefis/flightplan/refusal.py`) first: CI runs pyEfis's `test_refusal.py` against this engine and fails on a code with none (AER-6212) |
 
 ## Engine outputs (FP2 writes; `tol: 5000`)
 

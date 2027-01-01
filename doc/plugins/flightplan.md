@@ -131,8 +131,9 @@ listed in full, with types/ranges/writers, in `doc/flightplan_keys.md`
   refused (`ACT N/A TURNED` / `ACT N/A NO TRACK` / `ACT N/A TOO CLOSE`)
   and the active leg is kept. `DTO` and a `RESUME` off vectors fly the
   line, the short way (AER-6294). `CF` and (PA13)
-  `CA` fly the leg's published `FPLfCRS` (magnetic, converted with the
-  current `MAGVAR`) instead of a bearing derived from the previous slot: a
+  `CA` fly the leg's published `FPLfCRS` (magnetic, made true with the
+  variation it was charted in, `FPLfCRSVAR`, else the current `MAGVAR`:
+  CRSVAR2) instead of a bearing derived from the previous slot: a
   synthetic FROM point 50 nm behind the fix, on the reciprocal of that
   course, feeds the same cross-track/along-track math unchanged — `CA` has
   no real endpoint fix, so it never sequences on distance, only once a live
@@ -141,7 +142,8 @@ listed in full, with types/ranges/writers, in `doc/flightplan_keys.md`
   `engine.PT_SUPPORTED` is the complete list — with
   `FPLMSG = "UNSUPP <PT> <ident>"`, or (PA13) `"BADTURN"`/`"BADRADIUS"`/
   `"BADCENTER"`/`"BADALT"`/`"BADLEGLEN" <PT> <ident>` when a *recognized*
-  Tier-2 type is missing the fields its geometry needs; either way the
+  Tier-2 type is missing the fields its geometry needs, or (CRSVAR2)
+  `"BADVAR <PT> <ident>"` when its `FPLfCRSVAR` is not a number; either way the
   previously loaded route, if any, is left exactly as it was (guardrail 1).
   RS1 puts the segment table through the same gate, after the legs pass:
   a table that does not describe the slots exactly rejects the whole
