@@ -11,6 +11,8 @@ the airplane (``ROLL``) to ``laws.ROLL_RATE_DPS`` outside LVL, and leave LVL
 at the inner loop's full rate.
 """
 
+import math
+
 import pytest
 
 from fixgw import inner_loop
@@ -187,6 +189,43 @@ def test_the_flight_director_alone_shows_the_slewed_roll(database, level):
         bars.append(f.r("FDROLL"))
     assert max(abs(b - a) for a, b in zip(bars, bars[1:])) <= RATE * DT + 0.05
     assert bars[-1] == pytest.approx(laws.bank_limit(110.0), abs=0.1)
+
+
+def closing_time(database, level, tas):
+    """Seconds a 20 deg HDG change takes from 8 deg to go to 3."""
+    f = Flight(database, heading=0.0, standin=Brisk, level=level, tas=tas)
+    f.set("HEADBUG", 0.0)
+    f.engage()
+    f.press("HDG")
+    f.until(lambda: f.r("APLAT") == "HDG", 3.0, "HDG shown")
+    f.step(2.0)
+    f.set("HEADBUG", 20.0)
+    f.until(lambda: wrap(20.0 - f.il.heading) <= 8.0, 30.0, "8 deg to go")
+    t0 = f.il.t
+    f.until(lambda: wrap(20.0 - f.il.heading) <= 3.0, 30.0, "3 deg to go")
+    assert f.r("APMISTRK") is False
+    return f.il.t - t0
+
+
+@pytest.mark.parametrize("tas", [100.0, 150.0])
+def test_at_attitude_level_hdg_closes_on_the_same_time_at_any_speed(database, tas):
+    """The guidance computer's own law banks for a turn rate (3.6.4), so the heading
+    closes on ``laws.TURN_TAU_S`` at 100 KTAS as at 150. The fixed 1 deg per
+    deg closed it in 4.9 s at 100 KTAS."""
+    took = closing_time(database, "attitude", tas)
+    assert took == pytest.approx(laws.TURN_TAU_S * math.log(8.0 / 3.0), abs=1.0), took
+
+
+def test_at_target_level_the_roll_command_keeps_the_fixed_gain(database):
+    """A provider that flies the target banks by its own law (ArduPlane's
+    0.87 deg per deg). The roll command that shapes it keeps 1 deg per deg,
+    so the provider's bank never steps up where the ramp ends (ROLLIN1)."""
+    f = hdg_flight(database, "target")
+    t = Trace(f)
+    f.set("HEADBUG", 10.0)
+    t.step(3.0)
+    assert t.worst_step(t.cmd) <= STEP_MAX
+    assert f.gc._turn_gain({"TAS": 100.0}) == laws.FD_BANK_GAIN
 
 
 # --------------------------------------------------------------------------

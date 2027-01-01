@@ -10,6 +10,7 @@ heartbeat ``APHBEAT`` the clutch driver watches.
 
 import math
 import os
+import re
 
 import pytest
 
@@ -124,7 +125,9 @@ def test_ap_mistrack_clears_when_the_airplane_flies_the_target_again(flight):
 # rule tripped. NAV is SITLNAV1's, so here the rule is held on monitor.Lateral.
 class Laggard(StandIn):
     """Banks half as hard as the stand-in: chasing a target that moves at
-    1 deg/s, it settles about 11 deg behind, banked toward it."""
+    1 deg/s, it settles about 11 deg behind, banked toward it (13 at the
+    attitude level at 110 KTAS, where the turn-rate law asks 0.76 deg of bank
+    per deg, ILOOP4)."""
 
     BANK_GAIN = 0.5
     BANK_FLOWN = 0.5
@@ -149,7 +152,8 @@ def test_hdg_is_unchanged_a_bug_chased_11_deg_behind_is_still_ap_mistrack(flight
     f.step(3.0)
     tripped = []
     slide_bug(f, 1.0, 60.0, lambda: f.r("APMISTRK") and tripped.append(f.r("APMSG")))
-    assert "HDG mistrack: 11 deg off" in tripped, tripped[:3]
+    off = [int(m.split()[2]) for m in tripped if re.fullmatch(r"HDG mistrack: \d+ deg off", m)]
+    assert off and min(off) > monitor.HOLD_OFF_DEG, tripped[:3]
 
 
 
