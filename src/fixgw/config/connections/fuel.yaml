@@ -1,0 +1,36 @@
+# The fuel computer (FUELC3, doc/plugins/fuel.md; brief doc/fuel_computer.md).
+# It integrates the fuel flow on the bus (FUELF1..FUELFe) into fuel used, and
+# subtracts that from a fuel load the pilot sets over FUELCMD (FULL, TABS,
+# SET <gal>, ADD <gal>, TANKS, SAME, and @START on FULL, TABS and SET). It is
+# the one writer of FUELFT, FUELUSED, FUELREM, ENDUR, FUELDIFF, FUELSTAT,
+# FUELCMDACK and FUELMSG (database/fuel.yaml), and writes them only on the
+# quorum leader. It never writes a tank key: the tank gauges stay as they are.
+# FULL is the sum of FUELQ1..FUELQt's Max aux (usable capacity), so set those
+# for every tank t counts (database/variables.yaml), or FULL is refused.
+# A redundant install forwards the leader's state between nodes over netfix:
+# see doc/plugins/fuel.md, "Two or more gateways".
+fuel:
+  load: FUEL
+  module: fixgw.plugins.fuel
+  # state_file: "{CONFIG}/fuel_state.json"   # optional; default shown
+  # log_file: "{CONFIG}/fuel_log.jsonl"      # one line per fuel load, for calibration
+  # An engine run begins when a TACHe reads above this and ends when every
+  # engine has read below it for 10 s. Anything between cranking and idle.
+  start_rpm: 500
+  # The fuel load TABS sets, in usable gallons. Without it TABS is refused.
+  # tabs_gal: 30.0
+  # FUEL DISAGREE and FUEL LOAD > TANKS on CAS (FUELMM4), off until both are
+  # set. FUEL DISAGREE, a caution: FUELREM and the tank gauges (FUELDIFF)
+  # differ, either way, by more than disagree_gal for disagree_s, so a sender
+  # reading off in turbulence or a climb does not raise it. FUEL LOAD >
+  # TANKS, an advisory: a load just set reads above the tanks by more than
+  # disagree_gal (a FULL after a partial fill), until acknowledged. Neither
+  # refuses or changes the load. Set them for how far these tank senders read
+  # off in flight.
+  # disagree_gal: 3.0
+  # disagree_s: 120
+  # The planned cruise fuel flow (gal/hr) and true airspeed (kt). With both,
+  # FUELDEST and FUELRNG are PLANNED from these before the flight first
+  # settles; without them they fail until it does (FUELEST, FUELRING2).
+  # cruise_ff_gph: 16.7
+  # cruise_tas_kt: 159

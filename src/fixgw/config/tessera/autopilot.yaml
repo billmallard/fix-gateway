@@ -9,8 +9,8 @@
 # ias-focus buttons.  pyEfis gives the knob only to a value on the showing
 # screen, so VS and IAS need the autopilot_panel on it.
 #
-# A `mode` key is a request: a press writes APCMD, then bumps APCMDSEQ, and
-# the autopilot source decides.  It lights only from the state the source
+# A `mode` key is a request: a press writes one APCMD line, "<seq> VERB",
+# and the autopilot source decides.  It lights only from the state the source
 # reports, greys what APCAPS does not list, and shows NO DATA when the state
 # goes stale.  No key sends DISC: the direct disconnect is not a panel key
 # (brief section 5.7).

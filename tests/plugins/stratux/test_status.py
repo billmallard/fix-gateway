@@ -374,6 +374,7 @@ def _thread(database, monkeypatch, config, packets=()):
     parent.config = dict(config, traffic=False, ownship=False)
     parent.status = {}
     parent.db_write = database.write
+    parent.db_read = database.read
     parent.db_get_item = database.get_raw_item
     monkeypatch.setattr(stratux.socket, "socket", lambda *_a: _FakeSocket(packets))
     return stratux.MainThread(parent), parent

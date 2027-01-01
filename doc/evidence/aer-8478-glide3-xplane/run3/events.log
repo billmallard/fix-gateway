@@ -1,0 +1,18 @@
+2026-12-20T10:33:46Z glide_fly wind written {"from_true": 120.0, "kt": 15.0}
+2026-12-20T10:33:46Z glide_fly phase wait -> ready {"cycle": 0, "alt_ft": 8969, "ias": 91}
+2026-12-20T10:33:51Z running: fixgw 1528281, glide_fly 1528297
+2026-12-20T10:33:52Z glide_fly phase ready -> cruise {"cycle": 0, "alt_ft": 8969, "ias": 91}
+2026-12-20T10:34:22Z glide_fly phase cruise -> away {"cycle": 0, "alt_ft": 8970, "ias": 88}
+2026-12-20T10:34:57Z glide_fly away: straight {"trk": 28}
+2026-12-20T10:35:27Z glide_fly mark cut {"cycle": 0, "hat_ft": 8244.22831720286}
+2026-12-20T10:35:27Z glide_fly phase away -> cut {"cycle": 0, "alt_ft": 8996, "ias": 93}
+2026-12-20T10:36:12Z glide_fly mark turn {"cycle": 0, "hat_ft": 6420.961251549141}
+2026-12-20T10:36:12Z glide_fly phase cut -> turn {"cycle": 0, "alt_ft": 7626, "ias": 96}
+2026-12-20T10:36:49Z glide_fly mark turned {"cycle": 0, "hat_ft": 5460.663003694689}
+2026-12-20T10:36:49Z glide_fly phase turn -> glide {"cycle": 0, "alt_ft": 6549, "ias": 95}
+2026-12-20T10:39:54Z glide_fly mark ARRIVAL {"cycle": 0, "hat_ft": 998.8241729607341}
+2026-12-20T10:39:54Z glide_fly phase glide -> arrived {"cycle": 0, "alt_ft": 1274, "ias": 95}
+2026-12-20T10:39:59Z glide_fly mark power {"cycle": 0, "hat_ft": 854.4958278051565}
+2026-12-20T10:39:59Z glide_fly phase arrived -> climb {"cycle": 0, "alt_ft": 1121, "ias": 95}
+2026-12-20T10:41:00Z glide_fly exit: failure cleared, unsubscribed, weather preset Clear (0)
+2026-12-20T10:41:05Z stop: done

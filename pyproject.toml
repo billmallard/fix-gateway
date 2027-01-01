@@ -73,11 +73,15 @@ knobster = [
 ]
 sim = [
     "geographiclib>=2.0",
+    # ILOOP3: JSBSim's c172 is the inner loop's second airframe in the tests
+    # (tests/c172_jsbsim.py). LGPL-2.1-or-later; never imported by fixgw.
+    "jsbsim==1.3.3",
 ]
 
 [project.scripts]
 fixgw = "fixgw.server:main"
 fixgwc = "fixgw.client:main"
+fixgw-hidmap = "fixgw.plugins.hidmap.dump:main"
 
 [project.urls]
 Homepage = "https://makerplane.org/"

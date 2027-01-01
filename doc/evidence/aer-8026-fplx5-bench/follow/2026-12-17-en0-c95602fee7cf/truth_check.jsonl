@@ -1,0 +1,6 @@
+{"step": "initial: our engine activated on X-Plane's leg", "result": "PASS", "live_xp": "RZS", "truth_xp": ["RZS"], "agree": true}
+{"step": "sequence RZS -> GVO", "result": "PASS", "live_xp": "GVO", "truth_xp": ["GVO"], "agree": true}
+{"step": "XP LEG DIFFERS after the window, nothing written", "result": "PASS", "live_xp": "GOLET", "truth_xp": ["GOLET"], "agree": true}
+{"step": "the message clears when X-Plane is back on our leg", "result": "PASS", "live_xp": "GVO", "truth_xp": ["GOLET", "GVO"], "agree": true}
+{"step": "Direct-To: XP LEG DIFFERS after the window, nothing written", "result": "PASS", "live_xp": "GOLET", "truth_xp": ["GOLET"], "agree": true}
+{"step": "Direct-To back: the message clears", "result": "PASS", "live_xp": "GVO", "truth_xp": ["GOLET", "GVO"], "agree": true}

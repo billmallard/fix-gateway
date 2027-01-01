@@ -18,6 +18,7 @@ import pytest
 
 import fixgw.database as database
 import fixgw.plugin as plugin_base
+from fixgw import airdata
 import fixgw.plugins.stratux as stratux
 from fixgw.plugins.stratux import gdl90 as gdl90mod
 from fixgw.plugins.stratux import MainThread, Plugin
@@ -72,6 +73,13 @@ entries:
   units: ft
   initial: 0.0
   tol: 2000
+- key: BARO
+  description: Altimeter Setting
+  type: float
+  min: 0.0
+  max: 35.0
+  units: inHg
+  initial: 29.92
 - key: VS
   description: Vertical Speed
   type: int
@@ -100,6 +108,17 @@ entries:
   description: DB load sentinel
   type: str
   initial: "Loaded"
+"""
+
+
+PALT_ENTRY = """- key: PALT
+  description: Pressure Altitude
+  type: float
+  min: -1500.0
+  max: 60000.0
+  units: ft
+  initial: 0.0
+  tol: 2000
 """
 
 
@@ -188,11 +207,19 @@ def _make_thread():
     thread.traffic = None
     thread.ownship = None
     parent.db_write = lambda key, val: database.write(key, val)
+    parent.db_read = database.read
+    parent.db_get_item = database.get_raw_item
     return thread
 
 
 def _db(key):
     return database.read(key)[0]
+
+
+def _at_baro(palt, baro=29.92):
+    """ALT for a Stratux pressure altitude, read at BARO (schema initial
+    29.92, 1.2 ft off 29.92126)."""
+    return palt - airdata.baro_offset_ft(baro)
 
 
 # ── GDL90 codec tests ────────────────────────────────────────────────────────
@@ -205,6 +232,7 @@ class TestGdl90Codec(unittest.TestCase):
         self.assertEqual(decoded, payload)
 
     def test_crc_mismatch_returns_empty(self):
+        """FIXGW-STRATUX-001 | Crc mismatch returns empty."""
         payload = bytes([0x4C, 0x00, 0x00, 0x00])
         framed = bytearray(_frame(payload))
         # Corrupt one CRC byte
@@ -244,28 +272,34 @@ class TestStratuxAhrs(unittest.TestCase):
         self.thread.dispatch(msg)
 
     def test_pitch(self):
+        """FIXGW-STRATUX-004 | Pitch."""
         self._dispatch(_build_ahrs(pitch_10=150))
         self.assertAlmostEqual(_db("PITCH"), 15.0, places=3)
 
     def test_roll_negative(self):
+        """FIXGW-STRATUX-004 | Roll negative."""
         self._dispatch(_build_ahrs(roll_10=-300))
         self.assertAlmostEqual(_db("ROLL"), -30.0, places=3)
 
     def test_heading(self):
+        """FIXGW-STRATUX-004 | Heading."""
         self._dispatch(_build_ahrs(heading_10=900))
         self.assertAlmostEqual(_db("HEAD"), 90.0, places=3)
 
     def test_vertical_speed(self):
+        """FIXGW-STRATUX-004 | Vertical speed."""
         self._dispatch(_build_ahrs(vs=500))
         self.assertEqual(_db("VS"), 500)
 
     def test_alat_zero_slipskid(self):
         # No slip → ALAT = -sin(0) = 0
+        """FIXGW-STRATUX-004 | Alat zero slipskid."""
         self._dispatch(_build_ahrs(slipskid_10=0))
         self.assertAlmostEqual(_db("ALAT"), 0.0, places=5)
 
     def test_alat_sign(self):
         # slipskid = 30° → ALAT = -sin(30°) = -0.5
+        """FIXGW-STRATUX-004 | Alat sign."""
         self._dispatch(_build_ahrs(slipskid_10=300))
         self.assertAlmostEqual(_db("ALAT"), -0.5, places=3)
 
@@ -275,6 +309,7 @@ class TestStratuxAhrs(unittest.TestCase):
     # (makeAHRSGDL90Report, stratux main/gps.go).  An invalid field is not
     # written, so the key ages old instead of reading roll 3276.7.
     def test_invalid_fields_are_not_written(self):
+        """FIXGW-STRATUX-002 | Invalid fields are not written."""
         self._dispatch(_build_ahrs(roll_10=-300, pitch_10=50, heading_10=900,
                                    slipskid_10=300, alt_offset=6500, vs=500))
         self._dispatch(_frame(struct.pack(">B3x9H", 0x4C, *([0x7FFF] * 7), 0xFFFF, 0x7FFF)))
@@ -282,10 +317,11 @@ class TestStratuxAhrs(unittest.TestCase):
         self.assertAlmostEqual(_db("PITCH"), 5.0, places=3)
         self.assertAlmostEqual(_db("HEAD"), 90.0, places=3)
         self.assertAlmostEqual(_db("ALAT"), -0.5, places=3)
-        self.assertEqual(_db("ALT"), 1500)
+        self.assertAlmostEqual(_db("ALT"), _at_baro(1500), places=6)
         self.assertEqual(_db("VS"), 500)
 
     def test_one_invalid_field_leaves_the_others(self):
+        """FIXGW-STRATUX-002 | One invalid field leaves the others."""
         self._dispatch(_build_ahrs(roll_10=-300, vs=500))
         self._dispatch(_build_ahrs(roll_10=0x7FFF, pitch_10=-20, vs=-200))
         self.assertAlmostEqual(_db("ROLL"), -30.0, places=3)
@@ -294,15 +330,80 @@ class TestStratuxAhrs(unittest.TestCase):
 
     def test_altitude_is_unsigned_above_27767_ft(self):
         # The field is uint16 pressure altitude + 5000; FL300 is 35000.
+        """FIXGW-STRATUX-004 | Altitude is unsigned above 27767 ft."""
         self._dispatch(_frame(struct.pack(">B3x7hHh", 0x4C, 0, 0, 0, 0, 0, 10, 0x7FFF, 35000, 0)))
-        self.assertEqual(_db("ALT"), 30000)
+        self.assertAlmostEqual(_db("ALT"), _at_baro(30000), places=6)
 
     def test_altitude_offset_is_5000_ft(self):
         # Stratux packs uint16(alt + 5000.5), a truncation: 1500 ft is 6500.
+        """FIXGW-STRATUX-004 | Altitude offset is 5000 ft."""
         self._dispatch(_build_ahrs(alt_offset=6500))
-        self.assertEqual(_db("ALT"), 1500)
+        self.assertAlmostEqual(_db("ALT"), _at_baro(1500), places=6)
+
+    # The field is pressure altitude, at 29.92; ALT is what the tape shows,
+    # at BARO (ALTDATUM1, fix-gateway#875).  At 29.42 a pressure altitude
+    # read as ALT is about 470 ft high.
+    def test_alt_follows_baro(self):
+        """FIXGW-STRATUX-005 | Alt follows baro."""
+        for baro in (28.50, 29.42, 29.92126, 30.12, 31.00):
+            database.write("BARO", baro)
+            self._dispatch(_build_ahrs(alt_offset=6500))
+            value, _ann, old, bad, fail, _sec = database.read("ALT")
+            self.assertAlmostEqual(value, _at_baro(1500, baro), places=6)
+            self.assertEqual((old, bad, fail), (False, False, False))
+        database.write("BARO", 29.42)
+        self._dispatch(_build_ahrs(alt_offset=6500))
+        self.assertTrue(1000 < _db("ALT") < 1050)
+
+    def test_alt_round_trips_through_compute_palt(self):
+        """FIXGW-STRATUX-005 | Alt round trips through compute palt."""
+        from fixgw.plugins import compute
+
+        class Parent:
+            db_get_item = staticmethod(database.get_raw_item)
+            db_read = staticmethod(database.read)
+
+        database.init(io.StringIO(DB_CONFIG.replace("- key: ZZLOADER", PALT_ENTRY + "- key: ZZLOADER")))
+        database.write("BARO", 30.12)
+        self._dispatch(_build_ahrs(alt_offset=9500))
+        func = compute.altPressure(["BARO", "ALT"], "PALT", False)
+        func("BARO", database.read("BARO"), Parent())
+        func("ALT", database.read("ALT"), Parent())
+        self.assertAlmostEqual(_db("PALT"), 4500, places=6)
+
+    def test_unusable_baro_flags_alt_bad(self):
+        """FIXGW-STRATUX-005 | Unusable baro flags alt bad."""
+        for baro in ((29.92, False, True, False), (29.92, False, False, True)):
+            database.write("BARO", baro)
+            self._dispatch(_build_ahrs(alt_offset=6500))
+            self.assertEqual(database.read("ALT")[2:5], (False, True, False))
+        for setting in (0.0, 24.0, 34.0):
+            database.write("BARO", (setting, False, False, False))
+            self._dispatch(_build_ahrs(alt_offset=6500))
+            self.assertEqual(database.read("ALT")[0], 1500)
+            self.assertEqual(database.read("ALT")[2:5], (False, True, False))
+        database.write("BARO", (30.12, False, False, False))
+        self._dispatch(_build_ahrs(alt_offset=6500))
+        self.assertEqual(database.read("ALT")[2:5], (False, False, False))
+
+    def test_alt_keeps_its_annunciate_bit(self):
+        # An ALT alert set by another plugin must not flicker off with each
+        # AHRS message.
+        """FIXGW-STRATUX-005 | Alt keeps its annunciate bit."""
+        database.get_raw_item("ALT").annunciate = True
+        for _ in range(3):
+            self._dispatch(_build_ahrs(alt_offset=6500))
+            self.assertTrue(database.read("ALT")[1])
+
+    def test_no_baro_key_flags_alt_bad(self):
+        """FIXGW-STRATUX-005 | No baro key flags alt bad."""
+        database.init(io.StringIO(DB_CONFIG.replace("- key: BARO", "- key: XBARO")))
+        self._dispatch(_build_ahrs(alt_offset=6500))
+        self.assertEqual(database.read("ALT")[0], 1500)
+        self.assertTrue(database.read("ALT")[3])
 
     def test_short_message_writes_nothing(self):
+        """FIXGW-STRATUX-001 | Short message writes nothing."""
         self._dispatch(_build_ahrs(roll_10=-300))
         self.thread.dispatch(bytes([0x4C, 0x45, 0x01, 0x01, 0x00, 0x00]))
         self.assertAlmostEqual(_db("ROLL"), -30.0, places=3)
@@ -320,13 +421,11 @@ class TestStratuxOwnship(unittest.TestCase):
         self.assertGreater(len(msg), 0)
         self.thread.dispatch(msg)
 
-    def test_groundspeed_zero(self):
-        self._dispatch(_build_ownship(speed_raw=0))
-        self.assertEqual(_db("GS"), 0)
-
-    def test_groundspeed_120(self):
+    def test_ownship_writes_no_gs(self):
+        # GS is the position select's, from one position source's slot
+        # (SRC5a); the report's ground speed is STXGS (ownship.py).
         self._dispatch(_build_ownship(speed_raw=120))
-        self.assertEqual(_db("GS"), 120)
+        self.assertFalse(database.get_raw_item("GS").written)
 
     def test_groundspeed_does_not_write_ias(self):
         # Ownship horizontal velocity is ground speed. It must never land on
@@ -334,18 +433,6 @@ class TestStratuxOwnship(unittest.TestCase):
         database.write("IAS", 87)
         self._dispatch(_build_ownship(speed_raw=120))
         self.assertEqual(_db("IAS"), 87)
-
-    def test_groundspeed_no_data_not_written(self):
-        # GDL90 reserves 0xFFF for "no horizontal velocity available".
-        # Leave GS alone so it times out rather than showing 4095 kt.
-        self._dispatch(_build_ownship(speed_raw=55))
-        self._dispatch(_build_ownship(speed_raw=0xFFF))
-        self.assertEqual(_db("GS"), 55)
-
-    def test_groundspeed_max_value(self):
-        # 0xFFE means 4094 kt or more; the GS key clamps at its max.
-        self._dispatch(_build_ownship(speed_raw=0xFFE))
-        self.assertEqual(_db("GS"), 2000.0)
 
 
 class FakeSocket:
@@ -385,6 +472,7 @@ def test_main_thread_initializes_socket_and_stop(monkeypatch, capsys):
 
 
 def test_run_decodes_ahrs_ownship_and_skips_invalid_frames(monkeypatch):
+    """FIXGW-STRATUX-001 | Run decodes ahrs ownship and skips invalid frames."""
     database.init(io.StringIO(DB_CONFIG))
     fake_socket = FakeSocket(
         [
@@ -397,6 +485,7 @@ def test_run_decodes_ahrs_ownship_and_skips_invalid_frames(monkeypatch):
     parent.log = MagicMock()
     parent.config = {}
     parent.db_write = lambda key, value: database.write(key, value)
+    parent.db_read = database.read
     # This database has no TFC block, so the traffic writer stays off.
     parent.db_get_item = database.get_raw_item
     monkeypatch.setattr(stratux.socket, "socket", lambda *_args: fake_socket)
@@ -416,9 +505,9 @@ def test_run_decodes_ahrs_ownship_and_skips_invalid_frames(monkeypatch):
     assert _db("ROLL") == 10.0
     assert _db("PITCH") == -5.0
     assert _db("HEAD") == 123.4
-    assert _db("ALT") == 1000
+    assert _db("ALT") == pytest.approx(_at_baro(1000))
     assert _db("VS") == -123
-    assert _db("GS") == 321
+    assert not database.get_raw_item("GS").written
     assert _db("IAS") == 0
     assert thread.traffic is None
     assert fake_socket.closed is True
@@ -437,6 +526,8 @@ def _run_packets(monkeypatch, config, packets):
     parent.config = dict(config, traffic=False, ownship=False, status=False)
     parent.status = {}
     parent.db_write = lambda key, value: database.write(key, value)
+    parent.db_read = database.read
+    parent.db_get_item = database.get_raw_item
     monkeypatch.setattr(stratux.socket, "socket", lambda *_args: fake_socket)
     thread = MainThread(parent)
     original_recvfrom = fake_socket.recvfrom
@@ -455,6 +546,7 @@ def _run_packets(monkeypatch, config, packets):
 def test_source_drops_attitude_from_another_sender(monkeypatch):
     # A second GDL90 sender on the receiver's Wi-Fi must not move the
     # attitude display once source names the receiver (AER-5467).
+    """FIXGW-STRATUX-003 | Source drops attitude from another sender."""
     thread, parent = _run_packets(
         monkeypatch,
         {"source": "192.168.10.1"},
@@ -474,6 +566,7 @@ def test_source_drops_attitude_from_another_sender(monkeypatch):
 
 
 def test_source_accepts_the_named_sender(monkeypatch):
+    """FIXGW-STRATUX-003 | Source accepts the named sender."""
     thread, _parent = _run_packets(
         monkeypatch,
         {"source": "192.168.10.1"},
@@ -486,6 +579,7 @@ def test_source_accepts_the_named_sender(monkeypatch):
 
 def test_no_source_accepts_any_sender(monkeypatch):
     # The key is optional: an existing stratux.yaml behaves as before.
+    """FIXGW-STRATUX-003 | No source accepts any sender."""
     thread, _parent = _run_packets(
         monkeypatch, {}, [(_build_ahrs(roll_10=-300), INTRUDER_ADDR)]
     )
@@ -497,6 +591,7 @@ def test_no_source_accepts_any_sender(monkeypatch):
 @pytest.mark.parametrize("value", ["stratux.local", "192.168.10", "fe80::1", 5])
 def test_invalid_source_drops_everything(monkeypatch, value):
     # A typo must not turn the filter off.
+    """FIXGW-STRATUX-003 | Invalid source drops everything."""
     thread, parent = _run_packets(
         monkeypatch,
         {"source": value},

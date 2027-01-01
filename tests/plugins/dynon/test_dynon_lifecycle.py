@@ -82,6 +82,7 @@ def test_frames_split_across_reads_reach_the_database_and_shutdown_is_clean(plug
 
 
 def test_a_serial_error_is_logged_and_the_plugin_reads_on(plugin, caplog):
+    """FIXGW-DYNON-002 | A serial error is logged and the plugin reads on."""
     make, made = plugin
     first = bytes(_build_msg(pitch_10=10)) + b"\n"
     second = bytes(_build_msg(pitch_10=20)) + b"\n"
@@ -97,6 +98,7 @@ def test_a_serial_error_is_logged_and_the_plugin_reads_on(plugin, caplog):
 
 
 def test_a_port_that_will_not_open_ends_the_worker_without_writes(plugin):
+    """FIXGW-DYNON-002 | A port that will not open ends the worker without writes."""
     make, made = plugin
     p = make(fail_open=True)
 

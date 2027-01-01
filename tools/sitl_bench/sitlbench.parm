@@ -1,0 +1,24 @@
+# SITLBENCH1 (AER-8757): set over the pilot link after every SITL boot, each
+# read back. --defaults stays AFC8b's own pair (plane.parm, sr22.parm): a longer
+# list panicked at the reload SITL makes when X-Plane connects (SITLAP1,
+# 2026-12-20); a value set over the link is in storage, and the reload leaves it.
+#
+# The X-Plane SR22's roll and pitch rate gains from AFC8b's in-flight AUTOTUNE
+# (AER-8093, session 8c58ba20d077, 2026-12-15), as SITLAP1 and SITLNAV1 flew
+# them (doc/evidence/aer-8434-sitlap1/sr22_afc8b_tune.parm).
+RLL_RATE_FF       0.94899
+RLL_RATE_P        0.38957
+RLL_RATE_I        0.38957
+RLL_RATE_D        0.03199
+RLL2SRV_TCONST    0.6
+PTCH_RATE_FF      1.35914
+PTCH_RATE_P       1.03318
+PTCH_RATE_I       1.35914
+PTCH_RATE_D       0.04951
+PTCH2SRV_TCONST   0.9
+# SITLAP1's pitch-only inner loop (doc/evidence/aer-8434-sitlap1/sitlap1.parm):
+# with no throttle of its own, TECS holds height with pitch alone.
+TECS_SPDWEIGHT    0
+# The pilot owns the throttle: SERVO3 is a pass-through, not a throttle, so the
+# inner loop's throttle refusal (FGC1) does not trip. Nothing maps it to X-Plane.
+SERVO3_FUNCTION   1

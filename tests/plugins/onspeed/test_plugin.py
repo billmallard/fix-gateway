@@ -175,6 +175,7 @@ def test_warn_cleared_once_while_uncalibrated(db):
 
 # 7.2.8
 def test_overflowed_frame_between_good_ones_writes_nothing(db):
+    """FIXGW-ONSPEED-001 | Overflowed frame between good ones writes nothing."""
     p = _fed(_plugin(), V1)
     before = list(db.calls)
     p.thread.feed(V4 + CRLF)
@@ -221,6 +222,7 @@ def test_bare_lf_terminator_is_accepted(db):
 
 # 7.2.9
 def test_overlong_line_is_discarded_and_counted(db):
+    """FIXGW-ONSPEED-001 | Overlong line is discarded and counted."""
     p = _fed(_plugin())
     p.thread.feed(b"7" * 129)
     assert p.thread.counters["overlong"] == 1
@@ -234,6 +236,7 @@ def test_overlong_line_is_discarded_and_counted(db):
 
 
 def test_buffer_never_grows_past_the_limit(db):
+    """FIXGW-ONSPEED-001 | Buffer never grows past the limit."""
     p = _fed(_plugin())
     for _ in range(100):
         p.thread.feed(b"7" * 50)
@@ -243,6 +246,7 @@ def test_buffer_never_grows_past_the_limit(db):
 
 # 7.2.10
 def test_first_line_after_open_is_discarded(db):
+    """FIXGW-ONSPEED-001 | First line after open is discarded."""
     p = _plugin()
     p.thread.feed(V1[40:] + CRLF + V1 + CRLF)
     assert p.thread.counters["lines"] == 1
@@ -296,6 +300,7 @@ def _step(p, n=1):
 
 
 def test_port_failure_sets_fail_and_a_good_frame_clears_it(db, ports):
+    """FIXGW-ONSPEED-002 | Port failure sets fail and a good frame clears it."""
     good = FakePort([CRLF + V1 + CRLF, serial.SerialException("unplugged")])
     again = FakePort([CRLF + V1 + CRLF])
     ports.extend([good, serial.SerialException("no such port"), again])
@@ -313,6 +318,7 @@ def test_port_failure_sets_fail_and_a_good_frame_clears_it(db, ports):
 
 
 def test_open_failure_sets_fail_and_backs_off(db, ports):
+    """FIXGW-ONSPEED-002 | Open failure sets fail and backs off."""
     ports.extend([serial.SerialException("busy")] * 6)
     p = _plugin()
     waits = []
@@ -325,6 +331,7 @@ def test_open_failure_sets_fail_and_backs_off(db, ports):
 
 # 7.2.12
 def test_staleness_comes_from_the_database_tol(db, monkeypatch):
+    """FIXGW-ONSPEED-002 | Staleness comes from the database tol."""
     threads_before = threading.active_count()
     _fed(_plugin(), V1)
     assert threading.active_count() == threads_before  # no timer of its own
@@ -383,6 +390,7 @@ def test_status_shows_every_decoded_field(db):
 
 
 def test_only_aoa_is_written(db, monkeypatch):
+    """FIXGW-ONSPEED-005 | Only aoa is written."""
     writes = []
     p = _plugin()
     monkeypatch.setattr(p, "db_write", lambda k, v: writes.append(k))

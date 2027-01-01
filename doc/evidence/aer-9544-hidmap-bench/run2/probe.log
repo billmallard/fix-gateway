@@ -1,0 +1,45 @@
+STATUS before the panel exists {"Running": true, "Connected": false, "Device": "", "Connections": 0, "Reports": 0, "Dropped reports": 0, "Last drop": "", "Writes": 0, "Last error": ""}
+CHECK ok   plugin waits with no device: Connected false
+CHECK ok   plugin connects to the new device
+STATUS connected {"Running": true, "Connected": true, "Device": "/dev/hidraw1", "Connections": 1, "Reports": 0, "Dropped reports": 0, "Last drop": "", "Writes": 0, "Last error": ""}
+BARO at start 29.92
+MARK before 16:07:51
+MARK focused 16:07:53
+PANEL turn 5
+CHECK ok   five dial steps raise BARO 0.05
+BARO after turn 5: 29.97
+MARK turned 16:07:55
+PANEL select 2
+CHECK ok   selector position 2 writes ANLG1 0.5
+PANEL select 3
+CHECK ok   selector position 3 writes ANLG1 1.0
+PANEL select 1
+CHECK ok   selector position 1 writes ANLG1 0.0
+PANEL press 2
+CHECK ok   button 2 held: BTN4 True
+PANEL unplug
+CHECK ok   unplug while held: BTN4 False
+CHECK ok   unplug: plugin shows disconnected
+STATUS unplugged {"Running": true, "Connected": false, "Device": "", "Connections": 1, "Reports": 14, "Dropped reports": 0, "Last drop": "", "Writes": 11, "Last error": "/dev/hidraw1: [Errno 5] Input/output error (it may have been unplugged)"}
+MARK unplugged 16:07:56
+PANEL release 2
+PANEL sleep 3
+PANEL plug
+CHECK ok   replug: reconnected with no restart
+STATUS replugged {"Running": true, "Connected": true, "Device": "/dev/hidraw1", "Connections": 2, "Reports": 14, "Dropped reports": 0, "Last drop": "", "Writes": 11, "Last error": "/dev/hidraw1: [Errno 5] Input/output error (it may have been unplugged)"}
+CHECK ok   after replug, BTN4 still False
+PANEL turn -5
+CHECK ok   after replug, five steps down put BARO back
+BARO after turn -5: 29.92
+MARK after_replug 16:08:04
+PANEL press 1
+CHECK ok   button 1: BTN3 True
+PANEL release 1
+CHECK ok   button 1: BTN3 False
+PANEL raw 01 04 00
+CHECK ok   a 3-byte report is dropped and counted
+STATUS end {"Running": true, "Connected": true, "Device": "/dev/hidraw1", "Connections": 2, "Reports": 26, "Dropped reports": 1, "Last drop": "report 0 is 3 bytes, the profile says 2", "Writes": 19, "Last error": "/dev/hidraw1: [Errno 5] Input/output error (it may have been unplugged)"}
+CHECK ok   no other report dropped
+PANEL quit
+BARO at end 29.92 start 29.92
+RESULT PASS

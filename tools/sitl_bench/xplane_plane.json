@@ -1,0 +1,16 @@
+# SITLBENCH1 (AER-8757): the standing SITL's X-Plane map. AFC8b's map
+# (xplane_plane.afc8b.json, from ArduPilot fb773567 Tools/autotest/models/
+# xplane_plane.json with the joystick inputs removed) less the throttle and the
+# flaps: the pilot owns both (doc/flight_guidance.md 4.7). SITL writes the
+# yoke's three ratios and the joystick override, nothing else, and clutch.py
+# passes even those only while the clutch is in.
+
+{
+    "settings" : { "debug" : 0 },
+
+    "sim/operation/override/override_joystick" : { "type" : "fixed", "value" : 1 },
+
+    "sim/joystick/yoke_roll_ratio" : { "type" : "angle", "range" : 1, "channel" : 1 },
+    "sim/joystick/yoke_pitch_ratio" : { "type" : "angle", "range" : 1, "channel" : 2 },
+    "sim/joystick/yoke_heading_ratio" : { "type" : "angle", "range" : 1, "channel" : 4 }
+}

@@ -1,0 +1,10 @@
+{"t": 1797573343.728, "dir": "in", "inj": false, "msg": {"type": "hello"}}
+{"t": 1797573343.728, "dir": "in", "inj": false, "msg": {"type": "plan", "gen": 0, "dest": {"primary": 0, "approach": 0}, "reason": "connect", "entries": {"primary": [], "approach": []}}}
+{"t": 1797573343.728, "dir": "in", "inj": false, "msg": {"type": "active", "dest": [0, 0, 0, 0], "count": [0, 0, 0, 0]}}
+{"t": 1797573346.467, "dir": "in", "inj": false, "msg": {"type": "active", "dest": [0, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797573346.885, "dir": "in", "inj": false, "msg": {"type": "plan", "gen": 1, "dest": {"primary": 0, "approach": 0}, "reason": "edit", "entries": {"primary": ["KSBA", "RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS", "KSMX"], "approach": []}}}
+{"t": 1797573347.904, "dir": "in", "inj": false, "msg": {"type": "plan", "gen": 2, "dest": {"primary": 0, "approach": 0}, "reason": "edit", "entries": {"primary": ["KSBA", "RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS", "KSMX"], "approach": []}}}
+{"t": 1797573350.478, "dir": "in", "inj": false, "msg": {"type": "active", "dest": [5, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797573461.457, "dir": "in", "inj": false, "msg": {"type": "active", "dest": [6, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797573743.897, "dir": "in", "inj": false, "msg": {"type": "active", "dest": [7, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797574198.847, "dir": "in", "inj": false, "msg": {"type": "active", "dest": [8, 0, 0, 0], "count": [14, 0, 0, 0]}}

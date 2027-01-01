@@ -1,0 +1,242 @@
+05:39:05Z     0.1 SITL: /home/pyefis/bench-scratch/AER-8093/arduplane -w --defaults /home/pyefis/bench-scratch/AER-8093/plane.parm,/home/pyefis/bench-scratch/AER-8093/sr22.parm -I 33 --model xplane:10.110.10.167
+05:39:07Z     2.3 pilot link up
+05:39:07Z     2.4 param RLL_RATE_FF = 0.948989987373352
+05:39:09Z     3.7 ArduPlane: Ground start
+05:39:09Z     3.7 ArduPlane: Skipping INS calibration
+05:39:09Z     3.7 ArduPlane: RCInput: decoding UDP (Pulses)
+05:39:09Z     3.7 ArduPlane: Calibrating barometer
+05:39:09Z     3.8 param RLL_RATE_P = 0.3895699977874756
+05:39:09Z     3.9 param RLL_RATE_I = 0.3895699977874756
+05:39:09Z     4.0 param RLL_RATE_D = 0.03198999911546707
+05:39:09Z     4.1 param RLL2SRV_TCONST = 0.6000000238418579
+05:39:09Z     4.2 param PTCH_RATE_FF = 1.3591400384902954
+05:39:09Z     4.3 param PTCH_RATE_P = 1.0331799983978271
+05:39:09Z     4.4 param PTCH_RATE_I = 1.3591400384902954
+05:39:09Z     4.5 param PTCH_RATE_D = 0.04950999841094017
+05:39:09Z     4.6 param PTCH2SRV_TCONST = 0.8999999761581421
+05:39:09Z     4.6 set: sr22_afc8b_tune.parm
+05:39:10Z     4.7 param TECS_SPDWEIGHT = 0.0
+05:39:10Z     4.7 set: sitlap1.parm
+05:39:10Z     4.7 ArduPlane: Throttle armed
+05:39:12Z     6.7 TIMEOUT: armed
+05:39:14Z     8.7 TIMEOUT: armed
+05:39:14Z     9.0 ArduPlane: Barometer 1 calibration complete
+05:39:14Z     9.0 ArduPlane: Barometer 2 calibration complete
+05:39:14Z     9.0 ArduPlane: ArduPilot Ready
+05:39:14Z     9.4 param SERVO3_FUNCTION = 1.0
+05:39:14Z     9.4 pilot: FBWA, the lever at 65%; ArduPlane holds no throttle
+05:39:15Z    10.4 pilot: hands on (FBWA)
+05:39:38Z    33.3 ArduPlane: GPS 1: probing for u-blox at 230400 baud
+05:39:38Z    33.4 ArduPlane: GPS 1: detected u-blox
+05:39:39Z    34.1 ArduPlane: Autoland direction= 40
+05:39:40Z    34.9 ArduPlane: EKF2 IMU0 MAG0 initial yaw alignment complete
+05:39:40Z    34.9 ArduPlane: EKF2 IMU1 MAG0 initial yaw alignment complete
+05:39:42Z    37.2 ArduPlane: EKF3 IMU0 initialised
+05:39:42Z    37.2 ArduPlane: EKF3 IMU1 initialised
+05:39:50Z    45.5 ArduPlane: EKF3 IMU0 tilt alignment complete
+05:39:50Z    45.5 ArduPlane: EKF3 IMU1 tilt alignment complete
+05:40:03Z    58.2 ArduPlane: EKF2 IMU0 tilt alignment complete
+05:40:03Z    58.2 ArduPlane: EKF2 IMU1 tilt alignment complete
+05:40:12Z    67.3 ArduPlane: EKF2 IMU0 origin set
+05:40:12Z    67.3 ArduPlane: EKF2 IMU1 origin set
+05:40:12Z    67.3 ArduPlane: EKF3 IMU0 origin set
+05:40:12Z    67.3 ArduPlane: EKF3 IMU1 origin set
+05:40:13Z    68.2 ArduPlane: EKF3 IMU0 yaw aligned to GPS velocity
+05:40:13Z    68.2 ArduPlane: EKF3 IMU1 yaw aligned to GPS velocity
+05:40:15Z    70.5 ArduPlane: EKF3 IMU0 is using GPS
+05:40:15Z    70.5 ArduPlane: EKF3 IMU1 is using GPS
+05:41:14Z   129.5 TIMEOUT: settled near level
+05:41:15Z   129.9 gateway up: netfix 127.0.0.1:3490
+05:41:23Z   138.4 ArduPlane: EKF2 IMU0 is using GPS
+05:41:23Z   138.4 ArduPlane: EKF2 IMU1 is using GPS
+05:41:25Z   140.0 ok: APCAPS offers AP | ('False', '', '', '', 'False', '')
+05:41:25Z   140.0 STEP caps ok {'caps': 'AP,LVL,HDG,NAV,VS,ALT,DISC'}
+05:41:25Z   140.0 ok: the EFIS's position | ('False', '', '', '', 'False', '')
+05:41:25Z   140.0 READY: release the bench hold, then touch /home/pyefis/bench-scratch/AER-8623/xp2/GO
+05:41:36Z   151.0 GO
+05:41:36Z   151.0 ok: the sim runs | ('False', '', '', '', 'False', '')
+05:41:36Z   151.1 ArduPlane: EKF3 lane switch 1
+05:41:36Z   151.3 ArduPlane: EKF3 lane switch 0
+05:41:46Z   161.4 ArduPlane: EKF2 IMU0 yaw aligned to GPS velocity
+05:41:46Z   161.4 ArduPlane: EKF2 IMU1 yaw aligned to GPS velocity
+05:41:56Z   171.0 HEAD: HEADBUG = 30
+05:41:56Z   171.0 HEAD: ALTSEL = 9800
+05:41:56Z   171.0 weather written: 270/15 kt, turbulence 0.30
+05:41:57Z   172.2 ArduPlane: EKF3 IMU0 switching to compass 1
+05:41:57Z   172.2 ArduPlane: EKF3 IMU0 switching to compass 0
+05:41:57Z   172.2 ArduPlane: EKF3 IMU1 switching to compass 1
+05:41:57Z   172.2 ArduPlane: EKF3 IMU1 switching to compass 0
+05:41:59Z   174.3 ArduPlane: EKF3 lane switch 1
+05:42:01Z   176.0 STEP weather read back ok {'rturb0': 0.30000001192092896, 'rturb4': 0.30000001192092896, 'rwind0_ms': 7.716660022735596, 'rdir0': 270.0, 'aturb0': 0.30000001192092896, 'awind0_kt': 14.999987602233887, 'wx_source': 0.0, 'change_mode': 3.0, 'g_nrml': 0.9213456511497498}
+05:42:01Z   176.0 HEAD: press AP
+05:42:02Z   176.8 ok: AP engaged | ('True', 'ROL', 'VS', '', 'False', '')
+05:42:02Z   176.8 STEP engage ok {'mode': ('True', 'ROL', 'VS', '', 'False', '')}
+05:42:02Z   176.8 HEAD: press ALT
+05:42:02Z   177.0 ok: ALT | ('True', 'ROL', 'ALT', '', 'False', '')
+05:42:02Z   177.0 EVENT soak starts {'minutes': 30.0, 'weather': {'rturb0': 0.30000001192092896, 'rturb4': 0.30000001192092896, 'rwind0_ms': 7.716660022735596, 'rdir0': 270.0, 'aturb0': 0.30000001192092896, 'awind0_kt': 14.99998664855957, 'wx_source': 0.0, 'change_mode': 3.0, 'g_nrml': 1.0165752172470093}}
+05:42:02Z   177.1 GLASS: tap 1622,13 the CAS tab ok
+05:42:02Z   177.4 FRAME soak-start ok | CAS [('1', 'CASTEST', 'CAS TEST')]
+05:42:02Z   177.4 HEAD: HEADBUG = 116
+05:42:02Z   177.4 HEAD: press HDG
+05:42:02Z   177.6 ok: HDG shown | ('True', 'HDG', 'ALT', '', 'False', '')
+05:42:07Z   182.1 ArduPlane: EKF3 IMU0 switching to compass 1
+05:42:07Z   182.1 ArduPlane: EKF3 IMU0 switching to compass 0
+05:42:07Z   182.1 ArduPlane: EKF3 IMU1 switching to compass 1
+05:42:07Z   182.1 ArduPlane: EKF3 IMU1 switching to compass 0
+05:42:37Z   212.5 ok: on heading 116 | ('True', 'HDG', 'ALT', '', 'False', '')
+05:42:37Z   212.5 STEP soak: HDG 90 R ok {'bug': 116, 'head': 111.91582489013672}
+05:42:56Z   231.1 weather written: 270/15 kt, turbulence 0.30
+05:42:59Z   234.4 ArduPlane: EKF3 lane switch 0
+05:43:07Z   242.5 HEAD: HEADBUG = 357
+05:43:54Z   288.9 ok: on heading 357 | ('True', 'HDG', 'ALT', '', 'False', '')
+05:43:54Z   288.9 STEP soak: HDG 120 L ok {'bug': 357, 'head': 1.7627782821655273}
+05:43:56Z   291.1 weather written: 270/15 kt, turbulence 0.30
+05:44:24Z   319.0 HEAD: HEADBUG = 42
+05:44:45Z   339.9 ok: on heading 42 | ('True', 'HDG', 'ALT', '', 'False', '')
+05:44:45Z   339.9 STEP soak: HDG 45 R ok {'bug': 42, 'head': 40.57675552368164}
+05:44:56Z   351.1 weather written: 270/15 kt, turbulence 0.30
+05:45:45Z   399.9 pilot: the lever at 45% (descent power)
+05:45:45Z   399.9 HEAD: ALTSEL = 8700
+05:45:45Z   399.9 HEAD: VSSEL = -500
+05:45:45Z   399.9 HEAD: press VS
+05:45:45Z   400.1 ok: VS shown | ('True', 'HDG', 'VS', 'ALT', 'False', '')
+05:45:48Z   403.1 HEAD: VSSEL = -500
+05:45:48Z   403.1 ok: VSSEL -500 | ('True', 'HDG', 'VS', 'ALT', 'False', '')
+05:45:48Z   403.1 ok: ALT armed | ('True', 'HDG', 'VS', 'ALT', 'False', '')
+05:45:56Z   411.2 weather written: 270/15 kt, turbulence 0.30
+05:46:56Z   471.3 weather written: 270/15 kt, turbulence 0.30
+05:47:43Z   518.0 ok: capture starts | ('True', 'HDG', 'VS', '', 'True', '')
+05:47:56Z   531.1 ok: captured: ALT at ALT SEL | ('True', 'HDG', 'ALT', '', 'False', '')
+05:47:56Z   531.1 STEP soak: VS -500, captured 1,000 ft down ok {'altsel': 8700, 'altref': '8700', 'alt': 8712.0927734375, 'vssel': '-500'}
+05:47:56Z   531.1 pilot: the lever at 65% (cruise power)
+05:47:56Z   531.4 weather written: 270/15 kt, turbulence 0.30
+05:48:56Z   591.1 pilot: the lever at 90% (climb power)
+05:48:56Z   591.1 HEAD: ALTSEL = 9700
+05:48:56Z   591.1 HEAD: VSSEL = 500
+05:48:56Z   591.1 HEAD: press VS
+05:48:56Z   591.3 ok: VS shown | ('True', 'HDG', 'VS', 'ALT', 'False', '')
+05:48:56Z   591.5 weather written: 270/15 kt, turbulence 0.30
+05:48:59Z   594.3 HEAD: VSSEL = 500
+05:48:59Z   594.3 ok: VSSEL +500 | ('True', 'HDG', 'VS', 'ALT', 'False', '')
+05:48:59Z   594.3 ok: ALT armed | ('True', 'HDG', 'VS', 'ALT', 'False', '')
+05:49:56Z   651.5 weather written: 270/15 kt, turbulence 0.30
+05:50:47Z   702.0 ok: capture starts | ('True', 'HDG', 'VS', '', 'True', '')
+05:50:55Z   710.1 ok: captured: ALT at ALT SEL | ('True', 'HDG', 'ALT', '', 'False', '')
+05:50:55Z   710.1 STEP soak: VS +500, captured 1,000 ft up ok {'altsel': 9700, 'altref': '9700', 'alt': 9669.9541015625, 'vssel': '500'}
+05:50:55Z   710.1 pilot: the lever at 65% (cruise power)
+05:50:56Z   711.5 weather written: 270/15 kt, turbulence 0.30
+05:51:55Z   770.1 ok: commit 1 loaded | ('True', 'HDG', 'ALT', '', 'False', '')
+05:51:55Z   770.1 GLASS: commit 1 ['A', 'B', 'C', 'D', 'E'] | FPLMSG 
+05:51:55Z   770.1 STEP soak: plan loaded ok {}
+05:51:55Z   770.1 ok: FPLCMD ACT 2 answered | ('True', 'HDG', 'ALT', '', 'False', '')
+05:51:55Z   770.1 GLASS: ACT 2 -> ack 1 FPLMSG NO INTEGRITY DATA
+05:51:55Z   770.1 STEP soak: ACT 2 ok {'xtk': '-1.0001042271713765'}
+05:51:55Z   770.1 HEAD: HEADBUG = 72
+05:51:55Z   770.1 HEAD: press NAV
+05:51:55Z   770.3 ok: NAV armed | ('True', 'HDG', 'ALT', '', 'False', '')
+05:51:57Z   771.6 weather written: 270/15 kt, turbulence 0.30
+05:52:06Z   781.0 ok: NAV captures | ('True', 'GPS', 'ALT', '', 'False', '')
+05:52:06Z   781.0 STEP soak: NAV armed and captured ok {'xtk': '-0.9135271357102898'}
+05:52:25Z   800.3 ArduPlane: EKF3 lane switch 1
+05:52:42Z   816.7 TRIP in the soak: {'t': 816.7, 'utc': '05:52:42Z', 'phase': 'soak', 'key': 'APMISTRK', 'value': True, 'roll': -8.349308013916016, 'vs': 26.999643325805664, 'aplat': 'GPS', 'apvert': 'ALT'}
+05:52:42Z   816.7 TRIP in the soak: {'t': 816.7, 'utc': '05:52:42Z', 'phase': 'soak', 'key': 'CAS', 'value': [('2', 'APMISTRK', 'AP MISTRACK')], 'roll': -8.349308013916016, 'vs': 26.999643325805664, 'aplat': 'GPS', 'apvert': 'ALT'}
+05:52:57Z   831.7 weather written: 270/15 kt, turbulence 0.30
+05:53:08Z   843.6 ArduPlane: EKF3 lane switch 0
+05:53:43Z   878.1 ok: NAV: the turn at B | worst xtk 0.914 | modes ['GPS']
+05:53:43Z   878.1 STEP soak: NAV turn at B ok {'worst_xtk': 0.914}
+05:53:57Z   891.7 weather written: 270/15 kt, turbulence 0.30
+05:54:57Z   951.8 weather written: 270/15 kt, turbulence 0.30
+05:55:26Z   981.1 ok: NAV: the turn at C | worst xtk 0.265 | modes ['GPS']
+05:55:26Z   981.1 STEP soak: NAV turn at C ok {'worst_xtk': 0.265}
+05:55:57Z  1011.9 weather written: 270/15 kt, turbulence 0.30
+05:56:57Z  1071.9 weather written: 270/15 kt, turbulence 0.30
+05:57:08Z  1083.4 ok: NAV: the turn at D | worst xtk 0.171 | modes ['GPS']
+05:57:08Z  1083.4 STEP soak: NAV turn at D ok {'worst_xtk': 0.171}
+05:57:57Z  1131.9 weather written: 270/15 kt, turbulence 0.30
+05:58:57Z  1192.0 weather written: 270/15 kt, turbulence 0.30
+05:58:58Z  1193.3 ok: NAV lost past E | ('True', 'ROL', 'ALT', '', 'False', 'NAV lost: past the last waypoint')
+05:58:58Z  1193.3 STEP soak: NAV flown to past E ok {'msg': 'NAV lost: past the last waypoint'}
+05:58:58Z  1193.3 HEAD: HEADBUG = 260
+05:58:58Z  1193.3 HEAD: press HDG
+05:58:58Z  1193.5 ok: HDG shown | ('True', 'HDG', 'ALT', '', 'False', 'NAV lost: past the last waypoint')
+05:59:57Z  1252.0 weather written: 270/15 kt, turbulence 0.30
+06:00:57Z  1312.0 weather written: 270/15 kt, turbulence 0.30
+06:01:29Z  1343.7 TIMEOUT: on heading 260 | ('True', 'HDG', 'ALT', '', 'False', '')
+06:01:29Z  1343.7 STEP soak: HDG fill 1 FAILED {'bug': 260, 'head': 217.52874755859375}
+06:01:57Z  1372.0 weather written: 270/15 kt, turbulence 0.30
+06:01:59Z  1373.7 HEAD: HEADBUG = 130
+06:02:36Z  1410.6 ok: on heading 130 | ('True', 'HDG', 'ALT', '', 'False', '')
+06:02:36Z  1410.6 STEP soak: HDG fill 2 ok {'bug': 130, 'head': 134.59674072265625}
+06:02:57Z  1432.1 weather written: 270/15 kt, turbulence 0.30
+06:03:06Z  1440.6 HEAD: HEADBUG = 222
+06:03:06Z  1441.5 ArduPlane: EKF3 lane switch 1
+06:03:25Z  1459.8 ArduPlane: EKF3 lane switch 0
+06:03:57Z  1492.1 weather written: 270/15 kt, turbulence 0.30
+06:04:57Z  1552.2 weather written: 270/15 kt, turbulence 0.30
+06:05:36Z  1590.8 TIMEOUT: on heading 222 | ('True', 'HDG', 'ALT', '', 'False', '')
+06:05:36Z  1590.8 STEP soak: HDG fill 3 FAILED {'bug': 222, 'head': 193.86231994628906}
+06:05:57Z  1612.2 weather written: 270/15 kt, turbulence 0.30
+06:06:06Z  1620.8 HEAD: HEADBUG = 106
+06:06:21Z  1635.8 ArduPlane: EKF3 lane switch 1
+06:06:41Z  1655.8 ok: on heading 106 | ('True', 'HDG', 'ALT', '', 'False', '')
+06:06:41Z  1655.8 STEP soak: HDG fill 4 ok {'bug': 106, 'head': 109.95327758789062}
+06:06:53Z  1667.7 ArduPlane: EKF3 lane switch 0
+06:06:57Z  1672.3 weather written: 270/15 kt, turbulence 0.30
+06:07:11Z  1685.8 HEAD: HEADBUG = 197
+06:07:57Z  1732.3 weather written: 270/15 kt, turbulence 0.30
+06:08:57Z  1792.4 weather written: 270/15 kt, turbulence 0.30
+06:09:41Z  1835.8 TIMEOUT: on heading 197 | ('True', 'HDG', 'ALT', '', 'False', '')
+06:09:41Z  1835.8 STEP soak: HDG fill 5 FAILED {'bug': 197, 'head': 183.37925720214844}
+06:09:57Z  1852.4 weather written: 270/15 kt, turbulence 0.30
+06:10:57Z  1912.4 weather written: 270/15 kt, turbulence 0.30
+06:11:57Z  1972.5 weather written: 270/15 kt, turbulence 0.30
+06:12:03Z  1977.8 STEP soak: no monitor trip and no AP line on CAS FAILED {'minutes': 30.0, 'trips': [{'t': 816.7, 'utc': '05:52:42Z', 'phase': 'soak', 'key': 'APMISTRK', 'value': True, 'roll': -8.349308013916016, 'vs': 26.999643325805664, 'aplat': 'GPS', 'apvert': 'ALT'}, {'t': 816.7, 'utc': '05:52:42Z', 'phase': 'soak', 'key': 'CAS', 'value': [('2', 'APMISTRK', 'AP MISTRACK')], 'roll': -8.349308013916016, 'vs': 26.999643325805664, 'aplat': 'GPS', 'apvert': 'ALT'}]}
+06:12:03Z  1978.1 FRAME soak-end ok | CAS []
+06:12:03Z  1978.1 HEAD: HEADBUG = 183
+06:12:13Z  1988.1 EVENT plant {'key': 'ROLL', 'bias': 8.0}
+06:12:15Z  1990.3 ok: AP MISCOMPARE | ('True', 'HDG', 'ALT', '', 'False', 'AP MISCOMPARE: bank 6 deg, inner loop -1')
+06:12:15Z  1990.3 STEP AP MISCOMPARE: ROLL +8 raises it ok {'s': 2.21, 'msg': 'AP MISCOMPARE: bank 6 deg, inner loop -1'}
+06:12:15Z  1990.3 ok: CAS shows APMISCMP | ('True', 'HDG', 'ALT', '', 'False', 'AP MISCOMPARE: bank 6 deg, inner loop -1')
+06:12:15Z  1990.3 STEP AP MISCOMPARE: the CAS line ok {'cas': [('3', 'APMISCMP', 'AP MISCOMPARE')]}
+06:12:15Z  1990.5 FRAME miscompare ok | CAS [('3', 'APMISCMP', 'AP MISCOMPARE')]
+06:12:15Z  1990.5 STEP AP MISCOMPARE: the autopilot stays on ok {}
+06:12:15Z  1990.5 EVENT plant removed {'key': 'ROLL'}
+06:12:16Z  1990.7 ok: cleared | ('True', 'HDG', 'ALT', '', 'False', 'AP MISCOMPARE: bank 6 deg, inner loop -1')
+06:12:16Z  1990.7 STEP AP MISCOMPARE: cleared ok {}
+06:12:24Z  1998.7 HEAD: ALTSEL = 6700
+06:12:24Z  1998.7 HEAD: VSSEL = -300
+06:12:24Z  1998.7 HEAD: press VS
+06:12:24Z  1998.9 ok: VS shown | ('True', 'HDG', 'VS', 'ALT', 'False', 'AP MISCOMPARE: bank 6 deg, inner loop -1')
+06:12:27Z  2001.9 HEAD: VSSEL = -300
+06:12:27Z  2001.9 ok: VSSEL -300 | ('True', 'HDG', 'VS', 'ALT', 'False', '')
+06:12:29Z  2003.9 EVENT plant {'key': 'VS', 'bias': 900.0}
+06:12:32Z  2007.3 ok: AP MISTRACK | ('True', 'HDG', 'VS', 'ALT', 'False', 'VS mistrack: climbing the wrong way')
+06:12:32Z  2007.3 STEP AP MISTRACK: VS +900 raises it ok {'s': 3.42, 'msg': 'VS mistrack: climbing the wrong way'}
+06:12:32Z  2007.3 ok: CAS shows APMISTRK | ('True', 'HDG', 'VS', 'ALT', 'False', 'VS mistrack: climbing the wrong way')
+06:12:32Z  2007.3 STEP AP MISTRACK: the CAS line ok {'cas': [('2', 'APMISTRK', 'AP MISTRACK')]}
+06:12:32Z  2007.6 FRAME mistrack ok | CAS [('2', 'APMISTRK', 'AP MISTRACK')]
+06:12:32Z  2007.6 STEP AP MISTRACK: the autopilot stays on ok {}
+06:12:32Z  2007.6 EVENT plant removed {'key': 'VS'}
+06:12:33Z  2007.8 ok: cleared | ('True', 'HDG', 'VS', 'ALT', 'False', 'VS mistrack: climbing the wrong way')
+06:12:33Z  2007.8 STEP AP MISTRACK: cleared ok {}
+06:12:33Z  2007.8 HEAD: press ALT
+06:12:33Z  2008.6 ok: ALT | ('True', 'HDG', 'ALT', '', 'False', 'VS mistrack: climbing the wrong way')
+06:12:43Z  2018.6 EVENT plant {'key': 'ROLL', 'bias': 45.0}
+06:12:46Z  2020.8 pilot: hands on (FBWA)
+06:12:46Z  2020.8 ok: AP LIMIT | ('False', '', '', '', 'False', 'AP LIMIT: bank 44 deg, pitch -1 deg')
+06:12:46Z  2020.8 STEP AP LIMIT: ROLL +45 raises it ok {'s': 2.21, 'msg': 'AP LIMIT: bank 44 deg, pitch -1 deg'}
+06:12:46Z  2020.8 ok: CAS shows APLIMIT | ('False', '', '', '', 'False', 'AP LIMIT: bank 44 deg, pitch -1 deg')
+06:12:46Z  2020.8 STEP AP LIMIT: the CAS line ok {'cas': [('3', 'APLIMIT', 'AP LIMIT')]}
+06:12:46Z  2020.8 STEP AP LIMIT: an AUTO disengage ok {'src': 'AUTO'}
+06:12:46Z  2020.8 ok: ILENG false | ('False', '', '', '', 'False', 'AP LIMIT: bank 44 deg, pitch -1 deg')
+06:12:46Z  2020.8 STEP AP LIMIT: the inner loop released ok {'ilmsg': ''}
+06:12:48Z  2022.8 STEP AP LIMIT: the heartbeat stopped ok {'before': '18832', 'after': '18832'}
+06:12:48Z  2023.0 FRAME limit ok | CAS [('3', 'APLIMIT', 'AP LIMIT')]
+06:12:48Z  2023.0 EVENT plant removed {'key': 'ROLL'}
+06:12:51Z  2026.0 HEAD: press DISC
+06:12:51Z  2026.2 ok: AP LIMIT cleared | ('False', '', '', '', 'False', 'AP LIMIT: bank 44 deg, pitch -1 deg')
+06:12:51Z  2026.2 STEP AP LIMIT: cleared by the pilot's DISC ok {}
+06:12:52Z  2027.2 STEP AP LIMIT: the heartbeat runs again ok {'before': '18834', 'after': '18844'}
+06:12:52Z  2027.4 FRAME after ok | CAS [('3', 'APLIMIT', 'AP LIMIT')]
+06:12:52Z  2027.5 GLASS: tap 1282,13 the Map tab again ok
+06:12:52Z  2027.5 summary: {"steps": [{"name": "caps", "ok": true, "t": 140.0, "caps": "AP,LVL,HDG,NAV,VS,ALT,DISC"}, {"name": "weather read back", "ok": true, "t": 176.0, "rturb0": 0.30000001192092896, "rturb4": 0.30000001192092896, "rwind0_ms": 7.716660022735596, "rdir0": 270.0, "aturb0": 0.30000001192092896, "awind0_kt": 14.999987602233887, "wx_source": 0.0, "change_mode": 3.0, "g_nrml": 0.9213456511497498}, {"name": "engage", "ok": true, "t": 176.8, "mode": ["True", "ROL", "VS", "", "False", ""]}, {"name": "soak: HDG 90 R", "ok": true, "t": 212.5, "bug": 116, "head": 111.91582489013672}, {"name": "soak: HDG 120 L", "ok": true, "t": 288.9, "bug": 357, "head": 1.7627782821655273}, {"name": "soak: HDG 45 R", "ok": true, "t": 339.9, "bug": 42, "head": 40.57675552368164}, {"name": "soak: VS -500, captured 1,000 ft down", "ok": true, "t": 531.1, "altsel": 8700, "altref": "8700", "alt": 8712.0927734375, "vssel": "-500"}, {"name": "soak: VS +500, captured 1,000 ft up", "ok": true, "t": 710.1, "altsel": 9700, "altref": "9700", "alt": 9669.9541015625, "vssel": "500"}, {"name": "soak: plan loaded", "ok": true, "t": 770.1}, {"name": "soak: ACT 2", "ok": true, "t": 770.1, "xtk": "-1.0001042271713765"}, {"name": "soak: NAV armed and captured", "ok": true, "t": 781.0, "xtk": "-0.9135271357102898"}, {"name": "soak: NAV turn at B", "ok": true, "t": 878.1, "worst_xtk": 0.914}, {"name": "soak: NAV turn at C", "ok": true, "t": 981.1, "worst_xtk": 0.265}, {"name": "soak: NAV turn at D", "ok": true, "t": 1083.4, "worst_xtk": 0.171}, {"name": "soak: NAV flown to past E", "ok": true, "t": 1193.3, "msg": "NAV lost: past the last waypoint"}, {"name": "soak: HDG fill 1", "ok": false, "t": 1343.7, "bug": 260, "head": 217.52874755859375}, {"name": "soak: HDG fill 2", "ok": true, "t": 1410.6, "bug": 130, "head": 134.59674072265625}, {"name": "soak: HDG fill 3", "ok": false, "t": 1590.8, "bug": 222, "head": 193.86231994628906}, {"name": "soak: HDG fill 4", "ok": true, "t": 1655.8, "bug": 106, "head": 109.95327758789062}, {"name": "soak: HDG fill 5", "ok": false, "t": 1835.8, "bug": 197, "head": 183.37925720214844}, {"name": "soak: no monitor trip and no AP line on CAS", "ok": false, "t": 1977.8, "minutes": 30.0, "trips": [{"t": 816.7, "utc": "05:52:42Z", "phase": "soak", "key": "APMISTRK", "value": true, "roll": -8.349308013916016, "vs": 26.999643325805664, "aplat": "GPS", "apvert": "ALT"}, {"t": 816.7, "utc": "05:52:42Z", "phase": "soak", "key": "CAS", "value": [["2", "APMISTRK", "AP MISTRACK"]], "roll": -8.349308013916016, "vs": 26.999643325805664, "aplat": "GPS", "apvert": "ALT"}]}, {"name": "AP MISCOMPARE: ROLL +8 raises it", "ok": true, "t": 1990.3, "s": 2.21, "msg": "AP MISCOMPARE: bank 6 deg, inner loop -1"}, {"name": "AP MISCOMPARE: the CAS line", "ok": true, "t": 1990.3, "cas": [["3", "APMISCMP", "AP MISCOMPARE"]]}, {"name": "AP MISCOMPARE: the autopilot stays on", "ok": true, "t": 1990.5}, {"name": "AP MISCOMPARE: cleared", "ok": true, "t": 1990.7}, {"name": "AP MISTRACK: VS +900 raises it", "ok": true, "t": 2007.3, "s": 3.42, "msg": "VS mistrack: climbing the wrong way"}, {"name": "AP MISTRACK: the CAS line", "ok": true, "t": 2007.3, "cas": [["2", "APMISTRK", "AP MISTRACK"]]}, {"name": "AP MISTRACK: the autopilot stays on", "ok": true, "t": 2007.6}, {"name": "AP MISTRACK: cleared", "ok": true, "t": 2007.8}, {"name": "AP LIMIT: ROLL +45 raises it", "ok": true, "t": 2020.8, "s": 2.21, "msg": "AP LIMIT: bank 44 deg, pitch -1 deg"}, {"name": "AP LIMIT: the CAS line", "ok": true, "t": 2020.8, "cas": [["3", "APLIMIT", "AP LIMIT"]]}, {"name": "AP LIMIT: an AUTO disengage", "ok": true, "t": 2020.8, "src": "AUTO"}, {"name": "AP LIMIT: the inner loop released", "ok": true, "t": 2020.8, "ilmsg": ""}, {"name": "AP LIMIT: the heartbeat stopped", "ok": true, "t": 2022.8, "before": "18832", "after": "18832"}, {"name": "AP LIMIT: cleared by the pilot's DISC", "ok": true, "t": 2026.2}, {"name": "AP LIMIT: the heartbeat runs again", "ok": true, "t": 2027.2, "before": "18834", "after": "18844"}], "turns": [{"fix": "B", "worst_xtk_nm": 0.914, "modes": ["GPS"]}, {"fix": "C", "worst_xtk_nm": 0.265, "modes": ["GPS"]}, {"fix": "D", "worst_xtk_nm": 0.171, "modes": ["GPS"]}], "events": [{"name": "soak starts", "t": 177.0, "minutes": 30.0, "weather": {"rturb0": 0.30000001192092896, "rturb4": 0.30000001192092896, "rwind0_ms": 7.716660022735596, "rdir0": 270.0, "aturb0": 0.30000001192092896, "awind0_kt": 14.99998664855957, "wx_source": 0.0, "change_mode": 3.0, "g_nrml": 1.0165752172470093}}, {"name": "plant", "t": 1988.1, "key": "ROLL", "bias": 8.0}, {"name": "plant removed", "t": 1990.5, "key": "ROLL"}, {"name": "plant", "t": 2003.9, "key": "VS", "bias": 900.0}, {"name": "plant removed", "t": 2007.6, "key": "VS"}, {"name": "plant", "t": 2018.6, "key": "ROLL", "bias": 45.0}, {"name": "plant removed", "t": 2023.0, "key": "ROLL"}]}

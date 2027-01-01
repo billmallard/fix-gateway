@@ -39,7 +39,7 @@ class MainThread(threading.Thread):
         self.parent = parent  # parent plugin object
         self.log = parent.log  # simplifies logging
         self.count = 0
-        self.ias = 0
+        self.ias = None  # the smoothed airspeed; None until the first sample
         self.oat = 0
         self.smooted = 0.8
         pigpio.exceptions = False
@@ -84,9 +84,15 @@ class MainThread(threading.Thread):
             self.parent.db_write("OATW", 2)
             return
         if init_ias < 400:
-            self.ias = float(
-                (self.ias * self.smooted) + (1.0 - self.smooted) * (init_ias)
-            )
+            # The filter starts on the sample, after a start or once IAS has
+            # gone old. Seeded at 0, the first 120 kt message wrote IAS 24,
+            # clean (SRCSEED1, AER-9547).
+            if self.ias is None or self.parent.db_read("IAS")[2]:
+                self.ias = init_ias
+            else:
+                self.ias = float(
+                    (self.ias * self.smooted) + (1.0 - self.smooted) * (init_ias)
+                )
             self.parent.db_write("IAS", int(self.ias))
             self.parent.db_write("IASW", 3)
         else:

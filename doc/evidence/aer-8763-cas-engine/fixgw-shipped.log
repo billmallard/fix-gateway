@@ -1,0 +1,13 @@
+WARNING:20261223-16:26:40:cfg - Config overlay applied: '/home/pyefis/bench-scratch/aer8763/fcfg-shipped/preferences.yaml.custom'
+WARNING:20261223-16:26:50:database - FIX key FPL1ID has a second writer: demo now writes it, flightplan already did
+WARNING:20261223-16:26:50:database - FIX key FPL1LAT has a second writer: demo now writes it, flightplan already did
+WARNING:20261223-16:26:50:database - FIX key FPL1LON has a second writer: demo now writes it, flightplan already did
+WARNING:20261223-16:26:50:database - FIX key FPL1TYPE has a second writer: demo now writes it, flightplan already did
+WARNING:20261223-16:26:50:database - FIX key FPL1PT has a second writer: demo now writes it, flightplan already did
+WARNING:20261223-16:26:50:database - FIX key FPL1CRS has a second writer: demo now writes it, flightplan already did
+WARNING:20261223-16:26:50:database - FIX key FPL1DST has a second writer: demo now writes it, flightplan already did
+WARNING:20261223-16:26:50:database - FIX key FPL1ALT has a second writer: demo now writes it, flightplan already did
+WARNING:20261223-16:26:50:database - FIX key FPL1SPD has a second writer: demo now writes it, flightplan already did
+WARNING:20261223-16:26:50:database - FIX key FPL1SGI has a second writer: demo now writes it, flightplan already did
+WARNING:20261223-16:26:51:database - suppressed 279 repeats (over 10 in 1 s) of: FIX key FPL1FLAGS has a second writer: demo now writes it, flightplan already did
+None

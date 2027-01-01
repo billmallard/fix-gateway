@@ -1,0 +1,102 @@
+{
+ "host": "beelinkpyefis",
+ "machine": "x86_64",
+ "python": "3.12.3",
+ "numpy": "2.5.1",
+ "obstacles": true,
+ "paced": true,
+ "params": {
+  "caution_s": 60.0,
+  "warning_s": 40.0,
+  "v_caution_s": 12.0,
+  "v_warning_s": 5.0,
+  "half_width0_nm": 0.05,
+  "half_width_slope": 0.05,
+  "half_width_max_nm": 0.5,
+  "turn_paths": "arc+straight",
+  "max_turn_rate_dps": 8.0,
+  "turn_window_s": 1.0,
+  "ds_nm": 0.015,
+  "dw_nm": 0.015,
+  "level_vs_fpm": 200.0,
+  "climb_credit": true,
+  "climb_credit_s": Infinity,
+  "rtc": {
+   "cruise": [
+    250.0,
+    200.0
+   ],
+   "takeoff": [
+    100.0,
+    100.0
+   ],
+   "landing": [
+    150.0,
+    100.0
+   ]
+  },
+  "traffic_area_nm": 5.0,
+  "terminal_height_ft": 1000.0,
+  "rtc_where": "point",
+  "rtc_taper_nm": 0.0,
+  "inhibit_nm": 1.0,
+  "inhibit_phases": [
+   "landing",
+   "takeoff"
+  ],
+  "runway_clip_nm": 0.0,
+  "runway_clip_len_nm": 0.0,
+  "sampling": "postmax",
+  "min_gs_kt": 30.0
+ },
+ "updates": 1200,
+ "wall_s": 300.1,
+ "passes": 1,
+ "wall_ms": {
+  "p50": 2.86,
+  "p95": 3.7,
+  "p99": 3.98,
+  "max": 12.44
+ },
+ "cpu_ms": {
+  "p50": 2.87,
+  "p99": 3.95,
+  "mean": 2.28
+ },
+ "first_pass_ms": {
+  "p50": 2.86,
+  "max": 12.44
+ },
+ "later_pass_ms": {
+  "p50": null,
+  "max": null
+ },
+ "core_pct_at_4hz": 0.91,
+ "rss_kb_max": 39852,
+ "loadavg_end": [
+  "0.25",
+  "0.33",
+  "0.42"
+ ],
+ "gateway_cpu_pct": 10.7,
+ "per_case": {
+  "pattern KEGE 25 left": {
+   "n": 481,
+   "p50": 2.9,
+   "p99": 4.02,
+   "max": 12.44
+  },
+  "valley Middle Fork Salmon at 2U8 1000 ft": {
+   "n": 480,
+   "p50": 2.6,
+   "p99": 3.98,
+   "max": 4.4
+  },
+  "approach KMRY LOC RWY 28L, MDA 1860 to MDA, no FTE": {
+   "n": 239,
+   "p50": 3.06,
+   "p99": 3.28,
+   "max": 4.1
+  }
+ }
+}

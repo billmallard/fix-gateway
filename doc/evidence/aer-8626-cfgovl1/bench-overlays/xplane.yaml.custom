@@ -1,0 +1,49 @@
+# Beelink sim bench: site overlay on the shipped connections/xplane.yaml
+# (CFGOVL1, AER-8626). The shipped file stays unedited, so updates reach it;
+# only these lines are the bench's. Mappings merge key by key; each recv: row
+# below is a list, so it replaces the shipped row whole (the start log names
+# them).
+xplane:
+    ipaddress: 10.110.10.167  # bench-only: the X-Plane workstation
+
+    # Position, attitude and speeds come over RREF (datarefs: below), so their
+    # DATA slots are blanked here; leaving them would only log the XPDUP1
+    # "slots ignored" warning at every start.
+    recv:
+        3:  [_, _, _, _, _, _, _, _]   # IAS/TAS/GS over RREF (2026-12-14: DATA+RREF double feed bounced the ADI)
+        4:  [_, _, _, _, _, _, _, _]   # VS/ALAT over RREF
+        17: [_, _, _, _, _, _, _, _]   # PITCH/ROLL/HEAD/MAGVAR over RREF
+        18: [AOA, _, _, _, _, _, _, _]   # AOA only from DATA; TRACK/VPATH over RREF
+        20: [_, _, _, _, _, _, _, _]   # LAT/LONG/AGL over RREF
+
+    datarefs:
+        # STANDING (AER-4970, AVIONICS, 2026-11-07): position, attitude and speeds
+        # over RREF. Same datarefs the per-session followers add
+        # (aer4464/v27_follow.py RREF_BLOCK). Row 17 is true_theta/true_phi;
+        # theta/phi are the sim flat frame, 0.1-0.3 deg off, so PITCH/ROLL read
+        # the true_ pair (AER-8133, fix-gateway#563).
+        LAT:     sim/flightmodel/position/latitude
+        LONG:    sim/flightmodel/position/longitude
+        AGL:     [sim/flightmodel/position/y_agl, 3.28084]
+        GS:      [sim/flightmodel/position/groundspeed, 1.943844]
+        IAS:     sim/flightmodel/position/indicated_airspeed
+        TAS:     [sim/flightmodel/position/true_airspeed, 1.943844]
+        VS:      sim/flightmodel/position/vh_ind_fpm
+        PITCH:   sim/flightmodel/position/true_theta
+        ROLL:    sim/flightmodel/position/true_phi
+        HEAD:    sim/flightmodel/position/mag_psi
+        MAGVAR:  sim/flightmodel/position/magnetic_variation
+        TRACK:   sim/flightmodel/position/hpath
+        # 2026-11-15 (Bill's session): VPATH over RREF, or pyEfis pins the
+        # flight-path marker to the horizon.
+        VPATH:   sim/flightmodel/position/vpath
+        # AER-4988: lateral acceleration in g for the slip ball and the AI sky.
+        # Body lateral specific force, right-positive. Scale 1, no flip.
+        ALAT:    sim/flightmodel/forces/g_side
+
+    # 30 on this bench (AER-5669, 2026-11-15); see makerplane/processes/sim_bench.md.
+    dataref_hz: 30
+
+    crossfill:
+        enabled: true
+        host: 10.110.10.167   # AER-8025: Bill's flights; XFILL 0 in the 23:00-06:00 sim window

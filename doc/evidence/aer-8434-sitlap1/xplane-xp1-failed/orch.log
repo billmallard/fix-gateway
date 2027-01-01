@@ -1,0 +1,51 @@
+2026-12-20T21:41:45Z submit: {
+ "id": "298d89343f3d",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-20T21:41:45Z session 298d89343f3d
+2026-12-20T21:43:17Z holding: starting SITL and the private gateway on the Beelink
+started
+{"APCAPS": "DISC", "ILCAPS": "", "ALT": "7988.66015625", "HEAD": "27.974544525146484", "IAS": "90.9599380493164", "MAGVAR": "-11.6"}
+21:44:09Z    51.4 pilot: FBWA, the lever at 70%; ArduPlane holds no throttle
+21:46:09Z   171.4 TIMEOUT: settled near level
+21:46:10Z   171.9 gateway up: netfix 127.0.0.1:3492
+21:47:10Z   232.0 TIMEOUT: APCAPS offers AP | ('False', '', '', '', 'False', '')
+21:47:10Z   232.0 READY: release the bench hold, then touch /home/pyefis/bench-scratch/AER-8434/xp1/GO
+2026-12-20T21:47:15Z release: {
+ "id": "298d89343f3d",
+ "phase": "holding",
+ "released": true
+}
+2026-12-20T21:47:16Z GO written
+2026-12-20T21:47:16Z state=flying phase=holding | 21:47:10Z   232.0 READY: release the bench hold, then touch /home/pyefis/bench-scratch/AER-8434/xp1/GO
+2026-12-20T21:47:37Z state=flying phase=flying | 21:47:37Z   259.0 summary: {"steps": [{"name": "caps", "ok": false, "t": 232.0, "caps": "DISC"}]}
+2026-12-20T21:47:37Z driver done: ending the session
+2026-12-20T21:47:37Z cancel: {
+ "id": "298d89343f3d",
+ "state": "flying"
+}
+2026-12-20T21:47:37Z final: {
+ "id": "298d89343f3d",
+ "requester": "AVIONICS",
+ "issue": "AER-8434",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\8c23495b-sitlap1-guidance-sr22.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 2280.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49005",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "phase": "flying",
+ "submitted": "2026-12-20T21:41:44+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261220T214146Z-sitlap1-guidance-sr22",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-20T21:41:46+00:00"
+}
+scp: stat remote: No such file or directory
+2026-12-20T21:47:43Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8434/runs/xp1

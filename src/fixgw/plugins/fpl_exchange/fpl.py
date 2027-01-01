@@ -22,6 +22,7 @@ short reason. ``write(plan)`` returns the document as UTF-8 bytes, valid
 against the schema.
 """
 
+import dataclasses
 import math
 import re
 import xml.parsers.expat
@@ -103,6 +104,11 @@ class Point:
     pid: str = ""
     trn: str = ""
     rwy: str = ""
+    # The bus slots this point stands for, as (slot, segment kind) pairs:
+    # one, or more where loaded_plan joined a hold or a procedure's end with
+    # the fix after it.  Slot numbers count every slot, legs with no fix
+    # included, as FPLACTLEG does (FPLX5).  Not part of a point's identity.
+    slots: tuple = field(default=(), compare=False)
 
     @property
     def fix_type(self):
@@ -559,6 +565,7 @@ def loaded_plan(read):
             # An airway's entry fix is reached by whatever came before it.
             via=seg_id if kind == 1 and i != first else "",
             seg=sgi,
+            slots=((i, kind),),
             **proc,
         )
         last = points[-1] if points else None
@@ -567,8 +574,8 @@ def loaded_plan(read):
             # STAR ends at the fix an airway or waypoint starts from, the
             # en-route copy is kept, so a reader that leaves procedures out
             # still has the fix.
-            if last.kind > 1 and p.kind <= 1:
-                points[-1] = p
+            kept = p if last.kind > 1 and p.kind <= 1 else last
+            points[-1] = dataclasses.replace(kept, slots=last.slots + p.slots)
             continue
         points.append(p)
     if not points:

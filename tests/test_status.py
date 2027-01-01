@@ -153,19 +153,19 @@ def test_dict2string_empty_dict():
     assert result == ""
 
 
-def test_psutil_import_failure():
-    with patch("fixgw.status.psutil", None):
-        # Explicitly redefine get_system_status to simulate psutil absence
-        from fixgw import status
+def test_psutil_import_failure(monkeypatch):
+    # Every change is undone after the test.  It used to replace
+    # get_system_status for good, and it assumed no earlier test had run
+    # initialize(): server main setup does, so under xdist this test failed
+    # whenever test_server ran first on its worker.
+    from fixgw import status
 
-        def mock_get_system_status():
-            return {}
+    monkeypatch.setattr(status, "psutil", None)
+    monkeypatch.setattr(status, "get_system_status", lambda: {})
+    monkeypatch.setattr(status, "__status", None)  # not yet initialized
 
-        status.get_system_status = mock_get_system_status
-
-        # Test the behavior
-        assert status.get_system_status() == {}
-        assert get_dict() == {}
+    assert status.get_system_status() == {}
+    assert get_dict() == {}
 
 
 def test_initialize_without_psutil(mock_plugins):

@@ -10,6 +10,7 @@ import threading
 import time
 
 import pytest
+import yaml
 
 import fixgw.cfg as cfg
 import fixgw.plugins.knobster as knobster
@@ -268,11 +269,13 @@ def make_plugin(database):
     plugins = []
 
     def make(opener, extra=""):
-        config = cfg.from_yaml(
-            "load: yes\nmodule: fixgw.plugins.knobster\n"
-            "reconnect_interval: 0.05\nconfig_interval: 0.1\nhello_retry: 0.1\n"
-            + extra
-        )
+        # extra overrides the defaults; a repeated key is a load error
+        settings = {
+            "load": True, "module": "fixgw.plugins.knobster",
+            "reconnect_interval": 0.05, "config_interval": 0.1, "hello_retry": 0.1,
+        }
+        settings.update(yaml.safe_load(extra) or {})
+        config = cfg.from_yaml(yaml.safe_dump(settings))
         pl = knobster.Plugin("knobster", config, None)
         pl.thread.opener = opener
         writes = []

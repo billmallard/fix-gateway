@@ -87,6 +87,7 @@ def set_item(database, key, value, flags):
 
 
 def test_server_sends_the_spec_sentences(server):
+    """FIXGW-NET-002 | Server sends the spec sentences."""
     sock, database = server
     for v in VECTORS["server_to_client"]:
         set_item(database, v["key"], v["value"], v["flags"])
@@ -95,6 +96,7 @@ def test_server_sends_the_spec_sentences(server):
 
 
 def test_server_subscription_sends_the_spec_sentences(server):
+    """FIXGW-NET-001 | Server subscription sends the spec sentences."""
     sock, database = server
     for v in VECTORS["server_to_client"]:
         sock.sendall("@s{}\n".format(v["key"]).encode())
@@ -114,6 +116,7 @@ OTHER = {"BARO": 1.0, "ENC1": 1, "ACID": "X"}
 
 
 def test_server_reads_the_spec_sentences(server):
+    """FIXGW-NET-003 | Server reads the spec sentences."""
     sock, database = server
     for v in VECTORS["client_to_server"]:
         # Another value, and every flag set, first: the sentence writes its
@@ -128,6 +131,7 @@ def test_server_reads_the_spec_sentences(server):
 
 
 def test_server_ignores_the_spec_ignored_sentences(server):
+    """FIXGW-NET-004 | Server ignores the spec ignored sentences."""
     sock, database = server
     for sentence in VECTORS["ignored"]:
         database.write("BARO", 30.12)
@@ -141,6 +145,7 @@ def test_server_ignores_the_spec_ignored_sentences(server):
 # read's sentences again: a stale BARO from this client overwrote a newer one
 # from another writer, and the string itself was lost.
 def test_split_character_writes_the_string_once_and_replays_nothing(server):
+    """FIXGW-NET-009 | Split character writes the string once and replays nothing."""
     sock, database = server
     # No sync here: the read before the split one has to be this sentence.
     sock.sendall(b"BARO;29.00\n")

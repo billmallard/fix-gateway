@@ -10,14 +10,18 @@
 #
 # Sources, rates and why: doc/plugins/wx_online.md.  Each feed is fetched no
 # faster than its product updates, once per cycle, with a generic client
-# name.  A failed fetch keeps what is held, which ages out by the products'
-# own times: with no network the display shows its stale and not-updated
-# states, never old data as current.
+# name.  A failed fetch is tried again after 15, 30 and 60 s while that
+# stays inside the feed's period (WXNET3), and keeps what is held, which ages
+# out by the products' own times: with no network the display shows its
+# stale and not-updated states, never old data as current.
 #
 # One weather source per installation, as for traffic: while a stratux plugin
 # with fisb: true has its store registered, this plugin logs why and stays
 # idle, and the stratux plugin does the same the other way round.
 
+import errno
+import http.client
+import socket
 import time
 import urllib.error
 import urllib.request
@@ -42,12 +46,80 @@ DEFAULT_S = {"metar": 300, "taf": 600, "pirep": 300, "advisory": 300, "radar": 3
 # neighbours, about 3,100 METAR stations.
 DEFAULT_BOX = "18,-180,72,-60"
 
+# After a failed try, the next tries wait these many seconds, each only if
+# it starts inside the period the failed cycle began (WXNET3).  A server
+# that ignores one new connection then costs seconds, not a whole period.
+RETRY_S = (15, 30, 60)
+
 TICK_S = 1.0
 READ_CHUNK = 65536
+
+# Connect errors that mean this host has no route for the address family,
+# not that the server failed to answer.
+NO_ROUTE = (errno.ENETUNREACH, errno.EHOSTUNREACH, errno.EADDRNOTAVAIL, errno.EAFNOSUPPORT)
 
 
 class FetchError(Exception):
     pass
+
+
+class ConnectError(OSError):
+    """Every address of a host failed to connect.  The message leads with
+    the error of an address that has a route, so an IPv4 server that did
+    not answer reads as timed out, never as the IPv6 attempt's "Network is
+    unreachable", and then lists each address tried."""
+
+    def __init__(self, tried):
+        self.tried = tried  # [(address, error)], in the order tried
+        routed = [e for _a, e in tried if getattr(e, "errno", None) not in NO_ROUTE]
+        lead = (routed or [e for _a, e in tried] or ["no address"])[0]
+        super().__init__("%s (tried %s)" % (
+            _why(lead), "; ".join("%s: %s" % (a, _why(e)) for a, e in tried)))
+
+
+def _why(e):
+    if isinstance(e, TimeoutError):
+        return "timed out"
+    return str(e)
+
+
+def connect(address, timeout=None, source_address=None, resolve=None, new_socket=None):
+    """socket.create_connection, but a failure raises ConnectError with
+    every address's error, where create_connection keeps only the last."""
+    resolve = resolve or socket.getaddrinfo
+    new_socket = new_socket or socket.socket
+    host, port = address
+    tried = []
+    for family, kind, proto, _name, sockaddr in resolve(host, port, 0, socket.SOCK_STREAM):
+        sock = None
+        try:
+            sock = new_socket(family, kind, proto)
+            if timeout is not None:
+                sock.settimeout(timeout)
+            if source_address:
+                sock.bind(source_address)
+            sock.connect(sockaddr)
+            return sock
+        except OSError as e:
+            if sock is not None:
+                sock.close()
+            tried.append((sockaddr[0], e))
+    raise ConnectError(tried)
+
+
+class _HTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._create_connection = lambda *a: connect(*a)
+
+
+class _HTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_HTTPSConnection, req, context=self._context)
+
+
+def _urlopen(request, timeout):
+    return urllib.request.build_opener(_HTTPSHandler()).open(request, timeout=timeout)
 
 
 class Fetcher:
@@ -62,7 +134,7 @@ class Fetcher:
     def __init__(self, timeout_s=10.0, stopping=None, opener=None):
         self.timeout_s = timeout_s
         self.stopping = stopping
-        self.opener = opener or urllib.request.urlopen
+        self.opener = opener or _urlopen
         self.validators = {}
 
     def get(self, url, conditional=True):
@@ -112,10 +184,15 @@ class Feed:
         self.name = name
         self.period_s = period_s
         self.due = 0.0
+        self.cycle_end = 0.0  # monotonic end of the period of the last scheduled try
+        self.cycle_failed = 0  # failed tries in that period
+        self.tries = 0  # failed tries since the last success
+        self.why = None  # the last failure
         self.last_ok = None  # wall time of the last successful fetch
         self.failing = False
         self.fetches = 0
         self.failures = 0
+        self.retries = 0  # tries made before the normal schedule, after a failure
         self.held = []  # the products of the last body, for a 304
 
 
@@ -213,12 +290,10 @@ class Plugin(plugin.PluginBase):
         tick = self.monotonic()
         for feed in self.feeds.values():
             if tick >= feed.due and not self.stopping.is_set():
-                feed.due = tick + feed.period_s
-                self.fetch_text(feed)
+                self._try(feed, self.fetch_text)
         if self.radar_feed is not None and tick >= self.radar_feed.due \
                 and not self.stopping.is_set():
-            self.radar_feed.due = tick + self.radar_feed.period_s
-            self.fetch_radar(self.radar_feed)
+            self._try(self.radar_feed, self.fetch_radar)
         oks = [f.last_ok for f in self.feeds.values()]
         with self.store.lock:
             self.store.last_fetch = min(oks) if oks and None not in oks else None
@@ -232,16 +307,55 @@ class Plugin(plugin.PluginBase):
             self.mosaic.purge(now)
             self.update_status(now)
 
+    def _try(self, feed, fetch):
+        """One try of a due feed, and when the next one is due.
+
+        A success starts a full period from this try, so a feed never runs
+        faster than its period (and so its FLOOR_S) after a success.  A
+        failure retries after RETRY_S while the retry starts inside the
+        period the last scheduled try began; otherwise the next try is that
+        period's end, the normal schedule."""
+        start = self.monotonic()
+        if start >= feed.cycle_end:
+            feed.cycle_end = start + feed.period_s
+            feed.cycle_failed = 0
+        else:
+            feed.retries += 1
+        fetch(feed)  # sets feed.failing, as the try came out
+        if not feed.failing:
+            feed.tries = 0
+            feed.due = start + feed.period_s
+            feed.cycle_end = feed.due
+            return
+        feed.tries += 1
+        feed.cycle_failed += 1
+        after = self.monotonic()
+        n = feed.cycle_failed
+        if n <= len(RETRY_S) and after + RETRY_S[n - 1] < feed.cycle_end:
+            feed.due = after + RETRY_S[n - 1]
+            then = "retrying in %d s" % RETRY_S[n - 1]
+        else:
+            feed.due = feed.cycle_end
+            then = "next try in %d s" % max(0, round(feed.due - after))
+        # once per outage: the recovery line closes it
+        if feed.tries == 1:
+            self.log.warning("%s: fetch failed (%s); %s, keeping what is held until it ages out"
+                             % (feed.name, feed.why, then))
+
     def _failed(self, feed, why):
         feed.failures += 1
-        if not feed.failing:
-            self.log.warning("%s: fetch failed (%s); keeping what is held until it ages out"
-                             % (feed.name, why))
+        feed.why = why
         feed.failing = True
 
     def _ok(self, feed, rx):
         if feed.failing:
-            self.log.info("%s: fetching again" % feed.name)
+            # a warning, so the journal pairs every failure with its recovery
+            tries = "%d failed %s" % (feed.tries, "try" if feed.tries == 1 else "tries")
+            if feed.last_ok is None:
+                self.log.warning("%s: fetching after %s since the start" % (feed.name, tries))
+            else:
+                self.log.warning("%s: fetching again after %s, %.0f s since the last success"
+                                 % (feed.name, tries, rx - feed.last_ok))
         feed.failing = False
         feed.last_ok = rx
 
@@ -324,9 +438,9 @@ class Plugin(plugin.PluginBase):
         for feed in list(self.feeds.values()) + [self.radar_feed]:
             if feed is None:
                 continue
-            self.status[feed.name] = "%s, last ok %s, %d fetches, %d failed" % (
+            self.status[feed.name] = "%s, last ok %s, %d fetches, %d failed, %d retries" % (
                 "failing" if feed.failing else "ok", weather._iso(feed.last_ok),
-                feed.fetches, feed.failures)
+                feed.fetches, feed.failures, feed.retries)
         if self.radar_feed is not None:
             blocks = self.mosaic.product_counts()
             self.status["Radar image"] = weather._iso(self.observed)

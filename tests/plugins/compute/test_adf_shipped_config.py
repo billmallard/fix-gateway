@@ -68,7 +68,8 @@ def test_adf1brg_has_one_writer_and_brg_selects_carry_it_at_4():
         "output": "ADF1BRG",
         "require_leader": False,
     }]
-    by_output = {f["output"]: f["inputs"] for f in funcs}
+    # A two-output function (wind_triangle) names a list; no BRG is one.
+    by_output = {f["output"]: f["inputs"] for f in funcs if isinstance(f["output"], str)}
     for n in (1, 2):
         inputs = by_output[f"BRG{n}"]
         assert inputs[0] == f"BRG{n}SRC"

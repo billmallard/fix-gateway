@@ -25,6 +25,7 @@ Configuration (connections YAML):
     baud: 4800
     adapter: garmin_nmea          # name matching a registered ParserAdapter
     cdi_full_scale_nm: 5.0        # optional; default 5.0 nm (use 0.3 for approach)
+    position_slot: 1              # optional; the GPS<n> slot written, 1 to 3 (SRC5a)
 
 Adding a new vendor adapter
 ---------------------------
@@ -40,6 +41,7 @@ import threading
 from collections import OrderedDict
 
 import fixgw.plugin as plugin
+from fixgw import position
 
 from .base import ParserAdapter
 from .fix_map import apply_to_db, _DEFAULT_CDI_FULL_SCALE_NM
@@ -61,6 +63,9 @@ class MainThread(threading.Thread):
         self.adapter = adapter
         self.cdi_full_scale_nm = cdi_full_scale_nm
         self._serial = None
+        # The position slot written (SRC5a), or None when another source
+        # holds it: set by the plugin before the thread starts.
+        self.slot = 1
 
     def run(self):
         try:
@@ -96,7 +101,7 @@ class MainThread(threading.Thread):
         for msg in self.adapter.parse_line(raw):
             try:
                 apply_to_db(msg, self.parent.db_write, self.cdi_full_scale_nm,
-                            set_value=self._set_value)
+                            set_value=self._set_value, slot=self.slot)
             except Exception as exc:
                 self.log.debug(f"navigator_adapter: db write error: {exc}")
 
@@ -127,6 +132,7 @@ class Plugin(plugin.PluginBase):
         self._adapter = adapter_cls()
         cdi_scale = float(config.get("cdi_full_scale_nm", _DEFAULT_CDI_FULL_SCALE_NM))
         self._thread = MainThread(self, self._adapter, cdi_scale)
+        self._slot = position.parse_slot(config)
 
     def run(self):
         others = sorted(p.name for p in Plugin._running)
@@ -136,10 +142,15 @@ class Plugin(plugin.PluginBase):
                 "already running; enable one navigator"
             )
         Plugin._running.add(self)
+        refused = position.open_slot(self, self.name, self._slot)
+        if refused:
+            self.log.error(refused)
+        self._thread.slot = None if refused else self._slot
         self._thread.start()
 
     def stop(self):
         Plugin._running.discard(self)
+        position.release_slot(self._slot, self)
         self._thread.stop()
         if self._thread.is_alive():
             self._thread.join(2.0)

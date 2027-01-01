@@ -1,0 +1,44 @@
+{
+ "id": "beb04b49cdb2",
+ "requester": "AVIONICS",
+ "issue": "AER-9380",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\f0ed0271-caleg1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 2280.0,
+ "state": "finished",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49032",
+  "hold_s": 1500.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-29T16:49:39+00:00",
+ "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261229T171635Z-caleg1",
+ "result": {
+  "profile": "caleg1",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-9380",
+  "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261229T171635Z-caleg1",
+  "controller": {
+   "kind": "external",
+   "data_out": "10.110.10.241:49032",
+   "hold_s": 1500.0,
+   "data_out_slot": 42,
+   "data_rate_hz": 50
+  },
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": null,
+  "events": {},
+  "sequence": [],
+  "outcome": "cancelled",
+  "reason": "cancelled by the requester",
+  "duration_s": 258.7
+ },
+ "blocked": null,
+ "started": "2026-12-29T17:16:35+00:00"
+}

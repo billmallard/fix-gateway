@@ -1,0 +1,83 @@
+efddb8d64b423655b0124552b778a6c55db30a2a
+2026-12-27T15:49:06Z submit: {
+ "id": "ed4284a067a4",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-27T15:49:06Z session ed4284a067a4
+ed4284a067a4
+2026-12-27T15:50:27Z holding
+efddb8d64b423655b0124552b778a6c55db30a2a
+2026-12-27T15:51:01Z session ed4284a067a4
+ed4284a067a4
+ed4284a067a4
+2026-12-27T15:51:03Z holding
+gateway pid 3037668, tree efddb8d64b423655b0124552b778a6c55db30a2a
+started
+{"apcaps": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "table": "PASS", "paused": 1.0}
+2026-12-27T15:51:15Z release: {
+ "id": "ed4284a067a4",
+ "phase": "holding",
+ "released": true
+}
+2026-12-27T15:51:16Z GO written
+2026-12-27T15:51:17Z state=flying phase=flying | 2026-12-27T15:51:16Z press LVL
+2026-12-27T15:51:35Z state=flying phase=flying | 2026-12-27T15:51:16Z press LVL
+2026-12-27T15:51:52Z state=finished phase=flying | 2026-12-27T15:51:41Z press DISC
+2026-12-27T15:51:52Z final: {
+ "id": "ed4284a067a4",
+ "requester": "AVIONICS",
+ "issue": "AER-9147",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\496c6ea9-attprobe1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1680.0,
+ "state": "finished",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49032",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-27T15:49:04+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261227T154909Z-attprobe1",
+ "result": {
+  "profile": "attprobe1",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-9147",
+  "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261227T154909Z-attprobe1",
+  "controller": {
+   "kind": "external",
+   "data_out": "10.110.10.241:49032",
+   "hold_s": 600.0,
+   "data_out_slot": 42,
+   "data_rate_hz": 50
+  },
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [],
+  "outcome": "aborted",
+  "reason": "low airspeed",
+  "duration_s": 150.9
+ },
+ "blocked": null,
+ "started": "2026-12-27T15:49:09+00:00"
+}
+gateway stopped
+flythrough:
+2026-12-27T15:52:01Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/xpsync2-fgw/doc/evidence/aer-9147-xpsync2/s1
+2026-12-27T15:59:26Z no READY in 500 s
+2026-12-27T15:59:26Z cancel: {
+ "id": "ed4284a067a4",
+ "state": "finished"
+}
+Warning: Identity file /tmp/paperclip-run-aer-9147-52485603-253-kj5k5G/bk not accessible: No such file or directory.
+scp: Connection closed
+Warning: Identity file /tmp/paperclip-run-aer-9147-52485603-253-kj5k5G/bk not accessible: No such file or directory.
+scp: Connection closed
+2026-12-27T15:59:29Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/xpsync2-fgw/doc/evidence/aer-9147-xpsync2/s1

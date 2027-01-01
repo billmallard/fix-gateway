@@ -1,0 +1,33 @@
+# AER-8478 (GLIDE3): a second, read-only fixgw on the Beelink. It reads only
+# what the wind triangle, its gate, the air data and the glide plugin need,
+# over RREF. That is the bench's STANDING (AER-4970) datarefs and ALAT from
+# g_side (as AER-8363), plus TALT (elevation, MSL), OAT and the sim's own
+# altimeter setting as BARO, so compute's PALT and DALT are live. Nothing is
+# sent to the sim but the subscriptions: no recv rows, no send, no dataref
+# writes, no autopilot block.
+xplane:
+    load: XPLANE
+    module: fixgw.plugins.xplane
+    ipaddress: XPHOST
+    udp_in:  49034
+    udp_out: XPPORT
+    send_interval: 0.1
+    datarefs:
+        LAT:     sim/flightmodel/position/latitude
+        LONG:    sim/flightmodel/position/longitude
+        GS:      [sim/flightmodel/position/groundspeed, 1.943844]
+        IAS:     sim/flightmodel/position/indicated_airspeed
+        TAS:     [sim/flightmodel/position/true_airspeed, 1.943844]
+        VS:      sim/flightmodel/position/vh_ind_fpm
+        ALT:     sim/cockpit2/gauges/indicators/altitude_ft_pilot
+        TALT:    [sim/flightmodel/position/elevation, 3.28084]
+        OAT:     sim/cockpit2/temperature/outside_air_temp_degc
+        BARO:    sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot
+        PITCH:   sim/flightmodel/position/true_theta
+        ROLL:    sim/flightmodel/position/true_phi
+        HEAD:    sim/flightmodel/position/mag_psi
+        MAGVAR:  sim/flightmodel/position/magnetic_variation
+        TRACK:   sim/flightmodel/position/hpath
+        ROT:     sim/flightmodel/position/R
+        ALAT:    sim/flightmodel/forces/g_side
+    dataref_hz: 10

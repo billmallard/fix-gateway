@@ -49,17 +49,31 @@ _KNOWN_CONFIG = {
     "reconnect_interval",
     "CONFIGPATH",
 }
-# Page files no longer shipped: one COM page took over from the page per radio
-# (TESS6f, AER-7528), which had been renamed off Windows-reserved device names
-# (TESS6e, AER-7392).  An installed connections/tessera.yaml the user edited
-# keeps the old names, and the seeding never deletes the old files, so they
-# still load, with a warning that they are no longer kept current.  Two rail
-# slots for one COM page is also what leaves no room for AUDIO and NAV.
+# Page files no longer shipped, each with what took its place.  One COM page
+# took over from the page per radio (TESS6f, AER-7528), which had been renamed
+# off Windows-reserved device names (TESS6e, AER-7392); two rail slots for one
+# COM page is also what left no room for AUDIO and NAV.  The transponder page
+# took the TESS1 spike page's first slot (XPDR2, Bill 2026-12-20, AER-8519).
+# An installed connections/tessera.yaml the user edited keeps the old names,
+# and the seeding never deletes the old files, so they still load, with a
+# warning that they are no longer kept current.
+_COM_INSTEAD = (
+    "tessera/com.yaml",
+    "shows both radios on one rail slot: list it in connections/tessera.yaml "
+    "in place of the old COM pages",
+)
 _RETIRED_PAGES = {
-    "tessera/com1.yaml": "tessera/com.yaml",
-    "tessera/com2.yaml": "tessera/com.yaml",
-    "tessera/com_1.yaml": "tessera/com.yaml",
-    "tessera/com_2.yaml": "tessera/com.yaml",
+    "tessera/com1.yaml": _COM_INSTEAD,
+    "tessera/com2.yaml": _COM_INSTEAD,
+    "tessera/com_1.yaml": _COM_INSTEAD,
+    "tessera/com_2.yaml": _COM_INSTEAD,
+    "tessera/page.yaml": (
+        "tessera/xpdr.yaml",
+        "is the transponder, in the first slot: list it in "
+        "connections/tessera.yaml in place of page.yaml.  Baro, the heading "
+        "bug, course and CDI source stay on pyEfis's glass; map range is on "
+        "the MAP page",
+    ),
 }
 READ_TIMEOUT = 0.05  # s; the loop's tick
 RX_MAX = 32768  # bytes buffered without a newline before the link is reset
@@ -72,7 +86,7 @@ def _page_entries(config):
     if "pages" in config and "page" in config:
         raise PageError("give pages or page, not both")
     if "pages" not in config:
-        return [(config.get("page", "tessera/page.yaml"), None)]
+        return [(config.get("page", "tessera/xpdr.yaml"), None)]
     entries = config["pages"]
     if not isinstance(entries, list) or not entries:
         raise PageError("pages is a list of {file: ..., icon: ...}")
@@ -115,7 +129,14 @@ class SerialLink:
     @classmethod
     def open(cls, path):
         try:
-            port = serial.Serial(path, baudrate=protocol.BAUD, timeout=READ_TIMEOUT)
+            # A write the panel never takes times out (SerialTimeoutException
+            # is a SerialException) rather than holding the thread for good.
+            port = serial.Serial(
+                path,
+                baudrate=protocol.BAUD,
+                timeout=READ_TIMEOUT,
+                write_timeout=protocol.WRITE_TIMEOUT,
+            )
         except (serial.SerialException, OSError) as exc:
             raise LinkError("cannot open {}: {}".format(path, exc)) from exc
         return cls(port)
@@ -161,6 +182,8 @@ class MainThread(threading.Thread):
     ping_interval = protocol.PING_INTERVAL
     ack_seconds = protocol.CFG_ACK_SECONDS
     handshake_seconds = protocol.HANDSHAKE_SECONDS
+    ask_again_seconds = protocol.ASK_AGAIN_SECONDS
+    down_log_interval = 60.0  # s between warnings while the panel is away
     time_interval = protocol.TIME_INTERVAL
 
     def __init__(
@@ -204,6 +227,7 @@ class MainThread(threading.Thread):
             for name in (
                 "connects",
                 "refused",
+                "failed_handshakes",
                 "pushes",
                 "acks",
                 "resends",
@@ -220,6 +244,9 @@ class MainThread(threading.Thread):
             )
         )
         self._warned = set()
+        # When the panel was last lost (or the thread started), and when that
+        # was last logged.
+        self.down_since = self.down_logged = clock()
         self.reset_session()
 
     # -- loop ----------------------------------------------------------
@@ -233,31 +260,70 @@ class MainThread(threading.Thread):
             except (LinkError, protocol.Rejected) as exc:
                 if isinstance(exc, protocol.Rejected):
                     self.counters["refused"] += 1
+                if link is not None and not self.connected:
+                    self.counters["failed_handshakes"] += 1
                 self.last_error = str(exc)
-                self._once(str(exc), "Tessera: {}".format(exc))
+                # What a booting panel printed changes every attempt; the
+                # error itself is what is logged once.
+                self._once(
+                    str(exc).split("; it printed:")[0], "Tessera: {}".format(exc)
+                )
             finally:
+                if self.connected:
+                    self.down_since = self.down_logged = self.clock()
                 self.connected = False
                 if link is not None:
                     link.close()
+            self.still_down()
             self.stopping.wait(self.reconnect_interval)
+
+    def still_down(self):
+        """A warning every down_log_interval while the panel is away: each
+        error is logged once, so without this a panel that never comes back
+        goes quiet after its first failed attempt (TESSRC1, AER-8134)."""
+        now = self.clock()
+        if now - self.down_logged < self.down_log_interval:
+            return
+        self.down_logged = now
+        self.log.warning(
+            "Tessera: not connected for {:.0f} s ({} failed handshakes); "
+            "last error: {}".format(
+                now - self.down_since,
+                self.counters["failed_handshakes"],
+                self.last_error,
+            )
+        )
 
     def stop(self):
         self.stopping.set()
 
     def handshake(self, link):
-        """Ask the device who it is.  Press events that arrive before the
-        answer belong to an earlier session and are dropped unanswered."""
+        """Ask the device who it is, again every ask_again_seconds: a panel
+        that has just booted or re-enumerated can lose a request.  Press
+        events that arrive before the answer belong to an earlier session and
+        are dropped unanswered."""
         link.discard_input()
-        link.send(protocol.GET_INFO)
         deadline = self.clock() + self.handshake_seconds
+        asked = float("-inf")
+        heard = []  # the last lines that were not protocol messages
         while self.clock() < deadline and not self.stopping.is_set():
+            if self.clock() - asked >= self.ask_again_seconds:
+                asked = self.clock()
+                link.send(protocol.GET_INFO)
             for line in link.lines():
                 message = protocol.parse_line(line)
                 if message and message.get("type") == "info":
                     protocol.check_info(message)
                     return message
+                if message is None and line:
+                    heard = (heard + [line])[-4:]
+        printed = ""
+        if heard:
+            printed = "; it printed: {}".format(" | ".join(heard)[-200:])
         raise LinkError(
-            "{} did not identify itself as a Tessera panel".format(self.port_path)
+            "{} did not identify itself as a Tessera panel in {} s{}".format(
+                self.port_path, self.handshake_seconds, printed
+            )
         )
 
     def session(self, link):
@@ -299,6 +365,10 @@ class MainThread(threading.Thread):
                 self.send_page(link, self.sent)
             self.identify(link, now)
             self.notice(link)
+            if self.pages[self.current].expire(
+                self.states[self.current], now, self.parent.db_read
+            ):
+                self.dirty.set()
             if (
                 self.dirty.is_set()
                 and self.ack_due is None
@@ -484,13 +554,6 @@ class MainThread(threading.Thread):
                     button
                 ),
             )
-        elif hold:
-            self._once(
-                "hold",
-                "Tessera: long press on key {}; the page has no long-press actions".format(
-                    button
-                ),
-            )
         else:
             # The page the panel shows is the one it last accepted, which is
             # not yet the one a rail tap just chose; and a press acts on that
@@ -501,17 +564,27 @@ class MainThread(threading.Thread):
                     self.parent.db_read,
                     self.acked_shown,
                     self.states[self.acked_page],
+                    now=self.clock(),
+                    hold=hold,
                 )
                 for key, value in writes:
                     # A page file names the keys a press pulses or sets, so
-                    # the scan cannot; a mode key's request is the first two,
+                    # the scan cannot; a mode key's request is the first,
                     # the COM and NAV pages' FLIP-FLOP commands the next
-                    # four, the audio page's requests the last.
-                    # writes: APCMD, APCMDSEQ, COMCMD1, COMCMD2, NAVCMD1, NAVCMD2, AUDCMD
+                    # four, the audio page's requests the next, and the
+                    # transponder's commands (XPDR2) the last.
+                    # writes: APCMD, COMCMD1, COMCMD2, NAVCMD1, NAVCMD2, AUDCMD, XPDRCMD
                     self.parent.db_write(key, value)
                 if changed:
                     self.dirty.set()
                 ok = bool(writes) or changed
+                if hold and not ok:
+                    # Only a code entry's backspace takes a long press.
+                    self._once(
+                        "hold",
+                        "Tessera: long press on key {}; only a code entry's "
+                        "backspace takes one".format(button),
+                    )
             except Exception as exc:
                 self.log.error(
                     "Tessera: press on key {} failed: {!r}".format(button, exc)
@@ -539,8 +612,11 @@ class MainThread(threading.Thread):
             )
             return
         self.current = index
-        # A tap opens the page on its first view; the station stays.
+        # A tap opens the page on its first view; the station stays.  It
+        # leaves the view shown, so a code entry is dropped (XPDR2).
         self.states[index].view = self.pages[index].initial_state().view
+        for state in self.states:
+            state.drop_entry()
         self.dirty.set()
         try:
             for key, value in self.pages[index].focus_writes():
@@ -590,9 +666,9 @@ class Plugin(plugin.PluginBase):
             if path in _RETIRED_PAGES:
                 self.log.warning(
                     "Tessera page {} is no longer shipped or kept current; "
-                    "loading the installed copy.  {} shows both radios on one "
-                    "rail slot: list it in connections/tessera.yaml in place "
-                    "of the old COM pages".format(path, _RETIRED_PAGES[path])
+                    "loading the installed copy.  {} {}".format(
+                        path, *_RETIRED_PAGES[path]
+                    )
                 )
             if not os.path.isabs(path) and config.get("CONFIGPATH"):
                 path = os.path.join(config["CONFIGPATH"], path)

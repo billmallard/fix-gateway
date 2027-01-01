@@ -1,0 +1,97 @@
+{
+ "steps": [
+  {
+   "name": "AP on the Tessera: engaged, clutch in",
+   "ok": false,
+   "t": 19.8,
+   "mode": [
+    "False",
+    "",
+    "",
+    "",
+    "AP is not available on this autopilot",
+    "out"
+   ]
+  },
+  {
+   "name": "HDG on the Tessera",
+   "ok": false,
+   "t": 25.0,
+   "mode": [
+    "False",
+    "",
+    "",
+    "",
+    "HDG refused: engage AP or FD first",
+    "out"
+   ]
+  },
+  {
+   "name": "ALT on the Tessera",
+   "ok": false,
+   "t": 30.3,
+   "mode": [
+    "False",
+    "",
+    "",
+    "",
+    "ALT refused: engage AP or FD first",
+    "out"
+   ]
+  },
+  {
+   "name": "plan committed",
+   "ok": true,
+   "t": 40.4
+  },
+  {
+   "name": "ACT 2 (A -> B)",
+   "ok": true,
+   "t": 40.4,
+   "state": "1",
+   "xtk": "-0.998910154006746"
+  },
+  {
+   "name": "NAV on the Tessera arms over HDG",
+   "ok": false,
+   "t": 45.6,
+   "xtk": "-0.9580530231569555"
+  }
+ ],
+ "turns": [],
+ "events": [],
+ "frames": [],
+ "clutch": {
+  "clutch": "out",
+  "data_age_s": 9.2,
+  "yoke_age_s": 9.2,
+  "ileng_age_s": null,
+  "aphbeat_age_s": 0.06,
+  "counts": {
+   "data": 2461,
+   "yoke": 0,
+   "held": 9844,
+   "dropped": 236256,
+   "passed": 10
+  },
+  "dropped": [
+   "USEL"
+  ],
+  "events": [
+   "10:27:48Z out (start): override_joystick 0 sent",
+   "10:27:57Z dropped from SITL: USEL (never sent to X-Plane)",
+   "10:28:59Z out (stop): override_joystick 0 sent"
+  ],
+  "t": 1798194539.3402705
+ },
+ "status": {
+  "mode": "ours",
+  "position": "ours",
+  "session": "e5ce5d5af0e1",
+  "sitl": true,
+  "params": true,
+  "bridge": "open",
+  "bridge_bytes": 58382,
+  "t": 1798194538.319051
+ }
+}

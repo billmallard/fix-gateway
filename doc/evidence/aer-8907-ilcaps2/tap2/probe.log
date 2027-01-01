@@ -1,0 +1,6 @@
+    0.2 service up: base /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8907/tap2
+    4.3 private gateway up: netfix 3499
+   14.8 ok: APCAPS offers AP
+   29.8 pause 1
+   34.8 release 1
+  128.9 done

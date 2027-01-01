@@ -1,0 +1,4 @@
+2026-12-28 18:29:08,585 ilbox INFO ilbox: the core is built; simulators only; gains ILOOP2's proposals
+2026-12-28 18:30:54,011 ilbox INFO ilbox: tune: X-Plane frames 3757; gap median 20 ms, p99 40, p99.9 60, most 80; 0 at or over 200 ms
+2026-12-28 18:30:54,079 ilbox INFO ilbox: tune: done in 106 s; {"k_t": 0.13170515055611634, "k_q": 0.017752312908740905, "k_ti": 0.032926287639029085, "k_turn": 0.17240919447360442, "k_phi": 0.021629510782849044, "k_p": 0.0, "k_pi": 0.0004325902156569809, "v_ref_kias": 129.8613895933711, "s_min": 0.5382865877340901, "s_max": 1.573103355166779}
+2026-12-28 18:30:54,544 ilbox INFO ilbox: tune: hand-over: X-Plane's servos took it after 0.3 s

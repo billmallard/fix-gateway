@@ -1,0 +1,53 @@
+active
+ours
+2026-12-26T10:23:46Z submit: {
+ "id": "2094e479cfb9",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-26T10:23:46Z session 2094e479cfb9
+13b6d3760f0b
+2094e479cfb9
+2026-12-26T10:27:40Z holding
+started
+2026-12-26T10:27:42Z driver FAILED: the standing service is not flying ours: {'mode': 'ours', 'position': 'xplane', 'session': '2094e479cfb9', 'sitl': False, 'params': False, 'bridge': 'paused', 'bridge_bytes': 636871, 'bridge_dropped': 0, 't': 1798280847.263525}
+2026-12-26T10:27:42Z cancel: {
+ "id": "2094e479cfb9",
+ "state": "flying"
+}
+10:27:42Z     0.0 FAILED: the standing service is not flying ours: {'mode': 'ours', 'position': 'xplane', 'session': '2094e479cfb9', 'sitl': False, 'params': False, 'bridge': 'paused', 'bridge_bytes': 636871, 'bridge_dropped': 0, 't': 1798280847.263525}
+10:27:42Z     0.0 summary: {"steps": [], "xp_final": [null, null]}
+{
+ "mode": "ours",
+ "position": "xplane",
+ "session": "2094e479cfb9",
+ "sitl": false,
+ "params": false,
+ "bridge": "paused",
+ "bridge_bytes": 636871,
+ "bridge_dropped": 0,
+ "t": 1798280847.263525
+}{
+ "clutch": "out",
+ "data_age_s": 5.67,
+ "yoke_age_s": 5.67,
+ "ileng_age_s": null,
+ "aphbeat_age_s": 0.01,
+ "counts": {
+  "data": 151,
+  "yoke": 0,
+  "held": 564,
+  "dropped": 13377,
+  "passed": 2
+ },
+ "dropped": [
+  "USEL"
+ ],
+ "events": [
+  "10:26:28Z out (start): override_joystick 0 sent",
+  "10:26:28Z dropped from SITL: USEL (never sent to X-Plane)",
+  "10:26:37Z out (stop): override_joystick 0 sent"
+ ],
+ "t": 1798280797.729058
+}flythrough: 13b6d3760f0b
+2026-12-26T10:27:47Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8977/fgw/doc/evidence/aer-8977-xpapoff1/xp2

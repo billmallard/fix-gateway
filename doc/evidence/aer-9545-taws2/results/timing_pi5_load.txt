@@ -1,0 +1,12 @@
+gw=474952
+ 11:06:36 up 2 days, 18:53, 10 users,  load average: 2.17, 1.98, 1.84
+throttled=0xe0008
+%CPU COMMAND
+ 109 /home/wpballard/pyEfis/.venv/bin/python /data/bench-scratch/aer9538/dev/tools/dual_display_bench.py probe
+ 3.4 /home/wpballard/fix-gateway/.venv/bin/python3 /home/wpballard/fix-gateway/.venv/bin/fixgw --config-file /home/wpballard/makerplane/fixgw/config/default.yaml
+ 0.8 /home/wpballard/pyEfis/.venv/bin/python /data/bench-scratch/aer9538/dev/tools/dual_display_bench.py sample /data/bench-scratch/aer9538/runs/pi5-dev-r2/sample.jsonl 135 --procs labwc,fixgw --server labwc --flag /data/bench-scratch/aer9538/runs/pi5-dev-r2/feed.live
+ 0.6 /home/wpballard/pyEfis/.venv/bin/python /data/bench-scratch/aer9538/dev/tools/dual_display_bench.py feed 135 --hz 20 --keys all
+ 0.5 /usr/bin/labwc
+ 11:16:37 up 2 days, 19:03, 10 users,  load average: 2.12, 2.24, 2.02
+ 11:21:37 up 2 days, 19:08, 10 users,  load average: 0.80, 1.55, 1.80
+throttled=0xe0000

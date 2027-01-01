@@ -1,0 +1,148 @@
+{
+ "steps": [
+  {
+   "name": "caps",
+   "ok": true,
+   "t": 122.4,
+   "caps": "AP,FD,LVL,HDG,VS,ALT,DISC"
+  },
+  {
+   "name": "fd on",
+   "ok": true,
+   "t": 154.2,
+   "mode": [
+    "False",
+    "ROL",
+    "VS",
+    "ALT",
+    "False",
+    ""
+   ],
+   "vssel": "400"
+  },
+  {
+   "name": "bars, ROL",
+   "ok": true,
+   "t": 164.3,
+   "roll_worst": 0.2,
+   "roll_mean": 0.1,
+   "pitch_worst": 0.6,
+   "pitch_mean": 0.1
+  },
+  {
+   "name": "hdg +60 by hand",
+   "ok": true,
+   "t": 193.1,
+   "bug": 97,
+   "head": 94.49,
+   "s": 28.6
+  },
+  {
+   "name": "bars, HDG +60",
+   "ok": true,
+   "t": 203.2,
+   "roll_worst": 0.5,
+   "roll_mean": 0.2,
+   "pitch_worst": 0.2,
+   "pitch_mean": 0.1
+  },
+  {
+   "name": "hdg -90 by hand",
+   "ok": true,
+   "t": 246.1,
+   "bug": 7,
+   "head": 9.3,
+   "s": 42.9
+  },
+  {
+   "name": "bars, HDG -90",
+   "ok": true,
+   "t": 256.2,
+   "roll_worst": 0.6,
+   "roll_mean": 0.2,
+   "pitch_worst": 0.4,
+   "pitch_mean": 0.1
+  },
+  {
+   "name": "capture by hand",
+   "ok": true,
+   "t": 299.7,
+   "altsel": 2600,
+   "altref": "2600"
+  },
+  {
+   "name": "alt hold by hand",
+   "ok": true,
+   "t": 330.0,
+   "worst_ft": 36.7,
+   "held_s": 30.0
+  },
+  {
+   "name": "ap into the fd's modes",
+   "ok": true,
+   "t": 333.8,
+   "mode": [
+    "True",
+    "HDG",
+    "ALT",
+    "",
+    "False",
+    ""
+   ],
+   "altref": "2600"
+  },
+  {
+   "name": "hdg coupled",
+   "ok": true,
+   "t": 345.8,
+   "bug": 37,
+   "head": 34.14
+  },
+  {
+   "name": "disc: fd stays on",
+   "ok": true,
+   "t": 356.0,
+   "mode": [
+    "False",
+    "HDG",
+    "ALT",
+    "",
+    "False",
+    ""
+   ]
+  },
+  {
+   "name": "hdg by hand after disc",
+   "ok": true,
+   "t": 378.7,
+   "bug": 352,
+   "head": 354.53
+  },
+  {
+   "name": "bars, after disc",
+   "ok": true,
+   "t": 388.8,
+   "roll_worst": 0.4,
+   "roll_mean": 0.1,
+   "pitch_worst": 0.4,
+   "pitch_mean": 0.2
+  },
+  {
+   "name": "fd off",
+   "ok": true,
+   "t": 391.0,
+   "mode": [
+    "False",
+    "",
+    "",
+    "",
+    "False",
+    ""
+   ]
+  }
+ ],
+ "mistracks": [],
+ "captures": [
+  "capture at 2600 ft: overshoot 0 ft"
+ ]
+}

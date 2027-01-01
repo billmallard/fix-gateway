@@ -16,7 +16,7 @@ Backlog item ARCHG1 (AER-6350). Policy: ORG-018 (maos-workspace).
 | `src/fixgw/database/writers.yaml` | One line per key that some module writes or reads: its units, the datum of an altitude or position key, its writers by kind, and its selector if it has one. For the source keys, each writer also declares its datum, quality and failure mode (below). Each fix-gateway reader declares what it needs and does without the key (PROV1, below). It is a design record: the gateway never loads it, and `database/*.yaml` is still the runtime truth for a key. |
 | `tests/arch/key_writers_baseline.yaml` | The keys allowed more than one live writer today, each with its writers. It can only shrink. |
 | `tests/arch/datum_baseline.yaml` | The keys whose writers declare more than one datum today, each writer with its datum. It can only shrink. |
-| `tests/arch/concept_names.yaml` | The files allowed to define a class named `Waypoint`, `Point`, `Position`, `Leg`, `Plan` or `Route`, or a name ending with one (`ApproachLeg`), which it lists by its own name. |
+| `tests/arch/concept_names.yaml` | The files allowed to define a class named `Waypoint`, `Point`, `Position`, `Leg`, `Plan` or `Route`, or a name ending with one (`ApproachLeg`), which it lists by its own name, and of any class whose fields hold an ident and `lat`/`lon` (CONCEPT2). |
 
 `tools/check_key_writers.py` scans the tree and checks it against all of them.
 CI runs it inside the pytest step (`tests/arch/test_key_writers.py`). A failure
@@ -53,15 +53,24 @@ The scan is static. It imports nothing from `plugins/` and finds a write when:
 - demo streams the rows the `fixgw.sim` generator builds, so a key a row is
   given in `sim/generator.py` or `sim/fplroute.py` (`row["FPLCMD"] = c`, a
   `(key, value)` pair on a `writes` list) is a demo write, except the `REF*`
-  keys. `ROW_STREAMS` in the scanner names those files.
+  keys. `ROW_STREAMS` in the scanner names those files;
+- a module takes a traffic source slot (`fixgw.plugins.stratux.traffic.open_slot`
+  or `.claim`), so it writes every key of both slots
+  (`config/database/traffic_slots.yaml`, TFCNET4; its config names the slot)
+  through `TrafficWriter`, at the call's line. The slot keys are built
+  (prefix + `"%d" % n`) and the counters go through `self._block(...)`, so the
+  writes themselves are not seen (TFCREG1);
+- a compute `group` row named with a database variable (`TFCkTGT`) writes each
+  key it expands to, as compute expands it (TFCNET4).
 
 A key written under a computed name (`db_write(self.key, v)`) is not seen. Write
 the key as a literal, a module constant or one of the tables above, so the
 record can name it. Unseen today, among others: `rais` (keys from the RAIS server's own
 configuration), the config-named keys of `rpi_bmp085`, `rpi_button`,
-`rpi_mcp3008` and `rpi_rotary_encoder`, and `knobster`, `megasquirt`, `mgl`,
+`rpi_mcp3008` and `rpi_rotary_encoder`, the profile-named keys of `hidmap`, and
+`knobster`, `megasquirt`, `mgl`,
 `rtl_433` and the keys a `tessera` page file pulses or sets (its autopilot
-requests, `APCMD` and `APCMDSEQ`, are declared at the write).
+requests, `APCMD`, are declared at the write).
 
 Files under `tools/`, `examples/` and the tests are not writers: they write to a
 bench, not to an aircraft.
@@ -80,7 +89,7 @@ Two shapes reach a key without naming it at the write (OUT1, AER-6521):
 Three more were unseen until BRF37 (fix-gateway#454):
 
 - a name bound to a write or a wrapper (`w = self.parent.db_write`, then
-  `w("APENG", e)`, as the mavlink autopilot adapter writes);
+  `w("APENG", e)`, as the guidance computer writes);
 - a dict from a literal word to a key name, bound anywhere in the module
   (`self.keys = {"supp": f"NAV{n}SUPP"}`, sdr_vor). `self.keys["supp"]`
   resolves as the f-string would, at a write, at `get_item(...)`, and through a
@@ -212,14 +221,14 @@ and per key, for an exchange between modules:
 
 | Column | What it says |
 |---|---|
-| `handoff` | `echo_rule` on a pilot setting (roadmap 9.1(b)); or `staging: <SEQ key>`, the key the block's writer writes last, so a reader acts when it changes (`FPLSEQ`, `FPLIMPSEQ`, `APCMDSEQ`) |
+| `handoff` | `echo_rule` on a pilot setting (roadmap 9.1(b)); or `staging: <SEQ key>`, the key the block's writer writes last, so a reader acts when it changes (`FPLSEQ`, `FPLIMPSEQ`) |
 
 ```yaml
 GPS_ACCURACY_VERTICAL: {..., readers: {gdl90_out: 'requires: the geo altitude''s VFOM; ...'}, on_invalid: {gdl90_out: 'not_available, substitute: VFOM 0x7FFF, ...'}, substitute: {gdl90_out: 'assumed_accuracy_ft: only while no source has ever written the key; ...'}}
 ```
 
 The readers declared so far are gdl90_out, fpl_exchange, flightplan, compute (a
-function's `inputs`), xplane (`send:`, `dataref_writes:` and its autopilot
+function's `inputs`, and the keys of wind_triangle's `gate`), xplane (`send:`, `dataref_writes:` and its autopilot
 adapter), canfix (`outputs`), tessera (`show:`, and the state keys its autopilot mode keys light from) and mavlink. pyEfis is not
 declared here: ARCHG2 checks pyEfis from its side.
 
@@ -233,9 +242,9 @@ that hands a parameter on to one, at any depth. gdl90_out reads through
 `get_item(key)`. A name bound to such a function (`v = self.r.valid`) is one
 too. A class that subclasses a fix-gateway class imported by name
 (`from fixgw.autopilot import Adapter`) takes the base class's reads and read
-wrappers: the autopilot adapters read `APCMD` and `APCMDSEQ` in
-`fixgw/autopilot.py`, and those reads are xplane's and mavlink's. Shipped YAML reads are listed in `READ_YAML` in the scanner: compute's
-`inputs`, a canfix map's `outputs`, X-Plane's `send` and `dataref_writes`, the
+wrappers: the autopilot adapters read `APCMD` in
+`fixgw/autopilot.py`, and those reads are xplane's and guidance's. Shipped YAML reads are listed in `READ_YAML` in the scanner: compute's
+`inputs`, magvar's `altitude` and the keys of wind_triangle's `gate` (WIND2), a canfix map's `outputs`, X-Plane's `send` and `dataref_writes`, the
 tessera page's `show`, and gdl90_out's `geo_altitude_key`.
 
 - **A declared reader with no read in its code fails.**
@@ -329,20 +338,55 @@ key to it is Bill's ruling, so a `kind: setting` on any other key fails.
 
 - **A command channel may have the writers granted to it** (9.1(c), AER-7036).
   A command key carries events, not a value, and `seq` arbitrates its writers,
-  so no `select` applies. The channels are `APCMD`, `APCMDSEQ` and `FPLCMD`,
+  so no `select` applies. The channels include `APCMD` and `FPLCMD`,
   marked `kind: command` in the register. `COMMAND_KEYS` in the tool names each
-  one's granted writers: the panel on all three, and the Tessera head on `APCMD`
-  and `APCMDSEQ` (Elon, AER-7033). A marked channel whose writers are all
+  one's granted writers: the panel on both, and the Tessera head on `APCMD`
+  (Elon, AER-7033). A marked channel whose writers are all
   granted is not on the baseline. A writer outside the grant fails, because 9.1's
   `FPLCMD` block says a third writer needs its own ruling. An unmarked channel is
   counted as any other key.
 
-The class holds per writer for `APCMD`, not across writers. The verb and its
-seq are two keys, and the X-Plane source reads `APCMD` when `APCMDSEQ` moves
-(`plugins/xplane/autopilot.py`, `_on_seq`). Two heads that interleave can make
-it act on one head's verb twice and drop the other's. `FPLCMD` does not have
-this gap, because its seq is inside the string. Roadmap 9.1's AFC request
-channel block records the residual.
+- **A claimed key has one granted source at a time.** One source holds it
+  for the process, and every other leaves it alone with a log line naming the
+  holder, so the grant counts as one writer. The autopilot state keys
+  (`fixgw.autopilot.claim`) are granted to `CLAIMED_WRITERS`, the guidance
+  computer. A key marked `kind: claimed` outside them fails, a writer outside
+  the grant fails, and a further claimed block is a ruling for Elon.
+
+- **A slot key has one granted source per slot, by configuration.** Each
+  source's config names its slot, and the first to open it holds it for the
+  process. The position slots (`GPS1LAT` and the rest; `fixgw.position.claim_slot`)
+  are granted to `SLOT_WRITERS`. The traffic source slots (`TFS1_*`, `TFS2_*`;
+  `fixgw.plugins.stratux.traffic.open_slot`, TFCNET4) are granted to
+  `TRAFFIC_WRITERS`, `stratux` and `tfcnet`, with `demo` the sim writer: Elon's
+  ruling for the TFC block (TFCREG1, AER-8760, 2026-12-23), carried to the
+  slots when compute's traffic select became the TFC block's one writer. A
+  writer outside a grant is a ruling.
+
+The class holds across writers for `APCMD` since AFC9 (AER-8335). Before it,
+the verb and its seq were two keys, `APCMD` and `APCMDSEQ`, and two heads that
+interleaved could make a source act on one head's verb twice and drop the
+other's. Now each request is one `"<seq> VERB"` line, as `FPLCMD`'s is, and a
+source acts on each write once (`doc/autopilot_keys.md`, "Requests").
+
+### Quality flags at a handoff (WOLD1)
+
+The database follows the same writer the register does. When a different
+writer writes a key's value, the `old`, `bad`, `fail` and `secfail` flags
+another value writer set are cleared, and the write applies its own
+(Architecture's ruling, fix-gateway#592; roadmap 9.1, MAOS-DESIGN#59;
+`doc/database.rst`, "Old"). A writer standing aside therefore leaves no flag
+behind, and the writer taking over need not clear it. Before WOLD1 the
+magnetic model had to clear MAGVAR's flags by hand when X-Plane took it (MAGV1).
+
+The same writer keeps its flags across its own bare writes (AER-4450). A
+flag from a writer that never writes the value (`fixgwc flag`, Net-FIX `@f`)
+holds. A write from outside any plugin neither clears a flag nor takes one over.
+
+This is not arbitration. On a key on the baseline, each value carries its own
+writer's flags, so one failed source's `fail` alternates with the other's clean
+writes. It does not stand over them. The remedy is still one writer through a
+`select`.
 
 ## The checks, and what to do when one fails
 
@@ -457,6 +501,18 @@ The same rule, by suffix (CONCEPT1): a `StagedPoint` with a `Point`'s fields is
 an eighth shape of a waypoint under another name. Use the existing shape, or
 name it for what it is. Listing the name in `tests/arch/concept_names.yaml`
 (`StagedPoint: [the file]`) is the same architecture change for review.
+
+**`class PathFix: defined in src/...; its fields hold an ident and lat/lon, so it is a waypoint shape, and concept_names.yaml does not list PathFix`.**
+The same rule, by fields (CONCEPT2): a class (or namedtuple, TypedDict or
+`make_dataclass`) whose annotated fields include `id`, `ident`, `fix_id` or
+`icao` and both `lat` and `lon` is a shape of a waypoint, whatever its name.
+Use an existing shape. Listing the name in `tests/arch/concept_names.yaml` is
+the same architecture change for review; a shape that is not a waypoint (a
+traffic target, a sim reference fix) goes under `exempt:` instead, where its
+name is not guarded.
+
+**`class Fix: concept_names.yaml exempts it in ..., which no longer defines it as a waypoint shape`.**
+Remove the file from the `exempt:` entry.
 
 ## Regenerating
 

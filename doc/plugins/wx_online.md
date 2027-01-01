@@ -40,7 +40,7 @@ off.
 | `metar_s`, `pirep_s`, `advisory_s` | `300` | seconds between fetches |
 | `taf_s` | `600` | seconds between fetches |
 | `radar_s` | `300` | seconds between checks for a new image |
-| `timeout_s` | `10` | seconds a request may wait on the network |
+| `timeout_s` | `10` | seconds a request may wait on the network, for each address of the host it connects to |
 
 A period below its feed's update rate is raised to it, with a warning: 60 s
 for the text feeds, 300 s for radar.
@@ -92,9 +92,43 @@ above.
   the image only when the JSON names a new one (about 4 MB, every 5 minutes).
 - Text fetches send `If-None-Match` and `If-Modified-Since`. A `304` counts as
   a fetch, and the products held are received again.
-- A failed fetch is not retried until the feed's next period.
+- A failed fetch is tried again soon, but only inside its period (WXNET3).
+  The tries after a failure wait 15, 30 and 60 s, each only if it starts
+  before the period that the failed cycle began has ended. The next try is
+  then that period's end, the normal schedule, and the same ladder runs again
+  if it fails. With the shipped 300 s periods, a feed makes at most four
+  requests a period while the server is down. A feed that has not succeeded
+  since the gateway started retries the same way.
+- After a success, the next fetch is a full period later, even when the success
+  came on a retry. So no feed runs faster than its floor.
 - Every request sends the user agent `fix-gateway-wx_online`: the software,
   nothing about the installation.
+
+### Why a retry, and what the log says
+
+On the bench, the radar host intermittently ignored a new connection while
+the network was sound: seven SYNs in 7 s with no answer, and the next fetch
+answered in 15 ms. Before the retry, one such connection cost a whole radar
+cycle, and two in a row raised the display's NO NET WX banner.
+
+The log at the shipped `WARNING` level has one line when a feed starts
+failing and one when it comes back:
+
+```
+radar: fetch failed (timed out (tried 192.0.2.10: timed out; 2001:db8::10: [Errno 101] Network is unreachable)); retrying in 15 s, keeping what is held until it ages out
+radar: fetching again after 1 failed try, 315 s since the last success
+radar: fetching after 2 failed tries since the start
+```
+
+A connect failure leads with the error of an address that has a route, and
+then lists every address tried with its error. In the first line the server
+did not answer on IPv4 within `timeout_s`, and the host has no IPv6 route.
+That is a timeout, not a network that is down. Python's own connect reports
+only the last address's error, so before WXNET3 this line read "Network is
+unreachable". A lead of "Network is unreachable" now means no address had a
+route. The recovery line counts the failed tries since the last success and
+gives the time since that success, the gap in the feed. The status line of
+each feed adds a count of `retries`.
 
 ## The radar picture
 

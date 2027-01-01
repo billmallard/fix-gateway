@@ -1,0 +1,42 @@
+{
+ "id": "37b3f958f078",
+ "requester": "AVIONICS",
+ "issue": "AER-8478",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\14b11205-glide3-smx.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 2880.0,
+ "state": "finished",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49036",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "phase": "flying",
+ "submitted": "2026-12-20T10:32:34+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261220T103239Z-glide3-smx",
+ "result": {
+  "profile": "glide3-smx",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-8478",
+  "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261220T103239Z-glide3-smx",
+  "controller": {
+   "kind": "external",
+   "data_out": "10.110.10.241:49036",
+   "hold_s": 600.0,
+   "data_out_slot": 42,
+   "data_rate_hz": 50
+  },
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": null,
+  "events": {},
+  "sequence": [],
+  "outcome": "aborted",
+  "reason": "below 500 ft MSL (489)",
+  "duration_s": 466.3
+ },
+ "blocked": null,
+ "started": "2026-12-20T10:32:39+00:00"
+}

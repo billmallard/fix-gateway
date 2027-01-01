@@ -1,0 +1,14 @@
+# AER-8407 (XPDR1): V27 from 3 nm before HENER at 7,000 ft, the NAVR1 slice.
+# The driver only engages the autopilot; the hook (xpdr1.py) sets X-Plane's
+# transponder code, each mode, IDENT, VFR, a special code, a refused code,
+# the flight ID and a transponder failure through a private gateway running
+# the xpdr adapter, about 3 minutes once X-Plane reports, and puts the
+# transponder back as it found it. X-Plane tier only: submitted inline.
+name: xpdr1-v27-transponder
+departure: KSBA
+destination: KSMX
+start: {fix: HENER, before_nm: 3.0, alt_ft: 7000}
+route:
+  - waypoint: GVO
+  - airway: {id: V27, exit: AVOLS}
+end: {after_fix: DOYLE, max_s: 900}

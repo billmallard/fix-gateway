@@ -20,6 +20,7 @@ import yaml
 
 import fixgw.plugin as plugin_base
 import fixgw.plugins.fgfs as fgfs
+from fixgw import position
 from tests.waiting import wait_until
 
 CONFIG_DIR = os.path.join("src", "fixgw", "config", "connections")
@@ -214,7 +215,12 @@ def xplane_written_keys():
 # "obs", "dto"; src/Instrumentation/gps.cxx) and has no suspended state, and
 # the generic protocol sends numbers. A constant would claim "normal" while
 # FlightGear is in OBS, so the key is left unwritten instead.
-NOT_FROM_FLIGHTGEAR = {"EXTSEQ"}
+# CHT12-16, EGT12-16 and FUELP1 (XPENG1): JSBSim's piston engine models one
+# cylinder head and one exhaust per engine (cht-degF, egt-degF) and has no
+# fuel pressure (FGPiston.cpp, the properties it ties in bind()). Copying
+# cylinder 1 into the others would show a spread of zero that no engine has.
+NOT_FROM_FLIGHTGEAR = {"EXTSEQ", "FUELP1"} \
+    | {f"CHT1{n}" for n in range(2, 7)} | {f"EGT1{n}" for n in range(2, 7)}
 
 
 def test_shipped_xml_writes_every_key_the_xplane_plugin_writes():
@@ -295,7 +301,7 @@ def test_shipped_xml_emulated_sentence_round_trips(database):
 
     assert value(database, "IAS") == pytest.approx(98.4)
     assert value(database, "TAS") == pytest.approx(104.2)
-    assert value(database, "GS") == pytest.approx(91.0)
+    assert value(database, "GPS1GS") == pytest.approx(91.0)
     assert value(database, "VS") == pytest.approx(-510.0)
     assert value(database, "PITCH") == pytest.approx(-2.5)
     assert value(database, "ROLL") == pytest.approx(15.25)
@@ -306,13 +312,13 @@ def test_shipped_xml_emulated_sentence_round_trips(database):
     assert value(database, "ROT") == pytest.approx(3.0)
     assert value(database, "ALAT") == pytest.approx(0.1, abs=1e-3)
     assert value(database, "AOA") == pytest.approx(4.5)
-    assert value(database, "TRACK") == pytest.approx(0.0)
+    assert value(database, "GPS1TRACK") == pytest.approx(0.0)
     assert value(database, "VPATH") == pytest.approx(-3.0)
-    assert value(database, "LAT") == pytest.approx(37.5135)
-    assert value(database, "LONG") == pytest.approx(-122.2493)
+    assert value(database, "GPS1LAT") == pytest.approx(37.5135)
+    assert value(database, "GPS1LONG") == pytest.approx(-122.2493)
     # ALT is the altimeter's indicated altitude, TALT the MSL height (PROV2).
     assert value(database, "ALT") == pytest.approx(2440.0)
-    assert value(database, "TALT") == pytest.approx(2500.0)
+    assert value(database, "GPS1TALT") == pytest.approx(2500.0)
     assert value(database, "AGL") == pytest.approx(2480.0)
     assert value(database, "HEADBUG") == pytest.approx(270.0)
     assert value(database, "EXTCRS") == pytest.approx(300.0)
@@ -497,3 +503,69 @@ def test_shipped_connection_config_is_receive_only_and_loads_the_shipped_xml():
     assert cfg["module"] == "fixgw.plugins.fgfs"
     assert cfg.get("send", False) is False
     assert cfg["xml_file"] == "fix_fgfs.xml"
+
+
+def test_tank_contents_reach_fuelq_as_usable_fuel(database, tmp_path):
+    # level-gal_us is contents; FUELQn reads usable fuel (FUELT2).
+    import json
+    tanks = [{"id": "a", "label": "L", "role": "main", "slot": 1, "feeds": [],
+              "capacity": 42.0, "unusable": 3.0}]
+    p = tmp_path / "aircraft_profile.json"
+    p.write_text(json.dumps({"meta": {"fuel": {"schema": 2, "tanks": tanks}}}))
+    t = make_thread(database, {"tank_unusable": str(p)})
+    for contents, want1 in ((42.0, 39.0), (3.0, 0.0)):
+        t.save_sentence(fg_sentence({"/consumables/fuel/tank[0]/level-gal_us": contents,
+                                     "/consumables/fuel/tank[1]/level-gal_us": contents}).strip())
+        assert value(database, "FUELQ1") == pytest.approx(want1)
+        assert value(database, "FUELQ2") == pytest.approx(contents)   # no profile tank 2
+
+
+def test_the_shipped_fgfs_config_takes_unusable_from_the_delivered_profile():
+    with open(os.path.join(CONFIG_DIR, "flight_gear_simulator.yaml")) as f:
+        cfg = yaml.safe_load(f)["fgfs"]
+    assert cfg["tank_unusable"] == "~/makerplane/pyefis/config/aircraft_profile.json"
+
+
+# ---------------------------------------------------------------------------
+# Position slots (SRC5a)
+# ---------------------------------------------------------------------------
+
+def test_shipped_xml_writes_position_slot_1_and_no_canonical_group_key():
+    out, _ = fgfs.parse_protocol_file(SHIPPED_XML)
+    keys = set(out.keys)
+    assert {"GPS1LAT", "GPS1LONG", "GPS1TALT", "GPS1GS", "GPS1TRACK"} <= keys
+    assert not keys & set(position.GROUP)
+
+
+def test_an_old_protocol_file_naming_lat_writes_slot_1(database, fake_server, tmp_path):
+    root = tmp_path / "fg"
+    write_protocol(root / "Protocol" / "fix_fgfs.xml", """
+      <output>
+        <chunk><name>LAT: Latitude</name></chunk>
+        <chunk><name>ROLL</name></chunk>
+      </output>""")
+    p = make_plugin({"fg_root": str(root)})
+    p.start()
+    try:
+        p.thread.save_sentence("37.5,12.5")
+        assert value(database, "GPS1LAT") == pytest.approx(37.5)
+        assert not database.get_raw_item("LAT").written
+        assert value(database, "ROLL") == pytest.approx(12.5)
+    finally:
+        p.shutdown()
+
+
+def test_a_slot_another_source_holds_is_not_written(database, fake_server):
+    assert position.claim_slot(1, "gpsd", object()) is None
+    p = make_plugin()
+    p.start()
+    try:
+        t = p.thread
+        t.save_sentence(fg_sentence({"/position/latitude-deg": 37.5,
+                                     "/orientation/pitch-deg": 7.5}).rstrip("\n"))
+        assert t.msg_bad == 0 and t.msg_recv == 1
+        assert not database.get_raw_item("GPS1LAT").written
+        assert value(database, "PITCH") == pytest.approx(7.5)
+        assert p.slots == []
+    finally:
+        p.shutdown()

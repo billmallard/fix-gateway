@@ -30,6 +30,8 @@ jobs:
       # Needed to save data for comment
       pull-requests: write
       contents: write
+      # CERT9b: the hazard-path report reads the previous run's test-results artifact.
+      actions: read
     steps:
     - uses: actions/checkout@v6
       with:
@@ -86,6 +88,16 @@ jobs:
     # TESS6e (AER-7392): tessera/com1.yaml made every Windows checkout of dev fail.
     - name: No tracked path is a Windows reserved device name
       run: python tools/check_windows_names.py
+    # FGC1 (AER-8479): the guidance computer never learns ArduPilot
+    # (doc/flight_guidance.md 3.5).
+    - name: Nothing ArduPilot-specific crosses the inner-loop interface
+      run: python tools/check_guidance_imports.py
+    # ILOOP2 (AER-9184): our own inner loop's C core builds with -std=c99 -Wall
+    # -Wextra -Werror -pedantic and passes its own vectors. A missing compiler fails
+    # here, never skips (doc/own_inner_loop.md section 2); tests/ilbox then flies it
+    # through ctypes, built with the same flags.
+    - name: Build the inner-loop core and run its vectors
+      run: make -C ilcore all check
     - name: Lint with flake8
       run: |
         # stop the build if there are Python syntax errors or undefined names
@@ -144,7 +156,10 @@ jobs:
       uses: actions/checkout@v6
       with:
         repository: billmallard/pyEfis
-        ref: dev
+        # The same tier as this run, as pyEfis does for its fix-gateway checkout
+        # (AER-7042): master reads pyEfis master, qa reads qa, anything else dev.
+        # Reading dev from a master promotion passed codes the flying pyEfis lacks.
+        ref: ${{ contains(fromJSON('["master", "qa"]'), github.base_ref || github.ref_name) && (github.base_ref || github.ref_name) || 'dev' }}
         path: _pyefis
         sparse-checkout: |
           src/pyefis/__init__.py
@@ -154,10 +169,12 @@ jobs:
           src/pyefis/instruments/map/layers/flight_plan.py
           src/pyefis/instruments/hsi/__init__.py
           src/pyefis/instruments/autopilot/__init__.py
+          src/pyefis/instruments/leg_line/wording.py
           tests/flightplan/test_refusal.py
           tests/flightplan/test_engine_enums.py
           tests/instruments/hsi/test_source_enums.py
           tests/instruments/autopilot/test_mode_enums.py
+          docs/safety/fha_avionics_stack.md
         sparse-checkout-cone-mode: false
     - name: Every FPLMSG code and enum value the engine can write has its pyEfis entry
       env:
@@ -172,6 +189,14 @@ jobs:
         _pyefis/tests/flightplan/test_engine_enums.py
         _pyefis/tests/instruments/hsi/test_source_enums.py
         _pyefis/tests/instruments/autopilot/test_mode_enums.py
+    # CERT9b: doc/safety/hazard_paths.yaml cites rows of pyEfis's hazard assessment.
+    # Every cited row must be one, and every gateway row (GW-n) must be placed. The
+    # main pytest step skips the module (no checkout); no --cov here, so the suite's
+    # coverage data, which the hazard-path report reads, is left as it was.
+    - name: Every hazard row the gateway's hazard-path list cites is in pyEfis's assessment
+      env:
+        FIXGW_PYEFIS_FHA: ${{ github.workspace }}/_pyefis/docs/safety/fha_avionics_stack.md
+      run: pytest -p no:cacheprovider -o addopts="-ra" tests/test_hazard_paths_fha.py
     # MAGVAR2b (AER-7919): the magmodel pack, mp-magmodel/1, is written by
     # makerplane-data's builder (packtools/magmodel.py) and read by fixgw.magmodel.
     # This builds it with makerplane-data's own code, from the NCEI zip that repo
@@ -181,7 +206,8 @@ jobs:
       uses: actions/checkout@v6
       with:
         repository: billmallard/makerplane-data
-        ref: dev
+        # The same tier as this run (AER-7042, as above); that repo's top tier is main.
+        ref: ${{ (github.base_ref || github.ref_name) == 'master' && 'main' || (github.base_ref || github.ref_name) == 'qa' && 'qa' || 'dev' }}
         path: _makerplane_data
         sparse-checkout: |
           packtools/__init__.py
@@ -200,10 +226,40 @@ jobs:
         REF: ${{ github.head_ref || github.ref_name }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: |
+        # CERT9b: --docs reads the requirement IDs doc/pfd_path_requirements.md defines.
         python tools/verification_report.py collect --junit reports/junit.xml --tests tests \
-          --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --ref "$REF" \
+          --docs doc --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --ref "$REF" \
           --run-url "$RUN_URL" --out reports/verification.json
         python tools/verification_report.py summary reports/verification.json >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Hazard-path coverage from requirement-tagged tests (a report, not a gate)
+      # CERT9b, as pyEfis's CERT9 step: statement and branch coverage on the modules
+      # doc/safety/hazard_paths.yaml lists, from the tests that cite a requirement ID,
+      # read from this run's per-test coverage contexts. continue-on-error: it gates
+      # nothing (the project owner's decision of 2026-12-24). CIFAST: only where the
+      # run collects coverage (a promotion push and the nightly dispatch on dev), never
+      # on a PR. It names what changed since the last report from the same branch, read
+      # from the newest earlier non-PR run that kept one; with none found it says so.
+      if: always() && steps.pytest.outcome != 'skipped' && steps.tier.outputs.cov == 'true'
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REF: ${{ github.ref_name }}
+      run: |
+        prev=""
+        for id in $(gh run list -R "$GITHUB_REPOSITORY" -w ci.yml -b "$REF" --status completed -L 15 \
+            --json databaseId,event -q ".[] | select(.event != \"pull_request\" and .databaseId != $GITHUB_RUN_ID) | .databaseId"); do
+          rm -rf reports/previous
+          if gh run download "$id" -R "$GITHUB_REPOSITORY" -n test-results -D reports/previous 2>/dev/null \
+              && [ -f reports/previous/hazard_coverage.json ]; then
+            prev="--previous reports/previous/hazard_coverage.json"; break
+          fi
+        done
+        rm -rf reports/previous
+        [ -n "$prev" ] || echo "::notice::no earlier hazard-path report on $REF to compare with"
+        python tools/hazard_coverage.py report --paths doc/safety/hazard_paths.yaml \
+          --coverage .coverage --record reports/verification.json --out reports/hazard_coverage.json $prev
+        python tools/hazard_coverage.py summary reports/hazard_coverage.json >> "$GITHUB_STEP_SUMMARY"
 
     # TV15: pyEfis's evidence page renders dev's record and fails on first person or a
     # board id anywhere on it (its `check-text`). Same rule, here where the text is
@@ -229,6 +285,7 @@ jobs:
         path: |
           reports/junit.xml
           reports/verification.json
+          reports/hazard_coverage.json
           reports/tested-env.txt
         retention-days: 90
 
@@ -353,8 +410,14 @@ jobs:
         short=${GITHUB_SHA::7}
         assets="records/verification.json records/junit.xml requirements-flown.lock.txt sbom.cdx.json"
         python tools/flown_baseline.py safety --repos "$GITHUB_REPOSITORY" "$OTHER_REPO" > safety.md
+        # AER-8251: CERT7's "flown baseline" means the configuration meant to be
+        # flown, not one that has flown, and a public reader takes the release page
+        # literally. The title says "Baseline" and the body opens with the flight
+        # status. Change both when a baseline is first installed in an aircraft.
         {
-          echo "Promotion of \`qa\` to \`master\` at $GITHUB_SHA ([CI run]($RUN_URL)), the flown baseline \`$TAG\`."
+          echo "Not yet flown in an aircraft; tested on the bench and in X-Plane."
+          echo
+          echo "Promotion of \`qa\` to \`master\` at $GITHUB_SHA ([CI run]($RUN_URL)), the baseline \`$TAG\`."
           echo
           cat pair.txt
           echo
@@ -387,7 +450,7 @@ jobs:
         flags=""
         [ "$BUILD_RESULT" = "success" ] || flags="--prerelease"
         gh release create "$TAG" --verify-tag $flags \
-          --title "Flown baseline $TAG ($short)" --notes-file notes.md $assets
+          --title "Baseline $TAG ($short)" --notes-file notes.md $assets
 
   # SYN3: every committed scenario profile (src/fixgw/sim/profiles/) flown
   # headless through the navigation engine, its checks: evaluated against the
@@ -426,6 +489,84 @@ jobs:
         name: sim-results
         path: reports/sim_flights.json
         retention-days: 90
+
+  # FGCCI (fix-gateway#620): one scripted ILCMD sequence (engage, roll to a bank
+  # and back, a climb rate and back, release) flown through FGC1's inner-loop
+  # interface on the stand-in and then on ArduPlane SITL's own plane model,
+  # headless, behind the real MAVLink plugin (doc/flight_guidance.md 3.5). The
+  # official SITL build is fetched and checked against tests/sitl/pins.json,
+  # never vendored (section 10). Every run, PR or not: it takes a few minutes
+  # beside a build job that takes far longer. tests/sitl/README.md runs it by hand.
+  # FGCCI2 (fix-gateway#629): the guidance computer's own APCMD sequence (AP,
+  # two HDG turns, VS to ALTSEL with the capture, ALT, LVL from a bank, DISC) on
+  # the same harness, as a second leg of the matrix. THR0a (fix-gateway#654):
+  # the inner-loop leg's descent after a level hold is a known failure on SITL
+  # (ArduPlane's TECS windup pitch-only), reported and not failing the job;
+  # tests/sitl/run.py KNOWN_FAILURES.
+  # FGCMON (fix-gateway#621): the guidance computer's monitors, each tripped by
+  # a fault planted on the EFIS's side, with the inner loop's release on AP
+  # LIMIT, as a third leg.
+  # FGCSPD (fix-gateway#623): the speed protection, two under-speed recoveries
+  # at the pilot's power (VS at too little power, ALT hold at idle), as a fourth.
+  # ILMON2 (fix-gateway#821): the inner-loop conformance suite, so the MAVLink
+  # role behind its link passes on what it declares on ILMON as the
+  # gateway-hosted providers do in the build job (doc/inner_loop_conformance.md),
+  # as a fifth; its report is report.md in the artifact.
+  sitl-inner-loop:
+    name: ${{ matrix.title }} on ArduPlane SITL
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - sequence: inner_loop
+          title: Inner loop
+          artifact: sitl-inner-loop
+        - sequence: guidance
+          title: Guidance modes
+          artifact: sitl-guidance
+        - sequence: monitor
+          title: Monitors
+          artifact: sitl-monitor
+        - sequence: speed
+          title: Speed protection
+          artifact: sitl-speed
+        - sequence: conformance
+          title: Provider conformance
+          artifact: sitl-conformance
+    steps:
+    - uses: actions/checkout@v6
+    - name: Set up Python 3.12
+      uses: actions/setup-python@v6
+      with:
+        python-version: "3.12"
+        cache: 'pip'
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -e .
+    - name: Cache the pinned SITL build
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/fixgw-sitl
+        key: sitl-${{ hashFiles('tests/sitl/pins.json') }}
+    - name: The sequence on the stand-in inner loop
+      run: python -m tests.sitl.run --sequence ${{ matrix.sequence }} --inner-loop standin --out reports/sitl --summary "$GITHUB_STEP_SUMMARY"
+    # Even when the stand-in failed: a check that fails on one inner loop and
+    # passes on the other is the finding of section 3.5.
+    - name: The sequence on ArduPlane SITL
+      if: ${{ !cancelled() }}
+      run: python -m tests.sitl.run --sequence ${{ matrix.sequence }} --inner-loop sitl --out reports/sitl --summary "$GITHUB_STEP_SUMMARY"
+    - name: Keep the SITL run
+      if: always()
+      uses: actions/upload-artifact@v6
+      with:
+        name: ${{ matrix.artifact }}
+        path: reports/sitl/
+        retention-days: 30
 
   windows-checkout:
     # TESS6e (AER-7392): the tree must check out on Windows. The build job's name

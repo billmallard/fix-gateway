@@ -1,0 +1,25 @@
+name: fplx5-follow-en1
+description: >
+  AER-8026 (FPLX5, fix-gateway#555): KSBA RZS GVO V27 AVOLS KSMX, SR22 G1000,
+  from 5.5 nm before RZS. A private gateway on the Beelink runs the FPLX5
+  branch with GPSSRC 1; xf5f.py relays its crossfill to xplane-fpl-bridge and,
+  toward GVO, makes a pilot's Activate Leg and Direct-To on the G1000 through
+  the plugin. Nothing on the bench gateway changes.
+
+departure: KSBA
+destination: KSMX
+
+cifp:
+  cycle: "2611"
+  file: cifp/FAACIFP18-2611-V27-GVO-AVOLS
+
+aircraft: {tas_kt: 110}
+
+start: {fix: RZS, before_nm: 5.5, alt_ft: 7000, heading: on_course}
+
+route:
+  - waypoint: RZS
+  - waypoint: GVO
+  - airway: {id: V27, exit: AVOLS}
+
+end: {after_fix: DEANO, max_s: 1500}

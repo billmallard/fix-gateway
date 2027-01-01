@@ -2,7 +2,7 @@
 #
 # Demo ADS-B traffic through the real GDL90 path (DEMO7, AER-5462).
 #
-# The demo does not write the TFC block.  It encodes a few targets as GDL90
+# The demo does not write its traffic slot directly.  It encodes a few targets as GDL90
 # Heartbeat (0x00) and Traffic Report (0x14) frames, once a second, and hands
 # each datagram to the stratux plugin's own decoder (gdl90.decode_datagram)
 # and TrafficWriter: the code a Stratux on the wire drives, unchanged.  So
@@ -144,7 +144,7 @@ def encode_heartbeat(utc_s):
 # (database._writer) credits the innermost fixgw.plugins module on the stack,
 # which for a call made in TrafficWriter is stratux.  Making the set, and the
 # flag assignments, from this module puts the demo innermost, so the registry
-# names demo as the TFC block's writer, as it is (brief section 5).
+# names demo as its traffic slot's writer, as it is (brief section 5).
 class _DemoItem(object):
     __slots__ = ("_item",)
 
@@ -162,14 +162,14 @@ class _DemoItem(object):
 
 
 class DemoTraffic(object):
-    def __init__(self, get_item, log, clock=None, wall=None, targets=TARGETS):
+    def __init__(self, get_item, log, clock=None, wall=None, targets=TARGETS, slot=None):
         self.log = log
         self.clock = clock or time.monotonic
         self.wall = wall or time.time
         self.targets = targets
         self._get = get_item
         self.writer = TrafficWriter(
-            lambda key: _DemoItem(get_item(key)), log, clock=self.clock
+            lambda key: _DemoItem(get_item(key)), log, clock=self.clock, slot=slot
         )
         self.center = None  # (lat, lon, alt_ft)
         self.t0 = None

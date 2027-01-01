@@ -25,6 +25,7 @@ import can
 import canfix
 
 from . import mapping
+from . import xpdr
 import fixgw.quorum as quorum
 from fixgw.plugins.data_recorder import frames
 
@@ -117,6 +118,12 @@ class MainThread(threading.Thread):
                             # We ignore our own messages
                             self.parent.recvignorecount += 1
                         continue
+                    # A transponder on CAN reports on 1236-1239, which no
+                    # map row can carry (XPDR6)
+                    if msg.arbitration_id in xpdr.REPORTS and self.parent.xpdr.receive(
+                        msg
+                    ):
+                        continue
                     if self.interesting[msg.arbitration_id]:
                         try:
                             cfobj = canfix.parseMessage(msg)
@@ -158,6 +165,14 @@ class Plugin(plugin.PluginBase):
         self.node = int(config["node"])
         mapfilename = config["mapfile"].format(CONFIG=config["CONFIGPATH"])
         self.mapping = mapping.Mapping(mapfilename, self.log)
+        # Which installation the transponder bridge serves (XPDR6): none,
+        # not_on_can or on_can; see xpdr.py
+        self.xpdr = xpdr.Bridge(
+            self,
+            self.node,
+            config.get("transponder", "none"),
+            config.get("transponder_head", 1),
+        )
         self.thread = MainThread(self, config)
         self.recvcount = 0
         self.recvignorecount = 0
@@ -196,9 +211,11 @@ class Plugin(plugin.PluginBase):
                     self.bus, quorum.vote_key, self.node
                 ),
             )
+        self.xpdr.start(self.bus)
         self.thread.start()
 
     def stop(self):
+        self.xpdr.stop()
         self.thread.stop()
         if self.thread.is_alive():
             try:

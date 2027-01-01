@@ -1,0 +1,7 @@
+2026-12-16T05:55:10Z start: gateway pid 789473 fix-gateway 187470e215bba5371f25cf175f13dba4c0a68810; drive pid 789482
+2026-12-16T05:56:38Z stop: drive stopped by itself
+2026-12-16T05:56:38Z stop: gateway stopped by itself
+2026-12-16T05:56:38Z drive: 2026-12-16T05:56:02Z 0-live PASS X-Plane's autopilot engaged on the private bus
+2026-12-16T05:56:38Z drive: 2026-12-16T05:56:12Z A-head PASS APCMD DISC while engaged: APDISC True, APDISCSRC PILOT
+2026-12-16T05:56:38Z drive: 2026-12-16T05:56:22Z A-head FAIL cleared itself with no request
+2026-12-16T05:56:38Z drive: 2026-12-16T05:56:32Z A-reengage FAIL re-engaged with APCMD AP

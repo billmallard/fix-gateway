@@ -1,0 +1,28 @@
+2026-12-22 11:11:38,991 database INFO Initializing Database
+2026-12-22 11:11:39,379 fixgw.xplane INFO Initializing
+2026-12-22 11:11:39,379 fixgw.xplane INFO xplane: listening udp:49034, dest 10.110.10.167:49000; recv indices=[], send indices=[]
+2026-12-22 11:11:39,379 fixgw.mavlink INFO Initializing
+2026-12-22 11:11:39,379 fixgw.guidance INFO Initializing
+2026-12-22 11:11:39,380 fixgw.netfix INFO Initializing
+2026-12-22 11:11:39,380 fixgw.xplane INFO Starting
+2026-12-22 11:11:39,380 fixgw.mavlink INFO Starting
+2026-12-22 11:11:39,380 fixgw.guidance INFO Starting
+2026-12-22 11:11:39,380 fixgw.guidance INFO guidance: on; simulators and SITL only until the bench gate of doc/flight_guidance.md section 9.10
+2026-12-22 11:11:39,380 fixgw.netfix INFO Starting
+2026-12-22 11:11:39,383 fixgw.netfix INFO Client connection from 127.0.0.1 port 54978
+2026-12-22 11:12:31,920 fixgw.guidance INFO guidance: FD on
+2026-12-22 11:14:10,638 database WARNING FIX key VSSEL has a second writer: netfix now writes it, guidance already did
+2026-12-22 11:14:55,668 fixgw.guidance INFO guidance: capturing 7900 ft from 7823 ft at +400 fpm
+2026-12-22 11:15:01,583 fixgw.guidance INFO guidance: captured 7900 ft
+2026-12-22 11:15:31,655 fixgw.guidance INFO guidance: capture at 7900 ft: overshoot 0 ft
+2026-12-22 11:16:04,697 fixgw.guidance INFO guidance: AP: engaging into the FD's HDG, ALT
+2026-12-22 11:16:04,760 fixgw.mavlink INFO mavlink: inner loop: engaged (GUIDED)
+2026-12-22 11:16:05,299 fixgw.guidance INFO guidance: AP: engaged
+2026-12-22 11:16:36,582 fixgw.guidance INFO guidance: autopilot disconnect (PILOT) cleared itself
+2026-12-22 11:17:07,474 fixgw.guidance INFO guidance: FD off
+2026-12-22 11:17:09,691 fixgw.xplane WARNING xplane: recv error ([Errno 9] Bad file descriptor)
+2026-12-22 11:17:09,691 fixgw.xplane INFO Stopping
+2026-12-22 11:17:09,720 fixgw.mavlink INFO Stopping
+2026-12-22 11:17:09,721 fixgw.guidance INFO Stopping
+2026-12-22 11:17:09,810 fixgw.netfix INFO Disconnected by 127.0.0.1 port 54978
+2026-12-22 11:17:09,811 fixgw.netfix INFO Stopping

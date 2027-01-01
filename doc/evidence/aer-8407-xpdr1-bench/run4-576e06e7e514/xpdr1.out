@@ -1,0 +1,23 @@
+1797676265.456  start {'xplane': '10.110.10.167:49000', 'gateway': ('127.0.0.1', 3597)}
+1797676307.218 PASS 0 X-Plane answering; the bus reports the sim's transponder {}
+1797676320.047 PASS the driver's phase is flying {}
+1797676320.047  waiting 5 s for the driver to settle {}
+1797676325.049  original transponder {'orig': {'code': 1200, 'mode': 3, 'ident': 0.0, 'light': 0.0, 'fault': 0.0, 'fltid': 'N550CR'}}
+1797676326.13 PASS A CODE 4521 sets the sim's code; XPDRSPECIAL 0 {'sim_s': 0.081, 'bus_s': 0.081, 'request': 'XPDRCMD;1 CODE 4521', 'want': 4521, 'want_special': 0}
+1797676326.211 PASS B MODE STBY {'sim_s': 0.081, 'bus_s': 0.081, 'request': 'XPDRCMD;2 MODE STBY', 'want_sim': 1, 'want_bus': 1}
+1797676330.222 PASS B2 reply lamp in STBY: XPDRREPLY stays dark, whatever X-Plane's light does {'samples': 80, 'sim_lit': 26, 'bus_lit': 0, 'bus_flagged': 0}
+1797676330.343 PASS C MODE ON {'sim_s': 0.121, 'bus_s': 0.121, 'request': 'XPDRCMD;3 MODE ON', 'want_sim': 2, 'want_bus': 2}
+1797676335.848 PASS D MODE GND: the bus shows the mode X-Plane holds {'request': 'XPDRCMD;4 MODE GND', 'sim_took_gnd': False, 'sim_mode_after': 3}
+1797676335.969 PASS E MODE OFF {'sim_s': 0.06, 'bus_s': 0.121, 'request': 'XPDRCMD;5 MODE OFF', 'want_sim': 0, 'want_bus': 0}
+1797676336.07 PASS F MODE ALT {'sim_s': 0.101, 'bus_s': 0.101, 'request': 'XPDRCMD;6 MODE ALT', 'want_sim': 3, 'want_bus': 3}
+1797676351.113 PASS G reply lamp in ALT: the sim's light and XPDRREPLY both light {'samples': 300, 'sim_lit': 82, 'bus_lit': 81, 'bus_flagged': 0}
+1797676351.234 PASS H IDENT: the sim's transponder_id goes on, then XPDRIDENT {'sim_s': 0.081, 'bus_s': 0.121, 'request': 'XPDRCMD;7 IDENT', 'command': 'sim/transponder/transponder_ident'}
+1797676369.178 PASS H2 the IDENT period ends in the sim and on the bus {'ident_s': 17.9}
+1797676369.4 PASS I VFR sets the configured vfr_code 1202 {'sim_s': 0.161, 'bus_s': 0.222, 'request': 'XPDRCMD;8 VFR', 'want': 1202, 'want_special': 0}
+1797676369.501 PASS J CODE 7700 sets the sim's code; XPDRSPECIAL 3 {'sim_s': 0.101, 'bus_s': 0.101, 'request': 'XPDRCMD;9 CODE 7700', 'want': 7700, 'want_special': 3}
+1797676372.001 PASS K CODE 1280 is refused: the sim's code does not move {'request': 'XPDRCMD;10 CODE 1280', 'before': 7700}
+1797676372.102 PASS L FLTID MPX1 sets the sim's flight_id; XPDRFLTID shows it {'sim_s': 0.101, 'bus_s': 0.101, 'request': 'XPDRCMD;11 FLTID MPX1'}
+1797676372.203 PASS M rel_xpndr failed in the sim: every reported key is written fail {'sim_s': 0.04, 'bus_s': 0.101}
+1797676372.304 PASS M2 rel_xpndr cleared: every reported key good again {'sim_s': 0.061, 'bus_s': 0.101}
+1797676372.325 PASS R restore the transponder as the session found it {'orig': {'code': 1200, 'mode': 3, 'ident': 0.0, 'light': 0.0, 'fault': 0.0, 'fltid': 'N550CR'}}
+1797676372.325  done {}

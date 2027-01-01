@@ -1,0 +1,24 @@
+00:13:31Z == phase 1-cold
+00:13:31Z [1-cold] CAS 1:CASTEST:CAS TEST
+00:14:31Z == phase 2-start
+00:14:56Z == phase 3-warmup-end
+00:15:11Z == phase 4-warm
+00:15:16Z == phase 5-cruise
+00:15:21Z == phase 6-oilp-low
+00:15:21Z [6-oilp-low] CAS 3:OILP1:OIL PRESS / 1:CASTEST:CAS TEST
+00:15:27Z [6-oilp-low] CAS 1:CASTEST:CAS TEST
+00:15:29Z == phase 7-cht3-fail
+00:15:37Z == phase 8-oilt-dither
+00:15:37Z [8-oilt-dither] CAS 3:OILT1:OIL TEMP / 1:CASTEST:CAS TEST
+00:15:49Z [8-oilt-dither] CAS 1:CASTEST:CAS TEST
+00:15:51Z summary (engine lines; onsets per phase):
+00:15:51Z   1-cold         none 
+00:15:51Z   2-start        none 
+00:15:51Z   3-warmup-end   none 
+00:15:51Z   4-warm         none 
+00:15:51Z   5-cruise       none 
+00:15:51Z   6-oilp-low     ['3:OILP1:OIL PRESS'] {'3:OILP1:OIL PRESS': 1}
+00:15:51Z   7-cht3-fail    none 
+00:15:51Z   8-oilt-dither  ['3:OILT1:OIL TEMP'] {'3:OILT1:OIL TEMP': 1}
+00:15:51Z   oilt swings written: 40
+00:15:51Z done

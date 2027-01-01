@@ -279,21 +279,24 @@ items:
 
 # Nav-source selector + per-source course / lateral / vertical deviation. A
 # button cycles NAVSRC; the compute "select" routes the chosen source into the
-# canonical COURSE/CDI/GSI the HSI and autopilot read. max = the cycle modulus
-# (3 sources) so change-value-wrap steps 0 -> 1 -> 2 -> 0.
+# canonical COURSE/CDI/GSI the HSI and autopilot read. max is the highest
+# value, GPS2, as on every index key (BRF38, fix-gateway#455); pyEfis's CDI SRC
+# button wraps with an explicit span of 3, so it steps 0 -> 1 -> 2 -> 0.
 #
 # Ordering is bus-native: 0=NAV1, 1=NAV2, 2=GPS matches CAN-FiX OBI Flags (id 450
-# b1:b2) and X-Plane's HSI_source_select, so XPHSISRC is an identity map (no table
-# inversion) and a real nav radio's OBI Flags decodes straight into NAVSRC.
-# initial 2.0 keeps the boot default on GPS. Extensible to 3=GPS2 (max 4).
+# b1:b2) and X-Plane's HSI_source_select, so the xplane plugin sends it with an
+# identity table and a real nav radio's OBI Flags decodes straight into NAVSRC.
+# 3=GPS2 is a second navigator: the Tessera CDI SRC enum names it, and
+# compute's dual-GPS collapse reads it. initial 2.0 keeps the boot default on GPS.
 # Writer: the pilot (CDI button, HSI tap); state_persist restores it at boot.
 # tol 0 (CERT2a, AER-5270): it is written on change, so a tol would flag a good
 # setting old seconds after every edit (docs/primary_flight_key_tol.md).
 - key: NAVSRC
-  description: Selected Nav Source (0=NAV1, 1=NAV2, 2=GPS)
+  description: Selected Nav Source (0=NAV1, 1=NAV2, 2=GPS, 3=GPS2)
   type: float
   min: 0.0
   max: 3.0
+  values: {0: NAV1, 1: NAV2, 2: GPS, 3: GPS2}
   initial: 2.0
   tol: 0
 
@@ -354,7 +357,7 @@ items:
   tol: 2000
 
 # GPSGSI/GPSGSV are compute's GPSSRC selects (AER-5145): the external
-# navigator's EXTGSI/EXTGSV, or no glidepath under the internal plan.
+# navigator's EXTGSI/EXTGSV, or the internal plan's FPLGSI/FPLGSV (VNAV2b).
 - key: GPSGSI
   description: GPS Vertical Deviation (glidepath)
   type: float
@@ -733,15 +736,6 @@ items:
   type: str
   initial: ""
   tol: 2000
-
-# Writer: compute's remap of NAVSRC, on change. tol 0 as NAVSRC (CERT2a).
-- key: XPHSISRC
-  description: X-Plane HSI source index (0=NAV1, 1=NAV2, 2=GPS) = NAVSRC (identity map)
-  type: float
-  min: 0.0
-  max: 2.0
-  initial: 2.0
-  tol: 0
 
 # HSI bearing pointers (P5b.1). Two selectable needles (BRG1/BRG2), each a
 # bearing TO a station/waypoint that the HSI draws relative to HEAD. Three
@@ -1166,6 +1160,16 @@ items:
   max: 359.9
   units: deg
   initial: 0.0
+  tol: 20000
+
+# GLIDE-WIND (fix-gateway#638): true while WINDSPD/WINDDIR are bad because
+# wind_triangle's gate is closed or settling and carry the wind held from
+# before it closed; false while the wind is live or nothing is held (the
+# computed value goes out); failed with the wind.  Written with them.
+- key: WINDHELD
+  description: Wind is the held pre-turn wind (WINDSPD/WINDDIR bad by the gate)
+  type: bool
+  initial: false
   tol: 20000
 
 - key: HWIND

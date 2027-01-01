@@ -1,0 +1,12 @@
+{"step": "initial: our engine activated on X-Plane's leg", "result": "PASS", "live_xp": "GOLET", "truth_xp": ["GOLET"], "agree": true}
+{"step": "sequence KSMX -> GVO", "result": "PASS", "live_xp": "GVO", "truth_xp": ["GVO"], "agree": true}
+{"step": "approach activation: no message, nothing written", "result": "PASS", "live_xp": "GVO", "truth_xp": ["GVO"], "agree": true}
+{"step": "sequence GVO -> NIRLE", "result": "PASS", "live_xp": "NIRLE", "truth_xp": ["GVO", "NIRLE"], "agree": true}
+{"step": "sequence NIRLE -> ELZUS", "result": "PASS", "live_xp": "ELZUS", "truth_xp": ["ELZUS"], "agree": true}
+{"step": "sequence ELZUS -> PAMJI", "result": "PASS", "live_xp": "PAMJI", "truth_xp": ["ELZUS", "PAMJI"], "agree": true}
+{"step": "sequence PAMJI -> CIMSO", "result": "PASS", "live_xp": "CIMSO", "truth_xp": ["CIMSO"], "agree": true}
+{"step": "sequence CIMSO -> ANIBY", "result": "PASS", "live_xp": "ANIBY", "truth_xp": ["ANIBY"], "agree": true}
+{"step": "sequence ANIBY -> RW30", "result": "PASS", "live_xp": "RW30", "truth_xp": ["RW30"], "agree": true}
+{"step": "the missed: XP LEG DIFFERS after the window, nothing written", "result": "PASS", "live_xp": "HANNU", "truth_xp": ["HANNU"], "agree": true}
+{"step": "the pilot resumes our engine: the message clears", "result": "PASS", "live_xp": "HANNU", "truth_xp": ["HANNU"], "agree": true}
+{"step": "sequence HANNU -> WINCH", "result": "PASS", "live_xp": "WINCH", "truth_xp": ["HANNU", "WINCH"], "agree": true}

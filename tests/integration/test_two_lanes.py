@@ -330,6 +330,7 @@ def assert_pitch_live(samples):
 
 
 def test_two_lane_map_is_map_minus_own_source_inputs():
+    """FIXGW-CANFIX-004 | Two lane map is map minus own source inputs."""
     default = load_yaml(DEFAULT_MAP)
     two = load_yaml(TWO_LANE_MAP)
     dropped = [i for i in default["inputs"] if i["fixid"] in OWN_SOURCE_KEYS]

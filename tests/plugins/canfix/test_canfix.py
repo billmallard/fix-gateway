@@ -55,6 +55,7 @@ def _read_value(database, fixid):
 
 
 def test_parameter_writes(plugin,ptests_data,database):
+    """FIXGW-CANFIX-005 | Parameter writes."""
     for n, param in enumerate(ptests_data, start=1):
         msg = can.Message(is_extended_id=False, arbitration_id=param[1])
         msg.data = string2data(param[2])

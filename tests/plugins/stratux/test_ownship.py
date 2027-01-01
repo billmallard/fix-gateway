@@ -401,12 +401,12 @@ def test_ownship_false_writes_no_stx_key(database):
         assert g.plugin.thread.ownship is None
         for key in KEYS:
             assert not database.get_raw_item(key).written, key
-        assert g.val("GS") == 88  # the existing GS write is unchanged
+        assert not database.get_raw_item("GS").written  # GS is the select's (SRC5a)
     finally:
         g.stop()
 
 
-def test_database_without_stx_block_logs_once_and_keeps_gs(
+def test_database_without_stx_block_logs_once(
     database, monkeypatch, caplog
 ):
     # An edited older database has no STX keys: one error, no exception in
@@ -423,7 +423,6 @@ def test_database_without_stx_block_logs_once_and_keeps_gs(
     try:
         g.send(ownship(t=1, hhh=88), geo(alt_raw=0x00C8))
         assert g.plugin.thread.ownship is None
-        assert g.val("GS") == 88
     finally:
         g.stop()
     errors = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
@@ -433,14 +432,14 @@ def test_database_without_stx_block_logs_once_and_keeps_gs(
     ]
 
 
-def test_short_ownship_still_writes_gs_and_no_stx(gw):
-    # A 22-byte 0x0A (too short for the G§3.5.1 layout) keeps the old GS path
-    # and writes no STX key.
+def test_short_ownship_writes_no_stx_and_no_gs(gw):
+    # A 22-byte 0x0A (too short for the G§3.5.1 layout) writes no STX key,
+    # and no GS: GS is the position select's (SRC5a).
     msg = bytearray(22)
     msg[0] = gdl90.OWNSHIP
     msg[14], msg[15] = 0x07, 0x80  # 120 kt
     gw.send(bytes(msg))
-    assert gw.val("GS") == 120
+    assert not gw.db.get_raw_item("GS").written
     for key in KEYS:
         assert not gw.db.get_raw_item(key).written, key
 

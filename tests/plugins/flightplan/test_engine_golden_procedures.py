@@ -81,8 +81,8 @@ NINEJ_WIGID = (31.10594444, -81.565575)     # AWIGID/010 IF
 NINEJ_SAUSE_RADIUS_NM = geo.distance_nm(*NINEJ_SSI, *NINEJ_SAUSE)  # ~7.01, coded rho 7.0
 
 # --- 09J VOR-A, SSI transition: a lone PI at the IAF ------------------------
-NINEJ_PI_COURSE = 172.1   # ASSI/010 PI SSI -- real inbound course
-NINEJ_PI_DIST_NM = 10.0   # real leg length
+NINEJ_PI_COURSE = 172.1   # ASSI/010 PI SSI -- the 45 deg leg, flown outbound
+NINEJ_PI_DIST_NM = 10.0   # the "remain within" distance, not a leg length
 
 # --- KSBA ILS RWY 07, "I" (common + missed) transition ---------------------
 KSBA_RW07 = (34.4275, -119.85464167)        # I/030 CF -- the threshold/FAF fix
@@ -415,33 +415,26 @@ def test_kabq_h21y_abq_hold_flies_the_real_distance_coded_leg_length_with_no_con
 # --- PI: 09J VOR-A SSI transition, a lone procedure turn at the IAF --------
 
 
-def test_09j_vora_ssi_transition_pi_flies_the_real_outbound_course_and_leg_length():
-    entry_lat, entry_lon = geo.destination_point(*NINEJ_SSI, NINEJ_PI_COURSE + 180.0, 20.0)
+def test_09j_vora_ssi_transition_pi_turns_on_the_real_outbound_course():
+    # The full turn is flown in test_procedure_turn.py. Here: the coded 172.1
+    # is the 45 deg leg flown outbound, and the turn is inside the coded 10 nm
+    # (PTURN1). The transition alone has no CF, so the coding gives 037.1 in.
     route = [
-        wp("ENROUTE", entry_lat, entry_lon),
+        wp("ENROUTE", *geo.destination_point(*NINEJ_SSI, 300.0, 20.0)),
         engine.Waypoint("SSI", *NINEJ_SSI, pt="PI", crs=NINEJ_PI_COURSE, dst=NINEJ_PI_DIST_NM, turn="R"),
         wp("NEXT", 31.0, -81.4),
     ]
     assert engine.unsupported_leg_reason(route) is None
-
     e = engine.Engine()
     load(e, route, "VOR-A", 1)
-    e.handle_command("1 ACT 2", (entry_lat, entry_lon, True))
+    e.handle_command("1 ACT 2", (route[0].lat, route[0].lon, True))
+    past = geo.destination_point(*NINEJ_SSI, 120.0, 0.05)
+    out = e.update(*past, 120.0, 0.0, True, None, None, 1000.0)
+    assert out["phase"] == "PTURN"
+    assert out["crs"] == pytest.approx(217.1, abs=0.2)
 
-    just_past_lat, just_past_lon = geo.destination_point(*NINEJ_SSI, NINEJ_PI_COURSE, 0.05)
-    entry = e.update(just_past_lat, just_past_lon, 120.0, 0.0, True, None, None, 1000.0)
-    assert entry.get("phase") == "PTURN"
-
-    outbound_target = e._hold_outbound_target(e.route[1], 0.0)
-    outbound_brg = geo.bearing_deg(*NINEJ_SSI, outbound_target.lat, outbound_target.lon)
-    # A standard 45-deg procedure turn's outbound track is the coded inbound
-    # course reversed, then offset 45 deg for the coded turn direction (R).
-    assert outbound_brg == pytest.approx(geo.wrap360(NINEJ_PI_COURSE + 180.0 + 45.0), abs=1e-6)
-
-    past_lat, past_lon = geo.destination_point(outbound_target.lat, outbound_target.lon, outbound_brg, 0.05)
-    e.update(past_lat, past_lon, 120.0, 0.0, True, None, None, 1001.0)
-    assert e._leg_phase == engine.LEGPHASE_INBOUND
-
-    out = e.update(just_past_lat, just_past_lon, 120.0, 0.0, True, None, None, 1002.0)
-    assert out["act_leg"] == 3
-    assert out.get("msg") == "SEQ SSI -> NEXT"
+    turn_start = geo.destination_point(*NINEJ_SSI, 217.1, 4.0)   # 2 min at 120 kt
+    out = e.update(*turn_start, 120.0, 0.0, True, None, None, 1001.0)
+    assert e._leg_phase == engine.LEGPHASE_PT_OUT
+    out = e.update(*turn_start, 120.0, 0.0, True, None, None, 1002.0)
+    assert out["crs"] == pytest.approx(NINEJ_PI_COURSE, abs=0.2)

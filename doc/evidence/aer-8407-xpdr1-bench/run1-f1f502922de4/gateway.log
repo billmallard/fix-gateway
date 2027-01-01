@@ -1,0 +1,34 @@
+INFO:20261219-05:01:52:fixgw - Starting FIX Gateway
+INFO:20261219-05:01:52:fixgw - Configuration Found at /home/pyefis/bench-scratch/aer8407/fcfg/default.yaml
+INFO:20261219-05:01:52:fixgw - Setting Initial Values - /home/pyefis/bench-scratch/aer8407/fcfg/init_data/default.ini
+INFO:20261219-05:01:52:fixgw - Setting Initial Values - /home/pyefis/bench-scratch/aer8407/fcfg/init_data/tires.ini
+INFO:20261219-05:01:52:fixgw - Setting Initial Values - /home/pyefis/bench-scratch/aer8407/fcfg/init_data/custom.ini
+INFO:20261219-05:01:53:fixgw.netfix - Initializing
+INFO:20261219-05:01:53:fixgw.xplane - Initializing
+INFO:20261219-05:01:53:fixgw.xplane - xplane: GPS steering off: the database has no GPSSRC, FPLSTATE, FPLCRS, FPLCDI
+INFO:20261219-05:01:53:fixgw.xplane - xplane: listening udp:49041, dest 10.110.10.167:49000; recv indices=[], send indices=[]
+INFO:20261219-05:01:53:fixgw.compute - Initializing
+INFO:20261219-05:01:53:fixgw.netfix - Starting
+INFO:20261219-05:01:53:fixgw.xplane - Starting
+INFO:20261219-05:01:53:fixgw.compute - Starting
+INFO:20261219-05:01:58:fixgw.netfix - Client connection from 127.0.0.1 port 51586
+INFO:20261219-05:03:43:fixgw.netfix - Client connection from 127.0.0.1 port 40928
+INFO:20261219-05:03:43:fixgw.netfix - Disconnected by 127.0.0.1 port 51586
+INFO:20261219-05:03:43:fixgw.xplane - xplane: transponder code 4521 requested
+INFO:20261219-05:03:43:fixgw.xplane - xplane: transponder mode STBY requested
+INFO:20261219-05:03:43:fixgw.xplane - xplane: transponder mode ON requested
+INFO:20261219-05:03:43:fixgw.xplane - xplane: transponder mode GND requested
+INFO:20261219-05:03:43:fixgw.xplane - xplane: transponder mode OFF requested
+INFO:20261219-05:03:43:fixgw.xplane - xplane: transponder mode ALT requested
+INFO:20261219-05:03:43:fixgw.xplane - xplane: transponder IDENT requested
+INFO:20261219-05:03:43:fixgw.xplane - xplane: transponder code 1202 requested
+INFO:20261219-05:03:43:fixgw.xplane - xplane: transponder code 7700 requested
+WARNING:20261219-05:03:43:fixgw.xplane - xplane: transponder command '10 CODE 1280' refused: a code is four digits 0-7
+INFO:20261219-05:03:46:fixgw.xplane - xplane: transponder flight ID MPX1 requested
+INFO:20261219-05:03:48:fixgw.netfix - Disconnected by 127.0.0.1 port 40928
+INFO:20261219-05:03:48:fixgw.netfix - Stopping
+WARNING:20261219-05:03:48:fixgw.xplane - xplane: recv error ([Errno 9] Bad file descriptor)
+INFO:20261219-05:03:48:fixgw.xplane - Stopping
+INFO:20261219-05:03:48:fixgw.compute - Stopping
+INFO:20261219-05:03:48:fixgw - FIX Gateway Exiting Normally
+None

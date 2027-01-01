@@ -1,0 +1,5 @@
+2026-12-16T05:55:08Z drive: netfix 127.0.0.1:3491, sim 10.110.10.167:49000
+2026-12-16T05:56:02Z 0-live PASS X-Plane's autopilot engaged on the private bus
+2026-12-16T05:56:12Z A-head PASS APCMD DISC while engaged: APDISC True, APDISCSRC PILOT
+2026-12-16T05:56:22Z A-head FAIL cleared itself with no request
+2026-12-16T05:56:32Z A-reengage FAIL re-engaged with APCMD AP

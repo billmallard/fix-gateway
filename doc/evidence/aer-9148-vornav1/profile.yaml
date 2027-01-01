@@ -1,0 +1,28 @@
+name: vornav1
+description: 'VORNAV1 (fix-gateway#717). An external-controller session: the air start only.
+  The kit tunes NAV1 to San Marcus (RZS), sets an OBS course 6 deg off the airplane''s
+  bearing to it, writes a 20 kt crosswind, and the guidance computer flies NAV on the VOR:
+  intercept, inbound, station passage, outbound. Air start 10 nm before RZS at 9,500 ft
+  (the San Rafael Mountains near the track top out under 7,000 ft); the route only places the air start.
+
+  '
+departure: KSBA
+destination: KSMX
+cifp:
+  cycle: '2611'
+  file: cifp/FAACIFP18-2611-V27-GVO-AVOLS
+aircraft:
+  tas_kt: 110
+start:
+  fix: RZS
+  before_nm: 10.0
+  alt_ft: 9500
+  heading: on_course
+route:
+- waypoint: RZS
+- waypoint: GVO
+- airway:
+    id: V27
+    exit: AVOLS
+end:
+  max_s: 900

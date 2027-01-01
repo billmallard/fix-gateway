@@ -1,0 +1,20 @@
+{"t": 1797485543.523, "dir": "in", "inj": false, "msg": {"type": "hello"}}
+{"t": 1797485543.523, "dir": "in", "inj": false, "msg": {"type": "plan", "gen": 0, "dest": {"primary": 0, "approach": 0}, "reason": "connect", "entries": {"primary": [], "approach": []}}}
+{"t": 1797485543.523, "dir": "in", "inj": false, "msg": {"type": "active", "dest": [0, 0, 0, 0], "count": [0, 0, 0, 0]}}
+{"t": 1797485546.204, "dir": "in", "inj": false, "msg": {"type": "active", "dest": [0, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797485546.747, "dir": "in", "inj": false, "msg": {"type": "plan", "gen": 1, "dest": {"primary": 0, "approach": 0}, "reason": "edit", "entries": {"primary": ["KSBA", "RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS", "KSMX"], "approach": []}}}
+{"t": 1797485547.814, "dir": "in", "inj": false, "msg": {"type": "plan", "gen": 2, "dest": {"primary": 0, "approach": 0}, "reason": "edit", "entries": {"primary": ["KSBA", "RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS", "KSMX"], "approach": []}}}
+{"t": 1797485550.381, "dir": "in", "inj": false, "msg": {"type": "active", "dest": [1, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797485698.16, "dir": "in", "inj": false, "msg": {"type": "active", "dest": [2, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797485708.592, "dir": "out", "inj": true, "msg": {"op": "set_dest", "plan": "primary", "index": 3}}
+{"t": 1797485708.704, "dir": "in", "inj": false, "msg": {"type": "ack", "op": "set_dest"}}
+{"t": 1797485708.704, "dir": "in", "inj": false, "msg": {"type": "active", "dest": [3, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797485732.105, "dir": "out", "inj": true, "msg": {"op": "set_dest", "plan": "primary", "index": 2}}
+{"t": 1797485732.181, "dir": "in", "inj": false, "msg": {"type": "ack", "op": "set_dest"}}
+{"t": 1797485732.181, "dir": "in", "inj": false, "msg": {"type": "active", "dest": [2, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797485742.606, "dir": "out", "inj": true, "msg": {"op": "direct_to", "plan": "primary", "index": 3}}
+{"t": 1797485742.631, "dir": "in", "inj": false, "msg": {"type": "ack", "op": "direct_to"}}
+{"t": 1797485742.633, "dir": "in", "inj": false, "msg": {"type": "active", "dest": [3, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797485766.369, "dir": "out", "inj": true, "msg": {"op": "direct_to", "plan": "primary", "index": 2}}
+{"t": 1797485766.431, "dir": "in", "inj": false, "msg": {"type": "ack", "op": "direct_to"}}
+{"t": 1797485766.432, "dir": "in", "inj": false, "msg": {"type": "active", "dest": [2, 0, 0, 0], "count": [14, 0, 0, 0]}}

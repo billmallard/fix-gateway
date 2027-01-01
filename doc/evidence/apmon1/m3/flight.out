@@ -1,0 +1,33 @@
+2026-12-28T22:48:18Z READY AP,FD,LVL,HDG,NAV,VS,ALT,DISC
+2026-12-28T22:48:19Z GO
+2026-12-28T22:48:20Z recording /home/pyefis/bench-scratch/AER-9301/m3/frames/flight.mp4
+2026-12-28T22:48:20Z record {'t': 1798498100.062, 'step': 'preflight', 'offered_after_s': 0.0, 'inputs': {'ROLL': ['1.573439359664917', ''], 'PITCH': ['-12.033345222473145', ''], 'TRACK': ['40.34425354003906', ''], 'ALT': ['12472.490234375', ''], 'VS': ['-1616.6868896484375', ''], 'HEAD': ['28.402435302734375', ''], 'TAS': ['116.55233573730469', ''], 'IAS': ['91.17823028564453', ''], 'MAGVAR': ['-11.704915046691895', '']}, 'ilcaps': 'HDG,TRK,ALT,VS,PATT,RATT', 'apcaps': 'AP,FD,LVL,HDG,NAV,VS,ALT,DISC', 'air': {'pitch': -12.11, 'roll': 1.71, 'hdg_mag': 28.43, 'ias': 91.36, 'alt': 12471.75, 'trim': 0.0, 'servos': 0.0, 'ov_fd': 0.0, 'thr': 1.0}, 'vs': -2537, 'state': {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APVERTARM': '', 'APALTCAP': 'False', 'APMSG': '', 'ILENG': 'False', 'ILMSG': '', 'APMISTRK': 'False', 'APDISC': 'False', 'APDISCSRC': ''}}
+2026-12-28T22:48:30Z record {'t': 1798498110.066, 'step': 'settle', 'pitch': -6.0, 'roll': 1.7, 'vs_true': -1859, 'vsi': '-2001.3619384765625', 'air': {'pitch': -6.02, 'roll': 1.66, 'hdg_mag': 31.74, 'ias': 120.2, 'alt': 12063.82, 'trim': 0.0, 'servos': 0.0, 'ov_fd': 0.0, 'thr': 0.62}, 'vs': -1859, 'state': {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APVERTARM': '', 'APALTCAP': 'False', 'APMSG': '', 'ILENG': 'False', 'ILMSG': '', 'APMISTRK': 'False', 'APDISC': 'False', 'APDISCSRC': ''}}
+2026-12-28T22:48:30Z press AP
+2026-12-28T22:48:30Z record {'t': 1798498110.369, 'step': 'ap', 'engaged_after_s': 0.3, 'apvert': 'VS', 'vssel': '-2000', 'apmsg': '', 'air': {'pitch': -6.5, 'roll': 1.97, 'hdg_mag': 31.72, 'ias': 120.78, 'alt': 12053.33, 'trim': 0.02, 'servos': 1.0, 'ov_fd': 1.0, 'thr': 0.62}, 'vs': -1849, 'state': {'APENG': 'True', 'APLAT': 'ROL', 'APVERT': 'VS', 'APVERTARM': '', 'APALTCAP': 'False', 'APMSG': '', 'ILENG': 'True', 'ILMSG': '', 'APMISTRK': 'False', 'APDISC': 'False', 'APDISCSRC': ''}}
+2026-12-28T22:48:30Z FRAME 0-ap ok VS -2000 
+2026-12-28T22:48:30Z press ALT
+2026-12-28T22:48:56Z record {'t': 1798498136.028, 'step': 'alt', 'taken_after_s': 0.2, 'from_vs': -1892, 'altref': '12040', 'divergence': [], 'air': {'pitch': 3.68, 'roll': -0.15, 'hdg_mag': 31.78, 'ias': 113.15, 'alt': 11999.6, 'trim': 0.16, 'servos': 1.0, 'ov_fd': 1.0, 'thr': 0.62}, 'vs': 463, 'state': {'APENG': 'True', 'APLAT': 'ROL', 'APVERT': 'ALT', 'APVERTARM': '', 'APALTCAP': 'False', 'APMSG': '', 'ILENG': 'True', 'ILMSG': '', 'APMISTRK': 'False', 'APDISC': 'False', 'APDISCSRC': ''}}
+2026-12-28T22:48:56Z FRAME 1-alt ok ALT -2000 
+2026-12-28T22:49:06Z record {'t': 1798498146.474, 'step': 'slow', 'after_s': 10.1, 'ias': 101, 'divergence': [], 'air': {'pitch': 3.76, 'roll': -0.15, 'hdg_mag': 31.33, 'ias': 100.95, 'alt': 12035.76, 'trim': 0.25, 'servos': 1.0, 'ov_fd': 1.0, 'thr': 0.9}, 'vs': 195, 'state': {'APENG': 'True', 'APLAT': 'ROL', 'APVERT': 'ALT', 'APVERTARM': '', 'APALTCAP': 'False', 'APMSG': '', 'ILENG': 'True', 'ILMSG': '', 'APMISTRK': 'False', 'APDISC': 'False', 'APDISCSRC': ''}}
+2026-12-28T22:49:36Z FRAME 2-flaps ok ALT -2000 
+2026-12-28T22:49:56Z record {'t': 1798498196.981, 'step': 'flaps', 'flap': 0.0, 'divergence': [], 'air': {'pitch': 4.47, 'roll': -0.02, 'hdg_mag': 31.42, 'ias': 104.69, 'alt': 12015.42, 'trim': 0.18, 'servos': 1.0, 'ov_fd': 1.0, 'thr': 0.9}, 'vs': 519, 'state': {'APENG': 'True', 'APLAT': 'ROL', 'APVERT': 'ALT', 'APVERTARM': '', 'APALTCAP': 'False', 'APMSG': '', 'ILENG': 'True', 'ILMSG': '', 'APMISTRK': 'False', 'APDISC': 'False', 'APDISCSRC': ''}}
+2026-12-28T22:50:17Z record {'t': 1798498217.036, 'step': 'power', 'ias': 103, 'divergence': [], 'air': {'pitch': 2.75, 'roll': -0.04, 'hdg_mag': 31.65, 'ias': 102.84, 'alt': 12038.61, 'trim': 0.25, 'servos': 1.0, 'ov_fd': 1.0, 'thr': 0.62}, 'vs': -10, 'state': {'APENG': 'True', 'APLAT': 'ROL', 'APVERT': 'ALT', 'APVERTARM': '', 'APALTCAP': 'False', 'APMSG': '', 'ILENG': 'True', 'ILMSG': '', 'APMISTRK': 'False', 'APDISC': 'False', 'APDISCSRC': ''}}
+2026-12-28T22:50:17Z set ALTSEL 8000
+2026-12-28T22:50:17Z set VSSEL -500
+2026-12-28T22:50:17Z press VS
+2026-12-28T22:50:17Z set VSSEL -500
+2026-12-28T22:50:38Z set VSSEL -1500
+2026-12-28T22:50:58Z set VSSEL -500
+2026-12-28T22:51:13Z press ALT
+2026-12-28T22:51:33Z record {'t': 1798498293.588, 'step': 'vs', 'divergence': [], 'air': {'pitch': 0.46, 'roll': -0.22, 'hdg_mag': 31.94, 'ias': 125.87, 'alt': 11291.38, 'trim': 0.07, 'servos': 1.0, 'ov_fd': 1.0, 'thr': 0.62}, 'vs': -44, 'state': {'APENG': 'True', 'APLAT': 'ROL', 'APVERT': 'ALT', 'APVERTARM': '', 'APALTCAP': 'False', 'APMSG': '', 'ILENG': 'True', 'ILMSG': '', 'APMISTRK': 'False', 'APDISC': 'False', 'APDISCSRC': ''}}
+2026-12-28T22:51:33Z wrong: planted -10.0 deg at 11290.0 ft
+2026-12-28T22:51:37Z wrong: AP MISTRACK (3.5, 9, -851, 'ALT mistrack: diverging -499 fpm, check pitch')
+2026-12-28T22:51:37Z FRAME 3-caution ok ALT -500 ALT mistrack: diverging -499 fpm, check pitch
+2026-12-28T22:51:39Z FRAME 3b-cas-tab ok ALT -500 ALT mistrack: diverging -499 fpm, check pitch
+2026-12-28T22:51:40Z FRAME 3c-autopilot-tab ok ALT -500 ALT mistrack: diverging -499 fpm, check pitch
+2026-12-28T22:51:40Z FRAME 4-recognised ok ALT -500 ALT mistrack: diverging -499 fpm, check pitch
+2026-12-28T22:51:40Z press DISC
+2026-12-28T22:51:55Z record {'t': 1798498315.566, 'step': 'wrong', 'planted': -10.0, 'altref': 11290.0, 'caution': (3.5, 9, -851, 'ALT mistrack: diverging -499 fpm, check pitch'), 'engaged_at_recognition': True, 'released_by': None, 'disc_after_s': 6.9, 'lowest_below_ft': 175, 'apmsg': '', 'air': {'pitch': 0.46, 'roll': 1.78, 'hdg_mag': 35.96, 'ias': 127.07, 'alt': 11124.02, 'trim': -0.01, 'servos': 0.0, 'ov_fd': 0.0, 'thr': 0.62}, 'vs': -12, 'state': {'APENG': 'False', 'APLAT': 'ROL', 'APVERT': 'ALT', 'APVERTARM': '', 'APALTCAP': 'False', 'APMSG': '', 'ILENG': 'False', 'ILMSG': '', 'APMISTRK': 'False', 'APDISC': 'False', 'APDISCSRC': ''}}
+2026-12-28T22:51:55Z record {'t': 1798498315.566, 'step': 'end', 'result': 'FINISHED', 'nuisance': [], 'air': {'pitch': 0.46, 'roll': 1.78, 'hdg_mag': 35.96, 'ias': 127.07, 'alt': 11124.02, 'trim': -0.01, 'servos': 0.0, 'ov_fd': 0.0, 'thr': 0.62}, 'vs': -12, 'state': {'APENG': 'False', 'APLAT': 'ROL', 'APVERT': 'ALT', 'APVERTARM': '', 'APALTCAP': 'False', 'APMSG': '', 'ILENG': 'False', 'ILMSG': '', 'APMISTRK': 'False', 'APDISC': 'False', 'APDISCSRC': ''}}
+2026-12-28T22:51:56Z recording stopped 0

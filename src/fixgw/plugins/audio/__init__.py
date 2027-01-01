@@ -14,8 +14,9 @@
 
 The keys are ``database/audio_panel.yaml``'s and the model is the AUD0 brief,
 ``doc/audio_panel_keys.md``.  The pilot asks; this plugin decides.  It is the
-one writer of every audio state key: ``AUDhMIC`` ... ``AUDhALRTV``,
-``AUDhGRP``, ``AUDMODE``, ``AUDSQL``, ``AUDSEQ`` and ``AUDPATH``.  The mixer
+one writer of every audio state key: ``AUDhMIC`` ... ``AUDhAUXV``,
+``AUDhGRP``, ``AUDMODE``, ``AUDSQL``, ``AUDAUXDUCK``, ``AUDSEQ`` and
+``AUDPATH``.  The mixer
 (ICOM1, or X-Plane on the sim bench) reads the state and writes only
 ``AUDMIXER`` and ``AUDACK``.
 
@@ -43,12 +44,16 @@ Configuration (``connections/audio.yaml``)::
       load: AUDIO
       module: fixgw.plugins.audio
       mixer: ""                   # none, icom1 or xplane; blank: audio_mixer
+      # aux_duck: 12              # dB; blank or absent: audio_aux_duck, else 12
       # state_file: "{CONFIG}/audio_state.json"   # optional; default shown
 
 A blank or absent ``mixer`` is read from a top-level ``audio_mixer:`` in
 ``preferences.yaml.custom`` (the ``ownship_address`` pattern), so the
 configurator's config-pull sets it without editing this file; with neither,
-it is ``none``.
+it is ``none``.  ``aux_duck``, the AUX input's duck under COM traffic
+(``AUDAUXDUCK``, AUD0e), is an installation setting read the same way, from
+``audio_aux_duck``; with neither it is 12 dB.  It is held to the key's range
+(10 to 15 dB as shipped), and that is logged.
 
 The station count is the database variable ``h`` (``variables.yaml``), 1 to
 8; the plugin refuses to start outside that, or when the database lacks the
@@ -61,7 +66,9 @@ import time
 
 import fixgw.database as database
 import fixgw.plugin as plugin
-from fixgw.plugins.audio.panel import MAX_STATIONS, RANGES, Panel, Refused
+from fixgw.plugins.audio.panel import (
+    AUX_DUCK_DEFAULT, AUX_DUCK_RANGE, MAX_STATIONS, RANGES, Panel, Refused,
+)
 
 MIXERS = ("none", "icom1", "xplane")
 
@@ -75,10 +82,11 @@ POLL_S = 0.1            # the worker's longest wait for a request
 
 # A station's keys, AUD<s><name>, in key order.  Spelled out here, not taken
 # from panel.py, so the writer register's scan sees the plugin write them.
-STATION_KEYS = ("MIC", "RX", "COM1", "COM2", "NAV1", "NAV2", "ADF1", "MKR",
-                "ALRT", "ISO", "VOL", "ALRTV", "GRP")
+STATION_KEYS = ("MIC", "COM1", "COM2", "NAV1", "NAV2", "ADF1", "MKR", "ALRT",
+                "ISO", "VOL", "ALRTV", "AUX", "AUXV", "GRP")
 # The level keys whose database range bounds a request (I5).
-LEVEL_KEYS = (("VOL", "AUD1VOL"), ("ALRTV", "AUD1ALRTV"), ("SQL", "AUDSQL"))
+LEVEL_KEYS = (("VOL", "AUD1VOL"), ("ALRTV", "AUD1ALRTV"), ("SQL", "AUDSQL"),
+              ("AUXV", "AUD1AUXV"))
 
 
 def resolve_mixer(config, preferences):
@@ -90,6 +98,18 @@ def resolve_mixer(config, preferences):
     if value is None or str(value).strip() == "":
         value, source = "none", "default"
     return str(value).strip().lower(), source
+
+
+def resolve_aux_duck(config, preferences):
+    """(value, where it came from) for ``AUDAUXDUCK``: the connection's own
+    ``aux_duck``, else a top-level ``audio_aux_duck`` in the preferences,
+    else the default.  Not yet held to the key's range."""
+    value, source = config.get("aux_duck"), "connection"
+    if value is None or str(value).strip() == "":
+        value, source = (preferences or {}).get("audio_aux_duck"), "preferences"
+    if value is None or str(value).strip() == "":
+        return AUX_DUCK_DEFAULT, "default"
+    return value, source
 
 
 def audio_path(mixer, report, ack, seq, lag_s):
@@ -116,6 +136,8 @@ class Plugin(plugin.PluginBase):
         super().__init__(name, config, config_meta)
         self.clock = clock
         self.mixer, self.mixer_source = resolve_mixer(config, plugin.preferences)
+        self.aux_duck_setting = resolve_aux_duck(config, plugin.preferences)
+        self.aux_duck = AUX_DUCK_DEFAULT
         config_dir = config.get("CONFIGPATH", ".")
         default_path = os.path.join(config_dir, "audio_state.json")
         # "{CONFIG}" expands to the config directory, as for state_persist.
@@ -149,6 +171,7 @@ class Plugin(plugin.PluginBase):
             ranges[field] = (int(item.min if item.min is not None else lo),
                              int(item.max if item.max is not None else hi))
         self.panel = Panel(h, ranges)
+        self.aux_duck = self._aux_duck()
         self._restore()
         self.db_callback_add("AUDCMD", self._on_request)
         super().run()
@@ -165,6 +188,27 @@ class Plugin(plugin.PluginBase):
         self.log.critical(msg)
         return plugin.PluginFail(msg)
 
+    def _aux_duck(self):
+        """AUDAUXDUCK from the installation setting, held to the key's range."""
+        value, source = self.aux_duck_setting
+        item = self.db_get_item("AUDAUXDUCK")
+        lo = int(item.min if item.min is not None else AUX_DUCK_RANGE[0])
+        hi = int(item.max if item.max is not None else AUX_DUCK_RANGE[1])
+        try:
+            duck = int(value)
+            if isinstance(value, bool) or duck != float(value):
+                raise ValueError
+        except (TypeError, ValueError):
+            self.log.warning("audio: aux_duck %r (%s) is not a whole number of dB: %d dB",
+                             value, source, AUX_DUCK_DEFAULT)
+            return AUX_DUCK_DEFAULT
+        if not lo <= duck <= hi:
+            held = max(lo, min(hi, duck))
+            self.log.warning("audio: aux_duck %d dB (%s) is outside %d to %d: %d dB",
+                             duck, source, lo, hi, held)
+            return held
+        return duck
+
     def _has(self, key):
         try:
             self.db_get_item(key)
@@ -175,7 +219,8 @@ class Plugin(plugin.PluginBase):
     @staticmethod
     def _keys(h):
         keys = ["AUD%d%s" % (s, name) for s in range(1, h + 1) for name in STATION_KEYS]
-        return keys + ["AUDCMD", "AUDMODE", "AUDSQL", "AUDSEQ", "AUDMIXER", "AUDACK", "AUDPATH"]
+        return keys + ["AUDCMD", "AUDMODE", "AUDSQL", "AUDAUXDUCK", "AUDSEQ", "AUDMIXER",
+                       "AUDACK", "AUDPATH"]
 
     # ---- restore and persist ----------------------------------------------
     def _restore(self):
@@ -194,8 +239,9 @@ class Plugin(plugin.PluginBase):
         self.panel.seq = max(self.panel.seq, self._read("AUDSEQ") or 0) + 1
         self._publish(full=True)
         self._save()
-        self.log.info("audio: %d stations, mixer %s (%s), AUDSEQ %d", self.panel.h,
-                      self.mixer, self.mixer_source, self.panel.seq)
+        self.log.info("audio: %d stations, mixer %s (%s), AUX duck %d dB, AUDSEQ %d",
+                      self.panel.h, self.mixer, self.mixer_source, self.aux_duck,
+                      self.panel.seq)
 
     def _save(self):
         tmp = self.state_file + ".tmp"
@@ -227,6 +273,7 @@ class Plugin(plugin.PluginBase):
                 self._put(f"AUD{s}{name}", value, full)
         self._put("AUDMODE", p.mode, full)
         self._put("AUDSQL", p.sql, full)
+        self._put("AUDAUXDUCK", self.aux_duck, full)
         self.db_write("AUDSEQ", p.seq)
 
     def _on_request(self, _key, value, _udata):
@@ -301,5 +348,5 @@ class Plugin(plugin.PluginBase):
     def get_status(self):
         if self.panel is None:
             return {"Stations": 0}
-        return {"Stations": self.panel.h, "Mixer": self.mixer,
+        return {"Stations": self.panel.h, "Mixer": self.mixer, "AUX duck": self.aux_duck,
                 "AUDSEQ": self.panel.seq, "AUDPATH": self.path}

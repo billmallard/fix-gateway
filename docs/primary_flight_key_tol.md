@@ -121,8 +121,6 @@ squelch bar's encoder), and `state_persist`, which restores `NAVSRC` at boot.
 The X-Plane connection streams `HEADBUG`, `NAV1CRS` and `NAV2CRS` from the
 sim's own panel, at 10 Hz. Without the sim, nothing writes any of them
 periodically, so each read `old` 2 s (squelch: 0.3 s) after every edit.
-`XPHSISRC`, compute's remap of `NAVSRC` for X-Plane, is not shown and goes to
-tol 0 with it.
 
 On the glass today, only the squelch bar greys when its key is old. The HSI
 ignores the flags on `HEADBUG`, `NAVSRC` and `BRG1SRC`/`BRG2SRC`, and it

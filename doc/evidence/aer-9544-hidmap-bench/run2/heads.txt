@@ -1,0 +1,2 @@
+fix-gateway 6d9759a0dc61f48aac04950ece32b7b7816bb48e hidmap: the kernel drops a short report itself; the panel holds state while unplugged (AER-9544)
+pyEfis 277dc792d57e1fa946193af0eebf891b86633684 Merge pull request #1187 from billmallard/aer-9463/gpusplit1

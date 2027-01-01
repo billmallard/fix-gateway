@@ -1,0 +1,88 @@
+{
+ "id": "1b08c24f0912",
+ "requester": "AVIONICS",
+ "issue": "AER-8026",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\f04d5626-fplx5-follow-app1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1980.0,
+ "state": "finished",
+ "controller": null,
+ "phase": null,
+ "submitted": "2026-12-16T13:11:17+00:00",
+ "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261217T050002Z-fplx5-follow-app1",
+ "result": {
+  "profile": "fplx5-follow-app1",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-8026",
+  "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261217T050002Z-fplx5-follow-app1",
+  "controller": null,
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [
+   {
+    "t": 76.7,
+    "plan": "primary",
+    "dest": 1,
+    "fix": "GOLET"
+   },
+   {
+    "t": 210.4,
+    "plan": "primary",
+    "dest": 2,
+    "fix": "KSMX"
+   },
+   {
+    "t": 211.5,
+    "dest": 0,
+    "fix": "GVO"
+   },
+   {
+    "t": 771.9,
+    "dest": 1,
+    "fix": "NIRLE"
+   },
+   {
+    "t": 1011.7,
+    "dest": 2,
+    "fix": "ELZUS"
+   },
+   {
+    "t": 1273.7,
+    "dest": 3,
+    "fix": "PAMJI"
+   },
+   {
+    "t": 1392.5,
+    "dest": 4,
+    "fix": "CIMSO"
+   },
+   {
+    "t": 1477.5,
+    "dest": 5,
+    "fix": "ANIBY"
+   },
+   {
+    "t": 1513.5,
+    "dest": 6,
+    "fix": "RW30"
+   },
+   {
+    "t": 1653.7,
+    "dest": 7,
+    "fix": "HANNU"
+   },
+   {
+    "t": 1837.1,
+    "dest": 8,
+    "fix": "WINCH"
+   }
+  ],
+  "outcome": "timeout",
+  "reason": "max_s 1800.0 reached",
+  "duration_s": 1876.5
+ },
+ "blocked": null,
+ "started": "2026-12-17T05:00:02+00:00"
+}

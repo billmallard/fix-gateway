@@ -1,0 +1,18 @@
+events [('pause', 34.701), ('release', 54.705), ('pause', 94.707), ('release', 114.719)]
+first offer 19.7; samples after it 689; not offering 110
+    38.146 paused 1 DISC 0 1
+    38.347 paused 1 DISC 0 1
+    38.548 paused 1 DISC 0 1
+    38.748 paused 1 DISC 0 1
+    38.948 paused 1 DISC 0 1
+    39.149 paused 1 DISC 1 1
+    39.349 paused 1 DISC 1 1
+    39.549 paused 1 DISC 1 1
+    39.751 paused 1 DISC 1 1
+    39.951 paused 1 DISC 1 1
+    40.151 paused 1 DISC 1 1
+    40.352 paused 1 DISC 1 1
+gateway heartbeats (n, max gap, gaps>1.3s) (101, 5.64, [(33.9, 1.97), (35.9, 4.59), (40.5, 5.03), (45.5, 3.84), (49.3, 5.39), (76.7, 2.02), (94.7, 3.86), (98.6, 5.64), (104.2, 4.15), (108.4, 3.92), (112.3, 3.03), (121.3, 1.99), (128.3, 1.99), (150.3, 1.98)])
+SITL heartbeats    (n, max gap, gaps>1.3s) (105, 5.63, [(34.2, 2.61), (36.8, 4.36), (41.1, 5.22), (46.4, 4.07), (50.4, 4.49), (93.9, 1.33), (95.2, 4.53), (99.8, 5.63), (105.4, 3.75), (109.2, 4.5), (113.6, 1.86)])
+pause 34.7-54.7: SITL clock 4.4 s in 20.2 s of wall (0.22x)
+pause 94.7-114.7: SITL clock 4.5 s in 20.1 s of wall (0.22x)

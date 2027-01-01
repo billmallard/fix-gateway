@@ -3,6 +3,94 @@ compute:
   load: COMPUTE
   module: fixgw.plugins.compute
   functions:
+    # The position select (SRC5a, fix-gateway#313; roadmap 9.1, "Source
+    # selection for position"; doc/position_source.md). Every position source
+    # writes its own slot, GPS1 to GPS3 (database/position.yaml), and this
+    # copies one whole slot, value and flags, into LAT, LONG, TALT, GS, TRACK
+    # and the GPS_* qualifiers, so they always come from one receiver. It is
+    # their only writer. POSSRC 1-3 pins a slot; 0 is automatic. POSUSED says
+    # which slot is in use, and CAS annunciates every change of it.
+    #
+    # auto: a slot is healthy while its LAT and LONG are written and not old,
+    # bad or failed and, where it reports one, its fix type is 2-D or better.
+    # Automatic moves off an unhealthy slot at once, to the first healthy one
+    # in `priority`, and back to a better slot only once that slot has stayed
+    # healthy for `settle` seconds. List your receivers' slots best first.
+    - function: select
+      inputs: ["POSSRC"]
+      output: POSUSED
+      group:
+        LAT: ["GPS1LAT", "GPS2LAT", "GPS3LAT"]
+        LONG: ["GPS1LONG", "GPS2LONG", "GPS3LONG"]
+        TALT: ["GPS1TALT", "GPS2TALT", "GPS3TALT"]
+        GS: ["GPS1GS", "GPS2GS", "GPS3GS"]
+        TRACK: ["GPS1TRACK", "GPS2TRACK", "GPS3TRACK"]
+        GPS_FIX_TYPE: ["GPS1FIX_TYPE", "GPS2FIX_TYPE", "GPS3FIX_TYPE"]
+        GPS_ACCURACY_HORIZ: ["GPS1ACCURACY_HORIZ", "GPS2ACCURACY_HORIZ", "GPS3ACCURACY_HORIZ"]
+        GPS_ACCURACY_VERTICAL: ["GPS1ACCURACY_VERTICAL", "GPS2ACCURACY_VERTICAL", "GPS3ACCURACY_VERTICAL"]
+        GPS_ACCURACY_SPEED: ["GPS1ACCURACY_SPEED", "GPS2ACCURACY_SPEED", "GPS3ACCURACY_SPEED"]
+        GPS_SATS_VISIBLE: ["GPS1SATS_VISIBLE", "GPS2SATS_VISIBLE", "GPS3SATS_VISIBLE"]
+        GPS_SATS_TRACKED: ["GPS1SATS_TRACKED", "GPS2SATS_TRACKED", "GPS3SATS_TRACKED"]
+        GPS_ELLIPSOID_ALT: ["GPS1ELLIPSOID_ALT", "GPS2ELLIPSOID_ALT", "GPS3ELLIPSOID_ALT"]
+      auto:
+        priority: [1, 2, 3]
+        healthy: [LAT, LONG]
+        min_fix: {GPS_FIX_TYPE: 2}
+        settle: 10.0
+      require_leader: false
+    # The traffic select (TFCNET4; roadmap 9.1, "Source selection for
+    # position, then attitude and air data", decision (f), and "Traffic
+    # source slots"). Each traffic source writes its own slot, TFS1 or TFS2
+    # (database/traffic_slots.yaml), and this copies one whole slot, value
+    # and flags, into the TFC block, its only writer. Sources are never
+    # merged. TFCSEL 1-2 pins a slot; 0 is automatic. TFCUSED says which
+    # slot is in use, and TFCSRC, copied with the block, what kind of source
+    # it is, which the glass labels.
+    #
+    # Each row names every target slot (k in database/variables.yaml). The
+    # copy runs in this order: each target's fields, then its TFCkTGT, the
+    # commit key, then the block counters. On a change of slot every TFCkTGT
+    # is emptied first, so no target pairs one source's identity with the
+    # other's fields.
+    #
+    # auto: a slot is live while its COUNT is written and not old, bad or
+    # failed: the receiver's GDL90 Heartbeat, or the internet's successful
+    # poll, within its timeout. Automatic moves off a slot that stops at
+    # once, to the next live one in `priority`, and back to a better slot
+    # only once it has stayed live for `settle` seconds. Shipped: the
+    # receiver (stratux and the demo, slot 1) before the internet (tfcnet,
+    # slot 2).
+    - function: select
+      inputs: ["TFCSEL"]
+      output: TFCUSED
+      group:
+        TFCkADDR: ["TFS1_kADDR", "TFS2_kADDR"]
+        TFCkATYP: ["TFS1_kATYP", "TFS2_kATYP"]
+        TFCkLAT: ["TFS1_kLAT", "TFS2_kLAT"]
+        TFCkLON: ["TFS1_kLON", "TFS2_kLON"]
+        TFCkALT: ["TFS1_kALT", "TFS2_kALT"]
+        TFCkGS: ["TFS1_kGS", "TFS2_kGS"]
+        TFCkVS: ["TFS1_kVS", "TFS2_kVS"]
+        TFCkTRK: ["TFS1_kTRK", "TFS2_kTRK"]
+        TFCkTTYP: ["TFS1_kTTYP", "TFS2_kTTYP"]
+        TFCkEXTR: ["TFS1_kEXTR", "TFS2_kEXTR"]
+        TFCkAIR: ["TFS1_kAIR", "TFS2_kAIR"]
+        TFCkNIC: ["TFS1_kNIC", "TFS2_kNIC"]
+        TFCkNACP: ["TFS1_kNACP", "TFS2_kNACP"]
+        TFCkCAT: ["TFS1_kCAT", "TFS2_kCAT"]
+        TFCkCS: ["TFS1_kCS", "TFS2_kCS"]
+        TFCkALRT: ["TFS1_kALRT", "TFS2_kALRT"]
+        TFCkEMRG: ["TFS1_kEMRG", "TFS2_kEMRG"]
+        TFCkTGT: ["TFS1_kTGT", "TFS2_kTGT"]
+        TFCCOUNT: ["TFS1_COUNT", "TFS2_COUNT"]
+        TFCDROP: ["TFS1_DROP", "TFS2_DROP"]
+        TFCSRC: ["TFS1_SRC", "TFS2_SRC"]
+      empty: {TFCkTGT: -1}
+      auto:
+        priority: [1, 2]
+        healthy: [TFCCOUNT]
+        settle: 10.0
+      require_leader: false
     # The engine aggregates take engine 1's cylinders up to c, the cylinder
     # count in database/variables.yaml: EGT1c is EGT11..EGT1<c>. Not EGTec,
     # which with e: 2 would fold engine 2's cylinders in too. A cylinder no
@@ -30,6 +118,13 @@ compute:
     - function: sum
       inputs: ["FUELQt"]
       output: FUELQT
+    # FUELXFER, the fullest tank above its own lowWarn (0 when none is), for
+    # the "fuel in another tank" detail on CAS's FUEL n LOW (FUELMM3,
+    # AER-8928). A tank never written, or old, bad or failed, is left out.
+    - function: fullest
+      inputs: ["FUELQt"]
+      above: lowWarn
+      output: FUELXFER
     # PALT, the one pressure-altitude writer (P3c): indicated altitude read
     # back to the standard setting. ADS-B traffic altitude is pressure
     # altitude, so relative altitude reads this. ALT, not TALT: pressure
@@ -47,9 +142,12 @@ compute:
     # or the external navigator's own EXTXTK (AER-4473). This replaces the
     # xte function, which measured against the internal plan's WPLAT/WPLON
     # even with GPSSRC=1, and with GPSSRC=0 was a second computation of what
-    # the engine already publishes as FPLXTK.
+    # the engine already publishes as FPLXTK. It is gated on EXTTF like
+    # GPSCRS/GPSCDI below, so an external navigator with no leg flags it as
+    # the internal plan's FPLXTK is (NOLEG1).
     - function: select
       inputs: ["GPSSRC", "FPLXTK", "EXTXTK"]
+      valid: [null, "EXTTF"]
       output: XTRACK
       require_leader: false
     # HSI bearing pointers (P5b.1). GPS bearing-to-active-waypoint: the great-
@@ -93,6 +191,15 @@ compute:
       inputs: ["HEAD", "ADF1RB"]
       output: ADF1BRG
       require_leader: false
+    # Which special series the transponder code is in (XPDR1,
+    # doc/transponder_keys.md): 0 none, 1 7500, 2 7600-7677, 3 7700-7776,
+    # 4 7777 (AIM 4-1-20.e). The one writer of XPDRSPECIAL, so the heads
+    # agree and a COTS adapter replacing X-Plane changes nothing here. It
+    # carries XPDRCODE's flags: a stale code is annunciated as neither.
+    - function: xpdr_special
+      inputs: ["XPDRCODE"]
+      output: XPDRSPECIAL
+      require_leader: false
     # Per-pointer bearing-source selectors, mirroring the NAVSRC/COURSE select.
     # BRG#SRC (0=VOR1, 1=VOR2, 2=GPS, 4=ADF1) routes one of the bearing sources
     # into the canonical BRG# the HSI needle reads, so one-key-one-writer holds
@@ -119,6 +226,49 @@ compute:
       inputs: ["TRACK", "MAGVAR"]
       output: TRACKM
       require_leader: false
+    # Wind from the GPS wind triangle (WIND2, fix-gateway#546): ground vector
+    # (GS along TRACKM) less air vector (TAS along HEAD), both magnetic
+    # (fix-gateway#423), then its head and cross components against HEAD for
+    # the PFD wind block. WINDSPD/WINDDIR, and through them HWIND/XWIND, read
+    # bad while the gate below cannot vouch for the triangle:
+    #   ROLL over 10 deg: a turn. The error is the GPS track's lag behind HEAD
+    #     times the turn rate, GS x lag x 1091 tan(bank) / TAS, about
+    #     19 x lag x tan(bank) kt at any speed: 3.4 kt for a 1 s lag at 10 deg.
+    #     A standard-rate turn above about 65 KTAS banks past it; a slower one
+    #     stays under it and inside the same error. Light turbulence moves the
+    #     wings a few degrees, not ten.
+    #   ALAT over 0.05 g, smoothed 2 s: a slip, the air vector off the nose. A
+    #     light aircraft at cruise reads roughly 0.05 g at 1.5 to 2 deg of
+    #     sideslip, a phantom crosswind of about TAS x sin(sideslip), 3 to 4 kt
+    #     at 120 kt. The smoothing averages out side gusts and keeps a held slip.
+    #   TAS under 40 kt: pitot TAS is unreliable at the bottom of its range, and
+    #     on the ground the triangle reads taxi speed as wind.
+    #   GS under 10 kt: receivers hold or zero their track at a walk (mavlink
+    #     zeroes GS below 3 kt), so the ground vector has no direction.
+    # Back inside the limits the wind stays bad for 5 s (settle): the GPS track
+    # catches up after a roll-out, the ALAT filter's tail decays, and the wind
+    # cannot toggle faster than once per 5 s. A gate key no source writes is
+    # skipped (the demo writes no ALAT). While the gate is closed the wind
+    # holds the last value computed with the gate open and good inputs, still
+    # bad, so the moving map's grey wind is the one from before the turn, not
+    # the turn's phantom. A failed input writes 0.0 with fail and drops the
+    # held wind (SAFETY's ruling, AER-8365). WINDHELD says which bad wind is
+    # out: true while the held wind is, so glide keeps its ring through a turn
+    # on it and marks it held (GLIDE-WIND, fix-gateway#638; Bill, 2026-12-20).
+    - function: wind_triangle
+      inputs: ["GS", "TRACKM", "TAS", "HEAD"]
+      output: ["WINDSPD", "WINDDIR", "WINDHELD"]
+      gate:
+        ROLL: {max: 10.0}
+        ALAT: {max: 0.05, smooth: 2.0}
+        TAS: {min: 40.0}
+        GS: {min: 10.0}
+      settle: 5.0
+      require_leader: false
+    - function: wind_components
+      inputs: ["WINDSPD", "WINDDIR", "HEAD"]
+      output: ["HWIND", "XWIND"]
+      require_leader: false
     # GPS guidance source selector (FP1, fix-gateway#22): GPSSRC (0=internal
     # flight plan, 1=external navigator) routes the selected source's
     # course/deviation/TO-FROM into the canonical GPSCRS/GPSCDI/GPSTF that the
@@ -127,12 +277,19 @@ compute:
     # navigator (EXTCRS/EXTCDI/EXTTF -- X-Plane's FMS on the bench, a
     # certified GNX in the aircraft) interchangeable sources, the BRGnSRC
     # precedent (compute.py selectFunction).
+    # With no active leg neither source has guidance, and GPSCRS/GPSCDI read
+    # failed so the HSI raises its NAV flag rather than a 000 needle and a
+    # centred bar (NOLEG1, fix-gateway#578). The internal plan flags FPLCRS/
+    # FPLCDI itself; an external navigator says so only by TO/FROM off
+    # (EXTTF 0: X-Plane's gps_fromto, a GNX's invalid APB), hence `valid`.
     - function: select
       inputs: ["GPSSRC", "FPLCRS", "EXTCRS"]
+      valid: [null, "EXTTF"]
       output: GPSCRS
       require_leader: false
     - function: select
       inputs: ["GPSSRC", "FPLCDI", "EXTCDI"]
+      valid: [null, "EXTTF"]
       output: GPSCDI
       require_leader: false
     - function: select
@@ -140,21 +297,23 @@ compute:
       output: GPSTF
       require_leader: false
     # The GPS glidepath follows GPSSRC like the lateral triple (AER-5145,
-    # fix-gateway#137). The internal plan publishes no vertical guidance, so
-    # its slot is the constant 0.0: GPSSRC=0 drives GPSGSV to 0 and the HSI
-    # shows no glidepath, instead of the external navigator's glidepath as
-    # though it belonged to the plan. EXTGSV is the navigator's flag inverted.
+    # fix-gateway#137). The internal plan's slot is the flight plan engine's
+    # FPLGSI/FPLGSV (VNAV2b, fix-gateway#663): its approach glidepath, 0 and
+    # not valid with none, so the HSI never shows the external navigator's
+    # glidepath as though it belonged to the plan. Only the GP path reaches
+    # here, never VPATH (roadmap 9.1 frozen decision (d)). EXTGSV is the
+    # navigator's flag inverted.
     - function: remap
       inputs: ["EXTGSF"]
       output: EXTGSV
       table: [1, 0]
       require_leader: false
     - function: select
-      inputs: ["GPSSRC", 0.0, "EXTGSI"]
+      inputs: ["GPSSRC", "FPLGSI", "EXTGSI"]
       output: GPSGSI
       require_leader: false
     - function: select
-      inputs: ["GPSSRC", 0.0, "EXTGSV"]
+      inputs: ["GPSSRC", "FPLGSV", "EXTGSV"]
       output: GPSGSV
       require_leader: false
     # EFIS nav-source selector: NAVSRC (0=NAV1, 1=NAV2, 2=GPS) routes the
@@ -251,15 +410,6 @@ compute:
       inputs: ["NAVSRC", "NAV1SUPP", "NAV2SUPP", 0.0]
       output: NAVSUPP
       unwritten: initial
-      require_leader: false
-    # NAVSRC already matches X-Plane's HSI_source_select numbering
-    # (0=NAV1, 1=NAV2, 2=GPS), so XPHSISRC is an identity map; the table is kept
-    # as the seam that collapses an optional GPS2 (3) onto X-Plane's GPS (2).
-    # The xplane plugin's dataref_writes sends XPHSISRC out as a DREF.
-    - function: remap
-      inputs: ["NAVSRC"]
-      output: XPHSISRC
-      table: [0, 1, 2]
       require_leader: false
     #   inputs: []
     #   output: x

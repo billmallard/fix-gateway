@@ -16,4 +16,14 @@ canfix:
   device: 145   # CAN-FIX Device Type
   revision: 0   # Software Revision Number
   model: 0      # Model Number
+  # The transponder bridge (XPDR6, doc/transponder_keys.md "CAN-FIX"):
+  #   none        no transponder traffic
+  #   not_on_can  another plugin writes the XPDR keys (X-Plane, a box's own
+  #               plugin); canfix sends them on 1236-1239 for other displays
+  #   on_can      the transponder is on CAN; canfix sends XPDRCMD to it on
+  #               274, 308 and 1238, and writes the XPDR keys from 1236-1239
+  transponder: none
+  # 2 when another control head on the bus already sends on 274 and 308:
+  # this gateway then sends on 275 and 309 (on_can only)
+  transponder_head: 1
 

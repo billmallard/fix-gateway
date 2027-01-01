@@ -26,6 +26,13 @@ entries:
 # Autopilot and flight director contract keys (AFC1). Before custom.yaml for
 # the same reason.
 - include: database/autopilot.yaml
+# Inner-loop interface keys (FGC1): ILCMD and the IL* state the guidance
+# computer flies through. Before custom.yaml for the same reason.
+- include: database/inner_loop.yaml
+# The guidance computer's monitor keys (FGCMON): the three verdicts CAS
+# raises its autopilot lines from, and the heartbeat the clutch driver
+# watches. Before custom.yaml for the same reason.
+- include: database/guidance.yaml
 # Moving-map setting keys (MAPRANGE, MAPDCLTR, the layer keys). They lived in
 # custom.yaml until AER-7665; before it, so an older copy there still wins.
 - include: database/map.yaml
@@ -35,6 +42,21 @@ entries:
 # Engine-out glide reach keys (GLIDE2): the ring, the reachable airports
 # and GLDSTAT. Before custom.yaml for the same reason.
 - include: database/glide.yaml
+# Terrain alerting keys (TERR2): the status, one level key per alert, the
+# phrase and callout keys, and the two pilot settings. Before custom.yaml
+# for the same reason.
+- include: database/terrain_alert.yaml
+# Transponder control keys (XPDR1): the transponder's report, XPDRSPECIAL
+# and the XPDRCMD channel. Before custom.yaml for the same reason.
+- include: database/transponder.yaml
+# Position source slots (SRC5a): GPS1-GPS3, POSSRC and POSUSED. Every
+# position source writes a slot and compute selects one into LAT, LONG and
+# the rest. Before custom.yaml for the same reason.
+- include: database/position.yaml
+# The display computer's own health (BOX3): temperature, fan and heat
+# slowing, one set per display computer. Before custom.yaml for the same
+# reason.
+- include: database/host_health.yaml
 #################################################
 # If you want to modify or add new items place do so in the file
 # database/custom.yaml
@@ -47,6 +69,9 @@ entries:
 
 - include: database/flightplan.yaml
 - include: database/traffic.yaml
+# Traffic source slots (TFCNET4): TFS1 and TFS2. Every traffic source writes
+# a slot and compute selects one into the TFC block.
+- include: database/traffic_slots.yaml
 - include: database/stratux.yaml
 - include: database/sim.yaml
 - include: database/demo.yaml

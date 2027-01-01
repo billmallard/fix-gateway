@@ -15,7 +15,8 @@ committed records:
                                      may only shrink.
 
 and a third, `tests/arch/concept_names.yaml`, which pins where the classes
-named for the route concepts (`Waypoint`, `Leg`, ...) are defined.
+named for the route concepts (`Waypoint`, `Leg`, ...), or shaped like a
+waypoint by their fields, are defined.
 
 The write detection is a port of the ARCH0 inventory (maos-workspace
 `makerplane/briefs/architecture_audit/inventory.py`): an AST walk over the
@@ -108,7 +109,10 @@ BINDINGS = {"BugBinding"}
 WRITES_COMMENT = re.compile(r"#\s*writes:\s*(.*)$")
 
 # ---- writer categories (fix-gateway module -> category) ------------------
-SIM = {"xplane", "fgfs", "demo", "data_playback", "test", "sim", "flown_baseline"}
+# ilbox: our own inner loop's box on the simulator bench (ILOOP2): its sensors
+# and its surfaces are X-Plane's, so it can fly only a simulator. It leaves this
+# set, and needs a new pass, when ILOOP6 puts it on its own hardware.
+SIM = {"xplane", "fgfs", "demo", "data_playback", "test", "sim", "flown_baseline", "ilbox"}
 RELAY = {"netfix", "command", "state_persist", "db_persister", "data_recorder",
          "client", "server", "database", "plugins", "tools"}
 COMPUTE = {"compute", "quorum", "cas", "annunciate", "flightplan", "system",
@@ -135,11 +139,27 @@ DATUM_KEY = re.compile(r"altitude|latitude|longitude|el+ipsoid|above ground", re
 # one of these declares, per key, what it signals about quality and what it
 # does when it loses its input; altitude, position, heading, track and
 # accuracy keys also declare the datum or statistic it writes.
-PROVIDER_KEYS = (
-    "LAT", "LONG", "GS", "TRACK",
-    "GPS_ELLIPSOID_ALT", "TALT",
-    "GPS_FIX_TYPE", "GPS_ACCURACY_HORIZ", "GPS_ACCURACY_VERTICAL", "GPS_ACCURACY_SPEED",
-    "GPS_SATS_VISIBLE", "GPS_SATS_TRACKED",
+#
+# Position and its qualifiers come from the position slots (SRC5a): each
+# source writes its own slot, GPS1LAT and the rest, and declares there; the
+# canonical keys are the position select's, one writer, with the selected
+# slot's datum and flags.
+POSITION_GROUP = ("LAT", "LONG", "TALT", "GS", "TRACK",
+                  "GPS_FIX_TYPE", "GPS_ACCURACY_HORIZ", "GPS_ACCURACY_VERTICAL",
+                  "GPS_ACCURACY_SPEED", "GPS_SATS_VISIBLE", "GPS_SATS_TRACKED",
+                  "GPS_ELLIPSOID_ALT")   # fixgw.position.GROUP; a test holds them equal
+POSITION_SLOTS = 3
+
+
+def slot_key(n, key):
+    """fixgw.position.slot_key: LAT -> GPS<n>LAT, GPS_FIX_TYPE -> GPS<n>FIX_TYPE."""
+    return "GPS%d%s" % (n, key[4:] if key.startswith("GPS_") else key)
+
+
+# slot key -> its canonical key
+SLOT_OF = {slot_key(n, k): k for n in range(1, POSITION_SLOTS + 1) for k in POSITION_GROUP}
+
+PROVIDER_KEYS = tuple(sorted(SLOT_OF)) + (
     "ALT",
     "PITCH", "ROLL", "HEAD",
     "ALAT", "ANORM", "ROT",
@@ -148,8 +168,11 @@ PROVIDER_KEYS = (
     "WPLAT", "WPLON", "WPNAME",
     "EXTCRS", "EXTCDI", "EXTTF", "EXTXTK", "GPSCRS", "GPSCDI", "COURSE", "CDI",
 )
-DIRECTION_KEYS = {"HEAD", "TRACK"}
+DIRECTION_KEYS = {"HEAD", "TRACK"} | {k for k, c in SLOT_OF.items() if c == "TRACK"}
 STATISTIC_KEYS = {"GPS_ACCURACY_HORIZ", "GPS_ACCURACY_VERTICAL", "GPS_ACCURACY_SPEED"}
+STATISTIC_KEYS |= {k for k, c in SLOT_OF.items() if c in STATISTIC_KEYS}
+# A sign that differs between writers turns the reading upside down (ANORMSIGN1).
+ACCEL_KEYS = {"ANORM", "ALONG"}
 COLUMNS = ("datum", "quality", "on_loss", "rate_hz", "echo", "origin")
 
 # A cell is "<token>[, <token>...][: note]".
@@ -160,6 +183,12 @@ DATUMS = {
     "wgs84",
     # heading and track
     "magnetic", "true",
+    # normal acceleration: the load factor on the body normal axis, +1 g in
+    # level flight, whatever sign the sensor's own axis reads (ANORMSIGN1)
+    "load_factor",
+    # longitudinal acceleration: the specific force on the body's forward
+    # axis, +sin(pitch) g at rest and more accelerating (AIRLAG1)
+    "body_forward",
     # the statistic of an accuracy key: a 95 % bound, one sigma, a constant
     # the writer assumes, or a source that does not say
     "p95", "one_sigma", "assumed", "unstated",
@@ -196,6 +225,14 @@ ECHO = {
                      # shows it or a settle time passes (xplane/autopilot.py)
     "overwrites",    # anything short of that: it writes each value its device reports,
                      # whatever the panel set (MAOS-DESIGN 3c3970f names only the echo rule)
+    "on_request",    # writes only in answer to the pilot's own request, at that moment:
+                     # the guidance computer sets VSSEL to the current rate on three
+                     # requests only, AP pressed to engage, VS pressed in VS and ALT
+                     # pressed in ALT hold (the engage default, D2; SITLAP1, Elon on
+                     # AER-8535), and FD pressed (FGCFD); and writes a VSSEL entered
+                     # past the vertical-speed limits back at the limit (VSLIM1, Bill
+                     # on fix-gateway#813: "not possible to enter an extreme number");
+                     # a test holds it to zero writes otherwise
 }
 # Where a writer's value comes from (PROV1, ORG-020): its own sensor, or
 # another device's value passed on, which a redundant lane must not count as
@@ -231,18 +268,16 @@ CONNECTIONS = os.path.join("src", "fixgw", "config", "connections")
 
 # The echo that lets a setting have the panel and the device as writers.
 # A key with an `overwrites` writer is counted as any other key.
-ECHO_FOLLOWS = {"echo_rule"}
+ECHO_FOLLOWS = {"echo_rule", "on_request"}
 # 9.1(c): a command channel is arbitrated by `seq` rather than held to one
 # writer.  Each write is an event, so no `select` applies.  The grant is per
 # key and closed: 9.1's FPLCMD block grants the panel and says a third writer
 # needs its own ruling, and Elon granted the panel and the Tessera head on
-# APCMD and APCMDSEQ under 9.1(c) (AER-7033, 2026-11-30).  A key or a writer
-# added here is a ruling, routed through Elon, then a change a reviewer sees.
-# 9.1(c) holds per writer for APCMD, not across writers: the verb and the seq
-# are two keys (roadmap 9.1, AFC request channel block).
+# APCMD under 9.1(c) (AER-7033, 2026-11-30).  A key or a writer added here is
+# a ruling, routed through Elon, then a change a reviewer sees.  APCMD carries
+# its seq in the line since AFC9 (AER-8335), so 9.1(c) holds across writers.
 COMMAND_KEYS = {
     "APCMD": (PANEL, "tessera"),
-    "APCMDSEQ": (PANEL, "tessera"),
     "FPLCMD": (PANEL,),
     # One per COM radio (Bill's ruling on AER-7243, 2026-12-03; TESS6): the
     # Tessera COM page's FLIP-FLOP writes "<seq> SWAP".
@@ -266,8 +301,94 @@ COMMAND_KEYS = {
     # computer", D1 ratified by Bill on AER-7686, 2026-12-10).  Closed, as
     # for FPLCMD: a Tessera fuel page needs its own ruling.
     "FUELCMD": (PANEL,),
+    # The transponder's command channel (XPDR1, AER-8407;
+    # doc/transponder_control_spec.md section 4.2, passed by Architecture on
+    # AER-8341, 2026-12-17): CODE, VFR, MODE, IDENT and FLTID, every verb
+    # but IDENT an absolute target.  The Tessera XPDR page (XPDR2) and the
+    # glass instrument (XPDR3) are the grants, closed as COMCMDd's: a CAN
+    # control head (XPDR6) needs its own ruling.  A ruling for Elon
+    # (ORG-019), routed in XPDR1's PR.
+    "XPDRCMD": (PANEL, "tessera"),
 }
-KINDS = ("setting", "command")
+# A claimed key (SITLAP1, AER-8434; doc/flight_guidance.md section 8): the
+# autopilot state keys, which one autopilot source holds per process.
+# fixgw.autopilot.claim gives them to the first source to open, and every
+# other stays off with a log line naming the holder, so two of the granted
+# writers never write them in one gateway.  The grant is closed: a writer
+# added here is a ruling for Elon (ORG-019).  The keys are
+# fixgw.autopilot.STATE_KEYS (tests/arch/test_key_writers.py holds them
+# equal).  mavlink left the grant with AFC7's direct writing (FGCSRC, D6,
+# Bill 2026-12-19; Elon's condition on AER-8535), so the guidance computer
+# is the one live writer and X-Plane's adapter the sim writer.
+CLAIMED_WRITERS = ("guidance",)
+CLAIMED_KEYS = dict.fromkeys(
+    ("APENG", "FDENG", "YDENG", "APLAT", "APLATARM", "APVERT", "APVERTARM",
+     "APALTCAP", "APALTREF", "FDPITCH", "FDROLL", "APCAPS", "APMSG", "APDISC",
+     "APDISCSRC"), CLAIMED_WRITERS)
+# The traffic source slots (TFCNET4; roadmap 9.1, "Traffic source slots"):
+# each traffic source writes its own slot, TFS1 or TFS2, a whole copy of the
+# TFC block, one writer per slot by configuration, and compute's traffic
+# select is the TFC block's one writer.  fixgw.plugins.stratux.traffic
+# .open_slot (or .claim) gives a slot to the first source to open it, and
+# another leaves its traffic off with a log line naming the holder.  The
+# grant is Elon's ruling for the TFC block (TFCREG1, ORG-019, on AER-8760,
+# 2026-12-23), carried to the slots: stratux and tfcnet live, demo the sim
+# writer.  A writer added here is a ruling for Elon.  The writes are under
+# names the scan cannot follow (TrafficWriter's prefix + "%d" % n, and the
+# counters through self._block(...)), so a module that takes a slot is read
+# as writing every key of both slots, since its config names the slot
+# (claim_writes).  The keys come from the slot catalog file: an indexed key
+# stands for each of its target slots.
+TRAFFIC_CATALOG = os.path.join("src", "fixgw", "config", "database", "traffic_slots.yaml")
+TRAFFIC_CLAIM = "fixgw.plugins.stratux.traffic"
+TRAFFIC_CLAIM_CALLS = ("claim", "open_slot")
+TRAFFIC_WRITERS = ("stratux", "tfcnet")
+
+
+def catalog_patterns(rel):
+    """One pattern per key a database file declares, its lowercase index
+    letter standing for any slot number (TFCkTGT -> TFC1TGT..TFC32TGT)."""
+    with open(os.path.join(ROOT, rel)) as f:
+        items = yaml.safe_load(f)["items"]
+    return [re.compile("^" + re.sub("[a-z]", "[0-9]+", i["key"]) + "$") for i in items]
+
+
+TRAFFIC_KEYS = catalog_patterns(TRAFFIC_CATALOG)
+# claim -> (what a key of it is, what one source holds it for, the claim,
+# the constant that grants it)
+CLAIMS = {
+    "autopilot": ("an autopilot state key", "process", "fixgw.autopilot.claim",
+                  "CLAIMED_WRITERS"),
+}
+# The position slots (SRC5a; roadmap 9.1, "Source selection for position"):
+# one writer per slot, by configuration.  A position source's config names
+# its slot (`position_slot`), and the first to start takes it for the process
+# (fixgw.position.claim_slot); another stays off it with a log line naming
+# the holder, so two of the granted writers never write one slot in one
+# gateway.  The grant is closed, like CLAIMED_WRITERS: a new live position
+# source is a ruling.  The sims write a slot too, and are not live writers.
+# avionicsduino: Bill, 2026-12-25 (fix-gateway#687, AVDPOS1), the board's GPS
+# writes the slot its connection config names.
+# stratux joined on Bill's ruling, fix-gateway#685 (STXPOS1, 2026-12-25).
+SLOT_WRITERS = ("avionicsduino", "gpsd", "mavlink", "navigator_adapter", "stratux")
+SLOT_KEYS = dict.fromkeys(SLOT_OF, SLOT_WRITERS)
+
+
+def is_traffic_slot_key(key):
+    return any(rx.match(key) for rx in TRAFFIC_KEYS)
+
+
+def slot_grant(key):
+    """(what a slot key is, how its source takes it, the granted writers, the
+    constant that grants them) for a position or traffic slot key, or None."""
+    if key in SLOT_KEYS:
+        return ("a position slot key", "fixgw.position.claim_slot", SLOT_KEYS[key],
+                "SLOT_WRITERS")
+    if is_traffic_slot_key(key):
+        return ("a traffic source slot key", TRAFFIC_CLAIM + ".open_slot", TRAFFIC_WRITERS,
+                "TRAFFIC_WRITERS")
+    return None
+KINDS = ("setting", "command", "claimed", "slot")
 
 FIX_DECLARE = ("declare it in src/fixgw/database/writers.yaml and add the roadmap "
                "9.1 block (doc/key_writers.md)")
@@ -308,6 +429,8 @@ def module_of(repo, rel):
         if parts[0] == "tools":
             return "tools"
         if "config" in parts:
+            if "avionicsduino" in parts:
+                return "avionicsduino"
             stem = os.path.splitext(parts[-1])[0]
             return {"map": "canfix", "two_lane_map": "canfix", "fix_fgfs": "fgfs"}.get(stem, stem)
         return parts[-2] if len(parts) > 1 else parts[0]
@@ -946,7 +1069,10 @@ def yaml_writes(path, catalog, rel):
     except Exception:
         return []
     out = []
+    if "/config/avionicsduino/" in "/" + rel:
+        return avionicsduino_writes(root, catalog)
     canfix = "canfix" in rel
+    base = path[:-len(rel)] if path.endswith(rel) else ROOT
 
     def rec(node, trail):
         if isinstance(node, yaml.MappingNode):
@@ -963,8 +1089,52 @@ def yaml_writes(path, catalog, rel):
                     (not canfix and re.search(r"(^|/)outputs?(/|$)", t)):
                 for key in keys:
                     out.append((node.start_mark.line + 1, key, "yaml:" + "/".join(trail[-3:])))
+        # A compute group select writes each key its `group` maps (SRC5a),
+        # a row named with a database variable each of its keys (TFCNET4).
+        if isinstance(node, yaml.MappingNode) and trail[-1:] == ["group"] and "compute" in rel:
+            for k, _v in node.value:
+                for key in expand_variables(base, k.value):
+                    if key in catalog:
+                        out.append((k.start_mark.line + 1, key,
+                                    "yaml:" + "/".join(trail[-2:] + [k.value])))
+        # An annunciate item's flag_key: the item writes that bool key, one
+        # per key a database variable stands for (FUELMM3, AER-8928).
+        if isinstance(node, yaml.ScalarNode) and trail[-1:] == ["flag_key"] \
+                and "annunciate" in rel:
+            for key in expand_variables(base, node.value):
+                if key in catalog:
+                    out.append((node.start_mark.line + 1, key,
+                                "yaml:" + "/".join(trail[-2:])))
     if root is not None:
         rec(root, [])
+    return out
+
+
+def avionicsduino_writes(root, catalog):
+    """An AvionicsDuino mapfile's `inputs` (bus -> database, AVDPOS1): a row's
+    `fixid` is a write of that key, and its `position` a write of that group
+    key in each position slot, since the connection's `position_slot` picks
+    the slot (fixgw.plugins.avionicsduino.mapping)."""
+    out = []
+    top = root.value if isinstance(root, yaml.MappingNode) else []
+    for k, v in top:
+        if k.value != "inputs" or not isinstance(v, yaml.SequenceNode):
+            continue
+        for row in v.value:
+            if not isinstance(row, yaml.MappingNode):
+                continue
+            for rk, rv in row.value:
+                if not isinstance(rv, yaml.ScalarNode):
+                    continue
+                if rk.value == "fixid":
+                    keys = [rv.value]
+                elif rk.value == "position" and rv.value in POSITION_GROUP:
+                    keys = [slot_key(n, rv.value) for n in range(1, POSITION_SLOTS + 1)]
+                else:
+                    continue
+                for key in keys:
+                    if key in catalog:
+                        out.append((rv.start_mark.line + 1, key, "yaml:inputs/" + rk.value))
     return out
 
 
@@ -1050,7 +1220,52 @@ def row_stream_writes(root, catalog):
             tree = ast.parse(read(path))
             v = RowVisitor(catalog, module_consts(tree, catalog))
             v.visit(tree)
-            out += [(mod, rel, line, key, how) for line, key, how in v.refs]
+            for line, key, how in v.refs:
+                for k in slotted(mod, key):
+                    out.append((mod, rel, line, k, how))
+    return out
+
+
+# The modules that take the generator's sensor set (canonical names, in
+# SOURCE_KEYS and the row stream) and write its position to their configured
+# position slot (SRC5a), never the canonical key.
+SLOTTED_TABLES = {"demo"}
+
+
+def slotted(mod, key):
+    """The keys a SLOTTED_TABLES module's write of ``key`` lands on."""
+    if mod in SLOTTED_TABLES and key in POSITION_GROUP:
+        return [slot_key(n, key) for n in range(1, POSITION_SLOTS + 1)]
+    return [key]
+
+
+def claim_writes(tree, catalog):
+    """(line, key, how) for every key of the traffic source slots, at each
+    call of the traffic claim (TRAFFIC_CLAIM's open_slot or claim) in the
+    module: the claimant writes the slot its config names, the whole block,
+    through TrafficWriter (TRAFFIC_WRITERS)."""
+    mods, funcs = set(), set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            for a in node.names:
+                if "%s.%s" % (node.module, a.name) == TRAFFIC_CLAIM:
+                    mods.add(a.asname or a.name)
+                elif node.module == TRAFFIC_CLAIM and a.name in TRAFFIC_CLAIM_CALLS:
+                    funcs.add(a.asname or a.name)
+        elif isinstance(node, ast.Import):
+            mods |= {a.asname for a in node.names if a.name == TRAFFIC_CLAIM and a.asname}
+    if not mods and not funcs:
+        return []
+    keys = sorted(k for k in catalog if any(rx.match(k) for rx in TRAFFIC_KEYS))
+    out = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        f = node.func
+        if (isinstance(f, ast.Attribute) and f.attr in TRAFFIC_CLAIM_CALLS
+                and isinstance(f.value, ast.Name) and f.value.id in mods) or (
+                isinstance(f, ast.Name) and f.id in funcs):
+            out += [(node.lineno, k, "takes a traffic slot") for k in keys]
     return out
 
 
@@ -1187,22 +1402,28 @@ def find_read_wrappers(tree, inherited=None):
 
 # Shipped YAML a module reads keys from: path prefix -> (module, the trail a
 # read sits under).  A compute function's `inputs` (and magvar's
-# `altitude`, BRF49), a canfix map's
+# `altitude`, BRF49, and the keys of wind_triangle's `gate`, WIND2), a canfix map's
 # `outputs` (database to bus), X-Plane's `send` rows and `dataref_writes`
-# (FIX to the sim), the tessera page's `show` and a lamp's `press: {from:}`
-# (AUD2, TESS9), and gdl90_out's geo altitude.
+# (FIX to the sim), the tessera page's `show`, a lamp's `press: {from:}`
+# (AUD2, TESS9), and a key's `annunciate: {from:}` and `ring` (XPDR2), and
+# gdl90_out's geo altitude.
 READ_YAML = (
-    ("src/fixgw/config/connections/compute.yaml", "compute", r"(^|/)(inputs|altitude)$"),
+    ("src/fixgw/config/connections/compute.yaml", "compute", r"(^|/)(inputs|altitude|gate|group/[A-Z][A-Z0-9_]*)$"),
     ("src/fixgw/config/connections/xplane.yaml", "xplane", r"(^|/)(send|dataref_writes)(/|$)"),
     ("src/fixgw/config/canfix/", "canfix", r"(^|/)outputs(/|$)"),
-    ("src/fixgw/config/tessera/", "tessera", r"(^|/)(show|press/from)$"),
+    ("src/fixgw/config/tessera/", "tessera", r"(^|/)(show|press/from|annunciate/from|ring)$"),
     ("src/fixgw/config/connections/gdl90_out.yaml", "gdl90_out", r"(^|/)geo_altitude_key$"),
 )
 
 
+# The READ_YAML trails whose mapping keys, not their scalars, are the reads.
+MAPPING_READS = ("send", "dataref_writes", "gate")
+
+
 def yaml_reads(path, catalog, rule):
     """(line, key, how) for each key a READ_YAML file names under its trail:
-    a scalar, or a mapping key (`dataref_writes: {XPHSISRC: ...}`)."""
+    a scalar, or a mapping key (`dataref_writes: {NAVSRC: ...}`, `gate:
+    {ROLL: {max: 10.0}}`)."""
     try:
         root = yaml.compose(read(path))
     except Exception:
@@ -1217,7 +1438,7 @@ def yaml_reads(path, catalog, rule):
         if isinstance(node, yaml.MappingNode):
             for k, v in node.value:
                 name = str(getattr(k, "value", ""))
-                if rx.search(t) and t.split("/")[-1] in ("send", "dataref_writes"):
+                if rx.search(t) and t.split("/")[-1] in MAPPING_READS:
                     for key in keys(name):
                         out.append((k.start_mark.line + 1, key, "yaml:" + "/".join(trail[-2:] + [name])))
                 rec(v, trail + [name])
@@ -1237,7 +1458,7 @@ def base_classes(root, tree, catalog, cache):
     subclasses: `from fixgw.autopilot import Adapter`, `class
     Autopilot(Adapter)`.  A read in the base class is made for each module
     that subclasses it, so it is that module's read (PROV4 moved the
-    autopilot adapters' APCMD/APCMDSEQ reads and `_read` into
+    autopilot adapters' APCMD reads and `_read` into
     fixgw/autopilot.py)."""
     imported = {}
     for n in tree.body:
@@ -1329,7 +1550,9 @@ def scan_writes(root, catalog, repo="fix-gateway"):
                            keymaps, via)
             v.visit(tree)
             check_writes_comments(rel, comments, v.declared_used, catalog)
-            found = v.refs + (table_writes(tree, catalog) if repo == "fix-gateway" else [])
+            found = v.refs + (table_writes(tree, catalog) + claim_writes(tree, catalog)
+                              if repo == "fix-gateway" else [])
+            found = [(line, k, how) for line, key, how in found for k in slotted(mod, key)]
             spans = relay_spans(tree, rel) if repo == "fix-gateway" else []
         elif repo != "fix-gateway":
             continue
@@ -1352,6 +1575,23 @@ def scan_writes(root, catalog, repo="fix-gateway"):
     return writes
 
 
+def expand_variables(root, key):
+    """``key`` with each lowercase database variable expanded by the shipped
+    variables.yaml counts, as fixgw.database.expand_entry does: TFCkTGT is
+    TFC1TGT .. TFC32TGT."""
+    counts = (load_yaml(root, VARIABLES).get("variables") or {})
+    for i, ch in enumerate(key):
+        if ch.islower():
+            if ch not in counts:
+                return [key]
+            return [k for n in range(1, int(counts[ch]) + 1)
+                    for k in expand_variables(root, key.replace(ch, str(n)))]
+    return [key]
+
+
+VARIABLES = os.path.join("src", "fixgw", "config", "database", "variables.yaml")
+
+
 def scan_selectors(root):
     """key -> selector, for each compute `select` in the shipped compute config:
     inputs[0] is the selector key, the rest are the sources."""
@@ -1361,10 +1601,23 @@ def scan_selectors(root):
     cfg = (yaml.safe_load(read(path)) or {}).get("compute") or {}
     out = {}
     for f in (cfg.get("functions") or []):
-        if f.get("function") == "select" and f.get("output"):
-            ins = f.get("inputs") or []
-            out[f["output"]] = {"module": "compute", "by": ins[0] if ins else None,
-                                "sources": list(ins[1:])}
+        if f.get("function") != "select" or not f.get("output"):
+            continue
+        ins = f.get("inputs") or []
+        if isinstance(f.get("group"), dict):
+            # The group select (SRC5a): each canonical key is its own slot
+            # list's selector, and the output reports the slot in use.  A row
+            # named with a database variable is one row per index, as compute
+            # expands it (TFCNET4: TFCkTGT is TFC1TGT .. TFC32TGT).
+            for key, sources in f["group"].items():
+                names = expand_variables(root, key)
+                lists = [expand_variables(root, s) for s in sources]
+                for i, name in enumerate(names):
+                    out[name] = {"module": "compute", "by": ins[0] if ins else None,
+                                 "sources": [each[i] for each in lists if i < len(each)]}
+            continue
+        out[f["output"]] = {"module": "compute", "by": ins[0] if ins else None,
+                            "sources": list(ins[1:])}
     return out
 
 
@@ -1407,13 +1660,49 @@ def granted_command(key, entry):
             and counted_writers(entry) <= set(COMMAND_KEYS[key]))
 
 
+def claim_of(key):
+    """(claim, granted writers) for a key a claim holds, or None."""
+    if key in CLAIMED_KEYS:
+        return "autopilot", CLAIMED_KEYS[key]
+    return None
+
+
+def granted_claim(key, entry):
+    """A claimed key whose every live writer is granted: one of them holds
+    the key per process or installation (CLAIMS)."""
+    claim = claim_of(key)
+    return (claim is not None and entry.get("kind") == "claimed"
+            and counted_writers(entry) <= set(claim[1]))
+
+
+def granted_slot(key, entry):
+    """A position or traffic slot key whose every live writer is granted: the
+    config puts one of them on the slot per process (slot_grant)."""
+    grant = slot_grant(key)
+    return (grant is not None and entry.get("kind") == "slot"
+            and counted_writers(entry) <= set(grant[2]))
+
+
 def multi_writer(key, entry):
     return (len(counted_writers(entry)) > 1 and not settled_setting(key, entry)
-            and not granted_command(key, entry))
+            and not granted_command(key, entry) and not granted_claim(key, entry)
+            and not granted_slot(key, entry))
 
 
 def fix_for(key):
     """What to do about a key counted as multi-written."""
+    grant = slot_grant(key)
+    if grant is not None:
+        what, how, writers, const = grant
+        return ("it is %s, written by the one source the config puts on the slot (%s); "
+                "mark it `kind: slot` in writers.yaml.  %s grants only %s, and another "
+                "source needs its own ruling" % (what, how, const, ", ".join(writers)))
+    claim = claim_of(key)
+    if claim is not None:
+        what, per, holder, const = CLAIMS[claim[0]]
+        return ("it is %s, held by one source per %s (%s); mark it `kind: claimed` in "
+                "writers.yaml.  %s grants only %s, and another writer needs its own ruling"
+                % (what, per, holder, const, ", ".join(claim[1])))
     if key in COMMAND_KEYS:
         return ("it is a command channel (roadmap 9.1(c)); mark it `kind: command` in "
                 "writers.yaml.  COMMAND_KEYS grants it only %s, and another writer needs "
@@ -1495,7 +1784,8 @@ def declared_writers(e):
 
 
 def needs_provider_datum(key, catalog):
-    return needs_datum(key, catalog) or key in DIRECTION_KEYS or key in STATISTIC_KEYS
+    return (needs_datum(key, catalog) or key in DIRECTION_KEYS or key in STATISTIC_KEYS
+            or key in ACCEL_KEYS)
 
 
 def datum_classes(e):
@@ -1511,8 +1801,25 @@ def disagrees(classes):
     return len(toks) > 1 and (len(set(toks)) > 1 or bool(set(toks) & UNKNOWN_DATUMS))
 
 
+def datum_families(register):
+    """key -> writer -> datum token.  A position slot's keys count as one
+    family under the canonical key (SRC5a): GPS1TRACK, GPS2TRACK and GPS3TRACK
+    are TRACK's writers, as they were before the slots, and the select puts
+    whichever slot it chose on TRACK.  A writer that declares two datums
+    across the slots gets both, joined by `|`, which matches no baseline."""
+    out = {}
+    for key, e in sorted(register.items()):
+        family = SLOT_OF.get(key, key)
+        merged = out.setdefault(family, {})
+        for m, t in datum_classes(e).items():
+            if merged.get(m, t) != t:
+                t = "|".join(sorted({merged[m], t}))
+            merged[m] = t
+    return {k: v for k, v in out.items() if v}
+
+
 def build_datum_baseline(register):
-    return {k: datum_classes(e) for k, e in sorted(register.items()) if disagrees(datum_classes(e))}
+    return {k: c for k, c in datum_families(register).items() if disagrees(c)}
 
 
 def build_baseline(register):
@@ -1530,7 +1837,7 @@ def dump_register(reg):
         "#   kind      `setting` on the pilot settings of roadmap 9.1, which the panel",
         "#             and external devices may both write (ARCHG3b); `command` on",
         "#             its command channels, which `seq` arbitrates (AER-7036)",
-        "#   datum     altitude, position, heading, track and accuracy keys: the datum",
+        "#   datum     altitude, position, heading, track, accuracy, ANORM and ALONG keys: the datum",
         "#             (or, for accuracy, the statistic) each writer puts on the bus.",
         "#             A mapping is per writer, and where they differ the key is wrong",
         "#             today (tests/arch/datum_baseline.yaml); `unrecorded` means",
@@ -1712,6 +2019,14 @@ def check_baseline(register, baseline):
             fails.append("%s: a command channel whose writers are all granted (roadmap "
                          "9.1(c)), and still on the baseline; remove it from "
                          "tests/arch/key_writers_baseline.yaml" % key)
+        elif len(live) > 1 and granted_claim(key, e):
+            what, per = CLAIMS[claim_of(key)[0]][:2]
+            fails.append("%s: %s held by one source per %s, and still on the baseline; "
+                         "remove it from tests/arch/key_writers_baseline.yaml" % (key, what, per))
+        elif len(live) > 1 and granted_slot(key, e):
+            fails.append("%s: %s held by one source per process, and still on the "
+                         "baseline; remove it from tests/arch/key_writers_baseline.yaml"
+                         % (key, slot_grant(key)[0]))
         elif len(live) < 2:
             fails.append("%s: now has %d live writer(s) and is still on the baseline; remove "
                          "it from tests/arch/key_writers_baseline.yaml" % (key, len(live)))
@@ -1744,6 +2059,27 @@ def check_settings(register):
                              "writer needs its own ruling (roadmap 9.1(c)), then a change "
                              "to COMMAND_KEYS in tools/check_key_writers.py"
                              % (key, m, ", ".join(COMMAND_KEYS[key])))
+        elif kind == "claimed" and claim_of(key) is None:
+            fails.append("%s: writers.yaml marks it `kind: claimed`, and only the autopilot "
+                         "state keys (%s) are claimed" % (key, ", ".join(CLAIMED_KEYS)))
+        elif kind == "claimed":
+            claim, grant = claim_of(key)
+            for m in sorted(counted_writers(e) - set(grant)):
+                fails.append("%s: %s writes %s, claimed, and the claim grants only %s; a "
+                             "new source needs its own ruling, then a change to "
+                             "%s in tools/check_key_writers.py"
+                             % (key, m, CLAIMS[claim][0], ", ".join(grant), CLAIMS[claim][3]))
+        elif kind == "slot" and slot_grant(key) is None:
+            fails.append("%s: writers.yaml marks it `kind: slot`, and only the position slot "
+                         "keys (GPS1LAT and the rest, SLOT_OF) and the traffic source slot "
+                         "keys (%s) are slots" % (key, TRAFFIC_CATALOG))
+        elif kind == "slot":
+            what, _, writers, const = slot_grant(key)
+            for m in sorted(counted_writers(e) - set(writers)):
+                fails.append("%s: %s writes %s that grants only %s; a new source needs "
+                             "its own ruling, then a change to %s in "
+                             "tools/check_key_writers.py"
+                             % (key, m, what[:-len(" key")], ", ".join(writers), const))
         elif kind == "setting" and key not in SETTING_KEYS:
             fails.append("%s: writers.yaml marks it `kind: setting`, and roadmap 9.1 names only "
                          "%s as pilot settings.  Adding one is Bill's ruling, then a change to "
@@ -1991,8 +2327,8 @@ def check_datum_baseline(register, base):
     datum baseline; a listed key whose writers or datums changed; a listed key
     that now has one datum."""
     fails = []
-    for key, e in sorted(register.items()):
-        classes = datum_classes(e)
+    families = datum_families(register)
+    for key, classes in sorted(families.items()):
         if not disagrees(classes):
             continue
         said = ", ".join("%s %s" % (m, t) for m, t in classes.items())
@@ -2010,7 +2346,7 @@ def check_datum_baseline(register, base):
                 fails.append("%s: %s now declares `%s`, and the datum baseline has `%s`"
                              % (key, m, t, allowed[m]))
     for key in sorted(base):
-        classes = datum_classes(register.get(key) or {})
+        classes = families.get(key) or {}
         if not disagrees(classes):
             fails.append("%s: its writers now agree on one datum and it is still on the datum "
                          "baseline; remove it from tests/arch/datum_baseline.yaml" % key)
@@ -2036,11 +2372,94 @@ def concept_of(name, names):
     return max(ends, key=len) if ends else None
 
 
+# CONCEPT2 (AER-8410): a class whose fields hold an ident and both lat and lon
+# is a waypoint shape whatever its name (`PathFix`, `XfplEntry` passed the
+# name check).
+SHAPE_IDENTS = {"id", "ident", "fix_id", "icao"}
+EXEMPT = "exempt"
+
+
+def factory_fields(call):
+    """The field names a namedtuple/NamedTuple/TypedDict/make_dataclass call
+    declares, as far as they are literal."""
+    if len(call.args) < 2:
+        return []
+    spec = call.args[1]
+    if isinstance(spec, ast.Constant) and isinstance(spec.value, str):
+        return spec.value.replace(",", " ").split()
+    if isinstance(spec, ast.Dict):
+        return [k.value for k in spec.keys if isinstance(k, ast.Constant)]
+    out = []
+    for e in getattr(spec, "elts", []):
+        if isinstance(e, ast.Tuple) and e.elts:
+            e = e.elts[0]
+        if isinstance(e, ast.Constant):
+            out.append(e.value)
+    return out
+
+
+def class_fields(cls):
+    """The field names a class declares: its annotated names, its literal
+    `__slots__`, and the `self.<name>` its `__init__` stores (CONCEPTINIT1,
+    AER-8911: most classes here set their fields in `__init__`)."""
+    out = []
+    for s in cls.body:
+        if isinstance(s, ast.AnnAssign) and isinstance(s.target, ast.Name):
+            out.append(s.target.id)
+        elif isinstance(s, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "__slots__"
+                                               for t in s.targets):
+            if isinstance(s.value, ast.Constant) and isinstance(s.value.value, str):
+                out += s.value.value.split()
+            out += [e.value for e in getattr(s.value, "elts", []) if isinstance(e, ast.Constant)]
+        elif isinstance(s, ast.FunctionDef) and s.name == "__init__":
+            for n in ast.walk(s):
+                if isinstance(n, ast.Assign):
+                    targets = n.targets
+                elif isinstance(n, (ast.AnnAssign, ast.AugAssign)):
+                    targets = [n.target]
+                else:
+                    continue
+                for t in targets:
+                    for e in (t.elts if isinstance(t, ast.Tuple) else [t]):
+                        if isinstance(e, ast.Attribute) and isinstance(e.value, ast.Name) \
+                                and e.value.id == "self":
+                            out.append(e.attr)
+    return out
+
+
+def is_waypoint_shape(fields):
+    fields = set(fields)
+    return bool(fields & SHAPE_IDENTS) and {"lat", "lon"} <= fields
+
+
+def scoped(node, scope=()):
+    """Every node under `node`, with the classes and functions round it."""
+    for child in ast.iter_child_nodes(node):
+        yield child, scope
+        if isinstance(child, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            yield from scoped(child, scope + (child,))
+        else:
+            yield from scoped(child, scope)
+
+
+def dict_name(scope, names):
+    """What a dict literal is named for: the class round it when that class
+    is guarded (`Point.to_dict` builds a Point), else where it is built
+    (`Engine._cmd_raim`, `<module>`)."""
+    classes = [s.name for s in scope if isinstance(s, ast.ClassDef)]
+    if classes and concept_of(classes[-1], names):
+        return classes[-1], False
+    return ".".join(s.name for s in scope) or "<module>", True
+
+
 def concept_definitions(root, names):
-    """name -> sorted files defining a class (or a namedtuple/TypedDict) of
-    that name, in src/ and tools/, for each name that is listed or ends with
-    a listed name."""
-    out = defaultdict(set)
+    """(named, shapes, dicts): name -> sorted files defining a class (or a
+    namedtuple/TypedDict) of that name, in src/ and tools/, for each name that
+    is listed or ends with a listed name; name -> sorted files defining one
+    whose fields make it a waypoint shape; and the names in shapes that are
+    a dict literal's, whose keys make it one (CONCEPTINIT1, AER-8911)."""
+    out, shapes, dicts = defaultdict(set), defaultdict(set), set()
+    specs = set()   # a TypedDict's field dict is the class, judged as one
     for top in ("src", "tools"):
         for path in walk(os.path.join(root, top), {".py"}):
             rel = os.path.relpath(path, root).replace(os.sep, "/")
@@ -2048,20 +2467,58 @@ def concept_definitions(root, names):
                 tree = ast.parse(read(path))
             except SyntaxError:
                 continue
-            for n in ast.walk(tree):
-                if isinstance(n, ast.ClassDef) and concept_of(n.name, names):
-                    out[n.name].add(rel)
+            for n, scope in scoped(tree):
+                if isinstance(n, ast.ClassDef):
+                    defined = [n.name]
+                    fields = class_fields(n)
                 elif isinstance(n, ast.Assign) and isinstance(n.value, ast.Call) and \
                         call_name(n.value) in TYPE_FACTORIES:
-                    for t in n.targets:
-                        if isinstance(t, ast.Name) and concept_of(t.id, names):
-                            out[t.id].add(rel)
-    return {k: sorted(v) for k, v in out.items()}
+                    defined = [t.id for t in n.targets if isinstance(t, ast.Name)]
+                    fields = factory_fields(n.value)
+                    specs.update(id(a) for a in n.value.args)
+                elif isinstance(n, ast.Dict) and id(n) not in specs:
+                    keys = [k.value for k in n.keys if isinstance(k, ast.Constant)]
+                    if is_waypoint_shape(keys):
+                        name, literal = dict_name(scope, names)
+                        shapes[name].add(rel)
+                        if literal:
+                            dicts.add(name)
+                    continue
+                else:
+                    continue
+                for name in defined:
+                    if concept_of(name, names):
+                        out[name].add(rel)
+                    if is_waypoint_shape(fields):
+                        shapes[name].add(rel)
+    return ({k: sorted(v) for k, v in out.items()}, {k: sorted(v) for k, v in shapes.items()},
+            dicts)
 
 
 def check_concepts(root, allowed):
     fails = []
-    found = concept_definitions(root, set(allowed))
+    allowed = dict(allowed)
+    exempt = allowed.pop(EXEMPT, None) or {}
+    found, shapes, dicts = concept_definitions(root, set(allowed))
+    for name, files in sorted(shapes.items()):
+        for f in files:
+            if name in found or f in (exempt.get(name) or []):
+                continue  # the name rule judges a guarded name
+            if name in dicts:
+                fails.append("dict in %s: built in %s; its keys hold an ident and lat/lon, so it "
+                             "is a waypoint shape.  Use an existing waypoint shape; listing %s "
+                             "under `exempt` in tests/arch/concept_names.yaml is an architecture "
+                             "change (ORG-018) for review" % (name, f, name))
+                continue
+            fails.append("class %s: defined in %s; its fields hold an ident and lat/lon, so it "
+                         "is a waypoint shape, and concept_names.yaml does not list %s.  Use an "
+                         "existing waypoint shape; listing %s in tests/arch/concept_names.yaml "
+                         "(under `exempt` if it is not a waypoint) is an architecture change "
+                         "(ORG-018) for review" % (name, f, name, name))
+    for name, files in sorted(exempt.items()):
+        for f in sorted(set(files or []) - set(shapes.get(name, []))):
+            fails.append("class %s: concept_names.yaml exempts it in %s, which no longer defines "
+                         "it as a waypoint shape; remove the file from the list" % (name, f))
     for name in sorted(set(allowed) | set(found)):
         have, ok = set(found.get(name, [])), set(allowed.get(name) or [])
         concept = concept_of(name, allowed)

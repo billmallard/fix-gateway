@@ -80,6 +80,7 @@ flightplan:
   restore_delay: 2.0        # seconds before restoring the persisted plan
   rate_hz: 5                # LAT/LONG-driven guidance update rate cap
   turn_bank_deg: 15.0       # fly-by turn radius, for d_ta and the arc (TURN1)
+  # roll_rate_dps: 5        # the roll-in lead's rate; default the preference (ROLLIN2)
   turn_rate_deg_s: 3.0      # hold turns: standard rate, at most 25 deg of bank
   terminal_nm: 30           # ENR/TERM threshold, distance from dep/dest
   approach_ramp_nm: 2.0     # LNAV ramp starts this far before the FAF
@@ -170,9 +171,19 @@ listed in full, with types/ranges/writers, in `doc/flightplan_keys.md`
   direction, converted to arc length by the radius — the same role
   along-track distance plays for a straight leg.
 - **Holds and procedure turns (PA13)**: `HM`/`HF`/`HA` and `PI` fly to the
-  fix like any other leg. A `PI` then flies an outbound leg (`FPLfDST` nm
-  on the reciprocal of `FPLfCRS` ±45°) and an inbound leg back into the fix
-  (the same course-anchor trick `CF`/`CA` use). When the slot before it
+  fix like any other leg. A `PI` then flies the charted 45/180 procedure
+  turn (PTURN1): outbound on the reciprocal of the inbound course, the 45°
+  leg on `FPLfCRS`, the 180° back in the `FPLfTURN` direction, and 45° back
+  to the inbound course. `FPLfCRS` is the coded *outbound* course of the 45°
+  leg, as ARINC 424 codes it, not the inbound course. The inbound course is
+  the `CF`'s to the same fix after it (or the first `CF` up to the MAP), else
+  it follows from the 45° offset. When the next slot is a `CF` to the same
+  fix, or to one on the outbound side of it, the turn ends on that leg at the
+  intercept; otherwise the `PI` flies back to its fix.
+  `FPLfDST` is the charted "remain within" distance, not a leg length:
+  outbound is two minutes at the ground speed when the turn starts,
+  longer if needed to join the next leg outside its fix, and
+  shortened so the whole turn stays 0.5 nm inside it. When the slot before it
   ends at the same fix (`TF X` then `HM X`, the usual missed-approach
   coding), the fix is already reached as the hold goes active, so the
   pattern starts at once.
@@ -232,11 +243,27 @@ listed in full, with types/ranges/writers, in `doc/flightplan_keys.md`
   altitude data (guardrail 1's "never invent" extended to altitude). The
   new FROM point is the aircraft's own position at that moment (no fix to
   hand off to), so the sequencing message reads `"SEQ ALT -> <next ident>"`.
+  The altitude counts as reached 20 ft short of the constraint, below it for
+  a climb and above it for a descent, for `CA`, `FA` and the `HA` hold alike
+  (CALEG1, fix-gateway#849). An autopilot leveled at the coded altitude can
+  settle a few feet short of it, and without the band the leg would never
+  end. 20 ft is the altimeter's own allowed scale error near sea level
+  (14 CFR 43 App. E Table I).
 - **Sequencing** (AER-4675, Bill's ruling on AER-4671): a fly-by fix is two
   events. At turn start, `d_ta = R_turn * tan(delta/2)` before the fix
   (`R_turn = GS_kt^2 / (68625.4 tan 15 deg)` nm, a nominal 15 deg bank
   as in the Garmin guides (TURN1, AER-4759), `d_ta` capped at 5 nm, no
-  floor), `FPLCRS` moves to the next leg and `FPLALERT` ends. A turn over
+  floor) plus the roll-in lead, `FPLCRS` moves to the next leg and
+  `FPLALERT` ends. The roll-in lead (ROLLIN1, fix-gateway#719) is
+  `GS * turn_bank_deg / (2 * roll_rate_dps)`, at most `d_ta`: an airplane
+  rolling in at that rate, the guidance computer's, turns half as far over
+  the roll-in as the arc does, so it starts half the roll-in early and
+  joins the arc (0.054 nm at 130 kt). From turn start to the arc's start
+  the needle is from the leg into the fix, the path still flown.
+  The rate is the top-level preference `roll_rate_dps` (`preferences.yaml`,
+  default 5), the one the guidance computer rolls at (ROLLIN2); a
+  `roll_rate_dps` in `connections/flightplan.yaml` wins and is logged at
+  startup when it differs from it. A rate of 0 starts the turn at the arc. A turn over
   120 deg is flown as a fly-over instead (TURN2, AER-4760): no turn start
   and no arc; it sequences abeam the fix and `FPLXTK` is from the next
   leg's line, as at a coded fly-over fix. An aircraft that turns back
@@ -293,7 +320,13 @@ listed in full, with types/ranges/writers, in `doc/flightplan_keys.md`
   the slot before it, and the same path into it: the path terminator (`IF`
   and `TF` count as one, so a plain waypoint the editor merges into a
   procedure's `IF` stays the same leg), the course, turn direction and arc
-  that terminator is flown from, and the fly-over and MAP flags. Altitude,
+  that terminator is flown from, and the fly-over and MAP flags. One
+  exception (NOPT1, pyEfis #1055): before a hold or procedure turn at the
+  TO fix has begun its circuit, it is reached on the same line as a plain
+  fix, so a commit that re-codes it as the plain `TF` fix ("Cleared Straight
+  In" on the FPL page), or the plain fix back as the reversal, keeps the
+  leg; the engine then sequences on at the fix, or enters the circuit
+  there. Once the circuit has begun, the change drops the leg. Altitude,
   speed, a hold's leg length and the other flags are read from the route
   every cycle, so an edit to them applies to the leg being flown. Everything
   about how far along the leg the aircraft is goes with it: a hold's phase,

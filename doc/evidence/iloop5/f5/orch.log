@@ -1,0 +1,76 @@
+924a3ec4eaca76893a9e93077ce1c5e04426c8ff
+2026-12-29T17:55:23Z submit: {
+ "id": "f5548afa90bb",
+ "position": 2,
+ "blocked_now": null
+}
+2026-12-29T17:55:23Z session f5548afa90bb
+f5548afa90bb
+2026-12-29T17:56:24Z holding
+lock holder started
+2026-12-29T17:56:25Z bench lock held
+gateway pid 3707666, tree 924a3ec4eaca76893a9e93077ce1c5e04426c8ff
+started
+{"apcaps": "AP,FD,LVL,HDG,NAV,IAS,VS,ALT,DISC", "sim": {"alt": 8486.4755859375, "ias": 91.65376281738281, "pitch": -8.589768409729004}}
+2026-12-29T17:56:37Z release: {
+ "id": "f5548afa90bb",
+ "phase": "holding",
+ "released": true
+}
+2026-12-29T17:56:37Z GO written
+2026-12-29T17:56:38Z state=flying phase=holding | 2026-12-29T17:56:38Z record {'t': 1798566998.482, 'step': 'preflight', 'offered_after_s': 0.0, 'inputs': {'ROLL': ['1.7531964778900146', ''], 'PITCH': ['-8.682734489440918', ''], 'TRACK': ['40.3121414
+2026-12-29T17:56:54Z state=flying phase=flying | 2026-12-29T17:56:49Z press IAS
+2026-12-29T17:57:09Z state=flying phase=flying | 2026-12-29T17:56:49Z press IAS
+2026-12-29T17:57:25Z state=flying phase=flying | 2026-12-29T17:56:49Z press IAS
+2026-12-29T17:57:41Z state=flying phase=flying | 2026-12-29T17:56:49Z press IAS
+2026-12-29T17:57:57Z state=flying phase=flying | 2026-12-29T17:56:49Z press IAS
+2026-12-29T17:58:13Z state=flying phase=flying | 2026-12-29T17:58:04Z set IASSEL 120
+2026-12-29T17:58:28Z state=flying phase=flying | 2026-12-29T17:58:04Z set IASSEL 120
+2026-12-29T17:58:44Z state=flying phase=flying | 2026-12-29T17:58:04Z set IASSEL 120
+2026-12-29T17:59:00Z state=flying phase=flying | 2026-12-29T17:58:04Z set IASSEL 120
+2026-12-29T17:59:16Z state=flying phase=flying | 2026-12-29T17:59:04Z set IASSEL 110
+2026-12-29T17:59:32Z state=flying phase=flying | 2026-12-29T17:59:04Z set IASSEL 110
+2026-12-29T17:59:48Z state=flying phase=flying | 2026-12-29T17:59:04Z set IASSEL 110
+2026-12-29T18:00:03Z state=flying phase=flying | 2026-12-29T17:59:04Z set IASSEL 110
+2026-12-29T18:00:19Z state=flying phase=flying | 2026-12-29T18:00:04Z set IASSEL 110
+2026-12-29T18:00:35Z state=flying phase=flying | 2026-12-29T18:00:04Z set IASSEL 110
+2026-12-29T18:00:51Z state=flying phase=flying | 2026-12-29T18:00:04Z set IASSEL 110
+2026-12-29T18:01:06Z state=flying phase=flying | 2026-12-29T18:00:04Z set IASSEL 110
+2026-12-29T18:01:22Z state=flying phase=flying | 2026-12-29T18:00:04Z set IASSEL 110
+2026-12-29T18:01:38Z state=flying phase=flying | 2026-12-29T18:01:34Z set IASSEL 110
+2026-12-29T18:01:54Z state=flying phase=flying | 2026-12-29T18:01:34Z set IASSEL 110
+2026-12-29T18:02:09Z state=flying phase=flying | 2026-12-29T18:01:34Z set IASSEL 110
+2026-12-29T18:02:25Z state=flying phase=flying | 2026-12-29T18:01:34Z set IASSEL 110
+2026-12-29T18:02:41Z state=flying phase=flying | 2026-12-29T18:02:34Z press DISC
+2026-12-29T18:02:41Z flight done: ending the session
+2026-12-29T18:02:41Z cancel: {
+ "id": "f5548afa90bb",
+ "state": "flying"
+}
+2026-12-29T18:02:41Z final: {
+ "id": "f5548afa90bb",
+ "requester": "AVIONICS",
+ "issue": "AER-9382",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\0d255b93-iloop5.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1680.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49032",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-29T17:55:22+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261229T175523Z-iloop5",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-29T17:55:23+00:00"
+}
+gateway stopped
+flythrough:
+2026-12-29T18:02:48Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-9382/fgw/doc/evidence/iloop5/f5

@@ -1,0 +1,63 @@
+2026-12-26T05:30:26Z submit: {
+ "id": "7373af321192",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-26T05:30:26Z session 7373af321192
+2026-12-26T05:48:09Z holding: bringing the bench fixgw to dev
+2026-12-26T05:48:10Z bench claim: held AER-8978 pyEfis@aer-8978/navcrs1-radio-course
+2026-12-26T05:48:11Z bench up: fixgw at e7e97343 already has 29799e8b; nothing deployed; 1 NAVSRC dataref_writes line in the live xplane.yaml; claim: held AER-8978 pyEfis@aer-8978/navcrs1-radio-course
+2026-12-26T05:48:30Z bench run: hsi.py 2673259
+2026-12-26T05:48:30Z state=flying phase=holding | 2026-12-26T05:48:30Z bench run: hsi.py 2673259
+2026-12-26T05:48:40Z state=flying phase=holding | 2026-12-26T05:48:36Z hsi done
+2026-12-26T05:48:41Z cancel: {
+ "id": "7373af321192",
+ "state": "flying"
+}
+2026-12-26T05:48:51Z final: {
+ "id": "7373af321192",
+ "requester": "AVIONICS",
+ "issue": "AER-8923",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\208f4968-prov3.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1380.0,
+ "state": "finished",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49096",
+  "hold_s": 900.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "holding",
+ "submitted": "2026-12-26T05:30:25+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261226T054702Z-prov3",
+ "result": {
+  "profile": "prov3",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-8923",
+  "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261226T054702Z-prov3",
+  "controller": {
+   "kind": "external",
+   "data_out": "10.110.10.241:49096",
+   "hold_s": 900.0,
+   "data_out_slot": 42,
+   "data_rate_hz": 50
+  },
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [],
+  "outcome": "cancelled",
+  "reason": "cancelled by the requester",
+  "duration_s": 98.7
+ },
+ "blocked": null,
+ "started": "2026-12-26T05:47:02+00:00"
+}
+restore NAVSRC 0.0 @wNAVSRC;0.0;00000
+2026-12-26T05:48:52Z bench down: nothing staged by this kit (dev is the bench's own); no --restore
+2026-12-26T05:48:52Z bench down: fixgw active, pyefis active
+2026-12-26T05:48:51Z fetched into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8923/fgw/doc/evidence/aer-8923-prov3-bench/kit/live-run2

@@ -1,0 +1,14 @@
+{"t": 0.7, "msg": "route", "fixes": ["RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS"], "start_at": "RZS"}
+{"t": 0.9, "msg": "preferences edited for this session: {'_snd_use_ip_42': '1', '_snd_ip_str_42': '10.110.10.241', '_snd_pt_str_42': '49001'}"}
+{"t": 30.2, "msg": "X-Plane flying after 29 s"}
+{"t": 54.1, "msg": "up to speed", "unpause_s": 16.6, "speed_s": 7.3}
+{"t": 54.9, "msg": "upset guard armed", "max_bank_deg": 60.0, "max_pitch_up_deg": 30.0, "max_pitch_down_deg": 25.0, "max_kias": 205.0}
+{"t": 54.9, "msg": "handed over: X-Plane autopilot off, throttle hold off, servo guard off", "data_out": "10.110.10.241:49001", "slot": 42, "data_rate_hz": 50}
+{"t": 54.9, "msg": "holding paused for the external controller", "hold_s": 900.0}
+{"t": 57.9, "msg": "released by the requester", "waited_s": 3.0}
+{"t": 58.4, "msg": "unpaused: the external controller is flying"}
+{"t": 89.0, "msg": "status", "ias": 179, "alt_ft": 6916, "hdg": 31, "trk": 43, "roll": 12.0, "vs_fpm": -1907}
+{"t": 119.4, "msg": "status", "ias": 201, "alt_ft": 5948, "hdg": 102, "trk": 114, "roll": 15.8, "vs_fpm": -1879}
+{"t": 135.6, "msg": "guard tripped", "reason": "overspeed (205 KIAS, limit 205)", "ias": 205, "alt_ft": 5450, "roll": 3.4, "pitch": -7.2, "vs_fpm": -1893}
+{"t": 135.6, "msg": "session end", "outcome": "aborted", "reason": "overspeed (205 KIAS, limit 205)"}
+{"t": 140.6, "msg": "preferences restored from snapshot"}

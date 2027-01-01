@@ -1,0 +1,143 @@
+2026-12-23T00:11:19Z submit: {
+ "id": "7677985008c4",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-23T00:11:19Z session 7677985008c4
+2026-12-23T00:25:00Z holding: starting SITL and the private gateway on the Beelink
+inactive
+started
+{"APCAPS": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "ILCAPS": "HDG,TRK,ALT,VS", "ALT": "9985.8115234375", "HEAD": "27.97268295288086", "IAS": "89.9444580078125", "MAGVAR": "-11.6", "LAT": "34.43388748168945", "LONG": "-119.84810638427734"}
+00:27:24Z   139.1 ArduPlane: EKF2 IMU1 is using GPS
+00:27:25Z   140.1 ok: APCAPS offers AP | ('False', '', '', '', 'False', '')
+00:27:25Z   140.1 STEP caps ok {'caps': 'AP,FD,LVL,HDG,NAV,VS,ALT,DISC'}
+00:27:25Z   140.1 ok: the EFIS's position | ('False', '', '', '', 'False', '')
+00:27:25Z   140.1 READY: release the bench hold, then touch /home/pyefis/bench-scratch/AER-8623/xp3/GO
+2026-12-23T00:27:35Z release: {
+ "id": "7677985008c4",
+ "phase": "holding",
+ "released": true
+}
+2026-12-23T00:27:35Z GO written
+2026-12-23T00:27:36Z state=flying phase=holding | 00:27:36Z   151.1 ok: the sim runs | ('False', '', '', '', 'False', '')
+2026-12-23T00:27:57Z state=flying phase=flying | 00:27:56Z   171.2 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:28:18Z state=flying phase=flying | 00:28:08Z   182.9 ArduPlane: EKF3 IMU1 switching to compass 0
+2026-12-23T00:28:38Z state=flying phase=flying | 00:28:36Z   210.6 STEP soak: HDG 90 R ok {'bug': 115, 'head': 110.09628295898438}
+2026-12-23T00:28:59Z state=flying phase=flying | 00:28:56Z   231.2 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:29:20Z state=flying phase=flying | 00:29:06Z   240.6 HEAD: HEADBUG = 355
+2026-12-23T00:29:41Z state=flying phase=flying | 00:29:06Z   240.6 HEAD: HEADBUG = 355
+2026-12-23T00:30:02Z state=flying phase=flying | 00:29:57Z   291.3 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:30:23Z state=flying phase=flying | 00:30:21Z   315.7 HEAD: HEADBUG = 41
+2026-12-23T00:30:44Z state=flying phase=flying | 00:30:41Z   336.1 STEP soak: HDG 45 R ok {'bug': 41, 'head': 36.99791717529297}
+2026-12-23T00:31:05Z state=flying phase=flying | 00:30:57Z   351.3 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:31:26Z state=flying phase=flying | 00:30:57Z   351.3 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:31:47Z state=flying phase=flying | 00:31:45Z   399.3 ok: ALT armed | ('True', 'HDG', 'VS', 'ALT', 'False', '')
+2026-12-23T00:32:07Z state=flying phase=flying | 00:31:57Z   411.4 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:32:29Z state=flying phase=flying | 00:31:57Z   411.4 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:32:49Z state=flying phase=flying | 00:31:57Z   411.4 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:33:10Z state=flying phase=flying | 00:32:57Z   471.4 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:33:31Z state=flying phase=flying | 00:32:57Z   471.4 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:33:52Z state=flying phase=flying | 00:33:52Z   527.1 pilot: the lever at 65% (cruise power)
+2026-12-23T00:34:13Z state=flying phase=flying | 00:33:57Z   531.4 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:34:34Z state=flying phase=flying | 00:33:57Z   531.4 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:34:55Z state=flying phase=flying | 00:34:52Z   587.3 ok: VS shown | ('True', 'HDG', 'VS', 'ALT', 'False', '')
+2026-12-23T00:35:15Z state=flying phase=flying | 00:34:57Z   591.5 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:35:37Z state=flying phase=flying | 00:34:57Z   591.5 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:35:57Z state=flying phase=flying | 00:35:57Z   651.5 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:36:18Z state=flying phase=flying | 00:35:59Z   654.1 ArduPlane: EKF3 lane switch 1
+2026-12-23T00:36:39Z state=flying phase=flying | 00:36:22Z   676.8 ArduPlane: EKF3 lane switch 0
+2026-12-23T00:36:59Z state=flying phase=flying | 00:36:57Z   711.6 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:37:20Z state=flying phase=flying | 00:36:57Z   711.6 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:37:41Z state=flying phase=flying | 00:36:57Z   711.6 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:38:02Z state=flying phase=flying | 00:38:02Z   777.0 STEP soak: NAV armed and captured ok {'xtk': '-0.9132111243491055'}
+2026-12-23T00:38:23Z state=flying phase=flying | 00:38:12Z   786.5 ArduPlane: EKF3 lane switch 1
+2026-12-23T00:38:44Z state=flying phase=flying | 00:38:34Z   808.5 ArduPlane: EKF3 lane switch 0
+2026-12-23T00:39:05Z state=flying phase=flying | 00:38:57Z   831.7 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:39:25Z state=flying phase=flying | 00:38:57Z   831.7 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:39:46Z state=flying phase=flying | 00:39:40Z   874.9 STEP soak: NAV turn at B ok {'worst_xtk': 0.913}
+2026-12-23T00:40:07Z state=flying phase=flying | 00:39:57Z   891.8 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:40:28Z state=flying phase=flying | 00:39:57Z   891.8 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:40:49Z state=flying phase=flying | 00:39:57Z   891.8 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:41:09Z state=flying phase=flying | 00:40:57Z   951.9 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:41:30Z state=flying phase=flying | 00:41:24Z   978.6 STEP soak: NAV turn at C ok {'worst_xtk': 0.241}
+2026-12-23T00:41:51Z state=flying phase=flying | 00:41:24Z   978.6 STEP soak: NAV turn at C ok {'worst_xtk': 0.241}
+2026-12-23T00:42:12Z state=flying phase=flying | 00:41:57Z  1011.9 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:42:32Z state=flying phase=flying | 00:41:57Z  1011.9 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:42:53Z state=flying phase=flying | 00:41:57Z  1011.9 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:43:14Z state=flying phase=flying | 00:43:06Z  1081.0 STEP soak: NAV turn at D ok {'worst_xtk': 0.195}
+2026-12-23T00:43:35Z state=flying phase=flying | 00:43:06Z  1081.0 STEP soak: NAV turn at D ok {'worst_xtk': 0.195}
+2026-12-23T00:43:56Z state=flying phase=flying | 00:43:06Z  1081.0 STEP soak: NAV turn at D ok {'worst_xtk': 0.195}
+2026-12-23T00:44:17Z state=flying phase=flying | 00:43:57Z  1131.9 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:44:37Z state=flying phase=flying | 00:43:57Z  1131.9 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:44:59Z state=flying phase=flying | 00:44:57Z  1192.0 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:45:19Z state=flying phase=flying | 00:44:57Z  1192.0 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:45:40Z state=flying phase=flying | 00:45:29Z  1223.5 STEP soak: HDG fill 1 ok {'bug': 260, 'head': 255.51043701171875}
+2026-12-23T00:46:01Z state=flying phase=flying | 00:45:59Z  1253.5 HEAD: HEADBUG = 169
+2026-12-23T00:46:22Z state=flying phase=flying | 00:45:59Z  1253.5 HEAD: HEADBUG = 169
+2026-12-23T00:46:43Z state=flying phase=flying | 00:46:35Z  1289.4 STEP soak: HDG fill 2 ok {'bug': 169, 'head': 173.63525390625}
+2026-12-23T00:47:04Z state=flying phase=flying | 00:46:57Z  1312.1 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:47:25Z state=flying phase=flying | 00:47:05Z  1319.4 HEAD: HEADBUG = 260
+2026-12-23T00:47:45Z state=flying phase=flying | 00:47:41Z  1356.3 STEP soak: HDG fill 3 ok {'bug': 260, 'head': 255.003662109375}
+2026-12-23T00:48:07Z state=flying phase=flying | 00:47:57Z  1372.1 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:48:27Z state=flying phase=flying | 00:48:11Z  1386.3 HEAD: HEADBUG = 169
+2026-12-23T00:48:48Z state=flying phase=flying | 00:48:48Z  1422.8 STEP soak: HDG fill 4 ok {'bug': 169, 'head': 173.88780212402344}
+2026-12-23T00:49:09Z state=flying phase=flying | 00:48:57Z  1432.1 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:49:30Z state=flying phase=flying | 00:49:18Z  1452.8 HEAD: HEADBUG = 261
+2026-12-23T00:49:51Z state=flying phase=flying | 00:49:18Z  1452.8 HEAD: HEADBUG = 261
+2026-12-23T00:50:12Z state=flying phase=flying | 00:49:57Z  1492.2 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:50:33Z state=flying phase=flying | 00:50:24Z  1519.3 HEAD: HEADBUG = 172
+2026-12-23T00:50:54Z state=flying phase=flying | 00:50:24Z  1519.3 HEAD: HEADBUG = 172
+2026-12-23T00:51:15Z state=flying phase=flying | 00:51:00Z  1554.6 STEP soak: HDG fill 6 ok {'bug': 172, 'head': 176.6372528076172}
+2026-12-23T00:51:36Z state=flying phase=flying | 00:51:30Z  1584.6 HEAD: HEADBUG = 263
+2026-12-23T00:51:56Z state=flying phase=flying | 00:51:30Z  1584.6 HEAD: HEADBUG = 263
+2026-12-23T00:52:17Z state=flying phase=flying | 00:52:06Z  1620.5 STEP soak: HDG fill 7 ok {'bug': 263, 'head': 258.3008117675781}
+2026-12-23T00:52:38Z state=flying phase=flying | 00:52:36Z  1650.5 HEAD: HEADBUG = 174
+2026-12-23T00:52:59Z state=flying phase=flying | 00:52:58Z  1672.4 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:53:20Z state=flying phase=flying | 00:53:11Z  1685.8 STEP soak: HDG fill 8 ok {'bug': 174, 'head': 178.91966247558594}
+2026-12-23T00:53:41Z state=flying phase=flying | 00:53:41Z  1715.8 HEAD: HEADBUG = 265
+2026-12-23T00:54:02Z state=flying phase=flying | 00:53:58Z  1732.4 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:54:23Z state=flying phase=flying | 00:54:15Z  1750.3 STEP soak: HDG fill 9 ok {'bug': 265, 'head': 260.0553283691406}
+2026-12-23T00:54:44Z state=flying phase=flying | 00:54:15Z  1750.3 STEP soak: HDG fill 9 ok {'bug': 265, 'head': 260.0553283691406}
+2026-12-23T00:55:04Z state=flying phase=flying | 00:54:58Z  1792.5 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:55:26Z state=flying phase=flying | 00:55:20Z  1815.0 STEP soak: HDG fill 10 ok {'bug': 177, 'head': 181.46910095214844}
+2026-12-23T00:55:46Z state=flying phase=flying | 00:55:20Z  1815.0 STEP soak: HDG fill 10 ok {'bug': 177, 'head': 181.46910095214844}
+2026-12-23T00:56:07Z state=flying phase=flying | 00:55:58Z  1852.5 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:56:28Z state=flying phase=flying | 00:55:58Z  1852.5 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:56:49Z state=flying phase=flying | 00:55:58Z  1852.5 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:57:10Z state=flying phase=flying | 00:56:58Z  1912.5 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:57:31Z state=flying phase=flying | 00:56:58Z  1912.5 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:57:52Z state=flying phase=flying | 00:56:58Z  1912.5 weather written: 270/15 kt, turbulence 0.30
+2026-12-23T00:58:12Z state=flying phase=flying | 00:58:03Z  1978.2 HEAD: HEADBUG = 176
+2026-12-23T00:58:34Z state=flying phase=flying | 00:58:29Z  2004.0 EVENT plant {'key': 'VS', 'bias': 900.0}
+2026-12-23T00:58:54Z state=flying phase=flying | 00:58:54Z  2029.2 summary: {"steps": [{"name": "caps", "ok": true, "t": 140.1, "caps": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC"}, {"name": "weather read back", "ok": true, "t": 176.1, "rturb0": 0.30000001192092896, "rturb4": 0.30000001192092896, "rwind0_ms": 7.716660022735596, "rdir0": 270.0, "aturb0": 0.30000001192092896, "awind0_kt": 14.999985694885254, "wx_source": 0.0, "change_mode": 3.0, "g_nrml": 1.0873398780822754, "psi": 36.515174865722656, "mag_psi": 24.90418243408203}, {"name": "engage", "ok": true, "t": 176.9, "mode": ["True", "ROL", "VS", "", "False", ""]}, {"name": "soak: HDG 90 R", "ok": true, "t": 210.6, "bug": 115, "head": 110.09628295898438}, {"name": "soak: HDG 120 L", "ok": true, "t": 285.7, "bug": 355, "head": 358.3775939941406}, {"name": "soak: HDG 45 R", "ok": true, "t": 336.1, "bug": 41, "head": 36.99791717529297}, {"name": "soak: VS -500, captured 1,000 ft down", "ok": true, "t": 527.1, "altsel": 8700, "altref": "8700", "alt": 8713.5361328125, "vssel": "-500"}, {"name": "soak: VS +500, captured 1,000 ft up", "ok": true, "t": 706.3, "altsel": 9700, "altref": "9700", "alt": 9673.4833984375, "vssel": "500"}, {"name": "soak: plan loaded", "ok": true, "t": 766.4}, {"name": "soak: ACT 2", "ok": true, "t": 766.4, "xtk": "-1.0013228260640084"}, {"name": "soak: NAV armed and captured", "ok": true, "t": 777.0, "xtk": "-0.9132111243491055"}, {"name": "soak: NAV turn at B", "ok": true, "t": 874.9, "worst_xtk": 0.913}, {"name": "soak: NAV turn at C", "ok": true, "t": 978.6, "worst_xtk": 0.241}, {"name": "soak: NAV turn at D", "ok": true, "t": 1081.0, "worst_xtk": 0.195}, {"name": "soak: NAV flown to past E", "ok": true, "t": 1190.9, "msg": "NAV lost: past the last waypoint"}, {"name": "soak: HDG fill 1", "ok": true, "t": 1223.5, "bug": 260, "head": 255.51043701171875}, {"name": "soak: HDG fill 2", "ok": true, "t": 1289.4, "bug": 169, "head": 173.63525390625}, {"name": "soak: HDG fill 3", "ok": true, "t": 1356.3, "bug": 260, "head": 255.003662109375}, {"name": "soak: HDG fill 4", "ok": true, "t": 1422.8, "bug": 169, "head": 173.88780212402344}, {"name": "soak: HDG fill 5", "ok": true, "t": 1489.3, "bug": 261, "head": 256.28497314453125}, {"name": "soak: HDG fill 6", "ok": true, "t": 1554.6, "bug": 172, "head": 176.6372528076172}, {"name": "soak: HDG fill 7", "ok": true, "t": 1620.5, "bug": 263, "head": 258.3008117675781}, {"name": "soak: HDG fill 8", "ok": true, "t": 1685.8, "bug": 174, "head": 178.91966247558594}, {"name": "soak: HDG fill 9", "ok": true, "t": 1750.3, "bug": 265, "head": 260.0553283691406}, {"name": "soak: HDG fill 10", "ok": true, "t": 1815.0, "bug": 177, "head": 181.46910095214844}, {"name": "soak: no monitor trip and no AP line on CAS", "ok": true, "t": 1978.0, "minutes": 30.0, "trips": []}, {"name": "AP MISCOMPARE: ROLL +8 raises it", "ok": true, "t": 1990.4, "s": 2.21, "msg": "AP MISCOMPARE: bank 8 deg, inner loop -0"}, {"name": "AP MISCOMPARE: the CAS line", "ok": true, "t": 1990.4, "cas": [["3", "APMISCMP", "AP MISCOMPARE"]]}, {"name": "AP MISCOMPARE: the autopilot stays on", "ok": true, "t": 1990.6}, {"name": "AP MISCOMPARE: cleared", "ok": true, "t": 1990.8}, {"name": "AP MISTRACK: VS +900 raises it", "ok": true, "t": 2009.3, "s": 5.22, "msg": "VS mistrack: climbing the wrong way"}, {"name": "AP MISTRACK: the CAS line", "ok": true, "t": 2009.3, "cas": [["2", "APMISTRK", "AP MISTRACK"]]}, {"name": "AP MISTRACK: the autopilot stays on", "ok": true, "t": 2009.5}, {"name": "AP MISTRACK: cleared", "ok": true, "t": 2009.7}, {"name": "AP LIMIT: ROLL +45 raises it", "ok": true, "t": 2022.5, "s": 2.21, "msg": "AP LIMIT: bank 45 deg, pitch 1 deg"}, {"name": "AP LIMIT: the CAS line", "ok": true, "t": 2022.5, "cas": [["3", "APLIMIT", "AP LIMIT"]]}, {"name": "AP LIMIT: an AUTO disengage", "ok": true, "t": 2022.5, "src": "AUTO"}, {"name": "AP LIMIT: the inner loop released", "ok": true, "t": 2022.5, "ilmsg": ""}, {"name": "AP LIMIT: the heartbeat stopped", "ok": true, "t": 2024.5, "before": "18879", "after": "18879"}, {"name": "AP LIMIT: cleared by the pilot's DISC", "ok": true, "t": 2027.9}, {"name": "AP LIMIT: the heartbeat runs again", "ok": true, "t": 2028.9, "before": "18881", "after": "18891"}], "turns": [{"fix": "B", "worst_xtk_nm": 0.913, "modes": ["GPS"]}, {"fix": "C", "worst_xtk_nm": 0.241, "modes": ["GPS"]}, {"fix": "D", "worst_xtk_nm": 0.195, "modes": ["GPS"]}], "events": [{"name": "soak starts", "t": 177.1, "minutes": 30.0, "weather": {"rturb0": 0.30000001192092896, "rturb4": 0.30000001192092896, "rwind0_ms": 7.716660022735596, "rdir0": 270.0, "aturb0": 0.30000001192092896, "awind0_kt": 14.999985694885254, "wx_source": 0.0, "change_mode": 3.0, "g_nrml": 1.061415195465088, "psi": 37.19194793701172, "mag_psi": 25.580379486083984}}, {"name": "plant", "t": 1988.2, "key": "ROLL", "bias": 8.0}, {"name": "plant removed", "t": 1990.6, "key": "ROLL"}, {"name": "plant", "t": 2004.0, "key": "VS", "bias": 900.0}, {"name": "plant removed", "t": 2009.5, "key": "VS"}, {"name": "plant", "t": 2020.3, "key": "ROLL", "bias": 45.0}, {"name": "plant removed", "t": 2024.7, "key": "ROLL"}]}
+2026-12-23T00:58:55Z driver done: ending the session
+2026-12-23T00:58:55Z cancel: {
+ "id": "7677985008c4",
+ "state": "flying"
+}
+2026-12-23T00:58:55Z final: {
+ "id": "7677985008c4",
+ "requester": "AVIONICS",
+ "issue": "AER-8623",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\0132fab5-fgcmon-monitors-sr22.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 3300.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49005",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "submitted": "2026-12-23T00:11:19+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261223T002401Z-fgcmon-monitors-sr22",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-23T00:24:01+00:00"
+}
+scp: stat remote: No such file or directory
+2026-12-23T00:59:02Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8623/runs/xp3
+active

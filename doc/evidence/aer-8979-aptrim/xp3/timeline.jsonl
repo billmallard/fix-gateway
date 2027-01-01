@@ -1,0 +1,21 @@
+{"t": 0.7, "msg": "route", "fixes": ["RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS"], "start_at": "RZS"}
+{"t": 1.0, "msg": "preferences edited for this session: {'_snd_use_ip_42': '1', '_snd_ip_str_42': '10.110.10.241', '_snd_pt_str_42': '49001'}"}
+{"t": 30.2, "msg": "X-Plane flying after 29 s"}
+{"t": 50.8, "msg": "up to speed", "unpause_s": 16.4, "speed_s": 4.1}
+{"t": 51.7, "msg": "upset guard armed", "max_bank_deg": 60.0, "max_pitch_up_deg": 30.0, "max_pitch_down_deg": 25.0, "max_kias": 205.0}
+{"t": 51.7, "msg": "handed over: X-Plane autopilot off, throttle hold off, servo guard off", "data_out": "10.110.10.241:49001", "slot": 42, "data_rate_hz": 50}
+{"t": 51.7, "msg": "holding paused for the external controller", "hold_s": 900.0}
+{"t": 111.8, "msg": "released by the requester", "waited_s": 60.0}
+{"t": 112.3, "msg": "unpaused: the external controller is flying"}
+{"t": 142.8, "msg": "status", "ias": 142, "alt_ft": 7848, "hdg": 29, "trk": 41, "roll": -0.2, "vs_fpm": 13}
+{"t": 173.4, "msg": "status", "ias": 156, "alt_ft": 7846, "hdg": 30, "trk": 41, "roll": -0.4, "vs_fpm": -29}
+{"t": 203.9, "msg": "status", "ias": 161, "alt_ft": 7852, "hdg": 30, "trk": 41, "roll": -0.5, "vs_fpm": 55}
+{"t": 234.3, "msg": "status", "ias": 163, "alt_ft": 7856, "hdg": 30, "trk": 41, "roll": -0.5, "vs_fpm": 4}
+{"t": 264.7, "msg": "status", "ias": 155, "alt_ft": 8112, "hdg": 40, "trk": 52, "roll": -1.0, "vs_fpm": -52}
+{"t": 295.2, "msg": "status", "ias": 160, "alt_ft": 8112, "hdg": 40, "trk": 51, "roll": -0.5, "vs_fpm": -257}
+{"t": 325.8, "msg": "status", "ias": 162, "alt_ft": 8127, "hdg": 40, "trk": 51, "roll": -0.5, "vs_fpm": -18}
+{"t": 356.2, "msg": "status", "ias": 163, "alt_ft": 8127, "hdg": 40, "trk": 51, "roll": -0.5, "vs_fpm": -1}
+{"t": 386.6, "msg": "status", "ias": 163, "alt_ft": 8133, "hdg": 40, "trk": 51, "roll": -0.5, "vs_fpm": 0}
+{"t": 406.8, "msg": "guard tripped", "reason": "pitch beyond limit (33 deg, limits +30/-25)", "ias": 135, "alt_ft": 8693, "roll": 18.0, "pitch": 33.1, "vs_fpm": 7444}
+{"t": 406.9, "msg": "session end", "outcome": "aborted", "reason": "pitch beyond limit (33 deg, limits +30/-25)"}
+{"t": 411.9, "msg": "preferences restored from snapshot"}

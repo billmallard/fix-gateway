@@ -1,0 +1,5 @@
+/paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8026-fgw/doc/evidence/aer-8026-fplx5-bench/follow/2026-12-16-en1-0e5638ddcee9: clock offset 1797397222.13 s, median position error 0.00005 deg
+initial: our engine follows X-Plane                          PASS live RZS    truth RZS            
+sequence RZS -> GVO                                          PASS live GVO    truth GVO            
+pilot Activate Leg KWANG (two on) on X-Plane                 PASS live KWANG  truth KWANG          
+3 steps, 0 disagree

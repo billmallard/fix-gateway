@@ -1,0 +1,13 @@
+2026-12-26T05:20:37Z submit: {
+ "id": "6313806203ff",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-26T05:20:37Z session 6313806203ff
+2026-12-26T05:29:44Z holding: bringing the bench fixgw to dev
+2026-12-26T05:29:44Z bench claim: held AER-8978 pyEfis@aer-8978/navcrs1-radio-course
+2026-12-26T05:29:44Z bench held: not staging
+2026-12-26T05:29:44Z cancel: {
+ "id": "6313806203ff",
+ "state": "flying"
+}

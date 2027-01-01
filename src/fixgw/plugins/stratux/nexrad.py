@@ -493,7 +493,9 @@ def box_reply(box, now, max_blocks=None):
     blocks holds every current block that overlaps the box, both products,
     nearest the box's centre first, up to max_blocks (MAX_BLOCKS if None).
     total is how many there were and truncated says whether any were left
-    out, so a reader never takes a cut picture for the whole one.  An old
+    out, so a reader never takes a cut picture for the whole one.  held is
+    how many current blocks the mosaics hold anywhere, in the box or not, so
+    a display can tell "no radar yet" from "no radar here" (WXD4b).  An old
     block is never in it, whether or not the purge has run: the same rule
     current() applies.
     """
@@ -506,11 +508,13 @@ def box_reply(box, now, max_blocks=None):
     box_m = _box_minutes(box)
     found = []
     sequence = 0
+    held = 0
     for m in mosaics:
         with m.lock:
             cells = list(m.cells.values())
             sequence += m.sequence
         found.extend(_in_box(cells, box_m, now, m.old_s))
+        held += sum(1 for c in cells if not is_old(c.observed, now, m.old_s))
     found.sort(key=lambda c: (_distance(c.block, box_m), c.block.product_id,
                               c.block.scale, c.block.block_number))
     sent = found[:max_blocks]
@@ -520,6 +524,7 @@ def box_reply(box, now, max_blocks=None):
         "sequence": sequence,
         "max_blocks": max_blocks,
         "total": len(found),
+        "held": held,
         "truncated": len(found) > len(sent),
         "blocks": [_block_dict(c) for c in sent],
     })

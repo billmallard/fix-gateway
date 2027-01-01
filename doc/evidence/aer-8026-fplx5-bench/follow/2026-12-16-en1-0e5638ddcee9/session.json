@@ -1,0 +1,49 @@
+{
+ "id": "0e5638ddcee9",
+ "requester": "AVIONICS",
+ "issue": "AER-8026",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\1d30480e-fplx5-follow-en1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1680.0,
+ "state": "finished",
+ "controller": null,
+ "phase": null,
+ "submitted": "2026-12-15T12:43:01+00:00",
+ "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261216T050001Z-fplx5-follow-en1",
+ "result": {
+  "profile": "fplx5-follow-en1",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-8026",
+  "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261216T050001Z-fplx5-follow-en1",
+  "controller": null,
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [
+   {
+    "t": 75.0,
+    "plan": "primary",
+    "dest": 1,
+    "fix": "RZS"
+   },
+   {
+    "t": 218.4,
+    "plan": "primary",
+    "dest": 2,
+    "fix": "GVO"
+   },
+   {
+    "t": 228.5,
+    "plan": "primary",
+    "dest": 4,
+    "fix": "KWANG"
+   }
+  ],
+  "outcome": "complete",
+  "reason": null,
+  "duration_s": 229.1
+ },
+ "blocked": null,
+ "started": "2026-12-16T05:00:01+00:00"
+}

@@ -23,7 +23,6 @@ TARGETS = {
 }
 REQUESTS = {
     "APCMD": ("str", None, None, "", "", 0),
-    "APCMDSEQ": ("int", 0, 2147483647, "", 0, 0),
 }
 STATE = {
     "APENG": ("bool", None, None, "", False, 2000),
@@ -44,6 +43,7 @@ HEALTH = {
     "APCAPS": ("str", None, None, "", "", 2000),
     "APMSG": ("str", None, None, "", "", 2000),
     "APDISC": ("bool", None, None, "", False, 2000),
+    "APDISCSRC": ("str", None, None, "", "", 2000),
 }
 PILOT = {**TARGETS, **REQUESTS}
 SOURCE = {**STATE, **FD, **HEALTH}
@@ -126,7 +126,7 @@ def test_existing_targets_are_used_not_redefined(database):
 def test_apcmd_description_names_every_request(database):
     description = database.get_raw_item("APCMD").description
     named = re.findall(r"\b[A-Z]{2,4}\b", description.split(":", 1)[1])
-    assert [v for v in named if v != "APCMDSEQ"][: len(APCMD_VERBS)] == APCMD_VERBS
+    assert named[: len(APCMD_VERBS)] == APCMD_VERBS
 
 
 @pytest.mark.parametrize("key", sorted(NAMES))
@@ -134,7 +134,7 @@ def test_yaml_description_names_the_declared_names(key):
     """The descriptions list the names, in the declared order, and no other."""
     item = next(i for i in yaml_items() if i["key"] == key)
     named = re.findall(r"\b[A-Z]{2,4}\b", item["description"].split(":", 1)[1])
-    assert [n for n in named if n not in ("APCMDSEQ", "")] == list(NAMES[key])
+    assert [n for n in named if n not in ("",)] == list(NAMES[key])
 
 
 @pytest.mark.parametrize("key", sorted(NAMES))

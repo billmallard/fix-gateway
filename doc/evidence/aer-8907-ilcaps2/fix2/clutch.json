@@ -1,0 +1,23 @@
+{
+ "clutch": "out",
+ "data_age_s": 0.0,
+ "yoke_age_s": 0.02,
+ "ileng_age_s": null,
+ "aphbeat_age_s": 0.03,
+ "counts": {
+  "data": 6676,
+  "yoke": 0,
+  "held": 26696,
+  "dropped": 6674,
+  "passed": 6705
+ },
+ "dropped": [
+  "USEL"
+ ],
+ "events": [
+  "16:22:53Z out (start): override_joystick 0 sent",
+  "16:22:54Z dropped from SITL: USEL (never sent to X-Plane)",
+  "16:25:18Z out (stop): override_joystick 0 sent"
+ ],
+ "t": 1798215918.487197
+}

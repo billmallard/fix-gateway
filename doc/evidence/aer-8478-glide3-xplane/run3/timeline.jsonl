@@ -1,0 +1,22 @@
+{"t": 0.5, "msg": "route", "fixes": ["PAMJI"], "start_at": "PAMJI"}
+{"t": 0.7, "msg": "preferences edited for this session: {'_snd_use_ip_42': '1', '_snd_ip_str_42': '10.110.10.241', '_snd_pt_str_42': '49036'}"}
+{"t": 33.8, "msg": "X-Plane flying after 33 s"}
+{"t": 54.6, "msg": "up to speed", "unpause_s": 16.5, "speed_s": 4.0}
+{"t": 55.3, "msg": "handed over: X-Plane autopilot off, throttle hold off, servo guard off", "data_out": "10.110.10.241:49036", "slot": 42, "data_rate_hz": 50}
+{"t": 55.4, "msg": "holding paused for the external controller", "hold_s": 600.0}
+{"t": 71.4, "msg": "released by the requester", "waited_s": 16.0}
+{"t": 71.9, "msg": "unpaused: the external controller is flying"}
+{"t": 102.4, "msg": "status", "ias": 88, "alt_ft": 8973, "hdg": 298, "trk": 309, "roll": 3.9, "vs_fpm": 124}
+{"t": 132.8, "msg": "status", "ias": 89, "alt_ft": 8997, "hdg": 22, "trk": 26, "roll": 5.3, "vs_fpm": 36}
+{"t": 163.2, "msg": "status", "ias": 93, "alt_ft": 8996, "hdg": 28, "trk": 32, "roll": -0.5, "vs_fpm": -4}
+{"t": 193.7, "msg": "status", "ias": 99, "alt_ft": 8168, "hdg": 25, "trk": 29, "roll": -1.0, "vs_fpm": -2001}
+{"t": 224.2, "msg": "status", "ias": 94, "alt_ft": 7266, "hdg": 353, "trk": 359, "roll": -16.6, "vs_fpm": -1738}
+{"t": 254.6, "msg": "status", "ias": 95, "alt_ft": 6355, "hdg": 294, "trk": 305, "roll": -0.4, "vs_fpm": -1800}
+{"t": 285.1, "msg": "status", "ias": 95, "alt_ft": 5460, "hdg": 294, "trk": 305, "roll": -0.0, "vs_fpm": -1726}
+{"t": 315.5, "msg": "status", "ias": 95, "alt_ft": 4581, "hdg": 294, "trk": 305, "roll": -0.0, "vs_fpm": -1717}
+{"t": 345.9, "msg": "status", "ias": 95, "alt_ft": 3714, "hdg": 294, "trk": 305, "roll": -0.0, "vs_fpm": -1694}
+{"t": 376.3, "msg": "status", "ias": 95, "alt_ft": 2855, "hdg": 294, "trk": 305, "roll": 0.0, "vs_fpm": -1678}
+{"t": 406.8, "msg": "status", "ias": 95, "alt_ft": 2002, "hdg": 294, "trk": 305, "roll": 0.0, "vs_fpm": -1693}
+{"t": 437.3, "msg": "status", "ias": 95, "alt_ft": 1155, "hdg": 294, "trk": 305, "roll": -0.0, "vs_fpm": -1632}
+{"t": 466.3, "msg": "session end", "outcome": "aborted", "reason": "below 500 ft MSL (489)"}
+{"t": 471.1, "msg": "preferences restored from snapshot"}

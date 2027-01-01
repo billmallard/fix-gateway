@@ -1,0 +1,76 @@
+2026-12-24T10:24:05Z submit: {
+ "id": "a5fc29d01d72",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-24T10:24:05Z session a5fc29d01d72
+2026-12-24T10:25:36Z holding: staging the branch on the bench fixgw
+2026-12-24T10:25:36Z bench claim: free
+2026-12-24T10:25:36Z mode: stage
+2026-12-24T10:25:39Z bench up: overlay written; fixgw already has 96165edf: restarting it
+2026-12-24T10:26:12Z bench up: rc=0; fixgw at 257ba4b6; tessera AUTOPILOT True
+2026-12-24T10:26:18Z bench run: nav1.py 2230905
+2026-12-24T10:26:13Z nav1 WRITE GPSSRC 1 @wGPSSRC;1;00000
+2026-12-24T10:26:13Z nav1 WRITE NAVSRC 2 @wNAVSRC;2.0;00000
+2026-12-24T10:26:14Z nav1 STEP ready: coupled HDG/ALT, HSI on GPS, GPSSRC 1 PASS {"hdg_mag": 73.3}
+2026-12-24T10:26:14Z nav1 waiting for GO
+2026-12-24T10:26:18Z bench run: nav1.py 2230905
+2026-12-24T10:26:16Z release: {
+ "id": "a5fc29d01d72",
+ "phase": "holding",
+ "released": true
+}
+2026-12-24T10:26:17Z GO written
+2026-12-24T10:26:17Z state=flying phase=holding | 2026-12-24T10:26:18Z bench run: nav1.py 2230905
+2026-12-24T10:26:38Z state=flying phase=flying | 2026-12-24T10:26:35Z nav1 WRITE HEADBUG 103 @wHEADBUG;103.0;00000
+2026-12-24T10:26:59Z state=finished phase=flying | 2026-12-24T10:26:35Z nav1 WRITE HEADBUG 103 @wHEADBUG;103.0;00000
+2026-12-24T10:26:59Z final: {
+ "id": "a5fc29d01d72",
+ "requester": "AVIONICS",
+ "issue": "AER-8758",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\3d3ddeb5-xpnav1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 2580.0,
+ "state": "finished",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49098",
+  "hold_s": 900.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "submitted": "2026-12-24T10:24:05+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261224T102406Z-xpnav1",
+ "result": {
+  "profile": "xpnav1",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-8758",
+  "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261224T102406Z-xpnav1",
+  "controller": {
+   "kind": "external",
+   "data_out": "10.110.10.241:49098",
+   "hold_s": 900.0,
+   "data_out_slot": 42,
+   "data_rate_hz": 50
+  },
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [],
+  "outcome": "aborted",
+  "reason": "low airspeed",
+  "duration_s": 168.6
+ },
+ "blocked": null,
+ "started": "2026-12-24T10:24:06+00:00"
+}
+restore GPSSRC 0 @wGPSSRC;0;00000
+restore NAVSRC 2.0 @wNAVSRC;2.0;00000
+restore XFILL 0 @wXFILL;0;00000
+2026-12-24T10:27:06Z bench down: nothing staged by this kit; no --restore
+restored-both
+2026-12-24T10:27:40Z bench down: fixgw active, pyefis active, tessera XPDR True
+2026-12-24T10:27:39Z fetched into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8758/fgw/doc/evidence/aer-8758-xpnav1-bench/kit/run1

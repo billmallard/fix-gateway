@@ -2,11 +2,19 @@
 
 These scripts fly ArduPlane's software-in-the-loop simulator under the real
 `mavlink` plugin in the real fixgw server. A netfix client plays the control
-head (`APCMD`/`APCMDSEQ`, and one `MAVREQ*` button write), and a second
+head (`APCMD` as `"<seq> VERB"`, and one `MAVREQ*` button write), and a second
 MAVLink link plays the pilot's transmitter (mode switch changes the head did
 not ask for). They produced the test fixture
 `tests/plugins/mavlink/data/arduplane_4.7.2_modes.tlog` and the two logs here.
 No X-Plane and no hardware are involved.
+
+`session.py`, `reengage.py` and `disarm.py` drive the AFC7 adapter, which
+FGCSRC retired (decision D6, `doc/autopilot_keys.md`): on this tree the
+plugin writes no `AP*` key and reads no `APCMD`, so their waits never pass.
+They and their logs are the record of AFC7, AFC7a and AFC7b; run them from a
+checkout of `dc4f52d` or earlier. `bridge.py`, `trace.py` and the probes do
+not depend on the adapter, and the guidance computer's SITL sessions
+(`tests/sitl/`) use the bridge.
 
 | File | What it is |
 |---|---|

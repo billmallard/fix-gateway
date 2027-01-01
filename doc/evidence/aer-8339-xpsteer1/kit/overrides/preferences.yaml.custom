@@ -1,0 +1,19 @@
+# AER-8339 (XPSTEER1) sim-bench session: a private gateway beside the bench's
+# own.  Only netfix (port 3496), the flight plan engine and the xplane plugin
+# run: the crossfill (through xs1.py's relay on 127.0.0.1:49841), the RREF
+# datarefs, and the GPS steering, which writes override_gps, the GPS course
+# and the GPS deviation to X-Plane while GPSSRC is 0.
+includes:
+  NETFIX_CONFIG: connections/xs1_netfix.yaml
+  XPLANE_CONFIG: connections/xs1_xplane.yaml
+enabled:
+  NETFIX: true
+  XPLANE: true
+  FLIGHTPLAN: true
+  SYSTEM: false
+  ANNUNCIATE: false
+  COMPUTE: false
+  DEMO: false
+  STATE_PERSIST: false
+  CAS: false
+  AUDIO: false

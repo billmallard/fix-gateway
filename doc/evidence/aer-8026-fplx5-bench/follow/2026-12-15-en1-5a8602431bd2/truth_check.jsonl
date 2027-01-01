@@ -1,0 +1,7 @@
+{"step": "initial: our engine follows X-Plane", "result": "PASS", "live_xp": "RZS", "truth_xp": ["RZS"], "agree": true}
+{"step": "sequence RZS -> GVO", "result": "PASS", "live_xp": "GVO", "truth_xp": ["GVO"], "agree": true}
+{"step": "pilot Direct-To RZS (back) on X-Plane", "result": "FAIL", "live_xp": "GVO", "truth_xp": ["GVO"], "agree": true}
+{"step": "pilot Activate Leg GOLET (on two) on X-Plane", "result": "FAIL", "live_xp": "GOLET", "truth_xp": ["GOLET"], "agree": true}
+{"step": "pilot Direct-To GVO on X-Plane", "result": "PASS", "live_xp": "GVO", "truth_xp": ["GVO"], "agree": true}
+{"step": "sequence GVO -> GOLET", "result": "PASS", "live_xp": "GOLET", "truth_xp": ["GOLET"], "agree": true}
+{"step": "sequence GOLET -> KWANG", "result": "PASS", "live_xp": "KWANG", "truth_xp": ["GOLET", "KWANG"], "agree": true}

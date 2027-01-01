@@ -1,0 +1,42 @@
+2026-12-25T11:11:10Z bench up: overlay written; staging fix-gateway=aer-8758/xpnav1-steer-fromto
+  the frames differ (the banner cleared on its own) -- look at the flight frame
+  before saying what renders
+  app-started grab (SIGUSR1, GL panel blank): ~/bench-deploy-shot.png (322376 bytes)
+  glass unchanged across the SIGUSR1 grab (after frame == flight frame)
+
+=== fixgw plugins (journal of the running fixgw process) ===
+  pid 2473829, up since 2026-12-25T11:11:17Z: 7 of its journal lines read (16 for the unit)
+  OK: no plugin start failure, traceback or KeyError in this fixgw process
+
+=== heads now ===
+  pyEfis: branch=dev d12546f6 Merge pull request #988 from billmallard/aer-8845/dsp3j-dual-display-bench
+  fix-gateway: branch=aer-8758/xpnav1-steer-fromto 4fc26172 xplane: steer writes the engine's TO/FROM, so an armed NAV captures (AER-8758)
+  makerplane-data: branch=dev d1a5ce0 Merge pull request #463 from billmallard/aer-8869/agcfg1b-server-refusal
+
+OK: beelink on latest dev, pyEfis rendering; fixgw config BEHIND THE CHECKOUT: default.yaml.
+2026-12-25T11:11:58Z bench up: rc=0; fixgw at 4fc26172; tessera 
+2026-12-25T11:11:59Z nav1 start pid 2474270 args {'dir': '/home/pyefis/bench-scratch/aer8758', 'xp': '10.110.10.167', 'xp_port': 49000, 'rref_port': 49097, 'nfx_port': 3490, 'tessera': '/dev/tessera', 'dry': False, 'steer_fromto': True, 'fromto': False, 'mode': 'en0'}
+2026-12-25T11:12:00Z nav1 initial {"GPSSRC": "0", "NAVSRC": "2.0", "XFILL": "0"}
+2026-12-25T11:12:00Z nav1 WRITE XFILL 1 @wXFILL;1;00000
+2026-12-25T11:12:00Z nav1 WRITE GPSSRC 1 @wGPSSRC;1;00000
+2026-12-25T11:12:00Z nav1 WRITE NAVSRC 2 @wNAVSRC;2.0;00000
+2026-12-25T11:12:00Z nav1 STEP ready: coupled HDG/ALT, HSI on GPS, GPSSRC 1 PASS {"hdg_mag": 73.3}
+2026-12-25T11:12:00Z nav1 waiting for GO
+2026-12-25T11:12:04Z bench run: nav1.py 2474270
+2026-12-25T11:12:16Z nav1 STEP panel: the Tessera connected on the AUTOPILOT page PASS {"page": "AUTOPILOT", "connected": true, "presses": 0}
+2026-12-25T11:12:16Z nav1 our plan: KSBA RZS GVO GOLET KWANG DEANO HENER VTU EXERT DOYLE PAROL SXC AVOLS KSMX
+2026-12-25T11:12:16Z nav1 PILOT 1 ACT 6
+2026-12-25T11:12:16Z nav1 STEP plan: committed and our engine active on DEANO PASS {"slot": 6, "fplmsg": "NO INTEGRITY DATA", "xfstat": "4", "xfmsg": "XP HELD IN FLIGHT"}
+2026-12-25T11:12:16Z nav1 STEP A: no steering, flag 0: NAV refused FAIL {"precondition": false, "pressed": false, "hsi_signal": 1.0, "ov": 0.0, "GPSSRC": "1"}
+2026-12-25T11:12:16Z nav1 WRITE GPSSRC 0 @wGPSSRC;0;00000
+2026-12-25T11:12:16Z nav1 STEP B: GPSSRC 0: steering, X-Plane's flag 1 (steer writes TO/FROM) PASS {"steering": true, "hsi_signal": 1.0, "ov": 1.0, "fromto": 1.0, "gps_crs": 73.04434967041016, "FPLCRS": "73.04435244725985", "FPLCDI": "-0.0024764232273363214", "xfmsg": "XP HELD IN FLIGHT"}
+2026-12-25T11:12:16Z nav1 WRITE HEADBUG 103 @wHEADBUG;103.0;00000
+2026-12-25T11:12:41Z nav1 STEP C: offset 30 deg in HDG PASS {"reached": true, "after_s": 25.0, "FPLCDI": "-0.3505046725383885", "heading_status": 2.0}
+2026-12-25T11:12:41Z nav1 WRITE HEADBUG 43 @wHEADBUG;43.0;00000
+2026-12-25T11:12:41Z nav1 PRESS NAV key 13 APCMD before 
+2026-12-25T11:12:42Z nav1 STEP D: steering, flag 0: NAV accepted PASS {"after_s": 0.2, "apcmd": ["", "1 NAV"], "apmsgs": [], "nav_status": 2.0, "gpss_status": 0.0, "APLAT": "GPS", "APLATARM": "", "hsi_signal": 1.0, "ov": 1.0}
+2026-12-25T11:13:39Z nav1 STEP E: NAV captures our needle PASS {"after_s": 57.2, "FPLCDI": "-0.050940086417425014", "FPLCRS": "73.08976311611539", "trk_mag": 69.4, "nav_status": 2.0, "APLAT": "GPS", "hsi_signal": 1.0, "ov": 1.0}
+2026-12-25T11:14:39Z nav1 done
+2026-12-25T11:15:58Z bench down: bench-deploy --restore=fix-gateway rc=0; fixgw at f07147a2
+restored-both
+2026-12-25T11:16:32Z bench down: fixgw active, pyefis active, tessera XPDR True

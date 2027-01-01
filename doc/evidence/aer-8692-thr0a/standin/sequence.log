@@ -1,0 +1,38 @@
+    0.0 sequence inner_loop on standin
+    0.0 setup: ILCAPS HDG,TRK,ALT,VS, ILMSG '', HEAD 40.0, ALT 3000
+    0.1 PASS ENG: ILENG true {'s': 0.1, 'limit_s': 3.0, 'msg': ''}
+    0.1 PASS ENG: ILLAT and ILVERT echo the targets held {'s': 0.0, 'limit_s': 2.0, 'ILLAT': 'HDG 40.0 20', 'ILVERT': 'ALT 3000'}
+    0.2 PASS right 90: ILLAT echoes HDG 130.0 20 {'s': 0.1, 'limit_s': 2.0, 'ILLAT': 'HDG 130.0 20'}
+    0.2 PASS right 90: ILROLL past +5 deg {'s': 0.0, 'limit_s': 3.0, 'ILROLL': 20.0}
+    2.2 PASS right 90: the airplane banks past +10 deg {'s': 2.0, 'limit_s': 10.0, 'ROLL': 10.5, 'ILROLL': 20.0}
+    2.2 PASS right 90: ILROLL and ROLL agree in sign {'ROLL': 10.5, 'ILROLL': 20.0}
+   29.3 PASS right 90: on heading 130 within 5 deg {'s': 27.1, 'limit_s': 60.0, 'heading': 125.0}
+   29.4 PASS right 90: wings level within 5 deg {'s': 0.1, 'limit_s': 20.0, 'ROLL': 4.98}
+   29.4 PASS right 90: bank never past 30 deg {'worst_deg': 20.0}
+   29.5 PASS left back to 040: ILLAT echoes HDG 40.0 20 {'s': 0.1, 'limit_s': 2.0, 'ILLAT': 'HDG 40.0 20'}
+   29.5 PASS left back to 040: ILROLL past -5 deg {'s': 0.0, 'limit_s': 3.0, 'ILROLL': -20.0}
+   32.4 PASS left back to 040: the airplane banks past -10 deg {'s': 2.9, 'limit_s': 10.0, 'ROLL': -10.02, 'ILROLL': -20.0}
+   32.4 PASS left back to 040: ILROLL and ROLL agree in sign {'ROLL': -10.02, 'ILROLL': -20.0}
+   58.4 PASS left back to 040: on heading 040 within 5 deg {'s': 26.0, 'limit_s': 60.0, 'heading': 44.9}
+   58.5 PASS left back to 040: wings level within 5 deg {'s': 0.1, 'limit_s': 20.0, 'ROLL': -4.94}
+   58.5 PASS left back to 040: bank never past 30 deg {'worst_deg': 20.0}
+   58.6 PASS climb 500 fpm, 300 ft up: ILVERT echoes VS 500 3300 {'s': 0.1, 'limit_s': 2.0, 'ILVERT': 'VS 500 3300'}
+   59.4 PASS climb 500 fpm, 300 ft up: the airplane's VS past +250 fpm {'s': 0.8, 'limit_s': 15.0, 'VS': 270.0, 'ILPITCH': 2.57}
+   94.0 PASS climb 500 fpm, 300 ft up: at 3300 ft within 50 ft {'s': 34.6, 'limit_s': 120.0, 'ALT': 3250.1}
+  104.1 PASS climb 500 fpm, 300 ft up: holds 3300 ft for 10 s {'worst_ft': 49.9, 'VS': 102.0}
+  104.1 PASS climb 500 fpm, 300 ft up: never past 3300 ft by 100 ft {'overshoot_ft': 0.0}
+  104.2 PASS descend 500 fpm, back to 3000 ft: ILVERT echoes VS -500 3000 {'s': 0.1, 'limit_s': 2.0, 'ILVERT': 'VS -500 3000'}
+  105.3 PASS descend 500 fpm, back to 3000 ft: the airplane's VS past -250 fpm {'s': 1.1, 'limit_s': 15.0, 'VS': -258.0, 'ILPITCH': -2.57}
+  137.0 PASS descend 500 fpm, back to 3000 ft: at 3000 ft within 50 ft {'s': 31.7, 'limit_s': 120.0, 'ALT': 3049.7}
+  147.1 PASS descend 500 fpm, back to 3000 ft: holds 3000 ft for 10 s {'worst_ft': 49.7, 'VS': -102.0}
+  147.1 PASS descend 500 fpm, back to 3000 ft: never past 3000 ft by 100 ft {'overshoot_ft': 0.0}
+  147.2 PASS hold 3000 ft for 60 s: ILVERT echoes ALT 3000 {'s': 0.1, 'limit_s': 2.0, 'ILVERT': 'ALT 3000'}
+  207.3 PASS hold 3000 ft for 60 s: within 100 ft of 3000 ft {'worst_ft': 25.3, 'VS': -2.0}
+  207.4 PASS descend 500 fpm after the 60 s hold, to 2700 ft: ILVERT echoes VS -500 2700 {'s': 0.1, 'limit_s': 2.0, 'ILVERT': 'VS -500 2700'}
+  208.2 PASS descend 500 fpm after the 60 s hold, to 2700 ft: the airplane's VS past -250 fpm {'s': 0.8, 'limit_s': 15.0, 'VS': -272.0, 'ILPITCH': -2.57}
+  242.9 PASS descend 500 fpm after the 60 s hold, to 2700 ft: at 2700 ft within 50 ft {'s': 34.7, 'limit_s': 120.0, 'ALT': 2749.8}
+  253.0 PASS descend 500 fpm after the 60 s hold, to 2700 ft: holds 2700 ft for 10 s {'worst_ft': 49.8, 'VS': -102.0}
+  253.0 PASS descend 500 fpm after the 60 s hold, to 2700 ft: never past 2700 ft by 100 ft {'overshoot_ft': 0.0}
+  253.1 PASS DISENG: ILENG false {'s': 0.1, 'limit_s': 3.0}
+  253.1 PASS DISENG: no target held {'s': 0.0, 'ILLAT': '', 'ILVERT': ''}
+  254.2 PASS DISENG: no message of its own on ILMSG {'ILMSG': '', 'before': ''}

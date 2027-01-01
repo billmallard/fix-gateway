@@ -6,13 +6,15 @@
 # Live writers: `writers` in src/fixgw/database/writers.yaml, and `pyefis`,
 # whose modules are the panel, one writer.  A pilot setting whose external
 # writers follow the panel (`echo`) is not here (ARCHG3b).
-# 52 keys.
+# 43 keys.  SRC5a (fix-gateway#313) took the position group off: LAT, LONG,
+# TALT, GS, TRACK and the GPS_* qualifiers have one writer, compute's position
+# select, and each source writes its own position slot (`kind: slot`).
 
 AGL: [canfix, mavlink]
-ALAT: [canfix, dynon, mavlink, rpi_bno055, stratux]
+ALAT: [avionicsduino, canfix, dynon, mavlink, rpi_bno055, stratux]
 ALONG: [mavlink, rpi_bno055]
-ALT: [canfix, dynon, grand_rapids_eis, mavlink, onspeed, rpi_bmp085, stratux]
-ANORM: [mavlink, rpi_bno055]
+ALT: [avionicsduino, canfix, dynon, grand_rapids_eis, mavlink, onspeed, rpi_bmp085, stratux]
+ANORM: [avionicsduino, mavlink, rpi_bno055]
 AOA: [canfix, onspeed]
 BARO: [canfix, grand_rapids_eis, pyefis]
 BAT_REMAINING: [X728, strom_pi]
@@ -22,6 +24,12 @@ CHT13: [canfix, grand_rapids_eis]
 CHT14: [canfix, grand_rapids_eis]
 CHT15: [canfix, grand_rapids_eis]
 CHT16: [canfix, grand_rapids_eis]
+# avionicsduino (AVDPOS1, fix-gateway#687): not a new writer.  The board could
+# write these keys before; the scan did not read its mapfile until #687.
+# CURRNT is a new entry.  The other 10 keys were already listed, and the
+# board joins their writers: ALAT, ALT, ANORM, HEAD, IAS, OAT, PITCH, ROLL,
+# TAS, VS.  A sanctioned addition (Bill, card fa574af5 on AER-8910, 2026-12-25).
+CURRNT: [avionicsduino, canfix]
 EGT11: [canfix, grand_rapids_eis]
 EGT12: [canfix, grand_rapids_eis]
 EGT13: [canfix, grand_rapids_eis]
@@ -36,40 +44,21 @@ FUELF1: [canfix, shadin]
 FUELF2: [canfix, shadin]
 FUELQ1: [canfix, grand_rapids_eis]
 FUELQT: [compute, shadin]
-GPS_ACCURACY_HORIZ: [gpsd, mavlink]
-GPS_ACCURACY_SPEED: [gpsd, mavlink]
-GPS_ACCURACY_VERTICAL: [gpsd, mavlink]
-GPS_FIX_TYPE: [gpsd, mavlink, navigator_adapter]
-GPS_SATS_VISIBLE: [gpsd, mavlink]
-GS: [gpsd, mavlink, navigator_adapter, stratux]
-HEAD: [canfix, dynon, mavlink, rpi_bno055, stratux]
+HEAD: [avionicsduino, canfix, dynon, mavlink, rpi_bno055, stratux]
 HOBBS1: [canfix, grand_rapids_eis]
-IAS: [canfix, mavlink, onspeed, rpi_virtualwire]
-LAT: [gpsd, mavlink, navigator_adapter]
-LONG: [gpsd, mavlink, navigator_adapter]
-OAT: [canfix, grand_rapids_eis, rpi_virtualwire]
+IAS: [avionicsduino, canfix, mavlink, onspeed, rpi_virtualwire]
+OAT: [avionicsduino, canfix, grand_rapids_eis, rpi_virtualwire]
 OILP1: [canfix, grand_rapids_eis]
 OILT1: [canfix, grand_rapids_eis]
 PALT: [compute, dynon]
-PITCH: [canfix, dynon, mavlink, onspeed, rpi_bno055, stratux]
+PITCH: [avionicsduino, canfix, dynon, mavlink, onspeed, rpi_bno055, stratux]
 POWER_FAIL: [X728, strom_pi]
-ROLL: [canfix, dynon, mavlink, onspeed, rpi_bno055, stratux]
+ROLL: [avionicsduino, canfix, dynon, mavlink, onspeed, rpi_bno055, stratux]
 ROT: [canfix, dynon, mavlink]
 TACH1: [canfix, grand_rapids_eis]
-# TALT: a sanctioned addition (Bill, card 82b0b10b on AER-6458, 2026-11-24).
-# garmin_gnx375, gpsd and navigator_adapter moved their MSL write here off
-# GPS_ELLIPSOID_ALT, which named the wrong datum; the baseline's writer
-# entries fell (GPS_ELLIPSOID_ALT left it). It holds only while
-# test_talt_has_the_position_writers (tests/arch/test_key_writers.py) passes:
-# TALT's live writers equal LAT's and LONG's. It ends when SRC5a's position
-# select lands. A writer added without that test does not qualify.
-# garmin_gnx375 left every position key when SRC6 made it an alias for
-# navigator_adapter (AER-6674).
-TALT: [gpsd, mavlink, navigator_adapter]
-TAS: [canfix, dynon, mavlink]
-TRACK: [gpsd, mavlink, navigator_adapter]
+TAS: [avionicsduino, canfix, dynon, mavlink]
 VOLT: [canfix, grand_rapids_eis, mgl_serial]
-VS: [canfix, dynon, mavlink, stratux]
+VS: [avionicsduino, canfix, dynon, mavlink, stratux]
 WPLAT: [flightplan, ifly, navigator_adapter]
 WPLON: [flightplan, ifly, navigator_adapter]
 WPNAME: [flightplan, ifly, navigator_adapter]

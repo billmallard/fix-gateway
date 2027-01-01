@@ -18,12 +18,12 @@ variables:
   e: 1
 
 entries:
-- {key: LAT,               type: float, min: -90.0,   max: 90.0,    units: deg,    initial: 0.0, tol: 2000}
-- {key: LONG,              type: float, min: -180.0,  max: 180.0,   units: deg,    initial: 0.0, tol: 2000}
-- {key: GS,                type: float, min: 0.0,     max: 9999.0,  units: knots,  initial: 0.0, tol: 2000}
-- {key: TRACK,             type: float, min: 0.0,     max: 360.0,   units: deg,    initial: 0.0, tol: 2000}
-- {key: TALT, type: float, min: -1500.0, max: 60000.0, units: ft,     initial: 0.0, tol: 2000}
-- {key: GPS_FIX_TYPE,      type: int,   min: 0,       max: 9,                      initial: 0,   tol: 2000}
+- {key: GPS1LAT,               type: float, min: -90.0,   max: 90.0,    units: deg,    initial: 0.0, tol: 2000}
+- {key: GPS1LONG,              type: float, min: -180.0,  max: 180.0,   units: deg,    initial: 0.0, tol: 2000}
+- {key: GPS1GS,                type: float, min: 0.0,     max: 9999.0,  units: knots,  initial: 0.0, tol: 2000}
+- {key: GPS1TRACK,             type: float, min: 0.0,     max: 360.0,   units: deg,    initial: 0.0, tol: 2000}
+- {key: GPS1TALT, type: float, min: -1500.0, max: 60000.0, units: ft,     initial: 0.0, tol: 2000}
+- {key: GPS1FIX_TYPE,      type: int,   min: 0,       max: 9,                      initial: 0,   tol: 2000}
 - {key: XTRACK,            type: float, min: -100.0,  max: 100.0,   units: nM,     initial: 0.0, tol: 2000}
 - {key: CDI,               type: float, min: -1.0,    max: 1.0,                    initial: 0.0, tol: 2000}
 - {key: COURSE,            type: float, min: 0.0,     max: 360.0,   units: deg,    initial: 0.0, tol: 2000}
@@ -51,9 +51,9 @@ class TestFixMapPosition(unittest.TestCase):
             position=Position(lat_deg=32.7, lon_deg=-97.3, alt_ft_msl=1500.0)
         )
         apply_to_db(msg, _write)
-        self.assertAlmostEqual(_val("LAT"), 32.7, places=4)
-        self.assertAlmostEqual(_val("LONG"), -97.3, places=4)
-        self.assertAlmostEqual(_val("TALT"), 1500.0, places=2)
+        self.assertAlmostEqual(_val("GPS1LAT"), 32.7, places=4)
+        self.assertAlmostEqual(_val("GPS1LONG"), -97.3, places=4)
+        self.assertAlmostEqual(_val("GPS1TALT"), 1500.0, places=2)
 
     def test_talt_is_bad_below_a_3d_fix_when_the_navigator_says(self):
         def set_value(key, value, bad):
@@ -65,14 +65,14 @@ class TestFixMapPosition(unittest.TestCase):
                 gps_fix_type=fix,
             )
             apply_to_db(msg, _write, set_value=set_value)
-            self.assertAlmostEqual(_val("TALT"), 1500.0, places=2)
-            self.assertIs(database.get_raw_item("TALT").bad, bad, fix)
+            self.assertAlmostEqual(_val("GPS1TALT"), 1500.0, places=2)
+            self.assertIs(database.get_raw_item("GPS1TALT").bad, bad, fix)
 
     def test_none_position_fields_not_written(self):
-        database.write("LAT", 32.0)  # valid value within DB range
+        database.write("GPS1LAT", 32.0)  # valid value within DB range
         msg = NormalizedNavMessage(position=Position())  # all None
         apply_to_db(msg, _write)
-        self.assertAlmostEqual(_val("LAT"), 32.0, places=4)  # unchanged
+        self.assertAlmostEqual(_val("GPS1LAT"), 32.0, places=4)  # unchanged
 
 
 class TestFixMapKinematics(unittest.TestCase):
@@ -82,8 +82,8 @@ class TestFixMapKinematics(unittest.TestCase):
     def test_ground_speed_and_track_written(self):
         msg = NormalizedNavMessage(ground_speed_kt=120.0, ground_track_deg_true=045.0)
         apply_to_db(msg, _write)
-        self.assertAlmostEqual(_val("GS"), 120.0, places=2)
-        self.assertAlmostEqual(_val("TRACK"), 45.0, places=2)
+        self.assertAlmostEqual(_val("GPS1GS"), 120.0, places=2)
+        self.assertAlmostEqual(_val("GPS1TRACK"), 45.0, places=2)
 
     def test_desired_track_and_to_from_go_to_external_inputs(self):
         msg = NormalizedNavMessage(desired_track_deg_mag=270.0, to_from=2)
@@ -160,7 +160,7 @@ class TestFixMapIntegrity(unittest.TestCase):
     SRC6 the field was declared and never read, so a degraded navigator read
     as healthy."""
 
-    COVERED = ("LAT", "LONG", "TALT", "GS", "TRACK", "EXTCRS", "EXTTF", "EXTXTK", "EXTCDI")
+    COVERED = ("GPS1LAT", "GPS1LONG", "GPS1TALT", "GPS1GS", "GPS1TRACK", "EXTCRS", "EXTTF", "EXTXTK", "EXTCDI")
 
     def setUp(self):
         database.init(io.StringIO(DB_CONFIG))
@@ -186,7 +186,7 @@ class TestFixMapIntegrity(unittest.TestCase):
     def test_degraded_sets_bad_on_every_covered_key(self):
         self.assertEqual(self._apply("degraded"), set(self.COVERED))
         # The value still goes out with the flag: a reader decides what bad means.
-        self.assertAlmostEqual(_val("LAT"), 32.7, places=4)
+        self.assertAlmostEqual(_val("GPS1LAT"), 32.7, places=4)
 
     def test_invalid_and_an_unknown_word_set_bad_too(self):
         for integrity in ("invalid", "Valid", ""):
@@ -201,7 +201,7 @@ class TestFixMapIntegrity(unittest.TestCase):
         # GPS_FIX_TYPE is itself a quality key; its value says what the fix is.
         msg = NormalizedNavMessage(gps_fix_type=3, integrity="degraded")
         apply_to_db(msg, _write, set_value=self._set_value)
-        self.assertFalse(database.get_raw_item("GPS_FIX_TYPE").bad)
+        self.assertFalse(database.get_raw_item("GPS1FIX_TYPE").bad)
 
     def test_the_plugin_passes_the_flag_through(self):
         # A stub adapter that reports a degraded fix, through the plugin's own
@@ -217,8 +217,8 @@ class TestFixMapIntegrity(unittest.TestCase):
         parent.db_write.side_effect = _write
         parent.db_get_item.side_effect = database.get_raw_item
         MainThread(parent, Degraded(), 5.0).handle_line(b"x")
-        self.assertTrue(database.get_raw_item("LAT").bad)
-        self.assertTrue(database.get_raw_item("LONG").bad)
+        self.assertTrue(database.get_raw_item("GPS1LAT").bad)
+        self.assertTrue(database.get_raw_item("GPS1LONG").bad)
 
 
 class TestFixMapGpsFix(unittest.TestCase):
@@ -228,14 +228,47 @@ class TestFixMapGpsFix(unittest.TestCase):
     def test_fix_type_written(self):
         msg = NormalizedNavMessage(gps_fix_type=2)
         apply_to_db(msg, _write)
-        self.assertEqual(_val("GPS_FIX_TYPE"), 2)
+        self.assertEqual(_val("GPS1FIX_TYPE"), 2)
 
     def test_none_fix_type_not_written(self):
-        database.write("GPS_FIX_TYPE", 1)
+        database.write("GPS1FIX_TYPE", 1)
         msg = NormalizedNavMessage()
         apply_to_db(msg, _write)
-        self.assertEqual(_val("GPS_FIX_TYPE"), 1)  # unchanged
+        self.assertEqual(_val("GPS1FIX_TYPE"), 1)  # unchanged
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _everything():
+    return NormalizedNavMessage(
+        position=Position(lat_deg=32.7, lon_deg=-97.3, alt_ft_msl=1500.0),
+        ground_speed_kt=120.0, ground_track_deg_true=45.0, gps_fix_type=3,
+        desired_track_deg_mag=90.0, to_from=1, cross_track_error_nm_signed=0.5,
+        waypoint=Waypoint(ident="KDFW", lat_deg=32.9, lon_deg=-97.0),
+    )
+
+
+class TestPositionSlot(unittest.TestCase):
+    """SRC5a: the navigator writes only its own position slot; compute's
+    position select copies one slot into LAT and the rest."""
+
+    def _keys(self, slot):
+        writes = MagicMock()
+        values = MagicMock()
+        apply_to_db(_everything(), writes, set_value=values, slot=slot)
+        return ({c.args[0] for c in writes.call_args_list}
+                | {c.args[0] for c in values.call_args_list})
+
+    def test_the_configured_slot_is_the_one_written(self):
+        keys = self._keys(2)
+        self.assertLessEqual({"GPS2LAT", "GPS2LONG", "GPS2TALT", "GPS2GS", "GPS2TRACK",
+                              "GPS2FIX_TYPE"}, keys)
+        self.assertFalse({k for k in keys if k.startswith("GPS1") or k.startswith("GPS_")}
+                         | (keys & {"LAT", "LONG", "TALT", "GS", "TRACK"}), keys)
+
+    def test_a_refused_slot_writes_no_position_and_the_guidance_as_before(self):
+        keys = self._keys(None)
+        self.assertFalse({k for k in keys if k.startswith("GPS")}, keys)
+        self.assertLessEqual({"EXTCRS", "EXTTF", "EXTXTK", "EXTCDI", "WPNAME"}, keys)

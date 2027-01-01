@@ -1,0 +1,24 @@
+{
+ "id": "bc9b94df0df0",
+ "requester": "AVIONICS",
+ "issue": "AER-9189",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\ef46716b-attprobe1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1980.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49032",
+  "hold_s": 900.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": false,
+ "submitted": "2026-12-28T05:10:55+00:00",
+ "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261228T051058Z-attprobe1",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-28T05:10:58+00:00"
+}

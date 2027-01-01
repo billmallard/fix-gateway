@@ -1,0 +1,21 @@
+name: xpapoff1-standing-sr22
+description: >
+  AER-8977 (XPAPOFF1). X-Plane's own autopilot and flight director stay off
+  while ours flies. On the standing service (SITLBENCH1), this branch staged
+  as the bench gateway: X-Plane's autopilot on in HDG and ALT, the
+  override_joystick probe, ours engaged, a heading change, a sim-side engage
+  while ours flies. An external-controller session, data output to the
+  Beelink's 49001 (the standing clutch relay). Air start 6 nm before RZS at
+  8,000 ft, SITLNAV1's.
+departure: KSBA
+destination: KSMX
+cifp:
+  cycle: "2611"
+  file: cifp/FAACIFP18-2611-V27-GVO-AVOLS
+aircraft: {tas_kt: 110}
+start: {fix: RZS, before_nm: 6.0, alt_ft: 8000, heading: on_course}
+route:
+  - waypoint: RZS
+  - waypoint: GVO
+  - airway: {id: V27, exit: AVOLS}
+end: {max_s: 600}

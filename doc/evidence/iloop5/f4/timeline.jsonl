@@ -1,0 +1,21 @@
+{"t": 0.8, "msg": "route", "fixes": ["RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS"], "start_at": "RZS"}
+{"t": 1.1, "msg": "preferences edited for this session: {'_snd_use_ip_42': '1', '_snd_ip_str_42': '10.110.10.241', '_snd_pt_str_42': '49032'}"}
+{"t": 37.0, "msg": "X-Plane flying after 36 s"}
+{"t": 62.8, "msg": "up to speed", "unpause_s": 21.2, "speed_s": 4.4}
+{"t": 63.6, "msg": "upset guard armed", "max_bank_deg": 60.0, "max_pitch_up_deg": 30.0, "max_pitch_down_deg": 25.0, "max_kias": 205.0}
+{"t": 63.6, "msg": "handed over: X-Plane autopilot off, throttle hold off, servo guard off", "data_out": "10.110.10.241:49032", "slot": 42, "data_rate_hz": 50}
+{"t": 63.6, "msg": "holding paused for the external controller", "hold_s": 600.0}
+{"t": 83.7, "msg": "released by the requester", "waited_s": 20.0}
+{"t": 84.2, "msg": "unpaused: the external controller is flying"}
+{"t": 114.6, "msg": "status", "ias": 125, "alt_ft": 8169, "hdg": 31, "trk": 43, "roll": -0.3, "vs_fpm": 1468}
+{"t": 145.1, "msg": "status", "ias": 110, "alt_ft": 8476, "hdg": 31, "trk": 43, "roll": -0.1, "vs_fpm": 340}
+{"t": 175.5, "msg": "status", "ias": 111, "alt_ft": 8618, "hdg": 31, "trk": 43, "roll": -0.1, "vs_fpm": 67}
+{"t": 206.0, "msg": "status", "ias": 119, "alt_ft": 8630, "hdg": 31, "trk": 43, "roll": -0.1, "vs_fpm": 84}
+{"t": 236.4, "msg": "status", "ias": 118, "alt_ft": 8740, "hdg": 31, "trk": 43, "roll": -0.2, "vs_fpm": 753}
+{"t": 266.9, "msg": "status", "ias": 110, "alt_ft": 8959, "hdg": 31, "trk": 43, "roll": -0.1, "vs_fpm": 295}
+{"t": 297.4, "msg": "status", "ias": 114, "alt_ft": 9147, "hdg": 31, "trk": 43, "roll": -0.0, "vs_fpm": 1060}
+{"t": 327.9, "msg": "status", "ias": 109, "alt_ft": 9818, "hdg": 31, "trk": 43, "roll": -0.1, "vs_fpm": 1156}
+{"t": 358.5, "msg": "status", "ias": 110, "alt_ft": 10394, "hdg": 31, "trk": 43, "roll": -0.1, "vs_fpm": 1111}
+{"t": 388.9, "msg": "status", "ias": 110, "alt_ft": 10823, "hdg": 31, "trk": 43, "roll": -0.1, "vs_fpm": -359}
+{"t": 402.7, "msg": "session end", "outcome": "cancelled", "reason": "cancelled by the requester"}
+{"t": 408.1, "msg": "preferences restored from snapshot"}

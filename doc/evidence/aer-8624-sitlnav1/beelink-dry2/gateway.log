@@ -1,0 +1,44 @@
+2026-12-21 16:39:14,924 database INFO Initializing Database
+2026-12-21 16:39:15,247 fixgw.xplane INFO Initializing
+2026-12-21 16:39:15,247 fixgw.xplane INFO xplane: config maps LAT but not TALT; subscribing sim/flightmodel/position/elevation for TALT
+2026-12-21 16:39:15,247 fixgw.xplane INFO xplane: listening udp:49034, dest 127.0.0.1:49000; recv indices=[], send indices=[]
+2026-12-21 16:39:15,248 fixgw.mavlink INFO Initializing
+2026-12-21 16:39:15,248 fixgw.guidance INFO Initializing
+2026-12-21 16:39:15,251 fixgw.tessera INFO Initializing
+2026-12-21 16:39:15,255 fixgw.tessera INFO Tessera pages: AUTOPILOT (/home/pyefis/bench-scratch/AER-8624/fgw/src/fixgw/config/tessera/autopilot.yaml)
+2026-12-21 16:39:15,255 fixgw.flightplan INFO Initializing
+2026-12-21 16:39:15,255 fixgw.compute INFO Initializing
+2026-12-21 16:39:15,255 fixgw.netfix INFO Initializing
+2026-12-21 16:39:15,255 fixgw.xplane INFO Starting
+2026-12-21 16:39:15,255 fixgw.mavlink INFO Starting
+2026-12-21 16:39:15,256 fixgw.guidance INFO Starting
+2026-12-21 16:39:15,256 fixgw.guidance INFO guidance: on; simulators and SITL only until the bench gate of doc/flight_guidance.md section 9.10
+2026-12-21 16:39:15,256 fixgw.tessera INFO Starting
+2026-12-21 16:39:15,256 fixgw.flightplan INFO Starting
+2026-12-21 16:39:15,257 fixgw.compute INFO Starting
+2026-12-21 16:39:15,257 fixgw.netfix INFO Starting
+2026-12-21 16:39:15,260 fixgw.tessera INFO Tessera panel on /dev/tessera: firmware 1.2.12, boot 3421013462
+2026-12-21 16:39:15,260 fixgw.netfix INFO Client connection from 127.0.0.1 port 40896
+2026-12-21 16:39:15,270 fixgw.flightplan INFO flightplan: no gnss pack at /home/pyefis/makerplane-data/gnss/current/gnss.json: RAIM prediction is NO DATA
+2026-12-21 16:41:44,151 fixgw.guidance INFO guidance: AP: engaging
+2026-12-21 16:41:44,196 fixgw.mavlink INFO mavlink: inner loop: engaged (GUIDED)
+2026-12-21 16:41:44,251 fixgw.guidance INFO guidance: AP: engaged
+2026-12-21 16:41:44,451 fixgw.guidance INFO guidance: ALT taken
+2026-12-21 16:41:52,545 fixgw.flightplan INFO flightplan: RAIM prediction (route commit) is NO DATA: NO PACK
+2026-12-21 16:41:52,550 fixgw.flightplan INFO flightplan: RAIM prediction (activation) is NO DATA: NO PACK
+2026-12-21 16:41:52,588 fixgw.xplane INFO xplane: GPS steering on: X-Plane's autopilot flies our engine's needle (override_gps)
+2026-12-21 16:41:52,693 fixgw.guidance INFO guidance: HDG taken
+2026-12-21 16:41:52,757 database WARNING FIX key APCMD has a second writer: tessera now writes it, netfix already did
+2026-12-21 16:41:52,794 fixgw.guidance INFO guidance: NAV armed, -1.00 nm from the path
+2026-12-21 16:41:57,726 fixgw.guidance WARNING guidance: HDG mistrack: no bank toward the target
+2026-12-21 16:41:57,726 fixgw.guidance INFO guidance: autopilot: HDG mistrack: no bank toward the target
+2026-12-21 16:41:59,189 fixgw.xplane INFO xplane: GPS steering off: the plugin stops
+2026-12-21 16:41:59,246 fixgw.xplane WARNING xplane: recv error ([Errno 9] Bad file descriptor)
+2026-12-21 16:41:59,247 fixgw.xplane INFO Stopping
+2026-12-21 16:41:59,294 fixgw.mavlink INFO Stopping
+2026-12-21 16:41:59,295 fixgw.guidance INFO Stopping
+2026-12-21 16:41:59,317 fixgw.tessera INFO Stopping
+2026-12-21 16:41:59,466 fixgw.flightplan INFO Stopping
+2026-12-21 16:41:59,467 fixgw.compute INFO Stopping
+2026-12-21 16:42:00,464 fixgw.netfix INFO Disconnected by 127.0.0.1 port 40896
+2026-12-21 16:42:00,464 fixgw.netfix INFO Stopping

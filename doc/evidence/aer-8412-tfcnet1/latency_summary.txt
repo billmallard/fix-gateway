@@ -1,0 +1,49 @@
+source file: run1.jsonl (480 records)
+span: 718 s
+
+adsbfi: 360 requests, 360 ok, failures {}
+  rtt        n=360    p5=  0.15 p50=  0.15 p95=  0.21 max=  0.52 s
+  snapshot   n=360    p5=  0.89 p50=  0.89 p95=  0.95 max=  1.26 s
+  pos_age    n=16703  p5=  0.89 p50=  1.15 p95= 12.32 max= 61.58 s
+  update     n=14844  p5=  1.56 p50=  2.01 p95=  2.51 max=428.69 s
+  aircraft per response: p50=45 max=57
+  position kinds: adsb_icao 96.4%, adsr_icao 1.8%, tisb_trackfile 1.0%, mlat 0.5%, tisb_other 0.2%, mode_s 0.0%
+  distinct aircraft: 91
+  pos_age over 2/3/6/10 s: 12.6%, 10.5%, 7.0%, 5.6%
+  dt  1.5-2.5 s  hold p50=0.195 p95=0.285 nm   dead-reckoned p50=0.004 p95=0.013 nm  (n=13012)
+  dt  4.0-6.0 s  hold p50=0.449 p95=0.757 nm   dead-reckoned p50=0.004 p95=0.017 nm  (n=11704)
+  dt  9.0-11.0s  hold p50=0.975 p95=1.375 nm   dead-reckoned p50=0.006 p95=0.032 nm  (n=13274)
+
+adsblol: 48 requests, 48 ok, failures {}
+  rate-limit headers (last): {'x-ratelimit-limit': '500, 500;w=86400', 'x-ratelimit-remaining': '452', 'x-ratelimit-reset': '28894'}
+  rtt        n=48     p5=  0.18 p50=  0.29 p95=  1.86 max= 26.96 s
+  snapshot   n=48     p5=  0.41 p50=  0.53 p95=  1.04 max=  1.33 s
+  pos_age    n=2073   p5=  0.46 p50=  0.91 p95= 10.11 max= 59.22 s
+  update     n=1894   p5= 10.10 p50= 15.00 p95= 17.17 max=428.50 s
+  aircraft per response: p50=42 max=52
+  position kinds: adsb_icao 98.7%, tisb_trackfile 1.1%, adsr_icao 0.2%
+  distinct aircraft: 81
+  pos_age over 2/3/6/10 s: 15.5%, 11.3%, 7.3%, 5.1%
+  dt  1.5-2.5 s  hold p50=0.208 p95=0.302 nm   dead-reckoned p50=0.007 p95=0.015 nm  (n=10)
+  dt  4.0-6.0 s  hold p50=0.287 p95=0.326 nm   dead-reckoned p50=0.012 p95=0.040 nm  (n=4)
+  dt  9.0-11.0s  hold p50=0.505 p95=1.129 nm   dead-reckoned p50=0.005 p95=0.018 nm  (n=6)
+
+opensky: 72 requests, 72 ok, failures {}
+  rate-limit headers (last): {'X-Rate-Limit-Remaining': '326'}
+  rtt        n=72     p5=  0.15 p50=  0.15 p95=  0.16 max=  0.47 s
+  snapshot   n=72     p5=  2.89 p50=  6.40 p95= 17.34 max= 18.90 s
+  pos_age    n=3358   p5=  3.89 p50=  8.89 p95=104.89 max=326.89 s
+  update     n=2887   p5=  4.00 p50= 10.00 p95= 18.00 max= 73.00 s
+  aircraft per response: p50=47 max=55
+  position kinds: adsb 100.0%
+  distinct aircraft: 91
+  pos_age over 2/3/6/10 s: 100.0%, 95.7%, 59.4%, 36.0%
+  dt  1.5-2.5 s  hold p50=0.149 p95=0.342 nm   dead-reckoned p50=0.029 p95=0.107 nm  (n=24)
+  dt  4.0-6.0 s  hold p50=0.488 p95=0.749 nm   dead-reckoned p50=0.021 p95=0.092 nm  (n=611)
+  dt  9.0-11.0s  hold p50=1.068 p95=1.448 nm   dead-reckoned p50=0.022 p95=0.100 nm  (n=790)
+
+cross-provider lag (aircraft > 100 kt):
+  adsblol vs adsbfi: aircraft in both 81
+  lag        n=1796   p5= -0.06 p50=  0.07 p95=  0.43 max=  5.57 s
+  opensky vs adsbfi: aircraft in both 74
+  lag        n=2335   p5= -0.68 p50= -0.16 p95=  0.33 max=  2.30 s

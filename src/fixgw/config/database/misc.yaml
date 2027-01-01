@@ -54,7 +54,9 @@ items:
   units: gal
   initial: 0.0
   tol: 2000
-  aux: [Min,Max,lowWarn,lowAlarm]
+  # redDepth: gal below Min of the 14 CFR 25.1553 unusable-fuel red band,
+  # init data from the configurator; absent or 0 means no band (FUELT2).
+  aux: [Min,Max,lowWarn,lowAlarm,redDepth]
 
 - key: FUELQT
   description: Total Fuel Quantity
@@ -65,6 +67,21 @@ items:
   initial: 0.0
   tol: 2000
   aux: [Min,Max,lowWarn,lowAlarm]
+
+# FUELMM3 (AER-8928): CAS's FUEL n LOW. annunciate writes FUELLOWt from
+# FUELQt's lowWarn (its flag_key); compute writes FUELXFER.
+- key: FUELLOWt
+  description: Fuel Tank %t below its lowWarn (false while FUELQ%t is old, bad or failed)
+  type: bool
+  tol: 0
+
+- key: FUELXFER
+  description: The fullest fuel tank above its own lowWarn, 1 to the tank count, or 0 when none is
+  type: int
+  min: 0
+  max: 99
+  initial: 0
+  tol: 0
 
 - key: FTIME
   description: Flight Time

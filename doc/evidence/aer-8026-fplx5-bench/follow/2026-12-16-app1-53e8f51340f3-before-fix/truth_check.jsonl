@@ -1,0 +1,11 @@
+{"step": "initial: our engine follows X-Plane", "result": "PASS", "live_xp": "GOLET", "truth_xp": ["GOLET"], "agree": true}
+{"step": "approach activation (the driver's direct-to GVO)", "result": "PASS", "live_xp": "GVO", "truth_xp": ["GVO"], "agree": true}
+{"step": "sequence GVO -> NIRLE", "result": "PASS", "live_xp": "NIRLE", "truth_xp": ["GVO", "NIRLE"], "agree": true}
+{"step": "sequence NIRLE -> ELZUS", "result": "PASS", "live_xp": "ELZUS", "truth_xp": ["ELZUS"], "agree": true}
+{"step": "sequence ELZUS -> PAMJI", "result": "PASS", "live_xp": "PAMJI", "truth_xp": ["ELZUS", "PAMJI"], "agree": true}
+{"step": "sequence PAMJI -> CIMSO", "result": "PASS", "live_xp": "CIMSO", "truth_xp": ["CIMSO"], "agree": true}
+{"step": "sequence CIMSO -> ANIBY", "result": "PASS", "live_xp": "ANIBY", "truth_xp": ["ANIBY"], "agree": true}
+{"step": "sequence ANIBY -> RW30", "result": "PASS", "live_xp": "RW30", "truth_xp": ["RW30"], "agree": true}
+{"step": "sequence RW30 -> HANNU", "result": "PASS", "live_xp": "HANNU", "truth_xp": ["HANNU", "RW30"], "agree": true}
+{"step": "the missed: RESUME at X-Plane's HANNU", "result": "PASS", "live_xp": "HANNU", "truth_xp": ["HANNU"], "agree": true}
+{"step": "sequence HANNU -> WINCH", "result": "PASS", "live_xp": "WINCH", "truth_xp": ["HANNU", "WINCH"], "agree": true}

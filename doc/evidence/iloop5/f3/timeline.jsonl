@@ -1,0 +1,21 @@
+{"t": 0.7, "msg": "route", "fixes": ["RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS"], "start_at": "RZS"}
+{"t": 1.1, "msg": "preferences edited for this session: {'_snd_use_ip_42': '1', '_snd_ip_str_42': '10.110.10.241', '_snd_pt_str_42': '49032'}"}
+{"t": 43.9, "msg": "X-Plane flying after 43 s"}
+{"t": 79.4, "msg": "up to speed", "unpause_s": 31.2, "speed_s": 4.3}
+{"t": 80.4, "msg": "upset guard armed", "max_bank_deg": 60.0, "max_pitch_up_deg": 30.0, "max_pitch_down_deg": 25.0, "max_kias": 205.0}
+{"t": 80.4, "msg": "handed over: X-Plane autopilot off, throttle hold off, servo guard off", "data_out": "10.110.10.241:49032", "slot": 42, "data_rate_hz": 50}
+{"t": 80.5, "msg": "holding paused for the external controller", "hold_s": 600.0}
+{"t": 96.5, "msg": "released by the requester", "waited_s": 16.0}
+{"t": 97.0, "msg": "unpaused: the external controller is flying"}
+{"t": 127.5, "msg": "status", "ias": 127, "alt_ft": 8123, "hdg": 32, "trk": 43, "roll": -0.3, "vs_fpm": 826}
+{"t": 158.0, "msg": "status", "ias": 120, "alt_ft": 8293, "hdg": 32, "trk": 43, "roll": -0.2, "vs_fpm": 199}
+{"t": 188.4, "msg": "status", "ias": 121, "alt_ft": 8377, "hdg": 32, "trk": 43, "roll": -0.1, "vs_fpm": 39}
+{"t": 218.7, "msg": "status", "ias": 125, "alt_ft": 8380, "hdg": 32, "trk": 43, "roll": -0.2, "vs_fpm": 3}
+{"t": 249.1, "msg": "status", "ias": 126, "alt_ft": 8412, "hdg": 32, "trk": 43, "roll": -0.2, "vs_fpm": 527}
+{"t": 279.6, "msg": "status", "ias": 120, "alt_ft": 8557, "hdg": 32, "trk": 43, "roll": -0.1, "vs_fpm": 179}
+{"t": 310.2, "msg": "status", "ias": 123, "alt_ft": 8699, "hdg": 31, "trk": 43, "roll": -0.1, "vs_fpm": 1078}
+{"t": 341.2, "msg": "status", "ias": 110, "alt_ft": 9469, "hdg": 31, "trk": 43, "roll": -0.1, "vs_fpm": 1239}
+{"t": 371.9, "msg": "status", "ias": 110, "alt_ft": 10074, "hdg": 31, "trk": 43, "roll": -0.1, "vs_fpm": 1145}
+{"t": 402.3, "msg": "status", "ias": 111, "alt_ft": 10515, "hdg": 32, "trk": 43, "roll": -0.1, "vs_fpm": -351}
+{"t": 420.2, "msg": "session end", "outcome": "cancelled", "reason": "cancelled by the requester"}
+{"t": 425.6, "msg": "preferences restored from snapshot"}

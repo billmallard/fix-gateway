@@ -13,22 +13,29 @@ tank gauges (`FUELQt`, `FUELQT`) and never replaces or corrects them. All
 quantities are **usable** gallons, as `FUELQt` is (FUEL1 D2). Other units and
 mass are display conversions.
 
-## No writer yet
+## Writers
 
-This row mints the keys and writes no code. Every key is in
-`src/fixgw/database/writers.yaml` with `no_writer` naming the row that adds
-its writer, and that row removes the `no_writer` when it lands:
+FUELC2 minted the keys with `no_writer` in `src/fixgw/database/writers.yaml`,
+naming the row that adds each writer. FUELC3 (fix-gateway#479) added the
+`fuel` plugin (`doc/plugins/fuel.md`) as the writer of its stage 1 keys, and
+FUELC6 (fix-gateway#481) as the writer of `FUELRNG` and `FUELDEST`; both
+removed their keys' `no_writer`. FUELRING2 (fix-gateway#680) added
+`FUELEST` with its writer. FUELC4 (pyEfis#814) did the same for
+`FUELCMD`, whose writer is the panel module named in the register's `pyefis`
+list. The rest still name their row:
 
-| Row | Issue | Adds the writer of |
-|---|---|---|
-| FUELC3 | fix-gateway#479 | The `fuel` plugin: every stage 1 key except `FUELCMD` and `FUELREMX` |
-| FUELC4 | pyEfis#814 | `FUELCMD`, from the panel's fuel-load control |
-| FUELC6 | fix-gateway#481 | `FUELRNG` and `FUELDEST`, the `fuel` plugin's stage 2 |
-| FUELC8 | fix-gateway#483 | `FUELREMX`, from the `shadin` plugin |
+| Row | Issue | Adds the writer of | State |
+|---|---|---|---|
+| FUELC3 | fix-gateway#479 | The `fuel` plugin: every stage 1 key except `FUELCMD` and `FUELREMX` | Landed |
+| FUELC4 | pyEfis#814 | `FUELCMD`, from the panel's fuel-load control (`pyefis/instruments/fuel_computer`) | Landed |
+| FUELC6 | fix-gateway#481 | `FUELRNG` and `FUELDEST`, the `fuel` plugin's stage 2 | Landed |
+| FUELRING2 | fix-gateway#680 | `FUELEST`, the basis of `FUELRNG` and `FUELDEST` | Landed |
+| FUELC8 | fix-gateway#483 | `FUELREMX`, from the `shadin` plugin | `no_writer` |
 
-Until then every key reads its initial value, and each key with a `tol` goes
+A key with no writer reads its initial value, and a key with a `tol` goes
 `old` at it. A panel bound to one shows it as stale, never as a number the
-gateway computed.
+gateway computed. The `fuel` plugin ships off (`FUEL: false`), so on a stock
+install its keys read the same way until it is turned on.
 
 ## Stage 1
 
@@ -47,12 +54,42 @@ gateway computed.
 
 ## Stage 2
 
-Ratified with stage 1 and built after it (brief section 6).
+Ratified with stage 1 and built after it (brief section 6). FUELRING2
+(pyEfis `docs/fuel_range_rings.md` sections 1.4 and 7, ratified by Bill
+2026-12-24) changed what `FUELRNG` and `FUELDEST` charge each mile: the fuel
+per nm of the basis `FUELEST` names, not this instant's `FUELFT / GS`, which
+read up to 29 gal low in a climb (brief section 6).
 
 | Key | Type | Units | Range | Initial | tol (ms) | Writer | Meaning |
 |---|---|---|---|---|---|---|---|
-| `FUELRNG` | float | nM | 0.0 to 9999.9 | 0.0 | 2000 | fuel plugin (FUELC6) | Range at the current flow and groundspeed: `ENDUR / 3600 * GS`. It inherits the flags of `FUELREM`, `FUELFT` and `GS`. |
-| `FUELDEST` | float | gal | -999.9 to 999.9 | 0.0 | 2000 | fuel plugin (FUELC6) | Fuel remaining at the destination: `FUELREM - FUELFT * FPLDESTETE / 3600`. `fail` with no active plan. It inherits the flags of every input. |
+| `FUELEST` | int | - | 0 to 15 | 8 | 2000 | fuel plugin (FUELRING2) | Basis bitfield, exactly one bit set: `0x01` SETTLED (from the last 2 min of settled flight), `0x02` HELD (a settled basis, held while not settled), `0x04` PLANNED (the configured cruise numbers, before the first settle), `0x08` NO BASIS. |
+| `FUELRNG` | float | nM | 0.0 to 9999.9 | 0.0 | 2000 | fuel plugin (FUELC6) | Range: `FUELREM` over the basis's fuel per nm. `fail` with NO BASIS. It inherits the flags of `FUELREM` and `FUELFT`, and on a PLANNED basis those of `GS` and `TAS`. |
+| `FUELDEST` | float | gal | -999.9 to 999.9 | 0.0 | 2000 | fuel plugin (FUELC6) | Fuel remaining at the destination: `FUELREM - FPLDESTDIS *` the basis's fuel per nm. `fail` with no active plan, in `VECTORS` and with NO BASIS. It inherits the flags of every input. |
+
+## FUELMM4: the disagreement with the tanks, for CAS
+
+Not part of the ratified block, and not bound by its frozen decision (e):
+FUELMM4's own (fix-gateway#586). Two bools for CAS, off until the installer
+sets `disagree_gal` and `disagree_s` in `connections/fuel.yaml`
+(`doc/plugins/fuel.md`). The fuel plugin acts on neither: it never refuses a
+load and never moves `FUELREM` (frozen decision (c)).
+
+| Key | Type | Units | Range | Initial | tol (ms) | Writer | Meaning |
+|---|---|---|---|---|---|---|---|
+| `FUELDISAG` | bool | - | - | False | 2000 | fuel plugin (FUELMM4) | `FUELDIFF`, either way, beyond `disagree_gal` for `disagree_s`; false again once within it as long. It carries `FUELDIFF`'s flags (false while they are set), and **fails** while the alert is off. CAS `FUEL DISAGREE`, a caution. |
+| `FUELLOADHI` | bool | - | - | False | 0 | fuel plugin (FUELMM4) | A load just set reads above the tanks: `FUELDIFF > disagree_gal` right after the ack, both inputs valid. True for 1 s, an event; CAS latches `FUEL LOAD > TANKS`, an advisory, until acknowledged. |
+
+## FUELMM7: no fuel load once the engine runs, for CAS
+
+FUELMM7's own (fix-gateway#589). One bool for CAS. The engine run is the
+fuel computer's own, from `TACHe` (`doc/fuel_computer.md` section 2), so the
+fuel plugin, not CAS, says when one has begun. The other FUELMM7 line, a
+restored load not yet confirmed, reads `FUELSTAT` directly (CAS `FUELSTAT & 3
+== 3`) and needs no key.
+
+| Key | Type | Units | Range | Initial | tol (ms) | Writer | Meaning |
+|---|---|---|---|---|---|---|---|
+| `FUELNOLOAD` | bool | - | - | False | 2000 | fuel plugin (FUELMM7) | No load set (`FUELSTAT` SET clear) and an engine run has been in progress since the gateway started. False again on a load; a run that ends does not clear it. Never true with no fresh tach reading. CAS `FUEL LOAD NOT SET`, an advisory. |
 
 `FPLDESTDIS` and `FPLDESTETE`, the flight plan engine's distance and time to
 the destination, are in the same ratified block. FUELC5 (fix-gateway#480) put them in
@@ -71,6 +108,8 @@ revisit any of them:
   keys, turns them `old` when the plugin stops. `FUELCMD`, `FUELCMDACK` and
   `FUELMSG` are events and carry 0, as `FPLCMD`, `FPLCMDACK` and `FPLMSG` do.
 - **`FUELSTAT` 0 to 7**: the three bits the block defines.
+- **`FUELEST` 0 to 15, initial 8** (FUELRING2): the four bits, and NO BASIS
+  until the plugin first writes it.
 - **`FUELCMDACK`** carries `FPLCMDACK`'s 32-bit range.
 - **`FUELRNG` 0.0 to 9999.9 nM**, the range of `FPLREMDIS`.
 - **`FUELDEST` -999.9 to 999.9 gal**, signed as the block says, with
@@ -97,9 +136,9 @@ as for `FPLCMD`: another writer, such as a Tessera fuel page, needs its own
 ruling and then a change to `COMMAND_KEYS`.
 
 **The reader cell.** The `fuel` plugin's `readers: {fuel: requires}` cell on
-`FUELCMD`, with its `on_invalid`, lands with FUELC3. The writer check fails a
-reader the scan finds no read from, so the cell cannot precede the plugin's
-code, any more than a writer can.
+`FUELCMD`, with its `on_invalid`, landed with FUELC3, the plugin that reads
+it. The writer check fails a reader the scan finds no read from, so the cell
+could not precede the plugin's code, any more than a writer could.
 
 ## Frozen decisions
 

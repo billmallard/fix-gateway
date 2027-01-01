@@ -964,6 +964,36 @@ def test_gpssrc_select_routes_internal_plan_vs_external_navigator():
     assert parent.db_get_item("GPSTF").value == 2
 
 
+
+def test_select_valid_gate_fails_an_external_navigator_with_to_from_off():
+    # NOLEG1 (fix-gateway#578): X-Plane's FMS with no active leg sends course
+    # 0 and deviation 0 with no flag; TO/FROM off (EXTTF 0) is the only sign.
+    # The gated option fails the output; the internal option is not gated.
+    parent = FakeParent()
+    crs = compute.selectFunction(["GPSSRC", "FPLCRS", "EXTCRS"], "GPSCRS", False,
+                                 valid=[None, "EXTTF"])
+    out = parent.db_get_item("GPSCRS")
+    crs("EXTCRS", value_tuple(0.0), parent)
+    crs("FPLCRS", value_tuple(45.0), parent)
+    crs("GPSSRC", value_tuple(1.0), parent)
+    assert out.fail is False and out.value == 0.0        # EXTTF never written: ungated
+
+    crs("EXTTF", value_tuple(0), parent)                 # TO/FROM off: no leg
+    assert out.fail is True and out.value == 0.0
+    crs("EXTCRS", value_tuple(310.0), parent)
+    crs("EXTTF", value_tuple(1), parent)                 # TO: a live leg
+    assert out.fail is False and out.value == 310.0
+    crs("EXTTF", value_tuple(1, fail=True), parent)      # the gate itself failed
+    assert out.fail is True
+
+    crs("GPSSRC", value_tuple(0.0), parent)              # internal: not gated by EXTTF
+    assert out.fail is False and out.value == 45.0
+
+
+def test_select_valid_gate_needs_one_entry_per_option():
+    with pytest.raises(ValueError):
+        compute.selectFunction(["GPSSRC", "FPLCRS", "EXTCRS"], "GPSCRS", False, valid=["EXTTF"])
+
 def test_navsrc_select_still_lands_gps_in_course_cdi_tofrom():
     # The pre-existing NAVSRC select (GPS = index 2) must still route whatever
     # the GPSSRC select produced on GPSCRS/GPSCDI/GPSTF into COURSE/CDI/TOFROM
@@ -1274,6 +1304,50 @@ def test_wind_triangle_calm_air_needs_the_magnetic_track():
     assert wired["TRACKM"] < 1.0
     assert wired["TRACK"] == pytest.approx(2 * 120.0 * math.sin(math.radians(5.0)))
     assert wired["TRACK"] == pytest.approx(21.0, abs=0.5)
+
+
+def test_wind_triangle_gate_needs_a_limit():
+    # WIND2 (fix-gateway#546): a gate entry is max and/or min, and smooth.
+    for spec in ({}, {"smooth": 2.0}, {"max": 1.0, "lag": 2.0}, 10.0):
+        with pytest.raises(ValueError):
+            compute.windTriangle(["GS", "TRACKM", "TAS", "HEAD"], ["WINDSPD", "WINDDIR"],
+                                 False, gate={"ROLL": spec})
+
+
+def test_wind_triangle_gate_keys_are_called_back_once_each():
+    # TAS is both an input and a gate key: one callback, not two.
+    pl = compute.Plugin.__new__(compute.Plugin)
+    pl.config = {"functions": [{
+        "function": "wind_triangle",
+        "inputs": ["GS", "TRACKM", "TAS", "HEAD"],
+        "output": ["WINDSPD", "WINDDIR"],
+        "gate": {"ROLL": {"max": 10.0}, "TAS": {"min": 40.0}},
+        "settle": 5.0,
+        "require_leader": False,
+    }]}
+    pl.db_callback_add = MagicMock()
+    pl.db_callback_del = MagicMock()
+    pl.log = MagicMock()
+
+    pl.run()
+
+    keys = [c.args[0] for c in pl.db_callback_add.call_args_list]
+    assert keys == ["GS", "TRACKM", "TAS", "HEAD", "ROLL"]
+    pl.stop()
+    assert pl.db_callback_del.call_args_list == pl.db_callback_add.call_args_list
+
+
+def test_wind_triangle_a_bad_gate_key_marks_the_wind_bad(monkeypatch):
+    monkeypatch.setattr(compute, "_now", lambda: 0.0)
+    parent = FakeParent()
+    func = compute.windTriangle(["GS", "TRACK", "TAS", "HEAD"], ["WINDSPD", "WINDDIR"],
+                                False, gate={"ROLL": {"max": 10.0}})
+    func("ROLL", value_tuple(0.0), parent)
+    _feed_wind_triangle(func, parent, gs=80.0, track=0.0, tas=100.0, head=0.0)
+    assert parent.db_get_item("WINDSPD").bad is False
+    func("ROLL", value_tuple(0.0, bad=True), parent)
+    assert parent.db_get_item("WINDSPD").bad is True
+    assert parent.db_get_item("WINDSPD").value == pytest.approx(20.0)
 
 
 # ---------------------------------------------------------------------------

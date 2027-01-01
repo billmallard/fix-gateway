@@ -1,0 +1,84 @@
+{
+ "_about": "GLIDE3 golden file: for each fixture pack, every airport pyEfis WaypointIndex.nearest(types={airport}, exclude_site_types={H}) lists, sorted by ident, as generated from pyEfis dev 7803ccd0 by gen_golden.py beside it. fix-gateway glide plugin AirportReader must load exactly these; the pyEfis twin test asserts nearest() still gives them.",
+ "airports_nasr.sql": [
+  {
+   "ident": "06C",
+   "lat": 41.9893,
+   "lon": -88.1012,
+   "elev_ft": 801.0,
+   "runway_ft": 3800
+  },
+  {
+   "ident": "KSBA",
+   "lat": 34.4262,
+   "lon": -119.8404,
+   "elev_ft": 13.0,
+   "runway_ft": 6052
+  },
+  {
+   "ident": "KXYZ",
+   "lat": 35.0,
+   "lon": -120.0,
+   "elev_ft": null,
+   "runway_ft": null
+  },
+  {
+   "ident": "L52",
+   "lat": 35.1013,
+   "lon": -120.6224,
+   "elev_ft": 14.0,
+   "runway_ft": 2325
+  },
+  {
+   "ident": "PANC",
+   "lat": 61.1744,
+   "lon": -149.9982,
+   "elev_ft": 151.0,
+   "runway_ft": 10960
+  },
+  {
+   "ident": "W55",
+   "lat": 47.629,
+   "lon": -122.339,
+   "elev_ft": 14.0,
+   "runway_ft": null
+  }
+ ],
+ "airports_legacy.sql": [
+  {
+   "ident": "06C",
+   "lat": 41.9893,
+   "lon": -88.1012,
+   "elev_ft": 801.0,
+   "runway_ft": 3800
+  },
+  {
+   "ident": "CA01",
+   "lat": 36.5,
+   "lon": -119.5,
+   "elev_ft": 400.0,
+   "runway_ft": 1800
+  },
+  {
+   "ident": "KANC",
+   "lat": 61.1744,
+   "lon": -149.9982,
+   "elev_ft": 151.0,
+   "runway_ft": 10960
+  },
+  {
+   "ident": "KSBA",
+   "lat": 34.4262,
+   "lon": -119.8404,
+   "elev_ft": 13.0,
+   "runway_ft": 6052
+  },
+  {
+   "ident": "KXAB",
+   "lat": 36.0,
+   "lon": -119.0,
+   "elev_ft": 300.0,
+   "runway_ft": null
+  }
+ ]
+}

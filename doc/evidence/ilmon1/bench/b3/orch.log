@@ -1,0 +1,60 @@
+13f1f04b673208fdcbaced4ba3cddb3683681abd
+2026-12-30T13:58:44Z submit: {
+ "id": "5ba2381ffd44",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-30T13:58:44Z session 5ba2381ffd44
+5ba2381ffd44
+2026-12-30T13:59:55Z holding
+lock holder started
+2026-12-30T13:59:57Z bench lock held
+gateway pid 3935004, tree 13f1f04b673208fdcbaced4ba3cddb3683681abd
+3:  FixPort: 3491
+glass: Xvfb 3935017, pyEfis on :28, pyEfis 88be3bb42b6ff297a402e8d2b2acd19d415bce4f
+started
+{"apcaps": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "ilmon": "BOUNDS,LIMITS,INERTIALV,SIM", "sim": {"alt": 12475.7060546875, "ias": 90.35602569580078, "pitch": -11.42908763885498}}
+2026-12-30T14:00:11Z release: {
+ "id": "5ba2381ffd44",
+ "phase": "holding",
+ "released": true
+}
+2026-12-30T14:00:12Z GO written
+2026-12-30T14:00:12Z state=flying phase=flying | 2026-12-30T14:00:14Z record {'t': 1798639214.514, 'step': 'preflight', 'offered_after_s': 0.0, 'inputs': {'ROLL': ['1.436945915222168', ''], 'PITCH': ['-12.775429725646973', ''], 'TRACK': ['40.3539581
+2026-12-30T14:00:28Z state=flying phase=flying | 2026-12-30T14:00:26Z press DISC
+2026-12-30T14:00:44Z state=flying phase=flying | 2026-12-30T14:00:43Z record {'t': 1798639243.427, 'step': 'none-lvl', 'verb': 'LVL', 'engaged': False, 'apmsg': 'LVL refused: servo controller has no limits of its own', 'ilmon': '', 'expected': {'eng
+2026-12-30T14:01:00Z state=flying phase=flying | 2026-12-30T14:01:01Z press AP
+2026-12-30T14:01:16Z state=flying phase=flying | 2026-12-30T14:01:10Z recording stopped 0
+2026-12-30T14:01:16Z flight done: ending the session
+2026-12-30T14:01:16Z cancel: {
+ "id": "5ba2381ffd44",
+ "state": "flying"
+}
+2026-12-30T14:01:16Z final: {
+ "id": "5ba2381ffd44",
+ "requester": "AVIONICS",
+ "issue": "AER-9300",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\58aec86a-ilmon1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1380.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49032",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-30T13:58:45+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261230T135847Z-ilmon1",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-30T13:58:47+00:00"
+}
+glass: stopped; display :28 gone
+gateway stopped
+flythrough:
+2026-12-30T14:01:26Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-9300/fgw/doc/evidence/ilmon1/bench/b3

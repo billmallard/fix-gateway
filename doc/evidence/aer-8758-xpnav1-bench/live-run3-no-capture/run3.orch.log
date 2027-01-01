@@ -1,0 +1,97 @@
+2026-12-25T10:18:06Z submit: {
+ "id": "4c07ac1c516f",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-25T10:18:06Z session 4c07ac1c516f
+2026-12-25T10:19:37Z holding: staging the branch on the bench fixgw
+2026-12-25T10:19:38Z bench claim: free
+2026-12-25T10:19:38Z mode: stage
+2026-12-25T10:19:40Z bench up: overlay written; fixgw already has 96165edf: restarting it
+2026-12-25T10:20:13Z bench up: rc=0; fixgw at f07147a2; tessera AUTOPILOT True
+2026-12-25T10:20:19Z bench run: nav1.py 2447319
+2026-12-25T10:20:14Z nav1 WRITE GPSSRC 1 @wGPSSRC;1;00000
+2026-12-25T10:20:14Z nav1 WRITE NAVSRC 2 @wNAVSRC;2.0;00000
+2026-12-25T10:20:15Z nav1 STEP ready: coupled HDG/ALT, HSI on GPS, GPSSRC 1 PASS {"hdg_mag": 73.3}
+2026-12-25T10:20:15Z nav1 waiting for GO
+2026-12-25T10:20:19Z bench run: nav1.py 2447319
+2026-12-25T10:20:18Z release: {
+ "id": "4c07ac1c516f",
+ "phase": "holding",
+ "released": true
+}
+2026-12-25T10:20:18Z GO written
+2026-12-25T10:20:18Z state=flying phase=holding | 2026-12-25T10:20:19Z bench run: nav1.py 2447319
+2026-12-25T10:20:39Z state=flying phase=flying | 2026-12-25T10:20:32Z nav1 WRITE HEADBUG 103 @wHEADBUG;103.0;00000
+2026-12-25T10:21:00Z state=flying phase=flying | 2026-12-25T10:20:57Z nav1 STEP D: steering, flag 0: NAV accepted PASS {"after_s": 0.2, "apcmd": ["", "1 NAV"], "apmsgs": [], "nav_status": 1.0, "gpss_status": 0.0, "APLAT": "HDG", "APLATARM": "GPS", "hsi_signal": 0.0, "ov": 1.0}
+2026-12-25T10:21:21Z state=flying phase=flying | 2026-12-25T10:20:57Z nav1 STEP D: steering, flag 0: NAV accepted PASS {"after_s": 0.2, "apcmd": ["", "1 NAV"], "apmsgs": [], "nav_status": 1.0, "gpss_status": 0.0, "APLAT": "HDG", "APLATARM": "GPS", "hsi_signal": 0.0, "ov": 1.0}
+2026-12-25T10:21:42Z state=flying phase=flying | 2026-12-25T10:20:57Z nav1 STEP D: steering, flag 0: NAV accepted PASS {"after_s": 0.2, "apcmd": ["", "1 NAV"], "apmsgs": [], "nav_status": 1.0, "gpss_status": 0.0, "APLAT": "HDG", "APLATARM": "GPS", "hsi_signal": 0.0, "ov": 1.0}
+2026-12-25T10:22:03Z state=flying phase=flying | 2026-12-25T10:20:57Z nav1 STEP D: steering, flag 0: NAV accepted PASS {"after_s": 0.2, "apcmd": ["", "1 NAV"], "apmsgs": [], "nav_status": 1.0, "gpss_status": 0.0, "APLAT": "HDG", "APLATARM": "GPS", "hsi_signal": 0.0, "ov": 1.0}
+2026-12-25T10:22:24Z state=flying phase=flying | 2026-12-25T10:20:57Z nav1 STEP D: steering, flag 0: NAV accepted PASS {"after_s": 0.2, "apcmd": ["", "1 NAV"], "apmsgs": [], "nav_status": 1.0, "gpss_status": 0.0, "APLAT": "HDG", "APLATARM": "GPS", "hsi_signal": 0.0, "ov": 1.0}
+2026-12-25T10:22:45Z state=flying phase=flying | 2026-12-25T10:20:57Z nav1 STEP D: steering, flag 0: NAV accepted PASS {"after_s": 0.2, "apcmd": ["", "1 NAV"], "apmsgs": [], "nav_status": 1.0, "gpss_status": 0.0, "APLAT": "HDG", "APLATARM": "GPS", "hsi_signal": 0.0, "ov": 1.0}
+2026-12-25T10:23:05Z state=flying phase=flying | 2026-12-25T10:20:57Z nav1 STEP D: steering, flag 0: NAV accepted PASS {"after_s": 0.2, "apcmd": ["", "1 NAV"], "apmsgs": [], "nav_status": 1.0, "gpss_status": 0.0, "APLAT": "HDG", "APLATARM": "GPS", "hsi_signal": 0.0, "ov": 1.0}
+2026-12-25T10:23:26Z state=flying phase=flying | 2026-12-25T10:20:57Z nav1 STEP D: steering, flag 0: NAV accepted PASS {"after_s": 0.2, "apcmd": ["", "1 NAV"], "apmsgs": [], "nav_status": 1.0, "gpss_status": 0.0, "APLAT": "HDG", "APLATARM": "GPS", "hsi_signal": 0.0, "ov": 1.0}
+2026-12-25T10:23:47Z state=flying phase=flying | 2026-12-25T10:20:57Z nav1 STEP D: steering, flag 0: NAV accepted PASS {"after_s": 0.2, "apcmd": ["", "1 NAV"], "apmsgs": [], "nav_status": 1.0, "gpss_status": 0.0, "APLAT": "HDG", "APLATARM": "GPS", "hsi_signal": 0.0, "ov": 1.0}
+2026-12-25T10:24:08Z state=flying phase=flying | 2026-12-25T10:20:57Z nav1 STEP D: steering, flag 0: NAV accepted PASS {"after_s": 0.2, "apcmd": ["", "1 NAV"], "apmsgs": [], "nav_status": 1.0, "gpss_status": 0.0, "APLAT": "HDG", "APLATARM": "GPS", "hsi_signal": 0.0, "ov": 1.0}
+2026-12-25T10:24:29Z state=flying phase=flying | 2026-12-25T10:20:57Z nav1 STEP D: steering, flag 0: NAV accepted PASS {"after_s": 0.2, "apcmd": ["", "1 NAV"], "apmsgs": [], "nav_status": 1.0, "gpss_status": 0.0, "APLAT": "HDG", "APLATARM": "GPS", "hsi_signal": 0.0, "ov": 1.0}
+2026-12-25T10:24:50Z state=flying phase=flying | 2026-12-25T10:20:57Z nav1 STEP D: steering, flag 0: NAV accepted PASS {"after_s": 0.2, "apcmd": ["", "1 NAV"], "apmsgs": [], "nav_status": 1.0, "gpss_status": 0.0, "APLAT": "HDG", "APLATARM": "GPS", "hsi_signal": 0.0, "ov": 1.0}
+2026-12-25T10:25:11Z state=flying phase=flying | 2026-12-25T10:20:57Z nav1 STEP D: steering, flag 0: NAV accepted PASS {"after_s": 0.2, "apcmd": ["", "1 NAV"], "apmsgs": [], "nav_status": 1.0, "gpss_status": 0.0, "APLAT": "HDG", "APLATARM": "GPS", "hsi_signal": 0.0, "ov": 1.0}
+2026-12-25T10:25:31Z state=flying phase=flying | 2026-12-25T10:20:57Z nav1 STEP D: steering, flag 0: NAV accepted PASS {"after_s": 0.2, "apcmd": ["", "1 NAV"], "apmsgs": [], "nav_status": 1.0, "gpss_status": 0.0, "APLAT": "HDG", "APLATARM": "GPS", "hsi_signal": 0.0, "ov": 1.0}
+2026-12-25T10:25:53Z state=flying phase=flying | 2026-12-25T10:20:57Z nav1 STEP D: steering, flag 0: NAV accepted PASS {"after_s": 0.2, "apcmd": ["", "1 NAV"], "apmsgs": [], "nav_status": 1.0, "gpss_status": 0.0, "APLAT": "HDG", "APLATARM": "GPS", "hsi_signal": 0.0, "ov": 1.0}
+2026-12-25T10:26:13Z state=flying phase=flying | 2026-12-25T10:25:57Z nav1 STEP E: NAV captures our needle FAIL {"after_s": 300.0, "FPLCDI": "-1.0", "FPLCRS": "134.19663407817671", "trk_mag": 102.9, "nav_status": 1.0, "APLAT": "HDG", "hsi_signal": 0.0, "ov": 1.0}
+2026-12-25T10:26:34Z state=flying phase=flying | 2026-12-25T10:25:57Z nav1 STEP E: NAV captures our needle FAIL {"after_s": 300.0, "FPLCDI": "-1.0", "FPLCRS": "134.19663407817671", "trk_mag": 102.9, "nav_status": 1.0, "APLAT": "HDG", "hsi_signal": 0.0, "ov": 1.0}
+2026-12-25T10:26:55Z state=flying phase=flying | 2026-12-25T10:26:57Z nav1 done
+2026-12-25T10:26:56Z cancel: {
+ "id": "4c07ac1c516f",
+ "state": "flying"
+}
+2026-12-25T10:27:06Z final: {
+ "id": "4c07ac1c516f",
+ "requester": "AVIONICS",
+ "issue": "AER-8758",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\ba75a5c7-xpnav1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1980.0,
+ "state": "finished",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49098",
+  "hold_s": 900.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "submitted": "2026-12-25T10:18:06+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261225T101808Z-xpnav1",
+ "result": {
+  "profile": "xpnav1",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-8758",
+  "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261225T101808Z-xpnav1",
+  "controller": {
+   "kind": "external",
+   "data_out": "10.110.10.241:49098",
+   "hold_s": 900.0,
+   "data_out_slot": 42,
+   "data_rate_hz": 50
+  },
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [],
+  "outcome": "cancelled",
+  "reason": "cancelled by the requester",
+  "duration_s": 529.6
+ },
+ "blocked": null,
+ "started": "2026-12-25T10:18:08+00:00"
+}
+restore GPSSRC 0 @wGPSSRC;0;00000
+restore NAVSRC 2.0 @wNAVSRC;2.0;00000
+restore XFILL 0 @wXFILL;0;00000
+2026-12-25T10:27:11Z bench down: nothing staged by this kit; no --restore
+restored-both
+2026-12-25T10:27:46Z bench down: fixgw active, pyefis active, tessera XPDR True
+2026-12-25T10:27:45Z fetched into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8758/fgw/doc/evidence/aer-8758-xpnav1-bench/kit/run3

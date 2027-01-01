@@ -1,0 +1,135 @@
+{"t": 9.302, "request_ids_s": 0.407}
+{"t": 12.607, "mode": 0, "armed": true}
+{"t": 13.597, "request_ids_s": 0.153}
+{"t": 14.599, "mode": 0, "armed": true}
+{"t": 15.621, "mode": 0, "armed": true}
+{"t": 16.601, "mode": 0, "armed": true}
+{"t": 17.657, "mode": 0, "armed": true}
+{"t": 18.683, "mode": 0, "armed": true}
+{"t": 19.039, "request_ids_s": 0.067}
+{"t": 19.642, "mode": 0, "armed": true}
+{"t": 20.627, "mode": 0, "armed": true}
+{"t": 21.596, "mode": 0, "armed": true}
+{"t": 22.611, "mode": 0, "armed": true}
+{"t": 23.335, "request_ids_s": 0.141}
+{"t": 23.618, "mode": 0, "armed": true}
+{"t": 24.621, "mode": 0, "armed": true}
+{"t": 25.632, "mode": 0, "armed": true}
+{"t": 26.599, "mode": 0, "armed": true}
+{"t": 27.606, "mode": 0, "armed": true}
+{"t": 28.597, "mode": 0, "armed": true}
+{"t": 29.222, "request_ids_s": 0.077}
+{"t": 29.613, "mode": 0, "armed": true}
+{"t": 30.639, "mode": 0, "armed": true}
+{"t": 31.66, "mode": 0, "armed": true}
+{"t": 32.643, "mode": 0, "armed": true}
+{"t": 33.627, "mode": 0, "armed": true}
+{"t": 34.647, "mode": 0, "armed": true}
+{"t": 35.617, "mode": 0, "armed": true}
+{"t": 36.021, "request_ids_s": 0.083}
+{"t": 36.624, "mode": 0, "armed": true}
+{"t": 37.632, "mode": 0, "armed": true}
+{"t": 38.646, "mode": 0, "armed": true}
+{"t": 39.622, "mode": 0, "armed": true}
+{"t": 40.626, "mode": 0, "armed": true}
+{"t": 41.014, "request_ids_s": 0.127}
+{"t": 41.607, "mode": 0, "armed": true}
+{"t": 42.612, "mode": 0, "armed": true}
+{"t": 43.612, "mode": 0, "armed": true}
+{"t": 44.634, "mode": 0, "armed": true}
+{"t": 45.628, "mode": 0, "armed": true}
+{"t": 45.825, "request_ids_s": 0.085}
+{"t": 46.615, "mode": 0, "armed": true}
+{"t": 47.631, "mode": 0, "armed": true}
+{"t": 48.614, "mode": 0, "armed": true}
+{"t": 49.607, "mode": 0, "armed": true}
+{"t": 50.618, "mode": 0, "armed": true}
+{"t": 51.605, "mode": 0, "armed": true}
+{"t": 52.227, "request_ids_s": 0.1}
+{"t": 52.618, "mode": 0, "armed": true}
+{"t": 53.668, "mode": 0, "armed": true}
+{"t": 54.626, "mode": 0, "armed": true}
+{"t": 55.633, "mode": 0, "armed": true}
+{"t": 56.622, "mode": 0, "armed": true}
+{"t": 57.596, "mode": 0, "armed": true}
+{"t": 58.016, "request_ids_s": 0.082}
+{"t": 58.599, "mode": 0, "armed": true}
+{"t": 59.622, "mode": 0, "armed": true}
+{"t": 60.609, "mode": 0, "armed": true}
+{"t": 61.623, "mode": 0, "armed": true}
+{"t": 62.623, "mode": 0, "armed": true}
+{"t": 63.607, "mode": 0, "armed": true}
+{"t": 64.637, "mode": 0, "armed": true}
+{"t": 65.418, "request_ids_s": 0.066}
+{"t": 65.734, "mode": 0, "armed": true}
+{"t": 66.568, "mode": 0, "armed": true}
+{"t": 67.562, "mode": 0, "armed": true}
+{"t": 68.586, "mode": 0, "armed": true}
+{"t": 69.593, "mode": 0, "armed": true}
+{"t": 70.575, "mode": 0, "armed": true}
+{"t": 71.172, "request_ids_s": 0.092}
+{"t": 71.584, "mode": 0, "armed": true}
+{"t": 72.556, "mode": 0, "armed": true}
+{"t": 73.584, "mode": 0, "armed": true}
+{"t": 74.592, "mode": 0, "armed": true}
+{"t": 75.574, "mode": 0, "armed": true}
+{"t": 76.573, "mode": 0, "armed": true}
+{"t": 76.976, "request_ids_s": 0.055}
+{"t": 77.559, "mode": 0, "armed": true}
+{"t": 78.562, "mode": 0, "armed": true}
+{"t": 79.58, "mode": 0, "armed": true}
+{"t": 80.568, "mode": 0, "armed": true}
+{"t": 81.576, "mode": 0, "armed": true}
+{"t": 82.566, "mode": 0, "armed": true}
+{"t": 83.178, "request_ids_s": 0.074}
+{"t": 83.574, "mode": 0, "armed": true}
+{"t": 84.581, "mode": 0, "armed": true}
+{"t": 85.647, "mode": 0, "armed": true}
+{"t": 86.637, "mode": 0, "armed": true}
+{"t": 87.576, "mode": 0, "armed": true}
+{"t": 88.397, "request_ids_s": 0.069}
+{"t": 88.574, "mode": 0, "armed": true}
+{"t": 89.602, "mode": 0, "armed": true}
+{"t": 90.57, "mode": 0, "armed": true}
+{"t": 91.63, "mode": 0, "armed": true}
+{"t": 92.592, "mode": 0, "armed": true}
+{"t": 92.776, "request_ids_s": 0.078}
+{"t": 93.614, "mode": 0, "armed": true}
+{"t": 94.565, "mode": 0, "armed": true}
+{"t": 95.567, "mode": 0, "armed": true}
+{"t": 96.577, "mode": 0, "armed": true}
+{"t": 97.58, "mode": 0, "armed": true}
+{"t": 98.382, "request_ids_s": 0.135}
+{"t": 98.571, "mode": 0, "armed": true}
+{"t": 99.641, "mode": 0, "armed": true}
+{"t": 100.567, "mode": 0, "armed": true}
+{"t": 101.557, "mode": 0, "armed": true}
+{"t": 102.573, "mode": 0, "armed": true}
+{"t": 103.076, "request_ids_s": 0.073}
+{"t": 103.63, "mode": 0, "armed": true}
+{"t": 104.602, "mode": 0, "armed": true}
+{"t": 105.576, "mode": 0, "armed": true}
+{"t": 106.574, "mode": 0, "armed": true}
+{"t": 107.56, "mode": 0, "armed": true}
+{"t": 108.562, "mode": 0, "armed": true}
+{"t": 109.599, "mode": 0, "armed": true}
+{"t": 110.579, "mode": 0, "armed": true}
+{"t": 110.888, "request_ids_s": 0.092}
+{"t": 111.569, "mode": 0, "armed": true}
+{"t": 112.572, "mode": 0, "armed": true}
+{"t": 113.596, "mode": 0, "armed": true}
+{"t": 114.576, "mode": 0, "armed": true}
+{"t": 115.174, "request_ids_s": 0.088}
+{"t": 115.577, "mode": 0, "armed": true}
+{"t": 116.565, "mode": 0, "armed": true}
+{"t": 117.565, "mode": 0, "armed": true}
+{"t": 118.563, "mode": 0, "armed": true}
+{"t": 119.561, "mode": 0, "armed": true}
+{"t": 120.584, "mode": 0, "armed": true}
+{"t": 121.18, "request_ids_s": 0.085}
+{"t": 121.565, "mode": 0, "armed": true}
+{"t": 122.56, "mode": 0, "armed": true}
+{"t": 123.561, "mode": 0, "armed": true}
+{"t": 124.56, "mode": 0, "armed": true}
+{"t": 125.735, "request_ids_s": 0.45}
+{"t": 127.953, "request_ids_s": 0.575}

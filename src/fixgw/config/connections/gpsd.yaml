@@ -1,3 +1,7 @@
 gpsd:
   load: GPSD
   module: fixgw.plugins.gpsd
+  # The position slot this receiver writes, 1 to 3 (SRC5a): GPS<n>LAT and the
+  # rest. compute's position select copies one slot into LAT, LONG and the
+  # other position keys (doc/position_source.md). Each source takes its own.
+  position_slot: 1

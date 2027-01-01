@@ -95,6 +95,29 @@ Configuration
     # restart.  A repeat subscription is a no-op to a running X-Plane.
     rref_resubscribe: 5.0
 
+    # Position from X-Plane's RPOS message, in double precision, at this rate
+    # in Hz.  0 or absent: off.  One gateway per X-Plane only.  See "RPOS --
+    # position in double precision".
+    rpos_hz: 0
+
+    # The aircraft profile whose per-tank unusable fuel comes off every
+    # FUELQn this plugin writes.  Absent: tank contents are written unchanged.
+    tank_unusable: ~/makerplane/pyefis/config/aircraft_profile.json
+
+Tank quantity reads usable fuel
+-------------------------------
+
+``FUELQn`` reads usable fuel, and ``FUELQn.Max`` is capacity minus unusable
+(``doc/fuel_computer.md``, "Tank quantity").  X-Plane's
+``sim/cockpit2/fuel/fuel_quantity[n]`` is the whole contents of the tank, so
+with ``tank_unusable`` set the plugin writes ``FUELQn`` as contents minus the
+tank's ``unusable`` from the profile's ``meta.fuel`` (slot ``n``), never below
+0.  Zero on the gauge is then the calibrated zero of 14 CFR 25.1337(b)(1): only
+the unusable supply is left.  A tank the profile does not list, or lists with
+no unusable fuel, and a missing profile, all write the contents unchanged.  The
+profile is re-read within 5 s of a change; each converted tank is logged at
+INFO.
+
 recv -- indexed Data Output (X-Plane to FIX)
 --------------------------------------------
 
@@ -118,10 +141,13 @@ datarefs -- RREF subscriptions (X-Plane to FIX)
 For values the indexed rows do not carry -- notably the nav-radio OBS course and
 lateral/vertical deflection the HSI needs -- subscribe to X-Plane datarefs by
 name.  FIX-Gateway issues an ``RREF`` request for each, so X-Plane needs no
-extra Data Output checkboxes.  Three forms are accepted:
+extra Data Output checkboxes.  Four forms are accepted:
 
 * ``FIX_KEY: dataref`` -- written to the key as-is.
 * ``FIX_KEY: [dataref, scale]`` -- written multiplied by ``scale``.
+* ``FIX_KEY: [dataref, scale, offset]`` -- written as ``value * scale +
+  offset``, for a unit with a different zero.  degF to degC is
+  ``[dataref, 0.555556, -17.7778]``.
 * ``FIX_KEY: [dataref, {code: value, ...}]`` -- for an enumerated dataref whose
   X-Plane codes are not the FIX key's.  The raw value is rounded and looked up;
   a code not listed writes ``0``.
@@ -142,11 +168,101 @@ An array element is named with its index, ``dataref[n]``.  Quote it inside a
     # X-Plane navaid codes 3=VOR, 4=ILS, 5=LOC onto NAV1TYPE's 1=VOR, 2=LOC.
     NAV1TYPE: ["sim/cockpit/radios/nav_type[0]", {3: 1, 4: 2, 5: 2}]
 
+**Engine and fuel gauges.**  The shipped ``xplane.yaml`` maps engine 1 and
+tanks 1 and 2 (XPENG1).  Multi-engine aircraft and further tanks are not
+mapped.
+
+* ``TACH1``: ``sim/cockpit2/engine/indicators/engine_speed_rpm[0]``
+* ``MAP1``: ``sim/cockpit2/engine/indicators/MPR_in_hg[0]``
+* ``OILP1``: ``sim/cockpit2/engine/indicators/oil_pressure_psi[0]``
+* ``OILT1``: ``[sim/cockpit2/engine/indicators/oil_temperature_deg_C[0],
+  0.555556, -17.7778]`` (degF to degC; see below)
+* ``CHT11`` to ``CHT16``: ``sim/flightmodel2/engines/CHT_CYL_cel[0]`` to ``[5]``
+* ``EGT11`` to ``EGT16``: ``sim/flightmodel2/engines/EGT_CYL_cel[0]`` to ``[5]``
+* ``FUELF1``: ``[sim/cockpit2/engine/indicators/fuel_flow_kg_sec[0], 1322.78]``
+* ``FUELP1``: ``sim/cockpit2/engine/indicators/fuel_pressure_psi[0]``
+* ``FUELQ1``, ``FUELQ2``: ``[sim/cockpit2/fuel/fuel_quantity[0], 0.367437]``
+  and ``[1]``
+
+The units rule: the FIX keys are degC, psi, inHg, gal and gal/hr, whatever the
+aircraft's gauges show.
+
+* CHT and EGT come from the ``flightmodel2`` ``*_CYL_cel`` datarefs, which are
+  always degC.  The ``cockpit2`` ``*_CYL_deg_cel`` datarefs follow the
+  aircraft's ``_CHT_is_C`` and ``_EGT_is_C`` and read degF on some aircraft.
+* Oil temperature has no always-Celsius dataref.  ``oil_temperature_deg_C`` is
+  in the unit the aircraft's ``.acf`` sets with ``_oilT_is_C``.  The shipped row
+  converts degF to degC with the offset form, for the SR22, which sets
+  ``_oilT_is_C 0``.  For an aircraft that sets ``_oilT_is_C 1``, map the plain
+  dataref instead.  The plugin does not read ``_oilT_is_C``.
+* X-Plane gives fuel in kg.  At 6.0 lb per US gallon of avgas a gallon is
+  2.72155 kg, so quantity scales by 0.367437 and flow (kg/s to gal/hr) by
+  1322.78.
+
 ``TALT``, the geometric MSL height the SVS camera reads, is written by every
 position source.  When the config maps ``LAT`` (in ``recv`` or ``datarefs``)
 but nothing to ``TALT``, as a config copied before TALTSRC1 does, the plugin
 subscribes ``sim/flightmodel/position/elevation`` for it, in feet, and logs
 that it did.
+
+A key has one path.  When a key is mapped both by a ``recv`` slot and under
+``datarefs``, the plugin keeps the dataref, ignores the slot, and logs a
+warning naming both (XPDUP1, fix-gateway#553).  With both left in, the two
+streams take turns writing the key at about 20 Hz each, and a slot need not
+carry the same quantity as the dataref.  On 2026-12-14 this made the attitude
+indicator flicker: Data Output row 17's pitch and roll are X-Plane's
+``true_theta`` and ``true_phi``, against the local vertical, while
+``sim/flightmodel/position/theta`` and ``phi`` are in the sim's flat frame,
+a few tenths of a degree away.  To read attitude by dataref, use the ``true_``
+pair.
+
+Matched by capture in X-Plane 12: row 4 is ``[Mach, _, VVI, ?, g_nrml,
+-g_axil, g_side, _]``, so ``ALAT`` is slot 6.
+
+RPOS -- position in double precision (X-Plane to FIX)
+-----------------------------------------------------
+
+Row 20 and the RREF datarefs carry latitude and longitude as 32-bit floats.  A
+float32 holds a latitude in the contiguous US to 0.42 m and a longitude to
+about 0.7 m, so position read that way moves on that grid, not along the
+aircraft's path.  On short final the SVS runway stepped with it (pyEfis
+#1049), and the map and the flight plan's cross-track distance carry the same
+steps.
+
+With ``rpos_hz`` set, the plugin requests X-Plane's ``RPOS`` message at that
+rate (XPPOS1, fix-gateway#793).  ``RPOS`` carries longitude, latitude and
+elevation above MSL (metres) as doubles, then height above ground, pitch, true
+heading, roll, the velocity east, up and south, and the three body rates as
+floats.  The plugin writes position slot 1 from the doubles: ``GPS1LAT``,
+``GPS1LONG`` and ``GPS1TALT`` (feet), in double precision through to the bus.
+Compute's position select copies them into ``LAT``, ``LONG`` and ``TALT`` as
+before.
+
+* **One path.**  Row 20's latitude and longitude slots and the ``GPS1TALT``
+  dataref are then not read; the plugin names them in one warning at start, as
+  it does for a slot a dataref reads.  The shipped config keeps them, so they
+  carry position whenever ``rpos_hz`` is 0.
+* **Kept alive like RREF.**  The request is re-sent every ``rref_resubscribe``
+  seconds, so an X-Plane started late or restarted streams again, and
+  ``rpos_hz`` 0 is sent when fixgw stops.
+* **Slot 1 only.**  If another source holds position slot 1, ``RPOS`` is not
+  requested.
+* **Not read from it:** attitude (the DATA rows carry it), and ``GPS1GS`` and
+  ``GPS1TRACK``, which rows 3 and 18 already write by one path each.
+
+* **One gateway per X-Plane.**  X-Plane keeps a single RPOS stream.  The
+  latest request takes it from whoever had it, and a rate-0 request from
+  anyone stops it, even from a program that never asked for it (measured on
+  X-Plane 12, 2026-12-28, ``doc/evidence/aer-9189-xppos1/two/``).  Two
+  gateways with ``rpos_hz`` set on one sim take position from each other at
+  each re-request, and one stopping cuts the other off until its next
+  re-request.  When RPOS falls silent while the sim still sends its other
+  data, the plugin says so once, and again when it is back.
+
+The shipped config leaves it off (``rpos_hz: 0``), because private gateways
+and test kits copy the shipped config and would take the stream from the
+gateway feeding the glass.  Set it in that one gateway; 20 Hz is about the
+rate X-Plane sends Data Output to the bench.
 
 dataref_writes -- DREF writes (FIX to X-Plane)
 ----------------------------------------------
@@ -156,10 +272,20 @@ X-Plane dataref as a ``DREF`` packet, **on change** (the plugin tracks the last
 value sent and only transmits when it differs).  This reuses the same UDP
 socket as the rest of the plugin.
 
+``FIX_KEY: [dataref, {code: value}]`` sends an index key in X-Plane's own
+numbering, as the ``{code: value}`` form of ``datarefs`` reads one: the
+rounded FIX value is looked up and the table's value is sent.  A code the
+table does not list sends nothing, with a warning once per code.  The encoding
+is this plugin's, so no catalog key carries X-Plane's numbering (PROV3).
+
 ::
 
   dataref_writes:
-    XPHSISRC: sim/cockpit2/radios/actuators/HSI_source_select_pilot
+    NAVSRC: [sim/cockpit2/radios/actuators/HSI_source_select_pilot, {0: 0, 1: 1, 2: 2, 3: 2}]
+
+An ``xplane.yaml`` edited before PROV3 that still names the retired
+``XPHSISRC`` sends ``NAVSRC`` through that table instead, and says so once in
+the log.
 
 send -- indexed control output (FIX to X-Plane)
 -----------------------------------------------
@@ -187,7 +313,8 @@ publishes *that selected source's* guidance onto canonical FIX keys
 This plugin lets the same selection drive X-Plane so the simulator's native
 autopilot tracks whatever the EFIS has selected.
 
-The mechanism uses this plugin together with the :doc:`compute` plugin:
+The mechanism uses this plugin together with the :doc:`compute` plugin's
+``select``:
 
 #. A button on the EFIS cycles the ``NAVSRC`` selector key
    (``0`` = NAV1, ``1`` = NAV2, ``2`` = GPS).
@@ -197,20 +324,19 @@ The mechanism uses this plugin together with the :doc:`compute` plugin:
    ``GSI`` keys.  ``NAV1TYPE`` / ``NAV2TYPE`` are selected into ``NAVTYPE``
    the same way, which the HSI reads to label the source ``VOR1`` or ``LOC1``
    rather than ``VLOC1``.
-#. ``NAVSRC`` already matches X-Plane's own source ordering (``0`` = NAV1,
-   ``1`` = NAV2, ``2`` = GPS), so the compute plugin's ``remap`` copies it to
-   ``XPHSISRC`` unchanged (an identity map).
-#. ``dataref_writes`` sends ``XPHSISRC`` out to
-   ``sim/cockpit2/radios/actuators/HSI_source_select_pilot``, so X-Plane
-   switches its HSI source and its autopilot follows.
+#. ``dataref_writes`` sends ``NAVSRC`` out to
+   ``sim/cockpit2/radios/actuators/HSI_source_select_pilot`` through its table,
+   so X-Plane switches its HSI source and its autopilot follows.  ``NAVSRC``
+   already matches X-Plane's ordering (``0`` = NAV1, ``1`` = NAV2, ``2`` =
+   GPS), and a second GPS (``3``) goes to X-Plane's one GPS.
 
 ::
 
   EFIS button -> NAVSRC --select--> COURSE/CDI/GSI  (HSI + autopilot read these)
-                       \--remap---> XPHSISRC --DREF--> X-Plane HSI source + AP
+                       \--table---> DREF --> X-Plane HSI source + AP
 
-See the :doc:`compute` plugin page for the ``select`` and ``remap`` function
-definitions, and ``connections/compute.yaml`` for the shipped rules.
+See the :doc:`compute` plugin page for the ``select`` function definition, and
+``connections/compute.yaml`` for the shipped rules.
 
 adf -- X-Plane as the ADF receiver
 ==================================
@@ -336,6 +462,52 @@ Nothing is written while X-Plane is silent.
     radios: [1, 2]
     frequency_scale: 10.0
 
+xpdr -- X-Plane as the transponder
+==================================
+
+With ``xpdr: {enabled: true}`` the plugin is the transponder behind the
+transponder keys (XPDR1, AER-8407; ``doc/transponder_keys.md``). Off in the
+shipped file. It subscribes its own datarefs; do not add transponder rows to
+``datarefs`` or ``dataref_writes``.
+
+* ``XPDRCODE`` from ``sim/cockpit2/radios/actuators/transponder_code``. A
+  code with a digit 8 or 9 is written ``fail``.
+* ``XPDRMODE`` from ``sim/cockpit2/radios/actuators/transponder_mode``: off,
+  standby, on and alt straight (0-3), test (4) as TEST (5), GND (5) as GND
+  (4), TA only and TA/RA (6, 7) as ALT (3). Another value is written ``fail``.
+* ``XPDRREPLY`` from ``sim/cockpit/radios/transponder_light`` while the mode
+  replies (ON, ALT, GND, TEST), false in OFF and STBY, where X-Plane's light
+  keeps blinking (XPB-031). ``XPDRIDENT`` from
+  ``sim/cockpit2/radios/indicators/transponder_id``.
+* ``XPDRFLTID`` from ``sim/cockpit2/radios/actuators/flight_id``, eight
+  bytes.
+* With ``sim/operation/failures/rel_xpndr`` at 6 (failed) every key above is
+  written ``fail``. X-Plane has no transponder altitude or ADS-B Out state, so
+  ``XPDRALT`` and ``XPDRADSB`` are not written.
+
+The pilot's requests go to the sim over ``XPDRCMD`` = ``"<seq> VERB [arg]"``,
+each as it is written:
+
+* ``CODE dddd`` writes the code; ``VFR`` writes ``vfr_code``. A code that is
+  not four digits 0-7 is refused with a warning, not sent.
+* ``MODE OFF|STBY|ON|ALT|GND`` writes the mode.
+* ``IDENT`` sends ``sim/transponder/transponder_ident``, once per write.
+* ``FLTID id`` writes the flight ID byte by byte: up to 7 letters and digits,
+  X-Plane's limit; longer is refused.
+* Any other verb, or a line with no seq, is refused with a warning.
+
+The bus shows what the sim reports, never the request. After a code or mode
+request the key keeps the value it showed last (still written, so still
+fresh) until the sim shows the one asked for, or for 2 s; then it is logged
+and let go. Nothing is written while X-Plane is silent. ``vfr_code`` must be
+four digits 0-7, or the adapter stays off and logs it at start.
+
+::
+
+  xpdr:
+    enabled: false
+    vfr_code: 1200
+
 audio -- X-Plane as the audio panel's mixer
 ===========================================
 
@@ -350,7 +522,7 @@ own datarefs; do not add them to ``datarefs`` or ``dataref_writes``.
 * When ``AUDSEQ`` moves, stations 1 and 2's state goes to X-Plane's pilot and
   copilot audio panels: ``AUDhMIC`` to ``audio_com_selection`` (6 COM1, 7
   COM2) and ``audio_com_selection_man_copilot``, and for each receiver
-  ``AUDhRX and AUDh<source>`` to ``audio_selection_com1`` ... ``_adf1`` and
+  ``AUDh<source>`` (AUD0d) to ``audio_selection_com1`` ... ``_adf1`` and
   ``audio_marker_enabled`` (with ``_copilot`` for station 2). A mic select of
   0 is not sent: X-Plane has no "none". ``audio_selection_com_auto`` (and the
   copilot's) is held at 0, so X-Plane changes no listen switch on its own.
@@ -364,8 +536,10 @@ own datarefs; do not add them to ``datarefs`` or ``dataref_writes``.
 * ``AUDMIXER`` is written 3 (SIM) every 0.5 s while X-Plane answers.
 
 Nothing is sent or written until the ``audio`` plugin has written ``AUDSEQ``.
-Stations 3 to 8, the intercom, isolation, the levels and the alerts are
-gateway state only: X-Plane models none of them. The copilot's datarefs are
+Stations 3 to 8, the intercom, isolation, the levels, the alerts and the AUX
+(music) input are gateway state only: X-Plane models none of them. An AUX
+request (AUD0e) sends no dataref, and ``AUDACK`` still follows its
+``AUDSEQ``. The copilot's datarefs are
 X-Plane 12 and later.
 
 ::
@@ -470,6 +644,13 @@ it, and the check names it.
 ``XP EDIT REFUSED``        The importer committed X-Plane's plan and the engine refused it
                            (``FPLMSG`` says why)
 ``XP NO ROUTE IN SAVE``    X-Plane's saved text lists no en-route entries (the 737 FMS); not taken
+``XP LEG DIFFERS``         ``GPSSRC`` 0: X-Plane has flown another leg than ours for 20 s;
+                           nothing is written (partial)
+``XP LEG SET GVO``         ``GPSSRC`` 1: our engine was moved to X-Plane's leg, toward GVO
+``XP LEG REFUSED``         ``GPSSRC`` 1: our engine refused that, or did not answer in 5 s
+                           (partial); not asked again until X-Plane's leg changes
+``XP LEG OFF PLAN``        X-Plane has flown a leg none of our slots names for 20 s: a leg
+                           with no fix, or an off-route direct-to (partial)
 =========================  ======================================================
 
 ``XFSTAT`` is 0 no link, 1 in step, 2 syncing, 3 partial, 4 differ. It is
@@ -495,10 +676,36 @@ the ground, when ``IAS`` is fresh and below ``IAS.Vgnd`` (``init_data``, 40 kt
 by default), the test the annunciator's ``on_ground`` condition uses. In flight
 the send waits, ``XFSTAT`` reads differ and ``XFMSG`` ``XP HELD IN FLIGHT``;
 with no usable airspeed it waits too (``XP HELD NO IAS``). The latest plan goes
-once the aircraft is on the ground. A plan X-Plane already holds is never held.
+once the aircraft is on the ground. A plan X-Plane already holds is never held,
+and a held plan that X-Plane then gets another way (loaded in the sim) reads in
+step at the next edit the in-sim plugin reports.
 
-Each send logs the alignment of our points to X-Plane's entries (brief 5.4) for
-the active-leg work to come (FPLX5); nothing uses it yet.
+**The active leg** (FPLX5, AER-8026; brief section 6). X-Plane's leg is read,
+never set: on a plan X-Plane already held, with no load, 5 of 29 ``set_dest``
+and ``direct_to`` calls flew the leg asked for. The same call passed in one
+session and failed in another, and after a direct-to every later ``set_dest``
+kept the direct-to course (2026-12-14, ``doc/evidence/aer-8026-fplx5-bench/``).
+So only our engine follows, and only when ``GPSSRC`` puts X-Plane on the HSI:
+
+* X-Plane's leg is the entry the in-sim plugin reports active, taken to our
+  slot through the alignment of our points to X-Plane's entries (brief 5.4).
+  X-Plane flies its approach plan when its GPS ident (``gps_nav_id``, read over
+  RREF) is the approach plan's active entry and not the primary's: on the bench
+  the primary plan stayed on the destination airport through the approach.
+  X-Plane flying to that airport before its approach is active is not
+  followed: our engine holds the approach before the airport, and would skip it.
+* ``GPSSRC`` 1: a difference that lasts ``follow_window_s`` (20 s) is a sequence
+  one navigator made first, and the adapter writes ``FPLCMD ACT``. X-Plane turns
+  7 to 24 s before it reports its next entry, and our engine sequences about
+  6 s after X-Plane (XPB-001), so shorter differences pass without a write. A
+  jump to another entry, or to the other plan, is a pilot action on X-Plane and
+  is followed 2 s later: ``DTO`` when X-Plane's course (``EXTCRS``) is the
+  bearing from present position, ``ACT`` otherwise. X-Plane past the MAP while
+  our engine is suspended there (``FPLSUSPMAP``) is ``FPLCMD RESUME``, at once.
+  A pilot SUSP or OBS on our engine is never overridden.
+* ``GPSSRC`` 0: nothing makes X-Plane follow. A difference that lasts the
+  window reads ``XP LEG DIFFERS``; our engine with no leg active is not compared.
+* Only while the plans are equal (``XFSTAT`` in step or partial).
 
 **The way back (XFILL 2).** An edit made on X-Plane's navigator, reported by the
 in-sim plugin within a second, is put on the ``XFPL`` block
@@ -529,3 +736,4 @@ from its own navdata.
     host: 192.168.1.20   # the X-Plane machine; default ipaddress
     port: 49820
     device: 0            # 0 pilot side, 1 copilot side
+    follow_window_s: 20  # the active leg: how long a difference waits (FPLX5)

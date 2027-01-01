@@ -5,9 +5,9 @@
 #
 # Needs its OWN CAN interface.  AvionicsDuino uses 11-bit ids 10-60, which
 # are CAN-FIX node alarms, so it can never share a bus with the canfix
-# plugin.  It writes ROLL, PITCH, HEAD, LAT, LONG, IAS and more: enable it
-# only when no other enabled plugin (MAVLINK, STRATUX, GARMIN_GNX375,
-# DRONECAN, ...) writes the same keys.
+# plugin.  It writes ROLL, PITCH, HEAD, IAS and more: enable it only when no
+# other enabled plugin (MAVLINK, STRATUX, DRONECAN, ...) writes the same
+# keys.  Its GPS goes to a position slot, below, not to LAT and LONG.
 avionicsduino:
   load: AVIONICSDUINO
   module: fixgw.plugins.avionicsduino
@@ -31,3 +31,9 @@ avionicsduino:
   # IAS/TAS arrive as whole km/h at 5 Hz.  A first-order low-pass with this
   # time constant in seconds smooths the steps; 0 is off.
   smoothing_tau: 0.0
+  # The position slot the board's GPS writes, 1 to 3 (SRC5a, AVDPOS1):
+  # GPS<n>LAT, GPS<n>LONG, GPS<n>GS, GPS<n>TRACK and GPS<n>SATS_VISIBLE.
+  # compute's position select copies one slot into LAT, LONG and the other
+  # position keys (doc/position_source.md).  Each source takes its own; a
+  # slot another source holds leaves this board writing no position.
+  position_slot: 1

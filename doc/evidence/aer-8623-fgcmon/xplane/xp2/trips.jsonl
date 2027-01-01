@@ -1,0 +1,31 @@
+{"t": 129.9, "utc": "05:41:15Z", "phase": "setup", "key": "APMISTRK", "value": false, "roll": 0.0, "vs": 0.0, "aplat": "", "apvert": ""}
+{"t": 129.9, "utc": "05:41:15Z", "phase": "setup", "key": "APMISCMP", "value": false, "roll": 0.0, "vs": 0.0, "aplat": "", "apvert": ""}
+{"t": 129.9, "utc": "05:41:15Z", "phase": "setup", "key": "APLIMIT", "value": false, "roll": 0.0, "vs": 0.0, "aplat": "", "apvert": ""}
+{"t": 129.9, "utc": "05:41:15Z", "phase": "setup", "key": "APMSG", "value": "", "roll": 0.0, "vs": 0.0, "aplat": "", "apvert": ""}
+{"t": 129.9, "utc": "05:41:15Z", "phase": "setup", "key": "CAS", "value": [], "roll": 0.0, "vs": 0.0, "aplat": "", "apvert": ""}
+{"t": 139.5, "utc": "05:41:24Z", "phase": "setup", "key": "APMSG", "value": "No altitude datum yet", "roll": 1.7575019598007202, "vs": -1058.554931640625, "aplat": "", "apvert": ""}
+{"t": 140.0, "utc": "05:41:25Z", "phase": "setup", "key": "APMSG", "value": "", "roll": 1.7575019598007202, "vs": -1058.554931640625, "aplat": "", "apvert": ""}
+{"t": 816.7, "utc": "05:52:42Z", "phase": "soak", "key": "APMISTRK", "value": true, "roll": -8.349308013916016, "vs": 26.999643325805664, "aplat": "GPS", "apvert": "ALT"}
+{"t": 816.7, "utc": "05:52:42Z", "phase": "soak", "key": "APMSG", "value": "GPS mistrack: 11 deg off", "roll": -8.349308013916016, "vs": 26.999643325805664, "aplat": "GPS", "apvert": "ALT"}
+{"t": 816.7, "utc": "05:52:42Z", "phase": "soak", "key": "CAS", "value": [["2", "APMISTRK", "AP MISTRACK"]], "roll": -8.349308013916016, "vs": 26.999643325805664, "aplat": "GPS", "apvert": "ALT"}
+{"t": 821.1, "utc": "05:52:46Z", "phase": "soak", "key": "APMISTRK", "value": false, "roll": -9.403491020202637, "vs": 127.25541687011719, "aplat": "GPS", "apvert": "ALT"}
+{"t": 826.3, "utc": "05:52:51Z", "phase": "soak", "key": "CAS", "value": [], "roll": -7.547239780426025, "vs": -161.66653442382812, "aplat": "GPS", "apvert": "ALT"}
+{"t": 826.8, "utc": "05:52:52Z", "phase": "soak", "key": "APMSG", "value": "", "roll": -7.181893825531006, "vs": -146.87876892089844, "aplat": "GPS", "apvert": "ALT"}
+{"t": 1193.3, "utc": "05:58:58Z", "phase": "soak", "key": "APMSG", "value": "NAV lost: past the last waypoint", "roll": -1.412034511566162, "vs": 70.87784576416016, "aplat": "ROL", "apvert": "ALT"}
+{"t": 1203.4, "utc": "05:59:08Z", "phase": "soak", "key": "APMSG", "value": "", "roll": 21.87105941772461, "vs": -96.576171875, "aplat": "HDG", "apvert": "ALT"}
+{"t": 1990.1, "utc": "06:12:15Z", "phase": "miscompare", "key": "APMISCMP", "value": true, "roll": 5.919211149215698, "vs": -147.5338134765625, "aplat": "HDG", "apvert": "ALT"}
+{"t": 1990.1, "utc": "06:12:15Z", "phase": "miscompare", "key": "APMSG", "value": "AP MISCOMPARE: bank 6 deg, inner loop -1", "roll": 5.919211149215698, "vs": -147.5338134765625, "aplat": "HDG", "apvert": "ALT"}
+{"t": 1990.1, "utc": "06:12:15Z", "phase": "miscompare", "key": "CAS", "value": [["3", "APMISCMP", "AP MISCOMPARE"]], "roll": 5.919211149215698, "vs": -147.5338134765625, "aplat": "HDG", "apvert": "ALT"}
+{"t": 1990.5, "utc": "06:12:15Z", "phase": "miscompare", "key": "APMISCMP", "value": false, "roll": -2.8474814891815186, "vs": -106.9487075805664, "aplat": "HDG", "apvert": "ALT"}
+{"t": 1995.6, "utc": "06:12:20Z", "phase": "miscompare", "key": "CAS", "value": [], "roll": 1.8739967346191406, "vs": 271.0198974609375, "aplat": "HDG", "apvert": "ALT"}
+{"t": 2000.2, "utc": "06:12:25Z", "phase": "mistrack", "key": "APMSG", "value": "", "roll": -0.968641996383667, "vs": -344.8880310058594, "aplat": "HDG", "apvert": "VS"}
+{"t": 2007.3, "utc": "06:12:32Z", "phase": "mistrack", "key": "APMISTRK", "value": true, "roll": -3.7264506816864014, "vs": 395.879638671875, "aplat": "HDG", "apvert": "VS"}
+{"t": 2007.3, "utc": "06:12:32Z", "phase": "mistrack", "key": "APMSG", "value": "VS mistrack: climbing the wrong way", "roll": -3.7264506816864014, "vs": 395.879638671875, "aplat": "HDG", "apvert": "VS"}
+{"t": 2007.3, "utc": "06:12:32Z", "phase": "mistrack", "key": "CAS", "value": [["2", "APMISTRK", "AP MISTRACK"]], "roll": -3.7264506816864014, "vs": 395.879638671875, "aplat": "HDG", "apvert": "VS"}
+{"t": 2007.7, "utc": "06:12:33Z", "phase": "mistrack", "key": "APMISTRK", "value": false, "roll": -4.805291175842285, "vs": -526.970947265625, "aplat": "HDG", "apvert": "VS"}
+{"t": 2012.8, "utc": "06:12:38Z", "phase": "mistrack", "key": "CAS", "value": [], "roll": -0.19836091995239258, "vs": 455.2577819824219, "aplat": "HDG", "apvert": "ALT"}
+{"t": 2017.4, "utc": "06:12:42Z", "phase": "mistrack", "key": "APMSG", "value": "", "roll": -0.40209853649139404, "vs": -47.01121520996094, "aplat": "HDG", "apvert": "ALT"}
+{"t": 2020.7, "utc": "06:12:46Z", "phase": "limit", "key": "APLIMIT", "value": true, "roll": 44.200464487075806, "vs": 123.52322387695312, "aplat": "", "apvert": ""}
+{"t": 2020.7, "utc": "06:12:46Z", "phase": "limit", "key": "APMSG", "value": "AP LIMIT: bank 44 deg, pitch -1 deg", "roll": 44.200464487075806, "vs": 123.52322387695312, "aplat": "", "apvert": ""}
+{"t": 2020.7, "utc": "06:12:46Z", "phase": "limit", "key": "CAS", "value": [["3", "APLIMIT", "AP LIMIT"]], "roll": 44.200464487075806, "vs": 123.52322387695312, "aplat": "", "apvert": ""}
+{"t": 2026.0, "utc": "06:12:51Z", "phase": "limit", "key": "APLIMIT", "value": false, "roll": -0.35388222336769104, "vs": -106.37789154052734, "aplat": "", "apvert": ""}

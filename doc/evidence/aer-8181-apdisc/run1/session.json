@@ -1,0 +1,37 @@
+{
+ "id": "8b9dcf6d0965",
+ "requester": "AVIONICS",
+ "issue": "AER-8181",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\df1bcd12-apdisc1-v27-disconnects.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1080.0,
+ "state": "finished",
+ "controller": null,
+ "phase": null,
+ "submitted": "2026-12-15T16:38:46+00:00",
+ "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261216T055457Z-apdisc1-v27-disconnects",
+ "result": {
+  "profile": "apdisc1-v27-disconnects",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-8181",
+  "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261216T055457Z-apdisc1-v27-disconnects",
+  "controller": null,
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [
+   {
+    "t": 67.9,
+    "plan": "primary",
+    "dest": 5,
+    "fix": "HENER"
+   }
+  ],
+  "outcome": "aborted",
+  "reason": "autopilot servos dropped",
+  "duration_s": 76.0
+ },
+ "blocked": null,
+ "started": "2026-12-16T05:54:57+00:00"
+}

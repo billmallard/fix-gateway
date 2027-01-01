@@ -1,4 +1,4 @@
-# Flight plan FIX keys (FP1, PA3, PA4, PA13, RS1, TURN3, HOLDENT1, OBS2, EFB4, FPLX4, FPLX6, RAIM3)
+# Flight plan FIX keys (FP1, PA3, PA4, PA13, RS1, TURN3, HOLDENT1, OBS2, EFB4, FPLX4, FPLX6, RAIM3, FUELRING4, VNAV2b)
 
 Spec: [fix-gateway#22](https://github.com/billmallard/fix-gateway/issues/22)
 (FP1), [fix-gateway#27](https://github.com/billmallard/fix-gateway/issues/27)
@@ -49,8 +49,8 @@ their zero value -- nothing changes for that case.
 | `FPL1..100 LAT` / `LON` | float | +-90 / +-180 deg | editor | Slot position |
 | `FPL1..100 TYPE` | int | 0..6 (0 unknown, 1 airport, 2 VOR, 3 NDB, 4 fix, 5 user, 6 map point) | editor | Slot type |
 | `FPL1..100 PT` | str | ARINC 424 2-char path terminator (`TF`/`IF`/`CF`/`DF`/`CA`/`RF`/`AF`/`HM`/...); `"TF"` initial | editor | Path terminator -- geometry this leg flies |
-| `FPL1..100 CRS` | float | 0..359.9 deg magnetic | editor | Leg course (`CF`/`CA`/`FC`/`VA`/`VM`/`VI`, and (PA13) the inbound course to the fix for `HM`/`HF`/`HA`/`PI`) |
-| `FPL1..100 DST` | float | 0..999.9 nm | editor | Leg distance. Tier 1: unused by the great-circle terminators. PA13: an `RF`/`AF` arc's radius, or a hold/procedure-turn's outbound leg length -- both required, never defaulted |
+| `FPL1..100 CRS` | float | 0..359.9 deg magnetic | editor | Leg course (`CF`/`CA`/`FC`/`VA`/`VM`/`VI`, and (PA13) the inbound course to the fix for `HM`/`HF`/`HA`. For `PI` (PTURN1) the outbound course of the procedure turn's 45 deg leg, as ARINC 424 codes it: 106 for a charted 106/286) |
+| `FPL1..100 DST` | float | 0..999.9 nm | editor | Leg distance. Tier 1: unused by the great-circle terminators. PA13: an `RF`/`AF` arc's radius, a hold's outbound leg length, or (PTURN1) a procedure turn's "remain within" distance from the fix -- all required, never defaulted |
 | `FPL1..100 ALT` | str | packed, guide notation: `""` none, `"+3500"` at-or-above, `"-3500"` at-or-below, `"B2900,4000"` between, `"@3500"` at | editor | Altitude constraint. PA13: also the termination test for `CA`/`FA`/`HA` |
 | `FPL1..100 SPD` | int | 0..400 kt, 0 = none | editor | Speed constraint |
 | `FPL1..100 SGI` | int | 1..`FPLSEGCNT` for a slot in use (0 only past `FPLCOUNT`); database range 0..100 | editor | Index of the segment this slot belongs to (RS1, replaces PA3's `FPLfSEG`) |
@@ -108,7 +108,9 @@ engine refused, and a display draws none of it (procedures brief guardrail
 gateway) treats the slots as loaded, as before the key existed.
 
 **An accepted commit keeps the active leg if it still has it** (HOLDFIX0,
-AER-6165): the same TO fix, after the same FROM fix, on the same path. The
+AER-6165): the same TO fix, after the same FROM fix, on the same path (a
+hold or procedure turn not yet begun is on the same path as its plain fix:
+NOPT1). The
 leg moves to its new slot with its phase and hold state, and `FPLACTLEG`
 follows in the same callback. A commit without it drops the activation and
 posts `ACTIVE LEG REMOVED`, `ACTIVE LEG CHANGED` or `ACTIVE LEG AMBIGUOUS` to
@@ -135,8 +137,8 @@ circular arc around `FPLfCTRLAT`/`CTRLON` at radius `FPLfDST`. `HM`/`HF`/`HA`
 fly an AIM entry (direct, teardrop or parallel) and then the racetrack:
 two standard-rate half circles and the outbound and inbound legs, the
 outbound leg ending at `FPLfDST` along-track from the fix
-(fix-gateway#45); `PI` flies an outbound/inbound pair of straight legs
-around the fix (both inbound legs use the same course-anchor trick as
+(fix-gateway#45); `PI` flies the charted 45/180 procedure turn (PTURN1)
+inside `FPLfDST` of the fix (both inbound legs use the same course-anchor trick as
 `CF`); `FA` flies to its fix
 like `DF`, then continues on `FPLfCRS` past it like `CA`. Loading a route
 with any other path terminator (still unsupported after PA13: `FC`, the `V`
@@ -416,7 +418,8 @@ The engine does not check seq order; it acks whatever seq it is sent.
 Verbs: `ACT <slot>`, `DTO` (no arg: use the staged `DTO*` keys; with a slot
 arg, direct-to that plan waypoint), `DTOX`, `SUSP`, `RESUME`,
 `SCALE <0.3|1.0|2.0|AUTO>`, `OBS <deg>`, `OBS OFF` (OBS2), `RAIM [<ident> [<utc>]]`
-(RAIM3, the RAIM prediction section below). PA3 reserves `PROC`, `PROCX` and `AWY` for
+(RAIM3, the RAIM prediction section below), `RULES VFR|IFR` and
+`ALTN [<ident> <lat> <lon>]` (FUELRING4, the flight rules section below). PA3 reserves `PROC`, `PROCX` and `AWY` for
 procedure/airway loading (section 3.2) -- this engine does not dispatch them
 yet; unknown verbs are rejected (`PARSE`), never ignored.
 
@@ -441,7 +444,8 @@ An `HM` coded as the plan's last slot has nothing to sequence onto: there
 hold goes on. A later commit that adds a leg after the hold lets `RESUME` arm
 as normal (HOLDFIX4).
 `HF` and `PI` never need this -- they exit automatically after one
-circuit/turn; `HA` exits automatically once the coded altitude is reached.
+circuit/turn; `HA` exits automatically once the coded altitude is reached,
+to within 20 ft (CALEG1, as `CA`/`FA`; see `doc/plugins/flightplan.md`).
 
 **`OBS <deg>` (OBS2, AER-6084)** enters GPS OBS mode on the TO waypoint
 with this magnetic course (0..360, decimals allowed, 360 read as 0), or
@@ -489,7 +493,7 @@ sequence to, and the box stays on the fix.
 | Key | Type | Range | Meaning |
 |---|---|---|---|
 | `FPLSTATE` | int | 0 NONE, 1 LEG, 2 DIRECT, 3 SUSP, 4 OBS | Engine state. 4 (OBS2): GPS OBS mode, a pilot course through the TO waypoint (command channel above). An older gateway never writes 4. A new value needs its pyEfis display entry first: CI runs pyEfis's `test_engine_enums.py` against this engine (AER-6293) |
-| `FPLSUSPMAP` | int | 0/1 | Suspended at the MAP (G49): 1 only while `FPLSTATE = 3` is the MAP auto-suspend, where `FPLCMD RESUME` flies the missed approach (`FPLAPR` -> 3). 0 for any other state, including a pilot `SUSP` past the MAP (held from before the MAP, or after a missed with no MAHP leg), where RESUME only un-suspends. A display shows "Fly the missed" on 1 and "Resume" otherwise; with the key absent (older gateway) it shows "Resume" |
+| `FPLSUSPMAP` | int | 0/1 | Suspended at the MAP (G49): 1 only while `FPLSTATE = 3` is the MAP auto-suspend, where `FPLCMD RESUME` flies the missed approach (`FPLAPR` -> 3). 0 for any other state, including a pilot `SUSP` past the MAP (held from before the MAP, or after a missed with no MAHP leg), where RESUME only un-suspends. A display shows "Fly the missed" on 1 and "Resume" otherwise; with the key absent (older gateway) it shows "Resume". The guidance computer's NAV flies the suspend on 1 (GOMISS3). The plugin writes it before `FPLSTATE` as it goes to 1 and after `FPLTF` as it goes to 0 |
 | `FPLACTLEG` | int | 0..100 | Slot of the TO waypoint, 0 = none |
 | `FPLPHASE` | str | `ENR` / `TERM` / `LNAV` / `LOI` / `VECTORS` / `HOLD` / `PTURN` / `0.30 NM` / `1.00 NM` / `""` | Flight-phase annunciation. `VECTORS` (PA4, guardrail 4) wins over everything else while the active leg is `VA`/`VM`/`FM`/`VI` -- `FPLSTATE` is also forced to `SUSP` and `FPLCRS`/`FPLXTK`/`FPLCDI`/`WPDIS`/`WPETE`/`FPLREMDIS`/`FPLREMETE` all read 0 (the box invents no heading, and no distance to one either). `HOLD` (PA13) shows while flying a published `HM`/`HF`/`HA` circuit, `PTURN` while flying a `PI` procedure turn -- both keep live course/cross-track guidance, unlike `VECTORS` |
 | `FPLAPR` | int | 0 none, 1 armed, 2 active, 3 missed | Approach state. A new value needs its pyEfis display entry first: CI runs pyEfis's `test_engine_enums.py` against this engine (AER-6293) |
@@ -532,6 +536,193 @@ to 0N 0E. `WPNAME`/`WPFROM`/`WPNEXT` read `""` with no waypoint and carry no
 flag. Value and flags land in one database write, so a subscriber never sees
 the placeholder under the previous cycle's valid flag.
 
+## Vertical guidance (VNAV2b, VNAV2c)
+
+The keys are VNAV2a's, ratified by Bill on 2026-12-23
+([`vertical_guidance_keys.md`](vertical_guidance_keys.md), roadmap 9.1
+"Vertical guidance outputs"); that document holds their meanings, the
+full-scale rule and the flag causes. VNAV2b (fix-gateway#663) builds the two
+levels that need only the approach's coded vertical angle, LNAV/VNAV and the
+advisory LNAV+V, in `plugins/flightplan/vertical.py`. VNAV2c (fix-gateway#664)
+adds LP and LPV from the approach's FAS data block (below, "LP and LPV").
+
+| Key | Type | VNAV2b and VNAV2c write |
+|---|---|---|
+| `FPLAPRLVL` | str | `LPV`, `LP`, `LNAV/VNAV`, `LNAV+V`, `LNAV` or `""` (never `LP+V`: not built) |
+| `FPLVMODE` | str | `GP` on a vertical level while `FPLAPR` is 1 or 2, else `""` |
+| `FPLVDEV` | float ft | TALT less the path's altitude at the aircraft's distance along the plan to the MAP; on LPV, the aircraft's height above the FAS glidepath in 3-D, from `GPS_ELLIPSOID_ALT`; positive above |
+| `FPLVDEVFS` | float ft | `d tan(0.25 x angle)`, clamped 147.64 (LPV 49.21) to 492.13 ft |
+| `FPLVDEVV` | float 0/1 | 1 while `GP` and no cause holds |
+| `FPLVFLGC` | int | the first cause that holds, only on a held level |
+| `FPLGSI` / `FPLGSV` | float | `-FPLVDEV/FPLVDEVFS` clamped, and `FPLVDEVV`, while `GP`; 0 otherwise |
+
+**Where the path comes from.** The engine reads makerplane-data's
+procedures pack itself (CAP-213 section 6), at
+`<data root>/procedures/current/procedures.sqlite` or the `procedures_pack`
+setting, on every accepted commit and on restore. The route on the bus names
+no airport, so the approach is found by the approach segment's `FPLSfPID`,
+the plan's `FPLDBCYC`, and the MAP slot's ident and position (within
+0.05 nm). The pack's legs from the FAF to the MAP must then equal the slots
+one for one. The path is the vertical angle coded on the leg into the MAP,
+through the altitude coded at the MAP, which must be a runway fix (its coded
+altitude is the threshold plus the threshold crossing height). The levels the
+approach authorizes come from the pack's `service_levels` table (CIFP's SBAS
+level-of-service continuation). Anything that does not match exactly, a
+pack without those columns, or a MAP that is not a runway gives no path, and
+`get_status()` names why under "Vertical". A path is never guessed.
+
+**The full scale** (`FPLVDEVFS`) is angular about the GPIP, `d x tan(0.25 x
+GPA)` clamped 492.13 ft outer and 147.64 ft inner
+([vertical_guidance_keys.md](vertical_guidance_keys.md) section 4), with `d`
+measured to the GPIP, `TCH / tan(GPA)` beyond the threshold (AER-9165). The
+TCH is the altitude coded at the MAP less the runway leg's
+`threshold_elev_ft` (ARINC 424 5.68, makerplane-data AER-9164): 40 ft at
+KSSF RW28, which puts its GPIP 763 ft beyond the threshold. A TCH outside
+10 to 75 ft, the range a designer may publish (Order 8260.58D para
+1-3-1.f(2)(b) and table 1-3-1), is a coding error and is not used; CIFP 2613
+has at least four. `get_status()` shows the TCH under "Vertical", or "no TCH: full
+scale to the threshold".
+
+**The level.**
+
+- *Offered while armed:* `LNAV/VNAV` when the approach authorizes it, the VPL
+  (`GPS_PROTECTION_VERT`) is live and at most 164.04 ft (50 m, AIM 1-1-18.d.1),
+  `FPLINTEG` holds, the fix is 3-D and TALT is live. Otherwise `LNAV+V`, on
+  an approach with LNAV minima, a coded path and a live VPL of any size.
+  Otherwise `LNAV` on an RNAV or GPS approach, `""` on any other.
+- *A source with no vertical integrity data gets the lateral level only.* No
+  shipped writer has a VPL yet (VNAV4 adds the sim sources), so on every
+  bench today `FPLAPRLVL` reads `LNAV` and `FPLVMODE` `""`.
+- *Latched* on the first cycle with `FPLAPR` = 2. *Held* while the approach
+  stays active, and through a lateral integrity loss on the final segment,
+  which drops `FPLAPR` back to 1 (the vertical flag rises with it, cause 2).
+  A failed cycle (no position, no 3-D fix) neither latches nor releases.
+  *Released* at the missed approach, with no approach armed, when the
+  approach is armed for another reason (the pilot re-arms it), or when a
+  commit loads a different approach. A restart keeps it (`vlevel_held` in
+  the state file).
+- `vertical_levels` in `connections/flightplan.yaml` caps the levels offered;
+  `[]` is lateral only. The shipped list is `[LPV, LP, LNAV/VNAV, LNAV+V]`;
+  an installed copy edited before VNAV2c keeps its own list, so it offers no
+  LP or LPV until `LPV` and `LP` are added (the `.dist` beside it has them).
+
+**Not covered.** With no TCH (a pack built before AER-9164, a blank
+threshold elevation, or a TCH outside 10 to 75 ft) the full scale measures
+`d` to the threshold, as before AER-9165: inside 6.2 nm and outside the
+inner clamp the needle is then up to `TCH / tan(GPA) / d` more sensitive
+than DO-229's (6.8% at 1.86 nm for a 40 ft TCH on 3.00 deg). The first
+packs with the column are those built after makerplane-data AER-9164
+reaches `main`. The TCH comes from the coded MAP altitude, not the FAS
+block's `tch`, because the path the deviation is measured from runs through
+that altitude; LP and LPV, which fly the FAS block, are VNAV2c's. A MAP
+that is not at the runway threshold gets no vertical path.
+
+### LP and LPV (VNAV2c)
+
+**The block.** The same lookup that finds the coded path reads the
+approach's row in the pack's `fas_blocks` table (makerplane-data AER-5623,
+`docs/fas_blocks.md`). It is taken only when exactly one block belongs to
+the approach, its runway is the MAP slot's, its LTP lies within 0.05 nm of
+the MAP, it is a straight-in LP or LPV block with a plausible angle and
+alert limits, and the approach's level-of-service record authorizes its
+level. **Its CRC is re-checked on every load** (`plugins/flightplan/fas.py`):
+the engine encodes the 288-bit block from the decoded columns it flies, not
+from the record's text, and compares the CRC-32Q with the one the FAA
+published. A block that fails is refused, named in `get_status()` under
+"Vertical" and logged as a warning; the approach then offers what its coded
+path offers. makerplane-data checks the same CRC at build, so a failure here
+means the pack's columns changed or were decoded at the wrong scale. The
+three FAA blocks in makerplane-data's fixture (KSSF R28, PAMR R08-Y with its
+off-grid LTP longitude, PAMR R08-Z) re-compute from their columns.
+
+**The gate, while armed.** `LPV` is offered on an LPV block when the HPL
+(`GPS_PROTECTION_HORIZ`, live and valid) is at most the block's HAL, the VPL
+(`GPS_PROTECTION_VERT`) at most its VAL, `FPLINTEG` holds, the fix is 3-D
+and `GPS_ELLIPSOID_ALT` is live. `LP` is offered on an LP block on the HPL
+alone. An accuracy stand-in (`GPS_ACCURACY_HORIZ`, `FPLINTMON` false) is
+never a protection level, so **a source with no protection level gets no LP
+or LPV**. Short of the gate, an LPV approach offers LNAV/VNAV, LNAV+V or LNAV
+as before; an LP approach never offers LP below its HAL, and LP is never a
+step down from LPV (AIM 5-4-5.m).
+
+**After activation** the level is held, as for the other levels. On a held
+LP or LPV level the engine's lateral gate uses the block's HAL in place of
+the LNAV HAL (VNAV2a section 3), so an HPL over 40 m raises LOI, drops
+`FPLAPR` to 1 on the final (FP2) and, on LPV, flags cause 2. On LPV, a VPL
+over the block's VAL flags cause 4, a VPL lost cause 3, a lost
+`GPS_ELLIPSOID_ALT` cause 5, and a block that a restart can no longer find
+cause 6. LPV never becomes LP or LNAV on its own.
+
+**The deviation.** The block's glidepath is a straight line in space: from
+the GPIP, which lies TCH / tan(GPA) beyond the LTP toward the FPAP in the
+LTP's local level plane, rising at the GPA in the vertical plane of the
+final approach course (LTP to FPAP). The engine measures the aircraft
+against it in Earth-centred coordinates on WGS-84: `d` is the horizontal
+distance to the GPIP along the course, and `FPLVDEV` the height above the
+line at `d`, in the LTP's vertical. Because the line does not follow the
+earth, an aircraft on it is `(d - G)^2 / 2R` higher above the ellipsoid than
+a flat "threshold + d tan(GPA)" would put it, 13 ft at 4 nm. The LTP height
+is above the ellipsoid, so the aircraft's height is `GPS_ELLIPSOID_ALT`
+(`fas_altitude_key`), never MSL and never barometric. The deviation needs no
+plan distance: it is measured from the aircraft's own position.
+
+**Not covered.** The lateral half of LP and LPV is unchanged: `FPLCDI`
+stays linear on `CDISCALE` (0.3 nm on final), where a WAAS navigator scales
+it angularly from the block's course width. `LP+V` is not built. The
+straight-line reading of the glidepath is this engine's reading of the
+block's definition (LTP, FPAP, GPA, TCH, no curvature term); DO-229, which
+defines the deviation, is RTCA's and not public. No shipped source writes
+`GPS_PROTECTION_HORIZ`/`_VERT` yet, so every bench reads `LNAV` until VNAV4.
+
+## Flight rules and the alternate (FUELRING4)
+
+Spec: [fix-gateway#681](https://github.com/billmallard/fix-gateway/issues/681);
+pyEfis `docs/fuel_range_rings.md` sections 3.2 and 7 (FUELRING1), ratified by
+Bill on 2026-12-25 (packet AER-8899: the section 7 keys as written). The
+reserve the `fuel` plugin applies depends on the flight's rules, and 14 CFR
+91.167(a)(2) adds the alternate, so the plan carries both. Nothing the engine
+flies reads them.
+
+**`FPLCMD "<seq> RULES VFR|IFR"`** sets `FPLRULES`. The word is read in any
+case; anything else is `PARSE` and leaves the rules as they were. There is no
+verb back to unset: only clearing the plan does that.
+
+**`FPLCMD "<seq> ALTN <ident> <lat> <lon>"`** sets the alternate. The engine
+has no nav data (a direct-to arrives the same way, as `DTOID`/`DTOLAT`/
+`DTOLON`), so the panel looks the ident up and sends the position with it:
+decimal degrees, north and east positive. A missing field, a number that does
+not read, NaN, or a position past +-90 / +-180 is `PARSE`, and the alternate
+already set stays. **A bare `ALTN` removes the alternate** (an addition to the
+section 7 block, which names no way to remove one short of clearing the plan).
+
+Both are persisted with the plan in the state file and restored with it: a
+file from before FUELRING4 restores them unset. **An empty route commit
+(`FPLCOUNT` 0) clears both.** An edit, a new route over the old one, or a
+rejected commit keeps them: the engine cannot tell a new flight from an edit,
+so the panel sends `RULES` and `ALTN` again when it loads another plan.
+
+`FPLDESTIDX` is the slot `FPLDESTDIS` measures to, so a reader finds the
+destination's position and ident in that slot's `FPLfLAT`/`FPLfLON`/`FPLfID`.
+It is a fact about the plan, not about the aircraft, so it is published with
+the plan loaded and not yet activated, and through failed guidance. It fails
+where `FPLDESTDIS` measures to no slot: no plan, an off-route direct-to (its
+fix is not in the plan), a vector leg (no distance at all) and while the
+missed is flown (the destination is behind). `FPLALTNDIS` is the great
+circle from that slot to the alternate, and fails with it.
+
+| Key | Type | Units | Meaning |
+|---|---|---|---|
+| `FPLRULES` | int | 0..2 | 0 unset, 1 VFR, 2 IFR |
+| `FPLALTN` | str | | The alternate's ident as sent, `""` for none (no flag) |
+| `FPLALTNLAT` / `FPLALTNLON` | float | deg | Its position as sent; 0.0 flagged `fail` with none |
+| `FPLALTNDIS` | float | nm | Great circle from the `FPLDESTIDX` slot to the alternate; 0.0 flagged `fail` with no alternate or no destination slot |
+| `FPLDESTIDX` | int | slot | The destination slot; 0 flagged `fail` as above |
+
+All five plus `FPLDESTIDX` are written every engine cycle (`tol: 5000`), one
+writer, the engine. A database without them (a `database/flightplan.yaml`
+edited before FUELRING4) turns them off with one log line, and `RULES` and
+`ALTN` are refused `PARSE`, as an engine from before them refuses them.
+
 ## GPS guidance source selection
 
 `GPSSRC` (persisted by `state_persist`, the `NAVSRC`/`BRGnSRC` precedent)
@@ -553,7 +744,7 @@ selects into `COURSE`/`CDI`/`TOFROM` for the HSI:
 | `EXTGSI` | float | -1..+1, positive = below the glidepath | external navigator plugin | External navigator vertical deviation |
 | `EXTGSF` | float | 0/1, 1 = no valid glidepath | external navigator plugin | External navigator glidepath flag |
 | `EXTGSV` | float | 0/1 | compute `remap` of `EXTGSF` | External navigator glidepath valid |
-| `GPSGSI` / `GPSGSV` | (existing) | | compute `select` on `GPSSRC` | `{0, EXTGSI}`, `{0, EXTGSV}` |
+| `GPSGSI` / `GPSGSV` | (existing) | | compute `select` on `GPSSRC` | `{FPLGSI, EXTGSI}`, `{FPLGSV, EXTGSV}` (VNAV2b; the constant 0 before it) |
 
 On the bench, `xplane.yaml`'s nav RREF rows now write `EXTCRS`/`EXTCDI`
 (previously `GPSCRS`/`GPSCDI` directly) so X-Plane's FMS is the external
@@ -580,9 +771,9 @@ the bench `XTRACK` reads 0 with `GPSSRC` = 1. `GPSBRGT`/`GPSBRG` still use
 internal plan's waypoint; that is a noted follow-on.
 
 `GPSGSI`/`GPSGSV`, the GPS glidepath, follow `GPSSRC` too (AER-5145,
-fix-gateway#137). The internal plan publishes no vertical guidance, so its
-slot is the constant 0: with `GPSSRC` = 0 the HSI shows no glidepath.
-Before this, X-Plane's rows wrote `GPSGSI`/`GPSGSF` directly, and the HSI
+fix-gateway#137). The internal plan's slot was the constant 0 until VNAV2b
+made it the engine's `FPLGSI`/`FPLGSV` (next section): with `GPSSRC` = 0 the
+HSI shows the plan's approach glidepath, or none. Before AER-5145, X-Plane's rows wrote `GPSGSI`/`GPSGSF` directly, and the HSI
 drew X-Plane's glidepath diamond under the internal plan as though it were
 the plan's. X-Plane and FlightGear now write `EXTGSI`/`EXTGSF`; `GPSGSF` is
 deprecated and unwritten. `garmin_gnx375` and `navigator_adapter` write no
@@ -593,7 +784,10 @@ glidepath, so with them `GSV` stays 0.
 `FPLINTEG`'s gate (brief section 3.3) reads `GPS_FIX_TYPE` (below a 3-D fix
 -> guidance `fail`) and a horizontal bound (above the phase's horizontal
 alert limit -> `FPLINTEG = false`), in **feet**, converted to nm against the
-HAL table `{enr: 2.0, term: 1.0, lnav: 0.3}`.
+HAL table `{enr: 2.0, term: 1.0, lnav: 0.3}`. While an LP or LPV level is
+held on an active approach, the HAL is the FAS block's instead (40 m, 0.0216
+nm, for every FAA block; AIM 2026-07-09 1-1-18.d.1), VNAV2c (next section
+but one).
 
 **Since HPL1 (fix-gateway#317) the bound is a protection level.** Integrity
 is a protection level against the alert limit (AC 20-138D Change 2,
@@ -820,6 +1014,9 @@ The specific points a merge with upstream would have to reconcile:
   `XFCOUNT`, `XFBASE`, `XFSEQ`, and the importer's `XFACK` and `XFAMSG`.
 - The RAIM prediction keys (RAIM3): `RAIMPRED`, `RAIMPREDID`, `RAIMPREDT`,
   `RAIMPREDOUT`, `RAIMAUTO`, `RAIMDATAAGE`, and the `FPLCMD` verb `RAIM`.
+- The flight rules and alternate (FUELRING4): `FPLRULES`, `FPLALTN`,
+  `FPLALTNLAT`, `FPLALTNLON`, `FPLALTNDIS`, `FPLDESTIDX`, and the `FPLCMD`
+  verbs `RULES` and `ALTN`.
 - PA3 and RS1 were both breaking changes inside the fork (Bill lifted the
   compatibility constraint, procedures brief section 3.2 and route
   segments brief section 3). There is no upstream version to stay

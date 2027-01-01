@@ -1,0 +1,28 @@
+name: iloop2-glide
+description: 'ILOOP2 (fix-gateway#721): the SR22''s minimum-drag speed. An external-controller
+  session: the air start only. glide.py holds the throttle at idle and has X-Plane''s servos
+  fly fixed pitch attitudes through the flight director entry, wings level, and averages
+  each settled glide. Air start 6 nm before RZS at 11,500 ft, so the sweep ends above
+  5,600 ft (terrain under the area is below 4,700 ft).
+
+  '
+departure: KSBA
+destination: KSMX
+cifp:
+  cycle: '2611'
+  file: cifp/FAACIFP18-2611-V27-GVO-AVOLS
+aircraft:
+  tas_kt: 110
+start:
+  fix: RZS
+  before_nm: 6.0
+  alt_ft: 11500
+  heading: on_course
+route:
+- waypoint: RZS
+- waypoint: GVO
+- airway:
+    id: V27
+    exit: AVOLS
+end:
+  max_s: 900

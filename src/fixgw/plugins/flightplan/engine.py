@@ -61,19 +61,34 @@
 #  The needle measures from that course line, TO/FROM follows the geometry
 #  and nothing sequences until the pilot cancels it (OBS OFF) or activates
 #  something else: Garmin's rule, Bill's ruling on packet AER-6048.
+#
+#  FUELRING4 (fix-gateway#681; pyEfis docs/fuel_range_rings.md sections 3.2
+#  and 7, Bill's ruling of 2026-12-25 on packet AER-8899) gives the plan its
+#  flight rules and its alternate (FPLCMD RULES, ALTN): the fuel plugin picks
+#  the reserve from them. The engine has no navdata, so the panel resolves
+#  the alternate's ident and sends its position, as for a direct-to. Both are
+#  persisted with the plan and cleared with it, and nothing the engine flies
+#  depends on them.
 
 import calendar
 import math
 import time
 
 from fixgw import command_line, geo
+from fixgw.plugins.flightplan import vertical as vnav
 
 # The FPLCMD verbs, one Engine._dispatch branch each.
-VERBS = ("ACT", "DTO", "DTOX", "SUSP", "RESUME", "SCALE", "OBS", "RAIM")
+VERBS = ("ACT", "DTO", "DTOX", "SUSP", "RESUME", "SCALE", "OBS", "RAIM", "RULES", "ALTN")
 
 # The verbs that activate the plan, or a direct-to: each starts an automatic
 # RAIM prediction (RAIM3). RAIM itself changes nothing the engine flies.
 ACTIVATING_VERBS = ("ACT", "DTO", "DTOX")
+
+# --- FPLRULES (FUELRING4) -------------------------------------------------
+RULES_UNSET = 0
+RULES_VFR = 1
+RULES_IFR = 2
+RULES_WORDS = {"VFR": RULES_VFR, "IFR": RULES_IFR}
 
 # --- FPLfTYPE -------------------------------------------------------------
 TYPE_UNKNOWN = 0
@@ -135,6 +150,16 @@ PT_HOLD = frozenset({"HM", "HF", "HA"})   # hold: manual / single-circuit / to-a
 PT_PROC_TURN = frozenset({"PI"})          # 45/180 procedure turn
 PT_TIER2 = PT_ARC | PT_ALT_TERM | PT_HOLD | PT_PROC_TURN
 
+# CALEG1 (fix-gateway#849): a CA/FA leg or an HA hold counts its altitude
+# reached this far short of it. An autopilot told to level at the coded
+# altitude can settle a few feet short; with no band the leg never ends and
+# NAV flies its course on. Neither the Garmin GTN Xi nor the Avidyne IFD5XX
+# pilot's guide publishes a band, and AC 20-138D and FAA-H-8083-16B name the
+# legs without one. 20 ft is the altimeter's own allowed scale error from
+# sea level to 1,000 ft, the smallest anywhere in 14 CFR 43 App. E Table I
+# (30 ft at 2,000-3,000 ft). Climbing at 500 fpm it starts the turn 2.4 s early.
+ALT_TERM_BAND_FT = 20.0
+
 # Every path terminator this engine will load.
 PT_SUPPORTED = PT_TIER1 | PT_VECTOR | PT_TIER2
 
@@ -188,6 +213,22 @@ HOLD_ENTRY_LEG_S = 60.0
 # start radial (an entry that reaches the fix at an angle), so only a
 # remaining sweep beyond this is "past the end of the turn".
 HOLD_TURN_AHEAD_MAX_DEG = 270.0
+# --- PI procedure turn (PTURN1) ---------------------------------------------
+# AIM 5-4-9 a.1: where the turn starts and its rate are the pilot's choice,
+# "limited by the charted remain within xx NM distance". These are the usual
+# timings, at the GS the turn is started at; the outbound one is shortened so
+# the whole turn stays PT_MARGIN_NM inside the coded distance. A 5 nm distance,
+# charted for Category A and helicopters only (FAA-H-8083-16B ch. 4), does not
+# hold a turn at 200 kt: the smallest turn is flown.
+PT_OUTBOUND_S = 120.0
+PT_45_LEG_S = 60.0
+PT_MARGIN_NM = 0.5
+PT_MIN_GS_KT = 60.0   # floor for the GS the turn is sized from
+PT_OFFSET_DEG = 45.0
+# A CF course further than this from the one the PI's own coding gives is not
+# the course this turn joins. The widest in CIFP cycle 2613 is 12.3 deg.
+PT_INBOUND_TOLERANCE_DEG = 15.0
+
 HOLD_MIN_NM = 0.1   # floor for the turn radius and entry leg at a near-zero GS
 
 
@@ -274,7 +315,8 @@ def _parse_alt_constraint(alt_desc):
     """Parse FPLfALT's packed guide notation into (threshold_ft,
     at_or_above) -- the termination test for an altitude-terminated leg
     (CA/FA) or an HA hold: "reached" is alt_ft >= threshold if
-    at_or_above else alt_ft <= threshold. None if alt_desc does not carry
+    at_or_above else alt_ft <= threshold, to within ALT_TERM_BAND_FT
+    (_alt_reached_wp). None if alt_desc does not carry
     a form this engine can evaluate (including "" -- a CA/FA/HA leg with
     no altitude at all has no way to terminate, which unsupported_leg_reason
     treats as incomplete data, not a free pass). "B lo,hi" (between) uses
@@ -305,7 +347,9 @@ def _alt_reached_wp(w, alt_ft):
     if parsed is None:
         return False
     threshold, at_or_above = parsed
-    return alt_ft >= threshold if at_or_above else alt_ft <= threshold
+    if at_or_above:
+        return alt_ft >= threshold - ALT_TERM_BAND_FT
+    return alt_ft <= threshold + ALT_TERM_BAND_FT
 
 
 def segment_integrity_reason(waypoints, segments):
@@ -418,11 +462,19 @@ LEGPHASE_INBOUND = "INBOUND"
 LEGPHASE_FA_COURSE = "FA_COURSE"
 # A hold (fix-gateway#45) also has a parallel/teardrop entry leg and the
 # two 180 deg turns of its racetrack: fix -> [ENTRY -> INBOUND -> fix] ->
-# TURN_OUT -> OUTBOUND -> TURN_IN -> INBOUND -> fix -> TURN_OUT ... A PI
-# procedure turn still flies only OUTBOUND -> INBOUND.
+# TURN_OUT -> OUTBOUND -> TURN_IN -> INBOUND -> fix -> TURN_OUT ...
 LEGPHASE_ENTRY = "ENTRY"
 LEGPHASE_TURN_OUT = "TURN_OUT"
 LEGPHASE_TURN_IN = "TURN_IN"
+# A PI (PTURN1) flies the charted 45/180 turn: fix -> OUTBOUND on the
+# reciprocal of the inbound course -> PT_OUT on the coded course, 45 deg off
+# it -> PT_REVERSE, the 180 back in the coded direction -> PT_IN, 45 deg to
+# the inbound course -> INBOUND (or the CF that follows, _pt_next_fix_out_nm).
+LEGPHASE_PT_OUT = "PT_OUT"
+LEGPHASE_PT_REVERSE = "PT_REVERSE"
+LEGPHASE_PT_IN = "PT_IN"
+LEGPHASES_PT = frozenset({LEGPHASE_OUTBOUND, LEGPHASE_PT_OUT, LEGPHASE_PT_REVERSE,
+                          LEGPHASE_PT_IN, LEGPHASE_INBOUND})
 LEGPHASES_PATTERN = frozenset({LEGPHASE_ENTRY, LEGPHASE_TURN_OUT, LEGPHASE_OUTBOUND,
                                LEGPHASE_TURN_IN, LEGPHASE_INBOUND})
 # A DF whose turn direction is coded (AER-4541) starts with a turn that way:
@@ -456,6 +508,10 @@ TURN_RATE_DEG_S_DEFAULT = 3.0
 # standard rate, bounded at 25 deg of bank (AIM 5-3-8).
 TURN_BANK_DEG_DEFAULT = 15.0
 HOLD_BANK_MAX_DEG = 25.0
+# ROLLIN1 (fix-gateway#719): the guidance computer rolls into a turn at this
+# rate (fixgw.plugins.guidance.laws.ROLL_RATE_DPS), so a fly-by turn starts
+# early by the roll-in lead (roll_in_lead_nm). 0 turns the lead off.
+ROLL_RATE_DPS_DEFAULT = 5.0
 # R = GS^2 / (G_KT2_PER_NM tan(bank)): g = 9.80665 m/s^2 in kt^2 per nm,
 # 3600^2 * 9.80665 / 1852 (FAA Order 8260.58D formula 1-2-10's 68625.4).
 G_KT2_PER_NM = 3600.0 ** 2 * 9.80665 / 1852.0
@@ -656,6 +712,26 @@ def turn_anticipation_nm(gs_kt, delta_deg, turn_bank_deg=TURN_BANK_DEG_DEFAULT):
     return min(5.0, d_ta)
 
 
+def roll_in_lead_nm(gs_kt, d_ta, turn_bank_deg=TURN_BANK_DEG_DEFAULT,
+                    roll_rate_dps=ROLL_RATE_DPS_DEFAULT):
+    """ROLLIN1: how far before the arc's start a fly-by turn starts, so an
+    airplane rolling in at ``roll_rate_dps`` joins the arc rather than
+    swinging wide of it.
+
+    Rolling from wings level to the arc's bank takes T = bank / rate, over a
+    distance L = GS * T, and the bank, so the turn rate, grows linearly over
+    it. Such a transition curve meets a circle tangent at its own end only
+    once the circle's tangent point is L / 2 along it: the path's heading
+    change over the roll-in is half the circle's over the same distance. So
+    the lead is GS * bank / (2 rate): 0.054 nm at 130 kt, 15 deg and
+    5 deg/s. Never more than ``d_ta``: a small course change is over before
+    the bank is reached. 0 with no rate."""
+    if roll_rate_dps <= 0 or d_ta <= 0:
+        return 0.0
+    lead = gs_kt / 3600.0 * turn_bank_deg / roll_rate_dps / 2.0
+    return min(d_ta, lead)
+
+
 def hold_turn_radius_nm(gs_kt, turn_rate_deg_s=TURN_RATE_DEG_S_DEFAULT):
     """Radius of a hold's turns: AIM 5-3-8, standard rate (188.5 = GS per
     nm of radius at 3 deg/s) or 25 deg of bank, whichever needs less bank,
@@ -705,6 +781,18 @@ def _same_leg(a, b):
     return _same_fix(a, b) and _leg_path_key(a) == _leg_path_key(b)
 
 
+def _path_to_fix_key(w):
+    """What the engine flies into a slot's fix before a hold or procedure
+    turn there has started: a pattern leg is reached by the same great
+    circle a TF is, and the circuit is begun only at the fix
+    (_start_pattern). So, until then, the course reversal and the plain fix
+    are the same leg (NOPT1, pyEfis #1055: "Cleared Straight In" turns the
+    reversal back into the plain fix, and the reverse brings it back)."""
+    if w.pt in (PT_HOLD | PT_PROC_TURN):
+        return ("TF", w.flags & (FLAG_FLYOVER | FLAG_MAP))
+    return _leg_path_key(w)
+
+
 def _check_route(waypoints, segments):
     reason = unsupported_leg_reason(waypoints)
     if reason is None:
@@ -720,6 +808,7 @@ class Engine:
         self.approach_ramp_nm = float(config.get("approach_ramp_nm", APPROACH_RAMP_NM_DEFAULT))
         self.turn_rate_deg_s = float(config.get("turn_rate_deg_s", TURN_RATE_DEG_S_DEFAULT))
         self.turn_bank_deg = float(config.get("turn_bank_deg", TURN_BANK_DEG_DEFAULT))
+        self.roll_rate_dps = float(config.get("roll_rate_dps", ROLL_RATE_DPS_DEFAULT))
         self.alert_s = float(config.get("alert_s", ALERT_S_DEFAULT))
         self.hal_nm = dict(config.get("hal_nm", HAL_NM_DEFAULT))
         # AER-6144: False when the bus cannot carry FPLSTATE = STATE_OBS. The
@@ -727,6 +816,14 @@ class Engine:
         self.obs_available = bool(config.get("obs_available", True))
         # RAIM3: False when the database has no RAIM keys to answer on.
         self.raim_available = bool(config.get("raim_available", True))
+        # FUELRING4: False when the database has no FPLRULES/FPLALTN* keys;
+        # RULES and ALTN are then refused as an older engine refuses them.
+        self.rules_available = bool(config.get("rules_available", True))
+        # VNAV2b: the approach service level and the vertical deviation. The
+        # plugin gives it the loaded approach's coded path and FAS block
+        # (set_vertical_path); vertical_levels caps the levels it may offer.
+        self.vertical = vnav.Vertical(config.get("vertical_levels", vnav.LEVELS))
+        self._fas_hal_nm = None       # this cycle's lateral HAL of a held LP/LPV level
         # The last accepted FPLCMD RAIM, for the plugin to run: a dict
         # (ident, lat, lon, slot, utc), or None. Set by handle_command only.
         self.raim_request = None
@@ -745,6 +842,11 @@ class Engine:
         # FPLAPRID) moved into the segment table in RS1.
         self.aprtype = ""
         self.dbcyc = ""
+
+        # FUELRING4: the flight's rules (RULES_*) and its alternate, a Point
+        # or None. They belong to the plan, not to what is flown.
+        self.rules = RULES_UNSET
+        self.altn = None
 
         self.mode = "NONE"       # NONE | LEG | DIRECT
         self.suspended = False
@@ -765,6 +867,7 @@ class Engine:
         self._hold_entry = None
         self._hold_r_nm = None
         self._hold_entry_nm = None
+        self._pt_gs_kt = None   # the GS a PI's turn is sized from, fixed as the turn starts (PTURN1)
         # The coded turn that opens a DF (AER-4541), fixed when the DF leg
         # starts: its circle and the tangent point it leaves the circle at.
         # Kept after the turn, as the anchor of the line to the fix.
@@ -835,6 +938,10 @@ class Engine:
         path terminator is not in PT_SUPPORTED (PA4), or the segment table
         does not describe the slots (RS1, segment_integrity_reason)."""
         _check_route(waypoints, segments)
+        if not waypoints:
+            # The plan cleared: its rules and alternate go with it (FUELRING4).
+            self.rules = RULES_UNSET
+            self.altn = None
         old_route = self.route
         self.route = list(waypoints)
         self.segments = list(segments)
@@ -873,6 +980,14 @@ class Engine:
         if self.mode == "LEG":
             at_fix = [j for j in at_fix if from_kept(j)]
         legs = [j for j in at_fix if _same_leg(self.route[j - 1], old_to)]
+        if not legs and self._leg_phase is None and (
+                old_to.pt in (PT_HOLD | PT_PROC_TURN)
+                or any(self.route[j - 1].pt in (PT_HOLD | PT_PROC_TURN) for j in at_fix)):
+            # A course reversal not yet begun, coded away or back in: the
+            # path into the fix is unchanged, and what happens at the fix
+            # is decided there.
+            legs = [j for j in at_fix
+                    if _path_to_fix_key(self.route[j - 1]) == _path_to_fix_key(old_to)]
         if self.mode == "DIRECT" and len(legs) > 1:
             # The slot before is not part of a direct-to, but it still says
             # which of two copies of the fix the pilot went direct to.
@@ -934,6 +1049,8 @@ class Engine:
             "seq": self.seq,
             "aprtype": self.aprtype,
             "dbcyc": self.dbcyc,
+            "rules": self.rules,
+            "altn": self.altn.to_dict() if self.altn else None,
             "mode": self.mode,
             "suspended": self.suspended,
             "obs_crs": self.obs_crs,
@@ -951,9 +1068,11 @@ class Engine:
             "hold_entry": self._hold_entry,
             "hold_r_nm": self._hold_r_nm,
             "hold_entry_nm": self._hold_entry_nm,
+            "pt_gs_kt": self._pt_gs_kt,
             "turning": self._turning,
             "turn_arc": self._turn_arc,
             "df_turn": self._df_turn,
+            "vlevel_held": self.vertical.held,
         }
 
     def restore_from_dict(self, d):
@@ -975,6 +1094,10 @@ class Engine:
         self.seq = d.get("seq")
         self.aprtype = d.get("aprtype", "")
         self.dbcyc = d.get("dbcyc", "")
+        # A file from before FUELRING4 has no rules and no alternate.
+        self.rules = d.get("rules", RULES_UNSET)
+        altn = d.get("altn")
+        self.altn = Point.from_dict(altn) if altn else None
         self.mode = d.get("mode", "NONE")
         self.suspended = d.get("suspended", False)
         # A file from before OBS2 has no OBS course: not in OBS. Nor is a
@@ -998,6 +1121,9 @@ class Engine:
         self._hold_entry = d.get("hold_entry")
         self._hold_r_nm = d.get("hold_r_nm")
         self._hold_entry_nm = d.get("hold_entry_nm")
+        # A file from before PTURN1 has none: the turn is sized from the GS
+        # on the next cycle.
+        self._pt_gs_kt = d.get("pt_gs_kt")
         self._turning = d.get("turning", False)
         # A file from before AER-4715 has no arc: the rest of that turn
         # measures cross-track from the next leg's line, as it did then.
@@ -1005,6 +1131,9 @@ class Engine:
         # A file from before AER-4541 has no DF turn, and no DF_TURN phase
         # either: its DF flies the line from the FROM point, as it did then.
         self._df_turn = d.get("df_turn")
+        # VNAV2b: the level held when the file was written; a file from
+        # before it holds none, and the next activation latches one.
+        self.vertical.held = d.get("vlevel_held")
         if self._leg_phase == LEGPHASE_DF_TURN and self._df_turn is None:
             self._leg_phase = None
         self._prev_atd = None
@@ -1106,6 +1235,7 @@ class Engine:
         self._hold_entry = None
         self._hold_r_nm = None
         self._hold_entry_nm = None
+        self._pt_gs_kt = None
         self._df_turn = None
 
     @staticmethod
@@ -1201,7 +1331,8 @@ class Engine:
             or (to_wp.pt in (PT_HOLD | PT_PROC_TURN) and self._leg_phase == LEGPHASE_INBOUND)
         )
         if uses_course_anchor:
-            true_course = geo.wrap360(to_wp.crs - magvar_deg)
+            course = self._pt_inbound_mag(to_wp) if to_wp.pt in PT_PROC_TURN else to_wp.crs
+            true_course = geo.wrap360(course - magvar_deg)
             # A hold's inbound course is built on WGS-84 like the rest of
             # its racetrack (_hold_geometry), so the turn inbound ends on
             # it rather than up to 0.006 nm beside it.
@@ -1322,19 +1453,124 @@ class Engine:
         return self._circle_geometry(at(turn_end, side_true, r), r, clockwise, turn_end,
                                      ac_lat, ac_lon, HOLD_TURN_AHEAD_MAX_DEG, geo.destination_point_wgs84)
 
-    def _hold_outbound_target(self, to_wp, magvar_deg):
-        """The synthetic endpoint of a PI procedure turn's outbound leg
-        (PA13): dst nm from the fix, on the reciprocal of the coded inbound
-        course offset a further +-45 deg (turn "R" offsets right, matching
-        the published outbound track a 45/180 procedure turn flies before
-        reversing to intercept the inbound course). A hold's outbound leg
-        is _hold_geometry's."""
-        inbound_true = geo.wrap360(to_wp.crs - magvar_deg)
-        outbound_true = geo.wrap360(inbound_true + 180.0)
-        if to_wp.pt in PT_PROC_TURN:
-            outbound_true = geo.wrap360(outbound_true + (45.0 if to_wp.turn == "R" else -45.0))
-        lat, lon = geo.destination_point(to_wp.lat, to_wp.lon, outbound_true, to_wp.dst)
-        return Point(lat, lon)
+    def _pt_inbound_mag(self, to_wp):
+        """The magnetic course a PI procedure turn comes back in on. The
+        PI's own coded course is not it: ARINC 424 codes the outbound course
+        of the 45 deg leg (the charted "106" of 106/286), and the turn
+        direction of the 180 that follows. It is the course of the CF to the
+        same fix after it, or of the first CF after it, up to the MAP.
+        Without one, the coded 45 deg offset gives it."""
+        coded = geo.wrap360(to_wp.crs + 180.0 + (PT_OFFSET_DEG if to_wp.turn == "R" else -PT_OFFSET_DEG))
+        ahead = []
+        for w in self.route[self.act_leg:] if self.act_leg else []:
+            if w.pt == "CF" and _course_change_deg(coded, w.crs) <= PT_INBOUND_TOLERANCE_DEG:
+                ahead.append(w)
+            if w.flags & FLAG_MAP:
+                break
+        cf = next((w for w in ahead if _same_fix(w, to_wp)), ahead[0] if ahead else None)
+        return cf.crs if cf is not None else coded
+
+    def _pt_corner_lead_nm(self, gs_kt, delta_deg):
+        """How far before a corner of the procedure turn the next part
+        becomes active, so the turn rolls out on it."""
+        d_ta = turn_anticipation_nm(gs_kt, delta_deg, self.turn_bank_deg)
+        return d_ta + roll_in_lead_nm(gs_kt, d_ta, self.turn_bank_deg, self.roll_rate_dps)
+
+    def _pt_points(self, to_wp, magvar_deg):
+        """The corners of a PI procedure turn, fixed to the ground and sized
+        from _pt_gs_kt: a dict of the turn start, the 180's start,
+        center and end, the intercept of the inbound course, and the 180's
+        radius and the corner lead.
+
+        Worked in a plane at the fix, x along the outbound course and y to
+        its right, then put on WGS-84 by bearing and distance."""
+        gs = self._pt_gs_kt
+        outbound_true = geo.wrap360(self._pt_inbound_mag(to_wp) - magvar_deg + 180.0)
+        off = (to_wp.crs - magvar_deg - outbound_true + 180.0) % 360.0 - 180.0
+        a = math.radians(off)
+        side = 1.0 if to_wp.turn == "R" else -1.0
+        r = hold_turn_radius_nm(gs, self.turn_rate_deg_s)
+        lead = self._pt_corner_lead_nm(gs, abs(off))
+        # The 180 uses up 2r/tan of the 45 deg leg's offset: enough leg must
+        # be left after it to roll out before the intercept.
+        leg = max(gs * PT_45_LEG_S / 3600.0, 2.0 * r / math.tan(abs(a)) + 1.5 * lead)
+        ax, ay = math.cos(a), math.sin(a)
+        cx, cy = leg * ax - side * r * ay, leg * ay + side * r * ax
+        ex, ey = 2.0 * cx - leg * ax, 2.0 * cy - leg * ay
+        # Farthest the turn start can be with every point of the turn inside
+        # the coded distance. 0 deg of the sweep is the 180's start.
+        limit = to_wp.dst - PT_MARGIN_NM
+        room = math.inf
+        for deg in range(0, 181, 5):
+            t = side * math.radians(deg)
+            dx, dy = leg * ax - cx, leg * ay - cy
+            x = cx + dx * math.cos(t) - dy * math.sin(t)
+            y = cy + dx * math.sin(t) + dy * math.cos(t)
+            room = min(room, math.sqrt(limit * limit - y * y) - x if limit > abs(y) else -math.inf)
+        # Never less than the corner lead: a coded distance too short for any
+        # turn at this speed gets the smallest one.
+        # Long enough to join the next leg outside its fix, if there is room.
+        past_next = (self._pt_next_fix_out_nm(to_wp, outbound_true) or 0.0) + PT_MARGIN_NM + lead
+        start = max(lead, min(max(gs * PT_OUTBOUND_S / 3600.0, past_next - (ex - ey * ax / ay)), room))
+
+        def at(x, y):
+            return Point(*geo.destination_point_wgs84(
+                to_wp.lat, to_wp.lon, geo.wrap360(outbound_true + math.degrees(math.atan2(y, x))),
+                math.hypot(x, y)))
+
+        return {
+            "turn_start": at(start, 0.0),
+            "reverse_start": at(start + leg * ax, leg * ay),
+            "center": at(start + cx, cy),
+            "reverse_end": at(start + ex, ey),
+            "intercept": at(start + ex - ey * ax / ay, 0.0),
+            "radius": r,
+            "lead": lead,
+        }
+
+    def _pt_geometry(self, to_wp, ac_lat, ac_lon, magvar_deg):
+        """Anchor, atd, xtk and true DTK on a procedure turn before its
+        inbound leg (which is the CF course anchor, _leg_from_anchor)."""
+        p = self._pt_points(to_wp, magvar_deg)
+        if self._leg_phase == LEGPHASE_PT_REVERSE:
+            return self._circle_geometry(p["center"], p["radius"], to_wp.turn == "R", p["reverse_end"],
+                                         ac_lat, ac_lon, HOLD_TURN_AHEAD_MAX_DEG, geo.destination_point_wgs84)
+        anchor, target = {
+            LEGPHASE_OUTBOUND: (Point(to_wp.lat, to_wp.lon, to_wp.id), p["turn_start"]),
+            LEGPHASE_PT_OUT: (p["turn_start"], p["reverse_start"]),
+            LEGPHASE_PT_IN: (p["reverse_end"], p["intercept"]),
+        }[self._leg_phase]
+        atd, xtk, dtk_true = self._line_geometry(anchor, target, ac_lat, ac_lon)
+        return anchor, atd, xtk, dtk_true
+
+    def _pt_lead_nm(self, to_wp, magvar_deg):
+        """The distance to go at which the active part of a procedure turn
+        ends: the corner lead at its two 45 deg corners, else 0."""
+        if to_wp.pt in PT_PROC_TURN and self._leg_phase in (LEGPHASE_OUTBOUND, LEGPHASE_PT_IN):
+            return self._pt_points(to_wp, magvar_deg)["lead"]
+        return 0.0
+
+    def _pt_next_fix_out_nm(self, to_wp, outbound_true):
+        """How far out from a PI's fix, along its outbound course, the next
+        slot's fix is, when that slot is a CF the turn joins at the intercept
+        instead of first flying back to its own fix: 0 for a CF to the same
+        fix, more for one to a fix on the outbound side (KCHS VORDME 33
+        turns from the VOR on the field, and the next leg is to BEVLY, 3.8 nm
+        out). None when there is no such leg: the next fix is past the PI's
+        own, so that one is flown over first."""
+        nxt = self.route[self.act_leg] if 0 < self.act_leg < self.count else None
+        if nxt is None or nxt.pt != "CF":
+            return None
+        if _same_fix(nxt, to_wp):
+            return 0.0
+        off = geo.bearing_deg(to_wp.lat, to_wp.lon, nxt.lat, nxt.lon) - outbound_true
+        out = geo.distance_nm(to_wp.lat, to_wp.lon, nxt.lat, nxt.lon) * math.cos(math.radians(off))
+        return out if out > 0.0 else None
+
+    def _pt_joins_next(self, to_wp):
+        """True when the turn ends on the next slot's leg at the intercept."""
+        outbound_true = geo.wrap360(self._pt_inbound_mag(to_wp) - self._cycle_magvar_deg + 180.0)
+        return self._pt_next_fix_out_nm(to_wp, outbound_true) is not None
 
     def _leg_geometry(self, to_wp, fr, to, ac_lat, ac_lon, magvar_deg):
         if to_wp.pt == "DF" and self._leg_phase == LEGPHASE_DF_TURN:
@@ -1343,11 +1579,8 @@ class Engine:
             return self._arc_geometry(to_wp, ac_lat, ac_lon)
         if to_wp.pt in PT_HOLD and self._leg_phase in (LEGPHASES_PATTERN - {LEGPHASE_INBOUND}):
             return self._hold_geometry(to_wp, ac_lat, ac_lon, magvar_deg)
-        if to_wp.pt in PT_PROC_TURN and self._leg_phase == LEGPHASE_OUTBOUND:
-            anchor = Point(to_wp.lat, to_wp.lon, to_wp.id)
-            target = self._hold_outbound_target(to_wp, magvar_deg)
-            atd, xtk, dtk_true = self._line_geometry(anchor, target, ac_lat, ac_lon)
-            return anchor, atd, xtk, dtk_true
+        if to_wp.pt in PT_PROC_TURN and self._leg_phase in (LEGPHASES_PT - {LEGPHASE_INBOUND}):
+            return self._pt_geometry(to_wp, ac_lat, ac_lon, magvar_deg)
         anchor = self._leg_from_anchor(to_wp, fr, to, magvar_deg)
         atd, xtk, dtk_true = self._line_geometry(anchor, to, ac_lat, ac_lon)
         return anchor, atd, xtk, dtk_true
@@ -1403,6 +1636,10 @@ class Engine:
             self._cmd_scale(arg)
         elif verb == "OBS":
             self._cmd_obs(arg, position)
+        elif verb == "RULES":
+            self._cmd_rules(args)
+        elif verb == "ALTN":
+            self._cmd_altn(args)
         else:
             raise _Reject("PARSE")
 
@@ -1805,7 +2042,7 @@ class Engine:
                 lat, lon = dto_staged[1], dto_staged[2]
             else:
                 raise _Reject(RAIM_NO_WPT_REASON)
-        self.raim_request = {"ident": ident, "lat": lat, "lon": lon, "slot": slot, "utc": utc}
+        self.raim_request = {"point": Point(lat, lon, ident), "slot": slot, "utc": utc}
 
     def _raim_slot(self, ident):
         """The slot named ident: the first from the active leg on, else the
@@ -1840,11 +2077,76 @@ class Engine:
         else:
             raise _Reject("PARSE")
 
+    def _cmd_rules(self, args):
+        """RULES VFR|IFR (FUELRING4): the flight's rules, for the reserve.
+        Anything else is PARSE; only clearing the plan unsets them."""
+        if not self.rules_available or len(args) != 1 or args[0].upper() not in RULES_WORDS:
+            raise _Reject("PARSE")
+        self.rules = RULES_WORDS[args[0].upper()]
+
+    def _cmd_altn(self, args):
+        """ALTN <ident> <lat> <lon> (FUELRING4): the alternate, its position
+        as the panel resolved it (deg, north and east positive). A bare ALTN
+        removes it. A missing or unreadable field, or a position off the
+        globe, is PARSE and leaves the alternate as it was."""
+        if not self.rules_available:
+            raise _Reject("PARSE")
+        if not args:
+            self.altn = None
+            return
+        if len(args) != 3:
+            raise _Reject("PARSE")
+        try:
+            lat, lon = float(args[1]), float(args[2])
+        except ValueError:
+            raise _Reject("PARSE")
+        # NaN fails both comparisons, so it is refused here too.
+        if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+            raise _Reject("PARSE")
+        self.altn = Point(lat, lon, args[0])
+
+    def _destination_index(self):
+        """FPLDESTIDX (FUELRING4): the slot FPLDESTDIS measures to, or None
+        when it measures to no slot -- no plan, an off-route direct-to (its
+        fix is not in the plan), a vector leg (no distance at all), or the
+        missed being flown (the destination is behind). A plan fact: it
+        does not depend on the position being good."""
+        if not self.route:
+            return None
+        if self.mode == "DIRECT" and not self.act_leg:
+            return None
+        if self._on_vector_leg():
+            return None
+        return self._destination_slot()
+
+    def flight_outputs(self):
+        """FPLRULES, FPLALTN*, FPLALTNDIS and FPLDESTIDX (FUELRING4), with
+        their `fail` flags: the alternate's position fails with no
+        alternate, and its distance (great circle, from the destination
+        slot) with no alternate or no destination slot."""
+        dest = self._destination_index()
+        altn = self.altn
+        altn_dis = None
+        if altn is not None and dest is not None:
+            wp = self.route[dest - 1]
+            altn_dis = geo.distance_nm(wp.lat, wp.lon, altn.lat, altn.lon)
+        return {
+            "rules": self.rules,
+            "altn": altn.id if altn else "",
+            "altn_lat": altn.lat if altn else 0.0,
+            "altn_lon": altn.lon if altn else 0.0,
+            "altn_fail": altn is None,
+            "altn_dis": altn_dis if altn_dis is not None else 0.0,
+            "altn_dis_fail": altn_dis is None,
+            "dest_idx": dest or 0,
+            "dest_idx_fail": dest is None,
+        }
+
     # ------------------------------------------------------------------
     # Per-cycle guidance update
     # ------------------------------------------------------------------
     def update(self, ac_lat, ac_lon, gs_kt, magvar_deg, position_ok, fix_type_ok, accuracy_nm, now, alt_ft=None,
-               position_time=None, integrity_monitored=False):
+               position_time=None, integrity_monitored=False, vertical_inputs=None):
         """Recompute all engine outputs for one position/timer cycle.
 
         fix_type_ok: True/False/None (None = the fix-type key is not
@@ -1864,6 +2166,8 @@ class Engine:
         for "now". The staleness bound runs from this time, so a position
         that is still flagged good but has not been refreshed fails after
         POSITION_TIMEOUT_S like any other.
+        vertical_inputs: the VPL and the geometric altitude, a
+        vertical.Inputs (VNAV2b); None reads as neither written.
 
         Returns a dict of output values (see OUTPUT_KEYS below) plus an
         optional "msg" key (only present when there is a new FPLMSG to post).
@@ -1879,11 +2183,16 @@ class Engine:
             ac_lat, ac_lon = self._last_lat, self._last_lon
 
         stale = self._last_good_time is None or (now - self._last_good_time) > POSITION_TIMEOUT_S
+        vin = vertical_inputs if vertical_inputs is not None else vnav.Inputs()
         if stale or fix_type_ok is False:
             out = self._fail_outputs()
             self._add_hold_entry(out, magvar_deg)
             out["integmon"] = integrity_monitored is True
+            # No position, or no 3-D fix: a held level is flagged (cause 1).
+            self._add_vertical(out, False, None, vin, failed=True)
             return out
+
+        self._fas_hal_nm = self.vertical.lateral_hal_nm()
 
         out = self._compute_guidance(ac_lat, ac_lon, gs_kt, magvar_deg, alt_ft)
         self._add_hold_entry(out, magvar_deg)
@@ -1896,9 +2205,50 @@ class Engine:
             out["phase"] = "PTURN"    # PA13 -- flying a PI procedure turn
         out["susp_map"] = self._suspended_at_map()
         out["integmon"] = integrity_monitored is True
+        self._add_vertical(out, fix_type_ok, self._dist_to_map_nm(ac_lat, ac_lon), vin, position=(ac_lat, ac_lon))
         if self._pending_msg is not None:
             out["msg"] = self._pending_msg
         return out
+
+    # ------------------------------------------------------------------
+    # Vertical guidance (VNAV2b)
+    # ------------------------------------------------------------------
+    def set_vertical_path(self, path, restoring=False, fas=None):
+        """The loaded approach's coded vertical path (vertical.CodedPath)
+        and FAS block (vertical.FasPath, VNAV2c), each or both None. A
+        different approach releases the held level; a restore keeps it."""
+        self.vertical.set_path(path, keep_held=restoring, fas=fas)
+
+    def _add_vertical(self, out, fix_type_ok, dist_to_map_nm, vin, failed=False, position=None):
+        faf_idx, map_idx = self._faf_map_idx()
+        on_final = faf_idx is not None and faf_idx <= self.act_leg <= map_idx
+        v = self.vertical.update(out["apr"] == APR_ARMED, out["apr"] == APR_ACTIVE, on_final, self.aprtype,
+                                 out["integ"], fix_type_ok, dist_to_map_nm, vin, failed=failed, position=position)
+        out.update({"aprlvl": v["level"], "vmode": v["vmode"], "vdev": v["vdev"], "vdevfs": v["vdevfs"],
+                    "vdevv": v["vdevv"], "vflgc": v["vflgc"], "gsi": v["gsi"], "gsv": v["gsv"]})
+
+    def _dist_to_map_nm(self, ac_lat, ac_lon):
+        """Along the plan to the MAP: along-track on the active leg, then
+        the legs to the MAP. Straight to the MAP with no active leg (an
+        armed plan not yet flown). None past the MAP, or with no MAP."""
+        faf_idx, map_idx = self._faf_map_idx()
+        if map_idx is None:
+            return None
+        mp = self.route[map_idx - 1]
+        if not self.act_leg:
+            return geo.distance_nm(ac_lat, ac_lon, mp.lat, mp.lon)
+        if self.act_leg > map_idx:
+            return None
+        to = self.route[self.act_leg - 1]
+        fr = self.from_point
+        if fr is None:
+            dist = geo.distance_nm(ac_lat, ac_lon, to.lat, to.lon)
+        else:
+            dist = max(0.0, geo.along_track_distance_to_waypoint_nm(fr.lat, fr.lon, to.lat, to.lon, ac_lat, ac_lon))
+        for i in range(self.act_leg, map_idx):
+            a, b = self.route[i - 1], self.route[i]
+            dist += geo.distance_nm(a.lat, a.lon, b.lat, b.lon)
+        return dist
 
     def _add_hold_entry(self, out, magvar_deg):
         """The next hold's entry (HOLDENT1), after this cycle's sequencing:
@@ -2139,30 +2489,32 @@ class Engine:
         return ta
 
     def _turn_arc_xtk(self, ac_lat, ac_lon):
-        """Cross-track from the fly-by arc (AER-4715), or None where it does
-        not apply: outside the turn it belongs to, or with the aircraft's
-        radial from the arc's center not between the arc's ends. Clears the
-        arc for good once the turn is over: the leg after the turn is
-        active and the aircraft is past the arc's end, or neither the
-        turn's waypoint nor the one after it is active any more."""
+        """(xtk, short): the cross-track from the fly-by arc (AER-4715), or
+        None where it does not apply: outside the turn it belongs to, or
+        with the aircraft's radial from the arc's center not between the
+        arc's ends. ``short`` is True short of the arc's start radial, in
+        the roll-in lead (ROLLIN1). Clears the arc for good once the turn is
+        over: the leg after the turn is active and the aircraft is past the
+        arc's end, or neither the turn's waypoint nor the one after it is
+        active any more."""
         arc = self._turn_arc
         if arc is None:
-            return None
+            return None, False
         before_seq = self._turning and self.act_leg == arc["leg"]
         after_seq = not self._turning and self.act_leg == arc["leg"] + 1
         if not (before_seq or after_seq):
             self._turn_arc = None
-            return None
+            return None, False
         _, to_go, xtk, _ = self._circle_geometry(
             Point(arc["lat"], arc["lon"]), arc["r_nm"], arc["cw"],
             Point(arc["exit_lat"], arc["exit_lon"]), ac_lat, ac_lon)
         if to_go < 0.0:
             if after_seq:
                 self._turn_arc = None
-            return None
+            return None, False
         if to_go > arc["r_nm"] * math.radians(arc["sweep_deg"]):
-            return None  # short of the arc's start radial
-        return xtk
+            return None, True  # short of the arc's start radial
+        return xtk, False
 
     def _next_leg_geometry(self, to, ac_lat, ac_lon, magvar_deg):
         """atd, xtk and true DTK on the leg after the TO fix `to`, flown
@@ -2219,6 +2571,7 @@ class Engine:
         radius and entry leg from this cycle's GS."""
         self._prev_atd = None
         if to_wp.pt not in PT_HOLD:
+            self._pt_gs_kt = max(PT_MIN_GS_KT, self._cycle_gs_kt)   # until the next cycle
             self._leg_phase = LEGPHASE_OUTBOUND
             return
         inbound_true = geo.wrap360(to_wp.crs - self._cycle_magvar_deg)
@@ -2304,8 +2657,11 @@ class Engine:
         """Phase transition for HM/HF/HA/PI once the current sub-leg's
         endpoint is reached (PA13).
 
-        A PI: None -> OUTBOUND on first reaching the fix, OUTBOUND ->
-        INBOUND once the outbound leg is flown, then exit at the fix.
+        A PI (PTURN1): None -> OUTBOUND on first reaching the fix, then
+        PT_OUT -> PT_REVERSE -> PT_IN. At the intercept it exits to the next
+        slot when that is a CF to the same fix or to one still ahead
+        (_pt_next_fix_out_nm); otherwise it flies INBOUND and exits at the
+        fix.
 
         A hold (fix-gateway#45): on first reaching the fix, the entry
         (_start_pattern) -- direct goes straight into TURN_OUT, parallel and
@@ -2318,12 +2674,23 @@ class Engine:
         armed it (_on_hm_hold/_cmd_resume), HA exits once alt_ft has reached
         the coded altitude. can_exit is False for a hold/PT coded as the last
         slot, which has nothing to exit to."""
-        nxt = {
-            LEGPHASE_ENTRY: LEGPHASE_INBOUND,
-            LEGPHASE_TURN_OUT: LEGPHASE_OUTBOUND,
-            LEGPHASE_OUTBOUND: LEGPHASE_TURN_IN if to_wp.pt in PT_HOLD else LEGPHASE_INBOUND,
-            LEGPHASE_TURN_IN: LEGPHASE_INBOUND,
-        }
+        if to_wp.pt in PT_HOLD:
+            nxt = {
+                LEGPHASE_ENTRY: LEGPHASE_INBOUND,
+                LEGPHASE_TURN_OUT: LEGPHASE_OUTBOUND,
+                LEGPHASE_OUTBOUND: LEGPHASE_TURN_IN,
+                LEGPHASE_TURN_IN: LEGPHASE_INBOUND,
+            }
+        else:
+            nxt = {
+                LEGPHASE_OUTBOUND: LEGPHASE_PT_OUT,
+                LEGPHASE_PT_OUT: LEGPHASE_PT_REVERSE,
+                LEGPHASE_PT_REVERSE: LEGPHASE_PT_IN,
+                LEGPHASE_PT_IN: LEGPHASE_INBOUND,
+            }
+            if can_exit and self._leg_phase == LEGPHASE_PT_IN and self._pt_joins_next(to_wp):
+                self._sequence(to)
+                return
         if self._leg_phase is None:
             self._start_pattern(to_wp, self._arrival_track_true(self.from_point, to))
             return
@@ -2395,7 +2762,14 @@ class Engine:
                 "act_seg": 0,
                 "seg_rem": 0.0,
                 "alert": False,
-                "fail": False,
+                # No active leg, so no guidance: the 0.0 course and centred
+                # deviation above are placeholders, flagged failed so the HSI
+                # flags its needle (through GPSSRC/NAVSRC's select, which
+                # copies the flags) instead of drawing a valid-looking 000
+                # (NOLEG1, fix-gateway#578). Unlike _fail_outputs this is not
+                # a lost position: the phase and approach state are fresh.
+                "fail": True,
+                "no_leg": True,
                 "turn": "",
                 # No active waypoint: the 0.0/0.0 above is a placeholder, not
                 # Null Island. Flagged failed so nothing downstream (the
@@ -2423,6 +2797,11 @@ class Engine:
         self._cycle_gs_kt, self._cycle_magvar_deg = gs_kt, magvar_deg
         if to_wp.pt in PT_HOLD and self._leg_phase in LEGPHASES_PATTERN:
             self._ensure_hold_dims(gs_kt)   # restored mid-hold from a pre-#45 state file
+        if to_wp.pt in PT_PROC_TURN and (self._leg_phase == LEGPHASE_OUTBOUND or (
+                self._leg_phase in LEGPHASES_PT and self._pt_gs_kt is None)):
+            # Live until the turn starts: a headwind into the fix is a
+            # tailwind outbound, and the turn has to fit the GS it is flown at.
+            self._pt_gs_kt = max(PT_MIN_GS_KT, gs_kt)
         obs = self.obs_crs is not None
         if obs:
             # OBS2: the course line through the TO waypoint, whatever the
@@ -2466,13 +2845,16 @@ class Engine:
                 # stays one event, at turn start.
                 d_ta = self._turn_anticipation_for(to_wp, anchor, to, gs_kt)
                 alert_dist = d_ta + max(gs_kt * self.alert_s / 3600.0, 1.0)
-                if (not self._turning and 0.0 < atd <= d_ta
+                # ROLLIN1: the turn starts the roll-in lead before its arc.
+                start = d_ta + roll_in_lead_nm(gs_kt, d_ta, self.turn_bank_deg,
+                                               self.roll_rate_dps)
+                if (not self._turning and 0.0 < atd <= start
                         and self.route[self.act_leg].pt not in PT_VECTOR):
                     self._turning = True
                     self._turn_arc = self._fly_by_arc(anchor, to, d_ta)
                 alert = not self._turning and 0.0 <= atd <= alert_dist
                 reached = (
-                    atd <= 0.0
+                    atd <= self._pt_lead_nm(to_wp, magvar_deg)
                     or (self._turning and self._past_turn_bisector(anchor, to, ac_lat, ac_lon))
                     or (not self._turning and atd <= d_ta)
                     or self._turned_back_short(to_wp, anchor, to, gs_kt, ac_lat, ac_lon)
@@ -2506,10 +2888,11 @@ class Engine:
             # the racetrack) rather than freezing on arrival, the same
             # "nothing after it" backstop _resume_from_vectors already has
             # for a vector leg with no next slot.
-            if atd <= 0.0:
+            if atd <= self._pt_lead_nm(to_wp, magvar_deg):
                 self._advance_hold_or_pt(to_wp, to, alt_ft, can_exit=False)
                 anchor, atd, xtk, dtk_true = self._leg_geometry(to_wp, fr, to, ac_lat, ac_lon, magvar_deg)
 
+        leg_xtk = xtk
         if self._turning:
             # Turn start passed, bisector not yet: the course and deviation
             # are the next leg's. Everything that names the waypoint (and
@@ -2520,9 +2903,13 @@ class Engine:
         # deviation is from the turn's arc (AER-4715): the path a fly-by
         # turn flies, so a turn flown on it shows a centred CDI. The course
         # stays the next leg's.
-        arc_xtk = self._turn_arc_xtk(ac_lat, ac_lon)
+        arc_xtk, short = self._turn_arc_xtk(ac_lat, ac_lon)
         if arc_xtk is not None:
             xtk = arc_xtk
+        elif short and self._turning:
+            # ROLLIN1: between turn start and the arc's start, the roll-in
+            # lead, the path is still the leg into the fix.
+            xtk = leg_xtk
 
         self._prev_atd = atd
 
@@ -2583,7 +2970,7 @@ class Engine:
         }
         if to_wp.pt in PT_HOLD and self._leg_phase in LEGPHASES_PATTERN:
             result["hold"] = True
-        elif to_wp.pt in PT_PROC_TURN and self._leg_phase in (LEGPHASE_OUTBOUND, LEGPHASE_INBOUND):
+        elif to_wp.pt in PT_PROC_TURN and self._leg_phase in LEGPHASES_PT:
             result["pturn"] = True
         return result
 
@@ -2690,10 +3077,14 @@ class Engine:
             phase_label = base_phase
             scale = base_scale
 
-        # Integrity gate: horizontal accuracy above the phase's HAL.
+        # Integrity gate: horizontal accuracy above the phase's HAL. On the
+        # approach, a held LP or LPV level uses its FAS block's HAL (VNAV2c;
+        # VNAV2a section 3), 40 m where the LNAV HAL is 0.3 nm.
         integ = True
         if accuracy_nm is not None:
             hal = self.hal_nm.get(phase_key, HAL_NM_DEFAULT[phase_key])
+            if phase_key == "lnav" and self._fas_hal_nm is not None:
+                hal = min(hal, self._fas_hal_nm)
             if accuracy_nm > hal:
                 integ = False
                 phase_label = "LOI"

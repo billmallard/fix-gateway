@@ -1,0 +1,83 @@
+12:37:21Z     0.1 SITL: /home/pyefis/bench-scratch/AER-8093/arduplane -w --defaults /home/pyefis/bench-scratch/AER-8093/plane.parm,/home/pyefis/bench-scratch/AER-8093/sr22.parm -I 23 --model xplane:127.0.0.1
+12:37:24Z     2.3 pilot link up
+12:37:24Z     2.3 ArduPlane: Barometer 1 calibration complete
+12:37:24Z     2.3 ArduPlane: Barometer 2 calibration complete
+12:37:24Z     2.3 ArduPlane: ArduPilot Ready
+12:37:24Z     2.4 ArduPlane: Field Elevation Set: 2438m
+12:37:24Z     2.4 param RLL_RATE_FF = 0.948989987373352
+12:37:24Z     2.5 param RLL_RATE_P = 0.3895699977874756
+12:37:24Z     2.6 param RLL_RATE_I = 0.3895699977874756
+12:37:24Z     2.7 param RLL_RATE_D = 0.03198999911546707
+12:37:24Z     2.8 param RLL2SRV_TCONST = 0.6000000238418579
+12:37:24Z     2.9 param PTCH_RATE_FF = 1.3591400384902954
+12:37:24Z     3.0 param PTCH_RATE_P = 1.0331799983978271
+12:37:24Z     3.1 param PTCH_RATE_I = 1.3591400384902954
+12:37:24Z     3.2 param PTCH_RATE_D = 0.04950999841094017
+12:37:25Z     3.3 param PTCH2SRV_TCONST = 0.8999999761581421
+12:37:25Z     3.3 set: sr22_afc8b_tune.parm
+12:37:25Z     3.4 param TECS_SPDWEIGHT = 0.0
+12:37:25Z     3.4 set: sitlap1.parm
+12:37:25Z     3.5 ArduPlane: Throttle armed
+12:37:25Z     3.9 param SERVO3_FUNCTION = 1.0
+12:37:25Z     3.9 pilot: FBWA, the lever at 70%; ArduPlane holds no throttle
+12:37:27Z     5.6 STRAY: GPS_FIX_TYPE 3 written once, then silence
+12:37:30Z     8.6 STRAY: after the silence (3, False, True, False, False, False) written True
+12:37:30Z     8.6 gateway up: netfix 127.0.0.1:3492
+12:37:31Z     9.6 ArduPlane: GPS 1: probing for u-blox at 230400 baud
+12:37:31Z     9.6 ArduPlane: GPS 1: detected u-blox
+12:37:31Z     9.9 ArduPlane: Autoland direction= 270
+12:37:31Z    10.0 ArduPlane: EKF2 IMU0 MAG0 initial yaw alignment complete
+12:37:31Z    10.0 ArduPlane: EKF2 IMU1 MAG0 initial yaw alignment complete
+12:37:32Z    10.8 ArduPlane: EKF3 IMU0 initialised
+12:37:32Z    10.8 ArduPlane: EKF3 IMU1 initialised
+12:37:34Z    12.7 ArduPlane: EKF3 IMU0 tilt alignment complete
+12:37:34Z    12.7 ArduPlane: EKF3 IMU1 tilt alignment complete
+12:37:34Z    13.0 ok: APCAPS offers AP | ('False', '', '', '', 'False', '')
+12:37:34Z    13.0 STEP caps ok {'caps': 'AP,FD,LVL,HDG,NAV,VS,ALT,DISC'}
+12:37:34Z    13.0 ok: the EFIS's position | ('False', '', '', '', 'False', '')
+12:37:34Z    13.0 READY: release the bench hold, then touch /home/pyefis/bench-scratch/AER-8976/run-fix/GO
+12:37:34Z    13.0 GO
+12:37:37Z    15.3 ArduPlane: EKF2 IMU0 tilt alignment complete
+12:37:37Z    15.3 ArduPlane: EKF2 IMU1 tilt alignment complete
+12:37:41Z    19.8 ArduPlane: EKF2 IMU0 origin set
+12:37:41Z    19.8 ArduPlane: EKF2 IMU1 origin set
+12:37:41Z    19.8 ArduPlane: EKF3 IMU0 origin set
+12:37:41Z    19.8 ArduPlane: EKF3 IMU1 origin set
+12:37:41Z    20.1 ArduPlane: EKF3 IMU0 yaw aligned to GPS velocity
+12:37:41Z    20.1 ArduPlane: EKF3 IMU1 yaw aligned to GPS velocity
+12:37:42Z    20.9 ArduPlane: EKF3 IMU0 is using GPS
+12:37:42Z    20.9 ArduPlane: EKF3 IMU1 is using GPS
+12:37:48Z    27.3 ArduPlane: EKF3 lane switch 1
+12:37:49Z    28.2 ArduPlane: EKF3 lane switch 0
+12:37:58Z    37.3 ArduPlane: EKF3 lane switch 1
+12:38:04Z    43.0 ArduPlane: EKF2 IMU0 is using GPS
+12:38:04Z    43.0 ArduPlane: EKF2 IMU1 is using GPS
+12:38:35Z    74.0 ArduPlane: EKF3 lane switch 0
+12:38:49Z    87.5 ArduPlane: EKF3 lane switch 1
+12:39:09Z   107.4 ArduPlane: EKF3 lane switch 0
+12:39:13Z   111.9 ArduPlane: EKF3 lane switch 1
+12:39:28Z   126.6 ArduPlane: EKF3 lane switch 0
+12:39:34Z   133.2 TIMEOUT: the sim runs | ('False', '', '', '', 'False', '')
+12:39:37Z   136.2 ArduPlane: EKF3 lane switch 1
+12:39:38Z   136.6 ArduPlane: EKF3 lane switch 0
+12:39:50Z   149.0 ArduPlane: EKF3 lane switch 1
+12:39:54Z   153.2 HEAD: HEADBUG = 348
+12:39:54Z   153.2 HEAD: ALTSEL = 8000
+12:39:54Z   153.2 HEAD: press AP
+12:39:55Z   153.4 ok: AP engaged | ('True', 'ROL', 'VS', '', 'False', '')
+12:39:55Z   153.4 STEP engage ok {'mode': ('True', 'ROL', 'VS', '', 'False', '')}
+12:39:55Z   153.4 HEAD: press ALT
+12:39:55Z   153.6 ok: ALT | ('True', 'ROL', 'ALT', '', 'False', '')
+12:40:03Z   161.6 ok: commit 1 loaded | ('True', 'ROL', 'ALT', '', 'False', "ROL mistrack: roll command 19 deg from the FD law's")
+12:40:03Z   161.6 GLASS: commit 1 ['A', 'B', 'C', 'D', 'E'] | FPLMSG 
+12:40:03Z   161.6 STEP plan loaded ok {}
+12:40:03Z   161.6 ok: FPLCMD ACT 2 answered | ('True', 'ROL', 'ALT', '', 'False', "ROL mistrack: roll command 19 deg from the FD law's")
+12:40:03Z   161.6 GLASS: ACT 2 -> ack 1 FPLMSG NO INTEGRITY DATA
+12:40:03Z   161.6 STEP ACT 2 (A -> B) ok {'state': '1', 'xtk': '-1.0000203655535247'}
+12:40:03Z   161.6 HEAD: HEADBUG = 18
+12:40:03Z   161.6 HEAD: press HDG
+12:40:03Z   161.8 ok: HDG shown | ('True', 'HDG', 'ALT', '', 'False', "ROL mistrack: roll command 19 deg from the FD law's")
+12:40:03Z   161.8 HEAD: press NAV
+12:40:03Z   162.0 ok: NAV armed | ('True', 'HDG', 'ALT', '', 'False', "ROL mistrack: roll command 19 deg from the FD law's")
+12:40:03Z   162.0 STEP NAV arms from HDG ok {'xtk': '-1.0000203655535247', 'arm': 'GPS'}
+12:40:05Z   163.4 summary: {"steps": [{"name": "caps", "ok": true, "t": 13.0, "caps": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC"}, {"name": "engage", "ok": true, "t": 153.4, "mode": ["True", "ROL", "VS", "", "False", ""]}, {"name": "plan loaded", "ok": true, "t": 161.6}, {"name": "ACT 2 (A -> B)", "ok": true, "t": 161.6, "state": "1", "xtk": "-1.0000203655535247"}, {"name": "NAV arms from HDG", "ok": true, "t": 162.0, "xtk": "-1.0000203655535247", "arm": "GPS"}], "turns": [], "events": []}

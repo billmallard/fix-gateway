@@ -16,13 +16,14 @@
 #              does not redefine. tol 0: written on change, so a tol would flag
 #              a good setting old seconds after every edit
 #              (docs/primary_flight_key_tol.md).
-#   Requests   APCMD, then APCMDSEQ bumped last (D3), the same "write, then
-#              bump the counter" idea as FPLSEQ, so two presses of one button
-#              are two commands. Pilot-written. tol 0: a request is an event.
+#   Requests   APCMD, one "<seq> VERB" line per request (AFC9), as FPLCMD
+#              is: the request and its seq land in one write, so two heads
+#              cannot cross them, and two presses of one button are two
+#              commands. Pilot-written. tol 0: a request is an event.
 #   State      APENG, FDENG, YDENG, APLAT, APLATARM, APVERT, APVERTARM,
 #              APALTCAP, APALTREF. The autopilot source only (one writer).
 #   FD         FDPITCH, FDROLL. The autopilot source only.
-#   Health     APCAPS, APMSG, APDISC. The autopilot source only.
+#   Health     APCAPS, APMSG, APDISC, APDISCSRC. The autopilot source only.
 #
 # Every state, FD and health key has a nonzero tol, and the source rewrites
 # each of them at least once per tol even when nothing changed. That is what
@@ -62,19 +63,11 @@ items:
   initial: 0.0
   tol: 0
 
-# --- Requests (pilot writes APCMD, then bumps APCMDSEQ; tol 0) -------------
+# --- Requests (pilot writes one APCMD line per request; tol 0) -------------
 - key: APCMD
-  description: "Autopilot request: AP, FD, YD, LVL, HDG, TRK, NAV, APR, IAS, VNAV, VS, ALT or DISC. Acted on only when APCMDSEQ changes"
+  description: "Autopilot request, one \"<seq> VERB\" line per write, the verb one of: AP, FD, YD, LVL, HDG, TRK, NAV, APR, IAS, VNAV, VS, ALT or DISC"
   type: str
   initial: ""
-  tol: 0
-
-- key: APCMDSEQ
-  description: Autopilot request counter, bumped after every APCMD write
-  type: int
-  min: 0
-  max: 2147483647
-  initial: 0
   tol: 0
 
 # --- State (autopilot source only; tol 2000) -------------------------------
@@ -172,8 +165,17 @@ items:
   initial: ""
   tol: 2000
 
+# A pilot disconnect clears itself after a few seconds; any other waits for
+# the pilot's acknowledgement (APDISC1, AER-8181; the Garmin G3X pattern,
+# makerplane/briefs/crew_alerting.md). APDISCSRC says which.
 - key: APDISC
-  description: Autopilot disconnect alert, latched until the pilot acknowledges it with APCMD DISC
+  description: "Autopilot disconnect alert: a PILOT one clears itself after a few seconds, an AUTO one waits for the disconnect switch or APCMD DISC"
   type: bool
   initial: false
+  tol: 2000
+
+- key: APDISCSRC
+  description: "Why the latched APDISC disconnect happened: PILOT, AUTO (anything else, or unknown), or \"\" when none is latched"
+  type: str
+  initial: ""
   tol: 2000

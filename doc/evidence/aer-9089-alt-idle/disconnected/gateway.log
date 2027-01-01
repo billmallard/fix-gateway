@@ -1,0 +1,19 @@
+2026-12-26 16:30:33,086 database INFO Initializing Database
+2026-12-26 16:30:33,353 fixgw.mavlink INFO Initializing
+2026-12-26 16:30:33,353 fixgw.mavlink INFO Starting
+2026-12-26 16:30:53,415 fixgw.guidance INFO Initializing
+2026-12-26 16:30:53,516 sitl.guidance INFO guidance: AP: engaging
+2026-12-26 16:30:53,588 fixgw.mavlink INFO mavlink: inner loop: engaged (GUIDED)
+2026-12-26 16:30:54,118 sitl.guidance INFO guidance: AP: engaged
+2026-12-26 16:30:59,742 sitl.guidance WARNING guidance: Min speed: holding 35 kt
+2026-12-26 16:30:59,742 sitl.guidance INFO guidance: autopilot: Min speed: holding 35 kt
+2026-12-26 16:32:29,968 sitl.guidance INFO guidance: ALT taken
+2026-12-26 16:32:30,872 sitl.guidance WARNING guidance: Speed low: add power
+2026-12-26 16:32:30,872 sitl.guidance INFO guidance: autopilot: Speed low: add power
+2026-12-26 16:32:37,299 sitl.guidance WARNING guidance: Speed low: add power
+2026-12-26 16:32:37,299 sitl.guidance INFO guidance: autopilot: Speed low: add power
+2026-12-26 16:32:37,400 sitl.guidance WARNING guidance: Min speed: holding 35 kt
+2026-12-26 16:32:37,400 sitl.guidance INFO guidance: autopilot: Min speed: holding 35 kt
+2026-12-26 16:32:43,528 sitl.guidance WARNING guidance: autopilot disconnected: AP LIMIT: bank 0 deg, pitch -21 deg
+2026-12-26 16:32:43,528 sitl.guidance INFO guidance: autopilot: AP LIMIT: bank 0 deg, pitch -21 deg
+2026-12-26 16:33:22,882 fixgw.mavlink INFO Stopping

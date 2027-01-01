@@ -1,0 +1,30 @@
+name: fplx5-follow-app0
+description: >
+  AER-8026 (FPLX5, fix-gateway#555): GOLET, then KSMX RNAV (GPS) RWY 30 via
+  GVO, the missed approach to HANNU. A private gateway on the Beelink runs the
+  FPLX5 branch with GPSSRC 0; approach activation and the missed are the
+  driver's. Nothing on the bench gateway changes.
+
+departure: KSBA
+destination: KSMX
+
+cifp:
+  cycle: "2611"
+  file: cifp/FAACIFP18-2611-DEMO5-KSBA-V27-KSMX-R30
+
+aircraft: {tas_kt: 110, climb_fpm: 700, descent_fpm: 600, bank_max_deg: 25}
+
+environment:
+  magvar_deg: -11.9
+  wind: {from_deg: 0, kt: 0}
+
+start: {fix: GOLET, before_nm: 5.0, alt_ft: 4000, heading: on_course}
+
+route:
+  - waypoint: GOLET
+  - procedure: {airport: KSMX, approach: R30, transition: GVO, missed: true}
+
+pilot:
+  missed_after_map_s: 5
+
+end: {after_fix: HANNU, max_s: 1800}

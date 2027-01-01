@@ -21,10 +21,19 @@ descriptions of the entry, the range of the value, etc.
 * Description - A detailed description of what the point represents.  i.e. "Altimeter Setting" or
   "Exhuast Gas Temp Engine 1 Cylinder 3"
 
-* Min / Max - The maximum range the of the value
+* Min / Max - The maximum range the of the value.  On an index key, ``max`` is the highest valid
+  value, inclusive, not the number of values: ``MAPORIENT`` (0 track up, 1 north up) has max 1.
+
+* Values - An index key's value names, as a map in the key's entry, for example
+  ``values: {0: NAV1, 1: NAV2, 2: GPS, 3: GPS2}`` on ``NAVSRC``.  ``min`` is the lowest of them
+  and ``max`` the highest.  It is optional; the database keeps it on the item and enforces
+  nothing with it.  A Tessera ``enum:`` on such a key may name only these values.
 
 * Bad - A flag indicating that the data might be in doubt.  Some indication should be made that
   this data may be untrustworthy.  ``True`` if data is bad and ``False`` otherwise.
+
+  *Bad* has two sources and reads ``True`` if either is set.  One is the writer's, which holds
+  until the writer clears it.  The other is the database's own: see `Non-finite values`_.
 
 * Fail - A flag indicating that the data is known to be bad.  This flag is set when the plugin
   that is writing the data knows that the data is bad.  Typically a zero value will be sent as well.
@@ -39,8 +48,24 @@ descriptions of the entry, the range of the value, etc.
   the database records once the *time to live* has passed and clears on the next write.  The other
   is a writer that sets the flag explicitly, such as a compute function whose output was calculated
   from an input that is itself old.  An explicitly set *Old* holds until the writer clears it, the
-  same way *Bad* and *Fail* do.  A fresh write of the value does not clear it, and reading the
-  entry never clears either source.
+  same way *Bad* and *Fail* do.  The writer's own fresh write of the value does not clear it, and
+  reading the entry never clears either source.
+
+  A flag belongs to the writer that set it, and a writer hands it on with the key (WOLD1).  When a
+  different writer writes the value -- a bare value, a tuple, or ``set`` -- each of *Old*, *Bad*,
+  *Fail* and *Secondary Fail* that another value writer of the entry set is cleared, and the write
+  then applies the flags it carries.  So a simulator taking a key over from the magnetic model does
+  not inherit the model's last *Old*.  Three cases keep their flags:
+
+  - the same writer's bare writes, as above (AER-4450).  Two senders of one plugin, such as two
+    CAN-FIX nodes, are two writers;
+  - a flag set by a writer that has never written the entry's value, such as ``fixgwc flag`` or a
+    Net-FIX ``@f`` client injecting a failure.  It holds over the source's writes until it is
+    cleared;
+  - a flag set by a write from outside any plugin (database init, the ini files, a restored
+    setting).  Such a write neither clears a flag nor takes it over.
+
+  The expiry and the database's own non-finite *Bad* are not a writer's and are not affected.
 
 * Annunciate - This is a flag that would tell indicating equipment that this point needs to be
   annunciated.  This might mean that an oil pressure limit has been exceeded.  It's more appropriate
@@ -57,6 +82,35 @@ descriptions of the entry, the range of the value, etc.
   Indicated airspeed as well.  These aux data values are assumed to be of the same
   data type and should be within the same range as the item itself.  They are
   simply stored in the database and delivered to the plugins that need them.
+
+Non-finite values
+-----------------
+
+A NaN or an infinity (``nan``, ``-nan``, ``inf``, ``-inf``, as a number or as text) written to a
+``float`` key is not stored, whatever the key's bounds and whoever writes it: a plugin, a Net-FIX
+client (``@w`` or a value sentence), the ``state_persist`` restore or an init file.  Every
+comparison with a NaN is false, so a stored NaN passes every limit test as in range: an oil
+pressure alarm already showing would clear, with the flags clean.  An infinity would be clamped to
+``min`` or ``max`` and shown as good.
+
+Instead the entry keeps its last finite value and its timestamp, so a key with a *time to live*
+also goes *Old* if no finite value follows, and *Bad* reads ``True``.  The write still fires the
+callbacks, so every reader sees the flag.  The gateway logs one warning when this starts, naming
+the key, the value and the plugin, and one when it ends.  It does not raise: a raise in a plugin's
+thread can stop the thread, and every key it writes would then stay as it was, with clean flags.
+
+The next finite write of the value ends it and clears this *Bad*.  The one-writer rule makes that
+the same writer that sent the NaN.  A value the database clamps counts as finite.  It clears only
+the database's *Bad*, never the writer's, and a writer clearing *Bad* by hand (``@f<key>;b;0``)
+does not clear the database's: the value is still the stale one.
+
+An aux value takes the same rule.  A non-finite ``lowAlarm`` would never alarm, so it is not
+stored: the aux keeps its last finite value, or stays unset, and the entry reads *Bad* until that
+aux is written a finite value or ``None``.  Writing the entry's value or another aux does not end
+it.  Alarms keep working on the kept limit.
+
+``bool``, ``int`` and ``str`` keys are unchanged: an ``int`` key still refuses ``nan`` with an
+error, as it refuses any text that is not a whole number.
 
 Counts: database variables
 --------------------------

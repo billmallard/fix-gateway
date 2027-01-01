@@ -1,0 +1,21 @@
+night/n1: clock offset 1797224425.94 s, median position error 0.00004 deg over 443 samples
+1 RZS   same      set_dest   1  live PASS truth PASS want   22.74 crs   23.18 dest [1]  flies leg 1
+1 RZS   skip      set_dest   2  live FAIL truth FAIL want  263.11 crs  131.45 dest [2]  flies leg 3
+1 RZS   back      set_dest   1  live PASS truth PASS want   22.75 crs   23.19 dest [1]  flies leg 1
+1 RZS   dto_next  direct_to  2  live FAIL truth FAIL want  275.96 crs  131.45 dest [2]  flies leg 3
+1 RZS   dto_back  direct_to  1  live FAIL truth FAIL want    7.53 crs   357.2 dest [1]  flies -
+1 RZS   back2     set_dest   1  live FAIL truth FAIL want   22.75 crs  357.21 dest [1]  flies -
+1 RZS   skip#2    set_dest   2  live FAIL truth FAIL want  263.12 crs  131.45 dest [2]  flies leg 3
+1 RZS   restore   set_dest   1  live FAIL truth FAIL want   22.75 crs  357.21 dest [1]  flies -
+2 GVO   same      set_dest   2  live PASS truth PASS want  263.11 crs   263.1 dest [2]  flies leg 2
+2 GVO   skip      set_dest   3  live PASS truth PASS want  131.42 crs  130.78 dest [3]  flies leg 3
+2 GVO   back      set_dest   2  live FAIL truth FAIL want  263.10 crs  131.45 dest [2]  flies leg 3
+2 GVO   dto_next  direct_to  3  live PASS truth PASS want  179.63 crs  179.57 dest [3]  flies dto
+2 GVO   dto_back  direct_to  2  live FAIL truth FAIL want  268.36 crs  131.45 dest [2]  flies leg 3
+2 GVO   back2     set_dest   2  live FAIL truth FAIL want  263.11 crs  131.45 dest [2]  flies leg 3
+2 GVO   skip#2    set_dest   3  live FAIL truth FAIL want  131.42 crs  176.27 dest [3]  flies -
+2 GVO   back#2    set_dest   2  live FAIL truth FAIL want  263.11 crs  131.45 dest [2]  flies leg 3
+2 GVO   skip#2    set_dest   3  live FAIL truth FAIL want  131.43 crs  176.27 dest [3]  flies -
+2 GVO   back#2    set_dest   2  live FAIL truth FAIL want  263.12 crs  131.45 dest [2]  flies leg 3
+2 GVO   skip#2    set_dest   3  live FAIL truth FAIL want  131.44 crs  176.28 dest [3]  flies -
+2 GVO   back#2    set_dest   2  live FAIL truth FAIL want  263.12 crs  131.45 dest [2]  flies leg 3

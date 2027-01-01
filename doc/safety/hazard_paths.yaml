@@ -1,0 +1,129 @@
+# The gateway's modules on the primary flight display's data path: the code between a
+# source of attitude, heading, air data or slip and the FIX database values pyEfis reads
+# over Net-FIX. Each entry names the hazard assessment rows (pyEfis
+# docs/safety/fha_avionics_stack.md, sections 3.1 and 3.3) whose mechanisms or
+# mitigations live in that module.
+#
+# What the list is for: tools/hazard_coverage.py reports the statement and branch
+# coverage that tests citing a requirement ID (doc/pfd_path_requirements.md) achieve on
+# these modules, and on these modules only, beside the coverage from the whole suite.
+# It is a report, not a gate, as in pyEfis (the project owner's decision of
+# 2026-12-24): a floor on these numbers is cheapest to clear by tagging an existing
+# test, which adds no testing.
+#
+# There is no core list here: fix-gateway has no import, boot or write check that
+# reads one, so no module carries a core group.
+#
+# Keeping it current: a plugin that starts writing a primary flight key
+# (src/fixgw/database/writers.yaml, outside its sim list) is added here in the same
+# change, with its rows, or under not_listed with the reason.
+# tests/tools/test_hazard_coverage.py fails on such a writer, on a listed path that no
+# longer exists, and on a row cited in the wrong form; tests/test_hazard_paths_fha.py,
+# run in CI against pyEfis's hazard assessment, fails on a cited row that is not in it.
+# Safety and Compliance reviews this list.
+
+version: 1
+
+modules:
+  - path: src/fixgw/database.py
+    rows: [GW-2, GW-3, GW-7, PFD-2, PFD-4, PFD-6, PFD-8, PFD-10, PFD-12]
+    why: The time-to-live that marks a value old when its writer stops (fix H2), the quality flags every reader gets, the bound on a value, the refusal of a non-finite value (GW-7), and the second-writer warning (GW-3, A5).
+
+  - path: src/fixgw/plugin.py
+    rows: [PFD-2, PFD-4, PFD-6, PFD-8]
+    why: Every source writes through it, and it logs a source whose thread dies. That source's values then freeze, the frozen-value mechanism of the PFD rows, caught only by their time-to-live.
+
+  - path: src/fixgw/plugins/netfix/__init__.py
+    rows: [GW-1, GW-2, GW-3, PFD-2, PFD-4, PFD-6, PFD-8]
+    why: The server pyEfis reads every value and flag through, the expiry included; a flag it failed to deliver shows a failed or old value as valid. It drops a client that stops reading rather than block a writer, accepts a reconnect straight away, and listens on loopback only in the shipped configuration, so no other host can write a primary flight key.
+
+  - path: src/fixgw/netfix/wire.py
+    rows: [PFD-2, PFD-4, PFD-6, PFD-8]
+    why: Encodes each value with its flags for the wire and decodes a client's. A flag lost here shows a failed or old value as valid.
+
+  - path: src/fixgw/plugins/canfix/__init__.py
+    rows: [GW-3, PFD-2, PFD-4, PFD-6, PFD-8, PFD-10, PFD-12]
+    why: Receives the CAN-FIX bus, the usual source of every primary flight value on a MakerPlane panel, and attributes each frame to its node.
+
+  - path: src/fixgw/plugins/canfix/mapping.py
+    rows: [GW-3, PFD-2, PFD-4, PFD-6, PFD-8, PFD-10, PFD-12]
+    why: Maps each parameter to its key and carries the sender's quality and failure bits onto it. It has no node filter (GW-3).
+
+  - path: src/fixgw/plugins/mavlink/__init__.py
+    rows: [PFD-2, PFD-4, PFD-6, PFD-8]
+    why: The MAVLink link and its reconnect. A dropped link stops every value it writes.
+
+  - path: src/fixgw/plugins/mavlink/Mav.py
+    rows: [PFD-2, PFD-4, PFD-6, PFD-8, PFD-10, PFD-12, PFD-14]
+    why: Attitude, magnetic heading from true plus MAGVAR, indicated altitude from static pressure and BARO, airspeed, TAS, vertical speed, slip and turn rate from an ArduPilot flight controller.
+
+  - path: src/fixgw/airdata.py
+    rows: [PFD-4, PFD-14]
+    why: The BARO offset and its plausibility bound, pressure altitude, the re-reading of a source's altitude at BARO, and the ISA true airspeed, shared by mavlink, onspeed, stratux, avionicsduino and grand_rapids_eis. A wrong offset is a misset altitude with clean flags.
+
+  - path: src/fixgw/plugins/onspeed/__init__.py
+    rows: [PFD-2, PFD-4, PFD-6]
+    why: OnSpeed's optional attitude, airspeed and altitude, flagged bad out of range or on a bad BARO and failed on port loss.
+
+  - path: src/fixgw/plugins/onspeed/sentence.py
+    rows: [PFD-2, PFD-4, PFD-6]
+    why: Parses and checks each OnSpeed sentence, rejecting a damaged one whole.
+
+  - path: src/fixgw/plugins/stratux/__init__.py
+    rows: [GW-3, PFD-2, PFD-4, PFD-8, PFD-10, PFD-12]
+    why: The Stratux AHRS message, written field by field, invalid fields skipped, other senders filtered by source, its pressure altitude read at BARO and flagged bad on an unusable BARO. The shipped source is empty, so any host on the network is taken (GW-3, gap G10).
+
+  - path: src/fixgw/plugins/stratux/gdl90.py
+    rows: [PFD-2, PFD-4, PFD-8]
+    why: GDL 90 framing and CRC. A frame that fails it is dropped.
+
+  - path: src/fixgw/plugins/dynon/__init__.py
+    rows: [PFD-2, PFD-4, PFD-8, PFD-10, PFD-12, PFD-14]
+    why: The Dynon serial stream, its length check and its unit conversions.
+
+  - path: src/fixgw/plugins/avionicsduino/__init__.py
+    rows: [PFD-2, PFD-6, PFD-8, PFD-12]
+    why: The AvionicsDuino CAN bus receive loop, which drops a bad frame without stopping.
+
+  - path: src/fixgw/plugins/avionicsduino/protocol.py
+    rows: [PFD-2, PFD-6, PFD-8, PFD-12]
+    why: Decodes each AvionicsDuino frame by its layout.
+
+  - path: src/fixgw/plugins/avionicsduino/mapping.py
+    rows: [PFD-2, PFD-4, PFD-6, PFD-8, PFD-10, PFD-12, PFD-14]
+    why: Maps decoded values to keys, converts units, skips a non-finite value, refuses a BARO row, and reads ALT at BARO from the QNH in its frame, flagged bad when that QNH or BARO is unusable.
+
+  - path: src/fixgw/plugins/grand_rapids_eis/__init__.py
+    rows: [GW-3, PFD-4]
+    why: ALT and BARO from a GRT EIS engine monitor, with the 4000 and 6000 frame checksum, ALT read at BARO from the EIS setting in its frame. It is a deliberate second writer of BARO, beside the pyEfis baro knob (GW-3).
+
+  - path: src/fixgw/plugins/rpi_bno055/__init__.py
+    rows: [GW-5, GW-7, PFD-2, PFD-8, PFD-12]
+    why: Attitude, heading and slip from a BNO055, and the one place the pitch offset PITCHSET is applied (GW-5, fix H6); a non-finite offset is not applied (GW-7).
+
+  - path: src/fixgw/plugins/rpi_bmp085/__init__.py
+    rows: [PFD-4]
+    why: Altitude from a BMP085 static pressure sensor, corrected by BARO.
+
+  - path: src/fixgw/plugins/rpi_virtualwire/__init__.py
+    rows: [PFD-6]
+    why: Airspeed from a radio-linked sender, which goes old when the radio is silent.
+
+# Considered and left off, with the reason, so a reviewer sees where the line was drawn.
+# rows: the hazard rows a module here would carry, so the row check can see they are
+# placed deliberately.
+not_listed:
+  - path: src/fixgw/plugins/compute.py
+    rows: [GW-4, PFD-8]
+    reason: Derived values (GW-4), among them the computed wind (PFD-16) and the position selector's track and ground speed. No attitude, heading, altitude, airspeed, vertical speed, slip or turn-rate key is computed in the shipped configuration, but its magvar function writes the MAGVAR that mavlink adds to HEAD (FIXGW-MAV-002), so a wrong or stale position is a heading error (PFD-8). Its requirements are the next slice, magvar and the position selector that feeds it first.
+  - path: src/fixgw/plugins/state_persist
+    rows: [GW-5, GW-7]
+    reason: Restores saved settings once at start. Its one primary-flight effect is the pitch offset (GW-5), applied by rpi_bno055, listed; a stored NaN it restores is refused by the database (FIXGW-DB-008).
+  - path: src/fixgw/plugins/xplane
+    reason: A simulator (writers.yaml lists it under sim). It stands in for a live source on a bench and never flies.
+  - path: src/fixgw/plugins/demo
+    reason: As xplane, the synthetic demo flight; it marks itself DEMO on the glass.
+  - path: src/fixgw/plugins/fgfs
+    reason: As xplane, for FlightGear.
+  - path: src/fixgw/plugins/stratux/ownship.py
+    reason: Stratux ownship position. It writes no attitude or air data key.

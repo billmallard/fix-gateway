@@ -33,6 +33,7 @@ class ThreadedPlugin(plugin.PluginBase):
 
 
 def test_a_plugin_whose_thread_raises_reports_not_running_and_logs_its_name(caplog):
+    """FIXGW-PLG-001 | A plugin whose thread raises reports not running and logs its name."""
     def die():
         raise RuntimeError("serial port gone")
 
@@ -152,6 +153,7 @@ def test_the_base_raises_pluginfail_when_the_worker_outlives_the_join():
 
 
 def test_a_pluginfail_in_setup_logs_its_message_and_ends_the_worker(caplog):
+    """FIXGW-PLG-001 | A pluginfail in setup logs its message and ends the worker."""
     def refuse(self):
         raise plugin.PluginFail("Could not open port: /dev/ttyX")
 
@@ -170,6 +172,7 @@ def test_a_pluginfail_in_setup_logs_its_message_and_ends_the_worker(caplog):
 
 
 def test_an_exception_in_the_loop_body_ends_the_worker_through_the_hook(caplog):
+    """FIXGW-PLG-001 | An exception in the loop body ends the worker through the hook."""
     def boom(self):
         raise KeyError("PITCH")
 

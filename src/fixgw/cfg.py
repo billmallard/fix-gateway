@@ -16,8 +16,18 @@ class MetadataLoader(SafeLoader):
     def construct_mapping(self, node, deep=False):
         mapping = {}
         metadata_mapping = {}
+        first_line = {}
         for key_node, value_node in node.value:
             key = self.construct_object(key_node, deep=True)
+            # A repeated key is an error, not a silent last-wins: a hand
+            # merge of two versions of a file yields one (AER-8626).
+            if key in first_line:
+                raise ValueError(
+                    f"Duplicate key '{key}' on line {key_node.start_mark.line + 1}, "
+                    f"column {key_node.start_mark.column + 1} in file "
+                    f"'{self.filename}' (first on line {first_line[key]})"
+                )
+            first_line[key] = key_node.start_mark.line + 1
             value = self.construct_object(value_node, deep=True)
 
             # Store metadata for the key
@@ -92,10 +102,16 @@ class MetadataLoader(SafeLoader):
 #        return data
 
     def get_data(self):
+        # A file that does not parse stops the load with its name, rather
+        # than loading as an empty config.  An empty file is still {}.
         try:
-            return self.construct_document(self.get_single_node())
-        except:
-            return {}
+            node = self.get_single_node()
+            if node is None:
+                return {}
+            return self.construct_document(node)
+        except yaml.YAMLError as e:
+            raise ValueError(f"Cannot parse '{self.filename}': {e}") from e
+
     def get_metadata(self):
         return self.metadata
 
@@ -114,6 +130,87 @@ def parse_yaml_with_metadata(yaml_string, filename=None):
     return data, metadata
 
 
+# A site's changes to a shipped config file go in <file>.custom beside it, so
+# the shipped file stays unedited and the updater keeps refreshing it.
+OVERLAY_SUFFIX = ".custom"
+
+# The overlays applied since start: (overlay path, the list keys it replaced).
+applied_overlays = []
+# While the server holds them, overlay notes wait here for its logging setup.
+_held_notes = None
+
+
+def hold_overlay_log():
+    global _held_notes
+    _held_notes = []
+
+
+def release_overlay_log():
+    global _held_notes
+    held, _held_notes = _held_notes or [], None
+    for note in held:
+        log.warning(note)
+
+
+def _note(message):
+    if _held_notes is None:
+        log.warning(message)
+    else:
+        _held_notes.append(message)
+
+
+def merge_dict(dest, override, dest_meta=None, override_meta=None, lists=None, _path=()):
+    """Lay override over dest, in place.  Mappings merge key by key; anything
+    else, a list or a null included, replaces.  With both metadata trees, an
+    overlaid value keeps the line and file it came from.  lists, if given,
+    collects the dotted path of every shipped value a list replaced: the site
+    owns that list whole from then on."""
+    for k, v in override.items():
+        if k in dest and isinstance(dest[k], dict) and isinstance(v, dict):
+            sub_dest = dest_meta.get(k) if dest_meta is not None else None
+            sub_over = override_meta.get(k) if override_meta is not None else None
+            if sub_dest is None or sub_over is None:
+                sub_dest = sub_over = None
+            merge_dict(dest[k], v, sub_dest, sub_over, lists, _path + (k,))
+            continue
+        if lists is not None and k in dest and isinstance(v, list):
+            lists.append(".".join(str(p) for p in _path + (k,)))
+        dest[k] = v
+        if dest_meta is not None and override_meta is not None:
+            key_meta = f".__{k}__."
+            if key_meta in override_meta:
+                dest_meta[key_meta] = override_meta[key_meta]
+            if k in override_meta:
+                dest_meta[k] = override_meta[k]
+            else:
+                dest_meta.pop(k, None)
+
+
+def load_file(path):
+    """(data, metadata) of the config file at path, with <path>.custom laid
+    over it when that exists.  Includes are not resolved here: an overlay can
+    change an include, and an included file takes its own overlay."""
+    with open(path) as f:
+        data, meta = parse_yaml_with_metadata(f, path)
+    overlay = path + OVERLAY_SUFFIX
+    if not os.path.isfile(overlay):
+        return data, meta
+    with open(overlay) as f:
+        over, over_meta = parse_yaml_with_metadata(f, overlay)
+    if not isinstance(over, dict):
+        raise ValueError(f"Overlay '{overlay}' must be a mapping of keys to lay over '{path}'")
+    if not isinstance(data, dict):
+        raise ValueError(f"'{path}' is not a mapping, so '{overlay}' cannot be laid over it")
+    lists = []
+    merge_dict(data, over, meta, over_meta, lists)
+    applied_overlays.append((overlay, lists))
+    note = f"Config overlay applied: '{overlay}'"
+    if lists:
+        note += "; it replaces these lists in full: " + ", ".join(lists)
+    _note(note)
+    return data, meta
+
+
 def from_yaml(
     fs, bpath=None, fname=None, cfg=None, cfg_meta=None, bc=None, bcsource=None, preferences=None, metadata=None
 ):
@@ -127,8 +224,7 @@ def from_yaml(
                 fpath = os.path.dirname(fname)
                 if not bpath:
                     bpath = fpath
-                with open(fs) as cf:
-                    cfg, cfg_meta = parse_yaml_with_metadata(cf, fname)
+                cfg, cfg_meta = load_file(fname)
 
                 if bc is None:
                     bc = []
@@ -283,8 +379,7 @@ def from_yaml(
                                 else:
                                     raise ValueError(message(f"Cannot find include: '{l['include']}'", cfg_meta, 'include', True )) # TODO
                             # Need to update this for metadata
-                            with open(ifile) as cf:
-                                litems, cfg_litems = parse_yaml_with_metadata(cf, ifile)
+                            litems, cfg_litems = load_file(ifile)
                             if "items" in litems:
                                 if litems["items"] is not None:
                                     for ax, a in enumerate(litems["items"]):

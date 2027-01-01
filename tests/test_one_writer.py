@@ -52,6 +52,7 @@ def run_gateway(config, seconds):
 @pytest.mark.parametrize("name", ["default.yaml"])
 def test_shipped_config_has_one_writer_per_key(name, tmp_path):
     # Run from a copy: plugins write state files beside their config.
+    """FIXGW-DB-012 | Shipped config has one writer per key."""
     config = tmp_path / "config"
     shutil.copytree("src/fixgw/config", config)
     # Demo generates its route (seconds on a slow box) and watches LAT/LONG

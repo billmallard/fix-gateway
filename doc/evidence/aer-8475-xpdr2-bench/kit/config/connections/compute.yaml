@@ -1,0 +1,9 @@
+# AER-8475 (XPDR2), as AER-8407 (XPDR1): the shipped xpdr_special function alone.
+compute:
+  load: COMPUTE
+  module: fixgw.plugins.compute
+  functions:
+    - function: xpdr_special
+      inputs: ["XPDRCODE"]
+      output: XPDRSPECIAL
+      require_leader: false

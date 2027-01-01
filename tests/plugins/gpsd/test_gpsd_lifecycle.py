@@ -90,13 +90,13 @@ def test_a_3d_fix_reaches_the_database_and_shutdown_is_clean(plugin):
     p = make([(Response(3), FIX_3D)])
 
     p.start()
-    wait_until(lambda: any(w[0] == "GPS_ACCURACY_SPEED" for w in made["writes"]))
+    wait_until(lambda: any(w[0] == "GPS1ACCURACY_SPEED" for w in made["writes"]))
     p.shutdown()
 
     writes = made["writes"]
-    assert writes[:2] == [("GPS_SATS_VISIBLE", 7), ("GPS_FIX_TYPE", 3)]
-    assert ("LAT", 45.0) in writes and ("LONG", -93.0) in writes
-    assert ("TALT", 300.0 * gpsd_plugin.M_TO_FT, False) in writes
+    assert writes[:2] == [("GPS1SATS_VISIBLE", 7), ("GPS1FIX_TYPE", 3)]
+    assert ("GPS1LAT", 45.0) in writes and ("GPS1LONG", -93.0) in writes
+    assert ("GPS1TALT", 300.0 * gpsd_plugin.M_TO_FT, False) in writes
     assert gpsd_plugin.POLL_INTERVAL in made["sleeps"]
     assert p.thread.is_alive() is False
     assert p.get_status() == gpsd_plugin.OrderedDict()
@@ -108,7 +108,7 @@ def test_a_gpsd_warning_is_logged_backs_off_and_polls_on(plugin, caplog):
 
     with caplog.at_level(logging.WARNING, logger="fixgw.gpsd"):
         p.start()
-        wait_until(lambda: ("LAT", 1.0) in made["writes"])
+        wait_until(lambda: ("GPS1LAT", 1.0) in made["writes"])
         p.shutdown()
 
     assert "gpsd warning: no data" in [r.getMessage() for r in caplog.records]

@@ -1,0 +1,73 @@
+active
+ours
+2026-12-27T10:23:36Z submit: {
+ "id": "02292a03de80",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-27T10:23:36Z session 02292a03de80
+56a03c610730
+02292a03de80
+2026-12-27T10:25:18Z holding
+started
+{"APCAPS": ["DISC", "00000"], "HEAD": ["28.070186614990234", "00000"], "MAGVAR": ["-11.703133583068848", "00000"], "ALT": ["7986.5615234375", "00000"], "IAS": ["92.69200134277344", "00000"], "psi": 39.666419982910156, "psi_mag": 28.070186614990234}
+10:25:20Z     0.0 ok: the standing service flies ours | {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APMSG': 'No altitude datum yet', 'HEAD': ('28.070186614990234', '00000'), 'MAGVAR': ('-11.703133583068848', '00000'), 'psi': nan, 'psi_mag': nan, 'phi': nan, 'clutch': 'out'}
+10:25:20Z     0.1 ok: X-Plane answers RREF | {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APMSG': 'No altitude datum yet', 'HEAD': ('28.070186614990234', '00000'), 'MAGVAR': ('-11.703133583068848', '00000'), 'psi': 39.666419982910156, 'psi_mag': 28.070186614990234, 'phi': 1.90754234790802, 'clutch': 'out'}
+10:25:20Z     0.1 READY: release the bench hold, then touch /home/pyefis/bench-scratch/AER-9061/xp1/GO
+2026-12-27T10:25:19Z release: {
+ "id": "02292a03de80",
+ "phase": "holding",
+ "released": true
+}
+2026-12-27T10:25:19Z GO written
+2026-12-27T10:25:20Z state=flying phase=holding | 10:25:21Z     1.1 ok: APCAPS offers AP | {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APMSG': '', 'HEAD': ('28.070186614990234', '00000'), 'MAGVAR': ('-11.703133583068848', '00000'), 'psi': 39.666419982910156, 'psi_mag': 28.070186614990234, 'phi': 1.90754234790802, 'clutch': 'out'}
+2026-12-27T10:25:40Z state=flying phase=flying | 10:25:34Z    14.0 ok: leg 1: on the bug 29, wings level, 10 s | {'APENG': 'True', 'APLAT': 'HDG', 'APVERT': 'ALT', 'APMSG': "ALT mistrack: pitch command 17 deg from the FD law's", 'HEAD': ('29.519594192504883', '00000'), 'MAGVAR': ('-11.702836990356445', '00000'), 'psi': 41.11537170410156, 'psi_mag': 29.519100189208984, 'phi': -0.2433294802904129, 'clutch': 'in'}
+2026-12-27T10:26:01Z state=flying phase=flying | 10:25:49Z    29.1 SET: HEADBUG = 119
+2026-12-27T10:26:22Z state=flying phase=flying | 10:25:49Z    29.1 SET: HEADBUG = 119
+2026-12-27T10:26:43Z state=finished phase=flying | 10:25:49Z    29.1 SET: HEADBUG = 119
+2026-12-27T10:26:43Z final: {
+ "id": "02292a03de80",
+ "requester": "AVIONICS",
+ "issue": "AER-9061",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\2dafa1fc-attsrc2-standing-sr22.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1680.0,
+ "state": "finished",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49001",
+  "hold_s": 900.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": false,
+ "submitted": "2026-12-27T10:23:36+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261227T102422Z-attsrc2-standing-sr22",
+ "result": {
+  "profile": "attsrc2-standing-sr22",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-9061",
+  "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261227T102422Z-attsrc2-standing-sr22",
+  "controller": {
+   "kind": "external",
+   "data_out": "10.110.10.241:49001",
+   "hold_s": 900.0,
+   "data_out_slot": 42,
+   "data_rate_hz": 50
+  },
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [],
+  "outcome": "aborted",
+  "reason": "overspeed (205 KIAS, limit 205)",
+  "duration_s": 135.6
+ },
+ "blocked": null,
+ "started": "2026-12-27T10:24:22+00:00"
+}
+flythrough: fc0c68f4336c
+2026-12-27T10:26:48Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-9061/fgw/doc/evidence/aer-9061-attsrc2/xp1

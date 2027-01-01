@@ -1,0 +1,29 @@
+# AER-8363 (WIND2): a second, read-only fixgw on the Beelink. Only what the
+# wind triangle, its gate and the PFD need, read over RREF: the bench's
+# STANDING (AER-4970) datarefs, plus ALAT from g_side (the bench reads it
+# from DATA row 4, which reaches only the bench's own port). Nothing is sent
+# to the sim but the subscriptions: no recv rows, no send, no dataref writes,
+# no autopilot block.
+xplane:
+    load: XPLANE
+    module: fixgw.plugins.xplane
+    ipaddress: XPHOST
+    udp_in:  49034
+    udp_out: XPPORT
+    send_interval: 0.1
+    datarefs:
+        LAT:     sim/flightmodel/position/latitude
+        LONG:    sim/flightmodel/position/longitude
+        GS:      [sim/flightmodel/position/groundspeed, 1.943844]
+        IAS:     sim/flightmodel/position/indicated_airspeed
+        TAS:     [sim/flightmodel/position/true_airspeed, 1.943844]
+        VS:      sim/flightmodel/position/vh_ind_fpm
+        ALT:     sim/cockpit2/gauges/indicators/altitude_ft_pilot
+        PITCH:   sim/flightmodel/position/true_theta
+        ROLL:    sim/flightmodel/position/true_phi
+        HEAD:    sim/flightmodel/position/mag_psi
+        MAGVAR:  sim/flightmodel/position/magnetic_variation
+        TRACK:   sim/flightmodel/position/hpath
+        ROT:     sim/flightmodel/position/R
+        ALAT:    sim/flightmodel/forces/g_side
+    dataref_hz: 10

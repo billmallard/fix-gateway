@@ -1,0 +1,20 @@
+{"t": 0.4, "msg": "route", "fixes": ["UVAXE", "TEMKY"], "start_at": "TEMKY"}
+{"t": 0.7, "msg": "preferences edited for this session: {'_snd_use_ip_42': '1', '_snd_ip_str_42': '10.110.10.241', '_snd_pt_str_42': '49032'}"}
+{"t": 31.1, "msg": "X-Plane flying after 30 s"}
+{"t": 78.9, "msg": "up to speed", "unpause_s": 43.5, "speed_s": 4.2}
+{"t": 79.4, "msg": "web api stalls", "n": 1}
+{"t": 79.7, "msg": "upset guard armed", "max_bank_deg": 60.0, "max_pitch_up_deg": 30.0, "max_pitch_down_deg": 25.0, "max_kias": 205.0}
+{"t": 79.7, "msg": "handed over: X-Plane autopilot off, throttle hold off, servo guard off", "data_out": "10.110.10.241:49032", "slot": 42, "data_rate_hz": 50}
+{"t": 79.7, "msg": "holding paused for the external controller", "hold_s": 1500.0}
+{"t": 104.7, "msg": "released by the requester", "waited_s": 25.0}
+{"t": 105.3, "msg": "unpaused: the external controller is flying"}
+{"t": 135.7, "msg": "status", "ias": 136, "alt_ft": 3980, "hdg": 109, "trk": 101, "roll": -0.6, "vs_fpm": 715}
+{"t": 166.2, "msg": "status", "ias": 143, "alt_ft": 4340, "hdg": 109, "trk": 101, "roll": -0.7, "vs_fpm": 704}
+{"t": 196.7, "msg": "status", "ias": 145, "alt_ft": 4697, "hdg": 109, "trk": 101, "roll": -0.7, "vs_fpm": 701}
+{"t": 227.1, "msg": "status", "ias": 150, "alt_ft": 4947, "hdg": 109, "trk": 101, "roll": -0.7, "vs_fpm": -37}
+{"t": 257.6, "msg": "status", "ias": 143, "alt_ft": 4940, "hdg": 109, "trk": 101, "roll": -0.8, "vs_fpm": 2}
+{"t": 288.1, "msg": "status", "ias": 134, "alt_ft": 4940, "hdg": 109, "trk": 101, "roll": -0.7, "vs_fpm": 0}
+{"t": 318.5, "msg": "status", "ias": 130, "alt_ft": 4941, "hdg": 109, "trk": 101, "roll": -0.6, "vs_fpm": 1}
+{"t": 349.0, "msg": "status", "ias": 127, "alt_ft": 4941, "hdg": 109, "trk": 101, "roll": -0.6, "vs_fpm": 0}
+{"t": 360.7, "msg": "session end", "outcome": "cancelled", "reason": "cancelled by the requester"}
+{"t": 366.1, "msg": "preferences restored from snapshot"}

@@ -128,6 +128,7 @@ def test_fly_by_fix_turns_at_anticipation_sequences_at_bisector_fly_over_abeam(l
     delta = abs(refnav.wrap180(d_out - az_in))
     assert delta > 10.0
     lead = FLYBY_R_110 * math.tan(math.radians(delta / 2))
+    lead += refnav.roll_in_lead_nm(110.0, lead)      # ROLLIN1: turn start leads the arc
     lat, lon, _ = line.position(line.length_nm - lead - 0.01)
     o = nav.update(0.0, lat, lon, 3000.0, 110.0, az_in)
     assert o.wpt == "HANNU" and o.dtk_true == pytest.approx(az_in, abs=0.1)
@@ -269,6 +270,7 @@ def test_turn_start_lead_between_90_and_120_deg_is_r_tan_half_the_turn_at_the_fi
     lg = _turn_legs(turn_deg)
     nav = refnav.ReferenceNavigator(lg, MV, (lg[1].lat, lg[1].lon), 1, 110.0)
     lead = FLYBY_R_110 * math.tan(math.radians(turn_deg / 2.0))
+    lead += refnav.roll_in_lead_nm(110.0, lead)      # ROLLIN1: turn start leads the arc
     lat, lon, azi = _on_leg(lg, 1, lead + 0.003)
     assert nav.update(0.0, lat, lon, 3000.0, 110.0, azi).dtk_true == pytest.approx(0.0, abs=0.1)
     lat, lon, azi = _on_leg(lg, 1, lead - 0.003)

@@ -60,6 +60,7 @@ def test_value_write(plugin,database):
 
 
 def test_subscription(plugin,database):
+    """FIXGW-NET-001 | Subscription."""
     plugin.sock.sendall("@sALT\n".encode())
     res = plugin.sock.recv(1024).decode()
     assert res == "@sALT\n"
@@ -121,6 +122,7 @@ def test_unsubscribe(plugin,database):
     assert res == "ALT;3200.0;00000\n"
 
 def test_normal_write(plugin,database):
+    """FIXGW-NET-003 | Normal write."""
     plugin.sock.sendall("IAS;121.2;0000\n".encode())
     wait_until(lambda: database.read("IAS")[0] == 121.2)
     x = database.read("IAS")
@@ -157,7 +159,7 @@ def _set_client_flags(database, key):
 
 @pytest.mark.parametrize("sentence", ["IAS;122.4\n", "IAS;122.4;\n"])
 def test_short_sentence_writes_with_flags_cleared(plugin, database, sentence):
-    """Omitted flags are assumed 0, as the spec says. A sentence with no
+    """FIXGW-NET-003 | Omitted flags are assumed 0, as the spec says. A sentence with no
     flags used to raise an IndexError, logged at debug, and write nothing
     (fix-gateway #128)."""
     _set_client_flags(database, "IAS")
@@ -175,6 +177,7 @@ def test_short_sentence_writes_with_flags_cleared(plugin, database, sentence):
     ],
 )
 def test_partial_flags_default_the_rest_to_zero(plugin, database, flags, expected):
+    """FIXGW-NET-003 | Partial flags default the rest to zero."""
     _set_client_flags(database, "IAS")
     plugin.sock.sendall("IAS;122.5;{}\n".format(flags).encode())
     wait_until(lambda: database.read("IAS")[0] == 122.5)
@@ -211,6 +214,7 @@ def test_string_wire_format_has_no_prefix(plugin, database):
     assert res == "@rACID;&N123AB;00000\n"
 
 def test_read(plugin,database):
+    """FIXGW-NET-002 | Read."""
     database.write("IAS", 105.4)
     plugin.sock.sendall("@rIAS\n".encode())
     res = plugin.sock.recv(1024).decode()
@@ -260,6 +264,7 @@ def test_read(plugin,database):
 
 
 def test_read_errors(plugin,database):
+    """FIXGW-NET-002 | Read errors."""
     plugin.sock.sendall("@rJUNKID\n".encode())
     res = plugin.sock.recv(1024).decode()
     assert res == "@rJUNKID!001\n"
@@ -297,7 +302,7 @@ def test_write_errors(plugin,database):
 
 
 def test_value_write_with_subscription(plugin,database):
-    """A value write on a subscribed point gets no response"""
+    """FIXGW-NET-001 | A value write on a subscribed point gets no response"""
     plugin.sock.sendall("@sALT\n".encode())
     res = plugin.sock.recv(1024).decode()
     assert res == "@sALT\n"
@@ -389,6 +394,7 @@ def test_list(plugin,database):
     assert ",".join(db) == ",".join(rdb)
 
 def test_tol_subscription(plugin):
+    """FIXGW-NET-001 | FIXGW-DB-003 | Tol subscription."""
     start = time.time()
     plugin.sock.sendall("@sROLL\n".encode())
     res = plugin.sock.recv(1024).decode()
@@ -511,7 +517,7 @@ def test_flags(plugin):
     assert res == "@fALT;o;0\n"
 
 def test_subscribe_flags(plugin,database):
-    """Test that writing just the flags will trigger a subscription response"""
+    """FIXGW-NET-001 | Test that writing just the flags will trigger a subscription response"""
     plugin.sock.sendall("@sALT\n".encode())
     res = plugin.sock.recv(1024).decode()
     assert res == "@sALT\n"
@@ -551,13 +557,14 @@ def test_subscribe_flags(plugin,database):
 
 
 def test_unknown_command(plugin):
+    """FIXGW-NET-004 | Unknown command."""
     plugin.sock.sendall("@oALT\n".encode())
     res = plugin.sock.recv(1024).decode()
     assert res == "@oALT!004\n"
 
 
 def test_empty_and_bare_at_frames_keep_connection_alive(plugin, database):
-    """An empty line and a bare '@' used to raise IndexError in the
+    """FIXGW-NET-004 | An empty line and a bare '@' used to raise IndexError in the
     connection thread, leaving the client deaf (#67)."""
     database.write("IAS", 105.4)
     plugin.sock.sendall("\n\n@\n@rIAS\n".encode())
@@ -613,7 +620,7 @@ def test_read_non_tuple_fixid(plugin,database):
     assert a[1] == "20.5\n"
 
 def test_send_invalid_value_update(plugin, database, caplog):
-    """A frame that is neither ID;value nor ID;value;flags is logged and
+    """FIXGW-NET-004 | A frame that is neither ID;value nor ID;value;flags is logged and
     nothing is written. (`IAS;10` used to be the example here: it is now a
     valid write with its flags omitted, fix-gateway #128.)"""
     with caplog.at_level(logging.DEBUG):
@@ -624,6 +631,7 @@ def test_send_invalid_value_update(plugin, database, caplog):
         assert database.read("IAS")[0] == 0.0
 
 def test_send_invalid_value_update2(plugin, database, caplog):
+    """FIXGW-NET-004 | Send invalid value update2."""
     with caplog.at_level(logging.DEBUG):
         plugin.sock.sendall("IAS;10;10;10;10;10\n".encode())
         # The frame has been handled (and nothing written) once it is counted.
@@ -635,7 +643,7 @@ def test_send_invalid_value_update2(plugin, database, caplog):
 
 
 def test_subscriber_gets_old_flag_when_another_reader_sees_expiry_first(plugin, database):
-    """AER-4246: a key aging out reaches the subscriber even when some other
+    """FIXGW-NET-001 | FIXGW-DB-003 | AER-4246: a key aging out reaches the subscriber even when some other
     reader (FLIGHTPLAN reading LAT, say) touches it before update() runs"""
     database.get_raw_item("IAS").tol = 100
     plugin.sock.sendall("@sIAS\n".encode())
@@ -651,7 +659,7 @@ def test_subscriber_gets_old_flag_when_another_reader_sees_expiry_first(plugin, 
 
 
 def test_back_to_back_connections_not_refused(plugin, database, netfix_port):
-    """One-shot clients that connect, read and close in quick succession must
+    """FIXGW-NET-007 | One-shot clients that connect, read and close in quick succession must
     never be refused.  The listening socket used to be re-created after every
     accept(), so a connect that landed in the gap before the next bind() got
     ECONNREFUSED, and one still queued in the old socket's backlog when it
@@ -675,7 +683,7 @@ def test_back_to_back_connections_not_refused(plugin, database, netfix_port):
 
 
 def test_stop_releases_listening_socket(netfix_config, database, netfix_port, netfix_connect):
-    """stop() still ends the server thread on the accept timeout and closes
+    """FIXGW-NET-007 | stop() still ends the server thread on the accept timeout and closes
     the listening socket, so the port stops accepting."""
     nc, nc_meta = cfg.from_yaml(netfix_config, metadata=True)
     pl = fixgw.plugins.netfix.Plugin("netfix", nc, nc_meta)
@@ -692,7 +700,7 @@ def test_stop_releases_listening_socket(netfix_config, database, netfix_port, ne
 
 
 def test_client_that_never_reads_is_dropped(netfix_port, database, caplog):
-    """A client that subscribes and then never reads: its send queue stays
+    """FIXGW-NET-006 | A client that subscribes and then never reads: its send queue stays
     at send_queue_size, the writer is never held up, and the server drops
     the client with a warning and counts it in status (BRF35). Before, the
     queue was unbounded and grew at the bus rate until the client left."""

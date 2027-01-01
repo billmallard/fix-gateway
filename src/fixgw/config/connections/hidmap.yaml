@@ -1,0 +1,20 @@
+# A generic USB HID control (knob, button box, switch panel) read through
+# Linux hidraw, mapped to FIX keys by a YAML profile. No extra package is
+# needed. To run without sudo, install a udev rule like
+# extras/udev/70-hidmap.rules.example. Reconnects by itself when unplugged.
+# doc/plugins/hidmap.md describes the profile.
+hidmap:
+  load: HIDMAP
+  module: fixgw.plugins.hidmap
+  # The device's profile; "{CONFIG}" is the configuration directory. The
+  # shipped profile is the virtual test panel (tools/hidmap_virtual_panel.py).
+  profile: "{CONFIG}/hidmap/virtual_panel.yaml"
+  # Optional: only the unit with this serial number (overrides the profile's).
+  #serial: ""
+  # Seconds between searches for the device after unplug or at startup.
+  reconnect_interval: 2.0
+# A second device is a second entry with its own name and profile:
+#hidmap_switches:
+#  load: HIDMAP
+#  module: fixgw.plugins.hidmap
+#  profile: "{CONFIG}/hidmap/my_switch_panel.yaml"

@@ -213,7 +213,7 @@ the NEXRAD mosaic of every ``stratux`` plugin running with ``fisb: true`` (see
 The reply is one line: the command, the box exactly as it was sent, and a JSON
 object::
 
-  @xnexrad;37.0,-122.5,38.5,-120.0;{"box":[37.0,-122.5,38.5,-120.0],"now":"2026-11-30T16:05:00Z","fisb":{...},"sequence":412,"max_blocks":4000,"total":231,"truncated":false,"blocks":[...]}
+  @xnexrad;37.0,-122.5,38.5,-120.0;{"box":[37.0,-122.5,38.5,-120.0],"now":"2026-11-30T16:05:00Z","fisb":{...},"sequence":412,"max_blocks":4000,"total":231,"held":1712,"truncated":false,"blocks":[...]}
 
 ``box``
   The box as the gateway read it, ``[south, west, north, east]``.
@@ -237,6 +237,12 @@ object::
   The most blocks one reply carries: 4,000.
 ``total``
   How many current blocks overlap the box.
+``held``
+  How many current blocks the gateway holds, anywhere, in the box or not.
+  ``0`` means it has no radar picture at all: before the first image after
+  power-up (the CONUS image comes every 15 minutes, AIM table 7-1-3), or once
+  every block has gone old.  A display tells "no radar yet" from "no radar
+  in this box" by it, and need not guess (pyEfis WXD4b).
 ``truncated``
   ``true`` when ``total`` is more than ``max_blocks`` and some blocks were left
   out, ``false`` when ``blocks`` holds every one.  A display that gets
@@ -272,7 +278,8 @@ Each block is an object with these fields:
   radar coverage and no precipitation.
 
 Times are UTC, in ISO 8601 form.  A box with nothing in it gets
-``"total":0,"truncated":false,"blocks":[]``.
+``"total":0,"truncated":false,"blocks":[]``, with ``held`` still the
+count of every current block.
 
 Why a cap: the worst-case mosaic, every CONUS and regional position from 20N to
 55N, holds 48,090 blocks (``doc/evidence/aer-5937-nexrad-pi5/``), and a block is

@@ -1,0 +1,58 @@
+b0de1668b724b2027264fc5fc8e5b324aab98bab
+2026-12-28T16:28:14Z submit: {
+ "id": "6be66a2c43a2",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-28T16:28:14Z session 6be66a2c43a2
+6be66a2c43a2
+2026-12-28T16:29:17Z holding
+lock holder started
+2026-12-28T16:29:19Z bench lock held
+gateway pid 3382613, tree b0de1668b724b2027264fc5fc8e5b324aab98bab
+3:  FixPort: 3491
+glass: Xvfb 3382624, pyEfis on :28, pyEfis a6983824edd578679d6699959e1059900553bc44
+started
+{"apcaps": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "sim": {"alt": 12473.484375, "ias": 90.92729949951172, "pitch": -11.838669776916504}}
+2026-12-28T16:29:35Z release: {
+ "id": "6be66a2c43a2",
+ "phase": "holding",
+ "released": true
+}
+2026-12-28T16:29:36Z GO written
+2026-12-28T16:29:37Z state=flying phase=flying | 2026-12-28T16:29:36Z press LVL
+2026-12-28T16:29:54Z state=flying phase=flying | 2026-12-28T16:29:52Z press ALT
+2026-12-28T16:30:10Z state=flying phase=flying | 2026-12-28T16:30:06Z recording stopped 0
+2026-12-28T16:30:11Z flight done: ending the session
+2026-12-28T16:30:11Z cancel: {
+ "id": "6be66a2c43a2",
+ "state": "flying"
+}
+2026-12-28T16:30:11Z final: {
+ "id": "6be66a2c43a2",
+ "requester": "AVIONICS",
+ "issue": "AER-9260",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\2e40947c-vslim1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1380.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49032",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-28T16:28:14+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261228T162819Z-vslim1",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-28T16:28:19+00:00"
+}
+glass: stopped; display :28 gone
+gateway stopped
+flythrough:
+2026-12-28T16:30:23Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-9260/fgw/doc/evidence/vslim1/s1

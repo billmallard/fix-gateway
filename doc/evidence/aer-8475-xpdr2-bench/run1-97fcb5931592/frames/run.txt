@@ -1,0 +1,7 @@
+rail	rail_nav.json
+screen	out/r1_entering.ppm	r1_entering.json	FIXGW	NAV	0
+screen	out/r2_sent.ppm	r2_sent.json	FIXGW	NAV	0
+screen	out/r3_emerg.ppm	r3_emerg.json	FIXGW	NAV	0
+screen	out/r4_stby.ppm	r4_stby.json	FIXGW	NAV	0
+screen	out/r5_ident.ppm	r5_ident.json	FIXGW	NAV	0
+screen	out/r6_fail.ppm	r6_fail.json	FIXGW	NAV	0

@@ -135,5 +135,5 @@ def test_xplane_written_keys_cover_the_nav_radios_and_the_rows(loaded):
     keys = xp.written_keys()
     for n in (1, 2):
         assert {f"NAV{n}FREQ", f"NAV{n}STDFREQ", f"NAV{n}ID", f"NAV{n}CDI"} <= keys
-    assert "TALT" in keys
+    assert "GPS1TALT" in keys
     assert not any(k.startswith("NAV") and k.endswith("CRS") for k in keys)

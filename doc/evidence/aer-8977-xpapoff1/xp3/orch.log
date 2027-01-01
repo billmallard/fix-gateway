@@ -1,0 +1,59 @@
+active
+ours
+2026-12-26T10:28:08Z submit: {
+ "id": "2c3934d272e6",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-26T10:28:08Z session 2c3934d272e6
+d4303e4f84f0
+2c3934d272e6
+2026-12-26T10:35:34Z holding
+started
+{"APCAPS": "DISC", "ILCAPS": "", "ALT": "7986.90380859375", "HEAD": "28.044979095458984", "IAS": "92.44171905517578", "xp": [false, false]}
+10:36:02Z    25.8 ok: the standing service flies ours | {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APMSG': '', 'xp': (False, False), 'override': 0.0, 'clutch': 'out'}
+10:36:02Z    25.8 ok: X-Plane answers RREF | {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APMSG': '', 'xp': (False, False), 'override': 0.0, 'clutch': 'out'}
+10:36:02Z    25.8 READY: release the bench hold, then touch /home/pyefis/bench-scratch/AER-8977/xp3/GO
+2026-12-26T10:36:07Z release: {
+ "id": "2c3934d272e6",
+ "phase": "holding",
+ "released": true
+}
+2026-12-26T10:36:07Z GO written
+2026-12-26T10:36:07Z state=flying phase=flying | 10:36:09Z    32.8 ok: override_joystick reads 0 at GO | {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APMSG': '', 'xp': (False, False), 'override': 0.0, 'clutch': 'out'}
+2026-12-26T10:36:28Z state=flying phase=flying | 10:36:09Z    32.8 ok: override_joystick reads 0 at GO | {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APMSG': '', 'xp': (False, False), 'override': 0.0, 'clutch': 'out'}
+2026-12-26T10:36:49Z state=flying phase=flying | 10:36:48Z    71.9 XPLANE: bug walked +40 to 68.1
+2026-12-26T10:37:10Z state=flying phase=flying | 10:37:03Z    87.1 ok: override_joystick reads 0 | {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APMSG': '', 'xp': (True, True), 'override': 0.0, 'clutch': 'out'}
+2026-12-26T10:37:30Z state=flying phase=flying | 10:37:26Z   110.3 HEAD: HEADBUG = 99
+2026-12-26T10:37:51Z state=flying phase=flying | 10:37:52Z   136.6 STEP sim-side FD while ours flies: off again, said FAILED {'s': 0.0, 'apmsg': "X-Plane's own FD came on: turned off", 'apeng': 'True'}
+2026-12-26T10:38:12Z state=flying phase=flying | 10:38:05Z   149.4 summary: {"steps": [{"name": "X-Plane's own autopilot and FD on, ours off", "ok": true, "t": 60.8, "hdg_mode": 1.0, "clutch": "out"}, {"name": "override probe logged", "ok": true, "t": 102.1, "o1_max_phi": 28.44, "o0_max_phi": 2.43}, {"name": "engaging ours puts X-Plane's servos and FD off", "ok": true, "t": 104.9, "before": [true, true], "after": [false, false], "s": 0.0, "apmsg": ""}, {"name": "HDG on ours", "ok": true, "t": 105.1}, {"name": "ALT on ours", "ok": true, "t": 105.3}, {"name": "X-Plane's stay off through a heading change", "ok": true, "t": 129.6, "samples": 97, "on": [], "head": 94.04084777832031, "bug": 99, "aplat": "HDG"}, {"name": "sim-side FD while ours flies: off again, said", "ok": false, "t": 136.6, "s": 0.0, "apmsg": "X-Plane's own FD came on: turned off", "apeng": "True"}, {"name": "sim-side AP while ours flies: off again, said", "ok": false, "t": 143.6, "s": 0.0, "apmsg": "X-Plane's own AP and FD came on: turned off", "apeng": "True"}, {"name": "ours disconnected, clutch out", "ok": true, "t": 149.4, "src": "PILOT"}], "override_at_go": 0.0, "xp_final": [false, false]}
+2026-12-26T10:38:12Z driver done: ending the session
+2026-12-26T10:38:12Z cancel: {
+ "id": "2c3934d272e6",
+ "state": "flying"
+}
+2026-12-26T10:38:12Z final: {
+ "id": "2c3934d272e6",
+ "requester": "AVIONICS",
+ "issue": "AER-8977",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\be17ad9d-xpapoff1-standing-sr22.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1680.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49001",
+  "hold_s": 900.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "submitted": "2026-12-26T10:28:08+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261226T103436Z-xpapoff1-standing-sr22",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-26T10:34:36+00:00"
+}
+flythrough:
+2026-12-26T10:38:18Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8977/fgw/doc/evidence/aer-8977-xpapoff1/xp3
