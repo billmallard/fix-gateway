@@ -2336,7 +2336,9 @@ Named here, designed in their own items, and not in `APCAPS` until then:
   for LPV and LNAV/VNAV, back course (`BC`). They need the capture laws for a localizer's angular
   deviation, glidepath capture from below, the mode compatibility rules of AC 25.1329-1C para 31,
   and the approach phases the flight plan engine already annunciates. `VOR` NAV (4.5) comes with
-  them.
+  them. **Designed in `doc/coupled_approaches.md`** (APRILS1, AER-9629, fix-gateway#900): the
+  localizer and glideslope laws, the switch from GPS, the reversions, the hazard rows APR-1 to
+  APR-8 and the build items APRLOC1 onward. Not built.
 - **`VNAV`**, from the engine's vertical profile.
 - **The unprobed speed and wind cases:** `GUIDED_CHANGE_SPEED`; the SR22 at other speeds than 110
   KIAS (AFC8b flew one); a second AUTOTUNE; wind (AFC8b's Clear preset gave 2.9 kt), including a
