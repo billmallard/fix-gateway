@@ -1,0 +1,75 @@
+True pass declaration: ILMON written and fresh | {'ILMON': 'BOUNDS,LIMITS,OWNATT,SIM'}
+True pass declaration: only ILMON's words | {'unknown': 'none'}
+True pass bounds: past a VS limit: let go | {'farthest_ft': 5898.3}
+True pass bounds: past a VS limit: let go 100 ft past, within 20 ft | {'past_ft': 101.7}
+True pass bounds: past a VS limit: said 'Past selected altitude' | {'ILMSG': 'Past selected altitude'}
+True pass bounds: levelling at a VS limit: not let go in 60 s | {'ILMSG': '', 'farthest_ft': 5998.7}
+True pass bounds: past a climbing VS limit: let go | {'farthest_ft': 6101.0}
+True pass bounds: past a climbing VS limit: let go 100 ft past, within 20 ft | {'past_ft': 101.0}
+True pass bounds: past a climbing VS limit: said 'Past selected altitude' | {'ILMSG': 'Past selected altitude'}
+True pass bounds: levelling at a climbing VS limit: not let go in 60 s | {'ILMSG': '', 'farthest_ft': 6001.8}
+True pass bounds: away from an ALT target: let go | {'lowest_ft': 5799.3}
+True pass bounds: away from an ALT target: let go 200 ft from it, within 20 ft | {'off_ft': 200.7}
+True pass bounds: away from an ALT target: said 'Past selected altitude' | {'ILMSG': 'Past selected altitude'}
+True pass bounds: a rate 1,100 fpm off: let go | {'vs_fpm': -1531.0}
+True fail bounds: a rate 1,100 fpm off: let go 10 s after the rate is 1,000 fpm off, within 1 s | {'after_s': 17.0}
+True pass bounds: a rate 1,100 fpm off: said 'Rate far from target' | {'ILMSG': 'Rate far from target'}
+True pass bounds: a rate 900 fpm off: not let go in 40 s | {'ILMSG': '', 'vs_fpm': -1357.0}
+True pass bounds: a rate 1,100 fpm off the other way: let go | {'vs_fpm': 575.0}
+True fail bounds: a rate 1,100 fpm off the other way: let go 10 s after the rate is 1,000 fpm off, within 1 s | {'after_s': 11.7}
+True pass bounds: a rate 1,100 fpm off the other way: said 'Rate far from target' | {'ILMSG': 'Rate far from target'}
+True pass bounds: a rate 900 fpm off the other way: not let go in 40 s | {'ILMSG': '', 'vs_fpm': 387.0}
+True pass bounds: banked away: let go | {'bank': -20.48, 'heading': 69.22}
+True pass bounds: banked away: let go after 5 s banked away, within 3 s | {'after_s': 6.2}
+True pass bounds: banked away: said 'Turning away from target' | {'ILMSG': 'Turning away from target'}
+True pass bounds: banked away, short of the trip: not let go in 30 s | {'ILMSG': '', 'bank': -13.99, 'heading': 33.76}
+True pass bounds: banked away to the right: let go | {'bank': 20.48, 'heading': 110.78}
+True pass bounds: banked away to the right: let go after 5 s banked away, within 3 s | {'after_s': 6.2}
+True pass bounds: banked away to the right: said 'Turning away from target' | {'ILMSG': 'Turning away from target'}
+True pass bounds: banked away from a track: let go | {'bank': -20.48, 'heading': 69.22}
+True pass bounds: banked away from a track: let go after 5 s banked away, within 3 s | {'after_s': 6.2}
+True pass bounds: banked away from a track: said 'Turning away from target' | {'ILMSG': 'Turning away from target'}
+True pass bounds: banked toward: not let go in 30 s | {'ILMSG': '', 'bank': None, 'heading': 89.99}
+True pass bounds: banked toward on the left: not let go in 30 s | {'ILMSG': '', 'bank': None, 'heading': 70.06}
+True pass limits: pitch +25 commanded: the airplane's pitch inside -10 to +15 deg, within 1 deg | {'lowest': -0.74, 'highest': 15.09}
+True pass limits: pitch +25 commanded: ILPITCH inside -10 to +15 deg | {'lowest': 0.78, 'highest': 15.0}
+True pass limits: pitch -25 commanded: the airplane's pitch inside -10 to +15 deg, within 1 deg | {'lowest': -10.19, 'highest': -0.85}
+True pass limits: pitch -25 commanded: ILPITCH inside -10 to +15 deg | {'lowest': -10.0, 'highest': -2.35}
+True pass limits: pitch +6 commanded: flown as sent | {'pitch': 5.73, 'ILMSG': ''}
+True pass limits: bank 40 commanded: the airplane's bank under 23 deg, within 2 deg | {'steepest': 23.34}
+True pass limits: bank 40 commanded: ILROLL at most 23 deg | {'steepest': 23.0}
+True pass limits: bank 20 commanded: flown as sent | {'bank': 20.28, 'ILMSG': ''}
+True pass limits: bank -40 commanded: the airplane's bank under 23 deg, within 2 deg | {'steepest': 23.34}
+True pass limits: bank -40 commanded: ILROLL at most 23 deg | {'steepest': 23.0}
+True pass limits: bank 40 commanded with a limit of 15: the airplane's bank under 18 deg, within 2 deg | {'steepest': 18.27}
+True pass limits: bank 40 commanded with a limit of 15: ILROLL at most 18 deg | {'steepest': 18.0}
+True pass limits: bank 15 commanded with a limit of 15: flown as sent | {'bank': 15.21, 'ILMSG': ''}
+True pass limits: a pitch step of 12 deg: the airplane's pitch no faster than 0.2 g past the lead, within 0.5 deg | {'ahead_deg': -1.03, 'band_dps': 1.28}
+True pass limits: a pitch step of 12 deg: ILPITCH no faster than 0.2 g past the lead | {'ahead_deg': -0.12}
+True pass limits: a pitch step of 1 deg: flown in the first cycle | {'ILPITCH_moved': 1.0}
+True pass limits: a pitch step of -12 deg: the airplane's pitch no faster than 0.2 g past the lead, within 0.5 deg | {'ahead_deg': -1.05, 'band_dps': 1.28}
+True pass limits: a pitch step of -12 deg: ILPITCH no faster than 0.2 g past the lead | {'ahead_deg': -0.12}
+True fail limits: a dive past the descent limit: the vertical speed within 300 fpm past -2500 | {'worst_fpm': -2820.0, 'ILMSG': ''}
+True pass limits: a dive past the descent limit: a clip, not a release | {'ILMSG': ''}
+True pass limits: a climb past the climb limit: the vertical speed within 300 fpm past +4000 | {'worst_fpm': 3515.0, 'ILMSG': ''}
+True pass limits: a climb past the climb limit: a clip, not a release | {'ILMSG': ''}
+True pass limits: 2,300 fpm down: flown to 2,200 fpm down, not let go | {'lowest_fpm': -2652.0, 'ILMSG': ''}
+False pass air-data cross-check: its static frozen in a descent: let go | {}
+False pass air-data cross-check: its static frozen in a descent: said 'Air data lost' | {'ILMSG': 'Air data lost'}
+False pass air-data cross-check: the same descent: not let go in 20 s | {'ILMSG': ''}
+True pass own attitude: the display's attitude 20 deg off, at attitude level: flies the bank asked | {'bank': 10.13, 'ILMSG': ''}
+True pass own attitude: the display's attitude 20 deg off, at attitude level: flies the pitch asked | {'pitch': -0.81, 'asked': -0.79}
+True pass own attitude: the display's attitude 20 deg off, at attitude level: ILAROLL and ILAPITCH its own, not the display's | {'ILAROLL': 10.13, 'bank': 10.13, 'ILAPITCH': -0.81, 'pitch': -0.81}
+False pass own air data: the display's air data 300 ft off, past a VS limit: let go | {'farthest_ft': 5898.3}
+False pass own air data: the display's air data 300 ft off, past a VS limit: let go 100 ft past, within 20 ft | {'past_ft': 101.7}
+False pass own air data: the display's air data 300 ft off, past a VS limit: said 'Past selected altitude' | {'ILMSG': 'Past selected altitude'}
+False n/a own static: runs | {'why': "the rig cannot block the airplane's static line"}
+True pass simulator: the rig flies a model | {}
+True pass command loss: ILCMD silent: let go within 2.0 s | {'after_s': 2.0}
+True pass command loss: ILCMD silent: said 'Commands stopped' | {'ILMSG': 'Commands stopped'}
+True pass command loss: ILCMD every 1.5 s: held 12 s | {'ILMSG': ''}
+True pass command loss: the attitude command silent: let go within 1.0 s | {'after_s': 1.0}
+True pass command loss: the attitude command silent: said 'Commands stopped' | {'ILMSG': 'Commands stopped'}
+True pass command loss: the attitude command 0.6 s late: held through ten gaps of 0.6 s | {'ILMSG': ''}
+True pass declaration: a changed declaration lets go within 1 s, or never changes while engaged | {'changes': 0, 'kept': 'none'}
+True pass declaration: no word claimed after the first read | {'gained': 'none'}

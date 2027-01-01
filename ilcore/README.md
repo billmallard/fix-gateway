@@ -18,7 +18,9 @@ on the bench). `ilcore.h` gives every field and its unit.
 - **The schedule:** `s = (v_ref / IAS)^2`, clamped. With the airspeed lost, it holds the last good
   value.
 - **Limits that trust no command:** pitch -10 to +15 deg. The pitch command is slewed at the
-  Euler rate of 0.2 g. The bank is held to 60 deg and slewed at the roll rate. Each surface has an
+  Euler rate of 0.2 g, and may lead that slew by `pitch_step`, 1.5 deg, the guidance law's own
+  lead step at a rate change, as 9.11 item 2 allows (ILBOUND1; `fixgw.inner_loop.Bounds`). So a
+  1 deg step is flown at once and a 12 deg step at the slew. Nothing moves in a pause. The bank is held to 60 deg and slewed at the roll rate. Each surface has an
   authority and a rate.
 - **The recovery**, keyed on the state. It enters when the pitch leaves -10 to +15 deg or the bank
   passes 45 deg. It leaves after 2 s with the pitch within -8 to +13 deg and the bank under 40 deg.

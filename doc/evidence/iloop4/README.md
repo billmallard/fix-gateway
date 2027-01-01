@@ -3,8 +3,8 @@
 Backlog item ILOOP4 (fix-gateway#760, board AER-9634). The definition of done asks for one X-Plane
 session against ArduPlane: section 11's three turns (steady bank within 0.7 deg, no overshoot),
 ROLLIN1's bank-trace tests, and a NAV fly-by turn, then Bill flies it. This directory holds the
-kit for that session. **It has not flown.** Since ILMON1 the guidance computer refuses AP on the box
-(below), so the core side cannot be engaged until the box declares what the contract asks.
+kit for that session. **It has not flown yet.** Until ILBOUND1 the guidance computer refused AP
+on the box (below), so the core side could not be engaged; since ILBOUND1 it can.
 
 ## The kit
 
@@ -45,9 +45,9 @@ Side B alone (`--sides B --no-service`), against `standin_xp.py` in the agent sa
   first turn's steady bank reads `n/a`: its command never sat at its most for 5 s. This shows the
   kit runs end to end. It is no evidence about X-Plane's SR22.
 
-So the session waits on ILBOUND1, and on a ruling on `OWNATT` for a simulator's box: it reads
-X-Plane's attitude on its own socket, not the bus's, which S&C 11 on #731 calls independence in
-name only on the bench.
+So the session waited on ILBOUND1, and on a ruling on `OWNATT` for a simulator's box. Bill ruled
+on 2027-01-01 (AER-9634): ILBOUND1 first, with `OWNATT` declared on the bench. Since ILBOUND1 the
+box declares `BOUNDS,LIMITS,OWNATT,SIM`, and no patch is needed.
 
 ## Run it, once the box is accepted
 

@@ -39,29 +39,51 @@ class ShippedBox(CoreFlown):
     PLANTED = None
 
 
+class SimOnlyBox(CoreFlown):
+    """The box as it declared itself before ILBOUND1."""
+
+    PLANTED = ("SIM",)
+
+
 @pytest.fixture
 def shipped(database):
-    f = Flight(database, standin=ShippedBox, tas=160.0, alt=7000.0)
-    yield f
-    f.gc.close()
-    f.il.close()
+    made = []
+
+    def make(standin=ShippedBox):
+        f = Flight(database, standin=standin, tas=160.0, alt=7000.0)
+        made.append(f)
+        return f
+    yield make
+    for f in made:
+        f.gc.close()
+        f.il.close()
 
 
-def test_it_declares_only_that_it_is_a_simulator(shipped):
-    """ILMON1 (section 9.13): the core holds item 2's pitch, bank and load
-    limits but not the vertical-speed limit, and not item 1's bounds, so it
-    declares neither BOUNDS nor LIMITS; its sensors are X-Plane's."""
-    f = shipped
+def test_it_declares_its_bounds_limits_and_own_attitude(shipped):
+    """ILMON1 (section 9.13), as ILBOUND1 makes them true: every command goes
+    through 9.11's items 1 and 2 on the box's own sensors, and its attitude is
+    its own read of X-Plane, not the bus's (Bill, 2027-01-01). Not OWNADC:
+    its air data is X-Plane's."""
+    f = shipped()
     f.step(0.5)
-    assert f.r("ILMON") == "SIM"
+    assert f.r("ILMON") == "BOUNDS,LIMITS,OWNATT,SIM"
 
 
-def test_the_shipped_box_is_refused(shipped):
-    """Bill, 2026-12-28 (AER-9300): an attitude-level provider with no bounds
-    is refused outside a simulator's provider, and the box sets no
-    ``SIMULATOR``. It flies attitude level again once its core holds 9.11's
-    items (ILBOUND1, VSLIM1) and it declares them."""
-    f = shipped
+def test_the_shipped_box_engages_at_the_soft_ifr_tier(shipped):
+    """The guidance computer's default tier, with no planted words: AP
+    engages the box at attitude level."""
+    f = shipped()
+    assert f.gc.tier == "soft_ifr"
+    f.press("AP")
+    f.step(2.0)
+    assert f.r("APENG") is True and f.r("ILENG") is True
+    assert f.il.box.engaged is True
+
+
+def test_a_box_that_declares_only_sim_is_still_refused(shipped):
+    """Bill, 2026-12-28 (AER-9300): no bounds, no engage, whatever the tier
+    says: the refusal the box met before ILBOUND1 still stands."""
+    f = shipped(SimOnlyBox)
     f.press("AP")
     f.step(2.0)
     assert f.r("APENG") is False

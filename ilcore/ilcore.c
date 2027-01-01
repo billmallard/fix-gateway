@@ -76,6 +76,7 @@ void ilc_default_params(ilc_params *p)
     p->rc_window_s = 5.0f;
     p->rc_lag_s = 1.5f;
     p->rc_fraction = 0.5f;
+    p->pitch_step = 1.5f;
 }
 
 void ilc_reset(ilc_state *s)
@@ -201,7 +202,8 @@ static void engage(ilc_state *s, const ilc_inputs *in, const ilc_params *p)
     s->elev_at_limit_s = 0.0f;
     rc_clear(s);
     /* Each step starts where the airplane is (section 5). */
-    s->theta_c = in->theta;
+    s->theta_c = s->track_p = in->theta;
+    s->lead_ok = 1;
     s->phi_c = in->phi;
     s->de = clampf(in->de_now, -p->de_max, p->de_max);
     s->da = clampf(in->da_now, -p->da_max, p->da_max);
@@ -222,7 +224,8 @@ static void recovery_state(ilc_state *s, const ilc_inputs *in, const ilc_params 
         if (outside) {
             s->recovery = 1;
             s->rec_ok_s = 0.0f;
-            s->theta_c = in->theta;     /* it starts at the current pitch */
+            s->theta_c = s->track_p = in->theta;    /* it starts at the current pitch */
+            s->lead_ok = 0;
         }
         return;
     }
@@ -239,7 +242,7 @@ static unsigned shape_pitch(ilc_state *s, const ilc_inputs *in, const ilc_params
 {
     unsigned flags = 0u;
     float v = s->tas_good * KT_FTS;
-    float up, down, target, step;
+    float up, down, target, step, lead;
     float rate = (v > 1.0f ? G_FTS2 / v : 0.0f) / DEG;     /* deg/s per g */
     if (s->recovery) {
         up = absf(in->phi) > p->rec_unload_bank ? 0.0f : p->dn_rec_up * rate;
@@ -250,8 +253,22 @@ static unsigned shape_pitch(ilc_state *s, const ilc_inputs *in, const ilc_params
     target = clampf(in->pitch_cmd, p->pitch_min, p->pitch_max);
     if (target != in->pitch_cmd)
         flags |= ILC_F_PITCH_CLIP;
-    step = clampf(target - s->theta_c, -down * dt, up * dt);
-    s->theta_c += step;
+    /* The slew tracks the command at the band's rate; the command may lead
+     * it by pitch_step, the law's own lead, as 9.11 item 2 allows
+     * (fixgw.inner_loop.Bounds): a 1 deg step at a rate change is flown at
+     * once, a larger change at the band's rate. No lead in the recovery,
+     * whose rates are the load factor itself, nor after it or the AOA limit
+     * until the command has caught up, so leaving either is smooth. A pause
+     * (dt 0) moves nothing, the lead included. */
+    if (dt <= 0.0f)
+        return flags;
+    step = clampf(target - s->track_p, -down * dt, up * dt);
+    s->track_p += step;
+    lead = (s->lead_ok && !s->recovery) ? p->pitch_step : 0.0f;
+    s->theta_c = clampf(target, s->track_p - (down > 0.0f ? lead : 0.0f),
+                        s->track_p + (up > 0.0f ? lead : 0.0f));
+    if (absf(target - s->theta_c) <= 0.05f)
+        s->lead_ok = 1;
     if (absf(target - s->theta_c) > 0.05f)
         flags |= ILC_F_PITCH_SLEW;
     return flags;
@@ -267,6 +284,9 @@ static unsigned aoa_limit(ilc_state *s, const ilc_inputs *in, const ilc_params *
     most = in->theta + (p->aoa_max - in->aoa) * p->aoa_deg_per_unit;
     if (s->theta_c > most) {
         s->theta_c = most;              /* back-calculated: leaving it is smooth */
+        if (s->track_p > most)
+            s->track_p = most;
+        s->lead_ok = 0;
         return ILC_F_AOA_LIMIT;
     }
     return 0u;

@@ -1497,12 +1497,13 @@ gateway-hosted ones they are written once, in `fixgw.inner_loop.Bounds`, which
 for each bound and limit in `tests/test_inner_loop_bounds.py`, end to end in
 `tests/plugins/guidance/test_bounds.py`). They protect against a wrong law, not a wrong target: a
 guidance computer that sends a wrong limit defeats them, as it did at target level. Each applies
-only on an axis the provider flies at attitude level. **Our core's box (ILOOP2, `fixgw.ilbox`) does not run them yet**: its
-C core holds item 2's pitch and load-factor limits and its own air-data check, and clamps the bank
-at a fixed 60 deg, not at the target's limit plus 3 deg (ILMON2 measured 40 deg flown on a 20 deg
-limit). Item 1's altitude, rate and lateral bounds are owed to it (BACKLOG ILBOUND1), and so are
-item 2's per-target bank clip (ILBOUND1) and its vertical-speed limit (VSLIM1); before ILOOP6 they
-belong in the core itself.
+only on an axis the provider flies at attitude level. **Our core's box (ILOOP2, `fixgw.ilbox`)
+runs them since ILBOUND1** (AER-9634): every command goes through the same `Bounds` on the box's
+own read of X-Plane, before the C core's own limits, so item 2's per-target bank clip and
+vertical-speed limit hold, and the core keeps its fixed 60 deg clamp behind them. The core's pitch
+slew gained item 2's lead step (`pitch_step`, 1.5 deg; not in a recovery, nor after one or the
+AOA limit until caught up). Before ILOOP6 the bounds move into the core itself. What the
+conformance suite still measures short: see 9.13's table.
 
 1. **Bounds, from the targets the provider is still sent** (3.6.3). All numbers are proposals for
    D5, and each trip lets go of both axes, which the guidance computer shows as an `AUTO`
@@ -2056,7 +2057,7 @@ it brings, comma-separated, from this vocabulary (`fixgw.inner_loop.MON`):
 | X-Plane's (`xplane_inner`) | `BOUNDS,LIMITS,INERTIALV,SIM` | its attitude, altimeter and VSI are the same program's as the `xplane` plugin's `ROLL`, `ALT` and `VS` |
 | The stand-ins at attitude level | `BOUNDS,LIMITS,OWNATT,INERTIALV,SIM` | a model: its own attitude is its state plus a planted error, apart from the sensors a test writes; the air-data check's reference is the model's own rate |
 | The stand-ins at target level | `SIM` | 9.11's items are attitude-level requirements |
-| Our core's box (`ilbox`, bench) | `SIM` | the C core holds item 2's pitch and load-factor limits and a fixed 60 deg bank clamp, but not item 2's per-target bank clip (ILBOUND1) or its vertical-speed limit (VSLIM1), and not item 1 (ILBOUND1); its sensors are X-Plane's |
+| Our core's box (`ilbox`, bench) | `BOUNDS,LIMITS,OWNATT,SIM` | since ILBOUND1: items 1 and 2 through `Bounds` on its own read of X-Plane. `OWNATT`: its attitude is its own socket's, never the bus's `ROLL` and `PITCH` (Bill, 2027-01-01, on AER-9634); on the bench both are one simulator's, so independent only in name (S&C 11 on #731) until ILOOP6's own IMU. Its air data is X-Plane's: no `OWNADC` |
 | ArduPlane (the MAVLink role) | `OWNATT,OWNADC`, each dropped where the plugin writes the display's keys: both with `ahrs` (`ROLL`, `PITCH`, `ALT`, `VS`), `OWNADC` with `airspeed` (`IAS`) or `pressure` (`AIRPRESS`) | it flies targets, so 9.11's items do not apply; nothing in it checks the barometer against its EKF's rate; where its barometer's port is open is the installation's |
 
 **The tiers.** The tier is a property of the installation, set once in the guidance plugin's
@@ -2124,12 +2125,11 @@ means, and carries no "inner loop", "lane", "tier" or "bounds".
   do not fly them (`xplane_inner`, `ilbox`), so flying such an axis at target level would engage a
   provider that is not flying. The whole `AP` or `LVL` is refused instead.
 - **What it costs.** No shipped aircraft configuration: `xplane_inner` is a simulator's, and
-  ArduPlane flies targets (with `ahrs` on, 7.2 already refuses it). **Our core's box (`ilbox`) can
-  no longer fly attitude level on the bench**: it runs over netfix with no `SIMULATOR` and declares
-  only `SIM`. It flies again once its core holds 9.11's item 1 (ILBOUND1) and the vertical-speed
-  limit (VSLIM1) and it declares them, which it owes before ILOOP6 anyway. Its tests fly the core
-  through the guidance computer with a declaration planted on the test fixture
-  (`tests/core_flown.py` `PLANTED`), and `test_the_shipped_box_is_refused` holds the box as built.
+  ArduPlane flies targets (with `ahrs` on, 7.2 already refuses it). **Our core's box (`ilbox`)
+  could not fly attitude level on the bench from ILMON1 until ILBOUND1** (2027-01-01): it runs over
+  netfix with no `SIMULATOR` and declared only `SIM`. It now declares `BOUNDS`, `LIMITS` and
+  `OWNATT` and engages at the soft IFR tier (`test_the_shipped_box_engages_at_the_soft_ifr_tier`);
+  a box declaring only `SIM` is still refused (`test_a_box_that_declares_only_sim_is_still_refused`).
 - On `dev` an undeclared attitude-level provider engaged with nothing said
   (`test_an_undeclared_provider_at_attitude_level_is_refused` fails there).
 
@@ -2226,7 +2226,7 @@ the project is `doc/inner_loop_conformance.md`; the reports are in `doc/evidence
 |---|---|---|---|
 | X-Plane's (`xplane_inner`) | `BOUNDS,LIMITS,INERTIALV,SIM` | pass | own attitude and air data pass on the rig, which fails only the display's copy |
 | The stand-ins, attitude / target level | `BOUNDS,LIMITS,OWNATT,INERTIALV,SIM` / `SIM` | pass | |
-| Our core's box (`ilbox`), behind its netfix parent | `SIM` | pass | bounds fail (no release: ILBOUND1); limits fail on the vertical speed (-2,913 fpm: VSLIM1) and the bank (40 deg flown on a 20 deg limit: the core's fixed 60 deg clamp, ILBOUND1), the pitch limits hold; air-data check passes |
+| Our core's box (`ilbox`), behind its netfix parent | `BOUNDS,LIMITS,OWNATT,SIM` (ILBOUND1) | **fail, on three timings** | Passes every other bound and limit, the bank row (40 deg commanded on a 20 deg limit: under 23) and own attitude. Misses: the rate bound lets go 17.0 s and 11.7 s after the rate is 1,000 fpm off, against 10 +/- 1, and a dive reaches -2,820 fpm against -2,800. The suite's pitch law chases the lagged bus VS and the pitch follows at item 2's 0.2 g slew, so the true VS swings past the law's rate (-2,092 on -1,600) and back inside the band, and the rate bound resets or pauses as written. For Safety and Compliance to rule: the rule, the check, or the box (`test_gap_the_boxs_rate_timing_and_dive`) |
 | ArduPlane (the MAVLink role), on SITL in CI | `OWNATT,OWNADC` | the CI job's (`sitl-conformance`) | |
 
 What the suite cannot show: that a provider's own sensor is independent of the display's on an
