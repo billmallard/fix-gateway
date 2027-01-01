@@ -2954,6 +2954,7 @@ class Engine:
                 )
 
             if reached:
+                from_heading = to_wp.pt in PT_HEADING
                 self._advance_leg(to_wp, to, alt_ft, ac_lat, ac_lon)
                 if self._on_vector_leg():
                     self.suspended = True
@@ -2963,6 +2964,18 @@ class Engine:
                 to_wp = self.route[self.act_leg - 1]
                 anchor, atd, xtk, dtk_true = self._leg_geometry(to_wp, fr, to, ac_lat, ac_lon, magvar_deg)
                 final = self._is_final(self.act_leg)
+                if from_heading and not final and atd <= 0.0:
+                    # MISSHDG1: a turn onto the course that ended past its
+                    # fix has passed the fix as well. Sequenced now, it never
+                    # reads FROM on a leg that is not the last (KHSA ILS 18,
+                    # 130 kt in 25 kt from the east: NAV dropped on that one
+                    # cycle).
+                    self._advance_leg(to_wp, to, alt_ft, ac_lat, ac_lon)
+                    to = self.to_point
+                    fr = self.from_point
+                    to_wp = self.route[self.act_leg - 1]
+                    anchor, atd, xtk, dtk_true = self._leg_geometry(to_wp, fr, to, ac_lat, ac_lon, magvar_deg)
+                    final = self._is_final(self.act_leg)
 
         elif final and self.route and self.act_leg and self.route[self.act_leg - 1].flags & FLAG_MAP:
             # Auto-suspend the first time the aircraft is found past the MAP.
