@@ -31,7 +31,7 @@ SLOTS = 3
 GROUP = ("LAT", "LONG", "TALT", "GS", "TRACK",
          "GPS_FIX_TYPE", "GPS_ACCURACY_HORIZ", "GPS_ACCURACY_VERTICAL",
          "GPS_ACCURACY_SPEED", "GPS_SATS_VISIBLE", "GPS_SATS_TRACKED",
-         "GPS_ELLIPSOID_ALT")
+         "GPS_ELLIPSOID_ALT", "GPS_PROTECTION_HORIZ", "GPS_PROTECTION_VERT")
 
 # The selector and the select's report (database/position.yaml).
 SELECTOR = "POSSRC"

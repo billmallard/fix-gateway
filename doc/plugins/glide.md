@@ -144,7 +144,9 @@ the page cache holds the tiles, took 166 ms.
 
 ## The readers
 
-`plugins/glide/packs.py`. Neither reader raises when it is built or queried.
+`fixgw/pack_readers.py`, shared with the terrain alert engine since TERR3
+(`plugins/glide/packs.py` is the same module under its old name). Neither
+reader raises when it is built or queried.
 
 - **Airports** are the ones pyEfis's `WaypointIndex.nearest()` lists, read by
   the same rules, so each `GLDAPT<j>` resolves as a Direct-To target on the
@@ -162,8 +164,10 @@ the page cache holds the tiles, took 166 ms.
   from its side. Both repos pin the fixtures' hash.
 - **Terrain** is the installed GLO-30 tree. Each tile is mapped read-only as
   a big-endian `>i2` memmap and never decoded, so it shares the page cache
-  pyEfis's SVS fills. Samples are bilinear between the four posts round the
-  point, as the SVS samples. A void post (-32768) is unknown.
+  pyEfis's SVS fills. The plugin's samples are bilinear between the four
+  posts round the point, as the SVS samples. (The alert engine reads the
+  highest of the four instead, `TerrainSampler.cell_max`, and over a swept
+  area, `swept_max`.) A void post (-32768) is unknown.
   
   A tile the tree lacks is open ocean, height 0, only when GLIDE-OCEAN's
   record (`terrain/tiles/.region_ocean.json`) lists it for an installed

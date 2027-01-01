@@ -1,5 +1,7 @@
 """The guidance computer's laws (SITLAP1; doc/flight_guidance.md 4.3, 4.4)."""
 
+import math
+
 import pytest
 
 from fixgw.plugins.guidance import laws
@@ -133,3 +135,35 @@ def test_the_recovery_band_is_keyed_on_the_state():
     assert band.update(0.0, 14.0, 7.0) is True           # out of the exit's 13 deg
     assert band.update(0.0, 12.0, 8.0) is True
     assert band.update(0.0, 12.0, 10.0) is False
+
+
+# --------------------------------------------------------------------------
+# ILOOP4 (fix-gateway#760): the turn-rate law of 3.6.4 (AERO 12a on #731)
+# --------------------------------------------------------------------------
+def test_the_turn_rate_laws_gain_is_one_at_145_ktas_and_falls_with_the_speed():
+    assert laws.turn_gain(145.0) == pytest.approx(1.0, abs=0.01)
+    assert laws.turn_gain(100.0) == pytest.approx(0.69, abs=0.01)
+    # Held within ROLLIN1's 0.5 to 1 deg per deg.
+    assert laws.turn_gain(200.0) == 1.0
+    assert laws.turn_gain(60.0) == 0.5
+    # No true airspeed: the fixed gain from before.
+    assert laws.turn_gain(None) == laws.FD_BANK_GAIN
+    assert laws.turn_gain(0.0) == laws.FD_BANK_GAIN
+
+
+@pytest.mark.parametrize("tas", [80.0, 100.0, 120.0, 140.0])
+def test_inside_its_bounds_the_turn_closes_the_heading_on_tau_at_any_speed(tas):
+    """g tan(phi) / V, the turn rate the bank flies, is the error over tau."""
+    for err in (2.0, 5.0, 10.0):
+        phi = laws.turn_roll(err, 0.0, 30.0, tas)
+        rate = math.degrees(laws.G_MPS2 * math.tan(math.radians(phi)) / (tas * laws.KT_TO_MPS))
+        assert rate == pytest.approx(err / laws.TURN_TAU_S, rel=1e-6)
+        assert laws.turn_roll(-err, 0.0, 30.0, tas) == pytest.approx(-phi)
+
+
+def test_the_turn_rate_law_is_clamped_to_the_bank_limit():
+    assert laws.turn_roll(90.0, 0.0, 17.0, 110.0) == 17.0
+    assert laws.turn_roll(0.0, 90.0, 17.0, 110.0) == -17.0
+    assert laws.turn_roll(359.0, 1.0, 17.0, 145.0) < 0       # the short way
+    # No true airspeed: fd_roll, as before.
+    assert laws.turn_roll(10.0, 0.0, 15.0, None) == laws.fd_roll(10.0, 0.0, 15.0)

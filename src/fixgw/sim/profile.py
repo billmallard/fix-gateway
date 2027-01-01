@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 
 import yaml
 
+from fixgw.sim import fix_quality
+
 
 class ProfileError(Exception):
     pass
@@ -32,7 +34,8 @@ _CHECK_KEYS = {"key_pair", "sequence", "flagged", "keys", "tol", "tol_deg", "tol
                "except_s_around_sequence", "skip_when", "after_s", "note", "unless_flagged",
                "tolerate_s", "while_no_fix", "while_silent", "within_s", "clear_within_s", "around_keys",
                "skip_when_silent", "skip_when_differ", "min_compared_share"}
-_DO = ("offset_nm", "hold_min", "gps_loss_s", "gps_link_loss_s", "gps_status_loss_s", "gps_position_loss_s")
+_DO = ("offset_nm", "hold_min", "gps_loss_s", "gps_link_loss_s", "gps_status_loss_s", "gps_position_loss_s",
+       "gps_degraded_s")
 
 
 @dataclass
@@ -182,7 +185,7 @@ def load_profile(path, cifp_override=None):
         ids.add(eid)
         at, do = e.get("at") or {}, e.get("do") or {}
         _only(at, {"leg", "after_s", "after", "hold_at"}, f"events[{n}].at")
-        _only(do, set(_DO) | {"hold_s"}, f"events[{n}].do")
+        _only(do, set(_DO) | {"hold_s"} | set(fix_quality.FIELDS), f"events[{n}].do")
         if sum(k in at for k in ("leg", "after", "hold_at")) != 1:
             raise ProfileError(f"events[{n}].at: exactly one of leg / after / hold_at")
         if at.get("after") and at["after"] not in ids:
@@ -191,6 +194,16 @@ def load_profile(path, cifp_override=None):
             raise ProfileError(f"events[{n}].do: exactly one of {' / '.join(_DO)}")
         if "hold_s" in do and "offset_nm" not in do:
             raise ProfileError(f"events[{n}].do: hold_s goes with offset_nm")
+        quality = {k: do[k] for k in fix_quality.FIELDS if k in do}
+        if quality and "gps_degraded_s" not in do:
+            raise ProfileError(f"events[{n}].do: {', '.join(quality)} goes with gps_degraded_s")
+        if "gps_degraded_s" in do:
+            if not quality:
+                raise ProfileError(f"events[{n}].do: gps_degraded_s needs one of {' / '.join(fix_quality.FIELDS)}")
+            try:
+                fix_quality.parse(quality)
+            except ValueError as err:
+                raise ProfileError(f"events[{n}].do: {err}")
         events.append(Event(eid, at, do))
 
     end = raw.get("end", {}) or {}

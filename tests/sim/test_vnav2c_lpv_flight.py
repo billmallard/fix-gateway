@@ -88,7 +88,10 @@ def _waas_rows(run, protection=True):
                 event_t = t if event_t is None else event_t
                 vpl = VPL_EVENT_FT
             waas["GPS_PROTECTION_VERT"] = vpl
-        rest = {k: v for k, v in row.items() if k not in waas and k not in ("LAT", "LONG")}
+        # The generator reports its own protection levels (VNAV4); this
+        # receiver's replace them, or there are none.
+        rest = {k: v for k, v in row.items()
+                if k not in waas and k not in ("LAT", "LONG", "GPS_PROTECTION_HORIZ", "GPS_PROTECTION_VERT")}
         rows.append((t, dict(waas, **rest, LONG=row["LONG"], LAT=row["LAT"])))
     return rows
 

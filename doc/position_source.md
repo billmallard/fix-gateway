@@ -26,10 +26,11 @@ A slot key is the canonical key with `GPS_` dropped and `GPS<n>` in front
 (`fixgw.position.slot_key`). The group (`fixgw.position.GROUP`) is `LAT`,
 `LONG`, `TALT`, `GS`, `TRACK`, `GPS_FIX_TYPE`, `GPS_ACCURACY_HORIZ`,
 `GPS_ACCURACY_VERTICAL`, `GPS_ACCURACY_SPEED`, `GPS_SATS_VISIBLE`,
-`GPS_SATS_TRACKED` and `GPS_ELLIPSOID_ALT`: the position keys and every
-`GPS_*` qualifier a source writes. `GPS_PROTECTION_HORIZ` and
-`GPS_PROTECTION_VERT` have no writer yet; the first source to write one
-brings it into the group.
+`GPS_SATS_TRACKED`, `GPS_ELLIPSOID_ALT`, `GPS_PROTECTION_HORIZ` and
+`GPS_PROTECTION_VERT`: the position keys and every `GPS_*` qualifier a
+source writes. The protection levels joined with their first writers, the
+simulator sources (VNAV4, fix-gateway#277), which report them as a WAAS
+receiver would; no receiver plugin writes them yet.
 
 The canonical keys keep their meaning, units and readers. Nothing in the
 gateway or in pyEfis reads a slot key except the select.

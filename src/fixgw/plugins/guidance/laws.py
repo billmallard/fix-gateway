@@ -51,6 +51,14 @@ VOR_ALIVE_CDI = 0.95        # a needle at or past this is pegged: no capture
 VOR_ON_COURSE_DEG = 1.0     # NAV engages at once within this, whatever the track
 
 FD_BANK_GAIN = 1.0          # section 5: deg of bank per deg of heading error
+# ILOOP4 (fix-gateway#760): HDG and TRK on our own laws bank for a turn rate,
+# phi = atan(V psi_e / (g tau)), so the heading closes on tau at any speed
+# (3.6.4; AERO 12a on #731). tau puts the small-error gain, V / (g tau), at
+# FD_BANK_GAIN at 145 KTAS, AERO's basis; it is held within ROLLIN1's 0.5 to
+# 1 deg per deg, so a fixed gain right at 145 KTAS no longer tightens the
+# loop at 100.
+TURN_TAU_S = 7.6
+TURN_GAIN_MIN = 0.5
 FD_PITCH_MAX_DEG = 15.0     # section 5: the pitch command's clamp
 
 # ATTLAW1 (fix-gateway#772): the pitch command flies a flight path. The
@@ -348,6 +356,28 @@ def fd_roll(target_deg, now_deg, bank_deg, gain=FD_BANK_GAIN):
     """The bank to fly toward a heading or track: the error times ``gain``,
     clamped to the bank limit. Right wing down positive, as ``ROLL``."""
     return max(-bank_deg, min(bank_deg, gain * wrap180(target_deg - now_deg)))
+
+
+def turn_gain(tas_kt, tau_s=TURN_TAU_S):
+    """The turn-rate law's small-error gain at ``tas_kt``, deg of bank per
+    deg of error: V / (g tau), held within TURN_GAIN_MIN and FD_BANK_GAIN.
+    With no true airspeed, FD_BANK_GAIN, the fixed gain from before."""
+    if tas_kt is None or tas_kt <= 0:
+        return FD_BANK_GAIN
+    k = tas_kt * KT_TO_MPS / (G_MPS2 * tau_s)
+    return max(TURN_GAIN_MIN, min(FD_BANK_GAIN, k))
+
+
+def turn_roll(target_deg, now_deg, bank_deg, tas_kt, tau_s=TURN_TAU_S):
+    """The bank to fly toward a heading or track by the turn-rate law:
+    atan(k psi_e), k being ``turn_gain``, clamped to the bank limit. Inside
+    the gain's bounds the turn rate, g tan(phi) / V, is psi_e / tau. With no
+    true airspeed, ``fd_roll``."""
+    if tas_kt is None or tas_kt <= 0:
+        return fd_roll(target_deg, now_deg, bank_deg)
+    err = math.radians(wrap180(target_deg - now_deg))
+    phi = math.degrees(math.atan(turn_gain(tas_kt, tau_s) * err))
+    return max(-bank_deg, min(bank_deg, phi))
 
 
 def slew(prev, want, step):

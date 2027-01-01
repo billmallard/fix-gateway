@@ -1105,8 +1105,10 @@ items:
 # accuracy (HFOM), which normally reads well below it.  Validity is the flags:
 # a writer sets fail while its receiver reports no protection level (fault
 # detection unavailable), and the key goes old when the writer stops.  Only a
-# DO-229-class monitor writes these keys; no writer on dev has one.  initial is
-# the max, so a reader that ignores the flags sees the worst figure (STXRC).
+# DO-229-class monitor writes these keys; no receiver plugin on dev has one.
+# The simulator sources report them as a WAAS receiver would (VNAV4,
+# fixgw.sim.fix_quality).  initial is the max, so a reader that ignores the
+# flags sees the worst figure (STXRC).
 - key: GPS_PROTECTION_HORIZ
   description: "GNSS horizontal protection level (HPL), from the receiver's integrity monitor"
   type: float

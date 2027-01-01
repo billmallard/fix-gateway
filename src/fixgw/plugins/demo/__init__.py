@@ -69,10 +69,12 @@ from fixgw.plugins.demo.engine import ENGINE_KEYS
 # The generator's sensor set (fixgw.sim.generator.SENSOR_KEYS), kept here so
 # the registry check runs before the sim package is imported; a test holds
 # the two equal.
-SOURCE_KEYS = ("MAGVAR", "GPS_FIX_TYPE", "GPS_ACCURACY_HORIZ", "ALT", "GS", "TAS", "IAS", "VS",
-               "TRACK", "HEAD", "PITCH", "ROLL", "LAT", "LONG")
+SOURCE_KEYS = ("MAGVAR", "GPS_FIX_TYPE", "GPS_ACCURACY_HORIZ", "GPS_ELLIPSOID_ALT", "GPS_PROTECTION_HORIZ",
+               "GPS_PROTECTION_VERT", "ALT", "GS", "TAS", "IAS", "VS", "TRACK", "HEAD", "PITCH", "ROLL", "LAT",
+               "LONG")
 # The generator's canonical position keys go to the demo's position slot
-# (SRC5a): LAT is GPS<n>LAT (fixgw.position.canonical_to_slot).
+# (SRC5a): LAT is GPS<n>LAT (fixgw.position.canonical_to_slot), and the
+# protection levels (VNAV4) GPS<n>PROTECTION_HORIZ and _VERT.
 POSITION_KEYS = ("LAT", "LONG")
 # Written beside ALT, from the same number: the model has one altitude, MSL,
 # and the SVS camera reads TALT (TALTSRC1, AER-6458). Not a generator sensor.

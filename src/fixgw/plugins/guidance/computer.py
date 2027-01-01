@@ -2279,7 +2279,7 @@ class Guidance(Adapter):
         if w is None or abs(laws.wrap180(w.deg - want)) > HDG_REWATCH_DEG:
             rate = self.roll_rate if self._rate_limited() else 0.0
             self.lat_watch = Lateral(want, self._bank(inp), flown, now,
-                                     inp["ROLL"], rate)
+                                     inp["ROLL"], rate, self._turn_gain(inp))
             self.active["lat"] = False
             return
         w.target(want, now, moving_ok=self.lat in MOVING_TARGET_MODES)
@@ -2605,9 +2605,29 @@ class Guidance(Adapter):
     def _wish(self, lat, inp):
         """The FD law's bank toward a lateral target, unslewed. Its limit
         leaves room for the bank the inner loop flies past a command
-        (ATTLAW1), so the bank flown stays inside the target's."""
+        (ATTLAW1), so the bank flown stays inside the target's.
+
+        Where our law flies the bank (attitude level, or the flight director
+        alone) it is the turn-rate law (``laws.turn_roll``, ILOOP4). Engaged
+        on a provider that flies the target, the fixed gain stays: the roll
+        command only shapes that provider's own law, and a command below its
+        gain would let its bank step up where the ramp ends (ROLLIN1)."""
         deg, bank = lat.values
-        return laws.fd_roll(deg, self._now_deg(lat.verb, inp), bank / (1.0 + self._bank_over()))
+        limit = bank / (1.0 + self._bank_over())
+        now_deg = self._now_deg(lat.verb, inp)
+        if self._target_roll():
+            return laws.fd_roll(deg, now_deg, limit)
+        return laws.turn_roll(deg, now_deg, limit, inp["TAS"])
+
+    def _target_roll(self):
+        """Engaged or engaging on an inner loop that flies the lateral target
+        with its own law."""
+        return (bool(self.eng or self.engaging) and self.levels is not None
+                and self.levels.roll != ATTITUDE)
+
+    def _turn_gain(self, inp):
+        """The bank per degree of error ``_wish`` asks near the target."""
+        return laws.FD_BANK_GAIN if self._target_roll() else laws.turn_gain(inp["TAS"])
 
     def _rate_limited(self):
         """LVL keeps the inner loop's full roll rate (4.6): it is the

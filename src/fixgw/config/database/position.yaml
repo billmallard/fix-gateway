@@ -155,6 +155,24 @@ items:
   initial: 0
   tol: 2000
 
+- key: GPS1PROTECTION_HORIZ
+  description: "GPS1 horizontal protection level (HPL), from the receiver's integrity monitor"
+  type: float
+  units: ft
+  min: 0
+  max: 100000
+  initial: 100000
+  tol: 2000
+
+- key: GPS1PROTECTION_VERT
+  description: "GPS1 vertical protection level (VPL), from the receiver's integrity monitor"
+  type: float
+  units: ft
+  min: 0
+  max: 100000
+  initial: 100000
+  tol: 2000
+
 
 # Slot 2.
 - key: GPS2LAT
@@ -262,6 +280,24 @@ items:
   initial: 0
   tol: 2000
 
+- key: GPS2PROTECTION_HORIZ
+  description: "GPS2 horizontal protection level (HPL), from the receiver's integrity monitor"
+  type: float
+  units: ft
+  min: 0
+  max: 100000
+  initial: 100000
+  tol: 2000
+
+- key: GPS2PROTECTION_VERT
+  description: "GPS2 vertical protection level (VPL), from the receiver's integrity monitor"
+  type: float
+  units: ft
+  min: 0
+  max: 100000
+  initial: 100000
+  tol: 2000
+
 
 # Slot 3.
 - key: GPS3LAT
@@ -367,4 +403,22 @@ items:
   max: 60000
   units: ft
   initial: 0
+  tol: 2000
+
+- key: GPS3PROTECTION_HORIZ
+  description: "GPS3 horizontal protection level (HPL), from the receiver's integrity monitor"
+  type: float
+  units: ft
+  min: 0
+  max: 100000
+  initial: 100000
+  tol: 2000
+
+- key: GPS3PROTECTION_VERT
+  description: "GPS3 vertical protection level (VPL), from the receiver's integrity monitor"
+  type: float
+  units: ft
+  min: 0
+  max: 100000
+  initial: 100000
   tol: 2000
