@@ -147,7 +147,8 @@ DATUM_KEY = re.compile(r"altitude|latitude|longitude|el+ipsoid|above ground", re
 POSITION_GROUP = ("LAT", "LONG", "TALT", "GS", "TRACK",
                   "GPS_FIX_TYPE", "GPS_ACCURACY_HORIZ", "GPS_ACCURACY_VERTICAL",
                   "GPS_ACCURACY_SPEED", "GPS_SATS_VISIBLE", "GPS_SATS_TRACKED",
-                  "GPS_ELLIPSOID_ALT")   # fixgw.position.GROUP; a test holds them equal
+                  "GPS_ELLIPSOID_ALT", "GPS_PROTECTION_HORIZ",
+                  "GPS_PROTECTION_VERT")   # fixgw.position.GROUP; a test holds them equal
 POSITION_SLOTS = 3
 
 
