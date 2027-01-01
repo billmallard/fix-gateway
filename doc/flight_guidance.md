@@ -399,7 +399,7 @@ command as the provider flies it, after its own limits.
 | capture | `capture_rate` (4.4), then the VS law, with tau from the provider's lag (ATTLAW1) | |
 | ALT | Step 1's: `hdot_c = clamp((a - h) / tau_h, +/-500 fpm)`, `tau_h` 5 s, at least twice the flight-path loop and not the capture's tau, with the entry clamp; then the VS law | |
 | LVL | `VS 0`, then `ALT`; the recovery's unload-roll-pull order (ATTLAW2) | to 0 at the full roll rate |
-| HDG, TRK | | The turn-rate law, `phi_c = atan(V psi_e / (g tau_psi))`, its small-error gain kept within ROLLIN1's 0.5 to 1 deg/deg over the speed range, clamped to the bank limit, at ROLLIN2's roll rate. A fixed 1 deg/deg tightens the loop at low speed (AERO 12a on #731) |
+| HDG, TRK | | The turn-rate law, `phi_c = atan(V psi_e / (g tau_psi))`, its small-error gain kept within ROLLIN1's 0.5 to 1 deg/deg over the speed range, clamped to the bank limit, at ROLLIN2's roll rate. A fixed 1 deg/deg tightens the loop at low speed (AERO 12a on #731). As built (ILOOP4): `tau_psi` 7.6 s, the gain 1 at 145 KTAS and held within 0.5 to 1 (`laws.turn_roll`) |
 | NAV | | `nav_track` (4.5) as a track, then as TRK |
 
 Everything section 4 says of a mode, its arming, its capture and its refusals holds. What moves
@@ -903,7 +903,8 @@ altitude.
 - **The flight director's state** (FGCFD, AER-8622): `FD` with the autopilot off turns it on or
   off. An engage turns it on, it stays on while the autopilot is engaged ("FD stays on while AP is
   engaged"), and after any disconnect it stays on in the modes the autopilot had, its bars from our
-  own laws. The gains: 1 deg of bank per deg of heading error; in `ALT`, the height to go over the
+  own laws. The gains: the turn-rate law of 3.6.4 in bank (1 deg per deg of heading error from
+  about 145 KTAS up, less below; ILOOP4); in `ALT`, the height to go over the
   capture's tau, to at most 1,000 fpm (`laws.fd_roll`, `laws.fd_pitch`, `laws.rate_to_fly`);
   engaged at attitude level, 3.6.4's `tau_h`, 5 s, to 500 fpm (ALTTAU1).
 - **Stale is removed, not frozen**: `FDROLL`/`FDPITCH` keep their 1 s tol, and the guidance
@@ -980,7 +981,7 @@ of AC 23.1311-1C para 8.3.2. Two rules follow:
 
 | Request | Expected within | Mistrack when |
 |---|---|---|
-| heading or track change > 5 deg | bank toward the target of at least half the bank the law commands for the change (1 deg per deg, up to the limit; section 5) within 5 s. Bill, 2026-12-28 (HDGMON1): half the limit was never reached on a change under about twice that, flown correctly (ATTEXIT1) | bank the wrong way for 2 s, or no bank toward it after 5 s |
+| heading or track change > 5 deg | bank toward the target of at least half the bank the law commands for the change (the turn-rate law's small-error gain, 0.5 to 1 deg per deg, up to the limit; 1 deg per deg on a provider that flies the target; section 5, 3.6.4) within 5 s. Bill, 2026-12-28 (HDGMON1): half the limit was never reached on a change under about twice that, flown correctly (ATTEXIT1) | bank the wrong way for 2 s, or no bank toward it after 5 s |
 | heading or track hold | within 5 deg of the target | off by more than 10 deg for 10 s |
 | NAV's moving target (its intercept winding back toward the course): moved more than 2 deg, until it has stayed within 2 deg for 10 s | banked toward it, at least 3 deg | bank the wrong way for 2 s, or not banked toward it for 5 s; the hold row applies only once it is steady. HDG is unchanged (Bill, AER-8623, 2026-12-22) |
 | vertical speed | within 30% or 200 fpm of the target (the larger) after 15 s | outside that for 10 s, or the wrong sign for 5 s |

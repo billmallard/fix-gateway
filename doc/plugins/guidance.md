@@ -323,8 +323,8 @@ rolled to it at 25 to 30 deg/s. A change of mode or a capture could swing
 the command from one side to the other in one step.
 
 So the guidance computer keeps its own roll command: the flight director
-law's bank toward the mode's target (the error times 1 deg per deg, to the
-bank limit), moved at no more than `roll_rate_dps`, 5 deg/s, from the
+law's bank toward the mode's target (the turn-rate law below, to the bank
+limit), moved at no more than `roll_rate_dps`, 5 deg/s, from the
 airplane's bank at the engage. 5 deg/s is the heading-select roll rate of
 the S-76 autopilot the FAA's William J. Hughes Technical Center used in
 flight tests (FAA-H-8083-16B p. 7-5, Figure 7-3, marked a sample), and the
@@ -353,6 +353,24 @@ command, so the bars move at the same rate. LVL is the recovery (brief
 full rate. The response check allows a turn that starts banked the other
 way the time the rate takes to unwind it (`monitor.Lateral`).
 
+**The turn-rate law (ILOOP4, fix-gateway#760).** Where our own law flies
+the bank, at the attitude level and with the flight director alone, HDG and
+TRK (and NAV, through its track) bank for a turn rate, not by a fixed gain
+(`doc/flight_guidance.md` 3.6.4; AERO 12a on #731):
+`phi = atan(k psi_e)`, with `k = V / (g tau)`, `tau` 7.6 s
+(`laws.TURN_TAU_S`), held within 0.5 and 1 deg per deg (`laws.turn_gain`),
+to the bank limit. Inside those bounds the heading closes on `tau` at any
+speed: the turn rate `g tan(phi) / V` is the error over `tau`. `tau` puts
+`k` at 1 at 145 KTAS, AERO's basis, so from about 145 KTAS up the law is the
+fixed 1 deg per deg it replaces; below, it asks less bank per degree, 0.69 at
+100 KTAS, where the fixed gain closed the heading in 4.9 s against 7.6 (the
+model test `test_at_attitude_level_hdg_closes_on_the_same_time_at_any_speed`).
+Engaged on a provider that flies the target itself (ArduPlane), the roll
+command keeps 1 deg per deg: it only shapes that provider's own law (0.87),
+and a command below it would let the provider's bank step up where the ramp
+ends. With no true airspeed the law is the fixed gain. The lateral monitor
+expects half the bank the law asks (`monitor.Lateral`, HDGMON1).
+
 **What an inner loop must meet for this** (ours, D7 and section 11 of the
 brief, as well as ArduPlane): fly the lateral target at no more than the
 bank limit sent, following a limit that moves every 0.1 s; bank to the limit
@@ -371,8 +389,8 @@ asks the inner loop for nothing, and shows a requested mode at once: there
 is no inner loop to take it. The bars are those laws' commands toward the
 same targets the inner loop would be sent (brief section 5):
 
-- `FDROLL`: the heading or track error times 1 deg per deg, to the bank
-  limit, moved at the roll rate outside LVL (above). `ROL` commands wings
+- `FDROLL`: the turn-rate law's bank toward the heading or track, to the
+  bank limit, moved at the roll rate outside LVL (above). `ROL` commands wings
   level, then the track held.
 - `FDPITCH`: a flight path law (ATTLAW1; `doc/flight_guidance.md`
   section 5), to +/-15 deg. The vertical speed wanted is `VSSEL` in `VS`,

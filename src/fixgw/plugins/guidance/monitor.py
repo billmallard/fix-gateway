@@ -158,16 +158,18 @@ class Lateral:
     """One lateral target, true degrees, watched from when it was set.
     ``roll``, the bank then, and ``roll_rate``, the guidance computer's
     (ROLLIN1): a bank away from the target is unwound at that rate first, so
-    the turn rules wait that much longer."""
+    the turn rules wait that much longer. ``gain``, the bank per degree of
+    error the law asks near the target (ILOOP4's turn-rate law lowers it at
+    low speed)."""
 
-    def __init__(self, deg, bank, track, now, roll=0.0, roll_rate=0.0):
+    def __init__(self, deg, bank, track, now, roll=0.0, roll_rate=0.0, gain=FD_BANK_GAIN):
         self.deg, self.bank, self.at = deg, bank, now
         self.turning = abs(wrap180(deg - track)) > TURN_MIN_DEG
         # HDGMON1 (Bill, 2026-12-28): half the bank the law commands for this
-        # change, not half the limit. The law banks FD_BANK_GAIN deg per deg of
-        # error, so a 10 deg change is flown at 10 deg and never reached half
-        # of a 25 deg limit (ATTEXIT1 e4: banked 9.5 deg toward it, mistrack).
-        self.expect = min(bank, FD_BANK_GAIN * abs(wrap180(deg - track))) / 2.0
+        # change, not half the limit. The law banks ``gain`` deg per deg of
+        # error, so a 10 deg change is flown at 10 deg or less and never reached
+        # half of a 25 deg limit (ATTEXIT1 e4: banked 9.5 deg toward it, mistrack).
+        self.expect = min(bank, gain * abs(wrap180(deg - track))) / 2.0
         away = (roll or 0.0) * wrap180(deg - track) < 0
         self.grace = (max(0.0, abs(roll) - LEVEL_BANK_DEG) / roll_rate
                       if away and roll_rate > 0 else 0.0)

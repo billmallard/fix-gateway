@@ -2,7 +2,8 @@
 
 **Status:** design record, 2026-12-25, AVIONICS (AER-8981, fix-gateway#720). **ILOOP2 built the
 core and the box** (fix-gateway#721, AER-9184): see "As built" below. **ILOOP3 built the tune
-sequence** (fix-gateway#754, AER-9263): see "As built (ILOOP3)". **Reviewed** on fix-gateway#731 at `b3501ea4`, and every finding is folded in:
+sequence** (fix-gateway#754, AER-9263): see "As built (ILOOP3)". **ILOOP4 built section 6's
+turn-rate law** (fix-gateway#760, AER-9634): see "ILOOP4, in part". **Reviewed** on fix-gateway#731 at `b3501ea4`, and every finding is folded in:
 AERO, the control laws (12 findings, marked "AERO n"); Safety and Compliance, the failure cases (12,
 "S&C n"); Architecture, the interface (7, "Arch n").
 **Ruling:** decision D7 of `doc/flight_guidance.md` section 15, brought forward from AFC6b. Bill,
@@ -215,6 +216,30 @@ below disagree with this one, this one holds.
     speed law, above).
   - On X-Plane the elevator is 1.6 times as effective as in CI's surface model, the aileron 2.6
     times, and the roll damping 3.4 times. That model's roll fit had an r-squared of 0.43.
+
+## ILOOP4, in part (2027-01-01)
+
+Bill promoted ILOOP4 (fix-gateway#760) on 2027-01-01, though section 9 had folded it into ILOOP2.
+What was left of its scope once roll had moved to the core:
+
+- **Built: the turn-rate law of section 6** (AERO 12a), in the guidance computer as 3.6.4 rules
+  it: HDG and TRK bank `atan(V psi_e / (g tau_psi))`, `tau_psi` 7.6 s, the small-error gain held
+  within ROLLIN1's 0.5 to 1 deg per deg (`doc/plugins/guidance.md`, "The turn-rate law"). From
+  about 145 KTAS up it is the fixed 1 deg per deg it replaces, so X-Plane's SR22 at the bench's
+  150 to 160 KTAS flies as before; below, the heading closes on 7.6 s instead of `V / g`. Record
+  AERO's claim with what the models showed: a point-mass check at 80 to 170 KTAS, with a 0.8 s
+  bank lag and up to 0.3 s of delay, found no heading overshoot with either law, so the gain
+  buys a heading time constant that holds with speed, not a cure for an overshoot seen here.
+- **Already in place from ILOOP2, ROLLIN1 and ROLLIN2:** no step in the bank command (the
+  command starts at the airplane's bank and slews at 5 deg/s outside LVL), LVL at the full
+  rate, and the flight plan engine's turn lead at the same rate.
+- **Not yet flown: the session against ArduPlane.** Since ILMON1 (#843) the guidance computer
+  refuses an attitude-level provider that does not declare `BOUNDS` and `LIMITS` on `ILMON`, at
+  every tier, and the box declares only `SIM`. So our core cannot be engaged through the
+  guidance computer until ILBOUND1 gives the box 9.11 item 1's bounds and the per-target bank
+  clip. The session's kit (`doc/evidence/iloop4/`: ArduPlane on the bench's `ours` position,
+  then the core beside a private gateway, with ROLLIN1's roll-rate traces and a NAV fly-by) is
+  built and rehearsed against a stand-in X-Plane; the rehearsal found the refusal.
 
 ## 0. What the pilot sees
 
@@ -567,7 +592,7 @@ As rescoped by ATTSEAM1 (above). The proposed texts are on each issue, for Bill;
 |---|---|---|---|
 | **ILOOP2** (fix-gateway#721) | M | The C core, step 3 in pitch and roll, with section 4's limits and its unit tests; the host on `InnerLoop` over netfix, with the two-way freshness claim, offering `PATT,RATT`; X-Plane's servo entry with the yoke live; the `core` switch position; the register's `sim` row after Architecture's 9.1 amendment; CI on ATTSIM1's model; the section 8 session against `attitude`; the SR22's minimum-drag speed for FGCSPD | ATTKEYS1, ATTSIM1 (#774), APTRIM1 (#718) for `ILPEFF` |
 | **ILOOP3** (#754) | M | The tune sequence (section 7) for step 3 only, pitch and roll doublets at two speeds, and a second airframe tuned by it alone | ILOOP2 |
-| **ILOOP4** (#760) | | **Folded into ILOOP2**: with the heading law in the guidance computer, roll on our core is step 3's aileron twin, and the servo entry needs both axes at once | |
+| **ILOOP4** (#760) | M | Folded into ILOOP2 for the core's roll, then promoted on 2027-01-01: the turn-rate law of section 6 (built), and the lateral session against ArduPlane (see "ILOOP4, in part") | ILBOUND1, for the session |
 | **ILOOP5** (#761) | S | IAS as a guidance-computer law, section 3's FLC, flown through any attitude provider; not in the core | ATTKEYS1, ATTLAW1 (#772), FGCSPD |
 | **ILOOP6** (#762) | M | Unchanged: the core on its own microcontroller, with host firmware and CAN-FIX. `ILPCMD` and `ILRCMD` cross it a frame each; the CAN-FIX ids of the `IL*` keys are canfix-spec's | AFC6b's hardware choice; FGCDISC before any servo moves an aircraft |
 
