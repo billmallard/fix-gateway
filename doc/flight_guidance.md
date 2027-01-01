@@ -850,9 +850,21 @@ engine alone).
 |---|---|---|---|---|
 | HL-1 | Turn the wrong way to the heading | Coded direction lost or not read; a turn of about 180 deg flown the short way; an engage mid-leg after the pilot has turned past the heading, turned all the way round | `FPLTURN` carries the coded direction while the turn is owed, and NAV flies it as HDG flies a long-way bug; a turn that is done is never owed again, also after a restart; an unreadable direction leaves the leg `VECTORS` | KHSA's coded left turn of 172 deg in every matrix case; `test_a_coded_turn_the_long_way_is_owed_until_the_short_way_is_the_coded_way`; `test_a_drift_past_the_heading_is_not_a_turn_owed`; `test_a_heading_leg_with_an_unreadable_turn_stays_vectors` |
 | HL-2 | Heading held past the course | The intercept point mispredicted (wind, a wrong track); a cycle that jumps across the course; the turn lead missed | The prediction is from the steady ground track; the leg ends at once on a crossing; at a failure the leg is `VECTORS`, NAV drops with `APMSG`, and `FPLMSG` says why, so a heading is never held on without a path ahead | the matrix (the course joined in every case); `test_crossing_the_course_ends_the_leg_at_once`; `test_diverging_is_judged_only_on_a_steady_track` |
-| HL-3 | Missed intercept: overshoot, or the course joined past its fix | A wide intercept flown over; a fast turn with too little lead; the track meeting the course beyond the fix | Fly-by at any intercept up to 160 deg with the engine's turn lead; past the fix, or too wide, it does not join and says so | the matrix (worst needle after the capture, section 4.5.1's numbers below); `test_past_the_fix_it_says_so_and_goes_vectors` |
+| HL-3 | Missed intercept: overshoot, or the course joined past its fix | A wide intercept flown over; a fast turn with too little lead; the track meeting the course beyond the fix | Fly-by at any intercept up to 160 deg with the engine's turn lead; past the fix, or too wide, it does not join and says so | the matrix (worst needle after the capture, below the table); `test_past_the_fix_it_says_so_and_goes_vectors` |
 | HL-4 | A heading leg where the procedure has none, or the wrong leg flown | A `VM`/`FM` or a SID heading treated as a heading leg | Only `VI`/`VA` then `CF`, in a missed segment | `test_vm_and_fm_in_the_missed_still_give_no_guidance`; `test_a_heading_leg_not_followed_by_a_cf_stays_vectors`; `test_a_heading_leg_outside_a_missed_approach_stays_vectors` |
 | HL-5 | The pilot cannot take over | NAV re-engaging on its own; an armed NAV turning the aircraft | HDG and a leg activation work as before; an armed NAV never captures a heading leg | `test_hdg_takes_over_on_the_heading_leg`; `test_armed_nav_does_not_capture_a_heading_leg` |
+
+**The matrix's results** (the worst needle, as a fraction of TERM's 1.0 nm full scale, from the
+turn onto the course to the hold; every other case reached the hold with NAV never lost and no
+leg activated). KHKY: 0.10, 0.10 and 0.27 at 80 kt (calm, and 25 kt across from each side); 0.23,
+0.38, 0.07 at 130 kt; 0.62, 0.77, 0.47 at 180 kt. KHSA: 0.10 and 0.10 at 80 kt calm and 25 kt
+from the west; 0.22, 0.04, 0.38 at 130 kt; 0.61, 0.46, 0.76 at 180 kt. KHSA at 80 kt in 25 kt
+from the east does not meet STENN's course before STENN (the test's own geometry agrees): the
+engine says "HDG 010 NO INTERCEPT STENN: PAST FIX" and NAV drops. The values over 0.5, all at
+180 kt, are NAV's law cutting inside the turn's arc: it banks to 25 deg while the arc is sized at
+the engine's 15 deg, as on any fly-by turn of that size and speed. It is not an overshoot.
+A turn onto the course that ends past the course's fix (KHSA at 130 kt, 25 kt from the east)
+sequences that fix in the same cycle, so the course leg never reads FROM.
 
 ### 4.6 LVL
 
