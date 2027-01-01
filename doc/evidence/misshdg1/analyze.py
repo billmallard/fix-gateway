@@ -108,6 +108,7 @@ def analyze(d):
         "- NAV flying a missed leg from: %s." % ("%.1f s" % nav_take if nav_take is not None else "never"),
         "- The engine in its hold phase (FPLPHASE HOLD) from: %s." % ("%.0f s" % hold if hold is not None else "never")]
     out += suspend_summary(acts, bus, truth)
+    out += heading_summary(acts, bus)
     with open(os.path.join(d, "timeline.md"), "w") as f:
         f.write("\n".join(out) + "\n")
 
@@ -193,6 +194,69 @@ def suspend_summary(acts, bus, truth):
     nav_after = sorted({str(b.get("APLAT")) for b in bus if t_fly <= b["t"] <= t_fly + 120})
     lines.append("- Lateral modes in the 120 s after Fly the missed: %s." % ", ".join(nav_after))
     return lines
+
+
+def _mean(degs):
+    sn = sum(math.sin(math.radians(x)) for x in degs)
+    cs = sum(math.cos(math.radians(x)) for x in degs)
+    return math.degrees(math.atan2(sn, cs)) % 360.0
+
+
+def _diff(a, b):
+    return (a - b + 180.0) % 360.0 - 180.0
+
+
+def heading_summary(acts, bus):
+    """MISSHDG1: the heading leg, from the bus at 5 Hz. The lateral mode
+    and messages on it, how long it lasted, and Safety and Compliance's
+    measures of the track the engine judged from (AER-9651): the time from
+    the start of the leg to the first 3 s with the track within 2 deg (the
+    steady rule) and to the first 10 s whose halves' means agree within 5
+    deg (the settled rule), and the largest 3 s track spread once settled."""
+    fly = next((a for a in acts if a["action"] == "Fly the missed"), None)
+    on = [b for b in bus if b.get("FPLPHASE") == "HEADING" and (fly is None or b["t"] >= fly["t"])]
+    if not on:
+        return ["", "## MISSHDG1: the heading leg", "", "- No FPLPHASE HEADING after Fly the missed."]
+    t_on, t_off = on[0]["t"], on[-1]["t"]
+    win = [b for b in bus if t_on <= b["t"] <= t_off and num(b.get("TRACK")) is not None]
+    trk = [(b["t"], num(b.get("TRACK"))) for b in win]
+
+    def first(rule):
+        for i, (t, _k) in enumerate(trk):
+            if rule(t):
+                return t - t_on
+        return None
+
+    def steady(t):
+        w = [k for tt, k in trk if t - 3.0 <= tt <= t]
+        return t - t_on >= 3.0 and max(abs(_diff(k, w[-1])) for k in w) <= 2.0
+
+    def settled(t):
+        a = [k for tt, k in trk if t - 10.0 < tt <= t - 5.0]
+        b = [k for tt, k in trk if t - 5.0 < tt <= t]
+        return t - t_on >= 10.0 and a and b and abs(_diff(_mean(b), _mean(a))) <= 5.0
+
+    t_st, t_se = first(steady), first(settled)
+    spread = None
+    if t_se is not None:
+        rest = [(t, k) for t, k in trk if t >= t_on + t_se]
+        spread = max((max(abs(_diff(k, k0)) for tt, k in rest if t0 - 3.0 <= tt <= t0)
+                      for t0, k0 in rest), default=None)
+    lats = sorted({str(b.get("APLAT")) for b in bus if t_on <= b["t"] <= t_off})
+    msgs = sorted({b.get("APMSG") for b in bus if t_on <= b["t"] <= t_off and b.get("APMSG")})
+    fplmsgs = sorted({b.get("FPLMSG") for b in bus if t_on <= b["t"] <= t_off + 5 and b.get("FPLMSG")})
+    after = next((b for b in bus if b["t"] > t_off), {})
+    return ["", "## MISSHDG1: the heading leg", "",
+            "- FPLPHASE HEADING for %.0f s, %.0f s after Fly the missed." % (
+                t_off - t_on, (t_on - fly["t"]) if fly else float("nan")),
+            "- Lateral modes on it: %s; APMSG: %s; FPLMSG: %s." % (
+                ", ".join(lats), "; ".join(msgs) or "none", "; ".join(fplmsgs) or "none"),
+            "- After it: leg %s, FPLPHASE %s, APLAT %s." % (after.get("FPLACTLEG"), after.get("FPLPHASE"),
+                                                             after.get("APLAT")),
+            "- First steady track (2 deg for 3 s): %s; first settled (10 s halves within 5 deg): %s." % (
+                "%.0f s" % t_st if t_st is not None else "never", "%.0f s" % t_se if t_se is not None else "never"),
+            "- Largest 3 s track spread once settled: %s." % ("%.1f deg" % spread if spread is not None else "n/a"),
+            "- Legs activated by hand: %d." % sum(1 for a in acts if str(a.get("action", "")).startswith("ACT"))]
 
 
 if __name__ == "__main__":
