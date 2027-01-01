@@ -2961,6 +2961,13 @@ class Engine:
         self._prev_atd = atd
 
         tf = TF_TO if atd >= 0.0 else TF_FROM
+        if not obs and (to_wp.pt == "CA" or (to_wp.pt == "FA" and self._leg_phase == LEGPHASE_FA_COURSE)) \
+                and not (alt_ft is not None and _alt_reached_wp(to_wp, alt_ft)):
+            # CATF1 (fix-gateway#911): an altitude-terminated leg ends at
+            # its altitude, not at its slot's point (a CA's is 2 nm along
+            # its course, an FA's is the fix it has passed), so it reads TO
+            # until the altitude ends it.
+            tf = TF_TO
         wp_dis = geo.distance_nm(ac_lat, ac_lon, to.lat, to.lon)
         if to_wp.pt in PT_ARC and not obs:
             wp_dis = abs(atd)  # arc length remaining, not the fix's straight-line chord distance

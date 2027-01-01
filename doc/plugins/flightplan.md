@@ -251,6 +251,11 @@ listed in full, with types/ranges/writers, in `doc/flightplan_keys.md`
   settle a few feet short of it, and without the band the leg would never
   end. 20 ft is the altimeter's own allowed scale error near sea level
   (14 CFR 43 App. E Table I).
+  Until the altitude ends it the leg reads TO (`FPLTF` 1), past the slot's
+  point too: a `CA`'s slot is a point 2 nm along its course and an `FA`'s
+  is the fix it has passed, and neither is where the leg ends (CATF1,
+  fix-gateway#911). Before CATF1, past that point it read FROM, and NAV
+  dropped to wings level before the altitude.
 - **Sequencing** (AER-4675, Bill's ruling on AER-4671): a fly-by fix is two
   events. At turn start, `d_ta = R_turn * tan(delta/2)` before the fix
   (`R_turn = GS_kt^2 / (68625.4 tan 15 deg)` nm, a nominal 15 deg bank
