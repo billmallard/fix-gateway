@@ -228,6 +228,7 @@ Each event has an `id`, one trigger under `at`, and one action under `do`.
 | `gps_link_loss_s: n` | the GPS receiver or its link goes dead | `n` seconds after it fired |
 | `gps_status_loss_s: n` | the receiver's status stream stops, position keeps coming | `n` seconds after it fired |
 | `gps_position_loss_s: n` | the position stops, the status stream keeps saying 3D | `n` seconds after it fired |
+| `gps_degraded_s: n` (+ `fix_type`, `hpl_ft`, `vpl_ft`) | the receiver reports a worse fix: the fields given replace the perfect report | `n` seconds after it fired |
 
 While a GPS event is active the generator withholds keys; the other sensor
 keys and the `REF*` truth carry on, and the aircraft keeps flying the
@@ -239,6 +240,20 @@ reference's guidance, as a pilot holding the course would.
 | `gps_link_loss_s` | `LAT LONG TRACK GS GPS_ACCURACY_HORIZ GPS_FIX_TYPE` | not written: the last value, 3, stands |
 | `gps_status_loss_s` | `GPS_FIX_TYPE GPS_ACCURACY_HORIZ` | not written: the last value, 3, stands |
 | `gps_position_loss_s` | `LAT LONG` | 3, still written |
+
+The ellipsoid height and the protection levels (`GPS_ELLIPSOID_ALT
+GPS_PROTECTION_HORIZ GPS_PROTECTION_VERT`) come with the fix and its status,
+so `gps_loss_s`, `gps_link_loss_s` and `gps_status_loss_s` withhold them too.
+
+With no event the generator reports its fix as a WAAS receiver would
+(`fixgw.sim.fix_quality`, VNAV4): fix type 3, `GPS_PROTECTION_HORIZ` 15 m and
+`GPS_PROTECTION_VERT` 20 m, inside every approach's alert limits, and
+`GPS_ELLIPSOID_ALT` the model's MSL altitude plus the EGM96 geoid
+(`fixgw.sim.geoid`). `gps_degraded_s` withholds nothing: for its `n` seconds
+the fields it names replace those figures, `vpl_ft: 200` (61 m, over every
+VAL) for example. A degraded event that fires before the approach is
+activated sets the level it is offered; one that fires after raises the
+vertical flag on the held level.
 
 `gps_status_loss_s` and `gps_position_loss_s` are the mavlink shapes: that
 plugin takes the fix type and accuracy from `GPS_RAW_INT` and the position
