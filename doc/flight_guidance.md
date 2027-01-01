@@ -808,7 +808,11 @@ crosswind's drift is not read as a mistrack. NAV requires `FPLTURN` on a heading
 never written, NAV is refused or dropped ("no coded turn"), never turned the short way. The
 engine writes `FPLTURN` before `FPLPHASE` rises to `HEADING`, and lets `FPLPHASE` leave `HEADING`
 only after the next course and cross-track are written; NAV reads `FPLPHASE` before and after the
-course keys, as it reads `FPLSUSPMAP` (Architecture, AER-9639). With no `FPLTURN` in the database
+course keys, as it reads `FPLSUSPMAP` (Architecture, AER-9639). Since no order of these writes
+makes the switch atomic, a read across an edge can pair `HEADING` with the climb's course on the
+way in or the next course on the way out: NAV flies and says a heading only once `GPSCRS` has
+read the same, within 0.5 deg, on two cycles running, and holds its last target for a cycle that
+differs (Architecture, #908). That costs one or two 10 Hz cycles at each edge. With no `FPLTURN` in the database
 every heading leg stays `VECTORS`.
 
 **Where the leg ends.** A `VA` ends at its altitude, as a `CA` does, and the `CF` is then flown

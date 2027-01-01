@@ -230,6 +230,7 @@ NAV_KEYS = ("GPSSRC", "GPSCRS", "XTRACK", "GPSTF", "FPLSTATE", "FPLPHASE", "GS")
 FPL_LEG, FPL_DIRECT, FPL_SUSP, FPL_OBS = 1, 2, 3, 4      # FPLSTATE
 PHASE_HEADING = "HEADING"                               # FPLPHASE on a coded heading leg (MISSHDG1)
 TURNS = {"R": 1, "L": -1}                               # FPLTURN
+HDG_CONFIRM_DEG = 0.5   # a heading leg's course read the same on two cycles to within this
 TF_TO, TF_FROM = 1, 2                                   # GPSTF, TOFROM
 # VORNAV1: the source on the HSI and the NAVSRC select's outputs. Optional:
 # without them NAV flies the GPS, as before NAVSRC was read.
@@ -260,9 +261,12 @@ Snapshot = collections.namedtuple("Snapshot", "mode trk_hold turn_dir vs_zero_al
 # and ``flag`` why its signal is not good this cycle, or None: flown through
 # only as the station passage allows (station.py). ``heading`` (MISSHDG1):
 # the engine's leg is a coded heading, ``dtk`` that heading made true and
-# ``xtk`` None; ``turn`` +1 or -1 while its coded turn is owed, else None.
-Nav = collections.namedtuple("Nav", "mode dtk xtk gs src tf flag heading turn",
-                             defaults=(False, None))
+# ``xtk`` None; ``turn`` +1 or -1 while its coded turn is owed, else None;
+# ``confirmed`` False while that heading has not been read the same on two
+# cycles (the read may straddle an edge of the leg): it is then neither flown
+# nor said, and the last target is held (Architecture, #908).
+Nav = collections.namedtuple("Nav", "mode dtk xtk gs src tf flag heading turn confirmed",
+                             defaults=(False, None, True))
 
 
 def gps_nav(dtk, xtk, gs):
@@ -427,6 +431,9 @@ class Guidance(Adapter):
         self.nav_trk = None                 # true deg last sent in GPS or VOR
         self.nav_heading = False            # ... a coded heading, sent as HDG (MISSHDG1)
         self.hdg_said = None                # ... the heading last said on APMSG
+        self.hdg_read = None                # ... (time, course) of this cycle's heading-leg read
+        self.hdg_prev = None                # ... the last cycle's course, None off a heading leg
+        self.nav_target = None              # ... the last NAV target, held over an unconfirmed read
         self.nav_src = None                 # Nav.src NAV was pressed on
         self.station = None                 # VOR: the station passage (station.py)
         self.flag_for = None                # the station flag clock last said
@@ -621,6 +628,7 @@ class Guidance(Adapter):
             return None, "no active leg"
         if state == FPL_LEG and heading:
             return self._heading_leg(inp, crs)
+        self._heading_read(None)
         flown = (FPL_LEG, FPL_DIRECT, FPL_SUSP) if at_map else (FPL_LEG, FPL_DIRECT)
         if state not in flown or crs is None or xtk is None:
             return None, "GPS fix lost" if self._fix_lost() else "no GPS guidance"
@@ -652,7 +660,20 @@ class Guidance(Adapter):
             gs = inp["TAS"]
         turn = TURNS.get(said)
         return Nav("GPS", laws.mag_to_true(crs, inp["MAGVAR"]), None, gs, ("GPS", None, None),
-                   None, None, True, turn), None
+                   None, None, True, turn, self._heading_read(crs)), None
+
+    def _heading_read(self, crs):
+        """Note this cycle's heading-leg course (None: no heading leg), and
+        say whether the last cycle read the same one, to within
+        HDG_CONFIRM_DEG. A read across an edge of the leg can pair HEADING
+        with the climb's course on the way in, or the next course on the way
+        out; neither is read twice running (Architecture, #908)."""
+        now = self.clock()
+        if self.hdg_read is not None and self.hdg_read[0] != now:
+            self.hdg_prev = self.hdg_read[1]
+        self.hdg_read = (now, crs)
+        return (crs is not None and self.hdg_prev is not None
+                and abs(laws.wrap180(crs - self.hdg_prev)) <= HDG_CONFIRM_DEG)
 
     def _map_suspend(self):
         """The plan is suspended at the MAP, the suspend Fly the missed
@@ -1242,6 +1263,7 @@ class Guidance(Adapter):
         if before is None:
             before = self._snapshot("lat")
         self.lat, self.trk_hold, self.turn_dir = mode, None, None
+        self.nav_target = None
         if mode in NAV_MODES + ("LVL",):
             self.lat_arm = ""
         self.station = Station(cone_s=self.vor_cone_s) if mode == "VOR" else None
@@ -1559,7 +1581,8 @@ class Guidance(Adapter):
                 self._say("NAV disarmed: {}".format(why), now)
             return
         if nav.heading:
-            self._heading_said(nav, inp, now)
+            if nav.confirmed:
+                self._heading_said(nav, inp, now)
         else:
             self.hdg_said = None
         if self.lat_arm and self.lat_pending is None and not nav.heading \
@@ -1842,6 +1865,8 @@ class Guidance(Adapter):
                     or (nav.flag and (self.station is None or not self.station.holding)):
                 return None     # _nav_laws drops to ROL this cycle
             self.nav_heading = nav.heading
+            if nav.heading and not nav.confirmed:
+                return self.nav_target      # held for the cycle; None sends nothing new
             if nav.heading:
                 # MISSHDG1: a coded heading, flown as HDG is, the coded way
                 # round while the engine says that turn is owed.
@@ -1849,9 +1874,11 @@ class Guidance(Adapter):
                 head = inp["HEAD"] if inp["HEAD"] is not None else laws.true_to_mag(inp["TRACK"], var)
                 hdg, _turn = laws.heading_to_fly(laws.true_to_mag(nav.dtk, var), head, nav.turn)
                 self.nav_trk = round(laws.mag_to_true(hdg, var), 1) % 360.0
-                return Target("HDG", (self.nav_trk, max(bank, inp.get("NAVFLOOR", 0.0))))
+                self.nav_target = Target("HDG", (self.nav_trk, max(bank, inp.get("NAVFLOOR", 0.0))))
+                return self.nav_target
             self.nav_trk = round(self._nav_track(nav, self.clock()), 1) % 360.0
-            return Target("TRK", (self.nav_trk, max(bank, inp.get("NAVFLOOR", 0.0))))
+            self.nav_target = Target("TRK", (self.nav_trk, max(bank, inp.get("NAVFLOOR", 0.0))))
+            return self.nav_target
         return None
 
     def _vertical(self, inp):

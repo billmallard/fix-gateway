@@ -410,6 +410,10 @@ def read_across(f, before, after):
     Returns the refusals seen."""
     writes = plugin_writes(after, before["phase"])
     reads = 10
+    # The coded heading of the HEADING cycle, and what the guidance computer
+    # read on the cycle before (a heading-leg course, or none).
+    coded = after["crs"] if after["phase"] == "HEADING" else before["crs"]
+    read_before = before["crs"] if before["phase"] == "HEADING" else None
     inp = {"MAGVAR": KHKY["magvar"], "TAS": 130.0}
     seen = set()
     for cuts in itertools.combinations_with_replacement(range(len(writes) + 1), reads):
@@ -426,6 +430,7 @@ def read_across(f, before, after):
                 calls[0] += 1
             return valid(self, key)
         f.gc._valid = types.MethodType(interleaved, f.gc)
+        f.gc.hdg_read, f.gc.hdg_prev = (f.il.t - 0.1, read_before), None
         try:
             nav, why = f.gc._gps(inp)
         finally:
@@ -434,6 +439,10 @@ def read_across(f, before, after):
             seen.add((cuts, why))
         elif nav.heading and nav.turn is None and after["turn"]:
             seen.add((cuts, "a heading without its coded turn"))
+        elif nav.heading and nav.confirmed and abs(wrap180(
+                (nav.dtk + KHKY["magvar"]) - coded)) > 0.5:
+            # Flown and said: it must be the coded heading (Architecture, #908).
+            seen.add((cuts, "flies heading %.1f, coded %.1f" % ((nav.dtk + KHKY["magvar"]) % 360.0, coded)))
     return seen
 
 
