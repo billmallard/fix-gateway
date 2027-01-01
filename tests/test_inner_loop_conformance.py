@@ -106,7 +106,11 @@ def test_the_box_behind_netfix_passes_on_what_it_declares(database):
 
 
 def test_gap_the_boxs_rate_timing_and_dive(database):
-    """The known misses, as measured: the verdict fails on exactly these."""
+    """The known misses, as measured: the verdict fails on exactly these. A
+    gap list rides only a simulator's declaration (S&C on #913, C1-C3: it
+    must be empty before the box declares without SIM)."""
+    from fixgw.ilbox.host import IlBox
+    assert il.SIM in IlBox.MON_WORDS
     verdict, _by, results = _box(database)
     assert verdict == FAIL
     assert sorted(failed(results)) == sorted(BOX_GAPS)
