@@ -17,6 +17,11 @@ sensors and the surfaces are X-Plane's, on a UDP socket of the box's own
 the register it is ``sim``. On an aircraft (ILOOP6) the same core runs on
 its own microcontroller, with its own sensors and a servo.
 
+Every command goes through 9.11's bounds and limits (the shared
+``fixgw.inner_loop.Bounds``) before the core: the pitch, bank and rate
+limits, and the bank clipped at the lateral target's limit plus 3 deg. The
+core's own limits stay behind them, a fixed 60 deg of bank among them.
+
 The servo entry: X-Plane's servos off, ``override_autopilot`` set, and the
 core's elevator and aileron written to ``servo_pitch_ratio`` and
 ``servo_roll_ratio``. The pilot's yoke stays live and adds to them, so the
@@ -29,7 +34,9 @@ It lets go (the servo ratios to 0 and ``override_autopilot`` cleared, so the
 pilot's yoke and trim are all that fly) on ``DISENG``; when ``ILCMD`` stops
 for ``COMMAND_LOSS_S``, or either command key for ``ATT_LOSS_S``; when no
 command comes within ``ATT_LOSS_S`` of ``ENG``; when the core lets go
-("Pitch sensor lost", "Air data lost"); when X-Plane stops answering or its
+("Pitch sensor lost", "Air data lost"); when 9.11's bounds trip on its own
+sensors (``InnerLoop._bounded``, ILBOUND1: "Past selected altitude", "Rate
+far from target", "Turning away from target", "Air data lost"); when X-Plane stops answering or its
 own servos come on; and when it stops. A write to an ``IL*`` state key that
 is not its own ("Second inner loop") stops it until it is started again:
 two inner loops is AP-6's class (doc/own_inner_loop.md section 1).
@@ -52,8 +59,9 @@ import socket
 import struct
 import time
 
-from fixgw.inner_loop import (BANK_MAX, COMMAND_LOSS_S, DISENGAGE, ENGAGE, OLD, PITCH_ATT,
-                              PITCH_MAX, ROLL_ATT, SIM, BadRequest, InnerLoop)
+from fixgw.inner_loop import (ATTITUDE, BANK_MAX, BOUNDS, COMMAND_LOSS_S, DISENGAGE, ENGAGE,
+                              LIMITS, OLD, OWN_ATT, PITCH_ATT, PITCH_MAX, ROLL_ATT, SIM,
+                              BadRequest, InnerLoop, Levels, Own)
 from fixgw.ilbox import core as ilcore
 
 OVERRIDE = "sim/operation/override/override_autopilot"
@@ -61,6 +69,7 @@ SERVO_P = "sim/joystick/servo_pitch_ratio"
 SERVO_R = "sim/joystick/servo_roll_ratio"
 SERVOS_OFF = "sim/autopilot/servos_fdir_off"
 KT_PER_MPS = 1.0 / 0.514444
+FPM_PER_MPS = 196.850394
 
 # What the box reads, on its own subscription.
 DREFS = (("pitch", "sim/flightmodel/position/theta"),
@@ -71,6 +80,11 @@ DREFS = (("pitch", "sim/flightmodel/position/theta"),
          ("tas_ms", "sim/flightmodel/position/true_airspeed"),
          ("alt", "sim/flightmodel/misc/h_ind"),
          ("vs", "sim/flightmodel/position/vh_ind_fpm"),
+         # For 9.11's bounds (ILBOUND1): true heading and track, and the
+         # inertial vertical speed, m/s, the air-data check's reference.
+         ("heading", "sim/flightmodel/position/psi"),
+         ("track", "sim/flightmodel/position/hpath"),
+         ("vy", "sim/flightmodel/position/local_vy"),
          ("servo_p", SERVO_P),
          ("servo_r", SERVO_R),
          ("yoke_p", "sim/joystick/yoke_pitch_ratio"),
@@ -202,12 +216,17 @@ class IlBox(InnerLoop):
     NAME = "ilbox"
     # IAS (ILOOP5): held and echoed as any target; the guidance computer flies it.
     CAPS = ("HDG", "TRK", "ALT", "VS", "IAS", PITCH_ATT, ROLL_ATT)
-    # ILMON1 (section 9.13): a simulator's, on the bench. Not BOUNDS: 9.11
-    # item 1 is owed to the core (ILBOUND1). Not LIMITS: the core holds item
-    # 2's pitch, bank and load-factor limits but not its vertical-speed limit
-    # (VSLIM1). Not OWNATT or OWNADC: its sensors are X-Plane's. Across
-    # netfix ILMON is the only form of this the guidance computer can read.
-    MON_WORDS = (SIM,)
+    # ILMON1 (section 9.13), as ILBOUND1 makes them true. BOUNDS and LIMITS:
+    # every command goes through 9.11's items 1 and 2 (``_bounded``, the
+    # shared ``Bounds``) on the box's own sensors, before the core's own
+    # limits. OWNATT: its attitude is its own read of X-Plane, on its own
+    # socket, never the bus's ROLL and PITCH, so a display attitude that
+    # fails reading valid does not reach it (Bill, 2027-01-01, on AER-9634;
+    # S&C 11 on #731: on the bench both come from one simulator, so the
+    # independence holds only in name until ILOOP6's own IMU). Not OWNADC:
+    # its air data is X-Plane's. A simulator's. Across netfix ILMON is the
+    # only form of this the guidance computer can read.
+    MON_WORDS = (BOUNDS, LIMITS, OWN_ATT, SIM)
 
     def __init__(self, parent, link, core, clock=time.monotonic):
         self.parent = parent
@@ -255,6 +274,7 @@ class IlBox(InnerLoop):
             self.hold = (_clamp(x["pitch"], PITCH_MAX), _clamp(x["roll"], BANK_MAX))
             self.asked = None
             self.core.reset()
+            self._bounds_start(self.own(x), now, Levels(ATTITUDE, ATTITUDE))
             return
         if request.verb not in self.CAPS:
             self._say("%s is not available on this inner loop" % request.verb, now)
@@ -321,7 +341,14 @@ class IlBox(InnerLoop):
         if a.release:
             return self._release(a.why, now)
         self.att_old = a.why == OLD
-        pitch, bank = (a.pitch, a.bank) if a.pitch is not None else self.hold
+        if a.pitch is not None:
+            # 9.11's bounds and limits (ILBOUND1), the same code as every
+            # gateway-hosted provider's, before the core's own limits.
+            pitch, bank, why = self._bounded(a, self.lat, self.vert, self.own(x), now)
+            if why:
+                return self._release(why, now)
+        else:
+            pitch, bank = self.hold
         if x.get("servos", 0.0) > 0.5:
             # The servo entry takes a write only with X-Plane's servos off.
             if now - self.since > ENGAGE_S:
@@ -363,6 +390,17 @@ class IlBox(InnerLoop):
             self.engaged = True
         elif now - self.since > ENGAGE_S:
             return self._release("X-Plane override did not take", now)
+
+    @staticmethod
+    def own(x):
+        """The box's own state for the bounds (section 9.11), from its own
+        read of X-Plane: the altimeter and VSI, true heading and track, TAS,
+        and the inertial vertical speed as ``geo``. On the bench the same
+        program's as the bus's, so not independent of it."""
+        tas, vy = x.get("tas_ms"), x.get("vy")
+        return Own(x.get("alt"), x.get("vs"), x.get("heading"), x.get("track"),
+                   x.get("pitch"), x.get("roll"), None if tas is None else tas * KT_PER_MPS,
+                   None if vy is None else vy * FPM_PER_MPS)
 
     # ------------------------------------------------------------------
     # The keys

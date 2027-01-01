@@ -230,16 +230,29 @@ What was left of its scope once roll had moved to the core:
   AERO's claim with what the models showed: a point-mass check at 80 to 170 KTAS, with a 0.8 s
   bank lag and up to 0.3 s of delay, found no heading overshoot with either law, so the gain
   buys a heading time constant that holds with speed, not a cure for an overshoot seen here.
+  AERO's review (AER-9649) found where a fixed gain does overshoot: with a bank response of
+  about 1.5 s or more (lag plus delay), and then by under 1 deg at 100 KTAS; the turn-rate law
+  stays overdamped up to about 1.9 s.
 - **Already in place from ILOOP2, ROLLIN1 and ROLLIN2:** no step in the bank command (the
   command starts at the airplane's bank and slews at 5 deg/s outside LVL), LVL at the full
   rate, and the flight plan engine's turn lead at the same rate.
-- **Not yet flown: the session against ArduPlane.** Since ILMON1 (#843) the guidance computer
-  refuses an attitude-level provider that does not declare `BOUNDS` and `LIMITS` on `ILMON`, at
-  every tier, and the box declares only `SIM`. So our core cannot be engaged through the
-  guidance computer until ILBOUND1 gives the box 9.11 item 1's bounds and the per-target bank
-  clip. The session's kit (`doc/evidence/iloop4/`: ArduPlane on the bench's `ours` position,
-  then the core beside a private gateway, with ROLLIN1's roll-rate traces and a NAV fly-by) is
-  built and rehearsed against a stand-in X-Plane; the rehearsal found the refusal.
+- **The session against ArduPlane waited on ILBOUND1.** Since ILMON1 (#843) the guidance
+  computer refuses an attitude-level provider that does not declare `BOUNDS`, `LIMITS` and
+  `OWNATT` on `ILMON`, at every tier, and the box declared only `SIM`. The kit's rehearsal found
+  the refusal. Bill ruled on 2027-01-01 (AER-9634) that ILBOUND1 goes first, under ILOOP4, with
+  `OWNATT` declared on the bench. The session's kit is `doc/evidence/iloop4/`: ArduPlane on the
+  bench's `ours` position, then the core beside a private gateway, with ROLLIN1's roll-rate
+  traces and a NAV fly-by.
+- **ILBOUND1, as built.** The box runs 9.11's items 1 and 2 through the shared `Bounds` on its
+  own read of X-Plane (altimeter, VSI, true heading and track, TAS, and `local_vy` as the
+  air-data check's reference) before the core, and lets go on a bound's trip. The core's pitch
+  slew may lead by `pitch_step` (1.5 deg), item 2's lead step, in normal flight only and not
+  until the command has caught up after a recovery or the AOA limit (`ilcore/README.md`). The box
+  declares `BOUNDS,LIMITS,OWNATT,SIM`. Item 2's pitch slews are therefore applied twice, by
+  `Bounds` and by the core, with the same rates and lead. How much the second adds was not
+  measured apart; `tests/ilbox`'s flights and the conformance suite run with both. The
+  conformance suite's three misses (`doc/flight_guidance.md` 9.13) are for Safety and
+  Compliance.
 
 ## 0. What the pilot sees
 
