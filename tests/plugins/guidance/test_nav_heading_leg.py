@@ -18,13 +18,16 @@ BZM, hold) and KHSA ILS RWY 18 (climb to 700 ft, turn left heading 010, join
 flown as the heading that makes that track, a HDG target as the heading.
 """
 
+import itertools
 import math
+import types
 from pathlib import Path
 
 import pytest
 
 import fixgw.geo as geo
 import fixgw.plugins.flightplan.engine as engine
+from fixgw.plugins.flightplan import MainThread as FlightplanThread
 from fixgw.inner_loop import Own
 from fixgw.sim import fplroute
 from fixgw.sim.cifp import Cifp
@@ -368,3 +371,91 @@ def test_no_intercept_drops_nav_and_says_why(database):
     assert f.engine.act_leg == slot(wps, pt="VI"), "nothing sequenced on a guess"
     f.until(lambda: f.r("APLAT") == "ROL", 3.0, "NAV dropped")
     assert f.r("APMSG") == "NAV lost: VECTORS"
+
+
+# --------------------------------------------------------------------------
+# The engine's writes, read across (Architecture's handoff order, AER-9639)
+# --------------------------------------------------------------------------
+SELECTED = {"FPLCRS": "GPSCRS", "FPLXTK": "XTRACK", "FPLTF": "GPSTF", "FPLSTATE": "FPLSTATE",
+            "FPLSUSPMAP": "FPLSUSPMAP", "FPLPHASE": "FPLPHASE", "FPLTURN": "FPLTURN"}
+READ = tuple(SELECTED.values())
+
+
+def plugin_writes(out, phase_before):
+    """The flightplan plugin's writes of one cycle's outputs, in its order,
+    after a cycle that wrote FPLPHASE ``phase_before``: (key NAV reads,
+    value, flagged)."""
+    writes = []
+    fake = types.SimpleNamespace(
+        _setval=lambda key, value, fail=False, bad=False: writes.append((key, value, fail or bad)),
+        _intmon_out=False, _phase_written=phase_before, parent=types.SimpleNamespace(db_write=lambda *a: None),
+        _write_dest=lambda *a: None, _write_turn=lambda turn: writes.append(("FPLTURN", turn, False)),
+        _write_hold_entry=lambda *a: None, _write_vertical=lambda *a: None)
+    FlightplanThread._write_outputs(fake, out)
+    return [(SELECTED[k], v, bad) for k, v, bad in writes if k in SELECTED]
+
+
+def put(f, key, value, flagged):
+    """One write as the plugin makes it, its flag with it (the plugin's
+    fail or bad; the harness's own flags cleared)."""
+    f.db.write(key, value)
+    item = f.db.get_raw_item(key)
+    item.fail, item.bad = False, flagged
+
+
+def read_across(f, before, after):
+    """NAV's guidance read with each of its reads landing anywhere in the
+    plugin's writes of ``after``'s cycle, in order, from ``before``'s:
+    every way one guidance cycle can interleave with one plugin cycle.
+    Returns the refusals seen."""
+    writes = plugin_writes(after, before["phase"])
+    reads = 10
+    inp = {"MAGVAR": KHKY["magvar"], "TAS": 130.0}
+    seen = set()
+    for cuts in itertools.combinations_with_replacement(range(len(writes) + 1), reads):
+        for key, value, bad in plugin_writes(before, ""):
+            put(f, key, value, bad)
+        done, calls = [0], [0]
+        valid = type(f.gc)._valid
+
+        def interleaved(self, key, cuts=cuts, done=done, calls=calls):
+            if key in READ and calls[0] < reads:
+                while done[0] < cuts[calls[0]]:
+                    put(f, *writes[done[0]])
+                    done[0] += 1
+                calls[0] += 1
+            return valid(self, key)
+        f.gc._valid = types.MethodType(interleaved, f.gc)
+        try:
+            nav, why = f.gc._gps(inp)
+        finally:
+            del f.gc._valid
+        if nav is None:
+            seen.add((cuts, why))
+        elif nav.heading and nav.turn is None and after["turn"]:
+            seen.add((cuts, "a heading without its coded turn"))
+    return seen
+
+
+def test_no_read_across_the_heading_legs_edges_sees_a_refusal(database):
+    # Coded left here, so a read between FPLPHASE and FPLTURN would show.
+    wps, segments = procedure(KHKY)
+    wps[slot(wps, pt="VI") - 1].turn = "L"
+    f, _ = on_final(database, KHKY, 130.0)
+    f.engine.load_route(wps, "T", f.seq + 1, segments)
+    f.seq += 1
+    f.until(lambda: f.out["susp_map"] == 1, 300.0, "the MAP's suspend")
+    f.command("RESUME")
+    f.set("VSSEL", 1000)
+    outs = []
+    f.until(lambda: outs.append(f.out) or f.out["phase"] == "HEADING", 120.0, "the heading leg")
+    before, into = outs[-2], outs[-1]
+    # Straight from the climb leg into the heading: no cycle on the heading
+    # leg's slot flown as a line to its synthetic point.
+    assert before["act_leg"] == slot(wps, pt="CA") and into["act_leg"] == slot(wps, pt="VI")
+    assert into["turn"] == "L"
+    assert read_across(f, before, into) == set(), "into the heading leg"
+    f.until(lambda: outs.append(f.out) or f.out["phase"] != "HEADING", 900.0, "the turn onto the course")
+    last, out_of = outs[-2], outs[-1]
+    assert (last["phase"], out_of["fail"]) == ("HEADING", False)
+    assert read_across(f, last, out_of) == set(), "out of the heading leg"

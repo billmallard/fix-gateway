@@ -264,7 +264,7 @@ def plugin_writes(out):
     writes = []
     fake = types.SimpleNamespace(
         _setval=lambda key, value, fail=False, bad=False: writes.append((key, value, fail or bad)),
-        _intmon_out=False, parent=types.SimpleNamespace(db_write=lambda *a: None),
+        _intmon_out=False, _phase_written="", parent=types.SimpleNamespace(db_write=lambda *a: None),
         _write_dest=lambda *a: None, _write_turn=lambda *a: None,
         _write_hold_entry=lambda *a: None, _write_vertical=lambda *a: None)
     FlightplanThread._write_outputs(fake, out)

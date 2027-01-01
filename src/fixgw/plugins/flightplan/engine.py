@@ -869,6 +869,9 @@ class Engine:
         # FUELRING4: False when the database has no FPLRULES/FPLALTN* keys;
         # RULES and ALTN are then refused as an older engine refuses them.
         self.rules_available = bool(config.get("rules_available", True))
+        # MISSHDG1: False when the database has no FPLTURN to carry a heading
+        # leg's coded turn; every heading leg is then VECTORS, as before.
+        self.heading_legs = bool(config.get("heading_legs", True))
         # VNAV2b: the approach service level and the vertical deviation. The
         # plugin gives it the loaded approach's coded path and FAS block
         # (set_vertical_path); vertical_levels caps the levels it may offer.
@@ -1284,7 +1287,7 @@ class Engine:
         """True for a slot the engine flies as a heading leg (MISSHDG1): a
         VI, or a VA with an altitude it can end at, in a missed-approach
         segment, with a CF after it and a turn direction it can read."""
-        if not (1 <= slot < self.count):
+        if not self.heading_legs or not (1 <= slot < self.count):
             return False
         wp = self.route[slot - 1]
         if wp.pt not in PT_HEADING or wp.turn not in HDG_TURNS or self.route[slot].pt != "CF":
@@ -2959,6 +2962,12 @@ class Engine:
                 if self._on_vector_leg():
                     self.suspended = True
                     return self._vector_guidance()
+                if self._heading_leg(self.act_leg) and not self._turning:
+                    # MISSHDG1: into a heading leg, its heading from this
+                    # cycle, not a line to its slot's synthetic point.
+                    out = self._heading_leg_cycle(ac_lat, ac_lon, gs_kt, magvar_deg, alt_ft)
+                    if out is not None:
+                        return out
                 to = self.to_point
                 fr = self.from_point
                 to_wp = self.route[self.act_leg - 1]

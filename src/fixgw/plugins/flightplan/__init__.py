@@ -242,6 +242,10 @@ class MainThread(threading.Thread):
                 "obs_available": self.state_range_gap is None,
                 "raim_available": self.raim_keys,
                 "rules_available": self.flight_keys,
+                # MISSHDG1: a heading leg's coded turn goes out on FPLTURN;
+                # without the key it would be flown the short way, so the
+                # leg stays VECTORS (Architecture, AER-9639).
+                "heading_legs": _has_keys(parent, ("FPLTURN",)),
                 "vertical_levels": cfg.get("vertical_levels", list(vnav.LEVELS))
                 if self.vertical_keys else [],
             }
@@ -328,6 +332,7 @@ class MainThread(threading.Thread):
         self._ta_time = 0.0
         self._ta_missing = False
         self._turn_missing = False
+        self._phase_written = ""    # FPLPHASE as last written (MISSHDG1's write order)
         self._hold_entry_missing = False
         self._dest_missing = False
         self._last_update_time = 0.0
@@ -802,8 +807,10 @@ class MainThread(threading.Thread):
             self._setval("FPLTURN", turn)
         except KeyError:
             self._turn_missing = True
+            self.engine.heading_legs = False
             self.log.warning("flightplan: no FPLTURN in the database, so a DF's coded turn is not "
-                             "annunciated (database/flightplan.yaml predates AER-4541)")
+                             "annunciated and a missed approach's heading leg is VECTORS "
+                             "(database/flightplan.yaml predates AER-4541)")
 
     def _write_hold_entry(self, out):
         """FPLHOLDSLOT/FPLHOLDENT/FPLHOLDCOMMIT (HOLDENT1): the next hold
@@ -871,9 +878,18 @@ class MainThread(threading.Thread):
         # without it (the guidance computer's NAV).
         if out["susp_map"]:
             self._setval("FPLSUSPMAP", out["susp_map"])
+        # MISSHDG1 (Architecture, AER-9639): FPLTURN is written before
+        # FPLPHASE rises to HEADING, and FPLPHASE leaves HEADING only after
+        # the next course and cross-track are written, so a reader between
+        # two writes never sees HEADING without its turn, or a course with
+        # no cross-track outside HEADING.
+        leaving_heading = self._phase_written == "HEADING" and out["phase"] != "HEADING"
+        if out["phase"] == "HEADING":
+            self._write_turn(out["turn"])
         self._setval("FPLSTATE", out["state"])
         self._setval("FPLACTLEG", out["act_leg"])
-        self._setval("FPLPHASE", out["phase"])
+        if not leaving_heading:
+            self._setval("FPLPHASE", out["phase"])
         self._setval("FPLAPR", out["apr"])
         self._setval("FPLINTEG", out["integ"])
         if self._intmon_out:
@@ -885,6 +901,9 @@ class MainThread(threading.Thread):
         self._setval("FPLXTK", out["xtk"], fail=fail, bad=bad)
         self._setval("FPLCDI", out["cdi"], fail=fail, bad=bad)
         self._setval("FPLTF", out["tf"], fail=fail, bad=bad)
+        if leaving_heading:
+            self._setval("FPLPHASE", out["phase"])
+        self._phase_written = out["phase"]
         if not out["susp_map"]:
             self._setval("FPLSUSPMAP", out["susp_map"])
         self._setval("FPLFRLAT", out["fr_lat"], fail=fr_fail)
@@ -902,7 +921,8 @@ class MainThread(threading.Thread):
         self._setval("FPLACTSEG", out["act_seg"])
         self._setval("FPLSEGREM", out["seg_rem"], fail=fail, bad=bad)
         self._setval("FPLALERT", out["alert"])
-        self._write_turn(out["turn"])
+        if out["phase"] != "HEADING":
+            self._write_turn(out["turn"])      # on HEADING, written first (above)
         self._write_hold_entry(out)
         self._write_vertical(out)
         if out.get("msg"):

@@ -534,7 +534,7 @@ items:
   tol: 5000
 
 - key: FPLCRS
-  description: Flight plan desired track (magnetic)
+  description: Flight plan desired track (magnetic). On FPLPHASE HEADING (MISSHDG1), the coded heading to fly, magnetic, with FPLXTK and FPLCDI failed
   type: float
   min: 0.0
   max: 359.9

@@ -603,18 +603,23 @@ class Guidance(Adapter):
         # FPLSUSPMAP is read before and after the rest: the engine writes it
         # first as it rises and last as it falls, so a cycle read across
         # either change sees it set (_map_suspend).
+        # MISSHDG1: FPLPHASE HEADING likewise, read before and after: the
+        # engine writes FPLTURN before it rises, and lets it fall only after
+        # the next course and cross-track (Architecture, AER-9639).
         at_map = self._map_suspend()
+        heading = self._valid("FPLPHASE") == PHASE_HEADING
         state = self._valid("FPLSTATE")
         crs, xtk = self._valid("GPSCRS"), self._valid("XTRACK")
         tf = self._valid("GPSTF")
         at_map = self._map_suspend() or at_map
+        heading = self._valid("FPLPHASE") == PHASE_HEADING or heading
         if state == FPL_SUSP and not at_map:
             return None, "VECTORS" if self._valid("FPLPHASE") == "VECTORS" else "SUSP"
         if state == FPL_OBS:
             return None, "OBS"
         if state == 0:
             return None, "no active leg"
-        if state == FPL_LEG and self._valid("FPLPHASE") == PHASE_HEADING:
+        if state == FPL_LEG and heading:
             return self._heading_leg(inp, crs)
         flown = (FPL_LEG, FPL_DIRECT, FPL_SUSP) if at_map else (FPL_LEG, FPL_DIRECT)
         if state not in flown or crs is None or xtk is None:
@@ -638,10 +643,14 @@ class Guidance(Adapter):
             return None, "GPS fix lost" if self._fix_lost() else "no GPS guidance"
         if inp["MAGVAR"] is None:
             return None, "no magnetic variation"
+        # Required: without it the coded turn would be flown the short way.
+        said = self._valid("FPLTURN") if self._present("FPLTURN") else None
+        if said not in ("", "L", "R"):
+            return None, "no coded turn"
         gs = self._valid("GS")
         if gs is None:
             gs = inp["TAS"]
-        turn = TURNS.get(self._valid("FPLTURN")) if self._present("FPLTURN") else None
+        turn = TURNS.get(said)
         return Nav("GPS", laws.mag_to_true(crs, inp["MAGVAR"]), None, gs, ("GPS", None, None),
                    None, None, True, turn), None
 
