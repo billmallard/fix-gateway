@@ -10,8 +10,10 @@ changed the text:
 - AERO (AER-9643), 11 findings, marked "AERO n";
 - Architecture (AER-9642), 9 findings, marked "Arch n".
 
-**Bill's calls before the build** are in section 13. They go to him on one card after Safety and
-Compliance has seen the revised section 11 (S&C's closing request).
+Safety and Compliance re-read the fold at `0e86f6f1` (AER-9648). Its items A to F are folded too,
+marked "S&C re-read A" and so on.
+
+**Bill's calls before the build** are in section 13, and go to him on one card.
 **Simulator only**, like everything in the guidance computer: FGCDISC's bench gate
 (`doc/flight_guidance.md` 9.10) stays in front of any servo.
 
@@ -176,6 +178,8 @@ anchor.
   3.3.5.8, p. 65: "If the localizer deviation is less than half-scale when the APR Key is pressed, the
   autopilot will activate LOC Mode"). Elsewhere it arms `LOC` (`APLATARM` `LOC`) over the lateral
   mode the airplane has, and captures at 3.2's point.
+  - The immediate engagement carries 3.2's GPS agreement, before and after, like any capture (S&C
+    re-read A).
   - The immediate engagement takes no account of the cut (AERO 4). Near the FAF, with a cut steeper
     than 45 deg, it overshoots by geometry: the lead at a 90 deg cut is about 3,560 ft at 100 KTAS,
     against 935 ft of half scale. The GFC 500 rule has the same limit. It is not a designed case.
@@ -209,6 +213,12 @@ anchor.
     with the needle reversed. The 105 deg check passes, because it compares the track with the
     intended course.
   - Only this condition or an ident check sees it, and the ident exists only on the bench (section 2).
+  - **The check stays armed after the capture** (S&C re-read A). Near the centreline both estimates
+    are small, so the opposite end's localizer can be captured inside the 300 ft exemption. Its
+    reversed needle then drives the airplane away, and the engine's cross-track grows past 300 ft.
+    Once it has, a localizer estimate of the other sign for 2 s (a proposal) loses `LOC` as a flag
+    past its time: "LOC lost: disagrees with GPS". Bill's own press was about 60 ft off the
+    centreline, inside the exemption, so this is the design's own case.
   - With no approach loaded there is no such check. That is a stated residual (S&C 10).
 - **With a distance:** the capture starts when the estimated cross-track is inside the turn's lead
   from the current cut: `XTK <= R (1 - cos cut) + GS x 1.5 s x sin cut`.
@@ -372,6 +382,10 @@ annunciated, and it moves the track asked for by no more than a step would (AERO
     below, as the capture-from-below doctrine expects.
   - The flight-path law of `doc/flight_guidance.md` 3.6.4 flies it as it flies any `VS`, so the speed
     protection of 9.7 applies. On an approach that protection has a cost: row APR-7.
+  - **The protection acts inside `GS`; it does not revert it** (S&C re-read B). FGCSPD bounds the
+    vertical target and "the mode shown does not change" (`doc/plugins/guidance.md`, "Speed
+    protection"). The vertical mistrack is not judged while a bound is flown, but 6.4's
+    below-glideslope value is: that is the descent it exists to see.
 - **What tau_v does.** In calm air the study's tau_v rows are indistinguishable. AERO added a
   3 ft/s RMS vertical gust and bounded the truth two ways:
   - with no rejection by the flight-path loop, the worst needle below 1,000 ft is 0.50 of full scale at
@@ -417,7 +431,8 @@ airplane on or turning to the final course.
   - the engine's cross-track from the final within 1.2 nm;
   - within 15 nm of the FAF;
   - at the switch, the localizer's estimated cross-track agreeing with GPS's, in sign and within one
-    displayed dot;
+    displayed dot, and 3.2's after-capture check holding for as long as the capture's does (S&C
+    re-read A);
   - not both radios holding localizers on different frequencies.
 - **Never** on a back course, a VOR, LDA or SDF approach, or in the missed (the GTN's exclusions,
   p. 3-159). And never a switch away from a radio. Going back to GPS in the missed is MISSGPS1's
@@ -471,7 +486,8 @@ lost (Arch 8).
   Hold Mode (wings rolled level)"), and says nothing of the vertical (S&C 2).
 
 **The descent continues after the reversion (S&C 1).** That is row APR-9, Cat near terrain.
-- The cause: every reversion here, and FGCSPD's low-speed protection, ends in `VS`. ALT SEL sits at
+- The cause: every reversion here ends in `VS`, and FGCSPD's low-speed protection, acting inside
+  `GS` (4.3), holds a descent steeper than the path. ALT SEL sits at
   the missed approach altitude above, because section 0 tells the pilot to set it there. So nothing in
   the guidance computer ends the descent.
 - S&C's example: a glideslope lost 400 ft above the runway at 600 fpm is about 40 s to the ground.
@@ -496,12 +512,21 @@ in this priority, and a change of value sounds as a new cause (9.12's C3):
 
 | Value | Cause | Rule (proposals) |
 |---|---|---|
-| below glideslope | below the path by **one displayed dot**, 1/2 of full scale on pyEfis's HSI, for 1.5 s, inside the FAF, coupled (S&C 14) | Its own line on the terrain side. A voice ("Glideslope", the TAWS pattern) is call 5 |
+| below glideslope | below the path by **one displayed dot**, 1/2 of full scale on pyEfis's HSI, for 1.5 s, inside the FAF (S&C 14). It runs while the autopilot is engaged and the approach radio's glideslope is valid, once `GS` has captured, whether `GS` is still active, flown under the speed protection's bound, or reverted to `VS` (S&C re-read B) | Its own line on the terrain side. A voice ("Glideslope", the TAWS pattern) is call 5 |
 | approach mode lost | section 6's reversions | repeats until acknowledged (S&C 1b) |
 | glideslope against the height | the needle's height off the path against baro altitude less (threshold elevation + TCH + D tan(angle)), apart by more than 1/2 of full scale for 5 s (S&C 5) | catches a stuck needle that is still being rewritten, a false path, or another runway's glideslope |
 | localizer against GPS | APRFACTS1's cross-track and the localizer's estimate apart by more than one displayed dot for 10 s | catches a wrong localizer, a wrong course or a false capture |
 | minimum use height | section 8, only if call 2 is annunciated | APRMUHA1 |
 
+- **The approach-mode-lost value clears** at its acknowledgement or at the next capture, whichever
+  comes first, so it never masks the values below it on a re-armed approach (S&C re-read D). Test:
+  mode lost, acknowledged, then a lower value shows and sounds.
+- **The glideslope-against-height threshold is sized against baro error** (S&C re-read C). Half of
+  full scale shrinks in feet toward the runway, and altimeter error does not. An altimeter setting
+  0.1 inHg wrong passes half of full scale inside about 2.7 nm, and ISA -30 reads about 0.43 of full
+  scale. APRMON1 sets a floor in feet, or a threshold that grows as the distance shrinks. Its tests
+  run both ways: 0.1 inHg wrong and ISA -30 on a good glideslope give no caution above the minimum
+  use height; the stuck 0.3 fly-down gives the caution within 10 s.
 - **Lateral deviation and above-path deviation** go on the existing `AP MISTRACK` as new causes:
   - one displayed dot, 1/3 of full scale laterally on pyEfis's HSI (`hsi/__init__.py`, the dot loops),
     and 1/2 of full scale vertically;
@@ -669,20 +694,23 @@ AP rows.
 - The mode exists only on approach, so a row's approach cell is its severity (S&C 9).
 - No row credits a mitigation without its test. APRMON1, which carries 6.4's monitors, lands before
   APRGS1 offers `APR` on `APCAPS` (S&C 11).
+- APRLOC1 builds and tests the localizer law, but keeps today's refusal of `NAV` on a localizer in
+  service. APRMON1 lifts it. So no localizer is flown before the monitors APR-2 credits exist (S&C
+  re-read E).
 
 | Row | Failure | Mechanisms | Sev. | Mitigation | Its test |
 |---|---|---|---|---|---|
 | APR-1 | Coupled to a false or wrong glideslope, the airplane below the safe path | A false path captured from above; a glideslope captured off the localizer; a reversed-sense lobe | Cat inside the FAF | GS only after LOC, and only with an ILS loaded (4.1). From above only within 0.2 of centre, inside the service volume, with the angle check on baro and the pack's angle (4.2). The glideslope-against-height and below-glideslope cautions (6.4) | Fixture lobes at 6 and 9 deg from above: never captures, also with the altimeter set 1 inHg high. GS armed before LOC: never captures. No threshold elevation: never captures from above. A LOC approach loaded with a glideslope received: GS never arms. A capture from above at 1.2 x the angle: captures. A slowover below the path: the below-glideslope caution at one displayed dot after 1.5 s |
-| APR-2 | Coupled to the wrong localizer or course | The opposite-end localizer on the same frequency, inbound on its back course; another runway's or airport's localizer; a course set wrong | Haz in IMC; Cat descending on the wrong course (S&C 6c) | GPS sign agreement as a capture condition (3.2). The reverse-sense refusal past 105 deg (3.1). The engine's course and the integral (3.2, 3.3). Localizer against GPS (6.4). The frequency match once APRLOCFRQ1 lands; the ident on the bench only | Opposite-end localizer, inbound: never captured, refusal said. A parallel localizer 1,000 ft over: the disagree caution within 10 s on the final. A course 10 deg wrong: within 0.1 of full scale by the FAF from a capture 4 nm outside it (AERO 3). A reciprocal track: refused |
+| APR-2 | Coupled to the wrong localizer or course | The opposite-end localizer on the same frequency, inbound on its back course; another runway's or airport's localizer; a course set wrong | Haz in IMC; Cat descending on the wrong course (S&C 6c) | GPS sign agreement as a capture condition (3.2). The reverse-sense refusal past 105 deg (3.1). The engine's course and the integral (3.2, 3.3). Localizer against GPS (6.4). The frequency match once APRLOCFRQ1 lands; the ident on the bench only | Opposite-end localizer, inbound, from outside 300 ft: never captured, refusal said. From within 300 ft of the centreline: reverted and said before the cross-track reaches one displayed dot (S&C re-read A). A parallel localizer 1,000 ft over: the disagree caution within 10 s on the final. A course 10 deg wrong: within 0.1 of full scale by the FAF from a capture 4 nm outside it (AERO 3). A reciprocal track: refused |
 | APR-3a | An approach mode lost, annunciated | Flag; retune; source change | Min to Maj, as AP-1 | 2 s then reversion, boxed flash, `APR LOST` repeating (6) | A flag at 1.9 s: no reversion. At 2.1 s: reverted and said. The caution repeats until acknowledged |
 | APR-3b | An approach mode lost or stale, silent | Flicker; a needle that stops updating | Maj | The flicker clock; a frozen needle fails its tol | Flicker 1.5 s flagged, 2.5 s good: lost on the first flag's clock. 3.1 s good: resets. A `NAV1GSI` that stops updating: lost at its tol |
-| APR-3c | A glideslope valid and wrong | A stuck `GSI` still being rewritten (a repeat write refreshes its age, so tol never fires); a glideslope radiating in maintenance or NOTAMed unusable; a false path | Haz; Cat near terrain (S&C 5) | Glideslope against the height (6.4) | `GSI` rewritten at a constant 0.3 fly-down with fresh timestamps: the caution within 10 s |
+| APR-3c | A glideslope valid and wrong | A stuck `GSI` still being rewritten (a repeat write refreshes its age, so tol never fires); a glideslope radiating in maintenance or NOTAMed unusable; a false path | Haz; Cat near terrain (S&C 5) | Glideslope against the height (6.4) | `GSI` rewritten at a constant 0.3 fly-down with fresh timestamps: the caution within 10 s. A good glideslope with the altimeter 0.1 inHg wrong, or at ISA -30: no caution above the minimum use height (S&C re-read C) |
 | APR-4 | Lateral or vertical oscillation near the runway | Gain too high as the beam narrows; a wrong distance; beam bends | Maj laterally; vertical below 500 ft Haz, unmeasured until APRXP1 (S&C 9) | The distance-scheduled gain and its fallback, with T_near's rule (3.3); tau_v's rule (4.3); the approach mistrack (6.4) | The fixture with Annex 10's Cat I bends, noise and distance +/-40%, in 3 kt gusts, p95 of 40 seeds: lateral within 0.3 of full scale inside 1.5 nm; GS within 0.5 below 1,000 ft |
-| APR-5 | An uncommanded or wrong source change | The automatic switch to the wrong radio or at the wrong time | as APR-2 | Section 5's conditions, the GPS agreement among them; one write, said at once; never away from a radio | Each condition false in turn: no switch. Both radios on different localizers: no switch. GPS disagreeing: no switch. Zero `NAVSRC` writes with no such capture. A switch always says so |
+| APR-5 | An uncommanded or wrong source change | The automatic switch to the wrong radio or at the wrong time | as APR-2 | Section 5's conditions, the GPS agreement among them; one write, said at once; never away from a radio | Each condition false in turn: no switch. Both radios on different localizers: no switch. GPS disagreeing: no switch. Opposite-end localizer near the centreline: the switch, if made, is undone by the loss of `LOC` and said. Zero `NAVSRC` writes with no such capture. A switch always says so |
 | APR-6 | Coupled below a safe height | Used below the minimum use height on approach | Cat (S&C 7) | The limitation (8). Call 2's caution if ruled. APRMUH1's measured height | Only if call 2 is annunciated: the caution at the published height, descending and coupled, held while below. None climbing. None after a disconnect above. **If documented only: no test; a Cat row mitigated by a written limitation** |
-| APR-7 | Below the path under the speed protection | On a glideslope at low power, FGCSPD lowers the nose and trades a stall for a descent below the path near the ground: at idle the SR22 glides about 6.5 deg against a 3 deg path (S&C 8) | Haz; Cat near terrain | Keep the protection: a stall near the ground is certain loss, while a descent below the path with a caution is recoverable with power. The below-glideslope caution (6.4); call 4's floor (6) | `GS` at idle power: the speed caution, then the below-glideslope caution during the protection's descent |
-| APR-8 | Vertical guidance followed off the lateral path | The localizer lost with the glideslope still good | Haz | `GS` drops with `LOC` (6); then APR-9's mitigations | LOC flag with GS good: both dropped at 2 s, the caution repeating until acknowledged, and the floor if ruled (S&C 2) |
-| APR-9 | The descent continues after an approach reversion | GS lost to `VS`; LOC lost to `ROL` and `VS`; FGCSPD's protection to `VS`; ALT SEL at the missed approach altitude above | Cat near terrain (S&C 1) | `APR LOST` repeating until acknowledged, and sounding as a new cause under C3 (6). Call 4's floor if ruled | GS lost at 400 ft: the caution repeats until acknowledged, and sounds again over an acknowledged `AP MISTRACK`. With the floor: levels at the published height; nothing below it; never climbs |
+| APR-7 | Below the path under the speed protection | On a glideslope at low power, FGCSPD lowers the nose and trades a stall for a descent below the path near the ground: at idle the SR22 glides about 6.5 deg against a 3 deg path (S&C 8) | Haz; Cat near terrain | Keep the protection: a stall near the ground is certain loss, while a descent below the path with a caution is recoverable with power. The below-glideslope caution (6.4); call 4's floor (6) | `GS` at idle power: the speed caution; `GS` still shown; the below-glideslope value during the protection's descent (S&C re-read B) |
+| APR-8 | Vertical guidance followed off the lateral path | The localizer lost with the glideslope still good | Haz | `GS` drops with `LOC` (6); then APR-9's mitigations | LOC flag with GS good: both dropped at 2 s, the caution repeating until acknowledged, the below-glideslope value still judged on the valid glideslope after the reversion, and the floor if ruled (S&C 2; S&C re-read B) |
+| APR-9 | The descent continues after an approach reversion | GS lost to `VS`; LOC lost to `ROL` and `VS`; FGCSPD's protection bounding `GS` to a steeper descent (4.3); ALT SEL at the missed approach altitude above | Cat near terrain (S&C 1) | `APR LOST` repeating until acknowledged, and sounding as a new cause under C3 (6). Call 4's floor if ruled | GS lost at 400 ft: the caution repeats until acknowledged, and sounds again over an acknowledged `AP MISTRACK`. With the floor: levels at the published height; nothing below it; never climbs |
 
 ## 12. Build items
 
@@ -704,8 +732,8 @@ call 2 is annunciated.
 |---|---|---|---|---|---|
 | **APRFACTS1** | fix-gateway | M | The loaded approach's final facts from the engine's existing `look_up` (section 2's table): the threshold distance, the FAF's distance, the cross-track from the final course, the final course, the vertical angle, the threshold elevation and TCH, the localizer ident, and the frequency key, empty for now | New keys written by the flightplan plugin, each one writer, each failed with the look-up, with a roadmap 9.1 block (Architecture drafts, ORG-019). **New FIX keys: Bill's ruling, call 6**. Absorbs the first draft's APRLOCID1 and the key half of APRMUHA1 | call 6 |
 | **APRLOCFRQ1** | makerplane-data | S | The procedures pack carries the localizer's frequency | A pack column; the engine reads it in the `OLD_PACK` pattern | none |
-| **APRLOC1** | fix-gateway | M | `NAV` on a front-course localizer flies `LOC`. It has: the law, with T's rule and ramp, and its fallback; the integral; the capture, its lead and the GPS agreement; the reverse-sense refusal; the course check; the flags and the retune (3, 6). Also the ILS test fixture (10.2), and the restriction to ILS and LOC. Replaces "is a localizer, no approach mode" | Inside the guidance plugin. Reads the per-radio `NAV<n>*` keys (guidance reader cells in `writers.yaml`), `FPLAPRTYPE`, `FPLAPR`, `FPLCRS` and APRFACTS1's keys when present. No staged slot key. No new key | this record |
-| **APRMON1** | fix-gateway | M | 6.4's verdict key and its CAS lines: below glideslope, glideslope against the height, localizer against GPS, and the approach-mode-lost value for APRGS1 to raise. The lateral and above-path `AP MISTRACK` causes | One new key in `database/guidance.yaml` in `APSPD`'s shape, one writer, with `cas.yaml` lines (crew alerting's catalogue, 9.1 block). **Bill's ruling, call 6** | APRFACTS1, APRLOC1, call 6 |
+| **APRLOC1** | fix-gateway | M | `NAV` on a front-course localizer flies `LOC`. It has: the law, with T's rule and ramp, and its fallback; the integral; the capture, its lead and the GPS agreement; the reverse-sense refusal; the course check; the flags and the retune (3, 6). Also the ILS test fixture (10.2), and the restriction to ILS and LOC. **Keeps the refusal "is a localizer, no approach mode" in service; APRMON1 lifts it** (S&C re-read E) | Inside the guidance plugin. Reads the per-radio `NAV<n>*` keys (guidance reader cells in `writers.yaml`), `FPLAPRTYPE`, `FPLAPR`, `FPLCRS` and APRFACTS1's keys when present. No staged slot key. No new key | this record |
+| **APRMON1** | fix-gateway | M | 6.4's verdict key and its CAS lines: below glideslope, glideslope against the height, localizer against GPS, and the approach-mode-lost value for APRGS1 to raise. The lateral and above-path `AP MISTRACK` causes. Lifts APRLOC1's refusal, so `NAV` flies `LOC` from here | One new key in `database/guidance.yaml` in `APSPD`'s shape, one writer, with `cas.yaml` lines (crew alerting's catalogue, 9.1 block). **Bill's ruling, call 6** | APRFACTS1, APRLOC1, call 6 |
 | **APRGS1** | fix-gateway | M | `APR` in `BUILT` and `APCAPS`. `GS` armed (4.1), captured from below and from above (4.2), and tracked (4.3). The ALT SEL rule. The reversions to `VS`, with the approach-mode-lost value raised. **Call 4's floor, if ruled yes.** The SITL `approach` sequence | Inside the guidance plugin. `APVERTARM` carries `GS` (in the vocabulary). `APCAPS` offers `APR`, which the head lights already. `VSSEL`'s echo cell gains the reversion occasions, and `ALTSEL`'s reader cell gains "not while GS flies" (Arch 8). Without APRFACTS1: no capture from above, said | APRMON1 |
 | **APRXFER1** | fix-gateway | S | GPS to localizer (5): `LOC` armed on the approach radio while GPS flies, and the pilot's switch as a hand-over. **The automatic switch only if call 3 is yes** | If call 3 is yes: the guidance computer writes `NAVSRC` in the `on_request` shape, with a zero-writes test. A roadmap 9.1 amendment adds `NAVSRC` to the closed list of writable pilot settings (Architecture, ORG-019) | APRGS1, call 3 |
 | **APRXP1** | fix-gateway | M | The X-Plane kit and evidence of 10.4, items a to h | Evidence only; no runtime change | APRXFER1 |
@@ -720,9 +748,9 @@ call 2 is annunciated.
 | # | Call | Recommendation | Source |
 |---|---|---|---|
 | 1 | Build the ILS first, or GPS approaches (LPV) with it? | The ILS first, then GP reusing its vertical law. This record designs both | the item |
-| 2 | The minimum use height while coupled: documented only, as today, or also annunciated? | Annunciated: a caution with no disconnect. Documented only leaves a Cat row mitigated only by a written limitation | the item; S&C 7, 15 |
-| 3 | May APR move the needles from GPS to the localizer by itself, once, at the capture? | Yes, under section 5's conditions, with GPS agreement. A yes also adds `NAVSRC` to the roadmap's closed list of pilot settings an external writer may write. The pilot's own switch is a hand-over either way. Rule it alike with MISSGPS1 | the item; S&C 13; Arch 3a |
-| 4 | After an approach reversion, may the autopilot level at the minimum use height by itself? | Yes. Levelling only from above, never below and never climbing. Otherwise nothing ends the descent | S&C 1c |
+| 2 | The minimum use height while coupled: documented only, as today, or also annunciated? | Annunciated: a caution with no disconnect. Documented only leaves a Cat row mitigated only by a written limitation, with no test | the item; S&C 7, 15 |
+| 3 | May APR move the needles from GPS to the localizer by itself, once, at the capture? | Yes, under section 5's conditions, with GPS agreement. A yes also adds `NAVSRC` to the roadmap's closed list of pilot settings an external writer may write. The pilot's own switch is a hand-over either way. Residual: in the airplane the localizer's ident goes unchecked until the pack carries its frequency. Rule it alike with MISSGPS1 | the item; S&C 13; Arch 3a |
+| 4 | After an approach reversion, may the autopilot level at the minimum use height by itself? | Yes. Levelling only from above, never below and never climbing. Otherwise nothing ends the descent. Residual: a reversion below the minimum use height is not levelled; the repeating caution is then the only mitigation | S&C 1c |
 | 5 | A voice for "below the glideslope" ("Glideslope"), beside the caution? | Yes, the TAWS pattern on the terrain side of the path | S&C 14 |
 | 6 | Mint the approach keys: APRFACTS1's engine facts and 6.4's verdict key? | Yes. They are one contract addition, and calls 2 to 4 rest on them | Arch 1, 7 |
 
