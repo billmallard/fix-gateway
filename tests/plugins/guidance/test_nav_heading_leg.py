@@ -430,11 +430,17 @@ def read_across(f, before, after):
                 calls[0] += 1
             return valid(self, key)
         f.gc._valid = types.MethodType(interleaved, f.gc)
-        f.gc.hdg_read, f.gc.hdg_prev = (f.il.t - 0.1, read_before), None
+        # One cycle, read twice as _nav_laws and then _lateral read it, on a
+        # clock that moves on every call as the plugin's time.monotonic does.
+        f.gc.cycle = getattr(f.gc, "cycle", 0) + 1
+        f.gc.hdg_read, f.gc.hdg_prev = (f.gc.cycle - 1, read_before), None
+        clock, f.gc.clock = f.gc.clock, (lambda tick=[f.il.t]: tick.__setitem__(0, tick[0] + 1e-4) or tick[0])
         try:
+            f.gc._gps(inp)
             nav, why = f.gc._gps(inp)
         finally:
             del f.gc._valid
+            f.gc.clock = clock
         if nav is None:
             seen.add((cuts, why))
         elif nav.heading and nav.turn is None and after["turn"]:

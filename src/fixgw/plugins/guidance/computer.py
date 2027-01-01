@@ -431,7 +431,8 @@ class Guidance(Adapter):
         self.nav_trk = None                 # true deg last sent in GPS or VOR
         self.nav_heading = False            # ... a coded heading, sent as HDG (MISSHDG1)
         self.hdg_said = None                # ... the heading last said on APMSG
-        self.hdg_read = None                # ... (time, course) of this cycle's heading-leg read
+        self.cycle = 0                      # ... tick()'s cycle count, reset with the reads
+        self.hdg_read = None                # ... (cycle, course) of this cycle's heading-leg read
         self.hdg_prev = None                # ... the last cycle's course, None off a heading leg
         self.nav_target = None              # ... the last NAV target, held over an unconfirmed read
         self.nav_src = None                 # Nav.src NAV was pressed on
@@ -668,10 +669,12 @@ class Guidance(Adapter):
         HDG_CONFIRM_DEG. A read across an edge of the leg can pair HEADING
         with the climb's course on the way in, or the next course on the way
         out; neither is read twice running (Architecture, #908)."""
-        now = self.clock()
-        if self.hdg_read is not None and self.hdg_read[0] != now:
+        # Keyed on the 10 Hz cycle, never the clock: the plugin's clock is
+        # time.monotonic, which moves between the reads one cycle makes
+        # (Architecture, #908).
+        if self.hdg_read is not None and self.hdg_read[0] != self.cycle:
             self.hdg_prev = self.hdg_read[1]
-        self.hdg_read = (now, crs)
+        self.hdg_read = (self.cycle, crs)
         return (crs is not None and self.hdg_prev is not None
                 and abs(laws.wrap180(crs - self.hdg_prev)) <= HDG_CONFIRM_DEG)
 
@@ -755,6 +758,7 @@ class Guidance(Adapter):
     def tick(self):
         if not self.enabled:
             return
+        self.cycle += 1                     # one per 10 Hz cycle (_heading_read)
         now = self.clock()
         leader = bool(self.parent.quorum.leader)
         if not leader:
