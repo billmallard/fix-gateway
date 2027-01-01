@@ -1,0 +1,53 @@
+22:31:02Z   120.8 PASS AP: APENG true {'s': 0.2, 'limit_s': 3.0, 'APMSG': '', 'ILMSG': ''}
+22:31:02Z   120.8 PASS AP: engaged in ROL and VS {'APLAT': 'ROL', 'APVERT': 'VS'}
+22:31:02Z   120.8 PASS AP: VSSEL synced to the rate, to 100 fpm {'VSSEL': 200, 'VS': 241.0, 'VS_from': 233.0, 'VS_to': 241.0}
+22:31:02Z   120.8 PASS AP: APVERTARM 'ALT' {'APVERTARM': 'ALT', 'VSSEL': 200, 'ALTSEL': 1800}
+22:31:02Z   120.8 PASS AP: the flight director comes on with it {'FDENG': True}
+22:31:07Z   125.9 PASS AP: no mistrack said {'APMSG': []}
+22:31:07Z   126.1 PASS HDG +90: APLAT HDG {'s': 0.2, 'limit_s': 3.0, 'got': 'HDG', 'APMSG': ''}
+22:31:07Z   126.1 PASS HDG +90: ILLAT is HDG 125.0 true {'s': 0.0, 'ILLAT': 'HDG 125.0 6.7'}
+22:31:07Z   126.5 PASS HDG +90: banks toward it, half the 6.7 deg limit {'s': 0.4, 'limit_s': 5.0, 'ROLL': 4.79}
+22:31:49Z   167.8 PASS HDG +90: on heading 125 within 5 deg, wings level {'s': 41.34, 'limit_s': 90.0, 'HEAD': 120.02, 'ROLL': 4.78}
+22:31:49Z   167.8 PASS HDG +90: bank never past the limit by 5 deg {'worst_deg': 7.8, 'limit_deg': 6.7}
+22:31:59Z   177.9 PASS HDG +90: holds the heading within 5 deg for 10 s {'worst_deg': 5.0}
+22:31:59Z   177.9 PASS HDG +90: no mistrack said {'APMSG': []}
+22:31:59Z   178.2 PASS HDG -120: ILLAT is HDG 005.0 true {'s': 0.3, 'ILLAT': 'HDG 5.0 6.6'}
+22:31:59Z   178.6 PASS HDG -120: banks toward it, half the 6.6 deg limit {'s': 0.4, 'limit_s': 5.0, 'ROLL': -4.61}
+22:32:54Z   232.9 PASS HDG -120: on heading 005 within 5 deg, wings level {'s': 54.25, 'limit_s': 90.0, 'HEAD': 9.82, 'ROLL': -4.67}
+22:32:54Z   232.9 PASS HDG -120: bank never past the limit by 5 deg {'worst_deg': 7.9, 'limit_deg': 6.6}
+22:33:04Z   242.9 PASS HDG -120: holds the heading within 5 deg for 10 s {'worst_deg': 4.8}
+22:33:04Z   243.0 PASS HDG -120: no mistrack said {'APMSG': []}
+22:33:06Z   245.3 PASS ALT in a descent: VS -500 within 30% or 200 fpm in 15 s {'s': 2.34, 'limit_s': 15.0, 'VS': -304.0}
+22:33:25Z   263.9 PASS ALT in a descent: APVERT ALT {'s': 0.83, 'limit_s': 3.0, 'got': 'ALT', 'APMSG': ''}
+22:33:25Z   263.9 PASS ALT in a descent: APALTREF the altitude at the press, to 10 ft, not ALTSEL {'APALTREF': 1570, 'ALT': 1572.5, 'ALTSEL': 700}
+22:33:25Z   263.9 PASS ALT in a descent: nothing armed, no capture {'APVERTARM': '', 'APALTCAP': False}
+22:33:25Z   264.3 PASS ALT in a descent: levels off, VS under 200 fpm {'s': 0.41, 'limit_s': 30.0, 'VS': -171.0}
+22:33:45Z   284.3 PASS ALT in a descent: holds APALTREF within 100 ft {'worst_ft': 6.7}
+22:33:45Z   284.3 PASS ALT in a descent: no mistrack said {'APMSG': []}
+22:33:45Z   284.5 PASS VS +500 to ALTSEL: APVERT VS {'s': 0.2, 'limit_s': 3.0, 'got': 'VS', 'APMSG': ''}
+22:33:45Z   284.5 PASS VS +500 to ALTSEL: ALT armed {'s': 0.0, 'APVERTARM': 'ALT'}
+22:33:48Z   287.0 PASS VS +500 to ALTSEL: VS within 30% or 200 fpm in 15 s {'s': 2.51, 'limit_s': 15.0, 'VS': 305.0}
+22:34:40Z   339.7 PASS VS +500 to ALTSEL: the capture starts 72 to 121 ft below ALTSEL (|r| tau 97 ft) {'s': 52.73, 'limit_s': 180.0, 'h_ft': 96.4}
+22:34:40Z   339.7 PASS VS +500 to ALTSEL: APVERT stays VS during the capture {'APVERT': 'VS'}
+22:34:52Z   351.5 PASS VS +500 to ALTSEL: captured: ALT at ALTSEL {'s': 11.76, 'limit_s': 120.0, 'APALTREF': 2100, 'ALTSEL': 2100}
+22:34:52Z   351.5 PASS VS +500 to ALTSEL: the commanded rate rounds off below 400 fpm {'lowest_fpm': 130, 'VSSEL': 500}
+22:35:22Z   381.5 PASS VS +500 to ALTSEL: the target never passes ALTSEL {'past_ft': 0.0, 'limit_ft': 20.0}
+22:35:22Z   381.5 PASS VS +500 to ALTSEL: overshoot within 50 ft {'overshoot_ft': 0.2}
+22:35:22Z   381.5 PASS VS +500 to ALTSEL: no mistrack said {'APMSG': []}
+22:35:22Z   381.6 PASS DISC before LVL: APENG false {'s': 0.1}
+22:35:24Z   383.1 PASS LVL from a bank: engaged in LVL on both axes {'s': 0.7, 'limit_s': 3.0, 'from_bank': 31.4, 'APLAT': 'LVL', 'APVERT': 'LVL', 'APMSG': ''}
+22:35:25Z   384.2 PASS LVL from a bank: level on both axes in 30 s {'s': 1.02, 'limit_s': 30.0, 'ROLL': -0.22, 'VS': 1.0}
+22:35:25Z   384.2 PASS LVL from a bank: the bank never grows past 10 deg more {'at_take_deg': 67.9, 'worst_deg': 67.9}
+22:35:35Z   394.3 PASS LVL from a bank: LVL stays on both axes {'APLAT': 'LVL', 'APVERT': 'LVL'}
+22:35:35Z   394.3 PASS LVL from a bank: holds the altitude where the climb or descent stopped {'APALTREF': 2100, 'ALT': 2103.5}
+22:35:35Z   394.3 PASS LVL from a bank: no mistrack said {'APMSG': []}
+22:35:35Z   394.4 PASS DISC: APENG false {'s': 0.1, 'limit_s': 3.0}
+22:35:35Z   394.4 PASS DISC: the pilot's, said on APDISC {'APDISC': True, 'APDISCSRC': 'PILOT'}
+22:35:35Z   394.5 PASS DISC: the inner loop released, no target held {'s': 0.11, 'ILENG': False, 'ILLAT': '', 'ILVERT': ''}
+22:35:35Z   394.5 PASS DISC: the flight director stays on in LVL / LVL {'shown': ('LVL', 'LVL', True)}
+22:35:35Z   394.6 PASS FD off: no mode shown {'s': 0.1, 'shown': ('', '', '', False, False)}
+22:35:40Z   399.5 PASS DISC: the pilot's alert clears itself {'s': 4.87, 'limit_s': 8.0}
+22:35:40Z   399.5 PASS the mode shown was the mode taken: APENG only with ILENG {'longest_s': 0.0, 'limit_s': 0.5}
+22:35:40Z   399.5 PASS the mode shown was the mode taken: lat {'longest_s': 0.0, 'limit_s': 2.5, 'worst': ''}
+22:35:40Z   399.5 PASS the mode shown was the mode taken: vert {'longest_s': 0.5, 'limit_s': 2.5, 'worst': "VS shown over ILVERT 'ALT 1570'"}
+PASS: guidance on sitl, 52 checks, 0 not passed (0 of them known), 2 notes, 400 s

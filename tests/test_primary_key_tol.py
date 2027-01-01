@@ -91,6 +91,7 @@ TABLE = Path(__file__).resolve().parents[1] / "docs/primary_flight_key_tol.md"
 
 def test_lists_name_real_keys(database):
     # A typo in either list would otherwise drop a key from the check.
+    """FIXGW-DB-005 | Lists name real keys."""
     keys = set(database.listkeys())
     assert DISPLAYED_VALUES - keys == set()
     assert set(SETTINGS_AND_EVENTS) - keys == set()
@@ -102,6 +103,7 @@ def test_lists_name_real_keys(database):
 
 @pytest.mark.parametrize("key", sorted(DISPLAYED_VALUES))
 def test_displayed_value_has_a_tol(database, key):
+    """FIXGW-DB-005 | Displayed value has a tol."""
     assert database.get_raw_item(key).tol != 0, (
         f"{key} is on the PFD/HSI/EMS path with tol 0: it never goes old"
     )
@@ -111,6 +113,7 @@ def test_displayed_value_has_a_tol(database, key):
 def test_displayed_value_reads_old_after_its_tol(database, key):
     # The property the tol is for: fresh after a write, old once the source
     # has been silent for longer than the tol.
+    """FIXGW-DB-002 | FIXGW-DB-005 | Displayed value reads old after its tol."""
     item = database.get_raw_item(key)
     item.value = item.value[0]
     assert item.value[2] is False
@@ -119,6 +122,7 @@ def test_displayed_value_reads_old_after_its_tol(database, key):
 
 
 def test_table_matches_the_lists():
+    """FIXGW-DB-005 | Table matches the lists."""
     rows = re.findall(r"^\| `([A-Z0-9_]+)` \|", TABLE.read_text(), re.M)
     assert len(rows) == len(set(rows))
     assert set(rows) == (
@@ -130,6 +134,7 @@ def test_table_matches_the_lists():
 def test_setting_or_event_has_no_tol(database, key):
     # The other direction: a setting written on change must not read old
     # seconds after the pilot sets it.
+    """FIXGW-DB-005 | Setting or event has no tol."""
     assert database.get_raw_item(key).tol == 0
 
 

@@ -1,0 +1,6 @@
+{"t": 1798261390.469288, "step": "keys fresh with the sim flying", "result": "PASS", "start": {"TRIMP": 23.938924074172974, "TRIMR": 0.0, "TRIMY": 0.0}}
+{"t": 1798261401.4694266, "step": "TRIMR aileron_trim_right", "result": "FAIL", "key": "TRIMR", "start": 0.0, "end": 11.54, "monotonic": true, "why": "no movement for 3 s"}
+{"t": 1798261405.5134168, "step": "TRIMR aileron_trim_left", "result": "FAIL", "key": "TRIMR", "start": 11.54, "end": 11.54, "monotonic": true, "why": "no movement for 3 s"}
+{"t": 1798261418.2218034, "step": "TRIMR ramp by DREF", "result": "FAIL", "key": "TRIMR", "misses": [[-1.0, 11.54], [-0.9, 11.54], [-0.8, 11.54], [-0.7, 11.54], [-0.6, 11.54], [-0.5, 11.54], [-0.4, 11.54], [-0.3, 11.54], [-0.2, 11.54], [-0.1, 11.54], [0.0, 11.54], [0.1, 11.54], [0.2, 11.54], [0.3, 11.54], [0.4, 11.54], "stopped"]}
+{"t": 1798261418.2227108, "step": "TRIMR restored", "result": "FAIL", "key": "TRIMR", "want": 0.0, "got": 11.54}
+{"t": 1798261418.222997, "step": "keys old after the session", "result": "PASS", "waited_s": 0.0}

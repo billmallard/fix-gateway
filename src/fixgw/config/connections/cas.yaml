@@ -19,13 +19,20 @@
 #                                      valid; once valid, a loss alerts at
 #                                      once
 #                  annunciate: KEY     the annunciate flag (past an alarm
-#                                      point), only while KEY is valid
+#                                      point), only while KEY is valid. The
+#                                      line stays at least 1 s after the flag
+#                                      clears
 #                  value: KEY op LIT   e.g. "APDISC == true", only while valid
+#                  value: KEY & M op LIT  the same on an int KEY's bits M,
+#                                      e.g. "FUELSTAT & 3 == 3"
 #                  never_written: KEY  not written grace seconds (default 30)
 #                                      after start
 #                  nav_lost: true      lateral guidance lost on a nav source
 #                                      that had it earlier; never on one that
 #                                      was never received (an untuned VOR)
+#                  changed: KEY        the valid value moved from the one
+#                                      before it; the first write never
+#                                      raises it. Needs latch: true
 #   warning_if   optional KEY: raise as a warning instead when the last valid
 #                value of KEY was true at onset
 #   clear_delay  optional seconds the condition must stay clear before the
@@ -36,9 +43,19 @@
 #                on_delay_reason
 #   latch        optional: the line stays until acknowledged even if the
 #                condition clears at once
+#   detail_key   optional int KEY, with detail_text such as FUEL IN TANK %v:
+#   detail_text  the detail shows the key's value while it is valid and is
+#                neither 0 nor detail_skip, else the detail above
+#   reflash      optional list of KEY op value, the value a number or KEY.aux
+#                (TACH1 >= TACH1.takeoff): an acknowledged line flashes again
+#                when they start to hold together
 #
-# Engine limits are not in this first slice: the shipped annunciate list would
-# raise every CHT and EGT on a cold start (brief 8.2).
+# A key named with a database variable makes one entry per key it stands
+# for, as in annunciate.yaml: with c: 6 in database/variables.yaml,
+# {id: CHTec, text: CHT %c, when: {annunciate: CHTec}} is CHT11 .. CHT16,
+# texts CHT 1 .. CHT 6. The letter is replaced in the id and key, %letter in
+# the text and detail. With more than one engine, an entry that does not
+# name %e gets the detail ENGINE n.
 cas:
   load: CAS
   module: fixgw.plugins.cas
@@ -71,6 +88,84 @@ cas:
     when: {invalid: APENG, after_valid: true}
     clear_delay: 5
 
+  # The guidance computer's monitors (FGCMON, doc/flight_guidance.md 7.2,
+  # 7.3, 9.6; the guidance plugin writes the three keys, database/
+  # guidance.yaml). Off with the guidance plugin: the keys are never true.
+  # The warnings carry "hands on the controls", which rests on the stick
+  # disconnect switch existing (9.2).
+  #
+  # The airplane is not doing what the autopilot asked, or the monitor lost
+  # an input (APMSG says which). A caution: the autopilot stays on and the
+  # pilot decides. Held 5 s, so a mistrack in turbulence does not flap.
+  - id: APMISTRK
+    level: caution
+    text: AP MISTRACK
+    when: {value: APMISTRK == true}
+    clear_delay: 5
+
+  # The autopilot's own attitude, or its altitude datum, disagrees with the
+  # EFIS's: one of the two is wrong, and the autopilot steers on its own.
+  - id: APMISCMP
+    level: warning
+    text: AP MISCOMPARE
+    detail: HANDS ON THE CONTROLS
+    when: {value: APMISCMP == true}
+    clear_delay: 5
+
+  # The envelope monitor disengaged the autopilot and stopped its heartbeat.
+  # APLIMIT holds until the disconnect is acknowledged; the latch keeps the
+  # line until the window is acknowledged too.
+  - id: APLIMIT
+    level: warning
+    text: AP LIMIT
+    detail: HANDS ON THE CONTROLS
+    when: {value: APLIMIT == true}
+    latch: true
+
+  # The speed protection (FGCSPD, doc/flight_guidance.md 9.7; APSPD from the
+  # guidance plugin). Cautions: the autopilot stays on, and the protection
+  # holds the limit by pitch while the pilot sets the power. Supplementary
+  # to the independent stall warning, never the only one. Held 5 s.
+  - id: APSPDLO
+    level: caution
+    text: AP MIN SPEED
+    when: {value: APSPD == 1}
+    clear_delay: 5
+
+  - id: APSPDHI
+    level: caution
+    text: AP MAX SPEED
+    when: {value: APSPD == 2}
+    clear_delay: 5
+
+  # IAS disagrees with the groundspeed-with-wind or AOA airspeed (a blocked
+  # pitot reads high in a climb, low in a descent), or there is no second
+  # source: the protection does nothing, and the pilot watches the speed.
+  - id: APSPDMIS
+    level: caution
+    text: AP SPD MISCOMPARE
+    when: {value: APSPD == 3}
+    clear_delay: 5
+
+  # Out-of-trim sensing (APTRIM1, doc/flight_guidance.md 9.9, Bill's
+  # decision D8; APTRIM from the guidance plugin). The autopilot is holding
+  # a steady pitch force that any release, the pilot's or an automatic one,
+  # lets go at once. A caution: the autopilot stays on, and the detail says
+  # which way to trim, the way the servo is pushing (Garmin's elevator
+  # mistrim caution means the same). The line follows the effort and goes
+  # as the pilot trims, so it can be trimmed by alone: no clear_delay.
+  - id: APTRIMUP
+    level: caution
+    text: AP TRIM
+    detail: TRIM NOSE UP
+    when: {value: APTRIM == 1}
+
+  - id: APTRIMDN
+    level: caution
+    text: AP TRIM
+    detail: TRIM NOSE DOWN
+    when: {value: APTRIM == 2}
+
   # 30 s for a heading source to come up at power-up before HDG FAIL; once
   # it has been valid, a loss shows at once.
   - id: HDGFAIL
@@ -92,3 +187,165 @@ cas:
     text: MAG MODEL OLD
     detail: MAGNETIC VARIATION OUT OF DATE
     when: {annunciate: MAGMODEL}
+
+  # The position source changed (SRC5a; roadmap 9.1, "Source selection for
+  # position", frozen decision (c): every change of POSUSED is annunciated).
+  # compute's position select moved LAT, LONG and the rest to another slot:
+  # automatically, off an unhealthy receiver or back to a better one, or on
+  # the pilot's POSSRC. The start's first choice is not a change. Latched
+  # until acknowledged, so a change while the pilot looked away still shows.
+  - id: POSCHG
+    level: advisory
+    text: GPS SOURCE CHANGED
+    when: {changed: POSUSED}
+    latch: true
+
+  # Engine limits (CAS slice 2, brief section 8). A warning at each alarm
+  # point annunciate.yaml checks, none at a warn point: the gauge colours
+  # the warn band (Bill, 2026-12-23, brief decision 3). The limits, deadband
+  # and bypasses are annunciate's; CAS reads its flag only while the value
+  # is valid, so a failed sensor raises nothing here. Keep this list and
+  # annunciate.yaml's in step: an annunciated key with no entry is a missing
+  # alert, and an entry for a key annunciate does not check never shows.
+  # The text names the instrument, not the side: the gauge shows which.
+  - id: OILP1
+    level: warning
+    text: OIL PRESS
+    when: {annunciate: OILP1}
+
+  - id: OILT1
+    level: warning
+    text: OIL TEMP
+    when: {annunciate: OILT1}
+
+  - id: TACH1
+    level: warning
+    text: RPM
+    when: {annunciate: TACH1}
+
+  # Every cylinder of every engine: CHT11 .. CHT16 with c: 6.
+  - id: CHTec
+    level: warning
+    text: CHT %c
+    when: {annunciate: CHTec}
+
+  - id: EGTec
+    level: warning
+    text: EGT %c
+    when: {annunciate: EGTec}
+
+  - id: FUELP1
+    level: warning
+    text: FUEL PRESS
+    when: {annunciate: FUELP1}
+
+  # Every tank: FUELQ1 .. FUELQ3 with t: 3. A tank no source writes is never
+  # annunciated (annunciate's skip_unwritten), so a tank an install lacks
+  # raises nothing.
+  - id: FUELQt
+    level: warning
+    text: FUEL QTY %t
+    when: {annunciate: FUELQt}
+
+  - id: FUELQT
+    level: warning
+    text: FUEL QTY TOTAL
+    when: {annunciate: FUELQT}
+
+  # A tank in its yellow band: below its lowWarn (stock 5 gal), the
+  # starvation-with-fuel-aboard signature when another tank still holds
+  # fuel (FUELMM3; Bill, AER-8928: amber at the yellow band, red at the
+  # alarm). FUELLOWt is annunciate's, false while the tank is old, bad or
+  # failed or never written, so a failed or unfitted tank never raises it.
+  # The detail names the fullest other tank above its own lowWarn
+  # (FUELXFER, compute's). An acknowledged line flashes again when the
+  # engine reaches takeoff power on the ground (TACH1.takeoff, default.ini),
+  # since CEN12FA037 departed with low-fuel alerts showing.
+  - id: FUELLOWt
+    level: caution
+    text: FUEL %t LOW
+    when: {value: FUELLOWt == true}
+    detail_key: FUELXFER
+    detail_text: FUEL IN TANK %v
+    detail_skip: "%t"
+    reflash: [TACH1 >= TACH1.takeoff, IAS < IAS.Vgnd]
+
+  # Fuel pressure below its lowWarn with the engine running (annunciate's
+  # FUELPLOWe). Off until the installer sets FUELP1.lowWarn.
+  - id: FUELPLOWe
+    level: caution
+    text: FUEL PRESS LOW
+    when: {value: FUELPLOWe == true}
+
+  # The fuel computer against the tanks (FUELMM4, fix-gateway#586): the
+  # fuel plugin's FUELDISAG and FUELLOADHI. Off until the installer sets
+  # disagree_gal and disagree_s in connections/fuel.yaml: until then neither
+  # key is ever true. Exhaustion often follows a belief that the tanks hold
+  # more than they do (NTSB SA-067). FUEL DISAGREE: FUELREM and the tanks
+  # have differed past the magnitude for the set time; the plugin applies
+  # the time both ways, so the line neither trips nor flaps on a sloshing
+  # sender. FUEL LOAD > TANKS: the load just set reads above the tanks, a
+  # FULL after a partial fill; latched until acknowledged.
+  - id: FUELDISAG
+    level: caution
+    text: FUEL DISAGREE
+    when: {value: FUELDISAG == true}
+
+  - id: FUELLOADHI
+    level: advisory
+    text: FUEL LOAD > TANKS
+    when: {value: FUELLOADHI == true}
+    latch: true
+
+  # The fuel computer's load not to be trusted once the engine runs (FUELMM7,
+  # fix-gateway#589; level and text as drafted, Bill 2026-12-25). With no
+  # load, FUELREM, ENDUR, FUELRNG and FUELDEST read fail, and a pilot on the
+  # PFD may not look at the EMS page (NTSB SA-067). FUEL LOAD NOT SET: the
+  # fuel plugin's FUELNOLOAD, no load once an engine run has begun by its own
+  # run rule. FUEL LOAD UNVERIFIED: FUELSTAT SET and RESTORED, a load
+  # carried across a gateway restart and not yet confirmed (drafted as FUEL
+  # LOAD UNCONFIRMED, 21 characters, one over the window line's 20). Each clears on a
+  # load or SAME. FUELSTAT and FUELNOLOAD carry a tol, so with the fuel
+  # plugin off neither is valid and neither line shows.
+  - id: FUELNOLOAD
+    level: advisory
+    text: FUEL LOAD NOT SET
+    when: {value: FUELNOLOAD == true}
+
+  - id: FUELUNCONF
+    level: advisory
+    text: FUEL LOAD UNVERIFIED
+    when: {value: FUELSTAT & 3 == 3}
+
+  - id: VOLT
+    level: warning
+    text: VOLTS
+    when: {annunciate: VOLT}
+
+  - id: CURRNT
+    level: warning
+    text: AMPS
+    when: {annunciate: CURRNT}
+
+  # The display computer's own health (BOX3; host_health plugin, database/
+  # host_health.yaml). One line per display computer, x in variables.yaml.
+  # A computer that cannot report a fan speed or a temperature writes the key
+  # failed, and a value condition holds only on a valid key, so its line
+  # never shows. The fan should be turning and has not been for the plugin's
+  # fan_delay: an advisory, since the computer still works and the
+  # temperature line follows if it heats.
+  - id: DSPFANx
+    level: advisory
+    text: DISPLAY FAN
+    detail: DISPLAY COMPUTER %x
+    when: {value: DSPFANFx == true}
+
+  # Within the plugin's hot_margin of where the processor slows itself, or
+  # slowing already: the display may lag next. Held 10 s, so a temperature
+  # at the edge does not flap the line.
+  - id: DSPHOTx
+    level: caution
+    text: DISPLAY HOT
+    detail: DISPLAY COMPUTER %x
+    when: {value: DSPHOTx == true}
+    clear_delay: 10

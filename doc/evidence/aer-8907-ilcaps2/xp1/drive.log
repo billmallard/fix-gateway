@@ -1,0 +1,52 @@
+08:25:21Z     8.4 ok: APCAPS offers AP | ('False', '', '', '', '', 'out')
+08:25:21Z     8.4 ok: position | ('False', '', '', '', '', 'out')
+08:25:21Z     8.4 HEAD: HEADBUG = 28
+08:25:21Z     8.4 HEAD: ALTSEL = 8000
+08:25:21Z     8.4 READY: release the bench hold, then touch /home/pyefis/bench-scratch/AER-8907/xp1/GO
+08:25:24Z    11.6 GO
+08:25:24Z    11.6 THROTTLE: 0.75, mixture 1.0, every second
+08:25:24Z    11.6 ok: the sim runs | ('False', '', '', '', '', 'out')
+08:25:24Z    11.6 HEAD: HEADBUG = 28
+08:25:24Z    11.6 HEAD: ALTSEL = 8000
+08:25:26Z    13.6 ok: APCAPS offers AP, steady | ('False', '', '', '', '', 'out')
+08:25:26Z    13.8 ok: the panel's AP on APCMD | ('False', '', '', '', '', 'out')
+08:25:26Z    13.8 PANEL: press AP (key 5) -> APCMD '1 AP'
+08:25:26Z    14.2 ok: AP engaged | ('True', 'ROL', '', 'VS', '', 'in')
+08:25:26Z    14.2 ok: clutch in | ('True', 'ROL', '', 'VS', '', 'in')
+08:25:26Z    14.2 STEP AP on the Tessera: engaged, clutch in ok {'mode': ('True', 'ROL', '', 'VS', '', 'in')}
+08:25:27Z    14.4 ok: the panel's HDG on APCMD | ('True', 'HDG', '', 'VS', '', 'in')
+08:25:27Z    14.4 PANEL: press HDG (key 7) -> APCMD '2 HDG'
+08:25:27Z    14.4 ok: HDG | ('True', 'HDG', '', 'VS', '', 'in')
+08:25:27Z    14.4 STEP HDG on the Tessera ok {'mode': ('True', 'HDG', '', 'VS', '', 'in')}
+08:25:27Z    14.6 ok: the panel's ALT on APCMD | ('True', 'HDG', '', 'ALT', '', 'in')
+08:25:27Z    14.6 PANEL: press ALT (key 8) -> APCMD '3 ALT'
+08:25:27Z    14.6 ok: ALT | ('True', 'HDG', '', 'ALT', '', 'in')
+08:25:27Z    14.6 STEP ALT on the Tessera ok {'mode': ('True', 'HDG', '', 'ALT', '', 'in')}
+08:25:37Z    24.6 ok: commit 1 loaded | ('True', 'HDG', '', 'ALT', '', 'in')
+08:25:37Z    24.6 GLASS: commit 1 ['A', 'B', 'C', 'D', 'E'] | FPLMSG ACTIVE LEG REMOVED
+08:25:37Z    24.6 STEP plan committed ok {}
+08:25:37Z    24.6 ok: FPLCMD ACT 2 answered | ('True', 'HDG', '', 'ALT', '', 'in')
+08:25:37Z    24.7 STEP ACT 2 (A -> B) ok {'state': '1', 'xtk': '-1.0001616474099793'}
+08:25:37Z    24.7 HEAD: HEADBUG = 59
+08:25:37Z    24.9 ok: the panel's NAV on APCMD | ('True', 'HDG', 'GPS', 'ALT', '', 'in')
+08:25:37Z    24.9 PANEL: press NAV (key 13) -> APCMD '4 NAV'
+08:25:37Z    24.9 ok: NAV armed | ('True', 'HDG', 'GPS', 'ALT', '', 'in')
+08:25:37Z    24.9 STEP NAV on the Tessera arms over HDG ok {'xtk': '-1.0009770223732564'}
+08:25:56Z    43.7 ok: NAV captures | ('True', 'GPS', '', 'ALT', '', 'in')
+08:25:56Z    43.7 EVENT capture {'xtk': -0.8131484654154587}
+08:26:41Z    88.9 STEP NAV captures ok {'xtk_at_capture': -0.8131484654154587, 'xtk_45s_after': 0.005528894745238478, 'modes': ['GPS']}
+08:26:41Z    89.1 FRAME nav_tracking ok
+08:28:08Z   175.4 STEP turn at B ok {'worst_xtk': 0.323}
+08:28:08Z   175.4 EVENT edit: X added after C {}
+08:28:08Z   175.4 ok: commit 2 loaded | ('True', 'GPS', '', 'ALT', '', 'in')
+08:28:08Z   175.4 GLASS: commit 2 ['A', 'B', 'C', 'X', 'D', 'E'] | FPLMSG SEQ B -> C
+08:28:08Z   175.4 STEP edit in flight ok {'actleg': '3', 'msg': 'SEQ B -> C', 'mode': 'GPS', 'xfmsg': ''}
+08:29:32Z   259.4 STEP the edit flown: C -> X ok {'wpname': 'X', 'gpscrs': 178.73840883142066, 'worst_xtk': 0.151}
+08:29:32Z   259.6 FRAME edit_flown ok
+08:29:32Z   259.8 ok: the panel's AP on APCMD | ('False', 'GPS', '', 'ALT', '', 'in')
+08:29:32Z   259.8 PANEL: press AP (key 5) -> APCMD '5 AP'
+08:29:32Z   259.8 ok: disconnected | ('False', 'GPS', '', 'ALT', '', 'in')
+08:29:33Z   260.4 ok: clutch out | ('False', 'GPS', '', 'ALT', '', 'out')
+08:29:33Z   260.4 STEP AP on the Tessera disconnects, clutch out ok {'src': 'PILOT'}
+08:29:35Z   262.6 FRAME after_disconnect ok
+08:29:35Z   262.6 summary: {"steps": [{"name": "AP on the Tessera: engaged, clutch in", "ok": true, "t": 14.2, "mode": ["True", "ROL", "", "VS", "", "in"]}, {"name": "HDG on the Tessera", "ok": true, "t": 14.4, "mode": ["True", "HDG", "", "VS", "", "in"]}, {"name": "ALT on the Tessera", "ok": true, "t": 14.6, "mode": ["True", "HDG", "", "ALT", "", "in"]}, {"name": "plan committed", "ok": true, "t": 24.6}, {"name": "ACT 2 (A -> B)", "ok": true, "t": 24.7, "state": "1", "xtk": "-1.0001616474099793"}, {"name": "NAV on the Tessera arms over HDG", "ok": true, "t": 24.9, "xtk": "-1.0009770223732564"}, {"name": "NAV captures", "ok": true, "t": 88.9, "xtk_at_capture": -0.8131484654154587, "xtk_45s_after": 0.005528894745238478, "modes": ["GPS"]}, {"name": "turn at B", "ok": true, "t": 175.4, "worst_xtk": 0.323}, {"name": "edit in flight", "ok": true, "t": 175.4, "actleg": "3", "msg": "SEQ B -> C", "mode": "GPS", "xfmsg": ""}, {"name": "the edit flown: C -> X", "ok": true, "t": 259.4, "wpname": "X", "gpscrs": 178.73840883142066, "worst_xtk": 0.151}, {"name": "AP on the Tessera disconnects, clutch out", "ok": true, "t": 260.4, "src": "PILOT"}], "turns": [{"fix": "B", "turn": "90 R", "worst_xtk_nm": 0.323}, {"fix": "C", "turn": "60 R (was 60 L)", "worst_xtk_nm": 0.151}], "events": [{"name": "capture", "t": 43.7, "xtk": -0.8131484654154587}, {"name": "edit: X added after C", "t": 175.4}], "frames": [{"name": "nav_tracking", "t": 89.1, "ok": true}, {"name": "edit_flown", "t": 259.6, "ok": true}, {"name": "after_disconnect", "t": 262.6, "ok": true}], "clutch": {"clutch": "out", "data_age_s": 0.0, "yoke_age_s": 0.03, "ileng_age_s": 2.59, "aphbeat_age_s": 0.04, "counts": {"data": 13039, "yoke": 46820, "held": 5332, "dropped": 1251648, "passed": 57}, "dropped": ["USEL"], "events": ["08:23:50Z out (start): override_joystick 0 sent", "08:24:56Z dropped from SITL: USEL (never sent to X-Plane)", "08:25:26Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke", "08:29:33Z out (ILENG not engaged): override_joystick 0 sent"], "t": 1798273775.100355}, "status": {"mode": "ours", "position": "ours", "session": "f3aabc846f54", "sitl": true, "params": true, "bridge": "open", "bridge_bytes": 520324, "bridge_dropped": 0, "t": 1798273774.5356426}}

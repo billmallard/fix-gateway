@@ -32,6 +32,12 @@ fgfs:
   # Address and port fix-gateway listens on: the --generic "out" connection.
   recv_host: localhost
   recv_port: 5500
+  # FlightGear's level-gal_us is what is in the tank, and FUELQn reads usable
+  # fuel (FUELQn.Max = capacity - unusable), so each tank's unusable fuel from
+  # the aircraft profile comes off before FUELQn is written (FUELT2). A tank
+  # the profile gives no unusable fuel, or no profile at this path, writes
+  # the contents unchanged.
+  tank_unusable: ~/makerplane/pyefis/config/aircraft_profile.json
 
   # ---------------------------------------------------------------------
   # FIX -> FlightGear. OFF BY DEFAULT.

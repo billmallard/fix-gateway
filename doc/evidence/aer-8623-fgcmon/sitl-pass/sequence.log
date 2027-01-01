@@ -1,0 +1,81 @@
+16:23:22Z     1.5 arduplane sha256 6867c162941c6f5ed3e06db667561aa093413e186cbd5511ea444fc6854168f1 (pinned)
+16:23:22Z     1.5 plane.parm sha256 93ba9a70c771609a90b81249d6a1d5a9df8d48bef7d149b42b2d9c7fbd06494a (pinned)
+16:23:22Z     1.5 SITL: /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8561/sitl/arduplane -w -M plane -O 34.4258,-119.8403,3,250 -I 13 --defaults /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8561/sitl/plane.parm,/paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8623/fgw/tests/sitl/inner_loop.parm
+16:23:27Z     5.8 pilot link up
+16:23:27Z     5.8 ArduPlane mode INITIALISING
+16:23:27Z     6.0 param TKOFF_ALT = 400
+16:23:27Z     6.2 param TKOFF_THR_MAX = 100
+16:23:27Z     6.3 ArduPlane: Arm: System not initialised
+16:23:27Z     6.4 ArduPlane mode MANUAL
+16:23:27Z     6.4 ArduPlane: Barometer 1 calibration complete
+16:23:27Z     6.4 ArduPlane: Barometer 2 calibration complete
+16:23:27Z     6.4 ArduPlane: Airspeed 1 calibration started
+16:23:27Z     6.4 ArduPlane: ArduPilot Ready
+16:23:27Z     6.4 ArduPlane: AHRS: DCM active
+16:23:27Z     6.4 ArduPlane: Throttle failsafe off
+16:23:29Z     8.1 ArduPlane: Airspeed 1 calibrated
+16:23:29Z     8.3 ArduPlane: Arm: Accels inconsistent
+16:23:29Z     8.3 ArduPlane: Arm: AHRS: waiting for home
+16:23:31Z    10.3 ArduPlane: Arm: Accels inconsistent
+16:23:31Z    10.3 ArduPlane: Arm: AHRS: waiting for home
+16:23:33Z    12.3 ArduPlane: Arm: Accels inconsistent
+16:23:33Z    12.3 ArduPlane: Arm: AHRS: waiting for home
+16:23:35Z    13.7 ArduPlane: GPS 1: probing for u-blox at 230400 baud
+16:23:35Z    13.7 ArduPlane: GPS 1: detected u-blox
+16:23:35Z    14.2 ArduPlane: EKF2 IMU0 MAG0 initial yaw alignment complete
+16:23:35Z    14.2 ArduPlane: EKF2 IMU1 MAG0 initial yaw alignment complete
+16:23:35Z    14.3 ArduPlane: Arm: Accels inconsistent
+16:23:35Z    14.3 ArduPlane: Arm: AHRS: waiting for home
+16:23:36Z    14.9 ArduPlane: EKF3 IMU0 initialised
+16:23:36Z    14.9 ArduPlane: EKF3 IMU1 initialised
+16:23:37Z    16.3 ArduPlane: Arm: Accels inconsistent
+16:23:38Z    16.8 ArduPlane: EKF3 IMU0 tilt alignment complete
+16:23:38Z    16.8 ArduPlane: EKF3 IMU1 tilt alignment complete
+16:23:38Z    16.9 ArduPlane: EKF3 IMU0 MAG0 initial yaw alignment complete
+16:23:38Z    16.9 ArduPlane: EKF3 IMU1 MAG0 initial yaw alignment complete
+16:23:39Z    18.3 ArduPlane: Arm: Gyros inconsistent
+16:23:40Z    19.4 ArduPlane: EKF2 IMU0 tilt alignment complete
+16:23:40Z    19.4 ArduPlane: EKF2 IMU1 tilt alignment complete
+16:23:41Z    20.4 ArduPlane: Arm: Gyros inconsistent
+16:23:43Z    22.4 ArduPlane: Arm: Gyros inconsistent
+16:23:45Z    24.1 ArduPlane: EKF2 IMU0 origin set
+16:23:45Z    24.1 ArduPlane: EKF2 IMU1 origin set
+16:23:45Z    24.1 ArduPlane: EKF3 IMU0 origin set
+16:23:45Z    24.1 ArduPlane: EKF3 IMU1 origin set
+16:23:45Z    24.2 ArduPlane: Field Elevation Set: 3m
+16:23:45Z    24.4 ArduPlane: Arm: Gyros inconsistent
+16:23:46Z    25.2 ArduPlane: EKF3 IMU0 is using GPS
+16:23:46Z    25.2 ArduPlane: EKF3 IMU1 is using GPS
+16:23:46Z    25.2 ArduPlane: AHRS: EKF3 active
+16:23:47Z    26.4 ArduPlane: Arm: Gyros inconsistent
+16:23:49Z    28.4 ArduPlane: Throttle armed
+16:23:50Z    28.8 pilot: armed, takeoff to 400 m
+16:23:50Z    28.8 ArduPlane mode TAKEOFF
+16:23:50Z    28.8 ArduPlane: Armed AUTO, xaccel = 0.0 m/s/s, waiting 0.2 sec
+16:23:50Z    29.0 ArduPlane: Triggered AUTO. GPS speed = 0.0
+16:23:51Z    30.0 ArduPlane: Takeoff to 400m for 200.0m heading 250.0 deg
+16:23:51Z    30.3 ArduPlane: Autoland direction= 250
+16:24:03Z    42.5 ArduPlane: EKF2 IMU0 is using GPS
+16:24:03Z    42.5 ArduPlane: EKF2 IMU1 is using GPS
+16:25:07Z   106.3 ArduPlane mode FBWA
+16:25:07Z   106.7 param SERVO3_FUNCTION = 1
+16:25:07Z   106.7 pilot: FBWA, the lever at 50%; ArduPlane holds no throttle
+16:25:13Z   112.3 gateway up: mavlink inner_loop: true
+16:25:13Z   112.3 sequence monitor on sitl
+16:25:23Z   121.7 ArduPlane mode GUIDED
+16:25:23Z   121.9 PASS AP: engaged {'s': 0.31, 'limit_s': 3.0, 'APMSG': ''}
+16:25:43Z   142.0 PASS quiet: no verdict on a healthy airplane for 20 s {'first': None}
+16:25:43Z   142.0 PASS quiet: the heartbeat bumped at 10 Hz {'beats': 194, 'of': 200}
+16:25:45Z   144.2 PASS AP MISCOMPARE: EFIS bank +8 deg raises it {'s': 2.24, 'limit_s': 4.0, 'APMSG': 'AP MISCOMPARE: bank 8 deg, inner loop 0'}
+16:25:45Z   144.2 PASS AP MISCOMPARE: the autopilot stays on {'APENG': True}
+16:25:45Z   144.4 PASS AP MISCOMPARE: cleared when the bank agrees {'s': 0.2}
+16:25:55Z   154.6 PASS AP MISTRACK: EFIS VS +900 fpm raises it {'s': 10.22, 'limit_s': 30.0, 'APMSG': 'VS mistrack: +1083 fpm, not +200'}
+16:25:55Z   154.6 PASS AP MISTRACK: the autopilot stays on {'APENG': True}
+16:25:56Z   154.8 PASS AP MISTRACK: cleared when the rate agrees {'s': 0.2}
+16:25:58Z   157.1 ArduPlane mode MANUAL
+16:25:58Z   157.1 PASS AP LIMIT: EFIS bank +45 deg raises it {'s': 2.27, 'limit_s': 4.0, 'APMSG': 'AP LIMIT: bank 45 deg, pitch -1 deg'}
+16:25:58Z   157.1 PASS AP LIMIT: an AUTO disengage {'APENG': False, 'APDISCSRC': 'AUTO'}
+16:25:58Z   157.1 PASS AP LIMIT: the inner loop released {'s': 0.0, 'limit_s': 3.0, 'ILMSG': ''}
+16:26:00Z   159.1 PASS AP LIMIT: the heartbeat stopped {'before': 434, 'after': 434}
+16:26:00Z   159.2 PASS AP LIMIT: cleared by the pilot's DISC {'s': 0.1}
+16:26:01Z   160.3 PASS AP LIMIT: the heartbeat runs again {'before': 435, 'after': 445}

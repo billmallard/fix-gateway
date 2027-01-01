@@ -1,0 +1,72 @@
+4a559512c18037ecdcd6c7bff6a46a942fa9a017
+2026-12-28T16:40:17Z submit: {
+ "id": "b3f03a0bf546",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-28T16:40:18Z session b3f03a0bf546
+b3f03a0bf546
+2026-12-28T16:41:23Z holding
+lock holder started
+2026-12-28T16:41:25Z bench lock held
+gateway pid 3389464, tree 4a559512c18037ecdcd6c7bff6a46a942fa9a017
+3:  FixPort: 3491
+glass: Xvfb 3389475, pyEfis on :28, pyEfis a6983824edd578679d6699959e1059900553bc44
+started
+{"apcaps": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "sim": {"alt": 12473.990234375, "ias": 90.78914642333984, "pitch": -11.755428314208984}}
+2026-12-28T16:41:30Z release: {
+ "id": "b3f03a0bf546",
+ "phase": "holding",
+ "released": true
+}
+2026-12-28T16:41:31Z GO written
+2026-12-28T16:41:32Z state=flying phase=flying | 2026-12-28T16:41:31Z record {'t': 1798476091.51, 'step': 'preflight', 'offered_after_s': 0.0, 'inputs': {'ROLL': ['1.5594691038131714', ''], 'PITCH': ['-12.89865779876709', ''], 'TRACK': ['40.37843704
+2026-12-28T16:41:48Z state=finished phase=flying | 2026-12-28T16:41:37Z recording stopped 0
+2026-12-28T16:41:48Z final: {
+ "id": "b3f03a0bf546",
+ "requester": "AVIONICS",
+ "issue": "AER-9260",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\7759b5f4-vslim1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1380.0,
+ "state": "finished",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49032",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-28T16:40:17+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261228T164017Z-vslim1",
+ "result": {
+  "profile": "vslim1",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-9260",
+  "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261228T164017Z-vslim1",
+  "controller": {
+   "kind": "external",
+   "data_out": "10.110.10.241:49032",
+   "hold_s": 600.0,
+   "data_out_slot": 42,
+   "data_rate_hz": 50
+  },
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [],
+  "outcome": "aborted",
+  "reason": "pitch beyond limit (-26 deg, limits +30/-25)",
+  "duration_s": 79.8
+ },
+ "blocked": null,
+ "started": "2026-12-28T16:40:17+00:00"
+}
+glass: stopped; display :28 gone
+gateway stopped
+flythrough:
+2026-12-28T16:42:00Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-9260/fgw/doc/evidence/vslim1/s4

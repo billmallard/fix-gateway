@@ -24,7 +24,9 @@ At each step the loop calls, in list order:
 ``claimed_keys()`` are keys the adapter keeps in step with the sim both ways,
 so the plain ``datarefs`` and ``dataref_writes`` entries for them are dropped.
 ``written_keys()`` are the keys it writes that another source may share (the
-``sdr_vor`` NAV slot check).
+``sdr_vor`` NAV slot check).  ``masks(dref)`` says the sim's value of a
+``datarefs`` entry is not to be trusted right now (the GPS steering's echo):
+the plugin holds that key old instead of writing it.
 """
 
 
@@ -42,6 +44,9 @@ class XplaneAdapter:
 
     def subscriptions(self):
         return []
+
+    def masks(self, dref):
+        return False
 
     def feed(self, index, value):
         return False
@@ -64,11 +69,20 @@ class XplaneAdapter:
 
 class OwnThread(XplaneAdapter):
     """An adapter with a transport and a thread of its own (the crossfill's
-    TCP link): the loop only starts, stops and closes it."""
+    TCP link): the loop starts, stops and closes it, and hands it the RREF
+    values it asks for (``rref_subscriptions``, ``rref_feed``), if any."""
 
     def __init__(self, inner):
         self.inner = inner
         self.enabled = inner.enabled
+
+    def subscriptions(self):
+        sub = getattr(self.inner, "rref_subscriptions", None)
+        return sub() if sub else []
+
+    def feed(self, index, value):
+        feed = getattr(self.inner, "rref_feed", None)
+        return feed(index, value) if feed else False
 
     def start(self):
         self.inner.start()

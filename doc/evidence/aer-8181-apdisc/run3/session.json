@@ -1,0 +1,43 @@
+{
+ "id": "d96e787e8ac8",
+ "requester": "AVIONICS",
+ "issue": "AER-8181",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\\inline_profiles\\37c58799-apdisc1-v27-disconnects.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1080.0,
+ "state": "finished",
+ "controller": null,
+ "phase": null,
+ "submitted": "2026-12-17T10:26:57+00:00",
+ "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261217T102702Z-apdisc1-v27-disconnects",
+ "result": {
+  "profile": "apdisc1-v27-disconnects",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-8181",
+  "run_dir": "D:\\Users\\wpballard\\Documents\\github\\xplane-bench\\runs\\20261217T102702Z-apdisc1-v27-disconnects",
+  "controller": null,
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [
+   {
+    "t": 99.0,
+    "plan": "primary",
+    "dest": 5,
+    "fix": "HENER"
+   },
+   {
+    "t": 182.1,
+    "plan": "primary",
+    "dest": 6,
+    "fix": "VTU"
+   }
+  ],
+  "outcome": "timeout",
+  "reason": "max_s 900.0 reached",
+  "duration_s": 998.9
+ },
+ "blocked": null,
+ "started": "2026-12-17T10:27:02+00:00"
+}

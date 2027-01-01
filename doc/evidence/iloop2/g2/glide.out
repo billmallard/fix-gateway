@@ -1,0 +1,3 @@
+2026-12-28T00:05:23Z pitch 0.5
+2026-12-28T00:05:23Z ended: RuntimeError: X-Plane stopped or paused
+2026-12-28T00:05:24Z DONE {"points": [], "ended": "RuntimeError: X-Plane stopped or paused"}

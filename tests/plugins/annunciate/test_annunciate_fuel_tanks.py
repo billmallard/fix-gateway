@@ -52,9 +52,13 @@ def test_shipped_database_has_three_tanks(database):
 
 def test_every_tank_has_an_item(plugin):
     _db, pl = plugin
-    keys = [i.key for i in pl.items]
+    keys = [i.key for i in pl.items if getattr(i, "flag_key", None) is None]
     assert [k for k in keys if k.startswith("FUELQ") and k != "FUELQT"] == _tanks()
     assert "FUELQT" in keys
+    # and each tank's yellow-band item, on its own flag key (FUELMM3)
+    flags = [(i.key, i.flag_key) for i in pl.items
+             if getattr(i, "flag_key", None) is not None and i.key.startswith("FUELQ")]
+    assert flags == [(k, k.replace("FUELQ", "FUELLOW")) for k in _tanks()]
 
 
 @pytest.mark.parametrize("n", [1, 2, 3])
@@ -146,8 +150,12 @@ def test_the_item_list_follows_the_tank_count(database, tmp_path):
     database.write("FUELQ4.lowAlarm", 1.0)
     pl = _start(database)
     try:
-        keys = [i.key for i in pl.items if i.key.startswith("FUELQ")]
+        keys = [i.key for i in pl.items
+                if i.key.startswith("FUELQ") and getattr(i, "flag_key", None) is None]
         assert keys == ["FUELQ1", "FUELQ2", "FUELQ3", "FUELQ4", "FUELQT"]
+        flags = [i.flag_key for i in pl.items if i.key.startswith("FUELQ")
+                 and getattr(i, "flag_key", None) is not None]
+        assert flags == ["FUELLOW1", "FUELLOW2", "FUELLOW3", "FUELLOW4"]
         database.write("FUELQ4", 0.5)
         assert database.get_raw_item("FUELQ4").annunciate is True
     finally:

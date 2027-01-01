@@ -1,0 +1,60 @@
+643c3b8608d4a58c54e52366d819d5db82973828
+2026-12-28T16:43:00Z submit: {
+ "id": "cc98fb22b39f",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-28T16:43:00Z session cc98fb22b39f
+cc98fb22b39f
+2026-12-28T16:44:04Z holding
+lock holder started
+2026-12-28T16:44:06Z bench lock held
+gateway pid 3390848, tree 643c3b8608d4a58c54e52366d819d5db82973828
+3:  FixPort: 3491
+glass: Xvfb 3390859, pyEfis on :28, pyEfis a6983824edd578679d6699959e1059900553bc44
+started
+{"apcaps": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "sim": {"alt": 12473.33984375, "ias": 90.9555435180664, "pitch": -11.865067481994629}}
+2026-12-28T16:44:22Z release: {
+ "id": "cc98fb22b39f",
+ "phase": "holding",
+ "released": true
+}
+2026-12-28T16:44:23Z GO written
+2026-12-28T16:44:24Z state=flying phase=flying | 2026-12-28T16:44:23Z record {'t': 1798476263.251, 'step': 'preflight', 'offered_after_s': 0.0, 'inputs': {'ROLL': ['1.5747320652008057', ''], 'PITCH': ['-12.085103988647461', ''], 'TRACK': ['40.346519
+2026-12-28T16:44:41Z state=flying phase=flying | 2026-12-28T16:44:35Z at VSSEL entered -2500 on the bus -2500.0 APMSG 
+2026-12-28T16:44:57Z state=flying phase=flying | 2026-12-28T16:44:46Z FRAME at-2-flown ok VS -2500 
+2026-12-28T16:45:13Z state=flying phase=flying | 2026-12-28T16:44:46Z FRAME at-2-flown ok VS -2500 
+2026-12-28T16:45:29Z state=flying phase=flying | 2026-12-28T16:45:20Z recording stopped 0
+2026-12-28T16:45:30Z flight done: ending the session
+2026-12-28T16:45:30Z cancel: {
+ "id": "cc98fb22b39f",
+ "state": "flying"
+}
+2026-12-28T16:45:30Z final: {
+ "id": "cc98fb22b39f",
+ "requester": "AVIONICS",
+ "issue": "AER-9260",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\570951f1-vslim1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1380.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49032",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-28T16:42:59+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261228T164303Z-vslim1",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-28T16:43:03+00:00"
+}
+glass: stopped; display :28 gone
+gateway stopped
+flythrough:
+2026-12-28T16:45:39Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-9260/fgw/doc/evidence/vslim1/s5

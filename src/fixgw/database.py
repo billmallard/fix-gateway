@@ -19,6 +19,8 @@ import sys
 import threading
 import time
 import copy
+import math
+import os
 import re
 from fixgw import cfg
 
@@ -52,6 +54,11 @@ _update_thread_stop = globals().get("_update_thread_stop")
 # (PROV6, AER-6933).  The sender applies only while that same plugin is the
 # innermost on the stack: a compute write made inside the callbacks stays
 # compute's.
+#
+# A module that several plugins drive -- the stratux plugin's TrafficWriter,
+# which the demo and tfcnet plugins run as well -- sets SHARED_WRITER = True
+# at module level, and its frames are passed over: the write is the plugin's
+# that called it (TFCNET2, AER-8760).
 _PLUGIN_PREFIX = "fixgw.plugins."
 _NOT_WRITERS = {"state_persist"}
 _senders = threading.local()
@@ -60,7 +67,7 @@ _senders = threading.local()
 def _plugin_at(f):
     while f is not None:
         name = f.f_globals.get("__name__", "")
-        if name.startswith(_PLUGIN_PREFIX):
+        if name.startswith(_PLUGIN_PREFIX) and not f.f_globals.get("SHARED_WRITER"):
             return name[len(_PLUGIN_PREFIX) :].split(".")[0]
         f = f.f_back
     return None
@@ -145,10 +152,17 @@ class db_item(object):
         self._value = 0.0
         self.description = ""
         self.units = ""
+        self.values = None  # an index key's value names, {index: name}
         self._annunciate = False
         self._old = False  # set by the writer, like bad and fail
         self._expired = False  # set by update() when tol runs out
         self._bad = False
+        # Bad has a second source, the database's own, like old: the last
+        # value write was a NaN or an infinity, or the aux names here were
+        # last written one (NANKEY1).  Only a finite write of that value or
+        # aux ends it.
+        self._nonfinite = False
+        self._nonfinite_aux = set()
         self._fail = False
         self._secfail = False
         self._max = None
@@ -156,9 +170,21 @@ class db_item(object):
         self._tol = 100  # Time to live in milliseconds.  Any older and quality is bad
         self.timestamp = time.time()
         self.aux = {}
+        # aux name -> the value a shipped init file set it to, while it still
+        # holds that value (STALLPROF1): see owner_aux.
+        self.shipped_aux = {}
         self.callbacks = []
         self.writers = []  # plugins that have written this key, in order
+        self._value_writers = set()  # those that have written its value
+        self._flag_by = {}  # "old", "bad", ... -> the writer that set it
         self.written = False  # a value or quality-flag write has happened
+        # A measured key names the plugins that measure it (AER-9166):
+        # ``sources`` in its database entry, None for any other
+        # key.  Such a key reads old until a source has written its value,
+        # and a write from anyone else (a panel button through netfix, an
+        # init file) neither ends that nor clears a flag a source set.
+        self.sources = None
+        self._unsourced = False  # a measured key no source has written yet
         self.lock = threading.Lock()
 
     # initialize the auxiliary data dictionary.  aux should be a comma delimited
@@ -172,12 +198,13 @@ class db_item(object):
     # writes count; aux and annunciate do not -- aux is configuration any
     # client may set, and the annunciate plugin flags keys it does not own by
     # design.  Any such write also marks the item written; its expiry does
-    # not, so a key no source ever writes stays unwritten (AER-5391).
+    # not, so a key no source ever writes stays unwritten (AER-5391).  Returns
+    # the writer, None for an unattributed write.
     def _note_writer(self):
         self.written = True
         w = _writer()
         if w is None or w in self.writers:
-            return
+            return w
         self.writers.append(w)
         if len(self.writers) > 1:
             log.warning(
@@ -186,6 +213,54 @@ class db_item(object):
                     self.key, w, ", ".join(self.writers[:-1])
                 )
             )
+        return w
+
+    # A value write from writer w takes the key over (WOLD1, fix-gateway#592):
+    # each flag another value writer of the key set is cleared, and the write
+    # then applies its own.  A bare write keeps the writer's own flags, so a
+    # compute output from a stale input stays old (AER-4450).  A flag set by
+    # a writer that has never written the value -- fixgwc flag, Net-FIX @f --
+    # is an injected one and holds.  An unattributed write (init, ini files,
+    # state_persist) neither clears a flag nor takes the key.  The expiry and
+    # the database's own non-finite bad are not a writer's and are untouched.
+    # Caller holds the lock.
+    def _hand_over(self, w):
+        if w is None:
+            return
+        for flag, by in list(self._flag_by.items()):
+            if by != w and by in self._value_writers:
+                setattr(self, "_" + flag, False)
+                del self._flag_by[flag]
+        self._value_writers.add(w)
+
+    # A writer that is not one of a measured key's sources, an unattributed
+    # write included.  False for a key with no sources.
+    def _outsider(self, w):
+        return self.sources is not None and (
+            w is None or w.split(":")[0] not in self.sources
+        )
+
+    # A value write: an outsider's stores the value and takes nothing over;
+    # a source's takes the key over (_hand_over) and ends _unsourced.  Caller
+    # holds the lock.
+    def _take(self, w):
+        if self._outsider(w):
+            return
+        self._hand_over(w)
+        self._unsourced = False
+
+    # Store a writer flag and who set it.  A set flag belongs to its writer;
+    # an unattributed write leaves the owner as it was.  An outsider to a
+    # measured key may set a flag (an injected one) and clear its own, but
+    # not clear another's.  Caller holds the lock.
+    def _set_flag(self, flag, x, w):
+        if not x and self._outsider(w) and self._flag_by.get(flag) not in (None, w):
+            return
+        setattr(self, "_" + flag, x)
+        if not x:
+            self._flag_by.pop(flag, None)
+        elif w is not None:
+            self._flag_by[flag] = w
 
     def get_aux_list(self):
         return list(self.aux.keys())
@@ -196,7 +271,11 @@ class db_item(object):
             log.error("{0} contains aux keys {1}".format(self.key, self.get_aux_list()))
             raise KeyError("Aux name {} not found for item {}".format(name, self.key))
         try:
-            self.aux[name] = self.dtype(value)
+            x = self.dtype(value)
+            if self.dtype is float and not math.isfinite(x):
+                self._refuse_aux(name, value)
+                return
+            self.aux[name] = x
             if self.aux[name] < self._min:
                 self.aux[name] = self._min
             if self.aux[name] > self._max:
@@ -207,7 +286,36 @@ class db_item(object):
             else:
                 log.error("Bad Value for aux {0} {1}".format(name, value))
                 raise
+        with self.lock:
+            ended = name in self._nonfinite_aux
+            self._nonfinite_aux.discard(name)
         self._call_each("{0}.{1}".format(self.key, name), self.aux[name])
+        if ended:
+            log.warning(
+                "FIX key {}.{} is written {} again; its non-finite "
+                "episode is over".format(self.key, name, self.aux[name])
+            )
+            self.send_callbacks()
+
+    # A NaN or infinite aux, a limit most often, is not stored: a NaN limit
+    # never compares true, so the alarm on it would never sound.  The aux
+    # keeps what it had and the item reads bad until that aux is written a
+    # finite value (or None).  Logged once per episode.
+    def _refuse_aux(self, name, value):
+        with self.lock:
+            last = self._bad_now()
+            first = name not in self._nonfinite_aux
+            self._nonfinite_aux.add(name)
+            if first:
+                log.warning(
+                    "FIX key {}.{}: {!r} from {} is not a finite number; not "
+                    "stored, it stays {} and {} reads bad".format(
+                        self.key, name, value, _plugin_at(sys._getframe(1)) or "no plugin",
+                        self.aux[name], self.key,
+                    )
+                )
+        if not last:
+            self.send_callbacks()
 
     def get_aux_value(self, name):
         try:
@@ -215,6 +323,18 @@ class db_item(object):
         except KeyError:
             log.error("No aux {0} for {1}".format(name, self.description))
             raise
+
+    # The aux value when the owner set it, else None: None too while it holds
+    # the value the package's own copy of an init file gives it (default.ini's
+    # IAS.Vs = 45, an example airplane's), which may not set a limit
+    # (STALLPROF1, AER-8909).  Any other value counts, from the owner's edit
+    # of a shipped file, a file the package does not ship (the configurator's
+    # aircraft.ini) or a write.
+    def owner_aux(self, name):
+        value = self.aux.get(name)
+        if name in self.shipped_aux and self.shipped_aux[name] == value:
+            return None
+        return value
 
     def send_callbacks(self):
         self._call_each(self.key, _ITEM_VALUE)
@@ -255,13 +375,14 @@ class db_item(object):
             old = (
                 self._old
                 or self._expired
+                or self._unsourced
                 or (self.tol != 0 and self.age > self.tol)
             )
             return (
                 self._value,
                 self._annunciate,
                 old,
-                self._bad,
+                self._bad_now(),
                 self._fail,
                 self._secfail,
             )
@@ -271,15 +392,16 @@ class db_item(object):
     @value.setter
     def value(self, x):
         with self.lock:
-            self._note_writer()
+            w = self._note_writer()
+            if isinstance(x, tuple) and len(x) < 4:
+                raise ValueError("Tuple too small for {}".format(self.key))
+            self._take(w)
             if isinstance(x, tuple):
-                if len(x) < 4:
-                    raise ValueError("Tuple too small for {}".format(self.key))
                 self._annunciate = x[1]
-                self._bad = x[2]
-                self._fail = x[3]
+                self._set_flag("bad", x[2], w)
+                self._set_flag("fail", x[3], w)
                 if len(x) >= 5:
-                    self._secfail = x[4]
+                    self._set_flag("secfail", x[4], w)
                 x = x[0]
             self._store(x)
         self.send_callbacks()
@@ -289,19 +411,15 @@ class db_item(object):
     # value and then each flag through its own setter fires the callbacks
     # between steps, so a consumer sees the new value with the previous
     # flags -- a value computed from a failed input, flagged good (AER-4470).
-    # A flag left as None keeps its current state.
+    # A flag left as None keeps its current state, after the handover.
     def set(self, value, old=None, bad=None, fail=None, secfail=None):
         with self.lock:
-            self._note_writer()
+            w = self._note_writer()
             self._store(value)
-            if old is not None:
-                self._old = bool(old)
-            if bad is not None:
-                self._bad = bool(bad)
-            if fail is not None:
-                self._fail = bool(fail)
-            if secfail is not None:
-                self._secfail = bool(secfail)
+            self._take(w)
+            for flag, x in (("old", old), ("bad", bad), ("fail", fail), ("secfail", secfail)):
+                if x is not None:
+                    self._set_flag(flag, bool(x), w)
         self.send_callbacks()
 
     # Coerce, bound and store a bare value and stamp it.  Caller holds the lock.
@@ -315,12 +433,16 @@ class db_item(object):
         else:
             try:
                 if self.dtype is str and x is None:
-                    self._value = ""
+                    v = ""
                 else:
-                    self._value = self.dtype(x)
+                    v = self.dtype(x)
             except ValueError:
                 log.error("Bad value '" + str(x) + "' given for " + self.description)
                 raise
+            if self.dtype is float and not math.isfinite(v):
+                self._refuse(x)
+                return
+            self._value = v
             if self.dtype is not str:
                 # bounds check and cap
                 try:
@@ -333,10 +455,39 @@ class db_item(object):
                         self._value = self._max
                 except:  # Probably only fails if max has not been set
                     pass  # ignore at this point
+        if self._nonfinite:
+            self._nonfinite = False
+            log.warning(
+                "FIX key {} is written {} again; its non-finite episode "
+                "is over".format(self.key, self._value)
+            )
         # set the timestamp to right now
         self.timestamp = time.time()
-        # A write ends the expiry, not the writer's own old flag.
+        # A write ends the expiry, not the writer's own old flag (_hand_over).
         self._expired = False
+
+    # A NaN or infinite value on a float key is not stored (NANKEY1): every
+    # comparison with a NaN is false, so a limit test, an alarm or a clamp
+    # passes it as in range, and clamping an infinity to max would show a
+    # wrong value as good.  The item keeps its last finite value and its
+    # stamp, and reads bad until a finite value is written.  Not a raise: a
+    # raise in a plugin's thread can stop it, and every key it writes then
+    # stays as it was with clean flags.  Logged once per episode.  Caller
+    # holds the lock.
+    def _refuse(self, x):
+        if not self._nonfinite:
+            self._nonfinite = True
+            log.warning(
+                "FIX key {}: {!r} from {} is not a finite number; not stored, "
+                "it stays {} and reads bad".format(
+                    self.key, x, _plugin_at(sys._getframe(1)) or "no plugin", self._value
+                )
+            )
+
+    # The bad flag readers see: the writer's own, or the database's after a
+    # non-finite write.  Caller holds the lock.
+    def _bad_now(self):
+        return self._bad or self._nonfinite or bool(self._nonfinite_aux)
 
     @property
     def min(self):
@@ -393,15 +544,15 @@ class db_item(object):
     @property
     def old(self):
         with self.lock:
-            return self._old or self._expired
+            return self._old or self._expired or self._unsourced
 
     @old.setter
     def old(self, x):
         with self.lock:
-            self._note_writer()
-            last = self._old or self._expired
-            self._old = bool(x)
-            now = self._old or self._expired
+            w = self._note_writer()
+            last = self._old or self._expired or self._unsourced
+            self._set_flag("old", bool(x), w)
+            now = self._old or self._expired or self._unsourced
         if now != last:
             self.send_callbacks()
 
@@ -409,23 +560,41 @@ class db_item(object):
     # callbacks once, on the transition; the next write clears it.
     def expire(self):
         with self.lock:
-            last = self._old or self._expired
+            last = self._old or self._expired or self._unsourced
             self._expired = True
         if not last:
             self.send_callbacks()
 
+    # The key's owner takes back a value it did not write (FIXLATCH1): a
+    # compute select whose slot in use never wrote the key, where only some
+    # other client did.  The item reads as a key no source has written, once
+    # its tol has run out: unwritten, old, and no writer's flag set.  Its
+    # value and its writer history stay.  Fires the callbacks.
+    def withdraw(self):
+        with self.lock:
+            self.written = False
+            self._expired = True
+            self._unsourced = self.sources is not None
+            for flag in ("old", "bad", "fail", "secfail"):
+                setattr(self, "_" + flag, False)
+            self._flag_by.clear()
+        self.send_callbacks()
+
+    # Clearing bad clears the writer's flag only: after a non-finite write
+    # it reads True until a finite value is written.
     @property
     def bad(self):
         with self.lock:
-            return self._bad
+            return self._bad_now()
 
     @bad.setter
     def bad(self, x):
         with self.lock:
-            self._note_writer()
-            last = self._bad
-            self._bad = bool(x)
-        if self._bad != last:
+            w = self._note_writer()
+            last = self._bad_now()
+            self._set_flag("bad", bool(x), w)
+            now = self._bad_now()
+        if now != last:
             self.send_callbacks()
 
     @property
@@ -436,9 +605,9 @@ class db_item(object):
     @fail.setter
     def fail(self, x):
         with self.lock:
-            self._note_writer()
+            w = self._note_writer()
             last = self._fail
-            self._fail = bool(x)
+            self._set_flag("fail", bool(x), w)
         if self._fail != last:
             self.send_callbacks()
 
@@ -450,9 +619,9 @@ class db_item(object):
     @secfail.setter
     def secfail(self, x):
         with self.lock:
-            self._note_writer()
+            w = self._note_writer()
             last = self._secfail
-            self._secfail = bool(x)
+            self._set_flag("secfail", bool(x), w)
         if self._secfail != last:
             self.send_callbacks()
 
@@ -496,10 +665,8 @@ def expand_key(key):
     return [e["key"] + dot + aux for e in entries]
 
 
-# Set initial values from an initialization file: KEY = value, or
-# KEY.aux = value, one per line, # for a comment.  A key may be named with a
-# database variable, so one line sets a limit on every cylinder there is.
-def load_init_file(filename):
+def _init_lines(filename):
+    """(key, value) for each setting in an init file, keys expanded."""
     with open(filename, "r") as f:
         for line in f.readlines():
             l = line.strip()
@@ -507,7 +674,62 @@ def load_init_file(filename):
                 x = l.split("=")
                 if len(x) >= 2:
                     for key in expand_key(x[0].strip()):
-                        write(key, x[1].strip())
+                        yield key, x[1].strip()
+
+
+def shipped_init_file(name, config_dir=None):
+    """The package's own copy of an init file, or None when it ships none.
+    ``name`` is as the gateway config gives it: "{CONFIG}/init_data/
+    default.ini", or a path, which is matched by where it resolves to under
+    ``config_dir`` or the package's own config directory, however
+    default.yaml spells it (review on AER-8937, R2)."""
+    package = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config")
+    prefix = "{CONFIG}/"
+    rel = None
+    if name.startswith(prefix):
+        rel = name[len(prefix):]
+    else:
+        path = os.path.realpath(os.path.expanduser(name))
+        for d in (config_dir, package):
+            if not d:
+                continue
+            d = os.path.realpath(os.path.expanduser(d))
+            if path.startswith(d + os.sep):
+                rel = os.path.relpath(path, d)
+                break
+    if rel is None:
+        return None
+    f = os.path.normpath(os.path.join(package, rel))
+    return f if f.startswith(package + os.sep) and os.path.isfile(f) else None
+
+
+def _same(a, b):
+    try:
+        return float(a) == float(b)
+    except (TypeError, ValueError):
+        return str(a) == str(b)
+
+
+# Set initial values from an initialization file: KEY = value, or
+# KEY.aux = value, one per line, # for a comment.  A key may be named with a
+# database variable, so one line sets a limit on every cylinder there is.
+# `shipped` is the package's copy of the same file (shipped_init_file): an
+# aux line that still says what it says is marked a shipped default
+# (db_item.owner_aux), which may not set a limit.
+def load_init_file(filename, shipped=None):
+    defaults = dict(_init_lines(shipped)) if shipped else {}
+    for key, value in _init_lines(filename):
+        write(key, value)
+        if "." not in key:
+            continue
+        name, aux = key.split(".", 1)
+        item = __database.get(name)     # write() raised already if it is missing
+        if item is None:
+            continue
+        if key in defaults and _same(defaults[key], value):
+            item.shipped_aux[aux] = item.aux.get(aux)
+        else:
+            item.shipped_aux.pop(aux, None)
 
 
 def add_item(entry):
@@ -526,6 +748,20 @@ def add_item(entry):
     x = entry.get("units", "")
     newitem.units = x if x is not None else ""
     newitem.tol = entry.get("tol", 0)
+    # An index key names its values in the catalog (BRF38): max is the
+    # highest of them, inclusive.  Kept for readers; never enforced here.
+    newitem.values = entry.get("values", None)
+    sources = entry.get("sources", None)
+    if sources is not None:
+        if isinstance(sources, list) and sources and all(
+            isinstance(x, str) for x in sources
+        ):
+            newitem.sources = frozenset(sources)
+        else:
+            log.error(
+                "{}: sources should be a list of plugin names, not {!r}; "
+                "ignored".format(entry["key"], sources)
+            )
     if entry["key"] == "LEADER":
         # Always set the fixid LEADER to True on startup
         # The quorum plugin will ensure the correct value gets set
@@ -535,6 +771,7 @@ def add_item(entry):
         newitem.value = entry.get("initial", None)
     newitem.init_aux(entry.get("aux", []))
     newitem.written = False  # the initial value is not a write
+    newitem._unsourced = newitem.sources is not None
     __database[entry["key"]] = newitem
     return newitem
 

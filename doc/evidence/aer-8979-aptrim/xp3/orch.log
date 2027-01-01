@@ -1,0 +1,117 @@
+active
+ours
+2026-12-27T10:36:24Z bench claim: free
+2026-12-27T10:36:25Z submit: {
+ "id": "3c5dcce01945",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-27T10:36:25Z session 3c5dcce01945
+b62fd79eac8b
+3c5dcce01945
+2026-12-27T10:37:26Z holding: staging aer-8979/ap-trim-caution on the bench fixgw
+# Beelink sim bench: site overlay on the shipped connections/tessera.yaml
+# (CFGOVL1, AER-8626). The shipped file stays unedited, so updates reach it.
+tessera:
+  port: /dev/tessera  # AER-6622: udev rule 70-tessera.rules (bench-only)
+  pages:
+    - file: tessera/autopilot.yaml
+2026-12-27T10:37:29Z bench up: overlay written; staging fix-gateway=aer-8979/ap-trim-caution
+  before saying what renders
+  app-started grab (SIGUSR1, GL panel blank): ~/bench-deploy-shot.png (508304 bytes)
+  WARNING: the glass changed across the SIGUSR1 grab -- look at
+  ~/bench-deploy-after.png; a black attitude panel is pyEfis#360 (restart pyEfis)
+
+=== fixgw plugins (journal of the running fixgw process) ===
+  pid 2963108, up since 2026-12-27T10:37:36Z: 9 of its journal lines read (20 for the unit)
+  OK: no plugin start failure, traceback or KeyError in this fixgw process
+
+=== heads now ===
+  pyEfis: branch=dev 194a07c1 Merge pull request #1031 from billmallard/aer-8978/navcrs1-radio-course
+  fix-gateway: branch=aer-8979/ap-trim-caution 4fa8502c evidence: APTRIM1 driver waits for AP after the release (AER-8979)
+  makerplane-data: branch=dev e3b1d5f Merge pull request #486 from billmallard/aer-9010/navcrs1-twin
+
+OK: beelink on latest dev, pyEfis rendering; fixgw config BEHIND THE CHECKOUT: default.yaml.
+2026-12-27T10:38:15Z bench up: rc=0; fixgw at 4fa8502c
+2026-12-27T10:38:21Z bench run: drive.py 2963547
+{"APCAPS": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "ILCAPS": "HDG,TRK,ALT,VS", "ILPEFF": "0.0", "APTRIM": "0", "ALT": "7986.896484375", "IAS": "92.4417724609375"}
+10:38:16Z     0.2 HEAD: HEADBUG = 28
+10:38:16Z     0.2 HEAD: ALTSEL = 8000
+10:38:16Z     0.2 READY: release the bench hold, then touch /home/pyefis/bench-scratch/aer8979/run/GO
+2026-12-27T10:38:19Z release: {
+ "id": "3c5dcce01945",
+ "phase": "holding",
+ "released": true
+}
+2026-12-27T10:38:20Z GO written
+2026-12-27T10:38:20Z state=flying phase=holding | 10:38:22Z     6.0 ok: APCAPS offers AP | ('False', '', '', '0', '0.0', '', 'out')
+2026-12-27T10:38:41Z state=flying phase=flying | 10:38:39Z    23.6 EVENT before trimming {'trim': 0.0, 'effort': 3.2}
+2026-12-27T10:39:02Z state=flying phase=flying | 10:39:03Z    47.2 TRIM up: ratio 0.108, ILPEFF -11.2, APTRIM 0
+2026-12-27T10:39:23Z state=flying phase=flying | 10:39:24Z    68.3 TRIM down: ratio 0.566, ILPEFF -39.0, APTRIM 2
+2026-12-27T10:39:43Z state=flying phase=flying | 10:39:44Z    88.8 TRIM down: ratio 0.041, ILPEFF -11.0, APTRIM 2
+2026-12-27T10:40:04Z state=flying phase=flying | 10:39:48Z    92.7 ok: off the CAS list | ('True', 'HDG', 'ALT', '0', '-4.0', '', 'in')
+2026-12-27T10:40:25Z state=flying phase=flying | 10:40:24Z   128.0 ok: ALT settled again | ('True', 'HDG', 'ALT', '0', '-5.2', '', 'in')
+2026-12-27T10:40:46Z state=flying phase=flying | 10:40:39Z   143.3 ok: HDG and ALT | ('True', 'HDG', 'ALT', '0', '-16.8', '', 'in')
+2026-12-27T10:41:07Z state=flying phase=flying | 10:41:08Z   172.1 TRIM up: ratio 0.254, ILPEFF -22.5, APTRIM 0
+2026-12-27T10:41:27Z state=flying phase=flying | 10:41:21Z   185.5 ok: AP TRIM again | ('True', 'HDG', 'ALT', '2', '-40.2', 'AP TRIM: trim nose down, the autopilot holds 34% nose down', 'in')
+2026-12-27T10:41:48Z state=flying phase=flying | 10:41:21Z   185.5 ok: AP TRIM again | ('True', 'HDG', 'ALT', '2', '-40.2', 'AP TRIM: trim nose down, the autopilot holds 34% nose down', 'in')
+2026-12-27T10:42:09Z state=flying phase=flying | 10:42:10Z   234.8 TRIM up: ratio -0.084, ILPEFF -3.5, APTRIM 0
+2026-12-27T10:42:30Z state=flying phase=flying | 10:42:31Z   255.3 TRIM up: ratio 0.007, ILPEFF -9.5, APTRIM 0
+2026-12-27T10:42:51Z state=flying phase=flying | 10:42:52Z   275.9 TRIM up: ratio 0.103, ILPEFF -15.2, APTRIM 0
+2026-12-27T10:43:11Z state=flying phase=flying | 10:43:10Z   293.9 ok: disconnected | ('False', 'HDG', 'ALT', '0', '-20.0', '', 'in')
+2026-12-27T10:43:32Z state=finished phase=flying | 10:43:29Z   313.2 TIMEOUT: AP engaged | ('False', 'HDG', 'ALT', '0', '0.0', 'LVL is not available on this autopilot', 'out')
+2026-12-27T10:43:32Z final: {
+ "id": "3c5dcce01945",
+ "requester": "AVIONICS",
+ "issue": "AER-8979",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\ff4bf068-aptrim1-standing-sr22.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 2580.0,
+ "state": "finished",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49001",
+  "hold_s": 900.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": false,
+ "submitted": "2026-12-27T10:36:25+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261227T103628Z-aptrim1-standing-sr22",
+ "result": {
+  "profile": "aptrim1-standing-sr22",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-8979",
+  "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261227T103628Z-aptrim1-standing-sr22",
+  "controller": {
+   "kind": "external",
+   "data_out": "10.110.10.241:49001",
+   "hold_s": 900.0,
+   "data_out_slot": 42,
+   "data_rate_hz": 50
+  },
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [],
+  "outcome": "aborted",
+  "reason": "pitch beyond limit (33 deg, limits +30/-25)",
+  "duration_s": 406.9
+ },
+ "blocked": null,
+ "started": "2026-12-27T10:36:28+00:00"
+}
+2026-12-27T10:44:31Z bench down: bench-deploy --restore=fix-gateway rc=0; fixgw at 19e73b7d
+=== heads now ===
+  pyEfis: branch=dev 194a07c1 Merge pull request #1031 from billmallard/aer-8978/navcrs1-radio-course
+  fix-gateway: branch=dev 19e73b7d Merge pull request #704 from billmallard/aer-8913/fuelest-settled-basis
+  makerplane-data: branch=dev e3b1d5f Merge pull request #486 from billmallard/aer-9010/navcrs1-twin
+
+OK: beelink on latest dev, pyEfis rendering; fixgw config BEHIND THE CHECKOUT: default.yaml.
+restored-both
+2026-12-27T10:45:01Z bench down: fixgw active, pyefis active
+flythrough:
+2026-12-27T10:45:01Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8979/fgw/doc/evidence/aer-8979-aptrim/xp3

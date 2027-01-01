@@ -1,0 +1,32 @@
+21:43:18Z     0.1 SITL: /home/pyefis/bench-scratch/AER-8093/arduplane -w --defaults /home/pyefis/bench-scratch/AER-8093/plane.parm,/home/pyefis/bench-scratch/AER-8093/sr22.parm,/home/pyefis/bench-scratch/AER-8434/fgw/doc/evidence/aer-8434-sitlap1/sr22_afc8b_tune.parm,/home/pyefis/bench-scratch/AER-8434/fgw/doc/evidence/aer-8434-sitlap1/sitlap1.parm -I 11 --model xplane:10.110.10.167
+21:43:20Z     2.3 pilot link up
+21:43:20Z     2.4 ArduPlane: Throttle armed
+21:43:22Z     4.4 TIMEOUT: armed
+21:43:24Z     6.4 TIMEOUT: armed
+21:43:26Z     8.4 TIMEOUT: armed
+21:43:28Z    10.4 TIMEOUT: armed
+21:43:30Z    12.4 TIMEOUT: armed
+21:43:32Z    14.4 TIMEOUT: armed
+21:43:34Z    16.4 TIMEOUT: armed
+21:43:36Z    18.4 TIMEOUT: armed
+21:43:38Z    20.4 TIMEOUT: armed
+21:43:40Z    22.4 TIMEOUT: armed
+21:43:42Z    24.4 TIMEOUT: armed
+21:43:44Z    26.4 TIMEOUT: armed
+21:43:46Z    28.4 TIMEOUT: armed
+21:43:48Z    30.4 TIMEOUT: armed
+21:43:50Z    32.4 TIMEOUT: armed
+21:44:00Z    42.4 TIMEOUT: FBWA
+21:44:09Z    51.4 param SERVO3_FUNCTION NOT SET
+21:44:09Z    51.4 pilot: FBWA, the lever at 70%; ArduPlane holds no throttle
+21:46:09Z   171.4 TIMEOUT: settled near level
+21:46:10Z   171.9 gateway up: netfix 127.0.0.1:3492
+21:47:10Z   232.0 TIMEOUT: APCAPS offers AP | ('False', '', '', '', 'False', '')
+21:47:10Z   232.0 READY: release the bench hold, then touch /home/pyefis/bench-scratch/AER-8434/xp1/GO
+21:47:17Z   239.0 GO
+21:47:17Z   239.0 ok: the sim runs | ('False', '', '', '', 'False', '')
+21:47:37Z   259.0 HEAD: HEADBUG = 52
+21:47:37Z   259.0 HEAD: ALTSEL = 4800
+21:47:37Z   259.0 HEAD: press AP
+21:47:37Z   259.0 summary: {"steps": [{"name": "caps", "ok": false, "t": 232.0, "caps": "DISC"}]}
+21:47:38Z   260.1 shutdown mavlink 

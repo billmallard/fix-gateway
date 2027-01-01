@@ -1,0 +1,29 @@
+2026-12-19T05:00:06Z start
+  /home/pyefis/src/fix-gateway dev 27bb5b87
+  /home/pyefis/src/pyEfis dev 7803ccd0
+  fix 8994647 in the checkout
+  fixgw MainPID=1288015 ActiveEnterTimestamp=Fri 2026-12-18 23:13:11 UTC 
+  pyefis MainPID=1297906 ActiveEnterTimestamp=Sat 2026-12-19 00:17:47 UTC 
+  Dec 18 23:15:42 beelinkpyefis fixgw[1288015]: WARNING:20261218-23:15:42:database - FIX key MAGVAR has a second writer: xplane now writes it, compute already did
+2026-12-19T05:00:36Z +30 s
+  /home/pyefis/src/fix-gateway dev 27bb5b87
+  /home/pyefis/src/pyEfis dev 7803ccd0
+  fix 8994647 in the checkout
+  fixgw MainPID=1288015 ActiveEnterTimestamp=Fri 2026-12-18 23:13:11 UTC 
+  pyefis MainPID=1297906 ActiveEnterTimestamp=Sat 2026-12-19 00:17:47 UTC 
+2026-12-19T05:00:36Z +30 s
+  netfix: @rMAGVAR;7.948042869567871;01000 @rTRACKM;106.42509365081787;01000 @rTRACK;98.47705078125;01000 @rLAT;35.775604248046875;01000 
+  fixgwc read MAGVAR: 7.948042869567871 Old 
+  fixgwc read TRACKM: 106.42509365081787 Old 
+frame /home/pyefis/bench-scratch/aer8333/run2/h30s.png
+2026-12-19T05:03:07Z +3 min
+  netfix: @rMAGVAR;-11.554579734802246;00000 @rTRACKM;73.30103397369385;00000 @rTRACK;84.8556137084961;00000 @rLAT;34.32732009887695;00000 
+  fixgwc read MAGVAR: -11.554488182067871 
+  fixgwc read TRACKM: 73.25788688659668 
+frame /home/pyefis/bench-scratch/aer8333/run2/h3min.png
+2026-12-19T05:08:08Z +8 min
+  netfix: @rMAGVAR;-11.55239486694336;01000 @rTRACKM;73.87907791137695;01000 @rTRACK;85.43147277832031;01000 @rLAT;34.328067779541016;01000 
+  fixgwc read MAGVAR: -11.55239486694336 Old 
+  fixgwc read TRACKM: 73.87907791137695 Old 
+frame /home/pyefis/bench-scratch/aer8333/run2/h8min.png
+2026-12-19T05:08:09Z start done

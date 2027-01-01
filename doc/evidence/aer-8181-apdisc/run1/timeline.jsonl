@@ -1,0 +1,8 @@
+{"t": 0.7, "msg": "route", "fixes": ["GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS"], "start_at": "HENER"}
+{"t": 30.8, "msg": "X-Plane flying after 30 s"}
+{"t": 59.5, "msg": "up to speed", "unpause_s": 24.5, "speed_s": 4.2}
+{"t": 64.2, "msg": "fms loaded (en route)", "primary": ["KSBA", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS", "KSMX"]}
+{"t": 66.9, "msg": "autopilot coupled to GPS", "ias": 109, "alt_ft": 6868}
+{"t": 67.9, "msg": "sequence", "plan": "primary", "dest": 5, "fix": "HENER"}
+{"t": 76.0, "msg": "session end", "outcome": "aborted", "reason": "autopilot servos dropped"}
+{"t": 81.2, "msg": "preferences restored from snapshot"}

@@ -1,0 +1,64 @@
+{"t": 1797224486.596, "dir": "in", "msg": {"type": "hello", "proto": 1, "plugin": "0.1.1", "xplane": 12441, "api": true, "dest": null, "entries": {}}}
+{"t": 1797224486.597, "dir": "in", "msg": {"type": "plan", "gen": 0, "dest": {"primary": 0, "approach": 0}, "entries": {"primary": 0, "approach": 0}}}
+{"t": 1797224486.597, "dir": "in", "msg": {"type": "active", "dest": [0, 0, 0, 0], "count": [0, 0, 0, 0]}}
+{"t": 1797224488.373, "dir": "in", "msg": {"type": "active", "dest": [0, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797224488.708, "dir": "in", "msg": {"type": "plan", "gen": 1, "dest": {"primary": 0, "approach": 0}, "entries": {"primary": 14, "approach": 0}}}
+{"t": 1797224489.742, "dir": "in", "msg": {"type": "plan", "gen": 2, "dest": {"primary": 0, "approach": 0}, "entries": {"primary": 14, "approach": 0}}}
+{"t": 1797224492.499, "dir": "in", "msg": {"type": "active", "dest": [1, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797224508.829, "dir": "out", "msg": {"op": "set_dest", "plan": "primary", "index": 1}}
+{"t": 1797224508.879, "dir": "in", "msg": {"type": "ack", "op": "set_dest"}}
+{"t": 1797224525.842, "dir": "out", "msg": {"op": "set_dest", "plan": "primary", "index": 2}}
+{"t": 1797224525.896, "dir": "in", "msg": {"type": "ack", "op": "set_dest"}}
+{"t": 1797224525.896, "dir": "in", "msg": {"type": "active", "dest": [2, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797224542.855, "dir": "out", "msg": {"op": "set_dest", "plan": "primary", "index": 1}}
+{"t": 1797224542.937, "dir": "in", "msg": {"type": "ack", "op": "set_dest"}}
+{"t": 1797224542.937, "dir": "in", "msg": {"type": "active", "dest": [1, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797224559.869, "dir": "out", "msg": {"op": "direct_to", "plan": "primary", "index": 2}}
+{"t": 1797224559.948, "dir": "in", "msg": {"type": "ack", "op": "direct_to"}}
+{"t": 1797224559.948, "dir": "in", "msg": {"type": "active", "dest": [2, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797224576.882, "dir": "out", "msg": {"op": "direct_to", "plan": "primary", "index": 1}}
+{"t": 1797224576.956, "dir": "in", "msg": {"type": "ack", "op": "direct_to"}}
+{"t": 1797224576.956, "dir": "in", "msg": {"type": "active", "dest": [1, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797224593.896, "dir": "out", "msg": {"op": "set_dest", "plan": "primary", "index": 1}}
+{"t": 1797224593.995, "dir": "in", "msg": {"type": "ack", "op": "set_dest"}}
+{"t": 1797224610.908, "dir": "out", "msg": {"op": "set_dest", "plan": "primary", "index": 2}}
+{"t": 1797224610.962, "dir": "in", "msg": {"type": "ack", "op": "set_dest"}}
+{"t": 1797224610.962, "dir": "in", "msg": {"type": "active", "dest": [2, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797224627.921, "dir": "out", "msg": {"op": "set_dest", "plan": "primary", "index": 1}}
+{"t": 1797224627.957, "dir": "in", "msg": {"type": "ack", "op": "set_dest"}}
+{"t": 1797224627.957, "dir": "in", "msg": {"type": "active", "dest": [1, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797224692.654, "dir": "in", "msg": {"type": "active", "dest": [2, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797224697.581, "dir": "out", "msg": {"op": "set_dest", "plan": "primary", "index": 2}}
+{"t": 1797224697.626, "dir": "in", "msg": {"type": "ack", "op": "set_dest"}}
+{"t": 1797224714.594, "dir": "out", "msg": {"op": "set_dest", "plan": "primary", "index": 3}}
+{"t": 1797224714.595, "dir": "in", "msg": {"type": "ack", "op": "set_dest"}}
+{"t": 1797224714.595, "dir": "in", "msg": {"type": "active", "dest": [3, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797224731.607, "dir": "out", "msg": {"op": "set_dest", "plan": "primary", "index": 2}}
+{"t": 1797224731.721, "dir": "in", "msg": {"type": "ack", "op": "set_dest"}}
+{"t": 1797224731.721, "dir": "in", "msg": {"type": "active", "dest": [2, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797224748.619, "dir": "out", "msg": {"op": "direct_to", "plan": "primary", "index": 3}}
+{"t": 1797224748.723, "dir": "in", "msg": {"type": "ack", "op": "direct_to"}}
+{"t": 1797224748.723, "dir": "in", "msg": {"type": "active", "dest": [3, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797224765.633, "dir": "out", "msg": {"op": "direct_to", "plan": "primary", "index": 2}}
+{"t": 1797224765.696, "dir": "in", "msg": {"type": "ack", "op": "direct_to"}}
+{"t": 1797224765.696, "dir": "in", "msg": {"type": "active", "dest": [2, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797224782.646, "dir": "out", "msg": {"op": "set_dest", "plan": "primary", "index": 2}}
+{"t": 1797224782.695, "dir": "in", "msg": {"type": "ack", "op": "set_dest"}}
+{"t": 1797224799.658, "dir": "out", "msg": {"op": "set_dest", "plan": "primary", "index": 3}}
+{"t": 1797224799.662, "dir": "in", "msg": {"type": "ack", "op": "set_dest"}}
+{"t": 1797224799.662, "dir": "in", "msg": {"type": "active", "dest": [3, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797224816.672, "dir": "out", "msg": {"op": "set_dest", "plan": "primary", "index": 2}}
+{"t": 1797224816.745, "dir": "in", "msg": {"type": "ack", "op": "set_dest"}}
+{"t": 1797224816.746, "dir": "in", "msg": {"type": "active", "dest": [2, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797224833.686, "dir": "out", "msg": {"op": "set_dest", "plan": "primary", "index": 3}}
+{"t": 1797224833.724, "dir": "in", "msg": {"type": "ack", "op": "set_dest"}}
+{"t": 1797224833.724, "dir": "in", "msg": {"type": "active", "dest": [3, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797224850.698, "dir": "out", "msg": {"op": "set_dest", "plan": "primary", "index": 2}}
+{"t": 1797224850.801, "dir": "in", "msg": {"type": "ack", "op": "set_dest"}}
+{"t": 1797224850.801, "dir": "in", "msg": {"type": "active", "dest": [2, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797224867.71, "dir": "out", "msg": {"op": "set_dest", "plan": "primary", "index": 3}}
+{"t": 1797224867.734, "dir": "in", "msg": {"type": "ack", "op": "set_dest"}}
+{"t": 1797224867.734, "dir": "in", "msg": {"type": "active", "dest": [3, 0, 0, 0], "count": [14, 0, 0, 0]}}
+{"t": 1797224884.723, "dir": "out", "msg": {"op": "set_dest", "plan": "primary", "index": 2}}
+{"t": 1797224884.8, "dir": "in", "msg": {"type": "ack", "op": "set_dest"}}
+{"t": 1797224884.8, "dir": "in", "msg": {"type": "active", "dest": [2, 0, 0, 0], "count": [14, 0, 0, 0]}}

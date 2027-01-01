@@ -1,0 +1,7 @@
+path: 641 starts, 5 trips
+  start 0.0 s, trip 6.0 s: VS -60 fpm in 6 s, flight path +634
+  start 1.0 s, trip 9.9 s: VS +1556 fpm in 9 s, flight path +2069
+  start 4.0 s, trip 16.2 s: VS +2566 fpm in 12 s, flight path +2201
+  start 5.0 s, trip 14.8 s: VS +2119 fpm in 10 s, flight path +1701
+  start 6.0 s, trip 16.2 s: VS +1755 fpm in 10 s, flight path +1392
+ANORM: 641 starts, 0 trips

@@ -1,0 +1,58 @@
+2026-12-26T10:24:34Z bench up: kept claim saved: owner=AVIONICS issue=AER-8978 repo=pyEfis branch=aer-8978/navcrs1-radio-course since=2026-12-26T02:19:00Z 
+2026-12-26T10:25:36Z bench up: overlay written; staging fix-gateway=aer-8979/ap-trim-caution
+  before saying what renders
+  app-started grab (SIGUSR1, GL panel blank): ~/bench-deploy-shot.png (356068 bytes)
+  WARNING: the glass changed across the SIGUSR1 grab -- look at
+  ~/bench-deploy-after.png; a black attitude panel is pyEfis#360 (restart pyEfis)
+
+=== fixgw plugins (journal of the running fixgw process) ===
+  pid 2731146, up since 2026-12-26T10:25:45Z: 7 of its journal lines read (16 for the unit)
+  OK: no plugin start failure, traceback or KeyError in this fixgw process
+
+=== heads now ===
+  pyEfis: branch=aer-8978/navcrs1-radio-course 7ceab78e nav_radio: the course through the one heading formatter, north 360 (NAVCRS1)
+  fix-gateway: branch=aer-8979/ap-trim-caution 97d1d378 Merge dev (#731 ILOOP1) into aer-8979/ap-trim-caution
+  makerplane-data: branch=dev 655a141 Merge pull request #479 from billmallard/aer-8968/fuelimb1-design-record
+
+OK: beelink STAGED on 'aer-8978/navcrs1-radio-course', pyEfis rendering; fixgw config BEHIND THE CHECKOUT: default.yaml. Not dev -- run --restore when review is done.
+2026-12-26T10:26:24Z bench up: rc=0; fixgw at 97d1d378
+2026-12-26T10:26:30Z bench run: drive.py exited
+2026-12-26T10:27:24Z bench down: bench-deploy --restore=fix-gateway rc=0; fixgw at f82b6a8b
+=== heads now ===
+  pyEfis: branch=aer-8978/navcrs1-radio-course 7ceab78e nav_radio: the course through the one heading formatter, north 360 (NAVCRS1)
+  fix-gateway: branch=dev f82b6a8b Merge pull request #702 from billmallard/aer-8907/ilcaps2-heartbeat
+  makerplane-data: branch=dev 655a141 Merge pull request #479 from billmallard/aer-8968/fuelimb1-design-record
+
+OK: beelink STAGED on 'aer-8978/navcrs1-radio-course', pyEfis rendering; fixgw config BEHIND THE CHECKOUT: default.yaml. Not dev -- run --restore when review is done.
+2026-12-26T10:27:24Z bench down: the kept claim is back: owner=AVIONICS issue=AER-8978 repo=pyEfis branch=aer-8978/navcrs1-radio-course since=2026-12-26T02:19:00Z 
+restored-both
+2026-12-26T10:27:56Z bench down: fixgw active, pyefis active
+2026-12-26T10:29:00Z bench up: kept claim saved: owner=AVIONICS issue=AER-8978 repo=pyEfis branch=aer-8978/navcrs1-radio-course since=2026-12-26T02:19:00Z 
+2026-12-26T10:29:00Z bench up: overlay written; staging fix-gateway=aer-8979/ap-trim-caution
+  before saying what renders
+  app-started grab (SIGUSR1, GL panel blank): ~/bench-deploy-shot.png (355972 bytes)
+  WARNING: the glass changed across the SIGUSR1 grab -- look at
+  ~/bench-deploy-after.png; a black attitude panel is pyEfis#360 (restart pyEfis)
+
+=== fixgw plugins (journal of the running fixgw process) ===
+  pid 2736690, up since 2026-12-26T10:29:08Z: 10 of its journal lines read (21 for the unit)
+  OK: no plugin start failure, traceback or KeyError in this fixgw process
+
+=== heads now ===
+  pyEfis: branch=aer-8978/navcrs1-radio-course 7ceab78e nav_radio: the course through the one heading formatter, north 360 (NAVCRS1)
+  fix-gateway: branch=aer-8979/ap-trim-caution 97d1d378 Merge dev (#731 ILOOP1) into aer-8979/ap-trim-caution
+  makerplane-data: branch=dev 655a141 Merge pull request #479 from billmallard/aer-8968/fuelimb1-design-record
+
+OK: beelink STAGED on 'aer-8978/navcrs1-radio-course', pyEfis rendering; fixgw config BEHIND THE CHECKOUT: default.yaml. Not dev -- run --restore when review is done.
+2026-12-26T10:29:49Z bench up: rc=0; fixgw at 97d1d378
+2026-12-26T10:29:55Z bench run: drive.py 2737385
+2026-12-26T10:35:23Z bench down: bench-deploy --restore=fix-gateway rc=0; fixgw at f82b6a8b
+=== heads now ===
+  pyEfis: branch=aer-8978/navcrs1-radio-course 7ceab78e nav_radio: the course through the one heading formatter, north 360 (NAVCRS1)
+  fix-gateway: branch=dev f82b6a8b Merge pull request #702 from billmallard/aer-8907/ilcaps2-heartbeat
+  makerplane-data: branch=dev 655a141 Merge pull request #479 from billmallard/aer-8968/fuelimb1-design-record
+
+OK: beelink STAGED on 'aer-8978/navcrs1-radio-course', pyEfis rendering; fixgw config BEHIND THE CHECKOUT: default.yaml. Not dev -- run --restore when review is done.
+2026-12-26T10:35:23Z bench down: the kept claim is back: owner=AVIONICS issue=AER-8978 repo=pyEfis branch=aer-8978/navcrs1-radio-course since=2026-12-26T02:19:00Z 
+restored-both
+2026-12-26T10:35:54Z bench down: fixgw active, pyefis active

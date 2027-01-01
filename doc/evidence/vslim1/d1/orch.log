@@ -1,0 +1,58 @@
+c1bad06975b716a9acda1006424fda266764ee2c
+2026-12-28T16:35:15Z submit: {
+ "id": "f4ccc30f571c",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-28T16:35:15Z session f4ccc30f571c
+f4ccc30f571c
+2026-12-28T16:36:20Z holding
+lock holder started
+2026-12-28T16:36:22Z bench lock held
+gateway pid 3386296, tree c1bad06975b716a9acda1006424fda266764ee2c
+3:  FixPort: 3491
+glass: Xvfb 3386307, pyEfis on :28, pyEfis a6983824edd578679d6699959e1059900553bc44
+started
+{"apcaps": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "sim": {"alt": 9486.8544921875, "ias": 89.68302917480469, "pitch": -8.667478561401367}}
+2026-12-28T16:36:38Z release: {
+ "id": "f4ccc30f571c",
+ "phase": "holding",
+ "released": true
+}
+2026-12-28T16:36:38Z GO written
+2026-12-28T16:36:40Z state=flying phase=flying | 2026-12-28T16:36:39Z press LVL
+2026-12-28T16:36:56Z state=flying phase=flying | 2026-12-28T16:36:54Z press ALT
+2026-12-28T16:37:13Z state=flying phase=flying | 2026-12-28T16:37:06Z recording stopped 0
+2026-12-28T16:37:14Z flight done: ending the session
+2026-12-28T16:37:14Z cancel: {
+ "id": "f4ccc30f571c",
+ "state": "flying"
+}
+2026-12-28T16:37:14Z final: {
+ "id": "f4ccc30f571c",
+ "requester": "AVIONICS",
+ "issue": "AER-9260",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\9db65927-vslim1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1380.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49032",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-28T16:35:15+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261228T163519Z-vslim1",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-28T16:35:19+00:00"
+}
+glass: stopped; display :28 gone
+gateway stopped
+flythrough:
+2026-12-28T16:37:25Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-9260/dev/doc/evidence/vslim1/d1

@@ -1,0 +1,28 @@
+name: iloop2
+description: 'ILOOP2 (fix-gateway#721). An external-controller session: the air start only.
+  Two private gateways on the Beelink fly the same steps, first on X-Plane''s own servos
+  (the bench''s attitude position), then on our own inner loop through X-Plane''s servo
+  entry (the core position). The throttle is the pilot''s. Air start 6 nm before RZS at
+  8,000 ft (terrain under the area is below 4,700 ft); the route only places the air start.
+
+  '
+departure: KSBA
+destination: KSMX
+cifp:
+  cycle: '2611'
+  file: cifp/FAACIFP18-2611-V27-GVO-AVOLS
+aircraft:
+  tas_kt: 110
+start:
+  fix: RZS
+  before_nm: 6.0
+  alt_ft: 8000
+  heading: on_course
+route:
+- waypoint: RZS
+- waypoint: GVO
+- airway:
+    id: V27
+    exit: AVOLS
+end:
+  max_s: 1800

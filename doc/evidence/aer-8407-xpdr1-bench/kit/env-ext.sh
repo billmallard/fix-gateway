@@ -1,0 +1,2 @@
+SETTLE_S=5
+HEALTH=http://10.110.10.167:8770/health

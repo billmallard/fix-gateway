@@ -1,0 +1,12 @@
+2026-12-28T16:39:11Z READY AP,FD,LVL,HDG,NAV,VS,ALT,DISC
+2026-12-28T16:39:13Z GO
+2026-12-28T16:39:13Z recording /home/pyefis/bench-scratch/AER-9260/s3/frames/flight.mp4
+2026-12-28T16:39:13Z record {'t': 1798475953.218, 'step': 'preflight', 'offered_after_s': 0.0, 'inputs': {'ROLL': ['1.5760775804519653', ''], 'PITCH': ['-12.176257133483887', ''], 'TRACK': ['40.34975814819336', ''], 'ALT': ['12471.623046875', ''], 'VS': ['-1645.438720703125', ''], 'HEAD': ['28.435611724853516', ''], 'TAS': ['116.70499197367859', ''], 'IAS': ['91.39543151855469', ''], 'MAGVAR': ['-11.704915046691895', '']}, 'ilcaps': 'HDG,TRK,ALT,VS,PATT,RATT', 'apcaps': 'AP,FD,LVL,HDG,NAV,VS,ALT,DISC', 'air': {'pitch': -12.09, 'roll': 1.71, 'hdg_mag': 28.43, 'ias': 91.32, 'alt': 12471.92, 'trim': 0.0, 'servos': 0.0, 'ov_fd': 0.0, 'thr': 1.0}, 'vs': -2533, 'state': {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APVERTARM': '', 'APALTCAP': 'False', 'APMSG': '', 'ILENG': 'False', 'ILMSG': '', 'APMISTRK': 'False', 'APDISC': 'False', 'APDISCSRC': ''}}
+2026-12-28T16:39:13Z press AP
+2026-12-28T16:39:13Z record {'t': 1798475953.619, 'step': 'ap', 'engaged_after_s': 0.4, 'apvert': 'VS', 'vssel': '-1700', 'apmsg': '', 'air': {'pitch': -13.33, 'roll': 1.82, 'hdg_mag': 28.78, 'ias': 93.74, 'alt': 12459.16, 'trim': 0.03, 'servos': 1.0, 'ov_fd': 1.0, 'thr': 0.62}, 'vs': -2907, 'state': {'APENG': 'True', 'APLAT': 'ROL', 'APVERT': 'VS', 'APVERTARM': '', 'APALTCAP': 'False', 'APMSG': '', 'ILENG': 'True', 'ILMSG': 'Command clipped: pitch', 'APMISTRK': 'False', 'APDISC': 'False', 'APDISCSRC': ''}}
+2026-12-28T16:39:13Z FRAME 0-ap ok VS -1700 
+2026-12-28T16:39:13Z set ALTSEL 11000
+2026-12-28T16:39:13Z set VSSEL -2500
+2026-12-28T16:39:15Z at VSSEL entered -2500 on the bus -2500.0 APMSG 
+2026-12-28T16:39:19Z record {'t': 1798475959.824, 'step': 'abort', 'result': 'ABORTED', 'why': "disengaged in at: {'APENG': 'False', 'APLAT': 'ROL', 'APVERT': 'VS', 'APVERTARM': 'ALT', 'APALTCAP': 'False', 'APMSG': 'Air data lost', 'ILENG': 'False', 'ILMSG': 'Air data lost', 'APMISTRK': 'False', 'APDISC': 'True', 'APDISCSRC': 'AUTO'}", 'air': {'pitch': -8.19, 'roll': 0.37, 'hdg_mag': 29.97, 'ias': 113.15, 'alt': 12161.66, 'trim': 0.19, 'servos': 0.0, 'ov_fd': 0.0, 'thr': 0.45}, 'vs': -2453, 'state': {'APENG': 'False', 'APLAT': 'ROL', 'APVERT': 'VS', 'APVERTARM': 'ALT', 'APALTCAP': 'False', 'APMSG': 'Air data lost', 'ILENG': 'False', 'ILMSG': 'Air data lost', 'APMISTRK': 'False', 'APDISC': 'True', 'APDISCSRC': 'AUTO'}}
+2026-12-28T16:39:20Z recording stopped 0

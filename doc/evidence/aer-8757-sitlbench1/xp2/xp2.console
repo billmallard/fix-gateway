@@ -1,0 +1,79 @@
+active
+ours
+2026-12-25T10:18:13Z submit: {
+ "id": "e5ce5d5af0e1",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-25T10:18:13Z session e5ce5d5af0e1
+e5ce5d5af0e1
+2026-12-25T10:28:01Z holding: the panel's AUTOPILOT page first, the plan backed up
+# Beelink sim bench: site overlay on the shipped connections/tessera.yaml
+# (CFGOVL1, AER-8626). The shipped file stays unedited, so updates reach it.
+tessera:
+  port: /dev/tessera  # AER-6622: udev rule 70-tessera.rules (bench-only)
+  pages:
+    - file: tessera/autopilot.yaml
+active
+started
+{"APCAPS": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "ILCAPS": "HDG,TRK,ALT,VS", "ALT": "7988.04345703125", "HEAD": "27.985008239746094", "IAS": "91.53137969970703", "LAT": "34.43384552001953", "LONG": "-119.84812927246094", "GPSSRC": "0"}
+10:28:15Z     9.3 HEAD: HEADBUG = 28
+10:28:15Z     9.3 HEAD: ALTSEL = 8000
+10:28:15Z     9.3 READY: release the bench hold, then touch /home/pyefis/bench-scratch/AER-8757/xp2/GO
+2026-12-25T10:28:15Z release: {
+ "id": "e5ce5d5af0e1",
+ "phase": "holding",
+ "released": true
+}
+2026-12-25T10:28:15Z GO written
+2026-12-25T10:28:16Z state=flying phase=holding | 10:28:17Z    11.8 PANEL: press AP (key 5) -> APCMD '1 AP'
+2026-12-25T10:28:37Z state=flying phase=flying | 10:28:36Z    30.3 STEP ALT on the Tessera FAILED {'mode': ('False', '', '', '', 'ALT refused: engage AP or FD first', 'out')}
+2026-12-25T10:28:57Z state=finished phase=flying | 10:28:51Z    45.6 STEP NAV on the Tessera arms over HDG FAILED {'xtk': '-0.9580530231569555'}
+2026-12-25T10:28:57Z final: {
+ "id": "e5ce5d5af0e1",
+ "requester": "AVIONICS",
+ "issue": "AER-8757",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\e6589588-sitlbench1-standing-sr22.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 2580.0,
+ "state": "finished",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49001",
+  "hold_s": 900.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "submitted": "2026-12-25T10:18:13+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261225T102707Z-sitlbench1-standing-sr22",
+ "result": {
+  "profile": "sitlbench1-standing-sr22",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-8757",
+  "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261225T102707Z-sitlbench1-standing-sr22",
+  "controller": {
+   "kind": "external",
+   "data_out": "10.110.10.241:49001",
+   "hold_s": 900.0,
+   "data_out_slot": 42,
+   "data_rate_hz": 50
+  },
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [],
+  "outcome": "aborted",
+  "reason": "bank beyond limit (61 deg, limit 60)",
+  "duration_s": 101.2
+ },
+ "blocked": null,
+ "started": "2026-12-25T10:27:07+00:00"
+}
+restored connections/tessera.yaml.custom
+restored flightplan_state.json
+active
+flythrough:
+2026-12-25T10:29:05Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8757/fgw/doc/evidence/aer-8757-sitlbench1/xp2

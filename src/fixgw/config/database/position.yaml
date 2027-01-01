@@ -1,0 +1,370 @@
+# Avoid editing this file
+# Future updates may include changes to this file but once you edit
+# this file it will no longer be auto-updated and you will not
+# benefit from the improvements without manual intervention
+
+# If you want to edit min/max/initial/tol/etc
+# Do that in the file custom.ini
+
+# Position source selection (SRC5a, fix-gateway#313; MAOS-DESIGN roadmap 9.1,
+# "Source selection for position", ruled 2026-12-23; doc/position_source.md).
+#
+# Each position source (gpsd, mavlink, navigator_adapter, or a sim) writes
+# its own numbered slot, GPS1 to GPS3, named by its config's position_slot.
+# compute's position select (connections/compute.yaml) copies one whole slot,
+# value and flags, into the canonical LAT LONG TALT GS TRACK and GPS_* keys
+# in database/ahrs.yaml, which then have exactly one writer. A slot key is
+# the canonical key with GPS_ dropped and GPS<n> put in front, and it has the
+# canonical key's type, range, units and tol.
+#
+# A gateway reading a database without this block refuses to start the
+# select, and the log names the missing keys: no source writes the canonical
+# keys directly any more (frozen decision (d)).
+
+items:
+# POSSRC: the pilot's or the installation's choice. 0 = automatic, the first
+# healthy slot in the select's priority order; 1-3 pins that slot, healthy or
+# not (the pilot's choice wins, frozen decision (c)). state_persist restores
+# it at boot (e). tol 0: a setting is written on change, so a tol would flag
+# it old seconds after every edit.
+- key: POSSRC
+  description: Position source (0=automatic, 1=GPS1, 2=GPS2, 3=GPS3)
+  type: int
+  min: 0
+  max: 3
+  values: {0: AUTO, 1: GPS1, 2: GPS2, 3: GPS3}
+  initial: 0
+  tol: 0
+
+# POSUSED: the slot the select copies into the canonical keys; 0 until a
+# slot has been chosen. Written by compute's position select only, on change.
+# tol 0 for the same reason as POSSRC: it is written when it changes.
+- key: POSUSED
+  description: Position source in use (0=none, 1=GPS1, 2=GPS2, 3=GPS3)
+  type: int
+  min: 0
+  max: 3
+  values: {0: NONE, 1: GPS1, 2: GPS2, 3: GPS3}
+  initial: 0
+  tol: 0
+
+
+# Slot 1.
+- key: GPS1LAT
+  description: GPS1 Latitude
+  type: float
+  min: -90.0
+  max: 90.0
+  units: deg
+  initial: 0.0
+  tol: 2000
+
+- key: GPS1LONG
+  description: GPS1 Longitude
+  type: float
+  min: -180.0
+  max: 180.0
+  units: deg
+  initial: 0.0
+  tol: 2000
+
+- key: GPS1TALT
+  description: GPS1 True Altitude
+  type: float
+  min: -1000.0
+  max: 60000.0
+  units: ft
+  initial: 0.0
+  tol: 2000
+
+- key: GPS1GS
+  description: GPS1 Ground Speed
+  type: float
+  min: 0.0
+  max: 2000.0
+  units: knots
+  initial: 0.0
+  tol: 2000
+
+- key: GPS1TRACK
+  description: GPS1 Current Aircraft Bearing
+  type: float
+  min: 0.0
+  max: 359.9
+  units: deg
+  initial: 0.0
+  tol: 2000
+
+- key: GPS1FIX_TYPE
+  description: 'GPS1 fix type, 0-1: no fix, 2: 2D fix, 3: 3D fix. 4: 3D with DGPS. 5: 3D with RTK'
+  type: int
+  min: 0
+  max: 5
+  initial: 0
+  tol: 2000
+
+- key: GPS1ACCURACY_HORIZ
+  description: GPS1 Accuracy of GPS Horizontal
+  type: float
+  min: 0
+  max: 100000
+  units: ft
+  initial: 0
+  tol: 2000
+
+- key: GPS1ACCURACY_VERTICAL
+  description: GPS1 Accuracy of GPS Vertical
+  type: float
+  min: 0
+  max: 200
+  units: ft
+  initial: 0
+  tol: 2000
+
+- key: GPS1ACCURACY_SPEED
+  description: GPS1 Accuracy of GPS SPEED
+  type: float
+  min: 0
+  max: 200
+  units: knots
+  initial: 0
+  tol: 2000
+
+- key: GPS1SATS_VISIBLE
+  description: GPS1 Number of GPS satellites visible
+  type: int
+  min: 0
+  max: 200
+  initial: 0
+  tol: 2000
+
+- key: GPS1SATS_TRACKED
+  description: GPS1 Number of GPS satellites tracked
+  type: int
+  min: 0
+  max: 200
+  initial: 0
+  tol: 2000
+
+- key: GPS1ELLIPSOID_ALT
+  description: GPS1 height above elipsoid
+  type: float
+  min: -2000
+  max: 60000
+  units: ft
+  initial: 0
+  tol: 2000
+
+
+# Slot 2.
+- key: GPS2LAT
+  description: GPS2 Latitude
+  type: float
+  min: -90.0
+  max: 90.0
+  units: deg
+  initial: 0.0
+  tol: 2000
+
+- key: GPS2LONG
+  description: GPS2 Longitude
+  type: float
+  min: -180.0
+  max: 180.0
+  units: deg
+  initial: 0.0
+  tol: 2000
+
+- key: GPS2TALT
+  description: GPS2 True Altitude
+  type: float
+  min: -1000.0
+  max: 60000.0
+  units: ft
+  initial: 0.0
+  tol: 2000
+
+- key: GPS2GS
+  description: GPS2 Ground Speed
+  type: float
+  min: 0.0
+  max: 2000.0
+  units: knots
+  initial: 0.0
+  tol: 2000
+
+- key: GPS2TRACK
+  description: GPS2 Current Aircraft Bearing
+  type: float
+  min: 0.0
+  max: 359.9
+  units: deg
+  initial: 0.0
+  tol: 2000
+
+- key: GPS2FIX_TYPE
+  description: 'GPS2 fix type, 0-1: no fix, 2: 2D fix, 3: 3D fix. 4: 3D with DGPS. 5: 3D with RTK'
+  type: int
+  min: 0
+  max: 5
+  initial: 0
+  tol: 2000
+
+- key: GPS2ACCURACY_HORIZ
+  description: GPS2 Accuracy of GPS Horizontal
+  type: float
+  min: 0
+  max: 100000
+  units: ft
+  initial: 0
+  tol: 2000
+
+- key: GPS2ACCURACY_VERTICAL
+  description: GPS2 Accuracy of GPS Vertical
+  type: float
+  min: 0
+  max: 200
+  units: ft
+  initial: 0
+  tol: 2000
+
+- key: GPS2ACCURACY_SPEED
+  description: GPS2 Accuracy of GPS SPEED
+  type: float
+  min: 0
+  max: 200
+  units: knots
+  initial: 0
+  tol: 2000
+
+- key: GPS2SATS_VISIBLE
+  description: GPS2 Number of GPS satellites visible
+  type: int
+  min: 0
+  max: 200
+  initial: 0
+  tol: 2000
+
+- key: GPS2SATS_TRACKED
+  description: GPS2 Number of GPS satellites tracked
+  type: int
+  min: 0
+  max: 200
+  initial: 0
+  tol: 2000
+
+- key: GPS2ELLIPSOID_ALT
+  description: GPS2 height above elipsoid
+  type: float
+  min: -2000
+  max: 60000
+  units: ft
+  initial: 0
+  tol: 2000
+
+
+# Slot 3.
+- key: GPS3LAT
+  description: GPS3 Latitude
+  type: float
+  min: -90.0
+  max: 90.0
+  units: deg
+  initial: 0.0
+  tol: 2000
+
+- key: GPS3LONG
+  description: GPS3 Longitude
+  type: float
+  min: -180.0
+  max: 180.0
+  units: deg
+  initial: 0.0
+  tol: 2000
+
+- key: GPS3TALT
+  description: GPS3 True Altitude
+  type: float
+  min: -1000.0
+  max: 60000.0
+  units: ft
+  initial: 0.0
+  tol: 2000
+
+- key: GPS3GS
+  description: GPS3 Ground Speed
+  type: float
+  min: 0.0
+  max: 2000.0
+  units: knots
+  initial: 0.0
+  tol: 2000
+
+- key: GPS3TRACK
+  description: GPS3 Current Aircraft Bearing
+  type: float
+  min: 0.0
+  max: 359.9
+  units: deg
+  initial: 0.0
+  tol: 2000
+
+- key: GPS3FIX_TYPE
+  description: 'GPS3 fix type, 0-1: no fix, 2: 2D fix, 3: 3D fix. 4: 3D with DGPS. 5: 3D with RTK'
+  type: int
+  min: 0
+  max: 5
+  initial: 0
+  tol: 2000
+
+- key: GPS3ACCURACY_HORIZ
+  description: GPS3 Accuracy of GPS Horizontal
+  type: float
+  min: 0
+  max: 100000
+  units: ft
+  initial: 0
+  tol: 2000
+
+- key: GPS3ACCURACY_VERTICAL
+  description: GPS3 Accuracy of GPS Vertical
+  type: float
+  min: 0
+  max: 200
+  units: ft
+  initial: 0
+  tol: 2000
+
+- key: GPS3ACCURACY_SPEED
+  description: GPS3 Accuracy of GPS SPEED
+  type: float
+  min: 0
+  max: 200
+  units: knots
+  initial: 0
+  tol: 2000
+
+- key: GPS3SATS_VISIBLE
+  description: GPS3 Number of GPS satellites visible
+  type: int
+  min: 0
+  max: 200
+  initial: 0
+  tol: 2000
+
+- key: GPS3SATS_TRACKED
+  description: GPS3 Number of GPS satellites tracked
+  type: int
+  min: 0
+  max: 200
+  initial: 0
+  tol: 2000
+
+- key: GPS3ELLIPSOID_ALT
+  description: GPS3 height above elipsoid
+  type: float
+  min: -2000
+  max: 60000
+  units: ft
+  initial: 0
+  tol: 2000

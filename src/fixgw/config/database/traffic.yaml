@@ -5,7 +5,8 @@
 # as an indexed key block, TFC1..32 on the index letter k (variables.yaml;
 # 32 is the minimum target count GDL90 guarantees, G§3.5).  Every slot field
 # is a GDL90 Traffic Report field or a sub-field of one; the only additions
-# are the empty-slot value TFCkTGT = -1 and the two block-level counters.
+# are the empty-slot value TFCkTGT = -1, the two block-level counters and
+# TFCSRC, the kind of source (TFCNET2).
 #
 # Slot commit: the writer writes a slot's fields, then TFCkTGT last, on every
 # report.  A reader acts on the TFCkTGT write.  A slot holds an entry exactly
@@ -13,10 +14,14 @@
 # no meaning; key display state by TFCkTGT.  A field marked bad is
 # unavailable at the source: dash it.
 #
-# One writer: the stratux plugin's traffic writer (plugins/stratux/traffic.py,
-# `traffic: true` in connections/stratux.yaml).  Exactly one traffic writer is
-# enabled per installation; a second ADS-B source writes this same block
-# instead, never both (spec 2.9, 4.10).
+# One writer: compute's traffic select (TFCNET4, connections/compute.yaml).
+# Each traffic source -- the stratux plugin's traffic writer (plugins/
+# stratux/traffic.py), the tfcnet plugin's internet traffic, which drives the
+# same writer, or the demo -- writes its own slot, a whole copy of this block
+# (database/traffic_slots.yaml), and the select copies one slot here, value
+# and flags: the receiver while it is live, the internet while it is not.
+# Sources are never merged (spec 2.9, 4.10).  TFCSRC says which kind of
+# source is drawn, TFCUSED which slot, and TFCSEL pins one.
 #
 # Ranges cover the full GDL90 encoding so the database never clamps a real
 # value into a plausible wrong one (spec 2.10): altitude goes to 101,350 ft.
@@ -186,3 +191,35 @@ items:
   max: 1000
   initial: 0
   tol: 3000
+
+- key: TFCSRC
+  description: What the traffic block shows (0 none, 1 ADS-B receiver, 2 internet), so the display can label internet traffic
+  type: int
+  min: 0
+  max: 2
+  initial: 0
+  tol: 3000
+
+# --- Source selection (TFCNET4) ---------------------------------------------
+# TFCSEL: the pilot's or the installation's choice of traffic slot.  0 =
+# automatic, the first live slot in the select's priority order; 1 or 2 pins
+# that slot, live or not.  Its own key, never TFCSRC, which says what is
+# drawn (roadmap 9.1, "Traffic source kind", decision (b)).  tol 0: a
+# setting is written on change.
+- key: TFCSEL
+  description: Traffic source (0=automatic, 1=TFS1, 2=TFS2)
+  type: int
+  min: 0
+  max: 2
+  initial: 0
+  tol: 0
+
+# TFCUSED: the slot the select copies into this block; 0 until one has been
+# chosen.  Written by compute's traffic select only, on change.
+- key: TFCUSED
+  description: Traffic source slot in use (0=none chosen yet, 1=TFS1, 2=TFS2)
+  type: int
+  min: 0
+  max: 2
+  initial: 0
+  tol: 0

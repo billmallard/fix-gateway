@@ -184,7 +184,10 @@ def test_status_lists_every_plugin_and_the_load_failures():
 
 def test_keys_show_value_units_flags_and_writer(database):
     database.get_raw_item("ALT").set(4500, old=True, bad=True)
-    database.write("IAS", float("nan"))
+    # The database no longer stores a NaN (NANKEY1); the page still guards
+    # against one, so put it in place behind the database's back.
+    database.write("IAS", 0.0)
+    database.get_raw_item("IAS")._value = float("nan")
     r = ap.Reader("x", writers=lambda: {"ALT": ["xplane"], "IAS": ["demo", "xplane"]})
     doc = r.keys("alt")
     assert doc["count"] == 1 and doc["total"] == len(database.listkeys())

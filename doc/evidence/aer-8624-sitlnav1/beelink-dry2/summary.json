@@ -1,0 +1,44 @@
+{
+ "steps": [
+  {
+   "name": "caps",
+   "ok": true,
+   "t": 13.2,
+   "caps": "AP,LVL,HDG,NAV,VS,ALT,DISC"
+  },
+  {
+   "name": "engage",
+   "ok": true,
+   "t": 153.4,
+   "mode": [
+    "True",
+    "ROL",
+    "VS",
+    "",
+    "False",
+    ""
+   ]
+  },
+  {
+   "name": "plan loaded",
+   "ok": true,
+   "t": 161.6
+  },
+  {
+   "name": "ACT 2 (A -> B)",
+   "ok": true,
+   "t": 161.6,
+   "state": "1",
+   "xtk": "-1.0000203655535247"
+  },
+  {
+   "name": "NAV arms from HDG",
+   "ok": true,
+   "t": 162.0,
+   "xtk": "-1.0000203655535247",
+   "arm": "GPS"
+  }
+ ],
+ "turns": [],
+ "events": []
+}

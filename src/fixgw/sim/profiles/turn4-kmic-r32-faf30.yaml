@@ -35,6 +35,10 @@ checks:
   - key_pair: [FPLCRS, REFCRS]
     tol_deg: 0.5
     except_s_around_sequence: 0
+    # ROLLIN1: a turn starts the roll-in lead before its arc. Engine (sphere)
+    # and reference (WGS-84) read the distance to the fix up to 0.002 nm
+    # apart, a third of a 0.2 s row, so one start may fall a row apart.
+    tolerate_s: 0.1
   - key_pair: [FPLXTK, REFXTK]
     tol: 0.02
     except_s_around_sequence: 0
@@ -44,5 +48,8 @@ checks:
     except_s_around_sequence: 0
   - key_pair: [WPNAME, REFWPT]
     except_s_around_sequence: 0
+    # ROLLIN1: the airplane turns the lead earlier, so it crosses the
+    # bisector where the two navigators' geometry can put it a row apart.
+    tolerate_s: 0.1
   - sequence: [CATLE, ZUSGA, FICGO]
     keys: [WPNAME, REFWPT]

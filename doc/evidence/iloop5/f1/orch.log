@@ -1,0 +1,60 @@
+2e8d11d62adad8301cf21cb377ca73d744ab7876
+2026-12-29T16:37:47Z submit: {
+ "id": "aca072969715",
+ "position": 3,
+ "blocked_now": null
+}
+2026-12-29T16:37:48Z session aca072969715
+04c3324ab7f6
+d69b30f77a87
+aca072969715
+2026-12-29T16:46:11Z holding
+lock holder started
+2026-12-29T16:46:12Z bench lock held
+gateway pid 3656992, tree 2e8d11d62adad8301cf21cb377ca73d744ab7876
+started
+{"apcaps": "AP,FD,LVL,HDG,NAV,IAS,VS,ALT,DISC", "sim": {"alt": 8486.1708984375, "ias": 91.88086700439453, "pitch": -8.659310340881348}}
+2026-12-29T16:46:24Z release: {
+ "id": "aca072969715",
+ "phase": "holding",
+ "released": true
+}
+2026-12-29T16:46:24Z GO written
+2026-12-29T16:46:25Z state=flying phase=flying | 2026-12-29T16:46:24Z record {'t': 1798562784.981, 'step': 'preflight', 'offered_after_s': 0.0, 'inputs': {'ROLL': ['1.6402145624160767', ''], 'PITCH': ['-9.578725814819336', ''], 'TRACK': ['40.3383178
+2026-12-29T16:46:41Z state=flying phase=flying | 2026-12-29T16:46:35Z press IAS
+2026-12-29T16:46:58Z state=flying phase=flying | 2026-12-29T16:46:35Z press IAS
+2026-12-29T16:47:14Z state=flying phase=flying | 2026-12-29T16:46:35Z press IAS
+2026-12-29T16:47:30Z state=flying phase=flying | 2026-12-29T16:46:35Z press IAS
+2026-12-29T16:47:46Z state=flying phase=flying | 2026-12-29T16:47:37Z record {'t': 1798562857.764, 'step': 'abort', 'result': 'ABORTED', 'why': "disengaged in hold: {'APENG': 'False', 'APLAT': 'ROL', 'APVERT': 'IAS', 'APVERTARM': 'ALT', 'APALTCAP': 
+2026-12-29T16:47:47Z flight done: ending the session
+2026-12-29T16:47:47Z cancel: {
+ "id": "aca072969715",
+ "state": "flying"
+}
+2026-12-29T16:47:47Z final: {
+ "id": "aca072969715",
+ "requester": "AVIONICS",
+ "issue": "AER-9382",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\8a9979e3-iloop5.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 1680.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49032",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-29T16:37:46+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261229T164511Z-iloop5",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-29T16:45:11+00:00"
+}
+gateway stopped
+flythrough: 4276c912c119 db3edcd05f67
+2026-12-29T16:48:01Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-9382/fgw/doc/evidence/iloop5/f1

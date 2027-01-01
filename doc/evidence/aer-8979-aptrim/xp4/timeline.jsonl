@@ -1,0 +1,19 @@
+{"t": 0.7, "msg": "route", "fixes": ["RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS"], "start_at": "RZS"}
+{"t": 1.0, "msg": "preferences edited for this session: {'_snd_use_ip_42': '1', '_snd_ip_str_42': '10.110.10.241', '_snd_pt_str_42': '49001'}"}
+{"t": 30.6, "msg": "X-Plane flying after 30 s"}
+{"t": 51.6, "msg": "up to speed", "unpause_s": 16.7, "speed_s": 4.2}
+{"t": 52.4, "msg": "upset guard armed", "max_bank_deg": 60.0, "max_pitch_up_deg": 30.0, "max_pitch_down_deg": 25.0, "max_kias": 205.0}
+{"t": 52.4, "msg": "handed over: X-Plane autopilot off, throttle hold off, servo guard off", "data_out": "10.110.10.241:49001", "slot": 42, "data_rate_hz": 50}
+{"t": 52.4, "msg": "holding paused for the external controller", "hold_s": 900.0}
+{"t": 113.4, "msg": "released by the requester", "waited_s": 61.0}
+{"t": 114.0, "msg": "unpaused: the external controller is flying"}
+{"t": 144.4, "msg": "status", "ias": 142, "alt_ft": 7840, "hdg": 29, "trk": 41, "roll": -0.2, "vs_fpm": 21}
+{"t": 174.8, "msg": "status", "ias": 156, "alt_ft": 7837, "hdg": 30, "trk": 41, "roll": -0.4, "vs_fpm": -19}
+{"t": 205.4, "msg": "status", "ias": 161, "alt_ft": 7837, "hdg": 30, "trk": 41, "roll": -0.5, "vs_fpm": 29}
+{"t": 235.9, "msg": "status", "ias": 163, "alt_ft": 7839, "hdg": 30, "trk": 41, "roll": -0.5, "vs_fpm": -3}
+{"t": 266.4, "msg": "status", "ias": 161, "alt_ft": 7913, "hdg": 39, "trk": 51, "roll": -1.2, "vs_fpm": -30}
+{"t": 296.9, "msg": "status", "ias": 164, "alt_ft": 7897, "hdg": 39, "trk": 50, "roll": -0.6, "vs_fpm": -309}
+{"t": 327.4, "msg": "status", "ias": 163, "alt_ft": 7915, "hdg": 39, "trk": 50, "roll": -0.5, "vs_fpm": -22}
+{"t": 357.9, "msg": "status", "ias": 163, "alt_ft": 7920, "hdg": 39, "trk": 50, "roll": -0.5, "vs_fpm": -11}
+{"t": 388.5, "msg": "status", "ias": 140, "alt_ft": 8400, "hdg": 52, "trk": 65, "roll": 0.9, "vs_fpm": 2528}
+{"t": 418.9, "msg": "status", "ias": 151, "alt_ft": 8447, "hdg": 54, "trk": 66, "roll": -0.2, "vs_fpm": -37}

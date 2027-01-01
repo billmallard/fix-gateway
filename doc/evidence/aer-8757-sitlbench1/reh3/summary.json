@@ -1,0 +1,315 @@
+{
+ "steps": [
+  {
+   "name": "AP offered",
+   "ok": true,
+   "t": 13.6,
+   "caps": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC",
+   "ilcaps": "HDG,TRK,ALT,VS"
+  },
+  {
+   "name": "AOA through the relay",
+   "ok": true,
+   "t": 13.6
+  },
+  {
+   "name": "clutch out before AP",
+   "ok": true,
+   "t": 13.6
+  },
+  {
+   "name": "AP engaged",
+   "ok": true,
+   "t": 14.4
+  },
+  {
+   "name": "clutch in on ILENG",
+   "ok": true,
+   "t": 14.4
+  },
+  {
+   "name": "disconnected",
+   "ok": true,
+   "t": 24.6
+  },
+  {
+   "name": "clutch out on DISC",
+   "ok": true,
+   "t": 25.4
+  },
+  {
+   "name": "AP not offered while X-Plane is gone",
+   "ok": true,
+   "t": 172.0,
+   "caps": "DISC",
+   "ilmsg": ""
+  },
+  {
+   "name": "AP offered again",
+   "ok": true,
+   "t": 180.4,
+   "caps": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC"
+  },
+  {
+   "name": "AP engaged again",
+   "ok": true,
+   "t": 180.6
+  },
+  {
+   "name": "clutch in again",
+   "ok": true,
+   "t": 181.4
+  },
+  {
+   "name": "clutch out again",
+   "ok": true,
+   "t": 187.4
+  }
+ ],
+ "marks": [
+  {
+   "t": 13.62,
+   "fake_t": null,
+   "name": "idle, AP offered",
+   "status": {
+    "mode": "ours",
+    "position": "ours",
+    "session": null,
+    "sitl": true,
+    "params": true,
+    "bridge": "open",
+    "bridge_bytes": 4096,
+    "t": 1798043088.5520272
+   },
+   "clutch": {
+    "clutch": "out",
+    "data_age_s": 0.0,
+    "yoke_age_s": 0.02,
+    "ileng_age_s": null,
+    "aphbeat_age_s": 0.05,
+    "counts": {
+     "data": 350,
+     "yoke": 0,
+     "held": 1392,
+     "dropped": 348,
+     "passed": 351
+    },
+    "dropped": [
+     "USEL"
+    ],
+    "events": [
+     "16:24:41Z out (start): override_joystick 0 sent",
+     "16:24:42Z dropped from SITL: USEL (never sent to X-Plane)"
+    ],
+    "t": 1798043088.358922
+   },
+   "keys": {
+    "ILENG": "@rILENG;False;00000",
+    "ILCAPS": "@rILCAPS;HDG,TRK,ALT,VS;00000",
+    "ILMSG": "@rILMSG;;00000",
+    "APENG": "@rAPENG;False;00000",
+    "APCAPS": "@rAPCAPS;AP,FD,LVL,HDG,NAV,VS,ALT,DISC;00000",
+    "APMSG": "@rAPMSG;;00000",
+    "APLAT": "@rAPLAT;;00000",
+    "AOA": "@rAOA;4.5;00000"
+   }
+  },
+  {
+   "t": 24.43,
+   "fake_t": null,
+   "name": "engaged",
+   "status": {
+    "mode": "ours",
+    "position": "ours",
+    "session": null,
+    "sitl": true,
+    "params": true,
+    "bridge": "open",
+    "bridge_bytes": 24567,
+    "t": 1798043099.5998454
+   },
+   "clutch": {
+    "clutch": "in",
+    "data_age_s": 0.0,
+    "yoke_age_s": 0.02,
+    "ileng_age_s": 0.01,
+    "aphbeat_age_s": 0.06,
+    "counts": {
+     "data": 886,
+     "yoke": 2020,
+     "held": 1516,
+     "dropped": 884,
+     "passed": 889
+    },
+    "dropped": [
+     "USEL"
+    ],
+    "events": [
+     "16:24:41Z out (start): override_joystick 0 sent",
+     "16:24:42Z dropped from SITL: USEL (never sent to X-Plane)",
+     "16:24:48Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke"
+    ],
+    "t": 1798043099.493976
+   },
+   "keys": {
+    "ILENG": "@rILENG;True;00000",
+    "ILCAPS": "@rILCAPS;HDG,TRK,ALT,VS;00000",
+    "ILMSG": "@rILMSG;;00000",
+    "APENG": "@rAPENG;True;00000",
+    "APCAPS": "@rAPCAPS;AP,FD,LVL,HDG,NAV,VS,ALT,DISC;00000",
+    "APMSG": "@rAPMSG;ROL mistrack: roll command 19 deg from the FD law's;00000",
+    "APLAT": "@rAPLAT;ROL;00000",
+    "AOA": "@rAOA;4.5;00000"
+   }
+  },
+  {
+   "t": 33.44,
+   "fake_t": null,
+   "name": "after DISC",
+   "status": {
+    "mode": "ours",
+    "position": "ours",
+    "session": null,
+    "sitl": true,
+    "params": true,
+    "bridge": "open",
+    "bridge_bytes": 39565,
+    "t": 1798043108.6416092
+   },
+   "clutch": {
+    "clutch": "out",
+    "data_age_s": 0.0,
+    "yoke_age_s": 0.02,
+    "ileng_age_s": 8.89,
+    "aphbeat_age_s": 0.03,
+    "counts": {
+     "data": 1334,
+     "yoke": 2164,
+     "held": 3164,
+     "dropped": 1332,
+     "passed": 1339
+    },
+    "dropped": [
+     "USEL"
+    ],
+    "events": [
+     "16:24:41Z out (start): override_joystick 0 sent",
+     "16:24:42Z dropped from SITL: USEL (never sent to X-Plane)",
+     "16:24:48Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke",
+     "16:25:00Z out (ILENG not engaged): override_joystick 0 sent"
+    ],
+    "t": 1798043108.6352618
+   },
+   "keys": {
+    "ILENG": "@rILENG;False;00000",
+    "ILCAPS": "@rILCAPS;HDG,TRK,ALT,VS;00000",
+    "ILMSG": "@rILMSG;;00000",
+    "APENG": "@rAPENG;False;00000",
+    "APCAPS": "@rAPCAPS;AP,FD,LVL,HDG,NAV,VS,ALT,DISC;00000",
+    "APMSG": "@rAPMSG;;00000",
+    "APLAT": "@rAPLAT;ROL;00000",
+    "AOA": "@rAOA;4.5;00000"
+   }
+  },
+  {
+   "t": 172.0,
+   "fake_t": null,
+   "name": "stand-in quiet",
+   "status": {
+    "mode": "ours",
+    "position": "ours",
+    "session": null,
+    "sitl": true,
+    "params": true,
+    "bridge": "open",
+    "bridge_bytes": 213609,
+    "t": 1798043247.0906403
+   },
+   "clutch": {
+    "clutch": "out",
+    "data_age_s": 21.22,
+    "yoke_age_s": 21.22,
+    "ileng_age_s": 146.75,
+    "aphbeat_age_s": 0.1,
+    "counts": {
+     "data": 7075,
+     "yoke": 2164,
+     "held": 26132,
+     "dropped": 7074,
+     "passed": 7104
+    },
+    "dropped": [
+     "USEL"
+    ],
+    "events": [
+     "16:24:41Z out (start): override_joystick 0 sent",
+     "16:24:42Z dropped from SITL: USEL (never sent to X-Plane)",
+     "16:24:48Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke",
+     "16:25:00Z out (ILENG not engaged): override_joystick 0 sent"
+    ],
+    "t": 1798043246.4945164
+   },
+   "keys": {
+    "ILENG": "@rILENG;False;01000",
+    "ILCAPS": "@rILCAPS;HDG,TRK,ALT,VS;01000",
+    "ILMSG": "@rILMSG;;01000",
+    "APENG": "@rAPENG;False;00000",
+    "APCAPS": "@rAPCAPS;DISC;00000",
+    "APMSG": "@rAPMSG;;00000",
+    "APLAT": "@rAPLAT;ROL;00000",
+    "AOA": "@rAOA;4.5;01000"
+   }
+  },
+  {
+   "t": 190.42,
+   "fake_t": null,
+   "name": "end",
+   "status": {
+    "mode": "ours",
+    "position": "ours",
+    "session": null,
+    "sitl": true,
+    "params": true,
+    "bridge": "open",
+    "bridge_bytes": 232169,
+    "t": 1798043265.1327
+   },
+   "clutch": {
+    "clutch": "out",
+    "data_age_s": 0.0,
+    "yoke_age_s": 0.02,
+    "ileng_age_s": 2.98,
+    "aphbeat_age_s": 0.04,
+    "counts": {
+     "data": 7531,
+     "yoke": 3404,
+     "held": 26712,
+     "dropped": 7529,
+     "passed": 7561
+    },
+    "dropped": [
+     "USEL"
+    ],
+    "events": [
+     "16:24:41Z out (start): override_joystick 0 sent",
+     "16:24:42Z dropped from SITL: USEL (never sent to X-Plane)",
+     "16:24:48Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke",
+     "16:25:00Z out (ILENG not engaged): override_joystick 0 sent",
+     "16:27:35Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke",
+     "16:27:42Z out (ILENG not engaged): override_joystick 0 sent"
+    ],
+    "t": 1798043264.6520443
+   },
+   "keys": {
+    "ILENG": "@rILENG;False;00000",
+    "ILCAPS": "@rILCAPS;HDG,TRK,ALT,VS;00000",
+    "ILMSG": "@rILMSG;;00000",
+    "APENG": "@rAPENG;False;00000",
+    "APCAPS": "@rAPCAPS;AP,FD,LVL,HDG,NAV,VS,ALT,DISC;00000",
+    "APMSG": "@rAPMSG;;00000",
+    "APLAT": "@rAPLAT;ROL;00000",
+    "AOA": "@rAOA;4.5;00000"
+   }
+  }
+ ]
+}

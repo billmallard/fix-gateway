@@ -247,9 +247,8 @@ q("@wBARO;30.92")
 time.sleep(SETTLE)
 
 # Back to 30.92, so ALT and TALT differ by about 900 ft when NAV goes.
-seq = int(r("APCMDSEQ")[0]) + 1
-q("@wAPCMD;NAV")
-q("@wAPCMDSEQ;%d" % seq)
+line = r("APCMD")[0].split()
+q("@wAPCMD;%d NAV" % (int(line[0]) + 1 if line and line[0].isdigit() else 1))
 say("HEAD: press NAV")
 wait_for("GUIDED", lambda: r("MAVMODE")[0] == "GUIDED", 20)
 sample("guided-start")

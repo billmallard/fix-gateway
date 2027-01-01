@@ -1,0 +1,4 @@
+10:20:49Z     0.1 ok: X-Plane answers RREF | {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APMSG': 'No altitude datum yet', 'xp': (False, False), 'override': 1.0, 'clutch': 'out'}
+10:21:49Z    60.2 TIMEOUT: APCAPS offers AP | {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APMSG': 'No altitude datum yet', 'xp': (False, False), 'override': 1.0, 'clutch': 'out'}
+10:21:49Z    60.2 FAILED: APCAPS never offered AP (ILCAPS 'HDG,TRK', ILMSG 'No altitude datum yet')
+10:21:49Z    60.2 summary: {"steps": [], "xp_final": [false, false]}

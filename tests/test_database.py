@@ -826,7 +826,7 @@ class TestDatabase(unittest.TestCase):
             self.assertEqual(x, test[1])
 
     def test_database_bounds(self):
-        """Test database bounds checking"""
+        """FIXGW-DB-007 | Test database bounds checking"""
         sf = io.StringIO(general_config)
         database.init(sf)
         tests = [
@@ -862,7 +862,7 @@ class TestDatabase(unittest.TestCase):
             self.assertEqual(x, test[1])
 
     def test_database_callbacks(self):
-        """Test database callback routines"""
+        """FIXGW-DB-003 | Test database callback routines"""
         sf = io.StringIO(general_config)
         database.init(sf)
         rval = None
@@ -888,7 +888,7 @@ class TestDatabase(unittest.TestCase):
         self.assertEqual(rval, ("PITCH", (10.2, True, True, True, True, False)))
 
     def test_timeout_lifetime(self):
-        """Test item timeout lifetime"""
+        """FIXGW-DB-002 | Test item timeout lifetime"""
         sf = io.StringIO(general_config)
         database.init(sf)
         database.write("PITCH", -11.4)
@@ -921,7 +921,7 @@ class TestDatabase(unittest.TestCase):
         self.assertEqual(i.units, "")
 
     def test_quality_bits(self):
-        """Test quality bits"""
+        """FIXGW-DB-001 | Test quality bits"""
         sf = io.StringIO(general_config)
         database.init(sf)
         i = database.get_raw_item("OILP1")
@@ -1054,6 +1054,7 @@ def test_set_aux_value_handles_none_and_invalid_values():
 
 
 def test_send_callbacks_logs_callback_exceptions():
+    """FIXGW-DB-013 | Send callbacks logs callback exceptions."""
     item = database.db_item("TEST", "float")
     item.description = "Test Item"
     database.log = MagicMock()
@@ -1099,6 +1100,7 @@ def test_min_max_and_tol_invalid_values_are_logged():
 
 
 def test_old_bad_and_secfail_properties_and_str():
+    """FIXGW-DB-001 | Old bad and secfail properties and str."""
     item = database.db_item("TEST", "float")
     item.value = 1.5
 
@@ -1122,6 +1124,7 @@ def test_old_bad_and_secfail_properties_and_str():
 # opposite values, both ways round, so a getter reading the other flag fails.
 @pytest.mark.parametrize("fail, secfail", [(True, False), (False, True)])
 def test_secfail_and_fail_getters_read_their_own_flags(fail, secfail):
+    """FIXGW-DB-001 | Secfail and fail getters read their own flags."""
     item = database.db_item("TEST", "float")
     item.fail = fail
     item.secfail = secfail
@@ -1190,6 +1193,7 @@ def test_missing_aux_value_operations_log_and_raise():
 
 
 def test_value_tuple_with_secfail_and_invalid_value_logging():
+    """FIXGW-DB-001 | Value tuple with secfail and invalid value logging."""
     database.log = MagicMock()
     item = database.db_item("TEST", "float")
     item.description = "Test Item"
@@ -1205,6 +1209,7 @@ def test_value_tuple_with_secfail_and_invalid_value_logging():
 
 
 def test_flag_setters_only_callback_on_change():
+    """FIXGW-DB-001 | Flag setters only callback on change."""
     item = database.db_item("TEST", "float")
     cb = MagicMock()
     item.callbacks.append(("cb", cb, None))
@@ -1300,6 +1305,7 @@ def test_init_stops_existing_update_thread_before_reinit():
 
 
 def test_getters_and_setters_for_quality_flags(database):
+    """FIXGW-DB-001 | Getters and setters for quality flags."""
     item = database.get_raw_item("PITCH")
     item.fail = True
     assert item.fail is True
@@ -1500,12 +1506,30 @@ def test_map_toggle_slots_exist_on_every_node(database):
 
 def test_nav_standby_focus_slots_are_the_top_two(database):
     # NAVR2: 64 and 65 are pyEfis's nav1- and nav2-standby-focus buttons,
-    # which the Tessera NAV page pulses.  65 is the top slot.
+    # which the Tessera NAV page pulses.
     for node in range(1, 6):
         for slot in (64, 65):
             assert database.get_raw_item(f"TSBTN{node}{slot}").dtype is bool
+
+
+def test_map_orientation_nd_and_glide_slots(database):
+    # MAPORIENT1: 66 is pyEfis's map-orientation button, which the Tessera
+    # map page's ORIENT key pulses; TESSND1: 67 its map-ND button, which the
+    # ND key pulses; GLIDE5: 68 its map GLIDE toggle.
+    for node in range(1, 6):
+        for slot in (66, 67, 68):
+            assert database.get_raw_item(f"TSBTN{node}{slot}").dtype is bool
+
+
+def test_nav_course_focus_slots_are_the_top_two(database):
+    # NAVCRS1: 69 and 70 are pyEfis's NAV1 and NAV2 course-focus buttons,
+    # which the Tessera NAV page's CRS keys pulse (TESSCRS1).  70 is the top
+    # slot.
+    for node in range(1, 6):
+        for slot in (69, 70):
+            assert database.get_raw_item(f"TSBTN{node}{slot}").dtype is bool
     with pytest.raises(KeyError):
-        database.get_raw_item("TSBTN166")
+        database.get_raw_item("TSBTN171")
 
 
 def test_map_style_radar_metar_and_traffic_keys_exist(database):
@@ -1514,7 +1538,7 @@ def test_map_style_radar_metar_and_traffic_keys_exist(database):
     # initial is pyEfis's default: MAP_STYLES[0] "standard", nexrad and
     # flight_category off, traffic on.
     style = database.get_raw_item("MAPSTYLE")
-    assert (style.dtype, style.min, style.max, style.value[0]) == (int, 0, 1, 0)
+    assert (style.dtype, style.min, style.max, style.value[0]) == (int, 0, 2, 0)
     layers = {k: database.get_raw_item(k) for k in ("MAPRADAR", "MAPMETAR", "MAPTRAFFIC")}
     assert {k: i.dtype for k, i in layers.items()} == dict.fromkeys(layers, bool)
     assert {k: i.value[0] for k, i in layers.items()} == {
@@ -1534,6 +1558,7 @@ def test_shipped_position_keys_go_old_two_seconds_after_the_last_write(database,
     # AER-4217: a dead GPS link reads as old on every consumer (pyEfis's map
     # greys the ownship and shows NO POS) two seconds after the last fix, not
     # twenty. One missed epoch of a 1 Hz receiver plus one epoch of jitter.
+    """FIXGW-DB-002 | Shipped position keys go old two seconds after the last write."""
     now = [time.time()]
     monkeypatch.setattr(time, "time", lambda: now[0])
     database.write(key, 10.0)
@@ -1553,6 +1578,7 @@ def test_shipped_position_keys_go_old_two_seconds_after_the_last_write(database,
 # maintenance update() left update()'s `item.old = True` with nothing to
 # change, and no callback ever fired.
 def test_age_out_fires_callback_when_value_read_before_update(database):
+    """FIXGW-DB-003 | Age out fires callback when value read before update."""
     item = database.get_raw_item("PITCH")
     item.tol = 100
     item.value = 1.0
@@ -1570,6 +1596,7 @@ def test_age_out_fires_callback_when_value_read_before_update(database):
 
 
 def test_age_out_fires_callback_when_nothing_reads_first(database):
+    """FIXGW-DB-003 | Age out fires callback when nothing reads first."""
     item = database.get_raw_item("PITCH")
     item.tol = 100
     item.value = 1.0
@@ -1585,6 +1612,7 @@ def test_age_out_fires_callback_when_nothing_reads_first(database):
 
 
 def test_fresh_write_after_age_out_clears_old_and_next_age_out_notifies(database):
+    """FIXGW-DB-004 | Fresh write after age out clears old and next age out notifies."""
     item = database.get_raw_item("PITCH")
     item.tol = 100
     item.value = 1.0
@@ -1610,6 +1638,7 @@ def test_fresh_write_after_age_out_clears_old_and_next_age_out_notifies(database
 # make. Old set by the writer now holds, like bad and fail, until the writer
 # clears it.
 def test_old_set_by_writer_on_a_fresh_item_reaches_callbacks_and_readers(database):
+    """FIXGW-DB-004 | Old set by writer on a fresh item reaches callbacks and readers."""
     item = database.get_raw_item("PITCH")
     item.tol = 2000
     item.value = 1.0
@@ -1626,6 +1655,7 @@ def test_old_set_by_writer_on_a_fresh_item_reaches_callbacks_and_readers(databas
 
 
 def test_old_set_by_writer_holds_across_writes_until_cleared(database):
+    """FIXGW-DB-004 | Old set by writer holds across writes until cleared."""
     item = database.get_raw_item("PITCH")
     item.tol = 2000
     item.value = 1.0
@@ -1674,7 +1704,12 @@ def _plugin(module):
         "    item.annunciate = True\n"
         "def write_as(item, v, sender):\n"
         "    with database.writing_as(sender):\n"
-        "        item.value = v\n",
+        "        item.value = v\n"
+        "def call(fn, *a, **k):\n"
+        "    return fn(*a, **k)\n"
+        "def call_as(sender, fn, *a, **k):\n"
+        "    with database.writing_as(sender):\n"
+        "        return fn(*a, **k)\n",
         g,
     )
     g["database"] = database
@@ -1682,6 +1717,7 @@ def _plugin(module):
 
 
 def test_a_sender_is_its_own_writer_and_the_warning_names_both(database):
+    """FIXGW-DB-011 | A sender is its own writer and the warning names both."""
     item = database.get_raw_item("PITCH")
     canfix = _plugin("canfix")
     with patch.object(database, "log") as log:
@@ -1696,6 +1732,7 @@ def test_a_sender_is_its_own_writer_and_the_warning_names_both(database):
 
 
 def test_a_sender_ends_with_its_block(database):
+    """FIXGW-DB-011 | A sender ends with its block."""
     a, b = database.get_raw_item("PITCH"), database.get_raw_item("ROLL")
     canfix = _plugin("canfix")
     canfix["write_as"](a, 1.0, "0x81")
@@ -1705,6 +1742,7 @@ def test_a_sender_ends_with_its_block(database):
 
 
 def test_compute_inside_a_senders_callback_is_still_compute(database):
+    """FIXGW-DB-011 | Compute inside a senders callback is still compute."""
     inp, out = database.get_raw_item("PITCH"), database.get_raw_item("ROLL")
     compute = {"__name__": "fixgw.plugins.compute", "out": out}
     exec("def cb(key, value, udata):\n    out.value = value[0]\n", compute)
@@ -1715,6 +1753,7 @@ def test_compute_inside_a_senders_callback_is_still_compute(database):
 
 
 def test_second_plugin_writing_a_key_warns_once_naming_both(database):
+    """FIXGW-DB-011 | Second plugin writing a key warns once naming both."""
     item = database.get_raw_item("PITCH")
     canfix, demo = _plugin("canfix"), _plugin("demo")
     with patch.object(database, "log") as log:
@@ -1732,6 +1771,7 @@ def test_second_plugin_writing_a_key_warns_once_naming_both(database):
 
 
 def test_a_third_writer_warns_again(database):
+    """FIXGW-DB-011 | A third writer warns again."""
     item = database.get_raw_item("PITCH")
     with patch.object(database, "log") as log:
         for m in ["canfix", "demo", "netfix", "demo"]:
@@ -1741,6 +1781,7 @@ def test_a_third_writer_warns_again(database):
 
 
 def test_set_and_quality_flag_writes_count_as_writes(database):
+    """FIXGW-DB-011 | Set and quality flag writes count as writes."""
     a, b = database.get_raw_item("PITCH"), database.get_raw_item("ROLL")
     with patch.object(database, "log") as log:
         _plugin("compute")["set_old"](a, 1.0)
@@ -1753,6 +1794,7 @@ def test_set_and_quality_flag_writes_count_as_writes(database):
 
 
 def test_aux_annunciate_and_non_plugin_writes_are_not_attributed(database):
+    """FIXGW-DB-011 | Aux annunciate and non plugin writes are not attributed."""
     item = database.get_raw_item("OILP1")
     _plugin("canfix")["write"](item, 50.0)
     _plugin("netfix")["write_aux"](item, 10.0)
@@ -1764,12 +1806,30 @@ def test_aux_annunciate_and_non_plugin_writes_are_not_attributed(database):
 
 
 def test_submodule_counts_as_its_plugin(database):
+    """FIXGW-DB-011 | Submodule counts as its plugin."""
     item = database.get_raw_item("PITCH")
     _plugin("canfix.mapping")["write"](item, 1.0)
     assert item.writers == ["canfix"]
 
 
+def test_a_shared_writer_module_writes_as_the_plugin_that_drives_it(database):
+    # The stratux TrafficWriter, driven by the demo or tfcnet plugin
+    # (TFCNET2): its own frames are passed over.
+    """FIXGW-DB-011 | A shared writer module writes as the plugin that drives it."""
+    item = database.get_raw_item("PITCH")
+    shared = {"__name__": "fixgw.plugins.stratux.traffic", "SHARED_WRITER": True}
+    exec("def write(item, v):\n    item.value = v\n", shared)
+    for m in ("tfcnet", "demo"):
+        caller = {"__name__": "fixgw.plugins." + m, "shared": shared["write"]}
+        exec("def drive(item, v):\n    shared(item, v)\n", caller)
+        caller["drive"](item, 1.0)
+    assert item.writers == ["tfcnet", "demo"]
+    shared["write"](item, 2.0)  # driven from outside any plugin
+    assert item.writers == ["tfcnet", "demo"]
+
+
 def test_compute_writing_from_inside_another_plugins_callback_is_compute(database):
+    """FIXGW-DB-011 | Compute writing from inside another plugins callback is compute."""
     inp, out = database.get_raw_item("PITCH"), database.get_raw_item("ROLL")
     compute = {"__name__": "fixgw.plugins.compute", "out": out}
     exec("def cb(key, value, udata):\n    out.value = value[0]\n", compute)
@@ -1778,6 +1838,140 @@ def test_compute_writing_from_inside_another_plugins_callback_is_compute(databas
     assert out.value[0] == 3.0
     assert inp.writers == ["canfix"]
     assert out.writers == ["compute"]
+
+
+# WOLD1 (fix-gateway#592, Architecture's ruling (a), 2026-12-25): a value write
+# from a different writer clears the flags another value writer set, then
+# applies its own.  The same writer keeps its flags (AER-4450), a flag from a
+# writer that never wrote the value holds, and unattributed writes neither
+# clear nor own.
+def _flags(item):
+    return item.value[2:]  # (old, bad, fail, secfail)
+
+
+def test_same_writer_bare_write_keeps_its_old_flag(database):
+    # AER-4450: a compute output recomputed fresh from a stale input.
+    """FIXGW-DB-004 | Same writer bare write keeps its old flag."""
+    item = database.get_raw_item("PITCH")
+    item.tol = 0
+    compute = _plugin("compute")
+    compute["call"](item.set, 1.0, old=True, bad=True, fail=True, secfail=True)
+    compute["write"](item, 2.0)
+    assert _flags(item) == (True, True, True, True)
+
+
+def test_another_value_writer_clears_the_previous_writers_flags(database):
+    # MAGV1: the model wrote it old, then a simulator took it with bare writes.
+    """FIXGW-DB-010 | Another value writer clears the previous writers flags."""
+    item = database.get_raw_item("PITCH")
+    item.tol = 0
+    compute, xplane = _plugin("compute"), _plugin("xplane")
+    compute["call"](item.set, 1.0, old=True, bad=True, fail=True, secfail=True)
+    cb = MagicMock()
+    item.callbacks.append(("cb", cb, None))
+    xplane["write"](item, 2.0)
+    assert _flags(item) == (False, False, False, False)
+    assert cb.call_count == 1
+    assert cb.call_args.args[1][0] == 2.0
+    assert cb.call_args.args[1][2:] == (False, False, False, False)
+    compute["write"](item, 3.0)  # and back: compute's write is clean too
+    assert _flags(item) == (False, False, False, False)
+
+
+def test_a_flag_set_through_its_setter_by_a_value_writer_goes_at_the_handover(database):
+    """FIXGW-DB-010 | A flag set through its setter by a value writer goes at the handover."""
+    item = database.get_raw_item("PITCH")
+    item.tol = 0
+    compute, xplane = _plugin("compute"), _plugin("xplane")
+    compute["write"](item, 1.0)
+    for flag in ("old", "bad", "fail", "secfail"):
+        compute["call"](setattr, item, flag, True)
+    xplane["write"](item, 2.0)
+    assert _flags(item) == (False, False, False, False)
+
+
+def test_the_new_writer_applies_its_own_flags_after_the_handover(database):
+    """FIXGW-DB-010 | The new writer applies its own flags after the handover."""
+    item = database.get_raw_item("PITCH")
+    item.tol = 0
+    compute, xplane = _plugin("compute"), _plugin("xplane")
+    compute["call"](item.set, 1.0, old=True, fail=True)
+    xplane["call"](item.set, 2.0, bad=True)
+    assert _flags(item) == (False, True, False, False)
+    compute["call"](item.set, 1.0, old=True, fail=True)
+    xplane["write"](item, (2.0, False, False, True, False))  # a tuple write
+    assert _flags(item) == (False, False, True, False)
+    xplane["write"](item, 3.0)  # its own fail holds over its bare writes
+    assert _flags(item) == (False, False, True, False)
+
+
+def test_a_flag_only_writers_flag_holds_across_the_sources_writes(database):
+    # fixgwc flag and Net-FIX @f inject a failure on a key they never write.
+    """FIXGW-DB-010 | A flag only writers flag holds across the sources writes."""
+    item = database.get_raw_item("PITCH")
+    item.tol = 0
+    canfix, netfix = _plugin("canfix"), _plugin("netfix")
+    canfix["write"](item, 1.0)
+    netfix["call"](setattr, item, "fail", True)
+    netfix["call"](setattr, item, "old", True)
+    for v in (2.0, 3.0):
+        canfix["write"](item, v)
+        canfix["call"](item.set, v, bad=False)
+    assert _flags(item) == (True, False, True, False)
+    netfix["call"](setattr, item, "fail", False)
+    netfix["call"](setattr, item, "old", False)
+    assert _flags(item) == (False, False, False, False)
+
+
+def test_a_flag_only_writer_that_then_writes_the_value_is_a_value_writer(database):
+    """FIXGW-DB-010 | A flag only writer that then writes the value is a value writer."""
+    item = database.get_raw_item("PITCH")
+    item.tol = 0
+    canfix, netfix = _plugin("canfix"), _plugin("netfix")
+    netfix["call"](setattr, item, "fail", True)
+    netfix["write"](item, 1.0)
+    canfix["write"](item, 2.0)
+    assert _flags(item) == (False, False, False, False)
+
+
+def test_a_handoff_between_senders_of_one_plugin_clears_the_flags(database):
+    """FIXGW-DB-010 | A handoff between senders of one plugin clears the flags."""
+    item = database.get_raw_item("PITCH")
+    item.tol = 0
+    canfix = _plugin("canfix")
+    canfix["call_as"]("0x81", item.set, 1.0, old=True, bad=True)
+    canfix["write_as"](item, 2.0, "0x81")
+    assert _flags(item) == (True, True, False, False)  # its own, kept
+    canfix["write_as"](item, 3.0, "0x82")
+    assert _flags(item) == (False, False, False, False)
+    assert item.writers == ["canfix:0x81", "canfix:0x82"]
+
+
+def test_unattributed_writes_neither_clear_nor_own_a_flag(database):
+    """FIXGW-DB-010 | Unattributed writes neither clear nor own a flag."""
+    item = database.get_raw_item("PITCH")
+    item.tol = 0
+    compute, xplane = _plugin("compute"), _plugin("xplane")
+    compute["call"](item.set, 1.0, old=True)
+    item.value = 2.0  # database init, the server's ini files, a test
+    _plugin("state_persist")["write"](item, 3.0)  # a restored setting
+    assert _flags(item)[0] is True
+    item.fail = True  # unowned: nobody's handover clears it
+    xplane["write"](item, 4.0)
+    assert _flags(item) == (False, False, True, False)
+
+
+def test_a_handover_leaves_a_non_finite_bad_alone(database):
+    # The database's own bad (NANKEY1) is not a writer's flag; it ends only
+    # with a finite write.
+    """FIXGW-DB-010 | A handover leaves a non finite bad alone."""
+    item = database.get_raw_item("PITCH")
+    item.tol = 0
+    _plugin("compute")["write"](item, float("nan"))
+    _plugin("xplane")["call"](item.set, float("nan"))
+    assert item.bad is True
+    _plugin("xplane")["write"](item, 1.0)
+    assert item.bad is False
 
 
 def test_no_shipped_key_text_breaks_the_netfix_report():

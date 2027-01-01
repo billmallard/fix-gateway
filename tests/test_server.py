@@ -191,15 +191,6 @@ def test_sig_int_handler_queues_quit():
     put.assert_called_once_with("QUIT")
 
 
-def test_merge_dict_recursively_overrides_nested_values():
-    dest = {"top": {"left": 1, "keep": True}, "plain": "old"}
-    override = {"top": {"left": 2, "right": 3}, "plain": "new"}
-
-    server.merge_dict(dest, override)
-
-    assert dest == {"top": {"left": 2, "keep": True, "right": 3}, "plain": "new"}
-
-
 def test_create_config_dir_copies_missing_updated_and_dist_files(tmp_path):
     source_root = tmp_path / "source"
     source_root.mkdir()
@@ -1283,7 +1274,7 @@ def test_update_delivers_map_keys_past_an_edited_custom_yaml(tmp_path):
         assert key in database.listkeys(), key
     item = database.get_raw_item("MAPNDMODE")
     assert item.dtype is int
-    assert (item.min, item.max, item.units) == (0, 3, "index")
+    assert (item.min, item.max, item.units) == (0, 2, "index")
     assert item.tol == 0                       # a pilot setting, written on change
     assert database.read("MAPNDMODE")[0] == 0  # off
     assert database.read("MAPAIRSPACE")[0] is True

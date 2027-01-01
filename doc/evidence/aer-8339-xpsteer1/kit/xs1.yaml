@@ -1,0 +1,27 @@
+name: xpsteer1
+description: >
+  AER-8339 (XPSTEER1, fix-gateway#572): KSBA RZS GVO V27 AVOLS KSMX, SR22
+  G1000, from 4 nm before DEANO. A private gateway on the Beelink runs the
+  XPSTEER1 branch with GPSSRC 0, so X-Plane's GPS is overridden with our
+  engine's course and deviation and the autopilot in NAV flies our needle:
+  through HENER's 61 deg fly-by turn, then a waypoint inserted after VTU in
+  flight, then a gateway kill mid-leg toward EXERT. Nothing on the bench
+  gateway changes.
+
+departure: KSBA
+destination: KSMX
+
+cifp:
+  cycle: "2611"
+  file: cifp/FAACIFP18-2611-V27-GVO-AVOLS
+
+aircraft: {tas_kt: 110}
+
+start: {fix: DEANO, before_nm: 4.0, alt_ft: 7000, heading: on_course}
+
+route:
+  - waypoint: RZS
+  - waypoint: GVO
+  - airway: {id: V27, exit: AVOLS}
+
+end: {after_fix: DOYLE, max_s: 2100}

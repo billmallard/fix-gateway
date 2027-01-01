@@ -1,0 +1,65 @@
+4fbb5f029c8cb1ca6ad99fbd148f75dcf5acf069
+2026-12-29T16:49:40Z submit: {
+ "id": "beb04b49cdb2",
+ "position": 3,
+ "blocked_now": null
+}
+2026-12-29T16:49:41Z session beb04b49cdb2
+4276c912c119
+db3edcd05f67
+beb04b49cdb2
+2026-12-29T17:17:51Z holding
+lock holder started
+2026-12-29T17:17:53Z bench lock held
+gateway pid 3683244, tree 4fbb5f029c8cb1ca6ad99fbd148f75dcf5acf069
+started
+{"apcaps": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "leg": 5, "sim": {"alt": 3988.694091796875, "ias": 97.35072326660156, "pitch": -7.259036064147949}}
+2026-12-29T17:18:06Z release: {
+ "id": "beb04b49cdb2",
+ "phase": "holding",
+ "released": true
+}
+2026-12-29T17:18:07Z GO written
+2026-12-29T17:18:08Z state=flying phase=flying | 2026-12-29T17:18:07Z record {'t': 1798564687.486, 'step': 'plan', 'leg': 5, 'state': {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APVERTARM': '', 'APALTCAP': 'False', 'APMSG': '', 'ILENG': 'False', 
+2026-12-29T17:18:24Z state=flying phase=flying | 2026-12-29T17:18:17Z press NAV
+2026-12-29T17:18:40Z state=flying phase=flying | 2026-12-29T17:18:17Z press NAV
+2026-12-29T17:18:57Z state=flying phase=flying | 2026-12-29T17:18:17Z press NAV
+2026-12-29T17:19:13Z state=flying phase=flying | 2026-12-29T17:18:17Z press NAV
+2026-12-29T17:19:30Z state=flying phase=flying | 2026-12-29T17:18:17Z press NAV
+2026-12-29T17:19:48Z state=flying phase=flying | 2026-12-29T17:18:17Z press NAV
+2026-12-29T17:20:04Z state=flying phase=flying | 2026-12-29T17:20:03Z ALT captured at 4939.4833984375 leg 6
+2026-12-29T17:20:20Z state=flying phase=flying | 2026-12-29T17:20:03Z ALT captured at 4939.4833984375 leg 6
+2026-12-29T17:20:36Z state=flying phase=flying | 2026-12-29T17:20:27Z turned left {'t': 130.0, 'after_seq_s': 27.6, 'track': '36.71112823486328'}
+2026-12-29T17:20:53Z state=flying phase=flying | 2026-12-29T17:20:45Z record {'t': 1798564845.363, 'step': 'end', 'result': 'FAIL', 'air': {'pitch': 0.37, 'roll': -16.23, 'hdg_mag': 358.81, 'ias': 131.08, 'alt': 4939.76, 'trim': 0.07, 'servos': 0.0,
+2026-12-29T17:20:53Z flight done: ending the session
+2026-12-29T17:20:53Z cancel: {
+ "id": "beb04b49cdb2",
+ "state": "flying"
+}
+2026-12-29T17:20:53Z final: {
+ "id": "beb04b49cdb2",
+ "requester": "AVIONICS",
+ "issue": "AER-9380",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\f0ed0271-caleg1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 2280.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49032",
+  "hold_s": 1500.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-29T16:49:39+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261229T171635Z-caleg1",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-29T17:16:35+00:00"
+}
+gateway stopped
+flythrough: d67ac64f8b51
+2026-12-29T17:21:03Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-9380/fgw/doc/evidence/caleg1/c3

@@ -206,6 +206,7 @@ def test_list_command_splits_responses_when_buffer_is_small():
 
 
 def test_unknown_command_returns_protocol_error():
+    """FIXGW-NET-004 | Unknown command returns protocol error."""
     connection = make_connection()
 
     connection.handle_request("@zALT")
@@ -214,6 +215,7 @@ def test_unknown_command_returns_protocol_error():
 
 
 def test_empty_frame_is_ignored_and_bare_at_is_unknown_command():
+    """FIXGW-NET-004 | Empty frame is ignored and bare at is unknown command."""
     connection = make_connection()
 
     connection.handle_request("")
@@ -223,6 +225,7 @@ def test_empty_frame_is_ignored_and_bare_at_is_unknown_command():
 
 
 def test_value_update_sets_false_flags_and_logs_bad_frames():
+    """FIXGW-NET-003 | Value update sets false flags and logs bad frames."""
     parent = FakeParent()
     parent.item.annunciate = True
     parent.item.bad = True
@@ -241,6 +244,7 @@ def test_value_update_sets_false_flags_and_logs_bad_frames():
 
 
 def test_value_update_flag_other_than_0_or_1_keeps_that_flag():
+    """FIXGW-NET-003 | Value update flag other than 0 or 1 keeps that flag."""
     parent = FakeParent()
     parent.item.bad = True
     connection = make_connection(parent)
@@ -251,6 +255,7 @@ def test_value_update_flag_other_than_0_or_1_keeps_that_flag():
 
 
 def test_value_update_sends_nothing_back_to_an_unsubscribed_writer():
+    """FIXGW-NET-005 | Value update sends nothing back to an unsubscribed writer."""
     parent = FakeParent()      # db_read reports ALT with every flag clear
     connection = make_connection(parent)
 
@@ -260,6 +265,7 @@ def test_value_update_sends_nothing_back_to_an_unsubscribed_writer():
 
 
 def test_subscription_handler_suppresses_only_the_key_being_written():
+    """FIXGW-NET-005 | Subscription handler suppresses only the key being written."""
     connection = make_connection()
     connection.output_inhibit = "ALT"
 
@@ -288,6 +294,7 @@ class AnsweringParent(FakeParent):
 
 @pytest.mark.parametrize("frame", ["FPLCMD;7 ACT 9;0000", "@wFPLCMD;7 ACT 9"])
 def test_a_synchronous_answer_reaches_the_writer_and_the_echo_does_not(frame):
+    """FIXGW-NET-005 | A synchronous answer reaches the writer and the echo does not."""
     parent = AnsweringParent()
     connection = make_connection(parent)
     parent.connection = connection
@@ -301,6 +308,7 @@ def test_a_synchronous_answer_reaches_the_writer_and_the_echo_does_not(frame):
 
 
 def test_a_write_with_no_callback_leaves_no_inhibit_behind():
+    """FIXGW-NET-005 | A write with no callback leaves no inhibit behind."""
     connection = make_connection()
 
     connection.handle_request("ALT;321;0000")      # FakeParent fires no callback
@@ -534,7 +542,7 @@ def test_plugin_lifecycle_for_client_server_both_and_invalid_types(monkeypatch):
 
 
 def test_full_send_queue_drops_client_and_never_blocks_the_writer():
-    """A client that stops reading fills its send queue. The writer thread
+    """FIXGW-NET-006 | A client that stops reading fills its send queue. The writer thread
     that publishes to it must not wait on the queue, the queue must stay at
     its bound, and the client is dropped once, with a warning (BRF35)."""
     parent = FakeParent()
@@ -565,7 +573,7 @@ def test_full_send_queue_drops_client_and_never_blocks_the_writer():
 
 
 def test_send_thread_exits_when_the_exit_sentinel_does_not_fit():
-    """The receive thread's exit signal must not block on a full queue
+    """FIXGW-NET-006 | The receive thread's exit signal must not block on a full queue
     either; the send thread stops after the next message instead."""
     parent = FakeParent()
     parent.config["send_queue_size"] = 2
@@ -583,7 +591,7 @@ def test_send_thread_exits_when_the_exit_sentinel_does_not_fit():
 
 
 def test_send_thread_exits_when_the_socket_send_fails():
-    """A send thread blocked in sendall() when its client is dropped gets an
+    """FIXGW-NET-006 | A send thread blocked in sendall() when its client is dropped gets an
     error from the shut-down socket, and exits instead of dying with it."""
     connection = make_connection()
 

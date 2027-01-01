@@ -1,0 +1,4 @@
+Dec 24 19:25:53 beelinkpyefis fixgw[2358501]: Replacing file: /home/pyefis/makerplane/fixgw/config/database/traffic_slots.yaml
+Dec 24 19:25:56 beelinkpyefis fixgw[2358923]: WARNING:20261224-19:25:56:fixgw.tfcnet - no valid ownship position (LAT/LONG); not polling until there is one
+Dec 24 19:25:57 beelinkpyefis fixgw[2358923]: WARNING:20261224-19:25:57:fixgw.stratux - no GDL90 Heartbeat for 3 s; traffic source failed
+Dec 24 19:27:06 beelinkpyefis fixgw[2358923]: WARNING:20261224-19:27:06:fixgw.stratux - no GDL90 Heartbeat for 3 s; traffic source failed

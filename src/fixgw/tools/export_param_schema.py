@@ -84,16 +84,19 @@ _AUX_META = {
     # Seconds, not the key's RPM: ``units`` overrides the key's units.
     "TACHe": {
         "warmup": {
-            "label": "Low CHT/EGT alarms: warm-up after engine start",
+            # retired: the gateway no longer reads it; a consumer skips any
+            # aux so flagged rather than offer a setting that does nothing.
+            "retired": True,
+            "label": "Retired: low CHT/EGT warm-up (no longer used)",
             "units": "s",
             "min": 0,
             "max": 600,
             "default": 30,
             "help": (
-                "The low cylinder head and exhaust gas temperature alarms "
-                "wait this long after the engine starts (rpm reaching 500 "
-                "on the ground), so a cold engine does not set them off. "
-                "High alarms do not wait. 0 turns the wait off."
+                "No longer read by the gateway. After engine start, each "
+                "low cylinder head and exhaust gas temperature alarm now "
+                "waits until that cylinder is warm or the aircraft reaches "
+                "its on-ground IAS limit, however long that takes."
             ),
         },
     },

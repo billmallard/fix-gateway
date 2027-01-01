@@ -1,0 +1,14 @@
+# AER-8407 (XPDR1), external-controller kind: the same V27 slice with
+# X-Plane's autopilot left off, because three sessions on 2026-12-19 ended
+# "autopilot did not couple" before any case. The transponder cases need no
+# autopilot. The requester releases the hold; the aircraft then flies
+# unattended from its trimmed air start for at most 420 s. X-Plane tier
+# only: submitted inline with a controller block.
+name: xpdr1-v27-transponder-ext
+departure: KSBA
+destination: KSMX
+start: {fix: HENER, before_nm: 3.0, alt_ft: 7000}
+route:
+  - waypoint: GVO
+  - airway: {id: V27, exit: AVOLS}
+end: {after_fix: DOYLE, max_s: 420}

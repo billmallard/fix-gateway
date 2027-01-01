@@ -45,7 +45,7 @@ def test_cdiv_keys_are_declared_and_cdiv_has_one_writer(database):
 
 
 def test_existing_selects_are_unchanged():
-    by_output = {f["output"]: f["inputs"] for f in _functions()}
+    by_output = {f["output"]: f["inputs"] for f in _functions() if isinstance(f["output"], str)}
     assert by_output["GSV"] == ["NAVSRC", "NAV1GSV", "NAV2GSV", "GPSGSV"]
     assert by_output["TOFROM"] == ["NAVSRC", "NAV1TF", "NAV2TF", "GPSTF"]
     assert by_output["COURSE"] == ["NAVSRC", "NAV1CRS", "NAV2CRS", "GPSCRS"]

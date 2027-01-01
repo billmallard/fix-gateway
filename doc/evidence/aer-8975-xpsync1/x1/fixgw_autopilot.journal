@@ -1,0 +1,4 @@
+Dec 26 05:14:45 beelinkpyefis fixgw[2655517]: WARNING:20261226-05:14:45:database - FIX key VSSEL has a second writer: guidance now writes it, xplane, netfix already did
+Dec 26 05:14:56 beelinkpyefis fixgw[2655517]: WARNING:20261226-05:14:56:fixgw.guidance - guidance: Speed protection off: airspeed miscompare
+Dec 26 05:28:40 beelinkpyefis fixgw[2655517]: WARNING:20261226-05:28:40:fixgw.guidance - guidance: autopilot disconnected: Inner loop lost
+Dec 26 05:28:41 beelinkpyefis fixgw[2655517]: WARNING:20261226-05:28:41:fixgw.guidance - guidance: Speed protection off: no airspeed

@@ -1,0 +1,40 @@
+# The transponder page of a Tessera touch panel (XPDR2,
+# doc/transponder_control_spec.md sections 5 and 11, doc/plugins/tessera.md
+# "The XPDR page"): the transponder of doc/transponder_keys.md (XPDR1) on the
+# hand-held head.  The buttons are fixed by us; the configurator does not edit
+# them (TESS8).  It is the rail's first page, the keys button at its top, in
+# the slot the TESS1 spike page held (Bill, 2026-12-20, AER-8519).
+#
+# Every value and lamp is the transponder's report; a press only writes an
+# XPDRCMD verb.  Four digits make one "<seq> CODE dddd", never a digit at a
+# time (AIM 4-1-20.e.1): the code key shows the digits in the edit colour,
+# then the code sent until the transponder reports it or 2 s pass.  CLR takes
+# the last digit off, a long press all of them; 10 s without an edit, or a
+# rail tap, drops them.  XPDRSPECIAL is annunciated on the code: 7500, 7600
+# and 7700 red with HIJACK, RADIO or EMERG, 7777 amber with RESERVED.
+#
+# No focus: nothing here takes the knob, so a rail tap leaves it where it was.
+name: XPDR
+entry: {command: XPDRCMD, verb: CODE, report: XPDRCODE, drop_on: [VFR]}
+keys:
+  - {id: 1, label: CODE, show: XPDRCODE, format: "{:04.0f}", entry: true, annunciate: {from: XPDRSPECIAL, warning: {1: HIJACK, 2: RADIO, 3: EMERG}, caution: {4: RESERVED}}}
+  - {id: 2, text: IDENT, press: {command: XPDRCMD, verb: IDENT, from: XPDRIDENT}}
+  - {id: 3, label: VFR CODE, text: VFR, press: {command: XPDRCMD, verb: VFR}}
+  - {id: 4, label: BKSP/HOLD ALL, text: CLR, press: {entry: back}}
+  - {id: 5, text: STBY, words: [ACTIVE, MODE], press: {command: XPDRCMD, verb: MODE STBY, from: XPDRMODE, value: 1}}
+  - {id: 6, text: "ON", words: [ACTIVE, MODE], press: {command: XPDRCMD, verb: MODE ON, from: XPDRMODE, value: 2}}
+  - {id: 7, text: ALT, words: [ACTIVE, MODE], press: {command: XPDRCMD, verb: MODE ALT, from: XPDRMODE, value: 3}}
+  - {id: 8, text: "OFF", words: [ACTIVE, MODE], press: {command: XPDRCMD, verb: MODE OFF, from: XPDRMODE, value: 0}}
+  - {id: 9, label: DIGIT, text: "0", press: {digit: 0}}
+  - {id: 10, label: DIGIT, text: "1", press: {digit: 1}}
+  - {id: 11, label: DIGIT, text: "2", press: {digit: 2}}
+  - {id: 12, label: DIGIT, text: "3", press: {digit: 3}}
+  - {id: 13, label: DIGIT, text: "4", press: {digit: 4}}
+  - {id: 14, label: DIGIT, text: "5", press: {digit: 5}}
+  - {id: 15, label: DIGIT, text: "6", press: {digit: 6}}
+  - {id: 16, label: DIGIT, text: "7", press: {digit: 7}}
+  # The mode the transponder reports, GND and TEST included; the ring is
+  # lit while it replies (XPDRREPLY).
+  - {id: 17, label: MODE / REPLY, show: XPDRMODE,
+     enum: {0: "OFF", 1: STBY, 2: "ON", 3: ALT, 4: GND, 5: TEST}, ring: XPDRREPLY}
+  - {id: 18, label: MENU, icon: settings, press: {pulse: SYSMENU}}

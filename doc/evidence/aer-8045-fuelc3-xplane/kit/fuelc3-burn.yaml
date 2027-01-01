@@ -1,0 +1,11 @@
+# AER-8045 FUELC3 sim-bench evidence: a 20-minute leg so the fuel plugin's
+# FUELUSED can be set against X-Plane's own fuel burned. The route is the
+# sim_bench.md example slice (V27 from HENER), ended on max_s.
+name: fuelc3-burn
+destination: KSMX
+departure: KSBA
+start: {fix: HENER, before_nm: 3, alt_ft: 7000}
+route:
+  - waypoint: GVO
+  - airway: {id: V27, exit: AVOLS}
+end: {after_fix: DOYLE, max_s: 1200}

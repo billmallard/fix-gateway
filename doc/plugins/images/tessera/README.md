@@ -186,8 +186,8 @@ Image.open('out/fpl_launchers.ppm').save('fpl_launchers.png')"
 ## The map page (TESS9, AER-7530)
 
 `map_layers.png` is the shipped `config/tessera/map.yaml` side by side (8 px
-white gutter): left, every layer at its default; right, nav style with radar,
-METAR, waypoints and airways on, and roads, rivers, traffic and airspace off. `rail_map.png` is
+white gutter): left, every layer at its default, track up, ND off; right, nav style with radar,
+METAR, waypoints and airways on, roads, rivers, traffic and airspace off, north up (MAPORIENT1) and the ND on the arc (TESSND1), grey under north up (NDNUP1). `rail_map.png` is
 the left one alone, with the rail the shipped connection sends. Both were
 drawn by the renderer built as above from 5ab2486e with the rail patch, on the
 Beelink bench with gcc in place of zig (the output is pixel-identical).
@@ -275,13 +275,20 @@ above from 5ab2486e. The 2026-12-06 redraw (one MODE key, SEAT first) used the
 same source built with the Beelink's gcc, `cmake` and `ninja` from pip, in
 place of zig. That build draws the old page's `audio_pilot` layout
 pixel-identical to the old sheet's top-left tile (PIL `ImageChops.difference`,
-no bounding box). The states are the audio plugin's keys at first boot
+no bounding box). The 2026-12-13 redraw (AUD0d, AER-8024: no RADIOS key, the
+current seven-page rail with COM and NAV) used that same Beelink build,
+`~/bench-scratch/aer-7458/render`, and so did the 2026-12-15 redraw (AUD0e,
+AER-8182: the AUX key and the AUX LEVEL row), which added `audio_aux.png`. The states are the audio plugin's keys at first boot
 (`doc/audio_panel_keys.md` 6.1), changed as `audio_layouts.py` names them:
 
 - `audio_listen.png`: top left `audio_pilot`, the pilot's seat (path SIM); top
   right `audio_copilot_iso`, the copilot's seat after `MODE ISO`; bottom left
-  `audio_passenger`, seat 3 off the radios and the intercom, hearing the alerts;
-  bottom right `audio_levels`, the levels view at seat 1.
+  `audio_passenger`, seat 3 after `MODE CREW` (every receiver off) and off the
+  intercom, hearing the alerts and the AUX input;
+  bottom right `audio_levels`, the levels view at seat 1 (AUX level -20 dB).
+- `audio_aux.png`: the pilot's seat hearing the AUX input at -20 dB, the
+  listen view (AUX lit, MENU on key 18) left and the levels view (the AUX
+  LEVEL row, no MENU) right.
 - `audio_path.png`: `AUDPATH` 2 ANALOG, 4 UNKNOWN, 5 PENDING (with NAV1 on), and
   `AUDPATH` old (the audio plugin stopped), which greys every lamp.
 
@@ -292,7 +299,8 @@ PYTHONPATH=src python3 doc/plugins/images/tessera/audio_layouts.py $D/aud2
 cd $D
 printf 'rail\t%s/aud2/rail_audio.json\n' $D > out/aud2.txt
 for n in audio_pilot audio_copilot_iso audio_passenger audio_levels \
-         audio_analog audio_unknown audio_pending audio_nodata; do
+         audio_analog audio_unknown audio_pending audio_nodata \
+         audio_aux_listen audio_aux_levels; do
   printf 'screen\t%s/out/%s.ppm\t%s/aud2/%s.json\tFIXGW\tAUDIO\t0\n' $D $n $D $n >> out/aud2.txt
 done
 ./build/render_screens out/aud2.txt
@@ -306,7 +314,10 @@ def sheet(names, out):
         g.paste(im, ((i % 2) * (w + 8), (i // 2) * (h + 8)))
     g.save(out)
 sheet(['audio_pilot', 'audio_copilot_iso', 'audio_passenger', 'audio_levels'], 'aud2/audio_listen.png')
-sheet(['audio_analog', 'audio_unknown', 'audio_pending', 'audio_nodata'], 'aud2/audio_path.png')"
+sheet(['audio_analog', 'audio_unknown', 'audio_pending', 'audio_nodata'], 'aud2/audio_path.png')
+a, b = (Image.open('out/%s.ppm' % n) for n in ('audio_aux_listen', 'audio_aux_levels'))
+g = Image.new('RGB', (a.width * 2 + 8, a.height), (255, 255, 255))
+g.paste(a, (0, 0)); g.paste(b, (a.width + 8, 0)); g.save('aud2/audio_aux.png')"
 
 ## The COM page (TESS6f, AER-7528)
 
@@ -342,8 +353,10 @@ Image.open('out/com_page.ppm').save('com_page.png')"
 `nav_page.png` is the shipped `config/tessera/nav.yaml` with the seven-page
 rail and the NAV button lit, two 1024x600 renders side by side (8 px white
 gutter): left, both radios receiving a station (sample values); right, NAV2
-on a channel with no station, `NAV2ID` empty and bad, so IDENT is blank. Drawn
-by the same renderer and rail patch, built with gcc on the Beelink.
+on a channel with no station, `NAV2ID` empty and bad, so IDENT is blank. NAV1
+CRS reads 077 and NAV2 CRS 360, north as pyEfis reads it (TESSCRS1, AER-9149).
+Drawn by the same renderer and rail patch, built with gcc on the Beelink; the
+same build redraws `dev`'s page pixel-identical to the image before TESSCRS1.
 
 ```sh
 # After steps 1 to 5 and the rail patch above, from a fix-gateway checkout:
@@ -354,7 +367,7 @@ page = Page.load('src/fixgw/config/tessera/nav.yaml')
 def layout(v, bad=()):
     read = lambda k: (v[k], False, False, k in bad, False, False)
     return protocol.layout_payload(page.buttons(read))
-v = dict(NAV1FREQ=113.8, NAV1STDFREQ=114.9, NAV1ID='GVO', NAV2FREQ=110.3, NAV2STDFREQ=108.0, NAV2ID='IGVO')
+v = dict(NAV1FREQ=113.8, NAV1STDFREQ=114.9, NAV1ID='GVO', NAV2FREQ=110.3, NAV2STDFREQ=108.0, NAV2ID='IGVO', NAV1CRS=77.0, NAV2CRS=0.0)
 open('$D/nav_page.json', 'w').write(layout(v))
 v.update(NAV2FREQ=108.05, NAV2ID='')
 open('$D/nav_no_station.json', 'w').write(layout(v, bad=('NAV2ID',)))
@@ -370,4 +383,35 @@ from PIL import Image
 a = Image.open('out/nav_page.ppm'); b = Image.open('out/nav_no_station.ppm')
 g = Image.new('RGB', (a.width * 2 + 8, a.height), 'white')
 g.paste(a, (0, 0)); g.paste(b, (a.width + 8, 0)); g.save('nav_page.png')"
+```
+
+## The XPDR page (XPDR2, AER-8475)
+
+`xpdr_states.png` and `xpdr_annunciation.png` are the shipped
+`config/tessera/xpdr.yaml`, the rail's first page, with the seven-page rail
+(`rail_xpdr.json`) and the keys button lit. Each is four 1024x600 renders,
+2 by 2 (8 px white gutter), drawn by the same renderer and rail patch, built
+with gcc on the Beelink.
+
+- `xpdr_states.png`: 1200 in ALT, replying; two digits entered (`45--`,
+  ENTER CODE); the code sent (4521, CODE SENT) before the transponder reports
+  it; 7700 (EMERG, red) with IDENT active.
+- `xpdr_annunciation.png`: 7777 (RESERVED, amber) in STBY, not replying; GND,
+  which lights no mode key; every transponder key failed (red dashes, NO DATA);
+  every transponder key old (amber, NO DATA).
+
+```sh
+# After steps 1 to 5 and the rail patch above, from a fix-gateway checkout:
+PYTHONPATH=src python3 doc/plugins/images/tessera/xpdr_layouts.py $D/xpdr
+cd $D/xpdr && mkdir -p out && $D/build/render_screens xpdr.txt
+python3 -c "
+from PIL import Image
+names = ['xpdr_rest', 'xpdr_entering', 'xpdr_sent', 'xpdr_emerg',
+         'xpdr_reserved', 'xpdr_gnd', 'xpdr_failed', 'xpdr_stale']
+w, h = Image.open('out/xpdr_rest.ppm').size
+for sheet, group in (('xpdr_states.png', names[:4]), ('xpdr_annunciation.png', names[4:])):
+    g = Image.new('RGB', (w * 2 + 8, h * 2 + 8), 'white')
+    for i, n in enumerate(group):
+        g.paste(Image.open('out/%s.ppm' % n), ((i % 2) * (w + 8), (i // 2) * (h + 8)))
+    g.save(sheet)"
 ```

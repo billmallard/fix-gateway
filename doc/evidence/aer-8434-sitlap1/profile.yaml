@@ -1,0 +1,21 @@
+name: sitlap1-guidance-sr22
+description: >
+  AER-8434 (SITLAP1). The guidance computer flies the SR22 with ArduPlane 4.7.2
+  SITL as its inner loop, commanded only through APCMD and the HEADBUG, ALTSEL
+  and VSSEL settings, as the Tessera and pyEfis autopilot controls command it.
+  An external-controller session, X-Plane's autopilot off, data output to the
+  Beelink's 49005 (the AFC8b kit). Pitch-only: the pilot's throttle is fixed.
+  Air start 6 nm before RZS at 8,000 ft (terrain under the area is below
+  4,700 ft); the route only places the air start.
+departure: KSBA
+destination: KSMX
+cifp:
+  cycle: "2611"
+  file: cifp/FAACIFP18-2611-V27-GVO-AVOLS
+aircraft: {tas_kt: 110}
+start: {fix: RZS, before_nm: 6.0, alt_ft: 8000, heading: on_course}
+route:
+  - waypoint: RZS
+  - waypoint: GVO
+  - airway: {id: V27, exit: AVOLS}
+end: {max_s: 1500}

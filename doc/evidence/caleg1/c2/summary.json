@@ -1,0 +1,36 @@
+{
+ "ca_alt": 4940.0,
+ "nav_coupled_s": null,
+ "ca_ended": {
+  "s": 125.0,
+  "alt_bus": 4921.9,
+  "alt_bus_before": 4920.2,
+  "short_ft": 18.1,
+  "vs_fpm": 456,
+  "apvert": "VS",
+  "aplat": "ROL",
+  "msg": "SEQ ALT -> SANFI",
+  "track": 100.9
+ },
+ "coded_alt_reached_after_end_s": 3.3,
+ "turn": {
+  "left_60_deg_after_s": null,
+  "bank_min_deg": -0.7,
+  "track_60s": 100.8,
+  "bearing_to_sanfi_60s": 346.4,
+  "track_minus_bearing_60s": 114.4,
+  "fplturn": [
+   "L"
+  ],
+  "aplat": [
+   "ROL"
+  ]
+ },
+ "apmsgs": [
+  "NAV refused: no GPS guidance"
+ ],
+ "disconnects": [
+  "PILOT"
+ ],
+ "result": "FAIL"
+}

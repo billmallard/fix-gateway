@@ -87,7 +87,7 @@ def test_block_comes_back_with_every_field(plugin, mosaic):
     before = time.time()
     r = _reply(plugin.sock, "37,-122,38,-121")
     assert set(r) == {"box", "now", "source", "fisb", "internet", "sequence",
-                      "max_blocks", "total", "truncated", "blocks"}
+                      "max_blocks", "total", "held", "truncated", "blocks"}
     assert r["source"] == "fisb" and r["internet"] is None
     assert r["box"] == [37.0, -122.0, 38.0, -121.0]
     assert before - 1 <= _iso_t(r["now"]) <= time.time() + 1
@@ -106,6 +106,21 @@ def test_block_comes_back_with_every_field(plugin, mosaic):
     assert b["state"] == "current"
     assert b["bins"] == "".join(str(v) for v in BINS)
     assert len(b["bins"]) == 128
+
+
+def test_held_counts_every_current_block_in_the_box_or_not(plugin, mosaic):
+    """WXD4b: held tells a display "no radar yet" from "no radar here"."""
+    now = time.time()
+    r = _reply(plugin.sock, "37,-122,38,-121")
+    assert (r["total"], r["held"]) == (0, 0)  # nothing received yet
+    _put(mosaic, 37.5, -121.5, now - 60)
+    _put(mosaic, 40.5, -121.5, now - 60)  # outside the box
+    _put(mosaic, 37.5, -100.5, now - 60, product=64, scale=1, bins=None)
+    _put(mosaic, 30.5, -90.5, now - nexrad.NEXRAD_OLD_S - 60)  # old, unpurged
+    r = _reply(plugin.sock, "37,-122,38,-121")
+    assert (r["total"], r["held"]) == (1, 3)
+    r = _reply(plugin.sock, "10,-10,11,-9")
+    assert (r["total"], r["held"], r["blocks"]) == (0, 3, [])
 
 
 def test_empty_block_has_null_bins(plugin, mosaic):

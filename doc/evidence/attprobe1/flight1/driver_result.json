@@ -1,0 +1,20 @@
+{
+  "profile": "attprobe1",
+  "aircraft": "sr22",
+  "requester": "cli",
+  "issue": null,
+  "controller": {
+    "kind": "external",
+    "data_out": "127.0.0.1:49005",
+    "hold_s": 120.0,
+    "data_out_slot": 42,
+    "data_rate_hz": 50
+  },
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [],
+  "outcome": "cancelled",
+  "reason": "cancelled by the requester",
+  "duration_s": 674.2
+}

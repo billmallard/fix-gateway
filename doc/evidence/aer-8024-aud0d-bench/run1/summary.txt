@@ -1,0 +1,75 @@
+Cases (seconds after aud0d.py started; X-Plane and AUDACK latencies from the request)
+  PASS  + 46.69  X-Plane answering, first block acked, AUDPATH 3 (SIM)  {}
+  PASS  + 47.87  A MODE ALL from first boot: COM2 joins the default set  {"request": "MODE ALL", "xplane_s": 0.181, "ack_s": 0.181, "audseq": "2", "audack": "2", "audpath": "3"}
+  PASS  + 48.10  B MODE ISO: the copilot's receivers off  {"request": "MODE ISO", "xplane_s": 0.222, "ack_s": 0.222, "audseq": "3", "audack": "3", "audpath": "3"}
+  PASS  + 48.20  C copilot hears COM1 again, one receiver press  {"request": "LISTEN 2 COM1 ON", "xplane_s": 0.101, "ack_s": 0.101, "audseq": "4", "audack": "4", "audpath": "3"}
+  PASS  + 48.30  D MODE CREW: the crew's default set  {"request": "MODE CREW", "xplane_s": 0.101, "ack_s": 0.101, "audseq": "5", "audack": "5", "audpath": "3"}
+  PASS  + 48.42  E copilot stops COM1  {"request": "LISTEN 2 COM1 OFF", "xplane_s": 0.121, "ack_s": 0.121, "audseq": "6", "audack": "6", "audpath": "3"}
+  PASS  + 48.52  F copilot hears COM1  {"request": "LISTEN 2 COM1 ON", "xplane_s": 0.101, "ack_s": 0.101, "audseq": "7", "audack": "7", "audpath": "3"}
+  PASS  + 48.62  G1 MODE ALL: the cabin's default set  {"request": "MODE ALL", "xplane_s": 0.101, "ack_s": 0.101, "audseq": "8", "audack": "8", "audpath": "3"}
+  PASS  + 48.84  G2 passenger adds NAV1 and drops COM1  {"request": "LISTEN 3 NAV1 ON", "xplane_s": 0.0, "ack_s": 0.222, "audseq": "9", "audack": "9", "audpath": "3"}
+  PASS  + 48.95  G3 passenger drops COM1  {"request": "LISTEN 3 COM1 OFF", "xplane_s": 0.0, "ack_s": 0.101, "audseq": "10", "audack": "10", "audpath": "3"}
+  PASS  + 49.05  G4 MODE CREW: every cabin receiver off  {"request": "MODE CREW", "xplane_s": 0.101, "ack_s": 0.101, "audseq": "11", "audack": "11", "audpath": "3"}
+  PASS  + 49.17  G5 MODE ALL: the default set back, the picks gone  {"request": "MODE ALL", "xplane_s": 0.121, "ack_s": 0.121, "audseq": "12", "audack": "12", "audpath": "3"}
+  PASS  + 51.17  H refused (I1): the pilot keeps the COM their mic selects  {"request": "LISTEN 1 COM1 OFF", "audseq": "12"}
+  PASS  + 51.37  I the pilot may drop the other COM  {"request": "LISTEN 1 COM2 OFF", "xplane_s": 0.202, "ack_s": 0.202, "audseq": "13", "audack": "13", "audpath": "3"}
+  PASS  + 53.37  J refused: the RX verb is retired  {"request": "RX 2 OFF", "audseq": "13"}
+  PASS  + 53.41  K pilot mic to COM2 turns COM2's listen on  {"request": "MIC 1 2", "xplane_s": 0.041, "ack_s": 0.041, "audseq": "14", "audack": "14", "audpath": "3"}
+  PASS  + 55.41  L refused (I1): now COM2 is held  {"request": "LISTEN 1 COM2 OFF", "audseq": "14"}
+  PASS  + 55.57  M ... and COM1 may go  {"request": "LISTEN 1 COM1 OFF", "xplane_s": 0.161, "ack_s": 0.161, "audseq": "15", "audack": "15", "audpath": "3"}
+  PASS  + 55.78  N pilot mic back to COM1  {"request": "MIC 1 1", "xplane_s": 0.202, "ack_s": 0.202, "audseq": "16", "audack": "16", "audpath": "3"}
+
+X-Plane's audio datarefs, every change (truth.jsonl)
+  + 46.62  audio_selection_com_auto             0
+  + 46.62  audio_com_selection                  6
+  + 46.62  audio_selection_com1                 1
+  + 46.62  audio_selection_com2                 0
+  + 46.62  audio_selection_nav1                 0
+  + 46.62  audio_selection_nav2                 0
+  + 46.62  audio_selection_adf1                 0
+  + 46.62  audio_marker_enabled                 1
+  + 46.62  audio_selection_com_auto_copilot     0
+  + 46.62  audio_com_selection_man_copilot      6
+  + 46.62  audio_selection_com1_copilot         1
+  + 46.62  audio_selection_com2_copilot         0
+  + 46.62  audio_selection_nav1_copilot         0
+  + 46.62  audio_selection_nav2_copilot         0
+  + 46.62  audio_selection_adf1_copilot         0
+  + 46.62  audio_marker_enabled_copilot         1
+  + 47.87  audio_selection_com2                 1
+  + 47.87  audio_selection_com2_copilot         1
+  + 48.08  audio_selection_com1_copilot         0
+  + 48.08  audio_selection_com2_copilot         0
+  + 48.08  audio_marker_enabled_copilot         0
+  + 48.19  audio_selection_com1_copilot         1
+  + 48.30  audio_selection_com2_copilot         1
+  + 48.30  audio_marker_enabled_copilot         1
+  + 48.41  audio_selection_com1_copilot         0
+  + 48.51  audio_selection_com1_copilot         1
+  + 51.36  audio_selection_com2                 0
+  + 53.40  audio_com_selection                  7
+  + 53.40  audio_selection_com2                 1
+  + 55.56  audio_selection_com1                 0
+  + 55.76  audio_com_selection                  6
+  + 55.76  audio_selection_com1                 1
+
+AUDSEQ and AUDACK on the bus: each AUDSEQ, and when AUDACK first equalled it
+  AUDSEQ   1 at +  0.00   AUDACK at + 46.63 (+46.622 s)
+  AUDSEQ   2 at + 47.69   AUDACK at + 47.87 (+0.179 s)
+  AUDSEQ   3 at + 47.88   AUDACK at + 48.08 (+0.207 s)
+  AUDSEQ   4 at + 48.10   AUDACK at + 48.19 (+0.091 s)
+  AUDSEQ   5 at + 48.20   AUDACK at + 48.30 (+0.097 s)
+  AUDSEQ   6 at + 48.30   AUDACK at + 48.41 (+0.106 s)
+  AUDSEQ   7 at + 48.42   AUDACK at + 48.51 (+0.088 s)
+  AUDSEQ   8 at + 48.52   AUDACK at + 48.62 (+0.098 s)
+  AUDSEQ   9 at + 48.62   AUDACK at + 48.83 (+0.203 s)
+  AUDSEQ  10 at + 48.85   AUDACK at + 48.94 (+0.091 s)
+  AUDSEQ  11 at + 48.95   AUDACK at + 49.04 (+0.097 s)
+  AUDSEQ  12 at + 49.05   AUDACK at + 49.15 (+0.101 s)
+  AUDSEQ  13 at + 51.17   AUDACK at + 51.36 (+0.190 s)
+  AUDSEQ  14 at + 53.37   AUDACK at + 53.40 (+0.023 s)
+  AUDSEQ  15 at + 55.41   AUDACK at + 55.56 (+0.142 s)
+  AUDSEQ  16 at + 55.58   AUDACK at + 55.76 (+0.183 s)
+
+AUDACK values written: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+AUDPATH changes: ['+0.00 4', '+46.68 3']

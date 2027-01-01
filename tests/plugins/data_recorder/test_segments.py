@@ -82,3 +82,28 @@ def test_playback_files_follow_legacy_hours_only_while_unbroken(tmp_path):
     assert segments.playback_files(str(tmp_path), DT(2024, 2, 8, 19, 59, 50)) == paths[0:2]
     # A legacy file covers its own hour and no more
     assert segments.playback_files(str(tmp_path), DT(2024, 2, 8, 21, 30)) == []
+
+
+def test_runs_group_each_gateway_run_in_order(tmp_path):
+    root = str(tmp_path)
+    t = datetime.datetime(2026, 12, 11, 9, 0, 0)
+    names = [
+        segments.segment_path(root, t, 0),
+        segments.segment_path(root, t + datetime.timedelta(hours=1), 1),
+        segments.segment_path(root, t + datetime.timedelta(hours=2), 0),
+        # Legacy hourly files: a run while each follows the hour before
+        os.path.join(root, "2026", "12", "10", "2026-12-10.07.json"),
+        os.path.join(root, "2026", "12", "10", "2026-12-10.08.json"),
+        os.path.join(root, "2026", "12", "10", "2026-12-10.10.json"),
+    ]
+    for n in names:
+        os.makedirs(os.path.dirname(n), exist_ok=True)
+        open(n, "w").close()
+    runs = [[os.path.basename(s.path) for s in r] for r in segments.runs(root)]
+    assert runs == [
+        ["2026-12-10.07.json", "2026-12-10.08.json"],
+        ["2026-12-10.10.json"],
+        ["2026-12-11.09-00-00.000.json", "2026-12-11.10-00-00.001.json"],
+        ["2026-12-11.11-00-00.000.json"],
+    ]
+    assert segments.runs(str(tmp_path / "none")) == []

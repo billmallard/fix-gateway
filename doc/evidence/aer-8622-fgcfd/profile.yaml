@@ -1,0 +1,22 @@
+name: fgcfd-flight-director-sr22
+description: >
+  AER-8622 (FGCFD). The flight director on alone, its bars from the guidance
+  computer's own laws, hand-flown by a script on ArduPlane 4.7.2 SITL's FBWA
+  stick; then AP engaging into its modes, and the FD staying on after DISC.
+  Requests only through APCMD and the HEADBUG, ALTSEL and VSSEL settings.
+  An external-controller session, X-Plane's autopilot off, data output to the
+  Beelink's 49005 (the AFC8b kit). Pitch-only: the pilot's throttle is fixed.
+  Air start 6 nm before RZS at 8,000 ft (terrain under the area is below
+  4,700 ft); the route only places the air start.
+departure: KSBA
+destination: KSMX
+cifp:
+  cycle: "2611"
+  file: cifp/FAACIFP18-2611-V27-GVO-AVOLS
+aircraft: {tas_kt: 110}
+start: {fix: RZS, before_nm: 6.0, alt_ft: 8000, heading: on_course}
+route:
+  - waypoint: RZS
+  - waypoint: GVO
+  - airway: {id: V27, exit: AVOLS}
+end: {max_s: 1500}

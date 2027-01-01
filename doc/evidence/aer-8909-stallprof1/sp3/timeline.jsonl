@@ -1,0 +1,20 @@
+{"t": 0.7, "msg": "route", "fixes": ["RZS", "GVO", "GOLET", "KWANG", "DEANO", "HENER", "VTU", "EXERT", "DOYLE", "PAROL", "SXC", "AVOLS"], "start_at": "RZS"}
+{"t": 0.9, "msg": "preferences edited for this session: {'_snd_use_ip_42': '1', '_snd_ip_str_42': '10.110.10.241', '_snd_pt_str_42': '49001'}"}
+{"t": 35.9, "msg": "X-Plane flying after 35 s"}
+{"t": 53.3, "msg": "up to speed", "unpause_s": 13.3, "speed_s": 4.0}
+{"t": 54.0, "msg": "upset guard armed", "max_bank_deg": 60.0, "max_pitch_up_deg": 30.0, "max_pitch_down_deg": 25.0, "max_kias": 205.0}
+{"t": 54.0, "msg": "handed over: X-Plane autopilot off, throttle hold off, servo guard off", "data_out": "10.110.10.241:49001", "slot": 42, "data_rate_hz": 50}
+{"t": 54.1, "msg": "holding paused for the external controller", "hold_s": 900.0}
+{"t": 110.1, "msg": "released by the requester", "waited_s": 56.0}
+{"t": 110.6, "msg": "unpaused: the external controller is flying"}
+{"t": 141.1, "msg": "status", "ias": 121, "alt_ft": 7842, "hdg": 29, "trk": 40, "roll": -0.6, "vs_fpm": 58}
+{"t": 171.5, "msg": "status", "ias": 85, "alt_ft": 7720, "hdg": 28, "trk": 39, "roll": -0.1, "vs_fpm": -830}
+{"t": 202.0, "msg": "status", "ias": 85, "alt_ft": 7284, "hdg": 28, "trk": 39, "roll": -0.1, "vs_fpm": -825}
+{"t": 232.4, "msg": "status", "ias": 85, "alt_ft": 6859, "hdg": 28, "trk": 39, "roll": -0.1, "vs_fpm": -797}
+{"t": 262.9, "msg": "status", "ias": 85, "alt_ft": 6433, "hdg": 28, "trk": 39, "roll": -0.1, "vs_fpm": -819}
+{"t": 293.4, "msg": "status", "ias": 93, "alt_ft": 6165, "hdg": 27, "trk": 40, "roll": 0.5, "vs_fpm": 181}
+{"t": 323.9, "msg": "status", "ias": 84, "alt_ft": 5945, "hdg": 28, "trk": 39, "roll": 0.0, "vs_fpm": -1325}
+{"t": 354.3, "msg": "status", "ias": 85, "alt_ft": 5306, "hdg": 28, "trk": 39, "roll": 0.1, "vs_fpm": -1273}
+{"t": 384.7, "msg": "status", "ias": 84, "alt_ft": 4689, "hdg": 28, "trk": 39, "roll": 0.1, "vs_fpm": -1237}
+{"t": 415.3, "msg": "status", "ias": 84, "alt_ft": 4073, "hdg": 28, "trk": 39, "roll": 0.1, "vs_fpm": -1213}
+{"t": 445.8, "msg": "status", "ias": 99, "alt_ft": 3715, "hdg": 28, "trk": 40, "roll": 0.4, "vs_fpm": 699}

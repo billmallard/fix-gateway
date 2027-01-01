@@ -1,0 +1,127 @@
+e06c8a8f33581af826df32c78a0e6c1455f35e63
+27f447e0 guidance: the turn monitor expects half the law's own bank, not half the limit (HDGMON1, AER-9185)
+2026-12-28T00:33:08Z sitlbench in attitude
+hold asked
+2026-12-28T00:33:19Z bench lock held, plan in: 2026-12-28T00:33:09Z lock held
+2026-12-28T00:33:12Z fixgw up with the plan
+2026-12-28T00:33:19Z submit: {
+ "id": "4fc6f6729f44",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-28T00:33:19Z session 4fc6f6729f44
+4fc6f6729f44
+2026-12-28T00:34:41Z holding
+started
+{"apcaps": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "ilcaps": "HDG,TRK,ALT,VS,PATT,RATT", "fplstate": "1", "leg": "2", "gpssrc": "0", "paused": 1.0, "thr": 1.0}
+2026-12-28T00:34:53Z release: {
+ "id": "4fc6f6729f44",
+ "phase": "holding",
+ "released": true
+}
+2026-12-28T00:34:54Z GO written
+2026-12-28T00:34:54Z state=flying phase=holding | 2026-12-28T00:34:54Z press LVL
+2026-12-28T00:35:10Z state=flying phase=flying | 2026-12-28T00:34:54Z press LVL
+2026-12-28T00:35:26Z state=flying phase=flying | 2026-12-28T00:35:23Z press NAV
+2026-12-28T00:35:41Z state=flying phase=flying | 2026-12-28T00:35:23Z press NAV
+2026-12-28T00:35:57Z state=flying phase=flying | 2026-12-28T00:35:23Z press NAV
+2026-12-28T00:36:13Z state=flying phase=flying | 2026-12-28T00:35:23Z press NAV
+2026-12-28T00:36:29Z state=flying phase=flying | 2026-12-28T00:35:23Z press NAV
+2026-12-28T00:36:45Z state=flying phase=flying | 2026-12-28T00:35:23Z press NAV
+2026-12-28T00:37:01Z state=flying phase=flying | 2026-12-28T00:35:23Z press NAV
+2026-12-28T00:37:16Z state=flying phase=flying | 2026-12-28T00:35:23Z press NAV
+2026-12-28T00:37:32Z state=flying phase=flying | 2026-12-28T00:35:23Z press NAV
+2026-12-28T00:37:48Z state=flying phase=flying | 2026-12-28T00:35:23Z press NAV
+2026-12-28T00:38:04Z state=flying phase=flying | 2026-12-28T00:38:04Z set VSSEL -1000
+2026-12-28T00:38:20Z state=flying phase=flying | 2026-12-28T00:38:05Z press VS
+2026-12-28T00:38:36Z state=flying phase=flying | 2026-12-28T00:38:05Z press VS
+2026-12-28T00:38:51Z state=flying phase=flying | 2026-12-28T00:38:05Z press VS
+2026-12-28T00:39:07Z state=flying phase=flying | 2026-12-28T00:38:05Z press VS
+2026-12-28T00:39:23Z state=flying phase=flying | 2026-12-28T00:38:05Z press VS
+2026-12-28T00:39:39Z state=flying phase=flying | 2026-12-28T00:38:05Z press VS
+2026-12-28T00:39:55Z state=flying phase=flying | 2026-12-28T00:39:41Z record {'t': 1798418381.808, 'step': 'vs1000', 'altsel': 4800, 'from_ft': 5840, 'rate': -1000, 'taken_after_s': 0.4, 't90_s': 6.9, 'bus_t90_after_s': 3.1, 'bus_mean': -998, 'bus_min': -1001, 'bus_max
+2026-12-28T00:40:11Z state=flying phase=flying | 2026-12-28T00:39:41Z record {'t': 1798418381.808, 'step': 'vs1000', 'altsel': 4800, 'from_ft': 5840, 'rate': -1000, 'taken_after_s': 0.4, 't90_s': 6.9, 'bus_t90_after_s': 3.1, 'bus_mean': -998, 'bus_min': -1001, 'bus_max
+2026-12-28T00:40:26Z state=flying phase=flying | 2026-12-28T00:39:41Z record {'t': 1798418381.808, 'step': 'vs1000', 'altsel': 4800, 'from_ft': 5840, 'rate': -1000, 'taken_after_s': 0.4, 't90_s': 6.9, 'bus_t90_after_s': 3.1, 'bus_mean': -998, 'bus_min': -1001, 'bus_max
+2026-12-28T00:40:42Z state=flying phase=flying | 2026-12-28T00:39:41Z record {'t': 1798418381.808, 'step': 'vs1000', 'altsel': 4800, 'from_ft': 5840, 'rate': -1000, 'taken_after_s': 0.4, 't90_s': 6.9, 'bus_t90_after_s': 3.1, 'bus_mean': -998, 'bus_min': -1001, 'bus_max
+2026-12-28T00:40:58Z state=flying phase=flying | 2026-12-28T00:40:52Z press VS
+2026-12-28T00:41:14Z state=flying phase=flying | 2026-12-28T00:40:52Z press VS
+2026-12-28T00:41:30Z state=flying phase=flying | 2026-12-28T00:40:52Z press VS
+2026-12-28T00:41:45Z state=flying phase=flying | 2026-12-28T00:40:52Z press VS
+2026-12-28T00:42:01Z state=flying phase=flying | 2026-12-28T00:40:52Z press VS
+2026-12-28T00:42:17Z state=flying phase=flying | 2026-12-28T00:40:52Z press VS
+2026-12-28T00:42:33Z state=flying phase=flying | 2026-12-28T00:40:52Z press VS
+2026-12-28T00:42:49Z state=flying phase=flying | 2026-12-28T00:40:52Z press VS
+2026-12-28T00:43:05Z state=flying phase=flying | 2026-12-28T00:40:52Z press VS
+2026-12-28T00:43:21Z state=flying phase=flying | 2026-12-28T00:40:52Z press VS
+2026-12-28T00:43:36Z state=flying phase=flying | 2026-12-28T00:43:23Z record {'t': 1798418603.202, 'step': 'vs500', 'altsel': 3800, 'from_ft': 4800, 'rate': -500, 'taken_after_s': 0.3, 't90_s': 3.0, 'bus_t90_after_s': 6.0, 'bus_mean': -498, 'bus_min': -500, 'bus_max': 
+2026-12-28T00:43:52Z state=flying phase=flying | 2026-12-28T00:43:23Z record {'t': 1798418603.202, 'step': 'vs500', 'altsel': 3800, 'from_ft': 4800, 'rate': -500, 'taken_after_s': 0.3, 't90_s': 3.0, 'bus_t90_after_s': 6.0, 'bus_mean': -498, 'bus_min': -500, 'bus_max': 
+2026-12-28T00:44:08Z state=flying phase=flying | 2026-12-28T00:43:23Z record {'t': 1798418603.202, 'step': 'vs500', 'altsel': 3800, 'from_ft': 4800, 'rate': -500, 'taken_after_s': 0.3, 't90_s': 3.0, 'bus_t90_after_s': 6.0, 'bus_mean': -498, 'bus_min': -500, 'bus_max': 
+2026-12-28T00:44:24Z state=flying phase=flying | 2026-12-28T00:43:23Z record {'t': 1798418603.202, 'step': 'vs500', 'altsel': 3800, 'from_ft': 4800, 'rate': -500, 'taken_after_s': 0.3, 't90_s': 3.0, 'bus_t90_after_s': 6.0, 'bus_mean': -498, 'bus_min': -500, 'bus_max': 
+2026-12-28T00:44:40Z state=flying phase=flying | 2026-12-28T00:43:23Z record {'t': 1798418603.202, 'step': 'vs500', 'altsel': 3800, 'from_ft': 4800, 'rate': -500, 'taken_after_s': 0.3, 't90_s': 3.0, 'bus_t90_after_s': 6.0, 'bus_mean': -498, 'bus_min': -500, 'bus_max': 
+2026-12-28T00:44:56Z state=flying phase=flying | 2026-12-28T00:43:23Z record {'t': 1798418603.202, 'step': 'vs500', 'altsel': 3800, 'from_ft': 4800, 'rate': -500, 'taken_after_s': 0.3, 't90_s': 3.0, 'bus_t90_after_s': 6.0, 'bus_mean': -498, 'bus_min': -500, 'bus_max': 
+2026-12-28T00:45:11Z state=flying phase=flying | 2026-12-28T00:43:23Z record {'t': 1798418603.202, 'step': 'vs500', 'altsel': 3800, 'from_ft': 4800, 'rate': -500, 'taken_after_s': 0.3, 't90_s': 3.0, 'bus_t90_after_s': 6.0, 'bus_mean': -498, 'bus_min': -500, 'bus_max': 
+2026-12-28T00:45:27Z state=flying phase=flying | 2026-12-28T00:45:27Z sequenced 2 -> 3 SEQ ALDOH -> UVAXE
+2026-12-28T00:45:43Z state=flying phase=flying | 2026-12-28T00:45:27Z sequenced 2 -> 3 SEQ ALDOH -> UVAXE
+2026-12-28T00:45:59Z state=flying phase=flying | 2026-12-28T00:45:27Z sequenced 2 -> 3 SEQ ALDOH -> UVAXE
+2026-12-28T00:46:15Z state=flying phase=flying | 2026-12-28T00:45:27Z sequenced 2 -> 3 SEQ ALDOH -> UVAXE
+2026-12-28T00:46:31Z state=flying phase=flying | 2026-12-28T00:45:27Z sequenced 2 -> 3 SEQ ALDOH -> UVAXE
+2026-12-28T00:46:46Z state=flying phase=flying | 2026-12-28T00:45:27Z sequenced 2 -> 3 SEQ ALDOH -> UVAXE
+2026-12-28T00:47:02Z state=flying phase=flying | 2026-12-28T00:45:27Z sequenced 2 -> 3 SEQ ALDOH -> UVAXE
+2026-12-28T00:47:18Z state=flying phase=flying | 2026-12-28T00:45:27Z sequenced 2 -> 3 SEQ ALDOH -> UVAXE
+2026-12-28T00:47:34Z state=flying phase=flying | 2026-12-28T00:45:27Z sequenced 2 -> 3 SEQ ALDOH -> UVAXE
+2026-12-28T00:47:50Z state=flying phase=flying | 2026-12-28T00:45:27Z sequenced 2 -> 3 SEQ ALDOH -> UVAXE
+2026-12-28T00:48:06Z state=flying phase=flying | 2026-12-28T00:45:27Z sequenced 2 -> 3 SEQ ALDOH -> UVAXE
+2026-12-28T00:48:21Z state=flying phase=flying | 2026-12-28T00:45:27Z sequenced 2 -> 3 SEQ ALDOH -> UVAXE
+2026-12-28T00:48:37Z state=flying phase=flying | 2026-12-28T00:45:27Z sequenced 2 -> 3 SEQ ALDOH -> UVAXE
+2026-12-28T00:48:53Z state=flying phase=flying | 2026-12-28T00:48:42Z sequenced 3 -> 4 SEQ UVAXE -> TEMKY
+2026-12-28T00:49:09Z state=flying phase=flying | 2026-12-28T00:48:42Z sequenced 3 -> 4 SEQ UVAXE -> TEMKY
+2026-12-28T00:49:25Z state=flying phase=flying | 2026-12-28T00:48:42Z sequenced 3 -> 4 SEQ UVAXE -> TEMKY
+2026-12-28T00:49:41Z state=flying phase=flying | 2026-12-28T00:48:42Z sequenced 3 -> 4 SEQ UVAXE -> TEMKY
+2026-12-28T00:49:57Z state=flying phase=flying | 2026-12-28T00:48:42Z sequenced 3 -> 4 SEQ UVAXE -> TEMKY
+2026-12-28T00:50:12Z state=flying phase=flying | 2026-12-28T00:48:42Z sequenced 3 -> 4 SEQ UVAXE -> TEMKY
+2026-12-28T00:50:28Z state=flying phase=flying | 2026-12-28T00:48:42Z sequenced 3 -> 4 SEQ UVAXE -> TEMKY
+2026-12-28T00:50:44Z state=flying phase=flying | 2026-12-28T00:48:42Z sequenced 3 -> 4 SEQ UVAXE -> TEMKY
+2026-12-28T00:51:00Z state=flying phase=flying | 2026-12-28T00:48:42Z sequenced 3 -> 4 SEQ UVAXE -> TEMKY
+2026-12-28T00:51:16Z state=flying phase=flying | 2026-12-28T00:48:42Z sequenced 3 -> 4 SEQ UVAXE -> TEMKY
+2026-12-28T00:51:31Z state=flying phase=flying | 2026-12-28T00:51:18Z sequenced 4 -> 5 SEQ TEMKY -> RW10
+2026-12-28T00:51:48Z state=flying phase=flying | 2026-12-28T00:51:18Z sequenced 4 -> 5 SEQ TEMKY -> RW10
+2026-12-28T00:52:03Z state=flying phase=flying | 2026-12-28T00:51:18Z sequenced 4 -> 5 SEQ TEMKY -> RW10
+2026-12-28T00:52:19Z state=flying phase=flying | 2026-12-28T00:51:18Z sequenced 4 -> 5 SEQ TEMKY -> RW10
+2026-12-28T00:52:35Z state=flying phase=flying | 2026-12-28T00:51:18Z sequenced 4 -> 5 SEQ TEMKY -> RW10
+2026-12-28T00:52:51Z state=flying phase=flying | 2026-12-28T00:52:51Z press DISC
+2026-12-28T00:53:07Z state=flying phase=flying | 2026-12-28T00:52:54Z throttle handed back (sim/operation/override/override_throttles 0)
+2026-12-28T00:53:07Z flight done: ending the session
+2026-12-28T00:53:07Z cancel: {
+ "id": "4fc6f6729f44",
+ "state": "flying"
+}
+2026-12-28T00:53:07Z final: {
+ "id": "4fc6f6729f44",
+ "requester": "AVIONICS",
+ "issue": "AER-9185",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\24094327-attexit1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 2280.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49001",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-28T00:33:20+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261228T003321Z-attexit1",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-28T00:33:21+00:00"
+}
+flythrough:
+2026-12-28T00:33:09Z lock held
+2026-12-28T00:33:12Z fixgw up with the plan
+2026-12-28T00:52:56Z flight ended: bench_hold.log bench_hold.out DONE fix.jsonl flight.log flight.out fpl.before.json GO LOCKED READY steps.jsonl sync.jsonl truth.jsonl 
+2026-12-28T00:53:03Z fixgw up with the bench's own plan
+2026-12-28T00:53:19Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-9185/fgw/doc/evidence/attexit1/e5

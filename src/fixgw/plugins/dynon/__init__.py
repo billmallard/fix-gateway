@@ -90,6 +90,11 @@ class Plugin(plugin.PluginBase):
 
             vs = int(message[29:33]) / 10 * 60
 
+            # The average starts again once VS has gone old, so climb rates
+            # from before an outage are not mixed into the first values
+            # after it (SRCSEED1, AER-9547).
+            if self.db_read("VS")[2]:
+                self._vario_values.clear()
             self._vario_values.append(vs)
             if len(self._vario_values) > 128:
                 self._vario_values.pop(0)

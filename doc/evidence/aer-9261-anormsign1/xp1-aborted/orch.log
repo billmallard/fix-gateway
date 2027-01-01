@@ -1,0 +1,56 @@
+active
+ours
+2026-12-28T16:02:50Z submit: {
+ "id": "3eb7c4c7e8e5",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-28T16:02:50Z session 3eb7c4c7e8e5
+3eb7c4c7e8e5
+2026-12-28T16:03:59Z holding
+started
+2026-12-28T16:08:06Z driver FAILED: the standing service is not flying ours: {'mode': 'ours', 'position': 'attitude', 'box': False, 'session': '3eb7c4c7e8e5', 'sitl': False, 'params': False, 'bridge': 'paused', 'bridge_bytes': 0, 'bridge_dropped': 0, 't': 1798474065.776055}
+2026-12-28T16:08:06Z cancel: {
+ "id": "3eb7c4c7e8e5",
+ "state": "flying"
+}
+16:08:00Z   240.1 TIMEOUT: the standing service flies ours | {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APMSG': '', 'HEAD': ('28.06200408935547', '00000'), 'MAGVAR': ('-11.702912330627441', '00000'), 'psi': 39.65834426879883, 'psi_mag': 28.06200408935547, 'phi': 1.9646587371826172, 'clutch': 'out'}
+16:08:00Z   240.1 FAILED: the standing service is not flying ours: {'mode': 'ours', 'position': 'attitude', 'box': False, 'session': '3eb7c4c7e8e5', 'sitl': False, 'params': False, 'bridge': 'paused', 'bridge_bytes': 0, 'bridge_dropped': 0, 't': 1798474065.776055}
+16:08:00Z   240.1 summary: {"steps": [], "legs": [], "passed": false}
+{
+ "mode": "ours",
+ "position": "attitude",
+ "box": false,
+ "session": "3eb7c4c7e8e5",
+ "sitl": false,
+ "params": false,
+ "bridge": "paused",
+ "bridge_bytes": 0,
+ "bridge_dropped": 0,
+ "t": 1798474065.776055
+}{
+ "clutch": "out",
+ "data_age_s": 9.38,
+ "yoke_age_s": 9.38,
+ "ileng_age_s": 8.25,
+ "aphbeat_age_s": 1.12,
+ "counts": {
+  "data": 40335,
+  "yoke": 150032,
+  "held": 11308,
+  "dropped": 3872160,
+  "passed": 178
+ },
+ "dropped": [
+  "USEL"
+ ],
+ "events": [
+  "14:08:05Z out (start): override_joystick 0 sent",
+  "14:08:46Z dropped from SITL: USEL (never sent to X-Plane)",
+  "14:09:53Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke",
+  "14:23:27Z out (SITL stopped writing): override_joystick 0 sent",
+  "14:23:36Z out (stop): override_joystick 0 sent"
+ ],
+ "t": 1798381416.5216382
+}flythrough:
+2026-12-28T16:08:14Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-9261/fgw/doc/evidence/aer-9261-anormsign1/xp1

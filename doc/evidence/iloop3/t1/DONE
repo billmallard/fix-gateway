@@ -1,0 +1,1 @@
+{"throttle_axis": 1.0, "held": true, "trim_attempts": 2, "tune": {"status": "stopped", "why": "bank 30.1 deg", "seconds": 14.77, "params": null, "fit_seconds": null, "hand_over": null}, "abort": "the tune stopped short: bank 30.1 deg"}

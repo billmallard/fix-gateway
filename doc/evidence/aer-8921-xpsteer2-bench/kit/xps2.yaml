@@ -1,0 +1,16 @@
+# AER-8921 (XPSTEER2, fix-gateway#627) sim-bench session, external-controller
+# kind (submitted by orchestrate.sh): the air start only, X-Plane's autopilot
+# off and no plan in X-Plane. xps2.py couples the autopilot, runs a private
+# gateway that steers X-Plane's needle (XPSTEER1), and kills it three ways.
+# Geometry from XPNAV1's xpnav1.yaml (AER-8758).
+name: xps2
+departure: KSBA
+destination: KSMX
+cifp: {cycle: "2611"}
+aircraft: {tas_kt: 110}
+start: {fix: DEANO, before_nm: 4.0, alt_ft: 7000, heading: on_course}
+route:
+  - waypoint: RZS
+  - waypoint: GVO
+  - airway: {id: V27, exit: AVOLS}
+end: {max_s: 720}

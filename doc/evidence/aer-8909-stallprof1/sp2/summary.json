@@ -1,0 +1,122 @@
+{
+ "steps": [
+  {
+   "name": "AP on the Tessera: engaged, clutch in",
+   "ok": true,
+   "t": 14.5,
+   "mode": [
+    "True",
+    "ROL",
+    "",
+    "VS",
+    "",
+    "in"
+   ]
+  },
+  {
+   "name": "HDG on the Tessera",
+   "ok": true,
+   "t": 14.7,
+   "mode": [
+    "True",
+    "HDG",
+    "",
+    "VS",
+    "",
+    "in"
+   ]
+  },
+  {
+   "name": "ALT on the Tessera",
+   "ok": true,
+   "t": 14.9,
+   "mode": [
+    "True",
+    "HDG",
+    "",
+    "ALT",
+    "",
+    "in"
+   ]
+  },
+  {
+   "name": "VS on the Tessera",
+   "ok": true,
+   "t": 36.2,
+   "mode": [
+    "True",
+    "HDG",
+    "",
+    "VS",
+    "",
+    "in"
+   ],
+   "vssel": "700"
+  }
+ ],
+ "turns": [],
+ "events": [
+  {
+   "name": "level",
+   "t": 36.0,
+   "ias": 121.52201843261719,
+   "alt": 7845.0009765625,
+   "apspd": "3",
+   "msg": ""
+  },
+  {
+   "name": "throttle short",
+   "t": 36.2,
+   "throttle": 0.25,
+   "ias": 121.58699798583984
+  },
+  {
+   "name": "caution",
+   "t": 66.8,
+   "ias": 77.97612762451172,
+   "msg": "Speed low: add power"
+  }
+ ],
+ "frames": [],
+ "profile": {
+  "IAS.Vs": "65.0",
+  "IAS.Vs0": "60.0",
+  "IAS.Vne": "205.0",
+  "stated": []
+ },
+ "clutch": {
+  "clutch": "out",
+  "data_age_s": 8.24,
+  "yoke_age_s": 8.23,
+  "ileng_age_s": 7.18,
+  "aphbeat_age_s": 0.0,
+  "counts": {
+   "data": 3849,
+   "yoke": 9280,
+   "held": 6097,
+   "dropped": 368887,
+   "passed": 14
+  },
+  "dropped": [
+   "USEL"
+  ],
+  "events": [
+   "05:51:02Z out (start): override_joystick 0 sent",
+   "05:51:02Z dropped from SITL: USEL (never sent to X-Plane)",
+   "05:51:34Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke",
+   "05:52:25Z out (SITL stopped writing): override_joystick 0 sent",
+   "05:52:33Z out (stop): override_joystick 0 sent"
+  ],
+  "t": 1798264353.5487685
+ },
+ "status": {
+  "mode": "ours",
+  "position": "ours",
+  "session": "65c17c5de2db",
+  "sitl": true,
+  "params": true,
+  "bridge": "open",
+  "bridge_bytes": 112799,
+  "t": 1798264352.5106997
+ }
+}

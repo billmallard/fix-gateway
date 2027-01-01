@@ -36,6 +36,7 @@ def test_xtrack_has_one_writer_selected_like_the_needle():
         {
             "function": "select",
             "inputs": ["GPSSRC", "FPLXTK", "EXTXTK"],
+            "valid": [None, "EXTTF"],
             "output": "XTRACK",
             "require_leader": False,
         }
@@ -69,3 +70,17 @@ def test_xtrack_ignores_the_internal_waypoint_under_gpssrc_1(plugin):
     db.write("WPLON", -87.0)
     db.write("GPSCRS", 0.0)
     assert db.read("XTRACK")[0] == pytest.approx(2.0)
+
+
+def test_xtrack_fails_with_the_external_navigators_to_from_off(plugin):
+    # NOLEG1: the same gate as GPSCRS/GPSCDI. An external navigator with no
+    # leg (TO/FROM off) fails XTRACK, as the internal plan fails FPLXTK.
+    db = plugin
+    db.write("EXTXTK", 0.0)
+    db.write("EXTTF", 0)
+    db.write("GPSSRC", 1)
+    assert db.read("XTRACK")[4] is True
+    db.write("EXTXTK", 0.75)
+    db.write("EXTTF", 1)
+    assert db.read("XTRACK")[4] is False
+    assert db.read("XTRACK")[0] == pytest.approx(0.75)

@@ -29,7 +29,7 @@ import yaml
 
 import fixgw.plugin as plugin_base
 import fixgw.plugins.avionicsduino
-from fixgw import cfg
+from fixgw import airdata, cfg
 from fixgw.plugins.avionicsduino import protocol
 from fixgw.tools import avionicsduino_sim as sim
 from tests.waiting import wait_until
@@ -74,10 +74,12 @@ def send_tick(bus, tick, t, without=()):
 
 
 def test_sim_frames_land_in_the_database(plugin, database):
+    """FIXGW-AVDUINO-004 | Sim frames land in the database."""
     t = 10.0  # heading 120 magnetic, track 115 true
     for tick in range(4):
         send_tick(plugin.bus, tick, t)
-    wait_until(lambda: database.read("GPS_SATS_VISIBLE")[0] == 14)
+    lat = database.read("LAT")[0]
+    wait_until(lambda: database.read("GPS1SATS_VISIBLE")[0] == 14)
     wait_until(lambda: database.read("CURRNT")[0] == pytest.approx(12.3, abs=1e-4))
     assert database.read("ROLL")[0] == pytest.approx(sim.BANK_DEG, abs=1e-4)
     assert database.read("PITCH")[0] == pytest.approx(2.0)
@@ -85,21 +87,25 @@ def test_sim_frames_land_in_the_database(plugin, database):
         1 / math.cos(math.radians(sim.BANK_DEG)), abs=1e-5
     )
     assert database.read("HEAD")[0] == pytest.approx(120.0, abs=1e-3)
-    assert database.read("TRACK")[0] == pytest.approx(115.0, abs=1e-3)
-    assert database.read("GS")[0] == pytest.approx(185 / 1.852, abs=1e-3)
+    assert database.read("GPS1TRACK")[0] == pytest.approx(115.0, abs=1e-3)
+    assert database.read("GPS1GS")[0] == pytest.approx(185 / 1.852, abs=1e-3)
     assert database.read("OAT")[0] == pytest.approx(12.5)
     assert database.read("MAGZ")[0] == pytest.approx(0.45, abs=1e-6)
     assert database.read("TIMEZH")[0] == 15
-    assert database.read("LAT")[0] == pytest.approx(
+    assert database.read("GPS1LAT")[0] == pytest.approx(
         45.0 + 0.01 * math.cos(math.radians(120.0)), abs=1e-9
     )
+    # LAT is the position select's alone (AVDPOS1)
+    assert database.read("LAT")[0] == lat
     status = plugin.pl.get_status()
+    assert status["Position Slot"] == 1
     assert status["Invalid Frames"] == 0
     assert status["AHRS Counter Gaps"] == 0
     assert set(status["Nodes Seen"]) == {"ahrs", "remote", "rdam", "ems"}
 
 
 def test_alt_and_vs_stay_untouched_by_default(plugin, database):
+    """FIXGW-AVDUINO-005 | Alt and vs stay untouched by default."""
     alt, vs, baro = (database.read(k)[0] for k in ("ALT", "VS", "BARO"))
     send(plugin.bus, 46, protocol.encode(46, {
         "qnh_cinhg": 3012, "qnh_alt_ft": 4500, "density_alt_ft": 5200, "baro_vs_fpm": 700,
@@ -115,6 +121,7 @@ def test_alt_and_vs_stay_untouched_by_default(plugin, database):
 
 
 def test_alt_and_vs_options_on(database):
+    """FIXGW-AVDUINO-005 | Alt and vs options on."""
     pl = make_plugin("rdam_altitude: true\nrdam_vertical_speed: true\n")
     pl.start()
     bus = can.Bus("tcan_avionicsduino", interface="virtual")
@@ -124,7 +131,9 @@ def test_alt_and_vs_options_on(database):
         send(bus, 46, protocol.encode(46, {
             "qnh_cinhg": 3012, "qnh_alt_ft": 4500, "density_alt_ft": 5200, "baro_vs_fpm": 700,
         }))
-        wait_until(lambda: database.read("ALT")[0] == 4500)
+        # ALT is the RDAM's 4500 ft at QNH 30.12, re-read at BARO (ALTDATUM1).
+        alt = 4500 + airdata.baro_offset_ft(30.12) - airdata.baro_offset_ft(baro)
+        wait_until(lambda: database.read("ALT")[0] == pytest.approx(alt))
         assert database.read("VS")[0] == 700
         assert database.read("BARO")[0] == baro
         assert pl.get_status()["RDAM Altitude"] == "on"
@@ -134,6 +143,7 @@ def test_alt_and_vs_options_on(database):
 
 
 def test_a_node_that_goes_quiet_marks_its_keys_old(plugin, database):
+    """FIXGW-AVDUINO-002 | A node that goes quiet marks its keys old."""
     send_tick(plugin.bus, 0, 0.0)
     wait_until(lambda: database.read("HEAD")[0] == pytest.approx(90.0, abs=1e-3))
     head = database.get_raw_item("HEAD")
@@ -157,6 +167,7 @@ def test_a_node_that_goes_quiet_marks_its_keys_old(plugin, database):
 
 
 def test_ignored_and_invalid_frames(plugin, database):
+    """FIXGW-AVDUINO-003 | Ignored and invalid frames."""
     send(plugin.bus, 20, protocol.encode(20, {"roll_rad": 0.1, "pitch_deg": 1.0}), extended=True)
     send(plugin.bus, 11, bytes(8))  # no layout
     send(plugin.bus, 1000, bytes(8))  # no layout
@@ -203,6 +214,7 @@ def test_the_plugin_never_transmits(database):
 
 
 def test_fuzz_soak_never_kills_the_thread(plugin, database):
+    """FIXGW-AVDUINO-003 | Fuzz soak never kills the thread."""
     rng = random.Random(42)
     for _ in range(500):
         canid, data = sim.fuzz_frame(rng)
@@ -247,6 +259,37 @@ def test_stop_failure_raises_pluginfail(database):
         pl.stop()
 
 
+def test_a_slot_another_source_holds_gets_no_position(plugin, database):
+    # The fixture's plugin holds slot 1; a second board on slot 1 is refused
+    # and writes the rest, not the position.
+    other = make_plugin()
+    other.start()
+    try:
+        assert other.get_status()["Position Slot"] == "not written"
+        assert not other.mapping.has_position()
+        assert 20 in other.mapping.interesting
+    finally:
+        other.stop()
+    assert plugin.pl.get_status()["Position Slot"] == 1
+
+
+def test_stop_releases_the_slot(database):
+    pl = make_plugin("position_slot: 3\n")
+    pl.start()
+    pl.stop()
+    again = make_plugin("position_slot: 3\n")
+    again.start()
+    try:
+        assert again.get_status()["Position Slot"] == 3
+    finally:
+        again.stop()
+
+
+def test_a_bad_position_slot_is_a_config_error(database):
+    with pytest.raises(ValueError, match="position_slot"):
+        make_plugin("position_slot: 4\n")
+
+
 # --- shipped config -----------------------------------------------------
 
 
@@ -264,6 +307,7 @@ def test_shipped_connection_ships_off():
     assert body["rdam_altitude"] is False
     assert body["rdam_vertical_speed"] is False
     assert body["smoothing_tau"] == 0.0
+    assert body["position_slot"] == 1
 
 
 def test_shipped_connection_builds_the_plugin(database):

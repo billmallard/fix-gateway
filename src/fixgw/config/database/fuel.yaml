@@ -13,8 +13,10 @@
 # (the panel, arbitrated by seq as FPLCMD is) and FUELREMX (an external fuel
 # computer's source plugin, such as shadin). No writer exists yet; each
 # key's writers.yaml row names the row that adds it. No alert, threshold,
-# reserve or colour belongs here (frozen decision (e)), so no key carries a
-# lowWarn or lowAlarm aux.
+# reserve or colour belongs to the fuel computer's block (frozen decision
+# (e)), so no key carries a lowWarn or lowAlarm aux. FUELDISAG and
+# FUELLOADHI, at the end, are FUELMM4's own block: bools for CAS, whose
+# magnitude and time are the installer's, in connections/fuel.yaml.
 #
 # tol: the fuel plugin writes its outputs on a 1 s tick even when nothing
 # changed (brief section 2), so they carry 2 s, as the engine keys do, and
@@ -110,11 +112,22 @@ items:
   initial: 0.0
   tol: 2000
 
-# --- Stage 2: the fuel plugin (FUELC6) ---------------------------------------
-# FPLDESTDIS and FPLDESTETE, the flight plan engine's half of stage 2, are
-# in flightplan.yaml (FUELC5).
+# --- Stage 2: the fuel plugin (FUELC6, FUELRING2) ----------------------------
+# FPLDESTDIS, the flight plan engine's half of stage 2, is in
+# flightplan.yaml (FUELC5).  FUELRING2 (fix-gateway#680; pyEfis
+# docs/fuel_range_rings.md section 7, ratified by Bill 2026-12-24) changed
+# FUELRNG and FUELDEST to charge the miles at the fuel per nm of the basis
+# FUELEST names, and added FUELEST.
+- key: FUELEST
+  description: "Fuel projection basis bitfield, exactly one bit set (0x01 SETTLED = from the last 2 min of settled flight / 0x02 HELD = a settled basis, held while not settled / 0x04 PLANNED = the configured cruise numbers, before the first settle / 0x08 NO BASIS = FUELRNG and FUELDEST fail)"
+  type: int
+  min: 0
+  max: 15
+  initial: 8
+  tol: 2000
+
 - key: FUELRNG
-  description: Range at the current flow and groundspeed, ENDUR / 3600 * GS. Inherits the flags of FUELREM, FUELFT and GS
+  description: Range, FUELREM over the fuel per nm of the basis FUELEST names. Fail with NO BASIS, and inherits the flags of FUELREM and FUELFT, and of GS and TAS on a PLANNED basis
   type: float
   min: 0.0
   max: 9999.9
@@ -123,10 +136,33 @@ items:
   tol: 2000
 
 - key: FUELDEST
-  description: Fuel remaining at the destination, FUELREM - FUELFT * FPLDESTETE / 3600. Fail with no active plan, and inherits the flags of every input
+  description: Fuel remaining at the destination, FUELREM - FPLDESTDIS times the fuel per nm of the basis FUELEST names. Fail with no active plan, in VECTORS and with NO BASIS, and inherits the flags of every input
   type: float
   min: -999.9
   max: 999.9
   units: gal
   initial: 0.0
+  tol: 2000
+
+# --- FUELMM4: the disagreement with the tanks, for CAS (fix-gateway#586) ----
+# Off until the installer sets disagree_gal and disagree_s in
+# connections/fuel.yaml. The fuel plugin acts on neither: it never refuses a
+# load nor moves FUELREM (frozen decision (c)).
+- key: FUELDISAG
+  description: FUELDIFF beyond disagree_gal, either way, for disagree_s (and within it as long to clear). Carries FUELDIFF's flags, and fails while off. CAS FUEL DISAGREE
+  type: bool
+  initial: false
+  tol: 2000
+
+- key: FUELLOADHI
+  description: A fuel load just set reads above the tanks, FUELDIFF > disagree_gal with both valid. True for 1 s after the ack, and CAS latches FUEL LOAD > TANKS until acknowledged
+  type: bool
+  initial: false
+  tol: 0
+
+# --- FUELMM7: no fuel load once the engine runs, for CAS (fix-gateway#589) --
+- key: FUELNOLOAD
+  description: No fuel load set (FUELSTAT SET clear) and an engine run has been in progress since the gateway started, by the fuel computer's own run from TACHe. CAS FUEL LOAD NOT SET
+  type: bool
+  initial: false
   tol: 2000

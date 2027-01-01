@@ -1,0 +1,13 @@
+night/n2: clock offset 1797224963.94 s, median position error 0.00004 deg over 1466 samples
+2 GVO   same      set_dest   2  live PASS truth PASS want  263.10 crs  263.06 dest [2]  flies leg 2
+2 GVO   skip      set_dest   3  live FAIL truth FAIL want  131.41 crs   72.81 dest [3]  flies -
+2 GVO   back      set_dest   2  live PASS truth PASS want  263.09 crs  263.04 dest [2]  flies leg 2
+2 GVO   dto_next  direct_to  3  live FAIL truth FAIL want  170.93 crs   72.81 dest [3]  flies -
+2 GVO   dto_back  direct_to  2  live PASS truth PASS want  259.10 crs  257.81 dest [2]  flies dto
+2 GVO   back2     set_dest   2  live FAIL truth FAIL want  263.08 crs   257.8 dest [2]  flies -
+2 GVO   skip#2    set_dest   3  live FAIL truth FAIL want  131.40 crs   72.81 dest [3]  flies -
+2 GVO   back#2    set_dest   2  live FAIL truth FAIL want  263.08 crs  257.78 dest [2]  flies -
+2 GVO   skip#2    set_dest   3  live FAIL truth FAIL want  131.39 crs   167.0 dest [3]  flies -
+2 GVO   back#2    set_dest   2  live FAIL truth FAIL want  263.07 crs  257.76 dest [2]  flies -
+2 GVO   skip#2    set_dest   3  live FAIL truth FAIL want  131.39 crs  166.99 dest [3]  flies -
+2 GVO   back#2    set_dest   2  live FAIL truth FAIL want  263.07 crs  257.75 dest [2]  flies -

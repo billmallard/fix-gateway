@@ -37,7 +37,7 @@ variables:
   t: 1
 
 entries:
-- key: LAT
+- key: GPS1LAT
   description: Latitude
   type: float
   min: -90.0
@@ -46,7 +46,7 @@ entries:
   initial: 0.0
   tol: 2000
 
-- key: LONG
+- key: GPS1LONG
   description: Longitude
   type: float
   min: -180.0
@@ -55,7 +55,7 @@ entries:
   initial: 0.0
   tol: 2000
 
-- key: GS
+- key: GPS1GS
   description: Ground Speed
   type: float
   min: 0.0
@@ -64,7 +64,7 @@ entries:
   initial: 0.0
   tol: 2000
 
-- key: TRACK
+- key: GPS1TRACK
   description: Track
   type: float
   min: 0.0
@@ -73,7 +73,7 @@ entries:
   initial: 0.0
   tol: 2000
 
-- key: TALT
+- key: GPS1TALT
   description: GPS Ellipsoid Altitude
   type: float
   min: -1500.0
@@ -82,7 +82,7 @@ entries:
   initial: 0.0
   tol: 2000
 
-- key: GPS_FIX_TYPE
+- key: GPS1FIX_TYPE
   description: GPS Fix Type
   type: int
   min: 0
@@ -154,7 +154,7 @@ entries:
 _CDI_FULL_SCALE = 5.0  # nm, default for these tests
 
 # Every key the database above declares, for "what did the GNX write".
-_ALL_KEYS = ("LAT", "LONG", "GS", "TRACK", "TALT", "GPS_FIX_TYPE", "XTRACK", "CDI",
+_ALL_KEYS = ("GPS1LAT", "GPS1LONG", "GPS1GS", "GPS1TRACK", "GPS1TALT", "GPS1FIX_TYPE", "XTRACK", "CDI",
              "COURSE", "EXTCRS", "EXTCDI", "EXTTF", "EXTXTK")
 
 
@@ -206,10 +206,10 @@ class TestRmcParsing(unittest.TestCase):
 
     def test_active_rmc_writes_lat_lon_gs_track(self):
         _feed(self.pl, RMC_ACTIVE)
-        self.assertAlmostEqual(_db_value("LAT"), 48.1173, places=3)
-        self.assertAlmostEqual(_db_value("LONG"), 11.5167, places=3)
-        self.assertAlmostEqual(_db_value("GS"), 22.4, places=1)
-        self.assertAlmostEqual(_db_value("TRACK"), 84.4, places=1)
+        self.assertAlmostEqual(_db_value("GPS1LAT"), 48.1173, places=3)
+        self.assertAlmostEqual(_db_value("GPS1LONG"), 11.5167, places=3)
+        self.assertAlmostEqual(_db_value("GPS1GS"), 22.4, places=1)
+        self.assertAlmostEqual(_db_value("GPS1TRACK"), 84.4, places=1)
 
     def test_void_rmc_does_not_write(self):
         _feed(self.pl, RMC_VOID)
@@ -217,9 +217,9 @@ class TestRmcParsing(unittest.TestCase):
 
     def test_rmc_skips_missing_speed_and_track(self):
         _feed(self.pl, RMC_NO_SPEED_TRACK)
-        self.assertAlmostEqual(_db_value("LAT"), 12.5)
-        self.assertAlmostEqual(_db_value("LONG"), -45.25)
-        self.assertEqual(_written(), {"LAT", "LONG"})
+        self.assertAlmostEqual(_db_value("GPS1LAT"), 12.5)
+        self.assertAlmostEqual(_db_value("GPS1LONG"), -45.25)
+        self.assertEqual(_written(), {"GPS1LAT", "GPS1LONG"})
 
 
 class TestGgaParsing(unittest.TestCase):
@@ -230,25 +230,25 @@ class TestGgaParsing(unittest.TestCase):
     def test_gga_fix_writes_position_and_altitude(self):
         # Altitude 545.4 m -> 1789.4 ft
         _feed(self.pl, GGA_GPS_8)
-        self.assertAlmostEqual(_db_value("LAT"), 48.1173, places=3)
-        self.assertAlmostEqual(_db_value("LONG"), 11.5167, places=3)
-        self.assertAlmostEqual(_db_value("TALT"), 545.4 * 3.28084, places=0)
+        self.assertAlmostEqual(_db_value("GPS1LAT"), 48.1173, places=3)
+        self.assertAlmostEqual(_db_value("GPS1LONG"), 11.5167, places=3)
+        self.assertAlmostEqual(_db_value("GPS1TALT"), 545.4 * 3.28084, places=0)
         # GGA quality 1 with 8 satellites is a 3D fix on the GPS_FIX_TYPE scale.
-        self.assertEqual(_db_value("GPS_FIX_TYPE"), 3)
+        self.assertEqual(_db_value("GPS1FIX_TYPE"), 3)
 
     def test_gga_no_fix_skips_position(self):
         _feed(self.pl, GGA_NO_FIX)
-        self.assertEqual(_db_value("GPS_FIX_TYPE"), 0)
-        self.assertEqual(_written(), {"GPS_FIX_TYPE"})
+        self.assertEqual(_db_value("GPS1FIX_TYPE"), 0)
+        self.assertEqual(_written(), {"GPS1FIX_TYPE"})
 
     def test_waas_fix_is_3d_dgps(self):
         _feed(self.pl, GGA_WAAS_8)
-        self.assertEqual(_db_value("GPS_FIX_TYPE"), 4)
+        self.assertEqual(_db_value("GPS1FIX_TYPE"), 4)
 
     def test_gga_fix_without_altitude_skips_altitude(self):
         _feed(self.pl, GGA_NO_ALT)
-        self.assertEqual(_db_value("GPS_FIX_TYPE"), 3)
-        self.assertNotIn("TALT", _written())
+        self.assertEqual(_db_value("GPS1FIX_TYPE"), 3)
+        self.assertNotIn("GPS1TALT", _written())
 
 
 class TestFixTypeFromSentenceStream(unittest.TestCase):
@@ -260,7 +260,7 @@ class TestFixTypeFromSentenceStream(unittest.TestCase):
 
     def _fix(self, *sentences):
         _feed(self.pl, *sentences)
-        return _db_value("GPS_FIX_TYPE")
+        return _db_value("GPS1FIX_TYPE")
 
     def test_gga_only_stream_passes_the_3d_gate(self):
         # The flight-plan engine requires GPS_FIX_TYPE >= 3.
@@ -274,11 +274,11 @@ class TestFixTypeFromSentenceStream(unittest.TestCase):
         # GGA field 9 is metres above MSL, so TALT in feet; held or invented
         # below a 3-D fix, so bad there (TALTSRC1, Elon's review on AER-6458).
         self._fix(GGA_GPS_3)
-        talt = database.get_raw_item("TALT")
+        talt = database.get_raw_item("GPS1TALT")
         self.assertAlmostEqual(talt.value[0], 545.4 * 3.28084, places=0)
         self.assertTrue(talt.bad)
         self._fix(GGA_GPS_8)
-        self.assertFalse(database.get_raw_item("TALT").bad)
+        self.assertFalse(database.get_raw_item("GPS1TALT").bad)
 
     def test_gsa_mode_overrides_satellite_count_for_one_epoch(self):
         self.assertEqual(self._fix(GSA_2D, GGA_GPS_8), 2)

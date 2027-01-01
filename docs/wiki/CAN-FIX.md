@@ -10,7 +10,8 @@ It is off in the shipped config: set `CANFIX: true` (see [[Configuration]]).
 
 ## Settings
 
-`connections/canfix.yaml`. Every option is required; there are no code defaults.
+`connections/canfix.yaml`. Every option but the transponder's two is
+required; there are no code defaults for them.
 
 | Option | Shipped | Meaning |
 |---|---|---|
@@ -19,6 +20,8 @@ It is off in the shipped config: set `CANFIX: true` (see [[Configuration]]).
 | `mapfile` | `{CONFIG}/canfix/map.yaml` | the map, below |
 | `node` | `145` | this gateway's CAN-FIX node id |
 | `device` | `145` | CAN-FIX device type |
+| `transponder` | `none` (the default) | the transponder bridge, below: `none`, `not_on_can` or `on_can` |
+| `transponder_head` | `1` (the default) | `2` when another control head on the bus already sends on 274 and 308 |
 
 ## The map file
 
@@ -75,3 +78,26 @@ key; otherwise it replaces it.
 (up to 40). Keys listed in `toggle:` flip on each press, for pyEfis toggle
 buttons. A comma-separated `fixid` in `outputs` on one of these ids sends the
 keys out as one switch message.
+
+## Transponder
+
+The transponder's CAN-FIX parameters do not fit the map, so the plugin
+carries them itself. `transponder:` names the installation:
+
+- `none`: no transponder traffic.
+- `not_on_can`: another plugin writes the transponder keys (X-Plane's `xpdr:`
+  block on the bench, or a box's own plugin). The gateway sends them on 1236
+  (code), 1237 (status), 1238 (flight ID) and 1239 (reported altitude), every
+  0.5 s, for other displays on the bus. A key that is old is not sent.
+- `on_can`: the transponder is on CAN. The gateway sends each `XPDRCMD`
+  line to it, one frame per request: `IDENT`, `VFR` and the `MODE` verbs as
+  bits on 274, `CODE dddd` as one code request on 308 (the whole code, never
+  digit by digit), and `FLTID id` on 1238. It is the one writer of
+  `XPDRCODE`, `XPDRMODE`, `XPDRREPLY`, `XPDRIDENT`, `XPDRADSB`, `XPDRFLTID`
+  and `XPDRALT`, from 1236-1239, with the frames' quality and failure flags.
+  A parameter the transponder stops sending goes `old` by its key's `tol`.
+
+A code with a digit 8 or 9, an unknown verb or mode, or a flight ID over 8
+characters or not letters and digits is refused and logged, not sent. Frames
+go out only on the quorum leader. The keys are in
+[`doc/transponder_keys.md`](https://github.com/billmallard/fix-gateway/blob/dev/doc/transponder_keys.md).

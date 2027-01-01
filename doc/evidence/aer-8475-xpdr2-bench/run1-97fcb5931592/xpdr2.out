@@ -1,0 +1,22 @@
+1797728969.755  start {'xplane': '10.110.10.167:49000', 'gateway': ('127.0.0.1', 3597)}
+1797729037.086 PASS 0 X-Plane answering; the bus reports the sim's transponder {}
+1797729037.126 PASS 0b the Tessera plugin's NAV page on the panel shows the sim's code {'nav_xpdr': {'t': '1200', 'color': '#FFFFFF', 'label': 'XPDR', 'p': 0}}
+1797729041.241 PASS the driver has placed the aircraft {'phase': 'holding'}
+1797729041.242  waiting 5 s for the driver to settle {}
+1797729046.244  original transponder {'orig': {'code': 1200, 'mode': 3, 'ident': 0.0, 'light': 0.0, 'fault': 0.0, 'fltid': 'N550CR'}}
+1797729047.266 PASS V NAV key 13 opens the XPDR view {'code': {'t': '1200', 'color': '#FFFFFF', 'label': 'CODE', 'p': 0}}
+1797729049.71 PASS A 4521 on the panel: one CODE 4521, X-Plane takes it, the page shows it {'partial_shown': True, 'none_before_fourth': True, 'sent': ['1 CODE 4521'], 'sim_s': 0.02, 'page_s': 0.101, 'sim_codes': [4521], 'page': {'t': '4521', 'color': '#FFFFFF', 'label': 'CODE', 'p': 0}}
+1797729051.697 PASS B 7700 on the panel: sent whole, X-Plane goes 4521 to 7700 directly; red EMERG {'partial_shown': True, 'none_before_fourth': True, 'sent': ['2 CODE 7700'], 'sim_s': 0.061, 'page_s': 0.142, 'sim_codes': [7700], 'page': {'t': '7700', 'color': '#FF3030', 'label': 'EMERG', 'p': 0}}
+1797729052.888 PASS C CLR takes a digit off, a long press clears; nothing sent, the report shows {'hold_marked': True}
+1797729054.838 PASS D 1200 on the panel after the clear: X-Plane goes 7700 to 1200 directly {'partial_shown': True, 'none_before_fourth': True, 'sent': ['3 CODE 1200'], 'sim_s': 0.102, 'page_s': 0.102, 'sim_codes': [1200], 'page': {'t': '1200', 'color': '#FFFFFF', 'label': 'CODE', 'p': 0}}
+1797729064.894 PASS E one digit, then 10 s: dropped, the report shows, nothing sent {'dropped_after_s': 9.77}
+1797729065.056 PASS F STBY on the panel: X-Plane goes to STBY; the STBY lamp lights {'page': {'STBY': {'t': ' STBY ', 'color': '#00FF00', 'label': 'ACTIVE', 'p': 100}, 'ON': {'t': 'ON', 'color': '#FFFFFF', 'label': 'MODE', 'p': 0}, 'ALT': {'t': 'ALT', 'color': '#FFFFFF', 'label': 'MODE', 'p': 0}, 'OFF': {'t': 'OFF', 'color': '#FFFFFF', 'label': 'MODE', 'p': 0}}, 'reported': {'t': ' STBY ', 'color': '#FFFFFF', 'label': 'MODE / REPLY', 'p': 0}}
+1797729065.279 PASS G ON on the panel {'page': {'STBY': {'t': ' STBY ', 'color': '#FFFFFF', 'label': 'MODE', 'p': 0}, 'ON': {'t': 'ON', 'color': '#00FF00', 'label': 'ACTIVE', 'p': 100}, 'ALT': {'t': 'ALT', 'color': '#FFFFFF', 'label': 'MODE', 'p': 0}, 'OFF': {'t': 'OFF', 'color': '#FFFFFF', 'label': 'MODE', 'p': 0}}, 'reported': {'t': 'ON', 'color': '#FFFFFF', 'label': 'MODE / REPLY', 'p': 0}}
+1797729065.401 PASS H ALT on the panel {'page': {'STBY': {'t': ' STBY ', 'color': '#FFFFFF', 'label': 'MODE', 'p': 0}, 'ON': {'t': 'ON', 'color': '#FFFFFF', 'label': 'MODE', 'p': 0}, 'ALT': {'t': 'ALT', 'color': '#00FF00', 'label': 'ACTIVE', 'p': 100}, 'OFF': {'t': 'OFF', 'color': '#FFFFFF', 'label': 'MODE', 'p': 0}}, 'reported': {'t': 'ALT', 'color': '#FFFFFF', 'label': 'MODE / REPLY', 'p': 0}}
+1797729075.411 FAIL I MODE / REPLY shows ALT, its ring lit while X-Plane replies {'reported': {'t': 'ALT', 'color': '#FFFFFF', 'label': 'MODE / REPLY', 'p': 0}}
+1797729075.533 PASS J IDENT on the panel: X-Plane's transponder_id on; the lamp lit {'ident': {'t': ' IDENT ', 'color': '#00FF00', 'label': 'ON', 'p': 100}}
+1797729075.926 PASS K VFR on the panel: the digits drop; X-Plane takes vfr_code 1202; the page shows it {'code': {'t': '1202', 'color': '#FFFFFF', 'label': 'CODE', 'p': 0}}
+1797729076.129 PASS L rel_xpndr failed in the sim: dashes and NO DATA on the page; cleared, the report again {}
+1797729076.142  commands sent {'sent': ['1 CODE 4521', '2 CODE 7700', '3 CODE 1200', '4 MODE STBY', '5 MODE ON', '6 MODE ALT', '7 IDENT', '8 VFR']}
+1797729076.183 PASS R restore the transponder as the session found it {'orig': {'code': 1200, 'mode': 3, 'ident': 0.0, 'light': 0.0, 'fault': 0.0, 'fltid': 'N550CR'}}
+1797729076.184  done {}

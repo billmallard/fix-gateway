@@ -1,0 +1,13 @@
+# AER-8363 WIND2 sim-bench evidence: a straight leg and a turn, in a set
+# wind. V27 from 20 nm before HENER (GOLET -> HENER, about 084), the right
+# turn of about 60 deg at HENER onto HENER -> VTU (about 145), ending once
+# VTU is sequenced. The wind (270 at 20 kt) is set by the session's own
+# logger from 90 s in. X-Plane tier only (en-route items): submitted inline.
+name: wind2-hener-turn
+destination: KSMX
+departure: KSBA
+start: {fix: HENER, before_nm: 20, alt_ft: 7000}
+route:
+  - waypoint: GVO
+  - airway: {id: V27, exit: AVOLS}
+end: {after_fix: VTU, max_s: 1500}

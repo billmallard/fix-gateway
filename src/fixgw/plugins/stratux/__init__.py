@@ -3,9 +3,11 @@ import threading
 import time
 from collections import OrderedDict
 import fixgw.plugin as plugin
+from fixgw import airdata, position
 from fixgw.plugins.stratux import fisb, gdl90, nexrad
-from fixgw.plugins.stratux.ownship import OwnshipWriter
+from fixgw.plugins.stratux.ownship import OwnshipWriter, SlotWriter
 from fixgw.plugins.stratux.status import StatusPoller
+from fixgw.plugins.stratux import traffic
 from fixgw.plugins.stratux.traffic import TrafficWriter, resolve_ownship_address
 from fixgw.plugins.stratux import weather
 from fixgw.plugins.stratux.weather import WeatherStore
@@ -49,6 +51,7 @@ def parse_source(value, log):
 
 class MainThread(threading.Thread):
     poller = None
+    slot = None
 
     def __init__(self, parent):
         super(MainThread, self).__init__()
@@ -83,31 +86,14 @@ class MainThread(threading.Thread):
                     "(database/stratux.yaml); not writing ownship keys" % e
                 )
 
+        # The same fix into a position slot, when the config names one
+        # (STXPOS1): compute's position select takes it like any receiver's.
+        if config.get("position_slot") is not None:
+            self.slot = self.slot_writer(config)
+
         self.traffic = None
         if config.get("traffic", True):
-            try:
-                parent.db_get_item("TFC1TGT")
-            except KeyError:
-                self.log.error(
-                    "traffic: true but the database has no TFC block "
-                    "(database/traffic.yaml); not writing traffic"
-                )
-            else:
-                address, source = resolve_ownship_address(
-                    config, plugin.preferences, self.log
-                )
-                if address is None:
-                    self.log.info("traffic: ownship_address unset")
-                else:
-                    self.log.info(
-                        "traffic: ownship_address {:06X} ({})".format(address, source)
-                    )
-                self.traffic = TrafficWriter(
-                    parent.db_get_item,
-                    self.log,
-                    evict_s=config.get("evict_s", 10),
-                    ownship_address=address,
-                )
+            self.traffic = self.traffic_writer(config)
 
         # Receiver health from its JSON status feed, polled only from the
         # source address (GDL4).
@@ -134,6 +120,54 @@ class MainThread(threading.Thread):
         if config.get("fisb", False):
             self.weather = WeatherStore(self.log)
             self.nexrad = nexrad.Mosaic(self.log)
+
+    def slot_writer(self, config):
+        """The writer of this receiver's position slot, or None when the slot
+        is misnamed, the database has none, or another source holds it.  The
+        rest of the plugin runs either way."""
+        try:
+            n = position.parse_slot(config)
+        except ValueError as e:
+            self.log.error("position: %s; not writing a position slot" % e)
+            self.parent.status["Position"] = "off: bad position_slot"
+            return None
+        refused = position.open_slot(self.parent, "stratux", n, self)
+        if refused is not None:
+            self.log.error(refused)
+            self.parent.status["Position"] = "off: " + refused.split(";")[0]
+            return None
+        self.parent.status["Position"] = "slot %d" % n
+        return SlotWriter(self.parent.db_write, n)
+
+    def traffic_writer(self, config):
+        """The writer of this receiver's traffic source slot (TFCNET4), or
+        None when the slot is misnamed, the database has none, or another
+        traffic source holds it."""
+        try:
+            slot = traffic.parse_slot(config, 1)
+        except ValueError as e:
+            self.log.error("traffic: %s; not writing traffic" % e)
+            self.parent.status["Traffic"] = "off: bad traffic_slot"
+            return None
+        refused = traffic.open_slot(self.parent.db_get_item, "stratux", self, slot)
+        if refused is not None:
+            # The rest of the plugin runs.
+            self.log.error("traffic: " + refused)
+            self.parent.status["Traffic"] = "off: " + refused.split(";")[0]
+            return None
+        self.parent.status["Traffic"] = "slot %d" % slot
+        address, source = resolve_ownship_address(config, plugin.preferences, self.log)
+        if address is None:
+            self.log.info("traffic: ownship_address unset")
+        else:
+            self.log.info("traffic: ownship_address {:06X} ({})".format(address, source))
+        return TrafficWriter(
+            self.parent.db_get_item,
+            self.log,
+            evict_s=config.get("evict_s", 10),
+            ownship_address=address,
+            slot=slot,
+        )
 
     def run(self):
         if self.poller is not None:
@@ -174,6 +208,9 @@ class MainThread(threading.Thread):
             nexrad.unregister(self.nexrad)
         if self.poller is not None:
             self.poller.stop()
+        traffic.release(self)
+        if self.slot is not None:
+            position.release_slot(self.slot.slot, self)
         self.s.close()
         self.running = False
 
@@ -258,19 +295,17 @@ class MainThread(threading.Thread):
             if slipskid != AHRS_INVALID:
                 self.parent.db_write("ALAT", -math.sin(slipskid / 10.0 * math.pi / 180))
             # Pressure altitude, unsigned, plus 5000 ft: Stratux packs
-            # uint16(alt + 5000.5), and the cast truncates.
+            # uint16(alt + 5000.5), and the cast truncates.  It is read
+            # against 29.92 (the BMP's BaroPressureAltitude), and ALT is
+            # read at BARO (ALTDATUM1).
             if palt != PALT_INVALID:
-                self.parent.db_write("ALT", palt - 5000)
+                self.write_altitude(palt - 5000)
             if vs != AHRS_INVALID:
                 self.parent.db_write("VS", vs)
-        elif msg[0] == 0x0A and len(msg) >= 16:
-            # ownship report; horizontal velocity is ground speed, not IAS
-            tmp = struct.unpack("BB", msg[14:16])
-            gnd_speed = (tmp[0] << 4) | (tmp[1] >> 4)
-            # 0xFFF is "no horizontal velocity available": skip the write so
-            # GS goes stale instead of reading 4095 kt
-            if gnd_speed != 0xFFF:
-                self.parent.db_write("GS", gnd_speed)
+        # The ownship report's ground speed goes to STXGS with the rest of
+        # the report (ownship.py), never to GS: GS is the position select's,
+        # copied from one position source's slot (SRC5a, fix-gateway#313),
+        # which with position_slot set may be this receiver's.
         elif msg[0] == fisb.UPLINK and self.weather is not None:
             uplink = fisb.parse_uplink_message(msg)
             if uplink is not None:
@@ -280,8 +315,20 @@ class MainThread(threading.Thread):
 
         if self.ownship is not None:
             self.ownship.handle(msg)
+        if self.slot is not None:
+            self.slot.handle(msg)
         if self.traffic is not None:
             self.traffic.handle(msg)
+
+    def write_altitude(self, palt):
+        try:
+            baro = self.parent.db_read("BARO")
+        except KeyError:
+            baro = None
+        alt, bad = airdata.altitude_at_baro(palt, airdata.STANDARD_INHG, baro)
+        # set() leaves ALT's annunciate bit alone; a 4-tuple write would
+        # clear it on every message.
+        self.parent.db_get_item("ALT").set(alt, bad=bad, fail=False)
 
     def stop(self):
         self.getout = True

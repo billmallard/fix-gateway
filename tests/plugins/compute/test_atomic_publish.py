@@ -202,12 +202,14 @@ def item(clock):
 
 
 def test_set_writes_value_and_every_flag_with_one_callback(item):
+    """FIXGW-DB-006 | Set writes value and every flag with one callback."""
     o, calls = item
     o.set(5.0, old=True, bad=True, fail=True, secfail=True)
     assert calls == [(5.0, False, True, True, True, True)]
 
 
 def test_set_leaves_a_flag_it_is_not_given(item):
+    """FIXGW-DB-006 | Set leaves a flag it is not given."""
     o, calls = item
     o.set(5.0, bad=True)
     o.set(6.0, fail=True)
@@ -215,6 +217,7 @@ def test_set_leaves_a_flag_it_is_not_given(item):
 
 
 def test_set_bounds_the_value_and_ends_the_expiry(item, clock):
+    """FIXGW-DB-006 | Set bounds the value and ends the expiry."""
     o, calls = item
     o.set(1.0)
     clock.now += 3.0

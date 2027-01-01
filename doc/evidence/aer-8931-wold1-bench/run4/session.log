@@ -1,0 +1,30 @@
+2026-12-26T10:30:13Z live-now
+  /home/pyefis/src/fix-gateway aer-8979/ap-trim-caution 97d1d378
+  /home/pyefis/src/pyEfis aer-8978/navcrs1-radio-course 7ceab78e
+  fixgw MainPID=2736690 ActiveEnterTimestamp=Sat 2026-12-26 10:29:08 UTC 
+  pyefis MainPID=2736819 ActiveEnterTimestamp=Sat 2026-12-26 10:29:12 UTC 
+  sitlbench mode ours
+2026-12-26T10:38:27Z session 57f350624950 flying
+2026-12-26T10:38:27Z live-now 57f350624950
+  /home/pyefis/src/fix-gateway dev f82b6a8b
+  /home/pyefis/src/pyEfis aer-8978/navcrs1-radio-course 7ceab78e
+  fixgw MainPID=2744323 ActiveEnterTimestamp=Sat 2026-12-26 10:35:57 UTC 
+  pyefis MainPID=2743690 ActiveEnterTimestamp=Sat 2026-12-26 10:35:34 UTC 
+  sitlbench mode ours
+2026-12-26T10:39:18Z live: LAT fresh
+2026-12-26T10:39:29Z scan C_live-1: 6121 keys, 80 live, 2030 flagged, live and flagged: DALT ADF1RB ADF1BRG
+2026-12-26T10:39:33Z handover C_live MAGVAR: 20 distinct values over 4 s, old in 1/20 samples, first True last False
+2026-12-26T10:39:37Z flagonly C_live AOA: 20 distinct values over 4 s, fail in 20/20 samples; after put-back ('2.0387613773345947', '')
+2026-12-26T10:39:44Z scan C_live-2: 6121 keys, 80 live, 2030 flagged, live and flagged: DALT ADF1RB ADF1BRG
+2026-12-26T10:39:46Z LAT now @rLAT;34.763282775878906;00000
+2026-12-26T10:39:46Z frame /home/pyefis/bench-scratch/aer8931/C_live.png
+2026-12-26T10:39:46Z C_live: writer lines in fixgw 2747252's journal
+    Dec 26 10:39:13 beelinkpyefis fixgw[2747252]: WARNING:20261226-10:39:13:database - FIX key MAGVAR has a second writer: xplane now writes it, compute already did
+    Dec 26 10:39:29 beelinkpyefis fixgw[2747252]: WARNING:20261226-10:39:29:database - FIX key MAGVAR has a second writer: netfix now writes it, compute, xplane already did
+    Dec 26 10:39:33 beelinkpyefis fixgw[2747252]: WARNING:20261226-10:39:33:database - FIX key AOA has a second writer: netfix now writes it, xplane already did
+2026-12-26T10:39:46Z live-now end
+  /home/pyefis/src/fix-gateway dev f82b6a8b
+  /home/pyefis/src/pyEfis aer-8978/navcrs1-radio-course 7ceab78e
+  fixgw MainPID=2747252 ActiveEnterTimestamp=Sat 2026-12-26 10:38:30 UTC 
+  pyefis MainPID=2743690 ActiveEnterTimestamp=Sat 2026-12-26 10:35:34 UTC 
+  sitlbench mode ours

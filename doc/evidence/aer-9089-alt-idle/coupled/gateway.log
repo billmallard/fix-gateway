@@ -1,0 +1,17 @@
+2026-12-26 19:27:30,011 database INFO Initializing Database
+2026-12-26 19:27:30,272 fixgw.mavlink INFO Initializing
+2026-12-26 19:27:30,273 fixgw.mavlink INFO Starting
+2026-12-26 19:27:50,331 fixgw.guidance INFO Initializing
+2026-12-26 19:27:50,432 sitl.guidance INFO guidance: AP: engaging
+2026-12-26 19:27:50,525 fixgw.mavlink INFO mavlink: inner loop: engaged (GUIDED)
+2026-12-26 19:27:51,034 sitl.guidance INFO guidance: AP: engaged
+2026-12-26 19:27:56,752 sitl.guidance WARNING guidance: Min speed: holding 35 kt
+2026-12-26 19:27:56,752 sitl.guidance INFO guidance: autopilot: Min speed: holding 35 kt
+2026-12-26 19:29:27,666 sitl.guidance INFO guidance: ALT taken
+2026-12-26 19:29:27,767 sitl.guidance WARNING guidance: Speed low: add power
+2026-12-26 19:29:27,767 sitl.guidance INFO guidance: autopilot: Speed low: add power
+2026-12-26 19:29:34,589 sitl.guidance WARNING guidance: Min speed: holding 35 kt
+2026-12-26 19:29:34,589 sitl.guidance INFO guidance: autopilot: Min speed: holding 35 kt
+2026-12-26 19:30:14,832 sitl.guidance WARNING guidance: ALT mistrack: target not echoed
+2026-12-26 19:30:14,832 sitl.guidance INFO guidance: autopilot: ALT mistrack: target not echoed
+2026-12-26 19:30:20,193 fixgw.mavlink INFO Stopping

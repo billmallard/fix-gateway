@@ -1,0 +1,8 @@
+2026-12-26T05:01:56Z start: probe pid 2653034 fix-gateway 05860458468dd4f7bc605997f5e5f2264156d4a2
+2026-12-26T05:03:39Z stop: probe stopped by itself
+2026-12-26T05:03:39Z probe: 2026-12-26T05:03:10Z PASS keys fresh with the sim flying {"start": {"TRIMP": 23.938924074172974, "TRIMR": 0.0, "TRIMY": 0.0}}
+2026-12-26T05:03:39Z probe: 2026-12-26T05:03:21Z FAIL TRIMR aileron_trim_right {"key": "TRIMR", "start": 0.0, "end": 11.54, "monotonic": true, "why": "no movement for 3 s"}
+2026-12-26T05:03:39Z probe: 2026-12-26T05:03:25Z FAIL TRIMR aileron_trim_left {"key": "TRIMR", "start": 11.54, "end": 11.54, "monotonic": true, "why": "no movement for 3 s"}
+2026-12-26T05:03:39Z probe: 2026-12-26T05:03:38Z FAIL TRIMR ramp by DREF {"key": "TRIMR", "misses": [[-1.0, 11.54], [-0.9, 11.54], [-0.8, 11.54], [-0.7, 11.54], [-0.6, 11.54], [-0.5, 11.54], [-0.4, 11.54], [-0.3, 11.54], [-0.2, 11.54], [-0.1, 11.54], [0.0, 11.54], [0.1, 11.54], [0.2, 11.54], [0.3, 11.54], [0.4, 11.54], "stopped"]}
+2026-12-26T05:03:39Z probe: 2026-12-26T05:03:38Z FAIL TRIMR restored {"key": "TRIMR", "want": 0.0, "got": 11.54}
+2026-12-26T05:03:39Z probe: 2026-12-26T05:03:38Z PASS keys old after the session {"waited_s": 0.0}

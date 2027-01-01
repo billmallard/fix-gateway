@@ -116,8 +116,16 @@ def fresh(database, key, value):
 def test_shipped_catalogue_loads_without_refusals(database):
     p = make(database)
     assert p.refused == []
-    assert [m.entry.id for m in p.messages] == ["CASTEST", "APLINK", "HDGFAIL",
-                                                 "NAVFAIL", "MAGOLD"]
+    assert [m.entry.id for m in p.messages] == (
+        ["CASTEST", "APLINK", "APMISTRK", "APMISCMP", "APLIMIT", "APSPDLO",
+         "APSPDHI", "APSPDMIS", "APTRIMUP", "APTRIMDN", "HDGFAIL", "NAVFAIL", "MAGOLD", "POSCHG",
+         "OILP1", "OILT1", "TACH1"]
+        + ["CHT1{}".format(n) for n in range(1, 7)]
+        + ["EGT1{}".format(n) for n in range(1, 7)]
+        + ["FUELP1", "FUELQ1", "FUELQ2", "FUELQ3", "FUELQT", "FUELLOW1",
+           "FUELLOW2", "FUELLOW3", "FUELPLOW1", "FUELDISAG", "FUELLOADHI", "FUELNOLOAD",
+           "FUELUNCONF", "VOLT",
+           "CURRNT", "DSPFAN1", "DSPFAN2", "DSPHOT1", "DSPHOT2"])
 
 
 def test_cas_test_is_an_advisory_held_until_acknowledged(database):
@@ -267,6 +275,68 @@ def test_ap_link_lost_clears_5_s_after_the_link_is_steady(database):
     assert "APLINK" not in ids(database)
 
 
+# -- the guidance computer's monitors (FGCMON, AER-8623) ---------------------
+
+@pytest.mark.parametrize("key,level,text", [
+    ("APMISTRK", 2, "AP MISTRACK"),
+    ("APMISCMP", 3, "AP MISCOMPARE"),
+    ("APLIMIT", 3, "AP LIMIT"),
+])
+def test_each_autopilot_monitor_raises_its_line_at_its_level(database, key, level, text):
+    p = make(database)
+    fresh(database, "HEAD", 90.0)
+    past_test(p, database)
+    fresh(database, key, False)
+    step(p)
+    assert key not in ids(database)
+    fresh(database, key, True)
+    step(p)
+    assert (level, False, key, text) in lines(database)
+    details = [s.split("|")[4] for s in slots(database) if s and s.split("|")[2] == key]
+    assert details == (["HANDS ON THE CONTROLS"] if level == 3 else [""])
+
+
+# -- AP TRIM (APTRIM1, AER-8979): the way to trim, live ---------------------
+
+def test_ap_trim_says_which_way_to_trim_and_goes_as_the_pilot_trims(database):
+    p = make(database)
+    fresh(database, "HEAD", 90.0)
+    past_test(p, database)
+    fresh(database, "APTRIM", 0)
+    step(p)
+    assert not {"APTRIMUP", "APTRIMDN"} & set(ids(database))
+    for value, ident, detail in ((2, "APTRIMDN", "TRIM NOSE DOWN"),
+                                 (1, "APTRIMUP", "TRIM NOSE UP")):
+        fresh(database, "APTRIM", value)
+        step(p)
+        assert (2, False, ident, "AP TRIM") in lines(database)
+        assert [s.split("|")[4] for s in slots(database)
+                if s and s.split("|")[2] == ident] == [detail]
+        # Trimmed: it goes at once, with no hold to trim past.
+        fresh(database, "APTRIM", 0)
+        step(p, 0.1)
+        assert ident not in ids(database)
+
+
+def test_ap_mistrack_and_miscompare_hold_5_s_and_ap_limit_until_acknowledged(database):
+    p = make(database)
+    fresh(database, "HEAD", 90.0)
+    past_test(p, database)
+    for key in ("APMISTRK", "APMISCMP", "APLIMIT"):
+        fresh(database, key, True)
+    step(p)
+    for key in ("APMISTRK", "APMISCMP", "APLIMIT"):
+        fresh(database, key, False)
+    step(p)
+    step(p, 4.9)
+    assert {"APMISTRK", "APMISCMP", "APLIMIT"} <= set(ids(database))
+    step(p, 0.2)
+    assert ids(database) == ["APLIMIT"]
+    database.write("CASACK", database.read("CASSEQ")[0])
+    step(p, 0.1)
+    assert "APLIMIT" not in ids(database)
+
+
 def test_hdg_fail_is_a_caution_on_heading_invalid(database):
     p = make(database)
     fresh(database, "HEAD", 90.0)
@@ -293,6 +363,8 @@ def test_mag_model_old_is_a_caution_on_magmodels_annunciate_flag(database):
     assert (2, False, "MAGOLD", "MAG MODEL OLD") in lines(database)
     database.get_raw_item("MAGMODEL").annunciate = False
     step(p)
+    assert "MAGOLD" in ids(database)  # the annunciate clear hold
+    step(p, cas.ANNUNCIATE_CLEAR + 0.1)
     assert "MAGOLD" not in ids(database)
 
 
@@ -697,6 +769,7 @@ def test_annunciate_only_on_a_valid_key(database):
     assert "OILP" in ids(database)
     item.fail = True
     step(p)
+    step(p, cas.ANNUNCIATE_CLEAR + 0.1)
     assert "OILP" not in ids(database)
 
 
@@ -708,6 +781,36 @@ def test_value_condition_only_on_a_valid_key(database):
     database.get_raw_item("APDISC").old = True
     step(p)
     assert "DISC" not in ids(database)
+
+
+def test_a_masked_value_compares_only_the_bits_it_names(database):
+    """FUELMM7: ``KEY & mask op literal`` on an int key's bits, so FUEL LOAD
+    UNVERIFIED holds on SET and RESTORED whatever GAP reads."""
+    entry = {"id": "UNCONF", "level": "advisory", "text": "UNCONF",
+             "when": {"value": "FUELSTAT & 3 == 3"}}
+    p = make(database, [entry])
+    for stat, shown in ((0, False), (1, False), (2, False), (3, True),
+                        (4, False), (5, False), (7, True), (3, True), (1, False)):
+        fresh(database, "FUELSTAT", stat)
+        step(p, 0.1)
+        assert ("UNCONF" in ids(database)) is shown, stat
+    fresh(database, "FUELSTAT", 3)
+    step(p, 0.1)
+    database.get_raw_item("FUELSTAT").old = True
+    step(p, 0.1)
+    assert "UNCONF" not in ids(database)
+
+
+def test_a_hex_mask_and_another_operator_parse(database):
+    entry = {"id": "GAP", "level": "advisory", "text": "GAP",
+             "when": {"value": "FUELSTAT & 0x04 != 0"}}
+    p = make(database, [entry])
+    fresh(database, "FUELSTAT", 5)
+    step(p, 0.1)
+    assert "GAP" in ids(database)
+    fresh(database, "FUELSTAT", 3)
+    step(p, 0.1)
+    assert "GAP" not in ids(database)
 
 
 def test_a_short_blip_between_cycles_still_raises(database):
@@ -782,6 +885,12 @@ def test_never_written_ignores_the_keys_own_expiry(database):
      "do not combine"),
     ({"when": {"annunciate": "OILP1", "grace": 5}}, "grace applies"),
     ({"level": "warning", "on_delay": 2}, "on_delay_reason"),
+    ({"when": {"value": "HEAD & 1 == 1"}}, "not an int"),
+    ({"when": {"value": "HIDEBUTTON & 1 == 1"}}, "not an int"),
+    ({"when": {"value": "FUELSTAT & x == 1"}}, "whole number"),
+    ({"when": {"value": "FUELSTAT & 0 == 0"}}, "above 0"),
+    ({"when": {"value": "FUELSTAT & 1 =="}}, "KEY op literal"),
+    ({"when": {"value": "FUELSTAT | 1 == 1"}}, "KEY op literal"),
 ])
 def test_bad_entry_is_refused_and_named_and_the_rest_load(database, caplog,
                                                           change, reason):
@@ -1004,3 +1113,57 @@ def test_thread_publishes_cas_test_on_the_real_loop(database):
     finally:
         p.stop()
     assert not p.thread.is_alive()
+
+
+# -- the position source change (SRC5a) ----------------------------------------
+
+def test_a_change_of_position_source_is_an_advisory_held_until_acknowledged(database):
+    """Every change of POSUSED is annunciated (roadmap 9.1, "Source selection
+    for position", (c)); the start's first choice is not a change."""
+    p = make(database)
+    past_test(p, database)
+    fresh(database, "POSUSED", 1)          # the select's first choice
+    step(p, 0.1)
+    assert "POSCHG" not in ids(database)
+    fresh(database, "POSUSED", 2)          # slot 1 lost its fix
+    step(p, 0.1)
+    assert (1, False, "POSCHG", "GPS SOURCE CHANGED") in lines(database)
+    step(p, 60.0)                          # latched: no change since, still shown
+    assert (1, False, "POSCHG", "GPS SOURCE CHANGED") in lines(database)
+    database.write("CASACK", database.read("CASSEQ")[0])
+    step(p, 0.1)
+    assert "POSCHG" not in ids(database)
+    fresh(database, "POSUSED", 1)          # back to slot 1: a change again
+    step(p, 0.1)
+    assert (1, False, "POSCHG", "GPS SOURCE CHANGED") in lines(database)
+
+
+def test_the_first_choice_is_not_a_change_before_its_event_is_applied(database):
+    # Seen in the real gateway (doc/evidence/aer-8764-possrc): compute's first
+    # POSUSED write lands, and an evaluation runs before its queued event
+    # reaches the plugin thread.
+    p = make(database)
+    past_test(p, database)
+    fresh(database, "POSUSED", 1)
+    p._evaluate(p.clock.t, polled=False)   # the event still queued
+    step(p, 0.1)
+    assert "POSCHG" not in ids(database)
+    fresh(database, "POSUSED", 2)
+    step(p, 0.1)
+    assert "POSCHG" in ids(database)
+
+
+def test_a_position_source_chosen_before_cas_started_is_not_a_change(database):
+    fresh(database, "POSUSED", 2)
+    p = make(database)
+    past_test(p, database)
+    step(p, 5.0)
+    assert "POSCHG" not in ids(database)
+
+
+def test_changed_needs_a_latch(database, caplog):
+    entry = {"id": "X", "level": "advisory", "text": "X", "when": {"changed": "POSUSED"}}
+    p = make(database, entries=[entry])
+    assert [m.entry.id for m in p.messages] == ["CASTEST"]
+    assert p.refused == ["X"]
+    assert any("changed needs latch: true" in r.getMessage() for r in caplog.records)

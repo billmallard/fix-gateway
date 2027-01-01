@@ -105,6 +105,7 @@ def test_golden_offsets_every_field_lands_in_its_own_slot():
 
 # 7.1.3
 def test_flipped_body_byte_is_a_checksum_error():
+    """FIXGW-ONSPEED-001 | Flipped body byte is a checksum error."""
     for i in range(2, 76):
         corrupt = bytearray(V1)
         corrupt[i] = ord("7") if corrupt[i] != ord("7") else ord("8")
@@ -119,6 +120,7 @@ def test_lowercase_checksum_is_accepted():
 
 
 def test_non_hex_checksum_is_a_checksum_error():
+    """FIXGW-ONSPEED-001 | Non hex checksum is a checksum error."""
     with pytest.raises(SentenceError) as err:
         parse(V1[:-2] + b"ZZ")
     assert err.value.reason == "checksum"
@@ -152,6 +154,7 @@ def test_datamark_with_a_leading_zero_past_two_digits_is_rejected():
 
 # 7.1.5
 def test_v4_lateral_g_overflow_is_rejected_whole():
+    """FIXGW-ONSPEED-001 | V4 lateral g overflow is rejected whole."""
     with pytest.raises(SentenceError) as err:
         parse(V4)
     assert err.value.reason == "grammar"
@@ -172,6 +175,7 @@ def _overflow_value(i, rng=None):
 
 @pytest.mark.parametrize("i", range(len(FIELDS)), ids=[f[0] for f in FIELDS])
 def test_first_overflow_of_any_field_before_datamark_is_rejected(i):
+    """FIXGW-ONSPEED-001 | First overflow of any field before datamark is rejected."""
     raw = list(V1_RAW)
     raw[i] = _overflow_value(i)
     line = encode(raw).encode()
@@ -185,6 +189,7 @@ def test_first_overflow_of_any_field_before_datamark_is_rejected(i):
 def test_any_one_digit_overflow_upstream_of_the_spin_cue_is_rejected(i):
     # Spec 3.4/7.1.5: rule 4 is safe only if no single-field overflow
     # upstream of DataMark still matches the 74-byte grammar.
+    """FIXGW-ONSPEED-001 | Any one digit overflow upstream of the spin cue is rejected."""
     rng = random.Random(i)
     for _ in range(2000):
         raw = list(V1_RAW)
@@ -211,6 +216,7 @@ def test_spin_cue_overflow_is_the_one_shift_rule_4_cannot_see():
 
 def test_unsigned_ias_from_a_negative_value_is_rejected():
     # C's unsigned(-50) prints 4294967246: ten digits in a four-digit slot.
+    """FIXGW-ONSPEED-001 | Unsigned ias from a negative value is rejected."""
     body = V1[:11] + b"4294967246" + V1[15:-2]
     with pytest.raises(SentenceError):
         parse(_with_checksum(body))
@@ -218,6 +224,7 @@ def test_unsigned_ias_from_a_negative_value_is_rejected():
 
 # 7.1.6
 def test_truncated_v1_at_every_length_raises_only_sentence_error():
+    """FIXGW-ONSPEED-001 | Truncated v1 at every length raises only sentence error."""
     for n in range(len(V1)):
         with pytest.raises(SentenceError):
             parse(V1[:n])
@@ -225,6 +232,7 @@ def test_truncated_v1_at_every_length_raises_only_sentence_error():
 
 # 7.1.7
 def test_g3x_line_is_wrong_format():
+    """FIXGW-ONSPEED-001 | G3x line is wrong format."""
     g3x = b"=1100000000+052-0123___0854+04500____+03+11" + b"62" + b"_" * 10 + b"A1"
     with pytest.raises(SentenceError) as err:
         parse(g3x)
@@ -232,6 +240,7 @@ def test_g3x_line_is_wrong_format():
 
 
 def test_other_sentence_id_is_grammar():
+    """FIXGW-ONSPEED-001 | Other sentence id is grammar."""
     with pytest.raises(SentenceError) as err:
         parse(_with_checksum(b"#2" + V1[2:-2]))
     assert err.value.reason == "grammar"
@@ -239,6 +248,7 @@ def test_other_sentence_id_is_grammar():
 
 # 7.1.8
 def test_non_ascii_byte_is_encoding():
+    """FIXGW-ONSPEED-001 | Non ascii byte is encoding."""
     bad = bytearray(V1)
     bad[40] = 0xB0
     with pytest.raises(SentenceError) as err:

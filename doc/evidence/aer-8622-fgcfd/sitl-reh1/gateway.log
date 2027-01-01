@@ -1,0 +1,23 @@
+2026-12-21 16:16:48,944 database INFO Initializing Database
+2026-12-21 16:16:54,213 fixgw.mavlink INFO Initializing
+2026-12-21 16:16:54,213 fixgw.guidance INFO Initializing
+2026-12-21 16:16:54,213 fixgw.netfix INFO Initializing
+2026-12-21 16:16:54,213 fixgw.mavlink INFO Starting
+2026-12-21 16:16:54,220 fixgw.guidance INFO Starting
+2026-12-21 16:16:54,231 fixgw.guidance INFO guidance: on; simulators and SITL only until the bench gate of doc/flight_guidance.md section 9.10
+2026-12-21 16:16:54,235 fixgw.netfix INFO Starting
+2026-12-21 16:16:54,319 fixgw.netfix INFO Client connection from 127.0.0.1 port 37780
+2026-12-21 16:17:35,125 fixgw.guidance INFO guidance: FD on
+2026-12-21 16:19:17,248 database WARNING FIX key VSSEL has a second writer: netfix now writes it, guidance already did
+2026-12-21 16:19:52,663 fixgw.guidance INFO guidance: capturing 2600 ft from 2523 ft at +400 fpm
+2026-12-21 16:20:00,730 fixgw.guidance INFO guidance: captured 2600 ft
+2026-12-21 16:20:30,762 fixgw.guidance INFO guidance: capture at 2600 ft: overshoot 0 ft
+2026-12-21 16:20:34,134 fixgw.guidance INFO guidance: AP: engaging into the FD's HDG, ALT
+2026-12-21 16:20:34,182 fixgw.mavlink INFO mavlink: inner loop: engaged (GUIDED)
+2026-12-21 16:20:34,736 fixgw.guidance INFO guidance: AP: engaged
+2026-12-21 16:21:02,082 fixgw.guidance INFO guidance: autopilot disconnect (PILOT) cleared itself
+2026-12-21 16:21:29,921 fixgw.guidance INFO guidance: FD off
+2026-12-21 16:21:32,153 fixgw.mavlink INFO Stopping
+2026-12-21 16:21:32,154 fixgw.guidance INFO Stopping
+2026-12-21 16:21:32,345 fixgw.netfix INFO Disconnected by 127.0.0.1 port 37780
+2026-12-21 16:21:32,345 fixgw.netfix INFO Stopping

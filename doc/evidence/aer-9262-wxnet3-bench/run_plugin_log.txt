@@ -1,0 +1,55 @@
+WARNING:2026-12-28 16:04:46,916:wx_online - module /home/pyefis/bench-scratch/aer-9262/tree/src/fixgw/plugins/wx_online/__init__.py
+WARNING:2026-12-28 16:04:54,780:wx_online - status radar: ok, last ok 2026-12-28T16:04:47Z, 1 fetches, 0 failed, 0 retries
+WARNING:2026-12-28 16:09:55,543:wx_online - status radar: ok, last ok 2026-12-28T16:09:48Z, 2 fetches, 0 failed, 0 retries
+WARNING:2026-12-28 16:14:55,809:wx_online - status radar: ok, last ok 2026-12-28T16:14:49Z, 3 fetches, 0 failed, 0 retries
+WARNING:2026-12-28 16:20:01,589:wx_online - radar: fetch failed (timed out (tried 129.186.90.1: timed out; 2610:130:108:480::81ba:5a01: [Errno 101] Network is unreachable)); retrying in 15 s, keeping what is held until it ages out
+WARNING:2026-12-28 16:20:01,604:wx_online - status radar: failing, last ok 2026-12-28T16:14:49Z, 4 fetches, 1 failed, 0 retries
+WARNING:2026-12-28 16:20:25,292:wx_online - radar: fetching again after 1 failed try, 327 s since the last success
+WARNING:2026-12-28 16:25:01,820:wx_online - status radar: ok, last ok 2026-12-28T16:20:16Z, 5 fetches, 1 failed, 1 retries
+WARNING:2026-12-28 16:30:02,430:wx_online - status radar: ok, last ok 2026-12-28T16:25:16Z, 6 fetches, 1 failed, 1 retries
+WARNING:2026-12-28 16:30:27,583:wx_online - radar: fetch failed (timed out (tried 129.186.90.1: timed out; 2610:130:108:480::81ba:5a01: [Errno 101] Network is unreachable)); retrying in 15 s, keeping what is held until it ages out
+WARNING:2026-12-28 16:31:24,566:wx_online - radar: fetching again after 2 failed tries, 366 s since the last success
+WARNING:2026-12-28 16:35:02,532:wx_online - status radar: ok, last ok 2026-12-28T16:31:23Z, 9 fetches, 3 failed, 3 retries
+WARNING:2026-12-28 16:40:02,870:wx_online - status radar: ok, last ok 2026-12-28T16:36:23Z, 10 fetches, 3 failed, 3 retries
+WARNING:2026-12-28 16:41:33,699:wx_online - radar: fetch failed (timed out (tried 129.186.90.1: timed out; 2610:130:108:480::81ba:5a01: [Errno 101] Network is unreachable)); retrying in 15 s, keeping what is held until it ages out
+WARNING:2026-12-28 16:41:52,566:wx_online - radar: fetching again after 1 failed try, 326 s since the last success
+WARNING:2026-12-28 16:45:03,239:wx_online - status radar: ok, last ok 2026-12-28T16:41:48Z, 12 fetches, 4 failed, 4 retries
+WARNING:2026-12-28 16:50:03,462:wx_online - status radar: ok, last ok 2026-12-28T16:46:49Z, 13 fetches, 4 failed, 4 retries
+WARNING:2026-12-28 16:51:59,578:wx_online - radar: fetch failed (timed out (tried 129.186.90.1: timed out; 2610:130:108:480::81ba:5a01: [Errno 101] Network is unreachable)); retrying in 15 s, keeping what is held until it ages out
+WARNING:2026-12-28 16:52:57,039:wx_online - radar: fetching again after 2 failed tries, 366 s since the last success
+WARNING:2026-12-28 16:55:04,100:wx_online - status radar: ok, last ok 2026-12-28T16:52:55Z, 16 fetches, 6 failed, 6 retries
+WARNING:2026-12-28 17:00:04,649:wx_online - status radar: ok, last ok 2026-12-28T16:57:56Z, 17 fetches, 6 failed, 6 retries
+WARNING:2026-12-28 17:03:06,618:wx_online - radar: fetch failed (timed out (tried 129.186.90.1: timed out; 2610:130:108:480::81ba:5a01: [Errno 101] Network is unreachable)); retrying in 15 s, keeping what is held until it ages out
+WARNING:2026-12-28 17:03:28,274:wx_online - radar: fetching again after 1 failed try, 326 s since the last success
+WARNING:2026-12-28 17:05:05,244:wx_online - status radar: ok, last ok 2026-12-28T17:03:21Z, 19 fetches, 7 failed, 7 retries
+WARNING:2026-12-28 17:08:32,543:wx_online - radar: fetch failed (timed out (tried 129.186.90.1: timed out; 2610:130:108:480::81ba:5a01: [Errno 101] Network is unreachable)); retrying in 15 s, keeping what is held until it ages out
+WARNING:2026-12-28 17:10:05,622:wx_online - status radar: failing, last ok 2026-12-28T17:03:21Z, 22 fetches, 10 failed, 9 retries
+WARNING:2026-12-28 17:10:32,295:wx_online - radar: fetching again after 3 failed tries, 427 s since the last success
+WARNING:2026-12-28 17:15:05,682:wx_online - status radar: ok, last ok 2026-12-28T17:10:28Z, 23 fetches, 10 failed, 10 retries
+WARNING:2026-12-28 17:20:06,040:wx_online - status radar: ok, last ok 2026-12-28T17:15:28Z, 24 fetches, 10 failed, 10 retries
+WARNING:2026-12-28 17:25:06,909:wx_online - status radar: ok, last ok 2026-12-28T17:20:29Z, 25 fetches, 10 failed, 10 retries
+WARNING:2026-12-28 17:30:07,259:wx_online - status radar: ok, last ok 2026-12-28T17:25:30Z, 26 fetches, 10 failed, 10 retries
+WARNING:2026-12-28 17:30:40,527:wx_online - radar: fetch failed (timed out (tried 129.186.90.1: timed out; 2610:130:108:480::81ba:5a01: [Errno 101] Network is unreachable)); retrying in 15 s, keeping what is held until it ages out
+WARNING:2026-12-28 17:31:37,912:wx_online - radar: fetching again after 2 failed tries, 366 s since the last success
+WARNING:2026-12-28 17:35:08,208:wx_online - status radar: ok, last ok 2026-12-28T17:31:36Z, 29 fetches, 12 failed, 12 retries
+WARNING:2026-12-28 17:40:08,598:wx_online - status radar: ok, last ok 2026-12-28T17:36:36Z, 30 fetches, 12 failed, 12 retries
+WARNING:2026-12-28 17:41:46,641:wx_online - radar: fetch failed (timed out (tried 129.186.90.1: timed out; 2610:130:108:480::81ba:5a01: [Errno 101] Network is unreachable)); retrying in 15 s, keeping what is held until it ages out
+WARNING:2026-12-28 17:42:08,727:wx_online - radar: fetching again after 1 failed try, 326 s since the last success
+WARNING:2026-12-28 17:45:09,098:wx_online - status radar: ok, last ok 2026-12-28T17:42:01Z, 32 fetches, 13 failed, 13 retries
+WARNING:2026-12-28 17:47:12,525:wx_online - radar: fetch failed (timed out (tried 129.186.90.1: timed out; 2610:130:108:480::81ba:5a01: [Errno 101] Network is unreachable)); retrying in 15 s, keeping what is held until it ages out
+WARNING:2026-12-28 17:48:09,387:wx_online - radar: fetching again after 2 failed tries, 366 s since the last success
+WARNING:2026-12-28 17:50:09,260:wx_online - status radar: ok, last ok 2026-12-28T17:48:08Z, 35 fetches, 15 failed, 15 retries
+WARNING:2026-12-28 17:55:09,506:wx_online - status radar: ok, last ok 2026-12-28T17:53:08Z, 36 fetches, 15 failed, 15 retries
+WARNING:2026-12-28 17:58:18,587:wx_online - radar: fetch failed (timed out (tried 129.186.90.1: timed out; 2610:130:108:480::81ba:5a01: [Errno 101] Network is unreachable)); retrying in 15 s, keeping what is held until it ages out
+WARNING:2026-12-28 17:59:15,510:wx_online - radar: fetching again after 2 failed tries, 366 s since the last success
+WARNING:2026-12-28 18:00:09,822:wx_online - status radar: ok, last ok 2026-12-28T17:59:13Z, 39 fetches, 17 failed, 17 retries
+WARNING:2026-12-28 18:04:24,466:wx_online - radar: fetch failed (timed out (tried 129.186.90.1: timed out; 2610:130:108:480::81ba:5a01: [Errno 101] Network is unreachable)); retrying in 15 s, keeping what is held until it ages out
+WARNING:2026-12-28 18:05:10,636:wx_online - status radar: failing, last ok 2026-12-28T17:59:13Z, 41 fetches, 19 failed, 18 retries
+WARNING:2026-12-28 18:09:16,690:wx_online - radar: fetching again after 4 failed tries, 601 s since the last success
+WARNING:2026-12-28 18:10:10,747:wx_online - status radar: ok, last ok 2026-12-28T18:09:15Z, 44 fetches, 21 failed, 20 retries
+WARNING:2026-12-28 18:14:25,695:wx_online - radar: fetch failed (timed out (tried 129.186.90.1: timed out; 2610:130:108:480::81ba:5a01: [Errno 101] Network is unreachable)); retrying in 15 s, keeping what is held until it ages out
+WARNING:2026-12-28 18:14:46,544:wx_online - radar: fetching again after 1 failed try, 326 s since the last success
+WARNING:2026-12-28 18:15:11,438:wx_online - status radar: ok, last ok 2026-12-28T18:14:40Z, 46 fetches, 22 failed, 21 retries
+WARNING:2026-12-28 18:20:12,397:wx_online - status radar: ok, last ok 2026-12-28T18:19:41Z, 47 fetches, 22 failed, 21 retries
+WARNING:2026-12-28 18:24:51,451:wx_online - radar: fetch failed (timed out (tried 129.186.90.1: timed out; 2610:130:108:480::81ba:5a01: [Errno 101] Network is unreachable)); retrying in 15 s, keeping what is held until it ages out
+WARNING:2026-12-28 18:24:52,465:wx_online - status end: {'State': 'fetching', 'Products': 'METAR 2965, PIREP 553, SIGMET 7, SPECI 133, TAF 1026, TAF COR 9, TAF.AMD 35', 'Undated': 0, 'metar': 'ok, last ok 2026-12-28T18:20:01Z, 28 fetches, 0 failed, 0 retries', 'taf': 'ok, last ok 2026-12-28T18:14:53Z, 14 fetches, 0 failed, 0 retries', 'pirep': 'ok, last ok 2026-12-28T18:20:04Z, 28 fetches, 0 failed, 0 retries', 'advisory': 'ok, last ok 2026-12-28T18:20:05Z, 28 fetches, 0 failed, 0 retries', 'radar': 'failing, last ok 2026-12-28T18:19:41Z, 48 fetches, 23 failed, 21 retries', 'Radar image': '2026-12-28T18:20:00Z', 'NEXRAD blocks': 'regional 4122, CONUS 1296'}

@@ -57,3 +57,41 @@ class TestPluginRegistry(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPositionSlot(unittest.TestCase):
+    def tearDown(self):
+        from fixgw import autopilot
+        autopilot.release_all()
+
+    def _start(self, p):
+        p.log = MagicMock()
+        p._thread.start = MagicMock()
+        p.db_get_item = MagicMock()
+        p.run()
+
+    def test_the_plugin_takes_its_slot_and_gives_it_back(self):
+        from fixgw import position
+        p = _make_plugin("garmin_nmea", {"position_slot": 2})
+        self._start(p)
+        self.assertEqual(p._thread.slot, 2)
+        self.assertEqual(position.claim_slot(2, "x", object()), "test_navigator")
+        p._thread.is_alive = MagicMock(return_value=False)
+        p.stop()
+        self.assertIsNone(position.claim_slot(2, "x", object()))
+
+    def test_a_slot_another_source_holds_writes_no_position(self):
+        from fixgw import position
+        self.assertIsNone(position.claim_slot(1, "gpsd", object()))
+        p = _make_plugin("garmin_nmea")
+        self._start(p)
+        self.assertIsNone(p._thread.slot)
+        p.log.error.assert_called_once_with(
+            "test_navigator: no position written: position slot 1 is already gpsd's; "
+            "give this plugin another position_slot (1 to 3)")
+        p._thread.is_alive = MagicMock(return_value=False)
+        p.stop()
+
+    def test_a_bad_slot_is_a_config_error(self):
+        with self.assertRaises(ValueError):
+            _make_plugin("garmin_nmea", {"position_slot": 4})

@@ -1,0 +1,32 @@
+# AER-8475 (XPDR2), as AER-8407 (XPDR1): the xpdr adapter alone.  No DATA rows, no datarefs, no
+# dataref writes, and every other adapter off.  It writes nothing to X-Plane
+# but the transponder's code, mode and flight_id datarefs and the IDENT
+# command, and only on a request.  The GPS steering adapter stays off: the
+# kit's database has no flight plan keys (prep.sh), so it never touches
+# override_gps.  udp_in 49041, apart from the bench gateway's 49001.  prep.sh
+# fills in the sim's address and port.  vfr_code 1202, not 1200, so VFR shows
+# that it took the configured code.
+xplane:
+  load: XPLANE
+  module: fixgw.plugins.xplane
+  ipaddress: XPHOST
+  udp_in: 49041
+  udp_out: XPPORT
+  send_interval: 0.1
+  rref_resubscribe: 5.0
+  dataref_hz: 10
+  autopilot:
+    enabled: false
+  adf:
+    enabled: false
+  com:
+    enabled: false
+  nav:
+    enabled: false
+  audio:
+    enabled: false
+  crossfill:
+    enabled: false
+  xpdr:
+    enabled: true
+    vfr_code: 1202

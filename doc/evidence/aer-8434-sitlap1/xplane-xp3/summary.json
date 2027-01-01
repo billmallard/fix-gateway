@@ -1,0 +1,75 @@
+{
+ "steps": [
+  {
+   "name": "caps",
+   "ok": true,
+   "t": 140.6,
+   "caps": "AP,LVL,HDG,VS,ALT,DISC"
+  },
+  {
+   "name": "engage",
+   "ok": true,
+   "t": 172.4,
+   "mode": [
+    "True",
+    "ROL",
+    "VS",
+    "",
+    "False",
+    ""
+   ],
+   "vssel": "-200"
+  },
+  {
+   "name": "hdg +90",
+   "ok": true,
+   "t": 221.7,
+   "bug": 120,
+   "head": 117.03509521484375
+  },
+  {
+   "name": "hdg -120",
+   "ok": true,
+   "t": 284.4,
+   "bug": 359,
+   "head": 1.9451141357421875
+  },
+  {
+   "name": "capture",
+   "ok": true,
+   "t": 361.0,
+   "altsel": 8300,
+   "altref": "8300"
+  },
+  {
+   "name": "alt hold",
+   "ok": true,
+   "t": 421.0,
+   "worst_ft": 21.1,
+   "held_s": 60.0
+  },
+  {
+   "name": "disc (pilot)",
+   "ok": true,
+   "t": 421.2,
+   "src": "PILOT"
+  },
+  {
+   "name": "lvl",
+   "ok": true,
+   "t": 442.9,
+   "from_bank": 23.9,
+   "level_s": 1.0
+  },
+  {
+   "name": "disc",
+   "ok": true,
+   "t": 458.1
+  },
+  {
+   "name": "pilot alert clears itself",
+   "ok": true,
+   "t": 464.1
+  }
+ ]
+}

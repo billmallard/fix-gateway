@@ -1,0 +1,55 @@
+10:36:02Z    25.8 ok: the standing service flies ours | {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APMSG': '', 'xp': (False, False), 'override': 0.0, 'clutch': 'out'}
+10:36:02Z    25.8 ok: X-Plane answers RREF | {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APMSG': '', 'xp': (False, False), 'override': 0.0, 'clutch': 'out'}
+10:36:02Z    25.8 READY: release the bench hold, then touch /home/pyefis/bench-scratch/AER-8977/xp3/GO
+10:36:09Z    32.8 GO
+10:36:09Z    32.8 override_joystick at GO: 0.0
+10:36:09Z    32.8 THROTTLE: 0.75, mixture 1.0, every second
+10:36:09Z    32.8 XPLANE: DREF sim/operation/override/override_joystick 0
+10:36:09Z    32.8 ok: override_joystick reads 0 at GO | {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APMSG': '', 'xp': (False, False), 'override': 0.0, 'clutch': 'out'}
+10:36:33Z    57.3 XPLANE: bug walked -163 to 28.1
+10:36:33Z    57.3 XPLANE: CMND sim/autopilot/fdir_on
+10:36:33Z    57.3 XPLANE: CMND sim/autopilot/servos_on
+10:36:34Z    57.8 XPLANE: CMND sim/autopilot/heading
+10:36:34Z    57.8 XPLANE: CMND sim/autopilot/altitude_hold
+10:36:37Z    60.8 ok: X-Plane's servos and FD on | {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APMSG': '', 'xp': (True, True), 'override': 0.0, 'clutch': 'out'}
+10:36:37Z    60.8 STEP X-Plane's own autopilot and FD on, ours off ok {'hdg_mode': 1.0, 'clutch': 'out'}
+10:36:42Z    65.9 ok: override_joystick reads 1 | {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APMSG': '', 'xp': (True, True), 'override': 1.0, 'clutch': 'out'}
+10:36:48Z    71.9 XPLANE: bug walked +40 to 68.1
+10:37:03Z    86.9 WATCH override 1, bug 40 right {'max_abs_phi': 28.44, 'phi_start': -28.44, 'phi_end': -2.66}
+10:37:03Z    86.9 XPLANE: DREF sim/operation/override/override_joystick 0
+10:37:03Z    87.1 ok: override_joystick reads 0 | {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APMSG': '', 'xp': (True, True), 'override': 0.0, 'clutch': 'out'}
+10:37:18Z   102.1 WATCH override 0, X-Plane's free to fly {'max_abs_phi': 2.43, 'phi_start': -2.43, 'phi_end': -0.66}
+10:37:18Z   102.1 STEP override probe logged ok {'o1_max_phi': 28.44, 'o0_max_phi': 2.43}
+10:37:18Z   102.1 XPLANE: bug walked +0 to 68.1
+10:37:18Z   102.1 ok: wings near level | {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APMSG': '', 'xp': (True, True), 'override': 0.0, 'clutch': 'out'}
+10:37:18Z   102.1 HEAD: HEADBUG = 68
+10:37:18Z   102.1 HEAD: ALTSEL = 7000
+10:37:18Z   102.1 ok: APCAPS offers AP | {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APMSG': '', 'xp': (True, True), 'override': 0.0, 'clutch': 'out'}
+10:37:20Z   104.2 ok: APCAPS offers AP, steady | {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APMSG': '', 'xp': (True, True), 'override': 0.0, 'clutch': 'out'}
+10:37:20Z   104.2 PRESS: APCMD 1 AP
+10:37:21Z   104.9 ok: ours engaged | {'APENG': 'True', 'APLAT': 'ROL', 'APVERT': 'VS', 'APMSG': '', 'xp': (False, False), 'override': 1.0, 'clutch': 'out'}
+10:37:21Z   104.9 ok: X-Plane's servos and FD off | {'APENG': 'True', 'APLAT': 'ROL', 'APVERT': 'VS', 'APMSG': '', 'xp': (False, False), 'override': 1.0, 'clutch': 'out'}
+10:37:21Z   104.9 STEP engaging ours puts X-Plane's servos and FD off ok {'before': (True, True), 'after': (False, False), 's': 0.0, 'apmsg': ''}
+10:37:21Z   104.9 PRESS: APCMD 2 HDG
+10:37:21Z   105.1 ok: HDG | {'APENG': 'True', 'APLAT': 'HDG', 'APVERT': 'VS', 'APMSG': '', 'xp': (False, False), 'override': 1.0, 'clutch': 'in'}
+10:37:21Z   105.1 STEP HDG on ours ok {}
+10:37:21Z   105.1 PRESS: APCMD 3 ALT
+10:37:21Z   105.3 ok: ALT | {'APENG': 'True', 'APLAT': 'HDG', 'APVERT': 'ALT', 'APMSG': '', 'xp': (False, False), 'override': 1.0, 'clutch': 'in'}
+10:37:21Z   105.3 STEP ALT on ours ok {}
+10:37:26Z   110.3 HEAD: HEADBUG = 99
+10:37:45Z   129.6 STEP X-Plane's stay off through a heading change ok {'samples': 97, 'on': [], 'head': 94.04084777832031, 'bug': 99, 'aplat': 'HDG'}
+10:37:50Z   134.6 XPLANE: CMND sim/autopilot/fdir_on
+10:37:52Z   136.6 TIMEOUT: X-Plane's FD came on | {'APENG': 'True', 'APLAT': 'HDG', 'APVERT': 'ALT', 'APMSG': "X-Plane's own FD came on: turned off", 'xp': (False, False), 'override': 1.0, 'clutch': 'in'}
+10:37:52Z   136.6 ok: X-Plane's off again | {'APENG': 'True', 'APLAT': 'HDG', 'APVERT': 'ALT', 'APMSG': "X-Plane's own FD came on: turned off", 'xp': (False, False), 'override': 1.0, 'clutch': 'in'}
+10:37:52Z   136.6 ok: APMSG says so | {'APENG': 'True', 'APLAT': 'HDG', 'APVERT': 'ALT', 'APMSG': "X-Plane's own FD came on: turned off", 'xp': (False, False), 'override': 1.0, 'clutch': 'in'}
+10:37:52Z   136.6 STEP sim-side FD while ours flies: off again, said FAILED {'s': 0.0, 'apmsg': "X-Plane's own FD came on: turned off", 'apeng': 'True'}
+10:37:57Z   141.6 XPLANE: CMND sim/autopilot/servos_on
+10:37:59Z   143.6 TIMEOUT: X-Plane's AP came on | {'APENG': 'True', 'APLAT': 'HDG', 'APVERT': 'ALT', 'APMSG': "X-Plane's own AP and FD came on: turned off", 'xp': (False, False), 'override': 1.0, 'clutch': 'in'}
+10:37:59Z   143.6 ok: X-Plane's off again | {'APENG': 'True', 'APLAT': 'HDG', 'APVERT': 'ALT', 'APMSG': "X-Plane's own AP and FD came on: turned off", 'xp': (False, False), 'override': 1.0, 'clutch': 'in'}
+10:37:59Z   143.6 ok: APMSG says so | {'APENG': 'True', 'APLAT': 'HDG', 'APVERT': 'ALT', 'APMSG': "X-Plane's own AP and FD came on: turned off", 'xp': (False, False), 'override': 1.0, 'clutch': 'in'}
+10:37:59Z   143.6 STEP sim-side AP while ours flies: off again, said FAILED {'s': 0.0, 'apmsg': "X-Plane's own AP and FD came on: turned off", 'apeng': 'True'}
+10:38:04Z   148.6 PRESS: APCMD 4 AP
+10:38:04Z   148.7 ok: ours disconnected | {'APENG': 'False', 'APLAT': 'HDG', 'APVERT': 'ALT', 'APMSG': "X-Plane's own AP and FD came on: turned off", 'xp': (False, False), 'override': 1.0, 'clutch': 'in'}
+10:38:05Z   149.4 ok: clutch out | {'APENG': 'False', 'APLAT': 'HDG', 'APVERT': 'ALT', 'APMSG': "X-Plane's own AP and FD came on: turned off", 'xp': (False, False), 'override': 0.0, 'clutch': 'out'}
+10:38:05Z   149.4 STEP ours disconnected, clutch out ok {'src': 'PILOT'}
+10:38:05Z   149.4 summary: {"steps": [{"name": "X-Plane's own autopilot and FD on, ours off", "ok": true, "t": 60.8, "hdg_mode": 1.0, "clutch": "out"}, {"name": "override probe logged", "ok": true, "t": 102.1, "o1_max_phi": 28.44, "o0_max_phi": 2.43}, {"name": "engaging ours puts X-Plane's servos and FD off", "ok": true, "t": 104.9, "before": [true, true], "after": [false, false], "s": 0.0, "apmsg": ""}, {"name": "HDG on ours", "ok": true, "t": 105.1}, {"name": "ALT on ours", "ok": true, "t": 105.3}, {"name": "X-Plane's stay off through a heading change", "ok": true, "t": 129.6, "samples": 97, "on": [], "head": 94.04084777832031, "bug": 99, "aplat": "HDG"}, {"name": "sim-side FD while ours flies: off again, said", "ok": false, "t": 136.6, "s": 0.0, "apmsg": "X-Plane's own FD came on: turned off", "apeng": "True"}, {"name": "sim-side AP while ours flies: off again, said", "ok": false, "t": 143.6, "s": 0.0, "apmsg": "X-Plane's own AP and FD came on: turned off", "apeng": "True"}, {"name": "ours disconnected, clutch out", "ok": true, "t": 149.4, "src": "PILOT"}], "override_at_go": 0.0, "xp_final": [false, false]}

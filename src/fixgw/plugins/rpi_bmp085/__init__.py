@@ -48,7 +48,7 @@ class MainThread(threading.Thread):
             if ("pkey" in parent.config) and parent.config["pkey"]
             else "AIRPRESS"
         )
-        self.alt = 0
+        self.alt = None  # the smoothed altitude; None until the first sample
         self.sleep_time = 0.03  # 3 x .03 give +/-10Hz refresh rate
         self.smooted = 0.8  # smooth altitude 0 to 1 , 1 is very smooth.
         self.sensor = BMP085.BMP085(mode=BMP085.BMP085_ULTRAHIGHRES)
@@ -62,9 +62,14 @@ class MainThread(threading.Thread):
             stdbaro = 29.92
             currentbaro = self.parent.db_read("BARO")
             init_alt = round((float(self.sensor.read_altitude()) * 3.28083989502))
-            self.alt = float(
-                (self.alt * self.smooted) + (1.0 - self.smooted) * (init_alt)
-            )
+            # The filter starts on the first sample. Seeded at 0, 8000 ft
+            # wrote about 1600 ft, clean, after every start (SRCSEED1).
+            if self.alt is None:
+                self.alt = float(init_alt)
+            else:
+                self.alt = float(
+                    (self.alt * self.smooted) + (1.0 - self.smooted) * (init_alt)
+                )
             altitude = ((float(currentbaro[0]) - stdbaro) * 1000) + self.alt
             self.parent.db_write("ALT", altitude)
             time.sleep(self.sleep_time)

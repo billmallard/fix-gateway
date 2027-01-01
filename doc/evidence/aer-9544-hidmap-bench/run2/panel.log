@@ -1,0 +1,15 @@
+   0.502 plugged
+   5.415 turn 5
+   6.618 select 2
+   6.720 select 3
+   6.821 select 1
+   6.923 press 2
+   7.032 unplug
+   8.332 release 2
+  11.332 sleep 3
+  11.832 plug
+  14.396 turn -5
+  15.599 press 1
+  15.701 release 1
+  15.808 raw 01 04 00
+  15.822 unplugged at exit

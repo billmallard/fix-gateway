@@ -345,8 +345,9 @@ def test_flyby_turn_changes_track_at_turn_start_and_waypoint_at_the_bisector():
     # before B. The waypoint stays B -- name, distance, TO, active leg and
     # the map's FROM anchor -- until the turn bisector, half the turn later:
     # 45 deg at 2.439 deg/s = 18.45 s. Before AER-4675 both changed at turn
-    # start.
-    e = engine.Engine()
+    # start. _fly_turn turns at full rate from turn start, with no roll-in, so
+    # the engine here has no roll-in lead (ROLLIN1; test_roll_in_lead.py).
+    e = engine.Engine({"roll_rate_dps": 0})
     route = _turn_route()
     load(e, route, "T", 1)
     e.handle_command("1 ACT 2", (0.0, 0.0, True))
@@ -394,8 +395,8 @@ def test_flyby_turn_cross_track_is_from_the_arc_until_the_arc_ends():
     # at that radius's rate from turn start is on it for 36.9 s, on both
     # sides of the bisector. Measured from the B->C line, as from AER-4675
     # until #123, its cross-track started at -0.783 nm and shrank through
-    # the turn.
-    e = engine.Engine()
+    # the turn. No roll-in, so no roll-in lead (ROLLIN1), as above.
+    e = engine.Engine({"roll_rate_dps": 0})
     route = _turn_route()
     load(e, route, "T", 1)
     e.handle_command("1 ACT 2", (0.0, 0.0, True))
@@ -1786,6 +1787,63 @@ def test_fa_leg_flies_to_fix_then_holds_course_to_altitude():
     assert done.get("msg") == "SEQ ALT -> B"
 
 
+def _fly_alt_leg_level(pt, alt, levels_ft):
+    """A CA or FA leg coded ``alt``, flown with the airplane leveling off
+    along ``levels_ft`` (an autopilot capture, one sample a second). The
+    FA is flown past its fix first. Returns the last update."""
+    e = engine.Engine()
+    fix_lat, fix_lon = geo.destination_point(0.0, 0.0, 90.0, 10.0)
+    route = [wp("A", 0.0, 0.0), engine.Waypoint("LEG", fix_lat, fix_lon, pt=pt, crs=90.0, alt=alt),
+             wp("B", 0.0, nm_to_deg_lon(30.0))]
+    load(e, route, "T", 1)
+    e.handle_command("1 ACT 2", (0.0, 0.0, True))
+    t = 1000.0
+    if pt == "FA":
+        e.update(*geo.destination_point(fix_lat, fix_lon, 90.0, 0.05), 120.0, 0.0, True, None, None, t,
+                 alt_ft=levels_ft[0])
+        assert e._leg_phase == engine.LEGPHASE_FA_COURSE
+    lat, lon = geo.destination_point(fix_lat, fix_lon, 90.0, 1.0)
+    for alt_ft in levels_ft:
+        t += 1.0
+        out = e.update(lat, lon, 120.0, 0.0, True, None, None, t, alt_ft=alt_ft)
+        if out["act_leg"] == 3:
+            break
+    return out
+
+
+def _capture(start_ft, level_ft, n=60):
+    """A capture's altitudes: from ``start_ft`` toward ``level_ft`` on a
+    10 s time constant, never reaching it, then held there."""
+    return [level_ft + (start_ft - level_ft) * math.exp(-i / 10.0) for i in range(n)] + [level_ft] * 30
+
+
+def test_the_engine_and_the_reference_share_one_altitude_band():
+    from fixgw.sim import refnav
+    assert engine.ALT_TERM_BAND_FT == refnav.ALT_BAND_FT
+
+
+@pytest.mark.parametrize("pt", ["CA", "FA"])
+def test_an_altitude_leg_ends_when_the_airplane_levels_just_short_of_its_altitude(pt):
+    # CALEG1 (fix-gateway#849): "course 096 until 2,000 ft" with 2,000
+    # selected. The capture from below settles 10 to 20 ft short, and with
+    # no band the leg never ended: NAV flew the course on.
+    for alt, start, level in (("+2000", 1500.0, 1990.0), ("+2000", 1500.0, 1980.0),
+                              ("-2000", 2500.0, 2010.0), ("-2000", 2500.0, 2020.0)):
+        out = _fly_alt_leg_level(pt, alt, _capture(start, level))
+        assert out["act_leg"] == 3, (alt, level)
+        assert out.get("msg") == "SEQ ALT -> B"
+
+
+@pytest.mark.parametrize("pt", ["CA", "FA"])
+def test_an_altitude_leg_leveled_well_short_of_its_altitude_does_not_end(pt):
+    # The band is the altimeter's error near sea level, not a way to turn
+    # early: an airplane leveled 30 ft or more short is still short.
+    for alt, start, level in (("+2000", 1500.0, 1970.0), ("+2000", 1500.0, 1900.0),
+                              ("-2000", 2500.0, 2030.0), ("-2000", 2500.0, 2100.0)):
+        out = _fly_alt_leg_level(pt, alt, _capture(start, level))
+        assert out["act_leg"] == 2, (alt, level)
+
+
 # --- HM/HF/HA holds and PI procedure turns: outbound/inbound state machine -
 
 
@@ -1893,6 +1951,19 @@ def test_ha_hold_repeats_until_altitude_then_exits():
     above = _fly_circuit(e, 1010.0, alt_ft=3200.0)
     assert above["act_leg"] == 3
     assert above.get("msg") == "SEQ HOLD -> B"
+
+
+def test_ha_hold_exits_leveled_just_short_of_its_altitude_and_not_well_short():
+    # CALEG1: the HA hold's altitude has the CA/FA band, climbing and
+    # descending.
+    for alt, level, exits in (("+3000", 2980.0, True), ("+3000", 2970.0, False),
+                              ("-3000", 3020.0, True), ("-3000", 3030.0, False)):
+        e = engine.Engine()
+        load(e, _hold_route("HA", alt=alt), "T", 1)
+        e.handle_command("1 ACT 2", (0.0, -nm_to_deg_lon(20.0), True))
+        e.update(0.0, nm_to_deg_lon(0.05), 120.0, 0.0, True, None, None, 1000.0, alt_ft=level)
+        out = _fly_circuit(e, 1001.0, alt_ft=level)
+        assert out["act_leg"] == (3 if exits else 2), (alt, level)
 
 
 # --- Hold entries and the racetrack (fix-gateway#45) -----------------------
@@ -2069,38 +2140,7 @@ def test_hold_as_the_last_slot_keeps_flying_the_racetrack():
     assert e._leg_phase == engine.LEGPHASE_TURN_OUT
 
 
-def test_pi_outbound_target_offsets_45_degrees_by_turn_direction():
-    e = engine.Engine()
-    to_wp_r = hold_wp("PT", 0.0, 0.0, crs=90.0, dst=5.0, turn="R", pt="PI")
-    target_r = e._hold_outbound_target(to_wp_r, 0.0)
-    assert geo.bearing_deg(0.0, 0.0, target_r.lat, target_r.lon) == pytest.approx(315.0, abs=1e-6)
-
-    to_wp_l = hold_wp("PT", 0.0, 0.0, crs=90.0, dst=5.0, turn="L", pt="PI")
-    target_l = e._hold_outbound_target(to_wp_l, 0.0)
-    assert geo.bearing_deg(0.0, 0.0, target_l.lat, target_l.lon) == pytest.approx(225.0, abs=1e-6)
-
-
-def test_pi_procedure_turn_exits_automatically_after_one_turn():
-    e = engine.Engine()
-    route = [
-        wp("A", 0.0, -nm_to_deg_lon(20.0)),
-        hold_wp("PT", 0.0, 0.0, crs=90.0, dst=5.0, turn="R", pt="PI"),
-        wp("B", 0.0, nm_to_deg_lon(20.0)),
-    ]
-    load(e, route, "T", 1)
-    e.handle_command("1 ACT 2", (0.0, -nm_to_deg_lon(20.0), True))
-    entry = e.update(0.0, nm_to_deg_lon(0.05), 120.0, 0.0, True, None, None, 1000.0)
-    assert entry.get("phase") == "PTURN"
-
-    to_wp = hold_wp("PT", 0.0, 0.0, crs=90.0, dst=5.0, turn="R", pt="PI")
-    target = e._hold_outbound_target(to_wp, 0.0)
-    past_lat, past_lon = geo.destination_point(target.lat, target.lon, geo.bearing_deg(0.0, 0.0, target.lat, target.lon), 0.05)
-    e.update(past_lat, past_lon, 120.0, 0.0, True, None, None, 1001.0)
-    assert e._leg_phase == engine.LEGPHASE_INBOUND
-
-    out = e.update(0.0, nm_to_deg_lon(0.05), 120.0, 0.0, True, None, None, 1002.0)
-    assert out["act_leg"] == 3
-    assert out.get("msg") == "SEQ PT -> B"
+# A PI procedure turn is flown in test_procedure_turn.py (PTURN1).
 
 
 # --- Persistence round-trip includes the Tier-2 sub-leg state --------------

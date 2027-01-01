@@ -4,7 +4,7 @@ import yaml
 import os
 from unittest.mock import patch
 
-from fixgw.server import merge_dict
+from fixgw.cfg import merge_dict
 
 def preferences(preference_file):
     preferences = {}

@@ -1,0 +1,10 @@
+# SITLAP1 (AER-8434): ArduPlane as a pitch-only inner loop, loaded last:
+#   --defaults plane.parm,sr22.parm,sitlap1.parm   (X-Plane SR22, the AFC8b kit)
+#   --defaults plane.parm,sitlap1.parm             (SITL's own plane model)
+# The pilot owns the throttle (doc/flight_guidance.md 4.7): the session makes
+# SERVO3 a pass-through of the pilot's lever (SERVO3_FUNCTION 1) before the
+# gateway opens, so the inner loop's throttle refusal (FGC1) does not trip.
+# With no throttle of its own, TECS must hold height with pitch alone, not
+# trade height for a speed it cannot set: speed weighting 0. THR0 is the row
+# that measures this properly; this run only needs it to fly the sequence.
+TECS_SPDWEIGHT    0

@@ -37,6 +37,10 @@ SUPPORTED_PROTOCOLS = (4,)
 BAUD = 115200
 
 HANDSHAKE_SECONDS = 2.5  # panel_serial.py HANDSHAKE_SECONDS
+# panel_serial.py ASK_AGAIN_SECONDS (v1.2.12): "a request sent while it boots
+# is lost", so the reference host asks again every second of the handshake.
+ASK_AGAIN_SECONDS = 1.0
+WRITE_TIMEOUT = 2.0  # panel_serial.py: ser.write_timeout = 2
 PING_INTERVAL = 1.0  # PROTOCOL.md: AD_PING every second; NO PC after 3.5 s
 CFG_ACK_SECONDS = 4.0  # PROTOCOL.md Layout: resend once after 4 s
 TIME_INTERVAL = 600.0  # tesserad.py CLOCK_INTERVAL: AD_TIME every 10 minutes

@@ -1,0 +1,112 @@
+{
+ "sequence": "monitor",
+ "inner_loop": "sitl",
+ "verdict": "fail",
+ "wall_s": 179.4,
+ "checks": [
+  {
+   "name": "AP: engaged",
+   "result": "pass",
+   "t": 114.8,
+   "s": 0.5,
+   "limit_s": 3.0,
+   "APMSG": ""
+  },
+  {
+   "name": "quiet: no verdict on a healthy airplane for 20 s",
+   "result": "pass",
+   "t": 134.8,
+   "first": null
+  },
+  {
+   "name": "quiet: the heartbeat bumped at 10 Hz",
+   "result": "pass",
+   "t": 134.8,
+   "beats": 199,
+   "of": 200
+  },
+  {
+   "name": "AP MISCOMPARE: EFIS bank +8 deg raises it",
+   "result": "fail",
+   "t": 138.8,
+   "s": null,
+   "limit_s": 4.0,
+   "APMSG": ""
+  },
+  {
+   "name": "AP MISCOMPARE: the autopilot stays on",
+   "result": "pass",
+   "t": 138.8,
+   "APENG": true
+  },
+  {
+   "name": "AP MISCOMPARE: cleared when the bank agrees",
+   "result": "pass",
+   "t": 138.8,
+   "s": 0.0
+  },
+  {
+   "name": "AP MISTRACK: EFIS VS +900 fpm raises it",
+   "result": "fail",
+   "t": 168.9,
+   "s": null,
+   "limit_s": 30.0,
+   "APMSG": ""
+  },
+  {
+   "name": "AP MISTRACK: the autopilot stays on",
+   "result": "pass",
+   "t": 168.9,
+   "APENG": true
+  },
+  {
+   "name": "AP MISTRACK: cleared when the rate agrees",
+   "result": "pass",
+   "t": 168.9,
+   "s": 0.0
+  },
+  {
+   "name": "AP LIMIT: EFIS bank +45 deg raises it",
+   "result": "fail",
+   "t": 172.9,
+   "s": null,
+   "limit_s": 4.0,
+   "APMSG": ""
+  },
+  {
+   "name": "AP LIMIT: an AUTO disengage",
+   "result": "fail",
+   "t": 172.9,
+   "APENG": true,
+   "APDISCSRC": ""
+  },
+  {
+   "name": "AP LIMIT: the inner loop released",
+   "result": "fail",
+   "t": 176.0,
+   "s": null,
+   "limit_s": 3.0,
+   "ILMSG": ""
+  },
+  {
+   "name": "AP LIMIT: the heartbeat stopped",
+   "result": "fail",
+   "t": 178.0,
+   "before": 704,
+   "after": 724
+  },
+  {
+   "name": "AP LIMIT: cleared by the pilot's DISC",
+   "result": "pass",
+   "t": 178.0,
+   "s": 0.0
+  },
+  {
+   "name": "AP LIMIT: the heartbeat runs again",
+   "result": "pass",
+   "t": 179.0,
+   "before": 724,
+   "after": 734
+  }
+ ]
+}

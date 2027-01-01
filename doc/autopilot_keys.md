@@ -6,13 +6,24 @@ AFC1 (AER-5569). The keys are defined in `database/autopilot.yaml`, which the
 default `database.yaml` includes.
 
 Two sources write these keys. The X-Plane adapter (AFC2, "The X-Plane
-source (AFC2)" below) is the bench source. The MAVLink plugin writes them for
-an ArduPlane flight controller (AFC7, "The MAVLink (ArduPlane) source" at the
-end of this file). The `autopilot_panel` instrument (AFC3) is the first
+source (AFC2)" below) is the bench source. The guidance computer (SITLAP1,
+`doc/plugins/guidance.md`) writes them from its own GA mode logic over an
+inner loop, simulators and SITL only for now, and is the one live writer in
+the register (`kind: claimed`, a grant of one). The MAVLink plugin wrote them for an ArduPlane flight
+controller until FGCSRC retired that adapter (AFC7, decision D6, "The MAVLink
+(ArduPlane) plugin" at the end of this file): ArduPlane is now the guidance
+computer's inner loop, and its own modes reach the pilot through the guidance
+computer. The `autopilot_panel` instrument (AFC3) is the first
 request writer, and the Tessera panel's autopilot page (TESS5,
 `doc/plugins/tessera.md`) the second. The PFD annunciation and flight
 director bars (AFC4, AFC5) are the first readers. Turn on one autopilot
-source at a time: the state keys have one writer.
+source at a time: the state keys have one writer. The gateway enforces it
+(FGC1, `doc/flight_guidance.md` section 8): the first source to open takes the
+autopilot keys, and any other stays off with a log line naming the holder,
+for example `guidance: autopilot source off: xplane already writes the
+autopilot keys`. The MAVLink plugin is never a source: with `inner_loop:
+true` it is the guidance computer's inner loop and writes the `IL*` keys
+(`doc/inner_loop_keys.md`), and either way it writes no key in this file.
 
 ## The rule: the head asks, the autopilot decides
 
@@ -40,7 +51,7 @@ contract generalises it to GA modes.
 
 | Key | Type | Units | Range | Initial | tol (ms) | Writer | Meaning |
 |---|---|---|---|---|---|---|---|
-| `VSSEL` | int | ft/min | -30000 to 30000 | 0 | 0 | pilot | Vertical speed target for VS mode. Mirrors CAN-FIX 459 Selected Vertical Speed |
+| `VSSEL` | int | ft/min | -30000 to 30000 | 0 | 0 | pilot | Vertical speed target for VS mode. Mirrors CAN-FIX 459 Selected Vertical Speed. The guidance computer writes a value past the vertical-speed limits back at the limit (VSLIM1; `doc/flight_guidance.md` 4.4) |
 | `IASSEL` | float | knots | 0.0 to 999.9 | 0.0 | 0 | pilot | Airspeed target for IAS mode. 0 means not set. Mirrors CAN-FIX 460 Selected Airspeed |
 
 The other two targets already exist, and this contract uses them as they are:
@@ -68,15 +79,53 @@ for these seven keys, and only for these.
 
 | Key | Type | Units | Range | Initial | tol (ms) | Writer | Meaning |
 |---|---|---|---|---|---|---|---|
-| `APCMD` | str | | | "" | 0 | pilot | The request: one of `AP`, `FD`, `YD`, `LVL`, `HDG`, `TRK`, `NAV`, `APR`, `IAS`, `VNAV`, `VS`, `ALT`, `DISC` |
-| `APCMDSEQ` | int | | 0 to 2147483647 | 0 | 0 | pilot | Request counter, bumped after every `APCMD` write |
+| `APCMD` | str | | | "" | 0 | pilot | The request, one line per write: `"<seq> VERB"`, the verb one of `AP`, `FD`, `YD`, `LVL`, `HDG`, `TRK`, `NAV`, `APR`, `IAS`, `VNAV`, `VS`, `ALT`, `DISC` |
 
-One command key plus a sequence counter (D3). The writer writes `APCMD`, then
-writes `APCMDSEQ` as its current value plus one. The source acts only when
-`APCMDSEQ` changes, and then reads `APCMD`. This is the "write, then bump the
-counter" idea `FPLSEQ` uses, and it is why two presses of the same button are
-two commands. netfix processes one connection's writes in order, so the
-command is in place when the counter lands.
+One command line per request, `"<seq> VERB"`, as `FPLCMD` and `COMCMDd` are
+(AFC9, AER-8335). The seq is a whole number, and a head takes it from the bus:
+one past the seq of the line on `APCMD` now, wrapping to 1 past 2147483647.
+The request and its seq land in one write, so no other write can come between
+them. The source acts on each write of the key once, and only on the value
+write, never on a flag change. Two presses of the same button are two
+commands, because their seqs differ.
+
+Two heads (pyEfis's control head and the Tessera autopilot page) write the
+key. Before AFC9 the request was two keys, `APCMD` and a counter, `APCMDSEQ`,
+and two presses close together could cross: the source read one head's
+request twice and never saw the other's, or, with equal counters, dropped the
+second. A press toggles, so a duplicate turned a mode back off with nothing
+on the glass saying why. With one line per request, two heads that read the
+same seq and press at once still send two writes, and the source acts on each:
+
+- **Different verbs, same seq** (`"5 HDG"` from one head, `"5 NAV"` from the
+  other) are two requests, acted on in the order they reach the gateway.
+- **The same line twice** (`"5 HDG"` from both heads, or a client re-sending
+  its last write) is one request. The source keeps the last 32 lines it acted
+  on, by seq and verb, and the line on the key when it starts counts as acted
+  on. A toggle sent twice would undo itself; two pilots pressing the same key
+  at the same moment mean it once.
+- **A line that does not parse** (no seq, or no verb) is refused on `APMSG`,
+  `APCMD "HDG" is not "<seq> VERB"`, and nothing is pressed. This catches a
+  script or client that still writes a bare verb. It does not catch an old
+  pyEfis head; see "Version skew" below.
+
+**Version skew.** `APCMDSEQ` is retired. A head and a gateway on different
+sides of AFC9 do not work together, and in both directions nothing on the
+glass says so:
+
+- **An old pyEfis head on a new gateway.** pyEfis defines its keys only from
+  the gateway's key list (`@l`). With no `APCMDSEQ`, the autopilot panel drops
+  every press, with only a warning in the head's own log, and the FMA strip's
+  `DISC` acknowledgement writes nothing. No bare verb reaches the gateway, so
+  the `APMSG` refusal above never fires.
+- **A new head on an old gateway.** The old source acts only when `APCMDSEQ`
+  changes, and the new head never writes it, so every press is ignored.
+
+So fix-gateway and pyEfis move together on every tier (`dev`, `qa`,
+`master`), fix-gateway first and pyEfis straight after, and a bench or
+aircraft runs a matched pair. Neither repo's `qa` or `master` promotion
+carries its half without the other's. Bill ruled this on AFC9 (AER-8350,
+2026-12-18), over keeping `APCMDSEQ` defined for one more release.
 
 - **A press toggles.** The source treats `HDG` while in HDG as "cancel HDG",
   `AP` while engaged as a disconnect, and so on. The request names the button,
@@ -84,12 +133,13 @@ command is in place when the counter lands.
 - **`DISC`** disconnects the autopilot. It is the on-screen convenience in the
   brief's section 5.7 (item 5), never the direct disconnect, which must not
   pass through fix-gateway at all. `DISC` while `APDISC` is set acknowledges
-  the alert.
-- **When the source starts or reconnects**, it takes the current `APCMDSEQ` as
-  its baseline and does not act on it. A restarted adapter must never replay
-  the last request: that request may be an `AP` from an hour ago. The source
-  acts on any later change, not only an increase, so a counter that went back
-  to 0 when the gateway restarted is still a new request.
+  the alert. A `DISC`, or an `AP` while engaged, that disconnects is the
+  pilot's own disconnect (`APDISCSRC` `PILOT`).
+- **When the source starts or reconnects**, the line on `APCMD` is not a
+  request. A restarted adapter must never replay the last request: that
+  request may be an `AP` from an hour ago. Any later write is, whatever its
+  seq, so a seq that went back to 1 when the gateway restarted is still a new
+  request.
 - **An unknown or unsupported request** is refused, never silently dropped:
   the state does not change, and the source says why in `APMSG`.
 - There is no acknowledgement key. The answer to a request is the state keys.
@@ -156,13 +206,36 @@ fresh (brief section 5.5).
 |---|---|---|---|---|---|---|---|
 | `APCAPS` | str | | | "" | 2000 | autopilot source | The requests this source supports, comma-separated `APCMD` names, for example `AP,FD,HDG,NAV,ALT,VS,DISC` |
 | `APMSG` | str | | | "" | 2000 | autopilot source | A message for the pilot, such as why a request was refused, or "" for none. 64 characters at most |
-| `APDISC` | bool | | | false | 2000 | autopilot source | Disconnect alert. Set on every autopilot disconnect, whatever caused it, and held until the pilot acknowledges it with `APCMD` `DISC` |
+| `APDISC` | bool | | | false | 2000 | autopilot source | Disconnect alert. Set on every autopilot disconnect. A `PILOT` one clears itself after `pilot_disc_s` (5 s by default); an `AUTO` one is held until the pilot presses the disconnect switch again or sends `APCMD` `DISC` |
+| `APDISCSRC` | str | | | "" | 2000 | autopilot source | Why the latched disconnect happened: `PILOT` (the pilot's own disconnect), `AUTO` (anything else, or a cause the source cannot tell), or "" when `APDISC` is not set |
 
 - `APCAPS` is how the control head greys out a button whose mode this
   autopilot cannot fly. The button is drawn disabled, never hidden (brief
   section 5.7, "partial is annunciated as partial").
 - `APDISC` is latched by the source, not the display, so every display shows
   the same alert and an acknowledgement on one clears it on all of them.
+- **Who disconnected comes from the source, never a display** (APDISC1,
+  AER-8181, Bill's ruling 2026-12-15; the Garmin G3X pattern in
+  `makerplane/briefs/crew_alerting.md`). A pilot disconnect, made on
+  purpose with the pilot's hands on the controls, is `PILOT`: the alert
+  shows for `pilot_disc_s` and clears itself, and `DISC` inside that time
+  clears it early. Any other disconnect is `AUTO` and waits. The
+  acknowledgement is a second press of the stick's disconnect switch while
+  the autopilot is disengaged, under the pilot's thumb; `DISC` from a
+  display still works. **An unknown cause is `AUTO`**: when unsure, the
+  alert that waits. A pilot disconnect never replaces an `AUTO` alert that
+  has not been acknowledged. A switch press while engaged disconnects and
+  never acknowledges, and a press with nothing latched does nothing more.
+  The names are `DISC_SOURCES` in `fixgw/autopilot_names.py`.
+- **`APDISC` commits the pair**, as the seq once did for `APCMD`. The source
+  writes `APDISCSRC` before `APDISC` when the alert is set, and after it when
+  the alert clears. netfix forwards each client's updates in order, so a
+  display never sees `APDISC` set with an empty cause, which would read as
+  `AUTO` and start the red alert on a pilot disconnect. A reader keys off
+  `APDISC`, and reads `APDISCSRC` when `APDISC` is set. When `APDISCSRC` is
+  absent (a gateway from before APDISC1) or "" while `APDISC` is set, the
+  reader treats the alert as `AUTO`: an older gateway holds every alert until
+  `DISC`.
 
 ## Stale is removed, not frozen
 
@@ -211,6 +284,9 @@ does. The state keys change only when X-Plane reports that its mode changed.
 | `ALT` | `sim/autopilot/altitude_hold` | |
 | `DISC` | `sim/autopilot/servos_off_any` when engaged; when `APDISC` is set, it only acknowledges | |
 
+`AP` while engaged and `DISC` that press `servos_off_any` mark the disconnect
+that follows within 2 s as `PILOT`.
+
 Every request is also refused when it is not in `APCAPS`, or when the
 adapter has had no complete, fresh set of datarefs for 1 s.
 
@@ -230,6 +306,16 @@ is 0 off, 1 armed, 2 captured:
 | `FDPITCH`, `FDROLL` | `flight_director_pitch_deg`, `flight_director_roll_deg`: the commanded attitude, not an error (at the steady points the bench logged, FDPITCH was within 0.3 deg of PITCH) |
 | `APCAPS` | the aircraft's `sim/aircraft/autopilot/preconfigured_ap_type`, less ALT, VS, IAS and VNAV for a single-axis autopilot, plus YD when it has a yaw damper switch |
 | `APDISC` | latched by the adapter whenever `servos_on` goes from 1 to 0 |
+| `APDISCSRC` | `PILOT` when that follows, within 2 s, a disconnect the adapter pressed (`AP`, `DISC`) or a press of `disc_switch`; otherwise `AUTO` |
+
+X-Plane has no dataref for a disconnect switch (its
+`annunciators/autopilot_disconnect` only flashes after any disconnect), and a
+command pressed in the sim's own cockpit is not seen over UDP. So on the
+bench `disc_switch: <KEY>` in the `autopilot:` block names a bool FIX key (a
+`BTNn`) that stands in for the stick's switch: a press (false to true) while
+engaged presses `servos_off_any`, and while disengaged it acknowledges. A
+disconnect from the sim's own yoke button, or from an autopilot failure, is
+`AUTO`.
 
 NAV's state is named by what the HSI follows
 (`HSI_source_select_pilot`): GPS on GPS1 or GPS2; on NAV1 or NAV2, LOC when
@@ -304,7 +390,7 @@ This fork leads the autopilot contract (ORG-011). Upstream
 no `VSSEL`/`IASSEL`, no `AP*`/`FD*`/`YDENG` keys. Its only autopilot keys are
 the MAVLink ones in `database/mavlink.yaml` (`MAVREQ*`, `MAVMODE`, `MAVSTATE`,
 `MAVMSG`), which this fork keeps unchanged. The MAVLink adapter (AFC7,
-below) maps them into this contract rather than replacing them.
+below) mapped them into this contract until FGCSRC retired it.
 
 On the CAN-FIX side:
 
@@ -321,57 +407,28 @@ On the CAN-FIX side:
 Nothing here is relicensed or closed. It is public in the fork under the
 existing licence and documented in this file.
 
-## The MAVLink (ArduPlane) source (AFC7)
+## The MAVLink (ArduPlane) plugin (AFC7, retired by FGCSRC)
 
-`fixgw.plugins.mavlink.autopilot`, run by the MAVLink plugin's thread. It is
-on whenever the plugin is (the MAVLINK plugin is off by default), and
-`autopilot: false` under `options:` in `connections/mavlink.yaml` turns it
-off. If the database has no `autopilot.yaml`, it logs that once and stays off.
+The MAVLink plugin writes no key in this file and reads no `APCMD`. Its AFC7
+adapter, `fixgw.plugins.mavlink.autopilot`, mapped ArduPlane's drone modes
+onto the state keys and `APCMD` onto `MAVREQ*`. Bill retired it on
+2026-12-19 (decision D6 of `doc/flight_guidance.md` section 15, backlog item
+FGCSRC): one live writer of the state keys, the guidance computer. ArduPlane
+flies under it as the inner loop (`inner_loop: true`, `doc/flight_guidance.md`
+sections 3.4 and 8). A mode ArduPlane takes that the guidance computer did
+not set (the transmitter's switch, a failsafe) reaches the pilot as a foreign
+mode: `ILENG` goes false with `ILMSG` "ArduPlane mode FBWA", and the guidance
+computer writes `APENG` false and an `AUTO` disconnect with that message.
 
-ArduPlane's modes are drone modes, not GA modes (brief section 5.6a), so this
-source offers little, and says so: `APCAPS` is `AP,NAV,DISC`, and the head
-greys every other button.
+What went with it: the `autopilot`, `disc_switch_channel`, `disc_switch_pwm`
+and `pilot_disc_s` options in `connections/mavlink.yaml` (a connection file
+that still sets `autopilot: true` gets a warning at start), the RC_CHANNELS
+read of the pilot's disconnect switch, and `APCAPS` `AP,NAV,DISC`. An
+installation with the MAVLink plugin and no guidance plugin has no autopilot
+annunciation; its `MAVREQ*` buttons still work as before.
 
-**Requests.** A request writes the existing `MAVREQ*` key, the same key the
-`buttons/auto-pilot-*.yaml` buttons write, and `Mav.checkMode` sends the mode
-change. The state keys change only when ArduPlane's heartbeat reports the new
-mode. Only the quorum leader acts on a request.
+What stays, in `Mav.checkMode` and the heartbeat path:
 
-| Request | `MAVREQ*` written | Refused (nothing sent, reason on `APMSG`) when |
-|---|---|---|
-| `AP` | `MAVREQCRUISE`, or `MAVREQTRIM` when engaged | the plugin's status is not `ARMED` (the pilot arms ArduPlane; the plugin never does) |
-| `NAV` | `MAVREQGUIDED`, or `MAVREQCRUISE` when in GUIDED | the autopilot is not engaged; there is no valid waypoint (`MAVWPVALID`) |
-| `DISC` | `MAVREQTRIM` when engaged; when `APDISC` is set, it only acknowledges | the plugin's status is `ERROR` (disarmed is fine: the surfaces stay live) |
-| any other | nothing | always: "HDG is not available on this autopilot" |
-
-Every request is also refused when no fixed-wing heartbeat has arrived for
-1.5 s. `NAV` with the autopilot off is refused rather than engaging it: there
-is no flight director to arm, so NAV would couple the servos by itself.
-
-**State.** From the custom mode in each fixed-wing (`MAV_TYPE_FIXED_WING`)
-heartbeat:
-
-| ArduPlane mode | `APENG` | `APLAT` | `APVERT` | What it flies |
-|---|---|---|---|---|
-| MANUAL (`MAVMODE` `TRIM`) | false | "" | "" | the pilot's trims drive the servos |
-| CRUISE | true | `TRK` | `ALT` | holds the ground track and altitude it had when engaged; not `HEADBUG` |
-| GUIDED | true | `GPS` | `ALT` | direct to `WPLAT`/`WPLON` at the altitude it had when commanded, then circles it; not along the leg |
-| AUTOTUNE | true | `ROL` | `PIT` | holds the attitude the sticks give it, while it tunes |
-| any other (FBWA, TAKEOFF, RTL, AUTO, ...) | true | "" | "" | named on `APMSG`, for example "ArduPlane mode FBWA" |
-| INITIALISING | false | "" | "" | |
-
-- `APENG` follows the mode, not arming. A disarmed ArduPlane still drives its
-  control surfaces in every mode and holds only the throttle (measured in
-  ArduPlane 4.7.2 SITL: full right stick gave SERVO1 1900 us disarmed in
-  MANUAL, FBWA and CRUISE).
-- `FDENG`, `YDENG` and `APALTCAP` are always false and the armed lists always
-  "": ArduPlane has no flight director and no separate yaw damper switch, and
-  reports no armed modes and no capture phase. `FDPITCH` and `FDROLL` are
-  never written, so they stay old and no display draws bars.
-- `APALTREF` is not written yet, so it stays old and a display shows `ALT`
-  with no number.
-- `APDISC` is latched on any change from an engaged mode to MANUAL, whatever
-  caused it: the head, the transmitter's mode switch or a failsafe.
 - `MAVMODE` is written only from the heartbeat: a mode request shows there
   when ArduPlane reports the new mode, not when the plugin sends it (AFC7a).
   `MAVMSG` and the buttons that read `MAVMODE` are unchanged.
@@ -389,11 +446,8 @@ heartbeat:
   drop it to CRUISE: both act only while ArduPlane still reports that
   GUIDED. A new waypoint goes as `DO_REPOSITION` without the mode-change
   flag, so ArduPlane itself ignores it if the switch came after its last
-  heartbeat. Only a pilot request (`APCMD`, or a `MAVREQ*` button) changes
-  the mode (AFC7a, AER-5897; `tools/mavlink_sitl/reengage.py`).
+  heartbeat. Only a pilot request (a `MAVREQ*` button) changes the
+  mode (AFC7a, AER-5897; `tools/mavlink_sitl/reengage.py`).
 
-**Staleness.** Every state key is rewritten on each heartbeat (1 Hz) and
-every 0.5 s while the last heartbeat is at most 1.5 s old, so one missed
-heartbeat does not flicker the keys. When the link stops, nothing is written,
-and the keys go old by their own 2 s tol: at most 3.5 s after the last
-heartbeat. `MAVMSG` still goes old 3 s after it (CERT2d, AER-5320).
+**Staleness.** `MAVMSG` goes old 3 s after the last fixed-wing heartbeat
+(CERT2d, AER-5320).

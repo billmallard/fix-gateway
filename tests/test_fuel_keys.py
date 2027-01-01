@@ -2,8 +2,9 @@
 # database/fuel.yaml, from doc/fuel_computer.md section 1 as ratified in
 # MAOS-DESIGN roadmap section 9.1 (Bill, AER-7686, 2026-12-10). The `database`
 # fixture loads the shipped database.yaml, so every test here reads the keys
-# as the default configuration defines them. No writer exists yet: each
-# key's writers.yaml row says, in `no_writer`, which row adds it.
+# as the default configuration defines them. Each key's writers.yaml row
+# names its writer, or, in `no_writer`, the row that adds it (FUELC3 added
+# the fuel plugin, FUELC6 its stage 2, FUELRING2 the basis key FUELEST).
 # doc/fuel_keys.md is the contract in prose; a test keeps its table and the
 # yaml in step.
 import os
@@ -35,12 +36,23 @@ STAGE1 = {
     "FUELREMX": ("float", 0.0, 999.9, "gal", 0.0, 2000, "FUELC8"),
 }
 STAGE2 = {
+    "FUELEST": ("int", 0, 15, "", 8, 2000, "FUELRING2"),
     "FUELRNG": ("float", 0.0, 9999.9, "nM", 0.0, 2000, "FUELC6"),
     "FUELDEST": ("float", -999.9, 999.9, "gal", 0.0, 2000, "FUELC6"),
 }
-CONTRACT = {**STAGE1, **STAGE2}
+# FUELMM4 (fix-gateway#586): CAS's two fuel-computer lines, their own block.
+FUELMM4 = {
+    "FUELDISAG": ("bool", None, None, "", False, 2000, "FUELMM4"),
+    "FUELLOADHI": ("bool", None, None, "", False, 0, "FUELMM4"),
+}
+# FUELMM7 (fix-gateway#589): CAS's FUEL LOAD NOT SET, its own block.
+FUELMM7 = {
+    "FUELNOLOAD": ("bool", None, None, "", False, 2000, "FUELMM7"),
+}
+CONTRACT = {**STAGE1, **STAGE2, **FUELMM4, **FUELMM7}
 WRITER = {"FUELC3": "fuel plugin", "FUELC4": "panel", "FUELC6": "fuel plugin",
-          "FUELC8": "external fuel computer"}
+          "FUELC8": "external fuel computer", "FUELMM4": "fuel plugin",
+          "FUELMM7": "fuel plugin", "FUELRING2": "fuel plugin"}
 
 
 def yaml_items():
@@ -74,7 +86,8 @@ def test_key_loads_with_its_type_range_units_and_default(database, key):
 
 
 # Frozen decision (e): no alert, threshold or reserve belongs to this block,
-# so no key carries the warning or alarm aux FUELQT has.
+# so no key carries the warning or alarm aux FUELQT has. FUELMM4's alert
+# keys are bools; their magnitude and time are connections/fuel.yaml's.
 def test_no_key_carries_an_alert_aux():
     for item in yaml_items():
         assert not set(item.get("aux") or []) & {"lowWarn", "lowAlarm", "highWarn",
@@ -90,11 +103,31 @@ def test_the_tank_and_flow_keys_are_used_not_redefined(database):
     assert database.get_raw_item("FUELF1").units == "gal/hr"
 
 
-def test_every_key_is_registered_with_the_row_that_adds_its_writer():
+# FUELC3 (fix-gateway#479) added the fuel plugin as the writer of its stage 1
+# keys, FUELC6 (fix-gateway#481) of FUELRNG and FUELDEST, FUELMM4 of its
+# keys, FUELMM7 of FUELNOLOAD, and FUELRING2 (fix-gateway#680) of FUELEST;
+# FUELC4 (pyEfis#814) landed FUELCMD's; every other key still names the row
+# that adds its writer.
+LANDED = {"FUELC3": "fuel", "FUELC6": "fuel", "FUELMM4": "fuel", "FUELMM7": "fuel",
+          "FUELRING2": "fuel"}
+# FUELC4 (pyEfis#814) landed FUELCMD's writer on the panel: the pyEfis module
+# that writes it, which pyEfis's own writer check holds to this list.
+PANEL_LANDED = {"FUELC4": ["pyefis/instruments/fuel_computer"]}
+
+
+def test_every_key_is_registered_with_its_writer_or_the_row_that_adds_it():
     reg = yaml.safe_load(REGISTER.read_text())
     for key, spec in CONTRACT.items():
         e = reg[key]
         assert e["units"] == spec[3], key
+        if spec[6] in LANDED:
+            assert e["writers"] == [LANDED[spec[6]]], key
+            assert "no_writer" not in e, key
+            continue
+        if spec[6] in PANEL_LANDED:
+            assert e["pyefis"] == PANEL_LANDED[spec[6]], key
+            assert "no_writer" not in e, key
+            continue
         assert not any(e.get(f) for f in ckw.REGISTER_LISTS), key
         assert e["no_writer"].startswith(spec[6] + " "), key
 
@@ -105,8 +138,7 @@ def test_fuelcmd_is_a_closed_command_channel_for_the_panel():
     assert ckw.COMMAND_KEYS["FUELCMD"] == (ckw.PANEL,)
     reg = yaml.safe_load(REGISTER.read_text())
     assert reg["FUELCMD"]["kind"] == "command"
-    panel = dict(reg["FUELCMD"], pyefis=["pyefis/instruments/fuel"])
-    panel.pop("no_writer")
+    panel = reg["FUELCMD"]
     assert ckw.granted_command("FUELCMD", panel)
     tessera = dict(panel, writers=["tessera"])
     assert ckw.check_settings({"FUELCMD": tessera}) == [

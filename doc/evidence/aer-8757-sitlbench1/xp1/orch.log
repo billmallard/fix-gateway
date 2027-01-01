@@ -1,0 +1,72 @@
+active
+ours
+2026-12-24T10:25:09Z submit: {
+ "id": "82159462d4f8",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-24T10:25:09Z session 82159462d4f8
+82159462d4f8
+2026-12-24T10:28:01Z holding: the panel's AUTOPILOT page first, the plan backed up
+# Beelink sim bench: site overlay on the shipped connections/tessera.yaml
+# (CFGOVL1, AER-8626). The shipped file stays unedited, so updates reach it.
+tessera:
+  port: /dev/tessera  # AER-6622: udev rule 70-tessera.rules (bench-only)
+  pages:
+    - file: tessera/autopilot.yaml
+active
+started
+2026-12-24T10:37:00Z no READY in 500 s
+2026-12-24T10:37:00Z cancel: {
+ "id": "82159462d4f8",
+ "state": "flying"
+}
+Traceback (most recent call last):
+  File "/home/pyefis/bench-scratch/AER-8757/fgw/doc/evidence/aer-8757-sitlbench1/drive.py", line 92, in <module>
+    NF = Netfix()
+         ^^^^^^^^
+  File "/home/pyefis/bench-scratch/AER-8757/fgw/doc/evidence/aer-8757-sitlbench1/drive.py", line 71, in __init__
+    self._open()
+  File "/home/pyefis/bench-scratch/AER-8757/fgw/doc/evidence/aer-8757-sitlbench1/drive.py", line 74, in _open
+    self.s = socket.create_connection(("127.0.0.1", a.netfix_port), timeout=3)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/socket.py", line 852, in create_connection
+    raise exceptions[0]
+  File "/usr/lib/python3.12/socket.py", line 837, in create_connection
+    sock.connect(sa)
+ConnectionRefusedError: [Errno 111] Connection refused
+{
+ "mode": "ours",
+ "position": "ours",
+ "session": "82159462d4f8",
+ "sitl": true,
+ "params": true,
+ "bridge": "open",
+ "bridge_bytes": 267721,
+ "t": 1798108623.0938368
+}{
+ "clutch": "out",
+ "data_age_s": 0.0,
+ "yoke_age_s": 0.02,
+ "ileng_age_s": null,
+ "aphbeat_age_s": 0.04,
+ "counts": {
+  "data": 26431,
+  "yoke": 0,
+  "held": 105720,
+  "dropped": 2537280,
+  "passed": 34
+ },
+ "dropped": [
+  "USEL"
+ ],
+ "events": [
+  "10:27:41Z out (start): override_joystick 0 sent",
+  "10:27:52Z dropped from SITL: USEL (never sent to X-Plane)"
+ ],
+ "t": 1798108622.8080115
+}restored connections/tessera.yaml.custom
+restored flightplan_state.json
+active
+flythrough:
+2026-12-24T10:37:09Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8757/fgw/doc/evidence/aer-8757-sitlbench1/xp1

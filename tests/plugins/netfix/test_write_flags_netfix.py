@@ -97,6 +97,7 @@ def _alert_set(sock):
 
 
 def test_stale_alert_flag_does_not_send_the_writer_its_previous_value(client):
+    """FIXGW-NET-005 | Stale alert flag does not send the writer its previous value."""
     _alert_set(client)
     # Two notches. The client still holds the alert flag (pyAvTools sends the
     # client's copy), so the second write carries it as well.
@@ -110,6 +111,7 @@ def test_stale_alert_flag_does_not_send_the_writer_its_previous_value(client):
 
 
 def test_writer_is_told_when_its_write_cleared_the_alert(client):
+    """FIXGW-NET-005 | Writer is told when its write cleared the alert."""
     _alert_set(client)
     client.sendall(b"ALTSEL;7600;1000\n")      # a new target disarms the alerter
     got = _altsel(_lines(client, 0.3))
@@ -119,6 +121,7 @@ def test_writer_is_told_when_its_write_cleared_the_alert(client):
 
 
 def test_write_that_leaves_the_flags_as_sent_is_not_echoed(client):
+    """FIXGW-NET-005 | Write that leaves the flags as sent is not echoed."""
     client.sendall(b"@sALTSEL\n")
     _lines(client, 0.2)
     client.sendall(b"ALTSEL;7600;0000\n")

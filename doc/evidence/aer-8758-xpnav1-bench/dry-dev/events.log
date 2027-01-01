@@ -1,0 +1,19 @@
+2026-12-23T16:17:45Z nav1 start pid 2096004 args {'dir': '/home/pyefis/bench-scratch/aer8758/dryrun-dev', 'xp': '127.0.0.1', 'xp_port': 49120, 'rref_port': 49122, 'nfx_port': 3598, 'tessera': 'netfix', 'dry': True, 'mode': 'en0'}
+2026-12-23T16:17:46Z nav1 initial {"GPSSRC": "0", "NAVSRC": "2.0", "XFILL": "1"}
+2026-12-23T16:17:46Z nav1 WRITE XFILL 1 @wXFILL;1;00000
+2026-12-23T16:17:46Z nav1 WRITE GPSSRC 1 @wGPSSRC;1;00000
+2026-12-23T16:17:46Z nav1 WRITE NAVSRC 2 @wNAVSRC;2.0;00000
+2026-12-23T16:17:46Z nav1 STEP ready: coupled HDG/ALT, HSI on GPS, GPSSRC 1 PASS {"hdg_mag": 72.3}
+2026-12-23T16:17:56Z nav1 STEP panel: the Tessera connected on the AUTOPILOT page FAIL {"page": null, "connected": null, "presses": null}
+2026-12-23T16:17:56Z nav1 our plan: KSBA RZS GVO GOLET KWANG DEANO HENER VTU EXERT DOYLE PAROL SXC AVOLS KSMX
+2026-12-23T16:17:56Z nav1 PILOT 1 ACT 6
+2026-12-23T16:17:57Z nav1 STEP plan: committed and our engine active on DEANO PASS {"slot": 6, "fplmsg": "NO INTEGRITY DATA", "xfstat": "0", "xfmsg": ""}
+2026-12-23T16:17:57Z nav1 WRITE APCMD 1 NAV @wAPCMD;1 NAV;00000
+2026-12-23T16:18:02Z nav1 STEP A: no steering, flag 0: NAV refused PASS {"precondition": true, "apmsgs": ["NAV refused: no signal on GPS"], "nav_status": 0.0, "hsi_signal": 0.0, "ov": 0.0}
+2026-12-23T16:18:02Z nav1 WRITE GPSSRC 0 @wGPSSRC;0;00000
+2026-12-23T16:18:02Z nav1 STEP B: GPSSRC 0: steering, X-Plane's flag still 0 PASS {"steering": true, "hsi_signal": 0.0, "ov": 1.0, "gps_crs": 72.96745300292969, "FPLCRS": "72.96744918844337", "FPLCDI": "0.33094677760382846", "xfmsg": ""}
+2026-12-23T16:18:02Z nav1 WRITE HEADBUG 103 @wHEADBUG;103.0;00000
+2026-12-23T16:18:17Z nav1 STEP C: offset 30 deg in HDG PASS {"reached": true, "after_s": 14.5, "FPLCDI": "-0.3622042194607682", "heading_status": 2.0}
+2026-12-23T16:18:17Z nav1 WRITE APCMD 2 NAV @wAPCMD;2 NAV;00000
+2026-12-23T16:18:22Z nav1 STEP D: steering, flag 0: NAV accepted FAIL {"after_s": 5.0, "apmsgs": ["NAV refused: no signal on GPS"], "nav_status": 0.0, "gpss_status": 0.0, "APLAT": "HDG", "APLATARM": "", "hsi_signal": 0.0, "ov": 1.0}
+2026-12-23T16:19:22Z nav1 done

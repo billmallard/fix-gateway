@@ -5,13 +5,24 @@
 # tests/arch/test_key_writers.py fails when a key not listed here
 # declares two datums, and when a listed key's writers or datums change
 # -- so this file only shrinks.  Remove an entry by giving each datum its
-# own key (GALT1) or by fixing the writer (MAVALT1).
+# own key (GALT1) or by fixing the writer (MAVALT1).  A position slot's keys
+# count under the canonical key (SRC5a): TRACK's writers are those of
+# GPS1TRACK, GPS2TRACK and GPS3TRACK together, since the select puts any of
+# them on TRACK.
 # 7 keys.
 
 AGL: {canfix: above_ground, mavlink: above_home}
-ALT: {canfix: indicated, demo: msl, dynon: indicated, fgfs: indicated, grand_rapids_eis: indicated, mavlink: indicated, onspeed: indicated, rpi_bmp085: indicated, stratux: pressure, xplane: indicated}
-GPS_ACCURACY_HORIZ: {demo: assumed, gpsd: unstated, mavlink: unstated}
+# avionicsduino (AVDPOS1, fix-gateway#687): not a new writer.  The board could
+# write these keys before; the scan did not read its mapfile until #687.  It
+# joins three listed keys, each with a datum the key already had: ALT
+# (indicated), HEAD (magnetic) and TRACK (true, through the position slots).
+# A sanctioned addition (Bill, card fa574af5 on AER-8910, 2026-12-25).
+# stratux: pressure to indicated (ALTDATUM1, fix-gateway#875): its pressure
+# altitude is re-read at BARO, as mavlink's and onspeed's are.  Only demo's
+# msl keeps ALT here.
+ALT: {avionicsduino: indicated, canfix: indicated, demo: msl, dynon: indicated, fgfs: indicated, grand_rapids_eis: indicated, mavlink: indicated, onspeed: indicated, rpi_bmp085: indicated, stratux: indicated, xplane: indicated}
+GPS_ACCURACY_HORIZ: {demo: assumed, gpsd: unstated, mavlink: unstated, stratux: p95}
 GPS_ACCURACY_SPEED: {gpsd: unstated, mavlink: unstated}
 GPS_ACCURACY_VERTICAL: {gpsd: unstated, mavlink: unstated}
-HEAD: {canfix: magnetic, demo: unrecorded, dynon: magnetic, fgfs: magnetic, mavlink: 'true', rpi_bno055: magnetic, stratux: unrecorded, xplane: magnetic}
-TRACK: {demo: unrecorded, fgfs: 'true', gpsd: 'true', mavlink: 'true', navigator_adapter: 'true', xplane: 'true'}
+HEAD: {avionicsduino: magnetic, canfix: magnetic, demo: unrecorded, dynon: magnetic, fgfs: magnetic, mavlink: magnetic, rpi_bno055: magnetic, stratux: unrecorded, xplane: magnetic}
+TRACK: {avionicsduino: 'true', demo: unrecorded, fgfs: 'true', gpsd: 'true', mavlink: 'true', navigator_adapter: 'true', stratux: 'true', xplane: 'true'}

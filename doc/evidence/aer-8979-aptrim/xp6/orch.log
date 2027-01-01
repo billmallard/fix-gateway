@@ -1,0 +1,125 @@
+active
+ours
+2026-12-27T13:50:34Z bench claim: free
+2026-12-27T13:50:35Z submit: {
+ "id": "488a10f94179",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-27T13:50:35Z session 488a10f94179
+488a10f94179
+2026-12-27T13:51:36Z holding: staging aer-8979/ap-trim-caution on the bench fixgw
+# Beelink sim bench: site overlay on the shipped connections/tessera.yaml
+# (CFGOVL1, AER-8626). The shipped file stays unedited, so updates reach it.
+tessera:
+  port: /dev/tessera  # AER-6622: udev rule 70-tessera.rules (bench-only)
+  pages:
+    - file: tessera/autopilot.yaml
+2026-12-27T13:51:39Z bench up: overlay written; staging fix-gateway=aer-8979/ap-trim-caution
+  before saying what renders
+  app-started grab (SIGUSR1, GL panel blank): ~/bench-deploy-shot.png (506657 bytes)
+  WARNING: the glass changed across the SIGUSR1 grab -- look at
+  ~/bench-deploy-after.png; a black attitude panel is pyEfis#360 (restart pyEfis)
+
+=== fixgw plugins (journal of the running fixgw process) ===
+  pid 3004799, up since 2026-12-27T13:51:48Z: 7 of its journal lines read (17 for the unit)
+  OK: no plugin start failure, traceback or KeyError in this fixgw process
+
+=== heads now ===
+  pyEfis: branch=dev 194a07c1 Merge pull request #1031 from billmallard/aer-8978/navcrs1-radio-course
+  fix-gateway: branch=aer-8979/ap-trim-caution f98af8ce evidence: APTRIM1 xp5 at 5%/2.5%, and kit fixes (AER-8979)
+  makerplane-data: branch=dev e3b1d5f Merge pull request #486 from billmallard/aer-9010/navcrs1-twin
+
+OK: beelink on latest dev, pyEfis rendering; fixgw config BEHIND THE CHECKOUT: default.yaml.
+2026-12-27T13:52:28Z bench up: rc=0; fixgw at f98af8ce
+2026-12-27T13:52:34Z bench run: drive.py 3005354
+{"APCAPS": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "ILCAPS": "HDG,TRK,ALT,VS", "ILPEFF": "0.0", "APTRIM": "0", "ALT": "7986.720703125", "IAS": "92.58438873291016"}
+13:52:29Z     0.2 HEAD: HEADBUG = 28
+13:52:29Z     0.2 HEAD: ALTSEL = 8000
+13:52:29Z     0.2 READY: release the bench hold, then touch /home/pyefis/bench-scratch/aer8979/run/GO
+2026-12-27T13:52:32Z release: {
+ "id": "488a10f94179",
+ "phase": "holding",
+ "released": true
+}
+2026-12-27T13:52:33Z GO written
+2026-12-27T13:52:33Z state=flying phase=flying | 13:52:35Z     6.0 ok: APCAPS offers AP | ('False', '', '', '0', '0.0', '', 'out')
+2026-12-27T13:52:54Z state=flying phase=flying | 13:52:54Z    24.9 ok: ALT settled | ('True', 'HDG', 'ALT', '0', '1.5', '', 'in')
+2026-12-27T13:53:15Z state=flying phase=flying | 13:52:54Z    24.9 ok: ALT settled | ('True', 'HDG', 'ALT', '0', '1.5', '', 'in')
+2026-12-27T13:53:35Z state=flying phase=flying | 13:52:54Z    24.9 ok: ALT settled | ('True', 'HDG', 'ALT', '0', '1.5', '', 'in')
+2026-12-27T13:53:56Z state=flying phase=flying | 13:52:54Z    24.9 ok: ALT settled | ('True', 'HDG', 'ALT', '0', '1.5', '', 'in')
+2026-12-27T13:54:17Z state=flying phase=flying | 13:54:13Z   103.9 EVENT before trimming {'trim': 0.0, 'effort': -8.2}
+2026-12-27T13:54:38Z state=flying phase=flying | 13:54:13Z   103.9 EVENT before trimming {'trim': 0.0, 'effort': -8.2}
+2026-12-27T13:54:59Z state=flying phase=flying | 13:54:13Z   103.9 EVENT before trimming {'trim': 0.0, 'effort': -8.2}
+2026-12-27T13:55:19Z state=flying phase=flying | 13:55:20Z   171.0 TIMEOUT: effort inside 3% | ('True', 'HDG', 'ALT', '2', '-3.5', '', 'in')
+2026-12-27T13:55:40Z state=flying phase=flying | 13:55:39Z   190.1 ok: effort inside 3% | ('True', 'HDG', 'ALT', '2', '-3.0', '', 'in')
+2026-12-27T13:56:01Z state=flying phase=flying | 13:55:59Z   210.5 EVENT nuisance: AP TRIM rose in cruise {'aptrim': '2', 'effort': -3.8}
+2026-12-27T13:56:22Z state=flying phase=flying | 13:55:59Z   210.5 EVENT nuisance: AP TRIM rose in cruise {'aptrim': '2', 'effort': -3.8}
+2026-12-27T13:56:42Z state=flying phase=flying | 13:55:59Z   210.5 EVENT nuisance: AP TRIM rose in cruise {'aptrim': '2', 'effort': -3.8}
+2026-12-27T13:57:03Z state=flying phase=flying | 13:55:59Z   210.5 EVENT nuisance: AP TRIM rose in cruise {'aptrim': '2', 'effort': -3.8}
+2026-12-27T13:57:24Z state=flying phase=flying | 13:55:59Z   210.5 EVENT nuisance: AP TRIM rose in cruise {'aptrim': '2', 'effort': -3.8}
+2026-12-27T13:57:45Z state=flying phase=flying | 13:55:59Z   210.5 EVENT nuisance: AP TRIM rose in cruise {'aptrim': '2', 'effort': -3.8}
+2026-12-27T13:58:06Z state=flying phase=flying | 13:55:59Z   210.5 EVENT nuisance: AP TRIM rose in cruise {'aptrim': '2', 'effort': -3.8}
+2026-12-27T13:58:26Z state=flying phase=flying | 13:55:59Z   210.5 EVENT nuisance: AP TRIM rose in cruise {'aptrim': '2', 'effort': -3.8}
+2026-12-27T13:58:47Z state=flying phase=flying | 13:55:59Z   210.5 EVENT nuisance: AP TRIM rose in cruise {'aptrim': '2', 'effort': -3.8}
+2026-12-27T13:59:08Z state=flying phase=flying | 13:55:59Z   210.5 EVENT nuisance: AP TRIM rose in cruise {'aptrim': '2', 'effort': -3.8}
+2026-12-27T13:59:29Z state=flying phase=flying | 13:55:59Z   210.5 EVENT nuisance: AP TRIM rose in cruise {'aptrim': '2', 'effort': -3.8}
+2026-12-27T13:59:50Z state=flying phase=flying | 13:55:59Z   210.5 EVENT nuisance: AP TRIM rose in cruise {'aptrim': '2', 'effort': -3.8}
+2026-12-27T14:00:10Z state=flying phase=flying | 13:55:59Z   210.5 EVENT nuisance: AP TRIM rose in cruise {'aptrim': '2', 'effort': -3.8}
+2026-12-27T14:00:31Z state=flying phase=flying | 13:55:59Z   210.5 EVENT nuisance: AP TRIM rose in cruise {'aptrim': '2', 'effort': -3.8}
+2026-12-27T14:00:52Z state=flying phase=flying | 13:55:59Z   210.5 EVENT nuisance: AP TRIM rose in cruise {'aptrim': '2', 'effort': -3.8}
+2026-12-27T14:01:13Z state=flying phase=flying | 14:01:14Z   525.0 TRIM up: ratio 0.281, ILPEFF -26.2, APTRIM 2
+2026-12-27T14:01:34Z state=flying phase=flying | 14:01:35Z   546.6 TRIM by caution: APTRIM 2, ratio 0.352, ILPEFF -30.2
+2026-12-27T14:01:54Z state=flying phase=flying | 14:01:55Z   566.1 ok: off the CAS list | ('True', 'HDG', 'ALT', '0', '0.5', '', 'in')
+2026-12-27T14:02:15Z state=flying phase=flying | 14:01:55Z   566.1 ok: off the CAS list | ('True', 'HDG', 'ALT', '0', '0.5', '', 'in')
+2026-12-27T14:02:36Z state=flying phase=flying | 14:02:33Z   604.6 ok: disconnected | ('False', 'HDG', 'ALT', '0', '0.5', '', 'in')
+2026-12-27T14:02:57Z state=flying phase=flying | 14:02:46Z   616.7 ok: HDG and ALT | ('True', 'HDG', 'ALT', '0', '10.2', '', 'in')
+2026-12-27T14:03:18Z state=flying phase=flying | 14:03:19Z   649.9 TRIM up: ratio 0.301, ILPEFF -27.8, APTRIM 2
+2026-12-27T14:03:38Z state=flying phase=flying | 14:03:38Z   669.5 EVENT AP TRIM turned round in 3b {'now': '1', 'ratio_s': 0.05}
+2026-12-27T14:03:59Z state=flying phase=flying | 14:03:38Z   669.5 EVENT AP TRIM turned round in 3b {'now': '1', 'ratio_s': 0.05}
+2026-12-27T14:04:20Z state=flying phase=flying | 14:04:12Z   703.5 STEP 3b. a brisk trim run clears it near zero, no hunting ok {'effort_at_clear': -3.0, 's': 43.0, 'trim': -0.072}
+2026-12-27T14:04:41Z state=flying phase=flying | 14:04:37Z   728.6 TIMEOUT: effort inside 3% | ('True', 'HDG', 'ALT', '0', '-3.8', '', 'in')
+2026-12-27T14:05:02Z state=flying phase=flying | 14:04:48Z   739.6 ok: trimmed to within 1.5 of 5% | trim -0.087 effort -3.5 ('True', 'HDG', 'ALT', '0', '-3.5', '', 'in')
+2026-12-27T14:05:22Z state=flying phase=flying | 14:05:19Z   770.5 ok: disconnected | ('False', 'HDG', 'ALT', '0', '-5.0', '', 'in')
+2026-12-27T14:05:43Z state=flying phase=flying | 14:05:45Z   795.8 HEAD: ALTSEL = 8100
+2026-12-27T14:06:04Z state=flying phase=flying | 14:05:49Z   800.5 summary: {"steps": [{"name": "AP, HDG, ALT on the Tessera", "ok": true, "t": 10.1, "mode": ["True", "HDG", "ALT", "0", "28.0", "", "in"]}, {"name": "1. in trim, no AP TRIM", "ok": false, "t": 210.2, "trim": -0.089, "effort": -3.0}, {"name": "1b. in-trim cruise 300 s: no AP TRIM", "ok": false, "t": 510.7, "raises": 1, "peak_raw_effort": 4.8, "trim": -0.089}, {"name": "2. a trim run nose up raises AP TRIM, TRIM NOSE DOWN", "ok": true, "t": 537.1, "s_from_run": 26.4, "msg": "", "cas": [["APTRIMDN", "AP TRIM", "TRIM NOSE DOWN"]], "effort": -41.0, "engaged": "True"}, {"name": "3. trimming clears it", "ok": true, "t": 596.1, "s": 58.8, "effort_at_clear": 0.5, "trim": -0.149, "engaged": "True"}, {"name": "4. a disconnect after it clears causes no pitch-up", "ok": true, "t": 612.6, "max_rise_2s": -0.04, "max_rise_8s": -0.04, "effort": 1.2}, {"name": "3b. a brisk trim run clears it near zero, no hunting", "ok": true, "t": 703.5, "effort_at_clear": -3.0, "s": 43.0, "trim": -0.072}, {"name": "5. a release at the raise limit: at most 5 deg and 0.25 g in 4 s", "ok": true, "t": 778.5, "max_rise_1s": 1.35, "max_rise_2s": 2.5, "max_rise_4s": 4.25, "peak_extra_g_4s": 0.226, "max_rise_8s": 6.31, "effort": -4.8, "aptrim_at_release": "0"}], "events": [{"name": "cas.yaml", "t": 0.0, "aptrim_lines": true}, {"name": "speed settled", "t": 103.9, "ok": true, "ias": 162.06166076660156}, {"name": "before trimming", "t": 103.9, "trim": 0.0, "effort": -8.2}, {"name": "nuisance: AP TRIM rose in cruise", "t": 210.5, "aptrim": "2", "effort": -3.8}, {"name": "trim run done", "t": 537.1, "trim": 0.589, "effort": -41.0, "presses": 515, "by": "cmnd"}, {"name": "trimming by the caution", "t": 537.3, "every_s": 0.05}, {"name": "AP TRIM turned round in 3b", "t": 669.5, "now": "1", "ratio_s": 0.05}, {"name": "at the release effort", "t": 767.3, "effort": -5.0, "mean": -5.0}], "frames": [{"name": "1_in_trim", "t": 210.5, "ok": true}, {"name": "2_ap_trim_nose_down", "t": 537.3, "ok": true}, {"name": "3_cleared", "t": 596.4, "ok": true}, {"name": "4_after_disconnect", "t": 612.9, "ok": true}, {"name": "5_end", "t": 800.5, "ok": true}], "clutch": {"clutch": "in", "data_age_s": 0.0, "yoke_age_s": 0.02, "ileng_age_s": 0.01, "aphbeat_age_s": 0.01, "counts": {"data": 40443, "yoke": 146256, "held": 15512, "dropped": 3882432, "passed": 174}, "dropped": ["USEL"], "events": ["13:50:36Z out (start): override_joystick 0 sent", "13:51:31Z dropped from SITL: USEL (never sent to X-Plane)", "13:52:37Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke", "14:02:34Z out (ILENG not engaged): override_joystick 0 sent", "14:02:44Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke", "14:05:20Z out (ILENG not engaged): override_joystick 0 sent", "14:05:29Z in: ILENG engaged, APHBEAT moving, SITL writing the yoke"], "t": 1798380349.704302}, "status": {"mode": "ours", "position": "ours", "session": "488a10f94179", "sitl": true, "params": true, "bridge": "open", "bridge_bytes": 4821879, "bridge_dropped": 0, "t": 1798380348.805945}}
+2026-12-27T14:06:04Z driver done: ending the session
+2026-12-27T14:06:04Z cancel: {
+ "id": "488a10f94179",
+ "state": "flying"
+}
+2026-12-27T14:06:04Z final: {
+ "id": "488a10f94179",
+ "requester": "AVIONICS",
+ "issue": "AER-8979",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\3e20fa25-aptrim1-standing-sr22.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 2880.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49001",
+  "hold_s": 900.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-27T13:50:35+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261227T135038Z-aptrim1-standing-sr22",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-27T13:50:38+00:00"
+}
+2026-12-27T14:07:03Z bench down: bench-deploy --restore=fix-gateway rc=0; fixgw at 619be32a
+=== heads now ===
+  pyEfis: branch=dev 194a07c1 Merge pull request #1031 from billmallard/aer-8978/navcrs1-radio-course
+  fix-gateway: branch=dev 619be32a Merge pull request #785 from billmallard/aer-8982/trimsrc1-b
+  makerplane-data: branch=dev e3b1d5f Merge pull request #486 from billmallard/aer-9010/navcrs1-twin
+
+OK: beelink on latest dev, pyEfis rendering; fixgw config BEHIND THE CHECKOUT: default.yaml.
+restored-both
+2026-12-27T14:07:37Z bench down: fixgw active, pyefis active
+flythrough:
+2026-12-27T14:07:37Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8979/fgw/doc/evidence/aer-8979-aptrim/xp6

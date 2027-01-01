@@ -25,6 +25,7 @@ entry 0 and no call puts it back reliably.  Every other test is on the ground.
 """
 
 import json
+import logging
 import socket
 import threading
 import time
@@ -33,8 +34,9 @@ from pathlib import Path
 import pytest
 
 import fixgw.plugin as plugin_base
+from fixgw import geo
 from fixgw.plugins.fpl_exchange import fpl
-from fixgw.plugins.xplane import crossfill
+from fixgw.plugins.xplane import adapter, crossfill
 
 DATA = Path(__file__).parent / "data"
 LOG = DATA / "fplx3_g1000_plugin.jsonl"
@@ -265,6 +267,8 @@ class Sim:
                     self.body("rolled_back", req.get("gen"))]
         if op == "hello":
             return [HELLO]
+        if op == "hb":
+            return []            # plugin 0.2.0 answers nothing
         raise AssertionError("unexpected request %r" % req)
 
 
@@ -890,6 +894,22 @@ def test_xfill_off_sends_nothing_and_on_sends_annunciated(database):
     assert b.bus("XFMSG") == ("XP SENT 4", False)
 
 
+def test_a_message_that_raises_is_logged_and_the_next_is_handled(database, caplog):
+    """XPPUBGUARD1 (register 7.42 WF14): a plan with ``entries`` a list, not
+    the object the protocol names, raised out of ``feed`` and ended the
+    crossfill thread.  It is logged, and the heartbeat behind it is read."""
+    b = Bridge(database)
+    b.connect()
+    b.parent.db_get_item("XFSTAT").old = True
+    bad = {"type": "plan", "gen": 7, "reason": "edit", "entries": [{"id": "KSBA"}]}
+    with caplog.at_level("WARNING"):
+        b.xf.feed((json.dumps(bad) + "\n" + json.dumps({"type": "hb", "seq": 1})
+                   + "\n").encode("utf-8"))
+    assert b.bus("XFSTAT")[1] is False      # the heartbeat refreshed it
+    assert any("'plan'" in r.getMessage() for r in caplog.records
+               if r.levelname == "WARNING")
+
+
 # --------------------------------------------------------------------------
 # FPLX5a: only on the ground
 # --------------------------------------------------------------------------
@@ -983,6 +1003,115 @@ def test_in_flight_a_plan_x_plane_holds_already_is_in_step(database):
     assert b.bus("XFSTAT") == (crossfill.IN_STEP, False)
     assert b.bus("XFMSG") == ("", False)
     assert not b.xf.held
+
+
+# --------------------------------------------------------------------------
+# The steering watchdog's heartbeat (XPSTEER2)
+# --------------------------------------------------------------------------
+WATCHDOG_HELLO = dict(HELLO, plugin="0.2.0", watchdog_ms=2000)
+
+
+def hbs(b):
+    return [r for r in b.sent if r["op"] == "hb"]
+
+
+def test_a_plugin_with_a_watchdog_hears_once_a_second_whether_we_steer(database):
+    b = Bridge(database)
+    steering = [False]
+    b.xf.steering = lambda: steering[0]
+    b.connect()
+    b.xf.handle(WATCHDOG_HELLO)
+    b.run(dt=0.0, passes=1)
+    assert hbs(b) == [{"op": "hb", "steer": 0, "fd": 0}]
+    b.heartbeat(5)               # the plugin's beats keep the link; ours go once a second
+    assert len(hbs(b)) == 6
+    # Steering starts: said at once, not at the next second.
+    steering[0] = True
+    b.run(dt=0.1, passes=1)
+    assert hbs(b)[-1] == {"op": "hb", "steer": 1, "fd": 0}
+    assert len(hbs(b)) == 7
+    b.run(dt=0.1, passes=5)
+    assert len(hbs(b)) == 7
+    b.heartbeat(3)
+    assert [r["steer"] for r in hbs(b)[-3:]] == [1, 1, 1]
+    steering[0] = False
+    b.run(dt=0.1, passes=1)
+    assert hbs(b)[-1] == {"op": "hb", "steer": 0, "fd": 0}
+
+
+# The flight director watchdog rides the same heartbeat (ATTWDOG1)
+FD_HELLO = dict(WATCHDOG_HELLO, plugin="0.3.0", watchdog_fd=1)
+
+
+def test_the_heartbeat_says_when_the_inner_loop_holds_the_flight_director(database, caplog):
+    b = Bridge(database)
+    fd = [False]
+    b.xf.fd_override = lambda: fd[0]
+    b.connect()
+    b.xf.handle(FD_HELLO)
+    b.run(dt=0.0, passes=1)
+    assert hbs(b) == [{"op": "hb", "steer": 0, "fd": 0}]
+    # xplane_inner engages: said at once, then once a second.
+    fd[0] = True
+    b.run(dt=0.1, passes=1)
+    assert hbs(b)[-1] == {"op": "hb", "steer": 0, "fd": 1}
+    n = len(hbs(b))
+    b.run(dt=0.1, passes=5)
+    assert len(hbs(b)) == n
+    b.heartbeat(3)
+    assert [r["fd"] for r in hbs(b)[-3:]] == [1, 1, 1]
+    # It lets go: said at once.
+    fd[0] = False
+    b.run(dt=0.1, passes=1)
+    assert hbs(b)[-1] == {"op": "hb", "steer": 0, "fd": 0}
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING
+                and "flight director" in r.getMessage()]
+
+
+def test_a_plugin_that_cannot_clear_the_flight_director_is_logged_once(database, caplog):
+    """Plugin 0.2.0 watches only override_gps: a dead gateway would leave
+    X-Plane flying the last pitch and bank (XPB-035)."""
+    b = Bridge(database)
+    b.xf.fd_override = lambda: True
+    b.connect()
+    b.xf.handle(WATCHDOG_HELLO)
+    with caplog.at_level(logging.WARNING):
+        b.run(dt=0.0, passes=1)
+        b.heartbeat(3)
+    assert hbs(b)[-1] == {"op": "hb", "steer": 0, "fd": 1}
+    said = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING
+            and "flight director" in r.getMessage()]
+    assert len(said) == 1
+    assert "plugin 0.2.0" in said[0] and "last pitch and bank" in said[0]
+
+
+def test_by_default_the_heartbeat_asks_the_holder_of_the_inner_loop_keys(database):
+    b = Bridge(database)
+    assert b.xf.fd_override is crossfill._inner_loop_holds_fd
+    assert crossfill._inner_loop_holds_fd() is False      # no inner loop at all
+
+
+def test_an_older_plugin_is_sent_no_heartbeat(database):
+    """Plugin 0.1 answers an op it does not know with unknown_op."""
+    b = Bridge(database)
+    b.xf.steering = lambda: True
+    b.connect()
+    b.heartbeat(5)
+    assert hbs(b) == []
+
+
+def test_no_heartbeat_once_the_link_is_lost(database):
+    b = Bridge(database)
+    b.xf.steering = lambda: True
+    b.connect()
+    b.xf.handle(WATCHDOG_HELLO)
+    b.run(dt=0.0, passes=1)
+    assert len(hbs(b)) == 1
+    b.clock.t += crossfill.LINK_LOST_S + 0.5
+    b.xf.tick()
+    b.run(dt=1.0, passes=3)
+    assert len(hbs(b)) == 1
+    assert b.bus("XFSTAT") == (crossfill.NO_LINK, True)
 
 
 def test_every_line_the_fplx3_bench_received_is_read(database):
@@ -1130,3 +1259,284 @@ def test_no_plugin_at_all_says_no_link(database):
     finally:
         xf.stop()
         xf.close()
+
+
+# --------------------------------------------------------------------------
+# FPLX5: the active leg (brief section 6, as ruled on AER-8026)
+# --------------------------------------------------------------------------
+# X-Plane's leg is read, never set: on the sim bench 5 of 29 set_dest and
+# direct_to calls flew the leg asked for (doc/evidence/aer-8026-fplx5-bench/).
+# With GPSSRC 1 our engine follows X-Plane through FPLCMD; with GPSSRC 0 a
+# difference is said, never written.  ROUTE's slots are 1 KSBA, 2 RZS, 3 GVO,
+# 4 KSMX, which X-Plane holds as primary entries 0 to 3.
+def follow_bridge(database, gpssrc, route=ROUTE, places=PLACES):
+    b = Bridge(database)
+    b.connect()
+    commit(database, route, seq=3, places=places)
+    b.run()
+    assert b.bus("XFSTAT") == (crossfill.IN_STEP, False)
+    for key, value in (("GPSSRC", gpssrc), ("MAGVAR", 0.0), ("FPLSTATE", 1), ("FPLSUSPMAP", 0)):
+        database.write(key, value)
+    return b
+
+
+def xp_on(b, primary, approach=0, ident=None):
+    """X-Plane's plugin reports its active entries, and its GPS ident over RREF."""
+    b.xf.handle({"type": "active", "dest": [primary, -1, approach, -1],
+                 "count": [len(b.sim.entries), 0, len(b.sim.approach), 0]})
+    if ident is not None:
+        for i, c in enumerate(ident.ljust(crossfill.IDENT_LEN, "\0")):
+            assert b.xf.rref_feed(crossfill.IDENT_RREF_BASE + i, ord(c))
+
+
+def flying(database, slot, lat=None, lon=None, crs=None):
+    database.write("FPLACTLEG", slot)
+    if lat is not None:
+        database.write("LAT", lat)
+        database.write("LONG", lon)
+    if crs is not None:
+        database.write("EXTCRS", round(crs % 360.0, 2))
+
+
+def fplcmd(database):
+    return database.read("FPLCMD")[0]
+
+
+def early_switch(database, gpssrc):
+    """XPB-001: X-Plane sequences about 6 s before our engine."""
+    b = follow_bridge(database, gpssrc)
+    flying(database, 2)
+    xp_on(b, 1)
+    b.heartbeat(5)
+    xp_on(b, 2)
+    b.heartbeat(6)
+    flying(database, 3)
+    b.heartbeat(40)
+    assert fplcmd(database) == ""
+    assert b.bus("XFSTAT") == (crossfill.IN_STEP, False)
+    assert b.bus("XFMSG") == ("XP SENT 4", False)
+
+
+def test_an_early_switch_forces_nothing_with_x_plane_on_the_hsi(database):
+    early_switch(database, 1)
+
+
+def test_an_early_switch_says_nothing_with_our_engine_on_the_hsi(database):
+    early_switch(database, 0)
+
+
+def test_our_engine_follows_a_sequence_it_did_not_make(database):
+    b = follow_bridge(database, 1)
+    flying(database, 2)
+    xp_on(b, 1)
+    b.heartbeat(5)
+    xp_on(b, 2)
+    b.heartbeat(19)
+    assert fplcmd(database) == ""
+    b.heartbeat(2)
+    assert fplcmd(database) == "1 ACT 3"
+    database.write("FPLCMDACK", 1)
+    flying(database, 3)
+    b.heartbeat(1)
+    assert b.bus("XFMSG") == ("XP LEG SET GVO", False)
+    assert b.bus("XFSTAT") == (crossfill.IN_STEP, False)
+    b.heartbeat(40)
+    assert fplcmd(database) == "1 ACT 3"
+
+
+def test_with_our_engine_on_the_hsi_a_different_leg_is_said_not_written(database):
+    b = follow_bridge(database, 0)
+    flying(database, 2)
+    xp_on(b, 1)
+    b.heartbeat(5)
+    xp_on(b, 2)
+    b.heartbeat(19)
+    assert b.bus("XFMSG") == ("XP SENT 4", False)
+    b.heartbeat(2)
+    assert b.bus("XFMSG") == ("XP LEG DIFFERS", False)
+    assert b.bus("XFSTAT") == (crossfill.PARTIAL, False)
+    b.heartbeat(60)
+    assert fplcmd(database) == ""
+    # The pilot puts the two on one leg again.
+    flying(database, 3)
+    b.heartbeat(1)
+    assert b.bus("XFSTAT") == (crossfill.IN_STEP, False)
+    assert b.bus("XFMSG") == ("XP SENT 4", False)
+    # Our engine with no leg active has nothing to differ from.
+    flying(database, 0)
+    b.heartbeat(40)
+    assert b.bus("XFSTAT") == (crossfill.IN_STEP, False)
+
+
+def test_a_pilot_activate_leg_or_direct_to_on_x_plane_is_followed_at_once(database):
+    b = follow_bridge(database, 1)
+    ksba, rzs, gvo, ksmx = (PLACES[n][1:3] for n in ("KSBA", "RZS", "GVO", "KSMX"))
+    flying(database, 2, *rzs)
+    xp_on(b, 1)
+    b.heartbeat(5)
+    # Activate Leg GVO -> KSMX on the sim's G1000: X-Plane's course is the leg.
+    flying(database, 2, lat=34.45, lon=-119.80, crs=geo.bearing_deg(*gvo, *ksmx))
+    xp_on(b, 3)
+    b.heartbeat(1)
+    assert fplcmd(database) == ""
+    b.heartbeat(2)
+    assert fplcmd(database) == "1 ACT 4"
+    database.write("FPLCMDACK", 1)
+    flying(database, 4)
+    b.heartbeat(1)
+    assert b.bus("XFMSG") == ("XP LEG SET KSMX", False)
+    # Direct-To RZS from well off the KSBA -> RZS leg: the bearing from here.
+    here = (34.70, -120.00)
+    flying(database, 4, *here, crs=geo.bearing_deg(*here, *rzs))
+    assert crossfill._adiff(geo.bearing_deg(*here, *rzs), geo.bearing_deg(*ksba, *rzs)) > 30
+    xp_on(b, 1)
+    b.heartbeat(3)
+    assert fplcmd(database) == "2 DTO 2"
+
+
+def test_a_refused_follow_is_said_and_not_repeated(database):
+    b = follow_bridge(database, 1)
+    flying(database, 2)
+    xp_on(b, 1)
+    b.heartbeat(5)
+    xp_on(b, 2)
+    b.heartbeat(21)
+    assert fplcmd(database) == "1 ACT 3"
+    database.write("FPLCMDACK", -1)
+    b.heartbeat(1)
+    assert b.bus("XFMSG") == ("XP LEG REFUSED", False)
+    assert b.bus("XFSTAT") == (crossfill.PARTIAL, False)
+    b.heartbeat(60)
+    assert fplcmd(database) == "1 ACT 3"
+
+
+def test_a_pilot_susp_on_our_engine_is_not_overridden(database):
+    b = follow_bridge(database, 1)
+    flying(database, 2)
+    database.write("FPLSTATE", 3)
+    xp_on(b, 1)
+    b.heartbeat(5)
+    xp_on(b, 2)
+    b.heartbeat(60)
+    assert fplcmd(database) == ""
+
+
+# T1's bus slots: FPLACTLEG counts every one, legs with no fix included.
+T1_SLOTS_DOC = ("1 KSBA, 2 and 3 the SID's legs with no fix, 4 FLOUT, 5 RZS4, 6 RZS (the SID's), "
+                "7 RZS (V12's), 8 GVO (V12's), 9 GVO (the approach's), 10 NIRLE to 15 RW30, 16 HANNU, "
+                "17 and 18 WINCH, 19 KSMX")
+
+
+def t1_slots_hold(database):
+    """The points of T1 as loaded_plan gives them, each with its bus slots."""
+    pts = fpl.loaded_plan(database.read)[0].points
+    got = {p.ident: [s for s, _kind in p.slots] for p in pts}
+    assert got["RZS"] == [6, 7] and got["GVO"] == [8, 9]
+    assert got["RW30"] == [15] and got["HANNU"] == [16] and got["WINCH"] == [17, 18]
+    assert got["KSMX"] == [19]
+
+
+def test_approach_activation_and_the_missed_follow_x_plane(database):
+    """On the bench (session aa4fbfe63134) X-Plane's primary plan stayed on
+    the destination airport through the approach, and only its GPS ident
+    showed the approach plan active.  FPLACTLEG counts every slot, legs with
+    no fix included (T1_SLOTS_DOC): RZS en route is 7, GVO 8 en route and 9
+    opening the approach, RW30 15, HANNU 16."""
+    b = follow_bridge(database, 1, route=T1, places=PROC_PLACES)
+    t1_slots_hold(database)
+    here = (34.60, -120.00)
+    gvo = PROC_PLACES["GVO"][1:3]
+    flying(database, 7, *here, crs=geo.bearing_deg(*here, *gvo))
+    xp_on(b, 6, ident="RZS")
+    b.heartbeat(5)
+    assert fplcmd(database) == ""
+    # X-Plane on its destination airport, its approach plan not active: it
+    # flies to KSMX, which our engine holds after the approach.  Not followed.
+    xp_on(b, 9, approach=0, ident="KSMX")
+    assert b.xf.follow.xp_slot() is None
+    b.heartbeat(1)
+    assert fplcmd(database) == ""
+    # The pilot (here the driver) activates the approach: direct to its first
+    # entry, GVO, with the primary plan still on KSMX.  Our engine goes direct
+    # to the approach's own GVO, slot 9, not the en route one, slot 8.
+    xp_on(b, 9, approach=0, ident="GVO")
+    assert b.xf.follow.xp_slot() == 5
+    b.heartbeat(3)
+    assert fplcmd(database) == "1 DTO 9"
+    database.write("FPLCMDACK", 1)
+    flying(database, 9)
+    b.heartbeat(1)
+    assert b.bus("XFMSG") == ("XP LEG SET GVO", False)
+    # At the MAP our engine suspends; X-Plane goes on to HANNU: RESUME, at once.
+    xp_on(b, 9, approach=6, ident="RW30")
+    flying(database, 15)
+    database.write("FPLSTATE", 3)
+    database.write("FPLSUSPMAP", 1)
+    b.heartbeat(5)
+    assert fplcmd(database) == "1 DTO 9"
+    xp_on(b, 9, approach=7, ident="HANNU")
+    b.heartbeat(1)
+    assert fplcmd(database) == "2 RESUME"
+
+
+def test_x_planes_gps_ident_rides_the_plugins_own_rref(database):
+    b = follow_bridge(database, 0)
+    wrapped = adapter.OwnThread(b.xf)
+    subs = wrapped.subscriptions()
+    assert subs[0] == (crossfill.IDENT_RREF_BASE, "sim/cockpit2/radios/indicators/gps_nav_id[0]")
+    assert len(subs) == crossfill.IDENT_LEN
+    assert wrapped.feed(crossfill.IDENT_RREF_BASE + 1, ord("V")) is True
+    assert wrapped.feed(1000, 1.0) is False
+
+
+def test_x_plane_flying_to_its_airport_before_the_approach_is_not_followed(database):
+    """X-Plane keeps the approach in a plan of its own: past its last en
+    route fix, with the approach not active, it flies to the airport, which
+    our engine holds after the approach.  Our engine keeps its own leg."""
+    b = follow_bridge(database, 1, route=T1, places=PROC_PLACES)
+    flying(database, 8)
+    xp_on(b, 8, ident="GVO")
+    b.heartbeat(5)
+    xp_on(b, 9, approach=0, ident="KSMX")
+    b.heartbeat(19)
+    assert b.bus("XFMSG") == ("XP SENT 4", False)
+    b.heartbeat(2)
+    assert b.bus("XFMSG") == ("XP LEG OFF PLAN", False)
+    assert b.bus("XFSTAT") == (crossfill.PARTIAL, False)
+    b.heartbeat(30)
+    assert fplcmd(database) == ""
+
+
+def test_a_plan_held_in_flight_reads_in_step_once_x_plane_has_it(database):
+    """The plan held in flight is loaded in the sim by other means (the
+    pilot, or the sim bench's driver): an edit, and the echo test passes."""
+    b = Bridge(database)
+    b.connect()
+    airspeed(database, 110.0)
+    commit(database, ROUTE, seq=3)
+    b.run()
+    assert b.bus("XFMSG") == ("XP HELD IN FLIGHT", False)
+    b.sim.entries = b.sim.load(SENT_TEXT)
+    b.xf.handle(b.sim.body("plan", b.sim.gen + 1, reason="edit"))
+    b.run()
+    assert b.ops() == []
+    assert b.bus("XFSTAT") == (crossfill.IN_STEP, False)
+    assert not b.xf.held
+
+
+def test_our_engines_slots_count_legs_with_no_fix(database):
+    """FPLACTLEG counts the slots of legs with no fix (a SID's CA, a
+    missed approach's climb), which the plan's points leave out: our engine
+    on HANNU, slot 16, is on X-Plane's HANNU (2026-12-16 rehearsal, where
+    the two were taken to differ)."""
+    b = follow_bridge(database, 0, route=T1, places=PROC_PLACES)
+    t1_slots_hold(database)
+    flying(database, 16)
+    xp_on(b, 9, approach=7, ident="HANNU")
+    b.heartbeat(30)
+    assert b.bus("XFMSG") == ("XP SENT 4", False)
+    assert b.bus("XFSTAT") == (crossfill.IN_STEP, False)
+    # Short of it, suspended at RW30: different, and said after the window.
+    flying(database, 15)
+    b.heartbeat(21)
+    assert b.bus("XFMSG") == ("XP LEG DIFFERS", False)

@@ -1,0 +1,7 @@
+{"t": 1798670922.2, "event": "approach loaded", "slots": [["HOSEM", "HF", "+5000"], ["AYABU", "TF", "+3400"], ["YETPO", "TF", "+2200"], ["RW05", "TF", "@1547"], ["", "CA", "+1698"], ["BUYBA", "DF", "+5200"], ["BUYBA", "HM", "+5200"]], "message": "", "shot": "224842_loaded.png"}
+{"t": 1798670923.5, "event": "direct-to the FAF sent", "faf": "AYABU"}
+{"t": 1798670923.8, "event": "direct-to active", "shot": "224843_dto_active.png"}
+{"t": 1798671217.0, "event": "page action", "action": "grab", "result": "'225336_decision.png'"}
+{"t": 1798671231.3, "event": "page action", "action": "Fly the missed", "result": "('225351_before_fly_missed.png', None)"}
+{"t": 1798671234.5, "event": "page action", "action": "grab", "result": "'225354_after_presses.png'"}
+{"t": 1798671575.0, "event": "page action", "action": "grab", "result": "'225934_hold.png'"}

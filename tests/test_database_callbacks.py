@@ -18,6 +18,7 @@ def _raiser(*_args):
 
 
 def test_raising_aux_callback_does_not_stop_the_next_or_raise_into_the_writer(database):
+    """FIXGW-DB-013 | Raising aux callback does not stop the next or raise into the writer."""
     item = database.db_item("TEST", "float")
     item.init_aux(["Min"])
     item.min = 0
@@ -45,6 +46,7 @@ def test_aux_callback_gets_a_none_aux_value_not_the_item_value(database):
 
 
 def test_raising_value_callback_does_not_stop_the_next(database):
+    """FIXGW-DB-013 | Raising value callback does not stop the next."""
     item = database.db_item("TEST", "float")
     item.min = 0
     item.max = 10
@@ -58,6 +60,7 @@ def test_raising_value_callback_does_not_stop_the_next(database):
 
 
 def test_callback_error_log_names_udata_and_function_correctly(database, caplog):
+    """FIXGW-DB-013 | Callback error log names udata and function correctly."""
     item = database.db_item("TEST", "float")
     item.callbacks.append(("bad", _raiser, "the-udata"))
 
@@ -72,7 +75,7 @@ def test_callback_error_log_names_udata_and_function_correctly(database, caplog)
 
 
 def test_disconnect_during_send_callbacks_skips_no_callback(database):
-    """A Net-FIX client disconnects while another thread is mid-loop.
+    """FIXGW-DB-013 | A Net-FIX client disconnects while another thread is mid-loop.
 
     The subscriber's handler sits first in the list.  While callback A runs,
     a second thread removes the handler from every key, as netfix does on a
@@ -109,7 +112,7 @@ def test_disconnect_during_send_callbacks_skips_no_callback(database):
 
 
 def test_disconnect_churn_never_skips_a_callback(database):
-    """Stress: clients disconnect, one after another, while the writer fires.
+    """FIXGW-DB-013 | Stress: clients disconnect, one after another, while the writer fires.
 
     Many subscribers' handlers sit ahead of two standing callbacks on PITCH.
     One thread disconnects them one by one -- callback_del("*", ...), as

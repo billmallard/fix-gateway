@@ -449,7 +449,7 @@ items:
 
 # --- Command channel (editor writes FPLCMD; engine answers) ----------------
 - key: FPLCMD
-  description: 'Flight plan command "<seq> VERB [arg]" (ACT/DTO/DTOX/SUSP/RESUME/SCALE/OBS -- OBS <deg> enters GPS OBS mode or changes its course, OBS OFF leaves it (OBS2) -- PROC/PROCX/AWY reserved for procedure/airway loading, PA3, not yet dispatched by this engine)'
+  description: 'Flight plan command "<seq> VERB [arg]" (ACT/DTO/DTOX/SUSP/RESUME/SCALE/OBS -- OBS <deg> enters GPS OBS mode or changes its course, OBS OFF leaves it (OBS2) -- RAIM (RAIM3) -- RULES VFR|IFR and ALTN [<ident> <lat> <lon>], the flight rules and the alternate (FUELRING4) -- PROC/PROCX/AWY reserved for procedure/airway loading, PA3, not yet dispatched by this engine)'
   type: str
   initial: ""
   tol: 0
@@ -651,6 +651,57 @@ items:
   initial: 0
   tol: 5000
 
+- key: FPLDESTIDX
+  description: "Slot of the destination FPLDESTDIS measures to (FUELRING4), so its position and ident are that slot's FPLfLAT/LON/ID. Fail with no plan, on an off-route direct-to, on a vector leg and while the missed is flown. A plan fact: kept through failed guidance. Engine-written, one writer"
+  type: int
+  min: 0
+  max: 100
+  initial: 0
+  tol: 5000
+
+# --- Flight rules and the alternate (FUELRING4; engine writes, from FPLCMD
+# RULES and ALTN; persisted with the plan and cleared with it) --------------
+- key: FPLRULES
+  description: "Flight rules of the plan (FUELRING4): 0 unset, 1 VFR, 2 IFR. Set by FPLCMD RULES VFR|IFR, and 0 again only when the plan is cleared. Engine-written, one writer"
+  type: int
+  min: 0
+  max: 2
+  initial: 0
+  tol: 5000
+
+- key: FPLALTN
+  description: 'Alternate airport ident (FUELRING4), "" for none. Set by FPLCMD ALTN <ident> <lat> <lon> (the panel resolves the ident: the engine has no navdata), removed by a bare ALTN or by clearing the plan. Engine-written, one writer'
+  type: str
+  initial: ""
+  tol: 5000
+
+- key: FPLALTNLAT
+  description: "Alternate latitude as sent with FPLCMD ALTN (FUELRING4). Fail with no alternate"
+  type: float
+  min: -90
+  max: 90
+  units: deg
+  initial: 0.0
+  tol: 5000
+
+- key: FPLALTNLON
+  description: "Alternate longitude as sent with FPLCMD ALTN (FUELRING4). Fail with no alternate"
+  type: float
+  min: -180
+  max: 180
+  units: deg
+  initial: 0.0
+  tol: 5000
+
+- key: FPLALTNDIS
+  description: "Distance destination to alternate (FUELRING4), great circle, from the FPLDESTIDX slot to FPLALTNLAT/LON. Fail with no alternate or no destination slot"
+  type: float
+  min: 0.0
+  max: 9999.9
+  units: nM
+  initial: 0.0
+  tol: 5000
+
 - key: FPLACTSEG
   description: "Flight plan active segment (RS1) -- FPLfSGI of the active TO slot FPLACTLEG, 0 = none (no plan active, or an off-route direct-to)"
   type: int
@@ -769,8 +820,8 @@ items:
   tol: 5000
 
 # The navigator's own glidepath, so GPSGSI/GPSGSV follow GPSSRC like the needle
-# does (AER-5145, fix-gateway#137). The internal plan has no vertical guidance:
-# compute selects the constant 0 for it. Same sign as GPSGSI (positive = below
+# does (AER-5145, fix-gateway#137). Under the internal plan compute selects
+# FPLGSI/FPLGSV (VNAV2b, below). Same sign as GPSGSI (positive = below
 # the glidepath, diamond up). EXTGSF is the raw flag (1 = no valid glidepath);
 # EXTGSV is its compute inversion.
 - key: EXTGSI
@@ -791,6 +842,76 @@ items:
 
 - key: EXTGSV
   description: External navigator glidepath valid (1=glidepath present)
+  type: float
+  min: 0.0
+  max: 1.0
+  initial: 0.0
+  tol: 5000
+
+# --- Vertical guidance (VNAV2a keys, ratified by Bill 2026-12-23, card
+# ca0ca127 on AER-8753; built by VNAV2b, fix-gateway#663) -------------------
+# The flight plan engine's vertical half, one writer: the approach service
+# level and one vertical deviation. doc/vertical_guidance_keys.md and roadmap
+# 9.1 "Vertical guidance outputs". Hold and flag (Bill, 2026-12-15, AIM
+# 1-1-18.d.2): the level is latched at activation and held, and lost
+# integrity sets FPLVFLGC and clears FPLVDEVV, never the level. FPLGSI/FPLGSV
+# are the internal-plan slot of compute's GPSGSI/GPSGSV select.
+- key: FPLAPRLVL
+  description: "Approach service level: LPV, LP+V, LP, LNAV/VNAV, LNAV+V, LNAV or empty. The best available while armed, latched at activation and held until the missed approach or a reload"
+  type: str
+  initial: ""
+  tol: 5000
+
+- key: FPLVMODE
+  description: "What the vertical deviation measures from: GP (the approach glidepath of FPLAPRLVL), VPATH (an en-route descent path, reserved) or empty (no vertical path)"
+  type: str
+  initial: ""
+  tol: 5000
+
+- key: FPLVDEV
+  description: "Vertical deviation from the FPLVMODE path, positive = above the path. 0 with no path"
+  type: float
+  min: -20000.0
+  max: 20000.0
+  units: ft
+  initial: 0.0
+  tol: 5000
+
+- key: FPLVDEVFS
+  description: "Full-scale vertical deviation: the FPLVDEV that puts the needle at its stop. On GP, +-0.25 x the glidepath angle about the GPIP, clamped 492 ft outer and 49 ft (LPV) or 148 ft inner. 0 with no path"
+  type: float
+  min: 0.0
+  max: 5000.0
+  units: ft
+  initial: 0.0
+  tol: 5000
+
+- key: FPLVDEVV
+  description: "Vertical deviation valid (1) or not (0). 0 with no path or a vertical flag"
+  type: float
+  min: 0.0
+  max: 1.0
+  initial: 0.0
+  tol: 5000
+
+- key: FPLVFLGC
+  description: "Vertical flag cause, 0 = no flag: 1 no 3-D fix, 2 lateral integrity lost, 3 no VPL, 4 VPL over VAL, 5 altitude input lost, 6 other. Non-zero only on a held vertical level"
+  type: int
+  min: 0
+  max: 6
+  initial: 0
+  tol: 5000
+
+- key: FPLGSI
+  description: "Internal plan glidepath deviation: -FPLVDEV / FPLVDEVFS, clamped, positive = below the glidepath, while FPLVMODE = GP. 0 otherwise"
+  type: float
+  min: -1.0
+  max: 1.0
+  initial: 0.0
+  tol: 5000
+
+- key: FPLGSV
+  description: "Internal plan glidepath valid: FPLVDEVV while FPLVMODE = GP. 0 otherwise"
   type: float
   min: 0.0
   max: 1.0

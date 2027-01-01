@@ -1,0 +1,97 @@
+########## BENCH DEPLOY (run, bench=beelink) -- beelinkpyefis 2026-12-25T11:05:51Z ##########
+  bench lock: held by AVIONICS (flock, waited up to 900s)
+
+=== preconditions ===
+  pyEfis: branch=dev dirty=0
+  fix-gateway: branch=dev dirty=0
+  makerplane-data: branch=dev dirty=0
+
+=== staging: fix-gateway -> aer-8758/xpnav1-steer-fromto ===
+  checked out aer-8758/xpnav1-steer-fromto @ 4fc26172
+  claim written: AVIONICS holds fix-gateway@aer-8758/xpnav1-steer-fromto for AER-8758
+
+  CLAIM: AVIONICS staged fix-gateway@aer-8758/xpnav1-steer-fromto at 2026-12-25T11:05:52Z
+         waiting on AER-8758
+
+==================================================================
+STAGED FOR REVIEW: fix-gateway is on 'aer-8758/xpnav1-steer-fromto' @ 4fc26172 -- NOT dev
+This is a PR under review, not the mainline. Run --restore when done.
+==================================================================
+
+=== incoming ===
+  pyEfis: behind=0
+  fix-gateway: FROZEN on 'aer-8758/xpnav1-steer-fromto' @ 4fc2617 (staged review; origin has the same head)
+  makerplane-data: behind=0
+
+=== pull ===
+  Already up to date.
+  pyEfis: d12546f6 -> d12546f6
+  fix-gateway: 4fc26172 (frozen on 'aer-8758/xpnav1-steer-fromto' -- not pulled)
+  Already up to date.
+  makerplane-data: d1a5ce0 -> d1a5ce0
+
+=== fixgw config drift (active /home/pyefis/makerplane/fixgw/config vs checkout) ===
+  LOCAL EDITS: connections/aircraft_page.yaml (active 2026-12-16, checkout 66ccc6d0) has 1 bench-only line(s);
+               report-only, NOT touched:
+      +   allow: ["10.110.10.0/24"]  # Beelink bench: lab VLAN only (2026-12-15)
+  BEHIND THE CHECKOUT: default.yaml (active 2026-12-21, checkout 43faebf8) lacks 1 line(s) the
+               checkout has, keeps 0 it dropped, and has 1 bench-only
+               line(s); report-only, NOT touched:
+      - missing, added by 43faebf8 tfcnet: internet traffic from adsb.fi (adsb.lol backup) into th...:
+      -   - TFCNET_CONFIG
+      + bench-only (no committed version has it):
+      +    - "{CONFIG}/init_data/aircraft.ini"
+  differs: init_data/custom.ini (site-local by design -- expected, never touched)
+  differs: preferences.yaml.custom (site-local by design -- expected, never touched)
+  -> anything above not marked REFRESHED was left alone for a person: back it
+     up, reconcile the bench-only lines, copy, restart fixgw and pyEfis.
+  -> BEHIND THE CHECKOUT: default.yaml. The bench runs without the lines marked -
+     and with those marked !. Back the file up, copy the checkout's over it,
+     re-apply the + lines, restart fixgw (bench_deploy.md, fixgw config drift).
+
+=== navdata update ===
+  pyefis-data: BENCH UNIT: bench_auto_accept is on in ~/.makerplane/pyefis/data.yaml; `update` and `import` accept the software notice automatically and record it as a bench accept (an explicit `accept` still asks, and records a person's accept). This must never be set on an aircraft.
+    airports-conus         current            2613
+    airspace-conus         current            2613
+    highways-conus         current            2026q3r1
+    navaids-conus          current            2613
+    obstacles-conus        current            261126
+    procedures-conus       current            2613
+    terrain-mosaic         current            2024edr5
+    terrain-us-central     current            2024edr5
+    terrain-us-east        current            2024edr5
+    terrain-us-south       current            2024edr5
+    terrain-us-west        current            2024edr5
+    water-na               current            2026q4r2
+  VERDICT: ok
+
+=== restart ===
+  fix-gateway changed -> restarting fixgw.service (system unit)
+  capture-service code unchanged ->
+  leaving svs-capture.service alone (QA's render tier)
+  pyefis.service restarted; settling...
+
+=== verify ===
+  pyefis.service: active
+  fixgw.service:  active
+  svs-capture:    active (not restarted)
+  no tracebacks or missing-screen errors in the last 90s (316 journal lines read)
+  booted screen:  PFD (journal 'data-status: booting')
+  banner frame (x11grab, 9 s after restart): ~/bench-deploy-banner.png (532578 bytes)
+  flight frame (x11grab, banner cleared):   ~/bench-deploy-flight.png (514635 bytes)
+  the frames differ (the banner cleared on its own) -- look at the flight frame
+  before saying what renders
+  app-started grab (SIGUSR1, GL panel blank): ~/bench-deploy-shot.png (322939 bytes)
+  WARNING: the glass changed across the SIGUSR1 grab -- look at
+  ~/bench-deploy-after.png; a black attitude panel is pyEfis#360 (restart pyEfis)
+
+=== fixgw plugins (journal of the running fixgw process) ===
+  pid 2470380, up since 2026-12-25T11:05:58Z: 7 of its journal lines read (18 for the unit)
+  OK: no plugin start failure, traceback or KeyError in this fixgw process
+
+=== heads now ===
+  pyEfis: branch=dev d12546f6 Merge pull request #988 from billmallard/aer-8845/dsp3j-dual-display-bench
+  fix-gateway: branch=aer-8758/xpnav1-steer-fromto 4fc26172 xplane: steer writes the engine's TO/FROM, so an armed NAV captures (AER-8758)
+  makerplane-data: branch=dev d1a5ce0 Merge pull request #463 from billmallard/aer-8869/agcfg1b-server-refusal
+
+OK: beelink on latest dev, pyEfis rendering; fixgw config BEHIND THE CHECKOUT: default.yaml.

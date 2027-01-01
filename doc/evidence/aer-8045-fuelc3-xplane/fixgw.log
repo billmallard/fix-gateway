@@ -1,0 +1,5 @@
+WARNING:20261214-06:31:19:fixgw.fuel - fuel: restored the fuel state from /home/pyefis/bench-scratch/aer8045/config/fuel_state.json; FUELREM reads bad until the pilot confirms it (SAME) or sets a new load
+WARNING:20261214-06:32:17:fixgw.fuel - fuel: the engine was running when the gateway started; the fuel burned while it was down is unknown (GAP)
+WARNING:20261214-06:52:31:fixgw.fuel - fuel: no fresh fuel flow for more than 2.0 s: GAP set, and the gap is not counted
+WARNING:20261214-06:52:44:fixgw.xplane - xplane: recv error ([Errno 9] Bad file descriptor)
+None

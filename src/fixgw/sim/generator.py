@@ -158,6 +158,9 @@ def generate(profile, frequency_ms=200, cifp_path=None, fplseq=1, gps_accuracy_f
     end_event = profile.end.get("after_event")
     out = None
     tick = 0
+    # CALEG1: a CA ends 20 ft short of its altitude, and the airplane goes on
+    # to level at it, as one told to level there does.
+    climb_to = None
     while True:
         s = ac.s
         n_seq = len(ref.sequences)
@@ -240,12 +243,19 @@ def generate(profile, frequency_ms=200, cifp_path=None, fplseq=1, gps_accuracy_f
             raise GeneratorError(f"{profile.name}: still running at {max_s:.0f} s; events not done: {pending}")
 
         # vertical: descend to the TO fix's constraint on the approach, climb to the top of the missed,
-        # and on any other CA (a climb-out) climb to its altitude, which is what ends the leg
+        # and on any other CA (a climb-out) climb to its altitude, which is what ends the leg, then
+        # level at it
+        if climb_to is not None and out.pt != "CA" and s.alt_ft >= climb_to - 0.01:
+            climb_to = None
         if ref.missed:
             target = missed_top
             vs_lim = None
         elif out.pt == "CA":
-            target = max(s.alt_ft, ref.legs[ref.i].alt_ft)
+            climb_to = ref.legs[ref.i].alt_ft
+            target = max(s.alt_ft, climb_to)
+            vs_lim = None
+        elif climb_to is not None and s.alt_ft < climb_to - 0.01:
+            target = climb_to
             vs_lim = None
         elif ref.map_suspended:
             target = s.alt_ft

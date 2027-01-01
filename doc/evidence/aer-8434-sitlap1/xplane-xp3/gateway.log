@@ -1,0 +1,34 @@
+2026-12-20 22:01:28,998 database INFO Initializing Database
+2026-12-20 22:01:29,382 fixgw.xplane INFO Initializing
+2026-12-20 22:01:29,383 fixgw.xplane INFO xplane: listening udp:49034, dest 10.110.10.167:49000; recv indices=[], send indices=[]
+2026-12-20 22:01:29,383 fixgw.mavlink INFO Initializing
+2026-12-20 22:01:29,383 fixgw.guidance INFO Initializing
+2026-12-20 22:01:29,383 fixgw.netfix INFO Initializing
+2026-12-20 22:01:29,383 fixgw.xplane INFO Starting
+2026-12-20 22:01:29,383 fixgw.mavlink INFO Starting
+2026-12-20 22:01:29,384 fixgw.guidance INFO Starting
+2026-12-20 22:01:29,384 fixgw.guidance INFO guidance: on; simulators and SITL only until the bench gate of doc/flight_guidance.md section 9.10
+2026-12-20 22:01:29,384 fixgw.netfix INFO Starting
+2026-12-20 22:01:29,387 fixgw.netfix INFO Client connection from 127.0.0.1 port 34408
+2026-12-20 22:02:11,287 fixgw.guidance INFO guidance: AP: engaging
+2026-12-20 22:02:11,388 fixgw.mavlink INFO mavlink: inner loop: engaged (GUIDED)
+2026-12-20 22:02:11,889 fixgw.guidance INFO guidance: AP: engaged
+2026-12-20 22:02:22,220 fixgw.guidance INFO guidance: HDG taken
+2026-12-20 22:03:51,119 fixgw.guidance WARNING guidance: VS mistrack: +4 fpm, not -200
+2026-12-20 22:03:51,119 fixgw.guidance INFO guidance: autopilot: VS mistrack: +4 fpm, not -200
+2026-12-20 22:04:14,072 database WARNING FIX key VSSEL has a second writer: netfix now writes it, guidance already did
+2026-12-20 22:05:08,953 fixgw.guidance INFO guidance: capturing 8300 ft from 8203 ft at +500 fpm
+2026-12-20 22:05:20,566 fixgw.guidance INFO guidance: captured 8300 ft
+2026-12-20 22:05:50,621 fixgw.guidance INFO guidance: capture at 8300 ft: overshoot 9 ft
+2026-12-20 22:06:25,663 fixgw.guidance INFO guidance: autopilot disconnect (PILOT) cleared itself
+2026-12-20 22:06:40,986 fixgw.guidance INFO guidance: LVL: engaging
+2026-12-20 22:06:41,023 fixgw.mavlink INFO mavlink: inner loop: engaged (GUIDED)
+2026-12-20 22:06:41,487 fixgw.guidance INFO guidance: LVL: engaged
+2026-12-20 22:06:44,490 fixgw.guidance INFO guidance: LVL: level from 27 deg bank, 0 deg pitch in 0.9 s (worst 27 deg); slowest roll toward level 26.1 deg/s
+2026-12-20 22:07:02,511 fixgw.guidance INFO guidance: autopilot disconnect (PILOT) cleared itself
+2026-12-20 22:07:03,753 fixgw.xplane WARNING xplane: recv error ([Errno 9] Bad file descriptor)
+2026-12-20 22:07:03,753 fixgw.xplane INFO Stopping
+2026-12-20 22:07:03,823 fixgw.mavlink INFO Stopping
+2026-12-20 22:07:03,823 fixgw.guidance INFO Stopping
+2026-12-20 22:07:04,814 fixgw.netfix INFO Disconnected by 127.0.0.1 port 34408
+2026-12-20 22:07:04,814 fixgw.netfix INFO Stopping

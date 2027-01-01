@@ -1,0 +1,102 @@
+11:16:23Z     0.3 SITL: /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8093/sitl/arduplane.official -w --defaults /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8093/sitl/plane.parm,/paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8434/fgw/doc/evidence/aer-8434-sitlap1/sitlap1.parm -I 11 -M plane -O 34.4258,-119.8403,3,250
+11:16:27Z     3.6 pilot link up
+11:16:27Z     3.7 param TKOFF_ALT = 400.0
+11:16:27Z     3.8 param TKOFF_THR_MAX = 100.0
+11:16:27Z     3.8 ArduPlane: Arm: System not initialised
+11:16:27Z     4.2 ArduPlane: Barometer 1 calibration complete
+11:16:27Z     4.2 ArduPlane: Barometer 2 calibration complete
+11:16:27Z     4.2 ArduPlane: Airspeed 1 calibration started
+11:16:27Z     4.2 ArduPlane: ArduPilot Ready
+11:16:27Z     4.2 ArduPlane: AHRS: DCM active
+11:16:27Z     4.3 ArduPlane: Throttle failsafe off
+11:16:29Z     5.8 TIMEOUT: armed
+11:16:29Z     5.8 ArduPlane: Arm: Accels inconsistent
+11:16:29Z     5.8 ArduPlane: Arm: AHRS: waiting for home
+11:16:29Z     5.8 ArduPlane: Arm: Airspeed: 1 pre-flight calibration in progres
+11:16:29Z     5.8 ArduPlane: s
+11:16:29Z     5.9 ArduPlane: Airspeed 1 calibrated
+11:16:31Z     7.8 TIMEOUT: armed
+11:16:31Z     7.8 ArduPlane: Arm: Accels inconsistent
+11:16:31Z     7.8 ArduPlane: Arm: AHRS: waiting for home
+11:16:33Z     9.8 TIMEOUT: armed
+11:16:33Z     9.8 ArduPlane: Arm: Accels inconsistent
+11:16:33Z     9.8 ArduPlane: Arm: AHRS: waiting for home
+11:16:35Z    11.6 ArduPlane: GPS 1: probing for u-blox at 230400 baud
+11:16:35Z    11.6 ArduPlane: GPS 1: detected u-blox
+11:16:35Z    11.8 TIMEOUT: armed
+11:16:35Z    11.8 ArduPlane: Arm: Accels inconsistent
+11:16:35Z    11.8 ArduPlane: Arm: AHRS: waiting for home
+11:16:35Z    12.0 ArduPlane: EKF2 IMU0 MAG0 initial yaw alignment complete
+11:16:35Z    12.0 ArduPlane: EKF2 IMU1 MAG0 initial yaw alignment complete
+11:16:36Z    12.8 ArduPlane: EKF3 IMU0 initialised
+11:16:36Z    12.8 ArduPlane: EKF3 IMU1 initialised
+11:16:37Z    13.8 TIMEOUT: armed
+11:16:37Z    13.8 ArduPlane: Arm: Accels inconsistent
+11:16:38Z    14.7 ArduPlane: EKF3 IMU0 tilt alignment complete
+11:16:38Z    14.7 ArduPlane: EKF3 IMU1 tilt alignment complete
+11:16:38Z    14.7 ArduPlane: EKF3 IMU0 MAG0 initial yaw alignment complete
+11:16:38Z    14.7 ArduPlane: EKF3 IMU1 MAG0 initial yaw alignment complete
+11:16:39Z    15.8 TIMEOUT: armed
+11:16:39Z    15.8 ArduPlane: Arm: Gyros inconsistent
+11:16:40Z    17.3 ArduPlane: EKF2 IMU0 tilt alignment complete
+11:16:40Z    17.3 ArduPlane: EKF2 IMU1 tilt alignment complete
+11:16:41Z    17.8 TIMEOUT: armed
+11:16:41Z    17.8 ArduPlane: Arm: Gyros inconsistent
+11:16:43Z    19.8 TIMEOUT: armed
+11:16:43Z    19.9 ArduPlane: Arm: Gyros inconsistent
+11:16:45Z    21.8 TIMEOUT: armed
+11:16:45Z    21.9 ArduPlane: Arm: Gyros inconsistent
+11:16:45Z    22.0 ArduPlane: EKF2 IMU0 origin set
+11:16:45Z    22.0 ArduPlane: EKF2 IMU1 origin set
+11:16:45Z    22.0 ArduPlane: EKF3 IMU0 origin set
+11:16:45Z    22.0 ArduPlane: EKF3 IMU1 origin set
+11:16:45Z    22.0 ArduPlane: Field Elevation Set: 3m
+11:16:46Z    23.0 ArduPlane: EKF3 IMU0 is using GPS
+11:16:46Z    23.0 ArduPlane: EKF3 IMU1 is using GPS
+11:16:46Z    23.0 ArduPlane: AHRS: EKF3 active
+11:16:47Z    23.8 TIMEOUT: armed
+11:16:47Z    23.9 ArduPlane: Arm: Gyros inconsistent
+11:16:49Z    25.8 TIMEOUT: armed
+11:16:49Z    25.9 ArduPlane: Throttle armed
+11:16:50Z    26.7 pilot: takeoff to 400 m
+11:16:50Z    26.7 ArduPlane: Armed AUTO, xaccel = 0.0 m/s/s, waiting 0.2 sec
+11:16:50Z    26.9 ArduPlane: Triggered AUTO. GPS speed = 0.0
+11:16:51Z    27.9 ArduPlane: Takeoff to 400m for 200.0m heading 250.1 deg
+11:16:51Z    28.2 ArduPlane: Autoland direction= 250
+11:17:03Z    40.3 ArduPlane: EKF2 IMU0 is using GPS
+11:17:03Z    40.3 ArduPlane: EKF2 IMU1 is using GPS
+11:18:07Z   103.8 param SERVO3_FUNCTION = 1.0
+11:18:07Z   103.8 pilot: FBWA, the lever at 75%; ArduPlane holds no throttle
+11:18:08Z   105.0 gateway up: netfix 127.0.0.1:3492
+11:18:17Z   114.3 ok: APCAPS offers AP | ('False', '', '', '', 'False', '')
+11:18:17Z   114.3 READY: release the bench hold, then touch /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8434/runs/reh8/GO
+11:18:17Z   114.3 GO
+11:18:17Z   114.3 ok: the sim runs | ('False', '', '', '', 'False', '')
+11:18:37Z   134.3 HEAD: HEADBUG = 36
+11:18:37Z   134.3 HEAD: ALTSEL = 2000
+11:18:37Z   134.3 HEAD: press AP
+11:18:38Z   135.1 ok: AP engaged | ('True', 'ROL', 'VS', 'ALT', 'False', '')
+11:18:48Z   145.1 HEAD: HEADBUG = 126
+11:18:48Z   145.1 HEAD: press HDG
+11:18:48Z   145.3 ok: HDG shown | ('True', 'HDG', 'VS', 'ALT', 'False', '')
+11:19:31Z   188.5 ok: on heading 126 | ('True', 'HDG', 'VS', 'ALT', 'False', '')
+11:19:41Z   198.5 HEAD: HEADBUG = 6
+11:20:39Z   256.3 ok: on heading 6 | ('True', 'HDG', 'ALT', '', 'False', '')
+11:20:49Z   266.3 HEAD: ALTSEL = 2500
+11:20:49Z   266.3 HEAD: VSSEL = 500
+11:20:49Z   266.3 HEAD: press VS
+11:20:49Z   266.5 ok: ALT armed | ('True', 'HDG', 'VS', 'ALT', 'False', '')
+11:21:41Z   318.3 ok: capture starts | ('True', 'HDG', 'VS', '', 'True', '')
+11:21:53Z   329.6 ok: captured: ALT at ALT SEL | ('True', 'HDG', 'ALT', '', 'False', '')
+11:22:23Z   359.6 HEAD: press DISC
+11:22:23Z   359.8 ok: disconnected | ('False', '', '', '', 'False', '')
+11:22:23Z   359.8 pilot: hands on (FBWA)
+11:22:23Z   360.0 pilot: stick right
+11:22:24Z   360.6 ok: banked past 25 deg | ('False', '', '', '', 'False', '')
+11:22:24Z   360.6 HEAD: press LVL
+11:22:24Z   361.4 ok: LVL engaged | ('True', 'LVL', 'LVL', '', 'False', '')
+11:22:25Z   362.4 ok: level on both axes | ('True', 'LVL', 'LVL', '', 'False', '')
+11:22:40Z   377.4 HEAD: press DISC
+11:22:41Z   377.6 ok: disconnected | ('False', '', '', '', 'False', '')
+11:22:41Z   377.8 pilot: hands on (FBWA)
+11:22:47Z   383.6 summary: {"steps": [{"name": "caps", "ok": true, "t": 114.3, "caps": "AP,LVL,HDG,VS,ALT,DISC"}, {"name": "engage", "ok": true, "t": 135.1, "mode": ["True", "ROL", "VS", "ALT", "False", ""], "vssel": "400"}, {"name": "hdg +90", "ok": true, "t": 188.5, "bug": 126, "head": 123.04}, {"name": "hdg -120", "ok": true, "t": 256.3, "bug": 6, "head": 8.96}, {"name": "capture", "ok": true, "t": 329.6, "altsel": 2500, "altref": "2500"}, {"name": "alt hold", "ok": true, "t": 359.6, "worst_ft": 25.4, "held_s": 30.0}, {"name": "disc (pilot)", "ok": true, "t": 359.8, "src": "PILOT"}, {"name": "lvl", "ok": true, "t": 362.4, "from_bank": 26.2, "level_s": 1.0}, {"name": "disc", "ok": true, "t": 377.6}, {"name": "pilot alert clears itself", "ok": true, "t": 383.6}]}

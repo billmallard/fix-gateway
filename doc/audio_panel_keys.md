@@ -26,7 +26,7 @@ section 10, "Decisions for Bill". Bill accepted all seven as recommended on
 - **Stations.** `h` stations, 1 to 8, set by the configurator (AUD3) in
   `variables.yaml`, as `c` sets the cylinder count. Stations 1 and 2 are always
   the crew; 3 to `h` are passengers. Every per-station key is templated on `h`:
-  `AUDhRX` is `AUD1RX` to `AUD8RX`.
+  `AUDhCOM1` is `AUD1COM1` to `AUD8COM1`.
 - **One request channel.** Every pilot request goes through one command key,
   `AUDCMD`, as `"<seq> VERB args"`, the `COMCMDd` pattern (fix-gateway#379). Each
   verb names an absolute target ("station 3 radio OFF"), never a toggle, so two
@@ -36,16 +36,21 @@ section 10, "Decisions for Bill". Bill accepted all seven as recommended on
   (ICOM1, or X-Plane on the sim bench) only reads the state and reports its own
   health. It has no controls of its own.
 - **Modes over a matrix.** `AUDMODE` (ISO, CREW, ALL) is a preset: a mode press
-  sets every station's radio listen and isolation to the mode's pattern. Then
+  sets every station's receivers and isolation to the mode's pattern. Then
   per-station keys refine it until the next mode press.
-- **Radio listen, per station.** A master `AUDhRX` (Bill's headline: does this
-  seat hear radio traffic at all) and one key per receiver: COM1, COM2, NAV1,
-  NAV2, ADF1, marker. The pilot's `AUD1RX` cannot be turned off.
+- **Radio listen, per station.** One key per receiver: COM1, COM2, NAV1,
+  NAV2, ADF1, marker. A lit receiver is heard, a dark one is not: there is no
+  layer over them (AUD0d retired the master `AUDhRX`). The pilot cannot turn
+  off the COM their mic selects.
 - **Alerts.** `AUDhALRT` says whether a station hears the alert tones. At the
   crew stations it is always on, and a request to turn it off is refused. Each
   station has its own alert level, `AUDhALRTV`, 0 to +20 dB above an alert floor
   the installer calibrates. Below the floor is not on the key's range, so no
   setting can make an alert inaudible.
+- **The AUX input.** One AUX (music) input for the aircraft, heard at a seat
+  while `AUDhAUX` is on, at `AUDhAUXV` dB. The mixer ducks it there by
+  `AUDAUXDUCK` dB while a COM the seat hears carries traffic, never to silence
+  (AUD0e, section 2.8).
 - **Levels live on the bus.** Station volume (dB), alert level (dB above the
   floor) and intercom squelch (steps of 3 dB) are state keys, so the Tessera page
   and a knob can set them and they survive a restart. The mixer applies them.
@@ -98,6 +103,7 @@ What a station can hear:
 | ADF receiver | `ADF1` | `ADF1` to match the ADF key block (`ADF1FREQ`, `ADF1MODE`) |
 | Marker beacon | `MKR` | |
 | Alert tones | `ALRT` | The CAS aural host's output (pyEfis `cas/aural.py`), a mixer input |
+| AUX (music) input | `AUX` | One line input for the aircraft (AUD0e, 2.8) |
 | Intercom | (groups) | The other stations' mics, by intercom group (2.4) |
 
 COM3 and COM4 are left out until an aircraft has a third COM radio. The key
@@ -112,11 +118,13 @@ pilot on COM1 and the copilot on COM2 at once (what some panels call split mode)
 is just two settings. A passenger station's `AUDhMIC` is always `0`, and a
 request to change it is refused.
 
-Selecting a COM for the mic also turns that COM's listen on at that station, and
-turns the station's `AUDhRX` on: one press, and the pilot hears the frequency
-they now talk on. This is what X-Plane's `audio_com_selection` does, and what
-the usual panels do. Turning that COM's listen off afterwards is allowed (a
-pilot may want the other COM only, briefly). Nothing forces it back on.
+Selecting a COM for the mic also turns that COM's listen on at that station:
+one press, and the pilot hears the frequency they now talk on. This is what
+X-Plane's `audio_com_selection` does, and what the usual panels do. At the
+copilot's seat, turning that COM's listen off afterwards is allowed and nothing
+forces it back on. At the pilot's seat it is refused (I1, AUD0d): a pilot who
+wants only the other COM selects it for the mic, or selects none (intercom
+only).
 
 ### 2.4 Intercom: modes, groups and isolation
 
@@ -124,14 +132,23 @@ The intercom has two groups, A and B. Stations in the same group hear each
 other's mics. A station in no group hears no intercom and is heard by no one on
 the intercom; its own radio listen is unchanged.
 
-`AUDMODE` sets the groups and is a **preset** for each station's radio listen
+`AUDMODE` sets the groups and is a **preset** for each station's receivers
 and isolation:
 
 | Mode | Pilot (1) | Copilot (2) | Passengers (3 to `h`) | In words |
 |---|---|---|---|---|
-| ALL | A, radio on | A, radio on | A, radio on | Everyone talks to everyone and hears the radios |
-| CREW | A, radio on | A, radio on | B, radio off | The crew talk and fly; the cabin talks among itself |
-| ISO | A (alone), radio on | B, radio off | B, radio off | The pilot hears only the radios; the copilot joins the cabin |
+| ALL | A, radios on | A, radios on | A, radios on | Everyone talks to everyone and hears the radios |
+| CREW | A, radios on | A, radios on | B, radios off | The crew talk and fly; the cabin talks among itself |
+| ISO | A (alone), radios on | B, radios off | B, radios off | The pilot hears only the radios; the copilot joins the cabin |
+
+**Radios on** sets the station's receivers to the default set: COM1 and COM2
+on, NAV1, NAV2 and ADF1 off, and the marker as at first boot (on at the crew's
+seats, off at the passengers'). **Radios off** turns all six receivers off.
+So a seat's own receiver picks do not survive a mode press: a passenger who
+added NAV1 and dropped COM1 has, after ALL, CREW, ALL, COM1 and COM2 again
+and no NAV1. That is the cost Bill accepted for a lamp that always means what
+the seat hears (AUD0d). COM2 is off at first boot (6.1) and on in the default
+set, so the first ALL press after first boot lights it.
 
 These are the three modes of the usual panels. ISO here leaves the pilot alone
 in group A rather than in no group, which is the same thing to the ear and keeps
@@ -144,11 +161,11 @@ mode:
   intercom". A passenger who wants to sleep, or a pilot who wants ISO for
   themselves while the copilot stays in group A. Turning it off puts the station
   back in its mode's group.
-- `AUDhRX` and the receiver keys (2.5) set what the station hears from the radios.
+- The receiver keys (2.5) set what the station hears from the radios.
 
 **A mode press is a preset.** It sets every station's `AUDhISO` off and its
-`AUDhRX` to the mode's column above. It does not change mic select, receiver
-selections, levels or alerts. After that, per-station presses refine the state
+six receivers to the mode's column above. It does not change mic select,
+levels or alerts. After that, per-station presses refine the state
 until the next mode press. `AUDMODE` keeps naming the last mode pressed. The
 per-station lamps show what each seat actually gets. So the cabin is one press
 from a known state, and a single seat is one press from different. Section 10,
@@ -161,16 +178,21 @@ The effective group of each station is published as `AUDhGRP` (0 none, 1 A,
 
 What station `s` hears from receiver `r` is
 
-    AUDsRX and AUDs<r>
+    AUDs<r>
 
-`AUDhRX` is the seat's one obvious control for "do I hear the radios". The
-receiver keys remember the seat's choice while `AUDhRX` is off, so turning the
-radios back on brings back the same receivers.
+alone, so every lamp shows what the seat hears. Until AUD0d (fix-gateway#428,
+AER-8024) it was `AUDsRX and AUDs<r>`: a master radio listen over the
+receivers. On the bench Tessera (2026-12-07) Bill found it a hidden second
+layer. A passenger could show COM 2 lit with RADIOS off and hear nothing, and
+MODE CREW did the same with no press, turning the cabin's `AUDhRX` off and
+leaving its receiver lamps lit. `AUDhRX` and the `RX` verb are retired.
 
-- **The pilot's `AUD1RX` is always on.** A request to turn it off is refused. The
-  pilot can still turn off any single receiver, as on any panel.
-- The copilot's `AUD2RX` can be off (ISO mode sets it off, as the usual panels
-  do). A copilot who selects a COM for the mic gets `AUD2RX` back on (2.3).
+- **The pilot cannot turn off the COM their mic selects** (I1). With `AUD1MIC`
+  1, `LISTEN 1 COM1 OFF` is refused; with 2, `LISTEN 1 COM2 OFF`. Every other
+  receiver can go off, as on any panel. With `AUD1MIC` 0 (intercom only)
+  nothing is held.
+- The copilot's receivers can all be off (ISO mode sets them off, as the usual
+  panels do). A copilot who selects a COM for the mic hears it again (2.3).
 - Radio sidetone (a station hearing its own transmission) follows that station's
   listen on the COM it transmits on. It is the mixer's to produce (ICOM1).
 
@@ -201,15 +223,48 @@ calibrated.
 
 | # | Invariant | When it is applied |
 |---|---|---|
-| I1 | `AUD1RX` is true | Every request; every restore |
+| I1 | The pilot hears the COM their mic selects: `AUD1COM1` is true when `AUD1MIC` is 1, `AUD1COM2` when it is 2 | Every request; every restore |
 | I2 | `AUD1ALRT` and `AUD2ALRT` are true | Every request; every restore |
 | I3 | `AUDhMIC` is 0 for every passenger station | Every request; every restore |
 | I4 | A crew station's `AUDhVOL` is at least -20 dB at restore | Restore only (power-up and gateway restart) |
 | I5 | Every level is within its key's range | The database's min and max; `audio` refuses an out-of-range request rather than letting the database clamp it |
 
 A request that would break I1 to I3 is refused, logged, and changes nothing.
-The Tessera page should not offer it: AUD2 draws the pilot's RX and the crew
-ALRT lamps as fixed and lit, with no press.
+The Tessera page should not offer it: AUD2 draws the crew ALRT lamps as fixed
+and lit, with no press. The pilot's COM lamp that I1 holds moves with the mic
+select, and the page has no fixed form that follows a key, so that press is
+sent and refused, and the lamp stays lit.
+
+### 2.8 The AUX input (AUD0e)
+
+Bill, 2026-12-07: "We do need a music or AUX global audio input that can be
+controlled individually." Added the way section 11 said music would join: a
+source key per station, as `ALRT` is (fix-gateway#429, AER-8182).
+
+- **One input for the aircraft.** A station hears it while `AUDhAUX` is on,
+  at `AUDhAUXV` dB (-40 to 0). It is part of the station's mix, so the
+  station's volume applies over it. It is off at every station at first boot.
+- **A mode press and isolation leave it alone.** A mode is a preset for the
+  receivers and the intercom (2.4); music is neither. No invariant holds it,
+  so a crew station may turn it off and on as a passenger may.
+- **Ducking (Bill's ruling, 2026-12-07 and 2026-12-13).** AUX ducks at a
+  station only while a COM that station listens to (`AUDhCOM1` or
+  `AUDhCOM2` on) carries traffic, by `AUDAUXDUCK` dB. It is a partial duck,
+  never a mute. Traffic on a COM the station does not hear does not duck it,
+  nor do the NAV and ADF idents, the marker, or intercom speech (Bill,
+  2026-12-13: intercom ducking may come later, as a setting). Two COMs
+  carrying traffic at once duck it once, not twice.
+- **`AUDAUXDUCK`** is an installation setting, 12 dB by default, 10 to 15 dB.
+  The `audio` plugin writes it from its `aux_duck` configuration (AUD3 will
+  set it); no `AUDCMD` verb changes it.
+- **Alerts are not affected.** The alert path bypasses the station volume
+  (2.6), and the AUX input neither ducks it nor is ducked by it here.
+  Priority ducking under alerts stays ICOM1's (section 11).
+- **The mixer applies it.** "Traffic" is audio on that COM's channel at the
+  station, received or its own sidetone, as the mixer detects it. How fast the
+  duck comes and goes (attack and release) is ICOM1's to set and is not
+  specified here. `fixgw.plugins.audio.panel.aux_level` states the rule as
+  code for the mixer provider.
 
 ## 3. Requests: one command channel
 
@@ -221,8 +276,7 @@ arrival order, so two writes are two requests even if their text is the same.
 | Verb | Args | Example | Effect |
 |---|---|---|---|
 | `MODE` | `ALL`, `CREW` or `ISO` | `17 MODE CREW` | Sets `AUDMODE` and applies its preset (2.4) |
-| `MIC` | station, `0`-`2` | `18 MIC 2 2` | Copilot's mic to COM2; turns on `AUD2COM2` and `AUD2RX` |
-| `RX` | station, `ON` or `OFF` | `19 RX 4 OFF` | Station 4 stops hearing the radios |
+| `MIC` | station, `0`-`2` | `18 MIC 2 2` | Copilot's mic to COM2; turns on `AUD2COM2` |
 | `LISTEN` | station, source, `ON` or `OFF` | `20 LISTEN 1 NAV1 ON` | Pilot hears NAV1. Source is `COM1`, `COM2`, `NAV1`, `NAV2`, `ADF1`, `MKR` or `ALRT` |
 | `ISO` | station, `ON` or `OFF` | `21 ISO 3 ON` | Station 3 leaves the intercom |
 | `VOL` | station, dB | `22 VOL 1 -12` | Station 1 volume to -12 dB |
@@ -231,6 +285,9 @@ arrival order, so two writes are two requests even if their text is the same.
 | `ALRTSTEP` | station, signed dB | `25 ALRTSTEP 2 -2` | Down 2 dB, held at 0 (the floor) |
 | `SQL` | step `0`-`10` | `26 SQL 4` | Intercom squelch to step 4 |
 | `SQLSTEP` | signed steps | `27 SQLSTEP +1` | One step tighter |
+| `AUX` | station, `ON` or `OFF` | `28 AUX 3 ON` | Station 3 hears the AUX input (2.8) |
+| `AUXV` | station, dB | `29 AUXV 3 -20` | Station 3's AUX level to -20 dB |
+| `AUXSTEP` | station, signed dB | `30 AUXSTEP 3 +2` | Up 2 dB, held at the range's end |
 
 Rules:
 
@@ -255,8 +312,8 @@ Rules:
   survives a replay; a `*STEP` verb does not, and steps twice with nothing on
   the bus to catch it. So no writer retransmits or replays an `AUDCMD` write,
   on reconnect, on retry or on a startup sync. A writer that needs
-  at-least-once delivery sends the absolute form (`VOL`, `ALRTV`, `SQL`), never
-  a step. This binds AUD2 and every later writer.
+  at-least-once delivery sends the absolute form (`VOL`, `ALRTV`, `SQL`,
+  `AUXV`), never a step. This binds AUD2 and every later writer.
 - **Refusals.** An unknown verb, a bad argument, a station above `h`, or a
   request against I1 to I3 is refused and logged once per cause, and changes no
   key. A refused press therefore changes no lamp, so the pilot sees it did
@@ -289,7 +346,6 @@ Section 7 has the source list.
 | Key | Type, units, range | Initial | Writer | Request | X-Plane, station 1 / station 2 |
 |---|---|---|---|---|---|
 | `AUDhMIC` | int, enum: 0 none, 1 COM1, 2 COM2 | 1 for 1-2, 0 for passengers | `audio` | `MIC` | `audio_com_selection` (6 COM1, 7 COM2) / `audio_com_selection_man_copilot`; 0 is not sent (X-Plane has no "none"). Stations 3+: gateway only |
-| `AUDhRX` | bool | true | `audio` | `RX` | No dataref of its own: it gates the six below, which carry `RX and <source>`. Stations 3+: gateway only |
 | `AUDhCOM1` | bool | true | `audio` | `LISTEN s COM1` | `audio_selection_com1` / `audio_selection_com1_copilot` |
 | `AUDhCOM2` | bool | false | `audio` | `LISTEN s COM2` | `audio_selection_com2` / `audio_selection_com2_copilot` |
 | `AUDhNAV1` | bool | false | `audio` | `LISTEN s NAV1` | `audio_selection_nav1` / `audio_selection_nav1_copilot` |
@@ -301,6 +357,8 @@ Section 7 has the source list.
 | `AUDhGRP` | int, enum: 0 none, 1 A, 2 B | 1 | `audio` (derived from `AUDMODE` and `AUDhISO`) | none: it follows `MODE` and `ISO` | gateway only |
 | `AUDhVOL` | int, dB, -40 to 0 | -12 | `audio` | `VOL`, `VOLSTEP` | gateway only (see 7.2) |
 | `AUDhALRTV` | int, dB above the alert floor, 0 to 20 | 10 | `audio` | `ALRTV`, `ALRTSTEP` | gateway only |
+| `AUDhAUX` | bool | false | `audio` | `AUX` | gateway only (X-Plane has no AUX input) |
+| `AUDhAUXV` | int, dB, -40 to 0 | -12 | `audio` | `AUXV`, `AUXSTEP` | gateway only |
 
 `AUDhVOL` is the station's headset output: radios and intercom together, after
 the mix. 0 dB is the station's full output as ICOM1 calibrates it. -40 dB is
@@ -314,6 +372,7 @@ wants silence takes its headset off.
 | `AUDCMD` | str, `"<seq> VERB args"` | `""` | `kind: command`: pyEfis (the panel), `tessera` | (it is the request) | read by `audio` only |
 | `AUDMODE` | int, enum: 1 ISO, 2 CREW, 3 ALL | 3 | `audio` | `MODE` | gateway only |
 | `AUDSQL` | int, step 0 to 10: 0 is an open (hot) mic, each step raises the VOX threshold 3 dB | 3 | `audio` | `SQL`, `SQLSTEP` | gateway only |
+| `AUDAUXDUCK` | int, dB, 10 to 15: the AUX input's duck under a listened COM's traffic (2.8) | 12 | `audio`, from its `aux_duck` setting | none: an installation setting | gateway only |
 | `AUDSEQ` | int, counts up by one per state change, never down (persisted) | 0 | `audio` | none: `audio` writes it last after a change | gateway only |
 | `AUDMIXER` | int, enum: 1 DIGITAL, 2 ANALOG, 3 SIM; tol 2000 ms, written at 1 Hz | 0 | mixer provider; `sim: [xplane]` writes 3 | none | (the adapter writes 3 while X-Plane answers) |
 | `AUDACK` | int, the `AUDSEQ` the mixer last applied and read back | 0 | mixer provider; `sim: [xplane]` | none | from the adapter's read-back of the datarefs above |
@@ -345,8 +404,9 @@ If the gateway itself is down, no key is fresh, and pyEfis already shows
 
 ### 4.3 Key count
 
-13 keys per station and 7 for the aircraft: 111 keys at `h` = 8, 59 at the
-default `h` = 4. All are new; no existing key changes. The MGL V16 radio's own
+14 keys per station and 8 for the aircraft: 120 keys at `h` = 8, 64 at the
+default `h` = 4 (13 per station until AUD0d retired `AUDhRX`, then 12 until
+AUD0e added `AUDhAUX` and `AUDhAUXV`, and `AUDAUXDUCK`). All are new; no existing key changes. The MGL V16 radio's own
 `COMINTVOLd`, `COMRXVOLd` and `COMSQUELCHd` stay the radio's, and are not
 the audio panel's: the V16 has its own intercom, and those keys describe it.
 
@@ -423,7 +483,6 @@ The first boot of a new installation, with no file:
 |---|---|---|---|
 | Mode | ALL | | |
 | Mic | COM1 | COM1 | none |
-| Radio listen (`RX`) | on | on | on |
 | Receivers | COM1, MKR | COM1, MKR | COM1 |
 | Alerts | on (fixed) | on (fixed) | off |
 | Isolation | off | off | off |
@@ -490,13 +549,13 @@ What it does not have: an intercom, isolation, passenger stations, a
 per-station master volume, a squelch, or any route for an outside program's
 alert tones. A search of the whole list for intercom, isolation, passenger,
 headset, VOX, squelch and mic finds only the two datarefs above. So stations 3
-to 8, `AUDhISO`, `AUDhGRP`, `AUDMODE`, the levels and the alerts are gateway
-state only on the sim bench.
+to 8, `AUDhISO`, `AUDhGRP`, `AUDMODE`, the levels, the alerts and the AUX
+input (AUD0e) are gateway state only on the sim bench.
 
 ### 7.2 How the adapter uses them
 
 - **A sink, with a read-back.** The X-Plane adapter reads the state keys and
-  sends each one's effective value (`RX and <source>`) to the datarefs in 4.1,
+  sends each receiver key's value to the datarefs in 4.1,
   for stations 1 and 2. It reads the same datarefs back (RREF), and when they
   match the block it sent, writes `AUDACK`. It writes `AUDMIXER` 3 while X-Plane
   answers.
@@ -523,7 +582,7 @@ first audio code; until then they are proposals.
 
 | ID | Function | Mode | Sev. | Mechanism | Mitigating requirements | Open |
 |---|---|---|---|---|---|---|
-| AUD-1 | Radio audio at the crew stations (COM receive and transmit through the audio panel) | L | Min (App. 1, Communication: total loss Minor; total loss of navigation and communication is Hazardous, and the audio panel does not take navigation with it). The panel is a common element of COM1 and COM2, the case AC 23.1309-1E paragraph 10.b(3)(a) names for a common power supply, so its loss is the loss of both radios at once | Mixer power, processor or software failure; the provider stops; the gateway is lost (D4); failover relays that do not drop; a crew station's listen or volume turned down; a headset or jack fault | Ruling 5: analog failover with fail-safe relays to COM1 for both crew and a crew intercom, needing no software (ICOM1); `AUDPATH` ANALOG and UNKNOWN annunciated; I1 (the pilot's radio listen cannot be turned off); I4 (crew volume at least -20 dB at power-up); mic select turns its COM's listen on (2.3). Designed in ICOM1, not built: three failover layers, each failing to the next, where layer 2 (analog, on its own breaker) gives both crew COM1 listen and talk and a crew intercom, and layer 3 (passive, no power) gives both crew COM1 driven by the radio itself; relays held by the firmware, not just by power, through a watchdog toggled from the audio path, so a hung mixer drops them in about 100 ms (target); a read-back of every relay coil that drops all six if any reads open; and a two-step run-up check (pull the mixer breaker and check layer 2, then the analog breaker too and check layer 3), a checklist item for ICOM4 | Nothing is built, and none of the failover design is bench-proven (ICOM2). The run-up check is the only catch for an open COM1-side relay contact, which both seats share, and for a failover relay stuck energised: a skipped check leaves either latent until the failover is needed. NAV and ADF idents are lost with the panel; the displayed ident, where a source decodes it, is the cross-check. A jack or headset fault is not detected at all (AUD0b, #404) |
+| AUD-1 | Radio audio at the crew stations (COM receive and transmit through the audio panel) | L | Min (App. 1, Communication: total loss Minor; total loss of navigation and communication is Hazardous, and the audio panel does not take navigation with it). The panel is a common element of COM1 and COM2, the case AC 23.1309-1E paragraph 10.b(3)(a) names for a common power supply, so its loss is the loss of both radios at once | Mixer power, processor or software failure; the provider stops; the gateway is lost (D4); failover relays that do not drop; a crew station's listen or volume turned down; a headset or jack fault | Ruling 5: analog failover with fail-safe relays to COM1 for both crew and a crew intercom, needing no software (ICOM1); `AUDPATH` ANALOG and UNKNOWN annunciated; I1 (the pilot cannot turn off the listen of the COM their mic selects; AUD0d); I4 (crew volume at least -20 dB at power-up); mic select turns its COM's listen on (2.3). Designed in ICOM1, not built: three failover layers, each failing to the next, where layer 2 (analog, on its own breaker) gives both crew COM1 listen and talk and a crew intercom, and layer 3 (passive, no power) gives both crew COM1 driven by the radio itself; relays held by the firmware, not just by power, through a watchdog toggled from the audio path, so a hung mixer drops them in about 100 ms (target); a read-back of every relay coil that drops all six if any reads open; and a two-step run-up check (pull the mixer breaker and check layer 2, then the analog breaker too and check layer 3), a checklist item for ICOM4 | Nothing is built, and none of the failover design is bench-proven (ICOM2). The run-up check is the only catch for an open COM1-side relay contact, which both seats share, and for a failover relay stuck energised: a skipped check leaves either latent until the failover is needed. NAV and ADF idents are lost with the panel; the displayed ident, where a source decodes it, is the cross-check. A jack or headset fault is not detected at all (AUD0b, #404) |
 | AUD-2 | Radio audio routing shown on the Audio page | M | Min (App. 1, Communication, misleading: Minor; Major only for a data link) | A lamp shows a routing the mixer has not applied (a dropped block, a provider fault); the mic select shown is not the radio keyed; a passenger hears the radio with the lamp off | Lamps follow the bus, not the press (AC 20-175, paragraph 2-6.b, "state of system response, if different from the commanded state"); `AUDSEQ`/`AUDACK` read-back from the mixer, `AUDPATH` 5 NOT APPLIED annunciated after 2 s | The read-back is only as good as the provider: it must read the mixer's own routing, never echo what it sent. `COMACTTXd` (the radio's TX report) is the cross-check for the keyed radio, where the radio reports it |
 | AUD-3 | Alert tones at a crew station | L | Min (as CAS-8: CAS is supplementary, assumption A3, and every visual cue stays) | Alerts turned off at a crew station; the level set below audible; the station volume at its minimum; the mixer lost; the failover path without the tones (D5) | I2 (alerts always on at the crew stations); the alert floor is the bottom of the key's range (5.2); the alert path bypasses the station volume (2.6); D5 | The floor is an installation measurement: an installer who skips it leaves an uncalibrated floor, and nothing detects that. The "too loud" half of AC 25.1322-1 paragraph 2.b(1) is met only by the range's top (floor + 20 dB) |
 
@@ -542,8 +601,8 @@ first audio code; until then they are proposals.
   `{command: AUDCMD, on: "LISTEN 3 COM1 ON", off: "LISTEN 3 COM1 OFF", from: AUD3COM1}`).
   Levels are +/- step keys (`VOLSTEP`, `ALRTSTEP`, `SQLSTEP`). Its two-head
   question is settled by ruling 4: both heads control the whole aircraft, and
-  each verb names its station. The pilot's RX and the crew ALRT lamps are fixed,
-  with no press. `AUDPATH` 2, 4 and 5 are shown on the page.
+  each verb names its station. The crew ALRT lamps are fixed, with no press
+  (the pilot's RX lamp was too, until AUD0d retired it). `AUDPATH` 2, 4 and 5 are shown on the page.
 - **AUD3** (makerplane-data#294): the intercom section sets `h` (1 to 8) and
   `mixer` (`none`, `icom1`, `xplane`). Which stations are crew is not a setting:
   stations 1 and 2 always are. Levels and squelch are pilot state on the bus,
@@ -611,6 +670,61 @@ YAML:
   on the whole aircraft, so at a passenger's seat it shows the mode, SET BY
   CREW, and does nothing.
 
+### AUD0d as built (AER-8024)
+
+AUD0d (fix-gateway#428) retires the RADIOS layer, Bill's 2026-12-07 bench
+finding, ruled on 2026-12-13 (packet AER-7917). The sections above are edited
+in place; in short:
+
+- **`AUDhRX` and the `RX` verb are gone.** What a station hears from a
+  receiver is that receiver's key alone (2.5). An `RX` request is an unknown
+  verb, refused and logged.
+- **A mode press writes the receivers** (2.4): radios on is the default set,
+  COM1 and COM2 on and the rest as at first boot; radios off is every receiver
+  off. A seat's own picks do not survive a mode press.
+- **I1 is now "the pilot cannot turn off the listen of the COM their mic
+  selects"** (Bill's ruling, 2026-12-13). The old I1 ("`AUD1RX` is always on")
+  was weaker than it read: the pilot could already turn COM1 and COM2 off one at
+  a time. The new I1 holds after every mode press, because radios on includes
+  both COMs.
+- **A saved state that still holds `RX`** loads without error and `RX` is
+  ignored. Where it was off, the restore logs that the seat's receivers now
+  apply.
+- **The Tessera AUDIO page** loses RADIOS (key 11, listen view); the slot is
+  free for AUD0e. The page's station key is now `AUD{s}MIC`.
+- **X-Plane** gets each receiver key's value, not `RX and <source>`.
+- **Operating constraints.** Bill accepted it as built on 2026-12-15: a MODE
+  press resets the receivers of every seat it gives the radios (2.4), and
+  COM2 is not heard at first boot until the first ALL press (6.1). For
+  builders and pilots, they are stated in `doc/plugins/audio.md` and the
+  AUDIO page section of `doc/plugins/tessera.md`, "Operating constraints",
+  and in the wiki's Plugins and X-Plane pages.
+
+### AUD0e as built (AER-8182)
+
+AUD0e (fix-gateway#429) adds the AUX input of section 2.8: `AUDhAUX`,
+`AUDhAUXV` and `AUDAUXDUCK`, and the `AUX`, `AUXV` and `AUXSTEP` verbs. The
+sections above are edited in place. Beyond the backlog item's text:
+
+- **`AUXV`**, the absolute level, joins `AUXSTEP`, so a writer that needs
+  at-least-once delivery has an absolute form, as `VOL` and `ALRTV` do.
+- **AUX is off at every station at first boot**, at -12 dB. A saved state
+  from before AUD0e loads with AUX off, and the restore logs it per station.
+- **`AUDAUXDUCK` is configuration, not state.** The plugin reads `aux_duck`
+  (or `audio_aux_duck` in the preferences), holds it to the key's range and
+  writes it at start; it is not in the state file and has no verb.
+- **The duck rule is `panel.aux_level`**, for the mixer provider (ICOM2b) to
+  apply. No mixer runs it yet; X-Plane has no AUX input, and an AUX request
+  there moves `AUDSEQ` over an unchanged block, which the adapter
+  acknowledges.
+- **The Tessera AUDIO page**: AUX on key 11 of the listen view (the slot
+  AUD0d freed), and an AUX LEVEL row (readout, -, +) on keys 16 to 18 of the
+  levels view. Key 18 there is AUX LEVEL +, not MENU: Bill's exception of
+  2026-12-07 to MENU on every page. The listen view keeps MENU, one SHOW
+  press away.
+- **ICOM2 and ICOM3 must provide the AUX input** in the mixer hardware, and
+  ICOM1 sets the duck's attack and release.
+
 ### Proposed roadmap 9.1 design-record block
 
 For MAOS-DESIGN `docs/AVIONICS_STACK_ROADMAP.md` section 9.1; this repository
@@ -618,16 +732,22 @@ cannot push there, so the text is here for whoever lands it.
 
 > **Audio panel** -- AUD0 (AER-7292, fix-gateway#391). The pilot asks; the
 > `audio` plugin decides and is the **one writer** of every state key
-> (`AUDhMIC`, `AUDhRX`, the receiver listens, `AUDhALRT`, `AUDhISO`, `AUDhGRP`,
-> `AUDhVOL`, `AUDhALRTV`, `AUDMODE`, `AUDSQL`, `AUDSEQ`, `AUDPATH`), for `h`
+> (`AUDhMIC`, the receiver listens, `AUDhALRT`, `AUDhISO`, `AUDhGRP`,
+> `AUDhVOL`, `AUDhALRTV`, `AUDhAUX`, `AUDhAUXV`, `AUDMODE`, `AUDSQL`,
+> `AUDAUXDUCK`, `AUDSEQ`, `AUDPATH`), for `h`
 > headset stations, 1 to 8. `AUDCMD` is the command channel, `"<seq> VERB args"`
 > as `FPLCMD`, arbitrated by seq (9.1(c)), written by the panel and the Tessera
 > head; every verb is an absolute target or a signed step. The mixer provider
 > (ICOM1, or `xplane` on the sim bench) writes only `AUDMIXER` and `AUDACK`.
 > **Frozen decisions:** (a) a request never shows on the glass; the lamps follow
-> the state keys. (b) Stations 1 and 2 are the crew; the pilot always hears the
-> radios, and the crew always hear the alerts. (c) A mode is a preset over the
-> per-station keys. (d) `AUDPATH` is the only audio key a display annunciates.
+> the state keys, and a receiver lamp is what the seat hears (AUD0d). (b)
+> Stations 1 and 2 are the crew; the pilot always hears the COM their mic
+> selects, and the crew always hear the alerts. (c) A mode is a preset over the
+> per-station receivers and isolation; it leaves the AUX input alone. (d)
+> `AUDPATH` is the only audio key a display annunciates. (e) The AUX (music)
+> input (AUD0e) is a per-station source; the mixer ducks it by `AUDAUXDUCK`
+> (an installation setting, 10 to 15 dB) only under traffic on a COM the
+> station listens to, never to silence, and intercom speech does not duck it.
 
 ## 10. Decisions for Bill
 
@@ -644,8 +764,9 @@ so each recommendation below is the ruling.
   overrides through mode changes; then a mode press may visibly do nothing at a
   seat, and the cabin has no one-press known state.
 - **D3. ISO follows the usual panels.** Recommend: in ISO the copilot joins the
-  cabin and stops hearing the radios, as on the usual panels; one press on the
-  copilot's RX (or selecting a COM for the copilot's mic) brings them back. The
+  cabin and stops hearing the radios, as on the usual panels; one press on a
+  receiver (or selecting a COM for the copilot's mic) brings it back. (Until
+  AUD0d, one press on the copilot's RX.) The
   alternative keeps the radios for the copilot in ISO.
 - **D4. The mixer holds its routing when the gateway is lost.** Recommend: the
   digital mixer keeps the last routing it applied while the gateway is gone, and
@@ -667,9 +788,9 @@ so each recommendation below is the ruling.
 
 ## 11. Not covered
 
-- Music and Bluetooth inputs, and the OnSpeed AOA tone (an aural source that
-  pilots may want off), are not in the source list. Each would join as a source
-  key per station, the way `ALRT` does.
+- Bluetooth pairing, a second AUX input, and the OnSpeed AOA tone (an aural
+  source that pilots may want off) are not in the source list. Each would join
+  as a source key per station, the way `ALRT` and `AUX` (AUD0e, 2.8) do.
 - Recording, a cabin speaker and a PA function.
 - Priority ducking (radios lowered under an alert) is mixer behaviour, ICOM1's.
 - The station count above 8 is refused, not designed for.

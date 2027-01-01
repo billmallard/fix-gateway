@@ -1,0 +1,108 @@
+c14d65f751fc3ad039084d68eca70784b99ef17b
+2026-12-28T18:26:05Z submit: {
+ "id": "9c261b12bdbd",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-28T18:26:05Z session 9c261b12bdbd
+9c261b12bdbd
+2026-12-28T18:27:17Z holding
+attitude gateway pid 3417450, netfix 3491, udp_in 49032, tree c14d65f751fc3ad039084d68eca70784b99ef17b
+core gateway pid 3417468, netfix 3492, udp_in 49033, tree c14d65f751fc3ad039084d68eca70784b99ef17b
+started
+lock asked
+{"A": {"apcaps": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "ilcaps": "HDG,TRK,ALT,VS,PATT,RATT"}, "paused": 1.0}
+2026-12-28T18:27:24Z bench lock held
+2026-12-28T18:27:24Z release: {
+ "id": "9c261b12bdbd",
+ "phase": "holding",
+ "released": true
+}
+2026-12-28T18:27:24Z GO written
+2026-12-28T18:27:24Z state=flying phase=holding | 
+2026-12-28T18:27:41Z state=flying phase=flying | 
+2026-12-28T18:27:56Z state=flying phase=flying | 
+2026-12-28T18:28:12Z state=flying phase=flying | 
+2026-12-28T18:28:28Z state=flying phase=flying | 
+2026-12-28T18:28:44Z state=flying phase=flying | 
+2026-12-28T18:29:00Z state=flying phase=flying | 
+2026-12-28T18:29:16Z state=flying phase=flying | 
+2026-12-28T18:29:32Z state=flying phase=flying | 
+2026-12-28T18:29:48Z state=flying phase=flying | 
+2026-12-28T18:30:03Z state=flying phase=flying | 
+2026-12-28T18:30:19Z state=flying phase=flying | 
+2026-12-28T18:30:35Z state=flying phase=flying | 
+2026-12-28T18:30:51Z state=flying phase=flying | 
+2026-12-28T18:31:07Z state=flying phase=flying | 
+2026-12-28T18:31:23Z state=flying phase=flying | 
+2026-12-28T18:31:39Z state=flying phase=flying | 
+2026-12-28T18:31:55Z state=flying phase=flying | 
+2026-12-28T18:32:11Z state=flying phase=flying | 
+2026-12-28T18:32:26Z state=flying phase=flying | 
+2026-12-28T18:32:42Z state=flying phase=flying | 
+2026-12-28T18:32:58Z state=flying phase=flying | 
+2026-12-28T18:33:14Z state=flying phase=flying | 
+2026-12-28T18:33:30Z state=flying phase=flying | 
+2026-12-28T18:33:46Z state=flying phase=flying | 
+2026-12-28T18:34:02Z state=flying phase=flying | 
+2026-12-28T18:34:18Z state=flying phase=flying | 
+2026-12-28T18:34:34Z state=flying phase=flying | 
+2026-12-28T18:34:50Z state=flying phase=flying | 
+2026-12-28T18:35:06Z state=flying phase=flying | 
+2026-12-28T18:35:22Z state=flying phase=flying | 
+2026-12-28T18:35:37Z state=flying phase=flying | 
+2026-12-28T18:35:53Z state=flying phase=flying | 
+2026-12-28T18:36:09Z state=flying phase=flying | 
+2026-12-28T18:36:25Z state=flying phase=flying | 
+2026-12-28T18:36:41Z state=flying phase=flying | 
+2026-12-28T18:36:57Z state=flying phase=flying | 
+2026-12-28T18:37:13Z state=flying phase=flying | 
+2026-12-28T18:37:29Z state=flying phase=flying | 
+2026-12-28T18:37:45Z state=flying phase=flying | 
+2026-12-28T18:38:01Z state=flying phase=flying | 
+2026-12-28T18:38:17Z state=flying phase=flying | 
+2026-12-28T18:38:33Z state=flying phase=flying | 
+2026-12-28T18:38:49Z state=flying phase=flying | 
+2026-12-28T18:39:04Z state=flying phase=flying | 
+2026-12-28T18:39:21Z state=flying phase=flying | 
+2026-12-28T18:39:36Z state=flying phase=flying | 
+2026-12-28T18:39:52Z state=flying phase=flying | 
+2026-12-28T18:40:08Z state=flying phase=flying | 
+2026-12-28T18:40:24Z state=flying phase=flying | 
+2026-12-28T18:40:40Z state=flying phase=flying | 
+2026-12-28T18:40:56Z state=flying phase=flying | 
+2026-12-28T18:40:56Z flight done: ending the session
+2026-12-28T18:40:56Z cancel: {
+ "id": "9c261b12bdbd",
+ "state": "flying"
+}
+2026-12-28T18:40:56Z final: {
+ "id": "9c261b12bdbd",
+ "requester": "AVIONICS",
+ "issue": "AER-9263",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\0b97882f-iloop3.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 2580.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49032",
+  "hold_s": 600.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-28T18:26:05+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261228T182610Z-iloop3",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-28T18:26:10+00:00"
+}
+home_core/tune.pid stopped
+home_core/box.pid stopped
+home_attitude/gateway.pid stopped
+home_core/gateway.pid stopped
+flythrough:
+2026-12-28T18:41:05Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-9263/fgw/doc/evidence/iloop3/t3

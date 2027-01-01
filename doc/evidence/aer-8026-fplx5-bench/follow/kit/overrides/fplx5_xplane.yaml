@@ -1,0 +1,38 @@
+# The crossfill (through the relay) and the position and GPS course over RREF:
+# no DATA rows (X-Plane sends those only to the bench gateway), no dataref
+# writes, every other adapter off.  udp_in 49013, apart from the bench
+# gateway's 49001, AUD1's 49011 and FPLX7's 49012.  XP_HOST is replaced by
+# session.sh with the bench's X-Plane.
+xplane:
+  load: XPLANE
+  module: fixgw.plugins.xplane
+  ipaddress: XP_HOST
+  udp_in: 49013
+  udp_out: 49000
+  send_interval: 0.1
+  rref_resubscribe: 5.0
+  dataref_hz: 10
+  datarefs:
+    LAT: sim/flightmodel/position/latitude
+    LONG: sim/flightmodel/position/longitude
+    TRACK: sim/flightmodel/position/hpath
+    GS: [sim/flightmodel/position/groundspeed, 1.943844]
+    MAGVAR: sim/flightmodel/position/magnetic_variation
+    IAS: sim/flightmodel/position/indicated_airspeed
+    ALT: sim/cockpit2/gauges/indicators/altitude_ft_pilot
+    EXTCRS: sim/cockpit/radios/gps_course_degtm
+  autopilot:
+    enabled: false
+  adf:
+    enabled: false
+  com:
+    enabled: false
+  nav:
+    enabled: false
+  audio:
+    enabled: false
+  crossfill:
+    enabled: true
+    host: 127.0.0.1
+    port: 49831
+    raw_log: RAW_LOG

@@ -1,0 +1,86 @@
+## defs.py: which dataref each DATA slot is (bc0add33005c, 07:19Z)
+row 17 slot 0 (pitch)  vs theta        n=1184  signed med +0.0884  |d| med 0.0884 p90 0.1018 max 0.1052
+row 17 slot 0 (pitch)  vs true_theta   n=1184  signed med +0.0000  |d| med 0.0001 p90 0.0003 max 0.0006
+row 17 slot 1 (roll)   vs phi          n=1184  signed med -0.2515  |d| med 0.2515 p90 0.2517 max 0.2527
+row 17 slot 1 (roll)   vs true_phi     n=1184  signed med +0.0000  |d| med 0.0000 p90 0.0002 max 0.0012
+row 4 slot 4           vs g_nrml       n=1184  signed med -0.0000  |d| med 0.0000 p90 0.0000 max 0.0001
+row 4 slot 4           vs g_axil       n=1184  signed med +1.0315  |d| med 1.0315 p90 1.0351 max 1.0378
+row 4 slot 4           vs g_side       n=1184  signed med +0.9962  |d| med 0.9962 p90 0.9969 max 0.9977
+row 4 slot 5           vs g_nrml       n=1184  signed med -0.9653  |d| med 0.9653 p90 0.9679 max 0.9723
+row 4 slot 5           vs g_axil       n=1184  signed med +0.0663  |d| med 0.0663 p90 0.0736 max 0.0783
+row 4 slot 5           vs g_side       n=1184  signed med +0.0309  |d| med 0.0309 p90 0.0347 max 0.0369
+row 4 slot 5 neg       vs g_axil       n=1184  signed med +0.0009  |d| med 0.0009 p90 0.0014 max 0.0046
+row 4 slot 6           vs g_nrml       n=1184  signed med -0.9962  |d| med 0.9962 p90 0.9969 max 0.9977
+row 4 slot 6           vs g_axil       n=1184  signed med +0.0353  |d| med 0.0353 p90 0.0388 max 0.0414
+row 4 slot 6           vs g_side       n=1184  signed med +0.0001  |d| med 0.0001 p90 0.0001 max 0.0004
+row 3 slot 3 (ktgs)    vs groundspeed  n=1184  signed med +0.0002  |d| med 0.0003 p90 0.0013 max 0.0027
+
+## twofeeds.py: run1 07:14Z, dev, both feeds
+AGL    DATA  19.3/s  RREF  23.6/s  | DATA - prior RREF: med 0.235 p90 1.342 max 2.613
+       bus step |dv| RREF only: med 1.244 p90 2.318 max 5.170;  both feeds (dev): med 0.573 p90 1.840 max 4.089;  reversals 280 (worst 2.259)
+ALAT   DATA  19.3/s  RREF  23.6/s  | DATA - prior RREF: med 0.121 p90 0.137 max 0.142
+       bus step |dv| RREF only: med 0.000 p90 0.000 max 0.001;  both feeds (dev): med 0.120 p90 0.136 max 0.142;  reversals 1171 (worst 0.142)
+GS     DATA  19.3/s  RREF  23.6/s  | DATA - prior RREF: med 0.186 p90 0.211 max 0.220
+       bus step |dv| RREF only: med 0.011 p90 0.014 max 0.023;  both feeds (dev): med 0.179 p90 0.207 max 0.220;  reversals 1139 (worst 0.208)
+HEAD   DATA  19.3/s  RREF  23.6/s  | DATA - prior RREF: med 0.002 p90 0.084 max 0.104
+       bus step |dv| RREF only: med 0.050 p90 0.139 max 0.181;  both feeds (dev): med 0.013 p90 0.103 max 0.181;  reversals 3 (worst 0.000)
+IAS    DATA  19.3/s  RREF  23.6/s  | DATA - prior RREF: med 0.003 p90 0.008 max 0.028
+       bus step |dv| RREF only: med 0.011 p90 0.013 max 0.060;  both feeds (dev): med 0.005 p90 0.012 max 0.060;  reversals 1 (worst 0.000)
+LAT    DATA  19.3/s  RREF  23.6/s  | DATA - prior RREF: med 0.000 p90 0.000 max 0.000
+       bus step |dv| RREF only: med 0.000 p90 0.000 max 0.000;  both feeds (dev): med 0.000 p90 0.000 max 0.000;  reversals 0 (worst 0.000)
+LONG   DATA  19.3/s  RREF  23.6/s  | DATA - prior RREF: med 0.000 p90 0.000 max 0.000
+       bus step |dv| RREF only: med 0.000 p90 0.000 max 0.000;  both feeds (dev): med 0.000 p90 0.000 max 0.000;  reversals 0 (worst 0.000)
+MAGVAR DATA  19.3/s  RREF  23.6/s  | DATA - prior RREF: med 0.000 p90 0.000 max 0.000
+       bus step |dv| RREF only: med 0.000 p90 0.000 max 0.000;  both feeds (dev): med 0.000 p90 0.000 max 0.000;  reversals 0 (worst 0.000)
+PITCH  DATA  19.3/s  RREF  23.6/s  | DATA - prior RREF: med 0.154 p90 0.237 max 0.251
+       bus step |dv| RREF only: med 0.002 p90 0.011 max 0.028;  both feeds (dev): med 0.149 p90 0.233 max 0.267;  reversals 1137 (worst 0.240)
+ROLL   DATA  19.3/s  RREF  23.6/s  | DATA - prior RREF: med 0.239 p90 0.279 max 0.327
+       bus step |dv| RREF only: med 0.006 p90 0.073 max 0.369;  both feeds (dev): med 0.232 p90 0.277 max 0.447;  reversals 1132 (worst 0.278)
+TAS    DATA  19.3/s  RREF  23.6/s  | DATA - prior RREF: med 0.003 p90 0.008 max 0.010
+       bus step |dv| RREF only: med 0.011 p90 0.014 max 0.023;  both feeds (dev): med 0.005 p90 0.012 max 0.023;  reversals 355 (worst 0.000)
+TRACK  DATA  19.3/s  RREF  23.6/s  | DATA - prior RREF: med 0.002 p90 0.084 max 0.104
+       bus step |dv| RREF only: med 0.050 p90 0.138 max 0.177;  both feeds (dev): med 0.013 p90 0.103 max 0.177;  reversals 0 (worst 0.000)
+VPATH  DATA  19.3/s  RREF  23.6/s  | DATA - prior RREF: med 0.000 p90 0.003 max 0.009
+       bus step |dv| RREF only: med 0.000 p90 0.010 max 0.017;  both feeds (dev): med 0.000 p90 0.005 max 0.017;  reversals 11 (worst 0.000)
+VS     DATA  19.3/s  RREF  23.6/s  | DATA - prior RREF: med 0.012 p90 0.641 max 2.704
+       bus step |dv| RREF only: med 0.084 p90 1.825 max 4.889;  both feeds (dev): med 0.035 p90 0.986 max 4.889;  reversals 7 (worst 0.001)
+
+## offsets.py: run1 07:14Z
+PITCH
+    0- 10s  DATA-RREF med -0.240 (min -0.251 max -0.207)  RREF rate med -0.252/s  RREF 6.57 DATA 6.33
+   10- 20s  DATA-RREF med -0.151 (min -0.209 max -0.083)  RREF rate med +0.045/s  RREF 6.63 DATA 6.42
+   20- 30s  DATA-RREF med -0.010 (min -0.082 max +0.064)  RREF rate med +0.028/s  RREF 7.23 DATA 7.15
+   30- 40s  DATA-RREF med +0.122 (min +0.064 max +0.145)  RREF rate med +0.028/s  RREF 7.51 DATA 7.57
+   40- 50s  DATA-RREF med +0.155 (min +0.145 max +0.162)  RREF rate med +0.043/s  RREF 7.79 DATA 7.94
+   50- 60s  DATA-RREF med +0.164 (min +0.161 max +0.168)  RREF rate med +0.058/s  RREF 8.20 DATA 8.36
+ROLL
+    0- 10s  DATA-RREF med -0.147 (min -0.183 max +0.018)  RREF rate med +0.324/s  RREF -0.25 DATA -0.40
+   10- 20s  DATA-RREF med -0.238 (min -0.268 max -0.168)  RREF rate med -0.129/s  RREF 18.16 DATA 17.98
+   20- 30s  DATA-RREF med -0.277 (min -0.281 max -0.267)  RREF rate med -0.049/s  RREF 17.16 DATA 16.89
+   30- 40s  DATA-RREF med -0.267 (min -0.327 max -0.241)  RREF rate med -1.340/s  RREF 16.69 DATA 16.41
+   40- 50s  DATA-RREF med -0.238 (min -0.257 max -0.234)  RREF rate med -0.242/s  RREF 3.77 DATA 3.53
+   50- 60s  DATA-RREF med -0.234 (min -0.237 max -0.233)  RREF rate med -0.041/s  RREF 1.00 DATA 0.76
+ALAT
+    0- 10s  DATA-RREF med +0.099 (min +0.085 max +0.114)  RREF rate med -0.001/s  RREF 0.00 DATA 0.09
+   10- 20s  DATA-RREF med +0.112 (min +0.108 max +0.116)  RREF rate med +0.001/s  RREF -0.01 DATA 0.11
+   20- 30s  DATA-RREF med +0.119 (min +0.113 max +0.124)  RREF rate med +0.001/s  RREF -0.01 DATA 0.11
+   30- 40s  DATA-RREF med +0.122 (min +0.115 max +0.126)  RREF rate med +0.001/s  RREF -0.01 DATA 0.12
+   40- 50s  DATA-RREF med +0.128 (min +0.123 max +0.134)  RREF rate med +0.001/s  RREF -0.00 DATA 0.12
+   50- 60s  DATA-RREF med +0.138 (min +0.133 max +0.142)  RREF rate med +0.001/s  RREF -0.00 DATA 0.13
+
+## busflick.py: what pyEfis received
+# dev
+PITCH 07:14:31-07:15:25: 2319 updates (43.0/s); reversals 2078 (90% of steps), size med 0.145 p90 0.218 max 0.267
+ROLL 07:14:31-07:15:25: 2319 updates (43.0/s); reversals 2069 (89% of steps), size med 0.233 p90 0.277 max 0.447
+ALAT 07:14:31-07:15:25: 2319 updates (43.0/s); reversals 2081 (90% of steps), size med 0.121 p90 0.136 max 0.142
+AOA 07:14:31-07:15:25: 1041 updates (19.3/s); reversals 7 (1% of steps), size med 0.000 p90 0.001 max 0.001
+# dev
+PITCH 07:41:11-07:42:05: 2317 updates (42.9/s); reversals 2068 (89% of steps), size med 0.148 p90 0.213 max 0.259
+ROLL 07:41:11-07:42:05: 2317 updates (42.9/s); reversals 2057 (89% of steps), size med 0.232 p90 0.279 max 0.440
+ALAT 07:41:11-07:42:05: 2317 updates (42.9/s); reversals 2069 (89% of steps), size med 0.101 p90 0.108 max 0.111
+AOA 07:41:11-07:42:05: 1035 updates (19.2/s); reversals 20 (2% of steps), size med 0.000 p90 0.002 max 0.002
+# XPDUP1
+PITCH 07:45:49-07:46:40: 1244 updates (24.4/s); reversals 10 (1% of steps), size med 0.000 p90 0.003 max 0.003
+ROLL 07:45:49-07:46:40: 1244 updates (24.4/s); reversals 1 (0% of steps), size med 0.000 p90 0.000 max 0.000
+ALAT 07:45:49-07:46:40: 1244 updates (24.4/s); reversals 1072 (86% of steps), size med 0.000 p90 0.000 max 0.000
+AOA 07:45:49-07:46:40: 970 updates (19.0/s); reversals 12 (1% of steps), size med 0.000 p90 0.002 max 0.003

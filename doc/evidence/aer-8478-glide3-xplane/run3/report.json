@@ -1,0 +1,47 @@
+{
+ "rev": "87616aa9",
+ "cycles": [
+  {
+   "cycle": 0,
+   "complete": true,
+   "p0_utc": "2026-12-20T10:36:49Z",
+   "arrival_utc": "2026-12-20T10:39:54Z",
+   "track_true": 304.3791760138304,
+   "predicted_nm": 8.892435663968966,
+   "flown_nm": 5.898851489386921,
+   "error_nm": 2.993584174582045,
+   "error_pct": 50.74859368756839,
+   "arrival_xtk_nm": 0.04376682321635258,
+   "xplane_glide_ratio": 5.989554489465302,
+   "config_glide_ratio": 8.8,
+   "replay_config_nm": 8.883724197523444,
+   "replay_xplane_ratio_nm": 5.933599404410169,
+   "p0": {
+    "TALT": 6535.971943305664,
+    "DALT": 6572.53828540438,
+    "WINDSPD": 14.858075140015728,
+    "WINDDIR": 106.12822793145222,
+    "MAGVAR": -11.867085456848145,
+    "TRACK": 305.80657958984375,
+    "ias": 95.02389526367188
+   },
+   "turn_utc": "2026-12-20T10:36:12Z",
+   "turned_utc": "2026-12-20T10:36:49Z",
+   "ring_absent_s": [
+    33.1
+   ],
+   "bank_over_10_s": [
+    28.5
+   ],
+   "ksmx": {
+    "listed_at_p0": true,
+    "pred_arr_ft": 2086.0,
+    "pred_dis_nm": 6.98,
+    "pred_brg_mag": 292.8,
+    "closest_nm": 0.8430362536926848,
+    "height_above_field_ft": 876.9597745178223,
+    "closest_utc": "2026-12-20T10:39:59Z"
+   }
+  }
+ ]
+}

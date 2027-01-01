@@ -1,0 +1,15 @@
+# AER-8478 (GLIDE3) sim-bench evidence: a second, private fixgw on the
+# Beelink running the GLIDE3 branch. It reads X-Plane over RREF and writes
+# nothing to the sim. compute makes PALT, DALT, TRACKM and the wind; glide
+# makes the GLD* keys. netfix on 3593, X-Plane replies on 49034.
+enabled:
+  DEMO: false
+  XPLANE: true
+  COMPUTE: true
+  NETFIX: true
+  GLIDE: true
+  FLIGHTPLAN: false
+  STATE_PERSIST: false
+  CAS: false
+  ANNUNCIATE: false
+  FUEL: false

@@ -1,0 +1,336 @@
+{
+ "steps": [
+  {
+   "name": "caps",
+   "ok": true,
+   "t": 140.5,
+   "caps": "AP,LVL,HDG,NAV,VS,ALT,DISC"
+  },
+  {
+   "name": "weather read back",
+   "ok": true,
+   "t": 176.5,
+   "rturb0": 0.30000001192092896,
+   "rturb4": 0.30000001192092896,
+   "rwind0_ms": 7.716660022735596,
+   "rdir0": 270.0,
+   "aturb0": 0.30000001192092896,
+   "awind0_kt": 14.99998664855957,
+   "wx_source": 0.0,
+   "change_mode": 3.0,
+   "g_nrml": 0.9878251552581787
+  },
+  {
+   "name": "engage",
+   "ok": true,
+   "t": 177.3,
+   "mode": [
+    "True",
+    "ROL",
+    "VS",
+    "",
+    "False",
+    ""
+   ]
+  },
+  {
+   "name": "soak: HDG 90 R",
+   "ok": true,
+   "t": 214.2,
+   "bug": 116,
+   "head": 111.02408599853516
+  },
+  {
+   "name": "soak: HDG 120 L",
+   "ok": true,
+   "t": 291.9,
+   "bug": 357,
+   "head": 0.8605251312255859
+  },
+  {
+   "name": "soak: HDG 45 R",
+   "ok": true,
+   "t": 340.9,
+   "bug": 42,
+   "head": 37.50020980834961
+  },
+  {
+   "name": "soak: VS -500, captured 1,000 ft down",
+   "ok": false,
+   "t": 761.3,
+   "altsel": 8700,
+   "altref": "9730",
+   "alt": 9624.833984375
+  },
+  {
+   "name": "soak: VS +500, captured 1,000 ft up",
+   "ok": false,
+   "t": 1181.5,
+   "altsel": 10600,
+   "altref": "9730",
+   "alt": 10234.7216796875
+  },
+  {
+   "name": "soak: plan loaded",
+   "ok": true,
+   "t": 1241.5
+  },
+  {
+   "name": "soak: ACT 2",
+   "ok": true,
+   "t": 1241.5,
+   "xtk": "-1.0000115095224422"
+  },
+  {
+   "name": "soak: NAV armed and captured",
+   "ok": false,
+   "t": 1541.9,
+   "xtk": "-7.913114431506031"
+  },
+  {
+   "name": "soak: NAV turn at B",
+   "ok": false,
+   "t": 1541.9,
+   "worst_xtk": 7.913
+  },
+  {
+   "name": "soak: NAV turn at C",
+   "ok": false,
+   "t": 1751.0,
+   "worst_xtk": 8.87
+  },
+  {
+   "name": "soak: NAV turn at D",
+   "ok": false,
+   "t": 1842.8,
+   "worst_xtk": 0.168
+  },
+  {
+   "name": "soak: NAV flown to past E",
+   "ok": true,
+   "t": 1955.1,
+   "msg": "NAV lost: past the last waypoint"
+  },
+  {
+   "name": "soak: no monitor trip and no AP line on CAS",
+   "ok": false,
+   "t": 1978.1,
+   "minutes": 30.0,
+   "trips": [
+    {
+     "t": 426.2,
+     "utc": "05:08:36Z",
+     "phase": "soak",
+     "key": "APMISTRK",
+     "value": true,
+     "roll": 0.07147316634654999,
+     "vs": 174.7980194091797,
+     "aplat": "HDG",
+     "apvert": "VS"
+    },
+    {
+     "t": 426.2,
+     "utc": "05:08:36Z",
+     "phase": "soak",
+     "key": "CAS",
+     "value": [
+      [
+       "2",
+       "APMISTRK",
+       "AP MISTRACK"
+      ]
+     ],
+     "roll": 0.07147316634654999,
+     "vs": 174.7980194091797,
+     "aplat": "HDG",
+     "apvert": "VS"
+    }
+   ]
+  },
+  {
+   "name": "AP MISCOMPARE: ROLL +8 raises it",
+   "ok": true,
+   "t": 1990.6,
+   "s": 2.21,
+   "msg": "AP MISCOMPARE: bank 7 deg, inner loop -1"
+  },
+  {
+   "name": "AP MISCOMPARE: the CAS line",
+   "ok": true,
+   "t": 1990.6,
+   "cas": [
+    [
+     "3",
+     "APMISCMP",
+     "AP MISCOMPARE"
+    ]
+   ]
+  },
+  {
+   "name": "AP MISCOMPARE: the autopilot stays on",
+   "ok": true,
+   "t": 1990.8
+  },
+  {
+   "name": "AP MISCOMPARE: cleared",
+   "ok": true,
+   "t": 1991.0
+  },
+  {
+   "name": "AP MISTRACK: VS +900 raises it",
+   "ok": true,
+   "t": 2009.5,
+   "s": 5.21,
+   "msg": "VS mistrack: climbing the wrong way"
+  },
+  {
+   "name": "AP MISTRACK: the CAS line",
+   "ok": true,
+   "t": 2009.5,
+   "cas": [
+    [
+     "2",
+     "APMISTRK",
+     "AP MISTRACK"
+    ]
+   ]
+  },
+  {
+   "name": "AP MISTRACK: the autopilot stays on",
+   "ok": true,
+   "t": 2009.7
+  },
+  {
+   "name": "AP MISTRACK: cleared",
+   "ok": true,
+   "t": 2009.9
+  },
+  {
+   "name": "AP LIMIT: ROLL +45 raises it",
+   "ok": true,
+   "t": 2022.9,
+   "s": 2.21,
+   "msg": "AP LIMIT: bank 46 deg, pitch -2 deg"
+  },
+  {
+   "name": "AP LIMIT: the CAS line",
+   "ok": true,
+   "t": 2022.9,
+   "cas": [
+    [
+     "3",
+     "APLIMIT",
+     "AP LIMIT"
+    ]
+   ]
+  },
+  {
+   "name": "AP LIMIT: an AUTO disengage",
+   "ok": true,
+   "t": 2022.9,
+   "src": "AUTO"
+  },
+  {
+   "name": "AP LIMIT: the inner loop released",
+   "ok": true,
+   "t": 2022.9,
+   "ilmsg": ""
+  },
+  {
+   "name": "AP LIMIT: the heartbeat stopped",
+   "ok": true,
+   "t": 2024.9,
+   "before": "18887",
+   "after": "18887"
+  },
+  {
+   "name": "AP LIMIT: cleared by the pilot's DISC",
+   "ok": true,
+   "t": 2028.3
+  },
+  {
+   "name": "AP LIMIT: the heartbeat runs again",
+   "ok": true,
+   "t": 2029.4,
+   "before": "18889",
+   "after": "18899"
+  }
+ ],
+ "turns": [
+  {
+   "fix": "B",
+   "worst_xtk_nm": 7.913,
+   "modes": [
+    "HDG"
+   ]
+  },
+  {
+   "fix": "C",
+   "worst_xtk_nm": 8.87,
+   "modes": [
+    "GPS",
+    "HDG",
+    "ROL"
+   ]
+  },
+  {
+   "fix": "D",
+   "worst_xtk_nm": 0.168,
+   "modes": [
+    "GPS",
+    "HDG"
+   ]
+  }
+ ],
+ "events": [
+  {
+   "name": "soak starts",
+   "t": 177.5,
+   "minutes": 30.0,
+   "weather": {
+    "rturb0": 0.30000001192092896,
+    "rturb4": 0.30000001192092896,
+    "rwind0_ms": 7.716660022735596,
+    "rdir0": 270.0,
+    "aturb0": 0.30000001192092896,
+    "awind0_kt": 14.99998664855957,
+    "wx_source": 0.0,
+    "change_mode": 3.0,
+    "g_nrml": 1.0853919982910156
+   }
+  },
+  {
+   "name": "plant",
+   "t": 1988.4,
+   "key": "ROLL",
+   "bias": 8.0
+  },
+  {
+   "name": "plant removed",
+   "t": 1990.8,
+   "key": "ROLL"
+  },
+  {
+   "name": "plant",
+   "t": 2004.2,
+   "key": "VS",
+   "bias": 900.0
+  },
+  {
+   "name": "plant removed",
+   "t": 2009.7,
+   "key": "VS"
+  },
+  {
+   "name": "plant",
+   "t": 2020.7,
+   "key": "ROLL",
+   "bias": 45.0
+  },
+  {
+   "name": "plant removed",
+   "t": 2025.1,
+   "key": "ROLL"
+  }
+ ]
+}

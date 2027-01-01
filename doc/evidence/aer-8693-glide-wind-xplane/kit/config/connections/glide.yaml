@@ -1,0 +1,16 @@
+# AER-8693 (GLIDE-WIND) sim-bench evidence: the glide plugin on the private
+# gateway, for X-Plane's Laminar SR22. Flown at 95 KIAS (IAS.Vg,
+# init_data/custom.ini: the POH's 88 left too little margin over the
+# bench's 78 KIAS guard). The ratio is 6.0:1, what GLIDE3 measured X-Plane's
+# SR22 gliding at with a windmilling prop (5.99:1, AER-8478), not the POH's
+# 8.8:1, so the ring is the one the sim actually flies. The run measures the ratio X-Plane actually flies, and
+# the analysis replays the march with it, so model error and arithmetic
+# error are told apart. Arrival height 1,000 ft (Garmin's ring definition);
+# 25 deg bank, about what X-Plane's autopilot banks in HDG mode. Packs from
+# the bench's data root (~/makerplane-data).
+glide:
+  load: GLIDE
+  module: fixgw.plugins.glide
+  glide_ratio: 6.0
+  arrival_height_ft: 1000
+  turn_bank_deg: 25

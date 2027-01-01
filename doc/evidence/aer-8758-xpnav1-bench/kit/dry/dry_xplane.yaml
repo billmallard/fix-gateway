@@ -1,0 +1,34 @@
+xplane:
+  load: XPLANE
+  module: fixgw.plugins.xplane
+  ipaddress: 127.0.0.1
+  udp_in: 49121
+  udp_out: 49120
+  send_interval: 0.1
+  rref_resubscribe: 5.0
+  dataref_hz: 10
+  datarefs:
+    LAT: sim/flightmodel/position/latitude
+    LONG: sim/flightmodel/position/longitude
+    TRACK: sim/flightmodel/position/hpath
+    HEAD: sim/flightmodel/position/mag_psi
+    GS: [sim/flightmodel/position/groundspeed, 1.943844]
+    MAGVAR: sim/flightmodel/position/magnetic_variation
+    IAS: sim/flightmodel/position/indicated_airspeed
+    ALT: sim/cockpit2/gauges/indicators/altitude_ft_pilot
+  dataref_writes:
+    XPHSISRC: sim/cockpit2/radios/actuators/HSI_source_select_pilot
+  autopilot:
+    enabled: true
+  adf:
+    enabled: false
+  com:
+    enabled: false
+  nav:
+    enabled: false
+  xpdr:
+    enabled: false
+  audio:
+    enabled: false
+  crossfill:
+    enabled: false

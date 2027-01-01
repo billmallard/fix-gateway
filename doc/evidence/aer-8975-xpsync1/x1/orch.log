@@ -1,0 +1,184 @@
+active
+ours
+kept aside: owner=AVIONICS issue=AER-8978 repo=pyEfis branch=aer-8978/navcrs1-radio-course since=2026-12-26T02:19:00Z
+owner=AVIONICS
+issue=AER-8975
+until=2026-12-26T06:51:48Z
+  OK: no plugin start failure, traceback or KeyError in this fixgw process
+
+=== heads now ===
+  pyEfis: branch=aer-8978/navcrs1-radio-course 7ceab78e nav_radio: the course through the one heading formatter, north 360 (NAVCRS1)
+  fix-gateway: branch=aer-8975/xpsync1-targets 2fcfd78d evidence: the XPSYNC1 session writes its marker and keeps a sibling's claim (AER-8975)
+  makerplane-data: branch=dev 655a141 Merge pull request #479 from billmallard/aer-8968/fuelimb1-design-record
+
+OK: beelink STAGED on 'aer-8978/navcrs1-radio-course', pyEfis rendering; fixgw config BEHIND THE CHECKOUT: default.yaml. Not dev -- run --restore when review is done.
+2fcfd78d evidence: the XPSYNC1 session writes its marker and keeps a sibling's claim (AER-8975)
+sitlbench.py installed
+commands line added
+# Beelink sim bench: site overlay on the shipped connections/xplane.yaml
+# (CFGOVL1, AER-8626). The shipped file stays unedited, so updates reach it;
+# only these lines are the bench's. Mappings merge key by key; each recv: row
+# below is a list, so it replaces the shipped row whole (the start log names
+# them).
+xplane:
+    # SITLBENCH1 (AER-8757): the autopilot switch. Set by sitlbench.py switch
+    # (doc/sitl_bench.md); with SITL up, clutch.py holds 49001 and copies
+    # X-Plane's DATA here, and our guidance computer is the autopilot.
+    udp_in: 49011  # sitlbench
+    autopilot:
+        enabled: false  # sitlbench
+        commands: true  # sitlbench
+    ipaddress: 10.110.10.167  # bench-only: the X-Plane workstation
+
+    # Position, attitude and speeds come over RREF (datarefs: below), so their
+    # DATA slots are blanked here; leaving them would only log the XPDUP1
+    # "slots ignored" warning at every start.
+    recv:
+        3:  [_, _, _, _, _, _, _, _]   # IAS/TAS/GS over RREF (2026-12-14: DATA+RREF double feed bounced the ADI)
+        4:  [_, _, _, _, _, _, _, _]   # VS/ALAT over RREF
+        17: [_, _, _, _, _, _, _, _]   # PITCH/ROLL/HEAD/MAGVAR over RREF
+        18: [AOA, _, _, _, _, _, _, _]   # AOA only from DATA; TRACK/VPATH over RREF
+        20: [_, _, _, _, _, _, _, _]   # LAT/LONG/AGL over RREF
+
+    datarefs:
+        # STANDING (AER-4970, AVIONICS, 2026-11-07): position, attitude and speeds
+        # over RREF. Same datarefs the per-session followers add
+        # (aer4464/v27_follow.py RREF_BLOCK). Row 17 is true_theta/true_phi;
+        # theta/phi are the sim flat frame, 0.1-0.3 deg off, so PITCH/ROLL read
+        # the true_ pair (AER-8133, fix-gateway#563).
+        LAT:     sim/flightmodel/position/latitude
+        LONG:    sim/flightmodel/position/longitude
+        AGL:     [sim/flightmodel/position/y_agl, 3.28084]
+        GS:      [sim/flightmodel/position/groundspeed, 1.943844]
+        IAS:     sim/flightmodel/position/indicated_airspeed
+        TAS:     [sim/flightmodel/position/true_airspeed, 1.943844]
+        VS:      sim/flightmodel/position/vh_ind_fpm
+        PITCH:   sim/flightmodel/position/true_theta
+        ROLL:    sim/flightmodel/position/true_phi
+        HEAD:    sim/flightmodel/position/mag_psi
+        MAGVAR:  sim/flightmodel/position/magnetic_variation
+        TRACK:   sim/flightmodel/position/hpath
+        # 2026-11-15 (Bill's session): VPATH over RREF, or pyEfis pins the
+        # flight-path marker to the horizon.
+        VPATH:   sim/flightmodel/position/vpath
+        # AER-4988: lateral acceleration in g for the slip ball and the AI sky.
+        # Body lateral specific force, right-positive. Scale 1, no flip.
+        ALAT:    sim/flightmodel/forces/g_side
+
+    # 30 on this bench (AER-5669, 2026-11-15); see makerplane/processes/sim_bench.md.
+    dataref_hz: 30
+
+    crossfill:
+        enabled: true
+        host: 10.110.10.167   # AER-8025: Bill's flights; XFILL 0 in the 23:00-06:00 sim window
+
+targets_only True
+gateway loads: {"GUIDANCE": true, "MAVLINK": true, "udp_in": 49011, "autopilot": true, "commands": false}
+2026-12-26T05:13:17Z submit: {
+ "id": "194c0ac733d5",
+ "position": 1,
+ "blocked_now": null
+}
+2026-12-26T05:13:17Z session 194c0ac733d5
+194c0ac733d5
+2026-12-26T05:14:19Z holding
+started
+{"APCAPS": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "ALT": "7986.33935546875", "HEAD": "28.043087005615234", "IAS": "92.4493637084961", "LAT": "34.3573112487793", "LONG": "-119.92586517333984", "NAV1CRS": "88.0", "NAV2CRS": "94.0", "HEADBUG": "114.0"}
+05:14:20Z     0.2 STEP both radios tuned to RZS ok {'nav1': '114.9', 'nav2': '114.9', 'id1': '', 'id2': ''}
+05:14:22Z     1.5 SYNC {"key": "NAV1CRS", "panel": 88, "xplane_after_panel": 88.0, "to_sim": true, "bus_held": true, "sim_knob": 120, "bus_after_knob": 120.0, "from_sim": true}
+05:14:23Z     2.8 SYNC {"key": "NAV2CRS", "panel": 94, "xplane_after_panel": 94.0, "to_sim": true, "bus_held": true, "sim_knob": 130, "bus_after_knob": 130.0, "from_sim": true}
+05:14:27Z     7.1 SYNC {"key": "HEADBUG", "panel": 114, "xplane_after_panel": 114.104, "to_sim": true, "bus_held": true, "sim_knob": 140, "bus_after_knob": 140.0, "from_sim": true}
+05:14:29Z     8.5 SYNC {"key": "ALTSEL", "panel": 9000, "xplane_after_panel": 9000.0, "to_sim": true, "bus_held": true, "sim_knob": 7000, "bus_after_knob": 7000.0, "from_sim": true}
+05:14:30Z     9.7 SYNC {"key": "VSSEL", "panel": 500, "xplane_after_panel": 500.0, "to_sim": true, "bus_held": true, "sim_knob": -300, "bus_after_knob": -300.0, "from_sim": true}
+05:14:31Z    10.9 SYNC {"key": "IASSEL", "panel": 120, "xplane_after_panel": 120.0, "to_sim": true, "bus_held": true, "sim_knob": 105, "bus_after_knob": 105.0, "from_sim": true}
+05:14:32Z    12.1 SYNC {"key": "BARO", "panel": 30.12, "xplane_after_panel": 30.12, "to_sim": true, "bus_held": true, "sim_knob": 29.82, "bus_after_knob": 29.81999969482422, "from_sim": true}
+05:14:35Z    15.1 STEP each setting reaches X-Plane and comes back, X-Plane's autopilot off ok {'table': {'NAV1CRS': (88, 88.0), 'NAV2CRS': (94, 94.0), 'HEADBUG': (114, 114.104), 'ALTSEL': (9000, 9000.0), 'VSSEL': (500, 500.0), 'IASSEL': (120, 120.0), 'BARO': (30.12, 30.12)}}
+2026-12-26T05:14:41Z release: {
+ "id": "194c0ac733d5",
+ "phase": "holding",
+ "released": true
+}
+2026-12-26T05:14:42Z GO written
+2026-12-26T05:14:42Z state=flying phase=holding | 05:14:43Z    22.3 HEAD: ALTSEL = 8000
+2026-12-26T05:15:03Z state=flying phase=flying | 05:15:04Z    43.3 ok: X-Plane's NAV1 OBS at 060
+2026-12-26T05:15:24Z state=flying phase=flying | 05:15:24Z    63.4 ok: X-Plane's NAV1 OBS at 180
+2026-12-26T05:15:45Z state=flying phase=flying | 05:15:46Z    85.3 ok: X-Plane's NAV1 OBS at 310
+2026-12-26T05:16:06Z state=flying phase=flying | 05:16:06Z   105.4 ok: X-Plane's NAV2 OBS at 070
+2026-12-26T05:16:26Z state=flying phase=flying | 05:16:26Z   125.8 ok: X-Plane's NAV2 OBS at 190
+2026-12-26T05:16:47Z state=flying phase=flying | 05:16:48Z   147.6 HEAD: NAV2CRS = 320
+2026-12-26T05:17:08Z state=flying phase=flying | 05:17:08Z   168.2 HEAD: HEADBUG = 43
+2026-12-26T05:17:29Z state=flying phase=flying | 05:17:30Z   189.3 HEAD: HEADBUG = 43
+2026-12-26T05:17:50Z state=flying phase=flying | 05:17:50Z   209.9 HEAD: HEADBUG = 44
+2026-12-26T05:18:11Z state=flying phase=flying | 05:18:11Z   230.7 HEAD: HEADBUG = 44
+2026-12-26T05:18:32Z state=flying phase=flying | 05:18:32Z   251.8 HEAD: HEADBUG = 45
+2026-12-26T05:18:52Z state=flying phase=flying | 05:18:53Z   272.5 HEAD: HEADBUG = 46
+2026-12-26T05:19:13Z state=flying phase=flying | 05:19:14Z   293.6 HEAD: HEADBUG = 42
+2026-12-26T05:19:34Z state=flying phase=flying | 05:19:35Z   314.7 HEAD: HEADBUG = 42
+2026-12-26T05:19:55Z state=flying phase=flying | 05:19:56Z   335.5 HEAD: HEADBUG = 31
+2026-12-26T05:20:16Z state=flying phase=flying | 05:20:16Z   355.6 HEAD: HEADBUG = 41
+2026-12-26T05:20:37Z state=flying phase=flying | 05:20:36Z   375.6 HEAD: HEADBUG = 45
+2026-12-26T05:20:58Z state=flying phase=flying | 05:20:58Z   397.6 HEAD: HEADBUG = 44
+2026-12-26T05:21:18Z state=flying phase=flying | 05:21:18Z   417.6 HEAD: HEADBUG = 44
+2026-12-26T05:21:40Z state=flying phase=flying | 05:21:40Z   439.7 HEAD: HEADBUG = 43
+2026-12-26T05:22:00Z state=flying phase=flying | 05:22:00Z   459.7 HEAD: HEADBUG = 44
+2026-12-26T05:22:21Z state=flying phase=flying | 05:22:20Z   479.7 HEAD: HEADBUG = 43
+2026-12-26T05:22:42Z state=flying phase=flying | 05:22:42Z   501.7 HEAD: HEADBUG = 44
+2026-12-26T05:23:03Z state=flying phase=flying | 05:23:02Z   521.8 HEAD: HEADBUG = 43
+2026-12-26T05:23:24Z state=flying phase=flying | 05:23:24Z   543.8 HEAD: HEADBUG = 44
+2026-12-26T05:23:45Z state=flying phase=flying | 05:23:36Z   556.2 HEAD: HEADBUG = 222
+2026-12-26T05:24:06Z state=flying phase=flying | 05:23:36Z   556.2 HEAD: HEADBUG = 222
+2026-12-26T05:24:26Z state=flying phase=flying | 05:23:36Z   556.2 HEAD: HEADBUG = 222
+2026-12-26T05:24:48Z state=flying phase=flying | 05:24:48Z   628.0 HEAD: HEADBUG = 248
+2026-12-26T05:25:08Z state=flying phase=flying | 05:25:08Z   648.0 HEAD: HEADBUG = 246
+2026-12-26T05:25:29Z state=flying phase=flying | 05:25:28Z   668.0 HEAD: HEADBUG = 242
+2026-12-26T05:25:50Z state=flying phase=flying | 05:25:50Z   690.1 HEAD: HEADBUG = 237
+2026-12-26T05:26:11Z state=flying phase=flying | 05:26:10Z   710.1 HEAD: HEADBUG = 234
+2026-12-26T05:26:32Z state=flying phase=flying | 05:26:32Z   732.2 HEAD: HEADBUG = 231
+2026-12-26T05:26:53Z state=flying phase=flying | 05:26:52Z   752.2 HEAD: HEADBUG = 229
+2026-12-26T05:27:14Z state=flying phase=flying | 05:27:14Z   774.2 HEAD: HEADBUG = 227
+2026-12-26T05:27:34Z state=flying phase=flying | 05:27:34Z   794.2 HEAD: HEADBUG = 226
+2026-12-26T05:27:56Z state=flying phase=flying | 05:27:55Z   814.3 HEAD: HEADBUG = 225
+2026-12-26T05:28:16Z state=flying phase=flying | 05:28:17Z   836.3 HEAD: HEADBUG = 225
+2026-12-26T05:28:37Z state=flying phase=flying | 05:28:37Z   856.6 summary: {"station": {"id": "RZS", "khz": 114900, "lat": 34.50953333333333, "lon": -119.7709888888889, "decl": 14.0}, "sync": [{"key": "NAV1CRS", "panel": 88, "xplane_after_panel": 88.0, "to_sim": true, "bus_held": true, "sim_knob": 120, "bus_after_knob": 120.0, "from_sim": true}, {"key": "NAV2CRS", "panel": 94, "xplane_after_panel": 94.0, "to_sim": true, "bus_held": true, "sim_knob": 130, "bus_after_knob": 130.0, "from_sim": true}, {"key": "HEADBUG", "panel": 114, "xplane_after_panel": 114.104, "to_sim": true, "bus_held": true, "sim_knob": 140, "bus_after_knob": 140.0, "from_sim": true}, {"key": "ALTSEL", "panel": 9000, "xplane_after_panel": 9000.0, "to_sim": true, "bus_held": true, "sim_knob": 7000, "bus_after_knob": 7000.0, "from_sim": true}, {"key": "VSSEL", "panel": 500, "xplane_after_panel": 500.0, "to_sim": true, "bus_held": true, "sim_knob": -300, "bus_after_knob": -300.0, "from_sim": true}, {"key": "IASSEL", "panel": 120, "xplane_after_panel": 120.0, "to_sim": true, "bus_held": true, "sim_knob": 105, "bus_after_knob": 105.0, "from_sim": true}, {"key": "BARO", "panel": 30.12, "xplane_after_panel": 30.12, "to_sim": true, "bus_held": true, "sim_knob": 29.82, "bus_after_knob": 29.81999969482422, "from_sim": true}], "steps": [{"name": "both radios tuned to RZS", "ok": true, "t": 0.2, "nav1": "114.9", "nav2": "114.9", "id1": "", "id2": ""}, {"name": "each setting reaches X-Plane and comes back, X-Plane's autopilot off", "ok": true, "t": 15.1, "table": {"NAV1CRS": [88, 88.0], "NAV2CRS": [94, 94.0], "HEADBUG": [114, 114.104], "ALTSEL": [9000, 9000.0], "VSSEL": [500, 500.0], "IASSEL": [120, 120.0], "BARO": [30.12, 30.12]}}, {"name": "our autopilot flies HDG and ALT", "ok": true, "t": 26.6, "aplat": "HDG", "apvert": "ALT"}, {"name": "HEADBUG reaches X-Plane in flight", "ok": true, "t": 31.6, "bug": 338, "xplane": 338.0}, {"name": "BARO + 0.10 moves ALT", "ok": true, "t": 32.3, "baro": [29.92, 30.02], "xplane_baro": 30.020000457763672, "alt": [7706.705078125, 7780.6923828125], "d_alt": 74.0, "d_talt": 9.3}, {"name": "NAV1 course sweep", "ok": true, "t": 93.4, "n": 36, "obs_reached": 36, "side_ok": 36, "tf_ok": 36, "judged": 36, "linear": 4, "worst_cdi_err": 0.011}, {"name": "NAV2 course sweep", "ok": true, "t": 154.2, "n": 36, "obs_reached": 36, "side_ok": 36, "tf_ok": 36, "judged": 36, "linear": 4, "worst_cdi_err": 0.012}, {"name": "the station crossed: TO goes FROM", "ok": true, "t": 315.5, "course": 42, "min_nm": 0.1, "flip_nm": 0.15, "flip_radial": 358.8}, {"name": "radial 042 outbound: FROM, the needle centred", "ok": true, "t": 556.1, "phase": "outbound", "course": 42, "samples": 60, "tf_ok": 60, "side_ok": 60, "worst_cdi": 0.05177000164985657, "worst_cdi_err": 0.014}, {"name": "radial 042 inbound (course 222): TO, the needle centred", "ok": true, "t": 856.6, "phase": "inbound", "course": 222, "samples": 55, "tf_ok": 55, "side_ok": 55, "worst_cdi": 0.2802104711532593, "worst_cdi_err": 0.018}, {"name": "X-Plane's autopilot never came on", "ok": true, "t": 856.6}], "sweeps": {"NAV1": {"n": 36, "obs_reached": 36, "side_ok": 36, "tf_ok": 36, "judged": 36, "linear": 4, "worst_cdi_err": 0.011}, "NAV2": {"n": 36, "obs_reached": 36, "side_ok": 36, "tf_ok": 36, "judged": 36, "linear": 4, "worst_cdi_err": 0.012}}, "radials": [{"phase": "outbound", "course": 42, "samples": 60, "tf_ok": 60, "side_ok": 60, "worst_cdi": 0.05177000164985657, "worst_cdi_err": 0.014}, {"phase": "inbound", "course": 222, "samples": 55, "tf_ok": 55, "side_ok": 55, "worst_cdi": 0.2802104711532593, "worst_cdi_err": 0.018}], "crossing": {"course": 42, "min_nm": 0.1, "flip": {"t": 314.7, "radio": 1, "course": 42, "lat": 34.51194763183594, "lon": -119.77032470703125, "nm": 0.15, "radial": 358.8, "want_dev_deg": 43.2, "want_cdi": 1.0, "cdi": 1.0, "xp_hdef": 2.5, "want_tf": 2, "tf": 2.0, "xp_obs": 42.0, "abeam": false, "judged": false, "side_ok": true, "tf_ok": true, "cdi_err": null, "phase": "crossing"}}, "frames": [{"name": "hold_table", "t": 16.3, "ok": true}, {"name": "sweep_nav1_000", "t": 34.9, "ok": true}, {"name": "sweep_nav1_090", "t": 50.1, "ok": true}, {"name": "sweep_nav1_180", "t": 65.1, "ok": true}, {"name": "sweep_nav1_270", "t": 80.3, "ok": true}, {"name": "sweep_nav2_000", "t": 95.4, "ok": true}, {"name": "sweep_nav2_090", "t": 110.5, "ok": true}, {"name": "sweep_nav2_180", "t": 125.7, "ok": true}, {"name": "sweep_nav2_270", "t": 140.9, "ok": true}, {"name": "after_crossing", "t": 315.5, "ok": true}, {"name": "outbound", "t": 556.1, "ok": true}, {"name": "inbound", "t": 856.6, "ok": true}], "ap_never_on": true, "status": {"mode": "ours", "position": "ours", "session": "194c0ac733d5", "sitl": true, "params": true, "bridge": "open", "bridge_bytes": 1608778, "t": 1798262916.5770128}}
+2026-12-26T05:28:37Z driver done: ending the session
+2026-12-26T05:28:37Z cancel: {
+ "id": "194c0ac733d5",
+ "state": "flying"
+}
+2026-12-26T05:28:37Z final: {
+ "id": "194c0ac733d5",
+ "requester": "AVIONICS",
+ "issue": "AER-8975",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\af99fe17-xpsync1-vor-rzs.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 2580.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49001",
+  "hold_s": 900.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "submitted": "2026-12-26T05:13:16+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261226T051318Z-xpsync1-vor-rzs",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-26T05:13:18+00:00"
+}
+flythrough: 5a6e89c32dcc
+restored sitlbench/bin/sitlbench.py
+restored makerplane/fixgw/config/connections/xplane.yaml.custom
+  pyEfis: branch=aer-8978/navcrs1-radio-course 7ceab78e nav_radio: the course through the one heading formatter, north 360 (NAVCRS1)
+  fix-gateway: branch=dev e7e97343 Merge pull request #739 from billmallard/aer-8974/box3-host-health-b
+  makerplane-data: branch=dev 655a141 Merge pull request #479 from billmallard/aer-8968/fuelimb1-design-record
+
+OK: beelink STAGED on 'aer-8978/navcrs1-radio-course', pyEfis rendering; fixgw config BEHIND THE CHECKOUT: default.yaml. Not dev -- run --restore when review is done.
+claim restored: owner=AVIONICS issue=AER-8978 repo=pyEfis branch=aer-8978/navcrs1-radio-course since=2026-12-26T02:19:00Z
+active
+active
+gateway loads: {"GUIDANCE": false, "MAVLINK": false, "udp_in": 49001, "autopilot": true}
+e7e97343 Merge pull request #739 from billmallard/aer-8974/box3-host-health-b
+2026-12-26T05:30:00Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-8975/fgw/doc/evidence/aer-8975-xpsync1/x1

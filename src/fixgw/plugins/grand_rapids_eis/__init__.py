@@ -22,6 +22,7 @@
 import threading
 from collections import OrderedDict
 import fixgw.plugin as plugin
+from fixgw import airdata
 import serial
 
 # The EIS's baro field is the altimeter setting in hundredths of an inHg
@@ -95,7 +96,7 @@ class MainThread(threading.Thread):
                 self.parent.db_write("FUELQ1", fuel_qty)
                 self.write_baro(baro)
                 self.parent.db_write("OAT", oat)
-                self.parent.db_write("ALT", altitude)
+                self.write_altitude(altitude, baro)
                 self.parent.db_write("H2OT1", coolant)
 
             elif self.model == 4000 or self.model == 6000:
@@ -174,7 +175,7 @@ class MainThread(threading.Thread):
                 self.parent.db_write("FUELQ1", fuel_qty)
                 self.write_baro(baro)
                 self.parent.db_write("OAT", oat)
-                self.parent.db_write("ALT", altitude)
+                self.write_altitude(altitude, baro)
                 self.parent.db_write("H2OT1", coolant)
 
         self.running = False
@@ -190,6 +191,24 @@ class MainThread(threading.Thread):
             return
         self.parent.db_write("BARO", baro)
         self.baro_agreed = baro
+
+    def write_altitude(self, altitude, eis_baro):
+        """ALT read at BARO, the setting the tape shows (ALTDATUM1).
+
+        The frame's altitude is the EIS's own reading, at the setting in the
+        same frame's baro field.  BARO equals that setting until the pilot
+        sets the panel's altimeter (write_baro); from then on ALT follows the
+        panel.  An EIS baro outside 25 to 33 inHg (0 with no setting) leaves
+        the datum unknown, and ALT is written uncorrected and bad.
+        """
+        try:
+            baro = self.parent.db_read("BARO")
+        except KeyError:
+            baro = None
+        alt, bad = airdata.altitude_at_baro(altitude, eis_baro, baro)
+        # set() leaves ALT's annunciate bit alone; a 4-tuple write would
+        # clear it on every frame.
+        self.parent.db_get_item("ALT").set(alt, bad=bad, fail=False)
 
     def stop(self):
         self.getout = True

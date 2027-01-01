@@ -181,7 +181,23 @@
                 "b3 = Alt Hold Mode",
                 "b4 = Alt Select Mode",
                 "b5 = Heading Increment",
-                "b6 = Heading Decrement"
+                "b6 = Heading Decrement",
+                "b7 = Flight Director",
+                "b8 = Yaw Damper",
+                "b9 = Level",
+                "b10 = Heading Mode",
+                "b11 = Track Mode",
+                "b12 = Nav Mode",
+                "b13 = Approach Mode",
+                "b14 = Airspeed Mode",
+                "b15 = VNAV Mode",
+                "One frame is one button press: set exactly one bit; pressing the same button again is a new frame",
+                "A press is a request, not a mode change: the autopilot decides, and answers on 1240",
+                "b2, b3 and b7 - b15 name a button; pressing it while its mode is on cancels that mode",
+                "The autopilot button is b0 while 1240 index 0 b0 is clear and b1 while it is set",
+                "b1 while 1240 index 255 b0 is set acknowledges the disconnect alert",
+                "A second control head sends on 269",
+                "Divergence from upstream: b7 - b15 and these rules are new; b0 - b6 are unchanged"
             ],
             "type": "WORD"
         },
@@ -227,7 +243,19 @@
                 "b2 = STBY",
                 "b3 = VFR",
                 "b4 = OFF",
-                "b5 = Squat"
+                "b5 = Squat",
+                "b6 = ON",
+                "b7 = GND",
+                "One frame is one button press: set exactly one of b0 - b4, b6 and b7; pressing the same button again is a new frame",
+                "A press is a request, not a mode change: the transponder decides, and answers on 1236 and 1237",
+                "b1, b2, b4, b6 and b7 each select a mode and never toggle one: ALT while in ALT stays in ALT",
+                "ON replies without altitude (Mode A); GND is the transponder's ground mode",
+                "b0 starts an IDENT period; a second press is a second period, and the transponder decides whether it restarts the first",
+                "b3 sets the VFR code configured in the transponder itself",
+                "b5 is not a button press and keeps its upstream meaning",
+                "A code is asked for on 308; a flight ID is set with Parameter Set Commands on 1238",
+                "A second control head sends on 275",
+                "Divergence from upstream: b6, b7 and these rules are new; b0 - b5 are unchanged"
             ],
             "type": "BYTE"
         },
@@ -461,6 +489,24 @@
             ],
             "type": "UINT",
             "units": "%"
+        },
+        {
+            "count": 2,
+            "id": 308,
+            "index": null,
+            "metadata": {},
+            "name": "Transponder Code Request",
+            "remarks": [
+                "Sent by a control head: asks the transponder to set this code",
+                "Byte order and digit range as 1236: 1200 is 1, 2, 0, 0",
+                "One frame is one request: asking for the code already set sets it again",
+                "A request is never the code: the transponder answers on 1236",
+                "The transponder refuses a request with a digit above 7 and never clamps one",
+                "No special code is refused: 7500, 7600 and 7700 are asked for like any other code",
+                "A second control head sends on 309",
+                "Divergence from upstream: new parameter"
+            ],
+            "type": "USHORT[4]"
         },
         {
             "count": 1,
@@ -872,6 +918,44 @@
             "remarks": null,
             "type": "DINT",
             "units": "ft"
+        },
+        {
+            "count": 1,
+            "id": 402,
+            "index": null,
+            "max": "90",
+            "metadata": {},
+            "min": "-90",
+            "multiplier": "0.01",
+            "name": "Flight Director Pitch Command",
+            "remarks": [
+                "Commanded pitch attitude: absolute, not an error, same sense and scale as 384",
+                "Greater Than 0 = Nose Up",
+                "Sent by the autopilot while the flight director is on (1240 index 0 b1), at least every 0.5 s",
+                "A receiver treats 402 or 403 not heard for 1 s as no flight director command",
+                "Divergence from upstream: new parameter"
+            ],
+            "type": "INT",
+            "units": "\u00b0"
+        },
+        {
+            "count": 1,
+            "id": 403,
+            "index": null,
+            "max": "180",
+            "metadata": {},
+            "min": "-180",
+            "multiplier": "0.01",
+            "name": "Flight Director Roll Command",
+            "remarks": [
+                "Commanded roll attitude: absolute, not an error, same sense and scale as 385",
+                "Greater Than 0 = Right",
+                "Sent by the autopilot while the flight director is on (1240 index 0 b1), at least every 0.5 s",
+                "A receiver treats 402 or 403 not heard for 1 s as no flight director command",
+                "Divergence from upstream: new parameter"
+            ],
+            "type": "INT",
+            "units": "\u00b0"
         },
         {
             "count": 1,
@@ -1317,6 +1401,24 @@
             ],
             "type": "INT",
             "units": "%FS"
+        },
+        {
+            "count": 1,
+            "id": 484,
+            "index": null,
+            "max": "359.9",
+            "metadata": {},
+            "min": "0",
+            "multiplier": "0.1",
+            "name": "Selected Heading",
+            "remarks": [
+                "The heading bug: the target heading for Heading mode (1240 index 1 mode 2)",
+                "Magnetic, the same reference as 389 Heading",
+                "Sent by the one node that holds the setting; other nodes change it with a Parameter Set Command",
+                "Divergence from upstream: new parameter"
+            ],
+            "type": "UINT",
+            "units": "\u00b0"
         },
         {
             "count": 2,
@@ -2730,8 +2832,72 @@
             "index": null,
             "metadata": {},
             "name": "Transponder Code",
-            "remarks": null,
+            "remarks": [
+                "Sent by the transponder: the code it is set to, never a request (requests are on 308)",
+                "Byte 0 = thousands digit, byte 1 = hundreds, byte 2 = tens, byte 3 = units: 1200 is 1, 2, 0, 0",
+                "Each digit is 0 - 7; a receiver treats a frame with a digit above 7 as no valid code",
+                "Sent at least once a second, changed or not",
+                "A receiver treats 1236 not heard for 2 s as no transponder data, never as the last value",
+                "Divergence from upstream: upstream gives no digit order, range or sending rules"
+            ],
             "type": "USHORT[4]"
+        },
+        {
+            "count": 1,
+            "id": 1237,
+            "index": null,
+            "metadata": {},
+            "name": "Transponder Status",
+            "remarks": [
+                "Sent by the transponder only; a control head never sends it",
+                "b0 - b2 = mode: 0 = OFF, 1 = STBY, 2 = ON, 3 = ALT, 4 = GND, 5 = TEST",
+                "Mode numbers never change meaning; 6 and 7 are unused, and a new mode takes the next unused number",
+                "ON replies without altitude (Mode A); GND is the ground mode, whether asked for or chosen by the transponder itself",
+                "b3 = Replying",
+                "b4 = IDENT period running",
+                "b5 = ADS-B Out transmitting",
+                "b6 = Transponder fault: every value on 1236 - 1239 is then failed, and the transponder sets the Failure bit on each",
+                "b7 = ADS-B Out fault: b5 is then not valid",
+                "Sent at least once a second, changed or not",
+                "A receiver treats 1237 not heard for 2 s as no transponder data, never as the last value",
+                "Divergence from upstream: new parameter"
+            ],
+            "type": "BYTE"
+        },
+        {
+            "count": 1,
+            "id": 1238,
+            "index": "0=Characters 1 - 4, 1=Characters 5 - 8",
+            "metadata": {},
+            "name": "Transponder Flight ID",
+            "remarks": [
+                "The flight ID (aircraft identification) the transponder is transmitting, up to 8 characters",
+                "Upper-case letters A - Z and digits 0 - 9, left-aligned, padded with spaces (0x20); all spaces is no flight ID",
+                "Sent by the transponder, index 0 then index 1 back to back, at least once a second",
+                "A receiver takes a new flight ID only from an index 1 that follows an index 0, never half of one",
+                "A receiver treats 1238 not heard for 2 s as no transponder data, never as the last value",
+                "A control head changes it with two Parameter Set Commands to the transponder, index 0 then index 1; the transponder sets the flight ID when index 1 arrives",
+                "Divergence from upstream: new parameter"
+            ],
+            "type": "CHAR[4]"
+        },
+        {
+            "count": 1,
+            "id": 1239,
+            "index": null,
+            "max": "126,700",
+            "metadata": {},
+            "min": "-1,000",
+            "name": "Transponder Reported Altitude",
+            "remarks": [
+                "The pressure altitude the transponder is transmitting, in its 100 ft steps",
+                "Not 401 Pressure Altitude, the air data value it was encoded from; a receiver never shows one in place of the other",
+                "Sent by a transponder that exposes it, at least once a second; one that does not sends nothing on 1239",
+                "A receiver treats 1239 not heard for 2 s as no reported altitude, never as the last value",
+                "Divergence from upstream: new parameter"
+            ],
+            "type": "DINT",
+            "units": "ft"
         },
         {
             "count": 1,
@@ -2739,7 +2905,23 @@
             "index": "0=AP Mode, 1=Horizontal Mode, 2=Vertical Mode, 255=Status",
             "metadata": {},
             "name": "Auto Pilot / FD Mode",
-            "remarks": null,
+            "remarks": [
+                "Sent by the autopilot only; a control head never sends it",
+                "Index 0 (AP Mode): b0 = Autopilot engaged; b1 = Flight director on; b2 = Yaw damper engaged",
+                "Index 1 (Horizontal Mode): b0 - b7 = active lateral mode number; b8 - b15 = armed lateral modes",
+                "Lateral modes: 0 = none, 1 = ROL, 2 = HDG, 3 = TRK, 4 = GPS, 5 = VOR, 6 = LOC, 7 = BC, 8 = LVL",
+                "Index 2 (Vertical Mode): b0 - b7 = active vertical mode number; b8 - b15 = armed vertical modes",
+                "Vertical modes: 0 = none, 1 = PIT, 2 = ALT, 3 = VS, 4 = IAS, 5 = VNAV, 6 = GS, 7 = GP, 8 = LVL",
+                "Armed modes: bit 7 + n is set while mode n is armed (b8 = mode 1 ... b15 = mode 8)",
+                "Armed modes carry no order; a receiver lists them in mode-number order",
+                "Active mode is 0 while neither the autopilot nor the flight director is on",
+                "Index 255 (Status): b0 = Disconnect alert; b1 - b15 reserved, sent as 0",
+                "The disconnect alert is set on every autopilot disconnect and held until acknowledged with 268 b1",
+                "Every index is sent at least once a second, changed or not",
+                "A receiver treats an index not heard for 2 s as no autopilot data, never as the last value",
+                "Mode numbers never change meaning; a new mode takes the next unused number",
+                "Divergence from upstream: upstream defines the indexes but no values"
+            ],
             "type": "WORD"
         },
         {

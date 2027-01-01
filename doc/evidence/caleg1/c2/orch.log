@@ -1,0 +1,69 @@
+7a648bf4872ffb26bb3d31378c214d7c908dda17
+2026-12-29T16:35:07Z submit: {
+ "id": "d69b30f77a87",
+ "position": 2,
+ "blocked_now": null
+}
+2026-12-29T16:35:08Z session d69b30f77a87
+04c3324ab7f6
+d69b30f77a87
+2026-12-29T16:40:28Z holding
+lock holder started
+2026-12-29T16:40:30Z bench lock held
+gateway pid 3649836, tree 7a648bf4872ffb26bb3d31378c214d7c908dda17
+started
+{"apcaps": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "leg": 5, "sim": {"alt": 3988.573974609375, "ias": 97.45600891113281, "pitch": -7.292403221130371}}
+2026-12-29T16:40:44Z release: {
+ "id": "d69b30f77a87",
+ "phase": "holding",
+ "released": true
+}
+2026-12-29T16:40:45Z GO written
+2026-12-29T16:40:46Z state=flying phase=holding | 2026-12-29T16:40:45Z record {'t': 1798562445.516, 'step': 'plan', 'leg': 5, 'state': {'APENG': 'False', 'APLAT': '', 'APVERT': '', 'APVERTARM': '', 'APALTCAP': 'False', 'APMSG': '', 'ILENG': 'False', 
+2026-12-29T16:41:03Z state=flying phase=flying | 2026-12-29T16:40:55Z press NAV
+2026-12-29T16:41:20Z state=flying phase=flying | 2026-12-29T16:40:55Z press NAV
+2026-12-29T16:41:37Z state=flying phase=flying | 2026-12-29T16:40:55Z press NAV
+2026-12-29T16:41:54Z state=flying phase=flying | 2026-12-29T16:40:55Z press NAV
+2026-12-29T16:42:10Z state=flying phase=flying | 2026-12-29T16:40:55Z press NAV
+2026-12-29T16:42:26Z state=flying phase=flying | 2026-12-29T16:40:55Z press NAV
+2026-12-29T16:42:43Z state=flying phase=flying | 2026-12-29T16:40:55Z press NAV
+2026-12-29T16:42:59Z state=flying phase=flying | 2026-12-29T16:42:55Z CA ended {'t': 0.0, 'ALT': 4940.58447265625, 'alt_truth': 4940.6, 'short_ft': -0.6, 'msg': 'SEQ ALT -> SANFI', 'apvert': 'ALT', 'leg': 6}
+2026-12-29T16:43:17Z state=flying phase=flying | 2026-12-29T16:42:55Z CA ended {'t': 0.0, 'ALT': 4940.58447265625, 'alt_truth': 4940.6, 'short_ft': -0.6, 'msg': 'SEQ ALT -> SANFI', 'apvert': 'ALT', 'leg': 6}
+2026-12-29T16:43:34Z state=flying phase=flying | 2026-12-29T16:42:55Z CA ended {'t': 0.0, 'ALT': 4940.58447265625, 'alt_truth': 4940.6, 'short_ft': -0.6, 'msg': 'SEQ ALT -> SANFI', 'apvert': 'ALT', 'leg': 6}
+2026-12-29T16:43:51Z state=flying phase=flying | 2026-12-29T16:42:55Z CA ended {'t': 0.0, 'ALT': 4940.58447265625, 'alt_truth': 4940.6, 'short_ft': -0.6, 'msg': 'SEQ ALT -> SANFI', 'apvert': 'ALT', 'leg': 6}
+2026-12-29T16:44:08Z state=flying phase=flying | 2026-12-29T16:42:55Z CA ended {'t': 0.0, 'ALT': 4940.58447265625, 'alt_truth': 4940.6, 'short_ft': -0.6, 'msg': 'SEQ ALT -> SANFI', 'apvert': 'ALT', 'leg': 6}
+2026-12-29T16:44:25Z state=flying phase=flying | 2026-12-29T16:42:55Z CA ended {'t': 0.0, 'ALT': 4940.58447265625, 'alt_truth': 4940.6, 'short_ft': -0.6, 'msg': 'SEQ ALT -> SANFI', 'apvert': 'ALT', 'leg': 6}
+2026-12-29T16:44:42Z state=flying phase=flying | 2026-12-29T16:42:55Z CA ended {'t': 0.0, 'ALT': 4940.58447265625, 'alt_truth': 4940.6, 'short_ft': -0.6, 'msg': 'SEQ ALT -> SANFI', 'apvert': 'ALT', 'leg': 6}
+2026-12-29T16:44:59Z state=flying phase=flying | 2026-12-29T16:44:58Z record {'t': 1798562698.43, 'step': 'end', 'result': 'FAIL', 'air': {'pitch': 0.42, 'roll': 2.64, 'hdg_mag': 109.39, 'ias': 126.98, 'alt': 4939.87, 'trim': 0.06, 'servos': 0.0, 'o
+2026-12-29T16:45:00Z flight done: ending the session
+2026-12-29T16:45:00Z cancel: {
+ "id": "d69b30f77a87",
+ "state": "flying"
+}
+2026-12-29T16:45:00Z final: {
+ "id": "d69b30f77a87",
+ "requester": "AVIONICS",
+ "issue": "AER-9380",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\8a74398c-caleg1.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 2280.0,
+ "state": "flying",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49032",
+  "hold_s": 1500.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2026-12-29T16:35:06+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20261229T163900Z-caleg1",
+ "result": null,
+ "blocked": null,
+ "started": "2026-12-29T16:39:00+00:00"
+}
+gateway stopped
+flythrough: aca072969715 4276c912c119 db3edcd05f67
+2026-12-29T16:45:14Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-9380/fgw/doc/evidence/caleg1/c2

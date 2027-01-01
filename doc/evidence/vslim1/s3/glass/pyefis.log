@@ -1,0 +1,141 @@
+WARNING:20261228-16:39:10:root - The config does not load the stock bindings layer; loaded /home/pyefis/bench-scratch/AER-9260/s3/glass/pcfg/databindings/stock.yaml first.  Add '- include: DATABINDING_STOCK' before DATABINDING_CONFIG under databindings: in the config file
+WARNING:20261228-16:39:10:root - The config does not load the panel bindings layer; loaded /home/pyefis/bench-scratch/AER-9260/s3/glass/pcfg/databindings/managed.yaml after the stock layer.  Add '- include: DATABINDING_MANAGED' between DATABINDING_STOCK and DATABINDING_CONFIG under databindings: in the config file
+INFO:20261228-16:39:10:root - Starting pyEFIS
+INFO:20261228-16:39:10:pyavtools.fix - Initializing FIX Client
+INFO:20261228-16:39:10:pyavtools.scheduler - Initializing Scheduler
+INFO:20261228-16:39:10:pyavtools.fix.client - Connected to 127.0.0.1:3491
+INFO:20261228-16:39:10:root - Build: pyEfis 2.2.1, commit a6983824edd5
+INFO:20261228-16:39:10:root - Build: fix-gateway 2.3.0, build unknown
+INFO:20261228-16:39:10:root - Build: pyefis-data 0.11.0, commit 42d81f7e4e57
+INFO:20261228-16:39:10:pyefis.fix_watchdog - FIX link watchdog: ping PITCH, fail after 2.0 s
+INFO:20261228-16:39:10:pyefis.hmi - Initializing Actions
+INFO:20261228-16:39:10:pyefis.gui - Initializing Graphics
+INFO:20261228-16:39:11:pyefis.screens.instrument_table - loading instrument descriptions from /home/pyefis/bench-scratch/AER-9260/s3/glass/pcfg/instruments
+INFO:20261228-16:39:11:pyefis.instruments.described.loader - instrument description /home/pyefis/bench-scratch/AER-9260/s3/glass/pcfg/instruments/managed_user.oil_press_dial.yaml: registered user.oil_press_dial
+INFO:20261228-16:39:11:pyefis.gui - data-status: flight screen is PFD
+INFO:20261228-16:39:11:pyefis.gui - boot: aircraft moving; booting the flight screen
+INFO:20261228-16:39:11:pyefis.gui - data-status: booting PFD (data status reachable from the annunciation)
+INFO:20261228-16:39:11:pyefis.gui - about screen: absent from config; injected the bundled definition
+WARNING:20261228-16:39:11:pyefis.screens.screenbuilder_options - instrument 'data_status': option 'continue_screen' is not declared in its InstrumentSpec; it is applied but may have no effect
+WARNING:20261228-16:39:11:pyefis.screens.screenbuilder_options - instrument 'data_status': option 'update_command' is not declared in its InstrumentSpec; it is applied but may have no effect
+INFO:20261228-16:39:11:pyefis.instruments.ai.water_db - WaterDB: using R-Tree spatial index
+INFO:20261228-16:39:11:pyefis.instruments.ai.highway_db - HighwayDB: 3007141 polylines from highways.sqlite
+WARNING:20261228-16:39:11:pyefis.screens.screenbuilder_options - instrument 'virtual_vfr': option 'svs' is not declared in its InstrumentSpec; it is applied but may have no effect
+WARNING:20261228-16:39:11:pyefis.screens.screenbuilder_options - instrument 'virtual_vfr': option 'svs_terrain_fill' is not declared in its InstrumentSpec; it is applied but may have no effect
+WARNING:20261228-16:39:11:pyefis.instruments.annunciator - annunciator tile 'VS HIGH': level 'warning' needs the key's own annunciate flag (flag: annunciate); a local condition may use status, advisory, info or off. Drawn at advisory.
+INFO:20261228-16:39:11:pyefis.instruments.ai.water_db - WaterDB: using R-Tree spatial index
+INFO:20261228-16:39:11:pyefis.instruments.ai.highway_db - HighwayDB: 3007141 polylines from highways.sqlite
+WARNING:20261228-16:39:11:pyefis.screens.screenbuilder_options - instrument 'virtual_vfr': option 'svs' is not declared in its InstrumentSpec; it is applied but may have no effect
+WARNING:20261228-16:39:11:pyefis.screens.screenbuilder_options - instrument 'data_annunciation': option 'target_screen' is not declared in its InstrumentSpec; it is applied but may have no effect
+WARNING:20261228-16:39:11:pyefis.screens.screenbuilder_options - instrument 'arc_gauge': option 'styles' is not declared in its InstrumentSpec; it is applied but may have no effect
+WARNING:20261228-16:39:11:pyefis.screens.screenbuilder_options - instrument 'arc_gauge': option 'styles' is not declared in its InstrumentSpec; it is applied but may have no effect
+WARNING:20261228-16:39:11:pyefis.screens.screenbuilder_options - instrument 'arc_gauge': option 'styles' is not declared in its InstrumentSpec; it is applied but may have no effect
+WARNING:20261228-16:39:11:pyefis.screens.screenbuilder_options - instrument 'arc_gauge': option 'styles' is not declared in its InstrumentSpec; it is applied but may have no effect
+WARNING:20261228-16:39:12:pyefis.screens.screenbuilder_options - suppressed 77 repeats (over 10 in 1 s) of: instrument 'arc_gauge': option 'styles' is not declared in its InstrumentSpec; it is applied but may have no effect
+WARNING:20261228-16:39:12:pyefis.screens.screenbuilder_options - instrument 'horizontal_bar_gauge': option 'bar_divisor' is not declared in its InstrumentSpec; it is applied but may have no effect
+WARNING:20261228-16:39:12:pyefis.screens.screenbuilder_options - instrument 'horizontal_bar_gauge': option 'show_value' is not declared in its InstrumentSpec; it is applied but may have no effect
+WARNING:20261228-16:39:12:pyefis.screens.screenbuilder_options - instrument 'horizontal_bar_gauge': option 'font_mask' is not declared in its InstrumentSpec; it is applied but may have no effect
+WARNING:20261228-16:39:12:pyefis.screens.screenbuilder_options - instrument 'horizontal_bar_gauge': option 'line_width_percent' is not declared in its InstrumentSpec; it is applied but may have no effect
+WARNING:20261228-16:39:12:pyefis.screens.screenbuilder_options - instrument 'horizontal_bar_gauge': option 'styles' is not declared in its InstrumentSpec; it is applied but may have no effect
+WARNING:20261228-16:39:12:pyefis.screens.screenbuilder_options - instrument 'horizontal_bar_gauge': option 'bar_divisor' is not declared in its InstrumentSpec; it is applied but may have no effect
+WARNING:20261228-16:39:12:pyefis.screens.screenbuilder_options - instrument 'horizontal_bar_gauge': option 'show_value' is not declared in its InstrumentSpec; it is applied but may have no effect
+WARNING:20261228-16:39:12:pyefis.screens.screenbuilder_options - instrument 'horizontal_bar_gauge': option 'font_mask' is not declared in its InstrumentSpec; it is applied but may have no effect
+WARNING:20261228-16:39:12:pyefis.screens.screenbuilder_options - instrument 'horizontal_bar_gauge': option 'line_width_percent' is not declared in its InstrumentSpec; it is applied but may have no effect
+WARNING:20261228-16:39:12:pyefis.screens.screenbuilder_options - instrument 'horizontal_bar_gauge': option 'styles' is not declared in its InstrumentSpec; it is applied but may have no effect
+WARNING:20261228-16:39:12:pyefis.screens.screenbuilder_preferences - preferences.yaml has no gauges slot TEXT7 (it is older or edited); using the shipped TEXT7. Copy it from preferences.yaml.dist to change it.
+INFO:20261228-16:39:13:OpenGL.acceleratesupport - No OpenGL_accelerate module loaded: No module named 'OpenGL_accelerate'
+INFO:20261228-16:39:13:OpenGL.platform.ctypesloader - Failed to load library ( 'libOpenGL.so.0' ): libOpenGL.so.0: cannot open shared object file: No such file or directory
+INFO:20261228-16:39:13:pyefis.instruments.ai.svs_gl - SVSGLRenderer initialised (direct-to-viewport, P5)
+INFO:20261228-16:39:13:pyefis.instruments.ai.svs_gl - SVS GL surface MSAA samples: 4
+INFO:20261228-16:39:13:pyefis.instruments.ai.svs_gl - SVSGLRenderer clipmap template: 4225 vertices, 24576 indices (64 cells, 7 levels)
+INFO:20261228-16:39:13:pyefis.instruments.ai.svs_gl - SVSGLRenderer heightmap decimated x2 to 3601px (cap 4096)
+WARNING:20261228-16:39:13:pyefis.screens.screenbuilder_options - suppressed 280 repeats (over 10 in 1 s) of: instrument 'horizontal_bar_gauge': option 'bar_divisor' is not declared in its InstrumentSpec; it is applied but may have no effect
+INFO:20261228-16:39:13:pyefis.instruments.ai.svs_gl - SVSGLRenderer heightmap built: 2x2 patch from (33, -121), shape 3601x3601
+INFO:20261228-16:39:14:pyefis.startup_notice - startup notice: this notice is accepted for pyEfis 2.2.1 in /home/pyefis/.local/state/makerplane/acknowledgments.jsonl
+WARNING:20261228-16:39:14:pyefis.frame_monitor - frame monitor off (no-supervisor)
+INFO:20261228-16:39:14:pyefis.system_menu - system menu: corner swipe on (start x >= 1826, y <= 30 px; 3.8 px/mm)
+INFO:20261228-16:39:14:root - SIGUSR1 -> /tmp/pyefis_screenshot.png handler armed
+INFO:20261228-16:39:14:pyefis.fix_coalesce - FIX value coalescing on: float values once per frame
+INFO:20261228-16:39:14:pyefis.instruments.cas.alsa - aural: playing on ALSA device 'default'
+INFO:20261228-16:39:14:pyefis.instruments.cas.aural - aural: chime tone
+INFO:20261228-16:39:14:pyefis.instruments.cas - CAS: CASWindow shows nothing
+INFO:20261228-16:39:14:pyefis.instruments.ai.water_db - WaterDB: using R-Tree spatial index
+INFO:20261228-16:39:14:pyefis.instruments.ai.highway_db - HighwayDB: 3007141 polylines from highways.sqlite
+INFO:20261228-16:39:14:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:14:pyefis.instruments.map.layers.flight_category - map flight category: no_store (!005)
+INFO:20261228-16:39:15:pyefis.instruments.cas.aural - aural: silent
+INFO:20261228-16:39:15:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:15:pyefis.frame_monitor - frame monitor: GUI thread stalled 0.91 s (longest so far)
+INFO:20261228-16:39:15:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:15:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:16:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:16:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:16:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:16:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:17:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:17:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:17:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:17:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:18:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:18:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:18:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:18:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:19:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:19:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:19:pyefis.instruments.cas.aural - aural: disconnect tone
+INFO:20261228-16:39:19:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+WARNING:20261228-16:39:19:pyefis.instruments.cas.model - CAS: local caution CAS FAIL
+INFO:20261228-16:39:19:pyefis.instruments.cas - CAS: CASMarker shows CAUTION flashing
+INFO:20261228-16:39:19:pyefis.instruments.cas - CAS: CASWindow shows caution unacked CAS FAIL
+INFO:20261228-16:39:19:pyefis.instruments.cas - CAS: CASMarker shows CAUTION flashing
+INFO:20261228-16:39:19:pyefis.instruments.cas - CAS: CASMarker shows CAUTION flashing
+INFO:20261228-16:39:19:pyefis.instruments.cas - CAS: CASMarker shows CAUTION flashing
+INFO:20261228-16:39:19:pyefis.instruments.cas - CAS: CASMarker shows CAUTION flashing
+INFO:20261228-16:39:19:pyefis.instruments.cas - CAS: CASMarker shows CAUTION flashing
+INFO:20261228-16:39:19:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:20:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:20:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:20:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:20:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:21:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:21:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:21:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:21:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:22:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:22:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:22:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:22:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:23:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:23:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:23:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:23:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:24:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:24:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:24:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:25:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:25:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:25:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:25:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:26:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:26:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:26:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:26:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:27:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:27:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:27:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:27:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:28:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:28:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:28:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:28:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:29:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:29:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:29:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:29:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:30:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:30:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:30:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:30:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:31:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:31:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)
+INFO:20261228-16:39:31:pyefis.instruments.map.layers.nexrad - map nexrad: no_store (!005)

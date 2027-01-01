@@ -24,7 +24,9 @@ import math
 import os
 
 import fixgw.database as database
+from fixgw import airdata
 from fixgw import cfg
+from fixgw import position
 
 from . import protocol
 
@@ -51,6 +53,31 @@ OPTIONS = ("rdam_altitude", "rdam_vertical_speed")
 # cannot set (briefs/avionicsduino_compatibility.md, obstacle 1).
 FORBIDDEN_FIXIDS = {"BARO"}
 
+# Keys read at an altimeter setting.  A row writing one names, with
+# `datum:`, the field of the same frame that carries the setting the node
+# read it at, in hundredths of an inHg; the value is then re-read at BARO,
+# the setting the tape shows (ALTDATUM1, fix-gateway#875).  ID 46's altitude
+# is at the RDAM's own QNH, which pyEfis cannot set.  A row without one (an
+# edited mapfile from before) is not refused, which would stop the board's
+# attitude too: its datum is unknown, so the key is written bad.
+DATUM_FIXIDS = {"ALT"}
+
+# The datum of a row that names none.
+NO_DATUM = ""
+
+# The position keys are never a `fixid` either (AVDPOS1, fix-gateway#687).
+# Only compute's position select writes LAT, LONG and the rest; the board's
+# GPS writes the position slot its connection config names (`position_slot`,
+# roadmap 9.1: one writer per slot, by configuration).  A row maps one with
+# `position: LAT`, which writes GPS<n>LAT.  A slot key named outright would
+# bypass the configured slot, so it is refused too.
+POSITION_KEYS = set(position.GROUP)
+SLOT_KEYS = {
+    position.slot_key(n, key)
+    for n in range(1, position.SLOTS + 1)
+    for key in position.GROUP
+}
+
 # A smoothed value restarts from the raw sample after a gap this long, so a
 # node that comes back does not ease in from a stale value.
 SMOOTH_RESET_S = 1.0
@@ -60,17 +87,22 @@ _KNOWN_INPUT_KEYS = {
     "canid",
     "field",
     "fixid",
+    "position",
     "scale",
     "offset",
     "converter",
     "smooth",
     "requires",
+    "datum",
 }
 
 
 class Mapping(object):
-    def __init__(self, mapfile, log=None, options=None, smoothing_tau=0.0):
+    def __init__(
+        self, mapfile, log=None, options=None, smoothing_tau=0.0, position_slot=1
+    ):
         self.log = log
+        self.position_slot = position_slot
         options = options or {}
         for name in options:
             if name not in OPTIONS:
@@ -148,11 +180,15 @@ class Mapping(object):
     def _validate_input(self, data, meta, index):
         if not isinstance(data, dict):
             raise ValueError(cfg.message("Inputs should be dictionaries", meta, index))
-        for k in ["canid", "field", "fixid"]:
+        for k in ["canid", "field"]:
             if k not in data:
                 raise ValueError(
                     cfg.message("Key '{}' is missing".format(k), meta, index)
                 )
+        if ("fixid" in data) == ("position" in data):
+            raise ValueError(
+                cfg.message("Give one of 'fixid' or 'position'", meta, index)
+            )
         for k in data:
             if k not in _KNOWN_INPUT_KEYS:
                 raise ValueError(
@@ -180,22 +216,48 @@ class Mapping(object):
                     True,
                 )
             )
-        fixid = data["fixid"]
+        key = "fixid" if "fixid" in data else "position"
+        fixid = data[key]
         if fixid in FORBIDDEN_FIXIDS:
             raise ValueError(
                 cfg.message(
                     "the avionicsduino plugin never writes {}".format(fixid),
                     meta[index],
-                    "fixid",
+                    key,
                     True,
                 )
             )
+        if key == "fixid" and (fixid in POSITION_KEYS or fixid in SLOT_KEYS):
+            raise ValueError(
+                cfg.message(
+                    "the avionicsduino plugin never writes {}: only compute's "
+                    "position select writes the position keys, and the board "
+                    "writes the slot its position_slot names; map it with "
+                    "'position: <key>' (doc/position_source.md)".format(fixid),
+                    meta[index],
+                    key,
+                    True,
+                )
+            )
+        if key == "position":
+            if fixid not in POSITION_KEYS:
+                raise ValueError(
+                    cfg.message(
+                        "position '{}' is not a position key; choose from {}".format(
+                            fixid, ", ".join(position.GROUP)
+                        ),
+                        meta[index],
+                        "position",
+                        True,
+                    )
+                )
+            fixid = position.slot_key(self.position_slot, fixid)
         if fixid not in database.listkeys() and not self.ignore_fixid_missing:
             raise ValueError(
                 cfg.message(
                     "fixid '{}' is not a valid fixid".format(fixid),
                     meta[index],
-                    "fixid",
+                    key,
                     True,
                 )
             )
@@ -242,6 +304,37 @@ class Mapping(object):
                     True,
                 )
             )
+        datum = data.get("datum")
+        if fixid in DATUM_FIXIDS and datum is None:
+            datum = NO_DATUM
+            if self.log:
+                self.log.warning(
+                    "canid {} writes {} with no 'datum', the field holding "
+                    "the setting it is read at: {} is written bad".format(
+                        canid, fixid, fixid
+                    )
+                )
+        elif datum is not None:
+            if fixid not in DATUM_FIXIDS:
+                raise ValueError(
+                    cfg.message(
+                        "datum is only for {}".format(", ".join(sorted(DATUM_FIXIDS))),
+                        meta[index],
+                        "datum",
+                        True,
+                    )
+                )
+            if datum not in protocol.LAYOUTS[canid].fields:
+                raise ValueError(
+                    cfg.message(
+                        "canid {} has no field '{}'; it has {}".format(
+                            canid, datum, ", ".join(protocol.LAYOUTS[canid].fields)
+                        ),
+                        meta[index],
+                        "datum",
+                        True,
+                    )
+                )
         item = self._resolve_item(fixid)
         if item is None:
             return None
@@ -254,14 +347,30 @@ class Mapping(object):
             "canid": canid,
             "field": field,
             "fixid": fixid,
+            "position": key == "position",
             "item": item,
             "scale": float(data.get("scale", 1.0)),
             "offset": float(data.get("offset", 0.0)),
             "converter": CONVERTERS[converter],
             "smooth": smooth,
             "requires": requires,
+            "datum": datum,
             "state": None,  # (value, monotonic time) of the last smoothed write
         }
+
+    def has_position(self):
+        """True when a live row writes the position slot."""
+        return any(e["position"] for es in self.input_map.values() for e in es)
+
+    def drop_position(self):
+        """Stop writing the position slot: another source holds it."""
+        for canid in list(self.input_map):
+            entries = [e for e in self.input_map[canid] if not e["position"]]
+            if entries:
+                self.input_map[canid] = entries
+            else:
+                del self.input_map[canid]
+                self.interesting.discard(canid)
 
     def _smooth(self, entry, value, now):
         state = entry["state"]
@@ -270,6 +379,17 @@ class Mapping(object):
             value = state[0] + alpha * (value - state[0])
         entry["state"] = (value, now)
         return value
+
+    def _at_baro(self, value, values, datum):
+        # The node's own setting is 0 with no display to send it (RDAM
+        # V1.2): its datum is then unknown, and the value goes out bad.
+        if datum == NO_DATUM:
+            return value, True
+        try:
+            baro = database.read("BARO")
+        except KeyError:
+            baro = None
+        return airdata.altitude_at_baro(value, values[datum] / 100.0, baro)
 
     def inputMap(self, canid, values, now):
         """Write one decoded frame's fields into the mapped FIX items.
@@ -288,13 +408,19 @@ class Mapping(object):
                 continue
             value = value * entry["scale"] + entry["offset"]
             value = entry["converter"](value)
+            bad = None
+            if entry["datum"] is not None:
+                value, bad = self._at_baro(value, values, entry["datum"])
             if entry["smooth"] and self.smoothing_tau > 0:
                 value = self._smooth(entry, value, now)
             item = entry["item"]
             try:
                 if item.fail:
                     item.fail = False
-                item.value = value
+                if bad is None:
+                    item.value = value
+                else:
+                    item.set(value, bad=bad)
                 self.write_count += 1
             except ValueError:
                 self.invalid_count += 1

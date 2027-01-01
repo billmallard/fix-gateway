@@ -20,7 +20,9 @@ import fixgw.plugin as plugin_base
 from fixgw import autopilot as contract
 from fixgw import autopilot_names
 from fixgw.plugins.xplane import MainThread
+from fixgw.plugins.xplane import apoff
 from fixgw.plugins.xplane import autopilot as ap
+from fixgw.plugins.xplane import steer
 
 # A Laminar C172 G1000 (GFC-700) in level cruise: AP on, HDG, ALT hold at
 # 3500 with 4500 preselected, the HSI on GPS with a signal.
@@ -47,6 +49,12 @@ class Clock:
 
     def __call__(self):
         return self.t
+
+
+def bus_seq(database):
+    """The seq of the APCMD line on the bus, 0 for none."""
+    line = database.read("APCMD")[0].split()
+    return int(line[0]) if line and line[0].isdigit() else 0
 
 
 class Sim:
@@ -109,9 +117,9 @@ class Sim:
         return self.db.read(key)[0]
 
     def request(self, verb):
-        """What the control head does: APCMD, then bump APCMDSEQ."""
-        self.db.write("APCMD", verb)
-        self.db.write("APCMDSEQ", self.read("APCMDSEQ") + 1)
+        """What a control head does: one APCMD line, "<seq> VERB", its seq one
+        past the line on the bus (AFC9)."""
+        self.db.write("APCMD", "%d %s" % (bus_seq(self.db) + 1, verb))
 
     def commands(self):
         return [p[5:].decode() for p in self.sent if p[:5] == b"CMND\x00"]
@@ -164,6 +172,7 @@ def test_cruise_state(sim):
     assert sim.read("APCAPS") == "AP,FD,LVL,HDG,NAV,APR,IAS,VNAV,VS,ALT,DISC"
     assert sim.read("APMSG") == ""
     assert sim.read("APDISC") is False
+    assert sim.read("APDISCSRC") == ""
 
 
 def test_held_altitude_is_the_sims_hold_not_the_preselect(sim):
@@ -374,13 +383,12 @@ def test_same_verb_twice_is_two_presses(sim):
     assert sim.commands() == ["sim/autopilot/heading"] * 2
 
 
-def test_baseline_sequence_is_never_replayed(database):
-    database.write("APCMD", "AP")
-    database.write("APCMDSEQ", 41)
+def test_the_line_on_apcmd_at_start_is_never_replayed(database):
+    database.write("APCMD", "41 AP")
     s = Sim(database, dict(CRUISE, servos_on=0))
     s.step()
-    # A client that reconnects re-sends the counter it last wrote.
-    database.write("APCMDSEQ", 41)
+    # A client that reconnects re-sends the line it last wrote.
+    database.write("APCMD", "41 AP")
     s.step()
     assert s.commands() == []
     s.request("AP")
@@ -388,20 +396,37 @@ def test_baseline_sequence_is_never_replayed(database):
     assert s.commands() == ["sim/autopilot/servos_on"]
 
 
-def test_a_counter_that_went_back_to_zero_is_a_request(sim):
-    sim.db.write("APCMDSEQ", 7)
+def test_a_seq_that_went_back_to_one_is_a_request(sim):
+    sim.db.write("APCMD", "7 NAV")
     sim.step()
-    sim.db.write("APCMD", "HDG")
-    sim.db.write("APCMDSEQ", 0)
+    sim.db.write("APCMD", "1 HDG")
     sim.step()
     assert sim.commands()[-1] == "sim/autopilot/heading"
 
 
-def test_rewriting_the_same_counter_is_not_a_request(sim):
-    sim.db.write("APCMD", "HDG")
-    sim.db.write("APCMDSEQ", sim.read("APCMDSEQ"))
+def test_rewriting_the_same_line_is_not_a_request(sim):
+    sim.request("HDG")
     sim.step()
-    assert sim.commands() == []
+    sim.db.write("APCMD", sim.read("APCMD"))
+    sim.step()
+    assert sim.commands() == ["sim/autopilot/heading"]
+
+
+def test_two_heads_with_crossed_presses_and_equal_seqs(sim):
+    """AFC9: two heads read the bus, then press before either sees the
+    other's write, so both send seq 5.  Each request is pressed once.  On the
+    two-key channel (APCMD, then APCMDSEQ) the same presses, interleaved,
+    pressed NAV once and lost HDG; with the counters 5 and 6, NAV twice."""
+    sim.request("FD")                             # seq 1 ...
+    sim.db.write("APCMD", "4 FD")                 # ... to 4
+    sim.step()
+    sim.sent.clear()
+    pyefis = "%d HDG" % (bus_seq(sim.db) + 1)     # each head reads seq 4 ...
+    tessera = "%d NAV" % (bus_seq(sim.db) + 1)
+    sim.db.write("APCMD", pyefis)                  # ... then both write
+    sim.db.write("APCMD", tessera)
+    sim.step()
+    assert sorted(sim.commands()) == ["sim/autopilot/NAV", "sim/autopilot/heading"]
 
 
 def test_unknown_request_is_refused_on_apmsg(sim):
@@ -448,6 +473,60 @@ def test_apr_with_no_signal_is_refused(sim):
     assert sim.read("APMSG") == "APR refused: no signal on NAV1"
 
 
+# XPNAV1 (fix-gateway#661): in flight the crossfill holds X-Plane's plan, so
+# X-Plane's GPS flag reads 0 while the steer adapter writes our needle into it.
+# The guard asks the real adapter whether it is steering.
+def _steer(sim, gpssrc=0, fplstate=1):
+    flags = {"old": False, "bad": False, "fail": False}
+    sim.db.get_raw_item("GPSSRC").set(gpssrc)
+    sim.db.get_raw_item("FPLSTATE").set(fplstate)
+    sim.db.get_raw_item("FPLCRS").set(99.3, **flags)
+    sim.db.get_raw_item("FPLCDI").set(0.77, **flags)
+    s = steer.Steer(sim.parent, lambda packet: None, clock=sim.clock)
+    s.poll()
+    sim.ap.gps_steered = lambda: s.steering
+    return s
+
+
+def test_nav_on_gps_is_pressed_while_steering_with_the_flag_0(sim):
+    s = _steer(sim)
+    assert s.steering
+    sim.step(hsi_source=2, hsi_signal=0)
+    sim.request("NAV")
+    sim.step()
+    assert sim.commands() == ["sim/autopilot/NAV"]
+
+
+@pytest.mark.parametrize("gpssrc,fplstate", [(1, 1), (0, 0)])
+def test_nav_on_gps_with_the_flag_0_and_no_steering_is_refused(sim, gpssrc,
+                                                                fplstate):
+    s = _steer(sim, gpssrc=gpssrc, fplstate=fplstate)
+    assert not s.steering
+    sim.step(hsi_source=2, hsi_signal=0)
+    sim.request("NAV")
+    sim.step()
+    assert sim.commands() == []
+    assert sim.read("APMSG") == "NAV refused: no signal on GPS"
+
+
+def test_steering_is_no_signal_on_a_nav_radio(sim):
+    _steer(sim)
+    sim.step(hsi_source=0, hsi_signal=0)
+    sim.request("NAV")
+    sim.step()
+    assert sim.commands() == []
+    assert sim.read("APMSG") == "NAV refused: no signal on NAV1"
+
+
+def test_apr_keeps_x_planes_flag_while_steering(sim):
+    _steer(sim)
+    sim.step(hsi_source=2, hsi_signal=0)
+    sim.request("APR")
+    sim.step()
+    assert sim.commands() == []
+    assert sim.read("APMSG") == "APR refused: no signal on GPS"
+
+
 def test_nav_cancel_is_pressed_even_after_the_signal_is_lost(sim):
     sim.step(nav_status=2, heading_status=0, hsi_signal=0)
     sim.request("NAV")
@@ -470,6 +549,7 @@ def test_request_with_no_data_from_the_sim_is_refused(sim):
 def test_disconnect_latches_until_acknowledged(sim):
     sim.step(servos_on=0)
     assert sim.read("APENG") is False and sim.read("APDISC") is True
+    assert sim.read("APDISCSRC") == "AUTO"
     sim.step(dt=5.0)
     assert sim.read("APDISC") is True
     sim.request("AP")                       # re-engaging does not acknowledge
@@ -480,6 +560,206 @@ def test_disconnect_latches_until_acknowledged(sim):
     sim.step()
     assert sim.read("APDISC") is False
     assert sim.commands() == ["sim/autopilot/servos_on"]   # DISC sent nothing
+
+
+# APDISC1 (AER-8181): the disconnect's cause. BTN30 stands in for the
+# stick's disconnect switch, as on the bench.
+SWITCH = {"disc_switch": "BTN30"}
+
+
+def flip(s, key="BTN30"):
+    """A press and release of the stand-in switch."""
+    s.db.write(key, True)
+    s.db.write(key, False)
+
+
+def alert(s):
+    return s.read("APDISC"), s.read("APDISCSRC")
+
+
+def run_for(s, seconds, dt=0.25, **changes):
+    """Replies every ``dt`` for ``seconds``."""
+    for _ in range(int(round(seconds / dt))):
+        s.step(dt=dt, **changes)
+
+
+@pytest.mark.parametrize("verb", ["AP", "DISC"])
+def test_head_disconnect_is_pilot_and_clears_itself(database, verb):
+    s = Sim(database, config=SWITCH)
+    s.step()
+    s.request(verb)
+    s.step()
+    assert s.commands() == ["sim/autopilot/servos_off_any"]
+    s.step(dt=0.2, servos_on=0)          # X-Plane answers
+    assert alert(s) == (True, "PILOT")
+    run_for(s, 4.75)
+    assert alert(s) == (True, "PILOT")   # 4.75 s after the disengage
+    s.step(dt=0.3)                       # just past 5 s
+    assert alert(s) == (False, "")
+    assert s.commands() == ["sim/autopilot/servos_off_any"]
+
+
+def test_disc_clears_a_pilot_alert_early(database):
+    s = Sim(database)
+    s.step()
+    s.request("AP")
+    s.step()
+    s.step(servos_on=0)
+    s.step(dt=1.0)
+    assert alert(s) == (True, "PILOT")
+    s.request("DISC")
+    s.step()
+    assert alert(s) == (False, "")
+    assert s.commands() == ["sim/autopilot/servos_off_any"]
+
+
+def test_automatic_disconnect_holds_until_the_switch_is_pressed_again(database):
+    s = Sim(database, config=SWITCH)
+    s.step()
+    s.step(servos_on=0)                  # the sim's autopilot failed
+    assert alert(s) == (True, "AUTO")
+    run_for(s, 30.0, dt=1.0)
+    assert alert(s) == (True, "AUTO")
+    flip(s)                              # the second press, disengaged
+    s.step()
+    assert alert(s) == (False, "")
+    assert s.commands() == []            # an acknowledgement, not a command
+
+
+def test_automatic_disconnect_holds_until_disc(database):
+    s = Sim(database, config=SWITCH)
+    s.step()
+    s.step(servos_on=0)
+    run_for(s, 30.0, dt=1.0)
+    assert alert(s) == (True, "AUTO")
+    s.request("DISC")
+    s.step()
+    assert alert(s) == (False, "")
+    assert s.commands() == []
+
+
+def test_switch_while_engaged_disconnects_as_the_pilots(database):
+    s = Sim(database, config=SWITCH)
+    s.step()
+    flip(s)
+    s.step()
+    assert alert(s) == (False, "")       # nothing latched, nothing cleared
+    assert s.commands() == ["sim/autopilot/servos_off_any"]
+    s.step(servos_on=0)
+    assert alert(s) == (True, "PILOT")
+    run_for(s, 5.0)
+    assert alert(s) == (False, "")
+
+
+def test_with_no_switch_every_other_disconnect_is_auto(database):
+    s = Sim(database)
+    s.step()
+    assert s.ap.disc_switch is None
+    flip(s)                              # BTN30 is not the switch here
+    s.step()
+    assert s.commands() == []
+    s.step(servos_on=0)
+    assert alert(s) == (True, "AUTO")
+    flip(s)
+    run_for(s, 10.0, dt=1.0)
+    assert alert(s) == (True, "AUTO")
+
+
+def test_a_switch_press_never_acknowledges_while_engaged(database):
+    s = Sim(database, config=SWITCH)
+    s.step()
+    s.step(servos_on=0)
+    assert alert(s) == (True, "AUTO")
+    s.step(servos_on=1)                  # re-engaged, the alert still up
+    flip(s)
+    s.step()
+    assert alert(s) == (True, "AUTO")    # a disconnect, not an ack
+    s.step(servos_on=0)
+    # The pilot's disconnect does not hide the AUTO alert not yet seen to.
+    assert alert(s) == (True, "AUTO")
+    run_for(s, 10.0, dt=1.0)
+    assert alert(s) == (True, "AUTO")
+
+
+def test_a_late_disengage_is_not_the_pilots(database):
+    s = Sim(database)
+    s.step()
+    s.request("AP")
+    s.step()                             # X-Plane does not disengage...
+    run_for(s, 2.5)
+    s.step(servos_on=0)                  # ...until later, on its own
+    assert alert(s) == (True, "AUTO")
+
+
+def test_a_switch_held_at_start_is_not_a_press(database):
+    database.write("BTN30", True)
+    s = Sim(database, config=SWITCH)
+    s.step()
+    assert s.commands() == []
+    database.write("BTN30", True)        # still held: no edge
+    s.step()
+    assert s.commands() == []
+    database.write("BTN30", False)
+    s.step()
+    assert s.commands() == []
+
+
+def test_pilot_disc_s_is_an_option(database):
+    s = Sim(database, config=dict(SWITCH, pilot_disc_s=2))
+    s.step()
+    flip(s)
+    s.step()
+    s.step(dt=0.1, servos_on=0)
+    assert alert(s) == (True, "PILOT")
+    run_for(s, 1.9, dt=0.1)
+    assert alert(s) == (True, "PILOT")
+    s.step(dt=0.1)
+    assert alert(s) == (False, "")
+
+
+def pair_updates(database):
+    """Changes of APDISC and APDISCSRC, in the order the database sends them
+    to its callbacks, which is the order netfix forwards them."""
+    seen, last = [], {k: database.read(k)[0] for k in ("APDISC", "APDISCSRC")}
+
+    def changed(key, value, udata):
+        if value[0] != last[key]:
+            last[key] = value[0]
+            seen.append((key, value[0]))
+
+    for key in last:
+        database.callback_add("order", key, changed, None)
+    return seen
+
+
+@pytest.mark.parametrize("cause", ["PILOT", "AUTO"])
+def test_the_cause_goes_first_on_set_and_last_on_clear(database, cause):
+    """A reader never sees APDISC set with an empty cause, which reads as
+    AUTO: APDISCSRC first while latching, APDISC first while clearing. PILOT
+    clears itself; AUTO clears on the switch."""
+    s = Sim(database, config=SWITCH)
+    s.step()
+    seen = pair_updates(database)
+    if cause == "PILOT":
+        s.request("DISC")
+        s.step()
+    s.step(servos_on=0)
+    assert seen == [("APDISCSRC", cause), ("APDISC", True)]
+    del seen[:]
+    if cause == "PILOT":
+        run_for(s, 5.25)
+    else:
+        flip(s)
+        s.step()
+    assert seen == [("APDISC", False), ("APDISCSRC", "")]
+
+
+def test_a_switch_key_not_in_the_database_is_said(database, caplog):
+    with caplog.at_level("ERROR"):
+        s = Sim(database, config={"disc_switch": "NOSUCHKEY"})
+    assert s.ap.enabled is True and s.ap.disc_switch is None
+    assert ("xplane: autopilot: disc_switch NOSUCHKEY is not in the database:"
+            " no disconnect switch is read") in caplog.messages
 
 
 def test_no_alert_when_the_autopilot_was_never_on(database):
@@ -1004,7 +1284,35 @@ def test_plugin_without_the_block_has_no_adapter(database):
     th = _thread(database, autopilot=False)
     assert th.autopilot is None
     th.subscribe_datarefs(10)
-    assert len(th.sock.sendto.call_args_list) == 1
+    drefs = {struct.unpack("<4sxii400s", c.args[0])[3].rstrip(b"\x00").decode()
+             for c in th.sock.sendto.call_args_list}
+    # The plain row, and X-Plane's servos and flight director, kept off while
+    # ours flies (XPAPOFF1): none of the adapter's other datarefs.
+    assert drefs == {"sim/cockpit/radios/nav1_hdef_dot"} | set(dict(apoff.DATAREFS).values())
+
+
+def test_plugin_points_the_nav_guard_at_its_steer_adapter(database):
+    th = _thread(database)
+    assert th.steer is not None
+    th.steer.steering = False
+    assert th.autopilot.gps_steered() is False
+    th.steer.steering = True
+    assert th.autopilot.gps_steered() is True
+
+
+def test_plugin_tells_the_crossfill_link_when_it_steers(database):
+    """The crossfill link reads the steer adapter's state, for the in-sim plugin's watchdog."""
+    parent = plugin_base.PluginBase("xplane", {}, {})
+    parent.config = {"udp_in": 49001, "udp_out": 49000,
+                     "crossfill": {"enabled": True}}
+    with patch("socket.socket"):
+        th = MainThread(parent)
+    link = th.adapters["crossfill"].inner
+    th.steer.steering = False
+    assert link.steering() is False
+    th.steer.steering = True
+    assert link.steering() is True
+    link.close()
 
 
 def test_adapter_stays_off_when_the_database_lacks_its_keys():
