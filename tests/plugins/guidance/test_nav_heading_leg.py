@@ -187,10 +187,37 @@ def fly_the_missed(f, wps, limit_s=1800.0):
                          fail=o.get("fail", False), alt=f.il.alt_ft))
         if o["act_leg"] == hm and o["phase"] == "HOLD":
             break
+        if f.engine._leg_phase == engine.LEGPHASE_HDG_NO_INTC and len(rows) > 1 and rows[-2]["phase"] != "VECTORS":
+            f.gave_up = (f.lat, f.lon, f.il.ground()[1], o.get("msg"))
+        if getattr(f, "gave_up", None) and len(rows) > 150 and all(r["phase"] == "VECTORS" for r in rows[-150:]):
+            break
     return rows
 
 
 TASES = (80.0, 130.0, 180.0)
+
+
+def meets_course_past_fix(lat, lon, track, case, wps):
+    """Independently of the engine: on a flat local frame at the fix, does
+    the line from (lat, lon) along ``track`` meet the CF's course beyond
+    its fix?"""
+    fix = wps[slot(wps, pt="VI")]
+    course = math.radians(case["course"] - case["magvar"])
+    d, b = geo.distance_nm(fix.lat, fix.lon, lat, lon), math.radians(geo.bearing_deg(fix.lat, fix.lon, lat, lon))
+    px, py = d * math.sin(b), d * math.cos(b)                  # east, north of the fix
+    ux, uy = math.sin(course), math.cos(course)                # along the course
+    tx, ty = math.sin(math.radians(track)), math.cos(math.radians(track))
+    # p + s t = q u: solve for q, the along-course distance from the fix
+    det = ux * (-ty) - uy * (-tx)
+    q = (px * (-ty) - py * (-tx)) / det
+    return q > 0.0
+
+
+# In 25 kt from the east heading 010 drifts west enough at 80 kt that its
+# track meets STENN's course past STENN: the issue's "wind" case. The engine
+# must say so and drop NAV, not join on a guess. (At 130 kt it meets the
+# course just before STENN, and passes STENN inside the turn.)
+WILL_NOT_MEET = {("KHSA", 80.0, 98.0)}
 
 
 def winds(case):
@@ -226,6 +253,14 @@ def test_the_missed_is_flown_coupled_to_the_hold(database, case, tas, wind):
     f, wps = on_final(database, case, tas, wind)
     rows = fly_the_missed(f, wps)
     vi, hm = slot(wps, pt="VI"), slot(wps, pt="HM")
+    if (case["airport"], tas, round(wind[0])) in WILL_NOT_MEET:
+        lat, lon, track, msg = f.gave_up
+        assert msg == "HDG %03.0f NO INTERCEPT %s: PAST FIX" % (case["heading"], case["fix"])
+        assert meets_course_past_fix(lat, lon, track, case, wps), "the engine gave up on a track that meets it"
+        assert f.engine.act_leg == vi, "sequenced on a guess"
+        assert rows[-1]["aplat"] == "ROL" and "NAV lost: VECTORS" in {r["msg"] for r in rows}
+        print("%s %d kt wind %s: will not meet the course before the fix, %s" % (case["airport"], tas, wind, msg))
+        return
     assert rows[-1]["leg"] == hm and rows[-1]["phase"] == "HOLD", "the hold was not entered"
     # NAV stayed on, and no leg was activated by hand: only RESUME was sent.
     assert {r["aplat"] for r in rows} == {"GPS"}
@@ -245,13 +280,13 @@ def test_the_missed_is_flown_coupled_to_the_hold(database, case, tas, wind):
     assert held, "never on the heading"
     after = heading[heading.index(held[0]):]
     assert max(abs(wrap180(r["heading"] - want)) for r in after) < 2.0
-    # After the capture (the CF active), the needle never reaches full scale.
-    cf = [r for r in rows if r["leg"] == vi + 1]
-    assert cf, "the course was never joined"
-    worst = max(abs(r["cdi"]) for r in cf)
-    # The rows of the turn onto the course are the heading leg's slot's too.
+    # From the capture (the turn onto the course, still on the heading leg's
+    # slot) to the hold, the needle never reaches full scale. A turn that
+    # ends past the fix goes on into the hold with no CF rows at all.
     turn = [r for r in on_vi if r["phase"] != "HEADING"]
-    worst = max([worst] + [abs(r["cdi"]) for r in turn])
+    cf = [r for r in rows if r["leg"] == vi + 1]
+    assert turn, "the turn onto the course was never flown"
+    worst = max(abs(r["cdi"]) for r in turn + cf)
     print("%s %d kt wind %s: heading leg %.0f s, CF %.0f s, worst needle %.2f, msgs %s" % (
         case["airport"], tas, wind, len(on_vi) * 0.1, len(cf) * 0.1, worst,
         sorted({r["msg"] for r in rows if r["msg"]})))
@@ -272,6 +307,8 @@ def on_the_heading(database, level="target"):
     f.command("RESUME")
     f.set("VSSEL", 1000)
     f.until(lambda: f.out["phase"] == "HEADING", 120.0, "the heading leg")
+    want = (KHKY["heading"] - KHKY["magvar"]) % 360.0
+    f.until(lambda: abs(wrap180(f.il.heading - want)) < 1.0, 120.0, "on the heading")
     f.step(5.0)
     return f, wps
 
