@@ -28,3 +28,11 @@ on that limit; a 1 deg pitch step is flown at once.
 
 Regenerate: the suite's box run prints these results through a throwaway test that calls
 `suite.run(rigs.BoxRig())` and prints each result's name, outcome and measured values.
+
+## The ILOOP4 kit, unpatched
+
+`r4_standin_table.md`: side B of `doc/evidence/iloop4/` rehearsed on this branch against that kit's
+stand-in X-Plane, with no declaration patched (the rehearsals before ILBOUND1 had to patch it in a
+scratch copy). AP engaged at the guidance computer's default tier, and every step flew to
+`FINISHED` with the bounds live and no bound tripped. A stand-in, low fidelity: it shows the
+kit and the box, not X-Plane's SR22.
