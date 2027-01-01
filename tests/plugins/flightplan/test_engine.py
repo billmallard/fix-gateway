@@ -1787,6 +1787,35 @@ def test_fa_leg_flies_to_fix_then_holds_course_to_altitude():
     assert done.get("msg") == "SEQ ALT -> B"
 
 
+@pytest.mark.parametrize("pt", ["CA", "FA"])
+def test_an_altitude_leg_reads_to_until_its_altitude_ends_it(pt):
+    # CATF1 (fix-gateway#911): a CA's slot is a point 2 nm along its course
+    # (pyEfis proc_load, fixgw.sim.fplroute), and an FA's is the fix it
+    # passes. Neither is where the leg ends, so past it the leg still reads
+    # TO. At 180 kt and 500 fpm, 1,300 ft to 1,700 ft takes 2.4 nm.
+    e = engine.Engine()
+    fix_lat, fix_lon = geo.destination_point(0.0, 0.0, 90.0, 2.0)
+    route = [wp("A", 0.0, 0.0), engine.Waypoint("LEG", fix_lat, fix_lon, pt=pt, crs=90.0, alt="+1700"),
+             wp("B", 0.0, nm_to_deg_lon(30.0))]
+    load(e, route, "T", 1)
+    e.handle_command("1 ACT 2", (0.0, 0.0, True))
+    if pt == "FA":
+        start_lat, start_lon = geo.destination_point(fix_lat, fix_lon, 90.0, 0.05)
+    else:
+        start_lat, start_lon = 0.0, 0.0
+    tfs, past = [], False
+    for i in range(120):
+        lat, lon = geo.destination_point(start_lat, start_lon, 90.0, 180.0 * i / 3600.0)
+        out = e.update(lat, lon, 180.0, 0.0, True, None, None, 1000.0 + i, alt_ft=1300.0 + 500.0 * i / 60.0)
+        if out["act_leg"] != 2:
+            break
+        tfs.append(out["tf"])
+        past = past or lon > fix_lon
+    assert out["act_leg"] == 3 and out.get("msg") == "SEQ ALT -> B"
+    assert past
+    assert set(tfs) == {engine.TF_TO}
+
+
 def _fly_alt_leg_level(pt, alt, levels_ft):
     """A CA or FA leg coded ``alt``, flown with the airplane leveling off
     along ``levels_ft`` (an autopilot capture, one sample a second). The
