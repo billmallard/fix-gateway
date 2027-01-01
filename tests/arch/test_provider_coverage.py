@@ -56,9 +56,10 @@ def test_the_efb5_bench_set_prints_both_accuracy_keys(tmp_path, register, catalo
     on, rows = rows_for(install(tmp_path, EFB5_BENCH), register, catalog)
     assert {"xplane", "gdl90_out", "flightplan", "compute"} <= on and "demo" not in on
     assert cpc.gaps(rows)["gdl90_out"] == ACCURACY
-    # The geo altitude is covered: X-Plane writes TALT, the declared fallback.
+    # The geo altitude is covered: X-Plane writes its slot's ellipsoid
+    # height, its MSL height plus the geoid (VNAV4), through the select.
     by = {(m, k): r for m, k, r in rows}
-    assert by[("gdl90_out", "GPS_ELLIPSOID_ALT")]["covered_by"] == "substitute"
+    assert by[("gdl90_out", "GPS_ELLIPSOID_ALT")]["covered_by"] == "writer"
     assert by[("gdl90_out", "LAT")]["writers"] == ["xplane"]
 
 

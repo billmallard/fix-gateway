@@ -56,7 +56,8 @@ flightplan:
   # coded vertical angle, LP and LPV from its FAS data block (CRC re-checked
   # on load). A source with no vertical protection level gets the lateral
   # level only, and LP and LPV need a horizontal one inside the block's HAL:
-  # no writer on dev has either yet, so FPLAPRLVL reads LNAV on an RNAV
+  # of the sources on dev only the simulators (xplane, fgfs, demo) report
+  # them (VNAV4), so with a real receiver FPLAPRLVL reads LNAV on an RNAV
   # approach until one does. vertical_levels caps what is offered; [] is
   # lateral only.
   vertical_levels: [LPV, LP, LNAV/VNAV, LNAV+V]

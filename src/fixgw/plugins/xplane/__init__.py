@@ -80,6 +80,13 @@ Config schema (``connections/xplane.yaml``):
         trim:
             enabled: false
 
+        # The fix quality reported with the position (VNAV4), on without
+        # this block: a 3-D fix, 15 m and 20 m protection levels, and the
+        # height above the ellipsoid. Set a field to start degraded; X-Plane's
+        # GPS failure degrades it in flight. See fixgw.plugins.xplane.fixq.
+        fix_quality:
+            vpl_ft: 200
+
 Not a setting: while ``GPSSRC`` is 0 the plugin sets X-Plane's
 ``override_gps`` and writes the flight plan engine's ``FPLCRS`` and ``FPLCDI``
 into X-Plane's GPS, so X-Plane's autopilot in NAV flies the glass's needle
@@ -115,6 +122,7 @@ from fixgw.plugins.xplane.audio import Audio, audio_enabled
 from fixgw.plugins.xplane.autopilot import Autopilot
 from fixgw.plugins.xplane.com import Com
 from fixgw.plugins.xplane.crossfill import Crossfill
+from fixgw.plugins.xplane.fixq import FixQuality
 from fixgw.plugins.xplane.nav import Nav
 from fixgw.plugins.xplane.steer import Steer
 from fixgw.plugins.xplane.trim import Trim
@@ -169,6 +177,11 @@ ADAPTERS = [
     # The sim's elevator, aileron and rudder trim positions to TRIMP, TRIMR
     # and TRIMY (TRIMSRC1). On unless its block says enabled: false.
     Entry("trim", udp(Trim),
+          wanted=lambda block: block.get("enabled", True) is not False),
+    # The fix type, ellipsoid height and protection levels a WAAS receiver
+    # would send with the position (VNAV4), so approaches get their vertical
+    # levels. On unless its block says enabled: false.
+    Entry("fix_quality", udp(FixQuality),
           wanted=lambda block: block.get("enabled", True) is not False),
 ]
 

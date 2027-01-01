@@ -569,3 +569,57 @@ def test_a_slot_another_source_holds_is_not_written(database, fake_server):
         assert p.slots == []
     finally:
         p.shutdown()
+
+
+# ---------------------------------------------------------------------------
+# The fix quality reported with the position (VNAV4)
+# ---------------------------------------------------------------------------
+
+KSSF_FINAL = {"/position/latitude-deg": 29.33667, "/position/longitude-deg": -98.40511,
+              "/position/altitude-ft": 984.25}
+
+
+def fly_one_sentence(database, fake_server, config=None):
+    from fixgw.sim import geoid
+    p = make_plugin(config)
+    fake_server.plugins["fgfs"] = p
+    p.start()
+    try:
+        port = p.thread.sock.getsockname()[1]
+        tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        tx.sendto(fg_sentence(KSSF_FINAL).encode(), ("127.0.0.1", port))
+        tx.close()
+        wait_until(lambda: p.thread.msg_recv)
+    finally:
+        p.shutdown()
+    n = geoid.separation_m(29.33667, -98.40511) / 0.3048
+    return {k: database.get_raw_item(k) for k in ("GPS1FIX_TYPE", "GPS1ELLIPSOID_ALT", "GPS1PROTECTION_HORIZ",
+                                                   "GPS1PROTECTION_VERT")}, n
+
+
+def test_a_sentence_with_the_position_reports_a_waas_fix(database, fake_server):
+    from fixgw.sim import fix_quality
+    items, n = fly_one_sentence(database, fake_server)
+    assert all(i.written for i in items.values())
+    assert items["GPS1FIX_TYPE"].value[0] == 3
+    # The height the sentence carried, as the XML's format prints it.
+    talt = value(database, "GPS1TALT")
+    assert talt == pytest.approx(984.25, abs=1.0)
+    assert items["GPS1ELLIPSOID_ALT"].value[0] == pytest.approx(talt + n, abs=0.01)
+    assert items["GPS1PROTECTION_HORIZ"].value[0] == pytest.approx(fix_quality.HPL_FT)
+    assert items["GPS1PROTECTION_VERT"].value[0] == pytest.approx(fix_quality.VPL_FT)
+
+
+def test_the_fix_quality_block_degrades_it_or_turns_it_off(database, fake_server):
+    items, _n = fly_one_sentence(database, fake_server, {"fix_quality": {"vpl_ft": 200}})
+    assert items["GPS1PROTECTION_VERT"].value[0] == pytest.approx(200.0)
+    database.get_raw_item("GPS1PROTECTION_VERT").written = False
+    items, _n = fly_one_sentence(database, fake_server, {"fix_quality": {"enabled": False}})
+    assert not items["GPS1PROTECTION_VERT"].written
+
+
+def test_a_bad_fix_quality_block_refuses_to_start(database, fake_server):
+    p = make_plugin({"fix_quality": {"vpl_ft": -1}})
+    fake_server.plugins["fgfs"] = p
+    with pytest.raises(plugin_base.PluginFail):
+        p.run()

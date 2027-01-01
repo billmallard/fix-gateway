@@ -6,8 +6,10 @@
 
 :func:`generate` flies the scenario and returns a :class:`Run`: one row per
 tick of the keys a GPS/AHRS/air-data box would publish (``LAT LONG ALT GS TRACK
-HEAD TAS IAS VS PITCH ROLL MAGVAR GPS_FIX_TYPE GPS_ACCURACY_HORIZ``, less what a
-GPS event withholds: see :data:`GPS_EVENTS`), the reference keys
+HEAD TAS IAS VS PITCH ROLL MAGVAR GPS_FIX_TYPE GPS_ACCURACY_HORIZ``, and the fix
+quality a WAAS receiver reports, ``GPS_ELLIPSOID_ALT GPS_PROTECTION_HORIZ
+GPS_PROTECTION_VERT`` (VNAV4, :mod:`fixgw.sim.fix_quality`), less what a GPS
+event withholds: see :data:`GPS_EVENTS`), the reference keys
 (``REFCRS REFXTK REFCDI REFDIS REFWPT REFPT``), and the pilot's inputs to the box
 under test: the route block once at the start, ``FPLCMD`` to activate the
 leg into the start fix, and ``FPLCMD RESUME`` when the pilot goes missed.
@@ -23,7 +25,7 @@ import datetime
 import json
 from dataclasses import dataclass, field
 
-from fixgw.sim import fplroute, refnav
+from fixgw.sim import fix_quality, fplroute, geoid, refnav
 from fixgw.sim.aircraft import Aircraft, Performance, State
 from fixgw.sim.cifp import Cifp
 from fixgw.sim.profile import load_profile
@@ -34,8 +36,9 @@ class GeneratorError(Exception):
 
 
 REF_KEYS = ("REFCRS", "REFXTK", "REFCDI", "REFDIS", "REFWPT", "REFPT")
-SENSOR_KEYS = ("MAGVAR", "GPS_FIX_TYPE", "GPS_ACCURACY_HORIZ", "ALT", "GS", "TAS", "IAS", "VS",
-               "TRACK", "HEAD", "PITCH", "ROLL", "LAT", "LONG")
+SENSOR_KEYS = ("MAGVAR", "GPS_FIX_TYPE", "GPS_ACCURACY_HORIZ", "GPS_ELLIPSOID_ALT", "GPS_PROTECTION_HORIZ",
+               "GPS_PROTECTION_VERT", "ALT", "GS", "TAS", "IAS", "VS", "TRACK", "HEAD", "PITCH", "ROLL", "LAT",
+               "LONG")
 ESTABLISHED_NM = 0.05
 
 # What each GPS event stops publishing, and the fix type written meanwhile
@@ -50,13 +53,20 @@ ESTABLISHED_NM = 0.05
 #                     GLOBAL_POSITION_INT, the autopilot's fused estimate
 #   gps_position_loss_s the other way round: LAT/LONG stop while the status
 #                     stream still says 3D
-_GPS_POSITION = ("LAT", "LONG", "TRACK", "GS", "GPS_ACCURACY_HORIZ")
+# The ellipsoid height and the protection levels come with the fix and its
+# status, so they stop with either.
+_GPS_QUALITY = ("GPS_ELLIPSOID_ALT", "GPS_PROTECTION_HORIZ", "GPS_PROTECTION_VERT")
+_GPS_POSITION = ("LAT", "LONG", "TRACK", "GS", "GPS_ACCURACY_HORIZ") + _GPS_QUALITY
 GPS_EVENTS = {
     "gps_loss_s": (_GPS_POSITION, 1),
     "gps_link_loss_s": (_GPS_POSITION + ("GPS_FIX_TYPE",), None),
-    "gps_status_loss_s": (("GPS_FIX_TYPE", "GPS_ACCURACY_HORIZ"), None),
+    "gps_status_loss_s": (("GPS_FIX_TYPE", "GPS_ACCURACY_HORIZ") + _GPS_QUALITY, None),
     "gps_position_loss_s": (("LAT", "LONG"), 3),
 }
+# gps_degraded_s: everything keeps coming, and the fix type and protection
+# levels the event names replace the perfect report (fix_quality) while it
+# is active. It withholds nothing.
+DEGRADED = "gps_degraded_s"
 
 
 def ias_kt(tas_kt, alt_ft):
@@ -194,7 +204,13 @@ def generate(profile, frequency_ms=200, cifp_path=None, fplseq=1, gps_accuracy_f
             out = ref.update(t, s.lat, s.lon, s.alt_ft, s.gs_kt, s.track_true)
 
         done_now = _run_events(events, ref, out, t, leg_start_t, ac, timeline)
-        withheld, fix_type = set(), 3
+        withheld, quality = set(), fix_quality.parse(None)
+        fix_type = quality["fix_type"]
+        for ev in events.values():
+            if ev["state"] == "active" and DEGRADED in ev["e"].do:
+                quality.update(fix_quality.parse({k: v for k, v in ev["e"].do.items()
+                                                  if k in fix_quality.FIELDS}))
+                fix_type = min(fix_type, quality["fix_type"])
         for ev in events.values():
             for kind in GPS_EVENTS.keys() & ev["e"].do.keys():
                 if ev["state"] == "active":
@@ -208,6 +224,11 @@ def generate(profile, frequency_ms=200, cifp_path=None, fplseq=1, gps_accuracy_f
             "MAGVAR": mv,
             "GPS_FIX_TYPE": fix_type,
             "GPS_ACCURACY_HORIZ": gps_accuracy_ft,
+            # The model's one altitude is MSL; a receiver reports the
+            # ellipsoid's as well, the geoid apart (fixgw.sim.geoid).
+            "GPS_ELLIPSOID_ALT": round(geoid.ellipsoid_ft(s.lat, s.lon, s.alt_ft), 2),
+            "GPS_PROTECTION_HORIZ": round(quality["hpl_ft"], 2),
+            "GPS_PROTECTION_VERT": round(quality["vpl_ft"], 2),
             "ALT": round(s.alt_ft, 2),
             "GS": round(s.gs_kt, 3),
             "TAS": round(perf.tas_kt, 3),
@@ -321,8 +342,8 @@ def _run_events(events, ref, out, t, leg_start_t, ac, timeline):
                 if ref._hold is None:
                     raise GeneratorError(f"event {eid}: hold_min with no hold being flown")
                 finished = t - ev["t0"] >= float(e.do["hold_min"]) * 60.0
-            elif GPS_EVENTS.keys() & e.do.keys():
-                kind = next(iter(GPS_EVENTS.keys() & e.do.keys()))
+            elif (GPS_EVENTS.keys() | {DEGRADED}) & e.do.keys():
+                kind = next(iter((GPS_EVENTS.keys() | {DEGRADED}) & e.do.keys()))
                 finished = t - ev["t0"] >= float(e.do[kind])
             if finished:
                 ev["state"] = "done"

@@ -20,7 +20,7 @@ import fixgw.plugin as plugin_base
 from fixgw import autopilot as contract
 from fixgw import autopilot_names
 from fixgw.plugins.xplane import MainThread
-from fixgw.plugins.xplane import apoff
+from fixgw.plugins.xplane import apoff, fixq
 from fixgw.plugins.xplane import autopilot as ap
 from fixgw.plugins.xplane import steer
 
@@ -1286,9 +1286,10 @@ def test_plugin_without_the_block_has_no_adapter(database):
     th.subscribe_datarefs(10)
     drefs = {struct.unpack("<4sxii400s", c.args[0])[3].rstrip(b"\x00").decode()
              for c in th.sock.sendto.call_args_list}
-    # The plain row, and X-Plane's servos and flight director, kept off while
-    # ours flies (XPAPOFF1): none of the adapter's other datarefs.
-    assert drefs == {"sim/cockpit/radios/nav1_hdef_dot"} | set(dict(apoff.DATAREFS).values())
+    # The plain row, X-Plane's servos and flight director, kept off while
+    # ours flies (XPAPOFF1), and its GPS failure (VNAV4): none of the
+    # adapter's other datarefs.
+    assert drefs == {"sim/cockpit/radios/nav1_hdef_dot", fixq.GPS_FAIL_DREF} | set(dict(apoff.DATAREFS).values())
 
 
 def test_plugin_points_the_nav_guard_at_its_steer_adapter(database):

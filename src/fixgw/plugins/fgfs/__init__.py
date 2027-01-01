@@ -54,6 +54,16 @@ The position, its height, ground speed and track go to position slot 1,
 in FlightGear's own Protocol directory say, still names ``LAT``: that field
 is written to slot 1, said once.
 
+With each sentence that carries a slot's position and height, the plugin
+also reports the fix quality a WAAS receiver would send (VNAV4), so the
+flight plan engine offers an approach's vertical levels: ``GPS<n>FIX_TYPE``,
+``GPS<n>ELLIPSOID_ALT`` (the height above MSL plus the EGM96 geoid,
+:mod:`fixgw.sim.geoid`), ``GPS<n>PROTECTION_HORIZ`` and
+``GPS<n>PROTECTION_VERT``. The ``fix_quality:`` block sets them
+(:mod:`fixgw.sim.fix_quality`: a 3-D fix, 15 m and 20 m by default), for a
+flight that starts degraded; ``fix_quality: {enabled: false}`` reports
+nothing, and approaches get LNAV only.
+
 One key, one writer: this plugin refuses to start when the ``xplane`` or
 ``demo`` plugin is also loaded, because all three write attitude, air data
 and position and fix-gateway has no arbitration between them.
@@ -72,6 +82,7 @@ from collections import OrderedDict
 import fixgw.plugin as plugin
 from fixgw import position
 from fixgw.fuel_tanks import UsableFuel
+from fixgw.sim import fix_quality, geoid
 
 # Plugins that write the same flight keys. Loading one of them alongside this
 # plugin gives each key two writers, and the last write silently wins.
@@ -244,6 +255,9 @@ class MainThread(threading.Thread):
         self._buffer = ""
         self._compass = set()
         self._known = set()
+        # VNAV4: the report, or None for none; the slots it is written for.
+        self.quality = None
+        self.quality_slots = []
 
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -317,6 +331,25 @@ class MainThread(threading.Thread):
                 self.parent.db_write(key, v)
             except Exception as e:
                 self.log.warning("fgfs: db_write %s=%r failed (%s)", key, v, e)
+        if self.quality is not None:
+            for n in self.quality_slots:
+                self.write_quality(n, values)
+
+    def write_quality(self, n, values):
+        """Slot ``n``'s fix quality, when this sentence carried its LAT, LONG
+        and TALT: a silent sim reports nothing, and these go old with it."""
+        try:
+            lat, lon, talt = (values["GPS%dLAT" % n], values["GPS%dLONG" % n], values["GPS%dTALT" % n])
+        except KeyError:
+            return
+        report = self.quality
+        try:
+            self.parent.db_write("GPS%dPROTECTION_HORIZ" % n, report["hpl_ft"])
+            self.parent.db_write("GPS%dPROTECTION_VERT" % n, report["vpl_ft"])
+            self.parent.db_write("GPS%dELLIPSOID_ALT" % n, geoid.ellipsoid_ft(lat, lon, talt))
+            self.parent.db_write("GPS%dFIX_TYPE" % n, report["fix_type"])
+        except Exception as e:
+            self.log.warning("fgfs: fix quality for slot %d not written (%s)", n, e)
 
     # ------------------------------------------------------------------
     # FIX -> FlightGear
@@ -427,10 +460,26 @@ class Plugin(plugin.PluginBase):
                 dropped |= slot
             else:
                 self.slots.append(n)
+        block = dict(self.config.get("fix_quality") or {})
+        quality_on = block.pop("enabled", True) is not False
+        try:
+            quality = fix_quality.parse(block) if quality_on else None
+        except ValueError as e:
+            self.log.critical("fgfs: %s", e)
+            raise plugin.PluginFail(str(e))
         self.thread = MainThread(self, output, input_)
         self.thread.resolve_keys()
         # The fields stay, so the sentence still splits; they are not written.
         self.thread._known -= dropped
+        quality_keys = ("GPS1PROTECTION_HORIZ", "GPS1PROTECTION_VERT", "GPS1FIX_TYPE", "GPS1ELLIPSOID_ALT")
+        missing = [k for k in quality_keys if self.thread._db_item(k) is None]
+        if quality is not None and missing:
+            self.log.warning("fgfs: the database has no %s: no fix quality is reported "
+                             "(merge the .dist beside it)", " ".join(missing))
+            quality = None
+        self.thread.quality = quality
+        self.thread.quality_slots = [n for n in self.slots
+                                     if {"GPS%dLAT" % n, "GPS%dLONG" % n, "GPS%dTALT" % n} <= self.thread._known]
         self.log.info(
             "fgfs: %s; listening udp %s:%d (%d fields); send %s",
             self.protocol_path, self.thread.recv_host, self.thread.recv_port,

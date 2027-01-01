@@ -25,7 +25,7 @@ from fixgw.plugins.xplane import (
     _normalise_slot,
     _parse_slot_list,
 )
-from fixgw.plugins.xplane import apoff
+from fixgw.plugins.xplane import apoff, fixq
 
 
 # ---------------------------------------------------------------------------
@@ -397,8 +397,9 @@ def test_subscribe_datarefs_sends_rref_requests(mock_parent, main_thread_nav):
     # The two nav datarefs, plus the sim elevation for TALT, which the config
     # maps LAT but not TALT (TALTSRC1, AER-6458), plus X-Plane's servos and
     # flight director, kept off while ours flies (XPAPOFF1): X-Plane is not
-    # the autopilot source in this config.
-    assert len(sent) == 5
+    # the autopilot source in this config; and X-Plane's GPS failure, for
+    # the fix quality (VNAV4).
+    assert len(sent) == 6
     for buf, addr in sent:
         assert buf[:4] == b"RREF"
         assert addr == ("10.0.0.99", 49002)   # sent to udp_out (X-Plane receiver)
@@ -411,7 +412,8 @@ def test_subscribe_datarefs_sends_rref_requests(mock_parent, main_thread_nav):
         dref = buf[13:].rstrip(b"\x00")
         assert (dref.startswith(b"sim/cockpit/radios/nav1_")
                 or dref == TALT_DATAREF[0].encode()
-                or dref.decode() in dict(apoff.DATAREFS).values())
+                or dref.decode() in dict(apoff.DATAREFS).values()
+                or dref.decode() == fixq.GPS_FAIL_DREF)
 
 
 def test_no_datarefs_config_subscribes_only_talt(main_thread):
