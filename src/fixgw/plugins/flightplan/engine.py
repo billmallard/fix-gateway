@@ -469,7 +469,7 @@ LEGPHASE_TURN_IN = "TURN_IN"
 # A PI (PTURN1) flies the charted 45/180 turn: fix -> OUTBOUND on the
 # reciprocal of the inbound course -> PT_OUT on the coded course, 45 deg off
 # it -> PT_REVERSE, the 180 back in the coded direction -> PT_IN, 45 deg to
-# the inbound course -> INBOUND (or the CF to the same fix that follows).
+# the inbound course -> INBOUND (or the CF that follows, _pt_next_fix_out_nm).
 LEGPHASE_PT_OUT = "PT_OUT"
 LEGPHASE_PT_REVERSE = "PT_REVERSE"
 LEGPHASE_PT_IN = "PT_IN"
@@ -1509,7 +1509,9 @@ class Engine:
             room = min(room, math.sqrt(limit * limit - y * y) - x if limit > abs(y) else -math.inf)
         # Never less than the corner lead: a coded distance too short for any
         # turn at this speed gets the smallest one.
-        start = max(lead, min(gs * PT_OUTBOUND_S / 3600.0, room))
+        # Long enough to join the next leg outside its fix, if there is room.
+        past_next = (self._pt_next_fix_out_nm(to_wp, outbound_true) or 0.0) + PT_MARGIN_NM + lead
+        start = max(lead, min(max(gs * PT_OUTBOUND_S / 3600.0, past_next - (ex - ey * ax / ay)), room))
 
         def at(x, y):
             return Point(*geo.destination_point_wgs84(
@@ -1548,11 +1550,27 @@ class Engine:
             return self._pt_points(to_wp, magvar_deg)["lead"]
         return 0.0
 
-    def _pt_joins_next(self, to_wp):
-        """True when the slot after a PI is the CF to the same fix: the turn
-        ends on that leg at the intercept, not at the fix."""
+    def _pt_next_fix_out_nm(self, to_wp, outbound_true):
+        """How far out from a PI's fix, along its outbound course, the next
+        slot's fix is, when that slot is a CF the turn joins at the intercept
+        instead of first flying back to its own fix: 0 for a CF to the same
+        fix, more for one to a fix on the outbound side (KCHS VORDME 33
+        turns from the VOR on the field, and the next leg is to BEVLY, 3.8 nm
+        out). None when there is no such leg: the next fix is past the PI's
+        own, so that one is flown over first."""
         nxt = self.route[self.act_leg] if 0 < self.act_leg < self.count else None
-        return nxt is not None and nxt.pt == "CF" and _same_fix(nxt, to_wp)
+        if nxt is None or nxt.pt != "CF":
+            return None
+        if _same_fix(nxt, to_wp):
+            return 0.0
+        off = geo.bearing_deg(to_wp.lat, to_wp.lon, nxt.lat, nxt.lon) - outbound_true
+        out = geo.distance_nm(to_wp.lat, to_wp.lon, nxt.lat, nxt.lon) * math.cos(math.radians(off))
+        return out if out > 0.0 else None
+
+    def _pt_joins_next(self, to_wp):
+        """True when the turn ends on the next slot's leg at the intercept."""
+        outbound_true = geo.wrap360(self._pt_inbound_mag(to_wp) - self._cycle_magvar_deg + 180.0)
+        return self._pt_next_fix_out_nm(to_wp, outbound_true) is not None
 
     def _leg_geometry(self, to_wp, fr, to, ac_lat, ac_lon, magvar_deg):
         if to_wp.pt == "DF" and self._leg_phase == LEGPHASE_DF_TURN:
@@ -2640,9 +2658,10 @@ class Engine:
         endpoint is reached (PA13).
 
         A PI (PTURN1): None -> OUTBOUND on first reaching the fix, then
-        PT_OUT -> PT_REVERSE -> PT_IN. At the intercept it exits to the CF to
-        the same fix when that is the next slot; otherwise it flies INBOUND
-        and exits at the fix.
+        PT_OUT -> PT_REVERSE -> PT_IN. At the intercept it exits to the next
+        slot when that is a CF to the same fix or to one still ahead
+        (_pt_next_fix_out_nm); otherwise it flies INBOUND and exits at the
+        fix.
 
         A hold (fix-gateway#45): on first reaching the fix, the entry
         (_start_pattern) -- direct goes straight into TURN_OUT, parallel and

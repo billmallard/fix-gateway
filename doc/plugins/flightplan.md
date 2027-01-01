@@ -177,10 +177,12 @@ listed in full, with types/ranges/writers, in `doc/flightplan_keys.md`
   to the inbound course. `FPLfCRS` is the coded *outbound* course of the 45°
   leg, as ARINC 424 codes it, not the inbound course. The inbound course is
   the `CF`'s to the same fix after it (or the first `CF` up to the MAP), else
-  it follows from the 45° offset. When that `CF` is the next slot, the turn
-  ends on it at the intercept; otherwise the `PI` flies back to its fix.
+  it follows from the 45° offset. When the next slot is a `CF` to the same
+  fix, or to one on the outbound side of it, the turn ends on that leg at the
+  intercept; otherwise the `PI` flies back to its fix.
   `FPLfDST` is the charted "remain within" distance, not a leg length:
   outbound is two minutes at the ground speed when the turn starts,
+  longer if needed to join the next leg outside its fix, and
   shortened so the whole turn stays 0.5 nm inside it. When the slot before it
   ends at the same fix (`TF X` then `HM X`, the usual missed-approach
   coding), the fix is already reached as the hold goes active, so the

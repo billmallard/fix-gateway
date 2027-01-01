@@ -185,6 +185,32 @@ def test_with_another_fix_next_it_comes_back_to_its_own_fix_on_the_final_course(
     assert min(r["dist"] for r in inbound) < 0.1
 
 
+@pytest.mark.parametrize("out_nm,tas", [(3.8, 120.0), (6.5, 120.0), (6.5, 90.0), (4.0, 200.0)])
+def test_a_next_leg_to_a_fix_on_the_outbound_side_is_joined_outside_it(out_nm, tas):
+    # KCHS VORDME 33: the PI is at the VOR on the field and the next leg is to
+    # BEVLY, 3.8 nm out. Flying back to the PI's fix first would pass the FAF
+    # and the runway. In cycle 2613, 110 of the 985 PI legs are like this.
+    y = geo.destination_point(*TAWBA, 61.0 - 7.8, out_nm)
+    route = _khky()
+    route[3:4] = [W("Y", *y, pt="CF", crs=241.0, flags=engine.FLAG_FAF)]
+    log = _fly(KHKY, tas=tas, route=route)
+    assert not _part(log, engine.LEGPHASE_INBOUND)
+    joined = next(r for r in log if r["act"] == 4)
+    assert joined["along"] > out_nm
+    assert abs(log[-1]["along"] - out_nm) < 0.3 and abs(log[-1]["right"]) < 0.15
+    assert max(r["dist"] for r in log) < 10.0
+
+
+def test_a_next_leg_past_the_turns_own_fix_waits_for_that_fix():
+    route = _khky()
+    del route[3]                     # PI TAWBA, then CF RW24
+    route[3].flags = 0               # the MAP never sequences; this flight has to end
+    route.append(W("END", *geo.destination_point(*RW24, 233.0, 10.0)))
+    log = _fly(KHKY, route=route)
+    inbound = _part(log, engine.LEGPHASE_INBOUND)
+    assert inbound and min(r["dist"] for r in inbound) < 0.1
+
+
 @pytest.mark.parametrize("turn,coded,inbound", [("L", 106.4, 241.4), ("R", 172.1, 37.1)])
 def test_with_no_final_course_the_coded_offset_gives_the_inbound_course(turn, coded, inbound):
     e = engine.Engine()
