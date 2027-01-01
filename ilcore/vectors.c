@@ -81,6 +81,25 @@ int main(void)
     expect(fabsf(out.pitch_flown - 15.0f) < 1e-3f, "the pitch command stops at +15");
     expect((out.flags & ILC_F_PITCH_CLIP) != 0u, "the clip is flagged");
 
+    /* 9.11 item 2 (ILBOUND1): a 1 deg step, the law's lead at a rate
+     * change, is flown at once; a 12 deg step leads the 0.2 g slew by
+     * pitch_step and no more. */
+    ilc_reset(&s);
+    in = level();
+    ilc_step(&s, &in, &p, &out);
+    in.pitch_cmd = 3.0f;
+    ilc_step(&s, &in, &p, &out);
+    expect(fabsf(out.pitch_flown - 3.0f) < 1e-5f, "a 1 deg step is flown at once");
+    ilc_reset(&s);
+    in = level();
+    ilc_step(&s, &in, &p, &out);
+    in.pitch_cmd = 14.0f;
+    for (i = 0; i < 50; i++)        /* 1 s */
+        ilc_step(&s, &in, &p, &out);
+    /* 0.2 g at 157 KTAS is 0.2 * 32.174 / (157 * 1.6878) rad/s, 1.39 deg/s */
+    expect(fabsf(out.pitch_flown - (2.0f + 1.39f + p.pitch_step)) < 0.05f,
+           "a 12 deg step leads the slew by pitch_step");
+
     /* Old attitude: the core lets go, and says why. */
     ilc_reset(&s);
     in = level();
