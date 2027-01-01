@@ -162,6 +162,30 @@ listed in full, with types/ranges/writers, in `doc/flightplan_keys.md`
   that course and the needle shows how far off it the aircraft is
   (fix-gateway #174). `WPFROM` reads empty in both cases: the vector leg
   ended at no fix.
+- **Heading legs (MISSHDG1, fix-gateway#899)**: in a missed-approach
+  segment, a `VI`, or a `VA` with an altitude the engine can read, followed
+  by a `CF` and coded `L`, `R`, none or `E`, is flown, not `VECTORS`. The
+  design, its hazards and its tests are `doc/flight_guidance.md` section
+  4.5.1. `FPLPHASE` reads `HEADING`, `FPLSTATE` `LEG`, and `FPLCRS` the
+  coded heading, magnetic, good; `FPLXTK`/`FPLCDI`/`FPLTF`, the distances
+  and the waypoint and FROM positions are flagged `fail`. `FPLTURN` is the
+  coded direction while the turn to the heading is owed (the heading more
+  than 150 deg the coded way round from the track, and not within 30 deg
+  past it); once it is not, it is never owed again on that leg (the
+  `HDG_HOLD` leg phase, persisted). A `VA` ends at its altitude, as a `CA`
+  does. A `VI` ends where the ground track (`TRACK`, read now for this)
+  meets the `CF`'s course: a fly-by turn at that point, with the fly-by
+  turn lead, at any intercept up to 160 deg; at once on crossing the course,
+  or within 0.3 nm of it on an intercept of 45 deg or less. From turn start
+  the leg is the line along the track to that point, and the needle is
+  measured from the turn's arc. Where the heading will not meet the course
+  before its fix (meeting it past the fix, diverging, too wide, or against
+  the `CF`'s coded turn), judged on a track steady for 3 s within 30 deg of
+  the heading (reaching the course past its fix at once), the leg becomes `VECTORS` for good (the `HDG_NO_INTC` leg
+  phase), with `FPLMSG` `"HDG 340 NO INTERCEPT BZM: PAST FIX"`; nothing is
+  sequenced on a guess, and `ACT` or `RESUME` takes it on as off any vector
+  leg. The leg sequences with `FPLMSG` `"SEQ HDG 340 -> BZM"`. Every other
+  vector leg is unchanged.
 - **Arcs (PA13)**: `RF`/`AF` fly a real constant-radius circle around
   `FPLfCTRLAT`/`FPLfCTRLON` at radius `FPLfDST`, direction `FPLfTURN` — not
   a straight-line approximation. `FPLXTK` is distance-from-center minus

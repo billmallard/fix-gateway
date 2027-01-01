@@ -2193,7 +2193,7 @@ FPLINTMON: {units: '', writers: [flightplan]}
 FPLLDSEQ: {units: '', writers: [flightplan], readers: {fpl_exchange: 'optional: the loaded plan, offered to the EFB', xplane: 'optional: a new value sends the loaded plan to X-Plane (crossfill.py)'}}
 FPLMSG: {units: '', writers: [flightplan]}
 FPLNAME: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan], readers: {flightplan: optional, fpl_exchange: 'optional: the loaded plan, offered to the EFB'}, handoff: 'staging: FPLSEQ, written last'}
-FPLPHASE: {units: '', writers: [flightplan], readers: {fuel: 'requires: FUELDEST, failed in VECTORS, where the engine zeroes FPLDESTDIS', guidance: 'optional: names VECTORS in NAV''s SUSP message'}, on_invalid: {fuel: 'uses_value: the engine writes it unflagged; never written, FPLDESTDIS is never written either and FUELDEST fails', guidance: 'ignores: the message says SUSP'}}
+FPLPHASE: {units: '', writers: [flightplan], readers: {fuel: 'requires: FUELDEST, failed in VECTORS, where the engine zeroes FPLDESTDIS', guidance: 'requires: HEADING, a coded heading leg NAV flies as HDG at GPSCRS (MISSHDG1); VECTORS names NAV''s SUSP message'}, on_invalid: {fuel: 'uses_value: the engine writes it unflagged; never written, FPLDESTDIS is never written either and FUELDEST fails', guidance: 'ignores: no heading leg is flown, and XTRACK is failed on one, so NAV is lost there; the SUSP message says SUSP'}}
 FPLREMDIS: {units: nM, writers: [flightplan]}
 FPLREMETE: {units: s, writers: [flightplan]}
 FPLRTE: {units: '', writers: [fpl_exchange], handoff: 'staging: FPLRTESEQ, written last'}
@@ -3106,7 +3106,7 @@ FPLSEQ: {units: '', pyefis: [pyefis/flightplan], sim: [demo], relay: [flightplan
 FPLSTATE: {units: '', writers: [flightplan], readers: {fuel: 'requires: FUELDEST, failed with no active plan (0 NONE)', guidance: 'requires: NAV only on an active LEG or DIRECT, or the MAP''s suspend (FPLSUSPMAP 1); any other SUSP, OBS and NONE refuse or drop it (4.5)'}, on_invalid: {fuel: 'uses_value: the engine writes it unflagged; never written, FPLDESTDIS is never written either and FUELDEST fails', guidance: 'withholds: NAV refused, or dropped to ROL wings level, "no GPS guidance"'}}
 FPLSUSPMAP: {units: '', writers: [flightplan], readers: {guidance: 'optional: 1 lets NAV fly the MAP''s suspend and its FROM (GOMISS3, 4.5)'}, on_invalid: {guidance: 'withholds: old, bad or never written, the MAP''s suspend refuses or drops NAV as any SUSP does'}}
 FPLTF: {units: '', writers: [flightplan], readers: {compute: 'optional: select GPSTF'}, on_invalid: {compute: 'flags_output: the chosen source''s flags pass to GPSTF'}}
-FPLTURN: {units: '', writers: [flightplan]}
+FPLTURN: {units: '', writers: [flightplan], readers: {guidance: 'optional: on a heading leg, the coded turn NAV flies while it is owed (MISSHDG1)'}, on_invalid: {guidance: 'ignores: the heading is flown the short way'}}
 FPLVDEV: {units: ft, writers: [flightplan]}
 FPLVDEVFS: {units: ft, writers: [flightplan]}
 FPLVDEVV: {units: '', writers: [flightplan]}
