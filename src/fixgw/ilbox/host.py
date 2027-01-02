@@ -106,6 +106,14 @@ DT_MAX = 0.1            # a longer step of the simulator's clock is taken as thi
 HANDS = 0.05            # a yoke this far off centre: the pilot is on the controls
 
 
+def _held(held, yoke):
+    """What of the yoke held at the engage the hand still holds: it follows
+    the yoke back toward centre, never past it and never out again."""
+    if held == 0.0 or yoke * held <= 0.0:
+        return 0.0
+    return yoke if abs(yoke) < abs(held) else held
+
+
 class XplaneServos:
     """The box's own UDP socket to X-Plane: RREF in, DREF and CMND out.
     ``sim_dt()`` is how far X-Plane's clock moved since it was last asked:
@@ -247,6 +255,7 @@ class IlBox(InnerLoop):
         self.dropped = ""
         self.quiet = False          # a second inner loop was heard: write nothing
         self.pitch_bias = 0.0       # a planted error on ILAPITCH (the miscompare test)
+        self.held = None            # the yoke held at the engage, still inside the core's surface
         self.cycle = 0
         self.said_last = None       # (ILENG, ILMSG) as last published
         self._open()
@@ -274,6 +283,7 @@ class IlBox(InnerLoop):
             self.hold = (_clamp(x["pitch"], PITCH_MAX), _clamp(x["roll"], BANK_MAX))
             self.asked = None
             self.core.reset()
+            self.held = None
             self._bounds_start(self.own(x), now, Levels(ATTITUDE, ATTITUDE))
             return
         if request.verb not in self.CAPS:
@@ -367,6 +377,16 @@ class IlBox(InnerLoop):
         # loss above, on the wall clock.
         age = max(0.0, getattr(self.link, "sim_jump", 0.0))
         hands = abs(x.get("yoke_p", 0.0)) > HANDS or abs(x.get("yoke_r", 0.0)) > HANDS
+        # The surfaces as flown, the core's engage seed: X-Plane adds the
+        # servo entry to the pilot's yoke, and its servo ratios read 0 while
+        # a hand holds the trim. Seeded from the servo alone, the trim
+        # integrators started short of the yoke's trim, and after the hand let
+        # go the bank ran 0.87 deg off its command for a minute (ILOOP4 l4;
+        # AERO on AER-9678). On an aircraft it is the servo's position sense.
+        yoke = (x.get("yoke_p", 0.0), x.get("yoke_r", 0.0))
+        surface_p = x.get("servo_p", 0.0) + yoke[0]
+        surface_r = x.get("servo_r", 0.0) + yoke[1]
+        self.held = yoke if self.held is None else tuple(_held(h, y) for h, y in zip(self.held, yoke))
         out = self.core.step(
             dt=dt, engage=1, pitch_cmd=pitch, bank_cmd=bank,
             theta=x.get("pitch", math.nan), phi=x.get("roll", math.nan), att_age=age,
@@ -374,7 +394,7 @@ class IlBox(InnerLoop):
             ias_kt=x.get("ias", 0.0), tas_kt=x.get("tas_ms", 0.0) * KT_PER_MPS, airspeed_age=age,
             alt_ft=x.get("alt", math.nan), vs_fpm=x.get("vs", math.nan), air_age=age,
             aoa=0.0, aoa_age=-1.0, aoa_agrees=0,
-            de_now=x.get("servo_p", 0.0), da_now=x.get("servo_r", 0.0), override=int(hands))
+            de_now=surface_p, da_now=surface_r, override=int(hands))
         if not out.engaged:
             i = self.core.inputs
             self.log.warning("%s: inner loop: the core let go: sensor age %.3f s, dt %.3f, pitch %.2f "
@@ -384,8 +404,12 @@ class IlBox(InnerLoop):
             return self._release(self.core.reason_text(out.reason) or "Core off", now)
         self.out = out
         self.link.dref(OVERRIDE, 1)
-        self.link.dref(SERVO_P, out.de)
-        self.link.dref(SERVO_R, out.da)
+        # The core flies the whole surface, the yoke held at the engage
+        # included; X-Plane adds the yoke to the servo, so what the hand
+        # still holds of it is taken off the servo until the hand lets go.
+        # A push beyond it still adds: the pilot overpowers the box.
+        self.link.dref(SERVO_P, out.de - self.held[0])
+        self.link.dref(SERVO_R, out.da - self.held[1])
         if x.get("override", 0.0) > 0.5:
             self.engaged = True
         elif now - self.since > ENGAGE_S:
