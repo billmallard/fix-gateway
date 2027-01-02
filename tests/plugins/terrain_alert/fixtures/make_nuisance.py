@@ -193,7 +193,8 @@ def main():
         kinds.append(kind)
         counts.append((b["cautions"], b["warnings"], b["ended"]["ring"], b["ended"]["other"], b["ticks"]))
         tracks.append(tr)
-        rwys.append((rw.lats[sel], rw.lons[sel], rw.elev_ft[sel], [rw.labels[i] for i in sel]))
+        rwys.append((rw.lats[sel], rw.lons[sel], rw.elev_ft[sel], rw.far_elev_ft[sel],
+                     [rw.labels[i] for i in sel]))
         blocks |= blocks_reached(tr)
         print("%-70s %5d ticks, %3d runway ends" % (name, len(tr), len(sel)), flush=True)
     keys = sorted(blocks)
@@ -210,9 +211,9 @@ def main():
                # Rows and columns differenced: smooth terrain compresses to a
                # tenth of its raw size.
                block_data=np.diff(data, axis=2, prepend=0).astype(np.int16))
-    for i, (tr, (la, lo, el, lab)) in enumerate(zip(tracks, rwys)):
+    for i, (tr, (la, lo, el, far, lab)) in enumerate(zip(tracks, rwys)):
         out["track%d" % i] = pack_track(tr)
-        out["rwy%d" % i] = np.stack([la, lo, el]) if len(la) else np.zeros((3, 0))
+        out["rwy%d" % i] = np.stack([la, lo, el, far]) if len(la) else np.zeros((4, 0))
         out["rwylab%d" % i] = np.array(lab if lab else [""])
     np.savez_compressed(args.out, **out)
     print("%d cases, %d blocks, %.1f MB" % (len(names), len(keys), os.path.getsize(args.out) / 1e6))

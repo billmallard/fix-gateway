@@ -92,6 +92,7 @@ class Params:
     rtc: dict = field(default_factory=lambda: dict(RTC_CLASS_C))
     traffic_area_nm: float = 5.0      # Class C traffic area radius (App. 3 para. 1.1)
     terminal_height_ft: float = 1000.0
+    terminal_hyst_ft: float = 100.0   # once inside, out again only this far above it (C1)
     inhibit_nm: float = 1.0           # off inside this of the nearest threshold ...
     inhibit_phases: tuple = ("landing", "takeoff")   # ... in these phases ...
     inhibit_floor_ft: float = 50.0    # ... never with the aircraft this far below it (R2)
@@ -209,7 +210,13 @@ class Engine:
             self.rwy_hist.clear()
             self.hr = math.inf
             return "cruise", None, math.inf
-        hr = h - float(self.runways.elev_ft[i])
+        # Against the runway's higher end, so the nearest end changing on
+        # the same runway does not move it (Safety and Compliance C1).
+        elev = float(self.runways.elev_ft[i])
+        far = getattr(self.runways, "far_elev_ft", None)
+        if far is not None and len(far) > i and math.isfinite(float(far[i])):
+            elev = max(elev, float(far[i]))
+        hr = h - elev
         if gs < p.ground_kt and abs(hr) < p.ground_ft:
             self.airborne = False
         elif gs > p.airborne_kt and hr > p.airborne_ft:
@@ -221,7 +228,13 @@ class Engine:
         trend = 0.0 if i0 != i or t - t0 < 1.0 else (d - d0) / (t - t0)
         self.approaching = trend < 0
         self.hr = hr
-        if d <= p.traffic_area_nm and hr < p.terminal_height_ft:
+        # Into the traffic area's phase below the terminal height, as the
+        # TSO defines it, and out again only terminal_hyst_ft above it: a
+        # circuit flown at 1,000 ft above the field must not flip between
+        # cruise and landing each tick (C1: the ring then cut a warning on
+        # and off at 4 Hz).
+        ceiling = p.terminal_height_ft + (0.0 if self.phase == "cruise" else p.terminal_hyst_ft)
+        if d <= p.traffic_area_nm and hr < ceiling:
             if trend < 0:
                 self.phase = "landing"
             elif trend > 0 and vs > 0:
@@ -330,7 +343,7 @@ class Engine:
         out = np.full(east.shape, rtc)
         if ri is None or phase == "takeoff":
             return out
-        if not (self.approaching and self.hr < p.terminal_height_ft):
+        if not (self.approaching and self.hr < p.terminal_height_ft + p.terminal_hyst_ft):
             return out
         rw = self.runways
         de = (float(rw.lons[ri]) - lon) * 60.0 * coslat - east

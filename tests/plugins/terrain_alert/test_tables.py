@@ -232,6 +232,34 @@ def test_r4_pinned_over_a_field_at_500_ft_toward_a_ridge_beyond(gs, warn_s):
     assert T.ridge_beyond_field(ring_off, gs=gs, escape_on="warning")["ridge_clearance_ft"] > 100.0
 
 
+@pytest.mark.parametrize("seed", [None, 1, 2, 3])
+def test_c1_a_pass_at_pattern_height_never_flips_phase_or_strobes(seed):
+    # C1 (Safety and Compliance, fix-gateway#926): level at exactly 1,000
+    # ft above the field, the terminal height, along the runway toward a
+    # wall past the far end, the height read with the real noise.  Once the
+    # height dips under 1,000 ft the phase is landing or takeoff until it
+    # is above 1,100 ft, so it changes only at the first dip and at the
+    # threshold passes: one warning, raised once, with no chatter.  Before
+    # the fix the phase flipped each tick and the ring cut the warning on
+    # and off at 4 Hz.
+    noise = None if seed is None else T.Noise(seed=seed, **REAL)
+    r = T.pattern_height_pass(T.Params(), noise)
+    assert r["phase_changes"] <= 4
+    assert r["warned"] and r["warning_onsets"] == 1 and r["chatter"] == 0
+
+
+def test_c1_without_the_band_the_pass_strobes():
+    # The band is what fixes it: with none, the same noisy pass flips
+    # phase hundreds of times and strobes the warning.
+    r = T.pattern_height_pass(T.with_params(terminal_hyst_ft=0.0), T.Noise(seed=1, **REAL))
+    assert r["phase_changes"] > 100 and r["chatter"] > 10
+
+
+def test_c1_a_descent_below_900_ft_enters_the_landing_phase():
+    r = T.pattern_height_pass(T.Params(), alt=850.0)
+    assert "landing" in r["phases"]
+
+
 # --- the bounds the record found are load-bearing ----------------------------------
 def test_a_warning_look_ahead_under_its_bound_fails_table_g():
     # Table G with its -200 ft error needs at least 35.6 s (record section 2).

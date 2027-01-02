@@ -75,7 +75,7 @@ def load():
         track = np.cumsum(d["track%d" % i], axis=0) / SCALE
         rw = d["rwy%d" % i]
         labels = list(d["rwylab%d" % i])
-        ends = list(zip(rw[0], rw[1], rw[2]))
+        ends = list(zip(rw[0], rw[1], rw[2], rw[3]))
         runways = Runways(ends)
         runways.labels = labels[:len(ends)]
         cases.append(Case(str(name), str(kind), tuple(int(x) for x in d["counts"][i]), track, runways))
@@ -85,14 +85,16 @@ def load():
 def replay(case, terrain, params=None, noise=None):
     """Fly one case at 4 Hz; the spike's counting (nuisance.py ``replay``):
     an event is an alert with no 5 s gap, its level the highest it reached.
-    ``ended`` counts how alerts end, by the level they end from: entering
-    the near-runway ring, or the geometry clearing (Safety and Compliance
-    R4).  ``noise``: a tables.Noise, the engine then reading the plugin's
+    ``ended`` counts how events end, by their highest level: entering the
+    near-runway ring, or the geometry clearing (Safety and Compliance R4,
+    C2).  ``chatter`` counts a level regained within 5 s of falling from
+    it, whatever made it fall, the ring included (C1).  ``noise``: a tables.Noise, the engine then reading the plugin's
     vertical speed (TALT's slope) and a noisy track."""
     eng = Engine(terrain, case.runways, params or Params())
     events, cur = [], None
     out = dict(ticks=0, unknown=0, caution_s=0.0, warning_s=0.0, chatter=0,
-               ended={"caution": {"ring": 0, "geometry": 0}, "warning": {"ring": 0, "geometry": 0}})
+               ended={"caution": {"ring": 0, "geometry": 0}, "warning": {"ring": 0, "geometry": 0}},
+               ring_drops=0)
     prev = 0
     drops = []                       # ticks where the level fell
     for k, (t, lat, lon, trk, gs, vs, h) in enumerate(case.track):
@@ -109,11 +111,10 @@ def replay(case, terrain, params=None, noise=None):
         elif r.level == 2:
             out["warning_s"] += 0.25
         if r.level < prev:
-            if r.why != NEAR_RUNWAY:
-                drops.append((t, prev))       # the ring ending an alert is not chatter
-            if r.level == 0:
-                which = "warning" if prev == 2 else "caution"
-                out["ended"][which]["ring" if r.why == NEAR_RUNWAY else "geometry"] += 1
+            drops.append((t, prev))
+            if r.level == 0 and cur is not None:
+                cur["ended_by"] = "ring" if r.why == NEAR_RUNWAY else "geometry"
+                out["ring_drops"] += r.why == NEAR_RUNWAY
         elif r.level > prev:
             # A level regained within 5 s of falling from it is chatter.
             out["chatter"] += sum(1 for td, lv in drops if t - td <= 5.0 and r.level >= lv)
@@ -124,8 +125,11 @@ def replay(case, terrain, params=None, noise=None):
                 cur["end"] = t
                 cur["max"] = max(cur["max"], r.level)
             else:
-                cur = dict(start=t, end=t, max=r.level, phase=r.phase)
+                cur = dict(start=t, end=t, max=r.level, phase=r.phase, ended_by=None)
                 events.append(cur)
+    for e in events:
+        if e["ended_by"]:
+            out["ended"]["warning" if e["max"] == 2 else "caution"][e["ended_by"]] += 1
     out["events"] = events
     out["cautions"] = sum(1 for e in events if e["max"] == 1)
     out["warnings"] = sum(1 for e in events if e["max"] == 2)

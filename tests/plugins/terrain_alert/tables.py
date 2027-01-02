@@ -74,7 +74,7 @@ class Runways(RunwayEndReader):
         self.lons = np.array([e[1] for e in ends], dtype=float)
         self.elev_ft = np.array([e[2] for e in ends], dtype=float)
         self.align_deg = np.zeros(len(ends))
-        self.far_elev_ft = np.full(len(ends), np.nan)
+        self.far_elev_ft = np.array([e[3] if len(e) > 3 else np.nan for e in ends], dtype=float)
         self.labels = ["SYN %d" % k for k in range(len(ends))]
         self.ready, self.why = True, None
 
@@ -473,3 +473,33 @@ def ridge_beyond_field(params, gs=100.0, alt=500.0, ridge_ft=1000.0, escape_on=N
                 caution_nm_past_far_end=None if c is None else round(c["n"] - far, 2),
                 ridge_clearance_ft=None if log["min_clear_cell"] == math.inf else round(log["min_clear_cell"], 1),
                 log=log)
+
+
+def pattern_height_pass(params, noise=None, alt=1000.0, gs=90.0):
+    """Safety and Compliance C1's unit case (fix-gateway#926): level at
+    ``alt`` above a sea-level field (the TSO's 1,000 ft terminal height,
+    pattern height), along its runway toward a 2,000 ft wall 2 nm past the
+    far end, the height read with the noise's height noise too.  Returns the phases seen, how many times the phase changed,
+    the warning events and the chatter."""
+    near, far = 20.0, 20.0 + 5000.0 / 6076.115
+    rwy = Runways([(LAT0 + near / 60.0, LON0, 0.0), (LAT0 + far / 60.0, LON0, 0.0)])
+    terr = Synth(0.0, [(far + 2.0, far + 4.0, 2.0, 2000.0)])
+    eng = Engine(terr, rwy, params)
+    eng.airborne = True
+    v_nm = gs / 3600.0
+    n, t, phases, levels = near - 4.0, 0.0, [], []
+    while n < far + 2.0:
+        vs, trk = 0.0, 0.0
+        if noise is not None:
+            vs, trk = noise.read(t, alt, 0.0, gs)
+        if vs is not None:
+            r = eng.update(t, LAT0 + n / 60.0, LON0, trk, gs, vs,
+                           alt + (noise.rng.normal(0.0, noise.talt_ft) if noise else 0.0))
+            phases.append(r.phase)
+            levels.append(r.level)
+        n += v_nm * DT
+        t += DT
+    flips = sum(1 for a, b in zip(phases, phases[1:]) if a != b)
+    events = sum(1 for a, b in zip([0] + levels, levels) if b == WARNING and a < WARNING)
+    return dict(phases=sorted(set(phases)), phase_changes=flips, warning_onsets=events,
+                chatter=chatter(levels), warned=WARNING in levels)
