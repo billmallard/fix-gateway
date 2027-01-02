@@ -283,6 +283,25 @@ def test_poor_accuracy_above_the_limit_and_bad(database, tmp_path):
     assert status(database) == ta.POOR_ACCURACY and alert(database) == 0
 
 
+def test_poor_vertical_accuracy_at_its_200_ft_clamp(database, tmp_path):
+    # C3: the height error binds.  GPS_ACCURACY_VERTICAL clamps at 200 ft,
+    # so 200 reads "200 or worse" and trips POOR ACCURACY; 199 does not.
+    p = setup_wall(tmp_path, database)
+    climb(database, p, 3000.0)
+    database.write("GPS_ACCURACY_VERTICAL", 199.0)
+    climb(database, p, 3000.0)
+    assert status(database) == 0 and alert(database) == 2
+    assert p.get_status()["Accuracy"] == "reported"
+    database.write("GPS_ACCURACY_VERTICAL", 250.0)          # clamped to 200
+    p.tick()
+    assert database.read("GPS_ACCURACY_VERTICAL")[0] == 200.0
+    assert status(database) == ta.POOR_ACCURACY and alert(database) == 0
+    database.write("GPS_ACCURACY_VERTICAL", 20.0)
+    database.get_raw_item("GPS_ACCURACY_VERTICAL").bad = True
+    p.tick()
+    assert status(database) == ta.POOR_ACCURACY
+
+
 def test_vs_stale_changes_nothing(database, tmp_path):
     # Row 4: VS stale is Mode 1's (not built); FLTA runs on TALT's rate.
     p = setup_wall(tmp_path, database)
@@ -459,11 +478,13 @@ def test_the_stock_config_ships_it_off_with_the_records_numbers(database):
     # The shipped numbers are the engine's defaults, the ones every table
     # test here runs.
     defaults = eng.Params()
-    numbers = {k: v for k, v in conn.items() if k not in ("load", "module", "accuracy_limit_ft")}
+    numbers = {k: v for k, v in conn.items()
+               if k not in ("load", "module", "accuracy_limit_ft", "vertical_limit_ft")}
     assert numbers
     for k, v in numbers.items():
         assert getattr(defaults, k) == pytest.approx(float(v)), k
     assert conn["accuracy_limit_ft"] == ta.ACCURACY_LIMIT_FT
+    assert conn["vertical_limit_ft"] == ta.VERTICAL_LIMIT_FT
     assert ta.params_from(conn) == defaults
 
 

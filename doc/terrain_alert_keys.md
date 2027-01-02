@@ -60,7 +60,7 @@ brief section 2.6) stay clear until their rows.
 
 | Key | Type | Units | Range | Initial | tol (ms) | Writer | Meaning |
 |---|---|---|---|---|---|---|---|
-| `TERRSTAT` | int | - | 0 to 2047 | 0 | 3000 | terrain_alert plugin (TERR4) | Status bitfield: `0x01` NO POSITION (`LAT`, `LONG`, `TRACK` or `GS` not fresh), `0x02` NO HEIGHT (`TALT` not fresh), `0x04` POOR ACCURACY (`GPS_ACCURACY_HORIZ` above the limit), `0x08` NO VS (Mode 1 only), `0x10` NO TERRAIN (unknown terrain in the search area), `0x20` NO AIRPORTS, `0x40` NO OBSTACLES, `0x80` INHIBITED (`TERRINH` set), `0x100` ON GROUND (not yet airborne this run), `0x200` TEST, `0x400` NEAR RUNWAY (FLTA off within the near-runway distance of a usable threshold in the takeoff or landing phase, D6). Rewritten every tick. Brief section 2.3 says which bit makes which function unavailable. |
+| `TERRSTAT` | int | - | 0 to 2047 | 0 | 3000 | terrain_alert plugin (TERR4) | Status bitfield: `0x01` NO POSITION (`LAT`, `LONG`, `TRACK` or `GS` not fresh), `0x02` NO HEIGHT (`TALT` not fresh), `0x04` POOR ACCURACY (`GPS_ACCURACY_HORIZ` above its limit, or `GPS_ACCURACY_VERTICAL` at its limit), `0x08` NO VS (Mode 1 only), `0x10` NO TERRAIN (unknown terrain in the search area), `0x20` NO AIRPORTS, `0x40` NO OBSTACLES, `0x80` INHIBITED (`TERRINH` set), `0x100` ON GROUND (not yet airborne this run), `0x200` TEST, `0x400` NEAR RUNWAY (FLTA off within the near-runway distance of a usable threshold in the takeoff or landing phase, D6). Rewritten every tick. Brief section 2.3 says which bit makes which function unavailable. |
 | `TERRFLTA` | int | - | 0 to 2 | 0 | 3000 | terrain_alert plugin (TERR4) | Forward-looking terrain alert (and obstacle, by D9): 0 none, 1 caution, 2 warning. |
 | `TERRSINK` | int | - | 0 to 2 | 0 | 3000 | terrain_alert plugin (after D5) | Excessive descent rate (Mode 1): 0 none, 1 "Sink Rate", 2 "Pull-Up". Written only once D5 gives Mode 1 a source. |
 | `TERRPDA` | int | - | 0 to 1 | 0 | 3000 | terrain_alert plugin (TERR5) | Premature descent: 0 none, 1 "Too Low". |
@@ -112,6 +112,9 @@ its CAS text. The engine and the pyEfis phrase player (TERR8) both cite
 this table, and neither keeps its own copy. Ids 1 to 99 are alert phrases,
 which `TERRVOICE` carries; an id of 100 or more is a callout of that many
 feet, which `TERRCALL` carries, so a callout height is never under 100 ft.
+`TERRCALLSET`'s range is 0 to 9999, so the rule needs an enforcer: TERR5
+treats a setting of 1 to 99 as off, and TERR9 offers no value under 100
+(Architecture, fix-gateway#926).
 
 | Id | Phrase | CAS text | Written by |
 |---|---|---|---|

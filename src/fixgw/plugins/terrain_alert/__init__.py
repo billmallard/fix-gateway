@@ -34,7 +34,8 @@ Config (``connections/terrain_alert.yaml``)::
     terrain_alert:
       load: TERRAIN_ALERT
       module: fixgw.plugins.terrain_alert
-      accuracy_limit_ft: 304       # POOR ACCURACY above this
+      accuracy_limit_ft: 304       # POOR ACCURACY above this (horizontal)
+      vertical_limit_ft: 200       # POOR ACCURACY at or above this (vertical)
       airports_pack: <path>        # optional; default from the data root
       terrain_dir: <path>          # optional; default from the data root
 
@@ -54,6 +55,9 @@ from fixgw.plugins.terrain_alert import engine as eng
 
 TICK_S = 0.25                        # 4 Hz (brief section 2.1)
 ACCURACY_LIMIT_FT = 304.0            # 0.05 nm, the sweep's narrowest half-width
+#: 200 ft: the height error Table G's -200 ft rows verified.  The key clamps
+#: at 200, so a reading at it means 200 or worse, and trips the gate.
+VERTICAL_LIMIT_FT = 200.0
 
 NO_POSITION = 0x01
 NO_HEIGHT = 0x02
@@ -117,6 +121,7 @@ class Plugin(plugin.PluginBase):
         super().__init__(name, config, config_meta)
         self.tick_s = float(config.get("tick_s", TICK_S))
         self.accuracy_limit_ft = float(config.get("accuracy_limit_ft", ACCURACY_LIMIT_FT))
+        self.vertical_limit_ft = float(config.get("vertical_limit_ft", VERTICAL_LIMIT_FT))
         self.params = params_from(config)
         self.runways = runways or RunwayEndReader(config.get("airports_pack"))
         self.terrain = terrain or TerrainSampler(config.get("terrain_dir"))
@@ -199,15 +204,22 @@ class Plugin(plugin.PluginBase):
         return None if rate is None else 60.0 * rate
 
     def _poor_accuracy(self):
-        """True when GPS_ACCURACY_HORIZ is fresh and above the limit, or
-        written bad.  A source that does not report it (xplane, the
-        GNX 375) gates nothing; get_status says so."""
-        v = self.db_read("GPS_ACCURACY_HORIZ")
-        written = self.db_get_item("GPS_ACCURACY_HORIZ").written
-        self.accuracy_reported = bool(written and not (v[2] or v[4]))
-        if not self.accuracy_reported:
-            return False
-        return bool(v[3] or v[0] > self.accuracy_limit_ft)
+        """True when GPS_ACCURACY_HORIZ is fresh and above its limit, or
+        GPS_ACCURACY_VERTICAL fresh and at or above its limit (Safety and
+        Compliance C3: the height error binds, and TALT comes from the same
+        fix), or either written bad.  A source that does not report them
+        (xplane, the GNX 375) gates nothing; get_status says so."""
+        poor = False
+        reported = False
+        for key, limit, at in (("GPS_ACCURACY_HORIZ", self.accuracy_limit_ft, False),
+                               ("GPS_ACCURACY_VERTICAL", self.vertical_limit_ft, True)):
+            v = self.db_read(key)
+            if not self.db_get_item(key).written or v[2] or v[4]:
+                continue
+            reported = True
+            poor = poor or bool(v[3] or v[0] > limit or (at and v[0] >= limit))
+        self.accuracy_reported = reported
+        return poor
 
     def _inhibited(self):
         v = self.db_read("TERRINH")

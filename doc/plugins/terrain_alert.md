@@ -57,7 +57,12 @@ the quorum plugin has voted once):
 The phase is Class C's (App. 3 para. 1.1), from the nearest usable runway
 threshold in the airports pack: inside 5 nm and below 1,000 ft above it,
 landing while the distance falls, takeoff while it grows and climbing,
-cruise otherwise. Only ends an airplane can land on count (Safety and
+cruise otherwise. Once inside, the aircraft leaves the traffic area's
+phase only above 1,100 ft, and the height is taken against the runway's
+higher end, so a circuit flown at 1,000 ft above the field is in the
+landing or takeoff phase throughout rather than flipping each tick (Safety
+and Compliance C1: the ring then cut a warning on and off at 4 Hz). Inside
+1 nm of the runway such a circuit is therefore silent, as D6 rules. Only ends an airplane can land on count (Safety and
 Compliance R3): no helipad, water lane or roof-top pad, and no site whose
 type is not airport or gliderport (`RunwayEndReader`, TERR3).
 
@@ -80,7 +85,7 @@ are TERR5's.
 |---|---|---|---|
 | `0x01` | NO POSITION | `LAT`, `LONG`, `TRACK` or `GS` old, bad, failed or never written | No search |
 | `0x02` | NO HEIGHT | `TALT` old, bad, failed or never written, or its rate not yet known (two samples 0.9 s apart) | No search |
-| `0x04` | POOR ACCURACY | `GPS_ACCURACY_HORIZ` fresh and above `accuracy_limit_ft`, or written bad | No search |
+| `0x04` | POOR ACCURACY | `GPS_ACCURACY_HORIZ` fresh and above `accuracy_limit_ft`, or `GPS_ACCURACY_VERTICAL` fresh and at or above `vertical_limit_ft`, or either written bad | No search |
 | `0x10` | NO TERRAIN | A tile missing, or a post void, anywhere in the caution search | No alert; unknown is not clear |
 | `0x20` | NO AIRPORTS | The airports pack missing or failing its table check | The search runs on the cruise clearance everywhere (the conservative side); no phase, no ring, no ground test by height |
 | `0x80` | INHIBITED | `TERRINH` true (the pilot's inhibit, TERR9) | The search runs; `TERRFLTA` 0 |
@@ -95,7 +100,8 @@ No alert is computed from a stale input, and no alert is held over a gap
 and clear".
 
 **Accuracy not sent.** `GPS_ACCURACY_HORIZ` is sent by gpsd, mavlink and
-stratux position sources, not by `xplane` or the GNX 375. A source that does
+stratux position sources, and `GPS_ACCURACY_VERTICAL` by gpsd and mavlink;
+neither by `xplane` or the GNX 375. A source that does
 not send it gates nothing; the plugin's status says `Accuracy: not
 reported`.
 
@@ -106,9 +112,10 @@ reported`.
 | Option | Default | Meaning |
 |---|---|---|
 | `accuracy_limit_ft` | 304 | POOR ACCURACY above this: 0.05 nm, the sweep's narrowest half-width |
+| `vertical_limit_ft` | 200 | POOR ACCURACY at or above this: the height error Table G's -200 ft rows verified. The key clamps at 200, so 200 reads "200 or worse" (Safety and Compliance C3) |
 | `airports_pack` | from the data root | `<data root>/navdata/current/airports.sqlite` |
 | `terrain_dir` | from the data root | `<data root>/terrain/tiles` |
-| `caution_s`, `warning_s`, `v_caution_s`, `v_warning_s`, `level_vs_fpm`, `alert_hold_s`, `turn_window_s`, `half_width0_nm`, `half_width_slope`, `half_width_max_nm`, `traffic_area_nm`, `inhibit_nm`, `inhibit_floor_ft` | the TAWS2 record's | The search's numbers, each with its derivation in the shipped file. A change means running `tests/plugins/terrain_alert` again: the TSO tables bound four of them |
+| `caution_s`, `warning_s`, `v_caution_s`, `v_warning_s`, `level_vs_fpm`, `alert_hold_s`, `turn_window_s`, `terminal_hyst_ft`, `half_width0_nm`, `half_width_slope`, `half_width_max_nm`, `traffic_area_nm`, `inhibit_nm`, `inhibit_floor_ft` | the TAWS2 record's | The search's numbers, each with its derivation in the shipped file. A change means running `tests/plugins/terrain_alert` again: the TSO tables bound four of them |
 
 A number that is not a number, or is negative, stops the plugin at load
 rather than being replaced.
@@ -122,8 +129,10 @@ rather than being replaced.
   mesa, turning flight); Safety and Compliance's R2, R4 and R5 cases.
 - `tests/plugins/terrain_alert/test_nuisance.py`: the record's circuits,
   circling, level-offs and published approaches (90 cases, 10.6 hours) over
-  the real terrain they cross, holding the record's counts with and without
-  noise.
+  the real terrain they cross, with and without noise: one caution (KBDL's
+  approach, 0.3 nm right and 50 ft under the MDA), no warning. The record's
+  six circuit alerts came from the spike reading a 1,000 ft circuit as
+  cruise; `test_nuisance.py` says why each now differs.
 - `tests/plugins/terrain_alert/test_plugin.py`: each row of the brief's
   section 2.3, the silent states, the leader rule, the keys going old.
 
@@ -137,6 +146,9 @@ rather than being replaced.
   outside the ring: level at 500 ft toward a ridge 1.5 nm past the far
   threshold, the warning comes 20 s before the ridge at 90 kt and 15 s at
   120 kt, too late for a 6 degree climb to clear it (`test_tables.py`, R4).
+  A circuit at pattern height is in that phase too: Johnson Creek's
+  generated circuits, which fly into the canyon walls inside 1 nm of the
+  strip, raise nothing (`test_nuisance.py`).
 - **The warning's timing assumes a prompt pull to a 6 degree climb**, the
   TSO's escape. An airplane that cannot climb at 6 degrees should act on the
   caution and turn (Safety and Compliance R6; TERR9's pilot material).

@@ -20,6 +20,10 @@ terrain_alert:
   # 0.05 nm, the sweep's narrowest half-width, so the true path stays inside
   # the swept area. A source that does not send the accuracy gates nothing.
   accuracy_limit_ft: 304
+  # ... or while GPS_ACCURACY_VERTICAL is at or above this, ft: the height
+  # error Table G's -200 ft rows verified. The key clamps at 200, so 200
+  # reads "200 or worse" and trips it.
+  vertical_limit_ft: 200
   #
   # The search's numbers, from the TAWS2 record (doc/terrain_alert_spike.md
   # section 2, approved by Bill as D6). Each bound was found by bisection
@@ -36,6 +40,7 @@ terrain_alert:
   half_width_slope: 0.05   # ... plus 5 % of the distance ahead ...
   half_width_max_nm: 0.5   # ... at most 0.5 nm
   traffic_area_nm: 5       # Class C traffic area; RTC taken where the conflict lies
+  terminal_hyst_ft: 100    # into the traffic area's phase below 1,000 ft, out above 1,100 ft (C1)
   inhibit_nm: 1            # off within 1 nm of the nearest threshold, landing and takeoff ...
   inhibit_floor_ft: 50     # ... never with the aircraft more than 50 ft below it (R2)
   # airports_pack: ~/makerplane-data/navdata/current/airports.sqlite
