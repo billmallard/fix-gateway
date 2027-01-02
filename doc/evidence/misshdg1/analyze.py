@@ -133,7 +133,7 @@ def analyze(d):
     for g in legs:
         x = g["t"] - t0
         if 0 <= x <= 300:
-            ax[2].annotate("leg %s %s" % (g["leg"], g["wp"] or "CA"), (x, ax[2].get_ylim()[0]), rotation=90,
+            ax[2].annotate("leg %s %s" % (g["leg"], g["wp"] or ("heading" if g.get("phase") == "HEADING" else "no fix")), (x, ax[2].get_ylim()[0]), rotation=90,
                            fontsize=7, va="bottom", ha="left", color="#8a3a8a")
     fig.suptitle("%s: the first 300 s after the decision" % os.path.basename(os.path.abspath(d)))
     fig.tight_layout()
