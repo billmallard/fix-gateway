@@ -13,8 +13,10 @@
 #
 # One writer per computed key (frozen decision (a)): the terrain_alert
 # plugin.  TERRINH and TERRCALLSET are pilot settings written by the
-# displays (TERR9), as CASACK is: one writer class, the panel.  No writer exists yet; each key's writers.yaml row names the row
-# that adds it.  No threshold, phrase text or colour belongs here (frozen
+# displays (TERR9), as CASACK is: one writer class, the panel.  TERR4
+# (fix-gateway#885) added the plugin, the writer of TERRSTAT, TERRFLTA,
+# TERRVOICE, TERRPHASE, TERRBRG and TERRDIS; every other key's writers.yaml
+# row names what adds its writer.  No threshold, phrase text or colour belongs here (frozen
 # decision (f)), so no key carries an aux.
 #
 # Level keys, not a bitfield (frozen decision (d)): CAS compares values and
