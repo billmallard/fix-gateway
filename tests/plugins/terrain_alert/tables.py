@@ -503,3 +503,38 @@ def pattern_height_pass(params, noise=None, alt=1000.0, gs=90.0):
     events = sum(1 for a, b in zip([0] + levels, levels) if b == WARNING and a < WARNING)
     return dict(phases=sorted(set(phases)), phase_changes=flips, warning_onsets=events,
                 chatter=chatter(levels), warned=WARNING in levels)
+
+
+def sloped_landing(params, slope_ft, gs=70.0):
+    """Safety and Compliance C1a's case (fix-gateway#926): a 3 degree glide
+    at ``gs`` to the low threshold (0 ft) of a 5,000 ft runway rising
+    ``slope_ft`` to its far end, the runway surface as terrain in 20 steps,
+    then the rollout, slowing to 15 kt, along the surface.  Returns the
+    highest level raised and how many ticks it stood."""
+    near, length = 20.0, 5000.0 / 6076.115
+    far = near + length
+    rwy = Runways([(LAT0 + near / 60.0, LON0, 0.0, slope_ft),
+                   (LAT0 + far / 60.0, LON0, slope_ft, 0.0)])
+    steps = [(near + k * length / 20.0, near + (k + 1) * length / 20.0, 0.2,
+              slope_ft * (k + 1) / 20.0) for k in range(20)]
+    terr = Synth(0.0, steps)
+    eng = Engine(terr, rwy, params)
+    eng.airborne = True
+    tan3 = math.tan(math.radians(3.0))
+    n, t, v = near - 3.0, 0.0, gs
+    top, ticks = 0, 0
+    while n < far and v > 15.0:
+        if n < near:
+            h = (near - n) * 6076.115 * tan3
+            vs = -v * KT * 60.0 * tan3
+        else:
+            h = terr.at(n)
+            vs = v * KT * 60.0 * slope_ft / 5000.0
+        r = eng.update(t, LAT0 + n / 60.0, LON0, 0.0, v, vs, h)
+        top = max(top, r.level)
+        ticks += r.level > 0
+        n += v / 3600.0 * DT
+        if n >= near:
+            v -= 2.0 * DT                       # about 2 kt/s on the rollout
+        t += DT
+    return dict(level=top, ticks=ticks)

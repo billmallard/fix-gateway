@@ -62,7 +62,10 @@ phase only above 1,100 ft, and the height is taken against the runway's
 higher end, so a circuit flown at 1,000 ft above the field is in the
 landing or takeoff phase throughout rather than flipping each tick (Safety
 and Compliance C1: the ring then cut a warning on and off at 4 Hz). Inside
-1 nm of the runway such a circuit is therefore silent, as D6 rules. Only ends an airplane can land on count (Safety and
+1 nm of the runway such a circuit is therefore silent, as D6 rules. The
+ring's 50 ft floor and the on-ground test take the height against the
+nearest end's own threshold, so a landing at the low end of a sloped runway
+keeps the ring to touchdown (C1a). Only ends an airplane can land on count (Safety and
 Compliance R3): no helipad, water lane or roof-top pad, and no site whose
 type is not airport or gliderport (`RunwayEndReader`, TERR3).
 

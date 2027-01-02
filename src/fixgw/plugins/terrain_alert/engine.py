@@ -172,6 +172,7 @@ class Engine:
         self.phase = "cruise"
         self.approaching = False
         self.hr = math.inf
+        self.hr_end = math.inf
         self.held = {}                    # "c"/"w" -> (time the condition last held, cell)
 
     # -- state kept between updates ----------------------------------------
@@ -209,17 +210,24 @@ class Engine:
             self.phase = "cruise"
             self.rwy_hist.clear()
             self.hr = math.inf
+            self.hr_end = math.inf
             return "cruise", None, math.inf
-        # Against the runway's higher end, so the nearest end changing on
-        # the same runway does not move it (Safety and Compliance C1).
-        elev = float(self.runways.elev_ft[i])
+        # The phase takes the height against the runway's higher end, so the
+        # nearest end changing on the same runway does not move it (Safety
+        # and Compliance C1).  The on-ground test and the ring's floor take
+        # it against the nearest end's own threshold, the one they are
+        # about: against the higher end, landing at the low end of a runway
+        # sloped more than 50 ft dropped the ring in the flare (C1a).
+        end = float(self.runways.elev_ft[i])
+        elev = end
         far = getattr(self.runways, "far_elev_ft", None)
         if far is not None and len(far) > i and math.isfinite(float(far[i])):
-            elev = max(elev, float(far[i]))
+            elev = max(end, float(far[i]))
         hr = h - elev
-        if gs < p.ground_kt and abs(hr) < p.ground_ft:
+        self.hr_end = h - end
+        if gs < p.ground_kt and abs(self.hr_end) < p.ground_ft:
             self.airborne = False
-        elif gs > p.airborne_kt and hr > p.airborne_ft:
+        elif gs > p.airborne_kt and self.hr_end > p.airborne_ft:
             self.airborne = True
         self.rwy_hist.append((t, i, d))
         while len(self.rwy_hist) > 2 and t - self.rwy_hist[1][0] >= 2.0:
@@ -289,7 +297,7 @@ class Engine:
         col = 1 if vs < -p.level_vs_fpm else 0
         rtc = p.rtc[phase][col]
         if (ri is not None and rd <= p.inhibit_nm and phase in p.inhibit_phases
-                and self.hr >= -p.inhibit_floor_ft):
+                and self.hr_end >= -p.inhibit_floor_ft):
             self.held.clear()
             res.why = NEAR_RUNWAY
             return res
@@ -343,7 +351,7 @@ class Engine:
         out = np.full(east.shape, rtc)
         if ri is None or phase == "takeoff":
             return out
-        if not (self.approaching and self.hr < p.terminal_height_ft + p.terminal_hyst_ft):
+        if not (self.approaching and self.hr < p.terminal_height_ft):
             return out
         rw = self.runways
         de = (float(rw.lons[ri]) - lon) * 60.0 * coslat - east

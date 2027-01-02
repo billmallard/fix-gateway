@@ -260,6 +260,18 @@ def test_c1_a_descent_below_900_ft_enters_the_landing_phase():
     assert "landing" in r["phases"]
 
 
+@pytest.mark.parametrize("slope_ft", [30.0, 54.0, 60.0, 100.0])
+def test_c1a_landing_at_the_low_end_of_a_sloped_runway_raises_nothing(slope_ft):
+    # C1a (Safety and Compliance, fix-gateway#926): the phase takes the
+    # height against the runway's higher end, but the ring's 50 ft floor
+    # and the on-ground test take it against the nearest end's threshold.
+    # Against the higher end, a correct 3 degree landing at the low end of
+    # a runway sloped more than 50 ft (3U2 slopes 54) dropped the ring in
+    # the flare and warned.
+    r = T.sloped_landing(T.Params(), slope_ft)
+    assert r["level"] == 0, r
+
+
 # --- the bounds the record found are load-bearing ----------------------------------
 def test_a_warning_look_ahead_under_its_bound_fails_table_g():
     # Table G with its -200 ft error needs at least 35.6 s (record section 2).
