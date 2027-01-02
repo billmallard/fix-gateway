@@ -5,7 +5,7 @@ session against ArduPlane: section 11's three turns (steady bank within 0.7 deg,
 ROLLIN1's bank-trace tests, and a NAV fly-by turn, then Bill flies it. Session `l4`
 (`9b23fdae095b`, 2027-01-01 23:58Z, tree 27a4db59 on dev 1cbb1795) flew every step on both sides.
 
-![Session l4: each side's bank (X-Plane) against the command it flies, from the first turn](https://raw.githubusercontent.com/billmallard/fix-gateway/SHA_PLACEHOLDER/doc/evidence/iloop4/l4/bank.png)
+![Session l4: each side's bank (X-Plane) against the command it flies, from the first turn](https://raw.githubusercontent.com/billmallard/fix-gateway/08b2f09ee2401bc725a48aa05393baf42f37bf1a/doc/evidence/iloop4/l4/bank.png)
 
 ## Results: l4 (`l4/table.md`, from `analyze.py`; the figure from `plot.py`)
 
