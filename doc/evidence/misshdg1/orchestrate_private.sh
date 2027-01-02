@@ -84,7 +84,7 @@ say "bench lock held"
 
 # 2. the gateway and the flight, detached (';' not '&&' before setsid: AER-7529)
 started=1
-$BL "cd $R; rm -rf $RUN; mkdir -p $RUN; sh fgw/doc/evidence/misshdg1/gateway.sh fgw $RUN/home; setsid nohup ~/pyefis-venv/bin/python fgw/doc/evidence/misshdg1/misshdg1_flight.py --mode k1 --out $RUN --pyefis pyefis --fgw fgw --netfix-port 3491 > $RUN/flight.out 2>&1 < /dev/null & echo started" | tee -a "$LOG"
+$BL "cd $R; rm -rf $RUN; mkdir -p $RUN; sh fgw/doc/evidence/misshdg1/gateway.sh fgw $RUN/home; sleep 30; setsid nohup ~/pyefis-venv/bin/python fgw/doc/evidence/misshdg1/misshdg1_flight.py --mode k1 --out $RUN --pyefis pyefis --fgw fgw --netfix-port 3491 > $RUN/flight.out 2>&1 < /dev/null & echo started" | tee -a "$LOG"
 
 # 3. READY: X-Plane's data on the private gateway, AP offered
 n=0
