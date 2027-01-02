@@ -247,8 +247,13 @@ What was left of its scope once roll had moved to the core:
   our core flew the three turns, a reversal, LVL from a turn and a NAV fly-by in one X-Plane
   session. Both rolled at 5 deg/s, LVL at the full rate, and flew the fly-by within 0.04 nm. Our
   core held each turn's bank 0.3 to 1.0 deg past the command, in both directions, largest in the
-  first turn 25 s after the engage (0.97 against the yardstick's 0.7), shrinking as its roll-trim
-  integrator wound; the other two turns met it. No overshoot in any. Bill's flight is the last line.
+  first turn 25 s after the engage (0.97 against the yardstick's 0.7); the other two turns met it.
+  No overshoot in any. AERO's decomposition (AER-9678): about 0.57 deg of the first turn was an
+  engage defect, the trim integrators seeded from X-Plane's servo ratios (0 while the yoke held the
+  trim) instead of the surface flown, now fixed (the seed is servo plus yoke, with the yoke held
+  at the engage taken off the servo until the hand lets go). The rest, 0.36 to 0.50 deg in every
+  turn, is X-Plane's SR22 holding top aileron in a bank plus the roll-in charging the integrator
+  with `k_p` 0, inside the 0.7. No gain changed. Bill's flight is the last line.
 - **ILBOUND1, as built.** The box runs 9.11's items 1 and 2 through the shared `Bounds` on its
   own read of X-Plane (altimeter, VSI, true heading and track, TAS, and `local_vy` as the
   air-data check's reference) before the core, and lets go on a bound's trip. The core's pitch

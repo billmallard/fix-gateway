@@ -19,13 +19,25 @@ ROLLIN1's bank-trace tests, and a NAV fly-by turn, then Bill flies it. Session `
 | LVL from a turn | faster than 10 deg/s | 17.3 deg/s, level in 1.0 s | 12.2 deg/s, level in 2.0 s |
 | NAV, 60 deg right fly-by | never lost | leg in 0.003 nm; through the fly-by 0.034 nm; bank 18.4 | leg in 0.009 nm; through the fly-by 0.041 nm; bank 19.0 |
 
-- **Our core meets the yardstick in two of the three turns.** In all of them it holds the bank slightly
-  past its command, in both directions: 0.97 deg in the first turn, 0.29 and 0.59 in the next two,
-  0.5 in the reversal. The first turn began about 25 s after the engage. The miss is steady, with
-  no overshoot, and it shrinks as the core's roll-trim integrator (ILOOP3's tune, 50 s slower than
-  its proportional gain) winds against the SR22's roll tendency. ILOOP2 and ILOOP3 flew the turns
-  after minutes of VS steps, and stayed within 0.43 to 0.55 deg. This session did not re-fly with
-  a longer settle to hide it.
+- **Our core met the yardstick in two of the three turns, and the miss was mostly an engage
+  defect** (AERO on AER-9678). It held the bank past its command in every turn, in both
+  directions: 0.97 deg in the first turn, 0.29 and 0.59 in the next two, 0.5 in the reversal,
+  with no overshoot.
+  - **About 60% of the first turn's miss was the engage seed.** The box seeded its trim
+    integrators from X-Plane's servo ratios, which read 0 while the kit's yoke held the trim
+    aileron (-0.027). After the hand let go, the P term carried the difference as a standing
+    right-wing-low error: 0.87 deg predicted, 0.83 measured 3 s after the engage, decaying at the
+    roll trim's 50 s. It added to the right turns and took from the left, which is why +60 was
+    worst and -90 best. Fixed after the session: the seed is the surface as flown, servo plus yoke,
+    with the yoke held at the engage taken off the servo until the hand lets go
+    (`test_engaged_while_the_yoke_holds_the_trim_the_core_takes_it_over`, 1.12 deg off before,
+    inside 0.2 after; `..._pitch_trim_nothing_jumps`).
+  - **The rest is a real, symmetric overbank of 0.36 to 0.50 deg**, inside the 0.7. About 0.23 deg
+    is X-Plane's SR22 holding 0.007 of top aileron in an 18.5 deg bank. The remaining 0.11 to 0.19
+    is the roll-in charging the integrator, with `k_p` 0 and the bank lagging the 5 deg/s ramp
+    by about 2 deg. AERO holds neither: no change to `k_pi` and no turn feed-forward.
+  - This session did not re-fly with a longer settle, nor after the fix; Bill's flight flies the
+    fixed engage.
 - **Both sides roll at the guidance computer's 5 deg/s** (ROLLIN1), LVL at the full rate, and fly
   the fly-by within 0.04 nm, never losing NAV.
 - ArduPlane's `APMSG` carried "VS mistrack: -687 fpm diverging from -1800" at the air start, and
