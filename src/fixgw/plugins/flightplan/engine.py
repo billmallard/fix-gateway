@@ -318,10 +318,39 @@ def unsupported_leg_reason(waypoints):
         ident = w.id or f"SLOT{i}"
         if w.pt not in PT_SUPPORTED:
             return f"UNSUPP {w.pt or '??'} {ident}"[:64]
+        try:
+            charted_variation_deg(w)
+        except ValueError:
+            return f"BADVAR {w.pt} {ident}"[:64]
         bad = _tier2_data_reason(w)
         if bad is not None:
             return f"{bad} {w.pt} {ident}"[:64]
     return None
+
+
+def charted_variation_deg(w):
+    """The variation slot w's coded course was charted in (FPLfCRSVAR,
+    CRSVAR2): degrees, positive west like MAGVAR, or None when the editor
+    gave none (""), and the course is made true with the live MAGVAR as it
+    always was. 0.0 is a value, not none: the agonic line's airports are
+    coded E0000. Raises ValueError for text that is not a number in
+    -180..180; unsupported_leg_reason rejects the route for it (BADVAR)
+    rather than guess."""
+    if w.crsvar == "":
+        return None
+    var = float(w.crsvar)
+    if not -180.0 <= var <= 180.0:
+        raise ValueError(w.crsvar)
+    return var
+
+
+def course_true(w, magvar_deg, course=None):
+    """A magnetic course from slot w -- its own coded course, or course,
+    read off w -- made true with the variation w was charted in, else the
+    live magvar_deg (CRSVAR2). The one conversion of a coded course to
+    true; the engine's outputs stay true plus the live MAGVAR."""
+    var = charted_variation_deg(w)
+    return geo.wrap360((w.crs if course is None else course) - (magvar_deg if var is None else var))
 
 
 def _tier2_data_reason(w):
@@ -638,14 +667,17 @@ class Waypoint:
     never did) -- the two fields PA3 scoped out of the leg struct as "rare"
     before Tier 2 existed to need them (procedures_and_airways_plan.md
     section 3.2).
+
+    CRSVAR2 adds crsvar, FPLfCRSVAR as the editor wrote it: the variation
+    crs was charted in ("" none; charted_variation_deg reads it).
     """
 
     __slots__ = ("id", "lat", "lon", "type", "pt", "crs", "dst", "alt", "spd", "sgi", "flags",
-                 "ctrlat", "ctrlon", "turn")
+                 "ctrlat", "ctrlon", "turn", "crsvar")
 
     def __init__(self, id="", lat=0.0, lon=0.0, type=TYPE_UNKNOWN, pt=PT_DEFAULT,
                  crs=0.0, dst=0.0, alt="", spd=0, sgi=0, flags=0,
-                 ctrlat=0.0, ctrlon=0.0, turn=""):
+                 ctrlat=0.0, ctrlon=0.0, turn="", crsvar=""):
         self.id = id
         self.lat = lat
         self.lon = lon
@@ -660,6 +692,7 @@ class Waypoint:
         self.ctrlat = ctrlat
         self.ctrlon = ctrlon
         self.turn = turn
+        self.crsvar = crsvar
 
     def to_dict(self):
         return {
@@ -667,6 +700,7 @@ class Waypoint:
             "pt": self.pt, "crs": self.crs, "dst": self.dst, "alt": self.alt,
             "spd": self.spd, "sgi": self.sgi, "flags": self.flags,
             "ctrlat": self.ctrlat, "ctrlon": self.ctrlon, "turn": self.turn,
+            "crsvar": self.crsvar,
         }
 
     @classmethod
@@ -676,6 +710,7 @@ class Waypoint:
             d.get("pt", PT_DEFAULT), d.get("crs", 0.0), d.get("dst", 0.0), d.get("alt", ""),
             d.get("spd", 0), d.get("sgi", 0), d.get("flags", 0),
             d.get("ctrlat", 0.0), d.get("ctrlon", 0.0), d.get("turn", ""),
+            d.get("crsvar", ""),
         )
 
 
@@ -839,9 +874,9 @@ def _leg_path_key(w):
     elif pt in PT_ARC:
         fields = (w.turn, w.ctrlat, w.ctrlon, w.dst)
     elif pt in (PT_HOLD | PT_PROC_TURN):
-        fields = (w.crs, w.turn)
+        fields = (w.crs, charted_variation_deg(w), w.turn)
     else:   # CF, CA, FA and the vector legs: a course or heading
-        fields = (w.crs,)
+        fields = (w.crs, charted_variation_deg(w))
     return (pt, flags) + fields
 
 
@@ -1432,8 +1467,10 @@ class Engine:
             or (to_wp.pt in (PT_HOLD | PT_PROC_TURN) and self._leg_phase == LEGPHASE_INBOUND)
         )
         if uses_course_anchor:
-            course = self._pt_inbound_mag(to_wp) if to_wp.pt in PT_PROC_TURN else to_wp.crs
-            true_course = geo.wrap360(course - magvar_deg)
+            if to_wp.pt in PT_PROC_TURN:
+                true_course = self._pt_inbound_true(to_wp, magvar_deg)
+            else:
+                true_course = course_true(to_wp, magvar_deg)
             # A hold's inbound course is built on WGS-84 like the rest of
             # its racetrack (_hold_geometry), so the turn inbound ends on
             # it rather than up to 0.006 nm beside it.
@@ -1521,7 +1558,7 @@ class Engine:
         an autopilot coupled to the needle flies the same racetrack instead
         of steering back to the inbound course line."""
         fix = Point(to_wp.lat, to_wp.lon, to_wp.id)
-        inbound_true = geo.wrap360(to_wp.crs - magvar_deg)
+        inbound_true = course_true(to_wp, magvar_deg)
         outbound_true = geo.wrap360(inbound_true + 180.0)
         clockwise = to_wp.turn == "R"
         side_true = geo.wrap360(inbound_true + (90.0 if clockwise else -90.0))
@@ -1561,6 +1598,16 @@ class Engine:
         direction of the 180 that follows. It is the course of the CF to the
         same fix after it, or of the first CF after it, up to the MAP.
         Without one, the coded 45 deg offset gives it."""
+        return self._pt_inbound(to_wp)[0]
+
+    def _pt_inbound_true(self, to_wp, magvar_deg):
+        """_pt_inbound_mag made true with the variation of the slot it was
+        read from: the CF's, or the PI's own for the coded offset."""
+        course, src = self._pt_inbound(to_wp)
+        return course_true(src, magvar_deg, course)
+
+    def _pt_inbound(self, to_wp):
+        """(course, slot it was read from) for _pt_inbound_mag."""
         coded = geo.wrap360(to_wp.crs + 180.0 + (PT_OFFSET_DEG if to_wp.turn == "R" else -PT_OFFSET_DEG))
         ahead = []
         for w in self.route[self.act_leg:] if self.act_leg else []:
@@ -1569,7 +1616,7 @@ class Engine:
             if w.flags & FLAG_MAP:
                 break
         cf = next((w for w in ahead if _same_fix(w, to_wp)), ahead[0] if ahead else None)
-        return cf.crs if cf is not None else coded
+        return (cf.crs, cf) if cf is not None else (coded, to_wp)
 
     def _pt_corner_lead_nm(self, gs_kt, delta_deg):
         """How far before a corner of the procedure turn the next part
@@ -1586,8 +1633,8 @@ class Engine:
         Worked in a plane at the fix, x along the outbound course and y to
         its right, then put on WGS-84 by bearing and distance."""
         gs = self._pt_gs_kt
-        outbound_true = geo.wrap360(self._pt_inbound_mag(to_wp) - magvar_deg + 180.0)
-        off = (to_wp.crs - magvar_deg - outbound_true + 180.0) % 360.0 - 180.0
+        outbound_true = geo.wrap360(self._pt_inbound_true(to_wp, magvar_deg) + 180.0)
+        off = (course_true(to_wp, magvar_deg) - outbound_true + 180.0) % 360.0 - 180.0
         a = math.radians(off)
         side = 1.0 if to_wp.turn == "R" else -1.0
         r = hold_turn_radius_nm(gs, self.turn_rate_deg_s)
@@ -1670,7 +1717,7 @@ class Engine:
 
     def _pt_joins_next(self, to_wp):
         """True when the turn ends on the next slot's leg at the intercept."""
-        outbound_true = geo.wrap360(self._pt_inbound_mag(to_wp) - self._cycle_magvar_deg + 180.0)
+        outbound_true = geo.wrap360(self._pt_inbound_true(to_wp, self._cycle_magvar_deg) + 180.0)
         return self._pt_next_fix_out_nm(to_wp, outbound_true) is not None
 
     def _leg_geometry(self, to_wp, fr, to, ac_lat, ac_lon, magvar_deg):
@@ -2585,7 +2632,7 @@ class Engine:
                 anchor = self._leg_from_anchor(to_wp, self.from_point, self.to_point, magvar_deg)
                 to = self.to_point
             elif to_wp.pt == "CF":
-                back = geo.wrap360(to_wp.crs - magvar_deg + 180.0)
+                back = geo.wrap360(course_true(to_wp, magvar_deg) + 180.0)
                 anchor = Point(*geo.destination_point(to.lat, to.lon, back, CF_VIRTUAL_FROM_NM))
             else:
                 prev = self.route[slot - 2]
@@ -2685,7 +2732,7 @@ class Engine:
             self._pt_gs_kt = max(PT_MIN_GS_KT, self._cycle_gs_kt)   # until the next cycle
             self._leg_phase = LEGPHASE_OUTBOUND
             return
-        inbound_true = geo.wrap360(to_wp.crs - self._cycle_magvar_deg)
+        inbound_true = course_true(to_wp, self._cycle_magvar_deg)
         if arrival_true is None:
             self._hold_entry = HOLD_ENTRY_DIRECT
         else:
@@ -2725,7 +2772,7 @@ class Engine:
             # unknown", a direct entry. The aircraft over the fix with no
             # planned FROM gives nothing to predict from.
             return h, "" if live else HOLD_ENTRY_DIRECT, False
-        inbound_true = geo.wrap360(hold.crs - magvar_deg)
+        inbound_true = course_true(hold, magvar_deg)
         return h, hold_entry(inbound_true, hold.turn, arrival_true), False
 
     def _planned_arrival_from(self, h):
@@ -3051,6 +3098,13 @@ class Engine:
         self._prev_atd = atd
 
         tf = TF_TO if atd >= 0.0 else TF_FROM
+        if not obs and (to_wp.pt == "CA" or (to_wp.pt == "FA" and self._leg_phase == LEGPHASE_FA_COURSE)) \
+                and not (alt_ft is not None and _alt_reached_wp(to_wp, alt_ft)):
+            # CATF1 (fix-gateway#911): an altitude-terminated leg ends at
+            # its altitude, not at its slot's point (a CA's is 2 nm along
+            # its course, an FA's is the fix it has passed), so it reads TO
+            # until the altitude ends it.
+            tf = TF_TO
         wp_dis = geo.distance_nm(ac_lat, ac_lon, to.lat, to.lon)
         if to_wp.pt in PT_ARC and not obs:
             wp_dis = abs(atd)  # arc length remaining, not the fix's straight-line chord distance

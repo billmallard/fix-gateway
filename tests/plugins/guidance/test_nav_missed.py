@@ -65,7 +65,7 @@ def final_course(wps):
     return geo.bearing_deg(faf.lat, faf.lon, mp.lat, mp.lon)
 
 
-def on_final(database, level, wps, segments, before_nm=1.5, alt=1500.0, **kw):
+def on_final(database, level, wps, segments, before_nm=1.5, alt=1500.0, tas=TAS, **kw):
     """Coupled in NAV and VS 0 on the final course, ``before_nm`` short of
     the MAP, with the MAP leg active."""
     m = slot(wps, flag=engine.FLAG_MAP)
@@ -73,7 +73,7 @@ def on_final(database, level, wps, segments, before_nm=1.5, alt=1500.0, **kw):
     crs = final_course(wps)
     start = geo.destination_point(mp.lat, mp.lon, crs + 180.0, before_nm)
     f = NavFlight(database, wps, act=m, start=start, segments=segments, heading=crs,
-                  magvar=MAGVAR, tas=TAS, alt=alt, level=level, engine_alt=True, **kw)
+                  magvar=MAGVAR, tas=tas, alt=alt, level=level, engine_alt=True, **kw)
     f.set("ALTSEL", 5000)
     f.engage()
     f.nav()
@@ -174,6 +174,36 @@ def test_from_below_the_climb_legs_altitude_it_climbs_on_course_and_turns_at_its
     assert below and max(abs(laws.wrap180(r[2] - crs)) for r in below) < 5.0, "turned below 1,100"
     assert f.il.alt_ft >= 1100.0
     assert laws.wrap180(f.il.heading - crs) > 0.0, "turned left"
+
+
+def test_a_fast_slow_climb_past_the_climb_legs_point_keeps_nav(database, level):
+    # CATF1 (fix-gateway#911): the CA has no fix, and its slot is a point
+    # 2 nm along its course. At 180 kt and 500 fpm from 700 ft the 1,100 ft
+    # comes about 2.4 nm on, past that point. The leg still reads TO, so
+    # NAV flies the course up to the altitude, and the turn starts there.
+    wps, segments = kssf()
+    f = on_final(database, level, wps, segments, alt=700.0, tas=180.0)
+    past_map(f)
+    f.set("VSSEL", 500)
+    f.command("RESUME")
+    ca = slot(wps, pt="CA")
+    assert f.engine.act_leg == ca
+    point = wps[ca - 1]
+    tfs, passed = [], False
+    rows = []
+    for _ in range(1200):
+        f.step()
+        rows.append((f.r("APLAT"), f.r("APMSG"), f.il.heading % 360.0, f.il.alt_ft))
+        if f.engine.act_leg != ca:
+            break
+        tfs.append(f.out["tf"])
+        passed = passed or geo.along_track_distance_to_waypoint_nm(
+            f.out["fr_lat"], f.out["fr_lon"], point.lat, point.lon, f.lat, f.lon) < 0.0
+    assert f.engine.act_leg > ca, "the CA never ended on its altitude"
+    assert passed, "the climb ended before the CA's point: the case is not exercised"
+    assert set(tfs) == {engine.TF_TO}
+    never_lost(rows)
+    assert f.il.alt_ft >= 1100.0 - engine.ALT_TERM_BAND_FT
 
 
 def test_a_straight_missed_flies_on_to_its_fix_coupled(database, level):

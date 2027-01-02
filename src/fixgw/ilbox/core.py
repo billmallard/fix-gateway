@@ -50,7 +50,7 @@ class Params(ctypes.Structure):
         "elev_limit_s pitch_min pitch_max bank_max roll_rate dn_normal dn_rec_up dn_rec_down "
         "rec_pitch_min rec_pitch_max rec_bank rec_exit_pitch_min rec_exit_pitch_max rec_exit_bank "
         "rec_exit_s rec_unload_bank aoa_max aoa_deg_per_unit sensor_timeout_s rc_pitch_deg "
-        "rc_window_s rc_lag_s rc_fraction")
+        "rc_window_s rc_lag_s rc_fraction pitch_step")
 
 
 class Inputs(ctypes.Structure):
@@ -76,7 +76,8 @@ class State(ctypes.Structure):
                 + _fields("ias_heard recovery", ctypes.c_int)
                 + _fields("rec_ok_s elev_at_limit_s")
                 + [("rc_theta", ctypes.c_float * RC_N), ("rc_vs", ctypes.c_float * RC_N)]
-                + _fields("rc_count rc_next", ctypes.c_int) + _fields("rc_since"))
+                + _fields("rc_count rc_next", ctypes.c_int) + _fields("rc_since track_p")
+                + _fields("lead_ok", ctypes.c_int))
 
 
 class BuildError(RuntimeError):

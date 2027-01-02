@@ -59,6 +59,7 @@ includes:
   AUDIO_CONFIG: connections/audio.yaml
   FUEL_CONFIG: connections/fuel.yaml
   GLIDE_CONFIG: connections/glide.yaml
+  TERRAIN_ALERT_CONFIG: connections/terrain_alert.yaml
   GUIDANCE_CONFIG: connections/guidance.yaml
   XPLANE_INNER_CONFIG: connections/xplane_inner.yaml
   TFCNET_CONFIG: connections/tfcnet.yaml
@@ -117,6 +118,7 @@ enabled:
   AUDIO: false
   FUEL: false
   GLIDE: false
+  TERRAIN_ALERT: false
   GUIDANCE: false
   XPLANE_INNER: false
   TFCNET: false

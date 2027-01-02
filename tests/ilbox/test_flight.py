@@ -118,13 +118,11 @@ def vs_segment(f, rate, settle_s=15.0, hold_s=45.0, track=None):
     return lag, abs(mean - rate) / abs(rate), max(abs(r - rate) for r in rates) / abs(rate)
 
 
-# The one row the c172 misses: VS +500's worst sample, by a hair. It is the
-# guidance computer's, not the core's (test_the_c172s_climb_miss_is_the_
-# guidance_computers): see doc/own_inner_loop.md, "As built (ILOOP3)".
-KNOWN_MISSES = {
-    ("c172", 500): "the guidance computer's flight-path integrator trails the c172's climb as its "
-                   "speed bleeds off (ILOOP3)",
-}
+# Rows an airframe misses, with the reason. The c172's VS +500 missed by a
+# hair (its worst sample 5.0% short) until ILBOUND1 gave the core's pitch
+# slew its lead step: now 4.9% (test_the_c172s_climb_is_inside_the_yardstick_
+# by_a_hair; doc/own_inner_loop.md, "As built (ILOOP3)").
+KNOWN_MISSES = {}
 
 
 @pytest.mark.parametrize("rate", [500, -500, -1000])
@@ -145,22 +143,24 @@ def test_vs_flies_the_rate_within_the_yardstick(flight, plane, rate, request):
 
 
 @pytest.mark.parametrize("plane", ["c172"], indirect=True)
-def test_the_c172s_climb_miss_is_the_guidance_computers(flight):
-    """VS +500 on the c172: the rate's worst sample after 15 s is about
-    5.0% short, against the yardstick's 5%, while the core holds the
-    guidance computer's pitch command within 0.1 deg. 0.1 deg of path at
-    95 kt is 17 fpm; the shortfall is 10 to 25 fpm, so most of it is in
-    the command. The c172 loses 20 kt in the minute, so the pitch the path
-    needs ramps up, about 0.04 deg/s, and the guidance computer's integrator
-    (``K_gi`` 0.3 /s, ATTLAW1) trails a ramp by its rate over the gain:
-    about 0.13 deg of path."""
+def test_the_c172s_climb_is_inside_the_yardstick_by_a_hair(flight):
+    """VS +500 on the c172: the rate's worst sample after 15 s is 4.9% short,
+    against the yardstick's 5%, while the core holds the guidance computer's
+    pitch command within 0.1 deg. Before ILBOUND1 it was 5.0%, a miss: the
+    core's pitch slew then slewed the guidance law's own lead step, which it
+    now lets through (9.11 item 2). The rest of the shortfall is the guidance
+    computer's: the c172 loses 20 kt in the minute, so the pitch the path
+    needs ramps up, about 0.04 deg/s, and its integrator (``K_gi`` 0.3 /s,
+    ATTLAW1) trails a ramp by its rate over the gain, about 0.13 deg of
+    path. The margin is a tenth of a percent: a law change that costs it
+    shows here first."""
     f = flight()
     f.engage()
     f.set("ALTSEL", 12000)
     track = []
     lag, mean, worst = vs_segment(f, 500, track=track)
     assert lag <= LAG_S and mean <= CLIMB_FRAC
-    assert CLIMB_FRAC < worst < 0.06, worst
+    assert 0.045 < worst <= CLIMB_FRAC, worst
     assert max(abs(e) for e in track) < 0.1, max(abs(e) for e in track)
 
 

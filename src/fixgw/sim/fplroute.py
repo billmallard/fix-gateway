@@ -114,7 +114,7 @@ def procedure_slots(cifp, airport, approach, transition, magvar_deg, ca_point_nm
             slot = {"ID": r.fix, "LAT": 0.0, "LON": 0.0, "TYPE": 4, "PT": r.path_term,
                     "CRS": 0.0, "DST": 0.0, "ALT": _alt_field(r.alt_desc, r.alt1, r.alt2),
                     "SPD": int(r.speed or 0), "SGI": 0, "FLAGS": FLAG_FROM_PROCEDURE,
-                    "CTRLAT": 0.0, "CTRLON": 0.0, "TURN": r.turn}
+                    "CTRLAT": 0.0, "CTRLON": 0.0, "TURN": r.turn, "CRSVAR": ""}
             if r.fix:
                 f = cifp.fix(r.fix, airport=airport if r.fix_section[0] == "P" else None,
                              section=r.fix_section if r.fix_section.strip() else None)
@@ -173,7 +173,7 @@ def procedure_slots(cifp, airport, approach, transition, magvar_deg, ca_point_nm
 def _fix_slot(f):
     return {"ID": f.ident, "LAT": f.lat, "LON": f.lon, "TYPE": TYPE_BY_KIND[f.kind], "PT": "TF",
             "CRS": 0.0, "DST": 0.0, "ALT": "", "SPD": 0, "SGI": 0, "FLAGS": 0,
-            "CTRLAT": 0.0, "CTRLON": 0.0, "TURN": ""}
+            "CTRLAT": 0.0, "CTRLON": 0.0, "TURN": "", "CRSVAR": ""}
 
 
 def climb_out_slots(cifp, profile, ca_point_nm=2.0):
@@ -248,6 +248,10 @@ def route_block_writes(slots, segments, name, aprtype, cycle, seq):
         for field in ("ID", "LAT", "LON", "TYPE", "PT", "CRS", "DST", "ALT", "SPD", "SGI",
                       "FLAGS", "CTRLAT", "CTRLON", "TURN"):
             writes.append((f"FPL{i}{field}", slot[field]))
+        # "" on every slot (CRSVAR2): a reused slot never keeps the variation
+        # an earlier commit left on the bus. These courses are made true with
+        # the profile's one variation, as the sim's MAGVAR is.
+        writes.append((f"FPL{i}CRSVAR", slot.get("CRSVAR", "")))
     for k, seg in enumerate(segments, start=1):
         # PID/TRN/RWY on every row, "" where the row has none, so a row never
         # keeps the codes an earlier commit left on the bus (FPLX7).

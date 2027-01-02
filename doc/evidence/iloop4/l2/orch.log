@@ -1,0 +1,115 @@
+1cbb1795dcdfbfbad525a9df9e91c34fcb98b013
+active
+2027-01-01T23:27:09Z mode before: attitude
+sitlbench: mode ours: the service applies it
+2027-01-01T23:28:52Z service in ours
+2027-01-01T23:28:52Z submit: {
+ "id": "590c30e3eee1",
+ "position": 1,
+ "blocked_now": null
+}
+2027-01-01T23:28:52Z session 590c30e3eee1
+590c30e3eee1
+2027-01-01T23:29:54Z holding
+3f8dab6309e4501a5549df199c846394  /home/pyefis/makerplane/fixgw/config/flightplan_state.json
+core gateway pid 360718, netfix 3492, udp_in 49033, tree 1cbb1795dcdfbfbad525a9df9e91c34fcb98b013
+box pid 360743
+started
+{"service": {"mode": "ours", "position": "ours", "box": false, "session": "590c30e3eee1", "sitl": true, "params": true, "bridge": "open", "bridge_bytes": 433269, "bridge_dropped": 0, "t": 1798846202.7225673}, "paused": 1.0, "B": {"apcaps": "AP,FD,LVL,HDG,NAV,VS,ALT,DISC", "ilcaps": "HDG,TRK,ALT,VS,IAS,PATT,RATT"}}
+2027-01-01 23:30:01,300 ilbox INFO ilbox: the core is built; simulators only; gains {"k_t": 0.13170515055611634, "k_q": 0.017752312908740905, "k_ti": 0.032926287639029085, "k_turn": 0.17240919447360442, "k_phi": 0.021629510782849044, "k_p": 0.0, "k_pi": 0.0004325902156569809, "v_ref_kias": 129.8613895933711, "s_min": 0.5382865877340901, "s_max": 1.573103355166779}
+2027-01-01 23:30:02,804 ilbox INFO ilbox: inner loop: VS limits 2,500 fpm down (default), 4,000 fpm up (default)
+2027-01-01 23:30:02,804 ilbox INFO ilbox: flying X-Plane at 10.110.10.167 through its servo entry, beside the gateway at 127.0.0.1:3492
+lock asked
+2027-01-01T23:30:17Z bench lock held
+2027-01-01T23:30:17Z release: {
+ "id": "590c30e3eee1",
+ "phase": "holding",
+ "released": true
+}
+2027-01-01T23:30:17Z GO written
+2027-01-01T23:30:18Z state=flying phase=flying | 2027-01-01T23:30:18Z GO throttle axis 1.000: held at 0.600; override_joystick 1.0
+2027-01-01T23:30:34Z state=flying phase=flying | 2027-01-01T23:30:34Z press ALT
+2027-01-01T23:30:49Z state=flying phase=flying | 2027-01-01T23:30:45Z press HDG
+2027-01-01T23:31:05Z state=flying phase=flying | 2027-01-01T23:30:45Z press HDG
+2027-01-01T23:31:21Z state=flying phase=flying | 2027-01-01T23:30:45Z press HDG
+2027-01-01T23:31:37Z state=flying phase=flying | 2027-01-01T23:31:23Z set HEADBUG 3
+2027-01-01T23:31:53Z state=flying phase=flying | 2027-01-01T23:31:23Z set HEADBUG 3
+2027-01-01T23:32:08Z state=flying phase=flying | 2027-01-01T23:31:23Z set HEADBUG 3
+2027-01-01T23:32:24Z state=flying phase=flying | 2027-01-01T23:32:13Z set HEADBUG 94
+2027-01-01T23:32:40Z state=flying phase=flying | 2027-01-01T23:32:13Z set HEADBUG 94
+2027-01-01T23:32:56Z state=flying phase=flying | 2027-01-01T23:32:13Z set HEADBUG 94
+2027-01-01T23:33:12Z state=flying phase=flying | 2027-01-01T23:33:06Z set HEADBUG 45
+2027-01-01T23:33:28Z state=flying phase=flying | 2027-01-01T23:33:06Z set HEADBUG 45
+2027-01-01T23:33:44Z state=flying phase=flying | 2027-01-01T23:33:06Z set HEADBUG 45
+2027-01-01T23:34:00Z state=flying phase=flying | 2027-01-01T23:33:55Z press LVL
+2027-01-01T23:34:16Z state=flying phase=flying | 2027-01-01T23:34:06Z press NAV
+2027-01-01T23:34:32Z state=flying phase=flying | 2027-01-01T23:34:06Z press NAV
+2027-01-01T23:34:48Z state=flying phase=flying | 2027-01-01T23:34:06Z press NAV
+2027-01-01T23:35:04Z state=flying phase=flying | 2027-01-01T23:34:06Z press NAV
+2027-01-01T23:35:20Z state=flying phase=flying | 2027-01-01T23:34:06Z press NAV
+2027-01-01T23:35:35Z state=flying phase=flying | 2027-01-01T23:34:06Z press NAV
+2027-01-01T23:35:51Z state=flying phase=flying | 2027-01-01T23:34:06Z press NAV
+2027-01-01T23:36:07Z state=flying phase=flying | 2027-01-01T23:34:06Z press NAV
+2027-01-01T23:36:23Z state=flying phase=flying | 2027-01-01T23:34:06Z press NAV
+2027-01-01T23:36:39Z state=flying phase=flying | 2027-01-01T23:34:06Z press NAV
+2027-01-01T23:36:55Z state=flying phase=flying | 2027-01-01T23:34:06Z press NAV
+2027-01-01T23:37:10Z state=flying phase=flying | 2027-01-01T23:34:06Z press NAV
+2027-01-01T23:37:27Z state=flying phase=flying | 2027-01-01T23:34:06Z press NAV
+2027-01-01T23:37:42Z state=flying phase=flying | 2027-01-01T23:37:30Z record {'t': 1798846650.798, 'step': 'nav', 'plan': {'fixes': [[34.46632, -119.755051], [34.504371, -119.621265], [34.438812, -119.529634], [34.373253, -119.438075]], 'ids': ['IL4AA', 'IL4AB', 'IL4AC
+2027-01-01T23:37:58Z state=flying phase=flying | 2027-01-01T23:37:51Z record {'t': 1798846671.427, 'step': 'disc', 'verb': 'DISC', 'disengaged_after_s': 0.1, 'clutch_out_after_s': 0.5, 'air': {'pitch': -0.75, 'roll': 0.04, 'hdg_mag': 119.29, 'ias': 109.26, 'alt': 7486.
+2027-01-01T23:38:14Z state=flying phase=flying | 2027-01-01T23:38:06Z press ALT
+2027-01-01T23:38:30Z state=flying phase=flying | 2027-01-01T23:38:17Z press HDG
+2027-01-01T23:38:46Z state=flying phase=flying | 2027-01-01T23:38:17Z press HDG
+2027-01-01T23:39:02Z state=finished phase=flying | 2027-01-01T23:38:48Z record {'t': 1798846728.088, 'step': 'abort', 'result': 'ABORTED', 'why': 'the sim is paused (a guard tripped, or the session ended)', 'air': {'pitch': -17.41, 'roll': 60.78, 'hdg_mag': 286.81, 'ias'
+2027-01-01T23:39:02Z final: {
+ "id": "590c30e3eee1",
+ "requester": "AVIONICS",
+ "issue": "AER-9634",
+ "profile": "D:/Users/wpballard/Documents/github/xplane-bench/runs\inline_profiles\dea1bcd7-iloop4.yaml",
+ "aircraft": "sr22",
+ "estimate_s": 2880.0,
+ "state": "finished",
+ "controller": {
+  "kind": "external",
+  "data_out": "10.110.10.241:49001",
+  "hold_s": 900.0,
+  "data_out_slot": 42,
+  "data_rate_hz": 50
+ },
+ "guard": null,
+ "phase": "flying",
+ "any_time": true,
+ "submitted": "2027-01-01T23:28:51+00:00",
+ "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20270101T232854Z-iloop4",
+ "result": {
+  "profile": "iloop4",
+  "aircraft": "sr22",
+  "requester": "AVIONICS",
+  "issue": "AER-9634",
+  "run_dir": "D:\Users\wpballard\Documents\github\xplane-bench\runs\20270101T232854Z-iloop4",
+  "controller": {
+   "kind": "external",
+   "data_out": "10.110.10.241:49001",
+   "hold_s": 900.0,
+   "data_out_slot": 42,
+   "data_rate_hz": 50
+  },
+  "xplane_nav_cycle": "2611",
+  "profile_cifp_cycle": "2611",
+  "events": {},
+  "sequence": [],
+  "outcome": "aborted",
+  "reason": "bank beyond limit (61 deg, limit 60)",
+  "duration_s": 592.8
+ },
+ "blocked": null,
+ "started": "2027-01-01T23:28:54+00:00"
+}
+home_core/box.pid stopped
+home_core/gateway.pid stopped
+flythrough:
+sitlbench: mode attitude: the service applies it
+2027-01-01T23:40:58Z service in attitude
+3f8dab6309e4501a5549df199c846394  /home/pyefis/makerplane/fixgw/config/flightplan_state.json
+the bench's own plan is back
+2027-01-01T23:41:05Z collected into /paperclip/instances/default/workspaces/0508322b-8f58-4fd4-8ed3-8cf49de65b52/AER-9634/runs/l2

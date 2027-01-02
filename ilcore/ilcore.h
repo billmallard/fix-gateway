@@ -88,6 +88,9 @@ typedef struct {
      * less than rc_fraction of TAS x sin(that) since rc_window_s ago, in
      * its direction */
     float rc_pitch_deg, rc_window_s, rc_lag_s, rc_fraction;
+    /* 9.11 item 2 (ILBOUND1): the pitch command may lead its slew by this
+     * many deg, the guidance law's own lead step at a rate change */
+    float pitch_step;
 } ilc_params;
 
 typedef struct {
@@ -140,6 +143,9 @@ typedef struct {
     float rc_theta[ILC_RC_N], rc_vs[ILC_RC_N];
     int rc_count, rc_next;
     float rc_since;             /* s since the last sample */
+    float track_p;              /* the pitch slew's own place: theta_c leads it by pitch_step */
+    int lead_ok;                /* the lead is allowed: cleared by the recovery and the AOA
+                                 * limit, set again once the command has caught up */
 } ilc_state;
 
 void ilc_default_params(ilc_params *p);

@@ -25,12 +25,16 @@ are the plugin's configuration and Bill's decisions (frozen decision (f)).
 
 ## Writers
 
-No key has a writer yet. Each `writers.yaml` row says, in `no_writer`, which
-backlog row adds it:
+TERR4 (fix-gateway#885, AER-9664) added the `terrain_alert` plugin
+(`doc/plugins/terrain_alert.md`). It is the one writer of `TERRSTAT`,
+`TERRFLTA`, `TERRVOICE`, `TERRPHASE`, `TERRBRG` and `TERRDIS`, on the quorum
+leader only. Every other key's `writers.yaml` row says, in `no_writer`, what
+adds its writer:
 
 | Row | Repo | Adds the writer of |
 |---|---|---|
-| TERR4 | fix-gateway (#885) | The `terrain_alert` plugin: `TERRSTAT`, `TERRFLTA`, `TERRSINK`, `TERRVOICE`, `TERRPHASE`, `TERRBRG`, `TERRDIS` |
+| TERR4 | fix-gateway (#885) | The `terrain_alert` plugin: `TERRSTAT`, `TERRFLTA`, `TERRVOICE`, `TERRPHASE`, `TERRBRG`, `TERRDIS` (built) |
+| after D5 | fix-gateway | The same plugin: `TERRSINK`, once Mode 1 has a source (D5: DO-161A, DO-367 or a vector copy of TSO-C151c's Figure 1). Until then it reads `old` |
 | TERR5 | fix-gateway (#886) | The same plugin: `TERRPDA`, `TERRCALL`, `TERRCALLSEQ` |
 | TERR9 | pyEfis | `TERRINH` (the guarded inhibit) and `TERRCALLSET` (the callout setting), pilot settings on the `CASACK` pattern |
 
@@ -48,13 +52,17 @@ so on a stock install every key reads its initial value and the computed
 keys go `old` at their `tol`. A reader then sees a stale key, never a value
 the gateway computed.
 
+TERR4 writes no `TERRSTAT` bit for a function it does not build: `0x08` NO
+VS (Mode 1), `0x40` NO OBSTACLES (TERR6) and `0x200` TEST (the self-test of
+brief section 2.6) stay clear until their rows.
+
 ## The keys
 
 | Key | Type | Units | Range | Initial | tol (ms) | Writer | Meaning |
 |---|---|---|---|---|---|---|---|
-| `TERRSTAT` | int | - | 0 to 2047 | 0 | 3000 | terrain_alert plugin (TERR4) | Status bitfield: `0x01` NO POSITION (`LAT`, `LONG`, `TRACK` or `GS` not fresh), `0x02` NO HEIGHT (`TALT` not fresh), `0x04` POOR ACCURACY (`GPS_ACCURACY_HORIZ` above the limit), `0x08` NO VS (Mode 1 only), `0x10` NO TERRAIN (unknown terrain in the search area), `0x20` NO AIRPORTS, `0x40` NO OBSTACLES, `0x80` INHIBITED (`TERRINH` set), `0x100` ON GROUND (not yet airborne this run), `0x200` TEST, `0x400` NEAR RUNWAY (FLTA off within the near-runway distance of a usable threshold in the takeoff or landing phase, D6). Rewritten every tick. Brief section 2.3 says which bit makes which function unavailable. |
+| `TERRSTAT` | int | - | 0 to 2047 | 0 | 3000 | terrain_alert plugin (TERR4) | Status bitfield: `0x01` NO POSITION (`LAT`, `LONG`, `TRACK` or `GS` not fresh), `0x02` NO HEIGHT (`TALT` not fresh), `0x04` POOR ACCURACY (`GPS_ACCURACY_HORIZ` above its limit, or `GPS_ACCURACY_VERTICAL` at its limit), `0x08` NO VS (Mode 1 only), `0x10` NO TERRAIN (unknown terrain in the search area), `0x20` NO AIRPORTS, `0x40` NO OBSTACLES, `0x80` INHIBITED (`TERRINH` set), `0x100` ON GROUND (not yet airborne this run), `0x200` TEST, `0x400` NEAR RUNWAY (FLTA off within the near-runway distance of a usable threshold in the takeoff or landing phase, D6). Rewritten every tick. Brief section 2.3 says which bit makes which function unavailable. |
 | `TERRFLTA` | int | - | 0 to 2 | 0 | 3000 | terrain_alert plugin (TERR4) | Forward-looking terrain alert (and obstacle, by D9): 0 none, 1 caution, 2 warning. |
-| `TERRSINK` | int | - | 0 to 2 | 0 | 3000 | terrain_alert plugin (TERR4) | Excessive descent rate (Mode 1): 0 none, 1 "Sink Rate", 2 "Pull-Up". Written only once D5 gives Mode 1 a source. |
+| `TERRSINK` | int | - | 0 to 2 | 0 | 3000 | terrain_alert plugin (after D5) | Excessive descent rate (Mode 1): 0 none, 1 "Sink Rate", 2 "Pull-Up". Written only once D5 gives Mode 1 a source. |
 | `TERRPDA` | int | - | 0 to 1 | 0 | 3000 | terrain_alert plugin (TERR5) | Premature descent: 0 none, 1 "Too Low". |
 | `TERRVOICE` | int | - | 0 to 9999 | 0 | 3000 | terrain_alert plugin (TERR4) | The phrase id that should be sounding now, 0 none, already resolved by the internal priority (brief section 2.4). |
 | `TERRCALL` | int | - | 0 to 9999 | 0 | 3000 | terrain_alert plugin (TERR5) | The last callout's phrase id (for example 500). |
@@ -98,15 +106,29 @@ any of them:
 ## Phrase ids
 
 This is the one table of the phrase ids `TERRVOICE` and `TERRCALL` carry
-(frozen decision (g)). TERR4, the first row that writes them, fills it with
-D4's phrases. The engine and the pyEfis phrase player (TERR8) both cite this
-table, and neither keeps its own copy.
+(frozen decision (g)). TERR4 filled it with D4's phrases: TSO-C151c App. 3
+Table 4-1's Class C phrases word for word (brief TERR-AUR-003), each with
+its CAS text. The engine and the pyEfis phrase player (TERR8) both cite
+this table, and neither keeps its own copy. Ids 1 to 99 are alert phrases,
+which `TERRVOICE` carries; an id of 100 or more is a callout of that many
+feet, which `TERRCALL` carries, so a callout height is never under 100 ft.
+`TERRCALLSET`'s range is 0 to 9999, so the rule needs an enforcer: TERR5
+treats a setting of 1 to 99 as off, and TERR9 offers no value under 100
+(Architecture, fix-gateway#926).
 
-| Id | Phrase | Written by |
-|---|---|---|
-| 0 | none | - |
+| Id | Phrase | CAS text | Written by |
+|---|---|---|---|
+| 0 | none | - | TERR4 |
+| 1 | "Caution, Terrain; Caution, Terrain" | `CAUTION TERRAIN` | TERR4: `TERRVOICE` while `TERRFLTA` is 1 |
+| 2 | "Terrain; Terrain" | `TERRAIN` | TERR4: `TERRVOICE` while `TERRFLTA` is 2 |
+| 3 | "Too Low; Too Low" | `TOO LOW` | TERR5 (PDA) |
+| 4 | "Sink Rate" | `SINK RATE` | after D5 (Mode 1 caution) |
+| 5 | "Pull-Up" | `PULL UP` | after D5 (Mode 1 warning) |
+| 500 | "Five Hundred" | - | TERR5 (the callout; another height is its own id) |
 
-No other id is defined yet.
+"Don't Sink" (Mode 3) has no id: Mode 3 waits for D8, as `TERRDSNK` does.
+While two alerts stand, `TERRVOICE` carries the higher in the internal
+priority (brief TERR-PRI-001): today only FLTA's two, the warning first.
 
 ## Frozen decisions
 

@@ -164,13 +164,26 @@ def test_the_pitch_command_is_held_to_minus_10_and_plus_15_and_says_so():
         assert out.flags & ilcore.F_PITCH_CLIP
 
 
-def test_a_step_in_the_pitch_command_is_slewed_at_0_2_g():
+def test_a_step_in_the_pitch_command_is_slewed_at_0_2_g_after_its_lead():
+    """9.11 item 2 (ILBOUND1): the command may lead the 0.2 g slew by
+    ``pitch_step``, the guidance law's own lead step, and no more."""
     c = make()
     c.step(**level_inputs())
     out = c.step(**level_inputs(pitch_cmd=12.0))
     rate = math.degrees(0.2 * 32.174 / (157.0 * 1.68781))
-    assert out.pitch_flown - 2.0 == pytest.approx(rate * DT, rel=1e-3)
+    assert out.pitch_flown - 2.0 == pytest.approx(c.params.pitch_step + rate * DT, rel=1e-3)
     assert out.flags & ilcore.F_PITCH_SLEW and not out.flags & ilcore.F_PITCH_CLIP
+    for _ in range(int(2 / DT)):
+        last = out.pitch_flown
+        out = c.step(**level_inputs(pitch_cmd=12.0))
+        assert out.pitch_flown - last == pytest.approx(rate * DT, rel=1e-3)
+
+
+def test_a_1_deg_step_is_flown_at_once():
+    c = make()
+    c.step(**level_inputs())
+    out = c.step(**level_inputs(pitch_cmd=3.0))
+    assert out.pitch_flown == pytest.approx(3.0, abs=1e-5)
 
 
 def test_the_bank_command_is_held_to_60_and_slewed_at_the_roll_rate():

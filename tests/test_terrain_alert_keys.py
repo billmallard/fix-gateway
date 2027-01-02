@@ -2,9 +2,11 @@
 # database/terrain_alert.yaml, from pyEfis docs/terrain_alerting.md section
 # 3, the proposed roadmap section 9.1 block "Terrain alerting" (CAP-405).
 # The `database` fixture loads the shipped database.yaml, so every test here
-# reads the keys as the default configuration defines them. No key has a
-# writer yet: each register row names the row that adds it (TERR4, TERR5,
-# TERR9). Architecture's review (AER-9591) changed the brief's block, and
+# reads the keys as the default configuration defines them. TERR4
+# (fix-gateway#885) added the terrain_alert plugin, the writer of TERRSTAT,
+# TERRFLTA, TERRVOICE, TERRPHASE, TERRBRG and TERRDIS; every other key's
+# register row names the row that adds its writer (TERR5, TERR9, and D5's
+# source for TERRSINK). Architecture's review (AER-9591) changed the brief's block, and
 # MAOS-DESIGN#79 records it: no TERRDSNK, TERRSTAT 0x400, TERRINH one writer.
 # doc/terrain_alert_keys.md is the contract in prose; a test keeps
 # its table and the yaml in step.
@@ -27,7 +29,7 @@ PLUGIN = "terrain_alert plugin"
 CONTRACT = {
     "TERRSTAT": ("int", 0, 2047, "", 0, 3000, PLUGIN, ["TERR4"]),
     "TERRFLTA": ("int", 0, 2, "", 0, 3000, PLUGIN, ["TERR4"]),
-    "TERRSINK": ("int", 0, 2, "", 0, 3000, PLUGIN, ["TERR4"]),
+    "TERRSINK": ("int", 0, 2, "", 0, 3000, PLUGIN, ["after D5"]),
     "TERRPDA": ("int", 0, 1, "", 0, 3000, PLUGIN, ["TERR5"]),
     "TERRVOICE": ("int", 0, 9999, "", 0, 3000, PLUGIN, ["TERR4"]),
     "TERRCALL": ("int", 0, 9999, "", 0, 3000, PLUGIN, ["TERR5"]),
@@ -131,11 +133,20 @@ def test_no_terr_key_carries_an_aux():
         assert not item.get("aux"), item["key"]
 
 
-def test_every_key_is_registered_with_the_rows_that_add_its_writer():
+#: The keys TERR4's plugin writes (doc/plugins/terrain_alert.md).
+WRITTEN = {"TERRSTAT", "TERRFLTA", "TERRVOICE", "TERRPHASE", "TERRBRG", "TERRDIS"}
+
+
+def test_every_key_is_registered_with_its_writer_or_the_row_that_adds_it():
     reg = yaml.safe_load(REGISTER.read_text())
     for key, spec in CONTRACT.items():
         e = reg[key]
         assert e["units"] == spec[3], key
+        if key in WRITTEN:
+            assert spec[7] == ["TERR4"], key
+            assert e["writers"] == ["terrain_alert"], key
+            assert "no_writer" not in e, key
+            continue
         assert not any(e.get(f) for f in ckw.REGISTER_LISTS), key
         note = e["no_writer"]
         assert note.startswith(spec[7][0] + " "), key
