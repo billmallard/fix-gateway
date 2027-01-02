@@ -62,24 +62,58 @@ def test_x_planes_provider_passes_on_all_it_declares(database):
     assert by["own attitude"][0] is False and by["own air data"][0] is False
 
 
+# ILBOUND1: what the box misses of what it declares, each traced (AER-9634).
+# The rate cases: the suite's pitch law chases the bus VS, which lags the
+# airplane; the pitch follows at 9.11's 0.2 g slew, so the true VS swings
+# past the law's rate (-2,092 on -1,600) and back inside the 1,000 fpm band
+# (-1,486), and the rate bound resets as written, or pauses while the error
+# closes. The dive: -2,820 fpm against the 300 fpm allowance past -2,500.
+BOX_GAPS = (
+    "bounds: a rate 1,100 fpm off: let go 10 s after the rate is 1,000 fpm off, within 1 s",
+    "bounds: a rate 1,100 fpm off the other way: let go 10 s after the rate is 1,000 fpm off, "
+    "within 1 s",
+    "limits: a dive past the descent limit: the vertical speed within 300 fpm past -2500",
+)
+
+
+def _box(database):
+    return flown(rigs.BoxRig())
+
+
 def test_the_box_behind_netfix_passes_on_what_it_declares(database):
-    """The box declares only SIM: it owes the declaration and command loss,
-    which it passes over its netfix parent. What it does not declare is
-    measured: no bounds (ILBOUND1), no vertical-speed limit (VSLIM1), and
-    the bank clamped at the core's fixed 60 deg, not the target's limit plus
-    3 deg (ILBOUND1); its pitch limits held."""
-    verdict, by, results = flown(rigs.BoxRig())
-    assert verdict == PASS, failed(results)
-    assert by["declaration"] == (True, PASS) and by["command loss"] == (True, PASS)
-    assert by["bounds"] == (False, FAIL) and by["limits"] == (False, FAIL)
+    """Since ILBOUND1 the box declares 9.11's bounds and limits and its own
+    attitude, and runs the bounds on its own sensors. It passes its
+    declaration, command loss and own attitude, every bound but the rate
+    bound's timing, and every limit but the dive, and the bank is clipped at
+    the target's limit plus 3 deg (the ILMON2 report's bank row). The misses
+    are ``BOX_GAPS``, held apart by ``test_gap_the_boxs_rate_timing_and_dive``."""
+    verdict, by, results = _box(database)
+    fails = [n for n in failed(results) if n not in BOX_GAPS]
+    assert not fails, fails
+    for key in ("declaration", "command loss", "own attitude", "simulator"):
+        assert by[key] == (True, PASS), key
+    assert by["bounds"][0] is True and by["limits"][0] is True
     measured = {r["name"]: r["outcome"] for r in results}
-    assert measured["limits: a dive past the descent limit: the vertical speed within 300 fpm "
-                    "past -2500"] == FAIL
     assert measured["limits: bank 40 commanded: the airplane's bank under 23 deg, "
-                    "within 2 deg"] == FAIL
+                    "within 2 deg"] == PASS
+    assert measured["limits: a pitch step of 1 deg: flown in the first cycle"] == PASS
+    for name in ("bounds: past a VS limit: let go", "bounds: away from an ALT target: let go",
+                 "bounds: banked away: let go", "bounds: a rate 1,100 fpm off: let go"):
+        assert any(n.startswith(name) and o == PASS for n, o in measured.items()), name
     for cmd in ("+25", "-25"):
         assert measured["limits: pitch %s commanded: the airplane's pitch inside -10 to +15 "
                         "deg, within 1 deg" % cmd] == PASS
+
+
+def test_gap_the_boxs_rate_timing_and_dive(database):
+    """The known misses, as measured: the verdict fails on exactly these. A
+    gap list rides only a simulator's declaration (S&C on #913, C1-C3: it
+    must be empty before the box declares without SIM)."""
+    from fixgw.ilbox.host import IlBox
+    assert il.SIM in IlBox.MON_WORDS
+    verdict, _by, results = _box(database)
+    assert verdict == FAIL
+    assert sorted(failed(results)) == sorted(BOX_GAPS)
 
 
 # --------------------------------------------------------------------------

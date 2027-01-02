@@ -1,0 +1,19 @@
+2027-01-01 23:30:01,300 ilbox INFO ilbox: the core is built; simulators only; gains {"k_t": 0.13170515055611634, "k_q": 0.017752312908740905, "k_ti": 0.032926287639029085, "k_turn": 0.17240919447360442, "k_phi": 0.021629510782849044, "k_p": 0.0, "k_pi": 0.0004325902156569809, "v_ref_kias": 129.8613895933711, "s_min": 0.5382865877340901, "s_max": 1.573103355166779}
+2027-01-01 23:30:02,804 ilbox INFO ilbox: inner loop: VS limits 2,500 fpm down (default), 4,000 fpm up (default)
+2027-01-01 23:30:02,804 ilbox INFO ilbox: flying X-Plane at 10.110.10.167 through its servo entry, beside the gateway at 127.0.0.1:3492
+2027-01-01 23:31:02,813 ilbox INFO ilbox: X-Plane frames 2031; gap median 20 ms, p99 40, p99.9 60, most 60; 0 at or over 200 ms
+2027-01-01 23:32:02,816 ilbox INFO ilbox: X-Plane frames 4011; gap median 20 ms, p99 40, p99.9 60, most 100; 0 at or over 200 ms
+2027-01-01 23:33:02,826 ilbox INFO ilbox: X-Plane frames 6084; gap median 20 ms, p99 40, p99.9 60, most 100; 0 at or over 200 ms
+2027-01-01 23:34:02,841 ilbox INFO ilbox: X-Plane frames 8197; gap median 20 ms, p99 40, p99.9 60, most 120; 0 at or over 200 ms
+2027-01-01 23:35:02,852 ilbox INFO ilbox: X-Plane frames 10333; gap median 20 ms, p99 40, p99.9 60, most 120; 0 at or over 200 ms
+2027-01-01 23:36:02,857 ilbox INFO ilbox: X-Plane frames 12469; gap median 20 ms, p99 40, p99.9 60, most 120; 0 at or over 200 ms
+2027-01-01 23:37:02,874 ilbox INFO ilbox: X-Plane frames 14611; gap median 20 ms, p99 40, p99.9 60, most 120; 0 at or over 200 ms
+2027-01-01 23:38:02,887 ilbox INFO ilbox: X-Plane frames 16758; gap median 20 ms, p99 40, p99.9 60, most 120; 0 at or over 200 ms
+2027-01-01 23:38:03,582 ilbox INFO ilbox: inner loop: command clipped: roll rate
+2027-01-01 23:38:03,717 ilbox INFO ilbox: inner loop: command clipped: pitch rate
+2027-01-01 23:38:06,913 ilbox INFO ilbox: inner loop: command clipped: pitch rate
+2027-01-01 23:38:08,243 ilbox INFO ilbox: inner loop: command clipped: pitch rate
+2027-01-01 23:38:08,888 ilbox WARNING ilbox: inner loop: the core let go: sensor age 0.028 s, dt 0.028, pitch -0.41 bank 0.24 q 1.66 p -0.14, IAS 125.4 TAS 140.2, alt 7259 vs -793
+2027-01-01 23:38:08,888 ilbox INFO ilbox: inner loop: Air data lost
+2027-01-01 23:39:02,897 ilbox INFO ilbox: X-Plane frames 18339; gap median 20 ms, p99 40, p99.9 60, most 120; 0 at or over 200 ms
+2027-01-01 23:39:03,627 ilbox INFO ilbox: X-Plane frames 18339; gap median 20 ms, p99 40, p99.9 60, most 120; 0 at or over 200 ms

@@ -131,8 +131,9 @@ listed in full, with types/ranges/writers, in `doc/flightplan_keys.md`
   refused (`ACT N/A TURNED` / `ACT N/A NO TRACK` / `ACT N/A TOO CLOSE`)
   and the active leg is kept. `DTO` and a `RESUME` off vectors fly the
   line, the short way (AER-6294). `CF` and (PA13)
-  `CA` fly the leg's published `FPLfCRS` (magnetic, converted with the
-  current `MAGVAR`) instead of a bearing derived from the previous slot: a
+  `CA` fly the leg's published `FPLfCRS` (magnetic, made true with the
+  variation it was charted in, `FPLfCRSVAR`, else the current `MAGVAR`:
+  CRSVAR2) instead of a bearing derived from the previous slot: a
   synthetic FROM point 50 nm behind the fix, on the reciprocal of that
   course, feeds the same cross-track/along-track math unchanged — `CA` has
   no real endpoint fix, so it never sequences on distance, only once a live
@@ -141,7 +142,8 @@ listed in full, with types/ranges/writers, in `doc/flightplan_keys.md`
   `engine.PT_SUPPORTED` is the complete list — with
   `FPLMSG = "UNSUPP <PT> <ident>"`, or (PA13) `"BADTURN"`/`"BADRADIUS"`/
   `"BADCENTER"`/`"BADALT"`/`"BADLEGLEN" <PT> <ident>` when a *recognized*
-  Tier-2 type is missing the fields its geometry needs; either way the
+  Tier-2 type is missing the fields its geometry needs, or (CRSVAR2)
+  `"BADVAR <PT> <ident>"` when its `FPLfCRSVAR` is not a number; either way the
   previously loaded route, if any, is left exactly as it was (guardrail 1).
   RS1 puts the segment table through the same gate, after the legs pass:
   a table that does not describe the slots exactly rejects the whole
@@ -249,6 +251,11 @@ listed in full, with types/ranges/writers, in `doc/flightplan_keys.md`
   settle a few feet short of it, and without the band the leg would never
   end. 20 ft is the altimeter's own allowed scale error near sea level
   (14 CFR 43 App. E Table I).
+  Until the altitude ends it the leg reads TO (`FPLTF` 1), past the slot's
+  point too: a `CA`'s slot is a point 2 nm along its course and an `FA`'s
+  is the fix it has passed, and neither is where the leg ends (CATF1,
+  fix-gateway#911). Before CATF1, past that point it read FROM, and NAV
+  dropped to wings level before the altitude.
 - **Sequencing** (AER-4675, Bill's ruling on AER-4671): a fly-by fix is two
   events. At turn start, `d_ta = R_turn * tan(delta/2)` before the fix
   (`R_turn = GS_kt^2 / (68625.4 tan 15 deg)` nm, a nominal 15 deg bank

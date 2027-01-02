@@ -61,6 +61,8 @@ class ModelLink:
         alt, vs = (air.alt_ind, air.vsi_fpm) if self.frozen is None else self.frozen
         self.v = {"pitch": air.pitch, "roll": air.bank, "q": air.q, "p": air.p,
                   "ias": air.ias_kt, "tas_ms": air.tas_kt * KT_TO_MPS, "alt": alt, "vs": vs,
+                  "heading": air.heading, "track": air.heading,
+                  "vy": air.vs_fpm / 196.850394,      # inertial: no static port moves it
                   "servo_p": self.servo[0] if self.override > 0.5 else 0.0,
                   "servo_r": self.servo[1] if self.override > 0.5 else 0.0,
                   "yoke_p": self.yoke[0], "yoke_r": self.yoke[1],
@@ -107,14 +109,11 @@ class CoreFlown:
     hand = True             # its pitch is the airplane's, engaged or not
     paused = False          # X-Plane paused: its clock and the model stand still
 
-    # ILMON1 (doc/flight_guidance.md 9.13): the box as built declares only
-    # SIM, and the guidance computer refuses it at attitude level (Bill,
-    # 2026-12-28: no bounds, no attitude of its own). These tests fly the
-    # core's mechanics through the guidance computer, so the declaration a
-    # conforming box would make is PLANTED on it here, never in the box.
-    # A subclass with ``PLANTED = None`` keeps the box's own
-    # (test_the_shipped_box_is_refused).
-    PLANTED = ("BOUNDS", "LIMITS", "OWNATT", "SIM")
+    # ILMON1 (doc/flight_guidance.md 9.13): the box declares BOUNDS, LIMITS,
+    # OWNATT and SIM since ILBOUND1, so nothing is planted. A subclass may
+    # plant other words (``PLANTED``) to test the guidance computer's
+    # refusals.
+    PLANTED = None
 
     def __init__(self, parent, heading=0.0, alt_ft=0.0, tas_kt=150.0, level=None, power=1.0,
                  **params):
