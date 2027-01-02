@@ -209,12 +209,14 @@ class Plugin(plugin.PluginBase):
         Compliance C3: the height error binds, and TALT comes from the same
         fix), or either written bad.  A source that does not report them
         (xplane, the GNX 375) gates nothing; get_status says so."""
+        # Each key read by name, so the register's scan sees both reads.
+        horiz = (self.db_read("GPS_ACCURACY_HORIZ"), self.db_get_item("GPS_ACCURACY_HORIZ").written)
+        vert = (self.db_read("GPS_ACCURACY_VERTICAL"), self.db_get_item("GPS_ACCURACY_VERTICAL").written)
         poor = False
         reported = False
-        for key, limit, at in (("GPS_ACCURACY_HORIZ", self.accuracy_limit_ft, False),
-                               ("GPS_ACCURACY_VERTICAL", self.vertical_limit_ft, True)):
-            v = self.db_read(key)
-            if not self.db_get_item(key).written or v[2] or v[4]:
+        for (v, written), limit, at in ((horiz, self.accuracy_limit_ft, False),
+                                        (vert, self.vertical_limit_ft, True)):
+            if not written or v[2] or v[4]:
                 continue
             reported = True
             poor = poor or bool(v[3] or v[0] > limit or (at and v[0] >= limit))

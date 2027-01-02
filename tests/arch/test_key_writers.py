@@ -1294,7 +1294,10 @@ def test_a_declared_reader_with_no_read_in_its_code_fails(catalog, tmp_path):
     # GPS_ACCURACY_VERTICAL fails the declared-reader check; the copy as
     # shipped passes it.
     reg = ckw.load_yaml(ROOT, ckw.REGISTER)
-    reg = {"GPS_ACCURACY_VERTICAL": reg["GPS_ACCURACY_VERTICAL"]}
+    row = reg["GPS_ACCURACY_VERTICAL"]
+    # Only gdl90_out's cells: the tree below holds only its code.
+    reg = {"GPS_ACCURACY_VERTICAL": dict(row, readers={"gdl90_out": row["readers"]["gdl90_out"]},
+                                         on_invalid={"gdl90_out": row["on_invalid"]["gdl90_out"]})}
     settings = ckw.module_settings(ROOT)
     with open(os.path.join(ROOT, GDL90)) as f:
         text = f.read()
